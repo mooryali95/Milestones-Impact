@@ -12,7 +12,7 @@ import {
   date, DIM, DIMS, isSuperAdmin, L, LVL, STATUS, SUB_ST, trackOfPlacements,
 } from '../leaders.js';
 import { Empty, Meter, NoMatch, Spinner, StatusChip, useUI, useWide } from '../ui.jsx';
-import { trackName } from '../../../supabase/functions/leaders-api/labels.js';
+import { participantsAr, trackName } from '../../../supabase/functions/leaders-api/labels.js';
 import { assignOrgGuarded, enrollCohort } from '../cohort-guard.js';
 import ExportButton from '../ExportButton.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
@@ -255,9 +255,9 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     // الهدف باسمه في التأكيد، فلا يُنقل أحد إلى جهة غير المقصودة
     const target = moveTo === 'none' ? 'فكّ ارتباطهم بأي جهة' : `«${orgs.find((o) => o.id === moveTo)?.name || 'الجهة المختارة'}»`;
     const off = outside ? ` (منهم ${outside} خارج القائمة الظاهرة)` : '';
-    if (!(await confirm(moveTo === 'none' ? `${target} لـ${picked.size} مشارك${off}؟` : `نقل ${picked.size} مشارك${off} إلى ${target}؟`))) return;
+    if (!(await confirm(moveTo === 'none' ? `${target} لـ${participantsAr(picked.size)}${off}؟` : `نقل ${participantsAr(picked.size)}${off} إلى ${target}؟`))) return;
     const r = await assignOrgGuarded({ participant_ids: [...picked], organization_id: moveTo === 'none' ? null : moveTo }, confirm);
-    toast(r.success ? `نُقل ${r.moved ?? picked.size} مشارك` : r.message);
+    toast(r.success ? `نُقل ${participantsAr(r.moved ?? picked.size)}` : r.message);
     if (r.success) { setPicked(new Set()); setMoveTo(''); load(); }
   };
   // التذكير الموحد للمحددين في أي مرحلة (Nudges.jsx): معاينة مجمّعة بالمرحلة قبل الإرسال، والحد المشترك على الخادم
@@ -270,7 +270,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const pickedPending = all.filter((p) => picked.has(p.id) && p.status === 'pending_approval').map((p) => p.id);
   const shownPending = shown.filter((p) => p.status === 'pending_approval').map((p) => p.id);
   const askRetake = async () => {
-    if (!(await confirm(`طلب إعادة القياس من ${pickedRetake} مشارك؟ يُلغى قياسهم الحالي، وتظهر لكل منهم بطاقة في الموقع ويصله بريد يطلب الإعادة بتأنٍّ.`, { danger: true }))) return;
+    if (!(await confirm(`طلب إعادة القياس من ${participantsAr(pickedRetake)}؟ يُلغى قياسهم الحالي، وتظهر لكل منهم بطاقة في الموقع ويصله بريد يطلب الإعادة بتأنٍّ.`, { danger: true }))) return;
     const r = await L('admin.reset-assessment', { participant_ids: all.filter((p) => picked.has(p.id) && p.can_retake).map((p) => p.id) });
     if (!r.success) return toast(r.message);
     toast(`طُلبت الإعادة من ${r.done}${r.skipped ? `، وتُخطّي ${r.skipped}` : ''}`);

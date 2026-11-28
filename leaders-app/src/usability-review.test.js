@@ -1,0 +1,82 @@
+// مراجعة قابلية الاستخدام الخبيرة 2026-11 (docs/usability/heuristic-review-2026-11.md): إصلاحات الشدة 3 وما صغر من 2
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { clearDraft, firstMissing, jumpTo, leftHintAr, loadDraft, saveDraft } from './form-guide.js';
+import { participantsAr } from '../../supabase/functions/leaders-api/labels.js';
+
+const root = join(__dirname, '../..');
+const read = (p) => readFileSync(join(root, p), 'utf8');
+const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m }; };
+
+describe('مسودة المقيّم (U1، شدة 3)', () => {
+  it('تُحفظ وتُستعاد وتُمسح بمفتاح الرابط', () => {
+    const s = mem();
+    expect(loadDraft('t1', s)).toBeNull();
+    saveDraft('t1', { answers: { q1: { now: 3 } }, contact: 'weekly' }, s);
+    expect(loadDraft('t1', s)).toEqual({ answers: { q1: { now: 3 } }, contact: 'weekly' });
+    expect(loadDraft('t2', s)).toBeNull();
+    clearDraft('t1', s);
+    expect(loadDraft('t1', s)).toBeNull();
+  });
+  it('لا تنكسر الصفحة إن حُجب التخزين أو فسد المحفوظ', () => {
+    const bad = { getItem: () => { throw new Error('x'); }, setItem: () => { throw new Error('x'); }, removeItem: () => { throw new Error('x'); } };
+    expect(loadDraft('t', bad)).toBeNull();
+    expect(() => saveDraft('t', {}, bad)).not.toThrow();
+    expect(() => clearDraft('t', bad)).not.toThrow();
+    const s = mem(); s.setItem('mi-rater-draft:t', '{oops');
+    expect(loadDraft('t', s)).toBeNull();
+  });
+  it('شاشة المقيّم تحفظ المسودة وتمسحها بعد الإرسال', () => {
+    const src = read('leaders-app/src/screens/Rater.jsx');
+    expect(src).toContain('saveDraft(t,');
+    expect(src).toContain('clearDraft(t)');
+  });
+});
+
+describe('زر «بقي N» يدل ولا يُعطَّل صامتًا (U2، شدة 3)', () => {
+  it('أول ما لم يُجب عنه بالترتيب', () => {
+    expect(firstMissing(['a', 'b', 'c'], (x) => x === 'a')).toBe('b');
+    expect(firstMissing(['a'], () => true)).toBeNull();
+  });
+  it('نص الإرشاد بالمطابقة العربية', () => {
+    expect(leftHintAr(1)).toContain('سؤال واحد');
+    expect(leftHintAr(2)).toContain('سؤالان');
+    expect(leftHintAr(5)).toContain('5 أسئلة');
+    expect(leftHintAr(12)).toContain('12 سؤالًا');
+  });
+  it('ينقل التركيز إلى العنصر', () => {
+    document.body.innerHTML = '<div id="x"><button>خيار</button></div>';
+    expect(jumpTo('x')).toBe(true);
+    expect(document.activeElement?.textContent).toBe('خيار');
+    expect(jumpTo('none')).toBe(false);
+  });
+  it('المقيّم وتقدير الذات في 360 لا يعطلان الزر بعدد ما بقي', () => {
+    for (const f of ['leaders-app/src/screens/Rater.jsx', 'leaders-app/src/screens/Feedback360.jsx']) {
+      const src = read(f);
+      expect(src).not.toMatch(/disabled=\{busy \|\| left > 0\}/);
+      expect(src).toContain('aria-disabled={left > 0}');
+      expect(src).toContain('leftHintAr(left)');
+    }
+  });
+});
+
+describe('سبب تعطيل «أنشئ حسابي» ظاهر (U4، شدة 2)', () => {
+  it('سطر يقول ثلاثة أحرف على الأقل', () => {
+    expect(read('leaders-app/src/screens/SignIn.jsx')).toContain('ثلاثة أحرف على الأقل');
+  });
+});
+
+describe('عدد المشاركين في تأكيدات المنسق (U5، شدة 2)', () => {
+  it('المطابقة العربية', () => {
+    expect(participantsAr(1)).toBe('مشارك واحد');
+    expect(participantsAr(2)).toBe('مشاركَين');
+    expect(participantsAr(3)).toBe('3 مشاركين');
+    expect(participantsAr(25)).toBe('25 مشاركًا');
+  });
+  it('لا «N مشارك» في الدفعات والجهات والمشاركين', () => {
+    for (const f of ['admin-app/src/BulkPeople.jsx', 'admin-app/src/screens/Participants.jsx', 'admin-app/src/screens/Orgs.jsx']) {
+      expect(read(f)).not.toMatch(/\$\{[^}]*\} مشارك[`$ ؟(]/);
+    }
+  });
+});

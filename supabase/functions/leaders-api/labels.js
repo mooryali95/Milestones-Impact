@@ -297,6 +297,8 @@ export const SPONSOR_PRIVACY_AR = 'نحفظ اسمك وبريدك وقرارك �
 export const LEGAL_PATH = { index: '/legal', privacy: '/legal/privacy', terms: '/legal/terms', refund: '/legal/refund', changes: '/legal/changes' };
 // تمييز العدد بالأرقام كما تكتبها الواجهة: 1 و2 بالاسم، و3–10 بالجمع، و11 فأكثر بالمفرد
 export const countAr = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`);
+// عدد المشاركين بالمطابقة العربية في تأكيدات المنسق ورسائله (مراجعة قابلية الاستخدام 2026-11: «3 مشارك»)
+export const participantsAr = (n) => countAr(Number(n) || 0, 'مشارك واحد', 'مشاركَين', 'مشاركين', 'مشاركًا');
 // حد الجلسات عند المشارك (T2): ما حجزه من حده بلا ادعاء حضور (booked وrequested تُعد)، بالمعدود العربي.
 // avail: «متاحتين لك» في بطاقة النشاط، وبدونها «من جلستين» في سطر الخدمة
 export function sessionsBookedAr(used, max, { avail = false } = {}) {
