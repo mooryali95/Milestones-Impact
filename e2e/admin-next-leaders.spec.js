@@ -267,7 +267,7 @@ test('قائمة المشاركين: وسم «مستعجل» وعرضه السر
   // الكل محدد، والزر يعدّ من يصح الطلب منهم وحدهم ويرسلهم وحدهم
   await page.getByRole('checkbox', { name: 'تحديد الكل' }).check();
   await page.getByRole('button', { name: 'اطلب إعادة القياس (1)' }).click();
-  await expect(page.getByRole('alertdialog')).toContainText('طلب إعادة القياس من 1 مشارك؟');
+  await expect(page.getByRole('alertdialog')).toContainText('طلب إعادة القياس من مشارك واحد؟');
   await page.getByRole('alertdialog').getByRole('button', { name: /^(تأكيد|نعم|متابعة|موافق)/ }).click();
   await expect(page.getByText('طُلبت الإعادة من 1')).toBeVisible();
   expect(calls.find((c) => c.action === 'admin.reset-assessment').participant_ids).toEqual(['p3']);
