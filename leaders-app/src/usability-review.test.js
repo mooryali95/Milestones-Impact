@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { clearDraft, firstMissing, jumpTo, leftHintAr, loadDraft, saveDraft } from './form-guide.js';
+import { DRAFT_TTL_MS, clearDraft, firstMissing, jumpTo, leftHintAr, loadDraft, onlyKnown, saveDraft } from './form-guide.js';
 import { participantsAr } from '../../supabase/functions/leaders-api/labels.js';
 
 const root = join(__dirname, '../..');
@@ -78,5 +78,27 @@ describe('عدد المشاركين في تأكيدات المنسق (U5، شد�
     for (const f of ['admin-app/src/BulkPeople.jsx', 'admin-app/src/screens/Participants.jsx', 'admin-app/src/screens/Orgs.jsx']) {
       expect(read(f)).not.toMatch(/\$\{[^}]*\} مشارك[`$ ؟(]/);
     }
+  });
+});
+
+describe('ملاحظات المراجعة على مسودة المقيّم وسطر الحالة', () => {
+  const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
+  it('المسودة تُهمل وتُمسح بعد 14 يومًا، وما لا تاريخ له يُهمل', () => {
+    const s = mem();
+    saveDraft('t', { contact: 'weekly' }, s, 1000);
+    expect(loadDraft('t', s, 1000 + DRAFT_TTL_MS)).toEqual({ contact: 'weekly' });
+    expect(loadDraft('t', s, 1001 + DRAFT_TTL_MS)).toBeNull();
+    expect(s.getItem('mi-rater-draft:t')).toBeNull();
+    s.setItem('mi-rater-draft:u', JSON.stringify({ contact: 'x' }));
+    expect(loadDraft('u', s)).toBeNull();
+  });
+  it('لا يُرسل جواب عن سؤال لم يعد في النموذج', () => {
+    expect(onlyKnown({ 1: { now: 3 }, old: { now: 2 } }, [1, 'q2'])).toEqual({ 1: { now: 3 } });
+  });
+  it('سطر الحالة يُحسب من العدد الحالي عند العرض، وتأكيد الجهات لا يطابق فعل الجمع بمفرد', () => {
+    for (const f of ['leaders-app/src/screens/Rater.jsx', 'leaders-app/src/screens/Feedback360.jsx']) {
+      expect(readFileSync(join(process.cwd(), f), 'utf8')).toMatch(/role="status"[^>]*>\{leftHintAr\(left\)\}/);
+    }
+    expect(readFileSync(join(process.cwd(), 'admin-app/src/screens/Orgs.jsx'), 'utf8')).not.toMatch(/participantsAr\(t\.n\)\} كتبوا/);
   });
 });

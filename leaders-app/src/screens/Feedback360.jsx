@@ -27,11 +27,11 @@ function SelfForm({ items, initial, cycle, onSaved }) {
   const [a, setA] = useState(initial || {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [hint, setHint] = useState('');
+  const [hint, setHint] = useState(false);
   const left = items.filter((q) => a[q.id] == null).length;
   const save = async () => {
-    if (left > 0) { setHint(leftHintAr(left)); jumpTo(`f360-row-${items.indexOf(firstMissing(items, (q) => a[q.id] != null))}`); return; }
-    setHint('');
+    if (left > 0) { setHint(true); jumpTo(`f360-row-${items.indexOf(firstMissing(items, (q) => a[q.id] != null))}`); return; }
+    setHint(false);
     setBusy(true); setError('');
     const r = await call('f360.self', { cycle_id: cycle.id, answers: a });
     setBusy(false);
@@ -53,7 +53,7 @@ function SelfForm({ items, initial, cycle, onSaved }) {
         </div>
       ))}
       {error && <div className="alert err" role="alert">{error}</div>}
-      {hint && left > 0 && <p className="small muted" role="status">{hint}</p>}
+      {hint && left > 0 && <p className="small muted" role="status">{leftHintAr(left)}</p>}
       <div className="row"><button className="btn gold sm" disabled={busy} aria-disabled={left > 0} onClick={save}>{busy ? 'جارٍ الحفظ…' : left ? `بقي ${left}` : cycle.self_done ? 'حدّث تقديري' : 'احفظ تقديري'}</button></div>
     </section>
   );

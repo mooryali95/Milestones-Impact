@@ -23,12 +23,22 @@ export const leftHintAr = (n) => (n === 1 ? 'بقي سؤال واحد لم تُ�
 
 // مسودة محلية بمفتاح الرابط؛ كل وصول للتخزين في try لأنه قد يكون محجوبًا (نافذة خاصة) فتعمل الصفحة بدونه
 const KEY = (t) => `mi-rater-draft:${t}`;
-export function loadDraft(t, store = globalThis.localStorage) {
-  try { const v = JSON.parse(store?.getItem(KEY(t)) || 'null'); return v && typeof v === 'object' ? v : null; } catch { return null; }
+// المسودة تحمل تاريخ حفظها وتُهمل بعد 14 يومًا، فلا تبقى إجابات عن المشارك على جهاز مشترك بلا نهاية
+export const DRAFT_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+export function loadDraft(t, store = globalThis.localStorage, now = Date.now()) {
+  try {
+    const v = JSON.parse(store?.getItem(KEY(t)) || 'null');
+    if (!v || typeof v !== 'object') return null;
+    if (!(typeof v.saved_at === 'number' && now - v.saved_at <= DRAFT_TTL_MS)) { store?.removeItem(KEY(t)); return null; }
+    const { saved_at: _s, ...rest } = v;
+    return rest;
+  } catch { return null; }
 }
-export function saveDraft(t, value, store = globalThis.localStorage) {
-  try { store?.setItem(KEY(t), JSON.stringify(value)); } catch { /* التخزين غير متاح */ }
+export function saveDraft(t, value, store = globalThis.localStorage, now = Date.now()) {
+  try { store?.setItem(KEY(t), JSON.stringify({ ...value, saved_at: now })); } catch { /* التخزين غير متاح */ }
 }
+// إجابات المسودة مقصورة على أسئلة النموذج الحالي، فلا يُرسل جواب عن سؤال حُذف بعد حفظها
+export const onlyKnown = (answers, ids) => Object.fromEntries(Object.entries(answers || {}).filter(([k]) => (ids || []).map(String).includes(k)));
 export function clearDraft(t, store = globalThis.localStorage) {
   try { store?.removeItem(KEY(t)); } catch { /* التخزين غير متاح */ }
 }
