@@ -1,6 +1,6 @@
 // جولة الإنتاج (scripts/ops/prod-tour.mjs): منطق الوسم والحذف وترتيبه على قاعدة وهمية في الذاكرة. لا يمس الإنتاج.
 import { describe, expect, it } from 'vitest';
-import { assertTag, deleteOrder, discover, emailFor, emailLike, MAIL_DOMAIN, nameFor, nameLike, purge, ROOTS, summary, tagFor, TRACES } from './prod-tour.mjs';
+import { assertTag, batchAdapter, deleteOrder, deleteStatements, discover, transactionOf, unsupportedHits, emailFor, emailLike, MAIL_DOMAIN, nameFor, nameLike, purge, ROOTS, summary, tagFor, TRACES } from './prod-tour.mjs';
 
 // قاعدة وهمية: جداول صفوفها كائنات، وdel يرفض حذف صف ما زال يشير إليه ابن بفعل تقييد (كما تفعل Postgres)
 function fakeDb(tables, edges, keys) {
@@ -68,8 +68,24 @@ describe('الوسم', () => {
     for (const t of TRACES) { const w = t.where('tour-abc1', []); expect(w === 'false' || /tour-abc1/.test(w)).toBe(true); }
     expect(ROOTS.map((r) => r.table)).toEqual(expect.arrayContaining(['leaders.participants', 'leaders.organizations', 'leaders.cohorts', 'public.admin_users']));
   });
-  it('سجل الموافقات المجمّد يُعدّ ولا يُحذف', () => {
-    expect(TRACES.find((t) => t.table === 'leaders.consent_events').ledger).toBe(true);
+  it('سجل الموافقات المجمّد لا يُحذف منه ولا يُكتب فيه: أي صف لمعرّفات الجولة يُعد أثرًا باقيًا', () => {
+    const c = TRACES.find((t) => t.table === 'leaders.consent_events');
+    expect(c.ledger).toBe(true);
+    expect(c.where('tour-abc1', ['p1'])).toBe("subject_id in ('p1')");
+  });
+  it('طابور البريد أثر يُحذف بعنوان الوسم وبمرجع المعرّفات', () => {
+    const w = TRACES.find((t) => t.table === 'leaders.mail_queue').where('tour-abc1', ['p1']);
+    expect(w).toMatch("'tour-abc1-%@demo.milestone-impact.org'");
+    expect(w).toMatch("'participant:p1'");
+    expect(w).toMatch("'rater:p1'");
+  });
+  it('نمط الوسم لا يلتقط بريدًا حقيقيًا يشبهه', () => {
+    const like = (pat, v) => new RegExp(`^${pat.slice(1, -1).replace(/[.[\]]/g, '\\$&').replace(/%/g, '.*')}$`).test(v);
+    const pat = emailLike('tour-abc1');
+    expect(like(pat, 'tour-abc1-a@demo.milestone-impact.org')).toBe(true);
+    expect(like(pat, 'tour-abc1-a@gmail.com')).toBe(false);
+    expect(like(pat, 'tour-abc12-a@demo.milestone-impact.org')).toBe(false);
+    expect(like(pat, 'x.tour-abc1-a@demo.milestone-impact.org')).toBe(false);
   });
 });
 
@@ -127,13 +143,49 @@ describe('الاكتشاف وترتيب الحذف', () => {
   });
 });
 
+describe('الحذف في معاملة واحدة', () => {
+  it('المحوّل يجمع العبارات بترتيب purge ولا ينفذ شيئًا، والمعاملة تبدأ بمفتاح الصيانة وتنتهي بالالتزام', async () => {
+    const calls = [];
+    const t = world();
+    const fake = fakeDb(t, EDGES, KEYS);
+    const db = { ...batchAdapter((s) => { calls.push(s); return ''; }), ids: fake.ids, values: fake.values };
+    await purge(db, EDGES, KEYS, ROOT_SET);
+    expect(calls).toEqual([]);
+    const sqlText = transactionOf(db.statements);
+    const lines = sqlText.split('\n');
+    expect(lines[0]).toBe('begin;');
+    expect(lines[1]).toMatch(/set local leaders.audit_maintenance/);
+    expect(lines.at(-1)).toBe('commit;');
+    const at = (x) => lines.findIndex((l) => l.startsWith(`delete from ${x} `));
+    expect(at('leaders.cert_events')).toBeLessThan(at('leaders.certificates'));
+    expect(at('leaders.certificates')).toBeLessThan(at('leaders.participants'));
+    expect(at('leaders.cohorts')).toBeLessThan(at('leaders.organizations'));
+  });
+  it('العبارات تُقسم كل 500 قيمة وتقتبس القيم', () => {
+    const vals = Array.from({ length: 1001 }, (_, i) => `v${i}`);
+    expect(deleteStatements('x', 'id', vals)).toHaveLength(3);
+    expect(deleteStatements('x', 'id', ["o'k"])[0]).toBe("delete from x where id::text in ('o''k');");
+  });
+  it('مفتاح مركّب أو ابن من مخطط آخر يشير إلى صفوف الجولة يُسقط الحذف قبل أي كتابة، والتصفير لا يمنع', () => {
+    const found = new Map([['leaders.participants', new Set(['a'])]]);
+    const u = [
+      { child: 'storage.objects', name: 'obj_owner', parent: 'leaders.participants', action: 'a' },
+      { child: 'leaders.pairs', name: 'pair_fk', parent: 'leaders.cohorts', action: 'r' },
+      { child: 'leaders.notes', name: 'note_fk', parent: 'leaders.participants', action: 'n' },
+    ];
+    expect(unsupportedHits(u, found).map((h) => h.name)).toEqual(['obj_owner']);
+  });
+});
+
 describe('التقرير', () => {
   it('يذكر الفحوص والحذف وما بقي', () => {
-    const s = summary('tour-abc1', [{ ok: true, msg: 'م1' }, { ok: false, msg: 'م2' }], { done: [{ table: 'x', n: 2 }], left: ['y: 1'], kept: ['leaders.consent_events: 3'] });
+    const s = summary('tour-abc1', [{ ok: true, msg: 'م1' }, { ok: false, msg: 'م2' }], { done: [{ table: 'x', n: 2 }], left: ['y: 1', 'leaders.consent_events: 3'] });
     expect(s).toMatch('1 من 2');
     expect(s).toMatch('✗ | م2');
     expect(s).toMatch('بقي أثر');
     expect(s).toMatch('consent_events: 3');
-    expect(summary('tour-abc1', [], { done: [], left: [], kept: [] })).toMatch('لم يبق أثر');
+    expect(s).toMatch('دورة 360');
+    expect(summary('tour-abc1', [], { done: [], left: [] })).toMatch('لم يبق أثر');
+    expect(summary('tour-abc1', [], { done: [], left: [], error: 'x' })).toMatch('تعذّر الحذف');
   });
 });

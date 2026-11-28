@@ -3,10 +3,11 @@
 // جولة التحقق على الإنتاج (البند 2، قرار المالك 2026-11-28): حسابات تجريبية موسومة تمر بالرحلة كاملة عبر الدوال الحقيقية،
 // ثم تُحذف كلها، نجحت الجولة أو فشلت، ويُتحقق باستعلام أن لا أثر بقي.
 // ════════════════════════════════════════════════════════════════
-// يشغّله سير prod-tour.yml يدويًا وحده (workflow_dispatch في بيئة production). على غرار scripts/integration/golden.mjs:
+// يشغّله سير prod-tour.yml يدويًا وحده (workflow_dispatch في بيئة backup، انظر رأس السير). على غرار scripts/integration/golden.mjs:
 // الصفوف تُزرع بـpsql والطلبات تمر بالدوال المنشورة (leaders-api وadmin-api وuser-api) لا بمحاكاة.
 //
 //   node scripts/ops/prod-tour.mjs --dry-run          الخطة وحدها: لا اتصال بالقاعدة ولا بالدوال
+//   node scripts/ops/prod-tour.mjs --dry-run --preflight   والخطة مع فحص قراءة فقط: المتغيرات موجودة وselect 1 ينجح، بلا كتابة
 //   node scripts/ops/prod-tour.mjs [--run-id=<id>]    الجولة كاملة ثم الحذف والتحقق
 //   node scripts/ops/prod-tour.mjs --cleanup-only=tour-<id>   حذف بقايا جولة سابقة بوسمها، ثم التحقق
 //
@@ -16,6 +17,11 @@
 // العزل عن الحقيقي:
 // - كل بريد على demo.milestone-impact.org: sendMail في leaders-api لا يرسل إلى هذا النطاق أبدًا (core.ts isDemoMail)،
 //   فلا رسالة تخرج لعنوان حقيقي. وحساب الإدارة التجريبي يُزرع بجلسة مباشرة فلا يمر بدخول admin-api البريدي.
+// - المشاركان is_test (قرار المالك 2026-11-11، counting.ts counted): خارج الإحصاءات وأعداد الجهات ولوحتها، وحسابان عاديان
+//   في الرحلة. لا is_demo: حساب العرض محجوب عن rater.invite وغيره (DEMO_BLOCKED) فلا تكتمل به الرحلة.
+// - لا صف في سجل الموافقات المجمّد (consent_events، لا يُحذف منه بمفتاح ولا بغيره): الموافقة تُزرع في صف المشارك نفسه
+//   (consented_at وconsent_version = POLICY_VERSION من labels.js) فلا تُستدعى consent.accept، ويُعد أي صف في السجل لمعرّفات
+//   الجولة أثرًا باقيًا يُفشل التشغيل. والمنسق لا يحتاج موافقة لـcoord.me (consent_needed علامة لا بوابة).
 // - كل اسم يبدأ بـ[tour-<id>] وكل بريد بـtour-<id>-، والحذف يبدأ من هذا الوسم وحده (ROOTS)، ثم يتبع المفاتيح
 //   الأجنبية من فهرس القاعدة نفسها (pg_constraint) فيحذف الأبناء قبل الآباء.
 // رمز الخروج: 0 الجولة سليمة والحذف تام، 1 فحص فشل أو بقي أثر، 2 خطأ في الاستدعاء.
@@ -24,6 +30,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { PROJECT_REF, FUNCTION_REGION } from './smoke.mjs';
+import { POLICY_VERSION } from '../../supabase/functions/leaders-api/labels.js';
 
 export const MAIL_DOMAIN = 'demo.milestone-impact.org';   // = DEMO_MAIL_DOMAIN في leaders-api/core.ts
 export const ORIGIN = 'https://leaders.sunkvalue.com';
@@ -59,9 +66,10 @@ export const MAINT = "set local leaders.audit_maintenance = 'on'; ";
 export const TRACES = [
   { table: 'leaders.audit_log', where: (t, ids) => `actor like ${emailLike(t)}${ids.length ? ` or actor in (${ids.map(q).join(',')}) or entity_id in (${ids.map(q).join(',')})` : ''}` },
   { table: 'public.admin_audit_log', where: (t) => `lower(user_email) like ${emailLike(t)}` },
-  // سجل الموافقات مجمّد بمشغّل بلا مفتاح صيانة (دليل الموافقة، 20261107160000): لا يُحذف منه شيء، ويُعدّ ويُذكر في التقرير.
-  // لا اسم فيه ولا بريد، المعرّف وحده، ومعرّفات الجولة لا تشير بعد الحذف إلى أحد
+  // سجل الموافقات مجمّد بلا مفتاح صيانة (20261107160000): الجولة لا تكتب فيه شيئًا، فأي صف لمعرّفاتها أثر باقٍ يُفشل التشغيل
   { table: 'leaders.consent_events', ledger: true, where: (t, ids) => (ids.length ? `subject_id in (${ids.map(q).join(',')})` : 'false') },
+  // طابور البريد: ref نصي participant:<id> أو rater:<id> بلا مفتاح أجنبي، وعنوان المرسل إليه
+  { table: 'leaders.mail_queue', where: (t, ids) => `lower(to_email) like ${emailLike(t)}${ids.length ? ` or ref in (${ids.flatMap((i) => [`participant:${i}`, `rater:${i}`]).map(q).join(',')})` : ''}` },
   // جلسة الإدارة: subject نص بلا مفتاح أجنبي إلى admin_users
   { table: 'public.api_sessions', where: (t, ids) => (ids.length ? `subject in (${ids.map(q).join(',')})` : 'false') },
 ];
@@ -129,6 +137,7 @@ export async function purge(db, edges, keys, roots, log = () => {}) {
 
 // ── الاتصال الفعلي ──
 const API = `https://${PROJECT_REF}.supabase.co`;
+export const FETCH_MS = 30_000;   // كل طلب بمهلة: طلب معلق لا يمنع finally من الحذف
 export function psql(dbUrl) {
   return (sqlText) => execFileSync('psql', ['-At', '-q', '-v', 'ON_ERROR_STOP=1', dbUrl, '-c', sqlText], { maxBuffer: 64 << 20 }).toString().trim();
 }
@@ -137,9 +146,21 @@ export function sqlAdapter(sql) {
   return {
     ids: async (table, key, where) => rows(sql(`select ${key}::text from ${table} where ${where}`)),
     values: async (table, key, ids, col) => rows(sql(`select distinct ${col}::text from ${table} where ${key}::text in (${ids.map(q).join(',')}) and ${col} is not null`)),
-    del: async (table, col, values) => { for (let i = 0; i < values.length; i += 500) sql(`${MAINT}delete from ${table} where ${col}::text in (${values.slice(i, i + 500).map(q).join(',')})`); },
+    del: async (table, col, values) => { for (const s of deleteStatements(table, col, values)) sql(`${MAINT}${s}`); },
   };
 }
+export const deleteStatements = (table, col, values) => {
+  const out = [];
+  for (let i = 0; i < values.length; i += 500) out.push(`delete from ${table} where ${col}::text in (${values.slice(i, i + 500).map(q).join(',')});`);
+  return out;
+};
+// محوّل يجمع عبارات الحذف ولا ينفذها: تُنفذ كلها في معاملة واحدة (transaction)، فإما حذف تام وإما لا شيء
+export function batchAdapter(sql) {
+  const base = sqlAdapter(sql);
+  const statements = [];
+  return { ...base, statements, del: async (table, col, values) => { statements.push(...deleteStatements(table, col, values)); } };
+}
+export const transactionOf = (statements) => ['begin;', "set local leaders.audit_maintenance = 'on';", ...statements, 'commit;'].join('\n');
 export function fkGraph(sql) {
   const edges = sql(`select n.nspname||'.'||cl.relname, a.attname, pn.nspname||'.'||pc.relname, af.attname, c.confdeltype
     from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_namespace n on n.oid = cl.relnamespace
@@ -148,11 +169,18 @@ export function fkGraph(sql) {
     join pg_attribute af on af.attrelid = c.confrelid and af.attnum = c.confkey[1]
     where c.contype = 'f' and cardinality(c.conkey) = 1 and n.nspname in ('leaders', 'public') and pn.nspname in ('leaders', 'public')`)
     .split('\n').filter(Boolean).map((l) => { const [child, column, parent, ref, action] = l.split('|'); return { child, column, parent, ref, action }; });
+  // ما لا يتبعه الحذف: مفتاح مركّب، أو ابن من مخطط آخر (storage وauth...) يشير إلى leaders أو public. إن أشار إلى جدول
+  // مكتشف أُسقط الحذف قبل أي كتابة (unsupportedHits)
+  const unsupported = sql(`select n.nspname||'.'||cl.relname, c.conname, pn.nspname||'.'||pc.relname, c.confdeltype
+    from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_namespace n on n.oid = cl.relnamespace
+    join pg_class pc on pc.oid = c.confrelid join pg_namespace pn on pn.oid = pc.relnamespace
+    where c.contype = 'f' and pn.nspname in ('leaders', 'public') and (cardinality(c.conkey) <> 1 or n.nspname not in ('leaders', 'public'))`)
+    .split('\n').filter(Boolean).map((l) => { const [child, name, parent, action] = l.split('|'); return { child, name, parent, action }; });
   const keys = {};
   for (const l of sql(`select n.nspname||'.'||cl.relname, a.attname from pg_index i join pg_class cl on cl.oid = i.indrelid
     join pg_namespace n on n.oid = cl.relnamespace join pg_attribute a on a.attrelid = i.indrelid and a.attnum = i.indkey[0]
     where i.indisprimary and i.indnatts = 1 and n.nspname in ('leaders', 'public')`).split('\n').filter(Boolean)) { const [t, k] = l.split('|'); keys[t] = k; }
-  return { edges, keys };
+  return { edges, keys, unsupported };
 }
 export async function rootsOf(db, sql, keys, tag) {
   const out = [];
@@ -166,41 +194,57 @@ export async function rootsOf(db, sql, keys, tag) {
 // مستخدمو Auth بالوسم (حساب الإدارة التجريبي): يُقرؤون من القاعدة ويُحذفون بواجهة Auth الإدارية
 const authIds = (sql, tag) => sql(`select id::text from auth.users where lower(email) like ${emailLike(tag)}`).split('\n').filter(Boolean);
 async function authDelete(id, serviceKey) {
-  const r = await fetch(`${API}/auth/v1/admin/users/${id}`, { method: 'DELETE', headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } });
+  const r = await fetch(`${API}/auth/v1/admin/users/${id}`, { method: 'DELETE', headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` }, signal: AbortSignal.timeout(FETCH_MS) });
   if (!r.ok && r.status !== 404) throw new Error(`حذف مستخدم Auth ${id}: HTTP ${r.status}`);
 }
 
+// الروابط غير المدعومة التي تشير إلى جدول مكتشف: الحذف يسقط عليها في منتصفه، فيُرفض قبل أي كتابة
+export const unsupportedHits = (unsupported, found) => unsupported.filter((u) => found.has(u.parent) && u.action !== 'n' && u.action !== 'd');
+
 export async function cleanup({ sql, tag, serviceKey, log = console.log }) {
   assertTag(tag);
-  const db = sqlAdapter(sql);
-  const { edges, keys } = fkGraph(sql);
-  const roots = await rootsOf(db, sql, keys, tag);
-  const allIds = roots.flatMap((r) => r.ids);
-  const { done, found } = await purge(db, edges, keys, roots, log);
-  const ids = [...new Set([...allIds, ...[...found.values()].flatMap((s) => [...s])])];
+  const errors = [];
+  let done = [];
+  let found = new Map();
+  let ids = [];
   const exists = (t) => sql(`select coalesce(to_regclass(${q(t)})::text, '')`) !== '';
-  for (const t of TRACES) if (!t.ledger && exists(t.table)) sql(`${MAINT}delete from ${t.table} where ${t.where(tag, ids)}`);
-  for (const id of authIds(sql, tag)) await authDelete(id, serviceKey);
-  // التحقق: لا صف بالوسم في الجذور، ولا صف مكتشف باقٍ بمعرّفه، ولا مستخدم Auth، ولا أثر نصي
+  const { edges, keys, unsupported } = fkGraph(sql);
+  const base = sqlAdapter(sql);
+  try {
+    // الاكتشاف قراءة وحدها، ثم الحذف كله (الجذور والأبناء والآثار النصية) في معاملة واحدة
+    const db = batchAdapter(sql);
+    const roots = await rootsOf(base, sql, keys, tag);
+    const r = await purge(db, edges, keys, roots, log);
+    done = r.done; found = r.found;
+    ids = [...new Set([...roots.flatMap((x) => x.ids), ...[...found.values()].flatMap((s) => [...s])])];
+    const hits = unsupportedHits(unsupported, found);
+    if (hits.length) throw new Error(`روابط لا يتبعها الحذف تشير إلى صفوف الجولة: ${hits.map((h) => `${h.child} (${h.name}) ← ${h.parent}`).join('، ')}`);
+    const traces = TRACES.filter((t) => !t.ledger && exists(t.table)).map((t) => `delete from ${t.table} where ${t.where(tag, ids)};`);
+    sql(transactionOf([...db.statements, ...traces]));
+  } catch (e) { errors.push(String(e?.message || e)); log(`  تعذّر حذف القاعدة (لم يُحذف منها شيء): ${errors.at(-1)}`); }
+  // مستخدمو Auth في محاولتهم المستقلة: يُحذفون أيًا كان مصير المعاملة (حساب الإدارة التجريبي لا يبقى قادرًا على الدخول)
+  try { for (const id of authIds(sql, tag)) await authDelete(id, serviceKey); } catch (e) { errors.push(String(e?.message || e)); }
+  // التحقق: لا صف بالوسم في الجذور، ولا صف مكتشف باقٍ بمعرّفه، ولا مستخدم Auth، ولا أثر نصي، ولا صف في سجل الموافقات
   const left = [];
-  for (const r of await rootsOf(db, sql, keys, tag)) if (r.ids.length) left.push(`${r.table}: ${r.ids.length}`);
-  for (const [t, s] of found) { const n = s.size ? (await db.ids(t, keys[t], `${keys[t]}::text in (${[...s].map(q).join(',')})`)).length : 0; if (n) left.push(`${t}: ${n}`); }
+  for (const r of await rootsOf(base, sql, keys, tag)) if (r.ids.length) left.push(`${r.table}: ${r.ids.length}`);
+  for (const [t, s] of found) { const n = s.size ? (await base.ids(t, keys[t], `${keys[t]}::text in (${[...s].map(q).join(',')})`)).length : 0; if (n) left.push(`${t}: ${n}`); }
   const au = authIds(sql, tag).length; if (au) left.push(`auth.users: ${au}`);
-  const kept = [];
-  for (const t of TRACES) if (exists(t.table)) { const n = Number(sql(`select count(*) from ${t.table} where ${t.where(tag, ids)}`)); if (n) (t.ledger ? kept : left).push(`${t.table}: ${n}`); }
-  return { done, left, kept };
+  for (const t of TRACES) if (exists(t.table)) { const n = Number(sql(`select count(*) from ${t.table} where ${t.where(tag, ids)}`)); if (n) left.push(`${t.table}: ${n}`); }
+  return { done: errors.length ? [] : done, left, error: errors.join('؛ ') || undefined };
 }
 
 // ── الجولة ──
 export const PLAN = [
   'حساب إدارة تجريبي: مستخدم Auth + admin_users (admin) + جلسة مفتاح مرور مزروعة',
   'جهة [tour] ودفعة [tour] على برنامج الدفعة الافتراضية، ومنسق للجهة بجلسة',
-  'مشاركان أ وب في الجهة والدفعة بجلستين (ببريد demo.milestone-impact.org)',
-  'لكل منهما: me، consent.accept، profile.save، القياس المبدئي كاملًا (get/answer/submit)',
-  'الاعتماد: admin.approve لكل منهما كما يعتمد المنسق في اللوحة، ثم me يُظهر الرحلة بعد الاعتماد',
+  'مشاركان أ وب (is_test: خارج الإحصاءات) في الجهة والدفعة بجلستين، والموافقة مزروعة في صفهما (لا صف في سجل الموافقات المجمّد)',
+  'لكل منهما: me، profile.save، القياس المبدئي كاملًا (get/answer/submit)، التسكين',
+  'الاعتماد: admin.approve لكل منهما كما في لوحة الإدارة (لا مسار اعتماد للمنسق)، ثم me يُظهر الرحلة بعد الاعتماد',
   'الكتيب: handbook.toc بعد الاعتماد',
-  'المقيّم: أ يدعو مديرًا (rater.invite)، ويفتح المقيّم رابطه ويرى أ وحده',
-  'العزل: ب لا يجيب عن قياس أ، وme لكل منهما لا يحمل الآخر، والمنسق يرى مشاركي جهته وحدهم، والمقيّم لا يرى ب',
+  'المقيّمان: أ يدعو مديره وب يدعو مديره (rater.invite)، وكل مقيّم يفتح رابطه ويرى صاحبه وحده',
+  'العزل: ب لا يجيب عن قياس أ، وme لكل منهما لا يحمل الآخر، ومقيّم أ لا يرى ب ولا العكس، ولوحة المنسق وأعداد الجهة في admin.orgs لا تعدّ حسابي الاختبار، ومجموع الجهات الحقيقية لم يتغير',
+  'البريد: لا صف في طابور البريد منذ بدء الجولة يخص معرّفاتها أو يذكر وسمها، إلا لعناوين demo التي لا يُرسل إليها',
+  'خارج هذه الجولة: دورة 360 (f360.*) ووثيقة الختام، لأنهما يحتاجان دورة مفتوحة وقبول المستشار لقائمة المرشحين',
   'admin-api: me بجلسة الإدارة التجريبية · user-api: ping',
   'الحذف (finally): الجذور بالوسم ثم الأبناء بالمفاتيح الأجنبية، وسجل التدقيق، ومستخدمو Auth، ثم التحقق أن لا أثر',
 ];
@@ -208,7 +252,7 @@ export const PLAN = [
 function makeClient({ anon, fetchImpl = fetch }) {
   const fn = async (name, body, headers = {}) => {
     const r = await fetchImpl(`${API}/functions/v1/${name}?forceFunctionRegion=${FUNCTION_REGION}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Origin: ORIGIN, apikey: anon, Authorization: `Bearer ${anon}`, ...headers }, body: JSON.stringify(body),
+      method: 'POST', signal: AbortSignal.timeout(FETCH_MS), headers: { 'Content-Type': 'application/json', Origin: ORIGIN, apikey: anon, Authorization: `Bearer ${anon}`, ...headers }, body: JSON.stringify(body),
     });
     return { status: r.status, ...(await r.json().catch(() => ({}))) };
   };
@@ -223,15 +267,19 @@ export async function tour({ sql, tag, pepper, serviceKey, anon, log = console.l
   const sha = (v) => createHash('sha256').update(v).digest('hex');
   const token = () => randomBytes(24).toString('base64url');
   const one = (s) => sql(s).split('\n')[0];
+  const startedAt = one('select now()::text');
+  // مجموع مشاركي الجهات كما تعدّه النظرة العامة، قبل الزرع: حسابا الاختبار لا يغيّرانه
+  const orgTotal = (o) => (o?.orgs || []).reduce((n, x) => n + Number(x.stats?.total || 0), 0);
 
   // الإدارة: مستخدم Auth (admin_users.id يشير إليه) ثم صف المدير وجلسته
   const adminEmail = emailFor(tag, 'admin');
-  const ar = await fetch(`${API}/auth/v1/admin/users`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: serviceKey, Authorization: `Bearer ${serviceKey}` }, body: JSON.stringify({ email: adminEmail, email_confirm: true }) });
+  const ar = await fetch(`${API}/auth/v1/admin/users`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: serviceKey, Authorization: `Bearer ${serviceKey}` }, body: JSON.stringify({ email: adminEmail, email_confirm: true }), signal: AbortSignal.timeout(FETCH_MS) });
   const au = await ar.json().catch(() => ({}));
   if (!ok(ar.ok && au.id, 'مستخدم Auth للإدارة التجريبية', `${ar.status} ${JSON.stringify(au)}`)) return results;
   sql(`insert into public.admin_users (id, email, name, role_id, is_active, is_owner) values (${q(au.id)}, ${q(adminEmail)}, ${q(nameFor(tag, 'مدير الجولة'))}, 'admin', true, false)`);
   const adminToken = token();
   sql(`insert into public.api_sessions (token_hash, kind, subject, meta, expires_at) values (${q(sha(adminToken))}, 'admin', ${q(au.id)}, ${q(JSON.stringify({ email: adminEmail, method: 'passkey' }))}::jsonb, now() + interval '2 hours')`);
+  const orgsBefore = await call('admin.orgs', {}, adminToken);
   const adminMe = await fn('admin-api', { action: 'me', token: adminToken });
   ok(adminMe.success === true, 'admin-api يقبل جلسة الإدارة التجريبية (me)', JSON.stringify(adminMe));
   const uping = await fn('user-api', { action: 'ping' });
@@ -242,13 +290,12 @@ export async function tour({ sql, tag, pepper, serviceKey, anon, log = console.l
   const programId = one(`select program_id from leaders.cohorts where is_default limit 1`);
   const cohortId = one(`insert into leaders.cohorts (name, organization_id, program_id, status) values (${q(nameFor(tag, 'دفعة الجولة'))}, ${q(orgId)}, ${q(programId)}, 'running') returning id`);
   const coordId = one(`insert into leaders.org_coordinators (organization_id, email, status) values (${q(orgId)}, ${q(emailFor(tag, 'coord'))}, 'active') returning id`);
-  sql(`insert into leaders.consent_events (subject, subject_id, kind, version) values ('coordinator', ${q(coordId)}, 'accept', '9999-12-31')`);
   const coordToken = token();
   sql(`insert into leaders.coordinator_sessions (coordinator_id, token_hash, method, expires_at) values (${q(coordId)}, ${q(hash(coordToken))}, 'email_code', now() + interval '2 hours')`);
 
   // المشاركان
   const seed = (who, name) => {
-    const pid = one(`insert into leaders.participants (email, full_name, organization_id, source) values (${q(emailFor(tag, who))}, ${q(nameFor(tag, name))}, ${q(orgId)}, 'admin') returning id`);
+    const pid = one(`insert into leaders.participants (email, full_name, organization_id, source, is_test, consented_at, consent_version) values (${q(emailFor(tag, who))}, ${q(nameFor(tag, name))}, ${q(orgId)}, 'admin', true, now(), ${q(POLICY_VERSION)}) returning id`);
     sql(`insert into leaders.enrollments (participant_id, cohort_id, status) values (${q(pid)}, ${q(cohortId)}, 'active') on conflict do nothing`);
     const t = token();
     sql(`insert into leaders.auth_sessions (participant_id, token_hash, method, expires_at) values (${q(pid)}, ${q(hash(t))}, 'email_code', now() + interval '2 hours')`);
@@ -259,8 +306,6 @@ export async function tour({ sql, tag, pepper, serviceKey, anon, log = console.l
   const journey = async (P, label) => {
     const me = await call('me', {}, P.token);
     ok(me.success === true && me.participant?.id === P.pid, `${label}: الدخول (me)`, JSON.stringify(me).slice(0, 300));
-    const c = await call('consent.accept', {}, P.token);
-    ok(c.success === true, `${label}: الموافقة على السياسة`, JSON.stringify(c).slice(0, 300));
     const s = await call('profile.save', { fields: { job_title: 'مدير جولة', organization_name: 'جهة الجولة', sector: 'government', years_experience: 8, work_scope: 'organization' } }, P.token);
     ok(s.success === true, `${label}: حفظ الملف`, JSON.stringify(s).slice(0, 300));
     let get = await call('assessment.get', {}, P.token);
@@ -292,16 +337,20 @@ export async function tour({ sql, tag, pepper, serviceKey, anon, log = console.l
     ok(toc.success === true, `${label}: الكتيب بعد الاعتماد (handbook.toc)`, JSON.stringify(toc).slice(0, 300));
   }
 
-  // المقيّم: أ يدعو مديره، والرابط يُزرع برمز معروف (الحقيقي يصل بالبريد ولا يُقرأ)
-  const inv = await call('rater.invite', { email: emailFor(tag, 'rater'), full_name: nameFor(tag, 'مدير أ'), phase: 'pre', relation: 'manager' }, A.token);
-  if (ok(inv.success === true, 'أ يدعو مقيّمًا (rater.invite)', JSON.stringify(inv))) {
-    const rid = one(`select id from leaders.raters where participant_id = ${q(A.pid)} and lower(email) = ${q(emailFor(tag, 'rater'))} order by invited_at desc limit 1`);
+  // المقيّمان: كل مشارك يدعو مديره، والرابط يُزرع برمز معروف (الحقيقي يصل بالبريد ولا يُقرأ)
+  const rater = async (P, who, label) => {
+    const inv = await call('rater.invite', { email: emailFor(tag, who), full_name: nameFor(tag, `مدير ${label}`), phase: 'pre', relation: 'manager' }, P.token);
+    if (!ok(inv.success === true, `${label} يدعو مقيّمًا (rater.invite)`, JSON.stringify(inv))) return null;
+    const rid = one(`select id from leaders.raters where participant_id = ${q(P.pid)} and lower(email) = ${q(emailFor(tag, who))} order by invited_at desc limit 1`);
     const rt = token();
-    sql(`update leaders.raters set token_hash = ${q(hash(rt))} where id = ${q(rid)}`);
+    sql(`update leaders.raters set token_hash = ${q(hash(rt))}, status = 'invited' where id = ${q(rid)}`);
     const rg = await call('rater.get', { t: rt });
-    ok(rg.success === true && rg.participant === A.name, 'المقيّم يفتح رابطه ويرى أ', JSON.stringify(rg).slice(0, 300));
-    ok(!JSON.stringify(rg).includes(B.pid) && !JSON.stringify(rg).includes(B.name), 'المقيّم لا يرى شيئًا من ب');
-  }
+    ok(rg.success === true && JSON.stringify(rg).includes(P.name), `مقيّم ${label} يفتح رابطه ويرى ${label}`, JSON.stringify(rg).slice(0, 300));
+    return rg;
+  };
+  const rgA = await rater(A, 'ratera', 'أ'), rgB = await rater(B, 'raterb', 'ب');
+  if (rgA) ok(!JSON.stringify(rgA).includes(B.pid) && !JSON.stringify(rgA).includes(B.name), 'مقيّم أ لا يرى شيئًا من ب');
+  if (rgB) ok(!JSON.stringify(rgB).includes(A.pid) && !JSON.stringify(rgB).includes(A.name), 'مقيّم ب لا يرى شيئًا من أ');
 
   // العزل
   if (getA) {
@@ -311,14 +360,25 @@ export async function tour({ sql, tag, pepper, serviceKey, anon, log = console.l
   const meA = JSON.stringify(await call('me', {}, A.token)), meB = JSON.stringify(await call('me', {}, B.token));
   ok(!meA.includes(B.pid) && !meA.includes(B.name), 'me لأ لا يحمل شيئًا من ب');
   ok(!meB.includes(A.pid) && !meB.includes(A.name), 'me لب لا يحمل شيئًا من أ');
+  // لوحة الجهة لا تعدّ حساب الاختبار (counted)، فلوحة المنسق التجريبي صفر ولا تحمل غير جهته
   const cm = await call('coord.me', { with_dashboard: true }, coordToken);
   const total = cm.preload?.dashboard?.journey_map?.totals?.total;
-  ok(cm.success === true && total === 2, 'منسق الجهة التجريبية يرى مشاركيها الاثنين وحدهما', JSON.stringify(cm).slice(0, 300));
+  ok(cm.success === true && Number(total ?? 0) === 0, 'لوحة منسق الجهة التجريبية لا تعدّ حسابي الاختبار', JSON.stringify(cm).slice(0, 300));
   const orgs = await call('admin.orgs', {}, adminToken);
-  const row = (orgs.organizations || orgs.orgs || orgs.rows || []).find?.((o) => o.id === orgId);
-  ok(orgs.success === true && (!row || [row.participants, row.count, row.total].filter((n) => n != null).every((n) => Number(n) <= 2)), 'الجهة التجريبية لا تحمل في قائمة الجهات إلا مشاركيها', JSON.stringify(row || {}).slice(0, 300));
-  const mails = Number(one(`select count(*) from leaders.mail_queue where lower(to_email) like ${emailLike(tag)}`) || 0);
-  ok(mails === 0, 'لا رسالة في طابور البريد لعناوين الجولة', String(mails));
+  const row = (orgs.orgs || []).find((o) => o.id === orgId);
+  ok(orgs.success === true && row && Number(row.stats?.total) === 0, 'الجهة التجريبية في قائمة الجهات بلا مشاركين معدودين', JSON.stringify(row || orgs).slice(0, 300));
+  ok(orgsBefore.success === true && orgTotal(orgs) === orgTotal(orgsBefore), 'مجموع مشاركي الجهات في النظرة العامة لم يتغير بالجولة', `${orgTotal(orgsBefore)} ← ${orgTotal(orgs)}`);
+
+  // البريد: كل صف في الطابور منذ البدء يخص الجولة (بالمرجع أو بذكر وسمها أو أسمائها)، لأي مرسل إليه
+  const ids = [A.pid, B.pid, coordId, orgId, cohortId];
+  const refs = [...ids.map((i) => `participant:${i}`), ...ids.map((i) => `rater:${i}`)];
+  const about = `created_at >= ${q(startedAt)}::timestamptz and (lower(to_email) like ${emailLike(tag)} or ref in (${refs.map(q).join(',')})
+    or ref in (select 'rater:' || id::text from leaders.raters where participant_id in (${q(A.pid)}, ${q(B.pid)}))
+    or subject like ${q(`%${tag}%`)} or html like ${q(`%${tag}%`)})`;
+  const real = Number(one(`select count(*) from leaders.mail_queue where ${about} and lower(to_email) not like ${q(`%@${MAIL_DOMAIN}`)}`) || 0);
+  ok(real === 0, 'لا رسالة عن الجولة في طابور البريد لعنوان حقيقي', String(real));
+  const queued = Number(one(`select count(*) from leaders.mail_queue where ${about} and sent_at is not null and lower(to_email) like ${q(`%@${MAIL_DOMAIN}`)}`) || 0);
+  ok(queued === 0, 'لا رسالة أُرسلت فعلًا لعناوين الجولة', String(queued));
   return results;
 }
 
@@ -327,7 +387,7 @@ export function summary(tag, results, clean) {
   const lines = [`## جولة الإنتاج ${tag}`, '', `الفحوص: ${results.length - fails.length} من ${results.length} سليمة`, '', '| | الفحص |', '|---|---|',
     ...results.map((r) => `| ${r.ok ? '✓' : '✗'} | ${r.msg} |`), '', '### الحذف', '',
     ...(clean?.done || []).map((d) => `- ${d.table}: ${d.n}`), '',
-    ...(clean?.kept?.length ? [`أُبقي بالتصميم في سجل مجمّد (معرّفات بلا اسم ولا بريد): ${clean.kept.join('، ')}`, ''] : []),
+    '### خارج هذه الجولة', '', '- دورة 360 (f360.*) ووثيقة الختام: لم تُختبرا، وتحتاجان جولة ثانية', '- consent.accept: لم يُستدع، كي لا يُكتب في سجل الموافقات المجمّد ما لا يُحذف', '- يظهر حسابا الاختبار في القوائم التشغيلية بشارة «اختبار» مدة الجولة وحدها، ولا يدخلان الإحصاءات', '',
     clean?.error ? `**تعذّر الحذف:** ${clean.error}` : clean?.left?.length ? `**بقي أثر:** ${clean.left.join('، ')}` : 'لم يبق أثر للوسم.'];
   return lines.join('\n');
 }
@@ -337,6 +397,13 @@ async function main(argv) {
   const dry = argv.includes('--dry-run');
   const only = arg('cleanup-only');
   const tag = only ? assertTag(only) : tagFor(arg('run-id') || `${Date.now().toString(36)}${randomBytes(2).toString('hex')}`);
+  if (dry && argv.includes('--preflight')) {
+    const env = ['SUPABASE_DB_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'LEADERS_TOKEN_PEPPER', 'SUPABASE_ANON'];
+    const miss = env.filter((k) => !process.env[k]);
+    if (miss.length) { console.error(`الفحص المسبق: متغيرات ناقصة: ${miss.join('، ')}`); return 2; }
+    try { if (psql(process.env.SUPABASE_DB_URL)('select 1') !== '1') throw new Error('select 1'); } catch (e) { console.error(`الفحص المسبق: تعذّر الاتصال بالقاعدة: ${String(e?.message || e).slice(0, 200)}`); return 2; }
+    console.log('الفحص المسبق سليم: المتغيرات موجودة والقاعدة ترد (قراءة وحدها، لا كتابة)\n');
+  }
   if (dry) {
     console.log(`الوسم: ${tag}\nالمشروع: ${PROJECT_REF}\nالبريد: ${emailFor(tag, '<who>')} (لا يُرسل إليه: isDemoMail)\n\nالخطوات:`);
     PLAN.forEach((p, i) => console.log(`  ${i + 1}. ${p}`));
