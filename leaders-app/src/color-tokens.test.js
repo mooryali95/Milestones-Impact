@@ -9,25 +9,41 @@ const ROOT = join(__dirname, '../..');
 const walk = (d) => readdirSync(d).flatMap((f) => {
   const p = join(d, f);
   if (/node_modules|\/public\/|\.test\.|\.spec\./.test(p)) return [];
-  return statSync(p).isDirectory() ? walk(p) : /\.(css|jsx?)$/.test(p) ? [p] : [];
+  return statSync(p).isDirectory() ? walk(p) : /\.(css|[jt]sx?|html)$/.test(p) ? [p] : [];
 });
 // الاستثناءات المعللة: ملف ومعه سبب، ولا يُضاف ملف بلا سبب
 const ALLOW = {
   'admin-app/src/screens/OrgForm.jsx': 'ألوان هوية تختارها الجهة: بيانات تُحفظ قيمتها لا ألوان واجهة',
   'leaders-app/src/GoogleButton.jsx': 'ألوان شعار Google الرسمية بشروط علامته',
   'leaders-app/src/screens/Handbook.jsx': 'رسم على canvas لا يقرأ متغيرات CSS، وألوانه مشتقة من BRAND في JS',
+  'admin-app/index.html': 'meta theme-color يقرؤه المتصفح قبل تحميل أي CSS ولا يقبل var()',
+  'leaders-app/index.html': 'meta theme-color يقرؤه المتصفح قبل تحميل أي CSS ولا يقبل var()',
 };
-const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');
+// ثلاثيات --rgb-<hex> القديمة قائمة مغلقة: لا يضاف إليها، والجديد يسمى بدوره (--rgb-<دور> أو --ui-<دور>)
+const LEGACY_RGB = ['000000', '061e2c', '0a1419', '0a2a3d', '0a3c50', '14495e', '2e6b8a', '2ecc71', '3c8d5a', '4a7a3a', '8b6914', 'a82828', 'b26b00', 'c8a45c', 'c9963c', 'c9a227', 'f2ebd9', 'f4eee2'];
+// مقاسات الخط والمسافات والحواف الحرفية: لا مقياس معتمد بعد، فالتقريب إليه تغيير بصري يحتاج مرورًا باللقطات.
+// هذا سقف لا يزيد: كل مقاس جديد يأخذ رمزًا قائمًا (--radius مثلًا)، ومن خفّض العدد خفّض السقف.
+const SIZE_CEILING = {
+  'admin-app/src/admin.css': 657, 'admin-app/src/agent-admin.css': 211, 'admin-app/src/cohort-editor.css': 69,
+  'admin-app/src/cohort-journey.css': 270, 'admin-app/src/leaders-admin.css': 1559, 'admin-app/src/ops-health.css': 64,
+  'leaders-app/src/spine.css': 61, 'leaders-app/src/styles.css': 1535,
+};
+const SIZE = /(?:^|[;{\s])(font-size|border-radius|padding(?:-[a-z-]+)?|margin(?:-[a-z-]+)?|gap|row-gap|column-gap)\s*:[^;{}]*?\d*\.?\d+(px|rem|em)\b/g;
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 // في CSS: القيم وحدها (#id في المحدد ليس لونًا)، وروابط data: مرمزة لا تُفحص
 const values = (s) => (s.match(/:[^;{}]*/g) || []).map((v) => v.replace(/url\([^)]*\)/g, '')).join('\n');
-const LITERAL = /(^|[\s,(:'"])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b|rgba?\(\s*\d/;
+const LITERAL = /(^|[\s,(:'"])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b|rgba?\(\s*[\d.]|hsla?\(/i;
+// الألوان المسماة في قيم CSS (white-space وoff-white ليست ألوانًا)
+const NAMED = /(^|[\s,(:])(white|black|red|green|blue|gray|grey|orange|yellow|purple|pink|silver|navy)(?=[\s,);!]|$)/i;
+const isLiteral = (l, css) => LITERAL.test(l) || (css && NAMED.test(l));
 
 describe('توحيد الألوان في التطبيقين', () => {
-  const files = ['admin-app/src', 'leaders-app/src'].flatMap((d) => walk(join(ROOT, d))).map((p) => p.slice(ROOT.length + 1));
+  const files = ['admin-app/src', 'leaders-app/src'].flatMap((d) => walk(join(ROOT, d))).concat(['admin-app/index.html', 'leaders-app/index.html'].map((f) => join(ROOT, f))).map((p) => p.slice(ROOT.length + 1));
   it('لا لون حرفي خارج ملفات الرموز', () => {
     const bad = files.filter((p) => !ALLOW[p]).flatMap((p) => {
       const s = strip(readFileSync(join(ROOT, p), 'utf8'));
-      return (p.endsWith('.css') ? values(s) : s).split('\n').filter((l) => LITERAL.test(l)).map((l) => `${p}: ${l.trim().slice(0, 120)}`);
+      const css = p.endsWith('.css');
+      return (css ? values(s) : s).split('\n').filter((l) => isLiteral(l, css)).map((l) => `${p}: ${l.trim().slice(0, 120)}`);
     });
     expect(bad).toEqual([]);
   });
@@ -38,7 +54,30 @@ describe('توحيد الألوان في التطبيقين', () => {
       const hex = '#' + [m[2], m[3], m[4]].map((x) => (+x).toString(16).padStart(2, '0')).join('').toUpperCase();
       expect(BRAND[m[1]]?.toUpperCase(), m[1]).toBe(hex);
     }
+    const status = readFileSync(join(ROOT, 'shared/css/status.css'), 'utf8');
+    const hexOf = (a) => [a[0], a[1], a[2]].map((x) => (+x).toString(16).padStart(2, '0')).join('');
+    for (const m of ui.matchAll(/--rgb-st-([a-z-]+):\s*(\d+), (\d+), (\d+);/g)) {
+      expect(status.match(new RegExp(`--st-${m[1]}:\\s*#([0-9a-fA-F]{6});`))?.[1].toLowerCase(), `st-${m[1]}`).toBe(hexOf(m.slice(2)));
+    }
+    const hexNamed = [...ui.matchAll(/--rgb-([0-9a-f]{6}):\s*(\d+), (\d+), (\d+);/g)];
+    for (const m of hexNamed) expect(hexOf(m.slice(2)), `rgb-${m[1]}`).toBe(m[1]);
+    expect(hexNamed.map((m) => m[1]).sort()).toEqual([...LEGACY_RGB].sort());
+    expect(ui.match(/--ui-[0-9a-fA-F]{3,8}:/g), 'رموز --ui-* تسمى بدورها لا بقيمتها').toBeNull();
     const used = new Set(files.flatMap((p) => [...readFileSync(join(ROOT, p), 'utf8').matchAll(/var\(--((?:ui|rgb)-[a-z0-9-]+)\)/g)].map((m) => m[1])));
     for (const t of used) expect(tokens, t).toContain(`--${t}:`);
+  });
+  it('مقاسات الخط والمسافات والحواف الحرفية لا تزيد عن سقفها', () => {
+    const css = files.filter((p) => p.endsWith('.css'));
+    expect(css.sort()).toEqual(Object.keys(SIZE_CEILING).sort());
+    for (const p of css) {
+      const n = (readFileSync(join(ROOT, p), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(SIZE) || []).length;
+      expect(n, p).toBeLessThanOrEqual(SIZE_CEILING[p]);
+    }
+  });
+  it('الحارس يلتقط كل صيغ اللون الحرفي', () => {
+    for (const l of ['color: #fff8', 'color: hsl(10, 20%, 30%)', 'color: rgb(.5 0 0)', 'background: white', 'border: 1px solid black;'])
+      expect(isLiteral(l, true), l).toBe(true);
+    for (const l of ['white-space: nowrap', 'color: var(--off-white)'])
+      expect(isLiteral(l, true), l).toBe(false);
   });
 });

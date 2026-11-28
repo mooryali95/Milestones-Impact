@@ -136,8 +136,8 @@ a { text-decoration: none; color: inherit; }
   background-image:
     repeating-linear-gradient(45deg, color-mix(in srgb, var(--gold) 7%, transparent) 0 1px, transparent 1px 36px),
     repeating-linear-gradient(-45deg, color-mix(in srgb, var(--gold) 7%, transparent) 0 1px, transparent 1px 36px);
-  -webkit-mask-image: radial-gradient(90% 70% at 15% 100%, black, transparent 75%);
-          mask-image: radial-gradient(90% 70% at 15% 100%, black, transparent 75%);
+  -webkit-mask-image: radial-gradient(90% 70% at 15% 100%, var(--ui-black), transparent 75%);
+          mask-image: radial-gradient(90% 70% at 15% 100%, var(--ui-black), transparent 75%);
   pointer-events: none;
 }
 .login-left > * { position: relative; z-index: 1; }
@@ -323,7 +323,7 @@ a { text-decoration: none; color: inherit; }
 }
 .form-input:focus {
   border-color: var(--petrol-s);
-  background: white;
+  background: var(--brand-white);
   box-shadow: 0 0 0 3px rgba(var(--rgb-14495e), 0.08);
 }
 .form-input.otp-input {
@@ -629,7 +629,7 @@ a { text-decoration: none; color: inherit; }
   outline: none;
   transition: border-color 0.2s, background 0.2s;
 }
-.search-input:focus { border-color: var(--petrol-s); background: white; }
+.search-input:focus { border-color: var(--petrol-s); background: var(--brand-white); }
 .search-input::placeholder { color: var(--ink-faint); }
 
 .filter-select {
@@ -1021,7 +1021,7 @@ a { text-decoration: none; color: inherit; }
   border-radius: 12px;
   margin-bottom: 20px;
 }
-.qr-canvas { border-radius: 8px; background: white; padding: 10px; }
+.qr-canvas { border-radius: 8px; background: var(--brand-white); padding: 10px; }
 .qr-secret {
   font-family: var(--font-en);
   font-size: 0.75rem;
@@ -1143,7 +1143,7 @@ a { text-decoration: none; color: inherit; }
 .toggle-btn { width:36px; height:20px; border-radius:99px; position:relative; border:none; cursor:pointer; transition:background .2s; }
 .toggle-btn.on { background:var(--petrol-s); }
 .toggle-btn.off { background:var(--ink-faint); }
-.toggle-btn::after { content:''; position:absolute; top:2px; width:16px; height:16px; border-radius:50%; background:white; transition:left .2s; }
+.toggle-btn::after { content:''; position:absolute; top:2px; width:16px; height:16px; border-radius:50%; background:var(--brand-white); transition:left .2s; }
 .toggle-btn.on::after { left:18px; }
 .toggle-btn.off::after { left:2px; }
 .add-user-form { display:none; padding:14px; background:var(--sand-light); border:1px solid var(--line); border-radius:10px; margin-top:12px; }
@@ -1156,11 +1156,11 @@ a { text-decoration: none; color: inherit; }
 .mid-ov{position:fixed;inset:0;background:rgba(var(--rgb-061e2c), .55);backdrop-filter:blur(4px);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}
 /* النافذة نفسها تأخذ التركيز عند فتحها ليُقرأ عنوانها (ui.jsx)؛ حلقة التركيز لعناصرها لا لإطارها */
 [aria-modal="true"][tabindex="-1"]:focus{outline:none}
-.mid-box{background:var(--off-white,var(--brand-white));color:var(--ink,var(--ui-112233));border-radius:14px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(var(--rgb-000000), .25);padding:22px}
+.mid-box{background:var(--off-white,var(--brand-white));color:var(--ink,var(--ui-text-navy));border-radius:14px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(var(--rgb-000000), .25);padding:22px}
 .mid-msg{line-height:1.8;font-size:.95rem;margin:0 0 16px;white-space:pre-line}
-.mid-in{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line,var(--ui-ccccdd));border-radius:9px;font:inherit;margin-bottom:16px}
+.mid-in{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line,var(--ui-border-cool));border-radius:9px;font:inherit;margin-bottom:16px}
 .mid-act{display:flex;gap:8px}
-.mid-btn{padding:9px 18px;border-radius:9px;border:1px solid var(--line,var(--ui-ccccdd));background:transparent;font:inherit;cursor:pointer;color:inherit}
+.mid-btn{padding:9px 18px;border-radius:9px;border:1px solid var(--line,var(--ui-border-cool));background:transparent;font:inherit;cursor:pointer;color:inherit}
 .mid-btn.ok{background:var(--petrol,var(--st-info));color:var(--brand-white);border-color:transparent}
 .mid-btn.danger{background:var(--st-bad);color:var(--brand-white);border-color:transparent}
 :focus-visible{outline:2px solid var(--gold,var(--brand-copper));outline-offset:2px}

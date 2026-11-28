@@ -76,7 +76,7 @@
 .ag-msg { padding: 10px 12px; border-radius: 10px; max-inline-size: 88%; }
 .ag-msg p { margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ag-msg.visitor { background: var(--sand-light); justify-self: start; }
-.ag-msg.agent, .ag-msg.canned { background: var(--st-info-bg, var(--ui-e8f1f4)); justify-self: end; }
+.ag-msg.agent, .ag-msg.canned { background: var(--st-info-bg, var(--ui-surface-ice)); justify-self: end; }
 .ag-msg.system { justify-self: center; background: none; color: var(--ink-light); padding: 0; }
 .ag-who { font-size: .74rem; color: var(--ink-light); }
 .ag-cost { display: block; font-size: .74rem; color: var(--ink-mid); }
@@ -111,13 +111,13 @@
 .gd-case-form textarea, .gd-case-form select { width: 100%; }
 /* إصلاح تقييم الدقة 2026-11-18: شرطا البوابة، والنتائج بما كان متوقعًا، وحقول الحالة في صف */
 .gd-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.gd-checks li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; min-width: 0; overflow-wrap: anywhere; padding: 6px 10px; border-radius: 6px; background: var(--st-bad-bg, var(--ui-fbeaea)); }
+.gd-checks li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; min-width: 0; overflow-wrap: anywhere; padding: 6px 10px; border-radius: 6px; background: var(--st-bad-bg, var(--ui-surface-danger)); }
 .gd-checks li[data-ok="ok"] { background: rgba(var(--rgb-st-ok), .1); }
 .gd-checks li > span { font-weight: 700; }
-.gd-order { border-inline-start: 3px solid var(--line-strong, var(--ui-cccccc)); padding-inline-start: 8px; }
+.gd-order { border-inline-start: 3px solid var(--line-strong, var(--ui-border-light)); padding-inline-start: 8px; }
 .gd-res-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .gd-res { border: 1px solid rgba(var(--rgb-brand-graphite), .12); border-radius: 8px; padding: 8px 12px; display: grid; gap: 6px; min-width: 0; }
-.gd-res[data-ok="fail"] { border-inline-start: 3px solid var(--st-bad, var(--ui-b3261e)); }
+.gd-res[data-ok="fail"] { border-inline-start: 3px solid var(--st-bad, var(--ui-danger-strong)); }
 .gd-res-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .gd-res-q { margin: 0; font-weight: 600; }
 .gd-res-why { margin: 0; padding-inline-start: 18px; }
@@ -125,7 +125,7 @@
 .gd-res-grid > div { min-width: 0; }
 .gd-res-grid p { margin: 2px 0; }
 .gd-res-grid code { margin-inline-end: 4px; white-space: normal; overflow-wrap: anywhere; font-family: inherit; letter-spacing: normal; }
-.gd-res-k { display: block; font-size: .74rem; color: var(--ink-light, var(--ui-6b7a80)); }
+.gd-res-k { display: block; font-size: .74rem; color: var(--ink-light, var(--ui-text-soft)); }
 .gd-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .gd-case-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 
@@ -133,13 +133,13 @@
 .gd-table-wrap { overflow-x: auto; }
 .gd-transcript { margin-top: 8px; }
 .gd-msgs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.gd-msg { border: 1px solid var(--ink-faint, var(--ui-dddddd)); border-radius: 8px; padding: 8px 10px; background: var(--paper, var(--brand-white)); }
-.gd-msg.gd-user { border-inline-start: 3px solid var(--petrol, var(--ui-0b5560)); }
-.gd-msg.gd-assistant { border-inline-start: 3px solid var(--ink-mid, var(--ui-888888)); }
+.gd-msg { border: 1px solid var(--ink-faint, var(--ui-border-faint)); border-radius: 8px; padding: 8px 10px; background: var(--paper, var(--brand-white)); }
+.gd-msg.gd-user { border-inline-start: 3px solid var(--petrol, var(--ui-accent-teal)); }
+.gd-msg.gd-assistant { border-inline-start: 3px solid var(--ink-mid, var(--ui-rule-gray)); }
 .gd-msg.gd-hidden { opacity: .75; border-style: dashed; }
-.gd-msg-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: .78rem; color: var(--ink-mid, var(--ui-666666)); }
+.gd-msg-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: .78rem; color: var(--ink-mid, var(--ui-text-muted)); }
 .gd-msg-body { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.gd-msg-tech { margin: 4px 0 0; font-size: .72rem; color: var(--ink-mid, var(--ui-666666)); }
+.gd-msg-tech { margin: 4px 0 0; font-size: .72rem; color: var(--ink-mid, var(--ui-text-muted)); }
 .gd-file-transcript { margin-top: 6px; }
 .gd-sub { margin: 14px 0 6px; font-size: .9rem; }
 .gd-reads { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: .85rem; }
@@ -290,7 +290,7 @@
 }
 
 /* H4: رد غير دقيق، وتوجيهات المالك */
-.gd-flag { margin-top: 6px; padding: 8px 10px; border: 1px dashed var(--ink-faint, var(--ui-cccccc)); border-radius: 8px; display: grid; gap: 6px; }
+.gd-flag { margin-top: 6px; padding: 8px 10px; border: 1px dashed var(--ink-faint, var(--ui-border-light)); border-radius: 8px; display: grid; gap: 6px; }
 .gd-flag textarea, .gd-rules textarea { width: 100%; }
 .gd-rules { margin-top: 14px; display: grid; gap: 6px; }
 /* جدول التشغيلات على الهاتف: «النتائج» في الخلية الأولى، والتاريخ سطر واحد، والكلفة والنسخة تختفيان دون 600 */

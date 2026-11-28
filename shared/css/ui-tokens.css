@@ -1,27 +1,28 @@
 /* ══════════════════════════════════════════════════════════════
    رموز الواجهة المكملة لألوان الهوية: كل لون في admin-app وleaders-app ليس له رمز في brand.css أو status.css
    ══════════════════════════════════════════════════════════════
-   --ui-<hex>: لون معتم بقيمته. --rgb-<اسم>: ثلاثية RGB لاستعمالها بشفافية: rgba(var(--rgb-brand-gold), .2).
+   --ui-<دور>: لون معتم مسمى بدوره. --rgb-<hex>: ثلاثيات قديمة مغلقة بقائمة في الحارس، لا يضاف إليها؛ الجديد يسمى بدوره،
+   ودمج الدرجات المتقاربة منها مؤجل إلى مرور بصري باللقطات. --rgb-<اسم>: ثلاثية RGB لاستعمالها بشفافية: rgba(var(--rgb-brand-gold), .2).
    الثلاثيات المسماة brand-* وst-* نسخة رقمية من رموز brand.css وstatus.css (CSS لا يستخرج الثلاثية من hex)،
    ويفحص تطابقها والمنع من الألوان الحرفية خارج ملفات الرموز leaders-app/src/color-tokens.test.js. */
 :root {
-  --ui-000000: #000000;
-  --ui-0b5560: #0B5560;
-  --ui-111111: #111111;
-  --ui-112233: #112233;
-  --ui-5b6770: #5B6770;
-  --ui-666666: #666666;
-  --ui-666677: #666677;
-  --ui-6b7a80: #6B7A80;
-  --ui-888888: #888888;
-  --ui-a23b2a: #A23B2A;
-  --ui-b3261e: #B3261E;
-  --ui-cccccc: #CCCCCC;
-  --ui-ccccdd: #CCCCDD;
-  --ui-dddddd: #DDDDDD;
-  --ui-e8f1f4: #E8F1F4;
-  --ui-efebe2: #EFEBE2;
-  --ui-fbeaea: #FBEAEA;
+  --ui-black: #000000;
+  --ui-accent-teal: #0B5560;
+  --ui-text-strong: #111111;
+  --ui-text-navy: #112233;
+  --ui-text-slate: #5B6770;
+  --ui-text-muted: #666666;
+  --ui-text-muted-cool: #666677;
+  --ui-text-soft: #6B7A80;
+  --ui-rule-gray: #888888;
+  --ui-danger-rust: #A23B2A;
+  --ui-danger-strong: #B3261E;
+  --ui-border-light: #CCCCCC;
+  --ui-border-cool: #CCCCDD;
+  --ui-border-faint: #DDDDDD;
+  --ui-surface-ice: #E8F1F4;
+  --ui-surface-linen: #EFEBE2;
+  --ui-surface-danger: #FBEAEA;
   --rgb-000000: 0, 0, 0;
   --rgb-061e2c: 6, 30, 44;
   --rgb-0a1419: 10, 20, 25;
