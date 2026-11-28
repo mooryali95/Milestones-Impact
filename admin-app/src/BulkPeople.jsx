@@ -6,6 +6,7 @@ import { L, STATUS } from './leaders.js';
 import { useUI } from './ui.jsx';
 import { enrollCohort } from './cohort-guard.js';
 import { STATUS_REASON_MIN, statusNeedsReason } from '../../supabase/functions/leaders-api/notice-rules.js';
+import { participantsAr } from '../../supabase/functions/leaders-api/labels.js';
 
 export const BULK_MAX = 50;
 const overMax = (n) => `الحد ${BULK_MAX} مشاركًا في المرة الواحدة`;
@@ -24,7 +25,7 @@ export function BulkStatus({ ids, onDone }) {
   const run = async () => {
     if (!statusTo) return toast('اختر الحالة');
     if (ids.length > BULK_MAX) return toast(overMax());
-    if (!(await confirm(`تغيير حالة ${ids.length} مشارك إلى «${STATUS[statusTo]}»؟`, { danger: statusNeedsReason(statusTo), ok: 'تغيير الحالة' }))) return;
+    if (!(await confirm(`تغيير حالة ${participantsAr(ids.length)} إلى «${STATUS[statusTo]}»؟`, { danger: statusNeedsReason(statusTo), ok: 'تغيير الحالة' }))) return;
     let reason;
     if (statusNeedsReason(statusTo)) {
       reason = await prompt(`سبب الإيقاف أو الانسحاب (يُحفظ في ملف كل واحد من الـ${ids.length} ويُبلَّغ به بالبريد):`);
@@ -58,10 +59,10 @@ export function BulkEnroll({ ids, cohorts, onDone }) {
     const c = cohorts.find((x) => x.id === cohortTo);
     if (!c) return toast('اختر الدفعة');
     if (ids.length > BULK_MAX) return toast(overMax());
-    if (!(await confirm(`نقل ${ids.length} مشارك إلى دفعة «${c.name}»؟ لا حاجة لهذا لمن انضم برابط جهة الدفعة: يدخلها تلقائيًا. من كان ملحقًا يدويًا بدفعة أخرى يُسحب منها.`))) return;
+    if (!(await confirm(`نقل ${participantsAr(ids.length)} إلى دفعة «${c.name}»؟ لا حاجة لهذا لمن انضم برابط جهة الدفعة: يدخلها تلقائيًا. من كان ملحقًا يدويًا بدفعة أخرى يُسحب منها.`))) return;
     setEnrolling(true);
     const r = await enrollCohort({ cohort_id: c.id, participant_ids: ids }, confirm).finally(() => setEnrolling(false));
-    toast(r.success ? `نُقل ${r.enrolled} مشارك إلى دفعة «${c.name}»` : r.message);
+    toast(r.success ? `نُقل ${participantsAr(r.enrolled)} إلى دفعة «${c.name}»` : r.message);
     // القائمة تُقرأ من جديد، فيظهر عمود الدفعة والتصدير بالدفعة الجديدة
     if (r.success) { setCohortTo(''); onDone(); }
   };

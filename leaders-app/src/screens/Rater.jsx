@@ -13,19 +13,26 @@ import { call } from '../api.js';
 import { dimOf } from '../labels.js';
 import { CONTACT_FREQ_AR, FEEDBACK_OPEN_AR, FEEDBACK_OPEN_MAX, LEGAL_PATH } from '../../../supabase/functions/leaders-api/labels.js';
 import { linkToken } from '../link-token.js';
+import { clearDraft, firstMissing, jumpTo, leftHintAr, loadDraft, onlyKnown, saveDraft } from '../form-guide.js';
 
 export default function Rater() {
   const [t] = useState(() => linkToken());
+  // مسودة ما أجاب عنه إن أغلق الصفحة قبل الإرسال (مراجعة قابلية الاستخدام 2026-11، مبدأ منع الخطأ)
+  const [draft] = useState(() => loadDraft(t));
   const [data, setData] = useState(null);
-  const [started, setStarted] = useState(false);
-  const [answers, setAnswers] = useState({});
-  const [contact, setContact] = useState('');
-  const [open, setOpen] = useState({});
+  const [started, setStarted] = useState(!!draft);
+  const [answers, setAnswers] = useState(() => draft?.answers || {});
+  const [contact, setContact] = useState(() => draft?.contact || '');
+  const [open, setOpen] = useState(() => draft?.open || {});
+  const [hint, setHint] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
 
   useEffect(() => { call('rater.get', { t }).then(setData); }, [t]);
+  useEffect(() => { if (started && !done) saveDraft(t, { answers, contact, open }); }, [t, started, done, answers, contact, open]);
+  // تُمسح بعد الإرسال، وحين يرد الخادم بأن الرابط غير صالح أو منتهٍ (لا أسئلة ولا إيقاف مؤقت)
+  useEffect(() => { if (done || data?.done || (data && !data.paused && !Array.isArray(data.questions))) clearDraft(t); }, [t, done, data]);
 
   if (!data) return <div className="center-load"><div className="spinner" /></div>;
   // تقدير متوقف مؤقتًا (رد f360_off بـ paused من الخادم): لا نموذج ولا خطأ، ورسالة صادقة بلا اسم الميزة، والرابط يعمل حين يُستأنف
@@ -80,9 +87,17 @@ export default function Rater() {
 
   const set = (id, k, v) => setAnswers((a) => ({ ...a, [id]: { ...a[id], [k]: v } }));
   const left = data.questions.filter((q) => answers[q.id]?.now == null || (!pre && answers[q.id]?.before == null)).length + (contact ? 0 : 1);
+  const missingId = () => {
+    if (!contact) return 'rt-contact-card';
+    const q = firstMissing(data.questions, (x) => answers[x.id]?.now != null && (pre || answers[x.id]?.before != null));
+    return q ? `${qid(q)}-card` : null;
+  };
   const submit = async () => {
+    // الزر لا يُعطَّل صامتًا: يدل على أول ما بقي
+    if (left > 0) { setHint(true); jumpTo(missingId()); return; }
+    setHint(false);
     setBusy(true); setError('');
-    const res = await call('rater.submit', { t, answers, contact_freq: contact, open });
+    const res = await call('rater.submit', { t, answers: onlyKnown(answers, data.questions.map((q) => q.id)), contact_freq: contact, open });
     setBusy(false);
     if (res.success) setDone(true); else if (res.paused) setData(res); else setError(res.message);
   };
@@ -111,7 +126,7 @@ export default function Rater() {
           : `بصفتك ${data.relation || 'مقيّمًا'}، قدّر لكل عبارة مرتين: كيف يمارسها الآن، وكيف كان يمارسها قبل البرنامج. اعتمد على ما رأيته فعلًا، ولا يظهر تقديرك له منفردًا.`}</p>
       </div>
       {/* سؤال الصلة: وزن لجودة التقدير لا للحساب */}
-      <div className="card stack">
+      <div className="card stack" id="rt-contact-card">
         <p className="q-text" id="rt-contact">كم مرة ترى عمله؟</p>
         <div className="options" role="radiogroup" aria-labelledby="rt-contact" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
           {Object.entries(CONTACT_FREQ_AR).map(([k, l]) => (
@@ -120,7 +135,7 @@ export default function Rater() {
         </div>
       </div>
       {data.questions.map((q, i) => (
-        <div key={q.id} className="card stack">
+        <div key={q.id} className="card stack" id={`${qid(q)}-card`}>
           <div className="row small"><span className="chip dark">{dimOf(q.dimension).title}</span><span className="muted">{i + 1} من {data.questions.length}</span></div>
           <p className="q-text" id={`${qid(q)}-text`}>{q.text}</p>
           <p className="retro-label" id={`${qid(q)}-now`}>{pre ? 'في الأشهر الثلاثة الأخيرة' : 'الآن'}</p>
@@ -137,10 +152,11 @@ export default function Rater() {
             <textarea className="input" rows={3} maxLength={FEEDBACK_OPEN_MAX} value={open[k] || ''} onChange={(e) => setOpen({ ...open, [k]: e.target.value })} /></label>
         ))}
         {error && <div className="alert err" role="alert">{error}</div>}
+        {hint && left > 0 && <p className="small muted" role="status" data-testid="rater-left-hint">{leftHintAr(left)}</p>}
         {/* D18 وD19: إشعار خصوصية المقيّم وسطر موافقته، ويُسجَّل قبوله بإرسال التقدير */}
         <p className="small muted rater-privacy">نحفظ اسمك وبريدك وصلتك بالمشارك وتقديرك {f360 ? 'لتقرير تطويري له يسلّمه مستشاره في جلسة توجيه، ولا يدخل أي تقييم أو شهادة' : 'لقياس أثر البرنامج وحده'}، {f360 ? '' : 'ولا يظهر تقديرك للمشارك منفردًا. '}يُحذف مع بيانات البرنامج عند طلبك، وتراسلنا لذلك من بريدك. بإرسالك التقدير توافق على ذلك وفق <a className="link" href={LEGAL_PATH.privacy} target="_blank" rel="noopener noreferrer">سياسة الخصوصية</a>.</p>
         <div className="row">
-          <button className="btn gold" disabled={busy || left > 0} onClick={submit}>{busy ? 'جارٍ الإرسال…' : left ? `بقي ${left}` : 'أرسل التقدير'}</button>
+          <button className="btn gold" disabled={busy} aria-disabled={left > 0} onClick={submit}>{busy ? 'جارٍ الإرسال…' : left ? `بقي ${left}` : 'أرسل التقدير'}</button>
         </div>
       </div>
     </div>

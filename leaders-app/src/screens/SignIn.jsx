@@ -215,7 +215,10 @@ export default function SignIn({ onSignedIn, initialError, pendingLink }) {
             </div>
             <label className="field">
               <span>الاسم الكامل</span>
-              <input className="input" autoComplete="name" required minLength={3} value={name} onChange={(e) => setName(e.target.value)} />
+              <input className="input" autoComplete="name" required minLength={3} value={name} onChange={(e) => setName(e.target.value)}
+                aria-describedby={name.trim() && name.trim().length < 3 ? 'si-name-hint' : undefined} />
+              {/* الزر معطل حتى ثلاثة أحرف: نقول لماذا بدل تعطيل صامت (مراجعة قابلية الاستخدام 2026-11) */}
+              {name.trim() && name.trim().length < 3 && <small className="muted" id="si-name-hint">اكتب اسمك الكامل، ثلاثة أحرف على الأقل.</small>}
             </label>
             <label className="field">
               <span>رقم الجوال <em>(يمكنك إكماله في ملفك)</em></span>

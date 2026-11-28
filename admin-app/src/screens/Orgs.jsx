@@ -14,7 +14,7 @@ import { Empty, Meter, NoMatch, Spinner, StatusChip, useCopy, useUI } from '../u
 import { keepSpot, takeSpot } from '../review-queue.js';
 import { OrgSelect } from './Participants.jsx';
 import OrgForm from './OrgForm.jsx';
-import { trackName } from '../../../supabase/functions/leaders-api/labels.js';
+import { participantsAr, trackName } from '../../../supabase/functions/leaders-api/labels.js';
 import CoordinatorPanel from './CoordinatorPanel.jsx';
 import OrgTeam from './OrgTeam.jsx';
 import OrgJourney from './OrgJourney.jsx';
@@ -94,9 +94,9 @@ export function UnassignedTask({ un, list, canWrite, onOpen, onLinked }) {
   const linkTyped = async (t) => {
     const org = list.find((o) => o.id === typedTo[t.name]);
     if (!org) return toast('اختر الجهة');
-    if (!(await confirm(`ربط ${t.n} مشارك كتبوا «${t.name}» بجهة «${org.name}»؟ يُنسبون إليها، ويُثبَّت لهم إعفاء رعايتها إن كانت ترعى مشاركيها.`))) return;
+    if (!(await confirm(`ربط من كتبوا «${t.name}» (${participantsAr(t.n)}) بجهة «${org.name}»؟ يُنسَبون إليها، ويُثبَّت لهم إعفاء رعايتها إن كانت ترعى مشاركيها.`))) return;
     const r = await assignOrgGuarded({ typed_name: t.name, organization_id: org.id }, confirm);
-    toast(r.success ? `رُبط ${r.moved} مشارك` : r.message);
+    toast(r.success ? `رُبط ${participantsAr(r.moved)}` : r.message);
     if (r.success) onLinked?.();
   };
   return (
@@ -358,9 +358,9 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
   };
   const move = async () => {
     if (!moveTo) return toast('اختر الجهة');
-    if (!(await confirm(`نقل ${picked.size} مشارك إلى الجهة المختارة؟`))) return;
+    if (!(await confirm(`نقل ${participantsAr(picked.size)} إلى الجهة المختارة؟`))) return;
     const r = await assignOrgGuarded({ participant_ids: [...picked], organization_id: moveTo === 'none' ? null : moveTo }, confirm);
-    toast(r.success ? `نُقل ${r.moved} مشارك` : r.message);
+    toast(r.success ? `نُقل ${participantsAr(r.moved)}` : r.message);
     if (r.success) { setPicked(new Set()); load(); }
   };
 

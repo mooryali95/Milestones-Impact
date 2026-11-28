@@ -12,6 +12,7 @@ import { ErrorBox } from '../ui.jsx';
 import { CYCLE_STATUS_AR, nominationCheck } from '../../../supabase/functions/leaders-api/feedback360.js';
 import Report360 from '../../../src/lib/Report360.jsx';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
+import { firstMissing, jumpTo, leftHintAr } from '../form-guide.js';
 
 const WAVE_AR = { t1: 'الموجة الأولى', t2: 'الموجة الثانية' };
 const day = (d) => (d ? new Date(d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }) : '');
@@ -26,8 +27,11 @@ function SelfForm({ items, initial, cycle, onSaved }) {
   const [a, setA] = useState(initial || {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [hint, setHint] = useState(false);
   const left = items.filter((q) => a[q.id] == null).length;
   const save = async () => {
+    if (left > 0) { setHint(true); jumpTo(`f360-row-${items.indexOf(firstMissing(items, (q) => a[q.id] != null))}`); return; }
+    setHint(false);
     setBusy(true); setError('');
     const r = await call('f360.self', { cycle_id: cycle.id, answers: a });
     setBusy(false);
@@ -38,7 +42,7 @@ function SelfForm({ items, initial, cycle, onSaved }) {
       <h2 className="as-h3" id="f360-self">١. تقديرك لنفسك</h2>
       <p className="small muted">العبارات نفسها التي يقدّرها مقيّموك، كما تمارسها في الأشهر الثلاثة الأخيرة. التقرير يضع تقديرك بجوار تقديرهم.</p>
       {items.map((q, i) => (
-        <div key={q.id} className="stack" style={{ gap: 6 }}>
+        <div key={q.id} className="stack" style={{ gap: 6 }} id={`f360-row-${i}`}>
           <div className="row small"><span className="chip dark">{dimOf(q.dimension).title}</span><span className="muted">{i + 1} من {items.length}</span></div>
           <p className="q-text" id={`f360-q-${i}`}>{q.text}</p>
           <div className="options likert" role="radiogroup" aria-labelledby={`f360-q-${i}`}>
@@ -49,7 +53,8 @@ function SelfForm({ items, initial, cycle, onSaved }) {
         </div>
       ))}
       {error && <div className="alert err" role="alert">{error}</div>}
-      <div className="row"><button className="btn gold sm" disabled={busy || left > 0} onClick={save}>{busy ? 'جارٍ الحفظ…' : left ? `بقي ${left}` : cycle.self_done ? 'حدّث تقديري' : 'احفظ تقديري'}</button></div>
+      {hint && left > 0 && <p className="small muted" role="status">{leftHintAr(left)}</p>}
+      <div className="row"><button className="btn gold sm" disabled={busy} aria-disabled={left > 0} onClick={save}>{busy ? 'جارٍ الحفظ…' : left ? `بقي ${left}` : cycle.self_done ? 'حدّث تقديري' : 'احفظ تقديري'}</button></div>
     </section>
   );
 }
