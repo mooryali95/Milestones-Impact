@@ -9,6 +9,7 @@ import { installLatinDigits } from '../../shared/ui/latin-digits.js';
 import { setPdfTicketSource } from '../../src/lib/brand/pdf-source.js';
 import { pdfTicket } from './leaders.js';
 import '../../shared/css/brand.css';
+import '../../shared/css/ui-tokens.css';
 import '../../shared/css/status.css';
 import '../../shared/css/lab-board.css';
 import '../../shared/css/journey-map.css';

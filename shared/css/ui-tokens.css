@@ -1,0 +1,59 @@
+/* ══════════════════════════════════════════════════════════════
+   رموز الواجهة المكملة لألوان الهوية: كل لون في admin-app وleaders-app ليس له رمز في brand.css أو status.css
+   ══════════════════════════════════════════════════════════════
+   --ui-<دور>: لون معتم مسمى بدوره. --rgb-<hex>: ثلاثيات قديمة مغلقة بقائمة في الحارس، لا يضاف إليها؛ الجديد يسمى بدوره،
+   ودمج الدرجات المتقاربة منها مؤجل إلى مرور بصري باللقطات. --rgb-<اسم>: ثلاثية RGB لاستعمالها بشفافية: rgba(var(--rgb-brand-gold), .2).
+   الثلاثيات المسماة brand-* وst-* نسخة رقمية من رموز brand.css وstatus.css (CSS لا يستخرج الثلاثية من hex)،
+   ويفحص تطابقها والمنع من الألوان الحرفية خارج ملفات الرموز leaders-app/src/color-tokens.test.js. */
+:root {
+  --ui-black: #000000;
+  --ui-accent-teal: #0B5560;
+  --ui-text-strong: #111111;
+  --ui-text-navy: #112233;
+  --ui-text-slate: #5B6770;
+  --ui-text-muted: #666666;
+  --ui-text-muted-cool: #666677;
+  --ui-text-soft: #6B7A80;
+  --ui-rule-gray: #888888;
+  --ui-danger-rust: #A23B2A;
+  --ui-danger-strong: #B3261E;
+  --ui-border-light: #CCCCCC;
+  --ui-border-cool: #CCCCDD;
+  --ui-border-faint: #DDDDDD;
+  --ui-surface-ice: #E8F1F4;
+  --ui-surface-linen: #EFEBE2;
+  --ui-surface-danger: #FBEAEA;
+  --rgb-000000: 0, 0, 0;
+  --rgb-061e2c: 6, 30, 44;
+  --rgb-0a1419: 10, 20, 25;
+  --rgb-0a2a3d: 10, 42, 61;
+  --rgb-0a3c50: 10, 60, 80;
+  --rgb-14495e: 20, 73, 94;
+  --rgb-2e6b8a: 46, 107, 138;
+  --rgb-2ecc71: 46, 204, 113;
+  --rgb-3c8d5a: 60, 141, 90;
+  --rgb-4a7a3a: 74, 122, 58;
+  --rgb-8b6914: 139, 105, 20;
+  --rgb-a82828: 168, 40, 40;
+  --rgb-b26b00: 178, 107, 0;
+  --rgb-brand-copper: 199, 154, 75;
+  --rgb-brand-gold: 169, 122, 46;
+  --rgb-brand-gold-light: 217, 168, 90;
+  --rgb-brand-gold-mid: 148, 112, 46;
+  --rgb-brand-gold-pale: 235, 217, 180;
+  --rgb-brand-graphite: 11, 39, 47;
+  --rgb-brand-ink: 6, 19, 24;
+  --rgb-brand-mist: 234, 240, 240;
+  --rgb-brand-off-white: 253, 252, 248;
+  --rgb-brand-paper: 255, 253, 248;
+  --rgb-brand-slate: 18, 65, 78;
+  --rgb-brand-umber: 107, 78, 61;
+  --rgb-brand-white: 255, 255, 255;
+  --rgb-c8a45c: 200, 164, 92;
+  --rgb-c9963c: 201, 150, 60;
+  --rgb-c9a227: 201, 162, 39;
+  --rgb-f2ebd9: 242, 235, 217;
+  --rgb-f4eee2: 244, 238, 226;
+  --rgb-st-bad: 168, 50, 45;
+  --rgb-st-ok: 46, 125, 91;
+}

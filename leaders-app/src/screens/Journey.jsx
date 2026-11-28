@@ -52,7 +52,7 @@ function Ring({ value }) {
   return (
     <div className="ring" aria-label={`نسبة التقدم ${value}%`}>
       <svg width="104" height="104" viewBox="0 0 104 104">
-        <circle cx="52" cy="52" r={r} fill="none" stroke="rgba(234,240,240,.15)" strokeWidth="8" />
+        <circle cx="52" cy="52" r={r} fill="none" style={{ stroke: 'rgba(var(--rgb-brand-mist, 234, 240, 240), .15)' }} strokeWidth="8" />
         <circle cx="52" cy="52" r={r} fill="none" strokeWidth="8" strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} style={{ stroke: 'var(--brand-copper)', transition: 'stroke-dashoffset .6s' }} />
       </svg>
@@ -1071,9 +1071,9 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           <p className="eyebrow">رحلتك القيادية</p>
           <h1>{fin.title || (approved ? `${firstName}، رحلتك مفتوحة` : `شكرًا ${firstName}، نتيجتك قيد المراجعة`)}</h1>
           <p className="muted">
-            {now.length > 1 ? <>{now.length === 2 ? 'مرحلتاك الحاليتان تسيران معًا' : 'مراحلك الحالية تسير معًا'}: {now.map((s, i) => <React.Fragment key={s.key}>{i ? (i === now.length - 1 ? ' و' : '، ') : ''}<b style={{ color: '#fff' }}>{s.title_ar}</b></React.Fragment>)} · {tallyAr}</>
-              : tracksNow.length ? <>بقي لك المسار المستمر: <b style={{ color: '#fff' }}>«{current.title_ar}»</b>{(() => { const due = journey.find((x) => x.key === current.track?.due_before); return due ? `، وبنوده مطلوبة قبل «${due.title_ar}»` : ''; })()} · {tallyAr}</>
-              : current ? <>المرحلة الحالية: <b style={{ color: '#fff' }}>{current.title_ar}</b> · {tallyAr}</>
+            {now.length > 1 ? <>{now.length === 2 ? 'مرحلتاك الحاليتان تسيران معًا' : 'مراحلك الحالية تسير معًا'}: {now.map((s, i) => <React.Fragment key={s.key}>{i ? (i === now.length - 1 ? ' و' : '، ') : ''}<b style={{ color: 'var(--brand-white)' }}>{s.title_ar}</b></React.Fragment>)} · {tallyAr}</>
+              : tracksNow.length ? <>بقي لك المسار المستمر: <b style={{ color: 'var(--brand-white)' }}>«{current.title_ar}»</b>{(() => { const due = journey.find((x) => x.key === current.track?.due_before); return due ? `، وبنوده مطلوبة قبل «${due.title_ar}»` : ''; })()} · {tallyAr}</>
+              : current ? <>المرحلة الحالية: <b style={{ color: 'var(--brand-white)' }}>{current.title_ar}</b> · {tallyAr}</>
               : fin.line ? fin.line
                 // الحساب التجريبي الذي تخطى مراحله لا يُقال له «أكملت»: التخطي للعرض وليس إنجازًا
                 : doneCount === countedN && countedN ? (participant.is_demo && journey.some((x) => x.skipped) ? 'وصلت إلى نهاية الرحلة بتخطي مراحلها للعرض.' : 'أكملت الرحلة كاملة. أثرك الآن موثّق.')
