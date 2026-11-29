@@ -139,7 +139,7 @@ test('الكتاب المدمج: إشارات لكل مبادرة باسمها،
     titles.push(item.lookup(PDFName.of('Title')).decodeText());
     ref = item.get(PDFName.of('Next'));
   }
-  expect(titles).toEqual(['الغلاف والملخص والفهرس', 'أحمد: رقمنة الأرشيف', 'سارة: تسريع الخدمة']);
+  expect(titles).toEqual(['الغلاف والملخص والفهرس', 'أحمد: رقمنة الأرشيف · معتمدة', 'سارة: تسريع الخدمة · معتمدة']);
   expect(worker).toEqual(['p1', 'p2', 'cover']);
   await dlg.getByRole('button', { name: 'رجوع' }).click();
   const [again] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'الكتاب المدمج (PDF)' }).click()]);
@@ -167,7 +167,7 @@ test('الكتاب المدمج: ومعه المبادرات منفردة في �
   const { unzipSync, strFromU8 } = await import('fflate');
   await bookSetup(page);
   const dlg = await openExport(page, 'سفراء 2026');
-  await dlg.getByRole('checkbox', { name: 'ومعه المبادرات منفردة (ZIP)' }).check();
+  await dlg.getByRole('checkbox', { name: /ومعه المبادرات منفردة \(ZIP/  }).check();
   const files = [];
   page.on('download', (d) => files.push(d));
   await dlg.getByRole('button', { name: 'الكتاب المدمج (PDF)' }).click();
@@ -176,7 +176,10 @@ test('الكتاب المدمج: ومعه المبادرات منفردة في �
   const zip = files.find((f) => f.suggestedFilename().endsWith('.zip'));
   expect(zip.suggestedFilename()).toMatch(/Cohort-Initiatives.*\.zip$/);
   const entries = unzipSync(new Uint8Array(readFileSync(await zip.path())));
-  expect(Object.keys(entries)).toEqual(['01 أحمد رقمنة الأرشيف.pdf', '02 سارة تسريع الخدمة.pdf', 'فهرس.txt']);
-  expect((await PDFDocument.load(entries['01 أحمد رقمنة الأرشيف.pdf'])).getPageCount()).toBe(2);
-  expect(strFromU8(entries['فهرس.txt'])).toContain('رقمنة الأرشيف');
+  expect(Object.keys(entries)).toEqual(['سفراء 2026_MI-EX-GOV_أحمد_معتمدة.pdf', 'سفراء 2026_MI-EX-GOV_سارة_معتمدة.pdf', 'فهرس.txt', 'بيان.csv']);
+  expect((await PDFDocument.load(entries['سفراء 2026_MI-EX-GOV_أحمد_معتمدة.pdf'])).getPageCount()).toBe(2);
+  // ملف البيان بلا بيانات تواصل
+  expect(strFromU8(entries['بيان.csv'])).not.toMatch(/@/);
+  expect(strFromU8(entries['بيان.csv'])).toContain('رقمنة الأرشيف');
+  expect(strFromU8(entries['فهرس.txt'])).toContain('أحمد_معتمدة.pdf');
 });
