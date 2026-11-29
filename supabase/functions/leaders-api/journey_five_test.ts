@@ -155,7 +155,7 @@ Deno.test('تفصيل النتيجة: غير المعتمد لا يظهر منه
 });
 
 Deno.test('finalBreakdown: الدرجة المعدّلة عند الاعتماد تُعلن، والمكوّن الغائب «لم يدخل الحساب»، وبلا وزن لا يظهر', () => {
-  const comps = finalComponents({ continuous: { index: 50, components: [] }, milestones: null, capstone: { score: 40 }, post: null });
+  const comps = finalComponents({ continuous: { index: 50, components: [] }, milestones: null, capstone: { score: 40, status: 'approved' }, post: null });
   const snap = computeFinal(comps, { weights: { continuous: 50, milestones: 0, project: 30, post: 20 } }, { score: { value: 58, reason: 'رفع بعد مراجعة اللجنة للعمل' } }, {});
   const d: any = finalBreakdown(snap);
   assertEquals(d.components.map((c: any) => [c.key, c.state]), [['continuous', 'scored'], ['project', 'scored'], ['post', 'missing']]);

@@ -110,8 +110,10 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
     // تذكير الرعاة قبل انتهاء روابطهم، وعدّ المنتهي لتقرير الأسبوع (تصور المرحلة 2، 2.3): المجدول الأسبوعي نفسه، لا مجدول ثانٍ
     const sponsors: any = await X.sponsorReminders().catch((e) => ({ reminded: 0, expired: 0, error: String(e?.message || e) }));
     // تذكير الأسبوعين لالتزامات ما بعد الورش (تصور المرحلة 3، 3.2): مرة واحدة لكل التزام
+    // فتح الفصلين الختاميين للتأسيسي (م2): تنبيه وبريد واحد لكل مشارك
+    const closing: any = await X.closingOpenings().catch((e) => ({ sent: 0, error: String(e?.message || e) }));
     const commitments: any = await CM.reminders().catch((e) => ({ sent: 0, error: String(e?.message || e) }));
-    return { ...r, commitments, tracking: await T.reminders().catch((e) => ({ sent: 0, error: String(e?.message || e) })), sponsors, coordinator_reports: await C.weeklyReports(), health: await S.weeklyHealth({ sponsorExpired: sponsors.expired || 0 }).catch((e) => ({ sent: false, reason: String(e?.message || e) })),
+    return { ...r, commitments, closing, tracking: await T.reminders().catch((e) => ({ sent: 0, error: String(e?.message || e) })), sponsors, coordinator_reports: await C.weeklyReports(), health: await S.weeklyHealth({ sponsorExpired: sponsors.expired || 0 }).catch((e) => ({ sent: false, reason: String(e?.message || e) })),
       // تنظيف دوري: رموز الدخول والجلسات المنتهية وسجلات التحقق وعناوين IP بعد 90 يومًا
       purge: await S.purge().catch((e) => ({ error: String(e?.message || e) })),
       // والملفات اليتيمة في المخزن الخاص بعد 48 ساعة (orphan-files.ts): تعذّر القراءة يوقف الحذف كله

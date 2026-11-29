@@ -7,18 +7,19 @@
 // التسليم، ومعيار المستشار، وتأييد الراعي، والاعتماد، ولقطة المعتمد.
 // المسار: مسودة ← تسليم (اكتمال وجاهزية 80%) ← مراجعة المستشار (إعادة
 // للتحسين مرة، أو قبول بمعيار) ← تأييد الراعي برابط خاص ← اعتماد.
-import { audit, CONFIG, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, sendMail } from './core.ts';
+import { actionDeadline, audit, CONFIG, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, sendMail } from './core.ts';
 import { bdi, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, participantPriority } from './participant.ts';
-import { cohortOf, contentLevelsFor, programEndOf } from './programs.ts';
+import { cohortOf, contentLevelsFor, defaultProgramId, programEndOf } from './programs.ts';
+import { finalConfig, projectShare } from './final.js';
 import { emailsOf } from './account-emails.ts';
 import { answeredModels, approvalOf, viewTable, workMinutes, coordPermissions, isEmail, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
 import { summaryFromCard } from './business-case.js';
 import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
-  APPROVAL_POINTS, bindAnswers, canSubmit, CLOSING_AR, closingState, cardGate, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS,
-  capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, displayJoins, LIVE_READINESS, modelFields, READY_MIN, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
+  APPROVAL_POINTS, bindAnswers, canSubmit, submitTasks, CLOSING_AR, closingOpened, closingState, cardGate, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
+  capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, CLOSING_CHAPTERS, displayJoins, LIVE_READINESS, modelFields, READY_MIN, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
 import { APPROVAL_SLA_AR, DOC_VERIFY_AR } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
 import { docFingerprint, freezeIssued, issuedFingerprint, rejectionStats, verifyKey } from './doc-quality.js';
@@ -43,6 +44,16 @@ async function levelsOf(participantId: string) {
   const pl = must(rows) as any[] ?? [];
   const a = approvalOf(pl, earlier);
   return { levels: a.levels as Record<string, string>, approved: a.approved, since: a.since };
+}
+
+// حصة مكوّن المشروع (الوثيقة) في النتيجة النهائية بالمئة، من إعداد برنامج دفعة المشارك. تعذّر القراءة: null فلا يُعرض السطر
+async function projectWeightOf(p: any): Promise<number | null> {
+  try {
+    const { cohort } = await cohortOf(p);
+    const id = (cohort as any)?.program_id || await defaultProgramId();
+    const { data } = await db.from('programs').select('final_eval').eq('id', id).maybeSingle();
+    return projectShare(finalConfig((data as any)?.final_eval));
+  } catch { return null; }
 }
 
 // ── بناء الوثيقة من مصادرها ──
@@ -139,9 +150,15 @@ export async function get(p: any) {
   const c = d.capstone;
   const status = c?.status || 'draft';
   const card = cardOf(d);
-  const gate = canSubmit({ status, scope: d.scope, initiative: d.initiative, card, sections: d.sections.map((s: any) => ({ ...s.state, title: s.model.title_ar })), readiness: d.readiness, checks: d.checks });
+  // مدخلات الزر وقائمة المهام واحدة (submitTasks)، فلا تقول القائمة غير ما يقوله الزر
+  const gateIn = { status, scope: d.scope, initiative: d.initiative, card, sections: d.sections.map((s: any) => ({ ...s.state, key: s.model.key, title: s.model.title_ar })), readiness: d.readiness, checks: d.checks };
+  const gate = canSubmit(gateIn);
+  const projectWeight = await projectWeightOf(p);
   return {
     success: true,
+    tasks: submitTasks(gateIn),
+    // وزن الوثيقة في النتيجة من إعداد التقييم النهائي لبرنامج المشارك نفسه (final.js)، لا رقم ثانٍ في الواجهة
+    project_weight: projectWeight,
     scope: d.scope, scope_title: d.scope ? (SCOPE_TITLES as Record<string, string>)[d.scope] : null,
     // هوية المشارك ملف تعريفه (إطار الأولوية بمستواه فيه، 9 ملفات)، لا المستوى الملخص (قرار المالك 2026-11-25).
     // عمق كل فصل بمستوى إطاره (sections[].level)، وكثافة الصفحة بملف التعريف (spine.js densityFor)
@@ -192,7 +209,39 @@ export async function submit(p: any) {
     participant_id: p.id, status: 'submitted', readiness: d.readiness, submitted_at: now, updated_at: now,
   }, { onConflict: 'participant_id' }));
   await audit('participant', p.email, 'capstone.submit', 'capstones', p.id, null, { readiness: d.readiness, initiative: d.initiative });
+  // تأكيد للمشارك وإشعار لمراجعه (م2): بعد الحفظ والتسجيل، وتعذّر البريد لا يُفشل التقديم
+  await submitMails(p, d.initiative, (d.capstone?.revisions || 0) > 0 || status === 'returned').catch((e) => console.error('capstone submit mail:', e));
   return get(p);
+}
+
+// بريد التقديم: قوالب البريد القائمة ومسار sendMail نفسه (الطابور وتفضيلات المستلم). لا يذكر سياسة الخصوصية ولا أرقام نسخ
+export function submitConfirmMail(name: string | null, initiative: string | null, again: boolean) {
+  return mailShell(`أهلًا ${bdi(name || '')}`.trim(),
+    mailText(`وصلتنا ${initiative ? `وثيقة مبادرة «${bdi(initiative)}»` : 'وثيقة مبادرتك'}${again ? ' بعد تحسينها' : ''}، وهي الآن عند المستشار ليراجعها. تصلك رسالة حين يكتب ملاحظاته أو يقبلها، ولا تُعدَّل الوثيقة أثناء المراجعة.`)
+    + mailButton(CONFIG.appUrl, 'افتح رحلتي'),
+    { family: 'capstone', preheader: 'وصلت وثيقة مبادرتك إلى المستشار', footnote: '' });
+}
+export function submitReviewerMail(reviewer: string | null, participant: string, initiative: string | null, again: boolean, link: string) {
+  return mailShell(reviewer ? `أهلًا ${bdi(reviewer)}` : 'أهلًا فريق البرنامج',
+    mailText(`${again ? 'أعاد' : 'قدّم'} ${bdi(participant)} وثيقة مبادرته${initiative ? ` «${bdi(initiative)}»` : ''}${again ? ' بعد تحسينها' : ''}، وهي بانتظار مراجعتك.`)
+    + mailButton(link, reviewer ? 'افتح لوحة الخبير' : 'افتح صفحة المراجعة'),
+    { family: reviewer ? 'capstone' : 'admin', preheader: 'وثيقة مبادرة بانتظار مراجعتك', footnote: '' });
+}
+async function submitMails(p: any, initiative: string | null, again: boolean) {
+  if (simulated(p)) return;
+  await sendMail(p.email, again ? 'وصلت وثيقة مبادرتك بعد تحسينها' : 'وصلت وثيقة مبادرتك', submitConfirmMail(p.full_name, initiative, again), [], { category: 'journey' })
+    .catch((e) => console.error('capstone submit confirm:', e));
+  // المراجع: مستشاره، وبلاه فريق البرنامج. تعذّر معرفة المستشار لا يحوّلها للفريق بتخمين: تبقى في طابور المراجعة
+  const { advisorOf } = await import('./advisor.ts');
+  let adv: any = null;
+  try { adv = await advisorOf(p); } catch (e) { if (e instanceof Fail) return; throw e; }
+  const { SITES } = await import('../_shared/sites.js');
+  const to = adv ? adv.email : CONFIG.alertEmail;
+  if (!to) return;
+  const link = adv ? `${SITES.leaders}/x` : `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
+  const { firstName } = await import('./hall.js');
+  await sendMail(to, `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim(), submitReviewerMail(adv ? firstName(adv.full_name) : null, p.full_name || 'مشارك', initiative, again, link), [],
+    adv ? { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline() } : { category: 'ops' });
 }
 
 // ── الوثيقة كاملة: مصدر واحد للعرض والطباعة عند الجميع ──
@@ -543,6 +592,14 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     // الحالة والجاهزية بالقاعدة نفسها التي تقرأ بها قائمة الوثائق (capstoneState)
     sections: state.sections.map(sectionView), checks: state.checks, readiness: capstoneState(c, state.readiness).readiness ?? 0,
     priority: state.weighted, max_revisions: MAX_REVISIONS,
+    // نوع الإعادة المتاحة الآن (returnKind): counted أو sponsor_round، وexhausted تعرض الإعادة الاستثنائية بسبب مكتوب
+    // تعذّر قراءة السجل لا يُفترض معه الاستنفاد: return_kind فارغ ومعه return_kind_unknown، والخادم يحسم عند الإعادة
+    ...(await (async () => {
+      if (c?.status !== 'submitted') return { return_kind: null };
+      const used = await sponsorRoundUsed(p.id, c).catch(() => null);
+      if (used === null) return { return_kind: null, return_kind_unknown: true };
+      return { return_kind: returnKind({ revisions: c.revisions, sponsor_status: c.sponsor_status, sponsor_round_used: used }) };
+    })()),
     // قرار رمز التحقق (المرحلة 33): اختيار الأدمن الثلاثي ومن قرر ومتى وسببه، وتفضيل القائد والقيمة الفعلية
     qr_state: { ...qrStateFor(c), choice: adminChoice(c?.doc_options), admin: (c?.doc_options as any)?.admin || null },
     rubric: rubricFor(state.levels), leader: await leaderScore(p),
@@ -614,6 +671,53 @@ export function sponsorReminderMail(sponsor: string | null, who: string, initiat
     + mailNote('هذا الرابط يحل محل رابط الدعوة السابقة.'),
     { family: 'capstone', preheader: `تذكير: ${who} ينتظر تأييدك لمبادرة «${initiative}»`, footnote: '' });
 }
+// فتح الفصلين الختاميين للتأسيسي (م2): تنبيه في مركز رسائله وبريد واحد، من المجدول الأسبوعي نفسه. مفتاح منع التكرار سجل
+// التدقيق (capstone.closing-open لكل مشارك)، يُكتب قبل البريد فلا يتكرر ولو تعذّر الإرسال. لا يذكر سياسة الخصوصية
+export const CLOSING_OPEN_ACTION = 'capstone.closing-open';
+// الموضوع والمقدمة والمتن بالمفرد أو المثنى بحسب عدد الفصول المفتوحة
+export const closingOpenSubject = (n: number) => n === 1 ? 'فُتح الفصل الختامي في وثيقة مبادرتك' : 'فُتح الفصلان الختاميان في وثيقة مبادرتك';
+export function closingOpenMail(name: string | null, titles: string[]) {
+  const one = titles.length === 1;
+  return mailShell(`أهلًا ${bdi(name || '')}`.trim(),
+    mailText(`فُتح الآن في وثيقة مبادرتك «${bdi(titles.join('» و«'))}». ${one ? 'يُكتب بعد التنفيذ، فاكتب فيه' : 'يُكتبان بعد التنفيذ، فاكتب فيهما'} ما تحقق من مبادرتك قبل نهاية برنامجك.`)
+    + mailButton(CONFIG.appUrl, 'افتح وثيقتي'),
+    { family: 'capstone', preheader: closingOpenSubject(titles.length), footnote: '' });
+}
+const CLOSING_SCAN_MAX = 2000;
+export async function closingOpenings(now = Date.now()) {
+  const models = (must(await db.from('learning_models').select('id, key, title_ar, dimension').in('key', CLOSING_CHAPTERS as unknown as string[])) as any[]) ?? [];
+  if (!models.length) return { sent: 0, skipped: 0 };
+  // المرشحون: من سلّم بطاقة مبادرته ولم تُعتمد وثيقته بعد
+  const cards = (must(await db.from('model_submissions').select('participant_id, answers, learning_models!inner(key)').eq('learning_models.key', CHARTER_KEY).limit(CLOSING_SCAN_MAX)) as any[]) ?? [];
+  if (cards.length >= CLOSING_SCAN_MAX) console.warn(`closing open: بلغت القراءة حدها (${CLOSING_SCAN_MAX}) وقد يتأخر تنبيه بعض المشاركين`);
+  const cardOf = new Map(cards.map((r) => [r.participant_id, r.answers || {}]));
+  const ids = [...new Set(cards.map((r) => r.participant_id))];
+  if (!ids.length) return { sent: 0, skipped: 0 };
+  const [people, caps, done] = await Promise.all([
+    // counting-exempt: صفوف من سلّموا بطاقتهم لإرسال تنبيه فتح الختامي لكل منهم، لا عدّ يُعرض
+    db.from('participants').select('*').in('id', ids),
+    db.from('capstones').select('participant_id, status').in('participant_id', ids).eq('status', 'approved'),
+    db.from('audit_log').select('entity_id').eq('action', CLOSING_OPEN_ACTION).in('entity_id', ids),
+  ]);
+  const approvedIds = new Set(((must(caps) as any[]) ?? []).map((r) => r.participant_id));
+  const sentIds = new Set(((must(done) as any[]) ?? []).map((r) => r.entity_id));
+  let sent = 0, skipped = 0;
+  for (const p of ((must(people) as any[]) ?? [])) {
+    if (simulated(p) || p.is_test || p.status === 'suspended' || approvedIds.has(p.id) || sentIds.has(p.id)) continue;
+    try {
+      const { levels, approved, since } = await levelsOf(p.id);
+      if (!approved) continue;
+      const content = await contentLevelsFor(p, levels);
+      const card = cardOf.get(p.id) || {};
+      const open = closingOpened(models, content, await programEndOf(p, since, card), now);
+      if (!open.length) continue;
+      await audit('system', 'closing-open', CLOSING_OPEN_ACTION, 'participants', p.id, null, { chapters: open.map((m: any) => m.key) });
+      await sendMail(p.email, closingOpenSubject(open.length), closingOpenMail(p.full_name, open.map((m: any) => m.title_ar)), [], { category: 'journey', ref: `participant:${p.id}` });
+      sent += 1;
+    } catch (e) { console.error('closing open:', (e as Error)?.message || e); skipped += 1; }
+  }
+  return { sent, skipped };
+}
 const SPONSOR_REMIND_COLS = 'participant_id, status, sponsor_status, sponsor_token_hash, sponsor_email, sponsor_name, sponsor_invited_at, sponsor_expires_at, sponsor_reminded_at, participants!inner(id, full_name, is_demo, is_test, status)';
 export async function sponsorReminders() {
   const { data, error } = await db.from('capstones').select(SPONSOR_REMIND_COLS).eq('status', 'accepted').eq('sponsor_status', 'pending').limit(500);
@@ -661,6 +765,15 @@ async function approve(p: any, by: string, waived: string | null = null) {
     .catch((e) => console.error('capstone mail:', e));
 }
 
+// هل استُعملت جولة ما بعد إعادة الراعي؟ إعادة من المستشار مسجلة بنوع sponsor_round بعد قرار الراعي الأخير (سجل التدقيق، بلا ترحيل)
+async function sponsorRoundUsed(participantId: string, c: any) {
+  if (c?.sponsor_status !== 'declined' || !c?.sponsor_at) return false;
+  const { count, error } = await db.from('audit_log').select('id', { count: 'exact', head: true })
+    .eq('action', 'capstone.return').eq('entity_id', participantId).eq('after->>kind', 'sponsor_round').gte('created_at', c.sponsor_at);
+  if (error) throw new Fail('تعذّر قراءة سجل المراجعة الآن، حاول بعد قليل', 503, 'busy');
+  return (count || 0) > 0;
+}
+
 export async function adminReview(a: Admin, b: Body) {
   const p = await participantRow(b.participant_id);
   const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
@@ -668,11 +781,18 @@ export async function adminReview(a: Admin, b: Body) {
   const note = String(b.note || '').trim().slice(0, 3000) || null;
   const now = new Date().toISOString();
   if (b.decision === 'return') {
-    if ((c.revisions || 0) >= MAX_REVISIONS) throw new Fail(`استُنفد التحسين المتاح (${MAX_REVISIONS}). اقبل الوثيقة بمعيارها، والملاحظات تصل المشارك`, 409, 'revisions');
+    // جولة ما بعد إعادة الراعي لا تُحسب من التحسين المتاح، والإعادة الاستثنائية بعد الاستنفاد بسبب مكتوب (returnKind)
+    const used = await sponsorRoundUsed(p.id, c);
+    const kind = returnKind({ revisions: c.revisions, sponsor_status: c.sponsor_status, sponsor_round_used: used, exceptional: b.exceptional });
+    if (b.exceptional === true && kind !== 'exceptional' && kind !== 'exhausted') throw new Fail('الإعادة الاستثنائية لما بعد استنفاد التحسين وحده، والإعادة المتاحة الآن ليست استثنائية', 409, 'exceptional');
+    if (kind === 'exhausted') throw new Fail(`استُنفد التحسين المتاح (${MAX_REVISIONS}). اقبل الوثيقة بمعيارها، أو أعدها إعادة استثنائية بسبب مكتوب`, 409, 'revisions');
     if (!note) throw new Fail('اكتب للمشارك ما الذي يحسّنه');
+    const why = String(b.exceptional_reason || '').trim().slice(0, 500);
+    if (kind === 'exceptional' && why.length < 10) throw new Fail('اكتب سبب الإعادة الاستثنائية (عشرة أحرف على الأقل)', 400, 'exceptional_reason');
     const notes = Object.fromEntries(Object.entries(b.notes || {}).map(([k, v]) => [k, String(v || '').trim().slice(0, 1500)]).filter(([, v]) => v));
-    must(await db.from('capstones').update({ status: 'returned', review_note: note, notes, revisions: (c.revisions || 0) + 1, reviewed_by: a.email, reviewed_at: now, updated_at: now }).eq('participant_id', p.id));
-    await audit('admin', a.email, 'capstone.return', 'capstones', p.id, null, { revisions: (c.revisions || 0) + 1 });
+    const revisions = (c.revisions || 0) + (kind === 'counted' ? 1 : 0);
+    must(await db.from('capstones').update({ status: 'returned', review_note: note, notes, revisions, reviewed_by: a.email, reviewed_at: now, updated_at: now }).eq('participant_id', p.id));
+    await audit('admin', a.email, 'capstone.return', 'capstones', p.id, null, { revisions, kind, ...(kind === 'exceptional' ? { reason: why } : {}) });
     sendMail(p.email, 'ملاحظات المستشار على وثيقة مبادرتك', reviewMail(p.full_name, 'وثيقة مبادرتك', true, note), [], { category: 'journey' }).catch((e) => console.error(e));
     return adminGet({ participant_id: p.id });
   }

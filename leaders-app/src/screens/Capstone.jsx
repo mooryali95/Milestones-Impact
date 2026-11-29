@@ -17,7 +17,7 @@ import AskExpert from './AskExpert.jsx';
 import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leaders-api/stuck.js';
 import { GuidancePanel } from './Guidance.jsx';
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
-import { MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
+import { dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
 import { revisionRoundAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { countAr, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
 import { docDownloadAr, WORKING_DOWNLOAD_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -55,6 +55,44 @@ export function lensLine(sections) {
 
 // بيان المسار الواحد (track-manifest.js): الكثافة لا تُحسب من المستويات هنا. بلا مسار بعد: كثافة المتوسط
 const manifestOf = (r) => trackManifest(r?.track_key, r?.profile?.dimension);
+
+// قائمة مهام الإرسال (تصور الوثيقة الموحد 4.4): مجموعاتها الثلاث من submitTasks في الخادم، ولكل بند قفز إلى فصله.
+// بند الفحص يقفز إلى أول فصل يقرؤه الفحص (CHECK_CHAPTERS)، وبند النطاق إلى الملف
+export function taskTarget(t, sections) {
+  if (t.target === 'profile') return { kind: 'profile' };
+  const keys = t.section ? [t.section] : CHECK_CHAPTERS[t.check] || [];
+  const s = (sections || []).find((x) => keys.includes(x.key));
+  return s ? { kind: 'section', id: s.id, title: s.title } : null;
+}
+const TASK_GROUPS = [['required', 'يلزم قبل الإرسال'], ['improve', 'يحسّن مبادرتك ولا يمنع'], ['deferred', 'مؤجل']];
+function TaskList({ tasks, sections, onOpen, onProfile }) {
+  const groups = TASK_GROUPS.filter(([k]) => tasks[k]?.length);
+  if (!groups.length) return null;
+  return (
+    <section className="card cp-tasks" aria-labelledby="cp-tasks-h" data-testid="task-list">
+      <h3 id="cp-tasks-h">ما بقي على وثيقتك</h3>
+      {groups.map(([k, title]) => (
+        <div key={k} data-group={k}>
+          <p className="mf-group">{title}</p>
+          <ul className="cp-checks">
+            {tasks[k].map((t) => {
+              const to = taskTarget(t, sections);
+              return (
+                <li key={t.key} className={k === 'required' ? 'no' : ''}>
+                  <b>{t.title}</b>
+                  {k === 'deferred' && <small>{t.opens_at ? `يُفتح ${dateAr(t.opens_at)}` : 'يُفتح في الأسابيع الأخيرة'}</small>}
+                  {t.detail && <small>{isoLtr(t.detail)}</small>}
+                  {k !== 'deferred' && to?.kind === 'section' && <button type="button" className="link small" onClick={() => onOpen(to.id)}>افتح «{to.title}»</button>}
+                  {to?.kind === 'profile' && <button type="button" className="link small" onClick={onProfile}>افتح ملفك</button>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
 
 // قرار رمز التحقق في الوثيقة المعتمدة (المرحلة 33): مفتاح وسطر يشرح ما يُرى عند المسح، ومعطل حين يقرر فريق البرنامج
 // أو قبل تجميد البصمة. القيمة الفعلية من الخادم (effectiveQr)، فلا يُحسب هنا شيء
@@ -172,7 +210,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     return <div className="page"><SharePanel initiative={d.initiative} sections={d.sections} onBack={() => setShareOpen(false)} onChanged={setShares} /></div>;
   }
   if (!d) return <div className="center-load"><div className="spinner" /></div>;
-  if (!d.success) return <div className="page narrow"><div className="alert err">{d.message}</div></div>;
+  // سبب القفل ظاهر بصيغة معلومة لا خطأ: الوثيقة تُفتح بعد اعتماد المسار (build في capstone.ts، code: locked)
+  if (!d.success) return <div className="page narrow"><div className={`alert ${d.code === 'locked' ? 'info' : 'err'}`} role="status" data-locked={d.code === 'locked' || undefined}>{d.message}</div></div>;
 
   const c = d.capstone;
   const editable = c.status === 'draft' || c.status === 'returned';
@@ -443,7 +482,10 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
 
           {(den.panels !== 'after_card' || cardOk) && <ShareCard data={shares} onOpen={() => { setShareOpen(true); window.scrollTo({ top: 0 }); }} />}
 
+          {editable && d.tasks && <TaskList tasks={d.tasks} sections={d.sections} onOpen={openSection} onProfile={onEditProfile} />}
+
           <section className="card cp-act">
+            {d.project_weight != null && <p className="small muted" data-testid="project-weight">وزن وثيقتك في نتيجتك {d.project_weight}%</p>}
             {msg?.err && <div className="alert err">{msg.err}</div>}
             {msg?.ok && <div className="alert ok">{msg.ok}</div>}
             <button className="btn ghost block" disabled={!!busy} onClick={() => view()}>{busy === 'doc' ? 'لحظة…' : 'ملف العمل الكامل'}</button>
@@ -455,7 +497,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
                 <button className="btn gold block" disabled={!!busy || !d.can_submit} onClick={submit}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
                 {/* قبل التقديم الأول: جولة التحسين من مصدرها (MAX_REVISIONS)، ونصها من labels.js */}
                 {!c.revisions && <small className="muted" data-testid="revision-round">{revisionRoundAr(MAX_REVISIONS)}</small>}
-                {!d.can_submit && d.blocker && <small className="muted">{d.blocker}</small>}
+                {/* لا زر معطل بلا سبب ظاهر: سبب canSubmit نفسه تحت الزر بخط مقروء */}
+                {!d.can_submit && <p className="alert warn small cp-blocker" role="status" data-testid="submit-blocker">{d.blocker || 'لا تُقدَّم الوثيقة الآن.'}</p>}
                 {d.can_submit && <small className="muted">بعد التقديم تُقفل الفصول حتى يرد المستشار، ولك {REVISIONS_AR} بعد ملاحظاته، ثم تأييد الراعي إن كتبت بريده.</small>}
               </>
             )}
@@ -467,7 +510,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
               <p className="muted small">ما يُنتظر منك في وثيقتك:</p>
               <ul>{LENS.density.rubric_lines.map((x) => <li key={x}><small>{x}</small></li>)}</ul>
             </> : <>
-            <p className="muted small">{d.rubric.length} أبعاد، كل بُعد من 1 إلى {RUBRIC_MAX}. {d.track?.priority ? `أبعاد الإطار ذي الأولوية في مسارك (${dimOf(d.track.priority).short}) وزنها ×${PRIORITY_WEIGHT}.` : 'مستوياتك في الأطر الثلاثة متساوية، فكل الأبعاد بوزن واحد.'} الدرجة مكوّن «المشروع» في التقييم الختامي بوزنه المعلن في برنامجك، ومنه قرار الشهادة.</p>
+            <p className="muted small">{d.rubric.length} أبعاد، كل بُعد من 1 إلى {RUBRIC_MAX}. {d.track?.priority ? `أبعاد الإطار ذي الأولوية في مسارك (${dimOf(d.track.priority).short}) وزنها ×${PRIORITY_WEIGHT}.` : 'مستوياتك في الأطر الثلاثة متساوية، فكل الأبعاد بوزن واحد.'} الدرجة مكوّن «المشروع» في التقييم الختامي {d.project_weight != null ? `بوزن ${d.project_weight}%` : 'بوزنه المعلن في برنامجك'}، ومنه قرار الشهادة.</p>
             <ul>{d.rubric.map((r) => <li key={r.key}><b>{r.title}{den.rubric === 'weighted' && d.track?.priority === r.dimension ? ` · ×${PRIORITY_WEIGHT}` : ''}</b><small>{r.anchors[3]}</small></li>)}</ul>
             </>}
           </details>
