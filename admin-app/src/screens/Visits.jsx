@@ -1,26 +1,36 @@
 // ════════════════════════════════════════════════════════════════
 // زيارات الموقع: من public.page_views عبر leaders-api (admin.visits)
 // ════════════════════════════════════════════════════════════════
-// بلا IP وبلا كوكي: «الزيارة» تبويب متصفح، لا شخص.
-// تصور صفحة الزيارات 2026-11-26 (المرحلة 2): التقرير أولًا والمرشحان ملاصقان له ومحفوظان في الرابط (useFilters)،
-// و«اتجاه البرنامج» (بيانات مشاركين لا تتأثر بالمرشحين) في النظرة العامة برابط من هنا. الحسابات الخالصة في visits.js.
-// المصادر والمسارات نص مُطبَّع لا روابط. الرسم SVG داخلي: الزمن من اليمين (الأقدم) إلى اليسار (الأحدث) باتجاه الصفحة.
+// بلا تخزين عنوان IP ولا كوكي: «الزيارة» تبويب متصفح، لا شخص.
+// تصور الزيارات 2026-11-29 («العمود الأوسط»، المرحلة 3): ستة تبويبات، والمرشحات كلها في الرابط (useFilters) فتُشارك،
+// ومقارنة بالفترة السابقة على كل بطاقة، والنقر على أي صف يجعله مرشحًا، وتصدير تجميعي بالزر الموحد (Excel، فاللوحة بلا CSV)، والخلايا الأقل من 5 مدموجة من الخادم.
+// قبل تطبيق ترحيل 20261130100000 يرد الخادم بالشكل السابق (v غائبة) فتُعرض الصفحة كما كانت (LegacyReport).
+// الحسابات الخالصة في visits.js. الرسم SVG داخلي: الزمن من اليمين (الأقدم) إلى اليسار (الأحدث) باتجاه الصفحة.
 import { PageHeader } from '../PageHeader.jsx';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { useFilters } from '../FilterBar.jsx';
-import { dateOnly, weekDay } from '../dates.js';
+import { dateOnly, riyadhWhen, weekDay } from '../dates.js';
 import { Empty, LoadError } from '../ui.jsx';
-import { DIRECT, SITES, fillDays, mergePages, mergeRefs, pct, pickDays, pickSite, rangeLabel, siteName } from '../visits.js';
+import ExportButton from '../ExportButton.jsx';
+import {
+  AI_KIND_AR, CLASS_AR, CLASS_OPTIONS, DIM_AR, DIRECT, DWELL_ORDER, OTHER, OTHER_AR, SITES, URL_KEYS, UTM_PRESETS, VISIT_DAYS, VISIT_TABS,
+  activeFilters, daysLabel, delta, deltaText, engageRate, fillDays, filterable, labelOf, mergePages, mergeRefs, pct, pickDays, pickSite, pickTab,
+  rangeLabel, REPORT_COLS, reportRows, requestOf, siteName, utmUrl,
+} from '../visits.js';
 
 const DEVICE = { mobile: 'جوال', tablet: 'لوحي', desktop: 'حاسب' };
 const sum = (rows, k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
 const TOP = 10;
 export const TREND_HREF = '#/leaders/overview?trend=1';
+export const VISITS_SLOGAN = 'بلا تخزين عنوان IP ولا كوكي. الأرقام زيارات لا أشخاص، والتصنيف تقديري بمستوى ثقة';
+export const LIMITS_LINE = 'حدود التصنيف: لا botScore على خطتنا، والوكيل الذي يشغّل متصفحًا حقيقيًا لا يُكشف بيقين، وفحص المصدر لا يمنع التزوير من خارج المتصفح.';
 
 export default function Visits() {
-  const [f, set] = useFilters(['days', 'site'], {}, { scope: 'visits' });
-  const days = pickDays(f.days), site = pickSite(f.site);
+  const [f, set, clear] = useFilters(URL_KEYS, {}, { scope: 'visits' });
+  const days = pickDays(f.days), site = pickSite(f.site), tab = pickTab(f.tab);
+  const req = useMemo(() => requestOf(f), [f]);
+  const key = JSON.stringify(req);
   const [d, setD] = useState(null);
   const [busy, setBusy] = useState(true);
   const [tick, setTick] = useState(0);
@@ -28,15 +38,18 @@ export default function Visits() {
   useEffect(() => {
     let live = true;
     setBusy(true);
-    L('admin.visits', { days, site: site || undefined })
+    L('admin.visits', req)
       .catch((e) => ({ success: false, message: e?.message || 'تعذّر الاتصال' }))
       .then((r) => { if (!live) return; setD(r); setBusy(false); });
     return () => { live = false; };
-  }, [days, site, tick]);
+  }, [key, tick]); // eslint-disable-line
+  const v2 = d?.success && d.v === 2;
+  const pickF = useCallback((k, v) => set({ [k]: v }), [set]);
+  const chips = activeFilters(f).filter(([k]) => !(k === 'class' && f.class === ''));
 
   return (
     <div className="dash-body">
-      <PageHeader eyebrow="تحليلات الموقع" title="زيارات الموقع" desc="بلا عنوان IP ولا كوكي، فالرقم زيارات لا أشخاص" />
+      <PageHeader eyebrow="تحليلات الموقع" title="زيارات الموقع" desc={VISITS_SLOGAN} />
       <section className="vs-report" aria-labelledby="vs-range" aria-busy={busy}>
         <div className="vs-head">
           <h2 className="today-sec" id="vs-range">{rangeLabel(days, site)}</h2>
@@ -45,16 +58,323 @@ export default function Visits() {
               {SITES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
             <select className="filter-select" aria-label="المدة" value={days} onChange={(e) => set({ days: e.target.value === '30' ? '' : e.target.value })}>
-              <option value={7}>آخر 7 أيام</option><option value={30}>آخر 30 يومًا</option><option value={90}>آخر 90 يومًا</option>
+              {VISIT_DAYS.map((n) => <option key={n} value={n}>{daysLabel(n)}</option>)}
             </select>
+            {v2 && (
+              <select className="filter-select" aria-label="الفئة" value={f.class || ''} onChange={(e) => set({ class: e.target.value })}>
+                {CLASS_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            )}
+            {v2 && <ExportButton scope="visits" className="btn-sm ghost" meta={{ kind: 'VIS', title: 'زيارات الموقع', subtitle: `${rangeLabel(days, site)} · تجميعي بلا معرّفات`, sheet: 'الزيارات', file: 'Visits' }}
+              columns={REPORT_COLS} all={reportRows(d)} noun="صف" />}
           </div>
         </div>
+        {v2 && chips.length > 0 && (
+          <div className="la-row vs-chips" role="group" aria-label="المرشحات المفعلة">
+            {chips.map(([k, t]) => <button key={k} type="button" className="btn-sm ghost vs-chip" aria-label={`أزل المرشح ${t}`} onClick={() => set({ [k]: '' })}>{t} ✕</button>)}
+            <button type="button" className="btn-sm ghost" onClick={clear}>مسح المرشحات</button>
+          </div>
+        )}
+        {v2 && <Tabs tab={tab} set={(t) => set({ tab: t === 'overview' ? '' : t })} />}
         {!d ? <VisitsSkeleton />
           : !d.success ? <LoadError message={d.message} onRetry={retry} />
-            : <div className={busy ? 'vs-stale' : ''}><Report d={d} days={days} site={site} /></div>}
+            : <div className={busy ? 'vs-stale' : ''} role={v2 ? 'tabpanel' : undefined} id={v2 ? `vs-panel-${tab}` : undefined} aria-labelledby={v2 ? `vs-tab-${tab}` : undefined}>
+              {v2 ? <Panel tab={tab} d={d} f={f} pick={pickF} site={site} /> : <LegacyReport d={d} days={days} site={site} />}
+            </div>}
       </section>
       <p className="la-muted vs-trend-link">اتجاه البرنامج (التسجيل والقياس والاعتماد والنشاط أسبوعًا بأسبوع) في <a className="la-link" href={TREND_HREF}>النظرة العامة ←</a></p>
     </div>
+  );
+}
+
+function Tabs({ tab, set }) {
+  const refs = useRef([]);
+  const onKey = (e, i) => {
+    const n = VISIT_TABS.length;
+    const j = { ArrowLeft: (i + 1) % n, ArrowRight: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+    if (j == null) return;
+    e.preventDefault();
+    set(VISIT_TABS[j][0]);
+    refs.current[j]?.focus();
+  };
+  return (
+    <div className="la-subtabs vs-tabs" role="tablist" aria-label="أقسام الزيارات">
+      {VISIT_TABS.map(([k, t], i) => (
+        <button key={k} ref={(el) => { refs.current[i] = el; }} type="button" role="tab" id={`vs-tab-${k}`} aria-selected={tab === k} aria-controls={`vs-panel-${k}`}
+          tabIndex={tab === k ? 0 : -1} className={tab === k ? 'on' : ''} onClick={() => set(k)} onKeyDown={(e) => onKey(e, i)}>{t}</button>
+      ))}
+    </div>
+  );
+}
+
+function Panel({ tab, d, f, pick, site }) {
+  if (tab === 'acquisition') return <Acquisition d={d} pick={pick} />;
+  if (tab === 'content') return <Content d={d} pick={pick} site={site} />;
+  if (tab === 'audience') return <Audience d={d} pick={pick} />;
+  if (tab === 'bots') return <Bots d={d} pick={pick} />;
+  if (tab === 'security') return <Security d={d} />;
+  return <Overview d={d} f={f} pick={pick} />;
+}
+
+function Stat({ label, value, cur, prev, sub }) {
+  const dl = cur == null ? null : delta(cur, prev);
+  return (
+    <div className="stat-card">
+      <div className="stat-label">{label}</div>
+      <div className="stat-value tnum">{value}</div>
+      <div className={`stat-sub${dl && dl.diff ? (dl.diff > 0 ? ' vs-up' : ' vs-down') : ''}`}>{dl ? deltaText(dl) : sub}</div>
+    </div>
+  );
+}
+
+function Overview({ d, f, pick }) {
+  const daily = fillDays(d.daily, d.days);
+  const t = d.totals || {}, p = d.prev || {};
+  const visits = Number(t.visits || 0), views = Number(t.views || 0);
+  const er = engageRate(t);
+  const classTotal = sum(d.classes || [], 'visits');
+  const unknownOnly = !visits && (d.classes || []).some((c) => c.label === 'unknown' && c.visits > 0) && !f.class;
+  return (
+    <>
+      <div className="stats-grid vs-stats">
+        <Stat label="الزيارات" value={visits} cur={visits} prev={p.visits} />
+        <Stat label="مشاهدات الصفحات" value={views} cur={views} prev={p.views} />
+        <Stat label="صفحات لكل زيارة" value={visits ? (views / visits).toFixed(1) : '0'} sub="عمق التصفح" />
+        <Stat label="زوار فريدون يوميًا" value={Number(t.visitors || 0)} cur={Number(t.visitors || 0)} prev={p.visitors} />
+        <Stat label="معدل التفاعل" value={er == null ? '—' : `${er}%`} sub="من الزيارات التي وصل حدث خروجها" />
+      </div>
+      {unknownOnly && (
+        <p className="la-muted vs-note">لا زيارات بشرية مصنفة في هذه المدة؛ ما قبل تفعيل الجامع غير مصنف. <button type="button" className="la-link" onClick={() => pick('class', 'unknown')}>اعرض غير المصنف</button></p>
+      )}
+      <section className="la-card vs-chart-card">
+        <h3>الزيارات يومًا بيوم</h3>
+        {daily.some((x) => x.visits) ? <DailyChart daily={daily} /> : <Empty compact title="لا زيارات في هذه المدة" hint="جرّب مدة أطول أو مرشحات أقل." />}
+        {d.edge_since && <p className="la-muted vs-note">التصنيف يبدأ من {dateOnly(String(d.edge_since).slice(0, 10))}؛ ما قبله «غير مصنف».</p>}
+      </section>
+      <div className="la-grid2">
+        <section className="la-card">
+          <h3>من الزائر</h3>
+          <p className="la-muted vs-note">كل الفئات للموقع والمدة، بلا مرشحات الجمهور</p>
+          <DimRows dim="class" rows={(d.classes || []).map((c) => ({ label: c.label, visits: c.visits, extra: c.avg_conf != null && c.label !== 'unknown' ? `ثقة ${c.avg_conf}%` : '' }))} total={classTotal} pick={(v) => pick('class', v)} />
+        </section>
+        <section className="la-card">
+          <DimList title="القنوات" dim="channel" rows={d.dims?.channel} pick={pick} />
+        </section>
+      </div>
+      <p className="la-muted vs-limits">{LIMITS_LINE}</p>
+    </>
+  );
+}
+
+function Acquisition({ d, pick }) {
+  return (
+    <>
+      <div className="la-grid2">
+        <section className="la-card"><DimList title="القنوات" dim="channel" rows={d.dims?.channel} pick={pick} /></section>
+        <section className="la-card"><DimList title="المصادر" dim="source" rows={d.dims?.source} pick={pick} ltr /></section>
+        <section className="la-card"><DimList title="الحملات" dim="campaign" rows={d.dims?.campaign} pick={pick} ltr empty="لا حملات موسومة في هذه المدة" /></section>
+        <section className="la-card"><DimList title="الوسيط" dim="medium" rows={d.dims?.medium} pick={pick} ltr empty="لا وسيط موسوم في هذه المدة" /></section>
+      </div>
+      <section className="la-card"><Landing rows={d.landing} pick={pick} /></section>
+      <UtmBuilder />
+    </>
+  );
+}
+
+function Content({ d, pick, site }) {
+  const dwell = DWELL_ORDER.map((k) => (d.dwell || []).find((x) => x.label === k)).filter(Boolean);
+  return (
+    <>
+      <PagesV2 pages={d.pages || []} site={site} pick={pick} />
+      <div className="la-grid2">
+        <section className="la-card"><Landing rows={d.landing} pick={pick} /></section>
+        <section className="la-card">
+          <h3>مدة البقاء</h3>
+          {!dwell.length ? <p className="la-muted">لا أحداث خروج في هذه المدة.</p> : <DimRows dim="dwell" rows={dwell} total={sum(dwell, 'visits')} />}
+          <h3>التحويلات</h3>
+          {!(d.events || []).length ? <p className="la-muted">لا تحويلات مسماة في هذه المدة.</p>
+            : <DimRows dim="event" rows={d.events.map((e) => ({ ...e, extra: `${e.n} مرة` }))} total={sum(d.events, 'visits')} pick={(v) => pick('event', v)} />}
+        </section>
+      </div>
+    </>
+  );
+}
+
+function Audience({ d, pick }) {
+  const dims = ['device', 'browser', 'os', 'inapp', 'country', 'lang'];
+  return (
+    <div className="la-grid2">
+      {dims.map((k) => <section key={k} className="la-card"><DimList title={DIM_AR[k]} dim={k} rows={d.dims?.[k]} pick={pick} ltr={k === 'browser' || k === 'os' || k === 'inapp'} empty={k === 'inapp' ? 'لا متصفحات مدمجة في هذه المدة' : undefined} /></section>)}
+    </div>
+  );
+}
+
+function Bots({ d, pick }) {
+  const bots = d.bots || [];
+  return (
+    <>
+      <p className="la-muted vs-note">للموقع والمدة بلا مرشح الفئة. {LIMITS_LINE}</p>
+      <section className="la-card">
+        <h3>البوتات والوكلاء بالاسم</h3>
+        {!bots.length ? <Empty compact title="لا بوتات ولا وكلاء مصنفون في هذه المدة" /> : (
+          <table className="la-table" tabIndex={0} aria-label="البوتات والوكلاء">
+            <thead><tr><th scope="col">الاسم</th><th scope="col">الفئة</th><th scope="col">النوع</th><th scope="col">الزيارات</th><th scope="col">المشاهدات</th><th scope="col">صفحات</th></tr></thead>
+            <tbody>{bots.map((b) => (
+              <tr key={`${b.class}-${b.label}-${b.ai_kind}`}>
+                <td>{b.label === OTHER ? OTHER_AR : <bdi dir="ltr">{b.label === b.class ? 'بلا اسم معلن' : b.label}</bdi>}</td>
+                <td>{b.class ? <button type="button" className="la-link" onClick={() => pick('class', b.class)}>{CLASS_AR[b.class]}</button> : ''}</td>
+                <td>{AI_KIND_AR[b.ai_kind] || ''}</td><td className="tnum">{b.visits}</td><td className="tnum">{b.views}</td><td className="tnum">{b.paths ?? ''}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        )}
+      </section>
+      <div className="la-grid2">
+        <section className="la-card"><h3>ما زحفته البوتات المعلنة والوكلاء</h3>
+          {!(d.bot_pages || []).length ? <p className="la-muted">لا صفحات في هذه المدة.</p> : <DimRows dim="" rows={d.bot_pages.map((x) => ({ ...x, visits: x.views }))} total={sum(d.bot_pages, 'views')} ltr />}
+        </section>
+        <section className="la-card"><h3>أسباب الاشتباه</h3>
+          {!(d.reasons || []).length ? <p className="la-muted">لا زيارات مشتبهة في هذه المدة.</p> : <DimRows dim="reason" rows={d.reasons} total={sum(d.reasons, 'visits')} />}
+        </section>
+      </div>
+    </>
+  );
+}
+
+function Security({ d }) {
+  const rej = d.rejections || [];
+  const dc = (d.datacenter || []).filter((x) => x.known > 0);
+  const dcAll = sum(dc, 'dc'), known = sum(dc, 'known');
+  return (
+    <>
+      <div className="stats-grid vs-stats">
+        <Stat label="طلبات مرفوضة" value={sum(rej, 'n')} sub="عند الجامع، بلا هوية" />
+        <Stat label="أعلى دقيقة" value={Math.max(0, ...(d.rejections_daily || []).map((x) => Number(x.peak_minute || 0)))} sub="مرفوض في دقيقة واحدة" />
+        <Stat label="من مراكز البيانات" value={known ? `${pct(dcAll, known)}%` : '—'} sub="من الزيارات معروفة الشبكة" />
+        <Stat label="ساعات شاذة" value={(d.anomalies || []).length} sub="فوق الوسيط بأربعة أضعاف الانحراف" />
+      </div>
+      <div className="la-grid2">
+        <section className="la-card"><h3>المرفوض بالسبب</h3>
+          {!rej.length ? <p className="la-muted">لا مرفوض في هذه المدة.</p> : <DimRows dim="reject" rows={rej.map((r) => ({ label: r.label, visits: Number(r.n), extra: r.last ? `آخره ${dateOnly(String(r.last).slice(0, 10))}` : '' }))} total={sum(rej, 'n')} />}
+        </section>
+        <section className="la-card"><h3>الساعات الشاذة</h3>
+          {!(d.anomalies || []).length ? <p className="la-muted">لا ساعات شاذة في هذه المدة مقارنة بخط أساس 28 يومًا.</p> : (
+            <ul className="vs-list" role="list">{d.anomalies.map((a) => <li key={a.hour}><span className="tnum">{riyadhWhen(a.hour)}</span><b className="tnum">{a.visits}</b><bdi className="la-muted tnum">الوسيط {a.median}</bdi></li>)}</ul>
+          )}
+        </section>
+      </div>
+      <section className="la-card"><h3>مراكز البيانات يومًا بيوم</h3>
+        {!dc.length ? <p className="la-muted">لا بيانات شبكة في هذه المدة (تبدأ مع الجامع).</p> : (
+          <table className="la-table" tabIndex={0} aria-label="مراكز البيانات يومًا بيوم">
+            <thead><tr><th scope="col">اليوم</th><th scope="col">من مراكز البيانات</th><th scope="col">النسبة</th></tr></thead>
+            <tbody>{[...dc].reverse().map((x) => <tr key={x.day}><td>{dateOnly(String(x.day).slice(0, 10))}</td><td className="tnum">{x.dc}</td><td className="tnum"><bdi dir="ltr">{pct(x.dc, x.known)}%</bdi></td></tr>)}</tbody>
+          </table>
+        )}
+      </section>
+      <p className="la-muted vs-note">طلبات المسح التي لا تنفذ JavaScript (مثل /wp-login.php و/.env) لا تصل الجامع؛ مكانها سجلات حافة Cloudflare، وتُضاف هنا بعد منح الرمز صلاحية قراءة التحليلات.</p>
+    </>
+  );
+}
+
+// صفوف بعد بنسبة من مجموعها، والنقر يجعل القيمة مرشحًا
+function DimRows({ dim, rows, total, pick, ltr = false }) {
+  return (
+    <ul className="vs-list" role="list">{(rows || []).map((r) => {
+      const name = labelOf(dim, r.label);
+      const can = pick && r.label !== OTHER && r.label != null && r.label !== '';
+      const text = ltr && r.label !== OTHER ? <bdi dir="ltr">{name}</bdi> : <span>{name}</span>;
+      return (
+        <li key={String(r.label)}>
+          {can ? <button type="button" className="la-link vs-pick" aria-label={`رشّح: ${name}`} onClick={() => pick(r.label)}>{text}</button> : text}
+          {r.extra ? <span className="la-muted vs-extra">{r.extra}</span> : null}
+          <Share n={r.visits} total={total} />
+        </li>
+      );
+    })}</ul>
+  );
+}
+
+function DimList({ title, dim, rows, pick, ltr = false, empty }) {
+  const [all, setAll] = useState(false);
+  const list = rows || [];
+  const total = sum(list, 'visits');
+  const shown = all ? list : list.slice(0, TOP);
+  return (
+    <>
+      <h3>{title}</h3>
+      {!list.length ? <p className="la-muted">{empty || 'لا بيانات في هذه المدة.'}</p> : (
+        <>
+          <DimRows dim={dim} rows={shown} total={total} ltr={ltr} pick={filterable(dim, 'x') ? (v) => pick(dim, v) : null} />
+          {list.length > TOP && <button type="button" className="btn-sm ghost" aria-expanded={all} onClick={() => setAll(!all)}>{all ? `أفضل ${TOP}` : `عرض الكل (${list.length})`}</button>}
+        </>
+      )}
+    </>
+  );
+}
+
+function Landing({ rows, pick }) {
+  const list = rows || [];
+  return (
+    <>
+      <h3>صفحات الهبوط</h3>
+      {!list.length ? <p className="la-muted">لا صفحات هبوط في هذه المدة.</p>
+        : <DimRows dim="" rows={list.slice(0, TOP).map((x) => ({ ...x, extra: x.engaged != null && x.label !== OTHER ? `تفاعل ${pct(x.engaged, x.visits)}%` : '' }))} total={sum(list, 'visits')} ltr pick={(v) => pick('landing', v)} />}
+    </>
+  );
+}
+
+function PagesV2({ pages, site, pick }) {
+  const [all, setAll] = useState(false);
+  const total = sum(pages, 'visits');
+  const list = all ? pages : pages.slice(0, TOP);
+  return (
+    <section className="la-card">
+      <h3>أكثر الصفحات زيارة</h3>
+      {!pages.length ? <Empty compact title="لا صفحات في هذه المدة" /> : (
+        <>
+          <table className="la-table vs-pages" tabIndex={0} aria-label="أكثر الصفحات زيارة">
+            <thead><tr><th scope="col">الصفحة</th>{!site && <th scope="col">الموقع</th>}<th scope="col">الزيارات</th><th scope="col">المشاهدات</th></tr></thead>
+            <tbody>{list.map((p) => (
+              <tr key={p.label === OTHER ? OTHER : p.site + p.path}>
+                <td>{p.label === OTHER ? OTHER_AR : <button type="button" className="la-link vs-pick" aria-label={`رشّح بالمسار ${p.path}`} onClick={() => pick('path', p.path)}><bdi dir="ltr">{p.path}</bdi></button>}</td>
+                {!site && <td>{p.label === OTHER ? '' : siteName(p.site)}</td>}<td><Share n={p.visits} total={total} /></td><td className="tnum">{p.views}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+          {pages.length > TOP && <button type="button" className="btn-sm ghost" aria-expanded={all} onClick={() => setAll(!all)}>{all ? `أفضل ${TOP}` : `عرض الكل (${pages.length})`}</button>}
+        </>
+      )}
+    </section>
+  );
+}
+
+// منشئ روابط UTM: واتساب ولينكدإن والبريد لا ترسل مُحيلًا، فالرابط الموسوم وحده يفصلها عن «المباشر»
+function UtmBuilder() {
+  const [v, setV] = useState({ base: 'https://sunkvalue.com/', source: 'whatsapp', medium: 'social', campaign: '', content: '' });
+  const [copied, setCopied] = useState(false);
+  const url = utmUrl(v.base, v);
+  const field = (k, label, ph) => (
+    <label className="vs-utm-field"><span>{label}</span><input className="filter-select" dir="ltr" value={v[k]} placeholder={ph} onChange={(e) => { setCopied(false); setV({ ...v, [k]: e.target.value }); }} /></label>
+  );
+  return (
+    <section className="la-card vs-utm" aria-labelledby="vs-utm-t">
+      <h3 id="vs-utm-t">منشئ روابط الحملات (UTM)</h3>
+      <p className="la-muted vs-note">واتساب ولينكدإن والبريد لا ترسل مصدرها، فتظهر «مباشرًا». شارك الرابط الموسوم لتظهر حملتك باسمها.</p>
+      <div className="la-row vs-utm-presets" role="group" aria-label="قوالب جاهزة">
+        {UTM_PRESETS.map(([s, m, l]) => <button key={s} type="button" className={`btn-sm ghost${v.source === s ? ' on' : ''}`} onClick={() => setV({ ...v, source: s, medium: m })}>{l}</button>)}
+      </div>
+      <div className="la-grid2 vs-utm-grid">
+        {field('base', 'الصفحة', 'https://sunkvalue.com/')}
+        {field('source', 'المصدر', 'whatsapp')}
+        {field('medium', 'الوسيط', 'social')}
+        {field('campaign', 'الحملة', 'cohort-2027')}
+        {field('content', 'المحتوى (اختياري)', 'group-a')}
+      </div>
+      {url ? (
+        <div className="la-row vs-utm-out"><code dir="ltr" className="vs-utm-url">{url}</code>
+          <button type="button" className="btn-sm" onClick={() => { try { navigator.clipboard?.writeText(url); setCopied(true); } catch { /* لا حافظة */ } }}>{copied ? 'نُسخ' : 'انسخ الرابط'}</button></div>
+      ) : <p className="la-muted" role="status">أدخل صفحة على sunkvalue.com ومصدرًا ووسيطًا وحملة.</p>}
+    </section>
   );
 }
 
@@ -76,7 +396,8 @@ export function VisitsSkeleton() {
   );
 }
 
-function Report({ d, days, site }) {
+// الشكل السابق (قبل ترحيل 20261130100000): كما كانت الصفحة
+function LegacyReport({ d, days, site }) {
   const daily = fillDays(d.daily, d.days || days);
   const visits = sum(daily, 'visits');
   const views = sum(daily, 'views');

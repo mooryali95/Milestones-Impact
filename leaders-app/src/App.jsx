@@ -295,6 +295,13 @@ function Participant() {
   viewRef.current = view;
   // القسم المطلوب لإعادة التحميل بعد فشل ملفه (reload-view.js): يعود المشارك إليه لا إلى «رحلتي»
   noteView(view);
+  // قياس الزيارات (قرار المالك 2026-11-29): اسم القسم وحده مسارًا افتراضيًا، بلا معرّف ولا رمز. /analytics.js (data-spa) يتجاهل التكرار
+  const signedIn = !!me;
+  useEffect(() => {
+    if (typeof window.miTrackView !== 'function') return undefined;
+    const id = setTimeout(() => window.miTrackView(signedIn ? `/${String(view).replace(/[^a-z0-9-]/gi, '')}` : '/entry'), 600);
+    return () => clearTimeout(id);
+  }, [view, signedIn]);
   useEffect(() => {
     const back = (e) => { const v = e.state?.view || 'home'; setView(v); window.scrollTo({ top: 0 }); };
     window.addEventListener('popstate', back);

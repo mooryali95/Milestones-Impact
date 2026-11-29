@@ -1,0 +1,33 @@
+# جامع الزيارات عند الحافة (قرار المالك «العمود الأوسط» 2026-11-29). النشر: .github/workflows/deploy-collect.yml، أو من جهاز المالك (README.md).
+name = "mi-collect"
+main = "index.js"
+compatibility_date = "2025-09-01"
+
+# مسار من نفس الأصل على كل موقع، فلا يتسع connect-src في أي CSP. مسار العامل على النطاق يسبق Pages للمسار نفسه.
+# عدّل المضيفات إن اختلفت أسماء مشاريع Pages على النطاق (مصفوفة التأثير خاصة).
+routes = [
+  { pattern = "sunkvalue.com/_mi/c", zone_name = "sunkvalue.com" },
+  { pattern = "www.sunkvalue.com/_mi/c", zone_name = "sunkvalue.com" },
+  { pattern = "leaders.sunkvalue.com/_mi/c", zone_name = "sunkvalue.com" },
+  { pattern = "matrix.sunkvalue.com/_mi/c", zone_name = "sunkvalue.com" },
+]
+
+[vars]
+SUPABASE_URL = "https://eormhcupwgwpllhrfxxg.supabase.co"
+ALLOWED_ORIGINS = "https://sunkvalue.com,https://www.sunkvalue.com,https://leaders.sunkvalue.com,https://matrix.sunkvalue.com"
+# السر SUPABASE_SERVICE_ROLE_KEY يُضبط في Cloudflare لا هنا: npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+
+# حد كل مصدر (Workers Rate Limiting): 60 طلبًا في الدقيقة لكل بصمة عنوان لحظية، وما زاد 429 ويُعدّ في analytics_rejections.
+# بلا هذا الربط (خطة لا تدعمه) يعمل العامل بلا حد للمصدر، ويبقى حارس الجدول العام
+[[unsafe.bindings]]
+name = "RATE"
+type = "ratelimit"
+namespace_id = "1201"
+simple = { limit = 60, period = 60 }
+
+# إشارة سلوك لا رفض: أكثر من 30 مشاهدة في الدقيقة للزيارة نفسها تُصنف suspected_bot بسبب burst
+[[unsafe.bindings]]
+name = "VISIT_RATE"
+type = "ratelimit"
+namespace_id = "1202"
+simple = { limit = 30, period = 60 }

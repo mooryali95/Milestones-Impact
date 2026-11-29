@@ -1847,3 +1847,12 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
   .mid-ov.j-panel-ov { align-items: flex-end; }
   .mi-form.j-panel { inline-size: 100%; block-size: auto; max-block-size: 85vh; max-block-size: 85dvh; border-radius: 16px 16px 0 0; margin: 0; }
 }
+/* زيارات الموقع، المرحلة 3 (2026-11-29): النقر للفلترة ومنشئ UTM. المسافات من .la-row و.la-grid2 القائمة، فلا مقاسات حرفية هنا */
+.vs-pick { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-align: start; }
+.vs-pick:focus-visible { outline: 2px solid var(--petrol-s); outline-offset: 2px; }
+.stat-sub.vs-up { color: var(--st-ok); }
+.stat-sub.vs-down { color: var(--st-bad); }
+.vs-utm-field { display: flex; flex-direction: column; }
+.vs-utm-field input { width: 100%; min-width: 0; }
+.vs-utm-url { overflow-wrap: anywhere; flex: 1 1 260px; }
+.vs-utm-presets .on { background: var(--petrol-s); color: var(--brand-white); }
