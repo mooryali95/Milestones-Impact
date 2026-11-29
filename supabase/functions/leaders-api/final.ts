@@ -4,7 +4,7 @@
 import { alertOps, audit, db, Fail, finalDecisionMail, FINAL_MAIL_SUBJECT, must, sendMail } from './core.ts';
 import { certificateNotice, onFinalApproved, suspendForReopen } from './certificates.ts';
 import { runningCohort } from './programs.ts';
-import { approvalState, cleanAdjust, cleanFinalConfig, computeFinal, finalComponents, finalConfig, finalEditors, statusAfterFinal, statusAfterReopen, voteBlock } from './final.js';
+import { approvalState, cleanAdjust, cleanFinalConfig, computeFinal, finalComponents, finalConfig, finalEditors, statusAfterFinal, statusAfterReopen, todayUtc, voteBlock } from './final.js';
 import { DEFAULT_MODEL } from './logic.js';
 import { mePayload } from './participant.ts';
 import { compareFor } from './impact.ts';
@@ -52,8 +52,9 @@ async function sources(p: any) {
     } : null,
   }, (prog.data as any)?.final_eval);
   const ends = state.program?.cohort?.ends_on;
-  const ended = !!ends && new Date().toISOString().slice(0, 10) > String(ends);
-  return { program: must(prog) as any, components, record: rec.data || null, ctx: { ended, config: (prog.data as any)?.final_eval || null } };
+  const today = todayUtc();
+  const ended = !!ends && today > String(ends);
+  return { program: must(prog) as any, components, record: rec.data || null, ctx: { ended, ends: ends || null, today, config: (prog.data as any)?.final_eval || null } };
 }
 
 // بعد الرفع تُعرض لقطة الحساب كما رُفعت (بإصدار معادلتها)، لا حسابًا حيًا بإعداد قد تغيّر
@@ -89,6 +90,8 @@ export async function save(a: Actor, b: Body) {
   const prior = Array.isArray(record?.adjust?.edited_by) ? record.adjust.edited_by : [];
   adjust = { ...adjust, edited_by: touched ? [...new Set([...prior, String(a.email).toLowerCase()])] : prior };
   const submit = b.submit === true;
+  // وثيقة مبادرة معلّقة بعد انتهاء الدفعة (مرسلة لم تُقيَّم، أو معادة داخل مهلتها): لا يُرفع تقييم على رقم ناقص
+  if (submit && live.project_pending) throw new Fail(`وثيقة المبادرة معلّقة: ${live.project_pending.reason}. يُرفع التقييم بعد تقييمها أو انقضاء مهلتها`, 409, 'project_pending');
   if (submit && !live.decision) throw new Fail(`لا يُقترح قرار والتغطية ${live.coverage}٪ دون الحد ${live.config.min_coverage}٪. اكتمل: ${live.missing.join('، ') || '—'}، أو حدد القرار بنفسك بتعليل`);
   const now = new Date().toISOString();
   const row: Record<string, any> = {

@@ -55,6 +55,9 @@ export const FINAL_DEFAULTS = {
   fail_min_coverage: 80,
   // بعد انتهاء الدفعة: المكوّنات الغائبة بسبب المشارك تُحسب صفرًا بإعلان
   zero_after_end: ['project', 'post'],
+  // مهلة إعادة إرسال وثيقة المبادرة المعادة للتعديل بعد نهاية الدفعة بالأيام (قرار المالك 2026-11-29). المرسلة بلا تقييم
+  // معلّقة بلا مهلة، وما لم يُرسل أصلًا صفر بعد النهاية. هذا الثابت مصدرها الوحيد
+  capstone_grace_days: 14,
   // فرق الدرجة النهائية عن الآلية (بتعديل المكوّنات أو الدرجة) يتجاوز هذا يحتاج توقيعين ولو كان الاعتماد بخبير واحد
   large_adjust: 15,
   // درجة على هذه المسافة أو أقل من أي حد قرار تُعلَّم «قريبة من الحد» للخبير (معلومة، لا تغيّر المقترح). صفر يعطّلها.
@@ -109,6 +112,7 @@ export function finalConfig(raw) {
     min_coverage: intIn(r.min_coverage, FINAL_DEFAULTS.min_coverage, 0, 100),
     fail_min_coverage: intIn(r.fail_min_coverage, FINAL_DEFAULTS.fail_min_coverage, 0, 100),
     zero_after_end: Array.isArray(r.zero_after_end) ? r.zero_after_end.filter((k) => Object.hasOwn(FINAL_COMPONENT_AR, k)) : [...FINAL_DEFAULTS.zero_after_end],
+    capstone_grace_days: intIn(r.capstone_grace_days, FINAL_DEFAULTS.capstone_grace_days, 0, 180),
     large_adjust: intIn(r.large_adjust, FINAL_DEFAULTS.large_adjust, 1, 100),
     near_cut: intIn(r.near_cut, FINAL_DEFAULTS.near_cut, 0, 20),
     project_floor: intIn(r.project_floor, FINAL_DEFAULTS.project_floor, 0, 100),
@@ -180,10 +184,10 @@ export function measureScore(post, measure = FINAL_DEFAULTS.measure) {
 }
 
 // مكوّن المشروع (قرار المالك، م2): درجة الوثيقة تدخل النتيجة عند قبول المستشار (accepted) أو الاعتماد (approved) وحدهما.
-// المعادة (returned) وما قبل القرار معلّقة: لا درجة ولا صفر، والدرجة القديمة المحفوظة لا تُقرأ. وانتهاء الدفعة يطبق zero_after_end كما هو
+// المعادة (returned) وما قبل القرار معلّقة: لا درجة ولا صفر، والدرجة القديمة المحفوظة لا تُقرأ. وانتهاء الدفعة بحالة الوثيقة (capstoneEndState)
 export const PROJECT_SCORED = Object.freeze(['accepted', 'approved']);
 export function projectComponent(cap) {
-  const base = { key: 'project', source: 'وثيقة المبادرة' };
+  const base = { key: 'project', source: 'وثيقة المبادرة', status: cap?.status || null };
   if (!cap || !cap.status || cap.status === 'draft') return { ...base, value: null, reason: 'لم تُسلَّم المبادرة بعد' };
   if (PROJECT_SCORED.includes(cap.status)) {
     return cap.score != null ? { ...base, value: Math.round(Number(cap.score)), reason: 'درجة المستشار على معيار المبادرة' }
@@ -191,6 +195,31 @@ export function projectComponent(cap) {
   }
   if (cap.status === 'returned') return { ...base, value: null, suspended: true, reason: 'أُعيدت المبادرة للتحسين، فدرجتها معلّقة حتى تُقبل' };
   return { ...base, value: null, suspended: true, reason: 'سُلّمت المبادرة ولم تُقيَّم بعد' };
+}
+
+// ── وثيقة المبادرة عند انتهاء الدفعة (قرار المالك 2026-11-29، يحل محل zero_after_end لمكوّن المشروع) ──
+// التاريخ بصيغة YYYY-MM-DD (يوم UTC كما في final.ts). «انتهت» = اليوم بعد يوم النهاية، فيوم النهاية نفسه قبلها
+const dayOf = (v) => (v ? String(v).slice(0, 10) : null);
+export const todayUtc = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+export function addDays(day, n) {
+  const t = Date.parse(`${dayOf(day)}T00:00:00Z`);
+  return Number.isFinite(t) ? new Date(t + Math.round(Number(n) || 0) * 864e5).toISOString().slice(0, 10) : null;
+}
+// آخر يوم يُقبل فيه إعادة إرسال الوثيقة المعادة: نهاية الدفعة + المهلة من إعداد البرنامج
+export const capstoneGraceUntil = (ends, config = null) => (dayOf(ends) ? addDays(ends, finalConfig(config).capstone_grace_days) : null);
+// الحالة: open (لم تنته الدفعة أو لا نهاية معروفة) · scored (مقبولة أو معتمدة) · review (مرسلة لم تُقيَّم: معلّقة بلا مهلة)
+// · grace (معادة وداخل المهلة: معلّقة حتى until) · zero (لم تُرسل أصلًا، أو معادة انقضت مهلتها)
+/** @param {string|null|undefined} status @param {{ ends?: string|null, today?: string|null, config?: any }} [o] */
+export function capstoneEndState(status, { ends = null, today = null, config = null } = {}) {
+  const end = dayOf(ends), day = dayOf(today) || todayUtc();
+  if (!end || day <= end) return { state: 'open', until: null };
+  if (PROJECT_SCORED.includes(status)) return { state: 'scored', until: null };
+  if (!status || status === 'draft') return { state: 'zero', until: null };
+  if (status === 'returned') {
+    const until = capstoneGraceUntil(end, config);
+    return { state: day > until ? 'zero' : 'grace', until };
+  }
+  return { state: 'review', until: null };
 }
 
 // المكوّنات من مصادرها، مع سبب كل رقم ومصدره
@@ -231,12 +260,24 @@ export function computeFinal(components, config, adjust = {}, ctx = {}) {
     const a = adjust?.components?.[x.key];
     const adjusted = a && Number.isFinite(num(a.value)) ? clamp(Math.round(num(a.value)), 0, 100) : null;
     // الصفر المعلن جزء من الآلي ولو عدّله الخبير، فيبقى الفرق ظاهرًا في الدرجة الآلية
-    const autoZero = x.value == null && ended && cfg.zero_after_end.includes(x.key) && (cfg.weights[x.key] || 0) > 0;
+    let autoZero = x.value == null && ended && cfg.zero_after_end.includes(x.key) && (cfg.weights[x.key] || 0) > 0;
+    // المشروع بحالة وثيقته: المرسلة بلا تقييم معلّقة أبدًا، والمعادة معلّقة حتى انقضاء المهلة، وغير المرسلة صفر
+    let pending = null, reason = autoZero ? `${x.reason}؛ انتهت الدفعة فيُحسب صفرًا` : x.reason;
+    if (autoZero && x.key === 'project' && x.status !== undefined) {
+      const st = ctx?.ends ? capstoneEndState(x.status, { ends: ctx.ends, today: ctx.today, config: cfg })
+        : { state: x.status === 'returned' ? 'grace' : x.status && x.status !== 'draft' ? 'review' : 'zero', until: null };
+      if (st.state === 'review' || st.state === 'grace') {
+        autoZero = false;
+        pending = st;
+        reason = st.state === 'review' ? 'سُلّمت المبادرة ولم يقيّمها المستشار بعد، فتبقى معلّقة حتى تُقيَّم ولا تُحسب صفرًا بانتهاء الدفعة'
+          : `أُعيدت المبادرة للتحسين؛ مهلة إعادة إرسالها${st.until ? ` حتى ${st.until}` : ''}، وبعدها تُحسب صفرًا`;
+      } else if (x.status === 'returned') reason = `أُعيدت المبادرة للتحسين وانقضت مهلة إعادة إرسالها (${st.until}) فيُحسب صفرًا`;
+    }
     const zeroed = adjusted == null && autoZero;
     const auto = autoZero ? 0 : x.value;
     return {
-      ...x, weight: cfg.weights[x.key] || 0, auto, value: adjusted ?? auto, zeroed,
-      reason: autoZero ? `${x.reason}؛ انتهت الدفعة فيُحسب صفرًا` : x.reason,
+      ...x, weight: cfg.weights[x.key] || 0, auto, value: adjusted ?? auto, zeroed, pending: adjusted == null ? pending : null,
+      reason,
       adjusted: adjusted != null, adjust_reason: adjusted != null ? a.reason : null,
     };
   });
@@ -254,7 +295,10 @@ export function computeFinal(components, config, adjust = {}, ctx = {}) {
   const so = adjust?.score;
   const score = so && Number.isFinite(num(so.value)) ? clamp(Math.round(num(so.value)), 0, 100) : formula_score;
   const failed = rows.filter((x) => x.failed).map((x) => x.label);
-  let suggested = coverage >= cfg.min_coverage && !failed.length ? decisionFor(score, cfg.thresholds) : null;
+  // وثيقة معلّقة بعد انتهاء الدفعة: لا قرار مقترح ولا رفع حتى تُقيَّم أو تنقضي مهلتها، فلا يُبنى قرار على رقم ناقص
+  const pendingRow = rows.find((x) => x.pending);
+  const project_pending = pendingRow ? { ...pendingRow.pending, reason: pendingRow.reason } : null;
+  let suggested = coverage >= cfg.min_coverage && !failed.length && !project_pending ? decisionFor(score, cfg.thresholds) : null;
   // «لم يجتز» لا يُقترح إلا بتغطية عالية وبدليل حاضر فعلًا من المشروع أو القياس النهائي (لا صفر معلن)
   const evidence = rows.some((x) => ['project', 'post'].includes(x.key) && x.value != null && !x.zeroed && x.weight > 0);
   const fail_blocked = suggested === 'fail' && !(coverage >= cfg.fail_min_coverage && evidence);
@@ -276,7 +320,7 @@ export function computeFinal(components, config, adjust = {}, ctx = {}) {
   return {
     components: rows.map((x) => ({ ...x, share: x.value != null && x.weight > 0 && wsum ? Math.round((x.weight / wsum) * 100) : 0 })),
     auto_score, formula_score, score, score_adjusted: score !== auto_score, coverage, missing, zeroed, ended,
-    suggested, fail_blocked, floor_capped, near_cut: near, decision: dec, departs, large_adjust, failed,
+    suggested, project_pending, fail_blocked, floor_capped, near_cut: near, decision: dec, departs, large_adjust, failed,
     notes_to_participant: adjust?.notes_to_participant || null,
     config: cfg, config_version: cfg.version,
   };

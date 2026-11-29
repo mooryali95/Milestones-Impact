@@ -11,7 +11,7 @@ import { actionDeadline, audit, CONFIG, db, Fail, hash, logConsent, mailButton, 
 import { bdi, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, participantPriority } from './participant.ts';
 import { cohortOf, contentLevelsFor, defaultProgramId, programEndOf } from './programs.ts';
-import { finalConfig, projectShare } from './final.js';
+import { capstoneEndState, finalConfig, projectShare, todayUtc } from './final.js';
 import { emailsOf } from './account-emails.ts';
 import { answeredModels, approvalOf, viewTable, workMinutes, coordPermissions, isEmail, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
 import { summaryFromCard } from './business-case.js';
@@ -46,14 +46,17 @@ async function levelsOf(participantId: string) {
   return { levels: a.levels as Record<string, string>, approved: a.approved, since: a.since };
 }
 
-// حصة مكوّن المشروع (الوثيقة) في النتيجة النهائية بالمئة، من إعداد برنامج دفعة المشارك. تعذّر القراءة: null فلا يُعرض السطر
-async function projectWeightOf(p: any): Promise<number | null> {
+// حصة مكوّن المشروع (الوثيقة) في النتيجة النهائية بالمئة، من إعداد برنامج دفعة المشارك. تعذّر القراءة: null فلا يُعرض السطر.
+// ومعها آخر يوم لإعادة إرسال الوثيقة المعادة بعد انتهاء الدفعة (capstoneEndState في final.js)، وnull في غير المهلة
+async function projectFinalOf(p: any, status: string | null): Promise<{ weight: number | null; resubmit_until: string | null }> {
   try {
     const { cohort } = await cohortOf(p);
     const id = (cohort as any)?.program_id || await defaultProgramId();
     const { data } = await db.from('programs').select('final_eval').eq('id', id).maybeSingle();
-    return projectShare(finalConfig((data as any)?.final_eval));
-  } catch { return null; }
+    const cfg = (data as any)?.final_eval;
+    const st = capstoneEndState(status, { ends: (cohort as any)?.ends_on || null, config: cfg });
+    return { weight: projectShare(finalConfig(cfg)), resubmit_until: st.state === 'grace' ? st.until : null };
+  } catch { return { weight: null, resubmit_until: null }; }
 }
 
 // ── بناء الوثيقة من مصادرها ──
@@ -153,12 +156,14 @@ export async function get(p: any) {
   // مدخلات الزر وقائمة المهام واحدة (submitTasks)، فلا تقول القائمة غير ما يقوله الزر
   const gateIn = { status, scope: d.scope, initiative: d.initiative, card, sections: d.sections.map((s: any) => ({ ...s.state, key: s.model.key, title: s.model.title_ar })), readiness: d.readiness, checks: d.checks };
   const gate = canSubmit(gateIn);
-  const projectWeight = await projectWeightOf(p);
+  const pf = await projectFinalOf(p, status);
   return {
     success: true,
     tasks: submitTasks(gateIn),
     // وزن الوثيقة في النتيجة من إعداد التقييم النهائي لبرنامج المشارك نفسه (final.js)، لا رقم ثانٍ في الواجهة
-    project_weight: projectWeight,
+    project_weight: pf.weight,
+    // المعادة بعد انتهاء الدفعة: آخر يوم لإعادة إرسالها قبل أن تُحسب صفرًا (سطر واحد في صفحة المبادرة)
+    resubmit_until: pf.resubmit_until,
     scope: d.scope, scope_title: d.scope ? (SCOPE_TITLES as Record<string, string>)[d.scope] : null,
     // هوية المشارك ملف تعريفه (إطار الأولوية بمستواه فيه، 9 ملفات)، لا المستوى الملخص (قرار المالك 2026-11-25).
     // عمق كل فصل بمستوى إطاره (sections[].level)، وكثافة الصفحة بملف التعريف (spine.js densityFor)
@@ -715,6 +720,47 @@ export async function closingOpenings(now = Date.now()) {
       await sendMail(p.email, closingOpenSubject(open.length), closingOpenMail(p.full_name, open.map((m: any) => m.title_ar)), [], { category: 'journey', ref: `participant:${p.id}` });
       sent += 1;
     } catch (e) { console.error('closing open:', (e as Error)?.message || e); skipped += 1; }
+  }
+  return { sent, skipped };
+}
+// ── وثيقة مرسلة لم تُقيَّم عند انتهاء الدفعة (قرار المالك 2026-11-29): تبقى معلّقة لا صفرًا، وتنبيه واحد للمستشار
+// (بريد ورسالة في مركز رسائله) ولفريق البرنامج. مرة لكل مشارك: سطر التدقيق قبل البريد فلا يتكرر ولو فشل الإرسال
+export const CAPEND_PENDING_ACTION = 'capstone.end-pending';
+const CAPEND_SCAN_MAX = 500;
+export function endPendingMail(reviewer: string | null, participant: string, link: string) {
+  return mailShell(reviewer ? `أهلًا ${bdi(reviewer)}` : 'أهلًا فريق البرنامج',
+    mailText(`انتهت دفعة ${bdi(participant)} ووثيقة مبادرته المرسلة لم تُقيَّم بعد. لا تُحسب صفرًا، وتبقى نتيجته الختامية معلّقة حتى تقيّمها.`)
+    + mailButton(link, reviewer ? 'افتح لوحة الخبير' : 'افتح صفحة المراجعة'),
+    { family: reviewer ? 'capstone' : 'admin', preheader: 'وثيقة مبادرة معلّقة بعد انتهاء الدفعة', footnote: '' });
+}
+export async function endPendingAlerts() {
+  const caps = (must(await db.from('capstones').select('participant_id, participants!inner(*)').eq('status', 'submitted').limit(CAPEND_SCAN_MAX)) as any[]) ?? [];
+  if (!caps.length) return { sent: 0, skipped: 0 };
+  const ids = caps.map((c) => c.participant_id);
+  const done = new Set(((must(await db.from('audit_log').select('entity_id').eq('action', CAPEND_PENDING_ACTION).in('entity_id', ids)) as any[]) ?? []).map((r) => r.entity_id));
+  const { advisorOf } = await import('./advisor.ts');
+  const { SITES } = await import('../_shared/sites.js');
+  const { firstName } = await import('./hall.js');
+  const today = todayUtc();
+  let sent = 0, skipped = 0;
+  for (const c of caps) {
+    const p = c.participants;
+    if (!p || done.has(p.id) || simulated(p) || p.is_test || p.status === 'suspended') continue;
+    try {
+      const { cohort } = await cohortOf(p);
+      if (capstoneEndState('submitted', { ends: (cohort as any)?.ends_on || null, today }).state !== 'review') continue;
+      await audit('system', 'capstone-end', CAPEND_PENDING_ACTION, 'participants', p.id, null, { ends_on: (cohort as any)?.ends_on });
+      let adv: any = null;
+      try { adv = await advisorOf(p); } catch (e) { if (!(e instanceof Fail)) throw e; }
+      const subject = `وثيقة مبادرة معلّقة بعد انتهاء الدفعة: ${p.full_name || ''}`.trim();
+      const team = `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
+      if (adv?.email) {
+        await sendMail(adv.email, subject, endPendingMail(firstName(adv.full_name), p.full_name || 'مشارك', `${SITES.leaders}/x`), [],
+          { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline() });
+      }
+      if (CONFIG.alertEmail) await sendMail(CONFIG.alertEmail, subject, endPendingMail(null, p.full_name || 'مشارك', team), [], { category: 'ops', ref: `participant:${p.id}` });
+      sent += 1;
+    } catch (e) { console.error('capstone end pending:', (e as Error)?.message || e); skipped += 1; }
   }
   return { sent, skipped };
 }
