@@ -13,7 +13,7 @@ import { contrastRatio, controlStrip, C, esc, lockup, isRaw, kpis, raw, section,
 // تاريخ ISO لشريط الضبط (YYYY-MM-DD)، وفارغ لتاريخ غير صالح فلا يُكتب في الشريط
 import { cleanDoc, docFingerprint, fingerprint, institutionalGate } from '../../../supabase/functions/leaders-api/doc-quality.js';
 import { benefitsOf, charterData, durationAr, launchPlan } from '../../../supabase/functions/leaders-api/business-case.js';
-import { BUDGET_PLAIN_AR, BUDGET_TOTAL_AR, DOC_DOORS_AR, budgetTotalPctAr, decisionDeadlineAr, decisionSentenceAr, DOC_DECISION_AR, fromToAr, CONFIDENTIAL_AR, DOC_APPROVED_AR, DOC_LIVE_AR, DOC_RIGHTS_AR, DOC_SIGN_AR, DOC_VERIFY_AR, DOC_QR_EXPORT_AR, DOC_SEND_STAMP_AR, DOC_TEXT, docBlockedAr, docClosingApprovedAr, docClosingLiveAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { BUDGET_PLAIN_AR, BUDGET_TOTAL_AR, DOC_DOORS_AR, budgetTotalPctAr, decisionDeadlineAr, decisionSentenceAr, DOC_DECISION_AR, fromToAr, CONFIDENTIAL_AR, DOC_APPROVED_AR, DOC_LIVE_AR, DOC_RIGHTS_AR, DOC_SIGN_AR, DOC_VERIFY_AR, DOC_QR_EXPORT_AR, DOC_SEND_STAMP_AR, DOC_SEND_SUB_AR, DOC_SEND_WATERMARK_AR, docStatusLineAr, DOC_TEXT, docBlockedAr, docClosingApprovedAr, docClosingLiveAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { formOfDoc } from '../../../supabase/functions/leaders-api/doc-form.js';
 import { FORMS } from '../../../supabase/functions/leaders-api/document-forms.js';
 import { termsAt, trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
@@ -636,9 +636,15 @@ export function finalDocument(doc, options = EXPORT_PRESETS.send) {
   const send = !opt.appendix;
   const inst = institutionalReport(src, { ...opt, send });
   const out = inst.blocked ? capstoneReport(src, { ...opt, final: true }) : inst;
-  // نسخة الإرسال من المؤسسية غير المعتمدة: ختم واحد رصين على الغلاف، بلا علامة مائية ولا ترويسة مسودة في الصفحات
+  // تصور الوثائق 2026-11-29 (نقض قرار «الغلاف وحده» باعتماد المالك): الحالة بثلاث طبقات من labels.js. نسخة الإرسال غير المعتمدة
+  // بختم أعلى الغلاف بلون الهوية الداكن، وسطر حالة في تذييل كل صفحة، وعلامة «للاطلاع» خفيفة بلا غلاف (meta.watermark مستقلًا عن live،
+  // فلا تعود ترويسة المسودة). المعتمدة بسطر «معتمدة · رقمها» ورمز التحقق وحدها. الحية (الكاملة) كما هي بعلامتها وترويستها
   const approved = src?.meta?.status === 'approved';
-  const meta = !inst.blocked && send && !approved ? { ...out.meta, stamp: DOC_SEND_STAMP_AR, live: false } : out.meta;
+  const preview = send && !approved && (out.meta.stamp === DOC_SEND_STAMP_AR || !inst.blocked);
+  const at = fmt(src?.meta?.generated_at || new Date());
+  const meta = preview
+    ? { ...out.meta, stamp: DOC_SEND_STAMP_AR, live: false, coverStamp: true, stampSub: `${DOC_SEND_SUB_AR} · ${at}`, watermark: DOC_SEND_WATERMARK_AR, statusLine: docStatusLineAr('send', out.meta.id) }
+    : approved ? { ...out.meta, statusLine: docStatusLineAr('approved', out.meta.id) } : out.meta;
   return { ...out, meta, kind: inst.blocked ? 'working' : 'institutional' };
 }
 
@@ -648,7 +654,8 @@ export function exportSummary(options = EXPORT_PRESETS.send, { approved = false,
   const qrNote = !approved || !available ? DOC_QR_EXPORT_AR.summaryNone : '';
   const has = [o.decision && 'صفحة القرار', o.appendix && 'ملحق ما ينقص', o.annex && 'ملحق المراجع', approved && available && o.qr && 'رمز التحقق'].filter(Boolean);
   const not = [!o.decision && 'صفحة القرار', !o.appendix && 'ملحق ما ينقص', !o.annex && 'ملحق المراجع', approved && available && !o.qr && 'رمز التحقق'].filter(Boolean);
-  const stamp = approved ? '' : `وبختم «${o.appendix ? DOC_LIVE_AR : DOC_SEND_STAMP_AR}»`;
+  // يطابق ما يُطبع: الختم على الغلاف، وسطر الحالة في كل صفحة، والعلامة المائية (finalDocument)
+  const stamp = approved ? '' : o.appendix ? `وبختم «${DOC_LIVE_AR}» وعلامته في كل صفحة` : `وبختم «${DOC_SEND_STAMP_AR}» على الغلاف وفي تذييل كل صفحة، وعلامة «${DOC_SEND_WATERMARK_AR}» خفيفة`;
   return [`الوثيقة${has.length ? ` مع ${has.join(' و')}` : ''}`, not.length ? `بلا ${not.join(' ولا ')}` : '', 'وبلا نسبة الجاهزية', qrNote, stamp].filter(Boolean).join('، ') + '.';
 }
 

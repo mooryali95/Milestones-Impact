@@ -9,7 +9,7 @@
 //   3. planPages (منطق خالص مختبر) يختار حد كل صفحة: لا عنوان وحده أسفل الصفحة، ولا صف جدول مقطوع، ولا سطر يتيم.
 //   4. تُرسم المقاطع (html-to-image) وتُركَّب صفحات A4 بهوامشها وترقيمها العربي، ويتكرر رأس الجدول المنقسم.
 //   5. jsPDF يجمعها ملفًا، وروابط الفهرس تقفز إلى صفحاتها، وأرقام صفحاتها تُكتب في الفهرس.
-import { documentHtml, docId, PAGE_MM, TYPE_SCALE, mmPx, WATERMARK, isLiveDoc, C } from './doc.js';
+import { documentHtml, docId, PAGE_MM, TYPE_SCALE, mmPx, WATERMARK, isLiveDoc, watermarkOf, C } from './doc.js';
 import { DOC_LIVE_HEAD_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 // A4 بدقة 96: 210×297 مم. الهوامش مشتقة من PAGE_MM في doc.js، وهو نفسه مصدر قاعدة @page، والغلاف يبدأ من حافة الورقة
@@ -212,9 +212,17 @@ export async function loadChromeFonts(doc, scale = 2, sample = 'صفحة ١') {
 }
 
 // التذييل: «صفحة N من M» والرقم المرجعي بالسلم نفسه (7.5pt وزن 400)، والترويسة: اسم الباب في الطرف المقابل للجهة
-function footer(ctx, n, of, scale, line) {
+// status: سطر حالة الوثيقة (meta.statusLine) في وسط التذييل، كما يكتبه @bottom-center لمولّد الخادم
+function footer(ctx, n, of, scale, line, status = '') {
   const y = (PAGE.h - PAGE.bottom / 2) * scale;
   ctx.save();
+  if (status) {
+    ctx.fillStyle = TYPE_SCALE.footerColor;
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'center';
+    ctx.font = `400 ${ptPx(TYPE_SCALE.footer) * scale}px ${CHROME_FONTS.ar}`;
+    ctx.fillText(status, (PAGE.w / 2) * scale, y - ptPx(TYPE_SCALE.footer) * 1.6 * scale);
+  }
   ctx.fillStyle = TYPE_SCALE.footerColor;
   ctx.direction = 'rtl';
   ctx.textAlign = 'left';
@@ -293,28 +301,29 @@ function drawOrnament(ctx, zone, scale) {
 // النص العربي يُشكَّل في لوحة (jsPDF لا يصل الحروف العربية) ويُضاف صورة شفافة، والزاوية والحجم واللون من WATERMARK في doc.js
 const A4 = { w: 595.28, h: 841.89 };
 // اللوحة تُنشأ من مستند الإطار الذي حُمّلت فيه خطوط الوثيقة، وننتظر الخط بوزنه وحجمه قبل الرسم فلا يقع على الخط البديل
-export async function watermarkCanvas(scale = 2, doc = document) {
-  const font = `500 ${ptPx(WATERMARK.size) * scale}px "Noto Kufi Arabic"`;
-  try { await doc.fonts?.load?.(font, WATERMARK.text); } catch { /* الخط البديل أهون من فشل الملف */ }
+export async function watermarkCanvas(scale = 2, doc = document, W = WATERMARK) {
+  const font = `500 ${ptPx(W.size) * scale}px "Noto Kufi Arabic"`;
+  try { await doc.fonts?.load?.(font, W.text); } catch { /* الخط البديل أهون من فشل الملف */ }
   const c = doc.createElement('canvas');
   c.width = PAGE.w * scale; c.height = PAGE.h * scale;
   const ctx = c.getContext('2d');
   ctx.translate(c.width / 2, c.height / 2);
-  ctx.rotate((-WATERMARK.angle * Math.PI) / 180);
-  ctx.fillStyle = WATERMARK.color;
+  ctx.rotate((-W.angle * Math.PI) / 180);
+  ctx.fillStyle = W.color;
   ctx.direction = 'rtl';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `500 ${ptPx(WATERMARK.size) * scale}px "Noto Kufi Arabic", sans-serif`;
-  ctx.fillText(WATERMARK.text, 0, 0);
+  ctx.font = `500 ${ptPx(W.size) * scale}px "Noto Kufi Arabic", sans-serif`;
+  ctx.fillText(W.text, 0, 0);
   return c.toDataURL('image/png');
 }
-export function stampWatermark(pdf, png) {
+// W.cover === false: الغلاف بلا علامة (نسخة الإرسال)، فتبدأ من الصفحة الثانية
+export function stampWatermark(pdf, png, W = WATERMARK) {
   const n = pdf.getNumberOfPages();
-  for (let i = 1; i <= n; i++) {
+  for (let i = W.cover === false ? 2 : 1; i <= n; i++) {
     pdf.setPage(i);
     pdf.saveGraphicsState();
-    pdf.setGState(new pdf.GState({ opacity: WATERMARK.opacity }));
+    pdf.setGState(new pdf.GState({ opacity: W.opacity }));
     pdf.addImage(png, 'PNG', 0, 0, A4.w, A4.h, 'mi-watermark', 'FAST');
     pdf.restoreGraphicsState();
   }
@@ -382,7 +391,7 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
     const line = meta.footer || meta.id;
     const heads = [...doc.querySelectorAll('.sec > header h2, .in-open h2')].map((h) => ({ y: h.getBoundingClientRect().top - base, text: h.textContent.trim() }));
     const PT = 595.28 / PAGE.w;
-    await loadChromeFonts(doc, scale, `${heads.map((h) => h.text).join(' ')} ${DOC_LIVE_HEAD_AR} صفحة ١ من ٢ ${SCANNED_NOTE_AR}`);
+    await loadChromeFonts(doc, scale, `${heads.map((h) => h.text).join(' ')} ${DOC_LIVE_HEAD_AR} ${meta.statusLine || ''} صفحة ١ من ٢ ${SCANNED_NOTE_AR}`);
     for (const ch of chunks) {
       onProgress(`صفحة ${ch.to + 1} من ${plan.length}…`);
       const canvas = await toCanvas(root, {
@@ -416,13 +425,14 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
         if (gap.zone) drawOrnament(ctx, gap.zone, scale);
         fills.push({ page: k + 1, gap: Number(gap.ratio.toFixed(3)), ornament: Boolean(gap.zone) });
         // الغلاف بلا رقم صفحة ولا مرجع تذييل
-        if (k > 0) footer(ctx, k + 1, plan.length, scale, line);
+        if (k > 0) footer(ctx, k + 1, plan.length, scale, line, meta.statusLine || '');
         if (k > 0) pdf.addPage('a4');
         // JPEG بجودة 0.8: نص حاد بمقياس 3، والملف بحجم يُرسل بالبريد
         pdf.addImage(page.toDataURL('image/jpeg', 0.8), 'JPEG', 0, 0, 595.28, 841.89, undefined, 'FAST');
       }
     }
-    if (isLiveDoc(meta)) stampWatermark(pdf, await watermarkCanvas(scale, doc));
+    const wm = watermarkOf(meta);
+    if (wm) stampWatermark(pdf, await watermarkCanvas(scale, doc, wm), wm);
     // روابط الفهرس: تقفز إلى صفحة القسم داخل الملف
     for (const l of links) {
       const k = pageOf(l.top);

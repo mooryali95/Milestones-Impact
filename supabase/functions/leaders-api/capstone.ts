@@ -598,6 +598,24 @@ export async function adminDocExport(a: Admin, b: Body) {
   return { success: true, doc: document, fingerprint: fp, pdf: await pdfTicket(`admin-${a.id || 'owner'}`, fp).catch(() => null) };
 }
 
+// تصور الوثائق 2026-11-29 (قرار المالك): منسق الجهة يصدّر وثائق مشاركي جهته بكل حالاتها للمتابعة والتقارير، المعتمدة وغير
+// المعتمدة، دون اشتراط موافقة المشاركة لغير المعتمدة. محصور في جهته من الخادم، ونسخة الإرسال وحدها (بلا ملحق المراجع ولا
+// ما ينقص)، والجاهزية والمستويات بقاعدة D18 نفسها، وكل طلب سطر coord.docExport في audit_log
+export async function coordDocExport(c: any, b: Body) {
+  if (!c?.organization_id) throw new Fail('حسابك غير مرتبط بجهة', 403);
+  const p = await participantRow(b.participant_id);
+  if (p.organization_id !== c.organization_id) throw new Fail('هذا المشارك ليس من جهتك', 403);
+  const r = await recordAndBuild(p, 'org');
+  const show = coordPermissions(c.permissions).scores && !!p.org_share_consented_at;
+  const document = await withTracking(docLevelsFor(r.doc, show), p.id);
+  const fp = docFingerprint(document);
+  const status = r.doc?.meta?.status || 'draft';
+  await audit('coordinator', c.email || null, 'coord.docExport', 'capstones', p.id, null, {
+    preset: 'send', fingerprint: fp, status, organization_id: c.organization_id,
+  });
+  return { success: true, doc: document, fingerprint: fp, pdf: await pdfTicket(`coord-${c.id || c.organization_id}`, fp).catch(() => null) };
+}
+
 export async function adminGet(b: Body, a: Admin | null = null) {
   const p = await participantRow(b.participant_id);
   const r = await recordAndBuild(p, 'admin');
