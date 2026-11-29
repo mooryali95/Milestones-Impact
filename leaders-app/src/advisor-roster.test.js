@@ -31,7 +31,7 @@ describe('قائمة مشاركي الخبير', () => {
     const body = src.slice(src.indexOf('export async function participants('), src.indexOf('export async function raterConfirm'));
     expect(body).not.toMatch(/\.slice\(0, 60\)/);
     expect(body).toMatch(/pickRoster\(/);
-    expect(body).toMatch(/total: roster\.total, truncated: roster\.truncated/);
+    expect(body).toMatch(/total: roster\.total - tests, tests, truncated: roster\.truncated/);
     const ui = readFileSync(join(__dirname, 'screens/ExpertPortal.jsx'), 'utf8');
     expect(ui).toMatch(/rosterLineAr\(d\)/);
   });

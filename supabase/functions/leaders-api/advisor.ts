@@ -161,7 +161,11 @@ export async function reviews(e: any) {
     .select('id, status, submitted_at, reviewed_at, reviewed_by, rating, feedback_ar, answers, participant_id, participants(full_name, organization_name), learning_models(key, title_ar, fields, capstone_sort)')
     .in('participant_id', ids).in('status', ['submitted', 'reviewed', 'returned']).order('submitted_at', { ascending: false }).limit(200);
   if (error) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
-  return { success: true, advisor: true, items: data || [] };
+  // وثيقة المبادرة المسلّمة بوابة في «للقراءة» (R2، القسم 11): كانت خارج الطابور، فلا تصل المستشار إلا ببريد قد يسقط
+  const caps = await db.from('capstones').select('participant_id, status, submitted_at, revisions, participants(full_name, organization_name)')
+    .in('participant_id', ids).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(200);
+  if (caps.error) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
+  return { success: true, advisor: true, items: data || [], capstones: caps.data || [] };
 }
 
 export async function review(e: any, b: Body) {
@@ -180,4 +184,17 @@ export async function reviewBulk(e: any, b: Body) {
   const adv = await advisorOf(p as any);
   if (adv?.id !== e.id) throw new Fail('هذا المشارك ليس من دفعتك', 403);
   return reviewBulkBy(e.email, 'system', (p as any).id);
+}
+
+// مراجعة وثيقة المبادرة من بوابة الخبير (R2، القسم 11): المستشار الفعلي للمشارك وحده (advisorOf: خبير المجموعة يغلب مستشار
+// الدفعة)، والقرار نفسه الذي تتخذه الإدارة (adminReview): إعادة بملاحظة أو قبول بالمعيار، ودرجة القبول تغذي مكون المشروع
+export async function capstoneReview(e: any, b: Body) {
+  if (!journeyApproved(e)) throw new Fail('هذا المشارك ليس من دفعتك', 403);
+  const { data: p } = await db.from('participants').select('id, organization_id, is_demo').eq('id', String(b.participant_id || '')).maybeSingle();
+  if (!p) throw new Fail('المشارك غير موجود', 404);
+  const adv = await advisorOf(p as any);
+  if (adv?.id !== e.id) throw new Fail('هذا المشارك ليس من دفعتك', 403);
+  const { adminReview } = await import('./capstone.ts');
+  const r: any = await adminReview({ email: e.email, id: e.id } as any, { ...b, participant_id: (p as any).id }, 'system');
+  return { success: true, status: r.capstone?.status || null, warning: r.warning || null };
 }

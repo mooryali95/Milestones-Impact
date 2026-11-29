@@ -26,6 +26,7 @@ describe('R0: المعلم يُؤرَّخ بنافذة مرحلته حين يغ�
     // النهاية شاملة (القرار 18، R2a): 14 يومًا من 3 ديسمبر تنتهي 16 ديسمبر
     expect(w.training).toEqual({ from: '2026-12-03', to: '2026-12-16' });
     const r = Object.fromEntries(milestoneStatuses(MS, { cohort, stages: STAGES, today: '2026-11-20' }).map((m) => [m.id, m]));
+    // «بداية التدريب الميداني» (4 ديسمبر) لم تُجتز لكنها في موعدها، فما بعدها بموعده لا «لم يُفتح» (C1: العالقة المتأخرة وحدها)
     expect(r['end-training']).toMatchObject({ due: w.training.to, due_source: 'window', status: 'on_time' });
     expect(r['start-ojt']).toMatchObject({ due: '2026-12-04', due_source: 'window' });
     // الدعم في اليوم التالي لنهاية أطول المجموعة (التوجيه 28 يومًا من 3 ديسمبر ينتهي 30 ديسمبر)، والإزاحة سالبة

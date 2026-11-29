@@ -77,8 +77,9 @@ export function FinalEvalCard({ participantId, canWrite }) {
         الدرجة الآلية {live.auto_score != null ? `${live.auto_score}٪` : '—'} من مكوّنات تغطي {live.coverage}٪ من الأوزان
         {live.missing?.length ? ` (لم يكتمل: ${live.missing.join('، ')})` : ''}
         {live.zeroed?.length ? ` (انتهت الدفعة فحُسب صفرًا: ${live.zeroed.join('، ')})` : ''}
-        {live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}٪` : ''}. القرار المقترح: <b>{live.suggested ? FINAL_DECISION_AR[live.suggested] : live.project_pending ? 'لا يُقترح والوثيقة معلّقة' : 'لا يُقترح قبل اكتمال التغطية'}</b>
+        {live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}٪` : ''}. القرار المقترح: <b>{live.suggested ? FINAL_DECISION_AR[live.suggested] : live.project_pending ? 'لا يُقترح والوثيقة معلّقة' : 'لا يُقترح قبل اكتمال الأدلة'}</b>
         {live.project_pending ? <>؛ {live.project_pending.reason}</> : null}
+        {live.blockers?.length ? <>؛ {live.blockers.join('؛ ')}؛ الحد الأدنى إن احتُسب الغائب صفرًا {live.floor_score ?? '—'}٪</> : null}
         {live.fail_blocked ? <>؛ «لم يجتز» يحتاج تغطية {live.config.fail_min_coverage}٪ ودليلًا حاضرًا من المشروع أو القياس النهائي، فاقتُرح التمديد</> : null}
         {live.floor_capped ? <>؛ المشروع دون أرضيته {live.config.project_floor}٪، فاقتُرح «{FINAL_DECISION_AR.pass_notes}»</> : null}.
         {d.frozen && <> <span className="la-chip">لقطة الرفع · إصدار المعادلة {live.config_version}{d.current_version !== live.config_version ? ` (الإعداد الحالي ${d.current_version})` : ''}</span></>}
@@ -201,7 +202,8 @@ export function FinalConfig({ program, onClose }) {
         <label className="field"><span>اجتاز من</span><input type="number" value={c.thresholds.pass} onChange={(e) => t('pass', e.target.value)} /></label>
         <label className="field"><span>اجتاز بملاحظات من</span><input type="number" value={c.thresholds.pass_notes} onChange={(e) => t('pass_notes', e.target.value)} /></label>
         <label className="field"><span>يُمدَّد من (وما دونه: لم يجتز)</span><input type="number" value={c.thresholds.extend} onChange={(e) => t('extend', e.target.value)} /></label>
-        <label className="field"><span>أقل تغطية لاقتراح قرار (٪)</span><input type="number" value={c.min_coverage} onChange={(e) => setC({ ...c, min_coverage: e.target.value })} /></label>
+        <label className="field"><span>حد الأدلة لأي قرار نهائي ورفعه (٪، لا يقل عن 80)</span><input type="number" min="80" max="100" value={c.min_coverage} onChange={(e) => setC({ ...c, min_coverage: e.target.value })} /></label>
+        <label className="field"><span>خصم التأخير عن كل معلم متأخر (٪ من معلم، صفر يجمّده)</span><input type="number" min="0" max="100" value={c.late_penalty ?? ''} onChange={(e) => setC({ ...c, late_penalty: e.target.value })} /></label>
         <label className="field"><span>أقل تغطية لاقتراح «لم يجتز» (٪)، مع دليل حاضر من المشروع أو القياس</span><input type="number" value={c.fail_min_coverage} onChange={(e) => setC({ ...c, fail_min_coverage: e.target.value })} /></label>
         <h4>الاعتماد</h4>
         <label className="field"><span>طريقة الاعتماد</span>
