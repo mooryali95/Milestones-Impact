@@ -694,6 +694,7 @@ export async function closingOpenings(now = Date.now()) {
   const ids = [...new Set(cards.map((r) => r.participant_id))];
   if (!ids.length) return { sent: 0, skipped: 0 };
   const [people, caps, done] = await Promise.all([
+    // counting-exempt: صفوف من سلّموا بطاقتهم لإرسال تنبيه فتح الختامي لكل منهم، لا عدّ يُعرض
     db.from('participants').select('*').in('id', ids),
     db.from('capstones').select('participant_id, status').in('participant_id', ids).eq('status', 'approved'),
     db.from('audit_log').select('entity_id').eq('action', CLOSING_OPEN_ACTION).in('entity_id', ids),
