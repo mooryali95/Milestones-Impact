@@ -14,6 +14,7 @@ const capstone = { success: true, initiative: 'رقمنة خدمات المست�
   checks: [{ key: 'do-nothing', title: 'بديل «عدم التدخل» ضمن البدائل', ok: false, detail: null }],
   readiness: 40, ready_min: 80, card: { state: 'approved', sla: 'يومي عمل' }, can_submit: false, blocker: 'فصول لم تكتمل',
   tasks: { required: [{ key: 'section:options-analysis', title: 'أكمل فصل «المبرر والبدائل»', detail: '3 حقول', section: 'options-analysis' }, { key: 'section:raid', title: 'أكمل فصل «المخاطر»', detail: '', section: 'raid' }], improve: [], deferred: [] }, project_weight: 30, rubric: [] };
+const meAi = (m) => ({ ...m, guidance: { ready: true, signals: [], ai: true } });
 const me = { success: true, participant: { id: 'p1', full_name: 'سارة الأحمد', email: 'sara@x.sa', status: 'enrolled' },
   profile: { full_name: 'سارة الأحمد', approved: true, level: 'intermediate', track: { title: 'مسار التنفيذ المؤثر' }, work_scope: 'project' },
   journey: [['profile', 'الملف الشخصي', 'admission', 'done'], ['assessment', 'تحديد المستوى', 'admission', 'done'], ['training', 'التدريب', 'qualification', 'active']].map(([key, title_ar, phase, status]) => ({ key, title_ar, phase, status, items: [], done: 0, total: 0 })), progress: 80, passkeys: 1, prompt_passkey: false };
@@ -33,7 +34,8 @@ async function open(page, model, ans = null, { failSave = false } = {}) {
   await page.route(/functions\/v1\/leaders-api/, (r) => {
     const q = JSON.parse(r.request().postData() || '{}');
     if (q.action === 'models.save' && failSave) return r.fulfill({ status: 500, json: { success: false, message: 'خطأ في الخادم' } });
-    const json = q.action === 'me' ? me : q.action === 'capstone.get' ? capstone
+    if (q.action === 'guide.state') return r.fulfill({ json: { success: true, gate: { ok: true, reason: null }, left: 10, retention_days: 90, messages: [] } });
+    const json = q.action === 'me' ? meAi(me) : q.action === 'capstone.get' ? capstone
       : q.action === 'models.get' ? { success: true, capstone: { status: 'draft', locked: false }, initiative: 'رقمنة خدمات المستفيدين', imports: {}, sector: 'gov', model, submission: ans ? { status: 'draft', answers: ans } : null }
         : q.action === 'certificate' ? { success: true, certificate: null } : { success: true };
     return r.fulfill({ json });
@@ -56,16 +58,14 @@ test('المتقدم: «المرجع المنهجي» مطوي يُفتح بنق
   await expect(page.locator('.ws-when')).toBeHidden();
   await ref.locator('summary').click();
   await expect(page.locator('.ws-when')).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'تلقائي' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('button', { name: 'تلقائي', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('guidance-why')).toHaveCount(0);
-  if (SHOTS) { await ref.locator('summary').click(); await page.screenshot({ path: `${SHOTS}/after-advanced.png`, fullPage: true }); }
 });
 
 test('المتوسط: «متى تستخدمه» ظاهر بلا مرجع مطوي', async ({ page }) => {
   await open(page, at('intermediate'));
   await expect(page.locator('.ws-when')).toBeVisible();
   await expect(page.getByTestId('method-ref')).toHaveCount(0);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-intermediate.png`, fullPage: true });
 });
 
 test('التأسيسي بسبب البُعد: سطر التفسير مرة، و«أقل» يحوّل إلى المختصر ويُحفظ', async ({ page }) => {
@@ -73,18 +73,59 @@ test('التأسيسي بسبب البُعد: سطر التفسير مرة، و�
   const why = page.getByTestId('guidance-why');
   await expect(why).toContainText('نعرض إرشادًا أكثر هنا لأن هذا البعد جديد عليك');
   await expect(page.locator('.ws-when')).toBeVisible();
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-beginner.png`, fullPage: true });
   await why.getByRole('button', { name: 'أقل' }).click();
   await expect(why).toHaveCount(0);
-  await expect(page.getByRole('radio', { name: 'مختصر' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('button', { name: 'مختصر', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('method-ref')).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('mi_leaders_guidance'))).toBe('brief');
-  await page.getByRole('radio', { name: 'كامل' }).click();
+  await page.getByRole('button', { name: 'كامل', exact: true }).click();
   await expect(page.getByTestId('method-ref')).toHaveCount(0);
   await page.reload();
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
   await page.getByTestId('task-list').getByRole('button', { name: /المبرر/ }).first().click();
   await page.waitForSelector('.mf');
-  await expect(page.getByRole('radio', { name: 'كامل' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('button', { name: 'كامل', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('guidance-why')).toHaveCount(0);
 });
+
+// من المكتبة (خارج الفصول) حيث العمود الجانبي. مساعد الحقل لا يكون إلا في فصول الوثيقة (AssistantContext في Capstone.jsx): لقطات المستويات الثلاثة
+async function openLibrary(page, model) {
+  const { createMockServer } = await import('../shared/video/mock-server.js');
+  const srv = createMockServer();
+  Object.assign(srv.s, { named: true, profileDone: true, assessed: true, approved: true });
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    if (b.action === 'models.list') return route.fulfill({ json: { success: true, points: { total: 0, rank: null }, models: [{ ...model, capstone: true, fields_n: 3, progress: { filled: 0, total: 3 }, submission: null }] } });
+    if (b.action === 'models.get') return route.fulfill({ json: { success: true, model, submission: null, initiative: 'رقمنة خدمات المستفيدين', sector: 'gov', imports: {}, capstone: { status: 'draft', locked: false } } });
+    if (b.action === 'guide.state') return route.fulfill({ json: { success: true, gate: { ok: true, reason: null }, left: 10, retention_days: 90, messages: [] } });
+    const json = srv.reply(b);
+    if (b.action === 'me' && json?.participant) { json.participant.is_demo = false; json.guidance = { ready: true, signals: [], ...(json.guidance || {}), ai: true }; }
+    await route.fulfill({ json });
+  });
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_session', 'tok-demo-recording-000000000000'); localStorage.setItem('mi_leaders_welcome_seen', 'true'); });
+  await page.goto(APP);
+  await page.locator('[data-tour="nav-handbook"]').filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name: /النماذج التعليمية/ }).click();
+  await page.getByText(model.title_ar).first().click();
+  await page.waitForSelector('.mf');
+}
+
+for (const [level, top, aside] of [['advanced', 'advanced', false], ['intermediate', 'intermediate', true], ['beginner', 'advanced', true]]) {
+  test(`المكتبة، ${level}: العمود الجانبي ${aside ? 'ظاهر' : 'غائب'} `, async ({ page }) => {
+    await openLibrary(page, { ...opt, level, top_level: top });
+    await expect(page.locator('aside')).toHaveCount(aside ? 1 : 0);
+    if (level === 'beginner') await expect(page.getByTestId('guidance-why')).toBeVisible();
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-${level}.png`, fullPage: true });
+  });
+}
+
+// المساعد مفتوح في الفصل: أيقونة «؟» للمتقدم بالاسم المقروء نفسه، ونص للمتوسط والتأسيسي
+for (const [level, icon] of [['advanced', true], ['intermediate', false], ['beginner', false]]) {
+  test(`الفصل، ${level}: مساعد الحقل ${icon ? 'أيقونة' : 'نص'}`, async ({ page }) => {
+    await open(page, at(level));
+    const ask = page.getByRole('button', { name: /اسأل المساعد عن حقل/ }).first();
+    await expect(ask).toBeVisible();
+    if (icon) await expect(ask).toHaveClass(/as-ask-icon/); else await expect(ask).not.toHaveClass(/as-ask-icon/);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-${level}-chapter.png`, fullPage: true });
+  });
+}

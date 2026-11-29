@@ -1,6 +1,6 @@
 // تكييف عرض الإرشاد بالمستوى ومفتاح «الإرشاد» (تصور الإرشاد، الخيار ب، المرحلتان 1 و2)
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { guidanceView, guideFor, readGuidancePref, takeWhyOnce, writeGuidancePref } from './guide.js';
+import { guidanceView, guideFor, readGuidancePref, resetWhyMemory, takeWhyOnce, writeGuidancePref } from './guide.js';
 
 describe('صورة العرض بالمستوى', () => {
   it('المتقدم: المرجع المنهجي مطوي، ومساعد الحقل أيقونة', () => {
@@ -42,7 +42,16 @@ describe('مفتاح «الإرشاد»', () => {
     expect(readGuidancePref()).toBe('auto');
     expect(() => writeGuidancePref('full')).not.toThrow();
   });
+  it('سطر التفسير مرة واحدة حتى مع التخزين المحجوب', () => {
+    resetWhyMemory();
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    expect(takeWhyOnce()).toBe(true);
+    expect(takeWhyOnce()).toBe(false);
+    vi.restoreAllMocks();
+  });
   it('سطر التفسير مرة واحدة', () => {
+    resetWhyMemory(); localStorage.clear();
     expect(takeWhyOnce()).toBe(true);
     expect(takeWhyOnce()).toBe(false);
   });

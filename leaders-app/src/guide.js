@@ -104,10 +104,16 @@ export function readGuidancePref() {
 export function writeGuidancePref(v) {
   try { if (GUIDANCE_PREFS.includes(v)) localStorage.setItem(PREF_KEY, v); } catch { /* التفضيل للجلسة وحدها */ }
 }
-/** سطر التفسير يظهر مرة واحدة: أول نداء يعيد true ويسجل الرؤية */
+/** سطر التفسير يظهر مرة واحدة: أول نداء يعيد true ويسجل الرؤية. التخزين المحجوب يحفظها في الذاكرة للجلسة */
+let seenInMemory = false;
 export function takeWhyOnce() {
-  try { if (localStorage.getItem(SEEN_KEY)) return false; localStorage.setItem(SEEN_KEY, '1'); return true; } catch { return true; }
+  if (seenInMemory) return false;
+  seenInMemory = true;
+  try { if (localStorage.getItem(SEEN_KEY)) return false; localStorage.setItem(SEEN_KEY, '1'); } catch { /* الذاكرة تكفي للجلسة */ }
+  return true;
 }
+/** للاختبار وحده */
+export function resetWhyMemory() { seenInMemory = false; }
 
 /** حقل المثال التطوعي للتأسيسي: { value, sector_title } أو null */
 export function beginnerExample(modelKey, fieldKey) {

@@ -307,9 +307,9 @@ function FieldGuide({ g, f = null }) {
 // مفتاح «الإرشاد»: تلقائي (بالمستوى) أو مختصر أو كامل، يُحفظ على الجهاز (guide.js)
 function GuidanceSwitch({ pref, onChange }) {
   return (
-    <div className="gd-switch" role="radiogroup" aria-label="الإرشاد">
+    <div className="gd-switch" role="group" aria-label="الإرشاد">
       <span aria-hidden="true">الإرشاد:</span>
-      {GUIDANCE_PREFS.map((k) => <button key={k} type="button" role="radio" aria-checked={pref === k} onClick={() => onChange(k)}>{GUIDANCE_AR[k]}</button>)}
+      {GUIDANCE_PREFS.map((k) => <button key={k} type="button" aria-pressed={pref === k} onClick={() => onChange(k)}>{GUIDANCE_AR[k]}</button>)}
     </div>
   );
 }
@@ -352,8 +352,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   const [why, setWhy] = useState(false);
   useEffect(() => {
     const md = d?.model;
-    if (md && guidanceView(md.level, readGuidancePref(), md.top_level).byDimension) setWhy(takeWhyOnce());
-  }, [d?.model?.id]);
+    if (md && !why && guidanceView(md.level, pref, md.top_level).byDimension) setWhy(takeWhyOnce());
+  }, [d?.model, pref, why]);
 
   useEffect(() => {
     call('models.get', { id }).then((r) => {
@@ -490,7 +490,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           </header>
           {/* «دليل الاستخدام» بصورة المستوى (guidanceView): «متى تستخدمه» في رأس الورقة والخطوات في الجانب، أو كلها في «المرجع المنهجي» */}
           {!locked && <GuidanceSwitch pref={pref} onChange={(k) => { setPref(k); setWhy(false); }} />}
-          {!locked && why && gv.byDimension && <p className="small muted gd-why" role="note" data-testid="guidance-why">نعرض إرشادًا أكثر هنا لأن هذا البعد جديد عليك <button type="button" className="link small" onClick={() => { setPref('brief'); setWhy(false); }}>أقل</button></p>}
+          {!locked && why && gv.byDimension && <p className="small muted gd-why" role="note" data-testid="guidance-why">نعرض إرشادًا أكثر هنا لأن هذا البعد جديد عليك <button type="button" className="link small gd-less" onClick={() => { setPref('brief'); setWhy(false); }}>أقل</button></p>}
           <MethodRef m={m} v={gv} withSteps={!side || gv.methodFold} />
           {!locked && <GateLine />}
           {/* نطاق العمل عند بدء البطاقة (متابعة التخفيف): يُحفظ بإجراء الملف القائم، وحارس التقديم في canSubmit باقٍ */}

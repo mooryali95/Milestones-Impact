@@ -2224,7 +2224,8 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 /* مفتاح «الإرشاد» و«المرجع المنهجي» (تكييف العرض بالمستوى، guide.js guidanceView). المقاسات من رموز الورقة القائمة */
 .gd-switch { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--ws-sp) / 2); color: var(--slate); }
 .gd-switch button { min-height: 44px; padding: 0 var(--ws-sp); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
-.gd-switch button[aria-checked="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.gd-switch button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.gd-why .gd-less { min-height: 44px; min-width: 44px; }
 .wsheet :is(.gd-switch, .gd-why, .gd-ref, .gd-steps) { margin: 0; padding: var(--ws-sp) var(--ws-pad) 0; }
 .gd-steps h4 { margin: 0; color: var(--accent); }
 .gd-steps ol { margin: 0; padding-inline-start: var(--ws-pad); }
