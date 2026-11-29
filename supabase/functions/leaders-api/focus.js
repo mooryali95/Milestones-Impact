@@ -53,7 +53,7 @@ export function focusProgress(journey) {
     if (Array.isArray(sec) && sec.length) { dTotal += sec.length; dDone += sec.filter((x) => x.saved).length; }
     else { dTotal += 1; dDone += c.status === 'done' ? 1 : 0; }
   }
-  const stages = (journey || []).filter((s) => s.lane !== 'track' && s.lane !== 'service' && (s.focus_original_mode || s.stage_mode || 'required') === 'required');
+  const stages = (journey || []).filter((s) => !(s.lane || stageRules(s).lane) && (s.focus_original_mode || s.stage_mode || 'required') === 'required');
   let score = 0;
   for (const s of stages) {
     if (s.status === 'done') score += 1;

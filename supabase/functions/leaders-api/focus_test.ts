@@ -86,3 +86,9 @@ Deno.test('النسبتان المنفصلتان: الوثيقة من فصوله
   // النسبة القائمة لا تتغير صيغتها
   assertEquals(typeof journeyProgress(j), 'number');
 });
+
+Deno.test('focus: journeyDefinition passes cohort.focus to def.cohort (reaches journeyFor)', async () => {
+  const src = await Deno.readTextFile(new URL('./programs.ts', import.meta.url));
+  const m = src.match(/cohort: cohort \? \{[\s\S]*?\} : null,/);
+  if (!m || !/focus: cohort\.focus/.test(m[0])) throw new Error('def.cohort lacks focus');
+});
