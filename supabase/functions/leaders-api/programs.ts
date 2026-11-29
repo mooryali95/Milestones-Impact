@@ -5,6 +5,7 @@
 // الدفعة: جهة + برنامج + نسخة مثبتة + تواريخ + طريقة التنفيذ. كل دفعة تُثبَّت على نسخة عند إنشائها (ترحيل
 // 20261116110000 ثبّت القائم)، فتعديل البرنامج يمس مسودته وحدها حتى تُحفظ نسخة وتُرقّى إليها كل دفعة بنفسها.
 // رحلة المشارك تُبنى من دفعته، فكل ما يقرأ متطلبًا للمشارك يمر من هنا.
+import { cleanFocus } from './focus.js';
 import { all, allFor, audit, db, Fail, must } from './core.ts';
 import { baselineMinutes } from './assessment-time.ts';
 import { journeyApproved, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
@@ -640,6 +641,11 @@ export async function cohortSave(a: Admin, b: Body) {
   }
   // نمط الإشراف في طلبات الأقران (المرحلة 8): الأقران ويؤكّد الخبير، أو الخبير وحده، أو معًا
   if ('supervision' in b) row.supervision = cleanSupervision(b.supervision);
+  // محور الدفعة (focus.js): مفتاح «ركّز على المبادرة». الإلغاء يعيد الرحلة كما كانت، فالإنجاز في صفوفه لا يُمس
+  if ('focus' in b) {
+    try { row.focus = cleanFocus(b.focus); }
+    catch (err) { throw new Fail((err as Error).message); }
+  }
   if ('program_id' in b || !prev) {
     const pid = isUuid(b.program_id) ? String(b.program_id) : await defaultProgramId();
     const pr = must(await db.from('programs').select('id, archived_at').eq('id', pid).maybeSingle());
