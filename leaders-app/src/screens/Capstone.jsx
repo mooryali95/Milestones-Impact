@@ -80,7 +80,7 @@ function TaskList({ tasks, sections, onOpen, onProfile }) {
               return (
                 <li key={t.key} className={k === 'required' ? 'no' : ''}>
                   <b>{t.title}</b>
-                  {k === 'deferred' && <small>{t.opens_at ? `يُفتح ${dateAr(t.opens_at)}` : 'يُفتح في الأسابيع الأخيرة'}</small>}
+                  {k === 'deferred' && <small>{t.opens_at ? `يُفتح ${dateAr(t.opens_at)}` : t.deferred_ar || 'يُفتح في الأسابيع الأخيرة'}</small>}
                   {t.detail && <small>{isoLtr(t.detail)}</small>}
                   {k !== 'deferred' && to?.kind === 'section' && <button type="button" className="link small" onClick={() => onOpen(to.id)}>افتح «{to.title}»</button>}
                   {to?.kind === 'profile' && <button type="button" className="link small" onClick={onProfile}>افتح ملفك</button>}
@@ -188,7 +188,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     return { where: whereOf(d.sections, id), nextId: next?.id || null, nextTitle: next?.title || '', unitLast: !!unit && unit.items.length > 1 && unit.items[unit.items.length - 1].id === id, onNext: (x) => go(x),
       // حقول أضافها مسار جديد في هذا الفصل («جديد في مستواك»)
       newFields: d.sections.find((x) => x.id === id)?.new_fields || [],
-      // الفصل الختامي المؤجل للتأسيسي: مقفل حتى آخر أسبوعين من برنامجه (closingState في capstone.js)
+      // الفصل الختامي المؤجل للتأسيسي: مقفل حتى آخر أسبوعين من برنامجه، أو حتى اعتماد الوثيقة بلا نهاية معروفة (closingState في capstone.js)
       deferred: d.sections.find((x) => x.id === id)?.deferred ? d.sections.find((x) => x.id === id) : null };
   };
   if (open) {

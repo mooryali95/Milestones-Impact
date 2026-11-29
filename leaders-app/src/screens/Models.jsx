@@ -466,7 +466,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
               </div>
             </div>
           )}
-          {chapter?.deferred && <p className="alert info" role="status"><b>{chapter.deferred.deferred_ar}.</b> هذا الفصل يُكتب بعد التنفيذ، فيُفتح في آخر أسبوعين من برنامجك{chapter.deferred.opens_at ? ` (${dateAr(chapter.deferred.opens_at)})` : ''}، ولا يُحسب قبلها في جاهزية وثيقتك.</p>}
+          {chapter?.deferred && <p className="alert info" role="status"><b>{chapter.deferred.deferred_ar}{chapter.deferred.opens_at ? ` (${dateAr(chapter.deferred.opens_at)})` : ''}.</b> {chapter.deferred.lock_ar || 'هذا الفصل يُكتب بعد التنفيذ، ولا يُحفظ فيه شيء قبل فتحه.'} ولا يُحسب في جاهزية التقديم الأول لوثيقتك.</p>}
           {(() => {
             // «تعمّق إن شئت» (group في تعريف الحقل) مطوية افتراضًا: ما بعد أول حقل له مجموعة، ما لم يكن فيها مطلوب ناقص أو إجابة
             const renderField = (f, i) => {

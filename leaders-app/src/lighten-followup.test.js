@@ -84,7 +84,8 @@ describe('5. زمن واحد في بطاقة المسار وخط الوثيقة'
     ];
     const lv = { milestone: 'beginner', impact: 'beginner', leadership: 'beginner' };
     const one = workMinutes([{ key: 'x', type: 'textarea' }]);
-    expect(docMinutes(models, lv, 'project', null, null, null)).toBe(2 * one);
+    expect(docMinutes(models, lv, 'project', null, null, null)).toBe(one);
+    expect(docMinutes(models, lv, 'project', null, null, day('2027-03-27'), day('2027-03-20'))).toBe(one);
     expect(docMinutes(models, lv, 'project', null, null, day('2027-03-27'), day('2027-03-01'))).toBe(one);
   });
   it('بطاقة المسار تقرأ الدقائق من الخادم، والواجهة تعرض رقمًا واحدًا', () => {

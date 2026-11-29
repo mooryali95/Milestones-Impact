@@ -8,7 +8,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cleanModelFieldsOf, fieldsFor, reqColumns } from '../../supabase/functions/leaders-api/logic.js';
 import {
-  bindAnswers, blockingFor, canSubmit, capstoneChecks, capstoneModels, charterBinds, CHARTER_KEY, closingState, docMinutes, modelFields, READY_MIN, readiness, sectionState,
+  bindAnswers, blockingFor, canSubmit, capstoneChecks, capstoneModels, charterBinds, CHARTER_KEY, closingExcluded, closingLock, closingOpened, closingState, docMinutes, CLOSING_AFTER, modelFields, READY_MIN, readiness, sectionState,
 } from '../../supabase/functions/leaders-api/capstone.js';
 
 const ROOT = join(__dirname, '../..');
@@ -72,8 +72,9 @@ function build(rows, levels, scope, since, answersOf, legacy = false) {
     const fields = modelFields(m, levels, scope, null, raw, since);
     const answers = bindAnswers(fields, raw, m.key === CHARTER_KEY ? null : { ...charterBinds(charter), initiative });
     const base = sectionState(m, fields, { answers, status: m.key === CHARTER_KEY ? 'reviewed' : 'draft' });
+    // القاعدة نفسها في build (capstone.ts): الختامي خارج التقديم الأول دائمًا، ومقفل حتى يُفتح
     const closing = closingState(m.key, levels[m.dimension], END, NOW);
-    const state = closing.deferred ? { ...base, counted: false, deferred: true } : base;
+    const state = closing.deferred ? { ...base, counted: false, deferred: true } : closingExcluded(m.key, levels[m.dimension]) ? { ...base, counted: false, later: true } : base;
     return { model: m, fields, answers, state };
   });
   const checks = capstoneChecks({ scope, ...(legacy ? {} : { content: levels }), models: Object.fromEntries(sections.map((s) => [s.model.key, { ...s.model, fields: s.fields }])), answers: Object.fromEntries(sections.map((s) => [s.model.key, s.answers])) });
@@ -120,12 +121,28 @@ describe('سقف الوقت: التأسيسي الجديد 120 دقيقة أو �
     }
     expect(docMinutes(before, BEGINNER, 'project', null, NEW, END, NOW)).toBeGreaterThan(120);
   });
-  // استثناء موثق للمالك: بلا نهاية برنامج معروفة لا يُؤجل الفصلان الختاميان (closingState)، فيدخلان التقديم الأول.
-  // الرقم مثبت هنا كي لا يتغير صامتًا، ولا يُدّعى أنه تحت السقف
-  it('بلا نهاية معروفة: النواة ≤ 120، والفصلان الختاميان فوقها بالرقم الموثق', () => {
-    const closing = (m) => ['impact-report', 'transformation-story'].includes(m.key);
-    for (const scope of SCOPES) expect(docMinutes(after.filter((m) => !closing(m)), BEGINNER, scope, null, NEW, null, NOW), scope).toBeLessThanOrEqual(120);
-    expect(docMinutes(after, BEGINNER, 'project', null, NEW, null, NOW)).toBe(158);
+  // قرار المالك 2026-11-29: الفصلان الختاميان مؤجلان دائمًا عن التقديم الأول، عُرفت النهاية أم لا
+  it('التقديم الأول ≤ 120 في كل الحالات: نهاية مجهولة، وبعيدة، وداخل آخر أسبوعين', () => {
+    const lastWeeks = END - 5 * 864e5;
+    for (const scope of SCOPES) for (const priority of [null, 'milestone', 'impact', 'leadership']) {
+      for (const [end, now] of [[null, NOW], [END, NOW], [END, lastWeeks]]) {
+        expect(docMinutes(after, BEGINNER, scope, priority, NEW, end, now), `${scope} ${priority} ${end}`).toBeLessThanOrEqual(120);
+      }
+    }
+  });
+  it('بلا نهاية معروفة: الختامي مقفل حتى اعتماد الوثيقة بسطر سببه، ويُفتح بعده وينبَّه مرة', () => {
+    const models = [{ key: 'impact-report', dimension: 'impact' }, { key: 'transformation-story', dimension: 'leadership' }];
+    for (const status of [null, 'draft', 'submitted', 'returned']) {
+      expect(closingState('impact-report', 'beginner', null, NOW, status)).toEqual({ deferred: true, opens_at: null, after: 'approval' });
+      expect(closingLock('impact-report', 'beginner', null, NOW, status)).toMatch(/بعد اعتماد وثيقتك/);
+      expect(closingOpened(models, BEGINNER, null, NOW, status)).toEqual([]);
+    }
+    for (const status of CLOSING_AFTER) {
+      expect(closingState('impact-report', 'beginner', null, NOW, status).deferred).toBe(false);
+      expect(closingOpened(models, BEGINNER, null, NOW, status).map((m) => m.key)).toEqual(['impact-report', 'transformation-story']);
+    }
+    // النهاية المعروفة: التاريخ وحده يفتحه، وسببه آخر أسبوعين
+    expect(closingLock('impact-report', 'beginner', END, NOW, 'approved')).toMatch(/آخر أسبوعين/);
   });
   it('النواة ستة فصول مطلوبة، والبقية تعمّق أو مؤجلة', () => {
     const counted = capstoneModels(after, BEGINNER, 'project').filter((m) => !closingState(m.key, 'beginner', END, NOW).deferred)

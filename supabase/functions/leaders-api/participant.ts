@@ -23,7 +23,7 @@ import {
   servedPost, anchorRepeat, levelGains, levelGated, postShortOn,
   VERIFIED_KINDS, readingVerdict, chapterCompletion, certNameOk, certNameEnOk, JOB_TITLE_MIN, fieldsFor, answeredModels, keptModel, orgVisibility, finalConfig, approvalOf, inProgram, postRatedState } from './logic.js';
 import { guidanceAi, guidanceFor } from './guidance.ts';
-import { beginnerTitle, bindAnswers, charterBinds, CHARTER_KEY, CLOSING_CHAPTERS, closingLock, docMinutes, importRows, trackProject } from './capstone.js';
+import { beginnerTitle, bindAnswers, charterBinds, CHARTER_KEY, CLOSING_CHAPTERS, closingEditable, closingLock, docMinutes, importRows, trackProject } from './capstone.js';
 import { cardOnJourney, trackManifest, withBridges } from './track-manifest.js';
 import { trackHistory, unseenNew } from './track-history.ts';
 import { profileFor } from './profiles.ts';
@@ -1532,7 +1532,8 @@ export async function modelGet(p: any, b: Body) {
     // نطاق العمل: تعرض البطاقة اختياره في أعلاها إن كان فارغًا (متابعة التخفيف)
     work_scope: p.work_scope || null,
     imports: await importsFor(p, m.fields),
-    capstone: m.capstone_sort != null ? { status, locked: CAPSTONE_LOCKED.includes(status as string) } : null,
+    // الختامي للتأسيسي يُكتب بعد اعتماد الوثيقة رغم قفلها (closingEditable)؛ قفله بالتاريخ يحمله خط الوثيقة (deferred)
+    capstone: m.capstone_sort != null ? { status, locked: CAPSTONE_LOCKED.includes(status as string) && !closingEditable(m.key, m.level, status) } : null,
   };
 }
 
@@ -1558,10 +1559,11 @@ export async function modelSave(p: any, b: Body) {
   // بطاقة المبادرة وحدها تُقفل بعد اعتمادها (بوابة)؛ بقية النماذج تبقى قابلة للتعديل بعد قراءتها وملاحظتها،
   // والحفظ لا يُنزل حالتها فتبقى محتسبة في الرحلة (تصور «بوابتان، والباقي ملاحظات»)
   if (prev?.status === 'reviewed' && isGateModel(m.key)) throw new Fail('اعتُمدت بطاقة المبادرة ولا يمكن تعديلها');
-  if (CAPSTONE_LOCKED.includes(status as string)) throw new Fail('هذا فصل في وثيقة مبادرتك، وهي عند المراجعة أو معتمدة فلا يُعدَّل الآن', 409, 'capstone_locked');
-  // الفصل الختامي المقفل للتأسيسي حتى آخر أسبوعين من برنامجه: القاعدة نفسها التي تعرضه بها الوثيقة (closingLock وprogramEndOf)
+  if (CAPSTONE_LOCKED.includes(status as string) && !closingEditable(m.key, m.level, status)) throw new Fail('هذا فصل في وثيقة مبادرتك، وهي عند المراجعة أو معتمدة فلا يُعدَّل الآن', 409, 'capstone_locked');
+  // الفصل الختامي المقفل للتأسيسي حتى آخر أسبوعين من برنامجه، أو حتى اعتماد الوثيقة إن لم تُعرف نهايته:
+  // القاعدة نفسها التي تعرضه بها الوثيقة (closingLock وprogramEndOf)
   if (CLOSING_CHAPTERS.includes(m.key) && m.level === 'beginner') {
-    const locked = closingLock(m.key, m.level, await programEndOf(p, (await approvedState(p)).since));
+    const locked = closingLock(m.key, m.level, await programEndOf(p, (await approvedState(p)).since), Date.now(), status as string | null);
     if (locked) throw new Fail(locked, 409, 'chapter_locked');
   }
   // الحقل المربوط باسم المبادرة لا يُكتب هنا: يأتي من بطاقة المبادرة دائمًا

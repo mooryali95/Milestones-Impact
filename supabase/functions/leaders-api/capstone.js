@@ -12,7 +12,7 @@
 //     والمستوى من التسكين المعتمد، والمسار وأولويته من جدول المسارات.
 // بلا قاعدة بيانات ولا Deno، فيُختبر في vitest ويستورده الخادم والتطبيقان.
 import { DIMENSIONS, fieldsFor, keptModel, overallLevel, latinDigits, missingFields, modelsFor, workMinutes } from './logic.js';
-import { BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CONTACT_EMAIL } from './labels.js';
+import { BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL } from './labels.js';
 import { RATER_FLAG_AR, raterVerification } from './domains.js';
 
 export const CHARTER_KEY = 'initiative-charter';
@@ -650,12 +650,16 @@ export function cardGate(status) {
   return { state: 'none', ok: false, reason: 'قدّم بطاقة المبادرة ليعتمد المستشار اختيارها قبل تقديم الوثيقة.' };
 }
 
-// ── الفصلان الختاميان للتأسيسي (تخفيف وثيقة المبادرة للتأسيسي، المرحلة 5، قرار المالك 2026-11-26) ──
-// تقرير الأثر وقصة التحول لا يُكتبان بصدق قبل التنفيذ: يظهران للتأسيسي مقفلين «يُفتح في الأسابيع الأخيرة» حتى آخر
-// أسبوعين من برنامجه، ولا يُحسبان في جاهزية التقديم الأولى ولا اكتمالها. ثم يُفتحان ويُحسبان كما كانا.
+// ── الفصلان الختاميان للتأسيسي (تخفيف وثيقة المبادرة للتأسيسي، المرحلة 5، قرار المالك 2026-11-26، ثم 2026-11-29) ──
+// تقرير الأثر وقصة التحول لا يُكتبان بصدق قبل التنفيذ: مؤجلان دائمًا عن التقديم الأول، فلا يدخلان جاهزيته ولا canSubmit
+// ولا docMinutes، عُرفت نهاية البرنامج أم لا. ويُفتحان للكتابة: في آخر أسبوعين من البرنامج إن عُرفت نهايته، وإلا بعد اعتماد الوثيقة.
 export const CLOSING_CHAPTERS = Object.freeze(['impact-report', 'transformation-story']);
 export const CLOSING_WEEKS = 2;
 export const CLOSING_AR = 'يُفتح في الأسابيع الأخيرة';
+export const CLOSING_APPROVAL_AR = 'يُفتح بعد اعتماد وثيقتك';
+// حالات الوثيقة المعتمدة التي يُفتح بعدها الختامي حين لا تُعرف النهاية (هي PROJECT_SCORED في final.js)
+export const CLOSING_AFTER = Object.freeze(['accepted', 'approved']);
+const isClosing = (/** @type {string} */ k, /** @type {string | null | undefined} */ level) => CLOSING_CHAPTERS.includes(k) && level === 'beginner';
 /**
  * نهاية برنامج المشارك: نهاية دفعته (cohorts.ends_on)، وإلا انتهاء مبادرته من بطاقتها: تاريخًا، أو أسبوعًا من تاريخ البدء فيها،
  * أو أسبوعًا من أول اعتماد لمساره (since، بداية رحلته). null إن لم يُعرف شيء منها
@@ -670,16 +674,31 @@ export function programEnd({ ends_on = null, start = null, end = null, since = n
   const anchor = parseDate(start || '') ?? (since && Number.isFinite(Date.parse(since)) ? Date.parse(since) : null);
   return w != null && anchor != null ? anchor + (w * 7 - 1) * 864e5 : null;
 }
-/** الفصل الختامي مؤجل لهذا المشارك الآن؟ { deferred, opens_at }. التأسيسي في إطار الفصل وحده، وبلا نهاية معروفة لا تأجيل */
-export function closingState(modelKey, level, end, now = Date.now()) {
-  if (!CLOSING_CHAPTERS.includes(modelKey) || level !== 'beginner' || end == null) return { deferred: false, opens_at: null };
+/**
+ * الفصل الختامي مقفل للكتابة لهذا المشارك الآن؟ { deferred, opens_at[, after] }. التأسيسي في إطار الفصل وحده.
+ * نهاية معروفة: مقفل حتى آخر أسبوعين (opens_at تاريخ الفتح). نهاية مجهولة: مقفل حتى اعتماد الوثيقة (after: 'approval')
+ * @param {string} modelKey @param {string | null | undefined} level @param {number | null} end @param {number} [now] @param {string | null} [status] حالة الوثيقة
+ */
+export function closingState(modelKey, level, end, now = Date.now(), status = null) {
+  if (!isClosing(modelKey, level)) return { deferred: false, opens_at: null };
+  if (end == null) return { deferred: !CLOSING_AFTER.includes(/** @type {string} */ (status)), opens_at: null, after: 'approval' };
   const opens = end - (CLOSING_WEEKS * 7 - 1) * 864e5;
   return { deferred: now < opens, opens_at: new Date(opens).toISOString().slice(0, 10) };
 }
+/** الفصل الختامي خارج التقديم الأول (الجاهزية وcanSubmit وdocMinutes)؟ دائمًا للتأسيسي ما لم تُعتمد الوثيقة */
+export const closingExcluded = (/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level, /** @type {string | null | undefined} */ status = null) =>
+  isClosing(modelKey, level) && !CLOSING_AFTER.includes(/** @type {string} */ (status));
+/** الفصل الختامي يُكتب بعد اعتماد الوثيقة رغم قفلها؟ (يبقى قفل closingState بالتاريخ قائمًا) */
+export const closingEditable = (/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level, /** @type {string | null | undefined} */ status) =>
+  isClosing(modelKey, level) && CLOSING_AFTER.includes(/** @type {string} */ (status));
+/** عنوان القفل القصير للعرض: تاريخ الفتح أو شرطه */
+export const closingAr = (/** @type {{ after?: string }} */ st) => (st?.after === 'approval' ? CLOSING_APPROVAL_AR : CLOSING_AR);
 
-/** سبب رفض الحفظ في الفصل الختامي المؤجل (القاعدة نفسها: closingState)، أو null إن كان مفتوحًا. يقرؤه حفظ النموذج في الخادم */
-export const closingLock = (/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level, /** @type {number | null} */ end, now = Date.now()) =>
-  (closingState(modelKey, level, end, now).deferred ? CLOSING_LOCKED_AR : null);
+/** سبب رفض الحفظ في الفصل الختامي المقفل (القاعدة نفسها: closingState)، أو null إن كان مفتوحًا. يقرؤه حفظ النموذج في الخادم */
+export function closingLock(/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level, /** @type {number | null} */ end, now = Date.now(), /** @type {string | null} */ status = null) {
+  const st = closingState(modelKey, level, end, now, status);
+  return st.deferred ? (st.after === 'approval' ? CLOSING_LOCKED_APPROVAL_AR : CLOSING_LOCKED_AR) : null;
+}
 
 // ── البطاقة المنتظرة عند المستشار (متابعة التخفيف): مسلّمة منذ أكثر من STALE_CARD_DAYS بلا قرار، سطر في ملخص الإدارة وعدد في لوحتها ──
 export const STALE_CARD_DAYS = 7;
@@ -690,13 +709,14 @@ export function staleCards(rows, now = Date.now()) {
 }
 
 /**
- * زمن الوثيقة بالدقائق لبطاقة المسار: مجموع workMinutes لفصول المشارك المحسوبة، والفصل الختامي المؤجل خارجه (closingState)،
+ * زمن الوثيقة بالدقائق لبطاقة المسار (التقديم الأول): مجموع workMinutes لفصول المشارك المحسوبة، والفصلان الختاميان خارجه دائمًا
+ * للتأسيسي (closingExcluded) عُرفت النهاية أم لا،
  * كما يجمعه خط الوثيقة من دقائق فصوله، فيقول الموضعان رقمًا واحدًا
  * @param {any[]} models @param {any} levels @param {any} scope @param {string | null} priority @param {string | null} since @param {number | null} end @param {number} [now]
  */
 export function docMinutes(models, levels, scope, priority, since, end, now = Date.now()) {
   return capstoneModels(models, levels, scope)
-    .filter((m) => !closingState(m.key, levels?.[m.dimension], end, now).deferred)
+    .filter((m) => !closingExcluded(m.key, levels?.[m.dimension]) && !closingState(m.key, levels?.[m.dimension], end, now).deferred)
     .reduce((a, m) => a + workMinutes(modelFields(m, levels, scope, priority, null, since)), 0);
 }
 
@@ -707,8 +727,8 @@ export function canSubmit(state) {
   if (!state.initiative) return { ok: false, reason: 'اكتب اسم المبادرة في بطاقة المبادرة' };
   // state.card غائبة في وثيقة بلا فصل بطاقة (برنامج لا يضعها في الوثيقة): لا بوابة
   if (state.card) { const g = cardGate(state.card.status); if (!g.ok) return { ok: false, reason: g.reason }; }
-  // الفصل الختامي المؤجل للتأسيسي (closingState) لا يمنع التقديم الأول
-  const open = state.sections.filter((s) => !s.complete && !s.deferred);
+  // الفصل الختامي للتأسيسي (closingState وclosingExcluded) لا يمنع التقديم الأول، مقفلًا كان أو مفتوحًا
+  const open = state.sections.filter((s) => !s.complete && !s.deferred && !s.later);
   if (open.length) return { ok: false, reason: `فصول لم تكتمل: ${open.map((s) => s.title).slice(0, 5).join('، ')}` };
   const blocked = (state.checks || []).filter((x) => x.blocking && !x.ok);
   if (blocked.length) return { ok: false, reason: `فحوص لازمة قبل التسليم: ${blocked.map((x) => x.title).join('، ')}` };
@@ -739,12 +759,12 @@ export function submitTasks(state) {
     if (!state.scope) required.push({ key: 'scope', title: 'حدد نطاق عملك (مشروع، برنامج، محفظة) في ملفك', target: 'profile' });
     if (!state.initiative) required.push({ key: 'initiative', title: 'اكتب اسم المبادرة في بطاقة المبادرة', section: charter });
     if (state.card) { const g = cardGate(state.card.status); if (!g.ok) required.push({ key: 'card', title: g.reason, section: charter }); }
-    for (const s of state.sections || []) if (!s.complete && !s.deferred) required.push({ key: `section:${s.key}`, title: `أكمل فصل «${s.title}»`, detail: s.missing?.length ? countMissing(s.missing.length) : null, section: s.key });
+    for (const s of state.sections || []) if (!s.complete && !s.deferred && !s.later) required.push({ key: `section:${s.key}`, title: `أكمل فصل «${s.title}»`, detail: s.missing?.length ? countMissing(s.missing.length) : null, section: s.key });
     for (const x of (state.checks || []).filter((/** @type {any} */ c) => c.blocking && !c.ok)) required.push({ key: `check:${x.key}`, title: x.title, detail: x.detail || null, check: x.key });
     if (!required.length && state.readiness < READY_MIN) required.push({ key: 'readiness', title: `ارفع الجاهزية إلى ${READY_MIN}% (هي الآن ${state.readiness}%)`, detail: readinessReason(state) });
   }
   const improve = openChecks(state).map((/** @type {any} */ x) => ({ key: `check:${x.key}`, title: x.title, detail: x.detail || null, check: x.key }));
-  const deferred = (state.sections || []).filter((/** @type {any} */ s) => s.deferred).map((/** @type {any} */ s) => ({ key: `section:${s.key}`, title: s.title, opens_at: s.opens_at || null, section: s.key }));
+  const deferred = (state.sections || []).filter((/** @type {any} */ s) => s.deferred).map((/** @type {any} */ s) => ({ key: `section:${s.key}`, title: s.title, opens_at: s.opens_at || null, deferred_ar: s.deferred_ar || null, section: s.key }));
   return { required, improve, deferred };
 }
 const countMissing = (/** @type {number} */ n) => (n === 1 ? 'حقل واحد ناقص' : n === 2 ? 'حقلان ناقصان' : n <= 10 ? `${n} حقول ناقصة` : `${n} حقلًا ناقصًا`);
@@ -813,16 +833,15 @@ export function returnKind(c) {
 }
 
 /**
- * الفصلان الختاميان اللذان فُتحا الآن لمشارك تأسيسي (م2): كانا مؤجلين بقاعدة closingState نفسها، وبلغ تاريخ فتحهما، ولم ينته برنامجه.
- * يقرؤه مجدول التنبيه الأسبوعي ليرسل تنبيهًا واحدًا. models: [{ key, title_ar, dimension }]
+ * الفصلان الختاميان اللذان فُتحا الآن لمشارك تأسيسي (م2): زال قفلهما بقاعدة closingState نفسها: بلوغ آخر أسبوعين إن عُرفت النهاية
+ * (ولم ينته برنامجه)، أو اعتماد الوثيقة (status) إن لم تُعرف. يقرؤه مجدول التنبيه ليرسل تنبيهًا واحدًا (يمنع تكراره سطر التدقيق)
  * @param {{ key: string, title_ar?: string, dimension?: string }[]} models
  * @param {Record<string, string>|null} content
  * @param {number|null} end
+ * @param {number} [now]
+ * @param {string|null} [status] حالة الوثيقة
  */
-export function closingOpened(models, content, end, now = Date.now()) {
-  if (end == null || now > end) return [];
-  return (models || []).filter((m) => {
-    if (!CLOSING_CHAPTERS.includes(m.key) || content?.[m.dimension || ''] !== 'beginner') return false;
-    return !closingState(m.key, 'beginner', end, now).deferred;
-  });
+export function closingOpened(models, content, end, now = Date.now(), status = null) {
+  if (end != null && now > end) return [];
+  return (models || []).filter((m) => isClosing(m.key, content?.[m.dimension || '']) && !closingState(m.key, 'beginner', end, now, status).deferred);
 }

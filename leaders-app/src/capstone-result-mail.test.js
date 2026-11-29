@@ -2,7 +2,7 @@
 // وبريد التقديم وفتح الفصلين الختاميين بلا تكرار وبلا ذكر الخصوصية، وجولة ما بعد إعادة الراعي والإعادة الاستثنائية
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { closingOpened, CLOSING_CHAPTERS, MAX_REVISIONS, returnKind } from '../../supabase/functions/leaders-api/capstone.js';
+import { CLOSING_AFTER, closingOpened, CLOSING_CHAPTERS, MAX_REVISIONS, returnKind } from '../../supabase/functions/leaders-api/capstone.js';
 import { computeFinal, finalComponents, PROJECT_SCORED, projectComponent } from '../../supabase/functions/leaders-api/final.js';
 
 const project = (cap, ctx = {}) => computeFinal(finalComponents({ capstone: cap }), {}, {}, ctx).rows?.find((r) => r.key === 'project')
@@ -11,6 +11,8 @@ const project = (cap, ctx = {}) => computeFinal(finalComponents({ capstone: cap 
 describe('مكوّن المشروع بحالة الوثيقة', () => {
   it('accepted وapproved وحدهما تدخل درجتهما', () => {
     expect(PROJECT_SCORED).toEqual(['accepted', 'approved']);
+    // فتح الختامي بلا نهاية معروفة (CLOSING_AFTER) بالحالات نفسها التي تُحسب بها الوثيقة بعد نهاية الدفعة
+    expect([...CLOSING_AFTER]).toEqual([...PROJECT_SCORED]);
     expect(projectComponent({ status: 'accepted', score: 72.4 }).value).toBe(72);
     expect(projectComponent({ status: 'approved', score: 90 }).value).toBe(90);
   });
@@ -63,6 +65,7 @@ describe('فتح الفصلين الختاميين', () => {
     expect(closingOpened(models, { impact: 'beginner' }, end, end + day)).toEqual([]);
     expect(closingOpened(models, { impact: 'advanced' }, end, end - 5 * day)).toEqual([]);
     expect(closingOpened(models, { impact: 'beginner' }, null, end)).toEqual([]);
+    expect(closingOpened(models, { impact: 'beginner' }, null, end, 'approved').map((m) => m.key)).toEqual(CLOSING_CHAPTERS);
   });
 });
 

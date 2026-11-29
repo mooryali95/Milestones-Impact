@@ -86,7 +86,8 @@ describe('المرحلة 5: الفصلان الختاميان للتأسيسي',
     expect(closingState('transformation-story', 'beginner', end, day('2027-03-14')).deferred).toBe(false);
     expect(closingState('impact-report', 'intermediate', end, day('2027-03-01')).deferred).toBe(false);
     expect(closingState('raid', 'beginner', end, day('2027-03-01')).deferred).toBe(false);
-    expect(closingState('impact-report', 'beginner', null).deferred).toBe(false);
+    expect(closingState('impact-report', 'beginner', null).deferred).toBe(true);
+    expect(closingState('impact-report', 'beginner', null, Date.now(), 'approved').deferred).toBe(false);
     expect(CLOSING_AR).toBe('يُفتح في الأسابيع الأخيرة');
   });
   it('الفصل المؤجل الناقص لا يمنع التقديم الأول', () => {
