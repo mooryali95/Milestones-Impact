@@ -87,7 +87,8 @@ export async function evidenceFor(p: any, reqs: any[], levels: Record<string, st
     kinds.has('curriculum') ? db.from('content_progress').select('*').eq('participant_id', p.id) : none,
     // متطلب «نموذج»: حالة تسليم النموذج نفسه في مكتبة النماذج، لا ملف مرفوع
     needModels && approved ? db.from('learning_models').select('id, key, dimension, sort, min_level, active, scopes, title_ar') : none,
-    needModels && approved ? db.from('model_submissions').select('model_id, status, answers').eq('participant_id', p.id) : none,
+    needModels && approved ? // '*': return_counts (H9) يُقرأ إن وُجد العمود، وغيابه قبل الترحيل يُبقي المعاد محتسبًا
+    db.from('model_submissions').select('*').eq('participant_id', p.id) : none,
     kinds.has('capstone') ? db.from('capstones').select('status, readiness').eq('participant_id', p.id).maybeSingle().then((r: any) => ({ data: r.data ? [r.data] : [] })) : none,
     labKeys.length ? db.from('lab_items').select('id, key, title_ar, active').in('key', labKeys) : none,
     labKeys.length ? db.from('lab_attempts').select('item_id, pct, finished_at').eq('participant_id', p.id).not('finished_at', 'is', null) : none,
@@ -102,7 +103,7 @@ export async function evidenceFor(p: any, reqs: any[], levels: Record<string, st
       best: tries.length ? Math.max(...tries.map((a: any) => Number(a.pct) || 0)) : null, first_at: tries[0]?.finished_at || null, last_at: tries.at(-1)?.finished_at || null,
     }];
   }));
-  const subBy = Object.fromEntries((subs.data || []).map((s: any) => [s.model_id, s.status]));
+  const subBy = Object.fromEntries((subs.data || []).map((s: any) => [s.model_id, s]));
   const rel = kinds.has('reading') ? await releaseOf(p).catch(() => null) : null;
   const inRelease = rel?.modules?.length ? new Set(rel.modules) : null;
   const ev = {
@@ -125,7 +126,7 @@ export async function evidenceFor(p: any, reqs: any[], levels: Record<string, st
     modelsLocked: !approved,
     // قاعدة «لا فقد»: فصل كتب فيه المشارك يبقى في رحلته وإن رُفع مستواه بعده
     models: Object.fromEntries(modelsFor(lm.data || [], levels, p.work_scope, answeredModels(subs.data || []))
-      .map((m: any) => [m.key, { model_id: m.id, title: m.title_ar, status: subBy[m.id] || null }])),
+      .map((m: any) => [m.key, { model_id: m.id, title: m.title_ar, status: subBy[m.id]?.status || null, return_counts: subBy[m.id]?.return_counts }])),
     capstone: cap.data?.[0] || null,
     labs,
   };

@@ -15,7 +15,7 @@ import { journeyFor, mePayload, participantPriority, pointsOf } from './particip
 import { recordTrackChange } from './track-history.ts';
 import { autoNudgeCounts, recentlyNudged, weeklyNudges } from './nudges.ts';
 import { weeklyCandidates, WEEKLY_OUT_STATUSES, WEEKLY_SEND_MAX } from './nudge.js';
-import { cutoffFrom, lateNoticeAllowed, MILESTONE_GRACE_DAYS } from './milestones.js';
+import { cutoffFrom, lateNoticeAllowed, MILESTONE_GRACE_DAYS, withApprovalBlocks } from './milestones.js';
 import { MAIL_GUARD_ACTIONS, planCutoffFor, planGuard } from './cohort-plan.js';
 import { DIM_AR, expertRoleAr, REVIEWER_AR, RUBRIC_SCALE } from './labels.js';
 import { bulkReadIds, chapterNoteOnly, isGateModel, readingCounts, readingList } from './model-review.js';
@@ -537,7 +537,7 @@ export async function participant(b: Body) {
     ? (await db.from('assessment_answers').select('answered_at').eq('assessment_id', prog.id).order('answered_at', { ascending: false }).limit(1)).data?.[0]?.answered_at || null
     : null;
   return {
-    success: true, participant: p, effort, retake: g?.retake || null, can_retake: canRequestRetake(p, prog), onboarding: { ...onboardingOf(p, prog), started_at: prog?.started_at || null, last_answer_at: lastAnswer }, profile: state.profile, journey: state.journey, progress: state.progress, milestones: state.milestones, milestone_summary: state.milestone_summary, group: state.group, continuous: state.continuous,
+    success: true, participant: p, effort, retake: g?.retake || null, can_retake: canRequestRetake(p, prog), onboarding: { ...onboardingOf(p, prog), started_at: prog?.started_at || null, last_answer_at: lastAnswer }, profile: state.profile, journey: state.journey, progress: state.progress, milestones: withApprovalBlocks(state.milestones, state.journey), milestone_summary: state.milestone_summary, group: state.group, continuous: state.continuous,
     program: state.program || null,   // دفعته وبرنامجه كما يراهما الخادم (للعرض والتسجيل الصريح في دفعة)
     assessments, requirements: await readableReqTitles(reqs.data || []), last_view: views.data?.[0]?.viewed_at || null,
     placement_model: model || DEFAULT_MODEL,   // حدود مقياس المؤشر في بطاقة المستوى (للعرض وحده)
@@ -1499,10 +1499,15 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
   const rating = b.rating ? Math.max(1, Math.min(RUBRIC_SCALE.levels.length, Math.round(Number(b.rating)))) : null;
   const bonus = Math.max(0, Math.min(100, Math.round(Number(b.bonus) || 0)));
   const feedback = String(b.feedback || '').slice(0, 4000) || null;
-  const s = must(await db.from('model_submissions').update({
-    status, rating, bonus, feedback_ar: feedback,
-    reviewed_at: new Date().toISOString(), reviewed_by: reviewer,
-  }).eq('id', String(b.id)).select('id, participant_id, model_id, learning_models(title_ar, key)').single()) as any;
+  // H9 (قرار المالك 2026-11-29): عند الإعادة يختار الخبير تعليق الاحتساب حتى يُعاد التسليم (الافتراضي) أو إبقاءه (keep_counted)
+  const keep = status === 'returned' && !isGateModel((cur as any)?.learning_models?.key) ? b.keep_counted === true : null;
+  const patch: Record<string, unknown> = { status, rating, bonus, feedback_ar: feedback, reviewed_at: new Date().toISOString(), reviewed_by: reviewer };
+  if (keep !== null) patch.return_counts = keep;
+  const put = (x: Record<string, unknown>) => db.from('model_submissions').update(x).eq('id', String(b.id)).select('id, participant_id, model_id, learning_models(title_ar, key)').single();
+  let res: any = await put(patch);
+  // قبل ترحيل 20261130100000 لا عمود: يُحفظ بلا الاختيار، والمعاد محتسب كما كان (returnSuspended)
+  if (res.error && 'return_counts' in patch && /return_counts/.test(String(res.error.message || ''))) { const { return_counts: _drop, ...rest } = patch; res = await put(rest); }
+  const s = must(res) as any;
   // أي مراجعة للبطاقة، من المستشار أو من الإدارة، تُغلق «ينتظرك» في صندوق المستشار
   await resolveNotes(`model:${s.participant_id}:${s.model_id}`);
   const gate = isGateModel(s.learning_models?.key);
@@ -1511,6 +1516,7 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
       { onConflict: 'participant_id,source,ref_id' });
   }
   await audit(actor, reviewer, 'submission.review', 'model_submissions', s.id, null, { status, rating, bonus, scale: RUBRIC_SCALE.version });
+  if (keep !== null) await audit(actor, reviewer, 'submission.return-count', 'model_submissions', s.id, null, { keep_counted: keep });
   // الإعادة الثانية فما بعدها للنموذج نفسه: تُعدّ من سجل التدقيق (ملاحظة الإعادة تُكتب فوق سابقتها)، وتُكتب في الملف
   if (status === 'returned') {
     const { data: prior } = await db.from('audit_log').select('after').eq('entity_id', s.id).eq('action', 'submission.review').limit(50);

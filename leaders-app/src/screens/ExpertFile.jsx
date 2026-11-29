@@ -10,40 +10,68 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { EFFORT_AR } from '../../../supabase/functions/leaders-api/answer-review.js';
 import { OBS_KIND_AR, OBS_SOURCE_AR } from '../../../supabase/functions/leaders-api/observations.js';
 import { xpCall } from '../api.js';
+import { rubricVerdict } from '../../../supabase/functions/leaders-api/continuous.js';
+import { OVERRIDE_MIN } from '../../../supabase/functions/leaders-api/milestones.js';
 import { lastLine, NUDGE_OUTCOME_AR, NUDGE_SKIP_AR } from '../../../supabase/functions/leaders-api/nudge.js';
 import ExpertAnswers from './ExpertAnswers.jsx';
+import { CapstoneReviewForm, openInitiative } from './CapstoneReview.jsx';
 import { ErrorBox, Notice, useNotice } from '../ui.jsx';
 import { journeyBlocks, stageNow } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { DIM_AR, LEVEL_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rubricLevelAr, STAGE_STATUS_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { FINAL_APPROVAL_AR, FINAL_DECISION_AR, FINAL_STATUS_AR, finalApproveConfirm, MILESTONE_STATUS_AR, NOTES_REQUIRED, SUPERVISION_AR } from '../../../supabase/functions/leaders-api/logic.js';
+import { FINAL_APPROVAL_AR, FINAL_DECISION_AR, FINAL_STATUS_AR, finalApproveConfirm, finalWaitingAr, MILESTONE_STATUS_AR, NOTES_REQUIRED, SUPERVISION_AR } from '../../../supabase/functions/leaders-api/logic.js';
 
-const MS_CHIP = { done: 'ok', late: 'bad', due_soon: 'gold', on_time: '', unscheduled: '' };
+const MS_CHIP = { done: 'ok', late: 'bad', due_soon: 'gold', on_time: '', unscheduled: '', not_open: '' };
 const DEC_CHIP = { pass: 'ok', pass_notes: 'ok', extend: 'warn', fail: 'bad' };
 const day = (d) => (d ? new Date(d.length === 10 ? `${d}T00:00:00Z` : d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric', timeZone: d.length === 10 ? 'UTC' : undefined }) : '');
 const when = (d) => (d ? new Date(d).toLocaleString('ar-SA-u-ca-gregory-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }) : '');
 const SESSION_AR = { booked: 'محجوزة', requested: 'اتصال فوري', attended: 'انعقدت', no_show: 'لم يحضر', cancelled: 'أُلغيت' };
 
-// اعتماد المعلم وتقييمه بالمعيار الوصفي (المعيار نفسه في اللوحة)
+// اعتماد المعلم وتقييمه بالمعيار الوصفي (المعيار نفسه في اللوحة). كل البنود إلزامية، وما دون «متقن» يحتاج تعديلًا
+// (rubricVerdict، المصدر نفسه الذي يحكم به الخادم). المعلم المقفل أو بلا تسليم لا يُعتمد إلا بمبرر استثناء (approve_block)
 function RubricForm({ m, onSave, onClose }) {
   const [v, setV] = useState(Object.fromEntries(Object.entries(m.scores || {}).map(([k, x]) => [k, String(x)])));
   const [note, setNote] = useState('');
+  const [why, setWhy] = useState('');
   const [busy, setBusy] = useState(false);
+  const blocked = !m.done && m.approve_block;
+  const verdict = rubricVerdict(v);
+  const revoke = m.done && verdict.complete && verdict.needs_revision;
+  const stop = !verdict.complete ? `قيّم كل البنود: ينقص ${verdict.missing_ar.join('، ')}`
+    : revoke && why.trim().length < OVERRIDE_MIN ? 'اكتب سبب إلغاء الاعتماد (عشرة أحرف على الأقل)'
+    : blocked && why.trim().length < OVERRIDE_MIN ? 'اكتب مبرر الاستثناء (عشرة أحرف على الأقل)' : '';
   const save = async () => {
     setBusy(true);
-    await onSave({ scores: Object.fromEntries(Object.entries(v).filter(([, x]) => x)), note, ...(m.done ? {} : { done: true }) });
+    await onSave({ scores: Object.fromEntries(Object.entries(v).filter(([, x]) => x)), note, ...(m.done ? {} : { done: true }), ...(blocked ? { override_reason: why.trim() } : {}), ...(revoke ? { reason: why.trim() } : {}) });
     setBusy(false);
   };
   return (
     <div className="stack xf-rubric" style={{ gap: 8 }}>
+      {blocked && <p className="alert warn small" role="note">{m.approve_block}. الاعتماد الآن استثناء يُسجَّل في التدقيق بمبرره.</p>}
       {Object.entries(MILESTONE_RUBRIC).map(([k, r]) => (
-        <label key={k} className="field"><span>{r.title}</span>
-          <select className="input" value={v[k] || ''} onChange={(e) => setV({ ...v, [k]: e.target.value })}>
-            <option value="">بلا تقييم</option>
+        <label key={k} className="field"><span>{r.title} *</span>
+          <select className="input" required value={v[k] || ''} onChange={(e) => setV({ ...v, [k]: e.target.value })}>
+            <option value="">اختر المستوى</option>
             {r.levels.map((t, i) => <option key={i} value={String(i + 1)}>{i + 1}. {RUBRIC_LEVEL_AR[i + 1]}: {t}</option>)}
           </select></label>
       ))}
+      {verdict.needs_revision && <p className="alert info small" role="note">المتوسط {verdict.avg} دون مستوى «متقن»: يُحفظ التقييم والمعلم «يحتاج تعديلًا» فلا يُحتسب منجزًا.</p>}
+      {(blocked || revoke) && <label className="field"><span>{revoke ? 'سبب إلغاء الاعتماد' : 'مبرر الاعتماد استثناءً'}</span><textarea className="input" rows={2} maxLength={1000} value={why} onChange={(e) => setWhy(e.target.value)} /></label>}
       <label className="field"><span>ملاحظة للسجل</span><textarea className="input" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-      <div className="row"><button className="btn sm" disabled={busy} onClick={save}>{m.done ? 'احفظ التقييم' : 'اعتمد الإنجاز'}</button><button className="link small" onClick={onClose}>إلغاء</button></div>
+      {stop && <p className="small muted" role="status">{stop}</p>}
+      <div className="row"><button className="btn sm" disabled={busy || !!stop} title={stop || undefined} onClick={save}>{revoke ? 'احفظ: يحتاج تعديلًا (يُلغى الاعتماد)' : m.done ? 'احفظ التقييم' : verdict.needs_revision ? 'احفظ: يحتاج تعديلًا' : 'اعتمد الإنجاز'}</button><button className="link small" onClick={onClose}>إلغاء</button></div>
+    </div>
+  );
+}
+
+// إلغاء اعتماد المعلم بمبرر يُسجَّل في التدقيق (C3b)
+function RevokeForm({ onSave, onClose }) {
+  const [why, setWhy] = useState('');
+  const [busy, setBusy] = useState(false);
+  const short = why.trim().length < OVERRIDE_MIN;
+  return (
+    <div className="stack xf-rubric" style={{ gap: 8 }}>
+      <label className="field"><span>سبب إلغاء الاعتماد (يُسجَّل في التدقيق)</span><textarea className="input" rows={2} maxLength={1000} value={why} onChange={(e) => setWhy(e.target.value)} /></label>
+      <div className="row"><button className="btn sm" disabled={busy || short} title={short ? 'عشرة أحرف على الأقل' : undefined} onClick={async () => { setBusy(true); await onSave({ done: false, reason: why.trim(), note: why.trim() }); setBusy(false); }}>ألغِ الاعتماد</button><button className="link small" onClick={onClose}>تراجع</button></div>
     </div>
   );
 }
@@ -105,6 +133,7 @@ function FinalEval({ pid, f, advisor, reload }) {
     say(ok); reload();
   };
   const effective = adj.decision?.value || live.suggested;
+  const blockers = live.blockers || [];
   const notesRequired = NOTES_REQUIRED.includes(effective);
   return (
     <section className="card stack" aria-label="التقييم الختامي">
@@ -117,7 +146,10 @@ function FinalEval({ pid, f, advisor, reload }) {
           {live.large_adjust && <span className="chip warn">تعديل كبير: توقيعان</span>}
           {live.near_cut && <span className="chip warn" title={`الدرجة على بعد ${live.near_cut.gap} من حد «${FINAL_DECISION_AR[live.near_cut.key]}» (${live.near_cut.cut}). الفرق داخل هامش الخطأ، فراجع الأدلة قبل القرار`}>قريب من الحد</span>}</span>
       </div>
-      <p className="small muted">الدرجة الآلية {live.auto_score != null ? `${live.auto_score}٪` : '—'} من مكوّنات تغطي {live.coverage}٪ من الأوزان{live.missing?.length ? ` (لم يكتمل: ${live.missing.join('، ')})` : ''}{live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}٪` : ''}. القرار المقترح: <b>{live.suggested ? FINAL_DECISION_AR[live.suggested] : live.project_pending ? 'لا يُقترح والوثيقة معلّقة' : 'لا يُقترح قبل اكتمال التغطية'}</b>{live.project_pending ? `؛ ${live.project_pending.reason}` : ''}.{f.frozen ? ` لقطة الرفع بإصدار المعادلة ${live.config_version}.` : ''}</p>
+      <p className="small muted">الدرجة الآلية {live.auto_score != null ? `${live.auto_score}٪` : '—'} من مكوّنات تغطي {live.coverage}٪ من الأوزان{live.missing?.length ? ` (لم يكتمل: ${live.missing.join('، ')})` : ''}{live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}٪` : ''}. القرار المقترح: <b>{live.suggested ? FINAL_DECISION_AR[live.suggested] : live.project_pending ? 'لا يُقترح والوثيقة معلّقة' : 'لا يُقترح قبل اكتمال الأدلة'}</b>{live.project_pending ? `؛ ${live.project_pending.reason}` : ''}.{f.frozen ? ` لقطة الرفع بإصدار المعادلة ${live.config_version}.` : ''}</p>
+      {/* C2: ثلاثة أرقام بأسمائها، وموانع القرار من computeFinal نفسها التي يرفض بها الخادم الرفع */}
+      <p className="small">الدرجة الحالية <b>{live.score != null ? `${live.score}٪` : '—'}</b> · الحد الأدنى إن احتُسب الغائب صفرًا <b>{live.floor_score != null ? `${live.floor_score}٪` : '—'}</b> · تغطية الأوزان <b>{live.coverage}٪</b>{live.config?.min_coverage ? <small className="muted"> (حد الأدلة {live.config.min_coverage}٪)</small> : null}</p>
+      {blockers.length > 0 && <div className="banner"><div className="grow small"><b>أدلة غير كافية لقرار نهائي.</b> {blockers.join('؛ ')}. لا يُقترح قرار ولا يُرفع التقييم حتى تكتمل.</div></div>}
       <ul className="ca-list">{live.components.map((c) => {
         const a = adj.components?.[c.key];
         return (
@@ -146,13 +178,14 @@ function FinalEval({ pid, f, advisor, reload }) {
       <div className="row">
         {(status === 'draft' || status === 'returned') && <>
           <button className="btn ghost sm" disabled={busy} onClick={() => run('xp.final-eval-save', { adjust: adj }, 'حُفظت المسودة')}>حفظ مسودة</button>
-          <button className="btn sm" disabled={busy} onClick={() => run('xp.final-eval-save', { adjust: adj, submit: true }, 'رُفع للاعتماد')}>ارفع للاعتماد</button>
+          <button className="btn sm" disabled={busy || blockers.length > 0} title={blockers.length ? `أدلة غير كافية: ${blockers.join('؛ ')}` : ''} onClick={() => run('xp.final-eval-save', { adjust: adj, submit: true }, 'رُفع للاعتماد')}>ارفع للاعتماد</button>
         </>}
-        {status === 'pending' && <>
-          <button className="btn sm" disabled={busy || !!f.vote_block} title={f.vote_block || ''} onClick={() => { if (window.confirm(finalApproveConfirm(live, f.approval))) run('xp.final-eval-vote', { vote: 'approve' }, 'سُجل اعتمادك'); }}>اعتمد</button>
+        {status === 'pending' && f.vote_block && <small className="muted" role="note">{finalWaitingAr(live.config, f.approval)}. {f.vote_block}.</small>}
+        {status === 'pending' && !f.vote_block && <>
+          <button className="btn sm" disabled={busy} onClick={() => { if (window.confirm(finalApproveConfirm(live, f.approval))) run('xp.final-eval-vote', { vote: 'approve' }, 'سُجل اعتمادك'); }}>اعتمد</button>
           <input className="input" aria-label="سبب الإعادة" placeholder="سبب الإعادة (يصل لمن رفعه)" value={ret} onChange={(e) => setRet(e.target.value)} />
-          <button className="btn ghost sm" disabled={busy || !!f.vote_block || ret.trim().length < 10} onClick={() => run('xp.final-eval-vote', { vote: 'return', note: ret }, 'أُعيد للمراجعة')}>أعِد للمراجعة</button>
-          <small className="muted">{FINAL_APPROVAL_AR[live.config?.approval]}: {f.approval?.yes} من {f.approval?.need}{f.vote_block ? ` · ${f.vote_block}` : ''}</small>
+          <button className="btn ghost sm" disabled={busy || ret.trim().length < 10} onClick={() => run('xp.final-eval-vote', { vote: 'return', note: ret }, 'أُعيد للمراجعة')}>أعِد للمراجعة</button>
+          <small className="muted">{FINAL_APPROVAL_AR[live.config?.approval]}: {f.approval?.yes} من {f.approval?.need}</small>
         </>}
       </div>
       <Notice note={note} onClose={() => say(null)} reveal />
@@ -196,16 +229,6 @@ function PeerPending({ peer, advisor, reload }) {
       ))}</ul>
     </section>
   );
-}
-
-// الوثيقة تُفتح في نافذة متزامنة مع النقرة حتى لا يحجبها المتصفح، ثم تُملأ بعد رد الخادم (كما في صفحة المبادرة)
-async function openInitiative(pid) {
-  const win = window.open('', '_blank');
-  const r = await xpCall('xp.capstone-doc', { participant_id: pid });
-  if (!r.success) { win?.close(); window.alert(r.message); return; }
-  const { openCapstoneDoc } = await import('./Capstone.jsx');
-  // الخبير مراجع: ملحق المراجع بخيار صريح (المرحلة 21)، والخادم لا يضع الحقل إلا بعد فحص النطاق
-  await openCapstoneDoc(r.doc, win, { keepReadiness: true, kind: 'reader', annex: true, pdf: r.pdf });
 }
 
 // تذكير المرشد (مشرف الرحلة) لمن يرشده (P4، 2026-11-16): ما سيصله الآن بنص المحرك الموحد، ومن ذكّره ومتى،
@@ -276,13 +299,17 @@ function JourneyShape({ shape }) {
   );
 }
 
-export default function ExpertFile({ id, onBack }) {
+// onChanged: يُبلغ اللوحة بكل كتابة هنا (اعتماد معلم، تقييم ختامي، مراجعة)، والعودة (onBack) تعيد تحميلها أيضًا
+export default function ExpertFile({ id, onBack, onChanged }) {
   const [d, setD] = useState(null);
   const [msNote, sayMs] = useNotice();
   const [rub, setRub] = useState(null);
+  const [capOpen, setCapOpen] = useState(false);
+  const [docMsg, setDocMsg] = useState('');
   const [answers, setAnswers] = useState(false);
   const load = useCallback(() => xpCall('xp.participant', { id }).then(setD), [id]);
   useEffect(() => { load(); }, [load]);
+  const changed = useCallback(() => { onChanged?.(); return load(); }, [load, onChanged]);
   if (!d) return <div className="center-load"><div className="spinner" aria-label="جارٍ التحميل" /></div>;
   if (!d.success) return <div className="page narrow"><ErrorBox message={d.message} onRetry={load} /><button className="link small" onClick={onBack}>→ مشاركوك</button></div>;
   const p = d.participant, advisor = d.scope === 'advisor';
@@ -292,23 +319,35 @@ export default function ExpertFile({ id, onBack }) {
   const c = d.continuous;
   const rateMilestone = async (m, body) => {
     const r = await xpCall('xp.milestone', { participant_id: p.id, milestone_id: m.id, ...body });
-    sayMs(r.success ? 'حُفظ' : r.message, !r.success);
-    if (r.success) { setRub(null); load(); }
+    sayMs(r.success ? (r.message || (body.done === false ? 'أُلغي الاعتماد' : 'حُفظ')) : r.message, !r.success);
+    if (r.success) { setRub(null); changed(); }
   };
   return (
     <div className="page wide stack xf">
       <button className="link small" onClick={onBack}>→ مشاركوك</button>
       <section className="card stack">
         <div className="row between">
-          <div><p className="eyebrow">ملف المشارك</p><h1>{p.full_name}</h1>
+          <div><p className="eyebrow">ملف المشارك</p><h1>{p.full_name}{p.is_test && <span className="chip"> حساب اختبار</span>}</h1>
             <p className="muted small">{[p.job_title, p.organization_name, d.cohort?.name ? `دفعة ${d.cohort.name}` : null, d.team_ar, d.cohort?.content_release ? `إصدار المحتوى ${d.cohort.content_release}` : null].filter(Boolean).join(' · ')}</p>
             {(p.email || p.phone) ? <p className="small ltr">{[p.email, p.phone].filter(Boolean).join(' · ')}</p> : <p className="small muted">وسائل التواصل محجوبة بإعداد البرنامج.</p>}</div>
           <span className="chip gold">{advisor ? 'أنت مستشار دفعته' : 'مسند إليك بطلب خدمة'}</span>
         </div>
         <div className="xf-needs" aria-label="المطلوب منك الآن">
           <b>المطلوب منك الآن</b>
-          {d.needs.length ? <ul>{d.needs.map((n) => <li key={n.key}>{n.text}</li>)}</ul> : <p className="muted small">لا شيء ينتظرك الآن.</p>}
+          {d.needs.length ? <ul>{d.needs.map((n) => <li key={n.key}>{n.gate ? <b>{n.text}</b> : n.text}</li>)}</ul> : <p className="muted small">لا شيء ينتظرك الآن.</p>}
+          {/* H2: التأخير دين على المشارك لا إجراء لك، فيظهر مؤشرًا منفصلًا من تعريفه الواحد (delayOf) */}
+          {d.stuck && <p className="small"><span className="chip bad">عالق</span> في «{d.stuck.title}» متأخرًا {d.stuck.days} يومًا</p>}
         </div>
+        {/* وثيقة المبادرة المسلّمة بوابة عند مستشاره (R2، القسم 11): يقرؤها ثم يقبلها بالمعيار أو يعيدها */}
+        {advisor && d.capstone?.status === 'submitted' && (
+          <div className="stack" style={{ gap: 6 }} aria-label="وثيقة المبادرة بانتظار مراجعتك">
+            <div className="row between"><b>وثيقة المبادرة بانتظار مراجعتك{d.capstone.revisions ? ` · بعد تحسين ${d.capstone.revisions}` : ''}</b>
+              <span className="row"><button type="button" className="link small" onClick={async () => setDocMsg(await openInitiative(p.id))}>اقرأ الوثيقة ↗</button>
+                {!capOpen && <button type="button" className="btn ghost sm" onClick={() => setCapOpen(true)}>راجعها</button>}</span></div>
+            {capOpen && <CapstoneReviewForm pid={p.id} onClose={() => setCapOpen(false)} onDone={(m) => { setCapOpen(false); setDocMsg(m); changed(); }} />}
+          </div>
+        )}
+        {docMsg && <p className="small alert info" role="status">{docMsg}</p>}
       </section>
 
       <div className="xpp-cols">
@@ -339,14 +378,18 @@ export default function ExpertFile({ id, onBack }) {
           <JourneyShape shape={shape} />
           {d.milestones?.length > 0 && (
             <>
-              <p className="small muted">المعالم: {d.milestone_summary.done}/{d.milestone_summary.total} منجز{d.milestone_summary.late ? ` · ${d.milestone_summary.late} متأخر (أقصاه ${d.milestone_summary.max_late} يومًا)` : ''}</p>
+              <p className="small muted">المعالم: {d.milestone_summary.done}/{d.milestone_summary.total} منجز{d.milestone_summary.delay ? ` · عالق في «${d.milestone_summary.delay.title}» متأخرًا ${d.milestone_summary.delay.days} يومًا عن موعده` : ''}{d.milestone_summary.not_open ? ` · ${d.milestone_summary.not_open} لم يُفتح بعد` : ''}</p>
               <Notice note={msNote} onClose={() => sayMs(null)} reveal />
               <ol className="ms-list">{d.milestones.map((m) => (
                 <li key={m.id} className={m.status}>
                   <div className="grow"><b>{m.title_ar}</b>{Object.keys(m.scores || {}).length > 0 && <small className="muted"> · {Object.entries(m.scores).map(([k, v]) => `${MILESTONE_RUBRIC[k]?.title} ${v}/4`).join('، ')}</small>}
-                    {advisor && rub === m.id && <RubricForm m={m} onSave={(body) => rateMilestone(m, body)} onClose={() => setRub(null)} />}</div>
-                  <div className="ms-when">{m.due && <small className="muted">{day(m.due)}</small>}<span className={`chip ${MS_CHIP[m.status]}`}>{MILESTONE_STATUS_AR[m.status]}{m.status === 'late' ? ` ${m.late_days} يومًا` : ''}</span>
-                    {advisor && rub !== m.id && <button className="link small" onClick={() => setRub(m.id)}>{m.done ? (Object.keys(m.scores || {}).length ? 'عدّل التقييم' : 'قيّم بالمعيار') : 'اعتمد الإنجاز'}</button>}</div>
+                    {!m.done && rubricVerdict(m.scores).needs_revision && <small className="chip warn">يحتاج تعديلًا</small>}
+                    {!m.done && m.approve_block && advisor && rub !== m.id && <small className="muted d-block">{m.approve_block}</small>}
+                    {advisor && rub === m.id && <RubricForm m={m} onSave={(body) => rateMilestone(m, body)} onClose={() => setRub(null)} />}
+                    {advisor && rub === `x:${m.id}` && <RevokeForm onSave={(body) => rateMilestone(m, body)} onClose={() => setRub(null)} />}</div>
+                  <div className="ms-when">{m.due && <small className="muted">{day(m.due)}</small>}<span className={`chip ${MS_CHIP[m.status]}`}>{MILESTONE_STATUS_AR[m.status]}{m.status === 'late' ? ` ${m.late_days} يومًا` : ''}</span>{m.planned_due && m.due !== m.planned_due && <small className="muted" title="الموعد الفعلي يُزاح بتأخر البوابة السابقة">المخطط {day(m.planned_due)}</small>}
+                    {advisor && rub !== m.id && <button className="link small" title={!m.done && m.approve_block ? `${m.approve_block}: يلزم مبرر استثناء` : undefined} onClick={() => setRub(m.id)}>{m.done ? (Object.keys(m.scores || {}).length ? 'عدّل التقييم' : 'قيّم بالمعيار') : m.approve_block ? 'اعتمد استثناءً' : 'اعتمد الإنجاز'}</button>}
+                    {advisor && m.done && m.done_at && rub !== `x:${m.id}` && <button className="link small" onClick={() => setRub(`x:${m.id}`)}>ألغِ الاعتماد</button>}</div>
                 </li>
               ))}</ol>
             </>
@@ -361,7 +404,7 @@ export default function ExpertFile({ id, onBack }) {
           <div><b className="small">طلبات الخبراء</b>{d.expert_requests.length ? <ul className="small muted">{d.expert_requests.slice(0, 8).map((r) => <li key={r.id}>{r.role_ar}{r.expert ? ` · ${r.expert}` : ''} · {r.status_ar}</li>)}</ul> : <p className="muted small">لا طلبات.</p>}</div>
           <div><b className="small">النماذج المسلّمة</b>{d.models.length ? <ul className="small muted">{d.models.slice(0, 8).map((m) => <li key={m.id}>{m.title} · {m.status_ar}{m.rating ? ` (${rubricLevelAr(m.rating)})` : ''}</li>)}</ul> : <p className="muted small">لا تسليمات.</p>}
             {/* وثيقة المبادرة للقراءة: يجيب الخبير سؤال المشارك عن فصل وهو يراه (مرافق بناء المبادرة 4د). الصلاحية نفسها التي تكشف النماذج */}
-            {d.models.length > 0 && <button type="button" className="link small" onClick={() => openInitiative(d.participant.id)}>اقرأ وثيقة المبادرة ↗</button>}
+            {d.models.length > 0 && <button type="button" className="link small" onClick={async () => setDocMsg(await openInitiative(d.participant.id))}>اقرأ وثيقة المبادرة ↗</button>}
           </div>
         </div>
       </section>
@@ -388,8 +431,8 @@ export default function ExpertFile({ id, onBack }) {
       {d.commitments && <CoachCommitments c={d.commitments} />}
       {d.manager_rating && <CoachManagerRating list={d.manager_rating} />}
       {d.mentor && <MentorNudge pid={p.id} />}
-      <PeerPending peer={d.peer} advisor={advisor} reload={load} />
-      <FinalEval pid={p.id} f={d.final} advisor={advisor} reload={load} />
+      <PeerPending peer={d.peer} advisor={advisor} reload={changed} />
+      <FinalEval pid={p.id} f={d.final} advisor={advisor} reload={changed} />
       {answers && advisor && <ExpertAnswers participant={p} onClose={() => setAnswers(false)} />}
     </div>
   );

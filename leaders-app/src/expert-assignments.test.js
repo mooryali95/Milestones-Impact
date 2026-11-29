@@ -55,7 +55,8 @@ describe('ما يُعرض: أعداد لا أسماء، واسم المستشا�
     const index = read('index.ts');
     expect(index).toMatch(/d\.assignments = await settle\('xp\.assignments', TM\.assignmentsOf\(e\.id, \{ withCounts: true \}\)\);/);
     const of = fnBody(read('team.ts'), 'assignmentsOf', 3000);
-    expect(of).toMatch(/participants: st\.members\.length, serves: servedBy\(/);
+    expect(of).toMatch(/const members = st\.members\.filter\(isCounted\);/);
+    expect(of).toMatch(/participants: members\.length, serves: servedBy\(c, members,/);
     expect(of).not.toMatch(/full_name|email|phone/);
   });
   it('«مستشارك» من advisorOf (مصدر الصلاحية نفسه)، بالاسم وحده وللمشارك وحده', () => {

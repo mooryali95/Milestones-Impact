@@ -5,6 +5,7 @@
 // وساعاته وتقييمه (بعد خمسة تقييمات)، ويقيّم المشارك، ويصدر شهادة ساعات خبرته.
 // لا يرى سعر ساعته ولا تكلفته ولا ملاحظات الإدارة: الخادم لا يرسلها أصلًا.
 import React, { useCallback, useEffect, useState } from 'react';
+import { CapstoneReviewForm, openInitiative } from './CapstoneReview.jsx';
 import { lazyRetry } from '../../../shared/ui/lazy-retry.js';
 import SusCard from '../SusCard.jsx';
 import AccountSwitch from '../AccountSwitch.jsx';
@@ -14,10 +15,10 @@ import GoogleButton from '../GoogleButton.jsx';
 import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import { Notice, POPUP_BLOCKED, Skel, useNotice } from '../ui.jsx';
-import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
+import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, RETURN_COUNT_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import MessageCenter from './MessageCenter.jsx';
 import { assignmentScopeAr, codeDigits, MIN_RATINGS, cohortPeriodAr, readExpertInvite } from '../../../supabase/functions/leaders-api/logic.js';
-import { chapterNoteOnly, isGateModel, readingList } from '../../../supabase/functions/leaders-api/model-review.js';
+import { chapterNoteOnly, isGateModel, readAllConfirm, readingList } from '../../../supabase/functions/leaders-api/model-review.js';
 import { rosterLineAr } from '../../../supabase/functions/leaders-api/peer.js';
 import ExpertApply from './ExpertApply.jsx';
 import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
@@ -169,37 +170,43 @@ function RateParticipant({ item, criteria, onDone }) {
 const showVal = (v) => (Array.isArray(v) ? `جدول (${v.length} صفوف)` : v && typeof v === 'object' ? Object.values(v).filter(Boolean).join(' · ') : String(v ?? ''));
 // «بوابتان، والباقي ملاحظات» (قرار المالك 2026-11-23): التسليم محتسب للمشارك، والمستشار يقرأ ويكتب ملاحظة أو يطلب تعديلًا.
 // «للقراءة» مجمّعة بالمشارك والأحدث أولًا مع «قرأتها كلها»، وبطاقة المبادرة وحدها اعتماد أو إعادة (model-review.js)
-function AdvisorReviews({ initial }) {
+// rev: عداد مراجعة اللوحة؛ كل كتابة في أي قسم تزيده (onChanged) فتعيد الأقسام الشقيقة جلب حالها
+function AdvisorReviews({ initial, rev = 0, onChanged }) {
   const [d, setD] = useState(initial ?? null);
   const [open, setOpen] = useState(null);
-  const [f, setF] = useState({ rating: 0, feedback: '' });
+  const [f, setF] = useState({ rating: 0, feedback: '', keep: false });
   const [busy, setBusy] = useState(false);
   const [note, say] = useNotice();
   const load = () => xpCall('xp.reviews').then(setD);
-  useEffect(() => { if (!initial) load(); }, []);
+  useEffect(() => { if (!initial || rev) load(); }, [rev]);
+  const changed = () => (onChanged ? onChanged() : load());
   if (!d?.success || !d.advisor) return null;
   const { groups, gates } = readingList(d.items);
-  const waiting = groups.reduce((n, g) => n + g.items.length, 0) + gates.length;
+  const caps = d.capstones || [];
+  const waiting = groups.reduce((n, g) => n + g.items.length, 0) + gates.length + caps.length;
   const done = d.items.filter((x) => x.status !== 'submitted').slice(0, 8);
   const send = async (x, status) => {
     const gate = isGateModel(x.learning_models?.key);
     setBusy(true); say(null);
-    const r = await xpCall('xp.review', { id: x.id, status, rating: f.rating || null, feedback: f.feedback });
+    // H9: في الإعادة يختار الخبير تعليق الاحتساب حتى يعيد التسليم (الافتراضي) أو إبقاءه محتسبًا
+    const r = await xpCall('xp.review', { id: x.id, status, rating: f.rating || null, feedback: f.feedback, ...(status === 'returned' && !gate ? { keep_counted: !!f.keep } : {}) });
     setBusy(false);
-    if (r.success) { setOpen(null); setF({ rating: 0, feedback: '' }); say(status === 'returned' ? (gate ? 'أُعيدت البطاقة للمشارك بملاحظتك.' : 'أُعيد للمشارك ليعدّله، ويبقى محتسبًا له.') : (gate ? 'اعتُمدت البطاقة.' : 'حُفظت ملاحظتك.')); load(); } else say(r.message, true);
+    if (r.success) { setOpen(null); setF({ rating: 0, feedback: '', keep: false }); say(status === 'returned' ? (gate ? 'أُعيدت البطاقة للمشارك بملاحظتك.' : f.keep ? 'أُعيد للمشارك ليعدّله، ويبقى محتسبًا له.' : 'أُعيد للمشارك ليعدّله، ويُعلَّق احتسابه حتى يعيد تسليمه.') : (gate ? 'اعتُمدت البطاقة.' : 'حُفظت ملاحظتك.')); changed(); } else say(r.message, true);
   };
+  // H10: إجراء جماعي بلا تراجع، فيُؤكَّد بعدد ما سيُعلَّم مقروءًا. البطاقات (البوابات) خارجه
   const readAll = async (g) => {
+    if (!window.confirm(readAllConfirm(g))) return;
     setBusy(true); say(null);
     const r = await xpCall('xp.review-bulk', { participant_id: g.id });
     setBusy(false);
-    if (r.success) { say(`عُلّم ما سلّمه ${g.name} مقروءًا.`); load(); } else say(r.message, true);
+    if (r.success) { say(`عُلّم ما سلّمه ${g.name} مقروءًا.`); changed(); } else say(r.message, true);
   };
   const item = (x) => {
     const gate = isGateModel(x.learning_models?.key);
     return (
       <div key={x.id} className="xpp-torate">
         <div className="row between"><span>{gate && <b>{x.participants?.full_name} · </b>}<b>{x.learning_models?.title_ar}</b> <small className="muted">{fmt(x.submitted_at)}</small></span>
-          {open !== x.id && <button className="btn ghost sm" onClick={() => { setOpen(x.id); setF({ rating: 0, feedback: '' }); }}>{gate ? 'اعتمد أو أعد' : 'اقرأ'}</button>}</div>
+          {open !== x.id && <button className="btn ghost sm" onClick={() => { setOpen(x.id); setF({ rating: 0, feedback: '', keep: false }); }}>{gate ? 'اعتمد أو أعد' : 'اقرأ'}</button>}</div>
         {open === x.id && (
           <div className="stack" style={{ gap: 8 }}>
             <dl className="adv-answers">{(x.learning_models?.fields || []).map((fl) => <React.Fragment key={fl.key}><dt>{fl.label || fl.key}</dt><dd>{showVal(x.answers?.[fl.key]) || '·'}</dd></React.Fragment>)}</dl>
@@ -208,14 +215,23 @@ function AdvisorReviews({ initial }) {
               <button key={l.n} type="button" role="radio" aria-checked={f.rating === l.n} className={f.rating === l.n ? 'on' : ''} onClick={() => setF({ ...f, rating: f.rating === l.n && !gate ? 0 : l.n })}>
                 <b>{l.ar}</b><small>{l.anchor_ar}</small></button>
             ))}</div>
-            <textarea className="input" rows={3} maxLength={4000} placeholder={gate ? 'ملاحظاتك المكتوبة للمشارك' : 'ملاحظتك للمشارك (اختيارية)'} value={f.feedback} onChange={(e) => setF({ ...f, feedback: e.target.value })} />
+            <textarea className="input" rows={3} maxLength={4000} placeholder={gate ? 'ملاحظاتك المكتوبة للمشارك' : 'ملاحظتك للمشارك (اختيارية للقراءة، ولازمة لطلب التعديل)'} value={f.feedback} onChange={(e) => setF({ ...f, feedback: e.target.value })} />
             <div className="row">{gate
               ? <><button className="btn sm" disabled={busy || !f.rating} onClick={() => send(x, 'reviewed')}>اعتمد</button>
                 <button className="btn ghost sm" disabled={busy || !f.feedback.trim()} onClick={() => send(x, 'returned')}>أعده بملاحظة</button></>
               : <><button className="btn sm" disabled={busy} onClick={() => send(x, 'reviewed')}>{f.feedback.trim() || f.rating ? 'أرسل الملاحظة' : 'قرأته'}</button>
                 {/* فصل في وثيقة المبادرة: ملاحظة لا إعادة («الوثيقة الحية»، chapterNoteOnly) */}
-                {!chapterNoteOnly(x.learning_models) && <button className="btn ghost sm" disabled={busy || !f.feedback.trim()} onClick={() => send(x, 'returned')}>يحتاج تعديلًا</button>}</>}
+                {!chapterNoteOnly(x.learning_models) && <button className="btn ghost sm" disabled={busy || !f.feedback.trim()} title={f.feedback.trim() ? undefined : 'اكتب ملاحظة تشرح المطلوب تعديله أولًا'} onClick={() => send(x, 'returned')}>يحتاج تعديلًا</button>}</>}
               <button className="link small" onClick={() => setOpen(null)}>إلغاء</button></div>
+            {!gate && !chapterNoteOnly(x.learning_models) && (
+              <div className="stack" style={{ gap: 4 }}>
+                {!f.feedback.trim() && <small className="muted">«يحتاج تعديلًا» يتاح بعد كتابة ملاحظة تشرح المطلوب.</small>}
+                <fieldset className="row wrap small" aria-label="الاحتساب عند طلب التعديل"><legend className="small">إن طلبت تعديلًا:</legend>
+                  <label><input type="radio" name={`keep-${x.id}`} checked={!f.keep} onChange={() => setF({ ...f, keep: false })} /> {RETURN_COUNT_AR.suspend}</label>
+                  <label><input type="radio" name={`keep-${x.id}`} checked={!!f.keep} onChange={() => setF({ ...f, keep: true })} /> {RETURN_COUNT_AR.keep}</label>
+                </fieldset>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -227,6 +243,15 @@ function AdvisorReviews({ initial }) {
       <p className="small muted">أنت مستشار هؤلاء المشاركين. ما يسلّمونه يُحتسب لهم فورًا، ويصلك ملخصه مرة في اليوم؛ اقرأ واكتب ملاحظة أو اطلب تعديلًا. بطاقة المبادرة وحدها تنتظر اعتمادك وتصلك فور تسليمها.</p>
       <Notice note={note} onClose={() => say(null)} reveal />
       {!waiting && <p className="muted small">لا شيء ينتظر القراءة الآن.</p>}
+      {/* وثيقة المبادرة المسلّمة بوابة (R2، القسم 11): تُقرأ وتُقبل بالمعيار أو تُعاد من هنا أو من ملف المشارك */}
+      {caps.length > 0 && <div className="stack" style={{ gap: 6 }}><b className="small">وثائق مبادرات بانتظار مراجعتك</b>{caps.map((c) => (
+        <div key={c.participant_id} className="xpp-torate">
+          <div className="row between"><span><b>{c.participants?.full_name}</b> · وثيقة المبادرة <small className="muted">{fmt(c.submitted_at)}{c.revisions ? ` · بعد تحسين ${c.revisions}` : ''}</small></span>
+            <span className="row"><button type="button" className="link small" onClick={async () => { const m = await openInitiative(c.participant_id); if (m) say(m, true); }}>اقرأ ↗</button>
+              {open !== `cap:${c.participant_id}` && <button className="btn ghost sm" onClick={() => setOpen(`cap:${c.participant_id}`)}>اقبل أو أعد</button>}</span></div>
+          {open === `cap:${c.participant_id}` && <CapstoneReviewForm pid={c.participant_id} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); say(m); changed(); }} />}
+        </div>
+      ))}</div>}
       {gates.length > 0 && <div className="stack" style={{ gap: 6 }}><b className="small">بطاقات بانتظار اعتمادك</b>{gates.map(item)}</div>}
       {groups.map((g) => (
         <div key={g.id} className="stack" style={{ gap: 6 }}>
@@ -243,17 +268,18 @@ function AdvisorReviews({ initial }) {
 // مشاركو الخبير (المرحلة 9): دفعاته بصفته مستشارها، ومن أُسند إليه بطلب خدمة؛ لكلٍّ موجز وملف
 const MINE_PAGE = 12;
 // show360: مفتاح 360 من لوحة الخبير (features)؛ مطفأ فلا بطاقة 360 ولا طلب لها
-function MyParticipants({ onOpen, initial, f360, show360 = false }) {
+function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0 }) {
   const [d, setD] = useState(initial ?? null);
   const load = () => xpCall('xp.participants').then(setD);
-  useEffect(() => { if (!initial) load(); }, []);
+  useEffect(() => { if (!initial || rev) load(); }, [rev]);
   const decide = async (b) => { const r = await xpCall('xp.rater-confirm', b); if (r.success) load(); return r; };
   // خمسون مشاركًا في القائمة: من ينتظرك أولًا ثم المتأخر ثم بالاسم، وبحث وتصفية، وعرض مختصر يُوسَّع
   const [q, setQ] = useState('');
   const [onlyNeeds, setOnlyNeeds] = useState(false);
   const [all, setAll] = useState(false);
-  const sorted = [...(d?.items || [])].sort((x, y) => (y.needs || 0) - (x.needs || 0) || (y.late || 0) - (x.late || 0) || String(x.name).localeCompare(String(y.name), 'ar'));
-  const waiting = sorted.filter((x) => x.needs > 0).length;
+  const sorted = [...(d?.items || [])].sort((x, y) => (y.needs || 0) - (x.needs || 0) || (y.stuck_days || 0) - (x.stuck_days || 0) || String(x.name).localeCompare(String(y.name), 'ar'));
+  // «بانتظارك» إجراءاتك وحدها (needsFor)، وحساب الاختبار خارج العدد كما هو خارج «مشاركوك» (C4)
+  const waiting = sorted.filter((x) => x.needs > 0 && !x.is_test).length;
   const term = q.trim();
   const rows = sorted.filter((x) => (!onlyNeeds || x.needs > 0) && (!term || String(x.name).includes(term) || String(x.org || '').includes(term)));
   const shown = all || term || onlyNeeds ? rows : rows.slice(0, MINE_PAGE);
@@ -262,7 +288,7 @@ function MyParticipants({ onOpen, initial, f360, show360 = false }) {
     <RatersAwaiting items={d?.raters_pending} onDecide={decide} />
     {show360 && <Advisor360 initial={f360} />}
     <section className="card stack" aria-labelledby="xp-mine">
-      <h2 className="as-h3" id="xp-mine">مشاركوك{d?.items?.length ? <small className="muted"> · {d.total || d.items.length}</small> : null}</h2>
+      <h2 className="as-h3" id="xp-mine">مشاركوك{d?.items?.length ? <small className="muted"> · {d.total ?? d.items.length}{d.tests ? ` (و${d.tests} حساب اختبار)` : ''}</small> : null}</h2>
       {/* القائمة تُقطع عند حدها بعد ترتيبها بالعمل المعلق (pickRoster): السطر يقول كم ظهر ومن أولًا */}
       {d?.truncated && <p className="small muted" role="note">{rosterLineAr(d)}</p>}
       {!d ? <p className="muted small">جارٍ التحميل…</p> : !d.success ? <p className="muted small">{d.message}</p> : !d.items.length ? <p className="muted small">لا مشاركين مسندين إليك الآن. حين تصير مستشارًا أساسيًا لدفعة أو يُقبل طلب خدمة لك يظهرون هنا.</p>
@@ -277,8 +303,8 @@ function MyParticipants({ onOpen, initial, f360, show360 = false }) {
             {!rows.length && <p className="muted small">لا أحد بهذا البحث.</p>}
             {shown.map((x) => (
           <div key={x.id} className="xpp-person">
-            <div className="row between"><b>{x.name}</b>
-              <span className="row">{x.needs > 0 && <span className="chip warn">{x.needs} بانتظارك</span>}{x.late > 0 && <span className="chip bad">{x.late} معلم متأخر</span>}
+            <div className="row between"><b>{x.name}{x.is_test && <span className="chip"> حساب اختبار</span>}</b>
+              <span className="row">{x.needs > 0 && <span className="chip warn">{x.needs} بانتظارك</span>}{x.stuck_days > 0 && <span className="chip bad" title={x.stuck_title ? `عالق في «${x.stuck_title}»` : undefined}>عالق {x.stuck_days} يومًا</span>}
                 <button className="btn ghost sm" onClick={() => onOpen(x.id)}>افتح الملف</button></span></div>
             <small className="muted">{[x.cohort ? `دفعة ${x.cohort}` : null, x.advisor ? 'مستشارها' : x.role_ar, x.level_ar ? `${x.level_ar}${x.approved ? '' : ' (مبدئي)'}` : 'بلا قياس بعد', x.stage ? `المرحلة: ${x.stage}` : null, `${x.progress}٪`, x.continuous != null ? `المستمر ${x.continuous}٪` : null].filter(Boolean).join(' · ')}</small>
           </div>
@@ -292,21 +318,21 @@ function MyParticipants({ onOpen, initial, f360, show360 = false }) {
 }
 
 // طلبات الأقران في دفعات الخبير (المرحلة 8): يؤكّد أو يصحّح أو يخفي إجابات الزملاء، ويجيب بنفسه
-function PeerQueue({ initial }) {
+function PeerQueue({ initial, rev = 0, onChanged }) {
   const [d, setD] = useState(initial ?? null);
   const [note, setNote] = useState({});
   const [reply, setReply] = useState({});
   const [busy, setBusy] = useState(false);
   const [result, say] = useNotice();
   const load = () => xpCall('xp.peer-list').then(setD);
-  useEffect(() => { if (!initial) load(); }, []);
+  useEffect(() => { if (!initial || rev) load(); }, [rev]);
   if (!d?.success || !d.advisor) return null;
   const act = async (action, body, ok) => {
     setBusy(true);
     const r = await xpCall(action, body);
     setBusy(false);
     if (!r.success) return say(r.message, true);
-    say(ok); setD(r);
+    say(ok); setD(r); onChanged?.();
   };
   const open = d.items.filter((x) => x.status !== 'confirmed');
   return (
@@ -587,6 +613,9 @@ function Dashboard({ onOut }) {
   // التحميل الأول يجمع أقسام اللوحة في رحلة واحدة (preload)، وإعادة التحميل بعد إجراء خفيفة (lite) فكل قسم يحدّث نفسه
   const load = (lite = false) => xpCall('xp.dashboard', lite ? { lite: true } : {}).then((r) => { if (!r.success && r.code === 'session') onOut(); else setD(r); });
   useEffect(() => { load(); }, []);
+  // التحديث بعد الحفظ: عداد مراجعة يُمرَّر لكل قسم ويدخل تبعياته، فكل كتابة تعيد اللوحة والأقسام الشقيقة معًا
+  const [rev, setRev] = useState(0);
+  const refresh = () => { setRev((n) => n + 1); return load(true); };
   // ما جاء مجمّعًا يُستعمل مرة: فتح ملف مشارك ثم الرجوع يعيد تركيب الأقسام، فتطلب حالها الحالية لا نسخة التحميل الأول
   const openFile = (id) => { setD((x) => (x ? { ...x, preload: undefined } : x)); setView(id); };
   if (!d) return <DashboardSkeleton />;
@@ -594,10 +623,11 @@ function Dashboard({ onOut }) {
   // بعد الموافقة أو التعهد تُعاد اللوحة كاملة من xp.dashboard (التكليفات وبطاقة الكتاب والأقسام المجمّعة)، لا ردّ الفعل وحده
   if (d.consent_needed) return <PortalConsent role="expert" onAccept={async () => { const r = await xpCall('xp.consent'); if (r.success) await load(); return r; }} />;
   if (d.onboarding) return <Onboarding expert={{ ...d.expert, switch_to: d.switch_to }} reviewer={!!d.content_only} onOut={onOut} reload={() => { setD(null); load(); }} />;
-  if (view) return <ExpertFile id={view} onBack={() => setView(null)} />;
+  // العودة من الملف تعيد التحميل: ما كُتب فيه (اعتماد معلم، تقييم ختامي، مراجعة) يظهر في العدادات والأقسام
+  if (view) return <ExpertFile id={view} onBack={() => { setView(null); refresh(); }} onChanged={() => setRev((n) => n + 1)} />;
   if (msgs) return <MessageCenter call={xpCall} actions={XP_MESSAGES} text={STAFF_MESSAGES_TEXT.expert} backLabel="رجوع إلى لوحتك" onUnread={setUnread}
-    actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); try { history.replaceState(null, '', location.pathname); } catch { /* عنوان بلا تغيير */ } load(true); }}
-    onBack={() => { setMsgs(false); try { history.replaceState(null, '', location.pathname); } catch { /* عنوان بلا تغيير */ } load(true); }} />;
+    actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); try { history.replaceState(null, '', location.pathname); } catch { /* عنوان بلا تغيير */ } refresh(); }}
+    onBack={() => { setMsgs(false); try { history.replaceState(null, '', location.pathname); } catch { /* عنوان بلا تغيير */ } refresh(); }} />;
   const reading = !!d.book_access && (book ?? (linked || !!d.content_only));
   if (reading && d.pledge_needed) {
     return <BookPledge lines={d.pledge} onCancel={d.content_only ? null : () => setBook(false)}
@@ -619,7 +649,7 @@ function Dashboard({ onOut }) {
   const respond = async (x, accept) => {
     const r = await xpCall('xp.respond', { id: x.id, accept });
     say(r.success ? (accept ? `قبلت طلب ${x.participant.name}. تجده في «مشاركوك».` : 'سُجّل اعتذارك، وعُرض الطلب على خبير آخر.') : r.message, !r.success);
-    load(true);
+    refresh();
   };
   const certificate = async () => {
     const win = window.open('', '_blank');
@@ -692,15 +722,15 @@ function Dashboard({ onOut }) {
       {flagsOf(d).hall && <ExpertHall cohorts={d.advisor_cohorts || []} />}
       {/* يوم الجلسة: رمز الحضور للقاعة قبل بقية العمل، لمن كُلّف بدفعتها (W2) */}
       <ExpertAttendance initial={d.preload ? pre.workshops ?? null : undefined} />
-      <ExpertGroups groups={d.groups} onChanged={() => load(true)} />
+      <ExpertGroups groups={d.groups} onChanged={() => refresh()} />
 
       {/* العمل المعلّق قبل القائمة: ما ينتظر تقييم الخبير وتأكيده أول ما يراه، لا بعد خمسين مشاركًا */}
       <SusCard call={xpCall} stateAction="xp.sus-state" submitAction="xp.sus-submit" initial={pre.sus} />
-      <AdvisorReviews initial={pre.reviews} />
-      <PeerQueue initial={pre.peers} />
+      <AdvisorReviews initial={pre.reviews} rev={rev} onChanged={refresh} />
+      <PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} />
 
       <div className="xpp-cols">
-        <MyParticipants onOpen={openFile} initial={pre.participants} f360={d.preload ? pre.f360 ?? null : undefined} show360={flagsOf(d).f360} />
+        <MyParticipants onOpen={openFile} initial={pre.participants} f360={d.preload ? pre.f360 ?? null : undefined} show360={flagsOf(d).f360} rev={rev} />
         <section className="card stack">
           <h2 className="as-h3">جلساتك القادمة</h2>
           {upcoming.length ? upcoming.map((s) => (
@@ -717,7 +747,7 @@ function Dashboard({ onOut }) {
             <div key={it.kind + it.id} className="xpp-torate">
               <div className="row between"><span><b>{it.who}</b> <small className="muted">{it.what} · {fmt(it.at)}</small></span>
                 {rating?.id !== it.id && <button className="btn ghost sm" onClick={() => setRating(it)}>قيّم</button>}</div>
-              {rating?.id === it.id && <RateParticipant item={it} criteria={d.criteria} onDone={() => { setRating(null); say('حُفظ تقييمك.'); load(true); }} />}
+              {rating?.id === it.id && <RateParticipant item={it} criteria={d.criteria} onDone={() => { setRating(null); say('حُفظ تقييمك.'); refresh(); }} />}
             </div>
           ))}
         </section>
