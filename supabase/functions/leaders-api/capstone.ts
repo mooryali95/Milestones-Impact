@@ -18,7 +18,7 @@ import { summaryFromCard } from './business-case.js';
 import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
-  APPROVAL_POINTS, bindAnswers, canSubmit, submitTasks, CLOSING_AR, closingOpened, closingState, cardGate, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
+  APPROVAL_POINTS, bindAnswers, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
   capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, CLOSING_CHAPTERS, displayJoins, LIVE_READINESS, modelFields, READY_MIN, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
 import { APPROVAL_SLA_AR, DOC_VERIFY_AR } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
@@ -92,20 +92,26 @@ async function build(p: any) {
   const initiative = String(charterAnswers.title || '').trim() || null;
   // نهاية برنامج المشارك للفصلين الختاميين (closingState): نهاية دفعته، وإلا انتهاء مبادرته من بطاقتها
   const end = await programEndOf(p, since, charterAnswers);
+  const docStatus = (cap as any).data?.status || null;
   const sections = mine.map((m: any) => {
     const sub = by[m.id];
     const fields = modelFields(m, content, scope, priority, sub?.answers || null, since);
-    const answers = bindAnswers(fields, sub?.answers || {}, m.key === CHARTER_KEY ? null : initiative);
-    const closing = closingState(m.key, content?.[m.dimension], end);
+    const answers = bindAnswers(fields, sub?.answers || {}, m.key === CHARTER_KEY ? null : charterBinds(charterAnswers));
+    const lv = content?.[m.dimension];
+    const closing = closingState(m.key, lv, end, Date.now(), docStatus);
     const base = sectionState(m, fields, { ...sub, answers });
-    // مؤجل: لا يُحسب في الجاهزية (counted: false) ولا يمنع التقديم الأول (deferred)، ويظهر مقفلًا حتى يُفتح
-    const state = closing.deferred ? { ...base, counted: false, deferred: true, opens_at: closing.opens_at } : base;
+    // الختامي للتأسيسي: خارج التقديم الأول دائمًا (closingExcluded بلا حالة: لا جاهزية ولا منع، later)،
+    // ويبقى later بعد الاعتماد فلا تنزل جاهزية وثيقة معتمدة بفصل ختامي فارغ، ومقفل للكتابة حتى يُفتح
+    // (deferred: آخر أسبوعين إن عُرفت النهاية، وإلا اعتماد الوثيقة) بسطر سببه وشرط فتحه
+    const state = closing.deferred ? { ...base, counted: false, deferred: true, opens_at: closing.opens_at, deferred_ar: closingAr(closing), lock_ar: closingLock(m.key, lv, end, Date.now(), docStatus) }
+      : closingExcluded(m.key, lv) ? { ...base, counted: false, later: true } : base;
     // موقع الفصل من مستوى الوثيقة للمستشار والمراجع (المرحلة 4): مما حُسب هنا نفسه، لا قاعدة ثانية
     return { model: m, fields, answers, sub, state, chapter: chapterLevel(m, fields, state, content, levels) };
   });
   const own = await ownEmailsOf(p, false);
   const checks = capstoneChecks({
-    scope, ownEmails: own,
+    // content: الفحص المانع تنبيه لمن مستواه تأسيسي في إطار فصله (blockingFor)
+    scope, ownEmails: own, content,
     models: Object.fromEntries(sections.map((s: any) => [s.model.key, { ...s.model, fields: s.fields }])),
     answers: Object.fromEntries(sections.map((s: any) => [s.model.key, s.answers])),
   });
@@ -119,9 +125,11 @@ const sectionView = (s: any) => ({
   // زمن الفصل بالدقائق من حقوله الظاهرة المطلوبة (workMinutes): مصدر خط الوثيقة الواحد
   minutes: workMinutes(s.fields), status: s.state.status, rating: s.state.rating,
   // فصل لا حقل مطلوبًا فيه للمشارك: لا يُحسب في الجاهزية (readiness)، فيُعرض «اختياري» لا «مكتمل»
-  optional: s.state.counted === false,
+  // الختامي المفتوح خارج التقديم الأول (later) ليس «اختياريًا»: له وسمه
+  optional: s.state.counted === false && !s.state.later,
   // الفصل الختامي المؤجل للتأسيسي: مقفل حتى آخر أسبوعين من برنامجه (closingState)
-  ...(s.state.deferred ? { deferred: true, opens_at: s.state.opens_at, deferred_ar: CLOSING_AR } : {}),
+  ...(s.state.deferred ? { deferred: true, opens_at: s.state.opens_at, deferred_ar: s.state.deferred_ar, lock_ar: s.state.lock_ar } : {}),
+  ...(s.state.later ? { later: true } : {}),
   // آخر حفظ للفصل: منه تُشتق إشارات التعثر في الواجهة (stuck.js)، ولا يُخزَّن شيء جديد
   updated_at: s.sub?.updated_at || null,
   // «الوثيقة الحية»: ملاحظة الخبير على الفصل ووقت قراءته، منهما تُشتق الحالات الأربع و«قرأه خبيرك» و«جديد» (spine.js)
@@ -303,7 +311,8 @@ async function docOf(p: any, audience: 'participant' | 'admin' | 'sponsor' | 'or
       // تلميح عرض محايد: الفصل يُطبع في صفحة أصله (displayPages)
       ...(joins[s.model.key] ? { joins: joins[s.model.key] } : {}),
       // الفصل الاختياري للمشارك (لا حقل مطلوبًا فيه، counted: false): يُعرض «اختياري» ولا يُعد فراغه نقصًا في ملحق ما ينقص
-      optional: s.state.counted === false,
+      optional: s.state.counted === false && !s.state.later,
+      ...(s.state.later ? { later: true } : {}),
       // الجدول بأعمدة المشارك الظاهرة وعناوينها (viewTable، أعمدة التأسيسي): مصدر واحد للوثيقة والطباعة ولوحات المستشار والإدارة
       fields: s.fields.map((f: any) => { const t = f.type === 'table' ? viewTable(f, s.answers[f.key] ?? null) : null;
         // optional-exempt: حقل نموذج لا نشاط، ويُحمل اختياره للمستوى إلى فحص الإصدار
@@ -686,10 +695,11 @@ export function sponsorReminderMail(sponsor: string | null, who: string, initiat
 export const CLOSING_OPEN_ACTION = 'capstone.closing-open';
 // الموضوع والمقدمة والمتن بالمفرد أو المثنى بحسب عدد الفصول المفتوحة
 export const closingOpenSubject = (n: number) => n === 1 ? 'فُتح الفصل الختامي في وثيقة مبادرتك' : 'فُتح الفصلان الختاميان في وثيقة مبادرتك';
-export function closingOpenMail(name: string | null, titles: string[]) {
+export function closingOpenMail(name: string | null, titles: string[], afterApproval = false) {
   const one = titles.length === 1;
+  // بلا نهاية معروفة فُتح باعتماد الوثيقة: لا يُذكر موعد لا يعرفه المشارك
   return mailShell(`أهلًا ${bdi(name || '')}`.trim(),
-    mailText(`فُتح الآن في وثيقة مبادرتك «${bdi(titles.join('» و«'))}». ${one ? 'يُكتب بعد التنفيذ، فاكتب فيه' : 'يُكتبان بعد التنفيذ، فاكتب فيهما'} ما تحقق من مبادرتك قبل نهاية برنامجك.`)
+    mailText(`فُتح الآن في وثيقة مبادرتك «${bdi(titles.join('» و«'))}». ${one ? 'يُكتب بعد التنفيذ، فاكتب فيه' : 'يُكتبان بعد التنفيذ، فاكتب فيهما'} ما تحقق من مبادرتك${afterApproval ? ' بعد اعتماد وثيقتك' : ' قبل نهاية برنامجك'}.`)
     + mailButton(CONFIG.appUrl, 'افتح وثيقتي'),
     { family: 'capstone', preheader: closingOpenSubject(titles.length), footnote: '' });
 }
@@ -697,32 +707,45 @@ const CLOSING_SCAN_MAX = 2000;
 export async function closingOpenings(now = Date.now()) {
   const models = (must(await db.from('learning_models').select('id, key, title_ar, dimension').in('key', CLOSING_CHAPTERS as unknown as string[])) as any[]) ?? [];
   if (!models.length) return { sent: 0, skipped: 0 };
-  // المرشحون: من سلّم بطاقة مبادرته ولم تُعتمد وثيقته بعد
-  const cards = (must(await db.from('model_submissions').select('participant_id, answers, learning_models!inner(key)').eq('learning_models.key', CHARTER_KEY).limit(CLOSING_SCAN_MAX)) as any[]) ?? [];
-  if (cards.length >= CLOSING_SCAN_MAX) console.warn(`closing open: بلغت القراءة حدها (${CLOSING_SCAN_MAX}) وقد يتأخر تنبيه بعض المشاركين`);
+  // المرشحون: من سلّم بطاقة مبادرته. الوثيقة المعتمدة لا تُستبعد: بلا نهاية معروفة يُفتح الختامي باعتمادها (closingOpened)
+  // بالصفحات بترتيب ثابت (كما endPendingAlerts)، فلا يحجب من نُبّهوا سابقًا من بعدهم
+  const cards: any[] = [];
+  for (let from = 0; from < CLOSING_SCAN_MAX * 10; from += CLOSING_SCAN_MAX) {
+    const page = (must(await db.from('model_submissions').select('participant_id, answers, learning_models!inner(key)').eq('learning_models.key', CHARTER_KEY)
+      .order('participant_id', { ascending: true }).range(from, from + CLOSING_SCAN_MAX - 1)) as any[]) ?? [];
+    cards.push(...page);
+    if (page.length < CLOSING_SCAN_MAX) break;
+  }
   const cardOf = new Map(cards.map((r) => [r.participant_id, r.answers || {}]));
   const ids = [...new Set(cards.map((r) => r.participant_id))];
   if (!ids.length) return { sent: 0, skipped: 0 };
-  const [people, caps, done] = await Promise.all([
-    // counting-exempt: صفوف من سلّموا بطاقتهم لإرسال تنبيه فتح الختامي لكل منهم، لا عدّ يُعرض
-    db.from('participants').select('*').in('id', ids),
-    db.from('capstones').select('participant_id, status').in('participant_id', ids).eq('status', 'approved'),
-    db.from('audit_log').select('entity_id').eq('action', CLOSING_OPEN_ACTION).in('entity_id', ids),
-  ]);
-  const approvedIds = new Set(((must(caps) as any[]) ?? []).map((r) => r.participant_id));
-  const sentIds = new Set(((must(done) as any[]) ?? []).map((r) => r.entity_id));
+  // بدفعات 200 فلا يطول عنوان الطلب بقائمة المعرّفات
+  const people: any[] = [], statusOf = new Map(), sentIds = new Set();
+  for (let i = 0; i < ids.length; i += 200) {
+    const part = ids.slice(i, i + 200);
+    const [pp, caps, done] = await Promise.all([
+      // counting-exempt: صفوف من سلّموا بطاقتهم لإرسال تنبيه فتح الختامي لكل منهم، لا عدّ يُعرض
+      db.from('participants').select('*').in('id', part),
+      db.from('capstones').select('participant_id, status').in('participant_id', part),
+      db.from('audit_log').select('entity_id').eq('action', CLOSING_OPEN_ACTION).in('entity_id', part),
+    ]);
+    people.push(...((must(pp) as any[]) ?? []));
+    for (const r of ((must(caps) as any[]) ?? [])) statusOf.set(r.participant_id, r.status);
+    for (const r of ((must(done) as any[]) ?? [])) sentIds.add(r.entity_id);
+  }
   let sent = 0, skipped = 0;
-  for (const p of ((must(people) as any[]) ?? [])) {
-    if (simulated(p) || p.is_test || p.status === 'suspended' || approvedIds.has(p.id) || sentIds.has(p.id)) continue;
+  for (const p of people) {
+    if (simulated(p) || p.is_test || p.status === 'suspended' || sentIds.has(p.id)) continue;
     try {
       const { levels, approved, since } = await levelsOf(p.id);
       if (!approved) continue;
       const content = await contentLevelsFor(p, levels);
       const card = cardOf.get(p.id) || {};
-      const open = closingOpened(models, content, await programEndOf(p, since, card), now);
+      const end = await programEndOf(p, since, card);
+      const open = closingOpened(models, content, end, now, statusOf.get(p.id) || null);
       if (!open.length) continue;
       await audit('system', 'closing-open', CLOSING_OPEN_ACTION, 'participants', p.id, null, { chapters: open.map((m: any) => m.key) });
-      await sendMail(p.email, closingOpenSubject(open.length), closingOpenMail(p.full_name, open.map((m: any) => m.title_ar)), [], { category: 'journey', ref: `participant:${p.id}` });
+      await sendMail(p.email, closingOpenSubject(open.length), closingOpenMail(p.full_name, open.map((m: any) => m.title_ar), !end), [], { category: 'journey', ref: `participant:${p.id}` });
       sent += 1;
     } catch (e) { console.error('closing open:', (e as Error)?.message || e); skipped += 1; }
   }

@@ -910,6 +910,8 @@ export const hasAnswer = (/** @type {any} */ v) => (Array.isArray(v)
 export const answeredModels = (/** @type {any[]} */ subs) => new Set((subs || [])
   .filter((s) => s?.answers && typeof s.answers === 'object' && Object.values(s.answers).some(hasAnswer)).map((s) => s.model_id));
 
+// ما يُربط به حقل: اسم المبادرة، والهدف الأكبر من بطاقتها (charterBinds في capstone.js)
+export const BIND_KINDS = Object.freeze(['initiative', 'objective']);
 // حقول النموذج كما تخص المشارك: الحقل قد يُطلب من مستوى أعلى (min_level)
 // أو لنطاقات بعينها (scopes)، فيتعمق النموذج نفسه مع المستوى والنطاق دون
 // نسخ نموذج لكل حالة. level: مستوى المشارك في بُعد النموذج.
@@ -942,6 +944,19 @@ export function fieldsFor(fields, level, scope = null, primary = false, answers 
     // optional-exempt: حقول نموذج لا أنشطة
     else if (f.required === false && ((f.required_from && RANK[level] >= RANK[f.required_from])
       || (f.required_after && since && Date.parse(since) >= Date.parse(f.required_after)))) g = { ...g, required: true };
+    // نواة التأسيسي (تصور الوثيقة الموحد 4.2، م3): لمن اعتُمد مساره تأسيسيًا بعد الترحيل وحده (since)، فمن بدأ قبله يبقى كما كان
+    //   deepen_after: الحقل خارج النواة، ظاهر تحت «تعمّق إن شئت» غير مطلوب (deepen)
+    //   bind_beginner + bind_after: الحقل يُقرأ من البطاقة (bind) فلا يُكتب مرتين، كالهدف من «الهدف الأكبر»
+    //   hide_beginner_after: الحقل يُخفى من الفصل (مصدره فصل آخر، كمشغّل الحل في الاستدامة)، إلا لمن كتب فيه («لا فقد») فيبقى غير مطلوب
+    if (byLevel && !kept && level === 'beginner' && since) {
+      const after = (/** @type {any} */ t) => typeof t === 'string' && Date.parse(since) >= Date.parse(t);
+      if (after(f.hide_beginner_after)) {
+        if (!(a && hasAnswer(a[f.key]))) continue;
+        g = { ...g, required: false, kept: true };
+      }
+      if (after(f.deepen_after)) g = { ...g, required: false, deepen: true };
+      if (BIND_KINDS.includes(f.bind_beginner) && after(f.bind_after)) g = { ...g, bind: f.bind_beginner };
+    }
     out.push(g);
   }
   return out;
@@ -3260,6 +3275,9 @@ export function cleanModelFieldsOf(input, fail = (m) => { throw new Error(m); })
     if (group) out.group = group;
     // مطلوب لمن اعتُمد مساره بعد هذا الوقت (fieldsFor since): يبقى كما كتبه الترحيل
     if (typeof f?.required_after === 'string' && Number.isFinite(Date.parse(f.required_after))) out.required_after = f.required_after.slice(0, 40);
+    // نواة التأسيسي (fieldsFor): خارج النواة لمن بدأ بعد الوقت، والربط بالبطاقة للتأسيسي. تبقى كما كتبها الترحيل
+    for (const k of ['deepen_after', 'bind_after', 'hide_beginner_after']) if (typeof f?.[k] === 'string' && Number.isFinite(Date.parse(f[k]))) out[k] = f[k].slice(0, 40);
+    if (type !== 'table' && type !== 'select' && BIND_KINDS.includes(f?.bind_beginner)) out.bind_beginner = f.bind_beginner;
     return out;
   });
 }
