@@ -5,6 +5,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { PasskeyBanner, PreManager } from './Journey.jsx';
 import { gateDone } from '../gates.js';
 import SponsorNote from '../SponsorNote.jsx';
+import { LeaderPageEditor } from './LeaderPage.jsx';
 import { call, uploadFile } from '../api.js';
 import { countAr, VIEWER_PERM_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { certNameOk, latinDigits } from '../../../supabase/functions/leaders-api/logic.js';
@@ -303,6 +304,7 @@ export default function Profile({ me, onSaved, onboarding, onCancel }) {
       )}
       {!onboarding && me.participant.status !== 'completed' && <PreManager inSettings />}
       {!onboarding && <OrgVisibility />}
+      {!onboarding && !me.participant.is_demo && <LeaderPageEditor />}
       {!onboarding && <Passkeys bump={pk} onCount={setPk} />}
       {!onboarding && <Devices />}
     </div>

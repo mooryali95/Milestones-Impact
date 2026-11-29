@@ -108,14 +108,15 @@ describe('العامل: أصول متعددة وأصل الإدارة وسقف �
 describe('Cloudflare معالجًا للوثيقة في سجل التغييرات (قرار المالك 8)', () => {
   it('نسخة غير جوهرية بتاريخ بعد آخر نسخة، في سجل التغييرات وحده، والبصمة للنسخة الجديدة', async () => {
     const { POLICY_CHANGES, POLICY_VERSION, POLICY_MATERIAL_VERSION } = await import('../../supabase/functions/leaders-api/labels.js');
-    const [last, prev] = POLICY_CHANGES;
-    expect(last.version).toBe('2026-11-27');
+    // نسخ لاحقة تعلوها (صفحة القائد 2026-11-28): تُقرأ نسختها بتاريخها لا بموضعها
+    const i = POLICY_CHANGES.findIndex((c) => c.version === '2026-11-27');
+    const [last, prev] = [POLICY_CHANGES[i], POLICY_CHANGES[i + 1]];
     expect(last.version > prev.version).toBe(true);
     expect(last.material).toBe(false);
     expect(last.items.join(' ')).toMatch(/Cloudflare/);
-    expect(POLICY_VERSION).toBe('2026-11-27');
-    // الجوهرية لم تتغير: لا تُعاد الموافقة ولا يُعلَن
-    expect(POLICY_MATERIAL_VERSION).toBe('2026-11-22');
-    expect(read('supabase/functions/leaders-api/policy-digest.js')).toMatch(/version: '2026-11-27'/);
+    expect(POLICY_VERSION >= '2026-11-27').toBe(true);
+    // الجوهرية لم تتغير بها: لا تُعاد الموافقة ولا يُعلَن (والتالية 2026-11-28 جوهرية بقرارها)
+    expect(POLICY_MATERIAL_VERSION === '2026-11-22' || POLICY_MATERIAL_VERSION > '2026-11-27').toBe(true);
+    expect(read('supabase/functions/leaders-api/policy-digest.js')).toMatch(new RegExp(`version: '${POLICY_VERSION}'`));
   });
 });

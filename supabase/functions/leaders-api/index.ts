@@ -6,7 +6,7 @@
 // مباشر للجداول من المتصفح؛ مخطط leaders مغلق إلا لـ service_role.
 //
 // الإجراءات:
-//   مفتوحة:   client.event (أحداث الإخفاق من جهة العميل) · pdf.ticket (تذكرة PDF لأي جلسة صالحة، تُفحص داخله) · cert.verify · doc.verify (التحقق العام من وثيقة مبادرة معتمدة ببصمتها) · rater.get · rater.submit (برابط المقيّم) · sponsor.get · sponsor.submit (برابط الراعي) · share.get · share.note (برابط المشاركة) · outcome.get · outcome.submit (تأكيد الراعي لأثر المبادرة) · expert.apply (طلب انضمام خبير) · offer.get · offer.respond (برابط عرض الخبير) · cron.expert-offers (بسرّ المجدول) · auth.start · auth.verify · auth.google · org.info · cron.reminders (بسرّ المجدول) · passkey.auth-options · passkey.auth-verify · workshop.scan (إيصال مسح رمز الحضور قبل الدخول)
+//   مفتوحة:   client.event (أحداث الإخفاق من جهة العميل) · pdf.ticket (تذكرة PDF لأي جلسة صالحة، تُفحص داخله) · cert.verify · public.get (صفحة القائد العامة) · doc.verify (التحقق العام من وثيقة مبادرة معتمدة ببصمتها) · rater.get · rater.submit (برابط المقيّم) · sponsor.get · sponsor.submit (برابط الراعي) · share.get · share.note (برابط المشاركة) · outcome.get · outcome.submit (تأكيد الراعي لأثر المبادرة) · expert.apply (طلب انضمام خبير) · offer.get · offer.respond (برابط عرض الخبير) · cron.expert-offers (بسرّ المجدول) · auth.start · auth.verify · auth.google · org.info · cron.reminders (بسرّ المجدول) · passkey.auth-options · passkey.auth-verify · workshop.scan (إيصال مسح رمز الحضور قبل الدخول)
 //   للمشارك:  me · org.logo · logout · sessions.list · sessions.revoke · profile.save · upload.url · cv.attach
 //             assessment.get · assessment.answer · assessment.submit
 //             requirement.update · passkey.register-options · passkey.register-verify · passkey.list · passkey.remove · passkey.dismiss
@@ -88,6 +88,7 @@ import * as CE from './client-events.ts';
 import * as SC from './sponsor-codes.ts';
 import * as AE from './account-emails.ts';
 import * as CI from './cohort-intake.ts';
+import * as PP from './public-profile.ts';
 import { cleanBuild } from '../_shared/client-events.js';
 import { clientLevelOf, needsUpdate } from '../_shared/client-compat.js';
 
@@ -128,6 +129,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
   // رابط تجربة حساب العرض (demo.ts): يفتح جلسة مشارك لحساب العرض وحده، بحد معدل لمحاولات الرمز من كل شبكة
   'demo.link-open': (b, ctx) => D.linkOpen(b, ctx),
   'cert.verify': Z.verify,
+  // «صفحة القائد» العامة /p/<المعرّف> (public-profile.ts): قائمة بيضاء وحد معدل ببصمة العنوان، وحساب العرض لا صفحة له
+  'public.get': (b, ctx) => PP.get(b, ctx),
   // التحقق العام من وثيقة مبادرة معتمدة ببصمتها (رمز QR في صفحة اعتمادها)، بحد معدل لكل عنوان (capstone.ts verifyDoc)
   'doc.verify': (b, ctx) => X.verifyDoc(b, ctx),
   'rater.get': I.raterGet,
@@ -199,7 +202,7 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
 // ما لا يحتاج حقًا: الحساب والملف والدفع نفسه. القياس المبدئي بحقه، وكل ما سواه بحق البرنامج
 const PAY_FREE = new Set(['me', 'org.logo', 'me.sponsor-code', 'org.visibility', 'logout', 'sessions.list', 'sessions.revoke', 'profile.save', 'profile.confirm-name',
   'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'me.erase-request', 'upload.url', 'cv.attach', 'passkey.register-options', 'passkey.register-verify', 'passkey.list', 'passkey.remove', 'passkey.dismiss', 'pay.access', 'pay.checkout', 'sponsor.request', 'sponsor.cancel', 'me.switch',
-  'sus.state', 'sus.submit', 'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'ratings.pending', 'consent.accept', 'org.share-consent',
+  'sus.state', 'sus.submit', 'public.state', 'public.set', 'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'ratings.pending', 'consent.accept', 'org.share-consent',
   // الحضور في القاعة لا تمنعه بوابة الدفع (W1): من حضر حضر، وحقه في البرنامج يُسوّى في مكانه. وworkshop.scan مفتوح أصلًا
   'workshop.checkin']);
 // حساب العرض لا يُرسل بريدًا لأحد ولا يشغل خبيرًا حقيقيًا ولا يفتح دفعًا: هذه الإجراءات له مغلقة
@@ -207,7 +210,7 @@ const PAY_FREE = new Set(['me', 'org.logo', 'me.sponsor-code', 'org.visibility',
 // ورابط الجلسة عن بعد يُعرض على شاشة الورشة، ورمز الجهة يربطه بجهة حقيقية، وتقييم 360 يفتح دورة ترشيح (P1-04)
 const DEMO_BLOCKED = new Set(['guide.ask', 'experts.choose', 'rater.invite', 'f360.nominate', 'f360.submit', 'coaching.instant', 'sponsor.request', 'pay.checkout',
   'hall.join', 'hall.hand', 'hall.pick', 'upload.url', 'cv.attach', 'passkey.register-options', 'passkey.register-verify', 'passkey.remove', 'me.switch', 'me.erase-request',
-  'workshop.join', 'me.sponsor-code', 'f360.start', 'capstone.share-create']);
+  'workshop.join', 'me.sponsor-code', 'f360.start', 'capstone.share-create', 'public.set']);
 // وما سواه مفتوح لحساب العرض بقرار لا بسهو: كل فعل في DEMO_BLOCKED أو هنا (program_gate_test.ts)
 const DEMO_OPEN = new Set(['track.seen', 'guide.state', 'guide.clear', 'guide.confirm', 'me', 'sus.state', 'sus.submit', 'org.logo', 'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'pay.access', 'sponsor.cancel', 'org.visibility',
   'consent.accept', 'org.share-consent', 'ratings.pending', 'experts.suggest', 'ratings.submit', 'katon.mine', 'katon.answer', 'hall.state', 'peer.list', 'peer.ask',
@@ -217,7 +220,7 @@ const DEMO_OPEN = new Set(['track.seen', 'guide.state', 'guide.clear', 'guide.co
   'handbook.ping', 'video.ping', 'content.ping', 'content.open', 'workshop.checkin', 'impact.mine', 'impact.no-manager', 'rater.revoke', 'f360.mine', 'f360.self', 'f360.remove', 'f360.report',
   'f360.plan', 'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.doc', 'capstone.options', 'tracking.get', 'tracking.save',
   'capstone.shares', 'capstone.share-update', 'capstone.share-revoke', 'capstone.note-mark',
-  'commitment.mine', 'commitment.save', 'commitment.review', 'commitment.to-initiative']);
+  'commitment.mine', 'commitment.save', 'commitment.review', 'commitment.to-initiative', 'public.state']);
 
 // بوابة البرنامج (P1-04): كل فعل للمشارك في واحدة من ثلاث، وprogram_gate_test.ts يُسقط فعلًا لم يُصنَّف.
 // المعتمد مساره: approvalOf (ثلاثة تسكينات معتمدة، القاعدة نفسها في الكتاب وكاتون والمبادرة). وداخل البرنامج: inProgram
@@ -225,7 +228,9 @@ const DEMO_OPEN = new Set(['track.seen', 'guide.state', 'guide.clear', 'guide.co
 // فلا يُقرأ مع كل سؤال من أسئلة القاعة. الأولى: يبقى لكل من يدخل ومنهم المنسحب (الحساب وبياناته وملفه وشهادته)
 const GATE_ACCOUNT = new Set(['me', 'org.logo', 'logout', 'sessions.list', 'sessions.revoke', 'profile.save', 'profile.confirm-name', 'certificate',
   'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'me.erase-request', 'passkey.register-options', 'passkey.register-verify', 'passkey.list', 'passkey.remove', 'passkey.dismiss',
-  'consent.accept', 'org.share-consent', 'org.visibility', 'me.switch', 'pay.access', 'sponsor.cancel', 'sus.state', 'sus.submit']);
+  'consent.accept', 'org.share-consent', 'org.visibility', 'me.switch', 'pay.access', 'sponsor.cancel', 'sus.state', 'sus.submit',
+  // صفحة القائد للحساب: يوقفها المنسحب متى شاء، وفتحها مشروط باعتماد الوثيقة داخل set
+  'public.state', 'public.set']);
 // داخل البرنامج قبل الاعتماد وبعده: الملف والقياس المبدئي والدفع والرعاية، ودعوة المدير للتقدير القبلي (impact)،
 // ومتطلبات المرحلة المفتوحة (requirement.update يقفل المرحلة بنفسه)، والحضور بالرمز في القاعة، والمختبر بمنحته (lab.ts)،
 // ورابط الجلسة عن بعد وغرفة الموجّه على الخادم: للمعتمد كما كان، ولغيره حين تفتح مرحلتهما في رحلته بقاعدة الفتح أو بفتح
@@ -332,6 +337,9 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   'org.visibility': (p) => P.orgVisibilityFor(p),
   'consent.accept': (p) => P.consentAccept(p),
   'org.share-consent': (p, b) => P.orgShareConsent(p, b),
+  // «صفحة القائد» (public-profile.ts): مغلقة افتراضيًا، والفتح بعد اعتماد الوثيقة يُفحص داخل set
+  'public.state': (p) => PP.state(p),
+  'public.set': (p, b) => PP.set(p, b),
   'ratings.pending': (p) => E.pendingRatings(p),
   'experts.suggest': (p, b) => E.mySuggestions(p, b),
   'experts.choose': (p, b) => E.myChoose(p, b),
@@ -715,6 +723,9 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.lab-preview': (_a, b) => L.adminPreview(b),
   'admin.lab-cards': (_a, b) => L.adminCards(b),
   'admin.certificates': (_a, b) => Z.list(b),
+  // صفحات القادة العامة: مراجعة النبذة بعد النشر والإيقاف بسبب مسجّل (public-profile.ts)، ولا نشر نيابة عن القائد
+  'admin.public-profiles': (a, b) => PP.adminList(a, b),
+  'admin.public-profile': (a, b) => A.writer(a, PP.adminAct, b),
   'admin.certificate': (_a, b) => Z.get(b),
   'admin.certificate-issue': (a, b) => A.writer(a, Z.issue, b),
   // D05: التعليق والإلغاء اليدويان للمدير الأعلى وحده بتعليل
