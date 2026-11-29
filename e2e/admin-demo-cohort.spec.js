@@ -213,7 +213,7 @@ for (const width of [390, 1440]) {
       await expect(links).toContainText('الرابط يتوقف عند إغلاق الدفعة');
       await links.getByLabel('لمن الرابط؟').fill('مدير الدفعة في الجهة');
       await links.getByRole('button', { name: 'أنشئ الرابط' }).click();
-      expect(be.s.calls.find((c) => c.action === 'admin.demo-link-create')).toMatchObject({ cohort_id: C1, label: 'مدير الدفعة في الجهة', days: 7 });
+      await expect.poll(() => be.s.calls.find((c) => c.action === 'admin.demo-link-create')).toMatchObject({ cohort_id: C1, label: 'مدير الدفعة في الجهة', days: 7 });
       const fresh = links.locator('.demo-links-fresh');
       await expect(fresh).toContainText('رابط «مدير الدفعة في الجهة» جاهز. انسخه الآن: لا يُعرض مرة أخرى.');
       const url = await fresh.getByLabel('رابط التجربة').inputValue();
