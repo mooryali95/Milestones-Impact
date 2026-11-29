@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 // ════════════════════════════════════════════════════════════════
 // النماذج التعليمية وإنجازاتي داخل كتاب القائد
 // ════════════════════════════════════════════════════════════════
@@ -72,12 +73,13 @@ function Field({ f, value, onChange, locked, initiative, objective, imp, id, lab
     // بعد الإضافة ينتقل التركيز إلى أول خانة في الصف الجديد
     const addRow = (e) => {
       const wrap = e.currentTarget.closest('.mtable-wrap');
-      onChange([...rows, cols.map(() => '')]);
-      setTimeout(() => wrap?.querySelector('tbody tr:last-child :is(textarea, input, button:not(.mt-x))')?.focus(), 30);
+      // flushSync: يُرسم الصف قبل نقل التركيز، بلا مهلة زمنية تتذبذب على الأجهزة البطيئة
+      flushSync(() => onChange([...rows, cols.map(() => '')]));
+      wrap?.querySelector('tbody tr:last-child :is(textarea, input, button:not(.mt-x))')?.focus();
     };
     // أكثر من أربعة أعمدة: صف = بطاقة على كل عرض، والأقل يصير بطاقات حين يضيق عرض الورقة (@container في styles.css)
     return (
-      <div className="mtable-wrap" role="region" tabIndex={0} aria-label={`جدول: ${f.label}`}>
+      <div className="mtable-wrap" role="region" aria-label={`جدول: ${f.label}`}>
         <table className={`mtable mtable-cards${view.length > 4 ? ' mtable-cards-always' : ''}`} aria-labelledby={labelId} aria-describedby={describedBy}>
           <thead><tr><th scope="col">#</th>{view.map((ci) => <th scope="col" key={cols[ci]} className={extra(ci) ? 'mt-opt' : undefined}>{head(ci)}</th>)}{!locked && <th scope="col"><span className="sr-only">إجراءات</span></th>}</tr></thead>
           <tbody>
@@ -93,8 +95,9 @@ function Field({ f, value, onChange, locked, initiative, objective, imp, id, lab
                     )}
                   </td>
                 ); })}
-                {!locked && <td className="mt-del"><button type="button" className="mt-x" aria-label={`احذف الصف ${ri + 1}`} title={`احذف الصف ${ri + 1}`} disabled={rows.length <= 1}
-                  onClick={() => onChange(rows.filter((_, i) => i !== ri))}>×</button></td>}
+                {/* الصف الوحيد لا يُحذف، فلا يُعرض له زر باهت */}
+                {!locked && <td className="mt-del">{rows.length > 1 && <button type="button" className="mt-x" aria-label={`احذف الصف ${ri + 1}`}
+                  onClick={() => onChange(rows.filter((_, i) => i !== ri))}>×</button>}</td>}
               </tr>
             ))}
           </tbody>

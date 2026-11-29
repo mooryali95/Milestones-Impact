@@ -24,7 +24,7 @@ const opt = { id: 'm-opt', key: 'options-analysis', title_ar: 'المبرر وا
     { key: 'options', label: 'ما الحلول الممكنة؟', hint: 'ابدأ بـ«عدم التدخل»', type: 'table', columns: ['البديل', 'مزاياه وعيوبه', 'التكلفة', 'الأثر', 'المخاطر'], cols_view: [0, 1], col_labels: ['البديل', 'مزاياه وعيوبه'], cols_req: [0, 1], min_rows: 2 },
     { key: 'recommendation', label: 'أي حل اخترت، ولماذا؟', hint: 'قل لماذا يتفوق على غيره', type: 'textarea' },
   ] };
-const raid = { ...opt, id: 'm-raid', key: 'raid', title_ar: 'سجل المخاطر', level: 'intermediate', fields: [
+const raid = { ...opt, id: 'm-raid', key: 'raid', title_ar: 'سجل المخاطر', summary_ar: 'المخاطر والافتراضات والاعتماديات، ومن يتابع كلًا منها.', when_ar: 'عند التخطيط، ثم في كل مراجعة دورية للمبادرة.', level: 'intermediate', min_level: 'intermediate', fields: [
   { key: 'items', label: 'البنود', hint: 'كل خطر وافتراض واعتمادية', type: 'table', columns: ['الرمز', 'النوع', 'الوصف', 'الاحتمال (1 إلى 5)', 'شدة الأثر (1 إلى 5)', 'المالك', 'الاستجابة', 'تاريخ المراجعة'], min_rows: 3 },
   { key: 'note', label: 'ملاحظة', type: 'textarea' }] };
 const filled = { evidence: [['مدة الانتظار', '9 أيام', 'نظام الطلبات 2025']], options: [['عدم التدخل', 'لا كلفة؛ يستمر الانتظار', '', '', ''], ['بوابة حجز', 'asdfghjkl qwerty', '', '', '']] };
@@ -66,6 +66,12 @@ for (const width of [390, 1280]) {
         for (const n of m.guides) expect(n).toBeLessThanOrEqual(1);
         for (const n of m.details) expect(n).toBeLessThanOrEqual(1);
         await expect(page.getByText('المطلوب:')).toHaveCount(0);
+        // «متى تستخدمه» وعنوان البطاقة من النموذج نفسه لا من غيره
+        await expect(page.locator('.ws-when')).toContainText(model.when_ar);
+        await expect(page.locator('.model-hero p')).toHaveText(model.summary_ar);
+        // المعيار 7: بعد التمرير إلى رأس الورقة يظهر أول حقل ضمن الشاشة الأولى
+        await page.locator('.ws-head').evaluate((h) => h.scrollIntoView({ block: 'start' }));
+        expect(await page.evaluate(() => { const r = document.querySelector('.mf').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })).toBe(true);
         // الترويسة نص العنوان المعرَّف حرفيًا، بلا نص مسرد
         const f0 = model.fields[0];
         const heads = (f0.cols_view || f0.columns.map((_, i) => i)).map((ci) => f0.col_labels?.[ci] || f0.columns[ci]);
@@ -97,9 +103,9 @@ for (const width of [390, 1280]) {
         // الورقة قبل الجانب في DOM
         expect(await page.evaluate(() => { const a = document.querySelector('.model-guide'); return !a || !!(document.querySelector('.mf').compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING); })).toBe(true);
         await page.screenshot({ path: test.info().outputPath(`after-${name}-${width}.png`), fullPage: true });
-        // axe على الورقة: لا مخالفة serious أو critical
+        // axe على الصفحة كاملة (الشارة وغلاف الجدول معها): لا مخالفة serious أو critical
         await page.addScriptTag({ path: AXE });
-        const v = await page.evaluate(async () => (await window.axe.run('.model-form', { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } }))
+        const v = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } }))
           .violations.filter((x) => x.impact === 'serious' || x.impact === 'critical').map((x) => x.id));
         expect(v).toEqual([]);
       });

@@ -598,6 +598,9 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 .ws-save-err { color: var(--bad); font-weight: 600; }
 .ws-goto { color: inherit; text-decoration: underline; }
 .ws-rubric .mrubric { margin: 4px 0 0; }
+.wsheet { --ws-pad: 22px; --ws-sp: 14px; }
+.wsheet :is(.ws-when, .ws-rubric) { padding: var(--ws-sp) var(--ws-pad) 0; }
+.wsheet .ws-rubric { padding-bottom: var(--ws-sp); }
 .mf { display: grid; gap: 8px; min-width: 0; }
 .mf label b { display: block; font-size: 14px; }
 .mf label small { color: var(--muted); font-size: 14px; }
@@ -859,7 +862,7 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 .mf-guide .mf-avoid b { color: color-mix(in srgb, var(--copper) 62%, var(--ui-black)); }
 .mf-guide .mf-ctx { margin-top: 6px; padding: 4px 8px; border-radius: 6px; background: var(--paper, var(--brand-white)); }
 .mf-guide .mf-ctx b { color: var(--gold-text); }
-.mf-guide summary { cursor: pointer; color: var(--gold-text); font-weight: 600; }
+.mf-guide summary { cursor: pointer; min-height: 44px; line-height: 3.2; color: var(--gold-text); font-weight: 600; }
 .mf-guide[open] summary { margin-bottom: 6px; }
 .mf-ex { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
 .mf-ex b { display: block; color: var(--gold-text); }
