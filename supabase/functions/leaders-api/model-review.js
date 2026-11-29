@@ -89,3 +89,11 @@ export function readingCounts(rows) {
 export function bulkReadIds(items, participantId) {
   return (items || []).filter((x) => x.participant_id === participantId && x.status === 'submitted' && !isGateModel(x.learning_models?.key)).map((x) => x.id);
 }
+
+// H10: تأكيد «قرأتها كلها» بعدد ما سيُعلَّم مقروءًا واسم صاحبه، لأنه جماعي بلا تراجع. البطاقات (البوابات) خارجه أصلًا (readingList)
+/** @param {{ name?: string, items?: any[] }} g */
+export function readAllConfirm(g) {
+  const n = (g?.items || []).length;
+  const what = n === 1 ? 'تسليمًا واحدًا' : n === 2 ? 'تسليمين' : n >= 3 && n <= 10 ? `${n} تسليمات` : `${n} تسليمًا`;
+  return `ستُعلِّم ${what} من ${g?.name || 'هذا المشارك'} مقروءًا بلا ملاحظة، ولا يُتراجع عن ذلك. متابعة؟`;
+}

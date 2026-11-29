@@ -49,10 +49,15 @@ export const FINAL_DEFAULTS = {
   committee_size: 3,
   // أعضاء «فريق اعتماد التقييم النهائي» بالبريد؛ فارغ = أي حساب إدارة له صلاحية الكتابة. لا صلة له بلجان الخبراء
   committee: [],
-  // أقل تغطية (مجموع أوزان المكوّنات الموجودة) يُقبل بها اقتراح قرار
-  min_coverage: 50,
-  // «لم يجتز» يحتاج تغطية أعلى وحضور المشروع أو القياس النهائي فعلًا، وإلا يُقترح التمديد
+  // حد الأدلة الموحد (C2 في مقترح إصلاح لوحة الخبير، قرار المالك 2026-11-29): أقل تغطية (مجموع أوزان المكوّنات الحاضرة)
+  // يُقترح بها أي قرار نهائي ويُرفع، اجتيازًا كان أو رسوبًا. لا يُضبط دون EVIDENCE_MIN_COVERAGE
+  min_coverage: 80,
+  // «لم يجتز» يحتاج دليلًا حاضرًا من المشروع أو القياس النهائي (لا صفرًا معلنًا)، وتغطيته لا تقل عن min_coverage
   fail_min_coverage: 80,
+  // المكوّنات الإلزامية قبل أي اقتراح أو رفع (C2): حاضرة بقيمة، ولو صفرًا معلنًا بعد انتهاء الدفعة
+  required_components: ['project', 'post'],
+  // خصم التأخير في مكوّن المعالم بالمئة من معلم عن كل معلم متأخر (C1). صفر = مجمّد (قرار المالك 2026-11-29 للدفعة الحالية)
+  late_penalty: 50,
   // بعد انتهاء الدفعة: المكوّنات الغائبة بسبب المشارك تُحسب صفرًا بإعلان
   zero_after_end: ['project', 'post'],
   // مهلة إعادة إرسال وثيقة المبادرة المعادة للتعديل بعد نهاية الدفعة بالأيام (قرار المالك 2026-11-29). المرسلة بلا تقييم
@@ -80,6 +85,8 @@ export const FINAL_DEFAULTS = {
   effective_from: null,
 };
 
+// أدنى حد أدلة يقبله الإعداد (C2): لا قرار نهائي على أقل من 80٪ من الأوزان
+export const EVIDENCE_MIN_COVERAGE = 80;
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
 const intIn = (v, d, a, b) => (Number.isFinite(num(v)) ? clamp(Math.round(num(v)), a, b) : d);
@@ -109,8 +116,11 @@ export function finalConfig(raw) {
     approval: Object.hasOwn(FINAL_APPROVAL_AR, r.approval) ? r.approval : FINAL_DEFAULTS.approval,
     committee_size: clamp(Math.round(num(r.committee_size) || FINAL_DEFAULTS.committee_size), 2, 9),
     committee: emailList(r.committee),
-    min_coverage: intIn(r.min_coverage, FINAL_DEFAULTS.min_coverage, 0, 100),
-    fail_min_coverage: intIn(r.fail_min_coverage, FINAL_DEFAULTS.fail_min_coverage, 0, 100),
+    min_coverage: intIn(r.min_coverage, FINAL_DEFAULTS.min_coverage, EVIDENCE_MIN_COVERAGE, 100),
+    fail_min_coverage: Math.max(intIn(r.fail_min_coverage, FINAL_DEFAULTS.fail_min_coverage, 0, 100), intIn(r.min_coverage, FINAL_DEFAULTS.min_coverage, EVIDENCE_MIN_COVERAGE, 100)),
+    // C2: المشروع والقياس البعدي إلزاميان دائمًا، والإعداد يضيف ولا ينقص
+    required_components: [...new Set([...FINAL_DEFAULTS.required_components, ...(Array.isArray(r.required_components) ? r.required_components.filter((k) => Object.hasOwn(FINAL_COMPONENT_AR, k)) : [])])],
+    late_penalty: intIn(r.late_penalty, FINAL_DEFAULTS.late_penalty, 0, 100),
     zero_after_end: Array.isArray(r.zero_after_end) ? r.zero_after_end.filter((k) => Object.hasOwn(FINAL_COMPONENT_AR, k)) : [...FINAL_DEFAULTS.zero_after_end],
     capstone_grace_days: intIn(r.capstone_grace_days, FINAL_DEFAULTS.capstone_grace_days, 0, 180),
     large_adjust: intIn(r.large_adjust, FINAL_DEFAULTS.large_adjust, 1, 100),
@@ -232,6 +242,8 @@ export function finalComponents(src = {}, config = null) {
   const weakest = (c?.components || []).filter((x) => x.value != null && x.in_index !== false).sort((a, b) => a.value - b.value)[0];
   const used = (c?.components || []).filter((x) => x.value != null && x.in_index !== false).length;
   const lateAll = m ? (m.late || 0) + (m.done_late || 0) : 0;
+  const penalty = cfg.late_penalty / 100;
+  const penaltyAr = !lateAll ? '، بلا تأخر' : penalty > 0 ? `؛ يُخصم ${cfg.late_penalty === 50 ? 'نصف معلم' : `${cfg.late_penalty}٪ من معلم`} عن كل متأخر` : '؛ خصم التأخير مجمّد في إعداد البرنامج';
   const measured = measureScore(post, cfg.measure);
   return [
     {
@@ -240,9 +252,9 @@ export function finalComponents(src = {}, config = null) {
         : `متوسط ${used} مصادر${weakest ? `؛ أضعفها ${weakest.label} (${weakest.value}٪)` : ''}${c.trend ? `؛ الاتجاه ${({ up: 'صاعد', down: 'هابط', flat: 'مستقر' })[c.trend.dir]}` : ''}`,
     },
     {
-      key: 'milestones', value: m?.total ? clamp(Math.round(((m.done - 0.5 * lateAll) / m.total) * 100), 0, 100) : null, source: 'المعالم',
+      key: 'milestones', value: m?.total ? clamp(Math.round(((m.done - penalty * lateAll) / m.total) * 100), 0, 100) : null, source: 'المعالم',
       reason: !m?.total ? 'لا معالم في البرنامج'
-        : `أنجز ${m.done} من ${m.total}${m.done_late ? `، منها ${m.done_late} بعد موعده (أقصاه ${m.max_done_late} يومًا)` : ''}${m.late ? `، ومتأخر في ${m.late} لم يُنجز (أقصاه ${m.max_late} يومًا)` : ''}${lateAll ? '؛ يُخصم نصف معلم عن كل متأخر' : '، بلا تأخر'}`,
+        : `أنجز ${m.done} من ${m.total}${m.done_late ? `، منها ${m.done_late} بعد موعده (أقصاه ${m.max_done_late} يومًا)` : ''}${m.late ? `، ومتأخر في ${m.late} لم يُنجز (أقصاه ${m.max_late} يومًا)` : ''}${penaltyAr}`,
     },
     projectComponent(cap),
     // تعذر الحساب (D06): المقارنة فشلت، فلا يُستعاض باختبار خام غير معادل، ويُحجب اقتراح القرار
@@ -302,11 +314,23 @@ export function computeFinal(components, config, adjust = {}, ctx = {}) {
   // وثيقة معلّقة بعد انتهاء الدفعة: لا قرار مقترح ولا رفع حتى تُقيَّم أو تنقضي مهلتها، فلا يُبنى قرار على رقم ناقص
   const pendingRow = rows.find((x) => x.pending);
   const project_pending = pendingRow ? { ...pendingRow.pending, reason: pendingRow.reason } : null;
-  let suggested = coverage >= cfg.min_coverage && !failed.length && !project_pending ? decisionFor(score, cfg.thresholds) : null;
+  // الحد الأدنى (C2): الغائب يُحتسب صفرًا على مجموع الأوزان كلها، فيرى الخبير أسوأ ما قد تكون عليه الدرجة
+  const floor_score = present.length ? Math.round(present.reduce((a, x) => a + x.value * x.weight, 0) / total) : null;
+  // موانع القرار (C2): لا اقتراح ولا رفع قبل حضور المكوّنات الإلزامية وبلوغ حد الأدلة. المصدر الواحد للواجهة وfinal.ts
+  const required_missing = cfg.required_components.filter((k) => !rows.some((x) => x.key === k && x.value != null)).map((k) => FINAL_COMPONENT_AR[k]);
+  const blockers = [
+    ...required_missing.map((l) => `لم يحضر مكوّن إلزامي: ${l}`),
+    ...(coverage < cfg.min_coverage ? [`تغطية الأوزان ${coverage}٪ دون حد الأدلة ${cfg.min_coverage}٪`] : []),
+    ...failed.map((l) => `تعذر حساب ${l}`),
+  ];
+  let suggested = !blockers.length && !project_pending ? decisionFor(score, cfg.thresholds) : null;
   // «لم يجتز» لا يُقترح إلا بتغطية عالية وبدليل حاضر فعلًا من المشروع أو القياس النهائي (لا صفر معلن)
   const evidence = rows.some((x) => ['project', 'post'].includes(x.key) && x.value != null && !x.zeroed && x.weight > 0);
   const fail_blocked = suggested === 'fail' && !(coverage >= cfg.fail_min_coverage && evidence);
   if (fail_blocked) suggested = 'extend';
+  // الصفر المعلن بعد نهاية الدفعة يُكمل الحساب ولا يكون دليل اجتياز: مكوّن إلزامي مصفَّر لا يُقترح معه «اجتاز» (C2)
+  const zero_required = rows.some((x) => cfg.required_components.includes(x.key) && x.zeroed);
+  if (zero_required && (suggested === 'pass' || suggested === 'pass_notes')) suggested = 'extend';
   // أرضية المشروع (إن فُعّلت): مشروع حاضر دونها ينزل «اجتاز» إلى «اجتاز بملاحظات»
   const project = rows.find((x) => x.key === 'project');
   const floor_capped = suggested === 'pass' && cfg.project_floor > 0 && project?.value != null && project.weight > 0 && project.value < cfg.project_floor;
@@ -323,7 +347,7 @@ export function computeFinal(components, config, adjust = {}, ctx = {}) {
   const large_adjust = score != null && (auto_score == null || Math.abs(score - auto_score) > cfg.large_adjust);
   return {
     components: rows.map((x) => ({ ...x, share: x.value != null && x.weight > 0 && wsum ? Math.round((x.weight / wsum) * 100) : 0 })),
-    auto_score, formula_score, score, score_adjusted: score !== auto_score, coverage, missing, zeroed, ended,
+    auto_score, formula_score, score, score_adjusted: score !== auto_score, coverage, floor_score, blockers, required_missing, missing, zeroed, ended,
     suggested, project_pending, fail_blocked, floor_capped, near_cut: near, decision: dec, departs, large_adjust, failed,
     notes_to_participant: adjust?.notes_to_participant || null,
     config: cfg, config_version: cfg.version,
@@ -430,6 +454,14 @@ export function voteNoticeAr(vote, status, approval = {}) {
 export function finalEditors(record) {
   const list = [record?.submitted_by, ...(Array.isArray(record?.adjust?.edited_by) ? record.adjust.edited_by : [])];
   return [...new Set(list.filter(Boolean).map((e) => String(e).toLowerCase()))];
+}
+
+// ما يراه من أعدّ التقييم أو عدّله أو حُجب صوته وهو مرفوع (H2): لا «بانتظار اعتمادك» بل بانتظار من يعتمده، والعدد إن تعدد
+export function finalWaitingAr(config, approval) {
+  const cfg = finalConfig(config);
+  const who = cfg.approval === 'expert' ? 'خبير آخر' : 'فريق اعتماد التقييم النهائي';
+  const need = approval?.need || 1;
+  return `بانتظار اعتماد ${who}${need > 1 ? ` (${approval?.yes || 0} من ${need})` : ''}`;
 }
 
 // نص التأكيد قبل «اعتمد» في البوابة واللوحة (links-expert-4): الاعتماد الذي يكمل العدد يُبلغ المشارك ويصدر الشهادة

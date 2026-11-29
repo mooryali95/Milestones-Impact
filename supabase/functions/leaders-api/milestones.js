@@ -25,7 +25,7 @@ export const MILESTONE_ANCHOR_AR = {
   stage_end: 'نهاية مرحلة', stage_start: 'بداية مرحلة', cohort_start: 'بداية الدفعة', cohort_end: 'نهاية الدفعة', date: 'تاريخ محدد',
 };
 export const MILESTONE_COMPLETE_AR = { stage: 'آليًا باكتمال مرحلته', manual: 'باعتماد الأدمن أو الخبير' };
-export const MILESTONE_STATUS_AR = { done: 'منجز', on_time: 'في الموعد', due_soon: 'يستحق قريبًا', late: 'متأخر', unscheduled: 'بلا موعد بعد' };
+export const MILESTONE_STATUS_AR = { done: 'منجز', on_time: 'في الموعد', due_soon: 'يستحق قريبًا', late: 'متأخر', unscheduled: 'بلا موعد بعد', not_open: 'لم يُفتح بعد' };
 
 // توزيع المراحل على مدة الدفعة نسبيًا بحسب duration_days (مرحلة بلا أيام تأخذ نصيبًا متوسطًا).
 // المراحل عند الطلب والاختيارية تمتد على مدة الدفعة كلها فلا تأخذ من نصيب غيرها.
@@ -205,7 +205,7 @@ export function milestoneStatuses(milestones, { stagesDone = new Set(), records 
   const windows = live.length && cohort?.starts_on && !cohort?.is_default ? stageWindows(live, cohort) : null;
   const ctx = { startsOn: cohort.starts_on || null, endsOn: cohort.ends_on || null, schedule: planSchedule(cohort), windows };
   // معالم المراحل الموقوفة في الدفعة لا تسري عليها (milestoneOff)، فلا تظهر ولا تنقص الدرجة ولا يُرسل عنها
-  return cohortMilestones(milestones, cohort).map((m) => {
+  const list = cohortMilestones(milestones, cohort).map((m) => {
     const rec = records[m.id] || {};
     const info = milestoneDueInfo(m, ctx);
     const due = rec.due_override || info.due;
@@ -217,8 +217,54 @@ export function milestoneStatuses(milestones, { stagesDone = new Set(), records 
     else if (!due) status = 'unscheduled';
     else if (t > due) { status = 'late'; late_days = daysBetween(due, t); }
     else status = daysBetween(t, due) <= 7 ? 'due_soon' : 'on_time';
-    return { ...m, due, due_source, done, done_at: rec.done_at || null, extended: !!rec.due_override, status, late_days, note: rec.note || null, scores: rec.scores || {} };
-  }).sort((a, b) => String(a.due || '9999').localeCompare(String(b.due || '9999')) || (a.sort ?? 0) - (b.sort ?? 0));
+    return { ...m, due, planned_due: info.due || null, due_source, done, done_at: rec.done_at || null, extended: !!rec.due_override, status, late_days, note: rec.note || null, scores: rec.scores || {} };
+  }).sort((a, b) => String(a.planned_due || a.due || '9999').localeCompare(String(b.planned_due || b.due || '9999')) || (a.sort ?? 0) - (b.sort ?? 0));
+  return chainDues(list, t);
+}
+
+// المواعيد النسبية للبوابة (C1 في مقترح إصلاح لوحة الخبير، قرار المالك 2026-11-29): المعالم سلسلة بمواعيدها المخططة،
+// وما يتساوى موعده بوابة واحدة. موعد البوابة الفعلي = الأكبر من (المخطط، تاريخ اجتياز البوابة السابقة + المدة المخططة بينهما)،
+// فمن تأخر في بوابة لا يصير متأخرًا في كل ما بعدها. يُحتسب التأخير على البوابة العالقة وحدها، وما بعدها «لم يُفتح بعد».
+// التمديد (due_override) موعد صريح يُقدَّم على المحسوب. المنجز آليًا بلا done_at يُعد اجتيازه في موعده الفعلي
+function chainDues(list, t) {
+  const groups = [];
+  for (const m of list) {
+    if (!m.planned_due) continue;
+    const g = groups.at(-1);
+    if (g && g.planned === m.planned_due) g.items.push(m); else groups.push({ planned: m.planned_due, items: [m] });
+  }
+  let prevPlanned = null, prevPassed = null, stuck = false;
+  for (const g of groups) {
+    const shifted = prevPassed ? addDays(prevPassed, daysBetween(prevPlanned, g.planned)) : g.planned;
+    const effective = shifted > g.planned ? shifted : g.planned;
+    let passed = null, open = false, late = false;
+    for (const m of g.items) {
+      const due = m.extended ? m.due : effective;
+      m.due = due;
+      if (m.done) {
+        m.late_days = m.done_at && !stuck ? Math.max(0, daysBetween(due, String(m.done_at).slice(0, 10))) : 0;
+        const at = m.done_at ? String(m.done_at).slice(0, 10) : due;
+        if (!passed || at > passed) passed = at;
+        continue;
+      }
+      open = true;
+      // التمديد موعد صريح يُقدَّم حتى بعد بوابة عالقة
+      if (stuck && !m.extended) { m.status = 'not_open'; m.late_days = 0; continue; }
+      if (t > due) { m.status = 'late'; m.late_days = daysBetween(due, t); late = true; }
+      else { m.status = daysBetween(t, due) <= 7 ? 'due_soon' : 'on_time'; m.late_days = 0; }
+    }
+    // العالقة هي البوابة المتأخرة وحدها؛ المفتوحة في موعدها لا تُغلق ما بعدها، وما بعدها يأخذ موعده المخطط
+    if (open && late) stuck = true;
+    prevPlanned = g.planned; prevPassed = open ? null : passed;
+  }
+  return list;
+}
+
+// التأخير بتعريف واحد (H1): أيام تأخر البوابة العالقة (أقدم معلم متأخر لم يُنجز)، وإلا null. كل رقم «متأخر N يومًا»
+// يُعرض للمشارك أو الخبير أو الإدارة يُقرأ من هنا، ولا يُخلط بفاصل التذكير (gap_days)
+export function delayOf(list) {
+  const late = (list || []).filter((m) => m.status === 'late').sort((a, b) => b.late_days - a.late_days)[0];
+  return late ? { days: late.late_days, id: late.id, title: late.title_ar, due: late.due } : null;
 }
 
 // حارس بريد «معلم متأخر» (القرار 19 في تصور محرر رحلة الدفعة): المعالم التي صارت مؤرخة بنافذة المرحلة (R0) لا يُرسل
@@ -241,13 +287,35 @@ export function lateNoticeAllowed(m, grace = MILESTONE_GRACE_DAYS, since = R0_DA
 // ملخص المعالم في سطر: كم أُنجز، وكم تأخر، وأقرب استحقاق
 // مهلة سماح: إنجاز خلال ثلاثة أيام من الموعد لا يُعدّ تأخرًا
 export const MILESTONE_GRACE_DAYS = 3;
+// مانع اعتماد المعلم (C3، قرار المالك 2026-11-29): لا يُعتمد معلم لم يُفتح بعد، ولا معلم مرحلته مقفلة للمشارك،
+// ولا معلم بلا تسليم في مرحلته. stage: مرحلة المعلم من رحلة المشارك نفسها (journeyFor). يُرجع السبب بالعربية أو null.
+// الخادم يرفض به إلا بمبرر استثناء مكتوب يُسجَّل في التدقيق، والواجهة تعطل الزر وتعرض السبب نفسه
+const SUBMITTED = new Set(['submitted', 'done', 'returned']);
+export function approvalBlock(m, stage = null) {
+  if (!m || m.done) return null;
+  if (m.status === 'not_open') return 'لم يُفتح هذا المعلم بعد: البوابة التي قبله لم تُجتز';
+  if (!stage) return null;
+  if (stage.status === 'locked') return `مرحلته «${stage.title_ar || stage.key}» لم تُفتح للمشارك بعد`;
+  if (stage.status !== 'done' && !(stage.items || []).some((x) => SUBMITTED.has(x.status))) return `لا تسليم من المشارك في مرحلة «${stage.title_ar || stage.key}» بعد`;
+  return null;
+}
+// يضيف approve_block لكل معلم من رحلة المشارك
+export function withApprovalBlocks(list, journey = []) {
+  const byKey = new Map((journey || []).map((s) => [s.key, s]));
+  return (list || []).map((m) => ({ ...m, approve_block: approvalBlock(m, m.stage_key ? byKey.get(m.stage_key) : null) }));
+}
+// أقصر مبرر استثناء يُقبل
+export const OVERRIDE_MIN = 10;
+
 export function milestoneSummary(list) {
   const done = list.filter((m) => m.status === 'done').length;
   const late = list.filter((m) => m.status === 'late');
   const doneLate = list.filter((m) => m.status === 'done' && m.late_days > MILESTONE_GRACE_DAYS);
-  const next = list.find((m) => m.status !== 'done' && m.due);
+  const next = list.find((m) => m.status !== 'done' && m.status !== 'not_open' && m.due);
+  const delay = delayOf(list);
   return {
-    total: list.length, done, late: late.length, max_late: late.reduce((a, m) => Math.max(a, m.late_days), 0),
+    total: list.length, done, late: late.length, max_late: delay?.days || 0, delay,
+    not_open: list.filter((m) => m.status === 'not_open').length,
     done_late: doneLate.length, max_done_late: doneLate.reduce((a, m) => Math.max(a, m.late_days), 0),
     next: next ? { id: next.id, title: next.title_ar, due: next.due, status: next.status } : null,
     pct: list.length ? Math.round((done / list.length) * 100) : null,

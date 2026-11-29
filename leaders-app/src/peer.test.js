@@ -2,7 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { answerBlock, authorNameFor, cleanPeerRequest, cleanPeerText, cleanSupervision, needsFor, PEER_NAMES, requestStatusFor, SUPERVISION_AR, SUPERVISION_DEFAULT } from '../../supabase/functions/leaders-api/logic.js';
+import { answerBlock, authorNameFor, cleanPeerRequest, cleanPeerText, cleanSupervision, continuousAssessment, finalAwaitsViewer, modelStatus, needsFor, PEER_NAMES, requestStatusFor, SUPERVISION_AR, SUPERVISION_DEFAULT } from '../../supabase/functions/leaders-api/logic.js';
+import { readAllConfirm } from '../../supabase/functions/leaders-api/model-review.js';
+import { returnSuspended } from '../../supabase/functions/leaders-api/labels.js';
 import { CONTINUOUS_SOURCE_AR } from '../../supabase/functions/leaders-api/labels.js';
 
 const root = join(__dirname, '../..');
@@ -59,9 +61,49 @@ describe('«المطلوب منك الآن» في ملف المشارك (الم�
       milestones: [{ status: 'late', done: false }, { status: 'done', done: true, scores: {} }, { status: 'done', done: true, scores: { impact: 3 } }],
       final: { status: 'pending' }, peerAnswers: [{ status: 'pending' }, { status: 'confirmed' }], sessions: [{ to_rate: true }],
     });
-    expect(n.map((x) => x.key)).toEqual(['submissions', 'milestones', 'rubric', 'final', 'peer', 'rate']);
+    // H2: المعلم المتأخر دين على المشارك، يخرج من «بانتظارك» إلى مؤشر «عالق» (delayOf)
+    expect(n.map((x) => x.key)).toEqual(['submissions', 'rubric', 'final', 'peer', 'rate']);
     expect(n.find((x) => x.key === 'peer').text).toContain('إجابة من زملائه');
     expect(needsFor({ final: { status: 'returned' } })[0].key).toBe('final_returned');
+  });
+  it('وثيقة المبادرة المسلّمة بوابة تتقدم السطور، ولا سطر لغير المسلّمة (R2، القسم 11)', () => {
+    const n = needsFor({ submissions: [{ status: 'submitted' }], capstone: { status: 'submitted' } });
+    expect(n[0]).toMatchObject({ key: 'capstone', n: 1, gate: true });
+    expect(n[0].text).toContain('وثيقة المبادرة');
+    for (const status of ['draft', 'returned', 'accepted', 'approved']) expect(needsFor({ capstone: { status } })).toEqual([]);
+    expect(needsFor({ capstone: null })).toEqual([]);
+  });  it('التقييم المرفوع ينتظر من يعتمده لا من أعدّه أو عدّله أو حُجب صوته (H2)', () => {
+    const fin = { status: 'pending', submitted_by: 'Prep@x.sa', adjust: { edited_by: ['ed@x.sa'] } };
+    expect(needsFor({ final: fin, viewer: 'prep@x.sa' })).toEqual([]);
+    expect(needsFor({ final: fin, viewer: 'ed@x.sa' })).toEqual([]);
+    expect(needsFor({ final: fin, viewer: 'other@x.sa' })[0].key).toBe('final');
+    expect(needsFor({ final: { ...fin, vote_block: 'محجوب' }, viewer: 'other@x.sa' })).toEqual([]);
+    expect(finalAwaitsViewer(fin, null)).toBe(true);
+    expect(needsFor({ final: { status: 'returned', submitted_by: 'prep@x.sa' }, viewer: 'prep@x.sa' })[0].key).toBe('final_returned');
+  });
+});
+
+describe('«قرأتها كلها» بتأكيد يسمي العدد (H10)', () => {
+  it('العدد واسم المشارك في نص التأكيد', () => {
+    expect(readAllConfirm({ name: 'نورة', items: [{}, {}, {}] })).toContain('3 تسليمات من نورة');
+    expect(readAllConfirm({ name: 'نورة', items: [{}] })).toContain('تسليمًا واحدًا');
+    expect(readAllConfirm({ name: 'نورة', items: [{}] })).toContain('لا يُتراجع');
+  });
+});
+
+describe('الإعادة بتعليق الاحتساب أو إبقائه (H9)', () => {
+  it('المعاد المعلّق لا يكمل المتطلب ولا يدخل التقييم المستمر، والقديم بلا القيمة محتسب', () => {
+    expect(returnSuspended({ status: 'returned', return_counts: false })).toBe(true);
+    expect(returnSuspended({ status: 'returned', return_counts: true })).toBe(false);
+    expect(returnSuspended({ status: 'returned' })).toBe(false);
+    expect(returnSuspended({ status: 'submitted', return_counts: false })).toBe(false);
+    const c = { model_key: 'stage-gate' };
+    expect(modelStatus(c, { 'stage-gate': { status: 'returned', return_counts: false } }).done).toBe(false);
+    expect(modelStatus(c, { 'stage-gate': { status: 'returned', return_counts: true } }).done).toBe(true);
+    expect(modelStatus(c, { 'stage-gate': { status: 'returned' } }).done).toBe(true);
+    const ca = continuousAssessment({ models: [{ status: 'returned', return_counts: false, rating: 4, reviewed_at: '2026-11-01' }] });
+    const kept = continuousAssessment({ models: [{ status: 'returned', return_counts: true, rating: 4, reviewed_at: '2026-11-01' }] });
+    expect(JSON.stringify(ca)).not.toEqual(JSON.stringify(kept));
   });
 });
 

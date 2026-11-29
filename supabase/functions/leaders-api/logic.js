@@ -4,7 +4,7 @@
 // بلا اعتماد على قاعدة البيانات ولا على Deno، حتى يُختبر في vitest
 // (leaders-app/src/logic.test.js) ويُستورد كما هو في دالة الحافة.
 
-import { countAr, DIM_AR, LEVEL_AR, TIER_AR } from './labels.js';
+import { countAr, DIM_AR, LEVEL_AR, returnSuspended, TIER_AR } from './labels.js';
 import { latinDigits } from './digits.js';
 import { orgCurrentCohort } from './cohort-intake.js';
 import { MASTERY as LAB_MASTERY } from './lab.js';
@@ -1654,7 +1654,8 @@ export function modelStatus(c, models) {
   // «يحتاج تعديلًا» (returned) لا يحبس الرحلة حين يكتمل المتطلب بالتسليم (قرار المالك 2026-11-23): أُعيد ليتحسن، لا ليعود ناقصًا.
   // والبوابة (accept: reviewed، بطاقة المبادرة) لا تكتمل إلا بالاعتماد كما كانت
   const accept = acceptOf(c);
-  const done = accept === 'submitted' ? st === 'submitted' || st === 'reviewed' || st === 'returned' : st === 'reviewed';
+  // H9: المعاد بتعليق الاحتساب (returnSuspended) لا يكمل المتطلب حتى يعيد المشارك تسليمه
+  const done = accept === 'submitted' ? st === 'submitted' || st === 'reviewed' || (st === 'returned' && !returnSuspended(s)) : st === 'reviewed';
   return { type: 'model', done, model_key: c.model_key || null, model_id: s?.model_id || null, title: s?.title || null, status: st, accept };
 }
 

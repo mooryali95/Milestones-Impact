@@ -508,6 +508,8 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   'xp.review': (e, b) => V2.review(e, b),
   // «قرأتها كلها» لمشارك واحد من مشاركي المستشار (advisor.ts reviewBulk)
   'xp.review-bulk': (e, b) => V2.reviewBulk(e, b),
+  // وثيقة المبادرة: اعتماد أو إعادة من مستشار المشارك الفعلي (advisor.ts capstoneReview)
+  'xp.capstone-review': (e, b) => V2.capstoneReview(e, b),
   'xp.respond': (e, b) => E.portalRespond(e, b),
   'xp.rate': (e, b) => E.portalRate(e, b),
   'xp.logout': (_e, _b, sid) => E.portalLogout(sid),
