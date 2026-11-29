@@ -2,9 +2,8 @@ name: Production tour (test accounts, then delete)
 
 # جولة التحقق على الإنتاج (scripts/ops/prod-tour.mjs): حسابات موسومة tour-<run> تمر بالرحلة كاملة عبر الدوال المنشورة،
 # ثم تُحذف كلها في finally ويُتحقق أن لا أثر بقي. يدوي وحده: لا جدول ولا دفع، ومن main وحده.
-# البيئة backup: هي التي تحمل SUPABASE_DB_URL وSUPABASE_SERVICE_ROLE_KEY معًا ومقصورة على main، وبيئة production بلا
-# مراجع فلا يعلنها إلا migrate.yml:apply بعد موافقته (يحرس الاثنين scripts/ops/migrations-safety.test.js).
-# LEADERS_TOKEN_PEPPER يُضاف سرًا في بيئة backup قبل أول جولة. استعمال backup للكتابة قرار ينتظر المالك (أو بيئة prod-tour بمراجع).
+# البيئة prod-tour (تُنشأ في Settings > Environments): مقصورة على main وتحتاج مراجعًا (Required reviewers) لأنها تكتب في الإنتاج.
+# أسرارها المطلوبة: SUPABASE_DB_URL وSUPABASE_SERVICE_ROLE_KEY وLEADERS_TOKEN_PEPPER (يحرس البيئة scripts/ops/migrations-safety.test.js).
 # الأسرار: SUPABASE_DB_URL وSUPABASE_SERVICE_ROLE_KEY، وLEADERS_TOKEN_PEPPER نسخة من سر الدالة نفسه (بدونه لا جلسة للمشارك
 # والمنسق والمقيّم، فتتوقف الجولة قبل أن تنشئ شيئًا). البريد كله على demo.milestone-impact.org الذي لا يرسل إليه leaders-api.
 
@@ -31,7 +30,7 @@ jobs:
   tour:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    environment: backup
+    environment: prod-tour
     steps:
       - name: From main only
         run: '[ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::الجولة على الإنتاج من main وحده"; exit 2; }'
