@@ -206,6 +206,8 @@ export function addDays(day, n) {
   return Number.isFinite(t) ? new Date(t + Math.round(Number(n) || 0) * 864e5).toISOString().slice(0, 10) : null;
 }
 // آخر يوم يُقبل فيه إعادة إرسال الوثيقة المعادة: نهاية الدفعة + المهلة من إعداد البرنامج
+// التاريخ للعرض بالعربية (الصيغة نفسها في capstone.js dateAr)
+export const dayAr = (day) => (dayOf(day) ? new Date(`${dayOf(day)}T00:00:00Z`).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }) : '');
 export const capstoneGraceUntil = (ends, config = null) => (dayOf(ends) ? addDays(ends, finalConfig(config).capstone_grace_days) : null);
 // الحالة: open (لم تنته الدفعة أو لا نهاية معروفة) · scored (مقبولة أو معتمدة) · review (مرسلة لم تُقيَّم: معلّقة بلا مهلة)
 // · grace (معادة وداخل المهلة: معلّقة حتى until) · zero (لم تُرسل أصلًا، أو معادة انقضت مهلتها)
@@ -260,18 +262,20 @@ export function computeFinal(components, config, adjust = {}, ctx = {}) {
     const a = adjust?.components?.[x.key];
     const adjusted = a && Number.isFinite(num(a.value)) ? clamp(Math.round(num(a.value)), 0, 100) : null;
     // الصفر المعلن جزء من الآلي ولو عدّله الخبير، فيبقى الفرق ظاهرًا في الدرجة الآلية
-    let autoZero = x.value == null && ended && cfg.zero_after_end.includes(x.key) && (cfg.weights[x.key] || 0) > 0;
-    // المشروع بحالة وثيقته: المرسلة بلا تقييم معلّقة أبدًا، والمعادة معلّقة حتى انقضاء المهلة، وغير المرسلة صفر
+    // المشروع بحالة وثيقته (يحل محل zero_after_end له): المرسلة بلا تقييم معلّقة أبدًا، والمعادة معلّقة حتى انقضاء المهلة، وغير المرسلة صفر
+    const byDoc = x.key === 'project' && x.status !== undefined;
+    let autoZero = x.value == null && ended && (byDoc || cfg.zero_after_end.includes(x.key)) && (cfg.weights[x.key] || 0) > 0;
     let pending = null, reason = autoZero ? `${x.reason}؛ انتهت الدفعة فيُحسب صفرًا` : x.reason;
-    if (autoZero && x.key === 'project' && x.status !== undefined) {
+    if (autoZero && byDoc) {
+      // بلا يوم نهاية معروف: المرسلة معلّقة (لا صفر أبدًا)، وغيرها صفر كما قبل القاعدة، فلا تُعلَّق المعادة بلا حد
       const st = ctx?.ends ? capstoneEndState(x.status, { ends: ctx.ends, today: ctx.today, config: cfg })
-        : { state: x.status === 'returned' ? 'grace' : x.status && x.status !== 'draft' ? 'review' : 'zero', until: null };
+        : { state: x.status && !['draft', 'returned'].includes(x.status) ? 'review' : 'zero', until: null };
       if (st.state === 'review' || st.state === 'grace') {
         autoZero = false;
-        pending = st;
+        pending = { ...st, until_ar: st.until ? dayAr(st.until) : null };
         reason = st.state === 'review' ? 'سُلّمت المبادرة ولم يقيّمها المستشار بعد، فتبقى معلّقة حتى تُقيَّم ولا تُحسب صفرًا بانتهاء الدفعة'
-          : `أُعيدت المبادرة للتحسين؛ مهلة إعادة إرسالها${st.until ? ` حتى ${st.until}` : ''}، وبعدها تُحسب صفرًا`;
-      } else if (x.status === 'returned') reason = `أُعيدت المبادرة للتحسين وانقضت مهلة إعادة إرسالها (${st.until}) فيُحسب صفرًا`;
+          : `أُعيدت المبادرة للتحسين؛ مهلة إعادة إرسالها حتى ${dayAr(st.until)}، وبعدها تُحسب صفرًا`;
+      } else if (x.status === 'returned') reason = st.until ? `أُعيدت المبادرة للتحسين وانقضت مهلة إعادة إرسالها (${dayAr(st.until)}) فيُحسب صفرًا` : 'أُعيدت المبادرة للتحسين ولم يُعد إرسالها بعد انتهاء الدفعة فيُحسب صفرًا';
     }
     const zeroed = adjusted == null && autoZero;
     const auto = autoZero ? 0 : x.value;

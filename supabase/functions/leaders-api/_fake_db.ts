@@ -20,7 +20,7 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
   const from = (table: string) => {
     const filters: ((r: Row) => boolean)[] = [];
     const orders: [string, boolean][] = [];
-    let single = false, head = false, limit = Infinity, cols = '*', returning = false;
+    let single = false, head = false, limit = Infinity, offset = 0, cols = '*', returning = false;
     let op: { kind: 'select' | 'insert' | 'update' | 'upsert' | 'delete'; value?: any; on?: string; skip?: boolean } = { kind: 'select' };
     const run = () => {
       const rows = tables[table] || (tables[table] = []);
@@ -59,7 +59,7 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
         for (const [c, asc] of orders) { const x = String(a[c] ?? ''), y = String(b[c] ?? ''); if (x !== y) return (x < y ? -1 : 1) * (asc ? 1 : -1); }
         return 0;
       });
-      const out = sorted.slice(0, limit).map(view);
+      const out = sorted.slice(offset, offset + limit).map(view);
       return { data: single ? out[0] ?? null : out, error: null, count: hit.length };
     };
     // قيم in بين علامتي اقتباس (بريد فيه نقطة) تُقرأ بلا العلامتين كما يقرؤها PostgREST
@@ -88,7 +88,7 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
     const q: any = {
       select: (c?: string, o?: any) => { if (op.kind !== 'select') returning = true; else cols = c || '*'; if (o?.head) head = true; return q; },
       order: (c: string, o?: { ascending?: boolean }) => { orders.push([c, o?.ascending !== false]); return q; },
-      limit: (n: number) => { limit = n; return q; }, range: () => q,
+      limit: (n: number) => { limit = n; return q; }, range: (a: number, b: number) => { offset = a; limit = b - a + 1; return q; },
       insert: (v: any) => { op = { kind: 'insert', value: v }; return q; },
       upsert: (v: any, o?: { onConflict?: string; ignoreDuplicates?: boolean }) => { op = { kind: 'upsert', value: v, on: o?.onConflict, skip: !!o?.ignoreDuplicates }; return q; },
       update: (v: any) => { op = { kind: 'update', value: v }; return q; },

@@ -48,17 +48,19 @@ async function levelsOf(participantId: string) {
 
 // حصة مكوّن المشروع (الوثيقة) في النتيجة النهائية بالمئة، من إعداد برنامج دفعة المشارك. تعذّر القراءة: null فلا يُعرض السطر.
 // ومعها آخر يوم لإعادة إرسال الوثيقة المعادة بعد انتهاء الدفعة (capstoneEndState في final.js)، وnull في غير المهلة
+async function endStateOf(p: any, status: string | null) {
+  const { cohort } = await cohortOf(p);
+  const id = (cohort as any)?.program_id || await defaultProgramId();
+  const { data } = await db.from('programs').select('final_eval').eq('id', id).maybeSingle();
+  const cfg = (data as any)?.final_eval;
+  return { cfg, st: capstoneEndState(status, { ends: (cohort as any)?.ends_on || null, config: cfg }) };
+}
 async function projectFinalOf(p: any, status: string | null): Promise<{ weight: number | null; resubmit_until: string | null }> {
   try {
-    const { cohort } = await cohortOf(p);
-    const id = (cohort as any)?.program_id || await defaultProgramId();
-    const { data } = await db.from('programs').select('final_eval').eq('id', id).maybeSingle();
-    const cfg = (data as any)?.final_eval;
-    const st = capstoneEndState(status, { ends: (cohort as any)?.ends_on || null, config: cfg });
+    const { cfg, st } = await endStateOf(p, status);
     return { weight: projectShare(finalConfig(cfg)), resubmit_until: st.state === 'grace' ? st.until : null };
   } catch { return { weight: null, resubmit_until: null }; }
 }
-
 // ── بناء الوثيقة من مصادرها ──
 async function build(p: any) {
   const { levels, approved, since } = await levelsOf(p.id);
@@ -203,12 +205,15 @@ export async function saveSummary(p: any, b: Body) {
   return { success: true };
 }
 
+export const CAPSTONE_CLOSED_AR = 'انتهت دفعتك وانقضت مهلة إرسال الوثيقة، فلا تُرسل الآن. تواصل مع فريق البرنامج';
 export async function submit(p: any) {
   const d = await build(p);
   const status = d.capstone?.status || 'draft';
   const card = cardOf(d);
   const gate = canSubmit({ status, scope: d.scope, initiative: d.initiative, card, sections: d.sections.map((s: any) => ({ ...s.state, title: s.model.title_ar })), readiness: d.readiness, checks: d.checks });
   if (!gate.ok) throw new Fail(gate.reason as string, 400, 'not_ready');
+  // بعد انتهاء الدفعة: غير المرسلة والمعادة المنقضية مهلتها صفر، فلا يُفتح الإرسال ليعلّقها بلا حد (قاعدة المالك 2026-11-29)
+  if ((await endStateOf(p, status)).st.state === 'zero') throw new Fail(CAPSTONE_CLOSED_AR, 409, 'capstone_closed');
   const now = new Date().toISOString();
   must(await db.from('capstones').upsert({
     participant_id: p.id, status: 'submitted', readiness: d.readiness, submitted_at: now, updated_at: now,
@@ -734,10 +739,20 @@ export function endPendingMail(reviewer: string | null, participant: string, lin
     { family: reviewer ? 'capstone' : 'admin', preheader: 'وثيقة مبادرة معلّقة بعد انتهاء الدفعة', footnote: '' });
 }
 export async function endPendingAlerts() {
-  const caps = (must(await db.from('capstones').select('participant_id, participants!inner(*)').eq('status', 'submitted').limit(CAPEND_SCAN_MAX)) as any[]) ?? [];
+  // بالصفحات بترتيب ثابت حتى النهاية، فلا تحجب أول 500 ما بعدها
+  const caps: any[] = [];
+  for (let from = 0; from < CAPEND_SCAN_MAX * 20; from += CAPEND_SCAN_MAX) {
+    const page = (must(await db.from('capstones').select('participant_id, participants!inner(*)').eq('status', 'submitted')
+      .order('submitted_at', { ascending: true }).order('participant_id', { ascending: true }).range(from, from + CAPEND_SCAN_MAX - 1)) as any[]) ?? [];
+    caps.push(...page);
+    if (page.length < CAPEND_SCAN_MAX) break;
+  }
   if (!caps.length) return { sent: 0, skipped: 0 };
-  const ids = caps.map((c) => c.participant_id);
-  const done = new Set(((must(await db.from('audit_log').select('entity_id').eq('action', CAPEND_PENDING_ACTION).in('entity_id', ids)) as any[]) ?? []).map((r) => r.entity_id));
+  const done = new Set<string>();
+  for (let i = 0; i < caps.length; i += 200) {
+    const ids = caps.slice(i, i + 200).map((c) => c.participant_id);
+    for (const r of ((must(await db.from('audit_log').select('entity_id').eq('action', CAPEND_PENDING_ACTION).in('entity_id', ids)) as any[]) ?? [])) done.add(r.entity_id);
+  }
   const { advisorOf } = await import('./advisor.ts');
   const { SITES } = await import('../_shared/sites.js');
   const { firstName } = await import('./hall.js');

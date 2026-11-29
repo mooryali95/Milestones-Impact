@@ -49,3 +49,15 @@ Deno.test('الحساب على الخادم: المرسلة معلّقة وال�
   const r = computeFinal(comps, {}, {}, { ended: true, ends, today: '2027-01-01' });
   assertEquals([r.project_pending?.state, r.suggested, r.components.find((x: any) => x.key === 'project')?.zeroed], ['review', null, false]);
 });
+
+
+Deno.test('التنبيه يقرأ بالصفحات: أكثر من 500 مرسلة لا تحجب ما بعدها', async () => {
+  const t = world(addDays(todayUtc(), -1));
+  for (let i = 0; i < 520; i++) {
+    const id = U(930000 + i);
+    t.participants.push({ id, full_name: 'قائد', email: `${i}@example.sa`, is_demo: false, is_test: false, status: 'enrolled' });
+    t.capstones.push({ id, participant_id: id, status: 'submitted', submitted_at: `2026-01-01T00:00:${String(i % 60).padStart(2, '0')}Z` });
+  }
+  const r = await withNet(() => X.endPendingAlerts());
+  assertEquals(r.sent, 521);
+});

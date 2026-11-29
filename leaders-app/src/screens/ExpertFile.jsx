@@ -111,7 +111,7 @@ function FinalEval({ pid, f, advisor, reload }) {
       <div className="row between">
         <h3>التقييم الختامي <small className="muted">· {f.program?.name}</small></h3>
         <span className="row"><span className={`chip ${status === 'approved' ? 'ok' : status === 'pending' ? 'warn' : status === 'returned' ? 'bad' : ''}`}>{FINAL_STATUS_AR[status]}</span>
-          {live.project_pending ? <span className="chip warn" title={live.project_pending.reason}>معلّقة: وثيقة المبادرة {live.project_pending.state === 'review' ? 'بانتظار تقييمك' : `في مهلة إعادة الإرسال${live.project_pending.until ? ` حتى ${live.project_pending.until}` : ''}`}</span>
+          {live.project_pending ? <span className="chip warn" title={live.project_pending.reason}>معلّقة: وثيقة المبادرة {live.project_pending.state === 'review' ? 'بانتظار تقييمك' : `في مهلة إعادة الإرسال${live.project_pending.until_ar ? ` حتى ${live.project_pending.until_ar}` : ''}`}</span>
             : <b className="kt-big">{live.score != null ? `${live.score}٪` : '—'}</b>}
           {live.decision && <span className={`chip ${DEC_CHIP[live.decision]}`}>{FINAL_DECISION_AR[live.decision]}</span>}
           {live.large_adjust && <span className="chip warn">تعديل كبير: توقيعان</span>}

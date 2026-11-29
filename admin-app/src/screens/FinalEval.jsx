@@ -66,7 +66,7 @@ export function FinalEvalCard({ participantId, canWrite }) {
         <h3>التقييم الختامي <small className="la-muted">· {d.program.name}</small></h3>
         <span className="la-row">
           <span className={`la-chip ${status === 'approved' ? 'ok' : status === 'pending' ? 'warn' : status === 'returned' ? 'bad' : ''}`}>{FINAL_STATUS_AR[status]}</span>
-          {live.project_pending ? <span className="la-chip warn" data-testid="final-pending" title={live.project_pending.reason}>معلّقة: وثيقة المبادرة {live.project_pending.state === 'review' ? 'بانتظار تقييم المستشار' : `في مهلة إعادة الإرسال${live.project_pending.until ? ` حتى ${live.project_pending.until}` : ''}`}</span>
+          {live.project_pending ? <span className="la-chip warn" data-testid="final-pending" title={live.project_pending.reason}>معلّقة: وثيقة المبادرة {live.project_pending.state === 'review' ? 'بانتظار تقييم المستشار' : `في مهلة إعادة الإرسال${live.project_pending.until_ar ? ` حتى ${live.project_pending.until_ar}` : ''}`}</span>
             : <b className="la-big">{live.score != null ? `${live.score}٪` : '—'}</b>}
           {live.decision && <span className={`la-chip ${DEC_CHIP[live.decision]}`}>{FINAL_DECISION_AR[live.decision]}</span>}
           {live.large_adjust && <span className="la-chip warn" title="فرق الدرجة عن الآلية يتجاوز الحد؛ يحتاج توقيعين">تعديل كبير</span>}

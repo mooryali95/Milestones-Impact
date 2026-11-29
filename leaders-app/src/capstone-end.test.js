@@ -85,6 +85,29 @@ describe('النتيجة الختامية بحالة الوثيقة', () => {
   });
 });
 
+describe('ثغرات المراجعة', () => {
+  it('القاعدة لا تتبع zero_after_end: المعادة بعد المهلة صفر ولو أُزيل المشروع من القائمة', () => {
+    const cfg = { zero_after_end: ['post'] };
+    expect(computeFinal(src({ status: 'returned' }), cfg, {}, at('2026-12-16')).zeroed).toEqual(['المشروع (وثيقة المبادرة بمعيارها)']);
+    expect(computeFinal(src({ status: 'submitted' }), cfg, {}, at('2027-01-01')).project_pending).toMatchObject({ state: 'review' });
+  });
+  it('بلا يوم نهاية والدفعة منتهية: المعادة صفر لا معلّقة بلا حد، والمرسلة معلّقة', () => {
+    const ended = { ended: true };
+    expect(computeFinal(src({ status: 'returned' }), {}, {}, ended)).toMatchObject({ project_pending: null, zeroed: ['المشروع (وثيقة المبادرة بمعيارها)'] });
+    expect(computeFinal(src({ status: 'submitted' }), {}, {}, ended).project_pending).toMatchObject({ state: 'review' });
+  });
+  it('تاريخ المهلة بالعربية للإدارة والخبير', () => {
+    const r = computeFinal(src({ status: 'returned' }), {}, {}, at('2026-12-10'));
+    expect(r.project_pending.until_ar).toMatch(/ديسمبر 2026/);
+    expect(r.project_pending.reason).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+  it('الإرسال يُغلق بعد النهاية لغير المرسلة والمعادة المنقضية مهلتها، والتنبيه بالصفحات', () => {
+    const c = api('capstone.ts');
+    expect(c).toMatch(/st\.state === 'zero'\) throw new Fail\(CAPSTONE_CLOSED_AR, 409, 'capstone_closed'\)/);
+    expect(c).toMatch(/\.order\('submitted_at'[^)]*\)\.order\('participant_id'[^)]*\)\.range\(/);
+  });
+});
+
 describe('ربط الخادم والواجهات', () => {
   it('السياق يحمل يوم النهاية واليوم، والرفع يُمنع والوثيقة معلّقة', () => {
     const f = api('final.ts');
