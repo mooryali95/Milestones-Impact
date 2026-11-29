@@ -465,7 +465,8 @@ describe('إلغاء تجميد SSPDF (قرار المالك 2026-11-29 «فصل
     await db.exec(`create role anon; create role authenticated; create schema leaders; create table leaders.schema_migrations (name text primary key);`);
     await db.exec(SQL);   // بلا مخطط sspdf
     await db.exec(`create schema sspdf; create table sspdf.projects (id serial, email text); alter table sspdf.projects enable row level security;
-      create function sspdf.bootstrap_admin(p int) returns void language sql as 'select';`);
+      create function sspdf.bootstrap_admin(p int) returns void language sql as 'select';
+      create function sspdf.helper() returns void language sql as 'select';`);
     await db.exec(FREEZE);
     await db.exec(SQL);
     await db.exec(SQL);
@@ -478,9 +479,23 @@ describe('إلغاء تجميد SSPDF (قرار المالك 2026-11-29 «فصل
       has_table_privilege('authenticated', 'sspdf.later', 'select') d,
       has_schema_privilege('anon', 'sspdf', 'usage') a, has_table_privilege('anon', 'sspdf.projects', 'select') at,
       has_function_privilege('anon', 'sspdf.bootstrap_admin(int)', 'execute') af,
+      has_function_privilege('authenticated', 'sspdf.helper()', 'execute') h,
       (select relrowsecurity from pg_class where oid = 'sspdf.projects'::regclass) rls,
       (select count(*)::int from leaders.schema_migrations) n`);
-    expect(r).toEqual({ s: true, t: true, tr: false, q: true, f: true, d: true, a: false, at: false, af: false, rls: true, n: 2 });
+    expect(r).toEqual({ s: true, t: true, tr: false, q: true, f: true, d: true, a: false, at: false, af: false, h: false, rls: true, n: 2 });
+  });
+  for (const [name, ddl] of [
+    ['جدول بلا RLS', 'create table sspdf.open (id int);'],
+    ['عرض بلا security_invoker', 'create view sspdf.v as select 1 x;'],
+    ['عرض مادي', 'create materialized view sspdf.m as select 1 x;'],
+  ]) it(`يفشل قبل أي منح عند ${name}`, async () => {
+    const db = new PGlite();
+    await db.exec(`create role anon; create role authenticated; create schema leaders; create table leaders.schema_migrations (name text primary key);
+      create schema sspdf; ${ddl}`);
+    await db.exec(FREEZE);
+    await expect(db.exec(SQL)).rejects.toThrow(/sspdf\./);
+    const { rows: [r] } = await db.query(`select has_schema_privilege('authenticated', 'sspdf', 'usage') s`);
+    expect(r.s).toBe(false);
   });
   it('FROZEN.md يذكر الإلغاء والخطة بلا مسار محلي', () => {
     const f = read('SSPDF/FROZEN.md');
