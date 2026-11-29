@@ -46,7 +46,7 @@ for (const [width, height] of [[1280, 800], [390, 844]]) {
       await expect(a).toHaveAttribute('href', href);
       await expect(a).toHaveAttribute('target', '_blank');
       await expect(a).toHaveAttribute('rel', 'noopener noreferrer');
-      expect(await a.locator('img').evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+      await expect.poll(() => a.locator('img').evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
     }
     expect(await axe(page)).toEqual([]);
   });
