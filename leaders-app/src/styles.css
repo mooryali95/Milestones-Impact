@@ -2221,3 +2221,11 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .msgs-pref input[type="checkbox"] { width: 22px; height: 22px; flex: none; }
 /* حتى الحاسب: الأيقونة والعدّاد وحدهما (الاسم في aria-label) كاسم المشارك في .who، فلا يدفع زر الخروج خارج الترويسة على الآيباد الرأسي */
 @media (max-width: 1023px) { .msgs-label { display: none; } .msgs-btn { padding: 0 8px; min-width: 44px; justify-content: center; } }
+/* مفتاح «الإرشاد» و«المرجع المنهجي» (تكييف العرض بالمستوى، guide.js guidanceView). المقاسات من رموز الورقة القائمة */
+.gd-switch { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--ws-sp) / 2); color: var(--slate); }
+.gd-switch button { min-height: 44px; padding: 0 var(--ws-sp); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+.gd-switch button[aria-checked="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.wsheet :is(.gd-switch, .gd-why, .gd-ref, .gd-steps) { margin: 0; padding: var(--ws-sp) var(--ws-pad) 0; }
+.gd-steps h4 { margin: 0; color: var(--accent); }
+.gd-steps ol { margin: 0; padding-inline-start: var(--ws-pad); }
+.as-ask.as-ask-icon { justify-content: center; font-weight: 700; }

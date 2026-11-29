@@ -5,7 +5,7 @@
 // أثر المثال المحلول وانعكاس الخبرة: ما يعين المبتدئ يثقل على الخبير، فالعون نفسه يُعرض بثلاث صور:
 //   التأسيسي: المطلوب والخطأ الشائع ومثال من قطاعه، مفتوحة بجانب الحقل
 //   المتوسط: «كيف أكتبه؟» مطويًا، وفيه المثال وسؤال يرفع الجودة
-//   المتقدم: «سؤال الخبير» مطويًا: تحدٍّ لا شرح، والمثال الكامل عند الطلب فقط
+//   المتقدم: «سؤال الخبير» مطويًا: تحدٍّ لا شرح، والمثال عند الطلب في الطيّة نفسها (قرار المالك 2026-11-29)
 // المحتوى في المستودع (supabase/content/initiative-guide)، غير مُقاس، يراجعه خبير المحتوى.
 import FIELDS from '../../supabase/content/initiative-guide/v1/fields.json';
 import { BEGINNER_EXAMPLE, EXAMPLES } from '../../supabase/content/initiative-guide/v1/examples.js';
@@ -70,13 +70,43 @@ export function guideFor(modelKey, fieldKey, level, sectorText = null, examples 
   const g = FIELDS[modelKey]?.[fieldKey];
   if (!g || typeof g !== 'object') return null;
   const mode = GUIDE_MODES[level] || 'collapsed';
-  // المتقدم لا يُعرض له المثال بجانب الحقل: يُثقل عليه (انعكاس الخبرة)، والوثيقة الكاملة متاحة له في صفحة المبادرة.
-  // وما حجبه المالك (examples.field أو قطاع بعينه) لا يُعرض
-  const example = mode === 'expert' || examples?.field === false ? null : exampleFor(modelKey, fieldKey, sectorText, examples?.sectors ?? null, examples?.context ?? null);
+  // المثال لكل المستويات داخل طيّة مطوية تُفتح بطلب (المتقدم يطلبه ولا يُفرض عليه). وما حجبه المالك (examples.field أو قطاع بعينه) لا يُعرض
+  const example = examples?.field === false ? null : exampleFor(modelKey, fieldKey, sectorText, examples?.sectors ?? null, examples?.context ?? null);
   // التأسيسي يرى المثال التطوعي المحلول بأعمدته (BEGINNER_EXAMPLE) خلف «أرني مثالًا»، وإلا مثال قطاعه
   const volunteer = mode === 'open' && examples?.field !== false ? beginnerExample(modelKey, fieldKey) : null;
   // المعنى للتأسيسي بأعمدته وحدها (meaning_beginner) حين يذكر المعنى العام أعمدة مخفية عنه
   return { mode, meaning: (mode === 'open' && g.meaning_beginner) || g.meaning, mistake: g.mistake, challenge: g.challenge, example, volunteer, context: contextNote(modelKey, fieldKey, examples?.context) };
+}
+
+// ── تكييف العرض بالمستوى وتفضيل «الإرشاد» (تصور الإرشاد، الخيار ب، المرحلتان 1 و2) ──
+// المحتوى في مصدره لا يتغير (fields.json وحقول النموذج)، والذي يتغير صورة عرضه:
+//   المتقدم: «متى تستخدمه» والخطوات والمصدر مطوية في سطر «المرجع المنهجي»، ومساعد الحقل أيقونة صغيرة
+//   المتوسط: «متى تستخدمه» ظاهر، والخطوات والمصدر مطوية
+//   التأسيسي: كل ذلك ظاهر، وسطر إرشاد واحد تحت السؤال (guideLine)
+export const GUIDANCE_PREFS = Object.freeze(['auto', 'brief', 'full']);
+export const GUIDANCE_AR = Object.freeze({ auto: 'تلقائي', brief: 'مختصر', full: 'كامل' });
+const RANK = { beginner: 0, intermediate: 1, advanced: 2 };
+/**
+ * صورة العرض من مستوى المشارك في بُعد الفصل وتفضيله وأعلى مستوياته في الأبعاد
+ * byDimension: الصورة تأسيسية بسبب البُعد وحده (المشارك أعلى منه في بُعد آخر)، فيُفسَّر له ذلك مرة
+ */
+export function guidanceView(level, pref = 'auto', topLevel = null) {
+  const lv = level in RANK ? level : 'intermediate';
+  const tier = pref === 'brief' ? 'advanced' : pref === 'full' ? 'beginner' : lv;
+  return { tier, whenOpen: tier !== 'advanced', methodFold: tier === 'advanced', stepsOpen: tier === 'beginner', askIcon: tier === 'advanced',
+    byDimension: (pref || 'auto') === 'auto' && lv === 'beginner' && (RANK[topLevel] ?? 0) > 0 };
+}
+// التفضيل على الجهاز أولًا (المرحلة 2). التخزين قد يُحجب أو يُرمى، فكل قراءة وكتابة في try
+const PREF_KEY = 'mi_leaders_guidance', SEEN_KEY = 'mi_leaders_guidance_why';
+export function readGuidancePref() {
+  try { const v = localStorage.getItem(PREF_KEY); return GUIDANCE_PREFS.includes(v) ? v : 'auto'; } catch { return 'auto'; }
+}
+export function writeGuidancePref(v) {
+  try { if (GUIDANCE_PREFS.includes(v)) localStorage.setItem(PREF_KEY, v); } catch { /* التفضيل للجلسة وحدها */ }
+}
+/** سطر التفسير يظهر مرة واحدة: أول نداء يعيد true ويسجل الرؤية */
+export function takeWhyOnce() {
+  try { if (localStorage.getItem(SEEN_KEY)) return false; localStorage.setItem(SEEN_KEY, '1'); return true; } catch { return true; }
 }
 
 /** حقل المثال التطوعي للتأسيسي: { value, sector_title } أو null */

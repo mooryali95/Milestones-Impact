@@ -80,7 +80,7 @@ for (const width of [390, 1280]) {
         const labels = await page.locator('.mtable').first().locator('tbody tr').first().locator('td[data-label]').evaluateAll((ts) => ts.map((t) => t.dataset.label));
         expect(labels).toEqual(heads);
         // الطيّة مسماة بعنوان الحقل، ومحتواها مخفي حتى يُطلب
-        const g = page.locator('details.mf-guide').first();
+        const g = page.locator('.mf details.mf-guide').first();
         if (await g.count()) {
           expect(await g.locator('summary').textContent()).toContain(f0.label);
           await expect(g.getByText('تجنّب:')).toBeHidden();

@@ -71,7 +71,7 @@ describe('العون يتلاشى بالمستوى', () => {
   });
   it('الخادم يرسل مستوى المشارك في بُعد النموذج من مصدر حقوله نفسه', () => {
     const p = readFileSync(resolve(root, 'supabase/functions/leaders-api/participant.ts'), 'utf8');
-    expect(p).toContain('return { ...beginnerTitle(m, levels[m.dimension]), level: levels[m.dimension] || null, fields: fieldsFor(m.fields, levels[m.dimension]');
+    expect(p).toContain('return { ...beginnerTitle(m, levels[m.dimension]), level: levels[m.dimension] || null, top_level: topLevel(levels), fields: fieldsFor(m.fields, levels[m.dimension]');
   });
 });
 
@@ -145,12 +145,13 @@ describe('قطاع المشارك يختار المثال', () => {
     expect(sectorOf(null).key).toBe('gov');
     expect(examplesFor('صحي').map((x) => x.sector)).toEqual(['health', 'gov', 'startup']);
   });
-  it('مثال الحقل من قطاعه، والمتقدم لا يُعرض له المثال بجانب الحقل', () => {
+  it('مثال الحقل من قطاعه، والمتقدم يجده عند الطلب', () => {
     expect(exampleFor('options-analysis', 'recommendation', 'صحي').sector_title).toBe('الصحة');
     expect(exampleFor('options-analysis', 'recommendation', 'حكومي').sector_title).toBe('الخدمات الحكومية');
     expect(exampleFor('initiative-charter', 'sponsor_email', 'حكومي')).toBeNull();
     expect(guideFor('cost-plan', 'items', 'beginner', 'صحي').example.columns[0]).toBe('رمز الحزمة');
-    expect(guideFor('cost-plan', 'items', 'advanced', 'صحي').example).toBeNull();
+    expect(guideFor('cost-plan', 'items', 'advanced', 'صحي').example.columns[0]).toBe('رمز الحزمة');
+    expect(guideFor('cost-plan', 'items', 'advanced', 'صحي', { field: false }).example).toBeNull();
   });
 });
 

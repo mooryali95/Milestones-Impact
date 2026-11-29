@@ -1445,8 +1445,12 @@ async function myModel(p: any, id: unknown) {
   // الحقول كما تخص المشارك: بمستواه في بُعد النموذج ونطاق عمله
   const priority = await participantPriority(p.id, levels);
   // level: مستوى المشارك في بُعد النموذج، يحدد صورة دليل الحقل في الواجهة (leaders-app/src/guide.js)
-  return { ...beginnerTitle(m, levels[m.dimension]), level: levels[m.dimension] || null, fields: fieldsFor(m.fields, levels[m.dimension], p.work_scope, m.dimension === priority, (sub as any)?.answers || null, keptModel(m, levels), since) };
+  return { ...beginnerTitle(m, levels[m.dimension]), level: levels[m.dimension] || null, top_level: topLevel(levels), fields: fieldsFor(m.fields, levels[m.dimension], p.work_scope, m.dimension === priority, (sub as any)?.answers || null, keptModel(m, levels), since) };
 }
+
+// أعلى مستويات المشارك في الأبعاد: به تعرف الواجهة أن الصورة التأسيسية بسبب البُعد وحده فتفسّرها (guide.js guidanceView)
+const LEVEL_RANK: Record<string, number> = { beginner: 0, intermediate: 1, advanced: 2 };
+export const topLevel = (levels: Record<string, string>) => Object.values(levels || {}).reduce<string | null>((a, l) => (l in LEVEL_RANK && (a == null || LEVEL_RANK[l] > LEVEL_RANK[a]) ? l : a), null);
 
 // اسم المبادرة من مصدره الوحيد: بطاقة المبادرة في مكتبة النماذج
 export async function initiativeFor(participantId: string) {

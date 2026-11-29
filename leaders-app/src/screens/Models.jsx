@@ -4,11 +4,11 @@ import { flushSync } from 'react-dom';
 // ════════════════════════════════════════════════════════════════
 // كل نموذج أداة عمل يملؤها المشارك على مشروعه الحقيقي: مسودة تُحفظ،
 // ثم تسليم يمنح نقاط النموذج مرة واحدة، ثم تقييم المستشار وملاحظاته.
-import React, { Fragment, useEffect, useId, useState } from 'react';
+import React, { Fragment, useEffect, useId, useMemo, useState } from 'react';
 import { call } from '../api.js';
 import { ErrorBox, isoLtr } from '../ui.jsx';
 import { useUnsavedGuard } from '../unsaved.js';
-import { canStart, guideFor, nearExample, starterFor, untouchedStarters } from '../guide.js';
+import { canStart, GUIDANCE_AR, GUIDANCE_PREFS, guidanceView, guideFor, nearExample, readGuidancePref, starterFor, takeWhyOnce, untouchedStarters, writeGuidancePref } from '../guide.js';
 import AskExpert from './AskExpert.jsx';
 import { FieldAsk, GateLine } from './Assistant.jsx';
 import { fieldFilled, isEmail, latinDigits, POINTS, RANKS, viewTable } from '../../../supabase/functions/leaders-api/logic.js';
@@ -287,7 +287,7 @@ function ContextNote({ c }) {
 }
 
 // دليل الحقل بمستوى المشارك (guide.js): المعنى سطر الإرشاد الوحيد تحت السؤال (guideLine)، والباقي طيّة واحدة «مثال وأخطاء شائعة»
-// مطوية حتى تُطلب: المثال المحلول أولًا، ثم «تجنّب»، ثم سؤال التحدي والسياق. المتقدم بلا مثال (guideFor)
+// مطوية حتى تُطلب: المثال المحلول أولًا، ثم «تجنّب»، ثم سؤال التحدي والسياق. والمتقدم يجد المثال فيها عند الطلب
 function FieldGuide({ g, f = null }) {
   if (!g) return null;
   const hasEx = !!(g.volunteer || g.example);
@@ -302,6 +302,28 @@ function FieldGuide({ g, f = null }) {
       <ContextNote c={g.context} />
     </details>
   );
+}
+
+// مفتاح «الإرشاد»: تلقائي (بالمستوى) أو مختصر أو كامل، يُحفظ على الجهاز (guide.js)
+function GuidanceSwitch({ pref, onChange }) {
+  return (
+    <div className="gd-switch" role="radiogroup" aria-label="الإرشاد">
+      <span aria-hidden="true">الإرشاد:</span>
+      {GUIDANCE_PREFS.map((k) => <button key={k} type="button" role="radio" aria-checked={pref === k} onClick={() => onChange(k)}>{GUIDANCE_AR[k]}</button>)}
+    </div>
+  );
+}
+// «متى تستخدمه» والخطوات والمصدر بصورة المستوى (guidanceView): ظاهرة، أو الخطوات مطوية، أو كلها في «المرجع المنهجي»
+function MethodRef({ m, v, withSteps, withWhen = true }) {
+  const steps = withSteps && (m.steps_ar || m.source_ar) ? (
+    <>{m.steps_ar && <><h4>الخطوات</h4><ol>{m.steps_ar.split('\n').filter(Boolean).map((x, i) => <li key={i}>{x}</li>)}</ol></>}
+      {m.source_ar && <p className="model-src">{m.source_ar}</p>}</>
+  ) : null;
+  const when = withWhen && m.when_ar ? <p className="ws-when"><b>متى تستخدمه:</b> {m.when_ar}</p> : null;
+  if (!when && !steps) return null;
+  if (v.methodFold) return <details className="mf-guide gd-ref" data-testid="method-ref"><summary>المرجع المنهجي</summary>{when}{steps}</details>;
+  return <>{when}{steps && (v.stepsOpen ? <div className="gd-steps" data-testid="method-steps">{steps}</div>
+    : <details className="mf-guide gd-steps" data-testid="method-steps"><summary>الخطوات والمصدر</summary>{steps}</details>)}</>;
 }
 
 // nav: شريط التنقل بين فصول وثيقة المبادرة حين يُفتح النموذج فصلًا منها (InitiativeMap.jsx)
@@ -324,6 +346,14 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   // بعد محاولة الإنهاء تُعلَّم الحقول المطلوبة الناقصة (aria-invalid)
   const [tried, setTried] = useState(false);
   const uid = useId();
+  const [pref, setPrefState] = useState(readGuidancePref);
+  const setPref = (k) => { setPrefState(k); writeGuidancePref(k); };
+  // «نعرض إرشادًا أكثر هنا…» مرة واحدة حين تكون الصورة تأسيسية بسبب البُعد وحده
+  const [why, setWhy] = useState(false);
+  useEffect(() => {
+    const md = d?.model;
+    if (md && guidanceView(md.level, readGuidancePref(), md.top_level).byDimension) setWhy(takeWhyOnce());
+  }, [d?.model?.id]);
 
   useEffect(() => {
     call('models.get', { id }).then((r) => {
@@ -411,6 +441,9 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   };
   // داخل فصول الوثيقة لا عمود جانبي: الورقة بالعرض كاملًا كوضع التركيز، والإرشاد في الورقة نفسها
   const side = !chapter && !nav;
+  const gv = guidanceView(m.level, pref, m.top_level);
+  // المتقدم يعود له العمود للحقول: لا جانب إن لم يبق فيه إلا ما طُوي في «المرجع المنهجي»
+  const aside = side && (((m.steps_ar || m.source_ar) && !gv.methodFold) || (s && s.status !== 'draft' && !living));
 
   const view = (
     <div className={`model${focus ? ' focus' : ''}`}>
@@ -448,15 +481,17 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
         <span className="model-pts"><b>{m.points}</b>نقطة</span>
       </header>
 
-      <div className={`model-grid${side ? '' : ' solo'}`}>
+      <div className={`model-grid${aside ? '' : ' solo'}`}>
         <form className="model-form wsheet" onSubmit={(e) => { e.preventDefault(); save(true); }}>
           <header className="ws-head">
             <img src={logoDark} alt="Milestone Impact" />
             <div><span>ورقة عمل · {codeOf(m)}</span><b>{m.title_ar}</b></div>
             <dl><dt>القائد</dt><dd>{name}</dd><dt>التاريخ</dt><dd>{new Date().toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' })}</dd></dl>
           </header>
-          {/* «دليل الاستخدام» سطر واحد في رأس الورقة، والخطوات والمصدر في الجانب خارج الفصول */}
-          {m.when_ar && <p className="ws-when"><b>متى تستخدمه:</b> {m.when_ar}</p>}
+          {/* «دليل الاستخدام» بصورة المستوى (guidanceView): «متى تستخدمه» في رأس الورقة والخطوات في الجانب، أو كلها في «المرجع المنهجي» */}
+          {!locked && <GuidanceSwitch pref={pref} onChange={(k) => { setPref(k); setWhy(false); }} />}
+          {!locked && why && gv.byDimension && <p className="small muted gd-why" role="note" data-testid="guidance-why">نعرض إرشادًا أكثر هنا لأن هذا البعد جديد عليك <button type="button" className="link small" onClick={() => { setPref('brief'); setWhy(false); }}>أقل</button></p>}
+          <MethodRef m={m} v={gv} withSteps={!side || gv.methodFold} />
           {!locked && <GateLine />}
           {/* نطاق العمل عند بدء البطاقة (متابعة التخفيف): يُحفظ بإجراء الملف القائم، وحارس التقديم في canSubmit باقٍ */}
           {m.key === 'initiative-charter' && !d.work_scope && !locked && (
@@ -491,7 +526,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
                 <label id={`${fid}-l`} htmlFor={single ? fid : undefined}><span className="mf-n" aria-hidden="true">{ok ? '✓' : i + 1}</span><span><b><Annotated text={f.label} />{f.required === false && <small className="mf-opt"> (اختياري)</small>}{chapter?.newFields?.includes(f.key) && <span className="chip gold sp-new"> جديد في مستواك</span>}<span className="sr-only">{ok ? '، مكتمل' : review ? '، يُراجع' : '، فارغ'}</span></b>{line && <small id={`${fid}-d`} className="mf-line">{isoLtr(line)}</small>}</span></label>
                 {!locked && <FieldGuide f={f} g={g} />}
                 {/* داخل المبادرة وحدها (AssistantContext): المساعد نفسه بسياق اسم الحقل، والمسودة لا تُرسل */}
-                {!locked && <FieldAsk chapter={m.title_ar} field={f.label} />}
+                {!locked && <FieldAsk chapter={m.title_ar} field={f.label} compact={gv.askIcon} />}
                 <Field f={f} modelKey={m.key} level={m.level} id={single ? fid : undefined} labelId={`${fid}-l`} describedBy={line ? `${fid}-d` : undefined}
                   required={f.required !== false} invalid={tried && !full} locked={locked} value={answers[f.key]} onChange={(v) => set(f.key, v)} initiative={initiative} objective={d.objective} imp={d.imports?.[f.key]} />
                 {/* المثال للتعلم لا للنقل: تنبيه لا يمنع، ويراه المستشار في مراجعة الوثيقة أيضًا (example-check.js) */}
@@ -562,13 +597,12 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           </div>
         </form>
         {/* الجانب بعد الورقة في DOM (الورقة أولًا على الهاتف): الخطوات والمصدر وحالة التقديم، خارج الفصول وحدها */}
-        {side && (
+        {aside && (
           <aside className="model-guide">
-            {(m.steps_ar || m.source_ar) && (
+            {(m.steps_ar || m.source_ar) && !gv.methodFold && (
               <section>
                 <span className="mg-cap">دليل الاستخدام</span>
-                {m.steps_ar && <><h4>الخطوات</h4><ol>{m.steps_ar.split('\n').filter(Boolean).map((x, i) => <li key={i}>{x}</li>)}</ol></>}
-                {m.source_ar && <p className="model-src">{m.source_ar}</p>}
+                <MethodRef m={m} v={gv} withSteps withWhen={false} />
               </section>
             )}
             {s && s.status !== 'draft' && !living && (

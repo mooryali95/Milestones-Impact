@@ -68,12 +68,13 @@ test('المتوسط: الطيّة مطوية، وتفتح «تجنّب» وسؤ
   await expect(page.getByText('ارفع جودته:').first()).toBeVisible();
 });
 
-test('المتقدم: تحدٍّ لا شرح، وبلا مثال', async ({ page }) => {
+test('المتقدم: تحدٍّ لا شرح، والمثال مطوي يُطلب (قرار المالك 2026-11-29)', async ({ page }) => {
   await open(page, 'advanced', { width: 390, height: 844 });
+  await expect(page.getByText('مثال من الصحة:').first()).toBeHidden();
   await page.locator('details.mf-guide summary', { hasText: 'أخطاء شائعة' }).first().click();
   await expect(page.getByText('اختبر جوابك:').first()).toBeVisible();
   await expect(page.getByText('المطلوب:')).toHaveCount(0);
-  await expect(page.getByText('مثال من الصحة:')).toHaveCount(0);
+  await expect(page.getByText('مثال من الصحة:').first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
 
