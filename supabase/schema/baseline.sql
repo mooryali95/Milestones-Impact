@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261130080000_leaders_cohort_focus
+-- as-of migration: 20261130090000_leaders_public_profiles
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -16,6 +16,8 @@ create sequence if not exists leaders.consent_events_id_seq as bigint;
 create sequence if not exists leaders.content_patches_id_seq as bigint;
 
 create sequence if not exists leaders.mail_events_id_seq as bigint;
+
+create sequence if not exists leaders.public_profile_checks_id_seq as bigint;
 
 create sequence if not exists public.admin_audit_log_id_seq as bigint;
 
@@ -654,7 +656,7 @@ create table if not exists leaders.consent_events (
   kind text not null,
   version text not null,
   text_digest text,
-  constraint consent_events_kind_check CHECK ((kind = ANY (ARRAY['accept'::text, 'renew'::text, 'org_share_on'::text, 'org_share_off'::text]))),
+  constraint consent_events_kind_check CHECK ((kind = ANY (ARRAY['accept'::text, 'renew'::text, 'org_share_on'::text, 'org_share_off'::text, 'public_on'::text, 'public_off'::text]))),
   constraint consent_events_subject_check CHECK ((subject = ANY (ARRAY['participant'::text, 'coordinator'::text, 'expert'::text, 'rater'::text, 'sponsor'::text]))),
   constraint consent_events_subject_id_check CHECK ((char_length(subject_id) <= 64)),
   constraint consent_events_text_digest_check CHECK ((text_digest ~ '^[0-9a-f]{64}$'::text)),
@@ -2151,6 +2153,35 @@ create table if not exists leaders.programs (
   constraint programs_pkey PRIMARY KEY (id)
 );
 
+create table if not exists leaders.public_profile_checks (
+  id bigint default nextval('leaders.public_profile_checks_id_seq'::regclass) not null,
+  ip_hash text,
+  found boolean default false not null,
+  created_at timestamp with time zone default now() not null,
+  constraint public_profile_checks_pkey PRIMARY KEY (id)
+);
+
+create table if not exists leaders.public_profiles (
+  participant_id uuid not null,
+  slug text not null,
+  enabled boolean default false not null,
+  fields jsonb default '{}'::jsonb not null,
+  indexable boolean default false not null,
+  enabled_at timestamp with time zone,
+  disabled_at timestamp with time zone,
+  hidden_at timestamp with time zone,
+  hidden_by text,
+  hidden_reason text,
+  reviewed_at timestamp with time zone,
+  reviewed_by text,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  constraint public_profiles_hidden_reason_check CHECK (((hidden_reason IS NULL) OR (char_length(hidden_reason) <= 500))),
+  constraint public_profiles_slug_check CHECK ((slug ~ '^[a-z0-9]{16}$'::text)),
+  constraint public_profiles_pkey PRIMARY KEY (participant_id),
+  constraint public_profiles_slug_key UNIQUE (slug)
+);
+
 create table if not exists leaders.questions (
   id uuid default gen_random_uuid() not null,
   instrument_id uuid not null,
@@ -3456,6 +3487,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.public_profiles add constraint public_profiles_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.questions add constraint questions_dimension_fkey FOREIGN KEY (dimension) REFERENCES leaders.dimensions(key);
 exception when duplicate_object then null; end $$;
 
@@ -3984,6 +4019,8 @@ CREATE INDEX IF NOT EXISTS program_milestones_program_idx ON leaders.program_mil
 
 CREATE UNIQUE INDEX IF NOT EXISTS programs_one_default ON leaders.programs USING btree ((true)) WHERE is_default;
 
+CREATE INDEX IF NOT EXISTS public_profile_checks_ip ON leaders.public_profile_checks USING btree (ip_hash, created_at);
+
 CREATE INDEX IF NOT EXISTS questions_instrument_core_idx ON leaders.questions USING btree (instrument_id, core);
 
 CREATE INDEX IF NOT EXISTS questions_instrument_idx ON leaders.questions USING btree (instrument_id, dimension, sort);
@@ -4321,6 +4358,10 @@ alter table leaders.program_milestones enable row level security;
 alter table leaders.program_versions enable row level security;
 
 alter table leaders.programs enable row level security;
+
+alter table leaders.public_profile_checks enable row level security;
+
+alter table leaders.public_profiles enable row level security;
 
 alter table leaders.questions enable row level security;
 

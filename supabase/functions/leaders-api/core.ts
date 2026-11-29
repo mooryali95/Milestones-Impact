@@ -205,7 +205,7 @@ export async function auditMany(rows: AuditRow[]) {
 // تعذّر كتابته يرمي، فيفشل الطلب قبل أثره في السجل ولا تُعد الموافقة مسجلة بلا دليلها.
 // الراعي (تصور المرحلة 2، 2.1): معرّفه معرّف ما قرر فيه (الوثيقة أو مراجعة الأثر) لا بريده (نوعه في القيد منذ 20261129170000)
 export type ConsentSubject = 'participant' | 'coordinator' | 'expert' | 'rater' | 'sponsor';
-export async function logConsent(subject: ConsentSubject, subjectId: string, kind: 'accept' | 'renew' | 'org_share_on' | 'org_share_off') {
+export async function logConsent(subject: ConsentSubject, subjectId: string, kind: 'accept' | 'renew' | 'org_share_on' | 'org_share_off' | 'public_on' | 'public_off') {
   const { error } = await db.from('consent_events').insert({ subject, subject_id: subjectId, kind, version: POLICY_DIGEST.version, text_digest: POLICY_DIGEST.sha256 });
   if (error) {
     console.error('consent_events insert:', error.message);
