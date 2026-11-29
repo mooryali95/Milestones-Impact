@@ -19,6 +19,7 @@ import { route, slackStateOf } from '../_shared/notify-routing.js';
 import { notifySettings } from '../_shared/notify-settings.ts';
 import { slackConfigured, slackDeliver } from '../_shared/slack.ts';
 import { SITES } from '../_shared/sites.js';
+import { shapeReport, visitFilters } from './visit-report.js';
 import { IDEM_TTL_HOURS } from './idempotency.ts';
 import { CLIENT_EVENTS_RETENTION_DAYS } from './client-events.ts';
 import { sessionCols } from './workshop-optional.ts';
@@ -42,6 +43,8 @@ export async function purge() {
   await run('certificate_checks', db.from('certificate_checks').delete().lt('created_at', cutoff));
   // سجل التحقق العام من وثائق المبادرة (doc.verify). قبل الترحيل 20261129100000 يُسجَّل الخطأ ولا يقف التنظيف
   await run('document_checks', db.from('document_checks').delete().lt('created_at', cutoff));
+  // سجل اطلاع صفحة القائد (public-profile.ts): بصمة العنوان للحد من الطلبات وحده، فيُحذف بعد يوم لا بعد 90
+  await run('public_profile_checks', db.from('public_profile_checks').delete().lt('created_at', new Date(Date.now() - 864e5).toISOString()));
   await run('handbook_views', db.from('handbook_views').update({ ip: null, user_agent: null }).lt('viewed_at', cutoff).not('ip', 'is', null));
   // عنوان الشبكة ونوع المتصفح مع الحضور (W1، افتراض أ8 في تصور الحضور): يُصفّران بعد المدة نفسها ويبقى الحضور. الجدول بلا id
   await run('workshop_attendance', db.from('workshop_attendance').update({ ip: null, user_agent: null }).lt('checked_in_at', cutoff).or('ip.not.is.null,user_agent.not.is.null'), 'session_id');
@@ -157,8 +160,24 @@ async function readiness() {
   return [...setup, ...launchReadiness({ organizations: orgs.data || [], cohorts: cohorts.data || [], sessions: sessions.data || [], finalEval: (prog.data as any)?.final_eval ?? null, advisors })];
 }
 
-// زيارات الموقع: آخر days يومًا (7 إلى 90)، وموقع واحد أو الكل
+// زيارات الموقع بالمرشحات (قرار المالك «العمود الأوسط» 2026-11-29): analytics_report للفترة والسابقة، وكل مرشح يمر بـ visitFilters،
+// والجداول تُدمج فيها الخلايا الأقل من 5 زيارات قبل أن تغادر الخادم (shapeReport). قبل ترحيل 20261130100000 المسار السابق كما كان.
 export async function visits(b: Record<string, any> = {}) {
+  const q = visitFilters(b);
+  const [cur, prev] = await Promise.all([
+    publicDb.rpc('analytics_report', { p_from: q.from, p_to: q.to, p_f: q.filters, p_totals_only: false }),
+    publicDb.rpc('analytics_report', { p_from: q.prevFrom, p_to: q.prevTo, p_f: q.filters, p_totals_only: true }),
+  ]);
+  if (!cur.error) return shapeReport(cur.data || {}, prev.error ? {} : (prev.data || {}), { days: q.days, from: q.from, to: q.to, filters: q.filters, site: q.filters.site || null, v: 2 });
+  if (!/analytics_report|function .* does not exist|PGRST202/i.test(`${cur.error.message} ${(cur.error as any).code || ''}`)) {
+    console.error('analytics_report:', cur.error.message);
+    return { success: false, code: 'db_error', message: 'تعذّرت قراءة الزيارات الآن، حاول بعد قليل' };
+  }
+  return legacyVisits(b);
+}
+
+// المسار السابق: آخر days يومًا (7 إلى 90)، وموقع واحد أو الكل، بلا مرشحات (قبل تطبيق الترحيل)
+async function legacyVisits(b: Record<string, any> = {}) {
   const days = Math.min(90, Math.max(7, Number(b.days) || 30));
   const site = typeof b.site === 'string' && /^[a-z0-9-]{2,40}$/.test(b.site) ? b.site : null;
   const to = new Date(Date.now() + 864e5);
@@ -172,7 +191,7 @@ export async function visits(b: Record<string, any> = {}) {
   if (daily.error) { console.error('analytics_daily:', daily.error.message); return { success: false, code: 'db_error', message: 'تعذّرت قراءة الزيارات الآن، حاول بعد قليل' }; }
   const src = (sources.data || []) as any[];
   return {
-    success: true, days, site,
+    success: true, days, site, v: 1,
     daily: daily.data || [],
     pages: pages.data || [],
     referrers: src.filter((x) => x.kind === 'referrer').slice(0, 10),

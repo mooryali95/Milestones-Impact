@@ -158,7 +158,8 @@ export default function CohortEditor({ cohort = {}, data, canWrite = true, onClo
     const out = cohortOut(fields, v);
     // البرنامج المؤرشف يرفضه الخادم إن أُرسل، فلا يُرسل ما لم يتغير
     if (prog?.archived_at && v.program_id === start.program_id) delete out.program_id;
-    const body = formToCohort(out);
+    // المحور يُرسل حين يتغير وحده (formToCohort)
+    const body = formToCohort('focus' in out ? { ...out, focus_before: v.focus_before } : out);
     if (!defReady) delete body.delivery;
     const r = await saveCohort({ ...(isNew ? {} : { id: cohort.id }), ...body }, confirm);
     setBusy(false);

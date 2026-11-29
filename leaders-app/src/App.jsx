@@ -29,6 +29,7 @@ const Handbook = lazyView(() => import('./screens/Handbook.jsx'));
 const LabScreen = lazyView(() => import('./screens/Lab.jsx'));
 const OrgPortal = lazyView(() => import('./screens/OrgPortal.jsx'));
 const Verify = lazyView(() => import('./screens/Verify.jsx'));
+const PublicLeader = lazyView(() => import('./screens/LeaderPage.jsx'));
 import { CheckIn } from './screens/Activities.jsx';
 import { checkinKeep, receiptFor, signInNote } from './checkin.js';
 const Impact = lazyView(() => import('./screens/Impact.jsx'));
@@ -144,6 +145,8 @@ export default function App() {
   // في لوحة الخبير («اقتراح تعديل» والتعليقات): يُركَّب قبل اختيار البوابة فيشمل البوابات كلها
   useModalFocus();
   if (isVerify()) return <Shell tag="التحقق من الشهادات"><Verify /></Shell>;
+  // /p/<المعرّف>: «صفحة القائد» العامة، بلا دخول، يفتحها القائد بنفسه (LeaderPage.jsx)
+  if (location.pathname.startsWith('/p/')) return <Shell tag="صفحة القائد" back={false}><PublicLeader /></Shell>;
   if (location.pathname === '/rate') return <Shell tag="تقدير الأثر" back={false}><Rater /></Shell>;
   if (location.pathname === '/sponsor') return <Shell tag="تأييد المبادرة" back={false}><Sponsor /></Shell>;
   // وثيقة مبادرة مشاركة برابط خاص من صاحبها (Share.jsx)، بلا حساب
@@ -295,6 +298,13 @@ function Participant() {
   viewRef.current = view;
   // القسم المطلوب لإعادة التحميل بعد فشل ملفه (reload-view.js): يعود المشارك إليه لا إلى «رحلتي»
   noteView(view);
+  // قياس الزيارات (قرار المالك 2026-11-29): اسم القسم وحده مسارًا افتراضيًا، بلا معرّف ولا رمز. /analytics.js (data-spa) يتجاهل التكرار
+  const signedIn = !!me;
+  useEffect(() => {
+    if (typeof window.miTrackView !== 'function') return undefined;
+    const id = setTimeout(() => window.miTrackView(signedIn ? `/${String(view).replace(/[^a-z0-9-]/gi, '')}` : '/entry'), 600);
+    return () => clearTimeout(id);
+  }, [view, signedIn]);
   useEffect(() => {
     const back = (e) => { const v = e.state?.view || 'home'; setView(v); window.scrollTo({ top: 0 }); };
     window.addEventListener('popstate', back);

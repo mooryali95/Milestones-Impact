@@ -11,7 +11,8 @@ describe('البوابة', () => {
   // G4b: نسخة المساعد هي النسخة الجوهرية النافذة نفسها في سجل السياسة، فلا تسبق النشر ولا تتخلف عنه،
   // ومن وافق قبلها يُسأل الموافقة أولًا (consent)
   it('نسخة المساعد هي آخر نسخة جوهرية منشورة، ومن لم يوافق عليها لا يصل إليه', () => {
-    expect(GUIDE_POLICY_VERSION).toBe(POLICY_MATERIAL_VERSION);
+    // نسخة جوهرية لاحقة (صفحة القائد 2026-11-28) تعلوها ولا تلغيها: من وافق على أحدث جوهرية وافق على ما قبلها
+    expect(GUIDE_POLICY_VERSION <= POLICY_MATERIAL_VERSION).toBe(true);
     expect(POLICY_CHANGES.find((c) => c.version === GUIDE_POLICY_VERSION)?.material).toBe(true);
     expect(guideGate({ ...open, policyVersion: GUIDE_POLICY_VERSION, consentVersion: '2026-11-21' }).reason).toBe('consent');
     expect(guideGate({ ...open, policyVersion: null })).toEqual({ ok: false, reason: 'policy' });
