@@ -455,8 +455,8 @@ describe('الفصل الاختياري في الواجهة: لا «مكتمل»
     expect(nextChapter([{ id: 9, complete: true, optional: true }])).toBeNull();
   });
   it('الخادم يرسل optional من counted، والواجهتان تقرآنه', () => {
-    expect(read('supabase/functions/leaders-api/capstone.ts')).toContain('optional: s.state.counted === false,');
-    expect(read('leaders-app/src/screens/Capstone.jsx')).toContain("d.sections.filter((s) => !s.optional)");
+    expect(read('supabase/functions/leaders-api/capstone.ts')).toContain('optional: s.state.counted === false && !s.state.later,');
+    expect(read('leaders-app/src/screens/Capstone.jsx')).toContain("d.sections.filter((s) => !s.optional && !s.later && !s.deferred)");
     expect(read('admin-app/src/screens/Capstones.jsx')).toContain("x.optional ? 'اختياري'");
   });
   it('الجاهزية: كل الفصول غير محسوبة يعني نصف الفصول صفرًا لا كاملًا', () => {

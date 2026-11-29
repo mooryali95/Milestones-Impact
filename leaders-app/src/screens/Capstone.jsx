@@ -217,7 +217,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const editable = c.status === 'draft' || c.status === 'returned';
   const step = c.status === 'returned' ? 0 : Math.max(0, FLOW.findIndex(([k]) => k === c.status));
   // الفصل الاختياري (لا حقل مطلوبًا فيه) لا يُحسب مكتملًا ولا ناقصًا، كما في الجاهزية
-  const req = d.sections.filter((s) => !s.optional);
+  const req = d.sections.filter((s) => !s.optional && !s.later && !s.deferred);
   // «منتهٍ» بالتعريف الواحد على الخط (spine.js chapterState)، فلا يقول الرأس رقمًا والخط غيره
   const done = req.filter((s) => chapterState(s) === 'done').length;
   const failing = d.checks.filter((x) => !x.ok);

@@ -13,11 +13,12 @@ import { changedSinceRead, chapterState, checksOn, readByExpert, spineSummary, S
 
 // حالة الفصل بلون واحد في الشريط والقائمة: مكتمل، أو قيد العمل، أو معاد، أو لم يبدأ
 // optional: فصل لا حقل مطلوبًا فيه للمشارك (لا يُحسب في الجاهزية)، فلا يقال عنه «مكتمل»
-export const chapterTone = (s) => (s.status === 'returned' ? 'bad' : s.optional ? 'opt' : s.complete ? 'ok' : s.status === 'draft' || s.status === 'submitted' ? 'warn' : 'idle');
+export const chapterTone = (s) => (s.status === 'returned' ? 'bad' : s.optional || s.later ? 'opt' : s.complete ? 'ok' : s.status === 'draft' || s.status === 'submitted' ? 'warn' : 'idle');
 // الحالات من المصدر الواحد (labels.js)، و«مكتمل» و«اختياري» وصف للجاهزية لا حالة تقديم
 const TONE_AR = { ok: 'مكتمل', warn: CHAPTER_STATUS_AR.draft, bad: SUBMISSION_STATUS.returned, idle: CHAPTER_STATUS_AR.empty, opt: 'اختياري' };
 /** الفصول التي تُحسب في الاكتمال والجاهزية */
-export const countedChapters = (sections) => (sections || []).filter((s) => !s.optional);
+// الختامي المفتوح خارج التقديم الأول (later) لا يُعد في الفصول المحسوبة، كالاختياري
+export const countedChapters = (sections) => (sections || []).filter((s) => !s.optional && !s.later);
 
 /** الفصل التالي المقترح: أول فصل معاد، وإلا أول فصل لم يكتمل بترتيب الوثيقة */
 export const nextChapter = (sections) => (sections || []).find((s) => s.status === 'returned') || (sections || []).find((s) => !s.complete && !s.optional) || null;

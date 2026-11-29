@@ -106,6 +106,16 @@ describe('البريد ومنع التكرار في المصدر', () => {
     expect(f).toMatch(/preheader: closingOpenSubject\(titles\.length\)/);
     expect(fn('closingOpenings')).toMatch(/closingOpenSubject\(open\.length\)/);
   });
+  it('بلا نهاية معروفة يقول البريد «بعد اعتماد وثيقتك» لا «قبل نهاية برنامجك»، والمجدول يقرأ بالصفحات', () => {
+    expect(fn('closingOpenMail')).toMatch(/afterApproval \? ' بعد اعتماد وثيقتك' : ' قبل نهاية برنامجك'/);
+    expect(fn('closingOpenings')).toMatch(/open\.map\(\(m: any\) => m\.title_ar\), !end\)/);
+    expect(fn('closingOpenings')).toMatch(/\.range\(from, from \+ CLOSING_SCAN_MAX - 1\)/);
+  });
+  it('الختامي يبقى later بعد الاعتماد فلا تنزل جاهزية وثيقة معتمدة', () => {
+    const src = readFileSync('supabase/functions/leaders-api/capstone.ts', 'utf8');
+    expect(src).toContain('closingExcluded(m.key, lv) ? { ...base, counted: false, later: true }');
+    expect(src).not.toContain('closingExcluded(m.key, lv, docStatus)');
+  });
   it('طلب إعادة استثنائية والإعادة المتاحة ليست استثنائية يُرفض صراحة، وتعذّر السجل لا يُعدّ استنفادًا', () => {
     expect(fn('adminReview')).toMatch(/b\.exceptional === true && kind !== 'exceptional' && kind !== 'exhausted'/);
     const src = readFileSync('supabase/functions/leaders-api/capstone.ts', 'utf8');
