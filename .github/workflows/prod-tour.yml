@@ -3,8 +3,7 @@ name: Production tour (test accounts, then delete)
 # جولة التحقق على الإنتاج (scripts/ops/prod-tour.mjs): حسابات موسومة tour-<run> تمر بالرحلة كاملة عبر الدوال المنشورة،
 # ثم تُحذف كلها في finally ويُتحقق أن لا أثر بقي. يدوي وحده: لا جدول ولا دفع، ومن main وحده.
 # البيئة prod-tour (تُنشأ في Settings > Environments): مقصورة على main وتحتاج مراجعًا (Required reviewers) لأنها تكتب في الإنتاج.
-# أسرارها المطلوبة: SUPABASE_DB_URL وSUPABASE_SERVICE_ROLE_KEY وLEADERS_TOKEN_PEPPER (يحرس البيئة scripts/ops/migrations-safety.test.js).
-# الأسرار: SUPABASE_DB_URL وSUPABASE_SERVICE_ROLE_KEY، وLEADERS_TOKEN_PEPPER نسخة من سر الدالة نفسه (بدونه لا جلسة للمشارك
+# أسرارها المطلوبة (يحرس البيئة scripts/ops/migrations-safety.test.js): SUPABASE_DB_URL وSUPABASE_SERVICE_ROLE_KEY، وLEADERS_TOKEN_PEPPER نسخة من سر الدالة نفسه (بدونه لا جلسة للمشارك
 # والمنسق والمقيّم، فتتوقف الجولة قبل أن تنشئ شيئًا). البريد كله على demo.milestone-impact.org الذي لا يرسل إليه leaders-api.
 
 on:

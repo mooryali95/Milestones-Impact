@@ -4,8 +4,8 @@ name: Deploy visit collector
 # النشر الأول يلي تطبيق ترحيل 20261130100000 وضبط السر، فلا يُنشر تلقائيًا بالدمج. بعده يُنشر مع كل تغيير على main.
 # يعمل فقط إن وُجد السر CLOUDFLARE_API_TOKEN، وإلا يتخطى بتحذير. قبل النشر يجهّز كل ما كان يدويًا (README العامل):
 #  - KV باسم SALTS: يُنشأ إن لم يوجد، ويُكتب معرّفه في wrangler.toml وقت التشغيل وحده (لا يُودع).
-#  - سرّا العامل عبر wrangler secret put من stdin دون طباعة: SUPABASE_SERVICE_ROLE_KEY من سر البيئة backup (حارس البند 9
-#    في scripts/ops/migrations-safety.test.js: هذا السر سر بيئة مقصورة على main)، وRATE_PEPPER من سر بالاسم نفسه إن ضُبط،
+#  - سرّا العامل عبر wrangler secret put من stdin دون طباعة: SUPABASE_SERVICE_ROLE_KEY من سر البيئة collect-deploy (تحمله وحده،
+#    مقصورة على main؛ حارس البند 9 في scripts/ops/migrations-safety.test.js)، وRATE_PEPPER من سر بالاسم نفسه إن ضُبط،
 #    وإلا يُولَّد عشوائيًا مرة واحدة فقط: إن ظهر في wrangler secret list لا يُمس.
 #  ثم ينشر ويتحقق من /_mi/c/health.
 
@@ -23,7 +23,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: backup
+    environment: collect-deploy
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || secrets.R2_ACCOUNT_ID }}
@@ -71,8 +71,11 @@ jobs:
         run: |
           set -euo pipefail
           W="npx --yes wrangler@4.152.0"
-          [ -n "$SERVICE_KEY" ] || { echo "::error::SUPABASE_SERVICE_ROLE_KEY غير مضبوط في بيئة backup"; exit 1; }
-          existing=$($W secret list --format json 2>/dev/null || echo '[]')
+          [ -n "$SERVICE_KEY" ] || { echo "::error::SUPABASE_SERVICE_ROLE_KEY غير مضبوط في بيئة collect-deploy"; exit 1; }
+          # لا يُعدّ الفشل «لا أسرار» إلا إن كان العامل غير موجود؛ أي فشل آخر يوقف الخطوة كي لا يُعاد توليد RATE_PEPPER.
+          if existing=$($W secret list --format json 2>"$RUNNER_TEMP/sl.err"); then :
+          elif grep -qiE 'not found|does not exist|10007' "$RUNNER_TEMP/sl.err"; then existing='[]'
+          else echo "::error::تعذّرت قراءة أسرار العامل؛ أُوقفت الخطوة دون مساس بـ RATE_PEPPER"; exit 1; fi
           printf '%s' "$SERVICE_KEY" | $W secret put SUPABASE_SERVICE_ROLE_KEY > /dev/null
           if [ -n "$PEPPER" ]; then
             printf '%s' "$PEPPER" | $W secret put RATE_PEPPER > /dev/null
