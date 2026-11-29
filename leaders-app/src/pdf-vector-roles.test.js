@@ -27,7 +27,7 @@ describe('تذكرة مربوطة بالبصمة لكل دور يقرأ وثيق
     expect(cap).toMatch(/writeDocument\(win, r\.meta, r\.body, pdf \? \{ pdf: async \(\) => pdf \} : \{\}\)/);
     expect(cap).toMatch(/openCapstoneDoc\(r\.doc, win, \{ kind, pdf: r\.pdf \}\)/);
     expect(read('leaders-app/src/screens/Sponsor.jsx')).toMatch(/kind: 'reader', pdf: data\.pdf/);
-    expect(read('leaders-app/src/screens/ExpertFile.jsx')).toMatch(/annex: true, pdf: r\.pdf/);
+    expect(read('leaders-app/src/screens/CapstoneReview.jsx')).toMatch(/annex: true, pdf: r\.pdf/);
     const si = read('leaders-app/src/screens/SharedInitiative.jsx');
     expect(si).toMatch(/downloadBest\(report\.meta, report\.body, \{ server: data\.pdf/);
     expect(si).not.toMatch(/downloadPdf\(/);

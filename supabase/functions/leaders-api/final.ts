@@ -92,6 +92,9 @@ export async function save(a: Actor, b: Body) {
   const submit = b.submit === true;
   // وثيقة مبادرة معلّقة بعد انتهاء الدفعة (مرسلة لم تُقيَّم، أو معادة داخل مهلتها): لا يُرفع تقييم على رقم ناقص
   if (submit && live.project_pending) throw new Fail(`وثيقة المبادرة معلّقة: ${live.project_pending.reason}. يُرفع التقييم بعد تقييمها أو انقضاء مهلتها`, 409, 'project_pending');
+  // حد الأدلة الموحد (C2، قرار المالك 2026-11-29): لا يُرفع قرار نهائي، ولو حدده الخبير بنفسه، قبل حضور المكوّنات الإلزامية
+  // وبلوغ التغطية حدها. الموانع من computeFinal نفسها التي تعرضها الواجهة
+  if (submit && live.blockers?.length) throw new Fail(`لا يُرفع التقييم الختامي بأدلة غير كافية: ${live.blockers.join('؛ ')}. الدرجة الحالية ${live.score ?? '—'}٪، والحد الأدنى إن احتُسب الغائب صفرًا ${live.floor_score ?? '—'}٪`, 409, 'evidence_insufficient');
   if (submit && !live.decision) throw new Fail(`لا يُقترح قرار والتغطية ${live.coverage}٪ دون الحد ${live.config.min_coverage}٪. اكتمل: ${live.missing.join('، ') || '—'}، أو حدد القرار بنفسك بتعليل`);
   const now = new Date().toISOString();
   const row: Record<string, any> = {

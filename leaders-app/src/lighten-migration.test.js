@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { columnKind } from '../../supabase/functions/leaders-api/doc-quality.js';
 import { cleanModelFieldsOf, fieldFilled, fieldsFor, reqColumns, viewTable } from '../../supabase/functions/leaders-api/logic.js';
 import { bindAnswers, canSubmit, capstoneChecks, capstoneModels, CHARTER_KEY, modelFields, READY_MIN, readiness, sectionState } from '../../supabase/functions/leaders-api/capstone.js';
 
@@ -54,6 +55,30 @@ const COMBOS = LV.flatMap((m) => LV.flatMap((i) => LV.map((l) => ({ milestone: m
 
 describe('ترحيل أعمدة التأسيسي', () => {
   it('آمن لإعادة التشغيل', () => expect(again).toEqual(after));
+  // نوع العمود (formux م3): كل أعمدة الجداول بعد الترحيل وعناوين التأسيسي (labels_beginner). عمود «المصدر» نص ولو ذكر التاريخ،
+  // والتاريخ لا يُحكم به إلا لاسم فيه تاريخ أو موعد ولا يبدأ بالمصدر
+  it('دلالة كل عمود من اسمه (المخزن وعنوان التأسيسي) لا تحكم بالتاريخ على عمود المصدر', () => {
+    let n = 0;
+    for (const m of after) for (const f of m.fields || []) {
+      if (f.type !== 'table' || !Array.isArray(f.columns)) continue;
+      f.columns.forEach((c, i) => {
+        n++;
+        const k = columnKind(c, i, f);
+        if (/^(ال)?مصدر/.test(c)) expect(k, `${m.key}.${f.key}: ${c}`).toBe('text');
+        if (k === 'date') expect(c, `${m.key}.${f.key}`).toMatch(/تاريخ|التاريخ|البداية|النهاية|الموعد|البدء|الانتهاء|موعد/);
+      });
+      (f.labels_beginner || []).forEach((l, j) => {
+        const ci = f.columns_beginner[j];
+        if (/^(ال)?مصدر/.test(l)) expect(columnKind(f.columns[ci], ci, f), `${m.key}.${f.key}: ${l}`).toBe('text');
+      });
+    }
+    expect(n).toBeGreaterThan(40);
+    // col_kinds في تعريف الحقل يسبق الاستنتاج من الاسم
+    expect(columnKind('المصدر والتاريخ', 0, { col_kinds: ['date'] })).toBe('date');
+    expect(columnKind('المصدر والتاريخ')).toBe('text');
+    expect(columnKind('تاريخ المراجعة')).toBe('date');
+    expect(['المصدر', 'تاريخ'].map(columnKind)).toEqual(['text', 'date']);
+  });
   it('المتوسط والاحترافي: الحقول وأعمدتها وصفوفها كما قبل الترحيل في كل فصل ونطاق', () => {
     const by = Object.fromEntries(before.map((m) => [m.key, m]));
     for (const m of after) for (const lv of ['intermediate', 'advanced']) for (const scope of ['project', 'program', 'portfolio']) {

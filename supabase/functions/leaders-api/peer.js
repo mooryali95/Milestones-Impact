@@ -8,6 +8,7 @@
 //   mixed         الأقران والخبير يجيبان معًا
 // الاسم يظهر دائمًا على الإسهام (قرار «احترام اسم صاحب الإسهام» في التصور المعتمد)؛ يُغيَّر من PEER_NAMES.
 import { HALL_TEAMS, HALL_TEAM_AR } from './hall.js';
+import { finalEditors } from './final.js';
 
 export const SUPERVISION_AR = {
   peers_expert: 'الأقران يجيبون ويؤكّد الخبير',
@@ -86,23 +87,34 @@ export function peerEvents(answers = []) {
   }));
 }
 
-/** «المطلوب منك الآن» للخبير: سطر لكل ما ينتظر فعله في ملف المشارك
- * @param {{ submissions?: any[], milestones?: any[], final?: any, peerAnswers?: any[], sessions?: any[] }} [src] */
-export function needsFor({ submissions = [], milestones = [], final = null, peerAnswers = [], sessions = [] } = {}) {
+/** «المطلوب منك الآن» للخبير: سطر لكل ما ينتظر فعله هو في ملف المشارك، والمصدر الواحد لعداد «بانتظارك» في القائمة والملف
+ * capstone: حالة وثيقة المبادرة، تُمرَّر لمستشاره الفعلي وللإدارة وحدهما (من يراجعها). المسلّمة بوابة تتقدم السطور (R2، القسم 11)
+ * المعلم المتأخر دين على المشارك لا إجراء للخبير، فلا يدخل هنا بل في مؤشر «عالق» المنفصل (delayOf في milestones.js، H2)
+ * التقييم الختامي المرفوع ينتظر من يعتمده وحده: من أعدّه أو عدّله (finalEditors) أو حُجب صوته (vote_block) يرى
+ * «بانتظار اعتماد…» في القسم نفسه، لا سطرًا هنا
+ * @param {{ submissions?: any[], milestones?: any[], final?: any, peerAnswers?: any[], sessions?: any[], capstone?: { status?: string | null } | null, viewer?: string | null }} [src] */
+export function needsFor({ submissions = [], milestones = [], final = null, peerAnswers = [], sessions = [], capstone = null, viewer = null } = {}) {
   const out = [];
+  if (capstone?.status === 'submitted') out.push({ key: 'capstone', n: 1, gate: true, text: 'وثيقة المبادرة بانتظار مراجعتك: اعتمدها بالمعيار أو أعدها بملاحظة' });
   const sub = submissions.filter((s) => s.status === 'submitted').length;
   if (sub) out.push({ key: 'submissions', n: sub, text: `${sub} تسليم بانتظار تقييمك` });
-  const late = milestones.filter((m) => m.status === 'late').length;
-  if (late) out.push({ key: 'milestones', n: late, text: `${late} معلم متأخر بلا اعتماد` });
   const unrated = milestones.filter((m) => m.done && !Object.keys(m.scores || {}).length).length;
   if (unrated) out.push({ key: 'rubric', n: unrated, text: `${unrated} معلم منجز بلا تقييم بالمعيار` });
-  if (final?.status === 'pending') out.push({ key: 'final', n: 1, text: 'تقييم ختامي بانتظار اعتمادك' });
+  if (final?.status === 'pending' && finalAwaitsViewer(final, viewer)) out.push({ key: 'final', n: 1, text: 'تقييم ختامي بانتظار اعتمادك' });
   if (final?.status === 'returned') out.push({ key: 'final_returned', n: 1, text: 'تقييم ختامي أُعيد للمراجعة' });
   const pa = peerAnswers.filter((a) => a.status === 'pending').length;
   if (pa) out.push({ key: 'peer', n: pa, text: `${pa} إجابة من زملائه بانتظار تأكيدك` });
   const toRate = sessions.filter((s) => s.to_rate).length;
   if (toRate) out.push({ key: 'rate', n: toRate, text: `${toRate} جلسة بانتظار تقديرك` });
   return out;
+}
+
+/** هل التقييم الختامي المرفوع ينتظر هذا الناظر؟ لا لمن أعدّه أو عدّله، ولا لمن حُجب صوته. بلا ناظر معروف: نعم
+ * @param {any} final @param {string | null | undefined} viewer */
+export function finalAwaitsViewer(final, viewer) {
+  if (final?.vote_block) return false;
+  if (!viewer) return true;
+  return !finalEditors(final).includes(String(viewer).toLowerCase());
 }
 
 // قائمة مشاركي الخبير (تصور المرحلة 1، البند 4): حدها ستون، والترتيب قبل القطع: من ينتظره عمل أولًا ثم بالاسم، فلا يسقط

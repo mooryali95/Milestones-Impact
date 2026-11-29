@@ -209,3 +209,13 @@ describe('قيم رُفضت للمراجعة (rejectionStats)', () => {
     expect(r.rows.map((x) => x.sample).join(' ')).not.toContain('سشيبسشيب');
   });
 });
+
+describe('عمود «المصدر والتاريخ» نص على الخادم أيضًا (formux)', () => {
+  it('cleanRows بـstrict لا يُسقط «نظام الطلبات 2025» ولا يعلّمه', () => {
+    const t = { columns: ['المؤشر', 'القيمة الحالية', 'المصدر والتاريخ'], value: [['مدة الانتظار', '9 أيام', 'نظام الطلبات 2025']] };
+    const r = cleanRows(t, { strict: true });
+    expect(r.dropped).toBe(0);
+    expect(r.rows[0][2]).toBe('نظام الطلبات 2025');
+    expect(r.cellIssues).toEqual([]);
+  });
+});

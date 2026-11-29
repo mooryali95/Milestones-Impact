@@ -19,7 +19,8 @@ import { participantMilestone } from './programs.ts';
 import { mePayload } from './participant.ts';
 import { guideCounts } from './guide.ts';
 import { forParticipant as peerFor, hallTeams } from './peer.ts';
-import { needsFor, pickRoster } from './peer.js';
+import { finalAwaitsViewer, needsFor, pickRoster } from './peer.js';
+import { delayOf } from './milestones.js';
 import { firstName, HALL_TEAM_AR } from './hall.js';
 import { journeyApproved, trackKey } from './logic.js';
 import { stageNow } from './journey-map.js';
@@ -28,7 +29,7 @@ import * as OB from './observations.ts';
 import { requireVisible, visibilityOfCohort, visibilityOfParticipant } from './visibility.ts';
 import { cursorAuditId, flagsOf, fullTimelineOf, parseTimelineCursor, TIMELINE_PAGE, TIMELINE_TYPES, timelineOf } from './observations.js';
 import { EXPERT_REQUEST_STATUS, expertRoleAr as roleAr, SUBMISSION_STATUS_ADMIN } from './labels.js';
-import { listed } from './counting.ts';
+import { isCounted, listed } from './counting.ts';
 
 type Body = Record<string, any>;
 const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/.test(String(v || ''));
@@ -107,8 +108,13 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
   const base: any = await adminParticipant({ id });
   const cohort = base.program?.cohort || null;
   const extra = await around(base.participant, cohort?.id || null, opts.viewer || null, audience);
-  const needs = needsFor({ submissions: base.models || [], milestones: base.milestones || [], final: extra.final?.record || null, peerAnswers: extra.peer.pending_answers, sessions: [] });
-  const common = { ...extra, needs, cohort: cohort ? { id: cohort.id, name: cohort.name, starts_on: cohort.starts_on, ends_on: cohort.ends_on, supervision: cohort.supervision || 'peers_expert', content_release: cohort.content_release ?? null } : null };
+  // وثيقة المبادرة بوابة لمن يراجعها وحده: الإدارة ومستشاره الفعلي (R2، القسم 11). تعذّر قراءتها لا يُسقط الملف
+  const reviewer = audience === 'admin' || !!opts.advisor;
+  const capRow: any = reviewer ? await db.from('capstones').select('status, revisions, submitted_at').eq('participant_id', base.participant.id).maybeSingle().then((r: any) => (r.error ? null : r.data), () => null) : null;
+  // «بانتظارك» إجراءات الناظر وحده (needsFor)، والتأخير مؤشر «عالق» منفصل من تعريفه الواحد (delayOf، H2)
+  const finalRec = extra.final?.record ? { ...extra.final.record, vote_block: extra.final.vote_block || null } : null;
+  const needs = needsFor({ submissions: base.models || [], milestones: base.milestones || [], final: finalRec, peerAnswers: extra.peer.pending_answers, sessions: [], capstone: capRow, viewer: opts.viewer?.email || null });
+  const common = { ...extra, needs, stuck: delayOf(base.milestones || []), cohort: cohort ? { id: cohort.id, name: cohort.name, starts_on: cohort.starts_on, ends_on: cohort.ends_on, supervision: cohort.supervision || 'peers_expert', content_release: cohort.content_release ?? null } : null };
   // ملف المشارك الكامل (تصور 2026-11-13): الملاحظات، وما لم يكن يُعرض (المبادرة و360 والحضور)، ثم ملخص الأعلام
   // والخط الزمني مشتقين مما سبق. للإدارة كاملًا، ولمستشار الدفعة بلا سجل التدقيق.
   const observations = await OB.listFor(base.participant.id);
@@ -138,8 +144,9 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
   const seen = adv && on('adv_observations_read') ? observations : [];
   return {
     success: true,
-    participant: { id: p.id, full_name: p.full_name, email: contact ? p.email : null, phone: contact ? p.phone : null, job_title: p.job_title, organization_name: p.organization_name, sector: p.sector, years_experience: p.years_experience, work_scope: p.work_scope || null, status: p.status, bio: p.bio || null, linkedin_url: p.linkedin_url || null },
+    participant: { id: p.id, full_name: p.full_name, is_test: !!p.is_test, email: contact ? p.email : null, phone: contact ? p.phone : null, job_title: p.job_title, organization_name: p.organization_name, sector: p.sector, years_experience: p.years_experience, work_scope: p.work_scope || null, status: p.status, bio: p.bio || null, linkedin_url: p.linkedin_url || null },
     profile, journey: base.journey, progress: base.progress, milestones: base.milestones, milestone_summary: base.milestone_summary, group: base.group,
+    capstone: adv && capRow ? { status: capRow.status, revisions: capRow.revisions || 0, submitted_at: capRow.submitted_at } : null,
     continuous: adv || on('asg_continuous') ? base.continuous : null,
     program: base.program ? { id: base.program.id } : null,
     // أين توقف قبل الاعتماد لكل خبير مرتبط، ومؤشر الجهد للمستشار بمفتاحه
@@ -195,13 +202,19 @@ export async function participants(e: any) {
   // الترتيب قبل القطع (pickRoster): من ينتظره عمل أولًا ثم بالاسم، والعدد الكلي يُرجَع. «ينتظره عمل» بقراءات مجمّعة
   // لما يعدّه needsFor بلا حساب الرحلة: تسليم بانتظار التقييم، وتقييم ختامي بانتظار الاعتماد أو أُعيد، وإجابة زميل
   const msg = 'تعذّر قراءة مشاركيك الآن، حاول بعد قليل';
-  const [people, subsW, finW, peerW] = await Promise.all([
-    allFor(every, () => listed(db.from('participants').select('id, full_name')).order('id'), 'id'),
+  const advIds = [...scope.advisor];
+  const [people, subsW, finW, peerW, capW] = await Promise.all([
+    allFor(every, () => listed(db.from('participants').select('id, full_name, is_test')).order('id'), 'id'),
     allFor(every, () => db.from('model_submissions').select('participant_id').eq('status', 'submitted').order('participant_id')),
-    allFor(every, () => db.from('final_evaluations').select('participant_id').in('status', ['pending', 'returned']).order('participant_id')),
+    allFor(every, () => db.from('final_evaluations').select('participant_id, status, submitted_by, adjust').in('status', ['pending', 'returned']).order('participant_id')),
     allFor(every, () => db.from('peer_requests').select('participant_id').eq('status', 'answered').order('participant_id')),
+    // وثيقة المبادرة المسلّمة: بوابة لمستشاره وحده (needsFor capstone)
+    advIds.length ? allFor(advIds, () => db.from('capstones').select('participant_id').eq('status', 'submitted').order('participant_id')) : Promise.resolve([] as any[]),
   ]).catch(() => { throw new Fail(msg, 503, 'busy'); });
-  const pending = new Set([...subsW, ...finW, ...peerW].map((x: any) => x.participant_id));
+  const capWaiting = new Set(capW.map((x: any) => x.participant_id));
+  // المرفوع ينتظر من يعتمده لا من أعدّه (finalAwaitsViewer)، كما في needsFor
+  const finMine = finW.filter((x: any) => x.status === 'returned' || finalAwaitsViewer(x, e.email));
+  const pending = new Set([...subsW, ...finMine, ...peerW, ...capW].map((x: any) => x.participant_id));
   const roster = pickRoster(people, pending);
   const ids = roster.ids;
   const order = new Map(ids.map((id, i) => [id, i]));
@@ -217,26 +230,30 @@ export async function participants(e: any) {
       const vis = isAdv ? null : await visibilityOfParticipant(p.id);
       const [subs, fe, peer] = await Promise.all([
         db.from('model_submissions').select('id', { count: 'exact', head: true }).eq('participant_id', p.id).eq('status', 'submitted'),
-        db.from('final_evaluations').select('status').eq('participant_id', p.id).eq('program_id', st.program?.id || '').maybeSingle(),
+        db.from('final_evaluations').select('status, submitted_by, adjust').eq('participant_id', p.id).eq('program_id', st.program?.id || '').maybeSingle(),
         db.from('peer_requests').select('id').eq('participant_id', p.id).eq('status', 'answered'),
       ]);
       // المرحلة الحالية كما يراها المشارك (currentStages): مرحلتان تسيران معًا تُسميان معًا، والمسار المستمر ليس موضعًا
       const now = stageNow(st.journey);
       // هوية المشارك مساره (M{m}I{i}L{l}) لا مستوى ملخص (قرار المالك 2026-11-25)
       const level = vis && vis.asg_levels === false ? null : trackKey(Object.fromEntries((st.profile?.dimensions || []).map((d: any) => [d.dimension, d.level])));
-      const needs = needsFor({ submissions: Array.from({ length: subs.count || 0 }, () => ({ status: 'submitted' })), milestones: st.milestones, final: fe.data, peerAnswers: (peer.data || []).map(() => ({ status: 'pending' })) });
+      const needs = needsFor({ submissions: Array.from({ length: subs.count || 0 }, () => ({ status: 'submitted' })), milestones: st.milestones, final: fe.data, peerAnswers: (peer.data || []).map(() => ({ status: 'pending' })), capstone: isAdv && capWaiting.has(p.id) ? { status: 'submitted' } : null, viewer: e.email });
+      const stuck = delayOf(st.milestones || []);
       return {
-        id: p.id, name: p.full_name, first: firstName(p.full_name), title: p.job_title || null, org: p.organization_name || null, status: p.status,
+        id: p.id, name: p.full_name, is_test: !!p.is_test, first: firstName(p.full_name), title: p.job_title || null, org: p.organization_name || null, status: p.status,
         cohort: st.program?.cohort?.name || null, advisor: scope.advisor.has(p.id), role_ar: scope.assigned.has(p.id) ? roleAr(scope.assigned.get(p.id)!) : null,
         level, level_ar: level ? `مسار ${level}` : null, approved: !!st.profile?.approved,
-        stage: now.stage, together: now.together, tracks: now.tracks, progress: st.progress, late: st.milestone_summary?.late || 0, continuous: vis && vis.asg_continuous === false ? null : st.continuous?.index ?? null,
+        stage: now.stage, together: now.together, tracks: now.tracks, progress: st.progress, late: st.milestone_summary?.late || 0, stuck_days: stuck?.days || 0, stuck_title: stuck?.title || null, continuous: vis && vis.asg_continuous === false ? null : st.continuous?.index ?? null,
         needs: needs.reduce((n: number, x: any) => n + x.n, 0),
       };
     }));
     items.push(...got);
   }
   // D19: مقيّمو مشاركي المستشار بانتظار تأكيده قبل إرسال دعواتهم
-  return { success: true, items, total: roster.total, truncated: roster.truncated, cohorts: (await advisorCohorts(e.id)).map((c: any) => ({ id: c.id, name: c.name, supervision: c.supervision })),
+  // C4: «مشاركوك» عدد من يُعدّ (isCounted) من المصدر نفسه (myParticipantIds) الذي تحسب منه «تكليفاتي» من تخدمهم،
+  // وحساب الاختبار يبقى في القائمة بشارته خارج العدد
+  const tests = people.filter((x: any) => !isCounted(x)).length;
+  return { success: true, items, total: roster.total - tests, tests, truncated: roster.truncated, cohorts: (await advisorCohorts(e.id)).map((c: any) => ({ id: c.id, name: c.name, supervision: c.supervision })),
     raters_pending: await awaitingFor([...scope.advisor]) };
 }
 

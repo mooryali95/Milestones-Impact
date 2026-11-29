@@ -11,7 +11,7 @@
 //   peer       ← peer_answers بحالة confirmed/corrected: إسهام للزملاء أكّده الخبير (كامل) أو صحّحه (جزئي)، بخريطة PEER_PCT
 // تقدير الخبراء بعد الجلسات (انخراط) يُعرض منفصلًا ولا يدخل المؤشر (الملحق 5 §3.2).
 // لا يدخل المصدر المؤشر قبل حد أدنى من الأحداث (min_events، وللاختبارات min_quiz_items سؤالًا) (§3.4).
-import { CONTINUOUS_SOURCE_AR, ENGAGEMENT_AR, EXPERT_RATING_PCT, KATON_ENABLED, MILESTONE_RUBRIC, RUBRIC_PCT } from './labels.js';
+import { CONTINUOUS_SOURCE_AR, ENGAGEMENT_AR, EXPERT_RATING_PCT, KATON_ENABLED, MILESTONE_RUBRIC, RUBRIC_PCT, RUBRIC_SCALE, returnSuspended } from './labels.js';
 import { peerEvents } from './peer.js';
 
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
@@ -33,6 +33,16 @@ export function cleanRubricScores(raw) {
   }
   return out;
 }
+// حكم المعيار عند الاعتماد (C3b وNEW-3، قرار المالك 2026-11-29): كل البنود إلزامية، ومتوسط دون مستوى الاستيفاء
+// (RUBRIC_SCALE.pass = 3) يعني «يحتاج تعديلًا» فلا يُعد المعلم منجزًا ولا يُحتسب. المصدر الواحد للخادم والواجهة
+export function rubricVerdict(scores) {
+  const s = cleanRubricScores(scores);
+  const missing = Object.keys(MILESTONE_RUBRIC).filter((k) => !Object.hasOwn(s, k));
+  const vals = Object.values(s);
+  const avg = vals.length ? Math.round((vals.reduce((a, n) => a + n, 0) / vals.length) * 10) / 10 : null;
+  const complete = missing.length === 0;
+  return { complete, missing, missing_ar: missing.map((k) => MILESTONE_RUBRIC[k].title), avg, pass: complete && avg >= RUBRIC_SCALE.pass, needs_revision: complete && avg < RUBRIC_SCALE.pass };
+}
 export const rubricPct = (scores) => {
   const v = Object.values(scores || {}).filter((n) => n >= 1 && n <= 4).map((n) => RUBRIC_PCT[n]);
   return v.length ? Math.round(avg(v)) : null;
@@ -51,8 +61,10 @@ export function continuousAssessment({ quizzes = [], models = [], ratings = [], 
     quizItems += Number(q.quiz_total); quizRight += Number(q.quiz_score);
     events.push({ source: 'quizzes', at: q.completed_at, pct: Math.round((q.quiz_score / q.quiz_total) * 100), label: q.title || 'اختبار باب' });
   }
-  for (const m of models) if (modelPct(m.rating) != null) events.push({ source: 'models', at: m.reviewed_at || m.updated_at, pct: modelPct(m.rating), label: m.title || 'نموذج' });
+  for (const m of models) if (!returnSuspended(m) && modelPct(m.rating) != null) events.push({ source: 'models', at: m.reviewed_at || m.updated_at, pct: modelPct(m.rating), label: m.title || 'نموذج' });
+  // المعلم الذي لم يُعتمد (ومنه «يحتاج تعديلًا») لا يدخل المؤشر
   for (const m of milestones) {
+    if (m.done === false) continue;
     const p = rubricPct(m.scores);
     if (p != null) events.push({ source: 'milestones', at: m.done_at, pct: p, label: m.title_ar || 'معلم' });
   }

@@ -1,0 +1,144 @@
+// تجربة النماذج (formux): الورقة بلا فيض والجداول بطاقات حين تضيق، وتعليمة واحدة لكل سؤال، وعمود المصدر نص،
+// وأهداف لمس 44 بأسماء مميزة، والحالات الثلاث، والحفظ الفاشل يُقال، وشارة خط الوثيقة ملاحظة لا خطأ. الخلفية مُحاكاة
+import { test, expect } from '@playwright/test';
+
+const APP = 'http://localhost:4304/';
+const AXE = require.resolve('axe-core/axe.min.js');
+const sections = [
+  { id: 'm-charter', key: 'initiative-charter', title: 'بطاقة المبادرة', dimension: 'milestone', complete: true, missing: 0, status: 'reviewed' },
+  { id: 'm-opt', key: 'options-analysis', title: 'المبرر والبدائل', dimension: 'milestone', complete: false, missing: 3, status: 'draft' },
+  { id: 'm-raid', key: 'raid', title: 'المخاطر', dimension: 'milestone', complete: false, missing: 1, status: 'draft' },
+];
+const capstone = { success: true, initiative: 'رقمنة خدمات المستفيدين', scope: 'project', scope_title: 'مشروع', track: { title: 'مسار التنفيذ المؤثر', priority: 'milestone' },
+  capstone: { status: 'draft', status_title: 'قيد البناء', summary: '' }, sections,
+  checks: [{ key: 'do-nothing', title: 'بديل «عدم التدخل» ضمن البدائل', ok: false, detail: null }],
+  readiness: 40, ready_min: 80, card: { state: 'approved', sla: 'يومي عمل' }, can_submit: false, blocker: 'فصول لم تكتمل',
+  tasks: { required: [{ key: 'section:options-analysis', title: 'أكمل فصل «المبرر والبدائل»', detail: '3 حقول', section: 'options-analysis' }, { key: 'section:raid', title: 'أكمل فصل «المخاطر»', detail: '', section: 'raid' }], improve: [], deferred: [] }, project_weight: 30, rubric: [] };
+const me = { success: true, participant: { id: 'p1', full_name: 'سارة الأحمد', email: 'sara@x.sa', status: 'enrolled' },
+  profile: { full_name: 'سارة الأحمد', approved: true, level: 'intermediate', track: { title: 'مسار التنفيذ المؤثر' }, work_scope: 'project' },
+  journey: [['profile', 'الملف الشخصي', 'admission', 'done'], ['assessment', 'تحديد المستوى', 'admission', 'done'], ['training', 'التدريب', 'qualification', 'active']].map(([key, title_ar, phase, status]) => ({ key, title_ar, phase, status, items: [], done: 0, total: 0 })), progress: 80, passkeys: 1, prompt_passkey: false };
+const opt = { id: 'm-opt', key: 'options-analysis', title_ar: 'المبرر والبدائل', summary_ar: 'لماذا هذه المبادرة، وما البدائل التي قارنتها.', points: 10, dimension: 'milestone', level: 'beginner', min_level: 'beginner',
+  when_ar: 'بعد بطاقة المبادرة، وقبل الالتزام بخطة أو ميزانية.', steps_ar: 'اجمع الدليل\nاكتب البدائل', source_ar: 'HM Treasury Green Book',
+  fields: [
+    { key: 'evidence', label: 'ما الدليل على أن المشكلة حقيقية؟', hint: 'المؤشر: رقم يدل على المشكلة', type: 'table', columns: ['المؤشر', 'القيمة الحالية', 'المصدر والتاريخ'], cols_view: [0, 1, 2], col_labels: ['المؤشر', 'الرقم اليوم', 'المصدر'], min_rows: 1 },
+    { key: 'options', label: 'ما الحلول الممكنة؟', hint: 'ابدأ بـ«عدم التدخل»', type: 'table', columns: ['البديل', 'مزاياه وعيوبه', 'التكلفة', 'الأثر', 'المخاطر'], cols_view: [0, 1], col_labels: ['البديل', 'مزاياه وعيوبه'], cols_req: [0, 1], min_rows: 2 },
+    { key: 'recommendation', label: 'أي حل اخترت، ولماذا؟', hint: 'قل لماذا يتفوق على غيره', type: 'textarea' },
+  ] };
+const raid = { ...opt, id: 'm-raid', key: 'raid', title_ar: 'سجل المخاطر', summary_ar: 'المخاطر والافتراضات والاعتماديات، ومن يتابع كلًا منها.', when_ar: 'عند التخطيط، ثم في كل مراجعة دورية للمبادرة.', level: 'intermediate', min_level: 'intermediate', fields: [
+  { key: 'items', label: 'البنود', hint: 'كل خطر وافتراض واعتمادية', type: 'table', columns: ['الرمز', 'النوع', 'الوصف', 'الاحتمال (1 إلى 5)', 'شدة الأثر (1 إلى 5)', 'المالك', 'الاستجابة', 'تاريخ المراجعة'], min_rows: 3 },
+  { key: 'note', label: 'ملاحظة', type: 'textarea' }] };
+const filled = { evidence: [['مدة الانتظار', '9 أيام', 'نظام الطلبات 2025']], options: [['عدم التدخل', 'لا كلفة؛ يستمر الانتظار', '', '', ''], ['بوابة حجز', 'asdfghjkl qwerty', '', '', '']] };
+
+async function open(page, model, ans = null, { failSave = false } = {}) {
+  await page.route(/functions\/v1\/leaders-api/, (r) => {
+    const q = JSON.parse(r.request().postData() || '{}');
+    if (q.action === 'models.save' && failSave) return r.fulfill({ status: 500, json: { success: false, message: 'خطأ في الخادم' } });
+    const json = q.action === 'me' ? me : q.action === 'capstone.get' ? capstone
+      : q.action === 'models.get' ? { success: true, capstone: { status: 'draft', locked: false }, initiative: 'رقمنة خدمات المستفيدين', imports: {}, sector: 'gov', model, submission: ans ? { status: 'draft', answers: ans } : null }
+        : q.action === 'certificate' ? { success: true, certificate: null } : { success: true };
+    return r.fulfill({ json });
+  });
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-formux-0000000000000000000'); });
+  await page.goto(APP);
+  await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  await page.getByTestId('task-list').getByRole('button', { name: new RegExp(model.key === 'raid' ? 'المخاطر' : 'المبرر') }).first().click();
+  await page.waitForSelector('.mf');
+}
+
+for (const width of [390, 1280]) {
+  test.describe(`العرض ${width}`, () => {
+    test.use({ viewport: { width, height: width === 390 ? 844 : 900 } });
+    for (const [name, model] of [['options-analysis', opt], ['raid', raid]]) {
+      test(`${name}: لا فيض، وترويسات خام كاملة، وتعليمة واحدة، وأهداف لمس 44`, async ({ page }) => {
+        await open(page, model, model === opt ? filled : null);
+        const m = await page.evaluate(() => ({
+          doc: document.documentElement.scrollWidth - innerWidth,
+          wraps: [...document.querySelectorAll('.mtable-wrap')].map((x) => x.scrollWidth - x.clientWidth),
+          form: document.querySelector('.model-form').getBoundingClientRect().width,
+          cut: [...document.querySelectorAll('.mtable th')].filter((t) => t.getBoundingClientRect().width && t.scrollWidth > t.clientWidth + 1).length,
+          guides: [...document.querySelectorAll('.mf')].map((f) => f.querySelectorAll(':scope > label .mf-line').length),
+          details: [...document.querySelectorAll('.mf')].map((f) => f.querySelectorAll(':scope > details.mf-guide').length),
+        }));
+        expect(m.doc).toBeLessThanOrEqual(0);
+        for (const w of m.wraps) expect(w).toBeLessThanOrEqual(1);
+        expect(m.cut).toBe(0);
+        if (width === 1280) expect(m.form).toBeGreaterThanOrEqual(600);
+        for (const n of m.guides) expect(n).toBeLessThanOrEqual(1);
+        for (const n of m.details) expect(n).toBeLessThanOrEqual(1);
+        await expect(page.getByText('المطلوب:')).toHaveCount(0);
+        // «متى تستخدمه» وعنوان البطاقة من النموذج نفسه لا من غيره
+        await expect(page.locator('.ws-when')).toContainText(model.when_ar);
+        await expect(page.locator('.model-hero p')).toHaveText(model.summary_ar);
+        // المعيار 7: بعد التمرير إلى رأس الورقة يظهر أول حقل ضمن الشاشة الأولى
+        await page.locator('.ws-head').evaluate((h) => h.scrollIntoView({ block: 'start' }));
+        expect(await page.evaluate(() => { const r = document.querySelector('.mf').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })).toBe(true);
+        // الترويسة نص العنوان المعرَّف حرفيًا، بلا نص مسرد
+        const f0 = model.fields[0];
+        const heads = (f0.cols_view || f0.columns.map((_, i) => i)).map((ci) => f0.col_labels?.[ci] || f0.columns[ci]);
+        const ths = await page.locator('.mtable').first().locator('thead th').allTextContents();
+        expect(ths.slice(1, 1 + heads.length)).toEqual(heads);
+        const labels = await page.locator('.mtable').first().locator('tbody tr').first().locator('td[data-label]').evaluateAll((ts) => ts.map((t) => t.dataset.label));
+        expect(labels).toEqual(heads);
+        // الطيّة مسماة بعنوان الحقل، ومحتواها مخفي حتى يُطلب
+        const g = page.locator('.mf details.mf-guide').first();
+        if (await g.count()) {
+          expect(await g.locator('summary').textContent()).toContain(f0.label);
+          await expect(g.getByText('تجنّب:')).toBeHidden();
+        }
+        // أهداف اللمس وأسماؤها
+        const add = page.getByRole('button', { name: `أضف صفًا إلى: ${f0.label}` });
+        const del = page.getByRole('button', { name: 'احذف الصف 2' }).first();
+        for (const b of [add, del]) {
+          const r = await b.boundingBox();
+          expect(r.width).toBeGreaterThanOrEqual(44); expect(r.height).toBeGreaterThanOrEqual(44);
+        }
+        if (model === raid) {
+          const st = await page.getByRole('button', { name: 'ابدأ من هيكل' }).boundingBox();
+          if (st) expect(st.height).toBeGreaterThanOrEqual(44);
+        }
+        // بعد الإضافة التركيز في الصف الجديد
+        const before = await page.locator('.mtable').first().locator('tbody tr').count();
+        await add.click();
+        await expect.poll(() => page.evaluate((n) => !!document.activeElement?.closest(`.mtable tbody tr:nth-child(${n})`), before + 1)).toBe(true);
+        // الورقة قبل الجانب في DOM
+        expect(await page.evaluate(() => { const a = document.querySelector('.model-guide'); return !a || !!(document.querySelector('.mf').compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING); })).toBe(true);
+        await page.screenshot({ path: test.info().outputPath(`after-${name}-${width}.png`), fullPage: true });
+        // axe على الصفحة كاملة (الشارة وغلاف الجدول معها): لا مخالفة serious أو critical
+        await page.addScriptTag({ path: AXE });
+        const v = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } }))
+          .violations.filter((x) => x.impact === 'serious' || x.impact === 'critical').map((x) => x.id));
+        expect(v).toEqual([]);
+      });
+    }
+  });
+}
+
+test('عمود المصدر نص لا تاريخ، والحقل الذي فيه تنبيه جودة لا يُعلَّم ✓، والقائمة روابط تنقل التركيز', async ({ page }) => {
+  await open(page, opt, filled);
+  const ev = page.locator('.mf').filter({ hasText: 'ما الدليل' });
+  await expect(ev.locator('input[type=date], .mf-date')).toHaveCount(0);
+  await expect(page.getByText('تاريخ لا يُقرأ')).toHaveCount(0);
+  await expect(ev.locator('.mf-n')).toHaveText('✓');
+  const op = page.locator('.mf').filter({ hasText: 'ما الحلول' });
+  await expect(op.locator('.mf-quality')).toBeVisible();
+  await expect(op.locator('.mf-n')).not.toHaveText('✓');
+  await expect(op.locator('.mf-quality')).toHaveAttribute('role', 'status');
+  await page.getByTestId('finish-blocker').getByRole('link', { name: 'أي حل اخترت، ولماذا؟' }).click();
+  await expect(page.locator('textarea[aria-required="true"]').last()).toBeFocused();
+});
+
+test('فشل الحفظ يُقال في سطر الحالة مع «أعد المحاولة»', async ({ page }) => {
+  await open(page, opt, null, { failSave: true });
+  await expect(page.getByTestId('save-state')).toHaveAttribute('role', 'status');
+  await page.getByRole('button', { name: 'احفظ الآن' }).click();
+  await expect(page.getByTestId('save-state')).toContainText('تعذّر الحفظ');
+  await expect(page.getByTestId('save-state').getByRole('button', { name: 'أعد المحاولة' })).toBeVisible();
+});
+
+test('شارة خط الوثيقة ملاحظة للتحسين بلون التنبيه، وعنوانها في اسم زر الفصل', async ({ page }) => {
+  await open(page, opt);
+  const chip = page.locator('[data-chapter="options-analysis"] .sp-check').filter({ visible: true }).first();
+  await expect(chip).toContainText('ملاحظة للتحسين');
+  await expect(chip).not.toHaveClass(/\bbad\b/);
+  await expect(page.getByRole('button', { name: /بديل «عدم التدخل» ضمن البدائل/ }).first()).toBeAttached();
+});

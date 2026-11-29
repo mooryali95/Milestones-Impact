@@ -4,6 +4,7 @@
 // • ProgramMilestones: معالم البرنامج تحت محرر الرحلة (مرتبطة بمرحلة أو بتاريخ)
 // • خطة الدفعة (مدد مراحلها وتواريخها) في تبويب «الرحلة» بملف الدفعة (CohortJourney.jsx)، كاتبها الوحيد بعد إزالة نافذة «الجدول» (R2a)
 // • ParticipantMilestones: موقع مشارك من المعالم، مع اعتماد الإنجاز والتمديد له وحده
+import { rubricVerdict } from '../../../supabase/functions/leaders-api/continuous.js';
 import React, { useCallback, useEffect, useState } from 'react';
 import { date, dateOnly as day, L } from '../leaders.js';
 import Form from '../Form.jsx';
@@ -14,7 +15,7 @@ import {
   MILESTONE_ANCHOR_AR, MILESTONE_COMPLETE_AR, MILESTONE_STATUS_AR,
 } from '../../../supabase/functions/leaders-api/logic.js';
 
-const STATUS_CHIP = { done: 'ok', late: 'bad', due_soon: 'warn', on_time: '', unscheduled: '' };
+const STATUS_CHIP = { done: 'ok', late: 'bad', due_soon: 'warn', on_time: '', unscheduled: '', not_open: '' };
 
 const fields = (stages) => [
   { name: 'title_ar', label: 'اسم المعلم (مثل: نهاية التدريب، تسليم هيكل المشروع)' },
@@ -110,19 +111,33 @@ const rubricFields = [
 export function useMilestoneActions(p, onDone) {
   const { toast, prompt, confirm } = useUI();
   const [form, setForm] = useState(null);
-  const rate = (m) => setForm({
-    ok: 'تم',
-    title: `${m.done ? 'تقييم' : 'اعتماد إنجاز'}: ${m.title_ar}`, fields: rubricFields,
+  // كل بنود المعيار إلزامية، وما دون «متقن» يحتاج تعديلًا (الخادم يحكم: rubricVerdict). المعلم المقفل أو بلا تسليم
+  // لا يُعتمد إلا بمبرر استثناء يُسجَّل في التدقيق (approve_block من الخادم)
+  const blocked = (m) => !m.done && m.approve_block;
+  const rate = (m) => { const f = {
+    ok: 'حُفظ التقييم',
+    title: `${m.done ? 'تقييم' : 'اعتماد إنجاز'}: ${m.title_ar}`,
+    fields: [
+      ...(blocked(m) ? [{ name: 'override_reason', label: `${m.approve_block}. مبرر الاعتماد استثناءً (يُسجَّل في التدقيق)`, type: 'textarea', rows: 2 }] : []),
+      ...rubricFields,
+      // تقييم معلم معتمد دون «متقن» يُلغي اعتماده، فيلزمه سبب مكتوب كإلغاء الاعتماد (يحكم الخادم)
+      ...(m.done ? [{ name: 'reason', label: 'سبب إلغاء الاعتماد (إلزامي إن كان المتوسط دون «متقن»)', type: 'textarea', rows: 2 }] : []),
+    ],
     values: Object.fromEntries(Object.entries(m.scores || {}).map(([k, v]) => [`r_${k}`, String(v)])),
-    onSave: (v) => L('admin.participant-milestone', {
-      participant_id: p.id, milestone_id: m.id, note: v.note, ...(m.done ? {} : { done: true }),
-      scores: Object.fromEntries(Object.keys(MILESTONE_RUBRIC).map((k) => [k, v[`r_${k}`]]).filter(([, x]) => x)),
-    }),
-  });
+    onSave: (v) => {
+      const scores = Object.fromEntries(Object.keys(MILESTONE_RUBRIC).map((k) => [k, v[`r_${k}`]]).filter(([, x]) => x));
+      const missing = Object.entries(MILESTONE_RUBRIC).filter(([k]) => !scores[k]).map(([, r]) => r.title);
+      if (missing.length) return Promise.resolve({ success: false, message: `أكمل تقييم كل بنود المعيار: ${missing.join('، ')}` });
+      return L('admin.participant-milestone', {
+        participant_id: p.id, milestone_id: m.id, note: v.note, ...(m.done ? {} : { done: true }), scores,
+        ...(blocked(m) ? { override_reason: v.override_reason || '' } : {}), ...(m.done ? { reason: v.reason || '' } : {}),
+      }).then((r) => { if (r?.success && r.needs_revision) f.ok = r.message; return r; });
+    },
+  }; setForm(f); };
   const act = async (m, body, ok) => {
     const note = await prompt('السبب (يُحفظ في السجل):', '');
     if (note === null) return;
-    const r = await L('admin.participant-milestone', { participant_id: p.id, milestone_id: m.id, note, ...body });
+    const r = await L('admin.participant-milestone', { participant_id: p.id, milestone_id: m.id, note, ...body, ...(body.done === false ? { reason: note } : {}) });
     toast(r.success ? ok : r.message);
     if (r.success) onDone();
   };
@@ -173,7 +188,7 @@ export function ParticipantMilestones({ p, list, summary, canWrite, onDone, titl
         {summary && <span className="la-muted">{summary.done}/{summary.total} منجز{summary.late ? ` · ${summary.late} متأخر (أقصاه ${summary.max_late} يومًا)` : ''}</span>}</div>
       <ul className="la-reqs">{list.map((m) => (
         <li key={m.id}>
-          <span><b>{m.title_ar}</b> <span className={`la-chip ${STATUS_CHIP[m.status]}`}>{MILESTONE_STATUS_AR[m.status]}{m.status === 'late' ? ` ${m.late_days} يومًا` : ''}</span>
+          <span><b>{m.title_ar}</b> <span className={`la-chip ${STATUS_CHIP[m.status]}`}>{MILESTONE_STATUS_AR[m.status]}{m.status === 'late' ? ` ${m.late_days} يومًا` : ''}</span>{!m.done && rubricVerdict(m.scores || {}).needs_revision && <> <span className="la-chip warn">يحتاج تعديلًا</span></>}
             <small className="la-muted"> {m.due ? day(m.due) : ''}{m.extended ? ' (ممدَّد)' : ''}</small>
             {Object.keys(m.scores || {}).length > 0 && <small className="la-muted"> · {Object.entries(m.scores).map(([k, v]) => `${MILESTONE_RUBRIC[k]?.title} ${v}/4`).join('، ')}</small>}</span>
           {canWrite && <span className="la-row">{items(m).map((it) => <button key={it.label} className="la-link" onClick={it.run}>{it.label}</button>)}</span>}
