@@ -465,7 +465,12 @@ async function withCapstone(programId: string, snap: any) {
 }
 
 /** إعداد وثيقة المبادرة كما يسري على المشارك: من نسخة دفعته المجمدة، وإلا البرنامج الحي، والافتراض لما غاب (capstoneConfig) */
+// خطأ القراءة يعيد الافتراض (capstoneConfig(null)) فلا تسقط صفحة المبادرة كلها بسبب الإعداد
 export async function capstoneSettingsOf(p: { id?: string | null; organization_id?: string | null }) {
+  try { return await capstoneSettingsRead(p); } catch (e) { console.error('capstoneSettingsOf', (e as Error)?.message); return capstoneConfig(null); }
+}
+
+async function capstoneSettingsRead(p: { id?: string | null; organization_id?: string | null }) {
   const { cohort } = await cohortOf(p);
   if ((cohort as any)?.program_version_id) {
     const v = must(await db.from('program_versions').select('data').eq('id', (cohort as any).program_version_id).maybeSingle()) as any;

@@ -49,15 +49,22 @@ export async function save(a: Actor, b: Body) {
   const pr = await programRow(b.program_id);
   if (!('capstone_settings' in pr)) throw new Fail('إعداد الوثيقة لم يُفعَّل بعد في قاعدة البيانات', 409, 'not_migrated');
   // المهلة: حقل في إعداد التقييم النهائي، يُحفظ بمساره وقفله (F.config) حين يتغير فقط، وقبل الإعداد فلا يُحفظ نصف الطلب إن رده قفل الدفعة الجارية
+  let graceSaved = false;
   if (b.grace_days != null && b.grace_days !== '') {
     const cur = finalConfig(pr.final_eval);
     const g = Math.round(Number(b.grace_days));
-    if (Number.isFinite(g) && g !== cur.capstone_grace_days) await finalConfigSave(a, { program_id: pr.id, config: { ...cur, capstone_grace_days: g }, reason: b.reason });
+    if (Number.isFinite(g) && g !== cur.capstone_grace_days) { await finalConfigSave(a, { program_id: pr.id, config: { ...cur, capstone_grace_days: g }, reason: b.reason }); graceSaved = true; }
   }
   const next = capstoneSettingsDiff(b.settings);
   const prev = capstoneSettingsDiff(pr.capstone_settings);
   if (JSON.stringify(next) !== JSON.stringify(prev)) {
-    must(await db.from('programs').update({ capstone_settings: next, updated_at: new Date().toISOString() }).eq('id', pr.id));
+    const res = await db.from('programs').update({ capstone_settings: next, updated_at: new Date().toISOString() }).eq('id', pr.id);
+    // لا يُحفظ نصف الطلب: إن رُد الإعداد تُعاد المهلة كما كانت ويُسجَّل ذلك
+    if (res.error && graceSaved) {
+      await db.from('programs').update({ final_eval: pr.final_eval }).eq('id', pr.id);
+      await audit('admin', a.email, 'program.capstone-settings.rollback', 'programs', pr.id, null, { final_eval: 'restored' });
+    }
+    must(res);
     await audit('admin', a.email, 'program.capstone-settings', 'programs', pr.id, { capstone_settings: prev }, { capstone_settings: next });
   }
   return get({ program_id: pr.id });

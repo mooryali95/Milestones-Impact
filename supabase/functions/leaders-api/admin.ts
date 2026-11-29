@@ -1717,12 +1717,16 @@ export async function save(a: Admin, b: Body) {
     if ('fields' in row) row.fields = cleanModelFields(row.fields);
     // حماية المفاتيح (م4): مفتاح زال من نموذج قائم لا يُقبل إن قرأته الفحوص أو استورد منه نموذج، ولا يُحذف ما له إجابات إلا بتأكيد
     if ('fields' in row && !isNew && current) {
-      const [subs, models] = await Promise.all([
-        db.from('model_submissions').select('answers').eq('model_id', current.id).limit(5000),
+      // «له إجابات»: يُفحص كل مفتاح زائل وحده في القاعدة (answers ? key) بلا حد للعدد ولا تحميل الإجابات في الذاكرة
+      const afterKeys = new Set(((row.fields || []) as any[]).map((f: any) => f?.key));
+      const gone = [...new Set(((current.fields || []) as any[]).map((f: any) => f?.key).filter((k: any) => k && !afterKeys.has(k)))] as string[];
+      const safeKey = (k: string) => /^[A-Za-z0-9_-]+$/.test(k);
+      const [hits, models] = await Promise.all([
+        Promise.all(gone.map((k) => !safeKey(k) ? Promise.resolve({ data: [{}], error: null }) : db.from('model_submissions').select('answers').eq('model_id', current.id).not(`answers->>${k}`, 'is', null).neq(`answers->>${k}`, '').neq(`answers->>${k}`, '[]').limit(1))),
         db.from('learning_models').select('key, title_ar, fields'),
       ]);
       const answered = new Set<string>();
-      for (const x of (must(subs) || []) as any[]) for (const [k, v] of Object.entries(x.answers || {})) if (v != null && String(Array.isArray(v) ? v.flat().join('') : v).trim()) answered.add(k);
+      gone.forEach((k, i) => { if (((must(hits[i]) || []) as any[]).length) answered.add(k); });
       const bad = fieldKeyChange({ before: current.fields || [], after: row.fields, modelKey: current.key, models: (must(models) || []) as any[], answered, drop: Array.isArray(b.drop_keys) ? b.drop_keys.map(String) : [] });
       if (bad) throw new Fail(bad.message, 409, bad.code);
     }

@@ -382,7 +382,8 @@ function ModelEditor({ m, dim, catalog, canWrite, onClose }) {
     onClose(true);
   };
   const live = { ...v, dimension: d };
-  const today = new Date().toISOString().slice(0, 10);
+  // لحظة الحفظ نفسها لا تاريخ UTC: تاريخ اليوم وحده يُلزم بعد 21:00 UTC من اعتُمد مساره قبل الحفظ في يوم الرياض نفسه
+  const today = new Date().toISOString();
   // إلزامي: الحقل الجديد مطلوب من الجميع، والقائم «إلزامي للجدد فقط» افتراضيًا (required_after بتاريخ اليوم) فلا تنخفض جاهزية من بدأ
   const setRequired = (i, f, on) => {
     if (!on) return setField(i, { required: false, required_after: undefined });
