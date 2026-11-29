@@ -50,7 +50,7 @@ function server({ finalStatus = 'pending', fail = {} } = {}) {
     if (fail[b.action]) return { success: false, message: fail[b.action] };
     switch (b.action) {
       case 'xp.dashboard': return { success: true, features: { hall: true, katon: false, f360: true }, expert: { full_name: 'د. سارة الحربي', title: 'مستشارة محافظ', roles: ['advisor'] }, stats: { hours: 7.5, participants: 1, attended: 2, upcoming: 0, no_show: 0 }, rating: { count: 1, min: 5 }, requests: [], sessions: [], criteria: {}, advisor_cohorts: [{ id: 'c1', name: 'دفعة نوفمبر', supervision: 'peers_expert' }] };
-      case 'xp.participants': return { success: true, items: [{ id: 'p1', name: 'سارة الأحمد', first: 'سارة', title: 'مديرة مشاريع', org: 'جهة الاختبار', status: 'enrolled', cohort: 'دفعة نوفمبر', advisor: true, role_ar: null, level: 'intermediate', level_ar: 'متوسط', approved: true, stage: 'التوجيه على رأس العمل', progress: 55, late: 1, continuous: 72, needs: 4 }], cohorts: [] };
+      case 'xp.participants': return { success: true, items: [{ id: 'p1', name: 'سارة الأحمد', first: 'سارة', title: 'مديرة مشاريع', org: 'جهة الاختبار', status: 'enrolled', cohort: 'دفعة نوفمبر', advisor: true, role_ar: null, level: 'intermediate', level_ar: 'متوسط', approved: true, stage: 'التوجيه على رأس العمل', progress: 55, late: 1, stuck_days: 4, stuck_title: 'تسليم هيكل المشروع', continuous: 72, needs: 4 }], cohorts: [] };
       case 'xp.participant': return file();
       case 'xp.reviews': return { success: true, advisor: true, items: [] };
       case 'xp.sus-state': return { success: true, ready: true, due: true, answered: false };
@@ -76,7 +76,8 @@ test('مشاركو الخبير وملف المشارك: المطلوب الآن
   const mine = page.getByRole('region', { name: /مشاركوك/ });
   await expect(mine).toContainText('سارة الأحمد');
   await expect(mine).toContainText('4 بانتظارك');
-  await expect(mine).toContainText('1 معلم متأخر');
+  // التأخير يُعرض على المعلم العالق وحده (المرحلة 1: «عالق N يومًا» بدل عدّ المعالم المتأخرة)
+  await expect(mine).toContainText('عالق 4 يومًا');
   // القاعة من البوابة لدفعات المستشار
   await expect(page.getByRole('region', { name: 'القاعة الحية' })).toContainText('لا قاعة مفتوحة لهذه الدفعة');
   await mine.getByRole('button', { name: 'افتح الملف' }).click();
@@ -92,8 +93,8 @@ test('مشاركو الخبير وملف المشارك: المطلوب الآن
 
   // تقييم المعلم المنجز بالمعيار من البوابة
   await page.getByRole('button', { name: 'قيّم بالمعيار' }).click();
-  await page.locator('.xf-rubric').getByLabel('الفهم').selectOption('3');
-  await page.locator('.xf-rubric').getByLabel('التنفيذ').selectOption('4');
+  // المعيار يُقيَّم كاملًا قبل الحفظ (المرحلة 1): كل البنود الخمسة
+  for (const [k, v] of [['الفهم', '3'], ['الهيكلة', '3'], ['التنفيذ', '4'], ['الأثر', '3'], ['العرض', '3']]) await page.locator('.xf-rubric').getByLabel(k).selectOption(v);
   await page.getByRole('button', { name: 'احفظ التقييم' }).click();
   await expect.poll(() => s.calls.find((c) => c.action === 'xp.milestone')).toMatchObject({ participant_id: 'p1', milestone_id: 'm1', scores: { understanding: '3', execution: '4' } });
 
@@ -180,7 +181,7 @@ test('رفض الخادم في ملف المشارك يُعرض خطأً في ق
   // والنجاح بعدها يبقى نجاحًا في قسمه: تقييم المعلم يُعلن «حُفظ» في «أين هو» لا تحذيرًا موروثًا من رفض سابق
   const where = page.getByRole('region', { name: 'أين هو' });
   await where.getByRole('button', { name: 'قيّم بالمعيار' }).click();
-  await where.locator('.xf-rubric').getByLabel('الفهم').selectOption('3');
+  for (const k of ['الفهم', 'الهيكلة', 'التنفيذ', 'الأثر', 'العرض']) await where.locator('.xf-rubric').getByLabel(k).selectOption('3');
   await where.getByRole('button', { name: 'احفظ التقييم' }).click();
   await expect(where.getByRole('status')).toContainText('حُفظ');
   await expect(where.getByRole('alert')).toHaveCount(0);
