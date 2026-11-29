@@ -35,8 +35,9 @@ returns text language sql immutable parallel safe set search_path = '' as $$
     else 'direct'
   end from x;
 $$;
--- خالصة بلا قراءة: يناديها العمود المولَّد عند كل إدراج، فيلزم الزائر حق ندائها في المسار القديم
-grant execute on function public.analytics_channel(text, text, text, text) to anon, authenticated, service_role;
+-- خالصة بلا قراءة: يناديها محفّز الإدراج (security definer أدناه)، فلا يلزم anon حق ندائها
+revoke all on function public.analytics_channel(text, text, text, text) from public;
+grant execute on function public.analytics_channel(text, text, text, text) to service_role;
 
 -- ── الأعمدة المشتقة ──
 alter table public.page_views
@@ -65,9 +66,22 @@ alter table public.page_views
   add column if not exists engaged       boolean,
   add column if not exists dwell_bucket  text;
 
-do $$ begin
-  alter table public.page_views add column channel text generated always as (public.analytics_channel(referrer, utm_source, utm_medium, click_id_kind)) stored;
-exception when duplicate_column then null; end $$;
+-- القناة عمود عادي يملؤه محفّز قبل الإدراج والتحديث، لا عمود مولَّد: لقطة البنية تُفرغ الجداول قبل الدوال،
+-- فعمود مولَّد من دالة مخصصة يجعل اللقطة غير قابلة لإعادة البناء
+alter table public.page_views add column if not exists channel text;
+create or replace function public.page_views_channel() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  new.channel := public.analytics_channel(new.referrer, new.utm_source, new.utm_medium, new.click_id_kind);
+  return new;
+end $$;
+revoke all on function public.page_views_channel() from public;
+drop trigger if exists page_views_channel on public.page_views;
+create trigger page_views_channel before insert or update of referrer, utm_source, utm_medium, click_id_kind
+  on public.page_views for each row execute function public.page_views_channel();
+-- يملأ العمود الجديد وحده للصفوف القديمة، ولا يمس بيانات قائمة
+-- restore: update public.page_views set channel = null;
+update public.page_views set channel = public.analytics_channel(referrer, utm_source, utm_medium, click_id_kind) where channel is null;
 
 do $$ begin
   alter table public.page_views add constraint page_views_edge_chk check (

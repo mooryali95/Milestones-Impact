@@ -2735,7 +2735,7 @@ create table if not exists public.page_views (
   click_id_kind text,
   engaged boolean,
   dwell_bucket text,
-  channel text generated always as (analytics_channel(referrer, utm_source, utm_medium, click_id_kind)) stored,
+  channel text,
   constraint page_views_edge_chk CHECK (((event = ANY (ARRAY['view'::text, 'engage'::text, 'cta_click'::text, 'pricing_view'::text, 'signup_start'::text, 'signup_done'::text, 'contact'::text])) AND (source = ANY (ARRAY['legacy'::text, 'edge'::text])) AND (traffic_class = ANY (ARRAY['human'::text, 'verified_bot'::text, 'declared_bot'::text, 'ai_agent'::text, 'suspected_bot'::text, 'unknown'::text])) AND ((ai_kind IS NULL) OR (ai_kind = ANY (ARRAY['training'::text, 'search'::text, 'user'::text]))) AND ((net_type IS NULL) OR (net_type = ANY (ARRAY['residential'::text, 'datacenter'::text, 'unknown'::text]))) AND ((device_class IS NULL) OR (device_class = ANY (ARRAY['mobile'::text, 'tablet'::text, 'desktop'::text, 'tv'::text, 'bot'::text]))) AND ((country IS NULL) OR (country ~ '^[A-Z]{2}$'::text)) AND ((visitor_day IS NULL) OR (visitor_day ~ '^[0-9a-f]{16}$'::text)) AND ((confidence IS NULL) OR ((confidence >= 0) AND (confidence <= 100))) AND ((click_id_kind IS NULL) OR (click_id_kind = ANY (ARRAY['gclid'::text, 'fbclid'::text, 'ttclid'::text, 'li_fat_id'::text, 'msclkid'::text, 'twclid'::text]))) AND ((dwell_bucket IS NULL) OR (dwell_bucket = ANY (ARRAY['lt2s'::text, '2-10s'::text, '10-30s'::text, '30s-2m'::text, '2-10m'::text, 'gt10m'::text]))) AND (COALESCE(char_length(browser), 0) <= 40) AND (COALESCE(char_length(os), 0) <= 20) AND (COALESCE(char_length(inapp), 0) <= 20) AND (COALESCE(char_length(bot_name), 0) <= 60) AND (COALESCE(char_length(rule_version), 0) <= 20) AND (COALESCE(array_length(reasons, 1), 0) <= 12) AND (COALESCE(char_length(utm_source), 0) <= 100) AND (COALESCE(char_length(utm_medium), 0) <= 100) AND (COALESCE(char_length(utm_campaign), 0) <= 100) AND (COALESCE(char_length(utm_content), 0) <= 100) AND (COALESCE(char_length(utm_term), 0) <= 100))),
   constraint page_views_len_chk CHECK (((COALESCE(char_length(device), 0) <= 20) AND (COALESCE(char_length(lang), 0) <= 35))),
   constraint page_views_pkey PRIMARY KEY (id)
@@ -6325,6 +6325,18 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.page_views_channel()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  new.channel := public.analytics_channel(new.referrer, new.utm_source, new.utm_medium, new.click_id_kind);
+  return new;
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.page_views_guard()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -6820,6 +6832,8 @@ CREATE OR REPLACE TRIGGER admin_owner_guard BEFORE INSERT OR DELETE OR UPDATE ON
 
 CREATE OR REPLACE TRIGGER contact_requests_guard BEFORE INSERT ON public.contact_requests FOR EACH ROW EXECUTE FUNCTION contact_requests_guard();
 
+CREATE OR REPLACE TRIGGER page_views_channel BEFORE INSERT OR UPDATE OF referrer, utm_source, utm_medium, click_id_kind ON public.page_views FOR EACH ROW EXECUTE FUNCTION page_views_channel();
+
 CREATE OR REPLACE TRIGGER page_views_guard BEFORE INSERT ON public.page_views FOR EACH ROW EXECUTE FUNCTION page_views_guard();
 
 CREATE OR REPLACE TRIGGER planner_summaries_notify_wb AFTER INSERT OR UPDATE ON public.planner_plan_summaries FOR EACH ROW EXECUTE FUNCTION planner_notify_workbench();
@@ -6885,6 +6899,8 @@ revoke all on function public.contact_requests_guard() from public, anon, authen
 revoke all on function public.get_my_admin_role() from public, anon, authenticated, service_role;
 
 revoke all on function public.has_permission(p_system text, p_permission text) from public, anon, authenticated, service_role;
+
+revoke all on function public.page_views_channel() from public, anon, authenticated, service_role;
 
 revoke all on function public.page_views_guard() from public, anon, authenticated, service_role;
 
