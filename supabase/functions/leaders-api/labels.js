@@ -461,7 +461,7 @@ export const PUBLIC_PROFILE_AR = Object.freeze({
     initiative: 'اسم مبادرتك المعتمدة',
     initiative_summary: 'ملخص مبادرتك',
     impact: 'الأثر الذي أكّده الراعي (التاريخ وحده بلا أرقام)',
-    competencies: 'أطر البرنامج التي يغطيها مسارك (أسماء بلا درجات)',
+    competencies: 'أطر البرنامج (أسماء بلا درجات)',
     certificate: 'رابط التحقق من شهادتك',
     org: 'اسم جهتك (إن وافقت على مشاركة جهتك)',
   }),

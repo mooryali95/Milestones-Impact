@@ -116,4 +116,5 @@ Deno.test('المعرّف عشوائي بستة عشر حرفًا، والإتا
   assert(SLUG_RE.test(a) && a !== b);
   assertEquals(availability({ profile: { enabled: true }, participant: { status: 'suspended' }, capstone: { status: 'approved' } }), 'missing');
   assertEquals(availability({ profile: { enabled: true }, participant: {}, capstone: { status: 'approved' } }), 'on');
+  assertEquals(availability({ profile: { enabled: true }, participant: { erase_pending: true }, capstone: { status: 'approved' } }), 'missing');
 });

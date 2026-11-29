@@ -28,6 +28,9 @@ async function sources(participantId: string) {
     db.from('capstones').select('status, snapshot, summary_ar').eq('participant_id', participantId).maybeSingle(),
     db.from('capstone_updates').select('checkpoint, verify_status, verify_at').eq('participant_id', participantId).eq('verify_status', 'confirmed'),
   ]);
+  // طلب محو معلق يغلق الصفحة فورًا قبل حذف الصف
+  const { data: erasing } = await db.from('erasure_requests').select('id').eq('participant_id', participantId).eq('status', 'pending').limit(1);
+  if (participant) (participant as any).erase_pending = Array.isArray(erasing) && erasing.length > 0;
   let orgName: string | null = null;
   if ((participant as any)?.organization_id && (participant as any)?.org_share_consented_at) {
     orgName = (await db.from('organizations').select('name').eq('id', (participant as any).organization_id).maybeSingle()).data?.name || null;

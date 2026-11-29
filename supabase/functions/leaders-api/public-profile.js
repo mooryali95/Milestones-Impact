@@ -38,6 +38,7 @@ export function availability({ profile, participant, capstone }) {
   if (!profile || !participant) return 'missing';
   if (participant.is_demo) return 'missing';
   if (participant.status === 'suspended') return 'missing';
+  if (participant.erase_pending) return 'missing';
   if (profile.hidden_at) return 'hidden';
   if (!profile.enabled) return 'off';
   if (capstone?.status !== 'approved') return 'locked';
