@@ -249,6 +249,8 @@ export async function dashboardFor(c: any) {
     journey_map,
     // خريطة لكل دفعة حالية (م5): المحوّل في البوابة يعرضها حين تكون أكثر من واحدة
     journey_maps: journey_maps.length > 1 ? journey_maps.map(({ cohort_id, name, members, map }) => ({ cohort_id, name, members, map })) : null,
+    // تصور الوثائق 2026-11-29: دفعات الجهة الحالية لتصدير وثائقها (المعرّف والاسم وحدهما)، ولو كانت دفعة واحدة
+    export_cohorts: journey_maps.filter((m) => m.cohort_id).map(({ cohort_id, name }) => ({ cohort_id, name })),
     // «فريق البرنامج» (تصور ربط الخبراء بالجهة، قرار المالك 2026-11-11): أسماء وأدوار بلا وسائل تواصل، بصلاحية «الفريق».
     // تعذّر قراءته يُقال في بطاقته ولا يُسقط اللوحة
     program_team: perms.team ? await coordTeam(c.organization_id, perms).catch((e) => { console.error('coord team', e); return { error: 'تعذّر قراءة فريق البرنامج الآن، حاول بعد قليل' }; }) : null,

@@ -92,7 +92,7 @@ export const isReadAction = (fn, action) => (READS[fn] || []).some((s) => s.has(
 // - اطلاع الإدارة المسجَّل (LEADERS_ADMIN_LOGGED_READS).
 // هذه لا يعيدها العميل تلقائيًا بعد خطأ شبكة أبدًا، ويُعرض «تعذّر التأكد، تحقّق قبل الإعادة» (والدخول رسالة الشبكة، AUTH_ACTIONS)
 export const NO_REPLAY = new Set([
-  'me.export', 'handbook.export', 'coord.cohort-export', ...LEADERS_ADMIN_LOGGED_READS,
+  'me.export', 'handbook.export', 'coord.cohort-export', 'coord.doc-export', ...LEADERS_ADMIN_LOGGED_READS,
   'auth.start', 'auth.verify', 'auth.google', 'coord.auth-start', 'coord.auth-verify', 'passkey.auth-options', 'passkey.auth-verify',
   'xp.auth-start', 'xp.auth-verify', 'xp.auth-google', 'workshop.scan', 'cert.verify', 'public.get', 'doc.verify', 'rater.submit', 'sponsor.submit', 'share.get', 'share.note',
   'outcome.submit', 'expert.apply', 'offer.respond', 'cron.reminders', 'cron.expert-offers',

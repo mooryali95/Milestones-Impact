@@ -8,7 +8,7 @@
 // كل نص يدخل الوثيقة يمر عبر esc(): النافذة ترث نطاق التطبيق.
 import { pdfServer } from './pdf-source.js';
 import { orgLogoHtml, refreshLogos, primeLogos, logosPending, logoInfo, logoIsLight } from './logo.js';
-import { DOC_LIVE_HEAD_AR, DOC_WATERMARK_AR, REPORT_RIGHTS_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { DOC_LIVE_HEAD_AR, DOC_WATERMARK_AR, DOC_SEND_WATERMARK_AR, DOC_STAMP_INK, REPORT_RIGHTS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import LOGO_SRC from '../../assets/brand/milestone-impact.svg?raw';
 
 // الشعار من الملف الأصلي كما هو، دون إعلان XML لأنه يُضمَّن داخل HTML
@@ -32,6 +32,10 @@ const TS = TYPE_SCALE;
 // مصدر واحد للطباعة ومولّد الخادم (عنصر ثابت يتكرر في كل صفحة مطبوعة) ولطبقة jsPDF في pdf.js
 export const WATERMARK = Object.freeze({ text: DOC_WATERMARK_AR, angle: 30, size: 54, color: '#0B272F', opacity: 0.045 });
 export const isLiveDoc = (meta) => meta?.live === true;
+// تصور الوثائق 2026-11-29: علامة «للاطلاع» لنسخة الإرسال غير المعتمدة بشرط مستقل (meta.watermark) عن الحية، أكبر وأخف، وبلا غلاف
+export const SEND_WATERMARK = Object.freeze({ text: DOC_SEND_WATERMARK_AR, angle: 30, size: 100, color: DOC_STAMP_INK, opacity: 0.06, cover: false });
+/** مواصفة العلامة المائية للوثيقة، أو null للنظيفة (المعتمدة) */
+export const watermarkOf = (meta) => (isLiveDoc(meta) ? { ...WATERMARK, cover: true } : meta?.watermark ? SEND_WATERMARK : null);
 // ختم الحية في الاعتماد: حلقة رمادية منقطة بلا ذهب، وعلامة Milestone الصغيرة في الإغلاق
 export const LIVE_RING = () => `<svg class="ring" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="#8A948F" stroke-width="1" stroke-dasharray="2 3"/></svg>`;
 
@@ -177,6 +181,7 @@ export function documentHtml(meta, body, opts = {}) {
   const T = TYPE_SCALE;
   const rows = (meta.rows || []).slice(0, meta.brand ? (meta.control ? 3 : 6) : 4);
   const conf = meta.confidential || 'سري: مخصص للجهة المعنية فقط';
+  const wm = watermarkOf(meta);
   // opts.print: الوثيقة نفسها لمولّد PDF على الخادم (workers/pdf-render): بلا شريط، وbase لخطوط المنصة وصورها
   return refreshLogos(`<!doctype html><html lang="ar" dir="rtl"${opts.pdf ? ' class="pdf"' : opts.embed ? ' class="embed"' : opts.print ? ' class="print"' : ''}><head><meta charset="utf-8">
 <meta name="color-scheme" content="light"><meta name="darkreader-lock">
@@ -188,6 +193,7 @@ ${meta.selfFonts ? '<link rel="stylesheet" href="/fonts/fonts.css">' : `<link re
 @page { size: A4; margin: ${PAGE_MM.top}mm ${PAGE_MM.side}mm ${PAGE_MM.bottom}mm;
   ${meta.brand ? `@bottom-right { content: "${cssStr(meta.footer || id)}"; font: 400 ${T.footer}pt "Noto Sans", sans-serif; letter-spacing: .08em; color: ${T.footerColor}; }` : `@bottom-right { content: "MILESTONE IMPACT  ·  DECISIONS  ·  DIRECTION  ·  IMPACT"; font: 400 ${T.footer}pt "Noto Sans", sans-serif; letter-spacing: .25em; color: ${T.footerColor}; }`}
   ${meta.brand ? `@top-right { ${isLiveDoc(meta) ? `content: "${cssStr(DOC_LIVE_HEAD_AR)}";` : `content: "${cssStr(meta.title)}"; content: string(chapter);`} font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; color: ${T.footerColor}; } @top-left { content: "${cssStr(meta.brand.name || 'مبادرة مجتمعية')}"; font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; color: ${T.footerColor}; }` : ''}
+  ${meta.statusLine ? `@bottom-center { content: "${cssStr(meta.statusLine)}"; font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; color: ${T.footerColor}; }` : ''}
   @bottom-left { ${meta.pageAr ? `content: "صفحة " counter(page) " من " counter(pages); font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; letter-spacing: 0;` : `content: "PAGE " counter(page) " OF " counter(pages); font: 400 ${T.footer}pt "Noto Sans", sans-serif; letter-spacing: .2em;`} color: ${T.footerColor}; } }
 /* الترويسة باسم الباب الحالي (string set) */
 body { string-set: chapter "${cssStr(meta.title)}"; }
@@ -199,10 +205,13 @@ ${meta.brand ? `/* الغلاف صفحة كاملة بلا هامش ولا تر�
 @media print { html:not(.pdf) .mast.co { height: 296.5mm; overflow: hidden; display: flex; flex-direction: column; padding: 18mm 18mm 16mm; break-after: page; margin: 0; }
   html:not(.pdf) .mast.co .eyebrow { margin-top: auto; } html:not(.pdf) .mast.co .meta { margin-top: auto; }
   html:not(.pdf) .mast.co .accent { bottom: 0; } }` : ''}
-${isLiveDoc(meta) ? `/* العلامة المائية: عنصر ثابت يتكرر في كل صفحة مطبوعة، ولا يُرسم في ملف pdf.js لأنه يضيفها طبقة بـ jsPDF */
+${wm ? `/* العلامة المائية: عنصر ثابت يتكرر في كل صفحة مطبوعة، ولا يُرسم في ملف pdf.js لأنه يضيفها طبقة بـ jsPDF */
 .wm { display: none; }
 @media print { html:not(.pdf) .wm { display: flex; position: fixed; inset: 0; align-items: center; justify-content: center; pointer-events: none; z-index: 9; }
-  html:not(.pdf) .wm span { transform: rotate(-${WATERMARK.angle}deg); font: 500 ${WATERMARK.size}pt "Noto Kufi Arabic", sans-serif; color: ${WATERMARK.color}; opacity: ${WATERMARK.opacity}; white-space: nowrap; } }` : ''}
+  html:not(.pdf) .wm span { transform: rotate(-${wm.angle}deg); font: 500 ${wm.size}pt "Noto Kufi Arabic", sans-serif; color: ${wm.color}; opacity: ${wm.opacity}; white-space: nowrap; } }` : ''}
+/* ختم الغلاف لنسخة الإرسال غير المعتمدة: إطار مزدوج رفيع بلون الهوية الداكن، زوايا قائمة بلا ميل، أعلى الغلاف موضع رمز التحقق في المعتمدة */
+.mast > .stamp.ink { position: absolute; top: 8mm; inset-inline-start: 18mm; inset-inline-end: auto; border: 0.6mm double ${DOC_STAMP_INK}; border-radius: 0; color: ${DOC_STAMP_INK}; padding: 1.5mm 4mm; text-align: center; font-size: ${TS.h3}pt; font-weight: 600; line-height: 1.5; z-index: 2; }
+.mast > .stamp.ink small { display: block; font-size: ${TS.small}pt; font-weight: 400; }
 * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 /* الوثيقة فاتحة فقط (المرحلة 22): الإعلان في الجذر والرأس، ووسم قفل Dark Reader لأن الإعلان وحده لا يوقف الإضافة */
 :root { color-scheme: light; }
@@ -352,14 +361,14 @@ html.pdf .mast.co .accent { bottom: 0; }
 <div class="toolbar">${meta.pdfName ? '<button class="pri" data-act="pdf">تحميل PDF</button><button data-act="print">طباعة</button>' : '<button class="pri" data-act="print">طباعة أو حفظ PDF</button>'}<button data-act="close">إغلاق</button></div>
 <article class="sheet">
   <header class="mast${meta.brand ? ' co' : ''}">
-    ${meta.stamp && !(meta.brand && meta.control) ? `<span class="stamp">${esc(meta.stamp)}</span>` : ''}
+    ${meta.coverStamp && meta.stamp ? `<span class="stamp ink" role="note">${esc(meta.stamp)}${meta.stampSub ? `<small>${esc(meta.stampSub)}</small>` : ''}</span>` : meta.stamp && !(meta.brand && meta.control) ? `<span class="stamp">${esc(meta.stamp)}</span>` : ''}
     ${meta.brand ? coBrand(meta.brand, id, meta.kindLabel, meta.control, meta.refLabel) : `<div class="top"><div class="logo">${LOGO}</div><div class="ref">Document<b>${esc(id)}</b>${esc(meta.kindLabel || '')}</div></div>`}
     ${accent ? `<i class="accent${accent.guard ? ' guard' : ''}" style="background:${accent.color}"></i>` : ''}
     <span class="eyebrow">${esc(meta.eyebrow || 'Milestone Impact · Report')}</span>
     <h1>${esc(meta.title)}</h1>${meta.brand ? '<i class="rule" aria-hidden="true"></i>' : ''}
     ${meta.subtitle ? `<p class="sub">${esc(meta.subtitle)}</p>` : ''}
     ${rows.length ? `<div class="meta"${meta.brand ? ` style="--n:${rows.length}"` : ''}>${rows.map(([l, v]) => `<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
-    ${meta.brand && meta.control ? `<div class="ctlrow"><bdi class="ctl" dir="ltr"${meta.controlLabel ? ` role="note" aria-label="${esc(meta.controlLabel)}"` : ''}>${esc(meta.control)}</bdi>${meta.controlDate ? `<span class="ctl-dt">${esc(meta.controlDate)}</span>` : ''}${meta.stamp ? `<span class="stamp">${esc(meta.stamp)}</span>` : ''}</div>` : ''}
+    ${meta.brand && meta.control ? `<div class="ctlrow"><bdi class="ctl" dir="ltr"${meta.controlLabel ? ` role="note" aria-label="${esc(meta.controlLabel)}"` : ''}>${esc(meta.control)}</bdi>${meta.controlDate ? `<span class="ctl-dt">${esc(meta.controlDate)}</span>` : ''}${meta.stamp && !meta.coverStamp ? `<span class="stamp">${esc(meta.stamp)}</span>` : ''}</div>` : ''}
     ${meta.brand && meta.coverMark ? meta.coverMark : ''}
   </header>
   ${body}
@@ -374,7 +383,7 @@ html.pdf .mast.co .accent { bottom: 0; }
     <span class="rt-meta"><bdi dir="ltr">${esc(id)}</bdi> · <bdi>${esc(today())}</bdi></span>
   </footer>
 </article>
-${isLiveDoc(meta) && !opts.pdf ? `<div class="wm" aria-hidden="true"><span>${esc(WATERMARK.text)}</span></div>` : ''}
+${wm && !opts.pdf ? `<div class="wm" aria-hidden="true"><span>${esc(wm.text)}</span></div>` : ''}
 ${opts.pdf ? runningHead(meta) : ''}
 </body></html>`);
 }

@@ -26,7 +26,7 @@ Deno.test('المدير: الدفعة كلها، وسطر cohort_export', async 
   assertEquals(JSON.stringify(r).includes('0500'), false);
   assertEquals(log.length, 1);
   assertEquals(log[0].slice(0, 5), ['admin', 'm@x.sa', 'cohort_export', 'cohorts', C1]);
-  assertEquals(log[0][6], { count: 2, scope: 'cohort', organization_id: null, volumes: 1, version: 'institutional', include: 'approved' });
+  assertEquals(log[0][6], { count: 2, scope: 'cohort', organization_id: null, volumes: 1, version: 'institutional', include: 'approved', approved: 2, preview: 0 });
 });
 
 Deno.test('المنسق: جهته وحدها', async () => {
@@ -66,4 +66,50 @@ Deno.test('المنسق: الجاهزية والدرجة بالصلاحية وم
   assertEquals([shown.readiness, shown.score], [90, 4]);
   const admin: any = await cohortExport({ kind: 'admin', actor: 'm' }, { cohort_id: C1 }, mk(null));
   assertEquals(admin.rows[0].readiness, 90);
+});
+
+// تصور الوثائق 2026-11-29: فلتر الحالة من قائمة بيضاء، والمنسق يصدّر كل وثائق جهته بكل حالاتها بلا شرط الموافقة، والعد المسبق
+function mixed(log: any[]) {
+  return {
+    ...deps(log),
+    members: async () => ({ cohort: { id: C1, name: 'د' }, ids: ['p1', 'p2', 'p3', 'p4'] }),
+    load: async () => ({
+      people: [
+        { id: 'p1', full_name: 'سارة', organization_id: 'o1', org_share_consented_at: null },
+        { id: 'p2', full_name: 'أحمد', organization_id: 'o1', org_share_consented_at: null },
+        { id: 'p3', full_name: 'بدر', organization_id: 'o1' },
+        { id: 'p4', full_name: 'خالد', organization_id: 'o2' },
+      ],
+      capstones: [
+        { participant_id: 'p1', status: 'approved', approved_at: '2026-11-20' },
+        { participant_id: 'p2', status: 'draft', approved_at: '2026-11-01' },
+        { participant_id: 'p4', status: 'submitted' },
+      ],
+      charters: [],
+    }),
+  };
+}
+
+Deno.test('فلتر الحالة: الافتراضي المعتمدة، وall الكل بشارة الحالة، وقيمة خارج القائمة تعود للمعتمدة', async () => {
+  const log: any[] = [];
+  const a: any = await cohortExport({ kind: 'admin', actor: 'm' }, { cohort_id: C1 }, mixed(log));
+  assertEquals(a.rows.map((r: any) => r.participant_id), ['p1']);
+  assertEquals(a.counts, { approved: 1, preview: 0, skipped: 3 });
+  const all: any = await cohortExport({ kind: 'admin', actor: 'm' }, { cohort_id: C1, include: 'all' }, mixed(log));
+  assertEquals(all.rows.map((r: any) => [r.participant_id, r.doc_status, r.approved_at]), [['p1', 'approved', '2026-11-20'], ['p2', 'preview', null], ['p4', 'preview', null]]);
+  assertEquals(all.counts, { approved: 1, preview: 2, skipped: 1 });
+  assertEquals(all.skipped, [{ participant_id: 'p3', full_name: 'بدر', reason: 'no_doc' }]);
+  assertEquals(log[1][6].include, 'all');
+  assertEquals([log[1][6].approved, log[1][6].preview], [1, 2]);
+  const bad: any = await cohortExport({ kind: 'admin', actor: 'm' }, { cohort_id: C1, include: 'drafts; drop' }, mixed(log));
+  assertEquals(bad.include, 'approved');
+});
+
+Deno.test('المنسق: كل وثائق جهته بكل حالاتها دون اشتراط الموافقة، ولا شيء من جهة أخرى، ومسجل', async () => {
+  const log: any[] = [];
+  const r: any = await cohortExport({ kind: 'coordinator', actor: 'c', orgId: 'o1' }, { cohort_id: C1, include: 'all' }, mixed(log));
+  assertEquals(r.rows.map((x: any) => x.participant_id).sort(), ['p1', 'p2']);
+  assertEquals(r.skipped.map((x: any) => x.participant_id), ['p3']);
+  assertEquals(log[0][0], 'coordinator');
+  assertEquals([log[0][6].scope, log[0][6].organization_id, log[0][6].include], ['organization', 'o1', 'all']);
 });
