@@ -576,7 +576,10 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 .model-hero p { margin: 0; color: rgba(var(--rgb-brand-mist), .78); line-height: 1.9; font-size: 14px; }
 .model-pts { margin-inline-start: auto; text-align: center; display: grid; font-size: 14px; color: rgba(var(--rgb-brand-mist), .7); }
 .model-pts b { font-family: "Cormorant Garamond", Georgia, serif; font-size: 36px; color: var(--copper); line-height: 1; }
-.model-grid { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 22px; align-items: start; }
+.model-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 22px; align-items: start; }
+/* داخل فصول الوثيقة: الورقة وحدها بالعرض كاملًا كوضع التركيز */
+.model-grid.solo { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 900px) { .model-grid { grid-template-columns: minmax(0, 1fr); } .model-guide { position: static; } }
 .model-guide { position: sticky; top: 70px; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); padding: 18px; display: grid; gap: 8px; font-size: 14px; line-height: 1.9; }
 .model-guide h4 { margin: 6px 0 0; font-size: 14px; color: var(--accent); }
 .model-guide p, .model-guide ol { margin: 0; }
@@ -586,15 +589,23 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 .model-rate b { display: block; color: var(--ok); }
 .model-fb { margin: 0; padding: 10px 12px; background: var(--brand-cream); border-inline-start: 3px solid var(--gold); border-radius: 8px; }
 .model-fb b { display: block; font-size: 14px; color: var(--accent); }
-.model-form { background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); padding: 22px; display: grid; gap: 18px; min-width: 0; }
-.mf { display: grid; gap: 8px; }
+.model-form { background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); padding: 22px; display: grid; gap: 18px; min-width: 0; container-type: inline-size; }
+.ws-when { margin: 0; font-size: 14px; line-height: 1.9; color: var(--slate); }
+.ws-when b { color: var(--accent); font-weight: 600; }
+/* الحقل لا يختفي تحت الترويسة الثابتة ولا تحت شريط الإنهاء (WCAG 2.4.11) */
+.mf { scroll-margin-top: 84px; scroll-margin-bottom: 120px; }
+.mf-line { display: block; }
+.ws-save-err { color: var(--bad); font-weight: 600; }
+.ws-goto { color: inherit; text-decoration: underline; }
+.ws-rubric .mrubric { margin: 4px 0 0; }
+.mf { display: grid; gap: 8px; min-width: 0; }
 .mf label b { display: block; font-size: 14px; }
 .mf label small { color: var(--muted); font-size: 14px; }
 .seg-opts { display: flex; gap: 6px; flex-wrap: wrap; }
 .seg-opts button { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 99px; border: 1.5px solid var(--line); background: var(--brand-white); cursor: pointer; color: var(--fg); }
 .seg-opts button.on { background: var(--graphite); color: var(--brand-white); border-color: var(--graphite); }
-.mtable-wrap { overflow-x: auto; display: grid; gap: 6px; justify-items: start; }
-.mtable { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 560px; font-size: 14px; }
+.mtable-wrap { overflow-x: auto; display: grid; gap: 6px; justify-items: stretch; min-width: 0; }
+.mtable { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 14px; }
 .mtable th { background: var(--graphite); color: var(--mist); font-weight: 600; font-size: 14px; padding: 8px; text-align: start; }
 .mtable th:first-child { border-start-start-radius: 8px; }
 .mtable th:last-child { border-start-end-radius: 8px; }
@@ -607,21 +618,53 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 .mtable .mf-date-cell .row { flex-wrap: nowrap; gap: 4px; }
 .mtable .mf-date-cell .row .input { width: 52px; }
 .mtable .mf-quality { display: block; margin: 2px 4px; font-size: 12px; }
-/* الجوال: الجدول بطاقة لكل صف، وكل خانة بعنوان عمودها فوقها (تخفيف وثيقة المبادرة للتأسيسي، المرحلة 4) */
-@media (max-width: 640px) {
-  .mtable-wrap:has(.mtable-cards) { overflow-x: visible; justify-items: stretch; }
+.mtable { --mtc-gap: 4px 10px; --mtc-pad: 8px 10px 6px; --mtc-r: 10px; --mtc-mb: 10px; --mtc-fs: 12.5px; --mtc-lb: 2px; --mtc-cell: 2px 0; --mtc-n: 10px 0 0; --mtc-tr: 6px; }
+/* الجدول بطاقة لكل صف، وكل خانة بعنوان عمودها فوقها: حين يضيق عرض الورقة نفسها (لا الشاشة)،
+   وعلى كل عرض للجدول الواسع (أكثر من أربعة أعمدة، mtable-cards-always) */
+@container (max-width: 600px) {
+  .mtable-wrap:has(.mtable-cards) { overflow-x: visible; }
   .mtable.mtable-cards { min-width: 0; }
-  .mtable.mtable-cards, .mtable.mtable-cards tbody, .mtable.mtable-cards tr, .mtable.mtable-cards td { display: block; width: 100%; }
+  .mtable.mtable-cards, .mtable.mtable-cards tbody, .mtable.mtable-cards td { display: block; width: 100%; }
+  .mtable.mtable-cards tr { display: flex; flex-wrap: wrap; gap: var(--mtc-gap); }
   .mtable.mtable-cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .mtable.mtable-cards tr { position: relative; margin-bottom: 10px; padding: 8px 10px 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--brand-white); }
-  .mtable.mtable-cards td { border: 0; padding: 2px 0; }
-  .mtable.mtable-cards td[data-label]::before { content: attr(data-label); display: block; font-size: 12.5px; font-weight: 600; color: var(--slate); margin-bottom: 2px; }
-  .mtable.mtable-cards td.mt-n { font-weight: 700; color: var(--gold); }
-  .mtable.mtable-cards td:last-child:not([data-label]) { position: absolute; top: 4px; inset-inline-end: 6px; width: auto; }
-  .mtable.mtable-cards textarea { min-width: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--brand-white); }
+  .mtable.mtable-cards tbody tr { position: relative; margin-bottom: var(--mtc-mb); padding: var(--mtc-pad); border: 1px solid var(--line); border-radius: var(--mtc-r); background: var(--brand-white); }
+  .mtable.mtable-cards td { flex: 1 1 100%; min-width: 0; border: 0; padding: var(--mtc-cell); }
+  .mtable.mtable-cards td.mt-short { flex: 1 1 140px; }
+  .mtable.mtable-cards td[data-label]::before { content: attr(data-label); display: block; font-size: var(--mtc-fs); font-weight: 600; color: var(--slate); margin-bottom: var(--mtc-lb); }
+  .mtable.mtable-cards td.mt-opt[data-label]::before { content: attr(data-label) " (اختياري)"; }
+  .mtable.mtable-cards td.mt-n { flex-basis: 100%; font-weight: 700; color: var(--gold); text-align: start; padding: var(--mtc-n) !important; width: auto; }
+  .mtable.mtable-cards td.mt-n .mt-n-w { position: static; width: auto; height: auto; clip: auto; overflow: visible; }
+  .mtable.mtable-cards td.mt-del { position: absolute; top: 0; inset-inline-end: 0; width: auto; flex: none; }
+  .mtable.mtable-cards textarea { min-width: 0; min-height: 2.6em; field-sizing: content; border: 1px solid var(--line); border-radius: var(--mtc-tr); background: var(--brand-white); }
 }
+.mtable-wrap:has(.mtable-cards-always) { overflow-x: visible; }
+.mtable.mtable-cards-always { min-width: 0; }
+.mtable.mtable-cards-always, .mtable.mtable-cards-always tbody, .mtable.mtable-cards-always td { display: block; width: 100%; }
+.mtable.mtable-cards-always tr { display: flex; flex-wrap: wrap; gap: var(--mtc-gap); }
+.mtable.mtable-cards-always thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.mtable.mtable-cards-always tbody tr { position: relative; margin-bottom: var(--mtc-mb); padding: var(--mtc-pad); border: 1px solid var(--line); border-radius: var(--mtc-r); background: var(--brand-white); }
+.mtable.mtable-cards-always td { flex: 1 1 100%; min-width: 0; border: 0; padding: var(--mtc-cell); }
+.mtable.mtable-cards-always td.mt-short { flex: 1 1 140px; }
+.mtable.mtable-cards-always td[data-label]::before { content: attr(data-label); display: block; font-size: var(--mtc-fs); font-weight: 600; color: var(--slate); margin-bottom: var(--mtc-lb); }
+.mtable.mtable-cards-always td.mt-opt[data-label]::before { content: attr(data-label) " (اختياري)"; }
+.mtable.mtable-cards-always td.mt-n { flex-basis: 100%; font-weight: 700; color: var(--gold); text-align: start; padding: var(--mtc-n) !important; width: auto; }
+.mtable.mtable-cards-always td.mt-n .mt-n-w { position: static; width: auto; height: auto; clip: auto; overflow: visible; }
+.mtable.mtable-cards-always td.mt-del { position: absolute; top: 0; inset-inline-end: 0; width: auto; flex: none; }
+.mtable.mtable-cards-always textarea { min-width: 0; min-height: 2.6em; field-sizing: content; border: 1px solid var(--line); border-radius: var(--mtc-tr); background: var(--brand-white); }
 .mt-n { color: var(--gold); font-weight: 700; text-align: center; padding-top: 9px !important; width: 28px; }
-.mt-x { border: 0; background: none; color: var(--bad); font-size: 18px; cursor: pointer; padding: 6px; }
+.mt-n .mt-n-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mtable th.mt-opt::after { content: " (اختياري)"; font-weight: 400; opacity: .75; }
+.mtable textarea { field-sizing: content; }
+.mt-x { border: 0; background: none; color: var(--bad); font-size: 20px; cursor: pointer; padding: 0; min-width: 44px; min-height: 44px; display: grid; place-items: center; border-radius: 8px; }
+.mt-x:disabled { opacity: .35; cursor: default; }
+.mt-acts { display: grid; gap: 8px; }
+.mt-add { width: 100%; min-height: 44px; justify-content: center; }
+/* المثال الواسع بطاقات بالقاعدة نفسها */
+.mf-ex-t table.wide, .mf-ex-t table.wide tbody, .mf-ex-t table.wide tr, .mf-ex-t table.wide td { display: block; }
+.mf-ex-t table.wide thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.mf-ex-t table.wide tr { border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; margin-bottom: 6px; }
+.mf-ex-t table.wide td { border: 0; padding: 0; }
+.mf-ex-t table.wide td[data-label]::before { content: attr(data-label); display: block; font-weight: 600; font-size: 12px; color: var(--slate); }
 .model-acts { justify-content: flex-end; }
 
 /* إنجازاتي */
@@ -1216,7 +1259,7 @@ details.mf-guide:not([open]) { background: transparent; border-inline-start-colo
 .cp-rubric li small { display: block; color: var(--muted); }
 .mcard-cap { font-size: 14px; color: var(--gold-text); }
 .mf-bound small { display: block; margin-top: 4px; font-size: 14px; }
-.mt-acts { gap: 16px; }
+.mt-acts { gap: 8px; }
 .act-model { margin-top: 6px; }
 .act-sections { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 2px; }
 .sp-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 0; }

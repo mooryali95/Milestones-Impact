@@ -52,8 +52,8 @@ test('اختيار «مبادرة ريادية» في البطاقة يُظهر 
   await page.getByRole('button', { name: /بطاقة المبادرة/ }).first().click();
   await expect(page.getByRole('heading', { name: 'بطاقة المبادرة' })).toBeVisible();
 
-  // التأسيسي: السياق خلف «اقرأ المزيد» والمثال خلف «أرني مثالًا» (تخفيف وثيقة المبادرة للتأسيسي، المرحلة 3): تُفتح كلها للفحص
-  const unfold = () => page.locator('details.mf-more').evaluateAll((ds) => ds.forEach((d) => { d.open = true; }));
+  // التأسيسي: السياق والمثال في طيّة «مثال وأخطاء شائعة» (تخفيف وثيقة المبادرة للتأسيسي، المرحلة 3): تُفتح كلها للفحص
+  const unfold = () => page.locator('details.mf-guide').evaluateAll((ds) => ds.forEach((d) => { d.open = true; }));
   await unfold();
   // قبل اختيار السياق: مثال قطاعها (الصحة)، ولا تلميح سياق
   await expect(page.getByText('مثال من الصحة:').first()).toBeVisible();

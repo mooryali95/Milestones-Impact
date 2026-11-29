@@ -101,7 +101,8 @@ export function Spine({ sections, checks = [], card = null, status = 'draft', cu
                   <span className="sp-t">{x.n}. {x.title}</span>
                   <small className="sp-st">{x.deferred ? `مقفل: ${x.deferred_ar}${x.opens_at ? ` (${dateAr(x.opens_at)})` : ''}` : x.optional && cs !== 'done' ? 'اختياري' : STATE_AR[cs]}{!expert && readByExpert(x) ? ' · قرأه خبيرك' : ''}</small>
                   {isNew && <span className="chip gold sp-new">{expert ? 'جديد' : 'جديد في مستواك'}</span>}
-                  {warn.length > 0 && <span className="chip bad sp-check" title={warn.map((w) => w.title).join('، ')}>{warn.length === 1 ? 'فحص' : `${warn.length} فحوص`}</span>}
+                  {/* ملاحظة للتحسين لا خطأ: نص ظاهر بلون التنبيه، وعناوينها في اسم الزر نفسه لا في title وحده */}
+                  {warn.length > 0 && <span className="chip warn sp-check" title={warn.map((w) => w.title).join('، ')}>{warn.length === 1 ? 'ملاحظة للتحسين' : `${warn.length} ملاحظات`}<span className="sr-only">: {warn.map((w) => w.title).join('، ')}</span></span>}
                 </button>
               </li>
             );
