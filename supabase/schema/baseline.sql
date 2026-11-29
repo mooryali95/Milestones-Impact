@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261130060000_planner_definer_privileges
+-- as-of migration: 20261130080000_leaders_cohort_focus
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -630,7 +630,9 @@ create table if not exists leaders.cohorts (
   guidance_pilot boolean default false not null,
   is_intake boolean default false not null,
   identity jsonb default '{}'::jsonb not null,
+  focus text,
   constraint cohorts_content_level_check CHECK (((content_level IS NULL) OR (content_level = ANY (ARRAY['beginner'::text, 'intermediate'::text, 'advanced'::text])))),
+  constraint cohorts_focus_chk CHECK (((focus IS NULL) OR (focus = 'initiative'::text))),
   constraint cohorts_identity_object_chk CHECK ((jsonb_typeof(identity) = 'object'::text)),
   constraint cohorts_intake_shape CHECK (((NOT is_intake) OR ((organization_id IS NOT NULL) AND (NOT is_default)))),
   constraint cohorts_level_mode_check CHECK ((level_mode = ANY (ARRAY['mixed'::text, 'uniform'::text]))),
