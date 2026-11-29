@@ -19,7 +19,7 @@ import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
   APPROVAL_POINTS, bindAnswers, canSubmit, submitTasks, CLOSING_AR, closingOpened, closingState, cardGate, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
-  capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, displayJoins, LIVE_READINESS, modelFields, READY_MIN, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
+  capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, CLOSING_CHAPTERS, displayJoins, LIVE_READINESS, modelFields, READY_MIN, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
 import { APPROVAL_SLA_AR, DOC_VERIFY_AR } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
 import { docFingerprint, freezeIssued, issuedFingerprint, rejectionStats, verifyKey } from './doc-quality.js';
@@ -593,7 +593,13 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     sections: state.sections.map(sectionView), checks: state.checks, readiness: capstoneState(c, state.readiness).readiness ?? 0,
     priority: state.weighted, max_revisions: MAX_REVISIONS,
     // نوع الإعادة المتاحة الآن (returnKind): counted أو sponsor_round، وexhausted تعرض الإعادة الاستثنائية بسبب مكتوب
-    return_kind: c?.status === 'submitted' ? returnKind({ revisions: c.revisions, sponsor_status: c.sponsor_status, sponsor_round_used: await sponsorRoundUsed(p.id, c).catch(() => true) }) : null,
+    // تعذّر قراءة السجل لا يُفترض معه الاستنفاد: return_kind فارغ ومعه return_kind_unknown، والخادم يحسم عند الإعادة
+    ...(await (async () => {
+      if (c?.status !== 'submitted') return { return_kind: null };
+      const used = await sponsorRoundUsed(p.id, c).catch(() => null);
+      if (used === null) return { return_kind: null, return_kind_unknown: true };
+      return { return_kind: returnKind({ revisions: c.revisions, sponsor_status: c.sponsor_status, sponsor_round_used: used }) };
+    })()),
     // قرار رمز التحقق (المرحلة 33): اختيار الأدمن الثلاثي ومن قرر ومتى وسببه، وتفضيل القائد والقيمة الفعلية
     qr_state: { ...qrStateFor(c), choice: adminChoice(c?.doc_options), admin: (c?.doc_options as any)?.admin || null },
     rubric: rubricFor(state.levels), leader: await leaderScore(p),
@@ -668,17 +674,23 @@ export function sponsorReminderMail(sponsor: string | null, who: string, initiat
 // فتح الفصلين الختاميين للتأسيسي (م2): تنبيه في مركز رسائله وبريد واحد، من المجدول الأسبوعي نفسه. مفتاح منع التكرار سجل
 // التدقيق (capstone.closing-open لكل مشارك)، يُكتب قبل البريد فلا يتكرر ولو تعذّر الإرسال. لا يذكر سياسة الخصوصية
 export const CLOSING_OPEN_ACTION = 'capstone.closing-open';
+// الموضوع والمقدمة والمتن بالمفرد أو المثنى بحسب عدد الفصول المفتوحة
+export const closingOpenSubject = (n: number) => n === 1 ? 'فُتح الفصل الختامي في وثيقة مبادرتك' : 'فُتح الفصلان الختاميان في وثيقة مبادرتك';
 export function closingOpenMail(name: string | null, titles: string[]) {
+  const one = titles.length === 1;
   return mailShell(`أهلًا ${bdi(name || '')}`.trim(),
-    mailText(`فُتح الآن في وثيقة مبادرتك «${bdi(titles.join('» و«'))}». يُكتبان بعد التنفيذ، فاكتب فيهما ما تحقق من مبادرتك قبل نهاية برنامجك.`)
+    mailText(`فُتح الآن في وثيقة مبادرتك «${bdi(titles.join('» و«'))}». ${one ? 'يُكتب بعد التنفيذ، فاكتب فيه' : 'يُكتبان بعد التنفيذ، فاكتب فيهما'} ما تحقق من مبادرتك قبل نهاية برنامجك.`)
     + mailButton(CONFIG.appUrl, 'افتح وثيقتي'),
-    { family: 'capstone', preheader: 'فُتح الفصلان الختاميان في وثيقة مبادرتك', footnote: '' });
+    { family: 'capstone', preheader: closingOpenSubject(titles.length), footnote: '' });
 }
+const CLOSING_SCAN_MAX = 2000;
 export async function closingOpenings(now = Date.now()) {
   const models = (must(await db.from('learning_models').select('id, key, title_ar, dimension').in('key', CLOSING_CHAPTERS as unknown as string[])) as any[]) ?? [];
   if (!models.length) return { sent: 0, skipped: 0 };
   // المرشحون: من سلّم بطاقة مبادرته ولم تُعتمد وثيقته بعد
-  const cards = (must(await db.from('model_submissions').select('participant_id, answers, learning_models!inner(key)').eq('learning_models.key', CHARTER_KEY).limit(2000)) as any[]) ?? [];
+  const cards = (must(await db.from('model_submissions').select('participant_id, answers, learning_models!inner(key)').eq('learning_models.key', CHARTER_KEY).limit(CLOSING_SCAN_MAX)) as any[]) ?? [];
+  if (cards.length >= CLOSING_SCAN_MAX) console.warn(`closing open: بلغت القراءة حدها (${CLOSING_SCAN_MAX}) وقد يتأخر تنبيه بعض المشاركين`);
+  const cardOf = new Map(cards.map((r) => [r.participant_id, r.answers || {}]));
   const ids = [...new Set(cards.map((r) => r.participant_id))];
   if (!ids.length) return { sent: 0, skipped: 0 };
   const [people, caps, done] = await Promise.all([
@@ -695,11 +707,11 @@ export async function closingOpenings(now = Date.now()) {
       const { levels, approved, since } = await levelsOf(p.id);
       if (!approved) continue;
       const content = await contentLevelsFor(p, levels);
-      const card = cards.find((r) => r.participant_id === p.id)?.answers || {};
+      const card = cardOf.get(p.id) || {};
       const open = closingOpened(models, content, await programEndOf(p, since, card), now);
       if (!open.length) continue;
       await audit('system', 'closing-open', CLOSING_OPEN_ACTION, 'participants', p.id, null, { chapters: open.map((m: any) => m.key) });
-      await sendMail(p.email, 'فُتح الفصلان الختاميان في وثيقة مبادرتك', closingOpenMail(p.full_name, open.map((m: any) => m.title_ar)), [], { category: 'journey', ref: `participant:${p.id}` });
+      await sendMail(p.email, closingOpenSubject(open.length), closingOpenMail(p.full_name, open.map((m: any) => m.title_ar)), [], { category: 'journey', ref: `participant:${p.id}` });
       sent += 1;
     } catch (e) { console.error('closing open:', (e as Error)?.message || e); skipped += 1; }
   }
@@ -771,6 +783,7 @@ export async function adminReview(a: Admin, b: Body) {
     // جولة ما بعد إعادة الراعي لا تُحسب من التحسين المتاح، والإعادة الاستثنائية بعد الاستنفاد بسبب مكتوب (returnKind)
     const used = await sponsorRoundUsed(p.id, c);
     const kind = returnKind({ revisions: c.revisions, sponsor_status: c.sponsor_status, sponsor_round_used: used, exceptional: b.exceptional });
+    if (b.exceptional === true && kind !== 'exceptional' && kind !== 'exhausted') throw new Fail('الإعادة الاستثنائية لما بعد استنفاد التحسين وحده، والإعادة المتاحة الآن ليست استثنائية', 409, 'exceptional');
     if (kind === 'exhausted') throw new Fail(`استُنفد التحسين المتاح (${MAX_REVISIONS}). اقبل الوثيقة بمعيارها، أو أعدها إعادة استثنائية بسبب مكتوب`, 409, 'revisions');
     if (!note) throw new Fail('اكتب للمشارك ما الذي يحسّنه');
     const why = String(b.exceptional_reason || '').trim().slice(0, 500);

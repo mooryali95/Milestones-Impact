@@ -194,7 +194,8 @@ function Review({ d, canWrite, onSaved, onFailed }) {
   const [waive, setWaive] = useState('');
   const [busy, setBusy] = useState('');
   // نوع الإعادة من الخادم (returnKind): جولة ما بعد إعادة الراعي لا تُحسب، وبعد الاستنفاد إعادة استثنائية بسبب مكتوب
-  const kind = d.return_kind || ((c.revisions || 0) < d.max_revisions ? 'counted' : 'exhausted');
+  // تعذّر التحقق من جولة الراعي (return_kind_unknown): لا يُفترض الاستنفاد، والخادم يحسم النوع عند الإعادة
+  const kind = d.return_kind || (d.return_kind_unknown ? 'unknown' : ((c.revisions || 0) < d.max_revisions ? 'counted' : 'exhausted'));
   const canReturn = kind !== 'exhausted';
   const [exWhy, setExWhy] = useState('');
   const exShort = exWhy.trim().length < 10;

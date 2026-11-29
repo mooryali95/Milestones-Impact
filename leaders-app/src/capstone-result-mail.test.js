@@ -89,4 +89,22 @@ describe('البريد ومنع التكرار في المصدر', () => {
     expect(r).toMatch(/kind === 'exceptional' \? \{ reason: why \}/);
     expect(r).toMatch(/kind === 'counted' \? 1 : 0/);
   });
+  it('الأسماء المستعملة في مجدول فتح الختاميين مستوردة أو معرّفة في capstone.ts (لا ReferenceError)', () => {
+    const src = readFileSync('supabase/functions/leaders-api/capstone.ts', 'utf8');
+    const imp = src.match(/import \{([^}]*)\} from '\.\/capstone\.js'/)[1];
+    for (const name of ['CLOSING_CHAPTERS', 'closingOpened', 'CHARTER_KEY']) expect(imp).toMatch(new RegExp(`\\b${name}\\b`));
+    for (const name of ['levelsOf', 'contentLevelsFor', 'programEndOf', 'closingOpenSubject', 'CLOSING_SCAN_MAX']) expect(src).toMatch(new RegExp(`(function|const) ${name}\\b|^import \\{[^}]*\\b${name}\\b`, 'm'));
+  });
+  it('بريد فتح الختاميين بالمفرد لفصل واحد وبالمثنى لفصلين', () => {
+    const f = fn('closingOpenMail');
+    expect(f).toMatch(/one \? 'يُكتب بعد التنفيذ، فاكتب فيه'/);
+    expect(f).toMatch(/preheader: closingOpenSubject\(titles\.length\)/);
+    expect(fn('closingOpenings')).toMatch(/closingOpenSubject\(open\.length\)/);
+  });
+  it('طلب إعادة استثنائية والإعادة المتاحة ليست استثنائية يُرفض صراحة، وتعذّر السجل لا يُعدّ استنفادًا', () => {
+    expect(fn('adminReview')).toMatch(/b\.exceptional === true && kind !== 'exceptional' && kind !== 'exhausted'/);
+    const src = readFileSync('supabase/functions/leaders-api/capstone.ts', 'utf8');
+    expect(src).not.toMatch(/sponsorRoundUsed\([^)]*\)\.catch\(\(\) => true\)/);
+    expect(src).toMatch(/return_kind_unknown: true/);
+  });
 });
