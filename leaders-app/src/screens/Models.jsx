@@ -17,7 +17,7 @@ import { DIMENSIONS, levelOf } from '../labels.js';
 import { Annotated } from '../Term.jsx';
 import { DEP_AR, DEP_TYPES, depAr, formatDeps, parseDeps } from '../../../supabase/functions/leaders-api/schedule.js';
 import logoDark from '../milestone-impact.svg';
-import { CHAPTER_STATUS_AR, modelStatusAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { CHAPTER_STATUS_AR, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { isGateModel } from '../../../supabase/functions/leaders-api/model-review.js';
 import { preSubmitHints } from '../presubmit.js';
 
@@ -364,10 +364,10 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     if (submit && living) {
       onPoints(r);
       if (chapter?.nextId) return chapter.onNext(chapter.nextId, r.gained);
-      return setMsg({ ok: r.gained ? `أنهيت الفصل، و+${r.gained} نقطة أضيفت إلى رصيدك.` : 'أنهيت الفصل.' });
+      return setMsg({ ok: r.gained ? `أنهيت الفصل، و+${pointsAr(r.gained)} أضيفت إلى رصيدك.` : 'أنهيت الفصل.' });
     }
     const counted = gate ? `وهي بانتظار اعتماد ${who}.` : `ويُحتسب في رحلتك الآن، وتظهر هنا ملاحظات ${who} حين يكتبها.`;
-    setMsg({ ok: submit ? (r.gained ? `قُدّم النموذج، و+${r.gained} نقطة أضيفت إلى رصيدك. ${counted}` : `قُدّم النموذج، ${counted}`) : 'حُفظت المسودة.' });
+    setMsg({ ok: submit ? (r.gained ? `قُدّم النموذج، و+${pointsAr(r.gained)} أضيفت إلى رصيدك. ${counted}` : `قُدّم النموذج، ${counted}`) : 'حُفظت المسودة.' });
     if (submit) onPoints(r);
   };
   const set = (k, v) => { setAnswers((a) => ({ ...a, [k]: v })); setDirty(true); };
@@ -432,7 +432,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           {s && s.status !== 'draft' && !living && (
             <section className="mg-status">
               <div className={`chip ${chipOf(s.status, m.key, d.reviewer).c}`}>{chipOf(s.status, m.key, d.reviewer).t}</div>
-              {s.rating && <div className="model-rate"><span>{rubricLevelAr(s.rating)}</span>{s.bonus ? <b>+{s.bonus} نقطة تميّز</b> : null}</div>}
+              {s.rating && <div className="model-rate"><span>{rubricLevelAr(s.rating)}</span>{s.bonus ? <b>+{pointsAr(s.bonus)} تميّز</b> : null}</div>}
               {s.feedback_ar && <blockquote className="model-fb"><b>ملاحظات {who}</b>{s.feedback_ar}</blockquote>}
             </section>
           )}
@@ -458,7 +458,9 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
             </div>
           )}
           {chapter?.deferred && <p className="alert info" role="status"><b>{chapter.deferred.deferred_ar}.</b> هذا الفصل يُكتب بعد التنفيذ، فيُفتح في آخر أسبوعين من برنامجك{chapter.deferred.opens_at ? ` (${dateAr(chapter.deferred.opens_at)})` : ''}، ولا يُحسب قبلها في جاهزية وثيقتك.</p>}
-          {m.fields.map((f, i) => {
+          {(() => {
+            // «تعمّق إن شئت» (group في تعريف الحقل) مطوية افتراضًا: ما بعد أول حقل له مجموعة، ما لم يكن فيها مطلوب ناقص أو إجابة
+            const renderField = (f, i) => {
             const ok = filledOf(f, answers[f.key], initiative);
             // التسمية مربوطة بالحقل: htmlFor لحقل الكتابة، وaria-labelledby لمجموعة الاختيار والجدول (فحص الجاهزية p-entry-8)
             const fid = `${uid}-${f.key}`;
@@ -480,7 +482,19 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
               </div>
               </Fragment>
             );
-          })}
+                      };
+            const at = m.fields.findIndex((f) => f.group);
+            if (at < 0) return m.fields.map(renderField);
+            const rest = m.fields.slice(at);
+            const open = rest.some((f) => (f.required !== false && !filledOf(f, answers[f.key], initiative)) || fieldFilled(f, answers[f.key]));
+            return <>
+              {m.fields.slice(0, at).map(renderField)}
+              <details className="mf-fold" open={open || undefined} data-testid="deep-fold">
+                <summary className="mf-group">{m.fields[at].group} <small className="muted">({rest.length})</small></summary>
+                {rest.map((f, j) => renderField(j === 0 ? { ...f, group: null } : f, at + j))}
+              </details>
+            </>;
+          })()}
           {/* الجدول الزمني يُرى وهو يُكتب: جانت بعلاقاته ومساره الحرج من صفوف الجدول نفسها (visuals.js) */}
           {m.key === 'schedule' && <SchedulePreview f={m.fields.find((x) => x.key === 'activities')} rows={answers.activities} />}
           {msg?.err && <div className="alert err">{msg.err}</div>}
@@ -495,7 +509,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           )}
           <div className="ws-bar">
             <div className="ws-prog">
-              <span><b>{filled}</b> من {req.length} حقول مكتملة</span>
+              <span data-testid="req-count">الحقول المطلوبة: <b>{filled}</b> من {req.length}</span>
               <span className="bar"><i style={{ width: `${pct}%` }} /></span>
               <small>{capLocked ? 'فصل في وثيقة مقدَّمة للمراجعة' : locked ? 'البطاقة معتمدة ومغلقة' : dirty ? 'تعديلات غير محفوظة…' : savedAt ? `محفوظ ${savedAt.toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}` : 'يُحفظ تلقائيًا أثناء الكتابة'}</small>
             </div>
@@ -505,10 +519,12 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
                 {living && finished && chapter?.nextId
                   ? <button type="button" className="btn gold" disabled={!!busy} onClick={() => chapter.onNext(chapter.nextId, 0)}>التالي: {chapter.nextTitle} ←</button>
                   : living
-                    ? <button className="btn gold" disabled={!!busy || filled < req.length} data-finish>{busy === 'submit' ? 'لحظة…' : `${chapter?.unitLast ? 'أنهيت الوحدة' : 'أنهيت الفصل'}${chapter?.nextId ? ' ← التالي' : ''}${!s || s.status === 'draft' ? ` · ${m.points} نقطة` : ''}`}</button>
-                    : <button className="btn gold" disabled={!!busy || filled < req.length}>{busy === 'submit' ? 'لحظة…' : s?.status === 'submitted' ? 'تحديث التقديم' : `تقديم · ${m.points} نقطة`}</button>}
+                    ? <button className="btn gold" disabled={!!busy || filled < req.length} data-finish>{busy === 'submit' ? 'لحظة…' : `${chapter?.unitLast ? 'أنهيت الوحدة' : 'أنهيت الفصل'}${chapter?.nextId ? ' ← التالي' : ''}${!s || s.status === 'draft' ? ` · ${pointsAr(m.points)}` : ''}`}</button>
+                    : <button className="btn gold" disabled={!!busy || filled < req.length}>{busy === 'submit' ? 'لحظة…' : s?.status === 'submitted' ? 'تحديث التقديم' : `تقديم · ${pointsAr(m.points)}`}</button>}
               </div>
             )}
+            {/* لا زر معطل بلا سبب ظاهر: الحقول المطلوبة الناقصة بأسمائها */}
+            {!locked && !finished && filled < req.length && <p className="small muted" role="status" data-testid="finish-blocker">يُفعَّل الزر بعد الحقول المطلوبة: {req.filter((f) => !filledOf(f, answers[f.key], initiative)).map((f) => f.label).slice(0, 4).join('، ')}</p>}
           </div>
         </form>
       </div>

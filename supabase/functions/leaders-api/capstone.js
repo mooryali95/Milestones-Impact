@@ -700,9 +700,42 @@ export function canSubmit(state) {
   if (open.length) return { ok: false, reason: `فصول لم تكتمل: ${open.map((s) => s.title).slice(0, 5).join('، ')}` };
   const blocked = (state.checks || []).filter((x) => x.blocking && !x.ok);
   if (blocked.length) return { ok: false, reason: `فحوص لازمة قبل التسليم: ${blocked.map((x) => x.title).join('، ')}` };
-  if (state.readiness < READY_MIN) return { ok: false, reason: `الجاهزية ${state.readiness}% وتلزم ${READY_MIN}%. عالج فحوص الاتساق المفتوحة.` };
+  if (state.readiness < READY_MIN) return { ok: false, reason: readinessReason(state) };
   return { ok: true };
 }
+
+// سبب المنع بالجاهزية يسمي الفحوص المفتوحة نفسها، فلا يقرأ المشارك رقمًا لا يعرف ما يرفعه (تصور الوثيقة الموحد، م1)
+const openChecks = (/** @type {any} */ state) => (state.checks || []).filter((/** @type {any} */ x) => !x.ok && !x.blocking);
+/** @param {any} state */
+function readinessReason(state) {
+  const names = openChecks(state).map((/** @type {any} */ x) => x.title);
+  const head = `الجاهزية ${state.readiness}% وتلزم ${READY_MIN}%.`;
+  return names.length ? `${head} عالج فحوص الاتساق المفتوحة: ${names.slice(0, 5).join('، ')}${names.length > 5 ? '، وغيرها' : ''}.` : `${head} أكمل الفصول المفتوحة.`;
+}
+
+/**
+ * قائمة مهام الإرسال (تصور الوثيقة الموحد 4.4): ثلاث مجموعات مشتقة من مدخلات canSubmit نفسها، فلا تقول القائمة غير ما يقوله الزر.
+ * required: ما يمنع الإرسال الآن، وفارغة إذا وفقط إذا سمح canSubmit (للمسودة والمعادة). improve: فحوص لا تمنع.
+ * deferred: الفصلان الختاميان المؤجلان بتاريخ فتحهما. لكل بند section (مفتاح الفصل) ليقفز إليه المشارك، أو target لغير الفصول
+ * @param {any} state مدخلات canSubmit، وكل فصل فيه key
+ */
+export function submitTasks(state) {
+  /** @type {any[]} */ const required = [];
+  const editable = ['draft', 'returned', undefined, null].includes(state.status);
+  const charter = CHARTER_KEY;
+  if (editable) {
+    if (!state.scope) required.push({ key: 'scope', title: 'حدد نطاق عملك (مشروع، برنامج، محفظة) في ملفك', target: 'profile' });
+    if (!state.initiative) required.push({ key: 'initiative', title: 'اكتب اسم المبادرة في بطاقة المبادرة', section: charter });
+    if (state.card) { const g = cardGate(state.card.status); if (!g.ok) required.push({ key: 'card', title: g.reason, section: charter }); }
+    for (const s of state.sections || []) if (!s.complete && !s.deferred) required.push({ key: `section:${s.key}`, title: `أكمل فصل «${s.title}»`, detail: s.missing?.length ? countMissing(s.missing.length) : null, section: s.key });
+    for (const x of (state.checks || []).filter((/** @type {any} */ c) => c.blocking && !c.ok)) required.push({ key: `check:${x.key}`, title: x.title, detail: x.detail || null, check: x.key });
+    if (!required.length && state.readiness < READY_MIN) required.push({ key: 'readiness', title: `ارفع الجاهزية إلى ${READY_MIN}% (هي الآن ${state.readiness}%)`, detail: readinessReason(state) });
+  }
+  const improve = openChecks(state).map((/** @type {any} */ x) => ({ key: `check:${x.key}`, title: x.title, detail: x.detail || null, check: x.key }));
+  const deferred = (state.sections || []).filter((/** @type {any} */ s) => s.deferred).map((/** @type {any} */ s) => ({ key: `section:${s.key}`, title: s.title, opens_at: s.opens_at || null, section: s.key }));
+  return { required, improve, deferred };
+}
+const countMissing = (/** @type {number} */ n) => (n === 1 ? 'حقل واحد ناقص' : n === 2 ? 'حقلان ناقصان' : n <= 10 ? `${n} حقول ناقصة` : `${n} حقلًا ناقصًا`);
 
 // من أعاد الوثيقة المعادة: الأحدث بين رفض الراعي ومراجعة المستشار. حالة الراعي لا تُصفَّر بإعادة التسليم
 // (تبقى في السجل)، فبعد «قبول ← رفض الراعي ← إعادة تسليم ← إعادة من المستشار» كانت الواجهة تعرض ملاحظة الراعي

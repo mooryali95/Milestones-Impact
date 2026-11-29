@@ -84,6 +84,13 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const listTokens = (v) => (Array.isArray(v) ? v : String(v || '').split(/[\s,،;]+/)).map((e) => String(e ?? '').trim()).filter(Boolean);
 const emailList = (v) => [...new Set(listTokens(v).map((e) => e.toLowerCase()).filter((e) => EMAIL_RE.test(e)))].slice(0, 20);
 
+// حصة مكوّن المشروع (وثيقة المبادرة) من مجموع الأوزان بالمئة: سطر «وزن وثيقتك في نتيجتك» يُقرأ من هنا وحده
+/** @param {{ weights: Record<string, number> }} cfg ناتج finalConfig */
+export function projectShare(cfg) {
+  const total = Object.values(cfg.weights).reduce((a, b) => a + b, 0);
+  return total ? Math.round(((cfg.weights.project || 0) / total) * 100) : 0;
+}
+
 // إعداد البرنامج كما يُقرأ: الافتراضي لكل ما لم يُضبط
 export function finalConfig(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};

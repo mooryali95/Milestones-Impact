@@ -10,14 +10,15 @@
 import { audit, CONFIG, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, sendMail } from './core.ts';
 import { bdi, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, participantPriority } from './participant.ts';
-import { cohortOf, contentLevelsFor, programEndOf } from './programs.ts';
+import { cohortOf, contentLevelsFor, defaultProgramId, programEndOf } from './programs.ts';
+import { finalConfig, projectShare } from './final.js';
 import { emailsOf } from './account-emails.ts';
 import { answeredModels, approvalOf, viewTable, workMinutes, coordPermissions, isEmail, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
 import { summaryFromCard } from './business-case.js';
 import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
-  APPROVAL_POINTS, bindAnswers, canSubmit, CLOSING_AR, closingState, cardGate, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS,
+  APPROVAL_POINTS, bindAnswers, canSubmit, submitTasks, CLOSING_AR, closingState, cardGate, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS,
   capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, displayJoins, LIVE_READINESS, modelFields, READY_MIN, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
 import { APPROVAL_SLA_AR, DOC_VERIFY_AR } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
@@ -43,6 +44,16 @@ async function levelsOf(participantId: string) {
   const pl = must(rows) as any[] ?? [];
   const a = approvalOf(pl, earlier);
   return { levels: a.levels as Record<string, string>, approved: a.approved, since: a.since };
+}
+
+// حصة مكوّن المشروع (الوثيقة) في النتيجة النهائية بالمئة، من إعداد برنامج دفعة المشارك. تعذّر القراءة: null فلا يُعرض السطر
+async function projectWeightOf(p: any): Promise<number | null> {
+  try {
+    const { cohort } = await cohortOf(p);
+    const id = (cohort as any)?.program_id || await defaultProgramId();
+    const { data } = await db.from('programs').select('final_eval').eq('id', id).maybeSingle();
+    return projectShare(finalConfig((data as any)?.final_eval));
+  } catch { return null; }
 }
 
 // ── بناء الوثيقة من مصادرها ──
@@ -139,9 +150,15 @@ export async function get(p: any) {
   const c = d.capstone;
   const status = c?.status || 'draft';
   const card = cardOf(d);
-  const gate = canSubmit({ status, scope: d.scope, initiative: d.initiative, card, sections: d.sections.map((s: any) => ({ ...s.state, title: s.model.title_ar })), readiness: d.readiness, checks: d.checks });
+  // مدخلات الزر وقائمة المهام واحدة (submitTasks)، فلا تقول القائمة غير ما يقوله الزر
+  const gateIn = { status, scope: d.scope, initiative: d.initiative, card, sections: d.sections.map((s: any) => ({ ...s.state, key: s.model.key, title: s.model.title_ar })), readiness: d.readiness, checks: d.checks };
+  const gate = canSubmit(gateIn);
+  const projectWeight = await projectWeightOf(p);
   return {
     success: true,
+    tasks: submitTasks(gateIn),
+    // وزن الوثيقة في النتيجة من إعداد التقييم النهائي لبرنامج المشارك نفسه (final.js)، لا رقم ثانٍ في الواجهة
+    project_weight: projectWeight,
     scope: d.scope, scope_title: d.scope ? (SCOPE_TITLES as Record<string, string>)[d.scope] : null,
     // هوية المشارك ملف تعريفه (إطار الأولوية بمستواه فيه، 9 ملفات)، لا المستوى الملخص (قرار المالك 2026-11-25).
     // عمق كل فصل بمستوى إطاره (sections[].level)، وكثافة الصفحة بملف التعريف (spine.js densityFor)
