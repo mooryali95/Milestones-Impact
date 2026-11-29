@@ -15,12 +15,12 @@ type Body = Record<string, any>;
 type Actor = { kind: 'admin' | 'coordinator'; actor: string | null; orgId?: string | null; scores?: boolean };
 const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/i.test(String(v || ''));
 
-async function load(ids: string[], include = 'approved') {
+async function load(ids: string[], _include = 'approved') {
   if (!ids.length) return { people: [], capstones: [], charters: [] };
   const [people, capstones, charters] = await Promise.all([
     // counting-exempt: معرّفات أعضاء الدفعة من cohortMemberIds (listed) فالعد مطبق قبلها
     allFor(ids, () => db.from('participants').select('id, full_name, organization_id, organization_name, org_share_consented_at').order('id'), 'id'),
-    // فلتر الحالة من القائمة البيضاء (exportInclude): المعتمدة وحدها، أو كل من له وثيقة؛ والعد المسبق يسمي من لا وثيقة له
+    // كل الحالات عمدًا ولو كان include=approved: العد المسبق (counts) وقائمة skipped يحتاجان غير المعتمدة، والترشيح بالقائمة البيضاء في exportRows
     allFor(ids, () => db.from('capstones').select('participant_id, status, readiness, score, approved_at, sponsor_name').order('participant_id')),
     allFor(ids, () => db.from('model_submissions').select('participant_id, answers, learning_models!inner(key)').eq('learning_models.key', CHARTER_KEY).order('participant_id')),
   ]);

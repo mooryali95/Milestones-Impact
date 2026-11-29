@@ -50,7 +50,7 @@ async function openExport(page, name) {
 test('المدير: يعرض عدد المعتمد وينزّل ملخص الدفعة XLSX', async ({ page }) => {
   const calls = await setup(page);
   const dlg = await openExport(page, 'سفراء 2026');
-  await expect(dlg.getByTestId('cohort-export-count')).toContainText('2');
+  await expect(dlg.getByTestId('cohort-export-count')).toContainText(/معتمدة\s*2/);
   expect(calls.filter((c) => c.action === 'admin.cohort-export').map((c) => c.cohort_id)).toEqual(['c1']);
   await expect(dlg).toContainText('من غير بريد أو هاتف');
   await dlg.getByRole('button', { name: 'ملخص الدفعة (Excel)' }).click();
