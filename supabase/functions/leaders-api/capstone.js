@@ -53,6 +53,46 @@ export const READY_MIN = 80;
 // تحسين واحد بعد ملاحظات المستشار، ثم يُعتمد أو يُعاد بقرار مسبب
 export const MAX_REVISIONS = 1;
 
+// ── إعداد الوثيقة لكل برنامج (تصور الوثيقة الموحد 4.6، م5): programs.capstone_settings مجمد في program_versions ──
+// الافتراض هنا وحده، وهو الثوابت نفسها، فبرنامج بلا إعداد لا يتغير فيه شيء لأحد. المهلة بعد انتهاء الدفعة
+// (capstone_grace_days) مصدرها إعداد التقييم النهائي (final.js FINAL_DEFAULTS) ولا تُكرر هنا
+/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, blocking: string[] }} CapstoneConfig */
+export const CAPSTONE_DEFAULTS = Object.freeze({ ready_min: READY_MIN, max_revisions: MAX_REVISIONS, sponsor_required: false, blocking: Object.freeze(['raci-a', 'cost-envelope', 'benefit-owner', 'risk-owner']) });
+// الفحوص التي يجوز للبرنامج جعلها مانعة (قائمة مسموحة): ما يجعل المبادرة غير قابلة للتنفيذ أو القياس
+export const BLOCKABLE_CHECKS = Object.freeze({ 'raci-a': 'محاسب واحد لكل بند', 'cost-envelope': 'التكلفة ضمن الموازنة المتاحة', 'benefit-owner': 'لكل منفعة مالك', 'risk-owner': 'لكل خطر عالٍ مالك' });
+const intIn = (/** @type {unknown} */ v, /** @type {number} */ d, /** @type {number} */ lo, /** @type {number} */ hi) => {
+  const n = Math.round(Number(v));
+  return v === null || v === undefined || v === '' || !Number.isFinite(n) ? d : Math.min(hi, Math.max(lo, n));
+};
+/** الإعداد منظفًا، وما غاب أو فسد يأخذ الافتراض. مصدر واحد للخادم واللوحة @param {unknown} raw @returns {CapstoneConfig} */
+export function capstoneConfig(raw) {
+  const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? /** @type {Record<string, any>} */ (raw) : {};
+  const D = CAPSTONE_DEFAULTS;
+  return {
+    ready_min: intIn(r.ready_min, D.ready_min, 50, 100),
+    max_revisions: intIn(r.max_revisions, D.max_revisions, 0, 5),
+    sponsor_required: typeof r.sponsor_required === 'boolean' ? r.sponsor_required : D.sponsor_required,
+    blocking: Array.isArray(r.blocking) ? [...new Set(r.blocking.filter((/** @type {any} */ k) => Object.hasOwn(BLOCKABLE_CHECKS, k)))] : [...D.blocking],
+  };
+}
+/** ما يُحفظ: ما يختلف عن الافتراض وحده، فتغيير الافتراض لاحقًا يصل كل برنامج لم يخصصه @param {unknown} raw */
+export function capstoneSettingsDiff(raw) {
+  const c = capstoneConfig(raw), D = CAPSTONE_DEFAULTS;
+  /** @type {Record<string, any>} */ const out = {};
+  if (c.ready_min !== D.ready_min) out.ready_min = c.ready_min;
+  if (c.max_revisions !== D.max_revisions) out.max_revisions = c.max_revisions;
+  if (c.sponsor_required !== D.sponsor_required) out.sponsor_required = c.sponsor_required;
+  if ([...c.blocking].sort().join() !== [...D.blocking].sort().join()) out.blocking = c.blocking;
+  return out;
+}
+export const SPONSOR_REQUIRED_AR = 'يشترط برنامجك راعيًا للمبادرة: اكتب بريد الراعي في بطاقة المبادرة';
+
+// الوقت المستهدف لإعداد الوثيقة بالدقائق لكل مستوى (التصور 4.2)، وتحذير الإدارة إن تجاوزه docMinutes بأكثر من 20%
+export const DOC_TARGET_MINUTES = Object.freeze({ beginner: 120, intermediate: 240, advanced: 480 });
+export const DOC_TARGET_SLACK = 0.2;
+/** @param {number} minutes @param {string} level */
+export const docOverTarget = (minutes, level) => minutes > (DOC_TARGET_MINUTES[/** @type {keyof typeof DOC_TARGET_MINUTES} */ (level)] ?? Infinity) * (1 + DOC_TARGET_SLACK);
+
 // ── معيار التقييم: أبعاد RUBRIC، كل منها من 1 إلى RUBRIC_MAX ──
 // dimension: الإطار الذي يقيسه البعد؛ أبعاد الإطار الأولوي في مسار المشارك
 // تُضاعف أوزانها، فيُقيَّم كل مسار بعدسته دون 27 معيارًا.
@@ -423,11 +463,12 @@ export function costSummary(model, answers) {
 // عنوان التكلفة: «مع الاحتياطي» حين يكون للوثيقة احتياطي فقط، فلا تقول وثيقة التأسيسي «مع احتياطي 0%»
 export const costLabel = (/** @type {any} */ cost) => (cost?.contingency ? 'التكلفة مع الاحتياطي' : 'التكلفة');
 export const RISK_HIGH = 12, RISK_MID = 6;
-export const BLOCKING = new Set(['raci-a', 'cost-envelope', 'benefit-owner', 'risk-owner']);
+export const BLOCKING = new Set(CAPSTONE_DEFAULTS.blocking);
 // فصل كل فحص مانع: يصير تنبيهًا لمن مستواه تأسيسي في إطار فصله، ويبقى مانعًا للمتوسط والاحترافي (قرار المالك، تصور الوثيقة الموحد 4.4، م3)
 export const BLOCKING_MODEL = Object.freeze({ 'raci-a': 'governance', 'cost-envelope': 'cost-plan', 'benefit-owner': 'benefits-register', 'risk-owner': 'raid' });
-/** الفحص مانع لهذا المشارك؟ content: مستويات المحتوى، ودونها يبقى مانعًا كما كان @param {string} key @param {any} models @param {any} content */
-export const blockingFor = (key, models, content) => BLOCKING.has(key)
+/** الفحص مانع لهذا المشارك؟ content: مستويات المحتوى، ودونها يبقى مانعًا كما كان. blocking: فحوص البرنامج المانعة (capstoneConfig)
+ * @param {string} key @param {any} models @param {any} content @param {Iterable<string>} [blocking] */
+export const blockingFor = (key, models, content, blocking = BLOCKING) => new Set(blocking).has(key)
   && !(content && content[models?.[BLOCKING_MODEL[/** @type {keyof typeof BLOCKING_MODEL} */ (key)]]?.dimension] === 'beginner');
 const ownOf = (list) => (list || []).map((x) => String(x || '').trim().toLowerCase()).filter(Boolean);
 export const SPONSOR_SELF_AR = 'بريد الراعي هو بريدك أنت. الراعي شخص آخر يدعم مبادرتك، فاكتب بريده أو احذف البريد إن لم يكن لها راعٍ.';
@@ -450,7 +491,7 @@ export function capstoneChecks(ctx) {
   const M = ctx.models || {}, A = ctx.answers || {};
   const has = (...keys) => keys.every((k) => M[k]);
   const out = [];
-  const add = (key, title, ok, detail) => out.push({ key, title, ok: !!ok, detail: ok ? null : detail, ...(blockingFor(key, M, ctx.content) ? { blocking: true } : {}) });
+  const add = (key, title, ok, detail) => out.push({ key, title, ok: !!ok, detail: ok ? null : detail, ...(blockingFor(key, M, ctx.content, ctx.blocking || BLOCKING) ? { blocking: true } : {}) });
 
   const wbs = has('wbs') ? table(M.wbs, A.wbs, 'packages') : null;
   const wbsCodes = wbs ? wbs.rows.map((r) => codeOf(wbs.cell(r, wbs.col('الرمز')))).filter(Boolean) : [];
@@ -721,7 +762,9 @@ export function docMinutes(models, levels, scope, priority, since, end, now = Da
 }
 
 // يمكن التسليم؟ كل الفصول مكتملة، والجاهزية فوق الحد، والحالة تسمح
-export function canSubmit(state) {
+/** @param {any} state @param {unknown} [config] إعداد البرنامج (capstoneConfig)، ودونه الافتراض */
+export function canSubmit(state, config = null) {
+  const cfg = capstoneConfig(config);
   if (!['draft', 'returned', undefined, null].includes(state.status)) return { ok: false, reason: 'الوثيقة قيد المراجعة أو معتمدة' };
   if (!state.scope) return { ok: false, reason: 'حدد نطاق عملك (مشروع، برنامج، محفظة) في ملفك أولًا' };
   if (!state.initiative) return { ok: false, reason: 'اكتب اسم المبادرة في بطاقة المبادرة' };
@@ -732,16 +775,17 @@ export function canSubmit(state) {
   if (open.length) return { ok: false, reason: `فصول لم تكتمل: ${open.map((s) => s.title).slice(0, 5).join('، ')}` };
   const blocked = (state.checks || []).filter((x) => x.blocking && !x.ok);
   if (blocked.length) return { ok: false, reason: `فحوص لازمة قبل التسليم: ${blocked.map((x) => x.title).join('، ')}` };
-  if (state.readiness < READY_MIN) return { ok: false, reason: readinessReason(state) };
+  if (cfg.sponsor_required && !state.sponsor) return { ok: false, reason: SPONSOR_REQUIRED_AR };
+  if (state.readiness < cfg.ready_min) return { ok: false, reason: readinessReason(state, cfg.ready_min) };
   return { ok: true };
 }
 
 // سبب المنع بالجاهزية يسمي الفحوص المفتوحة نفسها، فلا يقرأ المشارك رقمًا لا يعرف ما يرفعه (تصور الوثيقة الموحد، م1)
 const openChecks = (/** @type {any} */ state) => (state.checks || []).filter((/** @type {any} */ x) => !x.ok && !x.blocking);
 /** @param {any} state */
-function readinessReason(state) {
+function readinessReason(state, min = READY_MIN) {
   const names = openChecks(state).map((/** @type {any} */ x) => x.title);
-  const head = `الجاهزية ${state.readiness}% وتلزم ${READY_MIN}%.`;
+  const head = `الجاهزية ${state.readiness}% وتلزم ${min}%.`;
   return names.length ? `${head} عالج فحوص الاتساق المفتوحة: ${names.slice(0, 5).join('، ')}${names.length > 5 ? '، وغيرها' : ''}.` : `${head} أكمل الفصول المفتوحة.`;
 }
 
@@ -750,8 +794,10 @@ function readinessReason(state) {
  * required: ما يمنع الإرسال الآن، وفارغة إذا وفقط إذا سمح canSubmit (للمسودة والمعادة). improve: فحوص لا تمنع.
  * deferred: الفصلان الختاميان المؤجلان بتاريخ فتحهما. لكل بند section (مفتاح الفصل) ليقفز إليه المشارك، أو target لغير الفصول
  * @param {any} state مدخلات canSubmit، وكل فصل فيه key
+ * @param {unknown} [config] إعداد البرنامج (capstoneConfig)
  */
-export function submitTasks(state) {
+export function submitTasks(state, config = null) {
+  const cfg = capstoneConfig(config);
   /** @type {any[]} */ const required = [];
   const editable = ['draft', 'returned', undefined, null].includes(state.status);
   const charter = CHARTER_KEY;
@@ -761,7 +807,8 @@ export function submitTasks(state) {
     if (state.card) { const g = cardGate(state.card.status); if (!g.ok) required.push({ key: 'card', title: g.reason, section: charter }); }
     for (const s of state.sections || []) if (!s.complete && !s.deferred && !s.later) required.push({ key: `section:${s.key}`, title: `أكمل فصل «${s.title}»`, detail: s.missing?.length ? countMissing(s.missing.length) : null, section: s.key });
     for (const x of (state.checks || []).filter((/** @type {any} */ c) => c.blocking && !c.ok)) required.push({ key: `check:${x.key}`, title: x.title, detail: x.detail || null, check: x.key });
-    if (!required.length && state.readiness < READY_MIN) required.push({ key: 'readiness', title: `ارفع الجاهزية إلى ${READY_MIN}% (هي الآن ${state.readiness}%)`, detail: readinessReason(state) });
+    if (cfg.sponsor_required && !state.sponsor) required.push({ key: 'sponsor', title: SPONSOR_REQUIRED_AR, section: charter });
+    if (!required.length && state.readiness < cfg.ready_min) required.push({ key: 'readiness', title: `ارفع الجاهزية إلى ${cfg.ready_min}% (هي الآن ${state.readiness}%)`, detail: readinessReason(state, cfg.ready_min) });
   }
   const improve = openChecks(state).map((/** @type {any} */ x) => ({ key: `check:${x.key}`, title: x.title, detail: x.detail || null, check: x.key }));
   const deferred = (state.sections || []).filter((/** @type {any} */ s) => s.deferred).map((/** @type {any} */ s) => ({ key: `section:${s.key}`, title: s.title, opens_at: s.opens_at || null, deferred_ar: s.deferred_ar || null, section: s.key }));
@@ -825,10 +872,11 @@ export function capstoneListRows({ capstones = [], started = [], live = {}, stat
  * counted: من التحسين المتاح (MAX_REVISIONS). sponsor_round: الجولة الواحدة بعد إعادة الراعي، لا تُحسب منه.
  * exceptional: بعد الاستنفاد بطلب صريح وسبب مكتوب في سجل التدقيق، لا تُحسب منه. exhausted: لا إعادة.
  * @param {{ revisions?: number|null, sponsor_status?: string|null, sponsor_round_used?: boolean, exceptional?: unknown }} c
+ * @param {unknown} [config] إعداد البرنامج (capstoneConfig)
  */
-export function returnKind(c) {
+export function returnKind(c, config = null) {
   if (c.sponsor_status === 'declined' && !c.sponsor_round_used) return 'sponsor_round';
-  if ((c.revisions || 0) < MAX_REVISIONS) return 'counted';
+  if ((c.revisions || 0) < capstoneConfig(config).max_revisions) return 'counted';
   return c.exceptional === true ? 'exceptional' : 'exhausted';
 }
 
@@ -844,4 +892,39 @@ export function returnKind(c) {
 export function closingOpened(models, content, end, now = Date.now(), status = null) {
   if (end != null && now > end) return [];
   return (models || []).filter((m) => isClosing(m.key, content?.[m.dimension || '']) && !closingState(m.key, 'beginner', end, now, status).deferred);
+}
+
+// ── حماية مفاتيح الحقول في محرر النموذج (التصور 4.6، م4) ──
+// الحقول التي تقرؤها الفحوص (capstoneChecks) بمفتاحها: تغيير مفتاحها أو حذفه يُسقط الفحص بصمت. يحرسها اختبار يقرأ مصدر الفحوص
+export const CHECK_FIELD_KEYS = Object.freeze({
+  [CHARTER_KEY]: ['title', 'start', 'end', 'sponsor_email'], governance: ['raci'], procurement: ['items', 'need'], raid: ['items'], roadmap: ['tranches'],
+  schedule: ['activities'], wbs: ['packages'], 'benefits-register': ['benefits'], 'cost-plan': ['items'], 'evidence-plan': ['plan'],
+  'options-analysis': ['options'], 'portfolio-review': ['criteria'],
+});
+/** مفاتيح حقول النموذج المقفلة وسبب كل منها: تقرؤها الفحوص، أو يستورد منها نموذج آخر
+ * @param {string} modelKey @param {{ key?: string, title_ar?: string, fields?: any[] }[]} models @returns {Record<string, string>} */
+export function lockedFieldKeys(modelKey, models) {
+  /** @type {Record<string, string>} */ const out = {};
+  for (const k of /** @type {Record<string, string[]>} */ (CHECK_FIELD_KEYS)[modelKey] || []) out[k] = 'تعتمد عليه فحوص الوثيقة';
+  for (const m of models || []) for (const f of m.fields || []) {
+    if (f?.import?.model === modelKey && f.import.field && !out[f.import.field]) out[f.import.field] = `يستورد منه «${m.title_ar || m.key}»`;
+  }
+  return out;
+}
+/**
+ * حفظ حقول نموذج قائم: مفتاح زال (تغيير مفتاح أو حذف) مقفل لا يُقبل، وما له إجابات مشاركين لا يُحذف إلا بتأكيد صريح (drop)
+ * @param {{ before: any[], after: any[], modelKey: string, models: any[], answered: Iterable<string>, drop?: string[] }} a
+ * @returns {{ code: string, message: string } | null}
+ */
+export function fieldKeyChange({ before, after, modelKey, models, answered, drop = [] }) {
+  const now = new Set((after || []).map((f) => f?.key));
+  const gone = (before || []).map((f) => f?.key).filter((k) => k && !now.has(k));
+  if (!gone.length) return null;
+  const locked = lockedFieldKeys(modelKey, models);
+  const hard = gone.filter((k) => locked[k]);
+  if (hard.length) return { code: 'field_locked', message: `لا يُحذف الحقل ولا يُغيَّر مفتاحه: ${hard.map((k) => `${k} (${locked[k]})`).join('، ')}` };
+  const ans = new Set(answered), ok = new Set(drop || []);
+  const lost = gone.filter((k) => ans.has(k) && !ok.has(k));
+  if (lost.length) return { code: 'field_answered', message: `لهذه الحقول إجابات مشاركين، وحذفها يخفيها من وثائقهم: ${lost.join('، ')}. أكّد الحذف صراحة` };
+  return null;
 }

@@ -4,7 +4,8 @@
 // المحرران (الباب والنموذج) بمعاينة حية كما يراها المشارك. الكتابة عبر
 // admin.save / admin.delete / admin.reorder، والتقييم عبر admin.review-submission.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CARD_REVIEW_CRITERIA, CHARTER_KEY } from '../../../supabase/functions/leaders-api/capstone.js';
+import { CARD_REVIEW_CRITERIA, CHARTER_KEY, DOC_TARGET_MINUTES, docMinutes, docOverTarget, lockedFieldKeys, modelFields } from '../../../supabase/functions/leaders-api/capstone.js';
+import { workMinutes } from '../../../supabase/functions/leaders-api/logic.js';
 import { chapterNoteOnly, readingList } from '../../../supabase/functions/leaders-api/model-review.js';
 import { DIM, DIMS, L, LVL, SUB_ST, date } from '../leaders.js';
 import { LVLS, reorderIds, shortTitle } from '../methodology.js';
@@ -19,7 +20,7 @@ import { applyFilters, sortRows } from '../filters.js';
 import { Empty, Move, moveKeys, NoMatch, Spinner, StatusChip, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { ScreenHead } from '../PageHeader.jsx';
 import { keepSpot, saveQueue, takeSpot } from '../review-queue.js';
-import { CHAPTER_READY, CHAPTER_READY_TONE, chapterReady, countAr, DIM_ROMAN, levelFrom, RUBRIC_SCALE, TERMS, TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
+import { CHAPTER_READY, CHAPTER_READY_TONE, chapterReady, countAr, DIM_ROMAN, LEVELS as LEVEL_TITLES, levelFrom, RUBRIC_SCALE, TERMS, TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
 import { REPO_EDIT_AR } from '../../../supabase/functions/leaders-api/content-lock.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -316,7 +317,8 @@ function ModelForm({ m, answers = {} }) {
           </table></div>
         );
       } else input = <div className={`mp-in${f.type === 'textarea' ? ' big' : ''}`}>{v || ''}</div>;
-      return <div key={f.key || k} className="mp-f"><b>{f.label}</b>{f.hint && <small>{f.hint}</small>}{input}</div>;
+      return <React.Fragment key={f.key || k}>{f.group && f.group !== m.fields[k - 1]?.group && <h5 className="mp-group">{f.group}</h5>}
+        <div className="mp-f"><b>{f.label}{f.required === false ? ' (اختياري)' : ''}</b>{f.hint && <small>{f.hint}</small>}{input}</div></React.Fragment>;
     })}</div>
   );
 }
@@ -339,6 +341,12 @@ function ModelEditor({ m, dim, catalog, canWrite, onClose }) {
     const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
     return !next.length ? cur : next.length === all.length ? [] : next;
   };
+  // مفاتيح الحقول المحفوظة (م4): المفتاح لا يُحرَّر من هنا، والمقفل منها (فحص أو استيراد) لا يُحذف، وما يُحذف غيره يُؤكَّد
+  const savedKeys = useMemo(() => new Set((m?.fields || []).map((f) => f.key)), [m]);
+  const locked = useMemo(() => (m ? lockedFieldKeys(m.key, catalog.learning_models || []) : {}), [m, catalog]);
+  const [dropKeys, setDropKeys] = useState([]);
+  // المعاينة بحسب المستوى والنطاق (م4): الحقول كما تظهر لمعتمد اليوم، ووقت الفصل والوثيقة كلها والمستهدف
+  const [pv, setPv] = useState({ level: 'beginner', scope: 'project' });
   const guard = useGuard(draftKey('model', m, d), v, setV);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -365,7 +373,7 @@ function ModelEditor({ m, dim, catalog, canWrite, onClose }) {
       const row = { ...v, title_ar: v.title_ar.trim(), icon: v.icon.trim(), points: Number(v.points) || 0 };
       Object.assign(row, m ? { id: m.id } : { dimension: d, sort: nextSort(catalog.learning_models || [], d) });
       setBusy(true);
-      r = await L('admin.save', { entity: 'learning_models', row });
+      r = await L('admin.save', { entity: 'learning_models', row, drop_keys: dropKeys.filter((k) => !v.fields.some((f) => f.key === k)) });
     }
     setBusy(false);
     if (!r.success) return setErr(r.message);
@@ -374,6 +382,28 @@ function ModelEditor({ m, dim, catalog, canWrite, onClose }) {
     onClose(true);
   };
   const live = { ...v, dimension: d };
+  const today = new Date().toISOString().slice(0, 10);
+  // إلزامي: الحقل الجديد مطلوب من الجميع، والقائم «إلزامي للجدد فقط» افتراضيًا (required_after بتاريخ اليوم) فلا تنخفض جاهزية من بدأ
+  const setRequired = (i, f, on) => {
+    if (!on) return setField(i, { required: false, required_after: undefined });
+    if (savedKeys.has(f.key) && f.required === false) return setField(i, { required: false, required_after: f.required_after || today });
+    return setField(i, { required: true, required_after: undefined });
+  };
+  const removeField = async (i, f) => {
+    if (locked[f.key]) return toast(`لا يُحذف هذا الحقل: ${locked[f.key]}`);
+    if (savedKeys.has(f.key) && !(await confirm(`حذف الحقل «${f.label}»؟ إن كان للمشاركين إجابات فيه فستختفي من وثائقهم، ويطلب الحفظ تأكيدك.`, { danger: true }))) return;
+    if (savedKeys.has(f.key)) setDropKeys((x) => [...new Set([...x, f.key])]);
+    setV({ ...v, fields: v.fields.filter((_, k) => k !== i) });
+  };
+  const preview = useMemo(() => {
+    const levels = { milestone: pv.level, impact: pv.level, leadership: pv.level };
+    const since = new Date().toISOString();
+    const fields = modelFields(live, levels, pv.scope, null, null, since);
+    const others = (catalog.learning_models || []).filter((x) => x.id !== m?.id);
+    const all = live.capstone_sort === '' || live.capstone_sort == null ? others : [...others, { ...live, id: m?.id || 'new', key: m?.key || 'new', capstone_sort: Number(live.capstone_sort) }];
+    const doc = docMinutes(all, levels, pv.scope, null, since, null);
+    return { fields, minutes: workMinutes(fields), doc, target: DOC_TARGET_MINUTES[pv.level], over: docOverTarget(doc, pv.level) };
+  }, [live, pv, catalog, m]);
 
   return (
     <Studio label={m ? `تحرير النموذج: ${m.title_ar}` : 'نموذج جديد'} onClose={() => guard.guardClose(() => onClose())} onSubmit={submit} two>
@@ -424,10 +454,23 @@ function ModelEditor({ m, dim, catalog, canWrite, onClose }) {
                     defaultValue={(f.columns_beginner || []).map((x) => x + 1).join('، ')} onChange={(e) => { const n = splitList(e.target.value).map((x) => Number(x) - 1).filter((x) => Number.isInteger(x) && x >= 0); setField(i, { columns_beginner: n.length ? n : undefined }); }} />
                   <input aria-label={`عناوين أعمدة التأسيسي في الحقل ${i + 1}`} placeholder="عناوينها للتأسيسي مفصولة بفاصلة" defaultValue={(f.labels_beginner || []).join('، ')} onChange={(e) => setField(i, { labels_beginner: splitList(e.target.value) })} />
                 </>}
-                <label className="fb-req"><input type="checkbox" checked={f.required !== false} onChange={(e) => setField(i, { required: e.target.checked })} /> إلزامي</label>
+                <label className="fb-req"><input type="checkbox" checked={f.required !== false || !!f.required_after} onChange={(e) => setRequired(i, f, e.target.checked)} /> إلزامي</label>
+                {savedKeys.has(f.key) && f.required_after && <select aria-label={`من يُلزم بالحقل ${i + 1}`} value="new" onChange={(e) => e.target.value === 'all' && setField(i, { required: true, required_after: undefined })}>
+                  <option value="new">للجدد فقط (من {String(f.required_after).slice(0, 10)})</option><option value="all">للجميع</option></select>}
                 {/* إلزام بشرط (مصفوفة الوثيقة بحسب المستوى): تأشير «إلزامي» يجعله مطلوبًا من الجميع ويلغي الشرط فعليًا */}
                 {f.required === false && (f.required_from || f.required_after) && <small className="fb-cond" title="تأشير «إلزامي» يجعله مطلوبًا من الجميع">{[f.required_from && `مطلوب ${levelFrom(f.required_from)}`, f.required_after && `مطلوب للمعتمدين بعد ${String(f.required_after).slice(0, 10)}`].filter(Boolean).join('، و')}</small>}
                 <div className="fb-more">
+                  <small className="la-muted" title={locked[f.key] || 'المفتاح ثابت بعد الحفظ'}>المفتاح: <code>{f.key}</code>{locked[f.key] ? ` · ${locked[f.key]}` : ''}</small>
+                  <input aria-label={`مجموعة الحقل ${i + 1}`} value={f.group || ''} placeholder="عنوان مجموعة يسبقه (اختياري)" onChange={(e) => setField(i, { group: e.target.value || undefined })} />
+                  <input aria-label={`سؤال الحقل للتأسيسي ${i + 1}`} value={f.label_beginner || ''} placeholder="سؤال مباشر للتأسيسي (اختياري)" onChange={(e) => setField(i, { label_beginner: e.target.value || undefined })} />
+                  <input aria-label={`لماذا نسأل للتأسيسي ${i + 1}`} value={f.hint_beginner || ''} placeholder="لماذا نسأل، للتأسيسي (اختياري)" onChange={(e) => setField(i, { hint_beginner: e.target.value || undefined })} />
+                  {f.required === false && <>
+                    <select aria-label={`مطلوب من مستوى للحقل ${i + 1}`} value={f.required_from || ''} onChange={(e) => setField(i, { required_from: e.target.value || undefined })}>
+                      <option value="">اختياري لكل المستويات</option>
+                      {LVLS.filter((l) => l !== 'beginner').map((l) => <option key={l} value={l}>مطلوب {levelFrom(l)}</option>)}</select>
+                    <input aria-label={`مطلوب للمعتمدين بعد تاريخ للحقل ${i + 1}`} type="date" title="مطلوب لمن اعتُمد مساره في هذا اليوم أو بعده" value={String(f.required_after || '').slice(0, 10)}
+                      onChange={(e) => setField(i, { required_after: e.target.value || undefined })} />
+                  </>}
                   <select aria-label={`مستوى الحقل ${i + 1}`} value={f.min_level || 'beginner'} onChange={(e) => setField(i, { min_level: e.target.value })}>
                     {LVLS.map((l) => <option key={l} value={l}>{levelFrom(l)}</option>)}</select>
                   <span className="me-scopes" role="group" aria-label={`نطاقات الحقل ${i + 1}`}>{SCOPE_VIEW.map(([k, l]) => <label key={k}><input type="checkbox" checked={!(f.scopes || []).length || f.scopes.includes(k)}
@@ -442,14 +485,20 @@ function ModelEditor({ m, dim, catalog, canWrite, onClose }) {
                 <span className="fb-acts">
                   <button type="button" aria-label={`رفع الحقل ${i + 1}`} onClick={() => moveField(i, -1)}>▲</button>
                   <button type="button" aria-label={`خفض الحقل ${i + 1}`} onClick={() => moveField(i, 1)}>▼</button>
-                  <button type="button" aria-label={`حذف الحقل ${i + 1}`} onClick={() => setV({ ...v, fields: v.fields.filter((_, k) => k !== i) })}>×</button>
+                  <button type="button" aria-label={`حذف الحقل ${i + 1}`} disabled={!!locked[f.key]} title={locked[f.key] || undefined} onClick={() => removeField(i, f)}>×</button>
                 </span>
               </div>
             ))}</div>
           </div>
         </div>
         <div className="hb-ed-out"><div className="hb-ed-cap">كما يراه المشارك</div>
-          <article className="hb-page mp"><ModelGuide m={live} /><ModelSteps m={live} /><ModelForm m={live} /></article></div>
+          <div className="me-pv" role="group" aria-label="المعاينة بحسب المستوى والنطاق">
+            <select aria-label="مستوى المعاينة" value={pv.level} onChange={(e) => setPv({ ...pv, level: e.target.value })}>{LVLS.map((l) => <option key={l} value={l}>{LEVEL_TITLES.find((x) => x.key === l)?.title || l}</option>)}</select>
+            <select aria-label="نطاق المعاينة" value={pv.scope} onChange={(e) => setPv({ ...pv, scope: e.target.value })}>{SCOPE_VIEW.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            <small>هذا الفصل نحو {preview.minutes} دقيقة · الوثيقة كلها {preview.doc} من {preview.target} دقيقة مستهدفة</small>
+            {preview.over && <small className="la-err" role="status">الوثيقة لهذا المستوى تتجاوز الوقت المستهدف بأكثر من 20%</small>}
+          </div>
+          <article className="hb-page mp"><ModelGuide m={live} /><ModelSteps m={live} /><ModelForm m={{ ...live, fields: preview.fields }} /></article></div>
       </fieldset>
       {err && <div className="la-err" role="alert">{err}</div>}
     </Studio>
