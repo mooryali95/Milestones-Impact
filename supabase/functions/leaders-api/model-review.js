@@ -93,6 +93,7 @@ export function bulkReadIds(items, participantId) {
 // H10: تأكيد «قرأتها كلها» بعدد ما سيُعلَّم مقروءًا واسم صاحبه، لأنه جماعي بلا تراجع. البطاقات (البوابات) خارجه أصلًا (readingList)
 /** @param {{ name?: string, items?: any[] }} g */
 export function readAllConfirm(g) {
+  // optional-exempt: تسليمات نماذج في قائمة القراءة لا أنشطة ولا ورش
   const n = (g?.items || []).length;
   const what = n === 1 ? 'تسليمًا واحدًا' : n === 2 ? 'تسليمين' : n >= 3 && n <= 10 ? `${n} تسليمات` : `${n} تسليمًا`;
   return `ستُعلِّم ${what} من ${g?.name || 'هذا المشارك'} مقروءًا بلا ملاحظة، ولا يُتراجع عن ذلك. متابعة؟`;
