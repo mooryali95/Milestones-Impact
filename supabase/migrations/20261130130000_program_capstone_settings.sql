@@ -17,4 +17,4 @@ end $$;
 
 comment on column leaders.programs.capstone_settings is 'إعداد وثيقة المبادرة للبرنامج: ما يختلف عن الافتراض وحده (capstone.js capstoneConfig)';
 
-insert into leaders.schema_migrations (name) values ('20261130110000_program_capstone_settings') on conflict do nothing;
+insert into leaders.schema_migrations (name) values ('20261130130000_program_capstone_settings') on conflict do nothing;
