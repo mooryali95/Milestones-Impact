@@ -8,7 +8,7 @@ const GAIN = { measure: { mode: 'gain' } };
 const src = {
   continuous: { index: 80, components: [{ label: 'اختبارات الكتاب', value: 80, in_index: true }, { label: 'النماذج', value: 60, in_index: true }, { label: 'المختبر', value: 30, in_index: false }], trend: { dir: 'up' } },
   milestones: { total: 4, done: 3, late: 1, max_late: 5, done_late: 1, max_done_late: 10 },
-  capstone: { score: 72.4 },
+  capstone: { score: 72.4, status: 'accepted' },
   post: { pct: 66, test_pre: 50, test_post: 62, direction: 'up' },
 };
 
@@ -78,7 +78,7 @@ describe('التقييم الختامي', () => {
     expect(r.fail_blocked).toBe(true);
     expect(r.components.find((x) => x.key === 'post').reason).toContain('انتهت الدفعة فيُحسب صفرًا');
     // بدليل من المشروع وتغطية كافية يُقترح «لم يجتز»
-    const f = computeFinal(finalComponents({ ...src, continuous: { index: 20, components: [] }, capstone: { score: 30 }, post: { pct: 40, test_post: 30, direction: 'down' } }), {}, {}, { ended: true });
+    const f = computeFinal(finalComponents({ ...src, continuous: { index: 20, components: [] }, capstone: { score: 30, status: 'approved' }, post: { pct: 40, test_post: 30, direction: 'down' } }), {}, {}, { ended: true });
     expect(f.suggested).toBe('fail');
     expect(f.fail_blocked).toBe(false);
   });

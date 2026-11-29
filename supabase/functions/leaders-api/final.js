@@ -179,6 +179,20 @@ export function measureScore(post, measure = FINAL_DEFAULTS.measure) {
   return { value: g[post.direction] ?? null, reason: `تغير موثوق ${dirAr[post.direction] || post.direction} على المؤشر الكلي (RCI)` };
 }
 
+// مكوّن المشروع (قرار المالك، م2): درجة الوثيقة تدخل النتيجة عند قبول المستشار (accepted) أو الاعتماد (approved) وحدهما.
+// المعادة (returned) وما قبل القرار معلّقة: لا درجة ولا صفر، والدرجة القديمة المحفوظة لا تُقرأ. وانتهاء الدفعة يطبق zero_after_end كما هو
+export const PROJECT_SCORED = Object.freeze(['accepted', 'approved']);
+export function projectComponent(cap) {
+  const base = { key: 'project', source: 'وثيقة المبادرة' };
+  if (!cap || !cap.status || cap.status === 'draft') return { ...base, value: null, reason: 'لم تُسلَّم المبادرة بعد' };
+  if (PROJECT_SCORED.includes(cap.status)) {
+    return cap.score != null ? { ...base, value: Math.round(Number(cap.score)), reason: 'درجة المستشار على معيار المبادرة' }
+      : { ...base, value: null, reason: 'قُبلت المبادرة ولم تُسجَّل درجتها بعد' };
+  }
+  if (cap.status === 'returned') return { ...base, value: null, suspended: true, reason: 'أُعيدت المبادرة للتحسين، فدرجتها معلّقة حتى تُقبل' };
+  return { ...base, value: null, suspended: true, reason: 'سُلّمت المبادرة ولم تُقيَّم بعد' };
+}
+
 // المكوّنات من مصادرها، مع سبب كل رقم ومصدره
 // src: { continuous: {index, components, trend}, milestones: summary, capstone: {score, status}, post: {pct, test_pre, test_post, direction, submitted_at} }
 export function finalComponents(src = {}, config = null) {
@@ -199,10 +213,7 @@ export function finalComponents(src = {}, config = null) {
       reason: !m?.total ? 'لا معالم في البرنامج'
         : `أنجز ${m.done} من ${m.total}${m.done_late ? `، منها ${m.done_late} بعد موعده (أقصاه ${m.max_done_late} يومًا)` : ''}${m.late ? `، ومتأخر في ${m.late} لم يُنجز (أقصاه ${m.max_late} يومًا)` : ''}${lateAll ? '؛ يُخصم نصف معلم عن كل متأخر' : '، بلا تأخر'}`,
     },
-    {
-      key: 'project', value: cap?.score != null ? Math.round(Number(cap.score)) : null, source: 'وثيقة المبادرة',
-      reason: cap?.score != null ? 'درجة المستشار على معيار المبادرة' : cap ? 'سُلّمت المبادرة ولم تُقيَّم بعد' : 'لم تُسلَّم المبادرة بعد',
-    },
+    projectComponent(cap),
     // تعذر الحساب (D06): المقارنة فشلت، فلا يُستعاض باختبار خام غير معادل، ويُحجب اقتراح القرار
     post?.failed ? { key: 'post', value: null, failed: true, source: 'القياس النهائي', reason: 'تعذر حساب القياس النهائي (المقارنة بالمبدئي)، فلا يُقترح قرار حتى يُصلح' }
       : { key: 'post', value: measured.value, source: 'القياس النهائي', reason: measured.reason },

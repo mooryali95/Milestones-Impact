@@ -787,3 +787,30 @@ export function capstoneListRows({ capstones = [], started = [], live = {}, stat
   for (const s of started) push({ participant_id: s.participant_id, status: null, readiness: null, revisions: 0, submitted_at: null, reviewed_at: null, score: null, sponsor_status: null, approved_at: null, participants: s.participants });
   return rows;
 }
+
+/**
+ * نوع إعادة المستشار للوثيقة (م2):
+ * counted: من التحسين المتاح (MAX_REVISIONS). sponsor_round: الجولة الواحدة بعد إعادة الراعي، لا تُحسب منه.
+ * exceptional: بعد الاستنفاد بطلب صريح وسبب مكتوب في سجل التدقيق، لا تُحسب منه. exhausted: لا إعادة.
+ * @param {{ revisions?: number|null, sponsor_status?: string|null, sponsor_round_used?: boolean, exceptional?: unknown }} c
+ */
+export function returnKind(c) {
+  if (c.sponsor_status === 'declined' && !c.sponsor_round_used) return 'sponsor_round';
+  if ((c.revisions || 0) < MAX_REVISIONS) return 'counted';
+  return c.exceptional === true ? 'exceptional' : 'exhausted';
+}
+
+/**
+ * الفصلان الختاميان اللذان فُتحا الآن لمشارك تأسيسي (م2): كانا مؤجلين بقاعدة closingState نفسها، وبلغ تاريخ فتحهما، ولم ينته برنامجه.
+ * يقرؤه مجدول التنبيه الأسبوعي ليرسل تنبيهًا واحدًا. models: [{ key, title_ar, dimension }]
+ * @param {{ key: string, title_ar?: string, dimension?: string }[]} models
+ * @param {Record<string, string>|null} content
+ * @param {number|null} end
+ */
+export function closingOpened(models, content, end, now = Date.now()) {
+  if (end == null || now > end) return [];
+  return (models || []).filter((m) => {
+    if (!CLOSING_CHAPTERS.includes(m.key) || content?.[m.dimension || ''] !== 'beginner') return false;
+    return !closingState(m.key, 'beginner', end, now).deferred;
+  });
+}

@@ -193,22 +193,28 @@ function Review({ d, canWrite, onSaved, onFailed }) {
   const [note, setNote] = useState(c.review_note || '');
   const [waive, setWaive] = useState('');
   const [busy, setBusy] = useState('');
-  const canReturn = (c.revisions || 0) < d.max_revisions;
+  // نوع الإعادة من الخادم (returnKind): جولة ما بعد إعادة الراعي لا تُحسب، وبعد الاستنفاد إعادة استثنائية بسبب مكتوب
+  const kind = d.return_kind || ((c.revisions || 0) < d.max_revisions ? 'counted' : 'exhausted');
+  const canReturn = kind !== 'exhausted';
+  const [exWhy, setExWhy] = useState('');
+  const exShort = exWhy.trim().length < 10;
   // بلا بريد صحيح للراعي لا يُطلب تأييد: المبادرة قد تكون افتراضية والراعي توضيح لا شرط (قرار المالك 2026-11-14)،
   // فالقبول اعتماد مباشر يسجّل الخادم سببه الثابت، ولا يُطلب من المستشار سبب لكل وثيقة
   const noSponsor = !d.sponsor_email;
   // سبب الاعتماد دون تأييد راعٍ له بريد، بحد الخادم نفسه (عشرة أحرف، capstone.ts)؛ وكان وجود أي سبب يلغي التأكيد فيُعتمد نهائيًا بنقرة
   const why = noSponsor ? '' : waive.trim();
   const waiveShort = !!why && why.length < 10;
-  const send = async (decision) => {
-    if (decision === 'return' && !(await confirm('تُعاد الوثيقة للمشارك ليحسّنها، وهذا التحسين الوحيد المتاح له. متابعة؟'))) return;
+  const send = async (decision, exceptional = false) => {
+    if (decision === 'return' && !(await confirm(exceptional ? 'إعادة استثنائية بعد استنفاد التحسين المتاح، ويُسجَّل سببها في سجل التدقيق. متابعة؟'
+      : kind === 'sponsor_round' ? 'تُعاد الوثيقة للمشارك بعد ملاحظات الراعي، ولا تُحسب من التحسين المتاح. متابعة؟'
+      : 'تُعاد الوثيقة للمشارك ليحسّنها، وهذا التحسين الوحيد المتاح له. متابعة؟'))) return;
     if (decision === 'accept' && !(await confirm(noSponsor
       ? 'تُعتمد الوثيقة نهائيًا بقبولك، فلا راعٍ فعلي لها: تُمنح نقاط الاعتماد ويُبلَّغ المشارك بالبريد، ولا يُتراجع عن ذلك. متابعة؟'
       : why
       ? 'تُعتمد الوثيقة نهائيًا دون تأييد الراعي: تُمنح نقاط الاعتماد ويُبلَّغ المشارك بالبريد، ولا يُتراجع عن ذلك. متابعة؟'
       : 'تُقبل الوثيقة ويُرسل طلب التأييد إلى راعيها. متابعة؟'))) return;
     setBusy(decision);
-    const r = await L('admin.capstone-review', { participant_id: d.participant_id, decision, scores, notes, note, waive_sponsor: decision === 'accept' ? why : '' });
+    const r = await L('admin.capstone-review', { participant_id: d.participant_id, decision, scores, notes, note, waive_sponsor: decision === 'accept' ? why : '', ...(exceptional ? { exceptional: true, exceptional_reason: exWhy.trim() } : {}) });
     setBusy('');
     // أي خطأ يعيد تحميل الوثيقة، فلا تبقى الشاشة على حالة تغيّرت على الخادم
     if (!r.success) { toast(r.message); onFailed(); return; }
@@ -239,8 +245,14 @@ function Review({ d, canWrite, onSaved, onFailed }) {
         <div className="la-row">
           <button className="btn-sm primary" disabled={waiveShort} title={waiveShort ? 'اكتب سبب الاعتماد دون تأييد (عشرة أحرف على الأقل)' : undefined} onClick={() => send('accept')}>{busy === 'accept' ? 'لحظة…' : noSponsor ? 'قبول واعتماد دون راعٍ' : why ? 'قبول واعتماد' : 'قبول وطلب تأييد الراعي'}</button>
           {canReturn && <button className="btn-sm ghost" onClick={() => send('return')}>{busy === 'return' ? 'لحظة…' : 'إعادة للتحسين'}</button>}
-          {!canReturn && <small className="la-muted">استُنفد التحسين المتاح، فالقرار قبول بالمعيار.</small>}
+          {!canReturn && <small className="la-muted">استُنفد التحسين المتاح، فالقرار قبول بالمعيار، إلا إعادة استثنائية بسبب مكتوب.</small>}
         </div>
+        {!canReturn && (
+          <div className="la-row">
+            <label className="cps-note">سبب الإعادة الاستثنائية (يُسجَّل في سجل التدقيق)<input value={exWhy} placeholder="مثال: تغيّر نطاق المبادرة بقرار الجهة بعد التقييم" onChange={(e) => setExWhy(e.target.value)} /></label>
+            <button className="btn-sm ghost" disabled={exShort} title={exShort ? 'اكتب السبب (عشرة أحرف على الأقل)' : undefined} onClick={() => send('return', true)}>{busy === 'return' ? 'لحظة…' : 'إعادة استثنائية'}</button>
+          </div>
+        )}
       </fieldset>
     </section>
   );

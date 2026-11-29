@@ -126,7 +126,7 @@ describe('سبب القفل مفصّلًا من resolveStages نفسها', () =>
 });
 
 describe('تفصيل النتيجة الختامية', () => {
-  const comps = finalComponents({ continuous: { index: 80, components: [] }, milestones: { total: 5, done: 4, late: 1, max_late: 3 }, capstone: { score: 70 }, post: null });
+  const comps = finalComponents({ continuous: { index: 80, components: [] }, milestones: { total: 5, done: 4, late: 1, max_late: 3 }, capstone: { score: 70, status: 'approved' }, post: null });
   it('كل مكوّن بوزنه ودرجته، ولا يخرج تعليل تعديل ولا درجة آلية ولا سبب حساب', () => {
     const snap = computeFinal(comps, null, { components: { project: { value: 75, reason: 'تعليل داخلي لا يصل المشارك' } } }, { ended: true });
     const d = finalBreakdown(snap);
