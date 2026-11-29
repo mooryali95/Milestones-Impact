@@ -4,21 +4,28 @@
 // تصور صفحة الزيارات 2026-11-26 (المرحلة 2): ملء الأيام الفارغة، ومقارنة آخر أسبوعين مكتملين، وتطبيع المسارات
 // والمصادر نصًّا لا روابط، وضغط الأسابيع الصفرية في الوسط، وإخفاء الأعداد الصغيرة لمن لا يرى المشاركين.
 
-const DAY = 864e5;
-const utcDay = (t) => new Date(t).toISOString().slice(0, 10);
+// تصور الزيارات 2026-11-29 («العمود الأوسط»): الأيام بتوقيت الرياض كما يجمع analytics_report، والمرشحات في الرابط، والتصدير
+// تجميعي بلا visit_id، ومنشئ روابط UTM. ثوابت المرشحات وقوائمها المغلقة من visit-report.js (المصدر الواحد مع الخادم).
 
-export const SITES = [['', 'كل المواقع'], ['mi-home', 'الموقع الرئيسي'], ['mi-matrix', 'مصفوفة التأثير'], ['mi-leaders', 'صفحة القادة']];
+import { OTHER, VISIT_CHANNELS, VISIT_CLASSES, VISIT_DEVICES, VISIT_EVENTS, delta } from '../../supabase/functions/leaders-api/visit-report.js';
+
+const DAY = 864e5;
+const RIYADH = 3 * 3600e3;
+const utcDay = (t) => new Date(t + RIYADH).toISOString().slice(0, 10);
+
+export const SITES = [['', 'كل المواقع'], ['mi-home', 'الموقع الرئيسي'], ['mi-matrix', 'مصفوفة التأثير'], ['mi-leaders', 'تطبيق القادة']];
 export const siteName = (id) => (SITES.find(([k]) => k && k === id)?.[1]) || id || '';
-export const VISIT_DAYS = [7, 30, 90];
-/** المدة من الرابط: إحدى الثلاث وإلا 30 */
+export const VISIT_DAYS = [7, 30, 90, 180, 395];
+/** المدة من الرابط: إحدى المدد المعروفة وإلا 30 */
 export const pickDays = (v) => (VISIT_DAYS.includes(Number(v)) ? Number(v) : 30);
 /** الموقع من الرابط: معرّف معروف وإلا «كل المواقع» */
 export const pickSite = (v) => (SITES.some(([k]) => k && k === v) ? v : '');
 /** «آخر 30 يومًا · كل المواقع» */
-export const rangeLabel = (days, site) => `${days === 7 ? 'آخر 7 أيام' : `آخر ${days} يومًا`} · ${siteName(site) || 'كل المواقع'}`;
+export const daysLabel = (days) => (days === 7 ? 'آخر 7 أيام' : days === 395 ? 'آخر 13 شهرًا' : `آخر ${days} يومًا`);
+export const rangeLabel = (days, site) => `${daysLabel(days)} · ${siteName(site) || 'كل المواقع'}`;
 
 /**
- * يوم لكل تاريخ في مدى الخادم (من اليوم ناقص days إلى اليوم، بتوقيت UTC كما يجمع analytics_daily)،
+ * يوم لكل تاريخ في مدى الخادم (من اليوم ناقص days إلى اليوم، بتوقيت الرياض كما يجمع analytics_report)،
  * واليوم الغائب صفر. ما يصل خارج المدى يُضاف في موضعه فلا يضيع رقم.
  */
 export function fillDays(daily, days, now = Date.now()) {
@@ -132,3 +139,128 @@ export function mergeRefs(refs) {
 }
 /** النسبة المئوية مقربة، وصفر حين لا مجموع */
 export const pct = (n, total) => (total > 0 ? Math.round((Number(n || 0) / total) * 100) : 0);
+
+// ════════════════════════════════════════════════════════════════
+// المرشحات والتسميات والتصدير ومنشئ UTM (المرحلة 3 من تصور 2026-11-29)
+// ════════════════════════════════════════════════════════════════
+
+export { OTHER, delta };
+export const VISIT_TABS = [['overview', 'نظرة عامة'], ['acquisition', 'الاكتساب'], ['content', 'المحتوى'], ['audience', 'الجمهور'], ['bots', 'البوتات والوكلاء'], ['security', 'الأمن']];
+export const pickTab = (v) => (VISIT_TABS.some(([k]) => k === v) ? v : 'overview');
+/** مفاتيح الرابط: التبويب والمدة والموقع ثم المرشحات */
+export const FILTER_KEYS = ['class', 'min_conf', 'channel', 'source', 'medium', 'campaign', 'path', 'landing', 'device', 'browser', 'os', 'inapp', 'country', 'lang', 'event'];
+export const URL_KEYS = ['tab', 'days', 'site', ...FILTER_KEYS];
+
+export const CLASS_AR = { human: 'بشري', verified_bot: 'بوت متحقق منه', declared_bot: 'بوت معلن غير متحقق', ai_agent: 'وكيل ذكاء اصطناعي', suspected_bot: 'مشتبه', unknown: 'غير مصنف (قبل الجامع)' };
+// الافتراضي (القيمة الفارغة) بشري أو غير مصنف: صفوف ما قبل الجامع غير مصنفة، فلا تصفر اللوحة
+export const DEFAULT_CLASS_AR = 'بشري أو غير مصنف';
+export const CLASS_OPTIONS = [['', DEFAULT_CLASS_AR], ['all', 'كل الفئات'], ...VISIT_CLASSES.map((c) => [c, CLASS_AR[c]])];
+export const CHANNEL_AR = { direct: 'مباشر أو غير معروف', search: 'بحث', social: 'اجتماعي', email: 'بريد', ai: 'مساعدات الذكاء الاصطناعي', paid: 'مدفوع', referral: 'إحالة', internal: 'بين مواقعنا', other: 'حملة أخرى' };
+export const DEVICE_AR = { mobile: 'جوال', tablet: 'لوحي', desktop: 'حاسب', tv: 'تلفاز', bot: 'بوت' };
+export const AI_KIND_AR = { training: 'تدريب', search: 'بحث وإجابة', user: 'نيابة عن مستخدم' };
+export const NET_AR = { residential: 'سكني أو جوال', datacenter: 'مركز بيانات', unknown: 'غير معروف' };
+export const EVENT_AR = { cta_click: 'نقر زر الدعوة', pricing_view: 'عرض الأسعار', signup_start: 'بدء التسجيل', signup_done: 'إتمام التسجيل', contact: 'تواصل' };
+export const DWELL_AR = { lt2s: 'أقل من ثانيتين', '2-10s': '2 إلى 10 ثوانٍ', '10-30s': '10 إلى 30 ثانية', '30s-2m': '30 ثانية إلى دقيقتين', '2-10m': '2 إلى 10 دقائق', gt10m: 'أكثر من 10 دقائق' };
+export const DWELL_ORDER = ['lt2s', '2-10s', '10-30s', '30s-2m', '2-10m', 'gt10m'];
+export const REASON_AR = { ua_empty: 'بلا User-Agent', ua_headless: 'متصفح بلا واجهة', ua_automation: 'أداة آلية', webdriver: 'متصفح مُدار آليًا', no_languages: 'بلا لغات متصفح', ua_hints_mismatch: 'هوية متصفح متناقضة', no_origin: 'طلب من خارج المتصفح', datacenter: 'شبكة مركز بيانات', burst: 'مشاهدات متلاحقة', burst_source: 'مشاهدات متلاحقة من مصدر واحد', ua_bot_spoof: 'اسم بوت معروف من شبكة منزلية (انتحال)' };
+export const REJECT_AR = { bad_origin: 'أصل غير معتمد', rate_limited: 'تجاوز حد المصدر', too_large: 'حمولة كبيرة', bad_json: 'حمولة غير صالحة', bad_site: 'موقع غير معروف', bad_event: 'حدث غير معروف', bad_path: 'مسار غير صالح', bad_visit: 'معرّف زيارة غير صالح', db_error: 'تعذّر الحفظ' };
+export const DIM_AR = { channel: 'القناة', source: 'المصدر', medium: 'الوسيط', campaign: 'الحملة', device: 'الجهاز', browser: 'المتصفح', os: 'النظام', inapp: 'المتصفح المدمج', country: 'الدولة', lang: 'اللغة', net: 'نوع الشبكة' };
+export const FILTER_AR = { class: 'الفئة', min_conf: 'أدنى ثقة', path: 'بادئة المسار', landing: 'صفحة الهبوط', event: 'الحدث', ...DIM_AR };
+export const OTHER_AR = 'أخرى (قيم بأقل من 5 زيارات لكل منها)';
+export const SMALL_AR = 'أقل من 5';
+/** رقم خلية قد يخفيها الخادم (null مع small) لأنها أقل من k */
+export const cellText = (n, small) => (small || n == null ? SMALL_AR : String(Number(n) || 0));
+
+/** تسمية قيمة بعد بحسب بعدها، و«أخرى» للمدموج، والفارغ «غير معروف» */
+export function labelOf(dim, v) {
+  if (v === OTHER) return OTHER_AR;
+  if (v == null || v === '') return dim === 'source' ? CHANNEL_AR.direct : 'غير معروف';
+  const map = { class: CLASS_AR, channel: CHANNEL_AR, device: DEVICE_AR, net: NET_AR, event: EVENT_AR, dwell: DWELL_AR, reason: REASON_AR, reject: REJECT_AR, ai_kind: AI_KIND_AR }[dim];
+  if (map) return map[v] || v;
+  if (dim === 'country') { try { return new Intl.DisplayNames(['ar'], { type: 'region' }).of(v) || v; } catch { return v; } }
+  if (dim === 'lang') { try { return new Intl.DisplayNames(['ar'], { type: 'language' }).of(v) || v; } catch { return v; } }
+  return v;
+}
+
+/** هل يُنقر الصف ليصير مرشحًا: بعد له مرشح، وليس «أخرى» ولا فارغًا */
+export const filterable = (dim, v) => FILTER_KEYS.includes(dim) && v !== OTHER && v != null && v !== '';
+
+const CLEAN = {
+  class: (v) => (v === 'all' || VISIT_CLASSES.includes(v) ? v : ''),
+  channel: (v) => (VISIT_CHANNELS.includes(v) ? v : ''),
+  device: (v) => (VISIT_DEVICES.includes(v) ? v : ''),
+  event: (v) => (VISIT_EVENTS.includes(v) ? v : ''),
+  min_conf: (v) => (/^\d{1,3}$/.test(v) && Number(v) > 0 && Number(v) <= 100 ? v : ''),
+};
+/** جسم الطلب إلى admin.visits من حالة الرابط: المعروف وحده، والفارغ لا يُرسل */
+export function requestOf(f = {}) {
+  const out = { days: pickDays(f.days) };
+  const site = pickSite(f.site);
+  if (site) out.site = site;
+  for (const k of FILTER_KEYS) {
+    const raw = String(f[k] ?? '').trim();
+    const v = CLEAN[k] ? CLEAN[k](raw) : raw.slice(0, 200);
+    if (v) out[k] = v;
+  }
+  return out;
+}
+/** نص المرشحات كاملًا للعنوان الفرعي للتصدير، والفئة الافتراضية مكتوبة صراحة */
+export const filtersText = (f = {}) => {
+  const list = activeFilters(f).map(([, t]) => t);
+  if (!requestOf(f).class) list.unshift(`${FILTER_AR.class}: ${DEFAULT_CLASS_AR}`);
+  return list.join(' · ');
+};
+/** رقائق المرشحات المفعلة: [مفتاح، نص] */
+export const activeFilters = (f = {}) => FILTER_KEYS.filter((k) => requestOf(f)[k]).map((k) => [k, `${FILTER_AR[k]}: ${k === 'class' ? (f.class === 'all' ? 'كل الفئات' : CLASS_AR[f.class]) : k === 'min_conf' ? `${f[k]}%` : labelOf(k, f[k])}`]);
+
+/** هل الفرق صغير لا يُلوَّن نموًا ولا هبوطًا (دون SMALL_N في الطرفين) */
+export const deltaNeutral = (d) => !!d && Math.max(Math.abs(d.cur), Math.abs(d.prev)) < SMALL_N;
+/** نص المقارنة بالفترة السابقة لبطاقة. الصغير بلا نسبة: الانتقال من 1 إلى 2 ليس «+100%» */
+export function deltaText(d) {
+  if (!d || (!d.cur && !d.prev)) return 'لا بيانات للمقارنة';
+  if (d.diff && deltaNeutral(d)) return `${d.diff > 0 ? '+' : '−'}${Math.abs(d.diff)} عن الفترة السابقة (عدد صغير)`;
+  if (!d.diff) return 'مثل الفترة السابقة';
+  return `${d.diff > 0 ? '+' : '−'}${Math.abs(d.diff)}${d.pct == null ? '' : ` (${Math.abs(d.pct)}%)`} عن الفترة السابقة`;
+}
+/** معدل التفاعل: الزيارات المتفاعلة من الزيارات التي وصل حدث خروجها (لا من كل الزيارات، فالمسار القديم بلا تفاعل) */
+export const engageRate = (t = {}) => (Number(t.engage_known) > 0 ? Math.round((Number(t.engaged || 0) / Number(t.engage_known)) * 100) : null);
+
+/** صفوف التصدير التجميعي من التقرير: قسم، بعد، قيمة، زيارات، مشاهدات. بلا visit_id ولا تجزئة، والخلايا الصغيرة مدموجة من الخادم.
+ * التصدير بالزر الموحد (Excel)، فاللوحة لا تعرف صيغة تصدير أخرى (exports.test.js) */
+export function reportRows(d) {
+  const rows = [];
+  const num = (v) => (v == null ? SMALL_AR : Number(v || 0));
+  const add = (section, dim, label, visits, views = '') => rows.push({ section, dim, label: String(label ?? ''), visits: num(visits), views: views === '' ? '' : num(views) });
+  const t = d?.totals || {};
+  add('الإجمالي', '', 'الزيارات والمشاهدات', t.visits, t.views);
+  if (d?.prev) add('الفترة السابقة', '', 'الزيارات والمشاهدات', d.prev.visits, d.prev.views);
+  for (const x of d?.daily || []) add('يوميًا', 'اليوم', String(x.day).slice(0, 10), x.visits, x.views);
+  for (const [dim, list] of Object.entries(d?.dims || {})) for (const x of list) add('الجمهور والاكتساب', DIM_AR[dim] || dim, labelOf(dim, x.label), x.visits);
+  for (const p of d?.pages || []) add('الصفحات', p.label === OTHER ? '' : siteName(p.site), p.label === OTHER ? OTHER_AR : p.path, p.visits, p.views);
+  for (const x of d?.landing || []) add('صفحات الهبوط', '', labelOf('', x.label), x.visits);
+  for (const x of d?.classes || []) add('الفئات', '', labelOf('class', x.label), x.visits, x.views);
+  for (const x of d?.bots || []) add('البوتات والوكلاء', labelOf('class', x.class), labelOf('', x.label), x.visits, x.views);
+  for (const x of d?.rejections || []) add('المرفوض', '', labelOf('reject', x.label), x.n);
+  return rows;
+}
+export const REPORT_COLS = [
+  { key: 'section', label: 'القسم', get: (r) => r.section, width: 20 },
+  { key: 'dim', label: 'البعد', get: (r) => r.dim, width: 18 },
+  { key: 'label', label: 'القيمة', get: (r) => r.label, width: 36 },
+  { key: 'visits', label: 'الزيارات', get: (r) => r.visits, width: 12 },
+  { key: 'views', label: 'المشاهدات', get: (r) => r.views, width: 12 },
+];
+
+// ── منشئ روابط UTM: واتساب ولينكدإن والبريد لا ترسل مُحيلًا، فالرابط الموسوم هو ما يفصلها عن «المباشر» ──
+export const UTM_PRESETS = [['whatsapp', 'social', 'واتساب'], ['linkedin', 'social', 'لينكدإن'], ['x', 'social', 'إكس'], ['newsletter', 'email', 'البريد'], ['qr', 'offline', 'رمز QR مطبوع']];
+const slug = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9._\-؀-ۿ]/g, '').slice(0, 100);
+/** الرابط الموسوم، أو null إن لم يكن الأساس رابط https على نطاقنا، أو نقص المصدر أو الوسيط أو الحملة */
+export function utmUrl(base, { source, medium, campaign, content, term } = {}) {
+  let u;
+  try { u = new URL(String(base || '').trim()); } catch { return null; }
+  if (u.protocol !== 'https:' || !/(^|\.)sunkvalue\.com$/.test(u.hostname)) return null;
+  const v = { source: slug(source), medium: slug(medium), campaign: slug(campaign), content: slug(content), term: slug(term) };
+  if (!v.source || !v.medium || !v.campaign) return null;
+  for (const k of Object.keys(v)) { u.searchParams.delete(`utm_${k}`); if (v[k]) u.searchParams.set(`utm_${k}`, v[k]); }
+  return u.toString();
+}
