@@ -29,6 +29,7 @@ const Handbook = lazyView(() => import('./screens/Handbook.jsx'));
 const LabScreen = lazyView(() => import('./screens/Lab.jsx'));
 const OrgPortal = lazyView(() => import('./screens/OrgPortal.jsx'));
 const Verify = lazyView(() => import('./screens/Verify.jsx'));
+const PublicLeader = lazyView(() => import('./screens/LeaderPage.jsx'));
 import { CheckIn } from './screens/Activities.jsx';
 import { checkinKeep, receiptFor, signInNote } from './checkin.js';
 const Impact = lazyView(() => import('./screens/Impact.jsx'));
@@ -144,6 +145,8 @@ export default function App() {
   // في لوحة الخبير («اقتراح تعديل» والتعليقات): يُركَّب قبل اختيار البوابة فيشمل البوابات كلها
   useModalFocus();
   if (isVerify()) return <Shell tag="التحقق من الشهادات"><Verify /></Shell>;
+  // /p/<المعرّف>: «صفحة القائد» العامة، بلا دخول، يفتحها القائد بنفسه (LeaderPage.jsx)
+  if (location.pathname.startsWith('/p/')) return <Shell tag="صفحة القائد" back={false}><PublicLeader /></Shell>;
   if (location.pathname === '/rate') return <Shell tag="تقدير الأثر" back={false}><Rater /></Shell>;
   if (location.pathname === '/sponsor') return <Shell tag="تأييد المبادرة" back={false}><Sponsor /></Shell>;
   // وثيقة مبادرة مشاركة برابط خاص من صاحبها (Share.jsx)، بلا حساب

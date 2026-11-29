@@ -8,6 +8,7 @@ import { date, L } from '../leaders.js';
 import { Empty, NoMatch, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { CertPreview, openCertificate, SignatoryChoice } from '../cert.jsx';
 import ExportButton from '../ExportButton.jsx';
+import PublicProfiles from '../PublicProfiles.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, presetCounts, sortRows } from '../filters.js';
 import { SITES } from '../../../supabase/functions/_shared/sites.js';
@@ -167,6 +168,7 @@ export default function Certificates({ canWrite, onPerson, orgs = [] }) {
         <div className="stat-card"><div className="stat-label">عمليات التحقق</div><div className="stat-value">{d?.success ? d.checks : '·'}</div><div className="stat-sub">من صفحة التحقق العامة</div></div>
       </div>
       <SettingsCard canWrite={canWrite} onPerson={onPerson} />
+      <PublicProfiles canWrite={canWrite} onPerson={onPerson} />
       <section className="la-card">
         <h3>سجل الشهادات</h3>
         {!d ? <Spinner /> : !d.success ? <div className="la-err">{d.message}</div> : !all.length ? <Empty title="لا شهادات بعد" hint="تصدر تلقائيًا باعتماد التقييم الختامي بنجاح وتأكيد المشارك اسمه، وتظهر هنا مع رابط تحقق لكل منها." /> : <>
