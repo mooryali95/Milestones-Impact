@@ -120,6 +120,13 @@ describe('سقف الوقت: التأسيسي الجديد 120 دقيقة أو �
     }
     expect(docMinutes(before, BEGINNER, 'project', null, NEW, END, NOW)).toBeGreaterThan(120);
   });
+  // استثناء موثق للمالك: بلا نهاية برنامج معروفة لا يُؤجل الفصلان الختاميان (closingState)، فيدخلان التقديم الأول.
+  // الرقم مثبت هنا كي لا يتغير صامتًا، ولا يُدّعى أنه تحت السقف
+  it('بلا نهاية معروفة: النواة ≤ 120، والفصلان الختاميان فوقها بالرقم الموثق', () => {
+    const closing = (m) => ['impact-report', 'transformation-story'].includes(m.key);
+    for (const scope of SCOPES) expect(docMinutes(after.filter((m) => !closing(m)), BEGINNER, scope, null, NEW, null, NOW), scope).toBeLessThanOrEqual(120);
+    expect(docMinutes(after, BEGINNER, 'project', null, NEW, null, NOW)).toBe(158);
+  });
   it('النواة ستة فصول مطلوبة، والبقية تعمّق أو مؤجلة', () => {
     const counted = capstoneModels(after, BEGINNER, 'project').filter((m) => !closingState(m.key, 'beginner', END, NOW).deferred)
       .filter((m) => modelFields(m, BEGINNER, 'project', null, null, NEW).some((f) => f.required !== false)).map((m) => m.key);
@@ -161,8 +168,7 @@ describe('مطابقة: لا تنخفض جاهزية ولا حالة إرسال 
 
 describe('المتوسط والاحترافي لم يتغيرا', () => {
   // ما يكتبه الترحيل ولا يقرؤه غير التأسيسي، والمستفيدون للجدد (قرار المالك)، وترتيب حقول البطاقة
-  const strip = (fs, since) => Object.fromEntries(fs.map(({ deepen_after, bind_after, bind_beginner, min_rows_beginner, ...f }) => {
-    if (f.key === 'operator' && f.min_level === 'intermediate') delete f.min_level;
+  const strip = (fs, since) => Object.fromEntries(fs.map(({ deepen_after, bind_after, bind_beginner, hide_beginner_after, min_rows_beginner, ...f }) => {
     if (f.key === 'beneficiaries') { delete f.required_after; if (since === NEW) f.required = false; }
     return [f.key, f];
   }));
@@ -202,7 +208,12 @@ describe('إزالة التكرار', () => {
   it('مشغّل الحل يُخفى من بطاقة التأسيسي، ويبقى لمن كتب فيه (لا فقد)، وفي الاستدامة', () => {
     const c = after.find((x) => x.key === CHARTER_KEY);
     expect(fieldsFor(c.fields, 'beginner', 'project', false, null, false, NEW).find((f) => f.key === 'operator')).toBeUndefined();
-    expect(fieldsFor(c.fields, 'beginner', 'project', false, { operator: 'إدارة النشاط' }, false, OLD).find((f) => f.key === 'operator')).toMatchObject({ kept: true, required: false });
+    expect(fieldsFor(c.fields, 'beginner', 'project', false, { operator: 'إدارة النشاط' }, false, NEW).find((f) => f.key === 'operator')).toMatchObject({ kept: true, required: false });
+    // التأسيسي القائم (قبل الترحيل) يرى بطاقته كما كانت: الإخفاء محكوم بالوقت
+    const old = before.find((x) => x.key === CHARTER_KEY);
+    const { hide_beginner_after, ...was } = fieldsFor(c.fields, 'beginner', 'project', false, null, false, OLD).find((f) => f.key === 'operator');
+    expect(hide_beginner_after).toBeTruthy();
+    expect(was).toEqual(fieldsFor(old.fields, 'beginner', 'project', false, null, false, OLD).find((f) => f.key === 'operator'));
     expect(fieldsFor(c.fields, 'intermediate', 'project', false, null, false, NEW).find((f) => f.key === 'operator')).toBeTruthy();
     expect(fieldsFor(after.find((x) => x.key === 'change-sustain').fields, 'beginner', 'project', false, null, false, NEW).find((f) => f.key === 'handover')).toBeTruthy();
   });

@@ -1,4 +1,4 @@
--- deploy-gate: tolerant محتوى نماذج فقط. الخاصيات الجديدة (deepen_after وbind_beginner وbind_after) لا تقرؤها الدوال الأقدم فتعرض الحقول كما كانت، والمستفيدون required: false مع required_after فيقرؤه الأقدم اختياريًا
+-- deploy-gate: tolerant محتوى نماذج فقط. الخاصيات الجديدة (deepen_after وbind_beginner وbind_after وhide_beginner_after) لا تقرؤها الدوال الأقدم فتعرض الحقول كما كانت، والمستفيدون required: false مع required_after فيقرؤه الأقدم اختياريًا
 -- ════════════════════════════════════════════════════════════════
 -- نواة وثيقة المبادرة للتأسيسي (تصور الوثيقة الموحد 4.2، المرحلة م3، اعتمده المالك 2026-11-29)
 -- ════════════════════════════════════════════════════════════════
@@ -12,7 +12,7 @@
 --   min_rows_beginner أقل: يخفف الإلزام وحده (الفصل يكتمل أسرع)، فلا ينقص اكتمال أحد.
 --   المستفيدون وعددهم مطلوبون لمن اعتُمد بعد الترحيل بأي مستوى (قرار المالك: «تقدير أولي» مقبول)، اختياريون لمن قبله.
 -- المتوسط والاحترافي: لا يتغير لهما حقل ولا إلزام إلا المستفيدين للجدد. مشغّل الحل يُخفى من بطاقة التأسيسي
--- (min_level: intermediate)، ومصدره فصل التغيير والاستدامة (handover)، وما كتبه فيه أحد يبقى ظاهرًا بقاعدة «لا فقد».
+-- (hide_beginner_after، للجديد وحده)، ومصدره فصل التغيير والاستدامة (handover)، وما كتبه فيه أحد يبقى ظاهرًا بقاعدة «لا فقد».
 -- الهدف في سجل المعالم يُقرأ للتأسيسي الجديد من «الهدف الأكبر» في البطاقة (bind_beginner: objective).
 -- لا دمج للجداول الزمنية (المعالم والجدول) في هذه النسخة: الجدول الزمني خارج النواة للتأسيسي وحده.
 -- آمن لإعادة التشغيل: كل خاصية تُكتب مرة واحدة ولا يُعاد وقتها.
@@ -63,15 +63,16 @@ update leaders.learning_models m
    and m.fields @> '[{"key": "problem"}]'::jsonb
    and (select p.ord from jsonb_array_elements(m.fields) with ordinality as p(f, ord) where p.f->>'key' = 'beneficiaries')
      > (select p.ord from jsonb_array_elements(m.fields) with ordinality as p(f, ord) where p.f->>'key' = 'problem') + 1;
--- إن حمل المستفيدون عنوان المجموعة انتقل العنوان إلى الحقل الذي يليه في موضعه القديم: لا يحدث في الإنتاج (العنوان على
--- أول اختياري قبلهم)، والشرط حارس فقط
+-- إن حمل المستفيدون عنوان المجموعة «تعمّق إن شئت» حُذف عنه وحده (لا يُنقل إلى غيره): لا يحدث في الإنتاج (20261128130000
+-- لا يضع العنوان عليهم)، والشرط حارس فقط
 update leaders.learning_models m
    set fields = (select jsonb_agg(case when f->>'key' = 'beneficiaries' then f - 'group' else f end order by ord)
                    from jsonb_array_elements(m.fields) with ordinality as e(f, ord))
  where m.key = 'initiative-charter' and m.fields @> '[{"key": "beneficiaries", "group": "تعمّق إن شئت"}]'::jsonb;
 
 -- ════════════ 3) مشغّل الحل: يُخفى من بطاقة التأسيسي، ويبقى في الاستدامة ════════════
-select pg_temp.fc_set('initiative-charter', 'operator', 'min_level', '"intermediate"'::jsonb);
+-- بوقت تطبيق الترحيل كبقية النواة: التأسيسي القائم يرى بطاقته كما كانت، والجديد لا يراه إلا إن كتب فيه («لا فقد»)
+select pg_temp.fc_set('initiative-charter', 'operator', 'hide_beginner_after', pg_temp.fc_now());
 
 -- ════════════ 4) الهدف يُقرأ من البطاقة للتأسيسي الجديد ════════════
 select pg_temp.fc_set('milestone-register', 'goal', 'bind_after', pg_temp.fc_now());
