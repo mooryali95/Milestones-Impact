@@ -13,6 +13,12 @@ import { strToU8, zipSync } from 'fflate';
 import { esc, raw, table, humanDate } from './doc.js';
 import { identityOf } from './institutional.js';
 import { issuedFingerprint } from '../../../supabase/functions/leaders-api/doc-quality.js';
+import { DOC_BOOK_MIXED_AR, DOC_EXPORT_STATUS_AR, DOC_SEND_SUB_AR } from '../../../supabase/functions/leaders-api/labels.js';
+
+// تصور الوثائق 2026-11-29: نسخة تصميم الختم تدخل مفتاح التخزين المؤقت (docKey)، فلا يخرج جزء قديم بلا ختم داخل كتاب جديد
+export const STAMP_VERSION = 'stamp-3layer-2026-11-29';
+/** شارة الحالة للصف: معتمدة أو للاطلاع (من doc_status في صف الخادم، والغائب معتمد كما كان قبل فلتر الحالة) */
+export const statusLabel = (r) => DOC_EXPORT_STATUS_AR[r?.doc_status === 'preview' ? 'preview' : 'approved'];
 
 /** رمز التحقق المطبوع في الوثيقة المعتمدة: البصمة المجمدة (verifyMark) لا بصمة النسخة الحية */
 export const bookCode = (doc) => issuedFingerprint(doc);
@@ -64,8 +70,9 @@ export function summaryRows(rows, results = {}) {
     const x = results[r.participant_id] || {};
     return {
       n: i + 1, participant_id: r.participant_id, full_name: r.full_name || '', initiative: r.initiative || '',
-      status: x.error ? 'تعذر توليدها' : 'معتمدة', readiness: !x.error && r.readiness != null ? `${r.readiness}%` : '',
-      approved_at: r.approved_at ? humanDate(r.approved_at) : '', code: x.error ? '' : String(x.fingerprint || '').replace(/-/g, '\u2011'), page: x.start || null,
+      status: x.error ? 'تعذر توليدها' : statusLabel(r), doc_status: r.doc_status === 'preview' ? 'preview' : 'approved', readiness: !x.error && r.readiness != null ? `${r.readiness}%` : '',
+      // رمز التحقق للمعتمدة وحدها
+      approved_at: r.approved_at ? humanDate(r.approved_at) : '', code: x.error || r.doc_status === 'preview' ? '' : String(x.fingerprint || '').replace(/-/g, '\u2011'), page: x.start || null,
     };
   });
 }
@@ -73,13 +80,13 @@ export function summaryRows(rows, results = {}) {
 // روابط الفهرس في الغلاف عناوين بهذه البادئة، تحولها mergeBook إلى قفزة داخلية لصفحة البداية
 export const TOC_PREFIX = 'https://toc.invalid/';
 export const tocHref = (id) => `${TOC_PREFIX}${encodeURIComponent(id)}`;
-const TOC_COLUMNS = [{ key: 'n', label: 'م', width: '7mm' }, { key: 'full_name', label: 'المشارك' }, { key: 'initiative', label: 'المبادرة' }, { key: 'page', label: 'الصفحة', width: '16mm' }];
+const TOC_COLUMNS = [{ key: 'n', label: 'م', width: '7mm' }, { key: 'full_name', label: 'المشارك' }, { key: 'initiative', label: 'المبادرة' }, { key: 'status', label: 'الحالة', width: '18mm' }, { key: 'page', label: 'الصفحة', width: '16mm' }];
 function tocSection(rows) {
   const list = rows.filter((r) => r.status !== 'تعذر توليدها');
   if (!list.length) return '';
   const link = (r, v) => raw(`<a href="${esc(tocHref(r.participant_id))}">${esc(v ?? '')}</a>`);
   return `<section class="sec"><header><h2>الفهرس</h2></header>
-${table(TOC_COLUMNS, list.map((r) => [r.n, r.full_name, link(r, r.initiative), r.page ? link(r, String(r.page)) : '']))}</section>`;
+${table(TOC_COLUMNS, list.map((r) => [r.n, r.full_name, link(r, r.initiative), r.status, r.page ? link(r, String(r.page)) : '']))}</section>`;
 }
 
 /** صفحة بداية كل مبادرة إن سبقتها صفحات الغلاف coverPages ({ id, pages } بالترتيب) */
@@ -104,16 +111,23 @@ export async function pageCount(bytes) {
 export function bookCover({ cohort, docMeta = {}, rows = [], date, volume = { n: 1, of: 1 }, part = { n: 1, of: 1 } }) {
   const { brand } = identityOf(docMeta || {});
   const name = cohort?.name || 'الدفعة';
-  const included = rows.filter((r) => r.status !== 'تعذر توليدها').length;
+  const ok = rows.filter((r) => r.status !== 'تعذر توليدها');
+  const included = ok.length;
+  const preview = ok.filter((r) => r.doc_status === 'preview').length;
+  const approvedN = included - preview;
   const vol = (volume.of > 1 ? ` · المجلد ${volume.n} من ${volume.of}` : '') + (part.of > 1 ? ` · الجزء ${part.n} من ${part.of}` : '');
   const meta = {
     kind: 'BOOK', brand, eyebrow: brand.program || 'برنامج القادة', title: `مبادرات ${name}`,
-    subtitle: `المبادرات المعتمدة، النسخة المؤسسية${vol}`, pageAr: true,
+    subtitle: `${preview ? 'المبادرات، النسخة المؤسسية' : 'المبادرات المعتمدة، النسخة المؤسسية'}${vol}`, pageAr: true,
+    // الكتاب الذي يضم غير المعتمدة يقول ذلك على غلافه بختم الحالة نفسه
+    ...(preview ? { stamp: DOC_BOOK_MIXED_AR } : {}),
     rows: [['الدفعة', name], ['الجهة', brand.name || 'مبادرة مجتمعية'], ['التاريخ', date], ['عدد المبادرات', String(included)]],
     pdfName: `Cohort-Initiatives${volume.of > 1 ? `-${volume.n}` : ''}${part.of > 1 ? `-part-${part.n}` : ''}`,
   };
   const body = `<section class="sec"><header><h2>الملخص التنفيذي</h2></header>
-<p>${esc(`يضم هذا الكتاب ${included} مبادرة معتمدة من «${name}» بنسختها المؤسسية، ولكل منها رمز تحقق يثبت مطابقتها لما اعتُمد في المنصة.`)}</p>
+<p>${esc(preview
+    ? `يضم هذا الكتاب ${included} مبادرة من «${name}» بنسختها المؤسسية: ${approvedN} معتمدة برمز تحقق يثبت مطابقتها لما اعتُمد في المنصة، و${preview} ${DOC_SEND_SUB_AR} في قسم مستقل بعدها، كل منها مختومة «${DOC_EXPORT_STATUS_AR.preview}» في كل صفحة ولا رمز تحقق لها.`
+    : `يضم هذا الكتاب ${included} مبادرة معتمدة من «${name}» بنسختها المؤسسية، ولكل منها رمز تحقق يثبت مطابقتها لما اعتُمد في المنصة.`)}</p>
 ${table(BOOK_COLUMNS, rows.map((r) => BOOK_COLUMNS.map((c) => r[c.key] ?? '')))}</section>${tocSection(rows)}`;
   return { meta, body };
 }
@@ -350,11 +364,30 @@ export function partFileName(n, name) {
   const clean = String(name || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
   return `${String(n).padStart(2, '0')} ${clean || 'مبادرة'}.pdf`;
 }
-/** ملف ZIP بلا ضغط (ملفات PDF مضغوطة أصلًا) لكل مبادرة منفردة، ومعه نص فهرس اختياري */
-export function zipParts(files, { index = '' } = {}) {
+const fileSafe = (v, max = 80) => String(v || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/[\s_]+/g, ' ').trim().slice(0, max);
+/** الاسم المنتظم داخل ZIP (تصور الوثائق 2026-11-29): الدفعة_رقم الوثيقة_الاسم_الحالة.pdf، والشرطة السفلية فاصل لا يرد في الأجزاء */
+export function regularFileName({ cohort, ref, name, status }) {
+  return `${[fileSafe(cohort, 60) || 'الدفعة', fileSafe(ref, 40) || 'MI-CP', fileSafe(name) || 'مبادرة', DOC_EXPORT_STATUS_AR[status === 'preview' ? 'preview' : 'approved']].join('_')}.pdf`;
+}
+// خلية تبدأ بـ = أو + أو - أو @ تُسبق بفاصلة عليا فلا يعدها Excel صيغة (حقن الصيغ)
+const csvCell = (v) => { const t = String(v ?? '').replace(/^[=+\-@\t]/, "'$&"); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+export const MANIFEST_COLUMNS = Object.freeze([['file', 'الملف'], ['full_name', 'المشارك'], ['organization', 'الجهة'], ['initiative', 'المبادرة'], ['status', 'الحالة'], ['date', 'التاريخ']]);
+/** ملف البيان CSV (بعلامة BOM ليقرأه Excel بالعربية): الملف والاسم والجهة والمبادرة والحالة والتاريخ، بلا أي بيانات تواصل */
+export function manifestCsv(items) {
+  const lines = [MANIFEST_COLUMNS.map(([, l]) => l).join(','), ...items.map((x) => MANIFEST_COLUMNS.map(([k]) => csvCell(x[k])).join(','))];
+  return `\ufeff${lines.join('\r\n')}\r\n`;
+}
+/** ملف ZIP بلا ضغط (ملفات PDF مضغوطة أصلًا) لكل مبادرة منفردة، ومعه نص فهرس اختياري وملف بيان CSV اختياري.
+ * f.file اسم منتظم جاهز (regularFileName)، وإلا رقم الترتيب والاسم؛ والاسم المكرر يأخذ لاحقة رقمية فلا يتصادم */
+export function zipParts(files, { index = '', manifest = '' } = {}) {
   const entries = {};
-  files.forEach((f, i) => { entries[partFileName(i + 1, f.name)] = [f.bytes, { level: 0 }]; });
+  files.forEach((f, i) => {
+    let k = f.file || partFileName(i + 1, f.name);
+    for (let j = 2; entries[k]; j++) k = (f.file || partFileName(i + 1, f.name)).replace(/\.pdf$/, ` (${j}).pdf`);
+    entries[k] = [f.bytes, { level: 0 }];
+  });
   if (index) entries['فهرس.txt'] = [strToU8(index), { level: 6 }];
+  if (manifest) entries['بيان.csv'] = [strToU8(manifest), { level: 6 }];
   return zipSync(entries);
 }
 export function saveZip(bytes, meta) {
@@ -364,4 +397,69 @@ export function saveZip(bytes, meta) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
   return name;
+}
+
+// ── تصور الوثائق 2026-11-29 (المرحلة 3): تشغيل مجلد واحد مشترك بين لوحة الإدارة وبوابة منسق الجهة ──
+// fetchDoc(row) يعيد { doc, pdf } من مسار كل دور (admin.doc-export أو coord.doc-export)، والوثيقة من finalDocument وحده بنسخة الإرسال،
+// فغير المعتمدة تخرج بختمها الثلاثي (الغلاف وتذييل كل صفحة والعلامة) ولا نسخة كاملة بالجملة
+export const BOOK_OPTIONS = Object.freeze({ annex: false, decision: false, appendix: false, qr: true });
+const LABEL = (r) => [r.full_name, r.initiative].filter(Boolean).join(': ');
+
+/** يبني مجلدًا: يولد مبادراته بالتتابع ثم يدمجها بالغلاف والملخص ويحفظ الملف، ومع zip ملف ZIP بأسماء منتظمة وملف بيان */
+export async function buildVolume({ cohort, rows, volume, signal, onProgress, zip = false, fetchDoc, splitLimits = SPLIT_LIMITS }) {
+  const [{ finalDocument }, { pdfServer }] = await Promise.all([import('./institutional.js'), import('./pdf-source.js')]);
+  let docMeta = null;
+  const cache = idbCache();
+  const refs = {};
+  const run = await runBook(rows, {
+    signal, onProgress,
+    part: async (r) => {
+      const x = await fetchDoc(r);
+      if (!x?.success) throw new Error(x?.message || 'تعذر جلب الوثيقة');
+      docMeta = docMeta || x.doc?.meta || null;
+      const out = finalDocument(x.doc, BOOK_OPTIONS);
+      refs[r.participant_id] = out.meta.id || x.doc?.meta?.ref || '';
+      // المفتاح لوثيقة هذا المشارك وحده وبحالتها ونسخة تصميم الختم، فلا يُستعار جزء آخر ولا يعود جزء قديم بلا ختم
+      const key = await docKey({ participant_id: r.participant_id, status: r.doc_status || 'approved', stamp: STAMP_VERSION, meta: out.meta }, out.body).catch(() => null);
+      const p = await cachedPart(key, () => renderPart(out.meta, out.body, x.pdf), cache);
+      return { ...p, fingerprint: bookCode(x.doc) };
+    },
+  });
+  if (run.cancelled || !run.parts.length) return run;
+  onProgress({ done: rows.length, total: rows.length, name: '', merging: true });
+  const sizes = await Promise.all(run.parts.map(async (p) => ({ id: p.id, size: p.bytes.byteLength, pages: await pageCount(p.bytes) })));
+  const server = await pdfServer();
+  const byId = Object.fromEntries(rows.map((r) => [r.participant_id, r]));
+  const date = humanDate(new Date());
+  const groups = splitBySize(sizes, splitLimits, { size: 512 * 1024, pages: 3 });
+  for (let g = 0; g < groups.length; g++) {
+    const ids = groups[g];
+    const mine = sizes.filter((x) => ids.includes(x.id));
+    const part = { n: g + 1, of: groups.length };
+    const coverOf = async (coverPages) => {
+      const starts = bookStarts(coverPages, mine);
+      const results = Object.fromEntries(Object.entries(run.results).map(([id, v]) => [id, { ...v, start: starts[id] }]));
+      const draft = bookCover({ cohort, docMeta, rows: summaryRows(rows, results), date, volume, part });
+      const pdf = await renderPart(draft.meta, draft.body, server);
+      return { draft, pdf, pages: await pageCount(pdf.bytes), coverPages };
+    };
+    const cover = await settleCover(coverOf);
+    const book = await mergeBook([{ id: 'cover', label: 'الغلاف والملخص والفهرس', bytes: cover.pdf.bytes },
+      ...run.parts.filter((p) => ids.includes(p.id)).map((p) => ({ ...p, label: `${LABEL(byId[p.id] || {}) || p.id} · ${statusLabel(byId[p.id])}` }))], { title: cover.draft.meta.title });
+    await saveBook(book.bytes, cover.draft.meta);
+  }
+  if (zip) {
+    const files = run.parts.map((p) => {
+      const r = byId[p.id] || {};
+      return { name: LABEL(r) || p.id, bytes: p.bytes, file: regularFileName({ cohort: cohort?.name, ref: refs[p.id], name: r.full_name, status: r.doc_status }), row: r };
+    });
+    const manifest = manifestCsv(files.map((f) => ({
+      file: f.file, full_name: f.row.full_name, organization: f.row.organization, initiative: f.row.initiative, status: statusLabel(f.row),
+      date: f.row.approved_at ? humanDate(f.row.approved_at) : date,
+    })));
+    const index = files.map((f) => f.file).join('\n');
+    const meta = bookCover({ cohort, docMeta, rows: [], date, volume }).meta;
+    saveZip(zipParts(files, { index, manifest }), meta);
+  }
+  return { ...run, files: groups.length };
 }

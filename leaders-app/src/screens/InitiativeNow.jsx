@@ -10,18 +10,20 @@ export const LAG_POINTS = 25;
 /** هل تتأخر المبادرة عن التعلم؟ progress نسبة الرحلة (0 إلى 100)، وdone وtotal فصول الوثيقة */
 export const initiativeLags = (progress, done, total) => total > 0 && Number(progress) - Math.round((done / total) * 100) >= LAG_POINTS;
 
-export function InitiativeNow({ progress, onOpen }) {
+// focus: دفعة «ركّز على المبادرة» (focus.js): البطاقة في الصدارة بنسبتين منفصلتين «الوثيقة» و«الرحلة» ولا تنبيه تأخر
+export function InitiativeNow({ progress, onOpen, focus = null }) {
   const [d, setD] = useState(null);
   useEffect(() => { call('capstone.get').then((r) => r?.success && setD(r)).catch(() => {}); }, []);
   if (!d || !onOpen) return null;
   const sum = spineSummary(d.sections);
-  const lag = initiativeLags(progress, sum.done, sum.total);
+  const lag = !focus && initiativeLags(progress, sum.done, sum.total);
   return (
-    <section className={`card journey-initiative${lag ? ' warn' : ''}`} aria-labelledby="ji-h" data-initiative-now>
+    <section className={`card journey-initiative${lag ? ' warn' : ''}${focus ? ' focus' : ''}`} aria-labelledby="ji-h" data-initiative-now {...(focus ? { 'data-focus': focus.focus } : {})}>
       <b id="ji-h">مبادرتك الآن</b>
       <span className="small">{sum.line}</span>
+      {focus?.progress && <span className="small" data-testid="focus-progress">الوثيقة {focus.progress.document}٪ · الرحلة {focus.progress.journey}٪</span>}
       {lag && <span className="small" role="note">رحلتك تتقدم أسرع من وثيقتك، فخصص لها وقتًا هذا الأسبوع.</span>}
-      <button type="button" className="btn ghost sm" onClick={onOpen}>افتح خط الوثيقة</button>
+      <button type="button" className="btn ghost sm" onClick={onOpen}>{focus ? 'أكمل وثيقتك' : 'افتح خط الوثيقة'}</button>
     </section>
   );
 }

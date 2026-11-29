@@ -30,6 +30,7 @@ import { profileFor } from './profiles.ts';
 import { evidenceFor, participantItem } from './activities.ts';
 import { contentLevelsFor, groupOf, programEndOf, journeyDefinition, releaseOf, requirementFor } from './programs.ts';
 import { brandOrgId } from './demo-cohort.ts';
+import { focusOf, focusStages, focusView } from './focus.js';
 import { continuousEvents as katonEvents } from './katon.ts';
 import { CONTACT_EMAIL, consentState, POLICY_VERSION, UNEXPECTED_ERROR } from './labels.js';
 import { GOOGLE_CLIENT_ID } from '../_shared/sites.js';
@@ -652,7 +653,9 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
   const modes = def.cohort?.stage_modes || {};
   // الخدمة بشرط «أي من» (الاستشارة خدمة): إشاراتها تُقرأ لبرنامج فيه هذه الخدمة وحده، فالنسخ القديمة بلا استعلام زائد
   const signals = await serviceSignals(p, def.stages);
-  const built = buildJourney({ stages: def.stages.map((s: any) => ({ ...s, work_mode: modes[s.key] || null })), requirements: def.requirements, progress: prog, levels: content, state, activity, overrides, cohortStart: def.cohort?.starts_on || null, detail: true, signals: signals as any });
+  // محور الدفعة (focus.js): يُطبَّق قبل الحل لأن القفل يُحسب داخله، وبلا محور المراحل نفسها
+  const focus = focusOf(def.cohort);
+  const built = buildJourney({ stages: focusStages(def.stages.map((s: any) => ({ ...s, work_mode: modes[s.key] || null })), def.requirements, focus), requirements: def.requirements, progress: prog, levels: content, state, activity, overrides, cohortStart: def.cohort?.starts_on || null, detail: true, signals: signals as any });
   // لحظة الفتح تُسجَّل مرة ومعها بريد واحد؛ المعاينة (دفعة بخطة لم تُحفظ، أو جلسات معدلة) لا تكتب
   if (signals && !cohort && !sessions) await recordServiceUnlocks(p, built, signals, def.program_id || null);
   // المسار المستمر (T1): نافذته من خطة الدفعة نفسها (trackWindows)، لشريط «يسير معك طوال الرحلة». برنامج بلا مسار لا يتغير
@@ -684,11 +687,11 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
       detail: finalBreakdown(fe.snapshot) } : null;
   // متى أنهى القياس المبدئي: منه موعد اعتماد المسار المعلن (يوما عمل، D04)
   const baselineAt = (assessments.data || []).filter((a: any) => a.status === 'submitted' && a.instruments?.kind === 'baseline').map((a: any) => a.submitted_at).filter(Boolean).sort().at(-1) || null;
-  return { pl, levels, approved, def, journey, progress: journeyProgress(journey), milestones, milestone_summary: milestoneSummary(milestones), group, continuous, final, baselineAt, initiative: !!initiative, stagesOff };
+  return { pl, levels, approved, def, journey, progress: journeyProgress(journey), milestones, milestone_summary: milestoneSummary(milestones), group, continuous, final, baselineAt, initiative: !!initiative, stagesOff, focus: focusView(journey, focus) };
 }
 
 export async function mePayload(p: any, audience: 'participant' | 'admin' = 'participant') {
-  const [{ pl, levels, approved, def, journey, progress, milestones, milestone_summary, group, continuous, final, baselineAt, initiative, stagesOff }, passkeys, cells, org, payAccess, adv] = await Promise.all([
+  const [{ pl, levels, approved, def, journey, progress, milestones, milestone_summary, group, continuous, final, baselineAt, initiative, stagesOff, focus }, passkeys, cells, org, payAccess, adv] = await Promise.all([
     journeyFor(p),
     db.from('passkeys').select('id', { count: 'exact', head: true }).eq('participant_id', p.id),
     db.from('grid_cells').select('dimension, level, description_ar, path_title_ar'),
@@ -751,6 +754,8 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
     // لا تصله أوزانها من باب آخر، ويبقى له القرار والدرجة وملاحظة خبيره
     group, project_mode: def.cohort?.project_mode || 'individual', final: final && audience !== 'admin' && !vis.par_final_policy ? { ...final, detail: null } : final,
     ...(audience === 'participant' && stagesOff.length ? { stages_off: stagesOff } : {}),
+    // محور الدفعة ونسبتاه «الوثيقة» و«الرحلة»: في دفعة المحور وحدها، فلا يتغير مخرج غيرها
+    ...(focus ? { focus } : {}),
     advisor: adv && (audience === 'admin' || vis.par_advisor) ? { full_name: (adv as any).full_name } : null,
     // التقييم المستمر: تكويني يُعرض ولا يحكم. تعليق الخبير للإدارة فقط
     continuous: audience === 'admin' ? continuous

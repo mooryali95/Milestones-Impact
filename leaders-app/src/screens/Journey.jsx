@@ -19,6 +19,7 @@ import { POPUP_BLOCKED } from '../ui.jsx';
 import { countAr, sessionsBookedAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { sessionsAr } from '../../../supabase/functions/leaders-api/journey.js';
 import { OPTIONAL_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/optional.js';
+import { FOCUS_ALSO_AR } from '../../../supabase/functions/leaders-api/focus.js';
 import { linkPending, SESSION_LINK_LATER_AR, SESSION_TBD_AR, surveyQuestions } from '../../../supabase/functions/leaders-api/logic.js';
 import Activity, { CheckinHelp } from './Activities.jsx';
 import HowEvaluated from './HowEvaluated.jsx';
@@ -416,7 +417,7 @@ function Stage({ stage, n, expanded, onToggle, level = 4, journey = [], narrow =
   const chip = stage.skipped ? (demo ? <span className="chip demo-skip" data-testid="stage-skipped-demo">{DEMO_SKIPPED_AR}</span> : <span className="chip ok">أُعفيت منها</span>)
     : stage.status === 'done' ? <span className="chip ok">مكتملة</span>
       : stage.status === 'active' ? <span className="chip gold">الحالية</span>
-        : stage.status === 'available' ? <span className="chip blue">{stage.stage_mode === 'optional' ? 'مقترحة لك' : 'متاحة عند الحاجة'}</span>
+        : stage.status === 'available' ? <span className="chip blue" {...(stage.focus_also ? { 'data-testid': 'stage-focus-also' } : {})}>{stage.focus_also ? FOCUS_ALSO_AR : stage.stage_mode === 'optional' ? 'مقترحة لك' : 'متاحة عند الحاجة'}</span>
           : <span className="chip">مقفلة</span>;
   const steps = lines(stage.activities_ar);
   return (
@@ -1157,6 +1158,8 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           {passkey && <PasskeyBanner onDone={(r) => { setPasskey(false); if (r === 'set') setToast('فُعّل مفتاح المرور'); }} />}
         </div>
         <aside className="j-side" aria-label="ما تفعله الآن">
+          {/* دفعة المحور («ركّز على المبادرة»، focus.js): الوثيقة في الصدارة دائمًا بنسبتيها، وبقية الرحلة «متاح لك أيضًا» */}
+          {approved && me.focus && <InitiativeNow progress={me.progress} focus={me.focus} onOpen={onCapstone} />}
           {(next || reading || upcoming) && (
             <div className="next-grid j-next" data-tour="next-step">
               {upcoming && upcoming.open && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />}
@@ -1215,7 +1218,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           {approved && <Fold id="guidance" store={store} title="التوجيه والإرشاد" meta="استشارة أو سؤال"><GuidancePanel guidance={me.guidance} onHandbook={onHandbook} /></Fold>}
 
           {/* «مبادرتك الآن»: سطر من خط الوثيقة، وتنبيه إن تأخرت المبادرة عن التعلم */}
-          {approved && <InitiativeNow progress={me.progress} onOpen={onCapstone} />}
+          {approved && !me.focus && <InitiativeNow progress={me.progress} onOpen={onCapstone} />}
           {profile && (
             <Fold id="track" store={store} title={profile.track?.title ? 'مسارك' : 'نتيجتك'} meta={profile.track?.title || 'حصيلة قياسك في الأطر الثلاثة'}>
               <div className="section-title fold-h">

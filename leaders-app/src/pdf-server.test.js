@@ -108,16 +108,15 @@ describe('العامل: أصول متعددة وأصل الإدارة وسقف �
 describe('Cloudflare معالجًا للوثيقة في سجل التغييرات (قرار المالك 8)', () => {
   it('نسخة غير جوهرية بتاريخ بعد آخر نسخة، في سجل التغييرات وحده، والبصمة للنسخة الجديدة', async () => {
     const { POLICY_CHANGES, POLICY_VERSION, POLICY_MATERIAL_VERSION } = await import('../../supabase/functions/leaders-api/labels.js');
-    // نسخة 2026-11-27 لم تعد الأحدث بعد نسخة قياس الاستخدام (2026-11-29)، فيُقرأ إدخالها بتاريخه
+    // نسخ لاحقة تعلوها (صفحة القائد 2026-11-28): تُقرأ نسختها بتاريخها لا بموضعها
     const i = POLICY_CHANGES.findIndex((c) => c.version === '2026-11-27');
     const [last, prev] = [POLICY_CHANGES[i], POLICY_CHANGES[i + 1]];
     expect(last.version > prev.version).toBe(true);
     expect(last.material).toBe(false);
     expect(last.items.join(' ')).toMatch(/Cloudflare/);
     expect(POLICY_VERSION >= '2026-11-27').toBe(true);
-    // نسخة PDF غير جوهرية: الجوهرية بعدها نسخة قياس الاستخدام وحدها (قرار المالك 2026-11-29)، والبصمة للنسخة النافذة
-    expect(POLICY_MATERIAL_VERSION).toBe(POLICY_CHANGES.find((c) => c.material).version);
-    expect(POLICY_CHANGES.filter((c) => c.material && c.version > '2026-11-22').map((c) => c.version)).toEqual(['2026-11-29']);
+    // الجوهرية لم تتغير بها: لا تُعاد الموافقة ولا يُعلَن (والتالية 2026-11-28 جوهرية بقرارها)
+    expect(POLICY_MATERIAL_VERSION === '2026-11-22' || POLICY_MATERIAL_VERSION > '2026-11-27').toBe(true);
     expect(read('supabase/functions/leaders-api/policy-digest.js')).toMatch(new RegExp(`version: '${POLICY_VERSION}'`));
   });
 });

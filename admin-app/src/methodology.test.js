@@ -223,3 +223,17 @@ describe('محرر الدفعة: الأقسام والرحلة', async () => {
     expect(out).not.toHaveProperty('content_level');
   });
 });
+
+describe('محور الدفعة: يُرسل حين يتغير وحده', () => {
+  it('دفعة لم يُلمس محورها لا يُرسل لها المفتاح، والتفعيل والإلغاء يُرسلان', async () => {
+    const { cohortToForm, formToCohort } = await import('./methodology.js');
+    const off = cohortToForm({});
+    expect(formToCohort(off)).not.toHaveProperty('focus');
+    expect(formToCohort(off)).not.toHaveProperty('focus_before');
+    expect(formToCohort({ ...off, focus: true })).toMatchObject({ focus: true });
+    const on = cohortToForm({ focus: 'initiative' });
+    expect(on.focus).toBe(true);
+    expect(formToCohort(on)).not.toHaveProperty('focus');
+    expect(formToCohort({ ...on, focus: false })).toMatchObject({ focus: false });
+  });
+});

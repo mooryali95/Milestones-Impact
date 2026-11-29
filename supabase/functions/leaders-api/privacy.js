@@ -8,6 +8,8 @@
 export const EXPORT_TABLES = {
   // رموز الرعاية: متى استُخدم رمز لربط المشارك بجهته (معرّف الرمز محجوب، والجهة ظاهرة في ملفه)
   sponsor_code_uses: ['code_id'],
+  // صفحة القائد العامة (20261130090000): إعداداته ملك له، ومن راجعها أو أوقفها من الإدارة محجوب
+  public_profiles: ['hidden_by', 'reviewed_by'],
   enrollments: [], placements: ['admin_note'], assessments: ['retake_requested_by'], entitlements: ['granted_by', 'revoked_by'], payments: ['customer_id', 'admin_note'],
   participant_requirements: ['reviewed_by'], participant_milestones: [], participant_stage_overrides: [],
   // فتح الخدمات (20261128150000): متى فُتحت الاستشارة له ولماذا
