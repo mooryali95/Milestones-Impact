@@ -111,12 +111,13 @@ function FinalEval({ pid, f, advisor, reload }) {
       <div className="row between">
         <h3>التقييم الختامي <small className="muted">· {f.program?.name}</small></h3>
         <span className="row"><span className={`chip ${status === 'approved' ? 'ok' : status === 'pending' ? 'warn' : status === 'returned' ? 'bad' : ''}`}>{FINAL_STATUS_AR[status]}</span>
-          <b className="kt-big">{live.score != null ? `${live.score}٪` : '—'}</b>
+          {live.project_pending ? <span className="chip warn" title={live.project_pending.reason}>معلّقة: وثيقة المبادرة {live.project_pending.state === 'review' ? 'بانتظار تقييمك' : `في مهلة إعادة الإرسال${live.project_pending.until_ar ? ` حتى ${live.project_pending.until_ar}` : ''}`}</span>
+            : <b className="kt-big">{live.score != null ? `${live.score}٪` : '—'}</b>}
           {live.decision && <span className={`chip ${DEC_CHIP[live.decision]}`}>{FINAL_DECISION_AR[live.decision]}</span>}
           {live.large_adjust && <span className="chip warn">تعديل كبير: توقيعان</span>}
           {live.near_cut && <span className="chip warn" title={`الدرجة على بعد ${live.near_cut.gap} من حد «${FINAL_DECISION_AR[live.near_cut.key]}» (${live.near_cut.cut}). الفرق داخل هامش الخطأ، فراجع الأدلة قبل القرار`}>قريب من الحد</span>}</span>
       </div>
-      <p className="small muted">الدرجة الآلية {live.auto_score != null ? `${live.auto_score}٪` : '—'} من مكوّنات تغطي {live.coverage}٪ من الأوزان{live.missing?.length ? ` (لم يكتمل: ${live.missing.join('، ')})` : ''}{live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}٪` : ''}. القرار المقترح: <b>{live.suggested ? FINAL_DECISION_AR[live.suggested] : 'لا يُقترح قبل اكتمال التغطية'}</b>.{f.frozen ? ` لقطة الرفع بإصدار المعادلة ${live.config_version}.` : ''}</p>
+      <p className="small muted">الدرجة الآلية {live.auto_score != null ? `${live.auto_score}٪` : '—'} من مكوّنات تغطي {live.coverage}٪ من الأوزان{live.missing?.length ? ` (لم يكتمل: ${live.missing.join('، ')})` : ''}{live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}٪` : ''}. القرار المقترح: <b>{live.suggested ? FINAL_DECISION_AR[live.suggested] : live.project_pending ? 'لا يُقترح والوثيقة معلّقة' : 'لا يُقترح قبل اكتمال التغطية'}</b>{live.project_pending ? `؛ ${live.project_pending.reason}` : ''}.{f.frozen ? ` لقطة الرفع بإصدار المعادلة ${live.config_version}.` : ''}</p>
       <ul className="ca-list">{live.components.map((c) => {
         const a = adj.components?.[c.key];
         return (

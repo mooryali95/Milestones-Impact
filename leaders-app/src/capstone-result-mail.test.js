@@ -29,8 +29,10 @@ describe('مكوّن المشروع بحالة الوثيقة', () => {
     expect(projectComponent({ status: 'draft', score: 60 }).value).toBeNull();
     expect(projectComponent(null).reason).toBe('لم تُسلَّم المبادرة بعد');
   });
-  it('zero_after_end القائم: بعد نهاية الدفعة يُحسب الغائب أو المعلّق صفرًا بإعلان، والمقبول بدرجته', () => {
-    expect(project({ status: 'returned', score: 80 }, { ended: true })).toMatchObject({ value: 0, zeroed: true });
+  // قرار المالك 2026-11-29: المعادة صفر بعد انقضاء مهلتها وحده، ومعلّقة داخلها (capstone-end.test.js)
+  it('بعد نهاية الدفعة: الغائب صفر بإعلان، والمعادة صفر بعد مهلتها ومعلّقة قبلها، والمقبول بدرجته', () => {
+    expect(project({ status: 'returned', score: 80 }, { ended: true, ends: '2026-12-01', today: '2026-12-16' })).toMatchObject({ value: 0, zeroed: true });
+    expect(project({ status: 'returned', score: 80 }, { ended: true, ends: '2026-12-01', today: '2026-12-15' })).toMatchObject({ value: null, zeroed: false, pending: { state: 'grace' } });
     expect(project(null, { ended: true })).toMatchObject({ value: 0, zeroed: true });
     expect(project({ status: 'accepted', score: 70 }, { ended: true })).toMatchObject({ value: 70, zeroed: false });
   });

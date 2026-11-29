@@ -337,6 +337,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           <small className="muted">أعاد المستشار الوثيقة إليك. عدّل الفصول ثم أعد التقديم.</small>
         </div>
       ))}
+      {c.status === 'returned' && d.resubmit_until && <p className="small" data-testid="resubmit-until">أعد إرسال وثيقتك قبل نهاية {dateAr(d.resubmit_until)}، وإلا حُسبت درجتها صفرًا.</p>}
       {c.status === 'approved' && (
         <div className="card cp-review ok">
           <h2>اعتُمدت وثيقة مبادرتك</h2>

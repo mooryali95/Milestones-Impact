@@ -165,6 +165,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
       guide_weekly: await (await import('./guide-watch.ts')).guideWeekly().catch((e) => ({ error: String(e?.message || e) })),
       // بداية إخفاء مقيّمي الأثر مع 360: علامة واحدة في أول تشغيل بعد النشر (feedback360.ts impactPausedSince)
       impact_pause_mark: await FB.markImpactPause().catch((e) => ({ error: String(e?.message || e) })),
+      // وثيقة مبادرة مرسلة لم تُقيَّم عند انتهاء الدفعة: تنبيه واحد للمستشار وفريق البرنامج (capstone.ts endPendingAlerts)
+      capstone_end_pending: await X.endPendingAlerts().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
       // طلبات الحذف: تذكير المالك قبل 10 أيام وقبل 3 ويوم المهلة ثم يوميًا بعد التأخر (erasure.ts remindSweep)
       erasure_reminders: await ER.remindSweep().catch((e) => ({ reminded: 0, error: String(e?.message || e) })) };
     return {

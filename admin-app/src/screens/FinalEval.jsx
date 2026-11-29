@@ -66,7 +66,8 @@ export function FinalEvalCard({ participantId, canWrite }) {
         <h3>التقييم الختامي <small className="la-muted">· {d.program.name}</small></h3>
         <span className="la-row">
           <span className={`la-chip ${status === 'approved' ? 'ok' : status === 'pending' ? 'warn' : status === 'returned' ? 'bad' : ''}`}>{FINAL_STATUS_AR[status]}</span>
-          <b className="la-big">{live.score != null ? `${live.score}٪` : '—'}</b>
+          {live.project_pending ? <span className="la-chip warn" data-testid="final-pending" title={live.project_pending.reason}>معلّقة: وثيقة المبادرة {live.project_pending.state === 'review' ? 'بانتظار تقييم المستشار' : `في مهلة إعادة الإرسال${live.project_pending.until_ar ? ` حتى ${live.project_pending.until_ar}` : ''}`}</span>
+            : <b className="la-big">{live.score != null ? `${live.score}٪` : '—'}</b>}
           {live.decision && <span className={`la-chip ${DEC_CHIP[live.decision]}`}>{FINAL_DECISION_AR[live.decision]}</span>}
           {live.large_adjust && <span className="la-chip warn" title="فرق الدرجة عن الآلية يتجاوز الحد؛ يحتاج توقيعين">تعديل كبير</span>}
           {live.near_cut && <span className="la-chip warn" title={`الدرجة على بعد ${live.near_cut.gap} من حد «${FINAL_DECISION_AR[live.near_cut.key]}» (${live.near_cut.cut}). الفرق داخل هامش الخطأ، فراجع الأدلة قبل القرار`}>قريب من الحد</span>}
@@ -76,7 +77,8 @@ export function FinalEvalCard({ participantId, canWrite }) {
         الدرجة الآلية {live.auto_score != null ? `${live.auto_score}٪` : '—'} من مكوّنات تغطي {live.coverage}٪ من الأوزان
         {live.missing?.length ? ` (لم يكتمل: ${live.missing.join('، ')})` : ''}
         {live.zeroed?.length ? ` (انتهت الدفعة فحُسب صفرًا: ${live.zeroed.join('، ')})` : ''}
-        {live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}٪` : ''}. القرار المقترح: <b>{live.suggested ? FINAL_DECISION_AR[live.suggested] : 'لا يُقترح قبل اكتمال التغطية'}</b>
+        {live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}٪` : ''}. القرار المقترح: <b>{live.suggested ? FINAL_DECISION_AR[live.suggested] : live.project_pending ? 'لا يُقترح والوثيقة معلّقة' : 'لا يُقترح قبل اكتمال التغطية'}</b>
+        {live.project_pending ? <>؛ {live.project_pending.reason}</> : null}
         {live.fail_blocked ? <>؛ «لم يجتز» يحتاج تغطية {live.config.fail_min_coverage}٪ ودليلًا حاضرًا من المشروع أو القياس النهائي، فاقتُرح التمديد</> : null}
         {live.floor_capped ? <>؛ المشروع دون أرضيته {live.config.project_floor}٪، فاقتُرح «{FINAL_DECISION_AR.pass_notes}»</> : null}.
         {d.frozen && <> <span className="la-chip">لقطة الرفع · إصدار المعادلة {live.config_version}{d.current_version !== live.config_version ? ` (الإعداد الحالي ${d.current_version})` : ''}</span></>}
@@ -90,7 +92,7 @@ export function FinalEvalCard({ participantId, canWrite }) {
             <tr key={c.key}>
               <td>{c.label}<br /><small className="la-muted">المصدر: {c.source}</small></td>
               <td>{c.weight}{c.share ? <small className="la-muted"> ({c.share}٪ فعليًا)</small> : ''}</td>
-              <td><b>{c.auto != null ? `${c.auto}٪` : '—'}</b>{c.zeroed && <><br /><span className="la-chip warn">صفر معلن</span></>}</td>
+              <td><b>{c.auto != null ? `${c.auto}٪` : '—'}</b>{c.zeroed && <><br /><span className="la-chip warn">صفر معلن</span></>}{c.pending && <><br /><span className="la-chip warn">معلّقة</span></>}</td>
               <td><small>{c.reason}</small></td>
               <td>{locked ? (c.adjusted ? <><b>{c.value}٪</b><br /><small className="la-muted">«{c.adjust_reason}»</small></> : <small className="la-muted">—</small>) : (
                 <div className="la-adj">
