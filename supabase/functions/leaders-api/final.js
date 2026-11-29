@@ -201,14 +201,14 @@ export function projectComponent(cap) {
 // التاريخ بصيغة YYYY-MM-DD (يوم UTC كما في final.ts). «انتهت» = اليوم بعد يوم النهاية، فيوم النهاية نفسه قبلها
 const dayOf = (v) => (v ? String(v).slice(0, 10) : null);
 export const todayUtc = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
-export function addDays(day, n) {
+export function dayPlus(day, n) {
   const t = Date.parse(`${dayOf(day)}T00:00:00Z`);
   return Number.isFinite(t) ? new Date(t + Math.round(Number(n) || 0) * 864e5).toISOString().slice(0, 10) : null;
 }
 // آخر يوم يُقبل فيه إعادة إرسال الوثيقة المعادة: نهاية الدفعة + المهلة من إعداد البرنامج
 // التاريخ للعرض بالعربية (الصيغة نفسها في capstone.js dateAr)
 export const dayAr = (day) => (dayOf(day) ? new Date(`${dayOf(day)}T00:00:00Z`).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }) : '');
-export const capstoneGraceUntil = (ends, config = null) => (dayOf(ends) ? addDays(ends, finalConfig(config).capstone_grace_days) : null);
+export const capstoneGraceUntil = (ends, config = null) => (dayOf(ends) ? dayPlus(ends, finalConfig(config).capstone_grace_days) : null);
 // الحالة: open (لم تنته الدفعة أو لا نهاية معروفة) · scored (مقبولة أو معتمدة) · review (مرسلة لم تُقيَّم: معلّقة بلا مهلة)
 // · grace (معادة وداخل المهلة: معلّقة حتى until) · zero (لم تُرسل أصلًا، أو معادة انقضت مهلتها)
 /** @param {string|null|undefined} status @param {{ ends?: string|null, today?: string|null, config?: any }} [o] */

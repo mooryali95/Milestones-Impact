@@ -4,7 +4,7 @@ import './_test_env.ts';
 import { assertEquals } from 'jsr:@std/assert@1.0.19';
 import { installFake, withNet } from './_fake_db.ts';
 const X = await import('./capstone.ts');
-const { capstoneEndState, computeFinal, finalComponents, todayUtc, addDays } = await import('./final.js');
+const { capstoneEndState, computeFinal, finalComponents, todayUtc, dayPlus } = await import('./final.js');
 
 type Row = Record<string, any>;
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -25,7 +25,7 @@ function world(endsOn: string | null, status = 'submitted') {
 const marks = (t: Record<string, Row[]>) => t.audit_log.filter((r) => r.action === X.CAPEND_PENDING_ACTION).map((r) => r.entity_id);
 
 Deno.test('مرسلة لم تُقيَّم بعد انتهاء الدفعة: تنبيه واحد ثم لا تكرار', async () => {
-  const t = world(addDays(todayUtc(), -1));
+  const t = world(dayPlus(todayUtc(), -1));
   const first = await withNet(() => X.endPendingAlerts());
   assertEquals(first.sent, 1);
   assertEquals(marks(t), [P]);
@@ -36,7 +36,7 @@ Deno.test('مرسلة لم تُقيَّم بعد انتهاء الدفعة: تن
 
 Deno.test('يوم النهاية نفسه لا تنبيه، ولا للمعادة', async () => {
   assertEquals((await withNet(() => (world(todayUtc()), X.endPendingAlerts()))).sent, 0);
-  const t = world(addDays(todayUtc(), -5), 'returned');
+  const t = world(dayPlus(todayUtc(), -5), 'returned');
   assertEquals((await withNet(() => X.endPendingAlerts())).sent, 0);
   assertEquals(marks(t), []);
 });
@@ -52,7 +52,7 @@ Deno.test('الحساب على الخادم: المرسلة معلّقة وال�
 
 
 Deno.test('التنبيه يقرأ بالصفحات: أكثر من 500 مرسلة لا تحجب ما بعدها', async () => {
-  const t = world(addDays(todayUtc(), -1));
+  const t = world(dayPlus(todayUtc(), -1));
   for (let i = 0; i < 520; i++) {
     const id = U(930000 + i);
     t.participants.push({ id, full_name: 'قائد', email: `${i}@example.sa`, is_demo: false, is_test: false, status: 'enrolled' });

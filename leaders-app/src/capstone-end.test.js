@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { addDays, capstoneEndState, capstoneGraceUntil, computeFinal, FINAL_DEFAULTS, finalComponents, finalConfig } from '../../supabase/functions/leaders-api/final.js';
+import { dayPlus, capstoneEndState, capstoneGraceUntil, computeFinal, FINAL_DEFAULTS, finalComponents, finalConfig } from '../../supabase/functions/leaders-api/final.js';
 
 const api = (f) => readFileSync(join(__dirname, '../../supabase/functions/leaders-api', f), 'utf8');
 const ENDS = '2026-12-01';
@@ -18,7 +18,7 @@ describe('حالة الوثيقة بعد نهاية الدفعة', () => {
     expect(finalConfig({ capstone_grace_days: 'x' }).capstone_grace_days).toBe(14);
     expect(capstoneGraceUntil(ENDS)).toBe('2026-12-15');
     expect(capstoneGraceUntil(ENDS, { capstone_grace_days: 3 })).toBe('2026-12-04');
-    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(dayPlus('2026-12-31', 1)).toBe('2027-01-01');
   });
   it('قبل النهاية ويوم النهاية: مفتوحة لكل الحالات', () => {
     for (const today of ['2026-11-30', ENDS]) for (const s of [null, 'draft', 'submitted', 'returned', 'approved']) {
