@@ -165,6 +165,54 @@ function Initiatives({ list, outcomes }) {
     </section>
   );
 }
+// تصور الوثائق 2026-11-29 (قرار المالك): المنسق يصدّر وثائق مشاركي جهته في الدفعة بكل حالاتها للمتابعة والتقارير.
+// الخادم يحصر جهته ويسجل كل طلب (coord.cohort-export ثم coord.doc-export)، وغير المعتمدة بنسخة الإرسال المختومة «للاطلاع»،
+// والتشغيل والدمج والـZIP والبيان من buildVolume المشترك مع لوحة الإدارة
+export function OrgExport({ cohorts }) {
+  const [at, setAt] = useState(cohorts[0]?.cohort_id || '');
+  const [include, setInclude] = useState('all');
+  const [d, setD] = useState(null);
+  const [zip, setZip] = useState(true);
+  const [run, setRun] = useState(null);
+  const ac = useRef(null);
+  useEffect(() => { if (!at) return; setD(null); coordCall('coord.cohort-export', { cohort_id: at, include }).then(setD); }, [at, include]);
+  useEffect(() => () => ac.current?.abort(), []);
+  const rows = d?.success ? d.rows : [];
+  const c = d?.counts || {};
+  const start = async () => {
+    ac.current = new AbortController();
+    setRun({ done: 0, total: rows.length });
+    try {
+      const B = await import('../../../src/lib/brand/cohort-export.js');
+      const r = await B.buildVolume({ cohort: d.cohort, rows, volume: { n: 1, of: 1 }, signal: ac.current.signal, zip, onProgress: (p) => setRun((x) => ({ ...x, ...p })),
+        fetchDoc: (x) => coordCall('coord.doc-export', { participant_id: x.participant_id }) });
+      setRun({ report: r.cancelled ? 'أُوقف التصدير.' : r.failed?.length ? `اكتمل، وتعذرت: ${r.failed.map((f) => f.full_name).join('، ')}` : 'اكتمل التصدير ونُزّل.' });
+    } catch (e) { setRun({ report: e?.message || 'تعذر التصدير' }); }
+  };
+  return (
+    <section className="card" data-testid="org-export">
+      <h3>تصدير وثائق المبادرات</h3>
+      <p className="small muted">وثائق مشاركي جهتك للمتابعة والتقارير، بلا بيانات تواصل. غير المعتمدة مختومة «للاطلاع» في كل صفحة، ورمز التحقق للمعتمدة وحدها.</p>
+      <div className="row">
+        {cohorts.length > 1 && <label className="small">الدفعة{' '}<select value={at} onChange={(e) => setAt(e.target.value)}>{cohorts.map((m) => <option key={m.cohort_id} value={m.cohort_id}>{m.name}</option>)}</select></label>}
+        <label className="small">الحالة{' '}<select value={include} onChange={(e) => setInclude(e.target.value)}><option value="all">الكل</option><option value="approved">المعتمدة وحدها</option></select></label>
+      </div>
+      {!d ? <p className="small muted">يُحسب العدد…</p> : !d.success ? <div className="alert err">{d.message}</div> : (
+        <p className="small" data-testid="org-export-count">معتمدة <b>{c.approved || 0}</b> · للاطلاع <b>{c.preview || 0}</b>{c.skipped ? <> · بلا وثيقة <b>{c.skipped}</b> (تُستثنى{d.skipped?.length ? `: ${d.skipped.map((x) => x.full_name).filter(Boolean).join('، ')}` : ''})</> : null}</p>
+      )}
+      {run && !run.report ? (
+        <div role="status" aria-live="polite"><p className="small">{run.merging ? 'يُدمج الكتاب…' : `تُجهز الوثيقة ${Math.min((run.done || 0) + 1, run.total || 1)} من ${run.total || 0}`}</p>
+          <progress max={run.total || 1} value={run.done || 0} /> <button type="button" className="link small" onClick={() => ac.current?.abort()}>إيقاف</button></div>
+      ) : (
+        <div className="row">
+          <label className="small"><input type="checkbox" checked={zip} onChange={(e) => setZip(e.target.checked)} /> ومعه الوثائق منفردة (ZIP وملف بيان)</label>
+          <button type="button" className="btn" disabled={!rows.length} onClick={start}>تصدير ({rows.length})</button>
+          {run?.report && <span className="small" role="status">{run.report}</span>}
+        </div>
+      )}
+    </section>
+  );
+}
 const signed = (x) => (x == null ? '·' : x > 0 ? `+${x}` : `${x}`);
 // «فريق البرنامج» (تصور ربط الخبراء بالجهة، قرار المالك 2026-11-11): من يخدم موظفي الجهة في كل دفعة غير مغلقة.
 // أسماء وأدوار بلا وسائل تواصل (التواصل عبر إدارة البرنامج)، وأسماء أعضاء المجموعات بصلاحية القائمة. الخادم يصفّي كل ذلك
@@ -383,6 +431,7 @@ function Dashboard({ me, onLogout }) {
       <ImpactCard im={d.impact} onReport={perms.export ? printImpact : null} />
       <Feedback360Card f={d.feedback360} />
       <Initiatives list={d.initiatives || []} outcomes={d.outcomes} />
+      {d.initiatives?.length > 0 && d.export_cohorts?.length > 0 && <OrgExport cohorts={d.export_cohorts} />}
 
       {perms.list === false ? <section className="card"><h3>المشاركون</h3><p className="muted">صلاحيتك أرقام مجمّعة عن مشاركي جهتك، بلا أسماء ولا صفوف فردية.</p></section> : <section className="card op-table">
         <div className="row between op-tools">

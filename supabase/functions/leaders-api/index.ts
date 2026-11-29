@@ -572,6 +572,8 @@ const coordinator: Record<string, (c: any, b: Body, sessionId: string, ctx: any)
   // مفتاح الرؤية coord_initiatives يحجب المبادرات عن لوحة الجهة، فيحجب وثيقتها بالمعرّف أيضًا (N6)
   // تصدير مبادرات الدفعة (المرحلة 1): المعتمد من مشاركي جهة المنسق وحدها، والحصر في CX.coordExport
   'coord.cohort-export': (c, b) => CX.coordExport(c, b),
+  // تصور الوثائق 2026-11-29: وثيقة مشارك من جهة المنسق بأي حالة للتصدير الجماعي (نسخة الإرسال المختومة)، ومفتاح الرؤية يحجبها
+  'coord.doc-export': async (c, b) => { VS.requireVisible(await VS.visibilityOfOrg(c.organization_id), 'coord_initiatives'); return X.coordDocExport(c, b); },
   'coord.capstone': async (c, b) => { VS.requireVisible(await VS.visibilityOfOrg(c.organization_id), 'coord_initiatives'); return X.orgDoc(c.organization_id, b, c.permissions); },
   'coord.sus-state': (c) => SU.state('coordinator', c),
   'coord.sus-submit': (c, b) => SU.submit('coordinator', c, b),
