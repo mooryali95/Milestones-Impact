@@ -79,13 +79,14 @@ export function AssistantDrawer({ open, initialText = '', onClose }) {
 }
 
 // زر الحقل بجانب «كيف أكتبه؟»، أو سطر السبب حين يستطيع المشارك فتح البوابة بنفسه
-export function FieldAsk({ chapter, field }) {
+// compact: أيقونة صغيرة للمتقدم (guide.js guidanceView)، والاسم المقروء نفسه
+export function FieldAsk({ chapter, field, compact = false }) {
   const a = useAssistant();
   // السطر (consent أو start) يظهر مرة واحدة أعلى الفصل، لا تحت كل حقل
   if (a?.access.kind !== 'open') return null;
   return (
-    <button type="button" className="link small as-ask" aria-haspopup="dialog" aria-label={`اسأل المساعد عن حقل ${field}`}
-      onClick={() => a.open(fieldQuestion(chapter, field))}>اسأل المساعد</button>
+    <button type="button" className={`link small as-ask${compact ? ' as-ask-icon' : ''}`} aria-haspopup="dialog" aria-label={`اسأل المساعد عن حقل ${field}`}
+      title={compact ? 'اسأل المساعد' : undefined} onClick={() => a.open(fieldQuestion(chapter, field))}>{compact ? <span aria-hidden="true">؟</span> : 'اسأل المساعد'}</button>
   );
 }
 

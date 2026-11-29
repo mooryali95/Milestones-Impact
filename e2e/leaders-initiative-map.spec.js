@@ -88,11 +88,9 @@ test('داخل الفصل: الخط نفسه بالفصل الحالي، و«ا�
   await sp.getByRole('button', { name: /سجل المنافع/ }).click();
   await expect(page.getByRole('heading', { name: 'سجل المنافع' })).toBeVisible();
   await expect(page.locator('[data-chapter-where]')).toContainText('الفصل 3 من 4 · ما القيمة وكيف تُقاس؟');
-  const term = page.locator('thead .term[data-term="خط الأساس"]');
-  await term.focus();
-  await expect(term.locator('.term-tip')).toBeVisible();
-  await expect(term.locator('.term-tip')).toContainText('قيمة المؤشر اليوم قبل أن تبدأ');
-  await expect(term).toHaveAccessibleDescription(/قيمة المؤشر اليوم/);
+  // ترويسة الجدول نص خام بلا تعريف مسرد (formux م6): لا تنكسر ولا يتلوث اسم العمود
+  await expect(page.locator('thead .term')).toHaveCount(0);
+  await expect(page.locator('thead th').filter({ hasText: /^خط الأساس$/ }).first()).toBeAttached();
   await expect(page.locator('[data-finish]')).toContainText('أنهيت الفصل ← التالي');
   await expect(page.getByText('يقرؤه')).toHaveCount(0);
 });
