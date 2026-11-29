@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261130090000_leaders_public_profiles
+-- as-of migration: 20261130100000_site_analytics_edge
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -2605,6 +2605,37 @@ create table if not exists public.admin_users (
   constraint admin_users_email_key UNIQUE (email)
 );
 
+create table if not exists public.analytics_rejections (
+  minute timestamp with time zone not null,
+  reason text not null,
+  site text default ''::text not null,
+  n integer default 0 not null,
+  constraint analytics_rejections_n_check CHECK ((n >= 0)),
+  constraint analytics_rejections_reason_check CHECK ((reason = ANY (ARRAY['bad_origin'::text, 'rate_limited'::text, 'too_large'::text, 'bad_json'::text, 'bad_site'::text, 'bad_event'::text, 'bad_path'::text, 'bad_visit'::text, 'db_error'::text]))),
+  constraint analytics_rejections_site_check CHECK ((char_length(site) <= 40)),
+  constraint analytics_rejections_pkey PRIMARY KEY (minute, reason, site)
+);
+
+create table if not exists public.analytics_rollup (
+  day date not null,
+  site text not null,
+  path text not null,
+  traffic_class text not null,
+  channel text not null,
+  device_class text not null,
+  country text not null,
+  views integer default 0 not null,
+  visits integer default 0 not null,
+  constraint analytics_rollup_pkey PRIMARY KEY (day, site, path, traffic_class, channel, device_class, country)
+);
+
+create table if not exists public.analytics_salts (
+  day date not null,
+  salt text not null,
+  constraint analytics_salts_salt_check CHECK ((salt ~ '^[0-9a-f]{64}$'::text)),
+  constraint analytics_salts_pkey PRIMARY KEY (day)
+);
+
 create table if not exists public.api_sessions (
   id uuid default gen_random_uuid() not null,
   token_hash text not null,
@@ -2680,6 +2711,32 @@ create table if not exists public.page_views (
   device text,
   lang text,
   created_at timestamp with time zone default now() not null,
+  event text default 'view'::text not null,
+  source text default 'legacy'::text not null,
+  visitor_day text,
+  device_class text,
+  browser text,
+  browser_major smallint,
+  os text,
+  inapp text,
+  country text,
+  net_type text,
+  traffic_class text default 'unknown'::text not null,
+  ai_kind text,
+  bot_name text,
+  confidence smallint,
+  reasons text[],
+  rule_version text,
+  utm_source text,
+  utm_medium text,
+  utm_campaign text,
+  utm_content text,
+  utm_term text,
+  click_id_kind text,
+  engaged boolean,
+  dwell_bucket text,
+  channel text generated always as (analytics_channel(referrer, utm_source, utm_medium, click_id_kind)) stored,
+  constraint page_views_edge_chk CHECK (((event = ANY (ARRAY['view'::text, 'engage'::text, 'cta_click'::text, 'pricing_view'::text, 'signup_start'::text, 'signup_done'::text, 'contact'::text])) AND (source = ANY (ARRAY['legacy'::text, 'edge'::text])) AND (traffic_class = ANY (ARRAY['human'::text, 'verified_bot'::text, 'declared_bot'::text, 'ai_agent'::text, 'suspected_bot'::text, 'unknown'::text])) AND ((ai_kind IS NULL) OR (ai_kind = ANY (ARRAY['training'::text, 'search'::text, 'user'::text]))) AND ((net_type IS NULL) OR (net_type = ANY (ARRAY['residential'::text, 'datacenter'::text, 'unknown'::text]))) AND ((device_class IS NULL) OR (device_class = ANY (ARRAY['mobile'::text, 'tablet'::text, 'desktop'::text, 'tv'::text, 'bot'::text]))) AND ((country IS NULL) OR (country ~ '^[A-Z]{2}$'::text)) AND ((visitor_day IS NULL) OR (visitor_day ~ '^[0-9a-f]{16}$'::text)) AND ((confidence IS NULL) OR ((confidence >= 0) AND (confidence <= 100))) AND ((click_id_kind IS NULL) OR (click_id_kind = ANY (ARRAY['gclid'::text, 'fbclid'::text, 'ttclid'::text, 'li_fat_id'::text, 'msclkid'::text, 'twclid'::text]))) AND ((dwell_bucket IS NULL) OR (dwell_bucket = ANY (ARRAY['lt2s'::text, '2-10s'::text, '10-30s'::text, '30s-2m'::text, '2-10m'::text, 'gt10m'::text]))) AND (COALESCE(char_length(browser), 0) <= 40) AND (COALESCE(char_length(os), 0) <= 20) AND (COALESCE(char_length(inapp), 0) <= 20) AND (COALESCE(char_length(bot_name), 0) <= 60) AND (COALESCE(char_length(rule_version), 0) <= 20) AND (COALESCE(array_length(reasons, 1), 0) <= 12) AND (COALESCE(char_length(utm_source), 0) <= 100) AND (COALESCE(char_length(utm_medium), 0) <= 100) AND (COALESCE(char_length(utm_campaign), 0) <= 100) AND (COALESCE(char_length(utm_content), 0) <= 100) AND (COALESCE(char_length(utm_term), 0) <= 100))),
   constraint page_views_len_chk CHECK (((COALESCE(char_length(device), 0) <= 20) AND (COALESCE(char_length(lang), 0) <= 35))),
   constraint page_views_pkey PRIMARY KEY (id)
 );
@@ -4415,6 +4472,12 @@ alter table public.admin_step_ups enable row level security;
 
 alter table public.admin_users enable row level security;
 
+alter table public.analytics_rejections enable row level security;
+
+alter table public.analytics_rollup enable row level security;
+
+alter table public.analytics_salts enable row level security;
+
 alter table public.api_sessions enable row level security;
 
 alter table public.app_content enable row level security;
@@ -5902,6 +5965,32 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.analytics_channel(p_referrer text, p_source text, p_medium text, p_click text)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE PARALLEL SAFE
+ SET search_path TO ''
+AS $function$
+  with x as (
+    select lower(coalesce(nullif(split_part(regexp_replace(coalesce(p_referrer, ''), '^https?://(www\.)?', '', 'i'), '/', 1), ''), '')) as host,
+           lower(coalesce(p_source, '')) as src, lower(coalesce(p_medium, '')) as med
+  )
+  select case
+    when med ~ '^(cpc|ppc|paid|paidsearch|paid_search|paid_social|paidsocial|cpm|cpv|display|banner|retargeting)' or p_click is not null then 'paid'
+    when host ~ '(^|\.)(chatgpt\.com|chat\.openai\.com|perplexity\.ai|claude\.ai|gemini\.google\.com|bard\.google\.com|copilot\.microsoft\.com|you\.com|poe\.com|chat\.deepseek\.com|meta\.ai)$'
+      or src ~ '^(chatgpt|chatgpt\.com|openai|perplexity|claude|gemini|copilot|deepseek)' then 'ai'
+    when med ~ '^(e-?mail|newsletter)' or src ~ '^(e-?mail|newsletter|mailchimp|resend)' then 'email'
+    when med ~ '^(social|social-network|social-media|sm)' or src ~ '^(whatsapp|wa|linkedin|twitter|x|facebook|fb|instagram|ig|telegram|tiktok|snapchat|youtube|reddit)$'
+      or host ~ '(^|\.)(facebook\.com|fb\.com|instagram\.com|t\.co|twitter\.com|x\.com|linkedin\.com|lnkd\.in|whatsapp\.com|wa\.me|t\.me|telegram\.org|youtube\.com|youtu\.be|tiktok\.com|snapchat\.com|reddit\.com)$' then 'social'
+    when host ~ '(^|\.)sunkvalue\.com$' then 'internal'
+    when host ~ '(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com|yahoo\.com|yandex\.[a-z.]+|baidu\.com|ecosia\.org|search\.brave\.com)$' then 'search'
+    when host <> '' then 'referral'
+    when src <> '' then 'other'
+    else 'direct'
+  end from x;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.analytics_daily(p_from timestamp with time zone, p_to timestamp with time zone, p_site text DEFAULT NULL::text)
  RETURNS TABLE(day date, views bigint, visits bigint)
  LANGUAGE sql
@@ -5937,6 +6026,225 @@ AS $function$
   order by views desc
   limit p_limit;
 $function$
+;
+
+CREATE OR REPLACE FUNCTION public.analytics_reject(p_reason text, p_site text DEFAULT NULL::text, p_n integer DEFAULT 1)
+ RETURNS void
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  insert into public.analytics_rejections (minute, reason, site, n)
+  values (date_trunc('minute', now()), p_reason, left(coalesce(p_site, ''), 40), greatest(1, least(coalesce(p_n, 1), 1000000)))
+  on conflict (minute, reason, site) do update set n = public.analytics_rejections.n + excluded.n;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.analytics_report(p_from timestamp with time zone, p_to timestamp with time zone, p_f jsonb DEFAULT '{}'::jsonb, p_totals_only boolean DEFAULT false)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  f jsonb := coalesce(p_f, '{}'::jsonb);
+  out jsonb;
+begin
+  create temp table if not exists _av_rows on commit drop as select * from public.page_views limit 0;
+  truncate _av_rows;
+  -- الفئة والثقة والقناة وصفحة الهبوط للزيارة كلها من أول مشاهدة فيها، فلا تُعد زيارة في فئتين ولا تتبدل صفحة هبوطها بمرشح.
+  -- class: likely_human (الافتراضي من visitFilters) = human أو unknown، فصفوف المسار القديم (unknown) تبقى معدودة في النافذة الانتقالية.
+  -- كل ما على مستوى الزيارة يُحسب مرة بتجميع (vagg) لا بـ exists لكل صف، فالكلفة خطية في الصفوف.
+  insert into _av_rows
+  with base as (
+    select p.* from public.page_views p
+    where p.created_at >= p_from and p.created_at < p_to
+      and (f->>'site' is null or p.site = f->>'site')
+      and (f->>'device' is null or coalesce(p.device_class, p.device) = f->>'device')
+      and (f->>'browser' is null or p.browser = f->>'browser')
+      and (f->>'os' is null or p.os = f->>'os')
+      and (f->>'inapp' is null or p.inapp = f->>'inapp')
+      and (f->>'country' is null or p.country = f->>'country')
+      and (f->>'lang' is null or lower(split_part(coalesce(p.lang, ''), '-', 1)) = f->>'lang')
+  ), firsts as (
+    select distinct on (visit_id) visit_id, channel, path as landing, traffic_class as vclass, coalesce(confidence, 0) as vconf,
+           coalesce(utm_source, nullif(split_part(regexp_replace(coalesce(referrer, ''), '^https?://(www\.)?', '', 'i'), '/', 1), '')) as src,
+           utm_medium, utm_campaign
+    from base where event = 'view' order by visit_id, created_at
+  ), vagg as (
+    select visit_id, array_agg(distinct event) as evs from base group by visit_id
+  ), keep as (
+    select fs.visit_id from firsts fs join vagg va using (visit_id)
+    where (f->>'class' is null
+           or (f->>'class' = 'likely_human' and fs.vclass in ('human', 'unknown'))
+           or fs.vclass = f->>'class')
+      and (f->>'min_conf' is null or fs.vconf >= (f->>'min_conf')::int)
+      and (f->>'channel' is null or fs.channel = f->>'channel')
+      and (f->>'source' is null or lower(coalesce(fs.src, '')) = f->>'source')
+      and (f->>'medium' is null or fs.utm_medium = f->>'medium')
+      and (f->>'campaign' is null or fs.utm_campaign = f->>'campaign')
+      and (f->>'landing' is null or fs.landing = f->>'landing')
+      and (f->>'event' is null or (f->>'event') = any (va.evs))
+  )
+  select b.* from base b join keep k using (visit_id)
+  -- بادئة المسار حرفية: _ و\ تُهرَّبان فلا تصيران محرف بدل
+  where f->>'path' is null or b.path like replace(replace(f->>'path', '\', '\\'), '_', '\_') || '%' escape '\';
+  create index if not exists _av_rows_visit on _av_rows (visit_id, created_at);
+  analyze _av_rows;
+
+  select jsonb_build_object(
+    'totals', (select jsonb_build_object(
+        'views', count(*) filter (where event = 'view'),
+        'visits', count(distinct visit_id) filter (where event = 'view'),
+        'engaged', count(distinct visit_id) filter (where engaged),
+        'engage_known', count(distinct visit_id) filter (where event = 'engage'),
+        'conversions', count(*) filter (where event not in ('view', 'engage')),
+        'visitors', (select coalesce(sum(n), 0) from (select count(distinct visitor_day) as n from _av_rows where visitor_day is not null group by (created_at at time zone 'Asia/Riyadh')::date) d))
+      from _av_rows)
+  ) into out;
+  if p_totals_only then return out; end if;
+
+  return out || jsonb_build_object(
+    'daily', (select coalesce(jsonb_agg(x order by x.day), '[]') from (
+        select (created_at at time zone 'Asia/Riyadh')::date as day, count(*) filter (where event = 'view') as views,
+               count(distinct visit_id) filter (where event = 'view') as visits, count(distinct visitor_day) as visitors
+        from _av_rows group by 1) x),
+    'pages', (select coalesce(jsonb_agg(x), '[]') from (
+        select site, path, count(*) as views, count(distinct visit_id) as visits from _av_rows where event = 'view'
+        group by 1, 2 order by 3 desc limit 100) x),
+    'landing', (select coalesce(jsonb_agg(x), '[]') from (
+        select r.landing as label, count(*) as visits, count(*) filter (where g.eng) as engaged from (
+          select distinct on (visit_id) visit_id, path as landing
+          from _av_rows where event = 'view' order by visit_id, created_at) r
+        join (select visit_id, coalesce(bool_or(engaged), false) as eng from _av_rows group by visit_id) g using (visit_id)
+        group by 1 order by 2 desc limit 100) x),
+    'dims', (select coalesce(jsonb_agg(x), '[]') from (
+        with fv as (
+          select distinct on (visit_id) visit_id, channel,
+                 lower(coalesce(utm_source, nullif(split_part(regexp_replace(coalesce(referrer, ''), '^https?://(www\.)?', '', 'i'), '/', 1), ''), '')) as src,
+                 coalesce(utm_medium, '') as med, coalesce(utm_campaign, '') as camp,
+                 coalesce(device_class, device, '') as dev, coalesce(browser, '') as br, coalesce(os, '') as os, coalesce(inapp, '') as ia,
+                 coalesce(country, '') as co, lower(split_part(coalesce(lang, ''), '-', 1)) as lg, coalesce(net_type, 'unknown') as net
+          from _av_rows where event = 'view' order by visit_id, created_at)
+        select 'channel' as dim, channel as label, count(*) as visits from fv group by 2
+        union all select 'source', src, count(*) from fv group by 2
+        union all select 'medium', med, count(*) from fv where med <> '' group by 2
+        union all select 'campaign', camp, count(*) from fv where camp <> '' group by 2
+        union all select 'device', dev, count(*) from fv group by 2
+        union all select 'browser', br, count(*) from fv group by 2
+        union all select 'os', os, count(*) from fv group by 2
+        union all select 'inapp', ia, count(*) from fv where ia <> '' group by 2
+        union all select 'country', co, count(*) from fv group by 2
+        union all select 'lang', lg, count(*) from fv group by 2
+        union all select 'net', net, count(*) from fv group by 2) x),
+    'dwell', (select coalesce(jsonb_agg(x), '[]') from (
+        select dwell_bucket as label, count(*) as visits from _av_rows where event = 'engage' and dwell_bucket is not null group by 1) x),
+    'events', (select coalesce(jsonb_agg(x), '[]') from (
+        select event as label, count(*) as n, count(distinct visit_id) as visits from _av_rows where event not in ('view', 'engage') group by 1) x)
+  ) || public.analytics_report_site(p_from, p_to, f->>'site');
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.analytics_report_site(p_from timestamp with time zone, p_to timestamp with time zone, p_site text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with s as (
+    select * from public.page_views
+    where created_at >= p_from and created_at < p_to and (p_site is null or site = p_site)
+  ), vfirst as (
+    select distinct on (visit_id) visit_id, traffic_class, confidence from s where event = 'view' order by visit_id, created_at
+  ), hcount as (
+    select date_trunc('hour', created_at) as h, count(distinct visit_id) as v
+    from public.page_views
+    where created_at >= p_to - interval '28 days' and created_at < p_to and (p_site is null or site = p_site) and event = 'view'
+    group by 1
+  ), hours as (
+    -- الساعات الصفرية صفوف بصفر، فلا ينحاز الوسيط والانحراف للأعلى على المواقع قليلة الزيارة
+    select g.h, coalesce(c.v, 0) as v
+    from generate_series(date_trunc('hour', p_to - interval '28 days'), date_trunc('hour', p_to - interval '1 second'), interval '1 hour') g(h)
+    left join hcount c using (h)
+  ), stats as (
+    select percentile_cont(0.5) within group (order by v) as med from hours
+  ), mad as (
+    select (select med from stats) as med, percentile_cont(0.5) within group (order by abs(v - (select med from stats))) as mad from hours
+  )
+  select jsonb_build_object(
+    'classes', (select coalesce(jsonb_agg(x), '[]') from (
+        select vf.traffic_class as label, count(*) as visits, sum(n.views)::bigint as views, round(avg(vf.confidence))::int as avg_conf
+        from vfirst vf join (select visit_id, count(*) filter (where event = 'view') as views from s group by visit_id) n using (visit_id)
+        group by 1) x),
+    'bots', (select coalesce(jsonb_agg(x), '[]') from (
+        select traffic_class as class, coalesce(bot_name, '') as label, coalesce(ai_kind, '') as ai_kind,
+               count(*) filter (where event = 'view') as views, count(distinct visit_id) as visits, count(distinct path) as paths
+        from s where traffic_class in ('verified_bot', 'declared_bot', 'ai_agent', 'suspected_bot') group by 1, 2, 3 order by 4 desc limit 60) x),
+    'bot_pages', (select coalesce(jsonb_agg(x), '[]') from (
+        select path as label, count(*) as views from s where traffic_class in ('verified_bot', 'declared_bot', 'ai_agent') and event = 'view'
+        group by 1 order by 2 desc limit 30) x),
+    'reasons', (select coalesce(jsonb_agg(x), '[]') from (
+        select r as label, count(distinct visit_id) as visits from s, unnest(coalesce(reasons, '{}'::text[])) r
+        where traffic_class = 'suspected_bot' group by 1 order by 2 desc) x),
+    'rejections', (select coalesce(jsonb_agg(x), '[]') from (
+        select reason as label, sum(n)::bigint as n, max(minute) as last from public.analytics_rejections
+        where minute >= p_from and minute < p_to and (p_site is null or site = p_site or site = '') group by 1 order by 2 desc) x),
+    'rejections_daily', (select coalesce(jsonb_agg(x order by x.day), '[]') from (
+        select (minute at time zone 'Asia/Riyadh')::date as day, sum(n)::bigint as n, max(n) as peak_minute from public.analytics_rejections
+        where minute >= p_from and minute < p_to and (p_site is null or site = p_site or site = '') group by 1) x),
+    'datacenter', (select coalesce(jsonb_agg(x order by x.day), '[]') from (
+        select (created_at at time zone 'Asia/Riyadh')::date as day,
+               count(distinct visit_id) filter (where net_type = 'datacenter') as dc, count(distinct visit_id) filter (where net_type is not null and net_type <> 'unknown') as known
+        from s where event = 'view' group by 1) x),
+    'anomalies', (select coalesce(jsonb_agg(x order by x.hour desc), '[]') from (
+        select h as hour, v as visits, round((select med from mad)::numeric, 1) as median, round((select mad from mad)::numeric, 1) as mad
+        from hours where h >= p_from and v >= 10 and v > (select med from mad) + 4 * greatest((select mad from mad), 1)
+        order by h desc limit 20) x),
+    'edge_since', (select min(created_at) from public.page_views where source = 'edge' and (p_site is null or site = p_site))
+  );
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.analytics_retention()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare cutoff timestamptz := date_trunc('day', now() at time zone 'Asia/Riyadh') at time zone 'Asia/Riyadh' - interval '13 months';
+  rolled int; purged int; rej int;
+begin
+  insert into public.analytics_rollup (day, site, path, traffic_class, channel, device_class, country, views, visits)
+  select (created_at at time zone 'Asia/Riyadh')::date, site, left(path, 512), traffic_class, coalesce(channel, 'direct'),
+         coalesce(device_class, device, 'unknown'), coalesce(country, '--'),
+         count(*) filter (where event = 'view'), count(distinct visit_id)
+  from public.page_views where created_at < cutoff
+  group by 1, 2, 3, 4, 5, 6, 7
+  on conflict (day, site, path, traffic_class, channel, device_class, country)
+  do update set views = public.analytics_rollup.views + excluded.views, visits = public.analytics_rollup.visits + excluded.visits;
+  get diagnostics rolled = row_count;
+  delete from public.page_views where created_at < cutoff;
+  get diagnostics purged = row_count;
+  delete from public.analytics_rejections where minute < now() - interval '90 days';
+  get diagnostics rej = row_count;
+  delete from public.analytics_salts where day <> (now() at time zone 'Asia/Riyadh')::date;
+  return jsonb_build_object('rolled', rolled, 'purged', purged, 'rejections', rej);
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.analytics_salt()
+ RETURNS TABLE(day date, salt text)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare d date := (now() at time zone 'Asia/Riyadh')::date;
+begin
+  delete from public.analytics_salts s where s.day <> d;
+  insert into public.analytics_salts (day, salt) values (d, encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text || clock_timestamp()::text, 'UTF8')), 'hex'))
+  on conflict on constraint analytics_salts_pkey do nothing;
+  return query select s.day, s.salt from public.analytics_salts s where s.day = d;
+end $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.analytics_sources(p_from timestamp with time zone, p_to timestamp with time zone, p_site text DEFAULT NULL::text)
@@ -6024,7 +6332,8 @@ CREATE OR REPLACE FUNCTION public.page_views_guard()
  SET search_path TO ''
 AS $function$
 begin
-  if (select count(*) from public.page_views where created_at > now() - interval '1 minute') >= 600 then
+  if new.source = 'edge' then return new; end if;
+  if (select count(*) from public.page_views where created_at > now() - interval '1 minute' and source = 'legacy') >= 600 then
     return null;
   end if;
   return new;
@@ -6552,6 +6861,21 @@ grant execute on function public.analytics_daily(p_from timestamp with time zone
 
 revoke all on function public.analytics_pages(p_from timestamp with time zone, p_to timestamp with time zone, p_site text, p_limit integer) from public, anon, authenticated, service_role;
 grant execute on function public.analytics_pages(p_from timestamp with time zone, p_to timestamp with time zone, p_site text, p_limit integer) to service_role;
+
+revoke all on function public.analytics_reject(p_reason text, p_site text, p_n integer) from public, anon, authenticated, service_role;
+grant execute on function public.analytics_reject(p_reason text, p_site text, p_n integer) to service_role;
+
+revoke all on function public.analytics_report(p_from timestamp with time zone, p_to timestamp with time zone, p_f jsonb, p_totals_only boolean) from public, anon, authenticated, service_role;
+grant execute on function public.analytics_report(p_from timestamp with time zone, p_to timestamp with time zone, p_f jsonb, p_totals_only boolean) to service_role;
+
+revoke all on function public.analytics_report_site(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) from public, anon, authenticated, service_role;
+grant execute on function public.analytics_report_site(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) to service_role;
+
+revoke all on function public.analytics_retention() from public, anon, authenticated, service_role;
+grant execute on function public.analytics_retention() to service_role;
+
+revoke all on function public.analytics_salt() from public, anon, authenticated, service_role;
+grant execute on function public.analytics_salt() to service_role;
 
 revoke all on function public.analytics_sources(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) from public, anon, authenticated, service_role;
 grant execute on function public.analytics_sources(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) to service_role;
