@@ -18,7 +18,7 @@ import { summaryFromCard } from './business-case.js';
 import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
-  APPROVAL_POINTS, bindAnswers, canSubmit, submitTasks, CLOSING_AR, closingOpened, closingState, cardGate, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
+  APPROVAL_POINTS, bindAnswers, charterBinds, canSubmit, submitTasks, CLOSING_AR, closingOpened, closingState, cardGate, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
   capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, CLOSING_CHAPTERS, displayJoins, LIVE_READINESS, modelFields, READY_MIN, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
 import { APPROVAL_SLA_AR, DOC_VERIFY_AR } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
@@ -95,7 +95,7 @@ async function build(p: any) {
   const sections = mine.map((m: any) => {
     const sub = by[m.id];
     const fields = modelFields(m, content, scope, priority, sub?.answers || null, since);
-    const answers = bindAnswers(fields, sub?.answers || {}, m.key === CHARTER_KEY ? null : initiative);
+    const answers = bindAnswers(fields, sub?.answers || {}, m.key === CHARTER_KEY ? null : charterBinds(charterAnswers));
     const closing = closingState(m.key, content?.[m.dimension], end);
     const base = sectionState(m, fields, { ...sub, answers });
     // مؤجل: لا يُحسب في الجاهزية (counted: false) ولا يمنع التقديم الأول (deferred)، ويظهر مقفلًا حتى يُفتح
@@ -105,7 +105,8 @@ async function build(p: any) {
   });
   const own = await ownEmailsOf(p, false);
   const checks = capstoneChecks({
-    scope, ownEmails: own,
+    // content: الفحص المانع تنبيه لمن مستواه تأسيسي في إطار فصله (blockingFor)
+    scope, ownEmails: own, content,
     models: Object.fromEntries(sections.map((s: any) => [s.model.key, { ...s.model, fields: s.fields }])),
     answers: Object.fromEntries(sections.map((s: any) => [s.model.key, s.answers])),
   });

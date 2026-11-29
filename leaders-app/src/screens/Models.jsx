@@ -29,13 +29,22 @@ const SOURCE = { chapter: 'إتمام باب', model: 'تقديم نموذج', r
 const date = (d) => (d ? new Date(d).toLocaleDateString('ar', { day: 'numeric', month: 'short' }) : '');
 
 // id للحقل الذي تسمّيه <label htmlFor>، وlabelId لما لا تسمّيه label (مجموعة الاختيار والجدول) فيُسمّى بـaria-labelledby
-function Field({ f, value, onChange, locked, initiative, imp, id, labelId, modelKey, level }) {
+function Field({ f, value, onChange, locked, initiative, objective, imp, id, labelId, modelKey, level }) {
   // حقل اسم المشروع مصدره بطاقة المبادرة: يُعرض ولا يُكتب هنا
   if (f.bind === 'initiative') {
     return (
       <div className="mf-bound">
         <input id={id} className="input" disabled value={initiative || value || ''} placeholder="—" />
         {!initiative && <small className="muted">اكتب اسم المبادرة في «بطاقة المبادرة» فيظهر هنا وفي كل فصول وثيقتك.</small>}
+      </div>
+    );
+  }
+  // الهدف الأكبر من البطاقة (bind: 'objective'، نواة التأسيسي م3): يُقرأ ولا يُكتب مرتين
+  if (f.bind === 'objective') {
+    return (
+      <div className="mf-bound">
+        <textarea id={id} className="input" disabled rows={2} value={objective || value || ''} placeholder="—" />
+        <small className="muted">{objective ? 'من «الهدف الأكبر» في بطاقة المبادرة. تعدّله هناك.' : 'اكتب «الهدف الأكبر» في بطاقة المبادرة فيظهر هنا.'}</small>
       </div>
     );
   }
@@ -215,7 +224,7 @@ function ImportRows({ imp, rows, onChange }) {
 
 // هل اكتمل الحقل؟ قاعدة الخادم نفسها (fieldFilled). الحقل الاختياري لا يُحسب ناقصًا،
 // وحقل اسم المبادرة يكتمل من بطاقة المبادرة كما يملؤه الخادم عند التسليم (bindAnswers)
-const filledOf = (f, v, initiative) => f.required === false || (f.bind === 'initiative' && !!initiative) || fieldFilled(f, v);
+const filledOf = (f, v, initiative, objective = null) => f.required === false || (f.bind === 'initiative' && !!initiative) || (f.bind === 'objective' && !!objective) || fieldFilled(f, v);
 const codeOf = (m) => `${(DIMENSIONS.find((x) => x.key === m.dimension)?.short || 'M')[0]}-${String(m.sort || 1).padStart(2, '0')}`;
 // علامات النموذج الجيد: إرشاد للمشارك، ومرآتها فحص ما قبل التسليم (presubmit.js)، والمراجع يكتب ملاحظاته
 const RUBRIC = [
@@ -338,7 +347,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   const initiative = d.initiative;
   const dim = DIMENSIONS.find((x) => x.key === m.dimension);
   const req = m.fields.filter((f) => f.required !== false);
-  const filled = req.filter((f) => filledOf(f, answers[f.key], initiative)).length;
+  const filled = req.filter((f) => filledOf(f, answers[f.key], initiative, d.objective)).length;
   const pct = req.length ? Math.round((filled / req.length) * 100) : 100;
   const step = !s || s.status === 'draft' ? (filled ? 1 : 0) : s.status === 'returned' ? 1 : s.status === 'submitted' ? 2 : 3;
 
@@ -461,7 +470,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           {(() => {
             // «تعمّق إن شئت» (group في تعريف الحقل) مطوية افتراضًا: ما بعد أول حقل له مجموعة، ما لم يكن فيها مطلوب ناقص أو إجابة
             const renderField = (f, i) => {
-            const ok = filledOf(f, answers[f.key], initiative);
+            const ok = filledOf(f, answers[f.key], initiative, d.objective);
             // التسمية مربوطة بالحقل: htmlFor لحقل الكتابة، وaria-labelledby لمجموعة الاختيار والجدول (فحص الجاهزية p-entry-8)
             const fid = `${uid}-${f.key}`;
             const single = f.bind === 'initiative' || !['select', 'table'].includes(f.type);
@@ -474,7 +483,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
                 {!locked && <FieldGuide f={f} g={guideFor(m.key, f.key, m.level, d.sector, { ...d.examples, context: (m.key === 'initiative-charter' ? answers.context : null) ?? d.examples?.context ?? null })} />}
                 {/* داخل المبادرة وحدها (AssistantContext): المساعد نفسه بسياق اسم الحقل، والمسودة لا تُرسل */}
                 {!locked && <FieldAsk chapter={m.title_ar} field={f.label} />}
-                <Field f={f} modelKey={m.key} level={m.level} id={single ? fid : undefined} labelId={`${fid}-l`} locked={locked} value={answers[f.key]} onChange={(v) => set(f.key, v)} initiative={initiative} imp={d.imports?.[f.key]} />
+                <Field f={f} modelKey={m.key} level={m.level} id={single ? fid : undefined} labelId={`${fid}-l`} locked={locked} value={answers[f.key]} onChange={(v) => set(f.key, v)} initiative={initiative} objective={d.objective} imp={d.imports?.[f.key]} />
                 {/* المثال للتعلم لا للنقل: تنبيه لا يمنع، ويراه المستشار في مراجعة الوثيقة أيضًا (example-check.js) */}
                 {!locked && nearExample(m.key, f.key, answers[f.key]) && <p className="alert warn small" role="status">هذا قريب جدًا من المثال المحلول. اكتبه من واقع مبادرتك، فالمستشار يرى هذا التنبيه أيضًا.</p>}
                 {/* بريد الراعي اختياري، لكن الناقص منه لا يصله طلب التأييد: يُنبَّه عند الكتابة لا في فحوص الوثيقة لاحقًا */}
@@ -483,15 +492,19 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
               </Fragment>
             );
                       };
-            const at = m.fields.findIndex((f) => f.group);
-            if (at < 0) return m.fields.map(renderField);
-            const rest = m.fields.slice(at);
-            const open = rest.some((f) => (f.required !== false && !filledOf(f, answers[f.key], initiative)) || fieldFilled(f, answers[f.key]));
+            // ما ليس من نواة التأسيسي (deepen من fieldsFor، م3) يُنقل إلى أول المطوي، تحت «تعمّق إن شئت» إن لم يكن للفصل مجموعة
+            const base = m.fields.filter((f) => !f.deepen), deep = m.fields.filter((f) => f.deepen);
+            const g = base.findIndex((f) => f.group);
+            const list = g < 0 ? [...base, ...deep] : [...base.slice(0, g), ...deep, ...base.slice(g)];
+            const at = g < 0 ? (deep.length ? base.length : -1) : g;
+            if (at < 0) return list.map(renderField);
+            const rest = list.slice(at);
+            const open = rest.some((f) => (f.required !== false && !filledOf(f, answers[f.key], initiative, d.objective)) || fieldFilled(f, answers[f.key]));
             return <>
-              {m.fields.slice(0, at).map(renderField)}
+              {list.slice(0, at).map(renderField)}
               <details className="mf-fold" open={open || undefined} data-testid="deep-fold">
-                <summary className="mf-group">{m.fields[at].group} <small className="muted">({rest.length})</small></summary>
-                {rest.map((f, j) => renderField(j === 0 ? { ...f, group: null } : f, at + j))}
+                <summary className="mf-group">{base[g]?.group || 'تعمّق إن شئت'} <small className="muted">({rest.length})</small></summary>
+                {rest.map((f, j) => renderField(j === 0 || f === base[g] ? { ...f, group: null } : f, at + j))}
               </details>
             </>;
           })()}
@@ -524,7 +537,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
               </div>
             )}
             {/* لا زر معطل بلا سبب ظاهر: الحقول المطلوبة الناقصة بأسمائها */}
-            {!locked && !finished && filled < req.length && <p className="small muted" role="status" data-testid="finish-blocker">يُفعَّل الزر بعد الحقول المطلوبة: {req.filter((f) => !filledOf(f, answers[f.key], initiative)).map((f) => f.label).slice(0, 4).join('، ')}</p>}
+            {!locked && !finished && filled < req.length && <p className="small muted" role="status" data-testid="finish-blocker">يُفعَّل الزر بعد الحقول المطلوبة: {req.filter((f) => !filledOf(f, answers[f.key], initiative, d.objective)).map((f) => f.label).slice(0, 4).join('، ')}</p>}
           </div>
         </form>
       </div>

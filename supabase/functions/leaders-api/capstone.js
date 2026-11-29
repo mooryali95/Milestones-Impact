@@ -253,12 +253,19 @@ export function trackProject(models, levels, scope, priority, kept = null) {
   return { chapters: mine.length, deep, text };
 }
 
-// الحقول المربوطة تأخذ قيمتها من المصدر وتُقفل، فلا تُكتب مرتين
-export function bindAnswers(fields, answers, initiative) {
+// الحقول المربوطة تأخذ قيمتها من المصدر وتُقفل، فلا تُكتب مرتين. src: اسم المبادرة نصًا (الصيغة الأولى)،
+// أو مصادر البطاقة كلها { initiative, objective } (charterBinds)، فيُقرأ الهدف من «الهدف الأكبر» للتأسيسي (م3)
+/** @param {any[]} fields @param {any} answers @param {string | null | { initiative?: string | null, objective?: string | null }} src */
+export function bindAnswers(fields, answers, src) {
   const out = { ...(answers || {}) };
-  for (const f of fields || []) if (f.bind === 'initiative' && initiative) out[f.key] = initiative;
+  /** @type {Record<string, any>} */
+  const from = src && typeof src === 'object' ? src : { initiative: src };
+  for (const f of fields || []) if (f.bind && from[f.bind]) out[f.key] = from[f.bind];
   return out;
 }
+// مصادر الربط من إجابات البطاقة: اسم المبادرة وهدفها الأكبر. مصدر واحد للخادم (الوثيقة وحفظ النموذج) والاختبارات
+/** @param {any} charterAnswers */
+export const charterBinds = (charterAnswers) => ({ initiative: initiativeOf(charterAnswers), objective: String(charterAnswers?.objective || '').trim() || null });
 
 // اسم المبادرة من مصدره الوحيد: حقل title في بطاقة المبادرة
 export const initiativeOf = (charterAnswers) => String(charterAnswers?.title || '').trim() || null;
@@ -417,6 +424,11 @@ export function costSummary(model, answers) {
 export const costLabel = (/** @type {any} */ cost) => (cost?.contingency ? 'التكلفة مع الاحتياطي' : 'التكلفة');
 export const RISK_HIGH = 12, RISK_MID = 6;
 export const BLOCKING = new Set(['raci-a', 'cost-envelope', 'benefit-owner', 'risk-owner']);
+// فصل كل فحص مانع: يصير تنبيهًا لمن مستواه تأسيسي في إطار فصله، ويبقى مانعًا للمتوسط والاحترافي (قرار المالك، تصور الوثيقة الموحد 4.4، م3)
+export const BLOCKING_MODEL = Object.freeze({ 'raci-a': 'governance', 'cost-envelope': 'cost-plan', 'benefit-owner': 'benefits-register', 'risk-owner': 'raid' });
+/** الفحص مانع لهذا المشارك؟ content: مستويات المحتوى، ودونها يبقى مانعًا كما كان @param {string} key @param {any} models @param {any} content */
+export const blockingFor = (key, models, content) => BLOCKING.has(key)
+  && !(content && content[models?.[BLOCKING_MODEL[/** @type {keyof typeof BLOCKING_MODEL} */ (key)]]?.dimension] === 'beginner');
 const ownOf = (list) => (list || []).map((x) => String(x || '').trim().toLowerCase()).filter(Boolean);
 export const SPONSOR_SELF_AR = 'بريد الراعي هو بريدك أنت. الراعي شخص آخر يدعم مبادرتك، فاكتب بريده أو احذف البريد إن لم يكن لها راعٍ.';
 // بريد الراعي من بطاقة المبادرة مطبَّعًا، أو null إن غاب أو لم يصح أو كان أحد بُرُد المشارك (الراعي اختياري، قرار المالك
@@ -438,7 +450,7 @@ export function capstoneChecks(ctx) {
   const M = ctx.models || {}, A = ctx.answers || {};
   const has = (...keys) => keys.every((k) => M[k]);
   const out = [];
-  const add = (key, title, ok, detail) => out.push({ key, title, ok: !!ok, detail: ok ? null : detail, ...(BLOCKING.has(key) ? { blocking: true } : {}) });
+  const add = (key, title, ok, detail) => out.push({ key, title, ok: !!ok, detail: ok ? null : detail, ...(blockingFor(key, M, ctx.content) ? { blocking: true } : {}) });
 
   const wbs = has('wbs') ? table(M.wbs, A.wbs, 'packages') : null;
   const wbsCodes = wbs ? wbs.rows.map((r) => codeOf(wbs.cell(r, wbs.col('الرمز')))).filter(Boolean) : [];

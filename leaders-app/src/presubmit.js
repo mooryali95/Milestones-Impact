@@ -29,7 +29,7 @@ export function preSubmitHints(fields, answers, { initiative = null } = {}) {
     out.push({ key: '_optional', text: `ملأت ${optFilled} من ${optional.length} حقول اختيارية؛ ما تضيفه فيها يقوّي نموذجك.` });
   }
   for (const f of fields || []) {
-    if (f.bind === 'initiative' && initiative) continue;
+    if ((f.bind === 'initiative' && initiative) || f.bind === 'objective') continue;
     const v = a[f.key];
     if (f.type === 'textarea') {
       const t = text(v);

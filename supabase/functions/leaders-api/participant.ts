@@ -23,7 +23,7 @@ import {
   servedPost, anchorRepeat, levelGains, levelGated, postShortOn,
   VERIFIED_KINDS, readingVerdict, chapterCompletion, certNameOk, certNameEnOk, JOB_TITLE_MIN, fieldsFor, answeredModels, keptModel, orgVisibility, finalConfig, approvalOf, inProgram, postRatedState } from './logic.js';
 import { guidanceAi, guidanceFor } from './guidance.ts';
-import { beginnerTitle, bindAnswers, CHARTER_KEY, CLOSING_CHAPTERS, closingLock, docMinutes, importRows, initiativeOf, trackProject } from './capstone.js';
+import { beginnerTitle, bindAnswers, charterBinds, CHARTER_KEY, CLOSING_CHAPTERS, closingLock, docMinutes, importRows, trackProject } from './capstone.js';
 import { cardOnJourney, trackManifest, withBridges } from './track-manifest.js';
 import { trackHistory, unseenNew } from './track-history.ts';
 import { profileFor } from './profiles.ts';
@@ -1450,9 +1450,13 @@ async function myModel(p: any, id: unknown) {
 
 // اسم المبادرة من مصدره الوحيد: بطاقة المبادرة في مكتبة النماذج
 export async function initiativeFor(participantId: string) {
+  return (await charterBindsFor(participantId)).initiative;
+}
+// مصادر الربط من البطاقة: اسم المبادرة وهدفها الأكبر (charterBinds)، فيُقرأ الهدف في المعالم للتأسيسي ولا يُكتب مرتين (م3)
+export async function charterBindsFor(participantId: string) {
   const { data } = await db.from('model_submissions').select('answers, learning_models!inner(key)')
     .eq('participant_id', participantId).eq('learning_models.key', CHARTER_KEY).maybeSingle();
-  return initiativeOf((data as any)?.answers);
+  return charterBinds((data as any)?.answers);
 }
 
 // فصول الوثيقة تُقفل ما دامت الوثيقة عند المستشار أو الراعي أو معتمدة
@@ -1510,16 +1514,19 @@ async function importsFor(p: any, fields: any[]) {
 
 export async function modelGet(p: any, b: Body) {
   const m = await myModel(p, b.id);
-  const [{ data: sub }, initiative, status, examples] = await Promise.all([
+  const [{ data: sub }, binds, status, examples] = await Promise.all([
     db.from('model_submissions').select('*').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle(),
-    initiativeFor(p.id),
+    charterBindsFor(p.id),
     m.capstone_sort != null ? capstoneStatus(p.id) : null,
     m.capstone_sort != null ? examplesFor(p) : null,
   ]);
   // من يراجع نماذجه: مستشاره، وبلاه فريق البرنامج (model-review.js). تعذّر القراءة يبقي النص الافتراضي (المستشار)
   const reviewer = reviewerKind(await advisorOf(p).catch(() => ({ id: '?' })));
-  const submission = sub ? { ...sub, answers: bindAnswers(m.fields, sub.answers, m.key === CHARTER_KEY ? null : initiative) } : null;
+  const initiative = binds.initiative;
+  const submission = sub ? { ...sub, answers: bindAnswers(m.fields, sub.answers, m.key === CHARTER_KEY ? null : binds) } : null;
   return {
+    // الهدف الأكبر من البطاقة لحقل مربوط به (bind: 'objective')، يعرضه النموذج للقراءة وحدها
+    objective: m.key === CHARTER_KEY ? null : binds.objective,
     // sector: قطاع المشارك من ملفه، يختار به التطبيق المثال المحلول الأقرب (leaders-app/src/guide.js)
     success: true, model: m, submission, initiative, sector: p.sector || null, examples, reviewer,
     // نطاق العمل: تعرض البطاقة اختياره في أعلاها إن كان فارغًا (متابعة التخفيف)
@@ -1543,9 +1550,9 @@ export async function examplesFor(p: any) {
 // حفظ مسودة أو تسليم نهائي؛ التسليم يمنح نقاط النموذج مرة واحدة
 export async function modelSave(p: any, b: Body) {
   const m = await myModel(p, b.id);
-  const [{ data: prev }, initiative, status] = await Promise.all([
+  const [{ data: prev }, binds, status] = await Promise.all([
     db.from('model_submissions').select('id, status').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle(),
-    m.key === CHARTER_KEY ? null : initiativeFor(p.id),
+    m.key === CHARTER_KEY ? null : charterBindsFor(p.id),
     m.capstone_sort != null ? capstoneStatus(p.id) : null,
   ]);
   // بطاقة المبادرة وحدها تُقفل بعد اعتمادها (بوابة)؛ بقية النماذج تبقى قابلة للتعديل بعد قراءتها وملاحظتها،
@@ -1558,7 +1565,7 @@ export async function modelSave(p: any, b: Body) {
     if (locked) throw new Fail(locked, 409, 'chapter_locked');
   }
   // الحقل المربوط باسم المبادرة لا يُكتب هنا: يأتي من بطاقة المبادرة دائمًا
-  const answers = bindAnswers(m.fields, cleanAnswers(m.fields, b.answers), initiative);
+  const answers = bindAnswers(m.fields, cleanAnswers(m.fields, b.answers), binds);
   const submit = !!b.submit;
   if (submit) {
     const missing = missingFields(m.fields, answers);
