@@ -469,6 +469,10 @@ export function cohortFields({ orgs = [], programs = [], versions = [], reqs = [
     // دفعة الأفراد والمفتوحة: المقاعد هي المصدر الوحيد للسعة فتبقى ظاهرة. دفعة الجهة: مقاعدها من العقد في سطر الجهة
     { name: 'capacity', label: 'المقاعد', type: 'number', show: (v) => !v.organization_id, section: 'basics' },
     // المخفي كما حُفظ: حقل لا يُعرض ولا يُرسل (show دائمًا false)، يبقى في حال النموذج لمقارنة الإخفاء به
+    // محور الدفعة (focus.js على الخادم): مفتاح واحد يوجه رحلة المشارك نحو إنهاء وثيقة المبادرة. البقية «متاح لك أيضًا» لا تُقفل،
+    // والقياس القبلي والبعدي و360 تبقى إلزامية، والإلغاء يعيد الرحلة كما كانت بلا فقد
+    ...(isDefault ? [] : [{ name: 'focus', label: 'ركّز على المبادرة', type: 'check', section: 'journey',
+      help: 'يرى المشارك وثيقة مبادرته أولًا في الرئيسية والرحلة والتذكيرات، وتبقى بقية الرحلة متاحة له تحت «متاح لك أيضًا» دون قفل. القياس القبلي والبعدي وتقييم 360 يبقى إلزاميًا. الإلغاء يعيد الرحلة كما كانت ولا يضيع شيء مما أنجزه.' }]),
     { name: 'hidden_before', label: '', type: 'multi', options: {}, show: () => false, section: 'journey' },
     { name: 'hidden_requirements', label: 'بنود مخفية من رحلة هذه الدفعة', type: 'multi',
       options: Object.fromEntries(reqs.filter((r) => r.active !== false).map((r) => [r.code, reqLabel(r, reqs)])),
@@ -579,7 +583,9 @@ export function cohortToForm(c = {}) {
     capacity_on: c.capacity != null && c.capacity !== '',
     level_mode: c.level_mode || 'mixed', content_level: c.content_level || '', project_mode: c.project_mode || 'individual', hidden_requirements: c.hidden_requirements || [], supervision: c.supervision || 'peers_expert',
     // المخفي كما حُفظ، للمقارنة وحدها فلا يُرسل
-    hidden_before: c.hidden_requirements || [] };
+    hidden_before: c.hidden_requirements || [],
+    // المحور مفتاح: يُرسل حين يتغير وحده، فلا يمس حفظ دفعة لم يُلمس فيها
+    focus: c.focus === 'initiative', focus_before: c.focus === 'initiative' };
   // الفريق والمستشار لا يُرسَلان من نموذج الدفعة: حفظه كان يستبدل الفريق بنسخة قديمة لو تغيّر من «الفريق والمجموعات» بعد فتحه
   delete v.schedule; delete v.stage_modes; delete v.advisor_expert_id; delete v.team_expert_ids; delete v.team_ready;
   for (const [code, d] of Object.entries(c.delivery || {})) for (const [k, x] of Object.entries(d)) v[`d:${code}:${k}`] = x;
@@ -596,6 +602,8 @@ export function formToCohort(v) {
   // إلغاء اختيار السعة التشغيلية في دفعة الجهة يمحوها، فلا تبقى قيمة مخفية تحذّر بلا سبب
   if ('capacity_on' in out) { if (!out.capacity_on) out.capacity = null; delete out.capacity_on; }
   delete out.hidden_before;
+  if ('focus' in out && !!out.focus === !!v.focus_before) delete out.focus;
+  delete out.focus_before;
   return { ...out, delivery };
 }
 
