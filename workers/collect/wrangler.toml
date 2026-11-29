@@ -6,10 +6,10 @@ compatibility_date = "2025-09-01"
 # مسار من نفس الأصل على كل موقع، فلا يتسع connect-src في أي CSP. مسار العامل على النطاق يسبق Pages للمسار نفسه.
 # عدّل المضيفات إن اختلفت أسماء مشاريع Pages على النطاق (مصفوفة التأثير خاصة).
 routes = [
-  { pattern = "sunkvalue.com/_mi/c", zone_name = "sunkvalue.com" },
-  { pattern = "www.sunkvalue.com/_mi/c", zone_name = "sunkvalue.com" },
-  { pattern = "leaders.sunkvalue.com/_mi/c", zone_name = "sunkvalue.com" },
-  { pattern = "matrix.sunkvalue.com/_mi/c", zone_name = "sunkvalue.com" },
+  { pattern = "sunkvalue.com/_mi/c*", zone_name = "sunkvalue.com" },
+  { pattern = "www.sunkvalue.com/_mi/c*", zone_name = "sunkvalue.com" },
+  { pattern = "leaders.sunkvalue.com/_mi/c*", zone_name = "sunkvalue.com" },
+  { pattern = "matrix.sunkvalue.com/_mi/c*", zone_name = "sunkvalue.com" },
 ]
 
 [vars]
@@ -17,13 +17,13 @@ SUPABASE_URL = "https://eormhcupwgwpllhrfxxg.supabase.co"
 ALLOWED_ORIGINS = "https://sunkvalue.com,https://www.sunkvalue.com,https://leaders.sunkvalue.com,https://matrix.sunkvalue.com"
 # السر SUPABASE_SERVICE_ROLE_KEY يُضبط في Cloudflare لا هنا: npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 
-# حد كل مصدر (Workers Rate Limiting): 60 طلبًا في الدقيقة لكل بصمة عنوان لحظية، وما زاد 429 ويُعدّ في analytics_rejections.
+# حد كل مصدر (Workers Rate Limiting): 300 طلب في الدقيقة (CGNAT الجوال يجمع مستخدمين كثيرين في عنوان واحد) لكل بصمة عنوان لحظية، وما زاد 429 ويُعدّ في analytics_rejections.
 # بلا هذا الربط (خطة لا تدعمه) يعمل العامل بلا حد للمصدر، ويبقى حارس الجدول العام
 [[unsafe.bindings]]
 name = "RATE"
 type = "ratelimit"
 namespace_id = "1201"
-simple = { limit = 60, period = 60 }
+simple = { limit = 300, period = 60 }
 
 # إشارة سلوك لا رفض: أكثر من 30 مشاهدة في الدقيقة للزيارة نفسها تُصنف suspected_bot بسبب burst
 [[unsafe.bindings]]
@@ -31,3 +31,18 @@ name = "VISIT_RATE"
 type = "ratelimit"
 namespace_id = "1202"
 simple = { limit = 30, period = 60 }
+
+# إشارة سلوك لكل مصدر لا رفض: أكثر من 20 مشاهدة في الدقيقة من البصمة نفسها تُعلَّم burst_source (تدوير visit_id لا يخفيها)
+[[unsafe.bindings]]
+name = "SOURCE_RATE"
+type = "ratelimit"
+namespace_id = "1203"
+simple = { limit = 20, period = 60 }
+
+# الملح اليومي في KV بانتهاء 26 ساعة (لا يدخل Postgres ولا نسخه الاحتياطية). أنشئه: npx wrangler kv namespace create SALTS
+# ثم ضع المعرّف هنا وأزل التعليق. بلا الربط يُطلب الملح من analytics_salt() في القاعدة.
+# [[kv_namespaces]]
+# binding = "SALTS"
+# id = "<معرّف المساحة>"
+
+# لا observability ولا logpush عمدًا: سجلات الطلبات تحمل cf-connecting-ip، وتفعيلها يخالف «لا يُخزن أبدًا»

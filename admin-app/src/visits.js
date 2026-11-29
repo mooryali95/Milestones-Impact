@@ -151,8 +151,10 @@ export const pickTab = (v) => (VISIT_TABS.some(([k]) => k === v) ? v : 'overview
 export const FILTER_KEYS = ['class', 'min_conf', 'channel', 'source', 'medium', 'campaign', 'path', 'landing', 'device', 'browser', 'os', 'inapp', 'country', 'lang', 'event'];
 export const URL_KEYS = ['tab', 'days', 'site', ...FILTER_KEYS];
 
-export const CLASS_AR = { human: 'بشري', verified_bot: 'بوت معلن', ai_agent: 'وكيل ذكاء اصطناعي', suspected_bot: 'مشتبه', unknown: 'غير مصنف (قبل الجامع)' };
-export const CLASS_OPTIONS = [['', 'بشري'], ['all', 'كل الفئات'], ...VISIT_CLASSES.filter((c) => c !== 'human').map((c) => [c, CLASS_AR[c]])];
+export const CLASS_AR = { human: 'بشري', verified_bot: 'بوت متحقق منه', declared_bot: 'بوت معلن غير متحقق', ai_agent: 'وكيل ذكاء اصطناعي', suspected_bot: 'مشتبه', unknown: 'غير مصنف (قبل الجامع)' };
+// الافتراضي (القيمة الفارغة) بشري أو غير مصنف: صفوف ما قبل الجامع غير مصنفة، فلا تصفر اللوحة
+export const DEFAULT_CLASS_AR = 'بشري أو غير مصنف';
+export const CLASS_OPTIONS = [['', DEFAULT_CLASS_AR], ['all', 'كل الفئات'], ...VISIT_CLASSES.map((c) => [c, CLASS_AR[c]])];
 export const CHANNEL_AR = { direct: 'مباشر أو غير معروف', search: 'بحث', social: 'اجتماعي', email: 'بريد', ai: 'مساعدات الذكاء الاصطناعي', paid: 'مدفوع', referral: 'إحالة', internal: 'بين مواقعنا', other: 'حملة أخرى' };
 export const DEVICE_AR = { mobile: 'جوال', tablet: 'لوحي', desktop: 'حاسب', tv: 'تلفاز', bot: 'بوت' };
 export const AI_KIND_AR = { training: 'تدريب', search: 'بحث وإجابة', user: 'نيابة عن مستخدم' };
@@ -160,11 +162,14 @@ export const NET_AR = { residential: 'سكني أو جوال', datacenter: 'مر
 export const EVENT_AR = { cta_click: 'نقر زر الدعوة', pricing_view: 'عرض الأسعار', signup_start: 'بدء التسجيل', signup_done: 'إتمام التسجيل', contact: 'تواصل' };
 export const DWELL_AR = { lt2s: 'أقل من ثانيتين', '2-10s': '2 إلى 10 ثوانٍ', '10-30s': '10 إلى 30 ثانية', '30s-2m': '30 ثانية إلى دقيقتين', '2-10m': '2 إلى 10 دقائق', gt10m: 'أكثر من 10 دقائق' };
 export const DWELL_ORDER = ['lt2s', '2-10s', '10-30s', '30s-2m', '2-10m', 'gt10m'];
-export const REASON_AR = { ua_empty: 'بلا User-Agent', ua_headless: 'متصفح بلا واجهة', ua_automation: 'أداة آلية', webdriver: 'متصفح مُدار آليًا', no_languages: 'بلا لغات متصفح', ua_hints_mismatch: 'هوية متصفح متناقضة', no_origin: 'طلب من خارج المتصفح', datacenter: 'شبكة مركز بيانات', burst: 'مشاهدات متلاحقة' };
+export const REASON_AR = { ua_empty: 'بلا User-Agent', ua_headless: 'متصفح بلا واجهة', ua_automation: 'أداة آلية', webdriver: 'متصفح مُدار آليًا', no_languages: 'بلا لغات متصفح', ua_hints_mismatch: 'هوية متصفح متناقضة', no_origin: 'طلب من خارج المتصفح', datacenter: 'شبكة مركز بيانات', burst: 'مشاهدات متلاحقة', burst_source: 'مشاهدات متلاحقة من مصدر واحد', ua_bot_spoof: 'اسم بوت معروف من شبكة منزلية (انتحال)' };
 export const REJECT_AR = { bad_origin: 'أصل غير معتمد', rate_limited: 'تجاوز حد المصدر', too_large: 'حمولة كبيرة', bad_json: 'حمولة غير صالحة', bad_site: 'موقع غير معروف', bad_event: 'حدث غير معروف', bad_path: 'مسار غير صالح', bad_visit: 'معرّف زيارة غير صالح', db_error: 'تعذّر الحفظ' };
 export const DIM_AR = { channel: 'القناة', source: 'المصدر', medium: 'الوسيط', campaign: 'الحملة', device: 'الجهاز', browser: 'المتصفح', os: 'النظام', inapp: 'المتصفح المدمج', country: 'الدولة', lang: 'اللغة', net: 'نوع الشبكة' };
 export const FILTER_AR = { class: 'الفئة', min_conf: 'أدنى ثقة', path: 'بادئة المسار', landing: 'صفحة الهبوط', event: 'الحدث', ...DIM_AR };
-export const OTHER_AR = 'أخرى (مدموجة لأقل من 5)';
+export const OTHER_AR = 'أخرى (قيم بأقل من 5 زيارات لكل منها)';
+export const SMALL_AR = 'أقل من 5';
+/** رقم خلية قد يخفيها الخادم (null مع small) لأنها أقل من k */
+export const cellText = (n, small) => (small || n == null ? SMALL_AR : String(Number(n) || 0));
 
 /** تسمية قيمة بعد بحسب بعدها، و«أخرى» للمدموج، والفارغ «غير معروف» */
 export function labelOf(dim, v) {
@@ -199,12 +204,21 @@ export function requestOf(f = {}) {
   }
   return out;
 }
+/** نص المرشحات كاملًا للعنوان الفرعي للتصدير، والفئة الافتراضية مكتوبة صراحة */
+export const filtersText = (f = {}) => {
+  const list = activeFilters(f).map(([, t]) => t);
+  if (!requestOf(f).class) list.unshift(`${FILTER_AR.class}: ${DEFAULT_CLASS_AR}`);
+  return list.join(' · ');
+};
 /** رقائق المرشحات المفعلة: [مفتاح، نص] */
 export const activeFilters = (f = {}) => FILTER_KEYS.filter((k) => requestOf(f)[k]).map((k) => [k, `${FILTER_AR[k]}: ${k === 'class' ? (f.class === 'all' ? 'كل الفئات' : CLASS_AR[f.class]) : k === 'min_conf' ? `${f[k]}%` : labelOf(k, f[k])}`]);
 
-/** نص المقارنة بالفترة السابقة لبطاقة */
+/** هل الفرق صغير لا يُلوَّن نموًا ولا هبوطًا (دون SMALL_N في الطرفين) */
+export const deltaNeutral = (d) => !!d && Math.max(Math.abs(d.cur), Math.abs(d.prev)) < SMALL_N;
+/** نص المقارنة بالفترة السابقة لبطاقة. الصغير بلا نسبة: الانتقال من 1 إلى 2 ليس «+100%» */
 export function deltaText(d) {
   if (!d || (!d.cur && !d.prev)) return 'لا بيانات للمقارنة';
+  if (d.diff && deltaNeutral(d)) return `${d.diff > 0 ? '+' : '−'}${Math.abs(d.diff)} عن الفترة السابقة (عدد صغير)`;
   if (!d.diff) return 'مثل الفترة السابقة';
   return `${d.diff > 0 ? '+' : '−'}${Math.abs(d.diff)}${d.pct == null ? '' : ` (${Math.abs(d.pct)}%)`} عن الفترة السابقة`;
 }
@@ -215,9 +229,11 @@ export const engageRate = (t = {}) => (Number(t.engage_known) > 0 ? Math.round((
  * التصدير بالزر الموحد (Excel)، فاللوحة لا تعرف صيغة تصدير أخرى (exports.test.js) */
 export function reportRows(d) {
   const rows = [];
-  const add = (section, dim, label, visits, views = '') => rows.push({ section, dim, label: String(label ?? ''), visits: Number(visits || 0), views: views === '' ? '' : Number(views || 0) });
+  const num = (v) => (v == null ? SMALL_AR : Number(v || 0));
+  const add = (section, dim, label, visits, views = '') => rows.push({ section, dim, label: String(label ?? ''), visits: num(visits), views: views === '' ? '' : num(views) });
   const t = d?.totals || {};
   add('الإجمالي', '', 'الزيارات والمشاهدات', t.visits, t.views);
+  if (d?.prev) add('الفترة السابقة', '', 'الزيارات والمشاهدات', d.prev.visits, d.prev.views);
   for (const x of d?.daily || []) add('يوميًا', 'اليوم', String(x.day).slice(0, 10), x.visits, x.views);
   for (const [dim, list] of Object.entries(d?.dims || {})) for (const x of list) add('الجمهور والاكتساب', DIM_AR[dim] || dim, labelOf(dim, x.label), x.visits);
   for (const p of d?.pages || []) add('الصفحات', p.label === OTHER ? '' : siteName(p.site), p.label === OTHER ? OTHER_AR : p.path, p.visits, p.views);

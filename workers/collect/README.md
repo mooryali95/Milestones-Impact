@@ -6,22 +6,34 @@
 ## ما يُخزن وما لا يُخزن
 - لا يُخزن عنوان IP ولا User-Agent ولا ASN ولا اسم الشبكة ولا المدينة. تُقرأ لحظة الطلب ويُشتق منها وحده:
   المتصفح وإصداره الرئيسي، والنظام، ونوع الجهاز، والمتصفح المدمج، والدولة (رمز من حرفين)، ونوع الشبكة (سكني أو مركز بيانات)،
-  والفئة (`human` · `verified_bot` · `ai_agent` · `suspected_bot`) بثقة وأسباب و`rule_version` (`classify.js`).
-- الزائر الفريد يوميًا `visitor_day`: `sha256(ملح اليوم|ip|ua|موقع)` مقتطعًا إلى 16 حرفًا. الملح عشوائي لكل يوم بتوقيت الرياض،
-  تولّده `analytics_salt()` في القاعدة وتتلف ما سبقه، فلا ربط عبر الأيام.
+  والفئة (`human` · `verified_bot` متحقق من Cloudflare · `declared_bot` اسم معلن غير متحقق · `ai_agent` · `suspected_bot`) بثقة وأسباب و`rule_version` (`classify.js`).
+- الزائر الفريد يوميًا `visitor_day`: `sha256(ملح اليوم|ip|ua|موقع)` مقتطعًا إلى 16 حرفًا. الملح عشوائي لكل يوم بتوقيت الرياض.
+  الموصى به: ربط KV `SALTS` فيولّده العامل ويحفظه بانتهاء 26 ساعة، فلا يدخل Postgres ولا نسخه الاحتياطية (PITR).
+  بلا الربط تولّده `analytics_salt()` في القاعدة وتتلف ما سبقه، ومهمة 00:01 الرياض تتلفه أيضًا؛ وحينها يبقى ملح اليوم في
+  النسخ الاحتياطية مدة احتفاظها، فمن يملك نسخة وقائمة UA شائعة قد يجرب عناوين IPv4 على `visitor_day`. لذلك KV أولى.
+- مفتاح حد المعدل بصمة مملحة (ملح اليوم أو السر `RATE_PEPPER`) لا تجزئة IP عارية، فلا تُعكس بتجربة كل العناوين.
+- المُحيل يُحفظ أصلًا ومسارًا وحدهما، ويقطع العامل الاستعلام ولو أرسله الطلب.
+- ما يُحتفظ به بلا حد (`analytics_rollup`) مجمّع وحده بلا visit_id ولا visitor_day.
 - لا كوكي. `visit_id` في sessionStorage بعمر التبويب كما كان.
 - المرفوض (أصل غير معتمد، تجاوز الحد، حمولة خاطئة) يُعدّ صفًّا مجمعًا لكل (دقيقة، سبب، موقع) في `analytics_rejections` بلا هوية.
 
 ## الحدود المعلنة
 - فحص `Origin` يمنع مواقع أخرى من الإرسال عبر المتصفح فقط، ولا يمنع curl من التزوير؛ غياب `Origin` سبب تصنيف (`no_origin`).
 - وكيل يشغّل متصفحًا حقيقيًا أو بوت متقن لا يُكشف بيقين. لا botScore على الخطة المجانية.
+- الاسم المعلن (Googlebot ونحوه) لا يكفي: `verified_bot` حين تتحقق Cloudflare وحدها (`cf.verifiedBotCategory`)، والاسم من شبكة سكنية انتحال (`ua_bot_spoof`).
+- مركز البيانات منفردًا لا يقلب البشري (VPN وiCloud Private Relay)؛ يصير مشتبهًا مع إشارة ثانية.
+- تزوير مشاهدات بتدوير visit_id من مصدر واحد يُعلَّم `burst_source` بعد 20 مشاهدة في الدقيقة، ولا يُرفض قبل 300.
+- مع KV قد يولّد عاملان ملحين مختلفين في أول دقيقة من اليوم (اتساق KV النهائي)، فيُعدّ زائر مرتين في أسوأ الحالات.
 - عدّاد المرفوض في ذاكرة العامل يُرسل كل 10 ثوانٍ، فقد يضيع جزء منه إن أُخلي العامل قبل الإرسال.
 
 ## النشر (مرة واحدة، بعد تطبيق ترحيل 20261130100000)
-1. `cd workers/collect && npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY` (مفتاح service_role من Supabase).
+1. `cd workers/collect && npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY` (مفتاح service_role من Supabase)،
+   و`npx wrangler secret put RATE_PEPPER` (سلسلة عشوائية طويلة)، و`npx wrangler kv namespace create SALTS` ثم ضع المعرّف في `wrangler.toml`.
 2. تأكد من مضيفات `routes` و`ALLOWED_ORIGINS` في `wrangler.toml` (مضيف مصفوفة التأثير خاصة)، ثم `npx wrangler deploy`
    أو شغّل سير `deploy-collect.yml`. الرمز `CLOUDFLARE_API_TOKEN` يحتاج Workers Scripts:Edit وWorkers Routes:Edit على المنطقة.
-3. التحقق: `curl https://sunkvalue.com/_mi/c/health` يرد `{"ok":true}`.
+3. التحقق: `curl https://sunkvalue.com/_mi/c/health` (أو `GET /_mi/c`) يرد `{"ok":true}`. المسارات `/_mi/c*` فيمر الفرعي بالعامل.
+   **لا تفعّل Workers Logs ولا Logpush ولا observability لهذا العامل ولا لطلبات المنطقة على `/_mi/c*`:** سجلات الطلبات تحمل
+   `cf-connecting-ip`، وتفعيلها يخالف «لا يُخزن أبدًا».
 4. فعّل الإرسال: `collect: '/_mi/c'` في `shared/js/analytics.js` ثم `python3 shared/build-css.py` وأعد بناء `leaders/`.
    قبل ذلك يبقى السكربت على المسار القديم (إدراج anon المباشر). وإن رد الجامع بغير 2xx أو 429 يرجع السكربت إلى المسار القديم.
 5. بعد أسبوع من التفعيل (انتهاء النسخ المخزنة من السكربت): ترحيل لاحق منفصل يسحب إدراج anon من `page_views`

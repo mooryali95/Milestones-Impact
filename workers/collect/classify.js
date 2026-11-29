@@ -6,9 +6,9 @@
 // القوائم مصدر واحد هنا بتاريخ مراجعة؛ تغييرها يرفع RULE_VERSION فيُعرف ما صُنّف بأي قواعد. المراجعة شهرية.
 // الحد المعلن: وكيل يشغّل متصفحًا حقيقيًا أو بوت متقن يقلّد الإنسان لا يُكشف بيقين، فالفئة تقدير معلن الثقة.
 
-export const RULE_VERSION = '2026-11-29.1';
+export const RULE_VERSION = '2026-11-29.2';
 
-// وكلاء الذكاء الاصطناعي المعلنون: [نمط، الاسم، النوع] — training تدريب، search فهرسة للبحث والإجابة، user وكيل نيابة عن مستخدم
+// وكلاء الذكاء الاصطناعي المعلنون (Google-Extended وApplebot-Extended رمزا robots.txt لا يظهران في UA، فليسا هنا): [نمط، الاسم، النوع] — training تدريب، search فهرسة للبحث والإجابة، user وكيل نيابة عن مستخدم
 export const AI_AGENTS = Object.freeze([
   [/GPTBot/i, 'GPTBot', 'training'],
   [/ChatGPT-User/i, 'ChatGPT-User', 'user'],
@@ -19,11 +19,9 @@ export const AI_AGENTS = Object.freeze([
   [/anthropic-ai/i, 'anthropic-ai', 'training'],
   [/PerplexityBot/i, 'PerplexityBot', 'search'],
   [/Perplexity-User/i, 'Perplexity-User', 'user'],
-  [/Google-Extended/i, 'Google-Extended', 'training'],
   [/Google-CloudVertexBot/i, 'Google-CloudVertexBot', 'user'],
   [/CCBot/i, 'CCBot', 'training'],
   [/Bytespider/i, 'Bytespider', 'training'],
-  [/Applebot-Extended/i, 'Applebot-Extended', 'training'],
   [/meta-externalagent/i, 'meta-externalagent', 'training'],
   [/meta-externalfetcher/i, 'meta-externalfetcher', 'user'],
   [/MistralAI-User/i, 'MistralAI-User', 'user'],
@@ -58,8 +56,10 @@ export const KNOWN_BOTS = Object.freeze([
   [/Lighthouse|Chrome-Lighthouse|PageSpeed/i, 'Lighthouse'],
 ]);
 
-// أدوات آلية عامة: suspected_bot لا verified (لا تعلن نفسها بوتًا باسم معروف)
-const AUTOMATION = /HeadlessChrome|PhantomJS|Puppeteer|Playwright|Selenium|python-requests|python-urllib|aiohttp|httpx|curl\/|Wget|Go-http-client|okhttp|axios|node-fetch|undici|libwww-perl|Java\/|Scrapy|HeadlessShell|\bbot\b|crawler|spider|scraper/i;
+// أدوات آلية عامة وبوتات معلنة خارج القائمة: suspected_bot (لا تعلن نفسها باسم معروف، أو اسمها غير متحقق)
+// «bot» ملتصقًا بما قبله (SeznamBot وMauiBot) يُلتقط، ويُستثنى هاتف CUBOT لأنه متصفح حقيقي
+const AUTOMATION = /HeadlessChrome|PhantomJS|Puppeteer|Playwright|Selenium|python-requests|python-urllib|aiohttp|httpx|curl\/|Wget|Go-http-client|okhttp|axios|node-fetch|undici|libwww-perl|Java\/|Scrapy|HeadlessShell|bot\b|bot\/|crawl|spider|scrap|fetcher\b|Barkrowler|preview/i;
+const AUTOMATION_FP = /CUBOT/gi;
 
 // المتصفحات المدمجة في التطبيقات: تفسر جزءًا من «المباشر» لأنها لا ترسل مُحيلًا غالبًا
 const INAPP = [[/WhatsApp/i, 'WhatsApp'], [/Instagram/i, 'Instagram'], [/FBAN|FBAV|FB_IAB/i, 'Facebook'], [/LinkedInApp/i, 'LinkedIn'],
@@ -117,8 +117,10 @@ export function inAppOf(ua) {
 }
 
 // شبكات مراكز البيانات: ASN معروفة لمزودي السحابة والاستضافة. يُقرأ الرقم لحظة الطلب ويُرمى، ويبقى النوع وحده
-const DC_ASN = new Set([16509, 14618, 8075, 8068, 396982, 15169, 19527, 14061, 16276, 24940, 63949, 20473, 45102, 37963, 132203, 31898, 13335, 209242, 9009, 51167, 60781, 12876, 36352, 55286, 46606, 26496, 62240, 202425, 211252, 135377, 4134, 136907]);
-const DC_ORG = /amazon|aws|google cloud|microsoft|azure|digitalocean|ovh|hetzner|linode|akamai|vultr|choopa|alibaba|tencent|oracle|scaleway|contabo|leaseweb|m247|datacamp|hosting|server|cloud|data ?cent/i;
+// لا تُدرج شبكات يخرج منها بشر: Cloudflare 13335 (WARP وجزء من iCloud Private Relay) وAkamai وFastly (Private Relay)،
+// وMicrosoft المؤسسية (مخارج الشركات)، وChina Telecom 4134 (مزود سكني). والإشارة منفردة لا تقلب الفئة (classify)
+const DC_ASN = new Set([16509, 14618, 396982, 15169, 19527, 14061, 16276, 24940, 63949, 20473, 45102, 37963, 132203, 31898, 9009, 51167, 60781, 12876, 36352, 55286, 46606, 26496, 62240, 202425, 211252, 135377, 136907]);
+const DC_ORG = /amazon|aws|google cloud|azure|digitalocean|ovh|hetzner|linode|vultr|choopa|alibaba|tencent cloud|oracle cloud|scaleway|contabo|leaseweb|m247|datacamp|hosting|data ?cent/i;
 /** residential · datacenter · unknown من request.cf (asn وasOrganization)، ولا يخرج الرقم ولا الاسم من هنا */
 export function netType(cf = {}) {
   const asn = Number(cf?.asn) || 0;
@@ -128,34 +130,43 @@ export function netType(cf = {}) {
 }
 
 /**
- * الفئة بثقة وأسباب. طبقات متتالية، والأعلى ثقة يحسم:
- * 1 بوت معلن (90) · 2 وكيل AI معلن (90) · 3 أداة آلية أو webdriver أو UA فارغ أو غير متسق (60-80)
- * 4 مركز بيانات (55) · 5 سلوك (معدل الزيارة) (45) · 6 لا إشارة سلبية: human (80 مع تفاعل سابق، 60 بدونه)
- * زائر قادم من مساعد ذكاء اصطناعي بشري، وقناته «مساعدات الذكاء الاصطناعي»، لا وكيل.
+ * الفئة بثقة وأسباب. طبقات متتالية:
+ * 1 وكيل AI معلن (ai_agent) · 2 بوت باسم معروف: verified_bot حين تتحقق منه Cloudflare (cf.verifiedBotCategory أو
+ *   cf.botManagement.verifiedBot)، وإلا declared_bot (اسم معلن غير متحقق). الاسم المعلن من شبكة سكنية انتحال: suspected_bot (ua_bot_spoof)
+ * 3 أداة آلية أو webdriver أو UA فارغ أو غير متسق (60-80) · 4 سلوك (معدل الزيارة أو المصدر) (45-55)
+ * 5 مركز بيانات: 35 منفردًا (لا يقلب البشري: VPN وPrivate Relay)، و55 مع إشارة أخرى
+ * 6 لا إشارة سلبية: human (80 مع تفاعل، 60 بدونه). زائر قادم من مساعد ذكاء اصطناعي بشري، وقناته «مساعدات الذكاء الاصطناعي».
  */
-export function classify({ ua = '', webdriver = false, noLanguages = false, net = 'unknown', chUa = '', engaged = false, burst = false, noOrigin = false } = {}) {
+export function classify({ ua = '', webdriver = false, noLanguages = false, net = 'unknown', chUa = '', engaged = false, burst = false, burstSource = false, noOrigin = false, cfVerified = false } = {}) {
   const s = String(ua || '');
   const reasons = [];
+  const spoof = (name, kind) => ({ traffic_class: 'suspected_bot', bot_name: name, ai_kind: kind, confidence: 70, reasons: ['ua_bot_spoof'] });
   for (const [re, name, kind] of AI_AGENTS) {
-    if (re.test(s)) return { traffic_class: 'ai_agent', bot_name: name, ai_kind: kind, confidence: 90, reasons: ['ua_ai_list'] };
+    if (!re.test(s)) continue;
+    if (net === 'residential' && !cfVerified) return spoof(name, kind);
+    return { traffic_class: 'ai_agent', bot_name: name, ai_kind: kind, confidence: cfVerified ? 95 : 85, reasons: [cfVerified ? 'cf_verified' : 'ua_ai_list'] };
   }
   for (const [re, name] of KNOWN_BOTS) {
-    if (re.test(s)) return { traffic_class: 'verified_bot', bot_name: name, ai_kind: null, confidence: 90, reasons: ['ua_bot_list'] };
+    if (!re.test(s)) continue;
+    if (cfVerified) return { traffic_class: 'verified_bot', bot_name: name, ai_kind: null, confidence: 95, reasons: ['cf_verified'] };
+    if (net === 'residential' && name !== 'WhatsApp' && name !== 'monitor' && name !== 'Lighthouse') return spoof(name, null);
+    return { traffic_class: 'declared_bot', bot_name: name, ai_kind: null, confidence: 75, reasons: ['ua_bot_list'] };
   }
   let conf = 0;
   if (!s.trim()) { reasons.push('ua_empty'); conf = Math.max(conf, 80); }
   if (/HeadlessChrome|HeadlessShell|PhantomJS|Puppeteer|Playwright|Selenium/i.test(s)) { reasons.push('ua_headless'); conf = Math.max(conf, 80); }
-  else if (s && AUTOMATION.test(s)) { reasons.push('ua_automation'); conf = Math.max(conf, 75); }
+  else if (s && AUTOMATION.test(s.replace(AUTOMATION_FP, ''))) { reasons.push('ua_automation'); conf = Math.max(conf, 75); }
   if (webdriver) { reasons.push('webdriver'); conf = Math.max(conf, 80); }
   if (noLanguages) { reasons.push('no_languages'); conf = Math.max(conf, 60); }
   // Client Hints تقول Chromium وUA لا يقوله (أو العكس على متصفح يرسلها دائمًا): تزوير UA على الأغلب
   if (chUa && /Chromium|Google Chrome/.test(chUa) && s && !/Chrome|CriOS|Edg|OPR|SamsungBrowser/.test(s)) { reasons.push('ua_hints_mismatch'); conf = Math.max(conf, 65); }
   // المتصفح يرسل Origin مع كل POST؛ غيابه طلب من خارج المتصفح (curl ونحوه)
   if (noOrigin) { reasons.push('no_origin'); conf = Math.max(conf, 70); }
-  if (net === 'datacenter') { reasons.push('datacenter'); conf = Math.max(conf, engaged ? 40 : 55); }
   if (burst) { reasons.push('burst'); conf = Math.max(conf, 45); }
+  if (burstSource) { reasons.push('burst_source'); conf = Math.max(conf, 50); }
+  if (net === 'datacenter') { reasons.push('datacenter'); conf = conf > 0 ? Math.max(conf, 55) : 35; }
   if (conf >= 45) return { traffic_class: 'suspected_bot', bot_name: null, ai_kind: null, confidence: conf, reasons };
-  return { traffic_class: 'human', bot_name: null, ai_kind: null, confidence: engaged ? 80 : 60, reasons: reasons.length ? reasons : ['no_signal'] };
+  return { traffic_class: 'human', bot_name: null, ai_kind: null, confidence: (engaged ? 80 : 60) - (reasons.length ? 15 : 0), reasons: reasons.length ? reasons : ['no_signal'] };
 }
 
 // ── UTM ومعرّفات النقر: أحرف صغيرة بحد 100، ومعرّف النقر علم وجود بلا قيمته ──
@@ -197,8 +208,11 @@ export function validate(p) {
   if (!path.startsWith('/') || path.length > 512) return { reason: 'bad_path' };
   const visit = String(p.visit_id || '');
   if (!/^[A-Za-z0-9-]{8,64}$/.test(visit)) return { reason: 'bad_visit' };
-  let referrer = p.referrer == null ? null : String(p.referrer);
-  if (referrer && (referrer.length > 512 || !/^https?:\/\//.test(referrer))) referrer = null;
+  // المُحيل أصلًا ومسارًا وحدهما، فلا يُخزن رمز أو بريد في استعلامه ولو أرسله طلب مزوّر أو نسخة قديمة من السكربت
+  let referrer = null;
+  if (p.referrer != null && String(p.referrer).length <= 2048) {
+    try { const u = new URL(String(p.referrer)); if (/^https?:$/.test(u.protocol)) referrer = `${u.origin}${u.pathname}`.slice(0, 512); } catch { referrer = null; }
+  }
   const lang = p.lang == null ? null : clip(p.lang, 35).replace(/[^A-Za-z0-9-]/g, '') || null;
   return {
     ok: {
@@ -216,17 +230,20 @@ export function validate(p) {
  * الصف المكتوب في page_views: المشتقات وحدها. لا ua ولا ip ولا asn ولا asOrganization، ولا مدينة ولا منطقة.
  * visitor_day تجزئة يومية مملحة مقتطعة تُحسب خارجها (dailyVisitor) وتُمرَّر هنا.
  */
-export function buildRow(v, { ua = '', cf = {}, headers = {}, visitorDay = null, burst = false, noOrigin = false } = {}) {
+/** هل تحققت Cloudflare من البوت (حقل الخطة المجانية verifiedBotCategory، أو Bot Management إن توفر) */
+export const cfVerifiedBot = (cf = {}) => !!(cf?.botManagement?.verifiedBot || String(cf?.verifiedBotCategory || '').trim());
+
+export function buildRow(v, { ua = '', cf = {}, headers = {}, visitorDay = null, burst = false, burstSource = false, noOrigin = false } = {}) {
   const net = netType(cf);
   const engaged = v.event === 'engage' && v.interacted && v.dwell_ms >= 10_000;
-  const c = classify({ ua, webdriver: v.webdriver, noLanguages: v.noLanguages, net, chUa: headers['sec-ch-ua'] || '', engaged, burst, noOrigin });
+  const c = classify({ ua, webdriver: v.webdriver, noLanguages: v.noLanguages, net, chUa: headers['sec-ch-ua'] || '', engaged, burst, burstSource, noOrigin, cfVerified: cfVerifiedBot(cf) });
   const dc = deviceClass(ua, headers['sec-ch-ua-mobile'], v.vw);
   const b = parseBrowser(ua);
   const country = /^[A-Z]{2}$/.test(String(cf?.country || '')) && cf.country !== 'T1' ? cf.country : null;
   return {
     site: v.site, path: v.path, title: v.title, referrer: v.referrer, visit_id: v.visit_id, lang: v.lang,
     event: v.event, source: 'edge', visitor_day: visitorDay,
-    device: dc === 'tv' ? 'desktop' : dc, device_class: c.traffic_class === 'verified_bot' || c.traffic_class === 'ai_agent' ? 'bot' : dc,
+    device: dc === 'tv' ? 'desktop' : dc, device_class: ['verified_bot', 'declared_bot', 'ai_agent'].includes(c.traffic_class) ? 'bot' : dc,
     browser: b.browser, browser_major: b.browser_major, os: parseOs(ua, headers['sec-ch-ua-platform']), inapp: inAppOf(ua),
     country, net_type: net,
     traffic_class: c.traffic_class, ai_kind: c.ai_kind, bot_name: c.bot_name, confidence: c.confidence, reasons: c.reasons, rule_version: RULE_VERSION,
@@ -247,7 +264,10 @@ export async function dailyVisitor(salt, ip, ua, site) {
 /** يوم الرياض (UTC+3 بلا توقيت صيفي) لحظة t */
 export const riyadhDay = (t = Date.now()) => new Date(t + 3 * 3600e3).toISOString().slice(0, 10);
 
-/** مفتاح حد المعدل لكل مصدر: بصمة لحظية من العنوان بلا تخزين (Workers Rate Limiting يعدّ في الذاكرة على الحافة) */
-export async function rateKey(ip) {
-  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`rl|${ip || ''}`))).slice(0, 24);
+/**
+ * مفتاح حد المعدل لكل مصدر: بصمة لحظية مملحة من العنوان بلا تخزين (Workers Rate Limiting يعدّ في الذاكرة على الحافة).
+ * الملح ملح اليوم أو سر العامل، فلا يُعكس المفتاح بتجربة كل عناوين IPv4 كما تُعكس تجزئة بلا ملح.
+ */
+export async function rateKey(ip, salt = '') {
+  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`rl|${salt}|${ip || ''}`))).slice(0, 24);
 }

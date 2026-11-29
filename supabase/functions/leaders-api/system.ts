@@ -164,7 +164,7 @@ export async function visits(b: Record<string, any> = {}) {
   const q = visitFilters(b);
   const [cur, prev] = await Promise.all([
     publicDb.rpc('analytics_report', { p_from: q.from, p_to: q.to, p_f: q.filters, p_totals_only: false }),
-    publicDb.rpc('analytics_report', { p_from: q.prevFrom, p_to: q.from, p_f: q.filters, p_totals_only: true }),
+    publicDb.rpc('analytics_report', { p_from: q.prevFrom, p_to: q.prevTo, p_f: q.filters, p_totals_only: true }),
   ]);
   if (!cur.error) return shapeReport(cur.data || {}, prev.error ? {} : (prev.data || {}), { days: q.days, from: q.from, to: q.to, filters: q.filters, site: q.filters.site || null, v: 2 });
   if (!/analytics_report|function .* does not exist|PGRST202/i.test(`${cur.error.message} ${(cur.error as any).code || ''}`)) {

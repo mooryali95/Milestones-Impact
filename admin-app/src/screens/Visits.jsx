@@ -15,7 +15,7 @@ import { Empty, LoadError } from '../ui.jsx';
 import ExportButton from '../ExportButton.jsx';
 import {
   AI_KIND_AR, CLASS_AR, CLASS_OPTIONS, DIM_AR, DIRECT, DWELL_ORDER, OTHER, OTHER_AR, SITES, URL_KEYS, UTM_PRESETS, VISIT_DAYS, VISIT_TABS,
-  activeFilters, daysLabel, delta, deltaText, engageRate, fillDays, filterable, labelOf, mergePages, mergeRefs, pct, pickDays, pickSite, pickTab,
+  DEFAULT_CLASS_AR, SMALL_AR, activeFilters, cellText, daysLabel, delta, deltaNeutral, deltaText, engageRate, filtersText, fillDays, filterable, labelOf, mergePages, mergeRefs, pct, pickDays, pickSite, pickTab,
   rangeLabel, REPORT_COLS, reportRows, requestOf, siteName, utmUrl,
 } from '../visits.js';
 
@@ -24,7 +24,7 @@ const sum = (rows, k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
 const TOP = 10;
 export const TREND_HREF = '#/leaders/overview?trend=1';
 export const VISITS_SLOGAN = 'بلا تخزين عنوان IP ولا كوكي. الأرقام زيارات لا أشخاص، والتصنيف تقديري بمستوى ثقة';
-export const LIMITS_LINE = 'حدود التصنيف: لا botScore على خطتنا، والوكيل الذي يشغّل متصفحًا حقيقيًا لا يُكشف بيقين، وفحص المصدر لا يمنع التزوير من خارج المتصفح.';
+export const LIMITS_LINE = 'التصنيف تقديري: بعض البرامج الآلية التي تحاكي متصفحًا حقيقيًا قد تُحسب بشرية، والبوت «المتحقق منه» ما أكدته Cloudflare وحده.';
 
 export default function Visits() {
   const [f, set, clear] = useFilters(URL_KEYS, {}, { scope: 'visits' });
@@ -45,7 +45,8 @@ export default function Visits() {
   }, [key, tick]); // eslint-disable-line
   const v2 = d?.success && d.v === 2;
   const pickF = useCallback((k, v) => set({ [k]: v }), [set]);
-  const chips = activeFilters(f).filter(([k]) => !(k === 'class' && f.class === ''));
+  // تبويب البوتات يعرض كل الفئات، فرقيقة الفئة لا تظهر فيه كأنها مطبقة
+  const chips = activeFilters(f).filter(([k]) => !(k === 'class' && (f.class === '' || tab === 'bots')));
 
   return (
     <div className="dash-body">
@@ -65,7 +66,7 @@ export default function Visits() {
                 {CLASS_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
             )}
-            {v2 && <ExportButton scope="visits" className="btn-sm ghost" meta={{ kind: 'VIS', title: 'زيارات الموقع', subtitle: `${rangeLabel(days, site)} · تجميعي بلا معرّفات`, sheet: 'الزيارات', file: 'Visits' }}
+            {v2 && <ExportButton scope="visits" className="btn-sm ghost" meta={{ kind: 'VIS', title: 'زيارات الموقع', subtitle: `${rangeLabel(days, site)} · ${filtersText(f)} · تجميعي بلا معرّفات، والخلايا الأقل من 5 مخفية`, sheet: 'الزيارات', file: 'Visits' }}
               columns={REPORT_COLS} all={reportRows(d)} noun="صف" />}
           </div>
         </div>
@@ -110,38 +111,50 @@ function Tabs({ tab, set }) {
 function Panel({ tab, d, f, pick, site }) {
   if (tab === 'acquisition') return <Acquisition d={d} pick={pick} />;
   if (tab === 'content') return <Content d={d} pick={pick} site={site} />;
-  if (tab === 'audience') return <Audience d={d} pick={pick} />;
+  if (tab === 'audience') return <Audience d={d} f={f} pick={pick} />;
   if (tab === 'bots') return <Bots d={d} pick={pick} />;
   if (tab === 'security') return <Security d={d} />;
   return <Overview d={d} f={f} pick={pick} />;
 }
 
-function Stat({ label, value, cur, prev, sub }) {
-  const dl = cur == null ? null : delta(cur, prev);
+// small: الخادم أخفى الرقم لأنه أقل من 5 (عتبة k)، فلا رقم ولا مقارنة
+function Stat({ label, value, cur, prev, sub, small = false, text }) {
+  const dl = cur == null || prev == null || small ? null : delta(cur, prev);
+  const tone = dl && dl.diff && !deltaNeutral(dl) ? (dl.diff > 0 ? ' vs-up' : ' vs-down') : '';
   return (
     <div className="stat-card">
       <div className="stat-label">{label}</div>
-      <div className="stat-value tnum">{value}</div>
-      <div className={`stat-sub${dl && dl.diff ? (dl.diff > 0 ? ' vs-up' : ' vs-down') : ''}`}>{dl ? deltaText(dl) : sub}</div>
+      <div className="stat-value tnum">{small ? SMALL_AR : value}</div>
+      <div className={`stat-sub${tone}`}>{small ? 'عدد صغير لا يُعرض' : dl ? (text ? text(dl) : deltaText(dl)) : sub}</div>
     </div>
   );
 }
+const ratio = (a, b) => (Number(b) > 0 ? Number(a || 0) / Number(b) : null);
 
 function Overview({ d, f, pick }) {
-  const daily = fillDays(d.daily, d.days);
+  // المدى days يومًا آخرها اليوم الجاري (visitFilters)، وfillDays تعد من 0 إلى n فتُعطى days - 1
+  const daily = fillDays(d.daily, Math.max(0, (d.days || 30) - 1));
   const t = d.totals || {}, p = d.prev || {};
+  const small = !!t.small, pSmall = !!p.small;
   const visits = Number(t.visits || 0), views = Number(t.views || 0);
-  const er = engageRate(t);
+  const er = engageRate(t), per = engageRate(p);
+  const depth = ratio(views, visits), pDepth = ratio(p.views, p.visits);
+  const cls = f.class === 'all' ? 'كل الفئات' : f.class ? CLASS_AR[f.class] : DEFAULT_CLASS_AR;
   const classTotal = sum(d.classes || [], 'visits');
   const unknownOnly = !visits && (d.classes || []).some((c) => c.label === 'unknown' && c.visits > 0) && !f.class;
   return (
     <>
       <div className="stats-grid vs-stats">
-        <Stat label="الزيارات" value={visits} cur={visits} prev={p.visits} />
-        <Stat label="مشاهدات الصفحات" value={views} cur={views} prev={p.views} />
-        <Stat label="صفحات لكل زيارة" value={visits ? (views / visits).toFixed(1) : '0'} sub="عمق التصفح" />
-        <Stat label="زوار فريدون يوميًا" value={Number(t.visitors || 0)} cur={Number(t.visitors || 0)} prev={p.visitors} />
-        <Stat label="معدل التفاعل" value={er == null ? '—' : `${er}%`} sub="من الزيارات التي وصل حدث خروجها" />
+        <Stat label={`الزيارات (${cls})`} value={visits} cur={visits} prev={pSmall ? null : p.visits} small={small} />
+        <Stat label="مشاهدات الصفحات" value={views} cur={views} prev={pSmall ? null : p.views} small={small} />
+        <Stat label="صفحات لكل زيارة" value={depth == null ? '0' : depth.toFixed(1)} small={small} sub="عمق التصفح"
+          cur={depth == null || pDepth == null || pSmall ? null : Math.round(depth * 10)} prev={pDepth == null ? null : Math.round(pDepth * 10)}
+          text={(x) => (x.diff ? `${x.diff > 0 ? '+' : '−'}${(Math.abs(x.diff) / 10).toFixed(1)} عن الفترة السابقة` : 'مثل الفترة السابقة')} />
+        <Stat label="زوار فريدون يوميًا" value={Number(t.visitors || 0)} cur={Number(t.visitors || 0)} prev={pSmall ? null : p.visitors} small={small}
+          sub={d.edge_since ? 'منذ تفعيل الجامع وحده' : 'تبدأ مع تفعيل الجامع'} />
+        <Stat label="معدل التفاعل" value={er == null ? '—' : `${er}%`} small={small} sub="من الزيارات التي وصل حدث خروجها"
+          cur={er == null || per == null || pSmall ? null : er} prev={per}
+          text={(x) => (x.diff ? `${x.diff > 0 ? '+' : '−'}${Math.abs(x.diff)} نقطة عن الفترة السابقة` : 'مثل الفترة السابقة')} />
       </div>
       {unknownOnly && (
         <p className="la-muted vs-note">لا زيارات بشرية مصنفة في هذه المدة؛ ما قبل تفعيل الجامع غير مصنف. <button type="button" className="la-link" onClick={() => pick('class', 'unknown')}>اعرض غير المصنف</button></p>
@@ -149,16 +162,18 @@ function Overview({ d, f, pick }) {
       <section className="la-card vs-chart-card">
         <h3>الزيارات يومًا بيوم</h3>
         {daily.some((x) => x.visits) ? <DailyChart daily={daily} /> : <Empty compact title="لا زيارات في هذه المدة" hint="جرّب مدة أطول أو مرشحات أقل." />}
-        {d.edge_since && <p className="la-muted vs-note">التصنيف يبدأ من {dateOnly(String(d.edge_since).slice(0, 10))}؛ ما قبله «غير مصنف».</p>}
+        {d.edge_since ? <p className="la-muted vs-note">التصنيف والزوار الفريدون يبدآن من {dateOnly(String(d.edge_since).slice(0, 10))}؛ ما قبله «غير مصنف» ومعدود في الافتراضي.</p>
+          : <p className="la-muted vs-note">لم يُفعَّل الجامع بعد: الزيارات كلها «غير مصنفة» ومعدودة في الافتراضي.</p>}
+        <p className="la-muted vs-note">المقارنة بالمدة نفسها من الفترة السابقة حتى الساعة نفسها، والأيام الأقل من 5 زيارات تظهر صفرًا.</p>
       </section>
       <div className="la-grid2">
         <section className="la-card">
           <h3>من الزائر</h3>
           <p className="la-muted vs-note">كل الفئات للموقع والمدة، بلا مرشحات الجمهور</p>
-          <DimRows dim="class" rows={(d.classes || []).map((c) => ({ label: c.label, visits: c.visits, extra: c.avg_conf != null && c.label !== 'unknown' ? `ثقة ${c.avg_conf}%` : '' }))} total={classTotal} pick={(v) => pick('class', v)} />
+          <DimRows dim="class" rows={(d.classes || []).map((c) => ({ label: c.label, visits: c.visits, small: c.small, extra: c.avg_conf != null && c.label !== 'unknown' ? `ثقة ${c.avg_conf}%` : '' }))} total={classTotal} pick={(v) => pick('class', v)} />
         </section>
         <section className="la-card">
-          <DimList title="القنوات" dim="channel" rows={d.dims?.channel} pick={pick} />
+          <DimList title="القنوات" dim="channel" rows={d.dims?.channel} pick={pick} total={visits} />
         </section>
       </div>
       <p className="la-muted vs-limits">{LIMITS_LINE}</p>
@@ -167,15 +182,16 @@ function Overview({ d, f, pick }) {
 }
 
 function Acquisition({ d, pick }) {
+  const total = Number(d.totals?.visits || 0);
   return (
     <>
       <div className="la-grid2">
-        <section className="la-card"><DimList title="القنوات" dim="channel" rows={d.dims?.channel} pick={pick} /></section>
-        <section className="la-card"><DimList title="المصادر" dim="source" rows={d.dims?.source} pick={pick} ltr /></section>
-        <section className="la-card"><DimList title="الحملات" dim="campaign" rows={d.dims?.campaign} pick={pick} ltr empty="لا حملات موسومة في هذه المدة" /></section>
-        <section className="la-card"><DimList title="الوسيط" dim="medium" rows={d.dims?.medium} pick={pick} ltr empty="لا وسيط موسوم في هذه المدة" /></section>
+        <section className="la-card"><DimList title="القنوات" dim="channel" rows={d.dims?.channel} pick={pick} total={total} /></section>
+        <section className="la-card"><DimList title="المصادر" dim="source" rows={d.dims?.source} pick={pick} total={total} ltr /></section>
+        <section className="la-card"><DimList title="الحملات" dim="campaign" rows={d.dims?.campaign} pick={pick} total={total} ltr empty="لا حملات موسومة في هذه المدة" /></section>
+        <section className="la-card"><DimList title="الوسيط" dim="medium" rows={d.dims?.medium} pick={pick} total={total} ltr empty="لا وسيط موسوم في هذه المدة" /></section>
       </div>
-      <section className="la-card"><Landing rows={d.landing} pick={pick} /></section>
+      <section className="la-card"><Landing rows={d.landing} pick={pick} total={total} /></section>
       <UtmBuilder />
     </>
   );
@@ -185,9 +201,9 @@ function Content({ d, pick, site }) {
   const dwell = DWELL_ORDER.map((k) => (d.dwell || []).find((x) => x.label === k)).filter(Boolean);
   return (
     <>
-      <PagesV2 pages={d.pages || []} site={site} pick={pick} />
+      <PagesV2 pages={d.pages || []} site={site} pick={pick} total={Number(d.totals?.visits || 0)} />
       <div className="la-grid2">
-        <section className="la-card"><Landing rows={d.landing} pick={pick} /></section>
+        <section className="la-card"><Landing rows={d.landing} pick={pick} total={Number(d.totals?.visits || 0)} /></section>
         <section className="la-card">
           <h3>مدة البقاء</h3>
           {!dwell.length ? <p className="la-muted">لا أحداث خروج في هذه المدة.</p> : <DimRows dim="dwell" rows={dwell} total={sum(dwell, 'visits')} />}
@@ -200,11 +216,15 @@ function Content({ d, pick, site }) {
   );
 }
 
-function Audience({ d, pick }) {
+function Audience({ d, f, pick }) {
   const dims = ['device', 'browser', 'os', 'inapp', 'country', 'lang'];
+  const total = Number(d.totals?.visits || 0);
+  // «بوت» قيمة جهاز لا تقع إلا مع فئات البوت، فلا تظهر في جمهور الفئة الافتراضية أو البشرية
+  const human = !f.class || f.class === 'human';
+  const rowsOf = (k) => (k === 'device' && human ? (d.dims?.device || []).filter((x) => x.label !== 'bot') : d.dims?.[k]);
   return (
     <div className="la-grid2">
-      {dims.map((k) => <section key={k} className="la-card"><DimList title={DIM_AR[k]} dim={k} rows={d.dims?.[k]} pick={pick} ltr={k === 'browser' || k === 'os' || k === 'inapp'} empty={k === 'inapp' ? 'لا متصفحات مدمجة في هذه المدة' : undefined} /></section>)}
+      {dims.map((k) => <section key={k} className="la-card"><DimList title={DIM_AR[k]} dim={k} rows={rowsOf(k)} pick={pick} total={k === 'inapp' ? undefined : total} ltr={k === 'browser' || k === 'os' || k === 'inapp'} empty={k === 'inapp' ? 'لا متصفحات مدمجة في هذه المدة' : undefined} /></section>)}
     </div>
   );
 }
@@ -213,7 +233,7 @@ function Bots({ d, pick }) {
   const bots = d.bots || [];
   return (
     <>
-      <p className="la-muted vs-note">للموقع والمدة بلا مرشح الفئة. {LIMITS_LINE}</p>
+      <p className="la-muted vs-note">يعرض كل الفئات للموقع والمدة، بصرف النظر عن مرشح الفئة. {LIMITS_LINE}</p>
       <section className="la-card">
         <h3>البوتات والوكلاء بالاسم</h3>
         {!bots.length ? <Empty compact title="لا بوتات ولا وكلاء مصنفون في هذه المدة" /> : (
@@ -223,7 +243,7 @@ function Bots({ d, pick }) {
               <tr key={`${b.class}-${b.label}-${b.ai_kind}`}>
                 <td>{b.label === OTHER ? OTHER_AR : <bdi dir="ltr">{b.label === b.class ? 'بلا اسم معلن' : b.label}</bdi>}</td>
                 <td>{b.class ? <button type="button" className="la-link" onClick={() => pick('class', b.class)}>{CLASS_AR[b.class]}</button> : ''}</td>
-                <td>{AI_KIND_AR[b.ai_kind] || ''}</td><td className="tnum">{b.visits}</td><td className="tnum">{b.views}</td><td className="tnum">{b.paths ?? ''}</td>
+                <td>{AI_KIND_AR[b.ai_kind] || ''}</td><td className="tnum">{cellText(b.visits, b.small)}</td><td className="tnum">{cellText(b.views, b.small)}</td><td className="tnum">{b.paths ?? ''}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -243,7 +263,7 @@ function Bots({ d, pick }) {
 
 function Security({ d }) {
   const rej = d.rejections || [];
-  const dc = (d.datacenter || []).filter((x) => x.known > 0);
+  const dc = (d.datacenter || []).filter((x) => x.small || x.known > 0);
   const dcAll = sum(dc, 'dc'), known = sum(dc, 'known');
   return (
     <>
@@ -251,15 +271,15 @@ function Security({ d }) {
         <Stat label="طلبات مرفوضة" value={sum(rej, 'n')} sub="عند الجامع، بلا هوية" />
         <Stat label="أعلى دقيقة" value={Math.max(0, ...(d.rejections_daily || []).map((x) => Number(x.peak_minute || 0)))} sub="مرفوض في دقيقة واحدة" />
         <Stat label="من مراكز البيانات" value={known ? `${pct(dcAll, known)}%` : '—'} sub="من الزيارات معروفة الشبكة" />
-        <Stat label="ساعات شاذة" value={(d.anomalies || []).length} sub="فوق الوسيط بأربعة أضعاف الانحراف" />
+        <Stat label="ساعات شاذة" value={(d.anomalies || []).length} sub="زيارات أعلى كثيرًا من المعتاد" />
       </div>
       <div className="la-grid2">
         <section className="la-card"><h3>المرفوض بالسبب</h3>
           {!rej.length ? <p className="la-muted">لا مرفوض في هذه المدة.</p> : <DimRows dim="reject" rows={rej.map((r) => ({ label: r.label, visits: Number(r.n), extra: r.last ? `آخره ${dateOnly(String(r.last).slice(0, 10))}` : '' }))} total={sum(rej, 'n')} />}
         </section>
         <section className="la-card"><h3>الساعات الشاذة</h3>
-          {!(d.anomalies || []).length ? <p className="la-muted">لا ساعات شاذة في هذه المدة مقارنة بخط أساس 28 يومًا.</p> : (
-            <ul className="vs-list" role="list">{d.anomalies.map((a) => <li key={a.hour}><span className="tnum">{riyadhWhen(a.hour)}</span><b className="tnum">{a.visits}</b><bdi className="la-muted tnum">الوسيط {a.median}</bdi></li>)}</ul>
+          {!(d.anomalies || []).length ? <p className="la-muted">لا ساعات بزيارات أعلى كثيرًا من المعتاد في آخر 4 أسابيع.</p> : (
+            <ul className="vs-list" role="list">{d.anomalies.map((a) => <li key={a.hour}><span className="tnum">{riyadhWhen(a.hour)}</span><b className="tnum">{a.visits}</b><bdi className="la-muted tnum">المعتاد {a.median}</bdi></li>)}</ul>
           )}
         </section>
       </div>
@@ -267,7 +287,7 @@ function Security({ d }) {
         {!dc.length ? <p className="la-muted">لا بيانات شبكة في هذه المدة (تبدأ مع الجامع).</p> : (
           <table className="la-table" tabIndex={0} aria-label="مراكز البيانات يومًا بيوم">
             <thead><tr><th scope="col">اليوم</th><th scope="col">من مراكز البيانات</th><th scope="col">النسبة</th></tr></thead>
-            <tbody>{[...dc].reverse().map((x) => <tr key={x.day}><td>{dateOnly(String(x.day).slice(0, 10))}</td><td className="tnum">{x.dc}</td><td className="tnum"><bdi dir="ltr">{pct(x.dc, x.known)}%</bdi></td></tr>)}</tbody>
+            <tbody>{[...dc].reverse().map((x) => <tr key={x.day}><td>{dateOnly(String(x.day).slice(0, 10))}</td><td className="tnum">{cellText(x.dc, x.small)}</td><td className="tnum"><bdi dir="ltr">{x.small ? '—' : `${pct(x.dc, x.known)}%`}</bdi></td></tr>)}</tbody>
           </table>
         )}
       </section>
@@ -287,17 +307,18 @@ function DimRows({ dim, rows, total, pick, ltr = false }) {
         <li key={String(r.label)}>
           {can ? <button type="button" className="la-link vs-pick" aria-label={`رشّح: ${name}`} onClick={() => pick(r.label)}>{text}</button> : text}
           {r.extra ? <span className="la-muted vs-extra">{r.extra}</span> : null}
-          <Share n={r.visits} total={total} />
+          <Share n={r.visits} total={total} small={r.small} />
         </li>
       );
     })}</ul>
   );
 }
 
-function DimList({ title, dim, rows, pick, ltr = false, empty }) {
+// المقام إجمالي الزيارات (total) لا مجموع الصفوف الظاهرة، فلا تبدو قناة 100% وهي جزء؛ وبلا total مجموع الصفوف
+function DimList({ title, dim, rows, pick, ltr = false, empty, total: t0 }) {
   const [all, setAll] = useState(false);
   const list = rows || [];
-  const total = sum(list, 'visits');
+  const total = Number(t0) > 0 ? Number(t0) : sum(list, 'visits');
   const shown = all ? list : list.slice(0, TOP);
   return (
     <>
@@ -312,20 +333,21 @@ function DimList({ title, dim, rows, pick, ltr = false, empty }) {
   );
 }
 
-function Landing({ rows, pick }) {
+function Landing({ rows, pick, total: t0 }) {
   const list = rows || [];
+  const total = Number(t0) > 0 ? Number(t0) : sum(list, 'visits');
   return (
     <>
       <h3>صفحات الهبوط</h3>
       {!list.length ? <p className="la-muted">لا صفحات هبوط في هذه المدة.</p>
-        : <DimRows dim="" rows={list.slice(0, TOP).map((x) => ({ ...x, extra: x.engaged != null && x.label !== OTHER ? `تفاعل ${pct(x.engaged, x.visits)}%` : '' }))} total={sum(list, 'visits')} ltr pick={(v) => pick('landing', v)} />}
+        : <DimRows dim="" rows={list.slice(0, TOP).map((x) => ({ ...x, extra: x.engaged != null && x.label !== OTHER ? `تفاعل ${pct(x.engaged, x.visits)}%` : '' }))} total={total} ltr pick={(v) => pick('landing', v)} />}
     </>
   );
 }
 
-function PagesV2({ pages, site, pick }) {
+function PagesV2({ pages, site, pick, total: t0 }) {
   const [all, setAll] = useState(false);
-  const total = sum(pages, 'visits');
+  const total = Number(t0) > 0 ? Number(t0) : sum(pages, 'visits');
   const list = all ? pages : pages.slice(0, TOP);
   return (
     <section className="la-card">
@@ -337,7 +359,7 @@ function PagesV2({ pages, site, pick }) {
             <tbody>{list.map((p) => (
               <tr key={p.label === OTHER ? OTHER : p.site + p.path}>
                 <td>{p.label === OTHER ? OTHER_AR : <button type="button" className="la-link vs-pick" aria-label={`رشّح بالمسار ${p.path}`} onClick={() => pick('path', p.path)}><bdi dir="ltr">{p.path}</bdi></button>}</td>
-                {!site && <td>{p.label === OTHER ? '' : siteName(p.site)}</td>}<td><Share n={p.visits} total={total} /></td><td className="tnum">{p.views}</td>
+                {!site && <td>{p.label === OTHER ? '' : siteName(p.site)}</td>}<td><Share n={p.visits} total={total} small={p.small} /></td><td className="tnum">{cellText(p.views, p.small)}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -372,7 +394,10 @@ function UtmBuilder() {
       </div>
       {url ? (
         <div className="la-row vs-utm-out"><code dir="ltr" className="vs-utm-url">{url}</code>
-          <button type="button" className="btn-sm" onClick={() => { try { navigator.clipboard?.writeText(url); setCopied(true); } catch { /* لا حافظة */ } }}>{copied ? 'نُسخ' : 'انسخ الرابط'}</button></div>
+          <button type="button" className="btn-sm" onClick={() => {
+            // writeText وعد: «نُسخ» بعد نجاحه وحده، والفشل يقول ذلك
+            Promise.resolve().then(() => navigator.clipboard.writeText(url)).then(() => setCopied(true), () => setCopied('fail'));
+          }}>{copied === true ? 'نُسخ' : copied === 'fail' ? 'تعذّر النسخ، انسخه يدويًا' : 'انسخ الرابط'}</button></div>
       ) : <p className="la-muted" role="status">أدخل صفحة على sunkvalue.com ومصدرًا ووسيطًا وحملة.</p>}
     </section>
   );
@@ -491,9 +516,10 @@ function DailyChart({ daily }) {
 }
 
 // عدد ونسبة مع شريط خلفي بالنسبة من المجموع (لا من أكبر قيمة)
-const Share = ({ n, total }) => (
-  <span className="vs-share"><span className="vs-share-bar" aria-hidden="true" style={{ width: `${pct(n, total)}%` }} /><b className="tnum">{n}</b><bdi dir="ltr" className="la-muted tnum">{pct(n, total)}%</bdi></span>
-);
+// الخلية المخفية (أقل من 5) بلا رقم ولا نسبة ولا شريط
+const Share = ({ n, total, small = false }) => (small || n == null
+  ? <span className="vs-share"><b className="la-muted">{SMALL_AR}</b></span>
+  : <span className="vs-share"><span className="vs-share-bar" aria-hidden="true" style={{ width: `${pct(n, total)}%` }} /><b className="tnum">{n}</b><bdi dir="ltr" className="la-muted tnum">{pct(n, total)}%</bdi></span>);
 
 function Pages({ pages, site }) {
   const [all, setAll] = useState(false);

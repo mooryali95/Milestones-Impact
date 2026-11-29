@@ -9,7 +9,8 @@
 -- الملح اليومي في analytics_salts صف واحد ليوم الرياض الجاري، يولّده analytics_salt() ويتلف ما سبقه، والمهمة اليومية تتلفه أيضًا.
 -- القناة عمود مولَّد من دالة SQL واحدة (analytics_channel)، فتُحسب للصفوف القديمة والجديدة بالقاعدة نفسها.
 -- التجميع بتوقيت الرياض. الدوال security definer تُنادى بـ service_role وحده (leaders-api ‏admin.visits وجامع الحافة).
--- الاحتفاظ: الخام 13 شهرًا ثم يُجمع يوميًا بلا visit_id في analytics_rollup (بلا حد)، والمرفوض 90 يومًا، بمهمة pg_cron.
+-- الاحتفاظ: الخام 13 شهرًا ثم يُجمع يوميًا بلا visit_id ولا visitor_day في analytics_rollup (بلا حد، وهو مجمّع وحده لا شخصي)،
+-- والمرفوض 90 يومًا، بمهمة pg_cron. ومهمة ثانية عند 00:01 الرياض تتلف ملح الأمس فلا يبقى بعد يومه.
 -- إدراج anon المباشر (المسار القديم) يبقى في نافذة انتقالية؛ سحبه ترحيل لاحق منفصل بعد أسبوع من تفعيل الجامع، لا هنا.
 -- آمن لإعادة التشغيل.
 
@@ -72,7 +73,7 @@ do $$ begin
   alter table public.page_views add constraint page_views_edge_chk check (
     event in ('view', 'engage', 'cta_click', 'pricing_view', 'signup_start', 'signup_done', 'contact')
     and source in ('legacy', 'edge')
-    and traffic_class in ('human', 'verified_bot', 'ai_agent', 'suspected_bot', 'unknown')
+    and traffic_class in ('human', 'verified_bot', 'declared_bot', 'ai_agent', 'suspected_bot', 'unknown')
     and (ai_kind is null or ai_kind in ('training', 'search', 'user'))
     and (net_type is null or net_type in ('residential', 'datacenter', 'unknown'))
     and (device_class is null or device_class in ('mobile', 'tablet', 'desktop', 'tv', 'bot'))
@@ -185,7 +186,7 @@ begin
 end $$;
 
 -- ── التقرير بالمرشحات (volatile لأنه يملأ جدولًا مؤقتًا بعمر المعاملة): كائن واحد بكل أقسام الصفحة، يُنادى مرتين (الفترة والسابقة بـ p_totals_only) ──
--- p_f: site, class (null = الكل)، min_conf، channel، source، medium، campaign، path (بادئة)، landing، device، browser، os، inapp،
+-- p_f: site, class (null = الكل، likely_human = human أو unknown)، min_conf، channel، source، medium، campaign، path (بادئة)، landing، device، browser، os، inapp،
 -- country، lang، event. التحقق من كل قيمة في system.ts (visitFilters) قبل النداء. عتبة k = 5 تُطبق في system.ts على الجداول.
 create or replace function public.analytics_report(p_from timestamptz, p_to timestamptz, p_f jsonb default '{}'::jsonb, p_totals_only boolean default false)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
@@ -195,13 +196,14 @@ declare
 begin
   create temp table if not exists _av_rows on commit drop as select * from public.page_views limit 0;
   truncate _av_rows;
+  -- الفئة والثقة والقناة وصفحة الهبوط للزيارة كلها من أول مشاهدة فيها، فلا تُعد زيارة في فئتين ولا تتبدل صفحة هبوطها بمرشح.
+  -- class: likely_human (الافتراضي من visitFilters) = human أو unknown، فصفوف المسار القديم (unknown) تبقى معدودة في النافذة الانتقالية.
+  -- كل ما على مستوى الزيارة يُحسب مرة بتجميع (vagg) لا بـ exists لكل صف، فالكلفة خطية في الصفوف.
   insert into _av_rows
   with base as (
     select p.* from public.page_views p
     where p.created_at >= p_from and p.created_at < p_to
       and (f->>'site' is null or p.site = f->>'site')
-      and (f->>'class' is null or p.traffic_class = f->>'class')
-      and (f->>'min_conf' is null or coalesce(p.confidence, 0) >= (f->>'min_conf')::int)
       and (f->>'device' is null or coalesce(p.device_class, p.device) = f->>'device')
       and (f->>'browser' is null or p.browser = f->>'browser')
       and (f->>'os' is null or p.os = f->>'os')
@@ -209,21 +211,30 @@ begin
       and (f->>'country' is null or p.country = f->>'country')
       and (f->>'lang' is null or lower(split_part(coalesce(p.lang, ''), '-', 1)) = f->>'lang')
   ), firsts as (
-    select distinct on (visit_id) visit_id, channel, path as landing,
+    select distinct on (visit_id) visit_id, channel, path as landing, traffic_class as vclass, coalesce(confidence, 0) as vconf,
            coalesce(utm_source, nullif(split_part(regexp_replace(coalesce(referrer, ''), '^https?://(www\.)?', '', 'i'), '/', 1), '')) as src,
            utm_medium, utm_campaign
     from base where event = 'view' order by visit_id, created_at
+  ), vagg as (
+    select visit_id, array_agg(distinct event) as evs from base group by visit_id
   ), keep as (
-    select visit_id from firsts
-    where (f->>'channel' is null or channel = f->>'channel')
-      and (f->>'source' is null or lower(coalesce(src, '')) = f->>'source')
-      and (f->>'medium' is null or utm_medium = f->>'medium')
-      and (f->>'campaign' is null or utm_campaign = f->>'campaign')
-      and (f->>'landing' is null or landing = f->>'landing')
-      and (f->>'event' is null or exists (select 1 from base e where e.visit_id = firsts.visit_id and e.event = f->>'event'))
+    select fs.visit_id from firsts fs join vagg va using (visit_id)
+    where (f->>'class' is null
+           or (f->>'class' = 'likely_human' and fs.vclass in ('human', 'unknown'))
+           or fs.vclass = f->>'class')
+      and (f->>'min_conf' is null or fs.vconf >= (f->>'min_conf')::int)
+      and (f->>'channel' is null or fs.channel = f->>'channel')
+      and (f->>'source' is null or lower(coalesce(fs.src, '')) = f->>'source')
+      and (f->>'medium' is null or fs.utm_medium = f->>'medium')
+      and (f->>'campaign' is null or fs.utm_campaign = f->>'campaign')
+      and (f->>'landing' is null or fs.landing = f->>'landing')
+      and (f->>'event' is null or (f->>'event') = any (va.evs))
   )
   select b.* from base b join keep k using (visit_id)
-  where f->>'path' is null or b.path like (f->>'path') || '%';
+  -- بادئة المسار حرفية: _ و\ تُهرَّبان فلا تصيران محرف بدل
+  where f->>'path' is null or b.path like replace(replace(f->>'path', '\', '\\'), '_', '\_') || '%' escape '\';
+  create index if not exists _av_rows_visit on _av_rows (visit_id, created_at);
+  analyze _av_rows;
 
   select jsonb_build_object(
     'totals', (select jsonb_build_object(
@@ -246,10 +257,10 @@ begin
         select site, path, count(*) as views, count(distinct visit_id) as visits from _av_rows where event = 'view'
         group by 1, 2 order by 3 desc limit 100) x),
     'landing', (select coalesce(jsonb_agg(x), '[]') from (
-        select r.landing as label, count(*) as visits, count(*) filter (where r.eng) as engaged from (
-          select distinct on (visit_id) visit_id, path as landing,
-                 exists (select 1 from _av_rows e where e.visit_id = v.visit_id and e.engaged) as eng
-          from _av_rows v where event = 'view' order by visit_id, created_at) r
+        select r.landing as label, count(*) as visits, count(*) filter (where g.eng) as engaged from (
+          select distinct on (visit_id) visit_id, path as landing
+          from _av_rows where event = 'view' order by visit_id, created_at) r
+        join (select visit_id, coalesce(bool_or(engaged), false) as eng from _av_rows group by visit_id) g using (visit_id)
         group by 1 order by 2 desc limit 100) x),
     'dims', (select coalesce(jsonb_agg(x), '[]') from (
         with fv as (
@@ -283,11 +294,18 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   with s as (
     select * from public.page_views
     where created_at >= p_from and created_at < p_to and (p_site is null or site = p_site)
-  ), hours as (
+  ), vfirst as (
+    select distinct on (visit_id) visit_id, traffic_class, confidence from s where event = 'view' order by visit_id, created_at
+  ), hcount as (
     select date_trunc('hour', created_at) as h, count(distinct visit_id) as v
     from public.page_views
     where created_at >= p_to - interval '28 days' and created_at < p_to and (p_site is null or site = p_site) and event = 'view'
     group by 1
+  ), hours as (
+    -- الساعات الصفرية صفوف بصفر، فلا ينحاز الوسيط والانحراف للأعلى على المواقع قليلة الزيارة
+    select g.h, coalesce(c.v, 0) as v
+    from generate_series(date_trunc('hour', p_to - interval '28 days'), date_trunc('hour', p_to - interval '1 second'), interval '1 hour') g(h)
+    left join hcount c using (h)
   ), stats as (
     select percentile_cont(0.5) within group (order by v) as med from hours
   ), mad as (
@@ -295,15 +313,15 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   )
   select jsonb_build_object(
     'classes', (select coalesce(jsonb_agg(x), '[]') from (
-        select traffic_class as label, count(distinct visit_id) as visits, count(*) filter (where event = 'view') as views,
-               round(avg(confidence))::int as avg_conf
-        from s group by 1) x),
+        select vf.traffic_class as label, count(*) as visits, sum(n.views)::bigint as views, round(avg(vf.confidence))::int as avg_conf
+        from vfirst vf join (select visit_id, count(*) filter (where event = 'view') as views from s group by visit_id) n using (visit_id)
+        group by 1) x),
     'bots', (select coalesce(jsonb_agg(x), '[]') from (
         select traffic_class as class, coalesce(bot_name, '') as label, coalesce(ai_kind, '') as ai_kind,
                count(*) filter (where event = 'view') as views, count(distinct visit_id) as visits, count(distinct path) as paths
-        from s where traffic_class in ('verified_bot', 'ai_agent', 'suspected_bot') group by 1, 2, 3 order by 4 desc limit 60) x),
+        from s where traffic_class in ('verified_bot', 'declared_bot', 'ai_agent', 'suspected_bot') group by 1, 2, 3 order by 4 desc limit 60) x),
     'bot_pages', (select coalesce(jsonb_agg(x), '[]') from (
-        select path as label, count(*) as views from s where traffic_class in ('verified_bot', 'ai_agent') and event = 'view'
+        select path as label, count(*) as views from s where traffic_class in ('verified_bot', 'declared_bot', 'ai_agent') and event = 'view'
         group by 1 order by 2 desc limit 30) x),
     'reasons', (select coalesce(jsonb_agg(x), '[]') from (
         select r as label, count(distinct visit_id) as visits from s, unnest(coalesce(reasons, '{}'::text[])) r
@@ -337,11 +355,13 @@ grant execute on function public.analytics_retention() to service_role;
 grant execute on function public.analytics_report(timestamptz, timestamptz, jsonb, boolean) to service_role;
 grant execute on function public.analytics_report_site(timestamptz, timestamptz, text) to service_role;
 
--- كل يوم عند 02:41 بالتوقيت العالمي (05:41 الرياض): التجميع والحذف وإتلاف الملح. cron.schedule بالاسم نفسه يحدّث المهمة.
+-- كل يوم عند 02:41 بالتوقيت العالمي (05:41 الرياض): التجميع والحذف. وإتلاف الملح عند 00:01 الرياض بمهمة مستقلة. cron.schedule بالاسم نفسه يحدّث المهمة.
 do $$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.schedule('site-analytics-retention', '41 2 * * *', $q$select public.analytics_retention()$q$);
+    -- 21:01 بالتوقيت العالمي = 00:01 الرياض: إتلاف ملح الأمس فور انتهاء يومه، ولو لم تأتِ زيارة تنادي analytics_salt()
+    perform cron.schedule('site-analytics-salt-purge', '1 21 * * *', $q$delete from public.analytics_salts where day <> (now() at time zone 'Asia/Riyadh')::date$q$);
   else
     raise notice 'pg_cron غير مفعل: site-analytics-retention لم تُجدول';
   end if;

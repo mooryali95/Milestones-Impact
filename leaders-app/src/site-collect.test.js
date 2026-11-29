@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
-import { buildRow, classify, cleanUtm, dailyVisitor, deviceClass, dwellBucket, inAppOf, netType, parseBrowser, parseOs, riyadhDay, RULE_VERSION, validate } from '../../workers/collect/classify.js';
-import { handle, rejections, saltCache } from '../../workers/collect/index.js';
+import { buildRow, classify, cleanUtm, dailyVisitor, deviceClass, dwellBucket, inAppOf, netType, parseBrowser, parseOs, rateKey, riyadhDay, RULE_VERSION, validate } from '../../workers/collect/classify.js';
+import { REJ_MAX_KEYS, handle, kvSalt, rejections, saltCache } from '../../workers/collect/index.js';
 
 const root = join(__dirname, '../..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -25,12 +25,24 @@ const UA = {
 
 describe('المصنف على عينات معروفة', () => {
   it('GPTBot وClaudeBot وكلاء تدريب، وChatGPT-User وكيل نيابة عن مستخدم', () => {
-    expect(classify({ ua: UA.gptbot })).toMatchObject({ traffic_class: 'ai_agent', bot_name: 'GPTBot', ai_kind: 'training', confidence: 90 });
+    expect(classify({ ua: UA.gptbot })).toMatchObject({ traffic_class: 'ai_agent', bot_name: 'GPTBot', ai_kind: 'training', confidence: 85 });
+    expect(classify({ ua: UA.gptbot, cfVerified: true })).toMatchObject({ traffic_class: 'ai_agent', confidence: 95, reasons: ['cf_verified'] });
     expect(classify({ ua: UA.claudebot })).toMatchObject({ traffic_class: 'ai_agent', bot_name: 'ClaudeBot', ai_kind: 'training' });
     expect(classify({ ua: UA.chatgptUser })).toMatchObject({ traffic_class: 'ai_agent', bot_name: 'ChatGPT-User', ai_kind: 'user' });
   });
-  it('Googlebot بوت معلن ولو حمل UA متصفح Chrome', () => {
-    expect(classify({ ua: UA.googlebot })).toMatchObject({ traffic_class: 'verified_bot', bot_name: 'Googlebot', confidence: 90, reasons: ['ua_bot_list'] });
+  it('Googlebot متحقق منه حين تؤكده Cloudflare وحدها، ومعلن غير متحقق بلا ذلك، وانتحال من شبكة منزلية', () => {
+    expect(classify({ ua: UA.googlebot, cfVerified: true })).toMatchObject({ traffic_class: 'verified_bot', bot_name: 'Googlebot', confidence: 95, reasons: ['cf_verified'] });
+    expect(classify({ ua: UA.googlebot })).toMatchObject({ traffic_class: 'declared_bot', bot_name: 'Googlebot', reasons: ['ua_bot_list'] });
+    expect(classify({ ua: UA.googlebot, net: 'datacenter' }).traffic_class).toBe('declared_bot');
+    expect(classify({ ua: UA.googlebot, net: 'residential' })).toMatchObject({ traffic_class: 'suspected_bot', reasons: ['ua_bot_spoof'] });
+    expect(classify({ ua: UA.claudebot, net: 'residential' })).toMatchObject({ traffic_class: 'suspected_bot', reasons: ['ua_bot_spoof'] });
+    expect(buildRow(validate(visit).ok, { ua: UA.googlebot, cf: { asn: 15169, verifiedBotCategory: 'Search Engine Crawler' } }).traffic_class).toBe('verified_bot');
+  });
+  it('البوتات العامة خارج القائمة مشتبهة ولو التصق bot بما قبله، وهاتف CUBOT بشري', () => {
+    for (const ua of ['Mozilla/5.0 (compatible; SeznamBot/4.0; +https://o-seznam.cz/)', 'MauiBot (crawler.feedback+wc@gmail.com)', 'Mozilla/5.0 (compatible; Barkrowler/0.9; +https://babbar.tech/crawler)', 'SomethingBot/1.0', 'Mozilla/5.0 (compatible; SomeCrawler/2.1)']) {
+      expect(classify({ ua }), ua).toMatchObject({ traffic_class: 'suspected_bot', reasons: ['ua_automation'] });
+    }
+    expect(classify({ ua: 'Mozilla/5.0 (Linux; Android 10; CUBOT X30) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36' }).traffic_class).toBe('human');
   });
   it('HeadlessChrome وwebdriver وcurl مشتبهة بأسبابها', () => {
     expect(classify({ ua: UA.headless })).toMatchObject({ traffic_class: 'suspected_bot', confidence: 80, reasons: ['ua_headless'] });
@@ -39,17 +51,27 @@ describe('المصنف على عينات معروفة', () => {
     expect(classify({ ua: '' }).reasons).toContain('ua_empty');
     expect(classify({ ua: UA.chrome, noOrigin: true }).traffic_class).toBe('suspected_bot');
   });
-  it('Chrome حقيقي بشري، بثقة أعلى مع التفاعل، ومركز البيانات وحده مشتبه بثقة متوسطة', () => {
+  it('Chrome حقيقي بشري، بثقة أعلى مع التفاعل، ومركز البيانات وحده لا يقلبه، ومع إشارة ثانية مشتبه', () => {
     expect(classify({ ua: UA.chrome })).toMatchObject({ traffic_class: 'human', confidence: 60, reasons: ['no_signal'] });
     expect(classify({ ua: UA.chrome, engaged: true }).confidence).toBe(80);
-    expect(classify({ ua: UA.chrome, net: 'datacenter' })).toMatchObject({ traffic_class: 'suspected_bot', confidence: 55 });
-    expect(classify({ ua: UA.chrome, net: 'datacenter', engaged: true }).traffic_class).toBe('human');
+    expect(classify({ ua: UA.chrome, net: 'datacenter' })).toMatchObject({ traffic_class: 'human', confidence: 45, reasons: ['datacenter'] });
+    expect(classify({ ua: UA.chrome, net: 'datacenter', noLanguages: true })).toMatchObject({ traffic_class: 'suspected_bot', confidence: 60 });
+    expect(classify({ ua: UA.chrome, net: 'datacenter', burstSource: true })).toMatchObject({ traffic_class: 'suspected_bot', confidence: 55 });
+  });
+  it('Safari على iPhone عبر iCloud Private Relay أو WARP (Cloudflare 13335) بشري، وChina Telecom سكني', () => {
+    expect(netType({ asn: 13335, asOrganization: 'Cloudflare, Inc.' })).toBe('residential');
+    expect(netType({ asn: 36183, asOrganization: 'Akamai Technologies' })).toBe('residential');
+    expect(netType({ asn: 4134, asOrganization: 'Chinanet' })).toBe('residential');
+    expect(netType({ asn: 16509, asOrganization: 'Amazon.com' })).toBe('datacenter');
+    expect(buildRow(validate(visit).ok, { ua: UA.safari, cf: { asn: 13335, asOrganization: 'Cloudflare, Inc.', country: 'SA' } }).traffic_class).toBe('human');
   });
   it('متصفح واتساب المدمج بشري ومدمج، ومعاينة رابط واتساب بوت معلن', () => {
     expect(classify({ ua: UA.iphoneWa }).traffic_class).toBe('human');
     expect(inAppOf(UA.iphoneWa)).toBe('WhatsApp');
     expect(deviceClass(UA.iphoneWa)).toBe('mobile');
-    expect(classify({ ua: UA.waPreview })).toMatchObject({ traffic_class: 'verified_bot', bot_name: 'WhatsApp' });
+    expect(classify({ ua: UA.waPreview })).toMatchObject({ traffic_class: 'declared_bot', bot_name: 'WhatsApp' });
+    // معاينة واتساب تأتي من خوادم ميتا، ولا تُعد انتحالًا حتى لو صُنفت شبكتها سكنية
+    expect(classify({ ua: UA.waPreview, net: 'residential' }).traffic_class).toBe('declared_bot');
     expect(inAppOf(UA.waPreview)).toBeNull();
   });
   it('المتصفح والنظام ونوع الجهاز', () => {
@@ -163,9 +185,11 @@ describe('حد المعدل والمرفوض', () => {
     let t = 0;
     const sent = [];
     const r = rejections(async (rows) => sent.push(rows), () => t);
-    r.add('rate_limited'); r.add('rate_limited'); r.add('bad_site', 'x');
+    r.add('rate_limited'); r.add('rate_limited'); r.add('bad_site', 'x'); r.add('bad_site', 'y'); r.add('bad_event', 'mi-home');
     await r.maybeFlush();
-    expect(sent[0]).toEqual(expect.arrayContaining([{ p_reason: 'rate_limited', p_site: null, p_n: 2 }, { p_reason: 'bad_site', p_site: 'x', p_n: 1 }]));
+    // قيمة site من المهاجم تصير «other»، فلا تصنع صفوفًا بلا حد
+    expect(sent[0]).toEqual(expect.arrayContaining([{ p_reason: 'rate_limited', p_site: null, p_n: 2 }, { p_reason: 'bad_site', p_site: 'other', p_n: 2 }, { p_reason: 'bad_event', p_site: 'mi-home', p_n: 1 }]));
+    expect(sent[0]).toHaveLength(3);
     r.add('rate_limited'); t += 5000;
     expect(await r.maybeFlush()).toBeNull();
     t += 6000;
@@ -180,7 +204,46 @@ describe('حد المعدل والمرفوض', () => {
     globalThis.fetch = async () => new Response('[]');
     expect((await handle(req('{oops'), env())).status).toBe(400);
     expect((await handle(req('x'.repeat(5000)), env())).status).toBe(413);
-    expect((await handle(new Request('https://sunkvalue.com/_mi/c'), env())).status).toBe(405);
+    expect((await handle(new Request('https://sunkvalue.com/_mi/c', { method: 'PUT' }), env())).status).toBe(405);
+    // GET على المسار نفسه صحة العامل (المسارات /_mi/c* في wrangler.toml فيمر /health أيضًا)
+    expect((await handle(new Request('https://sunkvalue.com/_mi/c/health'), env())).status).toBe(200);
+    expect(read('workers/collect/wrangler.toml')).toMatch(/pattern = "sunkvalue\.com\/_mi\/c\*"/);
+    // جسم chunked بلا content-length يُقطع عند الحد
+    const big = new ReadableStream({ start(c) { for (let i = 0; i < 10; i++) c.enqueue(new TextEncoder().encode('x'.repeat(1000))); c.close(); } });
+    expect((await handle(new Request('https://sunkvalue.com/_mi/c', { method: 'POST', body: big, duplex: 'half', headers: { origin: 'https://sunkvalue.com' } }), env())).status).toBe(413);
+  });
+  it('المرفوض بسقف 50 مفتاحًا، والمُحيل أصل ومسار بلا استعلام', () => {
+    const r = rejections(async () => null, () => 0);
+    for (let i = 0; i < 200; i++) r.add(`r${i}`, 'mi-home');
+    expect(r.size()).toBeLessThanOrEqual(REJ_MAX_KEYS);
+    expect(validate({ ...visit, referrer: 'https://www.google.com/search?q=secret&email=a@b.c#x' }).ok.referrer).toBe('https://www.google.com/search');
+    expect(validate({ ...visit, referrer: 'javascript:alert(1)' }).ok.referrer).toBeNull();
+  });
+  it('مفتاح حد المعدل مملح: البصمة نفسها لا تُعكس بتجزئة العنوان وحده', async () => {
+    const a = await rateKey('198.51.100.9', 's1'), b = await rateKey('198.51.100.9', 's2');
+    expect(a).not.toBe(b);
+    expect(a).toMatch(/^[0-9a-f]{24}$/);
+  });
+  it('إشارة المصدر: تدوير visit_id من مصدر واحد يعلَّم burst_source بعد حد SOURCE_RATE', async () => {
+    const bodies = [];
+    globalThis.fetch = async (url, init) => { if (String(url).endsWith('/page_views')) bodies.push(JSON.parse(init.body)); return new Response(JSON.stringify([{ day: riyadhDay(), salt: 'c'.repeat(64) }]), { status: 200 }); };
+    let n = 0;
+    const e = env({ SOURCE_RATE: { limit: async () => ({ success: n++ < 2 }) } });
+    const waits = [];
+    const ctx = { waitUntil: (p) => waits.push(p) };
+    for (let i = 0; i < 3; i++) await handle(req({ ...visit, visit_id: `rotate-${i}-abcdef` }), e, ctx);
+    await Promise.all(waits);
+    expect(bodies.map((b) => b.reasons.includes('burst_source'))).toEqual([false, false, true]);
+  });
+  it('الملح من KV حين يُربط SALTS: يولّده العامل بانتهاء 26 ساعة ولا يطلبه من القاعدة', async () => {
+    const store = new Map(), puts = [];
+    const kv = { get: async (k) => store.get(k) ?? null, put: async (k, v, o) => { puts.push(o); store.set(k, v); } };
+    const get = kvSalt(kv);
+    const a = await get(), b = await get();
+    expect(a.salt).toMatch(/^[0-9a-f]{64}$/);
+    expect(b.salt).toBe(a.salt);
+    expect(a.day).toBe(riyadhDay());
+    expect(puts).toEqual([{ expirationTtl: 26 * 3600 }]);
   });
 });
 
@@ -282,6 +345,28 @@ describe('ترحيل 20261130100000_site_analytics_edge', () => {
     const t = await rep({}, true);
     expect(Object.keys(t)).toEqual(['totals']);
     expect(all.dims.find((x) => x.dim === 'net' && x.label === 'datacenter').visits).toBe(1);
+  });
+
+  it('الافتراضي likely_human يعد المسار القديم (unknown)، والفئة للزيارة من أول مشاهدة، والمسار حرفي، والساعات الصفرية في خط الأساس', async () => {
+    const db = await fresh();
+    await db.exec(`insert into public.page_views (site, path, visit_id, created_at) values ('mi-home', '/', 'old1', now() - interval '2 hours'), ('mi-home', '/a_b', 'old2', now() - interval '2 hours'), ('mi-home', '/axb', 'old3', now() - interval '2 hours')`);
+    // زيارة مختلطة: أول مشاهدة مشتبهة (burst) ثم صف تفاعل بشري، فتُعد مرة واحدة في فئة أول مشاهدة
+    await db.exec(`insert into public.page_views (site, path, visit_id, event, source, traffic_class, confidence, engaged, created_at) values
+      ('mi-home', '/x', 'mix', 'view', 'edge', 'suspected_bot', 45, null, now() - interval '1 hour'),
+      ('mi-home', '/x', 'mix', 'engage', 'edge', 'human', 80, true, now() - interval '59 minutes'),
+      ('mi-home', '/', 'h9', 'view', 'edge', 'human', 60, null, now() - interval '1 hour')`);
+    const rep = async (f) => (await as(db, 'service_role', `select public.analytics_report(now() - interval '1 day', now() + interval '1 day', '${JSON.stringify(f)}'::jsonb, false) r`)).rows[0].r;
+    expect((await rep({ class: 'likely_human' })).totals.visits).toBe(4);
+    expect((await rep({ class: 'human' })).totals.visits).toBe(1);
+    const sus = await rep({ class: 'suspected_bot' });
+    expect(sus.totals).toMatchObject({ visits: 1, engaged: 1 });
+    const cls = Object.fromEntries((await rep({})).classes.map((c) => [c.label, c.visits]));
+    expect(cls).toEqual({ unknown: 3, suspected_bot: 1, human: 1 });
+    // _ حرفية في بادئة المسار لا محرف بدل
+    expect((await rep({ path: '/a_' })).totals.visits).toBe(1);
+    const base = (await as(db, 'service_role', `select public.analytics_report_site(now() - interval '1 day', now() + interval '1 day', null) r`)).rows[0].r;
+    expect(base.anomalies).toEqual([]);
+    expect(read('supabase/migrations/20261130100000_site_analytics_edge.sql')).toMatch(/cron\.schedule\('site-analytics-salt-purge', '1 21 \* \* \*'/);
   });
 
   it('الاحتفاظ: ما تجاوز 13 شهرًا يُجمع بلا visit_id ثم يُحذف', async () => {
