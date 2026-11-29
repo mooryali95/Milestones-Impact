@@ -87,17 +87,19 @@ def sync_js(page_name, config):
         print(f'   ↳ js: {page_name}/assets/js/{filename}')
 
 def sync_js_to_react():
-    """ينسخ analytics.js إلى public/ فيخدمه Vite على /analytics.js
-    بوسم script في index.html — خارج الحزمة، والمصدر واحد مع الصفحات."""
-    out_dir = os.path.join(ROOT, 'public')
-    if not os.path.isdir(out_dir):
-        return
-    for filename in ('analytics.js',):
-        with open(os.path.join(SHARED_JS, filename)) as f:
-            content = f.read()
-        with open(os.path.join(out_dir, filename), 'w') as f:
-            f.write(JS_HEADER + content)
-        print('   \u21b3 react: public/%s' % filename)
+    """ينسخ analytics.js إلى public/ (المصفوفة) وleaders-app/public/ (تطبيق القادة، قرار المالك 2026-11-29)
+    فيخدمه Vite على /analytics.js بوسم script في index.html — خارج الحزمة، والمصدر واحد مع الصفحات.
+    لوحة الإدارة لا تُقاس."""
+    for rel in ('public', os.path.join('leaders-app', 'public')):
+        out_dir = os.path.join(ROOT, rel)
+        if not os.path.isdir(out_dir):
+            continue
+        for filename in ('analytics.js',):
+            with open(os.path.join(SHARED_JS, filename)) as f:
+                content = f.read()
+            with open(os.path.join(out_dir, filename), 'w') as f:
+                f.write(JS_HEADER + content)
+            print('   \u21b3 react: %s/%s' % (rel, filename))
 
 def sync_brand_to_react():
     """ينسخ شعارات الهوية إلى src/assets/brand ليستوردها تطبيق React.

@@ -12,6 +12,12 @@
         "data-backup"
       ],
       "reason": "النسخة الاحتياطية leaders.backup_20261130_upload_bucket تُنشأ بـ create table ... as select داخل do المحروس بوجود storage.buckets (القاعدة المحلية للقطة بلا storage)، فلا يراها الفاحص النصي؛ وسطر restore موجود"
+    },
+    "20261130100000_site_analytics_edge": {
+      "rules": [
+        "data-backup"
+      ],
+      "reason": "الـ update يملأ عمود channel الجديد وحده (كان null) من أعمدة الصف نفسه بدالة خالصة، ولا يغيّر قيمة قائمة؛ لا شيء يُحفظ قبله، وسطر restore يعيده null"
     }
   }
 }

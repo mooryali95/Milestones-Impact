@@ -17,8 +17,16 @@
    الأولى — وهكذا يبدأ عدّادٌ يكذب.
 
    ══ ما يُرسَل وما لا يُرسَل ══
-   لا IP، ولا كوكي، ولا بصمة متصفّح، ولا معرّف يعيش بعد إغلاق التبويب.
+   لا كوكي، ولا بصمة متصفّح، ولا معرّف يعيش بعد إغلاق التبويب.
    المعرّف الوحيد visit_id عشوائيّ في sessionStorage.
+
+   ══ الجامع عند الحافة (قرار المالك «العمود الأوسط» 2026-11-29) ══
+   متى ضُبط CONFIG.collect (مسار من نفس الأصل: '/_mi/c') يُرسل الحدث إلى workers/collect، فيقرأ العامل عنوان IP وUser-Agent
+   لحظة الطلب ليصنف الزيارة (بشري، بوت معلن، وكيل ذكاء اصطناعي، مشتبه) ولا يخزن منهما شيئًا. ويُرسل معه هنا:
+   UTM وعلم وجود معرّف النقر (بلا قيمته)، وعرض النافذة، وعلمان منطقيان (navigator.webdriver وغياب navigator.languages)،
+   وحدث تفاعل واحد عند مغادرة الصفحة بمدة البقاء وهل تفاعل الزائر. لا hardwareConcurrency ولا plugins ولا حركة فأرة.
+   وإن لم يُضبط، أو رد الجامع بغير 2xx أو 429، يرجع إلى المسار القديم (إدراج مباشر بالأعمدة السبعة).
+   ويُحترم Do Not Track وGlobal Privacy Control: لا يُرسل شيء.
 
    وأثره أن ما يُعدّ *زيارات* لا *أشخاص*: من يفتح الموقع من الجوال ثم
    الحاسوب زيارتان، ومن يعود غداً زيارةٌ أخرى. لا نظام تحليلات يعدّ
@@ -28,8 +36,8 @@
    ══ لا يُبطئ الصفحة ولا يكسرها ══
    • defer ثم requestIdleCallback: لا يزاحم التصيير
    • fetch بـ keepalive: يكمل الإرسال ولو غادر المستخدم الصفحة.
-     (وsendBeacon لا يصلح هنا: لا يقبل ترويسات مخصّصة، وSupabase
-     يطلب apikey.)
+     (sendBeacon للمسار القديم لا يصلح: لا يقبل ترويسات مخصّصة، وSupabase
+     يطلب apikey. وللجامع يصلح لحدث الخروج لأنه نص بسيط من نفس الأصل.)
    • كل شيء داخل try: سقوطُ القياس لا يُسقط الصفحة
    ════════════════════════════════════════════════════════════════════ */
 
@@ -40,6 +48,8 @@
     url: 'https://eormhcupwgwpllhrfxxg.supabase.co',
     key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVvcm1oY3Vwd2d3cGxsaHJmeHhnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA3OTY2OTksImV4cCI6MjA4NjM3MjY5OX0.xbZtLH9R9mE3ogfNToojrtzQUK799y5rZrj29ggB1f0',
     table: 'page_views',
+    // مسار الجامع من نفس الأصل؛ فارغ = المسار القديم. يُضبط بعد نشر workers/collect (README العامل، الخطوة 4)
+    collect: '',
   };
 
   // ── احترام رغبة المستخدم في عدم التتبّع ──
@@ -47,6 +57,7 @@
   try {
     var dnt = navigator.doNotTrack || window.doNotTrack;
     if (dnt === '1' || dnt === 'yes') return;
+    if (navigator.globalPrivacyControl === true) return;
   } catch (e) { /* لا شيء */ }
 
   // ── الموقع: من وسم السكربت، وإلا من اسم النطاق ──
@@ -95,35 +106,120 @@
     } catch (e) { return null; }
   }
 
-  function send(pathOverride) {
+  // UTM من رابط الصفحة، وعلم معرّف النقر بلا قيمته. يُرسل مع كل مشاهدة تحمله، والتقرير يأخذ أول مشاهدة في الزيارة
+  var CLICK_IDS = ['gclid', 'fbclid', 'ttclid', 'li_fat_id', 'msclkid', 'twclid'];
+  function utm() {
     try {
-      var payload = {
-        site: siteName(),
-        path: pathOverride || (location.pathname || '/'),
-        title: (document.title || '').slice(0, 200),
-        referrer: cleanReferrer(),
-        visit_id: visitId(),
-        device: deviceClass(),
-        lang: navigator.language || null,
-      };
-      var endpoint = CONFIG.url + '/rest/v1/' + CONFIG.table;
-      var headers = {
-        'Content-Type': 'application/json',
-        'apikey': CONFIG.key,
-        'Authorization': 'Bearer ' + CONFIG.key,
-        'Prefer': 'return=minimal',
-      };
+      var q = new URLSearchParams(location.search || '');
+      var o = {}, any = false;
+      ['source', 'medium', 'campaign', 'content', 'term'].forEach(function (k) {
+        var v = q.get('utm_' + k);
+        if (v) { o[k] = v.slice(0, 100); any = true; }
+      });
+      for (var i = 0; i < CLICK_IDS.length; i++) if (q.has(CLICK_IDS[i])) { o.click = CLICK_IDS[i]; any = true; break; }
+      return any ? o : null;
+    } catch (e) { return null; }
+  }
 
-      // fetch مع keepalive: يكمل الإرسال ولو غادر المستخدم الصفحة.
-      // (sendBeacon لا يقبل ترويسات مخصّصة، وSupabase يطلب apikey.)
-      if (window.fetch) {
-        fetch(endpoint, {
-          method: 'POST', headers: headers, keepalive: true,
-          body: JSON.stringify(payload),
-        }).catch(function () { /* القياس يسقط صامتاً ولا يُسقط الصفحة */ });
+  var legacyOnly = !CONFIG.collect;
+
+  function legacy(payload) {
+    if (payload.event && payload.event !== 'view') return;   // المسار القديم يعرف المشاهدة وحدها
+    var body = {
+      site: payload.site, path: payload.path, title: payload.title, referrer: payload.referrer,
+      visit_id: payload.visit_id, device: deviceClass(), lang: payload.lang,
+    };
+    if (!window.fetch) return;
+    fetch(CONFIG.url + '/rest/v1/' + CONFIG.table, {
+      method: 'POST', keepalive: true, body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', 'apikey': CONFIG.key, 'Authorization': 'Bearer ' + CONFIG.key, 'Prefer': 'return=minimal' },
+    }).catch(function () { /* القياس يسقط صامتاً ولا يُسقط الصفحة */ });
+  }
+
+  function post(payload) {
+    try {
+      if (legacyOnly) return legacy(payload);
+      var body = JSON.stringify(payload);
+      // text/plain طلب بسيط بلا ترويسات مخصّصة، فلا طلب تمهيدي. الخروج بـ sendBeacon لأنه يكمل بعد إغلاق الصفحة
+      if (payload.event === 'engage' && navigator.sendBeacon) {
+        navigator.sendBeacon(CONFIG.collect, new Blob([body], { type: 'text/plain' }));
+        return;
       }
+      if (!window.fetch) return;
+      fetch(CONFIG.collect, { method: 'POST', keepalive: true, body: body, headers: { 'Content-Type': 'text/plain' }, credentials: 'omit' })
+        .then(function (r) {
+          // 429 حد المعدل: لا رجوع (وإلا صار الرجوع ثغرة تتجاوز الحد). غيره من الفشل: الجامع غير منشور هنا بعد
+          if (!r.ok && r.status !== 429) { legacyOnly = true; legacy(payload); }
+        })
+        .catch(function () { legacyOnly = true; legacy(payload); });
     } catch (e) { /* لا شيء */ }
   }
+
+  function base(path) {
+    var langs = null;
+    try { langs = navigator.languages; } catch (e) { /* لا شيء */ }
+    return {
+      site: siteName(),
+      path: path,
+      title: (document.title || '').slice(0, 200),
+      referrer: cleanReferrer(),
+      visit_id: visitId(),
+      lang: navigator.language || null,
+      vw: window.innerWidth || 0,
+      wd: navigator.webdriver === true,
+      nl: !langs || !langs.length,
+    };
+  }
+
+  // ── التفاعل: مدة بقاء الصفحة الظاهرة، وهل نقر الزائر أو كتب أو مرّر. حدث واحد لكل صفحة عند إخفائها ──
+  var shownAt = Date.now(), visibleMs = 0, interacted = false, engagedSent = false, curPath = null;
+  function mark() { interacted = true; }
+  ['pointerdown', 'keydown', 'scroll'].forEach(function (ev) {
+    try { window.addEventListener(ev, mark, { passive: true, once: true }); } catch (e) { /* لا شيء */ }
+  });
+  function engage() {
+    try {
+      if (engagedSent || legacyOnly || !curPath) return;
+      engagedSent = true;
+      if (shownAt) visibleMs += Date.now() - shownAt;
+      shownAt = 0;
+      var p = base(curPath);
+      p.event = 'engage'; p.dwell = visibleMs; p.ia = interacted;
+      post(p);
+    } catch (e) { /* لا شيء */ }
+  }
+  try {
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') engage();
+      else if (!shownAt) shownAt = Date.now();
+    });
+    window.addEventListener('pagehide', engage);
+  } catch (e) { /* لا شيء */ }
+
+  function send(pathOverride) {
+    try {
+      var path = pathOverride || (location.pathname || '/');
+      // تبدّل الشاشة في تطبيق الصفحة الواحدة: تفاعل الشاشة السابقة ثم عدّ جديد
+      if (curPath && curPath !== path) engage();
+      curPath = path; engagedSent = false; visibleMs = 0; shownAt = Date.now(); interacted = false;
+      var p = base(path);
+      p.event = 'view';
+      var u = utm();
+      if (u) p.utm = u;
+      post(p);
+    } catch (e) { /* لا شيء */ }
+  }
+
+  // تحويلات مسماة من قائمة مغلقة: window.miTrackEvent('cta_click')
+  var EVENTS = ['cta_click', 'pricing_view', 'signup_start', 'signup_done', 'contact'];
+  window.miTrackEvent = function (name) {
+    try {
+      if (EVENTS.indexOf(name) < 0 || legacyOnly) return;
+      var p = base(curPath || location.pathname || '/');
+      p.event = name;
+      post(p);
+    } catch (e) { /* لا شيء */ }
+  };
 
   // بعد أن تستقرّ الصفحة، لا أثناء تصييرها.
   // requestIdleCallback يمرّر IdleDeadline للمُنادى، وهو ليس مساراً —

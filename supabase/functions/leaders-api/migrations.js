@@ -208,6 +208,7 @@ export const MIGRATIONS = [
   '20261130070000_leaders_foundational_core',
   '20261130080000_leaders_cohort_focus',
   '20261130090000_leaders_public_profiles',
+  '20261130100000_site_analytics_edge',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -328,4 +329,5 @@ export const MIGRATION_GATES = {
   '20261130070000_leaders_foundational_core': ["tolerant", "محتوى نماذج فقط. الخاصيات الجديدة (deepen_after وbind_beginner وbind_after وhide_beginner_after) لا تقرؤها الدوال الأقدم فتعرض الحقول كما كانت، والمستفيدون required: false مع required_after فيقرؤه الأقدم اختياريًا"],
   '20261130080000_leaders_cohort_focus': ["tolerant", "الدالة تقرأ الدفعة بـ'*' فغياب العمود يعني بلا محور (focusOf في focus.js)، وحفظ المفتاح قبل الترحيل يفشل برسالة القاعدة"],
   '20261130090000_leaders_public_profiles': ["tolerant", "قبله يرد public.get «غير متاحة» ويرد public.state «لم تُفعَّل بعد» (public-profile.ts يلتقط غياب الجدول)، ويرفض القيد نوعي public_on/public_off فيفشل النشر برسالة ولا يُفتح شيء"],
+  '20261130100000_site_analytics_edge': ["tolerant", "قبله يرد admin.visits بالمسار السابق (analytics_daily وanalytics_pages وanalytics_sources) حين تغيب analytics_report، والجامع لا يُنشر قبله"],
 };
