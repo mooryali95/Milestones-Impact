@@ -286,11 +286,15 @@ const chaptersWord = (n) => (n === 1 ? 'فصل واحد' : n === 2 ? 'فصلين
 export function trackProject(models, levels, scope, priority, kept = null) {
   const mine = capstoneModels(models, levels, scope, kept);
   if (!mine.length) return null;
-  const deep = mine.filter((m) => m.dimension === priority).map((m) => m.title_ar);
+  // الفصلان الختاميان (للتأسيسي) يُعدّان منفصلين عن فصول الوثيقة الأساسية، فيتفق العدد في الواجهة كلها
+  const closing = mine.filter((m) => CLOSING_CHAPTERS.includes(m.key) && levels?.[m.dimension] === 'beginner');
+  const core = mine.filter((m) => !closing.includes(m));
+  const deep = core.filter((m) => m.dimension === priority).map((m) => m.title_ar);
   const where = scope ? ` على مستوى ${SCOPE_TITLES[scope]}` : '';
-  const text = `وثيقة مبادرة تقودها${where}، يؤيدها راعيها، في ${chaptersWord(mine.length)}`
+  const text = `وثيقة مبادرة تقودها${where}، يؤيدها راعيها، في ${chaptersWord(core.length)}`
+    + (closing.length ? (closing.length === 1 ? ' وفصل ختامي بعد التنفيذ' : ` و${closing.length === 2 ? 'فصلين ختاميين' : `${closing.length} فصول ختامية`} بعد التنفيذ`) : '')
     + (deep.length ? `، وتتعمق فيها بحسب مسارك: ${deep.join('، ')}.` : '.');
-  return { chapters: mine.length, deep, text };
+  return { chapters: core.length, closing: closing.length, deep, text };
 }
 
 // الحقول المربوطة تأخذ قيمتها من المصدر وتُقفل، فلا تُكتب مرتين. src: اسم المبادرة نصًا (الصيغة الأولى)،
@@ -323,7 +327,7 @@ export const docLevelsFor = (/** @type {any} */ doc, /** @type {boolean} */ show
   const d = withoutReviewLevels(doc);
   return show || !d?.meta ? d : {
     ...d, meta: { ...d.meta, level: null, profile: null, track: null },
-    sections: Array.isArray(d.sections) ? d.sections.map((/** @type {any} */ x) => { const { level: _l, joins: _j, ...rest } = x || {}; return rest; }) : d.sections,
+    sections: Array.isArray(d.sections) ? d.sections.map((/** @type {any} */ x) => { const { level: _l, joins: _j, closing: _c, deferred: _d, opens_at: _o, ...rest } = x || {}; return rest; }) : d.sections,
   };
 };
 
@@ -752,6 +756,16 @@ export function closingState(modelKey, level, end, now = Date.now(), status = nu
   return { deferred: now < opens, opens_at: new Date(opens).toISOString().slice(0, 10) };
 }
 /** الفصل الختامي خارج التقديم الأول (الجاهزية وcanSubmit وdocMinutes)؟ دائمًا للتأسيسي ما لم تُعتمد الوثيقة */
+// الفصل الختامي للتأسيسي (يُكتب بعد التنفيذ): مصدر واحد لتمييزه في الخط والتصدير ولوحة المستشار
+export const isClosingChapter = (/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level) => isClosing(modelKey, level);
+// الفصل الختامي في العرض: وسمه من الخادم (closing، أو later وdeferred حين تُحذف إشارة المستوى للراعي والجهة)
+export const isClosingSection = (/** @type {any} */ s) => !!(s?.closing || s?.later || s?.deferred);
+// وسوم الفصل في العرض من حالته: «اختياري» لما لا حقل مطلوبًا فيه وحده، فلا يُعرض الختامي (المؤجل أو المفتوح) اختياريًا
+/** @param {any} state @param {boolean} closing */
+export const chapterFlags = (state, closing) => ({
+  optional: state?.counted === false && !state?.later && !state?.deferred && !closing,
+  ...(closing ? { closing: true } : {}),
+});
 export const closingExcluded = (/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level, /** @type {string | null | undefined} */ status = null) =>
   isClosing(modelKey, level) && !CLOSING_AFTER.includes(/** @type {string} */ (status));
 /** الفصل الختامي يُكتب بعد اعتماد الوثيقة رغم قفلها؟ (يبقى قفل closingState بالتاريخ قائمًا) */
@@ -854,7 +868,8 @@ export function submitTasks(state, config = null) {
     if (!required.length && state.readiness < cfg.ready_min) required.push({ key: 'readiness', title: `ارفع الجاهزية إلى ${cfg.ready_min}% (هي الآن ${state.readiness}%)`, detail: readinessReason(state, cfg.ready_min) });
   }
   const improve = openChecks(state).map((/** @type {any} */ x) => ({ key: `check:${x.key}`, title: x.title, detail: x.detail || null, check: x.key }));
-  const deferred = (state.sections || []).filter((/** @type {any} */ s) => s.deferred).map((/** @type {any} */ s) => ({ key: `section:${s.key}`, title: s.title, opens_at: s.opens_at || null, deferred_ar: s.deferred_ar || null, section: s.key }));
+  // «بعد التنفيذ»: للوثيقة قبل تقديمها وحدها؛ بعد التقديم لا يُعرض الختاميان فيما بقي (لهما مجموعتهما في الخط)
+  const deferred = (editable ? state.sections || [] : []).filter((/** @type {any} */ s) => s.deferred).map((/** @type {any} */ s) => ({ key: `section:${s.key}`, title: s.title, opens_at: s.opens_at || null, deferred_ar: s.deferred_ar || null, section: s.key }));
   return { required, improve, deferred };
 }
 const countMissing = (/** @type {number} */ n) => (n === 1 ? 'حقل واحد ناقص' : n === 2 ? 'حقلان ناقصان' : n <= 10 ? `${n} حقول ناقصة` : `${n} حقلًا ناقصًا`);

@@ -21,6 +21,11 @@ export const chapterNoteOnly = (m) => !!m && m.capstone_sort != null && !isGateM
 // من يراجع: advisor أو team
 export const reviewerKind = (adv) => (adv ? 'advisor' : 'team');
 
+// حالة المراجع كما يحسبها الخادم من advisorOf نفسه (تصور صدق حالة المراجع، المرحلة 1): assigned مستشار معيَّن للمجموعة أو
+// الدفعة، وfallback المشرف الافتراضي، وnone لا أحد. undefined (تعذّر القراءة) يعيد null: المجهول لا يُقال إنه «بلا مراجع»
+export const REVIEWER_STATES = Object.freeze(['assigned', 'fallback', 'none']);
+export const reviewerState = (adv) => (adv === undefined ? null : !adv ? 'none' : adv.via === 'fallback' ? 'fallback' : 'assigned');
+
 // هل ينتظر التسليم الملخص؟ مسلَّم ولم يدخل ملخصًا بعد آخر تسليم له (إعادة التسليم بعد تعديل تدخل الملخص التالي)
 // و«الوثيقة الحية»: فصل قرأه المراجع ثم عدّله المشارك يدخل الملخص أيضًا (تغيّر منذ قراءته)، مرة لكل تغيير
 const ms = (x) => (x ? Date.parse(x) : 0);

@@ -8,8 +8,8 @@ import '../spine.css';
 import { MEANING, chapterInfo } from '../../../supabase/content/initiative-guide/v1/anatomy.js';
 import { CHAPTER_STATUS_AR, SUBMISSION_STATUS } from '../../../supabase/functions/leaders-api/labels.js';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
-import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
-import { changedSinceRead, chapterState, checksOn, readByExpert, spineSummary, STATE_AR, STATE_ORDER, unitsFor, unitState } from '../../../supabase/content/initiative-guide/v1/spine.js';
+import { dateAr, isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
+import { changedSinceRead, chapterState, checksOn, readByExpert, spineSummary, closingLine, closingTitle, STATE_AR, STATE_ORDER, unitsFor, unitState } from '../../../supabase/content/initiative-guide/v1/spine.js';
 
 // حالة الفصل بلون واحد في الشريط والقائمة: مكتمل، أو قيد العمل، أو معاد، أو لم يبدأ
 // optional: فصل لا حقل مطلوبًا فيه للمشارك (لا يُحسب في الجاهزية)، فلا يقال عنه «مكتمل»
@@ -18,10 +18,10 @@ export const chapterTone = (s) => (s.status === 'returned' ? 'bad' : s.optional 
 const TONE_AR = { ok: 'مكتمل', warn: CHAPTER_STATUS_AR.draft, bad: SUBMISSION_STATUS.returned, idle: CHAPTER_STATUS_AR.empty, opt: 'اختياري' };
 /** الفصول التي تُحسب في الاكتمال والجاهزية */
 // الختامي المفتوح خارج التقديم الأول (later) لا يُعد في الفصول المحسوبة، كالاختياري
-export const countedChapters = (sections) => (sections || []).filter((s) => !s.optional && !s.later);
+export const countedChapters = (sections) => (sections || []).filter((s) => !s.optional && !s.later && !isClosingSection(s));
 
 /** الفصل التالي المقترح: أول فصل معاد، وإلا أول فصل لم يكتمل بترتيب الوثيقة */
-export const nextChapter = (sections) => (sections || []).find((s) => s.status === 'returned') || (sections || []).find((s) => !s.complete && !s.optional) || null;
+export const nextChapter = (sections) => (sections || []).find((s) => s.status === 'returned') || (sections || []).find((s) => !s.complete && !s.optional && !isClosingSection(s)) || null;
 
 /** إحالة الفصل في الكتاب بصيغة يفهمها الكتاب، أو null */
 export function bookRef(section) {
@@ -73,10 +73,36 @@ function Gate({ k, st }) {
   return <li className={`sp-gate ${st}`} data-gate={k}><i aria-hidden="true">◆</i><span>{GATE_AR[k]}</span><small>{st === 'ok' ? 'تم' : st === 'wait' ? 'بانتظار القرار' : st === 'bad' ? 'أُعيد بملاحظة' : ''}</small></li>;
 }
 
+// الفصلان الختاميان بعد التنفيذ (اعتمده المالك 2026-11-30): مجموعة بعد بوابة التقديم بلا ترقيم ولا وسم «مقفل»،
+// بسطر واحد بتاريخ الفتح، والزر معطل حتى يُفتح الفصل. يعرضها خط المشارك وخط المستشار
+function ClosingGroup({ items, current, busy, onOpen }) {
+  return (
+    <li className="sp-unit sp-closing" data-closing-group>
+      <b className="sp-unit-t">{closingTitle(items)}</b>
+      <small className="muted" data-closing-line>{closingLine(items)}</small>
+      <ol>
+        {items.map((x) => {
+          const cs = chapterState(x);
+          return (
+            <li key={x.id}>
+              <button type="button" className={`sp-node ${x.deferred ? 'empty' : cs}${x.id === current ? ' cur' : ''}`} disabled={busy || !!x.deferred} onClick={() => onOpen(x.id)} data-chapter={x.key} data-state={x.deferred ? 'later' : cs}>
+                <i className="sp-dot" aria-hidden="true" />
+                <span className="sp-t">{x.title}</span>
+                {!x.deferred && <small className="sp-st">{STATE_AR[cs]}</small>}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </li>
+  );
+}
+
 export function Spine({ sections, checks = [], card = null, status = 'draft', current = null, busy = false, onOpen, onHandbook = null, expert = false, fresh = [], lensLine = null, checkMap = CHECK_CHAPTERS }) {
   const [sheet, setSheet] = useState(false);
   const sum = spineSummary(sections);
-  const units = unitsFor(sections);
+  const units = unitsFor(sections).filter((u) => !u.items.every(isClosingSection));
+  const closing = unitsFor(sections).flatMap((u) => u.items).filter(isClosingSection);
   const gates = gatesOf(card, status);
   const open = (id) => { setSheet(false); if (!busy) onOpen(id); };
   let phase = null;
@@ -112,7 +138,9 @@ export function Spine({ sections, checks = [], card = null, status = 'draft', cu
     );
     if (u.items.some((x) => x.key === 'initiative-charter') && gates.card) rows.push(<Gate key="g-card" k="card" st={gates.card} />);
   });
-  ['submit', 'sponsor', 'final'].forEach((k) => rows.push(<Gate key={`g-${k}`} k={k} st={gates[k]} />));
+  rows.push(<Gate key="g-submit" k="submit" st={gates.submit} />);
+  if (closing.length) rows.push(<ClosingGroup key="closing" items={closing} current={current} busy={busy} onOpen={open} />);
+  ['sponsor', 'final'].forEach((k) => rows.push(<Gate key={`g-${k}`} k={k} st={gates[k]} />));
   const body = (
     <>
       <div className="sp-head">

@@ -64,3 +64,25 @@ describe('مخالفات التواريخ والرموز المجهولة', () =
     expect(scheduleOf(COLS, [['A', 'أ', '2026-01-01', '2026-01-02', 'Z9 SS'], ['B', 'ب', '2026-01-03', '2026-01-04', '1.1']], { extraCodes: ['1.1'] }).orphan).toEqual(['Z9']);
   });
 });
+
+describe('الرمز بلا عمود «الرمز»: قصير مولَّد ولا يُشتق من العنوان', () => {
+  const cols = ['النشاط', 'البداية', 'النهاية', 'يعتمد على'];
+  const rows = [['تشخيص واقع المشاريع واعتماد الميثاق', '2027-01-01', '2027-01-10', ''], ['تصميم الحل', '2027-01-11', '2027-01-20', 'ن1'], ['التجربة', '2027-01-21', '2027-01-30', '2'], ['الإطلاق', '2027-02-01', '2027-02-05', 'تشخيص واقع المشاريع واعتماد الميثاق، التجربة SS']];
+  const acts = activitiesOf(cols, rows);
+  it('ن1..نN مع derived، ولا رمز يساوي العنوان الملصق', () => {
+    expect(acts.map((a) => a.code)).toEqual(['ن1', 'ن2', 'ن3', 'ن4']);
+    expect(acts.every((a) => a.derived)).toBe(true);
+    expect(acts.some((a) => a.code.includes('تشخيص'))).toBe(false);
+  });
+  it('«يعتمد على» يقبل الرمز المولَّد ورقم الصف والعنوان كاملًا', () => {
+    expect(acts[1].deps).toEqual([{ code: 'ن1', type: 'FS', lag: 0 }]);
+    expect(acts[2].deps).toEqual([{ code: 'ن2', type: 'FS', lag: 0 }]);
+    expect(acts[3].deps.map((d) => d.code)).toEqual(['ن1', 'ن3']);
+    expect(acts[3].deps[1].type).toBe('SS');
+    expect(scheduleOf(cols, rows).orphan).toEqual([]);
+  });
+  it('خلية رمز فارغة في جدول برموز تأخذ رمزًا مولَّدًا وحدها', () => {
+    const a = activitiesOf(COLS, [['A1', 'أ', '', '', ''], ['', 'ب', '', '', 'A1']]);
+    expect(a.map((x) => [x.code, x.derived])).toEqual([['A1', false], ['ن2', true]]);
+  });
+});

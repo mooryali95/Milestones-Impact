@@ -162,6 +162,8 @@ test('رحلة المشارك: بعد الاعتماد يفتح الكتاب، �
   await page.goto(APP);
 
   await expect(page.getByRole('heading', { name: /رحلتك مفتوحة/ })).toBeVisible();
+  // «مسارك» مطوي افتراضيًا بعد الاعتماد (قرار المالك 2026-11-30)
+  await page.locator('[data-fold="track"] > summary').click();
   await expect(page.getByRole('heading', { name: 'القيادة من خلال الآخرين' })).toBeVisible();
   await expect(page.getByText('أقوى أطرك: إدارة المشروعات وتحويل المشروع إلى أثر.', { exact: false })).toBeVisible();
   await expect(page.getByText('خريطة أصحاب المصلحة، والأسبوع الصعب', { exact: false })).toBeVisible();

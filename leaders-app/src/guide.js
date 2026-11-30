@@ -112,6 +112,21 @@ export function takeWhyOnce() {
   try { if (localStorage.getItem(SEEN_KEY)) return false; localStorage.setItem(SEEN_KEY, '1'); } catch { /* الذاكرة تكفي للجلسة */ }
   return true;
 }
+// ── بطاقات البداية بحسب المرحلة (تصور صدق التجربة، المرحلة 3) ──
+// دالة واحدة تقرر ظهور بطاقة أول فتح في كل شاشة (FirstOpen): «مختصر» يخفيها، وتتقاعد كل بطاقة حين يتجاوز المشارك بدايتها.
+// me: حقائق المرحلة من الشاشة نفسها { submitted, readiness, chaptersRead, sessionsAttended }
+const TIP_RETIRE = Object.freeze({
+  capstone: (m) => !!m.submitted || Number(m.readiness || 0) >= 10,
+  handbook: (m) => Number(m.chaptersRead || 0) >= 1,
+  hall: (m) => Number(m.sessionsAttended || 0) >= 1,
+});
+/** هل تظهر بطاقة البداية للشاشة id؟ @param {string} id @param {Record<string, any> | null | undefined} me @param {string} [pref] */
+export function tipVisible(id, me, pref = 'auto') {
+  if (pref === 'brief') return false;
+  const retire = TIP_RETIRE[id];
+  return !(retire && retire(me || {}));
+}
+
 /** للاختبار وحده */
 export function resetWhyMemory() { seenInMemory = false; }
 

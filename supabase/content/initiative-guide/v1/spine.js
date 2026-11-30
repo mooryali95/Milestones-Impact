@@ -5,6 +5,7 @@
 // المصدر: lens.json عبر track-manifest.js، وحالة الفصل من الخادم كما هي (capstone.ts sectionView). لا تغير شيئًا في الجاهزية ولا النقاط ولا البوابات.
 import { phaseOf } from './anatomy.js';
 import { chapterHours, LENS as LENS_DATA } from '../../../functions/leaders-api/track-manifest.js';
+import { dateAr, isClosingSection } from '../../../functions/leaders-api/capstone.js';
 
 export { chapterHours };
 
@@ -34,8 +35,10 @@ export const readByExpert = (s) => s?.status === 'reviewed' && !hasOpenNote(s) &
 /** «جديد» عند الخبير: تغيّر بعد آخر قراءة له (أو لم يُقرأ قط)، والمسودة لا تُعرض جديدة */
 export const changedSinceRead = (s) => !!s?.status && s.status !== 'draft' && (!s.reviewed_at || t(s.updated_at) > t(s.reviewed_at) + 1000);
 
-/** الفصول التي تُحسب في الإنجاز */
-const counted = (sections) => (sections || []).filter((s) => !s.optional);
+/** الفصول التي تُحسب في الإنجاز: بلا الاختياري ولا الختاميين (لهما مجموعتهما بعد التقديم) */
+const counted = (sections) => (sections || []).filter((s) => !s.optional && !isClosingSection(s));
+/** فصول الوثيقة الأساسية والفصلان الختاميان بعد التنفيذ، كلٌّ بترتيب الوثيقة */
+export const splitClosing = (sections) => ({ core: (sections || []).filter((s) => !isClosingSection(s)), closing: (sections || []).filter(isClosingSection) });
 
 /**
  * وحدات العرض بالمسار: فصل كل إطار يُجمَّع بوحدات مستوى المشارك في إطاره (section.level من الخادم)، لا بمستوى ملخص.
@@ -43,7 +46,9 @@ const counted = (sections) => (sections || []).filter((s) => !s.optional);
  * يعيد [{ key, title, level, items: [section], phase }]
  */
 export function unitsFor(sections, fallbackLevel = 'advanced') {
-  const list = (sections || []).map((s, i) => ({ ...s, n: i + 1 }));
+  // الترقيم لفصول الوثيقة الأساسية وحدها؛ الختامي بلا رقم
+  let k = 0;
+  const list = (sections || []).map((s) => ({ ...s, n: isClosingSection(s) ? null : ++k }));
   const lv = (s) => s.level || fallbackLevel;
   const defOf = (s) => (LENS.units?.[lv(s)] || null)?.find((u) => u.chapters.includes(s.key)) || null;
   const out = [];
@@ -80,7 +85,9 @@ export function unitState(u) {
 /** الفصل التالي المقترح: أول ملاحظة مفتوحة، ثم أول فصل غير منتهٍ بترتيب الوثيقة */
 export function nextOf(sections) {
   const c = counted(sections);
-  return c.find((s) => chapterState(s) === 'note') || c.find((s) => chapterState(s) !== 'done') || null;
+  // بعد فصول الوثيقة: الختامي المفتوح للكتابة (غير المؤجل) إن لم ينته
+  const open = (sections || []).filter((s) => isClosingSection(s) && !s.deferred);
+  return c.find((s) => chapterState(s) === 'note') || c.find((s) => chapterState(s) !== 'done') || open.find((s) => chapterState(s) !== 'done') || null;
 }
 
 /** الفصل الذي يلي فصلًا في الوثيقة (للزر «أنهيت ← التالي»): أول غير منتهٍ بعده، وإلا التالي مباشرة */
@@ -116,10 +123,12 @@ export function spineSummary(sections) {
 
 /** موضع الفصل في الوثيقة: «الفصل 5 من 12 · مرحلة ...» */
 export function whereOf(sections, id) {
-  const i = (sections || []).findIndex((s) => s.id === id);
-  if (i < 0) return '';
-  const ph = phaseOf(sections[i].key);
-  return `الفصل ${i + 1} من ${sections.length}${ph ? ` · ${ph.title}` : ''}`;
+  const x = (sections || []).find((s) => s.id === id);
+  if (!x) return '';
+  if (isClosingSection(x)) return 'فصل ختامي بعد التنفيذ';
+  const { core } = splitClosing(sections);
+  const ph = phaseOf(x.key);
+  return `الفصل ${core.indexOf(x) + 1} من ${core.length}${ph ? ` · ${ph.title}` : ''}`;
 }
 
 /** آخر ما تغيّر في الوثيقة: الفصول بآخر حفظ، الأحدث أولًا */
@@ -138,3 +147,14 @@ export function checksOn(checks, key, map) {
 
 /** زمن الوثيقة بالساعات من دقائقها (docMinutes في الخادم)، بالتقريب نفسه الذي يقول به الخط «نحو N ساعات» */
 export const docHoursAr = (minutes) => hoursAr(Math.max(1, Math.round(minutes / 60)));
+
+// الفصلان الختاميان بعد التنفيذ: عنوان المجموعة وسطرها بتاريخ الفتح، مصدر واحد لخط المشارك والمستشار
+// other: للمستشار والخبير بصيغة الغائب
+export function closingLine(items, other = false) {
+  const n = (items || []).length;
+  const at = (items || []).map((x) => x.opens_at).filter(Boolean).sort()[0];
+  const write = other ? (n === 1 ? 'يكتبه المشارك' : 'يكتبهما المشارك') : n === 1 ? 'تكتبه' : 'تكتبهما';
+  const keep = `${n === 1 ? 'ولا يغير' : 'ولا يغيران'} تقييم ${other ? 'وثيقته' : 'وثيقتك'}`;
+  return `${write} في الأسبوعين الأخيرين${at ? `، من ${dateAr(at)}،` : '،'} ${keep}`;
+}
+export const closingTitle = (items) => ((items || []).length === 1 ? 'فصل ختامي بعد التنفيذ' : 'فصلان ختاميان بعد التنفيذ');

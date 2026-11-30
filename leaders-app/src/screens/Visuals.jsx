@@ -8,7 +8,23 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { call } from '../api.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 
-export default function Visuals({ initiative, sections, onBack, onOpenChapter }) {
+// الشاشة الضيقة: جانت مضغوط بعمود أسماء ثابت خارج التمرير، فلا يفقد المشارك اسم الصف وهو يمرر
+const NARROW = '(max-width: 599px)';
+function useNarrow() {
+  const q = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(NARROW) : null;
+  const [narrow, setNarrow] = useState(!!q?.matches);
+  useEffect(() => {
+    if (!q) return undefined;
+    const on = () => setNarrow(q.matches);
+    q.addEventListener?.('change', on);
+    return () => q.removeEventListener?.('change', on);
+  }, []);
+  return narrow;
+}
+
+// editable: الوثيقة قابلة للتعديل (مسودة أو معادة)، فيظهر زر فتح الفصل. status: حالتها، وبعد الاعتماد النهائي لا يُطلب إكمال
+export default function Visuals({ initiative, sections, onBack, onOpenChapter, editable = false, status = null }) {
+  const narrow = useNarrow();
   const [doc, setDoc] = useState(null);
   const [lib, setLib] = useState(null);
   const [tab, setTab] = useState('gantt');
@@ -22,7 +38,10 @@ export default function Visuals({ initiative, sections, onBack, onOpenChapter })
 
   const boards = lib.boardsFor(doc.doc);
   const board = boards.find((b) => b.key === tab) || boards[0];
-  const parts = board ? board.parts(doc.doc, model) : [];
+  const parts = !board ? [] : board.key === 'gantt' && narrow
+    ? [{ ...lib.ganttSvg(model, { compact: true, labels: false, width: 760 }), legend: lib.ganttLegend() }]
+    : board.parts(doc.doc, model);
+  const finalized = status === 'approved';
   const st = lib.ganttStats(model);
   const chapterOf = (key) => sections.find((s) => s.key === key);
   // النقر على عنصر يفتح فصله
@@ -42,8 +61,8 @@ export default function Visuals({ initiative, sections, onBack, onOpenChapter })
       </header>
       <div className="viz-stats" role="list">
         <div role="listitem"><b>{st.activities}</b><span>نشاطًا في الجدول</span></div>
-        <div role="listitem"><b>{st.cycle ? '·' : st.finish}</b><span>يومًا على المسار الحرج</span></div>
-        <div role="listitem" className={st.critical ? 'crit' : ''}><b>{st.cycle ? '·' : st.critical}</b><span>نشاطًا حرجًا</span></div>
+        <div role="listitem"><b>{st.cycle ? '·' : st.finish}</b><span>{st.linked ? 'يومًا على المسار الحرج' : 'يومًا أطول نشاط'}</span></div>
+        {st.linked && <div role="listitem" className={st.critical ? 'crit' : ''}><b>{st.cycle ? '·' : st.critical}</b><span>نشاطًا حرجًا</span></div>}
         <div role="listitem" className={st.broken || st.cycle ? 'bad' : 'ok'}><b>{st.cycle ? 'حلقة' : st.broken}</b><span>{st.cycle ? 'في العلاقات' : 'مخالفة للعلاقات'}</span></div>
       </div>
       <div className="book-tablist sh-tabs viz-tabs" role="tablist" aria-label="اللوحات">
@@ -54,23 +73,33 @@ export default function Visuals({ initiative, sections, onBack, onOpenChapter })
           {parts.map((v, i) => (
             <div key={i} className="viz-part">
               {v.title && <h3>{v.title}</h3>}
-              {v.missing.length > 0 && (
-                <div className="viz-missing" role="status">
+              {v.missing.length > 0 && !finalized && (
+                <div className={`viz-missing${editable ? '' : ' info'}`} role="status">
                   <b>{v.svg ? 'ليكتمل الرسم:' : 'لا يظهر الرسم بعد:'}</b>
                   <ul>{v.missing.map((m) => <li key={m}>{m}</li>)}</ul>
-                  {fix && <button type="button" className="btn ghost sm" onClick={() => onOpenChapter(fix.id)}>افتح «{fix.title}»</button>}
+                  {editable && fix && <button type="button" className="btn ghost sm" onClick={() => onOpenChapter(fix.id)}>افتح «{fix.title}»</button>}
+                  {!editable && <p className="small muted" data-viz-later="1">يمكنك ذلك بعد ملاحظات المستشار.</p>}
                 </div>
               )}
               {v.svg && (
                 <>
                   {/* الرسم مولَّد من نص الفصول بعد تهريبه (visuals.js esc) */}
-                  <div className="viz-scroll" onClick={onClick} dangerouslySetInnerHTML={{ __html: v.svg }} />
+                  {v.rows && !v.svg.includes('data-label-col') ? (
+                    <div className="viz-narrow" onClick={onClick}>
+                      <ol className="viz-names small" style={{ paddingTop: v.top }} aria-label="الأنشطة والمعالم">
+                        {v.rows.map((r, j) => <li key={j} style={{ height: v.rowH, lineHeight: `${v.rowH}px` }} title={r.name} className={r.crit ? 'crit' : r.ms ? 'ms' : ''}><b>{r.code}</b> {r.name}</li>)}
+                      </ol>
+                      <div className="viz-scroll" dangerouslySetInnerHTML={{ __html: v.svg }} />
+                    </div>
+                  ) : <div className="viz-scroll" onClick={onClick} dangerouslySetInnerHTML={{ __html: v.svg }} />}
                   {v.legend && <div className="viz-legend" dangerouslySetInnerHTML={{ __html: v.legend }} />}
                 </>
               )}
             </div>
           ))}
-          {board.key === 'network' && st.path.length > 0 && <p className="small muted">المسار الحرج: {st.path.join(' ← ')}. {countAr(st.path.length, 'نشاط واحد', 'نشاطان', 'أنشطة', 'نشاطًا')} أي تأخير في أحدها يؤخر المبادرة كلها.</p>}
+          {board.key === 'network' && st.path.length > 0 && (st.linked
+            ? <p className="small muted">المسار الحرج: {st.pathNames.map((n) => (n.length > 28 ? `${n.slice(0, 27)}…` : n)).join(' ← ')}. {countAr(st.path.length, 'نشاط واحد', 'نشاطان', 'أنشطة', 'نشاطًا')} أي تأخير في أحدها يؤخر المبادرة كلها.</p>
+            : <p className="small muted" data-unlinked="1">لم تُربط الأنشطة بعلاقات بعد، فالمدة هي أطول نشاط: {st.finish} يومًا.</p>)}
         </section>
       )}
     </div>

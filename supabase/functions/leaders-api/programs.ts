@@ -650,6 +650,12 @@ async function guardLive(b: Body, row: Body, prev: any, programId: string) {
   throw new Fail(`${moveConfirmText(extra)} أكّد النقل إن كان مقصودًا، أو أبقِ الدفعة على حالها حتى تُغلق السابقة.`, 409, 'confirm_move', extra);
 }
 
+// إعادة إشعار الوثائق اليتيمة بعد تعيين مراجع (capstone.ts renotifyOrphans): مرة لكل وثيقة ومراجع، وتعذّرها يُسجَّل ولا يرد الحفظ
+async function renotify(cohortId: string) {
+  const { renotifyOrphans } = await import('./capstone.ts');
+  return renotifyOrphans({ cohortId }).catch((e) => { console.error('capstone renotify:', (e as Error)?.message || e); return null; });
+}
+
 export async function cohortSave(a: Admin, b: Body) {
   const prev = isUuid(b.id) ? must(await db.from('cohorts').select('*').eq('id', b.id).maybeSingle()) : null;
   if (isUuid(b.id) && !prev) throw new Fail('الدفعة غير موجودة', 404);
@@ -833,7 +839,9 @@ export async function cohortSave(a: Admin, b: Body) {
       return { failed: true as const };
     });
   }
-  return { success: true, cohort: { ...saved, team_expert_ids: team ?? undefined }, ...(demo && ('failed' in demo || demo.removed || demo.links) ? { demo_closed: demo } : {}),
+  // مستشار جديد للدفعة: كل وثيقة مقدَّمة صار لها مراجع يصله بريدها مرة (renotifyOrphans)، وتعذّره لا يرد الحفظ
+  const renotified = row.advisor_expert_id && row.advisor_expert_id !== prev?.advisor_expert_id ? await renotify(saved.id) : null;
+  return { success: true, cohort: { ...saved, team_expert_ids: team ?? undefined }, ...(renotified?.sent ? { renotified } : {}), ...(demo && ('failed' in demo || demo.removed || demo.links) ? { demo_closed: demo } : {}),
     ...(versionCreated ? { version_created: { id: versionCreated.id, number: versionCreated.number, label: versionCreated.label } } : {}) };
 }
 
@@ -1168,7 +1176,8 @@ export async function cohortGroupSave(a: Admin, b: Body) {
     if (up.error) throw new Fail('تعذّر حفظ خبير المجموعة الآن، حاول بعد قليل', 503, 'busy');
     if (!up.data) throw new Fail('المجموعة غير موجودة', 404);
     await audit('admin', a.email, 'group.advisor', 'cohorts', c.id, null, { group: b.id, advisor_expert_id: adv });
-    return { success: true, group: up.data };
+    const renotified = adv ? await renotify(c.id) : null;
+    return { success: true, group: up.data, ...(renotified?.sent ? { renotified } : {}) };
   }
   const name = String(b.name || '').trim().slice(0, 80);
   if (!name) throw new Fail('اسم المجموعة مطلوب');

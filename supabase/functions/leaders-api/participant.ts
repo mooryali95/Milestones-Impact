@@ -712,7 +712,8 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
     accessOf(p),
     // «مستشارك» (تصور ربط الخبراء بالجهة، المرحلة 2): المستشار الفعلي من advisorOf نفسه الذي يقرر من يقيّمه (خبير مجموعته
     // ثم مستشار دفعته). الاسم وحده بلا بريد، وتعذّر القراءة يخفي السطر ولا يُسقط الرحلة
-    audience === 'participant' ? advisorOf(p).catch(() => null) : Promise.resolve(null),
+    // تعذّر القراءة undefined لا null: يخفي السطر كما كان، ولا يُحسب «بلا مراجع» (reviewerState)
+    audience === 'participant' ? advisorOf(p).catch(() => undefined) : Promise.resolve(undefined),
   ]);
   // «كيف تُقيَّم» (D06 وD07): معادلة برنامج المشارك كما تُطبَّق، بلا مفاتيح
   const finalEval = def.program_id ? (await db.from('programs').select('final_eval').eq('id', def.program_id).maybeSingle()).data?.final_eval ?? null : null;
