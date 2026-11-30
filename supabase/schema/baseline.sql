@@ -2148,6 +2148,8 @@ create table if not exists leaders.programs (
   cert jsonb default '{}'::jsonb not null,
   final_eval jsonb default '{}'::jsonb not null,
   katon_points jsonb default '{}'::jsonb not null,
+  capstone_settings jsonb default '{}'::jsonb not null,
+  constraint programs_capstone_settings_object CHECK ((jsonb_typeof(capstone_settings) = 'object'::text)),
   constraint programs_check CHECK ((NOT (is_default AND (archived_at IS NOT NULL)))),
   constraint programs_description_ar_check CHECK ((char_length(description_ar) <= 2000)),
   constraint programs_name_check CHECK (((char_length(name) >= 1) AND (char_length(name) <= 120))),
