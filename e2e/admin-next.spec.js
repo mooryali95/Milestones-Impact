@@ -37,7 +37,8 @@ async function signIn(page) {
   await page.getByRole('button', { name: 'أرسل رمز الدخول' }).click();
   await page.getByLabel('الرمز المكوّن من 6 أرقام').fill('123456');
   await page.getByRole('button', { name: 'تأكيد الدخول' }).click();
-  await expect(page.getByText('مدير الاختبار', { exact: true })).toBeVisible();
+  await expect(page.locator('.dash-user-name')).toBeVisible();
+  await expect(page.locator('.dash-user-name')).toHaveText('مدير الاختبار');
 }
 
 test('الدخول برمز خاطئ يعرض الخطأ، والصحيح يفتح اللوحة ويحفظ الجلسة', async ({ page }) => {
@@ -53,12 +54,14 @@ test('الدخول برمز خاطئ يعرض الخطأ، والصحيح يفت
   await expect(page.getByRole('alert')).toHaveText('الرمز غير صحيح');
   await page.getByLabel('الرمز المكوّن من 6 أرقام').fill('123456');
   await page.getByRole('button', { name: 'تأكيد الدخول' }).click();
-  await expect(page.getByText('مدير الاختبار')).toBeVisible();
+  await expect(page.locator('.dash-user-name')).toBeVisible();
+  await expect(page.locator('.dash-user-name')).toHaveText('مدير الاختبار');
   // الجلسة محفوظة فتبقى بعد التحديث
   const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem('mi_admin_v3')));
   expect(saved.token).toBe('t1');
   await page.reload();
-  await expect(page.getByText('مدير الاختبار')).toBeVisible();
+  await expect(page.locator('.dash-user-name')).toBeVisible();
+  await expect(page.locator('.dash-user-name')).toHaveText('مدير الاختبار');
 });
 
 test('طلبات التواصل: بطاقات مرشِّحة وبحث وصفحات ودرج يغيّر الحالة', async ({ page }) => {
