@@ -76,7 +76,7 @@ test('المشارك: الجاهزية تمنع التسليم بسبب واضح
   await page.getByRole('textbox', { name: 'الملخص التنفيذي' }).fill('المشكلة والحل والقيمة وما نطلبه.');
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' }).click();
-  await expect(page.getByText('قُدّمت الوثيقة إلى المستشار')).toBeVisible();
+  await expect(page.getByText('قُدّمت الوثيقة للمراجعة')).toBeVisible();
   expect(srv.calls.map((c) => c.action)).toEqual(expect.arrayContaining(['capstone.summary', 'capstone.submit']));
   expect(srv.calls.find((c) => c.action === 'capstone.summary').summary).toBe('المشكلة والحل والقيمة وما نطلبه.');
 });

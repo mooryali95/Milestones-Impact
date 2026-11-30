@@ -38,6 +38,8 @@ test('المشارك يرفع طلب توجيه ويجيب عن طلب زميل�
   });
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-peer-0000000000000000000000'); });
   await page.goto(APP);
+  // الأقسام الثانوية في «رحلتي» مطوية افتراضيًا (قرار المالك 2026-11-30): يفتح المشارك «التوجيه والإرشاد» من سطر طيها
+  await page.locator('[data-fold="guidance"] > summary').click();
   const card = page.getByRole('region', { name: 'طلبات التوجيه' });
   await expect(card).toContainText('الأقران يجيبون ويؤكّد الخبير');
   await expect(card).toContainText('أنت في فريق التوجيه');

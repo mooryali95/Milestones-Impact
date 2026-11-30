@@ -1528,7 +1528,7 @@ body.entering main { animation: mi-enter .45s ease-out both; }
 .hall-mini summary{cursor:pointer;color:var(--muted);font-size:.95rem;min-height:44px;display:flex;align-items:center;gap:6px}
 /* الخروج ورابط الخصوصية في كل شاشة: هدف لمس كامل على أي جهاز، لا على pointer: coarse وحده */
 button.link.small.logout, a.link.small{min-height:44px;display:inline-flex;align-items:center}
-/* طي الأقسام الثانوية في «رحلتي» على العمود الواحد؛ على الحاسب مفتوحة بلا سطر الطي */
+/* طي الأقسام الثانوية في «رحلتي» على كل الشاشات (قرار المالك 2026-11-30): سطر طي بعدّاده، والعنوان فيه فلا يتكرر تحته */
 .j-fold{margin-top:12px}
 .j-fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:10px 16px;background:var(--paper,var(--brand-white));border:1px solid var(--line);border-radius:14px}
 .j-fold>summary::-webkit-details-marker{display:none}
@@ -1538,7 +1538,7 @@ button.link.small.logout, a.link.small{min-height:44px;display:inline-flex;align
 .j-fold>summary .muted{margin-inline-start:auto;text-align:end}
 .j-fold[open]>summary{margin-bottom:8px}
 .j-fold .fold-h{display:none}
-@media (min-width:1120px){.j-fold>summary{display:none}.j-fold .fold-h{display:flex}.j-fold{margin-top:0}}
+@media (min-width:1120px){.j-fold.wide>summary{display:none}.j-fold.wide .fold-h{display:flex}.j-fold.wide{margin-top:0}}
 /* الملف: الحقل الأساسي الناقص بعد محاولة الحفظ، والحقول الاختيارية المطوية في القبول */
 .input[aria-invalid="true"]{border-color:var(--bad);box-shadow:0 0 0 3px var(--st-bad-bg)}
 .more-fields>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px;color:var(--slate);font-weight:600}
@@ -1758,7 +1758,7 @@ body:has(.tour) main{padding-bottom:260px}
 /* بطاقة أول فتح: مضغوطة، الأيقونة في سطر العنوان وزر «فهمت» زر لا رابط */
 .first-open { align-items: flex-start; padding: 12px 16px; }
 .first-open .ico { font-size: 1.1em; }
-.first-open ol { margin-top: 4px; line-height: 1.7; }
+.first-open ol, .first-open-fold ol { margin-top: 4px; line-height: 1.7; }
 @media (max-width: 620px) { .first-open .grow { flex-basis: 100%; } }
 
 /* بطاقة «جلستك القادمة»: في نافذتها تتقدم على الخطوة التالية وتتميز */
@@ -2030,6 +2030,7 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .gd-drawer::backdrop { background: rgba(var(--rgb-0a1419), .45); }
 .gd-drawer-body { padding: 16px; overflow-y: auto; height: 100%; box-sizing: border-box; }
 .gd-close { display: block; margin-inline-start: auto; margin-bottom: 8px; }
+.cp-guidance { align-self: stretch; }
 
 /* «اسأل المساعد» (GuideChat): رسائل المشارك والمساعد في سجل واحد */
 .gd-chat { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
@@ -2047,9 +2048,10 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .as-ask { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 4px; align-self: flex-start; justify-self: start; width: auto; }
 .as-line { margin: 0 0 8px; padding: 8px 16px; }
 .wsheet .mf > .as-ask { width: fit-content; justify-self: start; }
-@media (max-width: 640px) {
-  .as-drawer { margin: auto 0 0; width: 100vw; height: auto; max-height: 88dvh; border-radius: 18px 18px 0 0; }
-  .as-drawer .gd-drawer-body { max-height: 88dvh; height: auto; }
+/* تحت 600px: درج «التوجيه والإرشاد» والمساعد ورقة سفلية (التركيز وEsc من <dialog> نفسه) */
+@media (max-width: 600px) {
+  .gd-drawer { margin: auto 0 0; width: 100vw; height: auto; max-height: 88dvh; border-radius: 18px 18px 0 0; }
+  .gd-drawer .gd-drawer-body { max-height: 88dvh; height: auto; }
 }
 
 /* خدمات متاحة لك (T2): رف منفصل عن تسلسل المراحل، بإطار منقط */
@@ -2189,8 +2191,8 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .banner.j-people p { margin: 0; max-inline-size: none; }
 .banner.j-people p + p { margin-top: 4px; }
 @media (max-width: 620px) { .banner.j-people { padding: 12px 14px; gap: 10px; font-size: 14px; } }
-/* «التوجيه والإرشاد» مطويًا على العمود الواحد: عنوان اللوحة في سطر الطي، فلا يتكرر تحته */
-@media (max-width: 1119px) { .j-fold[data-fold="guidance"] .gd-head h2 { display: none; } }
+/* «التوجيه والإرشاد» مطويًا: عنوان اللوحة في سطر الطي، فلا يتكرر تحته */
+.j-fold[data-fold="guidance"] .gd-head h2 { display: none; }
 /* تفصيل النتيجة الختامية: كل مكوّن بوزنه ودرجة المشارك فيه */
 .final-detail { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .final-detail h2 { font-size: 15px; margin: 0 0 8px; }
@@ -2258,6 +2260,16 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .gd-steps h4 { margin: 0; color: var(--accent); }
 .gd-steps ol { margin: 0; padding-inline-start: var(--ws-pad); }
 .as-ask.as-ask-icon { justify-content: center; font-weight: 700; }
+/* بطاقة البداية بعد تقاعدها: رابط مطوي بالمحتوى نفسه (FirstOpen) */
+.first-open-fold summary { cursor: pointer; color: var(--muted); }
+/* اللوحة المرئية: معلومة لا تنبيه حين تكون الوثيقة عند المستشار، وجانت الشاشة الضيقة بعمود أسماء ثابت */
+.viz-missing.info { border-style: solid; border-color: var(--line); background: transparent; }
+.viz-narrow { display: flex; align-items: flex-start; }
+.viz-narrow .viz-scroll { flex: 1; min-width: 0; }
+.viz-names { flex: 0 0 118px; margin: 0; padding: 0; list-style: none; border-inline-end: 1px solid var(--line); background: var(--surface); position: sticky; inset-inline-start: 0; z-index: 1; }
+.viz-names li { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-indent: .4em; }
+.viz-names li b { color: var(--gold); font-weight: 500; flex: none; }
+.viz-names li.crit b { color: var(--brand-gold-deep); }
 
 /* M8: ملف المشارك للخبير بعمودين على الشاشة العريضة (الأيمن المسار، والأيسر شريط ثابت)، وعمود واحد على الهاتف.
    المسافات من رمز الحافة (--radius) فلا تزيد المقاسات الحرفية عن سقفها */

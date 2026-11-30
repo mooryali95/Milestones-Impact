@@ -455,7 +455,9 @@ describe('الفصل الاختياري في الواجهة: لا «مكتمل»
     expect(nextChapter([{ id: 9, complete: true, optional: true }])).toBeNull();
   });
   it('الخادم يرسل optional من counted، والواجهتان تقرآنه', () => {
-    expect(read('supabase/functions/leaders-api/capstone.ts')).toContain('optional: s.state.counted === false && !s.state.later,');
+    // المرحلة 2 (2026-11-30): الوسم من chapterFlags، فلا يُعرض الختامي المؤجل اختياريًا
+    expect(read('supabase/functions/leaders-api/capstone.ts')).toContain('...chapterFlags(s.state, s.closing),');
+    expect(read('supabase/functions/leaders-api/capstone.js')).toContain('optional: state?.counted === false && !state?.later && !state?.deferred && !closing,');
     expect(read('leaders-app/src/screens/Capstone.jsx')).toContain("d.sections.filter((s) => !s.optional && !s.later && !s.deferred)");
     expect(read('admin-app/src/screens/Capstones.jsx')).toContain("x.optional ? 'اختياري'");
   });

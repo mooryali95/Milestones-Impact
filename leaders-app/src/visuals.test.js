@@ -72,3 +72,37 @@ describe('محور الشهور في المخطط الزمني', () => {
     }
   });
 });
+
+describe('صفوف جانت والمعالم: لا تراكب ولا عناوين ملصقة', () => {
+  const cols = ['النشاط', 'البداية', 'النهاية', 'يعتمد على'];
+  const long = 'تشخيص واقع المشاريع واعتماد الميثاق مع الجهات الشريكة كلها';
+  const doc = (deps) => ({ meta: {}, sections: [
+    { key: 'schedule', fields: [{ key: 'activities', columns: cols, value: [[long, '2027-01-01', '2027-01-10', ''], ['تصميم الحل', '2027-01-11', '2027-01-20', deps]] }] },
+    { key: 'milestone-register', fields: [{ key: 'milestones', columns: ['المعلم', 'التاريخ'], value: [['اعتماد ميثاق المبادرة من اللجنة التوجيهية العليا', '2027-01-10'], ['إطلاق', '2027-01-20']] }] },
+  ] });
+  it('الرمز المشتق قصير، والعمود مقصوص بفاصل، والاسم كامل في التلميح', () => {
+    const g = V.ganttSvg(V.scheduleModel(doc('ن1')), { today: null });
+    expect(g.svg).not.toContain('تشخيصواقع');
+    expect(g.svg).toMatch(/<clipPath id="gl-[^"]+"><rect/);
+    expect(g.svg).toContain('data-label-col="1"');
+    expect(g.svg).toContain(`<title>ن1 · ${long}</title>`);
+    // نص التسمية المقتطع ضمن ميزانية العمود (300 بحجم 13)
+    const shown = [...g.svg.matchAll(/data-row-label="[^"]+"><title>[^<]*<\/title><text[^>]*><tspan[^>]*>([^<]*)<\/tspan>([^<]*)<\/text>/g)].map((x) => `${x[1]}${x[2]}`);
+    for (const t of shown) expect([...t].length).toBeLessThanOrEqual(Math.floor((300 - 24) / (13 * 0.56)) + 2);
+    expect(g.stats.linked).toBe(true);
+  });
+  it('بلا علاقات: linked خاطئ', () => {
+    expect(V.ganttStats(V.scheduleModel(doc(''))).linked).toBe(false);
+  });
+  it('الشاشة الضيقة: مسارات بلا عمود تسمية، وصفوف للعمود الثابت', () => {
+    const g = V.ganttSvg(V.scheduleModel(doc('ن1')), { today: null, compact: true, labels: false, width: 760 });
+    expect(g.svg).not.toContain('data-label-col');
+    expect(g.rows.map((r) => r.code)).toEqual(['ن1', 'ن2', '◆', '◆']);
+  });
+  it('عنوان المعلم الطويل يُلف على سطرين لا يُقتطع من الحرف 22', () => {
+    const r = V.roadmapSvg(V.scheduleModel(doc('')));
+    expect(r.svg).toMatch(/data-ms-title="1"><tspan[^>]*>[^<]+<\/tspan><tspan[^>]*dy="14">/);
+    expect(r.svg).toContain('اعتماد ميثاق المبادرة');
+    expect(r.svg).toContain('العليا');
+  });
+});

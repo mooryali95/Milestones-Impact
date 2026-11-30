@@ -410,7 +410,7 @@ function Stage({ stage, n, expanded, onToggle, level = 4, journey = [], narrow =
   const locked = stage.status === 'locked';
   // تواريخ المرحلة من نافذتها في خطة الدفعة، وسبب توقفها من حالتها الفعلية (journey-copy.js). بلا نافذة لا يُعرض تاريخ
   const dates = stageDates(stage);
-  const hold = holdLine(stage, journey);
+  const hold = holdLine(stage, journey, new Date());
   const [about, setAbout] = useState(() => store?.get(`about:${stage.key}`) ?? false);
   const mode = MODES[stage.mode];
   // المتخطاة في الحساب التجريبي بوسمها الصريح (لا «مكتملة» ولا «أُعفيت»): تخطٍّ للعرض بلا دليل إنجاز
@@ -436,6 +436,7 @@ function Stage({ stage, n, expanded, onToggle, level = 4, journey = [], narrow =
             </div>
             {dates?.end && <small className="stage-end" data-tone={dates.tone || undefined} data-testid="stage-end">{dates.end}</small>}
             {hold && <small className="stage-hold" data-kind={hold.kind} data-testid="stage-hold">{hold.text}</small>}
+            {hold?.note && <small className="stage-hold muted" data-testid="stage-hold-note">{hold.note}</small>}
           </div>
           {chip}
           <span className="chev" aria-hidden="true">⌄</span>
@@ -728,17 +729,20 @@ const msDay = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('ar', { day: 
 const NARROW = '(max-width: 1119px)';
 const isNarrow = () => typeof window !== 'undefined' && !!window.matchMedia?.(NARROW).matches;
 // id وstore: اختيار المشارك (فتح أو طي) يُتذكر على جهازه (journey-folds.js). على الحاسب القسم مفتوح بلا سطر طي، فلا يُقرأ المحفوظ
-function Fold({ title, meta, children, id = null, store = null, force = false }) {
-  // force: مفتوح أول مرة على كل شاشة (نتيجة القياس وهي بانتظار المستشار، تقييم سفراء C1)، ويبقى للمشارك أن يطويه
-  const [open, setOpen] = useState(() => (force || !isNarrow() ? true : (id && store?.get(`fold:${id}`)) ?? false));
+// الأقسام الثانوية مطوية افتراضيًا على الحاسب والجوال (قرار المالك 2026-11-30)، والعدّاد في سطر الطي، ويُحفظ اختيار المشارك.
+// wide: المراحل غير الحالية من الخط نفسه، تبقى مفتوحة على الحاسب بلا سطر طي كما كانت، وتُطوى على العمود الواحد
+// force: مفتوح أول مرة على كل شاشة (نتيجة القياس وهي بانتظار المستشار، تقييم سفراء C1)، ويبقى للمشارك أن يطويه
+function Fold({ title, meta, children, id = null, store = null, wide = false, force = false }) {
+  const flat = wide && !isNarrow();
+  const [open, setOpen] = useState(() => (flat || force ? true : (id && store?.get(`fold:${id}`)) ?? false));
   const onToggle = (e) => {
     const o = e.currentTarget.open;
     if (o === open) return;
     setOpen(o);
-    if (id && isNarrow()) store?.set(`fold:${id}`, o);
+    if (id && !flat) store?.set(`fold:${id}`, o);
   };
   return (
-    <details className="j-fold" data-fold={id || undefined} open={open} onToggle={onToggle}>
+    <details className={`j-fold${wide ? ' wide' : ''}`} data-fold={id || undefined} open={open} onToggle={onToggle}>
       <summary><b>{title}</b>{meta && <span className="small muted">{meta}</span>}</summary>
       {children}
     </details>
@@ -1264,7 +1268,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           const here = inPhase.some((s) => s.status === 'active' || s.key === next?.stage.key || expanded.has(s.key));
           const Wrap = here ? PhaseOpen : Fold;
           return (
-            <Wrap key={ph.key} id={`phase-${ph.key}`} store={store} title={`${pi + 1}. ${ph.title}`} meta={tallyHere}>
+            <Wrap key={ph.key} id={`phase-${ph.key}`} store={store} wide title={`${pi + 1}. ${ph.title}`} meta={tallyHere}>
             <div className="phase">
               <div className={`phase-head ${here ? '' : 'fold-h'}`}>
                 <span className="phase-no">{pi + 1}</span>

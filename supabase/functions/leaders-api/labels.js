@@ -141,6 +141,9 @@ export const SUBMISSION_STATUS = { draft: CHAPTER_STATUS_AR.draft, submitted: '�
 export const SUBMISSION_STATUS_ADMIN = { ...SUBMISSION_STATUS, draft: CHAPTER_STATUS_AR.draft, submitted: 'مقدَّم، للقراءة', returned: CHAPTER_STATUS_AR.returned, reviewed: CHAPTER_STATUS_AR.reviewed };
 // من يراجع نماذج المشارك: مستشاره الفعلي، وبلا مستشار فريق البرنامج (الإدارة). مصدر واحد للنص في الخادم والتطبيقين
 export const REVIEWER_AR = Object.freeze({ advisor: 'المستشار', team: 'فريق البرنامج' });
+// مراجع الوثيقة في لوحة الإدارة (reviewer.state من الخادم): عمود «المراجع» وعرض «بلا مراجع»
+export const REVIEWER_STATE_AR = Object.freeze({ assigned: 'مستشار معيَّن', fallback: 'المشرف الافتراضي', none: 'بلا مراجع' });
+export const NO_REVIEWER_VIEW = 'no_reviewer';
 // النموذج البوابة (بطاقة المبادرة): حالته بانتظار الاعتماد لا «سُلّم»، والاعتماد قرار
 export const MODEL_GATE_STATUS = Object.freeze({
   submitted: (who = 'advisor') => `بانتظار اعتماد ${REVIEWER_AR[who] || REVIEWER_AR.advisor}`,
@@ -672,6 +675,8 @@ export const CLOSING_LOCKED_APPROVAL_AR = 'هذا الفصل يُكتب بعد �
 // جولات التحسين بعد ملاحظات المستشار (MAX_REVISIONS في capstone.js): سطر يراه المشارك قبل التقديم
 export const revisionRoundAr = (/** @type {number} */ n) => (n === 1 ? 'لك جولة تحسين واحدة بعد ملاحظات المستشار.'
   : n === 2 ? 'لك جولتا تحسين بعد ملاحظات المستشار.' : `لك ${n} جولات تحسين بعد ملاحظات المستشار.`);
+// وحين استُهلكت الجولات كلها: يقوله تأكيد التقديم بدل الجولة (Capstone.jsx submit)
+export const REVISIONS_SPENT_AR = 'استهلكت جولات التحسين، فيقرر المستشار بعد هذا التقديم بحسب درجتها.';
 
 // ملحق المراجع (المرحلة 24): شرح موقع الفصل من مستواه في أسطورة الملحق، وعناوينه. عناوين المواقع نفسها في CHAPTER_STANDING_AR (capstone.js)
 export const CHAPTER_STANDING_NOTE_AR = Object.freeze({

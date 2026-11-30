@@ -67,11 +67,12 @@ describe('3. البطاقة المنتظرة عند المستشار أكثر م
 });
 
 describe('4. سطر جولة التحسين قبل التقديم', () => {
-  it('النص من labels.js بعدد MAX_REVISIONS، ويظهر بجانب زر التقديم', () => {
+  it('النص من labels.js بما بقي من MAX_REVISIONS، ويظهر في تأكيد التقديم', () => {
     expect(revisionRoundAr(1)).toBe('لك جولة تحسين واحدة بعد ملاحظات المستشار.');
     expect(revisionRoundAr(2)).toBe('لك جولتا تحسين بعد ملاحظات المستشار.');
     const ui = read('leaders-app/src/screens/Capstone.jsx');
-    expect(ui).toContain('revisionRoundAr(MAX_REVISIONS)');
+    expect(ui).toContain('MAX_REVISIONS - (c.revisions || 0)');
+    expect(ui).toMatch(/window\.confirm\(`[^`]*revisionRoundAr\(left\)/);
     expect(MAX_REVISIONS).toBe(1);
   });
 });

@@ -14,6 +14,7 @@ import { readinessSummary } from '../org-hub.js';
 import { dateTime } from '../dates.js';
 import { exceptionRows, orgsReadinessRows, phAnchor, systemNotes } from '../today.js';
 import { anchorOf } from '../route.js';
+import { NO_REVIEWER_VIEW } from '../../../supabase/functions/leaders-api/labels.js';
 
 // وجهة بند الجاهزية الناقص: اسم الجهة أو الدفعة يفتح ملفها، والبرنامج قائمة البرامج (لا ملف لكل برنامج)
 const refHref = (r) => (r.kind === 'org' ? `#/leaders/orgs/${encodeURIComponent(r.id)}` : r.kind === 'program' ? '#/leaders/programs' : `#/leaders/programs/${encodeURIComponent(r.id)}`);
@@ -134,6 +135,18 @@ function MailVerdict({ enabled }) {
 }
 
 // الحساب التجريبي للورش: يفتح تطبيق المشارك من شاشة الدخول مع جولة الخطوات، ويُعاد إلى البداية بضغطة
+// وثائق مقدَّمة بلا مراجع (تصور صدق حالة المراجع، المرحلة 1): العدد من قائمة الوثائق نفسها (reviewer.state = none)،
+// والبطاقة تفتح عرض «بلا مراجع» هناك. لا شيء يُعرض حين لا وثيقة يتيمة أو تعذّرت القراءة
+export function NoReviewerCard({ n }) {
+  if (!n) return null;
+  return (
+    <section id="ph-no-reviewer" tabIndex={-1} className="la-card ph-card" aria-label="وثائق بلا مراجع" data-level="warn" data-testid="ph-no-reviewer">
+      <div className="ph-title"><b>وثائق بلا مراجع</b> <small className="la-muted">· {n === 1 ? 'وثيقة واحدة مقدَّمة' : `${n} وثائق مقدَّمة`} لا مستشار لها ولا مشرف افتراضي</small></div>
+      <a className="la-link" href={`#/leaders/capstones?view=${NO_REVIEWER_VIEW}`}>افتح عرض «بلا مراجع» ←</a>
+    </section>
+  );
+}
+
 function DemoCard() {
   const { toast, confirm } = useUI();
   const [busy, setBusy] = useState(false);
@@ -178,8 +191,10 @@ export default function PlatformHealth({ orgs = [], orgsLoaded = true, canWrite,
   const ops = useOpsHealth(writer);
   const [d, setD] = useState(null);
   const [n, setN] = useState(0);
+  const [orphans, setOrphans] = useState(0);
   useEffect(() => {
     let live = true;
+    if (writer) L('admin.capstones', { status: 'submitted' }).then((r) => live && setOrphans((r?.capstones || []).filter((x) => x.reviewer?.state === 'none').length), () => {});
     setD(null);
     Promise.all([
       L('admin.health').catch(() => null),
@@ -218,6 +233,7 @@ export default function PlatformHealth({ orgs = [], orgsLoaded = true, canWrite,
       </header>
       {writer && <Readiness items={h?.readiness} />}
       <PlatformChecks r={ph} />
+      {writer && <NoReviewerCard n={orphans} />}
       <SystemState h={h} />
       <MailVerdict enabled={writer} />
       {writer && <OrgsReadiness orgs={orgs} />}

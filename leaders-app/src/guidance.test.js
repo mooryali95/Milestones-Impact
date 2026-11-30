@@ -46,12 +46,30 @@ describe('سقوف التوجيه في الإعدادات العامة', () => {
   });
 });
 
+describe('درج «التوجيه والإرشاد»', () => {
+  it('العدّاد: ردود على طلباتي تنتظر وطلبات زملائي المفتوحة، ولا شيء من رد تالف', async () => {
+    const { pendingPeers } = await import('./screens/Guidance.jsx');
+    expect(pendingPeers({ success: true, items: [{ mine: true, status: 'answered' }, { mine: true, status: 'open' }, { mine: false, status: 'open' }, { mine: false, status: 'closed' }] })).toBe(2);
+    expect(pendingPeers(null)).toBe(0);
+    expect(pendingPeers({ success: false })).toBe(0);
+  });
+  it('ورقة سفلية تحت 600px، والتركيز وEsc من <dialog> الأصلي', () => {
+    const css = read('leaders-app/src/styles.css');
+    expect(css).toMatch(/@media \(max-width: 600px\) \{\s*\.gd-drawer \{ margin: auto 0 0;/);
+    expect(read('leaders-app/src/screens/Guidance.jsx')).toContain('d.showModal?.()');
+  });
+});
+
 describe('موضع اللوحة: مكان واحد للاستشارة وأسئلة الفريق', () => {
   it('الرحلة والمبادرة تعرضان اللوحة، والكتاب زرها، ولا استدعاء منفرد بعدها', () => {
     const journey = read('leaders-app/src/screens/Journey.jsx');
     expect(journey).toMatch(/<GuidancePanel guidance=\{me\.guidance\}/);
     expect(journey).not.toMatch(/<ChooseExpert|<PeerRequests/);
-    expect(read('leaders-app/src/screens/Capstone.jsx')).toMatch(/<GuidancePanel guidance=\{me\.guidance\} context="capstone"/);
+    const cp = read('leaders-app/src/screens/Capstone.jsx');
+    // «مبادرتي» (المرحلة 4، 2026-11-30): زر الدرج في الرأس بعدّاد، لا اللوحة المفتوحة ولا نافذة «اسأل خبيرًا» ثانية في الصفحة
+    expect(cp).toMatch(/<GuidanceButton className="btn ghost sm cp-guidance" badge guidance=\{me\.guidance\} context="capstone"/);
+    expect(cp).not.toMatch(/<GuidancePanel|<AskExpert/);
+    expect(cp).toContain('focus={ask}');
     expect(read('leaders-app/src/screens/Handbook.jsx')).toMatch(/<GuidanceButton guidance=\{me\.guidance\}/);
   });
   it('الخادم يرسل الحكم للمعتمد وحده ومن الرحلة نفسها', () => {

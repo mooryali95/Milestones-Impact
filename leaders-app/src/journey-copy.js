@@ -113,8 +113,8 @@ export function awaitingReview(stage) {
   const open = counted(stage).filter((i) => i.status !== 'done');
   return open.length && open.every((i) => i.status === 'submitted') ? open : [];
 }
-/** @param {any} stage @param {any[]} journey @param {Date|string} [today]
- * @returns {{ kind: 'locked'|'review'|'approval', text: string }|null} */
+/** @param {any} stage @param {any[]} journey @param {Date|string} [today] @param {string|null} [reviewer] حالة المراجع من الخادم
+ * @returns {{ kind: 'locked'|'review'|'approval', text: string, note?: string }|null} */
 export function holdLine(stage, journey = [], today = new Date()) {
   if (!stage) return null;
   const by = new Map((journey || []).map((s) => [s.key, s]));
@@ -140,7 +140,9 @@ export function holdLine(stage, journey = [], today = new Date()) {
   }
   const review = awaitingReview(stage);
   if (review.length) {
-    return { kind: 'review', text: `لا شيء مطلوب منك الآن: ${review.length === 1 ? `«${review[0].title_ar}» عند مستشارك للمراجعة` : `${countAr(review.length, 'بند واحد', 'بندان', 'بنود', 'بندًا')} سلّمتها عند مستشارك للمراجعة`}، وتكتمل المرحلة باعتماده.` };
+    const line = { kind: 'review', text: `لا شيء مطلوب منك الآن: ${review.length === 1 ? `«${review[0].title_ar}» عند مستشارك للمراجعة` : `${countAr(review.length, 'بند واحد', 'بندان', 'بنود', 'بندًا')} سلّمتها عند مستشارك للمراجعة`}، وتكتمل المرحلة باعتماده.` };
+    // غياب المراجع لا يُقال للمشارك (قرار المالك 2026-11-30)، فالسطر واحد للجميع
+    return line;
   }
   if (stage.status === 'active' && stage.rules?.complete === 'approval' && counted(stage).every((i) => i.status === 'done')) {
     return { kind: 'approval', text: 'أنجزت ما عليك فيها، وتكتمل حين يعتمدها فريق البرنامج.' };

@@ -89,6 +89,8 @@ export const EVENTS = [
   ev('mail_unconfigured', 'ops', 'critical', 'خدمة البريد غير مهيأة'),
   // بطاقة مبادرة مسلّمة تنتظر قرار المستشار أكثر من يومي عمل (staleCards في capstone.js): سطر بعددها في الملخص اليومي، لا بريد
   ev('stale_cards', 'ops', 'info', 'بطاقات مبادرة تنتظر المستشار أكثر من يومي عمل', { allow: ['digest'], on: { digest: true }, screen: '#/leaders/capstones' }),
+  // وثيقة مبادرة قُدّمت ولم يصل إشعارها إلى أي مراجع (capstone.ts noReviewerAlert): بلا مستشار ولا فريق، أو تعذّر تحديده أو الإرسال
+  ev('capstone_no_reviewer', 'ops', 'critical', 'وثيقة مبادرة قُدّمت ولم يصل إشعارها إلى مراجع', { screen: '#/leaders/capstones?view=no_reviewer' }),
   ev('mail_cap', 'ops', 'critical', 'بلغ البريد سقفه اليومي'),
   ev('captcha_unconfigured', 'ops', 'critical', 'التحقق البشري غير مهيأ'),
   ev('audit_failed', 'ops', 'critical', 'تعذر الكتابة في سجل التدقيق'),

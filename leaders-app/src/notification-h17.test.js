@@ -50,7 +50,7 @@ describe('H17 مرجع «ينتظرك»', () => {
     expect(g).toMatch(/notifyGate\(p: any, title: string, modelId: string\)/);
     expect(g).toMatch(/noteRef: `model:\$\{p\.id\}:\$\{modelId\}`/);
     const c = read('capstone.ts');
-    expect((c.match(/noteRef: capstoneNoteRef\(p\.id\)/g) || []).length).toBe(2);
+    expect((c.match(/noteRef: capstoneNoteRef\(p\.id\)/g) || []).length).toBe(3);
     expect((c.match(/await resolveNotes\(capstoneNoteRef\(p\.id\)\)/g) || []).length).toBe(2);
     expect(read('admin.ts')).toMatch(/resolveNotes\(`model:\$\{s\.participant_id\}:\$\{s\.model_id\}`\)/);
   });

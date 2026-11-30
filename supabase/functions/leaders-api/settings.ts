@@ -171,7 +171,12 @@ export async function adminSave(a: Admin, b: Body) {
   resetSettingsCache();
   if (group === 'fallback_advisor') {
     const was = String(before?.expert_id || ''), now = String((c.value as any)?.expert_id || '');
-    if (was !== now) return { ...(await adminGet()), fallback: await fallbackChanged(a, was, now) };
+    if (was !== now) {
+      const fallback = await fallbackChanged(a, was, now);
+      // مشرف افتراضي جديد: الوثائق المقدَّمة التي صار مراجعها يصلها بريدها مرة (capstone.ts renotifyOrphans)
+      if (now) await import('./capstone.ts').then((m) => m.renotifyOrphans()).catch((e) => console.error('capstone renotify:', (e as Error)?.message || e));
+      return { ...(await adminGet()), fallback };
+    }
     return adminGet();
   }
   if (group === 'notifications') {

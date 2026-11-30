@@ -61,7 +61,8 @@ describe('ما يُعرض: أعداد لا أسماء، واسم المستشا�
   });
   it('«مستشارك» من advisorOf (مصدر الصلاحية نفسه)، بالاسم وحده وللمشارك وحده', () => {
     const p = read('participant.ts');
-    expect(p).toMatch(/audience === 'participant' \? advisorOf\(p\)\.catch\(\(\) => null\) : Promise\.resolve\(null\)/);
+    // تعذّر القراءة undefined (يخفي السطر ولا يُحسب «بلا مراجع»)
+    expect(p).toMatch(/audience === 'participant' \? advisorOf\(p\)\.catch\(\(\) => undefined\) : Promise\.resolve\(undefined\)/);
     expect(p).toMatch(/advisor: adv && \(audience === 'admin' \|\| vis\.par_advisor\) \? \{ full_name: \(adv as any\)\.full_name \} : null,/);
   });
   it('نطاق المستشار لم يتغير', () => {
