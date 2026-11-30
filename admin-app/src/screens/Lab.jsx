@@ -165,7 +165,9 @@ function Items({ data, reload, canWrite }) {
         <thead><tr><th>الأداة</th><th>تظهر</th><th>جرّبها</th><th>متوسط أفضل نتيجة</th><th>أتقنها ({data.mastery}%)</th><th>مفعّلة</th><th /></tr></thead>
         <tbody>{!data.items.length && <tr><td colSpan={7}><Empty compact title="لا أدوات في المختبر بعد" hint="تظهر هنا أدوات العمل ومواقف المحاكاة بعد إضافتها إلى المحتوى، مع من جرّبها ومن أتقنها." /></td></tr>}{data.items.map((it) => (
           <tr key={it.id} className={it.active ? '' : 'off'}>
-            <td><b>{it.title_ar}</b><br /><small className="la-muted">{KIND[it.kind]} · {DIM[it.dimension]} · من مستوى {LVL[it.min_level]} · {it.minutes} دقيقة · {it.points} نقطة</small></td>
+            <td><b>{it.title_ar}</b><br /><small className="la-muted">{KIND[it.kind]} · {DIM[it.dimension]} · من مستوى {LVL[it.min_level]} · {it.minutes} دقيقة · {it.points} نقطة</small>
+              {/* خطوات يكشف طول خيارها الصحيح الإجابة (labLengthCues، تقييم سفراء R1): للمراجعة قبل الدفعة القادمة */}
+              {it.length_cues?.length > 0 && <><br /><span className="la-chip warn" title={it.length_cues.map((c) => `الخطوة ${c.step}: ${c.prompt}`).join('\n')}>يُعرف بطوله في {it.length_cues.length === 1 ? 'خطوة واحدة' : it.length_cues.length === 2 ? 'خطوتين' : `${it.length_cues.length} خطوات`}</span></>}</td>
             <td>
               <select value={it.audience} disabled={!canWrite} onChange={(e) => save(it, { audience: e.target.value })} aria-label={`لمن تظهر ${it.title_ar}`}>
                 {Object.entries(data.audiences).map(([k, l]) => <option key={k} value={k}>{l}</option>)}

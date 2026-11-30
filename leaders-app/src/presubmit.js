@@ -11,9 +11,10 @@ export const PRESUBMIT_MIN_CHARS = 60;
 // نسبة الحقول الاختيارية المملوءة التي دونها يُذكَّر بها
 export const PRESUBMIT_OPTIONAL_SHARE = 0.5;
 
-// ما يطلبه الحقل من تحديد، من اسمه وتلميحه: رقم أو تاريخ أو دور
+// ما يطلبه الحقل من تحديد، من سؤاله (اسمه) وحده: رقم أو تاريخ أو دور. التلميح كان يُقرأ معه فطُلب رقم في «ما اسم مبادرتك؟»
+// و«من أين يأتي المال؟» لأن مثالهما يذكر هدفًا أو قيمة (تقييم سفراء R6 وT5). و«هدف» وحدها لا تطلب رقمًا: الهدف يُكتب نصًا
 const ASKS = [
-  { kind: 'number', re: /رقم|نسبة|مؤشر|كم |عدد|قيمة|تكلفة|ميزانية|مستهدف|هدف/, has: /[0-9٠-٩]|%|٪/, ar: 'رقمًا أو نسبة' },
+  { kind: 'number', re: /رقم|نسبة|مؤشر|كم |عدد|قيمة|تكلفة|ميزانية|مستهدف/, has: /[0-9٠-٩]|%|٪/, ar: 'رقمًا أو نسبة' },
   { kind: 'date', re: /تاريخ|موعد|متى|مدة|أسبوع|شهر|ربع|جدول زمني/, has: /[0-9٠-٩]|يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر|أسبوع|شهر|ربع|يوم|الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس/, ar: 'تاريخًا أو مدة' },
   { kind: 'role', re: /مسؤول|المالك|دور|من يقرر|صاحب القرار|الراعي|الجهة المسؤولة/, has: /مدير|رئيس|مسؤول|قائد|فريق|إدارة|وكيل|منسق|مشرف|مالك|الراعي|أنا|مستشار|محلل|أخصائي|لجنة/, ar: 'اسم دور أو جهة' },
 ];
@@ -35,7 +36,7 @@ export function preSubmitHints(fields, answers, { initiative = null } = {}) {
       const t = text(v);
       if (!t) continue;
       if (t.length < PRESUBMIT_MIN_CHARS) { out.push({ key: f.key, text: `«${f.label}» مقتضب؛ جملتان تشرحان السبب أو الأثر تجعلانه يُفهم دون شرح شفهي.` }); continue; }
-      const ask = ASKS.find((x) => x.re.test(`${f.label} ${f.hint || ''}`));
+      const ask = ASKS.find((x) => x.re.test(String(f.label || '')));
       if (ask && !ask.has.test(t)) out.push({ key: f.key, text: `«${f.label}» يطلب ${ask.ar}، ولم أجده فيما كتبت.` });
     } else if (f.type === 'table') {
       const rows = tableRows(v, f.key_col || 0);
@@ -47,7 +48,7 @@ export function preSubmitHints(fields, answers, { initiative = null } = {}) {
       if (cells.length && blank / cells.length > 0.25) out.push({ key: f.key, text: `في جدول «${f.label}» خانات فارغة (${blank} من ${cells.length}).` });
     } else if (f.type === 'text') {
       const t = text(v);
-      const ask = t && ASKS.find((x) => x.re.test(`${f.label} ${f.hint || ''}`));
+      const ask = t && ASKS.find((x) => x.re.test(String(f.label || '')));
       if (ask && !ask.has.test(t)) out.push({ key: f.key, text: `«${f.label}» يطلب ${ask.ar}، ولم أجده فيما كتبت.` });
     }
   }

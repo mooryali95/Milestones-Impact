@@ -14,6 +14,7 @@
 //   board     لوحة صفوف × أعمدة تقبل الخلية فيها عدة بطاقات (خريطة العمليات مثلًا)، بسقالة بحسب المستوى
 // المشارك يرى الخطوة بلا حلها، والتصحيح هنا فقط. منطق خالص بلا قاعدة
 // بيانات، يستورده الخادم والواجهة والاختبارات.
+import { lengthCue } from './length-cue.js';
 
 export const STEP_TYPES = ['order', 'classify', 'match', 'choice', 'allocate', 'schedule', 'plot', 'matrix', 'board'];
 export const LEVELS = ['beginner', 'intermediate', 'advanced'];
@@ -403,6 +404,8 @@ export function publicSpec(spec, shuffle = (list) => list, level = null) {
       const mix = (k) => { if (Array.isArray(p[k])) p[k] = shuffle(p[k], `${i}${k}`); };
       if (['order', 'classify', 'plot'].includes(st.type)) mix('items');
       if (st.type === 'match') { mix('left'); mix('right'); }
+      // خيارات الاختيار تُصحَّح بالمعرّف لا بالموضع، فتُخلط هي أيضًا (تقييم سفراء C3 وR1: كانت بترتيب المؤلف لكل مشارك)
+      if (st.type === 'choice') mix('options');
       if (st.type === 'board') mix('cards');
       return p;
     }),
@@ -627,4 +630,15 @@ export function validateLab(input) {
     return { ...base, tasks, expected, rules_ar: (Array.isArray(st.rules_ar) ? st.rules_ar : []).map((r) => str(r, 400)).filter(Boolean) };
   });
   return { story_ar: str(spec.story_ar, 4000), role_ar: str(spec.role_ar, 400), closing_ar: str(spec.closing_ar, 2000), meters, steps: out };
+}
+
+// خطوات الاختيار التي يكشف فيها طول الخيار الصحيح الإجابة (lengthCue)، لكل أداة: { step, prompt } بترتيب الخطوات
+/** @param {any} spec @returns {{ step: number, prompt: string }[]} */
+export function labLengthCues(spec) {
+  return (spec?.steps || []).flatMap((st, i) => {
+    if (st?.type !== 'choice') return [];
+    const opts = st.options || [];
+    const best = Math.max(...opts.map((x) => Number(x.score) || 0));
+    return lengthCue(opts.map((o) => o.label), opts.map((o) => (Number(o.score) || 0) === best)) ? [{ step: i + 1, prompt: st.prompt_ar || st.title_ar || '' }] : [];
+  });
 }
