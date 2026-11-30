@@ -96,15 +96,32 @@ export function MoreMenu({ items, label = 'إجراءات أخرى', text = '⋯
   useEffect(() => {
     if (!open) return undefined;
     keepInView(list.current);
-    const shut = () => setOpen(false);
+    // تمرير القائمة نفسها (حين تطول) لا يغلقها؛ تمرير الصفحة أو تغيير المقاس يغلقها لأن موضعها ثابت
+    // وحدث تمرير لم يحرك الزر عن موضعه عند الفتح (تمرير انتهى قبل اللمس) لا يغلقها
+    const at = btn.current?.getBoundingClientRect();
+    const shut = (e) => {
+      if (e?.type === 'scroll') {
+        if (list.current?.contains(e.target)) return;
+        const r = btn.current?.getBoundingClientRect();
+        if (at && r && Math.abs(r.top - at.top) < 2 && Math.abs(r.left - at.left) < 2) return;
+      }
+      setOpen(false);
+    };
     if (layer) { addEventListener('resize', shut); addEventListener('scroll', shut, true); }
-    list.current?.querySelector('[role="menuitem"]')?.focus();
+    list.current?.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
     const out = (e) => { if (!list.current?.contains(e.target) && !btn.current?.contains(e.target)) setOpen(false); };
     addEventListener('mousedown', out);
     return () => { removeEventListener('mousedown', out); removeEventListener('resize', shut); removeEventListener('scroll', shut, true); };
   }, [open, layer]);
   const toggle = () => {
-    if (!open && layer) { const r = btn.current.getBoundingClientRect(); setPos({ top: r.bottom + 4, left: r.left }); }
+    if (!open && layer) {
+      // تحت الزر، وإن ضاق ما تحته فوقه، وبارتفاع لا يتجاوز الشاشة فلا يخرج بند عنها (جولة ما بعد الإصلاح 2026-11-30)
+      const r = btn.current.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const below = vh - r.bottom - 4 - 8;
+      const above = r.top - 4 - 8;
+      setPos(below < 240 && above > below ? { bottom: vh - r.top + 4, left: r.left, max: above } : { top: r.bottom + 4, left: r.left, max: below });
+    }
     setOpen(!open);
   };
   const key = (e) => {
@@ -127,7 +144,7 @@ export function MoreMenu({ items, label = 'إجراءات أخرى', text = '⋯
       {open && (() => {
         const menu = (
         <ul ref={list} role="menu" className={`pf-menu${layer ? ' pf-layer' : ''}`} aria-label={label} onKeyDown={key}
-          style={layer && pos ? { position: 'fixed', top: `${pos.top}px`, left: `${pos.left}px`, insetInlineEnd: 'auto' } : undefined}>
+          style={layer && pos ? { position: 'fixed', ...(pos.top != null ? { top: `${pos.top}px` } : { top: 'auto', bottom: `${pos.bottom}px` }), left: `${pos.left}px`, insetInlineEnd: 'auto', maxHeight: `${pos.max}px`, overflowY: 'auto' } : undefined}>
           {shown.map((it) => (
             <li key={it.label} role="none">
               <button type="button" role="menuitem" tabIndex={-1} className={it.danger ? 'danger' : ''} title={it.title}

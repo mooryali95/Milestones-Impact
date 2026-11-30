@@ -2056,8 +2056,8 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 /* «التوجيه والإرشاد» على الرأس الداكن: نص فاتح وإطار ظاهر (جولة الجوال 2026-11-30) */
 .cp-hero .cp-guidance { color: var(--brand-white); background: transparent; border-color: rgba(var(--rgb-brand-mist), .55); }
 /* السابق والتالي المختصر: للهاتف وحده داخل شريط الحفظ، ويختفي مع لوحة المفاتيح */
-.ch-nav.compact { display: none; }
-@media (max-width: 759px) { .ch-nav.compact { display: flex; flex: 1 1 100%; align-items: center; justify-content: space-between; gap: 8px; } .ch-nav.compact .ch-nav-pos { display: inline; } html:has(.wsheet :is(input, textarea):focus) .ch-nav.compact { display: none; } }
+.ch-nav.compact { display: none; margin: 0; padding: 0; border: 0; background: none; }
+@media (max-width: 759px) { .ch-nav.compact { display: flex; margin: 0; flex: 1 1 100%; align-items: center; justify-content: space-between; gap: 8px; } .ch-nav.compact .ch-nav-pos { display: inline; } html:has(.wsheet :is(input, textarea):focus) .ch-nav.compact { display: none; } }
 /* الجداول داخل الفصول تُمرَّر في حاويتها لا في الصفحة */
 .wsheet .mf { min-width: 0; }
 .mtable-wrap, .mf-ex-t { max-width: 100%; }
