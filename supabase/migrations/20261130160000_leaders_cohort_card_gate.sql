@@ -12,4 +12,4 @@ do $$ begin
 end $$;
 comment on column leaders.cohorts.card_gate is 'بوابة بطاقة المبادرة في الرحلة (cardGateOf في logic.js): provisional تنطلق الرحلة بعد التسليم، approval تنتظر الاعتماد. اعتماد البطاقة شرط تسليم الوثيقة في الحالين';
 
-insert into leaders.schema_migrations (name) values ('20261130140000_leaders_cohort_card_gate') on conflict do nothing;
+insert into leaders.schema_migrations (name) values ('20261130160000_leaders_cohort_card_gate') on conflict do nothing;

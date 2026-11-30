@@ -13,4 +13,4 @@ do $$ begin
 end $$;
 comment on column leaders.model_submissions.review_owner is 'team: أُسندت مراجعة البطاقة إلى الفريق بإجراء «أعد الإسناد» (cardAction في admin.ts)، فتخرج من قائمة المستشار. يُفرَّغ بالقرار';
 
-insert into leaders.schema_migrations (name) values ('20261130160000_leaders_card_team_owner') on conflict do nothing;
+insert into leaders.schema_migrations (name) values ('20261130180000_leaders_card_team_owner') on conflict do nothing;

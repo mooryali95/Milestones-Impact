@@ -67,4 +67,4 @@ begin
   end if;
 end $$;
 
-insert into leaders.schema_migrations (name) values ('20261130150000_leaders_org_default_advisor') on conflict do nothing;
+insert into leaders.schema_migrations (name) values ('20261130170000_leaders_org_default_advisor') on conflict do nothing;

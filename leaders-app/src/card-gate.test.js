@@ -119,7 +119,7 @@ describe('التصعيد بعد يومي عمل وإجراء الفريق', () =
 
 describe('الترحيل', () => {
   it('عمود بقيد وقيمة افتراضية provisional، ومسجل ببوابته', () => {
-    const name = '20261130140000_leaders_cohort_card_gate';
+    const name = '20261130160000_leaders_cohort_card_gate';
     expect(MIGRATIONS).toContain(name);
     expect(MIGRATION_GATES[name][0]).toBe('tolerant');
     const sql = read(`supabase/migrations/${name}.sql`);

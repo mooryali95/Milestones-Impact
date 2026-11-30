@@ -101,9 +101,9 @@ describe('صحة المنصة: تنبيه أحمر للتغطية', () => {
 
 describe('الترحيل 20261130150000', () => {
   it('مسجل في القائمة وبوابة النشر، ويعدّل ensure_intake_cohort', () => {
-    expect(MIGRATIONS).toContain('20261130150000_leaders_org_default_advisor');
-    expect(MIGRATION_GATES['20261130150000_leaders_org_default_advisor'][0]).toBe('tolerant');
-    const sql = readFileSync(join(ROOT, 'supabase/migrations/20261130150000_leaders_org_default_advisor.sql'), 'utf8');
+    expect(MIGRATIONS).toContain('20261130170000_leaders_org_default_advisor');
+    expect(MIGRATION_GATES['20261130170000_leaders_org_default_advisor'][0]).toBe('tolerant');
+    const sql = readFileSync(join(ROOT, 'supabase/migrations/20261130170000_leaders_org_default_advisor.sql'), 'utf8');
     expect(sql).toMatch(/create or replace function leaders\.ensure_intake_cohort/);
     expect(sql).toMatch(/o\.default_advisor_expert_id/);
   });
