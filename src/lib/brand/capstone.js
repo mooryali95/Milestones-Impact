@@ -5,7 +5,7 @@
 // (capstone.doc / admin.capstone / sponsor.get / coord.capstone). يبني على
 // محرك الوثائق doc.js فتخرج بالهوية نفسها، ويضيف رسوم الوثيقة: شجرة هيكل
 // التجزئة، والمخطط الزمني، وخريطة المخاطر، وملخص التكلفة.
-import { bars, callout, esc, kpis, points, raw, section, table, SOFT_KEEP_MM, TYPE_SCALE as TS } from './doc.js';
+import { bars, callout, esc, kpis, points, raw, section, stripBidi, table, SOFT_KEEP_MM, TYPE_SCALE as TS } from './doc.js';
 import { costLabel, dateAr, displayPages, pageNumberOf, parseDate, parseNumber, CHAPTER_STANDING_AR, PRIORITY_WEIGHT, RISK_HIGH, RISK_MID, RUBRIC, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CHECKPOINT_STATUS_AR } from '../../../supabase/functions/leaders-api/tracking.js';
 
@@ -22,7 +22,7 @@ import { footerLine, verifyMark, VERIFY_STYLE } from './verify-mark.js';
 const fmt = (d) => (d ? new Date(d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' }) : '·');
 const money = (n) => (n == null ? '·' : `${Math.round(n).toLocaleString('en-US')} ريال`);
 const filled = (r) => Array.isArray(r) && r.some((c) => String(c || '').trim());
-export const paras = (t) => String(t || '').split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x) => `<p class="cp-p">${esc(x)}</p>`).join('');
+export const paras = (t) => stripBidi(t || '').split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x) => `<p class="cp-p">${esc(x)}</p>`).join('');
 
 // ── رسوم الوثيقة ──
 export const STYLE = `<style>
@@ -531,8 +531,10 @@ function closureBlock(doc) {
 // الترتيب: نظرة أولى والملخص لصاحب القرار، ثم الفهرس، ثم الميثاق وحالة العمل وخطة الانطلاق، ثم الفصول بتفصيلها، ثم الملاحق.
 // مكان المبادرة في الغلاف: الجهة المستضيفة من البطاقة، وإلا سياق تنفيذها، وإلا لا صف.
 // لا جهة ملف المشارك: تلك راعية البرنامج لا مالكة المبادرة (anatomy.json writing_rules، القاعدة 6)
+// ثم جهة عمل القائد الفعلية (employer_name، H5): لا اسم الجهة الراعية ولا اسم الدفعة
 export function placeRow(m) {
   if (m?.host) return [['الجهة المستضيفة', m.host]];
+  if (m?.employer) return [['جهة العمل', m.employer]];
   if (m?.context) return [['سياق التنفيذ', m.context]];
   return [];
 }

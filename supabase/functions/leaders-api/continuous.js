@@ -11,7 +11,7 @@
 //   peer       ← peer_answers بحالة confirmed/corrected: إسهام للزملاء أكّده الخبير (كامل) أو صحّحه (جزئي)، بخريطة PEER_PCT
 // تقدير الخبراء بعد الجلسات (انخراط) يُعرض منفصلًا ولا يدخل المؤشر (الملحق 5 §3.2).
 // لا يدخل المصدر المؤشر قبل حد أدنى من الأحداث (min_events، وللاختبارات min_quiz_items سؤالًا) (§3.4).
-import { CONTINUOUS_SOURCE_AR, ENGAGEMENT_AR, EXPERT_RATING_PCT, KATON_ENABLED, MILESTONE_RUBRIC, RUBRIC_PCT, RUBRIC_SCALE, returnSuspended } from './labels.js';
+import { CONTINUOUS_SOURCE_AR, ENGAGEMENT_AR, EXPERT_RATING_PCT, KATON_ENABLED, MILESTONE_RUBRIC, RUBRIC_NA, RUBRIC_PCT, RUBRIC_SCALE, returnSuspended } from './labels.js';
 import { peerEvents } from './peer.js';
 
 const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
@@ -28,6 +28,7 @@ export const CONTINUOUS_DEFAULTS = { min_events: 3, min_quiz_items: 10 };
 export function cleanRubricScores(raw) {
   const out = {};
   for (const [k, v] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+    if (v === RUBRIC_NA && Object.hasOwn(MILESTONE_RUBRIC, k)) { out[k] = RUBRIC_NA; continue; }
     const n = Math.round(Number(v));
     if (Object.hasOwn(MILESTONE_RUBRIC, k) && n >= 1 && n <= 4) out[k] = n;
   }
@@ -38,10 +39,11 @@ export function cleanRubricScores(raw) {
 export function rubricVerdict(scores) {
   const s = cleanRubricScores(scores);
   const missing = Object.keys(MILESTONE_RUBRIC).filter((k) => !Object.hasOwn(s, k));
-  const vals = Object.values(s);
+  const vals = Object.values(s).filter((n) => n !== RUBRIC_NA);
   const avg = vals.length ? Math.round((vals.reduce((a, n) => a + n, 0) / vals.length) * 10) / 10 : null;
-  const complete = missing.length === 0;
-  return { complete, missing, missing_ar: missing.map((k) => MILESTONE_RUBRIC[k].title), avg, pass: complete && avg >= RUBRIC_SCALE.pass, needs_revision: complete && avg < RUBRIC_SCALE.pass };
+  // «لا ينطبق» يكمل البند ولا يدخل المتوسط، وبند واحد مقيَّم على الأقل شرط الاكتمال
+  const complete = missing.length === 0 && vals.length > 0;
+  return { complete, missing, missing_ar: missing.length ? missing.map((k) => MILESTONE_RUBRIC[k].title) : vals.length ? [] : ['بند واحد على الأقل بدرجة لا «لا ينطبق»'], avg, pass: complete && avg >= RUBRIC_SCALE.pass, needs_revision: complete && avg < RUBRIC_SCALE.pass };
 }
 export const rubricPct = (scores) => {
   const v = Object.values(scores || {}).filter((n) => n >= 1 && n <= 4).map((n) => RUBRIC_PCT[n]);

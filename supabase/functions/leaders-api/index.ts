@@ -651,6 +651,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.create-participant': A.createParticipant,
   'admin.participants-import': A.participantsImport,
   'admin.participant-save': A.participantSave,
+  'admin.employer-gaps': (_a, b) => A.employerGapsReport(b),
   'admin.insight': () => IN.adminInsight(),
   'admin.changes': (_a, b) => IN.adminChanges(b),
   'admin.inbox': (_a, b) => A.inbox(b),

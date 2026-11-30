@@ -217,6 +217,7 @@ export const MIGRATIONS = [
   '20261130160000_leaders_cohort_card_gate',
   '20261130170000_leaders_org_default_advisor',
   '20261130180000_leaders_card_team_owner',
+  '20261130300000_leaders_participant_employer_country',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -346,4 +347,5 @@ export const MIGRATION_GATES = {
   '20261130160000_leaders_cohort_card_gate': ["tolerant", "الدالة تقرأ الدفعة بـ'*' فغياب العمود يعني provisional (cardGateOf في logic.js)، وحفظ الإعداد قبل الترحيل يفشل برسالة القاعدة"],
   '20261130170000_leaders_org_default_advisor': ["tolerant", "الدالة تقرأ الجهة بـ'*' فغياب العمود يعني «لا محكّم افتراضي للجهة»، والحفظ قبل الترحيل يرد برسالة واضحة (team.ts)"],
   '20261130180000_leaders_card_team_owner': ["tolerant", "قبله يرد «أعد الإسناد» برسالة «غير متاح الآن» (missingColumn في admin.ts)، وقوائم المستشار تقرأ العمود بقراءة مستقلة تعامل غيابه كلا إسناد"],
+  '20261130300000_leaders_participant_employer_country': ["tolerant", "الدوال تقرأ المشارك بـ'*' فغياب العمودين يعني «لم يُكتب»، وحفظ المشارك قبل الترحيل يُعاد بدونهما (participant.ts) وحفظ الإدارة يرد برسالة واضحة (admin.ts)"],
 };

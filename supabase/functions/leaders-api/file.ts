@@ -30,6 +30,8 @@ import { requireVisible, visibilityOfCohort, visibilityOfParticipant } from './v
 import { cursorAuditId, flagsOf, fullTimelineOf, parseTimelineCursor, TIMELINE_PAGE, TIMELINE_TYPES, timelineOf } from './observations.js';
 import { EXPERT_REQUEST_STATUS, expertRoleAr as roleAr, SUBMISSION_STATUS_ADMIN } from './labels.js';
 import { isCounted, listed } from './counting.ts';
+import { employerOf } from './countries.js';
+import { lastActivityAt } from './cohort-map.js';
 
 type Body = Record<string, any>;
 const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/.test(String(v || ''));
@@ -148,7 +150,8 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     profile, journey: base.journey, progress: base.progress, milestones: base.milestones, milestone_summary: base.milestone_summary, group: base.group,
     capstone: adv && capRow ? { status: capRow.status, revisions: capRow.revisions || 0, submitted_at: capRow.submitted_at } : null,
     continuous: adv || on('asg_continuous') ? base.continuous : null,
-    program: base.program ? { id: base.program.id } : null,
+    // نسخة خطة الدفعة أساس أعداد المراحل (H3، stage-state.js planBasisAr)
+    program: base.program ? { id: base.program.id, version: base.program.version || null } : null,
     // أين توقف قبل الاعتماد لكل خبير مرتبط، ومؤشر الجهد للمستشار بمفتاحه
     onboarding: base.onboarding || null, effort: adv && on('adv_effort') ? base.effort || null : null,
     assessments: !levels ? [] : (base.assessments || []).filter((a: any) => a.status === 'submitted').map((a: any) => ({ id: a.id, kind: a.instruments?.kind, submitted_at: a.submitted_at,
@@ -261,7 +264,12 @@ async function participantsFresh(e: any) {
         src: { submissions: (subs.data || []).map((s: any) => ({ status: 'submitted', submitted_at: s.submitted_at })), milestones: st.milestones, final: fe.data, peerAnswers: (peer.data || []).map((x: any) => ({ status: 'pending', updated_at: x.updated_at })), capstone: isAdv && capWaiting.has(p.id) ? { status: 'submitted', submitted_at: capAt.get(p.id) || null } : null, viewer: e.email } });
       const stuck = delayOf(st.milestones || []);
       return {
-        id: p.id, name: p.full_name, is_test: !!p.is_test, first: firstName(p.full_name), title: p.job_title || null, org: p.organization_name || null, status: p.status,
+        id: p.id, name: p.full_name, is_test: !!p.is_test, first: firstName(p.full_name), title: p.job_title || null, org: p.organization_name || null,
+        // جهة العمل الفعلية والدولة (20261130300000) لتجميع القائمة وتصفيتها عند الخبير؛ قبل الترحيل تغيبان فلا تجميع
+        employer: employerOf(p), country: p.country || null, status: p.status,
+        // خريطة الدفعة (H14، cohort-map.js): الدفعة بمعرّفها لمبدّل الدفعات، وآخر نشاط مشتق من طوابع موجودة بلا عمود جديد
+        cohort_id: st.program?.cohort?.id || null,
+        last_activity_at: lastActivityAt(p.last_login_at, p.profile_completed_at, (subs.data || []).map((s: any) => s.submitted_at), (st.milestones || []).map((m: any) => m.done_at), fe.data?.submitted_at, fe.data?.updated_at),
         cohort: st.program?.cohort?.name || null, advisor: scope.advisor.has(p.id), role_ar: scope.assigned.has(p.id) ? roleAr(scope.assigned.get(p.id)!) : null,
         level, level_ar: level ? `مسار ${level}` : null, approved: !!st.profile?.approved,
         stage: now.stage, together: now.together, tracks: now.tracks, progress: st.progress, late: st.milestone_summary?.late || 0, stuck_days: stuck?.days || 0, stuck_title: stuck?.title || null, continuous: vis && vis.asg_continuous === false ? null : st.continuous?.index ?? null,

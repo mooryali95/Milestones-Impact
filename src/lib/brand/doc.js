@@ -39,6 +39,9 @@ export const watermarkOf = (meta) => (isLiveDoc(meta) ? { ...WATERMARK, cover: t
 // ختم الحية في الاعتماد: حلقة رمادية منقطة بلا ذهب، وعلامة Milestone الصغيرة في الإغلاق
 export const LIVE_RING = () => `<svg class="ring" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="#8A948F" stroke-width="1" stroke-dasharray="2 3"/></svg>`;
 
+// M6 (المرحلة 4): علامات الاتجاه المخفية التي تصل من نص ملصوق أو من قالب (U+200E/F، U+202A–E، U+2066–9) تظهر مربعات
+// في بعض خطوط PDF، فتُنزع من نص المشارك الحر عند التصدير. لا تُطبَّق على عزل LTR الذي يولده القالب نفسه (business-case.js ltr)
+export const stripBidi = (v) => String(v ?? '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = (n) => (typeof n === 'number' ? n.toLocaleString('en-US') : esc(n));
 // خلية رقمية في الجدول (المرحلة 5): عدد، أو نص أرقام بفواصل ونسبة أو عملة، فلا تلتف ولا تنكسر («480,00» ثم «0»)
