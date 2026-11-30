@@ -21,6 +21,7 @@ import { CAPSTONE_UNDER_REVIEW_AR, CAPSTONE_WITHDRAW_AR, doerAr, revisionRoundAr
 import { countAr, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
 import { docDownloadAr, WORKING_DOWNLOAD_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { caseStatus } from '../../../supabase/functions/leaders-api/business-case.js';
+import { ANNEX_AR, annexOpenItems } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { exampleDoc, examplesFor } from '../guide.js';
 import { isoLtr, POPUP_BLOCKED } from '../ui.jsx';
 import { Meaning, Spine } from './InitiativeMap.jsx';
@@ -379,6 +380,21 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           {c.review?.note && <p className="muted">{c.review.note}</p>}
           {d.qr_state && <QrOption state={d.qr_state} onSaved={(qr_state) => setD((x) => ({ ...x, qr_state }))} />}
         </div>
+      )}
+      {/* ما يبقى مفتوحًا بعد الاعتماد (تصور تعديل الوثيقة، المرحلة 3): ملاحق مؤرخة لا تمس المعتمد ولا درجته */}
+      {c.status === 'approved' && (
+        <section className="card stack" aria-labelledby="annex-h" data-testid="annex-open">
+          <h3 id="annex-h">{ANNEX_AR.openTitle}</h3>
+          <p>{ANNEX_AR.open}</p>
+          <ul className="small">
+            <li>{ANNEX_AR.tracking}</li>
+            {annexOpenItems(d.sections).map((x) => (
+              <li key={x.id}>{x.open
+                ? <button type="button" className="link" onClick={() => go(x.id)}>{x.written ? ANNEX_AR.edit(x.title) : ANNEX_AR.write(x.title)}</button>
+                : <span className="muted">{x.opens_at ? ANNEX_AR.opensAt(x.title, dateAr(x.opens_at)) : ANNEX_AR.opensLater(x.title)}</span>}</li>
+            ))}
+          </ul>
+        </section>
       )}
       {/* الحساب التجريبي: المتابعة تُفتح للعرض بلا اعتماد (الخادم يحسبه له وحده ولا يخزّنه)، والشاشة تسمها «للعرض» */}
       {(c.status === 'approved' || me.participant.is_demo) && <Tracking owner={me.participant.id} />}

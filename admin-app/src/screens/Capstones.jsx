@@ -24,6 +24,7 @@ import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js
 import { changedSinceRead, chapterState, checksOn, closingLine, closingTitle, hasOpenNote, STATE_AR, unitsFor } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
+import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
@@ -352,6 +353,24 @@ export function VersionChanges({ changes }) {
   );
 }
 
+// ملاحق ما بعد الاعتماد (تصور تعديل الوثيقة، المرحلة 3): خط زمني مؤرخ، الأحدث أولًا، لا يمس الدرجة ولا البصمة
+export function AnnexTimeline({ annexes }) {
+  if (!annexes) return null;
+  return (
+    <section className="la-card" aria-label={ANNEX_AR.timeline} data-testid="annex-timeline">
+      <h3>{ANNEX_AR.timeline}</h3>
+      <p className="la-muted">{ANNEX_AR.timelineNote}</p>
+      {!annexes.items?.length ? <p className="la-muted">{ANNEX_AR.empty}</p> : (
+        <ol>{annexes.items.map((x) => (
+          <li key={x.id}><b>{date(x.at)}</b> <span className="la-chip">{ANNEX_KIND_AR[x.kind]}</span> {x.title}
+            {x.evidence ? <span className="la-muted"> · أدلة {x.evidence}</span> : null}
+            {x.narrative && <p className="la-muted" style={{ whiteSpace: 'pre-wrap' }}>{x.narrative}</p>}</li>
+        ))}</ol>
+      )}
+    </section>
+  );
+}
+
 function Detail({ id, canWrite, onBack, onPerson }) {
   const { toast } = useUI();
   const [d, setD] = useState(null);
@@ -429,6 +448,7 @@ function Detail({ id, canWrite, onBack, onPerson }) {
       {c.status === 'submitted' && <Review d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} onFailed={load} />}
       {c.status === 'approved' && d.qr_state && <QrDecision id={id} q={d.qr_state} canWrite={canWrite} onSaved={load} />}
       {c.status === 'approved' && <TrackingPanel t={d.doc.tracking} />}
+      {c.status === 'approved' && <AnnexTimeline annexes={d.annexes} />}
       {c.status === 'accepted' && <Sponsor d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
     </div>
   );

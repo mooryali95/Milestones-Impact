@@ -7,6 +7,27 @@ import { xpCall } from '../api.js';
 import { POPUP_BLOCKED } from '../ui.jsx';
 import { RUBRIC, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
+import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
+import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
+
+// ملاحق ما بعد الاعتماد للمستشار المسند (تصور تعديل الوثيقة، المرحلة 3): الخادم يرسلها له وحده، ولا تحتاج قرارًا
+export function AnnexTimeline({ pid }) {
+  const [a, setA] = useState(null);
+  useEffect(() => { let on = true; xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on && r?.success) setA(r.annexes || null); }, () => null); return () => { on = false; }; }, [pid]);
+  if (!a) return null;
+  return (
+    <details className="stack" style={{ gap: 4 }} aria-label={ANNEX_AR.timeline} data-testid="annex-timeline">
+      <summary><b>{ANNEX_AR.timeline}</b>{a.items?.length ? <small className="muted"> ({a.items.length})</small> : null}</summary>
+      <p className="small muted">{ANNEX_AR.timelineNote}</p>
+      {!a.items?.length ? <p className="small muted">{ANNEX_AR.empty}</p> : (
+        <ol className="small">{a.items.map((x) => (
+          <li key={x.id}><b>{dateAr(x.at)}</b> · {ANNEX_KIND_AR[x.kind]}: {x.title}{x.evidence ? ` · أدلة ${x.evidence}` : ''}
+            {x.narrative && <p className="muted" style={{ whiteSpace: 'pre-wrap' }}>{x.narrative}</p>}</li>
+        ))}</ol>
+      )}
+    </details>
+  );
+}
 
 // ما تغيّر منذ النسخة السابقة حين تعود الوثيقة (تصور تعديل الوثيقة، المرحلة 2): يحسبه الخادم للمستشار وحده عند العرض
 export function VersionChanges({ changes }) {

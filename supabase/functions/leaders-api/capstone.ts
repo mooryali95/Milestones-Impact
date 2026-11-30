@@ -35,6 +35,8 @@ import { get as finalGet } from './final.ts';
 import { profileFor } from './profiles.ts';
 import { counted, listed, simulated } from './counting.ts';
 import { changesView, sectionsFromBuild, versionFingerprint, versionSnapshot } from './capstone-versions.js';
+import { annexTimeline } from './capstone-annexes.js';
+import { CHECKPOINTS } from './tracking.js';
 
 type Body = Record<string, any>;
 
@@ -284,6 +286,21 @@ export async function changesFor(participantId: string) {
   } catch {
     return null;
   }
+}
+
+// ملاحق ما بعد الاعتماد (المرحلة 3): خط زمني للمستشار المسند والإدارة وحدهما، يُقرأ ولا يُكتب، ولا يمس اللقطة ولا البصمة ولا الدرجة.
+// قبل الاعتماد لا ملاحق (null). تعذّر القراءة لا يحجب الوثيقة: يُرد null
+export async function annexesFor(participantId: string) {
+  try {
+    const { data: cap } = await db.from('capstones').select('status, approved_at').eq('participant_id', participantId).maybeSingle();
+    if ((cap as any)?.status !== 'approved' || !(cap as any)?.approved_at) return null;
+    const [u, s] = await Promise.all([
+      db.from('capstone_updates').select('id, period, checkpoint, benefits, narrative, verify_status, created_at, updated_at').eq('participant_id', participantId),
+      db.from('model_submissions').select('status, answers, submitted_at, updated_at, learning_models(key, title_ar)').eq('participant_id', participantId),
+    ]);
+    if (u.error || s.error) return null;
+    return { approved_at: (cap as any).approved_at, items: annexTimeline({ approvedAt: (cap as any).approved_at, updates: u.data || [], closing: s.data || [], checkpoints: CHECKPOINTS as any }) };
+  } catch { return null; }
 }
 
 export const CAPSTONE_CLOSED_AR = 'انتهت دفعتك وانقضت مهلة إرسال الوثيقة، فلا تُرسل الآن. تواصل مع فريق البرنامج';
@@ -823,6 +840,8 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     rubric: rubricFor(state.levels), leader: await leaderScore(p),
     // ما تغيّر منذ النسخة السابقة حين تعود الوثيقة (المرحلة 2): خارج الوثيقة، فلا تمسه الطباعة
     changes: c?.status === 'submitted' ? await changesFor(p.id) : null,
+    // ملاحق ما بعد الاعتماد (المرحلة 3): خارج الوثيقة، فلا تمسه الطباعة ولا البصمة
+    annexes: c?.status === 'approved' ? await annexesFor(p.id) : null,
     // بلا بريد صحيح للراعي لا يُطلب تأييد: تعرض الشاشة القبول بالاعتماد دون تأييد بدل خطأ بعد الحفظ
     sponsor_email: sponsorEmailFrom(state.charter, state.own),
     // المشارك كتب بريده هو راعيًا: لا يُدعى، ويُقال للمستشار سببه. والتنبيه غير المانع للنطاق العام أو الخارج عن الجهة
