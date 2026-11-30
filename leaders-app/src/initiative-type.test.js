@@ -11,7 +11,7 @@ import { cleanExamplesByType, cleanInitiativeTypes, exampleForType, hintForType,
 
 const ROOT = join(__dirname, '../..');
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
-export const M6 = ['20261130800000_leaders_initiative_type_field', '20261130810000_leaders_initiative_type_examples'];
+export const M6 = ['20261130900000_leaders_initiative_type_field', '20261201000000_leaders_initiative_type_examples'];
 const PRELUDE = `create role anon; create role authenticated; create role service_role; create schema auth; create schema extensions;
   create table auth.users (id uuid primary key, email text);
   create function auth.uid() returns uuid language sql as 'select null::uuid';

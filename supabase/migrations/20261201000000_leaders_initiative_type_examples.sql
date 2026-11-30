@@ -26,4 +26,4 @@ select pg_temp.ex_patch('initiative-charter', 'in_scope', $j${"community": "لق
 select pg_temp.ex_patch('initiative-charter', 'out_scope', $j${"community": "لن نصلح الأجهزة ولن نشتري هواتف", "internal": "لن نغيّر لائحة الصرف ولا سقوف العهد", "digital": "لن نشتري نظامًا جديدًا، ولن نربط الرواتب في هذه المرحلة"}$j$::jsonb);
 select pg_temp.ex_patch('initiative-charter', 'deliverables', $j${"community": "دليل مصور من 10 صفحات، يكتمل حين يجربه 5 مسنين دون مساعدة، الأسبوع 6", "internal": "إجراء صرف موحد معتمد من المدير، يكتمل بتوقيعه وتعميمه، الأسبوع 4", "digital": "نموذج إجازة إلكتروني يعمل، يكتمل حين يُقدَّم عبره أول 20 طلبًا، الأسبوع 8"}$j$::jsonb);
 
-insert into leaders.schema_migrations (name) values ('20261130810000_leaders_initiative_type_examples') on conflict do nothing;
+insert into leaders.schema_migrations (name) values ('20261201000000_leaders_initiative_type_examples') on conflict do nothing;

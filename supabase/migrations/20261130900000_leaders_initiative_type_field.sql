@@ -24,4 +24,4 @@ $f$;
 
 select pg_temp.add_after('initiative-charter', 'context', $j${"key": "initiative_type", "label": "ما نوع مبادرتك؟", "type": "select", "options": ["مجتمعية أو تطوعية", "تحسين داخلي", "تحول رقمي", "أخرى"], "hint": "اختيارك يقرّب الأمثلة من مبادرتك، ولا يغيّر المطلوب منك", "required": false, "only_beginner": true}$j$::jsonb);
 
-insert into leaders.schema_migrations (name) values ('20261130800000_leaders_initiative_type_field') on conflict do nothing;
+insert into leaders.schema_migrations (name) values ('20261130900000_leaders_initiative_type_field') on conflict do nothing;
