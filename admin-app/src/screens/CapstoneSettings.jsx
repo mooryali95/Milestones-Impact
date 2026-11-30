@@ -7,6 +7,7 @@ import { L, withRunningReason } from '../leaders.js';
 import { Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { capstoneConfig } from '../../../supabase/functions/leaders-api/capstone.js';
 import { LEVELS } from '../../../supabase/functions/leaders-api/labels.js';
+import { INITIATIVE_TYPES, INITIATIVE_TYPE_OTHER } from '../../../supabase/functions/leaders-api/initiative-type.js';
 
 const levelAr = (k) => LEVELS.find((l) => l.key === k)?.title || k;
 
@@ -39,6 +40,8 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
     toast('حُفظ إعداد الوثيقة. يصل دفعات البرنامج بعد حفظ نسخة له');
     onClose(true);
   };
+  const types = c.initiative_types || [];
+  const toggleType = (k) => setC({ ...c, initiative_types: types.includes(k) ? types.filter((x) => x !== k) : [...types, k] });
   const toggle = (k) => setC({ ...c, blocking: c.blocking.includes(k) ? c.blocking.filter((x) => x !== k) : [...c.blocking, k] });
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -57,6 +60,12 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
             </select></label>
           {c.post_approval_edits === 'revision_request' && <label className="field"><span>تحديثات فصول الوثيقة المقبولة بعد الاعتماد</span><input type="number" min="0" max="5" value={c.max_post_approval_revisions} onChange={(e) => setC({ ...c, max_post_approval_revisions: e.target.value })} /></label>}
           <label className="field"><span>مهلة إعادة الإرسال بعد انتهاء الدفعة (أيام، من إعداد التقييم النهائي)</span><input type="number" min="0" max="180" value={grace} onChange={(e) => setGrace(e.target.value)} /></label>
+          {/* نوع المبادرة (م6): يغيّر الأمثلة وحدها للتأسيسي، لا المطلوب ولا الفحوص ولا الدرجة */}
+          <h4>أنواع المبادرة المتاحة</h4>
+          <p className="la-muted">يختار المشارك التأسيسي نوع مبادرته فتقترب الأمثلة منها، ولا يتغير المطلوب ولا الفحوص ولا الدرجة. «{INITIATIVE_TYPE_OTHER}» متاح دائمًا ويرى صاحبه الأمثلة العامة.</p>
+          {INITIATIVE_TYPES.map((t) => (
+            <label key={t.key} className="field"><span><input type="checkbox" checked={types.includes(t.key)} onChange={() => toggleType(t.key)} /> {t.label}</span></label>
+          ))}
           <h4>الفحوص المانعة</h4>
           <p className="la-muted">المانع لا يُرسل معه. يبقى تنبيهًا لمن مستواه تأسيسي في إطار فصله.</p>
           {Object.entries(d.blockable).map(([k, l]) => (

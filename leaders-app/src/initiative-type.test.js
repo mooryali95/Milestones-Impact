@@ -166,3 +166,34 @@ describe('6.2 أمثلة الأنواع', () => {
     expect(keys('مجتمعية أو تطوعية')).toEqual(keys('تحول رقمي'));
   });
 });
+
+describe('6.3 الإتاحة والتصدير والوسم', async () => {
+  const { capstoneConfig, capstoneSettingsDiff } = await import('../../supabase/functions/leaders-api/capstone.js');
+  const { charterData, initiativeTypeOf } = await import('../../supabase/functions/leaders-api/business-case.js');
+  const doc = (type) => ({ sections: [{ key: 'initiative-charter', fields: [{ key: 'title', value: 'نادي القراءة' }, { key: 'initiative_type', value: type }] }] });
+  it('الافتراض الأنواع الثلاثة ولا يُحفظ، والفرق يُحفظ وحده فيُجمَّد مع النسخة', () => {
+    expect(capstoneConfig(null).initiative_types).toEqual(['community', 'internal', 'digital']);
+    expect(capstoneSettingsDiff({ initiative_types: ['digital', 'community', 'internal'] })).toEqual({});
+    expect(capstoneSettingsDiff({ initiative_types: ['digital', 'internal'] })).toEqual({ initiative_types: ['internal', 'digital'] });
+    expect(capstoneSettingsDiff({ initiative_types: [] })).toEqual({ initiative_types: [] });
+    expect(capstoneConfig({ initiative_types: 'x' }).initiative_types).toEqual(['community', 'internal', 'digital']);
+  });
+  it('سطر واحد في رأس البطاقة المصدَّرة، ويُترك فارغًا أو مع «أخرى»', () => {
+    expect(charterData(doc('تحول رقمي')).rows.filter(([k]) => k === 'نوع المبادرة')).toEqual([['نوع المبادرة', 'تحول رقمي']]);
+    expect(charterData(doc('أخرى')).rows.some(([k]) => k === 'نوع المبادرة')).toBe(false);
+    expect(charterData(doc('')).rows.some(([k]) => k === 'نوع المبادرة')).toBe(false);
+    // لا يُكرر في فصل البطاقة المطبوع
+    expect(readFileSync(join(ROOT, 'src/lib/brand/capstone.js'), 'utf8')).toMatch(/CHARTER_FIELDS = new Set\(\[[^\]]*'initiative_type'/);
+  });
+  it('وسم المستشار من الوثيقة، و«أخرى» بلا وسم', () => {
+    expect(initiativeTypeOf(doc('تحسين داخلي'))).toBe('تحسين داخلي');
+    expect(initiativeTypeOf(doc('أخرى'))).toBe(null);
+    expect(initiativeTypeOf({ sections: [] })).toBe(null);
+  });
+  it('الحفظ يرفض نوعًا غير متاح، والقراءة تقصر الخيارات على المتاح', () => {
+    const src = readFileSync(join(ROOT, 'supabase/functions/leaders-api/participant.ts'), 'utf8');
+    expect(src).toMatch(/initiativeTypeField\(f, allowed/);
+    expect(src.match(/const m = await typedModel\(p, await myModel\(p, b\.id\)\);/g)).toHaveLength(2);
+    expect(src).toMatch(/'type_unavailable'/);
+  });
+});

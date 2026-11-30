@@ -6,6 +6,7 @@
 // يعمل على الوثيقة كما يبنيها الخادم (docFor) وعلى لقطة الوثيقة المعتمدة معًا، فلا يمس الخادم ولا القاعدة.
 import { costLabel, dateAr, norm, parseDate, parseNumber, parseWhen, RISK_HIGH } from './capstone.js';
 import { countAr } from './labels.js';
+import { initiativeTypeKey } from './initiative-type.js';
 
 // التاريخ بصيغة 2026-03-15 داخل جملة عربية: يُعزل اتجاهه (LRI…PDI) فلا تنقلب أجزاؤه
 const ltr = (v) => (v ? `\u2066${v}\u2069` : '·');
@@ -41,6 +42,8 @@ const sectionOf = (doc, key) => (doc?.sections || []).find((s) => s.key === key)
 const fieldOf = (doc, key, field) => (sectionOf(doc, key)?.fields || []).find((f) => f.key === field) || null;
 export const valueOf = (doc, key, field) => fieldOf(doc, key, field)?.value ?? null;
 const text = (doc, key, field) => { const v = valueOf(doc, key, field); return typeof v === 'string' && v.trim() ? v.trim() : null; };
+// نوع المبادرة من البطاقة (م6) لسطر التصدير ووسم المستشار، للسياق وحده: «أخرى» والفراغ وما لا يُعرف بلا وسم
+export const initiativeTypeOf = (doc) => { const v = text(doc, 'initiative-charter', 'initiative_type'); return initiativeTypeKey(v) ? v : null; };
 
 // جدول فصل بأعمدته وصفوفه المملوءة، مع البحث عن عمود بجزء من اسمه
 function tableOf(doc, key, field) {
@@ -107,6 +110,8 @@ export function charterData(doc) {
   const rows = [
     ['المبادرة', c('title')],
     ['سياق التنفيذ', c('context')],
+    // نوع المبادرة (م6): سطر واحد في رأس البطاقة المصدَّرة، ويُترك إن كان فارغًا أو «أخرى»
+    ['نوع المبادرة', initiativeTypeOf(doc)],
     ['الجهة المستضيفة', c('host')],
     ['الهدف الأعلى', c('objective')],
     ['المشكلة أو الفرصة', c('problem')],
