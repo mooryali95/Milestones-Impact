@@ -386,10 +386,10 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
     const st = versionState(p);
     const last = p.versions[0];
     return (
-      <section key={p.id} className={`la-card${p.archived_at ? ' off' : ''}`} data-program={p.id}>
+      <section key={p.id} className={`la-card prog-card${p.archived_at ? ' off' : ''}`} data-program={p.id}>
         <div className="la-row between">
           <div>
-            <b>{p.name}</b> {p.is_default && <small className="la-chip">الافتراضي</small>}{' '}
+            <b className="prog-name">{p.name}</b> {p.is_default && <small className="la-chip">الافتراضي</small>}{' '}
             <StatusChip status={st} labels={PROGRAM_VERSION_STATE} tones={PROGRAM_VERSION_STATE_TONE} className="ver-chip" />
             {canWrite && canSaveVersion(st) && <> <button type="button" className="btn-sm ghost" aria-label={`احفظ نسخة لبرنامج «${p.name}»`} aria-describedby={st === 'draft' ? `draft-note-${p.id}` : undefined} onClick={() => saveVersion(p)}>احفظ نسخة</button></>}
             {st === 'draft' && <p className="la-muted" id={`draft-note-${p.id}`}>ما عدّلته في رحلة البرنامج لا يصل إلى أي دفعة حتى تحفظه نسخة وترقّي الدفعة إليها.</p>}
@@ -439,7 +439,7 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
   };
 
   return (
-    <>
+    <div className="prog-page">
       {/* شرح الخطوات مطوي (المرحلة 11): مفتوح حين لا برامج، وإلا بتفضيل المدير اليدوي */}
       <details className="la-more la-card how-it-works" open={howOpen(programs.length, howPref)}
         onToggle={(e) => { if (!programs.length) return; const o = e.currentTarget.open; if (o !== howOpen(programs.length, howPref)) { writeHow(o); setHowPref(o ? '1' : '0'); } }}>
@@ -458,7 +458,7 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
 
       <CohortPulse />
       <div className="la-row between"><h3 className="la-phase">الدفعات</h3>{canWrite && <button className="btn-sm primary" onClick={() => onWizard({})}>+ دفعة جديدة</button>}</div>
-      <div className="table-wrap">
+      <div className="table-wrap prog-cohorts">
         <table className="data-table">
           <thead><tr><th>الدفعة</th><th>الجهة</th><th>البرنامج</th><th>النسخة</th><th>المدة</th><th>الحالة</th><th>الأعضاء</th><th>الجاهزية</th><th /></tr></thead>
           <tbody>
@@ -503,6 +503,6 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
       )}
 
       {dialogs}
-    </>
+    </div>
   );
 }
