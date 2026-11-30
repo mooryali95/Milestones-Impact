@@ -361,13 +361,22 @@ export async function assignmentsOf(expertId: string, { withCounts = false } = {
   const list = expertAssignments(expertId, cohorts, team, groups, requests, fbCohorts).map((x: any) => ({ ...x, org: orgOf.get(x.organization_id) || null }));
   if (!withCounts) return list;
   const byId = new Map((cohorts || []).map((c) => [c.id, c]));
+  // R8/H15: كانت كل دفعة تُقرأ بالتتابع ومعها استعلام خبراء خاص بها (N+1). الآن حالات الدفعات المفتوحة بالتوازي،
+  // والخبراء المعتمدون لكلها في استعلام واحد، فلا يزيد عدد الرحلات إلى القاعدة بعدد الدفعات تتابعًا
+  const live = list.filter((x: any) => x.status !== 'closed');
+  const states = new Map(await Promise.all(live.map(async (x: any) => [x.cohort_id, await cohortState(byId.get(x.cohort_id))] as const)));
+  const expIds = [...new Set(live.flatMap((x: any) => {
+    const c = byId.get(x.cohort_id);
+    return [c.advisor_expert_id, ...states.get(x.cohort_id)!.groups.map((g: any) => g.advisor_expert_id), x.fallback ? expertId : null];
+  }).filter(Boolean))];
+  const approved = new Set(expIds.length ? ((must(await db.from('experts').select('id, status, roles').in('id', expIds), msg) as any[]) || []).filter(journeyApproved).map((e) => e.id) : []);
   const out = [];
   for (const x of list) {
     if (x.status === 'closed') { out.push(x); continue; }
     const c = byId.get(x.cohort_id);
-    const st = await cohortState(c);
+    const st = states.get(x.cohort_id)!;
     const ids2 = [...new Set([c.advisor_expert_id, ...st.groups.map((g: any) => g.advisor_expert_id), x.fallback ? expertId : null].filter(Boolean))];
-    const ok = ids2.length ? ((must(await db.from('experts').select('id, status, roles').in('id', ids2), msg) as any[]) || []).filter(journeyApproved).map((e) => e.id) : [];
+    const ok = ids2.filter((id) => approved.has(id));
     // C4: الأعداد لمن يُعدّ وحده (isCounted)، كعدد «مشاركوك» في بوابة الخبير، فلا يختلف الرقمان بحساب الاختبار
     const members = st.members.filter(isCounted);
     const counted = new Set(members.map((m: any) => m.id));

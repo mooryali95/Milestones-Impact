@@ -217,6 +217,8 @@ export const MIGRATIONS = [
   '20261130160000_leaders_cohort_card_gate',
   '20261130170000_leaders_org_default_advisor',
   '20261130180000_leaders_card_team_owner',
+  '20261130190000_leaders_observation_edited',
+  '20261130200000_leaders_nudge_sender_expert',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -346,4 +348,6 @@ export const MIGRATION_GATES = {
   '20261130160000_leaders_cohort_card_gate': ["tolerant", "الدالة تقرأ الدفعة بـ'*' فغياب العمود يعني provisional (cardGateOf في logic.js)، وحفظ الإعداد قبل الترحيل يفشل برسالة القاعدة"],
   '20261130170000_leaders_org_default_advisor': ["tolerant", "الدالة تقرأ الجهة بـ'*' فغياب العمود يعني «لا محكّم افتراضي للجهة»، والحفظ قبل الترحيل يرد برسالة واضحة (team.ts)"],
   '20261130180000_leaders_card_team_owner': ["tolerant", "قبله يرد «أعد الإسناد» برسالة «غير متاح الآن» (missingColumn في admin.ts)، وقوائم المستشار تقرأ العمود بقراءة مستقلة تعامل غيابه كلا إسناد"],
+  '20261130190000_leaders_observation_edited': ["tolerant", "الدالة تقرأ الملاحظات بـ'*' فغياب العمود يعني «لم تُعدّل»، والتعديل قبل الترحيل يُحفظ بلا وقته (observations.ts)"],
+  '20261130200000_leaders_nudge_sender_expert': ["tolerant", "قبله يرفض القيد «expert» فيُسجل التذكير باسم المرشد كما كان (sendNudges في nudges.ts)"],
 };
