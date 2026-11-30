@@ -142,3 +142,24 @@ test('بعد «اذهب إليها» ثم «التالي» يدويًا يتقد
   await expect(page.getByText(QUESTIONS[2].text)).toBeVisible();
   expect(srv.answers()).toEqual([['m1', 5], ['m2', 3]]);
 });
+
+// تقييم سفراء H6: مجموعة الاختيار تُدخل بـ Tab مرة واحدة، والأسهم تنقل التركيز ولا تختار، والاختيار بالمسافة
+test('مجموعة الاختيار بلوحة المفاتيح: Tab مرة، والأسهم تنقل التركيز ولا تختار، والمسافة تختار', async ({ page }) => {
+  const srv = server();
+  await open(page, srv);
+  await page.getByRole('button', { name: 'ابدأ' }).click();
+  const radios = page.getByRole('radiogroup').first().getByRole('radio');
+  await expect(radios).toHaveCount(LIKERT.length);
+  expect(await radios.evaluateAll((els) => els.map((e) => e.tabIndex))).toEqual([0, -1, -1, -1, -1, -1]);
+  await radios.first().focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(radios.nth(1)).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(radios.last()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(radios.first()).toBeFocused();
+  expect(srv.answers()).toEqual([]);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Space');
+  await expect.poll(() => srv.answers()).toEqual([['m1', 1]]);
+});

@@ -142,6 +142,9 @@ export const certName = certNameOk;
 // جهة العمل تُكتب في employer_name: organization_name يستبدله اسم الجهة الراعية عند الربط (الترحيل 20261130300000)
 // الاكتمال تعريف واحد مع الخادم (onboarding.js PROFILE_FIELDS، organization_name): المرتبط بجهة راعية مكتمل بها،
 // فجهة عمله تُطلب منه دعوةً لا شرطًا حتى تستكملها الإدارة؛ وغير المرتبط تُرسل جهته في organization_name أيضًا
+// الرقم السعودي المحفوظ دوليًا (+9665…) يُعرض بالصيغة نفسها التي يطلبها التلميح 05XXXXXXXX (تقييم سفراء M5)،
+// والخادم يعيده إلى الصيغة الدولية عند الحفظ (normalizePhone). غير السعودي يبقى كما حُفظ
+export const localPhone = (v) => (/^\+9665\d{8}$/.test(String(v || '')) ? `0${String(v).slice(4)}` : String(v || ''));
 const REQUIRED_ALL = ['full_name', 'phone', 'job_title', 'employer_name', 'years_experience'];
 const requiredOf = (p) => (p.organization_linked ? REQUIRED_ALL.filter((k) => k !== 'employer_name') : REQUIRED_ALL);
 const savedValue = (row, k) => (k === 'employer_name' ? employerOf(row) : row?.[k]);
@@ -152,7 +155,7 @@ export default function Profile({ me, onSaved, onboarding, onCancel }) {
   const p = me.participant;
   const REQUIRED = requiredOf(p);
   const [f, setF] = useState({
-    full_name: p.full_name || '', name_en: p.name_en || '', phone: p.phone || '', job_title: p.job_title || '',
+    full_name: p.full_name || '', name_en: p.name_en || '', phone: localPhone(p.phone), job_title: p.job_title || '',
     employer_name: employerOf(p) || '', country: p.country || '', sector: p.sector || '',
     years_experience: p.years_experience ?? '', work_scope: p.work_scope || '', linkedin_url: p.linkedin_url || '', bio: p.bio || '',
   });
