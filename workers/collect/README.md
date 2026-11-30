@@ -27,10 +27,11 @@
 - عدّاد المرفوض في ذاكرة العامل يُرسل كل 10 ثوانٍ، فقد يضيع جزء منه إن أُخلي العامل قبل الإرسال.
 
 ## النشر (مرة واحدة، بعد تطبيق ترحيل 20261130100000)
-1. `cd workers/collect && npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY` (مفتاح service_role من Supabase)،
-   و`npx wrangler secret put RATE_PEPPER` (سلسلة عشوائية طويلة)، و`npx wrangler kv namespace create SALTS` ثم ضع المعرّف في `wrangler.toml`.
+1. مؤتمت في `deploy-collect.yml` (بيئة `collect-deploy` تحمل `SUPABASE_SERVICE_ROLE_KEY` وحده، من main): ينشئ KV `SALTS` إن لم يوجد ويربطه وقت التشغيل، ويضع السر
+   `SUPABASE_SERVICE_ROLE_KEY` من سر تلك البيئة، و`RATE_PEPPER` من سر بالاسم نفسه إن ضُبط وإلا يولّده مرة واحدة ولا يمسه بعدها،
+   كلاهما من stdin بلا طباعة، ثم ينشر ويتحقق من `/_mi/c/health`. يدويًا: الأوامر نفسها بـ `npx wrangler secret put` و`kv namespace create`.
 2. تأكد من مضيفات `routes` و`ALLOWED_ORIGINS` في `wrangler.toml` (مضيف مصفوفة التأثير خاصة)، ثم `npx wrangler deploy`
-   أو شغّل سير `deploy-collect.yml`. الرمز `CLOUDFLARE_API_TOKEN` يحتاج Workers Scripts:Edit وWorkers Routes:Edit على المنطقة.
+   أو شغّل سير `deploy-collect.yml`. الرمز `CLOUDFLARE_API_TOKEN` يحتاج Workers Scripts:Edit وWorkers Routes:Edit على المنطقة، وWorkers KV Storage:Edit للأتمتة.
 3. التحقق: `curl https://sunkvalue.com/_mi/c/health` (أو `GET /_mi/c`) يرد `{"ok":true}`. المسارات `/_mi/c*` فيمر الفرعي بالعامل.
    **لا تفعّل Workers Logs ولا Logpush ولا observability لهذا العامل ولا لطلبات المنطقة على `/_mi/c*`:** سجلات الطلبات تحمل
    `cf-connecting-ip`، وتفعيلها يخالف «لا يُخزن أبدًا».
