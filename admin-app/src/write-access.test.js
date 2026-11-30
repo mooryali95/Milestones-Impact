@@ -43,7 +43,7 @@ describe('writeState: حكم الخادم أولًا، ولا حجب خاطئ ل
     expect(a).toMatch(/const \{ canWrite, readOnly \} = writeState\(user, me\)/);
     expect(a).not.toMatch(/const canWrite = \(user\.role_id \|\| user\.role\) !== 'viewer'/);
     expect(a).toMatch(/<StepUp purpose="write"/);
-    expect(a).toMatch(/فعّل الكتابة<\/button>/);
+    expect(a).toMatch(/أكّد الآن<\/button>/);
     // مصدر واحد للنافذة: Agent.jsx يستوردها ولا يعرّف نسخته
     expect(read('screens/Agent.jsx')).not.toMatch(/function StepUp/);
     expect(read('screens/Agent.jsx')).toMatch(/import StepUp from '\.\.\/StepUp\.jsx'/);

@@ -469,9 +469,11 @@ test('سجل المحادثات (H3): القائمة ثم المحادثة كا�
   await expect(t.locator('[data-hidden]')).toHaveCount(2);
 });
 
-test('سجل المحادثات مقفل لمن لم يمنحه المالك، ولا يُطلب نص', async ({ page }) => {
+test('سجل المحادثات ومراجعة الأسبوع مخفيان لمن لم يمنحه المالك، ولا يُطلب نص', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance', { locked: true });
-  await expect(sec(page, 'سجل المحادثات')).toContainText('لم يمنحك المالك صلاحية');
+  await expect(page.locator('#gd-accuracy')).toBeVisible();
+  await expect(page.locator('#gd-transcripts')).toHaveCount(0);
+  await expect(page.locator('#gd-review')).toHaveCount(0);
   expect(calls.some((c) => c.action === 'admin.guide-transcripts' || c.action === 'admin.guide-transcript')).toBe(false);
 });
 
@@ -532,9 +534,10 @@ test('مراجعة الأسبوع (المرحلة د): تُفتح بطلب، ب�
   await expect.poll(() => calls.find((c) => c.action === 'admin.guide-flag')).toMatchObject({ message_id: 31, question: 'متى تبدأ المرحلة الثانية؟' });
 });
 
-test('مراجعة الأسبوع مقفلة لمن لم يمنحه المالك، ولا يُطلب نص', async ({ page }) => {
+test('مراجعة الأسبوع مخفية لمن لم يمنحه المالك، ولا يُطلب نص', async ({ page }) => {
   const { calls } = await setup(page, '#/leaders/ai/guidance', { locked: true });
-  await expect(sec(page, 'مراجعة الأسبوع')).toContainText('لم يمنحك المالك صلاحية');
+  await expect(page.locator('#gd-accuracy')).toBeVisible();
+  await expect(page.locator('#gd-review')).toHaveCount(0);
   expect(calls.some((c) => c.action === 'admin.guide-week')).toBe(false);
 });
 

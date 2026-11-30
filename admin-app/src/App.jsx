@@ -70,8 +70,8 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
       <OpsBanner enabled={canWrite} />
       {readOnly && (
         <div className="ro-banner" role="status">
-          <span className="ro-banner-text"><b>للقراءة فقط.</b> دخلت برمز البريد، فالتعديل مقفل في هذه الجلسة حتى تؤكد بمفتاح المرور أو تطبيق المصادقة.</span>
-          <button type="button" className="btn-sm primary" onClick={() => setElevate(true)}>فعّل الكتابة</button>
+          <span className="ro-banner-text"><b>للقراءة فقط</b> حتى تؤكد هويتك.</span>
+          <button type="button" className="btn-sm primary" onClick={() => setElevate(true)}>أكّد الآن</button>
         </div>
       )}
       {elevate && <StepUp purpose="write" title="فعّل الكتابة في هذه الجلسة" onCancel={() => setElevate(false)} onDone={elevated} />}

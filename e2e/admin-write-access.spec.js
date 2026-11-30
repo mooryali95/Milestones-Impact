@@ -1,5 +1,5 @@
 // المرحلة 2 من تصور لوحة الإدارة (الصدق في الجلسة): صلاحية الكتابة من حكم الخادم («me» في admin-api).
-// الحالتان معًا كي لا تُحجب الكتابة عن المدير الأعلى خطأً: جلسة رمز البريد للقراءة بشريط «للقراءة فقط» وزر «فعّل الكتابة»
+// الحالتان معًا كي لا تُحجب الكتابة عن المدير الأعلى خطأً: جلسة رمز البريد للقراءة بشريط «للقراءة فقط» وزر «أكّد الآن»
 // يرفعها في مكانها، والمدير الأعلى بجلسة تطبيق المصادقة يكتب بلا شريط. ومن لا يعرف خادمه «me» يبقى على الحكم القديم بالدور.
 import { test, expect } from '@playwright/test';
 
@@ -65,12 +65,12 @@ async function open(page, { role, method, me, passkeys = [], already = false }) 
 const banner = (page) => page.getByRole('status').filter({ hasText: 'للقراءة فقط' });
 const addSession = (page) => page.getByRole('button', { name: '+ موعد' });
 
-test('جلسة رمز البريد: للقراءة فقط بزر «فعّل الكتابة»، والتأكيد بالرمز يفتح الكتابة في مكانها بلا خروج', async ({ page }) => {
+test('جلسة رمز البريد: للقراءة فقط بزر «أكّد الآن»، والتأكيد بالرمز يفتح الكتابة في مكانها بلا خروج', async ({ page }) => {
   const { adminCalls, state } = await open(page, { role: 'admin', method: 'email' });
   await expect(banner(page)).toBeVisible();
   await expect(page.getByText('حضور اليومين التدريبيين')).toBeVisible();
   await expect(addSession(page)).toHaveCount(0);
-  await banner(page).getByRole('button', { name: 'فعّل الكتابة' }).click();
+  await banner(page).getByRole('button', { name: 'أكّد الآن' }).click();
   const dlg = page.getByRole('dialog', { name: 'فعّل الكتابة في هذه الجلسة' });
   await expect(dlg).toContainText('لا تحتاج إلى الخروج');
   await dlg.getByLabel('رمز تطبيق المصادقة').fill('123456');
@@ -100,17 +100,17 @@ test('خادم لا يعرف «me» وجلسة بلا طريقة محفوظة: �
   await expect(banner(page)).toHaveCount(0);
 });
 
-test('المراقب: لا كتابة ولا زر «فعّل الكتابة»', async ({ page }) => {
+test('المراقب: لا كتابة ولا زر «أكّد الآن»', async ({ page }) => {
   await open(page, { role: 'viewer', method: 'email' });
   await expect(page.getByText('حضور اليومين التدريبيين')).toBeVisible();
   await expect(addSession(page)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'فعّل الكتابة' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'أكّد الآن' })).toHaveCount(0);
 });
 
-test('فُعّلت الكتابة من نافذة أخرى: «فعّل الكتابة» بالبصمة يأخذ «already» فلا يبدأ WebAuthn ولا يظهر خطأ', async ({ page }) => {
+test('فُعّلت الكتابة من نافذة أخرى: «أكّد الآن» بالبصمة يأخذ «already» فلا يبدأ WebAuthn ولا يظهر خطأ', async ({ page }) => {
   const { adminCalls } = await open(page, { role: 'admin', method: 'email', passkeys: [{ id: 'k1' }], already: true });
   await page.evaluate(() => { navigator.credentials.get = () => Promise.reject(new Error('webauthn-called')); });
-  await banner(page).getByRole('button', { name: 'فعّل الكتابة' }).click();
+  await banner(page).getByRole('button', { name: 'أكّد الآن' }).click();
   const dlg = page.getByRole('dialog', { name: 'فعّل الكتابة في هذه الجلسة' });
   await dlg.getByRole('button', { name: 'أكّد بالبصمة (مفتاح المرور)' }).click();
   await expect(dlg).toHaveCount(0);
@@ -146,10 +146,10 @@ for (const [from, to, writes] of [['email', 'totp', true], ['passkey', 'email', 
   });
 }
 
-test('زر «فعّل الكتابة» على شاشة 390: هدف لمس 44 بكسل على الأقل', async ({ page }) => {
+test('زر «أكّد الآن» على شاشة 390: هدف لمس 44 بكسل على الأقل', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, { role: 'admin', method: 'email' });
-  const box = await banner(page).getByRole('button', { name: 'فعّل الكتابة' }).boundingBox();
+  const box = await banner(page).getByRole('button', { name: 'أكّد الآن' }).boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(44);
   expect(box.width).toBeGreaterThanOrEqual(44);
 });

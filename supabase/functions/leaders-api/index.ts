@@ -639,6 +639,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.f360-decide': (a, b) => A.writer(a, FB.adminDecide, b),
   'admin.f360-release': (a, b) => A.writer(a, FB.adminRelease, b),
   'admin.rater-confirm': (a, b) => A.writer(a, I.adminRaterConfirm, b),
+  'admin.raters-awaiting': () => I.adminRatersAwaiting(),
   'admin.mail-gallery': () => Promise.resolve(S.mailGallery()),
   // مركز البريد: الحصة للجميع. تشخيص عنوان ونص رسالة منتظرة (قد يحمل رابط دخول) لمن يكتب وحده، ورابط الدخول اليدوي للمدير الأعلى
   'admin.mail-center': (a) => MC.center(a),

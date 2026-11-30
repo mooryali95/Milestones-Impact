@@ -17,8 +17,8 @@ const RELATIONS = [
   { key: 'peer', title: 'زميل يعمل معك' },
   { key: 'report', title: 'أحد أعضاء فريقك' },
 ];
-// D19: awaiting دعوة لم تُرسل بعد، بانتظار تأكيد المستشار أو منسق الجهة لأن البريد عام أو من نطاق آخر
-const STATUS = { awaiting: 'بانتظار تأكيد المستشار', invited: 'بانتظار تقديره', submitted: 'أرسل تقديره ✓' };
+// D19: awaiting دعوة لم تُرسل بعد، بانتظار تأكيد المستشار أو منسق الجهة أو الإدارة لأن البريد عام أو من نطاق آخر. النص للمشارك محايد بلا ذكر المؤكِّد
+const STATUS = { awaiting: 'بانتظار التأكيد', invited: 'بانتظار تقديره', submitted: 'أرسل تقديره ✓' };
 
 function Bars({ label, before, after, beforeLabel, afterLabel }) {
   if (before == null || after == null) return null;
@@ -91,7 +91,7 @@ function Invite({ data, onChange }) {
         <NoManager data={data} onChange={onChange} />
         {preManager && <p className="small muted">ادعُ المدير نفسه الذي قدّرك قبل البرنامج: {preManager.full_name || preManager.email}.</p>}
       </div>
-      {raters.some((r) => r.status === 'awaiting') && <p className="small muted">الدعوة ببريد عام أو من غير نطاق جهتك تصل بعد أن يؤكد مستشارك أو منسق جهتك أن المقيّم يعمل معك. بريد جهتك يصل فورًا.</p>}
+      {raters.some((r) => r.status === 'awaiting') && <p className="small muted">الدعوة ببريد عام أو من غير نطاق جهتك تصل بعد أن يؤكد فريق البرنامج أن المقيّم يعمل معك. بريد جهتك يصل فورًا.</p>}
       {raters.length > 0 && (
         <ul className="rater-list">
           {raters.map((r) => (

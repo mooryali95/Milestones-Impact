@@ -27,6 +27,8 @@ export const INBOX_KINDS = {
   // الجلسة الجماعية مع المستشار (المرحلة 5، القرار 9): بند واحد للجلسة لا لكل مدعو، يظهر بعد يومين من نهايتها بلا تأكيد.
   // وقته نهاية الجلسة، فهو متأخر من ظهوره (sla = يوما المهلة)
   coaching_group_confirm: { label: 'جلسة جماعية تنتظر تأكيد الحضور', tab: 'activities', sla: 2, query: 'sub=groups' },
+  // مقيّم بلا مؤكِّد (لا مستشار ولا منسق) أو تجاوز مهلة مؤكِّده: يُؤكَّد من طابور «قياس الأثر» (adminAwaitingRaters)
+  rater_confirm: { label: 'مقيّم ينتظر التأكيد', tab: 'impact', sla: 2, query: 'view=raters' },
 };
 const DAY = 864e5;
 // late: تجاوز مهلة نوعه. soon: للنوع الذي له مهلة نظامية (urgency) وحده

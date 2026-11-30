@@ -31,7 +31,8 @@ import { qualityBlockers } from './submit-quality.js';
 import { trackHistory, unseenNew } from './track-history.ts';
 import { profileFor } from './profiles.ts';
 import { evidenceFor, participantItem } from './activities.ts';
-import { capstoneSettingsOf, contentLevelsFor, groupOf, programEndOf, journeyDefinition, releaseOf, requirementFor } from './programs.ts';
+import { INITIATIVE_TYPE_FIELD, initiativeTypeField } from './initiative-type.js';
+import { capstoneSettingsOf, cohortOf, contentLevelsFor, groupOf, programEndOf, journeyDefinition, releaseOf, requirementFor } from './programs.ts';
 import { brandOrgId } from './demo-cohort.ts';
 import { focusOf, focusStages, focusView } from './focus.js';
 import { continuousEvents as katonEvents } from './katon.ts';
@@ -1474,7 +1475,17 @@ async function myModel(p: any, id: unknown) {
   // الحقول كما تخص المشارك: بمستواه في بُعد النموذج ونطاق عمله
   const priority = await participantPriority(p.id, levels);
   // level: مستوى المشارك في بُعد النموذج، يحدد صورة دليل الحقل في الواجهة (leaders-app/src/guide.js)
-  return { ...beginnerTitle(m, levels[m.dimension]), level: levels[m.dimension] || null, top_level: topLevel(levels), fields: fieldsFor(m.fields, levels[m.dimension], p.work_scope, m.dimension === priority, (sub as any)?.answers || null, keptModel(m, levels), since) };
+  return { ...beginnerTitle(m, levels[m.dimension]), level: levels[m.dimension] || null, top_level: topLevel(levels), fields: fieldsFor(m.fields, levels[m.dimension], p.work_scope, m.dimension === priority, (sub as any)?.answers || null, keptModel(m, levels), since),
+    // نوع المبادرة (م6): خياراته بما يتيحه البرنامج (typedModel)، واختيار المشارك الحالي يبقى ظاهرًا («لا فقد»)
+    current_type: m.key === CHARTER_KEY ? (sub as any)?.answers?.[INITIATIVE_TYPE_FIELD] ?? null : null };
+}
+
+// خيارات نوع المبادرة في البطاقة بما يتيحه البرنامج (capstone_settings.initiative_types)، ولا تُقرأ الإعدادات لغير البطاقة
+async function typedModel(p: any, m: any) {
+  const { current_type, ...rest } = m;
+  if (m.key !== CHARTER_KEY || !m.fields.some((f: any) => f.key === INITIATIVE_TYPE_FIELD)) return rest;
+  const allowed = (await capstoneSettingsOf(p)).initiative_types;
+  return { ...rest, fields: m.fields.map((f: any) => initiativeTypeField(f, allowed, current_type)) };
 }
 
 // أعلى مستويات المشارك في الأبعاد: به تعرف الواجهة أن الصورة التأسيسية بسبب البُعد وحده فتفسّرها (guide.js guidanceView)
@@ -1558,14 +1569,24 @@ async function importsFor(p: any, fields: any[]) {
   return out;
 }
 
+async function cohortStartOf(p: any): Promise<string | null> {
+  try {
+    const { cohort } = await cohortOf(p);
+    const c: any = cohort;
+    return c && !c.is_default && c.starts_on ? String(c.starts_on).slice(0, 10) : null;
+  } catch { return null; }
+}
+
 export async function modelGet(p: any, b: Body) {
-  const m = await myModel(p, b.id);
+  const m = await typedModel(p, await myModel(p, b.id));
   const [{ data: sub }, binds, edit, examples] = await Promise.all([
     db.from('model_submissions').select('*').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle(),
     charterBindsFor(p.id),
     m.capstone_sort != null ? capstoneEdit(p) : null,
     m.capstone_sort != null ? examplesFor(p) : null,
   ]);
+  // مرساة الأسابيع (م6.4): بداية دفعة المشارك إن كانت لها بداية وليست المفتوحة العامة، وإلا تبقى الأسابيع أرقامًا
+  const cohortStart = m.capstone_sort != null ? await cohortStartOf(p) : null;
   const status = edit?.status ?? null;
   // من يراجع نماذجه: مستشاره، وبلاه فريق البرنامج (model-review.js). تعذّر القراءة يبقي النص الافتراضي (المستشار)
   const reviewer = reviewerKind(await advisorOf(p).catch(() => ({ id: '?' })));
@@ -1581,6 +1602,7 @@ export async function modelGet(p: any, b: Body) {
     // نطاق العمل: تعرض البطاقة اختياره في أعلاها إن كان فارغًا (متابعة التخفيف)
     work_scope: p.work_scope || null,
     imports: await importsFor(p, m.fields),
+    cohort_start: cohortStart,
     // الختامي للتأسيسي يُكتب بعد اعتماد الوثيقة رغم قفلها (closingEditable)؛ قفله بالتاريخ يحمله خط الوثيقة (deferred)
     // وفي المعتمدة ذات طلب التحديث المعلق تُفتح فصول الجوهر نسخةَ عمل (updating)، بلا رقم نسخة
     capstone: m.capstone_sort != null ? { status, locked: CAPSTONE_LOCKED.includes(status as string) && !closingEditable(m.key, m.level, status, edit?.cfg) && !edit?.pending, ...(edit?.pending ? { updating: true } : {}) } : null,
@@ -1595,12 +1617,14 @@ export async function examplesFor(p: any) {
     db.from('model_submissions').select('answers, learning_models!inner(key)').eq('participant_id', p.id).eq('learning_models.key', CHARTER_KEY).maybeSingle().then((r: any) => r.data, () => null),
   ]);
   const view = examplesView({ field: vis.par_examples_field, doc: vis.par_examples_doc, sectors: { gov: vis.par_example_gov, health: vis.par_example_health, startup: vis.par_example_startup } });
-  return { ...view, context: typeof card?.answers?.context === 'string' ? card.answers.context.slice(0, 80) : null };
+  // initiative_type: نوع المبادرة من البطاقة (م6)، يختار به التطبيق مثال النوع في الفصول الأخرى ويرجع إلى العام بلاه
+  return { ...view, context: typeof card?.answers?.context === 'string' ? card.answers.context.slice(0, 80) : null,
+    initiative_type: typeof card?.answers?.initiative_type === 'string' ? card.answers.initiative_type.slice(0, 40) : null };
 }
 
 // حفظ مسودة أو تسليم نهائي؛ التسليم يمنح نقاط النموذج مرة واحدة
 export async function modelSave(p: any, b: Body) {
-  const m = await myModel(p, b.id);
+  const m = await typedModel(p, await myModel(p, b.id));
   const [{ data: prev }, binds, edit] = await Promise.all([
     db.from('model_submissions').select('id, status').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle(),
     m.key === CHARTER_KEY ? null : charterBindsFor(p.id),
@@ -1617,6 +1641,10 @@ export async function modelSave(p: any, b: Body) {
     const locked = closingLock(m.key, m.level, await programEndOf(p, (await approvedState(p)).since), Date.now(), status as string | null);
     if (locked) throw new Fail(locked, 409, 'chapter_locked');
   }
+  // نوع مبادرة لا يتيحه البرنامج يُرفض صراحة لا يُفرَّغ بصمت (myModel يقصر الخيارات على المتاح وعلى اختياره الحالي)
+  const tf = m.fields.find((f: any) => f.key === INITIATIVE_TYPE_FIELD);
+  const tv = String(b.answers?.[INITIATIVE_TYPE_FIELD] ?? '').trim();
+  if (tf && tv && !(tf.options || []).includes(tv)) throw new Fail('هذا النوع غير متاح في برنامجك. اختر نوعًا من القائمة', 400, 'type_unavailable');
   // الحقل المربوط باسم المبادرة لا يُكتب هنا: يأتي من بطاقة المبادرة دائمًا
   const answers = bindAnswers(m.fields, cleanAnswers(m.fields, b.answers), binds);
   const submit = !!b.submit;

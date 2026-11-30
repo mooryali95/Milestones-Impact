@@ -1032,14 +1032,18 @@ export async function myChoose(p: any, b: Body) {
   const note = b.note ? String(b.note).trim().slice(0, 1000) : null;
   const { need } = await needFor(p.id, role, b.dimension || null);
   const top = (await candidates(need, p.id, [], true)).slice(0, 3);
+  // «لا خبير متاح» (بند المسح 15): الطلب بلا اختيار يُحفظ ولا يضيع، فيصير «بلا خبير مطابق» في offerNext نفسه، فيظهر في
+  // «ينتظرني» للإدارة (expert_unmatched) وفي نظرة المشرف العام (consultation)، ويصل المالك تنبيه expert_no_match
+  const queue = !top.length && !b.expert_id;
   const pick = top.find((e: any) => e.id === b.expert_id);
-  if (!pick) throw new Fail('اختر أحد الخبراء المقترحين لك', 400);
+  if (!pick && !queue) throw new Fail('اختر أحد الخبراء المقترحين لك', 400);
+  if (queue && !note) throw new Fail('اكتب ما تحتاجه أولًا ليرتب فريق البرنامج من يخدمك', 400);
   const { data, error } = await db.from('expert_requests').insert({
     participant_id: p.id, role, dimension: need.dimension, status: 'open', created_by: p.email, note,
     manual_reason: `${CHOSEN} · ${(CONSULT_CONTEXT as Record<string, string>)[context]}`,
   }).select('*').single();
   if (error) throw new Fail(error.code === '23505' ? `لديك طلب ${roleAr(role)} قائم` : 'تعذّر حفظ اختيارك', error.code === '23505' ? 409 : 500);
-  await audit('participant', p.email, 'expert-request.chosen', 'expert_requests', data.id, null, { expert_id: pick.id, context });
+  await audit('participant', p.email, queue ? 'expert-request.queued' : 'expert-request.chosen', 'expert_requests', data.id, null, { expert_id: pick?.id || null, context });
   const r = await offerNext(data, pick);
-  return { success: true, status: r.status, expert: pick.full_name };
+  return { success: true, status: r.status, expert: pick?.full_name || null };
 }
