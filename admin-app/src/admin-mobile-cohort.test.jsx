@@ -1,0 +1,51 @@
+// @vitest-environment jsdom
+// فحص الهاتف 2026-11-30: قائمة «⋯» في صف الدفعة تُقص داخل إطار الجدول، وأزرار نافذة التصدير والتنبيه وزر «افتح ملف الدفعة» على الشاشة الضيقة
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { MoreMenu } from './screens/PersonShell.jsx';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+let host, root;
+beforeEach(() => { host = document.createElement('div'); host.className = 'table-wrap'; document.body.appendChild(host); root = createRoot(host); });
+afterEach(() => { act(() => root.unmount()); host.remove(); });
+const src = (p) => readFileSync(resolve(__dirname, p), 'utf8');
+
+describe('قائمة «⋯» في طبقة ثابتة خارج الجدول', () => {
+  it('layer يرسم القائمة في body بموضع ثابت تحت الزر، وتعمل عناصرها', () => {
+    let ran = 0;
+    act(() => root.render(<MoreMenu layer label="إجراءات الدفعة" items={[{ label: 'صدّر مبادراتها', run: () => { ran++; } }]} />));
+    const b = host.querySelector('.pf-more-btn');
+    b.getBoundingClientRect = () => ({ top: 100, bottom: 140, left: 20, right: 64, width: 44, height: 40 });
+    act(() => b.click());
+    expect(host.querySelector('[role="menu"]')).toBeNull();
+    const m = document.body.querySelector('[role="menu"]');
+    expect(m).not.toBeNull();
+    expect(m.classList.contains('pf-layer')).toBe(true);
+    expect(m.style.position).toBe('fixed');
+    expect(m.style.top).toBe('144px');
+    act(() => m.querySelector('[role="menuitem"]').click());
+    expect(ran).toBe(1);
+    expect(document.body.querySelector('[role="menu"]')).toBeNull();
+  });
+  it('قائمة صف الدفعة في البرامج تستعمل الطبقة', () => {
+    expect(src('screens/Programs.jsx')).toMatch(/<MoreMenu layer label=\{`إجراءات أخرى للدفعة/);
+  });
+});
+
+describe('نافذة تصدير الدفعة والتنبيه وزر ملف الدفعة', () => {
+  it('«ملخص الدفعة (Excel)» زر بإطار، وحقل الحالة بنمط التطبيق', () => {
+    const s = src('screens/CohortExport.jsx');
+    expect(s).toMatch(/className="btn-sm ghost" disabled=\{!rows\.length\} onClick=\{\(\) => setSheet\(true\)\}>ملخص الدفعة/);
+    expect(s).toMatch(/<fieldset className="la-row cx-include"/);
+    expect(src('leaders-admin.css')).toMatch(/\.cx-include \{[^}]*border: 1px solid var\(--line\)/);
+  });
+  it('التنبيه على الهاتف في أعلى الشاشة فلا يغطي أول بند', () => {
+    expect(src('admin.css')).toMatch(/@media \(max-width: 720px\) \{ \.toast \{[^}]*top: calc\(env\(safe-area-inset-top\) \+ 12px\); bottom: auto;[^}]*transform: translateX\(-50%\) translateY\(-120px\)/);
+  });
+  it('عمود «افتح ملف الدفعة» ثابت عند حافة الجدول على الشاشة الضيقة', () => {
+    expect(src('leaders-admin.css')).toMatch(/@media \(max-width: 720px\) \{ \.data-table td\.la-row-acts \{ position: sticky; inset-inline-end: 0;/);
+  });
+});

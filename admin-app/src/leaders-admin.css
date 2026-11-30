@@ -1859,3 +1859,8 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 /* معاينة محرر النموذج بحسب المستوى والنطاق (م4) */
 .me-pv { display: flex; flex-wrap: wrap; align-items: center; }
 .me-pv small { flex-basis: 100%; }
+
+/* فحص الهاتف 2026-11-30: طبقة «⋯» الثابتة، وحقل الحالة في نافذة التصدير، وعمود «افتح ملف الدفعة» ثابت عند حافة الجدول */
+.pf-menu.pf-layer { z-index: 1000; }
+.cx-include { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--radius); flex-direction: column; align-items: stretch; }
+@media (max-width: 720px) { .data-table td.la-row-acts { position: sticky; inset-inline-end: 0; z-index: 1; background: var(--off-white); box-shadow: 0 0 12px rgba(var(--rgb-061e2c), .08); } }
