@@ -225,6 +225,7 @@ export const MIGRATIONS = [
   '20261130500000_leaders_guide_answers',
   '20261130600000_leaders_capstone_versions',
   '20261130700000_leaders_capstone_pending_update',
+  '20261130800000_leaders_length_cue_rewrite',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -360,4 +361,5 @@ export const MIGRATION_GATES = {
   '20261130310000_leaders_owner_cleanup': ["tolerant", "بيانات فقط، لا عمود ولا قيد. الدوال المنشورة تقرأ كل ما يُكتب هنا بشكله الحالي"],
   '20261130400000_leaders_guidance_source': ["tolerant", "حفظ الرسالة قبل الترحيل يُعاد بلا العمودين (guide.ts save بنمط missingColumn)، والعدّ يقرأ الحكم وحده حين يغيب العمود"],
   '20261130500000_leaders_guide_answers': ["tolerant", "guide.ts يقرأ البطاقات المنشورة ويتخطاها حين يغيب الجدول (cardsNow)، ولوحة الإدارة تعرض «لم يُرحَّل بعد»"],
+  '20261130800000_leaders_length_cue_rewrite': ["tolerant", "بيانات محتوى فقط: نصوص الخيارات الخاطئة تُطال لتصير بدائل مقنعة فلا تُعرف الصحيحة بطولها."],
 };
