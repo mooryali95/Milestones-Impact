@@ -51,6 +51,7 @@ import { MOVE_REASON_MIN, planMove } from './stage-move.js';
 import { BULK_APPROVE_MAX, mailForecast, notesFor, pickSample, planUniform, splitForApproval } from './approval.js';
 import { counted, listed } from './counting.ts';
 import { inboxRows as groupInboxRows } from './coaching-groups.ts';
+import { adminAwaitingRaters } from './impact.ts';
 
 type Body = Record<string, any>;
 // id وowner وsessionHash لشاشة المساعد: المالك يقرؤها، والتحقق الإضافي مربوط بهاش الجلسة نفسها (agent-admin.ts)
@@ -771,7 +772,7 @@ export async function reviews(b: Body = {}) {
 export async function inbox(_b: Body = {}) {
   const P = 'participants!inner(full_name, is_demo)';
   // حد القراءة لكل نوع: النوع الذي يبلغه عدده «على الأقل» (capped)
-  const LIMIT = { approval: 200, requirement: 200, model: 200, model_gate: 200, capstone: 200, expert_application: 100, expert_unmatched: 100, sponsor: 100, erasure: 100, coaching_confirm: 100, coaching_group_confirm: 100 };
+  const LIMIT = { approval: 200, requirement: 200, model: 200, model_gate: 200, capstone: 200, expert_application: 100, expert_unmatched: 100, sponsor: 100, erasure: 100, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100 };
   const q = {
     approval: listed(db.from('participants').select('id, full_name, organization_name, updated_at').eq('status', 'pending_approval')).order('updated_at', { ascending: true }).limit(LIMIT.approval),
     requirement: listed(db.from('participant_requirements').select(`participant_id, requirement_id, completed_at, ${P}, stage_requirements(title_ar, program_id)`).eq('status', 'submitted'), 'participants').limit(LIMIT.requirement),
@@ -786,6 +787,8 @@ export async function inbox(_b: Body = {}) {
     coaching_confirm: db.from('coaching_sessions').select(`*, ${P}`).eq('status', 'booked').lt('ends_at', new Date().toISOString()).limit(LIMIT.coaching_confirm),
     // جلسة جماعية مضى على نهايتها يومان وفيها من لم يؤكَّد حضوره (القرار 9). قبل ترحيلها قائمة فارغة
     coaching_group_confirm: groupInboxRows().then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
+    // مقيّم ينتظر تأكيدًا ولا مؤكِّد له، أو تجاوز مهلة مؤكِّده (adminAwaitingRaters مصدر طابوره في «قياس الأثر»)
+    rater_confirm: adminAwaitingRaters(LIMIT.rater_confirm).then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
   };
   const keys = Object.keys(q) as (keyof typeof q)[];
   const res = await Promise.all(keys.map((k) => q[k]));
@@ -813,6 +816,7 @@ export async function inbox(_b: Body = {}) {
     // سطر المهلة بأيامها المتبقية بتقويم الرياض (erasure.js)، لا «مهلته 30 يومًا» الثابتة
     erasure: rows.erasure.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: leftAr(daysLeft(r.created_at)), at: r.created_at })),
     coaching_group_confirm: rows.coaching_group_confirm,
+    rater_confirm: rows.rater_confirm.map((r) => ({ id: r.id, participant_id: r.participant_id, title: r.participant || '', sub: `${r.relation_ar || 'مقيّم'}: ${r.no_confirmer ? 'لا مؤكِّد له' : 'تجاوز مهلة التأكيد'}`, at: r.invited_at })),
     coaching_confirm: rows.coaching_confirm.filter((r) => !r.group_id).map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: 'حضر أم لم يحضر؟', at: r.ends_at || r.starts_at })),
   };
   return { success: true, ...inboxOf(src), skipped, capped };
@@ -2193,4 +2197,38 @@ export async function reminders(b: Record<string, any>) {
   // المعالم المتأخرة: تُكتب في ملف صاحبها ويُبلَّغ بها مرة لكل معلم (كانت تظهر في الموقع وحده بلا بريد ولا أثر)
   const late = await lateMilestoneNotices().catch((e) => { console.error('late milestones:', e); return 0; });
   return { success: true, sent, late };
+}
+
+// ── تصفير المبادرة المؤرشف (قرار المالك 2026-11-30، الخيار ب) ──
+// للمدير العام وحده (superWriter في index.ts)، وبتأكيد اسم المشارك كما هو. تُحفظ نسخة كاملة في capstone_resets قبل أي حذف،
+// ثم تُحذف أجزاء المبادرة وحدها: صف الوثيقة، وتسليمات البطاقة وفصول الوثيقة، وروابط المشاركة وملاحظاتها، وتحديثات
+// التنفيذ، ونسخ الوثيقة. النقاط المكتسبة ونماذج المكتبة غير الفصول وبقية الرحلة لا تُمس، والرحلة تُحسب من جديد بلا بطاقة
+export const CAPSTONE_RESET_PARTS = ['capstone_share_notes', 'capstone_shares', 'capstone_updates', 'capstone_versions'] as const;
+export async function resetInitiative(a: Admin, b: Body) {
+  if (!isUuid(b.participant_id)) throw new Fail('المشارك غير موجود', 404);
+  const p = must(await db.from('participants').select('id, full_name').eq('id', b.participant_id).maybeSingle()) as any;
+  if (!p) throw new Fail('المشارك غير موجود', 404);
+  if (String(b.confirm_name || '').trim() !== String(p.full_name || '').trim()) throw new Fail('اكتب اسم المشارك كما هو في ملفه للتأكيد', 400, 'confirm_name');
+  // نماذج المبادرة: البطاقة وكل نموذج له موضع في الوثيقة (capstone_sort). نماذج المكتبة الأخرى (اتفاق التعلم مثلًا) تبقى
+  const models = (must(await db.from('learning_models').select('id, key, capstone_sort')) ?? []) as any[];
+  const ids = models.filter((m) => m.capstone_sort != null || m.key === 'initiative-charter').map((m) => m.id);
+  const [cap, subs, ...parts] = await Promise.all([
+    db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle(),
+    ids.length ? db.from('model_submissions').select('*').eq('participant_id', p.id).in('model_id', ids) : Promise.resolve({ data: [], error: null }),
+    ...CAPSTONE_RESET_PARTS.map((t) => db.from(t).select('*').eq('participant_id', p.id)),
+  ]);
+  for (const r of [cap, subs, ...parts]) if ((r as any).error) throw new Fail('تعذّرت قراءة المبادرة الآن، حاول بعد قليل', 503);
+  const archived: Record<string, any> = { capstone: cap.data || null, submissions: subs.data || [] };
+  const counts: Record<string, number> = { capstone: cap.data ? 1 : 0, submissions: (subs.data || []).length };
+  CAPSTONE_RESET_PARTS.forEach((t, i) => { archived[t] = (parts[i] as any).data || []; counts[t] = archived[t].length; });
+  if (!Object.values(counts).some(Boolean)) return { success: true, empty: true, counts };
+  // الأرشيف أولًا: إن تعذّر حفظه لا يُحذف شيء
+  const ins = await db.from('capstone_resets').insert({ participant_id: p.id, archived, counts, reset_by: a.email }).select('id').single();
+  if (ins.error) throw new Fail(['42P01', 'PGRST205'].includes((ins.error as any).code) || /capstone_resets/.test(ins.error.message || '') ? 'تصفير المبادرة غير متاح قبل ترحيل قاعدة البيانات' : 'تعذّر حفظ الأرشيف، فلم يُحذف شيء', 503);
+  const archiveId = (ins.data as any).id;
+  for (const t of CAPSTONE_RESET_PARTS) must(await db.from(t).delete().eq('participant_id', p.id), 'تعذّر إكمال التصفير، والأرشيف محفوظ');
+  if (ids.length) must(await db.from('model_submissions').delete().eq('participant_id', p.id).in('model_id', ids), 'تعذّر إكمال التصفير، والأرشيف محفوظ');
+  must(await db.from('capstones').delete().eq('participant_id', p.id), 'تعذّر إكمال التصفير، والأرشيف محفوظ');
+  await audit('admin', a.email, 'capstone.reset', 'participants', p.id, { archive_id: archiveId, counts }, null);
+  return { success: true, archive_id: archiveId, counts };
 }

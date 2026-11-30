@@ -21,6 +21,8 @@ export const CHANGES_PENDING = new Set([
   'admin.coaching-mark', 'admin.coaching-add',
   // تأكيد حضور الجلسة الجماعية وإلغاؤها يغيّران بند «جلسة جماعية تنتظر تأكيد الحضور»
   'admin.coaching-group-mark', 'admin.coaching-group-cancel', 'admin.coaching-group-remove',
+  // تأكيد المقيّم أو رفضه يغيّر بند «مقيّم ينتظر التأكيد»
+  'admin.rater-confirm',
 ]);
 export const changesPending = (action, body = {}) => CHANGES_PENDING.has(action) && !body?.dry_run;
 

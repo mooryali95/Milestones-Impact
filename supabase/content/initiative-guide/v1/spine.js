@@ -98,6 +98,12 @@ export function afterOf(sections, id) {
   return rest.find((s) => !s.optional && chapterState(s) !== 'done') || rest[0] || null;
 }
 
+/** الفصل السابق بترتيب الفصول كلها (السابق والتالي في ChapterNav.jsx) */
+export function beforeOf(sections, id) {
+  const i = (sections || []).findIndex((s) => s.id === id);
+  return i > 0 ? sections[i - 1] : null;
+}
+
 export const hoursAr = (n) => (n <= 1 ? 'ساعة' : n === 2 ? 'ساعتين' : n <= 10 ? `${n} ساعات` : `${n} ساعة`);
 const leftAr = (n) => (n === 1 ? 'فصل واحد' : n === 2 ? 'فصلان' : n <= 10 ? `${n} فصول` : `${n} فصلًا`);
 

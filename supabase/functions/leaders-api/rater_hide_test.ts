@@ -227,3 +227,12 @@ Deno.test('impact.mine مطفأ: خانة المدير وحدها بدعوة و�
     assertEquals([r.invite, r.manager_only, r.raters.map((x: any) => x.id)], [true, false, [U(201), U(202), U(203)]]);
   } finally { w.restore(); }
 });
+
+Deno.test('طابور الإدارة (بند المسح 4): المنتظر الذي تجاوز مهلة مؤكِّده يظهر للإدارة بسببه، ولا يظهر غير المنتظر', async () => {
+  const w = world(ON, { raters: RATERS() });
+  try {
+    const list = await I.adminAwaitingRaters();
+    assertEquals(list.map((r: any) => [r.id, r.no_confirmer]), [[U(202), false]]);
+    assertEquals(I.RATER_CONFIRM_SLA_DAYS, 2);
+  } finally { w.restore(); }
+});

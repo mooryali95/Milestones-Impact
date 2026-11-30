@@ -67,6 +67,7 @@ import { PHASES } from './labels.js';
 import { MESSAGES_TEXT } from '../../supabase/functions/leaders-api/labels.js';
 import { SectionBoundary } from './ErrorBoundary.jsx';
 import { useModalFocus } from '../../shared/ui/modal-focus.js';
+import { groupLocked } from './nav-group.js';
 // الشاشات الثقيلة أو النادرة تُحمَّل كسولًا (قطعة لكل منها) فتصغر قطعة الدخول؛ Suspense في main.jsx
 // lazyView (reload-view.js): ملف قسم حذفه نشر أحدث يُعاد بمحاولة ثانية ثم إعادة تحميل واحدة إلى القسم المطلوب
 
@@ -109,6 +110,7 @@ const ICONS = {
   hall: 'M3 20.5h18M5 20.5v-6.5h14v6.5M8 14V9.5M16 14V9.5M12 3.5 4 9.5h16L12 3.5Z',
   impact: 'M4 19.5h16M6.5 16V12M11 16V8.5M15.5 16v-5M20 5.5l-5 4-3.5-2.5L6 10.5',
   profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 20.5c1.2-3.6 4.2-5.5 7.5-5.5s6.3 1.9 7.5 5.5',
+  soon: 'M6 10.5h12v10H6v-10ZM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3M12 14.5v2.5',
 };
 const Icon = ({ name }) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>
@@ -123,9 +125,9 @@ function Nav({ items, view, onGo, className }) {
     <nav className={className} aria-label="أقسام المنصة">
       {hint && <p className="nav-hint" role="status">{hint}</p>}
       {items.map((it) => (
-        <button key={it.key} type="button" data-tour={`nav-${it.key}`} className={`nav-item${it.locked ? ' locked' : ''}`} aria-current={view === it.key ? 'page' : undefined}
+        <button key={it.key} type="button" data-tour={`nav-${it.key}`} data-tour-holds={it.holds?.join(' ')} className={`nav-item${it.locked ? ' locked' : ''}`} aria-current={view === it.key ? 'page' : undefined}
           aria-disabled={it.locked ? true : undefined} title={it.locked || undefined} aria-label={it.locked ? `${it.label}: ${it.locked}` : undefined}
-          onClick={() => (it.locked ? setHint(`«${it.label}» ${it.locked}`) : onGo(it.key))}>
+          onClick={() => (it.locked ? setHint(it.group ? `${it.locked}.` : `«${it.label}» ${it.locked}`) : onGo(it.key))}>
           <Icon name={it.key} /><span>{it.label}{it.locked && <i className="nav-lock" aria-hidden="true"><Ico name="lock" size="12" /></i>}</span>
         </button>
       ))}
@@ -564,7 +566,7 @@ function Participant() {
   const approved = !!me?.profile?.approved;
   // مفاتيح الميزات قيد البناء من الخادم (me.features): القاعة وكاتون و360 لا تظهر ولا تُفتح حين تُخفى، ورابط /?tab=hall يقع على الرحلة
   const ft = flagsOf(me);
-  const navItems = inJourney ? [
+  const navItems = inJourney ? groupLocked([
     { key: 'home', label: 'رحلتي' },
     // ما لم يُفتح بعد يظهر مقفلًا بسبب فتحه، فيعرف المشارك ما ينتظره ولا يظن المنصة أصغر مما هي
     { key: 'handbook', label: 'كتابي', ...(!approved && { locked: 'يُفتح بعد اعتماد مسارك' }) },
@@ -574,7 +576,7 @@ function Participant() {
     hasLab && { key: 'lab', label: 'المختبر' },
     { key: 'impact', label: 'أثري', ...(!(approved && impactOpen(me)) && { locked: 'يُفتح مع القياس البعدي في طور الأثر' }) },
     { key: 'profile', label: 'ملفي' },
-  ].filter(Boolean) : [];
+  ].filter(Boolean)) : [];
   const navView = view === 'lab' && !hasLab ? 'home' : shownView(view, ft);
   // ميزة أُخفيت والشاشة مفتوحة (رد hall_off وأخواته): تُحدَّث الرئيسية فيزول عنصرها، ويعود المشارك إلى رحلته
   const featureGone = async () => { go('home'); const r = await call('me'); if (r.success) accept(r); };

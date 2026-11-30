@@ -53,12 +53,12 @@ test('الدخول برمز خاطئ يعرض الخطأ، والصحيح يفت
   await expect(page.getByRole('alert')).toHaveText('الرمز غير صحيح');
   await page.getByLabel('الرمز المكوّن من 6 أرقام').fill('123456');
   await page.getByRole('button', { name: 'تأكيد الدخول' }).click();
-  await expect(page.getByText('مدير الاختبار')).toBeVisible();
+  await expect(page.getByText('مدير الاختبار', { exact: true })).toBeVisible();
   // الجلسة محفوظة فتبقى بعد التحديث
   const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem('mi_admin_v3')));
   expect(saved.token).toBe('t1');
   await page.reload();
-  await expect(page.getByText('مدير الاختبار')).toBeVisible();
+  await expect(page.getByText('مدير الاختبار', { exact: true })).toBeVisible();
 });
 
 test('طلبات التواصل: بطاقات مرشِّحة وبحث وصفحات ودرج يغيّر الحالة', async ({ page }) => {

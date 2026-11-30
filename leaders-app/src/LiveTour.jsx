@@ -14,6 +14,11 @@ import { TOUR_ACTS, TOUR_AUDIO, TOUR_AUDIO_BASE, TOUR_PEER_SAMPLE, TOUR_STEPS } 
 const KEY = 'mi_demo_step';
 export const DEMO_PENDING = 'mi_demo_pending';
 const PRESENTER = 'mi_tour_presenter';
+// إغلاق الجولة بزر «×» يبقى في هذا التبويب، وتُستأنف من أدوات شريط التجربة (DemoBar.jsx) بالحدث TOUR_RESUME
+const OFF = 'mi_tour_off';
+export const TOUR_RESUME = 'mi-tour-resume';
+export const TOUR_CLOSED = 'mi-tour-closed';
+export const tourClosed = () => store.get(OFF) === '1';
 const store = {
   get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* وضع خاص */ } },
@@ -66,7 +71,9 @@ function useSpotlight(anchor, active) {
     setRect(null);
     if (!active || !anchor) return undefined;
     let el = null, tries = 0, stopped = false, timer = 0;
-    const find = () => document.querySelector(`[data-tour="${anchor}"]`);
+    // قسم مقفل مطوي تحت «قريبًا»: تضيء الجولة العنصر الجامع بدل خطوة بلا إضاءة
+    const find = () => document.querySelector(`[data-tour="${anchor}"]`)
+      || (anchor.startsWith('nav-') ? document.querySelector(`[data-tour-holds~="${anchor.slice(4)}"]`) : null);
     const measure = () => {
       if (stopped || !el || !el.isConnected) { el = null; return; }
       const r = el.getBoundingClientRect();
@@ -112,6 +119,8 @@ export default function LiveTour({ me, onAccept, onGo }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [min, setMin] = useState(false);
+  const [off, setOff] = useState(() => store.get(OFF) === '1');
+  useEffect(() => { const on = () => { store.del(OFF); setOff(false); setMin(false); }; window.addEventListener(TOUR_RESUME, on); return () => window.removeEventListener(TOUR_RESUME, on); }, []);
   const [presenter, setPresenter] = useState(() => store.get(PRESENTER) === '1');
   const [audioOk, setAudioOk] = useState(TOUR_AUDIO);
   const audio = useRef(null);
@@ -176,7 +185,13 @@ export default function LiveTour({ me, onAccept, onGo }) {
   const canAct = step.act && (step.act === 'login' ? !signedIn : signedIn);
   const nextAllowed = !step.act || signedIn;
 
-  if (min) return <button type="button" className="tour-pill" onClick={() => setMin(false)}>الجولة الحيّة · {i + 1} من {STEPS.length}</button>;
+  if (off) return null;
+  if (min) return (
+    <div className="tour-pill-wrap">
+      <button type="button" className="tour-pill" aria-label={`الجولة الحيّة، الخطوة ${i + 1} من ${STEPS.length}`} onClick={() => setMin(false)}><span className="tour-pill-l">الجولة الحيّة · </span>{i + 1}/{STEPS.length}</button>
+      <button type="button" className="tour-x" data-testid="tour-close" aria-label="أغلق الجولة" onClick={() => { store.set(OFF, '1'); setOff(true); window.dispatchEvent(new CustomEvent(TOUR_CLOSED)); }}>×</button>
+    </div>
+  );
   return (
     <>
       {rect && <div className="tour-spot" aria-hidden="true" style={{ left: rect.x - 8, top: rect.y - 8, width: rect.w + 16, height: rect.h + 16 }} />}

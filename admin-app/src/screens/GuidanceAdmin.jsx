@@ -411,6 +411,9 @@ export default function GuidanceAdmin() {
   const [focus, setFocus] = useState(null);
   const [ruleDraft, setRuleDraft] = useState(null);
   const [cardDraft, setCardDraft] = useState(null);
+  // قسما المراجعة والسجل لا يُعرضان لمن لا صلاحية له، ويبقى نص المنع لمن يصل إلى المكون مباشرة
+  const [transcripts, setTranscripts] = useState(false);
+  useEffect(() => { transcriptAccess().then((a) => setTranscripts(!!a?.can_read)); }, []);
   // القراءة الأولى تنضم إلى طلب رأس القسم (ai-hub-data.js)، وإعادة التحميل بعد التشغيل أو الإيقاف طلب جديد
   const load = (first) => aiLoad('admin.guide-dashboard', { reuse: first === true }).then(setD);
   useEffect(() => { load(true); }, []);
@@ -435,8 +438,8 @@ export default function GuidanceAdmin() {
       <Section id="gd-accuracy" title="الدقة"><GuidanceEval key={evalKey} canWrite={d.can_write} onEdit={(id) => setFocus({ id, n: Date.now() })} /><SetReview canWrite={d.can_write} focus={focus} onChanged={() => setEvalKey((k) => k + 1)} /><RulesEditor d={d} canWrite={d.can_write} draft={ruleDraft} onSaved={() => { load(); setEvalKey((k) => k + 1); }} /></Section>
       <Section id="gd-answers" title="بطاقات الإجابة" summary="أسئلة متكررة يجيبها المساعد من قسم في الكتاب بلا نموذج. لا يُنشر شيء آليًا."><GuideAnswers draft={cardDraft} /></Section>
       <Section id="gd-unanswered" title="أسئلة بلا إجابة" summary="ما تكرر سؤاله ولم يجد جوابًا، مجمّعًا بلا هوية. حوّل المهم منه إلى بطاقة."><GuideUnanswered canWrite={d.can_write} onConvert={(x) => { setCardDraft(x); document.getElementById('gd-answers')?.scrollIntoView({ behavior: 'smooth' }); }} /></Section>
-      <Section id="gd-review" title="مراجعة الأسبوع" summary="ما تعثر فيه المساعد هذا الأسبوع، مجمّعًا بالموضع. كل حالة تضيفها تصير اختبارًا يمر به قبل كل إطلاق."><WeeklyReview onSuggest={d.can_write ? (line) => setRuleDraft({ line, n: Date.now() }) : null} /></Section>
-      <Section id="gd-transcripts" title="سجل المحادثات" summary="محادثة كل مشارك كاملة لتتبع أي مشكلة، بحكم كل رد ونموذجه وكلفته. للمالك، وللمدير الأعلى بصلاحية يمنحها المالك، وكل فتح يُسجَّل."><GuideConversations /></Section>
+      {transcripts && <Section id="gd-review" title="مراجعة الأسبوع" summary="ما تعثر فيه المساعد هذا الأسبوع، مجمّعًا بالموضع. كل حالة تضيفها تصير اختبارًا يمر به قبل كل إطلاق."><WeeklyReview onSuggest={d.can_write ? (line) => setRuleDraft({ line, n: Date.now() }) : null} /></Section>}
+      {transcripts && <Section id="gd-transcripts" title="سجل المحادثات" summary="محادثة كل مشارك كاملة لتتبع أي مشكلة، بحكم كل رد ونموذجه وكلفته. للمالك، وللمدير الأعلى بصلاحية يمنحها المالك، وكل فتح يُسجَّل."><GuideConversations /></Section>}
     </div>
   );
 }
