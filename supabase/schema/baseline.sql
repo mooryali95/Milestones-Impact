@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261130400000_leaders_guidance_source
+-- as-of migration: 20261130500000_leaders_guide_answers
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -1227,6 +1227,47 @@ create table if not exists leaders.guidance_transcript_grants (
   constraint guidance_transcript_grants_admin_id_check CHECK (((char_length(admin_id) >= 1) AND (char_length(admin_id) <= 80))),
   constraint guidance_transcript_grants_granted_by_check CHECK (((char_length(granted_by) >= 3) AND (char_length(granted_by) <= 200))),
   constraint guidance_transcript_grants_pkey PRIMARY KEY (admin_id)
+);
+
+create table if not exists leaders.guide_answer_versions (
+  id bigint generated always as identity not null,
+  answer_id bigint not null,
+  version integer not null,
+  title_ar text not null,
+  phrasings text[] default '{}'::text[] not null,
+  must_terms text[] default '{}'::text[] not null,
+  module_id uuid not null,
+  section text not null,
+  summary_ar text,
+  source_hash text not null,
+  approved_by text not null,
+  approved_at timestamp with time zone default now() not null,
+  constraint guide_answer_versions_section_check CHECK (((section !~ '^@'::text) AND (section !~* 'quiz'::text))),
+  constraint guide_answer_versions_summary_ar_check CHECK (((summary_ar IS NULL) OR (char_length(summary_ar) <= 300))),
+  constraint guide_answer_versions_pkey PRIMARY KEY (id),
+  constraint guide_answer_versions_answer_id_version_key UNIQUE (answer_id, version)
+);
+
+create table if not exists leaders.guide_answers (
+  id bigint generated always as identity not null,
+  status text default 'draft'::text not null,
+  title_ar text not null,
+  phrasings text[] default '{}'::text[] not null,
+  must_terms text[] default '{}'::text[] not null,
+  module_id uuid,
+  section text,
+  summary_ar text,
+  seed text,
+  published_version_id bigint,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  updated_by text,
+  constraint guide_answers_section_check CHECK (((section IS NULL) OR ((section !~ '^@'::text) AND (section !~* 'quiz'::text)))),
+  constraint guide_answers_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'published'::text, 'paused'::text]))),
+  constraint guide_answers_summary_ar_check CHECK (((summary_ar IS NULL) OR (char_length(summary_ar) <= 2000))),
+  constraint guide_answers_title_ar_check CHECK (((char_length(title_ar) >= 4) AND (char_length(title_ar) <= 140))),
+  constraint guide_answers_pkey PRIMARY KEY (id),
+  constraint guide_answers_seed_key UNIQUE (seed)
 );
 
 create table if not exists leaders.hall_presence (
@@ -3280,6 +3321,18 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.guide_answer_versions add constraint guide_answer_versions_answer_id_fkey FOREIGN KEY (answer_id) REFERENCES leaders.guide_answers(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.guide_answers add constraint guide_answers_module_id_fkey FOREIGN KEY (module_id) REFERENCES leaders.handbook_modules(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.guide_answers add constraint guide_answers_published_version_fkey FOREIGN KEY (published_version_id) REFERENCES leaders.guide_answer_versions(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.hall_presence add constraint hall_presence_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -3963,6 +4016,10 @@ CREATE INDEX IF NOT EXISTS guidance_messages_created_idx ON leaders.guidance_mes
 
 CREATE INDEX IF NOT EXISTS guidance_messages_participant_idx ON leaders.guidance_messages USING btree (participant_id, created_at DESC);
 
+CREATE INDEX IF NOT EXISTS guide_answer_versions_answer_idx ON leaders.guide_answer_versions USING btree (answer_id);
+
+CREATE INDEX IF NOT EXISTS guide_answers_status_idx ON leaders.guide_answers USING btree (status);
+
 CREATE INDEX IF NOT EXISTS hall_presence_last_seen_idx ON leaders.hall_presence USING btree (last_seen);
 
 CREATE INDEX IF NOT EXISTS hall_sessions_cohort_idx ON leaders.hall_sessions USING btree (cohort_id, stage);
@@ -4339,6 +4396,10 @@ alter table leaders.guidance_messages enable row level security;
 alter table leaders.guidance_spend_daily enable row level security;
 
 alter table leaders.guidance_transcript_grants enable row level security;
+
+alter table leaders.guide_answer_versions enable row level security;
+
+alter table leaders.guide_answers enable row level security;
 
 alter table leaders.hall_presence enable row level security;
 

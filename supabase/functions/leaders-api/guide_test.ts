@@ -383,3 +383,36 @@ Deno.test('G3 حراسة: لا يقرأ جدول المحادثات إلا guide
   const report = src.slice(from, src.indexOf('\nexport ', from + 10));
   assert(!/guidance_messages/.test(report), 'التقرير لا يقرأ الجدول مباشرة');
 });
+
+Deno.test('البطاقات (المرحلة 3): عالية الثقة تجيب من القسم بلا نموذج ولا تُحسب، والأوسط «هل تقصد» بالعنوان وحده، والاختيار والرفض', async () => {
+  for (const mode of [true, false]) {
+    const x = setup({});
+    try {
+      G.GD.gate = async () => ({ ...ready, s: { ...S, model_mode: mode } });
+      const card = { id: 7, version_id: 70, title_ar: 'الفرق بين المعلم وبوابة المرحلة', phrasings: ['ما الفرق بين المعلم والبوابة', 'سر داخلي في البنك'], must_terms: ['المعلم'], module_id: 'm1', section: 'المعلم والبوابة' };
+      G.GD.cards = async () => [card];
+      const asked: any[] = [];
+      G.GD.cardReply = async (_p: any, c: any) => { asked.push(c.version_id); return { text: 'كل بوابة معلم.\n\nمن كتابك: باب «المعالم»، قسم «المعلم والبوابة».', sources: ['المعالم: المعلم والبوابة'] }; };
+      const r = await G.guideAsk(p1, { text: 'ما الفرق بين المعلم والبوابة؟' });
+      assertEquals([r.reply.verdict, r.reply.source, r.reply.card_id], ['answered', 'local', 7]);
+      assertEquals(r.left, { day: S.daily_questions, month: S.monthly_questions });
+      const saved = (x.t.tables.guidance_messages || []).find((m: any) => m.role === 'assistant');
+      assertEquals([saved?.source, saved?.answer_id], ['local', 70]);
+      // الأوسط: العنوان وحده، لا صيغ البنك، ولا يُحفظ
+      const before = x.t.tables.guidance_messages.length;
+      const s2 = await G.guideAsk(p1, { text: 'المعلم والبوابة الفرق بينهم ايش بالضبط في المشروع' });
+      assertEquals(s2.reply.verdict, 'suggest');
+      assertEquals(s2.reply.text, 'هل تقصد «الفرق بين المعلم وبوابة المرحلة»؟');
+      assert(!s2.reply.text.includes('سر داخلي'));
+      assertEquals(x.t.tables.guidance_messages.length, before);
+      // اختارها المشارك: تُجاب. رفضها: يكمل مساره
+      assertEquals((await G.guideAsk(p1, { text: 'المعلم والبوابة الفرق بينهم ايش بالضبط في المشروع', card_id: 7 })).reply.source, 'local');
+      assertEquals((await G.guideAsk(p1, { text: 'المعلم والبوابة الفرق بينهم ايش بالضبط في المشروع', skip_bank: true })).reply.source, mode ? 'model' : 'fallback');
+      // جواب فرغ بعد الترشيح أو كشف اختبارًا (cardReply = null): يكمل السؤال مساره
+      G.GD.cardReply = async () => null;
+      assertEquals((await G.guideAsk(p1, { text: 'ما الفرق بين المعلم والبوابة' })).reply.source, mode ? 'model' : 'fallback');
+      assertEquals(asked, [70, 70]);
+      assertEquals(x.sent.length, mode ? 2 : 0);
+    } finally { x.restore(); }
+  }
+});

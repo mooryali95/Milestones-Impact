@@ -98,3 +98,122 @@ export const EVAL_FACTS = Object.freeze({
   left: { day: 3, month: 20 },
   limits: { day: 5, month: 40 },
 });
+
+// ════════════════════════════════════════════════════════════════
+// المرحلة 3: بطاقات الإجابة المؤشرة إلى قسم في الكتاب (تصور 2026-11-30، قرار المالك)
+// ════════════════════════════════════════════════════════════════
+// البطاقة لا تحمل نص جواب: صيغ سؤال وكلمات لازمة ومرجع إلى قسم في باب، وسطر خلاصة اختياري يعتمده المدير. الجواب يُبنى
+// وقت السؤال من القسم حيًا بعد filterHandbookMd بمستوى المشارك ونطاقه، فلا نسخة من الكتاب في أي جدول. لا يرى المشارك إلا
+// المنشور، ولا يُنشر شيء آليًا. المطابقة تطبيع normAr وحده (clean أعلاه)، ثم تطابق تام مع صيغة أو عنوان، وإلا تداخل كلمات
+// مشروط بالكلمات اللازمة كلها: «المعلم» لا يطابق «البوابة»، و«الدفعة» لا تطابق «الدفع».
+export const CARD_HIGH = 0.8;
+export const CARD_MARGIN = 0.1;
+export const CARD_MID = 0.55;
+export const CARD_SUMMARY_MAX = 300;
+export const CARD_STATUS = ['draft', 'published', 'paused'];
+export const CARD_STATUS_AR = { draft: 'مسودة', published: 'منشورة', paused: 'موقوفة' };
+// كلمات لا تميّز سؤالًا عن آخر، فلا تدخل التداخل (بعد التطبيع)
+const STOP = new Set(['ما', 'ماذا', 'هو', 'هي', 'هل', 'في', 'من', 'عن', 'الي', 'علي', 'كيف', 'لماذا', 'متي', 'اين', 'وش', 'ايش', 'شو', 'او', 'ام', 'ثم',
+  'ان', 'انا', 'لي', 'به', 'بها', 'فيه', 'فيها', 'هذا', 'هذه', 'ذلك', 'تلك', 'التي', 'الذي', 'يعني', 'بين', 'مع', 'كل', 'اي', 'لا', 'نعم', 'قد', 'كان']);
+const PREFIX = /^(و|ف)(?=..)/;
+/** كلمات السؤال المميزة بعد التطبيع: بلا كلمات الربط، وبلا واو العطف وفائه في أول الكلمة */
+export function cardTokens(text) {
+  return [...new Set(clean(text).split(' ').filter(Boolean).map((w) => w.replace(PREFIX, '')).filter((w) => w.length > 1 && !STOP.has(w)))];
+}
+const dice = (a, b) => {
+  if (!a.length || !b.length) return 0;
+  const B2 = new Set(b);
+  const shared = a.filter((w) => B2.has(w)).length;
+  return (2 * shared) / (a.length + b.length);
+};
+/** الكلمات اللازمة كلها في السؤال، كل منها كلمة كاملة بعد التطبيع (لا جزء كلمة) */
+export function hasMustTerms(text, terms = []) {
+  const set = new Set(cardTokens(text));
+  const raw = new Set(clean(text).split(' '));
+  return (terms || []).every((t) => {
+    const w = clean(t);
+    if (!w) return true;
+    if (w.includes(' ')) return ` ${clean(text)} `.includes(` ${w} `);
+    return set.has(w.replace(PREFIX, '')) || raw.has(w);
+  });
+}
+/** درجة البطاقة للسؤال من 0 إلى 1: 1 للتطابق التام مع صيغة أو العنوان، و0 إن غابت كلمة لازمة
+ * @param {string} text @param {{ title_ar?: string, phrasings?: string[], must_terms?: string[] }} card */
+export function cardScore(text, card) {
+  const q = clean(text);
+  if (!q) return 0;
+  const forms = [card?.title_ar, ...(card?.phrasings || [])].map((s) => String(s || '')).filter((s) => s.trim());
+  if (!hasMustTerms(text, card?.must_terms)) return 0;
+  if (forms.some((f) => clean(f) === q)) return 1;
+  const qt = cardTokens(text);
+  return Math.max(0, ...forms.map((f) => dice(qt, cardTokens(f))));
+}
+/**
+ * أفضل بطاقة للسؤال: answer إن بلغت 0.8 وتقدمت على التالية بـ 0.1، وsuggest إن كانت بين 0.55 و0.8 (أو بلغت 0.8 بلا فارق)
+ * فيُسأل «هل تقصد...؟» بعنوانها وحده، وإلا null فيكمل السؤال مساره. لا تُقترح بطاقة دون 0.55
+ * @param {string} text @param {{ id: any, title_ar: string, phrasings?: string[], must_terms?: string[] }[]} cards
+ * @returns {{ kind: 'answer'|'suggest', card: any, score: number } | null}
+ */
+export function matchCard(text, cards = []) {
+  const ranked = (cards || []).map((card) => ({ card, score: cardScore(text, card) })).filter((x) => x.score > 0).sort((a, b) => b.score - a.score);
+  const [best, second] = ranked;
+  if (!best || best.score < CARD_MID) return null;
+  const next = second?.score || 0;
+  // التطابق التام يجيب ما لم تطابق بطاقة أخرى تمامًا كذلك، وما دونه يحتاج الفارق
+  const clear = best.score === 1 ? next < 1 : best.score - next >= CARD_MARGIN - 1e-9;
+  if (best.score >= CARD_HIGH && clear) return { kind: 'answer', card: best.card, score: best.score };
+  return { kind: 'suggest', card: best.card, score: best.score };
+}
+export const suggestText = (title) => `هل تقصد «${title}»؟`;
+/** سطر المصدر تحت الجواب: الباب والقسم كما يراهما المشارك في كتابه */
+export const cardSourceLine = (chapter, section) => `من كتابك: باب «${chapter}»${section ? `، قسم «${section}»` : ''}.`;
+
+/**
+ * جواب البطاقة من القسم الحي. section: نص القسم بعد ترشيحه بمستوى المشارك ونطاقه، فإن فرغ فلا جواب ويتحول السؤال.
+ * الخلاصة تُعرض إن اعتُمدت على بصمة القسم نفسها (fresh) وحدها، وإلا تُخفى ويُجاب بالفقرة. quizLeak يحرس الجواب كله
+ * @param {{ summary_ar?: string|null }} version @param {{ chapter: string, heading: string, section: string, fresh: boolean, quiz?: any[] }} o
+ * @returns {{ text: string, sources: string[] } | null}
+ */
+export function cardAnswer(version, o) {
+  const body = String(o?.section || '').replace(/^##\s+.*\n?/, '').trim();
+  if (!body) return null;
+  const summary = o.fresh && String(version?.summary_ar || '').trim() ? String(version.summary_ar).trim() : '';
+  const text = [summary, body, cardSourceLine(o.chapter, o.heading)].filter(Boolean).join('\n\n');
+  if (o.quiz?.length && quizLeak(text, o.quiz)) return null;
+  return { text, sources: [o.heading ? `${o.chapter}: ${o.heading}` : o.chapter] };
+}
+
+/**
+ * تحقق حقول البطاقة قبل الحفظ. لا يُقبل قسم يبدأ بـ @ (سؤال التأمل وما شابه)، والاختبار ليس قسمًا أصلًا
+ * @param {any} b @returns {{ error: string } | { card: { title_ar: string, phrasings: string[], must_terms: string[], module_id: string|null, section: string|null, summary_ar: string|null } }}
+ */
+export function checkCard(b) {
+  const list = (v) => [...new Set((Array.isArray(v) ? v : String(v ?? '').split('\n')).map((s) => String(s).replace(/\s+/g, ' ').trim()).filter(Boolean))];
+  const title = String(b?.title_ar ?? '').replace(/\s+/g, ' ').trim();
+  const phrasings = list(b?.phrasings);
+  const must = list(b?.must_terms);
+  const section = b?.section ? String(b.section).trim() : null;
+  const summary = String(b?.summary_ar ?? '').trim() || null;
+  if (title.length < 4 || title.length > 140) return { error: 'العنوان بين 4 و140 حرفًا' };
+  if (phrasings.length > 40 || phrasings.some((p) => p.length > 300)) return { error: 'الصيغ حتى 40، وكل صيغة حتى 300 حرف' };
+  if (must.length > 8 || must.some((t) => t.length > 40)) return { error: 'الكلمات اللازمة حتى 8، وكل منها حتى 40 حرفًا' };
+  if (section && (section.startsWith('@') || section.length > 200)) return { error: 'القسم يُختار من أقسام الباب' };
+  if (summary && summary.length > 2000) return { error: 'سطر الخلاصة طويل' };
+  return { card: { title_ar: title, phrasings, must_terms: must, module_id: b?.module_id ? String(b.module_id) : null, section, summary_ar: summary } };
+}
+/** شروط النشر فوق الحفظ: مرجع قائم، وخلاصة قصيرة إن وُجدت، وصيغة واحدة على الأقل */
+export function publishProblem(card, sectionExists) {
+  if (!card?.module_id || !card?.section) return 'اختر الباب والقسم قبل النشر';
+  if (!sectionExists) return 'مرجع مفقود: القسم غير موجود في الباب الآن';
+  if (!(card.phrasings || []).length) return 'أضف صيغة سؤال واحدة على الأقل';
+  if (card.summary_ar && card.summary_ar.length > CARD_SUMMARY_MAX) return `سطر الخلاصة حتى ${CARD_SUMMARY_MAX} حرف`;
+  return null;
+}
+/** بذرة المسودات من حالات «يجيب» في التقييم: السؤال صيغة وعنوان، والإجابة المرجعية اقتراح خلاصة لا جواب منشور */
+export function seedDrafts(cases = [], existingSeeds = []) {
+  const have = new Set(existingSeeds);
+  return (cases || []).filter((c) => c?.kind === 'answer' && c.id && !have.has(c.id) && String(c.question || '').trim()).map((c) => ({
+    seed: c.id, title_ar: String(c.question).replace(/\s+/g, ' ').trim().slice(0, 140), phrasings: [String(c.question).trim()], must_terms: [],
+    dimension: c.dimension || null, chapter_key: c.chapter_key || null, summary_ar: String(c.reference_ar || '').trim() || null,
+  }));
+}

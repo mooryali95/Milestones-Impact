@@ -78,6 +78,7 @@ import * as NB from './nudge-banner.ts';
 import * as GU from './guide.ts';
 import * as GE from './guide-eval.ts';
 import * as GA from './guide-admin.ts';
+import * as GB from './guide-answers.ts';
 import * as TD from './today-desk.ts';
 import * as CV from './cohort-visits.ts';
 import * as CU from './cohort-pulse.ts';
@@ -900,6 +901,12 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.guide-org-set': (a, b) => A.superWriter(a, GA.orgSet, b),
   // فحص الاتصال بالنموذج: نداء أدنى بمعاملات الإنتاج، والسبب المحجوب للمدير وحده
   'admin.guide-probe': (a, b) => A.superWriter(a, GA.probe, b),
+  // بطاقات الإجابة (المرحلة 3): القراءة لمن يقرأ المساعد، والكتابة للمدير الأعلى بغلاف superWriter
+  'admin.guide-answers': (a) => GB.list(a),
+  'admin.guide-answer-save': (a, b) => A.superWriter(a, GB.save, b),
+  'admin.guide-answer-publish': (a, b) => A.superWriter(a, GB.publish, b),
+  'admin.guide-answer-status': (a, b) => A.superWriter(a, GB.setStatus, b),
+  'admin.guide-answer-seed': (a, b) => A.superWriter(a, GB.seed, b),
   'admin.guide-eval': (a) => GE.evalState(a),
   // H2: مراجعة المجموعة وتعديل حالاتها، والاعتماد للمالك وحده (يُفحص داخل الدالة)
   'admin.guide-eval-cases': (a) => GE.setGet(a),

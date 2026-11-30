@@ -91,3 +91,77 @@ describe('تقييم «يجيب محليًا»', () => {
     expect(new Set(local.map((c) => localIntent(c.question)))).toEqual(new Set(['next', 'dates', 'quota', 'consult']));
   });
 });
+
+// المرحلة 3: بطاقات الإجابة المؤشرة إلى قسم في الكتاب
+import { cardAnswer, cardScore, checkCard, hasMustTerms, matchCard, publishProblem, seedDrafts, suggestText } from '../../supabase/functions/leaders-api/guide-bank.js';
+
+const GATE = { id: 1, title_ar: 'الفرق بين المعلم وبوابة المرحلة', phrasings: ['ما الفرق بين المعلم والبوابة؟', 'وش الفرق بين المعلم وبوابة المرحله'], must_terms: ['المعلم'] };
+const BATCH = { id: 2, title_ar: 'متى تبدأ الدفعة', phrasings: ['متى تبدأ الدفعة القادمة؟'], must_terms: ['الدفعة'] };
+const PAY = { id: 3, title_ar: 'طرق الدفع', phrasings: ['ما طرق الدفع المتاحة؟'], must_terms: ['الدفع'] };
+
+describe('مطابقة البطاقات', () => {
+  it('التطابق التام بعد التطبيع يجيب، والعنوان صيغة كذلك', () => {
+    expect(matchCard('ما الفرق بين المعلم والبوابة', [GATE, BATCH, PAY])).toMatchObject({ kind: 'answer', card: { id: 1 }, score: 1 });
+    expect(matchCard('الفرق بين المُعلم وبوابة المرحلة', [GATE])).toMatchObject({ kind: 'answer', score: 1 });
+  });
+  it('الكلمات اللازمة: «البوابة» وحدها لا تطابق بطاقة «المعلم»', () => {
+    expect(cardScore('ما الفرق بين البوابة والمرحلة؟', GATE)).toBe(0);
+    expect(hasMustTerms('عن والمعلم', ['المعلم'])).toBe(true);
+  });
+  it('«الدفعة» لا تطابق «الدفع» والعكس (كلمة كاملة لا جزء كلمة)', () => {
+    expect(cardScore('متى تبدأ الدفعة القادمة', PAY)).toBe(0);
+    expect(cardScore('ما طرق الدفعة', PAY)).toBe(0);
+    expect(matchCard('متى تبدأ الدفعة القادمة', [BATCH, PAY])).toMatchObject({ card: { id: 2 } });
+  });
+  it('النطاق الأوسط يقترح بعنوان البطاقة، وما دونه لا شيء', () => {
+    const m = matchCard('المعلم والبوابة الفرق بينهم ايش بالضبط في المشروع', [GATE]);
+    expect(m?.kind).toBe('suggest');
+    expect(suggestText(m.card.title_ar)).toBe('هل تقصد «الفرق بين المعلم وبوابة المرحلة»؟');
+    expect(matchCard('كيف أكتب تقرير المعلم الشهري للإدارة العليا بالتفصيل', [GATE])).toBeNull();
+    expect(matchCard('', [GATE])).toBeNull();
+  });
+  it('بطاقتان عاليتان بلا فارق 0.1: اقتراح لا جواب', () => {
+    const A = { id: 'a', title_ar: 'حلقات سلسلة القيمة الخماسية', phrasings: [] };
+    const B2 = { id: 'b', title_ar: 'أمثلة سلسلة القيمة الخماسية', phrasings: [] };
+    const m = matchCard('سلسلة القيمة الخماسية', [A, B2]);
+    expect(m?.kind).toBe('suggest');
+  });
+});
+
+describe('جواب البطاقة', () => {
+  const section = '## المعلم والبوابة\nكل بوابة معلم، وليس كل معلم بوابة.';
+  it('الخلاصة فوق القسم وسطر المصدر، والقسم بلا عنوانه', () => {
+    const a = cardAnswer({ summary_ar: 'البوابة نقطة قرار.' }, { chapter: 'المعالم', heading: 'المعلم والبوابة', section, fresh: true });
+    expect(a.text).toBe('البوابة نقطة قرار.\n\nكل بوابة معلم، وليس كل معلم بوابة.\n\nمن كتابك: باب «المعالم»، قسم «المعلم والبوابة».');
+    expect(a.sources).toEqual(['المعالم: المعلم والبوابة']);
+  });
+  it('تغير القسم يخفي الخلاصة، والقسم الفارغ بعد الترشيح لا يجيب', () => {
+    expect(cardAnswer({ summary_ar: 'خلاصة' }, { chapter: 'ب', heading: 'ق', section, fresh: false }).text).not.toContain('خلاصة');
+    expect(cardAnswer({ summary_ar: 'خلاصة' }, { chapter: 'ب', heading: 'ق', section: '## ق\n', fresh: true })).toBeNull();
+  });
+  it('quizLeak يحرس جواب البطاقة', () => {
+    const quiz = [{ q: 'ما الفرق بين المعلم والبوابة', options: ['لا فرق بينهما', 'كل بوابة معلم وليس العكس'], answer: 1 }];
+    expect(cardAnswer({}, { chapter: 'ب', heading: 'ق', section: '## ق\nالفرق بين المعلم والبوابة: كل بوابة معلم وليس العكس.', fresh: true, quiz })).toBeNull();
+  });
+});
+
+describe('حوكمة البطاقات', () => {
+  it('التحقق: العنوان، والقسم لا يبدأ بـ @، والصيغ بلا تكرار', () => {
+    expect(checkCard({ title_ar: 'قص' })).toHaveProperty('error');
+    expect(checkCard({ title_ar: 'عنوان سليم', section: '@reflection' })).toHaveProperty('error');
+    expect(checkCard({ title_ar: 'عنوان سليم', phrasings: 'أ ب\nأ ب\n\n' }).card.phrasings).toEqual(['أ ب']);
+  });
+  it('النشر يحتاج مرجعًا قائمًا وصيغة وخلاصة قصيرة', () => {
+    const c = { module_id: 'm', section: 's', phrasings: ['x'], summary_ar: null };
+    expect(publishProblem({ ...c, section: null }, true)).toMatch('اختر');
+    expect(publishProblem(c, false)).toMatch('مرجع مفقود');
+    expect(publishProblem({ ...c, summary_ar: 'ا'.repeat(301) }, true)).toMatch('300');
+    expect(publishProblem(c, true)).toBeNull();
+  });
+  it('البذر من حالات «يجيب» وحدها، مسودات بلا قسم، ولا تُبذر حالة مرتين', () => {
+    const all = seedDrafts(SET.cases);
+    expect(all).toHaveLength(SET.cases.filter((c) => c.kind === 'answer').length);
+    expect(all.every((d) => d.phrasings.length === 1 && !('status' in d) && !('section' in d))).toBe(true);
+    expect(seedDrafts(SET.cases, [all[0].seed])).toHaveLength(all.length - 1);
+  });
+});

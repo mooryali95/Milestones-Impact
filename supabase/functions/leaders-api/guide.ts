@@ -23,7 +23,8 @@ import {
 import { costMicros, estimateTokens, worstCaseMicros } from '../agent-chat/pricing.ts';
 import { sanitizeOutput } from '../agent-chat/redact.ts';
 import { modelCause } from './guide-error.js';
-import { localAnswer, localIntent } from './guide-bank.js';
+import { localAnswer, localIntent, matchCard, suggestText } from './guide-bank.js';
+import { cardReply, cardsNow } from './guide-answers.ts';
 
 type Body = Record<string, any>;
 const CONTEXTS = new Set(['program', 'handbook', 'capstone']);
@@ -58,6 +59,9 @@ export const GD = {
   titles: (p: any): Promise<string[]> => chapterTitles(p),
   // مرجع البرنامج من الكتاب نفسه للسؤال من خارج الأبواب (مشترك بين المشاركين والتقييم)
   brief: (): Promise<string> => programBriefNow(),
+  // بطاقات الإجابة المنشورة وجواب بطاقة من القسم الحي (المرحلة 3، guide-answers.ts)
+  cards: (): Promise<any[]> => cardsNow(),
+  cardReply: (p: any, card: any): Promise<{ text: string; sources: string[] } | null> => cardReply(p, card),
   // حكم تقييم الدقة (guide-eval.ts) باستيراد متأخر، فلا حلقة بين الملفين
   evalOk: async (): Promise<boolean> => (await (await import('./guide-eval.ts')).evalGateNow()).ok,
   key: async (): Promise<string> => {
@@ -283,6 +287,29 @@ export async function guideAsk(p: any, b: Body) {
       } catch (e) { if (missing(e)) throw new Fail(GATE_AR.policy, 409, 'not_migrated'); throw e; }
       console.log('guide ask', JSON.stringify({ verdict: 'answered', source: 'local', intent }));
       return { success: true, reply: { id: answerId, text: a.text, verdict: 'answered', sources: [], source: 'local' }, left: left(await counts(p.id), s) };
+    }
+  }
+
+  // البطاقات المؤشرة (المرحلة 3، guide-bank.js matchCard): المنشورة وحدها. عالية الثقة يُجاب منها بالقسم حيًا بمستوى المشارك،
+  // والأوسط يُسأل «هل تقصد...؟» بعنوان البطاقة وحده (لا صيغ البنك) ولا يُحفظ. card_id: المشارك اختار البطاقة المقترحة،
+  // وskip_bank: رفضها فيكمل سؤاله مساره. جواب فرغ بعد الترشيح أو كشف اختبارًا لا يُرسل ويكمل السؤال مساره كذلك
+  if (b.skip_bank !== true) {
+    const cards = await GD.cards().catch(() => []);
+    const chosen = b.card_id != null ? cards.find((c: any) => String(c.id) === String(b.card_id)) : null;
+    const m = chosen ? { kind: 'answer', card: chosen } : matchCard(text, cards);
+    if (m?.kind === 'suggest') {
+      console.log('guide ask', JSON.stringify({ verdict: 'suggest', source: 'local' }));
+      return { success: true, reply: { id: null, text: suggestText(m.card.title_ar), verdict: 'suggest', sources: [], source: 'local', suggest: { card_id: m.card.id, title: m.card.title_ar } }, left: left(await counts(p.id), s) };
+    }
+    const a = m?.kind === 'answer' ? await GD.cardReply(p, m.card).catch(() => null) : null;
+    if (a && m) {
+      let answerId: number | null = null;
+      try {
+        await save({ participant_id: p.id, role: 'user', body: text, context: where, chapter_id: chapterId, source: 'local' }, false);
+        answerId = await save({ participant_id: p.id, role: 'assistant', body: a.text, context: where, chapter_id: chapterId, verdict: 'answered', source: 'local', answer_id: m.card.version_id, sources: a.sources });
+      } catch (e) { if (missing(e)) throw new Fail(GATE_AR.policy, 409, 'not_migrated'); throw e; }
+      console.log('guide ask', JSON.stringify({ verdict: 'answered', source: 'local', card: m.card.version_id }));
+      return { success: true, reply: { id: answerId, text: a.text, verdict: 'answered', sources: a.sources, source: 'local', card_id: m.card.id }, left: left(await counts(p.id), s) };
     }
   }
 
