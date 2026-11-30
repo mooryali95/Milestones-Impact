@@ -8,8 +8,8 @@ import { all, allFor, db, Fail } from './core.ts';
 import { cohortOf } from './programs.ts';
 import { reviewBulkBy, reviewSubmissionBy } from './admin.ts';
 import { advisedParticipantIds, currentGroupLinks, advisorCohortParticipantIds, effectiveAdvisorId, journeyApproved, pickCohort } from './logic.js';
-import { listed } from './counting.ts';
-import { isGateModel } from './model-review.js';
+import { isCounted, listed } from './counting.ts';
+import { isGateModel, READ_CAP } from './model-review.js';
 
 type Body = Record<string, any>;
 
@@ -82,10 +82,10 @@ export async function advisorsOf(ps: { id: string; organization_id?: string | nu
 }
 
 // تسليم نموذج: البطاقة (البوابة) تُبلَّغ فورًا لمراجعها، وما عداها يدخل الملخص اليومي (model-digest.ts) بدل بريد لكل تسليم
-export async function notifySubmission(p: any, m: { id?: string; key?: string; title_ar: string }) {
+export async function notifySubmission(p: any, m: { id: string; key?: string; title_ar: string }) {
   if (!isGateModel(m.key)) return { sent: false, digest: true };
   const { notifyGate } = await import('./model-digest.ts');
-  return { ...(await notifyGate(p, m.title_ar, m.id || null)), digest: false };
+  return { ...(await notifyGate(p, m.title_ar, m.id)), digest: false };
 }
 
 // دفعات هذا الخبير بصفته مستشارها الأساسي
@@ -157,15 +157,38 @@ export async function reviews(e: any) {
   if (!ids.length) return { success: true, items: [], advisor: false };
   // كان الاستعلام يطلب learning_models.rubric، وهو عمود لا وجود له، فيفشل ويُبتلع خطؤه وتظهر القائمة فارغة دائمًا:
   // المستشار لا يرى ما ينتظر تقييمه. المعيار من labels.js (RUBRIC_SCALE) لا من القاعدة. وخطأ القراءة يُقال ولا يُبتلع.
-  const { data, error } = await db.from('model_submissions')
-    .select('id, status, submitted_at, reviewed_at, reviewed_by, rating, feedback_ar, answers, participant_id, participants(full_name, organization_name), learning_models(key, title_ar, fields, capstone_sort)')
-    .in('participant_id', ids).in('status', ['submitted', 'reviewed', 'returned']).order('submitted_at', { ascending: false }).limit(200);
-  if (error) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
+  // H12/NEW-2: كان سقف المئتين صامتًا ويشمل المقروء والمعاد، فيُنقص ما ينتظر القراءة دون أن يُقال. الآن المنتظر وحده
+  // (submitted) بعدد إجمالي دقيق، و«آخر ما قُرئ» قراءة مستقلة صغيرة؛ وإن قُطعت القائمة قالت الواجهة «يظهر X من N» (readCapAr)
+  const sel = 'id, status, submitted_at, reviewed_at, reviewed_by, rating, feedback_ar, answers, participant_id, participants(full_name, organization_name), learning_models(key, title_ar, fields, capstone_sort)';
+  const [pend, recent] = await Promise.all([
+    db.from('model_submissions').select(sel, { count: 'exact' })
+      .in('participant_id', ids).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(READ_CAP),
+    db.from('model_submissions').select(sel)
+      .in('participant_id', ids).in('status', ['reviewed', 'returned']).order('reviewed_at', { ascending: false, nullsFirst: false }).limit(8),
+  ]);
+  if (pend.error || recent.error) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
   // وثيقة المبادرة المسلّمة بوابة في «للقراءة» (R2، القسم 11): كانت خارج الطابور، فلا تصل المستشار إلا ببريد قد يسقط
-  const caps = await db.from('capstones').select('participant_id, status, submitted_at, revisions, participants(full_name, organization_name)')
-    .in('participant_id', ids).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(200);
+  const caps = await db.from('capstones').select('participant_id, status, submitted_at, revisions, participants(full_name, organization_name)', { count: 'exact' })
+    .in('participant_id', ids).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(READ_CAP);
   if (caps.error) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
-  return { success: true, advisor: true, items: data || [], capstones: caps.data || [] };
+  // الأقدم تسليمًا أولًا فيبقى الأطول انتظارًا تحت السقف. والعددان من الأرقام (isCounted، C4): حساب الاختبار يُعرض ولا يُعدّ،
+  // فيطابق «للقراءة» بندي model وcapstone في صندوق الخبير (expertQueue)
+  const { data: flags, error: fErr } = await listed(db.from('participants').select('id, is_test').in('id', ids));
+  if (fErr) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
+  const testIds = new Set((flags || []).filter((p: any) => !isCounted(p)).map((p: any) => p.id));
+  const cnt = async (table: string, n: number | null) => {
+    if (!testIds.size) return n;
+    const { count, error } = await db.from(table).select('participant_id', { count: 'exact', head: true }).in('participant_id', [...testIds]).eq('status', 'submitted');
+    if (error) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
+    return n == null ? null : Math.max(0, n - (count || 0));
+  };
+  const [pendCounted, capsCounted] = await Promise.all([cnt('model_submissions', pend.count), cnt('capstones', caps.count)]);
+  const items = [...(pend.data || []), ...(recent.data || [])];
+  const shown = (pend.data || []).length;
+  const capsShown = (caps.data || []).length;
+  return { success: true, advisor: true, items, capstones: caps.data || [],
+    pending_total: pend.count ?? shown, pending_shown: shown, capstones_total: caps.count ?? capsShown,
+    pending_counted: pendCounted ?? (pend.count ?? shown), capstones_counted: capsCounted ?? (caps.count ?? capsShown) };
 }
 
 export async function review(e: any, b: Body) {

@@ -98,3 +98,48 @@ export function readAllConfirm(g) {
   const what = n === 1 ? 'تسليمًا واحدًا' : n === 2 ? 'تسليمين' : n >= 3 && n <= 10 ? `${n} تسليمات` : `${n} تسليمًا`;
   return `ستُعلِّم ${what} من ${g?.name || 'هذا المشارك'} مقروءًا بلا ملاحظة، ولا يُتراجع عن ذلك. متابعة؟`;
 }
+
+// H12/NEW-2: سقف قائمة القراءة في الخادم (advisor.ts reviews)، يُقال حين يُبلغ ولا يُقطع صامتًا
+export const READ_CAP = 200;
+// سطر القطع: null إن ظهر الكل؛ total من عدد الخادم الدقيق (pending_total)
+export function readCapAr(shown, total) {
+  if (!Number.isFinite(total) || !Number.isFinite(shown) || total <= shown) return null;
+  return `يظهر ${fmtNum(shown)} من ${fmtNum(total)}، الأحدث بعدها يظهر حين تقرأ ما فوقه.`;
+}
+
+// «حسب النموذج» (H12): تسليمات النموذج الواحد من كل الدفعة متتالية، والمعيار ثابت بجانبها، و«التالي» ينتقل بينها.
+// المصدر readingList نفسه (المسلَّم غير المقروء، بلا البطاقة)، فلا يختلف العدد بين العرضين.
+// الترتيب: النموذج حسب موضعه في الوثيقة (capstone_sort) ثم اسمه، وداخله الأقدم تسليمًا أولًا (أطولها انتظارًا)
+export function readingByModel(items, noAdvisor = new Set()) {
+  const { groups } = readingList(items, noAdvisor);
+  const models = new Map();
+  for (const g of groups) for (const x of g.items) {
+    const key = x.learning_models?.key || '';
+    if (!models.has(key)) models.set(key, { key, title: x.learning_models?.title_ar || key, sort: Number(x.learning_models?.capstone_sort ?? 1e9), model: x.learning_models || null, items: [] });
+    models.get(key).items.push(x);
+  }
+  const list = [...models.values()].sort((a, b) => a.sort - b.sort || String(a.title).localeCompare(String(b.title), 'ar'));
+  for (const m of list) m.items.sort((a, b) => String(a.submitted_at || '').localeCompare(String(b.submitted_at || '')));
+  return list;
+}
+
+// NUM-1: الأرقام والمبالغ بفواصل الآلاف وبأرقام لاتينية، المحلية نفسها في التواريخ (ar-SA-u-nu-latn)
+const NUM_FMT = new Intl.NumberFormat('ar-SA-u-nu-latn', { maximumFractionDigits: 2 });
+export function fmtNum(v) {
+  if (v === null || v === undefined || v === '') return '';
+  const raw = typeof v === 'number' ? v : Number(String(v).replace(/[,\s٬]/g, '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))));
+  return Number.isFinite(raw) ? NUM_FMT.format(raw) : String(v);
+}
+
+// H8: جدول نموذج (type: 'table') للقارئ بأعمدته من تعريف الحقل، لا عبارة «جدول (4 صفوف)».
+// الأعمدة الظاهرة cols_view وعناوينها col_labels كما يراها المشارك (Models.jsx)، والصفوف الفارغة كلها تُسقط،
+// وعمود المبلغ (columnKind) يُنسَّق بـfmtNum. يعيد null إن لم يكن جدولًا
+export function readerTable(field, value, kindOf = () => 'text') {
+  if (!field || field.type !== 'table' || !Array.isArray(value)) return null;
+  const cols = field.columns || [];
+  const view = Array.isArray(field.cols_view) ? field.cols_view : cols.map((_, i) => i);
+  const kinds = cols.map((c) => kindOf(c));
+  const cell = (r, ci) => { const v = String((Array.isArray(r) ? r[ci] : r?.[cols[ci]]) ?? '').trim(); return kinds[ci] === 'amount' && v ? fmtNum(v) : v; };
+  const rows = value.map((r) => view.map((ci) => cell(r, ci))).filter((r) => r.some(Boolean));
+  return { head: view.map((ci) => field.col_labels?.[ci] || cols[ci]), rows };
+}

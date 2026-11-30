@@ -3104,6 +3104,8 @@ export function assignmentScopeAr(a) {
   const parts = [];
   if (a?.advisor) parts.push('المستشار الأساسي للدفعة');
   if (a?.groups?.length) parts.push(`خبير ${a.groups.map((g) => g.name).join('، ')}`);
+  // التكليف الفردي (R5): طلب خدمة مقبول في دفعة لست في فريقها، كالموجّه في الدفعة المفتوحة
+  for (const r of a?.individual || []) parts.push(r.role_ar || r.role);
   return parts.length ? parts.join(' · ') : 'عضو فريق الدفعة';
 }
 // كم مشاركًا يخدم كل خبير في الدفعة بصفته مستشارهم الفعلي (effectiveAdvisorId): مستشار الدفعة لمن ليس لمجموعته خبير، وخبير المجموعة لأعضائها
@@ -3121,16 +3123,25 @@ export function servedBy(cohort, members, groups, approved) {
 // تكليفات خبير من المصادر الثلاثة نفسها: سطر لكل دفعة بما يحمله فيها. للإدارة في ملفه، وللخبير في «تكليفاتي»
 /** @param {string} expertId @param {any[]} cohorts الدفعات المعنية @param {{ cohort_id: string, expert_id: string }[]} team
  *  @param {{ id: string, cohort_id: string, name: string, advisor_expert_id?: string | null }[]} groups */
-export function expertAssignments(expertId, cohorts, team, groups) {
+// المصدر الرابع (R5): طلبات الخدمة المقبولة له (expert_requests)، كل منها بدفعة مشاركه (pickCohort). كانت «تكليفاتي» تقرأ
+// المصادر الثلاثة وحدها، فيغيب الموجّه المسند فرديًا في دفعة لم يُضَف إلى فريقها. individual: دور لكل سطر بعدد من يخدمهم به
+/** @param {{ cohort_id: string | null, role: string, role_ar?: string, participant_id?: string }[]} [requests] */
+export function expertAssignments(expertId, cohorts, team, groups, requests = []) {
   const out = new Map();
   const byId = new Map((cohorts || []).map((c) => [c.id, c]));
   const of = (c) => {
-    if (!out.has(c.id)) out.set(c.id, { cohort_id: c.id, cohort: c.name, organization_id: c.organization_id || null, status: c.status || null, is_default: !!c.is_default, starts_on: c.starts_on || null, ends_on: c.ends_on || null, advisor: false, member: false, groups: [] });
+    if (!out.has(c.id)) out.set(c.id, { cohort_id: c.id, cohort: c.name, organization_id: c.organization_id || null, status: c.status || null, is_default: !!c.is_default, starts_on: c.starts_on || null, ends_on: c.ends_on || null, advisor: false, member: false, groups: [], individual: [] });
     return out.get(c.id);
   };
   for (const c of cohorts || []) if (c.advisor_expert_id === expertId) of(c).advisor = true;
   for (const t of team || []) if (t.expert_id === expertId && byId.has(t.cohort_id)) of(byId.get(t.cohort_id)).member = true;
   for (const g of groups || []) if (g.advisor_expert_id === expertId && byId.has(g.cohort_id)) of(byId.get(g.cohort_id)).groups.push({ id: g.id, name: g.name });
+  for (const r of requests || []) {
+    if (!r?.cohort_id || !byId.has(r.cohort_id)) continue;
+    const row = of(byId.get(r.cohort_id));
+    const hit = row.individual.find((x) => x.role === r.role);
+    if (hit) hit.count += 1; else row.individual.push({ role: r.role, role_ar: r.role_ar || r.role, count: 1 });
+  }
   // غير المغلقة أولًا، ثم الأحدث بداية
   const closed = (a) => (a.status === 'closed' ? 1 : 0);
   return [...out.values()].sort((a, b) => closed(a) - closed(b) || String(b.starts_on || '').localeCompare(String(a.starts_on || '')));

@@ -68,8 +68,8 @@ const resetEnv = () => Object.assign(CONFIG, saved);
 // عالم صغير: مشارك له مستشار (p1 في الدفعة cA)، ومشارك بلا مستشار (p2 في cB)، وحساب عرض
 const P1 = { id: 'p1', full_name: 'سارة', organization_id: null, is_demo: false };
 const P2 = { id: 'p2', full_name: 'خالد', organization_id: null, is_demo: false };
-const MREG = { key: 'milestone-register', title_ar: 'سجل المعالم' };
-const CARD = { key: 'initiative-charter', title_ar: 'بطاقة المبادرة' };
+const MREG = { id: 'm-reg', key: 'milestone-register', title_ar: 'سجل المعالم' };
+const CARD = { id: 'm-card', key: 'initiative-charter', title_ar: 'بطاقة المبادرة' };
 const at = (riyadhHour: number) => Date.parse('2026-11-24T00:00:00Z') + (riyadhHour - 3) * 36e5;
 function world(): Record<string, Row[]> {
   const t = new Date(at(7)).toISOString();

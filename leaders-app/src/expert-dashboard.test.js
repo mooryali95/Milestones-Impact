@@ -22,7 +22,7 @@ describe('لوحة الخبير في رحلة واحدة (6.2)', () => {
     // وجلسات دفعاته التي يعرض رمز حضورها (W2) بالفعل نفسه الذي يُطلب وحده
     expect(dash).toContain("settle('xp.workshops', V.expertWorkshops(e))");
     expect(index).toContain("'xp.workshops': (e) => V.expertWorkshops(e),");
-    expect(dash).toContain('return { ...d, preload: { reviews, participants, peers, sus, f360, workshops } };');
+    expect(dash).toContain('return { ...d, queue, preload: { reviews, participants, peers, sus, f360, workshops } };');
   });
   it('لا تجميع قبل الموافقة أو الاعتماد، ولا في إعادة التحميل الخفيفة', () => {
     // «تكليفاتي» (فريق الجهة والدفعة، المرحلة 2) تُضاف بعد الموافقة والاعتماد وقبل عودة الخفيفة، والتجميع بعدها كما كان

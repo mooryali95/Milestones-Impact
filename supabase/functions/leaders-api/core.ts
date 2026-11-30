@@ -14,7 +14,7 @@ import { passOk, reserveAttempt, signPass } from './guards.js';
 import { POLICY_DIGEST } from './policy-digest.js';
 import { MAIL_CATEGORIES, mailAudience, POLICY_MATERIAL_VERSION, STAFF_MESSAGES_TEXT } from './labels.js';
 import { mailPlan, prefsUrl, unsubHeaders, unsubToken, unsubUrl, verifyUnsubToken, withPrefsFooter } from './mail-prefs.js';
-import { plainText, MAIL_REPLY_TO } from '../_shared/mail.ts';
+import { excerptOf, plainText, MAIL_REPLY_TO } from '../_shared/mail.ts';
 import { WORKSHOP_NO_HALL_NOTE } from './features.js';
 import { mailBudget, queueEta } from './mail-center.js';
 import { ERASE_DELETED, ERASE_GROUNDS, ERASE_KEPT, leftAr, PAYMENT_RETENTION_YEARS } from './erasure.js';
@@ -275,7 +275,7 @@ async function notifyParticipant({ to = '', subject, html, category, ref = null,
   const pref = await db.from('participant_mail_prefs').select('muted').eq('participant_id', p.id).maybeSingle();
   if (pref.error) return { send: true, html, headers: undefined };
   const decided = mail ? mailPlan(category, pref.data?.muted || []) : { notify: true, send: false, headers: false };
-  const note = await db.from('participant_notifications').insert({ participant_id: p.id, category, title: String(subject || '').slice(0, 300), excerpt: plainText(html).slice(0, 600), ref, emailed: decided.send });
+  const note = await db.from('participant_notifications').insert({ participant_id: p.id, category, title: String(subject || '').slice(0, 300), excerpt: excerptOf(plainText(html)), ref, emailed: decided.send });
   if (note.error) console.error('participant_notifications insert:', note.error);
   if (!decided.send) return { send: false, html, headers: undefined };
   const token = await unsubToken(CONFIG.pepper, p.id, category);
@@ -292,7 +292,7 @@ async function notifyStaff({ subject, html, category, ref = null, recipient = nu
   if (pref.error) return passThrough(html);   // قبل الترحيل 20261129130000: كما كان
   const decided = mail ? mailPlan(category, pref.data?.muted || [], audience) : { notify: true, send: false, headers: false };
   const note = await db.from('participant_notifications').insert({
-    [col]: recipient.id, category, title: String(subject || '').slice(0, 300), excerpt: plainText(html).slice(0, 600), ref, emailed: decided.send,
+    [col]: recipient.id, category, title: String(subject || '').slice(0, 300), excerpt: excerptOf(plainText(html)), ref, emailed: decided.send,
     ...(about ? { about_participant_id: about } : {}), ...(actionUntil ? { action_until: actionUntil } : {}),
   });
   if (note.error) console.error('participant_notifications insert (staff):', note.error);
@@ -336,9 +336,12 @@ export async function unsubscribeRequest(req: Request, token: string) {
 
 // category: فئة الرسالة من MAIL_CATEGORIES، إلزامية لكل بريد غير الرموز والتنبيه (اختبار mail-categories)
 // recipient: صاحب البريد صراحةً لبريد الخبير والمنسق (مركز رسائله وتفضيلاته)، وabout: المشارك الذي يذكره الإشعار بالاسم.
-// noteRef: مرجع الإشعار في الصندوق إن خالف مرجع البريد (ref يبقى لعدّ البريد ومحو طابور المحذوف)، وactionUntil لعنصر «ينتظرك»
+// noteRef: مرجع الإشعار في الصندوق إن خالف مرجع البريد (ref يبقى لعدّ البريد ومحو طابور المحذوف)، وactionUntil لعنصر «ينتظرك».
+// عنصر «ينتظرك» بلا noteRef لا يُغلقه شيء ولا رابط له في الصندوق (H17): إلزامي معه، وغيابه خطأ برمجي لا بريد
+export const ACTION_NEEDS_REF = 'actionUntil يلزمه noteRef يُغلق به الإشعار عند إنجاز العمل';
 export async function sendMail(to: string, subject: string, html: string, attachments: MailAttachment[] = [], { kind = 'notify', category = null, ref = null, purpose = null, expiresAt = null, force = false, queue = true, recipient = null, about = null, noteRef = null, actionUntil = null }: { kind?: MailKind; category?: MailCategory | null; ref?: string | null; purpose?: string | null; expiresAt?: string | null; force?: boolean; queue?: boolean; recipient?: MailRecipient | null; about?: string | null; noteRef?: string | null; actionUntil?: string | null } = {}): Promise<void | 'queued'> {
   if (isDemoMail(to)) { console.info('leaders-api: mail to the demo account skipped:', subject); return; }
+  if (actionUntil && !noteRef) throw new Error(ACTION_NEEDS_REF);
   let headers: Record<string, string> | undefined;
   if (kind !== 'code' && kind !== 'alert') {
     const prep = await notify({ to, subject, html, category, ref: noteRef ?? ref, recipient, about, actionUntil });

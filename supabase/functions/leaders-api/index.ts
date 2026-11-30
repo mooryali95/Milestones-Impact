@@ -488,7 +488,9 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
       settle('xp.peer-list', PR.expertList(e)), settle('xp.sus-state', SU.state('expert', e)), settle('xp.f360', FT.gate('xp.f360').then((soft) => soft || FB.advisorList(e))),
       settle('xp.workshops', V.expertWorkshops(e)),
     ]);
-    return { ...d, preload: { reviews, participants, peers, sus, f360, workshops } };
+    // صندوق الخبير الموحد (expertQueue): رأس اللوحة يقرأ عداده من قائمة «مشاركوك» نفسها، فلا يختلف رقمان
+    const queue = (participants as any)?.success ? (participants as any).queue : null;
+    return { ...d, queue, preload: { reviews, participants, peers, sus, f360, workshops } };
   },
   'xp.consent': (e) => E.portalConsent(e),
   // مركز رسائل الخبير وتفضيلات بريده (messages.ts، 20261129130000): صاحبه من جلسته وحدها
@@ -525,6 +527,8 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   'xp.sus-submit': (e, b) => SU.submit('expert', e, b),
   // المرحلة 9: مشاركوه وملف كل منهم، والختامي والمعالم والقاعة لمستشار الدفعة
   'xp.participants': (e) => FL.participants(e),
+  // صندوق الخبير وحده (المرحلة 2): بنود مطبوعة بنوعها وقائمة العالقين، من مصدر «مشاركوك» نفسه
+  'xp.queue': (e) => FL.queue(e),
   'xp.participant': (e, b) => FL.participant(e, b),
   'xp.capstone-doc': (e, b) => FL.capstoneDoc(e, b),
   'xp.assessment-answers': (e, b) => FL.assessmentAnswers(e, b),
@@ -559,6 +563,10 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   'xp.peer-close': (e, b) => PR.expertClose(e, b),
 };
 // أفعال اللوحة التي لا تمس الرحلة: لعضو اللجنة بلا دور، ولكل خبير
+// أفعال تقرأ ولا تكتب ما يحسبه صندوق الخبير: لا تفرغ ذاكرته. ما عداها (وكل فعل جديد) يفرغها احتياطًا
+const QUEUE_READS = new Set(['xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
+  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.assessment-answers']);
+export const isQueueRead = (action: string) => QUEUE_READS.has(action);
 const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);
 
 const coordinator: Record<string, (c: any, b: Body, sessionId: string, ctx: any) => Promise<unknown>> = {
@@ -934,6 +942,8 @@ async function handle(req: Request): Promise<Response> {
     const key = IK.takeKey(action, b);
     const once = async (role: string, id: string, run: () => Promise<unknown>) => IK.withIdempotency(req, action, b, key, key ? await IK.actorHash(role, id) : null, run);
 
+    // ذاكرة صندوق الخبير (file.ts): كل فعل غير قراءة يفرغها، فلا يبقى رقم قديم بعد كتابة من أي دور
+    if (!isQueueRead(action)) FL.invalidateQueue();
     if (open[action]) return reply(req, await open[action](b, ctx));
     if (participant[action]) {
       const { participant: p, sessionId } = await P.participantFromToken(b.token);
