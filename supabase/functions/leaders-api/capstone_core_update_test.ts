@@ -35,6 +35,12 @@ Deno.test('المنطق الخالص: طلب واحد، وسبب إلزامي، 
   assertEquals(CU.coreUpdateState({ status: 'approved', ends: '2026-11-30', now }).can_request, true, 'يوم النهاية من الدفعة');
   assertEquals(CU.coreUpdateState({ status: 'approved', used: 1, now }).reason, 'used');
   assertEquals(CU.coreUpdateState({ status: 'submitted', now }).can_request, false);
+  // إعداد البرنامج (المرحلة 5): العدد يُقرأ منه، وغير revision_request يغلق الطلب الجديد ويبقي المعلق
+  assertEquals(CU.coreUpdateState({ status: 'approved', used: 1, max: 2, now }).can_request, true);
+  assertEquals(CU.coreUpdateState({ status: 'approved', max: 0, now }).reason, 'used');
+  assertEquals(CU.coreUpdateState({ status: 'approved', edits: 'closing_only', now }).reason, 'off');
+  assertEquals(CU.coreUpdateState({ status: 'approved', edits: 'off', now }).reason, 'off');
+  assertEquals(CU.coreUpdateState({ status: 'approved', pending: { reason: 'س' }, edits: 'off', now }).pending, true);
   assertEquals(CU.cleanReason('قصير'), null);
   assertEquals(CU.cleanReason('  تغيّر  نطاق المبادرة  '), 'تغيّر نطاق المبادرة');
   const v = CU.participantView({ can_request: false, pending: true, reason: 'already' });
@@ -71,9 +77,10 @@ Deno.test('الطلب يُغلق بنهاية الدفعة، وبعد التحد
 
 Deno.test('الطلب المعلق يفتح فصول الجوهر نسخةَ عمل، وبلا طلب تبقى مقفلة', async () => {
   world();
-  assertEquals(await PT.capstoneEdit(P), { status: 'approved', pending: false });
+  const pick = (e: any) => ({ status: e.status, pending: e.pending });
+  assertEquals(pick(await PT.capstoneEdit(p)), { status: 'approved', pending: false });
   world({ pending_update: { reason: 'سبب كافٍ للطلب', at: 'x', by: 'participant' } });
-  assertEquals(await PT.capstoneEdit(P), { status: 'approved', pending: true });
+  assertEquals(pick(await PT.capstoneEdit(p)), { status: 'approved', pending: true });
 });
 
 Deno.test('إبقاء المعتمدة: يفرغ الطلب، ولا يمس الدرجة ولا اللقطة ولا الشهادة ولا يكتب نسخة', async () => {

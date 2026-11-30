@@ -32,6 +32,21 @@ Deno.test('بدء المراجعة: ملاحظة أو قرار بعد التقد
   assertEquals(canWithdraw({ status: 'approved', submitted_at: SUB }, []), false);
 });
 
+Deno.test('إعداد البرنامج (المرحلة 5): الافتراض يبقي السلوك، وwithdraw_before_review = false يغلق السحب', async () => {
+  const C = await import('./capstone.js');
+  const cfg = C.capstoneConfig(null);
+  assertEquals([cfg.withdraw_before_review, cfg.post_approval_edits, cfg.max_post_approval_revisions], [true, 'revision_request', 1]);
+  assertEquals(C.capstoneSettingsDiff({ withdraw_before_review: true, post_approval_edits: 'revision_request', max_post_approval_revisions: 1 }), {});
+  assertEquals(C.capstoneSettingsDiff({ withdraw_before_review: false, post_approval_edits: 'off', max_post_approval_revisions: 9 }), { withdraw_before_review: false, post_approval_edits: 'off', max_post_approval_revisions: 5 });
+  assertEquals(C.capstoneConfig({ post_approval_edits: 'x' }).post_approval_edits, 'revision_request');
+  assertEquals(canWithdraw({ status: 'submitted', submitted_at: SUB }, [], {}), true);
+  assertEquals(canWithdraw({ status: 'submitted', submitted_at: SUB }, [], { withdraw_before_review: false }), false);
+  const k = C.CLOSING_CHAPTERS[0];
+  assertEquals(C.closingEditable(k, 'beginner', 'approved'), true);
+  assertEquals(C.closingEditable(k, 'beginner', 'approved', { post_approval_edits: 'closing_only' }), true);
+  assertEquals(C.closingEditable(k, 'beginner', 'approved', { post_approval_edits: 'off' }), false);
+});
+
 Deno.test('السحب قبل البدء: مسودة، والتحسينات كما هي، ومسجل في التدقيق', async () => {
   const t = world({ status: 'submitted', reviewed_at: '2026-11-01T00:00:00Z' });
   assertEquals((await X.withdrawSubmission(p)).success, true);

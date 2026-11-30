@@ -221,7 +221,7 @@ export async function get(p: any) {
       status, status_title: (STATUS_TITLES as Record<string, string>)[status], summary: c?.summary_ar || '', revisions: c?.revisions || 0, max_revisions: d.cfg.max_revisions,
       submitted_at: c?.submitted_at || null, approved_at: c?.approved_at || null,
       // سحب التقديم قبل بدء المراجعة (canWithdraw): أول ملاحظة أو قرار من المستشار يغلقه
-      can_withdraw: canWithdraw(c, d.sections.map((x: any) => ({ reviewed_at: x.sub?.reviewed_at || null }))),
+      can_withdraw: canWithdraw(c, d.sections.map((x: any) => ({ reviewed_at: x.sub?.reviewed_at || null })), d.cfg),
       // «اقترح تحديثًا» بعد الاعتماد (المرحلة 4): الزر والشارة وحدهما، بلا رقم نسخة ولا سبب داخلي
       core_update: status === 'approved' ? participantView(await coreStateOf(p, c)) : null,
       // الملاحظات تصل المشارك فور المراجعة، والدرجات بعد الاعتماد
@@ -251,11 +251,12 @@ export async function saveSummary(p: any, b: Body) {
 // سحب التقديم للتعديل قبل بدء المراجعة (تصور تعديل الوثيقة، المرحلة 1): يعيدها مسودة، ولا يمس revisions، ويُسجَّل في التدقيق.
 // التحديث مشروط بالحالة submitted، فلا يسبق قرارًا صدر بين القراءة والكتابة
 export async function withdrawSubmission(p: any) {
-  const [{ data: c }, { data: subs }] = await Promise.all([
+  const [{ data: c }, { data: subs }, cfg] = await Promise.all([
     db.from('capstones').select('status, submitted_at, reviewed_at, revisions').eq('participant_id', p.id).maybeSingle(),
     db.from('model_submissions').select('reviewed_at').eq('participant_id', p.id),
+    capstoneSettingsOf(p),
   ]);
-  if (!canWithdraw(c as any, (subs as any[]) || [])) throw new Fail(CAPSTONE_WITHDRAW_AR.closed, 409, 'review_started');
+  if (!canWithdraw(c as any, (subs as any[]) || [], cfg)) throw new Fail(CAPSTONE_WITHDRAW_AR.closed, 409, 'review_started');
   const now = new Date().toISOString();
   const data = must(await db.from('capstones').update({ status: 'draft', updated_at: now }).eq('participant_id', p.id).eq('status', 'submitted').select('participant_id'));
   if (!(data as any[])?.length) throw new Fail(CAPSTONE_WITHDRAW_AR.closed, 409, 'review_started');
@@ -322,9 +323,9 @@ async function cohortEndsOf(p: any) {
 }
 async function coreStateOf(p: any, c: any) {
   if (c?.status !== 'approved' || !('pending_update' in (c || {}))) return { can_request: false, pending: false, reason: 'not_approved' };
-  const used = await coreUsed(p.id);
+  const [used, cfg] = await Promise.all([coreUsed(p.id), capstoneSettingsOf(p)]);
   if (used === null) return { can_request: false, pending: !!pendingOf(c), reason: 'busy' };
-  return coreUpdateState({ status: c.status, pending: pendingOf(c), used, ends: await cohortEndsOf(p) });
+  return coreUpdateState({ status: c.status, pending: pendingOf(c), used, ends: await cohortEndsOf(p), max: cfg.max_post_approval_revisions, edits: cfg.post_approval_edits });
 }
 export async function requestCoreUpdate(p: any, b: Body) {
   const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();

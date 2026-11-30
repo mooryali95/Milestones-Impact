@@ -7,7 +7,7 @@
 // الدرجة لا تتغير إلا بإعادة تقييم صريحة، والشهادة لا تُعاد تلقائيًا، وبعد نهاية الدفعة يُغلق الطلب.
 // لا رقم نسخة يصل المشارك: يرى «لديك تحديث قيد المراجعة» وحده.
 
-/** عدد تحديثات الجوهر المقبولة بعد الاعتماد: واحد افتراضيًا (قرار المالك)، ويُضبط لكل برنامج في المرحلة 5 */
+/** عدد تحديثات الجوهر المقبولة بعد الاعتماد: واحد افتراضيًا (قرار المالك)، ويُضبط لكل برنامج (capstone_settings.max_post_approval_revisions) */
 export const MAX_CORE_UPDATES = 1;
 export const REASON_MIN = 10;
 export const REASON_MAX = 1000;
@@ -20,6 +20,7 @@ export const CORE_UPDATE_AR = {
   not_approved: 'يُقترح التحديث على وثيقة معتمدة',
   already: 'لديك تحديث قيد المراجعة، فانتظر قرار مستشارك فيه',
   used: 'استُعمل التحديث المتاح بعد الاعتماد. تواصل مع فريق البرنامج إن احتجت غيره',
+  off: 'لا يتيح برنامجك تحديث فصول الوثيقة بعد اعتمادها. أضف ما يستجد في تحديثات التنفيذ',
   closed: 'انتهت دفعتك، فلا يُقترح تحديث لفصول الوثيقة المعتمدة. أضف ما يستجد في تحديثات التنفيذ',
   none: 'لا تحديث قيد المراجعة لهذه الوثيقة',
   decision: 'قرار غير صالح',
@@ -52,12 +53,14 @@ export const coreEditable = (status, pending) => status === 'approved' && !!pend
 
 /**
  * حال الطلب للمشارك: هل يظهر زر «اقترح تحديثًا»، وهل عنده طلب معلق. بلا أرقام نسخ.
- * used: عدد تحديثات الجوهر المقبولة (نسخ update)، ends: نهاية الدفعة
- * @param {{ status: string | null | undefined, pending?: any, used?: number, ends?: string | null, now?: number, max?: number }} a
+ * used: عدد تحديثات الجوهر المقبولة (نسخ update)، ends: نهاية الدفعة. max وedits من إعداد البرنامج (capstoneConfig):
+ * edits غير revision_request يغلق الطلب الجديد، والمعلق قبل تغيير الإعداد يبقى حتى قراره
+ * @param {{ status: string | null | undefined, pending?: any, used?: number, ends?: string | null, now?: number, max?: number, edits?: string }} a
  */
-export function coreUpdateState({ status, pending = null, used = 0, ends = null, now = Date.now(), max = MAX_CORE_UPDATES }) {
+export function coreUpdateState({ status, pending = null, used = 0, ends = null, now = Date.now(), max = MAX_CORE_UPDATES, edits = 'revision_request' }) {
   if (status !== 'approved') return { can_request: false, pending: false, reason: 'not_approved' };
   if (pending) return { can_request: false, pending: true, reason: 'already' };
+  if (edits !== 'revision_request') return { can_request: false, pending: false, reason: 'off' };
   if (cohortEnded(ends, now)) return { can_request: false, pending: false, reason: 'closed' };
   if ((used || 0) >= max) return { can_request: false, pending: false, reason: 'used' };
   return { can_request: true, pending: false, reason: null };

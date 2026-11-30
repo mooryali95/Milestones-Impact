@@ -65,13 +65,20 @@ export function reviewStarted(c, sections = []) {
 }
 // السحب للمرسلة وحدها ما دامت المراجعة لم تبدأ. لا يُحتسب من التحسينات (revisions لا تتغير)
 /** @param {{ status?: string|null, submitted_at?: string|null, reviewed_at?: string|null }|null|undefined} c @param {{ reviewed_at?: string|null }[]} [sections] */
-export const canWithdraw = (c, sections = []) => c?.status === 'submitted' && !reviewStarted(c, sections);
+// config: إعداد البرنامج (capstoneConfig)، والسحب يُغلق فيه بـ withdraw_before_review = false (المرحلة 5)، ودونه الافتراض: مفتوح
+/** @param {{ status?: string|null, submitted_at?: string|null, reviewed_at?: string|null }|null|undefined} c @param {{ reviewed_at?: string|null }[]} [sections] @param {unknown} [config] */
+export const canWithdraw = (c, sections = [], config = null) => c?.status === 'submitted' && capstoneConfig(config).withdraw_before_review && !reviewStarted(c, sections);
 
 // ── إعداد الوثيقة لكل برنامج (تصور الوثيقة الموحد 4.6، م5): programs.capstone_settings مجمد في program_versions ──
 // الافتراض هنا وحده، وهو الثوابت نفسها، فبرنامج بلا إعداد لا يتغير فيه شيء لأحد. المهلة بعد انتهاء الدفعة
 // (capstone_grace_days) مصدرها إعداد التقييم النهائي (final.js FINAL_DEFAULTS) ولا تُكرر هنا
-/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, blocking: string[] }} CapstoneConfig */
-export const CAPSTONE_DEFAULTS = Object.freeze({ ready_min: READY_MIN, max_revisions: MAX_REVISIONS, sponsor_required: false, blocking: Object.freeze(['raci-a', 'cost-envelope', 'benefit-owner', 'risk-owner']) });
+// وتعديل الوثيقة (تصور تعديل الوثيقة بعد التقديم، المرحلة 5): withdraw_before_review سحب التقديم قبل بدء المراجعة،
+// وpost_approval_edits ما يُفتح بعد الاعتماد: off لا شيء، وclosing_only الفصول الختامية وحدها، وrevision_request معها «اقترح تحديثًا»
+// لفصول الجوهر، وmax_post_approval_revisions عدد تحديثات الجوهر المقبولة. الافتراض سلوك المراحل 1 إلى 4 نفسه
+/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number }} CapstoneConfig */
+export const POST_APPROVAL_EDITS = Object.freeze(['off', 'closing_only', 'revision_request']);
+export const CAPSTONE_DEFAULTS = Object.freeze({ ready_min: READY_MIN, max_revisions: MAX_REVISIONS, sponsor_required: false, blocking: Object.freeze(['raci-a', 'cost-envelope', 'benefit-owner', 'risk-owner']),
+  withdraw_before_review: true, post_approval_edits: 'revision_request', max_post_approval_revisions: 1 });
 // الفحوص التي يجوز للبرنامج جعلها مانعة (قائمة مسموحة): ما يجعل المبادرة غير قابلة للتنفيذ أو القياس
 export const BLOCKABLE_CHECKS = Object.freeze({ 'raci-a': 'محاسب واحد لكل بند', 'cost-envelope': 'التكلفة ضمن الموازنة المتاحة', 'benefit-owner': 'لكل منفعة مالك', 'risk-owner': 'لكل خطر عالٍ مالك' });
 const intIn = (/** @type {unknown} */ v, /** @type {number} */ d, /** @type {number} */ lo, /** @type {number} */ hi) => {
@@ -87,6 +94,9 @@ export function capstoneConfig(raw) {
     max_revisions: intIn(r.max_revisions, D.max_revisions, 0, 5),
     sponsor_required: typeof r.sponsor_required === 'boolean' ? r.sponsor_required : D.sponsor_required,
     blocking: Array.isArray(r.blocking) ? [...new Set(r.blocking.filter((/** @type {any} */ k) => Object.hasOwn(BLOCKABLE_CHECKS, k)))] : [...D.blocking],
+    withdraw_before_review: typeof r.withdraw_before_review === 'boolean' ? r.withdraw_before_review : D.withdraw_before_review,
+    post_approval_edits: POST_APPROVAL_EDITS.includes(r.post_approval_edits) ? r.post_approval_edits : D.post_approval_edits,
+    max_post_approval_revisions: intIn(r.max_post_approval_revisions, D.max_post_approval_revisions, 0, 5),
   };
 }
 /** ما يُحفظ: ما يختلف عن الافتراض وحده، فتغيير الافتراض لاحقًا يصل كل برنامج لم يخصصه @param {unknown} raw */
@@ -97,6 +107,9 @@ export function capstoneSettingsDiff(raw) {
   if (c.max_revisions !== D.max_revisions) out.max_revisions = c.max_revisions;
   if (c.sponsor_required !== D.sponsor_required) out.sponsor_required = c.sponsor_required;
   if ([...c.blocking].sort().join() !== [...D.blocking].sort().join()) out.blocking = c.blocking;
+  if (c.withdraw_before_review !== D.withdraw_before_review) out.withdraw_before_review = c.withdraw_before_review;
+  if (c.post_approval_edits !== D.post_approval_edits) out.post_approval_edits = c.post_approval_edits;
+  if (c.max_post_approval_revisions !== D.max_post_approval_revisions) out.max_post_approval_revisions = c.max_post_approval_revisions;
   return out;
 }
 export const SPONSOR_REQUIRED_AR = 'يشترط برنامجك راعيًا للمبادرة: اكتب بريد الراعي في بطاقة المبادرة';
@@ -782,9 +795,9 @@ export const chapterFlags = (state, closing) => ({
 });
 export const closingExcluded = (/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level, /** @type {string | null | undefined} */ status = null) =>
   isClosing(modelKey, level) && !CLOSING_AFTER.includes(/** @type {string} */ (status));
-/** الفصل الختامي يُكتب بعد اعتماد الوثيقة رغم قفلها؟ (يبقى قفل closingState بالتاريخ قائمًا) */
-export const closingEditable = (/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level, /** @type {string | null | undefined} */ status) =>
-  isClosing(modelKey, level) && CLOSING_AFTER.includes(/** @type {string} */ (status));
+/** الفصل الختامي يُكتب بعد اعتماد الوثيقة رغم قفلها؟ (يبقى قفل closingState بالتاريخ قائمًا). config: إعداد البرنامج، ويغلقه post_approval_edits = off */
+export const closingEditable = (/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level, /** @type {string | null | undefined} */ status, /** @type {unknown} */ config = null) =>
+  isClosing(modelKey, level) && CLOSING_AFTER.includes(/** @type {string} */ (status)) && capstoneConfig(config).post_approval_edits !== 'off';
 /** عنوان القفل القصير للعرض: تاريخ الفتح أو شرطه */
 export const closingAr = (/** @type {{ after?: string }} */ st) => (st?.after === 'approval' ? CLOSING_APPROVAL_AR : CLOSING_AR);
 
