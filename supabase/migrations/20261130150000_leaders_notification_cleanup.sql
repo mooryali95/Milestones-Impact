@@ -59,4 +59,4 @@ update leaders.participant_notifications n
  where n.ref is null and n.about_participant_id is not null and n.action_until is not null and n.resolved_at is null
    and (n.title like 'وثيقة مبادرة بانتظار مراجعتك%' or n.title like 'وثيقة مبادرة معلّقة بعد انتهاء الدفعة%');
 
-insert into leaders.schema_migrations (name) values ('20261130140000_leaders_notification_cleanup') on conflict do nothing;
+insert into leaders.schema_migrations (name) values ('20261130150000_leaders_notification_cleanup') on conflict do nothing;

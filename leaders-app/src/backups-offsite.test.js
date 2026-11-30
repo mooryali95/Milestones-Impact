@@ -456,6 +456,55 @@ describe('تجميد SSPDF (D13)', () => {
   });
 });
 
+describe('إلغاء تجميد SSPDF (قرار المالك 2026-11-29 «فصل لا تجميد»)', () => {
+  const FREEZE = read('supabase/migrations/20261107110000_sspdf_freeze.sql');
+  const SQL = read('supabase/migrations/20261130140000_sspdf_unfreeze.sql');
+  it('يعيد لـ authenticated ما سحبه التجميد ولا يمنح anon ولا public، ويبقي RLS، وإعادته آمنة', async () => {
+    expect(gateOf(SQL)).toMatchObject({ gate: 'tolerant' });
+    const db = new PGlite();
+    await db.exec(`create role anon; create role authenticated; create schema leaders; create table leaders.schema_migrations (name text primary key);`);
+    await db.exec(SQL);   // بلا مخطط sspdf
+    await db.exec(`create schema sspdf; create table sspdf.projects (id serial, email text); alter table sspdf.projects enable row level security;
+      create function sspdf.bootstrap_admin(p int) returns void language sql as 'select';
+      create function sspdf.helper() returns void language sql as 'select';`);
+    await db.exec(FREEZE);
+    await db.exec(SQL);
+    await db.exec(SQL);
+    await db.exec(`create table sspdf.later (id int);`);
+    const { rows: [r] } = await db.query(`select has_schema_privilege('authenticated', 'sspdf', 'usage') s,
+      has_table_privilege('authenticated', 'sspdf.projects', 'select,insert,update,delete') t,
+      has_table_privilege('authenticated', 'sspdf.projects', 'truncate') tr,
+      has_sequence_privilege('authenticated', 'sspdf.projects_id_seq', 'usage') q,
+      has_function_privilege('authenticated', 'sspdf.bootstrap_admin(int)', 'execute') f,
+      has_table_privilege('authenticated', 'sspdf.later', 'select') d,
+      has_schema_privilege('anon', 'sspdf', 'usage') a, has_table_privilege('anon', 'sspdf.projects', 'select') at,
+      has_function_privilege('anon', 'sspdf.bootstrap_admin(int)', 'execute') af,
+      has_function_privilege('authenticated', 'sspdf.helper()', 'execute') h,
+      (select relrowsecurity from pg_class where oid = 'sspdf.projects'::regclass) rls,
+      (select count(*)::int from leaders.schema_migrations) n`);
+    expect(r).toEqual({ s: true, t: true, tr: false, q: true, f: true, d: true, a: false, at: false, af: false, h: false, rls: true, n: 2 });
+  });
+  for (const [name, ddl] of [
+    ['جدول بلا RLS', 'create table sspdf.open (id int);'],
+    ['عرض بلا security_invoker', 'create view sspdf.v as select 1 x;'],
+    ['عرض مادي', 'create materialized view sspdf.m as select 1 x;'],
+    ['سياسة مفتوحة', 'create table sspdf.t (id int); alter table sspdf.t enable row level security; create policy p on sspdf.t using (true);'],
+  ]) it(`يفشل قبل أي منح عند ${name}`, async () => {
+    const db = new PGlite();
+    await db.exec(`create role anon; create role authenticated; create schema leaders; create table leaders.schema_migrations (name text primary key);
+      create schema sspdf; ${ddl}`);
+    await db.exec(FREEZE);
+    await expect(db.exec(SQL)).rejects.toThrow(/sspdf\./);
+    const { rows: [r] } = await db.query(`select has_schema_privilege('authenticated', 'sspdf', 'usage') s`);
+    expect(r.s).toBe(false);
+  });
+  it('FROZEN.md يذكر الإلغاء والخطة بلا مسار محلي', () => {
+    const f = read('SSPDF/FROZEN.md');
+    for (const s of ['2026-11-29', 'فصل لا تجميد', 'docs/ops/2026-11-29-فصل-sspdf-v1.md', '20261130140000_sspdf_unfreeze']) expect(f).toContain(s);
+    expect(read('docs/ops/2026-11-29-فصل-sspdf-v1.md')).not.toMatch(/\/tmp\/|\/home\//);
+  });
+});
+
 // تدقيق 2026-11-14 (F1): في مستودع عام أدوات السير يحمّلها أي حساب، فالنسخة لا تُنشر هناك
 describe('النسخة لا تُنشر أداةَ سير في مستودع عام', () => {
   it('خطوة الرفع وتمرين الاستعادة منها مشروطان بأن المستودع ليس عامًّا', () => {

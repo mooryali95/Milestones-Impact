@@ -212,7 +212,8 @@ export const MIGRATIONS = [
   '20261130110000_leaders_freeze_late_penalty',
   '20261130120000_leaders_model_return_counts',
   '20261130130000_program_capstone_settings',
-  '20261130140000_leaders_notification_cleanup',
+  '20261130140000_sspdf_unfreeze',
+  '20261130150000_leaders_notification_cleanup',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -337,5 +338,6 @@ export const MIGRATION_GATES = {
   '20261130110000_leaders_freeze_late_penalty': ["tolerant", "إعداد في programs.final_eval فقط. الدوال الأقدم لا تقرأ late_penalty فتخصم نصف معلم كما كانت حتى تُنشر"],
   '20261130120000_leaders_model_return_counts': ["tolerant", "الدالة تكتب return_counts بمحاولة ثانية بدونه وتقرأ التسليم بـ*، وغياب القيمة محتسب كما كان (returnSuspended)"],
   '20261130130000_program_capstone_settings': ["tolerant", "قبله تقرأ capstone.ts إعداد البرنامج بـ select('*') فيغيب العمود ويأخذ كل برنامج الافتراض (capstoneConfig)، ويرد حفظ الشاشة بخطأ صريح لا يغير شيئًا"],
-  '20261130140000_leaders_notification_cleanup': ["tolerant", "بيانات فقط في participant_notifications. الدوال الأقدم تكتب المقتطف بالطريقة القديمة حتى تُنشر، ولا تقرأ ما يغيّره"],
+  '20261130140000_sspdf_unfreeze': ["tolerant", "دوال leaders-api وadmin-api لا تقرأ مخطط sspdf، فهو يعيد صلاحيات تطبيق SSPDF وحده"],
+  '20261130150000_leaders_notification_cleanup': ["tolerant", "بيانات فقط في participant_notifications. الدوال الأقدم تكتب المقتطف بالطريقة القديمة حتى تُنشر، ولا تقرأ ما يغيّره"],
 };
