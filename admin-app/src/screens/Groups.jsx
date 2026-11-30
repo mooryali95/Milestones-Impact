@@ -76,7 +76,7 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
   const balance = (ms) => { const n = {}; ms.forEach((m) => { const k = lvl(m); n[k] = (n[k] || 0) + 1; }); return Object.entries(n).map(([k, v]) => `${k} ${v}`).join(' · '); };
   const unassigned = d.members.filter((m) => !m.group_id);
   // النمط الفعلي: المحدد، وإلا الافتراضي من نوع المرحلة (defaultWorkMode في الخادم، مصدر واحد)
-  const modeOf = (st) => modes[st.key] || st.default_mode || 'individual';
+  const modeOf = (st) => (WORK_MODE_AR[modes[st.key]] ? modes[st.key] : (st.default_mode || 'individual'));
   const usesGroups = d.stages.some((st) => modeOf(st) === 'groups') || (d.cohort?.project_mode || cohort.project_mode) === 'group';
   // النقرة تنقل للنمط التالي؛ ما يساوي الافتراضي لا يُحفظ صريحًا
   const cycle = (st) => {
@@ -93,7 +93,7 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
     for (const m of unassigned) {
       const g = [...size.entries()].sort((a, b) => a[1] - b[1])[0];
       const r = await L('admin.cohort-group-assign', { cohort_id: cohort.id, participant_id: m.id, group_id: g[0] });
-      if (!r.success) { setBusy(false); toast(r.message); load(); return; }
+      if (!r.success) { setBusy(false); toast(r.message); onChanged?.(); load(); return; }
       size.set(g[0], g[1] + 1);
     }
     setBusy(false);
