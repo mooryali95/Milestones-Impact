@@ -6,7 +6,7 @@
 // محرك الوثائق doc.js فتخرج بالهوية نفسها، ويضيف رسوم الوثيقة: شجرة هيكل
 // التجزئة، والمخطط الزمني، وخريطة المخاطر، وملخص التكلفة.
 import { bars, callout, esc, kpis, points, raw, section, table, SOFT_KEEP_MM, TYPE_SCALE as TS } from './doc.js';
-import { costLabel, dateAr, displayPages, pageNumberOf, parseDate, parseNumber, CHAPTER_STANDING_AR, PRIORITY_WEIGHT, RISK_HIGH, RISK_MID, RUBRIC, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
+import { costLabel, dateAr, displayPages, isClosingSection, pageNumberOf, parseDate, parseNumber, CHAPTER_STANDING_AR, PRIORITY_WEIGHT, RISK_HIGH, RISK_MID, RUBRIC, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CHECKPOINT_STATUS_AR } from '../../../supabase/functions/leaders-api/tracking.js';
 
 import { CHAPTER_STANDING_NOTE_AR, CONFIDENTIAL_AR, DIM_AR, DOC_CHARTER_NOTE_AR, DOC_LIVE_AR, DOC_RIGHTS_AR, DOC_SEND_STAMP_AR, DOC_SUMMARY_AR, DOC_TEXT, DOC_WORKING_AR, docRecommendAr, SEND_SECTIONS, LEVEL_AR as LVL, LEVELS as LEVEL_LIST, REVIEW_ANNEX_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -268,7 +268,9 @@ function fieldHtml(f) {
 // أبواب الوثيقة: عنوان صغير عربي برقم الفصل وإطاره، ومرساة يقفز إليها الفهرس
 // np: القسم يبدأ صفحة جديدة
 const anchor = (key, np = false) => `<span class="cp-anchor${np ? ' cp-np' : ''}" id="ch-${esc(key)}"></span>`;
-const eyebrow = (s, n) => `الفصل ${n}${DIM_AR[s.dimension] ? ` · إطار ${DIM_AR[s.dimension]}` : ''}${s.optional ? ' · اختياري' : ''}`;
+const filledValue = (v) => (Array.isArray(v) ? v.length > 0 : v != null && String(v).trim() !== '');
+export const CLOSING_PENDING_AR = 'يُستكمل بعد التنفيذ';
+const eyebrow = (s, n) => `الفصل ${n}${DIM_AR[s.dimension] ? ` · إطار ${DIM_AR[s.dimension]}` : ''}${isClosingSection(s) ? ' · ختامي بعد التنفيذ' : s.optional ? ' · اختياري' : ''}`;
 
 // skip: حقول عُرضت في الميثاق فلا تُكرر في فصل البطاقة
 // رسم الفصل في الوثيقة من سجل اللوحات نفسه (visuals.js BOARDS): ما يقرأ فصلًا يُطبع داخله. الجدول والإنفاق لهما موضعاهما
@@ -309,6 +311,10 @@ export const pageTitle = (page) => page.map((s) => s.title).join(' و');
 // skipOf: حقول عُرضت في الميثاق لفصل بعينه
 function chapter(page, i, skipOf = () => null, viz = null, doc = null, gapKeys = null, ask = null) {
   const [s, ...rest] = page;
+  // الختامي الذي لم يُكتب بعد: صفحة «يُستكمل بعد التنفيذ» بدل حقول فارغة
+  if (page.every((x) => isClosingSection(x) && !(x.fields || []).some((f) => filledValue(f.value)))) {
+    return anchor(s.key, i === 0) + section(eyebrow(s, i + 1), `${i + 1}. ${pageTitle(page)}`, `<p class="cp-ref" data-closing-pending>${CLOSING_PENDING_AR}: يكتبه المشارك في الأسبوعين الأخيرين من برنامجه، ولا يغير تقييم الوثيقة.</p>`);
+  }
   let body = chapterBody(s, skipOf(s), viz, doc, gapKeys);
   for (const j of rest) body += `${anchor(j.key)}<h3 class="cp-join">${esc(j.title)}</h3>${chapterBody(j, skipOf(j), viz, doc, gapKeys)}`;
   // المرحلة 29: فصل يقابل بابًا في حالة العمل يُفتتح بسؤال صاحب القرار نفسه (decision-questions.js)

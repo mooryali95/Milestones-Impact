@@ -21,7 +21,8 @@ import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, isFiltered, presetCounts, sortRows } from '../filters.js';
 import { HEALTH_CHIP, TrackingPanel } from './Outcomes.jsx';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
-import { changedSinceRead, chapterState, checksOn, hasOpenNote, STATE_AR, unitsFor } from '../../../supabase/content/initiative-guide/v1/spine.js';
+import { changedSinceRead, chapterState, checksOn, closingLine, closingTitle, hasOpenNote, STATE_AR, unitsFor } from '../../../supabase/content/initiative-guide/v1/spine.js';
+import { isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
@@ -42,16 +43,23 @@ export function ExpertSpine({ sections, checks, canWrite, onSaved }) {
   return (
     <div className="xsp" data-expert-spine>
       <p className="la-muted">{fresh ? `${fresh} من الفصول تغيّرت منذ قراءتك الأخيرة.` : 'لا جديد منذ قراءتك الأخيرة.'} ملاحظتك على الفصل لا تقفله، ويرى المشارك «قرأه خبيرك» حين تقرؤه.</p>
-      {unitsFor(sections).map((u) => (
-        <div key={u.key} className="xsp-unit" data-unit={u.key}>
-          {u.items.length > 1 && <b className="xsp-unit-t">{u.title}</b>}
+      {(() => {
+        // الفصلان الختاميان مجموعة منفصلة في آخر الخط، بلا ترقيم، كما يراها المشارك
+        const all = unitsFor(sections);
+        const core = all.filter((u) => !u.items.every(isClosingSection));
+        const closing = all.flatMap((u) => u.items).filter(isClosingSection);
+        return closing.length ? [...core, { key: 'closing', title: closingTitle(closing), line: closingLine(closing, true), items: closing, closing: true }] : core;
+      })().map((u) => (
+        <div key={u.key} className="xsp-unit" data-unit={u.key} data-closing-group={u.closing || undefined}>
+          {(u.items.length > 1 || u.closing) && <b className="xsp-unit-t">{u.title}</b>}
+          {u.line && <small className="la-muted">{u.line}</small>}
           <ol className="cps-secs" style={{ listStyle: 'none', paddingInlineStart: 0 }}>{u.items.map((x) => {
             const st = chapterState(x);
             const warn = checksOn(checks, x.key, CHECK_CHAPTERS);
             return (
               <li key={x.id} className={st === 'done' ? 'ok' : ''} data-chapter={x.key} data-state={st} data-standing={x.standing || undefined}>
-                <span>{x.n}. {x.title}<ChapterLevel s={x} />{changedSinceRead(x) && <span className="la-chip warn"> جديد</span>}{warn.length > 0 && <span className="la-chip bad" title={warn.map((w) => w.title).join('، ')}> فحص</span>}</span>
-                <small>{x.optional ? 'اختياري' : STATE_AR[st]}{!x.complete && !x.optional ? ` · ${x.missing} حقول ناقصة` : ''}</small>
+                <span>{x.n ? `${x.n}. ` : ''}{x.title}<ChapterLevel s={x} />{changedSinceRead(x) && <span className="la-chip warn"> جديد</span>}{warn.length > 0 && <span className="la-chip bad" title={warn.map((w) => w.title).join('، ')}> فحص</span>}</span>
+                <small>{x.optional ? 'اختياري' : STATE_AR[st]}{!x.complete && !x.optional && !isClosingSection(x) ? ` · ${x.missing} حقول ناقصة` : ''}</small>
                 {hasOpenNote(x) && edit !== x.id && <small className="xsp-note">ملاحظتك: {x.note}</small>}
                 {canWrite && x.sub_id && x.status && x.status !== 'draft' && edit !== x.id && <button type="button" className="la-link" onClick={() => { setEdit(x.id); setText(x.note || ''); }}>{x.note ? 'عدّل الملاحظة' : 'ملاحظة أو قرأته'}</button>}
                 {edit === x.id && (

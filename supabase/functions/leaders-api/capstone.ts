@@ -19,7 +19,7 @@ import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
   APPROVAL_POINTS, bindAnswers, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, CARD_WAIT_LINE_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
-  capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, CLOSING_CHAPTERS, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
+  capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
 import { APPROVAL_SLA_AR, DOC_VERIFY_AR } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
 import { docFingerprint, freezeIssued, issuedFingerprint, rejectionStats, verifyKey } from './doc-quality.js';
@@ -106,7 +106,7 @@ async function build(p: any) {
     const state = closing.deferred ? { ...base, counted: false, deferred: true, opens_at: closing.opens_at, deferred_ar: closingAr(closing), lock_ar: closingLock(m.key, lv, end, Date.now(), docStatus) }
       : closingExcluded(m.key, lv) ? { ...base, counted: false, later: true } : base;
     // موقع الفصل من مستوى الوثيقة للمستشار والمراجع (المرحلة 4): مما حُسب هنا نفسه، لا قاعدة ثانية
-    return { model: m, fields, answers, sub, state, chapter: chapterLevel(m, fields, state, content, levels) };
+    return { model: m, fields, answers, sub, state, closing: isClosingChapter(m.key, lv), chapter: chapterLevel(m, fields, state, content, levels) };
   });
   const [own, cfg] = await Promise.all([ownEmailsOf(p, false), capstoneSettingsOf(p)]);
   const checks = capstoneChecks({
@@ -126,7 +126,7 @@ const sectionView = (s: any) => ({
   minutes: workMinutes(s.fields), status: s.state.status, rating: s.state.rating,
   // فصل لا حقل مطلوبًا فيه للمشارك: لا يُحسب في الجاهزية (readiness)، فيُعرض «اختياري» لا «مكتمل»
   // الختامي المفتوح خارج التقديم الأول (later) ليس «اختياريًا»: له وسمه
-  optional: s.state.counted === false && !s.state.later,
+  ...chapterFlags(s.state, s.closing),
   // الفصل الختامي المؤجل للتأسيسي: مقفل حتى آخر أسبوعين من برنامجه (closingState)
   ...(s.state.deferred ? { deferred: true, opens_at: s.state.opens_at, deferred_ar: s.state.deferred_ar, lock_ar: s.state.lock_ar } : {}),
   ...(s.state.later ? { later: true } : {}),
@@ -407,8 +407,9 @@ async function docOf(p: any, audience: 'participant' | 'admin' | 'sponsor' | 'or
       // تلميح عرض محايد: الفصل يُطبع في صفحة أصله (displayPages)
       ...(joins[s.model.key] ? { joins: joins[s.model.key] } : {}),
       // الفصل الاختياري للمشارك (لا حقل مطلوبًا فيه، counted: false): يُعرض «اختياري» ولا يُعد فراغه نقصًا في ملحق ما ينقص
-      optional: s.state.counted === false && !s.state.later,
+      ...chapterFlags(s.state, s.closing),
       ...(s.state.later ? { later: true } : {}),
+      ...(s.state.deferred ? { deferred: true, opens_at: s.state.opens_at || null } : {}),
       // الجدول بأعمدة المشارك الظاهرة وعناوينها (viewTable، أعمدة التأسيسي): مصدر واحد للوثيقة والطباعة ولوحات المستشار والإدارة
       fields: s.fields.map((f: any) => { const t = f.type === 'table' ? viewTable(f, s.answers[f.key] ?? null) : null;
         // optional-exempt: حقل نموذج لا نشاط، ويُحمل اختياره للمستوى إلى فحص الإصدار

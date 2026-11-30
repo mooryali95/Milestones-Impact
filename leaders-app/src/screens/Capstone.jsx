@@ -64,7 +64,7 @@ export function taskTarget(t, sections) {
   const s = (sections || []).find((x) => keys.includes(x.key));
   return s ? { kind: 'section', id: s.id, title: s.title } : null;
 }
-const TASK_GROUPS = [['required', 'يلزم قبل الإرسال'], ['improve', 'يحسّن مبادرتك ولا يمنع'], ['deferred', 'مؤجل']];
+const TASK_GROUPS = [['required', 'يلزم قبل الإرسال'], ['improve', 'يحسّن مبادرتك ولا يمنع'], ['deferred', 'بعد التنفيذ']];
 function TaskList({ tasks, sections, onOpen, onProfile }) {
   const groups = TASK_GROUPS.filter(([k]) => tasks[k]?.length);
   if (!groups.length) return null;
