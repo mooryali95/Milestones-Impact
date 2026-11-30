@@ -91,3 +91,27 @@
   from { transform: scaleX(0); }
   to   { transform: scaleX(1); }
 }
+
+/* ──────────────────────────────────────────────
+   5. دخول واجهة الصفحة (أول ما يُرى)
+   العناصر تصعد متتابعة بالفاصل --stagger وترتيبها --i. الملء backwards: الحالة الأصلية ظاهرة،
+   فمن يفضّل تقليل الحركة ومن لا يدعم متصفحه يرى الواجهة كاملة فورًا.
+   النص الكبير (العنوان والفقرة) hero-in--solid: يصعد ولا يتلاشى. قيس: تلاشيه يؤخر أكبر عنصر مرسوم
+   (LCP) من نحو 0.25 ثانية إلى 1.2 ثانية، فيبقى ظاهرًا من أول رسم ويتلاشى ما حوله من عناصر صغيرة
+   ────────────────────────────────────────────── */
+@keyframes mi-rise-in {
+  from { opacity: 0; transform: translateY(var(--rise)); }
+}
+@keyframes mi-rise-solid {
+  from { transform: translateY(var(--rise)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-in {
+    animation: mi-rise-in var(--dur-reveal) var(--ease-out) backwards;
+    animation-delay: calc(var(--i, 0) * var(--stagger));
+  }
+  .hero-in--solid {
+    animation-name: mi-rise-solid;
+    animation-delay: 0s;
+  }
+}
