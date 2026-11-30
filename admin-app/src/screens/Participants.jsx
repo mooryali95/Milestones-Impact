@@ -28,6 +28,7 @@ import { approveBlocker } from '../placement-card.js';
 import LevelCard from './LevelCard.jsx';
 import { GuideTranscriptButton } from '../GuideTranscripts.jsx';
 import { PreviewAs } from './CohortVisibility.jsx';
+import { DEMO_MATCH_AR, DEMO_MATCH_HINT_AR, demoMatch } from '../demo-match.js';
 import { STATUS_REASON_MIN, statusNeedsReason } from '../../../supabase/functions/leaders-api/notice-rules.js';
 
 // حد الإجراء الجماعي وإجراءا الحالة والدفعة من BulkPeople.jsx: يستدعيهما تبويب «المتابعة» في ملف الدفعة أيضًا
@@ -606,6 +607,8 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
     ...(isSuperAdmin() ? [{ label: 'تصفير المبادرة (مع أرشفتها)', run: resetInitiative }] : []),
     // ما يصل المستشار أو الخبير المسند عن هذا المشارك بمفاتيح الرؤية النافذة (visibility.js)
     { label: 'عاين بعين الخبير', run: () => setPreviewAs(true) },
+    // حساب تجريبي مطابق (المرحلة 2 من «اعرض كما يراه»): المستوى والمرحلة فقط، بسبب يُسجل باسم المدير
+    ...(canWrite ? [{ label: DEMO_MATCH_AR, title: DEMO_MATCH_HINT_AR, run: () => demoMatch({ id: p.id, prompt, toast }) }] : []),
     // حساب اختبار داخلي: خارج الإحصاءات وحدها، ويبقى حسابًا عاديًا (قرار المالك 2026-11-11)
     { label: p.is_test ? 'إلغاء علامة الاختبار' : 'اجعله حساب اختبار', title: 'يُستبعد من النظرة العامة وأعداد الجهات ولوحتها والمالية وتقرير الأثر',
       run: () => act('admin.participant-save', { participant_id: p.id, fields: { is_test: !p.is_test } }, p.is_test ? 'عاد محسوبًا في الإحصاءات' : 'صار حساب اختبار، خارج الإحصاءات') },

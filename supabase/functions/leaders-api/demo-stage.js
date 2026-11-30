@@ -145,3 +145,36 @@ export function demoLevelBadge(levels) {
   if (vals.every((l) => l === vals[0])) return LEVEL_AR[vals[0]];
   return DEMO_DIM_KEYS.map((d) => `${DIM_AR[d]} ${LEVEL_AR[levels[d]]}`).join('، ');
 }
+
+
+// ════════════════════════════════════════════════════════════════
+// الحساب المطابق لمشارك (تصور «اعرض كما يراه» 2026-11-30، المرحلة 2)
+// ════════════════════════════════════════════════════════════════
+// يُنسخ من المشارك إلى حساب دفعته التجريبي: المستوى المعتمد لكل بُعد، وأين يقف من الرحلة، وما فُتح له من مراحل. وحده،
+// مفاتيح ومستويات: لا اسم ولا إجابة ولا نص ولا ملاحظة. المرحلة المنتهية تُنسخ تخطيًا للعرض (لا إنجازًا ولا دليلًا مختلقًا)،
+// والمفتوحة بتدخل الإدارة تُنسخ فتحًا. مصدر واحد للخادم (demo.ts: matchParticipant) وللوحة (Participants.jsx وPalette.jsx).
+export const DEMO_MATCH_AR = 'جهّز حسابًا مطابقًا';
+export const DEMO_MATCH_HINT_AR = 'يُنسخ المستوى والمرحلة فقط، لا بيانات المشارك';
+export const DEMO_MATCH_REASON_AR = 'سبب التجهيز';
+export const DEMO_MATCH_NOTE = 'مطابقة للعرض في الحساب التجريبي';
+
+/**
+ * ما يُنسخ من مشارك: { levels: { dim: level } | null, profile: boolean, stages: [{ stage_key, action }] }. لا يقرأ من المدخلات
+ * إلا المفاتيح والمستويات والحالات، فلا يخرج منه نص ولو حمله ما دخل.
+ * @param {{ levels?: any, approved?: boolean, profileDone?: boolean, journey?: any[], overrides?: any[] }} x
+ */
+export function demoMatchPlan({ levels, approved, profileDone, journey, overrides }) {
+  const lv = approved ? demoLevelInput({ levels: levels || {} }) : null;
+  const keys = new Set((journey || []).map((s) => String(s?.key || '')).filter(Boolean));
+  const act = new Map();
+  if (lv) {
+    for (const s of journey || []) if (s?.status === 'done') act.set(String(s.key), 'skip');
+    for (const o of overrides || []) {
+      const k = String(o?.stage_key || '');
+      if (!keys.has(k) || act.has(k)) continue;
+      if (o.action === 'open') act.set(k, 'open');
+      else if (o.action === 'skip' || o.action === 'complete') act.set(k, 'skip');
+    }
+  }
+  return { levels: lv, profile: !!profileDone || !!lv, stages: [...act].map(([stage_key, action]) => ({ stage_key, action })) };
+}

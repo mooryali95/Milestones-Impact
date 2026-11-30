@@ -11,8 +11,8 @@ import { DEMO_COHORT_OFF_AR, demoCohortReady, demoEmailFor, removeCohortDemo } f
 import { assessmentGet, assessmentSubmit, issueSession, journeyFor, mePayload, profileSave } from './participant.ts';
 import { scoreFor } from './logic.js';
 import { cleanDemoLinkInput, DEMO_LINK_LIMITS, DEMO_LINK_MAX_ACTIVE, demoLinkState, demoLinkUrl, demoLinkView } from './demo-links.js';
-import { cohortMembers } from './programs.ts';
-import { DEMO_FULL_NAME, demoLevelBadge, demoLevelDefault, demoLevelInput, demoLevelOptions, DEMO_NAME_AR, DEMO_OPEN_NOTE, DEMO_RESTART_EXTRA, DEMO_RESTART_KEEP, DEMO_ROW_LATE, DEMO_ROW_RESET, DEMO_SKIP_NOTE, demoLockedStages, demoSkipTarget, demoStageLine } from './demo-stage.js';
+import { cohortMembers, cohortOf } from './programs.ts';
+import { DEMO_FULL_NAME, DEMO_MATCH_NOTE, demoMatchPlan, demoLevelBadge, demoLevelDefault, demoLevelInput, demoLevelOptions, DEMO_NAME_AR, DEMO_OPEN_NOTE, DEMO_RESTART_EXTRA, DEMO_RESTART_KEEP, DEMO_ROW_LATE, DEMO_ROW_RESET, DEMO_SKIP_NOTE, demoLockedStages, demoSkipTarget, demoStageLine } from './demo-stage.js';
 import { EXPORT_SKIPPED, EXPORT_TABLES } from './privacy.js';
 import type { Admin } from './admin.ts';
 
@@ -285,6 +285,57 @@ export async function levelFromBar(p: any, b: Body, sessionId: string) {
   const fresh = await applyLevel(p, levels);
   await audit(by.admin ? 'admin' : 'participant', by.admin || p.id, 'demo.level', 'participants', p.id, null, { levels, by, ...(p.demo_cohort_id ? { cohort: p.demo_cohort_id } : {}) });
   return { success: true, levels, ...(await mePayload(fresh)) };
+}
+
+
+// ════════════════════════════════════════════════════════════════
+// الحساب المطابق لمشارك (تصور «اعرض كما يراه»، المرحلة 2): admin.demo-match { participant_id, reason }
+// ════════════════════════════════════════════════════════════════
+// يجهّز حساب دفعة المشارك التجريبي ليرى المدير ما يراه: المستوى والمرحلة والفتح وحدها (demoMatchPlan)، بلا اسم ولا إجابة
+// ولا نص. المشارك يُقرأ ولا يُكتب له شيء، والكتابة كلها على صف تجريبي (applyLevel وwipe بشرط is_demo، والتجاوزات على صفه
+// وحده). والسبب إلزامي ويُسجل في السطر demo.match مع الفاعل والمشارك، ولا يظهر في الحساب نفسه
+export async function matchParticipant(a: Admin, b: Body) {
+  if (!isUuid(b?.participant_id)) throw new Fail('المشارك غير موجود', 404);
+  const reason = String(b?.reason || '').trim().slice(0, 300);
+  if (!reason) throw new Fail('اكتب سبب التجهيز', 400, 'reason_required');
+  const src = must(await db.from('participants').select('id, organization_id, is_demo, profile_completed_at').eq('id', b.participant_id).maybeSingle()) as any;
+  if (!src) throw new Fail('المشارك غير موجود', 404);
+  if (src.is_demo) throw new Fail('هذا حساب تجريبي أصلًا', 409, 'already_demo');
+  const { cohort } = await cohortOf(src) as any;
+  const scope = cohort && !cohort.is_default ? await scopeOf({ cohort_id: cohort.id }) : null;
+  const [j, ovr]: any[] = await Promise.all([
+    src.profile_completed_at ? journeyFor(src, { lite: true }) : null,
+    db.from('participant_stage_overrides').select('stage_key, action').eq('participant_id', src.id),
+  ]);
+  const plan = demoMatchPlan({
+    levels: Object.fromEntries(((j?.pl || []) as any[]).filter((x) => x.approved_at).map((x) => [x.dimension, x.level])),
+    approved: !!j?.approved, profileDone: !!src.profile_completed_at, journey: j?.journey || [], overrides: ovr?.data || [],
+  }) as { levels: Record<string, string> | null; profile: boolean; stages: { stage_key: string; action: string }[] };
+  const p = await demoRow(scope?.id || null);
+  onlyDemo(p);
+  let fresh: any;
+  if (plan.levels) fresh = await applyLevel(p, plan.levels);
+  else {
+    await wipe(p);
+    if (plan.profile) await fillProfile(must(await db.from('participants').select('*').eq('id', p.id).eq('is_demo', true).single()));
+    fresh = must(await db.from('participants').select('*').eq('id', p.id).eq('is_demo', true).single());
+  }
+  const written: { stage_key: string; action: string }[] = [];
+  if (plan.stages.length) {
+    const dj: any = await journeyFor(fresh, { lite: true });
+    // ما انتهى في الحساب بمروره بالقبول لا يُكتب له تجاوز، فلا تُوسم مرحلة القبول «تم تخطيها للعرض»
+    const status = new Map((dj.journey || []).map((s: any) => [s.key, s.status]));
+    const rows = plan.stages.filter((s) => status.has(s.stage_key) && status.get(s.stage_key) !== 'done' && !(s.action === 'open' && status.get(s.stage_key) !== 'locked'));
+    if (rows.length) {
+      const at = new Date().toISOString();
+      must(await db.from('participant_stage_overrides').upsert(rows.map((s: any) => ({
+        participant_id: fresh.id, program_id: dj.def.program_id, stage_key: s.stage_key, action: s.action, note: DEMO_MATCH_NOTE, by_email: DEMO_NAME_AR, created_at: at,
+      }))), 'تعذّر نسخ المرحلة');
+      written.push(...rows);
+    }
+  }
+  await audit('admin', a.email, 'demo.match', 'participants', p.id, null, { participant: src.id, reason, levels: plan.levels, stages: written, ...(scope ? { cohort: scope.id } : {}) });
+  return { success: true, cohort: scope, level: plan.levels ? demoLevelBadge(plan.levels) : null, stages: written.length };
 }
 
 

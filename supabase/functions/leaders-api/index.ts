@@ -861,6 +861,8 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.demo-cohort': (a, b) => A.writer(a, (_x, y) => D.cohortStatus(y), b),
   // مستوى الحساب التجريبي من ملف الدفعة (تصور «اعرض كما يراه»، المرحلة 1): يعيده ويضبطه، وسطر demo.level باسم المدير
   'admin.demo-set': (a, b) => A.writer(a, D.setLevel, b),
+  // الحساب المطابق لمشارك (المرحلة 2): ينسخ المستوى والمرحلة والفتح وحدها إلى حساب دفعته التجريبي، والسبب في سطر demo.match
+  'admin.demo-match': (a, b) => A.writer(a, D.matchParticipant, b),
   'admin.demo-link-create': (a, b) => A.writer(a, D.linkCreate, b),
   'admin.demo-link-revoke': (a, b) => A.writer(a, D.linkRevoke, b),
   'admin.hall-open': (a, b) => A.writer(a, H.open, b),
