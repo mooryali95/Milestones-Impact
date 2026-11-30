@@ -52,7 +52,7 @@ export async function cardsNow(): Promise<any[]> {
 /** جواب البطاقة لصاحب الجلسة: الباب من كتابه وحده، والقسم حي بمستواه ونطاقه. null إن لم يخصه الباب أو فُقد القسم أو فرغ */
 export async function cardReply(p: any, card: any) {
   const levels = await approvedLevels(p);
-  const { data: m } = await db.from('handbook_modules').select('id, dimension, min_level, title_ar, body_md, quiz_md').eq('id', card.module_id).maybeSingle();
+  const { data: m } = await db.from('handbook_modules').select('id, dimension, chapter_key, min_level, title_ar, body_md, quiz_md').eq('id', card.module_id).maybeSingle();
   if (!m || !handbookModulesFor([m], levels).length) return null;
   const raw = sectionSource(m.body_md, card.section);
   if (raw == null) return null;
@@ -60,7 +60,9 @@ export async function cardReply(p: any, card: any) {
   const section = filterHandbookMd(raw, level, p.work_scope);
   const fresh = (await sectionHash(m.body_md, card.section)) === card.source_hash;
   const heading = String(card.section).replace(/ · .*$/, '').replace(/ \(\d+\)$/, '');
-  return cardAnswer(card, { chapter: m.title_ar, heading, section, fresh, quiz: quizFor(m.quiz_md, level, p.work_scope) });
+  const a = cardAnswer(card, { chapter: m.title_ar, heading, section, fresh, quiz: quizFor(m.quiz_md, level, p.work_scope) });
+  // ref: موضع القسم في كتاب المشارك ليفتحه سطر المصدر في الواجهة (المرحلة 4)، بلا نص منه
+  return a ? { ...a, ref: { dimension: m.dimension, chapter_key: (m as any).chapter_key || null, chapter: m.title_ar, section: heading } } : null;
 }
 
 // ── الإدارة ──

@@ -392,9 +392,11 @@ Deno.test('البطاقات (المرحلة 3): عالية الثقة تجيب �
       const card = { id: 7, version_id: 70, title_ar: 'الفرق بين المعلم وبوابة المرحلة', phrasings: ['ما الفرق بين المعلم والبوابة', 'سر داخلي في البنك'], must_terms: ['المعلم'], module_id: 'm1', section: 'المعلم والبوابة' };
       G.GD.cards = async () => [card];
       const asked: any[] = [];
-      G.GD.cardReply = async (_p: any, c: any) => { asked.push(c.version_id); return { text: 'كل بوابة معلم.\n\nمن كتابك: باب «المعالم»، قسم «المعلم والبوابة».', sources: ['المعالم: المعلم والبوابة'] }; };
+      G.GD.cardReply = async (_p: any, c: any) => { asked.push(c.version_id); return { text: 'كل بوابة معلم.\n\nمن كتابك: باب «المعالم»، قسم «المعلم والبوابة».', sources: ['المعالم: المعلم والبوابة'], ref: { dimension: 'd1', chapter_key: 'k1', chapter: 'المعالم', section: 'المعلم والبوابة' } }; };
       const r = await G.guideAsk(p1, { text: 'ما الفرق بين المعلم والبوابة؟' });
       assertEquals([r.reply.verdict, r.reply.source, r.reply.card_id], ['answered', 'local', 7]);
+      // المرحلة 4: موضع القسم لسطر المصدر، وهل «لا، أريد تطبيقًا على حالتي» يذهب للنموذج أم للاستشارة
+      assertEquals([r.reply.ref?.chapter_key, r.reply.ref?.section, r.reply.model], ['k1', 'المعلم والبوابة', mode]);
       assertEquals(r.left, { day: S.daily_questions, month: S.monthly_questions });
       const saved = (x.t.tables.guidance_messages || []).find((m: any) => m.role === 'assistant');
       assertEquals([saved?.source, saved?.answer_id], ['local', 70]);

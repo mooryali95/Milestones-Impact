@@ -687,10 +687,10 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
             {seek && (
               <div className={`book-seek${seek.found ? '' : ' miss'}`} role="status" data-seek={seek.found ? 'found' : 'missing'}>
                 <div className="grow">
-                  <small>من فصل «{seek.from}» في وثيقة مبادرتك</small>
+                  <small>{seek.via === 'guide' ? 'من جواب المساعد' : `من فصل «${seek.from}» في وثيقة مبادرتك`}</small>
                   {seek.found
-                    ? <b>اقرأ في هذا الباب قسم «{seek.look_for}»</b>
-                    : <b>الباب الذي يشرح هذا الفصل ليس في كتابك في مستواك الحالي. اسأل خبيرًا من صفحة مبادرتك.</b>}
+                    ? (seek.look_for ? <b>اقرأ في هذا الباب قسم «{seek.look_for}»</b> : <b>اقرأ هذا الباب</b>)
+                    : <b>{seek.via === 'guide' ? 'هذا الباب ليس في كتابك في مستواك الحالي.' : 'الباب الذي يشرح هذا الفصل ليس في كتابك في مستواك الحالي. اسأل خبيرًا من صفحة مبادرتك.'}</b>}
                 </div>
                 {onReturn && <button type="button" className="btn ghost sm" onClick={onReturn}>عد إلى «{seek.from}»</button>}
                 <button type="button" className="link small" aria-label="إخفاء" onClick={() => setSeek(null)}>×</button>

@@ -61,7 +61,7 @@ export const GD = {
   brief: (): Promise<string> => programBriefNow(),
   // بطاقات الإجابة المنشورة وجواب بطاقة من القسم الحي (المرحلة 3، guide-answers.ts)
   cards: (): Promise<any[]> => cardsNow(),
-  cardReply: (p: any, card: any): Promise<{ text: string; sources: string[] } | null> => cardReply(p, card),
+  cardReply: (p: any, card: any): Promise<{ text: string; sources: string[]; ref?: any } | null> => cardReply(p, card),
   // حكم تقييم الدقة (guide-eval.ts) باستيراد متأخر، فلا حلقة بين الملفين
   evalOk: async (): Promise<boolean> => (await (await import('./guide-eval.ts')).evalGateNow()).ok,
   key: async (): Promise<string> => {
@@ -299,7 +299,7 @@ export async function guideAsk(p: any, b: Body) {
     const m = chosen ? { kind: 'answer', card: chosen } : matchCard(text, cards);
     if (m?.kind === 'suggest') {
       console.log('guide ask', JSON.stringify({ verdict: 'suggest', source: 'local' }));
-      return { success: true, reply: { id: null, text: suggestText(m.card.title_ar), verdict: 'suggest', sources: [], source: 'local', suggest: { card_id: m.card.id, title: m.card.title_ar } }, left: left(await counts(p.id), s) };
+      return { success: true, reply: { id: null, text: suggestText(m.card.title_ar), verdict: 'suggest', sources: [], source: 'local', suggest: { card_id: m.card.id, title: m.card.title_ar }, model: modelOn(s) }, left: left(await counts(p.id), s) };
     }
     const a = m?.kind === 'answer' ? await GD.cardReply(p, m.card).catch(() => null) : null;
     if (a && m) {
@@ -309,7 +309,7 @@ export async function guideAsk(p: any, b: Body) {
         answerId = await save({ participant_id: p.id, role: 'assistant', body: a.text, context: where, chapter_id: chapterId, verdict: 'answered', source: 'local', answer_id: m.card.version_id, sources: a.sources });
       } catch (e) { if (missing(e)) throw new Fail(GATE_AR.policy, 409, 'not_migrated'); throw e; }
       console.log('guide ask', JSON.stringify({ verdict: 'answered', source: 'local', card: m.card.version_id }));
-      return { success: true, reply: { id: answerId, text: a.text, verdict: 'answered', sources: a.sources, source: 'local', card_id: m.card.id }, left: left(await counts(p.id), s) };
+      return { success: true, reply: { id: answerId, text: a.text, verdict: 'answered', sources: a.sources, source: 'local', card_id: m.card.id, ref: a.ref || null, model: modelOn(s) }, left: left(await counts(p.id), s) };
     }
   }
 

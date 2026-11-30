@@ -14,6 +14,7 @@ import PeerRequests from './PeerRequests.jsx';
 import AskExpert from './AskExpert.jsx';
 import { GUIDANCE_TEXT } from '../../../supabase/functions/leaders-api/guidance.js';
 import { daysGenAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { bookTarget, cardParts, GUIDE_REPLY_AR, notEnoughAction, OPEN_BOOK, replyKind } from '../guide-reply.js';
 
 const VERDICT_AR = { refused: 'خارج نطاق المساعد', unsure: 'لم يتأكد المساعد' };
 
@@ -24,6 +25,7 @@ export function GuideChat({ context = 'program', chapterId = null, onConfirm, in
   const [text, setText] = useState(initialText);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [helped, setHelped] = useState({});   // «هل أجاب هذا؟» لكل رد في هذه الجلسة، لا يُحفظ
   const hid = useId();
   const box = useRef(null);
   const load = () => call('guide.state').then(setD);
@@ -38,16 +40,31 @@ export function GuideChat({ context = 'program', chapterId = null, onConfirm, in
   }, [ready, autoFocus]);
   if (!d?.success || !d.gate?.ok) return null;
   const msgs = d.messages || [];
+  // سؤال إلى الخادم. extra: card_id لاختيار «هل تقصد» أو skip_bank لتجاوز البنك، وechoed: السؤال ظاهر من قبل فلا يُكرر.
+  // replace: رسالة «هل تقصد» يحل محلها ما يليها
+  const send = async (q, extra = {}, { echoed = false, replace = null } = {}) => {
+    if (!q || busy) return false;
+    setBusy(true); setErr('');
+    const r = await call('guide.ask', { text: q, context, chapter_id: chapterId, ...extra });
+    setBusy(false);
+    if (!r.success) { setErr(r.message); return false; }
+    const x = r.reply;
+    const reply = { id: x.id || `a${Date.now()}`, role: 'assistant', body: x.text, verdict: x.verdict, sources: x.sources, question: q, source: x.source, ref: x.ref || null, model: !!x.model, suggest: x.suggest || null };
+    setD((o) => ({ ...o, left: r.left, messages: [...o.messages.filter((m) => m.id !== replace), ...(echoed ? [] : [{ id: `q${Date.now()}`, role: 'user', body: q }]), reply] }));
+    return true;
+  };
   const ask = async (e) => {
     e.preventDefault();
-    const q = text.trim();
-    if (!q || busy) return;
-    setBusy(true); setErr('');
-    const r = await call('guide.ask', { text: q, context, chapter_id: chapterId });
-    setBusy(false);
-    if (!r.success) { setErr(r.message); return; }
-    setText('');
-    setD((x) => ({ ...x, left: r.left, messages: [...x.messages, { id: `q${Date.now()}`, role: 'user', body: q }, { id: r.reply.id || `a${Date.now()}`, role: 'assistant', body: r.reply.text, verdict: r.reply.verdict, sources: r.reply.sources, question: q }] }));
+    if (await send(text.trim())) setText('');
+  };
+  const openRef = (ev, ref) => {
+    window.dispatchEvent(new CustomEvent(OPEN_BOOK, { detail: bookTarget(ref) }));
+    ev.currentTarget.closest('dialog')?.close?.();
+  };
+  const consult = (m, i) => {
+    // يُسجَّل الضغط عددًا لمتابعة المستشار (G3)، ولا يُنقل شيء من المحادثة
+    if (Number.isInteger(m.id)) call('guide.confirm', { message_id: m.id });
+    onConfirm?.(questionOf(i));
   };
   const clear = async () => {
     if (!window.confirm(`تختفي محادثتك من صفحتك الآن. وتبقى نسخة منها لدى فريق المنصة لضمان الجودة، ثم تُحذف نهائيًا بعد ${daysGenAr(d.retention_days)} من كتابتها. متابعة؟`)) return;
@@ -69,14 +86,35 @@ export function GuideChat({ context = 'program', chapterId = null, onConfirm, in
           {msgs.map((m, i) => (
             <li key={m.id} className={`gd-msg ${m.role}`} data-verdict={m.verdict || undefined}>
               {m.role === 'assistant' && VERDICT_AR[m.verdict] && <span className="chip warn">{VERDICT_AR[m.verdict]}</span>}
-              <p>{m.body}</p>
-              {m.role === 'assistant' && m.sources?.length > 0 && <small className="muted">المصدر: {m.sources.map((t) => `«${t}»`).join('، ')}</small>}
-              {m.role === 'assistant' && m.verdict !== 'refused' && (
-                <button type="button" className="link small" onClick={() => {
-                  // يُسجَّل الضغط عددًا لمتابعة المستشار (G3)، ولا يُنقل شيء من المحادثة
-                  if (Number.isInteger(m.id)) call('guide.confirm', { message_id: m.id });
-                  onConfirm?.(questionOf(i));
-                }}>لم تقنعني، أريد التأكد</button>
+              {replyKind(m) === 'card' ? (() => {
+                const c = cardParts(m);
+                return (
+                  <>
+                    <p>{c.body}</p>
+                    <button type="button" className="link small" data-guide-source onClick={(ev) => openRef(ev, m.ref)}>{c.line}</button>
+                    {helped[m.id] ? (helped[m.id] === 'yes' && <small className="muted" data-guide-helped>{GUIDE_REPLY_AR.thanks}</small>) : (
+                      <div className="row" role="group" aria-label={GUIDE_REPLY_AR.helped} data-guide-helped>
+                        <span className="small muted">{GUIDE_REPLY_AR.helped}</span>
+                        <button type="button" className="btn ghost sm" onClick={() => setHelped((h) => ({ ...h, [m.id]: 'yes' }))}>{GUIDE_REPLY_AR.yes}</button>
+                        <button type="button" className="btn ghost sm" disabled={busy} onClick={() => {
+                          setHelped((h) => ({ ...h, [m.id]: 'no' }));
+                          if (notEnoughAction(m, d.left) === 'model') send(m.question || questionOf(i), { skip_bank: true }, { echoed: true });
+                          else consult(m, i);
+                        }}>{GUIDE_REPLY_AR.no}</button>
+                      </div>
+                    )}
+                  </>
+                );
+              })() : <p>{m.body}</p>}
+              {replyKind(m) === 'suggest' && (
+                <div className="row" role="group" aria-label={m.body} data-guide-suggest>
+                  <button type="button" className="btn gold sm" disabled={busy} onClick={() => send(m.question, { card_id: m.suggest.card_id }, { echoed: true, replace: m.id })}>{GUIDE_REPLY_AR.pick}</button>
+                  <button type="button" className="btn ghost sm" disabled={busy} onClick={() => send(m.question, { skip_bank: true }, { echoed: true, replace: m.id })}>{GUIDE_REPLY_AR.other}</button>
+                </div>
+              )}
+              {replyKind(m) === 'plain' && m.role === 'assistant' && m.sources?.length > 0 && <small className="muted">المصدر: {m.sources.map((t) => `«${t}»`).join('، ')}</small>}
+              {replyKind(m) === 'plain' && m.role === 'assistant' && m.verdict !== 'refused' && (
+                <button type="button" className="link small" onClick={() => consult(m, i)}>لم تقنعني، أريد التأكد</button>
               )}
             </li>
           ))}
