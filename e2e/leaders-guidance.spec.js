@@ -31,9 +31,13 @@ async function open(page, s) {
   await page.goto(APP);
 }
 
+// الأقسام الثانوية في «رحلتي» مطوية افتراضيًا (قرار المالك 2026-11-30): يفتح المشارك «التوجيه والإرشاد» من سطر طيها
+const unfold = (page) => page.locator('[data-fold="guidance"] > summary').click();
+
 test('من لم يبدأ: بطاقة «ابدأ بقراءة الباب الأول» والاستشارة متاحة، و«افتح كتابي» يفتح الكتاب', async ({ page }) => {
   const s = server({ ready: false, signals: [] });
   await open(page, s);
+  await unfold(page);
   const panel = page.getByRole('region', { name: 'التوجيه والإرشاد' });
   await expect(panel.getByRole('status')).toContainText('ابدأ بقراءة الباب الأول من كتابك');
   await expect(panel.getByRole('heading', { name: 'اطلب استشارة' })).toBeVisible();
@@ -44,6 +48,7 @@ test('من لم يبدأ: بطاقة «ابدأ بقراءة الباب الأو
 
 test('من بدأ: لا بطاقة «ابدأ»، والاستشارة وأسئلة الفريق في اللوحة نفسها', async ({ page }) => {
   await open(page, server({ ready: true, signals: ['quiz'] }));
+  await unfold(page);
   const panel = page.getByRole('region', { name: 'التوجيه والإرشاد' });
   await expect(panel.getByRole('heading', { name: 'اطلب استشارة' })).toBeVisible();
   await expect(panel.getByRole('region', { name: 'طلبات التوجيه' })).toBeVisible();
@@ -52,6 +57,7 @@ test('من بدأ: لا بطاقة «ابدأ»، والاستشارة وأسئ�
 
 test('زر «التوجيه والإرشاد» في الكتاب يفتح اللوحة الجانبية بسياق الباب، وEsc يغلقها', async ({ page }) => {
   await open(page, server({ ready: true, signals: ['reading'] }));
+  await unfold(page);
   await page.getByRole('region', { name: 'التوجيه والإرشاد' }).waitFor();
   await page.getByRole('button', { name: 'افتح كتابي' }).first().click();
   await page.getByRole('button', { name: 'التوجيه والإرشاد' }).click();
@@ -81,6 +87,7 @@ function chatServer({ ai = true, gateOk = true } = {}) {
 test('«اسأل المساعد»: سؤال وإجابة، و«أريد التأكد» يملأ طلب الاستشارة ولا يرسله، والحذف بيد المشارك', async ({ page }) => {
   const s = chatServer();
   await open(page, s);
+  await unfold(page);
   const chat = page.getByRole('region', { name: /اسأل المساعد/ });
   await expect(chat).toContainText('بقي لك 8 اليوم و30 هذا الشهر');
   await chat.getByLabel('سؤالك').fill('ما المعلم؟');
@@ -104,6 +111,7 @@ test('«اسأل المساعد»: سؤال وإجابة، و«أريد التأ
 test('المساعد مغلق (ai=false): لا يُطلب guide.state أصلًا، والاستشارة كما هي', async ({ page }) => {
   const s = chatServer({ ai: false });
   await open(page, s);
+  await unfold(page);
   await expect(page.getByRole('region', { name: 'التوجيه والإرشاد' }).getByRole('heading', { name: 'اطلب استشارة' })).toBeVisible();
   await expect(page.getByRole('region', { name: /اسأل المساعد/ })).toHaveCount(0);
   expect(s.calls.some((c) => c.action === 'guide.state')).toBe(false);
