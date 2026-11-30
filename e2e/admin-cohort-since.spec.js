@@ -41,7 +41,7 @@ const people = [
   P('p-reem', 'ريم الدوسري', journey({ at: 'training', training: [it('t1', 'submitted', { title_ar: 'ارفع واجب التدريب', waiting_at: '2026-11-19T13:00:00Z' }), ws(null)] }), { progress: 35 }),
   // لم تدخل منذ 12 نوفمبر: أتمت سبعة أيام بلا نشاط أمس
   P('p-huda', 'هدى المطيري', journey({ at: 'training', training: [it('t1', 'pending', { title_ar: 'ارفع واجب التدريب' }), ws(null)] }), { progress: 30, seen: '2026-11-12T10:00:00Z' }),
-  // انضم أمس وما زال عند ملفه
+  // انضم أمس وما زال عند ملفه: موعده من يوم انضمامه (personalCohort، تقييم سفراء C2)، فليس متأخرًا
   P('p-fahd', 'فهد القحطاني', journey({ at: 'profile' }), { status: 'registered', progress: 0, created_at: '2026-11-19T07:00:00Z', joined_at: '2026-11-19T07:00:00Z', seen: '2026-11-19T07:10:00Z' }),
   // في التطبيق منذ أسبوع، لا جديد عنده
   P('p-ali', 'علي الزهراني', journey({ at: 'apply', trainingAt: '2026-11-12T08:00:00Z' }), { progress: 70 }),
@@ -109,7 +109,7 @@ test('الشريط أعلى «المتابعة»: ما تغيّر منذ آخر 
   expect(order[0] < order[1] && order[1] < order[2]).toBe(true);
   await expect(lines(page)).toHaveText([
     'دخلوا مرحلة التطبيق في العمل: 1', 'أنجزوا نشاطًا: 3 أنشطة من عضوين', 'سلّموا ما ينتظر مراجعتك: 1', 'حضروا «ورشة اليوم الثاني»: 1 من 3',
-    'صاروا متأخرين: 4', 'انضموا للدفعة: 1', 'توقفوا 7 أيام: 1',
+    'صاروا متأخرين: 3', 'انضموا للدفعة: 1', 'توقفوا 7 أيام: 1',
   ]);
   await expect(strip(page)).toContainText('ما تغيّر منذ');
   await expect(rows(page)).toHaveCount(6);
@@ -149,8 +149,8 @@ test('«منذ»: آخر زيارة أو أمس أو 7 أيام بلا طلب ج
   await expect(lines(page).filter({ hasText: 'دخلوا مرحلة' })).toHaveText('دخلوا مرحلة التطبيق في العمل: 1');
   // أمس (من منتصف ليل أمس بالرياض): ما وقع قبله يسقط
   await opts.getByRole('button', { name: 'أمس' }).click();
-  // مهلة التدريب انقضت فجر 18 نوفمبر (قبل أمس): الثلاثة ليسوا جددًا منذ أمس، ومن انضم أمس والمهلة منقضية جديد
-  await expect(lines(page).filter({ hasText: 'صاروا متأخرين' })).toHaveText('صاروا متأخرين: 1');
+  // مهلة التدريب انقضت فجر 18 نوفمبر (قبل أمس): الثلاثة ليسوا جددًا منذ أمس، ومن انضم أمس موعده من يوم انضمامه فلا سطر
+  await expect(lines(page).filter({ hasText: 'صاروا متأخرين' })).toHaveCount(0);
   await expect(lines(page).filter({ hasText: 'حضروا' })).toHaveText('حضروا «ورشة اليوم الثاني»: 1 من 3');
   // السطر زر: Tab يصل إليه وEnter يصفّي
   await lines(page).first().focus();
@@ -262,7 +262,7 @@ test('«نظرة عامة»: تنبيه المتأخرين الجدد لكل د�
     await expect(page).toHaveURL(/#\/leaders\/programs\/c1\?view=follow&show=late$/);
     await expect(page.getByRole('tab', { name: 'المتابعة' })).toHaveAttribute('aria-selected', 'true');
     // عرض «متأخرون» مفعّل: المتأخرون وحدهم بتعريف الخريطة نفسه
-    await expect(rows(page)).toHaveCount(4);
+    await expect(rows(page)).toHaveCount(3);
     for (const r of await rows(page).all()) await expect(r).toContainText('متأخر');
     expect(calls.some((c) => c.action === 'admin.cohort-journey')).toBe(true);
   }

@@ -47,7 +47,7 @@ import { reviewerKind, reviewerState } from './model-review.js';
 import { visibilityOfCohort, visibilityOfParticipant } from './visibility.ts';
 import { examplesView, resolveVisibility } from './visibility.js';
 import { features } from './features.ts';
-import { stageWindows, trackWindows } from './stage-windows.js';
+import { stageWindows, personalCohort, trackWindows } from './stage-windows.js';
 import { finalBreakdown } from './final.js';
 import { canReplaceFile, fileAnswers, REPLACE_REFUSED_AR } from './upload-file.js';
 import { privateFile } from './guards.js';
@@ -659,10 +659,13 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
   // لحظة الفتح تُسجَّل مرة ومعها بريد واحد؛ المعاينة (دفعة بخطة لم تُحفظ، أو جلسات معدلة) لا تكتب
   if (signals && !cohort && !sessions) await recordServiceUnlocks(p, built, signals, def.program_id || null);
   // المسار المستمر (T1): نافذته من خطة الدفعة نفسها (trackWindows)، لشريط «يسير معك طوال الرحلة». برنامج بلا مسار لا يتغير
-  const tw = trackWindows(def.stages, def.cohort || {});
+  // الدفعة كما يعيشها هذا المشارك (personalCohort): من انضم بعد بدايتها تبدأ نوافذه ومعالمه من يوم انضمامه، فلا يرى نفسه متأخرًا
+  // في يومه الأول (تقييم سفراء C2). شروط الفتح الزمنية (cohortStart) تبقى على الدفعة لأنها مواعيد مشتركة
+  const myCohort = personalCohort(def.cohort || {}, p.joined_at || p.created_at || null);
+  const tw = trackWindows(def.stages, myCohort);
   // نافذة كل مرحلة للمشارك (جولة المشارك 2026-11-19، البند 10): من خطة الدفعة نفسها (stageWindows، أي cohortPlan) التي تقرؤها
   // خريطة الإدارة والمعالم، فلا تاريخ ثانٍ. الدفعة المفتوحة أو بلا بداية بلا نوافذ فلا يُعرض شيء. المسار المستمر نافذته في track
-  const sw: Record<string, any> = def.cohort?.starts_on && !def.cohort?.is_default ? (stageWindows(def.stages, def.cohort) as Record<string, any>) : {};
+  const sw: Record<string, any> = myCohort?.starts_on && !myCohort?.is_default ? (stageWindows(def.stages, myCohort) as Record<string, any>) : {};
   const journey = built.map((s: any) => (tw[s.key] ? { ...s, track: tw[s.key] } : sw[s.key] && s.lane !== 'service' ? { ...s, window: sw[s.key] } : s));
   // مراحل أوقفتها الإدارة لدفعته بعد أن عمل فيها (له صف محفوظ في بند منها): تُسمّى له بسطر، فلا تختفي بلا تفسير.
   // من لم يعمل فيها لا يراها أصلًا كما كان (R2b). ما أنجزه محفوظ ويعود إن أُعيد تشغيلها
@@ -674,7 +677,7 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
   const milestones = milestoneStatuses(def.milestones || [], {
     stagesDone: new Set(journey.filter((s: any) => s.status === 'done').map((s: any) => s.key)),
     records: Object.fromEntries((msRecs.data || []).map((r: any) => [r.milestone_id, r])),
-    cohort: def.cohort || {},
+    cohort: myCohort,
     // ما لم يُكتب له جدول يُؤرَّخ بنافذة مرحلته المحسوبة من بداية الدفعة (R0): المصدر نفسه الذي تعرضه الخريطة
     stages: def.stages,
     // البطاقة بانتظار المراجع: معلم الوثيقة ومرحلة البطاقة لا يُحسبان متأخرين (cardWaitStages)

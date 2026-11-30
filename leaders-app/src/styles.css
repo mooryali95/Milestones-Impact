@@ -825,7 +825,7 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 .mrubric li::before { content: ""; position: absolute; right: 0; top: 9px; width: 6px; height: 6px; background: var(--gold); transform: rotate(45deg); }
 .mrubric b { display: block; color: var(--fg); font-size: 14px; }
 .mg-status { background: var(--brand-cream-pale); }
-.wsheet { padding: 0; gap: 0; overflow: hidden; border: 1px solid rgba(var(--rgb-brand-gold), .25); background: var(--brand-paper); }
+.wsheet { padding: 0; gap: 0; overflow: hidden; overflow: clip; /* clip لا يصنع حاوية تمرير فيبقى شريط الحفظ ثابتًا (sticky) */ border: 1px solid rgba(var(--rgb-brand-gold), .25); background: var(--brand-paper); }
 .ws-head { display: grid; grid-template-columns: auto 1fr auto; gap: 18px; align-items: center; padding: 18px 22px; border-bottom: 2px solid var(--gold); background: linear-gradient(180deg, var(--brand-paper), var(--brand-cream-warm)); }
 .ws-head img { width: 92px; }
 .ws-head span { font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; color: var(--gold-text); letter-spacing: .08em; font-size: 14px; }
@@ -875,11 +875,29 @@ details.mf-guide:not([open]) { background: transparent; border-inline-start-colo
 .wsheet .mf > :not(label) { margin-inline-start: 40px; width: calc(100% - 40px); }
 .wsheet .input, .wsheet .mtable textarea { background: var(--brand-white); }
 .wsheet > .alert { margin: 14px 22px 0; }
-.ws-bar { position: sticky; bottom: 0; display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 14px 22px; background: rgba(var(--rgb-brand-paper), .96); backdrop-filter: blur(6px); border-top: 1px solid rgba(var(--rgb-brand-gold), .3); }
+.ws-bar { position: sticky; bottom: 0; display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 14px 22px max(14px, env(safe-area-inset-bottom)); background: rgba(var(--rgb-brand-paper), .96); backdrop-filter: blur(6px); border-top: 1px solid rgba(var(--rgb-brand-gold), .3); }
 .ws-prog { display: grid; gap: 4px; min-width: 220px; flex: 1; font-size: 14px; }
 .ws-prog b { color: var(--gold); font-size: 15px; }
 .ws-prog small { color: var(--muted); font-size: 14px; }
 .ws-bar .model-acts { gap: 8px; }
+/* سهولة النماذج 2: شريط الحفظ الثابت يحترم الحافة الآمنة، ولا يغطي الحقل المركَّز (ارتفاعه الفعلي --ws-bar-h من Models.jsx).
+   المقاسات من .alert و.ws-bar القائمة، بلا مقاس حرفي جديد (سقف color-tokens.test.js) */
+.ws-bar { z-index: 5; }
+html:has(.ws-bar) { scroll-padding-bottom: calc(var(--ws-bar-h, 120px) + 16px); }
+.ws-bar > * { min-width: 0; }
+.ws-undo-slot { flex-basis: 100%; }
+.ws-undo-slot:empty { display: none; }
+.ws-undo { display: flex; align-items: center; justify-content: space-between; background: var(--graphite); color: var(--mist); }
+.ws-undo .btn { color: var(--mist); border-color: rgba(var(--rgb-brand-paper), .5); min-height: 44px; }
+/* ملخص الأخطاء (GOV.UK): أعلى الورقة، يأخذ التركيز، وكل بند رابط إلى حقله */
+.err-summary { border: 3px solid var(--bad); background: var(--brand-white); color: var(--ink, inherit); }
+.err-summary:focus { outline: 3px solid var(--gold); outline-offset: 2px; }
+.err-summary h3 { margin-top: 0; color: var(--bad); }
+.err-summary ul { margin: 0; padding: 0; list-style-position: inside; }
+.err-summary a { color: var(--bad); font-weight: 600; text-decoration: underline; }
+.mf.err { border-inline-start: 4px solid var(--bad); }
+.wsheet .mf { scroll-margin-bottom: calc(var(--ws-bar-h, 120px) + 16px); }
+.mf-err { color: var(--bad); font-weight: 600; margin: 0; }
 @media (max-width: 760px) {
   .mstepper { grid-template-columns: 1fr 1fr; }
   .ws-head { grid-template-columns: 1fr; gap: 8px; }
@@ -1162,6 +1180,14 @@ details.mf-guide:not([open]) { background: transparent; border-inline-start-colo
   main.with-tabbar { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
   /* صينية لوحة المختبر الثابتة فوق شريط التنقل السفلي */
   .lb { --lb-sticky-bottom: calc(104px + env(safe-area-inset-bottom)); }
+  /* شريط الحفظ فوق شريط التنقل السفلي لا تحته، والتمرير يحسب الاثنين */
+  main.with-tabbar .ws-bar { bottom: var(--tabbar-h, calc(72px + env(safe-area-inset-bottom))); }
+  html:has(main.with-tabbar .ws-bar) { scroll-padding-bottom: calc(var(--ws-bar-h, 120px) + var(--tabbar-h, calc(72px + env(safe-area-inset-bottom))) + 16px); }
+  main.with-tabbar .wsheet .mf { scroll-margin-bottom: calc(var(--ws-bar-h, 120px) + var(--tabbar-h, 72px) + 16px); }
+  .ws-bar .ws-prog { min-width: 0; flex-basis: 100%; }
+  .ws-bar .ws-prog .bar { display: none; }
+  .ws-bar .model-acts { width: 100%; flex-wrap: nowrap; }
+  .ws-bar .model-acts .btn.gold { flex: 1; }
   .foot.with-tabbar { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   /* على الهاتف أعلى الشاشة تحت الترويسة: لا يحجب المحتوى ولا شريط التنقل السفلي */
   .toast { bottom: auto; top: calc(64px + env(safe-area-inset-top)); }

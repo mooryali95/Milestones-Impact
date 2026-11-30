@@ -328,11 +328,20 @@ function useReadingTracker(chapterId, canvasRef, shield, onVerdict) {
 }
 
 const READ_LABEL = { read: 'قراءة مكتملة', skimmed: 'تصفّح سريع، تمهّل ليُحتسب', partial: 'قراءة جارية', unread: 'لم تبدأ القراءة' };
+// كم بقي ليُحتسب الباب (تقييم سفراء R8 وT6 وU4): نصف الوقت المتوقع وقتًا نشطًا، وأغلب الباب أمام العين (readingVerdict).
+// الوقت يتراكم على أجزاء الباب، فالرجوع إلى فقرة سابقة يُحتسب ولا يبدأ العد من جديد
+export function readLeftAr(v) {
+  if (!v || v.state === 'read' || !v.expected) return '';
+  const left = Math.ceil(Math.max(0, v.expected * 0.5 - (v.seconds || 0)) / 60);
+  if (left > 0) return `بقي نحو ${countAr(left, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة')} من القراءة ليُحتسب الباب`;
+  return 'اكتمل الوقت، فمرّ على بقية الباب بتمهل ليُحتسب';
+}
 function ReadMeter({ v }) {
   if (!v) return null;
+  const left = readLeftAr(v);
   return (
-    <div className={`read-meter ${v.state}`}>
-      <span>{v.state === 'read' ? '✓ ' : ''}{READ_LABEL[v.state]}</span>
+    <div className={`read-meter ${v.state}`} role="status">
+      <span>{v.state === 'read' ? '✓ ' : ''}{READ_LABEL[v.state]}{left ? <small className="muted"> · {left}</small> : null}</span>
       {v.state !== 'read' && <i><b style={{ width: `${v.pct}%` }} /></i>}
     </div>
   );
@@ -453,7 +462,15 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
   // التمرير إلى رأس الباب بعد رسمه لا قبله: اللوحة تكبر عند الرسم (بعد تحميل الخطوط)، والتمرير قبله كان ينتهي
   // على الجوال عند اختبار الباب، لأن المتصفح يثبّت ما في الشاشة حين يكبر ما فوقه (scroll anchoring)
   const scrollFor = useRef(null);
-  useReadingTracker(tab === 'read' && data && data.chapter.id === current ? current : null, canvasRef, shield || loading, setReading);
+  // حين يصير الباب «مقروءًا» تتحدث القائمة الجانبية فورًا، فلا تقول «بقيت القراءة» والرأس يقول «قراءة مكتملة» (U1)
+  const readRef = useRef(null);
+  const onVerdict = useCallback((v) => {
+    setReading(v);
+    if (v?.state === 'read' && readRef.current !== 'read') loadTocRef.current?.(false);
+    readRef.current = v?.state || null;
+  }, []);
+  const loadTocRef = useRef(null);
+  useReadingTracker(tab === 'read' && data && data.chapter.id === current ? current : null, canvasRef, shield || loading, onVerdict);
 
   const loadToc = useCallback(async (first) => {
     const r = await call('handbook.toc');
@@ -468,6 +485,7 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
       setCurrent(resume ? resume.id : r.chapters.some(complete) ? (r.chapters.find((c) => !complete(c)) || r.chapters[0]).id : COVER);
     }
   }, [target]);
+  loadTocRef.current = loadToc;
   const retry = () => { setError(''); loadToc(true); };
   useEffect(() => { loadToc(true); }, [loadToc]);
   // فتح باب أضافه مسار جديد يعلّمه مرئيًا على القاعدة (track-history.ts)، فلا يبقى الوسم بعد قراءته
@@ -486,6 +504,7 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
       scrollFor.current = r.chapter.id;
       setData(r);
       setReading(r.reading || null);
+      readRef.current = r.reading?.state || null;
       lastRead.set({ id: current, title: r.chapter.title });
     })();
   }, [current, tab, attempt]);

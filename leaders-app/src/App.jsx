@@ -508,6 +508,18 @@ function Participant() {
     window.scrollTo({ top: 0 });
     requestAnimationFrame(() => document.getElementById('main')?.focus({ preventScroll: true }));
   }, []);
+  // العودة إلى «رحلتي» من قسم آخر (تقييم سفراء R4 وU2): الحالة والنقاط تُجلب من الخادم في الخلفية، فلا يبقى عداد القراءة
+  // أو حالة البطاقة أو الرصيد على ما كان قبل الإجراء حتى إعادة تحميل الصفحة. الشاشة تبقى معروضة، والفشل يُبقي ما كان
+  const prevView = useRef(view);
+  useEffect(() => {
+    const was = prevView.current;
+    prevView.current = view;
+    if (view !== 'home' || was === 'home' || !me?.participant) return;
+    let live = true;
+    call('me').then((r) => { if (live && r?.success) accept(r); }).catch(() => {});
+    if (hasLab) loadLab().catch(() => {});
+    return () => { live = false; };
+  }, [view]);
   const openLab = (id = null) => { setLabOpen(id); go('lab', false, { reloadable: id == null }); };
   // إحالة من فصل في وثيقة المبادرة إلى بابه في الكتاب، والعودة إلى الفصل نفسه (anatomy.json)
   const [bookTarget, setBookTarget] = useState(null);

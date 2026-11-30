@@ -72,7 +72,7 @@ describe('R0: المعلم يُؤرَّخ بنافذة مرحلته حين يغ�
   });
   // نافذة «الجدول» أُزيلت في R2a (القرار 23): الموعد المحسوب بعلامته يُعرض في تبويب «الرحلة» (cohort-journey.js)
   it('رحلة المشارك تمرر مراحل تعريف الدفعة، وتبويب الرحلة يعرض المحسوب بعلامته', () => {
-    expect(read('supabase/functions/leaders-api/participant.ts')).toMatch(/cohort: def\.cohort \|\| \{\},\n.*\n\s+stages: def\.stages,/);
+    expect(read('supabase/functions/leaders-api/participant.ts')).toMatch(/cohort: myCohort,\n.*\n\s+stages: def\.stages,/);
     expect(read('admin-app/src/cohort-journey.js')).toContain('محسوب من مدد المراحل');
   });
 });
