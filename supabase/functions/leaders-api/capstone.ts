@@ -179,13 +179,8 @@ export async function get(p: any) {
   const gateIn = gateOf(d, status, card, true);
   const gate = canSubmit(gateIn, d.cfg);
   const pf = await projectFinalOf(p, status);
-  // حالة المراجع من advisorOf نفسه (assigned أو fallback أو none)، وتعذّرها null فلا يُقال «بلا مراجع» بتخمين
-  const { advisorOf } = await import('./advisor.ts');
-  const { reviewerState } = await import('./model-review.js');
-  const reviewer = { state: reviewerState(await advisorOf(p).catch(() => undefined)) };
   return {
     success: true,
-    reviewer,
     tasks: submitTasks(gateIn, d.cfg),
     // وزن الوثيقة في النتيجة من إعداد التقييم النهائي لبرنامج المشارك نفسه (final.js)، لا رقم ثانٍ في الواجهة
     project_weight: pf.weight,
@@ -247,8 +242,9 @@ export async function submit(p: any) {
   await audit('participant', p.email, 'capstone.submit', 'capstones', p.id, null, { readiness: d.readiness, initiative: d.initiative });
   // تأكيد للمشارك وإشعار لمراجعه (م2): بعد الحفظ والتسجيل، وتعذّر البريد لا يُفشل التقديم
   const mail = await submitMails(p, d.initiative, (d.capstone?.revisions || 0) > 0 || status === 'returned').catch((e) => { console.error('capstone submit mail:', e); return { reviewer_notified: false }; });
-  // notified.reviewer: هل وصل إشعار التقديم إلى مراجع (مستشار أو فريق البرنامج)، فلا تعد الواجهة ببريد لم يُرسل
-  return { ...(await get(p)), notified: { reviewer: !!mail?.reviewer_notified } };
+  // غياب المراجع لا يُقال للمشارك أبدًا (قرار المالك 2026-11-30): ينبَّه به الإدارة والمشرف العام وحدهما (submitMails)
+  void mail;
+  return await get(p);
 }
 
 // بريد التقديم: قوالب البريد القائمة ومسار sendMail نفسه (الطابور وتفضيلات المستلم). لا يذكر سياسة الخصوصية ولا أرقام نسخ

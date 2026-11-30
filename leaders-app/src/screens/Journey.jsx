@@ -405,12 +405,12 @@ const lines = (t) => (t || '').split('\n').map((x) => x.trim()).filter(Boolean);
 
 // level: مستوى عنوان المرحلة في المخطط، h5 داخل كتلة «تسير معًا» فتكون مراحلها تحت عنوانها لا أخواته (R3b)
 // journey: الرحلة كلها، لسطر «لماذا هي متوقفة» (holdLine يسمّي ما تنتظره). narrow وstore: طيّ «عن هذه المرحلة» على الهاتف وتذكّره
-function Stage({ stage, n, expanded, onToggle, level = 4, journey = [], narrow = false, store = null, demo = false, reviewer = null, ...rest }) {
+function Stage({ stage, n, expanded, onToggle, level = 4, journey = [], narrow = false, store = null, demo = false, ...rest }) {
   const H = level === 5 ? 'h5' : 'h4';
   const locked = stage.status === 'locked';
   // تواريخ المرحلة من نافذتها في خطة الدفعة، وسبب توقفها من حالتها الفعلية (journey-copy.js). بلا نافذة لا يُعرض تاريخ
   const dates = stageDates(stage);
-  const hold = holdLine(stage, journey, new Date(), reviewer);
+  const hold = holdLine(stage, journey, new Date());
   const [about, setAbout] = useState(() => store?.get(`about:${stage.key}`) ?? false);
   const mode = MODES[stage.mode];
   // المتخطاة في الحساب التجريبي بوسمها الصريح (لا «مكتملة» ولا «أُعفيت»): تخطٍّ للعرض بلا دليل إنجاز
@@ -1240,7 +1240,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           {services.length > 0 && (
             <Services list={services} onRead={approved ? onHandbook : null} onAsk={(k) => { if (!expanded.has(k)) toggle(k); requestAnimationFrame(() => document.querySelector(`[data-service="${k}"] .timeline`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }}>
               {(s) => (
-                <Stage key={s.key} stage={s} n="+" level={4} expanded={expanded.has(s.key)} onToggle={() => toggle(s.key)} journey={journey} narrow={narrow} store={store} demo={!!participant.is_demo} reviewer={me.reviewer?.state || null}
+                <Stage key={s.key} stage={s} n="+" level={4} expanded={expanded.has(s.key)} onToggle={() => toggle(s.key)} journey={journey} narrow={narrow} store={store} demo={!!participant.is_demo}
                   onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={approved ? onHandbook : null} onImpact={onImpact} onCapstone={approved ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
               )}
             </Services>
@@ -1280,7 +1280,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
                   const card = (s, inGroup = false) => {
                     order += 1;
                     return (
-                      <Stage key={s.key} stage={s} n={order} level={inGroup ? 5 : 4} expanded={expanded.has(s.key)} onToggle={() => toggle(s.key)} journey={journey} narrow={narrow} store={store} demo={!!participant.is_demo} reviewer={me.reviewer?.state || null}
+                      <Stage key={s.key} stage={s} n={order} level={inGroup ? 5 : 4} expanded={expanded.has(s.key)} onToggle={() => toggle(s.key)} journey={journey} narrow={narrow} store={store} demo={!!participant.is_demo}
                         onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={approved ? onHandbook : null} onImpact={onImpact} onCapstone={approved ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
                     );
                   };
