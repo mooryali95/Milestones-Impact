@@ -418,6 +418,13 @@ export async function opsHealth(a: Admin) {
     db.from('ops_status').select('ok_at, error_at, error').eq('channel', 'slack').maybeSingle(),
   ]);
   const at = oldest.error ? null : (oldest.data as any)?.[0]?.created_at;
+  // تغطية المحكّمين: حال المشرف الافتراضي، ومن لا يصل أحدًا. null عند التعذّر (لا صفر)
+  const coverage = await (async () => {
+    const { fallbackState } = await import('./fallback-advisor.ts');
+    const { fallbackCoverage } = await import('./advisor.ts');
+    const [st, cov] = await Promise.all([fallbackState().catch(() => null), fallbackCoverage().catch(() => null)]);
+    return { fallback: st?.state ?? null, fallback_name: st?.expert?.full_name ?? null, covered: cov ? cov.covered.length : null, nobody: cov ? cov.nobody.length : null };
+  })();
   const slackMissing = SLACK_SECRETS.filter((k) => !Deno.env.get(k));
   const row: any = slackRow.error ? null : slackRow.data;
   return {
@@ -431,6 +438,7 @@ export async function opsHealth(a: Admin) {
     },
     slack: { configured: !slackMissing.length, missing: slackMissing, readable: !slackRow.error, ok_at: row?.ok_at ?? null, error_at: row?.error_at ?? null, error: row?.error ?? null },
     alerts: { email: !!CONFIG.alertEmail, webhook: !!Deno.env.get('LEADERS_ALERT_WEBHOOK'), slack: !slackMissing.length },
+    coverage,
   };
 }
 

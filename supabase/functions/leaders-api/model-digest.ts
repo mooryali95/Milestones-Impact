@@ -10,7 +10,9 @@ import { actionDeadline, audit, CONFIG, db, Fail, sendMail } from './core.ts';
 import { bdi, mailButton, mailNote, mailRows, mailShell, mailText } from '../_shared/mail.ts';
 import { riyadhDay } from '../_shared/slack.ts';
 import { SITES } from '../_shared/sites.js';
-import { advisorOf, advisorsOf } from './advisor.ts';
+import { advisorOf, advisorsOf, fallbackCoverage } from './advisor.ts';
+import { fallbackExpert } from './fallback-advisor.ts';
+import { fallbackDigestLine, peopleCount } from './logic.js';
 import { listed } from './counting.ts';
 import { firstName } from './hall.js';
 import { REVIEWER_AR } from './labels.js';
@@ -87,6 +89,8 @@ export async function notifyGate(p: any, title: string, modelId: string) {
   // تعذّر معرفة المستشار لا يحوّل البطاقة إلى الفريق بتخمين: تبقى ظاهرة في قوائم المراجعة
   let adv: any = null;
   try { adv = await advisorOf(p); } catch (e) { if (e instanceof Fail) return { sent: false, to: null }; throw e; }
+  // المشرف الافتراضي يصله الملخص اليومي وحده (قرار المالك 2026-11-30): البطاقة تُعدّ في ملخصه (fallbackDigest) لا ببريد فوري
+  if (adv?.via === 'fallback') return { sent: false, to: 'fallback', digest: true };
   const team = !adv;
   const to = team ? CONFIG.alertEmail : adv.email;
   if (!to) return { sent: false, to: null };
@@ -96,4 +100,44 @@ export async function notifyGate(p: any, title: string, modelId: string) {
     { family: team ? 'admin' : 'journey', preheader: 'بطاقة مبادرة بانتظار اعتمادك' });
   const sent = await sendMail(to, `بطاقة مبادرة بانتظار اعتمادك: ${title}`, html, [], { category: team ? 'ops' : 'expert_work', ...(team ? {} : { recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: `model:${p.id}:${modelId}` }) }).then(() => true, () => false);
   return { sent, to: team ? 'team' : 'advisor' };
+}
+
+// ── الملخص اليومي للمشرف الافتراضي (الميزة 2): «N مشاركًا في M دفعات تحت إشرافك»، وكم بطاقة مبادرة تنتظر اعتماده ──
+// من المهمة الساعية نفسها بعد MODEL_DIGEST_HOUR، مرة في يوم الرياض (سطر system.fallback-digest بالتاريخ). من تغطيهم
+// من advisorsOf نفسه (fallbackCoverage)، فلا قائمة ثانية. لا أحد تحت إشرافه: لا بريد
+export const FALLBACK_DIGEST_ACTION = 'system.fallback-digest';
+let fbDoneDay = '';
+export const resetFallbackDigest = () => { fbDoneDay = ''; };
+
+export function fallbackDigestMail(name: string, n: number, m: number, cards: number) {
+  return mailShell(`أهلًا ${firstName(name || '')}`,
+    mailText(bdi(fallbackDigestLine(n, m)) + '، بصفتك المشرف الافتراضي لمن لا محكّم له. تراجع أعمالهم وتعتمدها كما يفعل المحكّم، حتى يُعيَّن لهم محكّم.')
+    + (cards ? mailRows([['بطاقات مبادرة بانتظار اعتمادك', String(cards)]]) : '')
+    + mailButton(reviewLink('advisor'), 'افتح قائمة «للقراءة»'),
+    { family: 'journey', preheader: fallbackDigestLine(n, m), footnote: 'يصلك هذا مرة في اليوم بصفتك المشرف الافتراضي في البرنامج.' });
+}
+
+export async function fallbackDigest(now = Date.now()): Promise<ModelDigestResult> {
+  const day = riyadhDay(now);
+  if (fbDoneDay === day || riyadhHour(now) < MODEL_DIGEST_HOUR) return { due: false };
+  const last = await db.from('audit_log').select('entity_id').eq('action', FALLBACK_DIGEST_ACTION).eq('entity_id', day).limit(1);
+  if (last.error) return { due: true, error: `marker: ${last.error.message || last.error}` };
+  if (last.data?.length) { fbDoneDay = day; return { due: false }; }
+  const fb = await fallbackExpert();
+  const cov = await fallbackCoverage();
+  const n = cov.covered.length, m = cov.byCohort.size;
+  let sent = 0, cards = 0;
+  if (fb?.email && n) {
+    const { isGateModel } = await import('./model-review.js');
+    const { data } = await db.from('model_submissions').select('participant_id, learning_models(key)').in('participant_id', cov.covered.slice(0, 1000)).eq('status', 'submitted');
+    cards = ((data || []) as any[]).filter((r) => isGateModel(r.learning_models?.key)).length;
+    const ok = await sendMail(fb.email, `تحت إشرافك: ${peopleCount(n)}`, fallbackDigestMail(fb.full_name, n, m, cards), [], { category: 'expert_digest', kind: 'notify', ref: `fallback-digest:${day}`, recipient: { kind: 'expert', id: fb.id } })
+      .then(() => true, (e) => { console.error('fallback digest mail:', e); return false; });
+    if (!ok) return { due: true, sent: 0, error: 'mail' };
+    sent = 1;
+  }
+  fbDoneDay = day;
+  await audit('system', 'fallback-digest', FALLBACK_DIGEST_ACTION, 'app_settings', day, null, { sent, participants: n, cohorts: m, cards, nobody: cov.nobody.length })
+    .catch((e) => console.error('fallback digest marker:', e));
+  return { due: true, sent };
 }

@@ -1620,7 +1620,7 @@ export function activityFor(req, ev, now = Date.now()) {
     if (ev.curriculumLocked) return { type: 'curriculum', done: false, locked: true, count: 0, total: 0, items: [] };
     return curriculumStatus(c, ev.content || [], ev.levels || {}, ev.contentProgress || {});
   }
-  if (req.kind === 'model') return ev.modelsLocked ? { type: 'model', done: false, locked: true, model_key: c.model_key || null } : modelStatus(c, ev.models || {});
+  if (req.kind === 'model') return ev.modelsLocked ? { type: 'model', done: false, locked: true, model_key: c.model_key || null } : modelStatus(c, ev.models || {}, ev.cardGate || 'provisional');
   if (req.kind === 'lab') return labStatus(c, ev.labs === null ? null : ev.labs || {});
   if (req.kind === 'capstone') {
     // فصول بعينها من وثيقة المبادرة (خطة التطبيق مثلًا): يكتمل حين تُحفظ كلها، لا باعتماد الوثيقة
@@ -1643,20 +1643,37 @@ export function capstoneSectionsStatus(keys, models) {
 // فصول وثيقة المبادرة التي يكفيها التسليم (قرار المالك 2026-11-23: «بوابتان، والباقي ملاحظات»).
 // نسخ الرحلة المحفوظة مجمدة بقيد في القاعدة (program_version_frozen) فلا يعدّلها ترحيل، والدفعات مثبتة عليها؛
 // فالقرار يسري هنا عند الحساب على كل نسخة: هذه الفصول تكتمل بالتسليم ولو حفظت النسخة «يحتاج اعتمادًا».
-// بطاقة المبادرة (initiative-charter) ليست منها: تبقى بوابة اعتماد
+// بطاقة المبادرة (initiative-charter) ليست منها: يحسمها إعداد الدفعة (CARD_GATES) وحده
 export const SUBMIT_ONLY_MODELS = Object.freeze(['milestone-register', 'benefits-register', 'stage-gate', 'stakeholder-map', 'development-plan']);
-const acceptOf = (c) => (SUBMIT_ONLY_MODELS.includes(c.model_key) ? 'submitted' : c.accept === 'submitted' ? 'submitted' : 'reviewed');
+// بوابة البطاقة في الرحلة (قرار المالك 2026-11-30: «تنطلق، مع إعداد لكل دفعة»): cohorts.card_gate
+// provisional (الأصل): الرحلة تمضي بعد تسليم البطاقة والمستشار يراجعها خلال يومي عمل. approval: الرحلة تنتظر اعتمادها.
+// يُحسم هنا وحده (acceptOf) ويُلغي config.accept للبطاقة في كل نسخة. واعتماد البطاقة شرط لتسليم الوثيقة في الحالين (cardGate في capstone.js)
+export const CHARTER_MODEL_KEY = 'initiative-charter';
+export const CARD_GATES = Object.freeze(['provisional', 'approval']);
+export const CARD_GATE_AR = Object.freeze({ provisional: 'تنطلق الرحلة بعد تسليم البطاقة', approval: 'تنتظر الرحلة اعتماد البطاقة' });
+/** @param {any} cohort */
+export const cardGateOf = (cohort) => (cohort?.card_gate === 'approval' && !cohort?.is_default ? 'approval' : 'provisional');
+export function cleanCardGate(v) {
+  if (v == null || v === '') return 'provisional';
+  const s = String(v).trim();
+  if (!CARD_GATES.includes(s)) throw new Error('إعداد بطاقة المبادرة غير معروف');
+  return s;
+}
+export const acceptOf = (c, gate = 'provisional') => (c.model_key === CHARTER_MODEL_KEY ? (gate === 'approval' ? 'reviewed' : 'submitted')
+  : SUBMIT_ONLY_MODELS.includes(c.model_key) ? 'submitted' : c.accept === 'submitted' ? 'submitted' : 'reviewed');
 
-export function modelStatus(c, models) {
+export function modelStatus(c, models, gate = 'provisional') {
   if (!(c.model_key in models)) return { type: 'model', done: true, na: true, model_key: c.model_key || null };
   const s = models[c.model_key] || null;
   const st = s?.status || null;
   // «يحتاج تعديلًا» (returned) لا يحبس الرحلة حين يكتمل المتطلب بالتسليم (قرار المالك 2026-11-23): أُعيد ليتحسن، لا ليعود ناقصًا.
   // والبوابة (accept: reviewed، بطاقة المبادرة) لا تكتمل إلا بالاعتماد كما كانت
-  const accept = acceptOf(c);
-  // H9: المعاد بتعليق الاحتساب (returnSuspended) لا يكمل المتطلب حتى يعيد المشارك تسليمه
-  const done = accept === 'submitted' ? st === 'submitted' || st === 'reviewed' || (st === 'returned' && !returnSuspended(s)) : st === 'reviewed';
-  return { type: 'model', done, model_key: c.model_key || null, model_id: s?.model_id || null, title: s?.title || null, status: st, accept };
+  const accept = acceptOf(c, gate);
+  // H9: المعاد بتعليق الاحتساب (returnSuspended) لا يكمل المتطلب حتى يعيد المشارك تسليمه. والبطاقة لا يسري عليها أبدًا:
+  // من انطلق بعد تسليمها لا تُقفل رحلته بإعادتها، وإنما يُطلب منه «راجع بطاقتك»
+  const charter = c.model_key === CHARTER_MODEL_KEY;
+  const done = accept === 'submitted' ? st === 'submitted' || st === 'reviewed' || (st === 'returned' && (charter || !returnSuspended(s))) : st === 'reviewed';
+  return { type: 'model', done, model_key: c.model_key || null, model_id: s?.model_id || null, title: s?.title || null, status: st, accept, ...(charter ? { submitted_at: s?.submitted_at || null, reviewed_at: s?.reviewed_at || null } : {}) };
 }
 
 // إعداد النشاط كما يحفظه المستشار: حقول معروفة بقيم مضبوطة فقط.
@@ -1921,7 +1938,8 @@ const byParticipant = (enrollments) => {
   for (const e of enrollments || []) { if (!m.has(e.participant_id)) m.set(e.participant_id, []); m.get(e.participant_id).push(e); }
   return m;
 };
-const peopleCount = (n) => countAr(n, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا');
+/** عدد المشاركين بالعربية: مشارك واحد، مشاركان، 3 مشاركين، 11 مشاركًا @param {number} n */
+export const peopleCount = (n) => countAr(n, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا');
 // أثر الحفظ على من لهم تقدم: pickCohort بالدفعات قبل الحفظ وبعده لكل مشارك.
 // moved: من تتغير دفعته إلى دفعة على برنامج آخر (أو بلا دفعة)، دخولًا إلى الدفعة أو خروجًا منها أو من الدفعة المفتوحة.
 // stay: من يبقى في الدفعة نفسها ويتغير برنامجها. الملحق يدويًا يبقى في دفعته فلا يُعد إلا إن تغير برنامجها
@@ -2951,12 +2969,34 @@ export function teamFirst(ranked, teamIds) {
 }
 // المستشار الفعلي للمشارك: الأخص يغلب. خبير مجموعته إن عُيّن وكان معتمدًا، وإلا مستشار دفعته الأساسي.
 // محاسب واحد لكل مشارك: من له خبير مجموعة لا يصل عمله مستشار الدفعة. القاعة تبقى لمستشار الدفعة لأنها للدفعة كلها.
-/** @param {{ group?: string | null, cohort?: string | null }} ids @param {Iterable<string>} approved معرّفات الخبراء المعتمدين (نشط أو موقوف مؤقتًا) */
-export function effectiveAdvisorId(ids, approved) {
+// المستوى الثالث (الميزة 2، الخيار ج، باعتماد المالك 2026-11-30): المشرف الافتراضي (app_settings.fallback_advisor) لمن لا
+// خبير مجموعة ولا مستشار دفعة معتمد له. لا يُنسخ على أي صف: يُحسم وقت القراءة، ويختفي فور تعيين محكّم حقيقي.
+// التعذّر المؤقت لا يصل هنا: من تعذّر تحديد مجموعته يبقى «مجهولًا» عند المستدعي ولا يُحال إلى الاحتياطي
+/** @param {{ group?: string | null, cohort?: string | null }} ids @param {Iterable<string>} approved معرّفات الخبراء المعتمدين (نشط أو موقوف مؤقتًا)
+ *  @param {string | null} [fallback] معرّف المشرف الافتراضي، ويُعتمد فقط إن كان بين المعتمدين */
+export function effectiveAdvisorId(ids, approved, fallback = null) {
+  return advisorSource(ids, approved, fallback).id;
+}
+/** مصدر المستشار الفعلي: group | cohort | fallback | null، ومعرّفه
+ *  @param {{ group?: string | null, cohort?: string | null }} ids @param {Iterable<string>} approved @param {string | null} [fallback]
+ *  @returns {{ id: string | null, via: 'group' | 'cohort' | 'fallback' | null }} */
+export function advisorSource(ids, approved, fallback = null) {
   const ok = new Set(approved || []);
-  if (ids?.group && ok.has(ids.group)) return ids.group;
-  if (ids?.cohort && ok.has(ids.cohort)) return ids.cohort;
-  return null;
+  if (ids?.group && ok.has(ids.group)) return { id: ids.group, via: 'group' };
+  if (ids?.cohort && ok.has(ids.cohort)) return { id: ids.cohort, via: 'cohort' };
+  if (fallback && ok.has(fallback)) return { id: fallback, via: 'fallback' };
+  return { id: null, via: null };
+}
+// سطر الملخص اليومي للمشرف الافتراضي (قرار المالك: الملخص اليومي وحده، لا بريد لكل مشارك)
+/** @param {number} n المشاركون @param {number} m الدفعات */
+export function fallbackDigestLine(n, m) {
+  return `${peopleCount(n)} في ${countAr(m, 'دفعة واحدة', 'دفعتين', 'دفعات', 'دفعة')} تحت إشرافك`;
+}
+// تحذير إزالة آخر محكّم: كم ينتقل إلى المشرف الافتراضي (أو إلى لا أحد إن لم يُضبط)
+/** @param {number} n @param {boolean} hasFallback */
+export function lastAdvisorWarning(n, hasFallback) {
+  if (!n) return '';
+  return hasFallback ? `سينتقل ${peopleCount(n)} إلى المشرف الافتراضي` : `سيبقى ${peopleCount(n)} بلا أحد: المشرف الافتراضي غير مضبوط`;
 }
 // مشاركو خبير بصفته مستشارًا: مشاركو دفعاته ممن ليس لهم خبير مجموعة معتمد غيره، ومعهم أعضاء المجموعات التي هو خبيرها.
 /** @param {string} expertId @param {string[]} cohortParticipantIds مشاركو الدفعات التي هو مستشارها الأساسي
@@ -3050,15 +3090,21 @@ export function teamRows(cohort, team, groups) {
 }
 // مؤشرات تغطية الفريق للدفعة: من بلا مستشار فعلي (effectiveAdvisorId نفسه الذي يقرر الصلاحية)، والمجموعات بلا خبير معتمد،
 // ومن بلا مجموعة. للعرض في الدفعة وصفحة الجهة، لا تمنع شيئًا
+// without_advisor: بلا محكّم حقيقي. وينقسم (الميزة 2): fallback_covered «مغطى بالمشرف الافتراضي»، وuncovered «بلا أحد» (يجب أن يبقى صفرًا)
 /** @param {{ advisor_expert_id?: string | null } | null} cohort @param {{ id: string, group_id?: string | null }[]} members
- *  @param {{ id: string, advisor_expert_id?: string | null }[]} groups @param {Iterable<string>} approved */
-export function teamCoverage(cohort, members, groups, approved) {
+ *  @param {{ id: string, advisor_expert_id?: string | null }[]} groups @param {Iterable<string>} approved @param {string | null} [fallback] */
+export function teamCoverage(cohort, members, groups, approved, fallback) {
   const ok = new Set(approved || []);
   const gAdv = new Map((groups || []).map((g) => [g.id, g.advisor_expert_id || null]));
   const ms = members || [];
+  const real = (m) => effectiveAdvisorId({ group: gAdv.get(m.group_id) || null, cohort: cohort?.advisor_expert_id || null }, ok);
+  const without = ms.filter((m) => !real(m)).length;
+  const fbOk = !!(fallback && ok.has(fallback));
   return {
     members: ms.length,
-    without_advisor: ms.filter((m) => !effectiveAdvisorId({ group: gAdv.get(m.group_id) || null, cohort: cohort?.advisor_expert_id || null }, ok)).length,
+    without_advisor: without,
+    // الحقلان حين يمرّر المستدعي المشرف الافتراضي (ولو null: غير مضبوط)، والنداء الأقدم بلا المعامل يبقى بشكله
+    ...(fallback !== undefined ? { fallback_covered: fbOk ? without : 0, uncovered: fbOk ? 0 : without } : {}),
     groups: (groups || []).length,
     groups_without_expert: (groups || []).filter((g) => !(g.advisor_expert_id && ok.has(g.advisor_expert_id))).length,
     ungrouped: ms.filter((m) => !m.group_id).length,
@@ -3106,16 +3152,18 @@ export function assignmentScopeAr(a) {
   if (a?.groups?.length) parts.push(`خبير ${a.groups.map((g) => g.name).join('، ')}`);
   // التكليف الفردي (R5): طلب خدمة مقبول في دفعة لست في فريقها، كالموجّه في الدفعة المفتوحة
   for (const r of a?.individual || []) parts.push(r.role_ar || r.role);
+  if (a?.fallback) parts.push('المشرف الافتراضي لمن لا محكّم له');
   return parts.length ? parts.join(' · ') : 'عضو فريق الدفعة';
 }
 // كم مشاركًا يخدم كل خبير في الدفعة بصفته مستشارهم الفعلي (effectiveAdvisorId): مستشار الدفعة لمن ليس لمجموعته خبير، وخبير المجموعة لأعضائها
-/** @returns {Record<string, number>} */
-export function servedBy(cohort, members, groups, approved) {
+/** @param {any} cohort @param {any[]} members @param {any[]} groups @param {Iterable<string>} approved @param {string | null} [fallback]
+ *  @returns {Record<string, number>} */
+export function servedBy(cohort, members, groups, approved, fallback = null) {
   const ok = new Set(approved || []);
   const gAdv = new Map((groups || []).map((g) => [g.id, g.advisor_expert_id || null]));
   const out = {};
   for (const m of members || []) {
-    const id = effectiveAdvisorId({ group: gAdv.get(m.group_id) || null, cohort: cohort?.advisor_expert_id || null }, ok);
+    const id = effectiveAdvisorId({ group: gAdv.get(m.group_id) || null, cohort: cohort?.advisor_expert_id || null }, ok, fallback);
     if (id) out[id] = (out[id] || 0) + 1;
   }
   return out;
@@ -3126,7 +3174,9 @@ export function servedBy(cohort, members, groups, approved) {
 // المصدر الرابع (R5): طلبات الخدمة المقبولة له (expert_requests)، كل منها بدفعة مشاركه (pickCohort). كانت «تكليفاتي» تقرأ
 // المصادر الثلاثة وحدها، فيغيب الموجّه المسند فرديًا في دفعة لم يُضَف إلى فريقها. individual: دور لكل سطر بعدد من يخدمهم به
 /** @param {{ cohort_id: string | null, role: string, role_ar?: string, participant_id?: string }[]} [requests] */
-export function expertAssignments(expertId, cohorts, team, groups, requests = []) {
+// fallback: عدد من يغطيهم المشرف الافتراضي في كل دفعة (Map معرّف الدفعة ← العدد)، فيظهر سطرها بصفته «مشرفًا افتراضيًا»
+/** @param {string} expertId @param {any[]} cohorts @param {any[]} team @param {any[]} groups @param {any[]} [requests] @param {Map<string, number> | null} [fallback] */
+export function expertAssignments(expertId, cohorts, team, groups, requests = [], fallback = null) {
   const out = new Map();
   const byId = new Map((cohorts || []).map((c) => [c.id, c]));
   const of = (c) => {
@@ -3142,6 +3192,7 @@ export function expertAssignments(expertId, cohorts, team, groups, requests = []
     const hit = row.individual.find((x) => x.role === r.role);
     if (hit) hit.count += 1; else row.individual.push({ role: r.role, role_ar: r.role_ar || r.role, count: 1 });
   }
+  for (const [cid, n] of fallback || []) if (n && byId.has(cid)) of(byId.get(cid)).fallback = n;
   // غير المغلقة أولًا، ثم الأحدث بداية
   const closed = (a) => (a.status === 'closed' ? 1 : 0);
   return [...out.values()].sort((a, b) => closed(a) - closed(b) || String(b.starts_on || '').localeCompare(String(a.starts_on || '')));

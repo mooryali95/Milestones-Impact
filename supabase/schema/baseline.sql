@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261130150000_leaders_notification_cleanup
+-- as-of migration: 20261130180000_leaders_card_team_owner
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -633,6 +633,8 @@ create table if not exists leaders.cohorts (
   is_intake boolean default false not null,
   identity jsonb default '{}'::jsonb not null,
   focus text,
+  card_gate text default 'provisional'::text not null,
+  constraint cohorts_card_gate_chk CHECK ((card_gate = ANY (ARRAY['provisional'::text, 'approval'::text]))),
   constraint cohorts_content_level_check CHECK (((content_level IS NULL) OR (content_level = ANY (ARRAY['beginner'::text, 'intermediate'::text, 'advanced'::text])))),
   constraint cohorts_focus_chk CHECK (((focus IS NULL) OR (focus = 'initiative'::text))),
   constraint cohorts_identity_object_chk CHECK ((jsonb_typeof(identity) = 'object'::text)),
@@ -1592,8 +1594,10 @@ create table if not exists leaders.model_submissions (
   updated_at timestamp with time zone default now() not null,
   digested_at timestamp with time zone,
   return_counts boolean,
+  review_owner text,
   constraint model_submissions_bonus_check CHECK (((bonus >= 0) AND (bonus <= 100))),
   constraint model_submissions_rating_check CHECK (((rating IS NULL) OR ((rating >= 1) AND (rating <= 4)))),
+  constraint model_submissions_review_owner_chk CHECK (((review_owner IS NULL) OR (review_owner = 'team'::text))),
   constraint model_submissions_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'submitted'::text, 'reviewed'::text, 'returned'::text]))),
   constraint model_submissions_pkey PRIMARY KEY (id),
   constraint model_submissions_participant_id_model_id_key UNIQUE (participant_id, model_id)
@@ -1683,6 +1687,7 @@ create table if not exists leaders.organizations (
   contract_ends date,
   companion_allowed boolean default true not null,
   coord_nudges boolean default true not null,
+  default_advisor_expert_id uuid,
   constraint organizations_cert_check CHECK (((jsonb_typeof(cert) = 'object'::text) AND (pg_column_size(cert) <= 320000))),
   constraint organizations_color_check CHECK (((color IS NULL) OR (color ~ '^#[0-9A-Fa-f]{6}$'::text))),
   constraint organizations_contract_cents_check CHECK (((contract_cents IS NULL) OR (contract_cents >= 0))),
@@ -3399,6 +3404,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.organizations add constraint organizations_default_advisor_expert_id_fkey FOREIGN KEY (default_advisor_expert_id) REFERENCES leaders.experts(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.participant_emails add constraint participant_emails_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -4868,6 +4877,20 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION leaders.cohorts_org_default_advisor()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'leaders', 'public'
+AS $function$
+begin
+  if new.advisor_expert_id is null and new.organization_id is not null then
+    select default_advisor_expert_id into new.advisor_expert_id from leaders.organizations where id = new.organization_id;
+  end if;
+  return new;
+end;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION leaders.consent_events_frozen()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -4964,7 +4987,7 @@ declare
 begin
   select id into cid from leaders.cohorts where organization_id = p_org and is_intake;
   if cid is not null then return cid; end if;
-  select id, name, status into o from leaders.organizations where id = p_org;
+  select id, name, status, default_advisor_expert_id into o from leaders.organizations where id = p_org;
   if not found or o.status = 'inactive' then return null; end if;
   select c.program_id into pid from leaders.cohorts c join leaders.programs pr on pr.id = c.program_id and pr.archived_at is null
    where c.organization_id = p_org and not c.is_default
@@ -4973,8 +4996,8 @@ begin
   if pid is null then return null; end if;
   select id into vid from leaders.program_versions where program_id = pid order by number desc limit 1;
   if vid is null then return null; end if;
-  insert into leaders.cohorts (name, track, organization_id, program_id, program_version_id, status, is_intake)
-  values (left(o.name, 140) || ' · الاستقبال', 'institutional', p_org, pid, vid, 'open', true)
+  insert into leaders.cohorts (name, track, organization_id, program_id, program_version_id, status, is_intake, advisor_expert_id)
+  values (left(o.name, 140) || ' · الاستقبال', 'institutional', p_org, pid, vid, 'open', true, o.default_advisor_expert_id)
   on conflict do nothing;
   select id into cid from leaders.cohorts where organization_id = p_org and is_intake;
   return cid;
@@ -6760,6 +6783,8 @@ CREATE OR REPLACE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON leaders.audit
 CREATE OR REPLACE TRIGGER cohort_release_pinned BEFORE UPDATE OF content_release ON leaders.cohorts FOR EACH ROW EXECUTE FUNCTION leaders.cohort_release_pinned();
 
 CREATE OR REPLACE TRIGGER cohort_version_pinned BEFORE INSERT OR UPDATE OF program_version_id, program_id ON leaders.cohorts FOR EACH ROW EXECUTE FUNCTION leaders.cohort_version_pinned();
+
+CREATE OR REPLACE TRIGGER cohorts_org_default_advisor BEFORE INSERT ON leaders.cohorts FOR EACH ROW EXECUTE FUNCTION leaders.cohorts_org_default_advisor();
 
 CREATE OR REPLACE TRIGGER cohorts_touch BEFORE UPDATE ON leaders.cohorts FOR EACH ROW EXECUTE FUNCTION leaders.touch_updated_at();
 
