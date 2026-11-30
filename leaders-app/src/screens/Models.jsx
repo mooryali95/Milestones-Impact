@@ -1,13 +1,14 @@
+import { flushSync } from 'react-dom';
 // ════════════════════════════════════════════════════════════════
 // النماذج التعليمية وإنجازاتي داخل كتاب القائد
 // ════════════════════════════════════════════════════════════════
 // كل نموذج أداة عمل يملؤها المشارك على مشروعه الحقيقي: مسودة تُحفظ،
 // ثم تسليم يمنح نقاط النموذج مرة واحدة، ثم تقييم المستشار وملاحظاته.
-import React, { Fragment, useEffect, useId, useState } from 'react';
+import React, { Fragment, useEffect, useId, useMemo, useState } from 'react';
 import { call } from '../api.js';
 import { ErrorBox, isoLtr } from '../ui.jsx';
 import { useUnsavedGuard } from '../unsaved.js';
-import { canStart, guideFor, nearExample, starterFor, untouchedStarters } from '../guide.js';
+import { canStart, GUIDANCE_AR, GUIDANCE_PREFS, guidanceView, guideFor, nearExample, readGuidancePref, starterFor, takeWhyOnce, untouchedStarters, writeGuidancePref } from '../guide.js';
 import AskExpert from './AskExpert.jsx';
 import { FieldAsk, GateLine } from './Assistant.jsx';
 import { fieldFilled, isEmail, latinDigits, POINTS, RANKS, viewTable } from '../../../supabase/functions/leaders-api/logic.js';
@@ -29,7 +30,7 @@ const SOURCE = { chapter: 'إتمام باب', model: 'تقديم نموذج', r
 const date = (d) => (d ? new Date(d).toLocaleDateString('ar', { day: 'numeric', month: 'short' }) : '');
 
 // id للحقل الذي تسمّيه <label htmlFor>، وlabelId لما لا تسمّيه label (مجموعة الاختيار والجدول) فيُسمّى بـaria-labelledby
-function Field({ f, value, onChange, locked, initiative, objective, imp, id, labelId, modelKey, level }) {
+function Field({ f, value, onChange, locked, initiative, objective, imp, id, labelId, modelKey, level, describedBy = undefined, required = false, invalid = false }) {
   // حقل اسم المشروع مصدره بطاقة المبادرة: يُعرض ولا يُكتب هنا
   if (f.bind === 'initiative') {
     return (
@@ -50,7 +51,7 @@ function Field({ f, value, onChange, locked, initiative, objective, imp, id, lab
   }
   if (f.type === 'select') {
     return (
-      <div className="seg-opts" role="radiogroup" aria-labelledby={labelId}>
+      <div className="seg-opts" role="radiogroup" aria-labelledby={labelId} aria-describedby={describedBy} aria-required={required || undefined} aria-invalid={invalid || undefined}>
         {f.options.map((o) => (
           <button key={o} type="button" role="radio" aria-checked={value === o} disabled={locked} className={value === o ? 'on' : ''} onClick={() => onChange(o)}>{o}</button>
         ))}
@@ -60,23 +61,33 @@ function Field({ f, value, onChange, locked, initiative, objective, imp, id, lab
   if (f.type === 'table') {
     const cols = f.columns || [];
     const rows = Array.isArray(value) && value.length ? value : Array.from({ length: f.min_rows || 1 }, () => cols.map(() => ''));
-    // دلالة العمود من اسمه (doc-quality.js columnKind، المصدر نفسه الذي يحكم الوثيقة): تاريخ أو مبلغ أو نص
-    const kinds = cols.map(columnKind);
+    // دلالة العمود (doc-quality.js columnKind، المصدر نفسه الذي يحكم الوثيقة): col_kinds في تعريف الحقل أولًا، ثم اسم العمود
+    const kinds = cols.map((c, i) => columnKind(c, i, f));
     // أعمدة المشارك الظاهرة بعناوينها (beginnerColumns في logic.js): الصف المخزن كامل، والمخفي يبقى في مكانه دون أن يُمس
     const view = Array.isArray(f.cols_view) ? f.cols_view : cols.map((_, i) => i);
     const head = (ci) => f.col_labels?.[ci] || cols[ci];
     const extra = (ci) => Array.isArray(f.cols_req) && !f.cols_req.includes(ci);
+    // الخانة القصيرة (مبلغ أو تاريخ أو رقم 1 إلى 5 أو رمز) تجاور أختها في البطاقة
+    const short = (ci) => kinds[ci] !== 'text' || SHORT_COL.test(String(cols[ci]));
     const set = (ri, ci, v) => onChange(rows.map((r, i) => (i === ri ? cols.map((_, j) => (j === ci ? v : r[j] ?? '')) : r)));
+    // بعد الإضافة ينتقل التركيز إلى أول خانة في الصف الجديد
+    const addRow = (e) => {
+      const wrap = e.currentTarget.closest('.mtable-wrap');
+      // flushSync: يُرسم الصف قبل نقل التركيز، بلا مهلة زمنية تتذبذب على الأجهزة البطيئة
+      flushSync(() => onChange([...rows, cols.map(() => '')]));
+      wrap?.querySelector('tbody tr:last-child :is(textarea, input, button:not(.mt-x))')?.focus();
+    };
+    // أكثر من أربعة أعمدة: صف = بطاقة على كل عرض، والأقل يصير بطاقات حين يضيق عرض الورقة (@container في styles.css)
     return (
-      <div className="mtable-wrap">
-        <table className="mtable mtable-cards" aria-labelledby={labelId}>
-          <thead><tr><th>#</th>{view.map((ci) => <th key={cols[ci]}><Annotated text={head(ci)} />{extra(ci) && <small className="muted"> (اختياري)</small>}</th>)}{!locked && <th />}</tr></thead>
+      <div className="mtable-wrap" role="region" aria-label={`جدول: ${f.label}`}>
+        <table className={`mtable mtable-cards${view.length > 4 ? ' mtable-cards-always' : ''}`} aria-labelledby={labelId} aria-describedby={describedBy}>
+          <thead><tr><th scope="col">#</th>{view.map((ci) => <th scope="col" key={cols[ci]} className={extra(ci) ? 'mt-opt' : undefined}>{head(ci)}</th>)}{!locked && <th scope="col"><span className="sr-only">إجراءات</span></th>}</tr></thead>
           <tbody>
             {rows.map((r, ri) => (
               <tr key={ri}>
-                <td className="mt-n">{ri + 1}</td>
+                <td className="mt-n"><span className="mt-n-w">صف </span>{ri + 1}</td>
                 {view.map((ci) => { const c = cols[ci]; return (
-                  <td key={c} data-label={head(ci)}><Cell kind={kinds[ci]} locked={locked} value={r[ci] || ''} label={`${head(ci)} ${ri + 1}`} onChange={(v) => set(ri, ci, v)} />
+                  <td key={c} data-label={head(ci)} className={[extra(ci) && 'mt-opt', short(ci) && 'mt-short'].filter(Boolean).join(' ') || undefined}><Cell kind={kinds[ci]} locked={locked} value={r[ci] || ''} label={`${head(ci)} ${ri + 1}`} onChange={(v) => set(ri, ci, v)} />
                     {/* علاقات الأنشطة في الجدول الزمني (schedule.js): أداة اختيار تكتب الصيغة، ووصفها العربي تحت الخلية */}
                     {modelKey === 'schedule' && String(c).includes('يعتمد') && (
                       <DepCell value={r[ci] || ''} own={String(r[0] || '').trim()} codes={rows.map((x) => String(x[0] || '').trim()).filter(Boolean)} level={level} locked={locked}
@@ -84,18 +95,19 @@ function Field({ f, value, onChange, locked, initiative, objective, imp, id, lab
                     )}
                   </td>
                 ); })}
-                {!locked && <td><button type="button" className="mt-x" title="حذف الصف" disabled={rows.length <= 1}
-                  onClick={() => onChange(rows.filter((_, i) => i !== ri))}>×</button></td>}
+                {/* الصف الوحيد لا يُحذف، فلا يُعرض له زر باهت */}
+                {!locked && <td className="mt-del">{rows.length > 1 && <button type="button" className="mt-x" aria-label={`احذف الصف ${ri + 1}`}
+                  onClick={() => onChange(rows.filter((_, i) => i !== ri))}>×</button>}</td>}
               </tr>
             ))}
           </tbody>
         </table>
         {!locked && (
-          <div className="row mt-acts">
-            <button type="button" className="link small" onClick={() => onChange([...rows, cols.map(() => '')])}>+ صف</button>
+          <div className="mt-acts">
+            <button type="button" className="btn ghost mt-add" aria-label={`أضف صفًا إلى: ${f.label}`} onClick={addRow}>أضف صفًا</button>
             {imp && <ImportRows imp={imp} rows={rows} onChange={onChange} />}
             {/* هيكل البداية: يُدرج في الجدول الفارغ وحده، ويعدّله المشارك (guide.js، 4ج) */}
-            {canStart(modelKey, f.key, cols, value) && <button type="button" className="link small" onClick={() => onChange(starterFor(modelKey, f.key, cols))}>▤ ابدأ من هيكل</button>}
+            {canStart(modelKey, f.key, cols, value) && <button type="button" className="btn ghost mt-add" onClick={() => onChange(starterFor(modelKey, f.key, cols))}>ابدأ من هيكل</button>}
           </div>
         )}
         {!locked && untouchedStarters(modelKey, f.key, value) > 0 && <p className="alert warn small" role="status">{untouchedStarters(modelKey, f.key, value) === 1 ? 'صف من الهيكل' : `${untouchedStarters(modelKey, f.key, value)} صفوف من الهيكل`} كما أُدرج. أكمل خاناته من واقع مبادرتك أو احذفه.</p>}
@@ -107,15 +119,16 @@ function Field({ f, value, onChange, locked, initiative, objective, imp, id, lab
   const kind = fieldKind(f);
   const why = !locked && value ? reasonOf(f, value) : null;
   const hintId = `${id}-hint`;
-  const note = why && why !== 'empty' && why !== 'too_short' ? <small id={hintId} className="alert warn small mf-quality">{REASONS[why]}</small> : null;
-  const desc = note ? hintId : undefined;
-  if (f.type === 'textarea') return <><textarea id={id} className="input" rows={4} disabled={locked} value={value || ''} aria-describedby={desc} onChange={(e) => onChange(e.target.value)} />{note}</>;
+  const note = why && why !== 'empty' && why !== 'too_short' ? <small id={hintId} className="alert warn small mf-quality" role="status">{REASONS[why]}</small> : null;
+  const desc = [describedBy, note ? hintId : null].filter(Boolean).join(' ') || undefined;
+  const aria = { 'aria-required': required || undefined, 'aria-invalid': invalid || undefined };
+  if (f.type === 'textarea') return <><textarea id={id} className="input" rows={4} disabled={locked} value={value || ''} aria-describedby={desc} {...aria} onChange={(e) => onChange(e.target.value)} />{note}</>;
   if (kind === 'date') return <><WhenInput id={id} value={value} locked={locked} onChange={onChange} describedBy={desc} />{note}</>;
   // الرقم والمبلغ: لا يُمحى شيء أثناء الكتابة («50 ألف ريال» نص قديم صالح)، والتنبيه وحده يرشد
   if (kind === 'number' || kind === 'money') {
-    return <><input id={id} className="input" inputMode="decimal" disabled={locked} value={value || ''} placeholder="مثل 50000 أو 50 ألف" aria-describedby={desc} onChange={(e) => onChange(e.target.value)} />{note}</>;
+    return <><input id={id} className="input" inputMode="decimal" disabled={locked} value={value || ''} placeholder="مثل 50000 أو 50 ألف" aria-describedby={desc} {...aria} onChange={(e) => onChange(e.target.value)} />{note}</>;
   }
-  return <><input id={id} className="input" disabled={locked} value={value || ''} aria-describedby={desc} onChange={(e) => onChange(e.target.value)} />{note}</>;
+  return <><input id={id} className="input" disabled={locked} value={value || ''} aria-describedby={desc} {...aria} onChange={(e) => onChange(e.target.value)} />{note}</>;
 }
 
 // خلية الجدول بإرشاد الحقول نفسه: عمود التاريخ بتاريخ أو أسبوع، وعمود المبلغ بأرقام (دون محو ما يُكتب)، والعبث يُنبَّه إليه.
@@ -123,7 +136,7 @@ function Field({ f, value, onChange, locked, initiative, objective, imp, id, lab
 function Cell({ kind, locked, value, label, onChange }) {
   const hintId = useId();
   const why = !locked && value ? reasonOf(kind, value) : null;
-  const note = why && why !== 'empty' && why !== 'too_short' ? <small id={hintId} className="alert warn small mf-quality">{REASONS[why]}</small> : null;
+  const note = why && why !== 'empty' && why !== 'too_short' ? <small id={hintId} className="alert warn small mf-quality" role="status">{REASONS[why]}</small> : null;
   const desc = note ? hintId : undefined;
   if (kind === 'date') return <><WhenInput value={value} locked={locked} onChange={onChange} label={label} describedBy={desc} compact />{note}</>;
   return (
@@ -219,12 +232,26 @@ function ImportRows({ imp, rows, onChange }) {
     if (has && !window.confirm(`يستبدل الاستيراد الصفوف الحالية بـ ${n} صفًا من «${imp.title}». متابعة؟`)) return;
     onChange(imp.rows.map((r) => [...r]));
   };
-  return <button type="button" className="link small" onClick={go}>⇣ استورد {n} صفًا من «{imp.title}»</button>;
+  return <button type="button" className="btn ghost mt-add" onClick={go}>⇣ استورد {n} صفًا من «{imp.title}»</button>;
 }
 
 // هل اكتمل الحقل؟ قاعدة الخادم نفسها (fieldFilled). الحقل الاختياري لا يُحسب ناقصًا،
 // وحقل اسم المبادرة يكتمل من بطاقة المبادرة كما يملؤه الخادم عند التسليم (bindAnswers)
 const filledOf = (f, v, initiative, objective = null) => f.required === false || (f.bind === 'initiative' && !!initiative) || (f.bind === 'objective' && !!objective) || fieldFilled(f, v);
+// تنبيه جودة ظاهر في الحقل (القاعدة نفسها التي تُظهر .mf-quality): الحقل «يُراجع» لا «مكتمل» حتى يُصلح
+const flagged = (why) => !!why && why !== 'empty' && why !== 'too_short';
+export function hasIssue(f, v) {
+  if (!v || f.bind || f.type === 'select') return false;
+  if (f.type === 'table') {
+    const cols = f.columns || [];
+    return Array.isArray(v) && v.some((r) => Array.isArray(r) && r.some((c, i) => String(c ?? '').trim() && flagged(reasonOf(columnKind(cols[i], i, f), c))));
+  }
+  return flagged(reasonOf(f, v));
+}
+// سطر الإرشاد الوحيد تحت السؤال: معنى الحقل من دليله (fields.json عبر guideFor، بمستوى المشارك) إن وُجد، وإلا تلميح الحقل
+export const guideLine = (f, g) => (g?.meaning ? g.meaning : f.hint || null);
+// الخانة القصيرة في بطاقة الصف: رقم 1 إلى 5 أو نسبة أو رمز أو درجة
+const SHORT_COL = /\(1 إلى 5\)|%|^الرمز|^الاحتمال|^الدرجة|^الوزن/;
 const codeOf = (m) => `${(DIMENSIONS.find((x) => x.key === m.dimension)?.short || 'M')[0]}-${String(m.sort || 1).padStart(2, '0')}`;
 // علامات النموذج الجيد: إرشاد للمشارك، ومرآتها فحص ما قبل التسليم (presubmit.js)، والمراجع يكتب ملاحظاته
 const RUBRIC = [
@@ -242,12 +269,13 @@ function FieldExample({ ex, f = null }) {
   const view = Array.isArray(ex.value) && f?.columns ? viewTable(f, ex.value) : null;
   const rows = Array.isArray(ex.value) ? (view ? view.rows : ex.value).slice(0, 3) : null;
   const columns = view ? view.labels || view.columns : ex.columns || [];
+  const cap = `مثال من ${ex.sector_title}${ex.initiative ? ` («${ex.initiative}»)` : ''}`;
   return (
     <div className="mf-ex">
-      <b>مثال من {ex.sector_title}{ex.initiative ? ` («${ex.initiative}»)` : ''}:</b>
+      <b>{cap}:</b>
       {rows ? (
-        <div className="mf-ex-t"><table><thead><tr>{columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
-          <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{isoLtr(String(c))}</td>)}</tr>)}</tbody></table></div>
+        <div className="mf-ex-t"><table className={columns.length > 4 ? 'wide' : undefined}><caption className="sr-only">{cap}</caption><thead><tr>{columns.map((c) => <th scope="col" key={c}>{c}</th>)}</tr></thead>
+          <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} data-label={columns[j]}>{isoLtr(String(c))}</td>)}</tr>)}</tbody></table></div>
       ) : <q>{isoLtr(String(ex.value))}</q>}
     </div>
   );
@@ -258,35 +286,44 @@ function ContextNote({ c }) {
   return c ? <p className="mf-ctx"><b>في سياقك ({c.label}):</b> {c.note}</p> : null;
 }
 
-// دليل الحقل بمستوى المشارك: مفتوح للتأسيسي، ومطوي للمتوسط، وسؤال تحدٍّ للمتقدم (guide.js)
-// التأسيسي (تخفيف وثيقة المبادرة، المرحلة 3): المطلوب في سطر ظاهر، والباقي خلف «اقرأ المزيد»، والمثال المحلول خلف «أرني مثالًا»
+// دليل الحقل بمستوى المشارك (guide.js): المعنى سطر الإرشاد الوحيد تحت السؤال (guideLine)، والباقي طيّة واحدة «مثال وأخطاء شائعة»
+// مطوية حتى تُطلب: المثال المحلول أولًا، ثم «تجنّب»، ثم سؤال التحدي والسياق. والمتقدم يجد المثال فيها عند الطلب
 function FieldGuide({ g, f = null }) {
   if (!g) return null;
-  if (g.mode === 'open') {
-    return (
-      <div className="mf-guide open" role="note">
-        <p><b>المطلوب:</b> {g.meaning}</p>
-        <details className="mf-more"><summary>اقرأ المزيد</summary>
-          <p className="mf-avoid"><b>تجنّب:</b> {g.mistake}</p>
-          <ContextNote c={g.context} />
-        </details>
-        {(g.volunteer || g.example) && <details className="mf-more"><summary>أرني مثالًا</summary>
-          <FieldExample ex={g.volunteer} f={f} />
-          <FieldExample ex={g.example} />
-        </details>}
-      </div>
-    );
-  }
+  const hasEx = !!(g.volunteer || g.example);
+  const title = hasEx ? 'مثال وأخطاء شائعة' : 'أخطاء شائعة';
   return (
     <details className="mf-guide">
-      <summary>{g.mode === 'expert' ? 'سؤال الخبير' : 'كيف أكتبه؟'}</summary>
-      {g.mode === 'collapsed' && <p><b>المطلوب:</b> {g.meaning}</p>}
-      <p className="mf-avoid"><b>تجنّب:</b> {g.mistake}</p>
-      <p className="mf-q"><b>{g.mode === 'expert' ? 'اختبر جوابك:' : 'ارفع جودته:'}</b> {g.challenge}</p>
-      <ContextNote c={g.context} />
+      <summary>{title}{f?.label && <span className="sr-only">: {f.label}</span>}</summary>
+      <FieldExample ex={g.volunteer} f={f} />
       <FieldExample ex={g.example} />
+      {g.mistake && <p className="mf-avoid"><b>تجنّب:</b> {g.mistake}</p>}
+      {g.mode !== 'open' && g.challenge && <p className="mf-q"><b>{g.mode === 'expert' ? 'اختبر جوابك:' : 'ارفع جودته:'}</b> {g.challenge}</p>}
+      <ContextNote c={g.context} />
     </details>
   );
+}
+
+// مفتاح «الإرشاد»: تلقائي (بالمستوى) أو مختصر أو كامل، يُحفظ على الجهاز (guide.js)
+function GuidanceSwitch({ pref, onChange }) {
+  return (
+    <div className="gd-switch" role="group" aria-label="الإرشاد">
+      <span aria-hidden="true">الإرشاد:</span>
+      {GUIDANCE_PREFS.map((k) => <button key={k} type="button" aria-pressed={pref === k} onClick={() => onChange(k)}>{GUIDANCE_AR[k]}</button>)}
+    </div>
+  );
+}
+// «متى تستخدمه» والخطوات والمصدر بصورة المستوى (guidanceView): ظاهرة، أو الخطوات مطوية، أو كلها في «المرجع المنهجي»
+function MethodRef({ m, v, withSteps, withWhen = true }) {
+  const steps = withSteps && (m.steps_ar || m.source_ar) ? (
+    <>{m.steps_ar && <><h4>الخطوات</h4><ol>{m.steps_ar.split('\n').filter(Boolean).map((x, i) => <li key={i}>{x}</li>)}</ol></>}
+      {m.source_ar && <p className="model-src">{m.source_ar}</p>}</>
+  ) : null;
+  const when = withWhen && m.when_ar ? <p className="ws-when"><b>متى تستخدمه:</b> {m.when_ar}</p> : null;
+  if (!when && !steps) return null;
+  if (v.methodFold) return <details className="mf-guide gd-ref" data-testid="method-ref"><summary>المرجع المنهجي</summary>{when}{steps}</details>;
+  return <>{when}{steps && (v.stepsOpen ? <div className="gd-steps" data-testid="method-steps">{steps}</div>
+    : <details className="mf-guide gd-steps" data-testid="method-steps"><summary>الخطوات والمصدر</summary>{steps}</details>)}</>;
 }
 
 // nav: شريط التنقل بين فصول وثيقة المبادرة حين يُفتح النموذج فصلًا منها (InitiativeMap.jsx)
@@ -304,7 +341,19 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   const [asking, setAsking] = useState(false);
   // تلميحات ما قبل التسليم: تُعرض مرة، و«سلّم على أي حال» يمضي. لا تمنع التسليم أبدًا
   const [hints, setHints] = useState(null);
+  // فشل الحفظ (التلقائي أو اليدوي) يُقال ولا يُسكت عنه، وبجانبه «أعد المحاولة»
+  const [saveErr, setSaveErr] = useState(false);
+  // بعد محاولة الإنهاء تُعلَّم الحقول المطلوبة الناقصة (aria-invalid)
+  const [tried, setTried] = useState(false);
   const uid = useId();
+  const [pref, setPrefState] = useState(readGuidancePref);
+  const setPref = (k) => { setPrefState(k); writeGuidancePref(k); };
+  // «نعرض إرشادًا أكثر هنا…» مرة واحدة حين تكون الصورة تأسيسية بسبب البُعد وحده
+  const [why, setWhy] = useState(false);
+  useEffect(() => {
+    const md = d?.model;
+    if (md && !why && guidanceView(md.level, pref, md.top_level).byDimension) setWhy(takeWhyOnce());
+  }, [d?.model, pref, why]);
 
   useEffect(() => {
     call('models.get', { id }).then((r) => {
@@ -325,7 +374,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     if (!dirty || !auto) return undefined;
     const t = setTimeout(async () => {
       const r = await call('models.save', { id: d.model.id, answers, submit: false });
-      if (r.success) { setDirty(false); setSavedAt(new Date()); setD((x) => ({ ...x, submission: r.submission })); }
+      if (r.success) { setSaveErr(false); setDirty(false); setSavedAt(new Date()); setD((x) => ({ ...x, submission: r.submission })); } else setSaveErr(true);
     }, 2500);
     return () => clearTimeout(t);
   }, [answers, dirty, auto, d]);
@@ -359,6 +408,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   const noteOpen = living && s?.feedback_ar && (!s.updated_at || !s.reviewed_at || Date.parse(s.updated_at) <= Date.parse(s.reviewed_at) + 1000);
   const readByExpert = living && s?.status === 'reviewed' && !s.feedback_ar;
   const save = async (submit, anyway = false) => {
+    if (submit) setTried(true);
     if (submit && !anyway) {
       const h = preSubmitHints(m.fields, answers, { initiative });
       if (h.length) { setHints(h); return; }
@@ -367,7 +417,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     setBusy(submit ? 'submit' : 'save'); setMsg(null);
     const r = await call('models.save', { id: m.id, answers, submit });
     setBusy('');
-    if (!r.success) return setMsg({ err: r.message });
+    if (!r.success) { if (!submit) setSaveErr(true); return setMsg({ err: r.message }); }
+    setSaveErr(false);
     setD({ ...d, submission: r.submission });
     setDirty(false); setSavedAt(new Date());
     if (submit && living) {
@@ -380,6 +431,19 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     if (submit) onPoints(r);
   };
   const set = (k, v) => { setAnswers((a) => ({ ...a, [k]: v })); setDirty(true); };
+  // ينقل التركيز إلى أول عنصر قابل للكتابة في الحقل (ويفتح طيّته إن كان فيها)
+  const goTo = (key) => {
+    const box = document.getElementById(`${uid}-${key}-box`);
+    if (!box) return;
+    const fold = box.closest('details'); if (fold) fold.open = true;
+    box.scrollIntoView({ block: 'start' });
+    box.querySelector('input:not([disabled]), textarea:not([disabled]), .seg-opts button:not([disabled])')?.focus({ preventScroll: true });
+  };
+  // داخل فصول الوثيقة لا عمود جانبي: الورقة بالعرض كاملًا كوضع التركيز، والإرشاد في الورقة نفسها
+  const side = !chapter && !nav;
+  const gv = guidanceView(m.level, pref, m.top_level);
+  // المتقدم يعود له العمود للحقول: لا جانب إن لم يبق فيه إلا ما طُوي في «المرجع المنهجي»
+  const aside = side && (((m.steps_ar || m.source_ar) && !gv.methodFold) || (s && s.status !== 'draft' && !living));
 
   const view = (
     <div className={`model${focus ? ' focus' : ''}`}>
@@ -390,7 +454,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           <span className="ws-prog"><span className="bar"><i style={{ width: `${pct}%` }} /></span></span>
           <small className="muted">{filled} من {req.length} حقول</small>
           {readByExpert && <span className="chip ok">قرأه خبيرك</span>}
-          <button type="button" className="link small" aria-pressed={focus} onClick={() => setFocus((x) => !x)}>{focus ? 'اعرض الدليل والخط' : 'وضع التركيز'}</button>
+          <button type="button" className="link small" aria-pressed={focus} onClick={() => setFocus((x) => !x)}>{focus ? 'اعرض خط الوثيقة' : 'وضع التركيز'}</button>
         </div>
       )}
       {noteOpen && (
@@ -417,42 +481,17 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
         <span className="model-pts"><b>{m.points}</b>نقطة</span>
       </header>
 
-      <div className="model-grid">
-        <aside className="model-guide">
-          <section>
-            <span className="mg-cap">دليل الاستخدام</span>
-            {m.when_ar && <><h4>متى تستخدمه</h4><p>{m.when_ar}</p></>}
-            {/* التأسيسي: فقرة واحدة ظاهرة، والخطوات والمصدر خلف «اقرأ المزيد» (تخفيف وثيقة المبادرة، المرحلة 3) */}
-            {m.level === 'beginner' && (m.steps_ar || m.source_ar) ? (
-              <details className="mf-more"><summary>اقرأ المزيد</summary>
-                {m.steps_ar && <><h4>الخطوات</h4><ol>{m.steps_ar.split('\n').filter(Boolean).map((x, i) => <li key={i}>{x}</li>)}</ol></>}
-                {m.source_ar && <p className="model-src">{m.source_ar}</p>}
-              </details>
-            ) : <>
-              {m.steps_ar && <><h4>الخطوات</h4><ol>{m.steps_ar.split('\n').filter(Boolean).map((x, i) => <li key={i}>{x}</li>)}</ol></>}
-              {m.source_ar && <p className="model-src">{m.source_ar}</p>}
-            </>}
-          </section>
-          <section>
-            <span className="mg-cap">علامات النموذج الجيد</span>
-            <p className="muted small">{gate ? `يعتمد ${who} بطاقتك قبل أن تبني عليها وثيقتك. وقبل التقديم نذكّرك بما قد ينقص منها.` : living ? 'يُحتسب الفصل ونقاطه حين تنهيه، وقبلها نذكّرك بما قد ينقص منه.' : `يُحتسب تقديمك فورًا، ويقرؤه ${who} ويكتب لك ملاحظاته. وقبل التقديم نذكّرك بما قد ينقص منها.`}</p>
-            <ul className="mrubric">{RUBRIC.map(([t, x]) => <li key={t}><b>{t}</b>{x}</li>)}</ul>
-          </section>
-          {s && s.status !== 'draft' && !living && (
-            <section className="mg-status">
-              <div className={`chip ${chipOf(s.status, m.key, d.reviewer).c}`}>{chipOf(s.status, m.key, d.reviewer).t}</div>
-              {s.rating && <div className="model-rate"><span>{rubricLevelAr(s.rating)}</span>{s.bonus ? <b>+{pointsAr(s.bonus)} تميّز</b> : null}</div>}
-              {s.feedback_ar && <blockquote className="model-fb"><b>ملاحظات {who}</b>{s.feedback_ar}</blockquote>}
-            </section>
-          )}
-        </aside>
-
+      <div className={`model-grid${aside ? '' : ' solo'}`}>
         <form className="model-form wsheet" onSubmit={(e) => { e.preventDefault(); save(true); }}>
           <header className="ws-head">
             <img src={logoDark} alt="Milestone Impact" />
             <div><span>ورقة عمل · {codeOf(m)}</span><b>{m.title_ar}</b></div>
             <dl><dt>القائد</dt><dd>{name}</dd><dt>التاريخ</dt><dd>{new Date().toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' })}</dd></dl>
           </header>
+          {/* «دليل الاستخدام» بصورة المستوى (guidanceView): «متى تستخدمه» في رأس الورقة والخطوات في الجانب، أو كلها في «المرجع المنهجي» */}
+          {!locked && <GuidanceSwitch pref={pref} onChange={(k) => { setPref(k); setWhy(false); }} />}
+          {!locked && why && gv.byDimension && <p className="small muted gd-why" role="note" data-testid="guidance-why">نعرض إرشادًا أكثر هنا لأن هذا البعد جديد عليك <button type="button" className="link small gd-less" onClick={() => { setPref('brief'); setWhy(false); }}>أقل</button></p>}
+          <MethodRef m={m} v={gv} withSteps={!side || gv.methodFold} />
           {!locked && <GateLine />}
           {/* نطاق العمل عند بدء البطاقة (متابعة التخفيف): يُحفظ بإجراء الملف القائم، وحارس التقديم في canSubmit باقٍ */}
           {m.key === 'initiative-charter' && !d.work_scope && !locked && (
@@ -470,7 +509,12 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           {(() => {
             // «تعمّق إن شئت» (group في تعريف الحقل) مطوية افتراضًا: ما بعد أول حقل له مجموعة، ما لم يكن فيها مطلوب ناقص أو إجابة
             const renderField = (f, i) => {
-            const ok = filledOf(f, answers[f.key], initiative, d.objective);
+            const full = filledOf(f, answers[f.key], initiative, d.objective);
+            // ثلاث حالات: فارغ، ثم يُراجع (فيه تنبيه جودة)، ثم مكتمل. ✓ للمكتمل وحده
+            const review = full && !locked && hasIssue(f, answers[f.key]);
+            const ok = full && !review;
+            const g = locked ? null : guideFor(m.key, f.key, m.level, d.sector, { ...d.examples, context: (m.key === 'initiative-charter' ? answers.context : null) ?? d.examples?.context ?? null });
+            const line = guideLine(f, g);
             // التسمية مربوطة بالحقل: htmlFor لحقل الكتابة، وaria-labelledby لمجموعة الاختيار والجدول (فحص الجاهزية p-entry-8)
             const fid = `${uid}-${f.key}`;
             const single = f.bind === 'initiative' || !['select', 'table'].includes(f.type);
@@ -478,12 +522,13 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
               <Fragment key={f.key}>
               {/* عنوان مجموعة يسبق الحقل (group في تعريفه)، مثل «تعمّق إن شئت» قبل الحقول الاختيارية في البطاقة */}
               {f.group && <p className="mf-group">{f.group}</p>}
-              <div className={`mf mf-${f.type}${ok ? ' ok' : ''}`}>
-                <label id={`${fid}-l`} htmlFor={single ? fid : undefined}><span className="mf-n" aria-hidden="true">{ok ? '✓' : i + 1}</span><span><b><Annotated text={f.label} />{f.required === false && <small className="mf-opt"> (اختياري)</small>}{chapter?.newFields?.includes(f.key) && <span className="chip gold sp-new"> جديد في مستواك</span>}</b>{f.hint && <small>{isoLtr(f.hint)}</small>}</span></label>
-                {!locked && <FieldGuide f={f} g={guideFor(m.key, f.key, m.level, d.sector, { ...d.examples, context: (m.key === 'initiative-charter' ? answers.context : null) ?? d.examples?.context ?? null })} />}
+              <div className={`mf mf-${f.type}${ok ? ' ok' : ''}${review ? ' review' : ''}`} id={`${fid}-box`} data-field={f.key}>
+                <label id={`${fid}-l`} htmlFor={single ? fid : undefined}><span className="mf-n" aria-hidden="true">{ok ? '✓' : i + 1}</span><span><b><Annotated text={f.label} />{f.required === false && <small className="mf-opt"> (اختياري)</small>}{chapter?.newFields?.includes(f.key) && <span className="chip gold sp-new"> جديد في مستواك</span>}<span className="sr-only">{ok ? '، مكتمل' : review ? '، يُراجع' : '، فارغ'}</span></b>{line && <small id={`${fid}-d`} className="mf-line">{isoLtr(line)}</small>}</span></label>
+                {!locked && <FieldGuide f={f} g={g} />}
                 {/* داخل المبادرة وحدها (AssistantContext): المساعد نفسه بسياق اسم الحقل، والمسودة لا تُرسل */}
-                {!locked && <FieldAsk chapter={m.title_ar} field={f.label} />}
-                <Field f={f} modelKey={m.key} level={m.level} id={single ? fid : undefined} labelId={`${fid}-l`} locked={locked} value={answers[f.key]} onChange={(v) => set(f.key, v)} initiative={initiative} objective={d.objective} imp={d.imports?.[f.key]} />
+                {!locked && <FieldAsk chapter={m.title_ar} field={f.label} compact={gv.askIcon} />}
+                <Field f={f} modelKey={m.key} level={m.level} id={single ? fid : undefined} labelId={`${fid}-l`} describedBy={line ? `${fid}-d` : undefined}
+                  required={f.required !== false} invalid={tried && !full} locked={locked} value={answers[f.key]} onChange={(v) => set(f.key, v)} initiative={initiative} objective={d.objective} imp={d.imports?.[f.key]} />
                 {/* المثال للتعلم لا للنقل: تنبيه لا يمنع، ويراه المستشار في مراجعة الوثيقة أيضًا (example-check.js) */}
                 {!locked && nearExample(m.key, f.key, answers[f.key]) && <p className="alert warn small" role="status">هذا قريب جدًا من المثال المحلول. اكتبه من واقع مبادرتك، فالمستشار يرى هذا التنبيه أيضًا.</p>}
                 {/* بريد الراعي اختياري، لكن الناقص منه لا يصله طلب التأييد: يُنبَّه عند الكتابة لا في فحوص الوثيقة لاحقًا */}
@@ -520,15 +565,23 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
                 <button type="button" className="btn ghost sm" onClick={() => setHints(null)}>أراجعها أولًا</button></div>
             </div>
           )}
+          {/* علامات النموذج الجيد: طيّة واحدة قرب الإنهاء، مرآتها فحص ما قبل التسليم (presubmit.js) */}
+          {!locked && (
+            <details className="mf-guide ws-rubric">
+              <summary>كيف يُقرأ عملك</summary>
+              <p className="muted small">{gate ? `يعتمد ${who} بطاقتك قبل أن تبني عليها وثيقتك. وقبل التقديم نذكّرك بما قد ينقص منها.` : living ? 'يُحتسب الفصل ونقاطه حين تنهيه، وقبلها نذكّرك بما قد ينقص منه.' : `يُحتسب تقديمك فورًا، ويقرؤه ${who} ويكتب لك ملاحظاته. وقبل التقديم نذكّرك بما قد ينقص منها.`}</p>
+              <ul className="mrubric">{RUBRIC.map(([t, x]) => <li key={t}><b>{t}</b>{x}</li>)}</ul>
+            </details>
+          )}
           <div className="ws-bar">
             <div className="ws-prog">
               <span data-testid="req-count">الحقول المطلوبة: <b>{filled}</b> من {req.length}</span>
               <span className="bar"><i style={{ width: `${pct}%` }} /></span>
-              <small>{capLocked ? 'فصل في وثيقة مقدَّمة للمراجعة' : locked ? 'البطاقة معتمدة ومغلقة' : dirty ? 'تعديلات غير محفوظة…' : savedAt ? `محفوظ ${savedAt.toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}` : 'يُحفظ تلقائيًا أثناء الكتابة'}</small>
+              <small role="status" data-testid="save-state">{capLocked ? 'فصل في وثيقة مقدَّمة للمراجعة' : locked ? 'البطاقة معتمدة ومغلقة' : saveErr ? <span className="ws-save-err">تعذّر الحفظ. ما كتبته باقٍ في هذه الصفحة. <button type="button" className="link small" disabled={!!busy} onClick={() => save(false)}>أعد المحاولة</button></span> : dirty ? 'تعديلات غير محفوظة…' : savedAt ? `محفوظ ${savedAt.toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}` : 'يُحفظ تلقائيًا أثناء الكتابة'}</small>
             </div>
             {!locked && (
               <div className="row model-acts">
-                <button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => save(false)}>{busy === 'save' ? 'لحظة…' : 'حفظ'}</button>
+                <button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => save(false)}>{busy === 'save' ? 'لحظة…' : 'احفظ الآن'}</button>
                 {living && finished && chapter?.nextId
                   ? <button type="button" className="btn gold" disabled={!!busy} onClick={() => chapter.onNext(chapter.nextId, 0)}>التالي: {chapter.nextTitle} ←</button>
                   : living
@@ -537,9 +590,30 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
               </div>
             )}
             {/* لا زر معطل بلا سبب ظاهر: الحقول المطلوبة الناقصة بأسمائها */}
-            {!locked && !finished && filled < req.length && <p className="small muted" role="status" data-testid="finish-blocker">يُفعَّل الزر بعد الحقول المطلوبة: {req.filter((f) => !filledOf(f, answers[f.key], initiative, d.objective)).map((f) => f.label).slice(0, 4).join('، ')}</p>}
+            {/* قائمة الناقص روابط تنقل التركيز إلى الحقل، كاملة بلا قطع */}
+            {!locked && !finished && filled < req.length && <p className="small muted" role="status" data-testid="finish-blocker">يُفعَّل الزر بعد الحقول المطلوبة: {req.filter((f) => !filledOf(f, answers[f.key], initiative, d.objective)).map((f, k) => (
+              <Fragment key={f.key}>{k > 0 && '، '}<a href={`#${uid}-${f.key}-box`} className="ws-goto" onClick={(e) => { e.preventDefault(); goTo(f.key); }}>{f.label}</a></Fragment>
+            ))}</p>}
           </div>
         </form>
+        {/* الجانب بعد الورقة في DOM (الورقة أولًا على الهاتف): الخطوات والمصدر وحالة التقديم، خارج الفصول وحدها */}
+        {aside && (
+          <aside className="model-guide">
+            {(m.steps_ar || m.source_ar) && !gv.methodFold && (
+              <section>
+                <span className="mg-cap">دليل الاستخدام</span>
+                <MethodRef m={m} v={gv} withSteps withWhen={false} />
+              </section>
+            )}
+            {s && s.status !== 'draft' && !living && (
+              <section className="mg-status">
+                <div className={`chip ${chipOf(s.status, m.key, d.reviewer).c}`}>{chipOf(s.status, m.key, d.reviewer).t}</div>
+                {s.rating && <div className="model-rate"><span>{rubricLevelAr(s.rating)}</span>{s.bonus ? <b>+{pointsAr(s.bonus)} تميّز</b> : null}</div>}
+                {s.feedback_ar && <blockquote className="model-fb"><b>ملاحظات {who}</b>{s.feedback_ar}</blockquote>}
+              </section>
+            )}
+          </aside>
+        )}
       </div>
       {/* «لديّ سؤال عن هذا الفصل» في فصول الوثيقة (4د): إلى خبير يعرف الفصل، بدور يناسب نوع الحاجة */}
       {d.capstone && !locked && (asking

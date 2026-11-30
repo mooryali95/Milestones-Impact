@@ -354,8 +354,8 @@ describe('أسرار الكتابة في القاعدة أسرار بيئة (ا�
   const dir = join(root, '.github/workflows');
   const ENVS = {
     SUPABASE_ACCESS_TOKEN: ['production', 'supabase'],
-    SUPABASE_DB_URL: ['production', 'backup'],
-    SUPABASE_SERVICE_ROLE_KEY: ['backup'],
+    SUPABASE_DB_URL: ['production', 'backup', 'prod-tour'],
+    SUPABASE_SERVICE_ROLE_KEY: ['backup', 'prod-tour', 'collect-deploy'],
     BACKUP_PASSPHRASE: ['production', 'backup'],
     BACKUP_PUBLIC_KEY: ['production', 'backup'],
     R2_ACCESS_KEY_ID: ['production', 'backup'],
@@ -397,6 +397,31 @@ describe('أسرار الكتابة في القاعدة أسرار بيئة (ا�
     // migrate.yml يستدعي سير التراجع الموحد بـ secrets: inherit، فالحارس ليس فارغًا
     expect(callers.map((c) => c.where)).toContain('migrate.yml:deploy');
     expect(checked).toBeGreaterThan(0);
+  });
+});
+
+describe('سيرا نشر الجامع وجولة الإنتاج', () => {
+  const wf = (f) => yaml.load(read(`.github/workflows/${f}`));
+  it('deploy-collect: KV وسران من stdin بلا طباعة، وRATE_PEPPER لا يُعاد توليده، ثم نشر وفحص صحة', () => {
+    const steps = wf('deploy-collect.yml').jobs.deploy.steps;
+    const names = steps.map((s) => s.name).filter(Boolean);
+    const at = (n) => names.findIndex((x) => x.startsWith(n));
+    expect(at('KV namespace SALTS')).toBeGreaterThan(-1);
+    expect(at('KV namespace SALTS')).toBeLessThan(at('Deploy with wrangler'));
+    expect(at('Worker secrets')).toBeLessThan(at('Deploy with wrangler'));
+    expect(at('Deploy with wrangler')).toBeLessThan(at('Health check'));
+    const sec = steps.find((s) => s.name?.startsWith('Worker secrets'));
+    expect(sec.run).toMatch(/secret list/);
+    expect(sec.run).toMatch(/printf '%s' "\$SERVICE_KEY" \| \$W secret put SUPABASE_SERVICE_ROLE_KEY/);
+    expect(sec.run).not.toMatch(/\|\| echo '\[\]'/);
+    expect(sec.run).toMatch(/not found[\s\S]*existing='\[\]'[\s\S]*else[^\n]*exit 1/);
+    expect(sec.run).not.toMatch(/echo "\$(SERVICE_KEY|PEPPER|gen)"/);
+    expect(sec.run.indexOf('grep -q \'"RATE_PEPPER"\'')).toBeLessThan(sec.run.indexOf('openssl rand'));
+    expect(steps.find((s) => s.name === 'Health check').run).toMatch(/_mi\/c\/health/);
+  });
+  it('prod-tour على بيئة prod-tour لا backup', () => {
+    expect(wf('prod-tour.yml').jobs.tour.environment).toBe('prod-tour');
+    expect(read('.github/workflows/prod-tour.yml')).toMatch(/LEADERS_TOKEN_PEPPER/);
   });
 });
 

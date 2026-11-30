@@ -144,8 +144,18 @@ export const validNumber = (v) => amountOf(v) != null;
 // دلالة العمود من اسمه: تاريخ أو مبلغ. الإدارة قد تعيد الصياغة فيُعرف بكلمة دالة
 const COL_DATE = /(التاريخ|تاريخ|البداية|النهاية|الموعد|البدء|الانتهاء)/;
 const COL_MONEY = /(التكلفة|تكلفة|المبلغ|الكلفة|ريال|الميزانية)/;
-export function columnKind(label) {
+// عمود يبدأ بالمصدر نصٌّ ولو ذكر التاريخ («المصدر والتاريخ»: «نظام الطلبات 2025» إدخال صحيح لا تاريخ)
+const COL_TEXT = /^(ال)?مصدر/;
+const COL_KINDS = new Set(['text', 'date', 'amount']);
+/**
+ * دلالة العمود: col_kinds[i] في تعريف الحقل إن وُجد (المصدر الصريح)، وإلا تُستنتج من اسم العمود.
+ * field اختياري؛ ويُتجاهل إن كان مصفوفة (استدعاء columns.map(columnKind)).
+ */
+export function columnKind(label, i = -1, field = null) {
+  const set = field && !Array.isArray(field) && Array.isArray(field.col_kinds) ? field.col_kinds[i] : null;
+  if (COL_KINDS.has(set)) return set;
   const l = squash(label);
+  if (COL_TEXT.test(l)) return 'text';
   if (COL_MONEY.test(l)) return 'amount';
   if (COL_DATE.test(l)) return 'date';
   return 'text';
@@ -197,7 +207,7 @@ export const validValue = (field, value) => reasonOf(field, value) === null;
  */
 export function cleanRows(table, { strict = false } = {}) {
   const columns = table?.columns || [];
-  const kinds = columns.map(columnKind);
+  const kinds = columns.map((c, i) => columnKind(c, i, table));
   const rows = [], droppedRows = [], cellIssues = [];
   const reasons = new Set();
   for (const r of Array.isArray(table?.value ?? table?.rows) ? (table.value ?? table.rows) : []) {
