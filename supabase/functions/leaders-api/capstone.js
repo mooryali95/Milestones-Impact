@@ -757,8 +757,24 @@ export const cardWaitTitleAr = (gate) => (gate === CARD_WITH_DOCUMENT ? 'بطا�
 // ما يقرؤه المراجع حين تصله الوثيقة والبطاقة لم تُراجَع (شاشة المراجعة وبريد التقديم): مصدر واحد
 export const CARD_PENDING_REVIEWER_AR = 'بطاقة المبادرة لم تُراجَع بعد، وقُدّمت الوثيقة معها. راجع البطاقة مع الوثيقة، وإن احتاج اختيار المبادرة تعديلًا فأعد الوثيقة كاملة بملاحظتك.';
 export const CARD_PENDING_MAIL_AR = 'بطاقة المبادرة لم تُراجَع بعد، فراجعها مع الوثيقة.';
+// متى يُعرض سطر المراجع؟ من الحالتين وحدهما لا من الإعداد: الوثيقة عند المراجعة والبطاقة مسلَّمة لم تُراجَع.
+// مصدر واحد لشاشة الإدارة (capstone.ts adminGet) ولبوابة الخبير (file.ts capstoneDoc)
+/** @param {string | null | undefined} docStatus حالة الوثيقة @param {string | null | undefined} cardStatus حالة تسليم البطاقة */
+export const cardPendingNote = (docStatus, cardStatus) => (docStatus === 'submitted' && cardStatus === 'submitted' ? CARD_PENDING_REVIEWER_AR : null);
+// جملة شرط الوثيقة في بريد «بطاقة بانتظار اعتمادك» للمراجع (model-digest.ts sendGateMail): تتبع القاعدة نفسها (cardGate)،
+// فلا يُقال له «لا يسلّم وثيقته قبل اعتمادها» في دفعة تُقدَّم فيها الوثيقة والبطاقة لم تُعتمد
+/** @param {string | null | undefined} gate إعداد الدفعة */
+export const cardGateMailLineAr = (gate) => (cardGate('submitted', gate).ok
+  ? 'تقديم وثيقة مبادرته لا ينتظر اعتمادها، فقد تصلك الوثيقة معها.' : 'لا يسلّم وثيقة مبادرته قبل اعتمادها.');
+// ما يقرؤه المشارك لحظة تسليم البطاقة (Models.jsx): في with_document لا يُقال «بانتظار اعتماد» حيث لا يُنتظر، كعنوان الانتظار
+/** @param {string | null | undefined} gate إعداد الدفعة @param {string} who من يراجع (REVIEWER_AR) */
+export const cardSubmittedLineAr = (gate, who) => (gate === CARD_WITH_DOCUMENT ? `وهي عند ${who} للمراجعة، وتقديم وثيقتك لا ينتظر اعتمادها.` : `وهي بانتظار اعتماد ${who}.`);
 // البطاقة لا تُعاد وحدها والوثيقة عند المراجعة: فصولها مقفلة فلا يستطيع المشارك تعديلها، والإعادة للوثيقة كاملة
 export const CARD_RETURN_LOCKED_AR = 'وثيقة المبادرة عند المراجعة وفصولها مقفلة، فلا تُعاد البطاقة وحدها. أعد الوثيقة كاملة بملاحظتك على البطاقة.';
+// والوثيقة المقبولة أو المعتمدة مقفلة كذلك (CAPSTONE_LOCKED في participant.ts): لا إعادة للوثيقة حينها، فالمتاح اعتماد البطاقة وحده
+export const CARD_RETURN_ACCEPTED_AR = 'وثيقة المبادرة مقبولة وفصولها مقفلة، فلا تُعاد البطاقة. اعتمد البطاقة، فقد قُبلت مع وثيقتها.';
+/** نص رفض إعادة البطاقة وحدها بحسب حالة الوثيقة المقفلة @param {string | null | undefined} docStatus */
+export const cardReturnLockedAr = (docStatus) => (docStatus === 'submitted' ? CARD_RETURN_LOCKED_AR : CARD_RETURN_ACCEPTED_AR);
 export const CARD_REVIEW_TASK_AR = 'راجع بطاقتك';
 // ما يقرؤه المشارك قبل تسليم البطاقة يتبع إعداد الدفعة نفسه (gate من cardGateOf في logic.js)، فلا يوحي النص بقفل غير قائم:
 // الفصول لا تُقفل في أي دفعة. في provisional يسلّم البطاقة ويتابع والمستشار يراجع، وفي approval تنتظر الرحلة اعتمادها.

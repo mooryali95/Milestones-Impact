@@ -1655,7 +1655,8 @@ export const CHARTER_MODEL_KEY = 'initiative-charter';
 // والفرق في تسليم الوثيقة وحده: تُقدَّم والبطاقة مسلَّمة ولو لم تُعتمد، فيراجعها المستشار معها (cardGate في capstone.js)
 export const CARD_WITH_DOCUMENT = 'with_document';
 export const CARD_GATES = Object.freeze(['provisional', 'approval', CARD_WITH_DOCUMENT]);
-export const CARD_GATE_AR = Object.freeze({ provisional: 'تنطلق الرحلة بعد تسليم البطاقة', approval: 'تنتظر الرحلة اعتماد البطاقة', [CARD_WITH_DOCUMENT]: 'تنطلق الرحلة وتُراجَع البطاقة مع الوثيقة' });
+// أسماء القيم كما يختارها الأدمن في نموذج الدفعة (admin-app methodology.js يقرؤها من هنا): مصدر واحد لكل عرض لاحق
+export const CARD_GATE_AR = Object.freeze({ provisional: 'تنطلق الرحلة والمستشار يراجع البطاقة', approval: 'تنتظر الرحلة اعتماد البطاقة', [CARD_WITH_DOCUMENT]: 'تنطلق الرحلة، واعتماد البطاقة ليس شرطًا لتقديم الوثيقة' });
 // الدفعة المفتوحة provisional دائمًا، وكل قيمة غير معروفة (أو غياب العمود قبل الترحيل) تُقرأ provisional
 /** @param {any} cohort */
 export const cardGateOf = (cohort) => (!cohort?.is_default && CARD_GATES.includes(cohort?.card_gate) ? cohort.card_gate : 'provisional');

@@ -190,7 +190,7 @@ export async function teamAdd(a: Admin, b: Body) {
   if (scope === 'group') must(await db.from('cohort_groups').update({ advisor_expert_id: e.id }).eq('id', group.id).eq('cohort_id', c.id), 'تعذّر تعيين خبير المجموعة');
   // الوثائق المقدَّمة التي صار لها مراجع بهذا التعيين يصله عنها «بانتظار مراجعتك» مرة (renotifyOrphans). كان يُرسل من إعدادات
   // الدفعة وحدها، فالتعيين من «الفريق والمجموعات» أو من صفحة الجهة لا يُبلغ المراجع بما ينتظره (طلب المالك 2026-11-30)
-  if (scope === 'advisor' || scope === 'group') await renotifyAfterAssign(c.id);
+  if (scope === 'advisor' || scope === 'group') await renotifyAfterAssign(c.id, e.id);
   await audit('admin', a.email, 'team.add', 'cohorts', c.id, scope === 'advisor' ? { advisor_expert_id: c.advisor_expert_id || null } : scope === 'group' ? { group: group.id, advisor_expert_id: group.advisor_expert_id || null } : null,
     { expert_id: e.id, role, scope, group: group?.id || null, invited: !!invite });
   // إعلام الخبير القائم بتكليف جديد عليه (المرحلة 2)، مرة لكل تغيير فعلي: إعادة الإضافة بالنطاق نفسه لا ترسل شيئًا.
@@ -294,7 +294,7 @@ export async function orgAssign(a: Admin, b: Body) {
     await audit('admin', a.email, 'team.org-advisor', 'cohorts', x.id, { advisor_expert_id: x.current?.id || null }, { advisor_expert_id: e.id, organization_id: org.id });
     changed.push(x.id);
   }
-  for (const id of changed) await renotifyAfterAssign(id);
+  for (const id of changed) await renotifyAfterAssign(id, e.id);
   let saved_default = !defaultChange;
   if (defaultChange) {
     const { setOrgDefaultAdvisor } = await import('./fallback-advisor.ts');
@@ -395,7 +395,7 @@ export async function assignmentsOf(expertId: string, { withCounts = false } = {
 
 // بعد تعيين مراجع لدفعة أو مجموعة: الوثائق المقدَّمة فيها التي صار لها مراجع يصله عنها بريد «بانتظار مراجعتك» مرة لكل وثيقة
 // ومراجع (capstone.ts renotifyOrphans، يمنع التكرار بسطر تدقيق). تعذّره يُسجَّل ولا يرد التعيين المحفوظ
-export async function renotifyAfterAssign(cohortId: string) {
+export async function renotifyAfterAssign(cohortId: string, expertId: string | null = null) {
   const { renotifyOrphans } = await import('./capstone.ts');
-  return renotifyOrphans({ cohortId }).catch((err) => { console.error('team renotify:', (err as Error)?.message || err); return null; });
+  return renotifyOrphans({ cohortId, expertId }).catch((err) => { console.error('team renotify:', (err as Error)?.message || err); return null; });
 }

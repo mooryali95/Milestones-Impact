@@ -129,3 +129,66 @@ Deno.test('من وصله بريد التسليم لا يُعاد إشعاره، 
   t2.model_submissions[0].status = 'reviewed';
   assertEquals((await env('', () => G.renotifyGateOrphans())).sent, 0);
 });
+
+// ── إصلاحات المراجعة (2026-11-30) ──
+Deno.test('ما أُسند إلى الفريق لا يُبلَّغ به مستشار جديد، وexpertId يحصر الإعادة فيمن عُيّن للتو', async () => {
+  const P = U(950012), t = world(P, E);
+  t.model_submissions[0].review_owner = 'team';
+  assertEquals((await env('', () => G.renotifyGateOrphans({ cohortId: C }))).sent, 0);
+  assertEquals(t.audit_log.filter((x) => x.action === G.GATE_RENOTIFY_ACTION).length, 0);
+  // مستشار قائم (E) لم يُعيَّن الآن: تعيين خبير آخر في الدفعة نفسها لا يعيد له بريد بطاقاته
+  const P2 = U(950013), t2 = world(P2, E);
+  assertEquals((await env('', () => G.renotifyGateOrphans({ cohortId: C, expertId: E2 }))).sent, 0);
+  assertEquals((await env('', () => X.renotifyOrphans({ cohortId: C, expertId: E2 }) as Promise<any>)).cards, undefined);
+  assertEquals((await env('', () => G.renotifyGateOrphans({ cohortId: C, expertId: E }))).sent, 1);
+  assertEquals(t2.audit_log.filter((x) => x.action === G.GATE_RENOTIFY_ACTION).map((x) => x.entity_id), [G.gateRenotifyKey(P2, M, E)]);
+});
+
+Deno.test('بريد المراجع عن البطاقة يتبع إعداد الدفعة: with_document لا يقول «لا يسلّم وثيقته قبل اعتمادها»', async () => {
+  const { cardGateMailLineAr } = await import('./capstone.js');
+  const html = (calls: { url: string; body: any }[]) => String(resendCalls(calls)[0]?.body?.html || '');
+  // الدفعة المفتوحة provisional دائمًا: الجملة كما كانت
+  const P = U(950014), t = world(P, E);
+  await env('', async (calls) => {
+    await G.notifyGate(t.participants[0], 'بطاقة المبادرة', M);
+    assertEquals(html(calls).includes(cardGateMailLineAr('provisional')), true);
+  });
+  // دفعة with_document بإلحاق صريح: الإشعار الفوري وإعادة الإشعار كلاهما بالجملة الأخرى
+  const P2 = U(950015), t2 = world(P2, E);
+  Object.assign(t2.cohorts[0], { is_default: false, status: 'running', card_gate: 'with_document' });
+  t2.enrollments.push({ participant_id: P2, cohort_id: C, status: 'active', created_at: '2026-11-01T00:00:00Z' });
+  await env('', async (calls) => {
+    await G.notifyGate(t2.participants[0], 'بطاقة المبادرة', M);
+    assertEquals(html(calls).includes(cardGateMailLineAr('with_document')), true);
+    assertEquals(html(calls).includes(cardGateMailLineAr('provisional')), false);
+  });
+  // الإشعار الفوري ترك إشعارًا في صندوقه يمنع الإعادة؛ يُفرَّغ ليُختبر بريد الإعادة نفسه
+  t2.participant_notifications.length = 0;
+  await env('', async (calls) => {
+    assertEquals((await G.renotifyGateOrphans({ cohortId: C })).sent, 1);
+    assertEquals(html(calls).includes(cardGateMailLineAr('with_document')), true);
+  });
+});
+
+Deno.test('قبول الوثيقة يحسم بطاقتها المسلَّمة: معتمدة باسم المراجع، بسطر تدقيق، بلا بريد ولا نقاط، والمقرَّرة لا تُمس', async () => {
+  const P = U(950016), t = world(P, E);
+  t.model_submissions[0].review_owner = 'team';
+  t.participant_notifications.push({ id: U(950051), ref: G.gateNoteRef(P, M), expert_id: E, resolved_at: null });
+  await env('', async (calls) => {
+    assertEquals(await X.settleCardWithDocument(P, 'mona@example.sa', 'system', 'advisor', '2026-12-01T10:00:00.000Z'), 1);
+    assertEquals(resendCalls(calls).length, 0);
+  });
+  const s = t.model_submissions[0];
+  assertEquals([s.status, s.reviewed_by, s.reviewed_at, s.review_owner], ['reviewed', 'mona@example.sa', '2026-12-01T10:00:00.000Z', null]);
+  assertEquals(t.participant_notifications[0].resolved_at != null, true);
+  const rows = t.audit_log.filter((x) => x.action === 'submission.review');
+  assertEquals(rows.map((x) => [x.entity_id, x.after?.status, x.after?.as, x.after?.via]), [[s.id, 'reviewed', 'advisor', X.CARD_SETTLED_WITH_DOC]]);
+  assertEquals((t.points_ledger || []).length, 0);
+  // مرة ثانية لا شيء، والبطاقة المعادة أو المعتمدة من قبل لا تُكتب فوقها
+  assertEquals(await env('', () => X.settleCardWithDocument(P, 'mona@example.sa', 'system', 'advisor', '2026-12-02T10:00:00.000Z')), 0);
+  assertEquals(s.reviewed_at, '2026-12-01T10:00:00.000Z');
+  const P2 = U(950017), t2 = world(P2, E);
+  t2.model_submissions[0].status = 'returned';
+  assertEquals(await env('', () => X.settleCardWithDocument(P2, 'mona@example.sa', 'admin', 'admin', '2026-12-01T10:00:00.000Z')), 0);
+  assertEquals(t2.model_submissions[0].status, 'returned');
+});

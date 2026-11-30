@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { acceptOf, cardGateOf, cleanCardGate, CARD_GATES, CARD_GATE_AR, CARD_WITH_DOCUMENT, modelStatus, milestoneStatuses, cardWaitStages, cardReviewGrace } from '../../supabase/functions/leaders-api/logic.js';
-import { canSubmit, cardBoundChapters, cardGate, cardPasses, cardReadLineAr, cardStartLineAr, cardStartTitleAr, cardWaitLineAr, cardWaitTitleAr, cardReviewTask, cardTeamActionOpen, CARD_PENDING_MAIL_AR, CARD_PENDING_REVIEWER_AR, CARD_RETURN_LOCKED_AR, CARD_WAIT_LINE_AR, submitTasks, workingDaysSince } from '../../supabase/functions/leaders-api/capstone.js';
+import { canSubmit, cardBoundChapters, cardGate, cardPasses, cardReadLineAr, cardStartLineAr, cardStartTitleAr, cardWaitLineAr, cardWaitTitleAr, cardReviewTask, cardTeamActionOpen, cardGateMailLineAr, cardPendingNote, cardReturnLockedAr, cardSubmittedLineAr, CARD_PENDING_MAIL_AR, CARD_PENDING_REVIEWER_AR, CARD_RETURN_ACCEPTED_AR, CARD_RETURN_LOCKED_AR, CARD_WAIT_LINE_AR, submitTasks, workingDaysSince } from '../../supabase/functions/leaders-api/capstone.js';
 import { MIGRATIONS, MIGRATION_GATES } from '../../supabase/functions/leaders-api/migrations.js';
 
 const ROOT = join(__dirname, '../..');
@@ -113,19 +113,23 @@ describe('with_document: اعتماد البطاقة ليس شرطًا لتقد�
     expect(ts).toContain('wait_line: cardWaitLineAr(cardSetting)');
     // الحفظ يقبل القيمة من القائمة الواحدة (cleanCardGate)، ونموذج الأدمن يقرؤها من المصدر نفسه
     const adm = read('admin-app/src/methodology.js');
-    expect(adm).toContain("[CARD_WITH_DOCUMENT]: 'تنطلق الرحلة، واعتماد البطاقة ليس شرطًا لتقديم الوثيقة'");
+    // أسماء القيم من مصدرها الواحد (CARD_GATE_AR في logic.js)، لا نسخة ثانية في نموذج الأدمن
+    expect(adm).toContain('options: { ...CARD_GATE_AR },');
+    expect(adm).not.toContain('تنطلق الرحلة');
+    expect(CARD_GATE_AR[CARD_WITH_DOCUMENT]).toBe('تنطلق الرحلة، واعتماد البطاقة ليس شرطًا لتقديم الوثيقة');
     expect(adm).toContain("card_gate: CARD_GATES.includes(c.card_gate) ? c.card_gate : 'provisional'");
     expect(adm).toContain('وقد تُبنى وثيقة كاملة على مبادرة لم يُقبل اختيارها فتُعاد كلها');
   });
   it('المراجع يعرف: سطر في شاشة المراجعة وبريد التقديم وسجل التدقيق، والبطاقة لا تُعاد وحدها والوثيقة عنده', () => {
     const ts = read('supabase/functions/leaders-api/capstone.ts');
-    expect(ts).toMatch(/card_note: c\?\.status === 'submitted' && .*\?\.state\?\.status === 'submitted' \? CARD_PENDING_REVIEWER_AR : null/);
+    expect(ts).toMatch(/card_note: cardPendingNote\(c\?\.status, .*\?\.state\?\.status\),/);
     expect(ts).toContain("const cardPending = card?.status === 'submitted';");
     expect(ts).toContain("...(cardPending ? { card: 'submitted' } : {})");
     expect(ts).toContain("cardPending ? ` ${CARD_PENDING_MAIL_AR}` : ''");
     expect(read('admin-app/src/screens/Capstones.jsx')).toContain('{d.card_note && <p className="la-warn" role="note" data-card-pending>{d.card_note}</p>}');
     const admin = read('supabase/functions/leaders-api/admin.ts');
-    expect(admin).toContain("if ((doc as any)?.status === 'submitted') throw new Fail(CARD_RETURN_LOCKED_AR, 409, 'capstone_locked');");
+    // القفل بقائمته الواحدة (CAPSTONE_LOCKED): عند المراجعة ومقبولة ومعتمدة، لا «عند المراجعة» وحدها
+    expect(admin).toContain("if (CAPSTONE_LOCKED.includes((doc as any)?.status)) throw new Fail(cardReturnLockedAr((doc as any).status), 409, 'capstone_locked');");
     // بريد «رحلتك مستمرة» للبطاقة المعادة يسري على كل دفعة تنطلق بعد التسليم
     expect(admin).toContain(".cohort) !== 'approval' ? CARD_RETURNED_MAIL_AR : null;");
     for (const s of [CARD_PENDING_REVIEWER_AR, CARD_PENDING_MAIL_AR, CARD_RETURN_LOCKED_AR]) expect(s).not.toMatch(/[-–—]/);
@@ -198,11 +202,89 @@ describe('سطر المشارك وبند «راجع بطاقتك»', () => {
   });
 });
 
+// ── إصلاحات المراجعة (2026-11-30): ما بعد قبول الوثيقة، وما يقرؤه المراجع والمشارك في with_document ──
+describe('with_document بعد المراجعة: البطاقة تُحسم بقبول وثيقتها، والنصوص تتبع الإعداد', () => {
+  const W = CARD_WITH_DOCUMENT;
+  it('سطر المراجع من الحالتين وحدهما، ومصدره واحد للإدارة وبوابة الخبير', () => {
+    expect(cardPendingNote('submitted', 'submitted')).toBe(CARD_PENDING_REVIEWER_AR);
+    for (const [doc, card] of [['submitted', 'reviewed'], ['submitted', null], ['accepted', 'submitted'], ['approved', 'submitted'], ['returned', 'submitted'], [null, 'submitted']]) expect(cardPendingNote(doc, card)).toBe(null);
+    const ts = read('supabase/functions/leaders-api/capstone.ts');
+    const noteFor = ts.slice(ts.indexOf('export async function cardNoteFor('), ts.indexOf('// لمن يفتح رابط المشاركة'));
+    expect(noteFor).toContain('return cardPendingNote(docStatus,');
+    const file = read('supabase/functions/leaders-api/file.ts');
+    expect(file).toContain('const cardNote = reviewer ? await cardNoteFor(pid, doc?.meta?.status).catch(() => null) : null;');
+    expect(file).toContain('...(cardNote ? { card_note: cardNote } : {})');
+    const screen = read('leaders-app/src/screens/CapstoneReview.jsx');
+    expect(screen).toContain('setCardNote(r.card_note || null)');
+    expect(screen).toContain('{cardNote && <p className="alert warn small" role="note" data-card-pending>{cardNote}</p>}');
+  });
+  it('إعادة البطاقة وحدها مرفوضة في كل حالة قفل، بنص يناسب الحالة', () => {
+    expect(cardReturnLockedAr('submitted')).toBe(CARD_RETURN_LOCKED_AR);
+    expect(cardReturnLockedAr('accepted')).toBe(CARD_RETURN_ACCEPTED_AR);
+    expect(cardReturnLockedAr('approved')).toBe(CARD_RETURN_ACCEPTED_AR);
+    expect(CARD_RETURN_ACCEPTED_AR).not.toContain('أعد الوثيقة');
+    expect(CARD_RETURN_ACCEPTED_AR).not.toMatch(/[-–—]/);
+    // القائمة الواحدة التي يرفض بها modelSave تعديل المشارك
+    expect(read('supabase/functions/leaders-api/participant.ts')).toContain("export const CAPSTONE_LOCKED = ['submitted', 'accepted', 'approved'];");
+  });
+  it('قبول الوثيقة يحسم البطاقة المسلَّمة: بعد حفظ القبول، بلا بريد ولا نقاط، وتعذّره لا يرد القبول', () => {
+    const ts = read('supabase/functions/leaders-api/capstone.ts');
+    const review = ts.slice(ts.indexOf('export async function adminReview('));
+    const call = "await settleCardWithDocument(p.id, a.email, actor, by, now).catch(";
+    expect(review).toContain(call);
+    expect(review.indexOf("status: 'accepted'")).toBeLessThan(review.indexOf(call));
+    // الإعادة لا تحسمها: البطاقة تبقى مسلَّمة ويعدّلها المشارك مع وثيقته
+    expect(review.indexOf("'capstone.return'")).toBeLessThan(review.indexOf(call));
+    const settle = ts.slice(ts.indexOf('export async function settleCardWithDocument('), ts.indexOf('export async function adminReview('));
+    expect(settle).toContain(".eq('id', s.id).eq('status', 'submitted')");
+    expect(settle).toContain("'submission.review'");
+    expect(settle).not.toMatch(/sendMail|award\(|points_ledger/);
+  });
+  it('بريد المراجع عن البطاقة لا يقول «لا يسلّم وثيقته قبل اعتمادها» حيث لا يُشترط', () => {
+    for (const g of [undefined, null, 'provisional', 'approval']) expect(cardGateMailLineAr(g)).toBe('لا يسلّم وثيقة مبادرته قبل اعتمادها.');
+    expect(cardGateMailLineAr(W)).toBe('تقديم وثيقة مبادرته لا ينتظر اعتمادها، فقد تصلك الوثيقة معها.');
+    const dg = read('supabase/functions/leaders-api/model-digest.ts');
+    expect(dg).toContain('${cardGateMailLineAr(gate)}');
+    expect(dg).not.toContain('لا يسلّم وثيقة مبادرته قبل اعتمادها');
+    expect(dg).toContain('await sendGateMail(p, title, modelId, adv, gate);');
+    expect(dg).toContain("gates.get(x.cohort_id) || null); sent += 1;");
+  });
+  it('رسالة ما بعد تسليم البطاقة للمشارك تتبع الإعداد كعنوان الانتظار', () => {
+    for (const g of [undefined, null, 'provisional', 'approval']) expect(cardSubmittedLineAr(g, 'مستشارك')).toBe('وهي بانتظار اعتماد مستشارك.');
+    expect(cardSubmittedLineAr(W, 'مستشارك')).toBe('وهي عند مستشارك للمراجعة، وتقديم وثيقتك لا ينتظر اعتمادها.');
+    expect(read('leaders-app/src/screens/Models.jsx')).toContain('const counted = gate ? cardSubmittedLineAr(d.card_gate, who) :');
+    for (const s of [cardSubmittedLineAr(W, 'مستشارك'), cardGateMailLineAr(W)]) expect(s).not.toMatch(/[-–—]/);
+  });
+  it('إعادة الإشعار: ما أُسند إلى الفريق لا يُبلَّغ به مستشار جديد، والإعادة لمن عُيّن للتو وحده', () => {
+    const dg = read('supabase/functions/leaders-api/model-digest.ts');
+    expect(dg).toContain("r.review_owner !== 'team'");
+    expect(dg).toContain('(!scope.expertId || x.expert.id === scope.expertId)');
+    expect(read('supabase/functions/leaders-api/programs.ts')).toContain('await renotify(saved.id, row.advisor_expert_id)');
+    expect(read('supabase/functions/leaders-api/team.ts')).toContain('await renotifyAfterAssign(c.id, e.id);');
+  });
+});
+
 describe('الإنصاف: معلم الوثيقة «بانتظار المراجع» ما دامت البطاقة تنتظر', () => {
   const reqs = [{ stage_key: 'training', kind: 'model', config: { model_key: 'initiative-charter' } }, { stage_key: 'evaluation', kind: 'capstone', config: {} }];
   it('مراحل البطاقة والوثيقة وحدها، وحين تنتظر فقط', () => {
     expect([...cardWaitStages(reqs, 'submitted')].sort()).toEqual(['evaluation', 'training']);
     expect(cardWaitStages(reqs, 'reviewed').size).toBe(0);
+  });
+  it('with_document: تقديم الوثيقة لا ينتظر أحدًا، فالإنصاف لمرحلة البطاقة وحدها ومعلم الوثيقة يتأخر على صاحبه', () => {
+    const docWaits = !cardGate('submitted', CARD_WITH_DOCUMENT).ok;
+    expect(docWaits).toBe(false);
+    expect(!cardGate('submitted', 'provisional').ok && !cardGate('submitted', 'approval').ok).toBe(true);
+    expect([...cardWaitStages(reqs, 'submitted', docWaits)]).toEqual(['training']);
+    const ms = [{ id: 'a', title_ar: 'الوثيقة', stage_key: 'evaluation', anchor: 'date', fixed_date: '2026-11-01', complete: 'manual', sort: 1 }];
+    const a = milestoneStatuses(ms, { cohort: {}, today: '2026-11-20', waiting: cardWaitStages(reqs, 'submitted', docWaits) })[0];
+    expect(a.status).toBe('late');
+    const grace = cardReviewGrace(reqs, { status: 'reviewed', submitted_at: '2026-11-05T09:00:00Z', reviewed_at: '2026-11-15T09:00:00Z' }, docWaits);
+    expect([...grace.stages]).toEqual(['training']);
+    expect(milestoneStatuses(ms, { cohort: {}, today: '2026-11-20', grace })[0].due).toBe('2026-11-01');
+    const p = read('supabase/functions/leaders-api/participant.ts');
+    expect(p).toContain("const docWaits = !cardGate('submitted', cardGateOf(def.cohort)).ok;");
+    expect(p).toContain('waiting: cardWaitStages(def.requirements, charterAct?.status || null, docWaits),');
+    expect(p).toContain('grace: cardReviewGrace(def.requirements, charterAct, docWaits),');
   });
   it('لا يُحسب متأخرًا ولا يحبس ما بعده', () => {
     const ms = [

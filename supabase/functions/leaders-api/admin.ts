@@ -12,7 +12,7 @@ import { alertOps, all, allFor, approvedMail, audit, CONFIG, decidersOf, stageMo
 import { orgCurrentCohort } from './cohort-intake.js';
 import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf } from './logic.js';
 import { employerGaps, normCountry } from './countries.js';
-import { journeyFor, mePayload, participantPriority, pointsOf } from './participant.ts';
+import { CAPSTONE_LOCKED, journeyFor, mePayload, participantPriority, pointsOf } from './participant.ts';
 import { recordTrackChange } from './track-history.ts';
 import { autoNudgeCounts, recentlyNudged, weeklyNudges } from './nudges.ts';
 import { weeklyCandidates, WEEKLY_OUT_STATUSES, WEEKLY_SEND_MAX } from './nudge.js';
@@ -25,7 +25,7 @@ import { ITEMS, pinSponsorFor, programPaymentDue, recordOrgDecisions } from './e
 import { checkImport, importCounts, importLimitIssue } from './import.js';
 import { adminPhoneTaken, assertPhoneFree, isPhoneConflict, lookalikeNote, nameLookalikes, phoneConflictFail, phoneOwner } from './phone-guard.ts';
 import { nameKey, phoneKey, phoneTakenAdminAr } from './phone-key.js';
-import { CARD_RETURNED_MAIL_AR, CARD_RETURN_LOCKED_AR, fieldKeyChange, staleCards, trackProject, cardTeamActionOpen } from './capstone.js';
+import { CARD_RETURNED_MAIL_AR, cardReturnLockedAr, fieldKeyChange, staleCards, trackProject, cardTeamActionOpen } from './capstone.js';
 import { labSummary } from './lab.js';
 import { displayTitles, profileFor } from './profiles.ts';
 import { cleanProfile } from './certificates.ts';
@@ -1538,11 +1538,12 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
   // الإعادة تبقى للبطاقة (بوابة) وللوثيقة كاملة (capstone.ts)، وللنموذج خارج الوثيقة كما كان
   const { data: cur } = b.status === 'returned' ? await db.from('model_submissions').select('participant_id, learning_models(key, capstone_sort)').eq('id', String(b.id)).maybeSingle() : { data: null };
   const chapterNote = !!cur && chapterNoteOnly((cur as any).learning_models);
-  // البطاقة لا تُعاد وحدها والوثيقة عند المراجعة (تصلها مسلَّمة غير معتمدة في دفعة with_document، cardGate في capstone.js):
-  // فصول الوثيقة مقفلة حينها فلا يستطيع المشارك تعديل بطاقته، والإعادة للوثيقة كاملة (capstone.ts adminReview). الاعتماد متاح كما هو
+  // البطاقة لا تُعاد وحدها والوثيقة مقفلة (تصلها مسلَّمة غير معتمدة في دفعة with_document، cardGate في capstone.js):
+  // فصول الوثيقة مقفلة حينها فلا يستطيع المشارك تعديل بطاقته، والإعادة للوثيقة كاملة (capstone.ts adminReview). الاعتماد متاح كما هو.
+  // القفل بقائمته الواحدة (CAPSTONE_LOCKED: عند المراجعة ومقبولة ومعتمدة)، وهي ما يرفض به modelSave تعديل المشارك
   if (cur && isGateModel((cur as any).learning_models?.key) && (cur as any).participant_id) {
     const { data: doc } = await db.from('capstones').select('status').eq('participant_id', (cur as any).participant_id).maybeSingle();
-    if ((doc as any)?.status === 'submitted') throw new Fail(CARD_RETURN_LOCKED_AR, 409, 'capstone_locked');
+    if (CAPSTONE_LOCKED.includes((doc as any)?.status)) throw new Fail(cardReturnLockedAr((doc as any).status), 409, 'capstone_locked');
   }
   const status = b.status === 'returned' && !chapterNote ? 'returned' : 'reviewed';
   // D08: السلّم الرباعي الواحد (labels.js)
