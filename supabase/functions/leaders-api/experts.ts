@@ -12,11 +12,11 @@ import { requireWrite } from './admin.ts';
 import { ownerNoticeLater } from './notify.ts';
 import { appSettings } from './settings.ts';
 import { DOOR, rolesOf, wrongDoor } from './doors.ts';
-import { cleanExpert, cleanRating, expertFieldError, expertPublic, journeyApproved, linkAfterDecisionOk, LINK_CLOSED_AR, expertInviteHash, expertStats, sessionUnits, tallyOnce, googleIdentity, isEmail, latinDigits, MATCH_WEIGHTS, normalizeEmail, normalizePhone, OFFER_HOURS, rankExperts, ratingSummary, teamFirst, teamScoped, MIN_RATINGS, expertOwnRating, ratingDrop } from './logic.js';
+import { cleanExpert, cleanRating, expertFieldError, expertPublic, journeyApproved, linkAfterDecisionOk, LINK_CLOSED_AR, expertInviteHash, expertStats, sessionUnits, tallyOnce, googleIdentity, isEmail, latinDigits, MATCH_WEIGHTS, normalizeEmail, normalizePhone, OFFER_HOURS, rankExperts, ratingSummary, teamFirst, teamScoped, fallbackServes, consultOrphanReason, participantRequestStatus, participantRequestHint, MIN_RATINGS, expertOwnRating, ratingDrop } from './logic.js';
 import { cohortOf } from './programs.ts';
 import { fallbackExpert } from './fallback-advisor.ts';
 import { expertList as expertGroups, groupCols } from './coaching-groups.ts';
-import { CONSULT_CONTEXT, CONSULT_ROLES, DIM_AR, EXPERT_REQUEST_HINT, EXPERT_REQUEST_STATUS, EXPERT_ROLE_AR, EXPERT_STATUS, expertRoleAr, LEVEL_AR, RATE_TO_EXPERT, RATE_TO_PARTICIPANT } from './labels.js';
+import { CONSULT_CONTEXT, CONSULT_ROLES, DIM_AR, EXPERT_ROLE_AR, EXPERT_STATUS, expertRoleAr, LEVEL_AR, RATE_TO_EXPERT, RATE_TO_PARTICIPANT } from './labels.js';
 import { applyTrack, approvalBlock, cleanCommittees, COMMITTEE_AR, committeeApplicationAr, committeeCoverage, contentApplyError, contentOnly, workUrl } from './committees.js';
 import { bookAccess } from './master-book.js';
 
@@ -354,7 +354,8 @@ async function candidates(need: any, participantId: string, tried: string[] = []
   const own = teamScoped(ranked, team);
   if (own.length) return own;
   const fb = await fallbackExpert().catch(() => null);
-  if (!fb || tried.includes(fb.id) || (self && String(fb.email || '').toLowerCase() === self)) return [];
+  // journey-guard: الإحالة تشترط ما يشترطه الترشيح (البند 3 من المراجعة النقدية): معتمد للرحلة (fallbackExpert) ويحمل الدور المطلوب
+  if (!fb || !fallbackServes(fb, need.role) || tried.includes(fb.id) || (self && String(fb.email || '').toLowerCase() === self)) return [];
   const row = (experts || []).find((e: any) => e.id === fb.id) || await fallbackCard(fb.id);
   return row ? [{ ...row, team: false, fallback: true }] : [];
 }
@@ -391,7 +392,7 @@ export async function adminMatch(_a: Admin, b: Body) {
 export async function offerHours(): Promise<number> {
   try { return Number((await appSettings() as any).experts?.offer_hours) || OFFER_HOURS; } catch { return OFFER_HOURS; }
 }
-async function offerNext(req: any, pick?: any) {
+async function offerNext(req: any, pick?: any, cause: 'offer_expired' | 'declined' | null = null) {
   // العرض السابق انتهى بالاعتذار أو المهلة أو التحويل: يُغلق «ينتظرك» عند من عُرض عليه (المرحلة 2ج)
   await resolveNotes(`offer:${req.id}`);
   const { p, need } = await needFor(req.participant_id, req.role, req.dimension);
@@ -418,6 +419,8 @@ async function offerNext(req: any, pick?: any) {
     score: e.match?.total ?? null, updated_at: now.toISOString(),
   }).eq('id', req.id));
   await audit('system', null, 'expert-request.offered', 'expert_requests', req.id, null, { expert_id: e.id, score: e.match?.total ?? null });
+  // الإحالة إلى المشرف العام بسببها (orphan_reason، قيمة مغلقة من ORPHAN_REASON) في التدقيق وحده، فلا عمود جديد
+  if (e.fallback) await audit('system', null, 'expert-request.fallback', 'expert_requests', req.id, null, { expert_id: e.id, orphan_reason: consultOrphanReason((req.tried || []).length, cause) });
   const what = [roleAr(req.role), need.dimension ? (DIM_AR as Record<string, string>)[need.dimension] : null, need.level ? `مستوى ${(LEVEL_AR as Record<string, string>)[need.level]}` : null].filter(Boolean).join(' · ');
   sendMail(e.email, `طلب خدمة: ${roleAr(req.role)}`, shell(`أهلًا ${firstName(e.full_name)}`,
     mailText(`رشّحك النظام لخدمة مشارك في برنامج القادة: <b>${bdi(what)}</b>.`)
@@ -595,7 +598,7 @@ async function respondToOffer(r: any, b: Body) {
   const tried = [...new Set([...(r.tried || []), r.expert_id].filter(Boolean))];
   await db.from('expert_requests').update({ status: 'open', expert_id: null, offer_token_hash: null, tried, updated_at: now }).eq('id', r.id);
   await audit('system', null, 'expert-request.declined', 'expert_requests', r.id, null, { expert_id: r.expert_id, reason: b.reason ? String(b.reason).slice(0, 300) : null });
-  await offerNext({ ...r, tried });
+  await offerNext({ ...r, tried }, undefined, 'declined');
   return { success: true, accepted: false };
 }
 
@@ -633,7 +636,7 @@ export async function sweepOffers(b: Body) {
     await audit('system', null, 'expert-request.expired', 'expert_requests', r.id, null, { expert_id: r.expert_id });
     // تنبيه عند أول انقضاء بلا رد، لا بعد أن تنفد القائمة كلها (قرار المالك 2026-11-22). بلا اسم المشارك في Slack
     ownerNoticeLater('expert_offer_expired', { line: `⏳ خبير لم يرد على طلب ${roleAr(r.role)} في مهلته، فانتقل للتالي`, ref: `expert_request_expired:${r.id}:${r.expert_id}` });
-    await offerNext({ ...r, tried });
+    await offerNext({ ...r, tried }, undefined, 'offer_expired');
     moved += 1;
   }
   return { success: true, moved, reminded: await remindHalfway() };
@@ -967,8 +970,9 @@ const publicCard = (e: any) => ({
 const CHOSEN = 'اختيار المشارك';
 const consultRole = (r: any) => (CONSULT_ROLES.includes(r) ? r : 'coach');
 const consultContext = (c: any) => ((CONSULT_CONTEXT as Record<string, string>)[c] ? c : 'program');
+// ما يراه المشارك محايد صادق (قرار المالك 2026-11-30): لا يُقال له إن طلبه لم يصل أحدًا. انتقال الطلب داخل الفريق يُذكر بلا اسم من اعتذر
 const liveView = (x: any) => ({ id: x.id, role: x.role, role_ar: roleAr(x.role), status: x.status,
-  status_ar: (EXPERT_REQUEST_STATUS as Record<string, string>)[x.status] || x.status, hint: (EXPERT_REQUEST_HINT as Record<string, string>)[x.status] || null,
+  status_ar: participantRequestStatus(x.status), hint: participantRequestHint(x.status, (x.tried || []).length),
   dimension: x.dimension, note: x.note || null, expert: x.experts?.full_name || null, title: x.experts?.title || null, expires_at: x.expires_at });
 
 // طلب انتهى بلا خدمة («لا خبير مطابق» أو ألغاه الفريق) يبقى أمام المشارك هذه المدة بسببه، ولا يحجز الدور.
@@ -979,7 +983,7 @@ const ENDED = ['unmatched', 'cancelled'];
 // الاستشارة متى احتاجها المشارك: طلباته القائمة وما انتهى منها بلا خدمة مؤخرًا، وأنسب ثلاثة للدور والمحور المختارين
 export async function mySuggestions(p: any, b: Body) {
   const role = consultRole(b.role);
-  const cols = 'id, role, status, dimension, note, expires_at, updated_at, experts(full_name, title)';
+  const cols = 'id, role, status, dimension, note, expires_at, updated_at, tried, experts(full_name, title)';
   const [{ data: live }, { data: ended }] = await Promise.all([
     db.from('expert_requests').select(cols).eq('participant_id', p.id).in('status', LIVE).order('created_at', { ascending: false }),
     db.from('expert_requests').select(cols).eq('participant_id', p.id).in('status', ENDED)

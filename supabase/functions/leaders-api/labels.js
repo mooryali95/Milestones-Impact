@@ -350,6 +350,24 @@ export const EXPERT_STATUS = {
 export const EXPERT_REQUEST_STATUS = {
   open: 'يبحث عن خبير', offered: 'معروض على خبير', accepted: 'قبِله الخبير', unmatched: 'لا خبير مطابق', cancelled: 'أُلغي', completed: 'اكتمل',
 };
+// حالة طلب الاستشارة كما يراها المشارك: محايدة صادقة، لا تقول إن الطلب لم يصل أحدًا (قرار المالك 2026-11-30).
+// EXPERT_REQUEST_STATUS أعلاه للإدارة والخبراء وحدهم
+export const PARTICIPANT_REQUEST_STATUS = { ...EXPERT_REQUEST_STATUS, open: 'قيد الإسناد', unmatched: 'لدى فريق البرنامج' };
+export const PARTICIPANT_REQUEST_HINT = {
+  open: 'يتولى فريق البرنامج إسناده إلى خبير. يصلك بريد حين يقبله.',
+  offered: 'عُرض على خبير ليقبل. يصلك بريد حين يقبله.',
+  moved: 'انتقل طلبك إلى خبير آخر من فريق البرنامج ليقبله. يصلك بريد حين يقبله.',
+  accepted: 'يتواصل معك الخبير بمواعيد الجلسات. يغلق فريق البرنامج الطلب بعد أداء الخدمة، فتقيّم الخبير وتستطيع طلب هذا الدور من جديد.',
+  unmatched: 'يتولاه فريق البرنامج ليسنده إلى خبير. ولك أن تطلبه من جديد أو تختار نوع دعم آخر.',
+};
+// أسباب الإحالة إلى المشرف العام (orphan_reason، قيم مغلقة). للإدارة والمشرف العام وحدهما، ولا تُعرض للمشارك أبدًا
+export const ORPHAN_REASON = {
+  no_team: 'دفعة بلا فريق يخدم هذا الدور',
+  team_exhausted: 'اعتذر فريق الدفعة كله',
+  offer_expired: 'انقضت مهلة الخبير المختار',
+  no_judge: 'بلا محكّم',
+  org_cohort_no_judge: 'دفعة جهة قديمة بلا محكّم (محكّم الجهة يُنسخ على الدفعات الجديدة وحدها)',
+};
 // نبرة شارتي حالة الخبير وطلب الإسناد (المرحلة 16): تُقرأ عبر StatusChip وحده، فلا تحدد الشاشة النبرة في سطرها
 export const EXPERT_STATUS_TONE = { applied: 'warn', invited: '', active: 'ok', paused: '', suspended: 'bad', rejected: '' };
 export const EXPERT_REQUEST_STATUS_TONE = { open: 'warn', offered: 'warn', accepted: 'ok', unmatched: 'bad', cancelled: '', completed: 'ok' };

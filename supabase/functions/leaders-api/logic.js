@@ -4,7 +4,7 @@
 // بلا اعتماد على قاعدة البيانات ولا على Deno، حتى يُختبر في vitest
 // (leaders-app/src/logic.test.js) ويُستورد كما هو في دالة الحافة.
 
-import { countAr, DIM_AR, LEVEL_AR, returnSuspended, TIER_AR } from './labels.js';
+import { countAr, DIM_AR, LEVEL_AR, PARTICIPANT_REQUEST_HINT, PARTICIPANT_REQUEST_STATUS, returnSuspended, TIER_AR } from './labels.js';
 import { latinDigits } from './digits.js';
 import { orgCurrentCohort } from './cohort-intake.js';
 import { MASTERY as LAB_MASTERY } from './lab.js';
@@ -2971,6 +2971,23 @@ export function teamFirst(ranked, teamIds) {
 export function teamScoped(ranked, teamIds) {
   const team = new Set(teamIds || []);
   return (ranked || []).filter((e) => team.has(e.id)).map((e) => ({ ...e, team: true }));
+}
+// المشرف العام يُحال إليه طلب فريق نفد أو خلا إن حمل الدور المطلوب وحده (journeyApproved يسبقه في fallbackExpert)
+export function fallbackServes(fb, role) {
+  return !!fb && Array.isArray(fb.roles) && fb.roles.includes(role);
+}
+// سبب إحالة طلب الاستشارة إلى المشرف العام: لم يُعرض على أحد قبله فالفريق خالٍ، وإلا فسبب آخر انتقال
+export function consultOrphanReason(triedCount, cause) {
+  if (!triedCount) return 'no_team';
+  return cause === 'offer_expired' ? 'offer_expired' : 'team_exhausted';
+}
+// حالة طلب الاستشارة وتلميحه كما يراهما المشارك (PARTICIPANT_REQUEST_*): محايدان، والانتقال داخل الفريق يُذكر بلا اسم
+export function participantRequestStatus(status) {
+  return PARTICIPANT_REQUEST_STATUS[status] || status;
+}
+export function participantRequestHint(status, triedCount = 0) {
+  if (status === 'offered' && triedCount > 0) return PARTICIPANT_REQUEST_HINT.moved;
+  return PARTICIPANT_REQUEST_HINT[status] || null;
 }
 // المستشار الفعلي للمشارك: الأخص يغلب. خبير مجموعته إن عُيّن وكان معتمدًا، وإلا مستشار دفعته الأساسي.
 // محاسب واحد لكل مشارك: من له خبير مجموعة لا يصل عمله مستشار الدفعة. القاعة تبقى لمستشار الدفعة لأنها للدفعة كلها.
