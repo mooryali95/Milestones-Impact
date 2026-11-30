@@ -45,7 +45,7 @@ function Act({ item, onDone }) {
     <div className="stack" data-testid="xp-ov-act">
       {needsPick && !opts && <p className="small muted" role="status">جارٍ تحميل الخبراء</p>}
       {needsPick && opts && (
-        <label className="stack small">الخبير
+        <label className="stack small" style={{ display: 'grid' }}>الخبير
           <select value={pick} onChange={(ev) => setPick(ev.target.value)}>
             <option value="">اختر خبيرًا</option>
             {pickList.map((o) => <option key={o.id} value={o.id}>{o.full_name}{o.why ? ` (${o.why})` : ''}</option>)}
@@ -53,7 +53,7 @@ function Act({ item, onDone }) {
         </label>
       )}
       {open === 'reassign' && item.kind === 'model_gate' && <p className="small muted">تنتقل البطاقة إلى مراجعة الفريق وتخرج من قائمة المحكّم.</p>}
-      {needsNote && <label className="stack small">{open === 'return' ? 'ملاحظتك للمشارك' : 'سبب التغيير'}
+      {needsNote && <label className="stack small" style={{ display: 'grid' }}>{open === 'return' ? 'ملاحظتك للمشارك' : 'سبب التغيير'}
         <textarea rows={2} value={note} onChange={(ev) => setNote(ev.target.value)} /></label>}
       {err && <p className="small err" role="alert">{err}</p>}
       {why && <p id={hintId} className="small muted" data-testid="xp-ov-why">{why}</p>}
@@ -98,7 +98,7 @@ export default function SupervisorOverview({ supervisor = false, say }) {
             <div className="stack" data-testid="xp-ov-judges">
               <h3 className="as-h4">المحكّمون ومن لديهم</h3>
               {d.judges.map((j) => (
-                <div key={j.id || 'none'} className="row small" style={{ flexWrap: 'wrap', justifyContent: 'space-between', gap: '4px 12px' }}>
+                <div key={j.id || 'none'} className="row small" style={{ flexWrap: 'wrap', justifyContent: 'space-between' }}>
                   <b>{j.name || 'بلا محكّم'}</b>
                   <span className="muted">{j.participants} مشارك · {j.pending} ينتظر{j.late ? ` · ${j.late} تجاوز المهلة` : ''}</span>
                 </div>

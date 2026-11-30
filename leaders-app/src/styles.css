@@ -2285,7 +2285,8 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .xf-note-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .xf-note-acts { display: inline-flex; gap: calc(var(--radius) * .8); margin-inline-start: calc(var(--radius) * .6); }
 
-/* «نظرة المشرف»: المرشحات عمود كامل على الهاتف وصف ملتف على الأوسع */
-.xp-ov-filters { display: grid; grid-template-columns: 1fr; gap: 8px; }
+/* «نظرة المشرف»: المرشحات عمود كامل على الهاتف وملتفة على الأوسع، والمسافة من .row */
+.xp-ov-filters { flex-wrap: wrap; }
+.xp-ov-filters > label { flex: 1 1 100%; }
 .xp-ov-filters select { width: 100%; }
-@media (min-width: 640px) { .xp-ov-filters { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); } }
+@media (min-width: 640px) { .xp-ov-filters > label { flex: 1 1 10em; } }
