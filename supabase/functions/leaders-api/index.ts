@@ -670,6 +670,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.approve-bulk': A.approveBulk,
   'admin.status': A.setStatus,
   'admin.reset-assessment': A.resetAssessment,
+  'admin.capstone-reset': (a, b) => A.superWriter(a, A.resetInitiative, b),
   'admin.review': A.reviewRequirement,
   'admin.stage-override': A.stageOverride,
   'admin.stage-move': A.stageMove,
