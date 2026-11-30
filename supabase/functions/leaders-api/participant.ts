@@ -1544,11 +1544,15 @@ async function importsFor(p: any, fields: any[]) {
   const { data } = await db.from('model_submissions').select('answers, learning_models!inner(key, title_ar, fields)')
     .eq('participant_id', p.id).in('learning_models.key', keys);
   const src = Object.fromEntries((data || []).map((r: any) => [r.learning_models.key, r]));
+  // اسم المصدر ولو لم يُكتب فيه بعد، فيقول السطر «اكتب صفوف سجل المنافع أولًا» لا «النموذج المصدر» (تقييم سفراء T3)
+  const missingKeys = keys.filter((k) => !src[k]);
+  const { data: named } = missingKeys.length ? await db.from('learning_models').select('key, title_ar').in('key', missingKeys) : { data: [] as any[] };
+  const titleOf = Object.fromEntries((named || []).map((r: any) => [r.key, r.title_ar]));
   const out: Record<string, any> = {};
   for (const f of want) {
     const s = src[f.import.model];
     const sf = (s?.learning_models?.fields || []).find((x: any) => x.key === f.import.field);
-    out[f.key] = { model: f.import.model, title: s?.learning_models?.title_ar || null,
+    out[f.key] = { model: f.import.model, title: s?.learning_models?.title_ar || titleOf[f.import.model] || null,
       rows: s && sf ? importRows(f.columns, sf.columns, s.answers?.[f.import.field]) : [] };
   }
   return out;

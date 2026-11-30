@@ -61,7 +61,10 @@ function Field({ f, value, onChange, locked, initiative, objective, imp, id, lab
   }
   if (f.type === 'table') {
     const cols = f.columns || [];
-    const rows = Array.isArray(value) && value.length ? value : Array.from({ length: f.min_rows || 1 }, () => cols.map(() => ''));
+    // الجدول يعرض من البداية الحد الأدنى الذي يطلبه (تقييم سفراء T4: المعالم تطلب 4 وتعرض 3، والمخاطر تطلب 3 وتعرض صفًا).
+    // الصفوف الفارغة المكمِّلة للعرض وحده: لا تُكتب في الإجابة حتى يكتب فيها، فلا يتغير المحفوظ ولا الحكم على الإكمال
+    const saved = Array.isArray(value) ? value : [];
+    const rows = [...saved, ...Array.from({ length: Math.max(0, (f.min_rows || 1) - saved.length) }, () => cols.map(() => ''))];
     // دلالة العمود (doc-quality.js columnKind، المصدر نفسه الذي يحكم الوثيقة): col_kinds في تعريف الحقل أولًا، ثم اسم العمود
     const kinds = cols.map((c, i) => columnKind(c, i, f));
     // أعمدة المشارك الظاهرة بعناوينها (beginnerColumns في logic.js): الصف المخزن كامل، والمخفي يبقى في مكانه دون أن يُمس
@@ -233,7 +236,8 @@ function SchedulePreview({ f, rows }) {
 function ImportRows({ imp, rows, onChange }) {
   const n = imp.rows?.length || 0;
   const has = rows.some((r) => r.some((c) => String(c || '').trim()));
-  if (!n) return <small className="muted">يُستورد من «{imp.title || 'النموذج المصدر'}» حين تملؤه.</small>;
+  // المصدر فارغ بعد (تقييم سفراء T3: «لا يوجد استيراد»): الزر موجود ويظهر حين يُملأ المصدر، فالسطر يقول ذلك صراحة وبالترتيب
+  if (!n) return <small className="muted" data-testid="import-empty">زر الاستيراد يظهر هنا حين تكتب صفوف «{imp.title || 'النموذج المصدر'}»: اكتبها هناك أولًا، ثم ارجع لتستوردها بضغطة بدل كتابتها مرتين.</small>;
   const go = () => {
     if (has && !window.confirm(`يستبدل الاستيراد الصفوف الحالية بـ ${n} صفًا من «${imp.title}». متابعة؟`)) return;
     onChange(imp.rows.map((r) => [...r]));
