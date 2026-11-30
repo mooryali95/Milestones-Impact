@@ -71,6 +71,10 @@ describe('حماية مفاتيح الحقول (م4)', () => {
     for (const [model, field] of used) expect(CHECK_FIELD_KEYS[model], `${model}.${field}`).toContain(field);
   });
   const models = [{ key: 'raid', fields: [{ key: 'items' }] }, { key: 'x', title_ar: 'سجل', fields: [{ key: 't', import: { model: 'wbs', field: 'packages2' } }] }];
+  it('نموذج بلا مفتاح أو حقل بلا استيراد لا يُسقط الحساب', () => {
+    expect(lockedFieldKeys(undefined, [{ fields: [{ key: 'a' }] }])).toEqual({});
+    expect(lockedFieldKeys('zz', [{ fields: [{ key: 'a' }, null] }])).toEqual({});
+  });
   it('المقفل بفحص أو استيراد لا يُحذف ولا يُغيَّر مفتاحه، والمجاب لا يُحذف إلا بتأكيد', () => {
     expect(lockedFieldKeys('wbs', models)).toMatchObject({ packages: expect.any(String), packages2: expect.stringContaining('سجل') });
     const before = [{ key: 'packages' }, { key: 'packages2' }, { key: 'note' }, { key: 'free' }];

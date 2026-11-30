@@ -907,7 +907,7 @@ export function lockedFieldKeys(modelKey, models) {
   /** @type {Record<string, string>} */ const out = {};
   for (const k of /** @type {Record<string, string[]>} */ (CHECK_FIELD_KEYS)[modelKey] || []) out[k] = 'تعتمد عليه فحوص الوثيقة';
   for (const m of models || []) for (const f of m.fields || []) {
-    if (f?.import?.model === modelKey && f.import.field && !out[f.import.field]) out[f.import.field] = `يستورد منه «${m.title_ar || m.key}»`;
+    if (modelKey && f?.import && f.import.model === modelKey && f.import.field && !out[f.import.field]) out[f.import.field] = `يستورد منه «${m.title_ar || m.key}»`;
   }
   return out;
 }
