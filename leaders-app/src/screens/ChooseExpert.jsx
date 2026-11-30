@@ -9,6 +9,7 @@
 import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
 import { CONTACT_EMAIL } from '../../../supabase/functions/leaders-api/labels.js';
+import { yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 // مهلة الرد بالأيام (يومان لا «48 ساعة»): لا يُعرض للمشارك ما يشبه ساعات الخبير أو كلفته، والمهلة ليست منهما
 export const replyWithin = (h) => {
@@ -98,7 +99,7 @@ export default function ChooseExpert({ context = 'program', note: presetNote = '
                       <span className="cx-avatar" aria-hidden="true">{initialsOf(e.full_name)}</span>
                       <div className="stack-tight">
                         <b>{e.full_name}</b>
-                        <small className="muted">{e.title || 'خبير البرنامج'}{e.years ? ` · ${e.years} سنة خبرة` : ''}</small>
+                        <small className="muted">{e.title || 'خبير البرنامج'}{e.years ? ` · ${yearsExpAr(e.years)}` : ''}</small>
                       </div>
                     </div>
                     <div className="cx-tags">

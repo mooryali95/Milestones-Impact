@@ -146,7 +146,7 @@ test('المنسق: أوقفت الإدارة التذكير لجهته فلا �
 test('مستشار الدفعة يرى أعداد «التوجيه والإرشاد» وحدها، والمحادثة لا تظهر له', async ({ page }) => {
   await openFile(page, expertServer({ mentor: false, guidance: { asked: 6, unsure: 2, confirmed: 1, last_at: '2026-11-15T10:00:00Z', days: 30 } }));
   const card = page.getByRole('region', { name: 'التوجيه والإرشاد' });
-  await expect(card).toContainText('سأل المساعد الذكي 6 مرات، ولم يتأكد المساعد في 2، وطلب التأكد من خبير 1 مرة');
+  await expect(card).toContainText('سأل المساعد الذكي 6 مرات، ولم يتأكد المساعد في إجابتين، وطلب التأكد من خبير مرة واحدة');
   await expect(card).toContainText('المحادثة نفسها خاصة به ولا تظهر لك');
 });
 

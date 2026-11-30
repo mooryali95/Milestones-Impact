@@ -291,7 +291,7 @@ test('الإنفاق والاستعمال: اليوم مقابل السقف، و
   await expect(sec(page, 'الإنفاق').locator('.ag-sum')).toHaveText('اليوم 1.20 من 5.00 دولار');
   await expect(sec(page, 'الإنفاق').getByRole('list', { name: 'الإنفاق اليومي آخر 30 يومًا' }).getByRole('listitem')).toHaveCount(2);
   const usage = sec(page, 'الاستعمال');
-  await expect(usage.getByRole('row', { name: /آخر 7 يومًا/ })).toContainText('3 (7.5٪)');
+  await expect(usage.getByRole('row', { name: /آخر 7 أيام/ })).toContainText('3 (7.5٪)');
   await expect(usage.getByRole('table', { name: 'الجهة' })).toContainText('جهة سفراء');
   await expect(usage.getByRole('table', { name: 'الدفعة' })).toContainText('دفعة سفراء');
 });

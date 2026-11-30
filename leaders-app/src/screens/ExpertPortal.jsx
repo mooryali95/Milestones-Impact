@@ -31,6 +31,7 @@ import { CONTACT_AR } from '../../../supabase/functions/leaders-api/contact.js';
 import { parseXpRoute, replaceXpQuery, xpPath } from '../xp-route.js';
 import Advisor360 from './Advisor360.jsx';
 import SupervisorOverview from './SupervisorOverview.jsx';
+import ResidueFlag from '../ResidueFlag.jsx';
 import { xpActionAnchor } from './xp-anchors.js';
 import { flagsOf } from '../features.js';
 import HallControl, { HALL_UI_APP } from '../../../shared/hall/HallControl.jsx';
@@ -40,6 +41,9 @@ import GroupSessionSheet from '../../../shared/ui/GroupSessionSheet.jsx';
 import { COMMITTEE_AR } from '../../../supabase/functions/leaders-api/committees.js';
 import { hashRef } from '../../../shared/master-book/reader.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
+import { filterRoster, GROUP_BY_AR, groupRoster, rosterFacets } from '../roster-facets.js';
+import CohortMap from './CohortMap.jsx';
+import { cohortAr, daysObjAr, participantsAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 // الكتاب الأم لأعضاء لجنتي المحتوى والقياس: القارئ المشترك مع اللوحة، يُحمَّل عند فتحه فقط
 // ملف الكتاب الأم بعد نشر أحدث: محاولة ثانية ثم إعادة تحميل واحدة (shared/ui/lazy-retry.js)
@@ -320,6 +324,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
           {open !== x.id && <button className="btn ghost sm" onClick={() => openItem(x)}>{gate ? 'اعتمد أو أعد' : 'اقرأ'}</button>}</div>
         {open === x.id && (
           <div className="stack" style={{ gap: 8 }}>
+            {!inModel && <ResidueFlag fields={x.learning_models?.fields} answers={x.answers} />}
             <dl className="adv-answers">{(inModel ? [] : x.learning_models?.fields || []).map((fl) => <React.Fragment key={fl.key}><dt>{fl.label || fl.key}</dt><dd><AnswerVal field={fl} value={x.answers?.[fl.key]} /></dd></React.Fragment>)}</dl>
             {/* D08: السلّم الرباعي الواحد بأسمائه ومراسيه، كما في أداة المراجع في اللوحة. في النموذج العادي اختياري */}
             <div className="rx-scale" role="radiogroup" aria-label="التقدير">{RUBRIC_SCALE.levels.map((l) => (
@@ -350,7 +355,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
   };
   return (
     <section className="card stack" aria-labelledby="xp-reviews">
-      <h2 className="as-h3" id="xp-reviews">للقراءة <small className="muted">· {waiting}</small></h2>
+      <h2 className="as-h3" id="xp-reviews">للقراءة <small className="muted">· <bdi>{waiting}</bdi></small></h2>
       <p className="small muted">أنت مستشار هؤلاء المشاركين. ما يسلّمونه يُحتسب لهم فورًا، ويصلك ملخصه مرة في اليوم؛ اقرأ واكتب ملاحظة أو اطلب تعديلًا. بطاقة المبادرة وحدها تنتظر اعتمادك وتصلك فور تسليمها.</p>
       <Notice note={note} onClose={() => say(null)} reveal />
       {d.supervisor && refCount > 0 && <div className="seg-opts" role="radiogroup" aria-label={REFERRED_AR.filter} data-testid="xp-referred-filter">
@@ -384,7 +389,8 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
           <b>{m.title} <small className="muted">· {m.items.length}</small></b>
           {/* القارئ: إجابات المفتوح بأسئلة النموذج الثابتة فوق، ثم تسليمات الدفعة متتالية */}
           {m.items.some((x) => x.id === open) && (() => { const x = m.items.find((y) => y.id === open); return (
-            <dl className="adv-answers">{(m.model?.fields || []).map((fl) => <React.Fragment key={fl.key}><dt>{fl.label || fl.key}</dt><dd><AnswerVal field={fl} value={x.answers?.[fl.key]} /></dd></React.Fragment>)}</dl>
+            <><ResidueFlag fields={m.model?.fields} answers={x.answers} />
+            <dl className="adv-answers">{(m.model?.fields || []).map((fl) => <React.Fragment key={fl.key}><dt>{fl.label || fl.key}</dt><dd><AnswerVal field={fl} value={x.answers?.[fl.key]} /></dd></React.Fragment>)}</dl></>
           ); })()}
           {m.items.map((x) => item(x, true))}
         </div>
@@ -415,15 +421,20 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQue
   // «بانتظارك» إجراءاتك وحدها (needsFor)، وحساب الاختبار خارج العدد كما هو خارج «مشاركوك» (C4)
   const waiting = d?.queue ? d.queue.participants_waiting : sorted.filter((x) => x.needs > 0 && !x.is_test).length;
   const term = q.trim();
+  // الدولة وجهة العمل (roster-facets.js): تصفية وتجميع، ويظهران متى كتبهما أحد من القائمة
+  const [facet, setFacet] = useState({ country: '', employer: '', by: '' });
   if (!d) return <SectionSkeleton label="جارٍ تحميل مشاركيك" rows={4} />;
-  const rows = sorted.filter((x) => (!onlyNeeds || x.needs > 0) && (!term || String(x.name).includes(term) || String(x.org || '').includes(term)));
-  const shown = all || term || onlyNeeds ? rows : rows.slice(0, MINE_PAGE);
+  const facets = rosterFacets(d?.items || []);
+  const faceted = !!(facet.country || facet.employer || facet.by);
+  const rows = filterRoster(sorted, facet).filter((x) => (!onlyNeeds || x.needs > 0) && (!term || String(x.name).includes(term) || String(x.org || '').includes(term) || String(x.employer || '').includes(term)));
+  const shown = all || term || onlyNeeds || faceted ? rows : rows.slice(0, MINE_PAGE);
   return (
     <>
     <RatersAwaiting items={d?.raters_pending} onDecide={decide} />
     {show360 && <Advisor360 initial={f360} />}
+    {d?.success && <CohortMap items={d.items} onOpen={onOpen} />}
     <section className="card stack" aria-labelledby="xp-mine">
-      <h2 className="as-h3" id="xp-mine">مشاركوك{d?.items?.length ? <small className="muted"> · {d.total ?? d.items.length}{d.tests ? ` (و${d.tests} حساب اختبار)` : ''}</small> : null}</h2>
+      <h2 className="as-h3" id="xp-mine">مشاركوك{d?.items?.length ? <small className="muted"> · {d.total ?? d.items.length}{d.tests ? ` (و${countAr(d.tests, 'حساب اختبار واحد', 'حسابا اختبار', 'حسابات اختبار', 'حساب اختبار')})` : ''}</small> : null}</h2>
       {/* القائمة تُقطع عند حدها بعد ترتيبها بالعمل المعلق (pickRoster): السطر يقول كم ظهر ومن أولًا */}
       {d?.truncated && <p className="small muted" role="note">{rosterLineAr(d)}</p>}
       {!d ? <p className="muted small">جارٍ التحميل…</p> : !d.success ? <RetryLine res={d} onRetry={load} /> : !d.items.length ? <p className="muted small">لا مشاركين مسندين إليك الآن. حين تصير مستشارًا أساسيًا لدفعة أو يُقبل طلب خدمة لك يظهرون هنا.</p>
@@ -432,16 +443,17 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQue
             {d.items.length > MINE_PAGE && (
               <div className="row wrap xpp-find">
                 <input className="input" type="search" aria-label="ابحث في مشاركيك" placeholder="ابحث بالاسم أو الجهة" value={q} onChange={(e) => setQ(e.target.value)} />
-                <button className={`btn sm${onlyNeeds ? '' : ' ghost'}`} aria-pressed={onlyNeeds} onClick={() => setOnlyNeeds(!onlyNeeds)}>بانتظارك {waiting}</button>
+                <button className={`btn sm${onlyNeeds ? '' : ' ghost'}`} aria-pressed={onlyNeeds} onClick={() => setOnlyNeeds(!onlyNeeds)}>بانتظارك (<bdi>{participantsAr(waiting)}</bdi>)</button>
               </div>
             )}
+            {(facets.countries.length > 0 || facets.employers.length > 0) && <RosterFacets facets={facets} value={facet} onChange={setFacet} />}
             {!rows.length && <p className="muted small">لا أحد بهذا البحث.</p>}
-            {shown.map((x) => (
+            {groupRoster(shown, facet.by).map((x) => x.head ? <p key={`g:${x.key}`} className="xpp-group" role="heading" aria-level={3}><b>{x.label}</b> <small className="muted">· {x.n}</small></p> : (
           <div key={x.id} className="xpp-person">
             <div className="row between"><b>{x.name}{x.is_test && <span className="chip"> حساب اختبار</span>}</b>
-              <span className="row">{x.needs > 0 && <span className="chip warn">{x.needs} بانتظارك</span>}{x.stuck_days > 0 && <span className="chip bad" title={x.stuck_title ? `عالق في «${x.stuck_title}»` : undefined}>عالق {x.stuck_days} يومًا</span>}
+              <span className="row">{x.needs > 0 && <span className="chip warn">{countAr(x.needs, 'إجراء واحد', 'إجراءان', 'إجراءات', 'إجراءً')} بانتظارك</span>}{x.stuck_days > 0 && <span className="chip bad" title={x.stuck_title ? `عالق في «${x.stuck_title}»` : undefined}>عالق {daysObjAr(x.stuck_days)}</span>}
                 <button className="btn ghost sm" onClick={() => onOpen(x.id)}>افتح الملف</button></span></div>
-            <small className="muted">{[x.cohort ? `دفعة ${x.cohort}` : null, x.advisor ? 'مستشارها' : x.role_ar, x.level_ar ? `${x.level_ar}${x.approved ? '' : ' (مبدئي)'}` : 'بلا قياس بعد', x.stage ? `المرحلة: ${x.stage}` : null, `${x.progress}٪`, x.continuous != null ? `المستمر ${x.continuous}٪` : null].filter(Boolean).join(' · ')}</small>
+            <small className="muted">{[x.cohort ? cohortAr(x.cohort) : null, x.advisor ? 'مستشارها' : x.role_ar, x.level_ar ? `${x.level_ar}${x.approved ? '' : ' (مبدئي)'}` : 'بلا قياس بعد', x.stage ? `المرحلة: ${x.stage}` : null, `${x.progress}٪`, x.continuous != null ? `المستمر ${x.continuous}٪` : null].filter(Boolean).join(' · ')}</small>
           </div>
             ))}
             {shown.length < rows.length && <button className="btn ghost sm" onClick={() => setAll(true)}>اعرض الكل ({rows.length})</button>}
@@ -449,6 +461,21 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQue
         )}
     </section>
     </>
+  );
+}
+
+// شريط الدولة وجهة العمل فوق «مشاركوك»: كل قائمة تعرض القيم الموجودة بعددها
+function RosterFacets({ facets, value, onChange }) {
+  const set = (k) => (e) => onChange({ ...value, [k]: e.target.value });
+  return (
+    <div className="row wrap xpp-find">
+      {facets.countries.length > 0 && <select className="input" aria-label="الدولة" value={value.country} onChange={set('country')}>
+        <option value="">كل الدول</option>{facets.countries.map((c) => <option key={c.key} value={c.key}>{c.label} ({c.n})</option>)}</select>}
+      {facets.employers.length > 0 && <select className="input" aria-label="جهة العمل" value={value.employer} onChange={set('employer')}>
+        <option value="">كل الجهات</option>{facets.employers.map((c) => <option key={c.key} value={c.key}>{c.label} ({c.n})</option>)}</select>}
+      <select className="input" aria-label="جمّع حسب" value={value.by} onChange={set('by')}>
+        {Object.entries(GROUP_BY_AR).map(([k, l]) => <option key={k} value={k}>{k ? `جمّع حسب ${l}` : l}</option>)}</select>
+    </div>
   );
 }
 
@@ -509,7 +536,7 @@ function MyAssignments({ list }) {
   if (!live.length) return null;
   return (
     <section className="card stack" aria-labelledby="xp-assign">
-      <h2 className="as-h3" id="xp-assign">تكليفاتي <small className="muted">· {live.length}</small></h2>
+      <h2 className="as-h3" id="xp-assign">تكليفاتي <small className="muted">· <bdi>{live.length}</bdi></small></h2>
       <div className="xpp-assign-list">{live.map((a) => (
         <article key={a.cohort_id} className="xpp-assign">
           <b>{a.org || 'دفعة أفراد'}</b>
@@ -963,7 +990,7 @@ function Dashboard({ onOut }) {
 
       {toRate.length > 0 && (
         <section className="card stack">
-          <h2 className="as-h3">قيّم مشاركيك <small className="muted">· {toRate.length}</small></h2>
+          <h2 className="as-h3">قيّم مشاركيك <small className="muted">· <bdi>{toRate.length}</bdi></small></h2>
           <p className="small muted">تقييمك يساعد البرنامج في متابعة تقدّم القائد، ولا يدخل في درجته الرسمية ولا يراه.</p>
           {toRate.map((it) => (
             <div key={it.kind + it.id} className="xpp-torate">

@@ -11,6 +11,7 @@ import { baselineMinutes } from './assessment-time.ts';
 import { alertOps, all, allFor, approvedMail, audit, CONFIG, decidersOf, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, sendMail, storage, secretEquals } from './core.ts';
 import { orgCurrentCohort } from './cohort-intake.js';
 import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf } from './logic.js';
+import { employerGaps, normCountry } from './countries.js';
 import { journeyFor, mePayload, participantPriority, pointsOf } from './participant.ts';
 import { recordTrackChange } from './track-history.ts';
 import { autoNudgeCounts, recentlyNudged, weeklyNudges } from './nudges.ts';
@@ -417,10 +418,33 @@ export async function participants(b: Body) {
   const [reqBy, modBy, capBy] = [by(wReqs as any[]), by(wModels as any[]), by(wCaps as any[])];
   const waitingOf = (r: any) => whereNow({ participant: r, waiting: waitingCounts({ status: r.status, requirements: reqBy.get(r.id) || [], models: modBy.get(r.id) || [], capstone: capBy.get(r.id)?.[0] || null }) }).waiting_on;
   // effort وretake من سجل القياس نفسه (المصدر الواحد): وسم المستعجل وفلتره، وطلب الإعادة القائم
+  // جهة العمل والدولة بقراءة مستقلة: قبل الترحيل 20261130300000 تغيب فتُعرض فارغة ولا تسقط القائمة
+  const emp = await employerRows(ids);
   return { success: true, participants: rows.map((r) => {
     const g = progress[r.id] || null;
-    return { ...r, last_active_at: active[r.id] ?? r.last_login_at ?? null, cohort_id: cohortId(r), waiting: waitingOf(r), onboarding: onboardingOf(r, g?.id ? g : null), effort: g?.status === 'submitted' ? g.effort || null : null, retake: g?.retake || null, can_retake: canRequestRetake(r, g?.id ? g : null) };
+    return { ...r, employer_name: emp.get(r.id)?.employer_name ?? null, country: emp.get(r.id)?.country ?? null, last_active_at: active[r.id] ?? r.last_login_at ?? null, cohort_id: cohortId(r), waiting: waitingOf(r), onboarding: onboardingOf(r, g?.id ? g : null), effort: g?.status === 'submitted' ? g.effort || null : null, retake: g?.retake || null, can_retake: canRequestRetake(r, g?.id ? g : null) };
   }), cohorts: cohorts.map((c) => ({ id: c.id, name: c.name })), track_titles: Object.fromEntries(Object.entries(shownTitles).filter(([, v]) => v?.ar).map(([k, v]) => [k, v.ar])), ...capInfo(rows) };
+}
+
+// جهة العمل والدولة لمعرّفات (الترحيل 20261130300000). تعذّر القراءة (العمود غائب) يعيد خريطة فارغة
+export async function employerRows(ids: string[]) {
+  const m = new Map<string, { employer_name: string | null; country: string | null }>();
+  if (!ids.length) return m;
+  // counting-exempt: عمودان لمعرّفات يمررها المستدعي من قائمته المصفاة (listFilter)، لا عدّ
+  const got = await allFor(ids, () => db.from('participants').select('id, employer_name, country').order('id'), 'id').catch(() => [] as any[]);
+  for (const r of got as any[]) m.set(r.id, { employer_name: r.employer_name ?? null, country: r.country ?? null });
+  return m;
+}
+
+// تقرير «بيانات الجهة الناقصة» (إجراء مالك، تصور المرحلة 4): الجهات الحقيقية لا تُسترجع آليًا، فتُجمع ممن تنقصه
+// جهة العمل أو الدولة. محسوبون وحدهم (counted: لا حساب عرض ولا اختبار)، والجهة الراعية لكل صف ليُراسَل منسقها
+export async function employerGapsReport(b: Body) {
+  const rows = (must(await scopeOrg(counted(db.from('participants').select('*').order('created_at', { ascending: false }).limit(LIST_LIMIT * 4)), b.org)) ?? []) as any[];
+  if (rows.length && !('country' in rows[0])) throw new Fail('التقرير يحتاج ترحيل جهة العمل والدولة (20261130300000)', 503, 'employer_unavailable');
+  const out = rows.map((p) => ({ id: p.id, full_name: p.full_name, email: p.email, organization_id: p.organization_id || null, organization_name: p.organization_name || null,
+    employer_name: p.employer_name || null, country: p.country || null, gaps: employerGaps(p) })).filter((r) => r.gaps.length);
+  return { success: true, total: rows.length, missing: out.length,
+    missing_employer: out.filter((r) => r.gaps.includes('employer')).length, missing_country: out.filter((r) => r.gaps.includes('country')).length, rows: out, ...capInfo(rows, LIST_LIMIT * 4) };
 }
 
 // آخر نشاط فعلي لكل مشارك (last-active.js): الأحدث من آخر دخول ومن آخر استعمال لجلساته (auth_sessions.last_seen_at).
@@ -551,7 +575,8 @@ export async function participant(b: Body) {
 export async function participantSave(a: Admin, b: Body) {
   requireWrite(a);
   const id = String(b.participant_id || '');
-  const p = must(await db.from('participants').select('id, full_name, email, phone, job_title, organization_name, is_demo, is_test').eq('id', id).maybeSingle()) as any;
+  // '*' لا قائمة أعمدة: جهة العمل والدولة (20261130300000) تُقرآن إن وُجدتا، وقبل الترحيل لا يسقط تعديل غيرهما
+  const p = must(await db.from('participants').select('*').eq('id', id).maybeSingle()) as any;
   if (!p) throw new Fail('المشارك غير موجود', 404);
   if (p.is_demo) throw new Fail('الحساب التجريبي لا يُعدَّل من هنا', 409);
   const f = b.fields && typeof b.fields === 'object' ? b.fields : {};
@@ -561,6 +586,10 @@ export async function participantSave(a: Admin, b: Body) {
   if ('phone' in f) { const raw = String(f.phone || '').trim(); const v = raw ? normalizePhone(raw) : null; if (raw && !v) throw new Fail('رقم الجوال غير صحيح. اكتبه بصيغة 05XXXXXXXX.'); row.phone = v; }
   if ('job_title' in f) row.job_title = String(f.job_title || '').trim().slice(0, 120) || null;
   if ('organization_name' in f) row.organization_name = String(f.organization_name || '').trim().slice(0, 200) || null;
+  // جهة العمل الفعلية والدولة: خارج مشغّل اسم الجهة الراعية، والدولة رمز ISO وحده (countries.js)
+  if ('employer_name' in f) row.employer_name = String(f.employer_name || '').trim().slice(0, 200) || null;
+  if ('country' in f) { row.country = f.country ? normCountry(f.country) : null; if (f.country && !row.country) throw new Fail('اختر الدولة من القائمة', 400, 'country'); }
+  if (('employer_name' in row || 'country' in row) && !('country' in p) && !('employer_name' in p)) throw new Fail('حفظ جهة العمل والدولة غير متاح الآن', 503, 'employer_unavailable');
   // حساب اختبار داخلي: يُستبعد من الإحصاءات وحدها (forStats)، ويُسجَّل تغييره في السجل كبقية الحقول
   if ('is_test' in f) row.is_test = f.is_test === true;
   const changed = Object.keys(row).filter((k) => k !== 'email_verified_at' && row[k] !== p[k]);

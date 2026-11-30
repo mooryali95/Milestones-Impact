@@ -13,6 +13,7 @@ import ChooseExpert from './ChooseExpert.jsx';
 import PeerRequests from './PeerRequests.jsx';
 import AskExpert from './AskExpert.jsx';
 import { GUIDANCE_TEXT } from '../../../supabase/functions/leaders-api/guidance.js';
+import { daysGenAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 const VERDICT_AR = { refused: 'خارج نطاق المساعد', unsure: 'لم يتأكد المساعد' };
 
@@ -49,7 +50,7 @@ export function GuideChat({ context = 'program', chapterId = null, onConfirm, in
     setD((x) => ({ ...x, left: r.left, messages: [...x.messages, { id: `q${Date.now()}`, role: 'user', body: q }, { id: r.reply.id || `a${Date.now()}`, role: 'assistant', body: r.reply.text, verdict: r.reply.verdict, sources: r.reply.sources, question: q }] }));
   };
   const clear = async () => {
-    if (!window.confirm(`تختفي محادثتك من صفحتك الآن. وتبقى نسخة منها لدى فريق المنصة لضمان الجودة، ثم تُحذف نهائيًا بعد ${d.retention_days} يومًا من كتابتها. متابعة؟`)) return;
+    if (!window.confirm(`تختفي محادثتك من صفحتك الآن. وتبقى نسخة منها لدى فريق المنصة لضمان الجودة، ثم تُحذف نهائيًا بعد ${daysGenAr(d.retention_days)} من كتابتها. متابعة؟`)) return;
     const r = await call('guide.clear');
     if (r.success) load(); else setErr(r.message);
   };
@@ -61,7 +62,7 @@ export function GuideChat({ context = 'program', chapterId = null, onConfirm, in
         <h3 id={hid}>اسأل المساعد <small className="muted">مساعد ذكي</small></h3>
         <span className="small muted" data-guide-left>بقي لك {d.left.day} اليوم و{d.left.month} هذا الشهر</span>
       </div>
-      <p className="small muted">يجيب من كتابك ويخطئ أحيانًا. إن لم تقنعك إجابته فاضغط «أريد التأكد» لتطلب استشارة خبير. محادثتك خاصة بك، ويطّلع عليها فريق المنصة لضمان الجودة عند الحاجة، وتُحذف بعد {d.retention_days} يومًا.</p>
+      <p className="small muted">يجيب من كتابك ويخطئ أحيانًا. إن لم تقنعك إجابته فاضغط «أريد التأكد» لتطلب استشارة خبير. محادثتك خاصة بك، ويطّلع عليها فريق المنصة لضمان الجودة عند الحاجة، وتُحذف بعد {daysGenAr(d.retention_days)}.</p>
       {note && <p className="small gd-note" data-guide-note>{note(d)}</p>}
       {msgs.length > 0 && (
         <ol className="gd-log" aria-label="محادثتك مع المساعد" aria-live="polite">

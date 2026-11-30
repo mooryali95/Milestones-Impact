@@ -75,6 +75,8 @@ function useSpotlight(anchor, active) {
     const seek = () => {
       if (stopped) return;
       el = find();
+      // العنصر داخل قسم مطوي (أقسام «رحلتي» الثانوية مطوية افتراضيًا): تفتحه الجولة لتضيء العنصر نفسه لا سطر طيه
+      if (el) { for (let d = el.parentElement?.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])')) d.open = true; }
       if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); timer = setTimeout(measure, 420); return; }
       if (tries++ < 40) timer = setTimeout(seek, 100);
     };

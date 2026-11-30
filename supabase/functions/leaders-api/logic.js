@@ -8,6 +8,7 @@ import { countAr, DIM_AR, LEVEL_AR, PARTICIPANT_REQUEST_HINT, PARTICIPANT_REQUES
 import { latinDigits } from './digits.js';
 import { orgCurrentCohort } from './cohort-intake.js';
 import { MASTERY as LAB_MASTERY } from './lab.js';
+import { lengthCue } from './length-cue.js';
 import { cleanScheduleReport } from './milestones.js';
 import { planOffKeys, planRules, planSchedule, planStages, planWithRules } from './stage-windows.js';
 import { cleanStageModes } from './groups.js';
@@ -788,9 +789,8 @@ export function lintQuiz(md) {
       if (stars > 1) out.push({ q: n, level: 'error', msg: 'أكثر من خيار موسوم بـ *، والمعتمد آخرها فقط' });
       if (new Set(opts.map((o) => o.t)).size < opts.length) out.push({ q: n, level: 'error', msg: 'خياران بالنص نفسه' });
       if (opts.length < 3) out.push({ q: n, level: 'warn', msg: 'خياران فقط: نصف المشاركين يصيبون بالتخمين' });
-      const right = opts.filter((o) => o.ok).pop().t.length;
-      const other = Math.max(...opts.filter((o) => !o.ok).map((o) => o.t.length));
-      if (opts.length >= 3 && right > other * 1.3) out.push({ q: n, level: 'warn', msg: 'الخيار الصحيح أطول الخيارات بوضوح، فيُعرف بطوله لا بفهمه' });
+      const last = opts.map((o) => o.ok).lastIndexOf(true);
+      if (lengthCue(opts.map((o) => o.t), opts.map((_, i) => i === last))) out.push({ q: n, level: 'warn', msg: 'الخيار الصحيح أطول الخيارات بوضوح، فيُعرف بطوله لا بفهمه' });
       if (!why) out.push({ q: n, level: 'warn', msg: 'بلا "لماذا:"، فلا يتعلم المشارك من خطئه' });
     }
     cur = null;
@@ -2672,6 +2672,8 @@ export function itemAnalysis(questions, rows, { minN = 10, forms = {} } = {}) {
       const counts = picks.get(q.id) || {};
       const options = (q.options || []).map((o, k) => ({ k, label: o.label, score: Number(o.score) || 0, share: n ? round2((counts[k] || 0) / n) : 0 }));
       const flags = [];
+      // من النص وحده، فيظهر قبل أي إجابة
+      if (q.kind !== 'likert' && lengthCue(options.map((o) => o.label), options.map((o) => o.score === max))) flags.push('length_cue');
       if (n >= minN) {
         if (p > 0.9) flags.push('easy');
         if (p < 0.2) flags.push('hard');
@@ -2762,6 +2764,7 @@ export function googleIdentity(claims, clientId, nowSec = Math.floor(Date.now() 
 }
 
 // نصوص الرحلة واتساقها وساعات البرنامج في journey.js، وتُصدَّر من هنا كما كانت
+export * from './length-cue.js';
 export * from './journey.js';
 export * from './milestones.js';
 export * from './groups.js';

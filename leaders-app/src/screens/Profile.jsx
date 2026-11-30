@@ -9,6 +9,7 @@ import { LeaderPageEditor } from './LeaderPage.jsx';
 import { call, uploadFile } from '../api.js';
 import { countAr, VIEWER_PERM_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { certNameOk, latinDigits } from '../../../supabase/functions/leaders-api/logic.js';
+import { countryOptions, employerOf } from '../../../supabase/functions/leaders-api/countries.js';
 
 const METHOD = { email_code: 'رمز البريد', email_link: 'رابط البريد', passkey: 'مفتاح المرور' };
 const deviceOf = (ua = '') => {
@@ -138,14 +139,21 @@ function Passkeys({ onCount, bump }) {
 // الفحص نفسه في الخادم (profile.save): مصدره logic.js
 export const certName = certNameOk;
 
-const REQUIRED = ['full_name', 'phone', 'job_title', 'organization_name', 'years_experience'];
-const LABEL = { full_name: 'الاسم الكامل', phone: 'رقم الجوال', job_title: 'المسمى الوظيفي', organization_name: 'جهة العمل', years_experience: 'سنوات الخبرة' };
+// جهة العمل تُكتب في employer_name: organization_name يستبدله اسم الجهة الراعية عند الربط (الترحيل 20261130300000)
+// الاكتمال تعريف واحد مع الخادم (onboarding.js PROFILE_FIELDS، organization_name): المرتبط بجهة راعية مكتمل بها،
+// فجهة عمله تُطلب منه دعوةً لا شرطًا حتى تستكملها الإدارة؛ وغير المرتبط تُرسل جهته في organization_name أيضًا
+const REQUIRED_ALL = ['full_name', 'phone', 'job_title', 'employer_name', 'years_experience'];
+const requiredOf = (p) => (p.organization_linked ? REQUIRED_ALL.filter((k) => k !== 'employer_name') : REQUIRED_ALL);
+const savedValue = (row, k) => (k === 'employer_name' ? employerOf(row) : row?.[k]);
+const LABEL = { full_name: 'الاسم الكامل', phone: 'رقم الجوال', job_title: 'المسمى الوظيفي', employer_name: 'جهة العمل', years_experience: 'سنوات الخبرة' };
+const COUNTRIES = countryOptions();
 
 export default function Profile({ me, onSaved, onboarding, onCancel }) {
   const p = me.participant;
+  const REQUIRED = requiredOf(p);
   const [f, setF] = useState({
     full_name: p.full_name || '', name_en: p.name_en || '', phone: p.phone || '', job_title: p.job_title || '',
-    organization_name: p.organization_name || '', sector: p.sector || '',
+    employer_name: employerOf(p) || '', country: p.country || '', sector: p.sector || '',
     years_experience: p.years_experience ?? '', work_scope: p.work_scope || '', linkedin_url: p.linkedin_url || '', bio: p.bio || '',
   });
   const [hasCv, setHasCv] = useState(p.has_cv);
@@ -163,7 +171,7 @@ export default function Profile({ me, onSaved, onboarding, onCancel }) {
   const filled = REQUIRED.length - empty.length;
   const bad = (k) => tried && empty.includes(k);
   // سمة الحقل الناقص: يقرؤها قارئ الشاشة ويلوّنها styles.css
-  const need = (k) => ({ required: true, name: k, 'aria-invalid': bad(k) || undefined });
+  const need = (k) => ({ required: REQUIRED.includes(k), name: k, 'aria-invalid': bad(k) || undefined });
 
   const pickCv = async (e) => {
     const file = e.target.files?.[0];
@@ -195,13 +203,15 @@ export default function Profile({ me, onSaved, onboarding, onCancel }) {
     }
     setBusy(true); setError('');
     // الاسم المقفل لا يُرسل، فلا يرفض الخادم بقية التعديلات
-    const { full_name, name_en, ...rest } = f;
-    const res = await call('profile.save', { fields: p.name_locked ? rest : f });
+    // غير المرتبط بجهة راعية: اسم جهته في ملفه هو ما يكتبه، فيُرسل معه ليبقى اكتمال الملف (onboarding.js) كما كان
+    const all = p.organization_linked ? f : { ...f, organization_name: f.employer_name };
+    const { full_name, name_en, ...rest } = all;
+    const res = await call('profile.save', { fields: p.name_locked ? rest : all });
     setBusy(false);
     if (!res.success) return setError(res.message);
     // لا نجاح صامت: إن حُفظ ولم يكتمل الملف قلنا ما بقي بدل أن تبقى الشاشة كما هي
     if (onboarding && !gateDone(res, 'profile')) {
-      const missing = REQUIRED.filter((k) => res.participant?.[k] == null || String(res.participant[k]).trim() === '').map((k) => LABEL[k]);
+      const missing = REQUIRED.filter((k) => savedValue(res.participant, k) == null || String(savedValue(res.participant, k)).trim() === '').map((k) => LABEL[k]);
       return setError(`حُفظت بياناتك. ${missing.length ? `بقي: ${missing.join('، ')}.` : 'تعذّر الانتقال الآن، حدّث الصفحة أو تواصل معنا.'}`);
     }
     onSaved(res);
@@ -262,7 +272,12 @@ export default function Profile({ me, onSaved, onboarding, onCancel }) {
           <label className="field"><span>المسمى الوظيفي</span>
             <input className="input" {...need('job_title')} value={f.job_title} onChange={set('job_title')} autoComplete="organization-title" /></label>
           <label className="field"><span>جهة العمل <em>(حيث تعمل، وقد تختلف عن الجهة الراعية)</em></span>
-            <input className="input" {...need('organization_name')} value={f.organization_name} onChange={set('organization_name')} autoComplete="organization" /></label>
+            <input className="input" {...need('employer_name')} value={f.employer_name} onChange={set('employer_name')} autoComplete="organization" /></label>
+          <label className="field"><span>الدولة <em>(حيث تعمل)</em></span>
+            <select className="input" name="country" value={f.country} onChange={set('country')} autoComplete="country">
+              <option value="">اختر الدولة</option>
+              {COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+            </select></label>
           {!onboarding && sectorField}
           <label className="field"><span>سنوات الخبرة</span>
             <input className="input" {...need('years_experience')} inputMode="numeric" value={f.years_experience} onChange={set('years_experience')} /></label>

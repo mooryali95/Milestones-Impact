@@ -124,7 +124,8 @@ export function JourneyStatus({ pid, data, issues = [], onIssue }) {
   const pub = prog ? publishLine(prog, data.cohorts, fmtDate) : null;
   const toPublish = () => {
     navigate({ ctx: 'leaders', tab: 'programs' });
-    const spot = (n) => { const el = [...document.querySelectorAll("[data-program]")].find((x) => x.dataset.program === pid); if (el) { el.scrollIntoView({ block: 'start' }); el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); } else if (n) setTimeout(() => spot(n - 1), 150); };
+    const spot = (n) => { if (typeof document === 'undefined') return; const el = [...document.querySelectorAll("[data-program]")].find((x) => x.dataset.program === pid); if (el) { el.scrollIntoView({ block: 'start' }); el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); } else if (n) setTimeout(() => spot(n - 1), 150); };
+    // المحاولات المؤجلة تتوقف إن زالت الصفحة (البيئة بلا document بعد الإغلاق، أو الاختبار بعد التفكيك)
     setTimeout(() => spot(20), 0);
   };
   return (
