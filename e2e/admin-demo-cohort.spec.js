@@ -192,6 +192,8 @@ for (const width of [390, 1440]) {
       await expect(pop.getByText('التوجيه على رأس العمل')).toHaveCount(0);
       if (SHOTS) { await pop.waitForTimeout(400); await pop.screenshot({ path: `${SHOTS}/journey-cohort-plan-${width}.png`, fullPage: true }); }
       // التخطي من الشريط يعمل لحساب الدفعة كما للعام
+      // على الهاتف أدوات الشريط خلف «الأدوات» (2026-11-30)
+      if (await bar.getByTestId('demo-more').isVisible()) await bar.getByTestId('demo-more').click();
       await bar.getByRole('button', { name: 'تخطَّ هذه المرحلة' }).click();
       await expect(bar.getByTestId('demo-current')).toContainText('التقرير النهائي');
       // ولا طلب إدارة خرج من المنصة

@@ -11,6 +11,7 @@ import { call } from '../api.js';
 import { useUnsavedGuard } from '../unsaved.js';
 import { DIMENSIONS, dimOf, levelOf } from '../labels.js';
 import { ModelView } from './Models.jsx';
+import ChapterNav from '../ChapterNav.jsx';
 import Tracking from './Tracking.jsx';
 import Discovery from './Discovery.jsx';
 import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leaders-api/stuck.js';
@@ -265,6 +266,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         <ModelView key={open} id={open} name={me.participant.full_name} backLabel="وثيقة مبادرتك" onBack={() => { setOpen(null); load(); }} onPoints={() => {}}
           nav={d?.success ? <Spine sections={d.sections} checks={d.checks} card={d.card} status={d.capstone.status} current={open} fresh={fresh} onOpen={go} onHandbook={onHandbook} /> : null}
           chapter={d?.success ? chapterCtx(open) : null} />
+        {/* السابق والتالي بترتيب الفصول، أيًا كانت حال التقديم. الانتقال يفكّ الفصل فيدفع حارس التعديل حفظه (unsaved.js) */}
+        {d?.success && <ChapterNav sections={d.sections} current={open} onGo={go} onBack={() => { setOpen(null); load(); window.scrollTo({ top: 0 }); }} />}
         </AssistantContext.Provider>
         <AssistantDrawer open={!!asst} initialText={asst?.text || ''} onClose={() => setAsst(null)} />
       </div>

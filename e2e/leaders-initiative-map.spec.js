@@ -113,3 +113,27 @@ test('باب ليس في كتاب المشارك: تقول الإحالة ذلك
   await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /اقرأ في الكتاب/ }).click();
   await expect(page.locator('[data-seek="missing"]')).toContainText('ليس في كتابك في مستواك الحالي');
 });
+
+// شكوى المالك 2026-11-30: «السابق والتالي» واضحان في كل فصل على الهاتف، وبطاقة خط الوثيقة سطر واحد لا يغطي عنوان الفصل
+test.describe('السابق والتالي على iPhone 14', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
+  test('السابق والتالي بترتيب الفصول، والأول بلا سابق، والأخير يعود إلى الوثيقة، ولا تراكب', async ({ page }) => {
+    await open(page, server());
+    await page.getByRole('button', { name: /الفصول/ }).first().click();
+    await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /بطاقة المبادرة/ }).first().click();
+    const nav = page.getByTestId('chapter-nav');
+    await expect(nav.getByTestId('ch-prev')).toBeDisabled();
+    await expect(page.locator('.sp-bar')).toContainText('الفصل 1 من 4');
+    await nav.getByTestId('ch-next').click();
+    await expect(page.getByRole('heading', { name: 'المبرر والبدائل' })).toBeVisible();
+    await expect(page.locator('.sp-bar')).toContainText('الفصل 2 من 4');
+    await nav.getByTestId('ch-prev').click();
+    await expect(page.getByRole('heading', { name: 'بطاقة المبادرة' })).toBeVisible();
+    const bar = await page.locator('.sp-bar').boundingBox();
+    expect(bar.height).toBeLessThanOrEqual(60);
+    const h = await page.getByRole('heading', { name: 'بطاقة المبادرة' }).boundingBox();
+    expect(bar.y + bar.height <= h.y || h.y + h.height <= bar.y).toBe(true);
+    for (let k = 0; k < 3; k++) await nav.getByTestId('ch-next').click();
+    await expect(nav.getByTestId('ch-next')).toContainText('العودة إلى الوثيقة');
+  });
+});

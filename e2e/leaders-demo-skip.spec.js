@@ -109,6 +109,9 @@ async function open(page, srv, { link = false } = {}) {
 }
 // لوحة الجولة تُصغَّر لتظهر الشاشة كاملة، والشارة باقية بعدها (لا تعتمد على اللوحة)
 const hideTour = async (page) => { const b = page.getByRole('region', { name: 'الجولة الحيّة' }).getByRole('button', { name: 'إخفاء' }); if (await b.count()) await b.click(); };
+// على الهاتف الشريط سطر واحد وأدواته خلف «الأدوات» (2026-11-30): تُفتح قبل استعمالها، وعلى الحاسوب الزر مخفي
+const tools = async (bar) => { await expect(bar).toBeVisible(); const m = bar.getByTestId('demo-more'); if (await m.isVisible()) { await m.click(); await expect(m).toHaveText('الأدوات ⌃'); } };
+const btns = (width, list) => (width === 390 ? ['الأدوات ⌃', ...list] : list);
 const noOverflow = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
 for (const width of [390, 1440]) {
@@ -119,13 +122,14 @@ for (const width of [390, 1440]) {
       const srv = server();
       await open(page, srv);
       const bar = page.getByTestId('demo-bar');
+      await tools(bar);
       await expect(bar).toBeVisible();
       await expect(bar.getByTestId('demo-badge')).toHaveText('حساب تجريبي');
       await expect(bar).toContainText('ما تفعله هنا لا يُحسب.');
       await expect(bar).not.toContainText('وقد يراه غيرك');
       await expect(bar.getByTestId('demo-current')).toHaveText('المرحلة الحالية: التدريب');
       // لا زر يغلق الشارة، وهي باقية بعد إخفاء لوحة الجولة
-      await expect(bar.getByRole('button')).toHaveText(['أعد من البداية', 'تخطَّ هذه المرحلة', 'افتح كل المراحل']);
+      await expect(bar.getByRole('button')).toHaveText(btns(width, ['أعد من البداية', 'تخطَّ هذه المرحلة', 'افتح كل المراحل']));
       await hideTour(page);
       await expect(bar).toBeVisible();
       await noOverflow(page);
@@ -205,12 +209,15 @@ for (const width of [390, 1440]) {
       await open(page, srv);
       await hideTour(page);
       const bar = page.getByTestId('demo-bar');
+      await tools(bar);
       await bar.getByRole('button', { name: 'تخطَّ هذه المرحلة' }).click();
       await bar.getByRole('button', { name: 'افتح كل المراحل' }).click();
       await expect(page.getByTestId('stage-skipped-demo')).toHaveCount(1);
       // الشريط لا يزيد ارتفاعًا عن ثلاثة أسطر على الهاتف وسطر على الحاسب
+      // وعلى الهاتف الشريط مطويًا سطر واحد (2026-11-30)، وأدواته تُفتح بالزر
+      if (width === 390) { await bar.getByTestId('demo-more').click(); expect((await bar.boundingBox()).height).toBeLessThanOrEqual(48); await tools(bar); }
       const h = (await bar.boundingBox()).height;
-      expect(h).toBeLessThanOrEqual(width === 390 ? 122 : 56);
+      expect(h).toBeLessThanOrEqual(width === 390 ? 160 : 56);
       await page.evaluate(() => window.scrollTo(0, 0));
       await shot(page, `restart-link-${width}`);
       // التراجع: لا طلب، والأدوات تعود
@@ -269,11 +276,12 @@ for (const width of [390, 1440]) {
       const srv = server({ profileDone: false, assessed: false });
       await open(page, srv, { link: true });
       const bar = page.getByTestId('demo-bar');
+      await tools(bar);
       await expect(bar.getByTestId('demo-badge')).toHaveText('حساب تجريبي');
       await expect(bar).toContainText('ما تفعله هنا لا يُحسب، وقد يراه غيرك ممن يجرّب.');
       // قبل الرحلة: التخطي يملأ الملف ثم القياس، ولا «افتح كل المراحل» قبل الاعتماد
       await expect(bar.getByTestId('demo-current')).toHaveText('المرحلة الحالية: الملف الشخصي');
-      await expect(bar.getByRole('button')).toHaveText(['أعد من البداية', 'تخطَّ هذه المرحلة']);
+      await expect(bar.getByRole('button')).toHaveText(btns(width, ['أعد من البداية', 'تخطَّ هذه المرحلة']));
       await hideTour(page);
       await shot(page, `link-visitor-profile-${width}`);
       await bar.getByRole('button', { name: 'تخطَّ هذه المرحلة' }).click();
