@@ -13,6 +13,7 @@ import { ActivitySummary } from './Activities.jsx';
 import { ContinuousCard, MILESTONE_CHIP, milestoneDueAr, ParticipantMilestones, useMilestoneActions } from './Milestones.jsx';
 import { FinalEvalCard } from './FinalEval.jsx';
 import { STAGE_STATUS_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { stageCount, stageStateAr, stageStateOf } from '../../../supabase/functions/leaders-api/stage-state.js';
 import { completionSource } from '../../../supabase/functions/leaders-api/logic.js';
 import { currentStages } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { journeyPhases, MOVE_CHOICE_AR, MOVE_CHOICES, MOVE_REASON_MIN, moveTargets, planMove, stageMissing } from '../../../supabase/functions/leaders-api/stage-move.js';
@@ -24,6 +25,8 @@ export const SOURCE_AR = { auto: 'تلقائي', evidence: 'تلقائي', manua
 const doneOn = (s) => (s.items || []).map((it) => it.completed_at).filter(Boolean).sort().at(-1) || null;
 function stageMeta(s) {
   if (s.status === 'done') return s.skipped ? 'أُعفي منها' : doneOn(s) ? `مكتملة في ${dateOnly(doneOn(s))}` : 'مكتملة';
+  // M1 (stage-state.js): المقفلة التي أُنجز منها شيء لا تُعرض «مقفلة» وحدها
+  if (s.status === 'locked' && stageStateOf(s) !== 'locked') { const n = stageCount(s); return `${stageStateAr(s)} · أنجز ${n.done} من ${n.total}`; }
   if (s.status === 'locked') return s.lock_reason || 'مقفلة';
   return s.total ? `أنجز ${s.done} من ${s.total}` : STAGE_STATUS_AR[s.status];
 }
@@ -94,7 +97,7 @@ function Stage({ s, open, onToggle, now, canWrite, milestones, ms, onStage, onCo
         </button>
         <span className="pj-chips">
           {now && <span className="la-chip warn">الحالية</span>}
-          {s.override ? <span className="la-chip">{OVERRIDE_AR[s.override]}</span> : !now && <span className={`la-chip ${s.status === 'done' ? 'ok' : ''}`}>{STAGE_STATUS_AR[s.status]}</span>}
+          {s.override ? <span className="la-chip">{OVERRIDE_AR[s.override]}</span> : !now && <span className={`la-chip ${stageStateOf(s) === 'done' ? 'ok' : ''}`}>{stageStateAr(s)}</span>}
           {milestones.map((m) => <span key={m.id} className={`la-chip ${MILESTONE_CHIP[m.status] || ''}`} data-milestone={m.id}>{milestoneDueAr(m)}</span>)}
         </span>
         {now && canWrite && s.status !== 'done' && <button type="button" className="btn-sm primary pj-complete" onClick={() => onComplete(s)}>أكمل هذه المرحلة</button>}

@@ -206,11 +206,11 @@ test('الخبير: خمسون مشاركًا في قائمته بمن ينتظ�
   const people = mine.locator('.xpp-person');
   // عرض مختصر، ومن ينتظر الخبير في أوله بالأكثر انتظارًا
   await expect(people).toHaveCount(12);
-  await expect(people.nth(0)).toContainText('5 بانتظارك');
-  await expect(people.nth(1)).toContainText('2 بانتظارك');
-  await mine.getByRole('button', { name: 'بانتظارك 2' }).click();
+  await expect(people.nth(0)).toContainText('5 إجراءات بانتظارك');
+  await expect(people.nth(1)).toContainText('إجراءان بانتظارك');
+  await mine.getByRole('button', { name: /^بانتظارك/ }).click();
   await expect(people).toHaveCount(2);
-  await mine.getByRole('button', { name: 'بانتظارك 2' }).click();
+  await mine.getByRole('button', { name: /^بانتظارك/ }).click();
   await mine.getByLabel('ابحث في مشاركيك').fill('هند');
   await expect(people).toHaveCount(5);
   await mine.getByLabel('ابحث في مشاركيك').fill('');

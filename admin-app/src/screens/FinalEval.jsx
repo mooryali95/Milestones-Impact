@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { dateTime as when, L, withRunningReason } from '../leaders.js';
 import { Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { CONTINUOUS_SOURCE_AR, KATON_ENABLED } from '../../../supabase/functions/leaders-api/labels.js';
-import { FINAL_APPROVAL_AR, FINAL_COMPONENT_AR, FINAL_DECISION_AR, FINAL_MEASURE_AR, FINAL_STATUS_AR, finalApproveConfirm, finalConfig, NOTES_REQUIRED, voteNoticeAr } from '../../../supabase/functions/leaders-api/logic.js';
+import { FINAL_APPROVAL_AR, FINAL_COMPONENT_AR, FINAL_DECISION_AR, FINAL_MEASURE_AR, FINAL_STATUS_AR, finalApproveConfirm, finalConfig, finalFlowAr, NOTES_REQUIRED, scoreRangeError, voteNoticeAr } from '../../../supabase/functions/leaders-api/logic.js';
 
 const DEC_CHIP = { pass: 'ok', pass_notes: 'ok', extend: 'warn', fail: 'bad' };
 
@@ -73,6 +73,7 @@ export function FinalEvalCard({ participantId, canWrite }) {
           {live.near_cut && <span className="la-chip warn" title={`الدرجة على بعد ${live.near_cut.gap} من حد «${FINAL_DECISION_AR[live.near_cut.key]}» (${live.near_cut.cut}). الفرق داخل هامش الخطأ، فراجع الأدلة قبل القرار`}>قريب من الحد</span>}
         </span>
       </div>
+      <p className="la-muted small" role="note">{finalFlowAr()}</p>
       <p className="la-muted">
         الدرجة الآلية {live.auto_score != null ? `${live.auto_score}٪` : '—'} من مكوّنات تغطي {live.coverage}٪ من الأوزان
         {live.missing?.length ? ` (لم يكتمل: ${live.missing.join('، ')})` : ''}
@@ -98,6 +99,7 @@ export function FinalEvalCard({ participantId, canWrite }) {
               <td>{locked ? (c.adjusted ? <><b>{c.value}٪</b><br /><small className="la-muted">«{c.adjust_reason}»</small></> : <small className="la-muted">—</small>) : (
                 <div className="la-adj">
                   <input type="number" min="0" max="100" aria-label={`قيمة معدلة لـ${c.label}`} value={a?.value ?? ''} placeholder="بلا تعديل" onChange={(e) => (e.target.value === '' ? clearComp(c.key) : setComp(c.key, 'value', e.target.value))} />
+                  {scoreRangeError(a?.value, `«${c.label}»`) && <small className="la-err" role="alert">{scoreRangeError(a?.value, `«${c.label}»`)}</small>}
                   {a?.value !== undefined && <input aria-label={`تعليل تعديل ${c.label}`} value={a?.reason || ''} placeholder="لماذا؟ (إلزامي)" onChange={(e) => setComp(c.key, 'reason', e.target.value)} />}
                 </div>
               )}</td>
@@ -110,6 +112,7 @@ export function FinalEvalCard({ participantId, canWrite }) {
         <div className="la-adj-row">
           <label className="field"><span>الدرجة النهائية (اختياري، تتجاوز المعادلة؛ فرقها عن الآلية فوق {live.config.large_adjust} يحتاج توقيعين، بتعديلها أو بتعديل المكوّنات)</span>
             <input type="number" min="0" max="100" value={adj.score?.value ?? ''} placeholder={live.formula_score ?? ''} onChange={(e) => setAdj({ ...adj, score: e.target.value === '' ? undefined : { ...(adj.score || {}), value: e.target.value } })} /></label>
+            {scoreRangeError(adj.score?.value, 'الدرجة النهائية') && <small className="la-err" role="alert">{scoreRangeError(adj.score?.value, 'الدرجة النهائية')}</small>}
           {adj.score && <label className="field"><span>تعليل الدرجة</span><input value={adj.score.reason || ''} onChange={(e) => setAdj({ ...adj, score: { ...adj.score, reason: e.target.value } })} /></label>}
           <label className="field"><span>القرار</span>
             <select value={adj.decision?.value || ''} onChange={(e) => setAdj({ ...adj, decision: e.target.value ? { ...(adj.decision || {}), value: e.target.value } : undefined })}>

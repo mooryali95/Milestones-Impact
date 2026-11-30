@@ -8,6 +8,7 @@ import { domainCandidates, hostOf, isPublicMail } from './domains.js';
 import { deviceOf } from '../_shared/login-device.js';
 import { servedOrder } from './answer-review.js';
 import { profileComplete } from './onboarding.js';
+import { normCountry } from './countries.js';
 import { uploadRefusal, UPLOAD_PURPOSES } from './upload-limits.js';
 import { saveEffort } from './effort.ts';
 import { markAliasVerified, participantByEmail } from './account-emails.ts';
@@ -25,6 +26,7 @@ import {
 import { guidanceAi, guidanceFor } from './guidance.ts';
 import { beginnerTitle, bindAnswers, charterBinds, CHARTER_KEY, CLOSING_CHAPTERS, closingEditable, closingLock, docMinutes, importRows, trackProject } from './capstone.js';
 import { cardOnJourney, trackManifest, withBridges } from './track-manifest.js';
+import { qualityBlockers } from './submit-quality.js';
 import { trackHistory, unseenNew } from './track-history.ts';
 import { profileFor } from './profiles.ts';
 import { evidenceFor, participantItem } from './activities.ts';
@@ -731,7 +733,9 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
       id: p.id, email: p.email, full_name: p.full_name, name_en: p.name_en || null, name_locked: !!p.name_locked_at,
       // تأكيد الاسم قبل الشهادة (7.3)؛ الترحيل 20261110210000 مطبّق على الإنتاج منذ 2026-11-11
       name_confirmed: !!p.name_confirmed_at, phone: p.phone, job_title: p.job_title,
-      organization_name: p.organization_name, organization_linked: !!p.organization_id, sector: p.sector, years_experience: p.years_experience, work_scope: p.work_scope || null,
+      organization_name: p.organization_name, organization_linked: !!p.organization_id,
+      // جهة العمل الفعلية والدولة (الترحيل 20261130300000): خارج مشغّل اسم الجهة الراعية
+      employer_name: p.employer_name ?? null, country: p.country ?? null, sector: p.sector, years_experience: p.years_experience, work_scope: p.work_scope || null,
       bio: p.bio, linkedin_url: p.linkedin_url, has_cv: !!p.cv_path, status: p.status, is_demo: !!p.is_demo,
       // null = لم يوافق بعد (يُعرض الإشعار)؛ غياب الحقل = العمود لم يُرحَّل بعد
       consented_at: 'consented_at' in p ? p.consented_at : undefined,
@@ -826,7 +830,7 @@ export async function orgLogo(p: any) {
 
 // ── 4. الملف الشخصي ──
 const PROFILE_FIELDS: Record<string, number> = {
-  full_name: 120, name_en: 120, job_title: 120, organization_name: 200, sector: 120, bio: 2000, linkedin_url: 300,
+  full_name: 120, name_en: 120, job_title: 120, organization_name: 200, employer_name: 200, sector: 120, bio: 2000, linkedin_url: 300,
 };
 
 // تأكيد الاسم كما سيُطبع على الشهادة (7.3). يُرفض اسم لا يصلح للشهادة، فيصحّحه صاحبه أولًا من ملفه
@@ -858,6 +862,11 @@ export async function profileSave(p: any, b: Body) {
     if (patch.work_scope !== (p.work_scope || null) && CAPSTONE_LOCKED.includes(await capstoneStatus(p.id))) {
       throw new Fail('نطاق عملك مثبت في وثيقة مبادرتك المسلّمة، ولا يتغير حتى تعود إليك', 409, 'scope_locked');
     }
+  }
+  // الدولة رمز ISO وحده (countries.js)، وما ليس رمزًا معيَّنًا يُرفض برسالة لا يُحفظ فارغًا
+  if ('country' in f) {
+    patch.country = f.country ? normCountry(f.country) : null;
+    if (f.country && !patch.country) throw new Fail('اختر دولتك من القائمة', 400, 'country');
   }
   if ('years_experience' in f) {
     const y = Number(latinDigits(f.years_experience).trim());
@@ -893,7 +902,12 @@ export async function profileSave(p: any, b: Body) {
     patch.profile_completed_at = new Date().toISOString();
     if (p.status === 'registered') patch.status = 'profiled';
   }
-  const res = await db.from('participants').update(patch).eq('id', p.id).select('*').single();
+  let res = await db.from('participants').update(patch).eq('id', p.id).select('*').single();
+  // قبل الترحيل 20261130300000 لا عمودا الجهة والدولة: يُعاد الحفظ بدونهما فلا يتعطل حفظ الملف ولا التسجيل
+  if (res.error && /employer_name|country/.test(String(res.error.message || ''))) {
+    const { employer_name: _e, country: _c, ...rest } = patch;
+    res = await db.from('participants').update(rest).eq('id', p.id).select('*').single();
+  }
   if (isPhoneConflict(res.error)) throw await phoneConflictFail(patch.phone, 'participant', p.id);
   const updated = must(res);
   return { success: true, ...(await mePayload(updated)) };
@@ -1589,6 +1603,9 @@ export async function modelSave(p: any, b: Body) {
   if (submit) {
     const missing = missingFields(m.fields, answers);
     if (missing.length) throw new Fail(`أكمل قبل التسليم: ${missing.join('، ')}`, 400, 'incomplete');
+    // بوابة الجودة (H7، submit-quality.js): ما يقوم مقام الفراغ والعبث لا يكمل حقلًا إلزاميًا
+    const weak = qualityBlockers(m.fields, answers);
+    if (weak.length) throw new Fail(`راجع قبل التسليم: ${weak.join('؛ ')}`, 400, 'low_quality');
   }
   const row: Body = { participant_id: p.id, model_id: m.id, answers, updated_at: new Date().toISOString() };
   if (submit) Object.assign(row, { status: 'submitted', submitted_at: new Date().toISOString() });

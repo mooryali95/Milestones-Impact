@@ -11,6 +11,7 @@ import Form from '../Form.jsx';
 import { Spinner, useUI } from '../ui.jsx';
 import { MILESTONE_RUBRIC, milestonesFoldedAr, RUBRIC_LEVEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { foldMilestones } from '../methodology.js';
+import { countAr, daysCountAr, daysGenAr, daysObjAr, RUBRIC_NA, RUBRIC_NA_AR, rubricScoresAr } from '../../../supabase/functions/leaders-api/labels.js';
 import {
   MILESTONE_ANCHOR_AR, MILESTONE_COMPLETE_AR, MILESTONE_STATUS_AR,
 } from '../../../supabase/functions/leaders-api/logic.js';
@@ -101,7 +102,7 @@ export function ProgramMilestones({ pid, stages, canWrite, onList }) {
 const rubricFields = [
   ...Object.entries(MILESTONE_RUBRIC).map(([k, r]) => ({
     name: `r_${k}`, label: r.title, type: 'select', empty: 'بلا تقييم',
-    options: Object.fromEntries(r.levels.map((t, i) => [String(i + 1), `${i + 1}. ${RUBRIC_LEVEL_AR[i + 1]}: ${t}`])),
+    options: { ...Object.fromEntries(r.levels.map((t, i) => [String(i + 1), `${i + 1}. ${RUBRIC_LEVEL_AR[i + 1]}: ${t}`])), [RUBRIC_NA]: `${RUBRIC_NA_AR} (لا يدخل المتوسط)` },
   })),
   { name: 'note', label: 'ملاحظة للسجل', type: 'textarea', rows: 2 },
 ];
@@ -173,8 +174,8 @@ export function useMilestoneActions(p, onDone) {
 // «تنتهي 25 نوفمبر · متأخرة يومين»: موعد المعلم وحاله في سطر، لشريحته في مرحلته
 export function milestoneDueAr(m) {
   const when = m.due ? day(m.due) : 'بلا موعد';
-  if (m.status === 'done') return `${m.title_ar}: أُنجز${m.late_days > 0 ? ` بعد موعده بـ${m.late_days} يومًا` : ''}`;
-  const tail = m.status === 'late' ? ` · متأخر ${m.late_days === 1 ? 'يومًا' : m.late_days === 2 ? 'يومين' : `${m.late_days} يومًا`}` : m.status === 'due_soon' ? ' · قريب' : '';
+  if (m.status === 'done') return `${m.title_ar}: أُنجز${m.late_days > 0 ? ` بعد موعده بـ${daysGenAr(m.late_days)}` : ''}`;
+  const tail = m.status === 'late' ? ` · متأخر ${daysObjAr(m.late_days)}` : m.status === 'due_soon' ? ' · قريب' : '';
   return `${m.title_ar}: ${m.due ? `ينتهي ${when}` : when}${m.extended ? ' (ممدَّد)' : ''}${tail}`;
 }
 export const MILESTONE_CHIP = STATUS_CHIP;
@@ -185,12 +186,12 @@ export function ParticipantMilestones({ p, list, summary, canWrite, onDone, titl
   return (
     <section className="la-card" aria-label={title}>
       <div className="la-row between"><h3>{title}</h3>
-        {summary && <span className="la-muted">{summary.done}/{summary.total} منجز{summary.late ? ` · ${summary.late} متأخر (أقصاه ${summary.max_late} يومًا)` : ''}</span>}</div>
+        {summary && <span className="la-muted">{summary.done}/{summary.total} منجز{summary.late ? ` · ${countAr(summary.late, 'معلم متأخر', 'معلمان متأخران', 'متأخرة', 'متأخرًا')} (أقصاه ${daysCountAr(summary.max_late)})` : ''}</span>}</div>
       <ul className="la-reqs">{list.map((m) => (
         <li key={m.id}>
-          <span><b>{m.title_ar}</b> <span className={`la-chip ${STATUS_CHIP[m.status]}`}>{MILESTONE_STATUS_AR[m.status]}{m.status === 'late' ? ` ${m.late_days} يومًا` : ''}</span>{!m.done && rubricVerdict(m.scores || {}).needs_revision && <> <span className="la-chip warn">يحتاج تعديلًا</span></>}
+          <span><b>{m.title_ar}</b> <span className={`la-chip ${STATUS_CHIP[m.status]}`}>{MILESTONE_STATUS_AR[m.status]}{m.status === 'late' ? ` ${daysObjAr(m.late_days)}` : ''}</span>{!m.done && rubricVerdict(m.scores || {}).needs_revision && <> <span className="la-chip warn">يحتاج تعديلًا</span></>}
             <small className="la-muted"> {m.due ? day(m.due) : ''}{m.extended ? ' (ممدَّد)' : ''}</small>
-            {Object.keys(m.scores || {}).length > 0 && <small className="la-muted"> · {Object.entries(m.scores).map(([k, v]) => `${MILESTONE_RUBRIC[k]?.title} ${v}/4`).join('، ')}</small>}</span>
+            {Object.keys(m.scores || {}).length > 0 && <small className="la-muted"> · {rubricScoresAr(m.scores)}</small>}</span>
           {canWrite && <span className="la-row">{items(m).map((it) => <button key={it.label} className="la-link" onClick={it.run}>{it.label}</button>)}</span>}
         </li>
       ))}</ul>

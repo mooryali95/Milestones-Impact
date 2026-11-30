@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { date, L } from '../leaders.js';
 import { Spinner, useEscape, useUI } from '../ui.jsx';
 import { lastLine, NUDGE_OUTCOME_AR, NUDGE_REPORT_WINDOWS, NUDGE_SKIP_AR } from '../../../supabase/functions/leaders-api/nudge.js';
+import { lastDaysAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 const OUTCOME_TONE = { progressed: 'ok', waiting: '', none: 'warn' };
 const daysAr = (n) => (n == null ? '' : n === 0 ? 'اليوم' : n === 1 ? 'منذ يوم' : n === 2 ? 'منذ يومين' : n <= 10 ? `منذ ${n} أيام` : `منذ ${n} يومًا`);
@@ -144,7 +145,7 @@ export function NudgeReport({ onClose, onOpen }) {
         <h3>فاعلية التذكير</h3>
         <div className="ba-body">
           <div className="la-subtabs" role="group" aria-label="المدة">
-            {NUDGE_REPORT_WINDOWS.map((d) => <button key={d} type="button" className={days === d ? 'on' : ''} aria-pressed={days === d} onClick={() => setDays(d)}>آخر {d} يومًا</button>)}
+            {NUDGE_REPORT_WINDOWS.map((d) => <button key={d} type="button" className={days === d ? 'on' : ''} aria-pressed={days === d} onClick={() => setDays(d)}>{lastDaysAr(d)}</button>)}
           </div>
           {!r ? <Spinner /> : !r.success ? <p className="la-err" role="alert">{r.message}</p> : !r.ledger ? <p className="la-muted">سجل التذكير يبدأ بعد تطبيق ترحيله.</p> : !r.total.sent ? <p className="la-muted">لا تذكير في هذه المدة.</p> : (
             <>

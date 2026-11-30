@@ -5,6 +5,7 @@
 // لا تمنع التسليم أبدًا: المشارك يسلّم على أي حال، والتلميح يذكّره بالاكتمال والتحديد كما يقرؤهما المراجع.
 // الحقول الإلزامية الناقصة يمنعها الخادم وحده (missingFields)، فلا تُكرر هنا.
 import { fieldFilled, reqColumns, tableRows } from '../../supabase/functions/leaders-api/logic.js';
+import { AI_RESIDUE_HINT_AR, qualityBlockers, residueOf } from '../../supabase/functions/leaders-api/submit-quality.js';
 
 // الحد الذي يُعد دونه النص الطويل مقتضبًا (أعلى من حد الاكتمال TEXTAREA_MIN: يكتمل بجملة، ويُفهم بأكثر)
 export const PRESUBMIT_MIN_CHARS = 60;
@@ -24,6 +25,10 @@ const text = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
 export function preSubmitHints(fields, answers, { initiative = null } = {}) {
   const a = answers && typeof answers === 'object' ? answers : {};
   const out = [];
+  // بقايا محادثة مساعد ذكي (H6): أول التلميحات، ولا تمنع التسليم؛ المستشار يرى العلامة نفسها في القارئ
+  for (const r of residueOf(fields, a)) out.push({ key: `_ai_${r.key}`, text: `«${r.label}»: ${AI_RESIDUE_HINT_AR} («${r.match}»). احذفه واكتب بلغتك قبل التسليم.` });
+  // ما سيمنعه الخادم جودةً (H7) يُعرض قبل التسليم بالأسباب نفسها، من الوحدة نفسها
+  qualityBlockers(fields, a).forEach((t, i) => out.push({ key: `_q_${i}`, text: `${t}.` }));
   const optional = (fields || []).filter((f) => f.required === false && f.bind !== 'initiative');
   const optFilled = optional.filter((f) => fieldFilled(f, a[f.key])).length;
   if (optional.length && optFilled / optional.length < PRESUBMIT_OPTIONAL_SHARE) {
