@@ -15,6 +15,8 @@ export function errorItems(fields, answers, isFilled) {
 // الحذف حرفًا حرفًا أثناء الكتابة ليس حذفًا (يبقى حرف ثم يُفرغ)، فلا يُعرض له شيء
 export function isDestructive(prev, next) {
   if (Array.isArray(prev)) {
+    // خيارات متعددة (نصوص) ليست صفوفًا: إلغاء خيار لا يُعرض له «تراجع»
+    if (prev.some((r) => typeof r !== 'object' || r === null)) return false;
     if (!Array.isArray(next)) return !blank(prev);
     return prev.filter(rowHas).length > next.filter(rowHas).length;
   }

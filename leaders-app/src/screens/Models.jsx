@@ -361,7 +361,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   const [undo, setUndo] = useState(null);
   const [undoHold, setUndoHold] = useState(false);
   useEffect(() => {
-    if (!undo || undoHold) return undefined;
+    if (!undo) { if (undoHold) setUndoHold(false); return undefined; }
+    if (undoHold) return undefined;
     const t = setTimeout(() => setUndo(null), UNDO_MS);
     return () => clearTimeout(t);
   }, [undo, undoHold]);
@@ -375,7 +376,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     const tab = document.querySelector('.tabbar');
     const ro = new ResizeObserver(() => {
       root.style.setProperty('--ws-bar-h', `${el.offsetHeight}px`);
-      root.style.setProperty('--tabbar-h', `${tab?.offsetHeight || 0}px`);
+      if (tab) root.style.setProperty('--tabbar-h', `${tab.offsetHeight}px`);
     });
     ro.observe(el); if (tab) ro.observe(tab);
     return () => { ro.disconnect(); root.style.removeProperty('--ws-bar-h'); root.style.removeProperty('--tabbar-h'); };

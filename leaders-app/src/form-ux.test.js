@@ -54,3 +54,7 @@ describe('حالة شريط الحفظ', () => {
     expect(saveStateOf({})).toBe('idle');
   });
 });
+
+import { isDestructive as _isD } from './form-ux.js';
+import { it as _it, expect as _ex } from 'vitest';
+_it('إلغاء خيار من خيارات متعددة ليس حذفًا', () => { _ex(_isD(['أ', 'ب'], ['أ'])).toBe(false); });
