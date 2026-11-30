@@ -2346,6 +2346,6 @@ main p.small, main p.muted { max-inline-size: 62ch; }
   button.link, a.link { min-height: 44px; display: inline-flex; align-items: center; }
   select, select.input { min-height: 44px; }
   input[type="checkbox"], input[type="radio"] { position: relative; }
-  label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) { min-height: 44px; display: inline-flex; align-items: center; }
+  :where(label:has(> input[type="checkbox"]), label:has(> input[type="radio"])) { min-height: 44px; display: inline-flex; align-items: center; }
   .rubric-seg button { min-height: 44px; min-width: 44px; }
 }
