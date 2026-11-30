@@ -173,6 +173,18 @@
   --ease:      cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out:  cubic-bezier(0.22, 1, 0.36, 1);
   --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* لغة الحركة: مدد ومسافات موحدة. كل حركة في الصفحات تأخذ من هنا، فلا مدة حرفية في ملف آخر.
+     press استجابة الضغط · fast تحويم وأيقونات · base عناصر الواجهة · slow لوحات وتعبئة · reveal الظهور عند التمرير */
+  --dur-press:  0.12s;
+  --dur-fast:   0.2s;
+  --dur-base:   0.3s;
+  --dur-slow:   0.5s;
+  --dur-reveal: 0.8s;
+  --stagger:    0.08s;   /* الفاصل بين عناصر المجموعة الواحدة */
+  --rise:       20px;    /* مسافة الصعود عند الظهور */
+  --lift:       -2px;    /* ارتفاع العنصر عند التحويم */
+  --press:      0.98;    /* انكماش العنصر عند الضغط */
 }
 
 /* ──────────────────────────────────────────────
@@ -322,24 +334,6 @@ body::after {
 }
 
 /* ──────────────────────────────────────────────
-   🎬 REVEAL ANIMATIONS
-   ────────────────────────────────────────────── */
-.reveal {
-  opacity: 0;
-  transform: translateY(30px);
-  transition: opacity 0.9s var(--ease-out), transform 0.9s var(--ease-out);
-}
-.reveal.in-view {
-  opacity: 1;
-  transform: translateY(0);
-}
-.reveal-delay-1 { transition-delay: 0.1s; }
-.reveal-delay-2 { transition-delay: 0.2s; }
-.reveal-delay-3 { transition-delay: 0.3s; }
-.reveal-delay-4 { transition-delay: 0.4s; }
-.reveal-delay-5 { transition-delay: 0.5s; }
-
-/* ──────────────────────────────────────────────
    ⚙️ KEYFRAMES
    ────────────────────────────────────────────── */
 @keyframes fadeUp {
@@ -419,7 +413,7 @@ body::after {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  transition: all 0.5s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
   background: transparent;
 }
 @media (min-width: 768px) {
@@ -451,7 +445,7 @@ body::after {
   color: var(--ink-soft);
   letter-spacing: 0.02em;
   position: relative;
-  transition: color 0.3s var(--ease);
+  transition: color var(--dur-base) var(--ease);
 }
 .header__nav-link::after {
   content: '';
@@ -461,7 +455,7 @@ body::after {
   width: 0;
   height: 1px;
   background: var(--gold);
-  transition: width 0.4s var(--ease);
+  transition: width var(--dur-slow) var(--ease);
 }
 @media (min-width: 900px)  { .header__nav-link { font-size: 13.5px; } }
 @media (min-width: 1024px) { .header__nav-link { font-size: 14px; } }
@@ -480,7 +474,7 @@ body::after {
   padding: 4px 12px;
   border: 1px solid var(--line-gold);
   border-radius: 100px;
-  transition: all 0.3s var(--ease);
+  transition: all var(--dur-base) var(--ease);
 }
 .header__nav-link--home::after { display: none; }
 .header__nav-link--home:hover {
@@ -496,7 +490,7 @@ body::after {
   font-size: 12px;
   font-weight: 600;
   border-radius: 2px;
-  transition: all 0.4s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
@@ -547,7 +541,7 @@ body::after {
   height: 2px;
   background: var(--petrol-deepest);
   border-radius: 2px;
-  transition: transform 0.3s var(--ease), opacity 0.3s var(--ease);
+  transition: transform var(--dur-base) var(--ease), opacity var(--dur-base) var(--ease);
 }
 .header__burger.is-open .header__burger-line:nth-child(1) {
   transform: translateY(7px) rotate(45deg);
@@ -567,7 +561,7 @@ body::after {
   -webkit-backdrop-filter: blur(2px);
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.35s var(--ease), visibility 0.35s var(--ease);
+  transition: opacity var(--dur-base) var(--ease), visibility var(--dur-base) var(--ease);
   z-index: 190;
 }
 .mobile-overlay.is-open {
@@ -587,7 +581,7 @@ body::after {
   transform: translateX(100%);
   /* المغلق مخفي عن Tab وقارئ الشاشة بعد انتهاء حركة الإغلاق */
   visibility: hidden;
-  transition: transform 0.4s var(--ease), visibility 0s linear 0.4s;
+  transition: transform var(--dur-slow) var(--ease), visibility 0s linear var(--dur-slow);
   display: flex;
   flex-direction: column;
   padding: 20px 24px 32px;
@@ -595,7 +589,7 @@ body::after {
 .mobile-drawer.is-open {
   transform: translateX(0);
   visibility: visible;
-  transition: transform 0.4s var(--ease);
+  transition: transform var(--dur-slow) var(--ease);
 }
 @media (min-width: 768px) {
   .mobile-drawer,
@@ -624,7 +618,7 @@ body::after {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.25s var(--ease);
+  transition: background var(--dur-base) var(--ease);
 }
 .mobile-drawer__close:hover {
   background: rgba(6, 30, 44, 0.12);
@@ -643,7 +637,7 @@ body::after {
   color: var(--petrol-deepest);
   padding: 16px 8px;
   border-bottom: 1px solid rgba(6, 30, 44, 0.06);
-  transition: color 0.25s var(--ease), padding-right 0.25s var(--ease);
+  transition: color var(--dur-base) var(--ease), padding-right var(--dur-base) var(--ease);
 }
 .mobile-drawer__link:hover,
 .mobile-drawer__link:active {
@@ -662,7 +656,7 @@ body::after {
   border-radius: 4px;
   cursor: pointer;
   letter-spacing: 0.02em;
-  transition: background 0.3s var(--ease);
+  transition: background var(--dur-base) var(--ease);
 }
 .mobile-drawer__cta:hover {
   background: var(--gold-deep);
@@ -775,7 +769,7 @@ body::after {
   font-size: 15px;
   color: var(--sand-cream);
   letter-spacing: 0.01em;
-  transition: color 0.3s var(--ease);
+  transition: color var(--dur-base) var(--ease);
 }
 @media (min-width: 768px) {
   .footer__brand { font-size: 16px; }
@@ -783,7 +777,7 @@ body::after {
 .footer__brand:hover { color: var(--gold-light); }
 
 /* شعارات الشركاء بدل أسمائهم النصية */
-.footer__brand--logo { display: inline-flex; align-items: center; opacity: 0.9; transition: opacity 0.3s var(--ease); }
+.footer__brand--logo { display: inline-flex; align-items: center; opacity: 0.9; transition: opacity var(--dur-base) var(--ease); }
 .footer__brand--logo:hover { opacity: 1; }
 .footer__brand-logo { display: block; height: 44px; width: auto; }
 @media (min-width: 768px) {
@@ -834,7 +828,7 @@ body::after {
 }
 
 .footer__bottom-link {
-  transition: color 0.3s var(--ease);
+  transition: color var(--dur-base) var(--ease);
 }
 .footer__bottom-link:hover { color: var(--gold-light); }
 
@@ -870,7 +864,7 @@ body::after {
   display: block;
   height: 30px;
   width: auto;
-  transition: opacity 0.3s var(--ease);
+  transition: opacity var(--dur-base) var(--ease);
 }
 @media (min-width: 640px)  { .logo__img { height: 36px; } }
 @media (min-width: 1024px) { .logo__img { height: 46px; } }
@@ -921,7 +915,7 @@ body::after {
   font-weight: 600;
   letter-spacing: 0.01em;
   border-radius: 2px;
-  transition: all 0.4s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
   position: relative;
   overflow: hidden;
   width: 100%;
@@ -942,7 +936,7 @@ body::after {
   inset: 0;
   background: linear-gradient(90deg, var(--gold-deep), var(--gold));
   transform: translateX(100%);
-  transition: transform 0.5s var(--ease);
+  transition: transform var(--dur-slow) var(--ease);
   z-index: 0;
 }
 .btn-primary > * { position: relative; z-index: 1; }
@@ -955,7 +949,7 @@ body::after {
 .btn-primary__arrow {
   width: 16px;
   height: 16px;
-  transition: transform 0.3s var(--ease);
+  transition: transform var(--dur-base) var(--ease);
 }
 .btn-primary:hover .btn-primary__arrow {
   transform: translateX(-4px);
@@ -973,7 +967,7 @@ body::after {
   color: var(--petrol-mid);
   padding: 6px 0;
   border-bottom: 1px solid transparent;
-  transition: all 0.3s var(--ease);
+  transition: all var(--dur-base) var(--ease);
 }
 @media (min-width: 640px) {
   .btn-text { font-size: 15px; gap: 10px; }
@@ -1092,7 +1086,7 @@ body::after {
   cursor: pointer;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  transition: all 0.3s var(--ease);
+  transition: all var(--dur-base) var(--ease);
   opacity: 0;
   animation: introSkipIn 0.6s var(--ease) 1.2s forwards;
 }
@@ -1169,6 +1163,102 @@ body::after {
 
 @media (min-width: 640px)  { .pin-center__icon { width: 68px; height: 68px; } }
 @media (min-width: 1024px) { .pin-center__icon { width: 80px; height: 80px; } }
+
+
+/* ─── shared/motion.css ─── */
+/* ════════════════════════════════════════════════════════════════════
+   لغة الحركة: مصدر واحد لكل حركة مشتركة في الصفحات العامة
+   ════════════════════════════════════════════════════════════════════
+   القيم كلها من رموز الحركة في tokens.css. أربع حركات لا غير:
+     1. الظهور عند التمرير (.reveal)
+     2. استجابة الضغط على كل ما يُضغط
+     3. الانتقال بين الصفحات (View Transitions، بلا سكربت)
+     4. شريط تقدم القراءة (تمرير أصلي في CSS حيث يُدعم، وscroll.js حيث لا يُدعم)
+   المتصفح الذي لا يدعم 3 أو 4 يعمل كما كان. وتفضيل تقليل الحركة يوقفها كلها.
+   ════════════════════════════════════════════════════════════════════ */
+
+/* ──────────────────────────────────────────────
+   1. الظهور عند التمرير
+   scroll.js يضيف in-view. التأخير المتدرج: reveal-delay-N أو المتغير --i على العنصر
+   ────────────────────────────────────────────── */
+.reveal {
+  opacity: 0;
+  transform: translateY(var(--rise));
+  transition:
+    opacity var(--dur-reveal) var(--ease-out),
+    transform var(--dur-reveal) var(--ease-out);
+  transition-delay: calc(var(--i, 0) * var(--stagger));
+}
+.reveal.in-view {
+  opacity: 1;
+  transform: none;
+}
+.reveal-delay-1 { --i: 1; }
+.reveal-delay-2 { --i: 2; }
+.reveal-delay-3 { --i: 3; }
+.reveal-delay-4 { --i: 4; }
+.reveal-delay-5 { --i: 5; }
+
+/* بلا سكربت لا يضاف in-view أبدًا، فالمحتوى يظهر كاملًا بدل أن يبقى مخفيًا */
+@media (scripting: none) {
+  .reveal { opacity: 1; transform: none; }
+}
+
+/* ──────────────────────────────────────────────
+   2. استجابة الضغط
+   انكماش خفيف وسريع عند الضغط، أسرع من حركة التحويم فيُحس فورًا
+   ────────────────────────────────────────────── */
+.btn-primary:active,
+.header__cta:active,
+.tf-welcome__cta:active,
+.tf-btn-next:active,
+.tf-thanks__btn-primary:active,
+.mi-chat__send:active {
+  transform: scale(var(--press));
+  transition-duration: var(--dur-press);
+}
+
+/* ──────────────────────────────────────────────
+   3. الانتقال بين الصفحات
+   تلاشٍ قصير مع صعود خفيف للصفحة الجديدة، والترويسة ثابتة لا تومض
+   ────────────────────────────────────────────── */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+
+  .header { view-transition-name: site-header; }
+
+  ::view-transition-old(root) {
+    animation: mi-page-out var(--dur-fast) var(--ease-soft) both;
+  }
+  ::view-transition-new(root) {
+    animation: mi-page-in var(--dur-slow) var(--ease-out) both;
+  }
+}
+@keyframes mi-page-out {
+  to { opacity: 0; }
+}
+@keyframes mi-page-in {
+  from { opacity: 0; transform: translateY(12px); }
+}
+
+/* ──────────────────────────────────────────────
+   4. شريط تقدم القراءة
+   يتحرك مع التمرير على خيط الرسم بلا سكربت. الاتجاه من اليمين لأن الصفحة عربية
+   ────────────────────────────────────────────── */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .scroll-progress__bar {
+      width: 100% !important;   /* يتقدم على العرض الذي يضبطه scroll.js حين يعمل الاثنان */
+      transform-origin: right center;
+      animation: shimmer 3s linear infinite, mi-scroll-progress linear both;
+      animation-timeline: auto, scroll(root block);
+    }
+  }
+}
+@keyframes mi-scroll-progress {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
 
 
 /* ─── shared/typeform.css ─── */
@@ -2164,7 +2254,7 @@ body::after {
     border-bottom: 1px solid rgba(11, 39, 47, 0.1);
     color: inherit;
     text-decoration: none;
-    transition: background 0.3s var(--ease), color 0.3s var(--ease), padding 0.3s var(--ease);
+    transition: background var(--dur-base) var(--ease), color var(--dur-base) var(--ease), padding var(--dur-base) var(--ease);
   }
   /* الداكن للتمرير: المسار المختار يتحوّل إلى لوح بترولي */
   .hero__track:hover,
@@ -2178,14 +2268,14 @@ body::after {
     font-size: 14px;
     color: var(--gold-text);
     min-width: 24px;
-    transition: color 0.3s var(--ease);
+    transition: color var(--dur-base) var(--ease);
   }
   .hero__track-body { flex: 1; display: flex; flex-direction: column; gap: 4px; }
   .hero__track-name { font-size: 17px; font-weight: 600; }
-  .hero__track-desc { font-size: 13px; color: var(--ink-mid); transition: color 0.3s var(--ease); }
+  .hero__track-desc { font-size: 13px; color: var(--ink-mid); transition: color var(--dur-base) var(--ease); }
   .hero__track-arrow {
     color: var(--gold-text);
-    transition: transform 0.3s var(--ease), color 0.3s var(--ease);
+    transition: transform var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
   }
   .hero__track:hover .hero__track-num,
   .hero__track:hover .hero__track-arrow,
@@ -2237,7 +2327,7 @@ body::after {
   background: var(--off-white);
   border: 1px solid var(--line);
   border-radius: 2px;
-  transition: all 0.5s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
   overflow: hidden;
 }
 @media (min-width: 768px) {
@@ -2252,7 +2342,7 @@ body::after {
   width: 60px;
   height: 1px;
   background: var(--gold);
-  transition: width 0.5s var(--ease);
+  transition: width var(--dur-slow) var(--ease);
 }
 
 .concept__card:hover {
@@ -2271,7 +2361,7 @@ body::after {
   line-height: 1;
   margin-bottom: 20px;
   display: inline-block;
-  transition: transform 0.5s var(--ease);
+  transition: transform var(--dur-slow) var(--ease);
 }
 .concept__card:hover .concept__card-icon {
   transform: scale(1.1) rotate(10deg);
@@ -2368,7 +2458,7 @@ body::after {
   text-align: center;
   background: #FFFFFF;
   border: 1px solid var(--line);
-  transition: all 0.5s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
 }
 @media (min-width: 900px) {
   .model__node { padding: 32px 18px; }
@@ -2428,7 +2518,7 @@ body::after {
   letter-spacing: 0.1em;
   color: var(--gold-text);
   margin-bottom: 8px;
-  transition: color 0.4s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 
 .model__node-icon {
@@ -2436,7 +2526,7 @@ body::after {
   font-size: 32px;
   color: var(--gold);
   line-height: 1;
-  transition: color 0.4s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
   margin-bottom: 12px;
   display: block;
 }
@@ -2447,7 +2537,7 @@ body::after {
   color: var(--petrol-deepest);
   margin-bottom: 4px;
   letter-spacing: -0.01em;
-  transition: color 0.4s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 
 .model__node-title-en {
@@ -2457,14 +2547,14 @@ body::after {
   color: var(--gold-text);
   margin-bottom: 12px;
   letter-spacing: 0.01em;
-  transition: color 0.4s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 
 .model__node-desc {
   font-size: 13.5px;
   line-height: 1.7;
   color: var(--ink-mid);
-  transition: color 0.4s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 
 /* خط الموصل عند Mobile - عمودي */
@@ -2613,7 +2703,7 @@ body::after {
   border: 1px solid var(--line);
   border-top: 2px solid var(--gold);
   border-radius: var(--radius);
-  transition: background 0.5s var(--ease), border-color 0.5s var(--ease), transform 0.5s var(--ease), box-shadow 0.5s var(--ease);
+  transition: background var(--dur-slow) var(--ease), border-color var(--dur-slow) var(--ease), transform var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease);
 }
 @media (min-width: 1024px) {
   .gov-council { padding: 32px 26px 24px; }
@@ -2625,7 +2715,7 @@ body::after {
   line-height: 1;
   color: var(--gold-text);
   margin-bottom: 18px;
-  transition: color 0.5s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 .gov-council__name {
   font-size: 21px;
@@ -2633,7 +2723,7 @@ body::after {
   color: var(--petrol-deepest);
   letter-spacing: -0.01em;
   margin-bottom: 4px;
-  transition: color 0.5s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 .gov-council__en {
   font-family: var(--font-en);
@@ -2643,7 +2733,7 @@ body::after {
   color: var(--ink-light);
   text-align: right;
   margin-bottom: 14px;
-  transition: color 0.5s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 .gov-council__role {
   font-size: 14.5px;
@@ -2652,7 +2742,7 @@ body::after {
   padding-bottom: 18px;
   margin-bottom: 18px;
   border-bottom: 1px solid var(--line);
-  transition: color 0.5s var(--ease), border-color 0.5s var(--ease);
+  transition: color var(--dur-slow) var(--ease), border-color var(--dur-slow) var(--ease);
 }
 .gov-council__facts { margin: 0 0 18px; flex: 1; }
 .gov-council__fact + .gov-council__fact { margin-top: 14px; }
@@ -2661,14 +2751,14 @@ body::after {
   font-weight: 600;
   color: var(--ink-light);
   margin-bottom: 4px;
-  transition: color 0.5s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 .gov-council__fact dd {
   margin: 0;
   font-size: 14px;
   line-height: 1.8;
   color: var(--ink-soft);
-  transition: color 0.5s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 .gov-council__fact--out dd {
   font-size: 17px;
@@ -2683,9 +2773,9 @@ body::after {
   border-top: 1px solid var(--line);
   font-size: 12.5px;
   color: var(--ink-mid);
-  transition: color 0.5s var(--ease), border-color 0.5s var(--ease);
+  transition: color var(--dur-slow) var(--ease), border-color var(--dur-slow) var(--ease);
 }
-.gov-council__meta span:first-child { font-weight: 700; color: var(--petrol-deepest); transition: color 0.5s var(--ease); }
+.gov-council__meta span:first-child { font-weight: 700; color: var(--petrol-deepest); transition: color var(--dur-slow) var(--ease); }
 
 /* الداكن للتمرير */
 .gov-council:hover {
@@ -2763,9 +2853,9 @@ body::after {
   font-weight: 700;
   white-space: nowrap;
   border-radius: var(--radius);
-  transition: background 0.35s var(--ease), color 0.35s var(--ease);
+  transition: background var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
 }
-.gov-chain__link svg { width: 16px; height: 16px; transition: transform 0.3s var(--ease); }
+.gov-chain__link svg { width: 16px; height: 16px; transition: transform var(--dur-base) var(--ease); }
 .gov-chain__link:hover,
 .gov-chain__link:focus-visible {
   background: var(--petrol-deepest);
@@ -2826,7 +2916,7 @@ body::after {
   border: 1px solid var(--line);
   border-radius: 2px;
   padding: 36px 28px;
-  transition: all 0.6s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
   overflow: hidden;
   min-height: 480px;
 }
@@ -2845,7 +2935,7 @@ body::after {
   background: var(--product-accent, var(--gold));
   transform-origin: right;
   transform: scaleX(0.4);
-  transition: transform 0.6s var(--ease);
+  transition: transform var(--dur-slow) var(--ease);
 }
 .product-card:hover::before {
   transform: scaleX(1);
@@ -2858,7 +2948,7 @@ body::after {
   inset: 0;
   background: radial-gradient(circle at 80% 0%, var(--product-glow, rgba(200, 164, 92, 0.06)), transparent 50%);
   opacity: 0;
-  transition: opacity 0.6s var(--ease);
+  transition: opacity var(--dur-slow) var(--ease);
   pointer-events: none;
 }
 .product-card:hover::after { opacity: 1; }
@@ -3017,7 +3107,7 @@ body::after {
   font-weight: 600;
   border: 1px solid var(--product-accent, var(--gold));
   border-radius: 2px;
-  transition: all 0.4s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
   position: relative;
   overflow: hidden;
 }
@@ -3027,7 +3117,7 @@ body::after {
   inset: 0;
   background: var(--product-accent, var(--gold));
   transform: translateX(100%);
-  transition: transform 0.4s var(--ease);
+  transition: transform var(--dur-slow) var(--ease);
   z-index: 0;
 }
 .product-card__cta > * { position: relative; z-index: 1; }
@@ -3043,7 +3133,7 @@ body::after {
 .product-card__cta-arrow {
   width: 14px;
   height: 14px;
-  transition: transform 0.3s var(--ease);
+  transition: transform var(--dur-base) var(--ease);
 }
 .product-card__cta:hover .product-card__cta-arrow {
   transform: translateX(-4px);
@@ -3094,7 +3184,7 @@ body::after {
   border: 1px solid var(--line);
   border-radius: 2px;
   text-align: center;
-  transition: all 0.5s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -3173,7 +3263,7 @@ body::after {
   font-size: 13px;
   color: var(--petrol-mid);
   letter-spacing: 0.02em;
-  transition: color 0.3s var(--ease);
+  transition: color var(--dur-base) var(--ease);
   position: relative;
   z-index: 1;
 }
@@ -3289,7 +3379,7 @@ body::after {
   font-weight: 600;
   letter-spacing: 0.01em;
   border-radius: 2px;
-  transition: all 0.4s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
   position: relative;
   overflow: hidden;
 }
@@ -3302,7 +3392,7 @@ body::after {
   inset: 0;
   background: linear-gradient(90deg, var(--gold-deep), var(--gold));
   transform: translateX(100%);
-  transition: transform 0.5s var(--ease);
+  transition: transform var(--dur-slow) var(--ease);
   z-index: 0;
 }
 .ecosystem__contact-cta > * { position: relative; z-index: 1; }
@@ -3314,29 +3404,11 @@ body::after {
 .ecosystem__contact-cta-arrow {
   width: 16px;
   height: 16px;
-  transition: transform 0.3s var(--ease);
+  transition: transform var(--dur-base) var(--ease);
 }
 .ecosystem__contact-cta:hover .ecosystem__contact-cta-arrow {
   transform: translateX(-4px);
 }
-
-
-/* ══════════════════════════════════════════════════════════════════
-   ✨ REVEAL ANIMATIONS (مشترك)
-   ══════════════════════════════════════════════════════════════════ */
-.reveal {
-  opacity: 0;
-  transform: translateY(20px);
-  transition: opacity 0.8s var(--ease), transform 0.8s var(--ease);
-}
-.reveal.in-view {
-  opacity: 1;
-  transform: translateY(0);
-}
-.reveal-delay-1 { transition-delay: 0.1s; }
-.reveal-delay-2 { transition-delay: 0.2s; }
-.reveal-delay-3 { transition-delay: 0.3s; }
-.reveal-delay-4 { transition-delay: 0.4s; }
 
 
 /* ══════════════════════════════════════════════════════════════════

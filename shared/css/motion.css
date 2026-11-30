@@ -1,0 +1,93 @@
+/* ════════════════════════════════════════════════════════════════════
+   لغة الحركة: مصدر واحد لكل حركة مشتركة في الصفحات العامة
+   ════════════════════════════════════════════════════════════════════
+   القيم كلها من رموز الحركة في tokens.css. أربع حركات لا غير:
+     1. الظهور عند التمرير (.reveal)
+     2. استجابة الضغط على كل ما يُضغط
+     3. الانتقال بين الصفحات (View Transitions، بلا سكربت)
+     4. شريط تقدم القراءة (تمرير أصلي في CSS حيث يُدعم، وscroll.js حيث لا يُدعم)
+   المتصفح الذي لا يدعم 3 أو 4 يعمل كما كان. وتفضيل تقليل الحركة يوقفها كلها.
+   ════════════════════════════════════════════════════════════════════ */
+
+/* ──────────────────────────────────────────────
+   1. الظهور عند التمرير
+   scroll.js يضيف in-view. التأخير المتدرج: reveal-delay-N أو المتغير --i على العنصر
+   ────────────────────────────────────────────── */
+.reveal {
+  opacity: 0;
+  transform: translateY(var(--rise));
+  transition:
+    opacity var(--dur-reveal) var(--ease-out),
+    transform var(--dur-reveal) var(--ease-out);
+  transition-delay: calc(var(--i, 0) * var(--stagger));
+}
+.reveal.in-view {
+  opacity: 1;
+  transform: none;
+}
+.reveal-delay-1 { --i: 1; }
+.reveal-delay-2 { --i: 2; }
+.reveal-delay-3 { --i: 3; }
+.reveal-delay-4 { --i: 4; }
+.reveal-delay-5 { --i: 5; }
+
+/* بلا سكربت لا يضاف in-view أبدًا، فالمحتوى يظهر كاملًا بدل أن يبقى مخفيًا */
+@media (scripting: none) {
+  .reveal { opacity: 1; transform: none; }
+}
+
+/* ──────────────────────────────────────────────
+   2. استجابة الضغط
+   انكماش خفيف وسريع عند الضغط، أسرع من حركة التحويم فيُحس فورًا
+   ────────────────────────────────────────────── */
+.btn-primary:active,
+.header__cta:active,
+.tf-welcome__cta:active,
+.tf-btn-next:active,
+.tf-thanks__btn-primary:active,
+.mi-chat__send:active {
+  transform: scale(var(--press));
+  transition-duration: var(--dur-press);
+}
+
+/* ──────────────────────────────────────────────
+   3. الانتقال بين الصفحات
+   تلاشٍ قصير مع صعود خفيف للصفحة الجديدة، والترويسة ثابتة لا تومض
+   ────────────────────────────────────────────── */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+
+  .header { view-transition-name: site-header; }
+
+  ::view-transition-old(root) {
+    animation: mi-page-out var(--dur-fast) var(--ease-soft) both;
+  }
+  ::view-transition-new(root) {
+    animation: mi-page-in var(--dur-slow) var(--ease-out) both;
+  }
+}
+@keyframes mi-page-out {
+  to { opacity: 0; }
+}
+@keyframes mi-page-in {
+  from { opacity: 0; transform: translateY(12px); }
+}
+
+/* ──────────────────────────────────────────────
+   4. شريط تقدم القراءة
+   يتحرك مع التمرير على خيط الرسم بلا سكربت. الاتجاه من اليمين لأن الصفحة عربية
+   ────────────────────────────────────────────── */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .scroll-progress__bar {
+      width: 100% !important;   /* يتقدم على العرض الذي يضبطه scroll.js حين يعمل الاثنان */
+      transform-origin: right center;
+      animation: shimmer 3s linear infinite, mi-scroll-progress linear both;
+      animation-timeline: auto, scroll(root block);
+    }
+  }
+}
+@keyframes mi-scroll-progress {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
