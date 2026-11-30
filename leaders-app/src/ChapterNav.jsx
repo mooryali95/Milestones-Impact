@@ -2,7 +2,7 @@
 // «السابق والتالي» بين فصول الوثيقة (شكوى المالك 2026-11-30): شريط واحد بترتيب الفصول كلها، ظاهر أيًا كانت حال التقديم.
 // في الفصل الأول السابق معطل، وفي الأخير يصير التالي «العودة إلى الوثيقة». ذيل الفصل (Models.jsx) يبقى للحفظ والتقديم.
 // ════════════════════════════════════════════════════════════════
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { beforeOf } from '../../supabase/content/initiative-guide/v1/spine.js';
 
 /** موضع الفصل وجاراه بالترتيب الثابت */
@@ -14,18 +14,35 @@ export function chapterNavOf(sections, id) {
 
 
 
-export default function ChapterNav({ sections, current, onGo, onBack }) {
+// onBeforeLeave: حفظ صريح لتعديل الفصل قبل الانتقال (من ModelView)؛ يعيد false إن فشل فلا ننتقل ويبقى الخطأ ظاهرًا
+export default function ChapterNav({ sections, current, onGo, onBack, onBeforeLeave }) {
   const { index, total, prev, next } = chapterNavOf(sections, current);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [current]);
   if (index < 1) return null;
+  const leave = async (to) => {
+    if (busy) return;
+    setFailed(false);
+    let ok = true;
+    if (onBeforeLeave) {
+      setBusy(true);
+      try { ok = (await onBeforeLeave()) !== false; } catch { ok = false; }
+      setBusy(false);
+    }
+    if (!ok) return setFailed(true);
+    to();
+  };
   return (
-    <nav className="ch-nav" aria-label="التنقل بين الفصول" data-testid="chapter-nav">
-      <button type="button" className="ch-nav-btn" data-testid="ch-prev" disabled={!prev} onClick={() => prev && onGo(prev.id)}>
-        <span aria-hidden="true">→</span><span className="ch-nav-t"><small>السابق</small>{prev ? <b>{prev.title}</b> : <b>هذا أول فصل</b>}</span>
+    <nav className="ch-nav" aria-label="التنقل بين الفصول" data-testid="chapter-nav" aria-busy={busy ? 'true' : 'false'}>
+      <button type="button" className="ch-nav-btn" data-testid="ch-prev" disabled={!prev || busy} onClick={() => prev && leave(() => onGo(prev.id))}>
+        <span aria-hidden="true">→</span><span className="ch-nav-t"><small>{busy ? 'جارٍ الحفظ…' : 'السابق'}</small>{prev ? <b>{prev.title}</b> : <b>هذا أول فصل</b>}</span>
       </button>
       <span className="ch-nav-pos">الفصل {index} من {total}</span>
-      <button type="button" className="ch-nav-btn next" data-testid="ch-next" onClick={() => (next ? onGo(next.id) : onBack())}>
-        <span className="ch-nav-t"><small>{next ? 'التالي' : 'انتهت الفصول'}</small><b>{next ? next.title : 'العودة إلى الوثيقة'}</b></span><span aria-hidden="true">←</span>
+      <button type="button" className="ch-nav-btn next" data-testid="ch-next" disabled={busy} onClick={() => leave(() => (next ? onGo(next.id) : onBack()))}>
+        <span className="ch-nav-t"><small>{busy ? 'جارٍ الحفظ…' : next ? 'التالي' : 'انتهت الفصول'}</small><b>{next ? next.title : 'العودة إلى الوثيقة'}</b></span><span aria-hidden="true">←</span>
       </button>
+      {failed && <p className="small ws-save-err" role="alert" data-testid="chapter-leave-err">لم ننتقل لأن تعديلاتك لم تُحفظ، وما كتبته باقٍ في الفصل. اضغط «أعد المحاولة» في شريط الحفظ أو اضغط التالي مرة أخرى.</p>}
     </nav>
   );
 }
