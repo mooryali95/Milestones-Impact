@@ -17,6 +17,7 @@ import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leader
 export const SECTION_STATUS_AR = { ...SUBMISSION_STATUS_ADMIN, submitted: SUBMISSION_STATUS.submitted, reviewed: SUBMISSION_STATUS.reviewed, returned: STATUS_TITLES_ADMIN.returned };
 import { DocLevelMeter, Empty, foldEmptyColumns, Missing, Spinner, StatusChip, useUI } from '../ui.jsx';
 import ExportButton from '../ExportButton.jsx';
+import UnifiedExport from '../UnifiedExport.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, isFiltered, presetCounts, sortRows } from '../filters.js';
 import { HEALTH_CHIP, TrackingPanel } from './Outcomes.jsx';
@@ -414,6 +415,20 @@ export function AnnexTimeline({ annexes }) {
   );
 }
 
+// «تصدير المبادرات» الموحد من صفحة المبادرة (قرار المالك 2026-11-30): المبادرة وحدها، أو جهتها بكل دفعاتها
+function InitiativeExport({ id, d, canWrite }) {
+  const [open, setOpen] = useState(false);
+  const m = d.doc?.meta || {};
+  const row = { participant_id: id, full_name: m.participant?.name || '', organization: m.org?.name || '', initiative: m.initiative || '', doc_status: d.capstone?.status === 'approved' ? 'approved' : 'preview' };
+  const targets = { initiative: { id, name: m.initiative || m.participant?.name || '', row }, ...(m.org?.id ? { organization: { id: m.org.id, name: m.org.name || '' } } : {}) };
+  return (
+    <>
+      <button type="button" className="btn-sm ghost" onClick={() => setOpen(true)}>تصدير المبادرات</button>
+      {open && <UnifiedExport start="initiative" canWrite={canWrite} targets={targets} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 function Detail({ id, canWrite, onBack, onPerson }) {
   const { toast } = useUI();
   const [d, setD] = useState(null);
@@ -441,6 +456,7 @@ function Detail({ id, canWrite, onBack, onPerson }) {
         </div>
         <div className="la-row">
           <FinalDocExport participantId={id} approved={c.status === 'approved'} qr={d.qr_state} />
+          <InitiativeExport id={id} d={d} canWrite={canWrite} />
           <button className="btn-sm ghost" onClick={() => openDoc(d.doc, toast, 'working', null, undefined, d.pdf)}>ملف العمل الكامل</button>
           <button className="btn-sm ghost" onClick={() => openDoc(d.doc, toast, 'institutional', setBlocked, undefined, d.pdf)}>الوثيقة المؤسسية</button>
           <button className="btn-sm ghost" onClick={() => onPerson(id)}>ملف المشارك</button>

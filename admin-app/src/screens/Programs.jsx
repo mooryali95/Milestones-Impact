@@ -16,6 +16,7 @@ import CohortTeam from './CohortTeam.jsx';
 import CohortVisibility from './CohortVisibility.jsx';
 import CohortIdentity from './CohortIdentity.jsx';
 import CohortExport from './CohortExport.jsx';
+import UnifiedExport from '../UnifiedExport.jsx';
 import CohortWizard from './CohortWizard.jsx';
 import { FinalConfig } from './FinalEval.jsx';
 import CapstoneSettings from './CapstoneSettings.jsx';
@@ -218,6 +219,8 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
   const [vis, setVis] = useState(null);
   const [ident, setIdent] = useState(null);
   const [exp, setExp] = useState(null);
+  // «تصدير المبادرات» الموحد (قرار المالك 2026-11-30): زر ظاهر في صف الدفعة، والكتاب المدمج القائم من داخله
+  const [ux, setUx] = useState(null);
   const [finalCfg, setFinalCfg] = useState(null);
   const [capCfg, setCapCfg] = useState(null);
   // تفضيل طي شرح الخطوات (localStorage داخل try/catch في program-state.js)
@@ -314,6 +317,8 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
       {vis && <CohortVisibility cohort={vis} canWrite={canWrite} onClose={() => setVis(null)} />}
       {ident && <CohortIdentity cohort={ident} canWrite={canWrite} onClose={() => setIdent(null)} />}
       {exp && <CohortExport cohort={exp} onClose={() => setExp(null)} />}
+      {ux && <UnifiedExport start="cohort" canWrite={canWrite} targets={{ cohort: { id: ux.id, name: ux.name }, ...(ux.organization_id ? { organization: { id: ux.organization_id, name: orgName(ux.organization_id) } } : {}) }}
+        onClose={() => setUx(null)} onBook={() => { setExp(ux); setUx(null); }} />}
       {/* الخطوة الرابعة من المعالج: بعد الإنشاء يفتح ملف الدفعة ومعه نافذة الفريق، والرابط ظاهر في رأس الملف */}
       {wizard && <CohortWizard preset={wizard} data={d} onClose={async (created) => { setWizard(null); if (created) { await load(); onCohort(created.id); setGroups(created); } }} />}
       {compare && (
@@ -472,7 +477,7 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
                   <td title="من يتبع الدفعة فعلًا: المسجّل فيها صراحة ومن انضم بجهتها. هو العدد نفسه في المجموعات والقاعة.">{c.members ?? c.enrolled ?? 0}{c.enrolled > 0 && c.enrolled !== c.members && <> <small className="la-muted">({c.enrolled} بتسجيل صريح)</small></>}</td>
                   <td>{(() => { const h = cohortHub({ cohort: c, cohorts: d.cohorts, orgs: d.organizations, programs }); return <span className={`la-chip ${h.missing ? 'warn' : 'ok'}`}>{hubSummary(h)}</span>; })()}</td>
                   {/* فعل أساسي واحد لكل صف (تدقيق 2026-11-23): «افتح ملف الدفعة»، والبقية في قائمة ⋯ */}
-                  <td className="la-row-acts"><button className="btn-sm primary" onClick={() => onCohort(c.id)}>افتح ملف الدفعة</button> <MoreMenu label={`إجراءات أخرى للدفعة «${c.name}»`} items={[
+                  <td className="la-row-acts"><button className="btn-sm primary" onClick={() => onCohort(c.id)}>افتح ملف الدفعة</button> <button type="button" className="btn-sm ghost" aria-label={`تصدير مبادرات الدفعة «${c.name}»`} onClick={() => setUx(c)}>تصدير المبادرات</button> <MoreMenu label={`إجراءات أخرى للدفعة «${c.name}»`} items={[
                     ...(canWrite ? [
                       { label: 'تحرير', run: () => editCohort(c) },
                       { label: 'الرحلة والمدد', run: () => { window.location.hash = `#/leaders/programs/${encodeURIComponent(c.id)}?view=journey`; } },

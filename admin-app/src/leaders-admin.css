@@ -1859,3 +1859,10 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 /* معاينة محرر النموذج بحسب المستوى والنطاق (م4) */
 .me-pv { display: flex; flex-wrap: wrap; align-items: center; }
 .me-pv small { flex-basis: 100%; }
+
+/* نافذة «تصدير المبادرات» الموحدة: بطاقات الصيغة (la-card داخل la-row) بحد ذهبي للمختارة، بلا مقاسات جديدة */
+.ux-form fieldset { border: 0; }
+.ux-format.la-card { display: grid; flex: 1 1 11rem; margin: 0; cursor: pointer; }
+.ux-format input { position: absolute; opacity: 0; pointer-events: none; }
+.ux-format.on { border-color: var(--gold); background: var(--gold-pale); }
+.ux-format:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }

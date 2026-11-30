@@ -757,6 +757,8 @@ export const DOC_STATUS_AR = Object.freeze({ approved: DOC_APPROVED_AR, send: DO
 export const docStatusLineAr = (status, ref) => [DOC_STATUS_AR[status], ref].filter(Boolean).join(' · ');
 // شارة الحالة في فهرس الكتاب المدمج وملف البيان والأسماء المنتظمة في التصدير الجماعي
 export const DOC_EXPORT_STATUS_AR = Object.freeze({ approved: DOC_APPROVED_AR, preview: DOC_SEND_WATERMARK_AR });
+// التصدير الموحد (قرار المالك 2026-11-30): تذييل «نسخة المالك» النظيفة بلا ختم ولا علامة ولا رمز تحقق، للمدير والمالك وحدهما
+export const DOC_OWNER_FOOTER_AR = 'للاستخدام الداخلي';
 export const DOC_BOOK_MIXED_AR = 'يتضمن وثائق غير معتمدة، مختومة بنسخة أولية للاطلاع';
 // ما تحويه نسخة الإرسال (قائمة سماح): كل قسم جديد مستبعد منها حتى يُضاف هنا صراحة
 export const SEND_SECTIONS = Object.freeze(['cover', 'glance', 'summary', 'toc', 'charter', 'case', 'launch', 'chapters', 'cost', 'visuals', 'review', 'approval', 'tracking', 'closure', 'glossary']);
