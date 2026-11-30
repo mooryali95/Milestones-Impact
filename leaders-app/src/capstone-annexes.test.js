@@ -63,7 +63,8 @@ describe('ملاحق ما بعد الاعتماد', () => {
   it('الواجهات: المفتوح للمشارك، والخط الزمني في الإدارة وعند المستشار المسند وحده', () => {
     expect(read('./screens/Capstone.jsx')).toMatch(/annexOpenItems\(d\.sections\)/);
     expect(read('../../admin-app/src/screens/Capstones.jsx')).toMatch(/<AnnexTimeline annexes=\{d\.annexes\} \/>/);
-    expect(read('./screens/ExpertFile.jsx')).toMatch(/advisor && d\.capstone\?\.status === 'approved' && <AnnexTimeline/);
-    expect(read('../../supabase/functions/leaders-api/file.ts')).toMatch(/scope\.advisor\.has\(pid\) && doc\?\.meta\?\.status === 'approved' \? await annexesFor/);
+    // الخادم يحسم من يراه: المراجع الفعلي (advisorOf) وحده
+    expect(read('./screens/ExpertFile.jsx')).toMatch(/d\.capstone\?\.status === 'approved' && <AnnexTimeline/);
+    expect(read('../../supabase/functions/leaders-api/file.ts')).toMatch(/reviewer && doc\?\.meta\?\.status === 'approved' \? await annexesFor/);
   });
 });

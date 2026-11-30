@@ -150,20 +150,50 @@ export async function openCapstoneDoc(doc, win = window.open('', '_blank'), { ke
 }
 
 // onHandbook: إحالة فصل إلى بابه في الكتاب؛ reopen: الفصل الذي يُفتح عند العودة من الكتاب
-// طلب تحديث الجوهر: سبب إلزامي، وطلب واحد معلق. ما دام معلقًا تُفتح الفصول نسخةَ عمل، ويقرر المستشار
+// تأكيد داخل الصفحة بدل نافذة المتصفح (كتأكيد «أعد من البداية» في شريط العرض): سطر بما يحدث، ثم زران
+export function AskInline({ text, yes, busy, onYes, onNo, testid }) {
+  return (
+    <div className="row" role="alertdialog" aria-label={yes} data-testid={testid}>
+      <span className="small">{text}</span>
+      <button type="button" className="btn sm" disabled={busy} onClick={onYes}>{busy ? 'لحظة…' : yes}</button>
+      <button type="button" className="btn ghost sm" disabled={busy} onClick={onNo}>تراجع</button>
+    </div>
+  );
+}
+
+// طلب تحديث الجوهر: سبب إلزامي، وطلب واحد معلق. يفتح الفصول نسخةَ عمل، ثم «أرسل التحديث للمراجعة» يقفلها ويضعه أمام المستشار.
+// السطر هنا وحده في صفحة المبادرة، لا في كل فصل
 function CoreUpdate({ state, onDone }) {
   const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  if (state.pending) return <p className="alert info small" role="status" data-testid="core-update-pending">{CORE_UPDATE_AR.pending_line}</p>;
-  if (!state.can_request) return null;
-  const send = async () => {
+  const [ok, setOk] = useState('');
+  const run = async (action, body) => {
     setBusy(true); setErr('');
-    const r = await call('capstone.update-request', { reason }).catch((e) => ({ success: false, message: e.message }));
+    const r = await call(action, body).catch((e) => ({ success: false, message: e.message }));
     setBusy(false);
-    if (!r.success) return setErr(r.message);
-    setOpen(false); setReason(''); onDone(r);
+    if (!r.success) { setErr(r.message); return null; }
+    return r;
+  };
+  if (state.pending) return <p className="alert info small" role="status" data-testid="core-update-pending">{ok || CORE_UPDATE_AR.pending_line}</p>;
+  if (state.editing) {
+    return (
+      <section className="card stack" data-testid="core-update-editing">
+        <p className="small">{CORE_UPDATE_AR.editing_line}</p>
+        {err && <p className="alert err small" role="alert">{err}</p>}
+        {asking
+          ? <AskInline text={CORE_UPDATE_AR.send_confirm} yes={CORE_UPDATE_AR.send} busy={busy} testid="core-update-ask" onNo={() => setAsking(false)}
+            onYes={async () => { const r = await run('capstone.update-send'); if (r) { setAsking(false); setOk(CORE_UPDATE_AR.sent); onDone(r); } }} />
+          : <div><button type="button" className="btn sm" onClick={() => setAsking(true)} data-testid="core-update-submit">{CORE_UPDATE_AR.send}</button></div>}
+      </section>
+    );
+  }
+  if (!state.can_request) return null;
+  const start = async () => {
+    const r = await run('capstone.update-request', { reason });
+    if (r) { setOpen(false); setReason(''); onDone(r); }
   };
   return (
     <section className="card stack" data-testid="core-update">
@@ -172,7 +202,7 @@ function CoreUpdate({ state, onDone }) {
         <textarea id="core-reason" className="input" rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
         {err && <p className="alert err small" role="alert">{err}</p>}
         <div className="row">
-          <button type="button" className="btn sm" disabled={busy || [...reason.trim()].length < REASON_MIN} onClick={send} data-testid="core-update-send">{busy ? 'لحظة…' : CORE_UPDATE_AR.request}</button>
+          <button type="button" className="btn sm" disabled={busy || [...reason.trim()].length < REASON_MIN} onClick={start} data-testid="core-update-send">{busy ? 'لحظة…' : CORE_UPDATE_AR.start}</button>
           <button type="button" className="btn ghost sm" disabled={busy} onClick={() => setOpen(false)}>إلغاء</button>
         </div>
       </>)}
@@ -183,6 +213,7 @@ function CoreUpdate({ state, onDone }) {
 export default function Capstone({ me, onEditProfile, onBack, onHandbook = null, reopen = null, onReopened = () => {} }) {
   const [d, setD] = useState(null);
   const [open, setOpen] = useState(null);
+  const [askWithdraw, setAskWithdraw] = useState(false);
   const [summary, setSummary] = useState('');
   const [busy, setBusy] = useState('');
   const [pdfNote, setPdfNote] = useState('');
@@ -305,7 +336,6 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   };
   // سحب التقديم للتعديل قبل بدء المراجعة (can_withdraw من الخادم): لا يُحسب من جولات التحسين
   const withdraw = async () => {
-    if (!window.confirm(CAPSTONE_WITHDRAW_AR.confirm)) return;
     setBusy('withdraw'); setMsg(null);
     const r = await call('capstone.withdraw');
     setBusy('');
@@ -398,7 +428,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           <p>{CAPSTONE_UNDER_REVIEW_AR}</p>
           {c.can_withdraw && (<>
             <small className="muted">{CAPSTONE_WITHDRAW_AR.hint}</small>
-            <div><button className="btn ghost sm" disabled={!!busy} onClick={withdraw} data-testid="withdraw">{busy === 'withdraw' ? 'لحظة…' : CAPSTONE_WITHDRAW_AR.button}</button></div>
+            {askWithdraw
+              ? <AskInline text={CAPSTONE_WITHDRAW_AR.confirm} yes={CAPSTONE_WITHDRAW_AR.button} busy={busy === 'withdraw'} testid="withdraw-ask" onNo={() => setAskWithdraw(false)} onYes={async () => { await withdraw(); setAskWithdraw(false); }} />
+              : <div><button className="btn ghost sm" disabled={!!busy} onClick={() => setAskWithdraw(true)} data-testid="withdraw">{CAPSTONE_WITHDRAW_AR.button}</button></div>}
           </>)}
         </div>
       )}

@@ -456,9 +456,9 @@ export default function ExpertFile({ id, onBack, onChanged }) {
             {capOpen && <CapstoneReviewForm pid={p.id} onClose={() => setCapOpen(false)} onDone={(m) => { setCapOpen(false); setDocMsg(m); changed(); }} />}
           </div>
         )}
-        {/* ملاحق ما بعد الاعتماد للمستشار المسند (المرحلة 3) */}
-        {advisor && d.capstone?.status === 'approved' && <CoreUpdateReview pid={p.id} />}
-        {advisor && d.capstone?.status === 'approved' && <AnnexTimeline pid={p.id} />}
+        {/* طلب التحديث وملاحق ما بعد الاعتماد (المرحلتان 3 و4): للمراجع الفعلي وحده (advisorOf)، والخادم يحسم من يراهما */}
+        {d.capstone?.status === 'approved' && <CoreUpdateReview pid={p.id} />}
+        {d.capstone?.status === 'approved' && <AnnexTimeline pid={p.id} />}
         {docMsg && <p className="small alert info" role="status">{docMsg}</p>}
       </section>
 

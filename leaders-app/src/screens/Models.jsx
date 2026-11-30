@@ -6,7 +6,6 @@ import { flushSync } from 'react-dom';
 // ثم تسليم يمنح نقاط النموذج مرة واحدة، ثم تقييم المستشار وملاحظاته.
 import React, { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { call } from '../api.js';
-import { CORE_UPDATE_AR } from '../../../supabase/functions/leaders-api/capstone-core-update.js';
 import { ErrorBox, isoLtr } from '../ui.jsx';
 import { useUnsavedGuard } from '../unsaved.js';
 import { canStart, GUIDANCE_AR, GUIDANCE_PREFS, guidanceView, guideFor, nearExample, readGuidancePref, starterFor, takeWhyOnce, untouchedStarters, writeGuidancePref } from '../guide.js';
@@ -530,7 +529,6 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
         </div>
       )}
       {d.capstone && capLocked && <p className="alert info small">{chapterLockedAr(d.capstone.status)}</p>}
-      {d.capstone?.updating && <p className="alert info small" data-testid="chapter-updating">{CORE_UPDATE_AR.pending_line}</p>}
       {d.capstone && !capLocked && !chapter && !d.capstone.updating && <p className="alert info small">هذا فصل في وثيقة مبادرتك. ما تكتبه هنا يظهر في الوثيقة كما هو.</p>}
       {!living && (
         <ol className="mstepper">

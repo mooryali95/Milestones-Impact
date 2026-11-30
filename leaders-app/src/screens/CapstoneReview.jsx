@@ -65,13 +65,13 @@ export function CoreUpdateReview({ pid }) {
     const r = await xpCall('xp.capstone-update', { participant_id: pid, decision, note }).catch((e) => ({ success: false, message: e.message }));
     setBusy('');
     if (!r.success) return setMsg(r.message);
-    setU(null); setMsg(decision === 'accept' ? 'اعتُمد التحديث، وصار للوثيقة بصمة جديدة' : 'بقيت الوثيقة المعتمدة كما هي');
+    setU(null); setMsg(decision === 'accept' ? 'اعتُمد التحديث، وصار للوثيقة بصمة جديدة.' : 'بقيت الوثيقة المعتمدة كما هي، وعادت فصولها عند المشارك إلى نصها المعتمد.');
   };
   return (
     <section className="card stack" aria-label="طلب تحديث الوثيقة المعتمدة" data-testid="core-update-review">
       <b>طلب تحديث الوثيقة المعتمدة</b>
       <p className="small">{u.reason}</p>
-      <p className="small muted">تبقى المعتمدة المنشورة حتى تقرر. القبول لا يغيّر الدرجة ولا الشهادة.</p>
+      <p className="small muted">تبقى المعتمدة المنشورة حتى تقرر. القبول لا يغيّر الدرجة ولا الشهادة، والإبقاء يعيد فصول المشارك إلى نصها المعتمد.</p>
       {!u.chapters.length ? <p className="small muted">لم يتغيّر شيء في الإجابات بعد.</p> : u.chapters.map((ch) => (
         <details key={ch.key}>
           <summary>{ch.title} <small className="muted">({CHANGE_STATE_AR[ch.state]})</small></summary>

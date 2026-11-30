@@ -367,13 +367,14 @@ function CoreUpdate({ d, canWrite, onSaved }) {
     const r = await L('admin.capstone-update', { participant_id: d.participant_id, decision, reason, note });
     setBusy('');
     if (!r.success) return toast(r.message);
-    toast(decision === 'accept' ? 'اعتُمد التحديث ببصمة جديدة' : 'بقيت المعتمدة كما هي');
+    toast(decision === 'accept' ? 'اعتُمد التحديث ببصمة جديدة.' : 'بقيت المعتمدة كما هي، وعادت فصول المشارك إلى نصها المعتمد.');
     onSaved(r);
   };
   return (
     <section className="la-card" aria-label="طلب تحديث الوثيقة المعتمدة" data-testid="core-update-admin">
       <h3>طلب تحديث الوثيقة المعتمدة</h3>
       <p>{u.reason} <span className="la-muted">· {date(u.at)}</span></p>
+      {!u.sent && <p className="la-muted" data-testid="core-update-editing">لم يرسله المشارك للمراجعة بعد، وما زال يعدّل.</p>}
       <p className="la-muted">المعتمدة تبقى المنشورة حتى القرار. القبول يصدر بصمة جديدة وتبقى القديمة قابلة للتحقق نسخةً سابقة، ولا يغيّر الدرجة ولا الشهادة.</p>
       {!u.chapters.length ? <p className="la-muted">لم يتغيّر شيء في الإجابات بعد.</p> : u.chapters.map((ch) => (
         <details key={ch.key}>

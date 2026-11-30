@@ -356,6 +356,16 @@ export async function participant(e: any, b: Body) {
   return f?.success ? { ...f, mentor: scope.assigned.get(id) === 'mentor', commitments, manager_rating } : f;
 }
 
+// هل الخبير هو المراجع الفعلي للمشارك؟ advisorOf كما في xp.capstone-review وxp.capstone-update. تعذّر القراءة: لا
+async function isReviewerOf(e: any, pid: string) {
+  try {
+    const { data: p } = await db.from('participants').select('id, organization_id, is_demo').eq('id', pid).maybeSingle();
+    if (!p) return false;
+    const { advisorOf } = await import('./advisor.ts');
+    return (await advisorOf(p as any))?.id === e.id;
+  } catch { return false; }
+}
+
 // ── وثيقة المبادرة من البوابة (مرافق بناء المبادرة 4د): يقرؤها الخبير وهو يجيب سؤالًا عن فصل فيها ──
 // لمستشار الدفعة ولمن أُسند إليه المشارك بطلب خدمة، وللمسند بمفتاح الرؤية asg_models نفسه الذي يكشف له نماذجه.
 // قراءة فقط، بلا معيار المستشار ودرجته، وكل اطلاع يُسجَّل باسم الخبير.
@@ -363,16 +373,19 @@ export async function capstoneDoc(e: any, b: Body) {
   const pid = String(b.participant_id || '');
   if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
   const scope = await expertScope(e);
-  if (!scope.advisor.has(pid) && !scope.assigned.has(pid)) throw new Fail('هذا المشارك ليس من مشاركيك', 403);
-  if (!scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');
+  // المراجع الفعلي للمشارك (advisorOf، المصدر نفسه لقرار المراجعة والتحديث، والمشرف العام بالاحتياط منه):
+  // يرى الفرق وطلب التحديث ويقرر فيهما، ولو لم يكن في نطاق دفعته
+  const reviewer = await isReviewerOf(e, pid);
+  if (!reviewer && !scope.advisor.has(pid) && !scope.assigned.has(pid)) throw new Fail('هذا المشارك ليس من مشاركيك', 403);
+  if (!reviewer && !scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');
   await audit('system', e.email, 'expert.capstone-view', 'participants', pid, null, {});
   const doc = await expertDoc(pid);
   // الفرق منذ النسخة السابقة للمستشار وحده (المرحلة 2)، خارج الوثيقة فلا تمسه الطباعة، وحين تنتظر الوثيقة قراره
-  const changes = scope.advisor.has(pid) && doc?.meta?.status === 'submitted' ? await changesFor(pid) : null;
+  const changes = reviewer && doc?.meta?.status === 'submitted' ? await changesFor(pid) : null;
   // ملاحق ما بعد الاعتماد (المرحلة 3) للمستشار المسند وحده، خارج الوثيقة كذلك
-  const annexes = scope.advisor.has(pid) && doc?.meta?.status === 'approved' ? await annexesFor(pid) : null;
-  // طلب تحديث الجوهر المعلق (المرحلة 4) للمستشار المسند وحده: سببه والفرق بين المعتمد والمقترح، يقرر فيه
-  const coreUpdate = scope.advisor.has(pid) && doc?.meta?.status === 'approved' ? await coreUpdateFor(pid) : null;
+  const annexes = reviewer && doc?.meta?.status === 'approved' ? await annexesFor(pid) : null;
+  // طلب تحديث الجوهر (المرحلة 4) للمراجع الفعلي وحده بعد أن يرسله المشارك: سببه والفرق بين المعتمد والمقترح، يقرر فيه
+  const coreUpdate = reviewer && doc?.meta?.status === 'approved' ? await coreUpdateFor(pid, true) : null;
   return { success: true, doc, pdf: await docTicket(`expert-${e.id}`, doc), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}) };
 }
 
