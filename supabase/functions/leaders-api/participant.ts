@@ -1595,7 +1595,9 @@ export async function examplesFor(p: any) {
     db.from('model_submissions').select('answers, learning_models!inner(key)').eq('participant_id', p.id).eq('learning_models.key', CHARTER_KEY).maybeSingle().then((r: any) => r.data, () => null),
   ]);
   const view = examplesView({ field: vis.par_examples_field, doc: vis.par_examples_doc, sectors: { gov: vis.par_example_gov, health: vis.par_example_health, startup: vis.par_example_startup } });
-  return { ...view, context: typeof card?.answers?.context === 'string' ? card.answers.context.slice(0, 80) : null };
+  // initiative_type: نوع المبادرة من البطاقة (م6)، يختار به التطبيق مثال النوع في الفصول الأخرى ويرجع إلى العام بلاه
+  return { ...view, context: typeof card?.answers?.context === 'string' ? card.answers.context.slice(0, 80) : null,
+    initiative_type: typeof card?.answers?.initiative_type === 'string' ? card.answers.initiative_type.slice(0, 40) : null };
 }
 
 // حفظ مسودة أو تسليم نهائي؛ التسليم يمنح نقاط النموذج مرة واحدة

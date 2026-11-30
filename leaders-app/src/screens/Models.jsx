@@ -20,6 +20,7 @@ import { DEP_AR, DEP_TYPES, depAr, formatDeps, parseDeps } from '../../../supaba
 import logoDark from '../milestone-impact.svg';
 import { CHAPTER_STATUS_AR, chapterLockedAr, doerAr, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { isGateModel } from '../../../supabase/functions/leaders-api/model-review.js';
+import { hintForType } from '../../../supabase/functions/leaders-api/initiative-type.js';
 import { preSubmitHints } from '../presubmit.js';
 import { errorItems, isDestructive, saveStateOf, UNDO_MS } from '../form-ux.js';
 
@@ -588,7 +589,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
             const review = full && !locked && hasIssue(f, answers[f.key]);
             const ok = full && !review;
             const g = locked ? null : guideFor(m.key, f.key, m.level, d.sector, { ...d.examples, context: (m.key === 'initiative-charter' ? answers.context : null) ?? d.examples?.context ?? null });
-            const line = guideLine(f, g);
+            // نوع المبادرة (م6): مثال النوع يحل محل المثال العام في سطر الإرشاد للتأسيسي، ويرجع إلى العام إن غاب أو مع «أخرى»
+            const line = m.level === 'beginner' ? hintForType(guideLine(f, g), f, m.key === 'initiative-charter' ? answers.initiative_type : d.examples?.initiative_type) : guideLine(f, g);
             // التسمية مربوطة بالحقل: htmlFor لحقل الكتابة، وaria-labelledby لمجموعة الاختيار والجدول (فحص الجاهزية p-entry-8)
             const fid = `${uid}-${f.key}`;
             const single = f.bind === 'initiative' || !['select', 'table'].includes(f.type);

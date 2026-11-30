@@ -57,3 +57,12 @@ export function cleanExamplesByType(raw) {
   }
   return out;
 }
+
+/** سطر الإرشاد بمثال النوع: يحل مثال النوع محل المثال العام في التلميح («مثال: ...»)، ويبقى التلميح كما هو إن غاب مثال النوع
+ * @param {string|null|undefined} hint @param {any} f @param {unknown} type */
+export function hintForType(hint, f, type) {
+  const ex = exampleForType(f, type);
+  if (!ex) return hint || null;
+  const base = String(hint || '').replace(/\s*مثال\s*:[\s\S]*$/, '').trim();
+  return base ? `${base} مثال: ${ex}` : `مثال: ${ex}`;
+}

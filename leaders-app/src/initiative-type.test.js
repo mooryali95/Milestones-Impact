@@ -7,11 +7,11 @@ import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { cleanModelFieldsOf, fieldsFor, reqColumns } from '../../supabase/functions/leaders-api/logic.js';
 import { bindAnswers, canSubmit, capstoneChecks, capstoneModels, CHARTER_KEY, modelFields, readiness, sectionState } from '../../supabase/functions/leaders-api/capstone.js';
-import { cleanExamplesByType, cleanInitiativeTypes, exampleForType, initiativeTypeAllowed, initiativeTypeField, initiativeTypeKey, INITIATIVE_TYPE_KEYS } from '../../supabase/functions/leaders-api/initiative-type.js';
+import { cleanExamplesByType, cleanInitiativeTypes, exampleForType, hintForType, initiativeTypeAllowed, initiativeTypeField, initiativeTypeKey, INITIATIVE_TYPE_KEYS } from '../../supabase/functions/leaders-api/initiative-type.js';
 
 const ROOT = join(__dirname, '../..');
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
-export const M6 = ['20261130800000_leaders_initiative_type_field'];
+export const M6 = ['20261130800000_leaders_initiative_type_field', '20261130810000_leaders_initiative_type_examples'];
 const PRELUDE = `create role anon; create role authenticated; create role service_role; create schema auth; create schema extensions;
   create table auth.users (id uuid primary key, email text);
   create function auth.uid() returns uuid language sql as 'select null::uuid';
@@ -136,5 +136,33 @@ describe('أدوات النوع', () => {
     expect(cleanExamplesByType({ community: ' أ ', bad: 'x', internal: '' })).toEqual({ community: 'أ' });
     expect(cleanExamplesByType(null)).toEqual({});
     expect(cleanExamplesByType({ digital: 'ب'.repeat(400) }).digital.length).toBe(300);
+  });
+});
+
+describe('6.2 أمثلة الأنواع', () => {
+  const CORE = ['title', 'objective', 'problem', 'in_scope', 'out_scope', 'deliverables'];
+  it('ستة حقول في النواة بمثال لكل نوع، بلا شَرطات', () => {
+    for (const k of CORE) {
+      const f = charter().fields.find((x) => x.key === k);
+      expect(Object.keys(f.examples_by_type || {}).sort(), k).toEqual([...INITIATIVE_TYPE_KEYS].sort());
+      for (const t of Object.values(f.examples_by_type)) expect(t).not.toMatch(/[—–]/);
+    }
+  });
+  it('التأسيسي يرى مثال نوعه في التلميح، و«أخرى» والفراغ يريان العام', () => {
+    const f = fieldsFor(charter().fields, 'beginner').find((x) => x.key === 'title');
+    expect(f.hint).toMatch(/مثال: ساعة رقمية/);
+    expect(hintForType(f.hint, f, 'تحسين داخلي')).toBe('اسم قصير يُفهم منه ما تفعله، يظهر في كل فصول وثيقتك. مثال: تقليص زمن صرف العهد في الإدارة');
+    expect(hintForType(f.hint, f, 'أخرى')).toBe(f.hint);
+    expect(hintForType(f.hint, f, '')).toBe(f.hint);
+    expect(hintForType(null, f, 'digital')).toBe('مثال: طلب الإجازة إلكترونيًا بدل النموذج الورقي');
+  });
+  it('حفظ اللوحة يبقي أمثلة الأنواع', () => {
+    const f = charter().fields.find((x) => x.key === 'problem');
+    expect(cleanModelFieldsOf([f])[0].examples_by_type).toEqual(f.examples_by_type);
+  });
+  it('تبديل النوع لا يمس الإجابات: الحقول نفسها والإجابات تُقرأ كما هي', () => {
+    const a = { title: 'س', initiative_type: 'تحول رقمي' };
+    const keys = (t) => fieldsFor(charter().fields, 'beginner', null, false, { ...a, initiative_type: t }).map((f) => [f.key, f.required]);
+    expect(keys('مجتمعية أو تطوعية')).toEqual(keys('تحول رقمي'));
   });
 });
