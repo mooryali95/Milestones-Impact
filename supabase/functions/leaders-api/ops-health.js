@@ -96,7 +96,7 @@ export const FALLBACK_STATE_AR = {
 };
 export function opsVerdict(f, now = Date.now()) {
   const issues = [];
-  const add = (level, key, text, hint, banner, code, bannerSince) => issues.push({ level, key, text, ...(hint ? { hint } : {}), ...(banner ? { banner } : {}), ...(code ? { code } : {}), ...(bannerSince ? { bannerSince } : {}) });
+  const add = (level, key, text, hint, banner, code, bannerSince, actions) => issues.push({ level, key, text, ...(hint ? { hint } : {}), ...(banner ? { banner } : {}), ...(code ? { code } : {}), ...(bannerSince ? { bannerSince } : {}), ...(actions?.length ? { actions } : {}) });
   const mail = f?.mail || {};
   const cap = Number(mail.cap) || 0;
   const sent = mail.sent;
@@ -142,12 +142,25 @@ export function opsVerdict(f, now = Date.now()) {
   // تغطية المحكّمين (الميزة 2): المشرف الافتراضي غير مضبوط أو غير معتمد، أو مشارك (غير العرض) لا يصل أحدًا. أحمر.
   // التعذّر المؤقت (null) لا يُحتسب، والمجهول لا يُعد «بلا أحد»
   const cov = f?.coverage;
-  if (cov && cov.fallback && cov.fallback !== 'ok') add('red', 'fallback_advisor', FALLBACK_STATE_AR[cov.fallback] || 'المشرف الافتراضي غير صالح', 'اختر مشرفًا افتراضيًا معتمدًا من الإعدادات العامة («المشرف الافتراضي»)');
-  if (cov && Number(cov.nobody) > 0) add('red', 'uncovered', `${countWordAr(Number(cov.nobody), 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')} بلا أحد: لا محكّم لهم ولا مشرف افتراضي`, 'عيّن محكّمًا لدفعاتهم، أو اضبط المشرف الافتراضي من الإعدادات');
+  // كل عطل يحمل طريقه (actions): «اضبطه الآن» إلى الإعداد نفسه، ولمن بلا أحد روابط دفعاتهم بعدد من فيها، بلا أسماء أشخاص
+  const fixFallback = { label: 'اضبطه الآن', href: FALLBACK_SETTING_HREF };
+  if (cov && cov.fallback && cov.fallback !== 'ok') add('red', 'fallback_advisor', FALLBACK_STATE_AR[cov.fallback] || 'المشرف الافتراضي غير صالح', 'اختر مشرفًا افتراضيًا معتمدًا من الإعدادات العامة («المشرف الافتراضي»)', null, null, null, [fixFallback]);
+  if (cov && Number(cov.nobody) > 0) add('red', 'uncovered', `${countWordAr(Number(cov.nobody), 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')} بلا أحد: لا محكّم لهم ولا مشرف افتراضي`, 'عيّن محكّمًا لدفعاتهم، أو اضبط المشرف الافتراضي من الإعدادات', null, null, null,
+    [...uncoveredActions(cov.nobody_cohorts), ...(cov.fallback && cov.fallback !== 'ok' ? [] : [fixFallback])]);
   issues.sort((a, b) => (a.level === b.level ? 0 : a.level === 'red' ? -1 : 1));
   const level = issues.some((i) => i.level === 'red') ? 'red' : issues.length ? 'amber' : 'green';
   const top = level === 'red' ? issues[0] : null;
   return { level, label: LEVEL_AR[level], title: TITLE_AR[level], issues, banner: top ? top.banner : null, bannerSince: top?.bannerSince ?? null };
+}
+
+// رابط إعداد المشرف الافتراضي في الإعدادات العامة (#/leaders/settings/<المجموعة>)
+export const FALLBACK_SETTING_HREF = '#/leaders/settings/fallback_advisor';
+/** روابط الدفعات التي فيها من لا يصل أحدًا: «دفعة كذا: 4» إلى ملف الدفعة حيث يُعيَّن مستشارها، ومن بلا دفعة سطر بلا رابط
+ * @param {{ id: string | null, name: string | null, n: number }[] | null | undefined} rows */
+export function uncoveredActions(rows) {
+  return (rows || []).filter((r) => r && r.n > 0).map((r) => (r.id
+    ? { label: `${r.name ? `«${r.name}»` : 'دفعة'}: ${r.n}`, href: `#/leaders/programs/${r.id}` }
+    : { label: `بلا دفعة: ${r.n}`, href: null }));
 }
 
 // لون عداد البريد من عتبات الحكم نفسها لا من النسبة المقربة: full مع mail_cap، وnear مع mail_near
