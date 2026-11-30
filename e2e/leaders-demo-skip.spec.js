@@ -129,7 +129,7 @@ for (const width of [390, 1440]) {
       await expect(bar).not.toContainText('وقد يراه غيرك');
       await expect(bar.getByTestId('demo-current')).toHaveText('المرحلة الحالية: التدريب');
       // لا زر يغلق الشارة، وهي باقية بعد إخفاء لوحة الجولة
-      await expect(bar.getByRole('button')).toHaveText(btns(width, ['أعد من البداية', 'تخطَّ هذه المرحلة', 'افتح كل المراحل']));
+      await expect(bar.getByRole('button')).toHaveText(btns(width, ['غيّر المستوى', 'أعد من البداية', 'تخطَّ هذه المرحلة', 'افتح كل المراحل']));
       await hideTour(page);
       await expect(bar).toBeVisible();
       await noOverflow(page);
@@ -281,7 +281,7 @@ for (const width of [390, 1440]) {
       await expect(bar).toContainText('ما تفعله هنا لا يُحسب، وقد يراه غيرك ممن يجرّب.');
       // قبل الرحلة: التخطي يملأ الملف ثم القياس، ولا «افتح كل المراحل» قبل الاعتماد
       await expect(bar.getByTestId('demo-current')).toHaveText('المرحلة الحالية: الملف الشخصي');
-      await expect(bar.getByRole('button')).toHaveText(btns(width, ['أعد من البداية', 'تخطَّ هذه المرحلة']));
+      await expect(bar.getByRole('button')).toHaveText(btns(width, ['غيّر المستوى', 'أعد من البداية', 'تخطَّ هذه المرحلة']));
       await hideTour(page);
       await shot(page, `link-visitor-profile-${width}`);
       await bar.getByRole('button', { name: 'تخطَّ هذه المرحلة' }).click();

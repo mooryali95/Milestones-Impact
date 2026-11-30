@@ -10,6 +10,13 @@ import { isSuperAdmin, L } from '../leaders.js';
 import { dateTime } from '../dates.js';
 import { useUI } from '../ui.jsx';
 import { cohortResetConfirmAr, DemoLinks, resetConfirmAr } from '../DemoLinks.jsx';
+import { DEMO_DIM_KEYS, DEMO_LEVEL_ASK_AR, DEMO_LEVEL_NONE_AR } from '../../../supabase/functions/leaders-api/demo-stage.js';
+import { DIM_AR } from '../../../supabase/functions/leaders-api/labels.js';
+
+/** خيارات قائمة بُعد كما تُعرض: مستويات الدفعة بعددها متاحة، وما ليس فيها رمادي بسببه (تصور «اعرض كما يراه»، المرحلة 1) */
+export function levelChoiceRows(options, dim) {
+  return (options?.[dim] || []).map((o) => ({ value: o.level, label: o.count ? `${o.title} (${o.count})` : `${o.title}، ${DEMO_LEVEL_NONE_AR}`, disabled: !o.count }));
+}
 
 /** سطر الحالة كما يُعرض، من رد admin.demo-cohort */
 export function cohortDemoLine(s) {
@@ -25,6 +32,8 @@ export default function CohortDemo({ c, canWrite }) {
   const { toast, confirm } = useUI();
   const [state, setState] = useState(null);
   const [busy, setBusy] = useState(false);
+  // «بأي مستوى تريد أن ترى الرحلة؟»: لكل بُعد اختياره، وافتراضيه الأكثر عددًا في الدفعة (من الخادم)
+  const [pick, setPick] = useState(null);
   const load = useCallback(async () => {
     const r = await L('admin.demo-cohort', { cohort_id: c.id }).catch((e) => ({ success: false, message: e?.message }));
     const next = r.success ? r : { failed: true, message: r.message, links: [] };
@@ -41,6 +50,9 @@ export default function CohortDemo({ c, canWrite }) {
   }, [load, canWrite]);
   if (!canWrite) return null;
   const s = state;
+  const chosen = pick || s?.level_default || {};
+  const hasLevels = !!s?.level_options && (s.members_approved || 0) > 0;
+  const levelReady = DEMO_DIM_KEYS.every((d) => chosen[d]);
   const scope = s?.general ? {} : { cohort_id: c.id };
   const open = async () => {
     // النافذة تُفتح فورًا بضغطة المستخدم، ثم يُكتب فيها الرابط، فلا يمنعها المتصفح
@@ -61,6 +73,20 @@ export default function CohortDemo({ c, canWrite }) {
     const r = await L('admin.demo-reset', scope);
     setBusy(false);
     toast(r.success ? 'أُعيد الحساب التجريبي إلى البداية' : r.message);
+    load();
+  };
+  // ضبط المستوى ثم الفتح: يعيد الحساب إلى البداية بتأكيد، ثم يفتحه بالمستوى المختار
+  const setLevel = async () => {
+    if (!(await confirm(DEMO_LEVEL_ASK_AR))) return;
+    const w = window.open('', '_blank');
+    setBusy(true);
+    const r = await L('admin.demo-set', { ...scope, levels: chosen });
+    if (!r.success) { setBusy(false); w?.close(); toast(r.message); load(); return; }
+    const o = await L('admin.demo-open', scope);
+    setBusy(false);
+    if (!o.success) { w?.close(); toast(o.message); load(); return; }
+    toast(`ضُبط الحساب التجريبي على: ${r.level}`);
+    if (w) w.location.href = o.url; else location.href = o.url;
     load();
   };
   const usable = s && !s.failed && s.ready && !s.closed;
@@ -87,6 +113,23 @@ export default function CohortDemo({ c, canWrite }) {
           <span className="la-muted">الحالة</span> <b>{cohortDemoLine(s)}</b>
           {s.exists && s.last_opened_by && <span className="la-muted"> بواسطة <bdi dir="ltr">{s.last_opened_by}</bdi></span>}
         </p>
+      )}
+      {usable && hasLevels && (
+        <div className="cohort-demo-level" data-testid="cohort-demo-level">
+          <p><b>بأي مستوى تريد أن ترى الرحلة؟</b> <span className="la-muted">من مستويات أعضاء الدفعة المعتمدة بعددهم{s.level ? `. الآن: ${s.level}` : ''}</span></p>
+          <span className="la-row">
+            {DEMO_DIM_KEYS.map((d) => (
+              <label key={d} className="la-field small">
+                <span>{DIM_AR[d]}</span>
+                <select value={chosen[d] || ''} disabled={busy} data-testid={`demo-level-${d}`} onChange={(e) => setPick({ ...chosen, [d]: e.target.value })}>
+                  {!chosen[d] && <option value="">اختر</option>}
+                  {levelChoiceRows(s.level_options, d).map((o) => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}
+                </select>
+              </label>
+            ))}
+            <button className="btn-sm" type="button" disabled={busy || !levelReady} onClick={setLevel}>اضبطه بهذا المستوى وافتحه</button>
+          </span>
+        </div>
       )}
       {s && !s.failed && !s.ready && <><p className="la-note" role="status">يُفعَّل بعد تحديث قاعدة البيانات؛ استعمل الحساب العام إلى ذلك الحين.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>الحساب التجريبي لكل دفعة يُفعَّل بعد تحديث قاعدة البيانات، بلا نشر جديد. إلى ذلك الحين استعمل الحساب التجريبي العام من النظرة العامة: يعرض رحلة الدفعة المفتوحة.</p></details></>}
       {usable && !s.general && <DemoLinks state={s} load={load} cohort={{ id: c.id, name: c.name }} />}

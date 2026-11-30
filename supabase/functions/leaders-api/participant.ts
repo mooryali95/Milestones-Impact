@@ -740,6 +740,8 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
       // جهة العمل الفعلية والدولة (الترحيل 20261130300000): خارج مشغّل اسم الجهة الراعية
       employer_name: p.employer_name ?? null, country: p.country ?? null, sector: p.sector, years_experience: p.years_experience, work_scope: p.work_scope || null,
       bio: p.bio, linkedin_url: p.linkedin_url, has_cv: !!p.cv_path, status: p.status, is_demo: !!p.is_demo,
+      // مستوى الحساب التجريبي لشارة شريطه («تأسيسي»): المعتمد وحده، ولغير التجريبي لا حقل
+      ...(p.is_demo ? { demo_levels: Object.fromEntries(pl.filter((x: any) => x.approved_at).map((x: any) => [x.dimension, x.level])) } : {}),
       // null = لم يوافق بعد (يُعرض الإشعار)؛ غياب الحقل = العمود لم يُرحَّل بعد
       consented_at: 'consented_at' in p ? p.consented_at : undefined,
       // D18: لم يوافق قط، أو وافق قبل آخر نسخة جوهرية (يرى ما تغيّر)، أو صدرت نسخة غير جوهرية (شريط)

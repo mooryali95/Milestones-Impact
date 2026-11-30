@@ -11,7 +11,8 @@ import { DEMO_COHORT_OFF_AR, demoCohortReady, demoEmailFor, removeCohortDemo } f
 import { assessmentGet, assessmentSubmit, issueSession, journeyFor, mePayload, profileSave } from './participant.ts';
 import { scoreFor } from './logic.js';
 import { cleanDemoLinkInput, DEMO_LINK_LIMITS, DEMO_LINK_MAX_ACTIVE, demoLinkState, demoLinkUrl, demoLinkView } from './demo-links.js';
-import { DEMO_FULL_NAME, DEMO_NAME_AR, DEMO_OPEN_NOTE, DEMO_RESTART_EXTRA, DEMO_RESTART_KEEP, DEMO_ROW_LATE, DEMO_ROW_RESET, DEMO_SKIP_NOTE, demoLockedStages, demoSkipTarget, demoStageLine } from './demo-stage.js';
+import { cohortMembers } from './programs.ts';
+import { DEMO_FULL_NAME, demoLevelBadge, demoLevelDefault, demoLevelInput, demoLevelOptions, DEMO_NAME_AR, DEMO_OPEN_NOTE, DEMO_RESTART_EXTRA, DEMO_RESTART_KEEP, DEMO_ROW_LATE, DEMO_ROW_RESET, DEMO_SKIP_NOTE, demoLockedStages, demoSkipTarget, demoStageLine } from './demo-stage.js';
 import { EXPORT_SKIPPED, EXPORT_TABLES } from './privacy.js';
 import type { Admin } from './admin.ts';
 
@@ -86,14 +87,15 @@ export async function reset(a: Admin, b: Body = {}) {
 // وروابط تجربته النشطة. قراءة وحدها: لا تنشئ الحساب. ready=false قبل الترحيل («غير مفعّلة بعد»)
 export async function cohortStatus(b: Body) {
   if (!isUuid(b?.cohort_id)) throw new Fail('الدفعة غير موجودة', 404);
-  const c = must(await db.from('cohorts').select('id, name, status, is_default').eq('id', b.cohort_id).maybeSingle()) as any;
+  const c = must(await db.from('cohorts').select('*').eq('id', b.cohort_id).maybeSingle()) as any;
   if (!c) throw new Fail('الدفعة غير موجودة', 404);
   const ready = c.is_default || await demoCohortReady();
   const base = { success: true, ready, general: !!c.is_default, closed: c.status === 'closed', cohort: { id: c.id, name: c.name }, max: DEMO_LINK_MAX_ACTIVE };
   if (!ready) return { ...base, exists: false, links: [] };
   const scope = c.is_default ? null : c.id;
   const p: any = await demoRow(scope, false);
-  const links = await linkRows(scope);
+  const [links, lv] = await Promise.all([linkRows(scope), levelChoices(c)]);
+  Object.assign(base, lv);
   if (!p) return { ...base, exists: false, links };
   const [seen, opened, j] = await Promise.all([
     db.from('auth_sessions').select('last_seen_at').eq('participant_id', p.id).order('last_seen_at', { ascending: false }).limit(1),
@@ -102,7 +104,8 @@ export async function cohortStatus(b: Body) {
   ]);
   const target = demoSkipTarget({ profileDone: !!p.profile_completed_at, approved: !!(j as any)?.approved, journey: (j as any)?.journey || [] });
   const last = (opened.data as any[] | null)?.[0] || null;
-  return { ...base, exists: true, links, stage: demoStageLine(target), created_at: p.created_at || null,
+  const levels = Object.fromEntries(((j as any)?.pl || []).filter((x: any) => x.approved_at).map((x: any) => [x.dimension, x.level]));
+  return { ...base, exists: true, links, stage: demoStageLine(target), level: demoLevelBadge(levels) || null, current_levels: levels, created_at: p.created_at || null,
     last_used_at: (seen.data as any[] | null)?.[0]?.last_seen_at || null, last_opened_at: last?.created_at || null, last_opened_by: last?.actor || null };
 }
 
@@ -200,9 +203,9 @@ export async function openAll(p: any, _b: Body, sessionId: string) {
 // قائمة الجداول من المصدر الذي يحرسه privacy.test.js (كل جدول فيه participant_id مذكور في EXPORT_TABLES أو EXPORT_SKIPPED)،
 // فجدول جديد يدخل المسح بلا تعديل هنا. والأعمدة من DEMO_ROW_RESET التي يحرسها demo_skip_test.ts مقابل المخطط.
 const GONE_TABLE = new Set(['42P01', 'PGRST205', 'PGRST204', '42703']);
-export async function restart(p: any, _b: Body, sessionId: string) {
+// مسح ما يحمله الحساب التجريبي وإعادة صفه إلى أوله: قلب «أعد من البداية» وضبط المستوى (setLevel)، فلا نسختان من قواعده
+async function wipe(p: any) {
   onlyDemo(p);
-  const by = await openedBy(sessionId, p.id);
   const tables = [...new Set([...Object.keys(EXPORT_TABLES), ...Object.keys(EXPORT_SKIPPED)])].filter((t) => !DEMO_RESTART_KEEP.includes(t));
   const targets: [string, string][] = [...tables.map((t) => [t, 'participant_id'] as [string, string]), ...Object.entries(DEMO_RESTART_EXTRA as Record<string, string>)];
   const cleared: string[] = [];
@@ -218,9 +221,70 @@ export async function restart(p: any, _b: Body, sessionId: string) {
     reset = await db.from('participants').update(Object.fromEntries(Object.entries(DEMO_ROW_RESET).filter(([k]) => !DEMO_ROW_LATE.includes(k)))).eq('id', p.id).eq('is_demo', true);
   }
   must(reset, 'تعذّرت إعادة الحساب التجريبي إلى البداية، حاول مرة أخرى');
+  return cleared;
+}
+
+export async function restart(p: any, _b: Body, sessionId: string) {
+  onlyDemo(p);
+  const by = await openedBy(sessionId, p.id);
+  const cleared = await wipe(p);
   await audit('participant', p.id, 'demo.restart', 'participants', p.id, null, { cleared, by });
   const fresh = must(await db.from('participants').select('*').eq('id', p.id).single());
   return { success: true, restarted: true, ...(await mePayload(fresh)) };
+}
+
+
+// ════════════════════════════════════════════════════════════════
+// مستوى الحساب التجريبي (تصور «اعرض كما يراه» 2026-11-30، المرحلة 1)
+// ════════════════════════════════════════════════════════════════
+// يعيد الحساب إلى البداية بالآلية القائمة (wipe)، ثم يمر بزرّي القبول القائمين (الملف والقياس، فيُرسل قياس مبدئي حقيقي
+// وتُفتح بوابته)، ثم يكتب placements لكل بُعد بالمستوى المختار معتمدًا، كما يكتبها اعتماد المستشار لأي مشارك. فالرحلة
+// والكتيب والوثيقة تُبنى من المسار الحقيقي نفسه، ووثيقة حساب تأسيسي هي وثيقة مشارك تأسيسي (demo_level_test.ts).
+// الحارس: الصف يُقرأ ويُحدَّث بشرط is_demo في الاستعلام نفسه، ولا يُكتب تسكين قبل أن يُثبت ذلك التحديث أنه صف تجريبي.
+// وسطر demo.level في السجل باسم المدير (من اللوحة) أو باسم من فتح الجلسة (من الشريط: openedBy)
+export const DEMO_LEVEL_BY = 'عرض توضيحي';
+async function applyLevel(p: any, levels: Record<string, string>) {
+  await wipe(p);
+  await fillProfile(must(await db.from('participants').select('*').eq('id', p.id).eq('is_demo', true).single()));
+  await fillAssessment(must(await db.from('participants').select('*').eq('id', p.id).eq('is_demo', true).single()));
+  // إثبات أن الصف تجريبي في الاستعلام نفسه الذي يضع حالته «معتمد المستوى»: لا صف يعود، لا تسكين يُكتب
+  const ok = must(await db.from('participants').update({ status: 'placed' }).eq('id', p.id).eq('is_demo', true).select('id')) as any[] | null;
+  if (!ok?.length) throw new Fail('هذا متاح للحساب التجريبي فقط', 403, 'demo_only');
+  const now = new Date().toISOString();
+  must(await db.from('placements').upsert(Object.entries(levels).map(([dimension, level]) => ({
+    participant_id: p.id, dimension, level, source: 'admin', decided_at: now, decided_by: DEMO_LEVEL_BY, approved_at: now, approved_by: DEMO_LEVEL_BY, admin_note: null,
+  })), { onConflict: 'participant_id,dimension' }), 'تعذّر ضبط مستوى الحساب التجريبي');
+  return must(await db.from('participants').select('*').eq('id', p.id).eq('is_demo', true).single());
+}
+
+// خيارات المستوى من أعضاء الدفعة (cohortMembers يستبعد الحساب التجريبي): لكل بُعد مستوياته بعددها، والافتراضي الأكثر عددًا
+async function levelChoices(c: any) {
+  const members = await cohortMembers(c).catch(() => []) as any[];
+  const options = demoLevelOptions(members);
+  return { level_options: options, level_default: demoLevelDefault(options), members_approved: members.filter((m) => m.approved).length };
+}
+
+// من اللوحة: admin.demo-set { cohort_id, level | levels }. الحساب يُنشأ إن لم يكن (كالفتح). مستوى ليس في الدفعة يُقبل
+// (المدير قد يريد عرض مستوى لم يصله أحد بعد) لكن اللوحة لا تعرضه إلا رماديًا بسببه
+export async function setLevel(a: Admin, b: Body) {
+  const levels = demoLevelInput(b) as Record<string, string> | null;
+  if (!levels) throw new Fail('اختر مستوى كل بُعد', 400, 'bad_level');
+  const scope = await scopeOf(b);
+  const p = await demoRow(scope?.id || null);
+  const fresh = await applyLevel(p, levels);
+  await audit('admin', a.email, 'demo.level', 'participants', p.id, null, { levels, ...(scope ? { cohort: scope.id } : {}) });
+  return { success: true, levels, level: demoLevelBadge(levels), status: fresh.status };
+}
+
+// من شريط الحساب: «غيّر المستوى» بتأكيد في الشريط. على صف صاحب الجلسة وحده (لا معرّف يُقرأ من الطلب)، والسطر باسم من فتحها
+export async function levelFromBar(p: any, b: Body, sessionId: string) {
+  onlyDemo(p);
+  const levels = demoLevelInput(b) as Record<string, string> | null;
+  if (!levels) throw new Fail('اختر مستوى كل بُعد', 400, 'bad_level');
+  const by = await openedBy(sessionId, p.id);
+  const fresh = await applyLevel(p, levels);
+  await audit(by.admin ? 'admin' : 'participant', by.admin || p.id, 'demo.level', 'participants', p.id, null, { levels, by, ...(p.demo_cohort_id ? { cohort: p.demo_cohort_id } : {}) });
+  return { success: true, levels, ...(await mePayload(fresh)) };
 }
 
 

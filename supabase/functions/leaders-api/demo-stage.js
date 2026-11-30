@@ -5,6 +5,8 @@
 // «افتح كل المراحل»، ونصوص الشارة والوسم. التخطي يكتب تجاوزًا (skip) في participant_stage_overrides للحساب التجريبي
 // وحده، بالآلية نفسها التي يتدخل بها المدير في مرحلة مشارك، ولا يكتب إنجازًا ولا حضورًا ولا درجة ولا شهادة.
 
+import { DIMENSIONS, DIM_AR, LEVELS, LEVEL_AR } from './labels.js';
+
 /** الاسم الظاهر الموحد (القرار 3 في التصور). «حساب اختبار» يبقى للعلامة الأخرى is_test */
 export const DEMO_NAME_AR = 'حساب تجريبي';
 /** سطر الشارة الثابتة في كل شاشة من الحساب */
@@ -90,3 +92,56 @@ export const DEMO_RESTART_ASK_SHARED_AR = 'يُمسح كل ما فُعل في ه
 /** وسم ما يُفتح للحساب التجريبي بلا اعتماده الحقيقي (متابعة الأثر) */
 export const DEMO_FOR_SHOW_AR = 'للعرض';
 export const DEMO_TRACKING_NOTE_AR = 'في الحساب التجريبي تُفتح متابعة الأثر بلا اعتماد المستشار، ليُرى شكلها. لم تُعتمد هذه الوثيقة، وما تكتبه هنا لا يُحسب ولا يصل راعيًا.';
+
+
+// ════════════════════════════════════════════════════════════════
+// مستوى الحساب التجريبي (تصور «اعرض كما يراه» 2026-11-30، المرحلة 1): بأي مستوى تُرى الرحلة
+// ════════════════════════════════════════════════════════════════
+// المستوى لا يُخزَّن في صف ولا دفعة: يُكتب في placements كما يُكتب لأي مشارك، فالرحلة والكتيب والوثيقة تُبنى منه بالمسار
+// الحقيقي نفسه. الخيارات من مستويات أعضاء الدفعة المعتمدة وحدها، لكل بُعد بعددها، والافتراضي الأكثر عددًا (قرار المالك).
+// مصدر واحد للخادم (demo.ts) وللوحة (CohortDemo.jsx) ولشريط الحساب (DemoBar.jsx).
+export const DEMO_LEVEL_KEYS = Object.freeze(LEVELS.map((l) => l.key));
+export const DEMO_DIM_KEYS = Object.freeze(DIMENSIONS.map((d) => d.key));
+export const DEMO_LEVEL_ASK_AR = 'يُعاد الحساب التجريبي إلى البداية، ثم يُملأ ملفه وقياسه ويُعتمد بالمستوى المختار. تبقى الجلسات وروابط التجربة.';
+export const DEMO_LEVEL_CHANGE_AR = 'غيّر المستوى';
+export const DEMO_LEVEL_NONE_AR = 'لا أحد في الدفعة بهذا المستوى';
+
+/** خيارات كل بُعد من أعضاء الدفعة المعتمدة مساراتهم: { dim: [{ level, title, count }] } بالمستويات الثلاثة كلها، والعدد صفر لما ليس فيها */
+export function demoLevelOptions(members) {
+  const out = {};
+  for (const d of DEMO_DIM_KEYS) {
+    out[d] = DEMO_LEVEL_KEYS.map((level) => ({ level, title: LEVEL_AR[level], count: (members || []).filter((m) => m?.approved && m.levels?.[d] === level).length }));
+  }
+  return out;
+}
+
+/** الافتراضي لكل بُعد: الأكثر عددًا في الدفعة، والتعادل للأدنى (ما يراه أكثر المشاركين أخف). دفعة بلا معتمد: null فيبقى الاختيار للمدير */
+export function demoLevelDefault(options) {
+  const out = {};
+  for (const d of DEMO_DIM_KEYS) {
+    const best = (options?.[d] || []).reduce((a, o) => (o.count > (a?.count || 0) ? o : a), null);
+    out[d] = best ? best.level : null;
+  }
+  return out;
+}
+
+/** يتحقق من طلب المستوى: { level } لكل الأبعاد، أو { levels: { dim: level } } لكل بُعد. يعيد مستوى كل بُعد أو null إن نقص أو فسد */
+export function demoLevelInput(b) {
+  const one = b?.level;
+  const per = b?.levels && typeof b.levels === 'object' ? b.levels : null;
+  const out = {};
+  for (const d of DEMO_DIM_KEYS) {
+    const l = per ? per[d] : one;
+    if (!DEMO_LEVEL_KEYS.includes(l)) return null;
+    out[d] = l;
+  }
+  return out;
+}
+
+/** شارة المستوى في الشريط: «تأسيسي» إن تساوت الأبعاد، وإلا كل بُعد بمستواه. بلا مستوى معتمد: فارغ */
+export function demoLevelBadge(levels) {
+  const vals = DEMO_DIM_KEYS.map((d) => levels?.[d]).filter((l) => LEVEL_AR[l]);
+  if (vals.length !== DEMO_DIM_KEYS.length) return '';
+  if (vals.every((l) => l === vals[0])) return LEVEL_AR[vals[0]];
+  return DEMO_DIM_KEYS.map((d) => `${DIM_AR[d]} ${LEVEL_AR[levels[d]]}`).join('، ');
+}
