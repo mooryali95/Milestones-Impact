@@ -138,11 +138,14 @@ export function GuidanceButton({ className = 'link small book-act', badge = fals
   const ref = useRef(null);
   const [openSelf, setOpenSelf] = useState(false);
   const [count, setCount] = useState(0);
+  // «إغلاق» في نموذج الخبير يعود إلى لوحة التوجيه العامة داخل الدرج نفسه، وكل فتح جديد يبدأ من النموذج
+  const [back, setBack] = useState(false);
   const controlled = typeof openProp === 'boolean';
   const open = controlled ? openProp : openSelf;
   const setOpen = (o) => { if (!controlled) setOpenSelf(o); onOpenChange?.(o); };
   const setOpenRef = useRef(setOpen);
   setOpenRef.current = setOpen;
+  useEffect(() => { if (open) setBack(false); }, [open, focus]);
   useEffect(() => { if (badge) call('peer.list').then((d) => setCount(pendingPeers(d))).catch(() => {}); }, [badge, open]);
   useEffect(() => {
     const d = ref.current;
@@ -157,13 +160,13 @@ export function GuidanceButton({ className = 'link small book-act', badge = fals
     <>
       <button type="button" className={className} onClick={() => setOpen(true)} aria-haspopup="dialog" data-guidance-button>
         {GUIDANCE_TEXT.title}
-        {badge && count > 0 && <> <span className="chip gold" data-guidance-badge aria-label={`${count} ينتظر في أسئلة الفريق`}>{count}</span></>}
+        {badge && count > 0 && <> <span className="chip gold" data-guidance-badge aria-hidden="true">{count}</span><span className="sr-only">{`${count} ينتظر في أسئلة الفريق`}</span></>}
       </button>
-      <dialog ref={ref} className="gd-drawer" aria-label={GUIDANCE_TEXT.title} onClick={(e) => { if (e.target === ref.current) setOpen(false); }}>
+      <dialog ref={ref} className="gd-drawer" aria-label={focus && !back ? `اسأل خبيرًا عن «${focus.chapterTitle || ''}»` : GUIDANCE_TEXT.title} onClick={(e) => { if (e.target === ref.current) setOpen(false); }}>
         {open && (
           <div className="gd-drawer-body">
             <button type="button" className="btn ghost sm gd-close" onClick={() => setOpen(false)}>إغلاق ✕</button>
-            {focus ? <AskExpert {...focus} /> : <GuidancePanel {...panel} headingId="gd-drawer-h" />}
+            {focus && !back ? <AskExpert {...focus} onClose={() => setBack(true)} /> : <GuidancePanel {...panel} headingId="gd-drawer-h" />}
           </div>
         )}
       </dialog>

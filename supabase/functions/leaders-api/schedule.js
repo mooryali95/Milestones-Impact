@@ -74,7 +74,7 @@ export function activitiesOf(columns, rows, { anchor = null } = {}) {
   // ما ليس رمزًا معروفًا: رقم الصف (لنشاط بلا رمز مكتوب، فلا يلتبس برمز حزمة) ثم العنوان الملصق (كما يكتبه من نسخ العنوان بلا مسافات)
   const resolve = (k) => {
     if (codes.has(k)) return k;
-    if (/^\d+$/.test(k) && acts[+k - 1]?.derived) return acts[+k - 1].code;
+    if (/^\d+$/.test(k) && acts[+k - 1]) return acts[+k - 1].code;
     return byTitle.get(titleKey(k)) || k;
   };
   filled.forEach((r, i) => {
