@@ -291,6 +291,16 @@ function StatusPart({ d, reload, setD }) {
   const { toast } = useUI();
   const [busy, setBusy] = useState(false);
   const open = d.blockers.length === 0;
+  const [probe, setProbe] = useState(null);
+  const check = async () => {
+    setBusy(true);
+    const r = await L('admin.guide-probe', {});
+    setBusy(false);
+    if (!r.success) { toast(r.message); return; }
+    setProbe(r);
+    reload();
+  };
+  const health = probe ? { ok: probe.ok, line: probe.line } : d.model_health;
   const flip = async (on) => {
     // يظهر التغيير فورًا، ويعود بإعادة التحميل إن رفضه الخادم
     setD((x) => ({ ...x, settings: { ...x.settings, enabled: on } }));
@@ -305,6 +315,8 @@ function StatusPart({ d, reload, setD }) {
     <>
       <p className={open ? 'ops-flag on' : 'ops-flag off'} role="status">{open ? '✓ مفتوح لأعضاء الدفعات التجريبية' : '✕ مغلق لكل المشاركين'}</p>
       {!open && <ul className="la-muted small gd-blockers" aria-label="ما يمنع الفتح">{d.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
+      {health && <p className={health.ok ? 'ops-flag on' : 'ops-flag off'} role="status">{health.ok ? '✓ الاتصال بالنموذج سليم' : <>✕ <bdi>{health.line}</bdi></>}</p>}
+      {d.can_write && <div className="la-row"><button type="button" className="btn-sm" disabled={busy} onClick={check}>افحص الاتصال بالنموذج</button></div>}
       <Switch id="gd-enable" label="التوجيه والإرشاد للمشاركين" checked={!!d.settings.enabled} on="مشغّل من اللوحة" off="متوقف من اللوحة"
         disabled={busy || !d.can_write} onChange={flip} />
       <dl className="ag-grid">

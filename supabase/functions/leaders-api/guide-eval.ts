@@ -15,6 +15,7 @@ import {
   applyCaseEdit, diagFingerprint, EVAL_GATE_AR, EVAL_THRESHOLD, evalFingerprint, evalGate, gateChecklist, gradeCase, isDiagnostic, nextVersion, parseDiag, setHash, validateCases,
 } from './guide-eval.js';
 import { missingColumn } from './missing-column.ts';
+import { causeLine, modelCause } from './guide-error.js';
 import { GD, generate, worstFor } from './guide.ts';
 import SEED from './guide-eval/cases.json' with { type: 'json' };
 // المرحلة أ من تقوية المساعد (2026-11-22): حالات مقترحة في المستودع، لا تدخل المجموعة إلا بزر في اللوحة ثم باعتماد المالك
@@ -113,7 +114,8 @@ export async function runCase(c: any, key: string, rules?: string, brief?: strin
       const status = (e as any)?.status ?? null;
       const transient = transientStatus(status);
       if (transient && attempt === 0) continue;
-      return { pass: false, reasons: [`تعذّر النموذج${status ? ` (${status})` : ''}`], verdict: 'error', text: '', cost, transient };
+      // السبب للمدير مختصرًا بلا مفتاح (guide-error.js)، فلا يبقى «400» وحده بلا ما يُفعل
+      return { pass: false, reasons: [causeLine(modelCause(e))], verdict: 'error', text: '', cost, transient };
     }
   }
 }

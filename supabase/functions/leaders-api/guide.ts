@@ -22,6 +22,7 @@ import {
 } from './guide.js';
 import { costMicros, estimateTokens, worstCaseMicros } from '../agent-chat/pricing.ts';
 import { sanitizeOutput } from '../agent-chat/redact.ts';
+import { modelCause } from './guide-error.js';
 
 type Body = Record<string, any>;
 const CONTEXTS = new Set(['program', 'handbook', 'capstone']);
@@ -30,6 +31,22 @@ export const UNSURE_AR = 'لست متأكدًا من الإجابة الدقيق
 // مدقق الرد (المرحلة ب): نموذج أصغر بكلفة نحو عُشر المجيب، معرّف في guide.js مع بصمة الحماية
 export { GUIDE_VERIFY_MODEL };
 export const ERROR_AR = 'تعذّر الرد الآن، ولم يُحسب سؤالك. حاول بعد قليل، أو اطلب استشارة.';
+// معاملات المجيب في الإنتاج: مصدر واحد يقرؤه generate وفحص الاتصال من اللوحة (guide-admin.ts probe)
+export const GUIDE_PARAMS = { thinking: { type: 'adaptive' }, output_config: { effort: 'high' }, inference_geo: 'us' } as const;
+
+// تعذّر النموذج بخطأ غير عابر (4xx عدا 429) يُسجَّل للمدير مرة كل عشر دقائق على الأكثر، فيظهر بندًا أحمر في لوحة المساعد
+// بدل أن يفشل بصمت. السطر بالسبب المحجوب وحده: لا مفتاح ولا سؤال ولا معرّف مشارك
+let lastModelErrorAt = 0;
+export async function noteModelError(e: unknown, where: string) {
+  const c = modelCause(e);
+  console.error('guide model', JSON.stringify({ where, status: c.status, type: c.type, message: c.message }));
+  if (!c.status || c.status === 429 || c.status >= 500) return c;
+  const now = Date.now();
+  if (now - lastModelErrorAt < 10 * 60_000) return c;
+  lastModelErrorAt = now;
+  await audit('system', 'guide', 'guide.model-error', 'app_settings', 'guidance', null, { where, status: c.status, type: c.type, message: c.message, hint: c.hint }).catch(() => null);
+  return c;
+}
 
 // ما يُحقن في الاختبار: النموذج والمفتاح والوقت ونسخة السياسة، وحالة المشارك ونص الباب (تُقرأ لصاحب الجلسة وحده)
 export const GD = {
@@ -178,7 +195,7 @@ export async function generate(o: { key: string; chapter: Chapter; ctx: string; 
   else if (o.brief) system.push({ type: 'text', text: o.brief, cache_control: { type: 'ephemeral' } });
   const res = await GD.model({
     model: GUIDE_MODEL, max_tokens: GUIDE_MAX_TOKENS, system, messages,
-    thinking: { type: 'adaptive' }, output_config: { effort: 'high' }, inference_geo: 'us',
+    ...GUIDE_PARAMS,
   }, o.key);
   const cost = costMicros(String(res?.model || GUIDE_MODEL), res?.usage || {});
   // سبب التوقف: الامتناع من النموذج نفسه رفض بنص ثابت، والقطع عند الحد يُسجَّل (بلا نص) ويُقرأ ما وصل
@@ -221,7 +238,8 @@ export async function verifyReply(o: { key: string; chapter: Chapter; brief?: st
     if (!verdict) console.warn('guide verify unreadable');
     return { verdict, cost };
   } catch (e) {
-    console.error('guide verify', (e as any)?.status || (e as Error)?.name);
+    const c = modelCause(e);
+    console.error('guide verify', JSON.stringify({ status: c.status, type: c.type, message: c.message }));
     return { verdict: null, cost: 0 };
   }
 }
@@ -285,7 +303,8 @@ export async function guideAsk(p: any, b: Body) {
     g = await generate({ key, chapter, ctx, text, past, rules, brief });
   } catch (e) {
     // الحجز يبقى محسوبًا (قد يكون فوتر)، والسؤال لا يُحسب على المشارك
-    console.error('guide model', (e as any)?.status || (e as Error)?.name);
+    // السبب في السجل وفي صحة اللوحة للمدير، والمشارك يرى الرسالة المحايدة وحدها
+    await noteModelError(e, 'participant');
     await unclaim();
     throw new Fail(ERROR_AR, 502, 'guide_model');
   }
