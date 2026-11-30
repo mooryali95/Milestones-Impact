@@ -1017,7 +1017,7 @@ async function approveBulkSet(a: Admin, b: Body, signals: any[]) {
 export const BULK_MAX = 50;
 export function setStatus(a: Admin, b: Body) { return changeStatus(a, b); }
 // notify=false لأرشفة المكرر عند الدمج (duplicates.ts): السبب في السجل وحده، فلا ملاحظة في ملف المشارك ولا بريد يذكر التكرار
-export async function changeStatus(a: Admin, b: Body, { notify = true } = {}) {
+export async function changeStatus(a: Admin, b: Body, { notify = true, seatReturn = true } = {}) {
   requireWrite(a);
   const allowed = ['registered', 'profiled', 'assessing', 'pending_approval', 'placed', 'enrolled', 'completed', 'withdrawn', 'suspended'];
   if (!allowed.includes(b.status)) throw new Fail('حالة غير صالحة');
@@ -1056,7 +1056,8 @@ export async function changeStatus(a: Admin, b: Body, { notify = true } = {}) {
     await audit('admin', a.email, 'participant.status', 'participants', pid, null, { status: b.status, ...(reason ? { reason } : {}), ...(bulk ? { bulk: ids.length } : {}) });
     if (reason && notify) await OB.record(pid, { code: 'account_status', ref: `${b.status}:${new Date().toISOString().slice(0, 10)}`, ...RULES.account_status({ status: b.status, reason }) });
     // D20: من ينسحب قبل فتح أول باب يُرد مقعده إلى عقد جهته
-    if (b.status === 'withdrawn') {
+    // seatReturn=false: الدمج قرّر ذلك قبل نقل صفوف الكتيب (duplicates.ts)، فلا يُعاد الفحص على حساب نُقلت صفوفه
+    if (b.status === 'withdrawn' && seatReturn) {
       const { count } = await db.from('handbook_progress').select('module_id', { count: 'exact', head: true }).eq('participant_id', pid);
       if (!count) {
         const { data: back } = await db.from('entitlements').update({ revoked_at: new Date().toISOString(), revoked_by: 'seat-return' })

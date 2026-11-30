@@ -278,7 +278,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const [bulkApprove, setBulkApprove] = useState(null);
   // زوج «قارن»: الحساب ونظيره الأول من القائمة كاملة
   const [comparing, setComparing] = useState(null);
-  const compareOf = (p) => { const q = everyone.find((x) => (p.maybe_duplicate_of || []).includes(x.id)); if (q) setComparing([p, q]); };
+  const compareOf = (p) => { const q = everyone.find((x) => (p.maybe_duplicate_of || []).includes(x.id)); if (q) setComparing([p, q]); else toast('الحساب الآخر خارج القائمة الحالية؛ امسح البحث لتظهر القائمة كاملة'); };
   const pickedPending = all.filter((p) => picked.has(p.id) && p.status === 'pending_approval').map((p) => p.id);
   const shownPending = shown.filter((p) => p.status === 'pending_approval').map((p) => p.id);
   const askRetake = async () => {

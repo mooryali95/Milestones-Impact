@@ -103,3 +103,27 @@ Deno.test('«ليس مكررًا» يُسقط الوسم بسطر تدقيق', a
     assertEquals(w.tables.participants.length, 3);
   } finally { f.restore(); }
 });
+
+Deno.test('الدمج يرفض إبقاء حساب منسحب أو موقوف', async () => {
+  const w = world();
+  w.a.status = 'withdrawn';
+  const f = installFake(w.tables);
+  try {
+    const e: any = await assertRejects(() => D.mergeDuplicate(ADMIN, { keep_id: w.a.id, other_id: w.b.id, reason: 'سجّل مرتين' }));
+    assertEquals(e.code, 'keep_archived');
+    assertEquals(w.tables.audit_log.length, 0);
+  } finally { f.restore(); }
+});
+
+Deno.test('الدمج لا يرد مقعد من فتح بابًا في الحساب المؤرشف، ويرده لمن لم يبدأ', async () => {
+  for (const started of [true, false]) {
+    const w = world();
+    if (!started) w.tables.handbook_progress = w.tables.handbook_progress.filter((x) => x.participant_id !== w.b.id);
+    w.tables.entitlements.push({ participant_id: w.b.id, organization_id: ORG, source: 'sponsor', item: 'handbook', revoked_at: null });
+    const f = installFake(w.tables);
+    try {
+      await D.mergeDuplicate(ADMIN, { keep_id: w.a.id, other_id: w.b.id, reason: 'سجّل مرتين ببريدين' });
+      assertEquals(w.tables.entitlements[0].revoked_at === null, started);
+    } finally { f.restore(); }
+  }
+});

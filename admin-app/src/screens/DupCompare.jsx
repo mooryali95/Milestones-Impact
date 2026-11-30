@@ -29,8 +29,8 @@ export default function DupCompare({ a, b, orgName, cohortName, canWrite, onClos
     ['آخر نشاط', (p) => date(p.last_active_at || p.last_login_at) || '·'],
   ];
   const merge = async () => {
-    if (reason.trim().length < REASON_MIN) return toast('اكتب سبب الدمج');
-    if (!(await confirm(`يبقى حساب ${pair.find((p) => p.id === keep).email} ويُؤرشف ${other.email}. يُنقل إلى الباقي ما ليس له مثله وحده، ولا يُحذف شيء. متابعة؟`, { danger: true }))) return;
+    if (reason.trim().length < REASON_MIN) return toast(`السبب قصير: ${REASON_MIN} أحرف على الأقل`);
+    if (!(await confirm(`يبقى حساب ${pair.find((p) => p.id === keep).email} ويُؤرشف ${other.email} (منسحب). تُنقل إلى الحساب الباقي البنود التي ليست عنده فقط، ولا يُحذف شيء. متابعة؟`, { danger: true }))) return;
     setBusy(true);
     const r = await L('admin.duplicate-merge', { keep_id: keep, other_id: other.id, reason: reason.trim() });
     setBusy(false);

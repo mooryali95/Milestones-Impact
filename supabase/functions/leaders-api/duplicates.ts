@@ -24,7 +24,7 @@ export const MERGE_TABLES = [
 ] as const;
 
 export async function dismissedPairs(): Promise<Set<string>> {
-  const { data, error } = await db.from('audit_log').select('entity_id').eq('action', DUP_DISMISS_ACTION).limit(5000);
+  const { data, error } = await db.from('audit_log').select('entity_id').eq('action', DUP_DISMISS_ACTION).order('created_at', { ascending: false }).limit(20000);
   if (error) { console.error('dup dismissed:', error); return new Set(); }
   return new Set(((data || []) as any[]).map((r) => String(r.entity_id)));
 }
@@ -78,6 +78,7 @@ export async function mergeDuplicate(a: Admin, b: Body) {
   if (reason.length < DUP_REASON_MIN) throw new Fail('اكتب سبب الدمج', 400, 'reason');
   const { k, o } = await pair(b);
   if (['withdrawn', 'suspended'].includes(o.status)) throw new Fail('الحساب الآخر مؤرشف أصلًا', 409, 'already_archived');
+  if (['withdrawn', 'suspended'].includes(k.status)) throw new Fail('الحساب الباقي منسحب أو موقوف؛ اختر الحساب النشط ليبقى', 409, 'keep_archived');
   // النسخة الاحتياطية قبل أي كتابة: الحسابان وكل صف يمسه الدمج، في سطر تدقيق يرمي إن تعذّر فلا يكتمل شيء
   const backup: Record<string, any> = { participants: [k, o] };
   const plan: { table: string; key: string; move: string[]; kept: number }[] = [];
@@ -92,13 +93,22 @@ export async function mergeDuplicate(a: Admin, b: Body) {
     plan.push({ table: t.table, key: t.key, move, kept: theirs.length - move.length });
   }
   await audit('admin', a.email, 'participant.merge-backup', 'participants', o.id, backup, { keep: k.id });
+  // D20 يُحكم قبل النقل: من فتح بابًا في حسابه الآخر لا يُرد مقعده لأن صفوفه نُقلت
+  const seatReturn = !(backup.handbook_progress as any[]).length;
   const moved: Record<string, number> = {}, left: Record<string, number> = {};
-  for (const p of plan) {
-    // نقل لا حذف: يتغير صاحب الصف إلى المُبقى عليه، وما له مثله يبقى على الآخر كما هو
-    for (const item of p.move) must(await db.from(p.table).update({ participant_id: k.id }).eq('participant_id', o.id).eq(p.key, item));
-    moved[p.table] = p.move.length; left[p.table] = p.kept;
+  try {
+    for (const p of plan) {
+      // نقل لا حذف: يتغير صاحب الصف إلى المُبقى عليه، وما له مثله يبقى على الآخر كما هو
+      moved[p.table] = 0;
+      for (const item of p.move) { must(await db.from(p.table).update({ participant_id: k.id }).eq('participant_id', o.id).eq(p.key, item)); moved[p.table]++; }
+      left[p.table] = p.kept;
+    }
+    await changeStatus(a, { participant_id: o.id, status: 'withdrawn', reason: `دمج مكرر: ${reason}` }, { notify: false, seatReturn });
+  } catch (e) {
+    // دمج لم يكتمل: يُسجَّل ما نُقل فيظهر في السجل، وإعادة المحاولة آمنة (يُنقل ما بقي وحده)
+    await audit('admin', a.email, 'participant.merge-failed', 'participants', o.id, null, { keep: k.id, reason, moved, error: String((e as any)?.message || e).slice(0, 300) }).catch((x: unknown) => console.error('merge-failed audit:', x));
+    throw e;
   }
-  await changeStatus(a, { participant_id: o.id, status: 'withdrawn', reason: `دمج مكرر: ${reason}` }, { notify: false });
   await audit('admin', a.email, 'participant.merge', 'participants', k.id, null, { keep: k.id, archived: o.id, reason, moved, left_on_archived: left });
   return { success: true, keep: k.id, archived: o.id, moved, left_on_archived: left };
 }
