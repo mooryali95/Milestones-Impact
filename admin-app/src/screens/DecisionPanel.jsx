@@ -79,7 +79,12 @@ export default function DecisionPanel({ d, id, canWrite, onReload, children }) {
     setBusy(true);
     const r = await L('admin.remind-stuck', { participant_ids: [id] });
     setBusy(false);
-    toast(r.success ? 'أُرسل التذكير' : r.message);
+    if (!r.success) toast(r.message);
+    else if (r.sent > 0) toast('أُرسل التذكير');
+    else {
+      const why = Object.keys(r.skipped || {})[0];
+      toast(why === 'recent' ? `لم يُرسل: ذُكّر خلال آخر ${r.gap_days} أيام` : `لم يُرسل: ${why || 'لا شيء ينتظره الآن'}`);
+    }
   };
   const notes = decisionNotes(s.stage, d.sections || []);
   return (
