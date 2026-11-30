@@ -7,7 +7,7 @@ const MODEL = { id: 'm-wbs', key: 'wbs', dimension: 'milestone', title_ar: 'هي
   fields: [{ key: 'goal', type: 'textarea', label: 'الهدف الأعلى', required: true }, { key: 'owner', type: 'text', label: 'مالك الحزمة', required: true }] };
 const DRAFT = 'نص المسودة السري لا يُرسل';
 
-function server({ gate = { ok: true, reason: null }, demo = false, ai = true } = {}) {
+function server({ gate = { ok: true, reason: null }, demo = false, ai = true, card = null } = {}) {
   const calls = [];
   const st = { messages: [{ id: 1, role: 'user', body: 'سؤال من التوجيه والإرشاد' }, { id: 2, role: 'assistant', body: 'رد سابق', verdict: 'answered', sources: ['إعادة تعريف المعلم'] }], left: { day: 8, month: 30 } };
   const me = {
@@ -33,6 +33,13 @@ function server({ gate = { ok: true, reason: null }, demo = false, ai = true } =
       case 'models.get': return { success: true, model: MODEL, submission: { status: 'draft', answers: { goal: DRAFT } }, initiative: 'رقمنة خدمات المستفيدين', sector: null, imports: {}, capstone: { status: 'draft', locked: false } };
       case 'guide.state': return { success: true, gate: { ...gate, message: gate.ok ? null : gate.message }, left: st.left, retention_days: 90, messages: st.messages };
       case 'guide.ask':
+        // جواب بطاقة محلي من الكتاب (المرحلة 4)، والنموذج بحسب الوضع
+        if (card && !b.skip_bank) {
+          const text = 'الهدف الأعلى نتيجة تقاس.\n\nمن كتابك: باب «المعالم»، قسم «الهدف الأعلى».';
+          const ref = { dimension: 'milestone', chapter_key: 'k1', chapter: 'المعالم', section: 'الهدف الأعلى' };
+          st.messages = [...st.messages, { id: 3, role: 'user', body: b.text }, { id: 4, role: 'assistant', body: text, verdict: 'answered', sources: [], source: 'local', ref, model: card.model }];
+          return { success: true, reply: { id: 4, text, verdict: 'answered', sources: [], source: 'local', ref, model: card.model }, left: st.left };
+        }
         st.left = { day: st.left.day - 1, month: st.left.month - 1 };
         st.messages = [...st.messages, { id: 3, role: 'user', body: b.text }, { id: 4, role: 'assistant', body: 'اكتب الهدف نتيجة تقاس لا نشاطًا.', verdict: 'answered', sources: ['الإدارة القائمة على النتائج'] }];
         return { success: true, reply: { id: 4, text: 'اكتب الهدف نتيجة تقاس لا نشاطًا.', verdict: 'answered', sources: ['الإدارة القائمة على النتائج'] }, left: st.left };
@@ -96,6 +103,39 @@ for (const width of [390, 1440]) {
     if (process.env.IA_SHOTS) { await btn.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${process.env.IA_SHOTS}/chapter-${width}.png` }); }
   });
 }
+
+test('جواب البطاقة والنموذج مطفأ: «لا، أريد تطبيقًا على حالتي» يفتح الاستشارة بالسؤال، و«أريد التأكد» باقٍ بعدها', async ({ page }) => {
+  const s = server({ card: { model: false } });
+  await openChapter(page, s, 1440);
+  await page.getByRole('button', { name: 'اسأل المساعد عن حقل الهدف الأعلى' }).click();
+  const dlg = page.getByRole('dialog', { name: 'اسأل المساعد' });
+  await dlg.getByLabel('سؤالك').pressSequentially('ما الهدف الأعلى؟');
+  await dlg.getByRole('button', { name: 'اسأل', exact: true }).click();
+  await expect(dlg.locator('[data-guide-source]')).toHaveText('من كتابك: باب «المعالم»، قسم «الهدف الأعلى».');
+  await dlg.getByRole('button', { name: 'لا، أريد تطبيقًا على حالتي' }).click();
+  await expect(dlg.getByText(/سألت المساعد الذكي: «في فصل/).or(dlg.locator('textarea').filter({ hasText: 'سألت المساعد الذكي' })).first()).toBeVisible();
+  expect(s.calls.filter((c) => c.action === 'guide.ask')).toHaveLength(1);
+  expect(s.calls.some((c) => c.action === 'guide.confirm' && c.message_id === 4)).toBe(true);
+  // في المحادثة رد سابق له زره؛ المقصود زر جواب البطاقة نفسه، وزر واحد له
+  const answer = dlg.getByRole('listitem').filter({ has: page.locator('[data-guide-source]') });
+  await expect(answer.getByRole('button', { name: 'لم تقنعني، أريد التأكد' })).toHaveCount(1);
+  await expect(answer.getByRole('button', { name: 'لم تقنعني، أريد التأكد' })).toBeVisible();
+});
+
+test('جواب البطاقة والنموذج مفعّل: «لا، أريد تطبيقًا على حالتي» يذهب إلى النموذج بالسؤال نفسه', async ({ page }) => {
+  const s = server({ card: { model: true } });
+  await openChapter(page, s, 1440);
+  await page.getByRole('button', { name: 'اسأل المساعد عن حقل الهدف الأعلى' }).click();
+  const dlg = page.getByRole('dialog', { name: 'اسأل المساعد' });
+  await dlg.getByLabel('سؤالك').pressSequentially('ما الهدف الأعلى؟');
+  await dlg.getByRole('button', { name: 'اسأل', exact: true }).click();
+  await dlg.getByRole('button', { name: 'لا، أريد تطبيقًا على حالتي' }).click();
+  await expect(dlg).toContainText('اكتب الهدف نتيجة تقاس');
+  const asks = s.calls.filter((c) => c.action === 'guide.ask');
+  expect(asks).toHaveLength(2);
+  expect(asks[1]).toMatchObject({ text: asks[0].text, skip_bank: true });
+  await expect(dlg.getByRole('button', { name: 'لم تقنعني، أريد التأكد' }).first()).toBeVisible();
+});
 
 test('البوابة مغلقة بسبب يقدر عليه المشارك (consent): سطر واحد بالسبب ولا زر', async ({ page }) => {
   await openChapter(page, server({ gate: { ok: false, reason: 'consent', message: 'وافق على سياسة الخصوصية المحدّثة ليعمل المساعد الذكي.' } }), 390);
