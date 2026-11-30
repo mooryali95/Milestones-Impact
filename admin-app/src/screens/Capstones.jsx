@@ -10,7 +10,7 @@ import { copiedFromExamples } from '../../../supabase/functions/leaders-api/exam
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DIM, L, date } from '../leaders.js';
 import { CHAPTER_STANDING_AR, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
-import { CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DOC_QR_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_TITLE, RUBRIC_LEVEL_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
+import { CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DOC_QR_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, RUBRIC_LEVEL_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
 // حالة الفصل في صفحة الوثيقة: الفصول يقرؤها المستشار في كتاب القائد لا المالك، فالتقديم والقراءة بلسانه،
 // و«أُعيد» بفعل الوثيقة نفسه (STATUS_TITLES_ADMIN.returned) فلا يختلف الفعلان في الصفحة الواحدة
@@ -410,10 +410,15 @@ function Detail({ id, canWrite, onBack, onPerson }) {
 const EXPIRED_PRESET = { key: 'sponsor_expired', label: SPONSOR_EXPIRED_AR, test: (x) => x.sponsor_state === 'expired' };
 export const CAP_PRESETS = [...FILTERS.map(([k, l]) => ({ key: k, label: l, test: (x) => x.status === k })), { key: 'all', label: 'الكل', test: () => true }];
 CAP_PRESETS.splice(CAP_PRESETS.findIndex((p) => p.key === 'accepted') + 1, 0, EXPIRED_PRESET);
+// «بلا مراجع» (تصور صدق حالة المراجع، المرحلة 1): وثيقة مقدَّمة لا مستشار لها ولا مشرف افتراضي، بعدّادها في الشريط
+export const NO_REVIEWER_PRESET = { key: NO_REVIEWER_VIEW, label: REVIEWER_STATE_AR.none, test: (x) => x.status === 'submitted' && x.reviewer?.state === 'none' };
+CAP_PRESETS.splice(CAP_PRESETS.findIndex((p) => p.key === 'submitted') + 1, 0, NO_REVIEWER_PRESET);
+// المراجع كما يحسبه الخادم: اسمه، أو «المشرف الافتراضي» معه، أو «بلا مراجع». المجهول (تعذّر الحساب) فارغ
+export const reviewerAr = (r) => (!r ? '' : r.state === 'none' ? REVIEWER_STATE_AR.none : r.state === 'fallback' ? `${r.name || REVIEWER_STATE_AR.fallback} (${REVIEWER_STATE_AR.fallback})` : r.name || REVIEWER_STATE_AR.assigned);
 // رسالة القائمة الفارغة بحسب سببها: لا وثائق أصلًا، أو لا وثيقة في هذه الحالة، أو فلاتر أخرى تحجبها
 export function capEmpty(state, total) {
   if (!total) return { title: 'لا وثائق بعد', hint: 'تظهر هنا وثيقة كل قائد حين يبدأ بناءها.' };
-  const status = state.view === EXPIRED_PRESET.key ? EXPIRED_PRESET.label : STATUS[state.view];
+  const status = state.view === EXPIRED_PRESET.key ? EXPIRED_PRESET.label : state.view === NO_REVIEWER_VIEW ? NO_REVIEWER_PRESET.label : STATUS[state.view];
   if (status && !isFiltered({ ...state, view: '' })) return { title: `لا وثائق في «${status}» الآن`, hint: 'اختر حالة أخرى من الأعلى، أو «الكل» لترى الوثائق بكل حالاتها.' };
   return { title: 'لا وثائق لهذه الفلاتر', hint: 'امسح البحث أو الفلاتر، أو اختر «الكل» لترى الوثائق بكل حالاتها.' };
 }
@@ -421,6 +426,7 @@ const CAP_COLS = [
   { key: 'name', label: 'المبادرة', width: 34, get: (x) => x.initiative }, { key: 'lead', label: 'القائد', width: 26, get: (x) => x.full_name },
   { key: 'org', label: 'الجهة', width: 24, get: (x) => x.organization }, { key: 'scope', label: 'النوع', width: 10, get: (x) => SCOPE[x.scope] },
   { key: 'status', label: 'الحالة', width: 18, get: (x) => STATUS[x.status] }, { key: 'sponsor', label: 'الراعي', width: 16, get: (x) => SPONSOR[x.sponsor_state] },
+  { key: 'reviewer', label: 'المراجع', width: 22, get: (x) => reviewerAr(x.reviewer) },
   { key: 'ready', label: 'الجاهزية %', width: 12, get: (x) => x.readiness }, { key: 'score', label: 'المعيار', width: 10, get: (x) => x.score },
   { key: 'health', label: 'صحة التنفيذ', width: 16, get: (x) => x.tracking?.health_title }, { key: 'at', label: 'قُدّمت', width: 16, get: (x) => date(x.submitted_at) },
 ];
@@ -434,14 +440,17 @@ const CAP_TABLE = [
     <CapChip status={x.status} />
     {x.sponsor_state && x.status === 'accepted' ? (x.sponsor_state === 'expired' ? <> <SponsorChip state={x.sponsor_state} /></> : <small className="la-muted"> {SPONSOR[x.sponsor_state]}</small>) : null}
     {x.tracking && <> <HealthChip t={x.tracking} /></>}
+    {x.mail_skipped && <> <span className="la-chip bad" data-testid="cap-mail-skipped" title="تعذّر إرسال إشعار التقديم إلى مراجع">لم يصل الإشعار</span></>}
   </>) },
+  { key: 'reviewer', label: 'المراجع', sort: true, fold: true, get: (x) => reviewerAr(x.reviewer), cell: (x) => (x.reviewer?.state === 'none'
+    ? <span className="la-chip warn" data-testid="cap-no-reviewer">{REVIEWER_STATE_AR.none}</span> : reviewerAr(x.reviewer) || <span className="la-muted">غير معروف الآن</span>) },
   { key: 'ready', label: 'الجاهزية', sort: true, cell: (x) => (x.readiness != null ? `${x.readiness}%` : <Missing reason={CAP_MISSING.ready} />) },
   { key: 'score', label: 'المعيار', sort: true, fold: true, get: (x) => x.score, cell: (x) => x.score ?? <Missing reason={CAP_MISSING.score} /> },
   { key: 'at', label: 'سُلّمت', sort: true, fold: true, get: (x) => x.submitted_at, cell: (x) => (x.submitted_at ? date(x.submitted_at) : <Missing reason={CAP_MISSING.at} />) },
 ];
 const CAP_SORTS = {
   name: (x) => x.initiative, lead: (x) => x.full_name, org: (x) => x.organization, scope: (x) => SCOPE[x.scope],
-  status: (x) => STATUS[x.status], ready: (x) => x.readiness, score: (x) => x.score, at: (x) => x.submitted_at,
+  status: (x) => STATUS[x.status], reviewer: (x) => reviewerAr(x.reviewer), ready: (x) => x.readiness, score: (x) => x.score, at: (x) => x.submitted_at,
 };
 
 export default function Capstones({ canWrite, capId, onOpen, onPerson }) {

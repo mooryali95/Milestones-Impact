@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // دوال صرفة بلا واجهة، فتُختبر وحدها (journey-copy.test.js) وتقرؤها شاشة الرحلة والأنشطة ومعالج البداية.
 // (جولة المشارك 2026-11-19: رقمان مختلفان لعدد المراحل، وتهنئة فوق «لم يجتز»، و«2 معالم»، وصيغتان للوقت)
-import { countAr } from '../../supabase/functions/leaders-api/labels.js';
+import { countAr, REVIEWER_NONE_LINE_AR } from '../../supabase/functions/leaders-api/labels.js';
 
 // ── عدّ المراحل: قاعدة واحدة للرأس ولعناوين الأطوار ──
 // ما يُعد على المشارك: المراحل المتتابعة المطلوبة. المرحلة «عند الحاجة» أو الاختيارية لا تُحسب عليه إن لم يحتجها وتُحسب
@@ -113,9 +113,9 @@ export function awaitingReview(stage) {
   const open = counted(stage).filter((i) => i.status !== 'done');
   return open.length && open.every((i) => i.status === 'submitted') ? open : [];
 }
-/** @param {any} stage @param {any[]} journey @param {Date|string} [today]
- * @returns {{ kind: 'locked'|'review'|'approval', text: string }|null} */
-export function holdLine(stage, journey = [], today = new Date()) {
+/** @param {any} stage @param {any[]} journey @param {Date|string} [today] @param {string|null} [reviewer] حالة المراجع من الخادم
+ * @returns {{ kind: 'locked'|'review'|'approval', text: string, note?: string }|null} */
+export function holdLine(stage, journey = [], today = new Date(), reviewer = null) {
   if (!stage) return null;
   const by = new Map((journey || []).map((s) => [s.key, s]));
   const title = (k) => by.get(k)?.title_ar || null;
@@ -140,7 +140,9 @@ export function holdLine(stage, journey = [], today = new Date()) {
   }
   const review = awaitingReview(stage);
   if (review.length) {
-    return { kind: 'review', text: `لا شيء مطلوب منك الآن: ${review.length === 1 ? `«${review[0].title_ar}» عند مستشارك للمراجعة` : `${countAr(review.length, 'بند واحد', 'بندان', 'بنود', 'بندًا')} سلّمتها عند مستشارك للمراجعة`}، وتكتمل المرحلة باعتماده.` };
+    const line = { kind: 'review', text: `لا شيء مطلوب منك الآن: ${review.length === 1 ? `«${review[0].title_ar}» عند مستشارك للمراجعة` : `${countAr(review.length, 'بند واحد', 'بندان', 'بنود', 'بندًا')} سلّمتها عند مستشارك للمراجعة`}، وتكتمل المرحلة باعتماده.` };
+    // بلا مراجع (reviewer.state = none): الحالة كما هي، وسطر ثانوي يحسبه الخادم
+    return reviewer === 'none' ? { ...line, note: `${REVIEWER_NONE_LINE_AR}.` } : line;
   }
   if (stage.status === 'active' && stage.rules?.complete === 'approval' && counted(stage).every((i) => i.status === 'done')) {
     return { kind: 'approval', text: 'أنجزت ما عليك فيها، وتكتمل حين يعتمدها فريق البرنامج.' };

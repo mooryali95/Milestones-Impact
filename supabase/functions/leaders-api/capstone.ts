@@ -179,8 +179,13 @@ export async function get(p: any) {
   const gateIn = gateOf(d, status, card, true);
   const gate = canSubmit(gateIn, d.cfg);
   const pf = await projectFinalOf(p, status);
+  // حالة المراجع من advisorOf نفسه (assigned أو fallback أو none)، وتعذّرها null فلا يُقال «بلا مراجع» بتخمين
+  const { advisorOf } = await import('./advisor.ts');
+  const { reviewerState } = await import('./model-review.js');
+  const reviewer = { state: reviewerState(await advisorOf(p).catch(() => undefined)) };
   return {
     success: true,
+    reviewer,
     tasks: submitTasks(gateIn, d.cfg),
     // وزن الوثيقة في النتيجة من إعداد التقييم النهائي لبرنامج المشارك نفسه (final.js)، لا رقم ثانٍ في الواجهة
     project_weight: pf.weight,
@@ -241,8 +246,9 @@ export async function submit(p: any) {
   }, { onConflict: 'participant_id' }));
   await audit('participant', p.email, 'capstone.submit', 'capstones', p.id, null, { readiness: d.readiness, initiative: d.initiative });
   // تأكيد للمشارك وإشعار لمراجعه (م2): بعد الحفظ والتسجيل، وتعذّر البريد لا يُفشل التقديم
-  await submitMails(p, d.initiative, (d.capstone?.revisions || 0) > 0 || status === 'returned').catch((e) => console.error('capstone submit mail:', e));
-  return get(p);
+  const mail = await submitMails(p, d.initiative, (d.capstone?.revisions || 0) > 0 || status === 'returned').catch((e) => { console.error('capstone submit mail:', e); return { reviewer_notified: false }; });
+  // notified.reviewer: هل وصل إشعار التقديم إلى مراجع (مستشار أو فريق البرنامج)، فلا تعد الواجهة ببريد لم يُرسل
+  return { ...(await get(p)), notified: { reviewer: !!mail?.reviewer_notified } };
 }
 
 // بريد التقديم: قوالب البريد القائمة ومسار sendMail نفسه (الطابور وتفضيلات المستلم). لا يذكر سياسة الخصوصية ولا أرقام نسخ
@@ -259,35 +265,94 @@ export function submitReviewerMail(reviewer: string | null, participant: string,
     { family: reviewer ? 'capstone' : 'admin', preheader: 'وثيقة مبادرة بانتظار مراجعتك', footnote: '' });
 }
 export const CAPSTONE_MAIL_SKIPPED = 'capstone.reviewer-mail-skipped';
-async function submitMails(p: any, initiative: string | null, again: boolean) {
-  if (simulated(p)) return;
+// تنبيه تشغيلي حين لا يصل إشعار التقديم إلى أحد (تصور صدق حالة المراجع، المرحلة 1): لا يكفي سطر التدقيق. مفتاح التهدئة
+// المشارك، فوثيقتان في عشر دقائق تنبيهان. التفاصيل معرّف المشارك وسببه، والاسم في متن بريد الإدارة وحده (mail)
+export const CAPSTONE_NO_REVIEWER_ALERT = 'capstone_no_reviewer';
+async function noReviewerAlert(p: any, reason: string) {
+  const { raiseAlert } = await import('./core.ts');
+  await raiseAlert(CAPSTONE_NO_REVIEWER_ALERT, { participant_id: p.id, reason }, { key: p.id, mail: { 'المشارك': p.full_name || 'مشارك' } })
+    .catch((x) => console.error('capstone no reviewer alert:', x));
+}
+export async function submitMails(p: any, initiative: string | null, again: boolean): Promise<{ reviewer_notified: boolean }> {
+  if (simulated(p)) return { reviewer_notified: false };
   await sendMail(p.email, again ? 'وصلت وثيقة مبادرتك بعد تحسينها' : 'وصلت وثيقة مبادرتك', submitConfirmMail(p.full_name, initiative, again), [], { category: 'journey' })
     .catch((e) => console.error('capstone submit confirm:', e));
   // المراجع: مستشاره، وبلاه فريق البرنامج. تعذّر معرفة المستشار لا يحوّلها للفريق بتخمين: تبقى في طابور المراجعة
   const { advisorOf } = await import('./advisor.ts');
   let adv: any = null;
-  // تعذّر معرفة المستشار أو غياب أي مستلم كان يُسقط البريد بصمت (R2، تقرير الجودة 2026-11-29): يُسجَّل الآن في التدقيق
-  // ليظهر للفريق، والوثيقة باقية في طابور المراجعة عند المستشار وفي اللوحة
+  // تعذّر معرفة المستشار أو غياب أي مستلم كان يُسقط البريد بصمت (R2، تقرير الجودة 2026-11-29): يُسجَّل في التدقيق
+  // ويُرفع تنبيه تشغيلي، والوثيقة باقية في طابور المراجعة عند المستشار وفي اللوحة
+  const skipped = async (reason: string, extra: Record<string, unknown> = {}) => {
+    await audit('system', 'capstone', CAPSTONE_MAIL_SKIPPED, 'capstones', p.id, null, { reason, ...extra }).catch((x) => console.error('capstone mail audit:', x));
+    await noReviewerAlert(p, reason);
+    return { reviewer_notified: false };
+  };
   try { adv = await advisorOf(p); } catch (e) {
     if (!(e instanceof Fail)) throw e;
-    await audit('system', 'capstone', CAPSTONE_MAIL_SKIPPED, 'capstones', p.id, null, { reason: 'advisor_unknown', detail: e.message }).catch((x) => console.error('capstone mail audit:', x));
-    return;
+    return skipped('advisor_unknown', { detail: e.message });
   }
   const { SITES } = await import('../_shared/sites.js');
   const to = adv ? adv.email : CONFIG.alertEmail;
-  if (!to) {
-    await audit('system', 'capstone', CAPSTONE_MAIL_SKIPPED, 'capstones', p.id, null, { reason: 'no_recipient' }).catch((x) => console.error('capstone mail audit:', x));
-    return;
-  }
+  if (!to) return skipped('no_recipient');
   const link = adv ? `${SITES.leaders}/x` : `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
   const { firstName } = await import('./hall.js');
   try {
     await sendMail(to, `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim(), submitReviewerMail(adv ? firstName(adv.full_name) : null, p.full_name || 'مشارك', initiative, again, link), [],
       adv ? { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) } : { category: 'ops' });
   } catch (e) {
-    await audit('system', 'capstone', CAPSTONE_MAIL_SKIPPED, 'capstones', p.id, null, { reason: 'send_failed', to_expert: adv?.id || null, detail: String((e as Error)?.message || e).slice(0, 300) }).catch((x) => console.error('capstone mail audit:', x));
+    await skipped('send_failed', { to_expert: adv?.id || null, detail: String((e as Error)?.message || e).slice(0, 300) });
     throw e;
   }
+  return { reviewer_notified: true };
+}
+
+// إعادة إشعار الوثائق اليتيمة (تصور صدق حالة المراجع، المرحلة 1): حين يُعيَّن مستشار لدفعة أو مجموعة أو يُضبط المشرف
+// الافتراضي، يصل كل وثيقة مقدَّمة صار لها مراجع بريد «بانتظار مراجعتك» مرة واحدة. منع التكرار بسطر تدقيق مفتاحه
+// capstoneNoteRef والخبير (entity_id)، فإعادة الحفظ نفسها لا تكرر البريد، وتغيير المراجع إلى آخر يُبلغ الجديد مرة
+export const CAPSTONE_RENOTIFY_ACTION = 'capstone.reviewer-renotified';
+export const renotifyKey = (participantId: string, expertId: string) => `${capstoneNoteRef(participantId)}:${expertId}`;
+export async function renotifyOrphans(scope: { cohortId?: string | null } = {}) {
+  const caps = ((must(await db.from('capstones').select('participant_id, participants!inner(*)').eq('status', 'submitted')
+    .order('submitted_at', { ascending: true }).limit(500)) as any[]) ?? []);
+  if (!caps.length) return { sent: 0 };
+  const { advisorsOf } = await import('./advisor.ts');
+  const live = caps.map((c) => c.participants).filter((p: any) => p && !simulated(p) && !p.is_test && p.status !== 'suspended');
+  const map = await advisorsOf(live).catch(() => new Map<string, any>());
+  let want = live.map((p: any) => ({ p, adv: map.get(p.id) })).filter((x: any) => x.adv?.email);
+  if (scope.cohortId) {
+    const { cohortOf } = await import('./programs.ts');
+    const inCohort: any[] = [];
+    for (const x of want) if (((await cohortOf(x.p).catch(() => ({ cohort: null }))).cohort as any)?.id === scope.cohortId) inCohort.push(x);
+    want = inCohort;
+  }
+  if (!want.length) return { sent: 0 };
+  const keys = want.map((x: any) => renotifyKey(x.p.id, x.adv.id));
+  const done = new Set<string>();
+  for (let i = 0; i < keys.length; i += 200) {
+    for (const r of ((must(await db.from('audit_log').select('entity_id').eq('action', CAPSTONE_RENOTIFY_ACTION).in('entity_id', keys.slice(i, i + 200))) as any[]) ?? [])) done.add(r.entity_id);
+  }
+  // من وصله بريد التقديم نفسه لا يُعاد إشعاره: إشعار في صندوقه بالمرجع نفسه
+  const { SITES } = await import('../_shared/sites.js');
+  const { firstName } = await import('./hall.js');
+  let sent = 0;
+  for (const { p, adv } of want) {
+    const key = renotifyKey(p.id, adv.id);
+    if (done.has(key) || (await alreadyNotified(p.id, adv.id))) continue;
+    // السطر قبل البريد: إن تعذّر البريد لا يتكرر في كل حفظ، ويبقى في طابور المستشار وصندوقه
+    await audit('system', 'capstone', CAPSTONE_RENOTIFY_ACTION, 'capstones', key, null, { participant_id: p.id, expert_id: adv.id });
+    try {
+      await sendMail(adv.email, `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim(), submitReviewerMail(firstName(adv.full_name), p.full_name || 'مشارك', await initiativeFor(p.id).catch(() => null), false, `${SITES.leaders}/x`), [],
+        { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) });
+      sent += 1;
+    } catch (e) { console.error('capstone renotify:', (e as Error)?.message || e); }
+  }
+  return { sent };
+}
+// بريد التقديم وصل هذا الخبير: إشعار في صندوقه بالمرجع نفسه (participant_notifications). تعذّر القراءة يُعدّ «لم يصل»
+async function alreadyNotified(participantId: string, expertId: string) {
+  const { count, error } = await db.from('participant_notifications').select('id', { count: 'exact', head: true })
+    .eq('ref', capstoneNoteRef(participantId)).eq('expert_id', expertId);
+  return !error && (count ?? 0) > 0;
 }
 
 // مرجع «ينتظرك» لوثيقة المبادرة في صندوق المستشار (H17): يحمله بريد التسليم وبريد التعليق بعد الانتهاء، ويغلقه قرار المراجعة
@@ -544,13 +609,13 @@ export async function adminQualityReport() {
 
 // ── المستشار ──
 export async function adminList(b: Body) {
-  let q = listed(db.from('capstones').select('participant_id, status, readiness, revisions, submitted_at, reviewed_at, score, sponsor_status, sponsor_expires_at, approved_at, participants!inner(full_name, email, organization_name, work_scope, is_demo)'), 'participants').order('submitted_at', { ascending: false, nullsFirst: false }).limit(300);
+  let q = listed(db.from('capstones').select('participant_id, status, readiness, revisions, submitted_at, reviewed_at, score, sponsor_status, sponsor_expires_at, approved_at, participants!inner(id, full_name, email, organization_name, organization_id, work_scope, is_demo)'), 'participants').order('submitted_at', { ascending: false, nullsFirst: false }).limit(300);
   if (b.status) q = q.eq('status', String(b.status));
   const capRows = must(await q) as any[] ?? [];
   // من بدأ بطاقة مبادرته ولم يُنشأ له صف بعد (لم يسلّم ولم يحفظ ملخصًا) يظهر مسودةً، فلا تختفي وثيقة يعمل عليها
   // عن الإدارة (قرار المالك 2026-11-24)
   const started = !b.status || b.status === 'draft'
-    ? must(await listed(db.from('model_submissions').select('participant_id, updated_at, learning_models!inner(key), participants!inner(full_name, email, organization_name, work_scope, is_demo)')
+    ? must(await listed(db.from('model_submissions').select('participant_id, updated_at, learning_models!inner(key), participants!inner(id, full_name, email, organization_name, organization_id, work_scope, is_demo)')
       .eq('learning_models.key', CHARTER_KEY), 'participants').order('updated_at', { ascending: false }).limit(300)) as any[] ?? []
     : [];
   // الجاهزية الحية لما قيد البناء بالبناء نفسه الذي يقرؤه ملف المشارك (admin.capstone)، فلا تختلف القائمة عن الملف
@@ -567,9 +632,27 @@ export async function adminList(b: Body) {
   const tr = approvedIds.length
     ? await trackingFor(must(await db.from('capstones').select('participant_id, status, approved_at, snapshot').in('participant_id', approvedIds)) as any[] ?? [])
     : {};
+  // المراجع ومصدره لكل صف من advisorsOf نفسه (قراءات معدودة للجميع): assigned أو fallback أو none، ومن غاب عن الخريطة مجهول (null)
+  const { advisorsOf } = await import('./advisor.ts');
+  const { reviewerState } = await import('./model-review.js');
+  const advMap: Map<string, any> = await advisorsOf(rows.map((r) => r.participants).filter((x: any) => x?.id)).catch(() => new Map());
+  const reviewerOf = (pid: string) => {
+    const adv = advMap.has(pid) ? advMap.get(pid) : undefined;
+    const state = reviewerState(adv);
+    return state ? { state, name: adv?.full_name || null } : null;
+  };
+  // تعذّر إشعار المراجع بعد آخر تقديم (CAPSTONE_MAIL_SKIPPED): يُعرض على الوثيقة المقدَّمة في القائمة
+  const subIds = rows.filter((r) => r.status === 'submitted').map((r) => r.participant_id);
+  const skippedAt: Record<string, string> = {};
+  for (let i = 0; i < subIds.length; i += 200) {
+    const { data: sk } = await db.from('audit_log').select('entity_id, created_at').eq('action', CAPSTONE_MAIL_SKIPPED).in('entity_id', subIds.slice(i, i + 200));
+    for (const x of (sk || []) as any[]) if (!skippedAt[x.entity_id] || x.created_at > skippedAt[x.entity_id]) skippedAt[x.entity_id] = x.created_at;
+  }
   return {
     success: true,
     capstones: rows.map((r) => ({
+      reviewer: reviewerOf(r.participant_id),
+      mail_skipped: r.status === 'submitted' && !!skippedAt[r.participant_id] && (!r.submitted_at || skippedAt[r.participant_id] >= r.submitted_at),
       participant_id: r.participant_id, full_name: r.participants?.full_name, email: r.participants?.email,
       organization: r.participants?.organization_name || null, scope: r.participants?.work_scope || null,
       initiative: title[r.participant_id] || null, status: r.status, readiness: r.readiness, revisions: r.revisions,

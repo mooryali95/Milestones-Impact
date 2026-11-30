@@ -43,7 +43,7 @@ import { SPONSOR_CODE_SPENT_AR } from './sponsor-codes.js';
 import { advisorOf, notifySubmission } from './advisor.ts';
 import { placeQuietly } from './cohort-intake.ts';
 import { placementSource } from './cohort-intake.js';
-import { reviewerKind } from './model-review.js';
+import { reviewerKind, reviewerState } from './model-review.js';
 import { visibilityOfCohort, visibilityOfParticipant } from './visibility.ts';
 import { examplesView, resolveVisibility } from './visibility.js';
 import { features } from './features.ts';
@@ -707,7 +707,8 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
     accessOf(p),
     // «مستشارك» (تصور ربط الخبراء بالجهة، المرحلة 2): المستشار الفعلي من advisorOf نفسه الذي يقرر من يقيّمه (خبير مجموعته
     // ثم مستشار دفعته). الاسم وحده بلا بريد، وتعذّر القراءة يخفي السطر ولا يُسقط الرحلة
-    audience === 'participant' ? advisorOf(p).catch(() => null) : Promise.resolve(null),
+    // تعذّر القراءة undefined لا null: يخفي السطر كما كان، ولا يُحسب «بلا مراجع» (reviewerState)
+    audience === 'participant' ? advisorOf(p).catch(() => undefined) : Promise.resolve(undefined),
   ]);
   // «كيف تُقيَّم» (D06 وD07): معادلة برنامج المشارك كما تُطبَّق، بلا مفاتيح
   const finalEval = def.program_id ? (await db.from('programs').select('final_eval').eq('id', def.program_id).maybeSingle()).data?.final_eval ?? null : null;
@@ -762,6 +763,8 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
     // محور الدفعة ونسبتاه «الوثيقة» و«الرحلة»: في دفعة المحور وحدها، فلا يتغير مخرج غيرها
     ...(focus ? { focus } : {}),
     advisor: adv && (audience === 'admin' || vis.par_advisor) ? { full_name: (adv as any).full_name } : null,
+    // حالة المراجع (assigned أو fallback أو none) بلا اسم ولا بريد؛ none يضيف للمشارك سطرًا ثانويًا (REVIEWER_NONE_LINE_AR)
+    ...(audience === 'participant' ? { reviewer: { state: reviewerState(adv) } } : {}),
     // التقييم المستمر: تكويني يُعرض ولا يحكم. تعليق الخبير للإدارة فقط
     continuous: audience === 'admin' ? continuous
       : continuous && { ...continuous, events: (continuous.events || []).map(({ comment: _c, ...e }: any) => e) },

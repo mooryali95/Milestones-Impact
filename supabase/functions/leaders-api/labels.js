@@ -141,6 +141,11 @@ export const SUBMISSION_STATUS = { draft: CHAPTER_STATUS_AR.draft, submitted: '�
 export const SUBMISSION_STATUS_ADMIN = { ...SUBMISSION_STATUS, draft: CHAPTER_STATUS_AR.draft, submitted: 'مقدَّم، للقراءة', returned: CHAPTER_STATUS_AR.returned, reviewed: CHAPTER_STATUS_AR.reviewed };
 // من يراجع نماذج المشارك: مستشاره الفعلي، وبلا مستشار فريق البرنامج (الإدارة). مصدر واحد للنص في الخادم والتطبيقين
 export const REVIEWER_AR = Object.freeze({ advisor: 'المستشار', team: 'فريق البرنامج' });
+// السطر الثانوي للمشارك حين لا مراجع له (reviewer.state = none): الحالة تبقى كما هي، ويُقال أين وصل عمله
+export const REVIEWER_NONE_LINE_AR = 'وصلت وثيقتك إلى فريق البرنامج، ويُسند لها مستشار قريبًا';
+// مراجع الوثيقة في لوحة الإدارة (reviewer.state من الخادم): عمود «المراجع» وعرض «بلا مراجع»
+export const REVIEWER_STATE_AR = Object.freeze({ assigned: 'مستشار معيَّن', fallback: 'المشرف الافتراضي', none: 'بلا مراجع' });
+export const NO_REVIEWER_VIEW = 'no_reviewer';
 // النموذج البوابة (بطاقة المبادرة): حالته بانتظار الاعتماد لا «سُلّم»، والاعتماد قرار
 export const MODEL_GATE_STATUS = Object.freeze({
   submitted: (who = 'advisor') => `بانتظار اعتماد ${REVIEWER_AR[who] || REVIEWER_AR.advisor}`,

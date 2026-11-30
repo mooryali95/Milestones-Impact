@@ -63,6 +63,8 @@ describe('مصدر واحد لكل معلومة', () => {
     expect(offenders(/submitted:\s*'(بانتظار|مسلّم|عند المستشار)/, src)).toEqual([]);
     expect(offenders(/attended:\s*\[?'حضر/, src)).toEqual([]);
     expect(offenders(/>\s*بانتظار الاعتماد\s*</)).toEqual([]);
+    // السطر الثانوي حين لا مراجع (reviewer.state = none) من labels.js وحده
+    expect(offenders(/ويُسند لها مستشار قريبًا/, ['supabase/functions/leaders-api/labels.js'])).toEqual([]);
   });
   it('عناوين المواقع تُعرَّف في _shared/sites.js وحده', () => {
     const js = (p) => /\.(jsx?|ts)$/.test(p);

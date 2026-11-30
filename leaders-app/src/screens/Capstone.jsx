@@ -28,7 +28,7 @@ import { Meaning, Spine } from './InitiativeMap.jsx';
 import { trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
 import { afterOf, chapterState, LENS, readinessQuestions, recentChanges, unitsFor, whereOf } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import SharePanel, { ShareCard, Toggle } from './Share.jsx';
-import { DOC_QR_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { DOC_QR_AR, REVIEWER_NONE_LINE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import Visuals, { VisualsCard } from './Visuals.jsx';
 import { Annotated, TermLevels } from '../Term.jsx';
 
@@ -257,7 +257,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     setBusy('');
     if (!r.success) return setMsg({ err: r.message });
     setD(r);
-    setMsg({ ok: 'قُدّمت الوثيقة إلى المستشار. يصلك بريد بقراره.' });
+    // notified.reviewer من الخادم: لا يُوعد ببريد المستشار إن لم يصل إشعار التقديم إلى مراجع
+    setMsg({ ok: r.reviewer?.state === 'none' || r.notified?.reviewer === false ? `قُدّمت الوثيقة. ${REVIEWER_NONE_LINE_AR}.` : 'قُدّمت الوثيقة إلى المستشار. يصلك بريد بقراره.' });
   };
   // ملف PDF لكل نسخة بزرها (قرار المالك 2026-11-25): يُبنى من وثيقة الخادم لحظة الطلب، فيعكس آخر ما كُتب، والمعتمدة من لقطتها.
   // متجهي من الخادم حين يتاح (r.pdf)، وإلا في المتصفح (pdf.js downloadBest). التقدم يظهر في الزر نفسه
@@ -312,6 +313,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         <div className="cp-hero-side">
           <Meter value={d.readiness} min={d.ready_min} />
           <span className={`chip ${STATUS_CHIP[c.status] || ''}`}>{c.status_title}</span>
+          {/* بلا مراجع (reviewer.state من الخادم): الحالة كما هي، وسطر ثانوي يقول أين وصلت الوثيقة */}
+          {c.status === 'submitted' && d.reviewer?.state === 'none' && <small className="muted" data-testid="cp-no-reviewer">{REVIEWER_NONE_LINE_AR}.</small>}
           <small>اكتمل {done} من {countAr(req.length, 'فصل واحد', 'فصلين', 'فصول', 'فصلًا')}</small>
         </div>
       </section>
