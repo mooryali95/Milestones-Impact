@@ -302,3 +302,13 @@ export async function capstoneReview(e: any, b: Body) {
   const r: any = await adminReview({ email: e.email, id: e.id } as any, { ...b, participant_id: (p as any).id }, 'system');
   return { success: true, status: r.capstone?.status || null, warning: r.warning || null };
 }
+// قرار المستشار المسند في طلب تحديث الجوهر بعد الاعتماد (المرحلة 4)، بالفحص نفسه الذي يقرر به الوثيقة
+export async function capstoneCoreUpdate(e: any, b: Body) {
+  if (!journeyApproved(e)) throw new Fail('هذا المشارك ليس من دفعتك', 403);
+  const { data: p } = await db.from('participants').select('id, organization_id, is_demo').eq('id', String(b.participant_id || '')).maybeSingle();
+  if (!p) throw new Fail('المشارك غير موجود', 404);
+  const adv = await advisorOf(p as any);
+  if (adv?.id !== e.id) throw new Fail('هذا المشارك ليس من دفعتك', 403);
+  const { coreUpdateDecide } = await import('./capstone.ts');
+  return await coreUpdateDecide({ email: e.email, id: e.id }, { ...b, participant_id: (p as any).id }, 'advisor');
+}

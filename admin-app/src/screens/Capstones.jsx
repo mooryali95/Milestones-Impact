@@ -353,6 +353,48 @@ export function VersionChanges({ changes }) {
   );
 }
 
+// طلب تحديث الجوهر بعد الاعتماد (تصور تعديل الوثيقة، المرحلة 4): سببه، والفرق بين المعتمد والمقترح فصلًا بفصل، والقرار.
+// الإدارة تملك القرار في كل حال بسبب إلزامي يُنسب إليها. الدرجة لا تتغير بالقبول، والشهادة لا تُعاد تلقائيًا
+function CoreUpdate({ d, canWrite, onSaved }) {
+  const { toast } = useUI();
+  const u = d.core_update;
+  const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState('');
+  if (!u) return null;
+  const act = async (decision) => {
+    setBusy(decision);
+    const r = await L('admin.capstone-update', { participant_id: d.participant_id, decision, reason, note });
+    setBusy('');
+    if (!r.success) return toast(r.message);
+    toast(decision === 'accept' ? 'اعتُمد التحديث ببصمة جديدة' : 'بقيت المعتمدة كما هي');
+    onSaved(r);
+  };
+  return (
+    <section className="la-card" aria-label="طلب تحديث الوثيقة المعتمدة" data-testid="core-update-admin">
+      <h3>طلب تحديث الوثيقة المعتمدة</h3>
+      <p>{u.reason} <span className="la-muted">· {date(u.at)}</span></p>
+      <p className="la-muted">المعتمدة تبقى المنشورة حتى القرار. القبول يصدر بصمة جديدة وتبقى القديمة قابلة للتحقق نسخةً سابقة، ولا يغيّر الدرجة ولا الشهادة.</p>
+      {!u.chapters.length ? <p className="la-muted">لم يتغيّر شيء في الإجابات بعد.</p> : u.chapters.map((ch) => (
+        <details key={ch.key}>
+          <summary><b>{ch.title}</b> <span className="la-chip">{CHANGE_STATE_AR[ch.state]}</span></summary>
+          <table className="la-table"><thead><tr><th>الحقل</th><th>المعتمد</th><th>المقترح</th></tr></thead><tbody>
+            {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.before)}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.after)}</td></tr>)}
+          </tbody></table>
+        </details>
+      ))}
+      {canWrite && (<>
+        <label>ملاحظة للمشارك (اختيارية)<textarea className="la-input" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+        <label>سبب القرار (إلزامي)<input className="la-input" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+        <div className="la-row">
+          <button className="btn-sm primary" disabled={!!busy || reason.trim().length < 10} onClick={() => act('accept')}>{busy === 'accept' ? 'لحظة…' : 'اعتمد التحديث'}</button>
+          <button className="btn-sm ghost" disabled={!!busy || reason.trim().length < 10} onClick={() => act('keep')}>{busy === 'keep' ? 'لحظة…' : 'أبقِ المعتمدة'}</button>
+        </div>
+      </>)}
+    </section>
+  );
+}
+
 // ملاحق ما بعد الاعتماد (تصور تعديل الوثيقة، المرحلة 3): خط زمني مؤرخ، الأحدث أولًا، لا يمس الدرجة ولا البصمة
 export function AnnexTimeline({ annexes }) {
   if (!annexes) return null;
@@ -448,6 +490,7 @@ function Detail({ id, canWrite, onBack, onPerson }) {
       {c.status === 'submitted' && <Review d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} onFailed={load} />}
       {c.status === 'approved' && d.qr_state && <QrDecision id={id} q={d.qr_state} canWrite={canWrite} onSaved={load} />}
       {c.status === 'approved' && <TrackingPanel t={d.doc.tracking} />}
+      {c.status === 'approved' && <CoreUpdate d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
       {c.status === 'approved' && <AnnexTimeline annexes={d.annexes} />}
       {c.status === 'accepted' && <Sponsor d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
     </div>

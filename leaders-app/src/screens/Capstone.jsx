@@ -22,6 +22,7 @@ import { countAr, TERMS } from '../../../supabase/functions/leaders-api/labels.j
 import { docDownloadAr, WORKING_DOWNLOAD_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { caseStatus } from '../../../supabase/functions/leaders-api/business-case.js';
 import { ANNEX_AR, annexOpenItems } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
+import { CORE_UPDATE_AR, REASON_MIN } from '../../../supabase/functions/leaders-api/capstone-core-update.js';
 import { exampleDoc, examplesFor } from '../guide.js';
 import { isoLtr, POPUP_BLOCKED } from '../ui.jsx';
 import { Meaning, Spine } from './InitiativeMap.jsx';
@@ -149,6 +150,36 @@ export async function openCapstoneDoc(doc, win = window.open('', '_blank'), { ke
 }
 
 // onHandbook: إحالة فصل إلى بابه في الكتاب؛ reopen: الفصل الذي يُفتح عند العودة من الكتاب
+// طلب تحديث الجوهر: سبب إلزامي، وطلب واحد معلق. ما دام معلقًا تُفتح الفصول نسخةَ عمل، ويقرر المستشار
+function CoreUpdate({ state, onDone }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  if (state.pending) return <p className="alert info small" role="status" data-testid="core-update-pending">{CORE_UPDATE_AR.pending_line}</p>;
+  if (!state.can_request) return null;
+  const send = async () => {
+    setBusy(true); setErr('');
+    const r = await call('capstone.update-request', { reason }).catch((e) => ({ success: false, message: e.message }));
+    setBusy(false);
+    if (!r.success) return setErr(r.message);
+    setOpen(false); setReason(''); onDone(r);
+  };
+  return (
+    <section className="card stack" data-testid="core-update">
+      {!open ? <div><button type="button" className="btn ghost sm" onClick={() => setOpen(true)} data-testid="core-update-open">{CORE_UPDATE_AR.request}</button></div> : (<>
+        <label htmlFor="core-reason">{CORE_UPDATE_AR.reason}</label>
+        <textarea id="core-reason" className="input" rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
+        {err && <p className="alert err small" role="alert">{err}</p>}
+        <div className="row">
+          <button type="button" className="btn sm" disabled={busy || [...reason.trim()].length < REASON_MIN} onClick={send} data-testid="core-update-send">{busy ? 'لحظة…' : CORE_UPDATE_AR.request}</button>
+          <button type="button" className="btn ghost sm" disabled={busy} onClick={() => setOpen(false)}>إلغاء</button>
+        </div>
+      </>)}
+    </section>
+  );
+}
+
 export default function Capstone({ me, onEditProfile, onBack, onHandbook = null, reopen = null, onReopened = () => {} }) {
   const [d, setD] = useState(null);
   const [open, setOpen] = useState(null);
@@ -396,6 +427,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           </ul>
         </section>
       )}
+      {/* «اقترح تحديثًا» لفصول الجوهر بعد الاعتماد (المرحلة 4): المعتمدة تبقى المنشورة، والشارة بلا رقم نسخة */}
+      {c.status === 'approved' && c.core_update && <CoreUpdate state={c.core_update} onDone={(r) => setD(r)} />}
       {/* الحساب التجريبي: المتابعة تُفتح للعرض بلا اعتماد (الخادم يحسبه له وحده ولا يخزّنه)، والشاشة تسمها «للعرض» */}
       {(c.status === 'approved' || me.participant.is_demo) && <Tracking owner={me.participant.id} />}
       {/* إشارات التعثر (4د): أعلاها أولوية وحدها، بثلاثة خيارات. تُشتق مما يرسله الخادم (stuck.js) */}
