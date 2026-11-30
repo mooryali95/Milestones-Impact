@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261130310000_leaders_owner_cleanup
+-- as-of migration: 20261130600000_leaders_capstone_versions
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -352,6 +352,23 @@ create table if not exists leaders.capstone_updates (
   constraint capstone_updates_pkey PRIMARY KEY (id),
   constraint capstone_updates_participant_id_period_key UNIQUE (participant_id, period),
   constraint capstone_updates_verify_token_hash_key UNIQUE (verify_token_hash)
+);
+
+create table if not exists leaders.capstone_versions (
+  id uuid default gen_random_uuid() not null,
+  participant_id uuid not null,
+  version integer not null,
+  kind text not null,
+  snapshot jsonb not null,
+  fingerprint text,
+  created_by text,
+  reason text,
+  created_at timestamp with time zone default now() not null,
+  constraint capstone_versions_kind_check CHECK ((kind = ANY (ARRAY['submit'::text, 'approve'::text, 'update'::text]))),
+  constraint capstone_versions_reason_check CHECK (((reason IS NULL) OR (char_length(reason) <= 2000))),
+  constraint capstone_versions_version_check CHECK ((version > 0)),
+  constraint capstone_versions_pkey PRIMARY KEY (id),
+  constraint capstone_versions_participant_id_version_key UNIQUE (participant_id, version)
 );
 
 create table if not exists leaders.capstones (
@@ -3029,6 +3046,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.capstone_versions add constraint capstone_versions_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.capstones add constraint capstones_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -4248,6 +4269,8 @@ alter table leaders.capstone_share_notes enable row level security;
 alter table leaders.capstone_shares enable row level security;
 
 alter table leaders.capstone_updates enable row level security;
+
+alter table leaders.capstone_versions enable row level security;
 
 alter table leaders.capstones enable row level security;
 

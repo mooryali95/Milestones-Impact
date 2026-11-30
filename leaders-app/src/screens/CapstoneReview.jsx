@@ -2,10 +2,33 @@
 // وثيقة المبادرة عند مستشار المشارك (R2، القسم 11): قراءتها، ومراجعتها بالقرار نفسه الذي تتخذه الإدارة
 // ════════════════════════════════════════════════════════════════
 // الخادم (xp.capstone-review) يتحقق أن الخبير المستشار الفعلي، ويحسم نوع الإعادة المتاحة، ودرجة القبول تغذي مكون المشروع.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { xpCall } from '../api.js';
 import { POPUP_BLOCKED } from '../ui.jsx';
 import { RUBRIC, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
+import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
+
+// ما تغيّر منذ النسخة السابقة حين تعود الوثيقة (تصور تعديل الوثيقة، المرحلة 2): يحسبه الخادم للمستشار وحده عند العرض
+export function VersionChanges({ changes }) {
+  if (!changes?.chapters) return null;
+  return (
+    <div className="stack" style={{ gap: 4 }} aria-label="ما تغيّر منذ النسخة السابقة">
+      <b>ما تغيّر منذ النسخة السابقة</b>
+      {!changes.chapters.length ? <p className="small muted">لم يتغيّر شيء في الإجابات.</p> : changes.chapters.map((ch) => (
+        <details key={ch.key}>
+          <summary>{ch.title} <small className="muted">({CHANGE_STATE_AR[ch.state]})</small></summary>
+          {ch.fields.map((f) => (
+            <div key={f.key} className="small">
+              <b>{f.label}</b>
+              <p className="muted" style={{ whiteSpace: 'pre-wrap' }}>قبل: {valueText(f.before) || 'فارغ'}</p>
+              <p style={{ whiteSpace: 'pre-wrap' }}>بعد: {valueText(f.after) || 'فارغ'}</p>
+            </div>
+          ))}
+        </details>
+      ))}
+    </div>
+  );
+}
 
 // الوثيقة تُفتح في نافذة متزامنة مع النقرة حتى لا يحجبها المتصفح، ثم تُملأ بعد رد الخادم (كما في صفحة المبادرة).
 // النافذة المحجوبة أو الخطأ أثناء الملء كانا يمضيان بلا أثر (R3): يعيد نص الخطأ للعرض، أو '' عند النجاح
@@ -36,6 +59,8 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   const [exceptional, setExceptional] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [changes, setChanges] = useState(null);
+  useEffect(() => { let on = true; xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on && r?.success) setChanges(r.changes || null); }, () => null); return () => { on = false; }; }, [pid]);
   const missing = RUBRIC.filter((r) => !scores[r.key]).map((r) => r.title);
   const ready = decision === 'accept' ? !missing.length : !!note.trim() && (!exceptional || why.trim().length >= 10);
   const send = async () => {
@@ -50,6 +75,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   };
   return (
     <div className="stack" style={{ gap: 8 }} aria-label="مراجعة وثيقة المبادرة">
+      <VersionChanges changes={changes} />
       <div className="row" role="radiogroup" aria-label="القرار">
         <button type="button" role="radio" aria-checked={decision === 'accept'} className={`btn sm ${decision === 'accept' ? '' : 'ghost'}`} onClick={() => setDecision('accept')}>اقبلها بالمعيار</button>
         <button type="button" role="radio" aria-checked={decision === 'return'} className={`btn sm ${decision === 'return' ? '' : 'ghost'}`} onClick={() => setDecision('return')}>أعدها للتحسين</button>

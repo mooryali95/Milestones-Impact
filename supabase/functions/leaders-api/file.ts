@@ -12,7 +12,7 @@ import { participant as adminParticipant, answersReview } from './admin.ts';
 import type { Actor } from './admin.ts';
 import { advisorCohorts, myParticipantIds } from './advisor.ts';
 import * as F from './final.ts';
-import { expertDoc } from './capstone.ts';
+import { changesFor, expertDoc } from './capstone.ts';
 import { docTicket } from './pdf-ticket.ts';
 import * as H from './hall.ts';
 import { participantMilestone } from './programs.ts';
@@ -367,7 +367,9 @@ export async function capstoneDoc(e: any, b: Body) {
   if (!scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');
   await audit('system', e.email, 'expert.capstone-view', 'participants', pid, null, {});
   const doc = await expertDoc(pid);
-  return { success: true, doc, pdf: await docTicket(`expert-${e.id}`, doc) };
+  // الفرق منذ النسخة السابقة للمستشار وحده (المرحلة 2)، خارج الوثيقة فلا تمسه الطباعة، وحين تنتظر الوثيقة قراره
+  const changes = scope.advisor.has(pid) && doc?.meta?.status === 'submitted' ? await changesFor(pid) : null;
+  return { success: true, doc, pdf: await docTicket(`expert-${e.id}`, doc), ...(changes ? { changes } : {}) };
 }
 
 // ── إجابات القياس من البوابة: لمستشار الدفعة فيمن يشرف عليهم (قرار المالك 2026-11-11) ──

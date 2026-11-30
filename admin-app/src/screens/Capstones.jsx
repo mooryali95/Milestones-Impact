@@ -23,6 +23,7 @@ import { HEALTH_CHIP, TrackingPanel } from './Outcomes.jsx';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
 import { changedSinceRead, chapterState, checksOn, closingLine, closingTitle, hasOpenNote, STATE_AR, unitsFor } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
+import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
@@ -332,6 +333,25 @@ function Sponsor({ d, canWrite, onSaved }) {
   );
 }
 
+// ما تغيّر منذ النسخة السابقة حين تعود الوثيقة (تصور تعديل الوثيقة، المرحلة 2): فصلًا بفصل، يحسبه الخادم عند العرض
+export function VersionChanges({ changes }) {
+  if (!changes) return null;
+  return (
+    <section className="la-card" aria-label="ما تغيّر منذ النسخة السابقة">
+      <h3>ما تغيّر منذ النسخة السابقة</h3>
+      <p className="la-muted">بين {date(changes.from.at)} و{date(changes.to.at)}</p>
+      {!changes.chapters.length ? <p className="la-muted">لم يتغيّر شيء في الإجابات.</p> : changes.chapters.map((ch) => (
+        <details key={ch.key}>
+          <summary><b>{ch.title}</b> <span className="la-chip">{CHANGE_STATE_AR[ch.state]}</span></summary>
+          <table className="la-table"><thead><tr><th>الحقل</th><th>قبل</th><th>بعد</th></tr></thead><tbody>
+            {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.before)}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.after)}</td></tr>)}
+          </tbody></table>
+        </details>
+      ))}
+    </section>
+  );
+}
+
 function Detail({ id, canWrite, onBack, onPerson }) {
   const { toast } = useUI();
   const [d, setD] = useState(null);
@@ -405,6 +425,7 @@ function Detail({ id, canWrite, onBack, onPerson }) {
         </section>
       </div>
 
+      {c.status === 'submitted' && <VersionChanges changes={d.changes} />}
       {c.status === 'submitted' && <Review d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} onFailed={load} />}
       {c.status === 'approved' && d.qr_state && <QrDecision id={id} q={d.qr_state} canWrite={canWrite} onSaved={load} />}
       {c.status === 'approved' && <TrackingPanel t={d.doc.tracking} />}

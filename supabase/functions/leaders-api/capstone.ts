@@ -34,6 +34,7 @@ import { trackingFor, trackingOf } from './tracking.ts';
 import { get as finalGet } from './final.ts';
 import { profileFor } from './profiles.ts';
 import { counted, listed, simulated } from './counting.ts';
+import { changesView, sectionsFromBuild, versionFingerprint, versionSnapshot } from './capstone-versions.js';
 
 type Body = Record<string, any>;
 
@@ -260,6 +261,31 @@ export async function withdraw(p: any) {
   return await get(p);
 }
 
+// ── نسخ الوثيقة (تصور تعديل الوثيقة، المرحلة 2، الترحيل 20261130600000): لقطة عند كل إرسال وعند الاعتماد ──
+// النسخة ما في الإجابات أصلًا (capstone-versions.js versionSnapshot) مع التاريخ وصاحب الفعل. تعذّر الكتابة (قبل الترحيل)
+// لا يُفشل الإرسال ولا الاعتماد: يُسجَّل في السجل وحده. الرقم التالي بعد آخر نسخة، والقيد الفريد يمنع نسختين بالرقم نفسه
+export async function recordVersion(participantId: string, kind: 'submit' | 'approve' | 'update', snap: any, by: string | null, issued: string | null = null, reason: string | null = null) {
+  try {
+    const { data: last } = await db.from('capstone_versions').select('version').eq('participant_id', participantId).order('version', { ascending: false }).limit(1);
+    const version = (((last as any[]) || [])[0]?.version || 0) + 1;
+    const { error } = await db.from('capstone_versions').insert({ participant_id: participantId, version, kind, snapshot: snap, fingerprint: versionFingerprint(snap, issued), created_by: by, reason });
+    if (error) console.error('capstone version:', error.message || error);
+  } catch (e) {
+    console.error('capstone version:', e);
+  }
+}
+// الفرق فصلًا بفصل حين تعود الوثيقة: يُحسب عند العرض من آخر نسختين ولا يُخزَّن. للمستشار المسند والإدارة وحدهما،
+// ولا يُوضع في الوثيقة نفسها فلا تمسه الطباعة ولا التحقق. تعذّر القراءة: null
+export async function changesFor(participantId: string) {
+  try {
+    const { data, error } = await db.from('capstone_versions').select('version, kind, snapshot, created_at').eq('participant_id', participantId).order('version', { ascending: false }).limit(2);
+    if (error) return null;
+    return changesView((data || []) as any[]);
+  } catch {
+    return null;
+  }
+}
+
 export const CAPSTONE_CLOSED_AR = 'انتهت دفعتك وانقضت مهلة إرسال الوثيقة، فلا تُرسل الآن. تواصل مع فريق البرنامج';
 export async function submit(p: any) {
   const d = await build(p);
@@ -274,6 +300,8 @@ export async function submit(p: any) {
     participant_id: p.id, status: 'submitted', readiness: d.readiness, submitted_at: now, updated_at: now,
   }, { onConflict: 'participant_id' }));
   await audit('participant', p.email, 'capstone.submit', 'capstones', p.id, null, { readiness: d.readiness, initiative: d.initiative });
+  // شكل الوثيقة نفسه الذي تُجمَّد به لقطة الاعتماد (docOf)، فيُقارن الإرسال بالمعتمد بلا فروق عرض
+  await recordVersion(p.id, 'submit', versionSnapshot(await docOf(p, 'participant', { ...d, capstone: { ...(d.capstone || {}), status: 'submitted' } }).catch(() => sectionsFromBuild(d, d.capstone?.summary_ar || ''))), p.email);
   // تأكيد للمشارك وإشعار لمراجعه (م2): بعد الحفظ والتسجيل، وتعذّر البريد لا يُفشل التقديم
   const mail = await submitMails(p, d.initiative, (d.capstone?.revisions || 0) > 0 || status === 'returned').catch((e) => { console.error('capstone submit mail:', e); return { reviewer_notified: false }; });
   // غياب المراجع لا يُقال للمشارك أبدًا (قرار المالك 2026-11-30): ينبَّه به الإدارة والمشرف العام وحدهما (submitMails)
@@ -793,6 +821,8 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     // قرار رمز التحقق (المرحلة 33): اختيار الأدمن الثلاثي ومن قرر ومتى وسببه، وتفضيل القائد والقيمة الفعلية
     qr_state: { ...qrStateFor(c), choice: adminChoice(c?.doc_options), admin: (c?.doc_options as any)?.admin || null },
     rubric: rubricFor(state.levels), leader: await leaderScore(p),
+    // ما تغيّر منذ النسخة السابقة حين تعود الوثيقة (المرحلة 2): خارج الوثيقة، فلا تمسه الطباعة
+    changes: c?.status === 'submitted' ? await changesFor(p.id) : null,
     // بلا بريد صحيح للراعي لا يُطلب تأييد: تعرض الشاشة القبول بالاعتماد دون تأييد بدل خطأ بعد الحفظ
     sponsor_email: sponsorEmailFrom(state.charter, state.own),
     // المشارك كتب بريده هو راعيًا: لا يُدعى، ويُقال للمستشار سببه. والتنبيه غير المانع للنطاق العام أو الخارج عن الجهة
@@ -1017,6 +1047,7 @@ async function approve(p: any, by: string, waived: string | null = null, as?: st
   // الإصدار: المحتوى النظيف للوثيقة المؤسسية وبصمتها يُجمَّدان مع شعار الجهة ولونها (meta.org)، فلا يغيّرها تعديل لاحق ولا تحسين لقواعد الجودة
   (snapshot as any).issued = freezeIssued(snapshot);
   must(await db.from('capstones').update({ snapshot }).eq('participant_id', p.id));
+  await recordVersion(p.id, 'approve', versionSnapshot(snapshot), by, issuedFingerprint(snapshot));
   const initiative = await initiativeFor(p.id);
   await award(p.id, 'capstone', p.id, APPROVAL_POINTS, `اعتماد وثيقة المبادرة: ${initiative || ''}`.trim());
   const kind = as ?? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id];
