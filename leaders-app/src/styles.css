@@ -1599,7 +1599,7 @@ button.link.small.logout, a.link.small{min-height:44px;display:inline-flex;align
 /* حبة الجولة المصغرة فوق التبويب وذيل الفصل، ولها زر إغلاق */
 .tour-pill-wrap{position:fixed;inset-inline-end:16px;bottom:calc(var(--safe-bottom) + var(--ws-bar-h,0px) + 12px);z-index:60;display:flex;align-items:center;gap:var(--nav-s7);background:var(--brand-graphite);border:1px solid var(--brand-copper);border-radius:var(--nav-s8);padding:var(--nav-s9)}
 .tour-pill{background:none;border:0;color:var(--brand-cream);border-radius:var(--nav-s8);padding:var(--nav-s10);cursor:pointer;font:inherit}
-.tour-x{background:none;border:0;color:var(--brand-cream);opacity:.75;width:32px;height:32px;border-radius:var(--nav-s8);cursor:pointer;font-size:var(--nav-s11);line-height:1}
+.tour-x{background:none;border:0;color:var(--brand-cream);opacity:.75;width:44px;height:44px;border-radius:var(--nav-s8);cursor:pointer;font-size:var(--nav-s11);line-height:1}
 @media (max-width:760px){.tour-pill .tour-pill-l{display:none}.tour{max-height:40vh;overflow:auto;margin-bottom:var(--nav-s12)}}
 @media (max-width:640px){.tour{grid-template-columns:1fr}.tour-actions{flex-direction:row;flex-wrap:wrap}.tour-actions .btn{flex:1}.tour.presenter .tour-body p{font-size:1rem}}
 body:has(.tour) main{padding-bottom:260px}
@@ -2104,9 +2104,8 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 }
 @media print { .demo-bar { display: none; } }
 /* الهاتف: سطر واحد (الشارة والدفعة وزر «الأدوات»)، والأدوات وسطر الشرح و«أعد من البداية» تظهر بالزر */
-.demo-more { display: none; font: inherit; font-size:var(--nav-s13); font-weight: 600; min-height: 32px; padding:var(--nav-s14); border-radius:var(--nav-s8); border: 1px solid var(--graphite); background: var(--brand-white); color: var(--graphite); cursor: pointer; margin-inline-start: auto; }
+.demo-more { display: none; font: inherit; font-size:var(--nav-s13); font-weight: 600; min-height: 44px; margin-block: -6px; padding:var(--nav-s14); border-radius:var(--nav-s8); border: 1px solid var(--graphite); background: var(--brand-white); color: var(--graphite); cursor: pointer; margin-inline-start: auto; }
 @media (max-width: 620px) {
-  :root:has(#root > .demo-bar) { --demo-h: 44px; }
   .demo-more { display: inline-block; }
   .demo-bar-in { padding:var(--nav-s15); }
   .demo-bar-id { flex-wrap: nowrap; flex: 1 1 auto; min-width: 0; max-width: 100%; }

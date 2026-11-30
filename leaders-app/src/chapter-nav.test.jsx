@@ -57,4 +57,12 @@ describe('الحساب التجريبي على الهاتف: لا عنصر يغ�
     expect(css).toMatch(/\.tour-pill-wrap\{[^}]*bottom:calc\(var\(--safe-bottom\)/);
     expect(read('./LiveTour.jsx')).toContain('data-testid="tour-close"');
   });
+  it('أهداف اللمس 44px على الأقل: زر إغلاق الجولة وزر الأدوات', () => {
+    expect(css).toMatch(/\.tour-x\{[^}]*width:44px;height:44px/);
+    expect(css).toMatch(/\.demo-more \{[^}]*min-height: 44px/);
+  });
+  it('ارتفاع شريط التجربة يُقاس فعلًا (مفتوحًا ومطويًا وعلى كل العروض)، لا رقم ثابت', () => {
+    expect(read('./DemoBar.jsx')).toMatch(/setProperty\('--demo-h'/);
+    expect(css).not.toMatch(/--demo-h: 44px/);
+  });
 });

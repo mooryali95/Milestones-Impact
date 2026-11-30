@@ -7,7 +7,7 @@
 // «أعد من البداية» بتأكيد في الشريط نفسه. الأزرار
 // يطلبان من الخادم، والخادم هو الحارس (للحساب التجريبي وحده، على صف صاحب الجلسة): إخفاؤهما هنا ليس الحماية.
 // نص الشارة وحكم المرحلة الحالية من demo-stage.js، المصدر نفسه الذي يقرؤه الخادم.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { call } from './api.js';
 import { TOUR_CLOSED, TOUR_RESUME, tourClosed } from './LiveTour.jsx';
 import { gateDone } from './gates.js';
@@ -30,6 +30,17 @@ export default function DemoBar({ me, shared, onUpdate, onRestart }) {
   // «الجولة الحيّة» في الأدوات حين أُغلقت الجولة وحدها، فتُستأنف من هنا
   const [closed, setClosed] = useState(tourClosed);
   useEffect(() => { const on = () => setClosed(true); window.addEventListener(TOUR_CLOSED, on); return () => window.removeEventListener(TOUR_CLOSED, on); }, []);
+  // ارتفاع الشريط الفعلي في --demo-h، فتثبت بطاقة «خط الوثيقة» تحته مفتوحًا ومطويًا وعلى كل العروض
+  const box = useRef(null);
+  useEffect(() => {
+    const el = box.current; const root = document.documentElement;
+    if (!el) return undefined;
+    const set = () => root.style.setProperty('--demo-h', `${el.offsetHeight}px`);
+    set();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(set) : null;
+    ro?.observe(el);
+    return () => { ro?.disconnect(); root.style.removeProperty('--demo-h'); };
+  }, []);
   const { target, canOpenAll, allOpen } = demoBarState(me);
   // اسم الدفعة التي أُنشئ لها الحساب (المرحلة 2): من دفعة الحساب نفسها كما يراها أي عضو (me.cohort). الحساب العام بلا اسم
   const cohort = demoCohortLabel(me?.cohort?.name);
@@ -40,7 +51,7 @@ export default function DemoBar({ me, shared, onUpdate, onRestart }) {
     if (r.success) { onUpdate(r); if (action === 'demo.restart') { setAsking(false); onRestart?.(); } } else setErr(r.message || 'تعذّر التنفيذ، حاول مرة أخرى');
   };
   return (
-    <div className={`demo-bar${more || asking ? ' open' : ''}`} role="region" aria-label={DEMO_NAME_AR} data-testid="demo-bar">
+    <div ref={box} className={`demo-bar${more || asking ? ' open' : ''}`} role="region" aria-label={DEMO_NAME_AR} data-testid="demo-bar">
       <div className="demo-bar-in">
         <p className="demo-bar-id">
           <b className="demo-badge" data-testid="demo-badge">{DEMO_NAME_AR}</b>
