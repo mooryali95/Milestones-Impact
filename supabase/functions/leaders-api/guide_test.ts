@@ -251,6 +251,44 @@ Deno.test('وضع التشغيل مطفأ (الافتراضي): لا حجز ول
   } finally { x.restore(); }
 });
 
+Deno.test('الحقائق الحية (المرحلة 2): الخطوة التالية والمواعيد والحد والاستشارة بلا نموذج ولا حجز، ولا تُحسب، والنموذج مفعّل أو مطفأ', async () => {
+  for (const mode of [true, false]) {
+    const x = setup({});
+    try {
+      const journey = [{ key: 'a', title_ar: 'التشخيص', status: 'active', done: 1, total: 2, window: { from: '2026-12-01', to: '2026-12-20' },
+        items: [{ title_ar: 'القياس المبدئي', status: 'done' }, { title_ar: 'قراءة الباب الأول', status: 'pending' }] }];
+      G.GD.gate = async () => ({ ...ready, s: { ...S, model_mode: mode }, j: { ...ready.j, journey } });
+      const asks: [string, RegExp][] = [['ما خطوتي التالية؟', /«قراءة الباب الأول»/], ['متى تنتهي مرحلتي؟', /ديسمبر 2026/],
+        ['كم بقي من أسئلتي؟', new RegExp(`بقي لك اليوم`)], ['كيف أطلب استشارة؟', /«اطلب استشارة»/]];
+      for (const [text, re] of asks) {
+        const r = await G.guideAsk(p1, { text });
+        assertEquals([r.reply.verdict, r.reply.source], ['answered', 'local'], text);
+        assert(re.test(r.reply.text), r.reply.text);
+        assertEquals(r.left, { day: S.daily_questions, month: S.monthly_questions });
+      }
+      assertEquals(x.sent.length, 0);
+      assertEquals(x.t.calls.filter((c) => c.fn === 'guidance_claim' || c.fn === 'guidance_spend_reserve').length, 0);
+      assertEquals(new Set((x.t.tables.guidance_messages || []).map((m: any) => m.source)), new Set(['local']));
+      // سؤال المفهوم لا يلتقطه البنك فيكمل مساره
+      const r = await G.guideAsk(p1, { text: 'كيف أبدأ مبادرتي؟' });
+      assertEquals(r.reply.source, mode ? 'model' : 'fallback');
+    } finally { x.restore(); }
+  }
+});
+
+Deno.test('الحقائق الحية: الموجّه يسبق البنك، وquizLeak يحرس الجواب المحلي فيكمل السؤال مساره', async () => {
+  const x = setup({});
+  try {
+    const journey = [{ key: 'a', title_ar: 'التشخيص', status: 'active', done: 0, total: 1, items: [{ title_ar: 'حلقة صناعة القرار كاملة', status: 'pending' }] }];
+    G.GD.gate = async () => ({ ...ready, s: { ...S, model_mode: false }, j: { ...ready.j, journey } });
+    G.GD.chapter = async () => ({ title: 'المعلم', md: 'نص', quiz: [{ q: 'ما الخطوة التالية في مرحلة التشخيص؟', options: ['حلقة صناعة القرار كاملة', 'غيرها'], answer: 0 }] });
+    const r = await G.guideAsk(p1, { text: 'ما خطوتي التالية؟', context: 'handbook', chapter_id: 'hb-1' });
+    assertEquals(r.reply.source, 'fallback');
+    const q = await G.guideAsk(p1, { text: 'ما الإجابة الصحيحة في اختبار الباب الثاني؟' });
+    assertEquals(q.reply, { text: REFUSAL_AR.quiz, verdict: 'refused' });
+  } finally { x.restore(); }
+});
+
 Deno.test('مصدر الرد: رفض الموجّه router، ورد النموذج model', async () => {
   const x = setup({});
   try {

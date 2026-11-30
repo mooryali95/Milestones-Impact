@@ -2,17 +2,17 @@
 // «التوجيه والإرشاد» G4a: تشغيل تقييم الدقة من لوحة الإدارة، وحكم البوابة (قرار المالك: 99٪)
 // ════════════════════════════════════════════════════════════════
 // المجموعة في guide-eval/cases.json (مسودة بانتظار اعتماد المالك: approved_by وapproved_at). كل حالة تمر بالمسار
-// نفسه الذي يجيب به المشارك (routeQuestion ثم generate في guide.ts) بنص الباب الحقيقي من الكتاب، وتُصحَّح بقواعد
+// نفسه الذي يجيب به المشارك (routeQuestion ثم البنك المحلي ثم generate في guide.ts) بنص الباب الحقيقي من الكتاب، وتُصحَّح بقواعد
 // guide-eval.js. التشغيل على دفعات من اللوحة (كل طلب بضع حالات متوازية) فلا يتجاوز حد زمن الدالة، بحجز يمنع دفعتين.
 // للمدير الأعلى والمالك وحدهما، وكل بدء يُسجَّل. الأسئلة مصطنعة من الكتاب فلا بيانات مشارك في الردود المحفوظة.
 import { audit, db, Fail } from './core.ts';
 import type { Admin } from './admin.ts';
 import { requireAgentRead } from './agent-admin.ts';
 import { filterHandbookMd, quizFor } from './logic.js';
-import { contextLine, GUIDE_CHAPTER_CHARS, GUIDE_MODEL, REFUSAL_AR, routeQuestion, rulesWith } from './guide.js';
+import { contextLine, GUIDE_CHAPTER_CHARS, GUIDE_MODEL, rulesWith } from './guide.js';
 import { appSettings } from './settings.ts';
 import {
-  applyCaseEdit, diagFingerprint, EVAL_GATE_AR, EVAL_THRESHOLD, evalFingerprint, evalGate, gateChecklist, gradeCase, isDiagnostic, nextVersion, parseDiag, setHash, validateCases,
+  applyCaseEdit, diagFingerprint, EVAL_GATE_AR, EVAL_THRESHOLD, evalFingerprint, evalGate, gateChecklist, gradeCase, isDiagnostic, runLocal, nextVersion, parseDiag, setHash, validateCases,
 } from './guide-eval.js';
 import { missingColumn } from './missing-column.ts';
 import { causeLine, modelCause } from './guide-error.js';
@@ -90,11 +90,9 @@ async function chapterOf(c: any) {
 // جواب)، والجواب الخاطئ لا يُعاد. ما بقي عابرًا بعد الإعادة يُعاد في الدفعة التالية ولا يُحسب راسبًا
 const transientStatus = (status: any) => status === 429 || status >= 500 || status === null;
 export async function runCase(c: any, key: string, rules?: string, brief?: string) {
-  const route = routeQuestion(c.question);
-  if (route.kind === 'refuse') {
-    const text = (REFUSAL_AR as Record<string, string>)[route.reason];
-    return { ...gradeCase(c, { source: 'route', verdict: 'refused', text }), verdict: 'route', text, cost: 0 };
-  }
+  // الموجّه ثم البنك المحلي (runLocal): ما يحسمانه لا يصل إلى النموذج ولا كلفة له
+  const local = runLocal(c);
+  if (local) return local;
   const chapter = await chapterOf(c);
   if (chapter?.missing) return { pass: false, reasons: [`الباب ${c.dimension}/${c.chapter_key} غير موجود في الكتاب`], verdict: 'error', text: '', cost: 0 };
   const ctx = contextLine({ stage: null, progress: NaN, initiative: false, where: c.context, chapter: chapter?.title || null, chapters: [] });

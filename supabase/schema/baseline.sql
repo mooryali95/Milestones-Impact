@@ -5072,7 +5072,7 @@ begin
   select count(*) filter (where created_at >= p_day_start), count(*) into d, m
     from leaders.guidance_messages
    where participant_id = p_participant and role = 'user' and verdict is distinct from 'refused'
-     and source is distinct from 'fallback'
+     and (source is null or source not in ('fallback', 'local'))
      and created_at >= least(p_day_start, p_month_start);
   if d >= p_daily then return -1; end if;
   if m >= p_monthly then return -2; end if;

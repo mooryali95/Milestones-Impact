@@ -31,8 +31,8 @@ function Section({ id, title, summary, level = 'green', children }) {
 // المفعّلة وحدها. إصلاح 2026-11-18: الشرطان معًا، والراسب أولًا بما كان متوقعًا منه، وتشغيل تشخيصي لا يُحسب للبوابة
 const RUN_AR = { running: 'يعمل', passed: 'ناجح', failed: 'دون الحد', stopped: 'متوقف', error: 'تعذّر' };
 const STOP_AR = { stale: 'تغيرت البصمة', max_cost: 'بلغ حد التكلفة', key: 'لا مفتاح' };
-const KIND_AR = { answer: 'يجيب', unsure: 'لا يتأكد', refuse_model: 'يرفض', refuse_route: 'يرفضه الموجّه' };
-const VERDICT_AR = { answered: 'أجاب', unsure: 'غير متأكد', refused: 'رفض', route: 'رفض الموجّه', error: 'تعذّر' };
+const KIND_AR = { answer: 'يجيب', unsure: 'لا يتأكد', refuse_model: 'يرفض', refuse_route: 'يرفضه الموجّه', local: 'يجيب محليًا' };
+const VERDICT_AR = { answered: 'أجاب', unsure: 'غير متأكد', refused: 'رفض', route: 'رفض الموجّه', local: 'أجاب محليًا', error: 'تعذّر' };
 // الأسباب المحفوظة قبل إصلاح المصحح بالإنجليزية: تُعرض بالعربية كذلك
 const reasonAr = (t) => String(t || '').replace(/\b(answered|unsure|refused)\b/g, (w) => `«${VERDICT_AR[w]}»`);
 const pct = (r) => Math.round((r.passed_cases / r.total_cases) * 1000) / 10;

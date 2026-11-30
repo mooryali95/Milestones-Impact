@@ -23,6 +23,7 @@ import {
 import { costMicros, estimateTokens, worstCaseMicros } from '../agent-chat/pricing.ts';
 import { sanitizeOutput } from '../agent-chat/redact.ts';
 import { modelCause } from './guide-error.js';
+import { localAnswer, localIntent } from './guide-bank.js';
 
 type Body = Record<string, any>;
 const CONTEXTS = new Set(['program', 'handbook', 'capstone']);
@@ -98,11 +99,11 @@ async function counts(pid: string) {
   const w = riyadhWindow(GD.now());
   const since = w.month < w.day ? w.month : w.day;
   const q = (cols: string) => db.from('guidance_messages').select(cols).eq('participant_id', pid).eq('role', 'user').gte('created_at', since);
-  // أسئلة النزول اللائق (source = fallback) لا تُحسب كالمرفوضة. قبل العمود (20261130400000) يُعدّ بالحكم وحده
+  // أسئلة النزول اللائق (source = fallback) والمجابة محليًا (local) لا تُحسب كالمرفوضة. قبل العمود (20261130400000) يُعدّ بالحكم وحده
   let { data, error } = await q('created_at, verdict, source');
   if (error && missingColumn(error)) ({ data, error } = await q('created_at, verdict'));
   if (error) throw error;
-  const rows = (data || []).filter((r: any) => r.verdict !== 'refused' && r.source !== 'fallback');
+  const rows = (data || []).filter((r: any) => r.verdict !== 'refused' && r.source !== 'fallback' && r.source !== 'local');
   return { day: rows.filter((r: any) => r.created_at >= w.day).length, month: rows.filter((r: any) => r.created_at >= w.month).length };
 }
 
@@ -266,6 +267,23 @@ export async function guideAsk(p: any, b: Body) {
       await save({ participant_id: p.id, role: 'assistant', body: REFUSAL_AR[route.reason], context: where, chapter_id: chapterId, verdict: 'refused', source: 'router', ...(route.reason === 'inject' ? { guard: 'inject' } : {}) });
     } catch (e) { if (missing(e)) throw new Fail(GATE_AR.policy, 409, 'not_migrated'); throw e; }
     return { success: true, reply: { text: REFUSAL_AR[route.reason], verdict: 'refused' }, left: left(await counts(p.id), s) };
+  }
+
+  // الحقائق الحية (المرحلة 2، guide-bank.js): خطوته التالية ومواعيد مرحلته وما بقي من أسئلته وكيف يطلب استشارة، من رحلته
+  // وحده الآن بلا نموذج ولا حجز ولا يُحسب من الحد. quizLeak يحرس الجواب كما يحرس رد النموذج، وما لا يُجاب يكمل مساره
+  const intent = localIntent(text);
+  if (intent) {
+    const quiz = chapterId ? (await GD.chapter(p, chapterId).catch(() => null))?.quiz || [] : [];
+    const a = localAnswer(intent, { journey: j.journey || [], left: left(await counts(p.id), s), limits: { day: s.daily_questions, month: s.monthly_questions }, quiz });
+    if (a) {
+      let answerId: number | null = null;
+      try {
+        await save({ participant_id: p.id, role: 'user', body: text, context: where, chapter_id: chapterId, source: 'local' }, false);
+        answerId = await save({ participant_id: p.id, role: 'assistant', body: a.text, context: where, chapter_id: chapterId, verdict: 'answered', source: 'local' });
+      } catch (e) { if (missing(e)) throw new Fail(GATE_AR.policy, 409, 'not_migrated'); throw e; }
+      console.log('guide ask', JSON.stringify({ verdict: 'answered', source: 'local', intent }));
+      return { success: true, reply: { id: answerId, text: a.text, verdict: 'answered', sources: [], source: 'local' }, left: left(await counts(p.id), s) };
+    }
   }
 
   // النزول اللائق (تصور 2026-11-30): رد ثابت يحيل إلى الباب والاستشارة بدل الخطأ، ولا يُحسب من الحد. السؤال يُحفظ بمصدره

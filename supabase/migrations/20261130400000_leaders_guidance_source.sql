@@ -11,7 +11,7 @@ alter table leaders.guidance_messages drop constraint if exists guidance_message
 alter table leaders.guidance_messages add constraint guidance_messages_source_check
   check (source is null or source in ('router', 'model', 'fallback', 'local'));
 
--- الحجز نفسه، ويستثني من العدّ أسئلة النزول اللائق كما يستثني المرفوضة: ما لم يصل إلى جواب لا يُحسب على المشارك
+-- الحجز نفسه، ويستثني من العدّ أسئلة النزول اللائق والمجابة محليًا كما يستثني المرفوضة: ما لم يصل إلى جواب لا يُحسب على المشارك
 create or replace function leaders.guidance_claim(
   p_participant uuid, p_body text, p_context text, p_chapter text,
   p_day_start timestamptz, p_month_start timestamptz, p_daily integer, p_monthly integer)
@@ -22,7 +22,7 @@ begin
   select count(*) filter (where created_at >= p_day_start), count(*) into d, m
     from leaders.guidance_messages
    where participant_id = p_participant and role = 'user' and verdict is distinct from 'refused'
-     and source is distinct from 'fallback'
+     and (source is null or source not in ('fallback', 'local'))
      and created_at >= least(p_day_start, p_month_start);
   if d >= p_daily then return -1; end if;
   if m >= p_monthly then return -2; end if;
