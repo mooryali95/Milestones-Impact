@@ -52,6 +52,7 @@ import * as Y from './payments.ts';
 import * as R from './sponsor.ts';
 import { switchTo } from './switch.ts';
 import * as V2 from './advisor.ts';
+import * as SV from './supervisor.ts';
 import * as PR from './peer.ts';
 import * as FL from './file.ts';
 import * as SU from './sus.ts';
@@ -524,6 +525,10 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   'xp.review-bulk': (e, b) => V2.reviewBulk(e, b),
   // وثيقة المبادرة: اعتماد أو إعادة من مستشار المشارك الفعلي (advisor.ts capstoneReview)
   'xp.capstone-review': (e, b) => V2.capstoneReview(e, b),
+  // «نظرة المشرف» (supervisor.ts): المشرف العام يرى الكل ويتصرف بصفته، والخبير العادي نطاقه وحده بالإجراءات القائمة
+  'xp.overview': (e, b) => SV.overview(e, b),
+  'xp.overview-act': (e, b) => SV.overviewAct(e, b),
+  'xp.overview-reassign-options': (e, b) => SV.reassignOptions(e, b),
   'xp.respond': (e, b) => E.portalRespond(e, b),
   'xp.rate': (e, b) => E.portalRate(e, b),
   'xp.logout': (_e, _b, sid) => E.portalLogout(sid),
@@ -576,7 +581,7 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
 // أفعال اللوحة التي لا تمس الرحلة: لعضو اللجنة بلا دور، ولكل خبير
 // أفعال تقرأ ولا تكتب ما يحسبه صندوق الخبير: لا تفرغ ذاكرته. ما عداها (وكل فعل جديد) يفرغها احتياطًا
 const QUEUE_READS = new Set(['xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
-  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.assessment-answers', 'xp.model-read']);
+  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.assessment-answers', 'xp.overview', 'xp.overview-reassign-options', 'xp.model-read']);
 export const isQueueRead = (action: string) => QUEUE_READS.has(action);
 const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);
 
@@ -621,6 +626,10 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   // تقرير فرد للدعم الفني: للمدير ذي الكتابة وحده ويُسجَّل كل فتح، وحجب ملاحظة تكشف صاحبها
   'admin.f360-report': (a, b) => A.writer(a, FB.adminReport, b),
   'admin.f360-comment': (a, b) => A.writer(a, FB.adminHideComment, b),
+  // سلطة الإدارة الكاملة (قرار المالك 2026-11-30): اعتماد قائمة 360 أو إعادتها، وتسليم التقرير، وتأكيد مقيّم، بإسناد الإدارة
+  'admin.f360-decide': (a, b) => A.writer(a, FB.adminDecide, b),
+  'admin.f360-release': (a, b) => A.writer(a, FB.adminRelease, b),
+  'admin.rater-confirm': (a, b) => A.writer(a, I.adminRaterConfirm, b),
   'admin.mail-gallery': () => Promise.resolve(S.mailGallery()),
   // مركز البريد: الحصة للجميع. تشخيص عنوان ونص رسالة منتظرة (قد يحمل رابط دخول) لمن يكتب وحده، ورابط الدخول اليدوي للمدير الأعلى
   'admin.mail-center': (a) => MC.center(a),

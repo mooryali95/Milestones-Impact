@@ -10,7 +10,7 @@ import { copiedFromExamples } from '../../../supabase/functions/leaders-api/exam
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DIM, L, date } from '../leaders.js';
 import { CHAPTER_STANDING_AR, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
-import { CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DOC_QR_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, RUBRIC_LEVEL_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
+import { CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, decidedByAr, DOC_QR_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, RUBRIC_LEVEL_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
 // حالة الفصل في صفحة الوثيقة: الفصول يقرؤها المستشار في كتاب القائد لا المالك، فالتقديم والقراءة بلسانه،
 // و«أُعيد» بفعل الوثيقة نفسه (STATUS_TITLES_ADMIN.returned) فلا يختلف الفعلان في الصفحة الواحدة
@@ -435,6 +435,7 @@ const CAP_COLS = [
   { key: 'org', label: 'الجهة', width: 24, get: (x) => x.organization }, { key: 'scope', label: 'النوع', width: 10, get: (x) => SCOPE[x.scope] },
   { key: 'status', label: 'الحالة', width: 18, get: (x) => STATUS[x.status] }, { key: 'sponsor', label: 'الراعي', width: 16, get: (x) => SPONSOR[x.sponsor_state] },
   { key: 'reviewer', label: 'المراجع', width: 22, get: (x) => reviewerAr(x.reviewer) },
+  { key: 'decided', label: 'من قرر', width: 18, get: (x) => (x.decided_by ? decidedByAr(x.decided_by, { returned: x.status === 'returned', obj: 'ها' }) : '') },
   { key: 'ready', label: 'الجاهزية %', width: 12, get: (x) => x.readiness }, { key: 'score', label: 'المعيار', width: 10, get: (x) => x.score },
   { key: 'health', label: 'صحة التنفيذ', width: 16, get: (x) => x.tracking?.health_title }, { key: 'at', label: 'قُدّمت', width: 16, get: (x) => date(x.submitted_at) },
 ];
@@ -452,13 +453,15 @@ const CAP_TABLE = [
   </>) },
   { key: 'reviewer', label: 'المراجع', sort: true, fold: true, get: (x) => reviewerAr(x.reviewer), cell: (x) => (x.reviewer?.state === 'none'
     ? <span className="la-chip warn" data-testid="cap-no-reviewer">{REVIEWER_STATE_AR.none}</span> : reviewerAr(x.reviewer) || <span className="la-muted">غير معروف الآن</span>) },
+  // «من قرر» (قرار المالك 2026-11-30): آخر قبول أو إعادة بصفة فاعله، «الإدارة» صراحة حين قررت
+  { key: 'decided', label: 'من قرر', sort: true, fold: true, get: (x) => DECIDER_AR[x.decided_by], cell: (x) => DECIDER_AR[x.decided_by] || <span className="la-muted">لم يُقرر بعد</span> },
   { key: 'ready', label: 'الجاهزية', sort: true, cell: (x) => (x.readiness != null ? `${x.readiness}%` : <Missing reason={CAP_MISSING.ready} />) },
   { key: 'score', label: 'المعيار', sort: true, fold: true, get: (x) => x.score, cell: (x) => x.score ?? <Missing reason={CAP_MISSING.score} /> },
   { key: 'at', label: 'سُلّمت', sort: true, fold: true, get: (x) => x.submitted_at, cell: (x) => (x.submitted_at ? date(x.submitted_at) : <Missing reason={CAP_MISSING.at} />) },
 ];
 const CAP_SORTS = {
   name: (x) => x.initiative, lead: (x) => x.full_name, org: (x) => x.organization, scope: (x) => SCOPE[x.scope],
-  status: (x) => STATUS[x.status], reviewer: (x) => reviewerAr(x.reviewer), ready: (x) => x.readiness, score: (x) => x.score, at: (x) => x.submitted_at,
+  status: (x) => STATUS[x.status], reviewer: (x) => reviewerAr(x.reviewer), decided: (x) => DECIDER_AR[x.decided_by], ready: (x) => x.readiness, score: (x) => x.score, at: (x) => x.submitted_at,
 };
 
 export default function Capstones({ canWrite, capId, onOpen, onPerson }) {

@@ -12,10 +12,11 @@ import { requireWrite } from './admin.ts';
 import { ownerNoticeLater } from './notify.ts';
 import { appSettings } from './settings.ts';
 import { DOOR, rolesOf, wrongDoor } from './doors.ts';
-import { cleanExpert, cleanRating, expertFieldError, expertPublic, journeyApproved, linkAfterDecisionOk, LINK_CLOSED_AR, expertInviteHash, expertStats, sessionUnits, tallyOnce, googleIdentity, isEmail, latinDigits, MATCH_WEIGHTS, normalizeEmail, normalizePhone, OFFER_HOURS, rankExperts, ratingSummary, teamFirst, MIN_RATINGS, expertOwnRating, ratingDrop } from './logic.js';
+import { cleanExpert, cleanRating, expertFieldError, expertPublic, journeyApproved, linkAfterDecisionOk, LINK_CLOSED_AR, expertInviteHash, expertStats, sessionUnits, tallyOnce, googleIdentity, isEmail, latinDigits, MATCH_WEIGHTS, normalizeEmail, normalizePhone, OFFER_HOURS, rankExperts, ratingSummary, teamFirst, teamScoped, fallbackServes, consultOrphanReason, participantRequestStatus, participantRequestHint, MIN_RATINGS, expertOwnRating, ratingDrop } from './logic.js';
 import { cohortOf } from './programs.ts';
+import { fallbackExpert } from './fallback-advisor.ts';
 import { expertList as expertGroups, groupCols } from './coaching-groups.ts';
-import { CONSULT_CONTEXT, CONSULT_ROLES, DIM_AR, EXPERT_REQUEST_HINT, EXPERT_REQUEST_STATUS, EXPERT_ROLE_AR, EXPERT_STATUS, expertRoleAr, LEVEL_AR, RATE_TO_EXPERT, RATE_TO_PARTICIPANT } from './labels.js';
+import { CONSULT_CONTEXT, CONSULT_ROLES, DIM_AR, EXPERT_ROLE_AR, EXPERT_STATUS, expertRoleAr, LEVEL_AR, RATE_TO_EXPERT, RATE_TO_PARTICIPANT } from './labels.js';
 import { applyTrack, approvalBlock, cleanCommittees, COMMITTEE_AR, committeeApplicationAr, committeeCoverage, contentApplyError, contentOnly, workUrl } from './committees.js';
 import { bookAccess } from './master-book.js';
 
@@ -321,7 +322,7 @@ async function needFor(participantId: string, role: string, dimension: string | 
 }
 
 // الخبراء بحِملهم الحالي، وهل خدموا المشارك من قبل
-async function candidates(need: any, participantId: string, tried: string[] = []) {
+async function candidates(need: any, participantId: string, tried: string[] = [], scoped = false) {
   const now = new Date().toISOString();
   let [{ data: experts }, { data: reqs }, { data: upcoming }, { data: past }, { data: me }] = await Promise.all([
     db.from('experts').select('*').eq('status', 'active').contains('roles', [need.role]),
@@ -346,19 +347,37 @@ async function candidates(need: any, participantId: string, tried: string[] = []
   const r = tally(reqs), u = tallyOnce(upcoming as any[]) as Record<string, number>, served = new Set((past || []).map((x: any) => x.expert_id));
   const ratings = await ratingsBy((experts || []).map((e: any) => e.id));
   const ranked = rankExperts((experts || []).map((e: any) => ({ ...e, load: { requests: r[e.id] || 0, upcoming: u[e.id] || 0 }, served: served.has(e.id), rating: ratings[e.id] || null })), need, tried);
-  return teamFirst(ranked, await cohortTeam(me));
+  const read = await cohortTeam(me);
+  // تعذر قراءة الفريق (null) لا يعني «بلا فريق»: يُعرض الترتيب العام بدل الإحالة إلى المشرف العام بسبب غير صحيح
+  const team = read || [];
+  if (!scoped || read === null) return teamFirst(ranked, team);
+  // ما يراه المشارك ويختار منه (م1 من تصور الأدوار): فريق دفعته وحده. إن خلا الفريق للدور يُحال إلى المشرف العام
+  // (fallback_advisor) بدل «لا خبير متاح»، ولا يُقال للمشارك إن دفعته بلا فريق
+  const own = teamScoped(ranked, team);
+  if (own.length) return own;
+  const fb = await fallbackExpert().catch(() => null);
+  // journey-guard: الإحالة تشترط ما يشترطه الترشيح (البند 3 من المراجعة النقدية): معتمد للرحلة (fallbackExpert) ويحمل الدور المطلوب
+  if (!fb || !fallbackServes(fb, need.role) || tried.includes(fb.id) || (self && String(fb.email || '').toLowerCase() === self)) return [];
+  const row = (experts || []).find((e: any) => e.id === fb.id) || await fallbackCard(fb.id);
+  return row ? [{ ...row, team: false, fallback: true }] : [];
+}
+
+// journey-guard: المشرف العام يمر بـjourneyApproved في fallbackExpert قبل الوصول هنا، وهذه قراءة بطاقته كاملة وحدها
+async function fallbackCard(id: string) {
+  return must(await db.from('experts').select('*').eq('id', id).maybeSingle()) as any;
 }
 
 // فريق دفعة المشارك: مستشارها الأساسي وخبراء cohort_experts. خطأ القراءة لا يوقف طلب الخبير: يُعرض الترتيب العام.
-export async function cohortTeam(p: any): Promise<string[]> {
+export async function cohortTeam(p: any): Promise<string[] | null> {
   if (!p?.id) return [];
   try {
     const { cohort } = await cohortOf(p);
     const c: any = cohort;
     if (!c?.id) return [];
-    const { data } = await db.from('cohort_experts').select('expert_id').eq('cohort_id', c.id);
+    const { data, error } = await db.from('cohort_experts').select('expert_id').eq('cohort_id', c.id);
+    if (error) return null;
     return [...new Set([c.advisor_expert_id, ...(data || []).map((x: any) => x.expert_id)].filter(Boolean))] as string[];
-  } catch { return []; }
+  } catch { return null; }
 }
 
 // معاينة الترشيح للإدارة قبل الإسناد، بتفصيل النقاط
@@ -376,11 +395,11 @@ export async function adminMatch(_a: Admin, b: Body) {
 export async function offerHours(): Promise<number> {
   try { return Number((await appSettings() as any).experts?.offer_hours) || OFFER_HOURS; } catch { return OFFER_HOURS; }
 }
-async function offerNext(req: any, pick?: any) {
+async function offerNext(req: any, pick?: any, cause: 'offer_expired' | 'declined' | null = null) {
   // العرض السابق انتهى بالاعتذار أو المهلة أو التحويل: يُغلق «ينتظرك» عند من عُرض عليه (المرحلة 2ج)
   await resolveNotes(`offer:${req.id}`);
   const { p, need } = await needFor(req.participant_id, req.role, req.dimension);
-  const list = pick ? [pick] : await candidates(need, req.participant_id, req.tried || []);
+  const list = pick ? [pick] : await candidates(need, req.participant_id, req.tried || [], String(req.manual_reason || '').startsWith(CHOSEN));
   const now = new Date();
   if (!list.length) {
     await db.from('expert_requests').update({ status: 'unmatched', expert_id: null, offer_token_hash: null, expires_at: null, updated_at: now.toISOString() }).eq('id', req.id);
@@ -403,6 +422,8 @@ async function offerNext(req: any, pick?: any) {
     score: e.match?.total ?? null, updated_at: now.toISOString(),
   }).eq('id', req.id));
   await audit('system', null, 'expert-request.offered', 'expert_requests', req.id, null, { expert_id: e.id, score: e.match?.total ?? null });
+  // الإحالة إلى المشرف العام بسببها (orphan_reason، قيمة مغلقة من ORPHAN_REASON) في التدقيق وحده، فلا عمود جديد
+  if (e.fallback) await audit('system', null, 'expert-request.fallback', 'expert_requests', req.id, null, { expert_id: e.id, orphan_reason: consultOrphanReason((req.tried || []).length, cause) });
   const what = [roleAr(req.role), need.dimension ? (DIM_AR as Record<string, string>)[need.dimension] : null, need.level ? `مستوى ${(LEVEL_AR as Record<string, string>)[need.level]}` : null].filter(Boolean).join(' · ');
   sendMail(e.email, `طلب خدمة: ${roleAr(req.role)}`, shell(`أهلًا ${firstName(e.full_name)}`,
     mailText(`رشّحك النظام لخدمة مشارك في برنامج القادة: <b>${bdi(what)}</b>.`)
@@ -511,6 +532,11 @@ export async function adminReassignOptions(_a: Admin, b: Body) {
 // خارج الترشيح (دور آخر أو طاقة مكتملة) مسموح بقرار المالك 2026-11-22، وغير النشط لا يُختار أبدًا
 export async function adminReassign(a: Admin, b: Body) {
   requireWrite(a);
+  return reassignBy('admin', a.email, b);
+}
+
+// قلب إعادة الإسناد: الإدارة (adminReassign) والمشرف العام من «نظرة المشرف» (supervisor.ts)، والأثر باسم من فعل
+export async function reassignBy(actorType: 'admin' | 'system', actor: string, b: Body) {
   const reason = String(b.reason || '').trim();
   if (reason.length < 3) throw new Fail('اكتب سبب تغيير الخبير');
   const r = must(await db.from('expert_requests').select('*').eq('id', String(b.id || '')).maybeSingle()) as any;
@@ -523,8 +549,8 @@ export async function adminReassign(a: Admin, b: Body) {
   const ranked = await candidates(need, r.participant_id);
   const pick = ranked.find((x: any) => x.id === e.id) || { ...e, match: null };
   const tried = [...new Set([...(r.tried || []), r.expert_id].filter((x: any) => x && x !== e.id))];
-  must(await db.from('expert_requests').update({ status: 'open', expert_id: null, offer_token_hash: null, expires_at: null, tried, manual_reason: reason.slice(0, 500), updated_at: new Date().toISOString() }).eq('id', r.id).eq('status', r.status));
-  await audit('admin', a.email, 'expert-request.reassign', 'expert_requests', r.id,
+  must(await db.from('expert_requests').update({ status: 'open', expert_id: null, offer_token_hash: null, expires_at: null, tried, manual_reason: keepScope(r.manual_reason, reason), updated_at: new Date().toISOString() }).eq('id', r.id).eq('status', r.status));
+  await audit(actorType, actor, 'expert-request.reassign', 'expert_requests', r.id,
     { status: r.status, expert_id: r.expert_id || null }, { expert_id: e.id, reason: reason.slice(0, 300), outside: !ranked.some((x: any) => x.id === e.id) });
   return { success: true, ...(await offerNext({ ...r, tried }, pick)) };
 }
@@ -580,7 +606,7 @@ async function respondToOffer(r: any, b: Body) {
   const tried = [...new Set([...(r.tried || []), r.expert_id].filter(Boolean))];
   await db.from('expert_requests').update({ status: 'open', expert_id: null, offer_token_hash: null, tried, updated_at: now }).eq('id', r.id);
   await audit('system', null, 'expert-request.declined', 'expert_requests', r.id, null, { expert_id: r.expert_id, reason: b.reason ? String(b.reason).slice(0, 300) : null });
-  await offerNext({ ...r, tried });
+  await offerNext({ ...r, tried }, undefined, 'declined');
   return { success: true, accepted: false };
 }
 
@@ -612,13 +638,23 @@ export async function sweepOffers(b: Body) {
   if (!secretEquals(b.secret, CONFIG.cronSecret)) throw new Fail('غير مصرّح', 403, 'forbidden');
   const { data: due } = await db.from('expert_requests').select('*').eq('status', 'offered').lt('expires_at', new Date().toISOString()).limit(100);
   let moved = 0;
+  const fb = await fallbackExpert().catch(() => null);
+  const hours = await offerHours();
   for (const r of due || []) {
+    // عرض المشرف العام لا ينتهي بـ«لا خبير مطابق»: يبقى عنده بمهلة جديدة، ويُبلَّغ فريق البرنامج
+    if (fb && r.expert_id === fb.id) {
+      await db.from('expert_requests').update({ expires_at: new Date(Date.now() + hours * 3600_000).toISOString(), updated_at: new Date().toISOString() }).eq('id', r.id).eq('status', 'offered');
+      await audit('system', null, 'expert-request.expired', 'expert_requests', r.id, null, { expert_id: r.expert_id, kept: true });
+      ownerNoticeLater('expert_offer_expired', { line: `⏳ المشرف العام لم يرد على طلب ${roleAr(r.role)} في مهلته، فبقي عنده بمهلة جديدة`, ref: `expert_request_expired:${r.id}:${r.expert_id}:${r.expires_at}` });
+      moved += 1;
+      continue;
+    }
     const tried = [...new Set([...(r.tried || []), r.expert_id].filter(Boolean))];
     await db.from('expert_requests').update({ status: 'open', expert_id: null, offer_token_hash: null, tried, updated_at: new Date().toISOString() }).eq('id', r.id).eq('status', 'offered');
     await audit('system', null, 'expert-request.expired', 'expert_requests', r.id, null, { expert_id: r.expert_id });
     // تنبيه عند أول انقضاء بلا رد، لا بعد أن تنفد القائمة كلها (قرار المالك 2026-11-22). بلا اسم المشارك في Slack
     ownerNoticeLater('expert_offer_expired', { line: `⏳ خبير لم يرد على طلب ${roleAr(r.role)} في مهلته، فانتقل للتالي`, ref: `expert_request_expired:${r.id}:${r.expert_id}` });
-    await offerNext({ ...r, tried });
+    await offerNext({ ...r, tried }, undefined, 'offer_expired');
     moved += 1;
   }
   return { success: true, moved, reminded: await remindHalfway() };
@@ -948,10 +984,20 @@ const publicCard = (e: any) => ({
   team: !!e.team,
 });
 
+// علامة طلب اختاره المشارك بنفسه: يبقى انتقاله للتالي داخل فريق دفعته
+const CHOSEN = 'اختيار المشارك';
+// إعادة الإسناد تحفظ علامة اختيار المشارك (CHOSEN · السياق) فيبقى الطلب في نطاق فريق دفعته إن اعتذر الخبير الجديد
+export function keepScope(old: string | null | undefined, reason: string): string {
+  const o = String(old || '');
+  if (!o.startsWith(CHOSEN)) return reason.slice(0, 500);
+  const head = o.split(' · ').slice(0, 2).join(' · ');
+  return `${head} · ${reason}`.slice(0, 500);
+}
 const consultRole = (r: any) => (CONSULT_ROLES.includes(r) ? r : 'coach');
 const consultContext = (c: any) => ((CONSULT_CONTEXT as Record<string, string>)[c] ? c : 'program');
+// ما يراه المشارك محايد صادق (قرار المالك 2026-11-30): لا يُقال له إن طلبه لم يصل أحدًا. انتقال الطلب داخل الفريق يُذكر بلا اسم من اعتذر
 const liveView = (x: any) => ({ id: x.id, role: x.role, role_ar: roleAr(x.role), status: x.status,
-  status_ar: (EXPERT_REQUEST_STATUS as Record<string, string>)[x.status] || x.status, hint: (EXPERT_REQUEST_HINT as Record<string, string>)[x.status] || null,
+  status_ar: participantRequestStatus(x.status), hint: participantRequestHint(x.status, (x.tried || []).length),
   dimension: x.dimension, note: x.note || null, expert: x.experts?.full_name || null, title: x.experts?.title || null, expires_at: x.expires_at });
 
 // طلب انتهى بلا خدمة («لا خبير مطابق» أو ألغاه الفريق) يبقى أمام المشارك هذه المدة بسببه، ولا يحجز الدور.
@@ -962,7 +1008,7 @@ const ENDED = ['unmatched', 'cancelled'];
 // الاستشارة متى احتاجها المشارك: طلباته القائمة وما انتهى منها بلا خدمة مؤخرًا، وأنسب ثلاثة للدور والمحور المختارين
 export async function mySuggestions(p: any, b: Body) {
   const role = consultRole(b.role);
-  const cols = 'id, role, status, dimension, note, expires_at, updated_at, experts(full_name, title)';
+  const cols = 'id, role, status, dimension, note, expires_at, updated_at, tried, experts(full_name, title)';
   const [{ data: live }, { data: ended }] = await Promise.all([
     db.from('expert_requests').select(cols).eq('participant_id', p.id).in('status', LIVE).order('created_at', { ascending: false }),
     db.from('expert_requests').select(cols).eq('participant_id', p.id).in('status', ENDED)
@@ -977,7 +1023,7 @@ export async function mySuggestions(p: any, b: Body) {
   const base = { success: true, role, role_ar: roleAr(role), roles, contexts: CONSULT_CONTEXT, dimensions: DIM_AR, requests, recent, offer_hours: await offerHours() };
   if (busy) return { ...base, candidates: [] };
   const { need } = await needFor(p.id, role, b.dimension || null);
-  return { ...base, candidates: (await candidates(need, p.id)).slice(0, 3).map(publicCard) };
+  return { ...base, candidates: (await candidates(need, p.id, [], true)).slice(0, 3).map(publicCard) };
 }
 
 export async function myChoose(p: any, b: Body) {
@@ -985,12 +1031,12 @@ export async function myChoose(p: any, b: Body) {
   const context = consultContext(b.context);
   const note = b.note ? String(b.note).trim().slice(0, 1000) : null;
   const { need } = await needFor(p.id, role, b.dimension || null);
-  const top = (await candidates(need, p.id)).slice(0, 3);
+  const top = (await candidates(need, p.id, [], true)).slice(0, 3);
   const pick = top.find((e: any) => e.id === b.expert_id);
   if (!pick) throw new Fail('اختر أحد الخبراء المقترحين لك', 400);
   const { data, error } = await db.from('expert_requests').insert({
     participant_id: p.id, role, dimension: need.dimension, status: 'open', created_by: p.email, note,
-    manual_reason: `اختيار المشارك · ${(CONSULT_CONTEXT as Record<string, string>)[context]}`,
+    manual_reason: `${CHOSEN} · ${(CONSULT_CONTEXT as Record<string, string>)[context]}`,
   }).select('*').single();
   if (error) throw new Fail(error.code === '23505' ? `لديك طلب ${roleAr(role)} قائم` : 'تعذّر حفظ اختيارك', error.code === '23505' ? 409 : 500);
   await audit('participant', p.email, 'expert-request.chosen', 'expert_requests', data.id, null, { expert_id: pick.id, context });

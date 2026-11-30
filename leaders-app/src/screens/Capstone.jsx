@@ -17,7 +17,7 @@ import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leader
 import { GuidanceButton } from './Guidance.jsx';
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
 import { CARD_WAIT_LINE_AR, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
-import { revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { doerAr, revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { countAr, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
 import { docDownloadAr, WORKING_DOWNLOAD_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { caseStatus } from '../../../supabase/functions/leaders-api/business-case.js';
@@ -32,7 +32,8 @@ import Visuals, { VisualsCard } from './Visuals.jsx';
 import { Annotated, TermLevels } from '../Term.jsx';
 
 
-const CARD_GATE_TITLE = { none: 'الخطوة الأولى: اعتماد بطاقة المبادرة', waiting: 'بطاقة مبادرتك عند المستشار', returned: 'أعاد المستشار بطاقة مبادرتك' };
+// من قرر بالدور وحده (doerAr): «فريق البرنامج» حين قررت الإدارة. والانتظار محايد لا يسمي من ينتظر (قرار المالك 2026-11-30)
+const CARD_GATE_TITLE = { none: 'الخطوة الأولى: اعتماد بطاقة المبادرة', waiting: 'بطاقة مبادرتك بانتظار الاعتماد', returned: (by) => `أعاد ${doerAr(by)} بطاقة مبادرتك` };
 // إغلاق بطاقة التوجيه راحة عرض لكل مشارك في جهازه (لا حالة رحلة)، فلا تعود الإشارة نفسها بعد «ليس الآن»
 const DISMISS_KEY = 'mi_leaders_stuck_dismissed';
 const readDismissed = () => { try { return JSON.parse(localStorage.getItem(DISMISS_KEY) || '[]'); } catch { return []; } };
@@ -341,12 +342,12 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         <div className="card cp-review bad"><h2>ملاحظات راعي المبادرة</h2><p>{c.sponsor.note}</p><small className="muted">عدّل الفصول ثم أعد التقديم.</small></div>
       ) : c.review && (
         <div className="card cp-review bad">
-          <h2>ملاحظات المستشار</h2>
+          <h2>ملاحظات {doerAr(c.review.by)}</h2>
           {c.review.note && <p>{c.review.note}</p>}
           {Object.keys(c.review.notes || {}).length > 0 && (
             <ul>{d.rubric.filter((r) => c.review.notes[r.key]).map((r) => <li key={r.key}><b>{r.title}:</b> {c.review.notes[r.key]}</li>)}</ul>
           )}
-          <small className="muted">أعاد المستشار الوثيقة إليك. عدّل الفصول ثم أعد التقديم.</small>
+          <small className="muted">أعاد {doerAr(c.review.by)} الوثيقة إليك. عدّل الفصول ثم أعد التقديم.</small>
         </div>
       ))}
       {c.status === 'returned' && d.resubmit_until && <p className="small" data-testid="resubmit-until">أعد إرسال وثيقتك قبل نهاية {dateAr(d.resubmit_until)}، وإلا حُسبت درجتها صفرًا.</p>}
@@ -384,7 +385,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       {/* انتهت مهلة رابط الراعي (حالة مشتقة من الخادم): سطر للمشارك، والمدير يعيد الدعوة أو يعتمد (تصور المرحلة 2، 2.3) */}
       {c.status === 'accepted' && (c.sponsor?.state === 'expired'
         ? <div className="alert info cp-alert">{SPONSOR_EXPIRED_PARTICIPANT_AR}.</div>
-        : <div className="alert info cp-alert">قبل المستشار وثيقتك، وأُرسل طلب التأييد إلى راعيها{c.sponsor?.name ? ` ${c.sponsor.name}` : ''}. تُعتمد حين يؤيدها.</div>)}
+        : <div className="alert info cp-alert">قبل {doerAr(c.review?.by)} وثيقتك، وأُرسل طلب التأييد إلى راعيها{c.sponsor?.name ? ` ${c.sponsor.name}` : ''}. تُعتمد حين يؤيدها.</div>)}
 
       {/* ما المبادرة؟ مفتوحة لمن لم يسمّ مبادرته بعد، ومطوية بعدها (anatomy.json) */}
       <Meaning scope={d.scope} open={!d.initiative} onHandbook={onHandbook} />
@@ -401,11 +402,11 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         <div className={`banner${d.card.state === 'returned' ? '' : ' gold'}`} data-card-gate={d.card.state}>
           <span className="ico"><Ico name={d.card.state === 'waiting' ? 'hourglass' : 'target'} /></span>
           <div className="grow">
-            <b>{CARD_GATE_TITLE[d.card.state]}</b>
+            <b>{d.card.state === 'returned' ? CARD_GATE_TITLE.returned(d.card.by) : CARD_GATE_TITLE[d.card.state]}</b>
             <p className="small">{d.card.state === 'none' ? `اكتب بطاقة المبادرة وقدّمها أولًا: يعتمد مستشارك اختيار المبادرة عادةً خلال ${d.card.sla}، قبل أن تبني عليها بقية الفصول.`
               : d.card.state === 'waiting' ? (d.card.gate === 'provisional' ? `${d.card.wait_line || CARD_WAIT_LINE_AR}.` : `الاعتماد عادةً خلال ${d.card.sla}. تابع بقية الفصول في الأثناء، وتُقدَّم الوثيقة بعد اعتماد البطاقة.`)
-                : d.card.gate === 'approval' ? 'افتح بطاقة المبادرة لترى ملاحظات المستشار، ثم عدّلها وقدّمها من جديد.'
-                  : `رحلتك مستمرة. افتح بطاقة المبادرة لترى ملاحظات المستشار، ثم عدّلها وقدّمها من جديد${d.card.bound?.length ? `، وراجع ما يرتبط بها: ${d.card.bound.slice(0, 5).map((b) => b.title).join('، ')}` : ''}.`}</p>
+                : d.card.gate === 'approval' ? `افتح بطاقة المبادرة لترى ملاحظات ${doerAr(d.card.by)}، ثم عدّلها وقدّمها من جديد.`
+                  : `رحلتك مستمرة. افتح بطاقة المبادرة لترى ملاحظات ${doerAr(d.card.by)}، ثم عدّلها وقدّمها من جديد${d.card.bound?.length ? `، وراجع ما يرتبط بها: ${d.card.bound.slice(0, 5).map((b) => b.title).join('، ')}` : ''}.`}</p>
           </div>
         </div>
       )}

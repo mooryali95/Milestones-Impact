@@ -7,7 +7,7 @@
 // التسليم، ومعيار المستشار، وتأييد الراعي، والاعتماد، ولقطة المعتمد.
 // المسار: مسودة ← تسليم (اكتمال وجاهزية 80%) ← مراجعة المستشار (إعادة
 // للتحسين مرة، أو قبول بمعيار) ← تأييد الراعي برابط خاص ← اعتماد.
-import { actionDeadline, audit, CONFIG, resolveNotes, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, sendMail } from './core.ts';
+import { actionDeadline, audit, CONFIG, decidersOf, resolveNotes, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, sendMail } from './core.ts';
 import { bdi, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, participantPriority } from './participant.ts';
 import { capstoneSettingsOf, cohortOf, contentLevelsFor, defaultProgramId, programEndOf } from './programs.ts';
@@ -20,7 +20,7 @@ import { unseenNew } from './track-history.ts';
 import {
   APPROVAL_POINTS, bindAnswers, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, CARD_WAIT_LINE_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
   capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
-import { APPROVAL_SLA_AR, DOC_VERIFY_AR } from './labels.js';
+import { APPROVAL_SLA_AR, DECIDER_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
 import { docFingerprint, freezeIssued, issuedFingerprint, rejectionStats, verifyKey } from './doc-quality.js';
 import { docFormFor } from './doc-form.js';
@@ -143,13 +143,16 @@ const sectionView = (s: any) => ({
 
 // ملحق المراجع: levelsView في capstone.js (المرحلة 24، مصدر واحد قابل للاختبار)
 
-function reviewView(c: any, full = true) {
+// by: من قرر فعلًا (decidersOf)، يقرؤه المشارك بالدور وحده (doerAr): «فريق البرنامج» حين قررت الإدارة
+function reviewView(c: any, full = true, by = 'advisor') {
   if (!c || !['returned', 'accepted', 'approved'].includes(c.status) && !c.review_note) return null;
   return {
     score: full ? c.score : null, scores: full ? c.scores : null, notes: c.notes || {}, note: c.review_note || null,
-    reviewed_at: c.reviewed_at,
+    reviewed_at: c.reviewed_at, by: doerKind(by),
   };
 }
+// قرارات المراجعة التي يُقرأ منها «من قرر» في التدقيق
+export const DECISION_ACTIONS = ['capstone.accept', 'capstone.return'];
 const sponsorView = (c: any) => (c?.sponsor_status || c?.sponsor_waived ? {
   name: c.sponsor_name, status: c.sponsor_status, state: sponsorState(c), at: c.sponsor_at, note: c.sponsor_note, waived: !!c.sponsor_waived,
 } : null);
@@ -166,6 +169,14 @@ const gateOf = (d: any, status: string, card: any, keys = false) => ({
   status, scope: d.scope, initiative: d.initiative, card, readiness: d.readiness, checks: d.checks, sponsor: !!sponsorEmailFrom(d.charter, d.own),
   sections: d.sections.map((s: any) => ({ ...s.state, ...(keys ? { key: s.model.key } : {}), title: s.model.title_ar })),
 });
+
+// من قرر في البطاقة المعادة: آخر submission.review عليها، والافتراضي المستشار
+async function cardDecider(d: any) {
+  const sec = d.sections.find((s: any) => s.model.key === CHARTER_KEY);
+  const id = sec?.sub?.id;
+  if (!id || sec.sub.status !== 'returned') return 'advisor';
+  return doerKind((await decidersOf(['submission.review'], [id]).catch(() => ({} as Record<string, string>)))[id]);
+}
 
 // ── المشارك ──
 export async function get(p: any) {
@@ -205,11 +216,12 @@ export async function get(p: any) {
       status, status_title: (STATUS_TITLES as Record<string, string>)[status], summary: c?.summary_ar || '', revisions: c?.revisions || 0, max_revisions: d.cfg.max_revisions,
       submitted_at: c?.submitted_at || null, approved_at: c?.approved_at || null,
       // الملاحظات تصل المشارك فور المراجعة، والدرجات بعد الاعتماد
-      review: reviewView(c, status === 'approved'), sponsor: sponsorView(c),
+      review: reviewView(c, status === 'approved', c?.reviewed_at ? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id] : 'advisor'), sponsor: sponsorView(c),
     },
     // بوابة البطاقة: حالتها ومدة الاعتماد المعتادة، لتقول الواجهة ما ينتظره المشارك
     // gate: إعداد الدفعة (cardGateOf)؛ في provisional تمضي الرحلة ويُعرض للمشارك سطر واحد (CARD_WAIT_LINE_AR)
-    card: card ? { state: cardGate(card.status).state, sla: APPROVAL_SLA_AR, gate: cardGateOf((co as any)?.cohort), wait_line: CARD_WAIT_LINE_AR, bound: card.bound } : null,
+    // by: من قرر في البطاقة المعادة فعلًا (decidersOf على submission.review)، يقرؤه المشارك بالدور وحده
+    card: card ? { state: cardGate(card.status).state, sla: APPROVAL_SLA_AR, gate: cardGateOf((co as any)?.cohort), wait_line: CARD_WAIT_LINE_AR, bound: card.bound, by: await cardDecider(d) } : null,
     // قرار رمز التحقق في المعتمدة (المرحلة 33): مفتاح القائد، ومعطل حين يقرر فريق البرنامج أو لا بصمة مجمدة
     qr_state: qrStateFor(c),
     can_submit: gate.ok, blocker: gate.ok ? null : gate.reason,
@@ -652,10 +664,12 @@ export async function adminList(b: Body) {
     const { data: sk } = await db.from('audit_log').select('entity_id, created_at').eq('action', CAPSTONE_MAIL_SKIPPED).in('entity_id', subIds.slice(i, i + 200));
     for (const x of (sk || []) as any[]) if (!skippedAt[x.entity_id] || x.created_at > skippedAt[x.entity_id]) skippedAt[x.entity_id] = x.created_at;
   }
+  // «من قرر» (قرار المالك 2026-11-30): آخر قبول أو إعادة بصفة فاعله، فتميّز الإدارة قرارها من قرار المستشار
+  const decided = await decidersOf(DECISION_ACTIONS, rows.filter((r) => r.reviewed_at).map((r) => r.participant_id)).catch(() => ({} as Record<string, string>));
   return {
     success: true,
     capstones: rows.map((r) => ({
-      reviewer: reviewerOf(r.participant_id),
+      reviewer: reviewerOf(r.participant_id), decided_by: decided[r.participant_id] || null,
       mail_skipped: r.status === 'submitted' && !!skippedAt[r.participant_id] && (!r.submitted_at || skippedAt[r.participant_id] >= r.submitted_at),
       participant_id: r.participant_id, full_name: r.participants?.full_name, email: r.participants?.email,
       organization: r.participants?.organization_name || null, scope: r.participants?.work_scope || null,
@@ -766,10 +780,11 @@ export async function adminGet(b: Body, a: Admin | null = null) {
   };
 }
 
-export function sponsorMail(sponsor: string | null, who: string, initiative: string, link: string) {
+// by: من قبل الوثيقة فعلًا (doerAr): الدور وحده للراعي، و«فريق البرنامج» حين قبلتها الإدارة
+export function sponsorMail(sponsor: string | null, who: string, initiative: string, link: string, by = 'advisor') {
   return mailShell(mailTitle`طلب تأييد مبادرة: ${initiative}`,
     mailText(`${sponsor ? `أهلًا ${bdi(sponsor)}،` : 'أهلًا،'} أعدّ ${bdi(who)} وثيقة مبادرة «${bdi(initiative)}» في برنامج القادة من Milestone Impact، وذكرك راعيًا لها.`)
-    + mailText('راجعها المستشار وقبلها. نطلب تأييدك بأن المبادرة تخدم أولويات تعنيك، وأن خطتها قابلة للتنفيذ. تقرأ الوثيقة كاملة من الرابط، ثم تؤيد أو تطلب تعديلًا بملاحظة.')
+    + mailText(`راجعها ${bdi(doerAr(by))} وقبلها. نطلب تأييدك بأن المبادرة تخدم أولويات تعنيك، وأن خطتها قابلة للتنفيذ. تقرأ الوثيقة كاملة من الرابط، ثم تؤيد أو تطلب تعديلًا بملاحظة.`)
     + mailButton(link, 'اقرأ الوثيقة وأيّدها')
     + mailNote(`الرابط خاص بك وصالح ${SPONSOR_DAYS} يومًا.`),
     { family: 'capstone', preheader: `${who} يطلب تأييدك لمبادرة «${initiative}»`, footnote: '' });
@@ -788,13 +803,14 @@ async function sponsorWarningsFor(p: any, email: string | null) {
   const org = p.organization_id ? (await db.from('organizations').select('domains').eq('id', p.organization_id).maybeSingle()).data : null;
   return sponsorWarnings(email, { orgDomains: (org as any)?.domains || [], linked: !!p.organization_id });
 }
-const NO_SPONSOR_WAIVER_AR = 'لا راعٍ فعلي للمبادرة: الراعي موضّح دوره في بطاقتها، فاعتمدها قبول المستشار';
+// سبب الإعفاء يُحفظ نصًا في السجل، فيسمي من قبل فعلًا بصيغة السجل («الإدارة» صراحة، DECIDER_AR) لا «المستشار» ثابتًا
+export const noSponsorWaiverAr = (by = 'advisor') => `لا راعٍ فعلي للمبادرة: الراعي موضّح دوره في بطاقتها، فاعتمدها قبول ${(DECIDER_AR as Record<string, string>)[doerKind(by)]}`;
 const NO_SPONSOR_EMAIL_AR = 'لا بريد صحيح للراعي في بطاقة المبادرة. اعتمد دون تأييد بسبب مكتوب، أو أعدها للمشارك ليصحح البريد';
-const SPONSOR_SELF_WAIVER_AR = 'بريد الراعي في بطاقة المبادرة هو بريد المشارك نفسه، فلا يؤيد نفسه: اعتمدها قبول المستشار';
+export const sponsorSelfWaiverAr = (by = 'advisor') => `بريد الراعي في بطاقة المبادرة هو بريد المشارك نفسه، فلا يؤيد نفسه: اعتمدها قبول ${(DECIDER_AR as Record<string, string>)[doerKind(by)]}`;
 const SPONSOR_SELF_STAFF_AR = 'بريد الراعي في بطاقة المبادرة هو بريد المشارك نفسه، والمشارك لا يؤيد مبادرته. اعتمد دون تأييد بسبب مكتوب، أو أعدها له ليكتب بريد راعيها';
 const isSelfSponsor = (charter: any, own: string[]) => !!normalizeEmail(charter?.sponsor_email) && isEmail(normalizeEmail(charter?.sponsor_email)) && !sponsorEmailFrom(charter, own);
 
-export async function inviteSponsor(p: any, c: any, charter: any = null) {
+export async function inviteSponsor(p: any, c: any, charter: any = null, by?: string) {
   charter = charter || (await build(p)).charter;
   const own = await ownEmailsOf(p);
   if (isSelfSponsor(charter, own)) throw new Fail(SPONSOR_SELF_STAFF_AR, 400, 'sponsor_self');
@@ -811,7 +827,7 @@ export async function inviteSponsor(p: any, c: any, charter: any = null) {
   // حساب العرض: الحالة تُكتب كما تُكتب لغيره («بانتظار الراعي») فيرى صاحبه التجربة كاملة، والبريد لا يخرج والرمز لا يصل
   // أحدًا. البريد يكتبه الحساب في بطاقة مبادرته، فحارس نطاق العرض في sendMail لا يكفيه (تصور 2026-11-19، المرحلة 0)
   if (simulated(p)) return;
-  await sendMail(email, `طلب تأييد مبادرة «${initiative}»`, sponsorMail(charter.sponsor || null, p.full_name || 'مشارك في برنامج القادة', initiative, `${CONFIG.appUrl}/sponsor?t=${encodeURIComponent(token)}`), [], { category: 'request' });
+  await sendMail(email, `طلب تأييد مبادرة «${initiative}»`, sponsorMail(charter.sponsor || null, p.full_name || 'مشارك في برنامج القادة', initiative, `${CONFIG.appUrl}/sponsor?t=${encodeURIComponent(token)}`, by ?? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id]), [], { category: 'request' });
 }
 
 // تذكير الراعي قبل الانتهاء (تصور المرحلة 2، 2.3): بريد واحد لكل دعوة على المجدول الأسبوعي القائم (cron.reminders).
@@ -971,7 +987,8 @@ export async function sponsorReminders() {
   return { reminded, failed, expired };
 }
 
-async function approve(p: any, by: string, waived: string | null = null) {
+// as: من قبل الوثيقة فعلًا (doerKind)، يُذكر في بريد الاعتماد بالدور وحده. بلا قيمة يُقرأ من التدقيق (decidersOf)
+async function approve(p: any, by: string, waived: string | null = null, as?: string) {
   const now = new Date().toISOString();
   must(await db.from('capstones').update({ status: 'approved', approved_at: now, approved_by: by, sponsor_waived: waived, updated_at: now }).eq('participant_id', p.id));
   // لقطة السجل بعد الاعتماد، بمعيار المستشار
@@ -981,7 +998,8 @@ async function approve(p: any, by: string, waived: string | null = null) {
   must(await db.from('capstones').update({ snapshot }).eq('participant_id', p.id));
   const initiative = await initiativeFor(p.id);
   await award(p.id, 'capstone', p.id, APPROVAL_POINTS, `اعتماد وثيقة المبادرة: ${initiative || ''}`.trim());
-  sendMail(p.email, 'اعتُمدت وثيقة مبادرتك', reviewMail(p.full_name, `وثيقة مبادرة «${initiative || 'مبادرتك'}»`, false), [], { category: 'journey' })
+  const kind = as ?? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id];
+  sendMail(p.email, 'اعتُمدت وثيقة مبادرتك', reviewMail(p.full_name, `وثيقة مبادرة «${initiative || 'مبادرتك'}»`, false, null, undefined, null, kind), [], { category: 'journey' })
     .catch((e) => console.error('capstone mail:', e));
 }
 
@@ -994,8 +1012,10 @@ async function sponsorRoundUsed(participantId: string, c: any) {
   return (count || 0) > 0;
 }
 
-// actor: 'admin' من اللوحة، و'system' من بوابة الخبير (xp.capstone-review بعد التحقق أنه المستشار الفعلي)، فيُسجَّل من أي باب قيّم
-export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' = 'admin') {
+// actor: 'admin' من اللوحة، و'system' من بوابة الخبير (xp.capstone-review بعد التحقق أنه المستشار الفعلي)، فيُسجَّل من أي باب قيّم.
+// as: صفة من قرر (advisor | supervisor | admin) تُكتب في التدقيق، ومنها عنوان البريد وبريد الراعي وسبب الإعفاء و«من قرر»
+export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' = 'admin', as: string = actor === 'admin' ? 'admin' : 'advisor') {
+  const by = doerKind(as);
   const p = await participantRow(b.participant_id);
   const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
   if (c?.status !== 'submitted') throw new Fail('الوثيقة ليست بانتظار المراجعة', 409);
@@ -1015,8 +1035,8 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     const revisions = (c.revisions || 0) + (kind === 'counted' ? 1 : 0);
     must(await db.from('capstones').update({ status: 'returned', review_note: note, notes, revisions, reviewed_by: a.email, reviewed_at: now, updated_at: now }).eq('participant_id', p.id));
     await resolveNotes(capstoneNoteRef(p.id));
-    await audit(actor, a.email, 'capstone.return', 'capstones', p.id, null, { revisions, kind, ...(kind === 'exceptional' ? { reason: why } : {}) });
-    sendMail(p.email, 'ملاحظات المستشار على وثيقة مبادرتك', reviewMail(p.full_name, 'وثيقة مبادرتك', true, note), [], { category: 'journey' }).catch((e) => console.error(e));
+    await audit(actor, a.email, 'capstone.return', 'capstones', p.id, null, { revisions, kind, as: by, ...(kind === 'exceptional' ? { reason: why } : {}) });
+    sendMail(p.email, `ملاحظات ${doerAr(by)} على وثيقة مبادرتك`, reviewMail(p.full_name, 'وثيقة مبادرتك', true, note, undefined, null, by), [], { category: 'journey' }).catch((e) => console.error(e));
     return adminGet({ participant_id: p.id });
   }
   if (b.decision !== 'accept') throw new Fail('قرار غير صالح');
@@ -1030,8 +1050,8 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   const charter = st?.charter || null;
   // المبادرة قد تكون افتراضية والراعي توضيح لا شرط (قرار المالك 2026-11-14): بلا بريد راعٍ فعلي يعتمدها قبول المستشار
   // وحده، بسبب ثابت يُسجَّل، ولا يُطلب منه أن يكتب سببًا لكل وثيقة. وبريد المشارك نفسه ليس راعيًا (تصور المرحلة 1، البند 2)
-  if (!waive && st && isSelfSponsor(charter, st.own)) waive = SPONSOR_SELF_WAIVER_AR;
-  if (!waive && !sponsorEmailFrom(charter, st?.own || [])) waive = NO_SPONSOR_WAIVER_AR;
+  if (!waive && st && isSelfSponsor(charter, st.own)) waive = sponsorSelfWaiverAr(by);
+  if (!waive && !sponsorEmailFrom(charter, st?.own || [])) waive = noSponsorWaiverAr(by);
   const { levels } = await levelsOf(p.id);
   const key = trackKey(levels);
   const { data: t } = key ? await db.from('tracks').select('priority_dimension').eq('key', key).maybeSingle() : { data: null };
@@ -1043,10 +1063,10 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   await resolveNotes(capstoneNoteRef(p.id));
   // المعيار المطبَّق يُحفظ مع الدرجة: مراسي كل بعد بمستوى المشارك في إطاره يوم التقييم، ووزن إطار الأولوية.
   // فالدرجة تُقرأ لاحقًا بمعيارها ولو تغيّر مستواه بعدها (تحليل نماذج القياس §4.6)
-  await audit(actor, a.email, 'capstone.accept', 'capstones', p.id, null, { score, standard: { levels, weighted: rubricPriority(levels, priority) } });
-  if (waive) await approve(p, a.email, waive);
+  await audit(actor, a.email, 'capstone.accept', 'capstones', p.id, null, { score, as: by, standard: { levels, weighted: rubricPriority(levels, priority) } });
+  if (waive) await approve(p, a.email, waive, by);
   else {
-    try { await inviteSponsor(p, c, charter); }
+    try { await inviteSponsor(p, c, charter, by); }
     catch (e) {
       // القبول محفوظ، وتعذر الدعوة وحده (حد إعادة الإرسال أو البريد) لا يُعرض خطأً يُبقي الوثيقة كأنها لم تُقبل:
       // تعود الوثيقة بحالتها، فتظهر لوحة «تأييد الراعي» لإعادة الدعوة أو الاعتماد دون تأييد
@@ -1065,7 +1085,7 @@ export async function adminSponsor(a: Admin, b: Body) {
   const waive = String(b.waive || '').trim().slice(0, 500);
   if (b.waive !== undefined) {
     if (waive.length < 10) throw new Fail('اكتب سبب الاعتماد دون تأييد الراعي');
-    await approve(p, a.email, waive);
+    await approve(p, a.email, waive, 'admin');
     await audit('admin', a.email, 'capstone.approve-waived', 'capstones', p.id, null, { reason: waive });
   } else {
     await inviteSponsor(p, c);
@@ -1092,6 +1112,8 @@ export async function sponsorGet(b: Body) {
     success: true, done: c.sponsor_status !== 'pending', decision: c.sponsor_status,
     // D18: الراعي لا يرى مستوى الوثيقة ولا مسارها إلا بموافقة المشارك
     sponsor: c.sponsor_name, doc: docLevelsFor(await recordFor(c.participants, 'sponsor'), !!c.participants?.org_share_consented_at),
+    // من قبل الوثيقة فعلًا، بالدور وحده (doerAr في الشاشة)
+    accepted_by: c.participants?.id ? doerKind((await decidersOf(DECISION_ACTIONS, [c.participants.id]))[c.participants.id]) : 'advisor',
   };
   return { ...out, pdf: await docTicket(`sponsor-${c.participants?.id || 'x'}`, out.doc) };
 }

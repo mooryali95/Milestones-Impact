@@ -190,6 +190,11 @@ export async function submitList(p: any, b: Body) {
 
 // ── المستشار: اعتماد القائمة ──
 // المستشار الفعلي وحده (لا كل خبير في الدفعة): اعتماد القائمة قرار ضبط جودة لا يُفوَّض
+async function participantFor(participantId: string) {
+  const { data: p } = await db.from('participants').select('id, full_name, email, organization_id, is_demo').eq('id', participantId).maybeSingle();
+  if (!p) throw new Fail('المشارك غير موجود', 404);
+  return p as any;
+}
 async function requireEffectiveAdvisor(e: any, participantId: string) {
   const { data: p } = await db.from('participants').select('id, full_name, email, organization_id, is_demo').eq('id', participantId).maybeSingle();
   const adv = p ? await advisorOf(p as any) : null;
@@ -224,20 +229,24 @@ export async function advisorList(e: any) {
   return { success: true, approvals, reports };
 }
 
-export async function advisorDecide(e: any, b: Body) {
+// asSupervisor: المشرف العام من «نظرة المشرف» (supervisor.ts) يقرر في قائمة أي مشارك، والمستدعي تحقق من صفته.
+// asAdmin: الإدارة من لوحتها (adminDecide)، والأثر actor=admin بصفة «الإدارة» ونص المشارك «فريق البرنامج»
+export async function advisorDecide(e: any, b: Body, asSupervisor = false, asAdmin = false) {
   if (!isUuid(b.cycle_id)) throw new Fail('بيانات ناقصة');
   const c = must(await db.from('feedback_cycles').select('*').eq('id', String(b.cycle_id)).maybeSingle()) as any;
   if (!c || c.status !== 'approval') throw new Fail('لا قائمة بانتظار اعتمادك بهذا المعرّف', 404, 'not_found');
-  const p = await requireEffectiveAdvisor(e, c.participant_id);
-  const who = `expert:${e.email}`;
+  const p = asSupervisor || asAdmin ? await participantFor(c.participant_id) : await requireEffectiveAdvisor(e, c.participant_id);
+  const who = asAdmin ? `admin:${e.email}` : `expert:${e.email}`;
+  const by = asAdmin ? 'admin' : asSupervisor ? 'supervisor' : 'advisor';
+  const actorType = asAdmin ? 'admin' : 'system';
   // القرار، اعتمادًا أو إعادة، يُغلق «ينتظرك» في صندوقه (المرحلة 2ج)
   await resolveNotes(`f360:${c.id}`);
   if (b.decision === 'return') {
     const note = String(b.note || '').trim().slice(0, 500);
     if (note.length < 5) throw new Fail('اكتب ملاحظتك ليعدّل المشارك قائمته');
     must(await db.from('feedback_cycles').update({ status: 'nominating', return_note: note }).eq('id', c.id).eq('status', 'approval'));
-    await audit('system', who, 'f360.return', 'feedback_cycles', c.id, null, { participant_id: p.id, note });
-    if (p.email) await sendMail(p.email, FEEDBACK_MAIL.returned.subject(), feedbackMail('returned', p.full_name, p.full_name, { note, url: CONFIG.appUrl }), [], { category: 'experts', ref: `participant:${p.id}` }).catch((x) => console.error('f360 return mail', x));
+    await audit(actorType, who, 'f360.return', 'feedback_cycles', c.id, null, { participant_id: p.id, note, as: by });
+    if (p.email) await sendMail(p.email, FEEDBACK_MAIL.returned.subject(by), feedbackMail('returned', p.full_name, p.full_name, { note, url: CONFIG.appUrl, by }), [], { category: 'experts', ref: `participant:${p.id}` }).catch((x) => console.error('f360 return mail', x));
     return { success: true, decision: 'return' };
   }
   const s = (await appSettings()).feedback360;
@@ -259,7 +268,7 @@ export async function advisorDecide(e: any, b: Body) {
     await sendMail(r.email, `طلب تقدير من ${p.full_name || 'مشارك في برنامج القادة'}`, raterMail(r.full_name, p.full_name || 'زميلك', link, 'f360', { promise: feedbackPromiseAr(r.relation, s), closes: dayAr(closes) }), [], { category: 'request', kind: 'bulk', ref: `rater:${r.id}`, expiresAt: closes })
       .then(() => { queued += 1; }).catch((x) => console.error('f360 invite mail', r.id, x));
   }
-  await audit('system', who, 'f360.approve', 'feedback_cycles', c.id, null, { participant_id: p.id, invited: raters.length, mailed: queued });
+  await audit(actorType, who, 'f360.approve', 'feedback_cycles', c.id, null, { participant_id: p.id, invited: raters.length, mailed: queued, as: by });
   return { success: true, decision: 'approve', invited: raters.length, mailed: queued };
 }
 
@@ -312,7 +321,9 @@ export async function adminList(b: Body) {
     const invited = NOMINEE_GROUPS.reduce((n, g) => n + (counts as any)[g].invited, 0);
     const submitted = NOMINEE_GROUPS.reduce((n, g) => n + (counts as any)[g].submitted, 0);
     return { id: c.id, participant_id: c.participant_id, participant: c.participants?.full_name, is_test: !!c.participants?.is_test, wave: c.wave, status: c.status,
-      status_ar: (CYCLE_STATUS_AR as Record<string, string>)[c.status], closes_at: c.closes_at, released_at: c.released_at, counts, invited, submitted };
+      status_ar: (CYCLE_STATUS_AR as Record<string, string>)[c.status], closes_at: c.closes_at, released_at: c.released_at, counts, invited, submitted,
+      // «من قرر» في القائمة والتسليم: بادئة الفاعل المحفوظة (admin: للإدارة، expert: للخبير)
+      approved_as: byPrefix(c.approved_by), released_as: byPrefix(c.released_by) };
   });
   const live = cycles.filter((c: any) => !c.is_test);
   const sum = (k: 'invited' | 'submitted') => live.filter((c: any) => c.status !== 'nominating').reduce((n: number, c: any) => n + c[k], 0);
@@ -488,10 +499,12 @@ export async function advisorReport(e: any, b: Body) {
   return { success: true, ...reportMeta(c, p.full_name), report: await buildReport(c, s) };
 }
 
-// التسليم في جلسة التوجيه: المستشار وحده يتيح التقرير للمشارك، ويُربط بالجلسة إن اختارها
-export async function advisorRelease(e: any, b: Body) {
+// التسليم في جلسة التوجيه: المستشار يتيح التقرير للمشارك، ويُربط بالجلسة إن اختارها.
+// asAdmin: الإدارة تسلّمه من لوحتها (adminRelease) بإسنادها، فلا يبقى تقرير معلقًا بغياب المستشار
+export async function advisorRelease(e: any, b: Body, asAdmin = false) {
   const c = await cycleById(b.cycle_id);
-  const p = await requireEffectiveAdvisor(e, c.participant_id);
+  const p = asAdmin ? await participantFor(c.participant_id) : await requireEffectiveAdvisor(e, c.participant_id);
+  const who = asAdmin ? `admin:${e.email}` : `expert:${e.email}`;
   if (c.status !== 'closed') throw new Fail(c.status === 'released' ? 'سُلّم التقرير من قبل' : 'يُسلَّم التقرير بعد إغلاق النافذة', 409, 'not_closed');
   let session: string | null = null;
   if (b.session_id) {
@@ -499,10 +512,22 @@ export async function advisorRelease(e: any, b: Body) {
     if (!data) throw new Fail('هذه الجلسة ليست للمشارك', 400, 'bad_session');
     session = (data as any).id;
   }
-  must(await db.from('feedback_cycles').update({ status: 'released', released_by: `expert:${e.email}`, released_at: new Date().toISOString(), debrief_session_id: session }).eq('id', c.id).eq('status', 'closed'));
-  await audit('system', `expert:${e.email}`, 'f360.release', 'feedback_cycles', c.id, null, { participant_id: p.id, session_id: session });
-  if (p.email) await sendMail(p.email, FEEDBACK_MAIL.released.subject(), feedbackMail('released', p.full_name, p.full_name, { url: CONFIG.appUrl }), [], { category: 'experts', ref: `participant:${p.id}` }).catch((x) => console.error('f360 release mail', x));
+  must(await db.from('feedback_cycles').update({ status: 'released', released_by: who, released_at: new Date().toISOString(), debrief_session_id: session }).eq('id', c.id).eq('status', 'closed'));
+  await audit(asAdmin ? 'admin' : 'system', who, 'f360.release', 'feedback_cycles', c.id, null, { participant_id: p.id, session_id: session, as: asAdmin ? 'admin' : 'advisor' });
+  if (p.email) await sendMail(p.email, FEEDBACK_MAIL.released.subject(), feedbackMail('released', p.full_name, p.full_name, { url: CONFIG.appUrl, by: asAdmin ? 'admin' : 'advisor' }), [], { category: 'experts', ref: `participant:${p.id}` }).catch((x) => console.error('f360 release mail', x));
   return { success: true };
+}
+
+const byPrefix = (v: unknown) => (!v ? null : String(v).startsWith('admin:') ? 'admin' : 'advisor');
+
+// سلطة الإدارة الكاملة (قرار المالك 2026-11-30): ما يفعله المستشار في 360 تفعله الإدارة بإسنادها، للمدير ذي الكتابة
+export async function adminDecide(a: Admin, b: Body) {
+  requireWrite(a);
+  return advisorDecide({ email: a.email }, b, false, true);
+}
+export async function adminRelease(a: Admin, b: Body) {
+  requireWrite(a);
+  return advisorRelease({ email: a.email }, b, true);
 }
 
 // الإدارة: تقرير فرد للدعم الفني، للمدير ذي الكتابة وحده، وكل فتح في السجل

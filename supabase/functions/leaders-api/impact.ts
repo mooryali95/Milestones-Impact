@@ -447,7 +447,8 @@ export async function awaitingFor(ids: string[]) {
 
 // التأكيد يرسل الدعوة برابط جديد (الرمز لا يُستعاد من بصمته)، وعدم الاعتماد بسبب يُبلَّغ به المشارك.
 // allowed يحصر الصلاحية في نطاق المؤكِّد؛ وكل قرار في السجل بمن اتخذه
-export async function confirmRater(by: { kind: 'expert' | 'coordinator'; email: string }, b: Body, allowed: (participantId: string) => Promise<boolean>) {
+// by.kind admin: سلطة الإدارة الكاملة (adminRaterConfirm)، والأثر actor=admin بصفة «الإدارة»
+export async function confirmRater(by: { kind: 'expert' | 'coordinator' | 'admin'; email: string }, b: Body, allowed: (participantId: string) => Promise<boolean>) {
   const id = String(b.id || '');
   const r = must(await db.from('raters').select('*, participants(full_name, email)').eq('id', id).maybeSingle()) as any;
   await require360For(r?.phase);
@@ -455,12 +456,13 @@ export async function confirmRater(by: { kind: 'expert' | 'coordinator'; email: 
   if (!(await allowed(r.participant_id))) throw new Fail('هذا المقيّم لمشارك ليس من نطاقك', 403, 'forbidden');
   const who = `${by.kind}:${by.email}`;
   const now = new Date().toISOString();
-  const actorType = by.kind === 'coordinator' ? 'coordinator' : 'system';
+  const actorType = by.kind === 'coordinator' ? 'coordinator' : by.kind === 'admin' ? 'admin' : 'system';
+  const as = by.kind === 'admin' ? { as: 'admin' } : {};
   if (b.decision === 'reject') {
     const reason = String(b.reason || '').trim().slice(0, 500);
     if (reason.length < 5) throw new Fail('اكتب سبب عدم الاعتماد ليصل المشارك');
     must(await db.from('raters').update({ status: 'revoked', verification: 'rejected', verified_by: who, verified_at: now }).eq('id', id).eq('status', 'awaiting'));
-    await audit(actorType, who, 'rater.reject', 'raters', id, null, { participant_id: r.participant_id, reason });
+    await audit(actorType, who, 'rater.reject', 'raters', id, null, { participant_id: r.participant_id, reason, ...as });
     await resolveNotes(`rater-confirm:${id}`);
     if (r.participants?.email) await sendMail(r.participants.email, 'لم يُعتمد أحد مقيّميك', raterRejectedMail(r.participants.full_name, r.full_name || r.email, reason), [], { category: 'experts', ref: `participant:${r.participant_id}` }).catch((e) => console.error('rater reject mail', e));
     return { success: true, decision: 'reject' };
@@ -471,9 +473,14 @@ export async function confirmRater(by: { kind: 'expert' | 'coordinator'; email: 
     invited_at: now, expires_at: new Date(Date.now() + 30 * 864e5).toISOString() }).eq('id', id).eq('status', 'awaiting'));
   const link = `${CONFIG.appUrl}/rate?t=${encodeURIComponent(token)}`;
   await sendMail(r.email, `طلب تقدير من ${r.participants?.full_name || 'مشارك في برنامج القادة'}`, raterMail(r.full_name, r.participants?.full_name || 'زميلك', link, r.phase), [], { category: 'request', ref: `rater:${id}` });
-  await audit(actorType, who, 'rater.confirm', 'raters', id, null, { participant_id: r.participant_id });
+  await audit(actorType, who, 'rater.confirm', 'raters', id, null, { participant_id: r.participant_id, ...as });
   await resolveNotes(`rater-confirm:${id}`);
   return { success: true, decision: 'confirm' };
+}
+
+// الإدارة تؤكد مقيّم أي مشارك أو ترفضه من لوحتها (سلطة الإدارة الكاملة، قرار المالك 2026-11-30)، للمدير ذي الكتابة (A.writer)
+export async function adminRaterConfirm(a: { email: string }, b: Body) {
+  return confirmRater({ kind: 'admin', email: a.email }, b, async () => true);
 }
 
 // ── المقيّم: رابط بريد بلا حساب ──

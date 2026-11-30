@@ -141,6 +141,20 @@ export const SUBMISSION_STATUS = { draft: CHAPTER_STATUS_AR.draft, submitted: '�
 export const SUBMISSION_STATUS_ADMIN = { ...SUBMISSION_STATUS, draft: CHAPTER_STATUS_AR.draft, submitted: 'مقدَّم، للقراءة', returned: CHAPTER_STATUS_AR.returned, reviewed: CHAPTER_STATUS_AR.reviewed };
 // من يراجع نماذج المشارك: مستشاره الفعلي، وبلا مستشار فريق البرنامج (الإدارة). مصدر واحد للنص في الخادم والتطبيقين
 export const REVIEWER_AR = Object.freeze({ advisor: 'المستشار', team: 'فريق البرنامج' });
+// الفاعل الفعلي في قرار يخص المشارك (قرار المالك 2026-11-30): مصدر واحد لنص البريد والشاشة والسجل.
+// المشارك يرى الدور وحده بلا اسم الخبير، وما فعلته الإدارة يُقال له «فريق البرنامج». السجل والتصدير وشاشات الإدارة
+// تقول «الإدارة» صراحة («اعتمدته الإدارة»). kind: advisor | supervisor | admin، ويُشتق من نوع الفاعل في التدقيق (doerKind)
+export const DOER_KINDS = Object.freeze(['advisor', 'supervisor', 'admin']);
+export const DOER_AR = Object.freeze({ advisor: REVIEWER_AR.advisor, supervisor: 'المشرف العام', admin: REVIEWER_AR.team });
+export const DECIDER_AR = Object.freeze({ advisor: 'المستشار', supervisor: 'المشرف العام', admin: 'الإدارة' });
+export const doerKind = (v) => (DOER_KINDS.includes(v) ? v : 'advisor');
+/** الفاعل كما يقرؤه المشارك والراعي: الدور وحده، و«فريق البرنامج» للإدارة */
+export const doerAr = (kind) => DOER_AR[doerKind(kind)];
+/** من قرر في السجل والتصدير: «اعتمدته الإدارة»، «أعادها المستشار». obj ضمير المفعول (ه أو ها)، والفعل يؤنث للإدارة */
+export const decidedByAr = (kind, { returned = false, obj = 'ه' } = {}) => {
+  const k = doerKind(kind);
+  return `${returned ? 'أعاد' : 'اعتمد'}${k === 'admin' ? 'ت' : ''}${obj} ${DECIDER_AR[k]}`;
+};
 // مراجع الوثيقة في لوحة الإدارة (reviewer.state من الخادم): عمود «المراجع» وعرض «بلا مراجع»
 export const REVIEWER_STATE_AR = Object.freeze({ assigned: 'مستشار معيَّن', fallback: 'المشرف الافتراضي', none: 'بلا مراجع' });
 export const NO_REVIEWER_VIEW = 'no_reviewer';
@@ -373,6 +387,29 @@ export const EXPERT_STATUS = {
 export const EXPERT_REQUEST_STATUS = {
   open: 'يبحث عن خبير', offered: 'معروض على خبير', accepted: 'قبِله الخبير', unmatched: 'لا خبير مطابق', cancelled: 'أُلغي', completed: 'اكتمل',
 };
+// حالة طلب الاستشارة كما يراها المشارك: محايدة صادقة، لا تقول إن الطلب لم يصل أحدًا (قرار المالك 2026-11-30).
+// EXPERT_REQUEST_STATUS أعلاه للإدارة والخبراء وحدهم
+export const PARTICIPANT_REQUEST_STATUS = { ...EXPERT_REQUEST_STATUS, open: 'قيد الإسناد', unmatched: 'لدى فريق البرنامج' };
+export const PARTICIPANT_REQUEST_HINT = {
+  open: 'يتولى فريق البرنامج إسناده إلى خبير. يصلك بريد حين يقبله.',
+  offered: 'عُرض على خبير ليقبل. يصلك بريد حين يقبله.',
+  moved: 'انتقل طلبك إلى خبير آخر من فريق البرنامج ليقبله. يصلك بريد حين يقبله.',
+  accepted: 'يتواصل معك الخبير بمواعيد الجلسات. يغلق فريق البرنامج الطلب بعد أداء الخدمة، فتقيّم الخبير وتستطيع طلب هذا الدور من جديد.',
+  unmatched: 'يتولاه فريق البرنامج ليسنده إلى خبير. ولك أن تطلبه من جديد أو تختار نوع دعم آخر.',
+};
+// أسباب الإحالة إلى المشرف العام (orphan_reason، قيم مغلقة). للإدارة والمشرف العام وحدهما، ولا تُعرض للمشارك أبدًا
+export const ORPHAN_REASON = {
+  no_team: 'دفعة بلا فريق يخدم هذا الدور',
+  team_exhausted: 'اعتذر فريق الدفعة كله',
+  offer_expired: 'انقضت مهلة الخبير المختار',
+  no_judge: 'بلا محكّم',
+  org_cohort_no_judge: 'دفعة جهة قديمة بلا محكّم (محكّم الجهة يُنسخ على الدفعات الجديدة وحدها)',
+};
+// المشرف العام محكّمًا صريحًا أيضًا (قرار المالك 2026-11-30، م4): مسموح، وسطر إعلامي عند الحفظ بدل الرفض
+export const SUPERVISOR_ALSO_JUDGE_AR = 'هذا الخبير هو المشرف العام أيضًا: من تحكّمهم هذه الدفعة أو المجموعة يصلونه بصفته محكّمًا، ومن بلا محكّم يصلونه بصفته المشرف العام.';
+// شارة الإحالة في بوابة المشرف العام (م3) وسطر صفته في رأسها
+export const REFERRED_AR = { badge: 'محال إليك', filter: 'المحال إليّ', all: 'الكل' };
+export const PORTAL_ROLE_AR = { expert: 'تعمل هنا بصفتك خبيرًا، وما تعتمده يُنسب إليك.', supervisor: 'تعمل هنا بصفتك المشرف العام: يصلك من بلا محكّم، وما تعتمده يُنسب إليك.' };
 // نبرة شارتي حالة الخبير وطلب الإسناد (المرحلة 16): تُقرأ عبر StatusChip وحده، فلا تحدد الشاشة النبرة في سطرها
 export const EXPERT_STATUS_TONE = { applied: 'warn', invited: '', active: 'ok', paused: '', suspended: 'bad', rejected: '' };
 export const EXPERT_REQUEST_STATUS_TONE = { open: 'warn', offered: 'warn', accepted: 'ok', unmatched: 'bad', cancelled: '', completed: 'ok' };

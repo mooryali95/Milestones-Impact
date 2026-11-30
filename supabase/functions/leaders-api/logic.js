@@ -4,7 +4,7 @@
 // بلا اعتماد على قاعدة البيانات ولا على Deno، حتى يُختبر في vitest
 // (leaders-app/src/logic.test.js) ويُستورد كما هو في دالة الحافة.
 
-import { countAr, DIM_AR, LEVEL_AR, returnSuspended, TIER_AR } from './labels.js';
+import { countAr, DIM_AR, LEVEL_AR, PARTICIPANT_REQUEST_HINT, PARTICIPANT_REQUEST_STATUS, returnSuspended, TIER_AR } from './labels.js';
 import { latinDigits } from './digits.js';
 import { orgCurrentCohort } from './cohort-intake.js';
 import { MASTERY as LAB_MASTERY } from './lab.js';
@@ -2970,6 +2970,28 @@ export function teamFirst(ranked, teamIds) {
   const tagged = ranked.map((e) => ({ ...e, team: team.has(e.id) }));
   return [...tagged.filter((e) => e.team), ...tagged.filter((e) => !e.team)];
 }
+// ما يختار منه المشارك: خبراء فريق دفعته وحدهم بترتيبهم (م1 من تصور الأدوار). فارغ إن خلا الفريق، والمستدعي يحيل إلى المشرف العام
+export function teamScoped(ranked, teamIds) {
+  const team = new Set(teamIds || []);
+  return (ranked || []).filter((e) => team.has(e.id)).map((e) => ({ ...e, team: true }));
+}
+// المشرف العام يُحال إليه طلب فريق نفد أو خلا إن حمل الدور المطلوب وحده (journeyApproved يسبقه في fallbackExpert)
+export function fallbackServes(fb, role) {
+  return !!fb && Array.isArray(fb.roles) && fb.roles.includes(role);
+}
+// سبب إحالة طلب الاستشارة إلى المشرف العام: لم يُعرض على أحد قبله فالفريق خالٍ، وإلا فسبب آخر انتقال
+export function consultOrphanReason(triedCount, cause) {
+  if (!triedCount) return 'no_team';
+  return cause === 'offer_expired' ? 'offer_expired' : 'team_exhausted';
+}
+// حالة طلب الاستشارة وتلميحه كما يراهما المشارك (PARTICIPANT_REQUEST_*): محايدان، والانتقال داخل الفريق يُذكر بلا اسم
+export function participantRequestStatus(status) {
+  return PARTICIPANT_REQUEST_STATUS[status] || status;
+}
+export function participantRequestHint(status, triedCount = 0) {
+  if (status === 'offered' && triedCount > 0) return PARTICIPANT_REQUEST_HINT.moved;
+  return PARTICIPANT_REQUEST_HINT[status] || null;
+}
 // المستشار الفعلي للمشارك: الأخص يغلب. خبير مجموعته إن عُيّن وكان معتمدًا، وإلا مستشار دفعته الأساسي.
 // محاسب واحد لكل مشارك: من له خبير مجموعة لا يصل عمله مستشار الدفعة. القاعة تبقى لمستشار الدفعة لأنها للدفعة كلها.
 // المستوى الثالث (الميزة 2، الخيار ج، باعتماد المالك 2026-11-30): المشرف الافتراضي (app_settings.fallback_advisor) لمن لا
@@ -2989,6 +3011,13 @@ export function advisorSource(ids, approved, fallback = null) {
   if (ids?.cohort && ok.has(ids.cohort)) return { id: ids.cohort, via: 'cohort' };
   if (fallback && ok.has(fallback)) return { id: fallback, via: 'fallback' };
   return { id: null, via: null };
+}
+// سبب الإحالة إلى المشرف العام يُشتق من مستوى advisorSource لا من هوية الخبير: إن كان محكّمًا صريحًا للمشارك فليس محالًا إليه.
+// دفعة جهة بلا محكّم سببها مستقل (محكّم الجهة يُنسخ على الدفعات الجديدة وحدها). مفاتيح ORPHAN_REASON
+/** @param {string|null} via @param {{organization_id?: string|null}|null} cohort */
+export function referralReason(via, cohort) {
+  if (via !== 'fallback') return null;
+  return cohort?.organization_id ? 'org_cohort_no_judge' : 'no_judge';
 }
 // سطر الملخص اليومي للمشرف الافتراضي (قرار المالك: الملخص اليومي وحده، لا بريد لكل مشارك)
 /** @param {number} n المشاركون @param {number} m الدفعات */

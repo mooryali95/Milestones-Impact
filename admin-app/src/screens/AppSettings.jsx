@@ -119,7 +119,8 @@ function Group({ group, values, updated, canWrite, onSaved, show, q, options = {
     setBusy(false);
     if (!r.success) { setErrors(r.errors || { _: r.message }); toast(r.message); return; }
     setErrors({});
-    toast(r.fallback?.affected ? `حُفظت الإعدادات. المتأثرون: ${r.fallback.affected}` : 'حُفظت الإعدادات');
+    // سطر إعلامي من الخادم (info): المشرف العام محكّم صريح أيضًا، مسموح ويُقال
+    toast([r.fallback?.affected ? `حُفظت الإعدادات. المتأثرون: ${r.fallback.affected}` : 'حُفظت الإعدادات', r.info].filter(Boolean).join('. '));
     onSaved(r);
   };
   const fields = (

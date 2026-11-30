@@ -87,10 +87,10 @@ export default function ChooseExpert({ context = 'program', note: presetNote = '
             <p className="small muted">لديك طلب {busyRole.role_ar} قائم ({busyRole.status_ar}). {busyRole.hint || ''} اختر نوع دعم آخر في الأثناء إن احتجت.</p>
           ) : d.candidates.length ? (
             <>
-              <p className="small muted">أنسب 3 خبراء لطلبك ومستواك.</p>
+              <p className="small muted">أنسب الخبراء لطلبك ومستواك من فريق البرنامج.</p>
               {/* كيف نرشّح: التقييم داخل الترتيب ولا يُعرض نجومًا (MATCH_WEIGHTS في logic.js) */}
               <details className="small muted"><summary>كيف نرشّح؟</summary>
-                <p>نرتّب الخبراء بتخصصهم في الإطار ومستواك، ثم بوقتهم المتاح هذا الأسبوع، ثم بتقييم المشاركين لجلساتهم، ثم بخبرتهم في قطاعك وبخدمتهم لك من قبل، ونقدّم فريق دفعتك. لا نعرض تقييم الخبير لأنه أداة لجودة الترشيح لا سمعة عامة.</p>
+                <p>نرشّح من فريق دفعتك، ونرتّبهم بتخصصهم في الإطار ومستواك، ثم بوقتهم المتاح هذا الأسبوع، ثم بتقييم المشاركين لجلساتهم، ثم بخبرتهم في قطاعك وبخدمتهم لك من قبل. لا نعرض تقييم الخبير لأنه أداة لجودة الترشيح لا سمعة عامة.</p>
               </details>
               <div className="cx-grid">
                 {d.candidates.map((e, k) => (
@@ -116,7 +116,7 @@ export default function ChooseExpert({ context = 'program', note: presetNote = '
               {!form.note.trim() && <small className="muted">اكتب ما تحتاجه أولًا ليعرف الخبير كيف يستعد.</small>}
             </>
           ) : (
-            <p className="small muted">لا خبير متاح الآن لهذا النوع من الدعم. جرّب نوعًا آخر، أو راسل <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</p>
+            <p className="small muted">نرتّب لك من يخدم هذا الطلب. جرّب نوع دعم آخر في الأثناء، أو راسل فريق البرنامج على <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</p>
           )}
           {msg?.err && <div className="alert err small">{msg.err}</div>}
           <div className="row"><button className="btn ghost sm" onClick={() => { setOpen(false); setMsg(null); }}>إغلاق</button></div>

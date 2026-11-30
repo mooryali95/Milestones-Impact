@@ -15,7 +15,7 @@ import GoogleButton from '../GoogleButton.jsx';
 import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import { Notice, POPUP_BLOCKED, Skel, useNotice } from '../ui.jsx';
-import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, RETURN_COUNT_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
+import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, ORPHAN_REASON, PORTAL_ROLE_AR, REFERRED_AR, RETURN_COUNT_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import MessageCenter from './MessageCenter.jsx';
 import { assignmentScopeAr, codeDigits, MIN_RATINGS, cohortPeriodAr, readExpertInvite } from '../../../supabase/functions/leaders-api/logic.js';
 import { chapterNoteOnly, isGateModel, readAllConfirm, readCapAr, readingByModel, readingList } from '../../../supabase/functions/leaders-api/model-review.js';
@@ -30,6 +30,7 @@ import { SessionForm } from './ContactActions.jsx';
 import { CONTACT_AR } from '../../../supabase/functions/leaders-api/contact.js';
 import { parseXpRoute, replaceXpQuery, xpPath } from '../xp-route.js';
 import Advisor360 from './Advisor360.jsx';
+import SupervisorOverview from './SupervisorOverview.jsx';
 import ResidueFlag from '../ResidueFlag.jsx';
 import { xpActionAnchor } from './xp-anchors.js';
 import { flagsOf } from '../features.js';
@@ -277,13 +278,18 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
   const [by, setBy] = useState(() => (parseXpRoute(location.pathname, location.search).read === 'model' ? 'model' : 'participant'));
   // H10: مجموعة «قرأتها كلها» تبقى مكانها صفًّا «تم ✓» لحظة قبل التحديث، فلا تقفز القائمة تحت المؤشر
   const [readDone, setReadDone] = useState(null);
+  // بوابة المشرف العام (م3): «المحال إليّ» يقصر القائمة على من وصله بالمستوى الثالث، والسبب بجانب كل منتظر
+  const [onlyRef, setOnlyRef] = useState(false);
   const load = () => readWithRetry(() => xpCall('xp.reviews')).then(setD);
   useEffect(() => { if (!initial || rev) load(); }, [rev]);
   const changed = () => (onChanged ? onChanged() : load());
   if (canRetry(d)) return <SectionRetry title="للقراءة" res={d} onRetry={load} />;
   if (!d?.success || !d.advisor) return null;
-  const { groups, gates } = readingList(d.items);
-  const caps = d.capstones || [];
+  const refCount = new Set([...(d.items || []), ...(d.capstones || [])].filter((x) => x.referred).map((x) => x.participant_id)).size;
+  const keep = (x) => !onlyRef || !!x.referred || x.status !== 'submitted';
+  const { groups, gates } = readingList(d.items.filter(keep));
+  const caps = (d.capstones || []).filter(keep);
+  const refBadge = (x) => (x.referred ? <span className="chip warn" title={ORPHAN_REASON[x.referred] || undefined} data-testid="xp-referred">{REFERRED_AR.badge}{ORPHAN_REASON[x.referred] ? ` · ${ORPHAN_REASON[x.referred]}` : ''}</span> : null);
   const models = by === 'model' ? readingByModel(d.items) : [];
   // العدد من الخادم الدقيق بلا حساب الاختبار (pending_counted + capstones_counted، كبندي الصندوق) لا من المعروض، فالسقف لا يُنقصه صامتًا
   const shownRead = groups.reduce((n, g) => n + g.items.length, 0) + gates.length;
@@ -314,7 +320,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
     const nx = inModel ? nextOf(x) : null;
     return (
       <div key={x.id} className="xpp-torate">
-        <div className="row between"><span>{(gate || inModel) && <b>{x.participants?.full_name} · </b>}{!inModel && <b>{x.learning_models?.title_ar}</b>} <small className="muted">{fmt(x.submitted_at)}</small></span>
+        <div className="row between"><span>{(gate || inModel) && <b>{x.participants?.full_name} · </b>}{!inModel && <b>{x.learning_models?.title_ar}</b>} <small className="muted">{fmt(x.submitted_at)}</small> {refBadge(x)}</span>
           {open !== x.id && <button className="btn ghost sm" onClick={() => openItem(x)}>{gate ? 'اعتمد أو أعد' : 'اقرأ'}</button>}</div>
         {open === x.id && (
           <div className="stack" style={{ gap: 8 }}>
@@ -352,11 +358,14 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
       <h2 className="as-h3" id="xp-reviews">للقراءة <small className="muted">· <bdi>{waiting}</bdi></small></h2>
       <p className="small muted">أنت مستشار هؤلاء المشاركين. ما يسلّمونه يُحتسب لهم فورًا، ويصلك ملخصه مرة في اليوم؛ اقرأ واكتب ملاحظة أو اطلب تعديلًا. بطاقة المبادرة وحدها تنتظر اعتمادك وتصلك فور تسليمها.</p>
       <Notice note={note} onClose={() => say(null)} reveal />
+      {d.supervisor && refCount > 0 && <div className="seg-opts" role="radiogroup" aria-label={REFERRED_AR.filter} data-testid="xp-referred-filter">
+        {[[false, REFERRED_AR.all], [true, `${REFERRED_AR.filter} · ${refCount}`]].map(([k, l]) => <button key={String(k)} type="button" role="radio" aria-checked={onlyRef === k} className={onlyRef === k ? 'on' : ''} onClick={() => { setOnlyRef(k); setOpen(null); }}>{l}</button>)}
+      </div>}
       {!waiting && <p className="muted small">لا شيء ينتظر القراءة الآن.</p>}
       {/* وثيقة المبادرة المسلّمة بوابة (R2، القسم 11): تُقرأ وتُقبل بالمعيار أو تُعاد من هنا أو من ملف المشارك */}
       {caps.length > 0 && <div className="stack" style={{ gap: 6 }}><b className="small">وثائق مبادرات بانتظار مراجعتك</b>{caps.map((c) => (
         <div key={c.participant_id} className="xpp-torate">
-          <div className="row between"><span><b>{c.participants?.full_name}</b> · وثيقة المبادرة <small className="muted">{fmt(c.submitted_at)}{c.revisions ? ` · بعد تحسين ${c.revisions}` : ''}</small></span>
+          <div className="row between"><span><b>{c.participants?.full_name}</b> · وثيقة المبادرة <small className="muted">{fmt(c.submitted_at)}{c.revisions ? ` · بعد تحسين ${c.revisions}` : ''}</small> {refBadge(c)}</span>
             <span className="row"><button type="button" className="link small" onClick={async () => { const m = await openInitiative(c.participant_id); if (m) say(m, true); }}>اقرأ ↗</button>
               {open !== `cap:${c.participant_id}` && <button className="btn ghost sm" onClick={() => setOpen(`cap:${c.participant_id}`)}>اقبل أو أعد</button>}</span></div>
           {open === `cap:${c.participant_id}` && <CapstoneReviewForm pid={c.participant_id} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); say(m); changed(); }} />}
@@ -900,6 +909,8 @@ function Dashboard({ onOut }) {
           <p className="eyebrow">بوابة الخبراء</p>
           <h1>أهلًا {e.full_name}</h1>
           <p className="muted">{[e.title, roles.join('، ')].filter(Boolean).join(' · ')}</p>
+          {/* سطر الصفة (م3): بأي صفة يعمل هنا، وأن ما يعتمده يُنسب إليه */}
+          <p className="small" data-testid="xp-role-line">{pre.reviews?.supervisor ? PORTAL_ROLE_AR.supervisor : PORTAL_ROLE_AR.expert}</p>
         </div>
         <div className="row xpp-head-acts">
           {/* الشهادة تُصدر بعد أول جلسة منعقدة: بلا ساعات تكون وثيقة فارغة (البند 6.6) */}
@@ -962,6 +973,8 @@ function Dashboard({ onOut }) {
 
       {/* العمل المعلّق قبل القائمة: ما ينتظر تقييم الخبير وتأكيده أول ما يراه، لا بعد خمسين مشاركًا */}
       <SusCard call={xpCall} stateAction="xp.sus-state" submitAction="xp.sus-submit" initial={pre.sus} />
+      {/* «نظرة المشرف» (قرار المالك 2026-11-30): المشرف العام يرى الكل، والخبير نطاقه وحده */}
+      <SupervisorOverview supervisor={!!pre.reviews?.supervisor} say={say} />
       <AdvisorReviews initial={pre.reviews} rev={rev} onChanged={refresh} />
       <PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} />
 

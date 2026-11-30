@@ -45,7 +45,7 @@ describe('الخادم والأدوات', () => {
   it('الخادم يحصر تقدير النموذج في 1..4 ويسجل إصدار السلّم', () => {
     const a = read('supabase/functions/leaders-api/admin.ts');
     expect(a).toMatch(/Math\.max\(1, Math\.min\(RUBRIC_SCALE\.levels\.length, Math\.round\(Number\(b\.rating\)\)\)\)/);
-    expect(a).toMatch(/'submission\.review', 'model_submissions', s\.id, null, \{ status, rating, bonus, scale: RUBRIC_SCALE\.version \}/);
+    expect(a).toMatch(/'submission\.review', 'model_submissions', s\.id, null, \{ status, rating, bonus, scale: RUBRIC_SCALE\.version, as: doerKind\(as\) \}/);
   });
   it('أداة اللوحة وبوابة المستشار تقرآن السلّم بلا نجوم', () => {
     const h = read('admin-app/src/screens/Handbook.jsx');
