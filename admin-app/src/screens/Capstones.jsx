@@ -23,6 +23,8 @@ import { HEALTH_CHIP, TrackingPanel } from './Outcomes.jsx';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
 import { changedSinceRead, chapterState, checksOn, closingLine, closingTitle, hasOpenNote, STATE_AR, unitsFor } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
+import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
+import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
@@ -332,6 +334,86 @@ function Sponsor({ d, canWrite, onSaved }) {
   );
 }
 
+// ما تغيّر منذ النسخة السابقة حين تعود الوثيقة (تصور تعديل الوثيقة، المرحلة 2): فصلًا بفصل، يحسبه الخادم عند العرض
+export function VersionChanges({ changes }) {
+  if (!changes) return null;
+  return (
+    <section className="la-card" aria-label="ما تغيّر منذ النسخة السابقة">
+      <h3>ما تغيّر منذ النسخة السابقة</h3>
+      <p className="la-muted">بين {date(changes.from.at)} و{date(changes.to.at)}</p>
+      {!changes.chapters.length ? <p className="la-muted">لم يتغيّر شيء في الإجابات.</p> : changes.chapters.map((ch) => (
+        <details key={ch.key}>
+          <summary><b>{ch.title}</b> <span className="la-chip">{CHANGE_STATE_AR[ch.state]}</span></summary>
+          <table className="la-table"><thead><tr><th>الحقل</th><th>قبل</th><th>بعد</th></tr></thead><tbody>
+            {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.before)}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.after)}</td></tr>)}
+          </tbody></table>
+        </details>
+      ))}
+    </section>
+  );
+}
+
+// طلب تحديث الجوهر بعد الاعتماد (تصور تعديل الوثيقة، المرحلة 4): سببه، والفرق بين المعتمد والمقترح فصلًا بفصل، والقرار.
+// الإدارة تملك القرار في كل حال بسبب إلزامي يُنسب إليها. الدرجة لا تتغير بالقبول، والشهادة لا تُعاد تلقائيًا
+function CoreUpdate({ d, canWrite, onSaved }) {
+  const { toast } = useUI();
+  const u = d.core_update;
+  const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState('');
+  if (!u) return null;
+  const act = async (decision) => {
+    setBusy(decision);
+    const r = await L('admin.capstone-update', { participant_id: d.participant_id, decision, reason, note });
+    setBusy('');
+    if (!r.success) return toast(r.message);
+    toast(decision === 'accept' ? 'اعتُمد التحديث ببصمة جديدة.' : 'بقيت المعتمدة كما هي، وعادت فصول المشارك إلى نصها المعتمد.');
+    onSaved(r);
+  };
+  return (
+    <section className="la-card" aria-label="طلب تحديث الوثيقة المعتمدة" data-testid="core-update-admin">
+      <h3>طلب تحديث الوثيقة المعتمدة</h3>
+      <p>{u.reason} <span className="la-muted">· {date(u.at)}</span></p>
+      {!u.sent && <p className="la-muted" data-testid="core-update-editing">لم يرسله المشارك للمراجعة بعد، وما زال يعدّل.</p>}
+      <p className="la-muted">المعتمدة تبقى المنشورة حتى القرار. القبول يصدر بصمة جديدة وتبقى القديمة قابلة للتحقق نسخةً سابقة، ولا يغيّر الدرجة ولا الشهادة.</p>
+      {!u.chapters.length ? <p className="la-muted">لم يتغيّر شيء في الإجابات بعد.</p> : u.chapters.map((ch) => (
+        <details key={ch.key}>
+          <summary><b>{ch.title}</b> <span className="la-chip">{CHANGE_STATE_AR[ch.state]}</span></summary>
+          <table className="la-table"><thead><tr><th>الحقل</th><th>المعتمد</th><th>المقترح</th></tr></thead><tbody>
+            {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.before)}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.after)}</td></tr>)}
+          </tbody></table>
+        </details>
+      ))}
+      {canWrite && (<>
+        <label>ملاحظة للمشارك (اختيارية)<textarea className="la-input" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+        <label>سبب القرار (إلزامي)<input className="la-input" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+        <div className="la-row">
+          <button className="btn-sm primary" disabled={!!busy || reason.trim().length < 10} onClick={() => act('accept')}>{busy === 'accept' ? 'لحظة…' : 'اعتمد التحديث'}</button>
+          <button className="btn-sm ghost" disabled={!!busy || reason.trim().length < 10} onClick={() => act('keep')}>{busy === 'keep' ? 'لحظة…' : 'أبقِ المعتمدة'}</button>
+        </div>
+      </>)}
+    </section>
+  );
+}
+
+// ملاحق ما بعد الاعتماد (تصور تعديل الوثيقة، المرحلة 3): خط زمني مؤرخ، الأحدث أولًا، لا يمس الدرجة ولا البصمة
+export function AnnexTimeline({ annexes }) {
+  if (!annexes) return null;
+  return (
+    <section className="la-card" aria-label={ANNEX_AR.timeline} data-testid="annex-timeline">
+      <h3>{ANNEX_AR.timeline}</h3>
+      <p className="la-muted">{ANNEX_AR.timelineNote}</p>
+      {!annexes.items?.length ? <p className="la-muted">{ANNEX_AR.empty}</p> : (
+        <ol>{annexes.items.map((x) => (
+          <li key={x.id}><b>{date(x.at)}</b> <span className="la-chip">{ANNEX_KIND_AR[x.kind]}</span> {x.title}
+            {x.evidence ? <span className="la-muted"> · أدلة {x.evidence}</span> : null}
+            {x.narrative && <p className="la-muted" style={{ whiteSpace: 'pre-wrap' }}>{x.narrative}</p>}</li>
+        ))}</ol>
+      )}
+    </section>
+  );
+}
+
 function Detail({ id, canWrite, onBack, onPerson }) {
   const { toast } = useUI();
   const [d, setD] = useState(null);
@@ -405,9 +487,12 @@ function Detail({ id, canWrite, onBack, onPerson }) {
         </section>
       </div>
 
+      {c.status === 'submitted' && <VersionChanges changes={d.changes} />}
       {c.status === 'submitted' && <Review d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} onFailed={load} />}
       {c.status === 'approved' && d.qr_state && <QrDecision id={id} q={d.qr_state} canWrite={canWrite} onSaved={load} />}
       {c.status === 'approved' && <TrackingPanel t={d.doc.tracking} />}
+      {c.status === 'approved' && <CoreUpdate d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
+      {c.status === 'approved' && <AnnexTimeline annexes={d.annexes} />}
       {c.status === 'accepted' && <Sponsor d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
     </div>
   );

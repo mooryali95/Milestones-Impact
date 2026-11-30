@@ -90,8 +90,9 @@ describe('الخبير يقرأ الوثيقة من بوابته، في نطاق
   const file = read('supabase/functions/leaders-api/file.ts');
   const fn = file.slice(file.indexOf('export async function capstoneDoc'), file.indexOf('// ── إجابات القياس من البوابة'));
   it('في نطاقه وحده، والمسند بمفتاح asg_models، وكل اطلاع يُسجَّل', () => {
-    expect(fn).toContain("if (!scope.advisor.has(pid) && !scope.assigned.has(pid)) throw new Fail('هذا المشارك ليس من مشاركيك', 403);");
-    expect(fn).toContain("if (!scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');");
+    // المراجع الفعلي (advisorOf) يقرؤها ولو خارج نطاق دفعته، والمشرف العام بالاحتياط منه
+    expect(fn).toContain("if (!reviewer && !scope.advisor.has(pid) && !scope.assigned.has(pid)) throw new Fail('هذا المشارك ليس من مشاركيك', 403);");
+    expect(fn).toContain("if (!reviewer && !scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');");
     expect(fn).toContain("await audit('system', e.email, 'expert.capstone-view', 'participants', pid, null, {});");
     expect(read('supabase/functions/leaders-api/index.ts')).toContain("'xp.capstone-doc': (e, b) => FL.capstoneDoc(e, b),");
   });

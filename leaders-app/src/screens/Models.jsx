@@ -18,7 +18,7 @@ import { DIMENSIONS, levelOf } from '../labels.js';
 import { Annotated } from '../Term.jsx';
 import { DEP_AR, DEP_TYPES, depAr, formatDeps, parseDeps } from '../../../supabase/functions/leaders-api/schedule.js';
 import logoDark from '../milestone-impact.svg';
-import { CHAPTER_STATUS_AR, doerAr, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { CHAPTER_STATUS_AR, chapterLockedAr, doerAr, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { isGateModel } from '../../../supabase/functions/leaders-api/model-review.js';
 import { preSubmitHints } from '../presubmit.js';
 import { errorItems, isDestructive, saveStateOf, UNDO_MS } from '../form-ux.js';
@@ -532,8 +532,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           <small className="muted">لا تقفل الفصل: عدّل ما تراه، وتُغلق الملاحظة حين تعدّل بعدها.</small>
         </div>
       )}
-      {d.capstone && capLocked && <p className="alert info small">هذا فصل في وثيقة مبادرتك، والوثيقة عند المراجعة أو معتمدة فلا يُعدَّل الآن.</p>}
-      {d.capstone && !capLocked && !chapter && <p className="alert info small">هذا فصل في وثيقة مبادرتك. ما تكتبه هنا يظهر في الوثيقة كما هو.</p>}
+      {d.capstone && capLocked && <p className="alert info small">{chapterLockedAr(d.capstone.status)}</p>}
+      {d.capstone && !capLocked && !chapter && !d.capstone.updating && <p className="alert info small">هذا فصل في وثيقة مبادرتك. ما تكتبه هنا يظهر في الوثيقة كما هو.</p>}
       {!living && (
         <ol className="mstepper">
           {STEPS.map((t, i) => <li key={t} className={i < step ? 'past' : i === step ? 'now' : ''}><span>{i < step ? '✓' : i + 1}</span>{t}</li>)}

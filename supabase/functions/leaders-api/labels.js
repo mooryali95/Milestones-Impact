@@ -714,6 +714,19 @@ export const revisionRoundAr = (/** @type {number} */ n) => (n === 1 ? 'لك ج�
   : n === 2 ? 'لك جولتا تحسين بعد ملاحظات المستشار.' : `لك ${n} جولات تحسين بعد ملاحظات المستشار.`);
 // وحين استُهلكت الجولات كلها: يقوله تأكيد التقديم بدل الجولة (Capstone.jsx submit)
 export const REVISIONS_SPENT_AR = 'استهلكت جولات التحسين، فيقرر المستشار بعد هذا التقديم بحسب درجتها.';
+// الشاشة المقفلة بعد التقديم (تصور تعديل الوثيقة، المرحلة 1): سطر محايد بلا أرقام نسخ ولا ذكر لغياب مستشار
+export const CAPSTONE_UNDER_REVIEW_AR = 'وثيقتك عند مستشارك الآن، وستصلك ملاحظاته.';
+export const CAPSTONE_APPROVED_LOCK_AR = 'اعتُمدت وثيقتك، فيبقى هذا الفصل كما اعتُمد.';
+// سطر الفصل المقفل في صفحة الفصل (Models.jsx) بحسب حالة الوثيقة
+export const chapterLockedAr = (/** @type {string} */ status) => (status === 'approved' ? CAPSTONE_APPROVED_LOCK_AR : CAPSTONE_UNDER_REVIEW_AR);
+// سحب التقديم قبل بدء المراجعة (canWithdraw في capstone.js): لا يُحسب من جولات التحسين
+export const CAPSTONE_WITHDRAW_AR = Object.freeze({
+  button: 'سحب للتعديل',
+  hint: 'لم تبدأ مراجعتها بعد، فلك أن تسحبها وتعدّل ثم تقدّمها من جديد، ولا يُحسب ذلك من جولات التحسين.',
+  confirm: 'تعود الوثيقة إليك مسودة لتعدّلها ثم تقدّمها من جديد، ولا يُحسب ذلك من جولات التحسين. متابعة؟',
+  done: 'سُحبت الوثيقة، فعدّل ما تريد ثم قدّمها من جديد.',
+  closed: 'بدأت مراجعة وثيقتك، فلا تُسحب الآن، وستصلك الملاحظات.',
+});
 
 // ملحق المراجع (المرحلة 24): شرح موقع الفصل من مستواه في أسطورة الملحق، وعناوينه. عناوين المواقع نفسها في CHAPTER_STANDING_AR (capstone.js)
 export const CHAPTER_STANDING_NOTE_AR = Object.freeze({

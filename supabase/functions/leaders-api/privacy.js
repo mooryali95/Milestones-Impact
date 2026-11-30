@@ -63,6 +63,9 @@ export const EXPORT_SKIPPED = {
   erasure_requests: 'تُعرض حالته في me.privacy',
   feedback_cycles: 'يُصدَّر بأعمدة EXPORT_FEEDBACK_COLUMNS وحدها في privacy.ts لا بالتصدير العام',
   participant_observations: 'يُصدَّر منه المرئي للمشارك وحده في privacy.ts (الملاحظات الداخلية للإدارة لا تخرج)',
+  // نسخ وثيقة المبادرة (20261130600000): محتواها إجاباته نفسها، وهي تخرج في model_submissions وcapstones، فلا تُكرَّر.
+  // للمستشار المسند والإدارة وحدهما، وتُحذف مع المشارك بمفتاحها الأجنبي، وكذلك قائمة النقل backup_20261130_capstone_versions
+  capstone_versions: 'نسخ داخلية للمراجعة من إجاباته نفسها، وهي تُصدَّر في model_submissions وcapstones',
   workshop_scan_receipts: 'إيصال مسح مؤقت (ربع ساعة) أثره الحضور نفسه، وهو يُصدَّر في workshop_attendance، ويُحذف بعد انتهائه بيوم',
 };
 

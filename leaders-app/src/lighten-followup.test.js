@@ -71,7 +71,7 @@ describe('4. سطر جولة التحسين قبل التقديم', () => {
     expect(revisionRoundAr(1)).toBe('لك جولة تحسين واحدة بعد ملاحظات المستشار.');
     expect(revisionRoundAr(2)).toBe('لك جولتا تحسين بعد ملاحظات المستشار.');
     const ui = read('leaders-app/src/screens/Capstone.jsx');
-    expect(ui).toContain('MAX_REVISIONS - (c.revisions || 0)');
+    expect(ui).toContain('(c.max_revisions ?? MAX_REVISIONS) - (c.revisions || 0)');
     expect(ui).toMatch(/window\.confirm\(`[^`]*revisionRoundAr\(left\)/);
     expect(MAX_REVISIONS).toBe(1);
   });

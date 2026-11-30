@@ -17,6 +17,8 @@ import { listed } from './counting.ts';
 import { firstName } from './hall.js';
 import { REVIEWER_AR } from './labels.js';
 import { digestGroups, MODEL_DIGEST_HOUR, MODEL_DIGEST_SUBJECT } from './model-review.js';
+import { CLOSING_CHAPTERS } from './capstone.js';
+import { withoutAnnexes } from './capstone-annexes.js';
 
 export const MODEL_DIGEST_ACTION = 'system.model-digest';
 const READ_LIMIT = 2000;
@@ -54,7 +56,14 @@ export async function modelDigest(now = Date.now()): Promise<ModelDigestResult> 
     .select('id, participant_id, status, submitted_at, updated_at, reviewed_at, digested_at, participants!inner(id, full_name, organization_id, is_demo), learning_models(key, title_ar)')
     .in('status', ['submitted', 'reviewed']), 'participants').order('updated_at', { ascending: false }).limit(READ_LIMIT);
   if (error) return { due: true, error: `submissions: ${error.message || error}` };
-  const rows = (data || []) as any[];
+  let rows = (data || []) as any[];
+  // الفصل الختامي بعد اعتماد الوثيقة ملحق مؤرخ لا يُشعَر به المستشار (تصور تعديل الوثيقة، المرحلة 3): يراه في خط الملاحق.
+  // تعذّر قراءة الاعتماد يُبقي السلوك السابق (يدخل الملخص) بدل إسقاط تسليم
+  const closingIds = [...new Set(rows.filter((r) => CLOSING_CHAPTERS.includes(r.learning_models?.key)).map((r) => r.participant_id))];
+  if (closingIds.length) {
+    const caps = await db.from('capstones').select('participant_id, approved_at').eq('status', 'approved').in('participant_id', closingIds);
+    if (!caps.error) rows = withoutAnnexes(rows, Object.fromEntries(((caps.data || []) as any[]).map((c) => [c.participant_id, c.approved_at])));
+  }
   // مراجع كل مشارك مرة: تعذّر معرفته يترك تسليماته للغد بدل أن تذهب لغير مراجعها
   // بقراءات معدودة للجميع (advisorsOf) بدل قراءات لكل مشارك؛ من غاب عن الخريطة تعذّر تحديده
   const people = new Map<string, any>();
