@@ -75,6 +75,8 @@ describe('GuideChat', () => {
     expect(seen).toEqual([bookTarget(REF)]);
     act(() => btn(h, 'نعم').click());
     expect(h.querySelector('[data-guide-helped]').textContent).toBe('سرّنا ذلك.');
+    // طريق الاستشارة يبقى بعد الجواب
+    expect(btn(h, 'لم تقنعني، أريد التأكد')).toBeDefined();
   });
   it('«لا، أريد تطبيقًا على حالتي» والنموذج مفعّل: السؤال نفسه متجاوزًا البنك، بلا تكرار السؤال', async () => {
     replies = [card(true), modelReply];
@@ -85,6 +87,7 @@ describe('GuideChat', () => {
     expect(calls.filter(([a]) => a === 'guide.ask').at(-1)[1]).toMatchObject({ text: 'ما الفرق بين المعلم والبوابة؟', skip_bank: true });
     expect(h.querySelectorAll('.gd-msg.user').length).toBe(1);
     expect(h.querySelectorAll('.gd-msg.assistant').length).toBe(2);
+    expect(btn(h, 'لم تقنعني، أريد التأكد')).toBeDefined();
   });
   it('«لا، أريد تطبيقًا على حالتي» والنموذج مطفأ: الاستشارة بالسؤال، بلا طلب للنموذج', async () => {
     replies = [card(false)];

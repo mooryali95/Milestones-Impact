@@ -511,7 +511,7 @@ export async function guideWeekVerdicts(since: string) {
 // (unansweredGroups)، بلا معرّف ولا وقت ولا باب. التوفير عدد الإجابات المحلية في متوسط cost_micros الفعلي (localSavings)
 export async function guideUnanswered(days = 30) {
   const since = new Date(GD.now() - days * 864e5).toISOString();
-  let { data, error }: { data: any; error: any } = await db.from('guidance_messages').select('participant_id, role, body, verdict, source, cost_micros')
+  let { data, error }: { data: any; error: any } = await db.from('guidance_messages').select('participant_id, role, body, verdict, source, cost_micros, hidden_at')
     .gte('created_at', since).order('participant_id').order('created_at').order('id').limit(20000);
   if (error && missingColumn(error)) {
     ({ data, error } = await db.from('guidance_messages').select('participant_id, role, body, verdict, cost_micros')
@@ -519,5 +519,6 @@ export async function guideUnanswered(days = 30) {
   }
   if (error) { if (missing(error)) return { days, min: UNANSWERED_MIN, groups: [], savings: localSavings([]) }; throw error; }
   const rows = (data || []) as any[];
-  return { days, min: UNANSWERED_MIN, groups: unansweredGroups(rows).slice(0, 100), savings: localSavings(rows) };
+  // ما حذفه صاحبه من محادثته لا يدخل التجميع (حد الخصوصية الأدنى)، ويبقى في عداد التوفير لأنه عدد بلا نص
+  return { days, min: UNANSWERED_MIN, groups: unansweredGroups(rows.filter((r) => !r.hidden_at)).slice(0, 100), savings: localSavings(rows) };
 }

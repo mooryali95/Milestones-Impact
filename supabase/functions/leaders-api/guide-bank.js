@@ -223,7 +223,7 @@ export const UNANSWERED_MIN = 3;
 /** مفتاح التجميع: كلمات السؤال المميزة مرتبة، فلا يفرّق ترتيب الكلمات ولا الهمزات ولا كلمات الربط بين سؤالين */
 export const questionKey = (text) => cardTokens(text).sort().join(' ');
 /**
- * rows: صفوف المحادثة مرتبة بالمشارك ثم الوقت (participant_id, role, body, verdict). السؤال بلا إجابة صف المشارك الذي تلاه رد
+ * rows: صفوف المحادثة (المحذوفة بطلب صاحبها مستبعدة قبلها) مرتبة بالمشارك ثم الوقت (participant_id, role, body, verdict). السؤال بلا إجابة صف المشارك الذي تلاه رد
  * «لا يتأكد» (نزول لائق أو نموذج). يُجمَّع بالمفتاح ويُعدّ المشاركون المختلفون لا مرات السؤال، فلا يظهر إلا ما سأله
  * min مشاركين فأكثر. الناتج نص مطبّع (الأكثر تكرارًا في المجموعة) وعدد، بلا معرّف ولا وقت ولا باب يدل على أحد.
  */
@@ -237,11 +237,17 @@ export function unansweredGroups(rows = [], min = UNANSWERED_MIN) {
     const g = groups.get(key) || { people: new Set(), forms: new Map() };
     g.people.add(q.participant_id);
     const form = clean(q.body);
-    g.forms.set(form, (g.forms.get(form) || 0) + 1);
+    if (!g.forms.has(form)) g.forms.set(form, new Set());
+    g.forms.get(form).add(q.participant_id);
     groups.set(key, g);
   }
-  return [...groups.values()].filter((g) => g.people.size >= min)
-    .map((g) => ({ text: [...g.forms.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0], count: g.people.size }))
+  // الصياغة المعروضة لا تأتي من شخص واحد: الأكثر شيوعًا بين المشاركين المختلفين إن قالها اثنان فأكثر، وإلا الصيغة المطبّعة
+  const wording = (key, g) => {
+    const [form, who] = [...g.forms.entries()].sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0]))[0];
+    return who.size >= 2 ? form : key;
+  };
+  return [...groups.entries()].filter(([, g]) => g.people.size >= min)
+    .map(([key, g]) => ({ text: wording(key, g), count: g.people.size }))
     .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text));
 }
 /** التوفير: كل جواب محلي يغني عن استدعاء النموذج والتحقق، فيُقدَّر بعدد الإجابات المحلية في متوسط كلفة رد النموذج الفعلية */

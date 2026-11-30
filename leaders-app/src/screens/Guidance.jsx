@@ -113,7 +113,8 @@ export function GuideChat({ context = 'program', chapterId = null, onConfirm, in
                 </div>
               )}
               {replyKind(m) === 'plain' && m.role === 'assistant' && m.sources?.length > 0 && <small className="muted">المصدر: {m.sources.map((t) => `«${t}»`).join('، ')}</small>}
-              {replyKind(m) === 'plain' && m.role === 'assistant' && m.verdict !== 'refused' && (
+              {/* طريق الاستشارة باقٍ على جواب البطاقة بعد «هل أجاب هذا؟» (نعم أو بعد رد النموذج)، فلا ينغلق باب الخبير */}
+              {((replyKind(m) === 'plain' && m.role === 'assistant' && m.verdict !== 'refused') || (replyKind(m) === 'card' && helped[m.id])) && (
                 <button type="button" className="link small" onClick={() => consult(m, i)}>لم تقنعني، أريد التأكد</button>
               )}
             </li>

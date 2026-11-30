@@ -425,7 +425,7 @@ Deno.test('المرحلة 5: «أسئلة بلا إجابة» لا تُخرج م
   const src = await Deno.readTextFile(new URL('./guide.ts', import.meta.url));
   const from = src.indexOf('export async function guideUnanswered');
   const fn = src.slice(from);
-  assert(/groups: unansweredGroups\(rows\)/.test(fn) && !/rows[,\s}]*\}\s*;?\s*$/.test(fn.split('return').pop() || ''), 'لا يُعاد الصف الخام');
+  assert(/groups: unansweredGroups\(rows\.filter\(\(r\) => !r\.hidden_at\)\)/.test(fn) && !/rows[,\s}]*\}\s*;?\s*$/.test(fn.split('return').pop() || ''), 'لا يُعاد الصف الخام');
   assert(!/participant_id:/.test(fn), 'لا معرّف في الناتج');
 });
 
@@ -441,5 +441,37 @@ Deno.test('المرحلة 5: guideUnanswered يجمّع بلا هوية ويحس
     assertEquals(r.groups, [{ text: 'متي الحفل الختامي', count: 3 }]);
     assertEquals(r.savings.saved_micros, 5000);
     assert(!JSON.stringify(r).includes('p1'));
+  } finally { x.restore?.(); }
+});
+
+Deno.test('المرحلة 5: المشاركون المختلفون لا المرات، والصياغة لا تأتي من شخص واحد، والمحذوف لا يُحسب', async () => {
+  const B = await import('./guide-bank.js');
+  const pair = (pid: string, body: string) => [{ participant_id: pid, role: 'user', body }, { participant_id: pid, role: 'assistant', verdict: 'unsure' }];
+  // مشارك واحد يكرر خمس مرات ومعه واحد آخر: لا يظهر
+  const few = [...Array(5)].flatMap(() => pair('a', 'متى الحفل الختامي؟')).concat(pair('b', 'متى الحفل الختامي؟'));
+  assertEquals(B.unansweredGroups(few), []);
+  // ثلاثة مختلفون بصياغات مختلفة كل واحدة من شخص: تُعرض الصيغة المطبّعة لا صياغة أحدهم
+  const solo = [...pair('a', 'متى الحفل الختامي؟'), ...pair('b', 'الحفل الختامي متى؟'), ...pair('c', 'الختامي الحفل متى')];
+  const g = B.unansweredGroups(solo);
+  assertEquals(g.length, 1);
+  assertEquals(g[0].count, 3);
+  assertEquals(g[0].text, B.questionKey('متى الحفل الختامي'));
+  // صياغة قالها اثنان مختلفان تُعرض
+  const two = [...pair('a', 'متى الحفل الختامي؟'), ...pair('b', 'متى الحفل الختامي'), ...pair('c', 'الحفل الختامي متى؟')];
+  assertEquals(B.unansweredGroups(two)[0].text, 'متي الحفل الختامي');
+  // صياغة كررها شخص واحد مرارًا لا تُعد شائعة
+  const rep = [...pair('a', 'الحفل الختامي متى؟'), ...pair('a', 'الحفل الختامي متى؟'), ...pair('b', 'متى الحفل الختامي'), ...pair('c', 'الختامي الحفل متى')];
+  assertEquals(B.unansweredGroups(rep)[0].text, B.questionKey('متى الحفل الختامي'));
+  // لا معرّف في الناتج
+  assert(!JSON.stringify(B.unansweredGroups(two)).match(/"a"|"b"|"c"|participant/));
+
+  const at = new Date().toISOString();
+  let id = 1;
+  const rows: any[] = [];
+  for (const pid of ['p1', 'p2', 'p3']) rows.push({ id: id++, participant_id: pid, role: 'user', body: 'متى الحفل الختامي؟', created_at: at, hidden_at: pid === 'p3' ? at : null }, { id: id++, participant_id: pid, role: 'assistant', body: 'x', verdict: 'unsure', source: 'fallback', created_at: at, hidden_at: pid === 'p3' ? at : null });
+  const x = setup({ guidance_messages: rows });
+  try {
+    const r: any = await G.guideUnanswered(30);
+    assertEquals(r.groups, [], 'محادثة محذوفة لا تكمل النصاب');
   } finally { x.restore?.(); }
 });
