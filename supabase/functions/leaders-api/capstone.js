@@ -1063,3 +1063,54 @@ export function fieldKeyChange({ before, after, modelKey, models, answered, drop
   if (lost.length) return { code: 'field_answered', message: `لهذه الحقول إجابات مشاركين، وحذفها يخفيها من وثائقهم: ${lost.join('، ')}. أكّد الحذف صراحة` };
   return null;
 }
+
+// ── لوحة القرار في صفحة المبادرة عند الإدارة (تدقيق نقاط القرار 2026-11-30) ──
+// حالة واحدة يحسبها الخادم من حالة الوثيقة وبطاقتها وطلب تحديث الجوهر ومن قرر، فتقرأ الواجهة المرحلة ومن ينتظر منه الفعل
+// ومنذ متى وما المتاح، ولا تعيد حساب قاعدة. القرارات نفسها تبقى في مواضعها (capstone.ts adminReview، admin.ts cardAction)
+export const DECISION_WAITING_AR = Object.freeze({ participant: 'المشارك', reviewer: 'المراجع', sponsor: 'الراعي', admin: 'الإدارة', none: 'لا أحد' });
+export const DECISION_STAGE_AR = Object.freeze({
+  draft: 'الوثيقة قيد البناء ولم تُرسل للمراجعة، فلا قبول ولا إعادة للوثيقة قبل أن يرسلها المشارك.',
+  submitted: 'أرسل المشارك الوثيقة، وهي بانتظار القرار: قبول بالمعيار أو إعادة للتحسين.',
+  returned: 'أُعيدت الوثيقة للتحسين، والفعل الآن عند المشارك حتى يعيد إرسالها.',
+  accepted: 'قُبلت الوثيقة، وهي بانتظار تأييد الراعي أو اعتمادها دون تأييد بسبب مكتوب.',
+  approved: 'اعتُمدت الوثيقة نهائيًا، ولا تراجع عن الاعتماد.',
+});
+// ما لا يُتاح ولماذا، سطر ثابت يقرؤه الأدمن بدل غياب الزر
+export const DECISION_NOTES_AR = Object.freeze({
+  living: 'فصول الوثيقة لا تُقبل ولا تُعاد منفردة (الوثيقة الحية): ملاحظتك على الفصل المسلَّم لا تقفله، والإعادة للوثيقة كاملة بعد إرسالها.',
+  unsent_chapter: 'الفصل الذي لم يسلّمه المشارك بعد لا تُكتب عليه ملاحظة حتى يسلّمه.',
+  no_withdraw: 'الوثيقة المرسلة لا ترجعها الإدارة إلى مسودة؛ يسحبها المشارك قبل بدء المراجعة إن شاء.',
+  final: 'لا تراجع عن القبول ولا عن الاعتماد بعد تنفيذهما.',
+  score: 'التقييم الختامي يُحسب بمعادلة البرنامج ويُجمَّد عند الرفع، وليس قرارًا يدويًا.',
+});
+const PENDING_CARD = 'submitted';
+/**
+ * @param {{ capstone?: any, card?: any, capDecider?: string|null, cardDecider?: string|null, coreUpdate?: any, cardOpen?: boolean }} x
+ */
+export function decisionState({ capstone = null, card = null, capDecider = null, cardDecider = null, coreUpdate = null, cardOpen = false } = {}) {
+  const c = capstone || { status: 'draft' };
+  const stage = ['draft', 'submitted', 'returned', 'accepted', 'approved'].includes(c.status) ? c.status : 'draft';
+  const cardPending = card?.status === PENDING_CARD;
+  const waiting = stage === 'draft' ? (cardPending ? 'reviewer' : 'participant')
+    : stage === 'submitted' ? 'reviewer'
+    : stage === 'returned' ? 'participant'
+    : stage === 'accepted' ? 'sponsor'
+    : coreUpdate?.sent ? 'reviewer' : 'none';
+  const since = stage === 'draft' ? (cardPending ? card.submitted_at : c.updated_at || card?.updated_at || null)
+    : stage === 'submitted' ? c.submitted_at
+    : stage === 'returned' ? c.reviewed_at
+    : stage === 'accepted' ? c.sponsor_invited_at || c.reviewed_at
+    : c.approved_at;
+  return {
+    stage, waiting_on: waiting, since: since || null, line: DECISION_STAGE_AR[stage],
+    final: stage === 'approved',
+    decided_by: ['returned', 'accepted', 'approved'].includes(stage) && c.reviewed_at ? capDecider || 'advisor' : null,
+    decided_at: ['returned', 'accepted', 'approved'].includes(stage) ? c.reviewed_at || null : null,
+    card: card ? {
+      id: card.id, status: card.status, submitted_at: card.submitted_at || null, reviewed_at: card.reviewed_at || null,
+      decided_by: ['reviewed', 'returned'].includes(card.status) ? cardDecider || 'advisor' : null,
+      // القرار على البطاقة متاح ما دامت بانتظار المراجعة؛ إعادة الإسناد للفريق بعد يومي عمل (cardTeamActionOpen)
+      decidable: cardPending, reassign_open: cardPending && !!cardOpen,
+    } : null,
+  };
+}

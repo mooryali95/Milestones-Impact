@@ -4,7 +4,7 @@
 // فصول الوثيقة هي نماذجك التعليمية نفسها، تفتحها من هنا أو من المكتبة
 // فتجد العمل ذاته. الصفحة تجمعها، وتفحص اتساقها، وتقدّمها إلى المستشار، وتصدر
 // الوثيقة الاحترافية للطباعة. لا محتوى يُكتب مرتين.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Ico from '../Ico.jsx';
 import FirstOpen from '../FirstOpen.jsx';
 import { call } from '../api.js';
@@ -249,6 +249,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const summaryDirty = !!d?.success && ['draft', 'returned'].includes(d.capstone.status) && summary !== (d.capstone.summary || '') && !(!d.capstone.summary && summary === (d.summary_draft || ''));
   useUnsavedGuard(summaryDirty, () => call('capstone.summary', { summary }));
 
+  // حفظ الفصل المفتوح قبل الانتقال منه (ModelView يملؤه)، فلا يضيع تعديل ولا يسبق load() الحفظ
+  const leaveRef = useRef(null);
   const go = (x) => { setOpen(x); load(); window.scrollTo({ top: 0 }); };
   // «أنهيت ← التالي»: الفصل التالي غير المنتهي، و«أنهيت الوحدة» حين يكون آخر فصل في وحدته
   const chapterCtx = (id) => {
@@ -266,9 +268,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         <AssistantContext.Provider value={assistant}>
         <ModelView key={open} id={open} name={me.participant.full_name} backLabel="وثيقة مبادرتك" onBack={() => { setOpen(null); load(); }} onPoints={() => {}}
           nav={d?.success ? <Spine sections={d.sections} checks={d.checks} card={d.card} status={d.capstone.status} current={open} fresh={fresh} onOpen={go} onHandbook={onHandbook} /> : null}
-          chapter={d?.success ? chapterCtx(open) : null} />
-        {/* السابق والتالي بترتيب الفصول، أيًا كانت حال التقديم. الانتقال يفكّ الفصل فيدفع حارس التعديل حفظه (unsaved.js) */}
-        {d?.success && <ChapterNav sections={d.sections} current={open} onGo={go} onBack={() => { setOpen(null); load(); window.scrollTo({ top: 0 }); }} />}
+          chapter={d?.success ? chapterCtx(open) : null} leaveRef={leaveRef} />
+        {/* السابق والتالي بترتيب الفصول، أيًا كانت حال التقديم. الانتقال ينتظر حفظ الفصل صريحًا، وفشله يبقيه مكانه */}
+        {d?.success && <ChapterNav sections={d.sections} current={open} onBeforeLeave={() => (leaveRef.current ? leaveRef.current() : true)} onGo={go} onBack={() => { setOpen(null); load(); window.scrollTo({ top: 0 }); }} />}
         </AssistantContext.Provider>
         <AssistantDrawer open={!!asst} initialText={asst?.text || ''} onClose={() => setAsst(null)} />
       </div>
