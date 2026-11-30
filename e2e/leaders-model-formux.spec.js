@@ -247,3 +247,19 @@ for (const width of [390, 1280]) {
     await expect(page.getByTestId('save-state')).toContainText('محفوظ');
   });
 }
+
+// ملاحظة المالك 2026-11-30: «أنهيت ← التالي» بدا بلا أثر لأن تنبيه ما قبل الإنهاء ظهر بعيدًا فوق شريط الحفظ الثابت
+test('الإنهاء بنص مقتضب: التنبيه يظهر أمام العين ويأخذ التركيز، و«أنهيته على أي حال» يُنهي', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  const saves = [];
+  page.on('request', (r) => { if (/leaders-api/.test(r.url()) && JSON.parse(r.postData() || '{}').action === 'models.save') saves.push(JSON.parse(r.postData()).submit); });
+  await open(page, opt, { ...filled, recommendation: 'بوابة الحجز أوفر' });
+  await page.locator('.ws-bar .btn.gold').click();
+  const reply = page.locator('.ws-reply');
+  await expect(reply).toContainText('قبل أن تنهي الفصل:');
+  await expect(reply).toBeInViewport();
+  await expect(reply).toBeFocused();
+  expect(saves.filter((x) => x === true)).toEqual([]);
+  await reply.getByRole('button', { name: 'أنهيته على أي حال' }).click();
+  await expect.poll(() => saves.filter((x) => x === true).length).toBe(1);
+});

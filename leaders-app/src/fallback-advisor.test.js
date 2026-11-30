@@ -3,9 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { advisorSource, assignmentScopeAr, effectiveAdvisorId, expertAssignments, fallbackDigestLine, lastAdvisorWarning, servedBy, teamCoverage } from '../../supabase/functions/leaders-api/logic.js';
+import { advisorSource, referralReason, assignmentScopeAr, effectiveAdvisorId, expertAssignments, fallbackDigestLine, lastAdvisorWarning, servedBy, teamCoverage } from '../../supabase/functions/leaders-api/logic.js';
 import { cleanGroup, SETTINGS } from '../../supabase/functions/leaders-api/settings.js';
 import { opsVerdict } from '../../supabase/functions/leaders-api/ops-health.js';
+import { ORPHAN_REASON, SUPERVISOR_ALSO_JUDGE_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { MIGRATIONS, MIGRATION_GATES } from '../../supabase/functions/leaders-api/migrations.js';
 import { coverageBadge, coverageNotes } from '../../admin-app/src/team.js';
 
@@ -28,6 +29,26 @@ describe('effectiveAdvisorId: ثلاثة مستويات', () => {
   });
   it('بلا معامل ثالث يبقى السلوك القديم (مستويان)', () => {
     expect(effectiveAdvisorId({ group: null, cohort: null }, ok)).toBe(null);
+  });
+});
+
+describe('referralReason: من المستوى لا من الهوية', () => {
+  it('المشرف العام محكّم صريح للمجموعة أو الدفعة: ليس محالًا إليه', () => {
+    const ok = [FB];
+    const g = advisorSource({ group: FB, cohort: null }, ok, FB);
+    expect(g.via).toBe('group');
+    expect(referralReason(g.via, null)).toBe(null);
+    expect(referralReason(advisorSource({ group: null, cohort: FB }, ok, FB).via, null)).toBe(null);
+  });
+  it('بلا محكّم: no_judge، ودفعة جهة بلا محكّم سبب مستقل', () => {
+    const r = advisorSource({ group: null, cohort: null }, [FB], FB);
+    expect(referralReason(r.via, { organization_id: null })).toBe('no_judge');
+    expect(referralReason(r.via, { organization_id: 'o' })).toBe('org_cohort_no_judge');
+    expect(ORPHAN_REASON[referralReason(r.via, null)]).toBeTruthy();
+  });
+  it('الخبير غير المعتمد يسقط إلى المشرف العام فيصير محالًا', () => {
+    const r = advisorSource({ group: 'x', cohort: null }, [FB], FB);
+    expect(referralReason(r.via, null)).toBe('no_judge');
   });
 });
 
@@ -140,9 +161,19 @@ describe('حارس المصدر الواحد للمستشار', () => {
     expect(s.indexOf('groupAdvisorId(c?.id, p.id)', a)).toBeLessThan(s.indexOf('fallbackExpert()', a));
     expect(s).toMatch(/if \(cohort\?\.id\) continue;/);
   });
-  it('الخادم يرفض تعيين المشرف الافتراضي محكّمًا صريحًا', () => {
-    expect(src('team.ts')).toMatch(/await rejectFallback\(e\.id\)/);
-    expect(src('programs.ts').match(/fallback_explicit/g)?.length).toBeGreaterThanOrEqual(2);
+  it('تعيين المشرف العام محكّمًا صريحًا مسموح ويُوسم بسطر إعلامي (م4)', () => {
+    for (const f of ['settings.ts', 'programs.ts', 'team.ts']) expect(src(f), f).not.toMatch(/fallback_explicit/);
+    expect(src('team.ts')).not.toMatch(/rejectFallback/);
+    expect(src('team.ts').match(/await fallbackInfo\(e\.id\)/g)?.length).toBe(2);
+    expect(src('programs.ts').match(/SUPERVISOR_ALSO_JUDGE_AR/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(src('settings.ts')).toMatch(/note = SUPERVISOR_ALSO_JUDGE_AR/);
+    expect(src('team.ts')).not.toMatch(/e\.id !== fb/);
+    expect(SUPERVISOR_ALSO_JUDGE_AR).not.toMatch(/[\u2013\u2014]/);
+  });
+  it('بوابة المشرف العام: سبب الإحالة لكل منتظر من مستوى advisorSource', () => {
+    const s = src('advisor.ts');
+    expect(s).toMatch(/reason: e \? referralReason\(r\.via,/);
+    expect(s).toMatch(/referred: ref\.get\(x\.participant_id\)/);
   });
   it('إيقاف المشرف الافتراضي محجوب ما دام يغطي', () => {
     expect(src('experts.ts').match(/await fallbackGuard\(/g)?.length).toBe(2);

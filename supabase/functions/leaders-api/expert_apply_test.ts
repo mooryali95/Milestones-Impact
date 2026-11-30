@@ -325,9 +325,11 @@ Deno.test('طلبات المشارك: المنتهي بلا خدمة يبقى ظ
     assertEquals(r.requests.map((x: any) => x.id), ['r-live']);
     assertEquals(r.recent.map((x: any) => x.id).sort(), ['r-cancelled', 'r-unmatched']);
     const u = r.recent.find((x: any) => x.id === 'r-unmatched');
-    assertEquals([u.status_ar, u.role_ar], ['لا خبير مطابق', 'موجّه']);
-    assert(u.hint.includes('لم يقبله أحد من الخبراء المطابقين'));
-    assert(r.requests[0].hint.includes('عرضناه على التالي الأنسب'));
+    // ما يراه المشارك محايد (قرار المالك 2026-11-30): لا «لا خبير مطابق»
+    assertEquals([u.status_ar, u.role_ar], ['لدى فريق البرنامج', 'موجّه']);
+    assert(u.hint.includes('يتولاه فريق البرنامج'));
+    assert(!/لا خبير|لم يقبله أحد/.test(u.hint));
+    assert(r.requests[0].hint.includes('عُرض على خبير ليقبل'));
   } finally { restore(); }
 });
 

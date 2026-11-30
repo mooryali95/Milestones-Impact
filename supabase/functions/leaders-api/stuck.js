@@ -26,7 +26,7 @@ export function stuckSignals({ sections = [], checks = [], card = null, now = Da
   const by = Object.fromEntries(sections.map((s) => [s.key, s]));
   const out = [];
   if (card?.state === 'returned' && by['initiative-charter']) {
-    out.push({ key: 'card', kind: 'card', title: 'أعاد المستشار بطاقة مبادرتك', detail: 'افتح البطاقة لترى ملاحظاته، ثم عدّلها وسلّمها من جديد.', chapter: by['initiative-charter'], days: null });
+    out.push({ key: 'card', kind: 'card', title: 'أُعيدت بطاقة مبادرتك بملاحظات', detail: 'افتح البطاقة لترى الملاحظات، ثم عدّلها وسلّمها من جديد.', chapter: by['initiative-charter'], days: null });
   }
   const failing = checks.filter((c) => !c.ok).sort((a, b) => Number(!!b.blocking) - Number(!!a.blocking));
   for (const c of failing) {

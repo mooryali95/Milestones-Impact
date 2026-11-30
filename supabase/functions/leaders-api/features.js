@@ -36,7 +36,7 @@ const REFUSED = {
   katon: ['katon.mine'],
   // مقيّمو الأثر (pre وpost) خرجوا من المفتاح (تصور المرحلة 3، القرار 2): rater.invite وrater.revoke وxp.rater-confirm
   // تمر والمفتاح مطفأ بخانة المدير وحدها (impact.ts)، وأفعال دورة 360 هنا مرفوضة كما كانت
-  f360: ['f360.start', 'f360.self', 'f360.nominate', 'f360.remove', 'f360.submit', 'f360.report', 'f360.plan', 'xp.f360-decide', 'xp.f360-report', 'xp.f360-release'],
+  f360: ['f360.start', 'f360.self', 'f360.nominate', 'f360.remove', 'f360.submit', 'f360.report', 'f360.plan', 'xp.f360-decide', 'xp.f360-report', 'xp.f360-release', 'admin.f360-decide', 'admin.f360-release'],
 };
 // قراءات تُجاب بحال «لا شيء» لا بخطأ: الواجهة القائمة تخفي بطاقتها بنفسها (Feedback360Entry وAdvisor360 وExpertHall)
 const SOFT = {

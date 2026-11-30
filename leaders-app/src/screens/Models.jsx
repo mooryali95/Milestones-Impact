@@ -18,7 +18,7 @@ import { DIMENSIONS, levelOf } from '../labels.js';
 import { Annotated } from '../Term.jsx';
 import { DEP_AR, DEP_TYPES, depAr, formatDeps, parseDeps } from '../../../supabase/functions/leaders-api/schedule.js';
 import logoDark from '../milestone-impact.svg';
-import { CHAPTER_STATUS_AR, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { CHAPTER_STATUS_AR, doerAr, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { isGateModel } from '../../../supabase/functions/leaders-api/model-review.js';
 import { preSubmitHints } from '../presubmit.js';
 import { errorItems, isDestructive, saveStateOf, UNDO_MS } from '../form-ux.js';
@@ -347,6 +347,15 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   const [asking, setAsking] = useState(false);
   // تلميحات ما قبل التسليم: تُعرض مرة، و«سلّم على أي حال» يمضي. لا تمنع التسليم أبدًا
   const [hints, setHints] = useState(null);
+  // كل رد جديد على الإنهاء يُرى: يُمرَّر إليه فوق شريط الحفظ الثابت ويأخذ التركيز فيُقرأ لقارئ الشاشة أيضًا
+  const replyRef = useRef(null);
+  useEffect(() => {
+    if (!hints && !msg) return;
+    const el = replyRef.current;
+    if (!el) return;
+    el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    el.focus?.({ preventScroll: true });
+  }, [hints, msg]);
   // فشل الحفظ (التلقائي أو اليدوي) يُقال ولا يُسكت عنه، وبجانبه «أعد المحاولة»
   const [saveErr, setSaveErr] = useState(false);
   // بعد محاولة الإنهاء تُعلَّم الحقول المطلوبة الناقصة (aria-invalid)
@@ -619,8 +628,11 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           })()}
           {/* الجدول الزمني يُرى وهو يُكتب: جانت بعلاقاته ومساره الحرج من صفوف الجدول نفسها (visuals.js) */}
           {m.key === 'schedule' && <SchedulePreview f={m.fields.find((x) => x.key === 'activities')} rows={answers.activities} />}
-          {msg?.err && <div className="alert err">{msg.err}</div>}
-          {msg?.ok && <div className="alert ok">{msg.ok}</div>}
+          {/* رد الإنهاء (تنبيه ما قبل الإنهاء أو رسالة الخادم) يُعرض هنا ويُمرَّر إليه ويأخذ التركيز: كان يظهر بعيدًا فوق شريط
+              الحفظ الثابت فيبدو أن «أنهيت» لا يفعل شيئًا (ملاحظة المالك 2026-11-30 على الحساب التجريبي) */}
+          <div ref={replyRef} tabIndex={-1} className="ws-reply">
+          {msg?.err && <div className="alert err" role="alert">{msg.err}</div>}
+          {msg?.ok && <div className="alert ok" role="status">{msg.ok}</div>}
           {hints && (
             <div className="alert info small" role="status">
               <b>{living ? 'قبل أن تنهي الفصل:' : 'قبل التقديم:'}</b>
@@ -629,6 +641,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
                 <button type="button" className="btn ghost sm" onClick={() => setHints(null)}>أراجعها أولًا</button></div>
             </div>
           )}
+          </div>
           {/* علامات النموذج الجيد: طيّة واحدة قرب الإنهاء، مرآتها فحص ما قبل التسليم (presubmit.js) */}
           {!locked && (
             <details className="mf-guide ws-rubric">
@@ -685,7 +698,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
               <section className="mg-status">
                 <div className={`chip ${chipOf(s.status, m.key, d.reviewer).c}`}>{chipOf(s.status, m.key, d.reviewer).t}</div>
                 {s.rating && <div className="model-rate"><span>{rubricLevelAr(s.rating)}</span>{s.bonus ? <b>+{pointsAr(s.bonus)} تميّز</b> : null}</div>}
-                {s.feedback_ar && <blockquote className="model-fb"><b>ملاحظات {who}</b>{s.feedback_ar}</blockquote>}
+                {s.feedback_ar && <blockquote className="model-fb"><b>ملاحظات {s.decided_by ? doerAr(s.decided_by) : who}</b>{s.feedback_ar}</blockquote>}
               </section>
             )}
           </aside>

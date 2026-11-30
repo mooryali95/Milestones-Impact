@@ -8,7 +8,7 @@ import { BULK_REVIEW_REFUSED_AR, reviewClass } from './review-class.js';
 import { placeQuietly } from './cohort-intake.ts';
 import { hasSecondFactor } from '../_shared/second_factor.js';
 import { baselineMinutes } from './assessment-time.ts';
-import { alertOps, all, allFor, approvedMail, audit, CONFIG, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, sendMail, storage, secretEquals } from './core.ts';
+import { alertOps, all, allFor, approvedMail, audit, CONFIG, decidersOf, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, sendMail, storage, secretEquals } from './core.ts';
 import { orgCurrentCohort } from './cohort-intake.js';
 import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf } from './logic.js';
 import { employerGaps, normCountry } from './countries.js';
@@ -18,7 +18,7 @@ import { autoNudgeCounts, recentlyNudged, weeklyNudges } from './nudges.ts';
 import { weeklyCandidates, WEEKLY_OUT_STATUSES, WEEKLY_SEND_MAX } from './nudge.js';
 import { cutoffFrom, lateNoticeAllowed, MILESTONE_GRACE_DAYS, withApprovalBlocks } from './milestones.js';
 import { MAIL_GUARD_ACTIONS, planCutoffFor, planGuard } from './cohort-plan.js';
-import { DIM_AR, expertRoleAr, REVIEWER_AR, RUBRIC_SCALE } from './labels.js';
+import { DIM_AR, doerAr, doerKind, expertRoleAr, RUBRIC_SCALE } from './labels.js';
 import { bulkReadIds, chapterNoteOnly, isGateModel, readingCounts, readingList } from './model-review.js';
 import { hostOf, INVITE_CODE_RE, INVITE_CODE_RULE_AR, orgDomainIssue } from './domains.js';
 import { ITEMS, pinSponsorFor, programPaymentDue, recordOrgDecisions } from './entitlements.ts';
@@ -1506,7 +1506,9 @@ export async function submission(b: Body) {
   const s = must(await db.from('model_submissions')
     .select('*, participants(id, full_name, email, organization_name, job_title), learning_models(*)').eq('id', String(b.id)).maybeSingle());
   if (!s) throw new Fail('التسليم غير موجود', 404);
-  return { success: true, submission: s };
+  // «من قرر»: آخر submission.review بصفة فاعله (الإدارة أو المستشار أو المشرف العام)
+  const decided = ['reviewed', 'returned'].includes((s as any).status) ? (await decidersOf(['submission.review'], [(s as any).id]).catch(() => ({} as Record<string, string>)))[(s as any).id] : null;
+  return { success: true, submission: { ...(s as any), decided_by: decided || null } };
 }
 
 // تقييم المستشار: يُعتمد التسليم أو يُعاد للتعديل، ومعه تقييم وملاحظات ونقاط تميّز اختيارية
@@ -1518,7 +1520,8 @@ export async function reviewSubmission(a: Admin, b: Body) {
 // التقييم نفسه للإدارة وللمستشار الأساسي من بوابته؛ المقيّم يُسجَّل باسمه (reviewed_by)
 // «بوابتان، والباقي ملاحظات» (قرار المالك 2026-11-23): في النموذج العادي reviewed «ملاحظة» (قُرئ، بتقدير ونقاط اختيارية)،
 // وreturned «يحتاج تعديلًا» يفتحه للمشارك ولا يحبس رحلته (logic.js modelStatus). بطاقة المبادرة وحدها اعتماد أو إعادة كما كانت
-export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'system', b: Body) {
+// as: صفة من قرر (advisor | supervisor | admin) تُكتب في التدقيق، ومنها نص المشارك وعمود «من قرر» (decidersOf)
+export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'system', b: Body, as: string = actor === 'admin' ? 'admin' : 'advisor') {
   // «الوثيقة الحية» (قرار المالك 2026-11-25): فصل وثيقة المبادرة غير البطاقة لا يُعاد وحده، ملاحظة الخبير عليه لا تقفله.
   // الإعادة تبقى للبطاقة (بوابة) وللوثيقة كاملة (capstone.ts)، وللنموذج خارج الوثيقة كما كان
   const { data: cur } = b.status === 'returned' ? await db.from('model_submissions').select('learning_models(key, capstone_sort)').eq('id', String(b.id)).maybeSingle() : { data: null };
@@ -1546,7 +1549,7 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
     await db.from('points_ledger').upsert({ participant_id: s.participant_id, source: 'review', ref_id: s.id, points: bonus, note: `تميّز: ${s.learning_models?.title_ar || ''}` },
       { onConflict: 'participant_id,source,ref_id' });
   }
-  await audit(actor, reviewer, 'submission.review', 'model_submissions', s.id, null, { status, rating, bonus, scale: RUBRIC_SCALE.version });
+  await audit(actor, reviewer, 'submission.review', 'model_submissions', s.id, null, { status, rating, bonus, scale: RUBRIC_SCALE.version, as: doerKind(as) });
   if (keep !== null) await audit(actor, reviewer, 'submission.return-count', 'model_submissions', s.id, null, { keep_counted: keep });
   // الإعادة الثانية فما بعدها للنموذج نفسه: تُعدّ من سجل التدقيق (ملاحظة الإعادة تُكتب فوق سابقتها)، وتُكتب في الملف
   if (status === 'returned') {
@@ -1559,17 +1562,17 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
   const { data: who } = await db.from('participants').select('full_name, email').eq('id', s.participant_id).single();
   if (who?.email) {
     const title = s.learning_models?.title_ar || 'النموذج التعليمي';
-    const light = gate ? undefined : { who: actor === 'admin' ? REVIEWER_AR.team : 'مستشارك' };
+    const light = gate ? undefined : { who: doerKind(as) === 'advisor' ? 'مستشارك' : doerAr(as) };
     // البطاقة المعادة في دفعة تنطلق بعد التسليم (cardGateOf): سطر واحد أن الرحلة مستمرة و«راجع بطاقتك»، لا بريد آخر
     const line = gate && status === 'returned' && cardGateOf((await cohortOf({ id: s.participant_id }).catch(() => ({ cohort: null })) as any).cohort) === 'provisional' ? CARD_RETURNED_MAIL_AR : null;
     sendMail(who.email, status === 'returned' ? (gate ? 'ملاحظة على نموذجك' : 'اقتراح تعديل على نموذجك') : (gate ? 'اعتُمد نموذجك' : 'ملاحظة على نموذجك'),
-      reviewMail(who.full_name, title, status === 'returned', feedback, light, line), [], { category: 'journey' }).catch((e) => console.error(e));
+      reviewMail(who.full_name, title, status === 'returned', feedback, light, line, as), [], { category: 'journey' }).catch((e) => console.error(e));
   }
   return { success: true };
 }
 
-// إجراء الفريق على بطاقة تأخرت عند المستشار أكثر من يومي عمل (staleCards): «اعتمد نيابةً» بسبب مكتوب، أو «أعد الإسناد»
-// إلى الفريق (تُغلق «ينتظرك» عند المستشار ويُسجَّل الإسناد). كلاهما بقيد تدقيق. قبل انقضاء المهلة يُرفض: المستشار صاحب القرار
+// إجراء الفريق على بطاقة بانتظار المراجعة: «اعتمد نيابةً» متاح للإدارة في أي وقت (قرار المالك 2026-11-30، لا مهلة يومين)
+// بسبب مكتوب يُسجَّل، و«أعد الإسناد» إلى الفريق بعد تأخرها عند المستشار يومي عمل (staleCards). كلاهما بقيد تدقيق
 export const CARD_ACTIONS = ['approve', 'reassign'];
 export const CARD_ACTION_REASON_MIN = 10;
 /** هل يجوز للفريق التصرف في البطاقة الآن؟ سبب الرفض بالعربية أو null */
@@ -1577,7 +1580,7 @@ export function cardActionBlock(sub: any, action: string, reason: string, now = 
   if (!CARD_ACTIONS.includes(action)) return 'إجراء غير معروف';
   if (sub?.learning_models?.key !== 'initiative-charter') return 'الإجراء لبطاقة المبادرة وحدها';
   if (sub?.status !== 'submitted') return 'البطاقة ليست بانتظار المراجعة';
-  if (!cardTeamActionOpen(sub, now)) return 'لم تنقضِ مهلة المراجعة (يوما عمل) بعد';
+  if (action === 'reassign' && !cardTeamActionOpen(sub, now)) return 'لم تنقضِ مهلة المراجعة (يوما عمل) بعد';
   if (String(reason || '').trim().length < CARD_ACTION_REASON_MIN) return 'اكتب سبب الإجراء (عشرة أحرف على الأقل)';
   return null;
 }
