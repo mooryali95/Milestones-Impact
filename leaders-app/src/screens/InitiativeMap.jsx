@@ -157,10 +157,12 @@ export function Spine({ sections, checks = [], card = null, status = 'draft', cu
       )}
     </>
   );
+  // سطر واحد على الهاتف: موضع الفصل وزر الفصول، والسطر الطويل في اللوحة نفسها
+  const curIdx = current ? sections.findIndex((x) => x.id === current) + 1 : 0;
   return (
     <>
       <button type="button" className="sp-bar" aria-label={`الفصول: ${sum.line}`} aria-expanded={sheet} aria-controls="sp-panel" onClick={() => setSheet(true)}>
-        <span className="sp-bar-t">خط الوثيقة</span><span className="sp-bar-btn" aria-hidden="true">الفصول</span><span className="sp-bar-l">{sum.line}</span><span className="bar"><i style={{ width: `${sum.total ? Math.round((sum.done / sum.total) * 100) : 0}%` }} /></span>
+        <span className="sp-bar-t">{curIdx > 0 ? `الفصل ${curIdx} من ${sections.length}` : `أنجزت ${sum.done} من ${sum.total}`}</span><span className="sp-bar-btn" aria-hidden="true">الفصول ⌄</span><span className="bar"><i style={{ width: `${sum.total ? Math.round((sum.done / sum.total) * 100) : 0}%` }} /></span>
       </button>
       {sheet && <div className="sp-scrim" onClick={() => setSheet(false)} aria-hidden="true" />}
       <aside id="sp-panel" className={`card sp${sheet ? ' open' : ''}`} data-tour="capstone-sections" aria-labelledby="sp-h">
