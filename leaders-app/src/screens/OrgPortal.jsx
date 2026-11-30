@@ -105,11 +105,17 @@ function SignIn({ onIn, initialError, initialEmail = '' }) {
   );
 }
 
+// نسبة الشريط: المجموع الغائب أو الأقل من أكبر قيمة لا يملأ الأشرطة (فحص الهاتف 2026-11-30)
+export function barPct(n, total, values = []) {
+  const max = Math.max(Number(total) || 0, ...values.map((v) => Number(v) || 0));
+  return max > 0 ? Math.min(100, ((Number(n) || 0) / max) * 100) : 0;
+}
+
 function Bars({ obj, label = (k) => k, total }) {
   const list = Object.entries(obj || {}).sort((a, b) => b[1] - a[1]).slice(0, 8);
   if (!list.length) return <p className="small muted">لا بيانات بعد.</p>;
   return <div className="op-bars">{list.map(([k, n]) => (
-    <div key={k} className="op-bar"><span>{label(k)}</span><i><b style={{ width: `${(n / Math.max(1, total)) * 100}%` }} /></i><em>{n}</em></div>
+    <div key={k} className="op-bar"><span>{label(k)}</span><i><b style={{ width: `${barPct(n, total, list.map((x) => x[1]))}%` }} /></i><em>{n}</em></div>
   ))}</div>;
 }
 
@@ -340,7 +346,7 @@ function Dashboard({ me, onLogout }) {
   if (prefs) return <MessageCenter call={coordCall} actions={COORD_PREFS} inbox={false} text={STAFF_MESSAGES_TEXT.coordinator} backLabel="رجوع إلى لوحة الجهة"
     onBack={() => { setPrefs(false); try { history.replaceState(null, '', location.pathname); } catch { /* عنوان بلا تغيير */ } }} />;
   if (!d) return <JourneySkeleton />;
-  if (!d.success) return <div className="page narrow"><div className="alert err">{d.message}</div><button className="btn sm" style={{ marginTop: 12 }} onClick={load}>حاول مرة أخرى</button></div>;
+  if (!d.success) return <div className="page narrow"><div className="alert err">{d.message}</div><div className="row" style={{ marginTop: 12 }}><button className="btn sm" onClick={load}>حاول مرة أخرى</button> <button type="button" className="link small" onClick={onLogout}>خروج</button></div></div>;
 
   const { org, kpis, funnel, permissions: perms } = d;
   // D18: المسار مشتق من المستويات، فلا يظهر إلا مع صلاحية المستويات، والخادم يحصره فيمن وافق من المشاركين.
@@ -389,7 +395,7 @@ function Dashboard({ me, onLogout }) {
         <div className="stack">
           <p className="eyebrow">لوحة الجهة · للاطلاع</p>
           <h1>{org.name}</h1>
-          <p className="muted">أهلًا {me.coordinator.full_name || ''}. لوحة مشاركي جهتك في برنامج القادة، تُحدَّث مع كل نشاط.</p>
+          <p className="muted op-intro">أهلًا {me.coordinator.full_name || ''}. لوحة مشاركي جهتك في برنامج القادة، تُحدَّث مع كل نشاط.</p>
           {org.join_url && <JoinLink url={org.join_url} />}
           {msg && <div className="alert err small" role="alert">{msg}</div>}
           <div className="row">
@@ -412,7 +418,7 @@ function Dashboard({ me, onLogout }) {
       <SusCard call={coordCall} stateAction="coord.sus-state" submitAction="coord.sus-submit" initial={me.preload?.sus} />
 
       <div className="op-kpis">
-        {[['انضموا هذا الأسبوع', kpis.joined_week], ['نشطون هذا الأسبوع', kpis.active_week], ['اعتُمد مسارهم', kpis.approved], ['أنهوا البرنامج', kpis.completed], ['متوسط الإنجاز', `${kpis.avg_progress}%`]]
+        {[['انضموا هذا الأسبوع', kpis.joined_week ?? 0], ['نشطون هذا الأسبوع', kpis.active_week ?? 0], ['اعتُمد مسارهم', kpis.approved ?? 0], ['أنهوا البرنامج', kpis.completed ?? 0], ['متوسط الإنجاز', `${kpis.avg_progress ?? 0}%`]]
           .map(([l, n]) => <div key={l} className="card op-kpi"><b>{n}</b><span className="small muted">{l}</span></div>)}
       </div>
 
@@ -466,7 +472,7 @@ function Dashboard({ me, onLogout }) {
               {perms.scores && <td data-label="المسار">{p.track_title || <span className="muted">·</span>}{p.track && !p.approved && <small className="muted"> (مبدئي)</small>}</td>}
               <td data-label="المرحلة"><span className="chip">{stageOf(p)}</span>
                 {p.tracks?.length > 0 && <small className="muted op-lane"><br />ومسار مستمر: {p.tracks.join('، ')}</small>}</td>
-              <td data-label="الإنجاز"><span><span className="op-prog"><i style={{ width: `${p.progress}%` }} /></span> {p.progress}%</span></td>
+              <td data-label="الإنجاز"><span><span className="op-prog"><i style={{ width: `${p.progress ?? 0}%` }} /></span> {p.progress ?? 0}%</span></td>
               {perms.activity && <td data-label="آخر دخول">{fmt(p.last_login_at)}</td>}
               {perms.contact && <td className="ltr op-wide" data-label="التواصل"><small>{p.email}<br />{p.phone}</small></td>}
               {perms.scores && DIMS.map(([k, en]) => <td key={k} className="op-dim" data-label={en}>{lvl(p.levels?.[k])}</td>)}
@@ -503,13 +509,13 @@ export function needsYou(d, now = Date.now()) {
   const out = [];
   const raters = (d.raters_pending || []).length;
   // بطاقة التأكيد تُعرض قبل هذا القسم، فالتلميح «أعلاه» (org-7)
-  if (raters) out.push({ key: 'raters', n: raters, text: 'مقيّمون بانتظار تأكيدك', hint: 'في بطاقة التأكيد أعلى هذا القسم', show: { to: 'ra-h' } });
-  if (d.kpis?.seats_waiting) out.push({ key: 'seats', n: d.kpis.seats_waiting, text: 'مشاركون بانتظار قرار الرعاية', hint: 'بلغ العقد مقاعده؛ تواصل مع إدارة البرنامج لإضافة مقاعد', contact: true });
+  if (raters) out.push({ key: 'raters', n: raters, text: 'مقيّمون بانتظار تأكيدك', label: countAr(raters, 'مقيّم واحد ينتظر تأكيدك', 'مقيّمان ينتظران تأكيدك', 'مقيّمين ينتظرون تأكيدك', 'مقيّمًا ينتظرون تأكيدك'), hint: 'في بطاقة التأكيد أعلى هذا القسم', show: { to: 'ra-h' } });
+  if (d.kpis?.seats_waiting) out.push({ key: 'seats', n: d.kpis.seats_waiting, text: 'مشاركون بانتظار قرار الرعاية', label: countAr(d.kpis.seats_waiting, 'مشارك واحد بانتظار قرار الرعاية', 'مشاركان بانتظار قرار الرعاية', 'مشاركين بانتظار قرار الرعاية', 'مشاركًا بانتظار قرار الرعاية'), hint: 'بلغ العقد مقاعده؛ تواصل مع إدارة البرنامج لإضافة مقاعد', contact: true });
   const notStarted = ps.filter((p) => PRE_BASELINE.includes(p.status)).length;
-  if (notStarted) out.push({ key: 'baseline', n: notStarted, text: 'سجّلوا ولم يكملوا القياس المبدئي', show: { stage: NOT_STARTED }, nudge: 'baseline' });
+  if (notStarted) out.push({ key: 'baseline', n: notStarted, text: 'سجّلوا ولم يكملوا القياس المبدئي', label: countAr(notStarted, 'مشارك واحد سجّل ولم يكمل القياس المبدئي', 'مشاركان سجّلا ولم يكملا القياس المبدئي', 'مشاركين سجّلوا ولم يكملوا القياس المبدئي', 'مشاركًا سجّلوا ولم يكملوا القياس المبدئي'), show: { stage: NOT_STARTED }, nudge: 'baseline' });
   if (d.permissions?.activity) {
     const stale = ps.filter((p) => isStale(p, now)).length;
-    if (stale) out.push({ key: 'stale', n: stale, text: `لم يدخلوا منذ ${STALE_DAYS} يومًا`, show: { stage: STALE }, nudge: 'stale' });
+    if (stale) out.push({ key: 'stale', n: stale, text: `لم يدخلوا منذ ${STALE_DAYS} يومًا`, label: countAr(stale, `مشارك واحد لم يدخل منذ ${STALE_DAYS} يومًا`, `مشاركان لم يدخلا منذ ${STALE_DAYS} يومًا`, `مشاركين لم يدخلوا منذ ${STALE_DAYS} يومًا`, `مشاركًا لم يدخلوا منذ ${STALE_DAYS} يومًا`), show: { stage: STALE }, nudge: 'stale' });
   }
   return out;
 }
@@ -529,7 +535,7 @@ function CoordNudge({ group, onClose }) {
         <p className="small" role="status">{done.success ? <>أُرسل <b>{done.sent}</b> تذكيرًا باسم جهتك{Object.keys(done.skipped || {}).length ? `، وتُخطّي ${skipText(done.skipped)}` : ''}.</> : done.message}</p>
       ) : (
         <>
-          <p className="small">يصل كل واحد بريد يسمّي خطوته التالية في رحلته، ويظهر له أعلى رحلته، موقّعًا «{p.signed}». النص يكتبه البرنامج ولا يُعرض هنا.</p>
+          <p className="small">يصل كل واحد بريد يسمّي خطوته التالية في رحلته، ويظهر له أعلى رحلته، {p.signed ? <>موقّعًا «{p.signed}»</> : 'موقّعًا باسم جهتك'}. النص يكتبه البرنامج ولا يُعرض هنا.</p>
           {p.count > 0 ? <ul className="small">{p.stages.map((x) => <li key={x.stage}><b>{x.n}</b> في «{x.stage}»</li>)}</ul> : <p className="muted small">لا أحد منهم يحتاج تذكيرًا الآن.</p>}
           {Object.keys(p.skipped).length > 0 && <p className="muted small">لا يُذكَّر: {skipText(p.skipped)}.</p>}
           <p className="muted small">بقي من حد جهتك اليوم {p.left}، ولا يُذكَّر أحد مرتين خلال {p.gap_days} أيام من أي مرسل.</p>
@@ -552,7 +558,7 @@ function NeedsYou({ d, onShow, canNudge = false }) {
       <h3 id="op-todo-h">يحتاج تدخلك</h3>
       <ul>{items.map((x) => (
         <li key={x.key}>
-          <span><b>{x.n}</b> {x.text}{x.hint && <small className="muted"> · {x.hint}</small>}</span>
+          <span>{x.label}{x.hint && <small className="muted"> · {x.hint}</small>}</span>
           {x.contact && <a className="btn ghost sm" href={`mailto:${CONTACT_EMAIL}`}>راسل إدارة البرنامج</a>}
           {x.show && <button type="button" className="btn ghost sm" onClick={() => onShow(x.show)}>{x.show.to ? 'انتقل إليها' : 'اعرضهم في القائمة'}</button>}
           {canNudge && x.nudge && <button type="button" className="btn ghost sm" aria-expanded={nudging === x.nudge} onClick={() => setNudging(nudging === x.nudge ? null : x.nudge)}>ذكّرهم</button>}
