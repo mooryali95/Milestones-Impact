@@ -39,8 +39,8 @@ type = "ratelimit"
 namespace_id = "1203"
 simple = { limit = 20, period = 60 }
 
-# الملح اليومي في KV بانتهاء 26 ساعة (لا يدخل Postgres ولا نسخه الاحتياطية). أنشئه: npx wrangler kv namespace create SALTS
-# ثم ضع المعرّف هنا وأزل التعليق. بلا الربط يُطلب الملح من analytics_salt() في القاعدة.
+# الملح اليومي في KV بانتهاء 26 ساعة (لا يدخل Postgres ولا نسخه الاحتياطية). ينشئه ويربطه وقت التشغيل
+# .github/workflows/deploy-collect.yml (يدويًا: kv namespace create SALTS ثم الكتلة أدناه). بلا الربط يُطلب الملح من analytics_salt() في القاعدة.
 # [[kv_namespaces]]
 # binding = "SALTS"
 # id = "<معرّف المساحة>"
