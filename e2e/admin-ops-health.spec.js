@@ -15,6 +15,8 @@ const STATES = {
   amber: () => facts({ mail: { sent: 61 }, slack: { error: 'not_in_channel', error_at: ago(6), ok_at: ago(50) } }),
   // رموز مصفوفة التأثير بلغت نصيبها: متابعة لا عطل، وسلاك وحده قناة التنبيه
   matrix: () => facts({ mail: { sent: 30, codes: { sent: 9, failed: 0, blocked: 0, matrix_blocked: 4 }, code_streak: { count: 0, since: null, last_at: ago(2), last_ok_at: ago(2), open: false } }, alerts: { email: false, webhook: false, slack: true } }),
+  // المحكّمون: المشرف الافتراضي غير مضبوط، وتسعة بلا أحد في دفعتين
+  coverage: () => ({ ...facts(), coverage: { fallback: 'unset', fallback_name: null, covered: 0, nobody: 9, nobody_cohorts: [{ id: 'c-sufara', name: 'دفعة سفراء', n: 6 }, { id: null, name: null, n: 3 }] } }),
   // 695 من 1000 تُقرَّب 70٪ ودون عتبة الحكم (700): البطاقة خضراء والعداد معها
   edge: () => facts({ mail: { cap: 1000, sent: 695 } }),
   red: () => facts({ mail: { codes: { sent: 9, failed: 3, blocked: 1 }, code_streak: { count: 4, since: ago(20), last_at: ago(1), last_ok_at: ago(25), open: false }, failed_24h: 3 } }),
@@ -269,3 +271,18 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     await ctx.close();
   });
 }
+
+// صحة المحكّمين: كل عطل يحمل طريق إصلاحه، فلا يبحث المدير عن الإعداد ولا عن الدفعات
+test('عطل المحكّمين: «اضبطه الآن» إلى الإعداد نفسه، وروابط الدفعات التي فيها من بلا أحد بعددهم', async ({ page }) => {
+  await setup(page, { state: 'coverage' });
+  await expect(card(page)).toHaveAttribute('data-level', 'red');
+  const fb = card(page).locator('.ops-issues li').filter({ hasText: 'المشرف الافتراضي' }).first();
+  await expect(fb.getByRole('link', { name: 'اضبطه الآن' })).toHaveAttribute('href', '#/leaders/settings/fallback_advisor');
+  const un = card(page).locator('.ops-issues li').filter({ hasText: 'بلا أحد' });
+  await expect(un.getByRole('link', { name: '«دفعة سفراء»: 6' })).toHaveAttribute('href', '#/leaders/programs/c-sufara');
+  await expect(un).toContainText('بلا دفعة: 3');
+  await expect(un.getByRole('link', { name: 'بلا دفعة: 3' })).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await card(page).screenshot({ path: 'test-results/ops-coverage-390.png' });
+});

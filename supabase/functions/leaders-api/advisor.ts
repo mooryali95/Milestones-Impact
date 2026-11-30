@@ -110,11 +110,13 @@ export async function fallbackCoverage() {
   const map = people.length ? await resolveAdvisors(people) : new Map();
   const covered: string[] = [], nobody: string[] = [];
   const byCohort = new Map<string, number>();
+  // ومن لا يصل أحدًا لكل دفعة (المفتاح '' لمن بلا دفعة): به تسمّي صحة المنصة أين يُعيَّن المحكّم، بلا أسماء أشخاص
+  const nobodyByCohort = new Map<string, number>();
   for (const [pid, x] of map) {
     if (x.expert?.via === 'fallback') { covered.push(pid); if (x.cohort_id) byCohort.set(x.cohort_id, (byCohort.get(x.cohort_id) || 0) + 1); }
-    else if (!x.expert) nobody.push(pid);
+    else if (!x.expert) { nobody.push(pid); nobodyByCohort.set(x.cohort_id || '', (nobodyByCohort.get(x.cohort_id || '') || 0) + 1); }
   }
-  return { covered, nobody, byCohort };
+  return { covered, nobody, byCohort, nobodyByCohort };
 }
 
 export async function fallbackParticipantIds(): Promise<string[]> {

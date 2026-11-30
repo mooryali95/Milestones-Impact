@@ -186,7 +186,11 @@ export function OpsHealthCard({ enabled, isSuper }) {
           {verdict.issues.map((i) => (
             <li key={i.key} className={`ops-${i.level}`}>
               <span className="ops-ic sm" aria-hidden="true">{ICON[i.level]}</span>
-              <span><b>{i.level === 'red' ? 'عطل: ' : 'متابعة: '}</b>{i.text}{i.code && <> <code dir="ltr" className="ops-code">{i.code}</code></>}{i.hint && <small>{i.hint}</small>}</span>
+              <span><b>{i.level === 'red' ? 'عطل: ' : 'متابعة: '}</b>{i.text}{i.code && <> <code dir="ltr" className="ops-code">{i.code}</code></>}{i.hint && <small>{i.hint}</small>}
+                {/* طريق الإصلاح من العطل نفسه: الإعداد، أو الدفعات التي يُعيَّن فيها المحكّم */}
+                {i.actions?.length > 0 && <span className="ops-actions">{i.actions.map((x) => (x.href
+                  ? <a key={x.label} className="ops-action" href={x.href}>{x.label}</a>
+                  : <span key={x.label} className="ops-action muted">{x.label}</span>))}</span>}</span>
             </li>
           ))}
         </ul>

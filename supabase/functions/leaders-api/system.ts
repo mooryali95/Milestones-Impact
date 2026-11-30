@@ -423,7 +423,16 @@ export async function opsHealth(a: Admin) {
     const { fallbackState } = await import('./fallback-advisor.ts');
     const { fallbackCoverage } = await import('./advisor.ts');
     const [st, cov] = await Promise.all([fallbackState().catch(() => null), fallbackCoverage().catch(() => null)]);
-    return { fallback: st?.state ?? null, fallback_name: st?.expert?.full_name ?? null, covered: cov ? cov.covered.length : null, nobody: cov ? cov.nobody.length : null };
+    // الدفعات التي فيها من لا يصل أحدًا، أكثرها أولًا (خمس على الأكثر): اسم الدفعة وعدد من فيها، لروابط «أين تعيّن المحكّم»
+    let nobodyCohorts: { id: string | null; name: string | null; n: number }[] = [];
+    if (cov && cov.nobody.length) {
+      const top = [...cov.nobodyByCohort].sort((a, b) => b[1] - a[1]).slice(0, 5);
+      const ids = top.map(([k]) => k).filter(Boolean);
+      const { data: rows } = ids.length ? await db.from('cohorts').select('id, name').in('id', ids) : { data: [] as any[] };
+      const nameOf = new Map((rows || []).map((r: any) => [r.id, r.name]));
+      nobodyCohorts = top.map(([k, n]) => ({ id: k || null, name: k ? nameOf.get(k) || null : null, n }));
+    }
+    return { fallback: st?.state ?? null, fallback_name: st?.expert?.full_name ?? null, covered: cov ? cov.covered.length : null, nobody: cov ? cov.nobody.length : null, nobody_cohorts: nobodyCohorts };
   })();
   const slackMissing = SLACK_SECRETS.filter((k) => !Deno.env.get(k));
   const row: any = slackRow.error ? null : slackRow.data;
