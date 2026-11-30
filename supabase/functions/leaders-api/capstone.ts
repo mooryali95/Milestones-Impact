@@ -10,7 +10,7 @@
 import { actionDeadline, audit, CONFIG, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, sendMail } from './core.ts';
 import { bdi, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, participantPriority } from './participant.ts';
-import { cohortOf, contentLevelsFor, defaultProgramId, programEndOf } from './programs.ts';
+import { capstoneSettingsOf, cohortOf, contentLevelsFor, defaultProgramId, programEndOf } from './programs.ts';
 import { capstoneEndState, finalConfig, projectShare, todayUtc } from './final.js';
 import { emailsOf } from './account-emails.ts';
 import { answeredModels, approvalOf, viewTable, workMinutes, coordPermissions, isEmail, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
@@ -19,7 +19,7 @@ import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
   APPROVAL_POINTS, bindAnswers, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
-  capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, CLOSING_CHAPTERS, displayJoins, LIVE_READINESS, modelFields, READY_MIN, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
+  capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, CLOSING_CHAPTERS, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
 import { APPROVAL_SLA_AR, DOC_VERIFY_AR } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
 import { docFingerprint, freezeIssued, issuedFingerprint, rejectionStats, verifyKey } from './doc-quality.js';
@@ -108,15 +108,15 @@ async function build(p: any) {
     // موقع الفصل من مستوى الوثيقة للمستشار والمراجع (المرحلة 4): مما حُسب هنا نفسه، لا قاعدة ثانية
     return { model: m, fields, answers, sub, state, chapter: chapterLevel(m, fields, state, content, levels) };
   });
-  const own = await ownEmailsOf(p, false);
+  const [own, cfg] = await Promise.all([ownEmailsOf(p, false), capstoneSettingsOf(p)]);
   const checks = capstoneChecks({
-    // content: الفحص المانع تنبيه لمن مستواه تأسيسي في إطار فصله (blockingFor)
-    scope, ownEmails: own, content,
+    // content: الفحص المانع تنبيه لمن مستواه تأسيسي في إطار فصله (blockingFor). blocking: فحوص البرنامج المانعة (م5)
+    scope, ownEmails: own, content, blocking: cfg.blocking,
     models: Object.fromEntries(sections.map((s: any) => [s.model.key, { ...s.model, fields: s.fields }])),
     answers: Object.fromEntries(sections.map((s: any) => [s.model.key, s.answers])),
   });
   const ready = readiness(sections.map((s: any) => s.state), checks);
-  return { levels, content, scope, priority, weighted, project: trackProject(all, levels, scope, priority, kept), track: (track as any).data || null, capstone: (cap as any).data || null, sections, checks, readiness: ready, initiative, charter: charterAnswers, own };
+  return { levels, content, scope, priority, weighted, project: trackProject(all, levels, scope, priority, kept), track: (track as any).data || null, capstone: (cap as any).data || null, sections, checks, readiness: ready, initiative, charter: charterAnswers, own, cfg };
 }
 
 const sectionView = (s: any) => ({
@@ -156,6 +156,12 @@ const sponsorView = (c: any) => (c?.sponsor_status || c?.sponsor_waived ? {
 // فصل البطاقة في وثيقة المشارك وحالة تسليمه؛ null إن لم تكن البطاقة من فصول وثيقته
 const cardOf = (d: any) => { const c = d.sections.find((s: any) => s.model.key === CHARTER_KEY); return c ? { status: c.state.status } : null; };
 
+// مدخلات الزر وقائمة المهام (canSubmit وsubmitTasks): واحدة للعرض والإرسال. sponsor: بريد راعٍ صحيح، يقرؤه اشتراط البرنامج للراعي
+const gateOf = (d: any, status: string, card: any, keys = false) => ({
+  status, scope: d.scope, initiative: d.initiative, card, readiness: d.readiness, checks: d.checks, sponsor: !!sponsorEmailFrom(d.charter, d.own),
+  sections: d.sections.map((s: any) => ({ ...s.state, ...(keys ? { key: s.model.key } : {}), title: s.model.title_ar })),
+});
+
 // ── المشارك ──
 export async function get(p: any) {
   const [d, examples] = await Promise.all([build(p), examplesFor(p)]);
@@ -164,12 +170,12 @@ export async function get(p: any) {
   const status = c?.status || 'draft';
   const card = cardOf(d);
   // مدخلات الزر وقائمة المهام واحدة (submitTasks)، فلا تقول القائمة غير ما يقوله الزر
-  const gateIn = { status, scope: d.scope, initiative: d.initiative, card, sections: d.sections.map((s: any) => ({ ...s.state, key: s.model.key, title: s.model.title_ar })), readiness: d.readiness, checks: d.checks };
-  const gate = canSubmit(gateIn);
+  const gateIn = gateOf(d, status, card, true);
+  const gate = canSubmit(gateIn, d.cfg);
   const pf = await projectFinalOf(p, status);
   return {
     success: true,
-    tasks: submitTasks(gateIn),
+    tasks: submitTasks(gateIn, d.cfg),
     // وزن الوثيقة في النتيجة من إعداد التقييم النهائي لبرنامج المشارك نفسه (final.js)، لا رقم ثانٍ في الواجهة
     project_weight: pf.weight,
     // المعادة بعد انتهاء الدفعة: آخر يوم لإعادة إرسالها قبل أن تُحسب صفرًا (سطر واحد في صفحة المبادرة)
@@ -185,11 +191,11 @@ export async function get(p: any) {
     doc_form: docFormFor({ levels: d.levels, priority: d.priority || null }),
     // «جديد في مستواك» من القاعدة (participant_new_items، track-history.ts): الفصل الجديد، والحقول الجديدة في فصل قائم
     sections: d.sections.map(sectionView).map((x: any) => ({ ...x, new: (fresh.chapter || []).includes(x.key), new_fields: (fresh.field || []).filter((k: string) => k.startsWith(`${x.key}.`)).map((k: string) => k.slice(x.key.length + 1)) })),
-    checks: d.checks, readiness: d.readiness, ready_min: READY_MIN,
+    checks: d.checks, readiness: d.readiness, ready_min: d.cfg.ready_min,
     // ملخص مقترح من البطاقة لمن كثافته summary: auto (spine.js densityFor)؛ لا يُحفظ حتى يحفظه المشارك
     summary_draft: summaryFromCard(d.charter),
     capstone: {
-      status, status_title: (STATUS_TITLES as Record<string, string>)[status], summary: c?.summary_ar || '', revisions: c?.revisions || 0, max_revisions: MAX_REVISIONS,
+      status, status_title: (STATUS_TITLES as Record<string, string>)[status], summary: c?.summary_ar || '', revisions: c?.revisions || 0, max_revisions: d.cfg.max_revisions,
       submitted_at: c?.submitted_at || null, approved_at: c?.approved_at || null,
       // الملاحظات تصل المشارك فور المراجعة، والدرجات بعد الاعتماد
       review: reviewView(c, status === 'approved'), sponsor: sponsorView(c),
@@ -218,7 +224,7 @@ export async function submit(p: any) {
   const d = await build(p);
   const status = d.capstone?.status || 'draft';
   const card = cardOf(d);
-  const gate = canSubmit({ status, scope: d.scope, initiative: d.initiative, card, sections: d.sections.map((s: any) => ({ ...s.state, title: s.model.title_ar })), readiness: d.readiness, checks: d.checks });
+  const gate = canSubmit(gateOf(d, status, card), d.cfg);
   if (!gate.ok) throw new Fail(gate.reason as string, 400, 'not_ready');
   // بعد انتهاء الدفعة: غير المرسلة والمعادة المنقضية مهلتها صفر، فلا يُفتح الإرسال ليعلّقها بلا حد (قاعدة المالك 2026-11-29)
   if ((await endStateOf(p, status)).st.state === 'zero') throw new Fail(CAPSTONE_CLOSED_AR, 409, 'capstone_closed');
@@ -643,14 +649,14 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     capstone: c ? { ...c, sponsor_token_hash: undefined, snapshot: undefined, sponsor_state: sponsorState(c) } : { status: 'draft' },
     // الحالة والجاهزية بالقاعدة نفسها التي تقرأ بها قائمة الوثائق (capstoneState)
     sections: state.sections.map(sectionView), checks: state.checks, readiness: capstoneState(c, state.readiness).readiness ?? 0,
-    priority: state.weighted, max_revisions: MAX_REVISIONS,
+    priority: state.weighted, max_revisions: state.cfg?.max_revisions ?? MAX_REVISIONS,
     // نوع الإعادة المتاحة الآن (returnKind): counted أو sponsor_round، وexhausted تعرض الإعادة الاستثنائية بسبب مكتوب
     // تعذّر قراءة السجل لا يُفترض معه الاستنفاد: return_kind فارغ ومعه return_kind_unknown، والخادم يحسم عند الإعادة
     ...(await (async () => {
       if (c?.status !== 'submitted') return { return_kind: null };
       const used = await sponsorRoundUsed(p.id, c).catch(() => null);
       if (used === null) return { return_kind: null, return_kind_unknown: true };
-      return { return_kind: returnKind({ revisions: c.revisions, sponsor_status: c.sponsor_status, sponsor_round_used: used }) };
+      return { return_kind: returnKind({ revisions: c.revisions, sponsor_status: c.sponsor_status, sponsor_round_used: used }, state.cfg || null) };
     })()),
     // قرار رمز التحقق (المرحلة 33): اختيار الأدمن الثلاثي ومن قرر ومتى وسببه، وتفضيل القائد والقيمة الفعلية
     qr_state: { ...qrStateFor(c), choice: adminChoice(c?.doc_options), admin: (c?.doc_options as any)?.admin || null },
@@ -901,9 +907,10 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   if (b.decision === 'return') {
     // جولة ما بعد إعادة الراعي لا تُحسب من التحسين المتاح، والإعادة الاستثنائية بعد الاستنفاد بسبب مكتوب (returnKind)
     const used = await sponsorRoundUsed(p.id, c);
-    const kind = returnKind({ revisions: c.revisions, sponsor_status: c.sponsor_status, sponsor_round_used: used, exceptional: b.exceptional });
+    const cfg = await capstoneSettingsOf(p);
+    const kind = returnKind({ revisions: c.revisions, sponsor_status: c.sponsor_status, sponsor_round_used: used, exceptional: b.exceptional }, cfg);
     if (b.exceptional === true && kind !== 'exceptional' && kind !== 'exhausted') throw new Fail('الإعادة الاستثنائية لما بعد استنفاد التحسين وحده، والإعادة المتاحة الآن ليست استثنائية', 409, 'exceptional');
-    if (kind === 'exhausted') throw new Fail(`استُنفد التحسين المتاح (${MAX_REVISIONS}). اقبل الوثيقة بمعيارها، أو أعدها إعادة استثنائية بسبب مكتوب`, 409, 'revisions');
+    if (kind === 'exhausted') throw new Fail(`استُنفد التحسين المتاح (${cfg.max_revisions}). اقبل الوثيقة بمعيارها، أو أعدها إعادة استثنائية بسبب مكتوب`, 409, 'revisions');
     if (!note) throw new Fail('اكتب للمشارك ما الذي يحسّنه');
     const why = String(b.exceptional_reason || '').trim().slice(0, 500);
     if (kind === 'exceptional' && why.length < 10) throw new Fail('اكتب سبب الإعادة الاستثنائية (عشرة أحرف على الأقل)', 400, 'exceptional_reason');
