@@ -11,6 +11,7 @@
 //   • نوع المبادرة (مشروع، برنامج، محفظة) من نطاق عمل المشارك في ملفه،
 //     والمستوى من التسكين المعتمد، والمسار وأولويته من جدول المسارات.
 // بلا قاعدة بيانات ولا Deno، فيُختبر في vitest ويستورده الخادم والتطبيقان.
+import { cleanInitiativeTypes, INITIATIVE_TYPE_KEYS } from './initiative-type.js';
 import { DIMENSIONS, fieldsFor, keptModel, overallLevel, latinDigits, missingFields, modelsFor, workMinutes } from './logic.js';
 import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL } from './labels.js';
 import { RATER_FLAG_AR, raterVerification } from './domains.js';
@@ -75,10 +76,11 @@ export const canWithdraw = (c, sections = [], config = null) => c?.status === 's
 // وتعديل الوثيقة (تصور تعديل الوثيقة بعد التقديم، المرحلة 5): withdraw_before_review سحب التقديم قبل بدء المراجعة،
 // وpost_approval_edits ما يُفتح بعد الاعتماد: off لا شيء، وclosing_only الفصول الختامية وحدها، وrevision_request معها «اقترح تحديثًا»
 // لفصول الجوهر، وmax_post_approval_revisions عدد تحديثات الجوهر المقبولة. الافتراض سلوك المراحل 1 إلى 4 نفسه
-/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number }} CapstoneConfig */
+// وinitiative_types أنواع المبادرة المتاحة في البرنامج (م6): تغيّر الأمثلة وحدها، والافتراض الثلاثة، و«أخرى» متاح دائمًا
+/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number, initiative_types: string[] }} CapstoneConfig */
 export const POST_APPROVAL_EDITS = Object.freeze(['off', 'closing_only', 'revision_request']);
 export const CAPSTONE_DEFAULTS = Object.freeze({ ready_min: READY_MIN, max_revisions: MAX_REVISIONS, sponsor_required: false, blocking: Object.freeze(['raci-a', 'cost-envelope', 'benefit-owner', 'risk-owner']),
-  withdraw_before_review: true, post_approval_edits: 'revision_request', max_post_approval_revisions: 1 });
+  withdraw_before_review: true, post_approval_edits: 'revision_request', max_post_approval_revisions: 1, initiative_types: INITIATIVE_TYPE_KEYS });
 // الفحوص التي يجوز للبرنامج جعلها مانعة (قائمة مسموحة): ما يجعل المبادرة غير قابلة للتنفيذ أو القياس
 export const BLOCKABLE_CHECKS = Object.freeze({ 'raci-a': 'محاسب واحد لكل بند', 'cost-envelope': 'التكلفة ضمن الموازنة المتاحة', 'benefit-owner': 'لكل منفعة مالك', 'risk-owner': 'لكل خطر عالٍ مالك' });
 const intIn = (/** @type {unknown} */ v, /** @type {number} */ d, /** @type {number} */ lo, /** @type {number} */ hi) => {
@@ -97,6 +99,7 @@ export function capstoneConfig(raw) {
     withdraw_before_review: typeof r.withdraw_before_review === 'boolean' ? r.withdraw_before_review : D.withdraw_before_review,
     post_approval_edits: POST_APPROVAL_EDITS.includes(r.post_approval_edits) ? r.post_approval_edits : D.post_approval_edits,
     max_post_approval_revisions: intIn(r.max_post_approval_revisions, D.max_post_approval_revisions, 0, 5),
+    initiative_types: cleanInitiativeTypes(r.initiative_types),
   };
 }
 /** ما يُحفظ: ما يختلف عن الافتراض وحده، فتغيير الافتراض لاحقًا يصل كل برنامج لم يخصصه @param {unknown} raw */
@@ -110,6 +113,7 @@ export function capstoneSettingsDiff(raw) {
   if (c.withdraw_before_review !== D.withdraw_before_review) out.withdraw_before_review = c.withdraw_before_review;
   if (c.post_approval_edits !== D.post_approval_edits) out.post_approval_edits = c.post_approval_edits;
   if (c.max_post_approval_revisions !== D.max_post_approval_revisions) out.max_post_approval_revisions = c.max_post_approval_revisions;
+  if (c.initiative_types.join() !== D.initiative_types.join()) out.initiative_types = c.initiative_types;
   return out;
 }
 export const SPONSOR_REQUIRED_AR = 'يشترط برنامجك راعيًا للمبادرة: اكتب بريد الراعي في بطاقة المبادرة';
@@ -446,6 +450,15 @@ export function parseWhen(v, { anchor = null, edge = 'start', virtual = false } 
 // موضع زمني للعرض: تاريخ حقيقي بصيغته العربية، أو «الأسبوع N» إن كان من المرساة الافتراضية (بلا تاريخ بدء)
 export const isVirtual = (ts) => ts != null && ts < Date.UTC(2001, 0, 1);
 export const whenAr = (ts) => (ts == null ? '' : isVirtual(ts) ? `الأسبوع ${Math.floor((ts - VIRTUAL_ANCHOR) / (7 * 864e5)) + 1}` : dateAr(new Date(ts).toISOString().slice(0, 10)));
+// مرساة الأسابيع من بداية الدفعة (cohorts.starts_on، نوع المبادرة 6.4): «الأسبوع 3» يوافق تاريخ أول يومه، للعرض وحده بجانب الرقم.
+// بلا بداية معروفة أو بقيمة ليست أسبوعًا: null، فيبقى الرقم وحده. المخزن لا يتغير (الأسبوع هو الأصل)
+/** @param {unknown} v @param {unknown} startsOn */
+export function weekAnchorAr(v, startsOn) {
+  const t = parseDate(String(startsOn ?? '').slice(0, 10));
+  if (t == null || weekOf(String(v ?? '')) == null) return null;
+  const ts = parseWhen(String(v), { anchor: t });
+  return ts == null ? null : dateAr(new Date(ts).toISOString().slice(0, 10));
+}
 // التاريخ كما يقرؤه الراعي: «1 مارس 2027» بالتقويم الميلادي وأرقام لاتينية كبقية المنصة، لا 2027-03-01 خامًا
 // يتقلب ترتيبه في السطر العربي (links-expert-7). ما لا يُفهم تاريخًا يُعرض كما كُتب
 export function dateAr(v) {

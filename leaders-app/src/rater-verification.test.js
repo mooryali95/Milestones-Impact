@@ -119,7 +119,7 @@ describe('الواجهة', () => {
     expect(read('leaders-app/src/screens/OrgPortal.jsx')).toMatch(/<RatersAwaiting items=\{d\.raters_pending\}/);
   });
   it('المشارك يرى الانتظار وسببه في الدعوتين', () => {
-    expect(read('leaders-app/src/screens/Impact.jsx')).toMatch(/awaiting: 'بانتظار تأكيد المستشار'/);
+    expect(read('leaders-app/src/screens/Impact.jsx')).toMatch(/awaiting: 'بانتظار التأكيد'/);
     expect(read('leaders-app/src/screens/Journey.jsx')).toMatch(/pre\?\.status === 'awaiting'/);
   });
 });

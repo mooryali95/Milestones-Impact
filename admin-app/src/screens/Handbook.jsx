@@ -6,6 +6,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CARD_REVIEW_CRITERIA, CHARTER_KEY, DOC_TARGET_MINUTES, cardTeamActionOpen, docMinutes, docOverTarget, lockedFieldKeys, modelFields } from '../../../supabase/functions/leaders-api/capstone.js';
 import { workMinutes } from '../../../supabase/functions/leaders-api/logic.js';
+import { hintForType, INITIATIVE_TYPES } from '../../../supabase/functions/leaders-api/initiative-type.js';
 import { chapterNoteOnly, readingList } from '../../../supabase/functions/leaders-api/model-review.js';
 import { DIM, DIMS, L, LVL, SUB_ST, date } from '../leaders.js';
 import { LVLS, reorderIds, shortTitle } from '../methodology.js';
@@ -346,7 +347,7 @@ function ModelEditor({ m, dim, catalog, canWrite, onClose }) {
   const locked = useMemo(() => (m ? lockedFieldKeys(m.key, catalog.learning_models || []) : {}), [m, catalog]);
   const [dropKeys, setDropKeys] = useState([]);
   // المعاينة بحسب المستوى والنطاق (م4): الحقول كما تظهر لمعتمد اليوم، ووقت الفصل والوثيقة كلها والمستهدف
-  const [pv, setPv] = useState({ level: 'beginner', scope: 'project' });
+  const [pv, setPv] = useState({ level: 'beginner', scope: 'project', type: '' });
   const guard = useGuard(draftKey('model', m, d), v, setV);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -399,7 +400,8 @@ function ModelEditor({ m, dim, catalog, canWrite, onClose }) {
   const preview = useMemo(() => {
     const levels = { milestone: pv.level, impact: pv.level, leadership: pv.level };
     const since = new Date().toISOString();
-    const fields = modelFields(live, levels, pv.scope, null, null, since);
+    // المعاينة بنوع المبادرة (م6): التأسيسي يرى مثال النوع في التلميح، وبلا نوع المثال العام
+    const fields = modelFields(live, levels, pv.scope, null, null, since).map((f) => (pv.level === 'beginner' && pv.type ? { ...f, hint: hintForType(f.hint, f, pv.type) } : f));
     const others = (catalog.learning_models || []).filter((x) => x.id !== m?.id);
     const all = live.capstone_sort === '' || live.capstone_sort == null ? others : [...others, { ...live, id: m?.id || 'new', key: m?.key || 'new', capstone_sort: Number(live.capstone_sort) }];
     const doc = docMinutes(all, levels, pv.scope, null, since, null);
@@ -465,6 +467,9 @@ function ModelEditor({ m, dim, catalog, canWrite, onClose }) {
                   <input aria-label={`مجموعة الحقل ${i + 1}`} value={f.group || ''} placeholder="عنوان مجموعة يسبقه (اختياري)" onChange={(e) => setField(i, { group: e.target.value || undefined })} />
                   <input aria-label={`سؤال الحقل للتأسيسي ${i + 1}`} value={f.label_beginner || ''} placeholder="سؤال مباشر للتأسيسي (اختياري)" onChange={(e) => setField(i, { label_beginner: e.target.value || undefined })} />
                   <input aria-label={`لماذا نسأل للتأسيسي ${i + 1}`} value={f.hint_beginner || ''} placeholder="لماذا نسأل، للتأسيسي (اختياري)" onChange={(e) => setField(i, { hint_beginner: e.target.value || undefined })} />
+                  {/* مثال لكل نوع مبادرة للتأسيسي (م6): يحل محل المثال العام في التلميح، وما فرغ يرجع إليه */}
+                  {INITIATIVE_TYPES.map((t) => <input key={t.key} aria-label={`مثال ${t.label} للحقل ${i + 1}`} value={f.examples_by_type?.[t.key] || ''} placeholder={`مثال لمبادرة ${t.label} (اختياري)`}
+                    onChange={(e) => { const ex = { ...(f.examples_by_type || {}), [t.key]: e.target.value || undefined }; setField(i, { examples_by_type: Object.values(ex).some(Boolean) ? ex : undefined }); }} />)}
                   {f.required === false && <>
                     <select aria-label={`مطلوب من مستوى للحقل ${i + 1}`} value={f.required_from || ''} onChange={(e) => setField(i, { required_from: e.target.value || undefined })}>
                       <option value="">اختياري لكل المستويات</option>
@@ -496,6 +501,8 @@ function ModelEditor({ m, dim, catalog, canWrite, onClose }) {
           <div className="me-pv" role="group" aria-label="المعاينة بحسب المستوى والنطاق">
             <select aria-label="مستوى المعاينة" value={pv.level} onChange={(e) => setPv({ ...pv, level: e.target.value })}>{LVLS.map((l) => <option key={l} value={l}>{LEVEL_TITLES.find((x) => x.key === l)?.title || l}</option>)}</select>
             <select aria-label="نطاق المعاينة" value={pv.scope} onChange={(e) => setPv({ ...pv, scope: e.target.value })}>{SCOPE_VIEW.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            {pv.level === 'beginner' && <select aria-label="نوع المبادرة في المعاينة" value={pv.type} onChange={(e) => setPv({ ...pv, type: e.target.value })}>
+              <option value="">الأمثلة العامة</option>{INITIATIVE_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select>}
             <small>هذا الفصل نحو {preview.minutes} دقيقة · الوثيقة كلها {preview.doc} من {preview.target} دقيقة مستهدفة</small>
             {preview.over && <small className="la-err" role="status">الوثيقة لهذا المستوى تتجاوز الوقت المستهدف بأكثر من 20%</small>}
           </div>

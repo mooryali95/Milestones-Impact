@@ -8,7 +8,7 @@
 import { addDays, daysBetween, MILESTONE_GRACE_DAYS } from './milestones.js';
 import { renderJourneyText } from './journey.js';
 import { cohortPlan, personalCohort, planService, planTrack, stageWindows, todayStage, todayStages, withGroups } from './stage-windows.js';
-import { inProgram, orgCohorts } from './logic.js';
+import { inProgram, instantAvailable, orgCohorts } from './logic.js';
 import { ownerOf } from './journey-timeline.js';
 import { stageRules } from './journey.js';
 import { changeFacts, momentOf } from './cohort-changes.js';
@@ -151,7 +151,11 @@ function itemTurn(it, stage, now) {
     const live = (act.sessions || []).filter((x) => x.status !== 'attended' && x.status !== 'no_show' && x.status !== 'cancelled');
     if (live.some((x) => x.awaiting)) return turn('admin', 'جلسة تنتظر تأكيد الحضور');
     if (live.length) return turn('schedule', 'جلسة محجوزة');
-    return act.can_book ? turn('participant', 'لم يحجز جلسته') : turn('none');
+    if (!act.can_book) return turn('none');
+    // بلا رابط حجز ولا اتصال فوري لا يملك المشارك ما يفعله: الدور على الفريق ليحدد الموعد، ومهلته مهلة البند (sla في الطابور)
+    // config غائب (بند بلا إعداد مقروء) يبقى على حاله القديم، فلا يُنقل دور بلا دليل
+    if (it.config && !it.config.booking_url && !instantAvailable(it.config, now)) return turn('admin', 'جلسة بلا رابط حجز تنتظر موعدًا');
+    return turn('participant', 'لم يحجز جلسته');
   }
   if (owner === 'expert') return turn('expert', 'لقاء يسجله المستشار');
   if (it.kind === 'model') return act?.status === 'submitted' ? turn('admin', 'تسليم ينتظر المراجعة') : act ? turn('participant') : turn('none');

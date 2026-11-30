@@ -36,10 +36,12 @@ export default function ChooseExpert({ context = 'program', note: presetNote = '
   const hours = Number(d.offer_hours) || 48;
   const within = replyWithin(hours);
   const choose = async (e) => {
-    setBusy(e.id); setMsg(null);
-    const r = await call('experts.choose', { ...form, dimension: form.dimension || null, expert_id: e.id });
+    // e غائب: «لا خبير متاح الآن»، فيُحفظ الطلب لدى فريق البرنامج بدل أن يضيع (myChoose)
+    setBusy(e?.id || 'queue'); setMsg(null);
+    const r = await call('experts.choose', { ...form, dimension: form.dimension || null, ...(e ? { expert_id: e.id } : {}) });
     setBusy('');
     // ما يحدث فعلًا بعد الاختيار: إن اعتذر الخبير أو انقضت مهلته عُرض الطلب على التالي، وحالته تبقى هنا
+    if (r.success && !r.expert) { setMsg({ ok: 'وصل طلبك إلى فريق البرنامج مع ما كتبته، ويسنده إلى خبير. تابع حالته هنا.' }); setOpen(false); load(); return; }
     if (r.success) { setMsg({ ok: `أرسلنا طلبك إلى ${r.expert} مع ما كتبته. يصلك بريد حين يقبله، وإن اعتذر أو لم يرد خلال ${within} عرضناه على التالي الأنسب تلقائيًا. تابع حالته هنا.` }); setOpen(false); load(); } else setMsg({ err: r.message });
   };
   const busyRole = d.requests.find((x) => x.role === form.role);
@@ -116,7 +118,11 @@ export default function ChooseExpert({ context = 'program', note: presetNote = '
               {!form.note.trim() && <small className="muted">اكتب ما تحتاجه أولًا ليعرف الخبير كيف يستعد.</small>}
             </>
           ) : (
-            <p className="small muted">نرتّب لك من يخدم هذا الطلب. جرّب نوع دعم آخر في الأثناء، أو راسل فريق البرنامج على <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</p>
+            <>
+              <p className="small muted">أرسل طلبك وما كتبته إلى فريق البرنامج ليسنده إلى من يخدمه، أو جرّب نوع دعم آخر. وللتواصل المباشر <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</p>
+              <div className="row"><button className="btn sm" data-testid="cx-queue" disabled={!!busy || !form.note.trim()} onClick={() => choose(null)}>{busy === 'queue' ? 'لحظة…' : 'أرسل طلبك'}</button></div>
+              {!form.note.trim() && <small className="muted">اكتب ما تحتاجه أولًا ليعرف الفريق كيف يرتب لك.</small>}
+            </>
           )}
           {msg?.err && <div className="alert err small">{msg.err}</div>}
           <div className="row"><button className="btn ghost sm" onClick={() => { setOpen(false); setMsg(null); }}>إغلاق</button></div>

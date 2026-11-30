@@ -405,6 +405,8 @@ const lines = (t) => (t || '').split('\n').map((x) => x.trim()).filter(Boolean);
 
 // level: مستوى عنوان المرحلة في المخطط، h5 داخل كتلة «تسير معًا» فتكون مراحلها تحت عنوانها لا أخواته (R3b)
 // journey: الرحلة كلها، لسطر «لماذا هي متوقفة» (holdLine يسمّي ما تنتظره). narrow وstore: طيّ «عن هذه المرحلة» على الهاتف وتذكّره
+// بند لا يُفعل به شيء قبل اعتماد المسار (منهج، نموذج، فصول الوثيقة) ولم يُنجز: يُجمع في سطر الرأس
+const pathLocked = (it) => !!it.activity?.locked && it.status !== 'done';
 function Stage({ stage, n, expanded, onToggle, level = 4, journey = [], narrow = false, store = null, demo = false, ...rest }) {
   const H = level === 5 ? 'h5' : 'h4';
   const locked = stage.status === 'locked';
@@ -481,8 +483,10 @@ function Stage({ stage, n, expanded, onToggle, level = 4, journey = [], narrow =
             {stage.items.length > 0 && (
               <>
                 <div className="check-head"><b>قائمة التحقق</b><span className="small muted">{stageCount(stage)}</span></div>
+                {/* ما يُفتح بعد اعتماد المسار (activity.locked): سطر واحد في الرأس بأسمائه بدل بطاقة مقفلة لكل بند (بند المسح 13) */}
+                {stage.items.some(pathLocked) && <p className="small muted" data-testid="path-locked-line">يُفتح بعد اعتماد مسارك: {stage.items.filter(pathLocked).map((it) => it.title_ar).join('، ')}.</p>}
                 <ul className="checklist">
-                  {stage.items.map((it) => <Requirement key={it.id} item={it} open={!locked} {...rest} />)}
+                  {stage.items.filter((it) => !pathLocked(it)).map((it) => <Requirement key={it.id} item={it} open={!locked} {...rest} />)}
                 </ul>
               </>
             )}

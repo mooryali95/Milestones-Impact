@@ -58,6 +58,11 @@ describe('على من الدور: يُستنتج من حالة البند نفس
     expect(c([{ status: 'booked', awaiting: true }])).toEqual({ turn: 'admin', why: 'جلسة تنتظر تأكيد الحضور' });
     expect(c([{ status: 'booked', awaiting: false }])).toEqual({ turn: 'schedule', why: 'جلسة محجوزة' });
     expect(c([])).toEqual({ turn: 'participant', why: 'لم يحجز جلسته' });
+    // بلا رابط حجز ولا اتصال فوري (بند المسح 5): الدور على الفريق ليحدد الموعد، لا على المشارك
+    const cfg = (config) => T({ kind: 'coaching', config, activity: { sessions: [], can_book: true } });
+    expect(cfg({})).toEqual({ turn: 'admin', why: 'جلسة بلا رابط حجز تنتظر موعدًا' });
+    expect(cfg({ booking_url: 'https://cal.com/x' })).toEqual({ turn: 'participant', why: 'لم يحجز جلسته' });
+    expect(cfg({ instant_url: 'https://meet/x', instant_until: '2999-01-01T00:00:00Z' })).toEqual({ turn: 'participant', why: 'لم يحجز جلسته' });
     expect(c([{ status: 'no_show', awaiting: false }]).turn).toBe('participant');
     expect(c([{ status: 'attended' }], false).turn).toBe('none');
   });
