@@ -776,7 +776,7 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 /* صفحة التحقق العامة /v/<الرقم> */
 .vf { max-width: 640px; margin: 0 auto; padding: 32px 16px 48px; }
 .vf-card { background: var(--surface); border: 1px solid var(--line); border-radius: 2px; padding: 28px; text-align: center; }
-.vf-state { display: inline-flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 300; margin: 6px 0 4px; }
+.vf-state { display: inline-flex; align-items: center; gap: 10px; font-size: 18px; line-height: 1.4; font-weight: 300; margin: 6px 0 4px; }
 .vf-state i { width: 12px; height: 12px; transform: rotate(45deg); background: var(--ok); }
 .vf-state.revoked i, .vf-state.replaced i, .vf-state.invalid i, .vf-state.missing i, .vf-state.registered i { background: var(--brand-muted-ghost); }
 .vf-name { font-size: 26px; font-weight: 300; margin: 18px 0 2px; }
@@ -785,7 +785,8 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 .vf dt { color: var(--muted); }
 .vf dd { margin: 0; }
 .vf-search { display: flex; gap: 8px; margin-top: 18px; }
-.vf-search .input { flex: 1; }
+.vf-search .input { flex: 1; min-width: 0; }
+.vf-note, .vf-empty { margin-inline: auto; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ══ صفحة الكتاب ══ */

@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // صفحة مفتوحة بلا حساب، يصلها الراعي من بريد الدعوة بعد قبول المستشار.
 // يقرأ الوثيقة كاملة بالقالب نفسه، ثم يؤيدها أو يعيدها بملاحظة.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { call } from '../api.js';
 import { openCapstoneDoc } from './Capstone.jsx';
 import { POPUP_BLOCKED } from '../ui.jsx';
@@ -18,11 +18,14 @@ export default function Sponsor() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(null);
+  const [noteErr, setNoteErr] = useState(false);
+  const [tries, setTries] = useState(0);
+  const noteRef = useRef(null);
 
-  useEffect(() => { call('sponsor.get', { t }).then(setData); }, [t]);
+  useEffect(() => { setData(null); call('sponsor.get', { t }).then(setData); }, [t, tries]);
 
   if (!data) return <div className="center-load"><div className="spinner" /></div>;
-  if (!data.success) return <div className="page narrow"><div className="card stack"><h1 className="as-h2">الرابط غير متاح</h1><div className="alert err" role="alert">{data.message}</div></div></div>;
+  if (!data.success) return <div className="page narrow"><div className="card stack"><h1 className="as-h2">الرابط غير متاح</h1><div className="alert err" role="alert">{data.message}</div>{data.code === 'network' && <div className="row"><button className="btn" onClick={() => setTries((n) => n + 1)}>أعد المحاولة</button></div>}</div></div>;
   const decision = done || (data.done ? data.decision : null);
   if (decision) {
     return (
@@ -31,6 +34,7 @@ export default function Sponsor() {
           <div className="badge"><span>✓</span></div>
           <h1 className="as-h2">شكرًا لك</h1>
           <p className="muted">{decision === 'endorsed' ? 'سُجّل تأييدك، واعتُمدت الوثيقة.' : 'وصلت ملاحظتك إلى قائد المبادرة ليعدّل الوثيقة.'}</p>
+          <p className="small" data-next>{decision === 'endorsed' ? 'لا مطلوب منك الآن. نراسلك على بريدك إن احتاجت المبادرة رأيك لاحقًا، ويمكنك إغلاق هذه الصفحة.' : 'لا مطلوب منك الآن. حين يعدّلها تصلك دعوة جديدة على بريدك لتراجعها، ويمكنك إغلاق هذه الصفحة.'}</p>
         </div>
       </div>
     );
@@ -38,8 +42,8 @@ export default function Sponsor() {
 
   const m = data.doc.meta;
   const send = async (dec) => {
-    if (dec === 'decline' && !note.trim()) return setError('اكتب ما الذي يعدّله قائد المبادرة');
-    setBusy(true); setError('');
+    if (dec === 'decline' && !note.trim()) { setNoteErr(true); setError(''); noteRef.current?.focus(); return; }
+    setBusy(true); setError(''); setNoteErr(false);
     const r = await call('sponsor.submit', { t, decision: dec, note });
     setBusy(false);
     if (r.success) setDone(r.decision); else setError(r.message);
@@ -65,7 +69,8 @@ export default function Sponsor() {
       <div className="card stack">
         <label className="field">
           <span>ملاحظتك (تصل إلى قائد المبادرة، وهي مطلوبة إن طلبت تعديلًا)</span>
-          <textarea className="input" rows={4} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+          <textarea ref={noteRef} className="input" rows={4} maxLength={2000} value={note} aria-invalid={noteErr || undefined} aria-describedby={noteErr ? 'sp-note-err' : undefined} onChange={(e) => { setNote(e.target.value); if (noteErr && e.target.value.trim()) setNoteErr(false); }} />
+          {noteErr && <span id="sp-note-err" className="small field-err" role="alert" style={{ color: 'var(--bad)' }}>اكتب ما الذي يعدّله قائد المبادرة</span>}
         </label>
         {/* تصور المرحلة 2، 2.1: إشعار خصوصية الراعي عند نقطة الجمع، ويُسجَّل قبوله بالإرسال */}
         <p className="small muted rater-privacy">{SPONSOR_PRIVACY_AR} <a className="link" href={LEGAL_PATH.privacy} target="_blank" rel="noopener noreferrer">سياسة الخصوصية</a>.</p>
