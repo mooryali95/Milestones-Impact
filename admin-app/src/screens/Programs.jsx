@@ -18,6 +18,7 @@ import CohortIdentity from './CohortIdentity.jsx';
 import CohortExport from './CohortExport.jsx';
 import CohortWizard from './CohortWizard.jsx';
 import { FinalConfig } from './FinalEval.jsx';
+import CapstoneSettings from './CapstoneSettings.jsx';
 import { cohortHub, hubSummary, KIND_AR } from '../cohort-hub.js';
 import { versionNotice } from '../../../supabase/functions/leaders-api/cohort-readiness.js';
 import { navigate, readQuery, useRoute, writeQuery } from '../route.js';
@@ -118,6 +119,7 @@ function CohortPage({ c, hub, canWrite, orgName, progName, version, onBack, on: 
     ['رحلة البرنامج', `مراحل «${progName(c.program_id)}» ومتطلباته. ${c.program_version_id ? 'تعديلها مسودة لا يصل إلى هذه الدفعة حتى تُحفظ نسخة وتُرقّى إليها' : 'تعديلها يصل إلى هذه الدفعة فورًا لأنها غير مثبتة على نسخة'}`, on.journey, false],
     ['الشهادة', 'شهادة البرنامج، وتضيف الجهة شعارها فوقها', on.cert, true],
     ['التقييم الختامي', 'معايير الحكم على المشروع والاجتياز في البرنامج', on.final, true],
+    ['وثيقة المبادرة', 'حد الجاهزية والتحسينات والراعي والفحوص المانعة والمهلة في البرنامج، والوقت المحسوب لكل مستوى', on.capstone, true],
     ...(kind === 'org' ? [['الجهة', `بيانات «${orgName(c.organization_id)}» ورابطها ومنسقها وعقدها`, on.org, false]] : []),
     ['الجلسات والحضور', 'الورش والجلسات المجدولة وإثبات الحضور', on.activities, false],
   ];
@@ -217,6 +219,7 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
   const [ident, setIdent] = useState(null);
   const [exp, setExp] = useState(null);
   const [finalCfg, setFinalCfg] = useState(null);
+  const [capCfg, setCapCfg] = useState(null);
   // تفضيل طي شرح الخطوات (localStorage داخل try/catch في program-state.js)
   const [howPref, setHowPref] = useState(() => readHow());
 
@@ -305,6 +308,7 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
         onOpen={(k, at = {}) => { const c = editor; if (k === 'team') setGroups(c); else if (k === 'vis') setVis(c); else if (k === 'journey') onEditJourney(at.program_id || c.program_id);
           else if (k === 'timeline') window.location.hash = `#/leaders/programs/${encodeURIComponent(c.id)}?view=journey`;
           else if (k === 'activities') window.location.hash = `#/leaders/activities${at.req ? `?req=${encodeURIComponent(at.req)}` : ''}`; }} />}
+      {capCfg && <CapstoneSettings program={capCfg} canWrite={canWrite} onClose={(saved) => { setCapCfg(null); if (saved) load(); }} />}
       {finalCfg && <FinalConfig program={finalCfg} onClose={(saved) => { setFinalCfg(null); if (saved) load(); }} />}
       {groups && <CohortTeam cohort={groups} canWrite={canWrite} onClose={(changed) => { setGroups(null); if (changed) load(); }} />}
       {vis && <CohortVisibility cohort={vis} canWrite={canWrite} onClose={() => setVis(null)} />}
@@ -353,7 +357,7 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
       edit: () => editCohort(shown), reload: load,
       team: () => setGroups(shown), vis: () => setVis(shown),
       journey: () => onEditJourney(shown.program_id), upgrade: () => upgrade(shown), pin: () => upgrade(shown),
-      cert: prog && (() => editCert(prog)), final: prog && (() => setFinalCfg(prog)),
+      cert: prog && (() => editCert(prog)), final: prog && (() => setFinalCfg(prog)), capstone: prog && (() => setCapCfg(prog)),
       org: shown.organization_id && (() => navigate({ ctx: 'leaders', tab: 'orgs', id: shown.organization_id })),
       other: (x) => onCohort(x.other), activities: () => { window.location.hash = `#/leaders/activities?cohort=${encodeURIComponent(shown.id)}`; },
       participants: () => { window.location.hash = people; }, approve: () => { window.location.hash = `${people}&status=pending_approval`; },
@@ -401,6 +405,7 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
               { label: 'احفظ نسخة', run: () => saveVersion(p) },
               !p.archived_at && { label: 'أنشئ له دفعة', run: () => onWizard({ program_id: p.id }) },
               { label: 'التقييم الختامي', run: () => setFinalCfg(p) },
+              { label: `وثيقة المبادرة${p.capstone_settings && Object.keys(p.capstone_settings).length ? ' (مخصصة)' : ''}`, run: () => setCapCfg(p) },
               { label: `الشهادة${p.cert && Object.keys(p.cert).length ? ' (مخصصة)' : ''}`, run: () => editCert(p) },
               { label: 'برنامج جديد من هذا', run: () => newProgram(p.id) },
               !p.is_default && { label: p.archived_at ? 'إعادة' : 'أرشفة', run: () => archive(p) },

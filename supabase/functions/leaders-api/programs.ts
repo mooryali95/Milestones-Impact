@@ -11,7 +11,7 @@ import { rubricVerdict } from './continuous.js';
 import { all, allFor, audit, db, Fail, must } from './core.ts';
 import { baselineMinutes } from './assessment-time.ts';
 import { journeyApproved, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
-import { CHARTER_KEY, programEnd, READY_MIN } from './capstone.js';
+import { capstoneConfig, capstoneSettingsDiff, CHARTER_KEY, programEnd, READY_MIN } from './capstone.js';
 import { planUpgradeBlock } from './cohort-plan.js';
 import { cohortSetup, sessionsFor, setupMissing, undatedFor } from './cohort-setup.js';
 import type { Actor, Admin } from './admin.ts';
@@ -379,6 +379,8 @@ export async function program(b: Body) {
     latest: latest ? { id: latest.id, number: latest.number, label: latest.label } : null,
     // ما تغيّر في المسودة منذ آخر نسخة محفوظة
     unsaved: latest ? programDiff(latest.data, programSnapshot(live.stages, live.requirements)) : null,
+    // إعداد الوثيقة تغيّر منذ آخر نسخة: لا يصل الدفعات حتى تُحفظ نسخة
+    capstone_unsaved: latest ? JSON.stringify(capstoneSettingsDiff(latest.data?.capstone_settings)) !== JSON.stringify(capstoneSettingsDiff(pr.capstone_settings)) : false,
   };
 }
 
@@ -451,12 +453,36 @@ async function snapshotVersion(a: Admin, programId: string, label: string, { reu
     const number = (last?.number || 0) + 1;
     const res = await db.from('program_versions').insert({
       program_id: programId, number, label: label.slice(0, 160) || `النسخة ${number}`,
-      data: programSnapshot(live.stages, live.requirements), created_by: a.email,
+      data: await withCapstone(programId, programSnapshot(live.stages, live.requirements)), created_by: a.email,
     }).select('id, number, label, created_at').single();
     if ((res.error as any)?.code === '23505') continue;
     return must(res);
   }
   throw new Fail('حُفظت نسخة أخرى لهذا البرنامج في اللحظة نفسها. أعد المحاولة.', 409, 'version_race');
+}
+
+// إعداد الوثيقة يُجمَّد في النسخة مع مراحلها (م5): يُضاف للقطة حين يختلف عن الافتراض وحده، فلقطة برنامج بلا إعداد كما كانت
+async function withCapstone(programId: string, snap: any) {
+  const pr = must(await db.from('programs').select('*').eq('id', programId).maybeSingle()) as any;
+  const cs = capstoneSettingsDiff(pr?.capstone_settings);
+  return Object.keys(cs).length ? { ...snap, capstone_settings: cs } : snap;
+}
+
+/** إعداد وثيقة المبادرة كما يسري على المشارك: من نسخة دفعته المجمدة، وإلا البرنامج الحي، والافتراض لما غاب (capstoneConfig) */
+// خطأ القراءة يعيد الافتراض (capstoneConfig(null)) فلا تسقط صفحة المبادرة كلها بسبب الإعداد
+export async function capstoneSettingsOf(p: { id?: string | null; organization_id?: string | null }) {
+  try { return await capstoneSettingsRead(p); } catch (e) { console.error('capstoneSettingsOf', (e as Error)?.message); return capstoneConfig(null); }
+}
+
+async function capstoneSettingsRead(p: { id?: string | null; organization_id?: string | null }) {
+  const { cohort } = await cohortOf(p);
+  if ((cohort as any)?.program_version_id) {
+    const v = must(await db.from('program_versions').select('data').eq('id', (cohort as any).program_version_id).maybeSingle()) as any;
+    if (v) return capstoneConfig(v.data?.capstone_settings);
+  }
+  const id = (cohort as any)?.program_id || await defaultProgramId();
+  const pr = must(await db.from('programs').select('*').eq('id', id).maybeSingle()) as any;
+  return capstoneConfig(pr?.capstone_settings);
 }
 
 // حفظ نسخة: لقطة ثابتة من البرنامج كما هو الآن
@@ -504,6 +530,10 @@ export async function programRestore(a: Admin, b: Body) {
   if (plan.disableStages.length) must(await db.from('journey_stages').update({ active: false }).eq('program_id', v.program_id).in('key', plan.disableStages));
   if (plan.requirements.length) must(await db.from('stage_requirements').upsert(plan.requirements.map((r: any) => ({ ...r, program_id: v.program_id }))));
   if (plan.disableRequirements.length) must(await db.from('stage_requirements').update({ active: false }).in('id', plan.disableRequirements));
+  // إعداد الوثيقة يعود كما كان في النسخة، وغيابه فيها يعني الافتراض
+  if (JSON.stringify(capstoneSettingsDiff(v.data?.capstone_settings)) !== JSON.stringify(capstoneSettingsDiff(((await db.from('programs').select('*').eq('id', v.program_id).maybeSingle()).data as any)?.capstone_settings))) {
+    must(await db.from('programs').update({ capstone_settings: capstoneSettingsDiff(v.data?.capstone_settings) }).eq('id', v.program_id));
+  }
   // المسترجع يُحفظ نسخةً أحدث من النسخة الاحتياطية: «أحدث نسخة» (الدفعة الجديدة، وتغيير البرنامج، وزر الترقية) تقرأ
   // ما اختار المدير الرجوع إليه، لا ما تراجع عنه. نسخة مسترجعة لا تُحفظ (فارغة أو بقاعدة كاسرة) تُترك للمسودة ويُقال ذلك
   const after = await liveRows(v.program_id);
