@@ -18,7 +18,7 @@ import { summaryFromCard } from './business-case.js';
 import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
-  APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, CARD_WAIT_LINE_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
+  APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, CARD_WAIT_LINE_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
   capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
 import { docExportGuard, EXPORT_GUARD_AR, exportContent, exportScope } from './export-plan.js';
 import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
@@ -78,7 +78,7 @@ async function build(p: any) {
   const key = trackKey(levels);
   const [models, subs, cap, track] = await Promise.all([
     db.from('learning_models').select(MODEL_COLS).not('capstone_sort', 'is', null),
-    db.from('model_submissions').select('id, model_id, status, rating, feedback_ar, answers, updated_at, reviewed_at, submitted_at').eq('participant_id', p.id),
+    db.from('model_submissions').select('id, model_id, status, rating, feedback_ar, answers, updated_at, reviewed_at, submitted_at, review_owner').eq('participant_id', p.id),
     db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle(),
     key ? db.from('tracks').select('key, title_ar, priority_dimension').eq('key', key).maybeSingle() : Promise.resolve({ data: null }),
   ]);
@@ -123,7 +123,7 @@ async function build(p: any) {
     answers: Object.fromEntries(sections.map((s: any) => [s.model.key, s.answers])),
   });
   const ready = readiness(sections.map((s: any) => s.state), checks);
-  return { levels, content, scope, priority, weighted, project: trackProject(all, levels, scope, priority, kept), track: (track as any).data || null, capstone: (cap as any).data || null, sections, checks, readiness: ready, initiative, charter: charterAnswers, own, cfg };
+  return { levels, content, scope, priority, weighted, project: trackProject(all, levels, scope, priority, kept), track: (track as any).data || null, capstone: (cap as any).data || null, sections, checks, readiness: ready, initiative, charter: charterAnswers, charterSub: charter ? by[charter.id] || null : null, own, cfg };
 }
 
 const sectionView = (s: any) => ({
@@ -1035,6 +1035,7 @@ export async function adminGet(b: Body, a: Admin | null = null) {
   const state = r.d || await build(p);
   const c = state.capstone;
   const doc = await withTracking({ ...document, review_levels: levelsView(state, !r.d) }, p.id);
+  const core = c?.status === 'approved' ? await coreUpdateFor(p.id) : null;
   return {
     success: true, doc, pdf: await docTicket(`admin-${a?.id || 'owner'}`, doc),
     // أساس طلب التحديث (إجابات المعتمدة) لا يُرسل: يكفي الفرق في core_update
@@ -1058,13 +1059,24 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     // ملاحق ما بعد الاعتماد (المرحلة 3): خارج الوثيقة، فلا تمسه الطباعة ولا البصمة
     annexes: c?.status === 'approved' ? await annexesFor(p.id) : null,
     // طلب تحديث الجوهر المعلق (المرحلة 4): سببه والفرق بين المعتمد والمقترح، خارج الوثيقة فلا يمس الطباعة ولا البصمة
-    core_update: c?.status === 'approved' ? await coreUpdateFor(p.id) : null,
+    core_update: core,
     // بلا بريد صحيح للراعي لا يُطلب تأييد: تعرض الشاشة القبول بالاعتماد دون تأييد بدل خطأ بعد الحفظ
     sponsor_email: sponsorEmailFrom(state.charter, state.own),
     // المشارك كتب بريده هو راعيًا: لا يُدعى، ويُقال للمستشار سببه. والتنبيه غير المانع للنطاق العام أو الخارج عن الجهة
     sponsor_self: isSelfSponsor(state.charter, state.own),
     sponsor_warnings: await sponsorWarningsFor(p, sponsorEmailFrom(state.charter, state.own)),
+    // لوحة القرار (تدقيق نقاط القرار 2026-11-30): المرحلة ومن ينتظر منه الفعل ومنذ متى، وبطاقة المبادرة، ومن قرر من السجل
+    decision_state: await decisionStateFor(c, (state as any).charterSub || null, p.id, core),
   };
+}
+
+async function decisionStateFor(c: any, card: any, pid: string, core: any) {
+  const [capD, cardD] = await Promise.all([
+    c?.reviewed_at ? decidersOf(DECISION_ACTIONS, [pid]).catch(() => ({} as Record<string, string>)) : {},
+    card?.id && ['reviewed', 'returned'].includes(card.status) ? decidersOf(['submission.review'], [card.id]).catch(() => ({} as Record<string, string>)) : {},
+  ]);
+  return decisionState({ capstone: c, card, capDecider: (capD as any)[pid] || null, cardDecider: card?.id ? (cardD as any)[card.id] || null : null,
+    coreUpdate: core, cardOpen: card ? cardTeamActionOpen({ ...card, learning_models: { key: CHARTER_KEY } }) : false });
 }
 
 // by: من قبل الوثيقة فعلًا (doerAr): الدور وحده للراعي، و«فريق البرنامج» حين قبلتها الإدارة

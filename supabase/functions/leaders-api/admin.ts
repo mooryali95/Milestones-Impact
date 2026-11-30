@@ -1518,6 +1518,11 @@ export async function submission(b: Body) {
 // تقييم المستشار: يُعتمد التسليم أو يُعاد للتعديل، ومعه تقييم وملاحظات ونقاط تميّز اختيارية
 export async function reviewSubmission(a: Admin, b: Body) {
   requireWrite(a);
+  // إعادة بطاقة المبادرة من الإدارة بسبب مكتوب يصل المشارك (لوحة القرار 2026-11-30): بلا سبب لا يعرف ما يصلحه
+  if (b.status === 'returned' && !String(b.feedback || '').trim()) {
+    const { data: cur } = await db.from('model_submissions').select('learning_models(key)').eq('id', String(b.id)).maybeSingle();
+    if (isGateModel((cur as any)?.learning_models?.key)) throw new Fail(CARD_RETURN_REASON_AR);
+  }
   return reviewSubmissionBy(a.email, 'admin', b);
 }
 
@@ -1578,6 +1583,7 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
 // إجراء الفريق على بطاقة بانتظار المراجعة: «اعتمد نيابةً» متاح للإدارة في أي وقت (قرار المالك 2026-11-30، لا مهلة يومين)
 // بسبب مكتوب يُسجَّل، و«أعد الإسناد» إلى الفريق بعد تأخرها عند المستشار يومي عمل (staleCards). كلاهما بقيد تدقيق
 export const CARD_ACTIONS = ['approve', 'reassign'];
+export const CARD_RETURN_REASON_AR = 'اكتب سبب إعادة البطاقة ليعرف المشارك ما يصلحه';
 export const CARD_ACTION_REASON_MIN = 10;
 /** هل يجوز للفريق التصرف في البطاقة الآن؟ سبب الرفض بالعربية أو null */
 export function cardActionBlock(sub: any, action: string, reason: string, now = Date.now()) {
@@ -1592,7 +1598,9 @@ export async function cardAction(a: Admin, b: Body) {
   requireWrite(a);
   const sub = must(await db.from('model_submissions').select('id, participant_id, model_id, status, submitted_at, learning_models(key)').eq('id', String(b.id)).maybeSingle()) as any;
   if (!sub) throw new Fail('التسليم غير موجود', 404);
-  const action = String(b.action || ''), reason = String(b.reason || '').trim().slice(0, 500);
+  // الإجراء في card_action: حقل action في الطلب اسم العملية نفسها (admin.card-action) فيطغى على ما يرسله العميل.
+  // action يبقى مقروءًا لمن يستدعي الدالة مباشرة
+  const action = String(b.card_action || (CARD_ACTIONS.includes(String(b.action)) ? b.action : '') || ''), reason = String(b.reason || '').trim().slice(0, 500);
   const why = cardActionBlock(sub, action, reason);
   if (why) throw new Fail(why);
   if (action === 'approve') {

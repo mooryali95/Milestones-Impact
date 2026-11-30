@@ -18,6 +18,7 @@ export const SECTION_STATUS_AR = { ...SUBMISSION_STATUS_ADMIN, submitted: SUBMIS
 import { DocLevelMeter, Empty, foldEmptyColumns, Missing, Spinner, StatusChip, useUI } from '../ui.jsx';
 import ExportButton from '../ExportButton.jsx';
 import UnifiedExport from '../UnifiedExport.jsx';
+import DecisionPanel from './DecisionPanel.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, isFiltered, presetCounts, sortRows } from '../filters.js';
 import { HEALTH_CHIP, TrackingPanel } from './Outcomes.jsx';
@@ -216,15 +217,21 @@ function Review({ d, canWrite, onSaved, onFailed }) {
   // سبب الاعتماد دون تأييد راعٍ له بريد، بحد الخادم نفسه (عشرة أحرف، capstone.ts)؛ وكان وجود أي سبب يلغي التأكيد فيُعتمد نهائيًا بنقرة
   const why = noSponsor ? '' : waive.trim();
   const waiveShort = !!why && why.length < 10;
+  // ملخص القرار في نافذة التأكيد: الدرجات المعطاة من أبعاد المعيار، وما يصل المشارك
+  const summary = () => {
+    const given = d.rubric.filter((r) => scores[r.key]);
+    return { lines: [`الدرجات: ${given.length} من ${d.rubric.length} أبعاد${given.length ? ` (${given.map((r) => `${r.title} ${scores[r.key]}`).join('، ')})` : ''}`,
+      note.trim() ? 'خلاصتك تصل المشارك من فريق البرنامج.' : { text: 'لم تكتب خلاصة للمشارك.', tone: 'warn' }] };
+  };
   const send = async (decision, exceptional = false) => {
     if (decision === 'return' && !(await confirm(exceptional ? 'إعادة استثنائية بعد استنفاد التحسين المتاح، ويُسجَّل سببها في سجل التدقيق. متابعة؟'
       : kind === 'sponsor_round' ? 'تُعاد الوثيقة للمشارك بعد ملاحظات الراعي، ولا تُحسب من التحسين المتاح. متابعة؟'
-      : 'تُعاد الوثيقة للمشارك ليحسّنها، وهذا التحسين الوحيد المتاح له. متابعة؟'))) return;
+      : 'تُعاد الوثيقة للمشارك ليحسّنها، وهذا التحسين الوحيد المتاح له. متابعة؟', summary()))) return;
     if (decision === 'accept' && !(await confirm(noSponsor
       ? 'تُعتمد الوثيقة نهائيًا بقبولك، فلا راعٍ فعلي لها: تُمنح نقاط الاعتماد ويُبلَّغ المشارك بالبريد، ولا يُتراجع عن ذلك. متابعة؟'
       : why
       ? 'تُعتمد الوثيقة نهائيًا دون تأييد الراعي: تُمنح نقاط الاعتماد ويُبلَّغ المشارك بالبريد، ولا يُتراجع عن ذلك. متابعة؟'
-      : 'تُقبل الوثيقة ويُرسل طلب التأييد إلى راعيها. متابعة؟'))) return;
+      : 'تُقبل الوثيقة ويُرسل طلب التأييد إلى راعيها. متابعة؟', summary()))) return;
     setBusy(decision);
     const r = await L('admin.capstone-review', { participant_id: d.participant_id, decision, scores, notes, note, waive_sponsor: decision === 'accept' ? why : '', ...(exceptional ? { exceptional: true, exceptional_reason: exWhy.trim() } : {}) });
     setBusy('');
@@ -308,11 +315,12 @@ export function QrDecision({ id, q, canWrite, onSaved }) {
 }
 
 function Sponsor({ d, canWrite, onSaved }) {
-  const { toast } = useUI();
+  const { toast, confirm } = useUI();
   const c = d.capstone;
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState('');
   const act = async (kind) => {
+    if (kind === 'waive' && !(await confirm('تُعتمد الوثيقة نهائيًا دون تأييد الراعي باسم الإدارة: تُمنح نقاط الاعتماد ويُبلَّغ المشارك، ولا تراجع عن ذلك. متابعة؟', { lines: [`السبب: ${reason.trim()}`] }))) return;
     setBusy(kind);
     const r = await L('admin.capstone-sponsor', kind === 'waive' ? { participant_id: d.participant_id, waive: reason } : { participant_id: d.participant_id });
     setBusy('');
@@ -470,6 +478,14 @@ function Detail({ id, canWrite, onBack, onPerson }) {
         </section>
       )}
 
+      {/* لوحة القرار (تدقيق نقاط القرار 2026-11-30): المرحلة ومن ينتظر والمتاح، ونموذج المراجعة داخلها حين تُرسل الوثيقة */}
+      <DecisionPanel d={d} id={id} canWrite={canWrite} onReload={load}>
+        {c.status === 'submitted' && <VersionChanges changes={d.changes} />}
+        {c.status === 'submitted' && <Review d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} onFailed={load} />}
+      </DecisionPanel>
+      {!d.decision_state && c.status === 'submitted' && <VersionChanges changes={d.changes} />}
+      {!d.decision_state && c.status === 'submitted' && <Review d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} onFailed={load} />}
+
       {/* حقول قريبة جدًا من المثال المحلول: تنبيه للمستشار لا يمنع (مرافق بناء المبادرة 4ب، example-check.js) */}
       {(() => {
         const near = copiedFromExamples(d.doc, EXAMPLES);
@@ -503,8 +519,6 @@ function Detail({ id, canWrite, onBack, onPerson }) {
         </section>
       </div>
 
-      {c.status === 'submitted' && <VersionChanges changes={d.changes} />}
-      {c.status === 'submitted' && <Review d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} onFailed={load} />}
       {c.status === 'approved' && d.qr_state && <QrDecision id={id} q={d.qr_state} canWrite={canWrite} onSaved={load} />}
       {c.status === 'approved' && <TrackingPanel t={d.doc.tracking} />}
       {c.status === 'approved' && <CoreUpdate d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
