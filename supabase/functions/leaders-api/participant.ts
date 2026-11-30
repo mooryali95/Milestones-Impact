@@ -665,7 +665,8 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
   // المسار المستمر (T1): نافذته من خطة الدفعة نفسها (trackWindows)، لشريط «يسير معك طوال الرحلة». برنامج بلا مسار لا يتغير
   // الدفعة كما يعيشها هذا المشارك (personalCohort): من انضم بعد بدايتها تبدأ نوافذه ومعالمه من يوم انضمامه، فلا يرى نفسه متأخرًا
   // في يومه الأول (تقييم سفراء C2). شروط الفتح الزمنية (cohortStart) تبقى على الدفعة لأنها مواعيد مشتركة
-  const myCohort = personalCohort(def.cohort || {}, p.joined_at || p.created_at || null);
+  // الحساب التجريبي يعيش الدفعة من بدايتها كعضو انضم في موعده، فلا تنزاح تواريخه بتاريخ إنشائه (تحقق المطابقة 2026-11-30)
+  const myCohort = personalCohort(def.cohort || {}, p.is_demo ? null : (p.joined_at || p.created_at || null));
   const tw = trackWindows(def.stages, myCohort);
   // نافذة كل مرحلة للمشارك (جولة المشارك 2026-11-19، البند 10): من خطة الدفعة نفسها (stageWindows، أي cohortPlan) التي تقرؤها
   // خريطة الإدارة والمعالم، فلا تاريخ ثانٍ. الدفعة المفتوحة أو بلا بداية بلا نوافذ فلا يُعرض شيء. المسار المستمر نافذته في track
