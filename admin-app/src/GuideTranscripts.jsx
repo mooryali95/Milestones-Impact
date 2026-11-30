@@ -9,6 +9,7 @@ import { Spinner, useUI } from './ui.jsx';
 import { dollars, Switch } from './ai-ui.jsx';
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 import './agent-admin.css';
+import { lastDaysAr, messagesAr } from '../../supabase/functions/leaders-api/labels.js';
 
 const VERDICT_AR = { answered: 'أجاب', unsure: 'لم يتأكد', refused: 'رفض', error: 'تعذّر' };
 const CONTEXT_AR = { program: 'الرحلة', handbook: 'الكتاب', capstone: 'المبادرة' };
@@ -24,12 +25,12 @@ export function TranscriptView({ pid }) {
   useEffect(() => { L('admin.guide-transcript', { participant_id: pid }).then(setT); }, [pid]);
   if (!t) return <Spinner />;
   if (!t.success) return <p className="la-err">{t.message}</p>;
-  if (!t.messages.length) return <p className="la-muted small">لا محادثة في آخر {t.retention_days} يومًا.</p>;
+  if (!t.messages.length) return <p className="la-muted small">لا محادثة في {lastDaysAr(t.retention_days)}.</p>;
   const cost = t.messages.reduce((s, m) => s + (m.usd || 0), 0);
   return (
     <div className="gd-transcript" data-transcript={pid}>
       <p className="la-muted small">
-        {t.messages.length} رسالة في آخر {t.retention_days} يومًا، وكلفتها {usd(cost)}. فتحك لها مسجَّل باسمك.
+        {messagesAr(t.messages.length)} في {lastDaysAr(t.retention_days)}، وكلفتها {usd(cost)}. فتحك لها مسجَّل باسمك.
         {t.truncated ? ' تُعرض أول ألف رسالة.' : ''}
       </p>
       <ol className="gd-msgs">
@@ -126,7 +127,7 @@ export function GuideConversations() {
   if (!acc.can_read) return <p className="la-muted small" data-transcripts-locked>{acc.message || 'سجل المحادثات للمالك، وللمدير الأعلى بصلاحية يمنحها المالك.'}</p>;
   if (!list) return <Spinner />;
   if (!list.success) return <p className="la-err">{list.message}</p>;
-  if (!list.conversations.length) return <p className="la-muted small">لا محادثات في آخر {list.retention_days} يومًا.</p>;
+  if (!list.conversations.length) return <p className="la-muted small">لا محادثات في {lastDaysAr(list.retention_days)}.</p>;
   const needle = q.trim().toLowerCase();
   const rows = needle ? list.conversations.filter((c) => [c.name, c.email, c.org].some((x) => String(x || '').toLowerCase().includes(needle))) : list.conversations;
   return (

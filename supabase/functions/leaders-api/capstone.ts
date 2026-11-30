@@ -27,6 +27,7 @@ import { docFormFor } from './doc-form.js';
 import { adminChoice, docOptionsView, effectiveQr, qrExportReason, withAdminQr, withOwnerQr } from './doc-options.js';
 import { missingColumn } from './missing-column.ts';
 import { cohortIdentity } from './cohort-identity.js';
+import { employerOf } from './countries.js';
 import { docTicket, pdfTicket } from './pdf-ticket.ts';
 import type { Admin } from './admin.ts';
 import { trackingFor, trackingOf } from './tracking.ts';
@@ -333,6 +334,8 @@ async function docOf(p: any, audience: 'participant' | 'admin' | 'sponsor' | 'or
       profile: profileKey(d.levels, d.priority), scope: d.scope, scope_title: d.scope ? (SCOPE_TITLES as Record<string, string>)[d.scope] : null,
       // مكان المبادرة من بطاقتها لا من ملف المشارك: الجهة المسجّلة في الملف راعية البرنامج، لا مالكة المبادرة (anatomy.json writing_rules)
       host: String(d.charter.host || '').trim() || null, context: String(d.charter.context || '').trim() || null,
+      // جهة العمل الفعلية للقائد بعد الجهة المستضيفة في البطاقة (H5، countries.js employerOf): لا اسم الجهة الراعية ولا الدفعة
+      employer: employerOf(p),
       initiative: d.initiative, sponsor: d.charter.sponsor || null, start: d.charter.start || null, end: d.charter.end || null,
       readiness: d.readiness,
     },

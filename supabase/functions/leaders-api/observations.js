@@ -5,6 +5,7 @@
 // القياس، والتأخر من المعالم، والغياب من الجلسات…)، فلا تختلف عن شاشاتها. والخط الزمني يجمع سجل التدقيق والملاحظات
 // بتسمية عربية واحدة لكل فعل.
 import { COACH_STATUS_ADMIN, PARTICIPANT_STATUS } from './labels.js';
+import { countAr, daysCountAr } from './labels.js';
 
 export const OBS_KINDS = ['note', 'warning', 'commendation'];
 export const OBS_KIND_AR = { note: 'ملاحظة', warning: 'تنبيه', commendation: 'إشادة' };
@@ -39,7 +40,7 @@ export function flagsOf(f, now = Date.now()) {
   const step = f?.onboarding?.step;
   if (['profile', 'assessment_todo', 'assessment_doing'].includes(step)) add('onboarding', 'warn', f.onboarding.label, f.onboarding.remaining || '');
   const late = Number(f?.milestone_summary?.late) || 0;
-  if (late) add('late', late > 1 ? 'bad' : 'warn', late === 1 ? 'معلم متأخر' : `${late} معالم متأخرة`, f.milestone_summary.max_late ? `أقصاها ${f.milestone_summary.max_late} يومًا` : '');
+  if (late) add('late', late > 1 ? 'bad' : 'warn', countAr(late, 'معلم متأخر', 'معلمان متأخران', 'معالم متأخرة', 'معلمًا متأخرًا'), f.milestone_summary.max_late ? `أقصاها ${daysCountAr(f.milestone_summary.max_late)}` : '');
   const noShow = (f?.sessions || []).filter((s) => s.status === 'no_show').length;
   if (noShow) add('no_show', noShow > 1 ? 'bad' : 'warn', noShow === 1 ? 'غاب عن جلسة توجيه' : `غاب عن ${noShow} جلسات توجيه`);
   const returned = (f?.models || []).filter((m) => m.status === 'returned').length;
