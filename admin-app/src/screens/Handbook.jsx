@@ -20,7 +20,7 @@ import { applyFilters, sortRows } from '../filters.js';
 import { Empty, Move, moveKeys, NoMatch, Spinner, StatusChip, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { ScreenHead } from '../PageHeader.jsx';
 import { keepSpot, saveQueue, takeSpot } from '../review-queue.js';
-import { CHAPTER_READY, CHAPTER_READY_TONE, chapterReady, countAr, DIM_ROMAN, LEVELS as LEVEL_TITLES, levelFrom, RETURN_COUNT_AR, RUBRIC_SCALE, TERMS, TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
+import { CHAPTER_READY, CHAPTER_READY_TONE, chapterReady, countAr, DECIDER_AR, DIM_ROMAN, LEVELS as LEVEL_TITLES, levelFrom, RETURN_COUNT_AR, RUBRIC_SCALE, TERMS, TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
 import { REPO_EDIT_AR } from '../../../supabase/functions/leaders-api/content-lock.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -559,7 +559,7 @@ export function Submission({ id, canWrite, onClose }) {
     <Studio label={`تقييم عمل ${x.participants.full_name}`} onClose={close} onSubmit={submit} two>
       <header className="hb-ed-head">
         <div className="hb-ed-name"><small>{m.title_ar} · {DIM[m.dimension]}</small><b className="sub-who">{x.participants.full_name}</b>
-          <small className="sub-meta">{[x.participants.job_title, x.participants.organization_name].filter(Boolean).join(' · ')} · سُلّم {date(x.submitted_at)}</small></div>
+          <small className="sub-meta">{[x.participants.job_title, x.participants.organization_name].filter(Boolean).join(' · ')} · سُلّم {date(x.submitted_at)}{x.decided_by && <span data-testid="sub-decided-by"> · من قرر: {DECIDER_AR[x.decided_by]}</span>}</small></div>
         <div className="hb-ed-btns"><span className={`la-chip ${SUB_ST[x.status]?.[1] || ''}`}>{SUB_ST[x.status]?.[0] || ''}</span><button className="btn-sm ghost" value="cancel" formNoValidate>إغلاق</button></div>
       </header>
       <div className="hb-ed-panes sub-panes">
@@ -575,11 +575,12 @@ export function Submission({ id, canWrite, onClose }) {
               <small>إن لم تتحقق فأعدها بملاحظة تسمّي ما ينقص. المشارك لا يسلّم وثيقته قبل اعتمادها.</small>
             </div>
           )}
-          {canWrite && gate && cardTeamActionOpen(x) && (
-            <div className="sub-gate" role="note" data-card-overdue>
-              <b>تأخرت عند المستشار أكثر من يومي عمل</b>
+          {/* اعتماد الإدارة نيابةً متاح في أي وقت بسبب يُسجَّل (قرار المالك 2026-11-30)، وإعادة الإسناد بعد تأخرها يومي عمل */}
+          {canWrite && gate && x.status === 'submitted' && (
+            <div className="sub-gate" role="note" {...(cardTeamActionOpen(x) ? { 'data-card-overdue': '' } : {})} data-card-team>
+              <b>{cardTeamActionOpen(x) ? 'تأخرت عند المستشار أكثر من يومي عمل' : 'قرار الإدارة في البطاقة'}</b>
               <label>سبب الإجراء (يُسجَّل في التدقيق)<textarea rows={2} value={why} onChange={(e) => setWhy(e.target.value)} /></label>
-              <div className="la-row"><button type="button" className="btn-sm" disabled={busy} onClick={() => teamAct('approve')}>اعتمد نيابةً</button><button type="button" className="btn-sm ghost" disabled={busy} onClick={() => teamAct('reassign')}>أعد الإسناد إلى الفريق</button></div>
+              <div className="la-row"><button type="button" className="btn-sm" disabled={busy} onClick={() => teamAct('approve')}>اعتمد نيابةً</button>{cardTeamActionOpen(x) && <button type="button" className="btn-sm ghost" disabled={busy} onClick={() => teamAct('reassign')}>أعد الإسناد إلى الفريق</button>}</div>
             </div>
           )}
           {/* D08: السلّم الرباعي الواحد بأسمائه ومراسيه من labels.js، بدل النجوم الخمس */}

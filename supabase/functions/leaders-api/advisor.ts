@@ -111,11 +111,14 @@ export async function fallbackCoverage() {
   const map = people.length ? await resolveAdvisors(people) : new Map();
   const covered: string[] = [], nobody: string[] = [];
   const byCohort = new Map<string, number>();
+  // دفعة بلا محكّم كاملةً: فيها مشاركون، ولا أحد منهم له محكّم صريح (كلهم على المشرف العام أو بلا أحد). لعدّاد صفحة الصحة
+  const seen = new Set<string>(), judged = new Set<string>();
   for (const [pid, x] of map) {
+    if (x.cohort_id) { seen.add(x.cohort_id); if (x.expert && x.expert.via !== 'fallback') judged.add(x.cohort_id); }
     if (x.expert?.via === 'fallback') { covered.push(pid); if (x.cohort_id) byCohort.set(x.cohort_id, (byCohort.get(x.cohort_id) || 0) + 1); }
     else if (!x.expert) nobody.push(pid);
   }
-  return { covered, nobody, byCohort };
+  return { covered, nobody, byCohort, cohortsWithoutJudge: [...seen].filter((c) => !judged.has(c)) };
 }
 
 // أسباب الإحالة لمشاركين بأعيانهم (م3): من مستوى advisorSource نفسه، فمن يحكّمه المشرف العام صراحة ليس محالًا إليه.

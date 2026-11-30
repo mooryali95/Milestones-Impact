@@ -330,9 +330,11 @@ describe('المرحلة 3: التقرير والاستلام', async () => {
   const srv = read('supabase/functions/leaders-api/feedback360.ts');
   it('المشارك لا يرى تقريره قبل أن يسلّمه المستشار، والمستشار الفعلي وحده يسلّم ويُسجَّل اطلاعه', () => {
     expect(srv).toMatch(/if \(c\.status !== 'released'\) throw new Fail\('يسلّمك مستشارك تقريرك في جلسة التوجيه/);
-    expect(srv.match(/const c = await cycleById\(b\.cycle_id\);\n  const p = await requireEffectiveAdvisor\(e, c\.participant_id\);/g)).toHaveLength(2);
+    expect(srv.match(/const c = await cycleById\(b\.cycle_id\);\n  const p = await requireEffectiveAdvisor\(e, c\.participant_id\);/g)).toHaveLength(1);
+    // التسليم للمستشار الفعلي، وللإدارة بإسنادها وحدها (adminRelease، قرار المالك 2026-11-30)
+    expect(srv).toMatch(/const p = asAdmin \? await participantFor\(c\.participant_id\) : await requireEffectiveAdvisor\(e, c\.participant_id\);/);
     expect(srv).toMatch(/audit\('system', `expert:\$\{e\.email\}`, 'expert\.f360-report-view'/);
-    expect(srv).toMatch(/status: 'released', released_by: `expert:\$\{e\.email\}`/);
+    expect(srv).toMatch(/const who = asAdmin \? `admin:\$\{e\.email\}` : `expert:\$\{e\.email\}`;[\s\S]{0,600}status: 'released', released_by: who/);
   });
   it('اطلاع الإدارة على تقرير فرد للمدير ذي الكتابة ويُسجَّل، والجهة مجموع لا فرد', () => {
     expect(srv).toMatch(/export async function adminReport\(a: Admin, b: Body\) \{\n  requireWrite\(a\);/);

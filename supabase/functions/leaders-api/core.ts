@@ -12,7 +12,7 @@ import { route, SLACK_DOWN_MS, SLACK_DOWN_SUBJECT, slackStateOf } from '../_shar
 import { notifySettings } from '../_shared/notify-settings.ts';
 import { passOk, reserveAttempt, signPass } from './guards.js';
 import { POLICY_DIGEST } from './policy-digest.js';
-import { MAIL_CATEGORIES, mailAudience, POLICY_MATERIAL_VERSION, STAFF_MESSAGES_TEXT } from './labels.js';
+import { doerAr, doerKind, MAIL_CATEGORIES, mailAudience, POLICY_MATERIAL_VERSION, STAFF_MESSAGES_TEXT } from './labels.js';
 import { mailPlan, prefsUrl, unsubHeaders, unsubToken, unsubUrl, verifyUnsubToken, withPrefsFooter } from './mail-prefs.js';
 import { excerptOf, plainText, MAIL_REPLY_TO } from '../_shared/mail.ts';
 import { WORKSHOP_NO_HALL_NOTE } from './features.js';
@@ -192,6 +192,22 @@ export async function audit(actorType: 'admin' | 'participant' | 'system' | 'coo
 
 // عدة سطور في إدراج واحد (ورقة الحضور الجماعية: سطر لكل مشارك بطلب واحد)، بقاعدة audit نفسها: تعذّره يرمي فلا تُعد العملية مسجلة
 export type AuditRow = { actorType: 'admin' | 'participant' | 'system' | 'coordinator'; actor: string | null; action: string; entity: string; entityId: string | null; before?: unknown; after?: unknown };
+// من قرر فعلًا في كل كيان (قرار المالك 2026-11-30، بلا عمود جديد): آخر سطر تدقيق من actions لكل معرّف،
+// وصفته من after.as (advisor | supervisor | admin) ولسطر أقدم منها من نوع الفاعل. تعذّر القراءة يعيد ما جُمع
+export async function decidersOf(actions: string[], ids: string[]): Promise<Record<string, string>> {
+  const last: Record<string, { at: string; kind: string }> = {};
+  const list = [...new Set(ids.filter(Boolean))];
+  for (let i = 0; i < list.length; i += 200) {
+    const { data, error } = await db.from('audit_log').select('entity_id, actor_type, after, created_at').in('action', actions).in('entity_id', list.slice(i, i + 200));
+    if (error) break;
+    for (const r of (data || []) as any[]) {
+      const kind = doerKind(r.after?.as || (r.actor_type === 'admin' ? 'admin' : 'advisor'));
+      if (!last[r.entity_id] || String(r.created_at || '') >= last[r.entity_id].at) last[r.entity_id] = { at: String(r.created_at || ''), kind };
+    }
+  }
+  return Object.fromEntries(Object.entries(last).map(([k, v]) => [k, v.kind]));
+}
+
 export async function auditMany(rows: AuditRow[]) {
   if (!rows.length) return;
   const { error } = await db.from('audit_log').insert(rows.map((r) => ({ actor_type: r.actorType, actor: r.actor, action: r.action, entity: r.entity, entity_id: r.entityId, before: r.before ?? null, after: r.after ?? null })));
@@ -514,7 +530,7 @@ export function signInMail(name: string, code: string, link: string, isNew: bool
 // قرار المستشار على بند أو نموذج: أُعيد للتعديل، أو اعتُمد
 // light: نموذج يُحتسب بالتسليم («بوابتان، والباقي ملاحظات»): الإعادة طلب تعديل لا يحبس الرحلة، والقبول ملاحظة لا اعتماد. who: من راجع
 // line: سطر واحد إضافي (بطاقة المبادرة المعادة لمن انطلق بعد تسليمها: CARD_RETURNED_MAIL_AR في capstone.js)
-export function reviewMail(name: string, title: string, returned: boolean, note?: string | null, light?: { who: string }, line?: string | null) {
+export function reviewMail(name: string, title: string, returned: boolean, note?: string | null, light?: { who: string }, line?: string | null, by = 'advisor') {
   if (light) {
     return shell('journey', returned ? `${esc(light.who)} يقترح تعديلًا على عملك` : `ملاحظة من ${esc(light.who)} على عملك`,
       mailText(`${hello(name)} ${returned ? `قرأ ${esc(light.who)} «${bdi(title)}» ويقترح تعديله. يبقى محتسبًا في رحلتك، وفتحناه لك لتعدّله وتسلّمه من جديد.` : `قرأ ${esc(light.who)} «${bdi(title)}» وكتب لك ملاحظة.`}`)
@@ -522,8 +538,9 @@ export function reviewMail(name: string, title: string, returned: boolean, note?
       + mailButton(CONFIG.appUrl, 'افتح رحلتي'),
       returned ? `اقتراح تعديل على «${title}»` : `ملاحظة على «${title}»`);
   }
-  return shell('journey', returned ? 'ملاحظة من المستشار على عملك' : 'اعتُمد عملك',
-    mailText(`${hello(name)} ${returned ? `راجع المستشار «${bdi(title)}» وطلب تعديلًا قبل اعتماده.` : `راجع المستشار «${bdi(title)}» واعتمده. أحسنت، خطوة أخرى في رحلتك.`}`)
+  // الفاعل الفعلي بالدور وحده (doerAr): «فريق البرنامج» حين قررت الإدارة، لا «المستشار» ثابتًا
+  return shell('journey', returned ? `ملاحظة من ${doerAr(by)} على عملك` : 'اعتُمد عملك',
+    mailText(`${hello(name)} ${returned ? `راجع ${esc(doerAr(by))} «${bdi(title)}» وطلب تعديلًا قبل اعتماده.` : `راجع ${esc(doerAr(by))} «${bdi(title)}» واعتمده. أحسنت، خطوة أخرى في رحلتك.`}`)
     + (line ? mailText(esc(line)) : '')
     + (returned && note ? mailNote(bdi(note)) : '')
     + mailButton(CONFIG.appUrl, 'افتح رحلتي'),
@@ -690,19 +707,21 @@ export function raterMail(rater: string | null, who: string, link: string, phase
 // ── تقييم 360 للتطوير: رسائل الدورة (المستشار يعتمد القائمة ويسلّم التقرير في جلسة) ──
 export const FEEDBACK_MAIL = {
   list: { subject: (who: string) => `قائمة مقيّمي 360 بانتظار اعتمادك: ${who}` },
-  returned: { subject: () => 'أعاد مستشارك قائمة مقيّمي 360 بملاحظة' },
+  // by: من قرر فعلًا بالدور وحده (feedbackDoer): «مستشارك»، أو «المشرف العام»، أو «فريق البرنامج» حين قررت الإدارة
+  returned: { subject: (by?: string) => `أعاد ${feedbackDoer(by)} قائمة مقيّمي 360 بملاحظة` },
   ready: { subject: (who: string) => `تقرير 360 جاهز لجلسة الاستلام: ${who}` },
   released: { subject: () => 'تقرير 360 الخاص بك متاح الآن' },
 } as const;
-export function feedbackMail(kind: keyof typeof FEEDBACK_MAIL, name: string | null, who: string, opts: { note?: string | null; url: string }) {
+const feedbackDoer = (by?: string) => (doerKind(by) === 'advisor' ? 'مستشارك' : doerAr(by));
+export function feedbackMail(kind: keyof typeof FEEDBACK_MAIL, name: string | null, who: string, opts: { note?: string | null; url: string; by?: string }) {
   const body = {
     list: mailText(`${hello(name)} رشّح ${bdi(who)} مقيّميه لتقييم 360، والقائمة بانتظار اعتمادك بصفتك مستشاره. تأكد من تنوعها (المدير والزملاء والفريق وأصحاب المصلحة)، ومن أن فيها من يختلف معه لا المادحين وحدهم.`),
-    returned: mailText(`${hello(name)} أعاد مستشارك قائمة مقيّميك بملاحظة: ${bdi(opts.note || '')}. عدّلها وأرسلها مرة أخرى.`),
+    returned: mailText(`${hello(name)} أعاد ${esc(feedbackDoer(opts.by))} قائمة مقيّميك بملاحظة: ${bdi(opts.note || '')}. عدّلها وأرسلها مرة أخرى.`),
     ready: mailText(`${hello(name)} أُغلقت نافذة تقييم 360 لـ${bdi(who)}، وتقريره جاهز لتطّلع عليه قبل جلسة الاستلام. لا يراه المشارك حتى تسلّمه له في الجلسة.`),
-    released: mailText(`${hello(name)} سلّمك مستشارك تقرير 360: ما يراه فيك مديرك وزملاؤك وفريقك مقارنة بتقديرك، وملاحظاتهم المكتوبة بلا نسبة إلى أحد. للتطوير وحده، ولا يدخل أي تقييم أو شهادة.`),
+    released: mailText(`${hello(name)} سلّمك ${esc(feedbackDoer(opts.by))} تقرير 360: ما يراه فيك مديرك وزملاؤك وفريقك مقارنة بتقديرك، وملاحظاتهم المكتوبة بلا نسبة إلى أحد. للتطوير وحده، ولا يدخل أي تقييم أو شهادة.`),
   }[kind];
   const cta = { list: 'راجع القائمة واعتمدها', returned: 'عدّل القائمة', ready: 'اقرأ التقرير', released: 'افتح تقريرك' }[kind];
-  return shell('journey', (FEEDBACK_MAIL[kind].subject as (w: string) => string)(who), body + mailButton(opts.url, cta), '');
+  return shell('journey', kind === 'returned' ? FEEDBACK_MAIL.returned.subject(opts.by) : (FEEDBACK_MAIL[kind].subject as (w: string) => string)(who), body + mailButton(opts.url, cta), '');
 }
 
 // D19: مقيّم بانتظار تأكيد المستشار أو المنسق قبل إرسال دعوته، بلا عنوانه في البريد

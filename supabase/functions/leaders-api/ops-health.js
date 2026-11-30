@@ -20,6 +20,8 @@ export const OPS = {
   queueWatchHours: 6,
   // كم رمزًا يُقرأ من آخرها لحساب السلسلة
   codeWindow: 20,
+  // حمل المشرف العام: من يغطيهم بالمستوى الثالث بلا محكّم صريح. فوق هذا العدد متابعة (قرار المالك 2026-11-30)
+  supervisorLoadMax: 20,
 };
 
 // رموز الدخول الأخيرة من الأحدث: كم منها متتاليًا لم يُرسل، ومنذ متى (أقدمها في السلسلة)، ومتى آخر نجاح
@@ -144,6 +146,10 @@ export function opsVerdict(f, now = Date.now()) {
   const cov = f?.coverage;
   if (cov && cov.fallback && cov.fallback !== 'ok') add('red', 'fallback_advisor', FALLBACK_STATE_AR[cov.fallback] || 'المشرف الافتراضي غير صالح', 'اختر مشرفًا افتراضيًا معتمدًا من الإعدادات العامة («المشرف الافتراضي»)');
   if (cov && Number(cov.nobody) > 0) add('red', 'uncovered', `${countWordAr(Number(cov.nobody), 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')} بلا أحد: لا محكّم لهم ولا مشرف افتراضي`, 'عيّن محكّمًا لدفعاتهم، أو اضبط المشرف الافتراضي من الإعدادات');
+  // تغطية المشرف العام: فوق الحد، أو دفعة كاملة بلا محكّم. للإدارة وحدها، ولا يُقال للمشارك شيء منها
+  if (cov && Number(cov.covered) > OPS.supervisorLoadMax) add('amber', 'supervisor_load', `المشرف العام يغطي ${countWordAr(Number(cov.covered), 'مشاركًا واحدًا', 'مشاركَين', 'مشاركين', 'مشاركًا')} بلا محكّم صريح (الحد ${OPS.supervisorLoadMax})`, 'عيّن محكّمًا لدفعاتهم أو مجموعاتهم من فريق الدفعة');
+  const bare = cov?.cohorts_without_judge || [];
+  if (bare.length) add('amber', 'cohort_no_judge', `${countWordAr(bare.length, 'دفعة واحدة', 'دفعتان', 'دفعات', 'دفعة')} بلا محكّم: ${bare.slice(0, 3).join('، ')}${bare.length > 3 ? '…' : ''}`, 'عيّن محكّمًا للدفعة أو لمجموعاتها من فريق الدفعة، فلا يحمل المشرف العام دفعة كاملة');
   issues.sort((a, b) => (a.level === b.level ? 0 : a.level === 'red' ? -1 : 1));
   const level = issues.some((i) => i.level === 'red') ? 'red' : issues.length ? 'amber' : 'green';
   const top = level === 'red' ? issues[0] : null;

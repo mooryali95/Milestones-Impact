@@ -64,7 +64,7 @@ test('المشارك: الجاهزية تمنع التسليم بسبب واضح
   await expect(page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' })).toBeDisabled();
   await expect(page.getByText('فصول لم تكتمل: هيكل تجزئة العمل')).toBeVisible();
   // بوابة البطاقة: ما ينتظره من المستشار ومدته، وأنه يكمل الفصول في الأثناء
-  await expect(page.locator('[data-card-gate="waiting"]')).toContainText('بطاقة مبادرتك عند المستشار');
+  await expect(page.locator('[data-card-gate="waiting"]')).toContainText('بطاقة مبادرتك بانتظار الاعتماد');
   await expect(page.locator('[data-card-gate="waiting"]')).toContainText('خلال يومي عمل');
 
   srv.s.ready = true;

@@ -626,6 +626,10 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   // تقرير فرد للدعم الفني: للمدير ذي الكتابة وحده ويُسجَّل كل فتح، وحجب ملاحظة تكشف صاحبها
   'admin.f360-report': (a, b) => A.writer(a, FB.adminReport, b),
   'admin.f360-comment': (a, b) => A.writer(a, FB.adminHideComment, b),
+  // سلطة الإدارة الكاملة (قرار المالك 2026-11-30): اعتماد قائمة 360 أو إعادتها، وتسليم التقرير، وتأكيد مقيّم، بإسناد الإدارة
+  'admin.f360-decide': (a, b) => A.writer(a, FB.adminDecide, b),
+  'admin.f360-release': (a, b) => A.writer(a, FB.adminRelease, b),
+  'admin.rater-confirm': (a, b) => A.writer(a, I.adminRaterConfirm, b),
   'admin.mail-gallery': () => Promise.resolve(S.mailGallery()),
   // مركز البريد: الحصة للجميع. تشخيص عنوان ونص رسالة منتظرة (قد يحمل رابط دخول) لمن يكتب وحده، ورابط الدخول اليدوي للمدير الأعلى
   'admin.mail-center': (a) => MC.center(a),

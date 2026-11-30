@@ -8,7 +8,7 @@ import { L } from './leaders.js';
 import { navigate, parseRoute } from './route.js';
 import { refreshAfterTest, useOpsHealth } from './ops-watch.js';
 import { opsSummary } from './ops-summary.js';
-import { agoAr, countAr, meterLevel, minutesAr, slackLabel } from '../../supabase/functions/leaders-api/ops-health.js';
+import { agoAr, countAr, meterLevel, minutesAr, OPS, slackLabel } from '../../supabase/functions/leaders-api/ops-health.js';
 import { dateTime } from './dates.js';
 import './ops-health.css';
 
@@ -220,6 +220,16 @@ export function OpsHealthCard({ enabled, isSuper }) {
           </dl>
           {isSuper && <AlertTest slackOn={!!slack.configured} />}
         </div>
+        {/* عدّاد تغطية المشرف العام (قرار المالك 2026-11-30): من يحمله بلا محكّم صريح، والدفعات الكاملة بلا محكّم */}
+        {data.coverage && (
+          <div data-testid="ops-supervisor-coverage">
+            <h4>تغطية المشرف العام</h4>
+            <dl>
+              <Row label="يغطي بلا محكّم صريح">{data.coverage.covered == null ? 'غير مقروء' : <><b>{data.coverage.covered}</b> من حد {OPS.supervisorLoadMax}</>}</Row>
+              <Row label="دفعات بلا محكّم">{data.coverage.cohorts_without_judge == null ? 'غير مقروء' : data.coverage.cohorts_without_judge.length ? data.coverage.cohorts_without_judge.join('، ') : 'لا شيء'}</Row>
+            </dl>
+          </div>
+        )}
       </div>
       <p className="la-muted ops-at">حُدّثت {when(data.at) || dateTime(data.at)}، وتتحدث كل دقيقة والصفحة مفتوحة.</p>
       </div>

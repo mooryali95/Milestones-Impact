@@ -92,7 +92,7 @@ export async function overviewAct(e: any, b: Body) {
     if (!sup) return advisorReview(e, body);
     const { data: s } = await db.from('model_submissions').select('id, status').eq('id', id).maybeSingle();
     if ((s as any)?.status !== 'submitted') throw new Fail('التسليم ليس بانتظار المراجعة', 409);
-    const out = await reviewSubmissionBy(e.email, 'system', body);
+    const out = await reviewSubmissionBy(e.email, 'system', body, 'supervisor');
     await mark('model_submissions', id);
     return out;
   }
@@ -100,7 +100,7 @@ export async function overviewAct(e: any, b: Body) {
     const body = { participant_id: id, decision: 'return', note };
     if (!sup) return capstoneReview(e, body);
     const { adminReview } = await import('./capstone.ts');
-    await adminReview({ email: e.email, id: e.id } as any, body, 'system');
+    await adminReview({ email: e.email, id: e.id } as any, body, 'system', 'supervisor');
     await mark('capstones', id);
     return { success: true };
   }

@@ -423,7 +423,11 @@ export async function opsHealth(a: Admin) {
     const { fallbackState } = await import('./fallback-advisor.ts');
     const { fallbackCoverage } = await import('./advisor.ts');
     const [st, cov] = await Promise.all([fallbackState().catch(() => null), fallbackCoverage().catch(() => null)]);
-    return { fallback: st?.state ?? null, fallback_name: st?.expert?.full_name ?? null, covered: cov ? cov.covered.length : null, nobody: cov ? cov.nobody.length : null };
+    // دفعات بلا محكّم كاملةً بأسمائها (عدّاد تغطية المشرف العام، قرار المالك 2026-11-30)
+    const ids = cov?.cohortsWithoutJudge || [];
+    const names = ids.length ? await db.from('cohorts').select('id, name').in('id', ids).then((r: any) => (r.error ? null : r.data || []), () => null) : [];
+    return { fallback: st?.state ?? null, fallback_name: st?.expert?.full_name ?? null, covered: cov ? cov.covered.length : null, nobody: cov ? cov.nobody.length : null,
+      cohorts_without_judge: cov ? (names ? ids.map((id: string) => (names as any[]).find((c) => c.id === id)?.name || 'دفعة') : ids.map(() => 'دفعة')) : null };
   })();
   const slackMissing = SLACK_SECRETS.filter((k) => !Deno.env.get(k));
   const row: any = slackRow.error ? null : slackRow.data;

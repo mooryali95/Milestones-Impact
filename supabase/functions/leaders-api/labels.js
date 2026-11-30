@@ -141,6 +141,20 @@ export const SUBMISSION_STATUS = { draft: CHAPTER_STATUS_AR.draft, submitted: '�
 export const SUBMISSION_STATUS_ADMIN = { ...SUBMISSION_STATUS, draft: CHAPTER_STATUS_AR.draft, submitted: 'مقدَّم، للقراءة', returned: CHAPTER_STATUS_AR.returned, reviewed: CHAPTER_STATUS_AR.reviewed };
 // من يراجع نماذج المشارك: مستشاره الفعلي، وبلا مستشار فريق البرنامج (الإدارة). مصدر واحد للنص في الخادم والتطبيقين
 export const REVIEWER_AR = Object.freeze({ advisor: 'المستشار', team: 'فريق البرنامج' });
+// الفاعل الفعلي في قرار يخص المشارك (قرار المالك 2026-11-30): مصدر واحد لنص البريد والشاشة والسجل.
+// المشارك يرى الدور وحده بلا اسم الخبير، وما فعلته الإدارة يُقال له «فريق البرنامج». السجل والتصدير وشاشات الإدارة
+// تقول «الإدارة» صراحة («اعتمدته الإدارة»). kind: advisor | supervisor | admin، ويُشتق من نوع الفاعل في التدقيق (doerKind)
+export const DOER_KINDS = Object.freeze(['advisor', 'supervisor', 'admin']);
+export const DOER_AR = Object.freeze({ advisor: REVIEWER_AR.advisor, supervisor: 'المشرف العام', admin: REVIEWER_AR.team });
+export const DECIDER_AR = Object.freeze({ advisor: 'المستشار', supervisor: 'المشرف العام', admin: 'الإدارة' });
+export const doerKind = (v) => (DOER_KINDS.includes(v) ? v : 'advisor');
+/** الفاعل كما يقرؤه المشارك والراعي: الدور وحده، و«فريق البرنامج» للإدارة */
+export const doerAr = (kind) => DOER_AR[doerKind(kind)];
+/** من قرر في السجل والتصدير: «اعتمدته الإدارة»، «أعادها المستشار». obj ضمير المفعول (ه أو ها)، والفعل يؤنث للإدارة */
+export const decidedByAr = (kind, { returned = false, obj = 'ه' } = {}) => {
+  const k = doerKind(kind);
+  return `${returned ? 'أعاد' : 'اعتمد'}${k === 'admin' ? 'ت' : ''}${obj} ${DECIDER_AR[k]}`;
+};
 // مراجع الوثيقة في لوحة الإدارة (reviewer.state من الخادم): عمود «المراجع» وعرض «بلا مراجع»
 export const REVIEWER_STATE_AR = Object.freeze({ assigned: 'مستشار معيَّن', fallback: 'المشرف الافتراضي', none: 'بلا مراجع' });
 export const NO_REVIEWER_VIEW = 'no_reviewer';

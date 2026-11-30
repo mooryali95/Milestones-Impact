@@ -9,7 +9,7 @@ import { openCapstoneDoc } from './Capstone.jsx';
 import { POPUP_BLOCKED } from '../ui.jsx';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { linkToken } from '../link-token.js';
-import { LEGAL_PATH, SPONSOR_PRIVACY_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { doerAr, LEGAL_PATH, SPONSOR_PRIVACY_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 export default function Sponsor() {
   const [t] = useState(() => linkToken());
@@ -51,7 +51,7 @@ export default function Sponsor() {
         <p className="eyebrow">تأييد راعي المبادرة</p>
         <h1 style={{ fontSize: 22 }}>{data.sponsor ? `أهلًا ${data.sponsor}، ` : ''}هل تؤيد مبادرة «{m.initiative}»؟</h1>
         <p className="muted">
-          أعدّها {m.participant?.name}{m.org?.name ? ` من ${m.org.name}` : ''} في برنامج القادة، وراجعها المستشار وقبلها.
+          أعدّها {m.participant?.name}{m.org?.name ? ` من ${m.org.name}` : ''} في برنامج القادة، وراجعها {doerAr(data.accepted_by)} وقبلها.
           تأييدك يعني أنها مبادرة حقيقية تخدم أولويات تعنيك، وأن خطتها واقعية.
         </p>
         <dl className="sp-meta">

@@ -8,7 +8,7 @@ import { date, L } from '../leaders.js';
 import { Spinner, useEscape, useUI } from '../ui.jsx';
 import { Report360Panel } from '../../../src/lib/Report360.jsx';
 import { CYCLE_STATUS_AR } from '../../../supabase/functions/leaders-api/feedback360.js';
-import { FEEDBACK_GROUP_AR, FEEDBACK_OPEN_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { DECIDER_AR, FEEDBACK_GROUP_AR, FEEDBACK_OPEN_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 const WAVE_AR = { t1: 'الأولى', t2: 'الثانية' };
 const countsAr = (c) => Object.entries(c || {}).filter(([, x]) => x.invited).map(([g, x]) => `${FEEDBACK_GROUP_AR[g]} ${x.submitted}/${x.invited}`).join(' · ') || '—';
@@ -46,7 +46,7 @@ function ReportDialog({ c, onClose }) {
 }
 
 export default function Feedback360({ canWrite, onPerson }) {
-  const { toast, confirm } = useUI();
+  const { toast, confirm, prompt } = useUI();
   const [d, setD] = useState(null);
   const [status, setStatus] = useState('');
   const [view, setView] = useState(null);
@@ -58,6 +58,21 @@ export default function Feedback360({ canWrite, onPerson }) {
     if (!(await confirm(`تُغلق نافذة ${c.participant} الآن، ويُبلَّغ مستشاره أن التقرير جاهز. متابعة؟`))) return;
     const r = await L('admin.f360-close', { cycle_id: c.id });
     toast(r.success ? 'أُغلقت النافذة' : r.message);
+    if (r.success) load();
+  };
+  // سلطة الإدارة الكاملة (قرار المالك 2026-11-30): اعتماد القائمة أو إعادتها وتسليم التقرير، ويُنسب للمشارك إلى «فريق البرنامج»
+  const decide = async (c, decision) => {
+    const note = decision === 'return' ? await prompt(`ما الذي يعدّله ${c.participant} في قائمة مقيّميه؟`, '') : '';
+    if (decision === 'return' && !note) return;
+    if (decision === 'approve' && !(await confirm(`تُعتمد قائمة ${c.participant} وتُرسل الدعوات لمقيّميه الآن باسم فريق البرنامج. متابعة؟`))) return;
+    const r = await L('admin.f360-decide', { cycle_id: c.id, decision, note });
+    toast(r.success ? (decision === 'approve' ? 'اعتُمدت القائمة' : 'أُعيدت القائمة للمشارك') : r.message);
+    if (r.success) load();
+  };
+  const release = async (c) => {
+    if (!(await confirm(`يُسلَّم تقرير 360 إلى ${c.participant} الآن باسم فريق البرنامج. متابعة؟`))) return;
+    const r = await L('admin.f360-release', { cycle_id: c.id });
+    toast(r.success ? 'سُلّم التقرير' : r.message);
     if (r.success) load();
   };
   const t = d.totals;
@@ -84,10 +99,12 @@ export default function Feedback360({ canWrite, onPerson }) {
                 <tr key={c.id}>
                   <td><button type="button" className="btn-sm ghost" onClick={() => onPerson?.(c.participant_id)}>{c.participant}</button>{c.is_test && <span className="la-chip">اختبار</span>}</td>
                   <td>{WAVE_AR[c.wave]}</td>
-                  <td>{c.status_ar}</td>
+                  <td>{c.status_ar}{(c.released_as || c.approved_as) && <small className="la-muted"> · من قرر: {DECIDER_AR[c.released_as || c.approved_as]}</small>}</td>
                   <td>{countsAr(c.counts)}</td>
                   <td>{date(c.closes_at)}</td>
                   <td className="la-row">{canWrite && c.status === 'open' && <button className="btn-sm ghost" onClick={() => close(c)}>أغلق الآن</button>}
+                    {canWrite && c.status === 'approval' && <><button className="btn-sm" onClick={() => decide(c, 'approve')}>اعتمد القائمة</button><button className="btn-sm ghost" onClick={() => decide(c, 'return')}>أعدها بملاحظة</button></>}
+                    {canWrite && c.status === 'closed' && <button className="btn-sm ghost" onClick={() => release(c)}>سلّم التقرير</button>}
                     {canWrite && ['closed', 'released'].includes(c.status) && <button className="btn-sm ghost" onClick={() => setView(c)} aria-label={`تقرير ${c.participant}`}>التقرير</button>}</td>
                 </tr>
               ))}
