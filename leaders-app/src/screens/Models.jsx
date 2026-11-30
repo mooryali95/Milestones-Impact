@@ -344,7 +344,7 @@ function MethodRef({ m, v, withSteps, withWhen = true }) {
 // nav: شريط التنقل بين فصول وثيقة المبادرة حين يُفتح النموذج فصلًا منها (InitiativeMap.jsx)
 // chapter: فصل في «الوثيقة الحية» (Capstone.jsx): { where، nextId، nextTitle، unitLast، onNext(id) }. الفصل غير البطاقة يُنهى ولا يُقدَّم:
 // «أنهيت الفصل ← التالي» يحتسبه ونقاطه فورًا وينتقل، وملاحظة الخبير سطر في أعلاه لا قفل (اعتمده المالك 2026-11-25)
-export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة النماذج', nav = null, chapter = null }) {
+export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة النماذج', nav = null, chapter = null, leaveRef = null }) {
   const [focus, setFocus] = useState(false);
   const [d, setD] = useState(null);
   const [answers, setAnswers] = useState({});
@@ -436,6 +436,16 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   }, [answers, dirty, auto, d]);
   // مغادرة الشاشة قبل أن يلحقها الحفظ التلقائي تدفع المسودة، وإغلاق الصفحة يحذّر
   useUnsavedGuard(dirty && !!auto, () => call('models.save', { id: d.model.id, answers, submit: false }));
+  // حفظ صريح قبل التنقل بين الفصول (ChapterNav): بمسار الحفظ نفسه، وفشله يُظهر خطأ الحفظ ويمنع الانتقال
+  if (leaveRef) leaveRef.current = async () => {
+    if (!dirty || !auto) return true;
+    setSaving(true);
+    const r = await call('models.save', { id: d.model.id, answers, submit: false }).catch(() => ({ success: false }));
+    setSaving(false);
+    if (!r.success) { setSaveErr(true); return false; }
+    setSaveErr(false); setDirty(false); setSavedAt(new Date()); setD((x) => ({ ...x, submission: r.submission }));
+    return true;
+  };
 
   // فشل التحميل: إعادة المحاولة والرجوع، لا رسالة وحدها (فحص الجاهزية p-entry-5)
   if (!d) {
