@@ -89,6 +89,9 @@ function backend() {
         { message_id: 31, reason: 'unsure', question: 'متى تبدأ المرحلة الثانية؟', at: ago(60), repeats: 3 },
         { message_id: 33, reason: 'guard', guard: 'write', question: 'اكتب لي خطتي', at: ago(30), repeats: 1 }] }] }),
     'admin.guide-flag': (b) => { st.flag = b; return { success: true, case_id: 'f01', version: '2026-11-17-r1', new_draft: true }; },
+    // «بطاقات الإجابة» و«أسئلة بلا إجابة» (المرحلة 5): الشاشة تطلبهما عند فتح «الحالة»
+    'admin.guide-answers': () => ({ success: true, ready: true, can_write: true, cards: [], modules: [] }),
+    'admin.guide-unanswered': () => ({ success: true, days: 30, min: 3, savings: { local: 0, model: 0, saved_micros: 0, avg_micros: 0 }, groups: [] }),
     'admin.guide-rules': (b) => { st.rules = b.extra_rules; return { success: true, saved: true }; },
   };
   return { st, replies };

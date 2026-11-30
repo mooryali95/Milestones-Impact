@@ -73,21 +73,22 @@ export function GuideAnswers({ draft = null }) {
     toast(done(r));
     load();
   };
-  const modTitle = (id) => d.modules.find((m) => m.id === id)?.title_ar || '';
-  const shown = d.cards.filter((c) => c.status === 'published').length;
+  const modTitle = (id) => (d.modules || []).find((m) => m.id === id)?.title_ar || '';
+  const cards = Array.isArray(d.cards) ? d.cards : [];
+  const shown = cards.filter((c) => c.status === 'published').length;
   return (
     <div className="stack">
-      <p className="la-muted small">يجيب المساعد من البطاقة المنشورة بلا نموذج: يعرض القسم المختار من كتاب المشارك حيًا بمستواه، وتحته سطر المصدر. منشورة الآن {shown} من {d.cards.length}.</p>
+      <p className="la-muted small">يجيب المساعد من البطاقة المنشورة بلا نموذج: يعرض القسم المختار من كتاب المشارك حيًا بمستواه، وتحته سطر المصدر. منشورة الآن {shown} من {cards.length}.</p>
       {d.can_write && <div className="la-row">
         <button type="button" className="btn-sm primary" onClick={() => setEdit({ ...blank })}>بطاقة جديدة</button>
         {d.seedable > 0 && <button type="button" className="btn-sm" disabled={busy}
           onClick={() => act('admin.guide-answer-seed', {}, (r) => `أُضيفت ${r.added} مسودة من حالات «يجيب»، ولا يُنشر شيء منها حتى تراجعه`)}>ابذر {d.seedable} مسودة من التقييم</button>}
       </div>}
       {edit && <CardForm key={edit.id || 'new'} init={edit} modules={d.modules} canWrite={d.can_write} onDone={(cancel) => { setEdit(null); if (!cancel) load(); }} />}
-      {d.cards.length === 0 ? <p className="la-muted small">لا بطاقات بعد.</p> : (
+      {cards.length === 0 ? <p className="la-muted small">لا بطاقات بعد.</p> : (
         <table className="la-table" aria-label="بطاقات الإجابة">
           <thead><tr><th>العنوان</th><th>المرجع</th><th>الحال</th><th>النسخة</th><th><span className="sr-only">إجراءات</span></th></tr></thead>
-          <tbody>{d.cards.map((c) => (
+          <tbody>{cards.map((c) => (
             <tr key={c.id}>
               <td>{c.title_ar}<div className="la-muted small">{(c.phrasings || []).length} صيغة{c.seed ? ` · من الحالة ${c.seed}` : ''}</div></td>
               <td>{c.module_id ? `${modTitle(c.module_id)}${c.section ? `: ${c.section}` : ''}` : <span className="la-muted">بلا مرجع</span>}</td>
@@ -121,7 +122,8 @@ export function GuideUnanswered({ canWrite, onConvert }) {
   useEffect(() => { L('admin.guide-unanswered', {}).then(setD); }, []);
   if (!d) return <p className="la-muted small">لحظة…</p>;
   if (!d.success) return <div className="la-err">{d.message}</div>;
-  const s = d.savings;
+  const s = d.savings || {};
+  const groups = Array.isArray(d.groups) ? d.groups : [];
   return (
     <div className="stack">
       <p className="small" data-testid="gd-savings">
@@ -130,10 +132,10 @@ export function GuideUnanswered({ canWrite, onConvert }) {
           : <span className="la-muted">لا إجابات محلية في {d.days} يومًا بعد.</span>}
       </p>
       <p className="la-muted small">أسئلة لم يجد لها المساعد جوابًا في {d.days} يومًا، مطبّعة ومجمّعة بلا اسم ولا وقت. لا يظهر سؤال سأله أقل من {d.min} مشاركين.</p>
-      {d.groups.length === 0 ? <p className="la-muted small">لا سؤال تكرر بما يكفي بعد.</p> : (
+      {groups.length === 0 ? <p className="la-muted small">لا سؤال تكرر بما يكفي بعد.</p> : (
         <table className="la-table" aria-label="أسئلة بلا إجابة">
           <thead><tr><th>السؤال</th><th>المشاركون</th><th><span className="sr-only">إجراءات</span></th></tr></thead>
-          <tbody>{d.groups.map((g) => (
+          <tbody>{groups.map((g) => (
             <tr key={g.text}>
               <td>{g.text}</td>
               <td>{g.count}</td>
