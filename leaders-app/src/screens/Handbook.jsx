@@ -445,9 +445,11 @@ export function TermsBlock({ card, dimension }) {
   );
 }
 
-export default function Handbook({ me, lab, onLab, onBack, target = null, onReturn = null }) {
+export default function Handbook({ me, lab, onLab, onBack, target = null, onReturn = null, onCapstone = null }) {
   const [toc, setToc] = useState(null);
-  const [tab, setTab] = useState('read');
+  // إحالة إلى نموذج بعينه (زر «افتح النموذج» في رحلتي): تبويب النماذج مفتوحًا عليه
+  const modelKey = target?.model_key || null;
+  const [tab, setTab] = useState(modelKey ? 'models' : 'read');
   const [error, setError] = useState('');
   const [current, setCurrent] = useState(null);
   const [data, setData] = useState(null);
@@ -476,8 +478,8 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
     const r = await call('handbook.toc');
     if (!r.success) return setError(r.message);
     setToc(r);
-    const hit = first && target ? r.chapters.find((c) => c.dimension === target.dimension && c.chapter_key === target.chapter_key) : null;
-    if (first && target) setSeek({ ...target, found: !!hit, title: hit?.title || null });
+    const hit = first && target && !target.model_key ? r.chapters.find((c) => c.dimension === target.dimension && c.chapter_key === target.chapter_key) : null;
+    if (first && target && !target.model_key) setSeek({ ...target, found: !!hit, title: hit?.title || null });
     if (hit) { setTab('read'); setCurrent(hit.id); return; }
     if (first && r.chapters.length) {
       const last = lastRead.get();
@@ -649,7 +651,7 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
         </nav>
       </section>
 
-      {tab === 'models' && <Models name={toc.name || me.participant.full_name} onPoints={onPoints} />}
+      {tab === 'models' && <Models name={toc.name || me.participant.full_name} onPoints={onPoints} openKey={modelKey} onCapstone={onCapstone} />}
       {tab === 'wins' && <Wins />}
 
       {tab === 'read' && (

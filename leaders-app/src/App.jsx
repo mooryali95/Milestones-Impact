@@ -615,13 +615,13 @@ function Participant() {
   // D04: رسم البرنامج بعد اعتماد المسار؛ قبله حالة انتظار مؤرخة بلا بوابة دفع
   else if (!paidFor('program')) screen = me.profile?.approved ? <Paywall item="program" me={me} onUpdate={accept} /> : <AwaitingApproval me={me} />;
   else if (view === 'lab' && hasLab) screen = <LabScreen items={lab.items} points={lab.points} open={labOpen} onOpen={setLabOpen} reload={loadLab} onBack={() => { setLabOpen(null); go('home'); }} />;
-  else if (view === 'handbook' && me.profile?.approved) screen = <Handbook me={me} lab={lab?.items} onLab={openLab} onBack={() => { setBookTarget(null); go('home'); }} target={bookTarget} onReturn={bookTarget ? () => { setBookTarget(null); go('capstone', false, { reloadable: false }); } : null} />;
+  else if (view === 'handbook' && me.profile?.approved) screen = <Handbook me={me} lab={lab?.items} onLab={openLab} onBack={() => { setBookTarget(null); go('home'); }} target={bookTarget} onCapstone={() => go('capstone')} onReturn={bookTarget && !bookTarget.model_key ? () => { setBookTarget(null); go('capstone', false, { reloadable: false }); } : null} />;
   else if (ft.katon && view === 'katon' && me.profile?.approved) screen = <Katon onBack={() => go('home')} />;
   else if (ft.hall && view === 'hall' && me.profile?.approved) screen = <HallScreen onBack={() => go('home')} onHidden={featureGone} />;
   else if (view === 'capstone' && me.profile?.approved) screen = <Capstone me={me} onEditProfile={() => go('profile')} onBack={() => go('home')} onHandbook={openBook} reopen={capReturn} onReopened={() => setCapReturn(null)} />;
   else if (view === 'impact' && me.profile?.approved) screen = <Impact me={me} onUpdate={accept} onBack={() => go('home')} />;
   else if (ft.f360 && view === 'f360' && me.profile?.approved) screen = <Feedback360 onBack={() => go('profile')} />;
-  else screen = <Journey me={me} onUpdate={accept} onEditProfile={() => go('profile')} onHandbook={() => go('handbook')} onImpact={() => go('impact')} onCapstone={() => go('capstone')} onHall={ft.hall ? () => go('hall') : undefined} lab={lab?.items} onLab={() => openLab()} onLabItem={(labId) => openLab(labId)} />;
+  else screen = <Journey me={me} onUpdate={accept} onEditProfile={() => go('profile')} onHandbook={() => go('handbook')} onImpact={() => go('impact')} onCapstone={(t) => (t?.model_key ? openBook({ model_key: t.model_key }) : go('capstone'))} onHall={ft.hall ? () => go('hall') : undefined} lab={lab?.items} onLab={() => openLab()} onLabItem={(labId) => openLab(labId)} />;
 
   return (
     <>

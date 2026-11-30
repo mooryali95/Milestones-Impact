@@ -383,7 +383,8 @@ function ModelLink({ a, onCapstone }) {
   return (
     <div className="act-model row between">
       <span className="h">{label}</span>
-      {onCapstone && !a.done && <button className="btn sm" onClick={onCapstone}>{a.type === 'capstone' ? 'افتح وثيقة مبادرتك' : 'افتح النموذج'}</button>}
+      {/* النموذج يُفتح بعينه في «كتابي ← النماذج» (تقييم سفراء T1)، ونموذج الوثيقة يُحال منه إلى «مبادرتي» */}
+      {onCapstone && !a.done && <button className="btn sm" onClick={() => onCapstone(a.type === 'model' && a.model_key ? { model_key: a.model_key } : undefined)}>{a.type === 'capstone' ? 'افتح وثيقة مبادرتك' : 'افتح النموذج'}</button>}
     </div>
   );
 }
