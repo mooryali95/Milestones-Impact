@@ -104,7 +104,7 @@ describe('قائمة مستوى الحساب التجريبي في ملف الد
   it('المصدر: الضبط يطلب admin.demo-set بعد تأكيد ثم يفتح، والخادم يوجّهه بصلاحية الكتابة', () => {
     const src = read('admin-app/src/screens/CohortDemo.jsx');
     expect(src).toContain("L('admin.demo-set', { ...scope, levels: chosen })");
-    expect(src).toContain('await confirm(DEMO_LEVEL_ASK_AR)');
+    expect(src).toContain('await confirm(DEMO_LEVEL_ASK_AR, { danger: true })');
     expect(read('supabase/functions/leaders-api/index.ts')).toContain("'admin.demo-set': (a, b) => A.writer(a, D.setLevel, b),");
   });
 });

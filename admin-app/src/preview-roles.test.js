@@ -66,3 +66,12 @@ describe('الشاشة طبقة فوق المعاينة القائمة', () => {
     expect(lib).not.toMatch(DASH);
   });
 });
+
+describe('معاينة المنسق تحترم قاعدة العدّ', () => {
+  it('حساب العرض أو الاختبار لا يراه منسق ولو كانت له جهة', async () => {
+    const { coordSees, coordPermsOf } = await import('../../supabase/functions/leaders-api/preview-roles.js');
+    const r = coordSees({ perms: coordPermsOf('full'), row: null, hasOrg: true, counted: false });
+    expect(r.sees).toEqual([]);
+    expect(r.note).toContain('لا يراه أي منسق');
+  });
+});

@@ -10,11 +10,13 @@ export const coordTemplate = (t) => (Object.hasOwn(COORD_TEMPLATES, t) ? t : 'pr
 export const coordPermsOf = (t) => coordPermissions(COORD_TEMPLATES[coordTemplate(t)], coordTemplate(t));
 
 /**
- * @param {{ perms: Record<string, boolean>, row: any, vis?: Record<string, boolean>, consent?: boolean, hasOrg?: boolean }} input
+ * @param {{ perms: Record<string, boolean>, row: any, vis?: Record<string, boolean>, consent?: boolean, hasOrg?: boolean, counted?: boolean }} input
  * ما يراه منسق الجهة بقالب صلاحياته عن مشارك. row: ناتج coordParticipant (null حين لا قائمة)،
  * vis: مفاتيح رؤية الجهة، consent: موافقة المشارك على مشاركة مستوياته.
  */
-export function coordSees({ perms, row, vis = {}, consent = false, hasOrg = true }) {
+export function coordSees({ perms, row, vis = {}, consent = false, hasOrg = true, counted = true }) {
+  // حساب العرض والاختبار خارج لوحة المنسق الحقيقية (orgFilter)، فلا يراه منسق ولو كانت له جهة
+  if (hasOrg && !counted) return { sees: [], can: [], note: 'حساب تجريبي أو اختبار، فلا يراه أي منسق.' };
   if (!hasOrg) return { sees: [], can: [], note: 'لا جهة لهذا المشارك، فلا يراه أي منسق.' };
   const on = (k) => vis[k] !== false;
   const named = !!row;

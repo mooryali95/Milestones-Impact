@@ -608,7 +608,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
     // ما يصل المستشار أو الخبير المسند عن هذا المشارك بمفاتيح الرؤية النافذة (visibility.js)
     { label: 'عاين بعين الخبير', run: () => setPreviewAs(true) },
     // حساب تجريبي مطابق (المرحلة 2 من «اعرض كما يراه»): المستوى والمرحلة فقط، بسبب يُسجل باسم المدير
-    ...(canWrite ? [{ label: DEMO_MATCH_AR, title: DEMO_MATCH_HINT_AR, run: () => demoMatch({ id: p.id, prompt, toast }) }] : []),
+    ...(canWrite ? [{ label: DEMO_MATCH_AR, sub: DEMO_MATCH_HINT_AR, run: () => demoMatch({ id: p.id, prompt, toast }) }] : []),
     // حساب اختبار داخلي: خارج الإحصاءات وحدها، ويبقى حسابًا عاديًا (قرار المالك 2026-11-11)
     { label: p.is_test ? 'إلغاء علامة الاختبار' : 'اجعله حساب اختبار', title: 'يُستبعد من النظرة العامة وأعداد الجهات ولوحتها والمالية وتقرير الأثر',
       run: () => act('admin.participant-save', { participant_id: p.id, fields: { is_test: !p.is_test } }, p.is_test ? 'عاد محسوبًا في الإحصاءات' : 'صار حساب اختبار، خارج الإحصاءات') },

@@ -20,9 +20,9 @@ describe('جهّز حسابًا مطابقًا', () => {
   it('يطلب المطابقة بالمعرّف والسبب وحدهما ثم يفتح حساب دفعته', async () => {
     const opened = [];
     const toasts = [];
-    await demoMatch({ id: 'p1', prompt: async () => ' شكوى ', toast: (t) => toasts.push(t), open: (u) => opened.push(u) });
+    await demoMatch({ id: 'p1', prompt: async () => ' شكوى ', toast: (t) => toasts.push(t), open: () => { const w = { location: {} }; opened.push(w); return w; } });
     expect(calls).toEqual([['admin.demo-match', { participant_id: 'p1', reason: 'شكوى' }], ['admin.demo-open', { cohort_id: 'c1' }]]);
-    expect(opened).toEqual(['https://x/#demo=t']);
+    expect(opened.map((w) => w.location.href)).toEqual(['https://x/#demo=t']);
     expect(toasts[0]).toContain('تأسيسي');
   });
   it('النصوص بلا شرطة، والأمر في صف المشارك وفي البحث الشامل، والخادم يوجّهه بصلاحية الكتابة', () => {

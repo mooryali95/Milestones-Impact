@@ -77,7 +77,7 @@ export default function CohortDemo({ c, canWrite }) {
   };
   // ضبط المستوى ثم الفتح: يعيد الحساب إلى البداية بتأكيد، ثم يفتحه بالمستوى المختار
   const setLevel = async () => {
-    if (!(await confirm(DEMO_LEVEL_ASK_AR))) return;
+    if (!(await confirm(DEMO_LEVEL_ASK_AR, { danger: true }))) return;
     const w = window.open('', '_blank');
     setBusy(true);
     const r = await L('admin.demo-set', { ...scope, levels: chosen });
