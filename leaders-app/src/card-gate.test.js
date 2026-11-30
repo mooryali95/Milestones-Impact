@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { acceptOf, cardGateOf, cleanCardGate, CARD_GATES, modelStatus, milestoneStatuses, cardWaitStages, cardReviewGrace } from '../../supabase/functions/leaders-api/logic.js';
-import { cardBoundChapters, cardGate, cardReviewTask, cardTeamActionOpen, CARD_WAIT_LINE_AR, submitTasks, workingDaysSince } from '../../supabase/functions/leaders-api/capstone.js';
+import { cardBoundChapters, cardGate, cardReadLineAr, cardStartLineAr, cardStartTitleAr, cardReviewTask, cardTeamActionOpen, CARD_WAIT_LINE_AR, submitTasks, workingDaysSince } from '../../supabase/functions/leaders-api/capstone.js';
 import { MIGRATIONS, MIGRATION_GATES } from '../../supabase/functions/leaders-api/migrations.js';
 
 const ROOT = join(__dirname, '../..');
@@ -45,6 +45,30 @@ describe('سطر المشارك وبند «راجع بطاقتك»', () => {
   it('السطر الواحد بوعد يومي العمل', () => {
     expect(CARD_WAIT_LINE_AR).toBe('تابع رحلتك وفصول وثيقتك، والمستشار يراجع بطاقتك خلال يومي عمل');
     expect(read('leaders-app/src/screens/Capstone.jsx')).toContain('d.card.wait_line');
+  });
+  it('نص ما قبل التسليم يتبع إعداد الدفعة ولا يوحي بقفل الفصول', () => {
+    // provisional (الأصل، وكل قيمة غير approval): يسلّم ويتابع الفصول والمستشار يراجع
+    for (const g of ['provisional', null, undefined, 'x']) {
+      expect(cardStartTitleAr(g)).toBe('الخطوة الأولى: بطاقة المبادرة');
+      expect(cardStartLineAr(g)).toBe('اكتب بطاقة المبادرة وقدّمها، ثم تابع بقية الفصول ومستشارك يراجعها خلال يومي عمل.');
+      expect(cardReadLineAr(g, 'المستشار')).toBe('يراجع المستشار بطاقتك وأنت تتابع بقية الفصول، وتُقدَّم الوثيقة بعد اعتمادها.');
+    }
+    // approval: الرحلة تنتظر الاعتماد
+    expect(cardStartTitleAr('approval')).toBe('الخطوة الأولى: اعتماد بطاقة المبادرة');
+    expect(cardStartLineAr('approval', 'ثلاثة أيام')).toBe('اكتب بطاقة المبادرة وقدّمها أولًا: تنتظر رحلتك اعتماد مستشارك لها، وهو عادةً خلال ثلاثة أيام.');
+    expect(cardReadLineAr('approval', 'فريق البرنامج')).toBe('يعتمد فريق البرنامج بطاقتك قبل أن تمضي رحلتك.');
+    // لا نص في الحالين يقول إن الفصول تُبنى بعد الاعتماد، ولا شرطة ترقيم
+    const all = ['provisional', 'approval'].flatMap((g) => [cardStartTitleAr(g), cardStartLineAr(g), cardReadLineAr(g, 'المستشار')]).join(' ');
+    expect(all).not.toMatch(/قبل أن تبني|[-–—]/);
+    // الشاشتان تقرآن من المصدر، والخادم يرسل الإعداد لورقة البطاقة من cardGateOf
+    const cap = read('leaders-app/src/screens/Capstone.jsx');
+    expect(cap).toContain('cardStartLineAr(d.card.gate, d.card.sla)');
+    expect(cap).toContain('CARD_GATE_TITLE.none(d.card.gate)');
+    expect(cap).not.toContain('قبل أن تبني عليها');
+    const mod = read('leaders-app/src/screens/Models.jsx');
+    expect(mod).toContain('cardReadLineAr(d.card_gate, who)');
+    expect(mod).not.toContain('قبل أن تبني عليها');
+    expect(read('supabase/functions/leaders-api/participant.ts')).toMatch(/card_gate: m\.key === CHARTER_KEY \? cardGateOf\(/);
   });
   it('الفصول المتأثرة من حقول مربوطة بالبطاقة (charterBinds)', () => {
     const bound = cardBoundChapters([

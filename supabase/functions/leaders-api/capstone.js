@@ -740,6 +740,19 @@ export function cardGate(status) {
 // لا تُسلَّم الوثيقة كاملة قبل الاعتماد في الحالين. السطر للمشارك واحد، يقرؤه الخادم والواجهة من هنا
 export const CARD_WAIT_LINE_AR = `تابع رحلتك وفصول وثيقتك، والمستشار يراجع بطاقتك خلال ${APPROVAL_SLA_AR}`;
 export const CARD_REVIEW_TASK_AR = 'راجع بطاقتك';
+// ما يقرؤه المشارك قبل تسليم البطاقة يتبع إعداد الدفعة نفسه (gate من cardGateOf في logic.js)، فلا يوحي النص بقفل غير قائم:
+// الفصول لا تُقفل في أي دفعة. في provisional يسلّم البطاقة ويتابع والمستشار يراجع، وفي approval تنتظر الرحلة اعتمادها.
+// مصدر واحد لشاشة الوثيقة (Capstone.jsx) وورقة البطاقة (Models.jsx)؛ قيمة غير approval تُقرأ provisional كما في cardGateOf
+/** @param {string | null | undefined} gate إعداد الدفعة */
+export const cardStartTitleAr = (gate) => (gate === 'approval' ? 'الخطوة الأولى: اعتماد بطاقة المبادرة' : 'الخطوة الأولى: بطاقة المبادرة');
+/** @param {string | null | undefined} gate إعداد الدفعة @param {string} [sla] مدة المراجعة المعتادة */
+export const cardStartLineAr = (gate, sla = APPROVAL_SLA_AR) => (gate === 'approval'
+  ? `اكتب بطاقة المبادرة وقدّمها أولًا: تنتظر رحلتك اعتماد مستشارك لها، وهو عادةً خلال ${sla}.`
+  : `اكتب بطاقة المبادرة وقدّمها، ثم تابع بقية الفصول ومستشارك يراجعها خلال ${sla}.`);
+/** سطر «كيف يُقرأ عملك» في ورقة البطاقة @param {string | null | undefined} gate إعداد الدفعة @param {string} who من يراجع (REVIEWER_AR) */
+export const cardReadLineAr = (gate, who) => (gate === 'approval'
+  ? `يعتمد ${who} بطاقتك قبل أن تمضي رحلتك.`
+  : `يراجع ${who} بطاقتك وأنت تتابع بقية الفصول، وتُقدَّم الوثيقة بعد اعتمادها.`);
 // سطر البريد الواحد عند إعادة البطاقة لمن انطلق بعد تسليمها
 export const CARD_RETURNED_MAIL_AR = 'أُعيدت بطاقة مبادرتك بملاحظات. رحلتك مستمرة؛ راجع بطاقتك وما يرتبط بها من فصول، ثم سلّمها من جديد.';
 /**
