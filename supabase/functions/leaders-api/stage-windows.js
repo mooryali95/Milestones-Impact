@@ -393,6 +393,20 @@ function trackPlan(tracks, { sched, byKey, order, first, end, endsOn, titleOf, i
   return out;
 }
 
+// الدفعة كما يعيشها مشارك انضم بعد بدايتها (تقييم سفراء 2026-11-30، C2): بدايتها يوم انضمامه، فلا يرى نفسه متأخرًا في يومه
+// الأول ولا تعدّه لوحة الجهة متعثرًا. المثبت بتاريخه (ورشة أو يوم حضوري) يبقى على تاريخه لأن cohortPlan يرسيه. من انضم قبل
+// البداية أو يوم البداية، والدفعة المفتوحة (نسبية أصلًا)، والدفعة بلا بداية: الدفعة نفسها بلا تغيير
+/** @param {any} cohort @param {string|Date|null|undefined} joinedAt */
+export function personalCohort(cohort, joinedAt) {
+  const c = cohort || {};
+  const start = ISO.test(String(c.starts_on || '').slice(0, 10)) ? String(c.starts_on).slice(0, 10) : null;
+  if (!start || c.is_default || !joinedAt) return cohort;
+  const raw = joinedAt instanceof Date ? joinedAt.toISOString() : String(joinedAt);
+  const join = raw.slice(0, 10);
+  if (!ISO.test(join) || join <= start) return cohort;
+  return { ...c, starts_on: join };
+}
+
 // نافذة كل مرحلة { from, to } من خطة الدفعة (cohortPlan)، بالاسم القديم والشكل القديم لكل من يستورده
 export function stageWindows(stages, cohort = {}) {
   return cohortPlan(stages, cohort).windows;
