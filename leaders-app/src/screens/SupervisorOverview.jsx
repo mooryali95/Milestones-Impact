@@ -18,7 +18,7 @@ function Act({ item, onDone }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const start = async (a) => {
-    setOpen(a); setErr(''); setNote('');
+    setOpen(a); setErr(''); setNote(''); setPick(''); setOpts(null);
     if (a === 'reassign' && item.kind === 'consultation') {
       const r = await xpCall('xp.overview-reassign-options', { id: item.id });
       setOpts(r.success ? (r.options || []) : []);
@@ -35,13 +35,20 @@ function Act({ item, onDone }) {
   if (!item.actions?.length) return null;
   if (!open) return <div className="row">{item.actions.map((a) => <button key={a} type="button" className={a === 'approve' ? 'btn sm' : 'btn ghost sm'} onClick={() => start(a)}>{OVERVIEW_ACTION_AR[a]}</button>)}</div>;
   const needsNote = open === 'return' || (open === 'reassign' && item.kind === 'consultation');
+  const pickList = (opts || []).filter((o) => !o.current);
+  const needsPick = open === 'reassign' && item.kind === 'consultation';
+  const hintId = `xp-ov-hint-${item.kind}-${item.id}`;
+  const why = needsPick && opts && !pickList.length ? 'لا خبير آخر متاح لهذا النوع الآن.'
+    : needsPick && !pick ? 'اختر الخبير أولًا.'
+    : needsNote && note.trim().length < 5 ? 'اكتب خمسة أحرف على الأقل.' : '';
   return (
     <div className="stack" data-testid="xp-ov-act">
-      {open === 'reassign' && item.kind === 'consultation' && (
+      {needsPick && !opts && <p className="small muted" role="status">جارٍ تحميل الخبراء</p>}
+      {needsPick && opts && (
         <label className="stack small">الخبير
           <select value={pick} onChange={(ev) => setPick(ev.target.value)}>
             <option value="">اختر خبيرًا</option>
-            {(opts || []).filter((o) => !o.current).map((o) => <option key={o.id} value={o.id}>{o.full_name}{o.why ? ` (${o.why})` : ''}</option>)}
+            {pickList.map((o) => <option key={o.id} value={o.id}>{o.full_name}{o.why ? ` (${o.why})` : ''}</option>)}
           </select>
         </label>
       )}
@@ -49,8 +56,9 @@ function Act({ item, onDone }) {
       {needsNote && <label className="stack small">{open === 'return' ? 'ملاحظتك للمشارك' : 'سبب التغيير'}
         <textarea rows={2} value={note} onChange={(ev) => setNote(ev.target.value)} /></label>}
       {err && <p className="small err" role="alert">{err}</p>}
+      {why && <p id={hintId} className="small muted" data-testid="xp-ov-why">{why}</p>}
       <div className="row">
-        <button type="button" className="btn sm" disabled={busy || (needsNote && note.trim().length < 5) || (open === 'reassign' && item.kind === 'consultation' && !pick)} onClick={send}>تأكيد {OVERVIEW_ACTION_AR[open]}</button>
+        <button type="button" className="btn sm" disabled={busy || !!why} aria-describedby={why ? hintId : undefined} onClick={send}>تأكيد {OVERVIEW_ACTION_AR[open]}</button>
         <button type="button" className="btn ghost sm" onClick={() => setOpen(null)}>إلغاء</button>
       </div>
     </div>
@@ -74,13 +82,13 @@ export default function SupervisorOverview({ supervisor = false, say }) {
   );
   return (
     <details className="card stack" onToggle={(ev) => setOpen(ev.currentTarget.open)} data-testid="xp-overview">
-      <summary><h2 className="as-h3" style={{ display: 'inline' }}>{t.title}</h2></summary>
+      <summary className="as-h3">{t.title}</summary>
       <p className="small muted">{t.hint}</p>
-      {open && !d && <p className="small muted">جارٍ التحميل</p>}
+      <div role="status" aria-live="polite" className="small muted">{open && !d ? 'جارٍ التحميل' : ''}</div>
       {d && !d.success && <div className="alert err" role="alert">{d.message} <button type="button" className="btn ghost sm" onClick={() => load(f)}>أعد المحاولة</button></div>}
       {d?.success && (
         <>
-          <div className="row" style={{ flexWrap: 'wrap', gap: '8px' }}>
+          <div className="xp-ov-filters">
             {sel('cohort', 'الدفعة', d.options.cohorts)}
             {sel('org', 'الجهة', d.options.orgs)}
             {supervisor && sel('judge', 'المحكّم', d.options.judges)}
@@ -90,7 +98,7 @@ export default function SupervisorOverview({ supervisor = false, say }) {
             <div className="stack" data-testid="xp-ov-judges">
               <h3 className="as-h4">المحكّمون ومن لديهم</h3>
               {d.judges.map((j) => (
-                <div key={j.id || 'none'} className="row between small">
+                <div key={j.id || 'none'} className="row small" style={{ flexWrap: 'wrap', justifyContent: 'space-between', gap: '4px 12px' }}>
                   <b>{j.name || 'بلا محكّم'}</b>
                   <span className="muted">{j.participants} مشارك · {j.pending} ينتظر{j.late ? ` · ${j.late} تجاوز المهلة` : ''}</span>
                 </div>
