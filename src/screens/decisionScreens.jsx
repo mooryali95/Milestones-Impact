@@ -11,7 +11,7 @@ export const Decision = (p) => {
   // التصدير بمحرك الوثائق الموحّد للمنصة (src/lib/brand): الفئات نفسها التي تعرضها الشاشة
   const exportPdf = async () => {
     const win = window.open("", "_blank");
-    const [{ writeDocument }, { decisionReport }] = await Promise.all([import("../../../src/lib/brand/doc.js"), import("../../../src/lib/brand/reports.js")]);
+    const [{ writeDocument }, { decisionReport }] = await Promise.all([import("../vendor/brand/doc.js"), import("../vendor/brand/reports.js")]);
     const buckets = Object.entries(BUCKETS).map(([k, b]) => ({
       key: k, ar: b.ar, color: b.color,
       items: groups[k].map((r) => ({
