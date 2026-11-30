@@ -197,3 +197,25 @@ describe('6.3 الإتاحة والتصدير والوسم', async () => {
     expect(src).toMatch(/'type_unavailable'/);
   });
 });
+
+describe('6.4 مرساة الأسابيع من بداية الدفعة', async () => {
+  const { weekAnchorAr } = await import('../../supabase/functions/leaders-api/capstone.js');
+  it('دفعة بتاريخ: الأسبوع يوافق أول يومه، والمدى ببدايته', () => {
+    expect(weekAnchorAr('الأسبوع 1', '2026-12-06')).toBe(weekAnchorAr('الأسبوع 1', '2026-12-06T00:00:00Z'));
+    expect(weekAnchorAr('الأسبوع 1', '2026-12-06')).toMatch(/6 ديسمبر 2026/);
+    expect(weekAnchorAr('الأسبوع 3', '2026-12-06')).toMatch(/20 ديسمبر 2026/);
+    expect(weekAnchorAr('الأسبوع 3–5', '2026-12-06')).toMatch(/20 ديسمبر 2026/);
+  });
+  it('دفعة بلا تاريخ أو قيمة ليست أسبوعًا: يبقى الرقم وحده', () => {
+    expect(weekAnchorAr('الأسبوع 3', null)).toBe(null);
+    expect(weekAnchorAr('الأسبوع 3', '')).toBe(null);
+    expect(weekAnchorAr('2027-01-01', '2026-12-06')).toBe(null);
+    expect(weekAnchorAr('', '2026-12-06')).toBe(null);
+  });
+  it('الخادم يرسل بداية الدفعة إلا المفتوحة العامة، والواجهة تقرؤها', () => {
+    const src = readFileSync(join(ROOT, 'supabase/functions/leaders-api/participant.ts'), 'utf8');
+    expect(src).toMatch(/!c\.is_default && c\.starts_on/);
+    expect(src).toMatch(/cohort_start: cohortStart/);
+    expect(readFileSync(join(ROOT, 'leaders-app/src/screens/Models.jsx'), 'utf8')).toMatch(/WeekAnchor\.Provider value=\{d\.cohort_start/);
+  });
+});

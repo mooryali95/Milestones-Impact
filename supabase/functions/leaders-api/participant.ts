@@ -32,7 +32,7 @@ import { trackHistory, unseenNew } from './track-history.ts';
 import { profileFor } from './profiles.ts';
 import { evidenceFor, participantItem } from './activities.ts';
 import { INITIATIVE_TYPE_FIELD, initiativeTypeField } from './initiative-type.js';
-import { capstoneSettingsOf, contentLevelsFor, groupOf, programEndOf, journeyDefinition, releaseOf, requirementFor } from './programs.ts';
+import { capstoneSettingsOf, cohortOf, contentLevelsFor, groupOf, programEndOf, journeyDefinition, releaseOf, requirementFor } from './programs.ts';
 import { brandOrgId } from './demo-cohort.ts';
 import { focusOf, focusStages, focusView } from './focus.js';
 import { continuousEvents as katonEvents } from './katon.ts';
@@ -1569,6 +1569,14 @@ async function importsFor(p: any, fields: any[]) {
   return out;
 }
 
+async function cohortStartOf(p: any): Promise<string | null> {
+  try {
+    const { cohort } = await cohortOf(p);
+    const c: any = cohort;
+    return c && !c.is_default && c.starts_on ? String(c.starts_on).slice(0, 10) : null;
+  } catch { return null; }
+}
+
 export async function modelGet(p: any, b: Body) {
   const m = await typedModel(p, await myModel(p, b.id));
   const [{ data: sub }, binds, edit, examples] = await Promise.all([
@@ -1577,6 +1585,8 @@ export async function modelGet(p: any, b: Body) {
     m.capstone_sort != null ? capstoneEdit(p) : null,
     m.capstone_sort != null ? examplesFor(p) : null,
   ]);
+  // مرساة الأسابيع (م6.4): بداية دفعة المشارك إن كانت لها بداية وليست المفتوحة العامة، وإلا تبقى الأسابيع أرقامًا
+  const cohortStart = m.capstone_sort != null ? await cohortStartOf(p) : null;
   const status = edit?.status ?? null;
   // من يراجع نماذجه: مستشاره، وبلاه فريق البرنامج (model-review.js). تعذّر القراءة يبقي النص الافتراضي (المستشار)
   const reviewer = reviewerKind(await advisorOf(p).catch(() => ({ id: '?' })));
@@ -1592,6 +1602,7 @@ export async function modelGet(p: any, b: Body) {
     // نطاق العمل: تعرض البطاقة اختياره في أعلاها إن كان فارغًا (متابعة التخفيف)
     work_scope: p.work_scope || null,
     imports: await importsFor(p, m.fields),
+    cohort_start: cohortStart,
     // الختامي للتأسيسي يُكتب بعد اعتماد الوثيقة رغم قفلها (closingEditable)؛ قفله بالتاريخ يحمله خط الوثيقة (deferred)
     // وفي المعتمدة ذات طلب التحديث المعلق تُفتح فصول الجوهر نسخةَ عمل (updating)، بلا رقم نسخة
     capstone: m.capstone_sort != null ? { status, locked: CAPSTONE_LOCKED.includes(status as string) && !closingEditable(m.key, m.level, status, edit?.cfg) && !edit?.pending, ...(edit?.pending ? { updating: true } : {}) } : null,

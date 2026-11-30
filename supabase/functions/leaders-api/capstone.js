@@ -450,6 +450,15 @@ export function parseWhen(v, { anchor = null, edge = 'start', virtual = false } 
 // موضع زمني للعرض: تاريخ حقيقي بصيغته العربية، أو «الأسبوع N» إن كان من المرساة الافتراضية (بلا تاريخ بدء)
 export const isVirtual = (ts) => ts != null && ts < Date.UTC(2001, 0, 1);
 export const whenAr = (ts) => (ts == null ? '' : isVirtual(ts) ? `الأسبوع ${Math.floor((ts - VIRTUAL_ANCHOR) / (7 * 864e5)) + 1}` : dateAr(new Date(ts).toISOString().slice(0, 10)));
+// مرساة الأسابيع من بداية الدفعة (cohorts.starts_on، نوع المبادرة 6.4): «الأسبوع 3» يوافق تاريخ أول يومه، للعرض وحده بجانب الرقم.
+// بلا بداية معروفة أو بقيمة ليست أسبوعًا: null، فيبقى الرقم وحده. المخزن لا يتغير (الأسبوع هو الأصل)
+/** @param {unknown} v @param {unknown} startsOn */
+export function weekAnchorAr(v, startsOn) {
+  const t = parseDate(String(startsOn ?? '').slice(0, 10));
+  if (t == null || weekOf(String(v ?? '')) == null) return null;
+  const ts = parseWhen(String(v), { anchor: t });
+  return ts == null ? null : dateAr(new Date(ts).toISOString().slice(0, 10));
+}
 // التاريخ كما يقرؤه الراعي: «1 مارس 2027» بالتقويم الميلادي وأرقام لاتينية كبقية المنصة، لا 2027-03-01 خامًا
 // يتقلب ترتيبه في السطر العربي (links-expert-7). ما لا يُفهم تاريخًا يُعرض كما كُتب
 export function dateAr(v) {

@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 // ════════════════════════════════════════════════════════════════
 // كل نموذج أداة عمل يملؤها المشارك على مشروعه الحقيقي: مسودة تُحفظ،
 // ثم تسليم يمنح نقاط النموذج مرة واحدة، ثم تقييم المستشار وملاحظاته.
-import React, { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { createContext, Fragment, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { call } from '../api.js';
 import { ErrorBox, isoLtr } from '../ui.jsx';
 import { useUnsavedGuard } from '../unsaved.js';
@@ -13,7 +13,7 @@ import AskExpert from './AskExpert.jsx';
 import { FieldAsk, GateLine } from './Assistant.jsx';
 import { fieldFilled, isEmail, latinDigits, POINTS, RANKS, viewTable } from '../../../supabase/functions/leaders-api/logic.js';
 import { columnKind, fieldKind, reasonOf, REASONS } from '../../../supabase/functions/leaders-api/doc-quality.js';
-import { APPROVAL_POINTS, dateAr, SCOPE_TITLES } from '../../../supabase/functions/leaders-api/capstone.js';
+import { APPROVAL_POINTS, dateAr, SCOPE_TITLES, weekAnchorAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { DIMENSIONS, levelOf } from '../labels.js';
 import { Annotated } from '../Term.jsx';
 import { DEP_AR, DEP_TYPES, depAr, formatDeps, parseDeps } from '../../../supabase/functions/leaders-api/schedule.js';
@@ -161,7 +161,10 @@ function Cell({ kind, locked, value, label, onChange }) {
 // ── موعد البداية والنهاية: تاريخ من التقويم، أو «الأسبوع N» ومداه «الأسبوع 3–5» (الزمن النسبي، اعتمده المالك 2026-11-24) ──
 // يُفتح على صيغة القيمة المخزنة؛ النص القديم غير المقروء يُعرض كما هو ولا يُمس حتى يختار المشارك بديله
 const WEEK_VAL = /^(?:ال)?(?:أسبوع|اسبوع|week|wk|w)\s*[:.]?\s*(\d{1,3})(?:\s*[-–—]\s*(\d{1,3}))?$/i;
+// مرساة الأسابيع (م6.4): بداية الدفعة من الخادم (cohort_start)، فيُعرض تاريخ الأسبوع بجانب رقمه. بلاها يبقى الرقم وحده
+const WeekAnchor = createContext(null);
 function WhenInput({ id, value, locked, onChange, label = undefined, compact = false, describedBy = undefined }) {
+  const anchor = useContext(WeekAnchor);
   const v = latinDigits(String(value || '')).trim();
   const wk = v.match(WEEK_VAL);
   const iso = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
@@ -183,6 +186,7 @@ function WhenInput({ id, value, locked, onChange, label = undefined, compact = f
             <label>الأسبوع <input id={id} className="input" inputMode="numeric" disabled={locked} value={from} aria-label={label ? `${label}: الأسبوع` : 'الأسبوع'} aria-describedby={describedBy} onChange={(e) => { const n = latinDigits(e.target.value).replace(/\D/g, ''); setFrom(n); writeWeek(n, to); }} /></label>
             <label>إلى <input className="input" inputMode="numeric" disabled={locked} value={to} aria-label={label ? `${label}: حتى الأسبوع (اختياري)` : 'حتى الأسبوع (اختياري)'} aria-describedby={describedBy} onChange={(e) => { const n = latinDigits(e.target.value).replace(/\D/g, ''); setTo(n); writeWeek(from, n); }} /></label>
           </span>}
+      {mode === 'week' && wk && weekAnchorAr(v, anchor) && <small className="muted" data-testid="week-anchor">يبدأ {weekAnchorAr(v, anchor)}</small>}
       {legacy && <small className="muted">المكتوب سابقًا: «{value}». يبقى كما هو حتى تختار تاريخًا أو أسبوعًا.</small>}
     </div>
   );
@@ -716,7 +720,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
         : <p className="row"><button type="button" className="btn ghost sm" onClick={() => setAsking(true)}>لديّ سؤال عن هذا الفصل</button><small className="muted">خبير في هذا الفصل يرد عليك بعد قراءة وثيقتك.</small></p>)}
     </div>
   );
-  return nav ? <div className={`ch-layout${focus ? ' focus' : ''}`}>{nav}{view}</div> : view;
+  const anchored = <WeekAnchor.Provider value={d.cohort_start || null}>{view}</WeekAnchor.Provider>;
+  return nav ? <div className={`ch-layout${focus ? ' focus' : ''}`}>{nav}{anchored}</div> : anchored;
 }
 
 // الحالات من المصدر الواحد (CHAPTER_STATUS_AR)
