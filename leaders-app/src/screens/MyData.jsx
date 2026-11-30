@@ -7,6 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
 import { ERASE_DELETED, ERASE_KEPT } from '../../../supabase/functions/leaders-api/erasure.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
+import { daysGenAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 const day = (iso) => new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -75,11 +76,11 @@ export default function MyData({ me }) {
           )}
         </div>
       ) : !st.erase_ready ? (
-        <p className="small muted">لحذف حسابك وبياناتك راسلنا على <span className="ltr">{st.contact}</span> وننفذ طلبك خلال {st.reply_days} يومًا.</p>
+        <p className="small muted">لحذف حسابك وبياناتك راسلنا على <span className="ltr">{st.contact}</span> وننفذ طلبك خلال {daysGenAr(st.reply_days)}.</p>
       ) : !asking ? (
         <div className="row between" style={{ gap: '.75rem', flexWrap: 'wrap' }}>
           <div><b>حذف حسابي وبياناتي</b>
-            <br /><small className="muted">نرد عليه خلال {st.reply_days} يومًا، ولك سحب الطلب قبل ردنا. بعد التنفيذ لا تُسترد البيانات.</small></div>
+            <br /><small className="muted">نرد عليه خلال {daysGenAr(st.reply_days)}، ولك سحب الطلب قبل ردنا. بعد التنفيذ لا تُسترد البيانات.</small></div>
           <button type="button" className="btn ghost sm" disabled={busy} onClick={() => { setAsking(true); setMsg(null); }}>اطلب الحذف</button>
         </div>
       ) : (

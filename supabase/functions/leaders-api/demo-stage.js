@@ -69,7 +69,11 @@ export const DEMO_ROW_RESET = Object.freeze({
   name_locked_at: null, name_confirmed_at: null, consented_at: null, consent_version: null, org_share_consented_at: null,
   // «لا يوجد مدير متاح» (تصور المرحلة 3، 20261129210000)
   no_manager: null, no_manager_at: null,
+  // جهة العمل الفعلية والدولة (تصور المرحلة 4، 20261130300000): قبل الترحيل تُحذفان من التحديث (DEMO_ROW_LATE)
+  employer_name: null, country: null,
 });
+/** أعمدة الإعادة التي قد لا يحملها صف لم يُرحَّل بعد: تُعاد المحاولة بدونها */
+export const DEMO_ROW_LATE = Object.freeze(['employer_name', 'country']);
 /** وأعمدته التي تبقى: هويته وعلامتاه ومصدره وأوقاته. organization_id فارغ دائمًا بقيد participants_demo_no_org */
 export const DEMO_ROW_KEEP = Object.freeze(['id', 'email', 'is_demo', 'is_test', 'source', 'created_at', 'updated_at', 'last_login_at', 'email_verified_at',
   'organization_id', 'org_via', 'person_id', 'contact_request_id', 'campaign', 'referrer_host',

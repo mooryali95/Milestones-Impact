@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261130200000_leaders_nudge_sender_expert
+-- as-of migration: 20261130300000_leaders_participant_employer_country
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -1895,12 +1895,16 @@ create table if not exists leaders.participants (
   demo_cohort_id uuid,
   no_manager text,
   no_manager_at timestamp with time zone,
+  employer_name text,
+  country text,
   constraint participants_bio_check CHECK ((char_length(bio) <= 2000)),
   constraint participants_campaign_check CHECK (((campaign IS NULL) OR (campaign ~ '^[a-z0-9_-]{1,40}$'::text))),
+  constraint participants_country_iso2 CHECK (((country IS NULL) OR (country ~ '^[A-Z]{2}$'::text))),
   constraint participants_demo_cohort_is_demo CHECK (((demo_cohort_id IS NULL) OR is_demo)),
   constraint participants_demo_identity CHECK (((NOT is_demo) OR (lower(email) = (('demo'::text || COALESCE(('-'::text || (demo_cohort_id)::text), ''::text)) || '@demo.milestone-impact.org'::text)))),
   constraint participants_demo_no_org CHECK ((NOT (is_demo AND (organization_id IS NOT NULL)))),
   constraint participants_email_check CHECK ((char_length(email) <= 254)),
+  constraint participants_employer_name_len CHECK (((employer_name IS NULL) OR (char_length(employer_name) <= 200))),
   constraint participants_full_name_check CHECK ((char_length(full_name) <= 120)),
   constraint participants_job_title_check CHECK ((char_length(job_title) <= 120)),
   constraint participants_linkedin_url_check CHECK ((char_length(linkedin_url) <= 300)),

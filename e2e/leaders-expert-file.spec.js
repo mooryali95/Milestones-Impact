@@ -75,9 +75,9 @@ test('مشاركو الخبير وملف المشارك: المطلوب الآن
   await expect(page.getByRole('heading', { name: 'أهلًا د. سارة الحربي' })).toBeVisible();
   const mine = page.getByRole('region', { name: /مشاركوك/ });
   await expect(mine).toContainText('سارة الأحمد');
-  await expect(mine).toContainText('4 بانتظارك');
+  await expect(mine).toContainText('4 إجراءات بانتظارك');
   // التأخير يُعرض على المعلم العالق وحده (المرحلة 1: «عالق N يومًا» بدل عدّ المعالم المتأخرة)
-  await expect(mine).toContainText('عالق 4 يومًا');
+  await expect(mine).toContainText('عالق 4 أيام');
   // القاعة من البوابة لدفعات المستشار
   await expect(page.getByRole('region', { name: 'القاعة الحية' })).toContainText('لا قاعة مفتوحة لهذه الدفعة');
   await mine.getByRole('button', { name: 'افتح الملف' }).click();

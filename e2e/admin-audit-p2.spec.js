@@ -109,7 +109,7 @@ test('المشاركون: «+ مشارك» ظاهر والاستيراد وفا�
   await expect(page.getByRole('button', { name: 'استيراد', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'فاعلية التذكير', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'المزيد من إجراءات المشاركين' }).click();
-  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['استيراد', 'فاعلية التذكير']);
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['استيراد', 'فاعلية التذكير', 'بيانات الجهة الناقصة']);
   await page.getByRole('menuitem', { name: 'استيراد' }).click();
   await expect(page.getByRole('dialog', { name: 'استيراد مشاركين' })).toBeVisible();
 

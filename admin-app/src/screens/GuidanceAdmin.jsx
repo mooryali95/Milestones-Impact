@@ -12,6 +12,7 @@ import { aiLoad } from '../ai-hub-data.js';
 import { AiSkeleton, dollars, dollarsOf, guideWord, Kpis, Switch, TabIntro } from '../ai-ui.jsx';
 import '../agent-admin.css';
 import { GuideConversations, TranscriptGrants, transcriptAccess, WeeklyReview } from '../GuideTranscripts.jsx';
+import { lastDaysAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 const usd = dollars;
 
@@ -352,7 +353,7 @@ function UsagePart({ d }) {
     <>
       <table className="la-table" aria-label="الاستعمال">
         <thead><tr><th>المدة</th><th>أسئلة</th><th>مشاركون</th><th>أجاب</th><th>لم يتأكد</th><th>خارج النطاق</th><th>تعذّر</th><th>«أريد التأكد»</th></tr></thead>
-        <tbody>{w.map((x) => <tr key={x.days}><td>آخر {x.days} يومًا</td><td>{x.asked}</td><td>{x.participants}</td><td>{x.answered}</td><td>{x.unsure}</td><td>{x.refused}</td><td>{x.errors}</td><td>{x.confirmed}{x.confirm_rate != null ? ` (${x.confirm_rate}٪)` : ''}</td></tr>)}</tbody>
+        <tbody>{w.map((x) => <tr key={x.days}><td>{lastDaysAr(x.days)}</td><td>{x.asked}</td><td>{x.participants}</td><td>{x.answered}</td><td>{x.unsure}</td><td>{x.refused}</td><td>{x.errors}</td><td>{x.confirmed}{x.confirm_rate != null ? ` (${x.confirm_rate}٪)` : ''}</td></tr>)}</tbody>
       </table>
       <p className="la-muted small">نسبة «أريد التأكد» مؤشر الدقة في التجربة: إن تجاوزت 10٪ يُراجع السبب قبل التوسيع.</p>
       <Breakdown title="الجهة" rows={d.breakdown?.orgs} />

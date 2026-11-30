@@ -19,8 +19,11 @@ import ContactActions from './ContactActions.jsx';
 import { CapstoneReviewForm, openInitiative } from './CapstoneReview.jsx';
 import { ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
 import { journeyBlocks, stageNow } from '../../../supabase/functions/leaders-api/journey-map.js';
-import { DIM_AR, LEVEL_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rubricLevelAr, STAGE_STATUS_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { FINAL_APPROVAL_AR, FINAL_DECISION_AR, FINAL_STATUS_AR, finalApproveConfirm, finalWaitingAr, MILESTONE_STATUS_AR, NOTES_REQUIRED, SUPERVISION_AR } from '../../../supabase/functions/leaders-api/logic.js';
+import { DIM_AR, LEVEL_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { planBasisAr, stageLineAr } from '../../../supabase/functions/leaders-api/stage-state.js';
+import { FINAL_APPROVAL_AR, FINAL_DECISION_AR, FINAL_STATUS_AR, finalApproveConfirm, finalWaitingAr, MILESTONE_STATUS_AR, finalFlowAr, NOTES_REQUIRED, scoreRangeError, SUPERVISION_AR } from '../../../supabase/functions/leaders-api/logic.js';
+import { RUBRIC_NA, RUBRIC_NA_AR, rubricScaleAr, rubricScoresAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { cohortAr, countAr, daysObjAr, lastDaysAr, timesObjAr, yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 const MS_CHIP = { done: 'ok', late: 'bad', due_soon: 'gold', on_time: '', unscheduled: '', not_open: '', awaiting_reviewer: 'gold' };
 const DEC_CHIP = { pass: 'ok', pass_notes: 'ok', extend: 'warn', fail: 'bad' };
@@ -51,11 +54,13 @@ function RubricForm({ m, onSave, onClose }) {
       {blocked && <p className="alert warn small" role="note">{m.approve_block}. الاعتماد الآن استثناء يُسجَّل في التدقيق بمبرره.</p>}
       {Object.entries(MILESTONE_RUBRIC).map(([k, r]) => (
         <label key={k} className="field"><span>{r.title} *</span>
-          <select className="input" required value={v[k] || ''} onChange={(e) => setV({ ...v, [k]: e.target.value })}>
+          <select className="input" required aria-label={`مستوى ${r.title}`} value={v[k] || ''} onChange={(e) => setV({ ...v, [k]: e.target.value })}>
             <option value="">اختر المستوى</option>
             {r.levels.map((t, i) => <option key={i} value={String(i + 1)}>{i + 1}. {RUBRIC_LEVEL_AR[i + 1]}: {t}</option>)}
+            <option value={RUBRIC_NA}>{RUBRIC_NA_AR} (لا يدخل المتوسط)</option>
           </select></label>
       ))}
+      <p className="small muted">{rubricScaleAr()}. «{RUBRIC_NA_AR}» لا يدخل المتوسط.</p>
       {verdict.needs_revision && <p className="alert info small" role="note">المتوسط {verdict.avg} دون مستوى «متقن»: يُحفظ التقييم والمعلم «يحتاج تعديلًا» فلا يُحتسب منجزًا.</p>}
       {(blocked || revoke) && <label className="field"><span>{revoke ? 'سبب إلغاء الاعتماد' : 'مبرر الاعتماد استثناءً'}</span><textarea className="input" rows={2} maxLength={1000} value={why} onChange={(e) => setWhy(e.target.value)} /></label>}
       <label className="field"><span>ملاحظة للسجل</span><textarea className="input" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
@@ -235,6 +240,7 @@ function FinalEval({ pid, f, advisor, reload }) {
   const effective = adj.decision?.value || live.suggested;
   const blockers = live.blockers || [];
   const notesRequired = NOTES_REQUIRED.includes(effective);
+  const rangeBad = live.components.some((c) => scoreRangeError(adj.components?.[c.key]?.value, c.label));
   return (
     <section className="card stack" aria-label="التقييم الختامي">
       <div className="row between">
@@ -247,6 +253,7 @@ function FinalEval({ pid, f, advisor, reload }) {
           {live.near_cut && <span className="chip warn" title={`الدرجة على بعد ${live.near_cut.gap} من حد «${FINAL_DECISION_AR[live.near_cut.key]}» (${live.near_cut.cut}). الفرق داخل هامش الخطأ، فراجع الأدلة قبل القرار`}>قريب من الحد</span>}</span>
       </div>
       <p className="small muted">الدرجة الآلية {live.auto_score != null ? `${live.auto_score}٪` : '—'} من مكوّنات تغطي {live.coverage}٪ من الأوزان{live.missing?.length ? ` (لم يكتمل: ${live.missing.join('، ')})` : ''}{live.score_adjusted && live.score != null ? `، وبعد تعديل الخبير ${live.score}٪` : ''}. القرار المقترح: <b>{live.suggested ? FINAL_DECISION_AR[live.suggested] : live.project_pending ? 'لا يُقترح والوثيقة معلّقة' : 'لا يُقترح قبل اكتمال الأدلة'}</b>{live.project_pending ? `؛ ${live.project_pending.reason}` : ''}.{f.frozen ? ` لقطة الرفع بإصدار المعادلة ${live.config_version}.` : ''}</p>
+      <p className="small muted" role="note">{finalFlowAr()}</p>
       {/* C2: ثلاثة أرقام بأسمائها، وموانع القرار من computeFinal نفسها التي يرفض بها الخادم الرفع */}
       <p className="small">الدرجة الحالية <b>{live.score != null ? `${live.score}٪` : '—'}</b> · الحد الأدنى إن احتُسب الغائب صفرًا <b>{live.floor_score != null ? `${live.floor_score}٪` : '—'}</b> · تغطية الأوزان <b>{live.coverage}٪</b>{live.config?.min_coverage ? <small className="muted"> (حد الأدلة {live.config.min_coverage}٪)</small> : null}</p>
       {blockers.length > 0 && <div className="banner"><div className="grow small"><b>أدلة غير كافية لقرار نهائي.</b> {blockers.join('؛ ')}. لا يُقترح قرار ولا يُرفع التقييم حتى تكتمل.</div></div>}
@@ -257,6 +264,7 @@ function FinalEval({ pid, f, advisor, reload }) {
             <small className="muted">الآلي {c.auto != null ? `${c.auto}٪` : '—'} · {c.reason}{c.adjusted ? ` · عُدّل إلى ${c.value}٪ («${c.adjust_reason}»)` : ''}</small>
             {!locked && <span className="row xf-adj">
               <input className="input" type="number" min="0" max="100" aria-label={`قيمة معدلة لـ${c.label}`} value={a?.value ?? ''} placeholder="بلا تعديل" onChange={(e) => (e.target.value === '' ? clearComp(c.key) : setComp(c.key, 'value', e.target.value))} />
+              {scoreRangeError(a?.value, `«${c.label}»`) && <small className="alert err small" role="alert">{scoreRangeError(a?.value, `«${c.label}»`)}</small>}
               {a?.value !== undefined && <input className="input" aria-label={`تعليل تعديل ${c.label}`} value={a?.reason || ''} placeholder="لماذا؟ (إلزامي)" onChange={(e) => setComp(c.key, 'reason', e.target.value)} />}
             </span>}
           </li>
@@ -277,8 +285,8 @@ function FinalEval({ pid, f, advisor, reload }) {
       {locked && live.notes_to_participant && <p className="small muted">ملاحظات للمشارك: «{live.notes_to_participant}»</p>}
       <div className="row">
         {(status === 'draft' || status === 'returned') && <>
-          <button className="btn ghost sm" disabled={busy} onClick={() => run('xp.final-eval-save', { adjust: adj }, 'حُفظت المسودة')}>حفظ مسودة</button>
-          <button className="btn sm" disabled={busy || blockers.length > 0} title={blockers.length ? `أدلة غير كافية: ${blockers.join('؛ ')}` : ''} onClick={() => run('xp.final-eval-save', { adjust: adj, submit: true }, 'رُفع للاعتماد')}>ارفع للاعتماد</button>
+          <button className="btn ghost sm" disabled={busy || rangeBad} onClick={() => run('xp.final-eval-save', { adjust: adj }, 'حُفظت المسودة')}>حفظ مسودة</button>
+          <button className="btn sm" disabled={busy || rangeBad || blockers.length > 0} title={blockers.length ? `أدلة غير كافية: ${blockers.join('؛ ')}` : ''} onClick={() => run('xp.final-eval-save', { adjust: adj, submit: true }, 'رُفع للاعتماد')}>ارفع للاعتماد</button>
         </>}
         {status === 'pending' && f.vote_block && <small className="muted" role="note">{finalWaitingAr(live.config, f.approval)}. {f.vote_block}.</small>}
         {status === 'pending' && !f.vote_block && <>
@@ -378,7 +386,8 @@ function MentorNudge({ pid }) {
 // والخدمات لمن يريد، فلا تُقرأ مرحلتان متوازيتان كأنهما متتاليتان
 // وسم البند التلقائي غير القابل للتجاوز (auto_note، مثل «اكتمل بعدد أقل» في E-360، تصور المرحلة 1 البند 6) يراه المرشد بجانب مرحلته
 const autoNotes = (s) => (s.items || []).filter((i) => i.auto_note && !i.override_ok).map((i) => `${i.title_ar}: ${i.auto_note}`);
-const stageRow = (s) => <li key={s.key}><span>{s.title_ar}</span><small className="muted">{STAGE_STATUS_AR[s.status]}{s.total ? ` · ${s.done}/${s.total}` : ''}{autoNotes(s).map((t) => ` · ${t}`).join('')}</small></li>;
+// الحالة مشتقة من التقدم (M1) والعدد من بنودها المعدودة (H3): stage-state.js
+const stageRow = (s) => <li key={s.key}><span>{s.title_ar}</span><small className="muted">{stageLineAr(s)}{autoNotes(s).map((t) => ` · ${t}`).join('')}</small></li>;
 function JourneyShape({ shape }) {
   return (
     <>
@@ -428,7 +437,7 @@ export default function ExpertFile({ id, onBack, onChanged }) {
       <section className="card stack">
         <div className="row between">
           <div><p className="eyebrow">ملف المشارك</p><h1>{p.full_name}{p.is_test && <span className="chip"> حساب اختبار</span>}</h1>
-            <p className="muted small">{[p.job_title, p.organization_name, d.cohort?.name ? `دفعة ${d.cohort.name}` : null, d.team_ar, d.cohort?.content_release ? `إصدار المحتوى ${d.cohort.content_release}` : null].filter(Boolean).join(' · ')}</p>
+            <p className="muted small">{[p.job_title, p.organization_name, d.cohort?.name ? cohortAr(d.cohort.name) : null, d.team_ar, d.cohort?.content_release ? `إصدار المحتوى ${d.cohort.content_release}` : null].filter(Boolean).join(' · ')}</p>
 </div>
           <span className="chip gold">{advisor ? 'أنت مستشار دفعته' : 'مسند إليك بطلب خدمة'}</span>
         </div>
@@ -436,7 +445,7 @@ export default function ExpertFile({ id, onBack, onChanged }) {
           <b>المطلوب منك الآن</b>
           {d.needs.length ? <ul>{d.needs.map((n) => <li key={n.key}>{n.gate ? <b>{n.text}</b> : n.text}</li>)}</ul> : <p className="muted small">لا شيء ينتظرك الآن.</p>}
           {/* H2: التأخير دين على المشارك لا إجراء لك، فيظهر مؤشرًا منفصلًا من تعريفه الواحد (delayOf) */}
-          {d.stuck && <p className="small"><span className="chip bad">عالق</span> في «{d.stuck.title}» متأخرًا {d.stuck.days} يومًا</p>}
+          {d.stuck && <p className="small"><span className="chip bad">عالق</span> في «{d.stuck.title}» متأخرًا {daysObjAr(d.stuck.days)}</p>}
         </div>
         {/* وثيقة المبادرة المسلّمة بوابة عند مستشاره (R2، القسم 11): يقرؤها ثم يقبلها بالمعيار أو يعيدها */}
         {advisor && d.capstone?.status === 'submitted' && (
@@ -470,25 +479,26 @@ export default function ExpertFile({ id, onBack, onChanged }) {
           {/* إجابات القياس لمستشار الدفعة وحده (قرار المالك 2026-11-11)، ويُسجَّل كل اطلاع */}
           {advisor && d.can?.answers !== false && d.assessments?.length > 0 && <button type="button" className="link small" onClick={() => setAnswers(true)}>إجابات القياس</button>}
           {p.bio && <p className="small muted">{p.bio}</p>}
-          <p className="small muted">{[p.sector, p.years_experience != null ? `${p.years_experience} سنة خبرة` : null].filter(Boolean).join(' · ')}</p>
+          <p className="small muted">{[p.sector, p.years_experience != null ? yearsExpAr(p.years_experience) : null].filter(Boolean).join(' · ')}</p>
         </section>
 
         <section className="card stack" aria-label="أين هو">
           <h3>أين هو</h3>
           <p className="small">التقدم <b>{d.progress}٪</b>{now.label ? <> · {now.together ? now.label : <>المرحلة الحالية: <b>{now.stage}</b></>}</> : ''}</p>
           <JourneyShape shape={shape} />
+          {planBasisAr(d.program?.version) && <p className="small muted">{planBasisAr(d.program?.version)}</p>}
           {d.milestones?.length > 0 && (
             <>
-              <p className="small muted">المعالم: {d.milestone_summary.done}/{d.milestone_summary.total} منجز{d.milestone_summary.delay ? ` · عالق في «${d.milestone_summary.delay.title}» متأخرًا ${d.milestone_summary.delay.days} يومًا عن موعده` : ''}{d.milestone_summary.not_open ? ` · ${d.milestone_summary.not_open} لم يُفتح بعد` : ''}</p>
+              <p className="small muted">المعالم: <bdi>{d.milestone_summary.done}/{d.milestone_summary.total}</bdi> منجز{d.milestone_summary.delay ? ` · عالق في «${d.milestone_summary.delay.title}» متأخرًا ${daysObjAr(d.milestone_summary.delay.days)} عن موعده` : ''}{d.milestone_summary.not_open ? ` · ${d.milestone_summary.not_open} لم يُفتح بعد` : ''}</p>
               <Notice note={msNote} onClose={() => sayMs(null)} reveal />
               <ol className="ms-list">{d.milestones.map((m) => (
                 <li key={m.id} className={m.status}>
-                  <div className="grow"><b>{m.title_ar}</b>{Object.keys(m.scores || {}).length > 0 && <small className="muted"> · {Object.entries(m.scores).map(([k, v]) => `${MILESTONE_RUBRIC[k]?.title} ${v}/4`).join('، ')}</small>}
+                  <div className="grow"><b>{m.title_ar}</b>{Object.keys(m.scores || {}).length > 0 && <small className="muted"> · {rubricScoresAr(m.scores)}</small>}
                     {!m.done && rubricVerdict(m.scores).needs_revision && <small className="chip warn">يحتاج تعديلًا</small>}
                     {!m.done && m.approve_block && advisor && rub !== m.id && <small className="muted d-block">{m.approve_block}</small>}
                     {advisor && rub === m.id && <RubricForm m={m} onSave={(body) => rateMilestone(m, body)} onClose={() => setRub(null)} />}
                     {advisor && rub === `x:${m.id}` && <RevokeForm onSave={(body) => rateMilestone(m, body)} onClose={() => setRub(null)} />}</div>
-                  <div className="ms-when">{m.due && <small className="muted">{day(m.due)}</small>}<span className={`chip ${MS_CHIP[m.status]}`}>{MILESTONE_STATUS_AR[m.status]}{m.status === 'late' ? ` ${m.late_days} يومًا` : ''}</span>{m.planned_due && m.due !== m.planned_due && <small className="muted" title="الموعد الفعلي يُزاح بتأخر البوابة السابقة">المخطط {day(m.planned_due)}</small>}
+                  <div className="ms-when">{m.due && <small className="muted">{day(m.due)}</small>}<span className={`chip ${MS_CHIP[m.status]}`}>{MILESTONE_STATUS_AR[m.status]}{m.status === 'late' ? ` ${daysObjAr(m.late_days)}` : ''}</span>{m.planned_due && m.due !== m.planned_due && <small className="muted" title="الموعد الفعلي يُزاح بتأخر البوابة السابقة">المخطط {day(m.planned_due)}</small>}
                     {advisor && rub !== m.id && <button className="link small" title={!m.done && m.approve_block ? `${m.approve_block}: يلزم مبرر استثناء` : undefined} onClick={() => setRub(m.id)}>{m.done ? (Object.keys(m.scores || {}).length ? 'عدّل التقييم' : 'قيّم بالمعيار') : m.approve_block ? 'اعتمد استثناءً' : 'اعتمد الإنجاز'}</button>}
                     {advisor && m.done && m.done_at && rub !== `x:${m.id}` && <button className="link small" onClick={() => setRub(`x:${m.id}`)}>ألغِ الاعتماد</button>}</div>
                 </li>
@@ -523,7 +533,7 @@ export default function ExpertFile({ id, onBack, onChanged }) {
       {d.guidance && d.guidance.asked > 0 && (
         <section className="card stack" aria-label="التوجيه والإرشاد">
           <h3>التوجيه والإرشاد</h3>
-          <p className="small">في آخر {d.guidance.days} يومًا: سأل المساعد الذكي {d.guidance.asked} {d.guidance.asked === 1 ? 'مرة' : 'مرات'}، ولم يتأكد المساعد في {d.guidance.unsure}، وطلب التأكد من خبير {d.guidance.confirmed} {d.guidance.confirmed === 1 ? 'مرة' : 'مرات'}.</p>
+          <p className="small">في {lastDaysAr(d.guidance.days)}: سأل المساعد الذكي {timesObjAr(d.guidance.asked)}{d.guidance.unsure > 0 ? `، ولم يتأكد المساعد في ${countAr(d.guidance.unsure, 'إجابة واحدة', 'إجابتين', 'إجابات', 'إجابة')}` : ''}{d.guidance.confirmed > 0 ? `، وطلب التأكد من خبير ${timesObjAr(d.guidance.confirmed)}` : '، ولم يطلب التأكد من خبير'}.</p>
           {d.guidance.confirmed > 0 && <p className="small">طلب التأكد إشارة إلى أنه يحتاج متابعتك. ما يرسله إليك من أسئلته يصلك في طلب استشارة.</p>}
           <p className="muted small">المحادثة نفسها خاصة به ولا تظهر لك.</p>
         </section>
