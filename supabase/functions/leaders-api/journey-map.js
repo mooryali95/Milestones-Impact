@@ -7,7 +7,7 @@
 // صلاحية «النشاط» (activity). لا درجات ولا مستويات هنا أبدًا.
 import { addDays, daysBetween, MILESTONE_GRACE_DAYS } from './milestones.js';
 import { renderJourneyText } from './journey.js';
-import { cohortPlan, planService, planTrack, stageWindows, todayStage, todayStages, withGroups } from './stage-windows.js';
+import { cohortPlan, personalCohort, planService, planTrack, stageWindows, todayStage, todayStages, withGroups } from './stage-windows.js';
 import { inProgram, orgCohorts } from './logic.js';
 import { ownerOf } from './journey-timeline.js';
 import { stageRules } from './journey.js';
@@ -201,8 +201,19 @@ export function journeyMap({ stages, people: all, cohort = null, program = null,
   const people = all.filter((p) => inProgram(p.status));
   const keys = stages.map((s) => s.key);
   // خطة الدفعة (cohortPlan): النوافذ والمدة الفعلية لكل مرحلة (مدة الدفعة الخاصة أو مدة النسخة)، فلا تُقرأ duration_days خامًا
-  const plan = cohortPlan(stages, cohort || {});
-  const windows = plan.windows;
+  const cohortPlanned = cohortPlan(stages, cohort || {});
+  // خطة كل مشارك من يوم انضمامه إن انضم بعد بداية الدفعة (personalCohort)، فتأخره من موعده هو. تُحسب مرة لكل يوم انضمام.
+  // صفوف الخريطة (out) ونوافذها بعد الحلقة على خطة الدفعة نفسها
+  const plans = new Map();
+  const planOf = (p) => {
+    const c = personalCohort(cohort || {}, p.joined_at || p.created_at || null);
+    const k = c?.starts_on || '';
+    if (c === cohort || !k) return cohortPlanned;
+    if (!plans.has(k)) plans.set(k, cohortPlan(stages, c));
+    return plans.get(k);
+  };
+  let plan = cohortPlanned;
+  let windows = plan.windows;
   const daysOf = (s) => plan.byKey[s.key]?.days ?? (Number(s.duration_days) || 0);
   const t = isoDay(today);
   const acc = Object.fromEntries(stages.map((s) => [s.key, { here: 0, done: 0, late: 0, used: 0, of: 0, rows: [], reasons: new Map() }]));
@@ -223,6 +234,8 @@ export function journeyMap({ stages, people: all, cohort = null, program = null,
     return w && !cohort?.is_default && (daysOf(s) > 0 || plan.byKey[s.key]?.source === 'pinned') ? `${addDays(w.to, STAGE_GRACE_DAYS + 1)}T00:00:00.000Z` : null;
   };
   for (const p of people) {
+    plan = planOf(p);
+    windows = plan.windows;
     const mem = roster ? { id: p.id, name: p.name, status: p.status, state: 'ontime', stage_keys: [], track_keys: [], late_keys: [], stage: null, tracks: [], days: null, late: false,
       needs: null, turn: 'none', why: null, turns: [], stuck: [], progress: p.progress ?? null, services: [] } : null;
     const j = (p.journey || []).filter((s) => keys.includes(s.key));
@@ -314,6 +327,8 @@ export function journeyMap({ stages, people: all, cohort = null, program = null,
       ms.set(m.id, x);
     }
   }
+  plan = cohortPlanned;
+  windows = plan.windows;
   const out = stages.map((s) => {
     const a = acc[s.key];
     const row = { key: s.key, title: s.title_ar, phase: s.phase || 'qualification', duration_days: daysOf(s),

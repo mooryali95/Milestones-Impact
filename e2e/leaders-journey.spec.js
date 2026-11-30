@@ -135,7 +135,11 @@ test('رحلة المشارك: التسجيل والملف والقياس حتى
 
   // قبل الاعتماد: النتيجة مبدئية والكتاب مقفل
   await expect(page.getByRole('heading', { name: /نتيجتك قيد المراجعة/ })).toBeVisible();
-  await expect(page.getByText('نتيجتك المبدئية جاهزة، ويراجعها المستشار الآن')).toBeVisible();
+  await expect(page.getByText('نتيجتك المبدئية جاهزة في «نتيجتك»، ويراجعها المستشار الآن')).toBeVisible();
+  // الزر يصل إلى النتيجة، وهي مفتوحة قبل الاعتماد على كل شاشة (تقييم سفراء C1)
+  await page.getByRole('button', { name: 'اعرض نتيجتك المبدئية' }).click();
+  await expect(page.locator('[data-fold="track"]')).toHaveAttribute('open', '');
+  await expect(page.locator('[data-fold="track"]')).toBeInViewport();
   await expect(page.getByRole('button', { name: 'افتح كتابي' })).toHaveCount(0);
 
   const sent = (a) => srv.calls.filter((c) => c.action === a);

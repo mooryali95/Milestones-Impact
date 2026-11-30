@@ -537,8 +537,9 @@ export function NextSession({ session, onHall, onCheckedIn }) {
   );
 }
 
+// المرحلة الاختيارية أو «عند الحاجة» لا تكون «خطوتك التالية» (تقييم سفراء H2): لا يُدعى المشارك إلى ما لا يُحسب عليه ولا يملك بدءه
 function nextStep(journey) {
-  for (const st of journey.filter((s) => s.status === 'active')) {
+  for (const st of journey.filter((s) => s.status === 'active' && (s.stage_mode || 'required') === 'required')) {
     const it = st.items.find((i) => i.status === 'returned')
       || st.items.find((i) => i.status === 'pending' && !i.auto && i.kind !== 'meeting' && i.activity?.type !== 'workshop');
     if (it) return { stage: st, item: it };
@@ -727,8 +728,9 @@ const msDay = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('ar', { day: 
 const NARROW = '(max-width: 1119px)';
 const isNarrow = () => typeof window !== 'undefined' && !!window.matchMedia?.(NARROW).matches;
 // id وstore: اختيار المشارك (فتح أو طي) يُتذكر على جهازه (journey-folds.js). على الحاسب القسم مفتوح بلا سطر طي، فلا يُقرأ المحفوظ
-function Fold({ title, meta, children, id = null, store = null }) {
-  const [open, setOpen] = useState(() => (isNarrow() ? (id && store?.get(`fold:${id}`)) ?? false : true));
+function Fold({ title, meta, children, id = null, store = null, force = false }) {
+  // force: مفتوح أول مرة على كل شاشة (نتيجة القياس وهي بانتظار المستشار، تقييم سفراء C1)، ويبقى للمشارك أن يطويه
+  const [open, setOpen] = useState(() => (force || !isNarrow() ? true : (id && store?.get(`fold:${id}`)) ?? false));
   const onToggle = (e) => {
     const o = e.currentTarget.open;
     if (o === open) return;
@@ -1137,9 +1139,11 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           <div className="grow">
             <b>ماذا يحدث الآن؟</b>
             <p className="small">
-              نتيجتك المبدئية جاهزة، ويراجعها المستشار الآن. {reviewWait ? `تستغرق المراجعة عادةً ${reviewWait}. ` : ''}بعد اعتماد مسارك يُفتح برنامج التأهيل وكتابك، ويصلك بريد بذلك.
+              نتيجتك المبدئية جاهزة في «نتيجتك»، ويراجعها المستشار الآن ليعتمد مسارك. {reviewWait ? `تستغرق المراجعة عادةً ${reviewWait}. ` : ''}بعد اعتماد مسارك يُفتح برنامج التأهيل وكتابك، ويصلك بريد بذلك.
               {' '}للاستفسار: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
             </p>
+            {/* النتيجة في العمود الجانبي، وعلى الهاتف تحت الرحلة: زر يصل إليها فلا يبحث عنها بعد الإرسال (C1) */}
+            <div className="row"><button className="btn sm" onClick={() => document.querySelector('[data-fold="track"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>اعرض نتيجتك المبدئية</button></div>
           </div>
         </div>
       )}
@@ -1220,7 +1224,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           {/* «مبادرتك الآن»: سطر من خط الوثيقة، وتنبيه إن تأخرت المبادرة عن التعلم */}
           {approved && !me.focus && <InitiativeNow progress={me.progress} onOpen={onCapstone} />}
           {profile && (
-            <Fold id="track" store={store} title={profile.track?.title ? 'مسارك' : 'نتيجتك'} meta={profile.track?.title || 'حصيلة قياسك في الأطر الثلاثة'}>
+            <Fold id="track" store={store} force={!approved} title={profile.track?.title ? 'مسارك' : 'نتيجتك'} meta={profile.track?.title || 'حصيلة قياسك في الأطر الثلاثة'}>
               <div className="section-title fold-h">
                 <h2>{profile.track?.title ? 'مسارك' : 'نتيجتك'}</h2>
                 <span className="small muted">حصيلة قياسك في الأطر الثلاثة</span>
