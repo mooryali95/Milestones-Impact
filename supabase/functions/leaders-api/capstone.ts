@@ -419,14 +419,16 @@ export async function coreUpdateDecide(a: { email: string | null; id?: string | 
     const { data: t } = key ? await db.from('tracks').select('priority_dimension').eq('key', key).maybeSingle() : { data: null };
     const priority = await participantPriority(p.id, levels, (t as any)?.priority_dimension || null);
     graded = { scores: rubric.scores, notes: rubric.notes, score: rubricScore(rubric.scores, rubricPriority(levels, priority)) };
-    must(await db.from('capstones').update(graded).eq('participant_id', p.id));
   }
   // اللقطة الجديدة كما يُجمَّد الاعتماد (approve): بمعيار المستشار، والمحتوى النظيف وبصمته مجمدان. الشهادة لا تُمس
-  const snapshot: any = await docFor(p, 'admin');
+  // الدرجة الجديدة لا تُكتب قبل القبول المشروط: تُحقن في البناء لتدخل اللقطة، وتُكتب معها في التحديث نفسه
+  const built = await build(p);
+  if (regrade && built.capstone) built.capstone = { ...built.capstone, ...graded };
+  const snapshot: any = await docOf(p, 'admin', built);
   const prevVersion = Number((c as any).snapshot?.meta?.version) || 1;
   snapshot.meta = { ...(snapshot.meta || {}), version: prevVersion + 1 };
   snapshot.issued = freezeIssued(snapshot);
-  const done = must(await db.from('capstones').update({ snapshot, pending_update: null, updated_at: now }).eq('participant_id', p.id).not('pending_update', 'is', null).select('participant_id'));
+  const done = must(await db.from('capstones').update({ ...graded, snapshot, pending_update: null, updated_at: now }).eq('participant_id', p.id).not('pending_update', 'is', null).select('participant_id'));
   if (!(done as any[])?.length) throw new Fail(CORE_UPDATE_AR.none, 409, 'none');
   await resolveNotes(capstoneNoteRef(p.id));
   await recordVersion(p.id, 'update', versionSnapshot(snapshot), a.email, issuedFingerprint(snapshot), pending.reason || null);
