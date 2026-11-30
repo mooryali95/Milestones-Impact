@@ -36,7 +36,7 @@ import { forgetActor } from './idempotency.ts';
 import { lockedChanges, removeLocked, REPO_EDIT_AR } from './content-lock.js';
 import { reviewAnswers } from './answer-review.js';
 import { saveEffort } from './effort.ts';
-import { inboxOf } from './inbox.js';
+import { inboxOf, unofferedBefore } from './inbox.js';
 import { daysLeft, leftAr } from './erasure.js';
 import { phoneNeedle } from './search-text.js';
 import { lastActive } from './last-active.js';
@@ -772,7 +772,7 @@ export async function reviews(b: Body = {}) {
 export async function inbox(_b: Body = {}) {
   const P = 'participants!inner(full_name, is_demo)';
   // حد القراءة لكل نوع: النوع الذي يبلغه عدده «على الأقل» (capped)
-  const LIMIT = { approval: 200, requirement: 200, model: 200, model_gate: 200, capstone: 200, expert_application: 100, expert_unmatched: 100, sponsor: 100, erasure: 100, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100 };
+  const LIMIT = { approval: 200, requirement: 200, model: 200, model_gate: 200, capstone: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, erasure: 100, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100 };
   const q = {
     approval: listed(db.from('participants').select('id, full_name, organization_name, updated_at').eq('status', 'pending_approval')).order('updated_at', { ascending: true }).limit(LIMIT.approval),
     requirement: listed(db.from('participant_requirements').select(`participant_id, requirement_id, completed_at, ${P}, stage_requirements(title_ar, program_id)`).eq('status', 'submitted'), 'participants').limit(LIMIT.requirement),
@@ -781,6 +781,8 @@ export async function inbox(_b: Body = {}) {
     // journey-guard: صندوق الإدارة يعدّ طلبات الانضمام بانتظار المراجعة، لا ترشيح فيه
     expert_application: db.from('experts').select('id, full_name, title, created_at').eq('status', 'applied').limit(LIMIT.expert_application),
     expert_unmatched: db.from('expert_requests').select(`id, participant_id, role, created_at, ${P}`).eq('status', 'unmatched').limit(LIMIT.expert_unmatched),
+    // مفتوح بلا عرض منذ ما يتجاوز مرور الساعة (unofferedBefore): تعذّر عرضه آليًا فيحتاج يدًا
+    expert_unoffered: db.from('expert_requests').select(`id, participant_id, role, updated_at, ${P}`).eq('status', 'open').lt('updated_at', unofferedBefore()).limit(LIMIT.expert_unoffered),
     sponsor: db.from('sponsor_requests').select(`id, participant_id, kind, created_at, ${P}`).eq('status', 'pending').limit(LIMIT.sponsor),
     erasure: db.from('erasure_requests').select(`id, participant_id, created_at, ${P}`).eq('status', 'pending').limit(LIMIT.erasure),
     // group-once-exempt: بنود «تنتظر التأكيد» لكل مشارك لا جمع لخبير. بـ* ليُقرأ group_id حين يوجد، فصف الجلسة الجماعية يُحذف منها (بندها واحد في coaching_group_confirm)
@@ -812,6 +814,7 @@ export async function inbox(_b: Body = {}) {
     capstone: rows.capstone.map((r) => ({ id: r.participant_id, title: name(r), sub: 'وثيقة المبادرة', at: r.submitted_at })),
     expert_application: rows.expert_application.map((r) => ({ id: r.id, title: r.full_name, sub: r.title || '', at: r.created_at })),
     expert_unmatched: rows.expert_unmatched.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: expertRoleAr(r.role), at: r.created_at })),
+    expert_unoffered: rows.expert_unoffered.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: expertRoleAr(r.role), at: r.updated_at })),
     sponsor: rows.sponsor.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: r.kind === 'contract' ? 'خارج مدة العقد' : 'المقاعد ممتلئة', at: r.created_at })),
     // سطر المهلة بأيامها المتبقية بتقويم الرياض (erasure.js)، لا «مهلته 30 يومًا» الثابتة
     erasure: rows.erasure.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: leftAr(daysLeft(r.created_at)), at: r.created_at })),

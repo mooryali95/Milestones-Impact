@@ -2991,6 +2991,32 @@ export function consultOrphanReason(triedCount, cause) {
   if (!triedCount) return 'no_team';
   return cause === 'offer_expired' ? 'offer_expired' : 'team_exhausted';
 }
+// الطلب «المفتوح» حالة عابرة بين حفظه وعرضه على خبير (ثوانٍ). إن بقي عليها فقد انقطع العرض بعد الحفظ (تعذّر قراءة أو
+// كتابة أو تسجيل)، وكان يبقى كذلك بلا عرض: لا يمر عليه المرور الدوري (كان يقرأ المعروض المنتهي وحده)، ولا يراه الصندوق،
+// ويُرفض طلب المشارك من جديد بـ«لديك طلب قائم» (المرحلة ج1، 2026-11-30). مهلتان من مصدر واحد:
+// OPEN_REOFFER_MINUTES: بعدها يُكمل المرور الدوري (وطلب المشارك من جديد) العرض المنقطع. دقائق لا ثوانٍ كي لا يُعرض طلب ما زال طلبه الأول يعمل
+// OPEN_UNOFFERED_HOURS: بعدها مر عليه المرور الدوري ولم يفلح، فيظهر للإدارة في «ينتظرني» وفي عرض «يحتاج تدخلًا» (ExpertMatch.jsx)
+export const OPEN_REOFFER_MINUTES = 10;
+export const OPEN_UNOFFERED_HOURS = 2;
+/** هل الطلب مفتوح بلا عرض منذ ما يكفي ليُكمَل عرضه؟ العمر من آخر تغيير له (updated_at)، وما لا تاريخ له يُعدّ قديمًا */
+export function openStuck(req, now = Date.now(), minutes = OPEN_REOFFER_MINUTES) {
+  if (req?.status !== 'open') return false;
+  const at = Date.parse(req.updated_at || req.created_at || '');
+  return !Number.isFinite(at) || now - at >= minutes * 6e4;
+}
+// من قُصد بالعرض المنقطع: آخر أثر في سجل الطلب إن كان اختيارًا بعينه (اختيار المشارك، أو إسناد الإدارة، أو تغيير الخبير)
+// ولم يتبعه عرض. ما تبعه عرض أو «لا خبير مطابق» أو دورة جديدة نُفّذ أو انتهى، فيعود الطلب إلى الترتيب العام.
+// manual: تغيير الخبير قد يختار من خارج الترشيح (reassignBy)، فيُحترم كما اختير. ومن في tried عُرض عليه وانتهى
+export const OFFER_INTENT_ACTIONS = ['expert-request.chosen', 'expert-request.create', 'expert-request.reassign'];
+export const OFFER_TRAIL_ACTIONS = [...OFFER_INTENT_ACTIONS, 'expert-request.offered', 'expert-request.unmatched', 'expert-request.retry', 'expert-request.declined', 'expert-request.expired'];
+/** @param {{ action: string, after?: any, created_at?: string }[]} logs سجل الطلب بترتيب وقوعه @param {string[]} [tried] */
+export function intendedExpert(logs, tried = []) {
+  const trail = (logs || []).filter((x) => OFFER_TRAIL_ACTIONS.includes(x.action));
+  const last = trail.map((x, i) => [x, i]).sort((a, b) => String(a[0].created_at || '').localeCompare(String(b[0].created_at || '')) || a[1] - b[1]).at(-1)?.[0];
+  const id = last && OFFER_INTENT_ACTIONS.includes(last.action) ? last.after?.expert_id : null;
+  if (!id || (tried || []).includes(id)) return null;
+  return { id, manual: last.action === 'expert-request.reassign' };
+}
 // حالة طلب الاستشارة وتلميحه كما يراهما المشارك (PARTICIPANT_REQUEST_*): محايدان، والانتقال داخل الفريق يُذكر بلا اسم
 export function participantRequestStatus(status) {
   return PARTICIPANT_REQUEST_STATUS[status] || status;

@@ -3,6 +3,7 @@ import { applyFilters, presetCounts } from './filters.js';
 import { ATTENTION, attentionRank, attentionReason, byAttention, needsAttention, REQ_PRESETS, requestView } from './screens/ExpertMatch.jsx';
 import { CAP_PRESETS, capEmpty } from './screens/Capstones.jsx';
 import { gridAfterBoardLink } from './screens/Experts.jsx';
+import { OPEN_UNOFFERED_HOURS } from '../../supabase/functions/leaders-api/logic.js';
 
 const NOW = Date.parse('2026-11-15T12:00:00Z');
 const H = 36e5;
@@ -28,7 +29,11 @@ describe('طلبات الإسناد: «يحتاج تدخلًا»', () => {
     expect(needsAttention(reqs[3], NOW)).toBe(true);
   });
 
-  it('المعروض يحتاج تدخلًا حين تقترب مهلته، والمقبول حين يطول، والمفتوح حين لم يُعرض بعد يوم', () => {
+  it('المعروض يحتاج تدخلًا حين تقترب مهلته، والمقبول حين يطول، والمفتوح حين لم يُعرض بعد مهلته', () => {
+    // الحد نفسه الذي يُظهره في «ينتظرني» (expert_unoffered)، فلا يقود البند إلى عرض لا يظهر فيه طلبه
+    expect(ATTENTION.openHours).toBe(OPEN_UNOFFERED_HOURS);
+    expect(attentionRank({ status: 'open', created_at: at(-OPEN_UNOFFERED_HOURS) }, NOW)).toBe(2);
+    expect(attentionRank({ status: 'open', created_at: at(-OPEN_UNOFFERED_HOURS + 0.1) }, NOW)).toBeNull();
     const ids = reqs.filter((x) => needsAttention(x, NOW)).map((x) => x.id);
     expect(ids.sort()).toEqual(['acc-old', 'open-stuck', 'soon', 'un-new', 'un-old']);
     expect(attentionRank({ status: 'offered', expires_at: at(ATTENTION.offerHours) }, NOW)).toBe(1);
