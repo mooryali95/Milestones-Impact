@@ -297,7 +297,7 @@ function Coaching({ item, open, onRefresh, setToast }) {
           {a.instant && <button className="btn sm gold" disabled={busy} onClick={instant}><span className="live-dot" aria-hidden="true" />الموجّه متاح الآن، اتصل فورًا</button>}
         </div>
       )}
-      {open && a.can_book && !a.book_url && !a.instant && <p className="h">يحدد الموجّه موعد الجلسة ويصلك رابطها.</p>}
+      {open && a.can_book && !a.book_url && !a.instant && <p className="h">يحدد فريق البرنامج موعد جلستك ويصلك رابطها.</p>}
       {/* حد الجلسات (T2): عند بلوغه يُخفى زر الحجز ويُقال لماذا */}
       {a.max != null && (
         <p className="h" data-testid="sessions-max">{a.at_max ? `${sessionsBookedAr(a.max, a.max)}، فلا حجز جديد.` : `${sessionsBookedAr(a.used, a.max, { avail: true })}.`}</p>

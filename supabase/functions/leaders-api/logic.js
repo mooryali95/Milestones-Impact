@@ -14,6 +14,7 @@ import { planOffKeys, planRules, planSchedule, planStages, planWithRules } from 
 import { cleanStageModes } from './groups.js';
 import { uploadedFile } from './upload-file.js';
 import { countsItem, countedDef, countedProgress, countedSessions, eachWorkshop, itemOptional, optionalSession } from './optional.js';
+import { cleanExamplesByType } from './initiative-type.js';
 
 export const DIMENSIONS = ['milestone', 'impact', 'leadership'];
 export const LEVELS = ['beginner', 'intermediate', 'advanced'];
@@ -931,7 +932,8 @@ export function fieldsFor(fields, level, scope = null, primary = false, answers 
   const out = [];
   for (const f of fields || []) {
     if (!scopeOk(f.scopes, scope) || (f.track && !primary)) continue;
-    const byLevel = !f.min_level || RANK[level] >= RANK[f.min_level];
+    // only_beginner: للتأسيسي وحده (نوع المبادرة، م6)، ومن كتب فيه ثم تغيّر مستواه يبقى ظاهرًا له غير مطلوب («لا فقد»)
+    const byLevel = (!f.min_level || RANK[level] >= RANK[f.min_level]) && (!f.only_beginner || level === 'beginner');
     if (!byLevel && !(a && hasAnswer(a[f.key]))) continue;
     let g = f.min_rows_beginner && level === 'beginner' ? { ...f, min_rows: f.min_rows_beginner } : f;
     if (level === 'beginner' && f.type === 'table') g = beginnerColumns(g, a ? a[f.key] : null);
@@ -2773,6 +2775,7 @@ export * from './final.js';
 export * from './katon.js';
 export * from './hall.js';
 export * from './peer.js';
+export * from './initiative-type.js';
 import { resolveStages, stageRules } from './journey.js';
 
 // ════════════════════════════════════════════════════════════════
@@ -3366,6 +3369,10 @@ export function cleanModelFieldsOf(input, fail = (m) => { throw new Error(m); })
     if (LEVELS.includes(f?.required_from) && f.required_from !== 'beginner') out.required_from = f.required_from;
     // عنوان الحقل وتلميحه للتأسيسي (fieldsFor): يُحفظان كما كُتبا
     for (const k of ['label_beginner', 'hint_beginner']) { const t = String(f?.[k] || '').trim().slice(0, k === 'label_beginner' ? 200 : 300); if (t) out[k] = t; }
+    // مثال لكل نوع مبادرة (examples_by_type، م6): يُحفظ ما كُتب لنوع معروف وحده، والحقل للتأسيسي وحده (only_beginner)
+    const ex = cleanExamplesByType(f?.examples_by_type);
+    if (Object.keys(ex).length) out.examples_by_type = ex;
+    if (f?.only_beginner === true) out.only_beginner = true;
     const group = String(f?.group || '').trim().slice(0, 60);
     if (group) out.group = group;
     // مطلوب لمن اعتُمد مساره بعد هذا الوقت (fieldsFor since): يبقى كما كتبه الترحيل

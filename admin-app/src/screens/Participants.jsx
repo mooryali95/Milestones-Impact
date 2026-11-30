@@ -528,6 +528,14 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
     if (!(await confirm('يُلغى القياس الحالي ويعيده المشارك من البداية، وتظهر له بطاقة في الموقع ويصله بريد يطلب الإعادة. المستوى المعتمد يبقى حتى تعتمد غيره. متابعة؟', { danger: true }))) return;
     act('admin.reset-assessment', { participant_id: p.id }, 'طُلبت الإعادة وأُبلغ المشارك');
   };
+  // تصفير المبادرة المؤرشف (قرار المالك 2026-11-30): للمدير العام، بكتابة اسم المشارك. نسخة كاملة تُحفظ قبل الحذف،
+  // والنقاط وبقية الرحلة لا تُمس، ويبدأ المشارك مبادرته من البطاقة على التصميم الحالي
+  const resetInitiative = async () => {
+    const name = await prompt(`تصفير مبادرة ${p.full_name}: تُحفظ نسخة كاملة منها في الأرشيف، ثم تُفرَّغ البطاقة وفصول الوثيقة وروابط المشاركة، ويبدأها من جديد. نقاطه وبقية رحلته لا تتغير.\nاكتب اسمه كما هو للتأكيد:`);
+    if (name === null) return;
+    if (String(name).trim() !== String(p.full_name || '').trim()) return toast('الاسم لا يطابق، فلم يُصفَّر شيء');
+    act('admin.capstone-reset', { participant_id: p.id, confirm_name: name }, 'صُفّرت المبادرة وحُفظ أرشيفها');
+  };
   // مراجعة بند: الإرجاع بملاحظة للمشارك، والتجاوز اليدوي لبند يحسمه دليله بسبب يأتي مكتوبًا (PersonJourney.jsx)
   const review = async (req, st, given = null, override = false) => {
     let note = given;
@@ -595,6 +603,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const menu = canWrite && <MoreMenu items={[
     { label: 'تعديل البيانات', run: () => setEditing(true) },
     { label: 'إعادة القياس', run: reset },
+    ...(isSuperAdmin() ? [{ label: 'تصفير المبادرة (مع أرشفتها)', run: resetInitiative }] : []),
     // ما يصل المستشار أو الخبير المسند عن هذا المشارك بمفاتيح الرؤية النافذة (visibility.js)
     { label: 'عاين بعين الخبير', run: () => setPreviewAs(true) },
     // حساب اختبار داخلي: خارج الإحصاءات وحدها، ويبقى حسابًا عاديًا (قرار المالك 2026-11-11)

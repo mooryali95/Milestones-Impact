@@ -1,0 +1,52 @@
+// تصفير المبادرة المؤرشف (قرار المالك 2026-11-30، الخيار ب): الأرشيف قبل الحذف، وتأكيد الاسم، ونماذج المكتبة والنقاط لا تُمس.
+// بقاعدة في الذاكرة (_fake_db.ts)
+import './_test_env.ts';
+import { assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
+import { installFake } from './_fake_db.ts';
+const A = await import('./admin.ts');
+
+type Row = Record<string, any>;
+const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const P = U(950001), CH = U(950010), RAID = U(950011), AGREE = U(950012);
+const admin = { email: 'owner@example.sa', role: 'super_admin' } as any;
+
+function world() {
+  const t: Record<string, Row[]> = {
+    participants: [{ id: P, full_name: 'يحيى الأحمد' }],
+    learning_models: [{ id: CH, key: 'initiative-charter', capstone_sort: null }, { id: RAID, key: 'raid', capstone_sort: 60 }, { id: AGREE, key: 'learning-agreement', capstone_sort: null }],
+    model_submissions: [{ participant_id: P, model_id: CH, answers: { title: 'مكتب المشاريع' } }, { participant_id: P, model_id: RAID, answers: {} }, { participant_id: P, model_id: AGREE, answers: { project: 'س' } }],
+    capstones: [{ participant_id: P, status: 'returned', revisions: 1 }],
+    capstone_shares: [{ id: U(1), participant_id: P }], capstone_share_notes: [{ share_id: U(1), participant_id: P }],
+    capstone_updates: [{ participant_id: P }], capstone_versions: [{ participant_id: P, version: 1 }],
+    points_ledger: [{ participant_id: P, points: 40 }], capstone_resets: [], audit_log: [],
+  };
+  installFake(t);
+  return t;
+}
+
+Deno.test('تصفير المبادرة: الأرشيف كامل أولًا، ثم تُحذف أجزاء المبادرة وحدها', async () => {
+  const t = world();
+  const r: any = await A.resetInitiative(admin, { participant_id: P, confirm_name: ' يحيى الأحمد ' });
+  assertEquals(r.counts, { capstone: 1, submissions: 2, capstone_share_notes: 1, capstone_shares: 1, capstone_updates: 1, capstone_versions: 1 });
+  assertEquals(t.capstone_resets.length, 1);
+  assertEquals(t.capstone_resets[0].archived.submissions.map((x: Row) => x.model_id).sort(), [CH, RAID].sort());
+  assertEquals(t.capstone_resets[0].archived.capstone.status, 'returned');
+  assertEquals(t.capstones.length + t.capstone_shares.length + t.capstone_share_notes.length + t.capstone_updates.length + t.capstone_versions.length, 0);
+  // اتفاق التعلم (نموذج مكتبة لا فصل) والنقاط باقية
+  assertEquals(t.model_submissions.map((x) => x.model_id), [AGREE]);
+  assertEquals(t.points_ledger.length, 1);
+  assertEquals(t.audit_log.map((x) => x.action), ['capstone.reset']);
+});
+
+Deno.test('اسم لا يطابق: لا أرشيف ولا حذف', async () => {
+  const t = world();
+  await assertRejects(() => A.resetInitiative(admin, { participant_id: P, confirm_name: 'يحيى' }));
+  assertEquals([t.capstone_resets.length, t.capstones.length, t.model_submissions.length], [0, 1, 3]);
+});
+
+Deno.test('مبادرة فارغة: لا أرشيف ولا سطر سجل', async () => {
+  const t = world();
+  for (const k of ['model_submissions', 'capstones', 'capstone_shares', 'capstone_share_notes', 'capstone_updates', 'capstone_versions']) t[k].length = 0;
+  const r: any = await A.resetInitiative(admin, { participant_id: P, confirm_name: 'يحيى الأحمد' });
+  assertEquals([r.empty, t.capstone_resets.length, t.audit_log.length], [true, 0, 0]);
+});

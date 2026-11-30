@@ -121,3 +121,15 @@ describe('مصدر واحد لحالات الخبير المعتمد ولاسم 
     expect(v.team).toEqual([{ full_name: 'ب', title: null, roles: ['coach'], groups: [] }]);
   });
 });
+
+import { readFileSync as readTeam } from 'node:fs';
+describe('تعيين المراجع يُبلغه بما ينتظره من كل طريق (طلب المالك 2026-11-30)', () => {
+  const src = readTeam('supabase/functions/leaders-api/team.ts', 'utf8');
+  it('التعيين من «الفريق والمجموعات» (مستشار الدفعة أو خبير المجموعة) يعيد إشعار الوثائق اليتيمة', () => {
+    expect(src).toMatch(/if \(scope === 'advisor' \|\| scope === 'group'\) await renotifyAfterAssign\(c\.id\);/);
+  });
+  it('تعيين محكّم الجهة يعيده لكل دفعة تغيّر محكّمها', () => {
+    expect(src).toMatch(/for \(const id of changed\) await renotifyAfterAssign\(id\);/);
+    expect(src).toMatch(/renotifyOrphans\(\{ cohortId \}\)/);
+  });
+});

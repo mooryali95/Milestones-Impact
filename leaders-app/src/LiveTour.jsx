@@ -71,7 +71,9 @@ function useSpotlight(anchor, active) {
     setRect(null);
     if (!active || !anchor) return undefined;
     let el = null, tries = 0, stopped = false, timer = 0;
-    const find = () => document.querySelector(`[data-tour="${anchor}"]`);
+    // قسم مقفل مطوي تحت «قريبًا»: تضيء الجولة العنصر الجامع بدل خطوة بلا إضاءة
+    const find = () => document.querySelector(`[data-tour="${anchor}"]`)
+      || (anchor.startsWith('nav-') ? document.querySelector(`[data-tour-holds~="${anchor.slice(4)}"]`) : null);
     const measure = () => {
       if (stopped || !el || !el.isConnected) { el = null; return; }
       const r = el.getBoundingClientRect();
