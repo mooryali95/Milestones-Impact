@@ -47,7 +47,7 @@ export default function UnifiedExport({ targets, start, canWrite = false, onClos
   const options = docOptionsFor({ content, annexes, format, who });
   const go = async () => {
     if (format === 'excel') {
-      const r = scope === 'initiative' ? { success: true, rows } : await L('admin.cohort-export', scope === 'cohort' ? { cohort_id: t.id, include: 'all', format: 'excel' } : { scope: 'organization', organization_id: t.id, include: 'all', format: 'excel' });
+      const r = await L('admin.cohort-export', scope === 'cohort' ? { cohort_id: t.id, include: 'all', format: 'excel' } : { scope: 'organization', organization_id: t.id, include: 'all', format: 'excel' });
       if (!r.success) return setRun({ report: { failed: [{ participant_id: 'x', full_name: '', message: r.message }], files: [] } });
       return setSheet(r.rows);
     }
@@ -58,7 +58,7 @@ export default function UnifiedExport({ targets, start, canWrite = false, onClos
     const report = await U.runExport({
       rows: plan.ok, format, content, options, frame, date: todayIso(), signal: ac.current.signal,
       onProgress: (p) => setRun((x) => ({ ...x, p })),
-      fetchDoc: (r) => L('admin.doc-export', { participant_id: r.participant_id, preset, options, format, scope }),
+      fetchDoc: (r) => L('admin.doc-export', { participant_id: r.participant_id, preset, options, format, scope, content }),
     });
     setRun({ report });
   };

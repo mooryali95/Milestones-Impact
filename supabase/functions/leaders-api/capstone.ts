@@ -20,7 +20,7 @@ import { unseenNew } from './track-history.ts';
 import {
   APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, CARD_WAIT_LINE_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
   capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
-import { docExportGuard, EXPORT_GUARD_AR, exportScope } from './export-plan.js';
+import { docExportGuard, EXPORT_GUARD_AR, exportContent, exportScope } from './export-plan.js';
 import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
 import { docFingerprint, freezeIssued, issuedFingerprint, rejectionStats, verifyKey } from './doc-quality.js';
@@ -1003,7 +1003,7 @@ export async function adminDocExport(a: Admin, b: Body) {
   const g = docExportGuard({ kind: 'admin', role: a.role, owner: a.owner === true }, b, status);
   if (g.error) throw new Fail((EXPORT_GUARD_AR as Record<string, string>)[g.error], g.error === 'forbidden' ? 403 : 409, `export_${g.error}`);
   await audit('admin', a.email, 'admin.docExport', 'capstones', p.id, null, {
-    preset, options, fingerprint: fp, status, ...(g.format ? { format: g.format, scope: exportScope(b.scope) } : {}),
+    preset, options, fingerprint: fp, status, ...(g.format ? { format: g.format, scope: exportScope(b.scope), content: exportContent(b.content) } : {}),
   });
   return { success: true, doc: document, fingerprint: fp, pdf: await pdfTicket(`admin-${a.id || 'owner'}`, fp).catch(() => null) };
 }
@@ -1023,7 +1023,7 @@ export async function coordDocExport(c: any, b: Body) {
   const g = docExportGuard({ kind: 'coordinator', orgId: c.organization_id }, b, status);
   if (g.error) throw new Fail((EXPORT_GUARD_AR as Record<string, string>)[g.error], g.error === 'forbidden' ? 403 : 409, `export_${g.error}`);
   await audit('coordinator', c.email || null, 'coord.docExport', 'capstones', p.id, null, {
-    preset: 'send', fingerprint: fp, status, organization_id: c.organization_id, ...(g.format ? { format: g.format, scope: exportScope(b.scope) } : {}),
+    preset: 'send', fingerprint: fp, status, organization_id: c.organization_id, ...(g.format ? { format: g.format, scope: exportScope(b.scope), content: exportContent(b.content) } : {}),
   });
   return { success: true, doc: document, fingerprint: fp, pdf: await pdfTicket(`coord-${c.id || c.organization_id}`, fp).catch(() => null) };
 }
