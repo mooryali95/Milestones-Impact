@@ -16,7 +16,10 @@ import { annexesFor, changesFor, coreUpdateFor, expertDoc } from './capstone.ts'
 import { docTicket } from './pdf-ticket.ts';
 import * as H from './hall.ts';
 import { participantMilestone } from './programs.ts';
-import { mePayload } from './participant.ts';
+import { journeyFor, mePayload } from './participant.ts';
+import { coordParticipant } from './logic.js';
+import { coordPermsOf, coordSees, coordTemplate, COORD_TEMPLATE_AR, supervisorSees } from './preview-roles.js';
+import { participantView as supervisorView } from './supervisor.ts';
 import { guideCounts } from './guide.ts';
 import { forParticipant as peerFor, hallTeams } from './peer.ts';
 import { expertQueue, finalAwaitsViewer, needsFor, pickRoster } from './peer.js';
@@ -26,7 +29,7 @@ import { journeyApproved, trackKey } from './logic.js';
 import { stageNow } from './journey-map.js';
 import { waitingCounts, whereNow } from './now.js';
 import * as OB from './observations.ts';
-import { requireVisible, visibilityOfCohort, visibilityOfParticipant } from './visibility.ts';
+import { requireVisible, visibilityOfCohort, visibilityOfOrg, visibilityOfParticipant } from './visibility.ts';
 import { cursorAuditId, flagsOf, fullTimelineOf, parseTimelineCursor, TIMELINE_PAGE, TIMELINE_TYPES, timelineOf } from './observations.js';
 import { EXPERT_REQUEST_STATUS, expertRoleAr as roleAr, SUBMISSION_STATUS_ADMIN } from './labels.js';
 import { isCounted, listed } from './counting.ts';
@@ -79,6 +82,7 @@ async function moreFor(pid: string) {
 export async function adminPreviewAs(a: { email: string }, b: Body) {
   const id = String(b.participant_id || '');
   if (!isUuid(id)) throw new Fail('بيانات ناقصة');
+  if (b.as === 'coordinator' || b.as === 'supervisor') return previewRole(a, id, b);
   const advisor = b.as !== 'assigned';
   const f: any = await participantFile(id, 'expert', { advisor });
   await audit('admin', a.email, 'admin.preview-as', 'participants', id, null, { as: advisor ? 'advisor' : 'assigned' });
@@ -97,6 +101,35 @@ export async function adminPreviewAs(a: { email: string }, b: Body) {
       { label: 'ملخص الأعلام', visible: has(f.flags), value: null },
     ],
   };
+}
+
+// منسق الجهة بقالب صلاحياته، والمشرف العام في نظرته: بدوال الدور نفسها، قراءة فقط، والفتح يُسجَّل باسم المدير
+async function previewRole(a: { email: string }, id: string, b: Body) {
+  const p: any = must(await db.from('participants').select('*').eq('id', id).maybeSingle());
+  if (!p) throw new Fail('المشارك غير موجود', 404);
+  let out: any;
+  if (b.as === 'coordinator') {
+    const template = coordTemplate(b.template);
+    const perms = coordPermsOf(template);
+    const hasOrg = !!p.organization_id;
+    let row: any = null, vis: any = {};
+    if (hasOrg) {
+      const [j, lv, v]: any[] = await Promise.all([
+        journeyFor(p, { lite: true }),
+        perms.scores && p.org_share_consented_at ? db.from('placements').select('dimension, level').eq('participant_id', id).then((r: any) => r.data || []) : Promise.resolve([]),
+        visibilityOfOrg(p.organization_id),
+      ]);
+      vis = v;
+      const now = stageNow(j.journey || []);
+      const levels = lv.length ? Object.fromEntries(lv.map((l: any) => [l.dimension, l.level])) : null;
+      row = coordParticipant({ ...p, progress: j.progress, stage: now.stage, stages: now.stages || [], tracks: now.tracks || [], levels }, perms);
+    }
+    out = { as: 'coordinator', template, template_ar: (COORD_TEMPLATE_AR as Record<string, string>)[template], ...coordSees({ perms, row, vis, consent: !!p.org_share_consented_at, hasOrg }) };
+  } else {
+    out = { as: 'supervisor', ...supervisorSees(await supervisorView(id)) };
+  }
+  await audit('admin', a.email, 'admin.preview-as', 'participants', id, null, { as: out.as, ...(out.template ? { template: out.template } : {}) });
+  return { success: true, name: p.full_name, ...out };
 }
 
 // ملاحظة المستشار على مشارك في دفعته (xp.observation-add)

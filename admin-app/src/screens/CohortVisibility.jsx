@@ -65,27 +65,55 @@ export default function CohortVisibility({ cohort, canWrite, onClose }) {
   );
 }
 
-// «عاين بعين…»: ما يصل المستشار أو الخبير المسند عن هذا المشارك بالمفاتيح النافذة الآن (admin.preview-as)
+// «عاين بعين…»: ما يصل المستشار أو الخبير المسند أو منسق الجهة بقالبه أو المشرف العام عن هذا المشارك (admin.preview-as).
+// لا حساب ولا جلسة: الخادم يبني الحمولة بدوال الدور نفسها ويسجّل الفتح باسم المدير
+const ROLES = [['advisor', 'مستشار الدفعة'], ['assigned', 'خبير مسند بطلب'], ['coordinator', 'منسق الجهة'], ['supervisor', 'المشرف العام']];
+const TEMPLATES = [['program', 'مدير البرنامج في الجهة'], ['hr', 'الموارد البشرية'], ['executive', 'راعٍ تنفيذي']];
+const EXPERT_INTRO = 'من الحمولة الحقيقية التي تصله الآن، بمفاتيح الرؤية النافذة لدفعة المشارك. «محجوب» قد يعني أيضًا أن لا بيانات بعد.';
+const ROLE_INTRO = {
+  coordinator: 'بصلاحيات القالب المختار ومفاتيح رؤية الجهة، بالدالة نفسها التي تبني لوحة المنسق.',
+  supervisor: 'من نظرة المشرف نفسها: محكّمه وما ينتظر قرارًا من بنوده.',
+};
+const expertCan = (c) => [c.answers && 'فتح الإجابات', c.observe && 'إضافة ملاحظة', c.final_edit && 'تعديل الختامي', c.hall && 'إدارة القاعة'].filter(Boolean);
+
 export function PreviewAs({ participantId, onClose }) {
   const [as, setAs] = useState('advisor');
+  const [template, setTemplate] = useState('program');
   const [d, setD] = useState(null);
   useEscape(onClose);
-  useEffect(() => { setD(null); L('admin.preview-as', { participant_id: participantId, as }).then(setD); }, [participantId, as]);
+  useEffect(() => {
+    setD(null);
+    L('admin.preview-as', { participant_id: participantId, as, ...(as === 'coordinator' ? { template } : {}) }).then(setD);
+  }, [participantId, as, template]);
+  const roleAr = ROLES.find(([k]) => k === as)[1];
+  const can = d?.success ? (Array.isArray(d.can) ? d.can : expertCan(d.can || {})) : [];
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="la-form mi-form cv-form" role="dialog" aria-modal="true" aria-label="معاينة بعين الخبير">
-        <h3>ماذا يرى الخبير عن {d?.name || 'هذا المشارك'}</h3>
+      <div className="la-form mi-form cv-form" role="dialog" aria-modal="true" aria-label={as === 'advisor' || as === 'assigned' ? 'معاينة بعين الخبير' : `معاينة بعين ${roleAr}`}>
+        <h3>ماذا يرى {roleAr} عن {d?.name || 'هذا المشارك'}</h3>
         <div className="la-row" role="group" aria-label="الدور">
-          <button type="button" className={`btn-sm ${as === 'advisor' ? 'primary' : 'ghost'}`} aria-pressed={as === 'advisor'} onClick={() => setAs('advisor')}>مستشار الدفعة</button>
-          <button type="button" className={`btn-sm ${as === 'assigned' ? 'primary' : 'ghost'}`} aria-pressed={as === 'assigned'} onClick={() => setAs('assigned')}>خبير مسند بطلب</button>
+          {ROLES.map(([k, label]) => (
+            <button key={k} type="button" className={`btn-sm ${as === k ? 'primary' : 'ghost'}`} aria-pressed={as === k} onClick={() => setAs(k)}>{label}</button>
+          ))}
         </div>
+        {as === 'coordinator' && (
+          <label className="la-row">
+            <span>قالب الصلاحيات</span>
+            <select aria-label="قالب صلاحيات المنسق" value={template} onChange={(e) => setTemplate(e.target.value)}>
+              {TEMPLATES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+          </label>
+        )}
         {!d ? <Spinner /> : !d.success ? <div className="la-err">{d.message}</div> : (
           <>
-            <p className="la-muted">من الحمولة الحقيقية التي تصله الآن، بمفاتيح الرؤية النافذة لدفعة المشارك. «محجوب» قد يعني أيضًا أن لا بيانات بعد.</p>
-            <ul className="cv-sees">
-              {d.sees.map((x) => <li key={x.label} className={x.visible ? 'ok' : 'off'}><span aria-hidden="true">{x.visible ? '✓' : '—'}</span> {x.label} <small className="la-muted">{x.visible ? (x.value || 'مرئي') : 'محجوب أو فارغ'}</small></li>)}
-            </ul>
-            <p className="la-muted small">ما يحق له فعله: {[d.can.answers && 'فتح الإجابات', d.can.observe && 'إضافة ملاحظة', d.can.final_edit && 'تعديل الختامي', d.can.hall && 'إدارة القاعة'].filter(Boolean).join('، ') || 'القراءة فقط'}.</p>
+            <p className="la-muted">{ROLE_INTRO[as] || EXPERT_INTRO}</p>
+            {d.note && <p className="la-muted">{d.note}</p>}
+            {d.sees.length > 0 && (
+              <ul className="cv-sees">
+                {d.sees.map((x) => <li key={x.label} className={x.visible ? 'ok' : 'off'}><span aria-hidden="true">{x.visible ? '✓' : '·'}</span> {x.label} <small className="la-muted">{x.visible ? (x.value || 'مرئي') : (x.value || 'محجوب أو فارغ')}</small></li>)}
+              </ul>
+            )}
+            <p className="la-muted small">ما يحق له فعله: {can.join('، ') || 'القراءة فقط'}.</p>
           </>
         )}
         <div className="la-row"><button type="button" className="btn-sm ghost" onClick={onClose}>إغلاق</button></div>
