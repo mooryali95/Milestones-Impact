@@ -54,7 +54,7 @@ describe('ما يُعرض: أعداد لا أسماء، واسم المستشا�
   it('«تكليفاتي» في لوحة الخبير من المصادر الثلاثة، وتعذّرها لا يُسقط اللوحة', () => {
     const index = read('index.ts');
     expect(index).toMatch(/d\.assignments = await settle\('xp\.assignments', TM\.assignmentsOf\(e\.id, \{ withCounts: true \}\)\);/);
-    const of = fnBody(read('team.ts'), 'assignmentsOf', 3000);
+    const of = fnBody(read('team.ts'), 'assignmentsOf', 4500);
     expect(of).toMatch(/const members = st\.members\.filter\(isCounted\);/);
     expect(of).toMatch(/participants: members\.length, serves: servedBy\(c, members,/);
     expect(of).not.toMatch(/full_name|email|phone/);

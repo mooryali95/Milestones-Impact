@@ -216,7 +216,7 @@ describe('x-client-build في postAction (المرحلة 4، البند 4)', () 
   it('الخادم يأذن بها في CORS ويعلنها ويسجّلها', () => {
     const core = read('supabase/functions/leaders-api/core.ts');
     expect(core).toMatch(/'Access-Control-Allow-Headers': '[^']*x-client-build'/);
-    expect(core).toMatch(/'Access-Control-Expose-Headers': 'x-idem, x-client-build'/);
+    expect(core).toMatch(/'Access-Control-Expose-Headers': 'x-idem, x-client-build(, server-timing)?'/);
     const index = read('supabase/functions/leaders-api/index.ts');
     expect(index).toContain("res.headers.set('x-client-build', 'on')");
     expect(index).toContain("cleanBuild(req.headers.get('x-client-build'))");
