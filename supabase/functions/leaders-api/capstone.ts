@@ -251,6 +251,7 @@ export function submitReviewerMail(reviewer: string | null, participant: string,
     + mailButton(link, reviewer ? 'افتح لوحة الخبير' : 'افتح صفحة المراجعة'),
     { family: reviewer ? 'capstone' : 'admin', preheader: 'وثيقة مبادرة بانتظار مراجعتك', footnote: '' });
 }
+export const CAPSTONE_MAIL_SKIPPED = 'capstone.reviewer-mail-skipped';
 async function submitMails(p: any, initiative: string | null, again: boolean) {
   if (simulated(p)) return;
   await sendMail(p.email, again ? 'وصلت وثيقة مبادرتك بعد تحسينها' : 'وصلت وثيقة مبادرتك', submitConfirmMail(p.full_name, initiative, again), [], { category: 'journey' })
@@ -258,14 +259,28 @@ async function submitMails(p: any, initiative: string | null, again: boolean) {
   // المراجع: مستشاره، وبلاه فريق البرنامج. تعذّر معرفة المستشار لا يحوّلها للفريق بتخمين: تبقى في طابور المراجعة
   const { advisorOf } = await import('./advisor.ts');
   let adv: any = null;
-  try { adv = await advisorOf(p); } catch (e) { if (e instanceof Fail) return; throw e; }
+  // تعذّر معرفة المستشار أو غياب أي مستلم كان يُسقط البريد بصمت (R2، تقرير الجودة 2026-11-29): يُسجَّل الآن في التدقيق
+  // ليظهر للفريق، والوثيقة باقية في طابور المراجعة عند المستشار وفي اللوحة
+  try { adv = await advisorOf(p); } catch (e) {
+    if (!(e instanceof Fail)) throw e;
+    await audit('system', 'capstone', CAPSTONE_MAIL_SKIPPED, 'capstones', p.id, null, { reason: 'advisor_unknown', detail: e.message }).catch((x) => console.error('capstone mail audit:', x));
+    return;
+  }
   const { SITES } = await import('../_shared/sites.js');
   const to = adv ? adv.email : CONFIG.alertEmail;
-  if (!to) return;
+  if (!to) {
+    await audit('system', 'capstone', CAPSTONE_MAIL_SKIPPED, 'capstones', p.id, null, { reason: 'no_recipient' }).catch((x) => console.error('capstone mail audit:', x));
+    return;
+  }
   const link = adv ? `${SITES.leaders}/x` : `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
   const { firstName } = await import('./hall.js');
-  await sendMail(to, `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim(), submitReviewerMail(adv ? firstName(adv.full_name) : null, p.full_name || 'مشارك', initiative, again, link), [],
-    adv ? { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline() } : { category: 'ops' });
+  try {
+    await sendMail(to, `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim(), submitReviewerMail(adv ? firstName(adv.full_name) : null, p.full_name || 'مشارك', initiative, again, link), [],
+      adv ? { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline() } : { category: 'ops' });
+  } catch (e) {
+    await audit('system', 'capstone', CAPSTONE_MAIL_SKIPPED, 'capstones', p.id, null, { reason: 'send_failed', to_expert: adv?.id || null, detail: String((e as Error)?.message || e).slice(0, 300) }).catch((x) => console.error('capstone mail audit:', x));
+    throw e;
+  }
 }
 
 // ── الوثيقة كاملة: مصدر واحد للعرض والطباعة عند الجميع ──
@@ -882,7 +897,8 @@ async function sponsorRoundUsed(participantId: string, c: any) {
   return (count || 0) > 0;
 }
 
-export async function adminReview(a: Admin, b: Body) {
+// actor: 'admin' من اللوحة، و'system' من بوابة الخبير (xp.capstone-review بعد التحقق أنه المستشار الفعلي)، فيُسجَّل من أي باب قيّم
+export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' = 'admin') {
   const p = await participantRow(b.participant_id);
   const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
   if (c?.status !== 'submitted') throw new Fail('الوثيقة ليست بانتظار المراجعة', 409);
@@ -901,7 +917,7 @@ export async function adminReview(a: Admin, b: Body) {
     const notes = Object.fromEntries(Object.entries(b.notes || {}).map(([k, v]) => [k, String(v || '').trim().slice(0, 1500)]).filter(([, v]) => v));
     const revisions = (c.revisions || 0) + (kind === 'counted' ? 1 : 0);
     must(await db.from('capstones').update({ status: 'returned', review_note: note, notes, revisions, reviewed_by: a.email, reviewed_at: now, updated_at: now }).eq('participant_id', p.id));
-    await audit('admin', a.email, 'capstone.return', 'capstones', p.id, null, { revisions, kind, ...(kind === 'exceptional' ? { reason: why } : {}) });
+    await audit(actor, a.email, 'capstone.return', 'capstones', p.id, null, { revisions, kind, ...(kind === 'exceptional' ? { reason: why } : {}) });
     sendMail(p.email, 'ملاحظات المستشار على وثيقة مبادرتك', reviewMail(p.full_name, 'وثيقة مبادرتك', true, note), [], { category: 'journey' }).catch((e) => console.error(e));
     return adminGet({ participant_id: p.id });
   }
@@ -928,7 +944,7 @@ export async function adminReview(a: Admin, b: Body) {
   }).eq('participant_id', p.id));
   // المعيار المطبَّق يُحفظ مع الدرجة: مراسي كل بعد بمستوى المشارك في إطاره يوم التقييم، ووزن إطار الأولوية.
   // فالدرجة تُقرأ لاحقًا بمعيارها ولو تغيّر مستواه بعدها (تحليل نماذج القياس §4.6)
-  await audit('admin', a.email, 'capstone.accept', 'capstones', p.id, null, { score, standard: { levels, weighted: rubricPriority(levels, priority) } });
+  await audit(actor, a.email, 'capstone.accept', 'capstones', p.id, null, { score, standard: { levels, weighted: rubricPriority(levels, priority) } });
   if (waive) await approve(p, a.email, waive);
   else {
     try { await inviteSponsor(p, c, charter); }

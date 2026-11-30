@@ -30,23 +30,22 @@ async function open(page, level, viewport = { width: 1280, height: 900 }, exampl
   await expect(page.getByRole('heading', { name: 'الموارد والتكلفة' })).toBeVisible();
 }
 
-test('التأسيسي: المطلوب ظاهر بجانب كل حقل، والخطأ الشائع خلف «اقرأ المزيد»، والمثال خلف «أرني مثالًا»', async ({ page }) => {
+test('التأسيسي: المعنى سطر الإرشاد الوحيد تحت السؤال، والمثال ثم «تجنّب» في طيّة واحدة «مثال وأخطاء شائعة»', async ({ page }) => {
   await open(page, 'beginner');
-  const notes = page.getByRole('note').filter({ hasText: 'المطلوب:' });
-  await expect(notes).toHaveCount(3);
-  // المعنى للتأسيسي بأعمدته وحدها (meaning_beginner)
-  await expect(notes.first()).toContainText('ما تحتاجه للمبادرة وكلفته التقديرية');
+  await expect(page.getByText('المطلوب:')).toHaveCount(0);
+  const guides = page.locator('details.mf-guide').filter({ hasText: 'مثال وأخطاء شائعة' });
+  await expect(guides).toHaveCount(3);
+  // المعنى للتأسيسي بأعمدته وحدها (meaning_beginner) سطرًا ظاهرًا مربوطًا بالحقل
+  await expect(page.locator('.mf-line').first()).toContainText('ما تحتاجه للمبادرة وكلفته التقديرية');
   await expect(page.getByText('سؤال الخبير')).toHaveCount(0);
-  // الإرشاد المختصر (تخفيف وثيقة المبادرة للتأسيسي، المرحلة 3): الخطأ الشائع مطوي حتى يطلبه
-  const avoid = notes.first().getByText('تجنّب:');
+  const g = guides.first();
+  const avoid = g.getByText('تجنّب:');
   await expect(avoid).toBeHidden();
-  await notes.first().getByText('اقرأ المزيد').click();
+  await g.locator('summary').click();
   await expect(avoid).toBeVisible();
-  // المثال التطوعي المحلول بأعمدة التأسيسي، ثم مثال قطاعه: أول صفوف جدول المبادرة الصحية المحلولة
-  await notes.first().getByText('أرني مثالًا').click();
-  await expect(notes.first()).toContainText('مثال من العمل التطوعي');
-  await expect(notes.first()).toContainText('مثال من الصحة:');
-  await expect(notes.first().locator('table').last()).toContainText('تحليل بيانات المواعيد');
+  await expect(g).toContainText('مثال من العمل التطوعي');
+  await expect(g).toContainText('مثال من الصحة:');
+  await expect(g.locator('table').last()).toContainText('تحليل بيانات المواعيد');
 });
 
 test('النقل من المثال يُنبَّه عليه عند الكتابة ولا يمنع، والمكتوب من الواقع لا يُنبَّه', async ({ page }) => {
@@ -60,41 +59,43 @@ test('النقل من المثال يُنبَّه عليه عند الكتابة
   await expect(funding).toBeEditable();
 });
 
-test('المتوسط: «كيف أكتبه؟» مطوي، ويفتح المطلوب وسؤالًا يرفع الجودة', async ({ page }) => {
+test('المتوسط: الطيّة مطوية، وتفتح «تجنّب» وسؤالًا يرفع الجودة', async ({ page }) => {
   await open(page, 'intermediate');
-  await expect(page.getByRole('note').filter({ hasText: 'المطلوب:' })).toHaveCount(0);
-  const how = page.locator('summary', { hasText: 'كيف أكتبه؟' }).first();
+  await expect(page.getByText('المطلوب:')).toHaveCount(0);
+  const how = page.locator('details.mf-guide summary').first();
   await expect(page.getByText('ارفع جودته:').first()).toBeHidden();
   await how.click();
   await expect(page.getByText('ارفع جودته:').first()).toBeVisible();
 });
 
-test('المتقدم: «سؤال الخبير» تحدٍّ لا شرح', async ({ page }) => {
+test('المتقدم: تحدٍّ لا شرح، والمثال مطوي يُطلب (قرار المالك 2026-11-29)', async ({ page }) => {
   await open(page, 'advanced', { width: 390, height: 844 });
-  await expect(page.locator('summary', { hasText: 'كيف أكتبه؟' })).toHaveCount(0);
-  await page.locator('summary', { hasText: 'سؤال الخبير' }).first().click();
+  await expect(page.getByText('مثال من الصحة:').first()).toBeHidden();
+  await page.locator('details.mf-guide summary', { hasText: 'أخطاء شائعة' }).first().click();
   await expect(page.getByText('اختبر جوابك:').first()).toBeVisible();
   await expect(page.getByText('المطلوب:')).toHaveCount(0);
-  await expect(page.getByText('مثال من الصحة:')).toHaveCount(0);
+  await expect(page.getByText('مثال من الصحة:').first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
 
 test('المالك حجب مثال الصحة: يرى المشارك أقرب مثال مفتوح، وحجب العرض بجانب الحقل يخفي المثال ويبقي الدليل', async ({ page }) => {
   await open(page, 'beginner', undefined, { field: true, doc: true, sectors: ['gov'] });
-  const notes = page.getByRole('note').filter({ hasText: 'المطلوب:' });
-  await expect(notes.first()).toContainText('مثال من الخدمات الحكومية:');
+  await page.locator('details.mf-guide').evaluateAll((ds) => ds.forEach((d) => { d.open = true; }));
+  await expect(page.locator('details.mf-guide').first()).toContainText('مثال من الخدمات الحكومية:');
   await expect(page.getByText('مثال من الصحة:')).toHaveCount(0);
 });
 
 test('المالك حجب الأمثلة بجانب الحقل: الدليل باقٍ بلا مثال', async ({ page }) => {
   await open(page, 'beginner', undefined, { field: false, doc: true, sectors: ['gov', 'health'] });
-  await expect(page.getByRole('note').filter({ hasText: 'المطلوب:' })).toHaveCount(3);
+  await expect(page.locator('.mf-line')).toHaveCount(3);
+  await page.locator('details.mf-guide').evaluateAll((ds) => ds.forEach((d) => { d.open = true; }));
+  await expect(page.locator('details.mf-guide').first()).toContainText('تجنّب:');
   await expect(page.getByText(/مثال من /)).toHaveCount(0);
 });
 
 test('هيكل البداية: يُدرج في الجدول الفارغ وحده، وما بقي كما أُدرج يُنبَّه عليه', async ({ page }) => {
   await open(page, 'beginner');
-  const start = page.getByRole('button', { name: '▤ ابدأ من هيكل' });
+  const start = page.getByRole('button', { name: 'ابدأ من هيكل' });
   await start.click();
   await expect(page.getByLabel('البند 1')).toHaveValue('الكوادر والاستشارات');
   await expect(page.getByRole('status').filter({ hasText: 'صفوف من الهيكل كما أُدرج' })).toBeVisible();

@@ -16,6 +16,7 @@ import { firstName } from './hall.js';
 import { assignmentScopeAr, capacityOf, cohortPeriodAr, coordTeamView, expertAssignments, journeyApproved, servedBy, tallyOnce, TEAM_MAX, TEAM_SCOPES, teamCoverage, teamRows } from './logic.js';
 import { groupCols } from './coaching-groups.ts';
 import { EXPERT_ROLE_AR, expertRoleAr as roleAr } from './labels.js';
+import { isCounted } from './counting.ts';
 
 type Body = Record<string, any>;
 type Admin = import('./admin.ts').Admin;
@@ -238,8 +239,10 @@ export async function assignmentsOf(expertId: string, { withCounts = false } = {
     const st = await cohortState(c);
     const ids2 = [...new Set([c.advisor_expert_id, ...st.groups.map((g: any) => g.advisor_expert_id)].filter(Boolean))];
     const ok = ids2.length ? ((must(await db.from('experts').select('id, status, roles').in('id', ids2), msg) as any[]) || []).filter(journeyApproved).map((e) => e.id) : [];
-    out.push({ ...x, participants: st.members.length, serves: servedBy(c, st.members, st.groups, ok)[expertId] || 0,
-      groups: x.groups.map((g: any) => ({ ...g, count: st.members.filter((m: any) => m.group_id === g.id).length })) });
+    // C4: الأعداد لمن يُعدّ وحده (isCounted)، كعدد «مشاركوك» في بوابة الخبير، فلا يختلف الرقمان بحساب الاختبار
+    const members = st.members.filter(isCounted);
+    out.push({ ...x, participants: members.length, serves: servedBy(c, members, st.groups, ok)[expertId] || 0,
+      groups: x.groups.map((g: any) => ({ ...g, count: members.filter((m: any) => m.group_id === g.id).length })) });
   }
   return out;
 }

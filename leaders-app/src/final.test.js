@@ -187,6 +187,32 @@ import { readFileSync as readSrc } from 'node:fs';
 import { join as joinPath } from 'node:path';
 const apiSrc = (f) => readSrc(joinPath(__dirname, '../../supabase/functions/leaders-api', f), 'utf8');
 describe('حالة المشارك تتبع قرار التقييم الختامي (تدقيق الرحلة 2026-11-14)', () => {
+  it('C2: لا اقتراح ولا رفع قبل حضور المشروع والقياس النهائي وبلوغ 80٪، مع الحالية والحد الأدنى والتغطية', () => {
+    // المستمر والمعالم حاضران (50٪ من الأوزان): كان يُقترح «اجتاز بملاحظات» على نصف الأدلة
+    const half = computeFinal(finalComponents({ continuous: src.continuous, milestones: { total: 4, done: 4, late: 0, done_late: 0 } }), null);
+    expect(half.coverage).toBe(50);
+    expect(half.suggested).toBeNull();
+    expect(half.required_missing).toEqual(['المشروع (وثيقة المبادرة بمعيارها)', 'القياس النهائي']);
+    expect(half.blockers.join(' ')).toMatch(/تغطية الأوزان 50٪ دون حد الأدلة 80٪/);
+    expect(half.floor_score).toBe(Math.round((80 * 30 + 100 * 20) / 100));
+    expect(half.score).toBe(88);
+    // إعداد قديم بحد 50 يُرفع إلى 80، ولا يُعفى مكوّن إلزامي إلا بإعداد صريح
+    expect(finalConfig({ min_coverage: 50 }).min_coverage).toBe(80);
+    expect(finalConfig({}).required_components).toEqual(['project', 'post']);
+    // كل الأدلة حاضرة: لا موانع، والحد الأدنى يساوي الحالية
+    const full = computeFinal(finalComponents(src), null);
+    expect(full.blockers).toEqual([]);
+    expect(full.floor_score).toBe(full.score);
+  });
+
+  it('C1: خصم التأخير من إعداد البرنامج، وصفر يجمّده', () => {
+    const def = finalComponents(src).find((c) => c.key === 'milestones');
+    expect(def.value).toBe(Math.round(((3 - 0.5 * 2) / 4) * 100));
+    const frozen = finalComponents(src, { late_penalty: 0 }).find((c) => c.key === 'milestones');
+    expect(frozen.value).toBe(75);
+    expect(frozen.reason).toMatch(/خصم التأخير مجمّد/);
+  });
+
   it('الاجتياز يجعله «أنهى البرنامج»، وغيره لا يغيّر الحالة', () => {
     expect(statusAfterFinal('enrolled', 'pass')).toBe('completed');
     expect(statusAfterFinal('placed', 'pass_notes')).toBe('completed');
@@ -229,5 +255,21 @@ describe('لجنة التقييم الختامي لا تُحفظ بإعداد ي
     expect(() => cleanCfg({ ...base, approval: 'expert', committee: mails(1) })).toThrow(/سمِّ 3 على الأقل/);
     expect(() => cleanCfg({ ...base, approval: 'expert', committee: mails(3) })).not.toThrow();
     expect(() => cleanCfg({ ...base, approval: 'expert', committee: '' })).not.toThrow();
+  });
+});
+
+describe('من أعدّ التقييم يرى «بانتظار اعتماد…» (H2)', () => {
+  it('خبير آخر أو فريق الاعتماد، والعدد حين يتعدد', async () => {
+    const { finalWaitingAr } = await import('../../supabase/functions/leaders-api/final.js');
+    expect(finalWaitingAr({ approval: 'expert' }, { yes: 0, need: 1 })).toBe('بانتظار اعتماد خبير آخر');
+    expect(finalWaitingAr({ approval: 'committee_majority', committee: ['a@x.sa', 'b@x.sa', 'c@x.sa'] }, { yes: 1, need: 2 })).toBe('بانتظار اعتماد فريق اعتماد التقييم النهائي (1 من 2)');
+  });
+});
+
+import { finalConfig as cfgOf } from '../../supabase/functions/leaders-api/final.js';
+describe('C2: المشروع والقياس البعدي إلزاميان دائمًا', () => {
+  it('الإعداد يضيف إلى المكوّنات الإلزامية ولا ينقص منها', () => {
+    expect(cfgOf({ required_components: [] }).required_components).toEqual(expect.arrayContaining(['project', 'post']));
+    expect(cfgOf({ required_components: ['continuous'] }).required_components).toEqual(expect.arrayContaining(['project', 'post', 'continuous']));
   });
 });

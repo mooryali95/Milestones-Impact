@@ -755,3 +755,12 @@ export const DOC_QR_EXPORT_AR = Object.freeze({
   withheld: 'رمز التحقق محجوب لهذه الوثيقة بقرار صاحبها أو فريق البرنامج.',
   summaryNone: 'دون رمز تحقق',
 });
+
+// H9 (قرار المالك 2026-11-29): الخبير يختار عند «يحتاج تعديلًا» تعليق الاحتساب حتى يُعاد التسليم (الافتراضي) أو إبقاءه محتسبًا.
+// model_submissions.return_counts: false معلَّق، true محتسب. الصف بلا العمود (قبل الترحيل أو إعادة قديمة) محتسب كما كان.
+// المصدر الواحد لمتطلب الرحلة (modelStatus) وللتقييم المستمر (continuousAssessment)
+export const returnSuspended = (/** @type {any} */ s) => s?.status === 'returned' && s?.return_counts === false;
+export const RETURN_COUNT_AR = Object.freeze({
+  suspend: 'علّق احتسابه حتى يعيد تسليمه',
+  keep: 'أبقِه محتسبًا له',
+});

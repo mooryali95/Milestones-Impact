@@ -209,6 +209,8 @@ export const MIGRATIONS = [
   '20261130080000_leaders_cohort_focus',
   '20261130090000_leaders_public_profiles',
   '20261130100000_site_analytics_edge',
+  '20261130110000_leaders_freeze_late_penalty',
+  '20261130120000_leaders_model_return_counts',
   '20261130130000_program_capstone_settings',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
@@ -331,5 +333,7 @@ export const MIGRATION_GATES = {
   '20261130080000_leaders_cohort_focus': ["tolerant", "الدالة تقرأ الدفعة بـ'*' فغياب العمود يعني بلا محور (focusOf في focus.js)، وحفظ المفتاح قبل الترحيل يفشل برسالة القاعدة"],
   '20261130090000_leaders_public_profiles': ["tolerant", "قبله يرد public.get «غير متاحة» ويرد public.state «لم تُفعَّل بعد» (public-profile.ts يلتقط غياب الجدول)، ويرفض القيد نوعي public_on/public_off فيفشل النشر برسالة ولا يُفتح شيء"],
   '20261130100000_site_analytics_edge': ["tolerant", "قبله يرد admin.visits بالمسار السابق (analytics_daily وanalytics_pages وanalytics_sources) حين تغيب analytics_report، والجامع لا يُنشر قبله"],
+  '20261130110000_leaders_freeze_late_penalty': ["tolerant", "إعداد في programs.final_eval فقط. الدوال الأقدم لا تقرأ late_penalty فتخصم نصف معلم كما كانت حتى تُنشر"],
+  '20261130120000_leaders_model_return_counts': ["tolerant", "الدالة تكتب return_counts بمحاولة ثانية بدونه وتقرأ التسليم بـ*، وغياب القيمة محتسب كما كان (returnSuspended)"],
   '20261130130000_program_capstone_settings': ["tolerant", "قبله تقرأ capstone.ts إعداد البرنامج بـ select('*') فيغيب العمود ويأخذ كل برنامج الافتراض (capstoneConfig)، ويرد حفظ الشاشة بخطأ صريح لا يغير شيئًا"],
 };

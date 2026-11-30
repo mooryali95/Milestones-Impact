@@ -20,7 +20,7 @@ import { applyFilters, sortRows } from '../filters.js';
 import { Empty, Move, moveKeys, NoMatch, Spinner, StatusChip, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { ScreenHead } from '../PageHeader.jsx';
 import { keepSpot, saveQueue, takeSpot } from '../review-queue.js';
-import { CHAPTER_READY, CHAPTER_READY_TONE, chapterReady, countAr, DIM_ROMAN, LEVELS as LEVEL_TITLES, levelFrom, RUBRIC_SCALE, TERMS, TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
+import { CHAPTER_READY, CHAPTER_READY_TONE, chapterReady, countAr, DIM_ROMAN, LEVELS as LEVEL_TITLES, levelFrom, RETURN_COUNT_AR, RUBRIC_SCALE, TERMS, TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
 import { REPO_EDIT_AR } from '../../../supabase/functions/leaders-api/content-lock.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -511,6 +511,7 @@ export function Submission({ id, canWrite, onClose }) {
   const { toast } = useUI();
   const [x, setX] = useState(null);
   const [rating, setRating] = useState(0);
+  const [keep, setKeep] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [bonus, setBonus] = useState(0);
   const [err, setErr] = useState('');
@@ -520,7 +521,7 @@ export function Submission({ id, canWrite, onClose }) {
   useEffect(() => {
     L('admin.submission', { id }).then((r) => {
       if (!r.success) { toast(r.message); return onClose(); }
-      setX(r.submission); setRating(r.submission.rating || 0); setFeedback(r.submission.feedback_ar || ''); setBonus(r.submission.bonus || 0);
+      setX(r.submission); setRating(r.submission.rating || 0); setKeep(false); setFeedback(r.submission.feedback_ar || ''); setBonus(r.submission.bonus || 0);
     });
   }, [id]); // eslint-disable-line
   if (!x) return <div className="mid-ov"><Spinner /></div>;
@@ -535,10 +536,10 @@ export function Submission({ id, canWrite, onClose }) {
     // فصل في وثيقة المبادرة: ملاحظة لا إعادة («الوثيقة الحية»، chapterNoteOnly)، والخادم يحكم بالقاعدة نفسها
     if (btn === 'returned' && chapterNoteOnly(m)) btn = 'reviewed';
     setBusy(true);
-    const r = await L('admin.review-submission', { id: x.id, status: btn, rating: rating || undefined, feedback, bonus });
+    const r = await L('admin.review-submission', { id: x.id, status: btn, rating: rating || undefined, feedback, bonus, ...(btn === 'returned' && !gate ? { keep_counted: keep } : {}) });
     setBusy(false);
     if (!r.success) return setErr(r.message);
-    toast(btn === 'reviewed' ? (gate ? 'اعتُمدت البطاقة' : 'حُفظت الملاحظة') : (gate ? 'أُعيدت للمشارك' : 'أُعيد للمشارك ليعدّله، ويبقى محتسبًا'));
+    toast(btn === 'reviewed' ? (gate ? 'اعتُمدت البطاقة' : 'حُفظت الملاحظة') : (gate ? 'أُعيدت للمشارك' : (keep ? 'أُعيد للمشارك ليعدّله، ويبقى محتسبًا' : 'أُعيد للمشارك ليعدّله، وعُلّق احتسابه حتى يعيد تسليمه')));
     onClose(true);
   };
   return (
@@ -552,7 +553,7 @@ export function Submission({ id, canWrite, onClose }) {
         <div className="hb-ed-out"><div className="hb-ed-cap">عمل المشارك</div><article className="hb-page mp"><ModelForm m={m} answers={x.answers || {}} /></article></div>
         <aside className="sub-review">
           <h4>{gate ? 'اعتمادك' : 'ملاحظتك'}</h4>
-          {!gate && <p className="la-muted">التسليم محتسب للمشارك منذ سلّمه. اكتب ملاحظة إن شئت، أو اطلب تعديلًا يفتحه له دون أن يوقف رحلته.</p>}
+          {!gate && <p className="la-muted">التسليم محتسب للمشارك منذ سلّمه. اكتب ملاحظة إن شئت، أو اطلب تعديلًا يفتحه له دون أن يوقف رحلته، واختر هل يبقى محتسبًا حتى يعيده.</p>}
           {/* بطاقة المبادرة: اعتمادها قرار على اختيار المبادرة نفسها، قبل أن يبني المشارك وثيقته عليها */}
           {m.key === CHARTER_KEY && (
             <div className="sub-gate" role="note">
@@ -569,6 +570,13 @@ export function Submission({ id, canWrite, onClose }) {
           <label>{gate ? 'ملاحظاتك للمشارك' : 'ملاحظتك للمشارك (اختيارية)'}<textarea rows={7} readOnly={!canWrite} value={feedback} onChange={(e) => setFeedback(e.target.value)} placeholder="ما الذي أجاده، وما الذي يطوّره في هذا النموذج؟" /></label>
           <label>نقاط تميّز إضافية (اختياري)<input type="number" min="0" max="100" readOnly={!canWrite} value={bonus} onChange={(e) => setBonus(e.target.value)} /></label>
           <p className="la-muted">نقاط النموذج ({m.points}) مُنحت عند التسليم. نقاط التميّز تُضاف {gate ? 'عند الاعتماد' : 'مع الملاحظة'} فقط.</p>
+          {/* H9: عند طلب التعديل يختار المراجع تعليق الاحتساب (الافتراضي) أو إبقاءه */}
+          {canWrite && !gate && !chapterNoteOnly(m) && (
+            <fieldset className="sub-keep" role="radiogroup" aria-label="الاحتساب عند طلب التعديل">
+              <label><input type="radio" name="keep" checked={!keep} onChange={() => setKeep(false)} /> {RETURN_COUNT_AR.suspend}</label>
+              <label><input type="radio" name="keep" checked={keep} onChange={() => setKeep(true)} /> {RETURN_COUNT_AR.keep}</label>
+            </fieldset>
+          )}
           {canWrite && (gate
             ? <><button className="btn-sm primary" value="reviewed" disabled={busy}>اعتماد البطاقة</button><button className="btn-sm ghost" value="returned" disabled={busy}>إعادة للتطوير مع الملاحظات</button></>
             : <><button className="btn-sm primary" value="reviewed" disabled={busy}>حفظ الملاحظة</button><button className="btn-sm ghost" value="returned" disabled={busy}>يحتاج تعديلًا</button></>)}

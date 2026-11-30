@@ -6,6 +6,8 @@
 // 20261116110000 ثبّت القائم)، فتعديل البرنامج يمس مسودته وحدها حتى تُحفظ نسخة وتُرقّى إليها كل دفعة بنفسها.
 // رحلة المشارك تُبنى من دفعته، فكل ما يقرأ متطلبًا للمشارك يمر من هنا.
 import { cleanFocus } from './focus.js';
+import { approvalBlock, OVERRIDE_MIN } from './milestones.js';
+import { rubricVerdict } from './continuous.js';
 import { all, allFor, audit, db, Fail, must } from './core.ts';
 import { baselineMinutes } from './assessment-time.ts';
 import { journeyApproved, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
@@ -1021,15 +1023,48 @@ export async function participantMilestone(a: Actor, b: Body) {
   if (!isUuid(pid) || !isUuid(mid)) throw new Fail('بيانات ناقصة');
   const prev = (await db.from('participant_milestones').select('*').eq('participant_id', pid).eq('milestone_id', mid).maybeSingle()).data;
   const rec: Body = { participant_id: pid, milestone_id: mid, by_email: a.email, updated_at: new Date().toISOString(), note: b.note ? String(b.note).slice(0, 1000) : prev?.note || null };
-  if ('done' in b) rec.done_at = b.done ? new Date().toISOString() : null;
+  const reason = (k: string) => String(b[k] || '').trim().slice(0, 1000);
+  const wasDone = !!prev?.done_at;
+  let override: string | null = null, blocked: string | null = null, needsRevision = false;
+  // إلغاء الاعتماد (C3b): بمبرر مكتوب يُسجَّل في التدقيق
+  if ('done' in b && !b.done && wasDone) {
+    if (reason('reason').length < OVERRIDE_MIN) throw new Fail('اكتب سبب إلغاء الاعتماد (عشرة أحرف على الأقل)', 400, 'reason_required');
+  }
+  if ('done' in b && b.done && !wasDone) {
+    // C3: لا اعتماد لمعلم لم يُفتح أو بلا تسليم في مرحلته، إلا بمبرر استثناء يُسجَّل في التدقيق.
+    // استيراد متأخر لأن participant.ts يستورد هذا الملف
+    const { journeyFor } = await import('./participant.ts');
+    const p = (await db.from('participants').select('*').eq('id', pid).maybeSingle()).data;
+    if (!p) throw new Fail('المشارك غير موجود', 404);
+    const j: any = await journeyFor(p, { lite: true });
+    const m = (j.milestones || []).find((x: any) => x.id === mid);
+    if (!m) throw new Fail('المعلم لا يسري على هذا المشارك', 404);
+    blocked = approvalBlock(m, m.stage_key ? (j.journey || []).find((s: any) => s.key === m.stage_key) : null);
+    if (blocked) {
+      override = reason('override_reason');
+      if (override.length < OVERRIDE_MIN) throw new Fail(`${blocked}. للاعتماد استثناءً اكتب مبرره (عشرة أحرف على الأقل)`, 409, 'milestone_blocked');
+    }
+  }
   if ('scores' in b) rec.scores = cleanRubricScores(b.scores);
+  // C3b وNEW-3: الاعتماد بالمعيار كاملًا، وما دون مستوى الاستيفاء «يحتاج تعديلًا» لا «منجز»
+  if (('done' in b && b.done) || ('scores' in b && (wasDone || b.done))) {
+    const v = rubricVerdict(rec.scores ?? prev?.scores ?? {});
+    if (!v.complete) throw new Fail(`أكمل تقييم كل بنود المعيار قبل الاعتماد: ${v.missing_ar.join('، ')}`, 400, 'rubric_incomplete');
+    if (v.needs_revision) {
+      // إعادة تقييم معلم معتمد دون «متقن» تُلغي اعتماده، فتلزمها كتابة السبب كإلغاء الاعتماد الصريح (C3b)
+      if (wasDone && reason('reason').length < OVERRIDE_MIN) throw new Fail('التقييم دون «متقن» يُلغي اعتماد هذا المعلم: اكتب سبب إلغاء الاعتماد (عشرة أحرف على الأقل)', 400, 'reason_required');
+      needsRevision = true; rec.done_at = null;
+    }
+  }
+  if ('done' in b && !needsRevision) rec.done_at = b.done ? (wasDone ? prev.done_at : new Date().toISOString()) : null;
   // فارغ يلغي التمديد صراحة؛ والتاريخ بأرقام عربية يُقبل، وغير الصالح يُرفض برسالة لا يُحفظ null بصمت
   if ('due_override' in b) {
     try { rec.due_override = cleanDueOverride(b.due_override); } catch (err) { throw new Fail((err as Error).message, 400, 'bad_date'); }
   }
   must(await db.from('participant_milestones').upsert({ ...(prev || {}), ...rec }));
-  await audit(a.actor || 'admin', a.email, 'milestone.participant', 'participants', pid, null, { milestone: mid, done: b.done ?? null, due_override: rec.due_override ?? null, scores: rec.scores ?? null, note: rec.note });
-  return { success: true };
+  await audit(a.actor || 'admin', a.email, 'milestone.participant', 'participants', pid, null, { milestone: mid, done: b.done ?? null, due_override: rec.due_override ?? null, scores: rec.scores ?? null, note: rec.note,
+    ...(override ? { override_reason: override, blocked_reason: blocked } : {}), ...(('done' in b && !b.done && wasDone) || (needsRevision && wasDone) ? { revoke_reason: reason('reason'), revoked: true, prev_done_at: prev.done_at } : {}), ...(needsRevision ? { needs_revision: true } : {}) });
+  return needsRevision ? { success: true, needs_revision: true, message: 'حُفظ التقييم: المتوسط دون مستوى «متقن»، فالمعلم يحتاج تعديلًا ولا يُحتسب منجزًا' } : { success: true };
 }
 
 // ── نمط المجموعة ──
@@ -1051,7 +1086,7 @@ export async function cohortMembers(c: any) {
   const all = [...new Set([...ids, ...extra])] as string[];
   if (!all.length) return [];
   // حساب العرض ليس عضوًا في أي دفعة: لا يظهر في القاعة ولا المجموعات ولا الحضور
-  const { data: ps } = await listed(db.from('participants').select('id, full_name, email, organization_id, organization_name, job_title, status').in('id', all));
+  const { data: ps } = await listed(db.from('participants').select('id, full_name, email, organization_id, organization_name, job_title, status, is_test').in('id', all));
   const byP = new Map<string, any[]>();
   for (const e of enr.data || []) { if (!byP.has(e.participant_id)) byP.set(e.participant_id, []); byP.get(e.participant_id)!.push(e); }
   const mine = (ps || []).filter((p: any) => pickCohort({ enrollments: byP.get(p.id) || [], cohorts: cohorts.data || [], organizationId: p.organization_id }).cohort?.id === c.id);
@@ -1059,7 +1094,7 @@ export async function cohortMembers(c: any) {
   return mine.map((p: any) => {
     const a = approvalOf((pl || []).filter((x: any) => x.participant_id === p.id));
     // approved: مساره معتمد (approvalOf)، به تحصر القاعة أعضاءها فيمن تفتح له بوابة البرنامج (P1-04)
-    return { id: p.id, name: p.full_name, email: p.email, status: p.status, title: p.job_title || null, org: p.organization_name || null, levels: a.levels, approved: a.approved };
+    return { id: p.id, name: p.full_name, email: p.email, status: p.status, title: p.job_title || null, org: p.organization_name || null, levels: a.levels, approved: a.approved, is_test: !!p.is_test };
   });
 }
 

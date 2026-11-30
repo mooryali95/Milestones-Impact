@@ -1591,6 +1591,7 @@ create table if not exists leaders.model_submissions (
   reviewed_by text,
   updated_at timestamp with time zone default now() not null,
   digested_at timestamp with time zone,
+  return_counts boolean,
   constraint model_submissions_bonus_check CHECK (((bonus >= 0) AND (bonus <= 100))),
   constraint model_submissions_rating_check CHECK (((rating IS NULL) OR ((rating >= 1) AND (rating <= 4)))),
   constraint model_submissions_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'submitted'::text, 'reviewed'::text, 'returned'::text]))),

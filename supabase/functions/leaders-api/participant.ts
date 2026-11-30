@@ -578,7 +578,7 @@ const trackView = (t: any, audience: 'participant' | 'admin') => !t ? null : {
 async function continuousFor(participantId: string, milestones: any[], programId: string | null) {
   const [hb, subs, rt, lb, kt, prog, pa] = await Promise.all([
     db.from('handbook_progress').select('quiz_score, quiz_total, completed_at, handbook_modules(title_ar)').eq('participant_id', participantId),
-    db.from('model_submissions').select('rating, reviewed_at, updated_at, learning_models(title_ar)').eq('participant_id', participantId).not('rating', 'is', null),
+    db.from('model_submissions').select('*, learning_models(title_ar)').eq('participant_id', participantId).not('rating', 'is', null),
     db.from('expert_ratings').select('overall, comment, created_at, session_id, request_id').eq('participant_id', participantId).eq('direction', 'to_participant'),
     db.from('lab_attempts').select('item_id, pct, finished_at, lab_items(title_ar)').eq('participant_id', participantId).not('finished_at', 'is', null),
     katonEvents(participantId),
@@ -1450,8 +1450,12 @@ async function myModel(p: any, id: unknown) {
   // الحقول كما تخص المشارك: بمستواه في بُعد النموذج ونطاق عمله
   const priority = await participantPriority(p.id, levels);
   // level: مستوى المشارك في بُعد النموذج، يحدد صورة دليل الحقل في الواجهة (leaders-app/src/guide.js)
-  return { ...beginnerTitle(m, levels[m.dimension]), level: levels[m.dimension] || null, fields: fieldsFor(m.fields, levels[m.dimension], p.work_scope, m.dimension === priority, (sub as any)?.answers || null, keptModel(m, levels), since) };
+  return { ...beginnerTitle(m, levels[m.dimension]), level: levels[m.dimension] || null, top_level: topLevel(levels), fields: fieldsFor(m.fields, levels[m.dimension], p.work_scope, m.dimension === priority, (sub as any)?.answers || null, keptModel(m, levels), since) };
 }
+
+// أعلى مستويات المشارك في الأبعاد: به تعرف الواجهة أن الصورة التأسيسية بسبب البُعد وحده فتفسّرها (guide.js guidanceView)
+const LEVEL_RANK: Record<string, number> = { beginner: 0, intermediate: 1, advanced: 2 };
+export const topLevel = (levels: Record<string, string>) => Object.values(levels || {}).reduce<string | null>((a, l) => (l in LEVEL_RANK && (a == null || LEVEL_RANK[l] > LEVEL_RANK[a]) ? l : a), null);
 
 // اسم المبادرة من مصدره الوحيد: بطاقة المبادرة في مكتبة النماذج
 export async function initiativeFor(participantId: string) {
