@@ -581,7 +581,15 @@ export async function submitMails(p: any, initiative: string | null, again: bool
 // capstoneNoteRef والخبير (entity_id)، فإعادة الحفظ نفسها لا تكرر البريد، وتغيير المراجع إلى آخر يُبلغ الجديد مرة
 export const CAPSTONE_RENOTIFY_ACTION = 'capstone.reviewer-renotified';
 export const renotifyKey = (participantId: string, expertId: string) => `${capstoneNoteRef(participantId)}:${expertId}`;
+// والبطاقات المسلّمة التي صار لها مستشار بالتعيين نفسه تُعاد معها (model-digest.ts renotifyGateOrphans، المرحلة ج2): مواضع
+// الاستدعاء الثلاثة (الدفعة والمجموعة وفريق الدفعة) لا تتغير. cards عددها حين يُرسل شيء، وتعذّرها لا يُسقط إعادة الوثائق
 export async function renotifyOrphans(scope: { cohortId?: string | null } = {}) {
+  const cards = await import('./model-digest.ts').then((m) => m.renotifyGateOrphans(scope))
+    .catch((e) => { console.error('gate renotify:', (e as Error)?.message || e); return null; });
+  const docs = await renotifyDocs(scope);
+  return { ...docs, ...(cards?.sent ? { cards: cards.sent } : {}) };
+}
+async function renotifyDocs(scope: { cohortId?: string | null } = {}) {
   const caps = ((must(await db.from('capstones').select('participant_id, participants!inner(*)').eq('status', 'submitted')
     .order('submitted_at', { ascending: true }).limit(500)) as any[]) ?? []);
   if (!caps.length) return { sent: 0 };

@@ -91,6 +91,9 @@ export const EVENTS = [
   ev('stale_cards', 'ops', 'info', 'بطاقات مبادرة تنتظر المستشار أكثر من يومي عمل', { allow: ['digest'], on: { digest: true }, screen: '#/leaders/capstones' }),
   // وثيقة مبادرة قُدّمت ولم يصل إشعارها إلى أي مراجع (capstone.ts noReviewerAlert): بلا مستشار ولا فريق، أو تعذّر تحديده أو الإرسال
   ev('capstone_no_reviewer', 'ops', 'critical', 'وثيقة مبادرة قُدّمت ولم يصل إشعارها إلى مراجع', { screen: '#/leaders/capstones?view=no_reviewer' }),
+  // بطاقة مبادرة سُلّمت ولم يصل إشعارها إلى أي مراجع (model-digest.ts notifyGate): بلا مستشار ولا بريد فريق، أو تعذّر تحديده أو
+  // الإرسال. شاشته مركز البريد حيث سطر «بطاقات مسلّمة بلا مراجع» بروابط دفعاتها لتعيين المستشار (ops-health.js)
+  ev('card_no_reviewer', 'ops', 'critical', 'بطاقة مبادرة سُلّمت ولم يصل إشعارها إلى مراجع', { screen: '#/leaders/mailcenter' }),
   ev('mail_cap', 'ops', 'critical', 'بلغ البريد سقفه اليومي'),
   ev('captcha_unconfigured', 'ops', 'critical', 'التحقق البشري غير مهيأ'),
   ev('audit_failed', 'ops', 'critical', 'تعذر الكتابة في سجل التدقيق'),
