@@ -9,6 +9,7 @@ import { cleanGroup, DEFAULTS, resolveSettings, SETTINGS } from './settings.js';
 import { lockedOff, routingChanges } from '../_shared/notify-routing.js';
 import { resetNotifySettings } from '../_shared/notify-settings.ts';
 import { peopleCount } from './logic.js';
+import { SUPERVISOR_ALSO_JUDGE_AR } from './labels.js';
 import { missingColumn } from './missing-column.ts';
 
 type Body = Record<string, any>;
@@ -72,11 +73,12 @@ async function approvedExperts() {
   return (data || []).filter(journeyApproved).map((e: any) => ({ id: e.id, full_name: e.full_name }));
 }
 
-// المشرف الافتراضي (الميزة 2): المختار معتمد في الرحلة، وليس محكّمًا صريحًا لدفعة أو مجموعة (لا تكرار)
-// ومحكّم جهة افتراضيًا (organizations.default_advisor_expert_id، يُنسخ على كل دفعة جديدة للجهة) كذلك. تعذّر أي عدّ يرمي 503 ولا يُجيز الحفظ.
+// المشرف الافتراضي (الميزة 2): المختار معتمد في الرحلة. كونه محكّمًا صريحًا لدفعة أو مجموعة أو محكّم جهة مسموح (قرار المالك
+// 2026-11-30، م4): سبب الإحالة يُشتق من مستوى advisorSource فلا يختلط المصدران، ويعيد العدّ سطرًا إعلاميًا لا رفضًا. تعذّر العدّ يرمي 503.
 // وتغيير مشرف قائم أو إفراغه يطلب تأكيدًا بعدد من يغطيهم الآن (confirm_needed، كتأكيد إزالة آخر محكّم)
-async function checkFallback(id: string, before: string, confirmed: boolean) {
+async function checkFallback(id: string, before: string, confirmed: boolean): Promise<string> {
   const busy = () => new Fail('تعذّر التحقق من المشرف الافتراضي الآن، حاول بعد قليل', 503, 'busy');
+  let note = '';
   if (id) {
     const { journeyApproved } = await import('./logic.js');
     const { data: e, error } = await db.from('experts').select('id, status, roles').eq('id', id).maybeSingle();
@@ -89,12 +91,12 @@ async function checkFallback(id: string, before: string, confirmed: boolean) {
     ]);
     // قبل ترحيل 20261130150000 لا عمود للجهة: لا محكّم جهة يُعد
     if (c.error || g.error || (o.error && !missingColumn(o.error))) throw busy();
-    if ((c.count || 0) + (g.count || 0) + (o.error ? 0 : o.count || 0) > 0) throw new Fail('هذا الخبير محكّم صريح لدفعة أو مجموعة أو محكّم جهة افتراضي. أزله من هناك أولًا، أو اختر غيره مشرفًا افتراضيًا', 400, 'fallback_explicit');
+    if ((c.count || 0) + (g.count || 0) + (o.error ? 0 : o.count || 0) > 0) note = SUPERVISOR_ALSO_JUDGE_AR;
   }
-  if (!before || id === before || confirmed) return;
+  if (!before || id === before || confirmed) return note;
   const { fallbackCoverage } = await import('./advisor.ts');
   const n = (await fallbackCoverage().catch(() => { throw busy(); })).covered.length;
-  if (!n) return;
+  if (!n) return note;
   throw new Fail(fallbackChangeWarning(n, !!id), 409, 'confirm_needed', { affected: n });
 }
 /** نص تأكيد تغيير المشرف الافتراضي أو إفراغه @param {number} n من يغطيهم الآن */
@@ -164,7 +166,7 @@ export async function adminSave(a: Admin, b: Body) {
   const before = rows.find((r: any) => r.key === group)?.value || null;
   const c = cleanGroup(group, b.values, before);
   if (!c.ok) throw new Fail(Object.values(c.errors || {})[0] || 'قيمة غير صالحة', 400, 'invalid', { errors: c.errors });
-  if (group === 'fallback_advisor') await checkFallback(String((c.value as any)?.expert_id || ''), String((before as any)?.expert_id || ''), b.confirm === true);
+  const fbNote = group === 'fallback_advisor' ? await checkFallback(String((c.value as any)?.expert_id || ''), String((before as any)?.expert_id || ''), b.confirm === true) : '';
   const { error } = await db.from('app_settings').upsert({ key: group, value: c.value, updated_by: a.email, updated_at: new Date().toISOString() });
   if (error) throw new Fail('تعذّر حفظ الإعدادات', 500, 'save_failed');
   await audit('admin', a.email, 'admin.settings-save', 'app_settings', group, { key: group, value: before }, { key: group, value: c.value });
@@ -175,9 +177,9 @@ export async function adminSave(a: Admin, b: Body) {
       const fallback = await fallbackChanged(a, was, now);
       // مشرف افتراضي جديد: الوثائق المقدَّمة التي صار مراجعها يصلها بريدها مرة (capstone.ts renotifyOrphans)
       if (now) await import('./capstone.ts').then((m) => m.renotifyOrphans()).catch((e) => console.error('capstone renotify:', (e as Error)?.message || e));
-      return { ...(await adminGet()), fallback };
+      return { ...(await adminGet()), fallback, ...(fbNote ? { info: fbNote } : {}) };
     }
-    return adminGet();
+    return { ...(await adminGet()), ...(fbNote ? { info: fbNote } : {}) };
   }
   if (group === 'notifications') {
     resetNotifySettings();

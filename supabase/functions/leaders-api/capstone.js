@@ -691,7 +691,7 @@ export const CARD_REVIEW_CRITERIA = CARD_CRITERIA.map((c) => c.advisor);
 export function cardGate(status) {
   if (status === 'reviewed') return { state: 'approved', ok: true, reason: null };
   if (status === 'submitted') return { state: 'waiting', ok: false, reason: 'بطاقة المبادرة بانتظار اعتماد المستشار. تُقدَّم الوثيقة بعد اعتمادها.' };
-  if (status === 'returned') return { state: 'returned', ok: false, reason: 'أعاد المستشار بطاقة المبادرة بملاحظات. عدّلها وسلّمها ليعتمدها.' };
+  if (status === 'returned') return { state: 'returned', ok: false, reason: 'أُعيدت بطاقة المبادرة بملاحظات. عدّلها وسلّمها ليُعتمد اختيارها.' };
   return { state: 'none', ok: false, reason: 'قدّم بطاقة المبادرة ليعتمد المستشار اختيارها قبل تقديم الوثيقة.' };
 }
 
@@ -701,7 +701,7 @@ export function cardGate(status) {
 export const CARD_WAIT_LINE_AR = `تابع رحلتك وفصول وثيقتك، والمستشار يراجع بطاقتك خلال ${APPROVAL_SLA_AR}`;
 export const CARD_REVIEW_TASK_AR = 'راجع بطاقتك';
 // سطر البريد الواحد عند إعادة البطاقة لمن انطلق بعد تسليمها
-export const CARD_RETURNED_MAIL_AR = 'أعاد المستشار بطاقة مبادرتك بملاحظات. رحلتك مستمرة؛ راجع بطاقتك وما يرتبط بها من فصول، ثم سلّمها من جديد.';
+export const CARD_RETURNED_MAIL_AR = 'أُعيدت بطاقة مبادرتك بملاحظات. رحلتك مستمرة؛ راجع بطاقتك وما يرتبط بها من فصول، ثم سلّمها من جديد.';
 /**
  * الفصول المتأثرة بإعادة البطاقة: ما يُربط فيها حقل باسم المبادرة أو هدفها (charterBinds عبر bind في الحقول)
  * @param {{ key: string, title?: string, fields?: any[] }[]} chapters فصول الوثيقة بحقولها

@@ -32,7 +32,7 @@ function OrgAssign({ orgId, d, onDone }) {
     const r = await L('admin.org-assign', { organization_id: orgId, expert_id: id, confirm: true });
     setBusy(false);
     if (!r.success) { toast(r.message); return; }
-    toast(r.changed ? `عُيّن المحكّم في ${r.changed === 1 ? 'دفعة واحدة' : `${r.changed} دفعات`}` : 'لا تغيير: المحكّم نفسه في كل الدفعات');
+    toast([r.changed ? `عُيّن المحكّم في ${r.changed === 1 ? 'دفعة واحدة' : `${r.changed} دفعات`}` : 'لا تغيير: المحكّم نفسه في كل الدفعات', r.info].filter(Boolean).join('. '));
     setPlan(null); onDone();
   };
   const changeAr = { same: 'لا تغيير', set: 'يُعيَّن', replace: 'يُستبدل' };
@@ -46,9 +46,9 @@ function OrgAssign({ orgId, d, onDone }) {
           </select></label>
         <button className="btn-sm ghost" disabled={busy || !id} onClick={preview}>اعرض ما سيتغير</button>
       </div>
-      {/* القائمة خبراء الرحلة المعتمدون بلا المشرف الافتراضي (يغطي من بلا محكّم تلقائيًا فلا يُعيَّن صراحة) */}
+      {/* القائمة خبراء الرحلة المعتمدون، والمشرف العام منهم (م4): تعيينه محكّمًا مسموح ويُقال بسطر إعلامي */}
       {!(d.experts || []).length && <small className="la-err" role="status">لا خبير معتمد في خدمة الرحلة يصلح محكّمًا للجهة. اعتمد خبيرًا من «الخبراء» أولًا.</small>}
-      {d.fallback?.full_name && <small className="la-muted">المشرف الافتراضي ({d.fallback.full_name}) ليس في القائمة: يغطي من بلا محكّم تلقائيًا.</small>}
+      {d.fallback?.full_name && <small className="la-muted">المشرف العام ({d.fallback.full_name}) يغطي من بلا محكّم تلقائيًا، ويصح تعيينه محكّمًا للجهة أيضًا.</small>}
       <small className="la-muted">يُكتب على دفعات الجهة غير المغلقة، ويُحفظ محكّمًا افتراضيًا تأخذه دفعاتها الجديدة.{d.default_advisor ? ` الحالي: ${d.default_advisor.full_name}.` : ''}</small>
       {plan && (
         <>

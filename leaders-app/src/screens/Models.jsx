@@ -18,7 +18,7 @@ import { DIMENSIONS, levelOf } from '../labels.js';
 import { Annotated } from '../Term.jsx';
 import { DEP_AR, DEP_TYPES, depAr, formatDeps, parseDeps } from '../../../supabase/functions/leaders-api/schedule.js';
 import logoDark from '../milestone-impact.svg';
-import { CHAPTER_STATUS_AR, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { CHAPTER_STATUS_AR, doerAr, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { isGateModel } from '../../../supabase/functions/leaders-api/model-review.js';
 import { preSubmitHints } from '../presubmit.js';
 import { errorItems, isDestructive, saveStateOf, UNDO_MS } from '../form-ux.js';
@@ -702,7 +702,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
               <section className="mg-status">
                 <div className={`chip ${chipOf(s.status, m.key, d.reviewer).c}`}>{chipOf(s.status, m.key, d.reviewer).t}</div>
                 {s.rating && <div className="model-rate"><span>{rubricLevelAr(s.rating)}</span>{s.bonus ? <b>+{pointsAr(s.bonus)} تميّز</b> : null}</div>}
-                {s.feedback_ar && <blockquote className="model-fb"><b>ملاحظات {who}</b>{s.feedback_ar}</blockquote>}
+                {s.feedback_ar && <blockquote className="model-fb"><b>ملاحظات {s.decided_by ? doerAr(s.decided_by) : who}</b>{s.feedback_ar}</blockquote>}
               </section>
             )}
           </aside>

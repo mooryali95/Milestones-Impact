@@ -228,9 +228,9 @@ describe('«ينتظرك» في صندوق الخبير (المرحلة 2ج)', (
     expect(src('peer.ts')).toMatch(/noteRef: `peer:\$\{row\.id\}`, actionUntil: actionDeadline\(\)/);
     expect(src('peer.ts').match(/await resolveNotes\(`peer:\$\{r\.id\}`\)/g)).toHaveLength(4);
     expect(src('feedback360.ts')).toMatch(/noteRef: `f360:\$\{c\.id\}`, actionUntil: actionDeadline\(\)/);
-    expect(src('feedback360.ts')).toMatch(/export async function advisorDecide[\s\S]{0,600}await resolveNotes\(`f360:\$\{c\.id\}`\)/);
+    expect(src('feedback360.ts')).toMatch(/export async function advisorDecide[\s\S]{0,1000}await resolveNotes\(`f360:\$\{c\.id\}`\)/);
     expect(src('experts.ts')).toMatch(/noteRef: `offer:\$\{req\.id\}`, actionUntil: expires\.toISOString\(\)/);
-    expect(src('experts.ts')).toMatch(/async function offerNext\(req: any, pick\?: any\) \{[\s\S]{0,200}await resolveNotes\(`offer:\$\{req\.id\}`\)/);
+    expect(src('experts.ts')).toMatch(/async function offerNext\(req: any, pick\?: any[^)]*\) \{[\s\S]{0,200}await resolveNotes\(`offer:\$\{req\.id\}`\)/);
     expect(src('experts.ts')).toMatch(/'expert-request\.accepted'[\s\S]{0,120}await resolveNotes\(`offer:\$\{r\.id\}`\)/);
     expect(src('model-digest.ts')).toMatch(/noteRef: `model:\$\{p\.id\}:\$\{modelId\}`/);
     // الإغلاق في reviewSubmissionBy المشتركة، فتغلقه مراجعة المستشار ومراجعة الإدارة معًا
