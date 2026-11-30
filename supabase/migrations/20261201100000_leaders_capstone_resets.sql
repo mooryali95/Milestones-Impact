@@ -19,6 +19,6 @@ create table if not exists leaders.capstone_resets (
 );
 create index if not exists capstone_resets_participant_idx on leaders.capstone_resets (participant_id, created_at desc);
 alter table leaders.capstone_resets enable row level security;
-comment on table leaders.capstone_resets is 'أرشيف تصفير المبادرة: نسخة كاملة قبل الحذف (admin.capstone-reset، للمدير العام وحده). الاسترجاع في رأس ترحيل 20261130900000';
+comment on table leaders.capstone_resets is 'أرشيف تصفير المبادرة: نسخة كاملة قبل الحذف (admin.capstone-reset، للمدير العام وحده). الاسترجاع في رأس ترحيل 20261201100000';
 
-insert into leaders.schema_migrations (name) values ('20261130900000_leaders_capstone_resets') on conflict do nothing;
+insert into leaders.schema_migrations (name) values ('20261201100000_leaders_capstone_resets') on conflict do nothing;
