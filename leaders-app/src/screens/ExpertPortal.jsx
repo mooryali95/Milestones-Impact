@@ -18,14 +18,17 @@ import { Notice, POPUP_BLOCKED, Skel, useNotice } from '../ui.jsx';
 import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, RETURN_COUNT_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import MessageCenter from './MessageCenter.jsx';
 import { assignmentScopeAr, codeDigits, MIN_RATINGS, cohortPeriodAr, readExpertInvite } from '../../../supabase/functions/leaders-api/logic.js';
-import { chapterNoteOnly, isGateModel, readAllConfirm, readCapAr, readerTable, readingByModel, readingList } from '../../../supabase/functions/leaders-api/model-review.js';
-import { columnKind } from '../../../supabase/functions/leaders-api/doc-quality.js';
+import { chapterNoteOnly, isGateModel, readAllConfirm, readCapAr, readingByModel, readingList } from '../../../supabase/functions/leaders-api/model-review.js';
+import { AnswerVal } from './ModelAnswers.jsx';
 import { queueCutAr, ROSTER_MAX, rosterLineAr } from '../../../supabase/functions/leaders-api/peer.js';
 import { readWithRetry, transientFail, triageBoard, waitAgeAr, waitingAction } from '../xp-triage.js';
 import ExpertApply from './ExpertApply.jsx';
 import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
 import OtherDoors, { DoorButtons, doorsFromCode } from '../Doors.jsx';
 import ExpertFile from './ExpertFile.jsx';
+import { SessionForm } from './ContactActions.jsx';
+import { CONTACT_AR } from '../../../supabase/functions/leaders-api/contact.js';
+import { parseXpRoute, replaceXpQuery, xpPath } from '../xp-route.js';
 import Advisor360 from './Advisor360.jsx';
 import { xpActionAnchor } from './xp-anchors.js';
 import { flagsOf } from '../features.js';
@@ -169,19 +172,7 @@ function RateParticipant({ item, criteria, onDone }) {
 
 
 // المستشار الأساسي: نماذج مشاركي دفعته بانتظار تقييمه، بالمعيار نفسه في لوحة الإدارة
-const showVal = (v) => (Array.isArray(v) ? `جدول (${v.length} صفوف)` : v && typeof v === 'object' ? Object.values(v).filter(Boolean).join(' · ') : String(v ?? ''));
-// H8: الجدول يُقرأ جدولًا بأعمدته من تعريف حقل النموذج (readerTable)، والمبالغ بفواصل (fmtNum)
-function AnswerVal({ field, value }) {
-  const t = readerTable(field, value, columnKind);
-  if (!t) return showVal(value) || '·';
-  if (!t.rows.length) return '·';
-  return (
-    <div className="mtable-wrap"><table className="mtable">
-      <thead><tr><th>#</th>{t.head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
-      <tbody>{t.rows.map((r, ri) => <tr key={ri}><td className="mt-n">{ri + 1}</td>{r.map((c, ci) => <td key={ci}>{c || '·'}</td>)}</tr>)}</tbody>
-    </table></div>
-  );
-}
+// H8: الجدول يُقرأ جدولًا بأعمدته (AnswerVal في ModelAnswers.jsx، القارئ نفسه في ملف المشارك M4)
 // «بوابتان، والباقي ملاحظات» (قرار المالك 2026-11-23): التسليم محتسب للمشارك، والمستشار يقرأ ويكتب ملاحظة أو يطلب تعديلًا.
 // «للقراءة» مجمّعة بالمشارك والأحدث أولًا مع «قرأتها كلها»، وبطاقة المبادرة وحدها اعتماد أو إعادة (model-review.js)
 // H9: الزر المعطل لا يُظهر title في أغلب المتصفحات ولا يصله قارئ الشاشة، فالسبب على غلافه وسطر مرئي مربوط به
@@ -208,7 +199,8 @@ function SectionRetry({ title, res, onRetry }) {
 // لوحة الفرز (المرحلة 2): «ينتظرني» و«عالقون» و«متأخرون فعليًا» من صندوق الخبير وحده (xp-triage.js)
 const TRIAGE_CAP = 5;
 function TriageBoard({ queue, onOpen, onAnchor }) {
-  const [more, setMore] = useState({});
+  // العمود الموسَّع في العنوان (?col=): الرجوع من ملف أو نسخ الرابط يعيده كما كان (H16)
+  const [more, setMore] = useState(() => { const c = parseXpRoute(location.pathname, location.search).col; return c ? { [c]: true } : {}; });
   const [note, say] = useNotice();
   const [sent, setSent] = useState({});
   const [nudging, setNudging] = useState(null);
@@ -231,7 +223,7 @@ function TriageBoard({ queue, onOpen, onAnchor }) {
       <div className="stack xpp-triage-col" data-testid={`triage-${key}`}>
         <p className="small"><b>{title}</b> <span className="muted">· {list.length}</span></p>
         {!list.length ? <p className="muted small">{empty}</p> : shown.map(card)}
-        {shown.length < list.length && <button type="button" className="link small" onClick={() => setMore((m) => ({ ...m, [key]: true }))}>اعرض الكل ({list.length})</button>}
+        {shown.length < list.length && <button type="button" className="link small" onClick={() => { setMore((m) => ({ ...m, [key]: true })); replaceXpQuery({ col: key }); }}>اعرض الكل ({list.length})</button>}
       </div>
     );
   };
@@ -278,7 +270,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [note, say] = useNotice();
   // H12: «حسب المشارك» (الافتراضي، مع «قرأتها كلها») أو «حسب النموذج»: تسليمات نموذج واحد متتالية والمعيار بجانبها و«التالي»
-  const [by, setBy] = useState('participant');
+  const [by, setBy] = useState(() => (parseXpRoute(location.pathname, location.search).read === 'model' ? 'model' : 'participant'));
   // H10: مجموعة «قرأتها كلها» تبقى مكانها صفًّا «تم ✓» لحظة قبل التحديث، فلا تقفز القائمة تحت المؤشر
   const [readDone, setReadDone] = useState(null);
   const load = () => readWithRetry(() => xpCall('xp.reviews')).then(setD);
@@ -368,7 +360,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
       {gates.length > 0 && <div className="stack" style={{ gap: 6 }}><b className="small">بطاقات بانتظار اعتمادك</b>{gates.map((x) => item(x))}</div>}
       {capLine && <p className="small muted" role="note">{capLine}</p>}
       {groups.length > 0 && <div className="seg-opts" role="radiogroup" aria-label="ترتيب القراءة">
-        {[['participant', 'حسب المشارك'], ['model', 'حسب النموذج']].map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={by === k} className={by === k ? 'on' : ''} onClick={() => { setBy(k); setOpen(null); }}>{l}</button>)}
+        {[['participant', 'حسب المشارك'], ['model', 'حسب النموذج']].map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={by === k} className={by === k ? 'on' : ''} onClick={() => { setBy(k); setOpen(null); replaceXpQuery({ read: k === 'model' ? 'model' : null }); }}>{l}</button>)}
       </div>}
       {by === 'participant' && groups.map((g) => (
         <div key={g.id} className="stack" style={{ gap: 6 }}>
@@ -404,13 +396,17 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQue
   useEffect(() => { if (!initial || rev) load(); }, [rev]);
   const decide = async (b) => { const r = await xpCall('xp.rater-confirm', b); if (r.success) load(); return r; };
   // خمسون مشاركًا في القائمة: من ينتظرك أولًا ثم المتأخر ثم بالاسم، وبحث وتصفية، وعرض مختصر يُوسَّع
-  const [q, setQ] = useState('');
-  const [onlyNeeds, setOnlyNeeds] = useState(false);
+  // البحث والتصفية من العنوان (?q=&needs=1) وإليه، فالرجوع من ملف المشارك يعيدهما (H16)
+  const [q, setQRaw] = useState(() => parseXpRoute(location.pathname, location.search).q);
+  const [onlyNeeds, setNeedsRaw] = useState(() => parseXpRoute(location.pathname, location.search).needs);
+  const setQ = (v) => { setQRaw(v); replaceXpQuery({ q: v.trim() ? v : null }); };
+  const setOnlyNeeds = (v) => { setNeedsRaw(v); replaceXpQuery({ needs: v }); };
   const [all, setAll] = useState(false);
   const sorted = [...(d?.items || [])].sort((x, y) => (y.needs || 0) - (x.needs || 0) || (y.stuck_days || 0) - (x.stuck_days || 0) || String(x.name).localeCompare(String(y.name), 'ar'));
   // «بانتظارك» إجراءاتك وحدها (needsFor)، وحساب الاختبار خارج العدد كما هو خارج «مشاركوك» (C4)
   const waiting = d?.queue ? d.queue.participants_waiting : sorted.filter((x) => x.needs > 0 && !x.is_test).length;
   const term = q.trim();
+  if (!d) return <SectionSkeleton label="جارٍ تحميل مشاركيك" rows={4} />;
   const rows = sorted.filter((x) => (!onlyNeeds || x.needs > 0) && (!term || String(x.name).includes(term) || String(x.org || '').includes(term)));
   const shown = all || term || onlyNeeds ? rows : rows.slice(0, MINE_PAGE);
   return (
@@ -694,6 +690,16 @@ function DashboardSkeleton() {
   );
 }
 
+// هيكل قسم يُحمَّل وحده (R8/H15): بطاقة بعنوانها وصفوف رمادية بدل فراغ يقفز حين يصل الرد
+export function SectionSkeleton({ label = 'جارٍ التحميل', rows = 3 }) {
+  return (
+    <section className="card stack" aria-busy="true" aria-label={label}>
+      <Skel h={18} w="35%" />
+      {Array.from({ length: rows }, (_, i) => <Skel key={i} h={12} w={i % 2 ? '70%' : '100%'} style={{ marginTop: 6 }} />)}
+    </section>
+  );
+}
+
 // خبير جديد بلا طلبات ولا جلسات ولا مشاركين: ما يفعله الآن وما يحدث بعده، بدل لوحة فارغة (البند 6.9)
 // الملف المعتمد تعدّله الإدارة لا الخبير (portalProfileSave)، فخطوة الملف تدل على مراسلتها
 function FirstSteps({ e }) {
@@ -712,7 +718,43 @@ function FirstSteps({ e }) {
 }
 
 function Dashboard({ onOut }) {
-  const [view, setView] = useState(null);
+  // الشاشة من العنوان (xp-route.js): /x/p/<مشارك> يفتح ملفه مباشرة، وزر الرجوع يعود إلى اللوحة بتصفيتها وموضعها
+  const [view, setView] = useState(() => parseXpRoute(location.pathname, location.search).file);
+  const [scrollBack, setScrollBack] = useState(null);
+  // بعد قبول طلب الخدمة (H11): خطوة «اقترح جلسة» للمشارك نفسه بدل نهاية مسدودة
+  const [schedule, setSchedule] = useState(null);
+  useEffect(() => {
+    const on = () => {
+      const file = parseXpRoute(location.pathname, location.search).file;
+      setView((cur) => {
+        if (cur && !file) setScrollBack(history.state?.xpScroll ?? 0);
+        return file;
+      });
+      // إلى ملف (بزر التقدم): يبدأ من أعلاه لا من عمق اللوحة
+      if (file) { try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ } }
+    };
+    window.addEventListener('popstate', on);
+    // الموضع تعيده اللوحة نفسها بعد استقرار أقسامها، فلا يسابقها استرجاع المتصفح
+    let prev = null;
+    try { prev = history.scrollRestoration; history.scrollRestoration = 'manual'; } catch { /* متصفح بلا الخاصية */ }
+    return () => { window.removeEventListener('popstate', on); try { if (prev) history.scrollRestoration = prev; } catch { /* لا شيء */ } };
+  }, []);
+  useEffect(() => {
+    if (view || scrollBack == null) return undefined;
+    // الأقسام تُعاد جلبًا بعد الرجوع فيقصر طول الصفحة أولًا: يُعاد الموضع حتى يبلغه الطول أو تمضي ثانيتان
+    const y = scrollBack;
+    const start = Date.now();
+    let t = null;
+    const go = () => {
+      try { window.scrollTo(0, y); } catch { /* بيئة بلا تمرير */ }
+      const tall = (document.documentElement?.scrollHeight || 0) - (window.innerHeight || 0) >= y;
+      if (tall || Date.now() - start > 2000) { setScrollBack(null); return; }
+      t = setTimeout(go, 100);
+    };
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(go) : null;
+    if (raf == null) t = setTimeout(go, 0);
+    return () => { if (raf != null) cancelAnimationFrame(raf); clearTimeout(t); };
+  }, [view, scrollBack]);
   // null: لم يختر بعد، فعضو اللجنة بلا دور يدخل القارئ مباشرة ومن جمع الخدمتين يرى لوحته
   const [book, setBook] = useState(null);
   // رابط باب من الكتاب (‎#ch=…‎): يفتح القارئ على الباب لمن له وصول إلى الكتاب، والقارئ نفسه يتحقق أن الباب متاح له
@@ -751,17 +793,36 @@ function Dashboard({ onOut }) {
   const [rev, setRev] = useState(0);
   const refresh = () => { setRev((n) => n + 1); return load(true); };
   // ما جاء مجمّعًا يُستعمل مرة: فتح ملف مشارك ثم الرجوع يعيد تركيب الأقسام، فتطلب حالها الحالية لا نسخة التحميل الأول
-  const openFile = (id) => { setD((x) => (x ? { ...x, preload: undefined } : x)); setView(id); };
+  // فتح ملف مدخل تاريخ جديد: موضع التمرير يُحفظ في مدخل اللوحة، والعنوان يحمل التصفية كما هي
+  const openFile = (id) => {
+    setD((x) => (x ? { ...x, preload: undefined } : x));
+    try {
+      history.replaceState({ ...(history.state || {}), xpScroll: window.scrollY || 0 }, '');
+      history.pushState({ xpFile: id, xpFromList: true }, '', xpPath(id) + location.search);
+    } catch { /* عنوان بلا تغيير */ }
+    setView(id);
+    try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ }
+  };
+  // الرجوع من الملف: إن فُتح من اللوحة فزر الرجوع نفسه (history.back) فيعود الموضع، وإن دخل برابط مباشر فاللوحة مكانه
+  const closeFile = () => {
+    if (history.state?.xpFromList) { history.back(); return; }
+    try { history.replaceState(null, '', xpPath(null) + location.search); } catch { /* عنوان بلا تغيير */ }
+    setView(null);
+    try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ }
+  };
+  // العودة من الملف (بالزر أو بزر المتصفح) تعيد التحميل: ما كُتب فيه يظهر في العدادات والأقسام
+  const prevView = React.useRef(view);
+  useEffect(() => { if (prevView.current && !view) refresh(); prevView.current = view; }, [view]);
   if (!d) return <DashboardSkeleton />;
   if (!d.success) return <div className="page narrow"><div className="alert err" role="alert">{d.message}{canRetry(d) && <> <button type="button" className="btn ghost sm" onClick={() => { setD(null); load(); }}>أعد المحاولة</button></>}</div></div>;
   // بعد الموافقة أو التعهد تُعاد اللوحة كاملة من xp.dashboard (التكليفات وبطاقة الكتاب والأقسام المجمّعة)، لا ردّ الفعل وحده
   if (d.consent_needed) return <PortalConsent role="expert" onAccept={async () => { const r = await xpCall('xp.consent'); if (r.success) await load(); return r; }} />;
   if (d.onboarding) return <Onboarding expert={{ ...d.expert, switch_to: d.switch_to }} reviewer={!!d.content_only} onOut={onOut} reload={() => { setD(null); load(); }} />;
-  // العودة من الملف تعيد التحميل: ما كُتب فيه (اعتماد معلم، تقييم ختامي، مراجعة) يظهر في العدادات والأقسام
-  if (view) return <ExpertFile id={view} onBack={() => { setView(null); refresh(); }} onChanged={() => setRev((n) => n + 1)} />;
+  // ما كُتب في الملف (اعتماد معلم، تقييم ختامي، مراجعة) يظهر بعد العودة بالأثر أعلاه
+  if (view) return <ExpertFile id={view} onBack={closeFile} onChanged={() => setRev((n) => n + 1)} />;
   if (msgs) return <MessageCenter call={xpCall} actions={XP_MESSAGES} text={STAFF_MESSAGES_TEXT.expert} backLabel="رجوع إلى لوحتك" onUnread={setUnread}
-    actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); try { history.replaceState(null, '', location.pathname); } catch { /* عنوان بلا تغيير */ } refresh(); }}
-    onBack={() => { setMsgs(false); try { history.replaceState(null, '', location.pathname); } catch { /* عنوان بلا تغيير */ } refresh(); }} />;
+    actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); replaceXpQuery({ tab: null, prefs: null }); refresh(); }}
+    onBack={() => { setMsgs(false); replaceXpQuery({ tab: null, prefs: null }); refresh(); }} />;
   const reading = !!d.book_access && (book ?? (linked || !!d.content_only));
   if (reading && d.pledge_needed) {
     return <BookPledge lines={d.pledge} onCancel={d.content_only ? null : () => setBook(false)}
@@ -783,6 +844,7 @@ function Dashboard({ onOut }) {
   const respond = async (x, accept) => {
     const r = await xpCall('xp.respond', { id: x.id, accept });
     say(r.success ? (accept ? `قبلت طلب ${x.participant.name}. تجده في «مشاركوك».` : 'سُجّل اعتذارك، وعُرض الطلب على خبير آخر.') : r.message, !r.success);
+    if (r.success && r.accepted && r.next === 'session' && r.participant_id) setSchedule({ pid: r.participant_id, requestId: r.request_id, name: r.participant_name || x.participant.name });
     refresh();
   };
   const certificate = async () => {
@@ -838,6 +900,15 @@ function Dashboard({ onOut }) {
       </div>
 
       <TriageBoard queue={d.queue} onOpen={openFile} onAnchor={(a) => { const el = document.getElementById(a); el?.scrollIntoView?.({ block: 'start' }); return !!el; }} />
+
+      {schedule && (
+        <section className="card stack" aria-labelledby="xp-schedule" data-testid="xp-schedule-step">
+          <h2 className="as-h3" id="xp-schedule">{CONTACT_AR.session}: {schedule.name}</h2>
+          <p className="small muted">{CONTACT_AR.afterAccept}</p>
+          <SessionForm pid={schedule.pid} requestId={schedule.requestId} autoFocus onDone={() => { say(`أُرسل اقتراح الجلسة إلى ${schedule.name}.`); setSchedule(null); }} />
+          <div className="row"><button type="button" className="btn ghost sm" onClick={() => setSchedule(null)}>لاحقًا</button></div>
+        </section>
+      )}
 
       {offered.length > 0 && (
         <section className="card stack" aria-labelledby="xp-offers">
@@ -907,7 +978,7 @@ export default function ExpertPortal() {
       else setErr(['used', 'expired', 'code'].includes(r.code) ? INVITE_STALE : r.message);
     });
   }, []);
-  if (pending && !inside && !err) return <div className="center-load"><div className="spinner" /></div>;
+  if (pending && !inside && !err) return <DashboardSkeleton />;
   // إن تعذّرت الدعوة يبقى بريدها معبّأً في نموذج الدخول، فيطلب الخبير رمزًا بضغطة
   return inside ? <Dashboard onOut={() => setInside(false)} /> : <>{err && <div className="page narrow"><div className="alert err" role="alert">{err}</div></div>}<SignIn onIn={() => setInside(true)} initialEmail={invite?.email} /></>;
 }

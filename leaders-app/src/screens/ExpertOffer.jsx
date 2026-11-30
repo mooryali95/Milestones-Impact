@@ -6,6 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
 import { linkToken } from '../link-token.js';
+import { xpPath } from '../xp-route.js';
 
 const left = (iso) => {
   const h = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 36e5));
@@ -17,6 +18,8 @@ export default function ExpertOffer() {
   const [d, setD] = useState(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
+  // بعد القبول من رابط البريد (H11): المشارك الذي قُبل طلبه، ليُفتح ملفه وفيه «اقترح جلسة»
+  const [nextPid, setNextPid] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => { call('offer.get', { t }).then(setD); }, [t]);
 
@@ -26,7 +29,7 @@ export default function ExpertOffer() {
     setBusy(true); setError('');
     const r = await call('offer.respond', { t, accept });
     setBusy(false);
-    if (r.success) setDone(accept ? 'accepted' : 'declined'); else { setError(r.message); if (r.code === 'gone') setGone(true); }
+    if (r.success) { setDone(accept ? 'accepted' : 'declined'); if (accept && r.next === 'session' && r.participant_id) setNextPid(r.participant_id); } else { setError(r.message); if (r.code === 'gone') setGone(true); }
   };
 
   if (!d) return <div className="center-load"><div className="spinner" /></div>;
@@ -44,7 +47,9 @@ export default function ExpertOffer() {
         {end[2] && <div className="badge"><span aria-hidden="true">✓</span></div>}
         <h1 className="as-h2">{end[0]}</h1>
         <p className="muted">{end[1]}</p>
-        {end[2] && <a className="btn" href="/x">افتح لوحة الخبير</a>}
+        {nextPid && done === 'accepted' && <p className="small">الخطوة التالية: اقترح عليه جلسة من ملفه.</p>}
+        {nextPid && done === 'accepted' && <a className="btn" href={xpPath(nextPid)} data-testid="xo-next-session">اقترح جلسة</a>}
+        {end[2] && <a className={nextPid && done === 'accepted' ? 'btn ghost' : 'btn'} href="/x">افتح لوحة الخبير</a>}
       </div></div>
     );
   }

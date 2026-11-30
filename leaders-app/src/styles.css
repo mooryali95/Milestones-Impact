@@ -2232,3 +2232,17 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .gd-steps h4 { margin: 0; color: var(--accent); }
 .gd-steps ol { margin: 0; padding-inline-start: var(--ws-pad); }
 .as-ask.as-ask-icon { justify-content: center; font-weight: 700; }
+
+/* M8: ملف المشارك للخبير بعمودين على الشاشة العريضة (الأيمن المسار، والأيسر شريط ثابت)، وعمود واحد على الهاتف.
+   المسافات من رمز الحافة (--radius) فلا تزيد المقاسات الحرفية عن سقفها */
+.xf-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--radius) * 1.6); align-items: start; }
+.xf-main, .xf-aside { min-width: 0; }
+@media (min-width: 1180px) {
+  .xf-grid { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); }
+  .xf-aside { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; }
+}
+.xf-model-head { display: flex; gap: calc(var(--radius) * .8); align-items: baseline; width: 100%; text-align: start; background: none; border: 1px solid var(--line); border-radius: var(--radius); padding: calc(var(--radius) * .8) var(--radius); cursor: pointer; font: inherit; color: inherit; }
+.xf-model-head:hover, .xf-model-head[aria-expanded="true"] { border-color: var(--gold); }
+.xf-model-body { padding: calc(var(--radius) * .8) var(--radius); }
+.xf-note-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.xf-note-acts { display: inline-flex; gap: calc(var(--radius) * .8); margin-inline-start: calc(var(--radius) * .6); }
