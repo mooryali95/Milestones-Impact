@@ -75,7 +75,7 @@ describe('عزل حساب العرض', () => {
     expect(admin).toMatch(/listed\(db\.from\('model_submissions'\)[\s\S]*?participants!inner\([^)]*is_demo\)[\s\S]*?, 'participants'\)/);
     // التذكير الأسبوعي: حالات لا تذكير لها (ومنها الموقوف) تُستبعد في الاستعلام، ومعها حساب العرض
     expect(admin).toMatch(/listed\(db\.from\('participants'\)\.select\('id, reminded_at'\)\.not\('status', 'in', out\)\)/);
-    expect(api('capstone.ts')).toMatch(/listed\(db\.from\('capstones'\)[^;]*participants!inner\([^)]*is_demo\)'\), 'participants'\)/);
+    expect(api('capstone.ts')).toMatch(/listed\(db\.from\('capstones'\)[^;]*participants!inner\([^)]*is_demo[^)]*\)'\), 'participants'\)/);
     expect(api('programs.ts')).toMatch(/listed\(db\.from\('participants'\)[^;]*\.in\('id', all\)\)/);
   });
 });
