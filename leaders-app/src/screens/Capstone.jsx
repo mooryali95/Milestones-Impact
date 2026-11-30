@@ -18,7 +18,7 @@ import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leader
 import { GuidancePanel } from './Guidance.jsx';
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
 import { CARD_WAIT_LINE_AR, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
-import { revisionRoundAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { countAr, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
 import { docDownloadAr, WORKING_DOWNLOAD_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { caseStatus } from '../../../supabase/functions/leaders-api/business-case.js';
@@ -32,7 +32,6 @@ import { DOC_QR_AR, REVIEWER_NONE_LINE_AR } from '../../../supabase/functions/le
 import Visuals, { VisualsCard } from './Visuals.jsx';
 import { Annotated, TermLevels } from '../Term.jsx';
 
-const REVISIONS_AR = MAX_REVISIONS === 1 ? 'تحسين واحد' : MAX_REVISIONS === 2 ? 'تحسينان' : `${MAX_REVISIONS} تحسينات`;
 
 const CARD_GATE_TITLE = { none: 'الخطوة الأولى: اعتماد بطاقة المبادرة', waiting: 'بطاقة مبادرتك عند المستشار', returned: 'أعاد المستشار بطاقة مبادرتك' };
 // إغلاق بطاقة التوجيه راحة عرض لكل مشارك في جهازه (لا حالة رحلة)، فلا تعود الإشارة نفسها بعد «ليس الآن»
@@ -116,7 +115,9 @@ export function QrOption({ state, onSaved }) {
 }
 
 const STATUS_CHIP = { draft: '', submitted: 'gold', returned: 'bad', accepted: 'gold', approved: 'ok' };
-const FLOW = [['draft', 'ابنِ الفصول'], ['submitted', 'مراجعة المستشار'], ['accepted', 'تأييد الراعي إن وُجد'], ['approved', 'الاعتماد']];
+const FLOW = [['draft', 'ابنِ الفصول'], ['submitted', 'مراجعة المستشار'], ['accepted', 'تأييد الراعي'], ['approved', 'الاعتماد']];
+// طور «تأييد الراعي» لمن له راعٍ وحده: بريد راعٍ في البطاقة أو حالة تأييد مسجلة
+export const flowFor = (hasSponsor) => (hasSponsor ? FLOW : FLOW.filter(([k]) => k !== 'accepted'));
 
 function Meter({ value, min }) {
   const r = 34, c = 2 * Math.PI * r;
@@ -215,7 +216,10 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
 
   const c = d.capstone;
   const editable = c.status === 'draft' || c.status === 'returned';
-  const step = c.status === 'returned' ? 0 : Math.max(0, FLOW.findIndex(([k]) => k === c.status));
+  const hasSponsor = !!d.sponsor_email || !!c.sponsor_status || !!c.sponsor?.status;
+  const flow = flowFor(hasSponsor);
+  // بلا راعٍ: «مقبولة» تُعرض في طور المراجعة نفسه
+  const step = c.status === 'returned' ? 0 : Math.max(0, flow.findIndex(([k]) => k === (!hasSponsor && c.status === 'accepted' ? 'submitted' : c.status)));
   // الفصل الاختياري (لا حقل مطلوبًا فيه) لا يُحسب مكتملًا ولا ناقصًا، كما في الجاهزية
   const req = d.sections.filter((s) => !s.optional && !s.later && !s.deferred);
   // «منتهٍ» بالتعريف الواحد على الخط (spine.js chapterState)، فلا يقول الرأس رقمًا والخط غيره
@@ -250,7 +254,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     setMsg(r.success ? { ok: 'حُفظ الملخص.' } : { err: r.message });
   };
   const submit = async () => {
-    if (!window.confirm('تُقدَّم الوثيقة إلى المستشار، وتُقفل فصولها حتى تعود إليك. متابعة؟')) return;
+    // جولات التحسين الباقية من مصدرها (MAX_REVISIONS) بعد طرح ما استُهلك (c.revisions)
+    const left = Math.max(0, MAX_REVISIONS - (c.revisions || 0));
+    if (!window.confirm(`تُقدَّم الوثيقة إلى المستشار، وتُقفل فصولها حتى تعود إليك. ${left ? revisionRoundAr(left) : REVISIONS_SPENT_AR} متابعة؟`)) return;
     setBusy('submit'); setMsg(null);
     if (summary !== (c.summary || '')) await call('capstone.summary', { summary });
     const r = await call('capstone.submit');
@@ -291,11 +297,11 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   return (
     <TermLevels.Provider value={manifestOf(d).levels}>
     <div className="page capstone">
-      <FirstOpen id="capstone" icon="compass" title="مبادرتك من واقع تعرفه" lines={[
+      {/* تتقاعد البطاقة عند أول تقديم أو جاهزية 10٪ (tipVisible). وقاعدة التحسين انتقلت إلى تأكيد التقديم بما بقي منها */}
+      <FirstOpen id="capstone" icon="compass" title="مبادرتك من واقع تعرفه" me={{ submitted: c.status !== 'draft' || !!c.submitted_at || !!c.revisions, readiness: d.readiness }} lines={[
         'ابنِ مبادرة تقودها من واقع تعرفه: في جهة أو مجتمع أو سوق، وفصول الوثيقة تتبع نوعها (مشروع أو برنامج أو محفظة) كما حددته في ملفك.',
         'احفظ مسودتك متى شئت؛ لا يراها المستشار إلا حين تقدّمها.',
-        // قاعدة التحسين من مصدرها (MAX_REVISIONS): تُقال قبل التسليم لا بعده
-        `بعد التقديم لك ${REVISIONS_AR} بعد ملاحظات المستشار، ثم يقرر بحسب درجتها. فقدّمها حين تكتمل.`,
+        'قدّمها حين تكتمل، ويخبرك تأكيد التقديم بما بقي لك من جولات التحسين.',
       ]} />
       <section className="cp-hero">
         <div className="cp-hero-main">
@@ -307,7 +313,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           </p>
           {lensLine(d.sections) && <p className="small muted cp-lensline" data-lens-line>{lensLine(d.sections)}</p>}
           <ol className="cp-flow">
-            {FLOW.map(([k, t], i) => <li key={k} className={i < step || c.status === 'approved' ? 'past' : i === step ? 'now' : ''}><span>{i < step || c.status === 'approved' ? '✓' : i + 1}</span>{t}</li>)}
+            {flow.map(([k, t], i) => <li key={k} className={i < step || c.status === 'approved' ? 'past' : i === step ? 'now' : ''}><span>{i < step || c.status === 'approved' ? '✓' : i + 1}</span>{t}</li>)}
           </ol>
         </div>
         <div className="cp-hero-side">
@@ -500,11 +506,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
             {editable && (
               <>
                 <button className="btn gold block" disabled={!!busy || !d.can_submit} onClick={submit}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
-                {/* قبل التقديم الأول: جولة التحسين من مصدرها (MAX_REVISIONS)، ونصها من labels.js */}
-                {!c.revisions && <small className="muted" data-testid="revision-round">{revisionRoundAr(MAX_REVISIONS)}</small>}
                 {/* لا زر معطل بلا سبب ظاهر: سبب canSubmit نفسه تحت الزر بخط مقروء */}
                 {!d.can_submit && <p className="alert warn small cp-blocker" role="status" data-testid="submit-blocker">{d.blocker || 'لا تُقدَّم الوثيقة الآن.'}</p>}
-                {d.can_submit && <small className="muted">بعد التقديم تُقفل الفصول حتى يرد المستشار، ولك {REVISIONS_AR} بعد ملاحظاته، ثم تأييد الراعي إن كتبت بريده.</small>}
+                {d.can_submit && <small className="muted">بعد التقديم تُقفل الفصول حتى يرد المستشار{hasSponsor ? '، ثم يؤيدها راعيها' : ''}.</small>}
               </>
             )}
           </section>

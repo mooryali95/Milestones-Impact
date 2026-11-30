@@ -590,7 +590,7 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
 
   return (
     <div className="page book">
-      <FirstOpen id="handbook" icon="book" title="كتابك على مستواك" lines={[
+      <FirstOpen id="handbook" icon="book" title="كتابك على مستواك" me={{ chaptersRead: doneN }} lines={[
         'الأبواب مرتبة بمستواك في كل إطار؛ ابدأ بالباب المعلّم «التالي».',
         'في نهاية كل باب سؤال تأمل واختبار قصير يوثّقان قراءتك في رحلتك تلقائيًا.',
         'يحفظ الكتاب موضعك، فتعود إليه من حيث توقفت على أي جهاز.',

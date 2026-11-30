@@ -647,6 +647,8 @@ export const CLOSING_LOCKED_APPROVAL_AR = 'هذا الفصل يُكتب بعد �
 // جولات التحسين بعد ملاحظات المستشار (MAX_REVISIONS في capstone.js): سطر يراه المشارك قبل التقديم
 export const revisionRoundAr = (/** @type {number} */ n) => (n === 1 ? 'لك جولة تحسين واحدة بعد ملاحظات المستشار.'
   : n === 2 ? 'لك جولتا تحسين بعد ملاحظات المستشار.' : `لك ${n} جولات تحسين بعد ملاحظات المستشار.`);
+// وحين استُهلكت الجولات كلها: يقوله تأكيد التقديم بدل الجولة (Capstone.jsx submit)
+export const REVISIONS_SPENT_AR = 'استهلكت جولات التحسين، فيقرر المستشار بعد هذا التقديم بحسب درجتها.';
 
 // ملحق المراجع (المرحلة 24): شرح موقع الفصل من مستواه في أسطورة الملحق، وعناوينه. عناوين المواقع نفسها في CHAPTER_STANDING_AR (capstone.js)
 export const CHAPTER_STANDING_NOTE_AR = Object.freeze({

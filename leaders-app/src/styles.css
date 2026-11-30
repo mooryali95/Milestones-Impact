@@ -1732,7 +1732,7 @@ body:has(.tour) main{padding-bottom:260px}
 /* بطاقة أول فتح: مضغوطة، الأيقونة في سطر العنوان وزر «فهمت» زر لا رابط */
 .first-open { align-items: flex-start; padding: 12px 16px; }
 .first-open .ico { font-size: 1.1em; }
-.first-open ol { margin-top: 4px; line-height: 1.7; }
+.first-open ol, .first-open-fold ol { margin-top: 4px; line-height: 1.7; }
 @media (max-width: 620px) { .first-open .grow { flex-basis: 100%; } }
 
 /* بطاقة «جلستك القادمة»: في نافذتها تتقدم على الخطوة التالية وتتميز */
@@ -2232,3 +2232,5 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .gd-steps h4 { margin: 0; color: var(--accent); }
 .gd-steps ol { margin: 0; padding-inline-start: var(--ws-pad); }
 .as-ask.as-ask-icon { justify-content: center; font-weight: 700; }
+/* بطاقة البداية بعد تقاعدها: رابط مطوي بالمحتوى نفسه (FirstOpen) */
+.first-open-fold summary { cursor: pointer; color: var(--muted); }

@@ -29,6 +29,12 @@ const PREVIEW = {
 };
 
 // onHidden: أُخفيت القاعة من الإدارة والشاشة مفتوحة (رد hall_off): يتوقف السؤال الدوري ويعود المشارك إلى رحلته
+// حضور جلسة حية في القاعة: يُذكر على الجهاز لتتقاعد بطاقة البداية (راحة عرض لا سجل حضور؛ السجل في الخادم)
+const ATTENDED_KEY = 'mi_leaders_hall_attended';
+function hallAttended(nowPresent) {
+  try { if (nowPresent) localStorage.setItem(ATTENDED_KEY, '1'); return localStorage.getItem(ATTENDED_KEY) ? 1 : 0; } catch { return nowPresent ? 1 : 0; }
+}
+
 export default function Hall({ onBack, onHidden }) {
   const [v, setV] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -113,7 +119,7 @@ export default function Hall({ onBack, onHidden }) {
 
   return (
     <div className="page wide stack hall-page" data-tour="hall">
-      <FirstOpen id="hall" icon="hall" title="القاعة حيّة داخل المنصة" lines={[
+      <FirstOpen id="hall" icon="hall" title="القاعة حيّة داخل المنصة" me={{ sessionsAttended: hallAttended(live && me?.present) }} lines={[
         'حين يفتح الخبير جلسة تجد فريقك ودورك والجولة الحالية هنا دون أن تحدّث الصفحة.',
         'إجاباتك في الجولات للتعلم، ولا تدخل تقييمك المستمر ولا الختامي.',
         'سؤال لم تجد إجابته؟ اطرحه على أقرانك من «طلبات التوجيه» ويؤكد الخبير الإجابة.',
