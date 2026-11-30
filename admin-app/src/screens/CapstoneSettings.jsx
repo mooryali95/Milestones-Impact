@@ -1,4 +1,5 @@
-// شاشة «وثيقة المبادرة» للبرنامج (تصور الوثيقة الموحد 4.6، م5): حد الجاهزية، وجولات التحسين، واشتراط الراعي، والفحوص المانعة
+// شاشة «وثيقة المبادرة» للبرنامج (تصور الوثيقة الموحد 4.6، م5): حد الجاهزية، وجولات التحسين، واشتراط الراعي، والفحوص المانعة،
+// والتعديل بعد الإرسال والاعتماد (تصور تعديل الوثيقة، المرحلة 5)
 // من قائمة مسموحة، ومهلة إعادة الإرسال بعد انتهاء الدفعة، ومعاينة الوقت بالمستويات الثلاثة. الافتراض والتنظيف من capstone.js وحده
 // (capstoneConfig)، والمهلة من إعداد التقييم النهائي (final_eval) فلا تُكتب في مكانين. يصل الدفعات بعد حفظ نسخة للبرنامج
 import React, { useEffect, useState } from 'react';
@@ -8,6 +9,8 @@ import { capstoneConfig } from '../../../supabase/functions/leaders-api/capstone
 import { LEVELS } from '../../../supabase/functions/leaders-api/labels.js';
 
 const levelAr = (k) => LEVELS.find((l) => l.key === k)?.title || k;
+
+const EDITS_AR = { revision_request: 'الفصول الختامية، واقتراح تحديث لفصول الوثيقة بسبب يقرره المستشار', closing_only: 'الفصول الختامية وحدها', off: 'لا شيء، وتبقى الوثيقة المعتمدة كما هي' };
 
 const SCOPE_AR = { project: 'مشروع', program: 'برنامج', portfolio: 'محفظة' };
 
@@ -41,11 +44,18 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="la-form mi-form" role="dialog" aria-modal="true" aria-label="وثيقة المبادرة">
         <h3>وثيقة المبادرة: «{program.name}»</h3>
-        <p className="la-muted">بلا تخصيص يأخذ البرنامج الافتراض: جاهزية {d.defaults.ready_min}%، وتحسين واحد، والراعي اختياري، والفحوص الأربعة مانعة. التعديل يصل الدفعات بعد حفظ نسخة للبرنامج.</p>
+        <p className="la-muted">بلا تخصيص يأخذ البرنامج الافتراض: جاهزية {d.defaults.ready_min}%، وتحسين واحد، والراعي اختياري، والفحوص الأربعة مانعة، والسحب قبل المراجعة متاح، وتحديث واحد لفصول الوثيقة بعد اعتمادها. التعديل يصل الدفعات بعد حفظ نسخة للبرنامج.</p>
         <fieldset disabled={!canWrite || busy}>
           <label className="field"><span>أقل جاهزية للإرسال (٪)</span><input type="number" min="50" max="100" value={c.ready_min} onChange={(e) => setC({ ...c, ready_min: e.target.value })} /></label>
           <label className="field"><span>جولات التحسين بعد ملاحظات المستشار</span><input type="number" min="0" max="5" value={c.max_revisions} onChange={(e) => setC({ ...c, max_revisions: e.target.value })} /></label>
           <label className="field"><span><input type="checkbox" checked={!!c.sponsor_required} onChange={(e) => setC({ ...c, sponsor_required: e.target.checked })} /> يشترط راعيًا للمبادرة (بريده في البطاقة) قبل الإرسال</span></label>
+          <h4>التعديل بعد الإرسال والاعتماد</h4>
+          <label className="field"><span><input type="checkbox" checked={!!c.withdraw_before_review} onChange={(e) => setC({ ...c, withdraw_before_review: e.target.checked })} /> يسحب المشارك تقديمه للتعديل ما لم تبدأ مراجعته</span></label>
+          <label className="field"><span>ما يُفتح بعد الاعتماد</span>
+            <select value={c.post_approval_edits} onChange={(e) => setC({ ...c, post_approval_edits: e.target.value })}>
+              {Object.entries(EDITS_AR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select></label>
+          {c.post_approval_edits === 'revision_request' && <label className="field"><span>تحديثات فصول الوثيقة المقبولة بعد الاعتماد</span><input type="number" min="0" max="5" value={c.max_post_approval_revisions} onChange={(e) => setC({ ...c, max_post_approval_revisions: e.target.value })} /></label>}
           <label className="field"><span>مهلة إعادة الإرسال بعد انتهاء الدفعة (أيام، من إعداد التقييم النهائي)</span><input type="number" min="0" max="180" value={grace} onChange={(e) => setGrace(e.target.value)} /></label>
           <h4>الفحوص المانعة</h4>
           <p className="la-muted">المانع لا يُرسل معه. يبقى تنبيهًا لمن مستواه تأسيسي في إطار فصله.</p>

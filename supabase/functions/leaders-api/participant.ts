@@ -24,13 +24,14 @@ import {
   servedPost, anchorRepeat, levelGains, levelGated, postShortOn,
   VERIFIED_KINDS, readingVerdict, chapterCompletion, certNameOk, certNameEnOk, JOB_TITLE_MIN, fieldsFor, answeredModels, keptModel, orgVisibility, finalConfig, approvalOf, inProgram, postRatedState, cardGateOf, cardWaitStages, cardReviewGrace } from './logic.js';
 import { guidanceAi, guidanceFor } from './guidance.ts';
-import { beginnerTitle, bindAnswers, charterBinds, CHARTER_KEY, CLOSING_CHAPTERS, closingEditable, closingLock, docMinutes, importRows, trackProject } from './capstone.js';
+import { coreEditable, pendingOf } from './capstone-core-update.js';
+import { beginnerTitle, bindAnswers, charterBinds, CHARTER_KEY, CLOSING_AFTER, CLOSING_CHAPTERS, closingEditable, closingLock, docMinutes, importRows, trackProject } from './capstone.js';
 import { cardOnJourney, trackManifest, withBridges } from './track-manifest.js';
 import { qualityBlockers } from './submit-quality.js';
 import { trackHistory, unseenNew } from './track-history.ts';
 import { profileFor } from './profiles.ts';
 import { evidenceFor, participantItem } from './activities.ts';
-import { contentLevelsFor, groupOf, programEndOf, journeyDefinition, releaseOf, requirementFor } from './programs.ts';
+import { capstoneSettingsOf, contentLevelsFor, groupOf, programEndOf, journeyDefinition, releaseOf, requirementFor } from './programs.ts';
 import { brandOrgId } from './demo-cohort.ts';
 import { focusOf, focusStages, focusView } from './focus.js';
 import { continuousEvents as katonEvents } from './katon.ts';
@@ -1493,6 +1494,15 @@ export async function charterBindsFor(participantId: string) {
 
 // فصول الوثيقة تُقفل ما دامت الوثيقة عند المستشار أو الراعي أو معتمدة
 export const CAPSTONE_LOCKED = ['submitted', 'accepted', 'approved'];
+// طلب تحديث الجوهر المعلق بعد الاعتماد (المرحلة 4): يفتح فصول الوثيقة على الإجابات الحية نسخةَ عمل (coreEditable)،
+// وتبقى اللقطة المعتمدة هي المنشورة. قبل الترحيل لا عمود، فيُقرأ بلا طلب. cfg: إعداد البرنامج بعد القبول أو الاعتماد وحده
+// (post_approval_edits يغلق الفصل الختامي بقيمة off، المرحلة 5)، وقبلهما لا يُقرأ
+export async function capstoneEdit(p: { id: string; organization_id?: string | null }): Promise<{ status: string; pending: boolean; cfg: unknown }> {
+  const { data } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
+  const status = (data as any)?.status || 'draft';
+  const cfg = CLOSING_AFTER.includes(status) ? await capstoneSettingsOf(p) : null;
+  return { status, pending: coreEditable((data as any)?.status, pendingOf(data)), cfg };
+}
 export async function capstoneStatus(participantId: string) {
   const { data } = await db.from('capstones').select('status').eq('participant_id', participantId).maybeSingle();
   return (data as any)?.status || 'draft';
@@ -1546,12 +1556,13 @@ async function importsFor(p: any, fields: any[]) {
 
 export async function modelGet(p: any, b: Body) {
   const m = await myModel(p, b.id);
-  const [{ data: sub }, binds, status, examples] = await Promise.all([
+  const [{ data: sub }, binds, edit, examples] = await Promise.all([
     db.from('model_submissions').select('*').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle(),
     charterBindsFor(p.id),
-    m.capstone_sort != null ? capstoneStatus(p.id) : null,
+    m.capstone_sort != null ? capstoneEdit(p) : null,
     m.capstone_sort != null ? examplesFor(p) : null,
   ]);
+  const status = edit?.status ?? null;
   // من يراجع نماذجه: مستشاره، وبلاه فريق البرنامج (model-review.js). تعذّر القراءة يبقي النص الافتراضي (المستشار)
   const reviewer = reviewerKind(await advisorOf(p).catch(() => ({ id: '?' })));
   const initiative = binds.initiative;
@@ -1567,7 +1578,8 @@ export async function modelGet(p: any, b: Body) {
     work_scope: p.work_scope || null,
     imports: await importsFor(p, m.fields),
     // الختامي للتأسيسي يُكتب بعد اعتماد الوثيقة رغم قفلها (closingEditable)؛ قفله بالتاريخ يحمله خط الوثيقة (deferred)
-    capstone: m.capstone_sort != null ? { status, locked: CAPSTONE_LOCKED.includes(status as string) && !closingEditable(m.key, m.level, status) } : null,
+    // وفي المعتمدة ذات طلب التحديث المعلق تُفتح فصول الجوهر نسخةَ عمل (updating)، بلا رقم نسخة
+    capstone: m.capstone_sort != null ? { status, locked: CAPSTONE_LOCKED.includes(status as string) && !closingEditable(m.key, m.level, status, edit?.cfg) && !edit?.pending, ...(edit?.pending ? { updating: true } : {}) } : null,
   };
 }
 
@@ -1585,15 +1597,16 @@ export async function examplesFor(p: any) {
 // حفظ مسودة أو تسليم نهائي؛ التسليم يمنح نقاط النموذج مرة واحدة
 export async function modelSave(p: any, b: Body) {
   const m = await myModel(p, b.id);
-  const [{ data: prev }, binds, status] = await Promise.all([
+  const [{ data: prev }, binds, edit] = await Promise.all([
     db.from('model_submissions').select('id, status').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle(),
     m.key === CHARTER_KEY ? null : charterBindsFor(p.id),
-    m.capstone_sort != null ? capstoneStatus(p.id) : null,
+    m.capstone_sort != null ? capstoneEdit(p) : null,
   ]);
+  const status = edit?.status ?? null;
   // بطاقة المبادرة وحدها تُقفل بعد اعتمادها (بوابة)؛ بقية النماذج تبقى قابلة للتعديل بعد قراءتها وملاحظتها،
   // والحفظ لا يُنزل حالتها فتبقى محتسبة في الرحلة (تصور «بوابتان، والباقي ملاحظات»)
   if (prev?.status === 'reviewed' && isGateModel(m.key)) throw new Fail('اعتُمدت بطاقة المبادرة ولا يمكن تعديلها');
-  if (CAPSTONE_LOCKED.includes(status as string) && !closingEditable(m.key, m.level, status)) throw new Fail('هذا فصل في وثيقة مبادرتك، وهي عند المراجعة أو معتمدة فلا يُعدَّل الآن', 409, 'capstone_locked');
+  if (CAPSTONE_LOCKED.includes(status as string) && !closingEditable(m.key, m.level, status, edit?.cfg) && !edit?.pending) throw new Fail('هذا فصل في وثيقة مبادرتك، وهي عند المراجعة أو معتمدة فلا يُعدَّل الآن', 409, 'capstone_locked');
   // الفصل الختامي المقفل للتأسيسي حتى آخر أسبوعين من برنامجه، أو حتى اعتماد الوثيقة إن لم تُعرف نهايته:
   // القاعدة نفسها التي تعرضه بها الوثيقة (closingLock وprogramEndOf)
   if (CLOSING_CHAPTERS.includes(m.key) && m.level === 'beginner') {

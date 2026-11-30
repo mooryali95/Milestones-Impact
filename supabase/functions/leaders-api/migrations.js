@@ -223,6 +223,8 @@ export const MIGRATIONS = [
   '20261130310000_leaders_owner_cleanup',
   '20261130400000_leaders_guidance_source',
   '20261130500000_leaders_guide_answers',
+  '20261130600000_leaders_capstone_versions',
+  '20261130700000_leaders_capstone_pending_update',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {

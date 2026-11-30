@@ -18,9 +18,9 @@ import { summaryFromCard } from './business-case.js';
 import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
-  APPROVAL_POINTS, bindAnswers, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, CARD_WAIT_LINE_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
+  APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, CARD_WAIT_LINE_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
   capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
-import { APPROVAL_SLA_AR, DECIDER_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
+import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
 import { docFingerprint, freezeIssued, issuedFingerprint, rejectionStats, verifyKey } from './doc-quality.js';
 import { docFormFor } from './doc-form.js';
@@ -34,6 +34,11 @@ import { trackingFor, trackingOf } from './tracking.ts';
 import { get as finalGet } from './final.ts';
 import { profileFor } from './profiles.ts';
 import { counted, listed, simulated } from './counting.ts';
+import { changesView, sectionsFromBuild, versionFingerprint, versionSnapshot } from './capstone-versions.js';
+import { annexTimeline } from './capstone-annexes.js';
+import { CHECKPOINTS } from './tracking.js';
+import { chapterDiff } from './capstone-versions.js';
+import { cleanReason, cohortEnded, coreBase, coreEditable, coreUpdateState, CORE_UPDATE_AR, decisionError, earlierVerify, participantView, pendingOf, pendingSent, restorePlan } from './capstone-core-update.js';
 
 type Body = Record<string, any>;
 
@@ -215,6 +220,10 @@ export async function get(p: any) {
     capstone: {
       status, status_title: (STATUS_TITLES as Record<string, string>)[status], summary: c?.summary_ar || '', revisions: c?.revisions || 0, max_revisions: d.cfg.max_revisions,
       submitted_at: c?.submitted_at || null, approved_at: c?.approved_at || null,
+      // سحب التقديم قبل بدء المراجعة (canWithdraw): أول ملاحظة أو قرار من المستشار يغلقه
+      can_withdraw: canWithdraw(c, d.sections.map((x: any) => ({ reviewed_at: x.sub?.reviewed_at || null })), d.cfg),
+      // «اقترح تحديثًا» بعد الاعتماد (المرحلة 4): الزر والشارة وحدهما، بلا رقم نسخة ولا سبب داخلي
+      core_update: status === 'approved' ? participantView(await coreStateOf(p, c)) : null,
       // الملاحظات تصل المشارك فور المراجعة، والدرجات بعد الاعتماد
       review: reviewView(c, status === 'approved', c?.reviewed_at ? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id] : 'advisor'), sponsor: sponsorView(c),
     },
@@ -232,11 +241,254 @@ export async function get(p: any) {
 }
 
 export async function saveSummary(p: any, b: Body) {
-  const { data: c } = await db.from('capstones').select('status').eq('participant_id', p.id).maybeSingle();
-  if (CAPSTONE_LOCKED.includes(c?.status)) throw new Fail('الوثيقة عند المراجعة أو معتمدة، فلا تُعدَّل الآن', 409, 'capstone_locked');
+  const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
+  if (CAPSTONE_LOCKED.includes(c?.status) && !coreEditable(c?.status, pendingOf(c))) throw new Fail('الوثيقة عند المراجعة أو معتمدة، فلا تُعدَّل الآن', 409, 'capstone_locked');
   const summary = String(b.summary ?? '').trim().slice(0, 3000) || null;
   must(await db.from('capstones').upsert({ participant_id: p.id, summary_ar: summary, updated_at: new Date().toISOString() }, { onConflict: 'participant_id' }));
   return { success: true };
+}
+
+// سحب التقديم للتعديل قبل بدء المراجعة (تصور تعديل الوثيقة، المرحلة 1): يعيدها مسودة، ولا يمس revisions، ويُسجَّل في التدقيق.
+// التحديث مشروط بالحالة submitted، فلا يسبق قرارًا صدر بين القراءة والكتابة
+export async function withdrawSubmission(p: any) {
+  const [{ data: c }, { data: subs }, cfg] = await Promise.all([
+    db.from('capstones').select('status, submitted_at, reviewed_at, revisions').eq('participant_id', p.id).maybeSingle(),
+    db.from('model_submissions').select('reviewed_at').eq('participant_id', p.id),
+    capstoneSettingsOf(p),
+  ]);
+  if (!canWithdraw(c as any, (subs as any[]) || [], cfg)) throw new Fail(CAPSTONE_WITHDRAW_AR.closed, 409, 'review_started');
+  const now = new Date().toISOString();
+  const data = must(await db.from('capstones').update({ status: 'draft', updated_at: now }).eq('participant_id', p.id).eq('status', 'submitted').select('participant_id'));
+  if (!(data as any[])?.length) throw new Fail(CAPSTONE_WITHDRAW_AR.closed, 409, 'review_started');
+  await audit('participant', p.email, 'capstone.withdraw', 'capstones', p.id, { status: 'submitted', submitted_at: (c as any).submitted_at }, { status: 'draft', revisions: (c as any).revisions || 0 });
+  return { success: true };
+}
+export async function withdraw(p: any) {
+  await withdrawSubmission(p);
+  return await get(p);
+}
+
+// ── نسخ الوثيقة (تصور تعديل الوثيقة، المرحلة 2، الترحيل 20261130600000): لقطة عند كل إرسال وعند الاعتماد ──
+// النسخة ما في الإجابات أصلًا (capstone-versions.js versionSnapshot) مع التاريخ وصاحب الفعل. تعذّر الكتابة (قبل الترحيل)
+// لا يُفشل الإرسال ولا الاعتماد: يُسجَّل في السجل وحده. الرقم التالي بعد آخر نسخة، والقيد الفريد يمنع نسختين بالرقم نفسه
+export async function recordVersion(participantId: string, kind: 'submit' | 'approve' | 'update', snap: any, by: string | null, issued: string | null = null, reason: string | null = null, outcome: 'kept' | null = null) {
+  try {
+    const { data: last } = await db.from('capstone_versions').select('version').eq('participant_id', participantId).order('version', { ascending: false }).limit(1);
+    const version = (((last as any[]) || [])[0]?.version || 0) + 1;
+    // المقترح المرفوض (outcome kept) بلا بصمة: لا يُتحقق به ولا يُحسب نسخة معتمدة
+    const { error } = await db.from('capstone_versions').insert({ participant_id: participantId, version, kind, snapshot: snap, fingerprint: outcome ? null : versionFingerprint(snap, issued), created_by: by, reason, ...(outcome ? { outcome } : {}) });
+    if (error) console.error('capstone version:', error.message || error);
+  } catch (e) {
+    console.error('capstone version:', e);
+  }
+}
+// الفرق فصلًا بفصل حين تعود الوثيقة: يُحسب عند العرض من آخر نسختين ولا يُخزَّن. للمستشار المسند والإدارة وحدهما،
+// ولا يُوضع في الوثيقة نفسها فلا تمسه الطباعة ولا التحقق. تعذّر القراءة: null
+export async function changesFor(participantId: string) {
+  try {
+    const { data, error } = await db.from('capstone_versions').select('version, kind, snapshot, created_at').eq('participant_id', participantId).order('version', { ascending: false }).limit(2);
+    if (error) return null;
+    return changesView((data || []) as any[]);
+  } catch {
+    return null;
+  }
+}
+
+// ملاحق ما بعد الاعتماد (المرحلة 3): خط زمني للمستشار المسند والإدارة وحدهما، يُقرأ ولا يُكتب، ولا يمس اللقطة ولا البصمة ولا الدرجة.
+// قبل الاعتماد لا ملاحق (null). تعذّر القراءة لا يحجب الوثيقة: يُرد null
+export async function annexesFor(participantId: string) {
+  try {
+    const { data: cap } = await db.from('capstones').select('status, approved_at').eq('participant_id', participantId).maybeSingle();
+    if ((cap as any)?.status !== 'approved' || !(cap as any)?.approved_at) return null;
+    const [u, s] = await Promise.all([
+      db.from('capstone_updates').select('id, period, checkpoint, benefits, narrative, verify_status, created_at, updated_at').eq('participant_id', participantId),
+      db.from('model_submissions').select('status, answers, submitted_at, updated_at, learning_models(key, title_ar)').eq('participant_id', participantId),
+    ]);
+    if (u.error || s.error) return null;
+    return { approved_at: (cap as any).approved_at, items: annexTimeline({ approvedAt: (cap as any).approved_at, updates: u.data || [], closing: s.data || [], checkpoints: CHECKPOINTS as any }) };
+  } catch { return null; }
+}
+
+// ── «اقترح تحديثًا» لفصول الجوهر بعد الاعتماد (المرحلة 4، الترحيل 20261130700000) ──
+// المعتمد ثابت والعمل حي: الطلب يفتح الإجابات الحية نسخةَ عمل (coreEditable)، واللقطة ذات البصمة تبقى المنشورة والمحتسبة.
+// طلب واحد معلق، وسبب إلزامي، ويُغلق بنهاية الدفعة. القرار للمستشار المسند أو الإدارة، ولا تتغير الدرجة إلا بإعادة تقييم صريحة،
+// ولا تُمس الشهادة. pending_update قبل الترحيل: يُقرأ فارغًا فلا يظهر الزر إلا بعده
+async function coreUsed(participantId: string) {
+  // المقبولة وحدها: المقترح الذي أُبقيت المعتمدة دونه (outcome kept) لا يُحسب
+  const { count, error } = await db.from('capstone_versions').select('id', { count: 'exact', head: true }).eq('participant_id', participantId).eq('kind', 'update').is('outcome', null);
+  if (error) return null;
+  return count || 0;
+}
+async function cohortEndsOf(p: any) {
+  const { cohort } = await cohortOf(p).catch(() => ({ cohort: null }));
+  return (cohort as any)?.ends_on || null;
+}
+async function coreStateOf(p: any, c: any) {
+  if (c?.status !== 'approved' || !('pending_update' in (c || {}))) return { can_request: false, pending: false, reason: 'not_approved' };
+  const [used, cfg] = await Promise.all([coreUsed(p.id), capstoneSettingsOf(p)]);
+  if (used === null) { const pd = pendingOf(c); return { can_request: false, pending: pendingSent(pd), editing: !!pd && !pendingSent(pd), reason: 'busy' }; }
+  return coreUpdateState({ status: c.status, pending: pendingOf(c), used, ends: await cohortEndsOf(p), max: cfg.max_post_approval_revisions, edits: cfg.post_approval_edits });
+}
+export async function requestCoreUpdate(p: any, b: Body) {
+  const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
+  const reason = cleanReason(b.reason);
+  if (!reason) throw new Fail(CORE_UPDATE_AR.reason, 400, 'reason');
+  const st = await coreStateOf(p, c);
+  if (!st.can_request) {
+    const key = st.reason === 'busy' ? null : st.reason as keyof typeof CORE_UPDATE_AR;
+    throw new Fail(key ? CORE_UPDATE_AR[key] : 'تعذّر الطلب الآن، حاول بعد قليل', 409, st.reason || 'core_update');
+  }
+  // الأساس: إجابات فصول الجوهر المعتمدة كما هي الآن (مقفلة منذ الاعتماد)، ليُعاد إليها إن أُبقيت المعتمدة
+  const [models, subs] = await Promise.all([
+    db.from('learning_models').select('id, key').not('capstone_sort', 'is', null),
+    db.from('model_submissions').select('model_id, answers').eq('participant_id', p.id),
+  ]);
+  const keyOf = new Map(((must(models) as any[]) ?? []).map((m) => [m.id, m.key]));
+  const rows = ((must(subs) as any[]) ?? []).filter((r) => keyOf.has(r.model_id)).map((r) => ({ model_id: r.model_id, key: keyOf.get(r.model_id), answers: r.answers }));
+  const pending = { reason, at: new Date().toISOString(), by: 'participant', base: coreBase(rows, (c as any)?.summary_ar ?? null, [...CLOSING_CHAPTERS]) };
+  // مشروط بأن لا طلب معلقًا، فلا يكتب طلبان متزامنان فوق بعضهما
+  const data = must(await db.from('capstones').update({ pending_update: pending, updated_at: pending.at }).eq('participant_id', p.id).eq('status', 'approved').is('pending_update', null).select('participant_id'));
+  if (!(data as any[])?.length) throw new Fail(CORE_UPDATE_AR.already, 409, 'already');
+  await audit('participant', p.email, 'capstone.update-request', 'capstones', p.id, null, { reason });
+  // لا إشعار هنا: يعدّل المشارك أولًا، ثم يرسل التحديث للمراجعة (sendCoreUpdate)
+  return await get(p);
+}
+// «أرسل التحديث للمراجعة»: يقفل الفصول ويضع الطلب أمام المستشار، وإشعار واحد عند الإرسال وحده لا عند كل حفظ.
+// مشروط بأن الطلب ما زال معلقًا، فلا يُرسل ما قُرر فيه بين القراءة والكتابة
+export async function sendCoreUpdate(p: any) {
+  const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
+  const pending = pendingOf(c);
+  if ((c as any)?.status !== 'approved' || !pending || pendingSent(pending)) throw new Fail(CORE_UPDATE_AR.not_editing, 409, 'not_editing');
+  const at = new Date().toISOString();
+  const next = { ...pending, sent_at: at };
+  const data = must(await db.from('capstones').update({ pending_update: next, updated_at: at }).eq('participant_id', p.id).eq('status', 'approved').not('pending_update', 'is', null).select('participant_id'));
+  if (!(data as any[])?.length) throw new Fail(CORE_UPDATE_AR.not_editing, 409, 'not_editing');
+  await audit('participant', p.email, 'capstone.update-send', 'capstones', p.id, null, { reason: pending.reason });
+  // غياب المستشار لا يُقال للمشارك
+  await coreRequestMail(p, at).catch((e) => console.error('capstone update mail:', e));
+  return await get(p);
+}
+// إشعار المراجع ما دام الطلب معلقًا بالإرسال نفسه: يُعاد قراءته قبل الإشعار، فإن قُرر فيه أو تغيّر فلا إشعار
+export async function coreRequestMail(p: any, sentAt: string) {
+  const { data: now } = await db.from('capstones').select('status, pending_update').eq('participant_id', p.id).maybeSingle();
+  const live = pendingOf(now);
+  if ((now as any)?.status !== 'approved' || !live || live.sent_at !== sentAt) return false;
+  const { advisorOf } = await import('./advisor.ts');
+  const { SITES } = await import('../_shared/sites.js');
+  const adv: any = await advisorOf(p).catch(() => null);
+  const to = adv ? adv.email : CONFIG.alertEmail;
+  if (!to) return false;
+  const initiative = await initiativeFor(p.id);
+  const link = adv ? `${SITES.leaders}/x` : `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
+  await sendMail(to, `طلب تحديث لوثيقة مبادرة معتمدة: ${p.full_name || ''}`.trim(), coreRequestMailBody(p.full_name || 'مشارك', initiative, link), [],
+    adv ? { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) } : { category: 'ops' });
+  return true;
+}
+export function coreRequestMailBody(participant: string, initiative: string | null, link: string) {
+  return mailShell('طلب تحديث لوثيقة معتمدة',
+    mailText(`اقترح ${bdi(participant)} تحديثًا لفصول وثيقة ${initiative ? `مبادرة «${bdi(initiative)}»` : 'مبادرته'} المعتمدة، ومعه سببه. تبقى المعتمدة كما هي حتى تقرر: اعتماد التحديث أو إبقاء المعتمدة. والدرجة لا تتغير إلا إن أعدت التقييم صراحة.`)
+    + mailButton(link, 'افتح الوثيقة'),
+    { family: 'capstone', preheader: 'طلب تحديث لوثيقة مبادرة معتمدة', footnote: '' });
+}
+// بريد القرار للمشارك: بالدور وحده (doerAr)، بلا رقم نسخة
+export function coreDecisionMail(name: string | null, accepted: boolean, note: string | null, by = 'advisor') {
+  return mailShell(`أهلًا ${bdi(name || '')}`.trim(),
+    mailText(accepted ? `اعتمد ${doerAr(by)} التحديث الذي اقترحته، فصارت وثيقة مبادرتك المعتمدة بفصولها الجديدة.` : `قرأ ${doerAr(by)} التحديث الذي اقترحته، وبقيت وثيقة مبادرتك المعتمدة كما هي بفصولها المعتمدة.`)
+    + (note ? mailNote(bdi(note)) : '')
+    + mailButton(CONFIG.appUrl, 'افتح رحلتي'),
+    { family: 'capstone', preheader: accepted ? CORE_UPDATE_AR.accepted_mail : CORE_UPDATE_AR.kept_mail, footnote: '' });
+}
+
+// النسخة المعتمدة والمقترحة فصلًا بفصل: تُحسب عند العرض ولا تُخزَّن، للمستشار المسند والإدارة وحدهما
+// المستشار يراه بعد أن يرسله المشارك وحده (sentOnly)، والإدارة في كل حال ومعه sent
+export async function coreUpdateFor(participantId: string, sentOnly = false) {
+  try {
+    const { data: c } = await db.from('capstones').select('*').eq('participant_id', participantId).maybeSingle();
+    const pending = pendingOf(c);
+    if ((c as any)?.status !== 'approved' || !pending || !(c as any).snapshot) return null;
+    if (sentOnly && !pendingSent(pending)) return null;
+    const p = await participantRow(participantId);
+    const live = await docFor(p, 'admin');
+    return { reason: pending.reason, at: pending.sent_at || pending.at, sent: pendingSent(pending), chapters: chapterDiff(versionSnapshot((c as any).snapshot), versionSnapshot(live)) };
+  } catch (e) {
+    console.error('capstone core update:', e);
+    return null;
+  }
+}
+
+// إعادة الإجابات الحية لفصول الجوهر إلى الأساس المعتمد المحفوظ مع الطلب: ما تغيّر وحده، والخلاصة كذلك. يرد عدد ما أُعيد
+async function restoreCore(participantId: string, base: any) {
+  if (!base || typeof base !== 'object') return 0;
+  const ids = Object.keys(base.answers || {});
+  const subs = ids.length ? ((must(await db.from('model_submissions').select('model_id, answers').eq('participant_id', participantId).in('model_id', ids)) as any[]) ?? []) : [];
+  const plan = restorePlan(base, subs);
+  const at = new Date().toISOString();
+  for (const r of plan) must(await db.from('model_submissions').update({ answers: r.answers, updated_at: at }).eq('participant_id', participantId).eq('model_id', r.model_id));
+  if ('summary' in base) must(await db.from('capstones').update({ summary_ar: base.summary ?? null }).eq('participant_id', participantId));
+  return plan.length;
+}
+
+// القرار: accept يصدر لقطة جديدة ببصمة جديدة (نسخة update)، وkeep يبقي المعتمدة. regrade: إعادة تقييم صريحة بالمعيار.
+// as: صفة من قرر (advisor أو admin) تُكتب في التدقيق. الإدارة تملك القرار في كل حال، بسبب إلزامي حين تقرر هي
+export async function coreUpdateDecide(a: { email: string | null; id?: string | null }, b: Body, as: 'advisor' | 'admin' = 'admin') {
+  const p = await participantRow(b.participant_id);
+  const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
+  const pending = pendingOf(c);
+  const regrade = b.regrade === true;
+  const ended = (c as any)?.status === 'approved' && cohortEnded(await cohortEndsOf(p));
+  const err = (c as any)?.status !== 'approved' ? 'none' : decisionError({ decision: b.decision, pending, regrade, ended, admin: as === 'admin' });
+  if (err) throw new Fail((CORE_UPDATE_AR as Record<string, string>)[err], 409, err);
+  const note = String(b.note || '').trim().slice(0, 1500) || null;
+  const why = String(b.reason || '').trim().slice(0, 500);
+  if (as === 'admin' && why.length < 10) throw new Fail('اكتب سبب القرار (عشرة أحرف على الأقل)', 400, 'reason');
+  const now = new Date().toISOString();
+  const actor = as === 'admin' ? 'admin' : 'system';
+  if (b.decision === 'keep') {
+    // المقترح كما كتبه المشارك يُحفظ نسخة update مرفوضة (outcome kept) بسببه، لا بصمة لها ولا تُحسب من التحديثات
+    // تعذّر بنائه لا يمنع القرار: يُسجَّل في السجل وحده
+    const proposal = await docFor(p, 'admin').then(versionSnapshot, (e) => { console.error('capstone kept proposal:', e); return null; });
+    const done = must(await db.from('capstones').update({ pending_update: null, updated_at: now }).eq('participant_id', p.id).not('pending_update', 'is', null).select('participant_id'));
+    if (!(done as any[])?.length) throw new Fail(CORE_UPDATE_AR.none, 409, 'none');
+    // تعود الإجابات الحية لفصول الجوهر إلى نصها المعتمد، فلا تفترق نسخة العمل عن المعتمدة بصمت
+    const restored = await restoreCore(p.id, pending.base);
+    if (proposal) await recordVersion(p.id, 'update', proposal, a.email, null, pending.reason || null, 'kept');
+    await resolveNotes(capstoneNoteRef(p.id));
+    const { base: _b, ...shown } = pending;
+    await audit(actor, a.email, 'capstone.update-keep', 'capstones', p.id, { pending: shown }, { as, note, restored, ...(why ? { reason: why } : {}) });
+    sendMail(p.email, CORE_UPDATE_AR.kept_mail, coreDecisionMail(p.full_name, false, note, as), [], { category: 'journey' }).catch((e) => console.error(e));
+    return { success: true, decision: 'keep' };
+  }
+  // إعادة التقييم الصريحة وحدها تغيّر الدرجة، بالمعيار نفسه وأوزانه يوم القرار
+  let graded: Body = {};
+  if (regrade) {
+    let rubric;
+    try { rubric = cleanRubric(b.scores, b.notes); } catch (e) { throw new Fail((e as Error).message); }
+    const { levels } = await levelsOf(p.id);
+    const key = trackKey(levels);
+    const { data: t } = key ? await db.from('tracks').select('priority_dimension').eq('key', key).maybeSingle() : { data: null };
+    const priority = await participantPriority(p.id, levels, (t as any)?.priority_dimension || null);
+    graded = { scores: rubric.scores, notes: rubric.notes, score: rubricScore(rubric.scores, rubricPriority(levels, priority)) };
+  }
+  // اللقطة الجديدة كما يُجمَّد الاعتماد (approve): بمعيار المستشار، والمحتوى النظيف وبصمته مجمدان. الشهادة لا تُمس
+  // الدرجة الجديدة لا تُكتب قبل القبول المشروط: تُحقن في البناء لتدخل اللقطة، وتُكتب معها في التحديث نفسه
+  const built = await build(p);
+  if (regrade && built.capstone) built.capstone = { ...built.capstone, ...graded };
+  const snapshot: any = await docOf(p, 'admin', built);
+  const prevVersion = Number((c as any).snapshot?.meta?.version) || 1;
+  snapshot.meta = { ...(snapshot.meta || {}), version: prevVersion + 1 };
+  snapshot.issued = freezeIssued(snapshot);
+  const done = must(await db.from('capstones').update({ ...graded, snapshot, pending_update: null, updated_at: now }).eq('participant_id', p.id).not('pending_update', 'is', null).select('participant_id'));
+  if (!(done as any[])?.length) throw new Fail(CORE_UPDATE_AR.none, 409, 'none');
+  await resolveNotes(capstoneNoteRef(p.id));
+  await recordVersion(p.id, 'update', versionSnapshot(snapshot), a.email, issuedFingerprint(snapshot), pending.reason || null);
+  await audit(actor, a.email, 'capstone.update-accept', 'capstones', p.id, { fingerprint: issuedFingerprint((c as any).snapshot), score: (c as any).score },
+    { fingerprint: issuedFingerprint(snapshot), as, regrade, ...(regrade ? { score: graded.score } : {}), note, ...(why ? { reason: why } : {}) });
+  sendMail(p.email, CORE_UPDATE_AR.accepted_mail, coreDecisionMail(p.full_name, true, note, as), [], { category: 'journey' }).catch((e) => console.error(e));
+  return { success: true, decision: 'accept', regrade };
+}
+export async function adminCoreUpdate(a: Admin, b: Body) {
+  await coreUpdateDecide({ email: a.email, id: a.id }, b, 'admin');
+  return adminGet({ participant_id: b.participant_id }, a);
 }
 
 export const CAPSTONE_CLOSED_AR = 'انتهت دفعتك وانقضت مهلة إرسال الوثيقة، فلا تُرسل الآن. تواصل مع فريق البرنامج';
@@ -253,6 +505,8 @@ export async function submit(p: any) {
     participant_id: p.id, status: 'submitted', readiness: d.readiness, submitted_at: now, updated_at: now,
   }, { onConflict: 'participant_id' }));
   await audit('participant', p.email, 'capstone.submit', 'capstones', p.id, null, { readiness: d.readiness, initiative: d.initiative });
+  // شكل الوثيقة نفسه الذي تُجمَّد به لقطة الاعتماد (docOf)، فيُقارن الإرسال بالمعتمد بلا فروق عرض
+  await recordVersion(p.id, 'submit', versionSnapshot(await docOf(p, 'participant', { ...d, capstone: { ...(d.capstone || {}), status: 'submitted' } }).catch(() => sectionsFromBuild(d, d.capstone?.summary_ar || ''))), p.email);
   // تأكيد للمشارك وإشعار لمراجعه (م2): بعد الحفظ والتسجيل، وتعذّر البريد لا يُفشل التقديم
   const mail = await submitMails(p, d.initiative, (d.capstone?.revisions || 0) > 0 || status === 'returned').catch((e) => { console.error('capstone submit mail:', e); return { reviewer_notified: false }; });
   // غياب المراجع لا يُقال للمشارك أبدًا (قرار المالك 2026-11-30): ينبَّه به الإدارة والمشرف العام وحدهما (submitMails)
@@ -565,6 +819,21 @@ export async function adminOptions(a: Admin, b: Body) {
   return { success: true, doc_options: next, choice: adminChoice(next), effective: effectiveQr(next) };
 }
 
+async function earlierOf(fp: string) {
+  try {
+    const { data } = await db.from('capstone_versions').select('participant_id, version, created_at, participants(is_demo)').eq('fingerprint', fp).in('kind', ['approve', 'update']).is('outcome', null).limit(5);
+    const row = ((data || []) as any[]).find((r) => r?.participants && !r.participants.is_demo);
+    if (!row) return null;
+    const { data: cur } = await db.from('capstone_versions').select('version').eq('participant_id', row.participant_id).in('kind', ['approve', 'update']).is('outcome', null).order('version', { ascending: false }).limit(1);
+    const current = ((cur || []) as any[])[0];
+    if (!current || current.version === row.version) return null;
+    // ترقيم المعتمدات وحدها (الأولى، الثانية): لا أرقام الجدول الداخلية التي تعد الإرسالات
+    const { count } = await db.from('capstone_versions').select('id', { count: 'exact', head: true }).eq('participant_id', row.participant_id).in('kind', ['approve', 'update']).is('outcome', null);
+    const { count: before } = await db.from('capstone_versions').select('id', { count: 'exact', head: true }).eq('participant_id', row.participant_id).in('kind', ['approve', 'update']).is('outcome', null).lte('version', row.version);
+    return earlierVerify({ version: before || 1, created_at: row.created_at }, { version: count || 1 });
+  } catch { return null; }
+}
+
 // ── التحقق العام من وثيقة معتمدة ببصمتها (رمز QR في صفحة الاعتماد): ما تعرضه الوثيقة على غلافها وحده، بلا محتوى ولا بريد ──
 const DOC_CHECK_LIMIT = 40; // طلبًا لكل عنوان في 10 دقائق، كالتحقق من الشهادة
 export async function verifyDoc(b: Body, ctx: { ip: string | null; ua: string | null }) {
@@ -584,7 +853,11 @@ export async function verifyDoc(b: Body, ctx: { ip: string | null; ua: string | 
   const row = ((rows || []) as any[]).find((r) => r?.participants && !r.participants.is_demo) || null;
   // السجل اختياري: قبل ترحيله يعمل التحقق ولا يُسجَّل
   await db.from('document_checks').insert({ fingerprint: valid ? fp : null, found: !!row, ip: ctx.ip, user_agent: ctx.ua }).then(() => null, () => null);
-  if (!row) return { success: true, found: false };
+  if (!row) {
+    // بصمة نسخة سابقة اعتُمد بعدها تحديث (المرحلة 4): مسجلة، والحالية أحدث منها. لا محتوى ولا اسم
+    const earlier = valid ? await earlierOf(fp) : null;
+    return earlier ? { success: true, found: true, registered: true, ...earlier, document: { fingerprint: fp, issuer: 'Milestone Impact' } } : { success: true, found: false };
+  }
   // المنع: رد محايد يثبت أن البصمة مسجلة ولا يكشف شيئًا، بلا اسم المبادرة ولا الجهة ولا البرنامج. ولا يقول authentic: المحتوى
   // لا يُعرض فلا يُطابَق، وملف بالبصمة نفسها ومحتوى آخر يُرد عليه بالجواب نفسه (تقرير الأمن الأول)
   if (!effectiveQr(row.doc_options).qr) {
@@ -757,7 +1030,8 @@ export async function adminGet(b: Body, a: Admin | null = null) {
   const doc = await withTracking({ ...document, review_levels: levelsView(state, !r.d) }, p.id);
   return {
     success: true, doc, pdf: await docTicket(`admin-${a?.id || 'owner'}`, doc),
-    capstone: c ? { ...c, sponsor_token_hash: undefined, snapshot: undefined, sponsor_state: sponsorState(c) } : { status: 'draft' },
+    // أساس طلب التحديث (إجابات المعتمدة) لا يُرسل: يكفي الفرق في core_update
+    capstone: c ? { ...c, sponsor_token_hash: undefined, snapshot: undefined, pending_update: undefined, sponsor_state: sponsorState(c) } : { status: 'draft' },
     // الحالة والجاهزية بالقاعدة نفسها التي تقرأ بها قائمة الوثائق (capstoneState)
     sections: state.sections.map(sectionView), checks: state.checks, readiness: capstoneState(c, state.readiness).readiness ?? 0,
     priority: state.weighted, max_revisions: state.cfg?.max_revisions ?? MAX_REVISIONS,
@@ -772,6 +1046,12 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     // قرار رمز التحقق (المرحلة 33): اختيار الأدمن الثلاثي ومن قرر ومتى وسببه، وتفضيل القائد والقيمة الفعلية
     qr_state: { ...qrStateFor(c), choice: adminChoice(c?.doc_options), admin: (c?.doc_options as any)?.admin || null },
     rubric: rubricFor(state.levels), leader: await leaderScore(p),
+    // ما تغيّر منذ النسخة السابقة حين تعود الوثيقة (المرحلة 2): خارج الوثيقة، فلا تمسه الطباعة
+    changes: c?.status === 'submitted' ? await changesFor(p.id) : null,
+    // ملاحق ما بعد الاعتماد (المرحلة 3): خارج الوثيقة، فلا تمسه الطباعة ولا البصمة
+    annexes: c?.status === 'approved' ? await annexesFor(p.id) : null,
+    // طلب تحديث الجوهر المعلق (المرحلة 4): سببه والفرق بين المعتمد والمقترح، خارج الوثيقة فلا يمس الطباعة ولا البصمة
+    core_update: c?.status === 'approved' ? await coreUpdateFor(p.id) : null,
     // بلا بريد صحيح للراعي لا يُطلب تأييد: تعرض الشاشة القبول بالاعتماد دون تأييد بدل خطأ بعد الحفظ
     sponsor_email: sponsorEmailFrom(state.charter, state.own),
     // المشارك كتب بريده هو راعيًا: لا يُدعى، ويُقال للمستشار سببه. والتنبيه غير المانع للنطاق العام أو الخارج عن الجهة
@@ -996,6 +1276,7 @@ async function approve(p: any, by: string, waived: string | null = null, as?: st
   // الإصدار: المحتوى النظيف للوثيقة المؤسسية وبصمتها يُجمَّدان مع شعار الجهة ولونها (meta.org)، فلا يغيّرها تعديل لاحق ولا تحسين لقواعد الجودة
   (snapshot as any).issued = freezeIssued(snapshot);
   must(await db.from('capstones').update({ snapshot }).eq('participant_id', p.id));
+  await recordVersion(p.id, 'approve', versionSnapshot(snapshot), by, issuedFingerprint(snapshot));
   const initiative = await initiativeFor(p.id);
   await award(p.id, 'capstone', p.id, APPROVAL_POINTS, `اعتماد وثيقة المبادرة: ${initiative || ''}`.trim());
   const kind = as ?? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id];

@@ -16,7 +16,7 @@ import { lastLine, NUDGE_OUTCOME_AR, NUDGE_SKIP_AR } from '../../../supabase/fun
 import ExpertAnswers from './ExpertAnswers.jsx';
 import { ModelAnswers } from './ModelAnswers.jsx';
 import ContactActions from './ContactActions.jsx';
-import { CapstoneReviewForm, openInitiative } from './CapstoneReview.jsx';
+import { AnnexTimeline, CapstoneReviewForm, CoreUpdateReview, openInitiative } from './CapstoneReview.jsx';
 import { ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
 import { journeyBlocks, stageNow } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { DIM_AR, LEVEL_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
@@ -456,6 +456,9 @@ export default function ExpertFile({ id, onBack, onChanged }) {
             {capOpen && <CapstoneReviewForm pid={p.id} onClose={() => setCapOpen(false)} onDone={(m) => { setCapOpen(false); setDocMsg(m); changed(); }} />}
           </div>
         )}
+        {/* طلب التحديث وملاحق ما بعد الاعتماد (المرحلتان 3 و4): للمراجع الفعلي وحده (advisorOf)، والخادم يحسم من يراهما */}
+        {d.capstone?.status === 'approved' && <CoreUpdateReview pid={p.id} />}
+        {d.capstone?.status === 'approved' && <AnnexTimeline pid={p.id} />}
         {docMsg && <p className="small alert info" role="status">{docMsg}</p>}
       </section>
 

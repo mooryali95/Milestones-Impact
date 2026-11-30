@@ -17,10 +17,12 @@ import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leader
 import { GuidanceButton } from './Guidance.jsx';
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
 import { CARD_WAIT_LINE_AR, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
-import { doerAr, revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { CAPSTONE_UNDER_REVIEW_AR, CAPSTONE_WITHDRAW_AR, doerAr, revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { countAr, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
 import { docDownloadAr, WORKING_DOWNLOAD_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { caseStatus } from '../../../supabase/functions/leaders-api/business-case.js';
+import { ANNEX_AR, annexOpenItems } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
+import { CORE_UPDATE_AR, REASON_MIN } from '../../../supabase/functions/leaders-api/capstone-core-update.js';
 import { exampleDoc, examplesFor } from '../guide.js';
 import { isoLtr, POPUP_BLOCKED } from '../ui.jsx';
 import { Meaning, Spine } from './InitiativeMap.jsx';
@@ -148,9 +150,70 @@ export async function openCapstoneDoc(doc, win = window.open('', '_blank'), { ke
 }
 
 // onHandbook: إحالة فصل إلى بابه في الكتاب؛ reopen: الفصل الذي يُفتح عند العودة من الكتاب
+// تأكيد داخل الصفحة بدل نافذة المتصفح (كتأكيد «أعد من البداية» في شريط العرض): سطر بما يحدث، ثم زران
+export function AskInline({ text, yes, busy, onYes, onNo, testid }) {
+  return (
+    <div className="row" role="alertdialog" aria-label={yes} data-testid={testid}>
+      <span className="small">{text}</span>
+      <button type="button" className="btn sm" disabled={busy} onClick={onYes}>{busy ? 'لحظة…' : yes}</button>
+      <button type="button" className="btn ghost sm" disabled={busy} onClick={onNo}>تراجع</button>
+    </div>
+  );
+}
+
+// طلب تحديث الجوهر: سبب إلزامي، وطلب واحد معلق. يفتح الفصول نسخةَ عمل، ثم «أرسل التحديث للمراجعة» يقفلها ويضعه أمام المستشار.
+// السطر هنا وحده في صفحة المبادرة، لا في كل فصل
+function CoreUpdate({ state, onDone }) {
+  const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [ok, setOk] = useState('');
+  const run = async (action, body) => {
+    setBusy(true); setErr('');
+    const r = await call(action, body).catch((e) => ({ success: false, message: e.message }));
+    setBusy(false);
+    if (!r.success) { setErr(r.message); return null; }
+    return r;
+  };
+  if (state.pending) return <p className="alert info small" role="status" data-testid="core-update-pending">{ok || CORE_UPDATE_AR.pending_line}</p>;
+  if (state.editing) {
+    return (
+      <section className="card stack" data-testid="core-update-editing">
+        <p className="small">{CORE_UPDATE_AR.editing_line}</p>
+        {err && <p className="alert err small" role="alert">{err}</p>}
+        {asking
+          ? <AskInline text={CORE_UPDATE_AR.send_confirm} yes={CORE_UPDATE_AR.send} busy={busy} testid="core-update-ask" onNo={() => setAsking(false)}
+            onYes={async () => { const r = await run('capstone.update-send'); if (r) { setAsking(false); setOk(CORE_UPDATE_AR.sent); onDone(r); } }} />
+          : <div><button type="button" className="btn sm" onClick={() => setAsking(true)} data-testid="core-update-submit">{CORE_UPDATE_AR.send}</button></div>}
+      </section>
+    );
+  }
+  if (!state.can_request) return null;
+  const start = async () => {
+    const r = await run('capstone.update-request', { reason });
+    if (r) { setOpen(false); setReason(''); onDone(r); }
+  };
+  return (
+    <section className="card stack" data-testid="core-update">
+      {!open ? <div><button type="button" className="btn ghost sm" onClick={() => setOpen(true)} data-testid="core-update-open">{CORE_UPDATE_AR.request}</button></div> : (<>
+        <label htmlFor="core-reason">{CORE_UPDATE_AR.reason}</label>
+        <textarea id="core-reason" className="input" rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
+        {err && <p className="alert err small" role="alert">{err}</p>}
+        <div className="row">
+          <button type="button" className="btn sm" disabled={busy || [...reason.trim()].length < REASON_MIN} onClick={start} data-testid="core-update-send">{busy ? 'لحظة…' : CORE_UPDATE_AR.start}</button>
+          <button type="button" className="btn ghost sm" disabled={busy} onClick={() => setOpen(false)}>إلغاء</button>
+        </div>
+      </>)}
+    </section>
+  );
+}
+
 export default function Capstone({ me, onEditProfile, onBack, onHandbook = null, reopen = null, onReopened = () => {} }) {
   const [d, setD] = useState(null);
   const [open, setOpen] = useState(null);
+  const [askWithdraw, setAskWithdraw] = useState(false);
   const [summary, setSummary] = useState('');
   const [busy, setBusy] = useState('');
   const [pdfNote, setPdfNote] = useState('');
@@ -259,8 +322,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     setMsg(r.success ? { ok: 'حُفظ الملخص.' } : { err: r.message });
   };
   const submit = async () => {
-    // جولات التحسين الباقية من مصدرها (MAX_REVISIONS) بعد طرح ما استُهلك (c.revisions)
-    const left = Math.max(0, MAX_REVISIONS - (c.revisions || 0));
+    // جولات التحسين الباقية من إعداد البرنامج (c.max_revisions، والافتراض MAX_REVISIONS) بعد طرح ما استُهلك (c.revisions)
+    const left = Math.max(0, (c.max_revisions ?? MAX_REVISIONS) - (c.revisions || 0));
     if (!window.confirm(`تُقدَّم الوثيقة إلى المستشار، وتُقفل فصولها حتى تعود إليك. ${left ? revisionRoundAr(left) : REVISIONS_SPENT_AR} متابعة؟`)) return;
     setBusy('submit'); setMsg(null);
     if (summary !== (c.summary || '')) await call('capstone.summary', { summary });
@@ -270,6 +333,15 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     setD(r);
     // notified.reviewer من الخادم: لا يُوعد ببريد المستشار إن لم يصل إشعار التقديم إلى مراجع
     setMsg({ ok: 'قُدّمت الوثيقة للمراجعة. يصلك بريد بالقرار.' });
+  };
+  // سحب التقديم للتعديل قبل بدء المراجعة (can_withdraw من الخادم): لا يُحسب من جولات التحسين
+  const withdraw = async () => {
+    setBusy('withdraw'); setMsg(null);
+    const r = await call('capstone.withdraw');
+    setBusy('');
+    if (!r.success) return setMsg({ err: r.message });
+    setD(r);
+    setMsg({ ok: CAPSTONE_WITHDRAW_AR.done });
   };
   // ملف PDF لكل نسخة بزرها (قرار المالك 2026-11-25): يُبنى من وثيقة الخادم لحظة الطلب، فيعكس آخر ما كُتب، والمعتمدة من لقطتها.
   // متجهي من الخادم حين يتاح (r.pdf)، وإلا في المتصفح (pdf.js downloadBest). التقدم يظهر في الزر نفسه
@@ -350,6 +422,18 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           <small className="muted">أعاد {doerAr(c.review.by)} الوثيقة إليك. عدّل الفصول ثم أعد التقديم.</small>
         </div>
       ))}
+      {/* عند المراجعة: سطر محايد، ومعه السحب للتعديل ما دامت المراجعة لم تبدأ (canWithdraw) */}
+      {c.status === 'submitted' && (
+        <div className="card cp-review" data-testid="under-review">
+          <p>{CAPSTONE_UNDER_REVIEW_AR}</p>
+          {c.can_withdraw && (<>
+            <small className="muted">{CAPSTONE_WITHDRAW_AR.hint}</small>
+            {askWithdraw
+              ? <AskInline text={CAPSTONE_WITHDRAW_AR.confirm} yes={CAPSTONE_WITHDRAW_AR.button} busy={busy === 'withdraw'} testid="withdraw-ask" onNo={() => setAskWithdraw(false)} onYes={async () => { await withdraw(); setAskWithdraw(false); }} />
+              : <div><button className="btn ghost sm" disabled={!!busy} onClick={() => setAskWithdraw(true)} data-testid="withdraw">{CAPSTONE_WITHDRAW_AR.button}</button></div>}
+          </>)}
+        </div>
+      )}
       {c.status === 'returned' && d.resubmit_until && <p className="small" data-testid="resubmit-until">أعد إرسال وثيقتك قبل نهاية {dateAr(d.resubmit_until)}، وإلا حُسبت درجتها صفرًا.</p>}
       {c.status === 'approved' && (
         <div className="card cp-review ok">
@@ -360,6 +444,23 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           {d.qr_state && <QrOption state={d.qr_state} onSaved={(qr_state) => setD((x) => ({ ...x, qr_state }))} />}
         </div>
       )}
+      {/* ما يبقى مفتوحًا بعد الاعتماد (تصور تعديل الوثيقة، المرحلة 3): ملاحق مؤرخة لا تمس المعتمد ولا درجته */}
+      {c.status === 'approved' && (
+        <section className="card stack" aria-labelledby="annex-h" data-testid="annex-open">
+          <h3 id="annex-h">{ANNEX_AR.openTitle}</h3>
+          <p>{ANNEX_AR.open}</p>
+          <ul className="small">
+            <li>{ANNEX_AR.tracking}</li>
+            {annexOpenItems(d.sections).map((x) => (
+              <li key={x.id}>{x.open
+                ? <button type="button" className="link" onClick={() => go(x.id)}>{x.written ? ANNEX_AR.edit(x.title) : ANNEX_AR.write(x.title)}</button>
+                : <span className="muted">{x.opens_at ? ANNEX_AR.opensAt(x.title, dateAr(x.opens_at)) : ANNEX_AR.opensLater(x.title)}</span>}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {/* «اقترح تحديثًا» لفصول الجوهر بعد الاعتماد (المرحلة 4): المعتمدة تبقى المنشورة، والشارة بلا رقم نسخة */}
+      {c.status === 'approved' && c.core_update && <CoreUpdate state={c.core_update} onDone={(r) => setD(r)} />}
       {/* الحساب التجريبي: المتابعة تُفتح للعرض بلا اعتماد (الخادم يحسبه له وحده ولا يخزّنه)، والشاشة تسمها «للعرض» */}
       {(c.status === 'approved' || me.participant.is_demo) && <Tracking owner={me.participant.id} />}
       {/* إشارات التعثر (4د): أعلاها أولوية وحدها، بثلاثة خيارات. تُشتق مما يرسله الخادم (stuck.js) */}

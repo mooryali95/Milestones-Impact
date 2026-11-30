@@ -2,10 +2,98 @@
 // وثيقة المبادرة عند مستشار المشارك (R2، القسم 11): قراءتها، ومراجعتها بالقرار نفسه الذي تتخذه الإدارة
 // ════════════════════════════════════════════════════════════════
 // الخادم (xp.capstone-review) يتحقق أن الخبير المستشار الفعلي، ويحسم نوع الإعادة المتاحة، ودرجة القبول تغذي مكون المشروع.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { xpCall } from '../api.js';
 import { POPUP_BLOCKED } from '../ui.jsx';
 import { RUBRIC, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
+import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
+import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
+import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
+
+// ملاحق ما بعد الاعتماد للمستشار المسند (تصور تعديل الوثيقة، المرحلة 3): الخادم يرسلها له وحده، ولا تحتاج قرارًا
+export function AnnexTimeline({ pid }) {
+  const [a, setA] = useState(null);
+  useEffect(() => { let on = true; xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on && r?.success) setA(r.annexes || null); }, () => null); return () => { on = false; }; }, [pid]);
+  if (!a) return null;
+  return (
+    <details className="stack" style={{ gap: 4 }} aria-label={ANNEX_AR.timeline} data-testid="annex-timeline">
+      <summary><b>{ANNEX_AR.timeline}</b>{a.items?.length ? <small className="muted"> ({a.items.length})</small> : null}</summary>
+      <p className="small muted">{ANNEX_AR.timelineNote}</p>
+      {!a.items?.length ? <p className="small muted">{ANNEX_AR.empty}</p> : (
+        <ol className="small">{a.items.map((x) => (
+          <li key={x.id}><b>{dateAr(x.at)}</b> · {ANNEX_KIND_AR[x.kind]}: {x.title}{x.evidence ? ` · أدلة ${x.evidence}` : ''}
+            {x.narrative && <p className="muted" style={{ whiteSpace: 'pre-wrap' }}>{x.narrative}</p>}</li>
+        ))}</ol>
+      )}
+    </details>
+  );
+}
+
+// ما تغيّر منذ النسخة السابقة حين تعود الوثيقة (تصور تعديل الوثيقة، المرحلة 2): يحسبه الخادم للمستشار وحده عند العرض
+export function VersionChanges({ changes }) {
+  if (!changes?.chapters) return null;
+  return (
+    <div className="stack" style={{ gap: 4 }} aria-label="ما تغيّر منذ النسخة السابقة">
+      <b>ما تغيّر منذ النسخة السابقة</b>
+      {!changes.chapters.length ? <p className="small muted">لم يتغيّر شيء في الإجابات.</p> : changes.chapters.map((ch) => (
+        <details key={ch.key}>
+          <summary>{ch.title} <small className="muted">({CHANGE_STATE_AR[ch.state]})</small></summary>
+          {ch.fields.map((f) => (
+            <div key={f.key} className="small">
+              <b>{f.label}</b>
+              <p className="muted" style={{ whiteSpace: 'pre-wrap' }}>قبل: {valueText(f.before) || 'فارغ'}</p>
+              <p style={{ whiteSpace: 'pre-wrap' }}>بعد: {valueText(f.after) || 'فارغ'}</p>
+            </div>
+          ))}
+        </details>
+      ))}
+    </div>
+  );
+}
+
+// طلب تحديث الجوهر بعد الاعتماد للمستشار المسند (المرحلة 4): سببه، والمعتمد مقابل المقترح فصلًا بفصل، والقرار.
+// القبول يصدر بصمة جديدة ولا يغيّر الدرجة ولا الشهادة، والإبقاء يترك المعتمدة كما هي
+export function CoreUpdateReview({ pid }) {
+  const [u, setU] = useState(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState(null);
+  useEffect(() => { let on = true; xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on && r?.success) setU(r.core_update || null); }, () => null); return () => { on = false; }; }, [pid]);
+  if (!u) return msg ? <p className="alert ok small" role="status">{msg}</p> : null;
+  const act = async (decision) => {
+    setBusy(decision); setMsg(null);
+    const r = await xpCall('xp.capstone-update', { participant_id: pid, decision, note }).catch((e) => ({ success: false, message: e.message }));
+    setBusy('');
+    if (!r.success) return setMsg(r.message);
+    setU(null); setMsg(decision === 'accept' ? 'اعتُمد التحديث، وصار للوثيقة بصمة جديدة.' : 'بقيت الوثيقة المعتمدة كما هي، وعادت فصولها عند المشارك إلى نصها المعتمد.');
+  };
+  return (
+    <section className="card stack" aria-label="طلب تحديث الوثيقة المعتمدة" data-testid="core-update-review">
+      <b>طلب تحديث الوثيقة المعتمدة</b>
+      <p className="small">{u.reason}</p>
+      <p className="small muted">تبقى المعتمدة المنشورة حتى تقرر. القبول لا يغيّر الدرجة ولا الشهادة، والإبقاء يعيد فصول المشارك إلى نصها المعتمد.</p>
+      {!u.chapters.length ? <p className="small muted">لم يتغيّر شيء في الإجابات بعد.</p> : u.chapters.map((ch) => (
+        <details key={ch.key}>
+          <summary>{ch.title} <small className="muted">({CHANGE_STATE_AR[ch.state]})</small></summary>
+          {ch.fields.map((f) => (
+            <div key={f.key} className="small">
+              <b>{f.label}</b>
+              <p className="muted" style={{ whiteSpace: 'pre-wrap' }}>المعتمد: {valueText(f.before) || 'فارغ'}</p>
+              <p style={{ whiteSpace: 'pre-wrap' }}>المقترح: {valueText(f.after) || 'فارغ'}</p>
+            </div>
+          ))}
+        </details>
+      ))}
+      <label className="small" htmlFor="core-note">ملاحظة للمشارك (اختيارية)</label>
+      <textarea id="core-note" className="input" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+      {msg && <p className="alert err small" role="alert">{msg}</p>}
+      <div className="row">
+        <button type="button" className="btn sm" disabled={!!busy} onClick={() => act('accept')}>{busy === 'accept' ? 'لحظة…' : 'اعتمد التحديث'}</button>
+        <button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => act('keep')}>{busy === 'keep' ? 'لحظة…' : 'أبقِ المعتمدة'}</button>
+      </div>
+    </section>
+  );
+}
 
 // الوثيقة تُفتح في نافذة متزامنة مع النقرة حتى لا يحجبها المتصفح، ثم تُملأ بعد رد الخادم (كما في صفحة المبادرة).
 // النافذة المحجوبة أو الخطأ أثناء الملء كانا يمضيان بلا أثر (R3): يعيد نص الخطأ للعرض، أو '' عند النجاح
@@ -36,6 +124,8 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   const [exceptional, setExceptional] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [changes, setChanges] = useState(null);
+  useEffect(() => { let on = true; xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on && r?.success) setChanges(r.changes || null); }, () => null); return () => { on = false; }; }, [pid]);
   const missing = RUBRIC.filter((r) => !scores[r.key]).map((r) => r.title);
   const ready = decision === 'accept' ? !missing.length : !!note.trim() && (!exceptional || why.trim().length >= 10);
   const send = async () => {
@@ -50,6 +140,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   };
   return (
     <div className="stack" style={{ gap: 8 }} aria-label="مراجعة وثيقة المبادرة">
+      <VersionChanges changes={changes} />
       <div className="row" role="radiogroup" aria-label="القرار">
         <button type="button" role="radio" aria-checked={decision === 'accept'} className={`btn sm ${decision === 'accept' ? '' : 'ghost'}`} onClick={() => setDecision('accept')}>اقبلها بالمعيار</button>
         <button type="button" role="radio" aria-checked={decision === 'return'} className={`btn sm ${decision === 'return' ? '' : 'ghost'}`} onClick={() => setDecision('return')}>أعدها للتحسين</button>

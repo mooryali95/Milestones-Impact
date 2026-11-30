@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261130500000_leaders_guide_answers
+-- as-of migration: 20261130700000_leaders_capstone_pending_update
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -354,6 +354,25 @@ create table if not exists leaders.capstone_updates (
   constraint capstone_updates_verify_token_hash_key UNIQUE (verify_token_hash)
 );
 
+create table if not exists leaders.capstone_versions (
+  id uuid default gen_random_uuid() not null,
+  participant_id uuid not null,
+  version integer not null,
+  kind text not null,
+  snapshot jsonb not null,
+  fingerprint text,
+  created_by text,
+  reason text,
+  created_at timestamp with time zone default now() not null,
+  outcome text,
+  constraint capstone_versions_kind_check CHECK ((kind = ANY (ARRAY['submit'::text, 'approve'::text, 'update'::text]))),
+  constraint capstone_versions_outcome_check CHECK (((outcome IS NULL) OR (outcome = 'kept'::text))),
+  constraint capstone_versions_reason_check CHECK (((reason IS NULL) OR (char_length(reason) <= 2000))),
+  constraint capstone_versions_version_check CHECK ((version > 0)),
+  constraint capstone_versions_pkey PRIMARY KEY (id),
+  constraint capstone_versions_participant_id_version_key UNIQUE (participant_id, version)
+);
+
 create table if not exists leaders.capstones (
   participant_id uuid not null,
   status text default 'draft'::text not null,
@@ -384,7 +403,9 @@ create table if not exists leaders.capstones (
   tracking_reminded_at timestamp with time zone,
   sponsor_reminded_at timestamp with time zone,
   doc_options jsonb default '{}'::jsonb not null,
+  pending_update jsonb,
   constraint capstones_doc_options_check CHECK ((jsonb_typeof(doc_options) = 'object'::text)),
+  constraint capstones_pending_update_check CHECK (((pending_update IS NULL) OR (jsonb_typeof(pending_update) = 'object'::text))),
   constraint capstones_review_note_check CHECK (((review_note IS NULL) OR (char_length(review_note) <= 3000))),
   constraint capstones_sponsor_note_check CHECK (((sponsor_note IS NULL) OR (char_length(sponsor_note) <= 2000))),
   constraint capstones_sponsor_status_check CHECK (((sponsor_status IS NULL) OR (sponsor_status = ANY (ARRAY['pending'::text, 'endorsed'::text, 'declined'::text])))),
@@ -3073,6 +3094,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.capstone_versions add constraint capstone_versions_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.capstones add constraint capstones_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -4308,6 +4333,8 @@ alter table leaders.capstone_share_notes enable row level security;
 alter table leaders.capstone_shares enable row level security;
 
 alter table leaders.capstone_updates enable row level security;
+
+alter table leaders.capstone_versions enable row level security;
 
 alter table leaders.capstones enable row level security;
 
