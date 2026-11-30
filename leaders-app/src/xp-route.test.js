@@ -41,6 +41,6 @@ describe('روابط بوابة الخبير العميقة (H16/M5)', () => {
     expect(s).toContain('replaceXpQuery({ col: key })');
     expect(s).toContain('replaceXpQuery({ needs: v })');
     // العودة تعيد تحميل اللوحة كما كانت
-    expect(s).toMatch(/if \(prevView\.current && !view\) refresh\(\)/);
+    expect(s).toMatch(/if \(prevView\.current && !view\) load\(true\)/);
   });
 });

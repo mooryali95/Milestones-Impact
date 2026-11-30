@@ -810,9 +810,9 @@ function Dashboard({ onOut }) {
     setView(null);
     try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ }
   };
-  // العودة من الملف (بالزر أو بزر المتصفح) تعيد التحميل: ما كُتب فيه يظهر في العدادات والأقسام
+  // العودة من الملف (بالزر أو بزر المتصفح) تعيد اللوحة الخفيفة: الأقسام يُعاد تركيبها بلا نسخة مجمّعة فتطلب حالها مرة، فلا يُزاد rev فيُطلب مرتين
   const prevView = React.useRef(view);
-  useEffect(() => { if (prevView.current && !view) refresh(); prevView.current = view; }, [view]);
+  useEffect(() => { if (prevView.current && !view) load(true); prevView.current = view; }, [view]);
   if (!d) return <DashboardSkeleton />;
   if (!d.success) return <div className="page narrow"><div className="alert err" role="alert">{d.message}{canRetry(d) && <> <button type="button" className="btn ghost sm" onClick={() => { setD(null); load(); }}>أعد المحاولة</button></>}</div></div>;
   // بعد الموافقة أو التعهد تُعاد اللوحة كاملة من xp.dashboard (التكليفات وبطاقة الكتاب والأقسام المجمّعة)، لا ردّ الفعل وحده

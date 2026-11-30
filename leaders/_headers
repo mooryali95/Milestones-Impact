@@ -45,6 +45,9 @@
 /x
   Cache-Control: no-cache
   ! Access-Control-Allow-Origin
+/x/*
+  Cache-Control: no-cache
+  ! Access-Control-Allow-Origin
 /verify
   Cache-Control: no-cache
   ! Access-Control-Allow-Origin
