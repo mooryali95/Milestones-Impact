@@ -21,6 +21,7 @@ import { OnboardingRail, OnboardingWelcome, onboardingStep } from './Onboarding.
 import { tabFromSearch } from './deeplink.js';
 import { lazyView, noteView, urlForView } from './reload-view.js';
 import { appUpdate, reloadOnNavigate } from '../../shared/ui/app-update.js';
+import { replayViewEnter } from '../../shared/ui/view-enter.js';
 import { welcomeSeen } from './api.js';
 import Profile from './screens/Profile.jsx';
 import MyData from './screens/MyData.jsx';
@@ -307,6 +308,12 @@ function Participant() {
     const id = setTimeout(() => window.miTrackView(signedIn ? `/${String(view).replace(/[^a-z0-9-]/gi, '')}` : '/entry'), 600);
     return () => clearTimeout(id);
   }, [view, signedIn]);
+  // حركة دخول القسم عند كل تنقل (ومنه زر الرجوع)، لا عند أول رسم: شاشة الدخول لها حركتها
+  const enteredRef = useRef(false);
+  useEffect(() => {
+    if (!enteredRef.current) { enteredRef.current = true; return; }
+    replayViewEnter();
+  }, [view]);
   useEffect(() => {
     const back = (e) => { const v = e.state?.view || 'home'; setView(v); window.scrollTo({ top: 0 }); };
     window.addEventListener('popstate', back);
