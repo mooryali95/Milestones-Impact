@@ -53,13 +53,15 @@ function CardForm({ init, modules, canWrite, onDone }) {
   );
 }
 
-export function GuideAnswers() {
+export function GuideAnswers({ draft = null }) {
   const { toast } = useUI();
   const [d, setD] = useState(null);
   const [edit, setEdit] = useState(null);
   const [busy, setBusy] = useState(false);
   const load = () => L('admin.guide-answers', {}).then(setD);
   useEffect(() => { load(); }, []);
+  // «حوّلها إلى بطاقة» من «أسئلة بلا إجابة»: مسودة بالسؤال عنوانًا وصيغة، والمرجع يختاره المدير
+  useEffect(() => { if (draft?.text) setEdit({ ...blank, title_ar: draft.text.slice(0, 140), phrasings: draft.text }); }, [draft]);
   if (!d) return <p className="la-muted small">لحظة…</p>;
   if (!d.success) return <div className="la-err">{d.message}</div>;
   if (!d.ready) return <p className="la-muted small">لم يُرحَّل جدول البطاقات بعد.</p>;
@@ -103,6 +105,39 @@ export function GuideAnswers() {
                 {c.status === 'published' && <button type="button" className="la-link" disabled={busy} onClick={() => act('admin.guide-answer-status', { id: c.id, status: 'paused' }, () => 'أُوقفت البطاقة')}>أوقف</button>}
                 {c.status === 'paused' && c.live && <button type="button" className="la-link" disabled={busy} onClick={() => act('admin.guide-answer-status', { id: c.id, status: 'published' }, () => 'استُؤنفت البطاقة')}>استأنف</button>}
               </div>}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+const usdOf = (micros) => `${(micros / 1e6).toFixed(2)} دولار`;
+
+/** «أسئلة بلا إجابة» (المرحلة 5): مجمّعة بلا هوية، ولا يظهر سؤال سأله أقل من ثلاثة مشاركين، وتحتها توفير الإجابات المحلية */
+export function GuideUnanswered({ canWrite, onConvert }) {
+  const [d, setD] = useState(null);
+  useEffect(() => { L('admin.guide-unanswered', {}).then(setD); }, []);
+  if (!d) return <p className="la-muted small">لحظة…</p>;
+  if (!d.success) return <div className="la-err">{d.message}</div>;
+  const s = d.savings;
+  return (
+    <div className="stack">
+      <p className="small" data-testid="gd-savings">
+        {s.local > 0
+          ? <>أجاب المساعد محليًا {s.local} مرة في {d.days} يومًا{s.model > 0 ? <>، فوفّر نحو {usdOf(s.saved_micros)} بمتوسط كلفة رد النموذج الفعلية ({usdOf(s.avg_micros)} من {s.model} ردًا)</> : '، ولا ردود من النموذج بعد يُحسب منها التوفير'}.</>
+          : <span className="la-muted">لا إجابات محلية في {d.days} يومًا بعد.</span>}
+      </p>
+      <p className="la-muted small">أسئلة لم يجد لها المساعد جوابًا في {d.days} يومًا، مطبّعة ومجمّعة بلا اسم ولا وقت. لا يظهر سؤال سأله أقل من {d.min} مشاركين.</p>
+      {d.groups.length === 0 ? <p className="la-muted small">لا سؤال تكرر بما يكفي بعد.</p> : (
+        <table className="la-table" aria-label="أسئلة بلا إجابة">
+          <thead><tr><th>السؤال</th><th>المشاركون</th><th /></tr></thead>
+          <tbody>{d.groups.map((g) => (
+            <tr key={g.text}>
+              <td>{g.text}</td>
+              <td>{g.count}</td>
+              <td>{canWrite && <button type="button" className="la-link" onClick={() => onConvert({ text: g.text, n: Date.now() })}>حوّلها إلى بطاقة</button>}</td>
             </tr>
           ))}</tbody>
         </table>

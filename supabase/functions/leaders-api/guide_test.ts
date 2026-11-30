@@ -336,7 +336,9 @@ Deno.test('حراسة نصية: كل استعلام على المحادثات م
   const WATCH_COUNTS = "db.from('guidance_messages').select('verdict, guard').eq('role', 'assistant')";
   // والثالث: ملخص Slack الأسبوعي (المرحلة د3، guideWeekVerdicts) بأحكام وأوقات بلا نص ولا معرّف مشارك، محدد حرفيًا
   const WEEK_COUNTS = "db.from('guidance_messages').select('verdict, guard, confirmed_at, created_at').eq('role', 'assistant')";
-  for (const q of qs) assert(/\.eq\('participant_id', (p\.id|pid)\)|insert\(row\)/.test(q) || [ADMIN_COUNTS, WATCH_COUNTS, WEEK_COUNTS].some((x) => q.startsWith(x)), q);
+  // والرابع: «أسئلة بلا إجابة» (المرحلة 5، guideUnanswered) يقرأ النص ليجمّعه فلا يخرج إلا مطبّعًا بعدد المشاركين المختلفين، محدد حرفيًا
+  const UNANSWERED = "db.from('guidance_messages').select('participant_id, role, body, verdict";
+  for (const q of qs) assert(/\.eq\('participant_id', (p\.id|pid)\)|insert\(row\)/.test(q) || [ADMIN_COUNTS, WATCH_COUNTS, WEEK_COUNTS, UNANSWERED].some((x) => q.startsWith(x)), q);
   assert(!/b\.(participant_id|participant|pid|conversation_id)/.test(src), 'لا يُقرأ معرّف مشارك أو محادثة من الطلب');
   for (const line of src.split('\n').filter((l) => /console\.(log|error)/.test(l))) assert(!/text|answer|body|raw/.test(line.replace(/'[^']*'/g, '')), line);
 });
@@ -417,4 +419,27 @@ Deno.test('البطاقات (المرحلة 3): عالية الثقة تجيب �
       assertEquals(x.sent.length, mode ? 2 : 0);
     } finally { x.restore(); }
   }
+});
+
+Deno.test('المرحلة 5: «أسئلة بلا إجابة» لا تُخرج معرّفًا ولا وقتًا، والجواب المحلي لا يخرج إلا مجمّعًا', async () => {
+  const src = await Deno.readTextFile(new URL('./guide.ts', import.meta.url));
+  const from = src.indexOf('export async function guideUnanswered');
+  const fn = src.slice(from);
+  assert(/groups: unansweredGroups\(rows\)/.test(fn) && !/rows[,\s}]*\}\s*;?\s*$/.test(fn.split('return').pop() || ''), 'لا يُعاد الصف الخام');
+  assert(!/participant_id:/.test(fn), 'لا معرّف في الناتج');
+});
+
+Deno.test('المرحلة 5: guideUnanswered يجمّع بلا هوية ويحسب التوفير', async () => {
+  const at = new Date().toISOString();
+  const rows: any[] = [];
+  let id = 1;
+  for (const pid of ['p1', 'p2', 'p3']) rows.push({ id: id++, participant_id: pid, role: 'user', body: 'متى الحفل الختامي؟', created_at: at }, { id: id++, participant_id: pid, role: 'assistant', body: 'x', verdict: 'unsure', source: 'fallback', created_at: at });
+  rows.push({ id: id++, participant_id: 'p4', role: 'assistant', body: 'x', verdict: 'answered', source: 'local', created_at: at }, { id: id++, participant_id: 'p4', role: 'assistant', body: 'y', verdict: 'answered', source: 'model', cost_micros: 5000, created_at: at });
+  const x = setup({ guidance_messages: rows });
+  try {
+    const r: any = await G.guideUnanswered(30);
+    assertEquals(r.groups, [{ text: 'متي الحفل الختامي', count: 3 }]);
+    assertEquals(r.savings.saved_micros, 5000);
+    assert(!JSON.stringify(r).includes('p1'));
+  } finally { x.restore?.(); }
 });

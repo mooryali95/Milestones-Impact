@@ -11,7 +11,7 @@ import { navigate } from '../route.js';
 import { aiLoad } from '../ai-hub-data.js';
 import { AiSkeleton, dollars, dollarsOf, guideWord, Kpis, Switch, TabIntro } from '../ai-ui.jsx';
 import '../agent-admin.css';
-import { GuideAnswers } from '../GuideAnswers.jsx';
+import { GuideAnswers, GuideUnanswered } from '../GuideAnswers.jsx';
 import { GuideConversations, TranscriptGrants, transcriptAccess, WeeklyReview } from '../GuideTranscripts.jsx';
 import { lastDaysAr } from '../../../supabase/functions/leaders-api/labels.js';
 
@@ -410,6 +410,7 @@ export default function GuidanceAdmin() {
   const [evalKey, setEvalKey] = useState(0);
   const [focus, setFocus] = useState(null);
   const [ruleDraft, setRuleDraft] = useState(null);
+  const [cardDraft, setCardDraft] = useState(null);
   // القراءة الأولى تنضم إلى طلب رأس القسم (ai-hub-data.js)، وإعادة التحميل بعد التشغيل أو الإيقاف طلب جديد
   const load = (first) => aiLoad('admin.guide-dashboard', { reuse: first === true }).then(setD);
   useEffect(() => { load(true); }, []);
@@ -432,7 +433,8 @@ export default function GuidanceAdmin() {
       <Section id="gd-spend" title="الإنفاق" summary={`اليوم ${dollarsOf(d.today.usd, d.settings.cap_usd)}`}><SpendPart d={d} /></Section>
       <Section id="gd-usage" title="الاستعمال" summary={d.report?.windows?.[1] ? `${d.report.windows[1].asked} سؤالًا في 30 يومًا` : 'لا استعمال بعد'}><UsagePart d={d} /></Section>
       <Section id="gd-accuracy" title="الدقة"><GuidanceEval key={evalKey} canWrite={d.can_write} onEdit={(id) => setFocus({ id, n: Date.now() })} /><SetReview canWrite={d.can_write} focus={focus} onChanged={() => setEvalKey((k) => k + 1)} /><RulesEditor d={d} canWrite={d.can_write} draft={ruleDraft} onSaved={() => { load(); setEvalKey((k) => k + 1); }} /></Section>
-      <Section id="gd-answers" title="بطاقات الإجابة" summary="أسئلة متكررة يجيبها المساعد من قسم في الكتاب بلا نموذج. لا يُنشر شيء آليًا."><GuideAnswers /></Section>
+      <Section id="gd-answers" title="بطاقات الإجابة" summary="أسئلة متكررة يجيبها المساعد من قسم في الكتاب بلا نموذج. لا يُنشر شيء آليًا."><GuideAnswers draft={cardDraft} /></Section>
+      <Section id="gd-unanswered" title="أسئلة بلا إجابة" summary="ما تكرر سؤاله ولم يجد جوابًا، مجمّعًا بلا هوية. حوّل المهم منه إلى بطاقة."><GuideUnanswered canWrite={d.can_write} onConvert={(x) => { setCardDraft(x); document.getElementById('gd-answers')?.scrollIntoView({ behavior: 'smooth' }); }} /></Section>
       <Section id="gd-review" title="مراجعة الأسبوع" summary="ما تعثر فيه المساعد هذا الأسبوع، مجمّعًا بالموضع. كل حالة تضيفها تصير اختبارًا يمر به قبل كل إطلاق."><WeeklyReview onSuggest={d.can_write ? (line) => setRuleDraft({ line, n: Date.now() }) : null} /></Section>
       <Section id="gd-transcripts" title="سجل المحادثات" summary="محادثة كل مشارك كاملة لتتبع أي مشكلة، بحكم كل رد ونموذجه وكلفته. للمالك، وللمدير الأعلى بصلاحية يمنحها المالك، وكل فتح يُسجَّل."><GuideConversations /></Section>
     </div>

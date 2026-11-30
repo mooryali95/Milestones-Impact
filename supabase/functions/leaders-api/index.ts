@@ -907,6 +907,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.guide-answer-publish': (a, b) => A.superWriter(a, GB.publish, b),
   'admin.guide-answer-status': (a, b) => A.superWriter(a, GB.setStatus, b),
   'admin.guide-answer-seed': (a, b) => A.superWriter(a, GB.seed, b),
+  'admin.guide-unanswered': (a) => GB.unanswered(a),
   'admin.guide-eval': (a) => GE.evalState(a),
   // H2: مراجعة المجموعة وتعديل حالاتها، والاعتماد للمالك وحده (يُفحص داخل الدالة)
   'admin.guide-eval-cases': (a) => GE.setGet(a),

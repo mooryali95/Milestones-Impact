@@ -217,3 +217,37 @@ export function seedDrafts(cases = [], existingSeeds = []) {
     dimension: c.dimension || null, chapter_key: c.chapter_key || null, summary_ar: String(c.reference_ar || '').trim() || null,
   }));
 }
+
+// ── المرحلة 5: «أسئلة بلا إجابة» مجمّعة بلا هوية، وتوفير الإجابات المحلية ──
+export const UNANSWERED_MIN = 3;
+/** مفتاح التجميع: كلمات السؤال المميزة مرتبة، فلا يفرّق ترتيب الكلمات ولا الهمزات ولا كلمات الربط بين سؤالين */
+export const questionKey = (text) => cardTokens(text).sort().join(' ');
+/**
+ * rows: صفوف المحادثة مرتبة بالمشارك ثم الوقت (participant_id, role, body, verdict). السؤال بلا إجابة صف المشارك الذي تلاه رد
+ * «لا يتأكد» (نزول لائق أو نموذج). يُجمَّع بالمفتاح ويُعدّ المشاركون المختلفون لا مرات السؤال، فلا يظهر إلا ما سأله
+ * min مشاركين فأكثر. الناتج نص مطبّع (الأكثر تكرارًا في المجموعة) وعدد، بلا معرّف ولا وقت ولا باب يدل على أحد.
+ */
+export function unansweredGroups(rows = [], min = UNANSWERED_MIN) {
+  const groups = new Map();
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i], q = rows[i - 1];
+    if (r.role !== 'assistant' || r.verdict !== 'unsure' || q.role !== 'user' || q.participant_id !== r.participant_id) continue;
+    const key = questionKey(q.body);
+    if (!key) continue;
+    const g = groups.get(key) || { people: new Set(), forms: new Map() };
+    g.people.add(q.participant_id);
+    const form = clean(q.body);
+    g.forms.set(form, (g.forms.get(form) || 0) + 1);
+    groups.set(key, g);
+  }
+  return [...groups.values()].filter((g) => g.people.size >= min)
+    .map((g) => ({ text: [...g.forms.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0], count: g.people.size }))
+    .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text));
+}
+/** التوفير: كل جواب محلي يغني عن استدعاء النموذج والتحقق، فيُقدَّر بعدد الإجابات المحلية في متوسط كلفة رد النموذج الفعلية */
+export function localSavings(rows = []) {
+  const local = rows.filter((r) => r.role === 'assistant' && r.source === 'local').length;
+  const paid = rows.filter((r) => r.role === 'assistant' && r.source === 'model' && Number(r.cost_micros) > 0);
+  const avg = paid.length ? paid.reduce((s, r) => s + Number(r.cost_micros), 0) / paid.length : 0;
+  return { local, model: paid.length, avg_micros: Math.round(avg), saved_micros: Math.round(local * avg) };
+}

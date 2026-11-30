@@ -1,6 +1,7 @@
 // «التوجيه والإرشاد»: يجيب مما نعرفه قبل أي نموذج، المرحلة 2 (الحقائق الحية في guide-bank.js) والتقييم المحلي المجاني
 import { describe, expect, it } from 'vitest';
 import { CONSULT_AR, EVAL_FACTS, localAnswer, localIntent } from '../../supabase/functions/leaders-api/guide-bank.js';
+import * as GB from '../../supabase/functions/leaders-api/guide-bank.js';
 import { gradeCase, localEval, runLocal, validateCases } from '../../supabase/functions/leaders-api/guide-eval.js';
 import { routeQuestion } from '../../supabase/functions/leaders-api/guide.js';
 import SET from '../../supabase/functions/leaders-api/guide-eval/cases.json';
@@ -163,5 +164,26 @@ describe('حوكمة البطاقات', () => {
     expect(all).toHaveLength(SET.cases.filter((c) => c.kind === 'answer').length);
     expect(all.every((d) => d.phrasings.length === 1 && !('status' in d) && !('section' in d))).toBe(true);
     expect(seedDrafts(SET.cases, [all[0].seed])).toHaveLength(all.length - 1);
+  });
+});
+
+describe('المرحلة 5: أسئلة بلا إجابة والتوفير', () => {
+  const pair = (pid, body, verdict = 'unsure') => [{ participant_id: pid, role: 'user', body }, { participant_id: pid, role: 'assistant', body: 'x', verdict }];
+  it('يجمّع بالكلمات المميزة ويعدّ المشاركين المختلفين لا المرات، ولا يظهر أقل من ثلاثة', () => {
+    const rows = [...pair('a', 'ما هي الدفعة القادمة؟'), ...pair('a', 'ما هي الدفعة القادمة'), ...pair('b', 'الدفعة القادمة متى'), ...pair('c', 'القادمة الدفعة؟'),
+      ...pair('d', 'سؤال نادر جدا'), ...pair('e', 'سؤال نادر جدا'), ...pair('f', 'الدفعة القادمة', 'answered')];
+    const g = GB.unansweredGroups(rows);
+    expect(g).toHaveLength(1);
+    expect(g[0].count).toBe(3);
+    expect(Object.keys(g[0]).sort()).toEqual(['count', 'text']);
+  });
+  it('لا يربط رد مشارك بسؤال غيره', () => {
+    const rows = [{ participant_id: 'a', role: 'user', body: 'سؤال واحد' }, { participant_id: 'b', role: 'assistant', verdict: 'unsure' }];
+    expect(GB.unansweredGroups(rows, 1)).toEqual([]);
+  });
+  it('التوفير عدد الإجابات المحلية في متوسط كلفة رد النموذج', () => {
+    const s = GB.localSavings([{ role: 'assistant', source: 'local' }, { role: 'assistant', source: 'local' }, { role: 'assistant', source: 'model', cost_micros: 1000 }, { role: 'assistant', source: 'model', cost_micros: 3000 }, { role: 'user', source: 'local' }]);
+    expect(s).toEqual({ local: 2, model: 2, avg_micros: 2000, saved_micros: 4000 });
+    expect(GB.localSavings([{ role: 'assistant', source: 'local' }]).saved_micros).toBe(0);
   });
 });

@@ -14,6 +14,7 @@ import { headingsOf } from './master-book.js';
 import { sectionSource } from './book-proposals.js';
 import { approvedLevels } from './participant.ts';
 import { CARD_STATUS_AR, cardAnswer, checkCard, publishProblem, seedDrafts } from './guide-bank.js';
+import { guideUnanswered } from './guide.ts';
 import CASES from './guide-eval/cases.json' with { type: 'json' };
 
 type Body = Record<string, any>;
@@ -185,4 +186,11 @@ export async function seed(a: Admin) {
   if (ie) throw ie;
   await audit('admin', a.email, 'guide.answer-seed', 'guide_answers', null, null, { added: rows.length });
   return { success: true, added: rows.length };
+}
+
+// ── المرحلة 5: «أسئلة بلا إجابة» والتوفير. التجميع في guide.ts (guideUnanswered) فلا يخرج منه نص سؤال إلا مطبّعًا مجمّعًا
+// سأله UNANSWERED_MIN مشاركين مختلفين فأكثر، ولا جدول جديد يربط سؤالًا بأحد ──
+export async function unanswered(a: Admin) {
+  requireAgentRead(a);
+  return { success: true, ...(await guideUnanswered(30)) };
 }

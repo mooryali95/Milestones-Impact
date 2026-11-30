@@ -23,7 +23,7 @@ import {
 import { costMicros, estimateTokens, worstCaseMicros } from '../agent-chat/pricing.ts';
 import { sanitizeOutput } from '../agent-chat/redact.ts';
 import { modelCause } from './guide-error.js';
-import { localAnswer, localIntent, matchCard, suggestText } from './guide-bank.js';
+import { localAnswer, localIntent, localSavings, matchCard, suggestText, UNANSWERED_MIN, unansweredGroups } from './guide-bank.js';
 import { cardReply, cardsNow } from './guide-answers.ts';
 
 type Body = Record<string, any>;
@@ -502,4 +502,19 @@ export async function guideReplyVerdicts(since: string) {
 // المرحلة د3: أحكام ردود أسبوعين لملخص Slack الأسبوعي (guide-watch.ts guideWeekly). أعمدة بلا نص ولا معرّف مشارك
 export async function guideWeekVerdicts(since: string) {
   return await db.from('guidance_messages').select('verdict, guard, confirmed_at, created_at').eq('role', 'assistant').gte('created_at', since).limit(20000);
+}
+
+// المرحلة 5: «أسئلة بلا إجابة» مجمّعة والتوفير، للإدارة. النص يُقرأ هنا ولا يخرج إلا مطبّعًا مجمّعًا بعدد المشاركين المختلفين
+// (unansweredGroups)، بلا معرّف ولا وقت ولا باب. التوفير عدد الإجابات المحلية في متوسط cost_micros الفعلي (localSavings)
+export async function guideUnanswered(days = 30) {
+  const since = new Date(GD.now() - days * 864e5).toISOString();
+  let { data, error }: { data: any; error: any } = await db.from('guidance_messages').select('participant_id, role, body, verdict, source, cost_micros')
+    .gte('created_at', since).order('participant_id').order('created_at').order('id').limit(20000);
+  if (error && missingColumn(error)) {
+    ({ data, error } = await db.from('guidance_messages').select('participant_id, role, body, verdict, cost_micros')
+      .gte('created_at', since).order('participant_id').order('created_at').order('id').limit(20000));
+  }
+  if (error) { if (missing(error)) return { days, min: UNANSWERED_MIN, groups: [], savings: localSavings([]) }; throw error; }
+  const rows = (data || []) as any[];
+  return { days, min: UNANSWERED_MIN, groups: unansweredGroups(rows).slice(0, 100), savings: localSavings(rows) };
 }
