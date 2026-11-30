@@ -8,6 +8,8 @@ import { requireWrite, type Admin } from './admin.ts';
 import { cleanGroup, DEFAULTS, resolveSettings, SETTINGS } from './settings.js';
 import { lockedOff, routingChanges } from '../_shared/notify-routing.js';
 import { resetNotifySettings } from '../_shared/notify-settings.ts';
+import { peopleCount } from './logic.js';
+import { missingColumn } from './missing-column.ts';
 
 type Body = Record<string, any>;
 type Settings = typeof DEFAULTS;
@@ -55,9 +57,70 @@ export async function adminGet() {
   const rows = await readRows();
   return {
     success: true, schema: SETTINGS, defaults: DEFAULTS, values: resolveSettings(rows || []),
+    // خيارات الحقول التي تُختار من القاعدة: المشرف الافتراضي من خبراء الرحلة المعتمدين (journeyApproved)
+    // تعذّر قراءة الخبراء يُقال (options_error) ولا يُعرض المحفوظ «غير معتمد» بقائمة فارغة
+    ...(await approvedExperts().then((list) => ({ options: { fallback_advisor: { expert_id: list } } }), () => ({ options: { fallback_advisor: { expert_id: [] } }, options_error: { fallback_advisor: 'تعذّر تحميل قائمة الخبراء الآن' } }))),
     ready: rows !== null,
     updated: Object.fromEntries((rows || []).map((r: any) => [r.key, { by: r.updated_by, at: r.updated_at }])),
   };
+}
+
+async function approvedExperts() {
+  const { journeyApproved } = await import('./logic.js');
+  const { data, error } = await db.from('experts').select('id, full_name, email, status, roles').order('full_name');
+  if (error) throw error;
+  return (data || []).filter(journeyApproved).map((e: any) => ({ id: e.id, full_name: e.full_name }));
+}
+
+// المشرف الافتراضي (الميزة 2): المختار معتمد في الرحلة، وليس محكّمًا صريحًا لدفعة أو مجموعة (لا تكرار)
+// ومحكّم جهة افتراضيًا (organizations.default_advisor_expert_id، يُنسخ على كل دفعة جديدة للجهة) كذلك. تعذّر أي عدّ يرمي 503 ولا يُجيز الحفظ.
+// وتغيير مشرف قائم أو إفراغه يطلب تأكيدًا بعدد من يغطيهم الآن (confirm_needed، كتأكيد إزالة آخر محكّم)
+async function checkFallback(id: string, before: string, confirmed: boolean) {
+  const busy = () => new Fail('تعذّر التحقق من المشرف الافتراضي الآن، حاول بعد قليل', 503, 'busy');
+  if (id) {
+    const { journeyApproved } = await import('./logic.js');
+    const { data: e, error } = await db.from('experts').select('id, status, roles').eq('id', id).maybeSingle();
+    if (error) throw busy();
+    if (!e || !journeyApproved(e)) throw new Fail('اختر خبيرًا معتمدًا في خدمة الرحلة مشرفًا افتراضيًا', 400, 'invalid', { errors: { expert_id: 'خبير غير معتمد في الرحلة' } });
+    const [c, g, o] = await Promise.all([
+      db.from('cohorts').select('id', { count: 'exact', head: true }).eq('advisor_expert_id', id).neq('status', 'closed'),
+      db.from('cohort_groups').select('id', { count: 'exact', head: true }).eq('advisor_expert_id', id),
+      db.from('organizations').select('id', { count: 'exact', head: true }).eq('default_advisor_expert_id', id),
+    ]);
+    // قبل ترحيل 20261130150000 لا عمود للجهة: لا محكّم جهة يُعد
+    if (c.error || g.error || (o.error && !missingColumn(o.error))) throw busy();
+    if ((c.count || 0) + (g.count || 0) + (o.error ? 0 : o.count || 0) > 0) throw new Fail('هذا الخبير محكّم صريح لدفعة أو مجموعة أو محكّم جهة افتراضي. أزله من هناك أولًا، أو اختر غيره مشرفًا افتراضيًا', 400, 'fallback_explicit');
+  }
+  if (!before || id === before || confirmed) return;
+  const { fallbackCoverage } = await import('./advisor.ts');
+  const n = (await fallbackCoverage().catch(() => { throw busy(); })).covered.length;
+  if (!n) return;
+  throw new Fail(fallbackChangeWarning(n, !!id), 409, 'confirm_needed', { affected: n });
+}
+/** نص تأكيد تغيير المشرف الافتراضي أو إفراغه @param {number} n من يغطيهم الآن */
+export const fallbackChangeWarning = (n: number, replacing: boolean) => replacing
+  ? `ينتقل ${peopleCount(n)} من المشرف الافتراضي الحالي إلى الجديد، ويصل بريد للاثنين`
+  : `إفراغ المشرف الافتراضي يترك ${peopleCount(n)} بلا أحد يتابعهم`;
+
+// journey-guard: يقرأ اسم القديم والجديد وبريدهما لإعلامهما وحده، والاعتماد يُفحص قبل الحفظ (checkFallback)
+// تغيير المشرف الافتراضي: سجل بالقديم والجديد وعدد من يغطيهم الآن، وبريد للاثنين. تعذّر البريد لا يرجع الحفظ
+async function fallbackChanged(a: Admin, before: string, after: string) {
+  const { resetFallbackCache } = await import('./fallback-advisor.ts');
+  resetFallbackCache();
+  const { fallbackCoverage } = await import('./advisor.ts');
+  const cov = await fallbackCoverage().catch(() => null);
+  const affected = cov ? (after ? cov.covered.length : cov.nobody.length) : null;
+  await audit('admin', a.email, 'fallback.changed', 'app_settings', 'fallback_advisor', { expert_id: before || null }, { expert_id: after || null, affected });
+  const ids = [before, after].filter(Boolean);
+  const { data } = ids.length ? await db.from('experts').select('id, full_name, email').in('id', ids) : { data: [] as any[] };
+  const by = new Map((data || []).map((e: any) => [e.id, e]));
+  let mailed = 0;
+  const send = (e: any, subject: string, body: string) => e?.email
+    ? ST.mail(e.email, subject, `<p dir="rtl">${body}</p>`).then(() => { mailed++; }, (err) => console.error('fallback mail:', err))
+    : Promise.resolve();
+  if (after) await send(by.get(after), 'صرت المشرف الافتراضي في البرنامج', `صرت المشرف الافتراضي: تتولى كل مشارك لا محكّم له، بصلاحيات المحكّم كاملة.${affected ? ` تحت إشرافك الآن ${peopleCount(affected)}.` : ''} يصلك ملخص يومي بهم.`);
+  if (before) await send(by.get(before), 'انتهى دورك مشرفًا افتراضيًا', 'لم تعد المشرف الافتراضي في البرنامج. من كانوا تحت إشرافك انتقلوا إلى المشرف الجديد.');
+  return { affected, mailed };
 }
 
 // ما يُحقن في الاختبار: الملاك (public.admin_users) وبريدهم الأمني
@@ -101,10 +164,16 @@ export async function adminSave(a: Admin, b: Body) {
   const before = rows.find((r: any) => r.key === group)?.value || null;
   const c = cleanGroup(group, b.values, before);
   if (!c.ok) throw new Fail(Object.values(c.errors || {})[0] || 'قيمة غير صالحة', 400, 'invalid', { errors: c.errors });
+  if (group === 'fallback_advisor') await checkFallback(String((c.value as any)?.expert_id || ''), String((before as any)?.expert_id || ''), b.confirm === true);
   const { error } = await db.from('app_settings').upsert({ key: group, value: c.value, updated_by: a.email, updated_at: new Date().toISOString() });
   if (error) throw new Fail('تعذّر حفظ الإعدادات', 500, 'save_failed');
   await audit('admin', a.email, 'admin.settings-save', 'app_settings', group, { key: group, value: before }, { key: group, value: c.value });
   resetSettingsCache();
+  if (group === 'fallback_advisor') {
+    const was = String(before?.expert_id || ''), now = String((c.value as any)?.expert_id || '');
+    if (was !== now) return { ...(await adminGet()), fallback: await fallbackChanged(a, was, now) };
+    return adminGet();
+  }
   if (group === 'notifications') {
     resetNotifySettings();
     const notice = await routingNotice(a, before, c.value);

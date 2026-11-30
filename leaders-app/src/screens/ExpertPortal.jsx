@@ -511,7 +511,7 @@ function MyAssignments({ list }) {
           <span>{a.cohort} · {assignmentScopeAr(a)}</span>
           <small className="muted">{cohortPeriodAr(a)}</small>
           <small className="muted">{[
-            (a.advisor || a.groups.length) ? `تخدم ${countAr(a.serves ?? 0, 'مشاركًا واحدًا', 'مشاركَين', 'مشاركين', 'مشاركًا')} بصفتك مستشارهم` : a.member ? 'تُرشَّح لمشاركي الدفعة أولًا حين يطلبون خبيرًا' : null,
+            (a.advisor || a.groups.length || a.fallback) ? `تخدم ${countAr(a.serves ?? 0, 'مشاركًا واحدًا', 'مشاركَين', 'مشاركين', 'مشاركًا')} بصفتك مستشارهم` : a.member ? 'تُرشَّح لمشاركي الدفعة أولًا حين يطلبون خبيرًا' : null,
             a.participants != null ? `في الدفعة ${countAr(a.participants, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')}` : null,
             ...a.groups.map((g) => (g.count != null ? `${g.name}: ${g.count}` : g.name)),
             // التكليف الفردي (R5): طلب خدمة مقبول، كالموجّه في الدفعة المفتوحة

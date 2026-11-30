@@ -214,6 +214,9 @@ export const MIGRATIONS = [
   '20261130130000_program_capstone_settings',
   '20261130140000_sspdf_unfreeze',
   '20261130150000_leaders_notification_cleanup',
+  '20261130160000_leaders_cohort_card_gate',
+  '20261130170000_leaders_org_default_advisor',
+  '20261130180000_leaders_card_team_owner',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -340,4 +343,7 @@ export const MIGRATION_GATES = {
   '20261130130000_program_capstone_settings': ["tolerant", "قبله تقرأ capstone.ts إعداد البرنامج بـ select('*') فيغيب العمود ويأخذ كل برنامج الافتراض (capstoneConfig)، ويرد حفظ الشاشة بخطأ صريح لا يغير شيئًا"],
   '20261130140000_sspdf_unfreeze': ["tolerant", "دوال leaders-api وadmin-api لا تقرأ مخطط sspdf، فهو يعيد صلاحيات تطبيق SSPDF وحده"],
   '20261130150000_leaders_notification_cleanup': ["tolerant", "بيانات فقط في participant_notifications. الدوال الأقدم تكتب المقتطف بالطريقة القديمة حتى تُنشر، ولا تقرأ ما يغيّره"],
+  '20261130160000_leaders_cohort_card_gate': ["tolerant", "الدالة تقرأ الدفعة بـ'*' فغياب العمود يعني provisional (cardGateOf في logic.js)، وحفظ الإعداد قبل الترحيل يفشل برسالة القاعدة"],
+  '20261130170000_leaders_org_default_advisor': ["tolerant", "الدالة تقرأ الجهة بـ'*' فغياب العمود يعني «لا محكّم افتراضي للجهة»، والحفظ قبل الترحيل يرد برسالة واضحة (team.ts)"],
+  '20261130180000_leaders_card_team_owner': ["tolerant", "قبله يرد «أعد الإسناد» برسالة «غير متاح الآن» (missingColumn في admin.ts)، وقوائم المستشار تقرأ العمود بقراءة مستقلة تعامل غيابه كلا إسناد"],
 };

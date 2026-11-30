@@ -5,10 +5,64 @@
 // ومنه يُفتح «الفريق والمجموعات» للدفعة نفسها، فالتحرير في مكان واحد.
 import React, { useCallback, useEffect, useState } from 'react';
 import { L } from '../leaders.js';
-import { Empty, Spinner } from '../ui.jsx';
+import { Empty, Spinner, useUI } from '../ui.jsx';
 import { cohortStateAr } from '../methodology.js';
-import { coverageNotes, expertsAr, peopleAr, periodAr, roleAr, statusChip } from '../team.js';
+import { coverageBadge, coverageNotes, expertsAr, peopleAr, periodAr, roleAr, statusChip } from '../team.js';
 import CohortTeam from './CohortTeam.jsx';
+
+// «تعيين محكّم للجهة» (الميزة 2): معاينة ما سيتغير في دفعاتها غير المغلقة، ثم تأكيد إن كان سيُستبدل محكّم قائم.
+// يُحفظ محكّمًا افتراضيًا للجهة فتأخذه دفعاتها المستقبلية عند إنشائها
+function OrgAssign({ orgId, d, onDone }) {
+  const { toast, confirm } = useUI();
+  const [id, setId] = useState(d.default_advisor?.id || '');
+  const [plan, setPlan] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const preview = async () => {
+    if (!id) { toast('اختر الخبير'); return; }
+    setBusy(true);
+    const r = await L('admin.org-assign', { organization_id: orgId, expert_id: id, preview: true });
+    setBusy(false);
+    if (!r.success) { toast(r.message); return; }
+    setPlan(r);
+  };
+  const apply = async () => {
+    const rep = plan.plan.filter((x) => x.change === 'replace');
+    if (rep.length && !(await confirm(`سيُستبدل المحكّم في ${rep.length === 1 ? 'دفعة واحدة' : `${rep.length} دفعات`}: ${rep.map((x) => `${x.name} (${x.current?.full_name || 'محكّم'})`).join('، ')}. المتابعة؟`, { danger: true, ok: 'استبدل' }))) return;
+    setBusy(true);
+    const r = await L('admin.org-assign', { organization_id: orgId, expert_id: id, confirm: true });
+    setBusy(false);
+    if (!r.success) { toast(r.message); return; }
+    toast(r.changed ? `عُيّن المحكّم في ${r.changed === 1 ? 'دفعة واحدة' : `${r.changed} دفعات`}` : 'لا تغيير: المحكّم نفسه في كل الدفعات');
+    setPlan(null); onDone();
+  };
+  const changeAr = { same: 'لا تغيير', set: 'يُعيَّن', replace: 'يُستبدل' };
+  return (
+    <div className="ot-assign stack" data-org-assign>
+      <div className="la-row">
+        <label><span className="of-label">تعيين محكّم للجهة</span>{' '}
+          <select value={id} onChange={(e) => { setId(e.target.value); setPlan(null); }} aria-label="محكّم الجهة">
+            <option value="">اختر خبيرًا معتمدًا</option>
+            {(d.experts || []).map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
+          </select></label>
+        <button className="btn-sm ghost" disabled={busy || !id} onClick={preview}>اعرض ما سيتغير</button>
+      </div>
+      {/* القائمة خبراء الرحلة المعتمدون بلا المشرف الافتراضي (يغطي من بلا محكّم تلقائيًا فلا يُعيَّن صراحة) */}
+      {!(d.experts || []).length && <small className="la-err" role="status">لا خبير معتمد في خدمة الرحلة يصلح محكّمًا للجهة. اعتمد خبيرًا من «الخبراء» أولًا.</small>}
+      {d.fallback?.full_name && <small className="la-muted">المشرف الافتراضي ({d.fallback.full_name}) ليس في القائمة: يغطي من بلا محكّم تلقائيًا.</small>}
+      <small className="la-muted">يُكتب على دفعات الجهة غير المغلقة، ويُحفظ محكّمًا افتراضيًا تأخذه دفعاتها الجديدة.{d.default_advisor ? ` الحالي: ${d.default_advisor.full_name}.` : ''}</small>
+      {plan && (
+        <>
+          <ul className="ct-notes">
+            {plan.plan.map((x) => <li key={x.id}>{x.name}: {changeAr[x.change]}{x.change === 'replace' && x.current?.full_name ? ` (${x.current.full_name})` : ''}</li>)}
+            {plan.default_change && <li>محكّم الجهة الافتراضي للدفعات الجديدة: {plan.expert.full_name}</li>}
+          </ul>
+          <div className="la-row"><button className="btn-sm primary" disabled={busy} onClick={apply}>{busy ? 'لحظة…' : 'تأكيد التعيين'}</button>
+            <button className="btn-sm ghost" onClick={() => setPlan(null)}>إلغاء</button></div>
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function OrgTeam({ orgId, canWrite }) {
   const [d, setD] = useState(null);
@@ -24,6 +78,7 @@ export default function OrgTeam({ orgId, canWrite }) {
   const closed = all.filter((c) => c.status === 'closed');
   const card = (c) => {
     const notes = coverageNotes(c.coverage);
+    const badge = c.status !== 'closed' ? coverageBadge(c.coverage) : null;
     const roles = Object.entries(c.roles || {}).map(([k, n]) => `${roleAr(k)} ${n}`).join(' · ');
     return (
       <div key={c.id} className="ot-cohort">
@@ -37,7 +92,11 @@ export default function OrgTeam({ orgId, canWrite }) {
           <dd>{c.coverage.groups ? `${c.coverage.groups}${c.coverage.groups_without_expert ? ` · ${c.coverage.groups_without_expert} بلا خبير` : ''}${c.coverage.ungrouped ? ` · ${peopleAr(c.coverage.ungrouped)} بلا مجموعة` : ''}` : <span className="la-muted">لا مجموعات</span>}</dd>
         </dl>
         {notes.length > 0 && <ul className="ct-notes">{notes.map((n) => <li key={n}>⚠ {n}</li>)}</ul>}
-        <div className="la-row"><button className="btn-sm ghost" onClick={() => setOpen(c)}>افتح فريق الدفعة</button></div>
+        {badge && <p data-coverage={badge.tone}><span className={`la-chip ${badge.tone}`}>{badge.text}</span></p>}
+        {/* زر واحد: الدفعة بلا مستشار يفتح فريقها ومنتقي المستشار مفتوح، وغيرها يفتح الفريق */}
+        <div className="la-row">{canWrite && badge && badge.tone !== 'ok' && !c.advisor
+          ? <button className="btn-sm primary" onClick={() => setOpen({ cohort: c, adding: { scope: 'advisor' } })}>عيّن مستشارًا</button>
+          : <button className="btn-sm ghost" onClick={() => setOpen({ cohort: c, adding: null })}>افتح فريق الدفعة</button>}</div>
       </div>
     );
   };
@@ -45,6 +104,7 @@ export default function OrgTeam({ orgId, canWrite }) {
     <section className="la-card ot" aria-labelledby="ot-h">
       {head}
       <p className="la-muted small">الفريق يُربط بالجهة عبر دفعاتها: لكل دفعة مستشارها وفريقها ومجموعاتها. يرى منسق الجهة أسماء الفريق وأدواره بلا وسائل تواصل إن مُنح «فريق البرنامج».</p>
+      {canWrite && <OrgAssign orgId={orgId} d={d} onDone={load} />}
       {!all.length ? (
         <Empty compact title="لا دفعة للجهة بعد" hint="مشاركو الجهة في الدفعة المفتوحة الآن. أنشئ دفعتها من «البرامج والدفعات» ثم كوّن فريقها هنا." />
       ) : (
@@ -53,7 +113,7 @@ export default function OrgTeam({ orgId, canWrite }) {
           {closed.length > 0 && <details className="ot-closed"><summary>الدفعات المغلقة ({closed.length})</summary>{closed.map(card)}</details>}
         </>
       )}
-      {open && <CohortTeam cohort={open} canWrite={canWrite} onClose={(changed) => { setOpen(null); if (changed) load(); }} />}
+      {open && <CohortTeam cohort={open.cohort} initialAdding={open.adding} canWrite={canWrite} onClose={(changed) => { setOpen(null); if (changed) load(); }} />}
     </section>
   );
 }

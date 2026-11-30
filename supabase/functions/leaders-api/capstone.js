@@ -12,7 +12,7 @@
 //     والمستوى من التسكين المعتمد، والمسار وأولويته من جدول المسارات.
 // بلا قاعدة بيانات ولا Deno، فيُختبر في vitest ويستورده الخادم والتطبيقان.
 import { DIMENSIONS, fieldsFor, keptModel, overallLevel, latinDigits, missingFields, modelsFor, workMinutes } from './logic.js';
-import { BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL } from './labels.js';
+import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL } from './labels.js';
 import { RATER_FLAG_AR, raterVerification } from './domains.js';
 
 export const CHARTER_KEY = 'initiative-charter';
@@ -691,6 +691,31 @@ export function cardGate(status) {
   return { state: 'none', ok: false, reason: 'قدّم بطاقة المبادرة ليعتمد المستشار اختيارها قبل تقديم الوثيقة.' };
 }
 
+// ── الانطلاق المؤقت بعد تسليم البطاقة (قرار المالك 2026-11-30: «تنطلق، مع إعداد لكل دفعة»؛ cardGateOf في logic.js) ──
+// في الدفعة provisional تمضي الرحلة بعد التسليم، والمستشار يراجع البطاقة خلال يومي عمل. cardGate أعلاه يبقى كما هو:
+// لا تُسلَّم الوثيقة كاملة قبل الاعتماد في الحالين. السطر للمشارك واحد، يقرؤه الخادم والواجهة من هنا
+export const CARD_WAIT_LINE_AR = `تابع رحلتك وفصول وثيقتك، والمستشار يراجع بطاقتك خلال ${APPROVAL_SLA_AR}`;
+export const CARD_REVIEW_TASK_AR = 'راجع بطاقتك';
+// سطر البريد الواحد عند إعادة البطاقة لمن انطلق بعد تسليمها
+export const CARD_RETURNED_MAIL_AR = 'أعاد المستشار بطاقة مبادرتك بملاحظات. رحلتك مستمرة؛ راجع بطاقتك وما يرتبط بها من فصول، ثم سلّمها من جديد.';
+/**
+ * الفصول المتأثرة بإعادة البطاقة: ما يُربط فيها حقل باسم المبادرة أو هدفها (charterBinds عبر bind في الحقول)
+ * @param {{ key: string, title?: string, fields?: any[] }[]} chapters فصول الوثيقة بحقولها
+ */
+export function cardBoundChapters(chapters) {
+  const keys = Object.keys(charterBinds({}));
+  return (chapters || []).filter((c) => c && c.key !== CHARTER_KEY && (c.fields || []).some((f) => keys.includes(f?.bind) || keys.includes(f?.bind_beginner) || keys.includes(f?.bind_after)))
+    .map((c) => ({ key: c.key, title: c.title || c.key }));
+}
+/**
+ * بند «راجع بطاقتك» في قائمة المهام حين تُعاد البطاقة (أو null): يقفز إلى البطاقة ويسمي الفصول المرتبطة بها
+ * @param {string | null | undefined} status حالة البطاقة @param {{ key: string, title: string }[]} [bound]
+ */
+export function cardReviewTask(status, bound = []) {
+  if (status !== 'returned') return null;
+  return { key: 'card-review', title: CARD_REVIEW_TASK_AR, detail: bound.length ? `ثم راجع: ${bound.slice(0, 5).map((b) => b.title).join('، ')}` : null, section: CHARTER_KEY, chapters: bound.map((b) => b.key) };
+}
+
 // ── الفصلان الختاميان للتأسيسي (تخفيف وثيقة المبادرة للتأسيسي، المرحلة 5، قرار المالك 2026-11-26، ثم 2026-11-29) ──
 // تقرير الأثر وقصة التحول لا يُكتبان بصدق قبل التنفيذ: مؤجلان دائمًا عن التقديم الأول، فلا يدخلان جاهزيته ولا canSubmit
 // ولا docMinutes، عُرفت نهاية البرنامج أم لا. ويُفتحان للكتابة: في آخر أسبوعين من البرنامج إن عُرفت نهايته، وإلا بعد اعتماد الوثيقة.
@@ -741,12 +766,25 @@ export function closingLock(/** @type {string} */ modelKey, /** @type {string | 
   return st.deferred ? (st.after === 'approval' ? CLOSING_LOCKED_APPROVAL_AR : CLOSING_LOCKED_AR) : null;
 }
 
-// ── البطاقة المنتظرة عند المستشار (متابعة التخفيف): مسلّمة منذ أكثر من STALE_CARD_DAYS بلا قرار، سطر في ملخص الإدارة وعدد في لوحتها ──
-export const STALE_CARD_DAYS = 7;
-/** @param {{ status?: string, submitted_at?: string | null, learning_models?: { key?: string } | null }[]} rows @param {number} [now] */
+// ── البطاقة المنتظرة عند المستشار: مسلّمة منذ أكثر من يومي عمل بلا قرار (وعد المراجعة المعلن APPROVAL_SLA_AR)، سطر في
+// ملخص الإدارة وعدد في لوحتها، ومنه إجراء الفريق «اعتمد نيابةً أو أعد الإسناد». أيام العمل الأحد إلى الخميس ──
+export const STALE_CARD_WORKING_DAYS = 2;
+const WEEKEND = new Set([5, 6]);
+/** أيام العمل الكاملة المنقضية من لحظة إلى أخرى (بتوقيت الرياض)، بلا الجمعة والسبت @param {string | number} from @param {number} [now] */
+export function workingDaysSince(from, now = Date.now()) {
+  const t0 = typeof from === 'number' ? from : Date.parse(String(from || ''));
+  if (!Number.isFinite(t0) || now <= t0) return 0;
+  const KSA = 3 * 36e5, day = (t) => Math.floor((t + KSA) / 864e5);
+  let n = 0;
+  for (let d = day(t0) + 1; d <= day(now); d++) if (!WEEKEND.has((d + 4) % 7)) n++;
+  return n;
+}
+/** إجراء الفريق «اعتمد نيابةً أو أعد الإسناد» متاح؟ البطاقة نفسها تنتظر أكثر من يومي عمل (الحد نفسه في staleCards)
+ * @param {{ status?: string, submitted_at?: string | null, learning_models?: { key?: string } | null }} sub @param {number} [now] */
+export const cardTeamActionOpen = (sub, now = Date.now()) => staleCards([sub], now) === 1;
+/** @param {{ status?: string, submitted_at?: string | null, review_owner?: string | null, learning_models?: { key?: string } | null }[]} rows @param {number} [now] */
 export function staleCards(rows, now = Date.now()) {
-  const cut = now - STALE_CARD_DAYS * 864e5;
-  return (rows || []).filter((r) => r?.status === 'submitted' && r.learning_models?.key === CHARTER_KEY && r.submitted_at && Date.parse(r.submitted_at) < cut).length;
+  return (rows || []).filter((r) => r?.status === 'submitted' && !r.review_owner && r.learning_models?.key === CHARTER_KEY && r.submitted_at && workingDaysSince(r.submitted_at, now) > STALE_CARD_WORKING_DAYS).length;
 }
 
 /**
@@ -804,7 +842,12 @@ export function submitTasks(state, config = null) {
   if (editable) {
     if (!state.scope) required.push({ key: 'scope', title: 'حدد نطاق عملك (مشروع، برنامج، محفظة) في ملفك', target: 'profile' });
     if (!state.initiative) required.push({ key: 'initiative', title: 'اكتب اسم المبادرة في بطاقة المبادرة', section: charter });
-    if (state.card) { const g = cardGate(state.card.status); if (!g.ok) required.push({ key: 'card', title: g.reason, section: charter }); }
+    if (state.card) {
+      const g = cardGate(state.card.status);
+      // المعادة: بند «راجع بطاقتك» مربوط بالفصول المتأثرة (cardReviewTask)، وإلا سبب البوابة
+      const back = cardReviewTask(state.card.status, state.card.bound || []);
+      if (back) required.push(back); else if (!g.ok) required.push({ key: 'card', title: g.reason, section: charter });
+    }
     for (const s of state.sections || []) if (!s.complete && !s.deferred && !s.later) required.push({ key: `section:${s.key}`, title: `أكمل فصل «${s.title}»`, detail: s.missing?.length ? countMissing(s.missing.length) : null, section: s.key });
     for (const x of (state.checks || []).filter((/** @type {any} */ c) => c.blocking && !c.ok)) required.push({ key: `check:${x.key}`, title: x.title, detail: x.detail || null, check: x.key });
     if (cfg.sponsor_required && !state.sponsor) required.push({ key: 'sponsor', title: SPONSOR_REQUIRED_AR, section: charter });

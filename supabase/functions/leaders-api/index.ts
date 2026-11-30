@@ -188,6 +188,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
       // ملخص مراجعي النماذج (model-digest.ts): مرة في اليوم في أول تشغيل بعد 8:00 بالرياض (نحو 8:17)، لكل مستشار بمشاركيه ولفريق
       // البرنامج بمن لا مستشار له. بديل بريد كل تسليم؛ وبطاقة المبادرة وحدها تُبلَّغ فور تسليمها
       model_digest: await (await import('./model-digest.ts')).modelDigest().catch((e) => ({ due: true, error: String(e?.message || e) })),
+      // ملخص المشرف الافتراضي (الميزة 2): من تحت إشرافه وبطاقاتهم، مرة في اليوم بالموعد نفسه
+      fallback_digest: await (await import('./model-digest.ts')).fallbackDigest().catch((e) => ({ due: true, error: String(e?.message || e) })),
       // لقطة الدفعات الجارية (cohort-pulse.ts): مرة في يوم UTC لكل دفعة، أعداد وحدها. آخر الخطوات لأنها الأثقل (رحلة كل عضو)،
       // فإن طالت لم تؤخر ما قبلها، وما لم يُلتقط يُلتقط في الساعة التالية. والملخص اليومي يقرأ سطره مما التُقط قبله
       cohort_snapshots: await CU.cohortSnapshots().catch((e) => ({ taken: 0, error: String(e?.message || e) })),
@@ -722,6 +724,8 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.submissions': (_a, b) => A.submissions(b),
   'admin.submission': (_a, b) => A.submission(b),
   'admin.review-submission': A.reviewSubmission,
+  // بطاقة تأخرت عند المستشار أكثر من يومي عمل: اعتماد نيابةً أو إعادة إسناد إلى الفريق، بسبب مكتوب وقيد تدقيق
+  'admin.card-action': A.cardAction,
   'admin.review-bulk': A.reviewBulk,
   'admin.save': A.save,
   'admin.delete': A.remove,
@@ -854,6 +858,8 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.org-team': (_a, b) => TM.orgTeam(b),
   'admin.team-add': (a, b) => A.writer(a, TM.teamAdd, b),
   'admin.team-remove': (a, b) => A.writer(a, TM.teamRemove, b),
+  // تعيين محكّم للجهة (الميزة 2): معاينة ثم تأكيد، ويكتب على دفعاتها غير المغلقة ومحكّمها الافتراضي للمستقبلية
+  'admin.org-assign': (a, b) => A.writer(a, TM.orgAssign, b),
   'admin.cohort-group-save': (a, b) => A.writer(a, G.cohortGroupSave, b),
   'admin.cohort-group-assign': (a, b) => A.writer(a, G.cohortGroupAssign, b),
   'admin.cohort-groups-auto': (a, b) => A.writer(a, G.cohortGroupsAuto, b),
