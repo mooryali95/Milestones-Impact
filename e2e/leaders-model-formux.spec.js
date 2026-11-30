@@ -131,7 +131,7 @@ test('فشل الحفظ يُقال في سطر الحالة مع «أعد الم
   await open(page, opt, null, { failSave: true });
   await expect(page.getByTestId('save-state')).toHaveAttribute('role', 'status');
   await page.getByRole('button', { name: 'احفظ الآن' }).click();
-  await expect(page.getByTestId('save-state')).toContainText('تعذّر الحفظ');
+  await expect(page.getByTestId('save-state')).toContainText('لم يُحفظ');
   await expect(page.getByTestId('save-state').getByRole('button', { name: 'أعد المحاولة' })).toBeVisible();
 });
 
@@ -142,3 +142,108 @@ test('شارة خط الوثيقة ملاحظة للتحسين بلون التن
   await expect(chip).not.toHaveClass(/\bbad\b/);
   await expect(page.getByRole('button', { name: /بديل «عدم التدخل» ضمن البدائل/ }).first()).toBeAttached();
 });
+
+// سهولة النماذج 2: ملخص الأخطاء، والتراجع عن الحذف، وشريط الحفظ الثابت (WCAG 2.2 وGOV.UK)
+test('ملخص الأخطاء: الإنهاء بنقص يُظهر الملخص ويأخذ التركيز، وكل بند ينقل إلى حقله، ورسالة بجانب الحقل', async ({ page }) => {
+  const saves = [];
+  page.on('request', (r) => { if (/leaders-api/.test(r.url()) && JSON.parse(r.postData() || '{}').action === 'models.save') saves.push(JSON.parse(r.postData()).submit); });
+  await open(page, opt, filled);
+  await expect(page.getByTestId('error-summary')).toHaveCount(0);
+  await page.locator('.ws-bar .btn.gold').click();
+  const sum = page.getByTestId('error-summary');
+  await expect(sum).toBeVisible();
+  await expect(sum).toHaveAttribute('role', 'alert');
+  await expect(sum).toBeFocused();
+  await expect(sum.getByRole('heading', { name: 'يوجد ما يحتاج إكمالًا' })).toBeVisible();
+  await expect(sum.getByRole('link')).toHaveText(['أي حل اخترت، ولماذا؟']);
+  // لا تكرار: سطر «للإنهاء أكمل…» يغيب ما دام الملخص ظاهرًا
+  await expect(page.getByTestId('finish-blocker')).toHaveCount(0);
+  const box = page.locator('.mf').filter({ hasText: 'أي حل اخترت' });
+  await expect(box.getByTestId('field-error')).toBeVisible();
+  const ta = box.locator('textarea');
+  await expect(ta).toHaveAttribute('aria-invalid', 'true');
+  expect(await ta.getAttribute('aria-describedby')).toContain(await box.getByTestId('field-error').getAttribute('id'));
+  await sum.getByRole('link', { name: 'أي حل اخترت، ولماذا؟' }).click();
+  await expect(ta).toBeFocused();
+  expect(saves.filter((x) => x === true)).toEqual([]);
+  await ta.fill('بوابة الحجز لأنها تخفض الانتظار بأقل كلفة');
+  await expect(page.getByTestId('error-summary')).toHaveCount(0);
+  await expect(page.getByTestId('field-error')).toHaveCount(0);
+});
+
+test('التراجع: حذف صف يُظهر «تم الحذف» و«تراجع» يعيده كما كان ويمر بالحفظ نفسه', async ({ page }) => {
+  const saved = [];
+  page.on('request', (r) => { const q = JSON.parse(r.postData() || '{}'); if (/leaders-api/.test(r.url()) && q.action === 'models.save') saved.push(q.answers); });
+  await open(page, opt, filled);
+  const rows = page.locator('[data-field=options] .mtable tbody tr');
+  await expect(rows).toHaveCount(2);
+  await page.getByRole('button', { name: 'احذف الصف 2' }).first().click();
+  await expect(rows).toHaveCount(1);
+  // التركيز لا يضيع بعد الحذف
+  await expect(page.getByRole('button', { name: 'أضف صفًا إلى: ما الحلول الممكنة؟' })).toBeFocused();
+  const toast = page.getByTestId('undo-toast');
+  await expect(toast).toContainText('تم الحذف');
+  expect(await toast.evaluate((t) => t.parentElement.getAttribute('aria-live'))).toBe('polite');
+  // في متناول لوحة المفاتيح
+  const undo = toast.getByRole('button', { name: 'تراجع' });
+  await undo.focus();
+  await page.keyboard.press('Enter');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1).locator('textarea').first()).toHaveValue('بوابة حجز');
+  await expect(toast).toHaveCount(0);
+  await expect.poll(() => saved.length, { timeout: 8000 }).toBeGreaterThan(0);
+  expect(saved.at(-1).options).toEqual(filled.options);
+});
+
+test('التراجع يختفي بعد نحو ثماني ثوان، وإفراغ الحقل حذف يُتراجع عنه', async ({ page }) => {
+  await page.clock.install();
+  await open(page, opt, { ...filled, recommendation: 'بوابة الحجز' });
+  const ta = page.locator('.mf').filter({ hasText: 'أي حل اخترت' }).locator('textarea');
+  await ta.fill('');
+  const toast = page.getByTestId('undo-toast');
+  await expect(toast).toBeVisible();
+  await page.getByTestId('undo-toast').getByRole('button', { name: 'تراجع' }).click();
+  await expect(ta).toHaveValue('بوابة الحجز');
+  await ta.fill('');
+  await expect(toast).toBeVisible();
+  // المؤشر فوقه يوقف العدّ (WCAG 2.2.1)، فإذا ابتعد اختفى بعد نحو ثماني ثوان
+  await toast.hover();
+  await page.clock.runFor(9000);
+  await expect(toast).toBeVisible();
+  await page.mouse.move(1, 1);
+  await page.clock.runFor(8500);
+  await expect(toast).toHaveCount(0);
+  await expect(ta).toHaveValue('');
+});
+
+for (const width of [390, 1280]) {
+  test(`شريط الحفظ ثابت ظاهر بعرض ${width} بلا فيض، ولا يغطي الحقل المركَّز، وحالته من الحفظ القائم`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await open(page, opt, filled);
+    // يُسجَّل بعد open فيسبق محاكاتها: الحفظ معلّق حتى يُطلق، لرؤية «جارٍ الحفظ»
+    let hold;
+    await page.route(/functions\/v1\/leaders-api/, async (r) => {
+      const q = JSON.parse(r.request().postData() || '{}');
+      if (q.action === 'models.save' && hold) { await hold; return r.fulfill({ json: { success: true, submission: { status: 'draft', answers: q.answers } } }); }
+      return r.fallback();
+    });
+    const bar = page.getByTestId('save-bar');
+    const inView = () => bar.evaluate((b) => { const r = b.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.bottom - 4); return r.bottom <= innerHeight + 1 && r.top >= 0 && (!top || b.contains(top)); });
+    await page.locator('.ws-head').evaluate((h) => h.scrollIntoView({ block: 'start' }));
+    expect(await inView()).toBe(true);
+    await expect(bar.locator('.btn.gold')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    // التركيز على حقل في أسفل الشاشة لا يقع تحت الشريط
+    const ta = page.locator('.mf').filter({ hasText: 'أي حل اخترت' }).locator('textarea');
+    await page.locator('.ws-head').evaluate((h) => h.scrollIntoView({ block: 'start' }));
+    await ta.focus();
+    const [f, b] = await Promise.all([ta.boundingBox(), bar.boundingBox()]);
+    expect(f.y + Math.min(f.height, 40)).toBeLessThanOrEqual(b.y + 1);
+    // جارٍ الحفظ ثم محفوظ
+    let release; hold = new Promise((res) => { release = res; });
+    await page.getByRole('button', { name: 'احفظ الآن' }).click();
+    await expect(page.getByTestId('save-state')).toHaveText('جارٍ الحفظ…');
+    release();
+    await expect(page.getByTestId('save-state')).toContainText('محفوظ');
+  });
+}
