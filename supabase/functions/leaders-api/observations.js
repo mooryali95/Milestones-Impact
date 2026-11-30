@@ -69,7 +69,7 @@ export const AUDIT_AR = {
   'capstone.submit': 'سلّم وثيقة المبادرة', 'capstone.return': 'أُعيدت وثيقة المبادرة للتعديل', 'capstone.accept': 'قُبلت وثيقة المبادرة',
   'handbook.export': 'صدّر الكتاب', 'handbook.quiz-retry': 'أعاد اختبار باب في الكتاب', 'payment.checkout': 'فتح صفحة الدفع', 'payment.paid': 'دفع', 'payment.refunded': 'استُرد دفعه', 'payment.reminder': 'ذُكِّر بالدفع',
   'entitlement.grant': 'مُنح حقًا', 'entitlement.revoke': 'سُحب منه حق', 'certificate.issue': 'صدرت شهادته', 'certificate.revoke': 'أُلغيت شهادته',
-  'observation.add': 'أُضيفت ملاحظة إلى ملفه', 'observation.remove': 'حُذفت ملاحظة من ملفه', 'observation.ack': 'اطّلع على تنبيه',
+  'observation.add': 'أُضيفت ملاحظة إلى ملفه', 'observation.edit': 'عُدّلت ملاحظة في ملفه', 'observation.remove': 'حُذفت ملاحظة من ملفه', 'observation.ack': 'اطّلع على تنبيه',
   'expert.rated-participant': 'قيّمه خبير',
   // ما يُسجَّل على المشارك من الخادم (P8): كل فعل كيانه participants له تسمية، ويحرسه اختبار يقرأ الشيفرة
   'participant.create': 'أُنشئ حسابه', 'participant.register': 'سجّل في المنصة', 'participant.delete': 'حُذف حسابه', 'participants.import': 'أُضيف باستيراد قائمة',

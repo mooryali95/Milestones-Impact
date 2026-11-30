@@ -18,9 +18,9 @@ export const NUDGE_OUTCOME_DAYS = 7;
 export const NUDGE_BANNER_DAYS = 14;
 // نوافذ تقرير الفاعلية (P5) بالأيام: مصدر واحد للخادم وأزرار اللوحة
 export const NUDGE_REPORT_WINDOWS = [7, 30, 90];
-export const NUDGE_SENDERS = ['admin', 'mentor', 'assistant', 'coordinator', 'auto'];
+export const NUDGE_SENDERS = ['admin', 'mentor', 'assistant', 'coordinator', 'auto', 'expert'];
 export const NUDGE_SENDER_AR = {
-  admin: 'الإدارة', mentor: 'المرشد', assistant: 'المساعد نيابة عن المرشد', coordinator: 'منسق الجهة', auto: 'التذكير الآلي',
+  admin: 'الإدارة', mentor: 'المرشد', assistant: 'المساعد نيابة عن المرشد', coordinator: 'منسق الجهة', auto: 'التذكير الآلي', expert: 'الخبير',
 };
 export const NUDGE_OUTCOME_AR = { progressed: 'تقدّم بعده', waiting: 'ينتظر', none: 'بلا أثر بعد' };
 // لماذا لا يُذكَّر: يُعرض في المعاينة قبل الإرسال

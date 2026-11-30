@@ -14,8 +14,10 @@ import { rubricVerdict } from '../../../supabase/functions/leaders-api/continuou
 import { OVERRIDE_MIN } from '../../../supabase/functions/leaders-api/milestones.js';
 import { lastLine, NUDGE_OUTCOME_AR, NUDGE_SKIP_AR } from '../../../supabase/functions/leaders-api/nudge.js';
 import ExpertAnswers from './ExpertAnswers.jsx';
+import { ModelAnswers } from './ModelAnswers.jsx';
+import ContactActions from './ContactActions.jsx';
 import { CapstoneReviewForm, openInitiative } from './CapstoneReview.jsx';
-import { ErrorBox, Notice, useNotice } from '../ui.jsx';
+import { ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
 import { journeyBlocks, stageNow } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { DIM_AR, LEVEL_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rubricLevelAr, STAGE_STATUS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { FINAL_APPROVAL_AR, FINAL_DECISION_AR, FINAL_STATUS_AR, finalApproveConfirm, finalWaitingAr, MILESTONE_STATUS_AR, NOTES_REQUIRED, SUPERVISION_AR } from '../../../supabase/functions/leaders-api/logic.js';
@@ -76,8 +78,104 @@ function RevokeForm({ onSave, onClose }) {
   );
 }
 
+// ملاحظة واحدة في الملف. ملاحظة الناظر نفسه (mine) يعدّلها ويحذفها، والخادم يعيد التحقق ويحفظ ما قبلها في التدقيق.
+// المرئية للمشارك بُلِّغ بها ببريد، فالتعديل لا يرسل بريدًا ثانيًا ولا يغير الرؤية
+const NOTES_SHOWN = 10;
+export const NOTE_EDIT_AR = { edit: 'عدّل', remove: 'احذف', save: 'احفظ التعديل', cancel: 'إلغاء', edited: 'عُدّلت',
+  confirm: 'تُحذف الملاحظة من ملفه، ويبقى نصها في سجل التدقيق. أتحذفها؟', visibleHint: 'يراها المشارك: التعديل يظهر له في بطاقته ولا يصله بريد جديد.' };
+function NoteItem({ o, reload }) {
+  const [edit, setEdit] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [note, say] = useNotice();
+  const run = async (action, body, ok) => {
+    setBusy(true);
+    const r = await xpCall(action, { id: o.id, ...body });
+    setBusy(false);
+    if (!r.success) return say(r.message, true);
+    setEdit(null); say(ok); reload();
+  };
+  return (
+    <li>
+      {edit ? (
+        <form className="stack" style={{ gap: 6 }} onSubmit={(e) => { e.preventDefault(); run('xp.observation-edit', edit, 'حُفظ التعديل.'); }}>
+          <select aria-label="النوع" value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value })}>
+            {Object.entries(OBS_KIND_AR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          <textarea aria-label="نص الملاحظة" rows={3} required minLength={3} maxLength={2000} value={edit.body} onChange={(e) => setEdit({ ...edit, body: e.target.value })} />
+          {o.visible && <small className="muted">{NOTE_EDIT_AR.visibleHint}</small>}
+          <div className="row"><button className="btn sm" disabled={busy || edit.body.trim().length < 3}>{busy ? 'لحظة…' : NOTE_EDIT_AR.save}</button><button type="button" className="link small" onClick={() => setEdit(null)}>{NOTE_EDIT_AR.cancel}</button></div>
+        </form>
+      ) : (
+        <>
+          <span className={`chip ${o.kind === 'warning' ? 'warn' : ''}`}>{OBS_KIND_AR[o.kind]}</span> {o.title && <b>{o.title}. </b>}<span className="xf-note-body">{o.body}</span>{' '}
+          <span className="small muted">· {OBS_SOURCE_AR[o.source]}{o.visible ? '' : ' · داخلية'}{o.created_at ? ` · ${day(o.created_at)}` : ''}{o.edited_at ? ` · ${NOTE_EDIT_AR.edited}` : ''}</span>
+          {o.mine && <span className="row xf-note-acts">
+            <button type="button" className="link small" disabled={busy} onClick={() => setEdit({ kind: o.kind, title: o.title || '', body: o.body })}>{NOTE_EDIT_AR.edit}</button>
+            <button type="button" className="link small" disabled={busy} onClick={() => { if (window.confirm(NOTE_EDIT_AR.confirm)) run('xp.observation-remove', {}, 'حُذفت الملاحظة.'); }}>{NOTE_EDIT_AR.remove}</button>
+          </span>}
+        </>
+      )}
+      <Notice note={note} onClose={() => say(null)} />
+    </li>
+  );
+}
+
+// النماذج المسلّمة في الملف (M4): كل نموذج يُفتح في مكانه بإجاباته كاملة من القارئ نفسه في «للقراءة» (ModelAnswers)،
+// وتُجلب إجاباته عند فتحه وحده (xp.model-read) فلا يثقل الملف. كل النماذج تظهر: لا قص صامت
+export function FileModels({ pid, models }) {
+  const [open, setOpen] = useState(null);
+  const [got, setGot] = useState({});
+  const toggle = async (m) => {
+    if (open === m.id) return setOpen(null);
+    setOpen(m.id);
+    if (!got[m.id]?.success) setGot((g) => ({ ...g, [m.id]: { loading: true } }));
+    if (!got[m.id]?.success) { const r = await xpCall('xp.model-read', { participant_id: pid, submission_id: m.id }); setGot((g) => ({ ...g, [m.id]: r })); }
+  };
+  if (!models?.length) return <p className="muted small">لا تسليمات.</p>;
+  return (
+    <ul className="plain stack xf-models">{models.map((m) => {
+      const r = got[m.id], isOpen = open === m.id;
+      return (
+        <li key={m.id}>
+          <button type="button" className="xf-model-head" aria-expanded={isOpen} aria-controls={`xf-model-${m.id}`} onClick={() => toggle(m)}>
+            <span className="grow">{m.title}</span><small className="muted">{m.status_ar}{m.rating ? ` (${rubricLevelAr(m.rating)})` : ''}{m.submitted_at ? ` · ${day(m.submitted_at)}` : ''}</small><span aria-hidden="true">{isOpen ? '▴' : '▾'}</span>
+          </button>
+          {isOpen && (
+            <div id={`xf-model-${m.id}`} className="xf-model-body" aria-busy={r?.loading ? 'true' : undefined}>
+              {!r || r.loading ? <Skel h={12} /> : !r.success ? <p className="small alert warn" role="alert">{r.message}</p> : (
+                <>
+                  <ModelAnswers fields={r.submission.fields} answers={r.submission.answers} />
+                  {r.submission.feedback_ar && <p className="small"><b>ملاحظة المراجع:</b> {r.submission.feedback_ar}</p>}
+                </>
+              )}
+            </div>
+          )}
+        </li>
+      );
+    })}</ul>
+  );
+}
+
+// التواصل مع المشارك (M8): زر يفتح البريد مباشرة، والهاتف نصًا بلا رابط اتصال (حارس single-source)، بالمفتاح نفسه
+// الذي يكشف الوسيلة (adv_contact/asg_contact)
+// ذكّره وراسله واقترح جلسة (H13) تمر بالخادم فتُحد وتُسجل، ولا تكشف بريده لمن حُجب عنه
+export function ContactCard({ p }) {
+  if (!p.email && !p.phone) return <section className="card stack" aria-label="التواصل"><h3>التواصل</h3><p className="small muted">وسائل التواصل محجوبة بإعداد البرنامج.</p></section>;
+  return (
+    <section className="card stack" aria-label="التواصل">
+      <h3>التواصل</h3>
+      <ContactActions pid={p.id} />
+      <div className="row wrap">
+        {p.email && <a className="btn ghost sm" href={`mailto:${p.email}`}>راسله بالبريد</a>}
+      </div>
+      <p className="small ltr muted">{[p.email, p.phone].filter(Boolean).join(' · ')}</p>
+    </section>
+  );
+}
+
 // التقييم الختامي من البوابة: تعديل بتعليل، رفع للاعتماد، واعتماد أو إعادة (الخادم يطبّق قواعد اللجنة والتوقيعين)
 function AdvisorNotes({ pid, flags, list, reload, canAdd = true }) {
+  const [all, setAll] = useState(false);
   const [v, setV] = useState({ kind: 'note', body: '', visible: false });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -104,9 +202,11 @@ function AdvisorNotes({ pid, flags, list, reload, canAdd = true }) {
         <div className="row"><button className="btn sm" disabled={busy}>{busy ? 'لحظة…' : 'أضف إلى ملفه'}</button>{msg && <span className="small muted" role="status">{msg}</span>}</div>
       </form>}
       {list?.length > 0 && (
-        <ul className="plain stack">{list.slice(0, 10).map((o) => (
-          <li key={o.id}><span className={`chip ${o.kind === 'warning' ? 'warn' : ''}`}>{OBS_KIND_AR[o.kind]}</span> {o.title && <b>{o.title}. </b>}{o.body} <span className="small muted">· {OBS_SOURCE_AR[o.source]}{o.visible ? '' : ' · داخلية'}</span></li>
-        ))}</ul>
+        <>
+          <ul className="plain stack xf-notes">{(all ? list : list.slice(0, NOTES_SHOWN)).map((o) => <NoteItem key={o.id} o={o} reload={reload} />)}</ul>
+          {/* لا قص صامت: ما وراء الأوائل يُقال بعدده ويُفتح */}
+          {list.length > NOTES_SHOWN && <button type="button" className="link small" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'اعرض الأحدث وحدها' : `اعرض كل الملاحظات (${list.length})`}</button>}
+        </>
       )}
     </section>
   );
@@ -310,7 +410,7 @@ export default function ExpertFile({ id, onBack, onChanged }) {
   const load = useCallback(() => xpCall('xp.participant', { id }).then(setD), [id]);
   useEffect(() => { load(); }, [load]);
   const changed = useCallback(() => { onChanged?.(); return load(); }, [load, onChanged]);
-  if (!d) return <div className="center-load"><div className="spinner" aria-label="جارٍ التحميل" /></div>;
+  if (!d) return <FileSkeleton />;
   if (!d.success) return <div className="page narrow"><ErrorBox message={d.message} onRetry={load} /><button className="link small" onClick={onBack}>→ مشاركوك</button></div>;
   const p = d.participant, advisor = d.scope === 'advisor';
   // المرحلة الحالية والرحلة كتلًا من الدالتين نفسيهما اللتين تقرأ منهما رحلة المشارك (currentStages وwithGroups)
@@ -329,7 +429,7 @@ export default function ExpertFile({ id, onBack, onChanged }) {
         <div className="row between">
           <div><p className="eyebrow">ملف المشارك</p><h1>{p.full_name}{p.is_test && <span className="chip"> حساب اختبار</span>}</h1>
             <p className="muted small">{[p.job_title, p.organization_name, d.cohort?.name ? `دفعة ${d.cohort.name}` : null, d.team_ar, d.cohort?.content_release ? `إصدار المحتوى ${d.cohort.content_release}` : null].filter(Boolean).join(' · ')}</p>
-            {(p.email || p.phone) ? <p className="small ltr">{[p.email, p.phone].filter(Boolean).join(' · ')}</p> : <p className="small muted">وسائل التواصل محجوبة بإعداد البرنامج.</p>}</div>
+</div>
           <span className="chip gold">{advisor ? 'أنت مستشار دفعته' : 'مسند إليك بطلب خدمة'}</span>
         </div>
         <div className="xf-needs" aria-label="المطلوب منك الآن">
@@ -350,9 +450,10 @@ export default function ExpertFile({ id, onBack, onChanged }) {
         {docMsg && <p className="small alert info" role="status">{docMsg}</p>}
       </section>
 
-      <div className="xpp-cols">
-        {/* ملف المشارك لمستشار دفعته: أعلامه وملاحظاته من المصدر نفسه الذي تقرؤه الإدارة، وله أن يضيف ملاحظة */}
-        {advisor && <AdvisorNotes pid={id} flags={d.flags} list={d.observations} reload={load} canAdd={d.can?.observe !== false} />}
+      {/* M8: عمودان على الشاشة العريضة. الأيمن الرحلة والمعالم والنماذج، والأيسر ثابت عند التمرير: التقييم بتغطية
+          أوزانه، وملاحظات الملف، والتواصل. على الهاتف عمود واحد: المسار أولًا ثم الشريط */}
+      <div className="xf-grid">
+      <div className="xf-main stack">
         <section className="card stack" aria-label="من هو">
           <h3>من هو</h3>
           {d.profile ? (
@@ -395,17 +496,16 @@ export default function ExpertFile({ id, onBack, onChanged }) {
             </>
           )}
         </section>
-      </div>
 
       <section className="card stack" aria-label="ما حدث">
         <h3>ما حدث</h3>
         <div className="xpp-cols">
-          <div><b className="small">الجلسات</b>{d.sessions.length ? <ul className="small muted">{d.sessions.slice(0, 8).map((s) => <li key={s.id}>{when(s.starts_at)} · {SESSION_AR[s.status] || s.status}{s.expert ? ` · ${s.expert}` : ''}</li>)}</ul> : <p className="muted small">لا جلسات.</p>}</div>
-          <div><b className="small">طلبات الخبراء</b>{d.expert_requests.length ? <ul className="small muted">{d.expert_requests.slice(0, 8).map((r) => <li key={r.id}>{r.role_ar}{r.expert ? ` · ${r.expert}` : ''} · {r.status_ar}</li>)}</ul> : <p className="muted small">لا طلبات.</p>}</div>
-          <div><b className="small">النماذج المسلّمة</b>{d.models.length ? <ul className="small muted">{d.models.slice(0, 8).map((m) => <li key={m.id}>{m.title} · {m.status_ar}{m.rating ? ` (${rubricLevelAr(m.rating)})` : ''}</li>)}</ul> : <p className="muted small">لا تسليمات.</p>}
+          <div><b className="small">الجلسات</b>{d.sessions.length ? <ul className="small muted">{d.sessions.slice(0, 8).map((s) => <li key={s.id}>{when(s.starts_at)} · {SESSION_AR[s.status] || s.status}{s.expert ? ` · ${s.expert}` : ''}</li>)}{d.sessions.length > 8 && <li>و{d.sessions.length - 8} أقدم</li>}</ul> : <p className="muted small">لا جلسات.</p>}</div>
+          <div><b className="small">طلبات الخبراء</b>{d.expert_requests.length ? <ul className="small muted">{d.expert_requests.slice(0, 8).map((r) => <li key={r.id}>{r.role_ar}{r.expert ? ` · ${r.expert}` : ''} · {r.status_ar}</li>)}{d.expert_requests.length > 8 && <li>و{d.expert_requests.length - 8} أقدم</li>}</ul> : <p className="muted small">لا طلبات.</p>}</div>
+        </div>
+        <div className="stack"><b className="small">النماذج المسلّمة{d.models.length ? ` · ${d.models.length}` : ''}</b><FileModels pid={p.id} models={d.models} />
             {/* وثيقة المبادرة للقراءة: يجيب الخبير سؤال المشارك عن فصل وهو يراه (مرافق بناء المبادرة 4د). الصلاحية نفسها التي تكشف النماذج */}
             {d.models.length > 0 && <button type="button" className="link small" onClick={async () => setDocMsg(await openInitiative(d.participant.id))}>اقرأ وثيقة المبادرة ↗</button>}
-          </div>
         </div>
       </section>
 
@@ -432,7 +532,14 @@ export default function ExpertFile({ id, onBack, onChanged }) {
       {d.manager_rating && <CoachManagerRating list={d.manager_rating} />}
       {d.mentor && <MentorNudge pid={p.id} />}
       <PeerPending peer={d.peer} advisor={advisor} reload={changed} />
-      <FinalEval pid={p.id} f={d.final} advisor={advisor} reload={changed} />
+      </div>
+      <aside className="xf-aside stack" tabIndex={0} aria-label="التقييم والملاحظات والتواصل">
+        <FinalEval pid={p.id} f={d.final} advisor={advisor} reload={changed} />
+        {/* ملف المشارك لمستشار دفعته: أعلامه وملاحظاته من المصدر نفسه الذي تقرؤه الإدارة، وله أن يضيف ملاحظته ويعدّلها */}
+        {advisor && <AdvisorNotes pid={id} flags={d.flags} list={d.observations} reload={load} canAdd={d.can?.observe !== false} />}
+        <ContactCard p={p} />
+      </aside>
+      </div>
       {answers && advisor && <ExpertAnswers participant={p} onClose={() => setAnswers(false)} />}
     </div>
   );
@@ -471,5 +578,15 @@ function CoachManagerRating({ list }) {
         </div>
       ))}
     </section>
+  );
+}
+
+// هيكل ملف المشارك أثناء التحميل (R8/H15): رأس الملف ثم بطاقاته، بدل دائرة في صفحة فارغة
+function FileSkeleton() {
+  return (
+    <div className="page wide" aria-busy="true" aria-label="جارٍ تحميل ملف المشارك">
+      <div className="skel-hero"><Skel h={14} w="18%" /><Skel h={28} w="45%" /><Skel h={14} w="30%" /></div>
+      {[0, 1, 2].map((i) => <div key={i} className="card"><Skel h={18} w="35%" /><Skel h={12} style={{ marginTop: 10 }} /><Skel h={12} w="75%" style={{ marginTop: 6 }} /></div>)}
+    </div>
   );
 }

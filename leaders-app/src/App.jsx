@@ -154,7 +154,8 @@ export default function App() {
   if (location.pathname === '/outcome') return <Shell tag="تأكيد أثر المبادرة" back={false}><Outcome /></Shell>;
   if (location.pathname === '/expert') return <Shell tag="شبكة الخبراء"><ExpertApply /></Shell>;
   if (location.pathname === '/offer') return <Shell tag="طلب خدمة"><ExpertOffer /></Shell>;
-  if (location.pathname === '/x') return <Shell tag="لوحة الخبير" home="/x"><ExpertPortal /></Shell>;
+  // /x وروابطها العميقة (/x/p/<مشارك>): xp-route.js
+  if (location.pathname === '/x' || location.pathname.startsWith('/x/')) return <Shell tag="لوحة الخبير" home="/x"><ExpertPortal /></Shell>;
   if (location.pathname === LEGAL_PATH.index || location.pathname.startsWith(`${LEGAL_PATH.index}/`)) return <Shell tag="الخصوصية والشروط"><Legal /></Shell>;
   if (isOrgPortal()) return <Shell tag="لوحة الجهة" home="/org"><OrgPortal /></Shell>;
   // رابط لا تعرفه المنصة: صفحة تقول ذلك وتدل على الرئيسية، بدل صفحة الدخول تحت عنوان خاطئ

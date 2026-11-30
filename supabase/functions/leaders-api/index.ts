@@ -72,6 +72,7 @@ import * as DG from './digest.ts';
 import * as BP from './book-proposals.ts';
 import * as BR from './book-release.ts';
 import * as NU from './nudges.ts';
+import * as CT from './contact.ts';
 import * as FT from './features.ts';
 import * as NB from './nudge-banner.ts';
 import * as GU from './guide.ts';
@@ -536,6 +537,13 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   'xp.capstone-doc': (e, b) => FL.capstoneDoc(e, b),
   'xp.assessment-answers': (e, b) => FL.assessmentAnswers(e, b),
   'xp.observation-add': (e, b) => FL.observationAdd(e, b),
+  'xp.observation-edit': (e, b) => FL.observationEdit(e, b),
+  'xp.observation-remove': (e, b) => FL.observationRemove(e, b),
+  'xp.model-read': (e, b) => FL.modelRead(e, b),
+  // التواصل من الملف (H13/H11): ذكّره بمحرك التذكير الموحد، وراسله، واقترح جلسة. كلها محدودة ومسجلة
+  'xp.contact-remind': (e, b) => CT.remind(e, b),
+  'xp.contact-message': (e, b) => CT.message(e, b),
+  'xp.contact-session': (e, b) => CT.proposeSession(e, b),
   // المرشد (مشرف الرحلة) يذكّر من يرشدهم بالمحرك نفسه والحد المشترك (nudges.ts)
   'xp.nudge-preview': (e, b) => NU.expertPreview(e, b),
   'xp.nudge': (e, b) => NU.expertSend(e, b),
@@ -568,7 +576,7 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
 // أفعال اللوحة التي لا تمس الرحلة: لعضو اللجنة بلا دور، ولكل خبير
 // أفعال تقرأ ولا تكتب ما يحسبه صندوق الخبير: لا تفرغ ذاكرته. ما عداها (وكل فعل جديد) يفرغها احتياطًا
 const QUEUE_READS = new Set(['xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
-  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.assessment-answers']);
+  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.assessment-answers', 'xp.model-read']);
 export const isQueueRead = (action: string) => QUEUE_READS.has(action);
 const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);
 
@@ -927,6 +935,14 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
 // كل رد يعلن (x-idem) إن كان مفتاح منع التكرار محفوظًا، فيعرف العميل أن إعادة الكتابة مأمونة (idempotency.ts، ش9)
 // وكل رد يعلن قبول ترويسة x-client-build (المرحلة 4): العميل لا يرسلها قبل أن يقرأ هذا، فلا يسقط طلب لخادم أقدم لا يأذن بها
 Deno.serve(async (req) => advertiseBuild(IK.advertise(await handle(req))));
+// Server-Timing (W3C): auth = من بدء الفعل إلى نهاية التحقق والبوابات، run = الفعل نفسه. أرقام بلا بيانات
+export const SLOW_XP_MS = 1500;
+export function withTiming(res: Response, action: string, tAuth: number, tRun: number, now = performance.now()) {
+  const auth = Math.max(0, tRun - tAuth), run = Math.max(0, now - tRun);
+  try { res.headers.set('server-timing', `auth;dur=${auth.toFixed(1)}, run;dur=${run.toFixed(1)};desc="${action}"`); } catch { /* ترويسات غير قابلة للتعديل */ }
+  if (auth + run >= SLOW_XP_MS) console.warn(`leaders-api slow ${action} ${Math.round(auth + run)}ms`);
+  return res;
+}
 export function advertiseBuild(res: Response) {
   if (!res.headers.has('x-client-build')) res.headers.set('x-client-build', 'on');
   return res;
@@ -967,6 +983,7 @@ async function handle(req: Request): Promise<Response> {
       return await once('coordinator', c.id, () => coordinator[action](c, b, sessionId, ctx));
     }
     if (expert[action]) {
+      const tAuth = performance.now();
       const { expert: e, sessionId } = await E.expertFromToken(b.token);
       // قبل الاعتماد: الملف والخروج فقط
       if (!E.portalWorking(e) && !['xp.dashboard', 'xp.consent', 'xp.profile-save', 'xp.logout', 'xp.switch'].includes(action)) throw new Fail('يُفتح هذا بعد اعتماد ملفك', 403, 'pending');
@@ -977,7 +994,10 @@ async function handle(req: Request): Promise<Response> {
       // مفاتيح الميزات: القاعة و360 المخفيان عن الخبير يُرفضان، وقراءتهما تُجاب بلا شيء
       const soft = await FT.gate(action);
       if (soft) return reply(req, soft);
-      return await once('expert', e.id, () => expert[action](e, b, sessionId, ctx));
+      // R8/H15: زمن كل فعل xp.* في ترويسة Server-Timing (المصادقة ثم الفعل)، وسطر سجل للبطيء فيُعرف ما يُبطئ اللوحة
+      const tRun = performance.now();
+      const res = await once('expert', e.id, () => expert[action](e, b, sessionId, ctx));
+      return withTiming(res, action, tAuth, tRun);
     }
     if (admin[action]) {
       const a = await A.adminFromToken(b.token);
