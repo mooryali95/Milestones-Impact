@@ -24,7 +24,7 @@ const IN_FEATURES = { feedback360: new Set(['enabled']) };
 // أيام التذكير تُعرض مفصولة بفاصلة وتُحرَّر نصًا، ويحولها التحقق نفسه (cleanField) إلى قائمة
 const asText = (v) => (Array.isArray(v) ? v.join('، ') : v ?? '');
 
-function Field({ id, f, value, error, onChange, disabled }) {
+function Field({ id, f, value, error, onChange, disabled, options = [], optionsError = null }) {
   const hint = f.hint_ar ? <small className="la-muted" id={`${id}-h`}>{f.hint_ar}</small> : null;
   const err = error ? <small className="la-err" role="alert">{error}</small> : null;
   if (f.type === 'bool') {
@@ -45,6 +45,22 @@ function Field({ id, f, value, error, onChange, disabled }) {
         ))}
         {hint}{err}
       </fieldset>
+    );
+  }
+  // خبير من القائمة (المشرف الافتراضي): الخيارات من الخادم، خبراء الرحلة المعتمدون وحدهم
+  if (f.type === 'expert') {
+    const known = !value || options.some((o) => o.id === value);
+    return (
+      <label className="of-field"><span className="of-label">{f.label_ar}</span>
+        <select value={value || ''} disabled={disabled} aria-describedby={hint ? `${id}-h` : undefined} aria-invalid={error ? 'true' : undefined} onChange={(e) => onChange(e.target.value)}>
+          <option value="">غير مضبوط</option>
+          {/* تعذّر تحميل القائمة: المحفوظ يبقى بوسم محايد، لا «غير معتمد» */}
+          {!known && <option value={value}>{optionsError ? 'الخبير المحفوظ' : 'خبير غير معتمد الآن'}</option>}
+          {options.map((o) => <option key={o.id} value={o.id}>{o.full_name}</option>)}
+        </select>
+        {optionsError && <small className="la-err" role="alert">{optionsError}</small>}
+        {hint}{err}
+      </label>
     );
   }
   if (f.type === 'text') {
@@ -80,8 +96,8 @@ export function groupMatch(group, q) {
 // مجموعة كثيرة المفاتيح تُطوى (الرؤية: مفتاح لكل ما يُعرض)، وتنفتح بنفسها حين يطابقها البحث
 const FOLDED = new Set(['visibility']);
 
-function Group({ group, values, updated, canWrite, onSaved, show, q }) {
-  const { toast } = useUI();
+function Group({ group, values, updated, canWrite, onSaved, show, q, options = {}, optionsError = null }) {
+  const { toast, confirm } = useUI();
   const def = SETTINGS[group];
   const [v, setV] = useState(values);
   const [errors, setErrors] = useState({});
@@ -94,11 +110,16 @@ function Group({ group, values, updated, canWrite, onSaved, show, q }) {
     const c = cleanGroup(group, v);
     if (!c.ok) { setErrors(c.errors); return; }
     setBusy(true);
-    const r = await L('admin.settings-save', { group, values: c.value });
+    let r = await L('admin.settings-save', { group, values: c.value });
+    // تغيير المشرف الافتراضي أو إفراغه: الخادم يطلب تأكيدًا بعدد من يغطيهم الآن قبل الحفظ
+    if (r.code === 'confirm_needed') {
+      if (!(await confirm(`${r.message}. المتابعة؟`, { danger: true, ok: 'احفظ' }))) { setBusy(false); return; }
+      r = await L('admin.settings-save', { group, values: c.value, confirm: true });
+    }
     setBusy(false);
     if (!r.success) { setErrors(r.errors || { _: r.message }); toast(r.message); return; }
     setErrors({});
-    toast('حُفظت الإعدادات');
+    toast(r.fallback?.affected ? `حُفظت الإعدادات. المتأثرون: ${r.fallback.affected}` : 'حُفظت الإعدادات');
     onSaved(r);
   };
   const fields = (
@@ -106,7 +127,7 @@ function Group({ group, values, updated, canWrite, onSaved, show, q }) {
       {Object.entries(def.fields).filter(([k]) => !IN_FEATURES[group]?.has(k)).map(([k, f]) => (
         // الحقل المحجوب بالبحث يبقى في النموذج (hidden) فلا تضيع قيمته المحرَّرة ولا يتغير ما يُحفظ
         <div key={k} hidden={!!show && !show.includes(k)} data-setting={`${group}.${k}`}>
-          <Field id={`st-${group}-${k}`} f={f} value={v[k]} error={errors[k]} disabled={!canWrite}
+          <Field id={`st-${group}-${k}`} f={f} value={v[k]} error={errors[k]} disabled={!canWrite} options={options[k] || []} optionsError={optionsError}
             onChange={(x) => setV((cur) => ({ ...cur, [k]: x }))} />
         </div>
       ))}
@@ -216,7 +237,7 @@ export default function AppSettings({ canWrite, onSettings, isSuper = false, foc
         {none && <p className="la-card la-muted" role="status">لا إعداد يطابق «{q}».</p>}
         <div hidden={!featuresHit}><FeatureSwitches d={d} canWrite={canWrite} onSaved={setD} /></div>
         {groups.map((g) => (
-          <Group key={g} group={g} q={q} show={shown[g]} values={d.values[g]} updated={d.updated?.[g]} canWrite={canWrite && d.ready && (!SETTINGS[g].super || isSuper)} onSaved={setD} />
+          <Group key={g} group={g} q={q} show={shown[g]} options={d.options?.[g]} optionsError={d.options_error?.[g] || null} values={d.values[g]} updated={d.updated?.[g]} canWrite={canWrite && d.ready && (!SETTINGS[g].super || isSuper)} onSaved={setD} />
         ))}
       </div>
     </div>

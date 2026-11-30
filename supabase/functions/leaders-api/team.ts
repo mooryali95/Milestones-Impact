@@ -13,10 +13,11 @@ import { type AssignmentMail, audit, db, Fail, must, sendMail, teamAssignedMail 
 import { cohortMembers } from './programs.ts';
 import { adminSave as expertCreate } from './experts.ts';
 import { firstName } from './hall.js';
-import { assignmentScopeAr, capacityOf, cohortPeriodAr, coordTeamView, expertAssignments, journeyApproved, pickCohort, servedBy, tallyOnce, TEAM_MAX, TEAM_SCOPES, teamCoverage, teamRows } from './logic.js';
+import { assignmentScopeAr, capacityOf, effectiveAdvisorId, lastAdvisorWarning, cohortPeriodAr, coordTeamView, expertAssignments, journeyApproved, pickCohort, servedBy, tallyOnce, TEAM_MAX, TEAM_SCOPES, teamCoverage, teamRows } from './logic.js';
 import { groupCols } from './coaching-groups.ts';
 import { EXPERT_ROLE_AR, expertRoleAr as roleAr } from './labels.js';
 import { isCounted } from './counting.ts';
+import { fallbackAdvisorId } from './fallback-advisor.ts';
 
 type Body = Record<string, any>;
 type Admin = import('./admin.ts').Admin;
@@ -74,11 +75,12 @@ async function cohortState(c: any) {
 // ── الإدارة: تبويب «الفريق» في الدفعة ──
 export async function cohortTeam(b: Body) {
   const c = await cohortById(b.cohort_id);
-  const [st, experts, loadOf, org] = await Promise.all([
+  const [st, experts, loadOf, org, fb] = await Promise.all([
     cohortState(c),
     db.from('experts').select(EXPERT_COLS).order('full_name').then((r: any) => must(r, 'تعذّر قراءة الخبراء الآن') as any[]),
     loads(),
     c.organization_id ? db.from('organizations').select('name').eq('id', c.organization_id).maybeSingle().then((r: any) => r.data) : Promise.resolve(null),
+    fallbackAdvisorId().catch(() => null),
   ]);
   const byId = new Map((experts || []).map((e: any) => [e.id, e]));
   const approved = (experts || []).filter(journeyApproved).map((e: any) => e.id);
@@ -92,7 +94,8 @@ export async function cohortTeam(b: Body) {
       advisor_expert_id: c.advisor_expert_id || null, is_default: !!c.is_default },
     rows: rows.map((r) => ({ ...r, expert: view(byId.get(r.expert_id)), serves_here: served[r.expert_id] || 0 })),
     groups: st.groups.map((g: any) => ({ id: g.id, name: g.name, advisor_expert_id: g.advisor_expert_id || null, count: st.members.filter((m: any) => m.group_id === g.id).length })),
-    coverage: teamCoverage(c, st.members, st.groups, approved),
+    coverage: teamCoverage(c, st.members, st.groups, approved, fb),
+    fallback: fallbackView(fb, byId, approved),
     // للبحث في «أضف إلى الفريق»: خبراء الرحلة المعتمدون (journeyApproved)، ومن في الفريق معلَّم
     experts: (experts || []).filter(journeyApproved).map((e: any) => ({ ...view(e), in_team: inTeam.has(e.id) })),
   };
@@ -103,8 +106,12 @@ export async function orgTeam(b: Body) {
   if (!isUuid(b.organization_id)) throw new Fail('الجهة غير معروفة', 400);
   const msg = 'تعذّر قراءة فريق الجهة الآن، حاول بعد قليل';
   const cohorts = must(await db.from('cohorts').select('*').eq('organization_id', b.organization_id).order('created_at', { ascending: false }), msg) as any[];
-  if (!cohorts?.length) return { success: true, cohorts: [] };
+  const org = (await db.from('organizations').select('*').eq('id', b.organization_id).maybeSingle()).data as any;
   const experts = must(await db.from('experts').select(EXPERT_COLS), msg) as any[];
+  const fb = await fallbackAdvisorId().catch(() => null);
+  // من يصلح محكّمًا للجهة: خبراء الرحلة المعتمدون بلا المشرف الافتراضي، ولو لم تكن للجهة دفعة بعد (يُحفظ افتراضيًا لدفعاتها)
+  const pickable = (experts || []).filter(journeyApproved).filter((e: any) => e.id !== fb).map((e: any) => ({ id: e.id, full_name: e.full_name, roles: e.roles || [] }));
+  if (!cohorts?.length) return { success: true, cohorts: [], default_advisor_id: org?.default_advisor_expert_id || null, experts: pickable };
   const byId = new Map((experts || []).map((e: any) => [e.id, e]));
   const approved = (experts || []).filter(journeyApproved).map((e: any) => e.id);
   const out = [];
@@ -118,10 +125,26 @@ export async function orgTeam(b: Body) {
       id: c.id, name: c.name, status: c.status, starts_on: c.starts_on || null, ends_on: c.ends_on || null,
       advisor: adv ? { id: adv.id, full_name: adv.full_name, status: adv.status } : null,
       team: rows.length, roles, not_approved: rows.filter((r) => !journeyApproved(byId.get(r.expert_id))).length,
-      coverage: teamCoverage(c, st.members, st.groups, approved),
+      coverage: teamCoverage(c, st.members, st.groups, approved, fb),
     });
   }
-  return { success: true, cohorts: out };
+  const dflt = org?.default_advisor_expert_id ? byId.get(org.default_advisor_expert_id) : null;
+  return { success: true, cohorts: out, fallback: fallbackView(fb, byId, approved),
+    default_advisor: dflt ? { id: dflt.id, full_name: dflt.full_name, status: dflt.status } : null,
+    experts: pickable };
+}
+
+// المشرف الافتراضي كما تعرضه شارة التغطية: اسمه وهل هو معتمد الآن (فإن لم يكن فلا يغطي أحدًا)
+function fallbackView(fb: string | null, byId: Map<string, any>, approved: string[]) {
+  if (!fb) return null;
+  const e = byId.get(fb);
+  return { id: fb, full_name: e?.full_name || null, approved: approved.includes(fb) };
+}
+
+// منع التكرار (الميزة 2): المشرف الافتراضي يغطي من بلا محكّم بالمستوى الثالث، فلا يُعيَّن محكّمًا صريحًا لدفعة أو مجموعة
+async function rejectFallback(expertId: string) {
+  const fb = await fallbackAdvisorId();
+  if (fb && fb === expertId) throw new Fail('هذا الخبير هو المشرف الافتراضي، ويغطي من بلا محكّم تلقائيًا. عيّن محكّمًا غيره، أو غيّر المشرف الافتراضي من الإعدادات', 400, 'fallback_explicit');
 }
 
 // ── الإدارة: «أضف إلى الفريق»: خبير معتمد بالبحث، أو شخص جديد يُدعى ويُضاف في خطوة واحدة ──
@@ -157,6 +180,7 @@ export async function teamAdd(a: Admin, b: Body) {
     if (!journeyApproved(e)) throw new Fail((e.roles || []).length ? `${e.full_name} لم يُعتمد بعد. اعتمد ملفه من «الخبراء» ثم أضفه` : `${e.full_name} عضو لجنة لا يخدم في الرحلة. أضف له دورًا من «الخبراء» أولًا`);
     if (!(e.roles || []).includes(role)) throw new Fail(`ليس في ملف ${e.full_name} دور «${roleAr(role)}». اختر من أدواره، أو أضف الدور إلى ملفه من «الخبراء»`);
     if (!current.some((x) => x.expert_id === e.id) && current.length >= TEAM_MAX) throw new Fail(`فريق الدفعة ${TEAM_MAX} خبيرًا على الأكثر`);
+    if (scope === 'advisor' || scope === 'group') await rejectFallback(e.id);
   }
   must(await db.from('cohort_experts').upsert({ cohort_id: c.id, expert_id: e.id, added_by: a.email }, { onConflict: 'cohort_id,expert_id', ignoreDuplicates: true }), 'تعذّر الإضافة إلى الفريق');
   const now = new Date().toISOString();
@@ -192,11 +216,94 @@ export async function teamRemove(a: Admin, b: Body) {
   if (!isUuid(b.expert_id)) throw new Fail('اختر الخبير');
   const id = String(b.expert_id);
   const groups = (must(await db.from('cohort_groups').select('id').eq('cohort_id', c.id).eq('advisor_expert_id', id)) as any[]) || [];
+  // معاينة بلا تغيير: كم يفقد محكّمه وإلى أين ينتقل، فتسأل اللوحة سؤالًا واحدًا بالعدد قبل أي حذف.
+  // advisor_only: إفراغ مستشار الدفعة وحده (مجموعاته تبقى، كما في cohortSave)
+  if (b.preview === true) {
+    const advisorOnly = b.advisor_only === true;
+    const holds = advisorOnly ? c.advisor_expert_id === id : c.advisor_expert_id === id || groups.length > 0;
+    const m = holds ? await losingAdvisor(c, id, !advisorOnly) : { count: 0, fallback: false };
+    return { success: true, preview: true, moving: m.count, fallback: m.fallback, warning: m.count ? lastAdvisorWarning(m.count, m.fallback) : '' };
+  }
+  // إزالة آخر محكّم لمشاركين: تأكيد صريح بعددهم وإلى أين ينتقلون (المشرف الافتراضي، أو لا أحد إن لم يُضبط)
+  if (c.advisor_expert_id === id || groups.length) {
+    const moving = await losingAdvisor(c, id);
+    if (moving.count && b.confirm !== true) {
+      throw new Fail(lastAdvisorWarning(moving.count, moving.fallback), 409, 'confirm_needed', { moving: moving.count, fallback: moving.fallback });
+    }
+  }
   must(await db.from('cohort_experts').delete().eq('cohort_id', c.id).eq('expert_id', id), 'تعذّرت الإزالة من الفريق');
   if (c.advisor_expert_id === id) must(await db.from('cohorts').update({ advisor_expert_id: null, updated_at: new Date().toISOString() }).eq('id', c.id), 'تعذّرت إزالة المستشار');
   if (groups.length) must(await db.from('cohort_groups').update({ advisor_expert_id: null }).in('id', groups.map((g) => g.id)), 'تعذّرت إزالة خبير المجموعة');
   await audit('admin', a.email, 'team.remove', 'cohorts', c.id, { expert_id: id, advisor: c.advisor_expert_id === id, groups: groups.map((g) => g.id) }, null);
   return { success: true, cleared: { advisor: c.advisor_expert_id === id, groups: groups.length } };
+}
+
+// من يفقد محكّمه الحقيقي إن أُزيل هذا الخبير من الدفعة ومجموعاتها
+// إفراغ مستشار الدفعة وحده (cohortSave في programs.ts): مجموعاته تبقى
+export const advisorLossFor = (c: any, id: string) => losingAdvisor(c, id, false);
+async function losingAdvisor(c: any, id: string, groupsToo = true) {
+  const st = await cohortState(c);
+  const ids = [...new Set([c.advisor_expert_id, ...st.groups.map((g: any) => g.advisor_expert_id)].filter(Boolean))] as string[];
+  const ok = ids.length ? ((must(await db.from('experts').select('id, status, roles').in('id', ids)) as any[]) || []).filter(journeyApproved).map((e) => e.id) : [];
+  const gBefore = new Map(st.groups.map((g: any) => [g.id, g.advisor_expert_id || null]));
+  const gAfter = new Map(st.groups.map((g: any) => [g.id, g.advisor_expert_id === id && groupsToo ? null : g.advisor_expert_id || null]));
+  const cAfter = c.advisor_expert_id === id ? null : c.advisor_expert_id || null;
+  const count = st.members.filter(isCounted).filter((m: any) =>
+    effectiveAdvisorId({ group: gBefore.get(m.group_id) || null, cohort: c.advisor_expert_id || null }, ok)
+    && !effectiveAdvisorId({ group: gAfter.get(m.group_id) || null, cohort: cAfter }, ok)).length;
+  const fb = await fallbackAdvisorId().catch(() => null);
+  const fbOk = fb ? ((must(await db.from('experts').select('id, status, roles').eq('id', fb)) as any[]) || []).some(journeyApproved) : false;
+  return { count, fallback: fbOk };
+}
+
+// ── الإدارة: «تعيين محكّم للجهة» (الميزة 2، المرحلة 3): يكتب المستشار على دفعات الجهة غير المغلقة، ويحفظه محكّمًا
+// افتراضيًا للجهة تأخذه دفعاتها المستقبلية (ترحيل 20261130150000). معاينة أولًا (preview)، وتأكيد إن كان سيُستبدل محكّم
+// قائم. آمن عند التكرار: الدفعة التي محكّمها هو نفسه لا تُكتب ولا تُسجَّل. سجل تدقيق لكل دفعة تغيّرت، وبريد تكليف واحد
+// journey-guard: المعيَّن يمر بـjourneyApproved قبل أي كتابة، والقراءة الثانية أسماء المحكّمين الحاليين للمعاينة وحدها
+export async function orgAssign(a: Admin, b: Body) {
+  if (!isUuid(b.organization_id)) throw new Fail('الجهة غير معروفة', 400);
+  if (!isUuid(b.expert_id)) throw new Fail('اختر الخبير');
+  const msg = 'تعذّر قراءة دفعات الجهة الآن، حاول بعد قليل';
+  const org = must(await db.from('organizations').select('*').eq('id', b.organization_id).maybeSingle(), msg) as any;
+  if (!org) throw new Fail('الجهة غير موجودة', 404);
+  const e = must(await db.from('experts').select(EXPERT_COLS + ', email').eq('id', b.expert_id).maybeSingle()) as any;
+  if (!e) throw new Fail('الخبير غير موجود', 404);
+  if (!journeyApproved(e)) throw new Fail(`${e.full_name} لم يُعتمد في الرحلة بعد. اعتمد ملفه من «الخبراء» أولًا`);
+  await rejectFallback(e.id);
+  const cohorts = (must(await db.from('cohorts').select('*').eq('organization_id', org.id).neq('status', 'closed'), msg) as any[]) || [];
+  const curIds = [...new Set(cohorts.map((c) => c.advisor_expert_id).filter(Boolean))] as string[];
+  const names = curIds.length ? new Map(((must(await db.from('experts').select('id, full_name').in('id', curIds)) as any[]) || []).map((x) => [x.id, x.full_name])) : new Map();
+  const plan = cohorts.map((c) => ({ id: c.id, name: c.name, current: c.advisor_expert_id ? { id: c.advisor_expert_id, full_name: names.get(c.advisor_expert_id) || null } : null,
+    change: c.advisor_expert_id === e.id ? 'same' : c.advisor_expert_id ? 'replace' : 'set' }));
+  const replaces = plan.filter((x) => x.change === 'replace').length;
+  const defaultChange = (org.default_advisor_expert_id || null) !== e.id;
+  if (b.preview === true || (replaces && b.confirm !== true)) {
+    return { success: true, preview: true, needs_confirm: replaces > 0, plan, default_change: defaultChange, expert: { id: e.id, full_name: e.full_name } };
+  }
+  const now = new Date().toISOString();
+  const changed: string[] = [];
+  for (const x of plan) {
+    if (x.change === 'same') continue;
+    must(await db.from('cohorts').update({ advisor_expert_id: e.id, updated_at: now }).eq('id', x.id), 'تعذّر تعيين المحكّم');
+    must(await db.from('cohort_experts').upsert({ cohort_id: x.id, expert_id: e.id, added_by: a.email }, { onConflict: 'cohort_id,expert_id', ignoreDuplicates: true }), 'تعذّر الإضافة إلى الفريق');
+    await audit('admin', a.email, 'team.org-advisor', 'cohorts', x.id, { advisor_expert_id: x.current?.id || null }, { advisor_expert_id: e.id, organization_id: org.id });
+    changed.push(x.id);
+  }
+  let saved_default = !defaultChange;
+  if (defaultChange) {
+    const { setOrgDefaultAdvisor } = await import('./fallback-advisor.ts');
+    const up = await setOrgDefaultAdvisor(org.id, e.id);
+    if (up.error) console.error('org default advisor (قبل ترحيل 20261130150000؟)', up.error);
+    else { saved_default = true; await audit('admin', a.email, 'org.default-advisor', 'organizations', org.id, { default_advisor_expert_id: org.default_advisor_expert_id || null }, { default_advisor_expert_id: e.id }); }
+  }
+  let notified: boolean | null = null;
+  if (changed.length) {
+    const first = cohorts.find((c) => c.id === changed[0]);
+    const m = await mailOf(first, (e.roles || [])[0] || 'advisor', { advisor: true, groups: [] });
+    notified = await sendMail(e.email, `كُلّفت محكّمًا لدفعات ${org.name}`, teamAssignedMail(firstName(e.full_name), m), [], { category: 'expert_work', ref: `org:${org.id}`, recipient: { kind: 'expert', id: e.id } })
+      .then(() => true, (err) => { console.error('org assign mail', err); return false; });
+  }
+  return { success: true, preview: false, changed: changed.length, unchanged: plan.length - changed.length, saved_default, notified };
 }
 
 // ── منسق الجهة: «فريق البرنامج» لدفعات جهته غير المغلقة (قرار المالك 2026-11-11) ──
@@ -225,6 +332,12 @@ async function requestCohorts(reqs: { participant_id: string; role: string }[], 
     cohort_id: pickCohort({ enrollments: (enr || []).filter((x) => x.participant_id === r.participant_id), cohorts: cohorts || [] }).cohort?.id || null }));
 }
 
+// المشرف الافتراضي: دفعات من يغطيهم بالمستوى الثالث وعددهم فيها، من مصدر advisorsOf نفسه (fallbackCoverage)
+async function fallbackCohorts(expertId: string): Promise<Map<string, number>> {
+  if ((await fallbackAdvisorId().catch(() => null)) !== expertId) return new Map();
+  return (await (await import('./advisor.ts')).fallbackCoverage().catch(() => null))?.byCohort || new Map();
+}
+
 // ── تكليفات خبير: للإدارة في ملفه، وللخبير في «تكليفاتي» ──
 // withCounts: عدد مشاركي كل دفعة غير مغلقة، ومن يخدمهم هو بصفته مستشارهم الفعلي. أعداد لا أسماء:
 // أسماء مشاركيه في «مشاركوك» من مصدر صلاحيتها (myParticipantIds) كما هي
@@ -238,13 +351,14 @@ export async function assignmentsOf(expertId: string, { withCounts = false } = {
     db.from('expert_requests').select('participant_id, role').eq('expert_id', expertId).eq('status', 'accepted').then((r: any) => must(r, msg) as any[]),
   ]);
   const requests = await requestCohorts(reqs || [], msg);
-  const ids = [...new Set([...(adv || []).map((x) => x.id), ...(team || []).map((x) => x.cohort_id), ...(groups || []).map((x) => x.cohort_id), ...requests.map((x) => x.cohort_id)])].filter(Boolean);
+  const fbCohorts = await fallbackCohorts(expertId);
+  const ids = [...new Set([...fbCohorts.keys(), ...(adv || []).map((x) => x.id), ...(team || []).map((x) => x.cohort_id), ...(groups || []).map((x) => x.cohort_id), ...requests.map((x) => x.cohort_id)])].filter(Boolean);
   if (!ids.length) return [];
   const cohorts = must(await db.from('cohorts').select('*').in('id', ids), msg) as any[];
   const orgIds = [...new Set((cohorts || []).map((c) => c.organization_id).filter(Boolean))];
   const orgs = orgIds.length ? (must(await db.from('organizations').select('id, name').in('id', orgIds), msg) as any[]) : [];
   const orgOf = new Map((orgs || []).map((o) => [o.id, o.name]));
-  const list = expertAssignments(expertId, cohorts, team, groups, requests).map((x: any) => ({ ...x, org: orgOf.get(x.organization_id) || null }));
+  const list = expertAssignments(expertId, cohorts, team, groups, requests, fbCohorts).map((x: any) => ({ ...x, org: orgOf.get(x.organization_id) || null }));
   if (!withCounts) return list;
   const byId = new Map((cohorts || []).map((c) => [c.id, c]));
   const out = [];
@@ -252,13 +366,13 @@ export async function assignmentsOf(expertId: string, { withCounts = false } = {
     if (x.status === 'closed') { out.push(x); continue; }
     const c = byId.get(x.cohort_id);
     const st = await cohortState(c);
-    const ids2 = [...new Set([c.advisor_expert_id, ...st.groups.map((g: any) => g.advisor_expert_id)].filter(Boolean))];
+    const ids2 = [...new Set([c.advisor_expert_id, ...st.groups.map((g: any) => g.advisor_expert_id), x.fallback ? expertId : null].filter(Boolean))];
     const ok = ids2.length ? ((must(await db.from('experts').select('id, status, roles').in('id', ids2), msg) as any[]) || []).filter(journeyApproved).map((e) => e.id) : [];
     // C4: الأعداد لمن يُعدّ وحده (isCounted)، كعدد «مشاركوك» في بوابة الخبير، فلا يختلف الرقمان بحساب الاختبار
     const members = st.members.filter(isCounted);
     const counted = new Set(members.map((m: any) => m.id));
     const individual = x.individual.map((r: any) => ({ ...r, count: requests.filter((q) => q.cohort_id === x.cohort_id && q.role === r.role && counted.has(q.participant_id)).length }));
-    out.push({ ...x, individual, participants: members.length, serves: servedBy(c, members, st.groups, ok)[expertId] || 0,
+    out.push({ ...x, individual, participants: members.length, serves: servedBy(c, members, st.groups, ok, x.fallback ? expertId : null)[expertId] || 0,
       groups: x.groups.map((g: any) => ({ ...g, count: members.filter((m: any) => m.group_id === g.id).length })) });
   }
   return out;
