@@ -556,7 +556,7 @@ export function Submission({ id, canWrite, onClose }) {
     if (why.trim().length < 10) return setErr('اكتب سبب الإجراء (عشرة أحرف على الأقل)');
     if (action === 'approve' && !rating) return setErr('اختر مستوى من السلّم');
     setBusy(true);
-    const r = await L('admin.card-action', { id: x.id, action, reason: why, feedback });
+    const r = await L('admin.card-action', { id: x.id, card_action: action, reason: why, feedback });
     setBusy(false);
     if (!r.success) return setErr(r.message);
     toast(action === 'approve' ? 'اعتُمدت البطاقة نيابةً عن المستشار' : 'أُعيد إسناد البطاقة إلى الفريق');
