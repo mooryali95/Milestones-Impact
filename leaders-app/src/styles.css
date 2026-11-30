@@ -2330,3 +2330,22 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .xp-ov-filters > label { flex: 1 1 100%; }
 .xp-ov-filters select { width: 100%; }
 @media (min-width: 640px) { .xp-ov-filters > label { flex: 1 1 10em; } }
+
+/* درجات المعيار مقطع متصل واحد بدل أزرار متفرقة */
+.rubric-seg { display: inline-flex; gap: 0; }
+.rubric-seg .btn { border-radius: 0; margin: 0; min-width: 44px; }
+.rubric-seg .btn + .btn { border-inline-start-width: 0; }
+.rubric-seg .btn:first-child { border-start-start-radius: 8px; border-end-start-radius: 8px; }
+.rubric-seg .btn:last-child { border-start-end-radius: 8px; border-end-end-radius: 8px; }
+.rubric-seg .btn:focus-visible { position: relative; z-index: 1; }
+
+/* أهداف اللمس الموسعة: 44 بكسل على الشاشات اللمسية دون تكبير الشكل حيث لا حاجة */
+@media (pointer: coarse) {
+  .topbar-logo { position: relative; }
+  .topbar-logo::after { content: ""; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  button.link, a.link { min-height: 44px; display: inline-flex; align-items: center; }
+  select, select.input { min-height: 44px; }
+  input[type="checkbox"], input[type="radio"] { position: relative; }
+  label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) { min-height: 44px; display: inline-flex; align-items: center; }
+  .rubric-seg button { min-height: 44px; min-width: 44px; }
+}

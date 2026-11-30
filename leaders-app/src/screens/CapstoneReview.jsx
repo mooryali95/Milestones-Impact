@@ -152,7 +152,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
       {decision === 'accept' && (
         <ul className="ca-list">{RUBRIC.map((r) => (
           <li key={r.key}><span>{r.title} <small className="muted">(إلزامي)</small></span>
-            <span className="row" role="radiogroup" aria-label={r.title}>{SCALE.map((n) => (
+            <span className="rubric-seg" role="radiogroup" aria-label={r.title}>{SCALE.map((n) => (
               <button key={n} type="button" role="radio" aria-checked={scores[r.key] === n} className={`btn sm ${scores[r.key] === n ? '' : 'ghost'}`} title={r.anchors?.[n - 1]} onClick={() => setScores({ ...scores, [r.key]: n })}>{n}</button>
             ))}</span></li>
         ))}</ul>
