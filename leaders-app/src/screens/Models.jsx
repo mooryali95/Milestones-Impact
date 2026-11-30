@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 // ════════════════════════════════════════════════════════════════
 // كل نموذج أداة عمل يملؤها المشارك على مشروعه الحقيقي: مسودة تُحفظ،
 // ثم تسليم يمنح نقاط النموذج مرة واحدة، ثم تقييم المستشار وملاحظاته.
-import React, { Fragment, useEffect, useId, useMemo, useState } from 'react';
+import React, { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { call } from '../api.js';
 import { ErrorBox, isoLtr } from '../ui.jsx';
 import { useUnsavedGuard } from '../unsaved.js';
@@ -21,6 +21,7 @@ import logoDark from '../milestone-impact.svg';
 import { CHAPTER_STATUS_AR, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { isGateModel } from '../../../supabase/functions/leaders-api/model-review.js';
 import { preSubmitHints } from '../presubmit.js';
+import { errorItems, isDestructive, saveStateOf, UNDO_MS } from '../form-ux.js';
 
 // «بوابتان، والباقي ملاحظات» (قرار المالك 2026-11-23): التسليم يُحتسب فورًا، والبطاقة وحدها تنتظر الاعتماد.
 // النص من مصدره (labels.js modelStatusAr) بمن يراجع: المستشار، وبلاه فريق البرنامج
@@ -97,7 +98,12 @@ function Field({ f, value, onChange, locked, initiative, objective, imp, id, lab
                 ); })}
                 {/* الصف الوحيد لا يُحذف، فلا يُعرض له زر باهت */}
                 {!locked && <td className="mt-del">{rows.length > 1 && <button type="button" className="mt-x" aria-label={`احذف الصف ${ri + 1}`}
-                  onClick={() => onChange(rows.filter((_, i) => i !== ri))}>×</button>}</td>}
+                  onClick={(e) => {
+                    // الحذف لا يُضيّع التركيز: ينتقل إلى «أضف صفًا» في الجدول نفسه، و«تراجع» في شريط الحفظ
+                    const wrap = e.currentTarget.closest('.mtable-wrap');
+                    flushSync(() => onChange(rows.filter((_, i) => i !== ri)));
+                    wrap?.querySelector('.mt-add')?.focus();
+                  }}>×</button>}</td>}
               </tr>
             ))}
           </tbody>
@@ -345,6 +351,35 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   const [saveErr, setSaveErr] = useState(false);
   // بعد محاولة الإنهاء تُعلَّم الحقول المطلوبة الناقصة (aria-invalid)
   const [tried, setTried] = useState(false);
+  // الحفظ التلقائي الجاري الآن (حالة الحفظ نفسها، لا حالة ثانية): يُقرأ في شريط الحفظ «جارٍ الحفظ»
+  const [saving, setSaving] = useState(false);
+  // ملخص الأخطاء (GOV.UK error summary): يظهر بعد محاولة إنهاء فيها مطلوب ناقص، ويأخذ التركيز في كل محاولة
+  const [sumTry, setSumTry] = useState(0);
+  const sumRef = useRef(null);
+  useEffect(() => { if (sumTry) { sumRef.current?.focus({ preventScroll: true }); sumRef.current?.scrollIntoView({ block: 'center' }); } }, [sumTry]);
+  // «تم الحذف · تراجع» بعد حذف داخل النموذج: يعيد القيمة السابقة كما هي عبر مسار الحفظ نفسه، ويتوقف عدّه ما دام عليه المؤشر أو التركيز
+  const [undo, setUndo] = useState(null);
+  const [undoHold, setUndoHold] = useState(false);
+  useEffect(() => {
+    if (!undo || undoHold) return undefined;
+    const t = setTimeout(() => setUndo(null), UNDO_MS);
+    return () => clearTimeout(t);
+  }, [undo, undoHold]);
+  // شريط الحفظ الثابت لا يغطي الحقل المركَّز: ارتفاعه الفعلي حشوة تمرير للصفحة (scroll-padding-bottom في styles.css)
+  const barRef = useRef(null);
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const root = document.documentElement;
+    // وعلى الهاتف يقف فوق شريط التنقل السفلي بارتفاعه الفعلي (مع الحافة الآمنة) لا بتقدير
+    const tab = document.querySelector('.tabbar');
+    const ro = new ResizeObserver(() => {
+      root.style.setProperty('--ws-bar-h', `${el.offsetHeight}px`);
+      root.style.setProperty('--tabbar-h', `${tab?.offsetHeight || 0}px`);
+    });
+    ro.observe(el); if (tab) ro.observe(tab);
+    return () => { ro.disconnect(); root.style.removeProperty('--ws-bar-h'); root.style.removeProperty('--tabbar-h'); };
+  }, [d]);
   const uid = useId();
   const [pref, setPrefState] = useState(readGuidancePref);
   const setPref = (k) => { setPrefState(k); writeGuidancePref(k); };
@@ -373,7 +408,9 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   useEffect(() => {
     if (!dirty || !auto) return undefined;
     const t = setTimeout(async () => {
+      setSaving(true);
       const r = await call('models.save', { id: d.model.id, answers, submit: false });
+      setSaving(false);
       if (r.success) { setSaveErr(false); setDirty(false); setSavedAt(new Date()); setD((x) => ({ ...x, submission: r.submission })); } else setSaveErr(true);
     }, 2500);
     return () => clearTimeout(t);
@@ -407,8 +444,11 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   const finished = living && s && ['submitted', 'reviewed'].includes(s.status) && !dirty;
   const noteOpen = living && s?.feedback_ar && (!s.updated_at || !s.reviewed_at || Date.parse(s.updated_at) <= Date.parse(s.reviewed_at) + 1000);
   const readByExpert = living && s?.status === 'reviewed' && !s.feedback_ar;
+  // الناقص بحكم filledOf نفسه الذي يحسب «الحقول المطلوبة» ويُفعّل الإنهاء
+  const missing = errorItems(req, answers, (f, v) => filledOf(f, v, initiative, d.objective));
   const save = async (submit, anyway = false) => {
     if (submit) setTried(true);
+    if (submit && missing.length) { setHints(null); setSumTry((n) => n + 1); return; }
     if (submit && !anyway) {
       const h = preSubmitHints(m.fields, answers, { initiative });
       if (h.length) { setHints(h); return; }
@@ -430,7 +470,21 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     setMsg({ ok: submit ? (r.gained ? `قُدّم النموذج، و+${pointsAr(r.gained)} أضيفت إلى رصيدك. ${counted}` : `قُدّم النموذج، ${counted}`) : 'حُفظت المسودة.' });
     if (submit) onPoints(r);
   };
-  const set = (k, v) => { setAnswers((a) => ({ ...a, [k]: v })); setDirty(true); };
+  const set = (k, v, restoring = false) => {
+    const prev = answers[k];
+    if (!restoring && isDestructive(prev, v)) setUndo({ k, prev, at: Date.now() });
+    else if (undo?.k === k) setUndo(null); // تعديل بعد الحذف في الحقل نفسه: التراجع لا يمحو ما كُتب بعده
+    setAnswers((a) => ({ ...a, [k]: v })); setDirty(true);
+  };
+  const restore = () => {
+    if (!undo) return;
+    const { k, prev } = undo;
+    setUndo(null); setUndoHold(false);
+    flushSync(() => set(k, prev, true));
+    goTo(k);
+  };
+  const showSum = sumTry > 0 && missing.length > 0;
+  const saveState = saveStateOf({ capLocked, locked, saveErr, saving: saving || busy === 'save', dirty, savedAt });
   // ينقل التركيز إلى أول عنصر قابل للكتابة في الحقل (ويفتح طيّته إن كان فيها)
   const goTo = (key) => {
     const box = document.getElementById(`${uid}-${key}-box`);
@@ -489,6 +543,12 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
             <dl><dt>القائد</dt><dd>{name}</dd><dt>التاريخ</dt><dd>{new Date().toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' })}</dd></dl>
           </header>
           {/* «دليل الاستخدام» بصورة المستوى (guidanceView): «متى تستخدمه» في رأس الورقة والخطوات في الجانب، أو كلها في «المرجع المنهجي» */}
+          {showSum && (
+            <div className="alert err-summary" role="alert" tabIndex={-1} ref={sumRef} aria-labelledby={`${uid}-es`} data-testid="error-summary">
+              <h3 id={`${uid}-es`}>يوجد ما يحتاج إكمالًا</h3>
+              <ul>{missing.map((f) => <li key={f.key}><a href={`#${uid}-${f.key}-box`} onClick={(e) => { e.preventDefault(); goTo(f.key); }}>{f.label}</a></li>)}</ul>
+            </div>
+          )}
           {!locked && <GuidanceSwitch pref={pref} onChange={(k) => { setPref(k); setWhy(false); }} />}
           {!locked && why && gv.byDimension && <p className="small muted gd-why" role="note" data-testid="guidance-why">نعرض إرشادًا أكثر هنا لأن هذا البعد جديد عليك <button type="button" className="link small gd-less" onClick={() => { setPref('brief'); setWhy(false); }}>أقل</button></p>}
           <MethodRef m={m} v={gv} withSteps={!side || gv.methodFold} />
@@ -518,16 +578,19 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
             // التسمية مربوطة بالحقل: htmlFor لحقل الكتابة، وaria-labelledby لمجموعة الاختيار والجدول (فحص الجاهزية p-entry-8)
             const fid = `${uid}-${f.key}`;
             const single = f.bind === 'initiative' || !['select', 'table'].includes(f.type);
+            const err = showSum && !full;
+            const desc = [err && `${fid}-e`, line && `${fid}-d`].filter(Boolean).join(' ') || undefined;
             return (
               <Fragment key={f.key}>
               {/* عنوان مجموعة يسبق الحقل (group في تعريفه)، مثل «تعمّق إن شئت» قبل الحقول الاختيارية في البطاقة */}
               {f.group && <p className="mf-group">{f.group}</p>}
-              <div className={`mf mf-${f.type}${ok ? ' ok' : ''}${review ? ' review' : ''}`} id={`${fid}-box`} data-field={f.key}>
+              <div className={`mf mf-${f.type}${ok ? ' ok' : ''}${review ? ' review' : ''}${err ? ' err' : ''}`} id={`${fid}-box`} data-field={f.key}>
                 <label id={`${fid}-l`} htmlFor={single ? fid : undefined}><span className="mf-n" aria-hidden="true">{ok ? '✓' : i + 1}</span><span><b><Annotated text={f.label} />{f.required === false && <small className="mf-opt"> (اختياري)</small>}{chapter?.newFields?.includes(f.key) && <span className="chip gold sp-new"> جديد في مستواك</span>}<span className="sr-only">{ok ? '، مكتمل' : review ? '، يُراجع' : '، فارغ'}</span></b>{line && <small id={`${fid}-d`} className="mf-line">{isoLtr(line)}</small>}</span></label>
+                {err && <p id={`${fid}-e`} className="mf-err" data-testid="field-error"><span className="sr-only">خطأ: </span>أكمل هذا الحقل المطلوب.</p>}
                 {!locked && <FieldGuide f={f} g={g} />}
                 {/* داخل المبادرة وحدها (AssistantContext): المساعد نفسه بسياق اسم الحقل، والمسودة لا تُرسل */}
                 {!locked && <FieldAsk chapter={m.title_ar} field={f.label} compact={gv.askIcon} />}
-                <Field f={f} modelKey={m.key} level={m.level} id={single ? fid : undefined} labelId={`${fid}-l`} describedBy={line ? `${fid}-d` : undefined}
+                <Field f={f} modelKey={m.key} level={m.level} id={single ? fid : undefined} labelId={`${fid}-l`} describedBy={desc}
                   required={f.required !== false} invalid={tried && !full} locked={locked} value={answers[f.key]} onChange={(v) => set(f.key, v)} initiative={initiative} objective={d.objective} imp={d.imports?.[f.key]} />
                 {/* المثال للتعلم لا للنقل: تنبيه لا يمنع، ويراه المستشار في مراجعة الوثيقة أيضًا (example-check.js) */}
                 {!locked && nearExample(m.key, f.key, answers[f.key]) && <p className="alert warn small" role="status">هذا قريب جدًا من المثال المحلول. اكتبه من واقع مبادرتك، فالمستشار يرى هذا التنبيه أيضًا.</p>}
@@ -573,11 +636,28 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
               <ul className="mrubric">{RUBRIC.map(([t, x]) => <li key={t}><b>{t}</b>{x}</li>)}</ul>
             </details>
           )}
-          <div className="ws-bar">
+          {/* زر الإنهاء لا يُعطَّل للنقص (GOV.UK): الناقص بأسمائه هنا قبل المحاولة، وبعدها ملخص الأخطاء أعلى الورقة بدلًا منه */}
+          {/* قائمة الناقص روابط تنقل التركيز إلى الحقل، كاملة بلا قطع */}
+          {!locked && !finished && !showSum && filled < req.length && <p className="small muted" role="status" data-testid="finish-blocker">للإنهاء أكمل الحقول المطلوبة: {missing.map((f, k) => (
+            <Fragment key={f.key}>{k > 0 && '، '}<a href={`#${uid}-${f.key}-box`} className="ws-goto" onClick={(e) => { e.preventDefault(); goTo(f.key); }}>{f.label}</a></Fragment>
+          ))}</p>}
+          <div className="ws-bar" ref={barRef} data-testid="save-bar">
+            {/* منطقة حية دائمة يُكتب فيها «تم الحذف» فيُقرأ بلطف، وزر «تراجع» في متناول لوحة المفاتيح ضمن الشريط */}
+            <div className="ws-undo-slot" role="status" aria-live="polite" onMouseEnter={() => setUndoHold(true)} onMouseLeave={() => setUndoHold(false)} onFocus={() => setUndoHold(true)} onBlur={() => setUndoHold(false)}>
+              {undo && <div className="alert ws-undo" data-testid="undo-toast" key={undo.at}><span>تم الحذف</span><button type="button" className="btn ghost sm" onClick={restore}>تراجع</button></div>}
+            </div>
             <div className="ws-prog">
               <span data-testid="req-count">الحقول المطلوبة: <b>{filled}</b> من {req.length}</span>
               <span className="bar"><i style={{ width: `${pct}%` }} /></span>
-              <small role="status" data-testid="save-state">{capLocked ? 'فصل في وثيقة مقدَّمة للمراجعة' : locked ? 'البطاقة معتمدة ومغلقة' : saveErr ? <span className="ws-save-err">تعذّر الحفظ. ما كتبته باقٍ في هذه الصفحة. <button type="button" className="link small" disabled={!!busy} onClick={() => save(false)}>أعد المحاولة</button></span> : dirty ? 'تعديلات غير محفوظة…' : savedAt ? `محفوظ ${savedAt.toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}` : 'يُحفظ تلقائيًا أثناء الكتابة'}</small>
+              <small role="status" data-testid="save-state" data-state={saveState}>{{
+                'cap-locked': 'فصل في وثيقة مقدَّمة للمراجعة',
+                locked: 'البطاقة معتمدة ومغلقة',
+                saving: 'جارٍ الحفظ…',
+                error: <span className="ws-save-err">لم يُحفظ، وما كتبته باقٍ في هذه الصفحة. <button type="button" className="link small" disabled={!!busy} onClick={() => save(false)}>أعد المحاولة</button></span>,
+                dirty: 'تعديلات غير محفوظة…',
+                saved: `محفوظ ${savedAt?.toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}`,
+                idle: 'يُحفظ تلقائيًا أثناء الكتابة',
+              }[saveState]}</small>
             </div>
             {!locked && (
               <div className="row model-acts">
@@ -585,15 +665,10 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
                 {living && finished && chapter?.nextId
                   ? <button type="button" className="btn gold" disabled={!!busy} onClick={() => chapter.onNext(chapter.nextId, 0)}>التالي: {chapter.nextTitle} ←</button>
                   : living
-                    ? <button className="btn gold" disabled={!!busy || filled < req.length} data-finish>{busy === 'submit' ? 'لحظة…' : `${chapter?.unitLast ? 'أنهيت الوحدة' : 'أنهيت الفصل'}${chapter?.nextId ? ' ← التالي' : ''}${!s || s.status === 'draft' ? ` · ${pointsAr(m.points)}` : ''}`}</button>
-                    : <button className="btn gold" disabled={!!busy || filled < req.length}>{busy === 'submit' ? 'لحظة…' : s?.status === 'submitted' ? 'تحديث التقديم' : `تقديم · ${pointsAr(m.points)}`}</button>}
+                    ? <button className="btn gold" disabled={!!busy} data-finish>{busy === 'submit' ? 'لحظة…' : `${chapter?.unitLast ? 'أنهيت الوحدة' : 'أنهيت الفصل'}${chapter?.nextId ? ' ← التالي' : ''}${!s || s.status === 'draft' ? ` · ${pointsAr(m.points)}` : ''}`}</button>
+                    : <button className="btn gold" disabled={!!busy}>{busy === 'submit' ? 'لحظة…' : s?.status === 'submitted' ? 'تحديث التقديم' : `تقديم · ${pointsAr(m.points)}`}</button>}
               </div>
             )}
-            {/* لا زر معطل بلا سبب ظاهر: الحقول المطلوبة الناقصة بأسمائها */}
-            {/* قائمة الناقص روابط تنقل التركيز إلى الحقل، كاملة بلا قطع */}
-            {!locked && !finished && filled < req.length && <p className="small muted" role="status" data-testid="finish-blocker">يُفعَّل الزر بعد الحقول المطلوبة: {req.filter((f) => !filledOf(f, answers[f.key], initiative, d.objective)).map((f, k) => (
-              <Fragment key={f.key}>{k > 0 && '، '}<a href={`#${uid}-${f.key}-box`} className="ws-goto" onClick={(e) => { e.preventDefault(); goTo(f.key); }}>{f.label}</a></Fragment>
-            ))}</p>}
           </div>
         </form>
         {/* الجانب بعد الورقة في DOM (الورقة أولًا على الهاتف): الخطوات والمصدر وحالة التقديم، خارج الفصول وحدها */}
