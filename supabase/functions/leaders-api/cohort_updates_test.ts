@@ -58,7 +58,7 @@ Deno.test('كل نوع سطر: دخلوا مرحلة، أنجزوا، سلّمو
     // أتم الرحلة أمس
     person('c', [stage('profile', 'done', [it('p1', 'done', { done_at: '2026-11-02T08:00:00Z' })]), stage('training', 'done', [it('t1', 'done', { done_at: '2026-11-05T08:00:00Z' })]),
       stage('apply', 'done', [it('a1', 'done', { done_at: '2026-11-10T08:00:00Z' })]), stage('report', 'done', [it('r1', 'done', { done_at: '2026-11-19T15:00:00Z' })])], { status: 'completed' }),
-    // انضم أمس وما زال عند الملف
+    // انضم أمس وما زال عند الملف: موعده من يوم انضمامه (personalCohort، تقييم سفراء C2)، فلا يصير متأخرًا يوم انضم
     person('d', [stage('profile', 'active', [it('p1', 'pending')]), stage('training', 'locked', [it('t1', 'pending')]), stage('apply', 'locked', [it('a1', 'pending')]), stage('report', 'locked', [it('r1', 'pending')])],
       { created_at: '2026-11-19T07:00:00Z', joined_at: '2026-11-19T07:00:00Z' }),
     // منسحب: خارج السطور ولو تغيّر
@@ -74,11 +74,10 @@ Deno.test('كل نوع سطر: دخلوا مرحلة، أنجزوا، سلّمو
     ['done', 'أنجزوا نشاطًا: 3 أنشطة من عضوين', ['a', 'c']],
     ['submitted', 'سلّموا ما ينتظر مراجعتك: 1', ['b']],
     ['attended:s1', 'حضروا «ورشة s1»: 1 من 2', ['a']],
-    ['late', 'صاروا متأخرين: 1', ['d']],
     ['joined', 'انضموا للدفعة: 1', ['d']],
     ['idle', 'توقفوا 7 أيام: 1', ['b']],
   ]);
-  assertEquals(ch.totals, { entered: 1, finished: 1, done_items: 3, done_people: 2, submitted: 1, late_new: 1, joined: 1, idle_new: 1 });
+  assertEquals(ch.totals, { entered: 1, finished: 1, done_items: 3, done_people: 2, submitted: 1, late_new: 0, joined: 1, idle_new: 1 });
   // لا سطر يحمل المنسحب
   assert(!ch.lines.some((l: Row) => l.ids.includes('x')));
 });
