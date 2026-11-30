@@ -24,8 +24,8 @@ const VALUES = [
 ];
 // الشركاء في تذييل لوحة العلامة: مصدر واحد للشعارات والروابط
 const PARTNERS = [
-  { href: 'https://manzoma.sa', logo: '/assets/partners/manzoma-white.svg', w: 45, alt: 'منظومة Manzoma', label: 'منظومة Manzoma (يفتح في نافذة جديدة)' },
-  { href: 'https://sunkvalue.com', logo: '/assets/partners/sunkvalue-white.svg', w: 27, wordmark: 'Sunk Value', label: 'Sunk Value (يفتح في نافذة جديدة)' },
+  { href: 'https://manzoma.sa', logo: '/assets/partners/manzoma-white.svg', alt: 'منظومة Manzoma', label: 'منظومة Manzoma (يفتح في نافذة جديدة)' },
+  { href: 'https://sunkvalue.com', logo: '/assets/partners/sunkvalue-white.svg', wordmark: 'Sunk Value', label: 'Sunk Value (يفتح في نافذة جديدة)' },
 ];
 const Err = ({ msg }) => (msg ? <div className="login-error show" role="alert">{msg}</div> : null);
 
@@ -129,7 +129,7 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
               <React.Fragment key={p.href}>
                 {i > 0 && <span className="login-partner-sep" aria-hidden="true" />}
                 <a className={`login-partner${p.wordmark ? ' login-partner--lockup' : ''}`} href={p.href} target="_blank" rel="noopener noreferrer" aria-label={p.label}>
-                  <img src={p.logo} alt={p.wordmark ? '' : p.alt} width={p.w} height={p.wordmark ? 22 : 40} />
+                  <img src={p.logo} alt={p.wordmark ? '' : p.alt} height={p.wordmark ? 22 : 40} />
                   {p.wordmark && <span lang="en" dir="ltr">{p.wordmark}</span>}
                 </a>
               </React.Fragment>

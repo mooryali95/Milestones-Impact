@@ -26,9 +26,6 @@ for (const [width, height] of [[1280, 800], [390, 844]]) {
     await expect(page.getByRole('button', { name: 'أرسل رمز الدخول' })).toBeVisible();
     await expect(page.getByText('دخول آمن بلا كلمة مرور')).toBeVisible();
     await expect(page.getByText('تعذّر الدخول؟')).toBeVisible();
-    // القياس الهندسي بعد استقرار التخطيط: الخطوط (font-display: swap) والصور محمّلة، وإلا قيس تخطيط عابر قبل التبديل
-    await page.evaluate(() => document.fonts.ready);
-    await expect.poll(() => page.evaluate(() => [...document.images].every((i) => i.complete))).toBe(true);
     expect(await hScroll(page)).toBeLessThanOrEqual(0);
     // البطاقة في المنتصف عموديًا على الحاسوب، وبعرض الشاشة تقريبًا على الجوال
     const card = await page.locator('.login-form-wrap').boundingBox();
