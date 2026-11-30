@@ -207,19 +207,23 @@ export function RatersQueue({ canWrite, onPerson }) {
   const { toast } = useUI();
   const [list, setList] = useState(null);
   const [busy, setBusy] = useState(null);
+  // سبب عدم الاعتماد حقل داخل البطاقة لا نافذة المتصفح: يُكتب من اليمين بهوية اللوحة، ولا يُحجب في العروض المضمّنة
+  const [rejecting, setRejecting] = useState(null);
+  const [reason, setReason] = useState('');
   const ref = useRef(null);
   const load = useCallback(() => L('admin.raters-awaiting').then((r) => setList(r?.success ? r.raters : [])).catch(() => setList([])), []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (list?.length && /view=raters/.test(window.location.hash)) ref.current?.scrollIntoView({ block: 'start' }); }, [list]);
   if (!list?.length) return null;
   const act = async (r, decision) => {
-    let reason;
-    if (decision === 'reject') { reason = window.prompt('سبب عدم الاعتماد، يصل المشارك'); if (!reason) return; }
+    const why = decision === 'reject' ? reason.trim() : '';
+    if (decision === 'reject' && !why) return;
     setBusy(r.id);
-    const out = await L('admin.rater-confirm', { id: r.id, decision, ...(reason ? { reason } : {}) }).catch(() => null);
+    const out = await L('admin.rater-confirm', { id: r.id, decision, ...(why ? { reason: why } : {}) }).catch(() => null);
     setBusy(null);
     if (!out?.success) { toast(out?.message || 'تعذّر الحفظ، حاول بعد قليل'); return; }
     toast(decision === 'reject' ? 'لم يُعتمد المقيّم، وأُبلغ المشارك' : 'أُكّد المقيّم وأُرسلت دعوته');
+    setRejecting(null); setReason('');
     load();
   };
   return (
@@ -232,8 +236,13 @@ export function RatersQueue({ canWrite, onPerson }) {
               <small className="la-muted"> {r.no_confirmer ? 'لا مؤكِّد له' : 'تجاوز مهلة التأكيد'}{r.flags_ar?.length ? ` · ${r.flags_ar.join('، ')}` : ''}</small></span>
             {canWrite && <span className="la-row">
               <button type="button" className="btn-sm primary" disabled={busy === r.id} onClick={() => act(r, 'confirm')}>أكّد</button>
-              <button type="button" className="btn-sm" disabled={busy === r.id} onClick={() => act(r, 'reject')}>لا يُعتمد</button>
+              <button type="button" className="btn-sm" disabled={busy === r.id} aria-expanded={rejecting === r.id} onClick={() => { setRejecting(rejecting === r.id ? null : r.id); setReason(''); }}>لا يُعتمد</button>
             </span>}
+            {canWrite && rejecting === r.id && <form className="la-row" onSubmit={(e) => { e.preventDefault(); act(r, 'reject'); }}>
+              <input dir="auto" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="سبب عدم الاعتماد، يصل المشارك" aria-label="سبب عدم الاعتماد، يصل المشارك" autoFocus />
+              <button type="submit" className="btn-sm" disabled={busy === r.id || !reason.trim()}>أرسل</button>
+              <button type="button" className="btn-sm" onClick={() => { setRejecting(null); setReason(''); }}>إلغاء</button>
+            </form>}
           </li>
         ))}
       </ul>

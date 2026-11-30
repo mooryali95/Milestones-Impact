@@ -8,5 +8,5 @@ export function groupLocked(items) {
   const reason = [...by].map(([why, names]) => `${names.join('، ')}: ${why}`).join('. ');
   const at = items.indexOf(locked[0]);
   const open = items.filter((x) => !x.locked);
-  return [...open.slice(0, at), { key: 'soon', label: 'قريبًا', locked: reason, group: true }, ...open.slice(at)];
+  return [...open.slice(0, at), { key: 'soon', label: 'قريبًا', locked: reason, group: true, holds: locked.map((x) => x.key) }, ...open.slice(at)];
 }

@@ -124,7 +124,7 @@ function Nav({ items, view, onGo, className }) {
     <nav className={className} aria-label="أقسام المنصة">
       {hint && <p className="nav-hint" role="status">{hint}</p>}
       {items.map((it) => (
-        <button key={it.key} type="button" data-tour={`nav-${it.key}`} className={`nav-item${it.locked ? ' locked' : ''}`} aria-current={view === it.key ? 'page' : undefined}
+        <button key={it.key} type="button" data-tour={`nav-${it.key}`} data-tour-holds={it.holds?.join(' ')} className={`nav-item${it.locked ? ' locked' : ''}`} aria-current={view === it.key ? 'page' : undefined}
           aria-disabled={it.locked ? true : undefined} title={it.locked || undefined} aria-label={it.locked ? `${it.label}: ${it.locked}` : undefined}
           onClick={() => (it.locked ? setHint(it.group ? `${it.locked}.` : `«${it.label}» ${it.locked}`) : onGo(it.key))}>
           <Icon name={it.key} /><span>{it.label}{it.locked && <i className="nav-lock" aria-hidden="true"><Ico name="lock" size="12" /></i>}</span>

@@ -7,7 +7,7 @@ describe('الأقسام المقفلة في التنقل تُجمع تحت عن
     const out = groupLocked([{ key: 'home', label: 'رحلتي' }, { key: 'handbook', label: 'كتابي', locked: W }, { key: 'capstone', label: 'مبادرتي', locked: W },
       { key: 'lab', label: 'المختبر' }, { key: 'impact', label: 'أثري', locked: 'يُفتح مع القياس البعدي في طور الأثر' }, { key: 'profile', label: 'ملفي' }]);
     expect(out.map((x) => x.key)).toEqual(['home', 'soon', 'lab', 'profile']);
-    expect(out[1]).toMatchObject({ group: true, locked: `كتابي، مبادرتي: ${W}. أثري: يُفتح مع القياس البعدي في طور الأثر` });
+    expect(out[1]).toMatchObject({ group: true, holds: ['handbook', 'capstone', 'impact'], locked: `كتابي، مبادرتي: ${W}. أثري: يُفتح مع القياس البعدي في طور الأثر` });
   });
   it('قسم مقفل واحد يبقى باسمه، وبلا مقفل لا تغيير', () => {
     const one = [{ key: 'home', label: 'رحلتي' }, { key: 'impact', label: 'أثري', locked: 'x' }];
