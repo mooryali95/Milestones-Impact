@@ -40,3 +40,13 @@ describe('preSubmitHints (R6, T5)', () => {
     expect(hints.some((h) => h.text.includes('رقمًا أو نسبة'))).toBe(true);
   });
 });
+
+import { readFileSync } from 'node:fs';
+describe('«افتح النموذج» (T1)', () => {
+  it('opens the model itself by its key, and the initiative document stays on «مبادرتي»', () => {
+    const src = readFileSync('leaders-app/src/screens/Activities.jsx', 'utf8');
+    expect(src).toContain("onCapstone(a.type === 'model' && a.model_key ? { model_key: a.model_key } : undefined)");
+    const app = readFileSync('leaders-app/src/App.jsx', 'utf8');
+    expect(app).toContain("t?.model_key ? openBook({ model_key: t.model_key }) : go('capstone')");
+  });
+});
