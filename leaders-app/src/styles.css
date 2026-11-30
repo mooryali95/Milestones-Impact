@@ -1568,7 +1568,7 @@ button.link.small.logout, a.link.small{min-height:44px;display:inline-flex;align
 .ch-nav-t small{font-size:var(--nav-s2);opacity:.75}
 .ch-nav-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .ch-nav-pos{font-size:var(--nav-s5);color:var(--muted);white-space:nowrap}
-@media (max-width:759px){.ch-nav{margin-bottom:var(--nav-s6)}.ch-nav-pos{display:none}}
+@media (max-width:759px){.ch-nav{margin-bottom:var(--nav-s6);grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ch-nav-pos{display:none}.ch-nav-t b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}}
 
 /* ── الجولة الحيّة لحساب العرض: إضاءة العنصر ولوحة الشرح ── */
 .tour-spot{position:fixed;z-index:55;pointer-events:none;border:2px solid var(--brand-gold-light);border-radius:var(--radius);box-shadow:0 0 0 9999px rgba(var(--rgb-brand-ink), .42),0 0 0 6px rgba(var(--rgb-brand-copper), .25);transition:left .25s ease,top .25s ease,width .25s ease,height .25s ease}

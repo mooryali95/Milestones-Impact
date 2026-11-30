@@ -24,6 +24,8 @@ describe('السابق والتالي بين الفصول', () => {
     let el = render(<ChapterNav sections={S} current="a" onGo={onGo} onBack={onBack} />);
     const prev = el.querySelector('[data-testid="ch-prev"]');
     expect(prev.disabled).toBe(true);
+    // نص قصير لا يُقص على الجوال
+    expect(prev.textContent).toContain('هذا أول فصل');
     expect(el.textContent).toContain('الفصل 1 من 3');
     act(() => el.querySelector('[data-testid="ch-next"]').click());
     expect(onGo).toHaveBeenCalledWith('b');

@@ -20,7 +20,7 @@ export default function ChapterNav({ sections, current, onGo, onBack }) {
   return (
     <nav className="ch-nav" aria-label="التنقل بين الفصول" data-testid="chapter-nav">
       <button type="button" className="ch-nav-btn" data-testid="ch-prev" disabled={!prev} onClick={() => prev && onGo(prev.id)}>
-        <span aria-hidden="true">→</span><span className="ch-nav-t"><small>السابق</small>{prev ? <b>{prev.title}</b> : <b>لا فصل قبله</b>}</span>
+        <span aria-hidden="true">→</span><span className="ch-nav-t"><small>السابق</small>{prev ? <b>{prev.title}</b> : <b>هذا أول فصل</b>}</span>
       </button>
       <span className="ch-nav-pos">الفصل {index} من {total}</span>
       <button type="button" className="ch-nav-btn next" data-testid="ch-next" onClick={() => (next ? onGo(next.id) : onBack())}>
