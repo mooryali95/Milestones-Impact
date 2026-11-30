@@ -13,7 +13,7 @@ import { type AssignmentMail, audit, db, Fail, must, sendMail, teamAssignedMail 
 import { cohortMembers } from './programs.ts';
 import { adminSave as expertCreate } from './experts.ts';
 import { firstName } from './hall.js';
-import { assignmentScopeAr, capacityOf, cohortPeriodAr, coordTeamView, expertAssignments, journeyApproved, servedBy, tallyOnce, TEAM_MAX, TEAM_SCOPES, teamCoverage, teamRows } from './logic.js';
+import { assignmentScopeAr, capacityOf, cohortPeriodAr, coordTeamView, expertAssignments, journeyApproved, pickCohort, servedBy, tallyOnce, TEAM_MAX, TEAM_SCOPES, teamCoverage, teamRows } from './logic.js';
 import { groupCols } from './coaching-groups.ts';
 import { EXPERT_ROLE_AR, expertRoleAr as roleAr } from './labels.js';
 import { isCounted } from './counting.ts';
@@ -213,23 +213,38 @@ export async function coordTeam(orgId: string, perms: { team?: boolean; list?: b
   return cohorts.map((c, i) => coordTeamView({ cohort: c, rows: rows[i], experts, groups: states[i].groups, members: states[i].members }, perms));
 }
 
+// دفعة مشارك كل طلب خدمة مقبول بالقاعدة نفسها التي يمر بها المشارك (pickCohort): إلحاقه القائم وإلا المفتوحة العامة
+async function requestCohorts(reqs: { participant_id: string; role: string }[], msg: string) {
+  if (!reqs.length) return [] as { participant_id: string; role: string; role_ar: string; cohort_id: string | null }[];
+  const pids = [...new Set(reqs.map((r) => r.participant_id))];
+  const [enr, cohorts] = await Promise.all([
+    db.from('enrollments').select('participant_id, cohort_id, status, created_at').in('participant_id', pids).then((r: any) => must(r, msg) as any[]),
+    db.from('cohorts').select('id, is_default, status').then((r: any) => must(r, msg) as any[]),
+  ]);
+  return reqs.map((r) => ({ participant_id: r.participant_id, role: r.role, role_ar: roleAr(r.role),
+    cohort_id: pickCohort({ enrollments: (enr || []).filter((x) => x.participant_id === r.participant_id), cohorts: cohorts || [] }).cohort?.id || null }));
+}
+
 // ── تكليفات خبير: للإدارة في ملفه، وللخبير في «تكليفاتي» ──
 // withCounts: عدد مشاركي كل دفعة غير مغلقة، ومن يخدمهم هو بصفته مستشارهم الفعلي. أعداد لا أسماء:
 // أسماء مشاركيه في «مشاركوك» من مصدر صلاحيتها (myParticipantIds) كما هي
 export async function assignmentsOf(expertId: string, { withCounts = false } = {}) {
   const msg = 'تعذّر قراءة التكليفات الآن، حاول بعد قليل';
-  const [adv, team, groups] = await Promise.all([
+  const [adv, team, groups, reqs] = await Promise.all([
     db.from('cohorts').select('id').eq('advisor_expert_id', expertId).then((r: any) => must(r, msg) as any[]),
     db.from('cohort_experts').select('cohort_id, expert_id').eq('expert_id', expertId).then((r: any) => must(r, msg) as any[]),
     db.from('cohort_groups').select('id, cohort_id, name, advisor_expert_id').eq('advisor_expert_id', expertId).then((r: any) => must(r, msg) as any[]),
+    // المصدر الرابع (R5): طلبات الخدمة المقبولة له، فلا يغيب الموجّه المسند فرديًا في دفعة لم يُضَف إلى فريقها
+    db.from('expert_requests').select('participant_id, role').eq('expert_id', expertId).eq('status', 'accepted').then((r: any) => must(r, msg) as any[]),
   ]);
-  const ids = [...new Set([...(adv || []).map((x) => x.id), ...(team || []).map((x) => x.cohort_id), ...(groups || []).map((x) => x.cohort_id)])];
+  const requests = await requestCohorts(reqs || [], msg);
+  const ids = [...new Set([...(adv || []).map((x) => x.id), ...(team || []).map((x) => x.cohort_id), ...(groups || []).map((x) => x.cohort_id), ...requests.map((x) => x.cohort_id)])].filter(Boolean);
   if (!ids.length) return [];
   const cohorts = must(await db.from('cohorts').select('*').in('id', ids), msg) as any[];
   const orgIds = [...new Set((cohorts || []).map((c) => c.organization_id).filter(Boolean))];
   const orgs = orgIds.length ? (must(await db.from('organizations').select('id, name').in('id', orgIds), msg) as any[]) : [];
   const orgOf = new Map((orgs || []).map((o) => [o.id, o.name]));
-  const list = expertAssignments(expertId, cohorts, team, groups).map((x: any) => ({ ...x, org: orgOf.get(x.organization_id) || null }));
+  const list = expertAssignments(expertId, cohorts, team, groups, requests).map((x: any) => ({ ...x, org: orgOf.get(x.organization_id) || null }));
   if (!withCounts) return list;
   const byId = new Map((cohorts || []).map((c) => [c.id, c]));
   const out = [];
@@ -241,7 +256,9 @@ export async function assignmentsOf(expertId: string, { withCounts = false } = {
     const ok = ids2.length ? ((must(await db.from('experts').select('id, status, roles').in('id', ids2), msg) as any[]) || []).filter(journeyApproved).map((e) => e.id) : [];
     // C4: الأعداد لمن يُعدّ وحده (isCounted)، كعدد «مشاركوك» في بوابة الخبير، فلا يختلف الرقمان بحساب الاختبار
     const members = st.members.filter(isCounted);
-    out.push({ ...x, participants: members.length, serves: servedBy(c, members, st.groups, ok)[expertId] || 0,
+    const counted = new Set(members.map((m: any) => m.id));
+    const individual = x.individual.map((r: any) => ({ ...r, count: requests.filter((q) => q.cohort_id === x.cohort_id && q.role === r.role && counted.has(q.participant_id)).length }));
+    out.push({ ...x, individual, participants: members.length, serves: servedBy(c, members, st.groups, ok)[expertId] || 0,
       groups: x.groups.map((g: any) => ({ ...g, count: members.filter((m: any) => m.group_id === g.id).length })) });
   }
   return out;

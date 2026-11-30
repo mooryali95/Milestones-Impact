@@ -19,7 +19,7 @@ import { participantMilestone } from './programs.ts';
 import { mePayload } from './participant.ts';
 import { guideCounts } from './guide.ts';
 import { forParticipant as peerFor, hallTeams } from './peer.ts';
-import { finalAwaitsViewer, needsFor, pickRoster } from './peer.js';
+import { expertQueue, finalAwaitsViewer, needsFor, pickRoster } from './peer.js';
 import { delayOf } from './milestones.js';
 import { firstName, HALL_TEAM_AR } from './hall.js';
 import { journeyApproved, trackKey } from './logic.js';
@@ -194,11 +194,27 @@ async function requireAdvisorCohort(e: any, cohortId: unknown) {
 }
 const actorOf = (e: any): Actor => ({ email: e.email, actor: 'system' });
 
+// ذاكرة قصيرة لصندوق الخبير (المقترح، المرحلة 2): نتيجة participants لكل خبير ثلاثين ثانية، لأن xp.dashboard وxp.queue
+// وxp.participants تعيد الحساب نفسه (قراءة الرحلة لكل مشارك). تُفرغ كلها عند أي فعل يكتب (isQueueRead في index.ts)،
+// فالمراجعة والاعتماد والتصويت والتأكيد وقبول العرض وتسليم المشارك تُرى في الطلب التالي. الذاكرة في نسخة الدالة وحدها،
+// فنسخة أخرى ترى الكتابة بعد المهلة على الأكثر
+export const QUEUE_TTL_MS = 30_000;
+const queueCache = new Map<string, { at: number; r: any }>();
+export function invalidateQueue(expertId?: string) { if (expertId) queueCache.delete(expertId); else queueCache.clear(); }
+
 // قائمة مشاركي الخبير بموجز يُقرأ في لمحة؛ مصدره mePayload نفسه، على دفعات من خمسة
 export async function participants(e: any) {
+  const hit = e?.id ? queueCache.get(e.id) : null;
+  if (hit && Date.now() - hit.at < QUEUE_TTL_MS) return hit.r;
+  const r = await participantsFresh(e);
+  if (e?.id) queueCache.set(e.id, { at: Date.now(), r });
+  return r;
+}
+
+async function participantsFresh(e: any) {
   const scope = await expertScope(e);
   const every = [...new Set([...scope.advisor, ...scope.assigned.keys()])];
-  if (!every.length) return { success: true, items: [], total: 0, truncated: false, cohorts: await advisorCohorts(e.id), raters_pending: [] };
+  if (!every.length) return { success: true, items: [], queue: expertQueue({ offers: await pendingOffers(e) }), total: 0, truncated: false, cohorts: await advisorCohorts(e.id), raters_pending: [] };
   // الترتيب قبل القطع (pickRoster): من ينتظره عمل أولًا ثم بالاسم، والعدد الكلي يُرجَع. «ينتظره عمل» بقراءات مجمّعة
   // لما يعدّه needsFor بلا حساب الرحلة: تسليم بانتظار التقييم، وتقييم ختامي بانتظار الاعتماد أو أُعيد، وإجابة زميل
   const msg = 'تعذّر قراءة مشاركيك الآن، حاول بعد قليل';
@@ -209,9 +225,10 @@ export async function participants(e: any) {
     allFor(every, () => db.from('final_evaluations').select('participant_id, status, submitted_by, adjust').in('status', ['pending', 'returned']).order('participant_id')),
     allFor(every, () => db.from('peer_requests').select('participant_id').eq('status', 'answered').order('participant_id')),
     // وثيقة المبادرة المسلّمة: بوابة لمستشاره وحده (needsFor capstone)
-    advIds.length ? allFor(advIds, () => db.from('capstones').select('participant_id').eq('status', 'submitted').order('participant_id')) : Promise.resolve([] as any[]),
+    advIds.length ? allFor(advIds, () => db.from('capstones').select('participant_id, submitted_at').eq('status', 'submitted').order('participant_id')) : Promise.resolve([] as any[]),
   ]).catch(() => { throw new Fail(msg, 503, 'busy'); });
   const capWaiting = new Set(capW.map((x: any) => x.participant_id));
+  const capAt = new Map<string, string | null>(capW.map((x: any) => [x.participant_id, x.submitted_at || null]));
   // المرفوع ينتظر من يعتمده لا من أعدّه (finalAwaitsViewer)، كما في needsFor
   const finMine = finW.filter((x: any) => x.status === 'returned' || finalAwaitsViewer(x, e.email));
   const pending = new Set([...subsW, ...finMine, ...peerW, ...capW].map((x: any) => x.participant_id));
@@ -221,6 +238,7 @@ export async function participants(e: any) {
   const { data: ps0 } = ids.length ? await listed(db.from('participants').select('*').in('id', ids)) : { data: [] as any[] };
   const ps = [...(ps0 || [])].sort((a: any, b: any) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
   const items: any[] = [];
+  const srcs: any[] = [];
   for (let i = 0; i < (ps || []).length; i += 5) {
     const chunk = (ps || []).slice(i, i + 5);
     const got = await Promise.all(chunk.map(async (p: any) => {
@@ -229,32 +247,52 @@ export async function participants(e: any) {
       const isAdv = scope.advisor.has(p.id);
       const vis = isAdv ? null : await visibilityOfParticipant(p.id);
       const [subs, fe, peer] = await Promise.all([
-        db.from('model_submissions').select('id', { count: 'exact', head: true }).eq('participant_id', p.id).eq('status', 'submitted'),
-        db.from('final_evaluations').select('status, submitted_by, adjust').eq('participant_id', p.id).eq('program_id', st.program?.id || '').maybeSingle(),
-        db.from('peer_requests').select('id').eq('participant_id', p.id).eq('status', 'answered'),
+        db.from('model_submissions').select('submitted_at').eq('participant_id', p.id).eq('status', 'submitted'),
+        db.from('final_evaluations').select('status, submitted_by, adjust, submitted_at, updated_at').eq('participant_id', p.id).eq('program_id', st.program?.id || '').maybeSingle(),
+        db.from('peer_requests').select('id, updated_at').eq('participant_id', p.id).eq('status', 'answered'),
       ]);
       // المرحلة الحالية كما يراها المشارك (currentStages): مرحلتان تسيران معًا تُسميان معًا، والمسار المستمر ليس موضعًا
       const now = stageNow(st.journey);
       // هوية المشارك مساره (M{m}I{i}L{l}) لا مستوى ملخص (قرار المالك 2026-11-25)
       const level = vis && vis.asg_levels === false ? null : trackKey(Object.fromEntries((st.profile?.dimensions || []).map((d: any) => [d.dimension, d.level])));
-      const needs = needsFor({ submissions: Array.from({ length: subs.count || 0 }, () => ({ status: 'submitted' })), milestones: st.milestones, final: fe.data, peerAnswers: (peer.data || []).map(() => ({ status: 'pending' })), capstone: isAdv && capWaiting.has(p.id) ? { status: 'submitted' } : null, viewer: e.email });
+      // مصدر صندوق الخبير (expertQueue) لهذا المشارك: الشارة والعالق يُقرآن منه بعد جمع القائمة
+      // since لكل بند (عمر الانتظار في «ينتظرني»)، وjoined_at أساس «عالق بلا تقدم» لمن لم ينجز معلمًا، وmentor يتيح «ذكّر» (xp.nudge للمرشد وحده)
+      srcs.push({ id: p.id, name: p.full_name, is_test: !!p.is_test, milestones: st.milestones || [], joined_at: p.created_at || null, mentor: scope.assigned.get(p.id) === 'mentor',
+        src: { submissions: (subs.data || []).map((s: any) => ({ status: 'submitted', submitted_at: s.submitted_at })), milestones: st.milestones, final: fe.data, peerAnswers: (peer.data || []).map((x: any) => ({ status: 'pending', updated_at: x.updated_at })), capstone: isAdv && capWaiting.has(p.id) ? { status: 'submitted', submitted_at: capAt.get(p.id) || null } : null, viewer: e.email } });
       const stuck = delayOf(st.milestones || []);
       return {
         id: p.id, name: p.full_name, is_test: !!p.is_test, first: firstName(p.full_name), title: p.job_title || null, org: p.organization_name || null, status: p.status,
         cohort: st.program?.cohort?.name || null, advisor: scope.advisor.has(p.id), role_ar: scope.assigned.has(p.id) ? roleAr(scope.assigned.get(p.id)!) : null,
         level, level_ar: level ? `مسار ${level}` : null, approved: !!st.profile?.approved,
         stage: now.stage, together: now.together, tracks: now.tracks, progress: st.progress, late: st.milestone_summary?.late || 0, stuck_days: stuck?.days || 0, stuck_title: stuck?.title || null, continuous: vis && vis.asg_continuous === false ? null : st.continuous?.index ?? null,
-        needs: needs.reduce((n: number, x: any) => n + x.n, 0),
       };
     }));
     items.push(...got);
   }
+  const queue = expertQueue({ people: srcs, offers: await pendingOffers(e), viewer: e.email });
+  for (const it of items) it.needs = queue.per[it.id] || 0;
   // D19: مقيّمو مشاركي المستشار بانتظار تأكيده قبل إرسال دعواتهم
   // C4: «مشاركوك» عدد من يُعدّ (isCounted) من المصدر نفسه (myParticipantIds) الذي تحسب منه «تكليفاتي» من تخدمهم،
   // وحساب الاختبار يبقى في القائمة بشارته خارج العدد
   const tests = people.filter((x: any) => !isCounted(x)).length;
-  return { success: true, items, total: roster.total - tests, tests, truncated: roster.truncated, cohorts: (await advisorCohorts(e.id)).map((c: any) => ({ id: c.id, name: c.name, supervision: c.supervision })),
+  // الصندوق من المعروضين وحدهم: يحمل علامة القطع حيث يُعرض عدده (queueCutAr)
+  Object.assign(queue, { truncated: roster.truncated, roster_total: roster.total - tests });
+  return { success: true, items, queue, total: roster.total - tests, tests, truncated: roster.truncated, cohorts: (await advisorCohorts(e.id)).map((c: any) => ({ id: c.id, name: c.name, supervision: c.supervision })),
     raters_pending: await awaitingFor([...scope.advisor]) };
+}
+
+// عروض الخدمة المعلقة للخبير (offered ولم تنقض مهلتها): بنود offer في صندوقه. تعذّرها لا يُسقط القائمة
+async function pendingOffers(e: any) {
+  const { data, error } = await db.from('expert_requests').select('id, participant_id, role, expires_at').eq('expert_id', e.id).eq('status', 'offered');
+  if (error) return [];
+  const now = Date.now();
+  return (data || []).filter((r: any) => !r.expires_at || Date.parse(r.expires_at) > now).map((r: any) => ({ ...r, role_ar: roleAr(r.role) }));
+}
+
+// صندوق الخبير وحده (xp.queue): المصدر نفسه الذي تُحسب منه قائمة «مشاركوك» وشاراتها، فلا يختلف رقمان
+export async function queue(e: any) {
+  const r: any = await participants(e);
+  return { success: true, ...r.queue, truncated: r.truncated };
 }
 
 export async function raterConfirm(e: any, b: Body) {

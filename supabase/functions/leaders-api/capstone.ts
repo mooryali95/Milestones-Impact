@@ -7,7 +7,7 @@
 // التسليم، ومعيار المستشار، وتأييد الراعي، والاعتماد، ولقطة المعتمد.
 // المسار: مسودة ← تسليم (اكتمال وجاهزية 80%) ← مراجعة المستشار (إعادة
 // للتحسين مرة، أو قبول بمعيار) ← تأييد الراعي برابط خاص ← اعتماد.
-import { actionDeadline, audit, CONFIG, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, sendMail } from './core.ts';
+import { actionDeadline, audit, CONFIG, resolveNotes, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, sendMail } from './core.ts';
 import { bdi, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, participantPriority } from './participant.ts';
 import { capstoneSettingsOf, cohortOf, contentLevelsFor, defaultProgramId, programEndOf } from './programs.ts';
@@ -276,12 +276,15 @@ async function submitMails(p: any, initiative: string | null, again: boolean) {
   const { firstName } = await import('./hall.js');
   try {
     await sendMail(to, `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim(), submitReviewerMail(adv ? firstName(adv.full_name) : null, p.full_name || 'مشارك', initiative, again, link), [],
-      adv ? { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline() } : { category: 'ops' });
+      adv ? { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) } : { category: 'ops' });
   } catch (e) {
     await audit('system', 'capstone', CAPSTONE_MAIL_SKIPPED, 'capstones', p.id, null, { reason: 'send_failed', to_expert: adv?.id || null, detail: String((e as Error)?.message || e).slice(0, 300) }).catch((x) => console.error('capstone mail audit:', x));
     throw e;
   }
 }
+
+// مرجع «ينتظرك» لوثيقة المبادرة في صندوق المستشار (H17): يحمله بريد التسليم وبريد التعليق بعد الانتهاء، ويغلقه قرار المراجعة
+export const capstoneNoteRef = (participantId: string) => `capstone:${participantId}`;
 
 // ── الوثيقة كاملة: مصدر واحد للعرض والطباعة عند الجميع ──
 // audience: participant يرى معيار المستشار بعد الاعتماد فقط، admin يراه دائمًا
@@ -833,7 +836,7 @@ export async function endPendingAlerts() {
       const team = `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
       if (adv?.email) {
         await sendMail(adv.email, subject, endPendingMail(firstName(adv.full_name), p.full_name || 'مشارك', `${SITES.leaders}/x`), [],
-          { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline() });
+          { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) });
       }
       if (CONFIG.alertEmail) await sendMail(CONFIG.alertEmail, subject, endPendingMail(null, p.full_name || 'مشارك', team), [], { category: 'ops', ref: `participant:${p.id}` });
       sent += 1;
@@ -917,6 +920,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     const notes = Object.fromEntries(Object.entries(b.notes || {}).map(([k, v]) => [k, String(v || '').trim().slice(0, 1500)]).filter(([, v]) => v));
     const revisions = (c.revisions || 0) + (kind === 'counted' ? 1 : 0);
     must(await db.from('capstones').update({ status: 'returned', review_note: note, notes, revisions, reviewed_by: a.email, reviewed_at: now, updated_at: now }).eq('participant_id', p.id));
+    await resolveNotes(capstoneNoteRef(p.id));
     await audit(actor, a.email, 'capstone.return', 'capstones', p.id, null, { revisions, kind, ...(kind === 'exceptional' ? { reason: why } : {}) });
     sendMail(p.email, 'ملاحظات المستشار على وثيقة مبادرتك', reviewMail(p.full_name, 'وثيقة مبادرتك', true, note), [], { category: 'journey' }).catch((e) => console.error(e));
     return adminGet({ participant_id: p.id });
@@ -942,6 +946,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   must(await db.from('capstones').update({
     status: 'accepted', scores: rubric.scores, notes: rubric.notes, review_note: note, score, reviewed_by: a.email, reviewed_at: now, updated_at: now,
   }).eq('participant_id', p.id));
+  await resolveNotes(capstoneNoteRef(p.id));
   // المعيار المطبَّق يُحفظ مع الدرجة: مراسي كل بعد بمستوى المشارك في إطاره يوم التقييم، ووزن إطار الأولوية.
   // فالدرجة تُقرأ لاحقًا بمعيارها ولو تغيّر مستواه بعدها (تحليل نماذج القياس §4.6)
   await audit(actor, a.email, 'capstone.accept', 'capstones', p.id, null, { score, standard: { levels, weighted: rubricPriority(levels, priority) } });

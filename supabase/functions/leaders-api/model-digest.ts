@@ -80,8 +80,10 @@ export async function modelDigest(now = Date.now()): Promise<ModelDigestResult> 
 }
 
 // تسليم بطاقة المبادرة: يُبلَّغ مراجعها فورًا لأنها تحبس المشارك (المستشار، وبلاه فريق البرنامج). غيرها ينتظر الملخص اليومي
-export async function notifyGate(p: any, title: string, modelId: string | null = null) {
+// modelId إلزامي (H17): مرجع «ينتظرك» model:<المشارك>:<النموذج> هو ما يغلقه اعتماد البطاقة أو إعادتها (reviewSubmissionBy)
+export async function notifyGate(p: any, title: string, modelId: string) {
   if (p?.is_demo) return { sent: false, to: null };
+  if (!modelId) throw new Error('notifyGate: modelId مطلوب لمرجع الإشعار');
   // تعذّر معرفة المستشار لا يحوّل البطاقة إلى الفريق بتخمين: تبقى ظاهرة في قوائم المراجعة
   let adv: any = null;
   try { adv = await advisorOf(p); } catch (e) { if (e instanceof Fail) return { sent: false, to: null }; throw e; }
@@ -92,6 +94,6 @@ export async function notifyGate(p: any, title: string, modelId: string | null =
     mailText(`سلّم ${bdi(p.full_name)} «${bdi(title)}»، وهي بانتظار ${team ? `اعتماد ${REVIEWER_AR.team} لأنه بلا مستشار` : 'اعتمادك بصفتك مستشاره'}. لا يسلّم وثيقة مبادرته قبل اعتمادها.`)
     + mailButton(reviewLink(team ? 'team' : 'advisor'), team ? 'افتح لوحة الإدارة' : 'افتح لوحة الخبير'),
     { family: team ? 'admin' : 'journey', preheader: 'بطاقة مبادرة بانتظار اعتمادك' });
-  const sent = await sendMail(to, `بطاقة مبادرة بانتظار اعتمادك: ${title}`, html, [], { category: team ? 'ops' : 'expert_work', ...(team ? {} : { recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), ...(modelId ? { noteRef: `model:${p.id}:${modelId}` } : {}) }) }).then(() => true, () => false);
+  const sent = await sendMail(to, `بطاقة مبادرة بانتظار اعتمادك: ${title}`, html, [], { category: team ? 'ops' : 'expert_work', ...(team ? {} : { recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: `model:${p.id}:${modelId}` }) }).then(() => true, () => false);
   return { sent, to: team ? 'team' : 'advisor' };
 }

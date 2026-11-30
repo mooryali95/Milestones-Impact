@@ -18,8 +18,10 @@ import { Notice, POPUP_BLOCKED, Skel, useNotice } from '../ui.jsx';
 import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, RETURN_COUNT_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import MessageCenter from './MessageCenter.jsx';
 import { assignmentScopeAr, codeDigits, MIN_RATINGS, cohortPeriodAr, readExpertInvite } from '../../../supabase/functions/leaders-api/logic.js';
-import { chapterNoteOnly, isGateModel, readAllConfirm, readingList } from '../../../supabase/functions/leaders-api/model-review.js';
-import { rosterLineAr } from '../../../supabase/functions/leaders-api/peer.js';
+import { chapterNoteOnly, isGateModel, readAllConfirm, readCapAr, readerTable, readingByModel, readingList } from '../../../supabase/functions/leaders-api/model-review.js';
+import { columnKind } from '../../../supabase/functions/leaders-api/doc-quality.js';
+import { queueCutAr, ROSTER_MAX, rosterLineAr } from '../../../supabase/functions/leaders-api/peer.js';
+import { readWithRetry, transientFail, triageBoard, waitAgeAr, waitingAction } from '../xp-triage.js';
 import ExpertApply from './ExpertApply.jsx';
 import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
 import OtherDoors, { DoorButtons, doorsFromCode } from '../Doors.jsx';
@@ -168,8 +170,106 @@ function RateParticipant({ item, criteria, onDone }) {
 
 // المستشار الأساسي: نماذج مشاركي دفعته بانتظار تقييمه، بالمعيار نفسه في لوحة الإدارة
 const showVal = (v) => (Array.isArray(v) ? `جدول (${v.length} صفوف)` : v && typeof v === 'object' ? Object.values(v).filter(Boolean).join(' · ') : String(v ?? ''));
+// H8: الجدول يُقرأ جدولًا بأعمدته من تعريف حقل النموذج (readerTable)، والمبالغ بفواصل (fmtNum)
+function AnswerVal({ field, value }) {
+  const t = readerTable(field, value, columnKind);
+  if (!t) return showVal(value) || '·';
+  if (!t.rows.length) return '·';
+  return (
+    <div className="mtable-wrap"><table className="mtable">
+      <thead><tr><th>#</th>{t.head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>
+      <tbody>{t.rows.map((r, ri) => <tr key={ri}><td className="mt-n">{ri + 1}</td>{r.map((c, ci) => <td key={ci}>{c || '·'}</td>)}</tr>)}</tbody>
+    </table></div>
+  );
+}
 // «بوابتان، والباقي ملاحظات» (قرار المالك 2026-11-23): التسليم محتسب للمشارك، والمستشار يقرأ ويكتب ملاحظة أو يطلب تعديلًا.
 // «للقراءة» مجمّعة بالمشارك والأحدث أولًا مع «قرأتها كلها»، وبطاقة المبادرة وحدها اعتماد أو إعادة (model-review.js)
+// H9: الزر المعطل لا يُظهر title في أغلب المتصفحات ولا يصله قارئ الشاشة، فالسبب على غلافه وسطر مرئي مربوط به
+const RETURN_NEEDS_NOTE_AR = 'اكتب ملاحظة تشرح المطلوب تعديله أولًا';
+// H10: السطر محجوز المكان (text) ظاهرًا أو مخفيًا، فلا يتحرك صف الأزرار مع أول حرف يُكتب
+function DisabledWhy({ why, text = why, id, children }) {
+  if (!text) return children;
+  return <span className="xpp-why" title={why || undefined}>{React.cloneElement(children, why ? { 'aria-describedby': id } : {})}<small id={id} className="muted" aria-hidden={why ? undefined : true} style={why ? undefined : { visibility: 'hidden' }}> {text}</small></span>;
+}
+
+// R7: قسم تعذّر جلبه (انقطاع الشبكة أو انشغال الخادم) يقول ذلك ويعيد المحاولة وحده، ولا يُسقط بقية اللوحة ولا يختفي صامتًا
+const canRetry = transientFail;
+function RetryLine({ res, onRetry }) {
+  const [busy, setBusy] = useState(false);
+  const again = async () => { setBusy(true); try { await onRetry(); } finally { setBusy(false); } };
+  return (
+    <p className="muted small" role="alert">{res.message}{canRetry(res) && <> <button type="button" className="btn ghost sm" disabled={busy} onClick={again}>{busy ? 'جارٍ المحاولة…' : 'أعد المحاولة'}</button></>}</p>
+  );
+}
+function SectionRetry({ title, res, onRetry }) {
+  return <section className="card stack" aria-label={title}><h2 className="as-h3">{title}</h2><RetryLine res={res} onRetry={onRetry} /></section>;
+}
+
+// لوحة الفرز (المرحلة 2): «ينتظرني» و«عالقون» و«متأخرون فعليًا» من صندوق الخبير وحده (xp-triage.js)
+const TRIAGE_CAP = 5;
+function TriageBoard({ queue, onOpen, onAnchor }) {
+  const [more, setMore] = useState({});
+  const [note, say] = useNotice();
+  const [sent, setSent] = useState({});
+  const [nudging, setNudging] = useState(null);
+  const b = triageBoard(queue);
+  if (!b || (!b.waiting.length && !b.idle.length && !b.late.length)) return null;
+  const nudge = async (x) => {
+    if (!window.confirm(`يصل ${x.name || 'المشارك'} تذكير باسمك بخطوته التالية. أرسله؟`)) return;
+    if (nudging) return;
+    setNudging(x.participant_id);
+    const r = await xpCall('xp.nudge', { participant_ids: [x.participant_id] }).finally(() => setNudging(null));
+    if (r.success && r.sent) { setSent((m) => ({ ...m, [x.participant_id]: true })); say('أُرسل التذكير باسمك.'); }
+    else say(r.success ? 'لم يُرسل: لا تذكير يناسبه الآن أو ذُكّر مؤخرًا. تجد التفصيل في ملفه.' : r.message, true);
+  };
+  const remind = (x) => x.mentor && (sent[x.participant_id]
+    ? <span className="chip ok">ذُكّر</span>
+    : <button type="button" className="btn ghost sm" disabled={!!nudging} onClick={() => nudge(x)}>{nudging === x.participant_id ? 'جارٍ الإرسال…' : 'ذكّر'}</button>);
+  const col = (key, title, list, empty, card) => {
+    const shown = more[key] ? list : list.slice(0, TRIAGE_CAP);
+    return (
+      <div className="stack xpp-triage-col" data-testid={`triage-${key}`}>
+        <p className="small"><b>{title}</b> <span className="muted">· {list.length}</span></p>
+        {!list.length ? <p className="muted small">{empty}</p> : shown.map(card)}
+        {shown.length < list.length && <button type="button" className="link small" onClick={() => setMore((m) => ({ ...m, [key]: true }))}>اعرض الكل ({list.length})</button>}
+      </div>
+    );
+  };
+  return (
+    <section className="card stack" aria-labelledby="xp-triage">
+      <h2 className="as-h3" id="xp-triage">لوحة الفرز</h2>
+      <Notice note={note} onClose={() => say(null)} reveal />
+      {queue?.truncated && <p className="small muted" role="note">{queueCutAr(queue)}</p>}
+      <div className="xpp-cols">
+        {col('waiting', 'ينتظرني', b.waiting, 'لا شيء ينتظرك الآن.', (x, i) => {
+          const a = waitingAction(x);
+          return (
+            <div key={`${x.participant_id || x.request_id}-${x.key}-${i}`} className="xpp-person">
+              <div className="row between"><b>{x.name || 'عرض خدمة'}</b>
+                <button type="button" className="btn ghost sm" onClick={() => { if (a.kind === 'file' && x.participant_id) onOpen(x.participant_id); else if (onAnchor(a.anchor || 'xp-mine') === false) say('لم يعد هذا معروضًا في اللوحة، فحدّث الصفحة لترى أحدث ما ينتظرك.', true); }}>{a.label}</button></div>
+              <small className="muted">{x.text}{x.days != null ? ` · ${waitAgeAr(x.days)}` : ''}</small>
+            </div>
+          );
+        })}
+        {col('idle', 'عالقون', b.idle, 'لا أحد بلا تقدم منذ أسبوع.', (x) => (
+          <div key={x.participant_id} className="xpp-person">
+            <div className="row between"><b>{x.name}</b>
+              <span className="row">{remind(x)}<button type="button" className="btn ghost sm" onClick={() => onOpen(x.participant_id)}>افتح الملف</button></span></div>
+            <small className="muted">بلا تقدم {waitAgeAr(x.days)}</small>
+          </div>
+        ))}
+        {col('late', 'متأخرون فعليًا', b.late, 'لا معالم متأخرة عن موعدها.', (x) => (
+          <div key={x.participant_id} className="xpp-person">
+            <div className="row between"><b>{x.name}</b>
+              <span className="row">{remind(x)}<button type="button" className="btn ghost sm" onClick={() => onOpen(x.participant_id)}>افتح الملف</button></span></div>
+            <small className="muted">«{x.title}» متأخر {countAr(x.days, 'يومًا واحدًا', 'يومين', 'أيام', 'يومًا')}</small>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 // rev: عداد مراجعة اللوحة؛ كل كتابة في أي قسم تزيده (onChanged) فتعيد الأقسام الشقيقة جلب حالها
 function AdvisorReviews({ initial, rev = 0, onChanged }) {
   const [d, setD] = useState(initial ?? null);
@@ -177,13 +277,25 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
   const [f, setF] = useState({ rating: 0, feedback: '', keep: false });
   const [busy, setBusy] = useState(false);
   const [note, say] = useNotice();
-  const load = () => xpCall('xp.reviews').then(setD);
+  // H12: «حسب المشارك» (الافتراضي، مع «قرأتها كلها») أو «حسب النموذج»: تسليمات نموذج واحد متتالية والمعيار بجانبها و«التالي»
+  const [by, setBy] = useState('participant');
+  // H10: مجموعة «قرأتها كلها» تبقى مكانها صفًّا «تم ✓» لحظة قبل التحديث، فلا تقفز القائمة تحت المؤشر
+  const [readDone, setReadDone] = useState(null);
+  const load = () => readWithRetry(() => xpCall('xp.reviews')).then(setD);
   useEffect(() => { if (!initial || rev) load(); }, [rev]);
   const changed = () => (onChanged ? onChanged() : load());
+  if (canRetry(d)) return <SectionRetry title="للقراءة" res={d} onRetry={load} />;
   if (!d?.success || !d.advisor) return null;
   const { groups, gates } = readingList(d.items);
   const caps = d.capstones || [];
-  const waiting = groups.reduce((n, g) => n + g.items.length, 0) + gates.length + caps.length;
+  const models = by === 'model' ? readingByModel(d.items) : [];
+  // العدد من الخادم الدقيق بلا حساب الاختبار (pending_counted + capstones_counted، كبندي الصندوق) لا من المعروض، فالسقف لا يُنقصه صامتًا
+  const shownRead = groups.reduce((n, g) => n + g.items.length, 0) + gates.length;
+  const waiting = (d.pending_counted ?? d.pending_total ?? shownRead) + (d.capstones_counted ?? d.capstones_total ?? caps.length);
+  const capLine = readCapAr(d.pending_shown ?? shownRead, d.pending_total);
+  // «التالي»: يفتح التسليم الذي يلي المفتوح في النموذج نفسه
+  const nextOf = (x) => { const m = models.find((mm) => mm.items.some((y) => y.id === x.id)); const i = m ? m.items.findIndex((y) => y.id === x.id) : -1; return m && i >= 0 ? m.items[i + 1] || null : null; };
+  const openItem = (x) => { setOpen(x ? x.id : null); setF({ rating: 0, feedback: '', keep: false }); };
   const done = d.items.filter((x) => x.status !== 'submitted').slice(0, 8);
   const send = async (x, status) => {
     const gate = isGateModel(x.learning_models?.key);
@@ -191,7 +303,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
     // H9: في الإعادة يختار الخبير تعليق الاحتساب حتى يعيد التسليم (الافتراضي) أو إبقاءه محتسبًا
     const r = await xpCall('xp.review', { id: x.id, status, rating: f.rating || null, feedback: f.feedback, ...(status === 'returned' && !gate ? { keep_counted: !!f.keep } : {}) });
     setBusy(false);
-    if (r.success) { setOpen(null); setF({ rating: 0, feedback: '', keep: false }); say(status === 'returned' ? (gate ? 'أُعيدت البطاقة للمشارك بملاحظتك.' : f.keep ? 'أُعيد للمشارك ليعدّله، ويبقى محتسبًا له.' : 'أُعيد للمشارك ليعدّله، ويُعلَّق احتسابه حتى يعيد تسليمه.') : (gate ? 'اعتُمدت البطاقة.' : 'حُفظت ملاحظتك.')); changed(); } else say(r.message, true);
+    if (r.success) { const nx = by === 'model' ? nextOf(x) : null; openItem(nx); say(status === 'returned' ? (gate ? 'أُعيدت البطاقة للمشارك بملاحظتك.' : f.keep ? 'أُعيد للمشارك ليعدّله، ويبقى محتسبًا له.' : 'أُعيد للمشارك ليعدّله، ويُعلَّق احتسابه حتى يعيد تسليمه.') : (gate ? 'اعتُمدت البطاقة.' : 'حُفظت ملاحظتك.')); changed(); } else say(r.message, true);
   };
   // H10: إجراء جماعي بلا تراجع، فيُؤكَّد بعدد ما سيُعلَّم مقروءًا. البطاقات (البوابات) خارجه
   const readAll = async (g) => {
@@ -199,33 +311,34 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
     setBusy(true); say(null);
     const r = await xpCall('xp.review-bulk', { participant_id: g.id });
     setBusy(false);
-    if (r.success) { say(`عُلّم ما سلّمه ${g.name} مقروءًا.`); changed(); } else say(r.message, true);
+    if (r.success) { say(`عُلّم ما سلّمه ${g.name} مقروءًا.`); setReadDone(g.id); setTimeout(() => { setReadDone(null); changed(); }, 1200); } else say(r.message, true);
   };
-  const item = (x) => {
+  const item = (x, inModel = false) => {
     const gate = isGateModel(x.learning_models?.key);
+    const nx = inModel ? nextOf(x) : null;
     return (
       <div key={x.id} className="xpp-torate">
-        <div className="row between"><span>{gate && <b>{x.participants?.full_name} · </b>}<b>{x.learning_models?.title_ar}</b> <small className="muted">{fmt(x.submitted_at)}</small></span>
-          {open !== x.id && <button className="btn ghost sm" onClick={() => { setOpen(x.id); setF({ rating: 0, feedback: '', keep: false }); }}>{gate ? 'اعتمد أو أعد' : 'اقرأ'}</button>}</div>
+        <div className="row between"><span>{(gate || inModel) && <b>{x.participants?.full_name} · </b>}{!inModel && <b>{x.learning_models?.title_ar}</b>} <small className="muted">{fmt(x.submitted_at)}</small></span>
+          {open !== x.id && <button className="btn ghost sm" onClick={() => openItem(x)}>{gate ? 'اعتمد أو أعد' : 'اقرأ'}</button>}</div>
         {open === x.id && (
           <div className="stack" style={{ gap: 8 }}>
-            <dl className="adv-answers">{(x.learning_models?.fields || []).map((fl) => <React.Fragment key={fl.key}><dt>{fl.label || fl.key}</dt><dd>{showVal(x.answers?.[fl.key]) || '·'}</dd></React.Fragment>)}</dl>
+            <dl className="adv-answers">{(inModel ? [] : x.learning_models?.fields || []).map((fl) => <React.Fragment key={fl.key}><dt>{fl.label || fl.key}</dt><dd><AnswerVal field={fl} value={x.answers?.[fl.key]} /></dd></React.Fragment>)}</dl>
             {/* D08: السلّم الرباعي الواحد بأسمائه ومراسيه، كما في أداة المراجع في اللوحة. في النموذج العادي اختياري */}
             <div className="rx-scale" role="radiogroup" aria-label="التقدير">{RUBRIC_SCALE.levels.map((l) => (
               <button key={l.n} type="button" role="radio" aria-checked={f.rating === l.n} className={f.rating === l.n ? 'on' : ''} onClick={() => setF({ ...f, rating: f.rating === l.n && !gate ? 0 : l.n })}>
                 <b>{l.ar}</b><small>{l.anchor_ar}</small></button>
             ))}</div>
-            <textarea className="input" rows={3} maxLength={4000} placeholder={gate ? 'ملاحظاتك المكتوبة للمشارك' : 'ملاحظتك للمشارك (اختيارية للقراءة، ولازمة لطلب التعديل)'} value={f.feedback} onChange={(e) => setF({ ...f, feedback: e.target.value })} />
+            <textarea className="input" rows={3} maxLength={4000} placeholder={gate ? 'ملاحظاتك المكتوبة للمشارك' : 'ملاحظتك للمشارك (تلزم لطلب التعديل، ويكفي «قرأته» بدونها)'} value={f.feedback} onChange={(e) => setF({ ...f, feedback: e.target.value })} />
             <div className="row">{gate
               ? <><button className="btn sm" disabled={busy || !f.rating} onClick={() => send(x, 'reviewed')}>اعتمد</button>
-                <button className="btn ghost sm" disabled={busy || !f.feedback.trim()} onClick={() => send(x, 'returned')}>أعده بملاحظة</button></>
+                <DisabledWhy why={f.feedback.trim() ? null : RETURN_NEEDS_NOTE_AR} text={RETURN_NEEDS_NOTE_AR} id={`why-${x.id}`}><button className="btn ghost sm" disabled={busy || !f.feedback.trim()} onClick={() => send(x, 'returned')}>أعده بملاحظة</button></DisabledWhy></>
               : <><button className="btn sm" disabled={busy} onClick={() => send(x, 'reviewed')}>{f.feedback.trim() || f.rating ? 'أرسل الملاحظة' : 'قرأته'}</button>
                 {/* فصل في وثيقة المبادرة: ملاحظة لا إعادة («الوثيقة الحية»، chapterNoteOnly) */}
-                {!chapterNoteOnly(x.learning_models) && <button className="btn ghost sm" disabled={busy || !f.feedback.trim()} title={f.feedback.trim() ? undefined : 'اكتب ملاحظة تشرح المطلوب تعديله أولًا'} onClick={() => send(x, 'returned')}>يحتاج تعديلًا</button>}</>}
-              <button className="link small" onClick={() => setOpen(null)}>إلغاء</button></div>
+                {!chapterNoteOnly(x.learning_models) && <DisabledWhy why={f.feedback.trim() ? null : RETURN_NEEDS_NOTE_AR} text={RETURN_NEEDS_NOTE_AR} id={`why-${x.id}`}><button className="btn ghost sm" disabled={busy || !f.feedback.trim()} onClick={() => send(x, 'returned')}>يحتاج تعديلًا</button></DisabledWhy>}</>}
+              <button className="link small" onClick={() => setOpen(null)}>إلغاء</button>
+              {nx && <button className="link small" onClick={() => openItem(nx)}>التالي ←</button>}</div>
             {!gate && !chapterNoteOnly(x.learning_models) && (
               <div className="stack" style={{ gap: 4 }}>
-                {!f.feedback.trim() && <small className="muted">«يحتاج تعديلًا» يتاح بعد كتابة ملاحظة تشرح المطلوب.</small>}
                 <fieldset className="row wrap small" aria-label="الاحتساب عند طلب التعديل"><legend className="small">إن طلبت تعديلًا:</legend>
                   <label><input type="radio" name={`keep-${x.id}`} checked={!f.keep} onChange={() => setF({ ...f, keep: false })} /> {RETURN_COUNT_AR.suspend}</label>
                   <label><input type="radio" name={`keep-${x.id}`} checked={!!f.keep} onChange={() => setF({ ...f, keep: true })} /> {RETURN_COUNT_AR.keep}</label>
@@ -252,11 +365,27 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
           {open === `cap:${c.participant_id}` && <CapstoneReviewForm pid={c.participant_id} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); say(m); changed(); }} />}
         </div>
       ))}</div>}
-      {gates.length > 0 && <div className="stack" style={{ gap: 6 }}><b className="small">بطاقات بانتظار اعتمادك</b>{gates.map(item)}</div>}
-      {groups.map((g) => (
+      {gates.length > 0 && <div className="stack" style={{ gap: 6 }}><b className="small">بطاقات بانتظار اعتمادك</b>{gates.map((x) => item(x))}</div>}
+      {capLine && <p className="small muted" role="note">{capLine}</p>}
+      {groups.length > 0 && <div className="seg-opts" role="radiogroup" aria-label="ترتيب القراءة">
+        {[['participant', 'حسب المشارك'], ['model', 'حسب النموذج']].map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={by === k} className={by === k ? 'on' : ''} onClick={() => { setBy(k); setOpen(null); }}>{l}</button>)}
+      </div>}
+      {by === 'participant' && groups.map((g) => (
         <div key={g.id} className="stack" style={{ gap: 6 }}>
-          <div className="row between"><b>{g.name}</b><button className="btn ghost sm" disabled={busy} onClick={() => readAll(g)}>قرأتها كلها</button></div>
-          {g.items.map(item)}
+          {readDone === g.id
+            ? <div className="row between" data-testid="read-done"><b>{g.name}</b><span className="chip ok">تم ✓</span></div>
+            : <><div className="row between"><b>{g.name}</b><button className="btn ghost sm" disabled={busy || !!readDone} onClick={() => readAll(g)}>قرأتها كلها</button></div>
+              {g.items.map((x) => item(x))}</>}
+        </div>
+      ))}
+      {by === 'model' && models.map((m) => (
+        <div key={m.key} className="stack" style={{ gap: 6 }}>
+          <b>{m.title} <small className="muted">· {m.items.length}</small></b>
+          {/* القارئ: إجابات المفتوح بأسئلة النموذج الثابتة فوق، ثم تسليمات الدفعة متتالية */}
+          {m.items.some((x) => x.id === open) && (() => { const x = m.items.find((y) => y.id === open); return (
+            <dl className="adv-answers">{(m.model?.fields || []).map((fl) => <React.Fragment key={fl.key}><dt>{fl.label || fl.key}</dt><dd><AnswerVal field={fl} value={x.answers?.[fl.key]} /></dd></React.Fragment>)}</dl>
+          ); })()}
+          {m.items.map((x) => item(x, true))}
         </div>
       ))}
       {done.length > 0 && <details><summary className="small">آخر ما قُرئ</summary>
@@ -268,9 +397,10 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
 // مشاركو الخبير (المرحلة 9): دفعاته بصفته مستشارها، ومن أُسند إليه بطلب خدمة؛ لكلٍّ موجز وملف
 const MINE_PAGE = 12;
 // show360: مفتاح 360 من لوحة الخبير (features)؛ مطفأ فلا بطاقة 360 ولا طلب لها
-function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0 }) {
+// onQueue: صندوق الخبير (expertQueue) يعود مع كل قراءة للقائمة، فيُحدَّث به عداد رأس اللوحة بعد الإجراء بلا طلب ثانٍ
+function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQueue }) {
   const [d, setD] = useState(initial ?? null);
-  const load = () => xpCall('xp.participants').then(setD);
+  const load = () => readWithRetry(() => xpCall('xp.participants')).then((r) => { setD(r); if (r?.success && r.queue) onQueue?.(r.queue); });
   useEffect(() => { if (!initial || rev) load(); }, [rev]);
   const decide = async (b) => { const r = await xpCall('xp.rater-confirm', b); if (r.success) load(); return r; };
   // خمسون مشاركًا في القائمة: من ينتظرك أولًا ثم المتأخر ثم بالاسم، وبحث وتصفية، وعرض مختصر يُوسَّع
@@ -279,7 +409,7 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0 }) {
   const [all, setAll] = useState(false);
   const sorted = [...(d?.items || [])].sort((x, y) => (y.needs || 0) - (x.needs || 0) || (y.stuck_days || 0) - (x.stuck_days || 0) || String(x.name).localeCompare(String(y.name), 'ar'));
   // «بانتظارك» إجراءاتك وحدها (needsFor)، وحساب الاختبار خارج العدد كما هو خارج «مشاركوك» (C4)
-  const waiting = sorted.filter((x) => x.needs > 0 && !x.is_test).length;
+  const waiting = d?.queue ? d.queue.participants_waiting : sorted.filter((x) => x.needs > 0 && !x.is_test).length;
   const term = q.trim();
   const rows = sorted.filter((x) => (!onlyNeeds || x.needs > 0) && (!term || String(x.name).includes(term) || String(x.org || '').includes(term)));
   const shown = all || term || onlyNeeds ? rows : rows.slice(0, MINE_PAGE);
@@ -291,7 +421,7 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0 }) {
       <h2 className="as-h3" id="xp-mine">مشاركوك{d?.items?.length ? <small className="muted"> · {d.total ?? d.items.length}{d.tests ? ` (و${d.tests} حساب اختبار)` : ''}</small> : null}</h2>
       {/* القائمة تُقطع عند حدها بعد ترتيبها بالعمل المعلق (pickRoster): السطر يقول كم ظهر ومن أولًا */}
       {d?.truncated && <p className="small muted" role="note">{rosterLineAr(d)}</p>}
-      {!d ? <p className="muted small">جارٍ التحميل…</p> : !d.success ? <p className="muted small">{d.message}</p> : !d.items.length ? <p className="muted small">لا مشاركين مسندين إليك الآن. حين تصير مستشارًا أساسيًا لدفعة أو يُقبل طلب خدمة لك يظهرون هنا.</p>
+      {!d ? <p className="muted small">جارٍ التحميل…</p> : !d.success ? <RetryLine res={d} onRetry={load} /> : !d.items.length ? <p className="muted small">لا مشاركين مسندين إليك الآن. حين تصير مستشارًا أساسيًا لدفعة أو يُقبل طلب خدمة لك يظهرون هنا.</p>
         : (
           <>
             {d.items.length > MINE_PAGE && (
@@ -324,8 +454,9 @@ function PeerQueue({ initial, rev = 0, onChanged }) {
   const [reply, setReply] = useState({});
   const [busy, setBusy] = useState(false);
   const [result, say] = useNotice();
-  const load = () => xpCall('xp.peer-list').then(setD);
+  const load = () => readWithRetry(() => xpCall('xp.peer-list')).then(setD);
   useEffect(() => { if (!initial || rev) load(); }, [rev]);
+  if (canRetry(d)) return <SectionRetry title="طلبات الأقران" res={d} onRetry={load} />;
   if (!d?.success || !d.advisor) return null;
   const act = async (action, body, ok) => {
     setBusy(true);
@@ -380,9 +511,11 @@ function MyAssignments({ list }) {
           <span>{a.cohort} · {assignmentScopeAr(a)}</span>
           <small className="muted">{cohortPeriodAr(a)}</small>
           <small className="muted">{[
-            (a.advisor || a.groups.length) ? `تخدم ${countAr(a.serves ?? 0, 'مشاركًا واحدًا', 'مشاركَين', 'مشاركين', 'مشاركًا')} بصفتك مستشارهم` : 'تُرشَّح لمشاركي الدفعة أولًا حين يطلبون خبيرًا',
+            (a.advisor || a.groups.length) ? `تخدم ${countAr(a.serves ?? 0, 'مشاركًا واحدًا', 'مشاركَين', 'مشاركين', 'مشاركًا')} بصفتك مستشارهم` : a.member ? 'تُرشَّح لمشاركي الدفعة أولًا حين يطلبون خبيرًا' : null,
             a.participants != null ? `في الدفعة ${countAr(a.participants, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')}` : null,
             ...a.groups.map((g) => (g.count != null ? `${g.name}: ${g.count}` : g.name)),
+            // التكليف الفردي (R5): طلب خدمة مقبول، كالموجّه في الدفعة المفتوحة
+            ...(a.individual || []).map((r) => `${r.role_ar}: ${countAr(r.count, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')}`),
           ].filter(Boolean).join(' · ')}</small>
         </article>
       ))}</div>
@@ -611,7 +744,8 @@ function Dashboard({ onOut }) {
   }, []);
   const [note, say] = useNotice();   // رسالة خطأ لا تُعرض بعلامة النجاح
   // التحميل الأول يجمع أقسام اللوحة في رحلة واحدة (preload)، وإعادة التحميل بعد إجراء خفيفة (lite) فكل قسم يحدّث نفسه
-  const load = (lite = false) => xpCall('xp.dashboard', lite ? { lite: true } : {}).then((r) => { if (!r.success && r.code === 'session') onOut(); else setD(r); });
+  // الخفيفة بلا صندوق (queue): يبقى عداده السابق حتى تعيده قائمة «مشاركوك» (onQueue)
+  const load = (lite = false) => readWithRetry(() => xpCall('xp.dashboard', lite ? { lite: true } : {})).then((r) => { if (!r.success && r.code === 'session') onOut(); else setD((x) => (lite && r.success && x?.queue && !r.queue ? { ...r, queue: x.queue } : r)); });
   useEffect(() => { load(); }, []);
   // التحديث بعد الحفظ: عداد مراجعة يُمرَّر لكل قسم ويدخل تبعياته، فكل كتابة تعيد اللوحة والأقسام الشقيقة معًا
   const [rev, setRev] = useState(0);
@@ -619,7 +753,7 @@ function Dashboard({ onOut }) {
   // ما جاء مجمّعًا يُستعمل مرة: فتح ملف مشارك ثم الرجوع يعيد تركيب الأقسام، فتطلب حالها الحالية لا نسخة التحميل الأول
   const openFile = (id) => { setD((x) => (x ? { ...x, preload: undefined } : x)); setView(id); };
   if (!d) return <DashboardSkeleton />;
-  if (!d.success) return <div className="page narrow"><div className="alert err" role="alert">{d.message}</div></div>;
+  if (!d.success) return <div className="page narrow"><div className="alert err" role="alert">{d.message}{canRetry(d) && <> <button type="button" className="btn ghost sm" onClick={() => { setD(null); load(); }}>أعد المحاولة</button></>}</div></div>;
   // بعد الموافقة أو التعهد تُعاد اللوحة كاملة من xp.dashboard (التكليفات وبطاقة الكتاب والأقسام المجمّعة)، لا ردّ الفعل وحده
   if (d.consent_needed) return <PortalConsent role="expert" onAccept={async () => { const r = await xpCall('xp.consent'); if (r.success) await load(); return r; }} />;
   if (d.onboarding) return <Onboarding expert={{ ...d.expert, switch_to: d.switch_to }} reviewer={!!d.content_only} onOut={onOut} reload={() => { setD(null); load(); }} />;
@@ -698,8 +832,12 @@ function Dashboard({ onOut }) {
         <div><b>{d.stats.hours}</b><span>ساعة قدّمتها</span></div>
         <div><b>{d.stats.participants}</b><span>قائد خدمته</span></div>
         <div><b>{d.stats.upcoming}</b><span>جلسة قادمة</span></div>
+        {/* صندوق الخبير الموحد (expertQueue): العدد نفسه الذي تُجمع منه شارات «مشاركوك»، والعالقون منفصلون عنه */}
+        {d.queue && <div data-testid="xp-queue-total"><b>{d.queue.total}</b><span>ينتظرك الآن{d.queue.stuck?.length ? ` · ${countAr(d.queue.stuck.length, 'مشارك عالق', 'مشاركان عالقان', 'مشاركين عالقين', 'مشاركًا عالقًا')}` : ''}{d.queue.truncated ? ` · بين ${ROSTER_MAX} من ${d.queue.roster_total} مشاركًا` : ''}</span></div>}
         <div><b>{d.rating.avg != null ? `${d.rating.avg} / 5` : 'لم يكتمل'}</b><span>{d.rating.avg != null ? `تقييمك من ${d.rating.count} · يتحدث كل شهر إذا اجتمعت ${MIN_RATINGS} تقييمات جديدة` : `يظهر تقييمك بعد ${d.rating.min} تقييمات (${d.rating.count} حتى الآن)`}</span></div>
       </div>
+
+      <TriageBoard queue={d.queue} onOpen={openFile} onAnchor={(a) => { const el = document.getElementById(a); el?.scrollIntoView?.({ block: 'start' }); return !!el; }} />
 
       {offered.length > 0 && (
         <section className="card stack" aria-labelledby="xp-offers">
@@ -730,7 +868,7 @@ function Dashboard({ onOut }) {
       <PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} />
 
       <div className="xpp-cols">
-        <MyParticipants onOpen={openFile} initial={pre.participants} f360={d.preload ? pre.f360 ?? null : undefined} show360={flagsOf(d).f360} rev={rev} />
+        <MyParticipants onOpen={openFile} initial={pre.participants} f360={d.preload ? pre.f360 ?? null : undefined} show360={flagsOf(d).f360} rev={rev} onQueue={(q) => setD((x) => (x ? { ...x, queue: q } : x))} />
         <section className="card stack">
           <h2 className="as-h3">جلساتك القادمة</h2>
           {upcoming.length ? upcoming.map((s) => (

@@ -1539,12 +1539,14 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
 // التفويض عند المستدعي (requireWrite للإدارة، ومستشار المشارك الفعلي في advisor.ts)، وسطر تدقيق واحد بالمعرّفات
 export async function reviewBulkBy(reviewer: string, actor: 'admin' | 'system', participantId: string) {
   if (!participantId) throw new Fail('حدّد المشارك');
-  const rows = must(await db.from('model_submissions').select('id, participant_id, status, learning_models(key)')
+  const rows = must(await db.from('model_submissions').select('id, participant_id, model_id, status, learning_models(key)')
     .eq('participant_id', participantId).eq('status', 'submitted')) as any[];
   const ids = bulkReadIds(rows || [], participantId);
   if (!ids.length) return { success: true, marked: 0 };
   must(await db.from('model_submissions').update({ status: 'reviewed', reviewed_at: new Date().toISOString(), reviewed_by: reviewer })
     .in('id', ids).eq('status', 'submitted'));
+  const byId = new Map((rows || []).map((r: any) => [r.id, r]));
+  for (const id of ids) { const r: any = byId.get(id); if (r?.model_id) await resolveNotes(`model:${r.participant_id}:${r.model_id}`); }
   await audit(actor, reviewer, 'submission.review-bulk', 'model_submissions', participantId, null, { ids, status: 'reviewed' });
   return { success: true, marked: ids.length };
 }

@@ -118,17 +118,45 @@ export const MAIL_REPLY_TO = 'mi@sunkvalue.com';
 // لا مرسل احتياطي من نطاق آخر (D15): رفض Resend للنطاق (403 أو 422) عطل يُنبَّه إليه فورًا عبر قناة غير البريد،
 // لا رسالة تخرج باسم نطاق لا تحرسه سجلات SPF وDKIM وDMARC الخاصة بالمنصة.
 
-// نسخة نصية من القالب: فلاتر البريد تثق بالرسالة التي تحمل الصيغتين، وبعض البرامج تعرض النص وحده
+// رموز HTML المسماة الشائعة في القوالب والنصوص المنسوخة. غيرها يُفك إن كان رقميًا، ويبقى كما هو إن لم يُعرف
+const NAMED_ENTITIES: Record<string, string> = {
+  nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", zwnj: '', zwj: '', lrm: '', rlm: '', shy: '',
+  hellip: '…', mdash: '—', ndash: '–', laquo: '«', raquo: '»', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', bull: '•', middot: '·', times: '×', copy: '©', reg: '®', trade: '™',
+};
+// محارف لا تُرى (مسافات صفرية وعلامات اتجاه وعلامة 9670 الزخرفية) تُحذف من النص، والمسافة غير الفاصلة مسافة
+const INVISIBLE = /[\u200b-\u200f\u2060\ufeff\u00ad\u25c6]/g;
+export function decodeEntities(s: string) {
+  return String(s || '').replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (m, e: string) => {
+    if (e[0] === '#') {
+      const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '';
+    }
+    const v = NAMED_ENTITIES[e.toLowerCase()];
+    return v === undefined ? m : v;
+  }).replace(/\u00a0/g, ' ').replace(INVISIBLE, '');
+}
+
+// نسخة نصية من القالب: فلاتر البريد تثق بالرسالة التي تحمل الصيغتين، وبعض البرامج تعرض النص وحده.
+// سطر المعاينة المخفي (display:none) لا يدخل النص: يظهر في صندوق الوارد من HTML، وفي النص كان يتكرر ويملأ المقتطف رموزًا
 export function plainText(html: string) {
-  return html
+  return decodeEntities(html
     .replace(/<(style|head)[\s\S]*?<\/\1>/gi, '')
+    .replace(/<div[^>]*display:\s*none[^>]*>[\s\S]*?<\/div>/gi, '')
     .replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href, label) => `${label.replace(/<[^>]+>/g, '').trim()}: ${href}`)
     // خلية التسمية في mailRows تلاصق خلية القيمة: فاصل بينهما في النص، لا «الموعدالأحد»
     .replace(/<\/td><td/gi, ': </td><td')
     .replace(/<br\s*\/?>|<\/(p|div|tr|h1|li)>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ').replace(/&#9670;/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/<[^>]+>/g, ''))
     .split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+}
+
+// مقتطف الإشعار في مركز الرسائل: من النص المصدر (plainText)، يُقص عند حد كلمة لا في وسطها، وبعلامة حذف إن قُص
+export function excerptOf(text: string, max = 600) {
+  const t = String(text || '').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  const at = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('\n'));
+  return `${(at > max * 0.6 ? cut.slice(0, at) : cut).replace(/[\s،,.:؛-]+$/u, '')}…`;
 }
 
 // attachments: ملفات مرفقة بمحتواها base64 (مثل دعوة التقويم .ics)

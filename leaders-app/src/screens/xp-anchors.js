@@ -5,6 +5,7 @@ export const XP_ACTION_ANCHORS = Object.freeze({
   peer: 'xp-peer',
   f360: 'a360-h',
   model: 'xp-reviews',
+  capstone: 'xp-reviews',
   'rater-confirm': 'xp-mine',
 });
 export const xpActionAnchor = (ref) => (ref ? XP_ACTION_ANCHORS[String(ref).split(':')[0]] || null : null);
