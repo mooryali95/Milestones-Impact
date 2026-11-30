@@ -1,0 +1,100 @@
+// ════════════════════════════════════════════════════════════════
+// لوحة القرار أعلى صفحة المبادرة (تدقيق نقاط القرار 2026-11-30)
+// ════════════════════════════════════════════════════════════════
+// تقرأ حالة واحدة يحسبها الخادم (admin.capstone ← decision_state): المرحلة بجملة، ومن ينتظر منه الفعل ومنذ متى،
+// ومن قرر من سجل التدقيق، وما المتاح للإدارة الآن وما لا يُتاح ولماذا. القرارات نفسها في الخادم كما هي:
+// البطاقة عبر admin.card-action وadmin.review-submission، والوثيقة عبر admin.capstone-review (Review)، والتذكير admin.remind-stuck.
+// كل إجراء بسبب مكتوب ونافذة تأكيد (useUI().confirm)، ويُنسب في السجل إلى الإدارة، ويقرأ المشارك «فريق البرنامج».
+import React, { useState } from 'react';
+import { L, date } from '../leaders.js';
+import { useUI } from '../ui.jsx';
+import { DECISION_NOTES_AR, DECISION_WAITING_AR } from '../../../supabase/functions/leaders-api/capstone.js';
+import { decidedByAr, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
+
+export const REASON_MIN = 10;
+
+// ما لا يُتاح في هذه المرحلة ولماذا، من سطور الخادم الثابتة (DECISION_NOTES_AR)
+export function decisionNotes(stage, sections = []) {
+  const out = [];
+  if (['draft', 'submitted', 'returned'].includes(stage)) out.push(DECISION_NOTES_AR.living);
+  if (['draft', 'returned'].includes(stage) && sections.some((x) => !x.optional && (!x.sub_id || !x.status || x.status === 'draft'))) out.push(DECISION_NOTES_AR.unsent_chapter);
+  if (stage === 'submitted') out.push(DECISION_NOTES_AR.no_withdraw);
+  if (['accepted', 'approved'].includes(stage)) out.push(DECISION_NOTES_AR.final);
+  out.push(DECISION_NOTES_AR.score);
+  return out;
+}
+
+function CardDecision({ card, canWrite, onDone }) {
+  const { toast, confirm } = useUI();
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState('');
+  const short = reason.trim().length < REASON_MIN;
+  const act = async (kind) => {
+    if (short || busy) return;
+    const ask = {
+      approve: ['تُعتمد بطاقة المبادرة باسم الإدارة، ويُبلَّغ المشارك أن فريق البرنامج اعتمدها، ولا تراجع عن الاعتماد. متابعة؟', 'اعتمد البطاقة'],
+      return: ['تُعاد بطاقة المبادرة للمشارك ومعها سببك، ويقرؤه من فريق البرنامج. متابعة؟', 'أعد البطاقة'],
+      reassign: ['تُسند البطاقة إلى فريق البرنامج بدل المستشار حتى يقرر فيها أحد منه. متابعة؟', 'أعد الإسناد'],
+    }[kind];
+    if (!(await confirm(ask[0], { ok: ask[1], lines: [`السبب: ${reason.trim()}`, 'يُسجَّل القرار في سجل التدقيق منسوبًا إلى الإدارة.'] }))) return;
+    setBusy(kind);
+    const r = kind === 'return'
+      ? await L('admin.review-submission', { id: card.id, status: 'returned', feedback: reason.trim() })
+      : await L('admin.card-action', { id: card.id, card_action: kind, reason: reason.trim() });
+    setBusy('');
+    if (!r.success) return toast(r.message);
+    toast(kind === 'approve' ? 'اعتُمدت البطاقة' : kind === 'return' ? 'أُعيدت البطاقة للمشارك' : 'أُسندت البطاقة إلى فريق البرنامج');
+    setReason('');
+    onDone();
+  };
+  return (
+    <div className="dec-card" data-testid="dec-card" data-card={card.status}>
+      <p><b>بطاقة المبادرة:</b> {SUBMISSION_STATUS_ADMIN[card.status] || card.status}
+        {card.submitted_at && card.status === 'submitted' ? <span className="la-muted"> · سُلّمت {date(card.submitted_at)}</span> : null}
+        {card.decided_by ? <span className="la-muted" data-testid="dec-card-by"> · {decidedByAr(card.decided_by, { returned: card.status === 'returned', obj: 'ها' })}{card.reviewed_at ? ` ${date(card.reviewed_at)}` : ''}</span> : null}</p>
+      {card.decidable && canWrite && (
+        <div className="dec-act">
+          <label>سبب القرار (عشرة أحرف على الأقل، ويصل المشارك عند الإعادة)
+            <textarea className="la-input" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </label>
+          <div className="la-row">
+            <button type="button" className="btn-sm primary" disabled={short || !!busy} onClick={() => act('approve')}>{busy === 'approve' ? 'لحظة…' : 'اعتمد البطاقة'}</button>
+            <button type="button" className="btn-sm ghost" disabled={short || !!busy} onClick={() => act('return')}>{busy === 'return' ? 'لحظة…' : 'أعد البطاقة للمشارك'}</button>
+            {card.reassign_open && <button type="button" className="btn-sm ghost" disabled={short || !!busy} onClick={() => act('reassign')}>{busy === 'reassign' ? 'لحظة…' : 'أسندها لفريق البرنامج'}</button>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function DecisionPanel({ d, id, canWrite, onReload, children }) {
+  const { toast, confirm } = useUI();
+  const [busy, setBusy] = useState(false);
+  const s = d.decision_state;
+  if (!s) return null;
+  const remind = async () => {
+    if (busy) return;
+    if (!(await confirm('يصل المشارك تذكير من فريق البرنامج بما ينتظره في وثيقته. متابعة؟', { ok: 'ذكّره' }))) return;
+    setBusy(true);
+    const r = await L('admin.remind-stuck', { participant_ids: [id] });
+    setBusy(false);
+    toast(r.success ? 'أُرسل التذكير' : r.message);
+  };
+  const notes = decisionNotes(s.stage, d.sections || []);
+  return (
+    <section className="la-card dec-panel" aria-label="لوحة القرار" data-testid="decision-panel" data-stage={s.stage}>
+      <h3>لوحة القرار</h3>
+      <p data-testid="dec-line">{s.line}</p>
+      <p className="la-muted small" data-testid="dec-waiting">ينتظر الفعل من: <b>{DECISION_WAITING_AR[s.waiting_on] || DECISION_WAITING_AR.none}</b>{s.since ? ` · منذ ${date(s.since)}` : ''}</p>
+      {s.decided_by && <p className="la-muted small" data-testid="dec-by">{decidedByAr(s.decided_by, { returned: s.stage === 'returned', obj: 'ها' })}{s.decided_at ? ` · ${date(s.decided_at)}` : ''}</p>}
+      {s.stage === 'returned' && d.capstone?.review_note && <p className="small" data-testid="dec-return-note">سبب الإعادة: {d.capstone.review_note}</p>}
+      {s.stage === 'draft' && s.card && <CardDecision card={s.card} canWrite={canWrite} onDone={onReload} />}
+      {children}
+      {canWrite && ['draft', 'returned', 'accepted'].includes(s.stage) && (
+        <div className="la-row"><button type="button" className="btn-sm ghost" disabled={busy} onClick={remind}>{busy ? 'لحظة…' : 'ذكّر المشارك'}</button></div>
+      )}
+      <ul className="la-muted small dec-notes" data-testid="dec-notes">{notes.map((x) => <li key={x}>{x}</li>)}</ul>
+    </section>
+  );
+}
