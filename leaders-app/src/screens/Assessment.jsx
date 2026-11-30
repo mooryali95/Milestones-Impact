@@ -9,7 +9,7 @@
 // القياس البعدي (kind="post") بالشاشة نفسها، مع تقديرين لعبارات الممارسة
 // (الآن وقبل البرنامج) وقسم أخير عن انتقال التعلم.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { PACE_TEXT, PACE_TITLE, paceTracker } from '../../../supabase/functions/leaders-api/pace.js';
+import { PACE_CALM_HIDE, PACE_TEXT, PACE_TITLE, paceTracker } from '../../../supabase/functions/leaders-api/pace.js';
 import Ico from '../Ico.jsx';
 import { call } from '../api.js';
 import { useUnsavedFlag } from '../../../shared/ui/unsaved-registry.js';
@@ -136,7 +136,10 @@ export default function Assessment({ kind = 'baseline', invite = false, onSubmit
     setError('');
     if (k == null) return;
     // أول إجابة عن السؤال وحدها تُحسب في الإيقاع؛ تعديل إجابة سابقة ليس استعجالًا
-    if (answers[q.id] == null && pace.current?.answered(q.kind, Date.now())) setPaceNote(true);
+    if (answers[q.id] == null && pace.current) {
+      if (pace.current.answered(q.kind, Date.now())) setPaceNote(true);
+      else if (pace.current.calm >= PACE_CALM_HIDE) setPaceNote(false);
+    }
     // الإجابة الجديدة تحل محل ما لم يُحفظ لهذا السؤال وحده؛ وإن فشل حفظها عادت إلى القائمة
     setPending(({ [q.id]: _old, ...rest }) => rest);
     save(q, k, b);
@@ -340,6 +343,13 @@ export default function Assessment({ kind = 'baseline', invite = false, onSubmit
         {q.help && <p className="q-help">{q.help}</p>}
         {!q.help && <div style={{ height: 12 }} />}
         {q.tier === 'behavior' && qs[idx - 1]?.tier !== 'behavior' && <p className="q-help">لا إجابة صحيحة هنا: اختر ما تفعله فعلًا{naLimit ? `، و${BEHAVIOR_NA_RULE}` : ''}.</p>}
+        {/* فوق الخيارات لا تحتها (H5): يُرى قبل الإجابة التالية، ويُخفى بعد إجابتين بزمن طبيعي */}
+        {paceNote && (
+          <div className="alert info pace-note" role="status" style={{ marginBottom: 12 }}>
+            <b>{PACE_TITLE}.</b> {PACE_TEXT}{' '}
+            <button className="link" onClick={() => setPaceNote(false)}>فهمت</button>
+          </div>
+        )}
         {q.retro && <p className="retro-label">الآن، في الأشهر الثلاثة الأخيرة</p>}
         <div className={`options${likert ? ' likert' : ''}`} role="radiogroup" aria-label={q.retro ? `${q.text}: الآن` : q.text}>
           {q.options.map((o, i) => (
@@ -363,12 +373,6 @@ export default function Assessment({ kind = 'baseline', invite = false, onSubmit
               ))}
             </div>
           </>
-        )}
-        {paceNote && (
-          <div className="alert info pace-note" role="status" style={{ marginTop: 14 }}>
-            <b>{PACE_TITLE}.</b> {PACE_TEXT}{' '}
-            <button className="link" onClick={() => setPaceNote(false)}>فهمت</button>
-          </div>
         )}
         {naNote && (
           <div className="alert info" role="alert" style={{ marginTop: 14 }}>

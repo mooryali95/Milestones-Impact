@@ -16,7 +16,7 @@ import { counted } from './counting.ts';
 import { participantByEmail } from './account-emails.ts';
 import {
   AUDIENCES, BOARD_FEEDBACK, boardCheck, boardScaffold, gradeStep, grantLive, HINT_MAX, hintCount, hintFor, hintsView, labAward, labLevelOf, labVisible, MASTERY,
-  meterState, nextIndex, practicePct, publicSpec, revealedOf, boardCardStats, LEVELS,
+  meterState, nextIndex, practicePct, publicSpec, revealedOf, boardCardStats, LEVELS, labLengthCues,
 } from './lab.js';
 
 type Body = Record<string, any>;
@@ -274,7 +274,7 @@ const uuid = (v: unknown) => (/^[0-9a-f-]{36}$/i.test(String(v || '')) ? String(
 
 export async function adminOverview() {
   const [items, grants, att, orgs] = await Promise.all([
-    db.from('lab_items').select('id, key, kind, dimension, chapter_key, min_level, sort, title_ar, minutes, points, active, audience').order('sort'),
+    db.from('lab_items').select('id, key, kind, dimension, chapter_key, min_level, sort, title_ar, minutes, points, active, audience, spec').order('sort'),
     db.from('lab_grants').select('id, organization_id, participant_id, item_id, expires_at, created_by, created_at, participants(full_name, email, organization_id)').order('created_at', { ascending: false }),
     all((f, t) => db.from('lab_attempts').select('item_id, participant_id, pct').not('finished_at', 'is', null).order('id').range(f, t)),
     db.from('organizations').select('id, name, short_name, status').order('name'),
@@ -292,9 +292,10 @@ export async function adminOverview() {
     success: true,
     audiences: AUDIENCES,
     mastery: MASTERY,
-    items: (must(items) ?? []).map((it: any) => {
+    items: (must(items) ?? []).map(({ spec, ...it }: any) => {
       const b = Object.values(best[it.id] || {});
-      return { ...it, stats: { people: b.length, attempts: tries[it.id] || 0, avg_best: b.length ? Math.round(b.reduce((x, y) => x + y, 0) / b.length) : null, mastered: b.filter((x) => x >= MASTERY).length } };
+      // خطوات الاختيار التي يكشف طول الخيار الصحيح إجابتها (labLengthCues): للمراجعة، والمواصفة نفسها لا تُرسل في القائمة
+      return { ...it, length_cues: labLengthCues(spec), stats: { people: b.length, attempts: tries[it.id] || 0, avg_best: b.length ? Math.round(b.reduce((x, y) => x + y, 0) / b.length) : null, mastered: b.filter((x) => x >= MASTERY).length } };
     }),
     grants: (must(grants) ?? []).map((g: any) => ({ ...g, live: grantLive(g, now) })),
     orgs: must(orgs) ?? [],
