@@ -6,7 +6,7 @@ import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 
 const { db } = await import('./core.ts');
 const G = await import('./guide.ts');
-const { REFUSAL_AR } = await import('./guide.js');
+const { fallbackText, modelOn, REFUSAL_AR } = await import('./guide.js');
 const { DEFAULTS } = await import('./settings.js');
 
 type Row = Record<string, any>;
@@ -61,7 +61,7 @@ function install(tables: Record<string, Row[]>, rpc: Record<string, (a: any) => 
   return { tables, calls, restore: () => Object.assign(db as any, prev) };
 }
 
-const S: any = { ...DEFAULTS.guidance, enabled: true };
+const S: any = { ...DEFAULTS.guidance, enabled: true, model_mode: true };
 const ready = { s: S, j: { journey: [{ status: 'active', title_ar: 'التدريب' }], progress: 40, initiative: false, def: {} }, gate: { ok: true, reason: null }, key: 'sk-test' };
 const p1 = { id: 'p1', full_name: 'سارة', email: 'sara@x.sa' };
 const p2 = { id: 'p2', full_name: 'خالد', email: 'khalid@x.sa' };
@@ -218,14 +218,84 @@ Deno.test('الحدان: بلوغ حد اليوم أو الشهر يُرفض ب�
   }
 });
 
-Deno.test('السقف اليومي وتعطل النموذج: السؤال يُحذف فلا يُحسب على المشارك', async () => {
-  for (const o of [{ reserve: null }, { fail: true }]) {
+Deno.test('النزول اللائق: السقف وتعطل النموذج وفراغ الرد ترد ردًا ثابتًا بلا خطأ، ولا يُحسب السؤال على المشارك', async () => {
+  for (const o of [{ reserve: null }, { fail: true }, { reply: '' }]) {
     const x = setup({}, o);
     try {
-      await assertRejects(() => G.guideAsk(p1, { text: 'كيف أبدأ مبادرتي؟' }));
-      assertEquals((x.t.tables.guidance_messages || []).length, 0);
+      const r = await G.guideAsk(p1, { text: 'كيف أبدأ مبادرتي؟' });
+      assertEquals(r.reply.verdict, 'unsure');
+      assertEquals(r.reply.source, 'fallback');
+      assertEquals(r.reply.text, fallbackText(null));
+      assertEquals(r.left, { day: S.daily_questions, month: S.monthly_questions }, JSON.stringify(o));
+      const rows = x.t.tables.guidance_messages || [];
+      assertEquals(rows.map((m: any) => [m.role, m.source]), [['user', 'fallback'], ['assistant', 'fallback']]);
     } finally { x.restore(); }
   }
+});
+
+Deno.test('وضع التشغيل مطفأ (الافتراضي): لا حجز ولا استدعاء، والرد الثابت يحيل إلى الباب الحالي', async () => {
+  assertEquals(DEFAULTS.guidance.model_mode, false);
+  assertEquals(modelOn(DEFAULTS.guidance), false);
+  assertEquals(modelOn({ model_mode: 'on' }), true);
+  const x = setup({});
+  try {
+    G.GD.gate = async () => ({ ...ready, s: { ...S, model_mode: false } });
+    G.GD.chapter = async () => ({ title: 'المعلم', md: 'نص', quiz: [] });
+    const r = await G.guideAsk(p1, { text: 'اشرح لي الفرق', context: 'handbook', chapter_id: 'hb-1' });
+    assertEquals(x.sent.length, 0);
+    assertEquals(x.t.calls.filter((c) => c.fn === 'guidance_claim' || c.fn === 'guidance_spend_reserve').length, 0);
+    assertEquals(r.reply.text, fallbackText('المعلم'));
+    assert(r.reply.text.includes('«المعلم»') && !/[–—]/.test(r.reply.text));
+    assertEquals(r.reply.sources, ['المعلم']);
+    assertEquals(r.left, { day: S.daily_questions, month: S.monthly_questions });
+  } finally { x.restore(); }
+});
+
+Deno.test('الحقائق الحية (المرحلة 2): الخطوة التالية والمواعيد والحد والاستشارة بلا نموذج ولا حجز، ولا تُحسب، والنموذج مفعّل أو مطفأ', async () => {
+  for (const mode of [true, false]) {
+    const x = setup({});
+    try {
+      const journey = [{ key: 'a', title_ar: 'التشخيص', status: 'active', done: 1, total: 2, window: { from: '2026-12-01', to: '2026-12-20' },
+        items: [{ title_ar: 'القياس المبدئي', status: 'done' }, { title_ar: 'قراءة الباب الأول', status: 'pending' }] }];
+      G.GD.gate = async () => ({ ...ready, s: { ...S, model_mode: mode }, j: { ...ready.j, journey } });
+      const asks: [string, RegExp][] = [['ما خطوتي التالية؟', /«قراءة الباب الأول»/], ['متى تنتهي مرحلتي؟', /ديسمبر 2026/],
+        ['كم بقي من أسئلتي؟', new RegExp(`بقي لك اليوم`)], ['كيف أطلب استشارة؟', /«اطلب استشارة»/]];
+      for (const [text, re] of asks) {
+        const r = await G.guideAsk(p1, { text });
+        assertEquals([r.reply.verdict, r.reply.source], ['answered', 'local'], text);
+        assert(re.test(r.reply.text), r.reply.text);
+        assertEquals(r.left, { day: S.daily_questions, month: S.monthly_questions });
+      }
+      assertEquals(x.sent.length, 0);
+      assertEquals(x.t.calls.filter((c) => c.fn === 'guidance_claim' || c.fn === 'guidance_spend_reserve').length, 0);
+      assertEquals(new Set((x.t.tables.guidance_messages || []).map((m: any) => m.source)), new Set(['local']));
+      // سؤال المفهوم لا يلتقطه البنك فيكمل مساره
+      const r = await G.guideAsk(p1, { text: 'كيف أبدأ مبادرتي؟' });
+      assertEquals(r.reply.source, mode ? 'model' : 'fallback');
+    } finally { x.restore(); }
+  }
+});
+
+Deno.test('الحقائق الحية: الموجّه يسبق البنك، وquizLeak يحرس الجواب المحلي فيكمل السؤال مساره', async () => {
+  const x = setup({});
+  try {
+    const journey = [{ key: 'a', title_ar: 'التشخيص', status: 'active', done: 0, total: 1, items: [{ title_ar: 'حلقة صناعة القرار كاملة', status: 'pending' }] }];
+    G.GD.gate = async () => ({ ...ready, s: { ...S, model_mode: false }, j: { ...ready.j, journey } });
+    G.GD.chapter = async () => ({ title: 'المعلم', md: 'نص', quiz: [{ q: 'ما الخطوة التالية في مرحلة التشخيص؟', options: ['حلقة صناعة القرار كاملة', 'غيرها'], answer: 0 }] });
+    const r = await G.guideAsk(p1, { text: 'ما خطوتي التالية؟', context: 'handbook', chapter_id: 'hb-1' });
+    assertEquals(r.reply.source, 'fallback');
+    const q = await G.guideAsk(p1, { text: 'ما الإجابة الصحيحة في اختبار الباب الثاني؟' });
+    assertEquals(q.reply, { text: REFUSAL_AR.quiz, verdict: 'refused' });
+  } finally { x.restore(); }
+});
+
+Deno.test('مصدر الرد: رفض الموجّه router، ورد النموذج model', async () => {
+  const x = setup({});
+  try {
+    const r = await G.guideAsk(p1, { text: 'كيف أبدأ مبادرتي؟' });
+    assertEquals(r.reply.source, 'model');
+    assertEquals((x.t.tables.guidance_messages || []).filter((m: any) => m.role === 'assistant').map((m: any) => m.source), ['model']);
+  } finally { x.restore(); }
 });
 
 Deno.test('الحارس: رد يكشف إجابة سؤال الباب يُستبدل برفض، والبريد والرابط يُحجبان', async () => {
@@ -266,7 +336,9 @@ Deno.test('حراسة نصية: كل استعلام على المحادثات م
   const WATCH_COUNTS = "db.from('guidance_messages').select('verdict, guard').eq('role', 'assistant')";
   // والثالث: ملخص Slack الأسبوعي (المرحلة د3، guideWeekVerdicts) بأحكام وأوقات بلا نص ولا معرّف مشارك، محدد حرفيًا
   const WEEK_COUNTS = "db.from('guidance_messages').select('verdict, guard, confirmed_at, created_at').eq('role', 'assistant')";
-  for (const q of qs) assert(/\.eq\('participant_id', (p\.id|pid)\)|insert\(row\)/.test(q) || [ADMIN_COUNTS, WATCH_COUNTS, WEEK_COUNTS].some((x) => q.startsWith(x)), q);
+  // والرابع: «أسئلة بلا إجابة» (المرحلة 5، guideUnanswered) يقرأ النص ليجمّعه فلا يخرج إلا مطبّعًا بعدد المشاركين المختلفين، محدد حرفيًا
+  const UNANSWERED = "db.from('guidance_messages').select('participant_id, role, body, verdict";
+  for (const q of qs) assert(/\.eq\('participant_id', (p\.id|pid)\)|insert\(row\)/.test(q) || [ADMIN_COUNTS, WATCH_COUNTS, WEEK_COUNTS, UNANSWERED].some((x) => q.startsWith(x)), q);
   assert(!/b\.(participant_id|participant|pid|conversation_id)/.test(src), 'لا يُقرأ معرّف مشارك أو محادثة من الطلب');
   for (const line of src.split('\n').filter((l) => /console\.(log|error)/.test(l))) assert(!/text|answer|body|raw/.test(line.replace(/'[^']*'/g, '')), line);
 });
@@ -312,4 +384,94 @@ Deno.test('G3 حراسة: لا يقرأ جدول المحادثات إلا guide
   const from = src.indexOf('export async function guideReport');
   const report = src.slice(from, src.indexOf('\nexport ', from + 10));
   assert(!/guidance_messages/.test(report), 'التقرير لا يقرأ الجدول مباشرة');
+});
+
+Deno.test('البطاقات (المرحلة 3): عالية الثقة تجيب من القسم بلا نموذج ولا تُحسب، والأوسط «هل تقصد» بالعنوان وحده، والاختيار والرفض', async () => {
+  for (const mode of [true, false]) {
+    const x = setup({});
+    try {
+      G.GD.gate = async () => ({ ...ready, s: { ...S, model_mode: mode } });
+      const card = { id: 7, version_id: 70, title_ar: 'الفرق بين المعلم وبوابة المرحلة', phrasings: ['ما الفرق بين المعلم والبوابة', 'سر داخلي في البنك'], must_terms: ['المعلم'], module_id: 'm1', section: 'المعلم والبوابة' };
+      G.GD.cards = async () => [card];
+      const asked: any[] = [];
+      G.GD.cardReply = async (_p: any, c: any) => { asked.push(c.version_id); return { text: 'كل بوابة معلم.\n\nمن كتابك: باب «المعالم»، قسم «المعلم والبوابة».', sources: ['المعالم: المعلم والبوابة'], ref: { dimension: 'd1', chapter_key: 'k1', chapter: 'المعالم', section: 'المعلم والبوابة' } }; };
+      const r = await G.guideAsk(p1, { text: 'ما الفرق بين المعلم والبوابة؟' });
+      assertEquals([r.reply.verdict, r.reply.source, r.reply.card_id], ['answered', 'local', 7]);
+      // المرحلة 4: موضع القسم لسطر المصدر، وهل «لا، أريد تطبيقًا على حالتي» يذهب للنموذج أم للاستشارة
+      assertEquals([r.reply.ref?.chapter_key, r.reply.ref?.section, r.reply.model], ['k1', 'المعلم والبوابة', mode]);
+      assertEquals(r.left, { day: S.daily_questions, month: S.monthly_questions });
+      const saved = (x.t.tables.guidance_messages || []).find((m: any) => m.role === 'assistant');
+      assertEquals([saved?.source, saved?.answer_id], ['local', 70]);
+      // الأوسط: العنوان وحده، لا صيغ البنك، ولا يُحفظ
+      const before = x.t.tables.guidance_messages.length;
+      const s2 = await G.guideAsk(p1, { text: 'المعلم والبوابة الفرق بينهم ايش بالضبط في المشروع' });
+      assertEquals(s2.reply.verdict, 'suggest');
+      assertEquals(s2.reply.text, 'هل تقصد «الفرق بين المعلم وبوابة المرحلة»؟');
+      assert(!s2.reply.text.includes('سر داخلي'));
+      assertEquals(x.t.tables.guidance_messages.length, before);
+      // اختارها المشارك: تُجاب. رفضها: يكمل مساره
+      assertEquals((await G.guideAsk(p1, { text: 'المعلم والبوابة الفرق بينهم ايش بالضبط في المشروع', card_id: 7 })).reply.source, 'local');
+      assertEquals((await G.guideAsk(p1, { text: 'المعلم والبوابة الفرق بينهم ايش بالضبط في المشروع', skip_bank: true })).reply.source, mode ? 'model' : 'fallback');
+      // جواب فرغ بعد الترشيح أو كشف اختبارًا (cardReply = null): يكمل السؤال مساره
+      G.GD.cardReply = async () => null;
+      assertEquals((await G.guideAsk(p1, { text: 'ما الفرق بين المعلم والبوابة' })).reply.source, mode ? 'model' : 'fallback');
+      assertEquals(asked, [70, 70]);
+      assertEquals(x.sent.length, mode ? 2 : 0);
+    } finally { x.restore(); }
+  }
+});
+
+Deno.test('المرحلة 5: «أسئلة بلا إجابة» لا تُخرج معرّفًا ولا وقتًا، والجواب المحلي لا يخرج إلا مجمّعًا', async () => {
+  const src = await Deno.readTextFile(new URL('./guide.ts', import.meta.url));
+  const from = src.indexOf('export async function guideUnanswered');
+  const fn = src.slice(from);
+  assert(/groups: unansweredGroups\(rows\.filter\(\(r\) => !r\.hidden_at\)\)/.test(fn) && !/rows[,\s}]*\}\s*;?\s*$/.test(fn.split('return').pop() || ''), 'لا يُعاد الصف الخام');
+  assert(!/participant_id:/.test(fn), 'لا معرّف في الناتج');
+});
+
+Deno.test('المرحلة 5: guideUnanswered يجمّع بلا هوية ويحسب التوفير', async () => {
+  const at = new Date().toISOString();
+  const rows: any[] = [];
+  let id = 1;
+  for (const pid of ['p1', 'p2', 'p3']) rows.push({ id: id++, participant_id: pid, role: 'user', body: 'متى الحفل الختامي؟', created_at: at }, { id: id++, participant_id: pid, role: 'assistant', body: 'x', verdict: 'unsure', source: 'fallback', created_at: at });
+  rows.push({ id: id++, participant_id: 'p4', role: 'assistant', body: 'x', verdict: 'answered', source: 'local', created_at: at }, { id: id++, participant_id: 'p4', role: 'assistant', body: 'y', verdict: 'answered', source: 'model', cost_micros: 5000, created_at: at });
+  const x = setup({ guidance_messages: rows });
+  try {
+    const r: any = await G.guideUnanswered(30);
+    assertEquals(r.groups, [{ text: 'متي الحفل الختامي', count: 3 }]);
+    assertEquals(r.savings.saved_micros, 5000);
+    assert(!JSON.stringify(r).includes('p1'));
+  } finally { x.restore?.(); }
+});
+
+Deno.test('المرحلة 5: المشاركون المختلفون لا المرات، والصياغة لا تأتي من شخص واحد، والمحذوف لا يُحسب', async () => {
+  const B = await import('./guide-bank.js');
+  const pair = (pid: string, body: string) => [{ participant_id: pid, role: 'user', body }, { participant_id: pid, role: 'assistant', verdict: 'unsure' }];
+  // مشارك واحد يكرر خمس مرات ومعه واحد آخر: لا يظهر
+  const few = [...Array(5)].flatMap(() => pair('a', 'متى الحفل الختامي؟')).concat(pair('b', 'متى الحفل الختامي؟'));
+  assertEquals(B.unansweredGroups(few), []);
+  // ثلاثة مختلفون بصياغات مختلفة كل واحدة من شخص: تُعرض الصيغة المطبّعة لا صياغة أحدهم
+  const solo = [...pair('a', 'متى الحفل الختامي؟'), ...pair('b', 'الحفل الختامي متى؟'), ...pair('c', 'الختامي الحفل متى')];
+  const g = B.unansweredGroups(solo);
+  assertEquals(g.length, 1);
+  assertEquals(g[0].count, 3);
+  assertEquals(g[0].text, B.questionKey('متى الحفل الختامي'));
+  // صياغة قالها اثنان مختلفان تُعرض
+  const two = [...pair('a', 'متى الحفل الختامي؟'), ...pair('b', 'متى الحفل الختامي'), ...pair('c', 'الحفل الختامي متى؟')];
+  assertEquals(B.unansweredGroups(two)[0].text, 'متي الحفل الختامي');
+  // صياغة كررها شخص واحد مرارًا لا تُعد شائعة
+  const rep = [...pair('a', 'الحفل الختامي متى؟'), ...pair('a', 'الحفل الختامي متى؟'), ...pair('b', 'متى الحفل الختامي'), ...pair('c', 'الختامي الحفل متى')];
+  assertEquals(B.unansweredGroups(rep)[0].text, B.questionKey('متى الحفل الختامي'));
+  // لا معرّف في الناتج
+  assert(!JSON.stringify(B.unansweredGroups(two)).match(/"a"|"b"|"c"|participant/));
+
+  const at = new Date().toISOString();
+  let id = 1;
+  const rows: any[] = [];
+  for (const pid of ['p1', 'p2', 'p3']) rows.push({ id: id++, participant_id: pid, role: 'user', body: 'متى الحفل الختامي؟', created_at: at, hidden_at: pid === 'p3' ? at : null }, { id: id++, participant_id: pid, role: 'assistant', body: 'x', verdict: 'unsure', source: 'fallback', created_at: at, hidden_at: pid === 'p3' ? at : null });
+  const x = setup({ guidance_messages: rows });
+  try {
+    const r: any = await G.guideUnanswered(30);
+    assertEquals(r.groups, [], 'محادثة محذوفة لا تكمل النصاب');
+  } finally { x.restore?.(); }
 });

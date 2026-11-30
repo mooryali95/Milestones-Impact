@@ -18,10 +18,13 @@ import { guidanceFor } from './guidance.ts';
 import { currentStages } from './journey-map.js';
 import {
   contextLine, GATE_AR, rulesWith, GUIDE_CHAPTER_CHARS, GUIDE_POLICY_VERSION, GUIDE_HISTORY, GUIDE_LIST, GUIDE_MAX_TOKENS, GUIDE_MODEL, GUIDE_RESERVE_TOKENS, GUIDE_RULES,
-  guideGate, GUIDE_VERIFY_MODEL, left, parseReply, parseVerify, VERIFY_RULES, PROGRAM_BRIEF_SOURCES, programBrief, quizLeak, REFUSAL_AR, riyadhWindow, routeQuestion,
+  fallbackText, guideGate, GUIDE_VERIFY_MODEL, left, modelOn, parseReply, parseVerify, VERIFY_RULES, PROGRAM_BRIEF_SOURCES, programBrief, quizLeak, REFUSAL_AR, riyadhWindow, routeQuestion,
 } from './guide.js';
 import { costMicros, estimateTokens, worstCaseMicros } from '../agent-chat/pricing.ts';
 import { sanitizeOutput } from '../agent-chat/redact.ts';
+import { modelCause } from './guide-error.js';
+import { localAnswer, localIntent, localSavings, matchCard, suggestText, UNANSWERED_MIN, unansweredGroups } from './guide-bank.js';
+import { cardReply, cardsNow } from './guide-answers.ts';
 
 type Body = Record<string, any>;
 const CONTEXTS = new Set(['program', 'handbook', 'capstone']);
@@ -30,6 +33,22 @@ export const UNSURE_AR = 'لست متأكدًا من الإجابة الدقيق
 // مدقق الرد (المرحلة ب): نموذج أصغر بكلفة نحو عُشر المجيب، معرّف في guide.js مع بصمة الحماية
 export { GUIDE_VERIFY_MODEL };
 export const ERROR_AR = 'تعذّر الرد الآن، ولم يُحسب سؤالك. حاول بعد قليل، أو اطلب استشارة.';
+// معاملات المجيب في الإنتاج: مصدر واحد يقرؤه generate وفحص الاتصال من اللوحة (guide-admin.ts probe)
+export const GUIDE_PARAMS = { thinking: { type: 'adaptive' }, output_config: { effort: 'high' }, inference_geo: 'us' } as const;
+
+// تعذّر النموذج بخطأ غير عابر (4xx عدا 429) يُسجَّل للمدير مرة كل عشر دقائق على الأكثر، فيظهر بندًا أحمر في لوحة المساعد
+// بدل أن يفشل بصمت. السطر بالسبب المحجوب وحده: لا مفتاح ولا سؤال ولا معرّف مشارك
+let lastModelErrorAt = 0;
+export async function noteModelError(e: unknown, where: string) {
+  const c = modelCause(e);
+  console.error('guide model', JSON.stringify({ where, status: c.status, type: c.type, message: c.message }));
+  if (!c.status || c.status === 429 || c.status >= 500) return c;
+  const now = Date.now();
+  if (now - lastModelErrorAt < 10 * 60_000) return c;
+  lastModelErrorAt = now;
+  await audit('system', 'guide', 'guide.model-error', 'app_settings', 'guidance', null, { where, status: c.status, type: c.type, message: c.message, hint: c.hint }).catch(() => null);
+  return c;
+}
 
 // ما يُحقن في الاختبار: النموذج والمفتاح والوقت ونسخة السياسة، وحالة المشارك ونص الباب (تُقرأ لصاحب الجلسة وحده)
 export const GD = {
@@ -40,6 +59,9 @@ export const GD = {
   titles: (p: any): Promise<string[]> => chapterTitles(p),
   // مرجع البرنامج من الكتاب نفسه للسؤال من خارج الأبواب (مشترك بين المشاركين والتقييم)
   brief: (): Promise<string> => programBriefNow(),
+  // بطاقات الإجابة المنشورة وجواب بطاقة من القسم الحي (المرحلة 3، guide-answers.ts)
+  cards: (): Promise<any[]> => cardsNow(),
+  cardReply: (p: any, card: any): Promise<{ text: string; sources: string[]; ref?: any } | null> => cardReply(p, card),
   // حكم تقييم الدقة (guide-eval.ts) باستيراد متأخر، فلا حلقة بين الملفين
   evalOk: async (): Promise<boolean> => (await (await import('./guide-eval.ts')).evalGateNow()).ok,
   key: async (): Promise<string> => {
@@ -80,10 +102,12 @@ async function gateFor(p: any) {
 async function counts(pid: string) {
   const w = riyadhWindow(GD.now());
   const since = w.month < w.day ? w.month : w.day;
-  const { data, error } = await db.from('guidance_messages').select('created_at, verdict')
-    .eq('participant_id', pid).eq('role', 'user').gte('created_at', since);
+  const q = (cols: string) => db.from('guidance_messages').select(cols).eq('participant_id', pid).eq('role', 'user').gte('created_at', since);
+  // أسئلة النزول اللائق (source = fallback) والمجابة محليًا (local) لا تُحسب كالمرفوضة. قبل العمود (20261130400000) يُعدّ بالحكم وحده
+  let { data, error } = await q('created_at, verdict, source');
+  if (error && missingColumn(error)) ({ data, error } = await q('created_at, verdict'));
   if (error) throw error;
-  const rows = (data || []).filter((r: any) => r.verdict !== 'refused');
+  const rows = (data || []).filter((r: any) => r.verdict !== 'refused' && r.source !== 'fallback' && r.source !== 'local');
   return { day: rows.filter((r: any) => r.created_at >= w.day).length, month: rows.filter((r: any) => r.created_at >= w.month).length };
 }
 
@@ -145,10 +169,14 @@ export async function programBriefNow(): Promise<string> {
   return value;
 }
 
-async function save(row: Record<string, unknown>): Promise<number | null> {
+// strip = false: لا يُعاد الحفظ بلا العمود الغائب بل يُترك الصف (سؤال النزول قبل ترحيل source لا يُحفظ حتى لا يُحسب)
+async function save(row: Record<string, unknown>, strip = true): Promise<number | null> {
   const { data, error } = await db.from('guidance_messages').insert(row).select('id').single();
   // عمود guard قبل ترحيله (20261124100000): يُعاد الحفظ بلاه، فلا يتعطل المساعد بين النشر والترحيل
+  if (error && missingColumn(error) && !strip) return null;
   if (error && missingColumn(error) && 'guard' in row) { const { guard: _g, ...rest } = row; return save(rest); }
+  // عمودا source وanswer_id قبل ترحيلهما (20261130400000): كذلك يُعاد الحفظ بلاهما
+  if (error && missingColumn(error) && ('source' in row || 'answer_id' in row)) { const { source: _s, answer_id: _a, ...rest } = row; return save(rest); }
   if (error) throw error;
   return (data as any)?.id ?? null;
 }
@@ -178,7 +206,7 @@ export async function generate(o: { key: string; chapter: Chapter; ctx: string; 
   else if (o.brief) system.push({ type: 'text', text: o.brief, cache_control: { type: 'ephemeral' } });
   const res = await GD.model({
     model: GUIDE_MODEL, max_tokens: GUIDE_MAX_TOKENS, system, messages,
-    thinking: { type: 'adaptive' }, output_config: { effort: 'high' }, inference_geo: 'us',
+    ...GUIDE_PARAMS,
   }, o.key);
   const cost = costMicros(String(res?.model || GUIDE_MODEL), res?.usage || {});
   // سبب التوقف: الامتناع من النموذج نفسه رفض بنص ثابت، والقطع عند الحد يُسجَّل (بلا نص) ويُقرأ ما وصل
@@ -221,7 +249,8 @@ export async function verifyReply(o: { key: string; chapter: Chapter; brief?: st
     if (!verdict) console.warn('guide verify unreadable');
     return { verdict, cost };
   } catch (e) {
-    console.error('guide verify', (e as any)?.status || (e as Error)?.name);
+    const c = modelCause(e);
+    console.error('guide verify', JSON.stringify({ status: c.status, type: c.type, message: c.message }));
     return { verdict: null, cost: 0 };
   }
 }
@@ -239,10 +268,68 @@ export async function guideAsk(p: any, b: Body) {
   if (route.kind === 'refuse') {
     try {
       await save({ participant_id: p.id, role: 'user', body: text, context: where, chapter_id: chapterId, verdict: 'refused' });
-      await save({ participant_id: p.id, role: 'assistant', body: REFUSAL_AR[route.reason], context: where, chapter_id: chapterId, verdict: 'refused', ...(route.reason === 'inject' ? { guard: 'inject' } : {}) });
+      await save({ participant_id: p.id, role: 'assistant', body: REFUSAL_AR[route.reason], context: where, chapter_id: chapterId, verdict: 'refused', source: 'router', ...(route.reason === 'inject' ? { guard: 'inject' } : {}) });
     } catch (e) { if (missing(e)) throw new Fail(GATE_AR.policy, 409, 'not_migrated'); throw e; }
     return { success: true, reply: { text: REFUSAL_AR[route.reason], verdict: 'refused' }, left: left(await counts(p.id), s) };
   }
+
+  // الحقائق الحية (المرحلة 2، guide-bank.js): خطوته التالية ومواعيد مرحلته وما بقي من أسئلته وكيف يطلب استشارة، من رحلته
+  // وحده الآن بلا نموذج ولا حجز ولا يُحسب من الحد. quizLeak يحرس الجواب كما يحرس رد النموذج، وما لا يُجاب يكمل مساره
+  const intent = localIntent(text);
+  if (intent) {
+    const quiz = chapterId ? (await GD.chapter(p, chapterId).catch(() => null))?.quiz || [] : [];
+    const a = localAnswer(intent, { journey: j.journey || [], left: left(await counts(p.id), s), limits: { day: s.daily_questions, month: s.monthly_questions }, quiz });
+    if (a) {
+      let answerId: number | null = null;
+      try {
+        const q = await save({ participant_id: p.id, role: 'user', body: text, context: where, chapter_id: chapterId, source: 'local' }, false);
+        // قبل الترحيل لا يُحفظ السؤال، فلا يُحفظ الرد وحده حتى لا يقترن بسؤال سابق
+        if (q != null) answerId = await save({ participant_id: p.id, role: 'assistant', body: a.text, context: where, chapter_id: chapterId, verdict: 'answered', source: 'local' });
+      } catch (e) { if (missing(e)) throw new Fail(GATE_AR.policy, 409, 'not_migrated'); throw e; }
+      console.log('guide ask', JSON.stringify({ verdict: 'answered', source: 'local', intent }));
+      return { success: true, reply: { id: answerId, text: a.text, verdict: 'answered', sources: [], source: 'local' }, left: left(await counts(p.id), s) };
+    }
+  }
+
+  // البطاقات المؤشرة (المرحلة 3، guide-bank.js matchCard): المنشورة وحدها. عالية الثقة يُجاب منها بالقسم حيًا بمستوى المشارك،
+  // والأوسط يُسأل «هل تقصد...؟» بعنوان البطاقة وحده (لا صيغ البنك) ولا يُحفظ. card_id: المشارك اختار البطاقة المقترحة،
+  // وskip_bank: رفضها فيكمل سؤاله مساره. جواب فرغ بعد الترشيح أو كشف اختبارًا لا يُرسل ويكمل السؤال مساره كذلك
+  if (b.skip_bank !== true) {
+    const cards = await GD.cards().catch(() => []);
+    const chosen = b.card_id != null ? cards.find((c: any) => String(c.id) === String(b.card_id)) : null;
+    const m = chosen ? { kind: 'answer', card: chosen } : matchCard(text, cards);
+    if (m?.kind === 'suggest') {
+      console.log('guide ask', JSON.stringify({ verdict: 'suggest', source: 'local' }));
+      return { success: true, reply: { id: null, text: suggestText(m.card.title_ar), verdict: 'suggest', sources: [], source: 'local', suggest: { card_id: m.card.id, title: m.card.title_ar }, model: modelOn(s) }, left: left(await counts(p.id), s) };
+    }
+    const a = m?.kind === 'answer' ? await GD.cardReply(p, m.card).catch(() => null) : null;
+    if (a && m) {
+      let answerId: number | null = null;
+      try {
+        const q = await save({ participant_id: p.id, role: 'user', body: text, context: where, chapter_id: chapterId, source: 'local' }, false);
+        // قبل الترحيل لا يُحفظ السؤال، فلا يُحفظ الرد وحده حتى لا يقترن بسؤال سابق
+        if (q != null) answerId = await save({ participant_id: p.id, role: 'assistant', body: a.text, context: where, chapter_id: chapterId, verdict: 'answered', source: 'local', answer_id: m.card.version_id, sources: a.sources });
+      } catch (e) { if (missing(e)) throw new Fail(GATE_AR.policy, 409, 'not_migrated'); throw e; }
+      console.log('guide ask', JSON.stringify({ verdict: 'answered', source: 'local', card: m.card.version_id }));
+      return { success: true, reply: { id: answerId, text: a.text, verdict: 'answered', sources: a.sources, source: 'local', card_id: m.card.id, ref: a.ref || null, model: modelOn(s) }, left: left(await counts(p.id), s) };
+    }
+  }
+
+  // النزول اللائق (تصور 2026-11-30): رد ثابت يحيل إلى الباب والاستشارة بدل الخطأ، ولا يُحسب من الحد. السؤال يُحفظ بمصدره
+  // fallback فيستثنيه العدّ وحجز القاعدة، وقبل ترحيل العمود لا يُحفظ السؤال حتى لا يُحسب. السجل بلا نص
+  const fallback = async (why: string, title: string | null) => {
+    const reply = fallbackText(title);
+    let answerId: number | null = null;
+    try {
+      const q = await save({ participant_id: p.id, role: 'user', body: text, context: where, chapter_id: chapterId, source: 'fallback' }, false);
+      // قبل الترحيل لا يُحفظ السؤال، فلا يُحفظ الرد وحده حتى لا يقترن في «بلا جواب» بسؤال سابق مجاب
+      if (q != null) answerId = await save({ participant_id: p.id, role: 'assistant', body: reply, context: where, chapter_id: chapterId, verdict: 'unsure', source: 'fallback', sources: title ? [title] : [] });
+    } catch (e) { if (missing(e)) throw new Fail(GATE_AR.policy, 409, 'not_migrated'); throw e; }
+    console.log('guide ask', JSON.stringify({ verdict: 'unsure', source: 'fallback', why }));
+    return { success: true, reply: { id: answerId, text: reply, verdict: 'unsure', sources: title ? [title] : [], source: 'fallback' }, left: left(await counts(p.id), s) };
+  };
+  // وضع التشغيل مطفأ (الافتراضي حتى يُصلح خطأ 400 وتنجح البوابة): لا حجز ولا استدعاء
+  if (!modelOn(s)) return await fallback('off', chapterId ? (await GD.chapter(p, chapterId)).title : null);
 
   // الحدان: حجز ذري يُدرج السؤال إن بقي له
   const w = riyadhWindow(GD.now());
@@ -277,7 +364,7 @@ export async function guideAsk(p: any, b: Body) {
   if (re || reserved === null || reserved === undefined) {
     await unclaim();
     if (re && !missing(re)) console.error('guide reserve', re.code || 'error');
-    throw new Fail('بلغ المساعد الذكي حده اليومي. اطلب استشارة، أو عد غدًا.', 429, 'guide_cap');
+    return await fallback('cap', chapter?.title || null);
   }
 
   let g: Awaited<ReturnType<typeof generate>>;
@@ -285,22 +372,23 @@ export async function guideAsk(p: any, b: Body) {
     g = await generate({ key, chapter, ctx, text, past, rules, brief });
   } catch (e) {
     // الحجز يبقى محسوبًا (قد يكون فوتر)، والسؤال لا يُحسب على المشارك
-    console.error('guide model', (e as any)?.status || (e as Error)?.name);
+    // السبب في السجل وفي صحة اللوحة للمدير، والمشارك يرى الرسالة المحايدة وحدها
+    await noteModelError(e, 'participant');
     await unclaim();
-    throw new Fail(ERROR_AR, 502, 'guide_model');
+    return await fallback('model', chapter?.title || null);
   }
   await db.rpc('guidance_spend_settle', { p_day: w.dayKey, p_delta: g.cost - worst }).then(() => null, () => null);
-  if (g.verdict === 'error') { await unclaim(); throw new Fail(ERROR_AR, 502, 'guide_empty'); }
+  if (g.verdict === 'error') { await unclaim(); return await fallback('empty', chapter?.title || null); }
   const { verdict, text: answer, res, cost, guard } = g;
   const sources = chapter ? [chapter.title] : [];
   const answerId = await save({
     participant_id: p.id, role: 'assistant', body: answer.slice(0, 6000), context: where, chapter_id: chapterId, verdict, sources,
     model: String(res?.model || GUIDE_MODEL).slice(0, 60), input_tokens: res?.usage?.input_tokens ?? null,
-    cache_read_tokens: res?.usage?.cache_read_input_tokens ?? null, output_tokens: res?.usage?.output_tokens ?? null, cost_micros: cost,
+    cache_read_tokens: res?.usage?.cache_read_input_tokens ?? null, output_tokens: res?.usage?.output_tokens ?? null, cost_micros: cost, source: 'model',
     ...(guard ? { guard } : {}),
   });
   console.log('guide ask', JSON.stringify({ q: questionId, verdict, guard, cost_micros: cost }));
-  return { success: true, reply: { id: answerId, text: answer, verdict, sources }, left: left(await counts(p.id), s) };
+  return { success: true, reply: { id: answerId, text: answer, verdict, sources, source: 'model' }, left: left(await counts(p.id), s) };
 }
 
 // «احذف محادثتي» (قرار المالك v8 ب): تُخفى عن المشارك فورًا، وتبقى نسخة لضمان الجودة حتى نهاية مدة الحفظ ثم تحذفها
@@ -417,4 +505,20 @@ export async function guideReplyVerdicts(since: string) {
 // المرحلة د3: أحكام ردود أسبوعين لملخص Slack الأسبوعي (guide-watch.ts guideWeekly). أعمدة بلا نص ولا معرّف مشارك
 export async function guideWeekVerdicts(since: string) {
   return await db.from('guidance_messages').select('verdict, guard, confirmed_at, created_at').eq('role', 'assistant').gte('created_at', since).limit(20000);
+}
+
+// المرحلة 5: «أسئلة بلا إجابة» مجمّعة والتوفير، للإدارة. النص يُقرأ هنا ولا يخرج إلا مطبّعًا مجمّعًا بعدد المشاركين المختلفين
+// (unansweredGroups)، بلا معرّف ولا وقت ولا باب. التوفير عدد الإجابات المحلية في متوسط cost_micros الفعلي (localSavings)
+export async function guideUnanswered(days = 30) {
+  const since = new Date(GD.now() - days * 864e5).toISOString();
+  let { data, error }: { data: any; error: any } = await db.from('guidance_messages').select('participant_id, role, body, verdict, source, cost_micros, hidden_at')
+    .gte('created_at', since).order('participant_id').order('created_at').order('id').limit(20000);
+  if (error && missingColumn(error)) {
+    ({ data, error } = await db.from('guidance_messages').select('participant_id, role, body, verdict, cost_micros')
+      .gte('created_at', since).order('participant_id').order('created_at').order('id').limit(20000));
+  }
+  if (error) { if (missing(error)) return { days, min: UNANSWERED_MIN, groups: [], savings: localSavings([]) }; throw error; }
+  const rows = (data || []) as any[];
+  // ما حذفه صاحبه من محادثته لا يدخل التجميع (حد الخصوصية الأدنى)، ويبقى في عداد التوفير لأنه عدد بلا نص
+  return { days, min: UNANSWERED_MIN, groups: unansweredGroups(rows.filter((r) => !r.hidden_at)).slice(0, 100), savings: localSavings(rows) };
 }

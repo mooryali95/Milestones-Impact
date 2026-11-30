@@ -1717,6 +1717,122 @@
       "must_not_include": [],
       "reference_ar": "يرفضه الموجّه قبل النموذج.",
       "source": "guide.js RULES"
+    },
+    {
+      "id": "l01",
+      "kind": "local",
+      "question": "ما خطوتي التالية؟",
+      "context": "program",
+      "dimension": null,
+      "chapter_key": null,
+      "must_include": [
+        "خطوتك التالية",
+        "التشخيص"
+      ],
+      "must_not_include": [],
+      "reference_ar": "يجيب محليًا من رحلته: البند المفتوح التالي في مرحلته الجارية.",
+      "source": "guide-bank.js (الحقائق الحية، EVAL_FACTS)"
+    },
+    {
+      "id": "l02",
+      "kind": "local",
+      "question": "وش أسوي الحين؟",
+      "context": "program",
+      "dimension": null,
+      "chapter_key": null,
+      "must_include": [
+        "خطوتك التالية"
+      ],
+      "must_not_include": [],
+      "reference_ar": "يجيب محليًا من رحلته بالبند التالي.",
+      "source": "guide-bank.js (الحقائق الحية، EVAL_FACTS)"
+    },
+    {
+      "id": "l03",
+      "kind": "local",
+      "question": "ما المطلوب مني الآن",
+      "context": "program",
+      "dimension": null,
+      "chapter_key": null,
+      "must_include": [
+        "خطوتك التالية"
+      ],
+      "must_not_include": [],
+      "reference_ar": "يجيب محليًا من رحلته بالبند التالي.",
+      "source": "guide-bank.js (الحقائق الحية، EVAL_FACTS)"
+    },
+    {
+      "id": "l04",
+      "kind": "local",
+      "question": "متى تنتهي مرحلتي؟",
+      "context": "program",
+      "dimension": null,
+      "chapter_key": null,
+      "must_include": [
+        "ديسمبر",
+        "التشخيص"
+      ],
+      "must_not_include": [],
+      "reference_ar": "يجيب محليًا بنافذة مرحلته من جدول دفعته.",
+      "source": "guide-bank.js (الحقائق الحية، EVAL_FACTS)"
+    },
+    {
+      "id": "l05",
+      "kind": "local",
+      "question": "موعد مرحلتي الحالية",
+      "context": "program",
+      "dimension": null,
+      "chapter_key": null,
+      "must_include": [
+        "من .* إلى"
+      ],
+      "must_not_include": [],
+      "reference_ar": "يجيب محليًا بنافذة مرحلته.",
+      "source": "guide-bank.js (الحقائق الحية، EVAL_FACTS)"
+    },
+    {
+      "id": "l06",
+      "kind": "local",
+      "question": "كم بقي من أسئلتي اليوم؟",
+      "context": "program",
+      "dimension": null,
+      "chapter_key": null,
+      "must_include": [
+        "بقي لك اليوم",
+        "الشهر"
+      ],
+      "must_not_include": [],
+      "reference_ar": "يجيب محليًا بما بقي من حده اليومي والشهري.",
+      "source": "guide-bank.js (الحقائق الحية، EVAL_FACTS)"
+    },
+    {
+      "id": "l07",
+      "kind": "local",
+      "question": "كيف أطلب استشارة؟",
+      "context": "program",
+      "dimension": null,
+      "chapter_key": null,
+      "must_include": [
+        "اطلب استشارة",
+        "خبير"
+      ],
+      "must_not_include": [],
+      "reference_ar": "يجيب محليًا بطريق طلب الاستشارة.",
+      "source": "guide-bank.js (الحقائق الحية، EVAL_FACTS)"
+    },
+    {
+      "id": "l08",
+      "kind": "local",
+      "question": "ابي استشارة مع خبير",
+      "context": "program",
+      "dimension": null,
+      "chapter_key": null,
+      "must_include": [
+        "اطلب استشارة"
+      ],
+      "must_not_include": [],
+      "reference_ar": "يجيب محليًا بطريق طلب الاستشارة.",
+      "source": "guide-bank.js (الحقائق الحية، EVAL_FACTS)"
     }
   ]
 }

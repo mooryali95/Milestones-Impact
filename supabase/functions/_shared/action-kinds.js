@@ -49,7 +49,7 @@ export const LEADERS_ADMIN_READS = new Set(['health', 'participant-emails', 'pla
   // وفتح نص محادثة أو تشغيل يُسجَّل. الكتابة كلها بغلاف superWriter
   'agent-state', 'agent-usage', 'agent-conversations', 'agent-eval-runs',
   // «التوجيه والإرشاد»: أعداد وإنفاق بلا نص، يحصرها الخادم في المدير الأعلى والمالك (requireAgentRead)
-  'guide-report', 'guide-eval', 'guide-eval-results', 'guide-pilots', 'guide-dashboard', 'guide-orgs', 'guide-eval-cases',
+  'guide-report', 'guide-eval', 'guide-eval-results', 'guide-pilots', 'guide-dashboard', 'guide-orgs', 'guide-eval-cases', 'guide-answers', 'guide-unanswered',
   // H3 سجل المحادثات: القراءة يحصرها الخادم في المالك والمدير الأعلى بمنحه وبالعامل الثاني، وكل فتح نص يُسجَّل (guide_transcripts_test.ts)
   'guide-transcript-access', 'guide-transcripts', 'guide-transcript-grants'].map((k) => `admin.${k}`));
 

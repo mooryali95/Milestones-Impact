@@ -39,7 +39,9 @@ describe('تنفيذ واحد ولا مسودة للنموذج', () => {
     expect(src).not.toMatch(/answers/);
   });
   it('GuideChat يرسل النص الذي كتبه المشارك وحده', () => {
-    expect(read('leaders-app/src/screens/Guidance.jsx')).toContain("call('guide.ask', { text: q, context, chapter_id: chapterId })");
+    expect(read('leaders-app/src/screens/Guidance.jsx')).toContain("call('guide.ask', { text: q, context, chapter_id: chapterId, ...extra })");
+    // extra من أزرار المرحلة 4 وحدها: معرّف البطاقة المقترحة أو تجاوز البنك، لا مسودة
+    expect(read('leaders-app/src/screens/Guidance.jsx')).toMatch(/send\(m\.question, \{ card_id: m\.suggest\.card_id \}/);
   });
   it('الزر في الفصل لا يظهر خارج المبادرة (سياق من Capstone وحده)', () => {
     expect(read('leaders-app/src/screens/Capstone.jsx')).toContain('<AssistantContext.Provider value={assistant}>');
