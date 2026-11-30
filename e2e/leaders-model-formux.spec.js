@@ -178,7 +178,10 @@ test('التراجع: حذف صف يُظهر «تم الحذف» و«تراجع�
   const rows = page.locator('[data-field=options] .mtable tbody tr');
   await expect(rows).toHaveCount(2);
   await page.getByRole('button', { name: 'احذف الصف 2' }).first().click();
-  await expect(rows).toHaveCount(1);
+  // الحد الأدنى صفان (T4): الصف المحذوف يُستبدل بصف فارغ للعرض، ومحتواه ذهب
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).not.toContainText('بوابة حجز');
+  await expect(rows.nth(1).locator('textarea, input').first()).toHaveValue('');
   // التركيز لا يضيع بعد الحذف
   await expect(page.getByRole('button', { name: 'أضف صفًا إلى: ما الحلول الممكنة؟' })).toBeFocused();
   const toast = page.getByTestId('undo-toast');
@@ -262,4 +265,13 @@ test('الإنهاء بنص مقتضب: التنبيه يظهر أمام الع�
   expect(saves.filter((x) => x === true)).toEqual([]);
   await reply.getByRole('button', { name: 'أنهيته على أي حال' }).click();
   await expect.poll(() => saves.filter((x) => x === true).length).toBe(1);
+});
+
+// تقييم سفراء T4: جدول يطلب 3 صفوف وفيه صف محفوظ واحد يعرض 3 من البداية، والفارغ لا يُكتب في الإجابة
+test('الجدول يعرض حده الأدنى من الصفوف ولو حُفظ أقل منه', async ({ page }) => {
+  await open(page, raid, { items: [['R1', 'خطر', 'تأخر المورد', '3', '4', 'مدير المشروع', 'خطة بديلة', '2026-12-15']] });
+  const trs = page.locator('[data-field=items] .mtable tbody tr');
+  await expect(trs).toHaveCount(3);
+  await expect(trs.first().locator('textarea, input').first()).toHaveValue('R1');
+  await expect(trs.nth(2).locator('textarea, input').first()).toHaveValue('');
 });

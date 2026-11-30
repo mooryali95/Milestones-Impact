@@ -36,7 +36,7 @@ export function scanText(text) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+  const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).split('\0').filter(Boolean);
   let found = 0;
   let scanned = 0;
   for (const f of files) {
