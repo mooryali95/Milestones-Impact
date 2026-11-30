@@ -704,12 +704,21 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
 const FILTERS = [['all', 'الكل'], ['new', CHAPTER_STATUS_AR.empty], ['draft', CHAPTER_STATUS_AR.draft], ['submitted', CHAPTER_STATUS_AR.submitted], ['reviewed', CHAPTER_STATUS_AR.reviewed]];
 const stateOf = (m) => (!m.submission ? 'new' : m.submission.status === 'returned' ? 'draft' : m.submission.status);
 
-export function Models({ name, onPoints }) {
+export function Models({ name, onPoints, openKey = null, onCapstone = null }) {
   const [d, setD] = useState(null);
   const [open, setOpen] = useState(null);
   const [filter, setFilter] = useState('all');
   const load = () => call('models.list').then((r) => setD(r));
   useEffect(() => { load(); }, []);
+  // الإحالة إلى نموذج بعينه تفتحه مرة عند أول تحميل؛ ونموذج من فصول الوثيقة يُفتح في «مبادرتي» حيث يُكتب
+  const aimed = useRef(false);
+  useEffect(() => {
+    if (!openKey || aimed.current || !d?.success) return;
+    aimed.current = true;
+    const m = d.models.find((x) => x.key === openKey);
+    if (m?.capstone && onCapstone) onCapstone();
+    else if (m) setOpen(m.id);
+  }, [d, openKey]);
 
   if (open) return <ModelView id={open} name={name} onBack={() => { setOpen(null); load(); }} onPoints={onPoints} />;
   if (!d) return <div className="center-load"><div className="spinner" /></div>;
