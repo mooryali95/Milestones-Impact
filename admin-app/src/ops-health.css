@@ -19,6 +19,11 @@
 .ops-issues li.ops-red { background: var(--st-bad-bg); }
 .ops-issues li.ops-amber { background: var(--st-warn-bg); }
 .ops-issues small { display: block; color: var(--ink-mid); font-size: .8rem; }
+/* طريق الإصلاح تحت العطل: الإعداد أو دفعات من بلا أحد. المقاسات من قاعدة .ops-code القائمة */
+.ops-actions { display: flex; flex-wrap: wrap; gap: inherit; }
+.ops-action { display: inline-flex; align-items: center; border: 1px solid var(--line-strong); background: var(--sand-light); color: var(--petrol-mid); border-radius: var(--radius); padding: 0 1ch; text-decoration: none; }
+a.ops-action:hover, a.ops-action:focus-visible { background: var(--line); }
+.ops-action.muted { color: var(--ink-light); }
 .ops-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
 .ops-grid h4 { font-size: .86rem; color: var(--petrol-mid); margin: 0 0 8px; }
 .ops-grid dl { margin: 0; display: grid; gap: 8px; }
