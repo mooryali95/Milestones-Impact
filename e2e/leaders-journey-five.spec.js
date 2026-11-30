@@ -146,10 +146,10 @@ for (const width of WIDTHS) {
         // لا تمرير أفقي
         expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
       } else {
-        // على الحاسب الترتيب كما كان، والأقسام مفتوحة بلا سطر طي، ووصف المرحلة ظاهر
+        // على الحاسب الترتيب كما كان، والأقسام مطوية بسطر طي بعدّاده (قرار المالك 2026-11-30)، ووصف المرحلة ظاهر
         expect(await order('[data-fold="milestones"]')).toBeLessThan(await order('#stage-training'));
-        await expect(page.locator('[data-fold="milestones"] > summary')).toBeHidden();
-        await expect(page.getByRole('heading', { name: 'معالمك' })).toBeVisible();
+        await expect(page.locator('[data-fold="milestones"] > summary')).toBeVisible();
+        await expect(page.locator('[data-fold="milestones"]')).not.toHaveAttribute('open', '');
         await expect(training.locator('.stage-about')).toHaveCount(0);
         await expect(training.getByText('ما تخرج به', { exact: true })).toBeVisible();
         await expect(page.locator('#stage-profile .meta')).toBeVisible();

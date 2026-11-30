@@ -182,6 +182,8 @@ test('طلب الاستشارة المنتهي بلا خبير يبقى ظاهر
     }),
     'experts.choose': () => { chosen = 'خالد المطيري'; return { success: true, status: 'offered', expert: chosen }; },
   });
+  // «التوجيه والإرشاد» في «رحلتي» مطوي افتراضيًا على الحاسب أيضًا (المرحلة 4)
+  await page.locator('[data-fold="guidance"] > summary').click();
   const card = page.locator('section.rx', { has: page.locator('#cx-h') });
   await expect(card.locator('[data-request="unmatched"]')).toContainText('لا خبير مطابق');
   await expect(card.locator('[data-request="unmatched"]')).toContainText(UNMATCHED);
@@ -239,6 +241,7 @@ test('طلب التوجيه لا يُغلق بلا تأكيد', async ({ page })
   const peer = (status) => ({ success: true, supervision: 'peers_expert', supervision_ar: 'الأقران يجيبون ويؤكّد الخبير', team: 'guide', team_ar: 'فريق التوجيه',
     teams: { guide: 'فريق التوجيه' }, advisor: null, mine_open: status === 'closed' ? 0 : 1, items: [item(status)] });
   const calls = await open(page, { 'peer.list': peer('open'), 'peer.close': () => peer('closed') });
+  await page.locator('[data-fold="guidance"] > summary').click();
   const card = page.getByRole('region', { name: 'طلبات التوجيه' });
   const close = card.getByRole('button', { name: 'أغلق الطلب' });
   const dialogs = [];

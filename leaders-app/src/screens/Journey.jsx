@@ -728,16 +728,19 @@ const msDay = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('ar', { day: 
 const NARROW = '(max-width: 1119px)';
 const isNarrow = () => typeof window !== 'undefined' && !!window.matchMedia?.(NARROW).matches;
 // id وstore: اختيار المشارك (فتح أو طي) يُتذكر على جهازه (journey-folds.js). على الحاسب القسم مفتوح بلا سطر طي، فلا يُقرأ المحفوظ
-function Fold({ title, meta, children, id = null, store = null }) {
-  const [open, setOpen] = useState(() => (isNarrow() ? (id && store?.get(`fold:${id}`)) ?? false : true));
+// الأقسام الثانوية مطوية افتراضيًا على الحاسب والجوال (قرار المالك 2026-11-30)، والعدّاد في سطر الطي، ويُحفظ اختيار المشارك.
+// wide: المراحل غير الحالية من الخط نفسه، تبقى مفتوحة على الحاسب بلا سطر طي كما كانت، وتُطوى على العمود الواحد
+function Fold({ title, meta, children, id = null, store = null, wide = false }) {
+  const flat = wide && !isNarrow();
+  const [open, setOpen] = useState(() => (flat ? true : (id && store?.get(`fold:${id}`)) ?? false));
   const onToggle = (e) => {
     const o = e.currentTarget.open;
     if (o === open) return;
     setOpen(o);
-    if (id && isNarrow()) store?.set(`fold:${id}`, o);
+    if (id && !flat) store?.set(`fold:${id}`, o);
   };
   return (
-    <details className="j-fold" data-fold={id || undefined} open={open} onToggle={onToggle}>
+    <details className={`j-fold${wide ? ' wide' : ''}`} data-fold={id || undefined} open={open} onToggle={onToggle}>
       <summary><b>{title}</b>{meta && <span className="small muted">{meta}</span>}</summary>
       {children}
     </details>
@@ -1261,7 +1264,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           const here = inPhase.some((s) => s.status === 'active' || s.key === next?.stage.key || expanded.has(s.key));
           const Wrap = here ? PhaseOpen : Fold;
           return (
-            <Wrap key={ph.key} id={`phase-${ph.key}`} store={store} title={`${pi + 1}. ${ph.title}`} meta={tallyHere}>
+            <Wrap key={ph.key} id={`phase-${ph.key}`} store={store} wide title={`${pi + 1}. ${ph.title}`} meta={tallyHere}>
             <div className="phase">
               <div className={`phase-head ${here ? '' : 'fold-h'}`}>
                 <span className="phase-no">{pi + 1}</span>

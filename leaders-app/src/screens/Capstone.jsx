@@ -13,9 +13,8 @@ import { DIMENSIONS, dimOf, levelOf } from '../labels.js';
 import { ModelView } from './Models.jsx';
 import Tracking from './Tracking.jsx';
 import Discovery from './Discovery.jsx';
-import AskExpert from './AskExpert.jsx';
 import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leaders-api/stuck.js';
-import { GuidancePanel } from './Guidance.jsx';
+import { GuidanceButton } from './Guidance.jsx';
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
 import { CARD_WAIT_LINE_AR, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
 import { revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -160,7 +159,10 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const [vizOpen, setVizOpen] = useState(false);
   const [msg, setMsg] = useState(null);
   const [skipDiscovery, setSkipDiscovery] = useState(false);
+  // درج «التوجيه والإرشاد» في الرأس: مدخل واحد، وبطاقة التعثر والفحوص تفتحه على سياقها (ask)
   const [ask, setAsk] = useState(null);
+  const [gdOpen, setGdOpen] = useState(false);
+  useEffect(() => { if (ask) setGdOpen(true); }, [ask]);
   const [dismissed, setDismissed] = useState(readDismissed);
   const [fresh, setFresh] = useState([]);
   // «اسأل المساعد» من الفصول: البوابة نفسها (guide.state)، ونص السؤال المملوء باسم الحقل وحده
@@ -321,6 +323,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           <span className={`chip ${STATUS_CHIP[c.status] || ''}`}>{c.status_title}</span>
           {/* بلا مراجع (reviewer.state من الخادم): الحالة كما هي، وسطر ثانوي يقول أين وصلت الوثيقة */}
           {c.status === 'submitted' && d.reviewer?.state === 'none' && <small className="muted" data-testid="cp-no-reviewer">{REVIEWER_NONE_LINE_AR}.</small>}
+          {c.status !== 'approved' && <GuidanceButton className="btn ghost sm cp-guidance" badge guidance={me.guidance} context="capstone" consultTitle="استشارة لمبادرتك" open={gdOpen} onOpenChange={(o) => { setGdOpen(o); if (!o) setAsk(null); }} focus={ask} />}
           <small>اكتمل {done} من {countAr(req.length, 'فصل واحد', 'فصلين', 'فصول', 'فصلًا')}</small>
         </div>
       </section>
@@ -376,11 +379,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           </section>
         );
       })()}
-      {ask && <AskExpert {...ask} onClose={() => setAsk(null)} />}
-
-      {c.status !== 'approved' && !ask && <GuidancePanel guidance={me.guidance} context="capstone" consultTitle="استشارة لمبادرتك" />}
-      {/* المدخل العام: المحادثة نفسها داخل اللوحة أعلاه حين تكون البوابة مفتوحة، وسطر السبب حين يستطيع المشارك فتحها */}
-      {c.status !== 'approved' && !ask && access.kind === 'line' && access.reason !== 'start' && <AssistantContext.Provider value={assistant}><GateLine /></AssistantContext.Provider>}
+      {/* المدخل العام: المحادثة نفسها داخل درج «التوجيه والإرشاد» في الرأس حين تكون البوابة مفتوحة، وسطر السبب حين يستطيع المشارك فتحها */}
+      {c.status !== 'approved' && access.kind === 'line' && access.reason !== 'start' && <AssistantContext.Provider value={assistant}><GateLine /></AssistantContext.Provider>}
       {/* انتهت مهلة رابط الراعي (حالة مشتقة من الخادم): سطر للمشارك، والمدير يعيد الدعوة أو يعتمد (تصور المرحلة 2، 2.3) */}
       {c.status === 'accepted' && (c.sponsor?.state === 'expired'
         ? <div className="alert info cp-alert">{SPONSOR_EXPIRED_PARTICIPANT_AR}.</div>

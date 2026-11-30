@@ -91,3 +91,21 @@ test('«اسأل مختصًا» بجانب الفحص الفاشل يفتح ال
   await page.locator('.cp-checks').getByRole('button', { name: 'اسأل خبيرًا' }).click();
   await expect(page.getByRole('region', { name: 'اسأل خبيرًا عن «الموارد والتكلفة»' })).toBeVisible();
 });
+
+test('«مبادرتي»: «التوجيه والإرشاد» زر في الرأس يفتح درجًا، لا لوحة مفتوحة في الصفحة، وبطاقة التعثر تفتح الدرج نفسه', async ({ page }) => {
+  await open(page, server());
+  await expect(page.locator('.page.capstone > section.gd')).toHaveCount(0);
+  const btn = page.locator('.cp-hero [data-guidance-button]');
+  await expect(btn).toBeVisible();
+  await btn.click();
+  const drawer = page.locator('dialog.gd-drawer');
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await page.getByRole('region', { name: 'تحتاج توجيهًا؟' }).getByRole('button', { name: 'اطلب استشارة خبير' }).click();
+  await expect(drawer.getByRole('region', { name: 'اسأل خبيرًا عن «الموارد والتكلفة»' })).toBeVisible();
+  await drawer.getByRole('button', { name: 'إغلاق ✕' }).click();
+  await expect(drawer).toBeHidden();
+  await btn.click();
+  await expect(drawer.getByRole('region', { name: 'اسأل خبيرًا عن «الموارد والتكلفة»' })).toHaveCount(0);
+});
