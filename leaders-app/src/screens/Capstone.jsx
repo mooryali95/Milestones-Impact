@@ -206,8 +206,11 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       </div>
     );
   }
+  // قابلية التحرير تُحسب قبل العودات المبكرة لتصل إلى اللوحة المرئية (زر «افتح الفصل» حين يُتاح التعديل وحده)
+  const vizStatus = d?.success ? d.capstone?.status : null;
+  const editable = vizStatus === 'draft' || vizStatus === 'returned';
   if (vizOpen && d?.success) {
-    return <div className="page"><Visuals initiative={d.initiative} sections={d.sections} onBack={() => setVizOpen(false)} onOpenChapter={(id) => { setVizOpen(false); setOpen(id); window.scrollTo({ top: 0 }); }} /></div>;
+    return <div className="page"><Visuals initiative={d.initiative} sections={d.sections} editable={editable} status={vizStatus} onBack={() => setVizOpen(false)} onOpenChapter={(id) => { setVizOpen(false); setOpen(id); window.scrollTo({ top: 0 }); }} /></div>;
   }
   if (shareOpen && d?.success) {
     return <div className="page"><SharePanel initiative={d.initiative} sections={d.sections} onBack={() => setShareOpen(false)} onChanged={setShares} /></div>;
@@ -217,7 +220,6 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   if (!d.success) return <div className="page narrow"><div className={`alert ${d.code === 'locked' ? 'info' : 'err'}`} role="status" data-locked={d.code === 'locked' || undefined}>{d.message}</div></div>;
 
   const c = d.capstone;
-  const editable = c.status === 'draft' || c.status === 'returned';
   const hasSponsor = !!d.sponsor_email || !!c.sponsor_status || !!c.sponsor?.status;
   const flow = flowFor(hasSponsor);
   // بلا راعٍ: «مقبولة» تُعرض في طور المراجعة نفسه

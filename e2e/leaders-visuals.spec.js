@@ -25,17 +25,17 @@ const me = {
   journey: [['profile', 'الملف الشخصي', 'admission', 'done'], ['assessment', 'تحديد المستوى', 'admission', 'done'], ['training', 'التدريب', 'qualification', 'active']]
     .map(([key, title_ar, phase, status]) => ({ key, title_ar, phase, status, items: [], done: 0, total: 0 })), progress: 80, passkeys: 1, prompt_passkey: false,
 };
-function server(level = 'intermediate') {
+function server(level = 'intermediate', { status = 'draft', doc = DOC } = {}) {
   const calls = [];
   const reply = (b) => {
     calls.push(b);
     switch (b.action) {
       case 'me': return me;
       case 'capstone.get': return { success: true, initiative: 'موعد أول أقرب', scope: 'project', scope_title: 'مشروع', level, track: null,
-        capstone: { status: 'draft', status_title: 'قيد البناء', summary: '' },
+        capstone: { status, status_title: 'قيد البناء', summary: '' },
         sections: [{ id: 'm-s', key: 'schedule', title: 'الجدول الزمني والمسار الحرج', icon: '◆', dimension: 'milestone', complete: true, missing: 0 }, { id: 'm-m', key: 'milestone-register', title: 'سجل المعالم', icon: '◆', dimension: 'milestone', complete: true, missing: 0 }],
         checks: [], readiness: 60, ready_min: 80, card: { state: 'approved', sla: 'x' }, can_submit: false, blocker: 'x', rubric: [], examples: { doc: false } };
-      case 'capstone.doc': return { success: true, doc: DOC };
+      case 'capstone.doc': return { success: true, doc };
       case 'models.get': return { success: true, model: { id: 'm-s', key: 'schedule', dimension: 'milestone', title_ar: 'الجدول الزمني والمسار الحرج', points: 20, min_level: 'beginner', level,
         fields: [{ key: 'activities', type: 'table', label: 'الأنشطة', required: true, columns: COLS }] }, submission: { status: 'draft', answers: { activities: ACTS } }, initiative: 'موعد أول أقرب', imports: {}, capstone: { status: 'draft', locked: false } };
       case 'certificate': return { success: true, certificate: null };
@@ -68,7 +68,7 @@ test('لوحة المبادرة: جانت بعلاقاته ومساره الحر
   await page.getByRole('tab', { name: 'خارطة المعالم' }).click();
   await expect(page.locator('.viz-scroll svg')).toHaveAttribute('aria-label', 'خارطة المعالم: 1 معلمًا');
   await page.getByRole('tab', { name: 'الشبكة والمسار الحرج' }).click();
-  await expect(page.getByText('المسار الحرج: A1 ← A2 ← A4.')).toBeVisible();
+  await expect(page.getByText('المسار الحرج: تحليل البيانات ← تصميم الحل ← الإطلاق.')).toBeVisible();
   // العقدة تحت نصها: النقر على مجموعتها كما يفعل المستخدم على أي جزء منها
   await page.locator('.viz-scroll svg [data-code="A2"] rect').click({ force: true });
   await expect(page.getByRole('heading', { name: 'الجدول الزمني والمسار الحرج' })).toBeVisible();
@@ -96,4 +96,31 @@ test('التأسيسي يرى «بعد انتهاء» وحدها: لا اختي�
   await page.locator('.mtable tbody tr').nth(1).getByRole('button', { name: '+ علاقة' }).click();
   await expect(page.getByLabel('العلاقة')).toHaveCount(0);
   await expect(page.getByText('يبدأ بعد أن ينتهي النشاط السابق')).toBeVisible();
+});
+
+// جدول بلا رمز ولا علاقات: رموز ن قصيرة، وسطر الأطول بدل المسار الحرج، وزر الفصل بحسب قابلية التعديل
+const UNLINKED = { ...DOC, sections: [{ ...DOC.sections[0], fields: [{ ...DOC.sections[0].fields[0], columns: ['النشاط', 'البداية', 'النهاية', 'يعتمد على'], value: ACTS.map((r) => [r[1], r[2], r[3], '']) }] }, DOC.sections[1]] };
+for (const [status, button, later] of [['draft', 1, 0], ['submitted', 0, 1], ['accepted', 0, 1]]) {
+  test(`لوحة بلا علاقات والوثيقة ${status}: الإكمال بحسب الحالة`, async ({ page }) => {
+    await open(page, server('intermediate', { status, doc: UNLINKED }));
+    await page.getByRole('button', { name: 'افتح اللوحة' }).click();
+    await expect(page.locator('.viz-scroll svg').first()).toBeVisible();
+    await expect(page.locator('.viz-scroll svg').first()).not.toContainText('تحليلالبيانات');
+    await expect(page.locator('.viz-stats')).not.toContainText('نشاطًا حرجًا');
+    await expect(page.getByRole('button', { name: 'افتح «الجدول الزمني والمسار الحرج»' })).toHaveCount(button);
+    await expect(page.getByText('يمكنك ذلك بعد ملاحظات المستشار.')).toHaveCount(later);
+    await page.getByRole('tab', { name: 'الشبكة والمسار الحرج' }).click();
+    await expect(page.getByText('لم تُربط الأنشطة بعلاقات بعد، فالمدة هي أطول نشاط: 29 يومًا.')).toBeVisible();
+  });
+}
+
+test('الشاشة الضيقة: عمود أسماء ثابت لا يتقاطع مع الأشرطة', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await open(page, server());
+  await page.getByRole('button', { name: 'افتح اللوحة' }).click();
+  await expect(page.locator('.viz-names li')).toHaveCount(5);
+  await expect(page.locator('.viz-names')).toContainText('تحليل البيانات');
+  const names = await page.locator('.viz-names').boundingBox();
+  const bars = await page.locator('.viz-narrow .viz-scroll').boundingBox();
+  expect(names.x).toBeGreaterThanOrEqual(bars.x + bars.width - 1);
 });

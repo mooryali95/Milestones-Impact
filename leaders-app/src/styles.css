@@ -2236,3 +2236,11 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .as-ask.as-ask-icon { justify-content: center; font-weight: 700; }
 /* بطاقة البداية بعد تقاعدها: رابط مطوي بالمحتوى نفسه (FirstOpen) */
 .first-open-fold summary { cursor: pointer; color: var(--muted); }
+/* اللوحة المرئية: معلومة لا تنبيه حين تكون الوثيقة عند المستشار، وجانت الشاشة الضيقة بعمود أسماء ثابت */
+.viz-missing.info { border-style: solid; border-color: var(--line); background: transparent; }
+.viz-narrow { display: flex; align-items: flex-start; }
+.viz-narrow .viz-scroll { flex: 1; min-width: 0; }
+.viz-names { flex: 0 0 118px; margin: 0; padding: 0; list-style: none; border-inline-end: 1px solid var(--line); background: var(--surface); position: sticky; inset-inline-start: 0; z-index: 1; }
+.viz-names li { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-indent: .4em; }
+.viz-names li b { color: var(--gold); font-weight: 500; flex: none; }
+.viz-names li.crit b { color: var(--brand-gold-deep); }

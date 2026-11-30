@@ -51,9 +51,10 @@ export function scheduleModel(doc) {
 // ── مخطط جانت المتكامل ──
 /**
  * @param {ReturnType<typeof scheduleModel>} m
- * @param {{ today?: number | null, width?: number, compact?: boolean }} [opts]
+ * @param {{ today?: number | null, width?: number, compact?: boolean, labels?: boolean }} [opts] labels: false يرسم المسارات وحدها
+ *   (الشاشة الضيقة تعرض الأسماء في عمود HTML ثابت بجانبه، وتقرأ rows من الناتج)
  */
-export function ganttSvg(m, { today = Date.now(), width = 1000, compact = false } = {}) {
+export function ganttSvg(m, { today = Date.now(), width = 1000, compact = false, labels = true } = {}) {
   const acts = m.acts.filter((a) => a.days != null);
   const missing = [];
   if (!m.acts.length) missing.push('أضف أنشطة إلى الجدول الزمني');
@@ -65,13 +66,17 @@ export function ganttSvg(m, { today = Date.now(), width = 1000, compact = false 
   const min = Math.min(...acts.map((a) => a.start), ...ms.map((x) => x.at));
   const max = Math.max(...acts.map((a) => a.end + DAY), ...ms.map((x) => x.at + DAY));
   const span = Math.max(DAY, max - min);
-  const W = width, label = compact ? 230 : 300, pad = 14, chart = W - label - pad * 2, rowH = compact ? 26 : 32, top = 40;
+  const W = width, label = labels ? (compact ? 230 : 300) : 0, pad = 14, chart = W - label - pad * 2, rowH = compact ? 26 : 32, top = 40;
   const rows = [...acts.map((a) => ({ kind: 'act', a })), ...ms.map((x) => ({ kind: 'ms', x }))];
   const H = top + rows.length * rowH + 18;
   const X = (t) => W - label - pad - ((t - min) / span) * chart;
   const Y = (i) => top + i * rowH;
   const at = Object.fromEntries(acts.map((a, i) => [a.code, i]));
-  let g = '';
+  // ميزانية حرفية واحدة للصف كله (الرمز والاسم) من عرض العمود، والعمود مقصوص فلا يدخل نص منطقة الأشرطة أبدًا
+  const fs = compact ? 12 : 13, budget = Math.floor((label - pad - 10) / (fs * 0.56));
+  const fit = (prefix, name) => cut(name, Math.max(4, budget - [...prefix].length - 2));
+  const lx0 = W - label;
+  let g = '', lab = '';
   // محور الشهور
   const d0 = new Date(min);
   const ticks = [];
@@ -120,7 +125,7 @@ export function ganttSvg(m, { today = Date.now(), width = 1000, compact = false 
       const slack = n ? Math.max(0, n.lf - n.plannedEnd) : 0;
       const tip = [`${a.code} · ${a.name}`, `${whenAr(a.start)} إلى ${whenAr(a.end)} (${days(a.days)})`,
         ...a.deps.map(depAr), n ? (crit ? 'على المسار الحرج: أي تأخير فيه يؤخر المبادرة' : slack ? `يحتمل التأخير ${days(slack)} قبل أن يؤخر المبادرة` : 'لا فائض له بتواريخه المكتوبة') : ''].filter(Boolean).join('\n');
-      g += `<text x="${W - pad}" y="${y + rowH / 2 + 4.5}" font-size="${compact ? 12 : 13}" fill="${VC.ink}" text-anchor="start" direction="rtl"><tspan font-weight="500" fill="${crit ? VC.crit : VC.gold}">${esc(a.code)}</tspan>  ${esc(cut(a.name, compact ? 26 : 34))}</text>`;
+      if (labels) lab += `<g data-row-label="${esc(a.code)}"><title>${esc(`${a.code} · ${a.name}`)}</title><text x="${W - pad}" y="${y + rowH / 2 + 4.5}" font-size="${fs}" fill="${VC.ink}" text-anchor="start" direction="rtl"><tspan font-weight="500" fill="${crit ? VC.crit : VC.gold}">${esc(a.code)}</tspan>  ${esc(fit(a.code, a.name))}</text></g>`;
       g += `<g data-chapter="schedule" data-code="${esc(a.code)}" style="cursor:pointer"><title>${esc(tip)}</title>`
         + `<rect x="${x1.toFixed(1)}" y="${y + rowH * 0.22}" width="${Math.max(3, x2 - x1).toFixed(1)}" height="${rowH * 0.56}" rx="3" fill="${crit ? VC.crit : VC.ink}" opacity="${crit ? 1 : 0.72}"/>`
         + (n && !crit && slack > 0 ? `<line x1="${x1.toFixed(1)}" y1="${y + rowH / 2}" x2="${(x1 - (slack * DAY / span) * chart).toFixed(1)}" y2="${y + rowH / 2}" stroke="${VC.muted}" stroke-width="1.2" stroke-dasharray="2 3"/>` : '')
@@ -129,13 +134,19 @@ export function ganttSvg(m, { today = Date.now(), width = 1000, compact = false 
     } else {
       const x = X(r.x.at);
       const tip = [r.x.title, whenAr(r.x.at), r.x.decision && `القرار: ${r.x.decision}`, r.x.owner && `صاحب القرار: ${r.x.owner}`].filter(Boolean).join('\n');
-      g += `<text x="${W - pad}" y="${y + rowH / 2 + 4.5}" font-size="${compact ? 12 : 13}" fill="${VC.slate}" text-anchor="start" direction="rtl"><tspan fill="${VC.ink}">◆</tspan>  ${esc(cut(r.x.title, compact ? 26 : 34))}</text>`
-        + `<g data-chapter="milestone-register" style="cursor:pointer"><title>${esc(tip)}</title><rect x="${(x - 7).toFixed(1)}" y="${(y + rowH / 2 - 7).toFixed(1)}" width="14" height="14" transform="rotate(45 ${x.toFixed(1)} ${(y + rowH / 2).toFixed(1)})" fill="${VC.ink}" stroke="${VC.gold}" stroke-width="2"/></g>`;
+      if (labels) lab += `<g data-row-label="ms"><title>${esc(r.x.title)}</title><text x="${W - pad}" y="${y + rowH / 2 + 4.5}" font-size="${fs}" fill="${VC.slate}" text-anchor="start" direction="rtl"><tspan fill="${VC.ink}">◆</tspan>  ${esc(fit('◆', r.x.title))}</text></g>`;
+      g += `<g data-chapter="milestone-register" style="cursor:pointer"><title>${esc(tip)}</title><rect x="${(x - 7).toFixed(1)}" y="${(y + rowH / 2 - 7).toFixed(1)}" width="14" height="14" transform="rotate(45 ${x.toFixed(1)} ${(y + rowH / 2).toFixed(1)})" fill="${VC.ink}" stroke="${VC.gold}" stroke-width="2"/></g>`;
     }
   });
-  const defs = `<defs>${['n', 'c'].map((k) => `<marker id="ar-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" fill="${k === 'c' ? VC.crit : VC.muted}"/></marker>`).join('')}</defs>`;
-  const svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="مخطط جانت: ${acts.length} نشاطًا و${ms.length} معلمًا" ${FONT} class="mi-viz">${defs}${g}${arrows}</svg>`;
-  return { svg, missing, stats: ganttStats(m) };
+  // عمود التسمية في طبقته المقصوصة، وخط فاصل بينه وبين مسار الأشرطة
+  const clipId = `gl-${W}-${H}`;
+  const clip = labels ? `<clipPath id="${clipId}"><rect x="${lx0}" y="0" width="${label}" height="${H}"/></clipPath>` : '';
+  const labelLayer = labels ? `<g clip-path="url(#${clipId})" data-label-col="1">${lab}</g><line x1="${lx0}" y1="${top - 8}" x2="${lx0}" y2="${H - 14}" stroke="${VC.line}" stroke-width="1"/>` : '';
+  const defs = `<defs>${clip}${['n', 'c'].map((k) => `<marker id="ar-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" fill="${k === 'c' ? VC.crit : VC.muted}"/></marker>`).join('')}</defs>`;
+  const svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="مخطط جانت: ${acts.length} نشاطًا و${ms.length} معلمًا" ${FONT} class="mi-viz">${defs}${g}${arrows}${labelLayer}</svg>`;
+  // صفوف التسمية لعمود HTML ثابت على الشاشة الضيقة: بالترتيب والارتفاع نفسيهما
+  const rowsOut = rows.map((r) => (r.kind === 'act' ? { code: r.a.code, name: r.a.name, crit: !!an.nodes[r.a.code]?.critical } : { code: '◆', name: r.x.title, ms: true }));
+  return { svg, missing, stats: ganttStats(m), rows: rowsOut, rowH, top, height: H, width: W };
 }
 
 // علامة المخاطر على الشريط: مثلث بلون أعلى درجة، وتلميحه يسرد المخاطر
@@ -151,7 +162,9 @@ function riskMark(list, x, y, rowH) {
 /** أرقام المخطط للبطاقة والوثيقة: مدة المسار الحرج، والأنشطة الحرجة، والمخالفات */
 export function ganttStats(m) {
   const an = m.analysis;
-  return { activities: m.acts.length, critical: an.critical.length, path: an.critical, finish: an.finish, cycle: an.cycle, broken: m.broken.length, orphan: m.orphan.length };
+  // linked: في الجدول علاقة واحدة على الأقل، وبلاها لا تحليل مسار حرج يُعلن (المدة أطول نشاط وحده)
+  const names = Object.fromEntries(m.acts.map((a) => [a.code, a.name || a.code]));
+  return { activities: m.acts.length, linked: m.acts.some((a) => a.deps.length), critical: an.critical.length, path: an.critical, pathNames: an.critical.map((k) => names[k] || k), finish: an.finish, cycle: an.cycle, broken: m.broken.length, orphan: m.orphan.length };
 }
 
 export function ganttLegend() {
@@ -296,6 +309,17 @@ export function wbsChartSvg(doc, { width = 1000 } = {}) {
   return { svg: `<svg viewBox="0 0 ${W} ${H + 10}" width="100%" role="img" aria-label="شجرة تجزئة العمل: ${pk.length} حزمة" ${FONT} class="mi-viz">${g}</svg>`, missing };
 }
 
+// لف نص على سطرين بحد أحرف للسطر: يُكسر عند مسافة، والسطر الثاني وحده يُقتطع
+function wrap2(text, n) {
+  const t = String(text ?? '').trim();
+  if ([...t].length <= n) return [t, ''];
+  const words = t.split(/\s+/);
+  let a = '';
+  while (words.length && [...`${a} ${words[0]}`.trim()].length <= n) a = `${a} ${words.shift()}`.trim();
+  if (!a) return [cut(t, n), ''];
+  return [a, cut(words.join(' '), n)];
+}
+
 /** خارطة المعالم: خط زمني تتناوب المعالم فوقه وتحته، بنوعها وقرارها */
 export function roadmapSvg(m, { width = 1000 } = {}) {
   const ms = [...(m.milestones || [])].sort((a, b) => a.at - b.at);
@@ -307,6 +331,10 @@ export function roadmapSvg(m, { width = 1000 } = {}) {
   let g = `<line x1="${pad - 30}" y1="${mid}" x2="${W - pad + 30}" y2="${mid}" stroke="${VC.ink}" stroke-width="2"/>`;
   ms.forEach((x, i) => {
     const px = X(x.at), up = i % 2 === 0, ty = up ? mid - 110 : mid + 40;
+    // العنوان يُلف على سطرين بعرض المسافة إلى أقرب معلم من الجهة نفسها، ويُقتطع بعد السطر الثاني وحده
+    const room = Math.min(...[ms[i - 2], ms[i + 2]].filter(Boolean).map((o) => Math.abs(X(o.at) - px)), W - pad);
+    const [l1, l2] = wrap2(x.title, Math.max(12, Math.min(30, Math.floor(room / 7.5))));
+    const dy = l2 ? 14 : 0;
     const tip = [x.title, whenAr(x.at), x.type && `النوع: ${x.type}`, x.decision && `القرار: ${x.decision}`, x.owner && `صاحب القرار: ${x.owner}`,
       x.status_title && `الحالة: ${x.status_title}${x.actual ? `، تحقق في ${x.actual}` : ''}`].filter(Boolean).join('\n');
     const ring = x.status === 'done' ? BRAND.graphite : x.status === 'late' || x.status === 'at_risk' ? VC.crit : null;
@@ -314,9 +342,9 @@ export function roadmapSvg(m, { width = 1000 } = {}) {
       + (ring ? `<circle cx="${px}" cy="${mid}" r="15" fill="none" stroke="${ring}" stroke-width="2"/>${x.status === 'done' ? `<text x="${px + 18}" y="${mid - 12}" font-size="12" fill="${ring}">✓</text>` : ''}` : '')
       + `<line x1="${px}" y1="${mid}" x2="${px}" y2="${up ? mid - 44 : mid + 40}" stroke="${VC.line}" stroke-width="1.2"/>`
       + `<rect x="${px - 8}" y="${mid - 8}" width="16" height="16" transform="rotate(45 ${px} ${mid})" fill="${TYPE(x.type)}" stroke="${VC.paper}" stroke-width="2"/>`
-      + `<text x="${px}" y="${up ? mid - 92 : ty + 12}" font-size="12" fill="${VC.ink}" text-anchor="middle" font-weight="500">${esc(cut(x.title, 22))}</text>`
-      + `<text x="${px}" y="${up ? mid - 74 : ty + 30}" font-size="10.5" fill="${VC.muted}" text-anchor="middle">${esc(whenAr(x.at))}</text>`
-      + (x.decision ? `<text x="${px}" y="${up ? mid - 58 : ty + 46}" font-size="10" fill="${VC.slate}" text-anchor="middle">${esc(cut(`القرار: ${x.decision}`, 26))}</text>` : '')
+      + `<text x="${px}" y="${up ? mid - 92 - dy : ty + 12}" font-size="12" fill="${VC.ink}" text-anchor="middle" font-weight="500" data-ms-title="1"><tspan x="${px}">${esc(l1)}</tspan>${l2 ? `<tspan x="${px}" dy="14">${esc(l2)}</tspan>` : ''}</text>`
+      + `<text x="${px}" y="${up ? mid - 74 : ty + 30 + dy}" font-size="10.5" fill="${VC.muted}" text-anchor="middle">${esc(whenAr(x.at))}</text>`
+      + (x.decision ? `<text x="${px}" y="${up ? mid - 58 : ty + 46 + dy}" font-size="10" fill="${VC.slate}" text-anchor="middle">${esc(cut(`القرار: ${x.decision}`, 26))}</text>` : '')
       + '</g>';
   });
   return { svg: `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="خارطة المعالم: ${ms.length} معلمًا" ${FONT} class="mi-viz">${g}</svg>`, missing: [] };

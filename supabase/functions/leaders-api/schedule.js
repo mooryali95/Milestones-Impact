@@ -47,21 +47,47 @@ export function depAr(d) {
   return { FS: `يبدأ بعد انتهاء ${d.code}${lag}`, SS: `يبدأ مع بدء ${d.code}${lag}`, FF: `ينتهي مع انتهاء ${d.code}${lag}`, SF: `ينتهي بعد بدء ${d.code}${lag}` }[d.type] || d.code;
 }
 
+// مفتاح مطابقة العنوان: بلا تشكيل ولا مسافات وبحروف موحدة
+const titleKey = (t) => latin(t).replace(/[ًٌٍَُِّْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, '').toUpperCase();
 const colIn = (columns, ...words) => (columns || []).findIndex((c) => words.some((w) => String(c).includes(w)));
 
 /**
  * الأنشطة من جدول الفصل: [{ code, name, start, end, days, deps, row }]. start وend بالميلي ثانية (UTC)، وما لا تاريخ له null
  * @param {string[]} columns @param {any[][]} rows
  */
-/** anchor: مرساة الأسابيع (تاريخ البدء)، وبلاها تُقاس الأسابيع من مرساة افتراضية تكفي للترتيب والمدد */
+/** anchor: مرساة الأسابيع (تاريخ البدء)، وبلاها تُقاس الأسابيع من مرساة افتراضية تكفي للترتيب والمدد
+ * بلا عمود «الرمز» أو بخلية فارغة يُولَّد رمز قصير ن1..نN مع derived: true، ولا يُشتق الرمز من العنوان أبدًا.
+ * «يعتمد على» يقبل الرمز (المكتوب أو المولَّد)، ورقم الصف، والعنوان كاملًا بعد التطبيع */
 export function activitiesOf(columns, rows, { anchor = null } = {}) {
-  const c = Math.max(0, colIn(columns, 'الرمز')), n = colIn(columns, 'النشاط', 'الحزمة'), s = colIn(columns, 'البداية'), e = colIn(columns, 'النهاية'), d = colIn(columns, 'يعتمد');
-  return (rows || []).filter((r) => Array.isArray(r) && r.some((x) => String(x ?? '').trim())).map((r, i) => {
+  const c = colIn(columns, 'الرمز'), n = colIn(columns, 'النشاط', 'الحزمة'), s = colIn(columns, 'البداية'), e = colIn(columns, 'النهاية'), d = colIn(columns, 'يعتمد');
+  const filled = (rows || []).filter((r) => Array.isArray(r) && r.some((x) => String(x ?? '').trim()));
+  const acts = filled.map((r, i) => {
     const start = s >= 0 ? parseWhen(r[s], { anchor, virtual: true }) : null, end = e >= 0 ? parseWhen(r[e], { anchor, edge: 'end', virtual: true }) : null;
     // weekly: النشاط مكتوب بالأسابيع طرفيه، فالأسبوع وحدته لا اليوم (تخفيف المبادرة للتأسيسي، المرحلة 1)
     const weekly = s >= 0 && e >= 0 && weekOf(r[s]) != null && weekOf(r[e]) != null;
-    return { code: code(r[c]) || `#${i + 1}`, name: String(r[n >= 0 ? n : 1] ?? '').trim(), start, end, days: start != null && end != null && end >= start ? Math.round((end - start) / DAY) + 1 : null, deps: d >= 0 ? parseDeps(r[d]) : [], row: i, weekly };
+    const own = c >= 0 ? code(r[c]) : '';
+    return { code: own || `ن${i + 1}`, derived: !own, name: String(r[n >= 0 ? n : 1] ?? '').trim(), start, end, days: start != null && end != null && end >= start ? Math.round((end - start) / DAY) + 1 : null, deps: [], row: i, weekly };
   });
+  if (d < 0) return acts;
+  const codes = new Set(acts.map((a) => a.code));
+  const byTitle = new Map(acts.filter((a) => a.name).map((a) => [titleKey(a.name), a.code]));
+  // ما ليس رمزًا معروفًا: رقم الصف (لنشاط بلا رمز مكتوب، فلا يلتبس برمز حزمة) ثم العنوان الملصق (كما يكتبه من نسخ العنوان بلا مسافات)
+  const resolve = (k) => {
+    if (codes.has(k)) return k;
+    if (/^\d+$/.test(k) && acts[+k - 1]?.derived) return acts[+k - 1].code;
+    return byTitle.get(titleKey(k)) || k;
+  };
+  filled.forEach((r, i) => {
+    const deps = [];
+    // كل جزء بين الفواصل: إن طابق عنوان نشاط كاملًا فهو هو، وإلا قُرئ بالصيغة المختصرة
+    for (const part of latin(r[d]).split(/[،,;؛]+/).map((t) => t.trim()).filter(Boolean)) {
+      const hit = !codes.has(code(part)) && byTitle.get(titleKey(part));
+      if (hit) deps.push({ code: hit, type: 'FS', lag: 0 });
+      else deps.push(...parseDeps(part).map((x) => ({ ...x, code: resolve(x.code) })));
+    }
+    acts[i].deps = deps;
+  });
+  return acts;
 }
 
 // القيد الذي تفرضه علاقة على بداية النشاط اللاحق، بالأيام من مرجع واحد. f نهاية حصرية (اليوم التالي لآخر يوم)
