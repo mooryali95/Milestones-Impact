@@ -15,7 +15,7 @@ import { adminSave as expertCreate } from './experts.ts';
 import { firstName } from './hall.js';
 import { assignmentScopeAr, capacityOf, effectiveAdvisorId, lastAdvisorWarning, cohortPeriodAr, coordTeamView, expertAssignments, journeyApproved, pickCohort, servedBy, tallyOnce, TEAM_MAX, TEAM_SCOPES, teamCoverage, teamRows } from './logic.js';
 import { groupCols } from './coaching-groups.ts';
-import { EXPERT_ROLE_AR, expertRoleAr as roleAr } from './labels.js';
+import { EXPERT_ROLE_AR, expertRoleAr as roleAr, SUPERVISOR_ALSO_JUDGE_AR } from './labels.js';
 import { isCounted } from './counting.ts';
 import { fallbackAdvisorId } from './fallback-advisor.ts';
 
@@ -109,8 +109,8 @@ export async function orgTeam(b: Body) {
   const org = (await db.from('organizations').select('*').eq('id', b.organization_id).maybeSingle()).data as any;
   const experts = must(await db.from('experts').select(EXPERT_COLS), msg) as any[];
   const fb = await fallbackAdvisorId().catch(() => null);
-  // من يصلح محكّمًا للجهة: خبراء الرحلة المعتمدون بلا المشرف الافتراضي، ولو لم تكن للجهة دفعة بعد (يُحفظ افتراضيًا لدفعاتها)
-  const pickable = (experts || []).filter(journeyApproved).filter((e: any) => e.id !== fb).map((e: any) => ({ id: e.id, full_name: e.full_name, roles: e.roles || [] }));
+  // من يصلح محكّمًا للجهة: خبراء الرحلة المعتمدون، والمشرف العام منهم (م4)، ولو لم تكن للجهة دفعة بعد (يُحفظ افتراضيًا لدفعاتها)
+  const pickable = (experts || []).filter(journeyApproved).map((e: any) => ({ id: e.id, full_name: e.full_name, roles: e.roles || [] }));
   if (!cohorts?.length) return { success: true, cohorts: [], default_advisor_id: org?.default_advisor_expert_id || null, experts: pickable };
   const byId = new Map((experts || []).map((e: any) => [e.id, e]));
   const approved = (experts || []).filter(journeyApproved).map((e: any) => e.id);
@@ -141,10 +141,11 @@ function fallbackView(fb: string | null, byId: Map<string, any>, approved: strin
   return { id: fb, full_name: e?.full_name || null, approved: approved.includes(fb) };
 }
 
-// منع التكرار (الميزة 2): المشرف الافتراضي يغطي من بلا محكّم بالمستوى الثالث، فلا يُعيَّن محكّمًا صريحًا لدفعة أو مجموعة
-async function rejectFallback(expertId: string) {
-  const fb = await fallbackAdvisorId();
-  if (fb && fb === expertId) throw new Fail('هذا الخبير هو المشرف الافتراضي، ويغطي من بلا محكّم تلقائيًا. عيّن محكّمًا غيره، أو غيّر المشرف الافتراضي من الإعدادات', 400, 'fallback_explicit');
+// المشرف العام محكّمًا صريحًا مسموح (قرار المالك 2026-11-30، م4): سطر إعلامي عند الحفظ بدل الرفض. سبب الإحالة يُشتق
+// من مستوى advisorSource (referralReason) فلا يُعد من يحكّمهم صراحة محالين إليه. تعذّر القراءة لا يوقف الحفظ: السطر إعلامي وحده
+async function fallbackInfo(expertId: string): Promise<string> {
+  const fb = await fallbackAdvisorId().catch(() => null);
+  return fb && fb === expertId ? SUPERVISOR_ALSO_JUDGE_AR : '';
 }
 
 // ── الإدارة: «أضف إلى الفريق»: خبير معتمد بالبحث، أو شخص جديد يُدعى ويُضاف في خطوة واحدة ──
@@ -164,6 +165,7 @@ export async function teamAdd(a: Admin, b: Body) {
   const current = (must(await db.from('cohort_experts').select('expert_id').eq('cohort_id', c.id)) as any[]) || [];
   const invite = b.invite && typeof b.invite === 'object' ? b.invite : null;
   let e: any;
+  let info = '';
   if (invite) {
     // المدعو لم يُعتمد بعد، فلا يحمل صلاحية: يدخل الفريق، ويُعيَّن مستشارًا أو خبير مجموعة بعد اعتماد ملفه
     if (scope !== 'cohort') throw new Fail('المدعو الجديد يُضاف إلى الفريق أولًا، ويُعيَّن مستشارًا أو خبير مجموعة بعد اعتماد ملفه');
@@ -180,7 +182,7 @@ export async function teamAdd(a: Admin, b: Body) {
     if (!journeyApproved(e)) throw new Fail((e.roles || []).length ? `${e.full_name} لم يُعتمد بعد. اعتمد ملفه من «الخبراء» ثم أضفه` : `${e.full_name} عضو لجنة لا يخدم في الرحلة. أضف له دورًا من «الخبراء» أولًا`);
     if (!(e.roles || []).includes(role)) throw new Fail(`ليس في ملف ${e.full_name} دور «${roleAr(role)}». اختر من أدواره، أو أضف الدور إلى ملفه من «الخبراء»`);
     if (!current.some((x) => x.expert_id === e.id) && current.length >= TEAM_MAX) throw new Fail(`فريق الدفعة ${TEAM_MAX} خبيرًا على الأكثر`);
-    if (scope === 'advisor' || scope === 'group') await rejectFallback(e.id);
+    if (scope === 'advisor' || scope === 'group') info = await fallbackInfo(e.id);
   }
   must(await db.from('cohort_experts').upsert({ cohort_id: c.id, expert_id: e.id, added_by: a.email }, { onConflict: 'cohort_id,expert_id', ignoreDuplicates: true }), 'تعذّر الإضافة إلى الفريق');
   const now = new Date().toISOString();
@@ -198,7 +200,7 @@ export async function teamAdd(a: Admin, b: Body) {
       .then(() => true, (err) => { console.error('team.add mail', err); return false; });
   }
   const load = invite ? null : (await loads())(e);
-  return { success: true, expert_id: e.id, invited: !!invite, notified, load, over: !!load?.full };
+  return { success: true, expert_id: e.id, invited: !!invite, notified, load, over: !!load?.full, ...(info ? { info } : {}) };
 }
 
 async function orgName(id: string | null) {
@@ -269,7 +271,7 @@ export async function orgAssign(a: Admin, b: Body) {
   const e = must(await db.from('experts').select(EXPERT_COLS + ', email').eq('id', b.expert_id).maybeSingle()) as any;
   if (!e) throw new Fail('الخبير غير موجود', 404);
   if (!journeyApproved(e)) throw new Fail(`${e.full_name} لم يُعتمد في الرحلة بعد. اعتمد ملفه من «الخبراء» أولًا`);
-  await rejectFallback(e.id);
+  const info = await fallbackInfo(e.id);
   const cohorts = (must(await db.from('cohorts').select('*').eq('organization_id', org.id).neq('status', 'closed'), msg) as any[]) || [];
   const curIds = [...new Set(cohorts.map((c) => c.advisor_expert_id).filter(Boolean))] as string[];
   const names = curIds.length ? new Map(((must(await db.from('experts').select('id, full_name').in('id', curIds)) as any[]) || []).map((x) => [x.id, x.full_name])) : new Map();
@@ -278,7 +280,7 @@ export async function orgAssign(a: Admin, b: Body) {
   const replaces = plan.filter((x) => x.change === 'replace').length;
   const defaultChange = (org.default_advisor_expert_id || null) !== e.id;
   if (b.preview === true || (replaces && b.confirm !== true)) {
-    return { success: true, preview: true, needs_confirm: replaces > 0, plan, default_change: defaultChange, expert: { id: e.id, full_name: e.full_name } };
+    return { success: true, preview: true, needs_confirm: replaces > 0, plan, default_change: defaultChange, expert: { id: e.id, full_name: e.full_name }, ...(info ? { info } : {}) };
   }
   const now = new Date().toISOString();
   const changed: string[] = [];
@@ -303,7 +305,7 @@ export async function orgAssign(a: Admin, b: Body) {
     notified = await sendMail(e.email, `كُلّفت محكّمًا لدفعات ${org.name}`, teamAssignedMail(firstName(e.full_name), m), [], { category: 'expert_work', ref: `org:${org.id}`, recipient: { kind: 'expert', id: e.id } })
       .then(() => true, (err) => { console.error('org assign mail', err); return false; });
   }
-  return { success: true, preview: false, changed: changed.length, unchanged: plan.length - changed.length, saved_default, notified };
+  return { success: true, preview: false, changed: changed.length, unchanged: plan.length - changed.length, saved_default, notified, ...(info ? { info } : {}) };
 }
 
 // ── منسق الجهة: «فريق البرنامج» لدفعات جهته غير المغلقة (قرار المالك 2026-11-11) ──

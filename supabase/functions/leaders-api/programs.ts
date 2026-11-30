@@ -27,6 +27,7 @@ import { eachWorkshop } from './optional.js';
 import { sessionCols } from './workshop-optional.ts';
 import { cleanCardGate, cleanConfig } from './logic.js';
 import { missingTable } from './missing-column.ts';
+import { SUPERVISOR_ALSO_JUDGE_AR } from './labels.js';
 
 type Body = Record<string, any>;
 
@@ -660,6 +661,7 @@ export async function cohortSave(a: Admin, b: Body) {
   const prev = isUuid(b.id) ? must(await db.from('cohorts').select('*').eq('id', b.id).maybeSingle()) : null;
   if (isUuid(b.id) && !prev) throw new Fail('الدفعة غير موجودة', 404);
   const row: Body = {};
+  let fbInfo = '';
   if ('name' in b) row.name = String(b.name || '').trim().slice(0, 160);
   if (!prev && !row.name) throw new Fail('اسم الدفعة مطلوب');
   if ('organization_id' in b) {
@@ -678,9 +680,9 @@ export async function cohortSave(a: Admin, b: Body) {
       const { data: e } = await db.from('experts').select('status, roles').eq('id', b.advisor_expert_id).maybeSingle();
       if (!journeyApproved(e)) throw new Fail('اختر خبيرًا معتمدًا في خدمة الرحلة مستشارًا للدفعة');
       if (!(e?.roles || []).includes('advisor')) throw new Fail('ليس في ملف هذا الخبير دور «مستشار». أضف الدور إلى ملفه من «الخبراء» ثم عيّنه');
-      // منع التكرار (الميزة 2): المشرف الافتراضي لا يُعيَّن صراحة، فهو يغطي من بلا محكّم تلقائيًا
+      // المشرف العام محكّمًا صريحًا مسموح (قرار المالك 2026-11-30، م4): سطر إعلامي عند الحفظ، والإحالة تُشتق من المستوى
       const { fallbackAdvisorId } = await import('./fallback-advisor.ts');
-      if ((await fallbackAdvisorId()) === b.advisor_expert_id) throw new Fail('هذا الخبير هو المشرف الافتراضي، ويغطي من بلا محكّم تلقائيًا. عيّن محكّمًا غيره', 400, 'fallback_explicit');
+      if ((await fallbackAdvisorId().catch(() => null)) === b.advisor_expert_id) fbInfo = SUPERVISOR_ALSO_JUDGE_AR;
     }
     // إفراغ مستشار قائم: تأكيد صريح بعدد من ينتقلون إلى المشرف الافتراضي (أو إلى لا أحد)
     if (!b.advisor_expert_id && prev?.advisor_expert_id && b.confirm_clear !== true) {
@@ -841,7 +843,7 @@ export async function cohortSave(a: Admin, b: Body) {
   }
   // مستشار جديد للدفعة: كل وثيقة مقدَّمة صار لها مراجع يصله بريدها مرة (renotifyOrphans)، وتعذّره لا يرد الحفظ
   const renotified = row.advisor_expert_id && row.advisor_expert_id !== prev?.advisor_expert_id ? await renotify(saved.id) : null;
-  return { success: true, cohort: { ...saved, team_expert_ids: team ?? undefined }, ...(renotified?.sent ? { renotified } : {}), ...(demo && ('failed' in demo || demo.removed || demo.links) ? { demo_closed: demo } : {}),
+  return { success: true, cohort: { ...saved, team_expert_ids: team ?? undefined }, ...(renotified?.sent ? { renotified } : {}), ...(fbInfo ? { info: fbInfo } : {}), ...(demo && ('failed' in demo || demo.removed || demo.links) ? { demo_closed: demo } : {}),
     ...(versionCreated ? { version_created: { id: versionCreated.id, number: versionCreated.number, label: versionCreated.label } } : {}) };
 }
 
@@ -1166,18 +1168,20 @@ export async function cohortGroupSave(a: Admin, b: Body) {
   if (isUuid(b.id) && 'advisor_expert_id' in b && !('name' in b)) {
     const adv = b.advisor_expert_id || null;
     if (adv && !isUuid(adv)) throw new Fail('خبير غير صالح');
+    let info = '';
     if (adv) {
       const { data: e } = await db.from('experts').select('status, roles').eq('id', adv).maybeSingle();
       if (!journeyApproved(e)) throw new Fail('اختر خبيرًا معتمدًا في خدمة الرحلة لهذه المجموعة');
+      // المشرف العام خبيرًا للمجموعة مسموح (م4): سطر إعلامي لا رفض
       const { fallbackAdvisorId } = await import('./fallback-advisor.ts');
-      if ((await fallbackAdvisorId()) === adv) throw new Fail('هذا الخبير هو المشرف الافتراضي، ويغطي من بلا محكّم تلقائيًا. اختر خبيرًا غيره للمجموعة', 400, 'fallback_explicit');
+      if ((await fallbackAdvisorId().catch(() => null)) === adv) info = SUPERVISOR_ALSO_JUDGE_AR;
     }
     const up = await db.from('cohort_groups').update({ advisor_expert_id: adv }).eq('id', b.id).eq('cohort_id', c.id).select('*').maybeSingle();
     if (up.error) throw new Fail('تعذّر حفظ خبير المجموعة الآن، حاول بعد قليل', 503, 'busy');
     if (!up.data) throw new Fail('المجموعة غير موجودة', 404);
     await audit('admin', a.email, 'group.advisor', 'cohorts', c.id, null, { group: b.id, advisor_expert_id: adv });
     const renotified = adv ? await renotify(c.id) : null;
-    return { success: true, group: up.data, ...(renotified?.sent ? { renotified } : {}) };
+    return { success: true, group: up.data, ...(renotified?.sent ? { renotified } : {}), ...(info ? { info } : {}) };
   }
   const name = String(b.name || '').trim().slice(0, 80);
   if (!name) throw new Fail('اسم المجموعة مطلوب');

@@ -7,7 +7,7 @@
 import { all, allFor, db, Fail } from './core.ts';
 import { cohortOf } from './programs.ts';
 import { reviewBulkBy, reviewSubmissionBy } from './admin.ts';
-import { advisedParticipantIds, currentGroupLinks, advisorCohortParticipantIds, advisorSource, journeyApproved, pickCohort } from './logic.js';
+import { advisedParticipantIds, currentGroupLinks, advisorCohortParticipantIds, advisorSource, journeyApproved, pickCohort, referralReason } from './logic.js';
 import { fallbackAdvisorId, fallbackExpert } from './fallback-advisor.ts';
 import { missingColumn } from './missing-column.ts';
 import { isCounted, listed } from './counting.ts';
@@ -63,7 +63,7 @@ export async function advisorsOf(ps: { id: string; organization_id?: string | nu
 
 // قلب advisorsOf: لكل مشارك خبيره (أو null) ودفعته الفعلية، فيعدّ الملخص والتغطية بالدفعة من المصدر نفسه
 async function resolveAdvisors(ps: { id: string; organization_id?: string | null; is_demo?: boolean | null }[]) {
-  const out = new Map<string, { expert: any; cohort_id: string | null }>();
+  const out = new Map<string, { expert: any; cohort_id: string | null; reason?: string | null }>();
   const live = new Map<string, any>();
   for (const p of ps) { if (!p?.id) continue; if (p.is_demo) out.set(p.id, { expert: null, cohort_id: null }); else live.set(p.id, p); }
   if (!live.size) return out;
@@ -76,18 +76,18 @@ async function resolveAdvisors(ps: { id: string; organization_id?: string | null
   ]);
   const enrBy = new Map<string, any[]>();
   for (const e of enrollments) (enrBy.get(e.participant_id) || enrBy.set(e.participant_id, []).get(e.participant_id)!).push(e);
-  const pairs = new Map<string, { group: string | null; cohort: string | null; cohort_id: string | null }>();
+  const pairs = new Map<string, { group: string | null; cohort: string | null; cohort_id: string | null; org?: string | null }>();
   for (const [pid, p] of live) {
     const { cohort } = pickCohort({ enrollments: enrBy.get(pid) || [], cohorts, organizationId: (p.organization_id || null) as any }) as any;
     const cohortAdv = cohort?.advisor_expert_id || null;
     if (members === null) {
       // تعذّر قراءة المجموعات: مجهول لمن قد يكون له خبير مجموعة (أي من في دفعة)، كما يرمي advisorOf
       if (cohort?.id) continue;
-      pairs.set(pid, { group: null, cohort: cohortAdv, cohort_id: null });
+      pairs.set(pid, { group: null, cohort: cohortAdv, cohort_id: null, org: null });
       continue;
     }
     const m = cohort?.id ? members.find((x: any) => x.participant_id === pid && x.cohort_id === cohort.id) : null;
-    pairs.set(pid, { group: m?.cohort_groups?.advisor_expert_id || null, cohort: cohortAdv, cohort_id: cohort?.id || null });
+    pairs.set(pid, { group: m?.cohort_groups?.advisor_expert_id || null, cohort: cohortAdv, cohort_id: cohort?.id || null, org: cohort?.organization_id || null });
   }
   // المشرف الافتراضي يُقرأ مرة للجميع، وتعذّره يرمي (المستدعي يعامل الكل كمجهول) ولا يُفترض «بلا أحد»
   const fbId = await fallbackAdvisorId();
@@ -98,7 +98,7 @@ async function resolveAdvisors(ps: { id: string; organization_id?: string | null
   for (const [pid, x] of pairs) {
     const r = advisorSource(x, okIds, fbId);
     const e = r.id ? approved.find((a: any) => a.id === r.id) : null;
-    out.set(pid, { expert: e ? (r.via === 'fallback' ? { ...e, via: 'fallback' } : e) : null, cohort_id: x.cohort_id });
+    out.set(pid, { expert: e ? (r.via === 'fallback' ? { ...e, via: 'fallback' } : e) : null, cohort_id: x.cohort_id, reason: e ? referralReason(r.via, { organization_id: x.org }) : null });
   }
   return out;
 }
@@ -115,6 +115,18 @@ export async function fallbackCoverage() {
     else if (!x.expert) nobody.push(pid);
   }
   return { covered, nobody, byCohort };
+}
+
+// أسباب الإحالة لمشاركين بأعيانهم (م3): من مستوى advisorSource نفسه، فمن يحكّمه المشرف العام صراحة ليس محالًا إليه.
+// المجهول يغيب، والتجريبي null، وتعذّر القراءة يرمي 503 (resolveAdvisors)
+export async function referralsFor(ids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!ids.length) return out;
+  // counting-exempt: جهة المشارك ووسمه التجريبي لتحديد مستواه، لا عدّ
+  const { data, error } = await db.from('participants').select('id, organization_id, is_demo').in('id', ids);
+  if (error) throw new Fail(BUSY, 503, 'busy');
+  for (const [pid, x] of await resolveAdvisors((data || []) as any[])) if (x.reason) out.set(pid, x.reason);
+  return out;
 }
 
 export async function fallbackParticipantIds(): Promise<string[]> {
@@ -235,10 +247,14 @@ export async function reviews(e: any) {
   const pendMine = (pend.data || []).filter((x: any) => !teamIds.has(x.id));
   const dropped = (pend.data || []).length - pendMine.length;
   if (dropped) { pend.count = pend.count == null ? null : Math.max(0, pend.count - dropped); pendCounted = pendCounted == null ? null : Math.max(0, pendCounted - dropped); }
-  const items = [...pendMine, ...(recent.data || [])];
+  // بوابة المشرف العام (م3): كل منتظر يحمل سبب إحالته إن وصله بالمستوى الثالث، ومن يحكّمه صراحة بلا وسم
+  const supervisor = (await fallbackAdvisorId()) === e.id;
+  const ref = supervisor ? await referralsFor([...new Set([...pendMine, ...(caps.data || [])].map((x: any) => x.participant_id))]) : new Map();
+  const tag = (x: any) => (ref.has(x.participant_id) ? { ...x, referred: ref.get(x.participant_id) } : x);
+  const items = [...pendMine.map(tag), ...(recent.data || [])];
   const shown = pendMine.length;
   const capsShown = (caps.data || []).length;
-  return { success: true, advisor: true, items, capstones: caps.data || [],
+  return { success: true, advisor: true, supervisor, items, capstones: (caps.data || []).map(tag),
     pending_total: pend.count ?? shown, pending_shown: shown, capstones_total: caps.count ?? capsShown,
     pending_counted: pendCounted ?? (pend.count ?? shown), capstones_counted: capsCounted ?? (caps.count ?? capsShown) };
 }

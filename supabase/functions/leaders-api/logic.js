@@ -3009,6 +3009,13 @@ export function advisorSource(ids, approved, fallback = null) {
   if (fallback && ok.has(fallback)) return { id: fallback, via: 'fallback' };
   return { id: null, via: null };
 }
+// سبب الإحالة إلى المشرف العام يُشتق من مستوى advisorSource لا من هوية الخبير: إن كان محكّمًا صريحًا للمشارك فليس محالًا إليه.
+// دفعة جهة بلا محكّم سببها مستقل (محكّم الجهة يُنسخ على الدفعات الجديدة وحدها). مفاتيح ORPHAN_REASON
+/** @param {string|null} via @param {{organization_id?: string|null}|null} cohort */
+export function referralReason(via, cohort) {
+  if (via !== 'fallback') return null;
+  return cohort?.organization_id ? 'org_cohort_no_judge' : 'no_judge';
+}
 // سطر الملخص اليومي للمشرف الافتراضي (قرار المالك: الملخص اليومي وحده، لا بريد لكل مشارك)
 /** @param {number} n المشاركون @param {number} m الدفعات */
 export function fallbackDigestLine(n, m) {

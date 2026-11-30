@@ -368,6 +368,11 @@ export const ORPHAN_REASON = {
   no_judge: 'بلا محكّم',
   org_cohort_no_judge: 'دفعة جهة قديمة بلا محكّم (محكّم الجهة يُنسخ على الدفعات الجديدة وحدها)',
 };
+// المشرف العام محكّمًا صريحًا أيضًا (قرار المالك 2026-11-30، م4): مسموح، وسطر إعلامي عند الحفظ بدل الرفض
+export const SUPERVISOR_ALSO_JUDGE_AR = 'هذا الخبير هو المشرف العام أيضًا: من تحكّمهم هذه الدفعة أو المجموعة يصلونه بصفته محكّمًا، ومن بلا محكّم يصلونه بصفته المشرف العام.';
+// شارة الإحالة في بوابة المشرف العام (م3) وسطر صفته في رأسها
+export const REFERRED_AR = { badge: 'محال إليك', filter: 'المحال إليّ', all: 'الكل' };
+export const PORTAL_ROLE_AR = { expert: 'تعمل هنا بصفتك خبيرًا، وما تعتمده يُنسب إليك.', supervisor: 'تعمل هنا بصفتك المشرف العام: يصلك من بلا محكّم، وما تعتمده يُنسب إليك.' };
 // نبرة شارتي حالة الخبير وطلب الإسناد (المرحلة 16): تُقرأ عبر StatusChip وحده، فلا تحدد الشاشة النبرة في سطرها
 export const EXPERT_STATUS_TONE = { applied: 'warn', invited: '', active: 'ok', paused: '', suspended: 'bad', rejected: '' };
 export const EXPERT_REQUEST_STATUS_TONE = { open: 'warn', offered: 'warn', accepted: 'ok', unmatched: 'bad', cancelled: '', completed: 'ok' };
