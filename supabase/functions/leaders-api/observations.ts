@@ -12,14 +12,18 @@ type Body = Record<string, any>;
 const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/i.test(String(v || ''));
 const COLS = 'id, kind, source, code, title, body, visible, author, created_at, acknowledged_at';
 const missing = (e: any) => e && (e.code === '42P01' || e.code === 'PGRST205');
+// edited_at (20261130190000): يُقرأ بـ'*' ثم يُنتقى، فغياب العمود قبل الترحيل لا يُسقط الملف ويعني «لم تُعدّل»
+const PICK = [...COLS.split(', '), 'edited_at'];
+const pick = (r: any) => Object.fromEntries(PICK.map((k) => [k, r?.[k] ?? null]));
+const missingCol = (e: any) => e && (e.code === '42703' || e.code === 'PGRST204');
 
 /** ملاحظات مشارك، الأحدث أولًا. الجدول قبل ترحيله يعيد قائمة فارغة */
 export async function listFor(participantId: string, opts: { visibleOnly?: boolean } = {}) {
-  let q = db.from('participant_observations').select(COLS).eq('participant_id', participantId).order('created_at', { ascending: false }).limit(200);
+  let q = db.from('participant_observations').select('*').eq('participant_id', participantId).order('created_at', { ascending: false }).limit(200);
   if (opts.visibleOnly) q = q.eq('visible', true);
   const { data, error } = await q;
   if (error) { if (!missing(error)) console.error('observations:', error.message); return []; }
-  return data || [];
+  return (data || []).map(pick);
 }
 
 // ما يراه المشارك في الموقع: المرئي الذي لم يطّلع عليه بعد
@@ -76,6 +80,41 @@ export async function adminRemove(a: Admin, b: Body) {
   if (row.source === 'system') throw new Fail('ملاحظات النظام لا تُحذف: تسجّل واقعة حدثت', 409);
   must(await db.from('participant_observations').delete().eq('id', row.id));
   await audit('admin', a.email, 'observation.remove', 'participants', row.participant_id, { kind: row.kind, body: row.body }, null);
+  return { success: true };
+}
+
+// تعديل الملاحظة وحذفها لكاتبها من المستشارين (مراجعة الخبير 2026-11-30: «لا خيار تعديل ولا حذف»). ملاحظة النظام
+// وملاحظة الإدارة وملاحظة مستشار آخر لا تُمس من البوابة. الرؤية لا تتغير بالتعديل: المرئية بُلِّغ بها المشارك ببريد،
+// فلا يُرسل بريد ثانٍ ولا تُسحب الرؤية بأثر رجعي. ما قبل التعديل أو الحذف يُحفظ في سجل التدقيق كاملًا.
+async function ownAdvisorRow(id: string, email: string) {
+  if (!isUuid(id)) throw new Fail('بيانات ناقصة');
+  const row = must(await db.from('participant_observations').select('id, participant_id, source, author, kind, title, body, visible').eq('id', id).maybeSingle()) as any;
+  if (!row) throw new Fail('الملاحظة غير موجودة', 404);
+  if (row.source !== 'advisor' || String(row.author || '').toLowerCase() !== String(email || '').toLowerCase()) throw new Fail('تعدّل ملاحظاتك أنت وحدها وتحذفها', 403, 'not_author');
+  return row;
+}
+export async function participantOf(id: string) {
+  if (!isUuid(id)) throw new Fail('بيانات ناقصة');
+  const { data } = await db.from('participant_observations').select('participant_id').eq('id', id).maybeSingle();
+  if (!data) throw new Fail('الملاحظة غير موجودة', 404);
+  return String((data as any).participant_id);
+}
+export async function advisorEdit(e: { email: string }, b: Body) {
+  const row = await ownAdvisorRow(String(b.id || ''), e.email);
+  const clean: any = cleanObservation({ ...b, visible: row.visible });
+  if (clean.error) throw new Fail(clean.error);
+  const patch = { kind: clean.kind, title: clean.title, body: clean.body };
+  const before = { id: row.id, kind: row.kind, title: row.title, body: row.body };
+  let r: any = await db.from('participant_observations').update({ ...patch, edited_at: new Date().toISOString() }).eq('id', row.id).select('*').single();
+  if (r.error && missingCol(r.error)) r = await db.from('participant_observations').update(patch).eq('id', row.id).select('*').single();
+  if (r.error) throw new Fail('تعذّر حفظ التعديل', 500, 'db_error');
+  await audit('system', e.email, 'observation.edit', 'participants', row.participant_id, before, { id: row.id, ...patch, by: 'expert' });
+  return { success: true, observation: pick(r.data) };
+}
+export async function advisorRemove(e: { email: string }, b: Body) {
+  const row = await ownAdvisorRow(String(b.id || ''), e.email);
+  must(await db.from('participant_observations').delete().eq('id', row.id));
+  await audit('system', e.email, 'observation.remove', 'participants', row.participant_id, { id: row.id, kind: row.kind, title: row.title, body: row.body, visible: row.visible }, { by: 'expert' });
   return { success: true };
 }
 

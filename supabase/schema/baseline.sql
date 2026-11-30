@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261130180000_leaders_card_team_owner
+-- as-of migration: 20261130200000_leaders_nudge_sender_expert
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -1619,7 +1619,7 @@ create table if not exists leaders.nudges (
   created_at timestamp with time zone default now() not null,
   seen_at timestamp with time zone,
   constraint nudges_body_check CHECK (((char_length(body) >= 3) AND (char_length(body) <= 2000))),
-  constraint nudges_sender_check CHECK ((sender = ANY (ARRAY['admin'::text, 'mentor'::text, 'assistant'::text, 'coordinator'::text, 'auto'::text]))),
+  constraint nudges_sender_check CHECK ((sender = ANY (ARRAY['admin'::text, 'mentor'::text, 'assistant'::text, 'coordinator'::text, 'auto'::text, 'expert'::text]))),
   constraint nudges_pkey PRIMARY KEY (id)
 );
 
@@ -1805,6 +1805,7 @@ create table if not exists leaders.participant_observations (
   author text,
   created_at timestamp with time zone default now() not null,
   acknowledged_at timestamp with time zone,
+  edited_at timestamp with time zone,
   constraint participant_observations_body_check CHECK (((char_length(body) >= 3) AND (char_length(body) <= 2000))),
   constraint participant_observations_kind_check CHECK ((kind = ANY (ARRAY['note'::text, 'warning'::text, 'commendation'::text]))),
   constraint participant_observations_source_check CHECK ((source = ANY (ARRAY['admin'::text, 'advisor'::text, 'system'::text]))),

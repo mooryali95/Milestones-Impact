@@ -6,7 +6,7 @@
 // الخبير يرى مشاركي الدفعات التي هو مستشارها (كامل الصلاحية: الختامي والمعالم والقاعة)، ومن أُسند
 // إليه بطلب خدمة مقبول (قراءة الملف فقط). ما لا يحق له لا يُرسل أصلًا.
 import * as CM from './commitments.ts';
-import { allFor, audit, db, Fail } from './core.ts';
+import { allFor, audit, db, Fail, must } from './core.ts';
 import { awaitingFor, confirmRater, managerItemsFor } from './impact.ts';
 import { participant as adminParticipant, answersReview } from './admin.ts';
 import type { Actor } from './admin.ts';
@@ -104,6 +104,31 @@ export async function observationAdd(e: any, b: Body) {
   return OB.advisorAdd({ email: e.email }, b);
 }
 
+// تعديل ملاحظة المستشار وحذفها (xp.observation-edit / xp.observation-remove): كاتبها وحده، وهو ما زال مستشار المشارك
+// وله مفتاح الكتابة نفسه الذي يضيف به
+async function observationGate(e: any, b: Body) {
+  const pid = await OB.participantOf(String(b.id || ''));
+  await requireAdvisorOf(e, pid);
+  requireVisible(await visibilityOfParticipant(pid), 'adv_observations_write');
+}
+export async function observationEdit(e: any, b: Body) { await observationGate(e, b); return OB.advisorEdit({ email: e.email }, b); }
+export async function observationRemove(e: any, b: Body) { await observationGate(e, b); return OB.advisorRemove({ email: e.email }, b); }
+
+// قراءة نموذج مسلّم من ملف المشارك (M4): الحقول بتعريفها والإجابات كاملة، بلا قص. لمستشار الدفعة، وللمسند بمفتاح
+// asg_models نفسه الذي يكشف له قائمة النماذج. قراءة فقط: التقييم من «للقراءة»
+export async function modelRead(e: any, b: Body) {
+  const pid = String(b.participant_id || ''), sid = String(b.submission_id || '');
+  if (!isUuid(pid) || !isUuid(sid)) throw new Fail('بيانات ناقصة');
+  const scope = await expertScope(e);
+  if (!scope.advisor.has(pid) && !scope.assigned.has(pid)) throw new Fail('هذا المشارك ليس من مشاركيك', 403);
+  if (!scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');
+  const s = must(await db.from('model_submissions').select('id, status, rating, feedback_ar, answers, submitted_at, reviewed_at, learning_models(key, title_ar, fields)')
+    .eq('id', sid).eq('participant_id', pid).maybeSingle(), 'تعذّرت قراءة النموذج') as any;
+  if (!s) throw new Fail('النموذج غير موجود', 404);
+  return { success: true, submission: { id: s.id, status: s.status, status_ar: (SUBMISSION_STATUS_ADMIN as Record<string, string>)[s.status], rating: s.rating, feedback_ar: s.feedback_ar || null,
+    answers: s.answers || {}, submitted_at: s.submitted_at, reviewed_at: s.reviewed_at, title: s.learning_models?.title_ar || '', fields: s.learning_models?.fields || [] } };
+}
+
 export async function participantFile(id: string, audience: 'admin' | 'expert', opts: { viewer?: { email: string }; advisor?: boolean } = {}) {
   const base: any = await adminParticipant({ id });
   const cohort = base.program?.cohort || null;
@@ -141,7 +166,9 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
   const profile = !levels || !base.profile ? null
     : { ...base.profile, dimensions: (base.profile.dimensions || []).map((d: any) => (withNotes ? d : { ...d, note: null })) };
   const finalSummary = common.final ? { live: { score: common.final.live?.score ?? null, decision: common.final.live?.decision ?? null }, record: common.final.record ? { status: common.final.record.status } : null } : null;
-  const seen = adv && on('adv_observations_read') ? observations : [];
+  // mine: ملاحظة كتبها الناظر نفسه بصفته مستشارًا، فله تعديلها وحذفها (observationEdit). الخادم يعيد التحقق عند الفعل
+  const me = String(opts.viewer?.email || '').toLowerCase();
+  const seen = adv && on('adv_observations_read') ? observations.map((o: any) => ({ ...o, mine: o.source === 'advisor' && !!me && String(o.author || '').toLowerCase() === me })) : [];
   return {
     success: true,
     participant: { id: p.id, full_name: p.full_name, is_test: !!p.is_test, email: contact ? p.email : null, phone: contact ? p.phone : null, job_title: p.job_title, organization_name: p.organization_name, sector: p.sector, years_experience: p.years_experience, work_scope: p.work_scope || null, status: p.status, bio: p.bio || null, linkedin_url: p.linkedin_url || null },
@@ -202,7 +229,7 @@ export const QUEUE_TTL_MS = 30_000;
 const queueCache = new Map<string, { at: number; r: any }>();
 export function invalidateQueue(expertId?: string) { if (expertId) queueCache.delete(expertId); else queueCache.clear(); }
 
-// قائمة مشاركي الخبير بموجز يُقرأ في لمحة؛ مصدره mePayload نفسه، على دفعات من خمسة
+// قائمة مشاركي الخبير بموجز يُقرأ في لمحة؛ مصدره mePayload نفسه، على دفعات من عشرة (R8: دالة قاعدة تجمع الموجز مؤجلة؛ القراءات المجمعة تزيل ما يتكرر لكل مشارك)
 export async function participants(e: any) {
   const hit = e?.id ? queueCache.get(e.id) : null;
   if (hit && Date.now() - hit.at < QUEUE_TTL_MS) return hit.r;
@@ -221,9 +248,9 @@ async function participantsFresh(e: any) {
   const advIds = [...scope.advisor];
   const [people, subsW, finW, peerW, capW] = await Promise.all([
     allFor(every, () => listed(db.from('participants').select('id, full_name, is_test')).order('id'), 'id'),
-    allFor(every, () => db.from('model_submissions').select('participant_id').eq('status', 'submitted').order('participant_id')),
+    allFor(every, () => db.from('model_submissions').select('participant_id, submitted_at').eq('status', 'submitted').order('participant_id')),
     allFor(every, () => db.from('final_evaluations').select('participant_id, status, submitted_by, adjust').in('status', ['pending', 'returned']).order('participant_id')),
-    allFor(every, () => db.from('peer_requests').select('participant_id').eq('status', 'answered').order('participant_id')),
+    allFor(every, () => db.from('peer_requests').select('participant_id, id, updated_at').eq('status', 'answered').order('participant_id')),
     // وثيقة المبادرة المسلّمة: بوابة لمستشاره وحده (needsFor capstone)
     advIds.length ? allFor(advIds, () => db.from('capstones').select('participant_id, submitted_at').eq('status', 'submitted').order('participant_id')) : Promise.resolve([] as any[]),
   ]).catch(() => { throw new Fail(msg, 503, 'busy'); });
@@ -235,22 +262,31 @@ async function participantsFresh(e: any) {
   const roster = pickRoster(people, pending);
   const ids = roster.ids;
   const order = new Map(ids.map((id, i) => [id, i]));
-  const { data: ps0 } = ids.length ? await listed(db.from('participants').select('*').in('id', ids)) : { data: [] as any[] };
+  // R8/H15: ما كان يُقرأ لكل مشارك وحده (تسليماته، تقييمه الختامي، إجابات زملائه، رؤيته) يُقرأ هنا مجمّعًا مرة،
+  // فلا يزيد عدد الاستعلامات بعدد المشاركين إلا بقراءة الرحلة نفسها (mePayload، مصدرها الواحد)
+  const [ps0, feAll] = await Promise.all([
+    ids.length ? listed(db.from('participants').select('*').in('id', ids)).then((r: any) => r.data || []) : Promise.resolve([] as any[]),
+    ids.length ? allFor(ids, () => db.from('final_evaluations').select('participant_id, program_id, status, submitted_by, adjust, submitted_at, updated_at').order('participant_id')) : Promise.resolve([] as any[]),
+  ]).catch(() => { throw new Fail(msg, 503, 'busy'); });
+  const group = (rows: any[]) => { const m = new Map<string, any[]>(); for (const r of rows) { const l = m.get(r.participant_id); if (l) l.push(r); else m.set(r.participant_id, [r]); } return m; };
+  const subsOf = group(subsW), peerOf = group(peerW), feOf = group(feAll);
+  // رؤية المسند من دفعة المشارك الفعلية (program.cohort من cohortOf نفسها)، مقروءة مرة لكل دفعة لا لكل مشارك
+  const visMemo = new Map<string, Promise<any>>();
+  const visOf = (cohortId: string | null) => { const k = cohortId || ''; if (!visMemo.has(k)) visMemo.set(k, visibilityOfCohort(cohortId)); return visMemo.get(k)!; };
   const ps = [...(ps0 || [])].sort((a: any, b: any) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
   const items: any[] = [];
   const srcs: any[] = [];
-  for (let i = 0; i < (ps || []).length; i += 5) {
-    const chunk = (ps || []).slice(i, i + 5);
+  for (let i = 0; i < (ps || []).length; i += 10) {
+    const chunk = (ps || []).slice(i, i + 10);
     const got = await Promise.all(chunk.map(async (p: any) => {
       const st: any = await mePayload(p, 'admin');
       // الخبير المسند (غير مستشار الدفعة) يرى المستوى والمؤشر المستمر بمفتاحيهما، كما في ملف المشارك (N6)
       const isAdv = scope.advisor.has(p.id);
-      const vis = isAdv ? null : await visibilityOfParticipant(p.id);
-      const [subs, fe, peer] = await Promise.all([
-        db.from('model_submissions').select('submitted_at').eq('participant_id', p.id).eq('status', 'submitted'),
-        db.from('final_evaluations').select('status, submitted_by, adjust, submitted_at, updated_at').eq('participant_id', p.id).eq('program_id', st.program?.id || '').maybeSingle(),
-        db.from('peer_requests').select('id, updated_at').eq('participant_id', p.id).eq('status', 'answered'),
-      ]);
+      const vis = isAdv ? null : await visOf(st.program?.cohort?.id || null);
+      const subs = { data: subsOf.get(p.id) || [] };
+      const peer = { data: peerOf.get(p.id) || [] };
+      const feRow = (feOf.get(p.id) || []).find((x: any) => x.program_id === (st.program?.id || ''));
+      const fe = { data: feRow ? { status: feRow.status, submitted_by: feRow.submitted_by, adjust: feRow.adjust, submitted_at: feRow.submitted_at, updated_at: feRow.updated_at } : null };
       // المرحلة الحالية كما يراها المشارك (currentStages): مرحلتان تسيران معًا تُسميان معًا، والمسار المستمر ليس موضعًا
       const now = stageNow(st.journey);
       // هوية المشارك مساره (M{m}I{i}L{l}) لا مستوى ملخص (قرار المالك 2026-11-25)

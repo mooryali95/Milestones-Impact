@@ -14,7 +14,7 @@ import { COORD_NUDGE_DAILY, COORD_NUDGE_GROUPS, inCoordGroup } from './coord-gro
 import { listed } from './counting.ts';
 
 export const NUDGE_MAX = 50; // في الطلب الواحد، كحد الإجراء الجماعي في اللوحة
-export type Sender = { kind: 'admin' | 'mentor' | 'assistant' | 'coordinator' | 'auto'; label: string; by: string; ref?: string | null; signature?: string };
+export type Sender = { kind: 'admin' | 'mentor' | 'assistant' | 'coordinator' | 'auto' | 'expert'; label: string; by: string; ref?: string | null; signature?: string };
 
 const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 export const cleanIds = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(String).filter(isUuid))].slice(0, NUDGE_MAX) as string[];
@@ -84,10 +84,13 @@ export async function sendNudges(sender: Sender, ids: string[]) {
     if (why) { skipped[why] = (skipped[why] || 0) + 1; continue; }
     const now = new Date().toISOString();
     if (ledger) {
-      const { error } = await db.from('nudges').insert({
+      const row = {
         participant_id: p.id, sender: sender.kind, sender_label: sender.label, sender_ref: sender.ref || null,
         stage_key: nudge.key, stage_title: nudge.stage, step: nudge.step, channels: ['email', 'banner'], subject: nudge.subject, body: nudge.text, snapshot: nudge.snapshot,
-      });
+      };
+      let { error } = await db.from('nudges').insert(row);
+      // قبل ترحيل 20261130200000 لا يقبل القيد نوع «expert»، فيُسجل باسم المرشد كما كان (sender_label يحفظ الاسم)
+      if (error && sender.kind === 'expert' && (error as any).code === '23514') ({ error } = await db.from('nudges').insert({ ...row, sender: 'mentor' }));
       if (error && !missingTable(error)) throw error;
     }
     // المصدر الواحد لآخر تذكير هو السجل (خارطة 16 نوفمبر، المرحلة 3). reminded_at يُكتب فقط إن غاب السجل

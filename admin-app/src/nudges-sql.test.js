@@ -34,7 +34,8 @@ describe('ترحيل 20261116080000_leaders_nudges', { timeout: 30000 }, () => {
   });
   it('المرسلون الخمسة وحدهم كما في المحرك، والنص بين 3 و2000 حرف', async () => {
     const d = await db();
-    for (const sender of NUDGE_SENDERS) await add(d, { sender });
+    // «expert» أضافه ترحيل 20261130200000 لاحقًا؛ هذا الترحيل وحده يقبل الخمسة الأولى
+    for (const sender of NUDGE_SENDERS.filter((s) => s !== 'expert')) await add(d, { sender });
     await expect(add(d, { sender: 'expert' })).rejects.toThrow(/check/);
     await expect(add(d, { body: 'لا' })).rejects.toThrow(/check/);
     await expect(add(d, { body: 'س'.repeat(2001) })).rejects.toThrow(/check/);

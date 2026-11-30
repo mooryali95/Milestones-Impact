@@ -573,7 +573,8 @@ async function respondToOffer(r: any, b: Body) {
         mailText(`أُسند إليك <b>${bdi(r.experts?.full_name)}</b> ${roleAr(r.role)} في رحلتك. ستجده في رحلتك، وتصلك منه مواعيد الجلسات.`)
         + mailButton(SITES.leaders, 'افتح رحلتك')), [], { category: 'experts' }).catch(() => {});
     }
-    return { success: true, accepted: true };
+    // القبول لا ينتهي عند الحالة (H11): يعيد المشارك والطلب لتفتح اللوحة خطوة «اقترح جلسة» مباشرة
+    return { success: true, accepted: true, next: 'session', participant_id: r.participant_id, request_id: r.id, participant_name: p?.full_name || null };
   }
   // اعتذار: يُسجّل ويُعرض الطلب على التالي
   const tried = [...new Set([...(r.tried || []), r.expert_id].filter(Boolean))];
