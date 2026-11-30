@@ -58,9 +58,9 @@ describe('H17 مرجع «ينتظرك»', () => {
     for (const ref of ['offer:1', 'peer:1', 'f360:1', 'model:p:m', 'rater-confirm:1', 'capstone:p']) expect(xpActionAnchor(ref), ref).toBeTruthy();
   });
   it('ترحيل التنظيف بنسخة احتياطية وسطر استرجاع ومسجل', () => {
-    const sql = readFileSync(join(__dirname, '../../supabase/migrations/20261130130000_leaders_notification_cleanup.sql'), 'utf8');
+    const sql = readFileSync(join(__dirname, '../../supabase/migrations/20261130140000_leaders_notification_cleanup.sql'), 'utf8');
     expect(sql).toMatch(/-- restore: update leaders\.participant_notifications/);
     expect(sql).toMatch(/create table if not exists leaders\.backup_20261130_notification_cleanup/);
-    expect(read('migrations.js')).toMatch(/'20261130130000_leaders_notification_cleanup'/);
+    expect(read('migrations.js')).toMatch(/'20261130140000_leaders_notification_cleanup'/);
   });
 });

@@ -36,6 +36,7 @@ import * as I from './impact.ts';
 import * as G from './programs.ts';
 import * as CP from './cohort-plan.ts';
 import * as F from './final.ts';
+import * as CS from './capstone-settings.ts';
 import * as KT from './katon.ts';
 import * as H from './hall.ts';
 import * as D from './demo.ts';
@@ -805,6 +806,9 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.cohort-definition': (_a, b) => G.cohortDefinitionFor(b),
   'admin.program-save': (a, b) => A.writer(a, G.programSave, b),
   'admin.program-archive': (a, b) => A.writer(a, G.programArchive, b),
+  // إعداد وثيقة المبادرة للبرنامج (م5): يقرؤه كل حساب إدارة، ويحفظه الأدمن والمدير الأعلى
+  'admin.capstone-settings': (_a, b) => CS.get(b),
+  'admin.capstone-settings-save': (a, b) => A.writer(a, CS.save, b),
   'admin.program-version': (a, b) => A.writer(a, G.programPublish, b),
   'admin.program-restore': (a, b) => A.superWriter(a, G.programRestore, b),
   'admin.program-compare': (_a, b) => G.programCompare(b),

@@ -1856,3 +1856,6 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .vs-utm-field input { width: 100%; min-width: 0; }
 .vs-utm-url { overflow-wrap: anywhere; flex: 1 1 260px; }
 .vs-utm-presets .on { background: var(--petrol-s); color: var(--brand-white); }
+/* معاينة محرر النموذج بحسب المستوى والنطاق (م4) */
+.me-pv { display: flex; flex-wrap: wrap; align-items: center; }
+.me-pv small { flex-basis: 100%; }
