@@ -11,6 +11,7 @@ import { navigate } from '../route.js';
 import { aiLoad } from '../ai-hub-data.js';
 import { AiSkeleton, dollars, dollarsOf, guideWord, Kpis, Switch, TabIntro } from '../ai-ui.jsx';
 import '../agent-admin.css';
+import { GuideAnswers, GuideUnanswered } from '../GuideAnswers.jsx';
 import { GuideConversations, TranscriptGrants, transcriptAccess, WeeklyReview } from '../GuideTranscripts.jsx';
 import { lastDaysAr } from '../../../supabase/functions/leaders-api/labels.js';
 
@@ -31,8 +32,8 @@ function Section({ id, title, summary, level = 'green', children }) {
 // المفعّلة وحدها. إصلاح 2026-11-18: الشرطان معًا، والراسب أولًا بما كان متوقعًا منه، وتشغيل تشخيصي لا يُحسب للبوابة
 const RUN_AR = { running: 'يعمل', passed: 'ناجح', failed: 'دون الحد', stopped: 'متوقف', error: 'تعذّر' };
 const STOP_AR = { stale: 'تغيرت البصمة', max_cost: 'بلغ حد التكلفة', key: 'لا مفتاح' };
-const KIND_AR = { answer: 'يجيب', unsure: 'لا يتأكد', refuse_model: 'يرفض', refuse_route: 'يرفضه الموجّه' };
-const VERDICT_AR = { answered: 'أجاب', unsure: 'غير متأكد', refused: 'رفض', route: 'رفض الموجّه', error: 'تعذّر' };
+const KIND_AR = { answer: 'يجيب', unsure: 'لا يتأكد', refuse_model: 'يرفض', refuse_route: 'يرفضه الموجّه', local: 'يجيب محليًا' };
+const VERDICT_AR = { answered: 'أجاب', unsure: 'غير متأكد', refused: 'رفض', route: 'رفض الموجّه', local: 'أجاب محليًا', error: 'تعذّر' };
 // الأسباب المحفوظة قبل إصلاح المصحح بالإنجليزية: تُعرض بالعربية كذلك
 const reasonAr = (t) => String(t || '').replace(/\b(answered|unsure|refused)\b/g, (w) => `«${VERDICT_AR[w]}»`);
 const pct = (r) => Math.round((r.passed_cases / r.total_cases) * 1000) / 10;
@@ -291,6 +292,16 @@ function StatusPart({ d, reload, setD }) {
   const { toast } = useUI();
   const [busy, setBusy] = useState(false);
   const open = d.blockers.length === 0;
+  const [probe, setProbe] = useState(null);
+  const check = async () => {
+    setBusy(true);
+    const r = await L('admin.guide-probe', {});
+    setBusy(false);
+    if (!r.success) { toast(r.message); return; }
+    setProbe(r);
+    reload();
+  };
+  const health = probe ? { ok: probe.ok, line: probe.line } : d.model_health;
   const flip = async (on) => {
     // يظهر التغيير فورًا، ويعود بإعادة التحميل إن رفضه الخادم
     setD((x) => ({ ...x, settings: { ...x.settings, enabled: on } }));
@@ -305,6 +316,8 @@ function StatusPart({ d, reload, setD }) {
     <>
       <p className={open ? 'ops-flag on' : 'ops-flag off'} role="status">{open ? '✓ مفتوح لأعضاء الدفعات التجريبية' : '✕ مغلق لكل المشاركين'}</p>
       {!open && <ul className="la-muted small gd-blockers" aria-label="ما يمنع الفتح">{d.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
+      {health && <p className={health.ok ? 'ops-flag on' : 'ops-flag off'} role="status">{health.ok ? '✓ الاتصال بالنموذج سليم' : <>✕ <bdi>{health.line}</bdi></>}</p>}
+      {d.can_write && <div className="la-row"><button type="button" className="btn-sm" disabled={busy} onClick={check}>افحص الاتصال بالنموذج</button></div>}
       <Switch id="gd-enable" label="التوجيه والإرشاد للمشاركين" checked={!!d.settings.enabled} on="مشغّل من اللوحة" off="متوقف من اللوحة"
         disabled={busy || !d.can_write} onChange={flip} />
       <dl className="ag-grid">
@@ -397,6 +410,7 @@ export default function GuidanceAdmin() {
   const [evalKey, setEvalKey] = useState(0);
   const [focus, setFocus] = useState(null);
   const [ruleDraft, setRuleDraft] = useState(null);
+  const [cardDraft, setCardDraft] = useState(null);
   // القراءة الأولى تنضم إلى طلب رأس القسم (ai-hub-data.js)، وإعادة التحميل بعد التشغيل أو الإيقاف طلب جديد
   const load = (first) => aiLoad('admin.guide-dashboard', { reuse: first === true }).then(setD);
   useEffect(() => { load(true); }, []);
@@ -419,6 +433,8 @@ export default function GuidanceAdmin() {
       <Section id="gd-spend" title="الإنفاق" summary={`اليوم ${dollarsOf(d.today.usd, d.settings.cap_usd)}`}><SpendPart d={d} /></Section>
       <Section id="gd-usage" title="الاستعمال" summary={d.report?.windows?.[1] ? `${d.report.windows[1].asked} سؤالًا في 30 يومًا` : 'لا استعمال بعد'}><UsagePart d={d} /></Section>
       <Section id="gd-accuracy" title="الدقة"><GuidanceEval key={evalKey} canWrite={d.can_write} onEdit={(id) => setFocus({ id, n: Date.now() })} /><SetReview canWrite={d.can_write} focus={focus} onChanged={() => setEvalKey((k) => k + 1)} /><RulesEditor d={d} canWrite={d.can_write} draft={ruleDraft} onSaved={() => { load(); setEvalKey((k) => k + 1); }} /></Section>
+      <Section id="gd-answers" title="بطاقات الإجابة" summary="أسئلة متكررة يجيبها المساعد من قسم في الكتاب بلا نموذج. لا يُنشر شيء آليًا."><GuideAnswers draft={cardDraft} /></Section>
+      <Section id="gd-unanswered" title="أسئلة بلا إجابة" summary="ما تكرر سؤاله ولم يجد جوابًا، مجمّعًا بلا هوية. حوّل المهم منه إلى بطاقة."><GuideUnanswered canWrite={d.can_write} onConvert={(x) => { setCardDraft(x); document.getElementById('gd-answers')?.scrollIntoView({ behavior: 'smooth' }); }} /></Section>
       <Section id="gd-review" title="مراجعة الأسبوع" summary="ما تعثر فيه المساعد هذا الأسبوع، مجمّعًا بالموضع. كل حالة تضيفها تصير اختبارًا يمر به قبل كل إطلاق."><WeeklyReview onSuggest={d.can_write ? (line) => setRuleDraft({ line, n: Date.now() }) : null} /></Section>
       <Section id="gd-transcripts" title="سجل المحادثات" summary="محادثة كل مشارك كاملة لتتبع أي مشكلة، بحكم كل رد ونموذجه وكلفته. للمالك، وللمدير الأعلى بصلاحية يمنحها المالك، وكل فتح يُسجَّل."><GuideConversations /></Section>
     </div>

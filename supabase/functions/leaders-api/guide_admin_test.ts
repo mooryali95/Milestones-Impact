@@ -19,7 +19,7 @@ Deno.test('حراسة نصية: التوزيع لا يقرأ نص المحادث
   const sel = b.match(/from\('guidance_messages'\)\.select\('([^']+)'\)/)?.[1] || '';
   assertEquals(sel, 'participant_id, role, verdict, confirmed_at, cost_micros');
   const idx = await Deno.readTextFile(new URL('./index.ts', import.meta.url));
-  for (const k of ['guide-toggle', 'guide-org-set']) assert(new RegExp(`'admin\\.${k}': \\(a, b\\) => A\\.superWriter`).test(idx), k);
+  for (const k of ['guide-toggle', 'guide-org-set', 'guide-probe']) assert(new RegExp(`'admin\\.${k}': \\(a, b\\) => A\\.superWriter`).test(idx), k);
   const ga = await Deno.readTextFile(new URL('./guide-admin.ts', import.meta.url));
   assert(/update\(\{ companion_allowed: on \}\)/.test(ga));
   assert(/audit\('admin', a\.email, on \? 'guide\.org-on' : 'guide\.org-off'/.test(ga));

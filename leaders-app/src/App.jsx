@@ -9,6 +9,7 @@
 // المسارات في الرابط: /verify من بريد الدخول، و/org لمنسق الجهة، و/v/<الرقم> للتحقق من شهادة،
 // و/rate?t= لتقدير المدير أو الزميل في القياس البعدي، و/expert لطلب الانضمام إلى شبكة الخبراء، و/offer?t= لرد الخبير على طلب خدمة، و/x للوحة الخبير.
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { OPEN_BOOK } from './guide-reply.js';
 import Ico from './Ico.jsx';
 import { flagsOf, shownView } from './features.js';
 import { bootPreload, call, session, setExpiredHandler } from './api.js';
@@ -526,7 +527,15 @@ function Participant() {
   const [bookTarget, setBookTarget] = useState(null);
   const [capReturn, setCapReturn] = useState(null);
   const openBook = (t) => { setBookTarget(t); setCapReturn(t?.chapter_id || null); go('handbook', false, { reloadable: t == null }); };
-  useEffect(() => { if (view !== 'handbook') setBookTarget(null); }, [view]);   // «كتابي» من القائمة يفتح الكتاب عاديًا لا على إحالة قديمة
+  useEffect(() => { if (view !== 'handbook') setBookTarget(null); }, [view]);
+  // سطر المصدر في جواب المساعد (guide-reply.js OPEN_BOOK): يفتح الكتاب على الباب والقسم من أي لوحة تحوي المحادثة
+  const openBookRef = useRef(openBook);
+  openBookRef.current = openBook;
+  useEffect(() => {
+    const on = (e) => { if (e.detail?.dimension) openBookRef.current(e.detail); };
+    window.addEventListener(OPEN_BOOK, on);
+    return () => window.removeEventListener(OPEN_BOOK, on);
+  }, []);   // «كتابي» من القائمة يفتح الكتاب عاديًا لا على إحالة قديمة
 
   const logout = async () => {
     if (!(await askSignOut('participant'))) return;
@@ -615,7 +624,7 @@ function Participant() {
   // D04: رسم البرنامج بعد اعتماد المسار؛ قبله حالة انتظار مؤرخة بلا بوابة دفع
   else if (!paidFor('program')) screen = me.profile?.approved ? <Paywall item="program" me={me} onUpdate={accept} /> : <AwaitingApproval me={me} />;
   else if (view === 'lab' && hasLab) screen = <LabScreen items={lab.items} points={lab.points} open={labOpen} onOpen={setLabOpen} reload={loadLab} onBack={() => { setLabOpen(null); go('home'); }} />;
-  else if (view === 'handbook' && me.profile?.approved) screen = <Handbook me={me} lab={lab?.items} onLab={openLab} onBack={() => { setBookTarget(null); go('home'); }} target={bookTarget} onCapstone={() => go('capstone')} onReturn={bookTarget && !bookTarget.model_key ? () => { setBookTarget(null); go('capstone', false, { reloadable: false }); } : null} />;
+  else if (view === 'handbook' && me.profile?.approved) screen = <Handbook me={me} lab={lab?.items} onLab={openLab} onBack={() => { setBookTarget(null); go('home'); }} target={bookTarget} onCapstone={() => go('capstone')} onReturn={bookTarget && !bookTarget.model_key && bookTarget.via !== 'guide' ? () => { setBookTarget(null); go('capstone', false, { reloadable: false }); } : null} />;
   else if (ft.katon && view === 'katon' && me.profile?.approved) screen = <Katon onBack={() => go('home')} />;
   else if (ft.hall && view === 'hall' && me.profile?.approved) screen = <HallScreen onBack={() => go('home')} onHidden={featureGone} />;
   else if (view === 'capstone' && me.profile?.approved) screen = <Capstone me={me} onEditProfile={() => go('profile')} onBack={() => go('home')} onHandbook={openBook} reopen={capReturn} onReopened={() => setCapReturn(null)} />;

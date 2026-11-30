@@ -62,6 +62,8 @@ async function setup(page, hash, { size = { width: 1280, height: 900 }, impact =
       'admin.guide-orgs': { success: true, ready: true, orgs: [] },
       'admin.guide-pilots': { success: true, ready: true, cohorts: [] },
       'admin.guide-transcript-access': { success: true, can_read: false, owner: false },
+      'admin.guide-answers': { success: true, ready: true, can_write: true, cards: [], modules: [] },
+      'admin.guide-unanswered': { success: true, days: 30, min: 3, savings: { local: 0, model: 0, saved_micros: 0, avg_micros: 0 }, groups: [] },
       'admin.inbox': { success: true, total: 0, late: 0, skipped: [], counts: {}, items: [] },
     };
     await route.fulfill({ json: replies[b.action] ?? { success: true } });
