@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261201000000_leaders_initiative_type_examples
+-- as-of migration: 20261201100000_leaders_capstone_resets
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -282,6 +282,16 @@ create table if not exists leaders.book_proposals (
   constraint book_proposals_section_check CHECK ((char_length(section) <= 200)),
   constraint book_proposals_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'review'::text, 'approved'::text, 'rejected'::text, 'withdrawn'::text, 'released'::text]))),
   constraint book_proposals_pkey PRIMARY KEY (id)
+);
+
+create table if not exists leaders.capstone_resets (
+  id uuid default gen_random_uuid() not null,
+  participant_id uuid not null,
+  archived jsonb not null,
+  counts jsonb default '{}'::jsonb not null,
+  reset_by text not null,
+  created_at timestamp with time zone default now() not null,
+  constraint capstone_resets_pkey PRIMARY KEY (id)
 );
 
 create table if not exists leaders.capstone_share_notes (
@@ -3078,6 +3088,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.capstone_resets add constraint capstone_resets_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.capstone_share_notes add constraint capstone_share_notes_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -3907,6 +3921,8 @@ CREATE INDEX IF NOT EXISTS book_proposals_module_idx ON leaders.book_proposals U
 
 CREATE INDEX IF NOT EXISTS book_proposals_status_idx ON leaders.book_proposals USING btree (status, updated_at DESC);
 
+CREATE INDEX IF NOT EXISTS capstone_resets_participant_idx ON leaders.capstone_resets USING btree (participant_id, created_at DESC);
+
 CREATE INDEX IF NOT EXISTS capstone_share_notes_owner ON leaders.capstone_share_notes USING btree (participant_id, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS capstone_share_notes_share ON leaders.capstone_share_notes USING btree (share_id, created_at DESC);
@@ -4327,6 +4343,8 @@ alter table leaders.auth_sessions enable row level security;
 alter table leaders.book_comments enable row level security;
 
 alter table leaders.book_proposals enable row level security;
+
+alter table leaders.capstone_resets enable row level security;
 
 alter table leaders.capstone_share_notes enable row level security;
 

@@ -2198,3 +2198,37 @@ export async function reminders(b: Record<string, any>) {
   const late = await lateMilestoneNotices().catch((e) => { console.error('late milestones:', e); return 0; });
   return { success: true, sent, late };
 }
+
+// ── تصفير المبادرة المؤرشف (قرار المالك 2026-11-30، الخيار ب) ──
+// للمدير العام وحده (superWriter في index.ts)، وبتأكيد اسم المشارك كما هو. تُحفظ نسخة كاملة في capstone_resets قبل أي حذف،
+// ثم تُحذف أجزاء المبادرة وحدها: صف الوثيقة، وتسليمات البطاقة وفصول الوثيقة، وروابط المشاركة وملاحظاتها، وتحديثات
+// التنفيذ، ونسخ الوثيقة. النقاط المكتسبة ونماذج المكتبة غير الفصول وبقية الرحلة لا تُمس، والرحلة تُحسب من جديد بلا بطاقة
+export const CAPSTONE_RESET_PARTS = ['capstone_share_notes', 'capstone_shares', 'capstone_updates', 'capstone_versions'] as const;
+export async function resetInitiative(a: Admin, b: Body) {
+  if (!isUuid(b.participant_id)) throw new Fail('المشارك غير موجود', 404);
+  const p = must(await db.from('participants').select('id, full_name').eq('id', b.participant_id).maybeSingle()) as any;
+  if (!p) throw new Fail('المشارك غير موجود', 404);
+  if (String(b.confirm_name || '').trim() !== String(p.full_name || '').trim()) throw new Fail('اكتب اسم المشارك كما هو في ملفه للتأكيد', 400, 'confirm_name');
+  // نماذج المبادرة: البطاقة وكل نموذج له موضع في الوثيقة (capstone_sort). نماذج المكتبة الأخرى (اتفاق التعلم مثلًا) تبقى
+  const models = (must(await db.from('learning_models').select('id, key, capstone_sort')) ?? []) as any[];
+  const ids = models.filter((m) => m.capstone_sort != null || m.key === 'initiative-charter').map((m) => m.id);
+  const [cap, subs, ...parts] = await Promise.all([
+    db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle(),
+    ids.length ? db.from('model_submissions').select('*').eq('participant_id', p.id).in('model_id', ids) : Promise.resolve({ data: [], error: null }),
+    ...CAPSTONE_RESET_PARTS.map((t) => db.from(t).select('*').eq('participant_id', p.id)),
+  ]);
+  for (const r of [cap, subs, ...parts]) if ((r as any).error) throw new Fail('تعذّرت قراءة المبادرة الآن، حاول بعد قليل', 503);
+  const archived: Record<string, any> = { capstone: cap.data || null, submissions: subs.data || [] };
+  const counts: Record<string, number> = { capstone: cap.data ? 1 : 0, submissions: (subs.data || []).length };
+  CAPSTONE_RESET_PARTS.forEach((t, i) => { archived[t] = (parts[i] as any).data || []; counts[t] = archived[t].length; });
+  if (!Object.values(counts).some(Boolean)) return { success: true, empty: true, counts };
+  // الأرشيف أولًا: إن تعذّر حفظه لا يُحذف شيء
+  const ins = await db.from('capstone_resets').insert({ participant_id: p.id, archived, counts, reset_by: a.email }).select('id').single();
+  if (ins.error) throw new Fail(['42P01', 'PGRST205'].includes((ins.error as any).code) || /capstone_resets/.test(ins.error.message || '') ? 'تصفير المبادرة غير متاح قبل ترحيل قاعدة البيانات' : 'تعذّر حفظ الأرشيف، فلم يُحذف شيء', 503);
+  const archiveId = (ins.data as any).id;
+  for (const t of CAPSTONE_RESET_PARTS) must(await db.from(t).delete().eq('participant_id', p.id), 'تعذّر إكمال التصفير، والأرشيف محفوظ');
+  if (ids.length) must(await db.from('model_submissions').delete().eq('participant_id', p.id).in('model_id', ids), 'تعذّر إكمال التصفير، والأرشيف محفوظ');
+  must(await db.from('capstones').delete().eq('participant_id', p.id), 'تعذّر إكمال التصفير، والأرشيف محفوظ');
+  await audit('admin', a.email, 'capstone.reset', 'participants', p.id, { archive_id: archiveId, counts }, null);
+  return { success: true, archive_id: archiveId, counts };
+}
