@@ -18,6 +18,10 @@ for (const m of sql.matchAll(/\('\w+', '([a-z-]+)', \d+, \$q\$[\s\S]*?\$q\$(\[[\
 for (const m of sql.matchAll(/add_field\('([a-z-]+)', (?:\$j\$|')(\{[^\n]*?\})(?:\$j\$|')::jsonb/g)) {
   try { known[m[1]]?.add(JSON.parse(m[2]).key); } catch { /* حقل مسار يُبنى بالدالة */ }
 }
+// نموذج يُزرع بـ insert ... select (اتفاق التعلم): الحقول نصًا بين علامتي اقتباس مفردتين
+for (const m of sql.matchAll(/select '\w+', '([a-z-]+)',[^;]*?'(\[\{"key"[\s\S]*?\}\])'::jsonb/g)) {
+  try { known[m[1]] ||= new Set(JSON.parse(m[2]).map((f) => f.key)); } catch { /* ليس جدول حقول */ }
+}
 // حقل يُضاف بعد حقل بعينه (pg_temp.add_after)
 for (const m of sql.matchAll(/add_after\('([a-z-]+)', '[a-z_]+', \$j\$(\{[^\n]*?\})\$j\$::jsonb/g)) {
   try { known[m[1]]?.add(JSON.parse(m[2]).key); } catch { /* ليس حقلًا */ }
