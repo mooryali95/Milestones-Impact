@@ -12,8 +12,9 @@ import { requireWrite } from './admin.ts';
 import { ownerNoticeLater } from './notify.ts';
 import { appSettings } from './settings.ts';
 import { DOOR, rolesOf, wrongDoor } from './doors.ts';
-import { cleanExpert, cleanRating, expertFieldError, expertPublic, journeyApproved, linkAfterDecisionOk, LINK_CLOSED_AR, expertInviteHash, expertStats, sessionUnits, tallyOnce, googleIdentity, isEmail, latinDigits, MATCH_WEIGHTS, normalizeEmail, normalizePhone, OFFER_HOURS, rankExperts, ratingSummary, teamFirst, MIN_RATINGS, expertOwnRating, ratingDrop } from './logic.js';
+import { cleanExpert, cleanRating, expertFieldError, expertPublic, journeyApproved, linkAfterDecisionOk, LINK_CLOSED_AR, expertInviteHash, expertStats, sessionUnits, tallyOnce, googleIdentity, isEmail, latinDigits, MATCH_WEIGHTS, normalizeEmail, normalizePhone, OFFER_HOURS, rankExperts, ratingSummary, teamFirst, teamScoped, MIN_RATINGS, expertOwnRating, ratingDrop } from './logic.js';
 import { cohortOf } from './programs.ts';
+import { fallbackExpert } from './fallback-advisor.ts';
 import { expertList as expertGroups, groupCols } from './coaching-groups.ts';
 import { CONSULT_CONTEXT, CONSULT_ROLES, DIM_AR, EXPERT_REQUEST_HINT, EXPERT_REQUEST_STATUS, EXPERT_ROLE_AR, EXPERT_STATUS, expertRoleAr, LEVEL_AR, RATE_TO_EXPERT, RATE_TO_PARTICIPANT } from './labels.js';
 import { applyTrack, approvalBlock, cleanCommittees, COMMITTEE_AR, committeeApplicationAr, committeeCoverage, contentApplyError, contentOnly, workUrl } from './committees.js';
@@ -321,7 +322,7 @@ async function needFor(participantId: string, role: string, dimension: string | 
 }
 
 // الخبراء بحِملهم الحالي، وهل خدموا المشارك من قبل
-async function candidates(need: any, participantId: string, tried: string[] = []) {
+async function candidates(need: any, participantId: string, tried: string[] = [], scoped = false) {
   const now = new Date().toISOString();
   let [{ data: experts }, { data: reqs }, { data: upcoming }, { data: past }, { data: me }] = await Promise.all([
     db.from('experts').select('*').eq('status', 'active').contains('roles', [need.role]),
@@ -346,7 +347,21 @@ async function candidates(need: any, participantId: string, tried: string[] = []
   const r = tally(reqs), u = tallyOnce(upcoming as any[]) as Record<string, number>, served = new Set((past || []).map((x: any) => x.expert_id));
   const ratings = await ratingsBy((experts || []).map((e: any) => e.id));
   const ranked = rankExperts((experts || []).map((e: any) => ({ ...e, load: { requests: r[e.id] || 0, upcoming: u[e.id] || 0 }, served: served.has(e.id), rating: ratings[e.id] || null })), need, tried);
-  return teamFirst(ranked, await cohortTeam(me));
+  const team = await cohortTeam(me);
+  if (!scoped) return teamFirst(ranked, team);
+  // ما يراه المشارك ويختار منه (م1 من تصور الأدوار): فريق دفعته وحده. إن خلا الفريق للدور يُحال إلى المشرف العام
+  // (fallback_advisor) بدل «لا خبير متاح»، ولا يُقال للمشارك إن دفعته بلا فريق
+  const own = teamScoped(ranked, team);
+  if (own.length) return own;
+  const fb = await fallbackExpert().catch(() => null);
+  if (!fb || tried.includes(fb.id) || (self && String(fb.email || '').toLowerCase() === self)) return [];
+  const row = (experts || []).find((e: any) => e.id === fb.id) || await fallbackCard(fb.id);
+  return row ? [{ ...row, team: false, fallback: true }] : [];
+}
+
+// journey-guard: المشرف العام يمر بـjourneyApproved في fallbackExpert قبل الوصول هنا، وهذه قراءة بطاقته كاملة وحدها
+async function fallbackCard(id: string) {
+  return must(await db.from('experts').select('*').eq('id', id).maybeSingle()) as any;
 }
 
 // فريق دفعة المشارك: مستشارها الأساسي وخبراء cohort_experts. خطأ القراءة لا يوقف طلب الخبير: يُعرض الترتيب العام.
@@ -380,7 +395,7 @@ async function offerNext(req: any, pick?: any) {
   // العرض السابق انتهى بالاعتذار أو المهلة أو التحويل: يُغلق «ينتظرك» عند من عُرض عليه (المرحلة 2ج)
   await resolveNotes(`offer:${req.id}`);
   const { p, need } = await needFor(req.participant_id, req.role, req.dimension);
-  const list = pick ? [pick] : await candidates(need, req.participant_id, req.tried || []);
+  const list = pick ? [pick] : await candidates(need, req.participant_id, req.tried || [], String(req.manual_reason || '').startsWith(CHOSEN));
   const now = new Date();
   if (!list.length) {
     await db.from('expert_requests').update({ status: 'unmatched', expert_id: null, offer_token_hash: null, expires_at: null, updated_at: now.toISOString() }).eq('id', req.id);
@@ -948,6 +963,8 @@ const publicCard = (e: any) => ({
   team: !!e.team,
 });
 
+// علامة طلب اختاره المشارك بنفسه: يبقى انتقاله للتالي داخل فريق دفعته
+const CHOSEN = 'اختيار المشارك';
 const consultRole = (r: any) => (CONSULT_ROLES.includes(r) ? r : 'coach');
 const consultContext = (c: any) => ((CONSULT_CONTEXT as Record<string, string>)[c] ? c : 'program');
 const liveView = (x: any) => ({ id: x.id, role: x.role, role_ar: roleAr(x.role), status: x.status,
@@ -977,7 +994,7 @@ export async function mySuggestions(p: any, b: Body) {
   const base = { success: true, role, role_ar: roleAr(role), roles, contexts: CONSULT_CONTEXT, dimensions: DIM_AR, requests, recent, offer_hours: await offerHours() };
   if (busy) return { ...base, candidates: [] };
   const { need } = await needFor(p.id, role, b.dimension || null);
-  return { ...base, candidates: (await candidates(need, p.id)).slice(0, 3).map(publicCard) };
+  return { ...base, candidates: (await candidates(need, p.id, [], true)).slice(0, 3).map(publicCard) };
 }
 
 export async function myChoose(p: any, b: Body) {
@@ -985,12 +1002,12 @@ export async function myChoose(p: any, b: Body) {
   const context = consultContext(b.context);
   const note = b.note ? String(b.note).trim().slice(0, 1000) : null;
   const { need } = await needFor(p.id, role, b.dimension || null);
-  const top = (await candidates(need, p.id)).slice(0, 3);
+  const top = (await candidates(need, p.id, [], true)).slice(0, 3);
   const pick = top.find((e: any) => e.id === b.expert_id);
   if (!pick) throw new Fail('اختر أحد الخبراء المقترحين لك', 400);
   const { data, error } = await db.from('expert_requests').insert({
     participant_id: p.id, role, dimension: need.dimension, status: 'open', created_by: p.email, note,
-    manual_reason: `اختيار المشارك · ${(CONSULT_CONTEXT as Record<string, string>)[context]}`,
+    manual_reason: `${CHOSEN} · ${(CONSULT_CONTEXT as Record<string, string>)[context]}`,
   }).select('*').single();
   if (error) throw new Fail(error.code === '23505' ? `لديك طلب ${roleAr(role)} قائم` : 'تعذّر حفظ اختيارك', error.code === '23505' ? 409 : 500);
   await audit('participant', p.email, 'expert-request.chosen', 'expert_requests', data.id, null, { expert_id: pick.id, context });

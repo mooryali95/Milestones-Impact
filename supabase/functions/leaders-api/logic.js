@@ -2967,6 +2967,11 @@ export function teamFirst(ranked, teamIds) {
   const tagged = ranked.map((e) => ({ ...e, team: team.has(e.id) }));
   return [...tagged.filter((e) => e.team), ...tagged.filter((e) => !e.team)];
 }
+// ما يختار منه المشارك: خبراء فريق دفعته وحدهم بترتيبهم (م1 من تصور الأدوار). فارغ إن خلا الفريق، والمستدعي يحيل إلى المشرف العام
+export function teamScoped(ranked, teamIds) {
+  const team = new Set(teamIds || []);
+  return (ranked || []).filter((e) => team.has(e.id)).map((e) => ({ ...e, team: true }));
+}
 // المستشار الفعلي للمشارك: الأخص يغلب. خبير مجموعته إن عُيّن وكان معتمدًا، وإلا مستشار دفعته الأساسي.
 // محاسب واحد لكل مشارك: من له خبير مجموعة لا يصل عمله مستشار الدفعة. القاعة تبقى لمستشار الدفعة لأنها للدفعة كلها.
 // المستوى الثالث (الميزة 2، الخيار ج، باعتماد المالك 2026-11-30): المشرف الافتراضي (app_settings.fallback_advisor) لمن لا
