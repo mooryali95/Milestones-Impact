@@ -50,3 +50,14 @@ describe('«افتح النموذج» (T1)', () => {
     expect(app).toContain("t?.model_key ? openBook({ model_key: t.model_key }) : go('capstone')");
   });
 });
+
+import { localPhone } from './screens/Profile.jsx';
+import { normalizePhone } from '../../supabase/functions/leaders-api/logic.js';
+describe('localPhone (M5)', () => {
+  it('shows a saved Saudi number in the hinted 05 format, and round trips', () => {
+    expect(localPhone('+966551234567')).toBe('0551234567');
+    expect(normalizePhone(localPhone('+966551234567'))).toBe('+966551234567');
+    expect(localPhone('+201001234567')).toBe('+201001234567');
+    expect(localPhone(null)).toBe('');
+  });
+});
