@@ -25,7 +25,26 @@ export const MILESTONE_ANCHOR_AR = {
   stage_end: 'نهاية مرحلة', stage_start: 'بداية مرحلة', cohort_start: 'بداية الدفعة', cohort_end: 'نهاية الدفعة', date: 'تاريخ محدد',
 };
 export const MILESTONE_COMPLETE_AR = { stage: 'آليًا باكتمال مرحلته', manual: 'باعتماد الأدمن أو الخبير' };
-export const MILESTONE_STATUS_AR = { done: 'منجز', on_time: 'في الموعد', due_soon: 'يستحق قريبًا', late: 'متأخر', unscheduled: 'بلا موعد بعد', not_open: 'لم يُفتح بعد' };
+export const MILESTONE_STATUS_AR = { done: 'منجز', on_time: 'في الموعد', due_soon: 'يستحق قريبًا', late: 'متأخر', unscheduled: 'بلا موعد بعد', not_open: 'لم يُفتح بعد', awaiting_reviewer: 'بانتظار المراجع' };
+
+// الإنصاف في انتظار المراجع (تصور بطاقة المبادرة، م3، قرار المالك 2026-11-30): ما دامت البطاقة مسلّمة تنتظر قرار المستشار،
+// لا يُحسب على المشارك تأخر معلم الوثيقة ولا معلم مرحلة البطاقة: يُوسم «بانتظار المراجع» بدل «متأخر» ولا يحبس ما بعده.
+// يُرجع مفاتيح المراحل التي فيها البطاقة (نموذج initiative-charter) أو الوثيقة (capstone)، أو مجموعة فارغة إن لم تكن تنتظر
+export function cardWaitStages(requirements, cardStatus) {
+  if (cardStatus !== 'submitted') return new Set();
+  return new Set((requirements || []).filter((r) => r && r.active !== false && r.stage_key
+    && (r.kind === 'capstone' || (r.kind === 'model' && r.config?.model_key === 'initiative-charter'))).map((r) => r.stage_key));
+}
+
+// وبعد القرار يبقى الإنصاف: أيام انتظار المراجع (من التسليم إلى القرار) تُضاف إلى موعد تلك المعالم نفسها، فلا تُحسب
+// على المشارك تأخرًا بعد الاعتماد أو الإعادة. تُرجع { stages, days } أو null. آخر دورة تسليم وحدها (submitted_at يتجدد بكل إعادة)
+export function cardReviewGrace(requirements, card) {
+  if (!card || card.status === 'submitted' || !card.submitted_at || !card.reviewed_at) return null;
+  const from = String(card.submitted_at).slice(0, 10), to = String(card.reviewed_at).slice(0, 10);
+  if (!ISO.test(from) || !ISO.test(to) || to <= from) return null;
+  const stages = cardWaitStages(requirements, 'submitted');
+  return stages.size ? { stages, days: daysBetween(from, to) } : null;
+}
 
 // توزيع المراحل على مدة الدفعة نسبيًا بحسب duration_days (مرحلة بلا أيام تأخذ نصيبًا متوسطًا).
 // المراحل عند الطلب والاختيارية تمتد على مدة الدفعة كلها فلا تأخذ من نصيب غيرها.
@@ -197,7 +216,7 @@ export function cohortMilestones(milestones, cohort) {
 // حالة كل معلم لمشارك: منجز، أو في الموعد، أو يستحق خلال 7 أيام، أو متأخر بعدد أيام.
 // ctx: { stagesDone: Set, records: { [milestone_id]: { done_at, due_override } }, cohort: { starts_on, ends_on, schedule }, stages, today }
 // stages: مراحل تعريف الدفعة، تُحسب منها النوافذ لما لم يُكتب له جدول. بلاها يبقى الحساب من الجدول المكتوب وحده
-export function milestoneStatuses(milestones, { stagesDone = new Set(), records = {}, cohort = {}, stages = null, today = null } = {}) {
+export function milestoneStatuses(milestones, { stagesDone = new Set(), records = {}, cohort = {}, stages = null, today = null, waiting = /** @type {Set<string> | null} */ (null), grace = /** @type {{ stages: Set<string>, days: number } | null} */ (null) } = {}) {
   const t = todayIso(today);
   const live = (stages || []).filter((s) => s.active !== false).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
   // الدفعة المفتوحة (is_default) بلا بداية واحدة (القرار 21 والبند 10 في التصور): مددها نسبية من دخول كل مشارك، فلا تؤرَّخ
@@ -208,7 +227,9 @@ export function milestoneStatuses(milestones, { stagesDone = new Set(), records 
   const list = cohortMilestones(milestones, cohort).map((m) => {
     const rec = records[m.id] || {};
     const info = milestoneDueInfo(m, ctx);
-    const due = rec.due_override || info.due;
+    // مهلة انتظار المراجع (cardReviewGrace) تُضاف إلى موعد معالم البطاقة، والتمديد الصريح يُقدَّم عليها
+    const graceDays = !rec.due_override && grace?.stages?.has?.(m.stage_key) ? grace.days : 0;
+    const due = rec.due_override || (info.due && graceDays ? addDays(info.due, graceDays) : info.due);
     const due_source = rec.due_override ? 'override' : info.source;
     const done = !!rec.done_at || (m.complete === 'stage' && m.stage_key && stagesDone.has(m.stage_key));
     let status, late_days = 0;
@@ -217,7 +238,9 @@ export function milestoneStatuses(milestones, { stagesDone = new Set(), records 
     else if (!due) status = 'unscheduled';
     else if (t > due) { status = 'late'; late_days = daysBetween(due, t); }
     else status = daysBetween(t, due) <= 7 ? 'due_soon' : 'on_time';
-    return { ...m, due, planned_due: info.due || null, due_source, done, done_at: rec.done_at || null, extended: !!rec.due_override, status, late_days, note: rec.note || null, scores: rec.scores || {} };
+    // بانتظار المراجع (cardWaitStages): لا تأخر عليه ولا يحبس ما بعده
+    if (!done && waiting?.has?.(m.stage_key)) { status = 'awaiting_reviewer'; late_days = 0; }
+    return { ...m, due, planned_due: info.due || null, due_source, done, done_at: rec.done_at || null, extended: !!rec.due_override, status, late_days, note: rec.note || null, scores: rec.scores || {}, ...(graceDays ? { grace_days: graceDays } : {}), ...(status === 'awaiting_reviewer' ? { awaiting: true } : {}) };
   }).sort((a, b) => String(a.planned_due || a.due || '9999').localeCompare(String(b.planned_due || b.due || '9999')) || (a.sort ?? 0) - (b.sort ?? 0));
   return chainDues(list, t);
 }
@@ -239,7 +262,7 @@ function chainDues(list, t) {
     const effective = shifted > g.planned ? shifted : g.planned;
     let passed = null, open = false, late = false;
     for (const m of g.items) {
-      const due = m.extended ? m.due : effective;
+      const due = m.extended ? m.due : m.grace_days ? addDays(effective, m.grace_days) : effective;
       m.due = due;
       if (m.done) {
         m.late_days = m.done_at && !stuck ? Math.max(0, daysBetween(due, String(m.done_at).slice(0, 10))) : 0;
@@ -248,6 +271,7 @@ function chainDues(list, t) {
         continue;
       }
       open = true;
+      if (m.awaiting) { m.status = 'awaiting_reviewer'; m.late_days = 0; continue; }
       // التمديد موعد صريح يُقدَّم حتى بعد بوابة عالقة
       if (stuck && !m.extended) { m.status = 'not_open'; m.late_days = 0; continue; }
       if (t > due) { m.status = 'late'; m.late_days = daysBetween(due, t); late = true; }

@@ -17,7 +17,7 @@ import AskExpert from './AskExpert.jsx';
 import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leaders-api/stuck.js';
 import { GuidancePanel } from './Guidance.jsx';
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
-import { dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
+import { CARD_WAIT_LINE_AR, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
 import { revisionRoundAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { countAr, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
 import { docDownloadAr, WORKING_DOWNLOAD_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -394,8 +394,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           <div className="grow">
             <b>{CARD_GATE_TITLE[d.card.state]}</b>
             <p className="small">{d.card.state === 'none' ? `اكتب بطاقة المبادرة وقدّمها أولًا: يعتمد مستشارك اختيار المبادرة عادةً خلال ${d.card.sla}، قبل أن تبني عليها بقية الفصول.`
-              : d.card.state === 'waiting' ? `الاعتماد عادةً خلال ${d.card.sla}. تابع بقية الفصول في الأثناء، وتُقدَّم الوثيقة بعد اعتماد البطاقة.`
-                : 'افتح بطاقة المبادرة لترى ملاحظات المستشار، ثم عدّلها وقدّمها من جديد.'}</p>
+              : d.card.state === 'waiting' ? (d.card.gate === 'provisional' ? `${d.card.wait_line || CARD_WAIT_LINE_AR}.` : `الاعتماد عادةً خلال ${d.card.sla}. تابع بقية الفصول في الأثناء، وتُقدَّم الوثيقة بعد اعتماد البطاقة.`)
+                : d.card.gate === 'approval' ? 'افتح بطاقة المبادرة لترى ملاحظات المستشار، ثم عدّلها وقدّمها من جديد.'
+                  : `رحلتك مستمرة. افتح بطاقة المبادرة لترى ملاحظات المستشار، ثم عدّلها وقدّمها من جديد${d.card.bound?.length ? `، وراجع ما يرتبط بها: ${d.card.bound.slice(0, 5).map((b) => b.title).join('، ')}` : ''}.`}</p>
           </div>
         </div>
       )}

@@ -25,7 +25,7 @@ import { listed } from './counting.ts';
 import { demoCohortOf, refuseDemo, removeCohortDemo } from './demo-cohort.ts';
 import { eachWorkshop } from './optional.js';
 import { sessionCols } from './workshop-optional.ts';
-import { cleanConfig } from './logic.js';
+import { cleanCardGate, cleanConfig } from './logic.js';
 import { missingTable } from './missing-column.ts';
 
 type Body = Record<string, any>;
@@ -162,7 +162,9 @@ export async function journeyDefinition(p: { id?: string | null; organization_id
     cohort: cohort ? { id: cohort.id, name: cohort.name, is_default: !!cohort.is_default, starts_on: cohort.starts_on, ends_on: cohort.ends_on, schedule: cohort.schedule || {},
       level_mode: cohort.level_mode || 'mixed', content_level: cohort.content_level || null, stage_modes: cohort.stage_modes || {}, project_mode: cohort.project_mode || 'individual',
       // محور الدفعة يصل إلى journeyFor (focusOf) وإلى معاينة الأدمن من هنا وحده
-      focus: cohort.focus || null } : null,
+      focus: cohort.focus || null,
+      // بوابة البطاقة (cardGateOf في logic.js): غيابها قبل الترحيل يعني provisional
+      card_gate: cohort.card_gate || null } : null,
     milestones: ((await db.from('program_milestones').select('*').eq('program_id', programId).eq('active', true).order('sort')).data || []),
     version: version ? { id: version.id, number: version.number, label: version.label } : null,
   };
@@ -670,6 +672,18 @@ export async function cohortSave(a: Admin, b: Body) {
       const { data: e } = await db.from('experts').select('status, roles').eq('id', b.advisor_expert_id).maybeSingle();
       if (!journeyApproved(e)) throw new Fail('اختر خبيرًا معتمدًا في خدمة الرحلة مستشارًا للدفعة');
       if (!(e?.roles || []).includes('advisor')) throw new Fail('ليس في ملف هذا الخبير دور «مستشار». أضف الدور إلى ملفه من «الخبراء» ثم عيّنه');
+      // منع التكرار (الميزة 2): المشرف الافتراضي لا يُعيَّن صراحة، فهو يغطي من بلا محكّم تلقائيًا
+      const { fallbackAdvisorId } = await import('./fallback-advisor.ts');
+      if ((await fallbackAdvisorId()) === b.advisor_expert_id) throw new Fail('هذا الخبير هو المشرف الافتراضي، ويغطي من بلا محكّم تلقائيًا. عيّن محكّمًا غيره', 400, 'fallback_explicit');
+    }
+    // إفراغ مستشار قائم: تأكيد صريح بعدد من ينتقلون إلى المشرف الافتراضي (أو إلى لا أحد)
+    if (!b.advisor_expert_id && prev?.advisor_expert_id && b.confirm_clear !== true) {
+      const { advisorLossFor } = await import('./team.ts');
+      const m = await advisorLossFor(prev, prev.advisor_expert_id);
+      if (m.count) {
+        const { lastAdvisorWarning } = await import('./logic.js');
+        throw new Fail(lastAdvisorWarning(m.count, m.fallback), 409, 'confirm_needed', { moving: m.count, fallback: m.fallback });
+      }
     }
     row.advisor_expert_id = b.advisor_expert_id || null;
   }
@@ -678,6 +692,11 @@ export async function cohortSave(a: Admin, b: Body) {
   // محور الدفعة (focus.js): مفتاح «ركّز على المبادرة». الإلغاء يعيد الرحلة كما كانت، فالإنجاز في صفوفه لا يُمس
   if ('focus' in b) {
     try { row.focus = cleanFocus(b.focus); }
+    catch (err) { throw new Fail((err as Error).message); }
+  }
+  // بوابة بطاقة المبادرة (cardGateOf في logic.js): provisional الأصل، approval تنتظر الرحلة اعتمادها
+  if ('card_gate' in b) {
+    try { row.card_gate = cleanCardGate(b.card_gate); }
     catch (err) { throw new Fail((err as Error).message); }
   }
   if ('program_id' in b || !prev) {
@@ -1142,6 +1161,8 @@ export async function cohortGroupSave(a: Admin, b: Body) {
     if (adv) {
       const { data: e } = await db.from('experts').select('status, roles').eq('id', adv).maybeSingle();
       if (!journeyApproved(e)) throw new Fail('اختر خبيرًا معتمدًا في خدمة الرحلة لهذه المجموعة');
+      const { fallbackAdvisorId } = await import('./fallback-advisor.ts');
+      if ((await fallbackAdvisorId()) === adv) throw new Fail('هذا الخبير هو المشرف الافتراضي، ويغطي من بلا محكّم تلقائيًا. اختر خبيرًا غيره للمجموعة', 400, 'fallback_explicit');
     }
     const up = await db.from('cohort_groups').update({ advisor_expert_id: adv }).eq('id', b.id).eq('cohort_id', c.id).select('*').maybeSingle();
     if (up.error) throw new Fail('تعذّر حفظ خبير المجموعة الآن، حاول بعد قليل', 503, 'busy');

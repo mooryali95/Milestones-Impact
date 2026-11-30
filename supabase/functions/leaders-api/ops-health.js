@@ -7,6 +7,7 @@
 //   كهرماني: ما يستحق المتابعة ولا يوقف الدخول (اقتراب السقف، رسائل تعذّرت، نصيب المصفوفة، طابور متأخر، سلاك متعثر، لا قناة تنبيه).
 //   أخضر: ما سواهما.
 import { ALERT_AT } from '../_shared/mail-budget.js';
+import { countAr as countWordAr } from './labels.js';
 
 export const OPS = {
   // رموز متتالية لم تصل (تعذّرت أو حُجبت) من آخرها: من هذا العدد فأكثر عطل لا عنوان خاطئ
@@ -88,6 +89,11 @@ const ms = (iso) => (iso ? Date.parse(iso) : NaN);
 // الحكم من الحقائق. issues مرتبة: الأحمر أولًا، وbanner نص الشريط حين يكون الحكم أحمر وحده.
 // banner جملة ثابتة لا تتغير بمرور الوقت (منطقة التنبيه تُقرأ لقارئ الشاشة كلما تغير نصها)، والمدة المتغيرة في bannerSince
 // تُعرض بجوارها خارج منطقة التنبيه
+export const FALLBACK_STATE_AR = {
+  unset: 'المشرف الافتراضي غير مضبوط: من لا محكّم له لا يصل أحدًا',
+  missing: 'المشرف الافتراضي المضبوط لم يعد موجودًا في الخبراء',
+  unapproved: 'المشرف الافتراضي غير معتمد في الرحلة الآن (موقوف أو بلا دور)',
+};
 export function opsVerdict(f, now = Date.now()) {
   const issues = [];
   const add = (level, key, text, hint, banner, code, bannerSince) => issues.push({ level, key, text, ...(hint ? { hint } : {}), ...(banner ? { banner } : {}), ...(code ? { code } : {}), ...(bannerSince ? { bannerSince } : {}) });
@@ -133,6 +139,11 @@ export function opsVerdict(f, now = Date.now()) {
   if (!sl.configured && (sl.missing || []).length === 1) add('amber', 'slack_half', `سلاك نصف مضبوط: ينقص السر ${sl.missing[0]}`, 'أضفه في دالة leaders-api، أو احذف الآخر إن لم ترد سلاك');
   if (sl.configured && sl.error_at && !(ms(sl.ok_at) >= ms(sl.error_at))) add('amber', 'slack_error', `آخر نشر في سلاك تعذّر: ${slackLabel(sl.error)}`, slackHint(sl.error), null, sl.error || null);
 
+  // تغطية المحكّمين (الميزة 2): المشرف الافتراضي غير مضبوط أو غير معتمد، أو مشارك (غير العرض) لا يصل أحدًا. أحمر.
+  // التعذّر المؤقت (null) لا يُحتسب، والمجهول لا يُعد «بلا أحد»
+  const cov = f?.coverage;
+  if (cov && cov.fallback && cov.fallback !== 'ok') add('red', 'fallback_advisor', FALLBACK_STATE_AR[cov.fallback] || 'المشرف الافتراضي غير صالح', 'اختر مشرفًا افتراضيًا معتمدًا من الإعدادات العامة («المشرف الافتراضي»)');
+  if (cov && Number(cov.nobody) > 0) add('red', 'uncovered', `${countWordAr(Number(cov.nobody), 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')} بلا أحد: لا محكّم لهم ولا مشرف افتراضي`, 'عيّن محكّمًا لدفعاتهم، أو اضبط المشرف الافتراضي من الإعدادات');
   issues.sort((a, b) => (a.level === b.level ? 0 : a.level === 'red' ? -1 : 1));
   const level = issues.some((i) => i.level === 'red') ? 'red' : issues.length ? 'amber' : 'green';
   const top = level === 'red' ? issues[0] : null;

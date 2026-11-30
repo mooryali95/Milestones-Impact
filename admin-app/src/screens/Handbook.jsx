@@ -4,7 +4,7 @@
 // المحرران (الباب والنموذج) بمعاينة حية كما يراها المشارك. الكتابة عبر
 // admin.save / admin.delete / admin.reorder، والتقييم عبر admin.review-submission.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CARD_REVIEW_CRITERIA, CHARTER_KEY, DOC_TARGET_MINUTES, docMinutes, docOverTarget, lockedFieldKeys, modelFields } from '../../../supabase/functions/leaders-api/capstone.js';
+import { CARD_REVIEW_CRITERIA, CHARTER_KEY, DOC_TARGET_MINUTES, cardTeamActionOpen, docMinutes, docOverTarget, lockedFieldKeys, modelFields } from '../../../supabase/functions/leaders-api/capstone.js';
 import { workMinutes } from '../../../supabase/functions/leaders-api/logic.js';
 import { chapterNoteOnly, readingList } from '../../../supabase/functions/leaders-api/model-review.js';
 import { DIM, DIMS, L, LVL, SUB_ST, date } from '../leaders.js';
@@ -516,6 +516,7 @@ export function Submission({ id, canWrite, onClose }) {
   const [bonus, setBonus] = useState(0);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState('');
   // ما كتبه المقيّم ولم يعتمده: Esc والنقر خارجها و«إغلاق» تسأل قبل أن يضيع
   const close = useGuardedClose(!!x && (rating !== (x.rating || 0) || feedback !== (x.feedback_ar || '') || String(bonus) !== String(x.bonus || 0)), () => onClose());
   useEffect(() => {
@@ -542,6 +543,18 @@ export function Submission({ id, canWrite, onClose }) {
     toast(btn === 'reviewed' ? (gate ? 'اعتُمدت البطاقة' : 'حُفظت الملاحظة') : (gate ? 'أُعيدت للمشارك' : (keep ? 'أُعيد للمشارك ليعدّله، ويبقى محتسبًا' : 'أُعيد للمشارك ليعدّله، وعُلّق احتسابه حتى يعيد تسليمه')));
     onClose(true);
   };
+  // البطاقة المتأخرة عند المستشار أكثر من يومي عمل: «اعتمد نيابةً أو أعد الإسناد» بسبب مكتوب يُسجَّل في التدقيق (admin.card-action)
+  const teamAct = async (action) => {
+    if (busy) return;
+    if (why.trim().length < 10) return setErr('اكتب سبب الإجراء (عشرة أحرف على الأقل)');
+    if (action === 'approve' && !rating) return setErr('اختر مستوى من السلّم');
+    setBusy(true);
+    const r = await L('admin.card-action', { id: x.id, action, reason: why, feedback });
+    setBusy(false);
+    if (!r.success) return setErr(r.message);
+    toast(action === 'approve' ? 'اعتُمدت البطاقة نيابةً عن المستشار' : 'أُعيد إسناد البطاقة إلى الفريق');
+    onClose(true);
+  };
   return (
     <Studio label={`تقييم عمل ${x.participants.full_name}`} onClose={close} onSubmit={submit} two>
       <header className="hb-ed-head">
@@ -560,6 +573,13 @@ export function Submission({ id, canWrite, onClose }) {
               <b>اعتماد البطاقة قرار على اختيار المبادرة</b>
               <ul>{CARD_REVIEW_CRITERIA.map((c) => <li key={c}>{c}</li>)}</ul>
               <small>إن لم تتحقق فأعدها بملاحظة تسمّي ما ينقص. المشارك لا يسلّم وثيقته قبل اعتمادها.</small>
+            </div>
+          )}
+          {canWrite && gate && cardTeamActionOpen(x) && (
+            <div className="sub-gate" role="note" data-card-overdue>
+              <b>تأخرت عند المستشار أكثر من يومي عمل</b>
+              <label>سبب الإجراء (يُسجَّل في التدقيق)<textarea rows={2} value={why} onChange={(e) => setWhy(e.target.value)} /></label>
+              <div className="la-row"><button type="button" className="btn-sm" disabled={busy} onClick={() => teamAct('approve')}>اعتمد نيابةً</button><button type="button" className="btn-sm ghost" disabled={busy} onClick={() => teamAct('reassign')}>أعد الإسناد إلى الفريق</button></div>
             </div>
           )}
           {/* D08: السلّم الرباعي الواحد بأسمائه ومراسيه من labels.js، بدل النجوم الخمس */}

@@ -63,7 +63,7 @@ async function journeySessions(ids: string[]): Promise<{ data: any[] }> {
   return { data: rows.map(({ expert_id, ...s }) => (expert_id && names[expert_id] ? { ...s, trainer: names[expert_id] } : s)) };
 }
 // patch: معاينة أثر تغيير وسم ورشة (countingImpact): جلسات المشارك كما ستكون بعد التغيير، بلا كتابة. لا يمر به إلا المعاينة
-export async function evidenceFor(p: any, reqs: any[], levels: Record<string, string>, approved: boolean, cohortId: string | null = null, patch: ((rows: any[]) => any[]) | null = null) {
+export async function evidenceFor(p: any, reqs: any[], levels: Record<string, string>, approved: boolean, cohortId: string | null = null, patch: ((rows: any[]) => any[]) | null = null, cardGate: string = 'provisional') {
   const mine = reqs.filter((r) => VERIFIED_KINDS.includes(r.kind) && r.active !== false && requirementApplies(r, levels));
   if (!mine.length) return {};
   const kinds = new Set(mine.map((r) => r.kind));
@@ -124,9 +124,11 @@ export async function evidenceFor(p: any, reqs: any[], levels: Record<string, st
     content: content.data || [],
     contentProgress: Object.fromEntries((contentProgress.data || []).map((r: any) => [r.item_id, r])),
     modelsLocked: !approved,
+    // بوابة البطاقة في الرحلة من إعداد الدفعة (cardGateOf في logic.js)، تُحسم في acceptOf وحدها
+    cardGate,
     // قاعدة «لا فقد»: فصل كتب فيه المشارك يبقى في رحلته وإن رُفع مستواه بعده
     models: Object.fromEntries(modelsFor(lm.data || [], levels, p.work_scope, answeredModels(subs.data || []))
-      .map((m: any) => [m.key, { model_id: m.id, title: m.title_ar, status: subBy[m.id]?.status || null, return_counts: subBy[m.id]?.return_counts }])),
+      .map((m: any) => [m.key, { model_id: m.id, title: m.title_ar, status: subBy[m.id]?.status || null, return_counts: subBy[m.id]?.return_counts, submitted_at: subBy[m.id]?.submitted_at || null, reviewed_at: subBy[m.id]?.reviewed_at || null }])),
     capstone: cap.data?.[0] || null,
     labs,
   };

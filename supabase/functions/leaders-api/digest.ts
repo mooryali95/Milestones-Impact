@@ -21,6 +21,7 @@ import { NOTICE_ACTION } from './notify.ts';
 import { SITES } from '../_shared/sites.js';
 import { cohortDigest } from './cohort-pulse.ts';
 import { staleCards } from './capstone.js';
+import { missingColumn } from './missing-column.ts';
 import { listed } from './counting.ts';
 
 export const DIGEST_ACTION = 'system.digest';
@@ -54,12 +55,15 @@ async function cohortRow(since: string, until: string, errors: string[]): Promis
   } catch (e) { errors.push(`cohorts: ${(e as Error)?.message || e}`); return []; }
 }
 
-// البطاقات المسلّمة التي تنتظر قرار المستشار أكثر من 7 أيام (staleCards): حالها الآن لا أحداث النافذة، فيتكرر السطر كل يوم
+// البطاقات المسلّمة التي تنتظر قرار المستشار أكثر من يومي عمل (staleCards): حالها الآن لا أحداث النافذة، فيتكرر السطر كل يوم
 // ما دامت تنتظر. بلا حساب العرض. تعذّر القراءة خطأ يعيد الملخص في الساعة التالية
 export const STALE_EVENT = 'stale_cards';
 async function staleRow(until: string, errors: string[]): Promise<DigestRow[]> {
-  const { data, error } = await listed(db.from('model_submissions').select('status, submitted_at, learning_models!inner(key), participants!inner(is_demo)')
+  // review_owner (ترحيل 20261130160000): ما أُسند إلى الفريق لا يُعد تأخرًا عند المستشار. قبل الترحيل يُقرأ بلاه
+  const q = (cols: string) => listed(db.from('model_submissions').select(cols)
     .eq('status', 'submitted').eq('learning_models.key', 'initiative-charter'), 'participants').limit(READ_LIMIT);
+  let { data, error } = await q('status, submitted_at, review_owner, learning_models!inner(key), participants!inner(is_demo)');
+  if (error && missingColumn(error)) ({ data, error } = await q('status, submitted_at, learning_models!inner(key), participants!inner(is_demo)'));
   if (error) { errors.push(`stale: ${error.message || error}`); return []; }
   const n = staleCards((data || []) as any[], Date.parse(until));
   return n ? [{ key: STALE_EVENT, label: eventOf(STALE_EVENT).label, count: n }] : [];

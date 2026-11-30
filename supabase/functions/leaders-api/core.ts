@@ -513,7 +513,8 @@ export function signInMail(name: string, code: string, link: string, isNew: bool
 // ── الرحلة ──
 // قرار المستشار على بند أو نموذج: أُعيد للتعديل، أو اعتُمد
 // light: نموذج يُحتسب بالتسليم («بوابتان، والباقي ملاحظات»): الإعادة طلب تعديل لا يحبس الرحلة، والقبول ملاحظة لا اعتماد. who: من راجع
-export function reviewMail(name: string, title: string, returned: boolean, note?: string | null, light?: { who: string }) {
+// line: سطر واحد إضافي (بطاقة المبادرة المعادة لمن انطلق بعد تسليمها: CARD_RETURNED_MAIL_AR في capstone.js)
+export function reviewMail(name: string, title: string, returned: boolean, note?: string | null, light?: { who: string }, line?: string | null) {
   if (light) {
     return shell('journey', returned ? `${esc(light.who)} يقترح تعديلًا على عملك` : `ملاحظة من ${esc(light.who)} على عملك`,
       mailText(`${hello(name)} ${returned ? `قرأ ${esc(light.who)} «${bdi(title)}» ويقترح تعديله. يبقى محتسبًا في رحلتك، وفتحناه لك لتعدّله وتسلّمه من جديد.` : `قرأ ${esc(light.who)} «${bdi(title)}» وكتب لك ملاحظة.`}`)
@@ -523,6 +524,7 @@ export function reviewMail(name: string, title: string, returned: boolean, note?
   }
   return shell('journey', returned ? 'ملاحظة من المستشار على عملك' : 'اعتُمد عملك',
     mailText(`${hello(name)} ${returned ? `راجع المستشار «${bdi(title)}» وطلب تعديلًا قبل اعتماده.` : `راجع المستشار «${bdi(title)}» واعتمده. أحسنت، خطوة أخرى في رحلتك.`}`)
+    + (line ? mailText(esc(line)) : '')
     + (returned && note ? mailNote(bdi(note)) : '')
     + mailButton(CONFIG.appUrl, 'افتح رحلتي'),
     returned ? `ملاحظة على «${title}» قبل اعتماده` : `اعتُمد «${title}»`);

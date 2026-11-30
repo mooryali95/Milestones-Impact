@@ -473,6 +473,10 @@ export function cohortFields({ orgs = [], programs = [], versions = [], reqs = [
     // والقياس القبلي والبعدي و360 تبقى إلزامية، والإلغاء يعيد الرحلة كما كانت بلا فقد
     ...(isDefault ? [] : [{ name: 'focus', label: 'ركّز على المبادرة', type: 'check', section: 'journey',
       help: 'يرى المشارك وثيقة مبادرته أولًا في الرئيسية والرحلة والتذكيرات، وتبقى بقية الرحلة متاحة له تحت «متاح لك أيضًا» دون قفل. القياس القبلي والبعدي وتقييم 360 يبقى إلزاميًا. الإلغاء يعيد الرحلة كما كانت ولا يضيع شيء مما أنجزه.' }]),
+    // بوابة بطاقة المبادرة (cardGateOf في logic.js على الخادم، قرار المالك 2026-11-30). الدفعة المفتوحة تنطلق دائمًا
+    ...(isDefault ? [] : [{ name: 'card_gate', label: 'بعد تسليم بطاقة المبادرة', type: 'select', section: 'journey',
+      options: { provisional: 'تنطلق الرحلة والمستشار يراجع البطاقة', approval: 'تنتظر الرحلة اعتماد البطاقة' },
+      help: 'الأصل أن يتابع المشارك رحلته بعد تسليم بطاقته، والمستشار يراجعها خلال يومي عمل. «تنتظر الاعتماد» لجهة تشترط اعتماد المبادرة قبل أي عمل. وفي الحالين لا يكون تقديم الوثيقة كاملة قبل اعتماد البطاقة.' }]),
     { name: 'hidden_before', label: '', type: 'multi', options: {}, show: () => false, section: 'journey' },
     { name: 'hidden_requirements', label: 'بنود مخفية من رحلة هذه الدفعة', type: 'multi',
       options: Object.fromEntries(reqs.filter((r) => r.active !== false).map((r) => [r.code, reqLabel(r, reqs)])),
@@ -581,7 +585,7 @@ export function journeyView(def = {}, hidden = [], before = []) {
 export function cohortToForm(c = {}) {
   const v = { ...c, program_version_id: c.program_version_id || '', organization_id: c.organization_id || '',
     capacity_on: c.capacity != null && c.capacity !== '',
-    level_mode: c.level_mode || 'mixed', content_level: c.content_level || '', project_mode: c.project_mode || 'individual', hidden_requirements: c.hidden_requirements || [], supervision: c.supervision || 'peers_expert',
+    level_mode: c.level_mode || 'mixed', content_level: c.content_level || '', project_mode: c.project_mode || 'individual', hidden_requirements: c.hidden_requirements || [], supervision: c.supervision || 'peers_expert', card_gate: c.card_gate === 'approval' ? 'approval' : 'provisional',
     // المخفي كما حُفظ، للمقارنة وحدها فلا يُرسل
     hidden_before: c.hidden_requirements || [],
     // المحور مفتاح: يُرسل حين يتغير وحده، فلا يمس حفظ دفعة لم يُلمس فيها
