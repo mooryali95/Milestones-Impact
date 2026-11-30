@@ -223,7 +223,7 @@ const DEMO_OPEN = new Set(['track.seen', 'guide.state', 'guide.clear', 'guide.co
   'assessment.get', 'assessment.answer', 'assessment.submit', 'requirement.update', 'passkey.list', 'passkey.dismiss', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.preview',
   'handbook.export', 'models.list', 'models.get', 'models.save', 'lab.list', 'lab.start', 'lab.answer', 'lab.draft', 'lab.hint', 'lab.check', 'achievements', 'certificate',
   'handbook.ping', 'video.ping', 'content.ping', 'content.open', 'workshop.checkin', 'impact.mine', 'impact.no-manager', 'rater.revoke', 'f360.mine', 'f360.self', 'f360.remove', 'f360.report',
-  'f360.plan', 'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.doc', 'capstone.options', 'tracking.get', 'tracking.save',
+  'f360.plan', 'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.doc', 'capstone.options', 'tracking.get', 'tracking.save',
   'capstone.shares', 'capstone.share-update', 'capstone.share-revoke', 'capstone.note-mark',
   'commitment.mine', 'commitment.save', 'commitment.review', 'commitment.to-initiative', 'public.state']);
 
@@ -252,7 +252,7 @@ const GATE_PROGRAM = new Set(['track.seen', 'guide.state', 'guide.ask', 'guide.c
   'peer.list', 'peer.ask', 'peer.answer', 'peer.close', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.export', 'handbook.ping',
   'models.list', 'models.get', 'models.save', 'achievements', 'content.ping', 'content.open',
   'f360.mine', 'f360.start', 'f360.self', 'f360.nominate', 'f360.remove', 'f360.submit', 'f360.report', 'f360.plan',
-  'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.doc', 'capstone.options', 'tracking.get', 'tracking.save',
+  'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.doc', 'capstone.options', 'tracking.get', 'tracking.save',
   'capstone.shares', 'capstone.share-create', 'capstone.share-update', 'capstone.share-revoke', 'capstone.note-mark',
   // نقرة الالتزام المنجز إلى وثيقة المبادرة تحفظ فصلها بحراس models.save نفسها
   'commitment.to-initiative']);
@@ -435,6 +435,8 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   'capstone.get': (p) => X.get(p),
   'capstone.summary': (p, b) => X.saveSummary(p, b),
   'capstone.submit': (p) => X.submit(p),
+  // سحب التقديم للتعديل قبل بدء المراجعة (تصور تعديل الوثيقة، المرحلة 1)
+  'capstone.withdraw': (p) => X.withdraw(p),
   'capstone.doc': (p) => X.doc(p),
   // قرار القائد في رمز التحقق بوثيقته المعتمدة (المرحلة 33): owner.qr لصاحب الوثيقة وحده
   'capstone.options': (p, b) => X.ownerOptions(p, b),

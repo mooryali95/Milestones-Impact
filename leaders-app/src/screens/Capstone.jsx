@@ -17,7 +17,7 @@ import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leader
 import { GuidanceButton } from './Guidance.jsx';
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
 import { CARD_WAIT_LINE_AR, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
-import { doerAr, revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { CAPSTONE_UNDER_REVIEW_AR, CAPSTONE_WITHDRAW_AR, doerAr, revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { countAr, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
 import { docDownloadAr, WORKING_DOWNLOAD_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { caseStatus } from '../../../supabase/functions/leaders-api/business-case.js';
@@ -259,8 +259,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     setMsg(r.success ? { ok: 'حُفظ الملخص.' } : { err: r.message });
   };
   const submit = async () => {
-    // جولات التحسين الباقية من مصدرها (MAX_REVISIONS) بعد طرح ما استُهلك (c.revisions)
-    const left = Math.max(0, MAX_REVISIONS - (c.revisions || 0));
+    // جولات التحسين الباقية من إعداد البرنامج (c.max_revisions، والافتراض MAX_REVISIONS) بعد طرح ما استُهلك (c.revisions)
+    const left = Math.max(0, (c.max_revisions ?? MAX_REVISIONS) - (c.revisions || 0));
     if (!window.confirm(`تُقدَّم الوثيقة إلى المستشار، وتُقفل فصولها حتى تعود إليك. ${left ? revisionRoundAr(left) : REVISIONS_SPENT_AR} متابعة؟`)) return;
     setBusy('submit'); setMsg(null);
     if (summary !== (c.summary || '')) await call('capstone.summary', { summary });
@@ -270,6 +270,16 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     setD(r);
     // notified.reviewer من الخادم: لا يُوعد ببريد المستشار إن لم يصل إشعار التقديم إلى مراجع
     setMsg({ ok: 'قُدّمت الوثيقة للمراجعة. يصلك بريد بالقرار.' });
+  };
+  // سحب التقديم للتعديل قبل بدء المراجعة (can_withdraw من الخادم): لا يُحسب من جولات التحسين
+  const withdraw = async () => {
+    if (!window.confirm(CAPSTONE_WITHDRAW_AR.confirm)) return;
+    setBusy('withdraw'); setMsg(null);
+    const r = await call('capstone.withdraw');
+    setBusy('');
+    if (!r.success) return setMsg({ err: r.message });
+    setD(r);
+    setMsg({ ok: CAPSTONE_WITHDRAW_AR.done });
   };
   // ملف PDF لكل نسخة بزرها (قرار المالك 2026-11-25): يُبنى من وثيقة الخادم لحظة الطلب، فيعكس آخر ما كُتب، والمعتمدة من لقطتها.
   // متجهي من الخادم حين يتاح (r.pdf)، وإلا في المتصفح (pdf.js downloadBest). التقدم يظهر في الزر نفسه
@@ -350,6 +360,16 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           <small className="muted">أعاد {doerAr(c.review.by)} الوثيقة إليك. عدّل الفصول ثم أعد التقديم.</small>
         </div>
       ))}
+      {/* عند المراجعة: سطر محايد، ومعه السحب للتعديل ما دامت المراجعة لم تبدأ (canWithdraw) */}
+      {c.status === 'submitted' && (
+        <div className="card cp-review" data-testid="under-review">
+          <p>{CAPSTONE_UNDER_REVIEW_AR}</p>
+          {c.can_withdraw && (<>
+            <small className="muted">{CAPSTONE_WITHDRAW_AR.hint}</small>
+            <div><button className="btn ghost sm" disabled={!!busy} onClick={withdraw} data-testid="withdraw">{busy === 'withdraw' ? 'لحظة…' : CAPSTONE_WITHDRAW_AR.button}</button></div>
+          </>)}
+        </div>
+      )}
       {c.status === 'returned' && d.resubmit_until && <p className="small" data-testid="resubmit-until">أعد إرسال وثيقتك قبل نهاية {dateAr(d.resubmit_until)}، وإلا حُسبت درجتها صفرًا.</p>}
       {c.status === 'approved' && (
         <div className="card cp-review ok">

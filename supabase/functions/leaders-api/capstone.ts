@@ -18,9 +18,9 @@ import { summaryFromCard } from './business-case.js';
 import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
-  APPROVAL_POINTS, bindAnswers, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, CARD_WAIT_LINE_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
+  APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, CARD_WAIT_LINE_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
   capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
-import { APPROVAL_SLA_AR, DECIDER_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
+import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
 import { docFingerprint, freezeIssued, issuedFingerprint, rejectionStats, verifyKey } from './doc-quality.js';
 import { docFormFor } from './doc-form.js';
@@ -215,6 +215,8 @@ export async function get(p: any) {
     capstone: {
       status, status_title: (STATUS_TITLES as Record<string, string>)[status], summary: c?.summary_ar || '', revisions: c?.revisions || 0, max_revisions: d.cfg.max_revisions,
       submitted_at: c?.submitted_at || null, approved_at: c?.approved_at || null,
+      // سحب التقديم قبل بدء المراجعة (canWithdraw): أول ملاحظة أو قرار من المستشار يغلقه
+      can_withdraw: canWithdraw(c, d.sections.map((x: any) => ({ reviewed_at: x.sub?.reviewed_at || null }))),
       // الملاحظات تصل المشارك فور المراجعة، والدرجات بعد الاعتماد
       review: reviewView(c, status === 'approved', c?.reviewed_at ? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id] : 'advisor'), sponsor: sponsorView(c),
     },
@@ -237,6 +239,25 @@ export async function saveSummary(p: any, b: Body) {
   const summary = String(b.summary ?? '').trim().slice(0, 3000) || null;
   must(await db.from('capstones').upsert({ participant_id: p.id, summary_ar: summary, updated_at: new Date().toISOString() }, { onConflict: 'participant_id' }));
   return { success: true };
+}
+
+// سحب التقديم للتعديل قبل بدء المراجعة (تصور تعديل الوثيقة، المرحلة 1): يعيدها مسودة، ولا يمس revisions، ويُسجَّل في التدقيق.
+// التحديث مشروط بالحالة submitted، فلا يسبق قرارًا صدر بين القراءة والكتابة
+export async function withdrawSubmission(p: any) {
+  const [{ data: c }, { data: subs }] = await Promise.all([
+    db.from('capstones').select('status, submitted_at, reviewed_at, revisions').eq('participant_id', p.id).maybeSingle(),
+    db.from('model_submissions').select('reviewed_at').eq('participant_id', p.id),
+  ]);
+  if (!canWithdraw(c as any, (subs as any[]) || [])) throw new Fail(CAPSTONE_WITHDRAW_AR.closed, 409, 'review_started');
+  const now = new Date().toISOString();
+  const data = must(await db.from('capstones').update({ status: 'draft', updated_at: now }).eq('participant_id', p.id).eq('status', 'submitted').select('participant_id'));
+  if (!(data as any[])?.length) throw new Fail(CAPSTONE_WITHDRAW_AR.closed, 409, 'review_started');
+  await audit('participant', p.email, 'capstone.withdraw', 'capstones', p.id, { status: 'submitted', submitted_at: (c as any).submitted_at }, { status: 'draft', revisions: (c as any).revisions || 0 });
+  return { success: true };
+}
+export async function withdraw(p: any) {
+  await withdrawSubmission(p);
+  return await get(p);
 }
 
 export const CAPSTONE_CLOSED_AR = 'انتهت دفعتك وانقضت مهلة إرسال الوثيقة، فلا تُرسل الآن. تواصل مع فريق البرنامج';

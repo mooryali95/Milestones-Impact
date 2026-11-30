@@ -53,6 +53,20 @@ export const READY_MIN = 80;
 // تحسين واحد بعد ملاحظات المستشار، ثم يُعتمد أو يُعاد بقرار مسبب
 export const MAX_REVISIONS = 1;
 
+// ── سحب التقديم قبل بدء المراجعة (تصور تعديل الوثيقة بعد التقديم، المرحلة 1، قرار المالك 2026-11-30) ──
+// بدء المراجعة = أول ملاحظة أو قرار من المستشار على التقديم الحالي: reviewed_at في الوثيقة أو في أحد فصولها
+// بعد submitted_at. ما قبل التقديم الحالي (جولة سابقة أو قراءة المسودة الحية) لا يُحسب بدءًا
+/** @param {{ status?: string|null, submitted_at?: string|null, reviewed_at?: string|null }|null|undefined} c @param {{ reviewed_at?: string|null }[]} [sections] */
+export function reviewStarted(c, sections = []) {
+  if (!c?.submitted_at) return !!c?.reviewed_at;
+  const since = Date.parse(c.submitted_at);
+  const after = (/** @type {string|null|undefined} */ t) => !!t && Date.parse(t) >= since;
+  return after(c.reviewed_at) || (sections || []).some((s) => after(s?.reviewed_at));
+}
+// السحب للمرسلة وحدها ما دامت المراجعة لم تبدأ. لا يُحتسب من التحسينات (revisions لا تتغير)
+/** @param {{ status?: string|null, submitted_at?: string|null, reviewed_at?: string|null }|null|undefined} c @param {{ reviewed_at?: string|null }[]} [sections] */
+export const canWithdraw = (c, sections = []) => c?.status === 'submitted' && !reviewStarted(c, sections);
+
 // ── إعداد الوثيقة لكل برنامج (تصور الوثيقة الموحد 4.6، م5): programs.capstone_settings مجمد في program_versions ──
 // الافتراض هنا وحده، وهو الثوابت نفسها، فبرنامج بلا إعداد لا يتغير فيه شيء لأحد. المهلة بعد انتهاء الدفعة
 // (capstone_grace_days) مصدرها إعداد التقييم النهائي (final.js FINAL_DEFAULTS) ولا تُكرر هنا
