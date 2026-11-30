@@ -676,6 +676,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
             <Fragment key={f.key}>{k > 0 && '، '}<a href={`#${uid}-${f.key}-box`} className="ws-goto" onClick={(e) => { e.preventDefault(); goTo(f.key); }}>{f.label}</a></Fragment>
           ))}</p>}
           <div className="ws-bar" ref={barRef} data-testid="save-bar">
+            {/* السابق والتالي المختصر على الهاتف (Capstone.jsx)، فوق شريط التبويب ولا يُرى مع لوحة المفاتيح */}
+            {chapter?.compactNav}
             {/* منطقة حية دائمة يُكتب فيها «تم الحذف» فيُقرأ بلطف، وزر «تراجع» في متناول لوحة المفاتيح ضمن الشريط */}
             <div className="ws-undo-slot" role="status" aria-live="polite" onMouseEnter={() => setUndoHold(true)} onMouseLeave={() => setUndoHold(false)} onFocus={() => setUndoHold(true)} onBlur={() => setUndoHold(false)}>
               {undo && <div className="alert ws-undo" data-testid="undo-toast" key={undo.at}><span>تم الحذف</span><button type="button" className="btn ghost sm" onClick={restore}>تراجع</button></div>}

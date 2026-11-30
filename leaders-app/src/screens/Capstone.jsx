@@ -118,7 +118,7 @@ export function QrOption({ state, onSaved }) {
 }
 
 const STATUS_CHIP = { draft: '', submitted: 'gold', returned: 'bad', accepted: 'gold', approved: 'ok' };
-const FLOW = [['draft', 'ابنِ الفصول'], ['submitted', 'مراجعة المستشار'], ['accepted', 'تأييد الراعي'], ['approved', 'الاعتماد']];
+const FLOW = [['draft', 'بناء الفصول'], ['submitted', 'مراجعة المستشار'], ['accepted', 'تأييد الراعي'], ['approved', 'الاعتماد']];
 // طور «تأييد الراعي» لمن له راعٍ وحده: بريد راعٍ في البطاقة أو حالة تأييد مسجلة
 export const flowFor = (hasSponsor) => (hasSponsor ? FLOW : FLOW.filter(([k]) => k !== 'accepted'));
 
@@ -223,6 +223,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const [shareOpen, setShareOpen] = useState(false);
   const [vizOpen, setVizOpen] = useState(false);
   const [msg, setMsg] = useState(null);
+  const [askSubmit, setAskSubmit] = useState(false);
   const [skipDiscovery, setSkipDiscovery] = useState(false);
   // درج «التوجيه والإرشاد» في الرأس: مدخل واحد، وبطاقة التعثر والفحوص تفتحه على سياقها (ask)
   const [ask, setAsk] = useState(null);
@@ -261,15 +262,17 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       // الفصل الختامي المؤجل للتأسيسي: مقفل حتى آخر أسبوعين من برنامجه، أو حتى اعتماد الوثيقة بلا نهاية معروفة (closingState في capstone.js)
       deferred: d.sections.find((x) => x.id === id)?.deferred ? d.sections.find((x) => x.id === id) : null };
   };
+  const leaveOpen = () => (leaveRef.current ? leaveRef.current() : true);
+  const backFromChapter = () => { setOpen(null); load(); window.scrollTo({ top: 0 }); };
   if (open) {
     return (
       <div className="page">
         <AssistantContext.Provider value={assistant}>
         <ModelView key={open} id={open} name={me.participant.full_name} backLabel="وثيقة مبادرتك" onBack={() => { setOpen(null); load(); }} onPoints={() => {}}
           nav={d?.success ? <Spine sections={d.sections} checks={d.checks} card={d.card} status={d.capstone.status} current={open} fresh={fresh} onOpen={go} onHandbook={onHandbook} /> : null}
-          chapter={d?.success ? chapterCtx(open) : null} leaveRef={leaveRef} />
+          chapter={d?.success ? { ...chapterCtx(open), compactNav: <ChapterNav compact sections={d.sections} current={open} onBeforeLeave={leaveOpen} onGo={go} onBack={backFromChapter} /> } : null} leaveRef={leaveRef} />
         {/* السابق والتالي بترتيب الفصول، أيًا كانت حال التقديم. الانتقال ينتظر حفظ الفصل صريحًا، وفشله يبقيه مكانه */}
-        {d?.success && <ChapterNav sections={d.sections} current={open} onBeforeLeave={() => (leaveRef.current ? leaveRef.current() : true)} onGo={go} onBack={() => { setOpen(null); load(); window.scrollTo({ top: 0 }); }} />}
+        {d?.success && <ChapterNav sections={d.sections} current={open} onBeforeLeave={leaveOpen} onGo={go} onBack={backFromChapter} />}
         </AssistantContext.Provider>
         <AssistantDrawer open={!!asst} initialText={asst?.text || ''} onClose={() => setAsst(null)} />
       </div>
@@ -326,10 +329,12 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     setBusy('');
     setMsg(r.success ? { ok: 'حُفظ الملخص.' } : { err: r.message });
   };
+  // جولات التحسين الباقية من إعداد البرنامج (c.max_revisions، والافتراض MAX_REVISIONS) بعد طرح ما استُهلك (c.revisions)
+  const leftRounds = Math.max(0, (c.max_revisions ?? MAX_REVISIONS) - (c.revisions || 0));
+  const submitAskText = `تُقدَّم الوثيقة إلى المستشار، وتُقفل فصولها حتى تعود إليك. ${leftRounds ? revisionRoundAr(leftRounds) : REVISIONS_SPENT_AR} متابعة؟`;
+  // التأكيد داخل الصفحة (AskInline) بدل نافذة المتصفح
   const submit = async () => {
-    // جولات التحسين الباقية من إعداد البرنامج (c.max_revisions، والافتراض MAX_REVISIONS) بعد طرح ما استُهلك (c.revisions)
-    const left = Math.max(0, (c.max_revisions ?? MAX_REVISIONS) - (c.revisions || 0));
-    if (!window.confirm(`تُقدَّم الوثيقة إلى المستشار، وتُقفل فصولها حتى تعود إليك. ${left ? revisionRoundAr(left) : REVISIONS_SPENT_AR} متابعة؟`)) return;
+    setAskSubmit(false);
     setBusy('submit'); setMsg(null);
     if (summary !== (c.summary || '')) await call('capstone.summary', { summary });
     const r = await call('capstone.submit');
@@ -337,7 +342,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     if (!r.success) return setMsg({ err: r.message });
     setD(r);
     // notified.reviewer من الخادم: لا يُوعد ببريد المستشار إن لم يصل إشعار التقديم إلى مراجع
-    setMsg({ ok: 'قُدّمت الوثيقة للمراجعة. يصلك بريد بالقرار.' });
+    setMsg({ ok: 'قُدّمت الوثيقة للمراجعة. يصلك بريد بالقرار.', submitted: true });
   };
   // سحب التقديم للتعديل قبل بدء المراجعة (can_withdraw من الخادم): لا يُحسب من جولات التحسين
   const withdraw = async () => {
@@ -405,6 +410,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           <small>اكتمل {done} من {countAr(req.length, 'فصل واحد', 'فصلين', 'فصول', 'فصلًا')}</small>
         </div>
       </section>
+      {/* نجاح التقديم في أعلى الصفحة أيضًا، فيراه من لا يزال عند الزر ومن صعد */}
+      {msg?.submitted && <div className="alert ok" data-testid="submit-ok-top">{msg.ok}</div>}
 
       {!d.scope && (
         <div className="alert info cp-alert">
@@ -605,19 +612,21 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           <section className="card cp-act">
             {d.project_weight != null && <p className="small muted" data-testid="project-weight">وزن وثيقتك في نتيجتك {d.project_weight}%</p>}
             {msg?.err && <div className="alert err">{msg.err}</div>}
-            {msg?.ok && <div className="alert ok">{msg.ok}</div>}
+            {msg?.ok && !msg.submitted && <div className="alert ok">{msg.ok}</div>}
             <button className="btn ghost block" disabled={!!busy} onClick={() => view()}>{busy === 'doc' ? 'لحظة…' : 'ملف العمل الكامل'}</button>
             <button className="btn ghost block" disabled={!!busy} onClick={() => view('institutional')}>{busy === 'inst' ? 'لحظة…' : (d.doc_form?.name || 'الوثيقة المؤسسية')}</button>
             <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('institutional')} aria-live="polite">{busy === 'pdf-inst' ? pdfNote || 'لحظة…' : docDownloadAr(d.doc_form?.name || 'الوثيقة المؤسسية')}</button>
             <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('working')} aria-live="polite">{busy === 'pdf' ? pdfNote || 'لحظة…' : WORKING_DOWNLOAD_AR}</button>
             {editable && (
               <>
-                <button className="btn gold block" disabled={!!busy || !d.can_submit} onClick={submit}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
+                <button className="btn gold block" disabled={!!busy || !d.can_submit} onClick={() => setAskSubmit(true)}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
+                {askSubmit && <AskInline text={submitAskText} yes="قدّم الوثيقة" busy={busy === 'submit'} onYes={submit} onNo={() => setAskSubmit(false)} testid="submit-ask" />}
                 {/* لا زر معطل بلا سبب ظاهر: سبب canSubmit نفسه تحت الزر بخط مقروء */}
                 {!d.can_submit && <p className="alert warn small cp-blocker" role="status" data-testid="submit-blocker">{d.blocker || 'لا تُقدَّم الوثيقة الآن.'}</p>}
                 {d.can_submit && <small className="muted">بعد التقديم تُقفل الفصول حتى يرد المستشار{hasSponsor ? '، ثم يؤيدها راعيها' : ''}.</small>}
               </>
             )}
+            {msg?.submitted && <div className="alert ok" role="status" data-testid="submit-ok">{msg.ok}</div>}
           </section>
 
           <details className="card cp-rubric">
