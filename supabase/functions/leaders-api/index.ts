@@ -889,6 +889,8 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.guide-toggle': (a, b) => A.superWriter(a, GA.toggle, b),
   'admin.guide-orgs': (a) => GA.orgs(a),
   'admin.guide-org-set': (a, b) => A.superWriter(a, GA.orgSet, b),
+  // فحص الاتصال بالنموذج: نداء أدنى بمعاملات الإنتاج، والسبب المحجوب للمدير وحده
+  'admin.guide-probe': (a, b) => A.superWriter(a, GA.probe, b),
   'admin.guide-eval': (a) => GE.evalState(a),
   // H2: مراجعة المجموعة وتعديل حالاتها، والاعتماد للمالك وحده (يُفحص داخل الدالة)
   'admin.guide-eval-cases': (a) => GE.setGet(a),
