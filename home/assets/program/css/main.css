@@ -1297,8 +1297,7 @@ body::after {
     animation-delay: calc(var(--i, 0) * var(--stagger));
   }
   .hero-in--solid {
-    animation-name: mi-rise-solid;
-    animation-delay: 0s;
+    animation-name: mi-rise-solid;   /* بلا --i على العنصر، فلا تأخير */
   }
 }
 
