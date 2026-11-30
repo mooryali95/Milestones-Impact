@@ -423,10 +423,19 @@ export async function opsHealth(a: Admin) {
     const { fallbackState } = await import('./fallback-advisor.ts');
     const { fallbackCoverage } = await import('./advisor.ts');
     const [st, cov] = await Promise.all([fallbackState().catch(() => null), fallbackCoverage().catch(() => null)]);
+    // الدفعات التي فيها من لا يصل أحدًا، أكثرها أولًا (خمس على الأكثر): اسم الدفعة وعدد من فيها، لروابط «أين تعيّن المحكّم»
+    let nobodyCohorts: { id: string | null; name: string | null; n: number }[] = [];
+    if (cov && cov.nobody.length) {
+      const top = [...cov.nobodyByCohort].sort((a, b) => b[1] - a[1]).slice(0, 5);
+      const ids = top.map(([k]) => k).filter(Boolean);
+      const { data: rows } = ids.length ? await db.from('cohorts').select('id, name').in('id', ids) : { data: [] as any[] };
+      const nameOf = new Map((rows || []).map((r: any) => [r.id, r.name]));
+      nobodyCohorts = top.map(([k, n]) => ({ id: k || null, name: k ? nameOf.get(k) || null : null, n }));
+    }
     // دفعات بلا محكّم كاملةً بأسمائها (عدّاد تغطية المشرف العام، قرار المالك 2026-11-30)
     const ids = cov?.cohortsWithoutJudge || [];
     const names = ids.length ? await db.from('cohorts').select('id, name').in('id', ids).then((r: any) => (r.error ? null : r.data || []), () => null) : [];
-    return { fallback: st?.state ?? null, fallback_name: st?.expert?.full_name ?? null, covered: cov ? cov.covered.length : null, nobody: cov ? cov.nobody.length : null,
+    return { fallback: st?.state ?? null, fallback_name: st?.expert?.full_name ?? null, covered: cov ? cov.covered.length : null, nobody: cov ? cov.nobody.length : null, nobody_cohorts: nobodyCohorts,
       cohorts_without_judge: cov ? (names ? ids.map((id: string) => (names as any[]).find((c) => c.id === id)?.name || 'دفعة') : ids.map(() => 'دفعة')) : null };
   })();
   const slackMissing = SLACK_SECRETS.filter((k) => !Deno.env.get(k));
