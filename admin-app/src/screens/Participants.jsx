@@ -8,6 +8,8 @@ import { ErasureBanner, ErasureCard, ErasureLogLine, ErasureSheet, takeOpen } fr
 import ImportParticipants from './ImportParticipants.jsx';
 import { PersonAccess } from './Payments.jsx';
 import Form from '../Form.jsx';
+import EmployerGaps from './EmployerGaps.jsx';
+import { countryName, countryOptions, employerOf } from '../../../supabase/functions/leaders-api/countries.js';
 import {
   date, DIM, DIMS, isSuperAdmin, L, LVL, STATUS, SUB_ST, trackOfPlacements,
 } from '../leaders.js';
@@ -41,6 +43,7 @@ import { keepSpot, navKey, position, queueLabel, readQueue, saveQueue, takeSpot 
 import { MASTERY as LAB_MASTERY } from '../../../supabase/functions/leaders-api/lab.js';
 import { EFFORT_AR } from '../../../supabase/functions/leaders-api/answer-review.js';
 import { ONBOARDING_AR, ONBOARDING_STEPS, STUCK_STEPS as STUCK } from '../../../supabase/functions/leaders-api/onboarding.js';
+import { yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 const SCOPE = { project: 'مشروع', program: 'برنامج', portfolio: 'محفظة' };
 
@@ -200,7 +203,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     { key: 'seen', label: 'آخر نشاط', all: 'أي آخر نشاط', type: 'period', get: seenAt },
   ], [orgs, tracks, listCohorts, titles]); // eslint-disable-line
   // phone: الجوال يُطابَق بأي صيغة يُكتب بها (filters.js)، وهو في النص أيضًا كما كان
-  const spec = { fields, presets: PRESETS, phone: (p) => p.phone, text: (p) => [p.full_name, p.email, p.phone, p.job_title, orgOf(p)?.name || p.organization_name, tk(p), tn(tk(p))].join(' ') };
+  const spec = { fields, presets: PRESETS, phone: (p) => p.phone, text: (p) => [p.full_name, p.email, p.phone, p.job_title, orgOf(p)?.name || p.organization_name, p.employer_name, countryName(p.country), tk(p), tn(tk(p))].join(' ') };
   const SORTS = useMemo(() => ({
     name: (p) => p.full_name, org: (p) => orgOf(p)?.name || p.organization_name, track: (p) => tn(tk(p)),
     status: (p) => STATUS[p.status] || p.status, step: (p) => ONBOARDING_STEPS.indexOf(p.onboarding?.step), joined: (p) => p.created_at,
@@ -263,6 +266,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   // التذكير الموحد للمحددين في أي مرحلة (Nudges.jsx): معاينة مجمّعة بالمرحلة قبل الإرسال، والحد المشترك على الخادم
   const [nudging, setNudging] = useState(null);
   const [report, setReport] = useState(false);
+  const [gaps, setGaps] = useState(false);
   // طلب إعادة القياس للمحددين ممن سلّموا ولم يُعتمدوا (can_retake من الخادم): المدخل نفسه الذي في ملف المشارك
   const pickedRetake = all.filter((p) => picked.has(p.id) && p.can_retake).length;
   // الاعتماد الجماعي بالمستوى المحسوب (BulkApprove): للمحددين ممن ينتظرون الاعتماد، والحكم والاستبقاء على الخادم
@@ -286,6 +290,8 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     { key: 'name', label: 'الاسم', width: 26, get: (p) => p.full_name }, { key: 'email', label: 'البريد', width: 30, sensitive: true, get: (p) => p.email },
     { key: 'phone', label: 'الجوال', width: 16, sensitive: true, get: (p) => p.phone }, { key: 'title', label: 'المسمى', width: 22, get: (p) => p.job_title },
     { key: 'org', label: 'الجهة', width: 24, get: (p) => orgOf(p)?.name || p.organization_name },
+    { key: 'employer', label: 'جهة العمل', width: 24, get: (p) => employerOf(p) },
+    { key: 'country', label: 'الدولة', width: 16, get: (p) => countryName(p.country) },
     { key: 'years', label: 'سنوات الخبرة', width: 12, get: (p) => p.years_experience },
     ...DIMS.map((d) => ({ key: `lvl_${d}`, label: DIM[d], width: 12, get: (p) => lv(p, d) })),
     { key: 'cohort', label: 'الدفعة', width: 22, get: (p) => listCohorts.find((c) => c.id === p.cohort_id)?.name },
@@ -312,6 +318,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
           <MoreMenu text={MENU_TEXT} label="المزيد من إجراءات المشاركين" items={[
             canWrite && { label: 'استيراد', run: () => setImporting(true) },
             { label: 'فاعلية التذكير', run: () => setReport(true) },
+            { label: 'بيانات الجهة الناقصة', run: () => setGaps(true) },
           ]} />
         </>} />
       {serverQ && <div className="flt-cap" role="status">نتائج البحث في كل المشاركين عن «{serverQ}». <button type="button" className="flt-link" onClick={() => load()}>عُد إلى القائمة</button></div>}
@@ -322,6 +329,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
           <button className="btn-sm primary" onClick={() => setBulkApprove(shownPending.slice(0, 50))}>اعتمد المتسقين{shownPending.length > 50 ? ' (أول 50)' : ''}…</button>
         </div>
       )}
+      {gaps && <EmployerGaps onClose={() => setGaps(false)} onOpen={(id) => { setGaps(false); onOpen(id); }} />}
       {report && <NudgeReport onClose={() => setReport(false)} onOpen={(id) => { setReport(false); onOpen(id); }} />}
       {nudging && <NudgeSheet ids={nudging} onClose={(sent) => { setNudging(null); if (sent) setPicked(new Set()); }} />}
       {bulkApprove && <BulkApprove ids={bulkApprove} onPerson={onOpen} onClose={(changed) => { setBulkApprove(null); if (changed) { setPicked(new Set()); load(serverQ); } }} />}
@@ -431,7 +439,10 @@ const EDIT_FIELDS = [
   { name: 'email', label: 'البريد', type: 'email', dir: 'ltr', help: 'تغييره يُسقط توثيقه، فيوثّقه المشارك عند دخوله التالي' },
   { name: 'phone', label: 'الجوال', dir: 'ltr' },
   { name: 'job_title', label: 'المسمى' },
-  { name: 'organization_name', label: 'جهة العمل (نص يكتبه المشارك)' },
+  { name: 'organization_name', label: 'اسم الجهة في الملف (يستبدله اسم الجهة الراعية عند الربط)' },
+  // جهة العمل الفعلية والدولة (الترحيل 20261130300000): لا يمسهما الربط بجهة راعية
+  { name: 'employer_name', label: 'جهة العمل الفعلية' },
+  { name: 'country', label: 'الدولة', type: 'select', empty: 'غير محددة', options: Object.fromEntries(countryOptions().map((c) => [c.code, c.name])) },
 ];
 
 function Person({ id, orgs, canWrite, onBack, onNav }) {
@@ -678,9 +689,10 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
                 <dt>البريد</dt><dd dir="ltr">{p.email}</dd>
                 <dt>الجوال</dt><dd dir="ltr">{p.phone}</dd>
                 <dt>المسمى</dt><dd>{p.job_title}</dd>
-                <dt>جهة العمل</dt><dd>{p.organization_name}</dd>
+                <dt>جهة العمل</dt><dd>{employerOf(p) || <span className="la-muted">لم تُكتب</span>}</dd>
+                <dt>الدولة</dt><dd>{p.country ? countryName(p.country) : <span className="la-muted">لم تُحدد</span>}</dd>
                 <dt>القطاع</dt><dd>{p.sector}</dd>
-                <dt>الخبرة</dt><dd>{p.years_experience != null ? `${p.years_experience} سنة` : ''}</dd>
+                <dt>الخبرة</dt><dd>{p.years_experience != null ? yearsExpAr(p.years_experience) : ''}</dd>
                 <dt>النطاق</dt><dd>{SCOPE[p.work_scope] || 'لم يحدد'}</dd>
                 <dt>LinkedIn</dt><dd>{p.linkedin_url && <a href={p.linkedin_url} target="_blank" rel="noopener noreferrer">فتح</a>}</dd>
                 <dt>السيرة</dt><dd>{!p.cv_path ? 'لم تُرفع' : canWrite
@@ -733,7 +745,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
       </div>
       {editing && (
         <Form title={`تعديل بيانات ${p.full_name}`} fields={EDIT_FIELDS}
-          values={{ full_name: p.full_name, email: p.email, phone: p.phone || '', job_title: p.job_title || '', organization_name: p.organization_name || '' }}
+          values={{ full_name: p.full_name, email: p.email, phone: p.phone || '', job_title: p.job_title || '', organization_name: p.organization_name || '', employer_name: p.employer_name || '', country: p.country || '' }}
           onSave={async (fields) => {
             const res = await L('admin.participant-save', { participant_id: p.id, fields });
             if (res.code === 'phone_exists' && res.can_link && res.existing?.email) setLinkWith(res.existing.email);

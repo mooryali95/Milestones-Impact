@@ -32,6 +32,8 @@ export const FINAL_MEASURE_AR = {
 export const NOTES_REQUIRED = ['pass_notes', 'extend', 'fail'];
 // قرارا الاجتياز: يصدران الشهادة (certificates.ts) وينقلان المشارك إلى «أنهى البرنامج». المصدر الواحد للقائمة
 export const PASSING = ['pass', 'pass_notes'];
+// L6 (المرحلة 4): شرط التفعيل نصًا ظاهرًا تحت التقييم الختامي في ملف الخبير ولوحة الإدارة، من مصدر واحد
+export const finalFlowAr = () => `يرفعه المستشار حين تكتمل الأدلة (المكونات وتغطية الأوزان)، ويعتمده من تحددهم قواعد الاعتماد. وعند اعتماده بقرار «${PASSING.map((k) => FINAL_DECISION_AR[k]).join('» أو «')}» تُصدر الشهادة تلقائيًا، ولا تُصدر لغيرهما ولا للحساب التجريبي.`;
 
 // حالة المشارك بعد اعتماد تقييمه الختامي: الاجتياز يجعله «أنهى البرنامج»، وغيره لا يغيّرها.
 // الموقوف والمنسحب لا تُغيَّر حالتهما بقرار، فقرار إيقافه أو انسحابه يُراجَع بنفسه. null: لا تغيير
@@ -380,6 +382,14 @@ export function finalBreakdown(snapshot) {
   };
 }
 
+// المرحلة 4 (NEW-1): الدرجة المعدلة خارج 0–100 تُرفض برسالة لا تُقص بصمت (150 كانت تُحفظ 100). المصدر نفسه للشاشة والخادم
+export function scoreRangeError(value, label) {
+  if (value === '' || value == null) return '';
+  const n = Number(value);
+  if (!Number.isFinite(n)) return `قيمة ${label} يجب أن تكون رقمًا`;
+  return n < 0 || n > 100 ? `قيمة ${label} من 0 إلى 100، و${n} خارج هذا المدى` : '';
+}
+
 // التعديلات كما تُحفظ: كل تعديل بتعليل لا يقل عن عشرة أحرف، وملاحظات للمشارك مع القرارات التي تلزمها
 export function cleanAdjust(raw, computed, ctx = {}) {
   const r = raw && typeof raw === 'object' ? raw : {};
@@ -388,8 +398,11 @@ export function cleanAdjust(raw, computed, ctx = {}) {
   const out = { components: {} };
   for (const [k, v] of Object.entries(r.components || {})) {
     if (!Object.hasOwn(FINAL_COMPONENT_AR, k) || !Number.isFinite(num(v?.value))) continue;
+    const bad = scoreRangeError(v.value, `«${FINAL_COMPONENT_AR[k]}»`);
+    if (bad) throw new Error(bad);
     out.components[k] = { value: clamp(Math.round(num(v.value)), 0, 100), reason: need(v, `«${FINAL_COMPONENT_AR[k]}»`) };
   }
+  if (r.score && scoreRangeError(r.score.value, 'الدرجة النهائية')) throw new Error(scoreRangeError(r.score.value, 'الدرجة النهائية'));
   if (r.score && Number.isFinite(num(r.score.value))) out.score = { value: clamp(Math.round(num(r.score.value)), 0, 100), reason: need(r.score, 'الدرجة النهائية') };
   const after = computeFinal(computed, ctx.config || null, { ...out }, ctx);
   if (r.decision?.value && Object.hasOwn(FINAL_DECISION_AR, r.decision.value)) {

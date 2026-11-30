@@ -68,8 +68,8 @@ test('لوحة المشارك: خطأ في رسم قسم «ملفي» يبقى �
     let r = { success: true };
     if (b.action === 'me') r = me;
     else if (b.action === 'certificate') r = { success: true, certificate: null };
-    // رد تالف يُسقط رسم «بياناتي» داخل قسم «ملفي»: كائن حيث يُنتظر عدد
-    else if (b.action === 'me.privacy') r = { success: true, erase: null, erase_ready: false, exports_left: 3, contact: 'hello@x.sa', reply_days: broken ? { days: 30 } : 30 };
+    // رد تالف يُسقط رسم «بياناتي» داخل قسم «ملفي»: كائن حيث يُنتظر نص (المدة صارت تُصاغ بـdaysGenAr فلا تُسقطه)
+    else if (b.action === 'me.privacy') r = { success: true, erase: null, erase_ready: false, exports_left: 3, contact: broken ? { email: 'hello@x.sa' } : 'hello@x.sa', reply_days: 30 };
     await route.fulfill({ json: r });
   });
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-boundary-0000000000000000'); });

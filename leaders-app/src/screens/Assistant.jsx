@@ -9,6 +9,7 @@ import { call } from '../api.js';
 import { GuideChat } from './Guidance.jsx';
 import ChooseExpert from './ChooseExpert.jsx';
 import { GATE_AR } from '../../../supabase/functions/leaders-api/guide.js';
+import { daysObjAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 // أسباب يستطيع المشارك نفسه أن يفعل شيئًا فيها: يظهر له سطر بالسبب. والباقي عام (لم يُفعَّل، متوقف، التقييم،
 // التجربة، الجهة، المفتاح): لا زر ميت ولا سطر، فيختفي المدخل وحده
@@ -48,7 +49,7 @@ export function useAssistantAccess(me) {
 export const AssistantContext = createContext(null);
 export const useAssistant = () => useContext(AssistantContext);
 
-const NOTE = (d) => `المساعد يرشدك ولا يكتب مبادرتك عنك، ولا يصله منها إلا ما تكتبه هنا، ويُحفظ ما تكتبه ${d.retention_days} يومًا ثم يُحذف.`;
+const NOTE = (d) => `المساعد يرشدك ولا يكتب مبادرتك عنك، ولا يصله منها إلا ما تكتبه هنا، ويُحفظ ما تكتبه ${daysObjAr(d.retention_days)} ثم يُحذف.`;
 
 // لوحة جانبية على الحاسوب وورقة سفلية على الجوال، بعنصر <dialog> الأصلي (حبس التركيز وEsc وإعادة التركيز)
 export function AssistantDrawer({ open, initialText = '', onClose }) {

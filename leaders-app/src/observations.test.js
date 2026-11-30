@@ -21,7 +21,7 @@ describe('ملف المشارك: الملاحظات والأعلام والخط 
       models: [{ status: 'returned' }], observations: [{ kind: 'warning' }, { kind: 'commendation' }],
     }, NOW);
     expect(f.map((x) => x.key)).toEqual(['retake', 'effort', 'late', 'no_show', 'returned', 'idle', 'warnings', 'praise']);
-    expect(f.find((x) => x.key === 'late')).toMatchObject({ tone: 'bad', label: '2 معالم متأخرة', detail: 'أقصاها 9 يومًا' });
+    expect(f.find((x) => x.key === 'late')).toMatchObject({ tone: 'bad', label: 'معلمان متأخران', detail: 'أقصاها 9 أيام' });
     expect(f.find((x) => x.key === 'no_show').label).toBe('غاب عن جلسة توجيه');
   });
   it('ملف نظيف بلا أعلام، ومن لم يُعتمد بعد لا يُعدّ متوقفًا', () => {

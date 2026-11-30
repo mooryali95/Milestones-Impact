@@ -17,6 +17,7 @@ import { MIN_RATINGS } from '../../../supabase/functions/leaders-api/logic.js';
 import { cohortStateAr } from '../methodology.js';
 import { periodAr, scopeText } from '../team.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
+import { yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 // الحالة بشارة StatusChip وحدها، والنبرة من EXPERT_STATUS_TONE في labels (المرحلة 16)
 const ExpertChip = ({ status }) => <StatusChip status={status} labels={EXPERT_STATUS} tones={EXPERT_STATUS_TONE} />;
@@ -216,7 +217,7 @@ function Profile({ id, canWrite, onBack }) {
       <section className="la-card ex-head">
         <div>
           <h3>{e.full_name}</h3>
-          <p className="la-muted">{[e.title, e.years_experience != null ? `${e.years_experience} سنة خبرة` : null].filter(Boolean).join(' · ')}</p>
+          <p className="la-muted">{[e.title, e.years_experience != null ? yearsExpAr(e.years_experience) : null].filter(Boolean).join(' · ')}</p>
           <p className="la-muted" dir="ltr">{e.email}{e.phone ? ` · ${e.phone}` : ''}</p>
           <small className="la-muted">{e.source === 'admin' ? 'أضافته الإدارة' : committeeApplication(e) ? CONTENT_TRACK_AR : 'طلب انضمام'} · {date(e.created_at)}{e.approved_at ? ` · اعتُمد ${date(e.approved_at)}` : ''}</small>
           {/* طلب عضوية لجنة من «انضم كخبير محتوى»: اللجنة والإطار في سطر، والاعتماد يرسل دعوة بوابة الكتاب بتعهد السرية */}

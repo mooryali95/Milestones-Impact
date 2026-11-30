@@ -11,7 +11,7 @@ import { DEMO_COHORT_OFF_AR, demoCohortReady, demoEmailFor, removeCohortDemo } f
 import { assessmentGet, assessmentSubmit, issueSession, journeyFor, mePayload, profileSave } from './participant.ts';
 import { scoreFor } from './logic.js';
 import { cleanDemoLinkInput, DEMO_LINK_LIMITS, DEMO_LINK_MAX_ACTIVE, demoLinkState, demoLinkUrl, demoLinkView } from './demo-links.js';
-import { DEMO_FULL_NAME, DEMO_NAME_AR, DEMO_OPEN_NOTE, DEMO_RESTART_EXTRA, DEMO_RESTART_KEEP, DEMO_ROW_RESET, DEMO_SKIP_NOTE, demoLockedStages, demoSkipTarget, demoStageLine } from './demo-stage.js';
+import { DEMO_FULL_NAME, DEMO_NAME_AR, DEMO_OPEN_NOTE, DEMO_RESTART_EXTRA, DEMO_RESTART_KEEP, DEMO_ROW_LATE, DEMO_ROW_RESET, DEMO_SKIP_NOTE, demoLockedStages, demoSkipTarget, demoStageLine } from './demo-stage.js';
 import { EXPORT_SKIPPED, EXPORT_TABLES } from './privacy.js';
 import type { Admin } from './admin.ts';
 
@@ -212,7 +212,12 @@ export async function restart(p: any, _b: Body, sessionId: string) {
     if (r.error) { if (GONE_TABLE.has(String(r.error.code))) continue; must(r, 'تعذّرت إعادة الحساب التجريبي إلى البداية، حاول مرة أخرى'); }
     if ((r.data as any[] | null)?.length) cleared.push(table);
   }
-  must(await db.from('participants').update({ ...DEMO_ROW_RESET }).eq('id', p.id).eq('is_demo', true), 'تعذّرت إعادة الحساب التجريبي إلى البداية، حاول مرة أخرى');
+  let reset = await db.from('participants').update({ ...DEMO_ROW_RESET }).eq('id', p.id).eq('is_demo', true);
+  // قبل ترحيل جهة العمل والدولة: المحاولة نفسها بدون العمودين (DEMO_ROW_LATE)
+  if (reset.error && DEMO_ROW_LATE.some((k: string) => String(reset.error?.message || '').includes(k))) {
+    reset = await db.from('participants').update(Object.fromEntries(Object.entries(DEMO_ROW_RESET).filter(([k]) => !DEMO_ROW_LATE.includes(k)))).eq('id', p.id).eq('is_demo', true);
+  }
+  must(reset, 'تعذّرت إعادة الحساب التجريبي إلى البداية، حاول مرة أخرى');
   await audit('participant', p.id, 'demo.restart', 'participants', p.id, null, { cleared, by });
   const fresh = must(await db.from('participants').select('*').eq('id', p.id).single());
   return { success: true, restarted: true, ...(await mePayload(fresh)) };

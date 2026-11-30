@@ -309,6 +309,29 @@ export const LEGAL_PATH = { index: '/legal', privacy: '/legal/privacy', terms: '
 export const countAr = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`);
 // عدد المشاركين بالمطابقة العربية في تأكيدات المنسق ورسائله (مراجعة قابلية الاستخدام 2026-11: «3 مشارك»)
 // النقاط بالمعدود العربي (لا «10 نقطة»): زر الفصل ورسائل الحفظ وشارة التميز
+// المرحلة 4 (التوطين L3): المعدودات المتكررة في شاشات الخبير والمشارك والإدارة من مصدر واحد، بدل «5 سنة» و«8 أداة» و«بـ4 يومًا».
+// تقبل نصًا رقميًا (قيم الحقول) وتعيد '' لغير الرقم فلا يظهر «NaN سنة»
+const numOr = (n) => (n === '' || n == null || !Number.isFinite(Number(n)) ? null : Number(n));
+const counter = (one, two, few, many) => (n) => { const v = numOr(n); return v == null ? '' : countAr(v, one, two, few, many); };
+export const daysCountAr = counter('يوم واحد', 'يومان', 'أيام', 'يومًا');
+// المعدود بحالته: daysCountAr للمبتدأ والفاعل («أقصاها يومان»)، وdaysObjAr للنصب («متأخر يومين»، «يُحفظ يومين»)،
+// وdaysGenAr بعد حرف الجر والظرف («بعد يومين»، «خلال يوم واحد»، «بيومين»)
+export const daysObjAr = counter('يومًا واحدًا', 'يومين', 'أيام', 'يومًا');
+export const daysGenAr = counter('يوم واحد', 'يومين', 'أيام', 'يومًا');
+export const yearsAr = counter('سنة واحدة', 'سنتان', 'سنوات', 'سنة');
+export const yearsExpAr = (n) => { const t = yearsAr(n); return t && `${numOr(n) === 0 ? 'أقل من سنة' : t} خبرة`; };
+export const toolsAr = counter('أداة واحدة', 'أداتان', 'أدوات', 'أداة');
+export const testsAr = counter('اختبار واحد', 'اختباران', 'اختبارات', 'اختبارًا');
+export const milestonesAr = counter('معلم واحد', 'معلمان', 'معالم', 'معلمًا');
+export const sourcesAr = counter('مصدر واحد', 'مصدران', 'مصادر', 'مصدرًا');
+export const timesAr = counter('مرة واحدة', 'مرتان', 'مرات', 'مرة');
+// في موضع النصب («سأل مرتين»)
+export const timesObjAr = counter('مرة واحدة', 'مرتين', 'مرات', 'مرة');
+export const messagesAr = counter('رسالة واحدة', 'رسالتان', 'رسائل', 'رسالة');
+// «آخر N يومًا» لنوافذ التقارير (آخر 7 أيام، آخر يومين)
+export const lastDaysAr = (n) => { const v = numOr(n); return v == null ? '' : v === 1 ? 'آخر يوم' : v === 2 ? 'آخر يومين' : `آخر ${daysCountAr(v)}`; };
+// L2: اسم الدفعة قد يبدأ بـ«دفعة» فلا تُكرر البادئة («دفعة دفعة سفراء»)
+export const cohortAr = (name) => { const t = String(name ?? '').trim(); return !t ? '' : /^(ال)?دفعة(\s|$)/.test(t) ? t : `دفعة ${t}`; };
 export const pointsAr = (n) => countAr(Number(n) || 0, 'نقطة واحدة', 'نقطتان', 'نقاط', 'نقطة');
 export const participantsAr = (n) => countAr(Number(n) || 0, 'مشارك واحد', 'مشاركَين', 'مشاركين', 'مشاركًا');
 // حد الجلسات عند المشارك (T2): ما حجزه من حده بلا ادعاء حضور (booked وrequested تُعد)، بالمعدود العربي.
@@ -387,6 +410,11 @@ export const MILESTONE_RUBRIC = {
   impact: { title: 'الأثر', levels: ['لا أثر ظاهر', 'أثر محتمل غير مقيس', 'أثر ظاهر بدليل', 'أثر مقيس يتبناه أصحاب المصلحة'] },
   presentation: { title: 'العرض', levels: ['غير واضح', 'واضح جزئيًا', 'واضح ومقنع', 'احترافي يصلح للراعي مباشرة'] },
 };
+// M3 (المرحلة 4): بند لا يناسب طبيعة المعلم (مثل «الأثر» في معلم الملف الشخصي) يُقيَّم «لا ينطبق» فيُستثنى من المتوسط ومن النسبة
+export const RUBRIC_NA = 'na';
+export const RUBRIC_NA_AR = 'لا ينطبق';
+export const rubricScoresAr = (scores) => Object.entries(scores || {}).filter(([k]) => MILESTONE_RUBRIC[k])
+  .map(([k, v]) => `${MILESTONE_RUBRIC[k].title} ${v === RUBRIC_NA ? RUBRIC_NA_AR : `${v}/4`}`).join('، ');
 // مصادر التقييم المستمر
 // «كاتون» في التقييم: أُعيد تصميمه على CBM الثلاثي (المرحلة ط، 2026-11-04) ويبقى خارج المؤشر المستمر حتى يراجع المالك
 // المحتوى والجدول. ظهوره للمستخدمين صار مفتاحًا في الإعدادات العامة (features.katon، 2026-11-16) يقرؤه الخادم، وهذا الثابت
@@ -412,6 +440,8 @@ export const RUBRIC_SCALE = Object.freeze({
 // توحيد المقاييس قبل الجمع (الملحق 5 §3.1): خريطة صريحة «مستوى ← نسبة» من السلّم نفسه، لا تحويلًا خطيًا ضمنيًا
 export const RUBRIC_PCT = Object.freeze(Object.fromEntries(RUBRIC_SCALE.levels.map((l) => [l.n, l.pct])));
 export const RUBRIC_LEVEL_AR = Object.freeze(Object.fromEntries(RUBRIC_SCALE.levels.map((l) => [l.n, l.ar])));
+// R66vs70 (المرحلة 4): السلّم مرتكز لا خطي، فيُعرض بجانب الدرجة لئلا يُقرأ 14/20 على أنه 70٪
+export const rubricScaleAr = () => `السلّم: ${RUBRIC_SCALE.levels.map((l) => `${l.n} = ${l.pct}٪`).join('، ')}`;
 // اسم الدرجة لتقدير نموذج مخزّن، من 1 إلى 4 وحدها: طُبّق تحويل السلّم الخماسي السابق (20261107150000) وقيد القاعدة 1..4،
 // فما خارج السلّم بلا اسم
 export const rubricLevelAr = (n) => RUBRIC_LEVEL_AR[Math.round(Number(n))] || null;

@@ -29,3 +29,14 @@ describe('التنبيه الوقائي أثناء القياس', () => {
     expect(PACE_TEXT).not.toMatch(/غش|اكتشف|يدخل في تقييمك/);
   });
 });
+
+describe('calm (H5)', () => {
+  it('counts normal answers since the last rush, and resets on a fast one', () => {
+    const t = paceTracker({ floor_choice: 5, floor_likert: 2, streak: 4 });
+    let now = 0;
+    const ans = (sec) => { t.shown(now); now += sec * 1000; return t.answered('choice', now); };
+    ans(1); expect(t.calm).toBe(0);
+    ans(6); ans(7); expect(t.calm).toBe(2);
+    ans(1); expect(t.calm).toBe(0);
+  });
+});
