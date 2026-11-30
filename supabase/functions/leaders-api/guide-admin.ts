@@ -9,7 +9,7 @@ import { audit, db, Fail } from './core.ts';
 import type { Admin } from './admin.ts';
 import { requireAgentRead } from './agent-admin.ts';
 import { appSettings, adminSave } from './settings.ts';
-import { GUIDE_MODEL, GUIDE_POLICY_VERSION, riyadhWindow } from './guide.js';
+import { GUIDE_MODEL, GUIDE_POLICY_VERSION, modelOn, riyadhWindow } from './guide.js';
 import { GD, GUIDE_PARAMS, guideBreakdown, guideReport } from './guide.ts';
 import { causeLine, modelCause } from './guide-error.js';
 import { evalGateNow, pilotList, resetEvalGate } from './guide-eval.ts';
@@ -40,7 +40,7 @@ export async function dashboard(a: Admin) {
   const pilotCount = (pilots.cohorts || []).filter((c: any) => c.pilot).length;
   return {
     success: true, model: GUIDE_MODEL, policy_version: GUIDE_POLICY_VERSION,
-    settings: { enabled: !!s.enabled, cap_usd: Number(s.daily_spend_usd), daily: s.daily_questions, monthly: s.monthly_questions, retention_days: s.retention_days, extra_rules: String(s.extra_rules || '') },
+    settings: { enabled: !!s.enabled, cap_usd: Number(s.daily_spend_usd), daily: s.daily_questions, monthly: s.monthly_questions, retention_days: s.retention_days, extra_rules: String(s.extra_rules || ''), model_mode: modelOn(s) ? 'on' : 'off' },
     gate: { eval_ok: gate.ok, eval_reason: gate.reason, pilots: pilotCount, has_key: !!key },
     can_write: a.role === 'super_admin' && a.method !== 'email',
     blockers: blockers({ policy: GUIDE_POLICY_VERSION, enabled: !!s.enabled, evalOk: gate.ok, evalReason: gate.reason, hasKey: !!key, pilots: pilotCount }),

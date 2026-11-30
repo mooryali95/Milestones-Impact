@@ -6,7 +6,7 @@ import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 
 const { db } = await import('./core.ts');
 const G = await import('./guide.ts');
-const { REFUSAL_AR } = await import('./guide.js');
+const { fallbackText, modelOn, REFUSAL_AR } = await import('./guide.js');
 const { DEFAULTS } = await import('./settings.js');
 
 type Row = Record<string, any>;
@@ -61,7 +61,7 @@ function install(tables: Record<string, Row[]>, rpc: Record<string, (a: any) => 
   return { tables, calls, restore: () => Object.assign(db as any, prev) };
 }
 
-const S: any = { ...DEFAULTS.guidance, enabled: true };
+const S: any = { ...DEFAULTS.guidance, enabled: true, model_mode: true };
 const ready = { s: S, j: { journey: [{ status: 'active', title_ar: 'التدريب' }], progress: 40, initiative: false, def: {} }, gate: { ok: true, reason: null }, key: 'sk-test' };
 const p1 = { id: 'p1', full_name: 'سارة', email: 'sara@x.sa' };
 const p2 = { id: 'p2', full_name: 'خالد', email: 'khalid@x.sa' };
@@ -218,14 +218,46 @@ Deno.test('الحدان: بلوغ حد اليوم أو الشهر يُرفض ب�
   }
 });
 
-Deno.test('السقف اليومي وتعطل النموذج: السؤال يُحذف فلا يُحسب على المشارك', async () => {
-  for (const o of [{ reserve: null }, { fail: true }]) {
+Deno.test('النزول اللائق: السقف وتعطل النموذج وفراغ الرد ترد ردًا ثابتًا بلا خطأ، ولا يُحسب السؤال على المشارك', async () => {
+  for (const o of [{ reserve: null }, { fail: true }, { reply: '' }]) {
     const x = setup({}, o);
     try {
-      await assertRejects(() => G.guideAsk(p1, { text: 'كيف أبدأ مبادرتي؟' }));
-      assertEquals((x.t.tables.guidance_messages || []).length, 0);
+      const r = await G.guideAsk(p1, { text: 'كيف أبدأ مبادرتي؟' });
+      assertEquals(r.reply.verdict, 'unsure');
+      assertEquals(r.reply.source, 'fallback');
+      assertEquals(r.reply.text, fallbackText(null));
+      assertEquals(r.left, { day: S.daily_questions, month: S.monthly_questions }, JSON.stringify(o));
+      const rows = x.t.tables.guidance_messages || [];
+      assertEquals(rows.map((m: any) => [m.role, m.source]), [['user', 'fallback'], ['assistant', 'fallback']]);
     } finally { x.restore(); }
   }
+});
+
+Deno.test('وضع التشغيل مطفأ (الافتراضي): لا حجز ولا استدعاء، والرد الثابت يحيل إلى الباب الحالي', async () => {
+  assertEquals(DEFAULTS.guidance.model_mode, false);
+  assertEquals(modelOn(DEFAULTS.guidance), false);
+  assertEquals(modelOn({ model_mode: 'on' }), true);
+  const x = setup({});
+  try {
+    G.GD.gate = async () => ({ ...ready, s: { ...S, model_mode: false } });
+    G.GD.chapter = async () => ({ title: 'المعلم', md: 'نص', quiz: [] });
+    const r = await G.guideAsk(p1, { text: 'اشرح لي الفرق', context: 'handbook', chapter_id: 'hb-1' });
+    assertEquals(x.sent.length, 0);
+    assertEquals(x.t.calls.filter((c) => c.fn === 'guidance_claim' || c.fn === 'guidance_spend_reserve').length, 0);
+    assertEquals(r.reply.text, fallbackText('المعلم'));
+    assert(r.reply.text.includes('«المعلم»') && !/[–—]/.test(r.reply.text));
+    assertEquals(r.reply.sources, ['المعلم']);
+    assertEquals(r.left, { day: S.daily_questions, month: S.monthly_questions });
+  } finally { x.restore(); }
+});
+
+Deno.test('مصدر الرد: رفض الموجّه router، ورد النموذج model', async () => {
+  const x = setup({});
+  try {
+    const r = await G.guideAsk(p1, { text: 'كيف أبدأ مبادرتي؟' });
+    assertEquals(r.reply.source, 'model');
+    assertEquals((x.t.tables.guidance_messages || []).filter((m: any) => m.role === 'assistant').map((m: any) => m.source), ['model']);
+  } finally { x.restore(); }
 });
 
 Deno.test('الحارس: رد يكشف إجابة سؤال الباب يُستبدل برفض، والبريد والرابط يُحجبان', async () => {

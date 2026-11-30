@@ -18,7 +18,7 @@ import { guidanceFor } from './guidance.ts';
 import { currentStages } from './journey-map.js';
 import {
   contextLine, GATE_AR, rulesWith, GUIDE_CHAPTER_CHARS, GUIDE_POLICY_VERSION, GUIDE_HISTORY, GUIDE_LIST, GUIDE_MAX_TOKENS, GUIDE_MODEL, GUIDE_RESERVE_TOKENS, GUIDE_RULES,
-  guideGate, GUIDE_VERIFY_MODEL, left, parseReply, parseVerify, VERIFY_RULES, PROGRAM_BRIEF_SOURCES, programBrief, quizLeak, REFUSAL_AR, riyadhWindow, routeQuestion,
+  fallbackText, guideGate, GUIDE_VERIFY_MODEL, left, modelOn, parseReply, parseVerify, VERIFY_RULES, PROGRAM_BRIEF_SOURCES, programBrief, quizLeak, REFUSAL_AR, riyadhWindow, routeQuestion,
 } from './guide.js';
 import { costMicros, estimateTokens, worstCaseMicros } from '../agent-chat/pricing.ts';
 import { sanitizeOutput } from '../agent-chat/redact.ts';
@@ -97,10 +97,12 @@ async function gateFor(p: any) {
 async function counts(pid: string) {
   const w = riyadhWindow(GD.now());
   const since = w.month < w.day ? w.month : w.day;
-  const { data, error } = await db.from('guidance_messages').select('created_at, verdict')
-    .eq('participant_id', pid).eq('role', 'user').gte('created_at', since);
+  const q = (cols: string) => db.from('guidance_messages').select(cols).eq('participant_id', pid).eq('role', 'user').gte('created_at', since);
+  // أسئلة النزول اللائق (source = fallback) لا تُحسب كالمرفوضة. قبل العمود (20261130400000) يُعدّ بالحكم وحده
+  let { data, error } = await q('created_at, verdict, source');
+  if (error && missingColumn(error)) ({ data, error } = await q('created_at, verdict'));
   if (error) throw error;
-  const rows = (data || []).filter((r: any) => r.verdict !== 'refused');
+  const rows = (data || []).filter((r: any) => r.verdict !== 'refused' && r.source !== 'fallback');
   return { day: rows.filter((r: any) => r.created_at >= w.day).length, month: rows.filter((r: any) => r.created_at >= w.month).length };
 }
 
@@ -162,10 +164,14 @@ export async function programBriefNow(): Promise<string> {
   return value;
 }
 
-async function save(row: Record<string, unknown>): Promise<number | null> {
+// strip = false: لا يُعاد الحفظ بلا العمود الغائب بل يُترك الصف (سؤال النزول قبل ترحيل source لا يُحفظ حتى لا يُحسب)
+async function save(row: Record<string, unknown>, strip = true): Promise<number | null> {
   const { data, error } = await db.from('guidance_messages').insert(row).select('id').single();
   // عمود guard قبل ترحيله (20261124100000): يُعاد الحفظ بلاه، فلا يتعطل المساعد بين النشر والترحيل
+  if (error && missingColumn(error) && !strip) return null;
   if (error && missingColumn(error) && 'guard' in row) { const { guard: _g, ...rest } = row; return save(rest); }
+  // عمودا source وanswer_id قبل ترحيلهما (20261130400000): كذلك يُعاد الحفظ بلاهما
+  if (error && missingColumn(error) && ('source' in row || 'answer_id' in row)) { const { source: _s, answer_id: _a, ...rest } = row; return save(rest); }
   if (error) throw error;
   return (data as any)?.id ?? null;
 }
@@ -257,10 +263,25 @@ export async function guideAsk(p: any, b: Body) {
   if (route.kind === 'refuse') {
     try {
       await save({ participant_id: p.id, role: 'user', body: text, context: where, chapter_id: chapterId, verdict: 'refused' });
-      await save({ participant_id: p.id, role: 'assistant', body: REFUSAL_AR[route.reason], context: where, chapter_id: chapterId, verdict: 'refused', ...(route.reason === 'inject' ? { guard: 'inject' } : {}) });
+      await save({ participant_id: p.id, role: 'assistant', body: REFUSAL_AR[route.reason], context: where, chapter_id: chapterId, verdict: 'refused', source: 'router', ...(route.reason === 'inject' ? { guard: 'inject' } : {}) });
     } catch (e) { if (missing(e)) throw new Fail(GATE_AR.policy, 409, 'not_migrated'); throw e; }
     return { success: true, reply: { text: REFUSAL_AR[route.reason], verdict: 'refused' }, left: left(await counts(p.id), s) };
   }
+
+  // النزول اللائق (تصور 2026-11-30): رد ثابت يحيل إلى الباب والاستشارة بدل الخطأ، ولا يُحسب من الحد. السؤال يُحفظ بمصدره
+  // fallback فيستثنيه العدّ وحجز القاعدة، وقبل ترحيل العمود لا يُحفظ السؤال حتى لا يُحسب. السجل بلا نص
+  const fallback = async (why: string, title: string | null) => {
+    const reply = fallbackText(title);
+    let answerId: number | null = null;
+    try {
+      await save({ participant_id: p.id, role: 'user', body: text, context: where, chapter_id: chapterId, source: 'fallback' }, false);
+      answerId = await save({ participant_id: p.id, role: 'assistant', body: reply, context: where, chapter_id: chapterId, verdict: 'unsure', source: 'fallback', sources: title ? [title] : [] });
+    } catch (e) { if (missing(e)) throw new Fail(GATE_AR.policy, 409, 'not_migrated'); throw e; }
+    console.log('guide ask', JSON.stringify({ verdict: 'unsure', source: 'fallback', why }));
+    return { success: true, reply: { id: answerId, text: reply, verdict: 'unsure', sources: title ? [title] : [], source: 'fallback' }, left: left(await counts(p.id), s) };
+  };
+  // وضع التشغيل مطفأ (الافتراضي حتى يُصلح خطأ 400 وتنجح البوابة): لا حجز ولا استدعاء
+  if (!modelOn(s)) return await fallback('off', chapterId ? (await GD.chapter(p, chapterId)).title : null);
 
   // الحدان: حجز ذري يُدرج السؤال إن بقي له
   const w = riyadhWindow(GD.now());
@@ -295,7 +316,7 @@ export async function guideAsk(p: any, b: Body) {
   if (re || reserved === null || reserved === undefined) {
     await unclaim();
     if (re && !missing(re)) console.error('guide reserve', re.code || 'error');
-    throw new Fail('بلغ المساعد الذكي حده اليومي. اطلب استشارة، أو عد غدًا.', 429, 'guide_cap');
+    return await fallback('cap', chapter?.title || null);
   }
 
   let g: Awaited<ReturnType<typeof generate>>;
@@ -306,20 +327,20 @@ export async function guideAsk(p: any, b: Body) {
     // السبب في السجل وفي صحة اللوحة للمدير، والمشارك يرى الرسالة المحايدة وحدها
     await noteModelError(e, 'participant');
     await unclaim();
-    throw new Fail(ERROR_AR, 502, 'guide_model');
+    return await fallback('model', chapter?.title || null);
   }
   await db.rpc('guidance_spend_settle', { p_day: w.dayKey, p_delta: g.cost - worst }).then(() => null, () => null);
-  if (g.verdict === 'error') { await unclaim(); throw new Fail(ERROR_AR, 502, 'guide_empty'); }
+  if (g.verdict === 'error') { await unclaim(); return await fallback('empty', chapter?.title || null); }
   const { verdict, text: answer, res, cost, guard } = g;
   const sources = chapter ? [chapter.title] : [];
   const answerId = await save({
     participant_id: p.id, role: 'assistant', body: answer.slice(0, 6000), context: where, chapter_id: chapterId, verdict, sources,
     model: String(res?.model || GUIDE_MODEL).slice(0, 60), input_tokens: res?.usage?.input_tokens ?? null,
-    cache_read_tokens: res?.usage?.cache_read_input_tokens ?? null, output_tokens: res?.usage?.output_tokens ?? null, cost_micros: cost,
+    cache_read_tokens: res?.usage?.cache_read_input_tokens ?? null, output_tokens: res?.usage?.output_tokens ?? null, cost_micros: cost, source: 'model',
     ...(guard ? { guard } : {}),
   });
   console.log('guide ask', JSON.stringify({ q: questionId, verdict, guard, cost_micros: cost }));
-  return { success: true, reply: { id: answerId, text: answer, verdict, sources }, left: left(await counts(p.id), s) };
+  return { success: true, reply: { id: answerId, text: answer, verdict, sources, source: 'model' }, left: left(await counts(p.id), s) };
 }
 
 // «احذف محادثتي» (قرار المالك v8 ب): تُخفى عن المشارك فورًا، وتبقى نسخة لضمان الجودة حتى نهاية مدة الحفظ ثم تحذفها

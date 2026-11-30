@@ -220,6 +220,7 @@ export const MIGRATIONS = [
   '20261130190000_leaders_observation_edited',
   '20261130200000_leaders_nudge_sender_expert',
   '20261130300000_leaders_participant_employer_country',
+  '20261130400000_leaders_guidance_source',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -352,4 +353,5 @@ export const MIGRATION_GATES = {
   '20261130190000_leaders_observation_edited': ["tolerant", "الدالة تقرأ الملاحظات بـ'*' فغياب العمود يعني «لم تُعدّل»، والتعديل قبل الترحيل يُحفظ بلا وقته (observations.ts)"],
   '20261130200000_leaders_nudge_sender_expert': ["tolerant", "قبله يرفض القيد «expert» فيُسجل التذكير باسم المرشد كما كان (sendNudges في nudges.ts)"],
   '20261130300000_leaders_participant_employer_country': ["tolerant", "الدوال تقرأ المشارك بـ'*' فغياب العمودين يعني «لم يُكتب»، وحفظ المشارك قبل الترحيل يُعاد بدونهما (participant.ts) وحفظ الإدارة يرد برسالة واضحة (admin.ts)"],
+  '20261130400000_leaders_guidance_source': ["tolerant", "حفظ الرسالة قبل الترحيل يُعاد بلا العمودين (guide.ts save بنمط missingColumn)، والعدّ يقرأ الحكم وحده حين يغيب العمود"],
 };

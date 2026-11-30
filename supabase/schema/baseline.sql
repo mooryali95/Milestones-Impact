@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261130300000_leaders_participant_employer_country
+-- as-of migration: 20261130400000_leaders_guidance_source
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -1195,12 +1195,15 @@ create table if not exists leaders.guidance_messages (
   confirmed_at timestamp with time zone,
   hidden_at timestamp with time zone,
   guard text,
+  source text,
+  answer_id bigint,
   constraint guidance_messages_body_check CHECK (((char_length(body) >= 1) AND (char_length(body) <= 6000))),
   constraint guidance_messages_chapter_id_check CHECK ((char_length(chapter_id) <= 80)),
   constraint guidance_messages_context_check CHECK ((context = ANY (ARRAY['program'::text, 'handbook'::text, 'capstone'::text]))),
   constraint guidance_messages_guard_check CHECK (((guard IS NULL) OR (guard = ANY (ARRAY['ungrounded'::text, 'quiz'::text, 'write'::text, 'grade'::text, 'personal'::text, 'offtopic'::text, 'inject'::text, 'verify_error'::text])))),
   constraint guidance_messages_model_check CHECK ((char_length(model) <= 60)),
   constraint guidance_messages_role_check CHECK ((role = ANY (ARRAY['user'::text, 'assistant'::text]))),
+  constraint guidance_messages_source_check CHECK (((source IS NULL) OR (source = ANY (ARRAY['router'::text, 'model'::text, 'fallback'::text, 'local'::text])))),
   constraint guidance_messages_verdict_check CHECK ((verdict = ANY (ARRAY['answered'::text, 'refused'::text, 'unsure'::text, 'error'::text]))),
   constraint guidance_messages_pkey PRIMARY KEY (id)
 );
@@ -5069,6 +5072,7 @@ begin
   select count(*) filter (where created_at >= p_day_start), count(*) into d, m
     from leaders.guidance_messages
    where participant_id = p_participant and role = 'user' and verdict is distinct from 'refused'
+     and source is distinct from 'fallback'
      and created_at >= least(p_day_start, p_month_start);
   if d >= p_daily then return -1; end if;
   if m >= p_monthly then return -2; end if;
