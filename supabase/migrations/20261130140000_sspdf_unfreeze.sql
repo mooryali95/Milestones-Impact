@@ -7,7 +7,7 @@
 -- لا يعيد شيئًا لـ anon ولا لـ public: الترحيل الوحيد في المستودع الذي منح صلاحية في sspdf قبل التجميد
 -- (20261021130000_definer_functions) منح authenticated تنفيذ bootstrap_admin وسحبه صراحة من public وanon.
 -- RLS لا تُمس، ويفشل الترحيل قبل أي منح إن وُجد جدول بلا RLS أو عرض يتخطاها. لا يمس مخططًا غير sspdf.
--- بعد التطبيق: أعيدوا sspdf إلى Exposed schemas (Settings ← API) إن كان أُخرج، وراجعوا pg_policies لسياسات using (true).
+-- بعد التطبيق: أعيدوا sspdf إلى Exposed schemas (Settings ← API) إن كان أُخرج، وسياسات using (true) يرفضها الترحيل نفسه.
 -- الخطة: docs/ops/2026-11-29-فصل-sspdf-v1.md (المرحلة م0). آمن لإعادة التشغيل، ولا يفعل شيئًا إن لم يوجد المخطط أو الدور.
 
 do $$
@@ -31,6 +31,11 @@ begin
                and not coalesce('security_invoker=true' = any(c.reloptions)
                              or 'security_invoker=on' = any(c.reloptions), false))) loop
     raise exception 'sspdf.%: عرض يتخطى RLS (مادي أو بلا security_invoker)، عالجه قبل إلغاء التجميد', t;
+  end loop;
+  -- سياسة مفتوحة (using أو with check = true) تكشف بيانات SSPDF لكل مستخدم مسجّل في المشروع، ومنهم مشاركو تطبيق القادة: يوقف الترحيل
+  for t in select format('%s.%s', tablename, policyname) from pg_policies where schemaname = 'sspdf'
+             and (lower(coalesce(qual, '')) in ('true', '(true)') or lower(coalesce(with_check, '')) in ('true', '(true)')) loop
+    raise exception 'sspdf.%: سياسة مفتوحة للجميع، ضيّقها قبل إلغاء التجميد', t;
   end loop;
   grant usage on schema sspdf to authenticated;
   grant select, insert, update, delete on all tables in schema sspdf to authenticated;

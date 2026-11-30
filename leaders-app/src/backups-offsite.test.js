@@ -488,6 +488,7 @@ describe('إلغاء تجميد SSPDF (قرار المالك 2026-11-29 «فصل
     ['جدول بلا RLS', 'create table sspdf.open (id int);'],
     ['عرض بلا security_invoker', 'create view sspdf.v as select 1 x;'],
     ['عرض مادي', 'create materialized view sspdf.m as select 1 x;'],
+    ['سياسة مفتوحة', 'create table sspdf.t (id int); alter table sspdf.t enable row level security; create policy p on sspdf.t using (true);'],
   ]) it(`يفشل قبل أي منح عند ${name}`, async () => {
     const db = new PGlite();
     await db.exec(`create role anon; create role authenticated; create schema leaders; create table leaders.schema_migrations (name text primary key);
