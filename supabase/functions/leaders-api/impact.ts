@@ -352,14 +352,19 @@ export async function raterCheck(p: any, email: string) {
 
 // من يؤكد مقيّمًا منتظرًا: مستشار دفعة المشارك، ومنسقو جهته ممن يرون قائمة المشاركين. بريد بلا عنوان المقيّم
 // raterId: مرجع عنصر «ينتظرك» في صندوق المستشار (rater-confirm:<id>)، يُغلق عند التأكيد أو الرفض
-async function notifyConfirmers(p: any, flags: string[], raterId: string) {
-  const why = flags.map((f) => (RATER_FLAG_AR as Record<string, string>)[f] || f).join('، ');
+// مصدر واحد لمن يؤكد: يقرؤه الإشعار وطابور الإدارة (adminAwaitingRaters) فلا تختلف القائمتان
+async function confirmersOf(p: any) {
   const adv = await advisorOf(p).catch(() => null);
   const to: [string, string, 'expert_work' | 'coord_work', string | null][] = adv ? [[adv.email, `${CONFIG.appUrl}/x`, 'expert_work', adv.id]] : [];
   if (p.organization_id) {
     const { data: coords } = await db.from('org_coordinators').select('email, status, permissions').eq('organization_id', p.organization_id).neq('status', 'suspended');
     for (const c of coords || []) if (coordPermissions((c as any).permissions).list) to.push([(c as any).email, `${CONFIG.appUrl}/org`, 'coord_work', null]);
   }
+  return to;
+}
+async function notifyConfirmers(p: any, flags: string[], raterId: string) {
+  const why = flags.map((f) => (RATER_FLAG_AR as Record<string, string>)[f] || f).join('، ');
+  const to = await confirmersOf(p);
   for (const [email, url, category, xid] of to) await sendMail(email, `مقيّم بانتظار تأكيدك: ${p.full_name || 'مشارك'}`, raterConfirmMail(p.full_name || 'مشارك', why, url), [], { category, ...(xid ? { recipient: { kind: 'expert' as const, id: xid }, about: p.id } : {}), ref: `participant:${p.id}`, noteRef: `rater-confirm:${raterId}`, actionUntil: actionDeadline() }).catch((e) => console.error('rater confirm notify', e));
   return to.length;
 }
@@ -443,6 +448,30 @@ export async function awaitingFor(ids: string[]) {
   return (data || []).filter((r: any) => on || IMPACT_PHASES.includes(r.phase)).map((r: any) => ({ id: r.id, participant_id: r.participant_id, participant: r.participants?.full_name || null, email: r.email, full_name: r.full_name,
     relation_ar: RELATION_AR[r.relation] || r.relation, phase: r.phase, invited_at: r.invited_at,
     flags_ar: (r.verification_flags || []).map((f: string) => (RATER_FLAG_AR as Record<string, string>)[f] || f) }));
+}
+
+// طابور الإدارة للمقيّمين المنتظرين (بند المسح 4): ما لا مؤكِّد له (لا مستشار ولا منسق) يظهر فورًا، وما تجاوز مهلة
+// المؤكِّد (RATER_CONFIRM_SLA_DAYS) يظهر كذلك، فلا تبقى دعوة معلقة بلا من يراها. الإدارة تؤكد بسلطتها (adminRaterConfirm)
+export const RATER_CONFIRM_SLA_DAYS = 2;
+export async function adminAwaitingRaters(limit = 100) {
+  const on = (await features()).f360;
+  const rows = must(await db.from('raters').select('id, participant_id, email, full_name, relation, phase, verification_flags, invited_at, participants!inner(id, full_name, organization_id, is_demo)')
+    .eq('status', 'awaiting').order('invited_at').limit(limit)) as any[];
+  const late = Date.now() - RATER_CONFIRM_SLA_DAYS * 864e5;
+  const none = new Map<string, boolean>();
+  const out: any[] = [];
+  for (const r of (rows || []).filter((x: any) => !x.participants?.is_demo && (on || IMPACT_PHASES.includes(x.phase)))) {
+    const old = r.invited_at && Date.parse(r.invited_at) < late;
+    if (!old && !none.has(r.participant_id)) none.set(r.participant_id, !(await confirmersOf(r.participants).catch(() => [1])).length);
+    if (!old && !none.get(r.participant_id)) continue;
+    out.push({ id: r.id, participant_id: r.participant_id, participant: r.participants?.full_name || null, email: r.email, full_name: r.full_name,
+      relation_ar: RELATION_AR[r.relation] || r.relation, phase: r.phase, invited_at: r.invited_at, no_confirmer: !old,
+      flags_ar: (r.verification_flags || []).map((f: string) => (RATER_FLAG_AR as Record<string, string>)[f] || f) });
+  }
+  return out;
+}
+export async function adminRatersAwaiting() {
+  return { success: true, raters: await adminAwaitingRaters() };
 }
 
 // التأكيد يرسل الدعوة برابط جديد (الرمز لا يُستعاد من بصمته)، وعدم الاعتماد بسبب يُبلَّغ به المشارك.

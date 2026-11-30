@@ -4,7 +4,7 @@
 // الحساب كله على الخادم (impact.ts وlogic.js). هنا العرض: حجم الأثر
 // للدفعة، ومن تغيّر تغيرًا موثوقًا، وتثليث المصادر لكل مشارك، وإعدادات
 // الحكم. لا يُعرض فرق خام دون هامش خطأ القياس.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { DIM, DIMS, L, LVL, placementLockAr, withRunningReason } from '../leaders.js';
 import { Spinner, useUI } from '../ui.jsx';
 import { dash } from '../display.js';
@@ -201,6 +201,46 @@ function People({ list, onPerson, raterOff }) {
   );
 }
 
+// طابور المقيّمين المنتظرين (بند المسح 4): ما لا مؤكِّد له أو تجاوز مهلة مؤكِّده، تؤكده الإدارة بسلطتها أو ترفضه بسبب يصل المشارك.
+// المصدر admin.raters-awaiting (adminAwaitingRaters)، وهو نفسه مصدر بند «مقيّم ينتظر التأكيد» في «ينتظرني»
+export function RatersQueue({ canWrite, onPerson }) {
+  const { toast } = useUI();
+  const [list, setList] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const ref = useRef(null);
+  const load = useCallback(() => L('admin.raters-awaiting').then((r) => setList(r?.success ? r.raters : [])).catch(() => setList([])), []);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (list?.length && /view=raters/.test(window.location.hash)) ref.current?.scrollIntoView({ block: 'start' }); }, [list]);
+  if (!list?.length) return null;
+  const act = async (r, decision) => {
+    let reason;
+    if (decision === 'reject') { reason = window.prompt('سبب عدم الاعتماد، يصل المشارك'); if (!reason) return; }
+    setBusy(r.id);
+    const out = await L('admin.rater-confirm', { id: r.id, decision, ...(reason ? { reason } : {}) }).catch(() => null);
+    setBusy(null);
+    if (!out?.success) { toast(out?.message || 'تعذّر الحفظ، حاول بعد قليل'); return; }
+    toast(decision === 'reject' ? 'لم يُعتمد المقيّم، وأُبلغ المشارك' : 'أُكّد المقيّم وأُرسلت دعوته');
+    load();
+  };
+  return (
+    <section className="la-card" ref={ref} data-raters-queue aria-label="مقيّمون ينتظرون التأكيد">
+      <h3>مقيّمون ينتظرون التأكيد ({list.length})</h3>
+      <ul className="la-list">
+        {list.map((r) => (
+          <li key={r.id} className="la-row between">
+            <span><button type="button" className="link" onClick={() => onPerson?.(r.participant_id)}>{r.participant || 'مشارك'}</button> · {r.full_name || r.email} · {r.relation_ar}
+              <small className="la-muted"> {r.no_confirmer ? 'لا مؤكِّد له' : 'تجاوز مهلة التأكيد'}{r.flags_ar?.length ? ` · ${r.flags_ar.join('، ')}` : ''}</small></span>
+            {canWrite && <span className="la-row">
+              <button type="button" className="btn-sm primary" disabled={busy === r.id} onClick={() => act(r, 'confirm')}>أكّد</button>
+              <button type="button" className="btn-sm" disabled={busy === r.id} onClick={() => act(r, 'reject')}>لا يُعتمد</button>
+            </span>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function Impact({ orgs, onPerson, onCapstone, catalog, reload, canWrite, f360 }) {
   // false صراحة وحده يُظهر الشارة: مفاتيح لم تُقرأ بعد (null) لا تُعلَّم بها الأعمدة
   const raterOff = f360 === false;
@@ -232,6 +272,7 @@ export default function Impact({ orgs, onPerson, onCapstone, catalog, reload, ca
           <OrgSelect orgs={orgs} value={org} onChange={setOrg} />
         </div>
       </div>
+      <RatersQueue canWrite={canWrite} onPerson={onPerson} />
       {catalog?.success && !post.some((i) => i.active) && (
         <div className="la-note">القياس البعدي غير مفعّل بعد: {post.map((i) => i.key).join('، ') || 'لا أداة'}. راجع أسئلته في «أسئلة القياس» ثم فعّله، فيظهر للمشاركين حين يصلون إلى مرحلة التقييم.</div>
       )}
