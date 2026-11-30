@@ -3,8 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { acceptOf, cardGateOf, cleanCardGate, CARD_GATES, modelStatus, milestoneStatuses, cardWaitStages, cardReviewGrace } from '../../supabase/functions/leaders-api/logic.js';
-import { cardBoundChapters, cardGate, cardReadLineAr, cardStartLineAr, cardStartTitleAr, cardReviewTask, cardTeamActionOpen, CARD_WAIT_LINE_AR, submitTasks, workingDaysSince } from '../../supabase/functions/leaders-api/capstone.js';
+import { acceptOf, cardGateOf, cleanCardGate, CARD_GATES, CARD_GATE_AR, CARD_WITH_DOCUMENT, modelStatus, milestoneStatuses, cardWaitStages, cardReviewGrace } from '../../supabase/functions/leaders-api/logic.js';
+import { canSubmit, cardBoundChapters, cardGate, cardPasses, cardReadLineAr, cardStartLineAr, cardStartTitleAr, cardWaitLineAr, cardWaitTitleAr, cardReviewTask, cardTeamActionOpen, CARD_PENDING_MAIL_AR, CARD_PENDING_REVIEWER_AR, CARD_RETURN_LOCKED_AR, CARD_WAIT_LINE_AR, submitTasks, workingDaysSince } from '../../supabase/functions/leaders-api/capstone.js';
 import { MIGRATIONS, MIGRATION_GATES } from '../../supabase/functions/leaders-api/migrations.js';
 
 const ROOT = join(__dirname, '../..');
@@ -14,7 +14,7 @@ const models = (status, extra = {}) => ({ 'initiative-charter': { model_id: 'm1'
 
 describe('acceptOf: المصدر الواحد لبوابة البطاقة', () => {
   it('الأصل provisional، والدفعة المفتوحة تنطلق دائمًا', () => {
-    expect(CARD_GATES).toEqual(['provisional', 'approval']);
+    expect(CARD_GATES).toEqual(['provisional', 'approval', 'with_document']);
     expect(cardGateOf(null)).toBe('provisional');
     expect(cardGateOf({ card_gate: 'approval' })).toBe('approval');
     expect(cardGateOf({ card_gate: 'approval', is_default: true })).toBe('provisional');
@@ -38,6 +38,113 @@ describe('acceptOf: المصدر الواحد لبوابة البطاقة', () =
   it('اعتماد البطاقة يبقى شرط تسليم الوثيقة (cardGate بلا تغيير)', () => {
     expect(cardGate('submitted').ok).toBe(false);
     expect(cardGate('reviewed').ok).toBe(true);
+  });
+});
+
+describe('with_document: اعتماد البطاقة ليس شرطًا لتقديم الوثيقة (القيمة الثالثة للإعداد نفسه)', () => {
+  const W = CARD_WITH_DOCUMENT;
+  const base = { status: 'draft', scope: 'project', initiative: 'م', sections: [], readiness: 100, checks: [] };
+  const STATUSES = ['reviewed', 'submitted', 'returned', 'draft', null];
+  it('الإعداد: قيمة معروفة تُحفظ وتُقرأ، والدفعة المفتوحة provisional دائمًا', () => {
+    expect(W).toBe('with_document');
+    expect(cardGateOf({ card_gate: W })).toBe(W);
+    expect(cardGateOf({ card_gate: W, is_default: true })).toBe('provisional');
+    expect(cardGateOf({ card_gate: 'x' })).toBe('provisional');
+    expect(cleanCardGate(W)).toBe(W);
+    expect(Object.keys(CARD_GATE_AR)).toEqual([...CARD_GATES]);
+  });
+  it('الرحلة كما في provisional تمامًا (acceptOf وmodelStatus)', () => {
+    expect(acceptOf(CARD, W)).toBe(acceptOf(CARD, 'provisional'));
+    for (const st of STATUSES) {
+      const m = models(st, { return_counts: false });
+      expect(modelStatus(CARD, m, W)).toEqual(modelStatus(CARD, m, 'provisional'));
+    }
+  });
+  it('provisional وapproval وغياب الإعداد كما كانت: الاعتماد وحده يمر، بالنصوص نفسها', () => {
+    const before = {
+      reviewed: { state: 'approved', ok: true, reason: null },
+      submitted: { state: 'waiting', ok: false, reason: 'بطاقة المبادرة بانتظار اعتماد المستشار. تُقدَّم الوثيقة بعد اعتمادها.' },
+      returned: { state: 'returned', ok: false, reason: 'أُعيدت بطاقة المبادرة بملاحظات. عدّلها وسلّمها ليُعتمد اختيارها.' },
+      draft: { state: 'none', ok: false, reason: 'قدّم بطاقة المبادرة ليعتمد المستشار اختيارها قبل تقديم الوثيقة.' },
+    };
+    for (const g of [undefined, null, 'provisional', 'approval', 'x']) {
+      for (const st of STATUSES) expect(cardGate(st, g), `${g}/${st}`).toEqual(before[st || 'draft']);
+      expect(canSubmit({ ...base, card: { status: 'submitted', gate: g } }).ok).toBe(false);
+      expect(canSubmit({ ...base, card: { status: 'reviewed', gate: g } }).ok).toBe(true);
+      expect(submitTasks({ ...base, card: { status: 'submitted', gate: g } }).required.map((x) => x.key)).toEqual(['card']);
+    }
+  });
+  it('with_document: المسلَّمة تمر قبل اعتمادها، والمعادة وغير المسلَّمة تمنعان', () => {
+    expect(cardGate('submitted', W)).toEqual({ state: 'waiting', ok: true, reason: null });
+    expect(cardGate('reviewed', W)).toEqual(cardGate('reviewed'));
+    expect(cardGate('returned', W)).toEqual(cardGate('returned'));
+    expect(cardGate(null, W)).toEqual({ state: 'none', ok: false, reason: 'قدّم بطاقة المبادرة قبل تقديم الوثيقة.' });
+    expect(canSubmit({ ...base, card: { status: 'submitted', gate: W } })).toEqual({ ok: true });
+    expect(canSubmit({ ...base, card: { status: 'returned', gate: W } }).ok).toBe(false);
+    expect(canSubmit({ ...base, card: { status: null, gate: W } }).reason).toBe('قدّم بطاقة المبادرة قبل تقديم الوثيقة.');
+    // قائمة المهام لا تقول غير ما يقوله الزر: لا بند للبطاقة المسلَّمة، و«راجع بطاقتك» للمعادة كما هو
+    expect(submitTasks({ ...base, card: { status: 'submitted', gate: W } }).required).toEqual([]);
+    expect(submitTasks({ ...base, card: { status: 'returned', gate: W, bound: [] } }).required.map((x) => x.key)).toEqual(['card-review']);
+    expect(submitTasks({ ...base, card: { status: null, gate: W } }).required.map((x) => x.key)).toEqual(['card']);
+    // بقية شروط التقديم لا تتأثر
+    expect(canSubmit({ ...base, readiness: 10, card: { status: 'submitted', gate: W } }).ok).toBe(false);
+  });
+  it('الواجهة تقرأ القاعدة من حمولة الخادم (cardPasses) ولا تعيدها', () => {
+    expect(cardPasses(null)).toBe(true);
+    expect(cardPasses({ state: 'waiting', ok: true })).toBe(true);
+    expect(cardPasses({ state: 'waiting', ok: false })).toBe(false);
+    // خادم أقدم بلا ok: الاعتماد وحده يمر كما كان
+    expect(cardPasses({ state: 'approved' })).toBe(true);
+    expect(cardPasses({ state: 'waiting' })).toBe(false);
+    const cap = read('leaders-app/src/screens/Capstone.jsx');
+    expect(cap).toContain('const cardOk = cardPasses(d.card);');
+    expect(cap).not.toContain("d.card.state === 'approved';");
+    const map = read('leaders-app/src/screens/InitiativeMap.jsx');
+    expect(map).toContain("card.state === 'waiting' ? (cardPasses(card) ? 'with' : 'wait')");
+    expect(map).toContain('تُراجَع مع الوثيقة');
+  });
+  it('الخادم هو الحارس: الإعداد يُقرأ من الدفعة في العرض والإرسال، وتعذّر قراءته اشتراط للاعتماد', () => {
+    const ts = read('supabase/functions/leaders-api/capstone.ts');
+    const submit = ts.slice(ts.indexOf('export async function submit('), ts.indexOf('export function submitConfirmMail'));
+    expect(submit).toMatch(/cardOf\(d, cardGateOf\(\(await cohortOf\(p\)\.catch\(\(\) => \(\{ cohort: null \}\)\)/);
+    expect(submit.indexOf('cardGateOf(')).toBeLessThan(submit.indexOf('canSubmit('));
+    expect(submit.indexOf("'not_ready'")).toBeLessThan(submit.indexOf(".upsert("));
+    expect(ts).toContain('ok: cardGate(card.status, cardSetting).ok');
+    expect(ts).toContain('wait_line: cardWaitLineAr(cardSetting)');
+    // الحفظ يقبل القيمة من القائمة الواحدة (cleanCardGate)، ونموذج الأدمن يقرؤها من المصدر نفسه
+    const adm = read('admin-app/src/methodology.js');
+    expect(adm).toContain("[CARD_WITH_DOCUMENT]: 'تنطلق الرحلة، واعتماد البطاقة ليس شرطًا لتقديم الوثيقة'");
+    expect(adm).toContain("card_gate: CARD_GATES.includes(c.card_gate) ? c.card_gate : 'provisional'");
+    expect(adm).toContain('وقد تُبنى وثيقة كاملة على مبادرة لم يُقبل اختيارها فتُعاد كلها');
+  });
+  it('المراجع يعرف: سطر في شاشة المراجعة وبريد التقديم وسجل التدقيق، والبطاقة لا تُعاد وحدها والوثيقة عنده', () => {
+    const ts = read('supabase/functions/leaders-api/capstone.ts');
+    expect(ts).toMatch(/card_note: c\?\.status === 'submitted' && .*\?\.state\?\.status === 'submitted' \? CARD_PENDING_REVIEWER_AR : null/);
+    expect(ts).toContain("const cardPending = card?.status === 'submitted';");
+    expect(ts).toContain("...(cardPending ? { card: 'submitted' } : {})");
+    expect(ts).toContain("cardPending ? ` ${CARD_PENDING_MAIL_AR}` : ''");
+    expect(read('admin-app/src/screens/Capstones.jsx')).toContain('{d.card_note && <p className="la-warn" role="note" data-card-pending>{d.card_note}</p>}');
+    const admin = read('supabase/functions/leaders-api/admin.ts');
+    expect(admin).toContain("if ((doc as any)?.status === 'submitted') throw new Fail(CARD_RETURN_LOCKED_AR, 409, 'capstone_locked');");
+    // بريد «رحلتك مستمرة» للبطاقة المعادة يسري على كل دفعة تنطلق بعد التسليم
+    expect(admin).toContain(".cohort) !== 'approval' ? CARD_RETURNED_MAIL_AR : null;");
+    for (const s of [CARD_PENDING_REVIEWER_AR, CARD_PENDING_MAIL_AR, CARD_RETURN_LOCKED_AR]) expect(s).not.toMatch(/[-–—]/);
+  });
+  it('نصوص المشارك: لا تعد باعتماد يسبق التقديم، وسطر provisional كما هو', () => {
+    expect(cardStartTitleAr(W)).toBe('الخطوة الأولى: بطاقة المبادرة');
+    expect(cardStartLineAr(W)).toBe('اكتب بطاقة المبادرة وقدّمها، ثم تابع بقية الفصول. يراجعها مستشارك، وتقديم وثيقتك لا ينتظر اعتمادها.');
+    expect(cardReadLineAr(W, 'المستشار')).toBe('يراجع المستشار بطاقتك وأنت تتابع بقية الفصول، وتقديم وثيقتك لا ينتظر اعتمادها.');
+    expect(cardWaitLineAr(W)).toBe(`${CARD_WAIT_LINE_AR}، وتقديم وثيقتك لا ينتظر اعتمادها`);
+    expect(cardWaitTitleAr(W)).toBe('بطاقة مبادرتك عند المراجعة');
+    for (const g of ['provisional', 'approval', null, undefined]) {
+      expect(cardWaitLineAr(g)).toBe(CARD_WAIT_LINE_AR);
+      expect(cardWaitTitleAr(g)).toBe('بطاقة مبادرتك بانتظار الاعتماد');
+    }
+    const all = [cardStartTitleAr(W), cardStartLineAr(W), cardReadLineAr(W, 'المستشار'), cardWaitLineAr(W), cardWaitTitleAr(W), cardGate(null, W).reason, ...Object.values(CARD_GATE_AR)].join(' ');
+    expect(all).not.toMatch(/بعد اعتمادها|قبل أن تبني|[-–—]/);
+    const cap = read('leaders-app/src/screens/Capstone.jsx');
+    expect(cap).toContain("d.card.gate !== 'approval' ? `${d.card.wait_line || CARD_WAIT_LINE_AR}.`");
+    expect(cap).toContain('CARD_GATE_TITLE.waiting(d.card.gate)');
   });
 });
 
@@ -150,5 +257,16 @@ describe('الترحيل', () => {
     expect(sql).toMatch(/card_gate text not null default 'provisional'/);
     expect(sql).toMatch(/check \(card_gate in \('provisional', 'approval'\)\)/);
     expect(read('supabase/schema/baseline.sql')).toContain('cohorts_card_gate_chk');
+  });
+  it('القيمة الثالثة: القيد يتسع وحده، بلا تغيير القيمة الافتراضية ولا صف قائم، ويُعاد تشغيله بأمان', () => {
+    const name = '20261201110000_leaders_card_gate_with_document';
+    expect(MIGRATIONS.at(-1)).toBe(name);
+    expect(MIGRATION_GATES[name][0]).toBe('tolerant');
+    const sql = read(`supabase/migrations/${name}.sql`);
+    expect(sql).toContain('drop constraint if exists cohorts_card_gate_chk');
+    expect(sql).toContain(`check (card_gate in (${CARD_GATES.map((g) => `'${g}'`).join(', ')}))`);
+    expect(sql).not.toMatch(/\bupdate\b|\bdelete\b|set default|drop column/i);
+    expect(sql).toMatch(/on conflict do nothing/);
+    expect(read('supabase/schema/baseline.sql')).toContain(`card_gate = ANY (ARRAY[${CARD_GATES.map((g) => `'${g}'::text`).join(', ')}])`);
   });
 });

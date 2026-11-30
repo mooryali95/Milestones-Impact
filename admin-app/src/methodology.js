@@ -6,7 +6,7 @@
 import { DIM, DIMS, LVL } from './leaders.js';
 import { CONTENT_LOCK, REPO_EDIT_AR } from '../../supabase/functions/leaders-api/content-lock.js';
 import { ACTIVITY_CUSTOM_AR, ACTIVITY_KIND_AR, countAr, MODE_AR, PHASE_AR, SESSION_MODE_AR, STAGE_COMPLETE_AR, STAGE_MODE_AR, STAGE_UNLOCK_AR, TIER_AR, VERIFY_AR } from '../../supabase/functions/leaders-api/labels.js';
-import { AUTO_CHECKS, evaluatePlacement, CODE_FEATURES, DEFAULT_MODEL, hideBreaksMessage, hideBreaksStage, newlyBroken, journeyCtx, renderJourneyText, stageRules, withCandidates, SESSIONS_MAX_LIMIT, LEVEL_MODE_AR, PROJECT_MODE_AR, SUPERVISION_AR, trackKey as trackKeyOf, trackLevels as trackLevelsOf, VERIFIED_KINDS, LAB_ACCEPT_AR } from '../../supabase/functions/leaders-api/logic.js';
+import { AUTO_CHECKS, CARD_GATES, CARD_WITH_DOCUMENT, evaluatePlacement, CODE_FEATURES, DEFAULT_MODEL, hideBreaksMessage, hideBreaksStage, newlyBroken, journeyCtx, renderJourneyText, stageRules, withCandidates, SESSIONS_MAX_LIMIT, LEVEL_MODE_AR, PROJECT_MODE_AR, SUPERVISION_AR, trackKey as trackKeyOf, trackLevels as trackLevelsOf, VERIFIED_KINDS, LAB_ACCEPT_AR } from '../../supabase/functions/leaders-api/logic.js';
 import { READY_MIN } from '../../supabase/functions/leaders-api/capstone.js';
 import { CONSULT_ANY_DEFAULT, GATE_STAGE_KEYS, SERVICE_NOTE_AR, SERVICE_UNLOCK_DEFAULT, TRACK_UNTIL_DEFAULT, untilOptions } from '../../supabase/functions/leaders-api/journey.js';
 
@@ -475,8 +475,8 @@ export function cohortFields({ orgs = [], programs = [], versions = [], reqs = [
       help: 'يرى المشارك وثيقة مبادرته أولًا في الرئيسية والرحلة والتذكيرات، وتبقى بقية الرحلة متاحة له تحت «متاح لك أيضًا» دون قفل. القياس القبلي والبعدي وتقييم 360 يبقى إلزاميًا. الإلغاء يعيد الرحلة كما كانت ولا يضيع شيء مما أنجزه.' }]),
     // بوابة بطاقة المبادرة (cardGateOf في logic.js على الخادم، قرار المالك 2026-11-30). الدفعة المفتوحة تنطلق دائمًا
     ...(isDefault ? [] : [{ name: 'card_gate', label: 'بعد تسليم بطاقة المبادرة', type: 'select', section: 'journey',
-      options: { provisional: 'تنطلق الرحلة والمستشار يراجع البطاقة', approval: 'تنتظر الرحلة اعتماد البطاقة' },
-      help: 'الأصل أن يتابع المشارك رحلته بعد تسليم بطاقته، والمستشار يراجعها خلال يومي عمل. «تنتظر الاعتماد» لجهة تشترط اعتماد المبادرة قبل أي عمل. وفي الحالين لا يكون تقديم الوثيقة كاملة قبل اعتماد البطاقة.' }]),
+      options: { provisional: 'تنطلق الرحلة والمستشار يراجع البطاقة', approval: 'تنتظر الرحلة اعتماد البطاقة', [CARD_WITH_DOCUMENT]: 'تنطلق الرحلة، واعتماد البطاقة ليس شرطًا لتقديم الوثيقة' },
+      help: 'الأصل أن يتابع المشارك رحلته بعد تسليم بطاقته، والمستشار يراجعها خلال يومي عمل. «تنتظر الاعتماد» لجهة تشترط اعتماد المبادرة قبل أي عمل. وفي هذين الخيارين لا يكون تقديم الوثيقة كاملة قبل اعتماد البطاقة. الخيار الثالث يرفع هذا الشرط: يقدّم المشارك وثيقته كاملة بعد تسليم بطاقته ولو لم تُعتمد، فيراجعها المستشار مع الوثيقة، وقد تُبنى وثيقة كاملة على مبادرة لم يُقبل اختيارها فتُعاد كلها. البطاقة المعادة بملاحظات تمنع التقديم حتى يعدّلها المشارك ويسلّمها.' }]),
     { name: 'hidden_before', label: '', type: 'multi', options: {}, show: () => false, section: 'journey' },
     { name: 'hidden_requirements', label: 'بنود مخفية من رحلة هذه الدفعة', type: 'multi',
       options: Object.fromEntries(reqs.filter((r) => r.active !== false).map((r) => [r.code, reqLabel(r, reqs)])),
@@ -585,7 +585,7 @@ export function journeyView(def = {}, hidden = [], before = []) {
 export function cohortToForm(c = {}) {
   const v = { ...c, program_version_id: c.program_version_id || '', organization_id: c.organization_id || '',
     capacity_on: c.capacity != null && c.capacity !== '',
-    level_mode: c.level_mode || 'mixed', content_level: c.content_level || '', project_mode: c.project_mode || 'individual', hidden_requirements: c.hidden_requirements || [], supervision: c.supervision || 'peers_expert', card_gate: c.card_gate === 'approval' ? 'approval' : 'provisional',
+    level_mode: c.level_mode || 'mixed', content_level: c.content_level || '', project_mode: c.project_mode || 'individual', hidden_requirements: c.hidden_requirements || [], supervision: c.supervision || 'peers_expert', card_gate: CARD_GATES.includes(c.card_gate) ? c.card_gate : 'provisional',
     // المخفي كما حُفظ، للمقارنة وحدها فلا يُرسل
     hidden_before: c.hidden_requirements || [],
     // المحور مفتاح: يُرسل حين يتغير وحده، فلا يمس حفظ دفعة لم يُلمس فيها

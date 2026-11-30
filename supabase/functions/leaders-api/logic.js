@@ -1649,12 +1649,16 @@ export function capstoneSectionsStatus(keys, models) {
 export const SUBMIT_ONLY_MODELS = Object.freeze(['milestone-register', 'benefits-register', 'stage-gate', 'stakeholder-map', 'development-plan']);
 // بوابة البطاقة في الرحلة (قرار المالك 2026-11-30: «تنطلق، مع إعداد لكل دفعة»): cohorts.card_gate
 // provisional (الأصل): الرحلة تمضي بعد تسليم البطاقة والمستشار يراجعها خلال يومي عمل. approval: الرحلة تنتظر اعتمادها.
-// يُحسم هنا وحده (acceptOf) ويُلغي config.accept للبطاقة في كل نسخة. واعتماد البطاقة شرط لتسليم الوثيقة في الحالين (cardGate في capstone.js)
+// يُحسم هنا وحده (acceptOf) ويُلغي config.accept للبطاقة في كل نسخة. واعتماد البطاقة شرط لتسليم الوثيقة في هاتين القيمتين (cardGate في capstone.js)
 export const CHARTER_MODEL_KEY = 'initiative-charter';
-export const CARD_GATES = Object.freeze(['provisional', 'approval']);
-export const CARD_GATE_AR = Object.freeze({ provisional: 'تنطلق الرحلة بعد تسليم البطاقة', approval: 'تنتظر الرحلة اعتماد البطاقة' });
+// with_document (قرار المالك 2026-11-30، ترحيل 20261201110000): الرحلة كما في provisional تمامًا (acceptOf لا يفرّق بينهما)،
+// والفرق في تسليم الوثيقة وحده: تُقدَّم والبطاقة مسلَّمة ولو لم تُعتمد، فيراجعها المستشار معها (cardGate في capstone.js)
+export const CARD_WITH_DOCUMENT = 'with_document';
+export const CARD_GATES = Object.freeze(['provisional', 'approval', CARD_WITH_DOCUMENT]);
+export const CARD_GATE_AR = Object.freeze({ provisional: 'تنطلق الرحلة بعد تسليم البطاقة', approval: 'تنتظر الرحلة اعتماد البطاقة', [CARD_WITH_DOCUMENT]: 'تنطلق الرحلة وتُراجَع البطاقة مع الوثيقة' });
+// الدفعة المفتوحة provisional دائمًا، وكل قيمة غير معروفة (أو غياب العمود قبل الترحيل) تُقرأ provisional
 /** @param {any} cohort */
-export const cardGateOf = (cohort) => (cohort?.card_gate === 'approval' && !cohort?.is_default ? 'approval' : 'provisional');
+export const cardGateOf = (cohort) => (!cohort?.is_default && CARD_GATES.includes(cohort?.card_gate) ? cohort.card_gate : 'provisional');
 export function cleanCardGate(v) {
   if (v == null || v === '') return 'provisional';
   const s = String(v).trim();

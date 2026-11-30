@@ -12,7 +12,7 @@
 //     والمستوى من التسكين المعتمد، والمسار وأولويته من جدول المسارات.
 // بلا قاعدة بيانات ولا Deno، فيُختبر في vitest ويستورده الخادم والتطبيقان.
 import { cleanInitiativeTypes, INITIATIVE_TYPE_KEYS } from './initiative-type.js';
-import { DIMENSIONS, fieldsFor, keptModel, overallLevel, latinDigits, missingFields, modelsFor, workMinutes } from './logic.js';
+import { CARD_WITH_DOCUMENT, DIMENSIONS, fieldsFor, keptModel, overallLevel, latinDigits, missingFields, modelsFor, workMinutes } from './logic.js';
 import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL } from './labels.js';
 import { RATER_FLAG_AR, raterVerification } from './domains.js';
 
@@ -727,32 +727,55 @@ export const CARD_CRITERIA = Object.freeze([
   { key: 'measure', advisor: 'مشكلتها ومنفعتها المتوقعة واضحتان', self: 'يمكن قياسها برقم: الآن، والمستهدف' },
 ]);
 export const CARD_REVIEW_CRITERIA = CARD_CRITERIA.map((c) => c.advisor);
-/** @param {string | null | undefined} status حالة تسليم نموذج البطاقة */
-export function cardGate(status) {
+// إعداد الدفعة (gate من cardGateOf في logic.js) يغيّر هنا شيئًا واحدًا: في with_document تمر البطاقة المسلَّمة غير المعتمدة،
+// فتُقدَّم الوثيقة ويراجعها المستشار معها (قرار المالك 2026-11-30). state لا يتغير: البطاقة «بانتظار» حتى يقرر فيها المراجع.
+// البطاقة المعادة تمنع التقديم في كل دفعة: المراجع قرر صراحةً أن اختيار المبادرة يحتاج تعديلًا، وتقديم الوثيقة فوق قراره
+// يبني على مبادرة لم تُقبل ويتجاوز ملاحظته؛ والمشارك يعدّلها ويسلّمها فتعود «مسلَّمة» ويمر. وبلا بطاقة مسلَّمة لا تقديم في أي دفعة.
+// provisional وapproval (وكل قيمة أخرى) كما كانتا: الاعتماد شرط التقديم. ok هو القاعدة الواحدة للخادم (canSubmit) وللواجهة (cardPasses)
+/** @param {string | null | undefined} status حالة تسليم نموذج البطاقة @param {string | null} [gate] إعداد الدفعة */
+export function cardGate(status, gate = null) {
+  const free = gate === CARD_WITH_DOCUMENT;
   if (status === 'reviewed') return { state: 'approved', ok: true, reason: null };
-  if (status === 'submitted') return { state: 'waiting', ok: false, reason: 'بطاقة المبادرة بانتظار اعتماد المستشار. تُقدَّم الوثيقة بعد اعتمادها.' };
+  if (status === 'submitted') return free ? { state: 'waiting', ok: true, reason: null } : { state: 'waiting', ok: false, reason: 'بطاقة المبادرة بانتظار اعتماد المستشار. تُقدَّم الوثيقة بعد اعتمادها.' };
   if (status === 'returned') return { state: 'returned', ok: false, reason: 'أُعيدت بطاقة المبادرة بملاحظات. عدّلها وسلّمها ليُعتمد اختيارها.' };
-  return { state: 'none', ok: false, reason: 'قدّم بطاقة المبادرة ليعتمد المستشار اختيارها قبل تقديم الوثيقة.' };
+  return { state: 'none', ok: false, reason: free ? 'قدّم بطاقة المبادرة قبل تقديم الوثيقة.' : 'قدّم بطاقة المبادرة ليعتمد المستشار اختيارها قبل تقديم الوثيقة.' };
 }
+// هل تمر بوابة البطاقة لتقديم الوثيقة؟ يقرؤها العميل من حمولة الخادم (card.ok من cardGate)، فلا يعيد القاعدة.
+// خادم أقدم لا يرسل ok: الاعتماد وحده يمر كما كان. وثيقة بلا فصل بطاقة (card غائبة) لا بوابة لها
+/** @param {{ ok?: boolean, state?: string } | null | undefined} card حمولة البطاقة في capstone.get */
+export const cardPasses = (card) => !card || (card.ok ?? card.state === 'approved');
 
 // ── الانطلاق المؤقت بعد تسليم البطاقة (قرار المالك 2026-11-30: «تنطلق، مع إعداد لكل دفعة»؛ cardGateOf في logic.js) ──
 // في الدفعة provisional تمضي الرحلة بعد التسليم، والمستشار يراجع البطاقة خلال يومي عمل. cardGate أعلاه يبقى كما هو:
-// لا تُسلَّم الوثيقة كاملة قبل الاعتماد في الحالين. السطر للمشارك واحد، يقرؤه الخادم والواجهة من هنا
+// لا تُسلَّم الوثيقة كاملة قبل الاعتماد في provisional وapproval. السطر للمشارك واحد، يقرؤه الخادم والواجهة من هنا
 export const CARD_WAIT_LINE_AR = `تابع رحلتك وفصول وثيقتك، والمستشار يراجع بطاقتك خلال ${APPROVAL_SLA_AR}`;
+// with_document: السطر نفسه، ومعه أن تقديم الوثيقة لا ينتظر الاعتماد. وعنوان الانتظار لا يقول «بانتظار الاعتماد» حيث لا يُنتظر
+/** @param {string | null | undefined} gate إعداد الدفعة */
+export const cardWaitLineAr = (gate) => (gate === CARD_WITH_DOCUMENT ? `${CARD_WAIT_LINE_AR}، وتقديم وثيقتك لا ينتظر اعتمادها` : CARD_WAIT_LINE_AR);
+/** @param {string | null | undefined} gate إعداد الدفعة */
+export const cardWaitTitleAr = (gate) => (gate === CARD_WITH_DOCUMENT ? 'بطاقة مبادرتك عند المراجعة' : 'بطاقة مبادرتك بانتظار الاعتماد');
+// ما يقرؤه المراجع حين تصله الوثيقة والبطاقة لم تُراجَع (شاشة المراجعة وبريد التقديم): مصدر واحد
+export const CARD_PENDING_REVIEWER_AR = 'بطاقة المبادرة لم تُراجَع بعد، وقُدّمت الوثيقة معها. راجع البطاقة مع الوثيقة، وإن احتاج اختيار المبادرة تعديلًا فأعد الوثيقة كاملة بملاحظتك.';
+export const CARD_PENDING_MAIL_AR = 'بطاقة المبادرة لم تُراجَع بعد، فراجعها مع الوثيقة.';
+// البطاقة لا تُعاد وحدها والوثيقة عند المراجعة: فصولها مقفلة فلا يستطيع المشارك تعديلها، والإعادة للوثيقة كاملة
+export const CARD_RETURN_LOCKED_AR = 'وثيقة المبادرة عند المراجعة وفصولها مقفلة، فلا تُعاد البطاقة وحدها. أعد الوثيقة كاملة بملاحظتك على البطاقة.';
 export const CARD_REVIEW_TASK_AR = 'راجع بطاقتك';
 // ما يقرؤه المشارك قبل تسليم البطاقة يتبع إعداد الدفعة نفسه (gate من cardGateOf في logic.js)، فلا يوحي النص بقفل غير قائم:
 // الفصول لا تُقفل في أي دفعة. في provisional يسلّم البطاقة ويتابع والمستشار يراجع، وفي approval تنتظر الرحلة اعتمادها.
-// مصدر واحد لشاشة الوثيقة (Capstone.jsx) وورقة البطاقة (Models.jsx)؛ قيمة غير approval تُقرأ provisional كما في cardGateOf
+// مصدر واحد لشاشة الوثيقة (Capstone.jsx) وورقة البطاقة (Models.jsx)؛ قيمة غير approval وغير with_document تُقرأ provisional كما في cardGateOf
+// with_document: الرحلة كما في provisional، ولا يُقال «بعد اعتمادها» لأن تقديم الوثيقة لا ينتظره
 /** @param {string | null | undefined} gate إعداد الدفعة */
 export const cardStartTitleAr = (gate) => (gate === 'approval' ? 'الخطوة الأولى: اعتماد بطاقة المبادرة' : 'الخطوة الأولى: بطاقة المبادرة');
 /** @param {string | null | undefined} gate إعداد الدفعة @param {string} [sla] مدة المراجعة المعتادة */
 export const cardStartLineAr = (gate, sla = APPROVAL_SLA_AR) => (gate === 'approval'
   ? `اكتب بطاقة المبادرة وقدّمها أولًا: تنتظر رحلتك اعتماد مستشارك لها، وهو عادةً خلال ${sla}.`
-  : `اكتب بطاقة المبادرة وقدّمها، ثم تابع بقية الفصول ومستشارك يراجعها خلال ${sla}.`);
+  : gate === CARD_WITH_DOCUMENT ? 'اكتب بطاقة المبادرة وقدّمها، ثم تابع بقية الفصول. يراجعها مستشارك، وتقديم وثيقتك لا ينتظر اعتمادها.'
+    : `اكتب بطاقة المبادرة وقدّمها، ثم تابع بقية الفصول ومستشارك يراجعها خلال ${sla}.`);
 /** سطر «كيف يُقرأ عملك» في ورقة البطاقة @param {string | null | undefined} gate إعداد الدفعة @param {string} who من يراجع (REVIEWER_AR) */
 export const cardReadLineAr = (gate, who) => (gate === 'approval'
   ? `يعتمد ${who} بطاقتك قبل أن تمضي رحلتك.`
-  : `يراجع ${who} بطاقتك وأنت تتابع بقية الفصول، وتُقدَّم الوثيقة بعد اعتمادها.`);
+  : gate === CARD_WITH_DOCUMENT ? `يراجع ${who} بطاقتك وأنت تتابع بقية الفصول، وتقديم وثيقتك لا ينتظر اعتمادها.`
+    : `يراجع ${who} بطاقتك وأنت تتابع بقية الفصول، وتُقدَّم الوثيقة بعد اعتمادها.`);
 // سطر البريد الواحد عند إعادة البطاقة لمن انطلق بعد تسليمها
 export const CARD_RETURNED_MAIL_AR = 'أُعيدت بطاقة مبادرتك بملاحظات. رحلتك مستمرة؛ راجع بطاقتك وما يرتبط بها من فصول، ثم سلّمها من جديد.';
 /**
@@ -874,7 +897,8 @@ export function canSubmit(state, config = null) {
   if (!state.scope) return { ok: false, reason: 'حدد نطاق عملك (مشروع، برنامج، محفظة) في ملفك أولًا' };
   if (!state.initiative) return { ok: false, reason: 'اكتب اسم المبادرة في بطاقة المبادرة' };
   // state.card غائبة في وثيقة بلا فصل بطاقة (برنامج لا يضعها في الوثيقة): لا بوابة
-  if (state.card) { const g = cardGate(state.card.status); if (!g.ok) return { ok: false, reason: g.reason }; }
+  // gate: إعداد الدفعة (cardGateOf)، يمرره الخادم في العرض والإرسال معًا؛ غيابه يعني اشتراط الاعتماد
+  if (state.card) { const g = cardGate(state.card.status, state.card.gate); if (!g.ok) return { ok: false, reason: g.reason }; }
   // الفصل الختامي للتأسيسي (closingState وclosingExcluded) لا يمنع التقديم الأول، مقفلًا كان أو مفتوحًا
   const open = state.sections.filter((s) => !s.complete && !s.deferred && !s.later);
   if (open.length) return { ok: false, reason: `فصول لم تكتمل: ${open.map((s) => s.title).slice(0, 5).join('، ')}` };
@@ -910,7 +934,7 @@ export function submitTasks(state, config = null) {
     if (!state.scope) required.push({ key: 'scope', title: 'حدد نطاق عملك (مشروع، برنامج، محفظة) في ملفك', target: 'profile' });
     if (!state.initiative) required.push({ key: 'initiative', title: 'اكتب اسم المبادرة في بطاقة المبادرة', section: charter });
     if (state.card) {
-      const g = cardGate(state.card.status);
+      const g = cardGate(state.card.status, state.card.gate);
       // المعادة: بند «راجع بطاقتك» مربوط بالفصول المتأثرة (cardReviewTask)، وإلا سبب البوابة
       const back = cardReviewTask(state.card.status, state.card.bound || []);
       if (back) required.push(back); else if (!g.ok) required.push({ key: 'card', title: g.reason, section: charter });

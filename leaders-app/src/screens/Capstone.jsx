@@ -17,7 +17,7 @@ import Discovery from './Discovery.jsx';
 import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leaders-api/stuck.js';
 import { GuidanceButton } from './Guidance.jsx';
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
-import { CARD_WAIT_LINE_AR, cardStartLineAr, cardStartTitleAr, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
+import { CARD_WAIT_LINE_AR, cardPasses, cardStartLineAr, cardStartTitleAr, cardWaitTitleAr, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CAPSTONE_UNDER_REVIEW_AR, CAPSTONE_WITHDRAW_AR, doerAr, revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { countAr, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
 import { docDownloadAr, WORKING_DOWNLOAD_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -37,7 +37,7 @@ import { Annotated, TermLevels } from '../Term.jsx';
 
 // من قرر بالدور وحده (doerAr): «فريق البرنامج» حين قررت الإدارة. والانتظار محايد لا يسمي من ينتظر (قرار المالك 2026-11-30)
 // عنوان ما قبل التسليم يتبع إعداد الدفعة (cardStartTitleAr في capstone.js)
-const CARD_GATE_TITLE = { none: cardStartTitleAr, waiting: 'بطاقة مبادرتك بانتظار الاعتماد', returned: (by) => `أعاد ${doerAr(by)} بطاقة مبادرتك` };
+const CARD_GATE_TITLE = { none: cardStartTitleAr, waiting: cardWaitTitleAr, returned: (by) => `أعاد ${doerAr(by)} بطاقة مبادرتك` };
 // إغلاق بطاقة التوجيه راحة عرض لكل مشارك في جهازه (لا حالة رحلة)، فلا تعود الإشارة نفسها بعد «ليس الآن»
 const DISMISS_KEY = 'mi_leaders_stuck_dismissed';
 const readDismissed = () => { try { return JSON.parse(localStorage.getItem(DISMISS_KEY) || '[]'); } catch { return []; } };
@@ -302,7 +302,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   // أسئلة صاحب القرار بمستواك في الأثر من بطاقة المسار (slices.json)، متسقة مع أسئلة الجاهزية الثلاثة
   const caseQ = manifestOf(d).card?.support.case.questions || {};
   const shownChecks = den.checks === 'blocking' ? d.checks.filter((x) => x.blocking) : d.checks;
-  const cardOk = !d.card || d.card.state === 'approved';
+  // القاعدة الواحدة من الخادم (cardGate عبر card.ok): في دفعة with_document تمر البطاقة المسلَّمة قبل اعتمادها
+  const cardOk = cardPasses(d.card);
   const recent = recentChanges(d.sections);
 
   // الفصل يُفتح والصفحة قائمة خلفه (فلا يدفع حارس المغادرة الحفظ)، ثم تُحمَّل من جديد عند الرجوع فتستبدل الملخص
@@ -507,9 +508,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         <div className={`banner${d.card.state === 'returned' ? '' : ' gold'}`} data-card-gate={d.card.state}>
           <span className="ico"><Ico name={d.card.state === 'waiting' ? 'hourglass' : 'target'} /></span>
           <div className="grow">
-            <b>{d.card.state === 'returned' ? CARD_GATE_TITLE.returned(d.card.by) : d.card.state === 'none' ? CARD_GATE_TITLE.none(d.card.gate) : CARD_GATE_TITLE[d.card.state]}</b>
+            <b>{d.card.state === 'returned' ? CARD_GATE_TITLE.returned(d.card.by) : d.card.state === 'none' ? CARD_GATE_TITLE.none(d.card.gate) : CARD_GATE_TITLE.waiting(d.card.gate)}</b>
             <p className="small">{d.card.state === 'none' ? cardStartLineAr(d.card.gate, d.card.sla)
-              : d.card.state === 'waiting' ? (d.card.gate === 'provisional' ? `${d.card.wait_line || CARD_WAIT_LINE_AR}.` : `الاعتماد عادةً خلال ${d.card.sla}. تابع بقية الفصول في الأثناء، وتُقدَّم الوثيقة بعد اعتماد البطاقة.`)
+              : d.card.state === 'waiting' ? (d.card.gate !== 'approval' ? `${d.card.wait_line || CARD_WAIT_LINE_AR}.` : `الاعتماد عادةً خلال ${d.card.sla}. تابع بقية الفصول في الأثناء، وتُقدَّم الوثيقة بعد اعتماد البطاقة.`)
                 : d.card.gate === 'approval' ? `افتح بطاقة المبادرة لترى ملاحظات ${doerAr(d.card.by)}، ثم عدّلها وقدّمها من جديد.`
                   : `رحلتك مستمرة. افتح بطاقة المبادرة لترى ملاحظات ${doerAr(d.card.by)}، ثم عدّلها وقدّمها من جديد${d.card.bound?.length ? `، وراجع ما يرتبط بها: ${d.card.bound.slice(0, 5).map((b) => b.title).join('، ')}` : ''}.`}</p>
           </div>

@@ -25,7 +25,7 @@ import { ITEMS, pinSponsorFor, programPaymentDue, recordOrgDecisions } from './e
 import { checkImport, importCounts, importLimitIssue } from './import.js';
 import { adminPhoneTaken, assertPhoneFree, isPhoneConflict, lookalikeNote, nameLookalikes, phoneConflictFail, phoneOwner } from './phone-guard.ts';
 import { nameKey, phoneKey, phoneTakenAdminAr } from './phone-key.js';
-import { CARD_RETURNED_MAIL_AR, fieldKeyChange, staleCards, trackProject, cardTeamActionOpen } from './capstone.js';
+import { CARD_RETURNED_MAIL_AR, CARD_RETURN_LOCKED_AR, fieldKeyChange, staleCards, trackProject, cardTeamActionOpen } from './capstone.js';
 import { labSummary } from './lab.js';
 import { displayTitles, profileFor } from './profiles.ts';
 import { cleanProfile } from './certificates.ts';
@@ -1528,8 +1528,14 @@ export async function reviewSubmission(a: Admin, b: Body) {
 export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'system', b: Body, as: string = actor === 'admin' ? 'admin' : 'advisor') {
   // «الوثيقة الحية» (قرار المالك 2026-11-25): فصل وثيقة المبادرة غير البطاقة لا يُعاد وحده، ملاحظة الخبير عليه لا تقفله.
   // الإعادة تبقى للبطاقة (بوابة) وللوثيقة كاملة (capstone.ts)، وللنموذج خارج الوثيقة كما كان
-  const { data: cur } = b.status === 'returned' ? await db.from('model_submissions').select('learning_models(key, capstone_sort)').eq('id', String(b.id)).maybeSingle() : { data: null };
+  const { data: cur } = b.status === 'returned' ? await db.from('model_submissions').select('participant_id, learning_models(key, capstone_sort)').eq('id', String(b.id)).maybeSingle() : { data: null };
   const chapterNote = !!cur && chapterNoteOnly((cur as any).learning_models);
+  // البطاقة لا تُعاد وحدها والوثيقة عند المراجعة (تصلها مسلَّمة غير معتمدة في دفعة with_document، cardGate في capstone.js):
+  // فصول الوثيقة مقفلة حينها فلا يستطيع المشارك تعديل بطاقته، والإعادة للوثيقة كاملة (capstone.ts adminReview). الاعتماد متاح كما هو
+  if (cur && isGateModel((cur as any).learning_models?.key) && (cur as any).participant_id) {
+    const { data: doc } = await db.from('capstones').select('status').eq('participant_id', (cur as any).participant_id).maybeSingle();
+    if ((doc as any)?.status === 'submitted') throw new Fail(CARD_RETURN_LOCKED_AR, 409, 'capstone_locked');
+  }
   const status = b.status === 'returned' && !chapterNote ? 'returned' : 'reviewed';
   // D08: السلّم الرباعي الواحد (labels.js)
   const rating = b.rating ? Math.max(1, Math.min(RUBRIC_SCALE.levels.length, Math.round(Number(b.rating)))) : null;
@@ -1567,8 +1573,8 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
   if (who?.email) {
     const title = s.learning_models?.title_ar || 'النموذج التعليمي';
     const light = gate ? undefined : { who: doerKind(as) === 'advisor' ? 'مستشارك' : doerAr(as) };
-    // البطاقة المعادة في دفعة تنطلق بعد التسليم (cardGateOf): سطر واحد أن الرحلة مستمرة و«راجع بطاقتك»، لا بريد آخر
-    const line = gate && status === 'returned' && cardGateOf((await cohortOf({ id: s.participant_id }).catch(() => ({ cohort: null })) as any).cohort) === 'provisional' ? CARD_RETURNED_MAIL_AR : null;
+    // البطاقة المعادة في دفعة تنطلق بعد التسليم (cardGateOf: كل قيمة غير approval): سطر واحد أن الرحلة مستمرة و«راجع بطاقتك»، لا بريد آخر
+    const line = gate && status === 'returned' && cardGateOf((await cohortOf({ id: s.participant_id }).catch(() => ({ cohort: null })) as any).cohort) !== 'approval' ? CARD_RETURNED_MAIL_AR : null;
     sendMail(who.email, status === 'returned' ? (gate ? 'ملاحظة على نموذجك' : 'اقتراح تعديل على نموذجك') : (gate ? 'اعتُمد نموذجك' : 'ملاحظة على نموذجك'),
       reviewMail(who.full_name, title, status === 'returned', feedback, light, line, as), [], { category: 'journey' }).catch((e) => console.error(e));
   }

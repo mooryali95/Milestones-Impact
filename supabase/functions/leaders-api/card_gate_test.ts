@@ -1,8 +1,9 @@
 // بوابة بطاقة المبادرة لكل دفعة (قرار المالك 2026-11-30): acceptOf المصدر الواحد، وإجراء الفريق بعد يومي عمل
 import './_test_env.ts';
 import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
-const { acceptOf, cardGateOf, modelStatus } = await import('./logic.js');
-const { cardTeamActionOpen, staleCards } = await import('./capstone.js');
+const { acceptOf, cardGateOf, cleanCardGate, modelStatus, CARD_GATES, CARD_WITH_DOCUMENT } = await import('./logic.js');
+const { canSubmit, cardGate, cardPasses, cardTeamActionOpen, staleCards, submitTasks, CARD_PENDING_MAIL_AR } = await import('./capstone.js');
+const { submitReviewerMail } = await import('./capstone.ts');
 const { cardActionBlock } = await import('./admin.ts');
 
 const CARD = { model_key: 'initiative-charter', accept: 'reviewed' };
@@ -33,4 +34,44 @@ Deno.test('cardActionBlock: الاعتماد نيابةً بسبب مكتوب ف
   assertEquals(staleCards([sub], now), 1);
   // ما أُسند إلى الفريق (review_owner) لا يُعد تأخرًا عند المستشار
   assertEquals(staleCards([{ ...sub, review_owner: 'team' }], now), 0);
+});
+
+// ── القيمة الثالثة with_document (قرار المالك 2026-11-30): اعتماد البطاقة ليس شرطًا لتقديم الوثيقة ──
+Deno.test('with_document: الرحلة كما في provisional، والدفعة المفتوحة provisional دائمًا', () => {
+  assertEquals([...CARD_GATES], ['provisional', 'approval', 'with_document']);
+  assertEquals(cardGateOf({ card_gate: CARD_WITH_DOCUMENT }), 'with_document');
+  assertEquals(cardGateOf({ card_gate: CARD_WITH_DOCUMENT, is_default: true }), 'provisional');
+  assertEquals(cleanCardGate('with_document'), 'with_document');
+  assertEquals(acceptOf(CARD, 'with_document'), 'submitted');
+  for (const status of ['submitted', 'reviewed', 'returned', null]) {
+    const m = { 'initiative-charter': { status, return_counts: false } };
+    assertEquals(modelStatus(CARD, m, 'with_document'), modelStatus(CARD, m, 'provisional'));
+  }
+});
+
+Deno.test('cardGate وcanSubmit: provisional وapproval كما كانتا، وwith_document تمر بالمسلَّمة وحدها', () => {
+  const base = { status: 'draft', scope: 'project', initiative: 'م', sections: [], readiness: 100, checks: [] };
+  for (const gate of [undefined, null, 'provisional', 'approval']) {
+    assertEquals(cardGate('submitted', gate).ok, false);
+    assertEquals(cardGate('reviewed', gate).ok, true);
+    assertEquals(cardGate('returned', gate).ok, false);
+    assertEquals(cardGate(null, gate).reason, 'قدّم بطاقة المبادرة ليعتمد المستشار اختيارها قبل تقديم الوثيقة.');
+    assertEquals(canSubmit({ ...base, card: { status: 'submitted', gate } }).ok, false);
+    assertEquals(submitTasks({ ...base, card: { status: 'submitted', gate } }).required.map((x: any) => x.key), ['card']);
+  }
+  assertEquals(cardGate('submitted', 'with_document'), { state: 'waiting', ok: true, reason: null });
+  assertEquals(canSubmit({ ...base, card: { status: 'submitted', gate: 'with_document' } }), { ok: true });
+  assertEquals(submitTasks({ ...base, card: { status: 'submitted', gate: 'with_document' } }).required, []);
+  // المعادة بملاحظات وغير المسلَّمة تمنعان في كل دفعة
+  assertEquals(canSubmit({ ...base, card: { status: 'returned', gate: 'with_document' } }).ok, false);
+  assertEquals(canSubmit({ ...base, card: { status: null, gate: 'with_document' } }).ok, false);
+  assertEquals(submitTasks({ ...base, card: { status: 'returned', gate: 'with_document', bound: [] } }).required.map((x: any) => x.key), ['card-review']);
+  // الواجهة تقرأ ok من الحمولة، وخادم أقدم بلا ok يعني الاعتماد وحده
+  assert(cardPasses({ state: 'waiting', ok: true }));
+  assert(!cardPasses({ state: 'waiting' }));
+});
+
+Deno.test('بريد المراجع يقول إن البطاقة لم تُراجَع حين تُقدَّم الوثيقة معها، ولا يقوله في غير ذلك', () => {
+  assert(submitReviewerMail('خالد', 'سارة', 'مبادرة', false, 'https://x.test/x', true).includes(CARD_PENDING_MAIL_AR));
+  assert(!submitReviewerMail('خالد', 'سارة', 'مبادرة', false, 'https://x.test/x').includes(CARD_PENDING_MAIL_AR));
 });
