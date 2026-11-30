@@ -116,7 +116,10 @@ test('جواب البطاقة والنموذج مطفأ: «لا، أريد تط�
   await expect(dlg.getByText(/سألت المساعد الذكي: «في فصل/).or(dlg.locator('textarea').filter({ hasText: 'سألت المساعد الذكي' })).first()).toBeVisible();
   expect(s.calls.filter((c) => c.action === 'guide.ask')).toHaveLength(1);
   expect(s.calls.some((c) => c.action === 'guide.confirm' && c.message_id === 4)).toBe(true);
-  await expect(dlg.getByRole('button', { name: 'لم تقنعني، أريد التأكد' })).toBeVisible();
+  // في المحادثة رد سابق له زره؛ المقصود زر جواب البطاقة نفسه، وزر واحد له
+  const answer = dlg.getByRole('listitem').filter({ has: page.locator('[data-guide-source]') });
+  await expect(answer.getByRole('button', { name: 'لم تقنعني، أريد التأكد' })).toHaveCount(1);
+  await expect(answer.getByRole('button', { name: 'لم تقنعني، أريد التأكد' })).toBeVisible();
 });
 
 test('جواب البطاقة والنموذج مفعّل: «لا، أريد تطبيقًا على حالتي» يذهب إلى النموذج بالسؤال نفسه', async ({ page }) => {
