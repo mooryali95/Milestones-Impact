@@ -7,11 +7,21 @@
 import { all, allFor, db, Fail } from './core.ts';
 import { cohortOf } from './programs.ts';
 import { reviewBulkBy, reviewSubmissionBy } from './admin.ts';
-import { advisedParticipantIds, currentGroupLinks, advisorCohortParticipantIds, effectiveAdvisorId, journeyApproved, pickCohort } from './logic.js';
+import { advisedParticipantIds, currentGroupLinks, advisorCohortParticipantIds, advisorSource, journeyApproved, pickCohort } from './logic.js';
+import { fallbackAdvisorId, fallbackExpert } from './fallback-advisor.ts';
+import { missingColumn } from './missing-column.ts';
 import { isCounted, listed } from './counting.ts';
 import { isGateModel, READ_CAP } from './model-review.js';
 
 type Body = Record<string, any>;
+
+const BUSY = 'تعذّر تحديد مستشار المشارك الآن، حاول بعد قليل';
+// journey-guard: قراءة خام بالمعرّفات، والمستدعيان يمرّران الناتج بـjourneyApproved قبل أي صلاحية
+async function expertsByIds(want: string[]) {
+  const { data, error } = await db.from('experts').select('id, full_name, email, status, roles').in('id', want);
+  if (error) throw new Fail(BUSY, 503, 'busy');
+  return (data || []) as any[];
+}
 
 // خبير مجموعة المشارك في دفعته، إن عُيّن (العمود مطبّق منذ 2026-11-10). خطأ القراءة يوقف الطلب ولا يُفترض مستشار
 // الدفعة بدله: من يقيّم المشارك قرار صلاحية، فلا يُحسم بتخمين
@@ -29,14 +39,17 @@ export async function advisorOf(p: { id: string; organization_id?: string | null
   if (p.is_demo) return null;
   const { cohort } = await cohortOf(p);
   const c: any = cohort;
+  // تعذّر قراءة المجموعة يرمي 503 هنا قبل أي احتياطي: المجهول لا يُحال إلى المشرف الافتراضي
   const ids = { group: await groupAdvisorId(c?.id, p.id), cohort: c?.advisor_expert_id || null };
   const want = [ids.group, ids.cohort].filter(Boolean) as string[];
-  if (!want.length) return null;
   // خدمة الرحلة وحدها (journeyApproved): عضو اللجنة بلا دور لا يكون مستشار أحد ولو بقي معيَّنًا
-  const { data } = await db.from('experts').select('id, full_name, email, status, roles').in('id', want);
-  const approved = (data || []).filter(journeyApproved);
-  const id = effectiveAdvisorId(ids, approved.map((e: any) => e.id));
-  return approved.find((e: any) => e.id === id) || null;
+  // تعذّر قراءة الخبراء يرمي 503: لا يُنزل إلى المشرف الافتراضي لأن القراءة فشلت
+  const approved = want.length ? (await expertsByIds(want)).filter(journeyApproved) : [];
+  const real = advisorSource(ids, approved.map((e: any) => e.id));
+  if (real.id) return approved.find((e: any) => e.id === real.id) || null;
+  // المستوى الثالث: المشرف الافتراضي المعتمد، بالصلاحية كاملة (قرار المالك). via يميّزه في العرض
+  const fb = await fallbackExpert();
+  return fb ? { ...fb, via: 'fallback' } : null;
 }
 
 // advisorOf لمشاركين كثيرين بقراءات معدودة (الملخص اليومي وقائمة «للقراءة»): الدفعات مرة، والإلحاقات وأعضاء المجموعات
@@ -44,41 +57,68 @@ export async function advisorOf(p: { id: string; organization_id?: string | null
 // ثم effectiveAdvisorId على المعتمدين. يعيد Map معرّف المشارك ← خبيره أو null (بلا مستشار). من تعذّر تحديده يغيب عن الخريطة
 // (تعذّر قراءة المجموعات كتعذّرها في groupAdvisorId: لا يُفترض مستشار الدفعة بدله)، فيعامله المستدعي كمجهول
 export async function advisorsOf(ps: { id: string; organization_id?: string | null; is_demo?: boolean | null }[]) {
-  const out = new Map<string, any>();
+  const r = await resolveAdvisors(ps);
+  return new Map([...r.entries()].map(([pid, x]) => [pid, x.expert]));
+}
+
+// قلب advisorsOf: لكل مشارك خبيره (أو null) ودفعته الفعلية، فيعدّ الملخص والتغطية بالدفعة من المصدر نفسه
+async function resolveAdvisors(ps: { id: string; organization_id?: string | null; is_demo?: boolean | null }[]) {
+  const out = new Map<string, { expert: any; cohort_id: string | null }>();
   const live = new Map<string, any>();
-  for (const p of ps) { if (!p?.id) continue; if (p.is_demo) out.set(p.id, null); else live.set(p.id, p); }
+  for (const p of ps) { if (!p?.id) continue; if (p.is_demo) out.set(p.id, { expert: null, cohort_id: null }); else live.set(p.id, p); }
   if (!live.size) return out;
   const ids = [...live.keys()];
   const [cohorts, enrollments, members] = await Promise.all([
-    db.from('cohorts').select('*').then((r: any) => r.data || []),
-    allFor(ids, () => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id')).catch(() => [] as any[]),
+    // الدفعات والإلحاقات تحدد المستوى نفسه: تعذّرها يرمي 503 ولا يُحسب أحد على المشرف الافتراضي بقراءة فاشلة
+    db.from('cohorts').select('*').then((r: any) => { if (r.error) throw new Fail(BUSY, 503, 'busy'); return r.data || []; }),
+    allFor(ids, () => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id')).catch(() => { throw new Fail(BUSY, 503, 'busy'); }),
     allFor(ids, () => db.from('cohort_group_members').select('participant_id, cohort_id, cohort_groups(advisor_expert_id)').order('participant_id')).then((d) => d, () => null),
   ]);
   const enrBy = new Map<string, any[]>();
   for (const e of enrollments) (enrBy.get(e.participant_id) || enrBy.set(e.participant_id, []).get(e.participant_id)!).push(e);
-  const pairs = new Map<string, { group: string | null; cohort: string | null }>();
+  const pairs = new Map<string, { group: string | null; cohort: string | null; cohort_id: string | null }>();
   for (const [pid, p] of live) {
     const { cohort } = pickCohort({ enrollments: enrBy.get(pid) || [], cohorts, organizationId: (p.organization_id || null) as any }) as any;
     const cohortAdv = cohort?.advisor_expert_id || null;
     if (members === null) {
       // تعذّر قراءة المجموعات: مجهول لمن قد يكون له خبير مجموعة (أي من في دفعة)، كما يرمي advisorOf
       if (cohort?.id) continue;
-      pairs.set(pid, { group: null, cohort: cohortAdv });
+      pairs.set(pid, { group: null, cohort: cohortAdv, cohort_id: null });
       continue;
     }
     const m = cohort?.id ? members.find((x: any) => x.participant_id === pid && x.cohort_id === cohort.id) : null;
-    pairs.set(pid, { group: m?.cohort_groups?.advisor_expert_id || null, cohort: cohortAdv });
+    pairs.set(pid, { group: m?.cohort_groups?.advisor_expert_id || null, cohort: cohortAdv, cohort_id: cohort?.id || null });
   }
-  const want = [...new Set([...pairs.values()].flatMap((x) => [x.group, x.cohort]).filter(Boolean))] as string[];
-  const experts = want.length ? ((await db.from('experts').select('id, full_name, email, status, roles').in('id', want)).data || []) : [];
+  // المشرف الافتراضي يُقرأ مرة للجميع، وتعذّره يرمي (المستدعي يعامل الكل كمجهول) ولا يُفترض «بلا أحد»
+  const fbId = await fallbackAdvisorId();
+  const want = [...new Set([...[...pairs.values()].flatMap((x) => [x.group, x.cohort]), fbId].filter(Boolean))] as string[];
+  const experts = want.length ? await expertsByIds(want) : [];
   const approved = experts.filter(journeyApproved);
   const okIds = approved.map((e: any) => e.id);
   for (const [pid, x] of pairs) {
-    if (!x.group && !x.cohort) { out.set(pid, null); continue; }
-    const id = effectiveAdvisorId(x, okIds);
-    out.set(pid, approved.find((e: any) => e.id === id) || null);
+    const r = advisorSource(x, okIds, fbId);
+    const e = r.id ? approved.find((a: any) => a.id === r.id) : null;
+    out.set(pid, { expert: e ? (r.via === 'fallback' ? { ...e, via: 'fallback' } : e) : null, cohort_id: x.cohort_id });
   }
   return out;
+}
+
+// تغطية المشرف الافتراضي الآن: من يصلهم عبر المستوى الثالث، وعددهم في كل دفعة، ومن لا يصل أحدًا (بلا محكّم ولا احتياطي).
+// المجهول (تعذّر قراءة المجموعات) يغيب عن الخريطة فلا يُحسب في أي منها
+export async function fallbackCoverage() {
+  const people = await all((f, t) => listed(db.from('participants').select('id, organization_id, is_demo')).order('id').range(f, t), 'تعذّر قراءة المشاركين الآن، حاول بعد قليل');
+  const map = people.length ? await resolveAdvisors(people) : new Map();
+  const covered: string[] = [], nobody: string[] = [];
+  const byCohort = new Map<string, number>();
+  for (const [pid, x] of map) {
+    if (x.expert?.via === 'fallback') { covered.push(pid); if (x.cohort_id) byCohort.set(x.cohort_id, (byCohort.get(x.cohort_id) || 0) + 1); }
+    else if (!x.expert) nobody.push(pid);
+  }
+  return { covered, nobody, byCohort };
+}
+
+export async function fallbackParticipantIds(): Promise<string[]> {
+  return (await fallbackCoverage()).covered;
 }
 
 // تسليم نموذج: البطاقة (البوابة) تُبلَّغ فورًا لمراجعها، وما عداها يدخل الملخص اليومي (model-digest.ts) بدل بريد لكل تسليم
@@ -100,7 +140,7 @@ export async function advisorCohorts(expertId: string) {
 export async function myParticipantIds(expertId: string) {
   const { data: cohorts } = await db.from('cohorts').select('id, organization_id, is_default').eq('advisor_expert_id', expertId);
   // ليس مستشار دفعة: قد يكون خبير مجموعة في دفعة غيره
-  if (!cohorts?.length) return groupScoped(expertId, [], []);
+  if (!cohorts?.length) return withFallback(expertId, await groupScoped(expertId, [], []));
   // من لم يُسجَّل في دفعة صراحةً ينتمي لدفعة جهته أو للمفتوحة (cohortOf). كان يُتحقق لكل مرشح بقراءتين متتابعتين
   // (2N رحلة في كل تحميل للوحة الخبير وكل إجراء فيها)؛ الآن ثلاث قراءات بصفحات، والقاعدة نفسها في الذاكرة
   const orgs = [...new Set(cohorts.map((c: any) => c.organization_id).filter(Boolean))] as string[];
@@ -114,7 +154,14 @@ export async function myParticipantIds(expertId: string) {
       : Promise.resolve([] as any[]),
   ]);
   const ids = advisorCohortParticipantIds(cohorts, allCohorts, enrollments, candidates);
-  return groupScoped(expertId, ids, cohorts.map((c: any) => c.id));
+  return withFallback(expertId, await groupScoped(expertId, ids, cohorts.map((c: any) => c.id)));
+}
+
+// المشرف الافتراضي: ومعه من يغطيهم بالمستوى الثالث، من مصدر advisorsOf نفسه (fallbackCoverage)، لا قائمة ثانية
+async function withFallback(expertId: string, own: string[]) {
+  const fb = await fallbackAdvisorId();
+  if (!fb || fb !== expertId) return own;
+  return [...new Set([...own, ...(await fallbackParticipantIds())])];
 }
 
 // يطبّق خبير المجموعة على قائمة مشاركي دفعاته: يخرج من له خبير مجموعة معتمد غيره، ويضيف أعضاء مجموعاته هو.
@@ -182,18 +229,30 @@ export async function reviews(e: any) {
     if (error) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
     return n == null ? null : Math.max(0, n - (count || 0));
   };
-  const [pendCounted, capsCounted] = await Promise.all([cnt('model_submissions', pend.count), cnt('capstones', caps.count)]);
-  const items = [...(pend.data || []), ...(recent.data || [])];
-  const shown = (pend.data || []).length;
+  let [pendCounted, capsCounted] = await Promise.all([cnt('model_submissions', pend.count), cnt('capstones', caps.count)]);
+  // ما أسنده الفريق إليه (review_owner = team، cardAction) خرج من قائمة المستشار. قراءة مستقلة: غياب العمود قبل الترحيل لا إسناد
+  const teamIds = await teamOwnedIds(ids);
+  const pendMine = (pend.data || []).filter((x: any) => !teamIds.has(x.id));
+  const dropped = (pend.data || []).length - pendMine.length;
+  if (dropped) { pend.count = pend.count == null ? null : Math.max(0, pend.count - dropped); pendCounted = pendCounted == null ? null : Math.max(0, pendCounted - dropped); }
+  const items = [...pendMine, ...(recent.data || [])];
+  const shown = pendMine.length;
   const capsShown = (caps.data || []).length;
   return { success: true, advisor: true, items, capstones: caps.data || [],
     pending_total: pend.count ?? shown, pending_shown: shown, capstones_total: caps.count ?? capsShown,
     pending_counted: pendCounted ?? (pend.count ?? shown), capstones_counted: capsCounted ?? (caps.count ?? capsShown) };
 }
 
+async function teamOwnedIds(ids: string[]): Promise<Set<string>> {
+  const { data, error } = await db.from('model_submissions').select('id').in('participant_id', ids).eq('status', 'submitted').eq('review_owner', 'team');
+  if (error && !missingColumn(error)) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
+  return new Set((data || []).map((r: any) => r.id));
+}
+
 export async function review(e: any, b: Body) {
   const { data: s } = await db.from('model_submissions').select('id, participant_id, model_id, participants(id, organization_id, is_demo)').eq('id', String(b.id || '')).maybeSingle();
   if (!s) throw new Fail('التسليم غير موجود', 404);
+  if ((await teamOwnedIds([(s as any).participant_id])).has((s as any).id)) throw new Fail('أُسندت مراجعة هذه البطاقة إلى الفريق', 403);
   const adv = await advisorOf((s as any).participants);
   if (adv?.id !== e.id) throw new Fail('هذا التسليم ليس من دفعتك', 403);
   const out = await reviewSubmissionBy(e.email, 'system', b);

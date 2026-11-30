@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { closingLock, closingState, docMinutes, MAX_REVISIONS, STALE_CARD_DAYS, staleCards } from '../../supabase/functions/leaders-api/capstone.js';
+import { closingLock, closingState, docMinutes, MAX_REVISIONS, STALE_CARD_WORKING_DAYS, staleCards } from '../../supabase/functions/leaders-api/capstone.js';
 import { CLOSING_LOCKED_AR, revisionRoundAr } from '../../supabase/functions/leaders-api/labels.js';
 import { workMinutes } from '../../supabase/functions/leaders-api/logic.js';
 
@@ -48,13 +48,13 @@ describe('2. نطاق العمل عند بدء البطاقة', () => {
   });
 });
 
-describe('3. البطاقة المنتظرة عند المستشار أكثر من 7 أيام', () => {
+describe('3. البطاقة المنتظرة عند المستشار أكثر من يومي عمل (قرار المالك 2026-11-30)', () => {
   const now = day('2026-11-26');
   const card = (submitted_at, status = 'submitted', key = 'initiative-charter') => ({ status, submitted_at, learning_models: { key } });
-  it('تُعد البطاقة المسلّمة التي مضى عليها أكثر من سبعة أيام بلا قرار، لا غيرها', () => {
-    expect(STALE_CARD_DAYS).toBe(7);
-    const rows = [card('2026-11-10T00:00:00Z'), card('2026-11-19T01:00:00Z'), card('2026-11-01T00:00:00Z', 'reviewed'),
-      card('2026-11-01T00:00:00Z', 'submitted', 'raid'), card('2026-11-18T00:00:00Z'), card(null)];
+  it('تُعد البطاقة المسلّمة التي مضى عليها أكثر من يومي عمل بلا قرار، لا غيرها', () => {
+    expect(STALE_CARD_WORKING_DAYS).toBe(2);
+    const rows = [card('2026-11-10T00:00:00Z'), card('2026-11-24T06:00:00Z'), card('2026-11-01T00:00:00Z', 'reviewed'),
+      card('2026-11-01T00:00:00Z', 'submitted', 'raid'), card('2026-11-23T06:00:00Z'), card(null)];
     expect(staleCards(rows, now)).toBe(2);
   });
   it('سطر في الملخص اليومي (تصنيف ops) وعدد في لوحة الإدارة، لا نوع بريد جديد', () => {

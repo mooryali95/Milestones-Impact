@@ -13,9 +13,11 @@ describe('modelStatus', () => {
       expect(modelStatus({ model_key: key, accept: 'reviewed' }, models(key, 'draft')).done).toBe(false);
     }
   });
-  it('بطاقة المبادرة تبقى بوابة: لا تكتمل إلا بالاعتماد', () => {
-    expect(modelStatus({ model_key: 'initiative-charter', accept: 'reviewed' }, models('initiative-charter', 'submitted'))).toMatchObject({ done: false, accept: 'reviewed' });
-    expect(modelStatus({ model_key: 'initiative-charter', accept: 'reviewed' }, models('initiative-charter', 'reviewed')).done).toBe(true);
+  // قرار المالك 2026-11-30 («تنطلق، مع إعداد لكل دفعة») يعكس قرار 2026-11-10: الأصل provisional، وapproval بإعداد الدفعة
+  it('بطاقة المبادرة يحسمها إعداد الدفعة: provisional تكتمل بالتسليم، وapproval لا تكتمل إلا بالاعتماد', () => {
+    expect(modelStatus({ model_key: 'initiative-charter', accept: 'reviewed' }, models('initiative-charter', 'submitted'))).toMatchObject({ done: true, accept: 'submitted' });
+    expect(modelStatus({ model_key: 'initiative-charter', accept: 'reviewed' }, models('initiative-charter', 'submitted'), 'approval')).toMatchObject({ done: false, accept: 'reviewed' });
+    expect(modelStatus({ model_key: 'initiative-charter', accept: 'reviewed' }, models('initiative-charter', 'reviewed'), 'approval').done).toBe(true);
     expect(SUBMIT_ONLY_MODELS).not.toContain('initiative-charter');
   });
   it('نموذج آخر يحتفظ بإعداده من محرر الرحلة', () => {

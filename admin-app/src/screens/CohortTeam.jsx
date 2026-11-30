@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { Empty, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { EXPERT_ROLE_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { coverageNotes, journeyApproved, loadText, OVER_AR, peopleAr, periodAr, rankForAdd, roleAr, rolesAr, scopeText, statusChip } from '../team.js';
+import { coverageBadge, coverageNotes, journeyApproved, loadText, OVER_AR, peopleAr, periodAr, rankForAdd, roleAr, rolesAr, scopeText, statusChip } from '../team.js';
 import { GroupsPanel } from './Groups.jsx';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 
@@ -126,27 +126,34 @@ function AddMember({ d, preset, onDone, onCancel }) {
 }
 
 // ── تبويب «الفريق» ──
-function TeamTab({ cohortId, canWrite, onChanged }) {
+function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
   const { toast, confirm } = useUI();
   const [d, setD] = useState(null);
-  const [adding, setAdding] = useState(null);
+  const [adding, setAdding] = useState(canWrite ? initialAdding : null);
   const load = useCallback(async () => setD(await L('admin.cohort-team', { cohort_id: cohortId })), [cohortId]);
   useEffect(() => { load(); }, [load]);
   if (!d) return <Spinner />;
   if (!d.success) return <div className="la-err" role="alert">{d.message} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div>;
   const advisor = d.rows.find((r) => r.advisor);
   const notes = coverageNotes(d.coverage);
+  const badge = coverageBadge(d.coverage);
   const done = () => { setAdding(null); onChanged(); load(); };
   const remove = async (r) => {
     const also = [r.advisor && 'مستشارًا أساسيًا', r.groups.length && `خبيرًا لـ${r.groups.map((g) => g.name).join('، ')}`].filter(Boolean);
-    if (!(await confirm(`إزالة ${r.expert.full_name} من فريق الدفعة؟${also.length ? ` يُزال معه بصفته ${also.join(' و')}، ويعود المشاركون إلى المستوى الأعم ثم إلى الإدارة.` : ''}`, { danger: true, ok: 'إزالة' }))) return;
-    const x = await L('admin.team-remove', { cohort_id: cohortId, expert_id: r.expert_id });
+    // سؤال واحد: المعاينة من الخادم أولًا (كم يفقد مستشاره وإلى أين ينتقل)، ثم تأكيد واحد بالعدد
+    const pv = also.length ? await L('admin.team-remove', { cohort_id: cohortId, expert_id: r.expert_id, preview: true }) : { success: true, moving: 0 };
+    if (!pv.success) { toast(pv.message); return; }
+    const where = pv.moving ? ` ${pv.warning}.` : also.length ? ' ويتبع المشاركون المستوى الأعم.' : '';
+    if (!(await confirm(`إزالة ${r.expert.full_name} من فريق الدفعة؟${also.length ? ` يُزال معه بصفته ${also.join(' و')}.` : ''}${where}`, { danger: true, ok: pv.moving ? 'أزل وانقلهم' : 'إزالة' }))) return;
+    const x = await L('admin.team-remove', { cohort_id: cohortId, expert_id: r.expert_id, confirm: true });
     toast(x.success ? `أُزيل ${r.expert.full_name} من الفريق` : x.message);
     if (x.success) { onChanged(); load(); }
   };
   const noAdvisor = async () => {
-    if (!(await confirm(`ترك الدفعة بلا مستشار أساسي؟ تراجع الإدارة أعمال من ليس لمجموعته خبير. يبقى ${advisor.expert.full_name} في الفريق.`, { danger: true }))) return;
-    const x = await L('admin.cohort-save', { id: cohortId, advisor_expert_id: null });
+    const pv = await L('admin.team-remove', { cohort_id: cohortId, expert_id: advisor.expert_id, preview: true, advisor_only: true });
+    if (!pv.success) { toast(pv.message); return; }
+    if (!(await confirm(`ترك الدفعة بلا مستشار أساسي؟ ${pv.moving ? `${pv.warning}.` : 'لا يتغير مستشار أحد من مشاركيها.'} يبقى ${advisor.expert.full_name} في الفريق.`, { danger: true }))) return;
+    const x = await L('admin.cohort-save', { id: cohortId, advisor_expert_id: null, confirm_clear: true });
     toast(x.success ? 'الدفعة بلا مستشار أساسي الآن' : x.message);
     if (x.success) { onChanged(); load(); }
   };
@@ -154,6 +161,10 @@ function TeamTab({ cohortId, canWrite, onChanged }) {
   return (
     <>
       {d.cohort.is_default ? <p className="la-muted">الدفعة المفتوحة بلا فريق خاص: يُرشَّح لمشاركيها من الشبكة كلها.</p> : null}
+      {badge && <div className="la-row" data-coverage={badge.tone}>
+        <span className={`la-chip ${badge.tone}`}>{badge.text}</span>
+        {d.fallback?.full_name && badge.tone === 'warn' && <small className="la-muted">المشرف الافتراضي: {d.fallback.full_name}</small>}
+      </div>}
       {notes.length > 0 && <ul className="ct-notes" role="status">{notes.map((n) => <li key={n}>⚠ {n}</li>)}</ul>}
       <section className="stack ct-sec" aria-labelledby="ct-adv">
         <div className="la-row between"><h4 id="ct-adv">المستشار الأساسي</h4>
@@ -167,7 +178,7 @@ function TeamTab({ cohortId, canWrite, onChanged }) {
             {advisor.expert.load?.full && <span className="la-chip warn" title={OVER_AR}>▲ بلغ سعته</span>}
             <small className="la-muted">{[advisor.expert.title, `يخدم هنا ${peopleAr(advisor.serves_here)}`, loadText(advisor.expert.load)].filter(Boolean).join(' · ')}</small>
           </div>
-        ) : <p className="la-muted">بلا مستشار أساسي: تراجع الإدارة أعمال من ليس لمجموعته خبير.</p>}
+        ) : <p className="la-muted">بلا مستشار أساسي: يتولى المشرف الافتراضي من ليس لمجموعته خبير.</p>}
       </section>
       <section className="stack ct-sec" aria-labelledby="ct-team">
         <div className="la-row between"><h4 id="ct-team">الفريق <small className="la-muted">· {d.rows.length} من {d.team_max}</small></h4>
@@ -193,7 +204,8 @@ function TeamTab({ cohortId, canWrite, onChanged }) {
   );
 }
 
-export default function CohortTeam({ cohort, canWrite = true, initialTab = 'team', onClose }) {
+// initialAdding: يُفتح منتقي المستشار مباشرة (زر «عيّن مستشارًا» في صفحة الجهة)
+export default function CohortTeam({ cohort, canWrite = true, initialTab = 'team', initialAdding = null, onClose }) {
   const { confirm } = useUI();
   const [tab, setTabNow] = useState(initialTab);
   const [dirty, setDirty] = useState(false);
@@ -230,7 +242,7 @@ export default function CohortTeam({ cohort, canWrite = true, initialTab = 'team
         </div>
         <div role="tabpanel" id={`ct-panel-${tab}`} aria-labelledby={`ct-tab-${tab}`} className="stack">
           {tab === 'team'
-            ? <TeamTab cohortId={cohort.id} canWrite={canWrite} onChanged={onChanged} />
+            ? <TeamTab cohortId={cohort.id} canWrite={canWrite} onChanged={onChanged} initialAdding={initialAdding} />
             : <GroupsPanel cohort={cohort} canWrite={canWrite} onDirty={setDirty} onChanged={onChanged} onFail={() => onClose(changed.current)} />}
         </div>
         <div className="la-row"><button className="btn-sm ghost" onClick={close}>إغلاق</button></div>

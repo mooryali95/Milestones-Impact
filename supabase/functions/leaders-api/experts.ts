@@ -174,6 +174,7 @@ export async function adminSave(a: Admin, b: Body, opts: { assignment?: Assignme
     // شرط الاعتماد يبقى بعده: المعتمد لا يُحفظ بلا دور ولا لجنة، ولا عضو لجنة المحتوى بلا إطار (approvalBlock)
     const block = portalWorking(before) ? approvalBlock({ ...before, ...fields, committees: committeesNext }) : null;
     if (block) throw new Fail(`${block.replace(/ قبل الاعتماد$/, '')}، لأن الملف معتمد`);
+    if (journeyApproved(before) && !journeyApproved({ ...before, ...fields })) await fallbackGuard(before.id);
     let saved = must(await db.from('experts').update({ ...fields, phone, updated_at: now }).eq('id', before.id).select('*').single());
     // عضوية اللجان في تحديث مستقل: قبل تطبيق ترحيلها (20261113100000) يُحفظ الملف ويُقال ذلك بدل أن يفشل الحفظ كله
     let committees_ready = true;
@@ -254,6 +255,16 @@ export async function adminInvite(a: Admin, b: Body) {
   return { success: true };
 }
 
+// المشرف الافتراضي لا يُوقف ولا يُسحب دوره ما دام يغطي مشاركين (الميزة 2): وإلا صاروا بلا أحد بصمت.
+// يُغيَّر المشرف من الإعدادات أولًا. تعذّر عدّ من يغطيهم يمنع أيضًا: لا يُحسم بتخمين
+async function fallbackGuard(expertId: string) {
+  const { fallbackAdvisorId } = await import('./fallback-advisor.ts');
+  if ((await fallbackAdvisorId()) !== expertId) return;
+  const { fallbackCoverage } = await import('./advisor.ts');
+  const n = (await fallbackCoverage()).covered.length;
+  if (n) throw new Fail(`هذا الخبير هو المشرف الافتراضي ويغطي ${n} مشاركًا الآن. اختر مشرفًا افتراضيًا غيره من الإعدادات أولًا`, 409, 'fallback_covering', { covering: n });
+}
+
 // الاعتماد والإيقاف والرفض: الانتقالات المسموحة فقط، ورسالة للخبير عند الاعتماد أو الرفض
 const MOVES: Record<string, string[]> = {
   applied: ['active', 'rejected'], invited: ['active', 'rejected'], active: ['paused', 'suspended'],
@@ -269,6 +280,7 @@ export async function adminSetStatus(a: Admin, b: Body) {
   // دور في الرحلة أو عضوية في لجنة، وعضو لجنة المحتوى بإطار (approvalBlock في committees.js)
   const block = to === 'active' ? approvalBlock(e) : null;
   if (block) throw new Fail(block);
+  if (journeyApproved(e) && !journeyApproved({ ...e, status: to })) await fallbackGuard(e.id);
   const now = new Date().toISOString();
   const patch: Body = { status: to, updated_at: now, ...(to === 'active' && !e.approved_at ? { approved_by: a.email, approved_at: now } : {}) };
   const saved = must(await db.from('experts').update(patch).eq('id', e.id).select('*').single());

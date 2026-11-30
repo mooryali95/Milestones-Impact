@@ -394,8 +394,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           <div className="grow">
             <b>{CARD_GATE_TITLE[d.card.state]}</b>
             <p className="small">{d.card.state === 'none' ? `اكتب بطاقة المبادرة وقدّمها أولًا: يعتمد مستشارك اختيار المبادرة عادةً خلال ${d.card.sla}، قبل أن تبني عليها بقية الفصول.`
-              : d.card.state === 'waiting' ? `الاعتماد عادةً خلال ${d.card.sla}. تابع بقية الفصول في الأثناء، وتُقدَّم الوثيقة بعد اعتماد البطاقة.`
-                : 'افتح بطاقة المبادرة لترى ملاحظات المستشار، ثم عدّلها وقدّمها من جديد.'}</p>
+              : d.card.state === 'waiting' ? (d.card.gate === 'approval' ? `الاعتماد عادةً خلال ${d.card.sla}. تابع بقية الفصول في الأثناء، وتُقدَّم الوثيقة بعد اعتماد البطاقة.` : `${d.card.wait_line}.`)
+                : d.card.gate === 'approval' ? 'افتح بطاقة المبادرة لترى ملاحظات المستشار، ثم عدّلها وقدّمها من جديد.'
+                  : `رحلتك مستمرة. افتح بطاقة المبادرة لترى ملاحظات المستشار، ثم عدّلها وقدّمها من جديد${d.card.bound?.length ? `، وراجع ما يرتبط بها: ${d.card.bound.slice(0, 5).map((b) => b.title).join('، ')}` : ''}.`}</p>
           </div>
         </div>
       )}

@@ -15,7 +15,7 @@ import {
   MILESTONE_ANCHOR_AR, MILESTONE_COMPLETE_AR, MILESTONE_STATUS_AR,
 } from '../../../supabase/functions/leaders-api/logic.js';
 
-const STATUS_CHIP = { done: 'ok', late: 'bad', due_soon: 'warn', on_time: '', unscheduled: '', not_open: '' };
+const STATUS_CHIP = { done: 'ok', late: 'bad', due_soon: 'warn', on_time: '', unscheduled: '', not_open: '', awaiting_reviewer: 'warn' };
 
 const fields = (stages) => [
   { name: 'title_ar', label: 'اسم المعلم (مثل: نهاية التدريب، تسليم هيكل المشروع)' },

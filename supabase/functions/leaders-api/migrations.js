@@ -212,6 +212,9 @@ export const MIGRATIONS = [
   '20261130110000_leaders_freeze_late_penalty',
   '20261130120000_leaders_model_return_counts',
   '20261130130000_leaders_notification_cleanup',
+  '20261130140000_leaders_cohort_card_gate',
+  '20261130150000_leaders_org_default_advisor',
+  '20261130160000_leaders_card_team_owner',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -336,4 +339,7 @@ export const MIGRATION_GATES = {
   '20261130110000_leaders_freeze_late_penalty': ["tolerant", "إعداد في programs.final_eval فقط. الدوال الأقدم لا تقرأ late_penalty فتخصم نصف معلم كما كانت حتى تُنشر"],
   '20261130120000_leaders_model_return_counts': ["tolerant", "الدالة تكتب return_counts بمحاولة ثانية بدونه وتقرأ التسليم بـ*، وغياب القيمة محتسب كما كان (returnSuspended)"],
   '20261130130000_leaders_notification_cleanup': ["tolerant", "بيانات فقط في participant_notifications. الدوال الأقدم تكتب المقتطف بالطريقة القديمة حتى تُنشر، ولا تقرأ ما يغيّره"],
+  '20261130140000_leaders_cohort_card_gate': ["tolerant", "الدالة تقرأ الدفعة بـ'*' فغياب العمود يعني provisional (cardGateOf في logic.js)، وحفظ الإعداد قبل الترحيل يفشل برسالة القاعدة"],
+  '20261130150000_leaders_org_default_advisor': ["tolerant", "الدالة تقرأ الجهة بـ'*' فغياب العمود يعني «لا محكّم افتراضي للجهة»، والحفظ قبل الترحيل يرد برسالة واضحة (team.ts)"],
+  '20261130160000_leaders_card_team_owner': ["tolerant", "قبله يرد «أعد الإسناد» برسالة «غير متاح الآن» (missingColumn في admin.ts)، وقوائم المستشار تقرأ العمود بقراءة مستقلة تعامل غيابه كلا إسناد"],
 };

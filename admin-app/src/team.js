@@ -43,10 +43,22 @@ export function statusChip(status) {
 export function coverageNotes(cv) {
   if (!cv) return [];
   const out = [];
-  if (cv.without_advisor) out.push(`${peopleAr(cv.without_advisor)} بلا مستشار فعلي (تراجع الإدارة أعمالهم)`);
+  // بعد الميزة 2 ينقسم «بلا مستشار» إلى «مغطى بالمشرف الافتراضي» و«بلا أحد». الرد الأقدم بلا الحقلين يبقى بنصه
+  if ('uncovered' in cv) {
+    if (cv.fallback_covered) out.push(`${peopleAr(cv.fallback_covered)} مغطى بالمشرف الافتراضي حتى يُعيَّن مستشار`);
+    if (cv.uncovered) out.push(`${peopleAr(cv.uncovered)} بلا أحد: لا مستشار ولا مشرف افتراضي معتمد`);
+  } else if (cv.without_advisor) out.push(`${peopleAr(cv.without_advisor)} بلا مستشار فعلي (تراجع الإدارة أعمالهم)`);
   if (cv.groups_without_expert) out.push(`${groupsAr(cv.groups_without_expert)} بلا خبير، فيتبع أعضاؤها مستشار الدفعة`);
   if (cv.groups && cv.ungrouped) out.push(`${peopleAr(cv.ungrouped)} بلا مجموعة`);
   return out;
+}
+// شارة التغطية في صفحتي الدفعة والجهة (الميزة 2): «بلا أحد» أحمر ويجب أن يبقى صفرًا، و«مغطى بالمشرف الافتراضي» تنبيه
+/** @returns {{ tone: 'ok' | 'warn' | 'bad', text: string } | null} */
+export function coverageBadge(cv) {
+  if (!cv || !cv.members) return null;
+  if (cv.uncovered) return { tone: 'bad', text: `${peopleAr(cv.uncovered)} بلا أحد` };
+  if (cv.fallback_covered) return { tone: 'warn', text: 'مغطى بالمشرف الافتراضي' };
+  return { tone: 'ok', text: 'لكل مشارك مستشار' };
 }
 // ترتيب البحث في «أضف إلى الفريق»: من يحمل الدور المطلوب، ثم من لم يبلغ سعته، ثم الأقل حملًا
 export function rankForAdd(experts, { q = '', role = '' } = {}) {

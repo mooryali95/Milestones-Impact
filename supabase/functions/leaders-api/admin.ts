@@ -10,7 +10,7 @@ import { hasSecondFactor } from '../_shared/second_factor.js';
 import { baselineMinutes } from './assessment-time.ts';
 import { alertOps, all, allFor, approvedMail, audit, CONFIG, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, sendMail, storage, secretEquals } from './core.ts';
 import { orgCurrentCohort } from './cohort-intake.js';
-import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf } from './logic.js';
+import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf } from './logic.js';
 import { journeyFor, mePayload, participantPriority, pointsOf } from './participant.ts';
 import { recordTrackChange } from './track-history.ts';
 import { autoNudgeCounts, recentlyNudged, weeklyNudges } from './nudges.ts';
@@ -24,11 +24,11 @@ import { ITEMS, pinSponsorFor, programPaymentDue, recordOrgDecisions } from './e
 import { checkImport, importCounts, importLimitIssue } from './import.js';
 import { adminPhoneTaken, assertPhoneFree, isPhoneConflict, lookalikeNote, nameLookalikes, phoneConflictFail, phoneOwner } from './phone-guard.ts';
 import { nameKey, phoneKey, phoneTakenAdminAr } from './phone-key.js';
-import { staleCards, trackProject } from './capstone.js';
+import { CARD_RETURNED_MAIL_AR, staleCards, trackProject, cardTeamActionOpen } from './capstone.js';
 import { labSummary } from './lab.js';
 import { displayTitles, profileFor } from './profiles.ts';
 import { cleanProfile } from './certificates.ts';
-import { defaultProgramId, journeyDefinition, orgCohortSetups, runningCohort } from './programs.ts';
+import { cohortOf, defaultProgramId, journeyDefinition, orgCohortSetups, runningCohort } from './programs.ts';
 import { privateFile } from './guards.js';
 import { closeOnDelete as closeErasure, markNotified, noteOnDone, pendingEraseId } from './privacy.ts';
 import { forgetActor } from './idempotency.ts';
@@ -365,7 +365,7 @@ async function overviewMore(ids: string[] | null, keep: Set<string>) {
   const totals = Object.values(pts);
   return {
     instruments,
-    // بطاقات تنتظر المستشار أكثر من 7 أيام (staleCards، السطر نفسه في الملخص اليومي)
+    // بطاقات تنتظر المستشار أكثر من يومي عمل (staleCards، السطر نفسه في الملخص اليومي)
     stale_cards: staleCards(s),
     book: {
       readers: new Set(p.map((x) => x.participant_id)).size, chapters: p.length,
@@ -1508,6 +1508,8 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
   // قبل ترحيل 20261130100000 لا عمود: يُحفظ بلا الاختيار، والمعاد محتسب كما كان (returnSuspended)
   if (res.error && 'return_counts' in patch && /return_counts/.test(String(res.error.message || ''))) { const { return_counts: _drop, ...rest } = patch; res = await put(rest); }
   const s = must(res) as any;
+  // القرار يُنهي إسناد الفريق (cardAction)، فيعود التسليم التالي إلى المستشار. قبل الترحيل لا عمود فيُتجاهل الخطأ
+  await db.from('model_submissions').update({ review_owner: null }).eq('id', s.id).not('review_owner', 'is', null).then(() => null, () => null);
   // أي مراجعة للبطاقة، من المستشار أو من الإدارة، تُغلق «ينتظرك» في صندوق المستشار
   await resolveNotes(`model:${s.participant_id}:${s.model_id}`);
   const gate = isGateModel(s.learning_models?.key);
@@ -1529,10 +1531,46 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
   if (who?.email) {
     const title = s.learning_models?.title_ar || 'النموذج التعليمي';
     const light = gate ? undefined : { who: actor === 'admin' ? REVIEWER_AR.team : 'مستشارك' };
+    // البطاقة المعادة في دفعة تنطلق بعد التسليم (cardGateOf): سطر واحد أن الرحلة مستمرة و«راجع بطاقتك»، لا بريد آخر
+    const line = gate && status === 'returned' && cardGateOf((await cohortOf({ id: s.participant_id }).catch(() => ({ cohort: null })) as any).cohort) === 'provisional' ? CARD_RETURNED_MAIL_AR : null;
     sendMail(who.email, status === 'returned' ? (gate ? 'ملاحظة على نموذجك' : 'اقتراح تعديل على نموذجك') : (gate ? 'اعتُمد نموذجك' : 'ملاحظة على نموذجك'),
-      reviewMail(who.full_name, title, status === 'returned', feedback, light), [], { category: 'journey' }).catch((e) => console.error(e));
+      reviewMail(who.full_name, title, status === 'returned', feedback, light, line), [], { category: 'journey' }).catch((e) => console.error(e));
   }
   return { success: true };
+}
+
+// إجراء الفريق على بطاقة تأخرت عند المستشار أكثر من يومي عمل (staleCards): «اعتمد نيابةً» بسبب مكتوب، أو «أعد الإسناد»
+// إلى الفريق (تُغلق «ينتظرك» عند المستشار ويُسجَّل الإسناد). كلاهما بقيد تدقيق. قبل انقضاء المهلة يُرفض: المستشار صاحب القرار
+export const CARD_ACTIONS = ['approve', 'reassign'];
+export const CARD_ACTION_REASON_MIN = 10;
+/** هل يجوز للفريق التصرف في البطاقة الآن؟ سبب الرفض بالعربية أو null */
+export function cardActionBlock(sub: any, action: string, reason: string, now = Date.now()) {
+  if (!CARD_ACTIONS.includes(action)) return 'إجراء غير معروف';
+  if (sub?.learning_models?.key !== 'initiative-charter') return 'الإجراء لبطاقة المبادرة وحدها';
+  if (sub?.status !== 'submitted') return 'البطاقة ليست بانتظار المراجعة';
+  if (!cardTeamActionOpen(sub, now)) return 'لم تنقضِ مهلة المراجعة (يوما عمل) بعد';
+  if (String(reason || '').trim().length < CARD_ACTION_REASON_MIN) return 'اكتب سبب الإجراء (عشرة أحرف على الأقل)';
+  return null;
+}
+export async function cardAction(a: Admin, b: Body) {
+  requireWrite(a);
+  const sub = must(await db.from('model_submissions').select('id, participant_id, model_id, status, submitted_at, learning_models(key)').eq('id', String(b.id)).maybeSingle()) as any;
+  if (!sub) throw new Fail('التسليم غير موجود', 404);
+  const action = String(b.action || ''), reason = String(b.reason || '').trim().slice(0, 500);
+  const why = cardActionBlock(sub, action, reason);
+  if (why) throw new Fail(why);
+  if (action === 'approve') {
+    const out = await reviewSubmissionBy(a.email, 'admin', { id: sub.id, status: 'reviewed', feedback: b.feedback || null });
+    await audit('admin', a.email, 'card.approve-on-behalf', 'model_submissions', sub.id, null, { reason });
+    return out;
+  }
+  // أعد الإسناد: review_owner = team يُخرج البطاقة من قائمة المستشار وقراره (advisor.ts) ومن سطر التأخر في الملخص،
+  // وتبقى في قائمة مراجعة الفريق حتى يقرر فيها أحد منه. يُفرَّغ بالقرار (reviewSubmissionBy)
+  const { error } = await db.from('model_submissions').update({ review_owner: 'team' }).eq('id', sub.id).eq('status', 'submitted');
+  if (error) throw ['42703', 'PGRST204'].includes((error as any).code) ? new Fail('إعادة الإسناد غير متاحة الآن، حاول بعد قليل', 503, 'busy') : new Fail('تعذّر حفظ الإسناد الآن، حاول بعد قليل', 503, 'busy');
+  await resolveNotes(`model:${sub.participant_id}:${sub.model_id}`);
+  await audit('admin', a.email, 'card.reassign', 'model_submissions', sub.id, null, { reason, to: 'team' });
+  return { success: true, reassigned: true };
 }
 
 // «قرأتها كلها»: كل ما سلّمه مشارك واحد ولم يُقرأ يُعلَّم مقروءًا بلا ملاحظة ولا بريد. البطاقة لا تُعتمد جملةً (bulkReadIds).

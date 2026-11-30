@@ -13,12 +13,12 @@ import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, m
 import { cohortOf, contentLevelsFor, defaultProgramId, programEndOf } from './programs.ts';
 import { capstoneEndState, finalConfig, projectShare, todayUtc } from './final.js';
 import { emailsOf } from './account-emails.ts';
-import { answeredModels, approvalOf, viewTable, workMinutes, coordPermissions, isEmail, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
+import { answeredModels, approvalOf, cardGateOf, viewTable, workMinutes, coordPermissions, isEmail, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
 import { summaryFromCard } from './business-case.js';
 import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
-  APPROVAL_POINTS, bindAnswers, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
+  APPROVAL_POINTS, bindAnswers, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, CARD_WAIT_LINE_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cleanRubric, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
   capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, CLOSING_CHAPTERS, displayJoins, LIVE_READINESS, modelFields, READY_MIN, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
 import { APPROVAL_SLA_AR, DOC_VERIFY_AR } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
@@ -154,11 +154,17 @@ const sponsorView = (c: any) => (c?.sponsor_status || c?.sponsor_waived ? {
 } : null);
 
 // فصل البطاقة في وثيقة المشارك وحالة تسليمه؛ null إن لم تكن البطاقة من فصول وثيقته
-const cardOf = (d: any) => { const c = d.sections.find((s: any) => s.model.key === CHARTER_KEY); return c ? { status: c.state.status } : null; };
+// bound: الفصول المرتبطة بالبطاقة (cardBoundChapters)، لبند «راجع بطاقتك» حين تُعاد
+const cardOf = (d: any) => {
+  const c = d.sections.find((s: any) => s.model.key === CHARTER_KEY);
+  return c ? { status: c.state.status, bound: cardBoundChapters(d.sections.map((s: any) => ({ key: s.model.key, title: s.model.title_ar, fields: s.fields }))) } : null;
+};
 
 // ── المشارك ──
 export async function get(p: any) {
   const [d, examples] = await Promise.all([build(p), examplesFor(p)]);
+  // بوابة البطاقة من إعداد الدفعة (cardGateOf)؛ تعذّر القراءة يعني الأصل provisional
+  const co = await cohortOf(p).catch(() => ({ cohort: null }));
   const fresh = await unseenNew(p.id).catch(() => ({ chapter: [] as string[], field: [] as string[] }));
   const c = d.capstone;
   const status = c?.status || 'draft';
@@ -195,7 +201,8 @@ export async function get(p: any) {
       review: reviewView(c, status === 'approved'), sponsor: sponsorView(c),
     },
     // بوابة البطاقة: حالتها ومدة الاعتماد المعتادة، لتقول الواجهة ما ينتظره المشارك
-    card: card ? { state: cardGate(card.status).state, sla: APPROVAL_SLA_AR } : null,
+    // gate: إعداد الدفعة (cardGateOf)؛ في provisional تمضي الرحلة ويُعرض للمشارك سطر واحد (CARD_WAIT_LINE_AR)
+    card: card ? { state: cardGate(card.status).state, sla: APPROVAL_SLA_AR, gate: cardGateOf((co as any)?.cohort), wait_line: CARD_WAIT_LINE_AR, bound: card.bound } : null,
     // قرار رمز التحقق في المعتمدة (المرحلة 33): مفتاح القائد، ومعطل حين يقرر فريق البرنامج أو لا بصمة مجمدة
     qr_state: qrStateFor(c),
     can_submit: gate.ok, blocker: gate.ok ? null : gate.reason,
