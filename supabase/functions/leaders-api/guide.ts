@@ -282,8 +282,9 @@ export async function guideAsk(p: any, b: Body) {
     if (a) {
       let answerId: number | null = null;
       try {
-        await save({ participant_id: p.id, role: 'user', body: text, context: where, chapter_id: chapterId, source: 'local' }, false);
-        answerId = await save({ participant_id: p.id, role: 'assistant', body: a.text, context: where, chapter_id: chapterId, verdict: 'answered', source: 'local' });
+        const q = await save({ participant_id: p.id, role: 'user', body: text, context: where, chapter_id: chapterId, source: 'local' }, false);
+        // قبل الترحيل لا يُحفظ السؤال، فلا يُحفظ الرد وحده حتى لا يقترن بسؤال سابق
+        if (q != null) answerId = await save({ participant_id: p.id, role: 'assistant', body: a.text, context: where, chapter_id: chapterId, verdict: 'answered', source: 'local' });
       } catch (e) { if (missing(e)) throw new Fail(GATE_AR.policy, 409, 'not_migrated'); throw e; }
       console.log('guide ask', JSON.stringify({ verdict: 'answered', source: 'local', intent }));
       return { success: true, reply: { id: answerId, text: a.text, verdict: 'answered', sources: [], source: 'local' }, left: left(await counts(p.id), s) };
@@ -305,8 +306,9 @@ export async function guideAsk(p: any, b: Body) {
     if (a && m) {
       let answerId: number | null = null;
       try {
-        await save({ participant_id: p.id, role: 'user', body: text, context: where, chapter_id: chapterId, source: 'local' }, false);
-        answerId = await save({ participant_id: p.id, role: 'assistant', body: a.text, context: where, chapter_id: chapterId, verdict: 'answered', source: 'local', answer_id: m.card.version_id, sources: a.sources });
+        const q = await save({ participant_id: p.id, role: 'user', body: text, context: where, chapter_id: chapterId, source: 'local' }, false);
+        // قبل الترحيل لا يُحفظ السؤال، فلا يُحفظ الرد وحده حتى لا يقترن بسؤال سابق
+        if (q != null) answerId = await save({ participant_id: p.id, role: 'assistant', body: a.text, context: where, chapter_id: chapterId, verdict: 'answered', source: 'local', answer_id: m.card.version_id, sources: a.sources });
       } catch (e) { if (missing(e)) throw new Fail(GATE_AR.policy, 409, 'not_migrated'); throw e; }
       console.log('guide ask', JSON.stringify({ verdict: 'answered', source: 'local', card: m.card.version_id }));
       return { success: true, reply: { id: answerId, text: a.text, verdict: 'answered', sources: a.sources, source: 'local', card_id: m.card.id, ref: a.ref || null, model: modelOn(s) }, left: left(await counts(p.id), s) };
@@ -319,8 +321,9 @@ export async function guideAsk(p: any, b: Body) {
     const reply = fallbackText(title);
     let answerId: number | null = null;
     try {
-      await save({ participant_id: p.id, role: 'user', body: text, context: where, chapter_id: chapterId, source: 'fallback' }, false);
-      answerId = await save({ participant_id: p.id, role: 'assistant', body: reply, context: where, chapter_id: chapterId, verdict: 'unsure', source: 'fallback', sources: title ? [title] : [] });
+      const q = await save({ participant_id: p.id, role: 'user', body: text, context: where, chapter_id: chapterId, source: 'fallback' }, false);
+      // قبل الترحيل لا يُحفظ السؤال، فلا يُحفظ الرد وحده حتى لا يقترن في «بلا جواب» بسؤال سابق مجاب
+      if (q != null) answerId = await save({ participant_id: p.id, role: 'assistant', body: reply, context: where, chapter_id: chapterId, verdict: 'unsure', source: 'fallback', sources: title ? [title] : [] });
     } catch (e) { if (missing(e)) throw new Fail(GATE_AR.policy, 409, 'not_migrated'); throw e; }
     console.log('guide ask', JSON.stringify({ verdict: 'unsure', source: 'fallback', why }));
     return { success: true, reply: { id: answerId, text: reply, verdict: 'unsure', sources: title ? [title] : [], source: 'fallback' }, left: left(await counts(p.id), s) };

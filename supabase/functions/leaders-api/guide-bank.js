@@ -198,7 +198,7 @@ export function checkCard(b) {
   if (phrasings.length > 40 || phrasings.some((p) => p.length > 300)) return { error: 'الصيغ حتى 40، وكل صيغة حتى 300 حرف' };
   if (must.length > 8 || must.some((t) => t.length > 40)) return { error: 'الكلمات اللازمة حتى 8، وكل منها حتى 40 حرفًا' };
   if (section && (section.startsWith('@') || section.length > 200)) return { error: 'القسم يُختار من أقسام الباب' };
-  if (summary && summary.length > 2000) return { error: 'سطر الخلاصة طويل' };
+  if (summary && summary.length > CARD_SUMMARY_MAX) return { error: `سطر الخلاصة حتى ${CARD_SUMMARY_MAX} حرف` };
   return { card: { title_ar: title, phrasings, must_terms: must, module_id: b?.module_id ? String(b.module_id) : null, section, summary_ar: summary } };
 }
 /** شروط النشر فوق الحفظ: مرجع قائم، وخلاصة قصيرة إن وُجدت، وصيغة واحدة على الأقل */

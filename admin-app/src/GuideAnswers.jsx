@@ -86,7 +86,7 @@ export function GuideAnswers({ draft = null }) {
       {edit && <CardForm key={edit.id || 'new'} init={edit} modules={d.modules} canWrite={d.can_write} onDone={(cancel) => { setEdit(null); if (!cancel) load(); }} />}
       {d.cards.length === 0 ? <p className="la-muted small">لا بطاقات بعد.</p> : (
         <table className="la-table" aria-label="بطاقات الإجابة">
-          <thead><tr><th>العنوان</th><th>المرجع</th><th>الحال</th><th>النسخة</th><th /></tr></thead>
+          <thead><tr><th>العنوان</th><th>المرجع</th><th>الحال</th><th>النسخة</th><th><span className="sr-only">إجراءات</span></th></tr></thead>
           <tbody>{d.cards.map((c) => (
             <tr key={c.id}>
               <td>{c.title_ar}<div className="la-muted small">{(c.phrasings || []).length} صيغة{c.seed ? ` · من الحالة ${c.seed}` : ''}</div></td>
@@ -132,7 +132,7 @@ export function GuideUnanswered({ canWrite, onConvert }) {
       <p className="la-muted small">أسئلة لم يجد لها المساعد جوابًا في {d.days} يومًا، مطبّعة ومجمّعة بلا اسم ولا وقت. لا يظهر سؤال سأله أقل من {d.min} مشاركين.</p>
       {d.groups.length === 0 ? <p className="la-muted small">لا سؤال تكرر بما يكفي بعد.</p> : (
         <table className="la-table" aria-label="أسئلة بلا إجابة">
-          <thead><tr><th>السؤال</th><th>المشاركون</th><th /></tr></thead>
+          <thead><tr><th>السؤال</th><th>المشاركون</th><th><span className="sr-only">إجراءات</span></th></tr></thead>
           <tbody>{d.groups.map((g) => (
             <tr key={g.text}>
               <td>{g.text}</td>
