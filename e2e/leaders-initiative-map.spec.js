@@ -12,7 +12,7 @@ const SECTIONS = [
   S('m4', 'raid', 'سجل المخاطر والافتراضات والاعتماديات', 'milestone'),
 ];
 
-function server({ initiative = 'موعد أول أقرب', chapters = [{ id: 'hb-ch4', dimension: 'milestone', chapter_key: 'ch4', title: 'إعادة تعريف المعلم', done: null }] } = {}) {
+function server({ saveFail = false, initiative = 'موعد أول أقرب', chapters = [{ id: 'hb-ch4', dimension: 'milestone', chapter_key: 'ch4', title: 'إعادة تعريف المعلم', done: null }] } = {}) {
   const calls = [];
   const model = (id) => {
     const s = SECTIONS.find((x) => x.id === id);
@@ -37,6 +37,7 @@ function server({ initiative = 'موعد أول أقرب', chapters = [{ id: 'hb
         card: { state: 'approved', sla: 'يومي عمل' }, can_submit: false, blocker: 'فصول لم تكتمل', rubric: [], examples: { doc: false },
       };
       case 'models.get': return { success: true, model: model(b.id), submission: { status: 'draft', answers: {} }, initiative, imports: {}, capstone: { status: 'draft', locked: false } };
+      case 'models.save': return saveFail ? { success: false, message: 'تعذر الحفظ' } : { success: true, submission: { status: 'draft', answers: b.answers } };
       case 'handbook.toc': return { success: true, name: 'سارة الأحمد', code: 'M1I1L1', chapters, points: { total: 0, rank: { title: 'مستكشف', next: null } }, models: { total: 4, submitted: 0 } };
       case 'handbook.chapter': return { success: true, reading: null, chapter: { id: b.id, dimension: 'milestone', title: 'إعادة تعريف المعلم', md: '## أساسيات الضبط حول المعلم\nنص.' }, quiz: [], reflection: '', done: null, watermark: 'x' };
       case 'handbook.ping': return { success: true, reading: null };
@@ -135,5 +136,33 @@ test.describe('السابق والتالي على iPhone 14', () => {
     expect(bar.y + bar.height <= h.y || h.y + h.height <= bar.y).toBe(true);
     for (let k = 0; k < 3; k++) await nav.getByTestId('ch-next').click();
     await expect(nav.getByTestId('ch-next')).toContainText('العودة إلى الوثيقة');
+  });
+  // الانتقال ينتظر حفظًا صريحًا لما كُتب، ولا يُحمَّل الفصل التالي قبل رد الحفظ
+  test('ما كُتب يُحفظ قبل الانتقال إلى الفصل التالي', async ({ page }) => {
+    const srv = server();
+    await open(page, srv);
+    await page.getByRole('button', { name: /الفصول/ }).first().click();
+    await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /بطاقة المبادرة/ }).first().click();
+    await page.locator('form textarea, form input[type="text"], form input:not([type])').first().fill('بند مكتوب');
+    const nav = page.getByTestId('chapter-nav');
+    await nav.getByTestId('ch-next').click();
+    await expect(page.getByRole('heading', { name: 'المبرر والبدائل' })).toBeVisible();
+    const iSave = srv.calls.findIndex((c) => c.action === 'models.save' && c.id === 'm1');
+    const iLoad = srv.calls.findIndex((c) => c.action === 'models.get' && c.id === 'm2');
+    expect(iSave).toBeGreaterThan(-1);
+    expect(iSave).toBeLessThan(iLoad);
+  });
+  test('فشل الحفظ يبقي المشارك في الفصل ويقول له ذلك مع إعادة المحاولة', async ({ page }) => {
+    const srv = server({ saveFail: true });
+    await open(page, srv);
+    await page.getByRole('button', { name: /الفصول/ }).first().click();
+    await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /بطاقة المبادرة/ }).first().click();
+    await page.locator('form textarea, form input[type="text"], form input:not([type])').first().fill('بند مكتوب');
+    await page.getByTestId('chapter-nav').getByTestId('ch-next').click();
+    await expect(page.getByTestId('save-state')).toHaveAttribute('data-state', 'error');
+    await expect(page.getByTestId('save-state')).toContainText('أعد المحاولة');
+    await expect(page.getByTestId('chapter-leave-err')).toContainText('لم ننتقل');
+    await expect(page.getByRole('heading', { name: 'بطاقة المبادرة' })).toBeVisible();
+    expect(srv.calls.some((c) => c.action === 'models.get' && c.id === 'm2')).toBe(false);
   });
 });

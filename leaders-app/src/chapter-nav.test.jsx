@@ -37,6 +37,36 @@ describe('السابق والتالي بين الفصول', () => {
     expect(onGo).toHaveBeenCalledWith('b');
     expect(el.textContent).not.toMatch(/[–—]/);
   });
+  it('ينتظر حفظ الفصل قبل الانتقال، ويبقى في مكانه إن فشل، والأزرار مشغولة أثناء الحفظ', async () => {
+    const onGo = vi.fn(); const onBack = vi.fn();
+    let done;
+    const onBeforeLeave = vi.fn(() => new Promise((r) => { done = r; }));
+    const el = render(<ChapterNav sections={S} current="b" onGo={onGo} onBack={onBack} onBeforeLeave={onBeforeLeave} />);
+    await act(async () => el.querySelector('[data-testid="ch-next"]').click());
+    expect(onBeforeLeave).toHaveBeenCalled();
+    expect(onGo).not.toHaveBeenCalled();
+    expect(el.querySelector('[data-testid="ch-next"]').disabled).toBe(true);
+    expect(el.querySelector('[data-testid="ch-prev"]').disabled).toBe(true);
+    expect(el.querySelector('[data-testid="chapter-nav"]').getAttribute('aria-busy')).toBe('true');
+    await act(async () => done(false));
+    expect(onGo).not.toHaveBeenCalled();
+    expect(el.querySelector('[data-testid="ch-next"]').disabled).toBe(false);
+    expect(el.querySelector('[data-testid="chapter-leave-err"]').textContent).toContain('لم ننتقل');
+    expect(el.textContent).not.toMatch(/[–—]/);
+    await act(async () => el.querySelector('[data-testid="ch-next"]').click());
+    await act(async () => done(true));
+    expect(onGo).toHaveBeenCalledWith('c');
+  });
+  it('بلا تعديل غير محفوظ ينتقل فورًا', async () => {
+    const onGo = vi.fn();
+    const el = render(<ChapterNav sections={S} current="b" onGo={onGo} onBack={() => {}} onBeforeLeave={() => true} />);
+    await act(async () => el.querySelector('[data-testid="ch-prev"]').click());
+    expect(onGo).toHaveBeenCalledWith('a');
+  });
+  it('Capstone يمرر حفظ الفصل من ModelView إلى الشريط، وModels يكشفه بمسار الحفظ نفسه', () => {
+    expect(read('./screens/Capstone.jsx')).toMatch(/onBeforeLeave=/);
+    expect(read('./screens/Models.jsx')).toMatch(/leaveRef/);
+  });
   it('يُرسم في فصل الوثيقة أيًا كانت حال التقديم', () => {
     expect(read('./screens/Capstone.jsx')).toMatch(/<ChapterNav sections=\{d\.sections\}/);
   });
