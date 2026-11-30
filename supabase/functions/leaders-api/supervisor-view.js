@@ -1,0 +1,88 @@
+// ════════════════════════════════════════════════════════════════
+// «نظرة المشرف» في بوابة الخبير (قرار المالك 2026-11-30): منطق خالص بلا قاعدة
+// ════════════════════════════════════════════════════════════════
+// المشرف العام يرى كل محكّم ومن لديه، وكل طلب معلق بنوعه وصاحبه ومحكّمه وأيام انتظاره، والمتأخر أولًا.
+// الخبير العادي يرى الصورة نفسها في نطاقه وحده (يقصّها الخادم قبل أن تصل هنا).
+// المهل من مصدرها: البطاقة والنموذج والوثيقة من INBOX_KINDS (صندوق الإدارة) فلا تختلف مهلتان للبند نفسه.
+import { INBOX_KINDS } from './inbox.js';
+
+export const SUPERVISOR_ROLE_AR = 'المشرف العام';
+const DAY = 864e5;
+
+// الأنواع بترتيب عرضها. actions: ما يتاح فيه تصرف مباشر من الشاشة (والخادم يفحص الصلاحية من جديد)
+export const OVERVIEW_KINDS = {
+  model_gate: { label: 'بطاقة المبادرة', sla: INBOX_KINDS.model_gate.sla, actions: ['approve', 'return', 'reassign'] },
+  model: { label: 'نموذج للقراءة', sla: INBOX_KINDS.model.sla, actions: ['approve', 'return'] },
+  // قبول الوثيقة بالمعيار يحتاج درجات كل بعد، فيبقى في شاشتها. الإعادة بملاحظة مباشرة
+  capstone: { label: 'وثيقة المبادرة', sla: INBOX_KINDS.capstone.sla, actions: ['return'] },
+  // عرض الاستشارة على الخبير مهلته ساعات (OFFER_HOURS)، فاليومان حد ما بعد انقضاء العروض المتتالية
+  consultation: { label: 'طلب استشارة', sla: 2, actions: ['reassign'] },
+  // توجيه الزملاء: الإجابة والتأكيد في قسمه، والنظرة تبيّن انتظاره
+  guidance: { label: 'توجيه الزملاء', sla: 3, actions: [] },
+  // قائمة مقيّمي 360 تنتظر الاعتماد: يوما عمل كاعتماد المسار (APPROVAL_SLA_AR)
+  f360: { label: 'قائمة مقيّمي 360', sla: 2, actions: ['approve', 'return'] },
+};
+export const OVERVIEW_ACTION_AR = { approve: 'اعتماد', return: 'إعادة', reassign: 'إعادة إسناد' };
+
+const daysSince = (iso, now) => (iso ? Math.max(0, Math.floor((now - Date.parse(iso)) / DAY)) : null);
+const lateWord = (n) => (n === 1 ? 'بيوم' : n === 2 ? 'بيومين' : n <= 10 ? `بـ${n} أيام` : `بـ${n} يومًا`);
+const waitWord = (n) => (n === 0 ? 'اليوم' : n === 1 ? 'منذ يوم' : n === 2 ? 'منذ يومين' : n <= 10 ? `منذ ${n} أيام` : `منذ ${n} يومًا`);
+/** «تجاوز المهلة بيومين» */
+export const overdueAr = (late) => `تجاوز المهلة ${lateWord(late)}`;
+export const waitingAr = (days) => (days == null ? '' : waitWord(days));
+
+/**
+ * يبني النظرة من بنود معلقة ومشاركين بمحكّميهم.
+ * @param {{ items?: { kind: string, id: string, participant_id: string, at?: string | null, sub?: string }[],
+ *   people?: { id: string, name?: string | null, cohort_id?: string | null, org_id?: string | null, org?: string | null, judge_id?: string | null, judge?: string | null }[],
+ *   cohorts?: { id: string, name?: string | null }[], filters?: { cohort?: string, org?: string, judge?: string, kind?: string }, now?: number }} input
+ */
+export function overviewOf({ items = [], people = [], cohorts = [], filters = {}, now = Date.now() } = {}) {
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const all = [];
+  for (const r of items) {
+    const def = OVERVIEW_KINDS[r.kind];
+    const p = byId.get(r.participant_id);
+    if (!def || !p) continue;
+    const days = daysSince(r.at, now);
+    const late = days != null && days > def.sla ? days - def.sla : 0;
+    all.push({
+      kind: r.kind, kind_ar: def.label, id: r.id, participant_id: p.id, participant: p.name || '', sub: r.sub || '',
+      cohort_id: p.cohort_id || null, org_id: p.org_id || null, org: p.org || '', judge_id: p.judge_id || null, judge: p.judge || '',
+      at: r.at || null, days, waiting_ar: waitingAr(days), late, late_ar: late ? overdueAr(late) : '', actions: def.actions,
+    });
+  }
+  const f = filters || {};
+  const pass = (x) => (!f.cohort || x.cohort_id === f.cohort) && (!f.org || x.org_id === f.org) && (!f.judge || x.judge_id === f.judge) && (!f.kind || x.kind === f.kind);
+  // المتأخر أولًا بأيام تأخره، ثم الأطول انتظارًا
+  const shown = all.filter(pass).sort((a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || b.late - a.late || (b.days ?? -1) - (a.days ?? -1));
+  // كل محكّم ومن لديه، بعدد ما ينتظر عنده والمتأخر منه (قبل التصفية بالمحكّم: الجدول نفسه أداة التصفية)
+  const judges = new Map();
+  for (const p of people) {
+    if ((f.cohort && p.cohort_id !== f.cohort) || (f.org && p.org_id !== f.org)) continue;
+    const k = p.judge_id || '';
+    const j = judges.get(k) || judges.set(k, { id: p.judge_id || null, name: p.judge || '', participants: 0, pending: 0, late: 0 }).get(k);
+    j.participants += 1;
+  }
+  for (const x of all) {
+    if ((f.cohort && x.cohort_id !== f.cohort) || (f.org && x.org_id !== f.org) || (f.kind && x.kind !== f.kind)) continue;
+    const j = judges.get(x.judge_id || '');
+    if (!j) continue;
+    j.pending += 1;
+    if (x.late) j.late += 1;
+  }
+  const uniq = (arr) => [...new Map(arr.filter((x) => x.id).map((x) => [x.id, x])).values()].sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+  const cohortName = new Map(cohorts.map((c) => [c.id, c.name || '']));
+  return {
+    items: shown,
+    judges: [...judges.values()].sort((a, b) => b.late - a.late || b.pending - a.pending || String(a.name).localeCompare(String(b.name), 'ar')),
+    total: shown.length, late: shown.filter((x) => x.late).length,
+    by_kind: Object.fromEntries(Object.keys(OVERVIEW_KINDS).map((k) => [k, all.filter((x) => x.kind === k).length])),
+    options: {
+      cohorts: uniq(people.map((p) => ({ id: p.cohort_id, name: cohortName.get(p.cohort_id) || '' }))),
+      orgs: uniq(people.map((p) => ({ id: p.org_id, name: p.org || '' }))),
+      judges: uniq(people.map((p) => ({ id: p.judge_id, name: p.judge || '' }))),
+      kinds: Object.entries(OVERVIEW_KINDS).map(([id, d]) => ({ id, name: d.label })),
+    },
+  };
+}

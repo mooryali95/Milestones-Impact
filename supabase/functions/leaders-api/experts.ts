@@ -529,6 +529,11 @@ export async function adminReassignOptions(_a: Admin, b: Body) {
 // خارج الترشيح (دور آخر أو طاقة مكتملة) مسموح بقرار المالك 2026-11-22، وغير النشط لا يُختار أبدًا
 export async function adminReassign(a: Admin, b: Body) {
   requireWrite(a);
+  return reassignBy('admin', a.email, b);
+}
+
+// قلب إعادة الإسناد: الإدارة (adminReassign) والمشرف العام من «نظرة المشرف» (supervisor.ts)، والأثر باسم من فعل
+export async function reassignBy(actorType: 'admin' | 'system', actor: string, b: Body) {
   const reason = String(b.reason || '').trim();
   if (reason.length < 3) throw new Fail('اكتب سبب تغيير الخبير');
   const r = must(await db.from('expert_requests').select('*').eq('id', String(b.id || '')).maybeSingle()) as any;
@@ -542,7 +547,7 @@ export async function adminReassign(a: Admin, b: Body) {
   const pick = ranked.find((x: any) => x.id === e.id) || { ...e, match: null };
   const tried = [...new Set([...(r.tried || []), r.expert_id].filter((x: any) => x && x !== e.id))];
   must(await db.from('expert_requests').update({ status: 'open', expert_id: null, offer_token_hash: null, expires_at: null, tried, manual_reason: reason.slice(0, 500), updated_at: new Date().toISOString() }).eq('id', r.id).eq('status', r.status));
-  await audit('admin', a.email, 'expert-request.reassign', 'expert_requests', r.id,
+  await audit(actorType, actor, 'expert-request.reassign', 'expert_requests', r.id,
     { status: r.status, expert_id: r.expert_id || null }, { expert_id: e.id, reason: reason.slice(0, 300), outside: !ranked.some((x: any) => x.id === e.id) });
   return { success: true, ...(await offerNext({ ...r, tried }, pick)) };
 }

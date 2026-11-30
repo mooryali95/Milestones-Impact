@@ -30,6 +30,7 @@ import { SessionForm } from './ContactActions.jsx';
 import { CONTACT_AR } from '../../../supabase/functions/leaders-api/contact.js';
 import { parseXpRoute, replaceXpQuery, xpPath } from '../xp-route.js';
 import Advisor360 from './Advisor360.jsx';
+import SupervisorOverview from './SupervisorOverview.jsx';
 import { xpActionAnchor } from './xp-anchors.js';
 import { flagsOf } from '../features.js';
 import HallControl, { HALL_UI_APP } from '../../../shared/hall/HallControl.jsx';
@@ -945,6 +946,8 @@ function Dashboard({ onOut }) {
 
       {/* العمل المعلّق قبل القائمة: ما ينتظر تقييم الخبير وتأكيده أول ما يراه، لا بعد خمسين مشاركًا */}
       <SusCard call={xpCall} stateAction="xp.sus-state" submitAction="xp.sus-submit" initial={pre.sus} />
+      {/* «نظرة المشرف» (قرار المالك 2026-11-30): المشرف العام يرى الكل، والخبير نطاقه وحده */}
+      <SupervisorOverview supervisor={!!pre.reviews?.supervisor} say={say} />
       <AdvisorReviews initial={pre.reviews} rev={rev} onChanged={refresh} />
       <PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} />
 

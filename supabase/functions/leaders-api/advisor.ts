@@ -61,8 +61,9 @@ export async function advisorsOf(ps: { id: string; organization_id?: string | nu
   return new Map([...r.entries()].map(([pid, x]) => [pid, x.expert]));
 }
 
-// قلب advisorsOf: لكل مشارك خبيره (أو null) ودفعته الفعلية، فيعدّ الملخص والتغطية بالدفعة من المصدر نفسه
-async function resolveAdvisors(ps: { id: string; organization_id?: string | null; is_demo?: boolean | null }[]) {
+// قلب advisorsOf: لكل مشارك خبيره (أو null) ودفعته الفعلية، فيعدّ الملخص والتغطية بالدفعة من المصدر نفسه.
+// تقرؤه «نظرة المشرف» (supervisor.ts) لمحكّم كل مشارك ودفعته
+export async function resolveAdvisors(ps: { id: string; organization_id?: string | null; is_demo?: boolean | null }[]) {
   const out = new Map<string, { expert: any; cohort_id: string | null; reason?: string | null }>();
   const live = new Map<string, any>();
   for (const p of ps) { if (!p?.id) continue; if (p.is_demo) out.set(p.id, { expert: null, cohort_id: null }); else live.set(p.id, p); }

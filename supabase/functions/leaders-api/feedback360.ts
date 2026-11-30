@@ -190,6 +190,11 @@ export async function submitList(p: any, b: Body) {
 
 // ── المستشار: اعتماد القائمة ──
 // المستشار الفعلي وحده (لا كل خبير في الدفعة): اعتماد القائمة قرار ضبط جودة لا يُفوَّض
+async function participantFor(participantId: string) {
+  const { data: p } = await db.from('participants').select('id, full_name, email, organization_id, is_demo').eq('id', participantId).maybeSingle();
+  if (!p) throw new Fail('المشارك غير موجود', 404);
+  return p as any;
+}
 async function requireEffectiveAdvisor(e: any, participantId: string) {
   const { data: p } = await db.from('participants').select('id, full_name, email, organization_id, is_demo').eq('id', participantId).maybeSingle();
   const adv = p ? await advisorOf(p as any) : null;
@@ -224,11 +229,12 @@ export async function advisorList(e: any) {
   return { success: true, approvals, reports };
 }
 
-export async function advisorDecide(e: any, b: Body) {
+// asSupervisor: المشرف العام من «نظرة المشرف» (supervisor.ts) يقرر في قائمة أي مشارك، والمستدعي تحقق من صفته
+export async function advisorDecide(e: any, b: Body, asSupervisor = false) {
   if (!isUuid(b.cycle_id)) throw new Fail('بيانات ناقصة');
   const c = must(await db.from('feedback_cycles').select('*').eq('id', String(b.cycle_id)).maybeSingle()) as any;
   if (!c || c.status !== 'approval') throw new Fail('لا قائمة بانتظار اعتمادك بهذا المعرّف', 404, 'not_found');
-  const p = await requireEffectiveAdvisor(e, c.participant_id);
+  const p = asSupervisor ? await participantFor(c.participant_id) : await requireEffectiveAdvisor(e, c.participant_id);
   const who = `expert:${e.email}`;
   // القرار، اعتمادًا أو إعادة، يُغلق «ينتظرك» في صندوقه (المرحلة 2ج)
   await resolveNotes(`f360:${c.id}`);
