@@ -184,6 +184,18 @@ export default function Assessment({ kind = 'baseline', invite = false, onSubmit
     return () => window.removeEventListener('keydown', onKey);
   }, [mode, q, choose, chooseBefore, answers]);
 
+  // الأسهم داخل مجموعة الاختيار: أسفل ويسار (التالي في الاتجاه من اليمين) تتقدم، وأعلى ويمين ترجع، وHome وEnd للطرفين
+  const radioKeys = (e) => {
+    const step = { ArrowDown: 1, ArrowLeft: 1, ArrowUp: -1, ArrowRight: -1 }[e.key];
+    const btns = [...e.currentTarget.querySelectorAll('[role="radio"]')];
+    const at = btns.indexOf(document.activeElement);
+    if (at < 0 || !btns.length) return;
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? btns.length - 1 : step ? (at + step + btns.length) % btns.length : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    btns[to].focus();
+  };
+
   const submit = async () => {
     setBusy(true); setError('');
     const res = await call('assessment.submit', { assessment_id: data.assessment.id });
@@ -351,9 +363,12 @@ export default function Assessment({ kind = 'baseline', invite = false, onSubmit
           </div>
         )}
         {q.retro && <p className="retro-label">الآن، في الأشهر الثلاثة الأخيرة</p>}
-        <div className={`options${likert ? ' likert' : ''}`} role="radiogroup" aria-label={q.retro ? `${q.text}: الآن` : q.text}>
+        {/* نمط مجموعة الاختيار (WCAG 4.1.2، تقييم سفراء H6): الأسهم تنقل التركيز بين الخيارات وTab يدخل المجموعة مرة،
+            والاختيار بالمسافة أو Enter لأن الاختيار ينقل إلى السؤال التالي فلا يُختار بمجرد المرور */}
+        <div className={`options${likert ? ' likert' : ''}`} role="radiogroup" aria-label={q.retro ? `${q.text}: الآن` : q.text} onKeyDown={radioKeys}>
           {q.options.map((o, i) => (
             <button key={o.k} className={`opt${answers[q.id] === o.k ? ' on' : ''}`} role="radio"
+              tabIndex={(answers[q.id] == null ? i === 0 : answers[q.id] === o.k) ? 0 : -1}
               aria-checked={answers[q.id] === o.k} onClick={() => choose(o.k)}>
               <span className="key">{i + 1}</span>
               <span>{o.label}</span>

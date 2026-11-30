@@ -594,6 +594,9 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
   const go = (d) => { const n = list[idx + d]; if (n) setCurrent(n.id); };
   const pts = toc.points || { total: 0, rank: { title: 'مستكشف', next: null } };
   const nextPct = pts.rank.next ? Math.min(100, (1 - pts.rank.next.left / Math.max(1, pts.rank.next.at)) * 100) : 100;
+  // الأبواب المطلوبة في رحلتك من نشاط القراءة نفسه (readingStatus على الخادم، يصل في me.journey)، فتُعلَّم في القائمة
+  // بأسمائها (تقييم سفراء U3) ولا يُحسب تعريف ثانٍ لها هنا
+  const requiredIds = new Set((me?.journey || []).flatMap((st) => (st.items || []).filter((it) => it.activity?.type === 'reading').flatMap((it) => (it.activity.chapters || []).filter((x) => !x.kept).map((x) => String(x.id)))));
   const numInPart = (c) => list.filter((x) => x.dimension === c.dimension).findIndex((x) => x.id === c.id) + 1;
   const onPoints = (r) => {
     if (r.gained) setToast(`+${r.gained} نقطة`);
@@ -675,7 +678,7 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
                     <button key={c.id} className={`toc-ch${c.id === current ? ' on' : ''}${complete(c) ? ' done' : ''}`} onClick={() => setCurrent(c.id)}
                       title={c.done && !complete(c) ? 'اختبرته، وبقيت القراءة ليكتمل الباب' : undefined}>
                       <span className="toc-num">{complete(c) ? '✓' : c.done ? '◐' : pad(i + 1)}</span>
-                      <span className="toc-t">{c.title}{c.new && <span className="chip gold sp-new"> جديد في مستواك</span>}</span>
+                      <span className="toc-t">{c.title}{c.new && <span className="chip gold sp-new"> جديد في مستواك</span>}{requiredIds.has(String(c.id)) && !complete(c) && <span className="chip sp-new"> مطلوب في رحلتك</span>}</span>
                     </button>
                   ))}
                 </div>
