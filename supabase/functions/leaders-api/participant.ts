@@ -22,7 +22,7 @@ import {
   AUTO_CHECKS, cleanSurvey, SCOPES, buildJourney, contentLevels, continuousAssessment, FINAL_DECISION_AR, milestoneStatuses, milestoneSummary, googleIdentity, chapterPoints, cleanAnswers, filterHandbookMd, firstSharedModule, commonHandbookMd, gradeQuiz, handbookModulesFor, missingFields, modelsFor, quizFor, rankFor, shuffleQuiz, isEmail, trackKey, journeyProgress, normalizeEmail, strengthsLine, latinDigits, normalizePhone, placementFromAnswers, priorityFor, reasonWithFlags, behaviorNaExcess, BEHAVIOR_NA_MESSAGE, scoreFor,
   seededShuffle, beforePercents, DEFAULT_MODEL, formFor, forForm, usesForms, skillSplit, commonBehavior,
   servedPost, anchorRepeat, levelGains, levelGated, postShortOn,
-  VERIFIED_KINDS, readingVerdict, chapterCompletion, certNameOk, certNameEnOk, JOB_TITLE_MIN, fieldsFor, answeredModels, keptModel, orgVisibility, finalConfig, approvalOf, inProgram, postRatedState, cardGateOf, cardWaitStages, cardReviewGrace } from './logic.js';
+  VERIFIED_KINDS, workModeOf, readingVerdict, chapterCompletion, certNameOk, certNameEnOk, JOB_TITLE_MIN, fieldsFor, answeredModels, keptModel, orgVisibility, finalConfig, approvalOf, inProgram, postRatedState, cardGateOf, cardWaitStages, cardReviewGrace } from './logic.js';
 import { guidanceAi, guidanceFor } from './guidance.ts';
 import { coreEditable, pendingOf } from './capstone-core-update.js';
 import { beginnerTitle, bindAnswers, charterBinds, CHARTER_KEY, CLOSING_AFTER, CLOSING_CHAPTERS, closingEditable, closingLock, docMinutes, importRows, trackProject } from './capstone.js';
@@ -659,7 +659,7 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
   const signals = await serviceSignals(p, def.stages);
   // محور الدفعة (focus.js): يُطبَّق قبل الحل لأن القفل يُحسب داخله، وبلا محور المراحل نفسها
   const focus = focusOf(def.cohort);
-  const built = buildJourney({ stages: focusStages(def.stages.map((s: any) => ({ ...s, work_mode: modes[s.key] || null })), def.requirements, focus), requirements: def.requirements, progress: prog, levels: content, state, activity, overrides, cohortStart: def.cohort?.starts_on || null, detail: true, signals: signals as any });
+  const built = buildJourney({ stages: focusStages(def.stages.map((s: any) => ({ ...s, work_mode: workModeOf(s, modes, def.requirements) })), def.requirements, focus), requirements: def.requirements, progress: prog, levels: content, state, activity, overrides, cohortStart: def.cohort?.starts_on || null, detail: true, signals: signals as any });
   // لحظة الفتح تُسجَّل مرة ومعها بريد واحد؛ المعاينة (دفعة بخطة لم تُحفظ، أو جلسات معدلة) لا تكتب
   if (signals && !cohort && !sessions) await recordServiceUnlocks(p, built, signals, def.program_id || null);
   // المسار المستمر (T1): نافذته من خطة الدفعة نفسها (trackWindows)، لشريط «يسير معك طوال الرحلة». برنامج بلا مسار لا يتغير
@@ -767,7 +767,8 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
     // مجموعته في دفعته، ونمط المشروع
     // تفصيل النتيجة بأوزانها يتبع مفتاح الرؤية par_final_policy نفسه الذي يحجب معادلة التقييم: من حُجبت عنه المعادلة
     // لا تصله أوزانها من باب آخر، ويبقى له القرار والدرجة وملاحظة خبيره
-    group, project_mode: def.cohort?.project_mode || 'individual', final: final && audience !== 'admin' && !vis.par_final_policy ? { ...final, detail: null } : final,
+    // اسم خبير المجموعة يتبع إظهار «مستشارك» نفسه
+    group: group && audience !== 'admin' && !vis.par_advisor ? { ...group, expert: null } : group, project_mode: def.cohort?.project_mode || 'individual', final: final && audience !== 'admin' && !vis.par_final_policy ? { ...final, detail: null } : final,
     ...(audience === 'participant' && stagesOff.length ? { stages_off: stagesOff } : {}),
     // محور الدفعة ونسبتاه «الوثيقة» و«الرحلة»: في دفعة المحور وحدها، فلا يتغير مخرج غيرها
     ...(focus ? { focus } : {}),

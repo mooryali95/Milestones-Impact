@@ -1859,3 +1859,11 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 /* معاينة محرر النموذج بحسب المستوى والنطاق (م4) */
 .me-pv { display: flex; flex-wrap: wrap; align-items: center; }
 .me-pv small { flex-basis: 100%; }
+
+/* نمط العمل: شرائح المراحل (Groups.jsx) تبني على .la-chip */
+.la-mode-chip { border: 1px solid var(--line-strong); cursor: pointer; font: inherit; font-size: inherit; }
+.la-mode-chip.set { border-color: var(--ink-soft); }
+.la-mode-chip.groups { background: var(--st-warn-bg); }
+.la-mode-chip small { opacity: .75; }
+.la-mode-legend { list-style: none; display: grid; }
+.la-warn { color: var(--st-warn-text); }
