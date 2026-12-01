@@ -61,7 +61,8 @@ Deno.test('3.2 التذكير بعد 14 يومًا يُرسل مرة واحدة�
     { id: U(930104), participant_id: P, session_id: U(930004), action: 'حديث', due_on: day(DAY), created_at: iso(-3 * DAY), reminded_at: null, reviewed_at: null },
   );
   const first = await withNet(async (calls) => ({ r: await CM.reminders(), mails: resendCalls(calls).length }));
-  assertEquals([first.r.sent, first.mails], [1, 1]);
+  // متابعة «طبقته؟» في مركز الرسائل وحده (قائمة البريد المركزية): تُعد مرة ولا بريد
+  assertEquals([first.r.sent, first.mails], [1, 0]);
   assert(t.workshop_commitments[0].reminded_at, 'سُجّل التذكير');
   const second = await withNet(async (calls) => ({ r: await CM.reminders(), mails: resendCalls(calls).length }));
   assertEquals([second.r.sent, second.mails], [0, 0]);

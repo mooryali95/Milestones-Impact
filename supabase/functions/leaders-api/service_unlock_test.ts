@@ -43,7 +43,7 @@ Deno.test('القراءة: عتبة 60 ثانية أو 200 كلمة، ومقيد
   } finally { f.restore(); }
 });
 
-Deno.test('الفتح يُسجَّل مرة ومعه بريد واحد، ولا ينغلق بعدها', async () => {
+Deno.test('الفتح يُسجَّل مرة ومعه إشعار واحد في المنصة بلا بريد، ولا ينغلق بعدها', async () => {
   const f = installFake({ reading_progress: [{ participant_id: 'p1', active_seconds: 90 }], audit_log: [], mail_events: [] });
   try {
     await withMail(async (calls) => {
@@ -54,13 +54,13 @@ Deno.test('الفتح يُسجَّل مرة ومعه بريد واحد، ولا 
       assertEquals(await recordServiceUnlocks(P, journey(sig), sig, 'prog'), []);
       const rows = f.tables.audit_log.filter((r: any) => r.action === SERVICE_UNLOCKED);
       assertEquals([rows.length, rows[0].entity_id, rows[0].after.stage, rows[0].after.via, f.tables.service_unlocks.length], [1, 'p1', 'consulting', 'reading', 1]);
-      const mails = resendCalls(calls);
-      assertEquals([mails.length, mails[0].body.subject], [1, 'أُتيحت لك خدمة الاستشارة']);
+      // فتح الخدمة إعلامي: في مركز الرسائل وحده (قائمة البريد المركزية)
+      assertEquals(resendCalls(calls).length, 0);
       // حُذف تقدم القراءة: تبقى مفتوحة بسطر السجل
       f.tables.reading_progress = [];
       sig = await serviceSignals(P, STAGES);
       assertEquals([sig!.readingStarted, journey(sig).find((s: any) => s.key === 'consulting').status], [false, 'available']);
-      assertEquals(resendCalls(calls).length, 1);
+      assertEquals(resendCalls(calls).length, 0);
     });
   } finally { f.restore(); }
 });
@@ -89,14 +89,14 @@ Deno.test('الحساب التجريبي: يُسجَّل الفتح ولا بر�
   } finally { f.restore(); }
 });
 
-Deno.test('طلبان متزامنان: صف واحد وسطر سجل واحد وبريد واحد', async () => {
+Deno.test('طلبان متزامنان: صف واحد وسطر سجل واحد ولا بريد', async () => {
   const f = installFake({ reading_progress: [{ participant_id: 'p1', active_seconds: 90 }], audit_log: [], mail_events: [] });
   try {
     await withMail(async (calls) => {
       const [a, b] = await Promise.all([serviceSignals(P, STAGES), serviceSignals(P, STAGES)]);
       const r = await Promise.all([recordServiceUnlocks(P, journey(a), a, 'prog'), recordServiceUnlocks(P, journey(b), b, 'prog')]);
       assertEquals(r.flat(), ['consulting']);
-      assertEquals([f.tables.service_unlocks.length, f.tables.audit_log.filter((x: any) => x.action === SERVICE_UNLOCKED).length, resendCalls(calls).length], [1, 1, 1]);
+      assertEquals([f.tables.service_unlocks.length, f.tables.audit_log.filter((x: any) => x.action === SERVICE_UNLOCKED).length, resendCalls(calls).length], [1, 1, 0]);
     });
   } finally { f.restore(); }
 });

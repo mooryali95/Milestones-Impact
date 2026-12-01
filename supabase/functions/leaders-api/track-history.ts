@@ -42,7 +42,7 @@ export async function recordTrackChange(p: Row, from: Levels | null, to: Levels,
     // الإشعار في مركز الرسائل (فئة تحديثات الرحلة): sendMail يسجله ويرسله بالبريد ما لم يكتمه المشارك
     if (line && p.email) {
       const m = upgradeMessage(p.full_name, line, sum);
-      await sendMail(p.email, m.subject, m.html, [], { category: 'journey', ref: `track:${p.id}:${toKey}` }).catch((e) => console.error(e));
+      await sendMail(p.email, m.subject, m.html, [], { category: 'journey', ref: `track:${p.id}:${toKey}`, topic: 'track-change' }).catch((e) => console.error(e));
     }
     return { line, added: sum };
   } catch (e) {

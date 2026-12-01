@@ -125,6 +125,6 @@ export async function adminDecide(a: Admin, b: Body) {
   await audit('admin', a.email, 'sponsor.reject', 'participants', p.id, null, { typed: r.typed_name, reason });
   sendMail(p.email, 'بخصوص طلب الرعاية', shell(`أهلًا ${firstName(p.full_name)}`,
     mailText(`لم نتمكن من تأكيد رعاية «${bdi(r.typed_name)}» لك${reason ? `: ${bdi(reason)}` : ''}. يمكنك متابعة البرنامج مشاركًا فرديًا، أو طلب رمز الجهة من منسقها.`)
-    + mailButton(CONFIG.appUrl, 'ادخل إلى رحلتك')), [], { category: 'essential' }).catch(() => {});
+    + mailButton(CONFIG.appUrl, 'ادخل إلى رحلتك')), [], { category: 'journey', topic: 'sponsor-declined' }).catch(() => {});
   return { success: true };
 }
