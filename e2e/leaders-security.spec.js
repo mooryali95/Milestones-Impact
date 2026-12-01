@@ -189,10 +189,12 @@ test('أجهزتك: الاسم في الشريط يفتح الملف، وإنه�
 
 test('مفاتيح المرور: الحذف بلوح تأكيد «احذف المفتاح»، و«تراجع» لا يرسل شيئًا', async ({ page }) => {
   const sent = [];
-  const keys = [{ id: 'k1', device_label: 'iPhone', created_at: '2026-10-01T10:00:00Z', last_used_at: '2026-10-20T10:00:00Z' }];
+  let keys = [{ id: 'k1', device_label: 'iPhone', created_at: '2026-10-01T10:00:00Z', last_used_at: '2026-10-20T10:00:00Z' }];
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     sent.push(b);
+    // كالخادم: الحذف يزيل المفتاح، فلا يعيده طلب القائمة التالي (الواجهة تعيد الجلب بعد الحذف)
+    if (b.action === 'passkey.remove') keys = keys.filter((k) => k.id !== b.id);
     const r = { me, 'passkey.list': { success: true, passkeys: keys }, 'passkey.remove': { success: true, passkeys: [] }, 'sessions.list': { success: true, sessions: [] }, certificate: { success: true, certificate: null } }[b.action];
     await route.fulfill({ json: r ?? { success: true } });
   });
