@@ -37,3 +37,26 @@ describe('نمط المجموعة', () => {
     expect(cleanGroupSettings({ content_level: 'x' })).toEqual({ content_level: null });
   });
 });
+
+import { defaultWorkMode, workModeOf } from '../../supabase/functions/leaders-api/logic.js';
+describe('نمط العمل الافتراضي من نوع المرحلة', () => {
+  const req = (stage_key, kind) => ({ stage_key, kind });
+  it('من الأنشطة: الجلسات جماعي، التوجيه مجموعات، النماذج فردي', () => {
+    expect(defaultWorkMode({ key: 'x' }, [req('x', 'workshop'), req('x', 'reading')])).toBe('shared');
+    expect(defaultWorkMode({ key: 'x' }, [req('x', 'coaching')])).toBe('groups');
+    expect(defaultWorkMode({ key: 'x' }, [req('x', 'form'), req('x', 'capstone')])).toBe('individual');
+    expect(defaultWorkMode({ key: 'x' }, [req('y', 'coaching')])).toBe('individual');
+  });
+  it('من المفتاح حين لا أنشطة تحسم', () => {
+    expect(defaultWorkMode({ key: 'training' })).toBe('shared');
+    expect(defaultWorkMode({ key: 'consulting' })).toBe('groups');
+    expect(defaultWorkMode({ key: 'ojt_coaching' })).toBe('groups');
+    expect(defaultWorkMode({ key: 'profile' })).toBe('individual');
+    expect(defaultWorkMode({ key: 'evaluation' })).toBe('individual');
+  });
+  it('المحدد صراحة يغلب، والقيمة المجهولة تعود للافتراضي', () => {
+    expect(workModeOf({ key: 'training' }, { training: 'groups' })).toBe('groups');
+    expect(workModeOf({ key: 'training' }, { training: 'x' })).toBe('shared');
+    expect(workModeOf({ key: 'profile' }, null)).toBe('individual');
+  });
+});
