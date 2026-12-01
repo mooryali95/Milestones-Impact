@@ -5,6 +5,8 @@ export const SITES = {
   leaders: 'https://leaders.sunkvalue.com',
   admin: 'https://admin.sunkvalue.com',
   matrix: 'https://matrix.sunkvalue.com',
+  planner: 'https://planner.sunkvalue.com',
+  sspdf: 'https://sspdf.sunkvalue.com',
 };
 
 // معرّف عميل Google للدخول بحساب جوجل (Google Identity Services). ليس سرًا.

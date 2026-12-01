@@ -78,3 +78,40 @@ test('بلا صلاحية: رسالة الرفض وزر إعادة المحاو�
   await page.getByRole('button', { name: 'حاول مرة أخرى' }).click();
   await expect.poll(() => calls.filter((a) => a === 'eco-overview').length).toBe(before + 1);
 });
+
+test('تبويبا المخطِّط وSSPDF: أعداد وحالات من بيانات الأداة، والمنظومة تبقى آخر تبويب', async ({ page }) => {
+  const asked = [];
+  await page.route(/functions\/v1\/admin-api/, (r) => {
+    const b = JSON.parse(r.request().postData() || '{}');
+    if (b.action !== 'eco-tool') return r.fulfill({ json: { success: true, contacts: [] } });
+    asked.push(b.app);
+    if (b.app === 'planner') return r.fulfill({ json: { success: true, ready: true, projects: [], totals: { accounts: 2, approved: 1, pending: 1, projects: 15, shares: 0 },
+      people: [{ email: 'sara@x.sa', status: 'approved', role: 'owner', at: '2026-11-20T08:00:00Z', projects: 15, shared: 0, last_at: '2026-11-29T08:00:00Z', member: true },
+        { email: 'omar@x.sa', status: 'pending', role: 'member', at: '2026-11-21T08:00:00Z', projects: 0, shared: 0, last_at: null, member: false }] } });
+    return r.fulfill({ json: { success: true, ready: true, totals: { accounts: 1, projects: 2, memberships: 2, linked: 1 },
+      people: [{ email: 'sara@x.sa', projects: 2, admin_of: 2, at: '2026-11-25T08:00:00Z', linked: true, member: false }],
+      projects: [{ status: 'evaluating', at: '2026-11-26T08:00:00Z', updated_at: '2026-11-28T08:00:00Z', members: 1 }, { status: 'draft', at: '2026-11-25T08:00:00Z', updated_at: null, members: 1 }] } });
+  });
+  await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: { success: true, total: 0, late: 0, skipped: [], counts: {}, by_tab: {}, items: [] } }));
+  await page.goto(BASE);
+  await page.evaluate(() => { sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'super_admin' }, ts: Date.now() })); localStorage.clear(); });
+  await page.goto(BASE + '#/planner');
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'المخطِّط' })).toBeVisible();
+  await expect(page.locator('.ctx-bar .ctx-tab').last()).toHaveText(/المنظومة/);
+  await expect(page.locator('.eco-facts li', { hasText: 'مشاريع' }).locator('b')).toHaveText('15');
+  const sara = page.getByRole('row', { name: /sara@x\.sa/ });
+  await expect(sara).toContainText('معتمد · مالك');
+  await expect(sara).toContainText('15 مشاريع');
+  await expect(sara.locator('.la-chip.ok')).toHaveText('عضو');
+  await expect(page.getByRole('row', { name: /omar@x\.sa/ })).toContainText('لا مشاريع');
+  await page.locator('.ctx-tab[data-ctx="sspdf"]').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'SSPDF' })).toBeVisible();
+  await expect(page.getByRole('row', { name: /sara@x\.sa/ })).toContainText('يدير مشروعان');
+  const projects = page.getByRole('region', { name: 'المشاريع' });
+  await expect(projects.locator('tbody tr')).toHaveCount(2);
+  await expect(projects).toContainText('قيد التقييم');
+  await expect(projects).toContainText('عضو واحد');
+  expect(asked).toEqual(['planner', 'sspdf']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+});
