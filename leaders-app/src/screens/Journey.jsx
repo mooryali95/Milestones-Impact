@@ -615,7 +615,7 @@ function CertificateCard({ participant }) {
     window.open(linkedinUrl(cert), '_blank', 'noopener');
   };
   return (
-    <section className="card cert-card" aria-label="شهادة الإتمام">
+    <section className={`card cert-card${cert ? ' is-issued' : ''}`} aria-label="شهادة الإتمام">
       <span className="cert-mark" aria-hidden="true" />
       <div className="grow stack">
         <p className="eyebrow">شهادة الإتمام بنجاح</p>
