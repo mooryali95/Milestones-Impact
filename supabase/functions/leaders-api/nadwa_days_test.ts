@@ -254,6 +254,32 @@ Deno.test('مطابقة العد المشتق مع العلَم القديم: ا
   assertEquals((workshopStatus({ sessions_required: 2 }, gone, att, now, { group: G1 }) as any).by_day, undefined);
 });
 
+Deno.test('«أعد توزيع ما لم يبدأ» بالكاتب نفسه: يوم مضى ويوم فيه حضور لا يُمسان، والباقي بعدهما، ولا حذف', async () => {
+  const t = world();
+  const f = installFake(t);
+  ND.resetDaysReady();
+  const day = (k: number, at: string) => ({ id: U(881000 + k), cohort_id: COHORT, requirement_id: REQ, group_id: G1, day_key: `يوم ${k}`, title_ar: `يوم التدريب ${k}`,
+    starts_at: at, ends_at: new Date(Date.parse(at) + 6 * 36e5).toISOString(), mode: 'in_person', active: true, secret: 's' });
+  const tomorrow = Date.now() + 864e5;
+  const past = day(1, new Date(Date.now() - 7 * 864e5).toISOString());
+  const attended = day(2, new Date(tomorrow + 2 * 864e5).toISOString());
+  const free = day(3, new Date(tomorrow + 30 * 864e5).toISOString());
+  t.workshop_sessions.push({ ...past }, { ...attended }, { ...free });
+  t.workshop_attendance.push({ session_id: attended.id, participant_id: P1, method: 'qr' });
+  const body = gen({ start: '2020-01-05', weekdays: [0], count: 5, redistribute: true, every_weeks: 2 });
+  const pv = await ND.generate(ADMIN, { ...body, preview: true }) as any;
+  assertEquals(t.workshop_sessions.length, 3);
+  assertEquals(pv.plan.filter((p: any) => p.op === 'keep').map((p: any) => p.key).sort(), ['يوم 1', 'يوم 2']);
+  await ND.generate(ADMIN, body);
+  const byKey = (k: string) => t.workshop_sessions.find((s) => s.day_key === k)!;
+  assertEquals(byKey('يوم 1').starts_at, past.starts_at);
+  assertEquals(byKey('يوم 2').starts_at, attended.starts_at);
+  assertEquals(t.workshop_sessions.length, 5);
+  for (const k of ['يوم 3', 'يوم 4', 'يوم 5']) assert(Date.parse(byKey(k).starts_at) > Date.parse(attended.starts_at), k);
+  assertEquals(byKey('يوم 3').id, free.id);
+  f.restore?.();
+});
+
 Deno.test('بلا مجموعة في دفعة أيامها بمجموعات: كل مفتاح يوم مرة واحدة عبر المجموعات، لا مجموع الجلسات', () => {
   const now = Date.parse('2027-02-01T00:00:00Z');
   const day = (id: string, key: string, g: string, d: number) => ({ id, requirement_id: REQ, title_ar: key, day_key: key, group_id: g, starts_at: `2027-01-0${d}T06:00:00Z`, ends_at: `2027-01-0${d}T12:00:00Z`, active: true, mode: 'in_person' });

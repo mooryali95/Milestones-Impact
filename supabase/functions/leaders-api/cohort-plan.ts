@@ -22,6 +22,7 @@ import { cohortMemberIds, defOf } from './programs.ts';
 import { journeyFor } from './participant.ts';
 import { currentStages } from './journey-map.js';
 import { cohortPlan, planOffKeys } from './stage-windows.js';
+import { generateJourney, identityWithTemplate } from './journey-gen.js';
 import { impactSummary, PLAN_ACTIONS, planEdit, planEndsIssue, planImpact, planLock, planNotice, planRestartBlock, planWithIssues, sameSchedule } from './cohort-plan.js';
 
 type Body = Record<string, any>;
@@ -227,7 +228,22 @@ async function lastRow(cohortId: string) {
   return (rows as any[]).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
 }
 
-async function write(a: Admin, c: any, base: any, after: any, action: 'cohort.plan' | 'cohort.plan-undo', extra: Body = {}, opts: { reenable?: string; notify?: boolean; unskip?: any[]; endsOn?: string | null } = {}) {
+// أعمدة الدفعة غير الخطة (يكتبها مولد الرحلة journey.generate ويعيدها التراجع عنه)
+const colsOf = (c: any, keys: string[]) => Object.fromEntries(keys.map((k) => [k, c[k] === undefined ? null : JSON.parse(JSON.stringify(c[k]))]));
+// من الأعمدة المركبة يملك المولد مفتاحًا واحدًا: السجل يحفظه وحده، والتراجع يعيده وحده فوق القيمة الحالية
+const OWNED: Record<string, string> = { delivery: 'journey', identity: 'template' };
+const partsOf = (c: any, keys: string[]) => Object.fromEntries(keys.map((k) => OWNED[k]
+  ? [`${k}.${OWNED[k]}`, c[k]?.[OWNED[k]] === undefined ? null : JSON.parse(JSON.stringify(c[k][OWNED[k]]))]
+  : [k, c[k] === undefined ? null : JSON.parse(JSON.stringify(c[k]))]));
+const same = (x: any, y: any) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
+
+async function write(a: Admin, c0: any, base: any, after: any, action: 'cohort.plan' | 'cohort.plan-undo' | 'journey.generate', extra: Body = {}, opts: { reenable?: string; notify?: boolean; unskip?: any[]; endsOn?: string | null; columns?: Record<string, any> } = {}) {
+  const cols = opts.columns || {};
+  const colKeys = Object.keys(cols);
+  const colsBefore = colsOf(c0, colKeys);
+  const partsBefore = partsOf(c0, colKeys);
+  // الأثر يُحسب على بداية الدفعة كما ستُحفظ
+  const c = 'starts_on' in cols ? { ...c0, starts_on: cols.starts_on } : c0;
   const { impact, people } = await impactOf(c, base, after, opts.endsOn);
   // نهاية الدفعة تُكتب مع الخطة في الطلب نفسه وتحت الحارس نفسه، وسطر السجل يحملها قبل وبعد فيعيدها التراجع
   const endsBefore = c.ends_on ? String(c.ends_on).slice(0, 10) : null;
@@ -236,7 +252,7 @@ async function write(a: Admin, c: any, base: any, after: any, action: 'cohort.pl
   const updated_at = new Date().toISOString();
   const prevAt = c.updated_at ?? null;
   // الكتابة مشروطة بأن الصف لم يتغير منذ قُرئ (والأثر قد يأخذ ثواني): كاتبان معًا لا يكتب أحدهما فوق الآخر بصمت
-  const q = db.from('cohorts').update({ schedule: after, updated_at, ...ends }).eq('id', c.id);
+  const q = db.from('cohorts').update({ schedule: after, updated_at, ...ends, ...cols }).eq('id', c.id);
   const saved = must(await (prevAt ? q.eq('updated_at', prevAt) : q.is('updated_at', null)).select('*').maybeSingle()) as any;
   if (!saved) throw new Fail('تغيّرت الدفعة أثناء الحفظ. أعد فتح التبويب لترى الخطة الحالية ثم عدّل.', 409, 'stale');
   // المعالم التي حرّك الحفظ موعدها: حارس البريد يحجب ما صار متأخرًا منها وحدها (lateMilestoneNotices)، لا كل معالم الدفعة.
@@ -246,11 +262,11 @@ async function write(a: Admin, c: any, base: any, after: any, action: 'cohort.pl
   const skips: { participant_id: string; stage_key: string }[] = [];
   try {
     await exemptPassed(a, c, impact, opts.reenable || 'exempt', skips);
-    await audit('admin', a.email, action, 'cohorts', c.id, { schedule: before, ...(opts.endsOn !== undefined ? { ends_on: endsBefore } : {}) }, { schedule: after, ...ends, summary: impactSummary(impact), moved_ids,
+    await audit('admin', a.email, action, 'cohorts', c.id, { schedule: before, ...(opts.endsOn !== undefined ? { ends_on: endsBefore } : {}), ...(colKeys.length ? { columns: partsBefore } : {}) }, { schedule: after, ...ends, ...(colKeys.length ? { columns: partsOf(cols, colKeys) } : {}), summary: impactSummary(impact), moved_ids,
       ...(skips.length ? { skips } : {}), ...(opts.notify ? { notify: true } : {}), ...extra });
   } catch (err) {
     // بلا سطر في السجل لا تراجع ولا حارس بريد للحفظ: تُعاد الخطة كما كانت ويُحذف ما كُتب من الإعفاءات، ويفشل الطلب
-    const { error } = await db.from('cohorts').update({ schedule: before, updated_at: prevAt, ...(opts.endsOn !== undefined ? { ends_on: endsBefore } : {}) }).eq('id', c.id).eq('updated_at', saved.updated_at || updated_at);
+    const { error } = await db.from('cohorts').update({ schedule: before, updated_at: prevAt, ...(opts.endsOn !== undefined ? { ends_on: endsBefore } : {}), ...colsBefore }).eq('id', c.id).eq('updated_at', saved.updated_at || updated_at);
     if (error) console.error('cohort-plan: restore after write failure', error.message);
     await unexempt(c, skips).catch((e) => console.error('cohort-plan: unexempt after write failure', e));
     throw err;
@@ -260,23 +276,37 @@ async function write(a: Admin, c: any, base: any, after: any, action: 'cohort.pl
   // البلاغ بعد السجل: الحفظ تم، وتعذّر البلاغ يُقال في الرد ولا يُسقطه
   let notified: number | null = null;
   if (opts.notify) notified = await notifyMembers(c, impact, people, `${c.id}:${saved.updated_at || updated_at}`).catch((e) => { console.error('cohort-plan: notify', e); return null; });
-  return { success: true, saved: true, cohort: { id: saved.id, schedule: saved.schedule || after, updated_at: saved.updated_at || updated_at, ends_on: saved.ends_on ?? (opts.endsOn !== undefined ? opts.endsOn : c.ends_on ?? null) },
+  return { success: true, saved: true, cohort: { id: saved.id, schedule: saved.schedule || after, updated_at: saved.updated_at || updated_at, ends_on: saved.ends_on ?? (opts.endsOn !== undefined ? opts.endsOn : c.ends_on ?? null), ...(colKeys.length ? colsOf(saved, colKeys) : {}) },
     plan: planOut(base, { ...c, ...ends }, after), impact, exempted: skips.length, notified };
 }
 
 // إعادة التشغيل بعد التجاوز: «اعفِ من تجاوزها» افتراضيًا، و«أعدها عليهم» باختيار صريح
+const UNDOABLE = new Set(['cohort.plan', 'journey.generate']);
 const reenableOf = (b: Body) => (b.reenable === 'apply' ? 'apply' : 'exempt');
 
 export async function cohortPlanAction(a: Admin, b: Body) {
-  const op = ['preview', 'save', 'undo', 'history'].includes(b.op) ? b.op : 'preview';
+  const op = ['preview', 'save', 'undo', 'history', 'generate'].includes(b.op) ? b.op : 'preview';
   const c = await loadCohort(b);
   if (op === 'history') {
     const rows = await lastRow(c.id);
     return { success: true, history: rows.map((r: any) => ({ id: r.id, action: r.action, actor: r.actor, at: r.created_at, summary: r.after?.summary || null })),
-      can_undo: rows[0]?.action === 'cohort.plan' && sameSchedule(rows[0]?.after?.schedule, c.schedule || {}) };
+      can_undo: UNDOABLE.has(rows[0]?.action) && sameSchedule(rows[0]?.after?.schedule, c.schedule || {}) };
   }
   const base = await baseOf(c);
   const lock = planLock(c);
+  // مولد الرحلة (journey-gen.js): المعاينة بلا حفظ، والحفظ بـsave: true بحراس الحفظ نفسها
+  let gen: any = null, genAfter: any = null;
+  if (op === 'generate') {
+    gen = generateJourney(b.inputs || {}, { stages: base.stages, requirements: base.requirements, cohort: c, today: new Date() });
+    if (!gen.ok) throw new Fail(gen.error.msg, 400, gen.error.code, gen.error.split ? { split: gen.error.split } : {});
+    try { genAfter = cleanScheduleReport(gen.schedule, base.keys, base.titles).schedule; }
+    catch (err) { throw new Fail((err as Error).message, 400, 'plan_invalid'); }
+    if (b.save !== true) {
+      const cg = gen.columns.starts_on ? { ...c, starts_on: gen.columns.starts_on } : c;
+      const { impact } = await impactOf(cg, base, genAfter, gen.end);
+      return { success: true, preview: true, locked: lock, generated: gen, plan: planOut(base, { ...cg, ends_on: gen.end }, genAfter), impact };
+    }
+  }
   if (op === 'preview') {
     const after = nextSchedule(c, base, b);
     const endsOn = endsOf(c, b);
@@ -295,7 +325,7 @@ export async function cohortPlanAction(a: Admin, b: Body) {
   }
   if (op === 'undo') {
     const [last] = await lastRow(c.id);
-    if (!last || last.action !== 'cohort.plan') throw new Fail('لا حفظ للخطة يُتراجع عنه.', 409, 'nothing_to_undo');
+    if (!last || !UNDOABLE.has(last.action)) throw new Fail('لا حفظ للخطة يُتراجع عنه.', 409, 'nothing_to_undo');
     if (!sameSchedule(last.after?.schedule, c.schedule || {})) throw new Fail('تغيّرت خطة الدفعة بعد آخر حفظ (ترقية نسخة أو تعديل آخر)، فلا يُتراجع عنه تلقائيًا.', 409, 'plan_changed');
     const after = nextSchedule(c, base, b, last.before?.schedule || {});
     // حفظ ضبط نهاية الدفعة: يعيدها كما كانت ما لم تتغير بعده (من «تحرير الدفعة» مثلًا)
@@ -304,7 +334,32 @@ export async function cohortPlanAction(a: Admin, b: Body) {
       throw new Fail('تغيّرت نهاية الدفعة بعد آخر حفظ، فلا يُتراجع عنه تلقائيًا.', 409, 'plan_changed');
     }
     // التراجع عن إيقاف يعيد المرحلة، فيُعفى من تجاوزها كما في الحفظ (الافتراضي)، ويحذف إعفاءات الحفظ الذي يتراجع عنه
-    return write(a, c, base, after, 'cohort.plan-undo', { undoes: last.id }, { reenable: reenableOf(b), unskip: last.after?.skips || [], ...(hadEnds ? { endsOn: last.before?.ends_on ?? null } : {}) });
+    // التراجع عن التوليد يعيد أعمدته كما كانت
+    // عمود تغيّر بعد التوليد (تحرير الدفعة أو الهوية) لا يُكتب فوقه: يُرفض التراجع، ومن المركب يعود مفتاح المولد وحده
+    let columns: Record<string, any> | undefined;
+    if (last.action === 'journey.generate' && last.before?.columns) {
+      columns = {};
+      for (const [key, v] of Object.entries(last.before.columns as Record<string, any>)) {
+        const [col, sub] = key.split('.');
+        const cur = sub ? c[col]?.[sub] : c[col];
+        if (!same(cur, last.after?.columns?.[key])) throw new Fail('تغيّرت إعدادات الدفعة بعد التوليد، فلا يُتراجع عنه تلقائيًا.', 409, 'plan_changed');
+        if (!sub) { columns[col] = v; continue; }
+        const obj = { ...((columns[col] ?? c[col]) || {}) };
+        if (v === null || v === undefined) delete obj[sub]; else obj[sub] = v;
+        columns[col] = obj;
+      }
+    }
+    return write(a, c, base, after, 'cohort.plan-undo', { undoes: last.id }, { reenable: reenableOf(b), unskip: last.after?.skips || [], ...(hadEnds ? { endsOn: last.before?.ends_on ?? null } : {}), ...(columns ? { columns } : {}) });
+  }
+  if (op === 'generate') {
+    const k = gen.columns;
+    const columns: Record<string, any> = {
+      ...Object.fromEntries(['starts_on', 'stage_modes', 'level_mode', 'content_level', 'project_mode', 'focus'].filter((x) => x in k).map((x) => [x, k[x]])),
+      identity: identityWithTemplate(c.identity, gen.template),
+    };
+    const endsOn = (c.ends_on ? String(c.ends_on).slice(0, 10) : null) === gen.end ? undefined : gen.end;
+    const out = await write(a, c, base, genAfter, 'journey.generate', { template: gen.template, summary_ar: gen.summary }, { reenable: reenableOf(b), endsOn, columns });
+    return { ...out, generated_summary: gen.summary };
   }
   const after = nextSchedule(c, base, b);
   const endsOn = endsOf(c, b);

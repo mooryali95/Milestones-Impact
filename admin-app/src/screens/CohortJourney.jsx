@@ -42,6 +42,7 @@ import { outsideSessions, scalePos, timelineAxis } from '../../../supabase/funct
 import { addDays, daysBetween } from '../../../supabase/functions/leaders-api/milestones.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { durationAr } from '../../../supabase/functions/leaders-api/journey.js';
+import JourneyWizard from './JourneyWizard.jsx';
 import DaysGrid from './DaysGrid.jsx';
 import '../cohort-journey.css';
 
@@ -500,6 +501,8 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
   // ورشة من الخط (المرحلة 4): وضع الإضافة الصريح، ونافذة المرحلة بلا نشاط حضور
   const [addMode, setAddMode] = useState(false);
   const [noAttend, setNoAttend] = useState(null);
+  // «ابنِ الرحلة آليًا» (مولد الرحلة): المعالج مفتوح أو لا
+  const [gen, setGen] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -834,7 +837,9 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
     setReview({ r });
   };
   const applySaved = (r, msg) => {
-    setCp((x) => ({ ...(x || {}), schedule: r.cohort.schedule, updated_at: r.cohort.updated_at, ...(r.cohort.ends_on !== undefined ? { ends_on: r.cohort.ends_on } : {}) }));
+    // ما يعيده الحفظ من أعمدة الدفعة (الخطة ونهايتها، وما كتبه مولد الرحلة) فوق ما قُرئ
+    const { id: _id, ...cols } = r.cohort;
+    setCp((x) => ({ ...(x || {}), ...cols }));
     setEdit(null); setReview(null); setHistory(null);
     setMapRetry((n) => n + 1);
     toast(msg);
@@ -941,6 +946,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
         </div>
         <div className="la-row">
           {!editing && !lock && <button type="button" className="btn-sm primary" onClick={() => setEdit({ days: {}, off: {}, with: {}, offset: {}, until: {} })}>عدّل المدد</button>}
+          {!editing && !lock && canWrite && !cohort.is_default && <button type="button" className="btn-sm ghost" onClick={() => setGen(true)} data-testid="cj-gen-open">ابنِ الرحلة آليًا</button>}
           {savedNote && canWrite && !editing && <span className="cj-saved" role="status">حُفظ. <button type="button" className="la-link" disabled={busy} onClick={undo}>تراجع</button></span>}
           <button type="button" className="la-link" aria-expanded={!!history} onClick={() => (history ? setHistory(null) : loadHistory())}>سجل الخطة</button>
         </div>
@@ -1052,6 +1058,8 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
       )}
       {qr && <QrScreen id={qr} onClose={() => { setQr(null); setWsRetry((n) => n + 1); }} onSheet={canWrite ? () => { setAtt(qr); setQr(null); } : null} />}
       {att && <Attendance id={att} cohortId={c.id} canWrite={canWrite} onClose={() => { setAtt(null); setWsRetry((n) => n + 1); }} />}
+      {gen && <JourneyWizard def={d.def} cohort={cohort} onClose={() => setGen(false)}
+        onSaved={(r) => { setGen(false); setSavedNote(true); applySaved(r, `بُنيت الرحلة${r.days_groups ? ' وأيامها في شبكة الأيام' : ''}: ${r.generated_summary || 'راجعها وعدّل ما تشاء من هذا التبويب'}`); }} />}
       {review && <ImpactDialog r={review.r} busy={busy} canSave={canWrite && !lock} lock={lock} onSave={save} onClose={() => setReview(null)} opts={saveOpts} setOpts={setSaveOpts} />}
 
       {/* شبكة الأيام (باني الرحلة v4، المرحلة 1): أيام التدريب لكل مجموعة، والحفظ يحدّث الخط أعلاه */}
