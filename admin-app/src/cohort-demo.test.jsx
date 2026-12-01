@@ -108,3 +108,18 @@ describe('قائمة مستوى الحساب التجريبي في ملف الد
     expect(read('supabase/functions/leaders-api/index.ts')).toContain("'admin.demo-set': (a, b) => A.writer(a, D.setLevel, b),");
   });
 });
+
+// الحالة شارات قصيرة، والبريد لا يظهر إلا في التلميح (إعادة تصميم اللوحة 2026-12-01)
+describe('شارات حالة الحساب التجريبي', () => {
+  it('القائم: قائم والمرحلة وآخر استعمال وآخر فتح باسم «الإدارة» والبريد تلميح', async () => {
+    const { cohortDemoChips } = await import('./screens/CohortDemo.jsx');
+    const chips = cohortDemoChips({ ready: true, exists: true, stage: 'التدريب', last_used_at: '2026-11-30T10:00:00Z', last_opened_at: '2026-11-30T09:00:00Z', last_opened_by: 'a@x.com' });
+    expect(chips.map((c) => c.key)).toEqual(['state', 'stage', 'used', 'opened']);
+    expect(chips[1].text).toBe('المرحلة: التدريب');
+    expect(chips[3].text).toContain('الإدارة');
+    expect(chips.map((c) => c.text).join(' ')).not.toContain('a@x.com');
+    expect(chips[3].title).toBe('a@x.com');
+    expect(cohortDemoChips({ ready: true, exists: false })).toEqual([{ key: 'state', text: 'لم يُنشأ بعد: يُنشأ عند أول فتح', tone: '' }]);
+    expect(cohortDemoChips({ failed: true })).toEqual([]);
+  });
+});
