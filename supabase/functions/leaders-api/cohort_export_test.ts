@@ -47,7 +47,7 @@ Deno.test('منسق بلا جهة يُرفض، ودفعة مفقودة أو غي
 });
 
 // D18 كما في orgDoc: الجاهزية والدرجة للمنسق بصلاحية المستويات وموافقة المشارك على المشاركة مع جهته معًا
-Deno.test('المنسق: الجاهزية والدرجة بالصلاحية وموافقة المشارك معًا', async () => {
+Deno.test('المنسق: الجاهزية وحدها بالصلاحية وموافقة المشارك معًا، والدرجة لا تصله', async () => {
   const mk = (consent: string | null) => ({
     ...deps([]),
     load: async () => ({
@@ -63,9 +63,10 @@ Deno.test('المنسق: الجاهزية والدرجة بالصلاحية وم
   const noConsent = await ask(true, null);
   assertEquals([noConsent.readiness, noConsent.score], [null, null]);
   const shown = await ask(true, '2026-11-01');
-  assertEquals([shown.readiness, shown.score], [90, 4]);
+  assertEquals([shown.readiness, shown.score], [90, null]);
   const admin: any = await cohortExport({ kind: 'admin', actor: 'm' }, { cohort_id: C1 }, mk(null));
   assertEquals(admin.rows[0].readiness, 90);
+  assertEquals(admin.rows[0].score, 4);
 });
 
 // تصور الوثائق 2026-11-29: فلتر الحالة من قائمة بيضاء، والمنسق يصدّر كل وثائق جهته بكل حالاتها بلا شرط الموافقة، والعد المسبق

@@ -12,7 +12,8 @@ const FONT = 'Noto Kufi Arabic';
 // meta: { kind, title, subtitle?, for?, file: 'Participants', code?: 'wt01', sheet? }
 // اسم الملف إنجليزي ثابت (Milestone-Impact_<file>[_<code>]_<تاريخ>.xlsx): بعض المتصفحات
 // وأنظمة البريد تُسقط الأسماء العربية، والمحتوى نفسه عربي بالكامل.
-export const fileNameFor = (meta, d = new Date()) => ['Milestone-Impact', meta.file || 'Report', meta.code, d.toISOString().slice(0, 10)]
+// meta.name: اسم مبني مسبقًا ومنظَّف (exportFileName في participants-export.js) يُستعمل كما هو
+export const fileNameFor = (meta, d = new Date()) => meta.name ? `${meta.name}.xlsx` : ['Milestone-Impact', meta.file || 'Report', meta.code, d.toISOString().slice(0, 10)]
   .filter(Boolean).map((x) => String(x).replace(/[^A-Za-z0-9-]+/g, '-')).join('_') + '.xlsx';
 export async function exportWorkbook(meta, columns, rows) {
   const { default: writeExcelFile } = await import('write-excel-file/browser');

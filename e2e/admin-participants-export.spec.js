@@ -20,7 +20,7 @@ async function open(page, role = 'admin') {
     const replies = {
       'admin.orgs': { success: true, orgs: [], unassigned: { total: 0, typed: [] } },
       'admin.participants': { success: true, participants, cohorts: [] },
-      'admin.participants-export': reply,
+      'admin.participants-export': b.preview ? { success: true, preview: true, count: 2, over: false, limit: 400 } : reply,
     };
     await route.fulfill({ json: replies[b.action] ?? { success: true } });
   });
@@ -44,12 +44,14 @@ test('المدير: يختار المجموعات والصيغة، والتوا�
   await contact.check();
   await expect(dlg.getByRole('status')).toContainText('بيانات شخصية');
   await contact.uncheck();
+  await expect(dlg.getByTestId('pexp-preview')).toHaveText('سيُنزَّل 2 مشارك');
+  await expect(dlg.getByText('CSV بلا تنسيق ولا اتجاه، Excel أنسب للقراءة')).toBeVisible();
   await dlg.getByRole('checkbox', { name: /^النتائج الكاملة/ }).uncheck();
   await dlg.getByRole('radio', { name: 'CSV' }).check();
   const dl = page.waitForEvent('download');
   await dlg.getByRole('button', { name: 'نزّل' }).click();
-  expect((await dl).suggestedFilename()).toBe('ParticipantsData.csv');
-  const sent = calls.find((c) => c.action === 'admin.participants-export');
+  expect((await dl).suggestedFilename()).toMatch(/^ParticipantsData_\d{4}-\d{2}-\d{2}\.csv$/);
+  const sent = calls.find((c) => c.action === 'admin.participants-export' && !c.preview);
   expect(sent.groups).toEqual(['identity', 'levels', 'final', 'status']);
   expect(sent.format).toBe('csv');
   expect(sent.with_test).toBe(false);
@@ -61,10 +63,23 @@ test('الإدارة للقراءة فقط: لا مجموعة تواصل في ا
   const dlg = page.getByRole('dialog', { name: 'تنزيل بيانات المشاركين' });
   await expect(dlg.getByRole('checkbox', { name: /^الهوية/ })).toBeVisible();
   await expect(dlg.getByRole('checkbox', { name: /^التواصل/ })).toHaveCount(0);
+  await expect(dlg.getByText('لا يشملها دورك: التواصل لمن له صلاحية التعديل')).toBeVisible();
   await dlg.getByRole('button', { name: 'إلغاء' }).click();
-  await page.getByRole('button', { name: /^تصدير Excel/ }).click();
+  await page.getByRole('button', { name: 'تصدير القائمة المعروضة' }).click();
   const xls = page.getByRole('dialog', { name: 'تصدير Excel' });
   await expect(xls.getByRole('checkbox', { name: 'الاسم' })).toBeVisible();
   await expect(xls.getByRole('checkbox', { name: 'البريد' })).toHaveCount(0);
   await expect(xls.getByRole('checkbox', { name: 'الجوال' })).toHaveCount(0);
+});
+
+test('شاشة 390: النافذة داخل العرض بلا تمرير أفقي، وأزرارها ظاهرة', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await open(page);
+  await page.getByRole('button', { name: 'تنزيل البيانات' }).click();
+  const dlg = page.getByRole('dialog', { name: 'تنزيل بيانات المشاركين' });
+  const box = await dlg.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await expect(dlg.getByRole('button', { name: 'نزّل' })).toBeInViewport();
+  await page.screenshot({ path: 'test-results/admin-participants-export-390.png' });
 });
