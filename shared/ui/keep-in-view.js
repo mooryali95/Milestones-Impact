@@ -8,11 +8,50 @@ export function shiftInto({ left, right }, vw, edge = EDGE) {
   if (right > vw - edge) return vw - edge - right;
   return 0;
 }
-/** يطبّق الإزاحة على عنصر مرسوم. يُستدعى بعد فتح القائمة */
-export function keepInView(el, win = globalThis.window) {
+/**
+ * الاتجاه الرأسي (قرار المالك 2026-11-30: قائمة صف في أسفل الجدول انفتحت خارج الشاشة): إن تجاوزت القائمة أسفل النافذة
+ * تنقلب فوق زرها متى كان فوقه متسع أكبر، وإلا تبقى تحته بارتفاع أقصى يحفظها داخل الشاشة وتمرر داخلها.
+ * rect مستطيل القائمة مفتوحة تحت زرها، وanchorTop أعلى الزر. يعيد { up, max } وmax ارتفاع أقصى أو null
+ */
+export function flipPlan({ top, bottom }, anchorTop, vh, edge = EDGE, gap = 4) {
+  if (bottom <= vh - edge) return { up: false, max: null };
+  const h = bottom - top;
+  const above = anchorTop - gap - edge;
+  const below = vh - edge - top;
+  if (above >= h) return { up: true, max: null };
+  if (above > below) return { up: true, max: Math.max(0, Math.floor(above)) };
+  return { up: false, max: Math.max(0, Math.floor(below)) };
+}
+/** أعلى أقرب سلف يقص ما يتجاوزه (جدول بتمرير أفقي)، أو null */
+function clipTop(el, win) {
+  for (let p = el.parentElement; p && p !== win.document?.body; p = p.parentElement) {
+    const o = win.getComputedStyle?.(p);
+    if (o && (o.overflowY !== 'visible' || o.overflowX !== 'visible')) return p.getBoundingClientRect().top;
+  }
+  return null;
+}
+/** يطبّق الإزاحة الأفقية والانقلاب الرأسي على عنصر مرسوم. يُستدعى بعد فتح القائمة */
+export function keepInView(el, win = globalThis.window, anchor = el?.parentElement) {
   if (!el || !win) return 0;
   el.style.transform = '';
-  const dx = shiftInto(el.getBoundingClientRect(), win.innerWidth);
+  // طبقة ثابتة (MoreMenu layer) تحسب موضعها الرأسي بنفسها: إزاحة أفقية وحدها
+  if (el.style.position === 'fixed') {
+    const fx = shiftInto(el.getBoundingClientRect(), win.innerWidth);
+    if (fx) el.style.transform = `translateX(${Math.round(fx)}px)`;
+    return fx;
+  }
+  el.style.top = ''; el.style.bottom = ''; el.style.maxHeight = ''; el.style.overflowY = '';
+  const rect = el.getBoundingClientRect();
+  const dx = shiftInto(rect, win.innerWidth);
   if (dx) el.style.transform = `translateX(${Math.round(dx)}px)`;
+  const a = anchor?.getBoundingClientRect?.();
+  if (a && win.innerHeight) {
+    let v = flipPlan(rect, a.top, win.innerHeight);
+    // داخل إطار يقص: تنقلب فوق زرها إن اتسع لها الإطار، وإلا تبقى تحته بلا تقييد فيتمرر الإطار إليها (لا تُقص فوقه)
+    const ct = clipTop(el, win);
+    if (ct != null && (v.up || v.max != null)) v = a.top - 4 - Math.max(ct, 0) >= rect.bottom - rect.top ? { up: true, max: null } : { up: false, max: null };
+    if (v.up) { el.style.top = 'auto'; el.style.bottom = 'calc(100% + 4px)'; }
+    if (v.max != null) { el.style.maxHeight = `${v.max}px`; el.style.overflowY = 'auto'; }
+  }
   return dx;
 }
