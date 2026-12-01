@@ -29,7 +29,7 @@ const BADGE = {
   withheld: { tone: 'info', icon: 'i' },
 };
 function State({ k, children, ...rest }) {
-  const b = BADGE[k];
+  const b = BADGE[k] || BADGE.withheld;
   return <p className={`vf-state ${k} t-${b.tone}`} {...rest}><i aria-hidden="true">{b.icon}</i>{children}</p>;
 }
 // جولة الجوال: العنوان قصير، والتفصيل سطر صغير تحته

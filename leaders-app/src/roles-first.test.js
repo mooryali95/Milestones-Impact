@@ -75,3 +75,9 @@ describe('طلب التعديل بلا ملاحظة', () => {
     expect(xp).toContain("if (status === 'returned' && !f.feedback.trim()) { say(RETURN_NEEDS_NOTE_AR, true); return; }");
   });
 });
+
+describe('التحقق: حالة غير معروفة لا تُسقط الصفحة', () => {
+  it('الشارة تقع على نبرة محايدة إذا أرسل الخادم حالة ليست في الجدول', () => {
+    expect(vf).toMatch(/BADGE\[k\]\s*\|\|/);
+  });
+});
