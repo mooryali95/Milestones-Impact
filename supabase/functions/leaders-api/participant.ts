@@ -25,7 +25,7 @@ import {
   VERIFIED_KINDS, readingVerdict, chapterCompletion, certNameOk, certNameEnOk, JOB_TITLE_MIN, fieldsFor, answeredModels, keptModel, orgVisibility, finalConfig, approvalOf, inProgram, postRatedState, cardGateOf, cardWaitStages, cardReviewGrace } from './logic.js';
 import { guidanceAi, guidanceFor } from './guidance.ts';
 import { coreEditable, pendingOf } from './capstone-core-update.js';
-import { beginnerTitle, bindAnswers, charterBinds, CHARTER_KEY, CLOSING_AFTER, CLOSING_CHAPTERS, closingEditable, closingLock, docMinutes, importRows, trackProject } from './capstone.js';
+import { beginnerTitle, bindAnswers, cardGate, charterBinds, CHARTER_KEY, CLOSING_AFTER, CLOSING_CHAPTERS, closingEditable, closingLock, docMinutes, importRows, trackProject } from './capstone.js';
 import { cardOnJourney, trackManifest, withBridges } from './track-manifest.js';
 import { qualityBlockers } from './submit-quality.js';
 import { trackHistory, unseenNew } from './track-history.ts';
@@ -678,6 +678,8 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
   const stagesOff = (def.stages_off || []).filter((s: any) => offKeys.has(s.key)).map((s: any) => ({ key: s.key, title_ar: s.title_ar, phase: s.phase || null }));
   // المعالم: استحقاقها من جدول الدفعة أو نافذة مرحلتها، واكتمالها من مراحل الرحلة نفسها أو باعتماد يدوي
   const charterAct: any = (Object.values(activity || {}) as any[]).find((a: any) => a?.type === 'model' && a?.model_key === CHARTER_KEY) || null;
+  // هل ينتظر تقديم الوثيقة اعتماد البطاقة في هذه الدفعة؟ من القاعدة نفسها (cardGate): في with_document لا ينتظر، فلا إنصاف لمعلم الوثيقة
+  const docWaits = !cardGate('submitted', cardGateOf(def.cohort)).ok;
   const milestones = milestoneStatuses(def.milestones || [], {
     stagesDone: new Set(journey.filter((s: any) => s.status === 'done').map((s: any) => s.key)),
     records: Object.fromEntries((msRecs.data || []).map((r: any) => [r.milestone_id, r])),
@@ -685,9 +687,9 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
     // ما لم يُكتب له جدول يُؤرَّخ بنافذة مرحلته المحسوبة من بداية الدفعة (R0): المصدر نفسه الذي تعرضه الخريطة
     stages: def.stages,
     // البطاقة بانتظار المراجع: معلم الوثيقة ومرحلة البطاقة لا يُحسبان متأخرين (cardWaitStages)
-    waiting: cardWaitStages(def.requirements, charterAct?.status || null),
+    waiting: cardWaitStages(def.requirements, charterAct?.status || null, docWaits),
     // وبعد القرار: أيام الانتظار تُضاف إلى موعد تلك المعالم (cardReviewGrace) فلا تُحسب تأخرًا على المشارك
-    grace: cardReviewGrace(def.requirements, charterAct),
+    grace: cardReviewGrace(def.requirements, charterAct, docWaits),
   });
   const [group, continuous] = lite ? [null, null] : await Promise.all([
     groupOf(p.id, def.cohort?.id || null), continuousFor(p.id, milestones, def.program_id || null),
@@ -1603,6 +1605,8 @@ export async function modelGet(p: any, b: Body) {
     work_scope: p.work_scope || null,
     imports: await importsFor(p, m.fields),
     cohort_start: cohortStart,
+    // بوابة البطاقة من إعداد الدفعة (cardGateOf): تختار بها ورقة البطاقة سطرها (cardReadLineAr)، وتعذّر القراءة يعني الأصل provisional
+    card_gate: m.key === CHARTER_KEY ? cardGateOf((await cohortOf(p).catch(() => ({ cohort: null })) as any).cohort) : null,
     // الختامي للتأسيسي يُكتب بعد اعتماد الوثيقة رغم قفلها (closingEditable)؛ قفله بالتاريخ يحمله خط الوثيقة (deferred)
     // وفي المعتمدة ذات طلب التحديث المعلق تُفتح فصول الجوهر نسخةَ عمل (updating)، بلا رقم نسخة
     capstone: m.capstone_sort != null ? { status, locked: CAPSTONE_LOCKED.includes(status as string) && !closingEditable(m.key, m.level, status, edit?.cfg) && !edit?.pending, ...(edit?.pending ? { updating: true } : {}) } : null,
