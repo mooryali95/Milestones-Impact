@@ -7,13 +7,16 @@
 // يمر إلى الشبكة كما هو). والتنقل لا يُخزَّن إلا ردًا سليمًا من النطاق نفسه (res.ok و type === 'basic').
 // قرارات التخزين دوال خالصة أدناه يختبرها leaders-app/src/update-safety.test.js في Node، والمستمعات لا تُركَّب إلا داخل عامل الخدمة.
 // ذلك الاختبار يقرأ بأسمائها: cacheableAsset وcacheableNavigation وinCachedDir وisRange وSHELL وcachesToDelete وskipWaitingFor
-// وmatchCurrentFirst، فتغيير اسم منها يغيّره هناك.
+// وmatchCurrentFirst، فتغيير اسم منها يغيّره هناك. وnetworkOnly يقرؤها initiative-guide.test.jsx.
 // التحديث بالدعوة (المرحلة 5 البند 5): العامل الجديد لا يستولي على التبويبات المفتوحة وحده (لا skipWaiting عند التثبيت).
 // ينتظر حتى يضغط المستخدم «حدّث» فتصله SKIP_WAITING (shared/ui/app-update.js، activateWaiting)، أو حتى تكون صفحة الإصدار
 // الجديد وحدها مفتوحة (onlyIfAlone)، أو تُغلق التبويبات كلها. وعند تفعيله يُبقي مخزن الإصدار السابق (N-1) لتبويب قديم ما زال مفتوحًا.
 
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/favicon.svg'];
 const CACHED_DIRS = ['/assets/', '/fonts/'];
+// ما يمر إلى الشبكة كما هو ولا يمسه العامل: وسائط /media (الفيديو، ودليل المبادرة PDF الذي يُفتح في تبويب جديد).
+// فتح ملف منها تنقلٌ (mode: navigate) برد سليم من النطاق نفسه، ولو مر بفرع التنقل لحُفظ الملف مكان صفحة التطبيق '/' للعمل دون اتصال
+const NETWORK_ONLY_DIRS = ['/media/'];
 const CACHED_TYPES = /^(?:application|text)\/(?:x-)?javascript\b|^text\/css\b|^font\/|^application\/(?:x-)?font-|^application\/vnd\.ms-fontobject\b|^image\//i;
 
 // طلب يحمل Range يريد جزءًا: لا يُخدم من المخزن ولا يُخزَّن رده
@@ -24,6 +27,11 @@ function isRange(req) {
 // هل الطلب من مجلدات الأصول المخزنة؟ (pathname من رابط النطاق نفسه)
 function inCachedDir(pathname) {
   return CACHED_DIRS.some((d) => pathname.startsWith(d));
+}
+
+// هل الطلب لملف يمر إلى الشبكة بلا تدخل العامل؟
+function networkOnly(pathname) {
+  return NETWORK_ONLY_DIRS.some((d) => pathname.startsWith(d));
 }
 
 // هل يُخزَّن رد هذا الأصل؟ رد كامل سليم (200 لا 206) من النطاق نفسه، بنوع JS أو CSS أو خط أو صورة، لطلب بلا Range
@@ -87,7 +95,7 @@ if (typeof self !== 'undefined' && typeof caches !== 'undefined' && typeof self.
   self.addEventListener('fetch', (e) => {
     const req = e.request;
     const url = new URL(req.url);
-    if (req.method !== 'GET' || url.origin !== location.origin || isRange(req)) return;
+    if (req.method !== 'GET' || url.origin !== location.origin || isRange(req) || networkOnly(url.pathname)) return;
 
     // التنقل: الشبكة أولًا، ثم آخر نسخة سليمة عند الانقطاع
     if (req.mode === 'navigate') {
