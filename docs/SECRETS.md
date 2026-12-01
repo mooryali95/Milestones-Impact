@@ -29,6 +29,7 @@
 | `LEADERS_RP_ID` | لا (`leaders.sunkvalue.com`) | `core.ts` ← `passkeys.ts` | نطاق مفاتيح المرور للمشاركين | تغييره يُبطل مفاتيح المرور المسجلة |
 | `LEADERS_ORIGINS` | لا (`SITES.leaders`) | `core.ts` | أصول CORS ومفاتيح المرور (قائمة بفواصل) | عند إضافة نطاق |
 | `LEADERS_ADMIN_ORIGINS` | لا (`SITES.admin`) | `core.ts` | لوحة الإدارة في CORS فقط | عند إضافة نطاق |
+| `LEADERS_ECO_ORIGINS` | لا (`SITES.planner` و`SITES.sspdf`) | `core.ts` | أدوات المنظومة التي تستبدل تذكرة العبور، في CORS فقط | عند إضافة منتج يستقبل التذاكر |
 | `LEADERS_CRON_SECRET` | نعم للجدولة | `core.ts` ← `cron.reminders` | يرسله pg_cron (من Vault) لتشغيل التذكيرات والتقرير والتنظيف | يُدوَّر في Vault والدالة معًا |
 | `LEADERS_ALERT_EMAIL` | موصى به | `core.ts` ← `alertOps`، التقرير الأسبوعي | بريد المالك للتنبيه الفوري والتقرير | عند تغيير المسؤول |
 | `LEADERS_TURNSTILE_SECRET` | **نعم** منذ المرحلة ل1 (بدونه يتوقف الدخول برمز البريد ونموذج التواصل: `captcha_unconfigured` وتنبيه فوري، وبوابة النشر ترفض النشر) | `core.ts`، `send-otp` | التحقق من رمز Cloudflare Turnstile قبل إرسال أي رمز وقبل أي رد يفرّق بين بريد مسجل وجديد | من لوحة Cloudflare مع `SITE_KEY`؛ ضبط الجديد قبل حذف القديم |
