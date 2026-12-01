@@ -24,6 +24,7 @@ import { journeyTimeline, outsideSessions } from './journey-timeline.js';
 import { MARK_REASON_MAX, SESSION_MODE_AR } from './labels.js';
 import { COUNTING, COUNTING_AR, countingOf, countsItem, eachWorkshop, optionalSession } from './optional.js';
 import { optionalReady, sessionCols } from './workshop-optional.ts';
+import { DAY_COLS, dayDeleteGuard, dayGroupFor, daysReady, dayGuard } from './nadwa-days.ts';
 import { journeyProgress } from './logic.js';
 import { withBridges } from './track-manifest.js';
 import { adminList as coachingGroupsList, decorateGroupRows, groupCols } from './coaching-groups.ts';
@@ -57,7 +58,10 @@ async function expertFor(id: unknown, coach: unknown, participantId?: string): P
 const JOURNEY_SESSION_COLS = 'id, requirement_id, cohort_id, title_ar, location_ar, starts_at, ends_at, active, mode, join_url, expert_id';
 async function journeySessions(ids: string[]): Promise<{ data: any[] }> {
   // ومعها وسم الورشة الاختيارية حين يوجد عموده (sessionCols)، فيقرؤه workshopStatus ويخرج بها من العد
-  const res = await db.from('workshop_sessions').select(await sessionCols(JOURNEY_SESSION_COLS)).in('requirement_id', ids);
+  // أعمدة يوم التدريب (المرحلة 1 «الندوة») حين رُحّلت وحدها (nadwa-days.ts: daysReady)
+  const cols = await sessionCols(JOURNEY_SESSION_COLS);
+  // optional-exempt: الأعمدة من sessionCols ومعها أعمدة اليوم، والعد في workshopStatus بـcountedSessions
+  const res = await db.from('workshop_sessions').select((await daysReady()) ? `${cols}, ${DAY_COLS}` : cols).in('requirement_id', ids);
   const rows = (res.data || []) as any[];
   const names = await trainerNames(rows.map((s) => s.expert_id));
   return { data: rows.map(({ expert_id, ...s }) => (expert_id && names[expert_id] ? { ...s, trainer: names[expert_id] } : s)) };
@@ -116,6 +120,8 @@ export async function evidenceFor(p: any, reqs: any[], levels: Record<string, st
     quizzes: Object.fromEntries((quiz.data || []).map((r: any) => [r.module_id, true])),
     video: Object.fromEntries((video.data || []).map((r: any) => [r.requirement_id, r])),
     workshops: (patch || ((x: any[]) => x))((ws.data || []).filter((s: any) => !s.cohort_id || s.cohort_id === cohortId)),
+    // العد بالأيام لمجموعة المشارك حين فعّله مولّد الدفعة (nadwa-days.ts). null = العد القديم حرفيًا
+    dayGroup: kinds.has('workshop') ? await dayGroupFor(p.id, cohortId).catch((e) => { console.error('day group', (e as Error).message); return null; }) : null,
     attended: new Set((att.data || []).map((a: any) => a.session_id)),
     // صفوف الجلسة الجماعية (المرحلة 5) تحمل عنوانها ومستشارها ومكانها، بلا أسماء بقية المدعوين
     coaching: await decorateGroupRows(coach.data || []),
@@ -287,6 +293,8 @@ export async function workshopCheckin(p: any, b: Body, ctx: Ctx) {
   if (expired) throw new Fail('مضت أكثر من ربع ساعة على المسح، امسح الرمز المعروض الآن', 400, 'receipt_expired');
   const r = await myRequirement(p, s.requirement_id, 'workshop', s);
   if ((r.config?.verify || 'qr') !== 'qr') throw new Fail('حضور هذه الجلسة يُوثَّق بطريقة أخرى', 400, 'method');
+  // يوم مجموعة أخرى: بالمفتاح نفسه وسعة متاحة، وإلا فقرار المشرف (nadwa-days.ts)
+  await dayGuard(p, s);
   // حساب العرض: كل الفحوص جرت كما تجري لغيره، ثم محاكاة. لا يُستهلك إيصال ولا يُكتب حضور (recordAttendance)
   if (viaReceipt && !simulated(p)) await consumeReceipt(receipt!.id, s.id, p.id);
   return recordAttendance(p, s, r, ctx, 'qr', viaReceipt ? { via: 'receipt' } : null);
@@ -371,6 +379,7 @@ async function codeCheckin(p: any, b: Body, ctx: Ctx) {
     throw new Fail(left > 0 ? `الأرقام غير صحيحة أو تغيّرت. اكتب الأرقام الظاهرة الآن (${left === 1 ? 'بقيت محاولة واحدة' : left === 2 ? 'بقيت محاولتان' : `بقيت ${left} محاولات`})` : 'الأرقام غير صحيحة، وانتهت محاولاتك لعشر دقائق. امسح الرمز بالكاميرا أو اطلب من المدرب تسجيل حضورك',
       400, 'code_wrong', { left });
   }
+  await dayGuard(p, hit.s);
   const done: any = await recordAttendance(p, hit.s, hit.r, ctx, 'code', { via: 'code' });
   if (!done.already && !done.simulated) await audit('participant', p.email, CODE_HIT, 'participants', p.id, null, { session_id: hit.s.id });
   return done;
@@ -428,6 +437,7 @@ export async function workshopJoin(p: any, b: Body, ctx: Ctx) {
   if (!checkinOpen(s)) throw new Fail('رابط الجلسة يُفتح قبل موعدها بساعة', 400, 'closed');
   const r = await myRequirement(p, s.requirement_id, 'workshop', s);
   if (!(await sessionOpen(p, r.id))) throw new Fail(STAGE_LOCKED, 403, 'locked');
+  await dayGuard(p, s);
   if (r.config?.verify === 'join') {
     must(await db.from('workshop_attendance').upsert(
       { session_id: s.id, participant_id: p.id, method: 'join', ip: ctx.ip, user_agent: ctx.ua },
@@ -1151,6 +1161,8 @@ async function cancelNotice(a: any, stored: any, reason: Exclude<Leave, 'restore
 
 export async function workshopDelete(a: any, b: Body) {
   const id = String(b.id || '');
+  // يوم تدريب أُعلن: يُلغى أو يُنقل ولا يُحذف (المرحلة 1 «الندوة»)
+  await dayDeleteGuard(id);
   // counting-exempt: حارس الحذف لا عدّ: أي صف حضور مهما كان صاحبه يمنع حذف الجلسة
   const { count } = await db.from('workshop_attendance').select('session_id', { count: 'exact', head: true }).eq('session_id', id);
   if (count) throw new Fail('للجلسة حضور مسجل؛ أوقفها بدل حذفها');

@@ -1,0 +1,33 @@
+// شبكة الأيام (باني الرحلة v4، المرحلة 1): نموذج العرض النقي ومدخلات المولد
+import { describe, expect, it } from 'vitest';
+import { cellState, generatorBody, gridModel, nextSunday } from './days-grid.js';
+
+describe('شبكة الأيام', () => {
+  const r = {
+    groups: [{ id: 'g1', name: 'المجموعة 1' }, { id: 'g2', name: 'المجموعة 2' }],
+    days: [
+      { id: 'a', group_id: 'g1', day_key: 'يوم 2', starts_at: '2027-01-05T06:00:00Z', ends_at: '2027-01-05T12:00:00Z', active: true },
+      { id: 'b', group_id: 'g1', day_key: 'يوم 1', starts_at: '2027-01-03T06:00:00Z', ends_at: '2027-01-03T12:00:00Z', active: true },
+      { id: 'c', group_id: 'g2', day_key: 'يوم 10', starts_at: null, ends_at: null, active: false },
+    ],
+  };
+  it('الأعمدة بترتيب الأيام والمجموعات صفوف، والملغى لا يُعد', () => {
+    const m = gridModel(r);
+    expect(m.columns).toEqual(['يوم 1', 'يوم 2', 'يوم 10']);
+    expect(m.rows.map((x) => x.count)).toEqual([2, 0]);
+    expect(m.rows[1].cells['يوم 10'].id).toBe('c');
+  });
+  it('حالة الخلية بكلمة واحدة', () => {
+    expect(cellState(null).tone).toBe('empty');
+    expect(cellState({ active: false }).label).toBe('ملغى');
+    expect(cellState({ active: true, starts_at: '2020-01-01T00:00:00Z', ends_at: '2020-01-01T01:00:00Z', attended: 3 }).label).toBe('حضر 3');
+  });
+  it('جسم المولد: الأهداف سطر لكل يوم والمدة بالدقائق', () => {
+    const b = generatorBody({ group_id: 'g1', start: '2027-01-03', weekdays: ['0', '2'], count: '3', hours: '1.5', goals: 'أ\nب', capacity: '' }, { cohort_id: 'c' });
+    expect(b).toMatchObject({ cohort_id: 'c', weekdays: [0, 2], count: 3, minutes: 90, goals: ['أ', 'ب'], capacity: null, mode: 'in_person' });
+  });
+  it('أقرب أحد بعد اليوم', () => {
+    expect(nextSunday(new Date('2026-12-01T10:00:00Z'))).toBe('2026-12-06');
+    expect(nextSunday(new Date('2026-12-06T10:00:00Z'))).toBe('2026-12-13');
+  });
+});

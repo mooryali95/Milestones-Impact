@@ -33,6 +33,7 @@ import * as C from './coordinator.ts';
 import * as Z from './certificates.ts';
 import * as V from './activities.ts';
 import * as CG from './coaching-groups.ts';
+import * as ND from './nadwa-days.ts';
 import * as I from './impact.ts';
 import * as G from './programs.ts';
 import * as CP from './cohort-plan.ts';
@@ -792,6 +793,11 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.workshop-attendance': (_a, b) => V.workshopAttendance(b),
   // أيام الورشة في بطاقة المرحلة (W3): قراءة، والكتابة بـadmin.workshop-save نفسه
   'admin.cohort-workshops': (_a, b) => V.cohortWorkshops(b),
+  // شبكة الأيام (باني الرحلة v4، المرحلة 1 «الندوة»، nadwa-days.ts): القراءة، والمولّد و«كرّر لمجموعة» وتحرير اليوم بغلاف writer
+  'admin.days-grid': (_a, b) => ND.grid(b),
+  'admin.days-generate': (a, b) => A.writer(a, ND.generate, b),
+  'admin.days-copy': (a, b) => A.writer(a, ND.copy, b),
+  'admin.days-edit': (a, b) => A.writer(a, ND.editDay, b),
   'admin.workshop-mark': (a, b) => A.writer(a, V.workshopMark, b),
   // ورقة الحضور: تسجيل وإلغاء جماعيان بحفظ واحد، بالكاتب نفسه والتحقق نفسه لكل مشارك (activities.ts: markBatch)
   'admin.workshop-mark-bulk': (a, b) => A.writer(a, V.workshopMarkBulk, b),

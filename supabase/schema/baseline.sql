@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261201310000_leaders_card_gate_with_document
+-- as-of migration: 20261201500000_leaders_nadwa_days
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -509,6 +509,7 @@ create table if not exists leaders.coaching_groups (
   cancelled_at timestamp with time zone,
   created_at timestamp with time zone default now() not null,
   updated_at timestamp with time zone default now() not null,
+  cohort_group_id uuid,
   constraint coaching_groups_join_url_check CHECK ((char_length(join_url) <= 500)),
   constraint coaching_groups_location_ar_check CHECK ((char_length(location_ar) <= 300)),
   constraint coaching_groups_mode_check CHECK ((mode = ANY (ARRAY['online'::text, 'in_person'::text]))),
@@ -665,6 +666,7 @@ create table if not exists leaders.cohorts (
   identity jsonb default '{}'::jsonb not null,
   focus text,
   card_gate text default 'provisional'::text not null,
+  day_counting boolean,
   constraint cohorts_card_gate_chk CHECK ((card_gate = ANY (ARRAY['provisional'::text, 'approval'::text, 'with_document'::text]))),
   constraint cohorts_content_level_check CHECK (((content_level IS NULL) OR (content_level = ANY (ARRAY['beginner'::text, 'intermediate'::text, 'advanced'::text])))),
   constraint cohorts_focus_chk CHECK (((focus IS NULL) OR (focus = 'initiative'::text))),
@@ -2604,8 +2606,13 @@ create table if not exists leaders.workshop_sessions (
   capacity integer,
   expert_id uuid,
   optional boolean default false not null,
+  group_id uuid,
+  day_key text,
+  day_goal_ar text,
   constraint workshop_sessions_capacity_check CHECK (((capacity IS NULL) OR ((capacity >= 1) AND (capacity <= 10000)))),
   constraint workshop_sessions_dates_check CHECK ((((starts_at IS NULL) AND (ends_at IS NULL)) OR ((starts_at IS NOT NULL) AND (ends_at IS NOT NULL) AND (ends_at > starts_at)))),
+  constraint workshop_sessions_day_goal_check CHECK (((day_goal_ar IS NULL) OR (char_length(day_goal_ar) <= 300))),
+  constraint workshop_sessions_day_key_check CHECK (((day_key IS NULL) OR ((char_length(day_key) >= 1) AND (char_length(day_key) <= 40)))),
   constraint workshop_sessions_join_url_check CHECK ((char_length(join_url) <= 500)),
   constraint workshop_sessions_location_ar_check CHECK ((char_length(location_ar) <= 300)),
   constraint workshop_sessions_mode_check CHECK ((mode = ANY (ARRAY['in_person'::text, 'online'::text]))),
@@ -3121,6 +3128,10 @@ exception when duplicate_object then null; end $$;
 
 do $$ begin
   alter table leaders.certificates add constraint certificates_replaced_by_fkey FOREIGN KEY (replaced_by) REFERENCES leaders.certificates(id);
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.coaching_groups add constraint coaching_groups_cohort_group_id_fkey FOREIGN KEY (cohort_group_id) REFERENCES leaders.cohort_groups(id) ON DELETE SET NULL;
 exception when duplicate_object then null; end $$;
 
 do $$ begin
@@ -3812,6 +3823,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.workshop_sessions add constraint workshop_sessions_group_id_fkey FOREIGN KEY (group_id) REFERENCES leaders.cohort_groups(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.workshop_sessions add constraint workshop_sessions_requirement_id_fkey FOREIGN KEY (requirement_id) REFERENCES leaders.stage_requirements(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -3948,6 +3963,8 @@ CREATE INDEX IF NOT EXISTS client_events_act_idx ON leaders.client_events USING 
 CREATE INDEX IF NOT EXISTS client_events_created_idx ON leaders.client_events USING btree (created_at);
 
 CREATE INDEX IF NOT EXISTS client_events_ip_idx ON leaders.client_events USING btree (ip_hash, created_at);
+
+CREATE INDEX IF NOT EXISTS coaching_groups_cohort_group_idx ON leaders.coaching_groups USING btree (cohort_group_id) WHERE (cohort_group_id IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS coaching_groups_cohort_idx ON leaders.coaching_groups USING btree (cohort_id, starts_at);
 
@@ -4244,7 +4261,11 @@ CREATE INDEX IF NOT EXISTS workshop_scan_receipts_session_idx ON leaders.worksho
 
 CREATE INDEX IF NOT EXISTS workshop_sessions_cohort_idx ON leaders.workshop_sessions USING btree (cohort_id);
 
+CREATE UNIQUE INDEX IF NOT EXISTS workshop_sessions_day_uidx ON leaders.workshop_sessions USING btree (cohort_id, group_id, day_key) WHERE ((day_key IS NOT NULL) AND (group_id IS NOT NULL));
+
 CREATE INDEX IF NOT EXISTS workshop_sessions_expert_idx ON leaders.workshop_sessions USING btree (expert_id) WHERE (expert_id IS NOT NULL);
+
+CREATE INDEX IF NOT EXISTS workshop_sessions_group_idx ON leaders.workshop_sessions USING btree (group_id) WHERE (group_id IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS workshop_sessions_req_idx ON leaders.workshop_sessions USING btree (requirement_id, starts_at);
 

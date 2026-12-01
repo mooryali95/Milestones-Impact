@@ -1,0 +1,161 @@
+// ════════════════════════════════════════════════════════════════
+// أيام التدريب بالمجموعات (باني الرحلة v4، المرحلة 1 «الندوة»): القواعد النقية في مكان واحد
+// ════════════════════════════════════════════════════════════════
+// يوم التدريب جلسة ورشة عادية (workshop_sessions) تحمل مجموعتها (group_id) ومفتاح يومها (day_key) وهدفها (day_goal_ar).
+// المصدر الواحد: الجلسات نفسها. لا جدول أيام موازٍ ولا نمط مخزن؛ المكثف والممتد نتائج قائمة الأيام لا أنماط.
+// 1. المولّد (generateDays): تاريخ بداية وأيام أسبوع وعدد، فيعطي قائمة أيام بمفاتيح «يوم 1»... بتوقيت الرياض. مقترح يُعدَّل بعده.
+// 2. «كرّر لمجموعة» (copyDays): الأيام نفسها بالمفاتيح نفسها لمجموعة أخرى، بإزاحة أيام اختيارية.
+// 3. الدمج مع القائم (mergeDays): ما لم يبدأ ولا حضور فيه يُنقل، وما بدأ أو فيه حضور يبقى كما هو، والزائد يُلغى ولا يُحذف.
+// 4. العد (dayCount): عدد المفاتيح المختلفة. المطلوب أيام مجموعة المشارك، وحضوره مع مجموعة أخرى بالمفتاح نفسه يُحتسب.
+//    بلا مجموعة للمشارك أو بلا علَم الدفعة أو بلا مفاتيح: لا يُستدعى هذا العد أصلًا، فالسلوك القديم حرفيًا (workshopStatus).
+
+export const DAY_KEY_MAX = 40;
+export const DAY_GOAL_MAX = 300;
+export const DAYS_MAX = 30;
+export const RIYADH_OFFSET = '+03:00';
+export const WEEKDAYS_AR = Object.freeze(['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']);
+// النمط وحالة اليوم من labels.js وحده
+export { DAY_STATE_AR, SESSION_MODE_AR as DAY_MODE_AR } from './labels.js';
+export const dayKeyOf = (i) => `يوم ${i}`;
+export const DAYS_NOT_READY_AR = 'شبكة الأيام غير مفعّلة بعد: تحتاج تحديث قاعدة البيانات.';
+
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+const cleanText = (v, max) => String(v ?? '').trim().slice(0, max);
+
+/** مدخلات المولد بعد التنظيف، أو { error } برسالة للمدير */
+export function cleanGenerator(input = {}) {
+  const start = String(input.start || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || Number.isNaN(Date.parse(`${start}T00:00:00Z`))) return { error: 'اختر تاريخ البداية' };
+  const weekdays = [...new Set((Array.isArray(input.weekdays) ? input.weekdays : []).map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
+  if (!weekdays.length) return { error: 'اختر يومًا واحدًا من الأسبوع على الأقل' };
+  const count = Math.round(Number(input.count));
+  if (!(count >= 1 && count <= DAYS_MAX)) return { error: `عدد الأيام من 1 إلى ${DAYS_MAX}` };
+  const time = String(input.time || '09:00');
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { error: 'صيغة الوقت غير صحيحة' };
+  const minutes = Math.round(Number(input.minutes) || 360);
+  if (!(minutes >= 15 && minutes <= 720)) return { error: 'مدة اليوم من 15 دقيقة إلى 12 ساعة' };
+  const mode = input.mode === 'online' ? 'online' : 'in_person';
+  const join_url = mode === 'online' ? cleanText(input.join_url, 500) || null : null;
+  if (join_url && !/^https:\/\/\S+$/.test(join_url)) return { error: 'رابط الاجتماع يبدأ بـ https، أو اتركه فارغًا ليُضاف لاحقًا' };
+  const capRaw = input.capacity;
+  const capacity = capRaw === '' || capRaw == null ? null : Math.round(Number(capRaw));
+  if (capacity != null && !(capacity >= 1 && capacity <= 10000)) return { error: 'السعة من 1 إلى 10000، أو اتركها فارغة' };
+  const goals = (Array.isArray(input.goals) ? input.goals : []).map((g) => cleanText(g, DAY_GOAL_MAX));
+  return {
+    start, weekdays, count, time, minutes, mode, join_url, capacity,
+    location_ar: mode === 'in_person' ? cleanText(input.location_ar, 300) || null : null,
+    expert_id: /^[0-9a-f-]{36}$/.test(String(input.expert_id || '')) ? String(input.expert_id) : null,
+    title: cleanText(input.title, 160) || 'يوم التدريب',
+    goals,
+  };
+}
+
+/** قائمة الأيام من مدخلات منظفة: أول «count» يوم من أيام الأسبوع المختارة ابتداءً من تاريخ البداية، بتوقيت الرياض */
+export function generateDays(g) {
+  const out = [];
+  const d = new Date(`${g.start}T00:00:00Z`);
+  for (let guard = 0; out.length < g.count && guard < 400 * 7; guard++, d.setUTCDate(d.getUTCDate() + 1)) {
+    if (!g.weekdays.includes(d.getUTCDay())) continue;
+    const i = out.length + 1;
+    const starts = new Date(`${ymd(d)}T${g.time}:00${RIYADH_OFFSET}`);
+    const ends = new Date(starts.getTime() + g.minutes * 6e4);
+    out.push({
+      day_key: dayKeyOf(i), title_ar: `${g.title} ${i}`, starts_at: starts.toISOString(), ends_at: ends.toISOString(),
+      mode: g.mode, join_url: g.join_url, location_ar: g.location_ar, capacity: g.capacity, expert_id: g.expert_id,
+      day_goal_ar: g.goals[i - 1] || null,
+    });
+  }
+  return out;
+}
+
+/** «كرّر لمجموعة»: الأيام نفسها بمفاتيحها، مزاحة بعدد أيام (0 = الموعد نفسه). لا تحمل المعرّف ولا الحضور */
+export function copyDays(days, shiftDays = 0) {
+  const shift = Math.round(Number(shiftDays) || 0) * 864e5;
+  return (days || []).filter((s) => s.day_key && s.active !== false).map((s) => ({
+    day_key: s.day_key, title_ar: s.title_ar, mode: s.mode || 'in_person', join_url: s.join_url || null, location_ar: s.location_ar || null,
+    capacity: s.capacity ?? null, expert_id: s.expert_id || null, day_goal_ar: s.day_goal_ar || null,
+    starts_at: s.starts_at ? new Date(Date.parse(s.starts_at) + shift).toISOString() : null,
+    ends_at: s.ends_at ? new Date(Date.parse(s.ends_at) + shift).toISOString() : null,
+  }));
+}
+
+/** دمج أيام مولّدة مع أيام المجموعة القائمة. لا حذف أبدًا:
+ * • مفتاح جديد: يُنشأ (create).
+ * • مفتاح قائم لم يبدأ ولا حضور فيه: يُحدَّث بالجديد (update)، وإن كان ملغى يعود.
+ * • مفتاح قائم بدأ أو فيه حضور: يبقى كما هو (keep).
+ * • مفتاح قائم لم يرد في الجديد: يُلغى (cancel) إن لم يبدأ ولا حضور فيه، وإلا يبقى.
+ * @param {any[]} next @param {any[]} existing صفوف المجموعة بمفاتيحها @param {Record<string, number>} attendance حضور كل جلسة */
+export function mergeDays(next, existing, attendance = {}, now = Date.now()) {
+  const byKey = new Map((existing || []).filter((s) => s.day_key).map((s) => [s.day_key, s]));
+  const locked = (s) => (attendance[s.id] || 0) > 0 || (!!s.starts_at && Date.parse(s.starts_at) <= now);
+  const plan = [];
+  const seen = new Set();
+  for (const day of next) {
+    seen.add(day.day_key);
+    const prev = byKey.get(day.day_key);
+    if (!prev) plan.push({ op: 'create', day });
+    else if (locked(prev)) plan.push({ op: 'keep', id: prev.id, day: prev, why: (attendance[prev.id] || 0) > 0 ? 'attended' : 'started' });
+    else plan.push({ op: 'update', id: prev.id, day: { ...day, active: true } });
+  }
+  for (const prev of byKey.values()) {
+    if (seen.has(prev.day_key) || prev.active === false) continue;
+    plan.push(locked(prev) ? { op: 'keep', id: prev.id, day: prev, why: 'outside' } : { op: 'cancel', id: prev.id, day: prev });
+  }
+  return plan;
+}
+
+/** ملخص الخطة بكلمات المدير */
+export function planSummaryAr(plan) {
+  const n = (op) => plan.filter((p) => p.op === op).length;
+  const parts = [];
+  if (n('create')) parts.push(`${n('create')} يوم جديد`);
+  if (n('update')) parts.push(`${n('update')} يوم يُحدَّث موعده`);
+  if (n('cancel')) parts.push(`${n('cancel')} يوم يُلغى ولا يُحذف`);
+  if (n('keep')) parts.push(`${n('keep')} يوم يبقى كما هو لأنه بدأ أو فيه حضور`);
+  return parts.join('، ') || 'لا تغيير';
+}
+
+/** عدّ الأيام لمشارك في مجموعة. sessions: صفوف workshopStatus بعد التحويل (attended وday_key وgroup_id)، والملغاة مستبعدة سلفًا.
+ * live: الجلسات المحتسبة (الإلزامية). المطلوب: وحدات مجموعته (مفتاح يوم، أو جلسة بلا مفتاح بعينها). الحاضر: وحدة حضرها مع أي مجموعة
+ * @returns {{ count: number, total: number, units: string[], attendedUnits: string[] }} */
+export function dayCount(live, group) {
+  const unitOf = (s) => (s.day_key ? `k:${s.day_key}` : `s:${s.id}`);
+  const mine = live.filter((s) => !s.group_id || s.group_id === group);
+  const units = [...new Set(mine.map(unitOf))];
+  const want = new Set(units);
+  const done = new Set(live.filter((s) => s.attended && want.has(unitOf(s))).map(unitOf));
+  return { count: done.size, total: units.length, units, attendedUnits: [...done] };
+}
+
+/** هل يُقبل حضور مشارك في يوم مجموعة أخرى؟ بالمفتاح نفسه، وبسعة متاحة (بلا سعة معلنة = متاحة). وإلا فقرار المشرف بالتسجيل اليدوي
+ * @returns {null | 'other_day' | 'full'} null: مقبول */
+export function crossGroupRefusal(session, myGroup, myKeys, attendedCount) {
+  if (!session?.group_id || !myGroup || session.group_id === myGroup) return null;
+  if (!session.day_key || !myKeys.has(session.day_key)) return 'other_day';
+  if (session.capacity != null && attendedCount >= Number(session.capacity)) return 'full';
+  return null;
+}
+export const CROSS_GROUP_AR = Object.freeze({
+  other_day: 'هذا اليوم لمجموعة أخرى وليس من أيام مجموعتك. احضر يوم مجموعتك، أو اطلب من المشرف تسجيلك',
+  full: 'اكتمل عدد هذا اليوم في مجموعته. اطلب من المشرف تسجيل حضورك تعويضًا',
+});
+
+/** خط «تدريبك»: أيام مجموعة المشارك وحدها، لكل يوم حالة واحدة وهدفه. raw: جلسات المتطلب كلها (والملغاة معها)
+ * @param {any[]} raw @param {any[]} shaped صفوف workshopStatus (بالحضور) @param {string} group */
+export function trainingDays(raw, shaped, group, now = Date.now()) {
+  const att = new Set(shaped.filter((s) => s.attended).map((s) => (s.day_key ? `k:${s.day_key}` : `s:${s.id}`)));
+  const open = new Map(shaped.map((s) => [s.id, s]));
+  return (raw || [])
+    .filter((s) => s.day_key && (!s.group_id || s.group_id === group))
+    .map((s) => {
+      const sh = open.get(s.id);
+      const undated = !s.starts_at || !s.ends_at;
+      const state = s.active === false ? 'cancelled' : att.has(`k:${s.day_key}`) ? 'attended' : sh?.open ? 'open'
+        : undated ? 'undated' : Date.parse(s.ends_at) + 1800e3 < now ? 'missed' : 'upcoming';
+      return { id: s.id, key: s.day_key, title: s.title_ar, starts_at: undated ? null : s.starts_at, ends_at: undated ? null : s.ends_at,
+        mode: s.mode === 'online' ? 'online' : 'in_person', goal: s.day_goal_ar || null, state };
+    })
+    .sort((a, b) => dayOrder(a.key) - dayOrder(b.key) || String(a.starts_at || '').localeCompare(String(b.starts_at || '')));
+}
+export const dayOrder = (key) => Number(String(key || '').match(/\d+/)?.[0] || 0);

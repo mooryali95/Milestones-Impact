@@ -1,0 +1,23 @@
+/* شبكة الأيام (screens/DaysGrid.jsx): المجموعات صفوف والأيام أعمدة، وتمرير أفقي داخل الإطار وحده على الجوال */
+.dg { margin-block: 1.25rem; min-width: 0; max-width: 100%; }
+.dg-scroll { position: relative; overflow-x: auto; width: 100%; max-width: 100%; border: 1px solid var(--line-strong); border-radius: 10px; }
+.dg-table { border-collapse: collapse; min-width: 100%; font-size: .85rem; }
+.dg-table th, .dg-table td { padding: .5rem; border-bottom: 1px solid var(--line-strong); text-align: start; vertical-align: top; }
+.dg-table thead th { background: var(--sand-light); color: var(--ink); font-weight: 600; white-space: nowrap; }
+.dg-table th[scope="row"] { white-space: nowrap; color: var(--ink); }
+.dg-table th[scope="row"] small { display: block; color: var(--ink-light); font-weight: 400; }
+.dg-cellbtn { display: flex; flex-direction: column; gap: .15rem; width: 100%; min-width: 9rem; padding: .4rem .5rem; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--brand-white); color: var(--ink); text-align: start; cursor: pointer; font: inherit; }
+.dg-cellbtn:disabled { cursor: default; }
+.dg-cellbtn small { color: var(--ink-soft); }
+.dg-cell.cancelled .dg-cellbtn { opacity: .6; text-decoration: line-through; }
+.dg-cell.upcoming .dg-cellbtn { border-color: var(--gold); }
+.dg-goal { color: var(--ink-mid); }
+.dg-acts { display: flex; flex-direction: column; gap: .35rem; min-width: 8rem; }
+.dg-form { margin-top: 1rem; padding: 1rem; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--brand-white); }
+.dg-form h4 { margin: 0 0 .5rem; color: var(--ink); }
+.dg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .6rem; }
+.dg-field { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; color: var(--ink-soft); }
+.dg-field.wide { grid-column: 1 / -1; margin-top: .6rem; }
+.dg-field input, .dg-field select, .dg-field textarea { font: inherit; padding: .4rem .5rem; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--brand-white); color: var(--ink); }
+.dg-week { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin: .75rem 0 0; border: 0; padding: 0; font-size: .85rem; color: var(--ink); }
+.dg-week legend { color: var(--ink-soft); margin-bottom: .25rem; }

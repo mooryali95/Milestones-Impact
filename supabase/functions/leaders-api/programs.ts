@@ -5,6 +5,7 @@
 // الدفعة: جهة + برنامج + نسخة مثبتة + تواريخ + طريقة التنفيذ. كل دفعة تُثبَّت على نسخة عند إنشائها (ترحيل
 // 20261116110000 ثبّت القائم)، فتعديل البرنامج يمس مسودته وحدها حتى تُحفظ نسخة وتُرقّى إليها كل دفعة بنفسها.
 // رحلة المشارك تُبنى من دفعته، فكل ما يقرأ متطلبًا للمشارك يمر من هنا.
+import { daysReady } from './nadwa-days.ts';
 import { cleanFocus } from './focus.js';
 import { approvalBlock, OVERRIDE_MIN } from './milestones.js';
 import { rubricVerdict } from './continuous.js';
@@ -1210,6 +1211,12 @@ export async function cohortGroupAssign(a: Admin, b: Body) {
 }
 
 // توزيع آلي: يستبدل مجموعات الدفعة بعدد جديد، متقاربة المستوى أو متنوعة
+async function groupDaysExist(cohortId: string) {
+  if (!(await daysReady())) return false;
+  // optional-exempt: وجود يوم مربوط بمجموعة أيًا كان وسمه يمنع إعادة التوزيع، لا عدّ
+  const { count } = await db.from('workshop_sessions').select('id', { count: 'exact', head: true }).eq('cohort_id', cohortId).not('group_id', 'is', null);
+  return (count || 0) > 0;
+}
 export async function cohortGroupsAuto(a: Admin, b: Body) {
   const c = must(await db.from('cohorts').select(COHORT_COLS).eq('id', String(b.cohort_id || '')).maybeSingle());
   if (!c) throw new Fail('الدفعة غير موجودة', 404);
@@ -1218,6 +1225,8 @@ export async function cohortGroupsAuto(a: Admin, b: Body) {
   const members = await cohortMembers(c);
   if (!members.length) throw new Fail('لا مشاركين في هذه الدفعة بعد');
   const split = autoGroups(members, n, b.by === 'level' ? 'level' : 'mixed');
+  // أيام تدريب مربوطة بمجموعات هذه الدفعة (شبكة الأيام): إعادة التوزيع الآلي تحذف المجموعات فتفك الأيام عنها. تُنقل الأعضاء يدويًا بدلها
+  if (await groupDaysExist(c.id)) throw new Fail('لهذه الدفعة أيام تدريب مربوطة بمجموعاتها. انقل الأعضاء بين المجموعات يدويًا بدل إعادة التوزيع', 409, 'group_days');
   must(await db.from('cohort_groups').delete().eq('cohort_id', c.id));
   const groups = must(await db.from('cohort_groups').insert(split.map((_ids, i) => ({ cohort_id: c.id, name: `المجموعة ${i + 1}`, sort: i + 1 }))).select('id, sort')) as any[];
   const bySort = new Map(groups.map((g) => [g.sort, g.id]));
