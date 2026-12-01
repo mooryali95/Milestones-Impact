@@ -1193,7 +1193,8 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
                   <b>{next.item.title_ar}</b>
                   {/* بند من المسار المستمر والرأس يسمي مرحلة أخرى: يُقال إنه من المسار، فلا تتعارض الجملتان */}
                   <span className="small muted">{next.stage.lane === 'track' ? `من مسارك المستمر: ${next.stage.title_ar}` : next.stage.title_ar}</span>
-                  <div className="row"><button className="btn ghost sm" onClick={() => goTo(next.stage.key, next.item.id)}>اذهب إليها</button></div>
+                  {/* زر واحد للخطوة (تصور سهولة الاستخدام، المبدأ 1): حين يحملها شريط الخطوة التالية لا يتكرر زرها هنا */}
+                  {!(act && act.kind === 'item' && !act.disabled) && <div className="row"><button className="btn ghost sm" onClick={() => goTo(next.stage.key, next.item.id)}>اذهب إليها</button></div>}
                 </div>
               )}
               {upcoming && !upcoming.open && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />}
