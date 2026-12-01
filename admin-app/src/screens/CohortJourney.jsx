@@ -43,6 +43,7 @@ import { addDays, daysBetween } from '../../../supabase/functions/leaders-api/mi
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { durationAr } from '../../../supabase/functions/leaders-api/journey.js';
 import JourneyWizard from './JourneyWizard.jsx';
+import DaysGrid from './DaysGrid.jsx';
 import '../cohort-journey.css';
 
 export const NO_ATTEND_AR = 'هذه المرحلة ليس في برنامجها نشاط حضور.';
@@ -1060,6 +1061,9 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
       {gen && <JourneyWizard def={d.def} cohort={cohort} onClose={() => setGen(false)}
         onSaved={(r) => { setGen(false); setSavedNote(true); applySaved(r, `بُنيت الرحلة (حُفظت مدد المراحل، والتواريخ التفصيلية معاينة): ${r.generated_summary || 'راجعها وعدّل ما تشاء من هذا التبويب'}`); }} />}
       {review && <ImpactDialog r={review.r} busy={busy} canSave={canWrite && !lock} lock={lock} onSave={save} onClose={() => setReview(null)} opts={saveOpts} setOpts={setSaveOpts} />}
+
+      {/* شبكة الأيام (باني الرحلة v4، المرحلة 1): أيام التدريب لكل مجموعة، والحفظ يحدّث الخط أعلاه */}
+      {!c.is_default && <DaysGrid c={c} canWrite={canWrite} onChanged={() => setWsRetry((n) => n + 1)} />}
 
       {/* خريطة الرحلة (R0): المكوّن نفسه الذي في صفحة الجهة وبوابتها، ومنها أعداد الناس في البطاقات أعلاه */}
       <section className="cohort-journey" aria-labelledby="cj-h">

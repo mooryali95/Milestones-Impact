@@ -3,12 +3,14 @@
 // ════════════════════════════════════════════════════════════════
 // يعيد مبادرات الدفعة (المعتمدة، أو الكل بفلتر include) بحقول الملخص، بلا بيانات تواصل، والتقسيم إلى مجلدات. المدير بكل أدوار اللوحة يرى الدفعة كلها،
 // ومنسق الجهة يرى مشاركي جهته وحدهم ويُحصر من الخادم. كل طلب سطر cohort_export واحد في audit_log (اطلاع مسجَّل).
-import { allFor, audit, db, Fail } from './core.ts';
+import { all, allFor, audit, db, Fail } from './core.ts';
 import { cohortMemberIds } from './programs.ts';
 import { CHARTER_KEY } from './capstone.js';
 import { requireVisible, visibilityOfOrg } from './visibility.ts';
 import { coordPermissions } from './logic.js';
 import { exportCounts, exportInclude, exportRows, skippedRows, volumesOf, withoutContact } from './cohort-export.js';
+import { exportFormat, resolveScope } from './export-plan.js';
+import { listed } from './counting.ts';
 import type { Admin } from './admin.ts';
 
 type Body = Record<string, any>;
@@ -27,9 +29,18 @@ async function load(ids: string[], _include = 'approved') {
   return { people, capstones, charters } as any;
 }
 
-const DEPS = { members: cohortMemberIds, load, audit };
+// التصدير الموحد (قرار المالك 2026-11-30): الجهة بكل دفعاتها. أعضاؤها كل مشاركيها الفعليين (بلا التجريبي ولا العرض) مهما كانت دفعتهم
+async function orgMembers(orgId: string) {
+  const { data: org } = await db.from('organizations').select('id, name').eq('id', orgId).maybeSingle();
+  if (!org) return null;
+  const people = await all((f: number, t: number) => listed(db.from('participants').select('id, is_test').eq('organization_id', orgId)).order('id').range(f, t));
+  return { org, ids: people.filter((p: any) => !p.is_test).map((p: any) => p.id as string) };
+}
+
+const DEPS = { members: cohortMemberIds, orgMembers, load, audit };
 
 export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
+  if (b.scope === 'organization') return orgExport(who, b, deps);
   if (!isUuid(b.cohort_id)) throw new Fail('حدد الدفعة', 400);
   if (who.kind === 'coordinator' && !who.orgId) throw new Fail('حسابك غير مرتبط بجهة', 403);
   const m = await deps.members(String(b.cohort_id));
@@ -47,7 +58,7 @@ export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
   const counts = exportCounts(rows, skipped);
   await deps.audit(who.kind, who.actor, 'cohort_export', 'cohorts', m.cohort.id, null, {
     count: rows.length, scope: orgId ? 'organization' : 'cohort', organization_id: orgId, volumes: volumes.length, version: 'institutional', include,
-    approved: counts.approved, preview: counts.preview,
+    approved: counts.approved, preview: counts.preview, ...(b.format != null ? { format: exportFormat(b.format) } : {}),
   });
   return { success: true, cohort: { id: m.cohort.id, name: m.cohort.name || null }, include, rows, volumes, skipped, counts };
 }
@@ -59,4 +70,27 @@ export function adminExport(a: Admin, b: Body) {
 export async function coordExport(c: any, b: Body) {
   requireVisible(await visibilityOfOrg(c.organization_id), 'coord_initiatives');
   return cohortExport({ kind: 'coordinator', actor: c.email || null, orgId: c.organization_id || null }, b);
+}
+
+// الجهة بكل دفعاتها (التصدير الموحد): المنسق جهته وحدها ويُرفض طلب جهة أخرى، والمدير أي جهة. الصفوف بالقاعدة نفسها (exportRows)،
+// وسطر cohort_export واحد بنطاق organization على الجهة
+async function orgExport(who: Actor, b: Body, deps: any) {
+  const s: any = resolveScope({ kind: who.kind, orgId: who.orgId }, { ...b, scope: 'organization' });
+  if (s.error === 'forbidden') throw new Fail(who.orgId ? 'هذه الجهة ليست جهتك' : 'حسابك غير مرتبط بجهة', 403);
+  if (s.error || !isUuid(s.id)) throw new Fail('حدد الجهة', 400);
+  const m = await deps.orgMembers(s.id);
+  if (!m) throw new Fail('الجهة غير موجودة', 404);
+  const include = exportInclude(b.include);
+  const data = await deps.load(m.ids, include);
+  const consented = new Set((data.people || []).filter((p: any) => p.org_share_consented_at).map((p: any) => p.id));
+  const rows = withoutContact(exportRows({ ...data, orgId: s.id, include })).map((r: any) =>
+    who.kind === 'coordinator' && !(who.scores && consented.has(r.participant_id)) ? { ...r, readiness: null, score: null } : r);
+  const volumes = volumesOf(rows);
+  const skipped = skippedRows({ ...data, orgId: s.id }, rows);
+  const counts = exportCounts(rows, skipped);
+  await deps.audit(who.kind, who.actor, 'cohort_export', 'organizations', s.id, null, {
+    count: rows.length, scope: 'organization', organization_id: s.id, volumes: volumes.length, version: 'institutional', include,
+    approved: counts.approved, preview: counts.preview, ...(b.format != null ? { format: exportFormat(b.format) } : {}),
+  });
+  return { success: true, cohort: null, organization: { id: m.org.id, name: m.org.name || null }, include, rows, volumes, skipped, counts };
 }

@@ -196,6 +196,8 @@ test('قبل ترحيل السعة: الحقل مخفي في البطاقة و«
   expect('capacity' in save.row).toBe(false);
   await expect(days).not.toContainText('من السعة');
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
+  // نموذج الإنشاء مخفي افتراضيًا (القرار 3) ويُفتح بـ?form=sessions
+  await page.evaluate(() => { window.location.hash = '#/leaders/activities?form=sessions'; });
   await page.locator(`#ws-${R}`).getByRole('button', { name: '+ موعد' }).click();
   await expect(page.getByRole('dialog', { name: 'موعد جديد' }).getByLabel('السعة (اختياري)')).toHaveCount(0);
 });

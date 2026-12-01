@@ -108,6 +108,8 @@ export const STAGE_OVERRIDE_AR = { open: 'فُتحت له', complete: 'اعتُ�
 export const MODE_AR = { in_person: 'حضوري', online: 'عن بعد', hybrid: 'مدمج', self: 'ذاتي عبر المنصة' };
 export const SESSION_MODE_AR = { in_person: 'حضوري', online: 'عن بعد', any: 'حضوري أو عن بعد' };
 export const VERIFY_AR = { qr: 'رمز QR يعرضه المدرب (في القاعة أو على الشاشة المشتركة)', join: 'الانضمام من التطبيق (للجلسات عن بعد)', manual: 'يسجله المدرب يدويًا', auto: 'آلي: يُحتسب لكل أعضاء الدفعة بانتهاء الجلسة' };
+// حالة يوم التدريب الواحدة في «تدريبك» (nadwa-days.js، باني الرحلة v4 المرحلة 1)
+export const DAY_STATE_AR = Object.freeze({ attended: 'حضرت', missed: 'فاتك', open: 'الآن', upcoming: 'قادم', undated: 'يُحدد موعده', cancelled: 'أُلغي' });
 // كيف سُجل حضور المشارك في جلسة جماعية (قيد workshop_attendance.method)
 export const ATTEND_METHOD_AR = Object.freeze({ qr: 'رمز QR', join: 'انضمام من التطبيق', manual: 'يدوي', hall: 'القاعة', remote: 'القاعة عن بعد', code: 'الأرقام الستة' });
 // أسباب التسجيل اليدوي للحضور في ورقة الحضور (تصور تشغيل الدفعة 2026-11-19، 4.2): قائمة قصيرة، ومعها «سبب آخر» بنص حر
@@ -757,6 +759,8 @@ export const DOC_STATUS_AR = Object.freeze({ approved: DOC_APPROVED_AR, send: DO
 export const docStatusLineAr = (status, ref) => [DOC_STATUS_AR[status], ref].filter(Boolean).join(' · ');
 // شارة الحالة في فهرس الكتاب المدمج وملف البيان والأسماء المنتظمة في التصدير الجماعي
 export const DOC_EXPORT_STATUS_AR = Object.freeze({ approved: DOC_APPROVED_AR, preview: DOC_SEND_WATERMARK_AR });
+// التصدير الموحد (قرار المالك 2026-11-30): تذييل «نسخة المالك» النظيفة بلا ختم ولا علامة ولا رمز تحقق، للمدير والمالك وحدهما
+export const DOC_OWNER_FOOTER_AR = 'للاستخدام الداخلي';
 export const DOC_BOOK_MIXED_AR = 'يتضمن وثائق غير معتمدة، مختومة بنسخة أولية للاطلاع';
 // ما تحويه نسخة الإرسال (قائمة سماح): كل قسم جديد مستبعد منها حتى يُضاف هنا صراحة
 export const SEND_SECTIONS = Object.freeze(['cover', 'glance', 'summary', 'toc', 'charter', 'case', 'launch', 'chapters', 'cost', 'visuals', 'review', 'approval', 'tracking', 'closure', 'glossary']);

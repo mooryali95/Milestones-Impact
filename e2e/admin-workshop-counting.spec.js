@@ -294,6 +294,8 @@ test('«الحضور والجلسات»: شارة الوسم على كل موع�
   const state = world({ sessions: [{ ...firstDay }, { ...firstDay, id: 'w2', title_ar: 'لقاء مفتوح', starts_at: '2026-11-18T06:00:00Z', ends_at: '2026-11-18T09:00:00Z', optional: true, invited_at: null }] });
   const calls = await admin(page, 1440, state);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
+  // نموذج الإنشاء مخفي افتراضيًا (القرار 3) ويُفتح بـ?form=sessions
+  await page.evaluate(() => { window.location.hash = '#/leaders/activities?form=sessions'; });
   const card = page.locator(`#ws-${R}`);
   await expect(card.locator('tr', { hasText: 'اليوم 1' }).getByTestId('ws-counting')).toHaveText('إلزامية');
   await expect(card.locator('tr', { hasText: 'لقاء مفتوح' }).getByTestId('ws-counting')).toHaveText('اختيارية');
