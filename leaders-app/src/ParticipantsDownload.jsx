@@ -80,7 +80,7 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
           {sensitive.length > 0 && <p className="small alert" role="status">تنبيه: اخترت بيانات شخصية ({sensitive.map((g) => g.hint).join('، ')}). احفظ الملف في مكان آمن ولا تشاركه إلا لحاجة.</p>}
           <p className="small muted">ما لم يوافق صاحبه على اطلاع جهته يظهر «غير متاح». كل تنزيل يُسجَّل.</p>
           {!picked.length && <p className="small muted" role="status">اختر مجموعة واحدة على الأقل</p>}
-          {preview && <p className="small pdl-preview" aria-live="polite" data-testid="pdl-preview">{preview.over ? `النطاق ${preview.count} مشارك، والحضور والحالة حدها ${preview.limit}: اختر دفعة أو أزل هذه المجموعة` : `سيُنزَّل ${preview.count} مشارك`}</p>}
+          <p className="small pdl-preview" aria-live="polite" data-testid="pdl-preview">{preview ? preview.over ? `النطاق ${preview.count} مشارك، والحضور والحالة حدها ${preview.limit}: اختر دفعة أو أزل هذه المجموعة` : `سيُنزَّل ${preview.count} مشارك` : ''}</p>
           {msg && <p className="small" role="status">{msg}</p>}
           <div className="row">
             <button className="btn sm" type="submit" disabled={busy || !picked.length}>{busy ? 'جارٍ التنزيل…' : 'نزّل'}</button>

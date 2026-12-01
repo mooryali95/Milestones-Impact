@@ -103,7 +103,7 @@ export function ParticipantsExportDialog({ sets, contact, narrow = null, title =
         )}
         {!picked.length && <p className="la-muted" role="status">اختر مجموعة واحدة على الأقل</p>}
         <p className="la-muted">كل تنزيل يُسجَّل باسمك ونطاقه وما شمله.</p>
-        {preview && <p className="exp-preview" aria-live="polite" data-testid="pexp-preview">{preview.over ? `النطاق ${preview.count} مشارك، والحضور والحالة حدها ${preview.limit}: ضيّق النطاق أو أزل هذه المجموعة` : `سيُنزَّل ${preview.count} مشارك`}</p>}
+        <p className="exp-preview" aria-live="polite" data-testid="pexp-preview">{preview ? preview.over ? `النطاق ${preview.count} مشارك، والحضور والحالة حدها ${preview.limit}: ضيّق النطاق أو أزل هذه المجموعة` : `سيُنزَّل ${preview.count} مشارك` : ''}</p>
         <div className="la-row exp-actions">
           <button className="btn-sm primary" type="submit" disabled={busy || !picked.length}>{busy ? 'جارٍ التنزيل…' : 'نزّل'}</button>
           <button className="btn-sm ghost" type="button" onClick={close} disabled={busy}>إلغاء</button>

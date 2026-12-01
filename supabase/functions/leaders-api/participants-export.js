@@ -40,7 +40,8 @@ const FINAL_STATUS_AR = { draft: 'مسودة', pending: 'بانتظار الاع
  */
 export function exportPolicy(who) {
   if (who?.kind === 'admin') {
-    const groups = who.role === 'viewer' ? PEXPORT_GROUP_KEYS.filter((k) => k !== 'contact') : [...PEXPORT_GROUP_KEYS];
+    const writer = who.role === 'admin' || who.role === 'super_admin';
+    const groups = writer ? [...PEXPORT_GROUP_KEYS] : PEXPORT_GROUP_KEYS.filter((k) => k !== 'contact');
     return { groups, levelOnly: false, consent: false, activity: true };
   }
   if (who?.kind === 'coordinator') {
@@ -161,7 +162,7 @@ export function exportRows(data, columns, policy) {
 }
 
 /** خلية نصية تبدأ بـ= + - @ أو مسافة جدولة أو رجوع سطر تُسبق بفاصلة عليا لئلا تُنفَّذ صيغةً في Excel (الأرقام كما هي) */
-export const cellSafe = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+export const cellSafe = (v) => (typeof v === 'string' && /^[=+\-@\t\r\n]/.test(v) ? `'${v}` : v);
 
 /** هل يُحتاج كل مصدر للمجموعات المختارة (لا يُقرأ ما لن يُكتب) */
 export function needs(groups) {

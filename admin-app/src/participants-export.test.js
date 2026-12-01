@@ -11,6 +11,9 @@ describe('مصفوفة الأدوار', () => {
   it('المدير كل المجموعات، و«عرض فقط» بلا تواصل', () => {
     expect(exportPolicy({ kind: 'admin', role: 'admin' }).groups).toEqual(['identity', 'contact', 'levels', 'results', 'final', 'status']);
     expect(exportPolicy({ kind: 'admin', role: 'viewer' }).groups).not.toContain('contact');
+    expect(exportPolicy({ kind: 'admin', role: 'super_admin' }).groups).toContain('contact');
+    expect(exportPolicy({ kind: 'admin', role: null }).groups).not.toContain('contact');
+    expect(exportPolicy({ kind: 'admin', role: 'new_role' }).groups).not.toContain('contact');
   });
   it('المنسق: لا نتائج ولا نهائية أبدًا، والتواصل والمستوى بصلاحيتيهما، والمستوى وحده بموافقة المشارك', () => {
     const all = exportPolicy({ kind: 'coordinator', perms: { scores: true, contact: true, activity: true } });
