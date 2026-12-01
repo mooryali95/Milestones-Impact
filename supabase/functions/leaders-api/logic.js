@@ -14,6 +14,7 @@ import { planOffKeys, planRules, planSchedule, planStages, planWithRules } from 
 import { cleanStageModes } from './groups.js';
 import { uploadedFile } from './upload-file.js';
 import { dayCount, trainingDays } from './nadwa-days.js';
+import { finalPasses } from './pass.js';
 import { countsItem, countedDef, countedProgress, countedSessions, eachWorkshop, itemOptional, optionalSession } from './optional.js';
 import { cleanExamplesByType } from './initiative-type.js';
 
@@ -1112,9 +1113,8 @@ export const statusAfterApprove = (current) => (!current || BEFORE_PLACEMENT.inc
 // الحالة المخزنة لا تتجاوز «معتمد المستوى» إلا بقرار يدوي أو اعتماد ختامي، فلا تُقرأ وحدها لسؤال «من في البرنامج».
 // المصدر الواحد: الإلحاق والدفعة وتاريخ بدئها والتقييم الختامي المعتمد. لا تكتب شيئًا ولا تغيّر الحالة المخزنة.
 export const APPROVED_STATUSES = ['placed', 'enrolled', 'completed'];
-const PASSING_FINAL = ['pass', 'pass_notes'];   // PASSING في final.js نفسها (اختبار التطابق في program-state.test.js)
-/** تقييم ختامي ناجح معتمد: { status: 'approved', decision } أو { passed: true } */
-export const finalPassed = (f) => !!f && (f.passed === true || (f.status === 'approved' && PASSING_FINAL.includes(f.decision)));
+/** تقييم ختامي ناجح معتمد: { status: 'approved', decision } أو { passed: true }. التعريف الواحد في pass.js (finalPasses) */
+export const finalPassed = (f) => finalPasses(f);
 const dayOf = (d) => String(d || '').slice(0, 10);
 /** دفعة بدأت: الافتراضية، أو بلا تاريخ بدء، أو حلّ تاريخ بدئها */
 export const cohortStarted = (c, today) => !!c && (!!c.is_default || !c.starts_on || dayOf(c.starts_on) <= dayOf(today));
@@ -2145,8 +2145,10 @@ export function cleanDelivery(delivery, requirements, stored) {
   const out = {};
   const byCode = new Map((requirements || []).map((r) => [r.code, r]));
   if (stored && typeof stored === 'object' && stored.journey != null) out.journey = stored.journey;
+  // إعداد الاجتياز للدفعة (المرحلة هـ) كاتبه admin.cohort-pass وحده، فيبقى كما هو
+  if (stored && typeof stored === 'object' && stored.pass != null) out.pass = stored.pass;
   for (const [code, v] of Object.entries(delivery && typeof delivery === 'object' ? delivery : {})) {
-    if (code === 'journey') continue;
+    if (code === 'journey' || code === 'pass') continue;
     const r = byCode.get(code);
     const keys = DELIVERY_FIELDS[r?.kind];
     if (!keys || !v || typeof v !== 'object') continue;

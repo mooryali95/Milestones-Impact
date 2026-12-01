@@ -19,7 +19,7 @@ import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
   APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, cardWaitLineAr, cardPendingNote, CARD_PENDING_MAIL_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
-  capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
+  capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, AUTHENTICITY_AR, rubricFor, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
 import { docExportGuard, EXPORT_GUARD_AR, exportContent, exportScope } from './export-plan.js';
 import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
@@ -28,6 +28,7 @@ import { docFormFor } from './doc-form.js';
 import { adminChoice, docOptionsView, effectiveQr, qrExportReason, withAdminQr, withOwnerQr } from './doc-options.js';
 import { missingColumn } from './missing-column.ts';
 import { cohortIdentity } from './cohort-identity.js';
+import { APPEAL_REASON_MIN, docScoreLineAr, passFormulaOf, reviewRights } from './pass.js';
 import { employerOf } from './countries.js';
 import { docTicket, pdfTicket } from './pdf-ticket.ts';
 import type { Admin } from './admin.ts';
@@ -203,7 +204,8 @@ export async function get(p: any) {
     success: true,
     tasks: submitTasks(gateIn, d.cfg),
     // وزن الوثيقة في النتيجة من إعداد التقييم النهائي لبرنامج المشارك نفسه (final.js)، لا رقم ثانٍ في الواجهة
-    project_weight: pf.weight,
+    // الصيغة المركّبة (المرحلة هـ): الوثيقة خارج أوزان المنصة، فلا سطر وزن لها
+    project_weight: passFormulaOf((co as any)?.cohort) === 2 ? null : pf.weight,
     // المعادة بعد انتهاء الدفعة: آخر يوم لإعادة إرسالها قبل أن تُحسب صفرًا (سطر واحد في صفحة المبادرة)
     resubmit_until: pf.resubmit_until,
     scope: d.scope, scope_title: d.scope ? (SCOPE_TITLES as Record<string, string>)[d.scope] : null,
@@ -238,7 +240,10 @@ export async function get(p: any) {
     // قرار رمز التحقق في المعتمدة (المرحلة 33): مفتاح القائد، ومعطل حين يقرر فريق البرنامج أو لا بصمة مجمدة
     qr_state: qrStateFor(c),
     can_submit: gate.ok, blocker: gate.ok ? null : gate.reason,
-    rubric: rubricFor(d.levels).map((r) => ({ key: r.key, title: r.title, dimension: r.dimension, level: r.level, anchors: r.anchors })),
+    // المعيار معلن من اليوم الأول (المرحلة هـ): معيار البرنامج أو الدفعة كما يقيّم به المراجع، بمستوياته السلوكية الأربعة
+    rubric: rubricFor(d.levels, d.cfg.rubric).map((r) => ({ key: r.key, title: r.title, dimension: r.dimension, level: r.level, anchors: r.anchors })),
+    rubric_levels: RUBRIC_LEVEL_NAMES_AR,
+    pass: passView(c, d.cfg, passFormulaOf((co as any)?.cohort), false, await finalFrozenOf(p.id)),
     // المبادرات المحلولة كما يضبطها المالك (examplesFor): أي القطاعات تُعرض، والوثيقة الكاملة أم لا
     examples,
   };
@@ -394,6 +399,14 @@ export function coreRequestMailBody(participant: string, initiative: string | nu
     + mailButton(link, 'افتح الوثيقة'),
     { family: 'capstone', preheader: 'طلب تحديث لوثيقة مبادرة معتمدة', footnote: '' });
 }
+// بريد قرار التظلم: القرار وحده وتعليله، بلا درجة ولا سبب التظلم (الحد الأدنى في البريد)
+export function appealDecisionMail(name: string | null, rescored: boolean, note: string | null) {
+  return mailShell(`أهلًا ${bdi(name || '')}`.trim(),
+    mailText(rescored ? 'نظر فريق البرنامج في تظلمك على درجة وثيقة مبادرتك، وأُعيد تقييم الوثيقة.' : 'نظر فريق البرنامج في تظلمك على درجة وثيقة مبادرتك، وبقيت الدرجة كما هي.')
+    + (note ? mailNote(bdi(note)) : '')
+    + mailButton(CONFIG.appUrl, 'افتح رحلتي'),
+    { family: 'capstone', preheader: 'قرار تظلمك على درجة الوثيقة', footnote: '' });
+}
 // بريد القرار للمشارك: بالدور وحده (doerAr)، بلا رقم نسخة
 export function coreDecisionMail(name: string | null, accepted: boolean, note: string | null, by = 'advisor') {
   return mailShell(`أهلًا ${bdi(name || '')}`.trim(),
@@ -466,12 +479,13 @@ export async function coreUpdateDecide(a: { email: string | null; id?: string | 
   let graded: Body = {};
   if (regrade) {
     let rubric;
-    try { rubric = cleanRubric(b.scores, b.notes); } catch (e) { throw new Fail((e as Error).message); }
+    const rubricDef = (await capstoneSettingsOf(p)).rubric;
+    try { rubric = cleanRubric(b.scores, b.notes, rubricDef); } catch (e) { throw new Fail((e as Error).message); }
     const { levels } = await levelsOf(p.id);
     const key = trackKey(levels);
     const { data: t } = key ? await db.from('tracks').select('priority_dimension').eq('key', key).maybeSingle() : { data: null };
     const priority = await participantPriority(p.id, levels, (t as any)?.priority_dimension || null);
-    graded = { scores: rubric.scores, notes: rubric.notes, score: rubricScore(rubric.scores, rubricPriority(levels, priority)) };
+    graded = { scores: rubric.scores, notes: rubric.notes, score: rubricScore(rubric.scores, rubricPriority(levels, priority), rubricDef) };
   }
   // اللقطة الجديدة كما يُجمَّد الاعتماد (approve): بمعيار المستشار، والمحتوى النظيف وبصمته مجمدان. الشهادة لا تُمس
   // الدرجة الجديدة لا تُكتب قبل القبول المشروط: تُحقن في البناء لتدخل اللقطة، وتُكتب معها في التحديث نفسه
@@ -496,9 +510,14 @@ export async function adminCoreUpdate(a: Admin, b: Body) {
 }
 
 export const CAPSTONE_CLOSED_AR = 'انتهت دفعتك وانقضت مهلة إرسال الوثيقة، فلا تُرسل الآن. تواصل مع فريق البرنامج';
-export async function submit(p: any) {
+export async function submit(p: any, b: Body = {}) {
+  // إقرار الأصالة (المرحلة هـ): سطر واحد يُقَر عند كل تقديم، ويُحفظ مع التقديم (doc_options.attest وسجل التدقيق)
+  if (b?.attest !== true) throw new Fail(AUTHENTICITY_REQUIRED_AR, 400, 'attest');
   const d = await build(p);
   const status = d.capstone?.status || 'draft';
+  // إعادة التقديم الواحدة لها مهلة: انقضاؤها يغلق الإرسال ويبقى ما قُيّم
+  const resub = (d.capstone?.doc_options as any)?.review?.resubmission;
+  if (status === 'returned' && resub?.used && !resub.submitted_at && resub.until && todayUtc() > resub.until) throw new Fail(`انقضت مهلة إعادة التقديم (${dateAr(resub.until)})`, 409, 'resubmit_closed');
   // الخادم هو الحارس: إعداد الدفعة يُقرأ هنا من القاعدة لا من العميل. تعذّر قراءته يعني الأصل provisional (اشتراط الاعتماد)، فلا يمر تقديم بخطأ قراءة
   const card = cardOf(d, cardGateOf((await cohortOf(p).catch(() => ({ cohort: null })) as any).cohort));
   const gate = canSubmit(gateOf(d, status, card), d.cfg);
@@ -511,7 +530,9 @@ export async function submit(p: any) {
   must(await db.from('capstones').upsert({
     participant_id: p.id, status: 'submitted', readiness: d.readiness, submitted_at: now, updated_at: now,
   }, { onConflict: 'participant_id' }));
-  await audit('participant', p.email, 'capstone.submit', 'capstones', p.id, null, { readiness: d.readiness, initiative: d.initiative, ...(cardPending ? { card: 'submitted' } : {}) });
+  await audit('participant', p.email, 'capstone.submit', 'capstones', p.id, null, { readiness: d.readiness, initiative: d.initiative, attest: true, ...(cardPending ? { card: 'submitted' } : {}) });
+  // التقديم مسجَّل فوقه: تعذّر هذه الكتابة يُسجَّل ولا يُفشل تقديمًا تم (الإقرار محفوظ في سجل التدقيق أيضًا)
+  await mergeReview(p.id, (o) => ({ ...o, attest: { at: now }, ...(o.review?.resubmission?.used && !o.review.resubmission.submitted_at && status === 'returned' ? { review: { ...o.review, resubmission: { ...o.review.resubmission, submitted_at: now } } } : {}) })).catch((e) => console.error('capstone submit review merge:', e));
   // شكل الوثيقة نفسه الذي تُجمَّد به لقطة الاعتماد (docOf)، فيُقارن الإرسال بالمعتمد بلا فروق عرض
   await recordVersion(p.id, 'submit', versionSnapshot(await docOf(p, 'participant', { ...d, capstone: { ...(d.capstone || {}), status: 'submitted' } }).catch(() => sectionsFromBuild(d, d.capstone?.summary_ar || ''))), p.email);
   // تأكيد للمشارك وإشعار لمراجعه (م2): بعد الحفظ والتسجيل، وتعذّر البريد لا يُفشل التقديم
@@ -1078,7 +1099,9 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     })()),
     // قرار رمز التحقق (المرحلة 33): اختيار الأدمن الثلاثي ومن قرر ومتى وسببه، وتفضيل القائد والقيمة الفعلية
     qr_state: { ...qrStateFor(c), choice: adminChoice(c?.doc_options), admin: (c?.doc_options as any)?.admin || null },
-    rubric: rubricFor(state.levels), leader: await leaderScore(p),
+    rubric: rubricFor(state.levels, state.cfg?.rubric), rubric_levels: RUBRIC_LEVEL_NAMES_AR, leader: await leaderScore(p),
+    // إعادة التقديم والتظلم (المرحلة هـ): الحال والمهل، والتظلم المفتوح بسببه ليقرر فيه المدير
+    pass: passView(c, state.cfg, null, true),
     // ما تغيّر منذ النسخة السابقة حين تعود الوثيقة (المرحلة 2): خارج الوثيقة، فلا تمسه الطباعة
     changes: c?.status === 'submitted' ? await changesFor(p.id) : null,
     // ملاحق ما بعد الاعتماد (المرحلة 3): خارج الوثيقة، فلا تمسه الطباعة ولا البصمة
@@ -1392,8 +1415,9 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     return adminGet({ participant_id: p.id });
   }
   if (b.decision !== 'accept') throw new Fail('قرار غير صالح');
+  const rubricDef = (await capstoneSettingsOf(p)).rubric;
   let rubric;
-  try { rubric = cleanRubric(b.scores, b.notes); } catch (e) { throw new Fail((e as Error).message); }
+  try { rubric = cleanRubric(b.scores, b.notes, rubricDef); } catch (e) { throw new Fail((e as Error).message); }
   // ما يمنع إتمام القبول يُفحص قبل أي كتابة. كان بريد الراعي يُفحص بعد حفظ القبول والدرجة، فتبقى الشاشة
   // على «بانتظار مراجعتك» والوثيقة مقبولة، ولا تصح «الإعادة للتحسين» التي تنصح بها الرسالة (التدقيق 2026-11-11)
   let waive = String(b.waive_sponsor || '').trim().slice(0, 500);
@@ -1408,7 +1432,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   const key = trackKey(levels);
   const { data: t } = key ? await db.from('tracks').select('priority_dimension').eq('key', key).maybeSingle() : { data: null };
   const priority = await participantPriority(p.id, levels, (t as any)?.priority_dimension || null);
-  const score = rubricScore(rubric.scores, rubricPriority(levels, priority));
+  const score = rubricScore(rubric.scores, rubricPriority(levels, priority), rubricDef);
   must(await db.from('capstones').update({
     status: 'accepted', scores: rubric.scores, notes: rubric.notes, review_note: note, score, reviewed_by: a.email, reviewed_at: now, updated_at: now,
   }).eq('participant_id', p.id));
@@ -1536,4 +1560,135 @@ export async function orgDoc(orgId: string, b: Body, permissions: unknown = null
   // D18: مستوى الوثيقة ومسارها للمنسق بصلاحية المستويات وموافقة المشارك معًا، كما في لوحة الجهة
   const show = coordPermissions(permissions).scores && !!p.org_share_consented_at;
   return { success: true, doc: await withTracking(docLevelsFor(await recordFor(p, 'org'), show), p.id) };
+}
+
+// ════════════════════════════════════════════════════════════════
+// المرحلة هـ: إقرار الأصالة، وإعادة التقديم الواحدة، والتظلم (في capstones.doc_options، بلا جدول جديد)
+// ════════════════════════════════════════════════════════════════
+export const AUTHENTICITY_REQUIRED_AR = `أكّد الإقرار قبل الإرسال: «${AUTHENTICITY_AR}»`;
+
+// التقييم الختامي المجمَّد (مرفوع للاعتماد أو معتمد): لا يُفتح بعده حق يغيّر الوثيقة ولا تُعاد درجتها. تعذّر القراءة يُعدّ مجمدًا
+async function finalFrozenOf(participantId: string) {
+  const { data, error } = await db.from('final_evaluations').select('status').eq('participant_id', participantId).in('status', ['pending', 'approved']).limit(1);
+  if (error) { console.error('final frozen:', error); return true; }
+  return !!(data as any[])?.length;
+}
+// صيغة الاجتياز والتجميد معًا لحقوق المشارك (reviewRights)
+async function rightsCtx(p: any) {
+  const co: any = await cohortOf(p).catch(() => ({ cohort: null }));
+  return { formula: passFormulaOf(co?.cohort), frozen: await finalFrozenOf(p.id) };
+}
+
+// كتابة مدمجة على doc_options بشرط القيمة المقروءة، فلا يُطمس قرار رمز التحقق أو غيره كُتب بينهما
+async function mergeReview(participantId: string, fn: (o: any) => any) {
+  for (let i = 0; i < 3; i++) {
+    const { data, error } = await db.from('capstones').select('doc_options').eq('participant_id', participantId).maybeSingle();
+    if (error) { if (missingColumn(error)) return; throw error; }
+    const before = ((data as any)?.doc_options as any) || {};
+    const next = fn(before);
+    const res = await db.from('capstones').update({ doc_options: next }).eq('participant_id', participantId).eq('doc_options', JSON.stringify(before)).select('participant_id');
+    if (res.error && missingColumn(res.error)) return;
+    must(res);
+    if ((res as any).data?.length) return;
+  }
+  throw new Fail('تغيّر حال الوثيقة للتو، حدّث الصفحة وأعد المحاولة', 409, 'conflict');
+}
+
+/** ما يُعرض عن الاجتياز في صفحة الوثيقة وللمدير: درجة الوثيقة المستقلة (للصيغة المركّبة)، والعتبة، والحقوق ومهلها */
+function passView(c: any, cfg: any, formula: number | null, admin = false, frozen = false) {
+  const review = (c?.doc_options as any)?.review || {};
+  const rights = reviewRights(c, review, cfg, todayUtc(), formula ?? 1, frozen);
+  const scored = ['accepted', 'approved'].includes(String(c?.status || '')) && c?.score != null;
+  const appeal = review.appeal || null;
+  return {
+    formula, threshold: cfg?.doc_threshold ?? null,
+    // درجة الوثيقة سطر مستقل في الصيغة المركّبة، وللمدير دائمًا
+    score_line: scored && (admin || formula === 2) ? docScoreLineAr(c.score) : null,
+    below: rights.below, resubmit: rights.resubmit, appeal_rights: { allowed: rights.appeal.allowed, until: rights.appeal.until },
+    appeal: appeal ? { status: appeal.status, at: appeal.at, decided_at: appeal.decided_at || null, note: appeal.note || null, ...(admin ? { reason: appeal.reason, decided_by: appeal.decided_by || null, previous_score: appeal.previous_score ?? null } : {}) } : null,
+    attested_at: (c?.doc_options as any)?.attest?.at || null,
+  };
+}
+
+// إعادة التقديم الواحدة (المشارك): وثيقة قُيّمت دون العتبة تعود إليه ليحسّنها ويرسلها قبل المهلة. مرة واحدة
+export async function resubmit(p: any) {
+  const cfg = await capstoneSettingsOf(p);
+  const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
+  const ctx = await rightsCtx(p);
+  const rights = reviewRights(c, (c as any)?.doc_options?.review, cfg, todayUtc(), ctx.formula, ctx.frozen);
+  if (!rights.resubmit.allowed) {
+    throw new Fail(rights.resubmit.used ? 'استُخدمت إعادة التقديم المتاحة' : ctx.formula !== 2 || ctx.frozen || (c as any)?.status !== 'accepted' ? 'إعادة التقديم غير متاحة لوثيقتك الآن' : !rights.below ? 'إعادة التقديم لوثيقة قُيّمت دون العتبة' : 'انقضت مهلة إعادة التقديم أو لديك تظلم مفتوح', 409, 'resubmit');
+  }
+  const now = new Date().toISOString();
+  // تغيير الحالة مشروط ببقائها «مقبولة»: لا تُفتح وثيقة اعتُمدت بين القراءة والكتابة
+  const moved = must(await db.from('capstones').update({ status: 'returned', updated_at: now }).eq('participant_id', p.id).in('status', ['accepted']).select('participant_id')) as any[];
+  if (!moved?.length) throw new Fail('تغيّر حال الوثيقة للتو، حدّث الصفحة وأعد المحاولة', 409, 'conflict');
+  await mergeReview(p.id, (o) => ({ ...o, review: { ...(o.review || {}), resubmission: { used: true, at: now, until: rights.resubmit.until, previous_score: (c as any).score ?? null } } }));
+  await audit('participant', p.email, 'capstone.resubmit', 'capstones', p.id, { status: (c as any).status, score: (c as any).score }, { status: 'returned', until: rights.resubmit.until });
+  return await get(p);
+}
+
+// التظلم (المشارك): طلب واحد بسبب مكتوب خلال مهلته، يقرر فيه المدير (adminAppeal). لا يغيّر شيئًا حتى يُقرر
+export async function appeal(p: any, b: Body) {
+  const reason = String(b.reason || '').trim().slice(0, 1500);
+  if (reason.length < APPEAL_REASON_MIN) throw new Fail(`اكتب سبب التظلم (${APPEAL_REASON_MIN} حرفًا على الأقل)`, 400, 'appeal_reason');
+  const cfg = await capstoneSettingsOf(p);
+  const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
+  const ctx = await rightsCtx(p);
+  const rights = reviewRights(c, (c as any)?.doc_options?.review, cfg, todayUtc(), ctx.formula, ctx.frozen);
+  if (!rights.appeal.allowed) throw new Fail(rights.appeal.status ? 'قُدّم تظلمك من قبل' : 'التظلم لوثيقة مقيَّمة خلال مهلته', 409, 'appeal');
+  const now = new Date().toISOString();
+  await mergeReview(p.id, (o) => ({ ...o, review: { ...(o.review || {}), appeal: { status: 'open', reason, at: now } } }));
+  await audit('participant', p.email, 'capstone.appeal', 'capstones', p.id, null, { score: (c as any).score });
+  return await get(p);
+}
+
+// قرار التظلم (المدير، صلاحية كاملة بنسبة): يُبقي الدرجة، أو يعيد التقييم بالمعيار نفسه. يُسجَّل من قرر ولماذا والدرجة قبله
+export async function adminAppeal(a: Admin, b: Body) {
+  const p = await participantRow(b.participant_id);
+  const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
+  const ap = (c as any)?.doc_options?.review?.appeal;
+  if (!ap || ap.status !== 'open') throw new Fail('لا تظلم مفتوح لهذه الوثيقة', 409);
+  const note = String(b.note || '').trim().slice(0, 1500);
+  if (note.length < 10) throw new Fail('اكتب للمشارك تعليل القرار (عشرة أحرف على الأقل)');
+  const decision = b.decision === 'rescore' ? 'rescored' : b.decision === 'uphold' ? 'upheld' : null;
+  if (!decision) throw new Fail('اختر: إبقاء الدرجة أو إعادة التقييم');
+  const now = new Date().toISOString();
+  let patch: any = null;
+  if (decision === 'rescored') {
+    // التقييم الختامي المجمَّد لا تُغيَّر تحته درجة الوثيقة: يُعاد فتحه أولًا ثم يُعاد التقييم، فتُعاد اللقطة
+    if (await finalFrozenOf(p.id)) throw new Fail('التقييم الختامي لهذا المشارك مرفوع أو معتمد. أعد فتحه أولًا ثم أعد تقييم الوثيقة', 409, 'final_frozen');
+    if ((c as any)?.status === 'approved' && (c as any)?.snapshot) throw new Fail('الوثيقة معتمدة بلقطة مجمدة. أعد تقييمها من مسار تحديث الوثيقة المعتمدة، أو أبقِ الدرجة', 409, 'doc_frozen');
+    const cfg = await capstoneSettingsOf(p);
+    let rubric;
+    try { rubric = cleanRubric(b.scores, b.notes, cfg.rubric); } catch (e) { throw new Fail((e as Error).message); }
+    const { levels } = await levelsOf(p.id);
+    const key = trackKey(levels);
+    const { data: t } = key ? await db.from('tracks').select('priority_dimension').eq('key', key).maybeSingle() : { data: null };
+    const priority = await participantPriority(p.id, levels, (t as any)?.priority_dimension || null);
+    patch = { scores: rubric.scores, notes: rubric.notes, score: rubricScore(rubric.scores, rubricPriority(levels, priority), cfg.rubric), updated_at: now };
+  }
+  // القرار والدرجة الجديدة في كتابة واحدة مشروطة بقيمة doc_options المقروءة وبحال الوثيقة، فلا يُسجَّل «أُعيد التقييم» بدرجة قديمة
+  const decided = { status: decision, note, decided_by: a.email, decided_at: now, previous_score: (c as any).score ?? null, ...(patch ? { score: patch.score } : {}) };
+  let written = false;
+  for (let i = 0; i < 3 && !written; i++) {
+    const { data: cur } = await db.from('capstones').select('doc_options').eq('participant_id', p.id).maybeSingle();
+    const before = ((cur as any)?.doc_options as any) || {};
+    if (before.review?.appeal?.status !== 'open') throw new Fail('لا تظلم مفتوح لهذه الوثيقة', 409);
+    const next = { ...before, review: { ...(before.review || {}), appeal: { ...before.review.appeal, ...decided } } };
+    const res = await db.from('capstones').update({ ...(patch || {}), doc_options: next }).eq('participant_id', p.id).eq('doc_options', JSON.stringify(before)).in('status', ['accepted', 'approved']).select('participant_id');
+    must(res);
+    written = !!(res as any).data?.length;
+  }
+  if (!written) throw new Fail('تغيّر حال الوثيقة للتو، حدّث الصفحة وأعد المحاولة', 409, 'conflict');
+  await audit('admin', a.email, 'capstone.appeal-decide', 'capstones', p.id, { score: (c as any).score }, { decision, score: patch?.score ?? (c as any).score });
+  sendMail(p.email, 'قرار تظلمك على درجة وثيقة المبادرة', appealDecisionMail(p.full_name, decision === 'rescored', note), [], { category: 'journey' }).catch((e) => console.error(e));
+  return adminGet({ participant_id: p.id }, a);
+}
+
+/** معيار الوثيقة للمراجع (بوابة الخبير): معيار البرنامج أو الدفعة بمراسي مستوى المشارك */
+export async function reviewRubricFor(participantId: string) {
+  const p = await participantRow(participantId);
+  const [{ levels }, cfg] = await Promise.all([levelsOf(p.id), capstoneSettingsOf(p)]);
+  return rubricFor(levels, cfg.rubric).map((r: any) => ({ key: r.key, title: r.title, dimension: r.dimension, anchors: r.anchors }));
 }

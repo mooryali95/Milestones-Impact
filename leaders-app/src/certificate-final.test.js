@@ -16,7 +16,7 @@ describe('دورة الشهادة من التقييم الختامي', () => {
     const vote = final.slice(final.indexOf('export async function vote('), final.indexOf('export async function reopen('));
     expect(vote).toMatch(/if \(patch\.status === 'approved'\) \{[\s\S]*onFinalApproved\(pid, \{ decision, formula_version:[\s\S]*finalDecisionMail\(/);
     const on = cert.slice(cert.indexOf('export async function onFinalApproved('), cert.indexOf('export async function suspendForReopen('));
-    expect(on).toMatch(/if \(!PASSING\.includes\(final\.decision\)\) \{[\s\S]*'revoked'[\s\S]*return null;/);
+    expect(on).toMatch(/if \(!passingDecision\(final\.decision\)\) \{[\s\S]*'revoked'[\s\S]*return null;/);
     expect(on).toMatch(/suspended\.snapshot\?\.decision === final\.decision[\s\S]*setStatus\(suspended\.id, 'valid'/);
     expect(cert).toMatch(/export { PASSING } from '.\/final.js';/);
   });

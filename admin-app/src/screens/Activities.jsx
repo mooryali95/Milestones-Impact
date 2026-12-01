@@ -217,6 +217,15 @@ function Coaching({ data, reload, canWrite }) {
     const r = await L('admin.coaching-mark', { id: s.id, status, note });
     if (!r.success) toast(r.message); else reload();
   };
+  const goalForm = (s) => setForm({
+    title: 'الهدف والالتزام',
+    fields: [
+      { name: 'goal', label: 'الهدف', type: 'textarea', rows: 2 },
+      { name: 'commitment', label: 'الالتزام', type: 'textarea', rows: 2 },
+    ],
+    values: { goal: s.goal || '', commitment: s.commitment || '' },
+    onSave: (v) => L('admin.coaching-mark', { id: s.id, status: 'attended', note: s.note || null, goal: v.goal, commitment: v.commitment }),
+  });
   const avail = async (r, minutes) => {
     const res = await L('admin.coach-available', { requirement_id: r.id, minutes });
     if (!res.success) toast(res.message); else { toast(minutes ? `متاح للاتصال الفوري ${minutes} دقيقة` : 'أُغلق الاتصال الفوري'); reload(); }
@@ -294,6 +303,9 @@ function Coaching({ data, reload, canWrite }) {
                   {s.participants?.full_name}{s.experts?.full_name && <small> · مع {s.experts.full_name}</small>} <span className={`la-chip ${COACH_ST[s.status][1]}`}>{COACH_ST[s.status][0]}</span>
                   <small>{when(s.starts_at)}{s.confirmed_by ? ` · ${s.confirmed_by}` : ''}</small>
                   {canWrite && <button className="la-link" onClick={() => mark(s, 'booked')}>تراجع</button>}
+                  {/* المرحلة هـ: «الهدف» و«الالتزام» لجلسة منعقدة، سطر لكل منهما */}
+                  {canWrite && s.status === 'attended' && <button className="la-link" onClick={() => goalForm(s)}>الهدف والالتزام</button>}
+                  {(s.goal || s.commitment) && <small className="la-muted" data-testid="coaching-goal">{s.goal ? ` · الهدف: ${s.goal}` : ''}{s.commitment ? ` · الالتزام: ${s.commitment}` : ''}</small>}
                 </li>
               ))}</ul>
             </>}

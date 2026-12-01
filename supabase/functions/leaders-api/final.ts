@@ -3,7 +3,8 @@
 // ════════════════════════════════════════════════════════════════
 import { alertOps, audit, db, Fail, finalDecisionMail, FINAL_MAIL_SUBJECT, must, sendMail } from './core.ts';
 import { certificateNotice, onFinalApproved, suspendForReopen } from './certificates.ts';
-import { runningCohort } from './programs.ts';
+import { capstoneSettingsOf, runningCohort } from './programs.ts';
+import { cohortDays, passFormulaOf, trainingFacts } from './pass.js';
 import { approvalState, cleanAdjust, cleanFinalConfig, computeFinal, finalComponents, finalConfig, finalEditors, statusAfterFinal, statusAfterReopen, todayUtc, voteBlock } from './final.js';
 import { DEFAULT_MODEL } from './logic.js';
 import { mePayload } from './participant.ts';
@@ -20,7 +21,7 @@ const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/.test(String(v || ''));
 const mean = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x is number => x != null && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
 // المصادر الأربعة من جداولها، وإعداد برنامج المشارك، وسياق الحساب (هل انتهت الدفعة؟)
-async function sources(p: any) {
+async function sources(p: any, forceFormula: 1 | 2 | null = null) {
   const state: any = await mePayload(p, 'admin');
   const programId = state.program.id;
   const [prog, cap, post, rec, cmp] = await Promise.all([
@@ -54,7 +55,20 @@ async function sources(p: any) {
   const ends = state.program?.cohort?.ends_on;
   const today = todayUtc();
   const ended = !!ends && today > String(ends);
-  return { program: must(prog) as any, components, record: rec.data || null, ctx: { ended, ends: ends || null, today, config: (prog.data as any)?.final_eval || null } };
+  // صيغة الاجتياز (المرحلة هـ، pass.js): الجارية على القائمة ما لم يخترها المدير، والجديدة على المركّبة
+  const cohort = state.program?.cohort || null;
+  const formula = forceFormula ?? passFormulaOf(cohort);
+  let pass: any = null;
+  if (formula === 2) {
+    const cfgDoc: any = await capstoneSettingsOf(p).catch(() => null);
+    const journey: any[] = Array.isArray(state.journey) ? state.journey : [];
+    const docEnabled = journey.some((s: any) => (s?.items || []).some((r: any) => r?.kind === 'capstone'));
+    pass = {
+      formula, days: cohortDays(cohort), training: trainingFacts(journey),
+      document: { enabled: docEnabled, status: (cap.data as any)?.status || null, score: (cap.data as any)?.score ?? null, threshold: cfgDoc?.doc_threshold ?? null },
+    };
+  }
+  return { program: must(prog) as any, components, record: rec.data || null, ctx: { ended, ends: ends || null, today, config: (prog.data as any)?.final_eval || null, ...(pass ? { pass } : {}) } };
 }
 
 // بعد الرفع تُعرض لقطة الحساب كما رُفعت (بإصدار معادلتها)، لا حسابًا حيًا بإعداد قد تغيّر
@@ -186,4 +200,21 @@ export async function config(a: Actor, b: Body) {
   must(await db.from('programs').update({ final_eval: cfg, updated_at: new Date().toISOString() }).eq('id', b.program_id));
   await audit('admin', a.email, 'program.final-eval', 'programs', String(b.program_id), prev || null, { ...cfg, ...(running ? { reason: String(b.reason).trim().slice(0, 500), cohort: running } : {}) });
   return { success: true, config: cfg };
+}
+
+// معاينة صيغة الاجتياز لمشارك (المرحلة هـ، admin.cohort-pass): الحساب الحي بالصيغتين دون كتابة شيء. المجمَّد (مرفوع أو
+// معتمد بلقطته) يُعاد كما هو ويُعلَّم، فلا يُعاد حساب نتيجة مجمدة أبدًا
+export async function passPreview(p: any) {
+  const [a, b] = await Promise.all([sources(p, 1), sources(p, 2)]);
+  const record = a.record;
+  const frozen = !!record && ['pending', 'approved'].includes(record.status) && !!record.snapshot;
+  if (frozen) return { participant_id: p.id, frozen: true, decision: record.decision || record.snapshot?.decision || null, score: record.score ?? record.snapshot?.score ?? null };
+  const v1 = computeFinal(a.components, a.program.final_eval, record?.adjust || {}, a.ctx);
+  const v2 = computeFinal(b.components, b.program.final_eval, record?.adjust || {}, b.ctx);
+  return {
+    participant_id: p.id, frozen: false,
+    legacy: { score: v1.score, suggested: v1.suggested },
+    combined: { score: v2.score, suggested: v2.suggested, reasons: v2.pass?.reasons || [], document_line: v2.pass?.document_line || null },
+    changed: v1.suggested !== v2.suggested,
+  };
 }

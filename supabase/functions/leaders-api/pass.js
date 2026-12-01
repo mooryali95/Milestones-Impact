@@ -1,0 +1,178 @@
+// ════════════════════════════════════════════════════════════════
+// الاجتياز والوثيقة (المرحلة هـ، التصور v4 وتصور المنظومة): التعريف الواحد لـ«اجتاز البرنامج»
+// ════════════════════════════════════════════════════════════════
+// منطق خالص (يستورد قاعدة العد من optional.js وحدها)، يقرؤه التقييم الختامي (final.js computeFinal وstatusAfterFinal) والشهادة (certificates.ts)
+// والحالة المحسوبة (logic.js finalPassed). فلا يُعرَّف الاجتياز في موضع ثانٍ.
+//
+// صيغتان بإصدار:
+// 1 (القائمة): الاجتياز قرار التقييم الختامي المعتمد وحده (اجتاز، اجتاز بملاحظات)، والوثيقة مكوّن موزون فيه.
+// 2 (المركّبة): إتمام التدريب شرط، والوثيقة بدرجة مستقلة من 100 وعتبة. الدفعة الأقصر من 21 يومًا (أو بلا وثيقة)
+//    يحل فيها التقييم الختامي محل الوثيقة. ودرجة الوثيقة تخرج من أوزان المنصة، وتُعاد الأوزان الباقية نسبيًا.
+// الدفعات الجارية تبقى على الصيغة 1 ما لم يخترها المدير بعد معاينة (cohorts.delivery.pass.formula)، والنتائج المجمدة
+// (تقييم مرفوع أو معتمد بلقطته) لا يُعاد حسابها أبدًا.
+
+import { countedItems } from './optional.js';
+
+// قرارا الاجتياز في التقييم الختامي: المصدر الواحد للقائمة (final.js يعيد تصديرها)
+export const PASSING = Object.freeze(['pass', 'pass_notes']);
+
+export const PASS_FORMULA = Object.freeze({ legacy: 1, combined: 2 });
+// الدفعات التي تبدأ من هذا اليوم تأخذ الصيغة المركّبة تلقائيًا. ما بدأ قبله جارٍ فيبقى على صيغته
+export const PASS_V2_FROM = '2026-12-02';
+// الدفعة الأقصر من هذا (بالأيام) لا تتسع لوثيقة تُقيَّم ويُعاد تقديمها، فيحل التقييم الختامي محلها
+export const SHORT_COHORT_DAYS = 21;
+export const DOC_THRESHOLD_DEFAULT = 60;
+
+export const PASS_BASIS_AR = Object.freeze({
+  final: 'قرار التقييم الختامي',
+  document: 'إتمام التدريب ودرجة الوثيقة',
+  final_alt: 'إتمام التدريب والتقييم الختامي',
+});
+
+const dayOf = (v) => (v ? String(v).slice(0, 10) : null);
+const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
+
+/** سطر درجة الوثيقة المستقلة كما يُعرض في كل شاشة @param {number|null|undefined} score */
+export const docScoreLineAr = (score) => (score == null ? 'درجة الوثيقة: لم تُسجَّل بعد' : `درجة الوثيقة: ${Math.round(Number(score))} من 100`);
+
+/** تقييم ختامي معتمد بقرار اجتياز. f: صف final_evaluations أو { status, decision } أو { passed } */
+export function finalPasses(f) {
+  if (!f) return false;
+  if (f.passed === true) return true;
+  return f.status === 'approved' && PASSING.includes(String(f.decision || f.snapshot?.decision || ''));
+}
+/** قرار اجتياز (بلا شرط الاعتماد): ما يجعل الاعتماد يُصدر الشهادة وينقل الحالة */
+export const passingDecision = (decision) => PASSING.includes(String(decision || ''));
+
+/** صيغة الاجتياز لدفعة: الاختيار الصريح في إعدادها، وإلا بتاريخ بدئها. الافتراضية وغير المؤرخة على القائمة */
+export function passFormulaOf(cohort) {
+  const set = num(cohort?.delivery?.pass?.formula);
+  if (set === 1 || set === 2) return set;
+  const s = dayOf(cohort?.starts_on);
+  return !cohort?.is_default && s && s >= PASS_V2_FROM ? PASS_FORMULA.combined : PASS_FORMULA.legacy;
+}
+
+/** مدة الدفعة بالأيام شاملة يومي البدء والنهاية، أو null بلا تاريخين */
+export function cohortDays(cohort) {
+  const s = dayOf(cohort?.starts_on), e = dayOf(cohort?.ends_on);
+  if (!s || !e) return null;
+  return Math.round((Date.parse(`${e}T00:00:00Z`) - Date.parse(`${s}T00:00:00Z`)) / 864e5) + 1;
+}
+
+/** أساس الاجتياز في الصيغة المركّبة: الوثيقة، أو التقييم الختامي بديلًا في الدفعة القصيرة أو بلا وثيقة
+ * @param {{ formula: number, docEnabled?: boolean, days?: number|null }} o */
+export function passBasis({ formula, docEnabled = true, days = null }) {
+  if (formula !== PASS_FORMULA.combined) return 'final';
+  return docEnabled && (days == null || days >= SHORT_COHORT_DAYS) ? 'document' : 'final_alt';
+}
+
+/** إتمام التدريب من الرحلة: أيام التدريب (بنود workshop المطلوبة) مكتملة كلها. بلا أيام مطلوبة فالتدريب لا يشترط شيئًا */
+export function trainingFacts(journey) {
+  // due: بنود الأيام بعد قاعدة العد (countedItems)، فالاختيارية خارجها
+  const due = countedItems((Array.isArray(journey) ? journey : []).flatMap((s) => (s?.items || [])).filter((r) => r && r.kind === 'workshop'));
+  if (!due.length) return { completed: true, count: 0, total: 0, none: true };
+  const done = due.filter((r) => r.status === 'done').length;
+  const count = due.reduce((a, r) => a + (Number(r.activity?.count) || (r.status === 'done' ? 1 : 0)), 0);
+  const total = due.reduce((a, r) => a + (Number(r.activity?.total) || 1), 0);
+  return { completed: done === due.length, count: Math.min(count, total), total };
+}
+
+/**
+ * نتيجة الاجتياز: التعريف الواحد. لا يكتب شيئًا.
+ * facts: { formula, training: { completed, count?, total? }, document: { enabled, status, score, threshold }, final: صف التقييم أو { decision, status }, days }
+ * @returns {{ passed: boolean, formula: number, basis: 'final'|'document'|'final_alt', reasons: string[], document: { score: number|null, threshold: number, ok: boolean }|null }}
+ */
+export function passOutcome(facts = {}) {
+  const formula = facts.formula === PASS_FORMULA.combined ? PASS_FORMULA.combined : PASS_FORMULA.legacy;
+  const fin = facts.final || null;
+  const finOk = fin ? (fin.status ? finalPasses(fin) : passingDecision(fin.decision)) : false;
+  if (formula === PASS_FORMULA.legacy) {
+    return { passed: finOk, formula, basis: 'final', reasons: [finOk ? 'اعتُمد التقييم الختامي بقرار اجتياز' : 'لم يُعتمد تقييم ختامي بقرار اجتياز'], document: null };
+  }
+  const doc = facts.document || {};
+  const basis = passBasis({ formula, docEnabled: doc.enabled !== false, days: facts.days ?? null });
+  const reasons = [];
+  const tr = facts.training || { completed: false };
+  if (tr.completed) reasons.push(tr.none ? 'لا أيام تدريب مطلوبة' : 'أتم أيام التدريب');
+  else reasons.push(tr.total ? `لم يتم أيام التدريب (${tr.count || 0} من ${tr.total})` : 'لم يتم أيام التدريب');
+  const threshold = Number.isFinite(num(doc.threshold)) ? Math.max(0, Math.min(100, Math.round(num(doc.threshold)))) : DOC_THRESHOLD_DEFAULT;
+  const scored = ['accepted', 'approved'].includes(String(doc.status || '')) && doc.score != null && Number.isFinite(Number(doc.score));
+  const score = scored ? Math.round(Number(doc.score)) : null;
+  const docOk = score != null && score >= threshold;
+  let second;
+  if (basis === 'document') {
+    second = docOk;
+    reasons.push(score == null ? 'لم تُسجَّل درجة الوثيقة بعد' : `${docScoreLineAr(score)} ${docOk ? 'تبلغ' : 'دون'} عتبة ${threshold}`);
+  } else {
+    second = finOk;
+    reasons.push(`${basis === 'final_alt' ? 'الدفعة أقصر من ثلاثة أسابيع أو بلا وثيقة، فيحل التقييم الختامي محلها: ' : ''}${finOk ? 'اعتُمد التقييم الختامي بقرار اجتياز' : 'لم يُعتمد تقييم ختامي بقرار اجتياز'}`);
+  }
+  return { passed: !!tr.completed && second, formula, basis, reasons, document: basis === 'document' ? { score, threshold, ok: docOk } : null };
+}
+
+/** أوزان المنصة بلا الوثيقة: إعادة تطبيع نسبية للباقي إلى 100 بالبواقي الكبرى، فلا يتغير ترتيب المكوّنات */
+export function docFreeWeights(weights) {
+  const rest = Object.entries(weights || {}).filter(([k]) => k !== 'project').map(([k, v]) => [k, Math.max(0, Number(v) || 0)]);
+  const sum = rest.reduce((a, [, v]) => a + v, 0);
+  /** @type {Record<string, number>} */ const out = { ...Object.fromEntries(rest.map(([k]) => [k, 0])), project: 0 };
+  if (!sum) return out;
+  const raw = rest.map(([k, v]) => ({ k, x: (v / sum) * 100 }));
+  for (const r of raw) out[r.k] = Math.floor(r.x);
+  let left = 100 - raw.reduce((a, r) => a + Math.floor(r.x), 0);
+  for (const r of [...raw].sort((a, b) => (b.x - Math.floor(b.x)) - (a.x - Math.floor(a.x)))) { if (left <= 0) break; out[r.k] += 1; left -= 1; }
+  return out;
+}
+
+/** معاينة فرق الأوزان: حصة كل مكوّن بالمئة قبل إخراج الوثيقة وبعده */
+export function weightsPreview(weights) {
+  const total = Object.values(weights || {}).reduce((a, v) => a + (Number(v) || 0), 0) || 1;
+  const after = docFreeWeights(weights);
+  return Object.keys(weights || {}).map((k) => {
+    const before = Math.round(((Number(weights[k]) || 0) / total) * 100);
+    return { key: k, before, after: after[k] ?? 0, diff: (after[k] ?? 0) - before };
+  });
+}
+
+/** إعداد التقييم الختامي للصيغة: في المركّبة تخرج الوثيقة من الأوزان والإلزام والتصفير. cfg ناتج finalConfig */
+export function configForFormula(cfg, formula) {
+  if (formula !== PASS_FORMULA.combined) return cfg;
+  return {
+    ...cfg, weights: docFreeWeights(cfg.weights),
+    required_components: (cfg.required_components || []).filter((k) => k !== 'project'),
+    zero_after_end: (cfg.zero_after_end || []).filter((k) => k !== 'project'),
+    project_floor: 0,
+  };
+}
+
+// ── إعادة التقديم والتظلم (مرة واحدة لكل منهما) ──
+export const RESUBMIT_DAYS_DEFAULT = 14;
+export const APPEAL_DAYS_DEFAULT = 7;
+export const APPEAL_REASON_MIN = 20;
+const plusDays = (iso, n) => { const t = Date.parse(String(iso || '')); return Number.isFinite(t) ? new Date(t + n * 864e5).toISOString().slice(0, 10) : null; };
+
+/**
+ * حال إعادة التقديم والتظلم لوثيقة مقيَّمة. review: doc_options.review المخزن. cap: صف capstones. cfg: إعداد الوثيقة (resubmit_days, appeal_days, doc_threshold)
+ * @returns {{ below: boolean, resubmit: { allowed: boolean, until: string|null, used: boolean }, appeal: { allowed: boolean, until: string|null, status: string|null } }}
+ */
+// الحقوق للصيغة المركّبة وحدها (formula 2): الدفعة على الصيغة القائمة لا يُفتح لها حق لم يكن، فتُحمى الدفعات الجارية.
+// وإعادة التقديم لوثيقة مقبولة لم تُعتمد ولم يُجمَّد تقييمها الختامي (finalFrozen)، والتظلم كذلك لا يُفتح بعد التجميد
+/** @param {number} [formula] @param {boolean} [finalFrozen] */
+export function reviewRights(cap, review, cfg, today = new Date().toISOString().slice(0, 10), formula = 1, finalFrozen = false) {
+  if (formula !== PASS_FORMULA.combined) {
+    const r0 = review && typeof review === 'object' ? review : {};
+    return { below: false, resubmit: { allowed: false, until: null, used: !!r0.resubmission?.used }, appeal: { allowed: false, until: null, status: r0.appeal?.status || null } };
+  }
+  const r = review && typeof review === 'object' ? review : {};
+  const scored = ['accepted', 'approved'].includes(String(cap?.status || '')) && cap?.score != null;
+  const threshold = Number.isFinite(num(cfg?.doc_threshold)) ? num(cfg.doc_threshold) : DOC_THRESHOLD_DEFAULT;
+  const below = scored && Number(cap.score) < threshold;
+  const resubUntil = scored && cap?.reviewed_at ? plusDays(cap.reviewed_at, Number(cfg?.resubmit_days ?? RESUBMIT_DAYS_DEFAULT)) : null;
+  const appealUntil = scored && cap?.reviewed_at ? plusDays(cap.reviewed_at, Number(cfg?.appeal_days ?? APPEAL_DAYS_DEFAULT)) : null;
+  const usedResub = !!r.resubmission?.used;
+  const appeal = r.appeal || null;
+  return {
+    below,
+    resubmit: { allowed: below && cap?.status === 'accepted' && !finalFrozen && !usedResub && !!resubUntil && today <= resubUntil && !(appeal && appeal.status === 'open'), until: resubUntil, used: usedResub },
+    appeal: { allowed: scored && !finalFrozen && !appeal && !!appealUntil && today <= appealUntil, until: appealUntil, status: appeal?.status || null },
+  };
+}
