@@ -45,6 +45,7 @@ import { hashRef } from '../../../shared/master-book/reader.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { filterRoster, GROUP_BY_AR, groupRoster, rosterFacets } from '../roster-facets.js';
 import CohortMap from './CohortMap.jsx';
+import ParticipantsDownload from '../ParticipantsDownload.jsx';
 import { cohortAr, daysObjAr, participantsAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 // الكتاب الأم لأعضاء لجنتي المحتوى والقياس: القارئ المشترك مع اللوحة، يُحمَّل عند فتحه فقط
@@ -436,6 +437,9 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQue
     <RatersAwaiting items={d?.raters_pending} onDecide={decide} />
     {show360 && <Advisor360 initial={f360} />}
     {d?.success && <CohortMap items={d.items} onOpen={onOpen} />}
+    {/* مستشار الدفعة (مسؤولها، تصور 2026-12-01، المرحلة 4): كشف دفعاته بالمستوى والحالة وحدهما من المصدّر الموحد، والخادم يحصر ويسجل */}
+    {d?.success && d.cohorts?.length > 0 && <div className="row"><ParticipantsDownload call={(b) => xpCall('xp.participants-export', b)} title="كشف دفعتك" file="Cohort"
+      label="تنزيل كشف الدفعة" groups={['identity', 'levels', 'status']} cohorts={d.cohorts} /></div>}
     <section className="card stack" aria-labelledby="xp-mine">
       <h2 className="as-h3" id="xp-mine">مشاركوك{d?.items?.length ? <small className="muted"> · {d.total ?? d.items.length}{d.tests ? ` (و${countAr(d.tests, 'حساب اختبار واحد', 'حسابا اختبار', 'حسابات اختبار', 'حساب اختبار')})` : ''}</small> : null}</h2>
       {/* القائمة تُقطع عند حدها بعد ترتيبها بالعمل المعلق (pickRoster): السطر يقول كم ظهر ومن أولًا */}
@@ -571,7 +575,7 @@ function ExpertHall({ cohorts }) {
       <div className="row between"><h2 className="as-h3" id="xp-hall">القاعة الحية</h2>
         <select className="input" aria-label="الدفعة" value={cid} onChange={(e) => setCid(e.target.value)}>{cohorts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
       <Notice note={note} onClose={() => say(null)} />
-      <HallControl cohortId={cid} call={call} toast={say} ui={HALL_UI_APP} />
+      <HallControl cohortId={cid} call={call} toast={say} confirm={askConfirm} ui={HALL_UI_APP} />
     </section>
   );
 }

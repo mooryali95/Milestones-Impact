@@ -31,10 +31,14 @@ export function chosenColumns(columns, keys) {
   const picked = columns.filter((c) => keys.includes(c.key));
   return picked.length ? picked : (base.length ? base : columns);
 }
+/** أعمدة التواصل ({ contact: true }: البريد والجوال) لا تُعرض ولا تُصدَّر لمن لا يملكها (الإدارة للقراءة فقط، قرار المالك
+ *  2026-12-01). الحجب نفسه على الخادم في التصدير الموحد (participants-export.ts) */
+export const contactFiltered = (columns, contact = true) => (contact ? columns : columns.filter((c) => !c.contact));
 /** الأعمدة الحساسة بين المختارة (للتنبيه في نافذة التصدير) */
 export const sensitivePicked = (columns, keys) => columns.filter((c) => c.sensitive && keys.includes(c.key));
-// v2: الاختيارات المحفوظة قبل وسم البريد والجوال حساسين تُهمل، فيسري الافتراض الخاص
-const colsKey = (scope) => `mi_admin_cols_v2_${scope}`;
+// v2: الاختيارات المحفوظة قبل وسم البريد والجوال حساسين تُهمل، فيسري الافتراض الخاص. v3: الشيء نفسه لكشف متابعة الدفعة
+// (وُسم تواصله حساسًا في تصور تنزيل المشاركين 2026-12-01)
+const colsKey = (scope) => `mi_admin_cols_${scope === 'cohort-roster' ? 'v3' : 'v2'}_${scope}`;
 export function loadColumns(scope) {
   try { const v = JSON.parse(localStorage.getItem(colsKey(scope))); return Array.isArray(v) ? v : null; } catch { return null; }
 }
