@@ -64,7 +64,7 @@ describe('منطقة تنفيذ الدوال', () => {
     const versions = new Set(pages.map((p) => read(`home/${p}`).match(/typeform\.js\?v=(\d+)/)?.[1]));
     expect([...versions]).toEqual(['7']);
     // المساعد الآلي في الصفحات نفسها، يقرأ عنوان الدالة ومفتاحها من typeform.js
-    expect(new Set(pages.map((p) => read(`home/${p}`).match(/chat\.js\?v=(\d+)/)?.[1]))).toEqual(new Set(['1']));
+    expect(new Set(pages.map((p) => read(`home/${p}`).match(/chat\.js\?v=(\d+)/)?.[1]))).toEqual(new Set(['2']));
     expect(tf).toContain('/functions/v1/${name}?forceFunctionRegion=' + FUNCTION_REGION);
   });
 });
