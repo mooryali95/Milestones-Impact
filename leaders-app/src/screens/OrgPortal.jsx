@@ -19,6 +19,7 @@ import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
 
 import { countAr, CONTACT_EMAIL, FUNNEL, DIM_AR, expertRoleAr, STAFF_MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import MessageCenter from './MessageCenter.jsx';
+import ParticipantsDownload from '../ParticipantsDownload.jsx';
 
 // تفضيلات بريد المنسق وحدها (صندوقه لاحقًا، قرار المالك 6): coord.mail-prefs يقرأ بلا muted ويحفظ معها
 const COORD_PREFS = { list: 'coord.mail-prefs', prefs: 'coord.mail-prefs' };
@@ -452,6 +453,10 @@ function Dashboard({ me, onLogout }) {
         <div className="row between op-tools">
           <h3 id="op-people-h" tabIndex={-1}>المشاركون</h3>
           <div className="row">
+            {/* التنزيل الموحد (تصور 2026-12-01، المرحلة 3): جهته وحدها، والتواصل والمستوى بصلاحيتيهما، والمستوى بموافقة المشارك، بلا درجات ولا نهائية. الخادم يحصر ويسجل */}
+            {perms.export && <ParticipantsDownload call={(b) => coordCall('coord.participants-export', b)} title={`مشاركو ${org.name}`} file="Organization"
+              groups={['identity', ...(perms.contact ? ['contact'] : []), ...(perms.scores ? ['levels'] : []), 'status']}
+              cohorts={(d.export_cohorts || []).map((c) => ({ id: c.cohort_id, name: c.name }))} />}
             {/* عنوان ظاهر للبحث (8.6)، لا aria-label وحده */}
             <label className="op-search"><span className="small">ابحث</span><input className="input" type="search" placeholder="بالاسم أو المسمى…" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} /></label>
             {/* المرشّح على ما يعرضه عمود «المرحلة» نفسه (org-2)، ومعه خيار يجمع من لم يكمل القياس المبدئي */}
