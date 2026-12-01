@@ -5,7 +5,11 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
+<<<<<<< HEAD
 -- as-of migration: 20261201500000_leaders_nadwa_days
+=======
+-- as-of migration: 20261201320000_ecosystem_members
+>>>>>>> origin/main
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -2774,6 +2778,30 @@ create table if not exists public.contact_requests (
   constraint contact_requests_pkey PRIMARY KEY (id)
 );
 
+create table if not exists public.eco_links (
+  member_id uuid not null,
+  app text not null,
+  ref text not null,
+  linked_at timestamp with time zone default now() not null,
+  constraint eco_links_app_chk CHECK ((app = ANY (ARRAY['leaders'::text, 'matrix'::text, 'planner'::text, 'sspdf'::text]))),
+  constraint eco_links_pkey PRIMARY KEY (member_id, app),
+  constraint eco_links_app_ref_key UNIQUE (app, ref)
+);
+
+create table if not exists public.eco_members (
+  id uuid default gen_random_uuid() not null,
+  email text not null,
+  origin_app text not null,
+  origin_via text default 'self'::text not null,
+  joined_at timestamp with time zone default now() not null,
+  left_at timestamp with time zone,
+  constraint eco_members_email_lower_chk CHECK ((email = lower(email))),
+  constraint eco_members_origin_app_chk CHECK ((origin_app = ANY (ARRAY['leaders'::text, 'matrix'::text, 'planner'::text, 'sspdf'::text]))),
+  constraint eco_members_origin_via_chk CHECK ((origin_via = ANY (ARRAY['self'::text, 'invite'::text]))),
+  constraint eco_members_pkey PRIMARY KEY (id),
+  constraint eco_members_email_key UNIQUE (email)
+);
+
 create table if not exists public.email_otps (
   id integer default nextval('email_otps_id_seq'::regclass) not null,
   email text not null,
@@ -3854,6 +3882,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table public.eco_links add constraint eco_links_member_id_fkey FOREIGN KEY (member_id) REFERENCES eco_members(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table public.planner_links add constraint planner_links_owner_fkey FOREIGN KEY (owner) REFERENCES auth.users(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -4629,6 +4661,10 @@ alter table public.api_sessions enable row level security;
 alter table public.app_content enable row level security;
 
 alter table public.contact_requests enable row level security;
+
+alter table public.eco_links enable row level security;
+
+alter table public.eco_members enable row level security;
 
 alter table public.email_otps enable row level security;
 
@@ -6511,6 +6547,66 @@ end;
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.eco_admin_overview()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_sspdf_people jsonb := '[]'::jsonb;
+  v_sspdf jsonb := jsonb_build_object('projects', 0, 'members', 0, 'linked', 0);
+  v_people jsonb;
+begin
+  if to_regclass('sspdf.project_members') is not null and to_regclass('sspdf.projects') is not null then
+    execute $q$
+      select coalesce(jsonb_agg(jsonb_build_object('email', e, 'projects', n, 'first_at', f)), '[]'::jsonb)
+      from (select lower(email) as e, count(distinct project_id) as n, min(created_at) as f
+            from sspdf.project_members where email is not null group by 1) s
+    $q$ into v_sspdf_people;
+    execute $q$
+      select jsonb_build_object(
+        'projects', (select count(*) from sspdf.projects),
+        'members', (select count(*) from sspdf.project_members),
+        'linked', (select count(distinct user_id) from sspdf.project_members where user_id is not null))
+    $q$ into v_sspdf;
+  end if;
+
+  with l as (
+    select lower(email) as e, max(full_name) as name, (array_agg(status::text order by created_at desc))[1] as status, min(created_at) as f
+    from leaders.participants where not is_demo and email is not null group by 1
+  ), m as (
+    select lower(email) as e, min("registeredAt") as f
+    from public.registrations where not is_test and email is not null group by 1
+  ), p as (
+    select lower(email) as e, (array_agg(status order by created_at desc))[1] as status, min(created_at) as f
+    from public.planner_profiles where email is not null group by 1
+  ), s as (
+    select x->>'email' as e, (x->>'projects')::int as n, (x->>'first_at')::timestamptz as f
+    from jsonb_array_elements(v_sspdf_people) x
+  ), k as (
+    select e from l union select e from m union select e from p union select e from s union select email from public.eco_members
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'email', k.e, 'name', l.name,
+      'leaders', l.status, 'leaders_at', l.f,
+      'matrix', (m.e is not null), 'matrix_at', m.f,
+      'planner', p.status, 'planner_at', p.f,
+      'sspdf', coalesce(s.n, 0), 'sspdf_at', s.f,
+      'member', case when em.id is null then null else jsonb_build_object(
+        'origin_app', em.origin_app, 'origin_via', em.origin_via, 'joined_at', em.joined_at, 'left_at', em.left_at,
+        'links', (select coalesce(jsonb_agg(el.app order by el.app), '[]'::jsonb) from public.eco_links el where el.member_id = em.id)) end
+    ) order by k.e), '[]'::jsonb)
+  into v_people
+  from k
+    left join l on l.e = k.e left join m on m.e = k.e left join p on p.e = k.e left join s on s.e = k.e
+    left join public.eco_members em on em.email = k.e;
+
+  return jsonb_build_object('people', v_people, 'sspdf', v_sspdf);
+end
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.get_my_admin_role()
  RETURNS text
  LANGUAGE sql
@@ -7113,6 +7209,9 @@ revoke all on function public.analytics_sources(p_from timestamp with time zone,
 grant execute on function public.analytics_sources(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) to service_role;
 
 revoke all on function public.contact_requests_guard() from public, anon, authenticated, service_role;
+
+revoke all on function public.eco_admin_overview() from public, anon, authenticated, service_role;
+grant execute on function public.eco_admin_overview() to service_role;
 
 revoke all on function public.get_my_admin_role() from public, anon, authenticated, service_role;
 

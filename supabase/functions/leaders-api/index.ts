@@ -210,7 +210,7 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
 // ما لا يحتاج حقًا: الحساب والملف والدفع نفسه. القياس المبدئي بحقه، وكل ما سواه بحق البرنامج
 const PAY_FREE = new Set(['me', 'org.logo', 'me.sponsor-code', 'org.visibility', 'logout', 'sessions.list', 'sessions.revoke', 'profile.save', 'profile.confirm-name',
   'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'me.erase-request', 'upload.url', 'cv.attach', 'passkey.register-options', 'passkey.register-verify', 'passkey.list', 'passkey.remove', 'passkey.dismiss', 'pay.access', 'pay.checkout', 'sponsor.request', 'sponsor.cancel', 'me.switch',
-  'sus.state', 'sus.submit', 'public.state', 'public.set', 'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'ratings.pending', 'consent.accept', 'org.share-consent',
+  'sus.state', 'sus.submit', 'public.state', 'public.set', 'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'demo.set-level', 'ratings.pending', 'consent.accept', 'org.share-consent',
   // الحضور في القاعة لا تمنعه بوابة الدفع (W1): من حضر حضر، وحقه في البرنامج يُسوّى في مكانه. وworkshop.scan مفتوح أصلًا
   'workshop.checkin']);
 // حساب العرض لا يُرسل بريدًا لأحد ولا يشغل خبيرًا حقيقيًا ولا يفتح دفعًا: هذه الإجراءات له مغلقة
@@ -222,7 +222,7 @@ const DEMO_BLOCKED = new Set(['guide.ask', 'experts.choose', 'rater.invite', 'f3
 // وما سواه مفتوح لحساب العرض بقرار لا بسهو: كل فعل في DEMO_BLOCKED أو هنا (program_gate_test.ts)
 const DEMO_OPEN = new Set(['track.seen', 'guide.state', 'guide.clear', 'guide.confirm', 'me', 'sus.state', 'sus.submit', 'org.logo', 'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'pay.access', 'sponsor.cancel', 'org.visibility',
   'consent.accept', 'org.share-consent', 'ratings.pending', 'experts.suggest', 'ratings.submit', 'katon.mine', 'katon.answer', 'hall.state', 'peer.list', 'peer.ask',
-  'peer.answer', 'peer.close', 'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'logout', 'sessions.list', 'sessions.revoke', 'profile.save', 'profile.confirm-name',
+  'peer.answer', 'peer.close', 'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'demo.set-level', 'logout', 'sessions.list', 'sessions.revoke', 'profile.save', 'profile.confirm-name',
   'assessment.get', 'assessment.answer', 'assessment.submit', 'requirement.update', 'passkey.list', 'passkey.dismiss', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.preview',
   'handbook.export', 'models.list', 'models.get', 'models.save', 'lab.list', 'lab.start', 'lab.answer', 'lab.draft', 'lab.hint', 'lab.check', 'achievements', 'certificate',
   'handbook.ping', 'video.ping', 'content.ping', 'content.open', 'workshop.checkin', 'impact.mine', 'impact.no-manager', 'rater.revoke', 'f360.mine', 'f360.self', 'f360.remove', 'f360.report',
@@ -244,7 +244,7 @@ const GATE_ACCOUNT = new Set(['me', 'org.logo', 'logout', 'sessions.list', 'sess
 // ورابط الجلسة عن بعد وغرفة الموجّه على الخادم: للمعتمد كما كان، ولغيره حين تفتح مرحلتهما في رحلته بقاعدة الفتح أو بفتح
 // الأدمن (sessionOpen في activities.ts)
 const GATE_PRE = new Set(['me.sponsor-code', 'pay.checkout', 'sponsor.request', 'upload.url', 'cv.attach', 'assessment.get', 'assessment.answer', 'assessment.submit',
-  'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'requirement.update', 'impact.mine', 'impact.no-manager', 'rater.invite', 'rater.revoke', 'lab.list', 'lab.start', 'lab.answer', 'lab.draft',
+  'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'demo.set-level', 'requirement.update', 'impact.mine', 'impact.no-manager', 'rater.invite', 'rater.revoke', 'lab.list', 'lab.start', 'lab.answer', 'lab.draft',
   'lab.hint', 'lab.check', 'workshop.checkin', 'video.ping', 'ratings.pending', 'ratings.submit', 'workshop.join', 'coaching.instant',
   // الالتزام بعد الورشة يتبع الحضور (commitments.ts)
   'commitment.mine', 'commitment.save', 'commitment.review',
@@ -368,6 +368,8 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   'demo.certificate-preview': (p) => Z.demoPreview(p),
   // «أعد من البداية» من الشريط: يمسح ما يحمله الحساب ويُبقي صفه وجلساته وروابطه (demo.ts: restart)
   'demo.restart': (p, b, sid) => D.restart(p, b, sid),
+  // «غيّر المستوى» من الشريط: يعيد الحساب ويضبط مستواه، والسطر باسم من فتح الجلسة (demo.ts: levelFromBar)
+  'demo.set-level': (p, b, sid) => D.levelFromBar(p, b, sid),
   'hall.join': (p) => H.join(p),
   'hall.hand': (p, b) => H.hand(p, b),
   'hall.pick': (p, b) => H.pick(p, b),
@@ -867,6 +869,10 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   // حساب الدفعة التجريبي (المرحلة 2): حالته وروابط تجربته في ملف الدفعة. للكاتب كبطاقة الحساب العام، والفتح والإنشاء والضبط
   // بالأفعال نفسها أعلاه ومعها cohort_id
   'admin.demo-cohort': (a, b) => A.writer(a, (_x, y) => D.cohortStatus(y), b),
+  // مستوى الحساب التجريبي من ملف الدفعة (تصور «اعرض كما يراه»، المرحلة 1): يعيده ويضبطه، وسطر demo.level باسم المدير
+  'admin.demo-set': (a, b) => A.writer(a, D.setLevel, b),
+  // الحساب المطابق لمشارك (المرحلة 2): ينسخ المستوى والمرحلة والفتح وحدها إلى حساب دفعته التجريبي، والسبب في سطر demo.match
+  'admin.demo-match': (a, b) => A.writer(a, D.matchParticipant, b),
   'admin.demo-link-create': (a, b) => A.writer(a, D.linkCreate, b),
   'admin.demo-link-revoke': (a, b) => A.writer(a, D.linkRevoke, b),
   'admin.hall-open': (a, b) => A.writer(a, H.open, b),
