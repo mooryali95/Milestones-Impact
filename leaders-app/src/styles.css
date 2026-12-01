@@ -722,6 +722,11 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 
 /* ── بوابة منسق الجهة ── */
 .op-hero { border-top: 4px solid var(--org, var(--copper)); }
+/* المرحلة 2: أفعال الرأس الثانوية في «المزيد»، تنفتح سطرًا تحته داخل الرأس فلا تدفع «يحتاج تدخلك» تحت الطية وهي مطوية */
+.op-more > summary { list-style: none; cursor: pointer; }
+.op-more > summary::-webkit-details-marker { display: none; }
+.op-more[open] { flex-basis: 100%; }
+.op-hero .btn.ghost:hover { background: transparent; text-decoration: underline; }
 .op-seats { display: grid; place-items: center; text-align: center; color: var(--brand-white); }
 .op-seats b { font-size: 44px; line-height: 1; } .op-seats small { opacity: .75; }
 /* فحص الهاتف 2026-11-30: ترويسة أقصر ليظهر «يحتاج تدخلك» دون تمرير */
@@ -780,9 +785,13 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 /* صفحة التحقق العامة /v/<الرقم> */
 .vf { max-width: 640px; margin: 0 auto; padding: 32px 16px 48px; }
 .vf-card { background: var(--surface); border: 1px solid var(--line); border-radius: 2px; padding: 28px; text-align: center; }
-.vf-state { display: inline-flex; align-items: center; gap: 10px; font-size: 18px; line-height: 1.4; font-weight: 300; margin: 6px 0 4px; }
-.vf-state i { width: 12px; height: 12px; transform: rotate(45deg); background: var(--ok); }
-.vf-state.revoked i, .vf-state.replaced i, .vf-state.invalid i, .vf-state.missing i, .vf-state.registered i { background: var(--brand-muted-ghost); }
+.vf-state { display: inline-flex; align-items: center; gap: 10px; font-size: 18px; line-height: 1.4; font-weight: 600; margin: 6px 0 4px; padding: calc(var(--radius) * .4) var(--radius); border: 1.5px solid; border-radius: var(--radius); }
+.vf-state i { display: inline-grid; place-items: center; flex: none; width: 1.25em; height: 1.25em; border-radius: 50%; font-style: normal; font-size: smaller; font-weight: 800; color: var(--surface); }
+/* نص الشارة بدرجة 4.5 إلى 1 على خلفيتها، والحد والأيقونة 3 إلى 1 على الأقل (roles-first.test.js) */
+.vf-state.t-ok { background: var(--st-ok-bg); color: var(--st-ok-text); border-color: var(--st-ok); } .vf-state.t-ok i { background: var(--st-ok-text); }
+.vf-state.t-warn { background: var(--st-warn-bg); color: var(--st-warn-text); border-color: var(--st-warn-text); } .vf-state.t-warn i { background: var(--st-warn-text); }
+.vf-state.t-bad { background: var(--st-bad-bg); color: var(--st-bad); border-color: var(--st-bad); } .vf-state.t-bad i { background: var(--st-bad); }
+.vf-state.t-info { background: var(--st-info-bg); color: var(--st-info); border-color: var(--st-info); } .vf-state.t-info i { background: var(--st-info); }
 .vf-name { font-size: 26px; font-weight: 300; margin: 18px 0 2px; }
 .vf-en { direction: ltr; letter-spacing: .18em; text-transform: uppercase; font-size: 14px; color: var(--muted); margin: 0 0 16px; }
 .vf dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; text-align: start; margin: 18px 0; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; }

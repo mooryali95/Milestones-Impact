@@ -398,11 +398,17 @@ function Dashboard({ me, onLogout }) {
           <p className="muted op-intro">أهلًا {me.coordinator.full_name || ''}. لوحة مشاركي جهتك في برنامج القادة، تُحدَّث مع كل نشاط.</p>
           {org.join_url && <JoinLink url={org.join_url} />}
           {msg && <div className="alert err small" role="alert">{msg}</div>}
-          <div className="row">
-            {perms.export && perms.list !== false && <><button className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={exportXlsx}>تصدير Excel</button>
-              <button className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={printReport}>تقرير الجهة</button></>}
-            {perms.list !== false && <button type="button" className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={() => goTo('op-people-h')}>إلى قائمة المشاركين</button>}
-            <button type="button" className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={() => setPrefs(true)}>{STAFF_MESSAGES_TEXT.coordinator.open}</button>
+          {/* المرحلة 2 (تصور سهولة الاستخدام): ما ينتظر المنسق أول ما يراه، فأفعال الرأس الثانوية في «المزيد» ولا تُحذف */}
+          <div className="row op-head-acts">
+            <details className="op-more">
+              <summary className="btn ghost sm" style={{ color: 'var(--brand-mist)' }}>المزيد</summary>
+              <div className="row op-more-list">
+                {perms.export && perms.list !== false && <><button className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={exportXlsx}>تصدير Excel</button>
+                  <button className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={printReport}>تقرير الجهة</button></>}
+                {perms.list !== false && <button type="button" className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={() => goTo('op-people-h')}>إلى قائمة المشاركين</button>}
+                <button type="button" className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={() => setPrefs(true)}>{STAFF_MESSAGES_TEXT.coordinator.open}</button>
+              </div>
+            </details>
             <AccountSwitch here="org" doors={me.switch_to} doSwitch={(to) => coordCall('coord.switch', { to })} />
             <button className="link small" style={{ color: 'var(--brand-mist)' }} onClick={onLogout}>خروج</button>
           </div>

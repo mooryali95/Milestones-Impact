@@ -17,6 +17,21 @@ const STATE = {
   invalid: 'بيانات الشهادة لا تطابق توقيعها',
   missing: 'لا توجد شهادة بهذا الرقم',
 };
+// المرحلة 2 (تصور سهولة الاستخدام): الحالة شارة بأيقونة ونص ولون حالة من --st-*، فلا يُعتمد على اللون وحده (WCAG 1.4.1)
+const BADGE = {
+  valid: { tone: 'ok', icon: '✓' },
+  registered: { tone: 'ok', icon: '✓' },
+  suspended: { tone: 'warn', icon: '!' },
+  revoked: { tone: 'bad', icon: '×' },
+  invalid: { tone: 'bad', icon: '×' },
+  missing: { tone: 'bad', icon: '?' },
+  replaced: { tone: 'info', icon: '↻' },
+  withheld: { tone: 'info', icon: 'i' },
+};
+function State({ k, children, ...rest }) {
+  const b = BADGE[k];
+  return <p className={`vf-state ${k} t-${b.tone}`} {...rest}><i aria-hidden="true">{b.icon}</i>{children}</p>;
+}
 // جولة الجوال: العنوان قصير، والتفصيل سطر صغير تحته
 const NOTE = {
   invalid: <>لا تعتمد عليها، وراسل <bdi className="ltr">{CONTACT_EMAIL}</bdi> للتأكد.</>,
@@ -58,7 +73,7 @@ function CertificateVerify() {
         {serial && !r && <div className="spinner" aria-label="جارٍ التحقق" style={{ margin: '20px auto' }} />}
         {r && !r.success && <Retry message={r.message} onRetry={() => setTries((n) => n + 1)} />}
         {state && <>
-          <p className={`vf-state ${state}`}><i aria-hidden="true" />{STATE[state]}</p>
+          <State k={state}>{STATE[state]}</State>
           {NOTE[state] && <p className="small muted vf-note">{NOTE[state]}</p>}
           {state === 'replaced' && r.replacement && <p className="small"><a href={`/v/${r.replacement}`}>اعرض الإصدار الأحدث</a></p>}
           {c && <>
@@ -111,18 +126,18 @@ export function DocumentVerify() {
         {fp && !r && <div className="spinner" aria-label="جارٍ التحقق" style={{ margin: '20px auto' }} />}
         {r && !r.success && <Retry message={r.message} onRetry={() => setTries((n) => n + 1)} />}
         {r?.success && !r.found && <>
-          <p className="vf-state missing"><i aria-hidden="true" />لا وثيقة معتمدة بهذه البصمة</p>
+          <State k="missing">لا وثيقة معتمدة بهذه البصمة</State>
           <p className="small muted vf-note">تأكد منها كما هي مطبوعة في صفحة الاعتماد، مثل <bdi className="ltr">1A2B-3C4D-5E6F-7A8B</bdi>. النسخة الحية غير المعتمدة لا تُتحقق.</p>
         </>}
         {d && r.withheld && <>
-          <p className="vf-state registered" data-verify="withheld"><i aria-hidden="true" />{DOC_VERIFY_AR.withheld}</p>
+          <State k="withheld" data-verify="withheld">{DOC_VERIFY_AR.withheld}</State>
           <dl>
             <dt>البصمة</dt><dd className="ltr" style={{ textAlign: 'start' }}>{d.fingerprint}</dd>
             <dt>الجهة المصدِرة</dt><dd>{d.issuer}</dd>
           </dl>
         </>}
         {d && !r.withheld && <>
-          <p className="vf-state registered" data-verify="registered"><i aria-hidden="true" />{DOC_VERIFY_AR.registered}</p>
+          <State k="registered" data-verify="registered">{DOC_VERIFY_AR.registered}</State>
           {d.initiative && <p className="vf-name">{d.initiative}</p>}
           <dl>
             {d.form && <><dt>الوثيقة</dt><dd>{d.form}</dd></>}
