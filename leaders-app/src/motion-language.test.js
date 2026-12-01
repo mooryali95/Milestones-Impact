@@ -44,3 +44,12 @@ describe('لغة الحركة: مصدر واحد', () => {
     }
   });
 });
+
+describe('أنماط تطبيق القادة', () => {
+  it('لا مدة حرفية في أي transition: كلها من رموز الحركة', () => {
+    for (const f of ['leaders-app/src/styles.css', 'leaders-app/src/spine.css']) {
+      const src = readFileSync(join(process.cwd(), f), 'utf8');
+      for (const [decl] of src.matchAll(/transition:[^;}]+/g)) expect(decl, f).not.toMatch(/(^|[ ,:])\d*\.?\d+m?s\b/);
+    }
+  });
+});
