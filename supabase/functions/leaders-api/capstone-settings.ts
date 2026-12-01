@@ -126,7 +126,11 @@ export async function cohortPassSave(a: Actor, b: Body) {
   catch (e) { throw new Fail((e as Error).message, 400, 'cohort_pass'); }
   const delivery = { ...(c.delivery || {}), pass };
   if (!Object.keys(pass).length) delete delivery.pass;
-  must(await db.from('cohorts').update({ delivery, updated_at: new Date().toISOString() }).eq('id', c.id));
+  // كتابة مشروطة بآخر تحديث مقروء، فلا يطمس حفظ متزامن من محرر الدفعة إعداد الرحلة أو العكس
+  let q = db.from('cohorts').update({ delivery, updated_at: new Date().toISOString() }).eq('id', c.id);
+  if (c.updated_at) q = q.eq('updated_at', c.updated_at);
+  const saved = must(await q.select('id')) as any[];
+  if (!saved?.length) throw new Fail('تغيّر إعداد الدفعة للتو، حدّث الصفحة وأعد الحفظ', 409, 'conflict');
   await audit('admin', a.email, 'cohort.pass', 'cohorts', c.id, { pass: c.delivery?.pass || null }, { pass });
   return cohortPassGet({ cohort_id: c.id });
 }

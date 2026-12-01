@@ -154,7 +154,14 @@ const plusDays = (iso, n) => { const t = Date.parse(String(iso || '')); return N
  * حال إعادة التقديم والتظلم لوثيقة مقيَّمة. review: doc_options.review المخزن. cap: صف capstones. cfg: إعداد الوثيقة (resubmit_days, appeal_days, doc_threshold)
  * @returns {{ below: boolean, resubmit: { allowed: boolean, until: string|null, used: boolean }, appeal: { allowed: boolean, until: string|null, status: string|null } }}
  */
-export function reviewRights(cap, review, cfg, today = new Date().toISOString().slice(0, 10)) {
+// الحقوق للصيغة المركّبة وحدها (formula 2): الدفعة على الصيغة القائمة لا يُفتح لها حق لم يكن، فتُحمى الدفعات الجارية.
+// وإعادة التقديم لوثيقة مقبولة لم تُعتمد ولم يُجمَّد تقييمها الختامي (finalFrozen)، والتظلم كذلك لا يُفتح بعد التجميد
+/** @param {number} [formula] @param {boolean} [finalFrozen] */
+export function reviewRights(cap, review, cfg, today = new Date().toISOString().slice(0, 10), formula = 1, finalFrozen = false) {
+  if (formula !== PASS_FORMULA.combined) {
+    const r0 = review && typeof review === 'object' ? review : {};
+    return { below: false, resubmit: { allowed: false, until: null, used: !!r0.resubmission?.used }, appeal: { allowed: false, until: null, status: r0.appeal?.status || null } };
+  }
   const r = review && typeof review === 'object' ? review : {};
   const scored = ['accepted', 'approved'].includes(String(cap?.status || '')) && cap?.score != null;
   const threshold = Number.isFinite(num(cfg?.doc_threshold)) ? num(cfg.doc_threshold) : DOC_THRESHOLD_DEFAULT;
@@ -165,7 +172,7 @@ export function reviewRights(cap, review, cfg, today = new Date().toISOString().
   const appeal = r.appeal || null;
   return {
     below,
-    resubmit: { allowed: below && !usedResub && !!resubUntil && today <= resubUntil && !(appeal && appeal.status === 'open'), until: resubUntil, used: usedResub },
-    appeal: { allowed: scored && !appeal && !!appealUntil && today <= appealUntil, until: appealUntil, status: appeal?.status || null },
+    resubmit: { allowed: below && cap?.status === 'accepted' && !finalFrozen && !usedResub && !!resubUntil && today <= resubUntil && !(appeal && appeal.status === 'open'), until: resubUntil, used: usedResub },
+    appeal: { allowed: scored && !finalFrozen && !appeal && !!appealUntil && today <= appealUntil, until: appealUntil, status: appeal?.status || null },
   };
 }

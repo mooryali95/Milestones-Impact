@@ -304,17 +304,21 @@ export function PassPanel({ d, canWrite, onSaved }) {
       {p.score_line && <p><b>{p.score_line}</b>{p.threshold != null && <small className="la-muted"> · العتبة {p.threshold}{p.below ? ' · دونها' : ''}</small>}</p>}
       {p.resubmit?.used && <p className="la-muted">استخدم المشارك إعادة التقديم الواحدة{p.resubmit.until ? ` (المهلة ${p.resubmit.until})` : ''}.</p>}
       {p.attested_at && <p className="la-muted small">أقرّ المشارك بأصالة الوثيقة عند تقديمها.</p>}
-      {p.appeal && !open && <p className="la-muted">التظلم: {p.appeal.status === 'rescored' ? 'أُعيد التقييم' : 'بقيت الدرجة'}{p.appeal.decided_by ? ` بقرار ${p.appeal.decided_by}` : ''}{p.appeal.previous_score != null ? ` (كانت ${p.appeal.previous_score})` : ''}.</p>}
+      {p.appeal && !open && <p className="la-muted">التظلم: {p.appeal.status === 'rescored' ? 'أُعيد التقييم' : 'بقيت الدرجة'}{p.appeal.decided_by ? ' بقرار فريق البرنامج' : ''}{p.appeal.previous_score != null ? ` (كانت ${p.appeal.previous_score})` : ''}.</p>}
       {open && (
         <fieldset disabled={!canWrite || busy} data-testid="appeal-decide">
           <p className="la-warn" role="note">تظلم مفتوح: {p.appeal.reason}</p>
           <div className="la-row" role="radiogroup" aria-label="قرار التظلم">
-            <label><input type="radio" checked={mode === 'uphold'} onChange={() => setMode('uphold')} /> إبقاء الدرجة</label>
-            <label><input type="radio" checked={mode === 'rescore'} onChange={() => setMode('rescore')} /> إعادة التقييم</label>
+            <label><input type="radio" name="appeal-decision" checked={mode === 'uphold'} onChange={() => setMode('uphold')} /> إبقاء الدرجة</label>
+            <label><input type="radio" name="appeal-decision" checked={mode === 'rescore'} onChange={() => setMode('rescore')} /> إعادة التقييم</label>
           </div>
           {mode === 'rescore' && d.rubric.map((r) => (
-            <div key={r.key} className="la-row"><b>{r.title}</b>
-              {[1, 2, 3, 4].map((n) => <button key={n} type="button" className={`btn-sm ${scores[r.key] === n ? 'primary' : 'ghost'}`} title={r.anchors?.[n - 1]} onClick={() => setScores({ ...scores, [r.key]: n })}>{n}</button>)}</div>
+            <div key={r.key} className="cps-crit"><b id={`appeal-crit-${r.key}`}>{r.title}</b>
+              <div className="la-row" role="radiogroup" aria-labelledby={`appeal-crit-${r.key}`}>
+                {[1, 2, 3, 4].map((n) => <button key={n} type="button" role="radio" aria-checked={scores[r.key] === n} aria-label={`${r.title}: ${n}`} className={`btn-sm ${scores[r.key] === n ? 'primary' : 'ghost'}`} onClick={() => setScores({ ...scores, [r.key]: n })}>{n}</button>)}
+              </div>
+              {scores[r.key] && r.anchors?.[scores[r.key] - 1] && <p className="la-muted small" aria-live="polite">{r.anchors[scores[r.key] - 1]}</p>}
+            </div>
           ))}
           <label className="cps-note">تعليل القرار للمشارك<textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
           <button className="btn-sm primary" disabled={note.trim().length < 10} onClick={decide}>{busy ? 'لحظة…' : 'سجّل القرار'}</button>

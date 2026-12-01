@@ -54,9 +54,9 @@ export function RubricEditor({ value, base, limits, levels, onChange }) {
         <fieldset key={i} className="sd-sec" data-testid="rubric-row">
           <div className="row">
             <input className="la-input" aria-label={`عنوان المعيار ${i + 1}`} value={r.title} maxLength={80} onChange={(e) => set(i, { title: e.target.value })} />
-            <select className="sd-sel" aria-label="الإطار" value={r.dimension || ''} onChange={(e) => set(i, { dimension: e.target.value || null })}>
+            <select className="sd-sel" aria-label={`إطار المعيار ${i + 1}`} value={r.dimension || ''} onChange={(e) => set(i, { dimension: e.target.value || null })}>
               {Object.entries(DIM_OPTS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-            {list.length > limits.min && <button type="button" className="btn-sm ghost" onClick={() => onChange(list.filter((_, j) => j !== i))}>احذف المعيار</button>}
+            {list.length > limits.min && <button type="button" className="btn-sm ghost" aria-label={`احذف المعيار ${i + 1}${r.title ? `: ${r.title}` : ''}`} onClick={() => { if (window.confirm(`احذف المعيار ${i + 1}${r.title ? ` «${r.title}»` : ''} من معيار الدفعة؟ لا يُحفظ الحذف حتى تحفظ الإعداد`)) onChange(list.filter((_, j) => j !== i)); }}>احذف المعيار</button>}
           </div>
           {[0, 1, 2, 3].map((k) => (
             <label key={k} className="sd-row"><span className="sd-lbl"><small>{levels?.[k] || k + 1}</small></span>

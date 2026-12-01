@@ -642,7 +642,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
             {editable && (
               <>
                 <label className="row small" data-testid="attest"><input type="checkbox" checked={attest} onChange={(e) => setAttest(e.target.checked)} /> {AUTHENTICITY_AR}</label>
-                <button className="btn gold block" disabled={!!busy} aria-disabled={!d.can_submit || undefined} aria-describedby={!d.can_submit ? 'cp-submit-why' : undefined} onClick={() => { if (d.can_submit && !attest) setMsg({ err: `أكّد الإقرار قبل التقديم: «${AUTHENTICITY_AR}»` }); else if (d.can_submit) setAskSubmit(true); else document.getElementById('cp-tasks-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
+                <button className="btn gold block" disabled={!!busy} aria-disabled={!d.can_submit || undefined} aria-describedby={!d.can_submit ? 'cp-submit-why' : undefined} onClick={() => { if (d.can_submit && !attest) setMsg({ err: 'أكّد الإقرار أولًا' }); else if (d.can_submit) setAskSubmit(true); else document.getElementById('cp-tasks-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
                 {askSubmit && <AskInline text={submitAskText} yes="قدّم الوثيقة" busy={busy === 'submit'} onYes={submit} onNo={() => setAskSubmit(false)} testid="submit-ask" />}
                 {/* لا زر معطل بلا سبب ظاهر: سبب canSubmit نفسه تحت الزر بخط مقروء */}
                 {!d.can_submit && <p className="alert warn small cp-blocker" role="status" id="cp-submit-why" data-testid="submit-blocker">{d.blocker || 'لا تُقدَّم الوثيقة الآن.'}</p>}
@@ -700,7 +700,8 @@ function PassCard({ pass, busy, onResubmit, appealText, setAppealText, askAppeal
       {appeal && <p className="small" data-testid="appeal-state">{appeal.status === 'open' ? 'تظلمك عند فريق البرنامج.' : `قرار تظلمك: ${appeal.status === 'rescored' ? 'أُعيد تقييم الوثيقة' : 'بقيت الدرجة'}${appeal.note ? `. ${appeal.note}` : ''}`}</p>}
       {!appeal && ar?.allowed && (askAppeal ? (
         <div className="stack" style={{ gap: 6 }}>
-          <textarea className="input" rows={3} maxLength={1500} placeholder="سبب التظلم: أي معيار ترى أن تقييمه لم ينصفك، ولماذا" value={appealText} onChange={(e) => setAppealText(e.target.value)} data-testid="appeal-text" />
+          <textarea className="input" rows={3} maxLength={1500} aria-label="سبب التظلم" aria-describedby="cp-appeal-count" placeholder="سبب التظلم: أي معيار ترى أن تقييمه لم ينصفك، ولماذا" value={appealText} onChange={(e) => setAppealText(e.target.value)} data-testid="appeal-text" />
+          <p className="small muted" id="cp-appeal-count" aria-live="polite">٢٠ حرفًا على الأقل (كتبت {appealText.trim().length})</p>
           <div className="row"><button className="btn sm" disabled={!!busy || appealText.trim().length < 20} onClick={onAppeal} data-testid="appeal-send">{busy === 'appeal' ? 'لحظة…' : 'أرسل التظلم'}</button><button type="button" className="link small" onClick={() => setAskAppeal(false)}>إلغاء</button></div>
         </div>
       ) : <p className="small"><button type="button" className="link" onClick={() => setAskAppeal(true)} data-testid="appeal">تظلّم على الدرجة</button> حتى نهاية {dateAr(ar.until)}.</p>)}

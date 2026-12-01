@@ -163,17 +163,25 @@ describe('إعادة التقديم والتظلم وإقرار الأصالة',
   const cfg = { doc_threshold: 60, resubmit_days: 14, appeal_days: 7 };
   const cap = { status: 'accepted', score: 50, reviewed_at: '2026-12-01T10:00:00Z' };
   it('إعادة تقديم واحدة لوثيقة دون العتبة داخل مهلتها', () => {
-    expect(reviewRights(cap, {}, cfg, '2026-12-10').resubmit).toEqual({ allowed: true, until: '2026-12-15', used: false });
-    expect(reviewRights(cap, {}, cfg, '2026-12-16').resubmit.allowed).toBe(false);
-    expect(reviewRights(cap, { resubmission: { used: true } }, cfg, '2026-12-02').resubmit.allowed).toBe(false);
-    expect(reviewRights({ ...cap, score: 70 }, {}, cfg, '2026-12-02').resubmit.allowed).toBe(false);
-    expect(reviewRights(cap, { appeal: { status: 'open' } }, cfg, '2026-12-02').resubmit.allowed).toBe(false);
+    expect(reviewRights(cap, {}, cfg, '2026-12-10', 2).resubmit).toEqual({ allowed: true, until: '2026-12-15', used: false });
+    expect(reviewRights(cap, {}, cfg, '2026-12-16', 2).resubmit.allowed).toBe(false);
+    expect(reviewRights(cap, { resubmission: { used: true } }, cfg, '2026-12-02', 2).resubmit.allowed).toBe(false);
+    expect(reviewRights({ ...cap, score: 70 }, {}, cfg, '2026-12-02', 2).resubmit.allowed).toBe(false);
+    expect(reviewRights(cap, { appeal: { status: 'open' } }, cfg, '2026-12-02', 2).resubmit.allowed).toBe(false);
+  });
+  it('الدفعة على الصيغة القائمة والوثيقة المعتمدة والتقييم المجمَّد: لا حق جديد', () => {
+    expect(reviewRights(cap, {}, cfg, '2026-12-02', 1).resubmit.allowed).toBe(false);
+    expect(reviewRights(cap, {}, cfg, '2026-12-02', 1).appeal.allowed).toBe(false);
+    expect(reviewRights(cap, {}, cfg, '2026-12-02').appeal.allowed).toBe(false);
+    expect(reviewRights({ ...cap, status: 'approved' }, {}, cfg, '2026-12-02', 2).resubmit.allowed).toBe(false);
+    expect(reviewRights(cap, {}, cfg, '2026-12-02', 2, true).resubmit.allowed).toBe(false);
+    expect(reviewRights(cap, {}, cfg, '2026-12-02', 2, true).appeal.allowed).toBe(false);
   });
   it('تظلم واحد لوثيقة مقيَّمة داخل مهلته', () => {
-    expect(reviewRights(cap, {}, cfg, '2026-12-08').appeal).toEqual({ allowed: true, until: '2026-12-08', status: null });
-    expect(reviewRights(cap, {}, cfg, '2026-12-09').appeal.allowed).toBe(false);
-    expect(reviewRights(cap, { appeal: { status: 'upheld' } }, cfg, '2026-12-02').appeal).toMatchObject({ allowed: false, status: 'upheld' });
-    expect(reviewRights({ status: 'submitted' }, {}, cfg, '2026-12-02').appeal.allowed).toBe(false);
+    expect(reviewRights(cap, {}, cfg, '2026-12-08', 2).appeal).toEqual({ allowed: true, until: '2026-12-08', status: null });
+    expect(reviewRights(cap, {}, cfg, '2026-12-09', 2).appeal.allowed).toBe(false);
+    expect(reviewRights(cap, { appeal: { status: 'upheld' } }, cfg, '2026-12-02', 2).appeal).toMatchObject({ allowed: false, status: 'upheld' });
+    expect(reviewRights({ status: 'submitted' }, {}, cfg, '2026-12-02', 2).appeal.allowed).toBe(false);
   });
   it('الإقرار سطر واحد يُشترط في الخادم ويُحفظ مع التقديم', () => {
     expect(AUTHENTICITY_AR).toBe('أقرّ بأن الوثيقة من عملي');

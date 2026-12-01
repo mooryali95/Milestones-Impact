@@ -76,7 +76,7 @@ test('المشارك: الجاهزية تمنع التسليم بسبب واضح
   await page.getByRole('textbox', { name: 'الملخص التنفيذي' }).fill('المشكلة والحل والقيمة وما نطلبه.');
   // إقرار الأصالة (المرحلة هـ): بلا الإقرار لا يُقدَّم، ومعه يُرسل attest
   await page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' }).click();
-  await expect(page.getByText('أكّد الإقرار قبل التقديم')).toBeVisible();
+  await expect(page.getByText('أكّد الإقرار أولًا')).toBeVisible();
   await expect(page.getByTestId('submit-ask')).toHaveCount(0);
   await page.getByTestId('attest').getByRole('checkbox').check();
   await page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' }).click();
