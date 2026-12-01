@@ -4,7 +4,7 @@
 import { all, allFor, db, Fail, must } from './core.ts';
 import { baselineProgress } from './admin.ts';
 import { onboardingOf } from './onboarding.js';
-import { journeyApproved, pickCohort, tallyOnce } from './logic.js';
+import { journeyApproved, pickCohort, programState, tallyOnce } from './logic.js';
 import { groupCols } from './coaching-groups.ts';
 import { areaPrefixes, changeRow, expertLoad, pipelineBy } from './insight.js';
 import { listed } from './counting.ts';
@@ -42,14 +42,20 @@ export async function adminInsight() {
   const people = await all((f, t) => listed(db.from('participants')
     .select('id, full_name, phone, job_title, organization_id, organization_name, years_experience, status, last_login_at')).order('id').range(f, t)) as any[];
   const ids = people.map((p) => p.id);
-  const [progress, orgs, cohorts, enr, experts] = await Promise.all([
+  const [progress, orgs, cohorts, enr, experts, finals] = await Promise.all([
     baselineProgress(ids),
     db.from('organizations').select('id, name').then((r) => (must(r) ?? []) as any[]),
     db.from('cohorts').select('id, name, status, is_default, organization_id, starts_on, ends_on, created_at').then((r) => (must(r) ?? []) as any[]),
     all((f, t) => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id').order('cohort_id').range(f, t)) as Promise<any[]>,
     expertLoadNow(),
+    all((f, t) => db.from('final_evaluations').select('participant_id, status, decision').eq('status', 'approved').order('participant_id').range(f, t)) as Promise<any[]>,
   ]);
-  const rows = people.map((p) => ({ ...p, onboarding: onboardingOf(p, progress[p.id]?.id ? progress[p.id] : null) }));
+  const finalBy = new Map<string, any>();
+  for (const f of finals) finalBy.set(f.participant_id, f);
+  const enrOf = new Map<string, any[]>();
+  for (const e of enr) { if (!enrOf.has(e.participant_id)) enrOf.set(e.participant_id, []); enrOf.get(e.participant_id)!.push(e); }
+  // الحالة المحسوبة لكل مشارك (programState): المرحلة في الخط من الوقائع لا من الحالة المخزنة وحدها
+  const rows = people.map((p) => ({ ...p, program_state: programState(p, enrOf.get(p.id) || [], cohorts, finalBy.get(p.id) || null), onboarding: onboardingOf(p, progress[p.id]?.id ? progress[p.id] : null) }));
   const orgName = Object.fromEntries(orgs.map((o) => [o.id, o.name]));
   const byP = new Map<string, any[]>();
   for (const e of enr) { if (!byP.has(e.participant_id)) byP.set(e.participant_id, []); byP.get(e.participant_id)!.push(e); }

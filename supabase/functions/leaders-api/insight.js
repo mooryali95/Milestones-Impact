@@ -11,17 +11,20 @@ import { PARTICIPANT_STATUS } from './labels.js';
 export const PIPELINE = ['profile', 'assessment_todo', 'assessment_doing', 'approval', 'placed', 'enrolled', 'completed', 'out'];
 export const PIPELINE_AR = {
   profile: ONBOARDING_AR.profile, assessment_todo: ONBOARDING_AR.assessment_todo, assessment_doing: ONBOARDING_AR.assessment_doing, approval: ONBOARDING_AR.approval,
-  placed: 'اعتُمد ولم يبدأ', enrolled: 'في البرنامج', completed: 'أتمّ البرنامج', out: 'موقوف أو منسحب',
+  placed: 'اعتُمد ولم تبدأ دفعته', enrolled: 'في البرنامج', completed: 'أتمّ البرنامج', out: 'موقوف أو منسحب',
 };
 /** المتعثر: من لم يبلغ الاعتماد بعد، وهو ما يذكّره admin.remind-stuck */
 export const STUCK_STAGES = ['profile', 'assessment_todo', 'assessment_doing'];
 /** ما ينتظر الإدارة لا المشارك */
 export const WAITING_STAGES = ['approval', 'placed'];
 
-/** @param {{ status?: string, onboarding?: { step?: string } }} p صف المشارك وعليه onboarding من onboardingOf */
+/** @param {{ status?: string, program_state?: string, onboarding?: { step?: string } }} p صف المشارك وعليه onboarding من onboardingOf */
 export function pipelineStage(p) {
   const s = p?.status;
   if (s === 'withdrawn' || s === 'suspended') return 'out';
+  // الحالة المحسوبة (programState في logic.js) إن حُسبت: «في البرنامج» بإلحاق في دفعة بدأت لا بالحالة المخزنة وحدها
+  const d = p?.program_state;
+  if (d === 'completed' || d === 'in_program' || d === 'approved') return d === 'in_program' ? 'enrolled' : d === 'approved' ? 'placed' : 'completed';
   if (s === 'completed' || s === 'enrolled' || s === 'placed') return s;
   const step = p?.onboarding?.step;
   return step && step !== 'done' && PIPELINE.includes(step) ? step : 'placed';

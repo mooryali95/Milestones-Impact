@@ -1107,6 +1107,44 @@ export const inProgram = (status) => !OUT_OF_PROGRAM.includes(status);
 export const BEFORE_PLACEMENT = ['registered', 'profiled', 'assessing', 'pending_approval'];
 export const statusAfterApprove = (current) => (!current || BEFORE_PLACEMENT.includes(current) ? 'placed' : null);
 
+// ── حالة البرنامج المحسوبة (فجوة الحالة 2026-12-01، المرحلتان 2 و3): تُشتق من الوقائع ولا تُخزَّن ──
+// الحالة المخزنة لا تتجاوز «معتمد المستوى» إلا بقرار يدوي أو اعتماد ختامي، فلا تُقرأ وحدها لسؤال «من في البرنامج».
+// المصدر الواحد: الإلحاق والدفعة وتاريخ بدئها والتقييم الختامي المعتمد. لا تكتب شيئًا ولا تغيّر الحالة المخزنة.
+export const APPROVED_STATUSES = ['placed', 'enrolled', 'completed'];
+const PASSING_FINAL = ['pass', 'pass_notes'];   // PASSING في final.js نفسها (اختبار التطابق في program-state.test.js)
+/** تقييم ختامي ناجح معتمد: { status: 'approved', decision } أو { passed: true } */
+export const finalPassed = (f) => !!f && (f.passed === true || (f.status === 'approved' && PASSING_FINAL.includes(f.decision)));
+const dayOf = (d) => String(d || '').slice(0, 10);
+/** دفعة بدأت: الافتراضية، أو بلا تاريخ بدء، أو حلّ تاريخ بدئها */
+export const cohortStarted = (c, today) => !!c && (!!c.is_default || !c.starts_on || dayOf(c.starts_on) <= dayOf(today));
+/** إلحاق نشط (غير منسحب) في دفعة بدأت */
+export function startedEnrollment(enrollments = [], cohorts = [], today = new Date().toISOString()) {
+  const byId = new Map((cohorts || []).map((c) => [c.id, c]));
+  return (enrollments || []).some((e) => e && e.status !== 'withdrawn' && cohortStarted(byId.get(e.cohort_id), today));
+}
+/**
+ * حالة البرنامج المحسوبة: out (موقوف أو منسحب) | before (قبل اعتماد المستوى) | completed (أنهى البرنامج)
+ * | in_program (معتمد فأعلى وله إلحاق نشط في دفعة بدأت) | approved (اعتُمد ولم تبدأ دفعته)
+ * @param {{ status?: string }} p @param {any[]} enrollments @param {any[]} cohorts @param {any} finalResult @param {string} [today]
+ */
+export function programState(p, enrollments = [], cohorts = [], finalResult = null, today = new Date().toISOString()) {
+  const s = p?.status;
+  if (OUT_OF_PROGRAM.includes(s)) return 'out';
+  if (!APPROVED_STATUSES.includes(s)) return 'before';
+  if (s === 'completed' || finalPassed(finalResult)) return 'completed';
+  return startedEnrollment(enrollments, cohorts, today) ? 'in_program' : 'approved';
+}
+/** استحقاق الأدوات: معتمد المستوى فأعلى، وله إلحاق نشط في دفعة بدأت. الموقوف والمنسحب خارجها */
+export function toolsEligible(p, enrollments = [], cohorts = [], today = new Date().toISOString()) {
+  return APPROVED_STATUSES.includes(p?.status) && startedEnrollment(enrollments, cohorts, today);
+}
+/** عدّ الحالات المحسوبة لمجموعة مشاركين. enrBy: Map معرّف المشارك ← إلحاقاته، finalBy: Map ← تقييمه الختامي */
+export function programStateCounts(rows = [], enrBy = new Map(), cohorts = [], finalBy = new Map(), today = new Date().toISOString()) {
+  const out = { before: 0, approved: 0, in_program: 0, completed: 0, out: 0 };
+  for (const p of rows || []) out[programState(p, enrBy.get(p.id) || [], cohorts, finalBy.get(p.id) || null, today)]++;
+  return out;
+}
+
 // ما يراه المنسق من المشارك: الاسم والمسمى والمرحلة ونسبة الإنجاز دائمًا،
 // والنشاط (آخر دخول) والتواصل والدرجات فقط إن سمح المدير. لا شيء غيرها يخرج من الخادم.
 export function coordParticipant(p, perms) {

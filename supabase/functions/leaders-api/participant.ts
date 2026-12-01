@@ -22,7 +22,7 @@ import {
   AUTO_CHECKS, cleanSurvey, SCOPES, buildJourney, contentLevels, continuousAssessment, FINAL_DECISION_AR, milestoneStatuses, milestoneSummary, googleIdentity, chapterPoints, cleanAnswers, filterHandbookMd, firstSharedModule, commonHandbookMd, gradeQuiz, handbookModulesFor, missingFields, modelsFor, quizFor, rankFor, shuffleQuiz, isEmail, trackKey, journeyProgress, normalizeEmail, strengthsLine, latinDigits, normalizePhone, placementFromAnswers, priorityFor, reasonWithFlags, behaviorNaExcess, BEHAVIOR_NA_MESSAGE, scoreFor,
   seededShuffle, beforePercents, DEFAULT_MODEL, formFor, forForm, usesForms, skillSplit, commonBehavior,
   servedPost, anchorRepeat, levelGains, levelGated, postShortOn,
-  VERIFIED_KINDS, workModeOf, readingVerdict, chapterCompletion, certNameOk, certNameEnOk, JOB_TITLE_MIN, fieldsFor, answeredModels, keptModel, orgVisibility, finalConfig, approvalOf, inProgram, postRatedState, cardGateOf, cardWaitStages, cardReviewGrace } from './logic.js';
+  VERIFIED_KINDS, workModeOf, readingVerdict, chapterCompletion, certNameOk, certNameEnOk, JOB_TITLE_MIN, fieldsFor, answeredModels, keptModel, orgVisibility, finalConfig, approvalOf, inProgram, postRatedState, cardGateOf, cardWaitStages, cardReviewGrace, toolsEligible } from './logic.js';
 import { guidanceAi, guidanceFor } from './guidance.ts';
 import { coreEditable, pendingOf } from './capstone-core-update.js';
 import { beginnerTitle, bindAnswers, cardGate, charterBinds, CHARTER_KEY, CLOSING_AFTER, CLOSING_CHAPTERS, closingEditable, closingLock, docMinutes, importRows, trackProject } from './capstone.js';
@@ -732,6 +732,9 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
   return {
     // ما يحق للمشارك (الدفع أو الرعاية أو الإعفاء): مصدره payments.access وحده
     access: payAccess,
+    // استحقاق الأدوات (toolsEligible في logic.js، مصدر واحد مع الإدارة): معتمد المستوى فأعلى وإلحاق نشط في دفعة بدأت.
+    // دفعة الاحتياط العامة بلا إلحاق لا تُعدّ إلحاقًا
+    tools_eligible: toolsEligible(p, def.via === 'enrollment' && def.cohort?.id ? [{ cohort_id: def.cohort.id, status: 'active' }] : [], def.cohort ? [def.cohort] : []),
     // حسابات البريد الأخرى (خبير، منسق جهة) لزر التبديل
     switch_to: audience === 'participant' && !p.is_demo ? (await rolesOf(p.email)).filter((d) => d !== 'participant') : [],
     participant: {
