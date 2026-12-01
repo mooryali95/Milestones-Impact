@@ -41,7 +41,7 @@ describe('الكتاب الأم في اللوحة', () => {
     expect(host.querySelector('.mb-status').textContent).toContain('تقرأ بصفتك: سارة (مدير)');
     expect(host.textContent).not.toMatch(/الإصدار\s*·/);
     await act(async () => { menu.click(); });
-    const items = [...host.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
+    const items = [...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
     expect(items).toContain('نسخة PDF');
     // الإصدار بالصلاحية: لا يُبنى لغير من يحسم
     expect(items.some((t) => t.startsWith('أصدر الكتاب'))).toBe(false);
@@ -51,7 +51,7 @@ describe('الكتاب الأم في اللوحة', () => {
     await mount(<MasterBook api={api(book({ decide: true }, { proposals: [{ id: 'p' }], proposal_counts: { review: 3, approved: 2 } }))} place="admin" ui={UI} />);
     expect(host.querySelector('.screen-head-acts .mb-btn').textContent).toBe('المقترحات (3)');
     await act(async () => { host.querySelector('[aria-haspopup="menu"]').click(); });
-    const items = [...host.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
+    const items = [...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent);
     expect(items).toContain('أصدر الكتاب (2 معتمد)');
     expect(items).toContain('افتح الكتاب');
   });
