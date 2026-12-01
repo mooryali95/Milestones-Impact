@@ -14,9 +14,18 @@ const STATE = {
   suspended: 'شهادة معلّقة حتى يُستكمل اعتماد التقييم الختامي',
   revoked: 'شهادة ملغاة',
   replaced: 'استُبدلت بإصدار أحدث',
-  invalid: `بيانات الشهادة لا تطابق توقيعها. لا تعتمد عليها، وراسل ${CONTACT_EMAIL} للتأكد.`,
-  missing: 'لا توجد شهادة بهذا الرقم. تأكد من الرقم كما هو مطبوع على الشهادة (مثل MI-LDR-2026-XXXXXX).',
+  invalid: 'بيانات الشهادة لا تطابق توقيعها',
+  missing: 'لا توجد شهادة بهذا الرقم',
 };
+// جولة الجوال: العنوان قصير، والتفصيل سطر صغير تحته
+const NOTE = {
+  invalid: <>لا تعتمد عليها، وراسل <bdi className="ltr">{CONTACT_EMAIL}</bdi> للتأكد.</>,
+  missing: <>تأكد من الرقم كما هو مطبوع على الشهادة، مثل <bdi className="ltr">MI-LDR-2026-XXXXXX</bdi>.</>,
+};
+// خطأ الشبكة: الرسالة وزر يعيد الطلب نفسه
+function Retry({ message, onRetry }) {
+  return <div className="vf-retry stack" role="alert"><p className="muted">{message}</p><button type="button" className="btn sm" onClick={onRetry}>أعد المحاولة</button></div>;
+}
 const fmt = (d) => (d ? new Date(d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' }) : '');
 
 export const serialFromPath = () => decodeURIComponent(location.pathname.replace(/^\/v\/?/, '')).trim().toUpperCase();
@@ -25,12 +34,13 @@ function CertificateVerify() {
   const [serial, setSerial] = useState(serialFromPath);
   const [q, setQ] = useState(serial);
   const [r, setR] = useState(null);
+  const [tries, setTries] = useState(0);
 
   useEffect(() => {
     if (!serial) return;
     setR(null);
     call('cert.verify', { serial }).then(setR);
-  }, [serial]);
+  }, [serial, tries]);
 
   const search = (e) => {
     e.preventDefault();
@@ -46,9 +56,10 @@ function CertificateVerify() {
       <h1 className="eyebrow" style={{ textAlign: 'center' }}>التحقق من الشهادات · Certificate verification</h1>
       <div className="vf-card" aria-live="polite" data-tour="verify">
         {serial && !r && <div className="spinner" aria-label="جارٍ التحقق" style={{ margin: '20px auto' }} />}
-        {r && !r.success && <p className="muted">{r.message}</p>}
+        {r && !r.success && <Retry message={r.message} onRetry={() => setTries((n) => n + 1)} />}
         {state && <>
           <p className={`vf-state ${state}`}><i aria-hidden="true" />{STATE[state]}</p>
+          {NOTE[state] && <p className="small muted vf-note">{NOTE[state]}</p>}
           {state === 'replaced' && r.replacement && <p className="small"><a href={`/v/${r.replacement}`}>اعرض الإصدار الأحدث</a></p>}
           {c && <>
             <p className="vf-name">{c.name_ar}</p>
@@ -79,17 +90,30 @@ function CertificateVerify() {
 export const fingerprintFromPath = () => decodeURIComponent(location.pathname.replace(/^\/v\/doc\/?/, '')).trim().toUpperCase();
 
 export function DocumentVerify() {
-  const [fp] = useState(fingerprintFromPath);
+  const [fp, setFp] = useState(fingerprintFromPath);
+  const [q, setQ] = useState(fp);
   const [r, setR] = useState(null);
-  useEffect(() => { if (fp) call('doc.verify', { fingerprint: fp }).then(setR); }, [fp]);
+  const [tries, setTries] = useState(0);
+  useEffect(() => { if (!fp) return; setR(null); call('doc.verify', { fingerprint: fp }).then(setR); }, [fp, tries]);
+  const search = (e) => {
+    e.preventDefault();
+    const s = q.trim().toUpperCase();
+    if (!s) return;
+    history.replaceState(null, '', `/v/doc/${encodeURIComponent(s)}`);
+    setFp(s);
+  };
   const d = r?.document;
   return (
     <div className="vf">
       <h1 className="eyebrow" style={{ textAlign: 'center' }}>التحقق من وثائق المبادرات · Document verification</h1>
       <div className="vf-card" aria-live="polite">
+        {!fp && <p className="vf-empty muted">اكتب البصمة المطبوعة في صفحة اعتماد الوثيقة، مثل <bdi className="ltr">1A2B-3C4D-5E6F-7A8B</bdi>.</p>}
         {fp && !r && <div className="spinner" aria-label="جارٍ التحقق" style={{ margin: '20px auto' }} />}
-        {r && !r.success && <p className="muted">{r.message}</p>}
-        {r?.success && !r.found && <p className="vf-state missing"><i aria-hidden="true" />لا وثيقة معتمدة بهذه البصمة. تأكد منها كما هي مطبوعة في صفحة الاعتماد (مثل 1A2B-3C4D-5E6F-7A8B). النسخة الحية غير المعتمدة لا تُتحقق.</p>}
+        {r && !r.success && <Retry message={r.message} onRetry={() => setTries((n) => n + 1)} />}
+        {r?.success && !r.found && <>
+          <p className="vf-state missing"><i aria-hidden="true" />لا وثيقة معتمدة بهذه البصمة</p>
+          <p className="small muted vf-note">تأكد منها كما هي مطبوعة في صفحة الاعتماد، مثل <bdi className="ltr">1A2B-3C4D-5E6F-7A8B</bdi>. النسخة الحية غير المعتمدة لا تُتحقق.</p>
+        </>}
         {d && r.withheld && <>
           <p className="vf-state registered" data-verify="withheld"><i aria-hidden="true" />{DOC_VERIFY_AR.withheld}</p>
           <dl>
@@ -111,6 +135,11 @@ export function DocumentVerify() {
           </dl>
           <p className="small muted">إن اختلفت البصمة المطبوعة عن هذه، فالنسخة التي بين يديك ليست المعتمدة.</p>
         </>}
+        <form className="vf-search" onSubmit={search}>
+          <label className="sr-only" htmlFor="vf-fp">البصمة</label>
+          <input id="vf-fp" className="input ltr" value={q} onChange={(e) => setQ(e.target.value)} placeholder="1A2B-3C4D-5E6F-7A8B" />
+          <button className="btn sm ghost">تحقّق</button>
+        </form>
       </div>
     </div>
   );

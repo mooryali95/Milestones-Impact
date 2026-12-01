@@ -20,7 +20,7 @@
   display: block;
   height: 30px;
   width: auto;
-  transition: opacity 0.3s var(--ease);
+  transition: opacity var(--dur-base) var(--ease);
 }
 @media (min-width: 640px)  { .logo__img { height: 36px; } }
 @media (min-width: 1024px) { .logo__img { height: 46px; } }
@@ -71,7 +71,7 @@
   font-weight: 600;
   letter-spacing: 0.01em;
   border-radius: 2px;
-  transition: all 0.4s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
   position: relative;
   overflow: hidden;
   width: 100%;
@@ -92,7 +92,7 @@
   inset: 0;
   background: linear-gradient(90deg, var(--gold-deep), var(--gold));
   transform: translateX(100%);
-  transition: transform 0.5s var(--ease);
+  transition: transform var(--dur-slow) var(--ease);
   z-index: 0;
 }
 .btn-primary > * { position: relative; z-index: 1; }
@@ -105,7 +105,7 @@
 .btn-primary__arrow {
   width: 16px;
   height: 16px;
-  transition: transform 0.3s var(--ease);
+  transition: transform var(--dur-base) var(--ease);
 }
 .btn-primary:hover .btn-primary__arrow {
   transform: translateX(-4px);
@@ -123,7 +123,7 @@
   color: var(--petrol-mid);
   padding: 6px 0;
   border-bottom: 1px solid transparent;
-  transition: all 0.3s var(--ease);
+  transition: all var(--dur-base) var(--ease);
 }
 @media (min-width: 640px) {
   .btn-text { font-size: 15px; gap: 10px; }
@@ -242,7 +242,7 @@
   cursor: pointer;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  transition: all 0.3s var(--ease);
+  transition: all var(--dur-base) var(--ease);
   opacity: 0;
   animation: introSkipIn 0.6s var(--ease) 1.2s forwards;
 }

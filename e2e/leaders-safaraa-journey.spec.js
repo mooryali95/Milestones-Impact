@@ -138,9 +138,9 @@ test('سفراء: مشارك تأسيسي من التسكين إلى الشها�
   await p.goto(APP);
   await p.getByRole('button', { name: 'مبادرتي' }).first().click();
   await expect(p.locator('.cp-meter b')).toHaveText('100%');
-  p.once('dialog', (d) => d.accept());
   await p.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' }).click();
-  await expect(p.getByText('قُدّمت الوثيقة للمراجعة')).toBeVisible();
+  await p.getByTestId('submit-ask').getByRole('button', { name: 'قدّم الوثيقة' }).click();
+  await expect(p.getByTestId('submit-ok-top')).toContainText('قُدّمت الوثيقة للمراجعة');
   expect(srv.s.status).toBe('submitted');
 
   // 5. قرار المراجع: المشرف العام يقبل الوثيقة بالمعيار
