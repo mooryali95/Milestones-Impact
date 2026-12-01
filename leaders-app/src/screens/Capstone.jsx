@@ -7,6 +7,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Ico from '../Ico.jsx';
 import FirstOpen from '../FirstOpen.jsx';
+import { guideNarrow, initiativeGuide } from '../initiative-guide.js';
 import { call } from '../api.js';
 import { useUnsavedGuard } from '../unsaved.js';
 import { DIMENSIONS, dimOf, levelOf } from '../labels.js';
@@ -387,7 +388,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     <TermLevels.Provider value={manifestOf(d).levels}>
     <div className="page capstone">
       {/* تتقاعد البطاقة عند أول تقديم أو جاهزية 10٪ (tipVisible). وقاعدة التحسين انتقلت إلى تأكيد التقديم بما بقي منها */}
-      <FirstOpen id="capstone" icon="compass" title="مبادرتك من واقع تعرفه" me={{ submitted: c.status !== 'draft' || !!c.submitted_at || !!c.revisions, readiness: d.readiness }} lines={[
+      {/* رابط دليل بناء الوثيقة (PDF) للتأسيسي في الأطر الثلاثة وحده، بنسخة الهاتف أو الحاسوب: القرار كله في initiative-guide.js */}
+      <FirstOpen id="capstone" icon="compass" title="مبادرتك من واقع تعرفه" me={{ submitted: c.status !== 'draft' || !!c.submitted_at || !!c.revisions, readiness: d.readiness }} guide={initiativeGuide(manifestOf(d).levels, guideNarrow())} lines={[
         'ابنِ مبادرة تقودها من واقع تعرفه: في جهة أو مجتمع أو سوق، وفصول الوثيقة تتبع نوعها (مشروع أو برنامج أو محفظة) كما حددته في ملفك.',
         'احفظ مسودتك متى شئت؛ لا يراها المستشار إلا حين تقدّمها.',
         'قدّمها حين تكتمل، ويخبرك تأكيد التقديم بما بقي لك من جولات التحسين.',
