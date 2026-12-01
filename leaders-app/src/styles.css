@@ -2307,6 +2307,11 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .as-ask.as-ask-icon { justify-content: center; font-weight: 700; }
 /* بطاقة البداية بعد تقاعدها: رابط مطوي بالمحتوى نفسه (FirstOpen) */
 .first-open-fold summary { cursor: pointer; color: var(--muted); }
+/* رابط دليل الصفحة (FirstOpen guide): بجوار سطر الطي في صف واحد يلتف على الجوال، وحين يُفتح الطي يأخذ السطر كله والرابط تحته */
+.first-open-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--nav-s2); }
+.first-open-row > .first-open-fold[open] { flex-basis: 100%; }
+.first-open-guide { gap: var(--nav-s7); }
+.first-open-guide .chip { font-size: var(--nav-s13); }
 /* اللوحة المرئية: معلومة لا تنبيه حين تكون الوثيقة عند المستشار، وجانت الشاشة الضيقة بعمود أسماء ثابت */
 .viz-missing.info { border-style: solid; border-color: var(--line); background: transparent; }
 .viz-narrow { display: flex; align-items: flex-start; }
