@@ -63,3 +63,8 @@ export function filterPeople(people = [], { q = '', app = '', view = 'all' } = {
     return true;
   });
 }
+
+// سجل المنتجات (admin-api: eco-apps): بوابة كل منتج بلفظها، وهل يصح فصله
+export const GATE_AR = { home: 'مصدر الهوية', free: 'مجاني لكل عضو', program: 'مجاني مع البرنامج', subscription: 'باشتراك' };
+export const canDisconnect = (a) => a?.gate !== 'home';
+export const linksAr = (n) => (Number(n) === 0 ? 'لا أعضاء مربوطون' : Number(n) === 1 ? 'عضو واحد مربوط' : Number(n) === 2 ? 'عضوان مربوطان' : `${n} أعضاء مربوطون`);

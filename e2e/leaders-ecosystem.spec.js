@@ -111,3 +111,25 @@ test('قبل ترحيل المنظومة لا يظهر المعيّن، والش
   await expect(door(page)).toHaveCount(0);
   await expect(page.locator('.topbar-logo')).toBeVisible();
 });
+
+test('العبور: الأداة التي تستقبل التذكرة تُفتح بها في جزء الرابط بعد #، والأدوات من سجل الخادم', async ({ page, context }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const apps = [{ key: 'leaders', name: 'القادة', about: '', url: 'https://leaders.sunkvalue.com', gate: 'home', sso: false },
+    { key: 'planner', name: 'المخطِّط', about: '', url: 'http://localhost:4304/legal/terms', gate: 'program', sso: true },
+    { key: 'notes', name: 'المذكرات', about: '', url: 'http://localhost:4304/legal/privacy', gate: 'free', sso: false }];
+  await open(page, { ...MEMBER, apps });
+  const asked = [];
+  await page.route(/functions\/v1\/leaders-api/, (route) => {
+    const q = JSON.parse(route.request().postData() || '{}');
+    if (q.action === 'eco.ticket') { asked.push(q.app); return route.fulfill({ json: { success: true, ticket: 'T'.repeat(43), url: 'http://localhost:4304/legal/terms' } }); }
+    return route.fallback();
+  });
+  await door(page).click();
+  const tools = hub(page).locator('.eco-tool');
+  await expect(tools).toHaveCount(3);
+  await expect(tools.nth(2)).toContainText('مفتوح لكل عضو');
+  const [tab] = await Promise.all([context.waitForEvent('page'), tools.nth(1).click()]);
+  await tab.waitForURL(/legal\/terms/);
+  expect(new URL(tab.url()).hash).toBe(`#eco=${'T'.repeat(43)}`);
+  expect(asked).toEqual(['planner']);
+});

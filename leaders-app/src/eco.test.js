@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ECO_TOOLS, diamond, foundApps, ledger, toolState } from './eco.js';
-import { ecoEligible, ecoLinks, ECO_LINKABLE } from '../../supabase/functions/leaders-api/eco.js';
+import { ECO_TOOLS, diamond, foundApps, ledger, toolName, toolState, toolsOf } from './eco.js';
+import { ecoEligible, ecoEntitled, ecoLinks, ECO_LINKABLE, ECO_TICKET_RE } from '../../supabase/functions/leaders-api/eco.js';
 
 const src = (f) => readFileSync(join(process.cwd(), f), 'utf8');
 const tool = (k) => ECO_TOOLS.find((t) => t.key === k);
@@ -31,6 +31,22 @@ describe('المنظومة في القادة: المنطق', () => {
     expect(ledger({ eligible: true, links: ['leaders', 'matrix'] })).toEqual({ linked: 2, open: 4, total: 4 });
     expect(ledger(none)).toEqual({ linked: 1, open: 1, total: 4 });
   });
+  it('الأدوات من سجل الخادم متى أتى: منتج جديد أو مفصول يظهر أو يختفي بلا تحديث للتطبيق', () => {
+    expect(toolsOf({})).toBe(ECO_TOOLS);
+    const s = { eligible: false, links: ['leaders', 'matrix'], found: { notes: true }, apps: [{ key: 'leaders', name: 'القادة', gate: 'home' }, { key: 'notes', name: 'المذكرات', gate: 'free', url: 'https://n' }] };
+    expect(toolsOf(s).map((t) => t.key)).toEqual(['leaders', 'notes']);
+    expect(toolName('notes', s)).toBe('المذكرات');
+    expect(foundApps(s)).toEqual(['notes']);
+    expect(toolState(s.apps[1], s)).toEqual({ open: true, note: 'مفتوح لكل عضو' });
+    expect(ledger(s)).toEqual({ linked: 1, open: 2, total: 2 });
+  });
+  it('استحقاق الأداة ببوابتها: المجاني لكل عضو، وأدوات البرنامج لمن فيه، والمدفوع لا يُمنح من هنا', () => {
+    expect(ecoEntitled('free', 'registered')).toBe(true);
+    expect([ecoEntitled('program', 'enrolled'), ecoEntitled('program', 'placed')]).toEqual([true, false]);
+    expect([ecoEntitled('subscription', 'completed'), ecoEntitled('home', 'enrolled'), ecoEntitled(undefined, 'enrolled')]).toEqual([false, false, false]);
+    expect(ECO_TICKET_RE.test('A'.repeat(43))).toBe(true);
+    expect(ECO_TICKET_RE.test('A'.repeat(42))).toBe(false);
+  });
   it('معيّن القص: أربعة رؤوس حول المركز', () => {
     expect(diamond(100, 50, 10)).toBe('polygon(100px 40px, 110px 50px, 100px 60px, 90px 50px)');
   });
@@ -44,11 +60,26 @@ describe('المنظومة في القادة: الحراسة', () => {
     expect(set('DEMO_OPEN')).toContain("'eco.state'");
     for (const a of ['eco.join', 'eco.leave']) expect(set('DEMO_BLOCKED'), a).toContain(`'${a}'`);
   });
+  it('العبور: التذكرة تصدر من جلسة العضو باستحقاق يُحسب على الخادم، والاستبدال فعل مفتوح يرد ردًّا واحدًا عند أي فشل', () => {
+    const eco = src('supabase/functions/leaders-api/eco.ts');
+    expect(eco).toContain("p_entitled: ecoEntitled(gate, p.status)");
+    expect(eco).toContain("if (!ECO_TICKET_RE.test(raw) || !ECO_REDEEM[app]) return no;");
+    expect(eco).toContain("const ECO_REDEEM: Record<string, string> = { planner: 'eco_planner_account', sspdf: 'eco_auth_account' };");
+    expect(eco).not.toMatch(/b\.entitled|b\.gate|b\.status/);
+    expect(index).toContain("'eco.redeem': (b) => ECO.redeem(b),");
+    const set = (name) => index.slice(index.indexOf(`const ${name} = new Set(`), index.indexOf(']);', index.indexOf(`const ${name} = new Set(`)));
+    expect(set('GATE_ACCOUNT')).toContain("'eco.ticket'");
+    expect(set('DEMO_BLOCKED')).toContain("'eco.ticket'");
+    // نطاقات الأدوات تُسمح للاستبدال وحده، ومفاتيح المرور تبقى على نطاقات القادة
+    const core = src('supabase/functions/leaders-api/core.ts');
+    expect(core).toContain('CONFIG.origins.concat(CONFIG.adminOrigins, CONFIG.ecoOrigins)');
+    expect(src('supabase/functions/leaders-api/passkeys.ts')).not.toContain('ecoOrigins');
+  });
   it('البريد من الجلسة لا من الطلب، والانضمام لبريد موثق وحده', () => {
     const eco = src('supabase/functions/leaders-api/eco.ts');
     expect(eco).toContain("p_email: p.email, p_app: 'leaders', p_ref: String(p.id), p_links: ecoLinks(b.links)");
     expect(eco).toContain('!p.email_verified_at');
-    expect(eco).not.toMatch(/b\.email|b\.ref|b\.app/);
+    expect(eco).not.toMatch(/b\.email|b\.ref\b|p_email: b\./);
   });
   it('الطبقة تُحمَّل عند الطلب، والتطبيق تحتها ساكن، والحركة تحترم تفضيل تقليلها', () => {
     const app = src('leaders-app/src/App.jsx');

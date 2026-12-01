@@ -101,6 +101,8 @@ export const NO_REPLAY = new Set([
   'me.switch', 'xp.switch', 'coord.switch', 'upload.url', 'pay.checkout', 'capstone.share-create', 'admin.demo-open', 'admin.mail-login-link', 'xp.workshop-qr',
   // رابط تجربة حساب العرض: إنشاؤه يرد الرابط برمزه مرة واحدة، وفتحه مفتوح بلا جلسة ويرد جلسة جديدة
   'admin.demo-link-create', 'demo.link-open',
+  // تذكرة العبور بين أدوات المنظومة: إصدارها يرد التذكرة بسرها مرة واحدة، واستبدالها مفتوح بلا جلسة ويرد دخولًا
+  'eco.ticket', 'eco.redeem',
 ]);
 // أفعال الدخول: لا يُعاد طلبها تلقائيًا، لكن تعذّر الاتصال فيها يُعرض برسالة الشبكة لا «تعذّر التأكد» (لا شيء يُتحقق منه في
 // شاشة الدخول، والرمز إن أُرسل يصل البريد). leaders-api ودخول لوحة admin-api

@@ -27,3 +27,12 @@
 .eco-ent { margin-inline-start: 6px; background: transparent; box-shadow: inset 0 0 0 1px var(--gold-deep); color: var(--gold-text); }
 .eco-table-tool { min-width: 720px; }
 .eco-h { font-size: 1rem; font-weight: 600; margin: 26px 0 10px; }
+.eco-apps { list-style: none; margin: 0 0 22px; padding: 0; background: var(--brand-white); border: 1px solid var(--line-strong); border-radius: 8px; }
+.eco-apps li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 14px; }
+.eco-apps li + li { border-top: 1px solid var(--line); }
+.eco-apps li.off .eco-app-main b { color: var(--ink-light); }
+.eco-app-main { display: grid; flex: 1 1 220px; min-width: 0; }
+.eco-app-main span { font-size: .8rem; }
+.eco-app-act { min-height: 36px; }
+.eco-app-ask { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: .86rem; padding-top: 4px; }
+.eco-app-ask span { flex: 1 1 260px; }
