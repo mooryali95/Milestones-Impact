@@ -393,7 +393,7 @@ export function historyRows(list) {
     // «اجعل نهاية الدفعة …»: النهاية المسجلة قبل وبعد
     const endsAr = Array.isArray(r.summary?.ends) && r.summary.ends[1] ? `ضُبطت نهاية الدفعة ${dateOnly(r.summary.ends[1])}` : '';
     // تواريخ تحركت ومددها كما هي (تاريخ كُتب مباشرة أو حُرر): تُقال، فلا يُظن الحفظ بلا أثر
-    const what = r.action === 'cohort.plan-undo' ? 'تراجع عن آخر حفظ' : offAr || durAr || parAr || trAr || endsAr ? [offAr, durAr, parAr, trAr, endsAr].filter(Boolean).join('، و')
+    const what = r.action === 'cohort.plan-undo' ? 'تراجع عن آخر حفظ' : r.action === 'journey.generate' ? 'بُنيت الرحلة آليًا' : offAr || durAr || parAr || trAr || endsAr ? [offAr, durAr, parAr, trAr, endsAr].filter(Boolean).join('، و')
       : r.summary?.changes?.length ? 'تغيّرت تواريخ مراحل بلا تغيير في مددها' : r.summary?.changes ? 'حفظ الخطة بلا تغيير في المدد' : 'حفظ الخطة';
     const sh = r.summary?.shift ? `، ${r.summary.shift > 0 ? 'تأخرت' : 'تقدمت'} النهاية ${daysAr(Math.abs(r.summary.shift))}` : '';
     return { id: r.id, at: r.at, by: r.actor || '', text: `${what}${sh}`, undo: r.action === 'cohort.plan-undo' };

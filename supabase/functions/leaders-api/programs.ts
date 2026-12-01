@@ -767,7 +767,7 @@ export async function cohortSave(a: Admin, b: Body) {
   let defAfter: any = null;
   const def = async () => (defAfter ||= await defOf(vidAfter, programId));
   if ('delivery' in b) {
-    try { row.delivery = cleanDelivery(b.delivery, (await def()).requirements || []); }
+    try { row.delivery = cleanDelivery(b.delivery, (await def()).requirements || [], prev?.delivery); }
     catch (err) { throw new Fail((err as Error).message); }
   }
   // خطة المراحل كاتبها الوحيد تبويب «الرحلة» (admin.cohort-plan، القرار 23): الحفظ من هنا كان يمحو ما لا يعرفه من الخطة
