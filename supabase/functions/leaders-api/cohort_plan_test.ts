@@ -546,3 +546,43 @@ Deno.test('التواريخ المباشرة (dates): معاينة بلا كتا
     assertEquals(w.tables.cohorts[0].schedule, { profile: { days: 3 }, training: { start: from, end: to } });
   } finally { w.restore(); }
 });
+
+// مولد الرحلة (op: generate): المعاينة بلا كتابة، والحفظ في أعمدة الدفعة القائمة وحدها بسطر journey.generate، والتراجع يعيدها
+Deno.test('مولد الرحلة: معاينة بلا كتابة، وحفظ في الأعمدة القائمة، وتراجع يعيدها، والحراس', async () => {
+  const future = iso(20);
+  const w = world({ status: 'open', starts_on: future, ends_on: iso(60), delivery: { 'T-ONE': { note: 'x' } }, identity: { program: 'برنامج', color: '#112233' } });
+  try {
+    const inputs = { start: future, days: 90, type: 'initiative', participants: 40 };
+    const p: any = await cohortPlanAction(viewer, { cohort_id: C1, op: 'generate', inputs });
+    assertEquals(p.preview, true);
+    assert(p.generated.summary);
+    assertEquals(w.tables.audit_log.length, 0);
+    assertEquals(w.tables.cohorts[0].ends_on, iso(60));
+    // نسخة قديمة تُرفض، ومدة فوق السنة تُرفض باقتراح التقسيم
+    assertEquals((await failOf(() => cohortPlanAction(admin, { cohort_id: C1, op: 'generate', save: true, inputs, base_updated_at: '2020-01-01T00:00:00Z' }))).code, 'stale');
+    const long = await failOf(() => cohortPlanAction(admin, { cohort_id: C1, op: 'generate', inputs: { ...inputs, days: 500 } }));
+    assertEquals(long.code, 'too_long');
+    const r: any = await cohortPlanAction(admin, { cohort_id: C1, op: 'generate', save: true, inputs, ...B(w) });
+    assertEquals(r.saved, true);
+    const c = w.tables.cohorts[0];
+    assertEquals(c.ends_on, p.generated.end);
+    assertEquals(c.schedule, p.generated.schedule);
+    assertEquals([c.focus, c.level_mode, c.content_level, c.project_mode], ['initiative', 'uniform', 'beginner', 'group']);
+    assertEquals(c.delivery['T-ONE'], { note: 'x' });
+    assertEquals(c.delivery.journey, { silence_days: 7, coaching_min: 2 });
+    assertEquals(c.identity.program, 'برنامج');
+    assertEquals(c.identity.template.name, 'journey-gen');
+    assertEquals(c.identity.template.inputs.participants, undefined);
+    const [row] = w.tables.audit_log;
+    assertEquals(row.action, 'journey.generate');
+    assertEquals(row.before.columns.focus, null);
+    // التراجع يعيد الخطة والأعمدة كما كانت
+    const u: any = await cohortPlanAction(admin, { cohort_id: C1, op: 'undo', ...B(w) });
+    assertEquals(u.saved, true);
+    assertEquals(c.schedule, {});
+    assertEquals(c.ends_on, iso(60));
+    assertEquals([c.focus, c.level_mode, c.project_mode], [null, null, null]);
+    assertEquals(c.delivery, { 'T-ONE': { note: 'x' } });
+    assertEquals(c.identity, { program: 'برنامج', color: '#112233' });
+  } finally { w.restore(); }
+});

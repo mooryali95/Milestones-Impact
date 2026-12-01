@@ -407,3 +407,18 @@ fieldset.cj-dates { margin: 0; min-inline-size: 0; }
 /* وسم الورشة في صف اليوم: الإلزامية بإطار متصل، والاختيارية منقطة باهتة (قرار المالك 2026-11-21) */
 .cj-tag.cj-counting { border-style: solid; font-weight: 600; color: var(--ink-soft); }
 .cj-tag.cj-counting.optional { border-style: dashed; font-weight: 500; color: var(--ink-mid); }
+
+/* «ابنِ الرحلة آليًا»: الأسئلة وبجانبها الخط الزمني الحي. المسافات من --radius وحده */
+.cj-gen { max-width: 980px; width: calc(100vw - 32px); max-height: calc(100vh - 48px); overflow: auto; }
+.cj-gen-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: calc(var(--radius) * 2); }
+@media (max-width: 760px) { .cj-gen-grid { grid-template-columns: 1fr; } }
+.cj-gen-q { display: flex; flex-direction: column; gap: var(--radius); }
+.cj-gen-q label, .cj-gen-adv label { display: flex; flex-direction: column; }
+.cj-gen-q label.cj-gen-chk, .cj-gen-adv label.cj-gen-chk, .cj-gen-inline { flex-direction: row; align-items: center; }
+.cj-gen-adv { display: grid; gap: var(--radius); padding: var(--radius); border: 1px dashed var(--line); border-radius: var(--radius); }
+.cj-gen-tl { list-style: none; padding: 0; display: grid; max-height: 360px; overflow: auto; }
+.cj-gen-tl li { padding-inline-start: var(--radius); border-inline-start: 3px solid var(--line); }
+.cj-gen-tl li.k-training, .cj-gen-tl li.k-workshop { border-color: var(--gold); }
+.cj-gen-tl li.k-coaching, .cj-gen-tl li.k-submit, .cj-gen-tl li.k-milestone { border-color: var(--ink-mid); }
+.cj-gen-kind { font-weight: 600; }
+.cj-gen-inline input { width: 90px; }

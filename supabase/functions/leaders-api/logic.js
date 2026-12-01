@@ -2084,10 +2084,25 @@ export function applyDelivery(req, override) {
 }
 
 // تخصيصات الدفعة كما يحفظها المشرف: مفاتيح معروفة لمتطلبات موجودة، بقيم صالحة.
+export function cleanDeliveryJourney(v) {
+  if (!v || typeof v !== 'object') return null;
+  const out = {};
+  for (const [k, lo, hi] of [['silence_days', 1, 60], ['coaching_min', 0, 24]]) {
+    const n = Number(v[k]);
+    if (Number.isInteger(n) && n >= lo && n <= hi) out[k] = n;
+  }
+  return Object.keys(out).length ? out : null;
+}
 export function cleanDelivery(delivery, requirements) {
   const out = {};
   const byCode = new Map((requirements || []).map((r) => [r.code, r]));
   for (const [code, v] of Object.entries(delivery && typeof delivery === 'object' ? delivery : {})) {
+    // قيم الرحلة من مولدها (عتبة المتابعة وحد الكوتش الأدنى): مفتاح محجوز ليس رمز بند، يبقى بقيمه الصحيحة وحدها
+    if (code === 'journey') {
+      const j = cleanDeliveryJourney(v);
+      if (j) out.journey = j;
+      continue;
+    }
     const r = byCode.get(code);
     const keys = DELIVERY_FIELDS[r?.kind];
     if (!keys || !v || typeof v !== 'object') continue;

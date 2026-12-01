@@ -739,7 +739,7 @@ export function chainEndOffer(stages, cohort) {
 }
 
 // أفعال حفظ خطة الدفعة في السجل: حارس بريد «معلم متأخر» يقرؤها (lateMilestoneNotices)
-export const PLAN_ACTIONS = Object.freeze(['cohort.plan', 'cohort.plan-undo']);
+export const PLAN_ACTIONS = Object.freeze(['cohort.plan', 'cohort.plan-undo', 'journey.generate']);
 // وما يقرؤه حارس البريد وحده: ترقية الدفعة إلى نسخة (cohort.upgrade) تحرك مواعيد المراحل كما يحركها حفظ الخطة (مسار مستمر
 // يخرج من السلسلة فيتقدم ما بعده)، وسطرها بلا moved_ids فيُعامل كأنه حرّك كل معالم الدفعة يومها. لا يدخل PLAN_ACTIONS لأن
 // تراجع الخطة يقرأ آخر سطر منها، والترقية لا يتراجع عنها التراجع
