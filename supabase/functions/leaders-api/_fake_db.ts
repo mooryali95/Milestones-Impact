@@ -134,6 +134,40 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
       writes.push({ table: 'participant_stage_overrides', kind: 'upsert', ids: [args.p_participant] });
       return { data: (args.p_writes || []).length, error: null };
     }
+    if (name === 'workshop_days_apply') {
+      // كالدالة في 20261201500000: الخطة كلها أو لا شيء (نسخة تُعاد عند أي خطأ)، والفهرس الفريد على الدفعة والنشاط والمجموعة
+      // (الفارغة معرّف صفري واحد) والمفتاح، ويوم خارج الدفعة أو النشاط أو المجموعة يرمي P0002
+      const keep = structuredClone(tables.workshop_sessions || []);
+      const rows = (tables.workshop_sessions ||= []);
+      const fail = (code: string, message: string) => { tables.workshop_sessions = keep; return { data: null, error: { code, message } }; };
+      const ukey = (r: Row) => `${r.cohort_id}|${r.requirement_id}|${r.group_id || '0'}|${r.day_key}`;
+      const ids: string[] = [];
+      let n = 0;
+      for (const o of args.p_ops || []) {
+        const d = o.day || {};
+        if (o.op === 'create') {
+          if (!args.p_requirement || !d.day_key || !o.secret) return fail('22023', 'workshop_days_apply: create needs requirement, day_key and secret');
+          const row: Row = { id: crypto.randomUUID(), requirement_id: args.p_requirement, cohort_id: args.p_cohort, group_id: args.p_group, active: true, secret: o.secret,
+            title_ar: d.title_ar ?? null, starts_at: d.starts_at ?? null, ends_at: d.ends_at ?? null, mode: d.mode || 'in_person', join_url: d.join_url ?? null,
+            location_ar: d.location_ar ?? null, capacity: d.capacity ?? null, expert_id: d.expert_id ?? null, day_key: d.day_key, day_goal_ar: d.day_goal_ar ?? null, created_at: new Date().toISOString() };
+          if (rows.some((r) => r.day_key && ukey(r) === ukey(row))) return fail('23505', 'duplicate key value violates unique constraint "workshop_sessions_day_uidx"');
+          tables.workshop_sessions.push(row);
+          ids.push(row.id);
+        } else if (o.op === 'update' || o.op === 'cancel') {
+          const r = tables.workshop_sessions.find((x) => x.id === o.id && x.cohort_id === args.p_cohort && x.day_key
+            && (!args.p_requirement || x.requirement_id === args.p_requirement) && (!args.p_group || x.group_id === args.p_group));
+          if (!r) return fail('P0002', `workshop_days_apply: day ${o.id} outside cohort`);
+          const fields = ['title_ar', 'starts_at', 'ends_at', 'mode', 'join_url', 'location_ar', 'capacity', 'expert_id', 'day_goal_ar', 'active'];
+          for (const k of fields) if (k in d) r[k] = d[k];
+          if (o.op === 'cancel') r.active = false;
+          ids.push(r.id);
+        } else if (o.op !== 'keep') return fail('22023', `workshop_days_apply: bad op ${o.op}`);
+        else continue;
+        n++;
+      }
+      writes.push({ table: 'workshop_sessions', kind: 'upsert', ids });
+      return { data: n, error: null };
+    }
     if (name === 'redeem_and_link_sponsor_code') {
       // كالدالة في 20261128100000: الاستهلاك (محاكاة الاختبار لـredeem_sponsor_code) ثم الربط، وتعذّر الربط يلغي الاستهلاك
       const keep = { codes: structuredClone(tables.sponsor_codes || []), uses: structuredClone(tables.sponsor_code_uses || []) };

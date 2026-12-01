@@ -13,6 +13,7 @@ import { cleanScheduleReport } from './milestones.js';
 import { planOffKeys, planRules, planSchedule, planStages, planWithRules } from './stage-windows.js';
 import { cleanStageModes } from './groups.js';
 import { uploadedFile } from './upload-file.js';
+import { dayCount, trainingDays } from './nadwa-days.js';
 import { countsItem, countedDef, countedProgress, countedSessions, eachWorkshop, itemOptional, optionalSession } from './optional.js';
 import { cleanExamplesByType } from './initiative-type.js';
 
@@ -1393,7 +1394,9 @@ export function workshopSchedule(row = {}) {
   return { starts_at: new Date(ts).toISOString(), ends_at: new Date(te).toISOString(), join_url };
 }
 
-export function workshopStatus(config, sessions, attended, now = Date.now()) {
+/** @param {any} [days] */
+// days: { group } لمشارك في مجموعة بدفعة فعّل مولّدها العد بالأيام (nadwa-days.js). غيابه = السلوك القديم حرفيًا
+export function workshopStatus(config, sessions, attended, now = Date.now(), days = /** @type {any} */ (null)) {
   const verify = VERIFY_METHODS.includes(config?.verify) ? config.verify : 'qr';
   const list = (sessions || []).filter((s) => s.active !== false)
     .sort(bySessionTime)
@@ -1410,8 +1413,22 @@ export function workshopStatus(config, sessions, attended, now = Date.now()) {
         ...(s.trainer ? { trainer: String(s.trainer) } : {}),
         // الورشة الاختيارية تُعرض بوسمها ويُسجَّل حضورها، ولا تُعد (optional.js)
         ...(optionalSession(s) ? { optional: true } : {}),
+        // يوم التدريب (المرحلة 1 «الندوة»): مفتاحه ومجموعته وهدفه حين تحملها الجلسة
+        ...(s.day_key ? { day_key: String(s.day_key) } : {}),
+        ...(s.group_id ? { group_id: String(s.group_id) } : {}),
+        ...(s.day_goal_ar ? { goal: String(s.day_goal_ar) } : {}),
       };
     });
+  // بلا مجموعة في دفعة أيامها بمجموعات: العد بالمفاتيح المختلفة عبر المجموعات (يوم أي مجموعة يُحتسب مرة)، لا بمجموع جلساتها
+  const group = days?.group || null;
+  if (list.some((s) => s.day_key) && (group || list.some((s) => s.day_key && s.group_id))) {
+    const live = countedSessions(list);
+    const c = dayCount(live, group);
+    // يرى المشارك أيام مجموعته، وما حضره مع غيرها
+    const shown = group ? list.filter((s) => !s.group_id || s.group_id === group || s.attended) : list;
+    return { type: 'workshop', done: c.total > 0 && c.count >= c.total, count: c.count, total: c.total, verify, sessions: shown, by_day: true,
+      days: trainingDays(sessions || [], list, group, now) };
+  }
   // العد على الجلسات الإلزامية وحدها. نشاط «ورش إضافية» (each): المطلوب كل ورشة إلزامية بعينها، وبلا واحدة يخمد (total 0)
   const live = countedSessions(list);
   const each = config?.each === true;
@@ -1615,7 +1632,7 @@ export function activityFor(req, ev, now = Date.now()) {
   const c = req.config || {};
   if (req.kind === 'reading') return readingStatus(c, ev.chapters || [], ev.reading || {}, ev.quizzes || {}, { priority: ev.priority || null });
   if (req.kind === 'video') return videoStatus(c, ev.video?.[req.id]);
-  if (req.kind === 'workshop') return workshopStatus(c, (ev.workshops || []).filter((s) => s.requirement_id === req.id), ev.attended || new Set(), now);
+  if (req.kind === 'workshop') return workshopStatus(c, (ev.workshops || []).filter((s) => s.requirement_id === req.id), ev.attended || new Set(), now, ev.dayGroup ? { group: ev.dayGroup } : null);
   if (req.kind === 'coaching') return coachingStatus(c, (ev.coaching || []).filter((s) => s.requirement_id === req.id), now);
   if (req.kind === 'curriculum') {
     // يُفتح المنهج مع الكتاب بعد اعتماد المستويات
