@@ -14,6 +14,7 @@ import { Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { saveCohort } from '../cohort-guard.js';
 import { KIND_AR, cohortKind } from '../cohort-hub.js';
 import '../cohort-editor.css';
+import CohortPass from './CohortPass.jsx';
 
 // حقل واحد بنوعه، كما يعرضه Form.jsx: العنوان ثم الإرشاد ثم المدخل. يستعمله المحرر والمعالج فلا يختلف حقل بينهما.
 // short: ما يظهر من العنوان حين يكرر رأسُ المجموعة أوله (حقول التنفيذ)، ويبقى العنوان كاملًا لقارئ الشاشة
@@ -298,6 +299,8 @@ export default function CohortEditor({ cohort = {}, data, canWrite = true, onClo
             </div>
           </Section>
         </div>
+
+        {!isNew && <CohortPass cohortId={cohort.id} canWrite={canWrite} />}
 
         {!isNew && onOpen && (
           <nav className="ce-links" aria-label="يُضبط في نوافذه">

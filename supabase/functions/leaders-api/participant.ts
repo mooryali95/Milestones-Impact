@@ -53,6 +53,7 @@ import { examplesView, resolveVisibility } from './visibility.js';
 import { features } from './features.ts';
 import { stageWindows, personalCohort, trackWindows } from './stage-windows.js';
 import { finalBreakdown } from './final.js';
+import { configForFormula, passFormulaOf } from './pass.js';
 import { canReplaceFile, fileAnswers, REPLACE_REFUSED_AR } from './upload-file.js';
 import { privateFile } from './guards.js';
 import { stampSubmitted } from './cohort-times.ts';
@@ -794,7 +795,7 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
     ...(audience === 'admin' ? { program: { id: def.program_id, cohort: def.cohort, via: def.via, version: def.version } } : {}),
     baseline_submitted_at: baselineAt,
     // مفتاح الرؤية par_final_policy: محجوب عن المشارك يعيد null، والإدارة تراه دائمًا
-    final_policy: audience !== 'admin' && !vis.par_final_policy ? null : { weights: fc.weights, thresholds: fc.thresholds, measure: { mode: fc.measure.mode, mastery_cut: fc.measure.mastery_cut }, version: fc.version, provisional: true },
+    final_policy: audience !== 'admin' && !vis.par_final_policy ? null : { weights: configForFormula(fc, passFormulaOf(def.cohort)).weights, thresholds: fc.thresholds, measure: { mode: fc.measure.mode, mastery_cut: fc.measure.mastery_cut }, version: fc.version, provisional: true },
     // تنبيهات وملاحظات مرئية لم يطّلع عليها بعد (participant_observations): بطاقة في رحلته حتى يضغط «اطّلعت»
     notices: audience === 'participant' ? await noticesFor(p.id) : [],
     // لافتة التذكير الموحد (nudge-banner.ts): آخر تذكير لم يره، بنص بريده ومرسله

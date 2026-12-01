@@ -1489,10 +1489,15 @@ export async function coachingMark(a: any, b: Body) {
   // صف جلسة جماعية يُؤكَّد من ورقتها وحدها (coaching-groups.ts)، فلا تنفصل حالة مدعو عن جلسته بنقرة هنا
   const cur = (await db.from('coaching_sessions').select('*').eq('id', String(b.id || '')).maybeSingle()).data as any;
   if (cur?.group_id) throw new Fail('هذه من جلسة جماعية. سجّل حضورها من ورقة حضور الجلسة', 409, 'group_session');
-  must(await db.from('coaching_sessions').update({
+  const row: Record<string, unknown> = {
     status, note: b.note ? String(b.note).slice(0, 2000) : null, updated_at: now,
     confirmed_by: status === 'booked' ? null : a.email, confirmed_at: status === 'booked' ? null : now,
-  }).eq('id', String(b.id || '')));
+  };
+  // «الهدف» و«الالتزام» (المرحلة هـ، ترحيل 20261201700000): يُكتبان حين يُرسلان وحدهما، وقبل الترحيل تُحفظ الجلسة بدونهما
+  const extra = coachingGoalFields(b);
+  let res = await db.from('coaching_sessions').update({ ...row, ...extra }).eq('id', String(b.id || ''));
+  if (res.error && Object.keys(extra).length && missingColumn(res.error)) res = await db.from('coaching_sessions').update(row).eq('id', String(b.id || ''));
+  must(res);
   await audit('admin', a.email, `coaching.${status}`, 'coaching_sessions', String(b.id));
   // الغياب يُكتب في ملف المشارك ويُبلَّغ به مرة واحدة للجلسة (notice-rules.js)
   if (status === 'no_show') {
@@ -1763,4 +1768,11 @@ export async function expertWorkshopMarkBulk(e: any, b: Body) {
   if (!input.present.length && !input.absent.length) throw new Fail('لا تغيير للحفظ', 400, 'empty');
   if (input.present.length && !input.reason) throw new Fail('اكتب سبب التسجيل اليدوي', 400, 'reason_required');
   return markReply(await markBatch({ email: e.email, expert: true }, s.id, { ...input, unmarkReason: '' }));
+}
+
+// حقلا جلسة الكوتش (المرحلة هـ): سطر قصير لكل منهما، والفارغ يمحو المكتوب. غيابهما من الطلب لا يمس المخزن
+export function coachingGoalFields(b: Record<string, any>) {
+  const out: Record<string, string | null> = {};
+  for (const k of ['goal', 'commitment']) if (k in (b || {})) out[k] = String(b[k] ?? '').replace(/\s+/g, ' ').trim().slice(0, 500) || null;
+  return out;
 }

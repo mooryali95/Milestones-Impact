@@ -8,6 +8,8 @@
 // المكوّن الغائب قبل انتهاء الدفعة لا يُحسب صفرًا: تُعاد الأوزان على الموجود وتُعلن التغطية؛
 // وبعد انتهائها يُحسب المشروع والقياس الغائبان صفرًا بإعلان (الملحق 5 §4.2).
 
+import { configForFormula, docScoreLineAr, PASS_FORMULA, passingDecision, passOutcome, PASSING } from './pass.js';
+
 export const FINAL_COMPONENT_AR = {
   continuous: 'التقييم المستمر طوال التأهيل',
   milestones: 'إنجاز المعالم في مواعيدها',
@@ -30,15 +32,17 @@ export const FINAL_MEASURE_AR = {
 };
 // القرارات التي تلزمها ملاحظات تصل المشارك
 export const NOTES_REQUIRED = ['pass_notes', 'extend', 'fail'];
-// قرارا الاجتياز: يصدران الشهادة (certificates.ts) وينقلان المشارك إلى «أنهى البرنامج». المصدر الواحد للقائمة
-export const PASSING = ['pass', 'pass_notes'];
+// قرارا الاجتياز: يصدران الشهادة (certificates.ts) وينقلان المشارك إلى «أنهى البرنامج». المصدر الواحد للقائمة وتعريف
+// الاجتياز كله في pass.js (المرحلة هـ)، ومنها يُعاد التصدير
+export { PASSING };
 // L6 (المرحلة 4): شرط التفعيل نصًا ظاهرًا تحت التقييم الختامي في ملف الخبير ولوحة الإدارة، من مصدر واحد
 export const finalFlowAr = () => `يرفعه المستشار حين تكتمل الأدلة (المكونات وتغطية الأوزان)، ويعتمده من تحددهم قواعد الاعتماد. وعند اعتماده بقرار «${PASSING.map((k) => FINAL_DECISION_AR[k]).join('» أو «')}» تُصدر الشهادة تلقائيًا، ولا تُصدر لغيرهما ولا للحساب التجريبي.`;
 
 // حالة المشارك بعد اعتماد تقييمه الختامي: الاجتياز يجعله «أنهى البرنامج»، وغيره لا يغيّرها.
 // الموقوف والمنسحب لا تُغيَّر حالتهما بقرار، فقرار إيقافه أو انسحابه يُراجَع بنفسه. null: لا تغيير
+// قرار الاجتياز من pass.js (passingDecision). في الصيغة المركّبة يُقترح القرار من passOutcome، والمعتمد يبقى صاحب القرار
 export function statusAfterFinal(current, decision) {
-  if (!PASSING.includes(decision) || ['withdrawn', 'suspended', 'completed'].includes(current)) return null;
+  if (!passingDecision(decision) || ['withdrawn', 'suspended', 'completed'].includes(current)) return null;
   return 'completed';
 }
 // إعادة فتح تقييم معتمد: من صار «أنهى البرنامج» به يعود «في البرنامج» حتى يُعتمد من جديد. null: لا تغيير
@@ -269,7 +273,9 @@ export function finalComponents(src = {}, config = null) {
 // adjust: { components: { [key]: { value, reason } }, score: { value, reason }, decision: { value, reason }, notes_to_participant }
 // ctx: { ended } هل انتهت الدفعة؟ فيُحسب الغائب من zero_after_end صفرًا بإعلان
 export function computeFinal(components, config, adjust = {}, ctx = {}) {
-  const cfg = finalConfig(config);
+  // الصيغة المركّبة (المرحلة هـ، ctx.pass): الوثيقة خارج الأوزان والإلزام، وأوزان الباقي مُعاد تطبيعها نسبيًا (pass.js)
+  const formula = ctx?.pass?.formula === PASS_FORMULA.combined ? PASS_FORMULA.combined : PASS_FORMULA.legacy;
+  const cfg = configForFormula(finalConfig(config), formula);
   const ended = ctx?.ended === true;
   const total = Object.values(cfg.weights).reduce((a, b) => a + b, 0) || 1;
   const rows = components.map((x) => {
@@ -340,6 +346,19 @@ export function computeFinal(components, config, adjust = {}, ctx = {}) {
   // قرب الدرجة من أي حد قرار: فرق أصغر من هامش الخطأ لا يحمل قرارًا آليًا وحده
   const near = score == null || !(cfg.near_cut > 0) ? null
     : Object.entries(cfg.thresholds).map(([k, t]) => ({ key: k, cut: t, gap: Math.abs(score - t) })).filter((x) => x.gap <= cfg.near_cut).sort((a, b) => a.gap - b.gap)[0] || null;
+  // الصيغة المركّبة: الاقتراح من تعريف الاجتياز الواحد (passOutcome). الأساس «الوثيقة»: إتمام التدريب ودرجة الوثيقة فوق
+  // عتبتها؛ والأساس البديل: التدريب مع قرار الدرجة نفسه. ما لم يكتمل شرطه لا يُقترح اجتيازًا بل «يُمدَّد»
+  let pass = null;
+  if (formula === PASS_FORMULA.combined) {
+    const p = ctx.pass;
+    const docOut = passOutcome({ formula, training: p.training, document: p.document, days: p.days, final: { decision: suggested } });
+    pass = { ...docOut, document_line: docScoreLineAr(docOut.document?.score ?? (p.document?.score ?? null)) };
+    if (docOut.basis === 'document') {
+      const docPending = docOut.document?.score == null && !ended;
+      if (docPending) { blockers.push('لم تُسجَّل درجة الوثيقة بعد'); suggested = null; }
+      else if (suggested !== null) suggested = docOut.passed ? (passingDecision(suggested) ? suggested : 'pass_notes') : 'extend';
+    } else if (suggested && passingDecision(suggested) && !p.training?.completed) suggested = 'extend';
+  }
   const dec = adjust?.decision?.value && Object.hasOwn(FINAL_DECISION_AR, adjust.decision.value) ? adjust.decision.value : suggested;
   const missing = rows.filter((x) => x.value == null && x.weight > 0).map((x) => x.label);
   const zeroed = rows.filter((x) => x.zeroed).map((x) => x.label);
@@ -353,6 +372,8 @@ export function computeFinal(components, config, adjust = {}, ctx = {}) {
     suggested, project_pending, fail_blocked, floor_capped, near_cut: near, decision: dec, departs, large_adjust, failed,
     notes_to_participant: adjust?.notes_to_participant || null,
     config: cfg, config_version: cfg.version,
+    // الصيغة ونتيجة الاجتياز المحسوبة وسطر درجة الوثيقة. تُجمَّد مع اللقطة فلا يُعاد حسابها
+    pass_formula: formula, pass,
   };
 }
 

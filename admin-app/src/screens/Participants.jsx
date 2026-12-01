@@ -18,7 +18,10 @@ import { participantsAr, trackName } from '../../../supabase/functions/leaders-a
 import { assignOrgGuarded, enrollCohort } from '../cohort-guard.js';
 import ExportButton from '../ExportButton.jsx';
 import ParticipantsExportButton from '../ParticipantsExport.jsx';
+<<<<<<< HEAD
 import { narrowOf } from '../exports.js';
+=======
+>>>>>>> origin/main
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, presetCounts, sortRows } from '../filters.js';
 import { phoneMatches } from '../../../supabase/functions/leaders-api/search-text.js';
@@ -326,7 +329,11 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
             all={f.view === TEST_VIEW ? everyone : all} filtered={shown} selected={everyone.filter((p) => picked.has(p.id))} noun="مشارك" isTest={(p) => p.is_test === true} withTest={f.view === TEST_VIEW}
             label="تصدير القائمة المعروضة" />
           {/* التنزيل الموحد بالمجموعات من الخادم (participants-export.ts): القياس والنتائج والنهائية مع الحجب والتدقيق. التصدير أعلاه باقٍ */}
+<<<<<<< HEAD
           <ParticipantsExportButton all={everyone} filtered={shown} selected={everyone.filter((p) => picked.has(p.id))} contact={canWrite} narrow={exportNarrow} />
+=======
+          <ParticipantsExportButton all={everyone} filtered={shown} selected={everyone.filter((p) => picked.has(p.id))} contact={canWrite} />
+>>>>>>> origin/main
           {wide && <button type="button" className="refresh-btn pt-density" aria-pressed={compact} title="كثافة الجدول على الشاشة العريضة" onClick={() => setDensity(compact ? 'comfy' : 'compact')}>{compact ? 'عرض مريح' : 'عرض مضغوط'}</button>}
           <ColumnPicker cols={cols} onChange={setCols} />
           {canWrite && <button className="refresh-btn" type="button" onClick={() => setAdding(true)}>+ مشارك</button>}

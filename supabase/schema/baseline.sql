@@ -5,7 +5,11 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
+<<<<<<< HEAD
 -- as-of migration: 20261201600000_leaders_day_move
+=======
+-- as-of migration: 20261201700000_leaders_pass_coaching_goal
+>>>>>>> origin/main
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -540,6 +544,10 @@ create table if not exists leaders.coaching_sessions (
   reminded_at timestamp with time zone,
   group_id uuid,
   off_allowance boolean,
+  goal text,
+  commitment text,
+  constraint coaching_sessions_commitment_check CHECK (((commitment IS NULL) OR (char_length(commitment) <= 500))),
+  constraint coaching_sessions_goal_check CHECK (((goal IS NULL) OR (char_length(goal) <= 500))),
   constraint coaching_sessions_group_no_external_check CHECK (((group_id IS NULL) OR (external_id IS NULL))),
   constraint coaching_sessions_kind_check CHECK ((kind = ANY (ARRAY['booked'::text, 'instant'::text, 'manual'::text]))),
   constraint coaching_sessions_note_check CHECK ((char_length(note) <= 2000)),

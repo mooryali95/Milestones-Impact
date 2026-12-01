@@ -5,7 +5,10 @@
 // للبرنامج (programs.ts snapshotVersion). المهلة بعد انتهاء الدفعة مصدرها إعداد التقييم النهائي (final_eval) وحده،
 // فتُحفظ عبر F.config بقفله نفسه أثناء الدفعة الجارية. المعاينة بالمستويات الثلاثة: الوقت المحسوب (docMinutes) والمستهدف.
 import { audit, db, Fail, must } from './core.ts';
-import { BLOCKABLE_CHECKS, CAPSTONE_DEFAULTS, capstoneConfig, capstoneSettingsDiff, DOC_TARGET_MINUTES, docMinutes, docOverTarget } from './capstone.js';
+import { BLOCKABLE_CHECKS, CAPSTONE_DEFAULTS, capstoneConfig, capstoneSettingsDiff, cleanRubricDef, DOC_TARGET_MINUTES, docMinutes, docOverTarget, RUBRIC, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX_CRITERIA, RUBRIC_MIN_CRITERIA } from './capstone.js';
+import { cleanCohortPass } from './pass-settings.js';
+import { cohortDays, passBasis, passFormulaOf, PASS_V2_FROM, SHORT_COHORT_DAYS, weightsPreview } from './pass.js';
+import { passPreview } from './final.ts';
 import { finalConfig } from './final.js';
 import { config as finalConfigSave } from './final.ts';
 import { DIMENSIONS, LEVELS } from './logic.js';
@@ -40,6 +43,11 @@ export async function get(b: Body) {
     success: true,
     settings: capstoneConfig(pr.capstone_settings), custom: capstoneSettingsDiff(pr.capstone_settings),
     defaults: CAPSTONE_DEFAULTS, blockable: BLOCKABLE_CHECKS,
+    // المعيار الأصل قالبًا للتخصيص، وحدود عدد المعايير، وأسماء المستويات الأربعة (المرحلة هـ)
+    rubric_base: RUBRIC.map((r) => ({ key: r.key, title: r.title, dimension: r.dimension, anchors: r.anchors })),
+    rubric_limits: { min: RUBRIC_MIN_CRITERIA, max: RUBRIC_MAX_CRITERIA }, rubric_levels: RUBRIC_LEVEL_NAMES_AR,
+    // معاينة فرق الأوزان حين تخرج الوثيقة منها في الصيغة المركّبة
+    weights_preview: weightsPreview(finalConfig(pr.final_eval).weights),
     grace_days: finalConfig(pr.final_eval).capstone_grace_days,
     preview: await preview(),
   };
@@ -55,6 +63,8 @@ export async function save(a: Actor, b: Body) {
     const g = Math.round(Number(b.grace_days));
     if (Number.isFinite(g) && g !== cur.capstone_grace_days) { await finalConfigSave(a, { program_id: pr.id, config: { ...cur, capstone_grace_days: g }, reason: b.reason }); graceSaved = true; }
   }
+  // المعيار المخصص يُرفض بخطئه مسمًّى، لا يسقط بصمت إلى الأصل
+  try { cleanRubricDef(b.settings?.rubric); } catch (e) { throw new Fail((e as Error).message, 400, 'rubric'); }
   const next = capstoneSettingsDiff(b.settings);
   const prev = capstoneSettingsDiff(pr.capstone_settings);
   if (JSON.stringify(next) !== JSON.stringify(prev)) {
@@ -68,4 +78,59 @@ export async function save(a: Actor, b: Body) {
     await audit('admin', a.email, 'program.capstone-settings', 'programs', pr.id, { capstone_settings: prev }, { capstone_settings: next });
   }
   return get({ program_id: pr.id });
+}
+
+// ── إعداد الاجتياز للدفعة (المرحلة هـ): cohorts.delivery.pass ──
+const PREVIEW_MAX = 300;
+async function cohortRow(id: unknown) {
+  if (!isUuid(id)) throw new Fail('اختر الدفعة');
+  const c = must(await db.from('cohorts').select('*').eq('id', String(id)).maybeSingle()) as any;
+  if (!c) throw new Fail('الدفعة غير موجودة', 404);
+  return c;
+}
+const startedOf = (c: any) => !!c.starts_on && String(c.starts_on).slice(0, 10) <= new Date().toISOString().slice(0, 10);
+
+/** الحال والمعاينة: الصيغة النافذة وأساسها، وفرق الأوزان، ولكل مشارك نتيجته المقترحة بالصيغتين (المجمَّد يبقى كما هو) */
+export async function cohortPassGet(b: Body) {
+  const c = await cohortRow(b.cohort_id);
+  const pr = c.program_id ? must(await db.from('programs').select('id, final_eval, capstone_settings').eq('id', c.program_id).maybeSingle()) as any : null;
+  const formula = passFormulaOf(c);
+  const days = cohortDays(c);
+  const out: any = {
+    success: true, cohort: { id: c.id, name: c.name, starts_on: c.starts_on, ends_on: c.ends_on, started: startedOf(c) },
+    formula, default_formula: passFormulaOf({ ...c, delivery: { ...(c.delivery || {}), pass: {} } }), v2_from: PASS_V2_FROM,
+    basis: passBasis({ formula: 2, days }), days, short_days: SHORT_COHORT_DAYS,
+    settings: c.delivery?.pass || {}, program_threshold: capstoneConfig(pr?.capstone_settings).doc_threshold,
+    weights_preview: weightsPreview(finalConfig(pr?.final_eval).weights),
+  };
+  if (b.preview === true) {
+    const enr = (must(await db.from('enrollments').select('participant_id, status').eq('cohort_id', c.id)) || []) as any[];
+    const ids = enr.filter((e) => e.status !== 'withdrawn').map((e) => e.participant_id).slice(0, PREVIEW_MAX);
+    // counting-exempt: معاينة إدارية لأعضاء دفعة بعينها (الإلحاق)، لا عدّ يُعرض؛ كل صف يُحسب منفردًا بمصادره
+    const people = ids.length ? (must(await db.from('participants').select('*').in('id', ids)) || []) as any[] : [];
+    const rows: any[] = [];
+    for (const p of people) {
+      try { rows.push({ name: p.full_name, ...(await passPreview(p)) }); }
+      catch (e) { rows.push({ participant_id: p.id, name: p.full_name, error: (e as Error).message }); }
+    }
+    out.preview = { rows, changed: rows.filter((r) => r.changed).length, frozen: rows.filter((r) => r.frozen).length, truncated: enr.length > PREVIEW_MAX };
+  }
+  return out;
+}
+
+/** الحفظ: الدفعة الجارية لا تنتقل إلى المركّبة إلا بتأكيد بعد معاينة، ويُسجَّل من نقلها. النتائج المجمدة لا تُمس */
+export async function cohortPassSave(a: Actor, b: Body) {
+  const c = await cohortRow(b.cohort_id);
+  let pass: any;
+  try { pass = cleanCohortPass(b.pass, c, { by: a.email, started: startedOf(c), confirm: b.confirm === true }); }
+  catch (e) { throw new Fail((e as Error).message, 400, 'cohort_pass'); }
+  const delivery = { ...(c.delivery || {}), pass };
+  if (!Object.keys(pass).length) delete delivery.pass;
+  // كتابة مشروطة بآخر تحديث مقروء، فلا يطمس حفظ متزامن من محرر الدفعة إعداد الرحلة أو العكس
+  let q = db.from('cohorts').update({ delivery, updated_at: new Date().toISOString() }).eq('id', c.id);
+  if (c.updated_at) q = q.eq('updated_at', c.updated_at);
+  const saved = must(await q.select('id')) as any[];
+  if (!saved?.length) throw new Fail('تغيّر إعداد الدفعة للتو، حدّث الصفحة وأعد الحفظ', 409, 'conflict');
+  await audit('admin', a.email, 'cohort.pass', 'cohorts', c.id, { pass: c.delivery?.pass || null }, { pass });
+  return cohortPassGet({ cohort_id: c.id });
 }

@@ -5,7 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import { xpCall } from '../api.js';
 import { POPUP_BLOCKED } from '../ui.jsx';
-import { RUBRIC, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
+import { RUBRIC, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
@@ -128,8 +128,10 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   const [changes, setChanges] = useState(null);
   const [type, setType] = useState(null);
   const [cardNote, setCardNote] = useState(null);
-  useEffect(() => { let on = true; xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on && r?.success) { setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); } }, () => null); return () => { on = false; }; }, [pid]);
-  const missing = RUBRIC.filter((r) => !scores[r.key]).map((r) => r.title);
+  // معيار البرنامج أو الدفعة من الخادم (المرحلة هـ)، وإلا المعيار الأصل
+  const [rubric, setRubric] = useState(RUBRIC);
+  useEffect(() => { let on = true; xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on && r?.success) { setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); if (Array.isArray(r.rubric) && r.rubric.length) setRubric(r.rubric); } }, () => null); return () => { on = false; }; }, [pid]);
+  const missing = rubric.filter((r) => !scores[r.key]).map((r) => r.title);
   const ready = decision === 'accept' ? !missing.length : !!note.trim() && (!exceptional || why.trim().length >= 10);
   const send = async () => {
     setBusy(true); setErr('');
@@ -153,11 +155,12 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
         <button type="button" role="radio" aria-checked={decision === 'return'} className={`btn sm ${decision === 'return' ? '' : 'ghost'}`} onClick={() => setDecision('return')}>أعدها للتحسين</button>
       </div>
       {decision === 'accept' && (
-        <ul className="ca-list">{RUBRIC.map((r) => (
+        <ul className="ca-list" data-testid="review-rubric">{rubric.map((r) => (
           <li key={r.key}><span>{r.title} <small className="muted">(إلزامي)</small></span>
             <span className="rubric-seg" role="radiogroup" aria-label={r.title}>{SCALE.map((n) => (
               <button key={n} type="button" role="radio" aria-checked={scores[r.key] === n} className={`btn sm ${scores[r.key] === n ? '' : 'ghost'}`} title={r.anchors?.[n - 1]} onClick={() => setScores({ ...scores, [r.key]: n })}>{n}</button>
-            ))}</span></li>
+            ))}</span>
+            {scores[r.key] && r.anchors?.[scores[r.key] - 1] && <small className="muted" data-testid="rubric-anchor">{RUBRIC_LEVEL_NAMES_AR[scores[r.key] - 1]}: {r.anchors[scores[r.key] - 1]}</small>}</li>
         ))}</ul>
       )}
       <textarea className="input" rows={3} maxLength={3000} placeholder={decision === 'accept' ? 'ملاحظتك للمشارك (اختيارية)' : 'ما الذي يحسّنه المشارك (إلزامي)'} value={note} onChange={(e) => setNote(e.target.value)} />

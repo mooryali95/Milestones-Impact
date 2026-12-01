@@ -3,7 +3,9 @@
 // ثم تقديم الوثيقة، ثم قرار المشرف العام بالمعيار، ثم الدرجة في التقييم الختامي، ثم تأكيد الاسم وصدور الشهادة.
 // المشارك لا يُخبَر بأنه بلا محكّم: الإحالة تظهر للمشرف وحده.
 import { test, expect } from '@playwright/test';
-import { RUBRIC } from '../supabase/functions/leaders-api/capstone.js';
+import { RUBRIC as BASE_RUBRIC } from '../supabase/functions/leaders-api/capstone.js';
+// معيار البرنامج بيانات (المرحلة هـ): أربعة معايير مخصصة بأوصاف سلوكية، يصل المراجع من xp.capstone-doc ويقيّم به
+const RUBRIC = BASE_RUBRIC.slice(0, 4).map((r, i) => ({ key: `c${i + 1}`, title: `معيار البرنامج ${i + 1}`, dimension: r.dimension, anchors: ['بادئ الوصف', 'نامٍ الوصف', 'متمكن الوصف', `متميز الوصف ${i + 1}`] }));
 
 const APP = 'http://localhost:4304/';
 const PORTAL = 'http://localhost:4304/x';
@@ -74,7 +76,7 @@ function safaraaServer() {
       case 'xp.reviews': return reviews();
       case 'xp.participants': return { success: true, items: [], cohorts: [] };
       case 'xp.review': if (b.id === 'sub-card' && b.status === 'reviewed') s.card = 'approved'; return { success: true };
-      case 'xp.capstone-doc': return { success: true, doc: { meta: { initiative: INITIATIVE } }, changes: null };
+      case 'xp.capstone-doc': return { success: true, doc: { meta: { initiative: INITIATIVE } }, changes: null, rubric: RUBRIC };
       case 'xp.capstone-review': if (b.decision === 'accept') { s.status = 'accepted'; s.scores = b.scores; } return { success: true };
       default: return { success: true };
     }
@@ -138,6 +140,7 @@ test('سفراء: مشارك تأسيسي من التسكين إلى الشها�
   await p.goto(APP);
   await p.getByRole('button', { name: 'مبادرتي' }).first().click();
   await expect(p.locator('.cp-meter b')).toHaveText('100%');
+  await p.getByTestId('attest').getByRole('checkbox').check();
   await p.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' }).click();
   await p.getByTestId('submit-ask').getByRole('button', { name: 'قدّم الوثيقة' }).click();
   await expect(p.getByTestId('submit-ok-top')).toContainText('قُدّمت الوثيقة للمراجعة');
@@ -148,9 +151,11 @@ test('سفراء: مشارك تأسيسي من التسكين إلى الشها�
   await expect(x.getByText('وثائق مبادرات بانتظار مراجعتك')).toBeVisible();
   await x.getByRole('button', { name: 'اقبل أو أعد' }).click();
   for (const r of RUBRIC) await x.getByRole('radiogroup', { name: r.title }).getByRole('radio').last().click();
+  await expect(x.getByTestId('review-rubric').locator('li')).toHaveCount(RUBRIC.length);
+  await expect(x.getByTestId('rubric-anchor').first()).toContainText('متميز: متميز الوصف 1');
   await x.getByRole('button', { name: 'اقبل الوثيقة' }).click();
   await expect(x.getByText('قُبلت الوثيقة بمعيارك')).toBeVisible();
-  expect(srv.calls.find((c) => c.action === 'xp.capstone-review')).toMatchObject({ participant_id: 'p-saf', decision: 'accept' });
+  expect(srv.calls.find((c) => c.action === 'xp.capstone-review')).toMatchObject({ participant_id: 'p-saf', decision: 'accept', scores: { c1: 4, c2: 4, c3: 4, c4: 4 } });
 
   // 6. الدرجة ثم 7. الشهادة: النتيجة الختامية، ثم «هكذا يظهر اسمك» فالإصدار
   await p.goto(APP);

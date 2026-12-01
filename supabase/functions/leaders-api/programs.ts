@@ -13,6 +13,7 @@ import { all, allFor, audit, db, Fail, must } from './core.ts';
 import { baselineMinutes } from './assessment-time.ts';
 import { journeyApproved, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, defaultWorkMode, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
 import { capstoneConfig, capstoneSettingsDiff, CHARTER_KEY, programEnd, READY_MIN } from './capstone.js';
+import { cohortCapstoneOverride } from './pass-settings.js';
 import { planUpgradeBlock } from './cohort-plan.js';
 import { cohortSetup, sessionsFor, setupMissing, undatedFor } from './cohort-setup.js';
 import type { Actor, Admin } from './admin.ts';
@@ -478,13 +479,15 @@ export async function capstoneSettingsOf(p: { id?: string | null; organization_i
 
 async function capstoneSettingsRead(p: { id?: string | null; organization_id?: string | null }) {
   const { cohort } = await cohortOf(p);
+  // تخصيص الدفعة (المرحلة هـ، cohorts.delivery.pass): المعيار والعتبة فوق إعداد البرنامج، وما لم تخصصه يبقى للبرنامج
+  const over = cohortCapstoneOverride(cohort);
   if ((cohort as any)?.program_version_id) {
     const v = must(await db.from('program_versions').select('data').eq('id', (cohort as any).program_version_id).maybeSingle()) as any;
-    if (v) return capstoneConfig(v.data?.capstone_settings);
+    if (v) return capstoneConfig({ ...(v.data?.capstone_settings || {}), ...over });
   }
   const id = (cohort as any)?.program_id || await defaultProgramId();
   const pr = must(await db.from('programs').select('*').eq('id', id).maybeSingle()) as any;
-  return capstoneConfig(pr?.capstone_settings);
+  return capstoneConfig({ ...(pr?.capstone_settings || {}), ...over });
 }
 
 // حفظ نسخة: لقطة ثابتة من البرنامج كما هو الآن
