@@ -44,3 +44,31 @@ test('تفضيل تقليل الحركة: التنقل بلا حركة', async (
   await expect(page.getByRole('heading', { name: 'ملفي الشخصي' })).toBeVisible();
   expect(await animation(page)).toBe('none');
 });
+
+test('لحظة الشهادة: البطاقة الصادرة تحمل الحركة، وقيد الإصدار بلا حركة', async ({ page }) => {
+  const mount = async (certificate) => {
+    const srv = createMockServer();
+    Object.assign(srv.s, { named: true, profileDone: true, assessed: true, approved: true });
+    await page.addInitScript(() => {
+      localStorage.setItem('mi_leaders_session', 'tok-demo-recording-00000000');
+      localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_next_seen', 'true');
+    });
+    await page.unrouteAll();
+    await page.route(/functions\/v1\/leaders-api/, (route) => {
+      const q = JSON.parse(route.request().postData() || '{}');
+      if (q.action === 'certificate') return route.fulfill({ json: { success: true, certificate } });
+      const r = srv.reply(q);
+      if (r?.participant) r.participant.status = 'completed';
+      return route.fulfill({ json: r });
+    });
+    await page.route(/cloudflareinsights|challenges\.cloudflare/, (r) => r.abort());
+    await page.goto(APP);
+    await expect(page.locator('.cert-card')).toBeVisible();
+  };
+  await mount({ serial: 'MI-LDR-2026-000142' });
+  await expect(page.locator('.cert-card')).toHaveClass(/is-issued/);
+  expect(await page.locator('.cert-card .cert-mark').evaluate((el) => getComputedStyle(el).animationName)).toBe('mi-cert-halo');
+  await mount(null);
+  await expect(page.locator('.cert-card')).not.toHaveClass(/is-issued/);
+  expect(await page.locator('.cert-card .cert-mark').evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
+});
