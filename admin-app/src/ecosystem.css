@@ -36,3 +36,5 @@
 .eco-app-act { min-height: 36px; }
 .eco-app-ask { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: .86rem; padding-top: 4px; }
 .eco-app-ask span { flex: 1 1 260px; }
+.eco-app input[type="number"] { font: inherit; width: 84px; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--brand-white); color: inherit; min-height: 34px; }
+.eco-h .la-chip { margin-inline-start: 8px; }

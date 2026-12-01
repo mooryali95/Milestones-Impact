@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appsOf, eligible, filterPeople, inApp, isMember, origin, presence, summarize } from './ecosystem.js';
+import { appsOf, eligible, filterPeople, inApp, isMember, origin, presence, summarize, pendingOf, suggestLimit, usageAr } from './ecosystem.js';
 
 const P = (o) => ({ email: 'a@x.sa', name: null, leaders: null, leaders_at: null, matrix: false, matrix_at: null, planner: null, planner_at: null, sspdf: 0, sspdf_at: null, member: null, ...o });
 
@@ -73,5 +73,12 @@ describe('المنظومة: الاستحقاق والعضوية والعدّ', (
     expect(filterPeople(people, { view: 'many' }).map((p) => p.email)).toEqual(['sara@x.sa']);
     expect(filterPeople(people, { view: 'entitled' })).toHaveLength(1);
     expect(filterPeople(people, { view: 'members' })).toHaveLength(0);
+  });
+  it('طلبات الترقية: المعلّق وحده، والاستعمال بلفظه، والحد المقترح لا يقل عن المعتاد ولا عما يستعمله', () => {
+    expect(pendingOf([{ status: 'pending' }, { status: 'granted' }])).toHaveLength(1);
+    expect(usageAr({ used: 5, limit: 5 })).toBe('5 من 5');
+    expect(suggestLimit({ used: 5, limit: 5 })).toBe(10);
+    expect(suggestLimit({ used: 15, limit: 5 })).toBe(20);
+    expect(suggestLimit({ used: 10, limit: 10 })).toBe(15);
   });
 });

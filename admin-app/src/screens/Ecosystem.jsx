@@ -8,7 +8,7 @@ import { PageHeader } from '../PageHeader.jsx';
 import { call } from '../api.js';
 import { dateOnly } from '../dates.js';
 import { Empty, LoadError, NoMatch, SkeletonRows } from '../ui.jsx';
-import { APPS, APP_AR, GATE_AR, VIA_AR, VIEWS, canDisconnect, eligible, filterPeople, isMember, linksAr, origin, presence, summarize } from '../ecosystem.js';
+import { APPS, APP_AR, GATE_AR, REQ_STATUS_AR, VIA_AR, VIEWS, canDisconnect, eligible, filterPeople, isMember, linksAr, origin, pendingOf, presence, suggestLimit, summarize, usageAr } from '../ecosystem.js';
 import '../ecosystem.css';
 
 const COLS = 7;
@@ -72,6 +72,48 @@ function Platforms() {
   );
 }
 
+// طلبات الترقية: من بلغ حد مشاريعه في أداة وطلب رفعه. المنح يكتب حده الجديد، والرفض يغلق الطلب. المحسوم يبقى للاطلاع
+function Upgrades() {
+  const [d, setD] = useState(null);
+  const [limit, setLimit] = useState({});
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => { call('eco-upgrades').then((r) => { if (r.success && r.ready) setD(r); }); }, []);
+  if (!d?.requests?.length) return null;
+  const decide = async (r, grant) => {
+    setBusy(r.id); setErr('');
+    const res = await call('eco-upgrade-decide', { id: r.id, limit: grant });
+    if (res.success) setD(res); else setErr(res.message || 'تعذّر تنفيذ القرار');
+    setBusy('');
+  };
+  const pending = pendingOf(d.requests);
+  return (
+    <section className="eco-list" aria-label="طلبات الترقية">
+      <h2 className="eco-h">طلبات الترقية{pending.length > 0 && <span className="la-chip eco-ent">{pending.length}</span>}</h2>
+      <ul className="eco-apps">
+        {d.requests.map((r) => (
+          <li key={r.id} className={r.status === 'pending' ? undefined : 'off'}>
+            <div className="eco-app-main">
+              <b><bdi dir="ltr">{r.email}</bdi></b>
+              <span className="la-muted">{APP_AR[r.app] || r.app} · يستعمل {usageAr(r)} · طُلب {dateOnly(r.requested_at)}</span>
+            </div>
+            {r.status === 'pending' ? (
+              <div className="eco-app-ask" role="group" aria-label={`قرار طلب ${r.email}`}>
+                <label className="eco-app">الحد الجديد
+                  <input type="number" inputMode="numeric" min="1" max="1000" value={limit[r.id] ?? suggestLimit(r)} onChange={(e) => setLimit((m) => ({ ...m, [r.id]: e.target.value }))} />
+                </label>
+                <button type="button" className="btn-sm primary" disabled={busy === r.id} onClick={() => decide(r, Number(limit[r.id] ?? suggestLimit(r)))}>{busy === r.id ? 'جارٍ…' : 'امنح'}</button>
+                <button type="button" className="btn-sm ghost" disabled={busy === r.id} onClick={() => decide(r, null)}>ارفض</button>
+              </div>
+            ) : <span className={`la-chip${r.status === 'granted' ? ' ok' : ''}`}>{REQ_STATUS_AR[r.status] || r.status}</span>}
+          </li>
+        ))}
+      </ul>
+      {err && <p className="la-err" role="alert">{err}</p>}
+    </section>
+  );
+}
+
 export default function Ecosystem() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
@@ -109,6 +151,7 @@ export default function Ecosystem() {
         </ul>
       </section>
 
+      <Upgrades />
       <Platforms />
 
       <section className="eco-list" aria-label="الأشخاص">

@@ -869,6 +869,28 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       await audit("eco-app-set", { app: key, connected: body.connected });
       return json({ success: true, ready: true, apps: data || [], can_manage: true });
     }
+    // طلبات ترقية حد المشاريع (ترحيل 20261201710000): القراءة بـECO:read، والقرار بـECO:manage. المنح يكتب حد الحساب ويغلق الطلب، وكل قرار في سجل التدقيق
+    if (action === "eco-upgrades" || action === "eco-upgrade-decide") {
+      const need = action === "eco-upgrade-decide" ? ["manage"] : ["read", "manage"];
+      let allowed = role === "super_admin";
+      if (!allowed) {
+        const { data: perms } = await sb.from("admin_role_permissions").select("id").eq("role_id", role).in("system", ["ECO", "*"]).in("permission", need).limit(1);
+        allowed = !!perms?.length;
+      }
+      if (!allowed) return json({ success: false, message: "غير مصرح" }, 403);
+      if (action === "eco-upgrades") {
+        const { data, error } = await sb.rpc("eco_upgrades_admin");
+        if (error) return json({ success: true, ready: false, requests: [] });
+        return json({ success: true, ready: true, requests: data || [] });
+      }
+      const id = String(body.id || "");
+      const grant = body.limit === null || body.limit === undefined ? null : Number(body.limit);
+      if (!/^[0-9a-f-]{36}$/.test(id) || (grant !== null && (!Number.isInteger(grant) || grant < 1 || grant > 1000))) return json({ success: false, message: "طلب غير صحيح" }, 400);
+      const { data, error } = await sb.rpc("eco_upgrade_decide", { p_id: id, p_limit: grant, p_by: adminEmail });
+      if (error) return json({ success: false, message: "تعذّر تنفيذ القرار. قد يكون الطلب حُسم من قبل" }, 400);
+      await audit("eco-upgrade-decide", { id, limit: grant });
+      return json({ success: true, ready: true, requests: data || [] });
+    }
     // صورة أداة واحدة (تبويبا «المخطِّط» و«SSPDF»): أعداد وحالات من جداولها عبر public.eco_admin_tool، بلا اسم مشروع ولا محتوى.
     // بالصلاحية نفسها ECO:read، وقبل ترحيل 20261201510000 يعود ready:false
     if (action === "eco-tool") {

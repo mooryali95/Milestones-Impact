@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261201700000_leaders_pass_coaching_goal
+-- as-of migration: 20261201710000_ecosystem_project_limit
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -2819,6 +2819,17 @@ create table if not exists public.eco_members (
   constraint eco_members_email_key UNIQUE (email)
 );
 
+create table if not exists public.eco_quotas (
+  email text not null,
+  app text not null,
+  project_limit integer not null,
+  granted_by text,
+  granted_at timestamp with time zone default now() not null,
+  constraint eco_quotas_email_lower_chk CHECK ((email = lower(email))),
+  constraint eco_quotas_limit_chk CHECK (((project_limit >= 1) AND (project_limit <= 1000))),
+  constraint eco_quotas_pkey PRIMARY KEY (email, app)
+);
+
 create table if not exists public.eco_tickets (
   id uuid default gen_random_uuid() not null,
   ticket_hash text not null,
@@ -2830,6 +2841,20 @@ create table if not exists public.eco_tickets (
   used_at timestamp with time zone,
   constraint eco_tickets_pkey PRIMARY KEY (id),
   constraint eco_tickets_hash_key UNIQUE (ticket_hash)
+);
+
+create table if not exists public.eco_upgrade_requests (
+  id uuid default gen_random_uuid() not null,
+  email text not null,
+  app text not null,
+  used integer default 0 not null,
+  status text default 'pending'::text not null,
+  requested_at timestamp with time zone default now() not null,
+  decided_at timestamp with time zone,
+  decided_by text,
+  constraint eco_upgrade_requests_email_lower_chk CHECK ((email = lower(email))),
+  constraint eco_upgrade_requests_status_chk CHECK ((status = ANY (ARRAY['pending'::text, 'granted'::text, 'declined'::text]))),
+  constraint eco_upgrade_requests_pkey PRIMARY KEY (id)
 );
 
 create table if not exists public.email_otps (
@@ -3924,11 +3949,19 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table public.eco_quotas add constraint eco_quotas_app_fkey FOREIGN KEY (app) REFERENCES eco_apps(key);
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table public.eco_tickets add constraint eco_tickets_app_fkey FOREIGN KEY (app) REFERENCES eco_apps(key);
 exception when duplicate_object then null; end $$;
 
 do $$ begin
   alter table public.eco_tickets add constraint eco_tickets_member_id_fkey FOREIGN KEY (member_id) REFERENCES eco_members(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table public.eco_upgrade_requests add constraint eco_upgrade_requests_app_fkey FOREIGN KEY (app) REFERENCES eco_apps(key);
 exception when duplicate_object then null; end $$;
 
 do $$ begin
@@ -4362,6 +4395,8 @@ CREATE INDEX IF NOT EXISTS contact_requests_ip_created_idx ON public.contact_req
 
 CREATE INDEX IF NOT EXISTS eco_tickets_member_idx ON public.eco_tickets USING btree (member_id, created_at DESC);
 
+CREATE UNIQUE INDEX IF NOT EXISTS eco_upgrade_requests_one_pending ON public.eco_upgrade_requests USING btree (email, app) WHERE (status = 'pending'::text);
+
 CREATE INDEX IF NOT EXISTS email_otps_ip_day ON public.email_otps USING btree (ip, created_at) WHERE (ip IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS idx_audit_log_action ON public.admin_audit_log USING btree (action);
@@ -4716,7 +4751,11 @@ alter table public.eco_links enable row level security;
 
 alter table public.eco_members enable row level security;
 
+alter table public.eco_quotas enable row level security;
+
 alter table public.eco_tickets enable row level security;
+
+alter table public.eco_upgrade_requests enable row level security;
 
 alter table public.email_otps enable row level security;
 
@@ -6834,6 +6873,23 @@ end
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.eco_my_quota(p_app text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_e text;
+begin
+  select lower(email) into v_e from auth.users where id = auth.uid();
+  if v_e is null or p_app not in ('planner', 'sspdf') then return jsonb_build_object('ok', false); end if;
+  return jsonb_build_object('ok', true, 'limit', public.eco_project_limit(v_e, p_app), 'used', public.eco_projects_used(v_e, p_app),
+    'pending', exists (select 1 from public.eco_upgrade_requests r where r.email = v_e and r.app = p_app and r.status = 'pending'));
+end
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.eco_planner_account(p_email text, p_entitled boolean)
  RETURNS text
  LANGUAGE plpgsql
@@ -6853,6 +6909,62 @@ begin
   insert into public.planner_profiles (id, email, status, role, approved_at) values (v_uid, v_e, 'approved', 'member', now())
   on conflict (id) do update set status = 'approved', approved_at = now() where public.planner_profiles.status = 'pending';
   return 'approved';
+end
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_planner_project_limit()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_role text;
+  v_email text;
+  v_limit integer;
+begin
+  if new.origin is distinct from 'native' then return new; end if;
+  if exists (select 1 from public.planner_projects p where p.id = new.id) then return new; end if;
+  select role, lower(email) into v_role, v_email from public.planner_profiles where id = new.owner;
+  if v_role is distinct from 'member' then return new; end if;
+  v_limit := public.eco_project_limit(v_email, 'planner');
+  if public.eco_projects_used(v_email, 'planner') >= v_limit then
+    raise exception 'ECO_PROJECT_LIMIT: بلغت حد المشاريع في حسابك (%). اطلب ترقية لتنشئ مشروعًا جديدًا.', v_limit
+      using errcode = 'P0001', hint = 'eco_request_upgrade';
+  end if;
+  return new;
+end
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_project_limit(p_email text, p_app text)
+ RETURNS integer
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  select coalesce((select q.project_limit from public.eco_quotas q where q.email = lower(btrim(coalesce(p_email, ''))) and q.app = p_app), 5);
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_projects_used(p_email text, p_app text)
+ RETURNS integer
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_e text := lower(btrim(coalesce(p_email, '')));
+  v_n integer := 0;
+begin
+  if p_app = 'planner' then
+    select count(*) into v_n from public.planner_projects pp join public.planner_profiles pr on pr.id = pp.owner
+    where lower(pr.email) = v_e and pp.origin = 'native';
+  elsif p_app = 'sspdf' and to_regclass('sspdf.project_members') is not null then
+    execute 'select count(distinct project_id) from sspdf.project_members where role = ''admin'' and lower(email) = $1' into v_n using v_e;
+  end if;
+  return coalesce(v_n, 0);
 end
 $function$
 ;
@@ -6879,6 +6991,48 @@ begin
     execute 'select coalesce(min(user_id::text), $1) from sspdf.project_members where lower(email) = $1 having count(*) > 0' into v_ref using v_e;
   end if;
   return v_ref;
+end
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_request_upgrade(p_app text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_e text;
+begin
+  select lower(email) into v_e from auth.users where id = auth.uid();
+  if v_e is null or p_app not in ('planner', 'sspdf') then return jsonb_build_object('ok', false); end if;
+  insert into public.eco_upgrade_requests (email, app, used) values (v_e, p_app, public.eco_projects_used(v_e, p_app))
+  on conflict (email, app) where status = 'pending' do nothing;
+  return public.eco_my_quota(p_app);
+end
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_sspdf_project_limit()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_email text := lower(btrim(coalesce(new.email, '')));
+  v_first boolean;
+  v_limit integer;
+begin
+  if new.role is distinct from 'admin' or v_email = '' then return new; end if;
+  execute 'select not exists (select 1 from sspdf.project_members where project_id = $1)' into v_first using new.project_id;
+  if not v_first then return new; end if;
+  v_limit := public.eco_project_limit(v_email, 'sspdf');
+  if public.eco_projects_used(v_email, 'sspdf') >= v_limit then
+    raise exception 'ECO_PROJECT_LIMIT: بلغت حد المشاريع في حسابك (%). اطلب ترقية لتنشئ مشروعًا جديدًا.', v_limit
+      using errcode = 'P0001', hint = 'eco_request_upgrade';
+  end if;
+  return new;
 end
 $function$
 ;
@@ -6932,6 +7086,44 @@ begin
   if v_email is null then return jsonb_build_object('ok', false); end if;
   return jsonb_build_object('ok', true, 'email', v_email, 'entitled', v_entitled);
 end
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_upgrade_decide(p_id uuid, p_limit integer, p_by text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_r public.eco_upgrade_requests;
+begin
+  select * into v_r from public.eco_upgrade_requests where id = p_id and status = 'pending' for update;
+  if v_r.id is null then raise exception 'eco_upgrade_decide: لا طلب معلّق بهذا المعرّف' using errcode = '22023'; end if;
+  if p_limit is null then
+    update public.eco_upgrade_requests set status = 'declined', decided_at = now(), decided_by = p_by where id = p_id;
+  else
+    if p_limit not between 1 and 1000 then raise exception 'eco_upgrade_decide: حد غير صحيح' using errcode = '22023'; end if;
+    insert into public.eco_quotas (email, app, project_limit, granted_by) values (v_r.email, v_r.app, p_limit, p_by)
+    on conflict (email, app) do update set project_limit = excluded.project_limit, granted_by = excluded.granted_by, granted_at = now();
+    update public.eco_upgrade_requests set status = 'granted', decided_at = now(), decided_by = p_by where id = p_id;
+  end if;
+  return public.eco_upgrades_admin();
+end
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_upgrades_admin()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'email', r.email, 'app', r.app, 'status', r.status, 'requested_at', r.requested_at,
+      'decided_at', r.decided_at, 'decided_by', r.decided_by,
+      'used', public.eco_projects_used(r.email, r.app), 'limit', public.eco_project_limit(r.email, r.app))
+    order by (r.status = 'pending') desc, r.requested_at desc), '[]'::jsonb)
+  from (select * from public.eco_upgrade_requests order by requested_at desc limit 200) r;
 $function$
 ;
 
@@ -7480,6 +7672,8 @@ CREATE OR REPLACE TRIGGER page_views_guard BEFORE INSERT ON public.page_views FO
 
 CREATE OR REPLACE TRIGGER planner_summaries_notify_wb AFTER INSERT OR UPDATE ON public.planner_plan_summaries FOR EACH ROW EXECUTE FUNCTION planner_notify_workbench();
 
+CREATE OR REPLACE TRIGGER eco_planner_project_limit BEFORE INSERT ON public.planner_projects FOR EACH ROW EXECUTE FUNCTION eco_planner_project_limit();
+
 CREATE OR REPLACE TRIGGER planner_projects_notify_wb AFTER INSERT OR UPDATE OF data, updated, name ON public.planner_projects FOR EACH ROW EXECUTE FUNCTION planner_notify_workbench();
 
 CREATE OR REPLACE TRIGGER planner_projects_owner_guard BEFORE UPDATE ON public.planner_projects FOR EACH ROW EXECUTE FUNCTION planner_guard_owner();
@@ -7562,17 +7756,39 @@ grant execute on function public.eco_leave(p_email text) to service_role;
 revoke all on function public.eco_member_state(p_email text) from public, anon, authenticated, service_role;
 grant execute on function public.eco_member_state(p_email text) to service_role;
 
+revoke all on function public.eco_my_quota(p_app text) from public, anon, authenticated, service_role;
+grant execute on function public.eco_my_quota(p_app text) to authenticated, service_role;
+
 revoke all on function public.eco_planner_account(p_email text, p_entitled boolean) from public, anon, authenticated, service_role;
 grant execute on function public.eco_planner_account(p_email text, p_entitled boolean) to service_role;
 
+revoke all on function public.eco_planner_project_limit() from public, anon, authenticated, service_role;
+
+revoke all on function public.eco_project_limit(p_email text, p_app text) from public, anon, authenticated, service_role;
+grant execute on function public.eco_project_limit(p_email text, p_app text) to service_role;
+
+revoke all on function public.eco_projects_used(p_email text, p_app text) from public, anon, authenticated, service_role;
+grant execute on function public.eco_projects_used(p_email text, p_app text) to service_role;
+
 revoke all on function public.eco_ref(p_email text, p_app text) from public, anon, authenticated, service_role;
 grant execute on function public.eco_ref(p_email text, p_app text) to service_role;
+
+revoke all on function public.eco_request_upgrade(p_app text) from public, anon, authenticated, service_role;
+grant execute on function public.eco_request_upgrade(p_app text) to authenticated, service_role;
+
+revoke all on function public.eco_sspdf_project_limit() from public, anon, authenticated, service_role;
 
 revoke all on function public.eco_ticket_issue(p_email text, p_app text, p_hash text, p_entitled boolean) from public, anon, authenticated, service_role;
 grant execute on function public.eco_ticket_issue(p_email text, p_app text, p_hash text, p_entitled boolean) to service_role;
 
 revoke all on function public.eco_ticket_redeem(p_hash text, p_app text) from public, anon, authenticated, service_role;
 grant execute on function public.eco_ticket_redeem(p_hash text, p_app text) to service_role;
+
+revoke all on function public.eco_upgrade_decide(p_id uuid, p_limit integer, p_by text) from public, anon, authenticated, service_role;
+grant execute on function public.eco_upgrade_decide(p_id uuid, p_limit integer, p_by text) to service_role;
+
+revoke all on function public.eco_upgrades_admin() from public, anon, authenticated, service_role;
+grant execute on function public.eco_upgrades_admin() to service_role;
 
 revoke all on function public.get_my_admin_role() from public, anon, authenticated, service_role;
 
