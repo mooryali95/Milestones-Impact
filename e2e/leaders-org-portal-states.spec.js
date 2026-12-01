@@ -163,3 +163,20 @@ test('org-10:الرمز بالأرقام العربية يُقبل، والتر�
   await expect(page.getByText(/إعادة الإرسال بعد \d+ ثانية/)).toBeVisible();
   await expect(page.getByText('لم يصل؟ تفقّد مجلد الرسائل غير المرغوبة.')).toBeVisible();
 });
+
+// المرحلة 2 من تصور سهولة الاستخدام: ما ينتظر المنسق فوق الطية، وأفعال الرأس الثانوية في «المزيد» لا تُحذف
+test('الجوال: «مقيّمون بانتظار تأكيدك» وزره فوق الطية، و«المزيد» يفتح أفعال الرأس', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await mock(page, { 'coord.me': ME, 'coord.dashboard': dashboard() });
+  await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
+  await page.goto(APP + 'org');
+  const confirm = page.getByRole('button', { name: 'أكّد وأرسل الدعوة' }).first();
+  await expect(confirm).toBeVisible();
+  const box = await confirm.boundingBox();
+  expect(box.y + box.height).toBeLessThanOrEqual(740);
+  const mail = page.getByRole('button', { name: 'بريد الجهة' });
+  await expect(mail).toBeHidden();
+  await page.getByText('المزيد', { exact: true }).click();
+  await expect(mail).toBeVisible();
+  await expect(page.getByRole('button', { name: 'إلى قائمة المشاركين' })).toBeVisible();
+});

@@ -249,4 +249,7 @@ describe('حراس على المصدر والأنماط لبقية البنود'
     expect(journey).toContain('goTo(next.stage.key, next.item.id)');
     expect(journey).toContain('id={`item-${item.id}`}');
   });
+  it('زر واحد للخطوة: زر البطاقة لا يتكرر حين يحمل شريط الخطوة التالية البند نفسه', () => {
+    expect(journey).toContain("!(act && act.kind === 'item' && !act.disabled) && <div className=\"row\"><button");
+  });
 });

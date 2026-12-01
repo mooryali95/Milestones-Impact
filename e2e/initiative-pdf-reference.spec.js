@@ -215,6 +215,8 @@ for (const state of ['live', 'approved']) {
     await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-pdf-0000000000000000000000'); });
     await page.goto(LEADERS);
     await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+    // الملفات في «المزيد» (المرحلة 1 من تصور سهولة الاستخدام): تُفتح إن كانت مطوية
+    await page.getByTestId('export-more').evaluate((e) => { e.open = true; });
     const dl = page.waitForEvent('download', { timeout: 120000 });
     await page.getByRole('button', { name: state === 'live' ? 'تحميل ملف العمل PDF' : /^تحميل حالة العمل/ }).click();
     const d = await dl;

@@ -439,7 +439,7 @@ export function TermsBlock({ card, dimension }) {
     <section className="card hb-terms" aria-label="مصطلحات الإطار بمستواك">
       <h3>مصطلحات {dimOf(dimension).title} بمستواك <small className="muted">· {DEPTH_AR[f.level]}</small></h3>
       <dl>
-        {f.terms.map((t) => <div key={t.term}><dt>{t.term} <small dir="ltr" className="muted">{t.en}</small></dt><dd>{t.def}</dd></div>)}
+        {f.terms.map((t) => <div key={t.term}><dt>{t.term} <small dir="ltr" lang="en" className="muted">{t.en}</small></dt><dd>{t.def}</dd></div>)}
       </dl>
     </section>
   );
@@ -621,7 +621,7 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
       ]} />
       <section className="book-hero">
         <div className="book-hero-main">
-          <span className="book-eyebrow">The Leader's Book</span>
+          <span className="book-eyebrow" lang="en">The Leader's Book</span>
           <h1>{TERMS.handbook}</h1>
           <p>نسخة شخصية مرخصة باسم <b>{toc.name || me.participant.full_name}</b>{toc.code ? <> · <span dir="ltr">{toc.code}</span></> : ''}</p>
         </div>
@@ -671,7 +671,7 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
                 <div key={d.key} className="toc-part">
                   <div className="toc-part-head">
                     <span className="toc-roman">{ROMAN[d.key]}</span>
-                    <div><small>{PART[d.key]} · {d.short}</small><b>{d.title}</b></div>
+                    <div><small>{PART[d.key]} · <span lang="en">{d.short}</span></small><b>{d.title}</b></div>
                     <span className="toc-part-n">{partDone}/{items.length}</span>
                   </div>
                   {items.map((c, i) => (

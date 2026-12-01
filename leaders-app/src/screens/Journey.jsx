@@ -36,6 +36,7 @@ import { canReplaceFile } from '../../../supabase/functions/leaders-api/upload-f
 import { DEMO_SAMPLE_AR, DEMO_SKIPPED_AR } from '../../../supabase/functions/leaders-api/demo-stage.js';
 import { journeyPhases } from '../../../supabase/functions/leaders-api/stage-move.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
+import { stagePercent, returnStateAr, nextAction } from '../participant-next.js';
 import { fitCertificate, isPhone } from '../cert-mobile.js';
 const CONTACT_EMAIL = CONTACT.email;
 
@@ -100,7 +101,7 @@ function Competency({ profile }) {
   return (
     <div className="dim overall">
       <div className="row between">
-        <span className="en">{DIMENSIONS.map((d) => d.short).join(' · ')}</span>
+        <span className="en" lang="en">{DIMENSIONS.map((d) => d.short).join(' · ')}</span>
         {profile.approved ? <span className="chip ok">معتمد</span> : <span className="chip warn">مبدئي</span>}
       </div>
       <h3>مسارك يتحدد من قياسك في الأطر الثلاثة</h3>
@@ -1078,6 +1079,10 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
   const reviewWait = APPROVAL_SLA_AR;
   let order = 0;
   const upcoming = approved ? nextSession(journey) : null;
+  // سطر العودة وشريط الخطوة التالية (المرحلة 1 من تصور سهولة الاستخدام): من المراحل نفسها، وزر أساسي واحد ثابت أسفل الشاشة
+  const returnLine = returnStateAr(journey);
+  const act = participant.status === 'completed' ? null : nextAction({ next, reading, approved });
+  const runAct = () => { if (!act || act.disabled) return; if (act.kind === 'item') goTo(next.stage.key, next.item.id); else if (act.kind === 'read') onHandbook(); };
 
   return (
     <div className="page wide">
@@ -1088,10 +1093,10 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
         <div className="stack">
           <p className="eyebrow">رحلتك القيادية</p>
           <h1>{fin.title || (approved ? `${firstName}، رحلتك مفتوحة` : `شكرًا ${firstName}، نتيجتك قيد المراجعة`)}</h1>
-          <p className="muted">
-            {now.length > 1 ? <>{now.length === 2 ? 'مرحلتاك الحاليتان تسيران معًا' : 'مراحلك الحالية تسير معًا'}: {now.map((s, i) => <React.Fragment key={s.key}>{i ? (i === now.length - 1 ? ' و' : '، ') : ''}<b style={{ color: 'var(--brand-white)' }}>{s.title_ar}</b></React.Fragment>)} · {tallyAr}</>
-              : tracksNow.length ? <>بقي لك المسار المستمر: <b style={{ color: 'var(--brand-white)' }}>«{current.title_ar}»</b>{(() => { const due = journey.find((x) => x.key === current.track?.due_before); return due ? `، وبنوده مطلوبة قبل «${due.title_ar}»` : ''; })()} · {tallyAr}</>
-              : current ? <>المرحلة الحالية: <b style={{ color: 'var(--brand-white)' }}>{current.title_ar}</b> · {tallyAr}</>
+          <p className="muted" data-testid="return-state">
+            {now.length > 1 ? <>{now.length === 2 ? 'مرحلتاك الحاليتان تسيران معًا' : 'مراحلك الحالية تسير معًا'}: {now.map((s, i) => <React.Fragment key={s.key}>{i ? (i === now.length - 1 ? ' و' : '، ') : ''}<b style={{ color: 'var(--brand-white)' }}>{s.title_ar}</b></React.Fragment>)} · {approved ? returnLine : tallyAr}</>
+              : tracksNow.length ? <>بقي لك المسار المستمر: <b style={{ color: 'var(--brand-white)' }}>«{current.title_ar}»</b>{(() => { const due = journey.find((x) => x.key === current.track?.due_before); return due ? `، وبنوده مطلوبة قبل «${due.title_ar}»` : ''; })()} · {approved ? returnLine : tallyAr}</>
+              : current ? <>المرحلة الحالية: <b style={{ color: 'var(--brand-white)' }}>{current.title_ar}</b> · {approved ? returnLine : tallyAr}</>
               : fin.line ? fin.line
                 // الحساب التجريبي الذي تخطى مراحله لا يُقال له «أكملت»: التخطي للعرض وليس إنجازًا
                 : doneCount === countedN && countedN ? (participant.is_demo && journey.some((x) => x.skipped) ? 'وصلت إلى نهاية الرحلة بتخطي مراحلها للعرض.' : 'أكملت الرحلة كاملة. أثرك الآن موثّق.')
@@ -1102,7 +1107,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
             {phaseRail(journey).map((ph) => <div key={ph.key} className={ph.state}><i />{ph.title}</div>)}
           </div>
         </div>
-        <Ring value={me.progress} />
+        <Ring value={stagePercent(journey)} />
       </section>
       {/* النتيجة الختامية تحت الرأس مباشرة، ومعها سطر «التالي» بحسب القرار (finalView): لا تُدفن تحت أقسام الرحلة */}
       {me.final && (
@@ -1158,7 +1163,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
               {' '}للاستفسار: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
             </p>
             {/* النتيجة في العمود الجانبي، وعلى الهاتف تحت الرحلة: زر يصل إليها فلا يبحث عنها بعد الإرسال (C1) */}
-            <div className="row"><button className="btn sm" onClick={() => document.querySelector('[data-fold="track"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>اعرض نتيجتك المبدئية</button></div>
+            <div className="row"><button className="btn ghost sm" onClick={() => document.querySelector('[data-fold="track"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>اعرض نتيجتك المبدئية</button></div>
           </div>
         </div>
       )}
@@ -1188,7 +1193,8 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
                   <b>{next.item.title_ar}</b>
                   {/* بند من المسار المستمر والرأس يسمي مرحلة أخرى: يُقال إنه من المسار، فلا تتعارض الجملتان */}
                   <span className="small muted">{next.stage.lane === 'track' ? `من مسارك المستمر: ${next.stage.title_ar}` : next.stage.title_ar}</span>
-                  <div className="row"><button className="btn" onClick={() => goTo(next.stage.key, next.item.id)}>اذهب إليها</button></div>
+                  {/* زر واحد للخطوة (تصور سهولة الاستخدام، المبدأ 1): حين يحملها شريط الخطوة التالية لا يتكرر زرها هنا */}
+                  {!(act && act.kind === 'item' && !act.disabled) && <div className="row"><button className="btn ghost sm" onClick={() => goTo(next.stage.key, next.item.id)}>اذهب إليها</button></div>}
                 </div>
               )}
               {upcoming && !upcoming.open && <NextSession session={upcoming} onHall={onHall} onCheckedIn={refreshMe} />}
@@ -1197,7 +1203,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
                   <span className="k">تابع القراءة</span>
                   <b>{reading.title}</b>
                   <span className="small muted">كتابك</span>
-                  <div className="row"><button className="btn gold sm" onClick={onHandbook}>أكمل من حيث توقفت</button></div>
+                  <div className="row"><button className="btn gold sm" onClick={onHandbook}>أكمل الفصل التالي</button></div>
                 </div>
               )}
             </div>
@@ -1263,7 +1269,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
             <>
           <div className="section-title">
             <h2>مراحل الرحلة</h2>
-            <span className="small muted">{me.progress}% من الرحلة</span>
+            <span className="small muted">{tallyAr}</span>
         </div>
         {PHASES.map((ph, pi) => {
           // الطور وكتله من المصدر الواحد الذي يقرؤه ملف المشارك في اللوحة أيضًا (journeyPhases في stage-move.js):
@@ -1338,6 +1344,12 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
         </div>
       </div>
 
+      {act && (
+        <div className="next-bar" data-testid="next-bar" role="region" aria-label="خطوتك التالية">
+          <button type="button" className="btn gold" aria-disabled={act.disabled || undefined} aria-describedby={act.disabled ? 'nb-why' : undefined} onClick={runAct}>{act.label}</button>
+          {act.disabled && <span id="nb-why" className="sr-only">{act.reason}</span>}
+        </div>
+      )}
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   );

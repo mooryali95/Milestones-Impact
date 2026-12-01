@@ -80,9 +80,9 @@ test('اعتراض الراعي في شهر سابق: يظهر سببه، وتُ
   // النموذج من صف المراجعة نفسها لا من الشهر الجاري
   await expect(page.getByRole('textbox', { name: 'القيمة الحالية لـرضا المستفيد' })).toHaveValue('75');
   await page.getByRole('textbox', { name: 'القيمة الحالية لـرضا المستفيد' }).fill('68');
-  let asked = '';
-  page.once('dialog', (d) => { asked = d.message(); d.accept(); });
   await page.getByRole('button', { name: 'أرسل المراجعة للراعي' }).click();
+  const asked = await page.getByRole('alertdialog').textContent();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أرسل إلى الراعي' }).click();
   await expect(page.getByText('أُرسلت المراجعة، ووصل الراعي رابط تأكيد الأرقام.')).toBeVisible();
   expect(asked).toContain(`تُرسل «${D90}» إلى راعي المبادرة`);
   const sent = calls.find((c) => c.action === 'tracking.save');
@@ -94,8 +94,8 @@ test('رابط الراعي لم يعد صالحًا: يُعاد الإرسال�
   const calls = await open(page, 'expired', { success: true, tracking: tracking('expired'), current: null, invited: false, mail_failed: true });
   await expect(page.locator('.alert.info').first()).toContainText(`لم يؤكد الراعي أرقام «${D90}»، ورابطه لم يعد صالحًا`);
   await page.getByRole('button', { name: `أعد إرسال ${D90}` }).click();
-  page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'أرسل المراجعة للراعي' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'أرسل إلى الراعي' }).click();
   await expect(page.locator('.alert.err')).toContainText('تعذّر إرسال الرابط إلى الراعي');
   await expect(page.getByText('ووصل الراعي رابط')).toHaveCount(0);
   expect(calls.find((c) => c.action === 'tracking.save')).toMatchObject({ checkpoint: true });
@@ -107,10 +107,8 @@ test('تحديث الشهر الجاري والمراجعة معادة من شه
   await expect(page.locator('.tr-form .alert.info')).toHaveCount(0);
   await expect(page.getByText('ما جرى هذا الشهر')).toBeVisible();
   await page.getByRole('textbox', { name: 'ما جرى هذا الشهر' }).fill('بدأ تدريب الفرق على الخدمة');
-  let dialogs = 0;
-  page.on('dialog', (d) => { dialogs += 1; d.accept(); });
   await page.getByRole('button', { name: 'احفظ التحديث' }).click();
   await expect(page.getByText('حُفظ تحديث هذا الشهر.')).toBeVisible();
-  expect(dialogs).toBe(0);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(calls.find((c) => c.action === 'tracking.save')).toMatchObject({ checkpoint: false, narrative: 'بدأ تدريب الفرق على الخدمة' });
 });

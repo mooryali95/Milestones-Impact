@@ -83,6 +83,8 @@ test.use({ launchOptions: { ...(process.env.PW_CHROMIUM ? { executablePath: proc
 
 test('المشارك: «تحميل PDF» مباشرة يعطي ملف العمل الكامل بملحقه، والوثيقة المؤسسية من نافذتها', async ({ page }) => {
   await participant(page, FULL);
+  // الملفات في «المزيد» (المرحلة 1 من تصور سهولة الاستخدام): تُفتح إن كانت مطوية
+  await page.getByTestId('export-more').evaluate((e) => { e.open = true; });
   const dl = page.waitForEvent('download', { timeout: 150000 });
   // زر لكل نسخة (قرار المالك 2026-11-25): «تحميل ملف العمل PDF» و«تحميل <اسم الشكل> PDF»، والنافذة باسم الشكل
   await page.getByRole('button', { name: 'تحميل ملف العمل PDF' }).click();
@@ -92,6 +94,8 @@ test('المشارك: «تحميل PDF» مباشرة يعطي ملف العمل
 
 test('المشارك: الوثيقة المؤسسية محجوبة برسالة ما ينقص حين لم تكتمل، ولا نافذة ولا ملف', async ({ page }) => {
   await participant(page, PARTIAL);
+  // الملفات في «المزيد» (المرحلة 1 من تصور سهولة الاستخدام): تُفتح إن كانت مطوية
+  await page.getByTestId('export-more').evaluate((e) => { e.open = true; });
   let downloads = 0;
   page.on('download', () => { downloads++; });
   await page.getByRole('button', { name: 'الوثيقة المؤسسية', exact: true }).click();

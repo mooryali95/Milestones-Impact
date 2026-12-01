@@ -34,8 +34,8 @@ body {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font);
-  font-size: 15px;
-  line-height: 1.75;
+  font-size: 14px;
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
 button, input, textarea, select { font: inherit; color: inherit; }
@@ -65,6 +65,9 @@ p { margin: 0; }
   padding-inline-start: 12px; letter-spacing: .02em;
 }
 .topbar .spacer { flex: 1; }
+/* آخر الترويسة (TopBar.jsx): أفعال الحساب لكل دور في الموضع نفسه */
+.topbar-end { display: flex; align-items: center; gap: inherit; min-width: 0; }
+.topbar-end:empty { display: none; }
 .topbar { border-bottom: 3px solid var(--org, transparent); }
 .org-mark {
   display: inline-flex; align-items: center; height: 34px; padding: 3px 10px; border-radius: 8px;
@@ -111,9 +114,10 @@ p { margin: 0; }
 .btn.block { width: 100%; }
 .btn.sm { padding: 6px 14px; min-height: 36px; font-size: 14px; }
 button.link { background: none; border: 0; padding: 0; cursor: pointer; color: var(--slate); text-decoration: underline; text-underline-offset: 3px; }
+:where(button.link) { min-height: 24px; } /* بلا خصوصية: لا يغلب قاعدة مكوّن تطلب 44 (.as-ask) */
 
 .field { display: block; }
-.field > span { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.field > span { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
 .field > span em { font-style: normal; color: var(--muted); font-weight: 400; }
 .input {
   width: 100%; border: 1.5px solid var(--line); border-radius: 10px; background: var(--brand-white);
@@ -616,7 +620,7 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 .mtable textarea { width: 100%; min-width: 90px; border: 0; resize: vertical; font: inherit; font-size: 14px; padding: 8px; background: transparent; line-height: 1.6; }
 .mtable textarea:focus { outline: 2px solid rgba(var(--rgb-brand-slate), .25); background: var(--brand-cream-pale); border-radius: 4px; }
 .mtable .mf-date-cell { display: grid; gap: 4px; min-width: 150px; padding: 4px; }
-.mtable .mf-date-cell .seg-opts button { padding: 2px 8px; font-size: 12px; }
+.mtable .mf-date-cell .seg-opts button { padding: 2px 8px; min-height: 24px; font-size: 12px; }
 .mtable .mf-date-cell .input { font-size: 13px; padding: 6px; }
 .mtable .mf-date-cell .row { flex-wrap: nowrap; gap: 4px; }
 .mtable .mf-date-cell .row .input { width: 52px; }
@@ -713,13 +717,20 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 .welcome ol { margin: 8px 0 0; padding-inline-start: 20px; line-height: 1.9; }
 
 /* ── سهولة الوصول: حلقة تركيز واضحة لمستخدمي لوحة المفاتيح ── */
-:focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; border-radius: 4px; }
+/* الذهبي الداكن 4:1 على الخلفية وفوقها على الأبيض (النحاسي 2.3:1 لا يبلغ 3:1)؛ الشريط الداكن يبقى نحاسيًا */
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
+.topbar :focus-visible { outline-color: var(--copper); }
 .skip-link { position: absolute; inset-inline-start: 12px; top: -48px; z-index: 100; background: var(--graphite); color: var(--brand-white); padding: 8px 14px; border-radius: 8px; }
 .skip-link:focus { top: 12px; }
 .offline-bar { background: var(--warn); color: var(--brand-white); text-align: center; font-size: .875rem; padding: 8px 16px; }
 
 /* ── بوابة منسق الجهة ── */
 .op-hero { border-top: 4px solid var(--org, var(--copper)); }
+/* المرحلة 2: أفعال الرأس الثانوية في «المزيد»، تنفتح سطرًا تحته داخل الرأس فلا تدفع «يحتاج تدخلك» تحت الطية وهي مطوية */
+.op-more > summary { list-style: none; cursor: pointer; }
+.op-more > summary::-webkit-details-marker { display: none; }
+.op-more[open] { flex-basis: 100%; }
+.op-hero .btn.ghost:hover { background: transparent; text-decoration: underline; }
 .op-seats { display: grid; place-items: center; text-align: center; color: var(--brand-white); }
 .op-seats b { font-size: 44px; line-height: 1; } .op-seats small { opacity: .75; }
 /* فحص الهاتف 2026-11-30: ترويسة أقصر ليظهر «يحتاج تدخلك» دون تمرير */
@@ -778,9 +789,13 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 /* صفحة التحقق العامة /v/<الرقم> */
 .vf { max-width: 640px; margin: 0 auto; padding: 32px 16px 48px; }
 .vf-card { background: var(--surface); border: 1px solid var(--line); border-radius: 2px; padding: 28px; text-align: center; }
-.vf-state { display: inline-flex; align-items: center; gap: 10px; font-size: 18px; line-height: 1.4; font-weight: 300; margin: 6px 0 4px; }
-.vf-state i { width: 12px; height: 12px; transform: rotate(45deg); background: var(--ok); }
-.vf-state.revoked i, .vf-state.replaced i, .vf-state.invalid i, .vf-state.missing i, .vf-state.registered i { background: var(--brand-muted-ghost); }
+.vf-state { display: inline-flex; align-items: center; gap: 10px; font-size: 18px; line-height: 1.4; font-weight: 600; margin: 6px 0 4px; padding: calc(var(--radius) * .4) var(--radius); border: 1.5px solid; border-radius: var(--radius); }
+.vf-state i { display: inline-grid; place-items: center; flex: none; width: 1.25em; height: 1.25em; border-radius: 50%; font-style: normal; font-size: smaller; font-weight: 800; color: var(--surface); }
+/* نص الشارة بدرجة 4.5 إلى 1 على خلفيتها، والحد والأيقونة 3 إلى 1 على الأقل (roles-first.test.js) */
+.vf-state.t-ok { background: var(--st-ok-bg); color: var(--st-ok-text); border-color: var(--st-ok); } .vf-state.t-ok i { background: var(--st-ok-text); }
+.vf-state.t-warn { background: var(--st-warn-bg); color: var(--st-warn-text); border-color: var(--st-warn-text); } .vf-state.t-warn i { background: var(--st-warn-text); }
+.vf-state.t-bad { background: var(--st-bad-bg); color: var(--st-bad); border-color: var(--st-bad); } .vf-state.t-bad i { background: var(--st-bad); }
+.vf-state.t-info { background: var(--st-info-bg); color: var(--st-info); border-color: var(--st-info); } .vf-state.t-info i { background: var(--st-info); }
 .vf-name { font-size: 26px; font-weight: 300; margin: 18px 0 2px; }
 .vf-en { direction: ltr; letter-spacing: .18em; text-transform: uppercase; font-size: 14px; color: var(--muted); margin: 0 0 16px; }
 .vf dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 18px; text-align: start; margin: 18px 0; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; }
@@ -1667,7 +1682,8 @@ body:has(.tour) main{padding-bottom:260px}
 .acct-sheet-options button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .acct-sheet-options button:disabled { opacity: .6; }
 /* سؤال الخروج (SignOutDialog.jsx): اللوح نفسه، بعرض محدود في وسط الشاشات الواسعة */
-.signout-sheet { max-width: 480px; margin-inline: auto; }
+/* التأكيد والخروج (ConfirmDialog.jsx): اللوح نفسه، بعرض محدود في وسط الشاشات الواسعة */
+.confirm-sheet { max-width: 480px; margin-inline: auto; }
 .acct-sheet-cancel { min-height: 48px; border: 0; background: none; font: inherit; color: var(--muted); cursor: pointer; border-radius: 12px; }
 .acct-sheet-cancel:focus-visible { outline: 2px solid var(--gold); }
 @keyframes acct-up { from { transform: translateY(100%); } to { transform: none; } }
@@ -2358,6 +2374,25 @@ main p.small, main p.muted { max-inline-size: 62ch; }
   input[type="checkbox"], input[type="radio"] { position: relative; }
   :where(label:has(> input[type="checkbox"]), label:has(> input[type="radio"])) { min-height: 44px; display: inline-flex; align-items: center; }
   .rubric-seg button { min-height: 44px; min-width: 44px; }
+}
+/* التأكيد قبل القرارات (ConfirmDialog.jsx): لوح الخروج نفسه؛ الفعل الخطِر بلون الخطر، وسطور الملخص تحت السؤال */
+.acct-sheet-options button.danger { color: var(--bad); border-color: var(--bad); }
+.confirm-lines { margin: 0; }
+
+/* شريط الخطوة التالية في الرحلة (المرحلة 1 من تصور سهولة الاستخدام): زر أساسي واحد ظاهر بلا تمرير، ثابت أسفل الصفحة
+   كشريط الحفظ، وفوق شريط التنقل السفلي على الهاتف. التمرير يترك له مساحته فلا يُحجب ما يأخذ التركيز (WCAG 2.4.11).
+   المقاسات من رموز التنقل القائمة، بلا مقاس حرفي جديد (سقف color-tokens.test.js) */
+:root { --next-bar-h: 76px; }
+.next-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--nav-s2);
+  padding: var(--nav-s4) var(--nav-s1); padding-bottom: max(var(--nav-s4), env(safe-area-inset-bottom)); margin-top: var(--nav-s11);
+  background: rgba(var(--rgb-brand-paper), .96); backdrop-filter: blur(6px); border-top: 1px solid rgba(var(--rgb-brand-gold), .3); }
+.next-bar .btn { flex: 1; }
+.next-bar .nb-why { flex-basis: 100%; color: var(--muted); }
+.next-bar .btn[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+html:has(.next-bar) { scroll-padding-bottom: var(--next-bar-h); }
+@media (max-width: 759px) {
+  main.with-tabbar .next-bar { bottom: var(--tabbar-h, calc(72px + env(safe-area-inset-bottom))); }
+  html:has(main.with-tabbar .next-bar) { scroll-padding-bottom: calc(var(--next-bar-h) + var(--tabbar-h, calc(72px + env(safe-area-inset-bottom)))); }
 }
 /* تحسينات الجوال 2026-12-01: شريط الحفظ صفّان لا أربعة (كان ~210px من شاشة iPhone 14).
    الصف الأول: السابق والتالي وحالة الحفظ بينهما (موضع «n من N» الظاهر أصلًا في شريط الفصول أعلى الصفحة)؛ الثاني: «احفظ الآن» والإنهاء.
