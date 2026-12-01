@@ -84,3 +84,27 @@ describe('ربط الأفعال في الخادم وفي اللوحة', () => {
     for (const f of ['admin-app/src/screens/CohortDemo.jsx', 'leaders-app/src/DemoBar.jsx', 'supabase/functions/leaders-api/demo-cohort.ts', 'supabase/functions/leaders-api/demo.ts']) expect(read(f)).not.toMatch(DASH);
   });
 });
+
+// مستوى الحساب التجريبي (تصور «اعرض كما يراه» 2026-11-30، المرحلة 1): القائمة لا تتيح إلا مستويات الدفعة
+describe('قائمة مستوى الحساب التجريبي في ملف الدفعة', () => {
+  it('مستويات الدفعة بعددها متاحة، وما ليس فيها رمادي بسببه', async () => {
+    const { levelChoiceRows } = await import('./screens/CohortDemo.jsx');
+    const { demoLevelOptions } = await import('../../supabase/functions/leaders-api/demo-stage.js');
+    const members = [
+      { approved: true, levels: { milestone: 'beginner', impact: 'beginner', leadership: 'beginner' } },
+      { approved: true, levels: { milestone: 'beginner', impact: 'intermediate', leadership: 'beginner' } },
+      { approved: false, levels: { milestone: 'advanced', impact: 'advanced', leadership: 'advanced' } },
+    ];
+    const rows = levelChoiceRows(demoLevelOptions(members), 'milestone');
+    expect(rows.filter((r) => !r.disabled).map((r) => [r.value, r.label])).toEqual([['beginner', 'تأسيسي (2)']]);
+    expect(rows.filter((r) => r.disabled).map((r) => r.label)).toEqual(['متوسط، لا أحد في الدفعة بهذا المستوى', 'احترافي، لا أحد في الدفعة بهذا المستوى']);
+    expect(levelChoiceRows(demoLevelOptions(members), 'impact').filter((r) => !r.disabled).map((r) => r.value)).toEqual(['beginner', 'intermediate']);
+    for (const r of rows) expect(r.label).not.toMatch(DASH);
+  });
+  it('المصدر: الضبط يطلب admin.demo-set بعد تأكيد ثم يفتح، والخادم يوجّهه بصلاحية الكتابة', () => {
+    const src = read('admin-app/src/screens/CohortDemo.jsx');
+    expect(src).toContain("L('admin.demo-set', { ...scope, levels: chosen })");
+    expect(src).toContain('await confirm(DEMO_LEVEL_ASK_AR, { danger: true })');
+    expect(read('supabase/functions/leaders-api/index.ts')).toContain("'admin.demo-set': (a, b) => A.writer(a, D.setLevel, b),");
+  });
+});
