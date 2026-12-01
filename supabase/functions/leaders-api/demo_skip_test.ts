@@ -286,7 +286,7 @@ Deno.test('المشي على كل مرحلة بعد «افتح الكل»: لا 
     }
     // 2) كل فعل في DEMO_OPEN: لا «مقفل» ولا «غير متاح للحساب التجريبي»
     const ids = { check: REQS.find((x) => x.code === 'E-CASE')!.id };
-    for (const action of [...ACTION_GATES.demoOpen].filter((a: string) => !['logout', 'sessions.revoke', 'demo.fill-profile', 'demo.fill-assessment', 'demo.restart'].includes(a))) {
+    for (const action of [...ACTION_GATES.demoOpen].filter((a: string) => !['logout', 'sessions.revoke', 'demo.fill-profile', 'demo.fill-assessment', 'demo.restart', 'demo.set-level'].includes(a))) {
       await ask(action as string, BODIES[action as string]?.(ids) || {});
     }
     const locks = Object.entries(seen).filter(([, c]) => ['locked', 'demo', 'demo_only', 'out_of_program', 'pending'].includes(c) || c.startsWith('pay:'));

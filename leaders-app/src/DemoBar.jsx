@@ -11,7 +11,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { call } from './api.js';
 import { TOUR_CLOSED, TOUR_RESUME, tourClosed } from './LiveTour.jsx';
 import { gateDone } from './gates.js';
-import { demoCohortLabel, DEMO_BADGE_LINE_AR, DEMO_NAME_AR, DEMO_RESTART_AR, DEMO_RESTART_ASK_AR, DEMO_RESTART_ASK_SHARED_AR, DEMO_SHARED_LINE_AR, demoLockedStages, demoSkipTarget } from '../../supabase/functions/leaders-api/demo-stage.js';
+import { LEVEL_AR } from '../../supabase/functions/leaders-api/labels.js';
+
+/** شارة المستوى والدفعة معًا («تأسيسي، دفعة «سفراء»»): المستوى من المعتمد على الحساب نفسه، والدفعة من me.cohort */
+export function demoBarBadge(me) {
+  return [demoLevelBadge(me?.participant?.demo_levels), demoCohortLabel(me?.cohort?.name)].filter(Boolean).join('، ');
+}
+import { DEMO_DIM_KEYS, DEMO_LEVEL_ASK_AR, DEMO_LEVEL_CHANGE_AR, DEMO_LEVEL_KEYS, demoLevelBadge, demoCohortLabel, DEMO_BADGE_LINE_AR, DEMO_NAME_AR, DEMO_RESTART_AR, DEMO_RESTART_ASK_AR, DEMO_RESTART_ASK_SHARED_AR, DEMO_SHARED_LINE_AR, demoLockedStages, demoSkipTarget } from '../../supabase/functions/leaders-api/demo-stage.js';
 
 /** ما يعرضه الشريط لهذا الحساب الآن: المرحلة التي يتخطاها الزر، وهل بقي ما يُفتح */
 export function demoBarState(me) {
@@ -27,6 +33,9 @@ export default function DemoBar({ me, shared, onUpdate, onRestart }) {
   const [asking, setAsking] = useState(false);
   // على الهاتف الشريط سطر واحد، وأدواته خلف «الأدوات» (شكوى المالك 2026-11-30: الشريط كان يأكل ربع الشاشة)
   const [more, setMore] = useState(false);
+  // «غيّر المستوى» بتأكيد في الشريط نفسه، كـ«أعد من البداية»: اختيار المستوى ثم سطر بما يحدث ثم زران
+  const [leveling, setLeveling] = useState(false);
+  const [level, setLevel] = useState('');
   // «الجولة الحيّة» في الأدوات حين أُغلقت الجولة وحدها، فتُستأنف من هنا
   const [closed, setClosed] = useState(tourClosed);
   useEffect(() => { const on = () => setClosed(true); window.addEventListener(TOUR_CLOSED, on); return () => window.removeEventListener(TOUR_CLOSED, on); }, []);
@@ -43,24 +52,37 @@ export default function DemoBar({ me, shared, onUpdate, onRestart }) {
   }, []);
   const { target, canOpenAll, allOpen } = demoBarState(me);
   // اسم الدفعة التي أُنشئ لها الحساب (المرحلة 2): من دفعة الحساب نفسها كما يراها أي عضو (me.cohort). الحساب العام بلا اسم
-  const cohort = demoCohortLabel(me?.cohort?.name);
-  const run = async (action) => {
+  const cohort = demoBarBadge(me);
+  const run = async (action, body) => {
     setBusy(action); setErr('');
-    const r = await call(action);
+    const r = await call(action, body);
     setBusy('');
-    if (r.success) { onUpdate(r); if (action === 'demo.restart') { setAsking(false); onRestart?.(); } } else setErr(r.message || 'تعذّر التنفيذ، حاول مرة أخرى');
+    if (r.success) { onUpdate(r); if (action === 'demo.restart' || action === 'demo.set-level') { setAsking(false); setLeveling(false); onRestart?.(); } } else setErr(r.message || 'تعذّر التنفيذ، حاول مرة أخرى');
   };
+  const current = me?.participant?.demo_levels || {};
+  const uniform = DEMO_DIM_KEYS.every((d) => current[d] && current[d] === current[DEMO_DIM_KEYS[0]]) ? current[DEMO_DIM_KEYS[0]] : '';
   return (
-    <div ref={box} className={`demo-bar${more || asking ? ' open' : ''}`} role="region" aria-label={DEMO_NAME_AR} data-testid="demo-bar">
+    <div ref={box} className={`demo-bar${more || asking || leveling ? ' open' : ''}`} role="region" aria-label={DEMO_NAME_AR} data-testid="demo-bar">
       <div className="demo-bar-in">
         <p className="demo-bar-id">
           <b className="demo-badge" data-testid="demo-badge">{DEMO_NAME_AR}</b>
           {cohort && <b className="demo-cohort" data-testid="demo-cohort">{cohort}</b>}
-          <button type="button" className="demo-more" data-testid="demo-more" aria-expanded={more || asking} onClick={() => setMore((v) => !v)}>{more || asking ? 'الأدوات ⌃' : 'الأدوات ⌄'}</button>
+          <button type="button" className="demo-more" data-testid="demo-more" aria-expanded={more || asking || leveling} onClick={() => setMore((v) => !v)}>{more || asking || leveling ? 'الأدوات ⌃' : 'الأدوات ⌄'}</button>
           <span className="demo-line">{DEMO_BADGE_LINE_AR}{shared ? `، ${DEMO_SHARED_LINE_AR}` : ''}.</span>
-          {!asking && <button type="button" className="demo-restart" disabled={!!busy} onClick={() => { setErr(''); setAsking(true); }}>{DEMO_RESTART_AR}</button>}
+          {!asking && !leveling && <button type="button" className="demo-restart" data-testid="demo-level-change" disabled={!!busy} onClick={() => { setErr(''); setLevel(uniform); setLeveling(true); }}>{DEMO_LEVEL_CHANGE_AR}</button>}
+          {!asking && !leveling && <button type="button" className="demo-restart" disabled={!!busy} onClick={() => { setErr(''); setAsking(true); }}>{DEMO_RESTART_AR}</button>}
         </p>
-        {asking ? (
+        {leveling ? (
+          <div className="demo-ask" role="alertdialog" aria-label={DEMO_LEVEL_CHANGE_AR} data-testid="demo-level-ask">
+            <label>المستوى <select value={level} disabled={!!busy} data-testid="demo-level-pick" onChange={(e) => setLevel(e.target.value)}>
+              <option value="">اختر</option>
+              {DEMO_LEVEL_KEYS.map((l) => <option key={l} value={l}>{LEVEL_AR[l]}</option>)}
+            </select></label>
+            <span>{DEMO_LEVEL_ASK_AR}</span>
+            <button type="button" className="demo-btn" disabled={!!busy || !level} onClick={() => run('demo.set-level', { level })}>{busy === 'demo.set-level' ? 'لحظة…' : 'نعم، غيّره'}</button>
+            <button type="button" className="demo-btn ghost" disabled={!!busy} onClick={() => setLeveling(false)}>تراجع</button>
+          </div>
+        ) : asking ? (
           <div className="demo-ask" role="alertdialog" aria-label={DEMO_RESTART_AR} data-testid="demo-restart-ask">
             <span>{shared ? DEMO_RESTART_ASK_SHARED_AR : DEMO_RESTART_ASK_AR}</span>
             <button type="button" className="demo-btn" disabled={!!busy} onClick={() => run('demo.restart')}>{busy === 'demo.restart' ? 'لحظة…' : 'نعم، أعد من البداية'}</button>
