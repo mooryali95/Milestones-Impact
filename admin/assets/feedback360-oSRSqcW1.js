@@ -1,0 +1,1 @@
+import{r as e}from"./react-Ber_YKC-.js";import"./index-D5rVR0N6.js";var o=e();const s={nominating:"الترشيح",approval:"بانتظار اعتماد المستشار",open:"مفتوح للمقيّمين",closed:"أُغلق، بانتظار جلسة الاستلام",released:"سُلّم لك",cancelled:"أُلغي"},t={agree:"متفقون",mixed:"متباينون قليلًا",split:"مختلفون"};export{s as C,t as S,o as r};
