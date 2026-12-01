@@ -98,7 +98,15 @@ export async function inviteSession(s, { confirm, toast }) {
 
 // هذه الشاشة تسمي الجلسة «موعدًا» («+ موعد»، «تحرير موعد»): أسئلة التأكيد بالكلمة نفسها
 const NOUN = 'الموعد';
+// القرار 3 من تصور المنظومة (2026-12-01): تُصمَّم جلسات الدفعة من رحلتها (شبكة الأيام)، فيُخفى نموذج إنشاء الجلسة هنا ولا يُحذف.
+// التحرير والحضور والدعوة للجلسات القائمة كما هي. إعادته true تعيد الزر كما كان
+export const SESSION_FORM_IN_ACTIVITIES = false;
+// ?form=sessions يفتحه للدعم دون بناء جديد
+const sessionFormOn = () => SESSION_FORM_IN_ACTIVITIES || new URLSearchParams(readQuery()).get('form') === 'sessions';
+const cohortDaysHref = (id) => `#/leaders/programs/${encodeURIComponent(id)}?view=journey`;
+
 function Workshops({ data, reload, canWrite }) {
+  const formOn = sessionFormOn();
   const { toast, confirm } = useUI();
   const invite = async (s) => { if (await inviteSession(s, { confirm, toast })) reload(); };
   const [form, setForm] = useState(null);
@@ -156,7 +164,8 @@ function Workshops({ data, reload, canWrite }) {
             <div className="la-row between">
               <div><b title={r.code}>{reqTitle(r)}</b> {r.active === false && <small className="la-chip">موقوف في الرحلة</small>} {r.required === false && <small className="la-chip ws-counting optional" title="نشاط اختياري في البرنامج: لا يُحسب هو ولا جلساته في شيء">نشاط اختياري</small>} <small className="la-muted">{r.config?.each ? 'كل ورشة إلزامية مطلوبة بعينها' : `المطلوب حضور ${r.config?.sessions_required || SESSION_DEFAULTS.sessions_required}`} · {VERIFY_AR[r.config?.verify || 'qr']}</small>
                 <div><small className="la-muted">من رحلة «{g.name}»</small> {canWrite && !g.archived && <a className="la-link" href={journeyHref(r.program_id, `req=${encodeURIComponent(r.id)}`)}>عدّل المتطلب</a>}</div></div>
-              {canWrite && <button className="btn-sm primary ws-add" onClick={addSession}>+ موعد</button>}
+              {canWrite && (formOn ? <button className="btn-sm primary ws-add" onClick={addSession}>+ موعد</button>
+                : cohorts.map((c) => <a key={c.id} className="btn-sm ghost ws-journey" data-testid="ws-journey" href={cohortDaysHref(c.id)}>صمّم الجلسات من الرحلة{cohorts.length > 1 ? ` · ${c.name}` : ''}</a>))}
             </div>
             {list.length ? (
               <table className="la-table" style={{ marginTop: 10 }}>
@@ -182,7 +191,7 @@ function Workshops({ data, reload, canWrite }) {
                   </tr>
                 ))}</tbody>
               </table>
-            ) : <Empty compact title="لا مواعيد بعد" hint={canWrite ? 'أضف المواعيد بطريقتها (حضوري أو عن بعد) لتظهر للمشاركين.' : 'لم تُضف مواعيد لهذا المتطلب بعد.'}>{canWrite && <button className="btn-sm primary" onClick={addSession}>أضف موعدًا</button>}</Empty>}
+            ) : <Empty compact title="لا مواعيد بعد" hint={canWrite ? (formOn ? 'أضف المواعيد بطريقتها (حضوري أو عن بعد) لتظهر للمشاركين.' : 'صمّم الجلسات من رحلة الدفعة لتظهر للمشاركين.') : 'لم تُضف مواعيد لهذا المتطلب بعد.'}>{canWrite && formOn && <button className="btn-sm primary" onClick={addSession}>أضف موعدًا</button>}</Empty>}
           </section>
         );
       })}
