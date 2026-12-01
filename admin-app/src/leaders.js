@@ -16,6 +16,8 @@ export const CHANGES_PENDING = new Set([
   'admin.capstone-review',
   'admin.expert-set-status', 'admin.expert-invite', 'admin.expert-match', 'admin.expert-assign',
   'admin.expert-request-cancel', 'admin.expert-request-retry', 'admin.expert-request-complete',
+  // «غيّر الخبير» قرار الطلب المفتوح بلا عرض (expert_unoffered) وبلا مطابق: يعرضه فورًا فيخرج من الصندوق
+  'admin.expert-reassign',
   'admin.sponsor-decide',
   'admin.erasure-execute', 'admin.erasure-decline', 'admin.erasure-withdrawn',
   'admin.coaching-mark', 'admin.coaching-add',
