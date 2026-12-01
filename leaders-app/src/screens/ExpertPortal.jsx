@@ -439,11 +439,7 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQue
     {d?.success && <CohortMap items={d.items} onOpen={onOpen} />}
     {/* مستشار الدفعة (مسؤولها، تصور 2026-12-01، المرحلة 4): كشف دفعاته بالمستوى والحالة وحدهما من المصدّر الموحد، والخادم يحصر ويسجل */}
     {d?.success && d.cohorts?.length > 0 && <div className="row"><ParticipantsDownload call={(b) => xpCall('xp.participants-export', b)} title="كشف دفعتك" file="Cohort"
-<<<<<<< HEAD
       label="تنزيل كشف الدفعة" groups={['identity', 'levels', 'status']} cohorts={d.cohorts} who={{ kind: 'advisor' }} scopeAll="دفعاتك" /></div>}
-=======
-      label="تنزيل كشف الدفعة" groups={['identity', 'levels', 'status']} cohorts={d.cohorts} /></div>}
->>>>>>> origin/main
     <section className="card stack" aria-labelledby="xp-mine">
       <h2 className="as-h3" id="xp-mine">مشاركوك{d?.items?.length ? <small className="muted"> · {d.total ?? d.items.length}{d.tests ? ` (و${countAr(d.tests, 'حساب اختبار واحد', 'حسابا اختبار', 'حسابات اختبار', 'حساب اختبار')})` : ''}</small> : null}</h2>
       {/* القائمة تُقطع عند حدها بعد ترتيبها بالعمل المعلق (pickRoster): السطر يقول كم ظهر ومن أولًا */}

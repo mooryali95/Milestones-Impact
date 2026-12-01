@@ -456,11 +456,7 @@ function Dashboard({ me, onLogout }) {
             {/* التنزيل الموحد (تصور 2026-12-01، المرحلة 3): جهته وحدها، والتواصل والمستوى بصلاحيتيهما، والمستوى بموافقة المشارك، بلا درجات ولا نهائية. الخادم يحصر ويسجل */}
             {perms.export && <ParticipantsDownload call={(b) => coordCall('coord.participants-export', b)} title={`مشاركو ${org.name}`} file="Organization"
               groups={['identity', ...(perms.contact ? ['contact'] : []), ...(perms.scores ? ['levels'] : []), 'status']}
-<<<<<<< HEAD
               cohorts={(d.export_cohorts || []).map((c) => ({ id: c.cohort_id, name: c.name }))} who={{ kind: 'coordinator', perms }} scopeAll={`${org.name} كاملة`} />}
-=======
-              cohorts={(d.export_cohorts || []).map((c) => ({ id: c.cohort_id, name: c.name }))} />}
->>>>>>> origin/main
             {/* عنوان ظاهر للبحث (8.6)، لا aria-label وحده */}
             <label className="op-search"><span className="small">ابحث</span><input className="input" type="search" placeholder="بالاسم أو المسمى…" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} /></label>
             {/* المرشّح على ما يعرضه عمود «المرحلة» نفسه (org-2)، ومعه خيار يجمع من لم يكمل القياس المبدئي */}
