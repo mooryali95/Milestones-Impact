@@ -4,11 +4,12 @@
 // الصفوف من public.eco_admin_overview (admin-api: eco-overview): صف لكل بريد وأين هو بين التطبيقات. لا شيء هنا يُخزَّن:
 // العدّ والمصدر والاستحقاق تُشتق من الصفوف وقت العرض.
 import { PARTICIPANT_STATUS } from '../../supabase/functions/leaders-api/labels.js';
+import { ECO_ELIGIBLE } from '../../supabase/functions/leaders-api/eco.js';
 
 export const APPS = [['leaders', 'القادة'], ['matrix', 'المصفوفة'], ['planner', 'المخطِّط'], ['sspdf', 'SSPDF']];
 export const APP_AR = Object.fromEntries(APPS);
 // الاستحقاق المجاني للأدوات (قرار المالك 2026-12-01): من حالته في القادة «في البرنامج» أو «أنهى البرنامج»
-export const ELIGIBLE = ['enrolled', 'completed'];
+export const ELIGIBLE = ECO_ELIGIBLE;
 export const PLANNER_AR = { pending: 'معلّق', approved: 'معتمد', rejected: 'مرفوض' };
 export const VIA_AR = { self: 'دخل بنفسه', invite: 'بدعوة' };
 

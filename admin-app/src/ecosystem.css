@@ -25,3 +25,5 @@
 .eco-in { font-size: .8rem; color: var(--petrol-mid); }
 .eco-out { color: var(--ink-faint); }
 .eco-ent { margin-inline-start: 6px; background: transparent; box-shadow: inset 0 0 0 1px var(--gold-deep); color: var(--gold-text); }
+.eco-table-tool { min-width: 720px; }
+.eco-h { font-size: 1rem; font-weight: 600; margin: 26px 0 10px; }

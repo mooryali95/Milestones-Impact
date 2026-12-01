@@ -7,6 +7,8 @@ describe('المسار في عنوان الصفحة', () => {
     expect(parseRoute('#/contacts')).toEqual({ ctx: 'contacts', tab: null, id: null });
     expect(parseRoute('#/visits')).toEqual({ ctx: 'visits', tab: null, id: null });
     expect(parseRoute('#/ecosystem')).toEqual({ ctx: 'ecosystem', tab: null, id: null });
+    expect(parseRoute('#/planner')).toEqual({ ctx: 'planner', tab: null, id: null });
+    expect(parseRoute('#/sspdf')).toEqual({ ctx: 'sspdf', tab: null, id: null });
     expect(parseRoute('#leaders')).toEqual({ ctx: 'leaders', tab: null, id: null });
   });
 
