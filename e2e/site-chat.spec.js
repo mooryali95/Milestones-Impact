@@ -35,6 +35,16 @@ test('الجوال: زر المساعد تحت درج القائمة المفت�
   expect(owner).toBe('other');
   await page.locator('#drawerCloseBtn').click();
 
+  // الزر علامة مسطحة باسم متاح ويرتبط باللوحة؛ يفتح ويغلق بـEsc ويعود التركيز إليه
+  await expect(launch).toHaveAttribute('aria-label', 'اسأل Milestone Impact');
+  await expect(launch).toHaveAttribute('aria-controls', 'mi-chat-panel');
+  await launch.click();
+  await expect(launch).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#mi-chat-panel .mi-chat-mark--head')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#mi-chat-panel')).toBeHidden();
+  await expect(launch).toBeFocused();
+  await expect(launch).toHaveAttribute('aria-expanded', 'false');
   await launch.click();
   const input = page.locator('.mi-chat__input');
   await expect(input).toBeVisible();
