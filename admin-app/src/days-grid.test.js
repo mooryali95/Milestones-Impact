@@ -62,8 +62,8 @@ describe('معاينة نقل اليوم وإلغائه', () => {
     expect(mailAsk({ mail: { notify: null } })).toBe(false);
   });
   it('نتيجة البريد', () => {
-    expect(mailDoneAr({ change: { sent: 2, queued: 1 } })).toBe('أُبلغ 3');
-    expect(mailDoneAr({ sent: 2 })).toBe('أُبلغ 2');
+    expect(mailDoneAr({ change: { sent: 2, queued: 1 } })).toBe('أُبلغ 3 مشاركين');
+    expect(mailDoneAr({ sent: 2 })).toBe('أُبلغ مشاركان');
     expect(mailDoneAr({ change: { skipped: 'opted_out' } })).toBe('بلا بريد');
     expect(mailDoneAr({ error: true })).toBe('حُفظ، وتعذّر البريد');
     expect(mailDoneAr(undefined)).toBe('');
