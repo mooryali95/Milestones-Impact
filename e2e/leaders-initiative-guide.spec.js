@@ -1,5 +1,5 @@
 // رابط «دليل بناء الوثيقة خطوة بخطوة» (PDF) في صفحة «مبادرتي»: يظهر للتأسيسي في الأطر الثلاثة بجوار بطاقة البداية وسطر طيها،
-// بنسخة الحاسب على الشاشة العريضة ونسخة الهاتف على الضيقة، ولا يظهر لمستوى آخر. الخلفية مُحاكاة
+// بنسخة الحاسوب على الشاشة العريضة ونسخة الهاتف على الضيقة، ولا يظهر لمستوى آخر. الخلفية مُحاكاة
 import { test, expect } from '@playwright/test';
 
 const APP = 'http://localhost:4304/';
@@ -40,7 +40,7 @@ async function openInitiative(page, capstone) {
 test('التأسيسي في الأطر الثلاثة يرى رابط الدليل في البطاقة ثم بجوار سطر الطي', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const calls = await openInitiative(page, capstoneFor('M1I1L1'));
-  // أول فتح: الرابط داخل بطاقة البداية، بنسخة الحاسب، ويفتح في تبويب جديد
+  // أول فتح: الرابط داخل بطاقة البداية، بنسخة الحاسوب، ويفتح في تبويب جديد
   const link = page.getByRole('link', { name: LABEL });
   await expect(page.locator('.first-open').getByRole('link', { name: LABEL })).toBeVisible();
   await expect(link).toHaveCount(1);
@@ -48,6 +48,8 @@ test('التأسيسي في الأطر الثلاثة يرى رابط الدلي
   await expect(link).toHaveAttribute('target', '_blank');
   await expect(link).toHaveAttribute('rel', 'noopener');
   await expect(link).toContainText('PDF');
+  // قارئ الشاشة يُخبَر بالتبويب الجديد في اسم الرابط نفسه
+  await expect(link).toHaveAccessibleName(/يفتح في تبويب جديد/);
   // بعد «فهمت»: يبقى ظاهرًا بجوار «كيف تعمل هذه الصفحة؟» والطي مغلق
   await page.getByRole('button', { name: 'فهمت' }).click();
   const fold = page.locator('[data-first-open-fold="capstone"]');

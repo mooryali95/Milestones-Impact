@@ -16,6 +16,8 @@ export default function FirstOpen({ id, title, lines, icon = 'bulb', me = null, 
   const link = guide?.href ? (
     <a className="link small first-open-guide" href={guide.href} target="_blank" rel="noopener" data-first-open-guide={id}>
       <span className="ico" aria-hidden="true"><Ico name="doc" /></span> {guide.label} <span className="chip">PDF</span>
+      {/* التبويب الجديد يُعلَن لقارئ الشاشة، فلا ينتقل تركيزه إلى ملف PDF بلا تنبيه وهو لا يدري أن صفحته ما زالت مفتوحة خلفه */}
+      <span className="sr-only"> (يفتح في تبويب جديد)</span>
     </a>
   ) : null;
   if (!open || !tipVisible(id, me, readGuidancePref())) {

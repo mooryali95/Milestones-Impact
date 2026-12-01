@@ -28,7 +28,7 @@ describe('لمن يظهر الدليل وأي نسخة', () => {
     expect(initiativeGuide(null)).toBeNull();
     expect(initiativeGuide({ ...BEGINNER, impact: 'intermediate' }, true)).toBeNull();
   });
-  it('نسخة الهاتف للشاشة الضيقة ونسخة الحاسب لغيرها، بالتسمية نفسها', () => {
+  it('نسخة الهاتف للشاشة الضيقة ونسخة الحاسوب لغيرها، بالتسمية نفسها', () => {
     expect(initiativeGuide(BEGINNER, true)).toEqual({ href: '/media/initiative-guide-mobile-v1.pdf', label: 'دليل بناء الوثيقة خطوة بخطوة' });
     expect(initiativeGuide(BEGINNER, false)).toEqual({ href: '/media/initiative-guide-desktop-v1.pdf', label: GUIDE_LABEL });
     expect(initiativeGuide(BEGINNER).href).toBe(GUIDE_FILES.desktop);
@@ -52,7 +52,7 @@ describe('لمن يظهر الدليل وأي نسخة', () => {
 
 describe('الرابط في بطاقة البداية', () => {
   beforeEach(() => localStorage.clear());
-  const LINK = /<a class="link small first-open-guide" href="\/media\/initiative-guide-desktop-v1\.pdf" target="_blank" rel="noopener" data-first-open-guide="capstone">.*?دليل بناء الوثيقة خطوة بخطوة <span class="chip">PDF<\/span><\/a>/;
+  const LINK = /<a class="link small first-open-guide" href="\/media\/initiative-guide-desktop-v1\.pdf" target="_blank" rel="noopener" data-first-open-guide="capstone">.*?دليل بناء الوثيقة خطوة بخطوة <span class="chip">PDF<\/span><span class="sr-only"> \(يفتح في تبويب جديد\)<\/span><\/a>/;
   it('في البطاقة المفتوحة أول مرة', () => {
     const h = html({ id: 'capstone', guide: GUIDE, me: { submitted: false, readiness: 0 } });
     expect(h).toContain('class="banner mist first-open"');

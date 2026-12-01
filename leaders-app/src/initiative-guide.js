@@ -7,7 +7,7 @@ import { DIMENSIONS, LEVELS } from '../../supabase/functions/leaders-api/logic.j
 
 export const GUIDE_FILES = Object.freeze({
   mobile: '/media/initiative-guide-mobile-v1.pdf',     // صفحات طولية بعمود واحد ولقطات بعرض الجوال
-  desktop: '/media/initiative-guide-desktop-v1.pdf',   // صفحات عرضية ولقطات بعرض الحاسب، وهي نسخة الطباعة
+  desktop: '/media/initiative-guide-desktop-v1.pdf',   // صفحات عرضية ولقطات بعرض الحاسوب، وهي نسخة الطباعة
 });
 export const GUIDE_LABEL = 'دليل بناء الوثيقة خطوة بخطوة';
 // حد الجوال نفسه الذي يظهر عنده شريط التبويب السفلي في styles.css (max-width: 759px)، فنسخة الهاتف لمن يرى واجهة الهاتف

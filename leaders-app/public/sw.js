@@ -16,6 +16,8 @@ const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/favicon.svg'];
 const CACHED_DIRS = ['/assets/', '/fonts/'];
 // ما يمر إلى الشبكة كما هو ولا يمسه العامل: وسائط /media (الفيديو، ودليل المبادرة PDF الذي يُفتح في تبويب جديد).
 // فتح ملف منها تنقلٌ (mode: navigate) برد سليم من النطاق نفسه، ولو مر بفرع التنقل لحُفظ الملف مكان صفحة التطبيق '/' للعمل دون اتصال
+// حد معروف: الحماية للعامل الجديد وحده. تبويب ما زال يتحكم فيه عامل الإصدار السابق (التحديث بالدعوة) قد يحفظ الملف مكان '/'
+// في مخزنه القديم، ويصحح نفسه عند أول تنقل سليم إلى التطبيق وهو متصل، ويزول بتفعيل هذا العامل
 const NETWORK_ONLY_DIRS = ['/media/'];
 const CACHED_TYPES = /^(?:application|text)\/(?:x-)?javascript\b|^text\/css\b|^font\/|^application\/(?:x-)?font-|^application\/vnd\.ms-fontobject\b|^image\//i;
 
