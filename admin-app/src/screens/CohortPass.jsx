@@ -17,10 +17,13 @@ export default function CohortPass({ cohortId, canWrite }) {
   const [f, setF] = useState(null);
   const [busy, setBusy] = useState('');
   const load = (preview = false) => L('admin.cohort-pass', { cohort_id: cohortId, preview }).then((r) => {
-    if (!r.success) { toast(r.message); return; }
-    setD(r); setF({ formula: r.settings.formula ?? '', doc_threshold: r.settings.doc_threshold ?? '', rubric: r.settings.rubric || null });
+    // قبل نشر الخادم الجديد أو ردٍّ بلا صيغة: لا تُعرض اللوحة، ولا يتعطل المحرر
+    if (!r?.success || r.formula == null) { if (r && !r.success && r.message) toast(r.message); setD(false); return; }
+    const st = r.settings || {};
+    setD(r); setF({ formula: st.formula ?? '', doc_threshold: st.doc_threshold ?? '', rubric: st.rubric || null });
   });
   useEffect(() => { load(false); }, [cohortId]);
+  if (d === false) return null;
   if (!d || !f) return <Spinner />;
   const target = f.formula === '' ? d.default_formula : Number(f.formula);
   const needsConfirm = d.cohort.started && target === 2 && d.formula !== 2;
