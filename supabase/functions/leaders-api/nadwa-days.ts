@@ -9,8 +9,8 @@
 import { audit, db, Fail, must, randomToken } from './core.ts';
 import { missingColumn } from './missing-column.ts';
 import { journeyApproved } from './logic.js';
-import { cleanCapacity, sessionFields } from './activities.ts';
-import { cleanDayEdit, cleanGenerator, copyDays, crossGroupRefusal, CROSS_GROUP_AR, dayLocked, DAYS_MAX, DAYS_NOT_READY_AR, dayOrder, generateDays, mergeDays, nextDayFrom, planSummaryAr, redistributeDays } from './nadwa-days.js';
+import { cleanCapacity, dayMail, dayMailPreview, type DayKind, sessionFields } from './activities.ts';
+import { cleanDayEdit, cleanGenerator, cleanOverride, CONFLICT_FAIL_AR, dayConflicts, dayMailOf, copyDays, crossGroupRefusal, CROSS_GROUP_AR, dayLocked, DAYS_MAX, DAYS_NOT_READY_AR, dayOrder, generateDays, mergeDays, nextDayFrom, planSummaryAr, redistributeDays } from './nadwa-days.js';
 
 type Body = Record<string, any>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,7 +26,58 @@ export async function daysReady(): Promise<boolean> {
   ready = !err;
   return ready;
 }
-export function resetDaysReady() { ready = false; }
+export function resetDaysReady() { ready = false; moved = false; }
+let moved = false;
+/** هل رُحّل عمود الموعد السابق لليوم المنقول (20261201600000)؟ قبله يُنقل اليوم ويُبلَّغ بلا «نُقل إلى» */
+export async function movedReady(): Promise<boolean> {
+  if (moved) return true;
+  // optional-exempt: سؤال هل العمود موجود، لا قراءة جلسات
+  const { error: err } = await db.from('workshop_sessions').select('day_moved_from').limit(1);
+  if (err && !missingColumn(err)) console.error('day moved', err.message);
+  moved = !err;
+  return moved;
+}
+
+// ── تعارض المواعيد (المرحلة د): المدرب نفسه أو المكان نفسه في وقت متداخل، في كل الجلسات القائمة ──
+// تنبيه بتفاصيله. المعاينة تعرضه، والحفظ يُرفض بـday_conflict إلا بسبب مكتوب (override_reason) يُسجَّل في السجل
+const CONFLICT_SCAN = 500;
+export async function conflictsFor(days: any[], skip: string[] = []) {
+  const dated = days.filter((d) => d && d.active !== false && d.starts_at && d.ends_at);
+  if (!dated.length) return [];
+  const from = dated.map((d) => d.starts_at).sort()[0];
+  const to = dated.map((d) => d.ends_at).sort().pop();
+  // optional-exempt: جلسات متداخلة الوقت لفحص التعارض (مدرب ومكان)، لا عدّ
+  const { data, error } = await db.from('workshop_sessions').select('id, title_ar, starts_at, ends_at, expert_id, location_ar, mode, cohort_id, active')
+    .eq('active', true).lt('starts_at', new Date(Date.parse(to)).toISOString()).gt('ends_at', new Date(Date.parse(from)).toISOString()).order('starts_at').limit(CONFLICT_SCAN);
+  // الفحص لا يمر صامتًا: تعذّر القراءة يوقف الحفظ، وبلوغ السقف يُذكر في السجل
+  if (error) { console.error('day conflicts', error.message); throw new Fail('تعذّر فحص تعارض المواعيد. لم يُحفظ شيء، حاول بعد قليل', 503, 'conflict_check'); }
+  if ((data || []).length >= CONFLICT_SCAN) console.warn('day conflicts: scan cap reached', CONFLICT_SCAN);
+  const others = (data || []) as any[];
+  const seen = new Set<string>();
+  const out: any[] = [];
+  for (const d of dated) {
+    for (const c of dayConflicts(d, others, skip)) {
+      const k = `${d.day_key || d.id}|${c.id}|${c.kind}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({ ...c, day_key: d.day_key || null });
+    }
+  }
+  const cids = [...new Set(out.map((c) => c.cohort_id).filter(Boolean))];
+  const names = cids.length ? Object.fromEntries((((await db.from('cohorts').select('id, name').in('id', cids)).data || []) as any[]).map((c) => [c.id, c.name])) : {};
+  return out.map((c) => ({ ...c, cohort: names[c.cohort_id] || null }));
+}
+/** التعارض قبل الكتابة: بلا تعارض يمر، ومعه سبب يمر ويُعاد ليُسجَّل، وبلا سبب يُرفض بتفاصيله */
+function conflictGate(conflicts: any[], b: Body): string | null {
+  if (!conflicts.length) return null;
+  const why = cleanOverride(b.override_reason);
+  if (!why) throw new Fail(CONFLICT_FAIL_AR, 409, 'day_conflict', { conflicts });
+  return why;
+}
+async function auditOverride(a: any, entity: string, id: string, why: string | null, conflicts: any[]) {
+  if (!why) return;
+  await audit('admin', a.email, 'workshop.day-conflict', entity, id, null, { reason: why, conflicts: conflicts.slice(0, 50).map((c) => ({ id: c.id, kind: c.kind, day_key: c.day_key, starts_at: c.starts_at })) });
+}
 const notReady = () => new Fail(DAYS_NOT_READY_AR, 409, 'not_migrated');
 
 /** مجموعة المشارك للعد بالأيام، أو null (لا ترحيل، أو بلا مجموعة) فيبقى العد القديم. العد بالأيام نفسه مشتق: لا يُفعَّل
@@ -146,9 +197,29 @@ async function writeDays(cohortId: string, reqId: string | null, groupId: string
 }
 const pick = (d: Body) => Object.fromEntries(Object.entries(d).filter(([k]) => DAY_FIELDS.includes(k)));
 
-async function applyPlan(a: any, c: any, reqId: string, groupId: string, plan: any[]) {
+/** تعارضات ما تكتبه الخطة (الإنشاء والتحديث)، بلا مقارنة بأيام تعيد الخطة نفسها كتابتها */
+async function planConflicts(plan: any[], _existing: any[] = []) {
+  // الأيام القائمة التي لا تعيد الخطة كتابتها تُقارن كغيرها، والأيام الجديدة في الخطة نفسها يُقارن بعضها ببعض
+  const touched = plan.filter((p) => p.op === 'create' || p.op === 'update');
+  const skip = plan.map((p) => p.id).filter(Boolean);
+  const days = touched.map((p, i) => ({ ...p.day, id: p.id || `new:${p.day?.day_key || i}` }));
+  const out = await conflictsFor(days.map((d) => (String(d.id).startsWith('new:') ? { ...d, id: undefined } : d)), skip);
+  const seen = new Set<string>();
+  for (const d of days) {
+    for (const c of dayConflicts(d, days)) {
+      const k = [d.id, c.id].sort().join('|') + c.kind;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({ ...c, id: String(c.id).startsWith('new:') ? null : c.id, day_key: d.day_key || null, cohort: null });
+    }
+  }
+  return out;
+}
+async function applyPlan(a: any, c: any, reqId: string, groupId: string, plan: any[], b: Body = {}, conflicts: any[] = []) {
   const now = new Date().toISOString();
+  const why = conflictGate(conflicts, b);
   await writeDays(c.id, reqId, groupId, plan);
+  await auditOverride(a, 'cohorts', c.id, why, conflicts);
   await audit('admin', a.email, 'workshop.days', 'cohorts', c.id, null, { requirement_id: reqId, group_id: groupId, at: now, ops: plan.map((p) => ({ op: p.op, key: p.day?.day_key, id: p.id || null })) });
 }
 
@@ -166,8 +237,9 @@ export async function generate(a: any, b: Body) {
   const next = b.redistribute === true ? redistributeDays(gen as any, existing, att) : generateDays(gen as any);
   const plan = mergeDays(next, existing, att);
   const summary = planSummaryAr(plan);
-  if (b.preview === true) return { success: true, preview: true, summary, plan: plan.map((p) => ({ op: p.op, key: p.day.day_key, starts_at: p.day.starts_at, why: p.why || null })) };
-  await applyPlan(a, c, req.id, g.id, plan);
+  const conflicts = await planConflicts(plan, existing);
+  if (b.preview === true) return { success: true, preview: true, summary, conflicts, plan: plan.map((p) => ({ op: p.op, key: p.day.day_key, starts_at: p.day.starts_at, why: p.why || null })) };
+  await applyPlan(a, c, req.id, g.id, plan, b, conflicts);
   return { success: true, summary };
 }
 
@@ -187,19 +259,24 @@ export async function copy(a: any, b: Body) {
   const existing = await groupDays(c, req.id, to.id);
   const plan = mergeDays(next, existing, await attendanceOf(existing.map((s) => s.id)));
   const summary = planSummaryAr(plan);
-  if (b.preview === true) return { success: true, preview: true, summary, plan: plan.map((p) => ({ op: p.op, key: p.day.day_key, starts_at: p.day.starts_at, why: p.why || null })) };
-  await applyPlan(a, c, req.id, to.id, plan);
+  const conflicts = await planConflicts(plan, existing);
+  if (b.preview === true) return { success: true, preview: true, summary, conflicts, plan: plan.map((p) => ({ op: p.op, key: p.day.day_key, starts_at: p.day.starts_at, why: p.why || null })) };
+  await applyPlan(a, c, req.id, to.id, plan, b, conflicts);
   return { success: true, summary };
 }
 
-/** تحرير يوم واحد من الشبكة: موعده وهدفه وعنوانه ونمطه ومكانه أو رابطه وسعته ومدربه، أو إلغاؤه وإعادته. لا حذف.
- * يوم بدأ أو فيه حضور مقفل كما في المولّد: لا يُنقل ولا يُلغى ولا يتغير نمطه، ويُقبل فيه الهدف والعنوان والمدرب وحدها */
+/** تحرير يوم واحد من الشبكة: موعده (نقله) وهدفه وعنوانه ونمطه ومكانه أو رابطه وسعته ومدربه، أو إلغاؤه وإعادته. لا حذف.
+ * يوم بدأ أو فيه حضور مقفل كما في المولّد: لا يُنقل ولا يُلغى ولا يتغير نمطه، ويُقبل فيه الهدف والعنوان والمدرب وحدها.
+ * النقل والإلغاء (المرحلة د): اليوم نفسه بمفتاحه وحضوره، والمعاينة (preview) تقول من يتأثر وما يتعارض، والبريد باختيار المدير
+ * (mail: send أو silent) عبر طريق بريد الجلسة نفسه، والتعارض يُرفض إلا بسبب (override_reason) يُسجَّل */
 export async function editDay(a: any, b: Body) {
   if (!(await daysReady())) throw notReady();
   const id = String(b.id || '');
   if (!UUID.test(id)) throw new Fail('اليوم غير موجود', 404);
-  // optional-exempt: اليوم نفسه للتحرير، لا عدّ
-  const s = must(await db.from('workshop_sessions').select(`id, cohort_id, requirement_id, title_ar, starts_at, ends_at, active, mode, join_url, location_ar, capacity, expert_id, ${DAY_COLS}`).eq('id', id).maybeSingle()) as any;
+  // اليوم نفسه كاملًا (بـ*: أختام الدعوة والتذكير لطريق البريد)، لا عدّ
+  // نسخة مما قبل الحفظ: يُقارن بها البريد ما بعده، فلا تتبع صفًا يتغير بالحفظ نفسه
+  const read = must(await db.from('workshop_sessions').select('*').eq('id', id).maybeSingle()) as any;
+  const s = read ? { ...read } : null;
   if (!s || !s.day_key) throw new Fail('اليوم غير موجود', 404);
   if (b.cohort_id != null && String(b.cohort_id) !== s.cohort_id) throw new Fail('اليوم ليس من هذه الدفعة', 400, 'cohort');
   const c = await cohortOf(s.cohort_id);
@@ -210,20 +287,44 @@ export async function editDay(a: any, b: Body) {
   const same = (k: string) => (k === 'starts_at' || k === 'ends_at' ? Date.parse(out[k]) === Date.parse(s[k] || '') : JSON.stringify(out[k] ?? null) === JSON.stringify(s[k] ?? null));
   for (const k of Object.keys(out)) if (k !== 'active' && same(k)) delete out[k];
   if ('active' in out && out.active === (s.active !== false)) delete out.active;
-  if (!Object.keys(out).length) return { success: true };
+  if (!Object.keys(out).length) return { success: true, ...(b.preview === true ? { preview: true, kind: 'edit', mail: null, conflicts: [] } : {}) };
   const moving = ['active', 'starts_at', 'ends_at', 'mode', 'join_url', 'location_ar', 'capacity'].some((k) => k in out);
   if (moving && dayLocked(s, await attendanceOf([s.id]))) {
     throw new Fail('هذا اليوم بدأ أو فيه حضور، فلا يُنقل ولا يُلغى ولا يتغير مكانه. يُعدَّل هدفه وعنوانه ومدربه وحدها', 409, 'day_locked');
   }
+  // نوع التغيير لبريده: إلغاء، أو إعادة، أو نقل (موعد أو مكان أو رابط)، أو تحرير بلا بريد
+  const kind: DayKind | 'edit' = out.active === false ? 'cancel' : out.active === true ? 'restore'
+    : ['starts_at', 'ends_at', 'mode', 'join_url', 'location_ar'].some((k) => k in out) ? 'move' : 'edit';
   // اليوم بعد التحرير كاملًا بتحقق حفظ الجلسة نفسه، ثم يُكتب المتغير وحده بقيمه المتحقق منها
   const merged = checkedDay({ ...s, ...out });
+  const recheck = kind === 'move' || kind === 'restore' || 'expert_id' in out;
+  const conflicts = recheck ? await conflictsFor([{ ...merged, id, active: kind === 'cancel' ? false : merged.active }]) : [];
+  if (b.preview === true) {
+    const mail = kind === 'edit' ? null : await dayMailPreview(s, out, kind);
+    return { success: true, preview: true, kind, mail, conflicts };
+  }
+  const why = conflictGate(conflicts, b);
   const changed: Body = {};
   for (const k of Object.keys(out)) changed[k] = k in merged ? merged[k] : out[k];
-  await writeDays(s.cohort_id, s.requirement_id, null, [{ op: 'update', id, day: changed, full: false }]);
+  // النقل يحفظ موعده السابق، فيرى المشارك «نُقل إلى …» (بعد الترحيل 20261201600000)
+  if ('starts_at' in out && s.starts_at && (await movedReady())) changed.day_moved_from = s.starts_at;
+  // الإلغاء والإعادة بكتابة مشروطة بالحالة التي قُرئت: طلبان معًا أو طلب معاد لا يغيّرها إلا أحدهما (claimed)، فلا بريد مرتين
+  let claimed = true;
+  if ('active' in changed) {
+    const flip = must(await db.from('workshop_sessions').update({ active: changed.active }).eq('id', id).eq('active', !changed.active).select('id')) as any[];
+    claimed = (flip || []).length > 0;
+    delete changed.active;
+  }
+  if (Object.keys(changed).length) await writeDays(s.cohort_id, s.requirement_id, null, [{ op: 'update', id, day: changed, full: false }]);
   const before: Body = {};
   for (const k of Object.keys(out)) before[k] = s[k] ?? null;
-  await audit('admin', a.email, out.active === false ? 'workshop.day-cancel' : 'workshop.day-edit', 'workshop_sessions', id, before, out);
-  return { success: true };
+  const send = dayMailOf(b.mail) === 'send';
+  await audit('admin', a.email, kind === 'cancel' ? 'workshop.day-cancel' : kind === 'move' ? 'workshop.day-move' : 'workshop.day-edit', 'workshop_sessions', id, before, { ...out, ...(kind !== 'edit' ? { mail: send ? 'send' : 'silent' } : {}) });
+  await auditOverride(a, 'workshop_sessions', id, why, conflicts);
+  if (kind === 'edit') return { success: true, kind };
+  // البريد بعد الحفظ: تعذّره لا يُسقط الحفظ، ويُرد بنتيجته
+  const mail = await dayMail(a, s, kind, send, claimed).catch((e) => { console.error('day mail', id, (e as Error).message); return { error: true }; });
+  return { success: true, kind, mail };
 }
 
 /** «أضف يومًا» لمجموعة: المفتاح التالي بإعدادات آخر يوم وبعده بأسبوع، بمعاينة ثم حفظ. لا يمس الأيام القائمة */
@@ -239,8 +340,9 @@ export async function addDay(a: any, b: Body) {
   if (existing.filter((d) => d.day_key && d.active !== false).length >= DAYS_MAX) throw new Fail(`أيام المجموعة حتى ${DAYS_MAX}`);
   const plan = [{ op: 'create', day }];
   const summary = planSummaryAr(plan);
-  if (b.preview === true) return { success: true, preview: true, summary, plan: [{ op: 'create', key: day.day_key, starts_at: day.starts_at, why: null }] };
-  await applyPlan(a, c, req.id, g.id, plan);
+  const conflicts = await planConflicts(plan);
+  if (b.preview === true) return { success: true, preview: true, summary, conflicts, plan: [{ op: 'create', key: day.day_key, starts_at: day.starts_at, why: null }] };
+  await applyPlan(a, c, req.id, g.id, plan, b, conflicts);
   return { success: true, summary, key: day.day_key };
 }
 

@@ -245,8 +245,9 @@ function TrainingDays({ days, sessions, open, busy, join, verify, onRefresh }) {
               <b>{d.key}</b><span className="small muted">{d.starts_at ? ` · ${fmtDay(d.starts_at)}، ${fmtTime(d.starts_at)}` : ''}{s?.location ? ` · ${s.location}` : ''}{s?.trainer ? ` · مع ${s.trainer}` : ''}</span>
               {d.goal && <span className="small day-goal" style={{ display: 'block' }}>هدف اليوم: {d.goal}</span>}
             </span>
-            <span className={`chip day-state ${d.state}`}>{DAY_STATE_AR[d.state]}</span>
-            {s && d.state === 'upcoming' && <AddToCalendar id={s.id} title={s.title} start={s.starts_at} end={s.ends_at} location={s.location} />}
+            <span className={`chip day-state ${d.state}`} data-testid="day-state">{d.moved && d.starts_at ? `نُقل إلى ${fmtDay(d.starts_at)}، ${fmtTime(d.starts_at)}` : DAY_STATE_AR[d.state]}</span>
+            {s && d.state === 'upcoming' && <AddToCalendar id={s.id} title={s.title} start={s.starts_at} end={s.ends_at} location={s.location} sequence={d.moved ? Math.floor(Date.now() / 1000) : undefined} />}
+            {d.state === 'cancelled' && d.starts_at && Date.parse(d.starts_at) > Date.now() && <RemoveFromCalendar id={d.id} title={d.title} start={d.starts_at} end={d.ends_at} />}
             {s && open && d.state === 'open' && s.can_join && <button className="btn sm" disabled={busy === s.id} onClick={() => join(s)}>انضم الآن</button>}
             {s && open && d.state === 'open' && <CheckinHelp session={{ ...s, verify }} onDone={onRefresh} />}
           </li>
@@ -258,10 +259,15 @@ function TrainingDays({ days, sessions, open, busy, join, verify, onRefresh }) {
 
 // زر «أضف إلى تقويمي» لجلسة لم تبدأ بعد
 const ROUTE = `${SITES.leaders}/`;
-function AddToCalendar({ id, title, start, end, location, url }) {
+function AddToCalendar({ id, title, start, end, location, url, sequence }) {
   if (!start || new Date(start) < new Date()) return null;
-  const ev = { uid: id, title, start, end, location, url: url || ROUTE, description: `برنامج القادة من Milestone Impact. تفاصيل الجلسة ورابط الانضمام في رحلتك: ${ROUTE}` };
+  const ev = { uid: id, title, start, end, location, url: url || ROUTE, sequence, description: `برنامج القادة من Milestone Impact. تفاصيل الجلسة ورابط الانضمام في رحلتك: ${ROUTE}` };
   return <button type="button" className="link small" onClick={() => downloadIcs(ev, 'milestone-impact-session.ics')}>أضف إلى تقويمي</button>;
+}
+
+// يوم أُلغي بعد أن أضافه المشارك إلى تقويمه: ملف إلغاء بالمعرّف نفسه يزيله منه
+function RemoveFromCalendar({ id, title, start, end }) {
+  return <button type="button" className="link small" onClick={() => downloadIcs({ uid: id, title, start, end, cancelled: true }, 'milestone-impact-cancel.ics')}>احذفه من تقويمي</button>;
 }
 
 const COACH_TONE = { attended: 'ok', no_show: 'bad' };
