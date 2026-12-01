@@ -117,7 +117,7 @@ export async function adminDecide(a: Admin, b: Body) {
     await audit('admin', a.email, 'sponsor.approve', 'participants', p.id, null, { org: org.id, typed: r.typed_name, ...(why ? { reason: why.slice(0, 300) } : {}) });
     sendMail(p.email, `تأكدت رعايتك من ${org.name}`, shell(`أهلًا ${firstName(p.full_name)}`,
       mailText(`تأكدنا من ترشيحك للبرنامج برعاية ${bdi(org.name)}. رسوم القياس والبرنامج مغطاة من جهتك، وما دفعته من قبل لا يُطلب منك بعده شيء.`)
-      + mailButton(CONFIG.appUrl, 'تابع رحلتك')), [], { category: 'essential' }).catch(() => {});
+      + mailButton(CONFIG.appUrl, 'تابع رحلتك')), [], { category: 'essential', topic: 'sponsor-approved' }).catch(() => {});
     return { success: true };
   }
   const reason = b.reason ? String(b.reason).trim().slice(0, 300) : null;

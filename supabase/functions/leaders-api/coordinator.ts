@@ -8,7 +8,7 @@ import { cohortMemberIds, journeyDefinition, orgCohortSetups } from './programs.
 import { journeyMap, mapLanes, orgMapCohorts, rosterAgrees, stageNow } from './journey-map.js';
 import { rolesOf, wrongDoor } from './doors.ts';
 import {
-  allFor, audit, CONFIG, consentNeeded, coordinatorInviteMail, orgJoinUrl, logConsent, orgAccessMail, coordinatorSignInMail, coordinatorWeeklyMail, db, Fail, hash, mailGuard, must, randomCode, randomToken, reserveCodeAttempt, sendMail, sendOrDiscard,
+  allFor, audit, CONFIG, consentNeeded, coordinatorInviteMail, orgJoinUrl, logConsent, mailTopicPolicy, orgAccessMail, coordinatorSignInMail, coordinatorWeeklyMail, db, Fail, hash, mailGuard, must, randomCode, randomToken, reserveCodeAttempt, sendMail, sendOrDiscard,
 } from './core.ts';
 import { orgCohort, coordParticipant, coordPermissions, COORD_TEMPLATES, isEmail, MIN_COHORT, orgVisibility, templateOf, viewerActive, isoWeek, latinDigits, normalizeEmail, normalizePhone } from './logic.js';
 import { org as orgPayload, requireWrite } from './admin.ts';
@@ -397,9 +397,11 @@ async function notifyNewAccess(orgId: string, orgName: string, before: Record<st
   const opened = Object.keys(SENSITIVE).filter((k) => after[k] && !before[k]).map((k) => SENSITIVE[k]);
   if (!opened.length) return;
   await audit('system', null, 'org.access-widened', 'organizations', orgId, null, { opened });
+  // موقوف بسياسة البريد الواحدة (MAIL_TOPIC_POLICY): لا بريد جماعي، ويُسجَّل الحجب مرة واحدة لا لكل مشارك
+  if (mailTopicPolicy('org-access') !== 'send') { await audit('system', null, 'mail.suppressed', 'organizations', orgId, null, { topic: 'org-access', opened }).catch(() => {}); return; }
   const { data: people } = await listed(db.from('participants').select('full_name, email').eq('organization_id', orgId).neq('status', 'withdrawn')).limit(500);
   for (const p of people || []) {
-    if (p.email) sendMail(p.email, `${orgName} تطّلع على رحلتك`, orgAccessMail(p.full_name, orgName, opened), [], { category: 'essential' }).catch((e) => console.error('org access mail', e));
+    if (p.email) sendMail(p.email, `${orgName} تطّلع على رحلتك`, orgAccessMail(p.full_name, orgName, opened), [], { category: 'essential', topic: 'org-access' }).catch((e) => console.error('org access mail', e));
   }
 }
 

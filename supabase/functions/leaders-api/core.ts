@@ -356,10 +356,21 @@ export async function unsubscribeRequest(req: Request, token: string) {
 // recipient: صاحب البريد صراحةً لبريد الخبير والمنسق (مركز رسائله وتفضيلاته)، وabout: المشارك الذي يذكره الإشعار بالاسم.
 // noteRef: مرجع الإشعار في الصندوق إن خالف مرجع البريد (ref يبقى لعدّ البريد ومحو طابور المحذوف)، وactionUntil لعنصر «ينتظرك».
 // عنصر «ينتظرك» بلا noteRef لا يُغلقه شيء ولا رابط له في الصندوق (H17): إلزامي معه، وغيابه خطأ برمجي لا بريد
+// سياسة البريد الواحدة (قرار المالك 2026-12-01): إشعارات الاطلاع والصلاحيات وربط الجهة وكل تعديل أو موافقة لا تُرسل بريدًا.
+// off: لا بريد ولا إشعار (يُكتفى بسجل التدقيق، والشفافية في «ماذا ترى جهتك» وسياسة الخصوصية)، platform: إشعار في المنصة وحده.
+// المحجوب لا يدخل الطابور ولا يُعاد، ويُسجَّل mail.suppressed. القوالب باقية، وإعادة أي موضوع بحذفه من هنا
+export const MAIL_TOPIC_POLICY: Record<string, 'off' | 'platform'> = { 'org-access': 'off', 'sponsor-approved': 'platform' };
+export const mailTopicPolicy = (topic: string | null | undefined) => (topic && MAIL_TOPIC_POLICY[topic]) || 'send';
 export const ACTION_NEEDS_REF = 'actionUntil يلزمه noteRef يُغلق به الإشعار عند إنجاز العمل';
-export async function sendMail(to: string, subject: string, html: string, attachments: MailAttachment[] = [], { kind = 'notify', category = null, ref = null, purpose = null, expiresAt = null, force = false, queue = true, recipient = null, about = null, noteRef = null, actionUntil = null }: { kind?: MailKind; category?: MailCategory | null; ref?: string | null; purpose?: string | null; expiresAt?: string | null; force?: boolean; queue?: boolean; recipient?: MailRecipient | null; about?: string | null; noteRef?: string | null; actionUntil?: string | null } = {}): Promise<void | 'queued'> {
+export async function sendMail(to: string, subject: string, html: string, attachments: MailAttachment[] = [], { kind = 'notify', category = null, ref = null, purpose = null, expiresAt = null, force = false, queue = true, recipient = null, about = null, noteRef = null, actionUntil = null, topic = null }: { topic?: string | null; kind?: MailKind; category?: MailCategory | null; ref?: string | null; purpose?: string | null; expiresAt?: string | null; force?: boolean; queue?: boolean; recipient?: MailRecipient | null; about?: string | null; noteRef?: string | null; actionUntil?: string | null } = {}): Promise<void | 'queued'> {
   if (isDemoMail(to)) { console.info('leaders-api: mail to the demo account skipped:', subject); return; }
   if (actionUntil && !noteRef) throw new Error(ACTION_NEEDS_REF);
+  const policy = mailTopicPolicy(topic);
+  if (policy !== 'send') {
+    if (policy === 'platform' && kind !== 'code' && kind !== 'alert') await notify({ to, subject, html, category: category === 'essential' ? 'journey' : category, ref: noteRef ?? ref, recipient, about, mail: false }).catch((e) => console.error('notify (platform only):', e));
+    await audit('system', null, 'mail.suppressed', 'mail', null, null, { topic, policy, ref }).catch(() => {});
+    return;
+  }
   let headers: Record<string, string> | undefined;
   if (kind !== 'code' && kind !== 'alert') {
     const prep = await notify({ to, subject, html, category, ref: noteRef ?? ref, recipient, about, actionUntil });
