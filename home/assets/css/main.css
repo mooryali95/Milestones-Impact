@@ -2062,6 +2062,8 @@ body::after {
   .mi-chat-launch__tip { transition: none; }
   .mi-chat, .mi-chat.is-open, .mi-chat > *, .mi-chat.is-open > * { transform: none; transition: opacity 0.12s linear; transition-delay: 0s; }
 }
+
+
 /* ─── home/05-home-sections.css ─── */
 /* ════════════════════════════════════════════════════════════════════
    ░░  HOME SECTIONS — الأقسام الأربعة للصفحة الأم  ░░
