@@ -34,6 +34,7 @@ export function todayNumbers(inbox, o) {
     waiting: ok ? { n: inbox.total ?? items.length, oldest: ages.length ? Math.max(...ages) : null } : null,
     late: ok ? (inbox.late ?? (listed ? items.filter((i) => i.late).length : null)) : null,
     stale: listed && aged ? items.filter((i) => (i.days ?? -1) > STALE_DAYS).length : null,
+    // العدد بالحالة المخزنة نفسها التي تصفي بها قائمة «في البرنامج»، فيتطابق الرقم والقائمة (by_program يُعتمد هنا حين تحمل القائمة program_state لكل صف)
     program: o?.success ? { n: IN_PROGRAM.reduce((a, k) => a + st(k), 0), of: o.total ?? 0 } : null,
   };
 }
