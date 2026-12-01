@@ -7,7 +7,7 @@ const PORTAL = 'http://localhost:4304/x';
 const XP_TOKEN = 'x'.repeat(40);
 
 // fail: أفعال يرفضها الخادم برسالته (التحقق من التعليل، تعذّر الحفظ) لاختبار عرض الرفض
-function server({ finalStatus = 'pending', fail = {} } = {}) {
+function server({ finalStatus = 'pending', fail = {}, observations = [], queue = undefined, reviewItems = [] } = {}) {
   const calls = [];
   const state = { final: finalStatus, answers: { a1: 'pending', a2: 'pending' }, rated: false };
   const answer = (id, author, text) => ({ id, text, status: state.answers[id], status_ar: { pending: 'بانتظار تأكيد الخبير', confirmed: 'أكّده الخبير', corrected: 'صحّحه الخبير', hidden: 'أخفاه الخبير' }[state.answers[id]], expert_note: null, at: '2026-11-03T10:00:00Z', author, by_expert: false, mine: false });
@@ -45,14 +45,18 @@ function server({ finalStatus = 'pending', fail = {} } = {}) {
       ...(request().pending ? [{ key: 'peer', n: request().pending, text: `${request().pending} إجابة من زملائه بانتظار تأكيدك` }] : []),
     ],
     cohort: { id: 'c1', name: 'دفعة نوفمبر', supervision: 'peers_expert' },
+    observations,
   });
   const reply = (b) => {
     if (fail[b.action]) return { success: false, message: fail[b.action] };
     switch (b.action) {
-      case 'xp.dashboard': return { success: true, features: { hall: true, katon: false, f360: true }, expert: { full_name: 'د. سارة الحربي', title: 'مستشارة محافظ', roles: ['advisor'] }, stats: { hours: 7.5, participants: 1, attended: 2, upcoming: 0, no_show: 0 }, rating: { count: 1, min: 5 }, requests: [], sessions: [], criteria: {}, advisor_cohorts: [{ id: 'c1', name: 'دفعة نوفمبر', supervision: 'peers_expert' }] };
+      case 'xp.dashboard': return { success: true, features: { hall: true, katon: false, f360: true }, expert: { full_name: 'د. سارة الحربي', title: 'مستشارة محافظ', roles: ['advisor'] }, stats: { hours: 7.5, participants: 1, attended: 2, upcoming: 0, no_show: 0 }, rating: { count: 1, min: 5 }, requests: [], sessions: [], criteria: {}, advisor_cohorts: [{ id: 'c1', name: 'دفعة نوفمبر', supervision: 'peers_expert' }], ...(queue ? { queue } : {}) };
       case 'xp.participants': return { success: true, items: [{ id: 'p1', name: 'سارة الأحمد', first: 'سارة', title: 'مديرة مشاريع', org: 'جهة الاختبار', status: 'enrolled', cohort: 'دفعة نوفمبر', advisor: true, role_ar: null, level: 'intermediate', level_ar: 'متوسط', approved: true, stage: 'التوجيه على رأس العمل', progress: 55, late: 1, stuck_days: 4, stuck_title: 'تسليم هيكل المشروع', continuous: 72, needs: 4 }], cohorts: [] };
       case 'xp.participant': return file();
-      case 'xp.reviews': return { success: true, advisor: true, items: [] };
+      case 'xp.reviews': return { success: true, advisor: true, items: reviewItems };
+      case 'xp.nudge': return { success: true, sent: 1, skipped: {} };
+      case 'xp.review-bulk': return { success: true };
+      case 'xp.observation-remove': return { success: true };
       case 'xp.sus-state': return { success: true, ready: true, due: true, answered: false };
       case 'xp.peer-list': return peerList();
       case 'xp.peer-review': state.answers[b.answer_id] = b.status; return peerList();
@@ -206,4 +210,47 @@ test('رفض الخادم في لوحة الخبير: طابور الأقران 
   await hall.getByRole('button', { name: 'افتح القاعة' }).click();
   await expect(hall.getByRole('alert')).toContainText('لا تملك فتح قاعة لهذه الدفعة');
   await noSuccessWith(page, 'لا تملك فتح قاعة');
+});
+
+// التأكيد قبل القرار (تصور سهولة الاستخدام 0أ): اللوح يحمل الفعل، و«تراجع» لا يرسل شيئًا، والفعل يرسل
+async function confirmSheet(page, { open, verb, text, action, calls }) {
+  await open();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText(text);
+  await expect(ask.getByRole('button', { name: verb })).toBeVisible();
+  await ask.getByRole('button', { name: 'تراجع' }).click();
+  await expect(ask).toHaveCount(0);
+  expect(calls.find((c) => c.action === action)).toBeUndefined();
+  await open();
+  await page.getByRole('alertdialog').getByRole('button', { name: verb }).click();
+  await expect.poll(() => calls.find((c) => c.action === action)).toBeTruthy();
+  return calls.find((c) => c.action === action);
+}
+
+test('لوحة الخبير: «ذكّر» العالق و«قرأتها كلها» بلوح تأكيد يحمل الفعل', async ({ page }) => {
+  const sub = (id, at) => ({ id, status: 'submitted', participant_id: 'p1', submitted_at: at, participants: { full_name: 'سارة الأحمد', organization_name: 'جهة الاختبار' }, learning_models: { key: 'stakeholders', title_ar: 'خريطة أصحاب المصلحة' } });
+  const s = server({ queue: { total: 1, items: [], idle: [{ participant_id: 'p1', name: 'سارة الأحمد', mentor: true, days: 9 }], stuck: [] }, reviewItems: [sub('r1', '2026-11-02T10:00:00Z'), sub('r2', '2026-11-01T10:00:00Z')] });
+  await page.route(/functions\/v1\/leaders-api/, s.route);
+  await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
+  await page.goto(PORTAL);
+  const idle = page.getByTestId('triage-idle');
+  const nudge = await confirmSheet(page, { calls: s.calls, action: 'xp.nudge', verb: 'أرسل التذكير', text: 'يصل سارة الأحمد تذكير باسمك',
+    open: () => idle.getByRole('button', { name: 'ذكّر' }).click() });
+  expect(nudge.participant_ids).toEqual(['p1']);
+  const bulk = await confirmSheet(page, { calls: s.calls, action: 'xp.review-bulk', verb: 'علّمها مقروءة', text: 'ستُعلِّم تسليمين من سارة الأحمد مقروءًا',
+    open: () => page.getByRole('button', { name: 'قرأتها كلها' }).click() });
+  expect(bulk.participant_id).toBe('p1');
+});
+
+test('ملف المشارك: حذف ملاحظة الخبير بلوح تأكيد «احذف الملاحظة»', async ({ page }) => {
+  const s = server({ observations: [{ id: 'o1', kind: 'note', title: '', body: 'يحتاج دعمًا في هيكلة المشروع.', source: 'advisor', visible: false, mine: true, created_at: '2026-11-02T10:00:00Z' }] });
+  await page.route(/functions\/v1\/leaders-api/, s.route);
+  await page.addInitScript((t) => localStorage.setItem('mi_leaders_expert_session', t), XP_TOKEN);
+  await page.goto(PORTAL);
+  await page.getByRole('region', { name: /مشاركوك/ }).getByRole('button', { name: 'افتح الملف' }).click();
+  const notes = page.getByRole('region', { name: 'ملاحظات الملف' });
+  await expect(notes).toContainText('يحتاج دعمًا في هيكلة المشروع.');
+  const rm = await confirmSheet(page, { calls: s.calls, action: 'xp.observation-remove', verb: 'احذف الملاحظة', text: 'تُحذف الملاحظة من ملفه',
+    open: () => notes.getByRole('button', { name: 'احذف', exact: true }).click() });
+  expect(rm.id).toBe('o1');
 });

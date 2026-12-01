@@ -186,3 +186,28 @@ test('أجهزتك: الاسم في الشريط يفتح الملف، وإنه�
   await expect(page.getByText('Safari على iPhone أو iPad')).toHaveCount(0);
   expect(sent.find((b) => b.action === 'sessions.revoke')).not.toHaveProperty('id');
 });
+
+test('مفاتيح المرور: الحذف بلوح تأكيد «احذف المفتاح»، و«تراجع» لا يرسل شيئًا', async ({ page }) => {
+  const sent = [];
+  const keys = [{ id: 'k1', device_label: 'iPhone', created_at: '2026-10-01T10:00:00Z', last_used_at: '2026-10-20T10:00:00Z' }];
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    sent.push(b);
+    const r = { me, 'passkey.list': { success: true, passkeys: keys }, 'passkey.remove': { success: true, passkeys: [] }, 'sessions.list': { success: true, sessions: [] }, certificate: { success: true, certificate: null } }[b.action];
+    await route.fulfill({ json: r ?? { success: true } });
+  });
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-security-0000000000000000'); });
+  await page.goto(APP);
+  await page.getByRole('button', { name: 'سارة الأحمد' }).click();
+  const box = page.getByRole('heading', { name: 'مفاتيح المرور' }).locator('..');
+  await box.getByRole('button', { name: 'حذف' }).click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('حذف مفتاح «iPhone»؟');
+  await ask.getByRole('button', { name: 'تراجع' }).click();
+  await expect(ask).toHaveCount(0);
+  expect(sent.find((b) => b.action === 'passkey.remove')).toBeUndefined();
+  await box.getByRole('button', { name: 'حذف' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'احذف المفتاح' }).click();
+  await expect.poll(() => sent.find((b) => b.action === 'passkey.remove')).toMatchObject({ id: 'k1' });
+  await expect(page.getByText('iPhone', { exact: true })).toHaveCount(0);
+});
