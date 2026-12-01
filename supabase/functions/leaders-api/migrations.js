@@ -229,7 +229,8 @@ export const MIGRATIONS = [
   '20261130900000_leaders_initiative_type_field',
   '20261201000000_leaders_initiative_type_examples',
   '20261201100000_leaders_capstone_resets',
-  '20261201110000_leaders_card_gate_with_document',
+  '20261201300000_leaders_length_cue_lab12',
+  '20261201310000_leaders_card_gate_with_document',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -369,5 +370,6 @@ export const MIGRATION_GATES = {
   '20261130900000_leaders_initiative_type_field': ["tolerant", "محتوى نماذج فقط. حقل اختياري جديد في البطاقة وخاصية only_beginner لا تقرؤها الدوال الأقدم فتعرضه للمستويات كلها اختياريًا، ولا يتغير به مطلوب ولا جاهزية"],
   '20261201000000_leaders_initiative_type_examples': ["tolerant", "محتوى نماذج فقط. خاصية examples_by_type لا تقرؤها الدوال ولا التطبيقات الأقدم فتعرض التلميح العام كما كان، ولا يتغير بها مطلوب ولا جاهزية"],
   '20261201100000_leaders_capstone_resets': ["tolerant", "جدول جديد فارغ يكتبه إجراء admin.capstone-reset وحده. قبل الترحيل يرد الإجراء «غير متاح الآن»."],
-  '20261201110000_leaders_card_gate_with_document': ["tolerant", "الدالة تقرأ القيمة الجديدة إن وُجدت وحدها (cardGateOf في logic.js)، وقبل الترحيل يفشل حفظها برسالة القاعدة وتبقى القيمتان القائمتان كما هما"],
+  '20261201300000_leaders_length_cue_lab12': ["tolerant", "بيانات محتوى فقط، تكملة 20261130800000: الخيارات الخاطئة تُطال لتصير بدائل مقنعة فلا تُعرف الصحيحة"],
+  '20261201310000_leaders_card_gate_with_document': ["tolerant", "الدالة تقرأ القيمة الجديدة إن وُجدت وحدها (cardGateOf في logic.js)، وقبل الترحيل يفشل حفظها برسالة القاعدة وتبقى القيمتان القائمتان كما هما"],
 };

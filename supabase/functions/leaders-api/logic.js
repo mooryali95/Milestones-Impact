@@ -1651,7 +1651,7 @@ export const SUBMIT_ONLY_MODELS = Object.freeze(['milestone-register', 'benefits
 // provisional (الأصل): الرحلة تمضي بعد تسليم البطاقة والمستشار يراجعها خلال يومي عمل. approval: الرحلة تنتظر اعتمادها.
 // يُحسم هنا وحده (acceptOf) ويُلغي config.accept للبطاقة في كل نسخة. واعتماد البطاقة شرط لتسليم الوثيقة في هاتين القيمتين (cardGate في capstone.js)
 export const CHARTER_MODEL_KEY = 'initiative-charter';
-// with_document (قرار المالك 2026-11-30، ترحيل 20261201110000): الرحلة كما في provisional تمامًا (acceptOf لا يفرّق بينهما)،
+// with_document (قرار المالك 2026-11-30، ترحيل 20261201310000): الرحلة كما في provisional تمامًا (acceptOf لا يفرّق بينهما)،
 // والفرق في تسليم الوثيقة وحده: تُقدَّم والبطاقة مسلَّمة ولو لم تُعتمد، فيراجعها المستشار معها (cardGate في capstone.js)
 export const CARD_WITH_DOCUMENT = 'with_document';
 export const CARD_GATES = Object.freeze(['provisional', 'approval', CARD_WITH_DOCUMENT]);

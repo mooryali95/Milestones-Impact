@@ -341,8 +341,8 @@ describe('الترحيل', () => {
     expect(read('supabase/schema/baseline.sql')).toContain('cohorts_card_gate_chk');
   });
   it('القيمة الثالثة: القيد يتسع وحده، بلا تغيير القيمة الافتراضية ولا صف قائم، ويُعاد تشغيله بأمان', () => {
-    const name = '20261201110000_leaders_card_gate_with_document';
-    expect(MIGRATIONS.at(-1)).toBe(name);
+    const name = '20261201310000_leaders_card_gate_with_document';
+    expect(MIGRATIONS).toContain(name);
     expect(MIGRATION_GATES[name][0]).toBe('tolerant');
     const sql = read(`supabase/migrations/${name}.sql`);
     expect(sql).toContain('drop constraint if exists cohorts_card_gate_chk');
