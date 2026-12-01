@@ -54,6 +54,7 @@ import SponsorNote from './SponsorNote.jsx';
 const Capstone = lazyView(() => import('./screens/Capstone.jsx'));
 const Katon = lazyView(() => import('./screens/Katon.jsx'));
 const HallScreen = lazyView(() => import('./screens/Hall.jsx'));
+import TopBar from './TopBar.jsx';
 import LiveTour, { captureDemoLink, DemoConflict, demoPending, dropDemoLink, tourMode } from './LiveTour.jsx';
 import { captureTryLink, TRY_GONE, TryLinkAsk, TryLinkGone } from './TryLink.jsx';
 import DemoBar from './DemoBar.jsx';
@@ -222,14 +223,14 @@ function Shell({ tag, back = true, home = null, children }) {
   return (
     <>
       <a className="skip-link" href="#main">تخطَّ إلى المحتوى</a>
-      <header className="topbar"><div className="topbar-in">
-        {home ? <a className="topbar-logo" href={home} aria-label={`Milestone Impact: ${tag}`}><img src={logo} alt="" /></a>
-          : back ? <a className="topbar-logo" href="/" aria-label="Milestone Impact: الرئيسية"><img src={logo} alt="" /></a> : <img src={logo} alt="Milestone Impact" />}
-        <span className="tag">{tag}</span><span className="spacer" />{back && <BackLink ownHome={!!home} />}
-      </div></header>
-      {/* البوابات المستقلة (الخبير والجهة والمقيّم...) قسم واحد: خطؤها لا يُسقط الترويسة ولا التذييل */}
-      <main id="main" tabIndex={-1}><SectionBoundary key={tag} onHome={home ? () => { location.href = home; } : null} homeLabel="الرئيسية">{children}</SectionBoundary></main>
-      <footer className="foot">© Milestone Impact. جميع الحقوق محفوظة. <LegalLink /></footer>
+      {/* ترويسة الأدوار كلها (TopBar.jsx): أفعال حساب الخبير والجهة تصل آخرها من شاشتها بـ HeaderActions */}
+      <TopBar tag={tag} end={back && <BackLink ownHome={!!home} />}
+        logo={home ? <a className="topbar-logo" href={home} aria-label={`Milestone Impact: ${tag}`}><img src={logo} alt="" /></a>
+          : back ? <a className="topbar-logo" href="/" aria-label="Milestone Impact: الرئيسية"><img src={logo} alt="" /></a> : <img src={logo} alt="Milestone Impact" />}>
+        {/* البوابات المستقلة (الخبير والجهة والمقيّم...) قسم واحد: خطؤها لا يُسقط الترويسة ولا التذييل */}
+        <main id="main" tabIndex={-1}><SectionBoundary key={tag} onHome={home ? () => { location.href = home; } : null} homeLabel="الرئيسية">{children}</SectionBoundary></main>
+        <footer className="foot">© Milestone Impact. جميع الحقوق محفوظة. <LegalLink /></footer>
+      </TopBar>
     </>
   );
 }
@@ -644,15 +645,15 @@ function Participant() {
   return (
     <>
       <a className="skip-link" href="#main">تخطَّ إلى المحتوى</a>
-      <header className="topbar" style={me?.org?.color ? { '--org': me.org.color } : undefined}>
-        <div className="topbar-in">
+      <TopBar style={me?.org?.color ? { '--org': me.org.color } : undefined} tag="رحلة القادة"
+        logo={<>
           {/* الشعار بيت صاحبه: المسجّل يعود إلى رحلته، والزائر إلى الموقع العام */}
           {me ? <a className="topbar-logo" href="/" aria-label="Milestone Impact: رحلتي" onClick={(e) => { e.preventDefault(); go('home'); }}><img src={logo} alt="" /></a>
             : <a className="topbar-logo" href={SITE_URL} aria-label="Milestone Impact: الموقع الرئيسي"><img src={logo} alt="" /></a>}
           {me?.org && <OrgMark org={me.org} />}
-          <span className="tag">رحلة القادة</span>
-          {navItems.length > 0 && <Nav className="nav-tabs" items={navItems} view={navView} onGo={onNav} />}
-          <span className="spacer" />
+        </>}
+        items={navItems.length > 0 && <Nav className="nav-tabs" items={navItems} view={navView} onGo={onNav} />}
+        end={<>
           {install && <button className="link small install" onClick={doInstall}>ثبّت التطبيق</button>}
           {me && !me.participant.is_demo && (
             <button type="button" className={`msgs-btn${view === 'messages' ? ' on' : ''}`} aria-current={view === 'messages' ? 'page' : undefined}
@@ -670,8 +671,7 @@ function Participant() {
           {!me && !booting && <SiteBackLink />}
           {me && <AccountSwitch here="participant" doors={me.switch_to} doSwitch={(to) => call('me.switch', { to })} />}
           {me && <button className="link small logout" onClick={logout}>خروج</button>}
-        </div>
-      </header>
+        </>} />
       {/* شارة الحساب التجريبي: في كل شاشة منه، من اللوحة أو برابط تجربة، ولا تُغلق (DemoBar.jsx) */}
       {me?.participant?.is_demo && <DemoBar me={me} shared={demoShared} onUpdate={accept} onRestart={() => go('home')} />}
       {!online && !reconnectShown && <div className="offline-bar" role="status">أنت دون اتصال. تحتاج اتصالًا لعرض رحلتك وحفظ ما تكتبه.</div>}

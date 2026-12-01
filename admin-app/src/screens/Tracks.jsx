@@ -52,7 +52,7 @@ function Board({ tracks, onOpen }) {
     <>
       <section className="tx-hero">
         <div className="tx-hero-head">
-          <div><span className="tx-eyebrow">Leadership Tracks</span><h2>المسارات السبعة والعشرون</h2>
+          <div><span className="tx-eyebrow" lang="en">Leadership Tracks</span><h2>المسارات السبعة والعشرون</h2>
             <p>كل مسار تركيبة فريدة من مستويات الأطر الثلاثة، له هويته وكتابه ورحلته. افتح أي مسار لترى مشاركيه وكتابه كاملًا.</p></div>
           <button className="la-btn" data-testid="open-track-cards" onClick={() => onOpen(CARDS_ROUTE)}>بطاقات المسارات</button>
         </div>
@@ -64,20 +64,20 @@ function Board({ tracks, onOpen }) {
         </div>
       </section>
       <div className="tx-legend">
-        <span>كل لوحة مستوى في <b>Milestone</b>، صفوفها مستوى <b>Impact</b>، وأعمدتها مستوى <b>Leadership</b>.</span>
+        <span>كل لوحة مستوى في <b lang="en">Milestone</b>، صفوفها مستوى <b lang="en">Impact</b>، وأعمدتها مستوى <b lang="en">Leadership</b>.</span>
         <span className="tx-scale"><i />شدة الذهبي = عدد المشاركين</span>
       </div>
       <div className="tx-boards">{LVLS.map((ml) => {
         const n = tr.filter((t) => t.milestone_level === ml).reduce((a, t) => a + (st[t.key]?.total || 0), 0);
         return (
           <section key={ml} className="tx-board">
-            <header><span className="tx-roman">{ROMAN[ml]}</span><div><small>Milestone</small><b>{LVL[ml]}</b></div><span className="tx-board-n"><b>{n}</b>مشارك</span></header>
+            <header><span className="tx-roman">{ROMAN[ml]}</span><div><small lang="en">Milestone</small><b>{LVL[ml]}</b></div><span className="tx-board-n"><b>{n}</b>مشارك</span></header>
             <div className="tx-grid">
-              <span className="tx-corner">صفوف Impact<br />أعمدة Leadership</span>
-              {LVLS.map((l) => <span key={l} className="tx-axis col"><i>L</i>{LVL[l]}</span>)}
+              <span className="tx-corner">صفوف <span lang="en">Impact</span><br />أعمدة <span lang="en">Leadership</span></span>
+              {LVLS.map((l) => <span key={l} className="tx-axis col"><i lang="en">L</i>{LVL[l]}</span>)}
               {LVLS.map((il) => (
                 <React.Fragment key={il}>
-                  <span className="tx-axis row"><i>I</i>{LVL[il]}</span>
+                  <span className="tx-axis row"><i lang="en">I</i>{LVL[il]}</span>
                   {LVLS.map((ll) => cell(trackKey(ml, il, ll)))}
                 </React.Fragment>
               ))}

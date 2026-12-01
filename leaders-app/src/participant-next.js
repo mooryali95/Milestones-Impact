@@ -1,0 +1,40 @@
+// رحلة المشارك (المرحلة 1 من تصور سهولة الاستخدام، 2026-12-01): دوال صرفة تقرؤها شاشة الرحلة والقياس،
+// فيبقى رقم التقدم وسطر العودة والخطوة التالية من مصدر واحد هو المراحل نفسها (stageTally)
+import { countAr } from '../../supabase/functions/leaders-api/labels.js';
+import { stageTally, stagesOfAr } from './journey-copy.js';
+
+/** نسبة التقدم من المراحل المعدودة وحدها، فتطابق «أنجزت X من N» في الرأس */
+export function stagePercent(journey) {
+  const { done, total } = stageTally(journey || []);
+  return total ? Math.round((done / total) * 100) : 0;
+}
+
+/** سطر العودة: ما أُنجز وما بقي */
+export function returnStateAr(journey) {
+  const { done, total } = stageTally(journey || []);
+  if (!total) return '';
+  if (done >= total) return 'أنجزت المراحل كلها.';
+  const left = total - done;
+  const leftAr = countAr(left, 'وبقيت مرحلة واحدة', 'وبقيت مرحلتان', 'مراحل', 'مرحلة');
+  const tail = left > 2 ? `وبقيت ${leftAr}` : leftAr;
+  return `أنجزت ${done} من ${stagesOfAr(total)}، ${tail}.`;
+}
+
+/** عداد القياس: «سؤال x من N» والوقت الباقي تقديرًا من متوسط القياس (لا حد زمني) */
+export function quizPosition(idx, total, estMinutes) {
+  const pos = `سؤال ${Math.min(idx + 1, total)} من ${total}`;
+  if (!estMinutes || !total) return { pos, left: '' };
+  const m = Math.max(1, Math.round((estMinutes * (total - idx)) / total));
+  return { pos, left: m === 1 ? 'بقيت دقيقة تقريبًا' : `بقي نحو ${countAr(m, 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة')}` };
+}
+
+/** الخطوة التالية في الشريط: زر أساسي واحد. معطل بسبب ظاهر قبل اعتماد المسار، ولا شريط حين لا خطوة */
+export function nextAction({ next = null, reading = null, approved = false } = {}) {
+  if (next) {
+    const t = next.item.title_ar;
+    return { kind: 'item', label: next.item.status === 'returned' ? `عدّل «${t}»` : `ابدأ «${t}»` };
+  }
+  if (reading) return { kind: 'read', label: 'أكمل الفصل التالي' };
+  if (!approved) return { kind: 'wait', label: 'بانتظار اعتماد مسارك', disabled: true, reason: 'يراجع المستشار نتيجتك ويعتمد مسارك، ثم يُفتح برنامجك وكتابك ويصلك بريد بذلك.' };
+  return null;
+}

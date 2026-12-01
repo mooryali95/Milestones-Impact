@@ -9,6 +9,7 @@
 // محادثته لأحد دون فعله. والمحادثة له وحده، ويحذفها متى شاء.
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { call } from '../api.js';
+import { askConfirm } from '../ConfirmDialog.jsx';
 import ChooseExpert from './ChooseExpert.jsx';
 import PeerRequests from './PeerRequests.jsx';
 import AskExpert from './AskExpert.jsx';
@@ -67,7 +68,7 @@ export function GuideChat({ context = 'program', chapterId = null, onConfirm, in
     onConfirm?.(questionOf(i));
   };
   const clear = async () => {
-    if (!window.confirm(`تختفي محادثتك من صفحتك الآن. وتبقى نسخة منها لدى فريق المنصة لضمان الجودة، ثم تُحذف نهائيًا بعد ${daysGenAr(d.retention_days)} من كتابتها. متابعة؟`)) return;
+    if (!(await askConfirm(`تختفي محادثتك من صفحتك الآن. وتبقى نسخة منها لدى فريق المنصة لضمان الجودة، ثم تُحذف نهائيًا بعد ${daysGenAr(d.retention_days)} من كتابتها. متابعة؟`, { ok: 'امسح المحادثة', danger: true }))) return;
     const r = await call('guide.clear');
     if (r.success) load(); else setErr(r.message);
   };

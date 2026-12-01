@@ -59,7 +59,7 @@ describe('ملاحظات الملف: تعديل وحذف للكاتب', () => {
   });
   it('الزران لملاحظة الناظر وحده، والحذف بتأكيد', () => {
     expect(file).toMatch(/\{o\.mine && <span/);
-    expect(file).toMatch(/window\.confirm\(NOTE_EDIT_AR\.confirm\)/);
+    expect(file).toMatch(/await askConfirm\(NOTE_EDIT_AR\.confirm, \{ ok: 'احذف الملاحظة', danger: true \}\)/);
   });
   it('لا قص صامت لقائمة الملاحظات', () => {
     expect(file).toMatch(/اعرض كل الملاحظات \(\$\{list\.length\}\)/);

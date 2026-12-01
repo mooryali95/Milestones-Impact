@@ -149,6 +149,8 @@ test('الوثيقة الاحترافية: النافذة تُفتح مع الن
   let answered = false;
   await open(page, { 'capstone.doc': async () => { await held; answered = true; return { success: true, doc: DOC }; } });
   await toCapstone(page);
+  // الملفات في «المزيد» (المرحلة 1 من تصور سهولة الاستخدام)
+  await page.getByTestId('export-more').locator('summary').click();
   const popup = page.waitForEvent('popup', { timeout: 3000 });
   await page.getByRole('button', { name: 'ملف العمل الكامل' }).click();
   const win = await popup;
@@ -160,6 +162,7 @@ test('الوثيقة الاحترافية: النافذة تُفتح مع الن
 test('الوثيقة الاحترافية: إن رفض الخادم تُغلق النافذة الفارغة وتظهر رسالته', async ({ page }) => {
   await open(page, { 'capstone.doc': { success: false, message: 'تعذّر تجهيز الوثيقة الآن' } });
   await toCapstone(page);
+  await page.getByTestId('export-more').locator('summary').click();
   const popup = page.waitForEvent('popup', { timeout: 3000 });
   await page.getByRole('button', { name: 'ملف العمل الكامل' }).click();
   const win = await popup;
@@ -216,15 +219,15 @@ test('القياس البعدي: إلغاء المقيّم بتأكيد، وال
   await expect(page.getByText(/دعوت 3 مقيّمين، وهو الحد/)).toBeVisible();
 
   // رفض التأكيد لا يلغي شيئًا، وقبوله يلغي بعد ذكر صاحب الدعوة وأن رابطه يتوقف
-  const dialogs = [];
-  page.once('dialog', (d) => { dialogs.push(d.message()); d.dismiss(); });
   await list.locator('li', { hasText: 'خالد' }).getByRole('button', { name: 'إلغاء' }).click();
-  await expect.poll(() => dialogs.length).toBe(1);
-  expect(dialogs[0]).toContain('خالد');
-  expect(dialogs[0]).toContain('يتوقف الرابط');
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('خالد');
+  await expect(ask).toContainText('يتوقف الرابط');
+  await page.keyboard.press('Escape');
+  await expect(ask).toHaveCount(0);
   expect(calls.filter((c) => c.action === 'rater.revoke')).toHaveLength(0);
-  page.once('dialog', (d) => d.accept());
   await list.locator('li', { hasText: 'خالد' }).getByRole('button', { name: 'إلغاء' }).click();
+  await ask.getByRole('button', { name: 'ألغِ الدعوة' }).click();
   await expect(list.locator('li', { hasText: 'خالد' })).toHaveCount(0);
   expect(calls.find((c) => c.action === 'rater.revoke')).toMatchObject({ id: 'x2' });
 
@@ -244,14 +247,13 @@ test('طلب التوجيه لا يُغلق بلا تأكيد', async ({ page })
   await page.locator('[data-fold="guidance"] > summary').click();
   const card = page.getByRole('region', { name: 'طلبات التوجيه' });
   const close = card.getByRole('button', { name: 'أغلق الطلب' });
-  const dialogs = [];
-  page.once('dialog', (d) => { dialogs.push(d.message()); d.dismiss(); });
   await close.click();
-  await expect.poll(() => dialogs.length).toBe(1);
-  expect(dialogs[0]).toContain('لا يُعاد فتحه');
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('لا يُعاد فتحه');
+  await ask.getByRole('button', { name: 'تراجع' }).click();
   expect(calls.filter((c) => c.action === 'peer.close')).toHaveLength(0);
-  page.once('dialog', (d) => d.accept());
   await close.click();
+  await ask.getByRole('button', { name: 'أغلق الطلب' }).click();
   await expect.poll(() => calls.filter((c) => c.action === 'peer.close').length).toBe(1);
 });
 

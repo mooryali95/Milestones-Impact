@@ -23,7 +23,7 @@ describe('تأكيد اعتماد التقييم الختامي', () => {
     expect(t).not.toContain('يُبلغ المشارك');
   });
   it('زر «اعتمد» في البوابة واللوحة لا يرسل التصويت قبل التأكيد', () => {
-    expect(read('leaders-app/src/screens/ExpertFile.jsx')).toMatch(/window\.confirm\(finalApproveConfirm\(live, f\.approval\)\)\) run\('xp\.final-eval-vote', \{ vote: 'approve' \}/);
+    expect(read('leaders-app/src/screens/ExpertFile.jsx')).toMatch(/await askConfirm\(finalApproveConfirm\(live, f\.approval\), \{ ok: 'اعتمد التقييم' \}\)\) run\('xp\.final-eval-vote', \{ vote: 'approve' \}/);
     const admin = read('admin-app/src/screens/FinalEval.jsx');
     expect(admin).toMatch(/await confirm\(finalApproveConfirm\(live, d\.approval\)/);
     expect(admin).toMatch(/onClick=\{voteApprove\}>اعتمد</);

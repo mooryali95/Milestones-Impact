@@ -43,7 +43,7 @@ test('اللوحة في رحلة واحدة: هيكل أثناء التحميل�
   await page.goto(PORTAL);
   await expect(page.locator('[aria-busy="true"][aria-label="جارٍ تحميل لوحتك"]')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'أهلًا د. سارة الحربي' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: /^للقراءة/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^راجع/ })).toBeVisible();
   await expect(page.getByText('خالد العتيبي').first()).toBeVisible();
   expect(calls.map((c) => c.action)).toEqual(['xp.dashboard']);
 });
@@ -140,4 +140,28 @@ test('رابط دعوة تالف لا يُرسل للتحقق: رسالة واض
   await expect(page.getByRole('alert')).toHaveText('رابط الدعوة غير مكتمل. ادخل ببريدك، ونرسل لك رمزًا.');
   expect(calls.filter((c) => c.action === 'xp.auth-verify')).toHaveLength(0);
   expect(page.url()).toBe(PORTAL);
+});
+
+// المرحلة 2 من تصور سهولة الاستخدام: «مطلوب منك الآن» ثم «راجع» قبل الأرقام، ولا طلب تعديل بملاحظة فارغة
+test('ترتيب العمل: «راجع» قبل الأرقام، ولا يُرسل طلب تعديل بملاحظة فارغة أو مسافات', async ({ page }) => {
+  const calls = await mount(page, base);
+  await page.goto(PORTAL);
+  const review = page.getByRole('region', { name: /^راجع/ });
+  await expect(review).toBeVisible();
+  const [rb, kb] = [await review.boundingBox(), await page.locator('.xpp-kpis').boundingBox()];
+  expect(rb.y).toBeLessThan(kb.y);
+  await review.getByRole('button', { name: 'اقرأ' }).click();
+  const ret = review.getByRole('button', { name: 'يحتاج تعديلًا' });
+  await expect(ret).toBeDisabled();
+  await expect(ret).toHaveAccessibleDescription(/اكتب ملاحظة/);
+  await ret.click({ force: true });
+  await review.getByRole('textbox').fill('   ');
+  await expect(ret).toBeDisabled();
+  await ret.click({ force: true });
+  expect(calls.filter((c) => c.action === 'xp.review')).toHaveLength(0);
+  await review.getByRole('textbox').fill('أضف مؤشرًا قابلًا للقياس');
+  await expect(ret).toBeEnabled();
+  await ret.click();
+  await expect.poll(() => calls.find((c) => c.action === 'xp.review')).toMatchObject({ status: 'returned', feedback: 'أضف مؤشرًا قابلًا للقياس' });
+  expect(calls.filter((c) => c.action === 'xp.review' && !String(c.feedback || '').trim())).toHaveLength(0);
 });

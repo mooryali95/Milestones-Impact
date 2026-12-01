@@ -44,7 +44,7 @@ describe('بوابة الخبير: الفرز وR7 وH9', () => {
     expect(src).toContain("xpCall('xp.nudge'");
   });
   it('R7: كل قسم يتعذر جلبه يعيد المحاولة وحده', () => {
-    expect(src).toContain('<SectionRetry title="للقراءة"');
+    expect(src).toContain('<SectionRetry title="راجع"');
     expect(src).toContain('<SectionRetry title="طلبات الأقران"');
     expect(src).toContain('<RetryLine res={d} onRetry={load} />');
   });
