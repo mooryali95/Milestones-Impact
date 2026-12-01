@@ -1059,7 +1059,7 @@ export default function CohortJourney({ c, canWrite = false, on = {}, onSaved = 
       {qr && <QrScreen id={qr} onClose={() => { setQr(null); setWsRetry((n) => n + 1); }} onSheet={canWrite ? () => { setAtt(qr); setQr(null); } : null} />}
       {att && <Attendance id={att} cohortId={c.id} canWrite={canWrite} onClose={() => { setAtt(null); setWsRetry((n) => n + 1); }} />}
       {gen && <JourneyWizard def={d.def} cohort={cohort} onClose={() => setGen(false)}
-        onSaved={(r) => { setGen(false); setSavedNote(true); applySaved(r, `بُنيت الرحلة (حُفظت مدد المراحل، والتواريخ التفصيلية معاينة): ${r.generated_summary || 'راجعها وعدّل ما تشاء من هذا التبويب'}`); }} />}
+        onSaved={(r) => { setGen(false); setSavedNote(true); applySaved(r, `بُنيت الرحلة${r.days_groups ? ' وأيامها في شبكة الأيام' : ''}: ${r.generated_summary || 'راجعها وعدّل ما تشاء من هذا التبويب'}`); }} />}
       {review && <ImpactDialog r={review.r} busy={busy} canSave={canWrite && !lock} lock={lock} onSave={save} onClose={() => setReview(null)} opts={saveOpts} setOpts={setSaveOpts} />}
 
       {/* شبكة الأيام (باني الرحلة v4، المرحلة 1): أيام التدريب لكل مجموعة، والحفظ يحدّث الخط أعلاه */}

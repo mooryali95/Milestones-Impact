@@ -22,7 +22,7 @@ import { cohortMemberIds, defOf } from './programs.ts';
 import { journeyFor } from './participant.ts';
 import { currentStages } from './journey-map.js';
 import { cohortPlan, planOffKeys } from './stage-windows.js';
-import { deliveryWithJourney, generateJourney, identityWithTemplate } from './journey-gen.js';
+import { generateJourney, identityWithTemplate } from './journey-gen.js';
 import { impactSummary, PLAN_ACTIONS, planEdit, planEndsIssue, planImpact, planLock, planNotice, planRestartBlock, planWithIssues, sameSchedule } from './cohort-plan.js';
 
 type Body = Record<string, any>;
@@ -355,7 +355,7 @@ export async function cohortPlanAction(a: Admin, b: Body) {
     const k = gen.columns;
     const columns: Record<string, any> = {
       ...Object.fromEntries(['starts_on', 'stage_modes', 'level_mode', 'content_level', 'project_mode', 'focus'].filter((x) => x in k).map((x) => [x, k[x]])),
-      delivery: deliveryWithJourney(c.delivery, k.delivery_journey), identity: identityWithTemplate(c.identity, gen.template),
+      identity: identityWithTemplate(c.identity, gen.template),
     };
     const endsOn = (c.ends_on ? String(c.ends_on).slice(0, 10) : null) === gen.end ? undefined : gen.end;
     const out = await write(a, c, base, genAfter, 'journey.generate', { template: gen.template, summary_ar: gen.summary }, { reenable: reenableOf(b), endsOn, columns });

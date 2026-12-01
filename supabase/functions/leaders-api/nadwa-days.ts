@@ -10,7 +10,7 @@ import { audit, db, Fail, must, randomToken } from './core.ts';
 import { missingColumn } from './missing-column.ts';
 import { journeyApproved } from './logic.js';
 import { cleanCapacity, sessionFields } from './activities.ts';
-import { cleanDayEdit, cleanGenerator, copyDays, crossGroupRefusal, CROSS_GROUP_AR, dayLocked, DAYS_MAX, DAYS_NOT_READY_AR, dayOrder, generateDays, mergeDays, nextDayFrom, planSummaryAr } from './nadwa-days.js';
+import { cleanDayEdit, cleanGenerator, copyDays, crossGroupRefusal, CROSS_GROUP_AR, dayLocked, DAYS_MAX, DAYS_NOT_READY_AR, dayOrder, generateDays, mergeDays, nextDayFrom, planSummaryAr, redistributeDays } from './nadwa-days.js';
 
 type Body = Record<string, any>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -152,7 +152,7 @@ async function applyPlan(a: any, c: any, reqId: string, groupId: string, plan: a
   await audit('admin', a.email, 'workshop.days', 'cohorts', c.id, null, { requirement_id: reqId, group_id: groupId, at: now, ops: plan.map((p) => ({ op: p.op, key: p.day?.day_key, id: p.id || null })) });
 }
 
-/** المولّد لمجموعة: معاينة (preview) ثم حفظ. الأيام القائمة تُنقل أو تُلغى أو تبقى (mergeDays) */
+/** المولّد لمجموعة (والكاتب الوحيد لأيام مولد الرحلة): معاينة (preview) ثم حفظ. الأيام القائمة تُنقل أو تُلغى أو تبقى (mergeDays) */
 export async function generate(a: any, b: Body) {
   if (!(await daysReady())) throw notReady();
   const c = await cohortOf(b.cohort_id);
@@ -160,9 +160,11 @@ export async function generate(a: any, b: Body) {
   const gen = cleanGenerator(b);
   if ('error' in gen) throw new Fail(String(gen.error));
   await trainerOk(c, (gen as any).expert_id);
-  const next = generateDays(gen as any);
   const existing = await groupDays(c, req.id, g.id);
-  const plan = mergeDays(next, existing, await attendanceOf(existing.map((s) => s.id)));
+  const att = await attendanceOf(existing.map((s) => s.id));
+  // «أعد توزيع ما لم يبدأ» (redistribute): ما بدأ أو فيه حضور يبقى، والباقي يوزَّع من الغد. الكاتب نفسه بعده
+  const next = b.redistribute === true ? redistributeDays(gen as any, existing, att) : generateDays(gen as any);
+  const plan = mergeDays(next, existing, att);
   const summary = planSummaryAr(plan);
   if (b.preview === true) return { success: true, preview: true, summary, plan: plan.map((p) => ({ op: p.op, key: p.day.day_key, starts_at: p.day.starts_at, why: p.why || null })) };
   await applyPlan(a, c, req.id, g.id, plan);

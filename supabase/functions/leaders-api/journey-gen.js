@@ -2,8 +2,9 @@
 // مولد الرحلة (المرحلتان 1 و2 في تصور مولد الرحلة): دالة نقية بلا قاعدة ولا واجهة
 // ════════════════════════════════════════════════════════════════
 // مدخلات قليلة (البداية، المدة أو النهاية، النوع، عدد المشاركين، وما تحت «متقدم») تعطي خطة تُكتب في أعمدة الدفعة القائمة
-// وحدها: schedule (عبر planEdit)، ends_on، stage_modes، level_mode/content_level، project_mode، focus، delivery.journey،
-// identity.template. لا جدول موازٍ ولا جلسات (الجلسات المرحلة 3). المحرك قائم: suggestDays يوزع المدد، وplanEdit يكتب
+// وحدها: schedule (عبر planEdit)، ends_on، stage_modes، level_mode/content_level، project_mode، focus، identity.template.
+// ولا تواريخ أيام فيها: يقترح المراحل ونوافذها وأنماطها و«خطة أيام» (dayPlan) هي مدخلات مولد الأيام، فتواريخ الأيام
+// مصدرها الواحد workshop_sessions بكاتبها الواحد admin.days-generate (قرار المالك 1 في تصور المنظومة). المحرك قائم: suggestDays يوزع المدد، وplanEdit يكتب
 // الخطة بحراسه، وcohortPlan يحسب تواريخها. يقرؤه admin.cohort-plan (op: generate) واللوحة للمعاينة الحية، فلا يختلفان.
 // جدول القواعد لأربع مدد (30 و90 و180 و365 يومًا) مرجع قابل للمعايرة، وما بينها بالتناسب الخطي (قرار المالك). وكل ما
 // يقترحه المولد يُعدَّل بعد الحفظ بالأدوات القائمة في تبويب «الرحلة».
@@ -11,6 +12,7 @@ import { cohortPlan, PLAN_DAYS_MAX, planOff, planPinned } from './stage-windows.
 import { addDays, daysBetween } from './milestones.js';
 import { planEdit, planOffBlock, suggestDays } from './cohort-plan.js';
 import { daysAr } from './journey.js';
+import { EVERY_WEEKS_MAX } from './nadwa-days.js';
 
 export const JOURNEY_TEMPLATE_NAME = 'journey-gen';
 export const JOURNEY_TEMPLATE_VERSION = 1;
@@ -31,13 +33,9 @@ const COLS = [30, 90, 180, 365];
 export const JOURNEY_RULES = Object.freeze({
   prep: Object.freeze([3, 7, 10, 14]),          // التهيئة قبل أول يوم تدريب (أيام)
   training: Object.freeze([4, 6, 8, 12]),       // أيام التدريب
-  coaching: Object.freeze([1, 2, 3, 6]),        // الكوتش: حد أدنى لكل مجموعة
-  taskWindow: Object.freeze([3, 7, 10, 14]),    // مهلة مهام الكتيب بعد كل يوم
-  silence: Object.freeze([3, 7, 10, 14]),       // عتبة المتابعة، والتصعيد بضعفها
   workshops: Object.freeze([1, 3, 6, 12]),      // الورشة الشهرية للذاتي
-  milestones: Object.freeze([1, 2, 3, 4]),      // محطات الوثيقة (في السنة 3 محطات ثم عرض ختامي)
 });
-const FLOORS = { prep: 1, training: 3, coaching: 1, taskWindow: 2, silence: 2, workshops: 1, milestones: 1 };
+const FLOORS = { prep: 1, training: 3, workshops: 1 };
 const CEILS = { training: 12 };
 
 /** قيمة بند عند مدة ما بالتناسب الخطي بين الأعمدة، بلا تقريب */
@@ -82,27 +80,7 @@ export function cleanJourneyInputs(raw = {}) {
     const w = [...new Set(a.weekdays.map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6))].sort((x, y) => x - y);
     if (w.length) adv.weekdays = w;
   }
-  if (typeof a.time === 'string' && /^\d{2}:\d{2}$/.test(a.time)) adv.time = a.time;
   if (a.mode === 'in_person' || a.mode === 'online') adv.mode = a.mode;
-  if (a.modes && typeof a.modes === 'object') {
-    const m = {};
-    for (const [k, v] of Object.entries(a.modes)) if (realDay(k) && (v === 'in_person' || v === 'online')) m[k] = v;
-    if (Object.keys(m).length) adv.modes = m;
-  }
-  if (Array.isArray(a.holidays)) {
-    const h = [...new Set(a.holidays.map(realDay).filter(Boolean))].sort();
-    if (h.length) adv.holidays = h.slice(0, 60);
-  }
-  const cap = int(a.capacity, 2, 500); if (cap) adv.capacity = cap;
-  if (a.document && typeof a.document === 'object') {
-    const d = {};
-    if (typeof a.document.on === 'boolean') d.on = a.document.on;
-    if (a.document.mode === 'individual' || a.document.mode === 'group') d.mode = a.document.mode;
-    if (Object.keys(d).length) adv.document = d;
-  }
-  if (['beginner', 'intermediate', 'advanced'].includes(a.level)) adv.level = a.level;
-  const sil = int(a.silenceDays, 1, 60); if (sil) adv.silenceDays = sil;
-  const co = int(a.coachingMin, 0, 24); if (co !== null) adv.coachingMin = co;
   const out = {
     start: realDay(r.start),
     type: JOURNEY_TYPES.includes(r.type) ? r.type : 'org',
@@ -121,51 +99,6 @@ const docStageOf = (stages, requirements) => {
   const r = (requirements || []).find((x) => x.active !== false && x.kind === 'capstone' && keys.has(x.stage_key));
   return r ? r.stage_key : null;
 };
-
-// أقرب يوم من الأيام المسموحة ليس عطلة، إلى الأمام أو الخلف
-function snap(iso, allowed, holidays, dir = 1) {
-  let d = iso;
-  for (let i = 0; i < 14; i += 1) {
-    if ((!allowed.length || allowed.includes(weekday(d))) && !holidays.has(d)) return d;
-    d = addDays(d, dir);
-  }
-  return iso;
-}
-
-// أيام مرتبة بلا تكرار: المواضع المتاحة (أيام الأسبوع المختارة بلا العطل) بين الأول والأخير، ولكل موضع مثالي متساوي الأبعاد
-// أقرب موضع لم يُؤخذ. إن لم تسع المواضع العدد امتدت بعد الأخير (تنبيه tight عند المستدعي)
-function spread(first, last, n, allowed, holidays, { pairFirst = false } = {}) {
-  if (n <= 0) return [];
-  const slots = [];
-  for (let d = snap(first, allowed, holidays); slots.length < 400; d = snap(addDays(d, 1), allowed, holidays)) {
-    if (d > last && slots.length >= n) break;
-    slots.push(d);
-  }
-  const out = [];
-  let from = slots[0];
-  let k = n;
-  if (pairFirst && n >= 2) {
-    out.push(from, snap(addDays(from, 1), [], holidays));
-    k -= 2;
-    from = out[1];
-  }
-  const pool = slots.filter((d) => d > from || (!out.length && d === from));
-  const end = pool.filter((d) => d <= last).pop() || pool[pool.length - 1];
-  const span = Math.max(0, daysBetween(pool[0] || from, end || from));
-  const used = new Set();
-  for (let i = 0; i < k; i += 1) {
-    const ideal = addDays(pool[0] || from, k === 1 ? 0 : Math.round((span * i) / (k - 1)));
-    let best = null;
-    for (const d of pool) {
-      if (used.has(d)) continue;
-      const dist = Math.abs(daysBetween(ideal, d));
-      if (!best || dist < best.dist) best = { d, dist };
-    }
-    if (!best) break;
-    used.add(best.d);
-  }
-  return [...out, ...[...used].sort()];
-}
 
 const cadenceAr = (gap) => {
   const w = gap / 7;
@@ -221,16 +154,13 @@ export function generateJourney(inputs, { stages = [], requirements = [], cohort
 
   const rules = journeyRules(D);
   const intensive = D < JOURNEY_INTENSIVE_BELOW;
-  if (intensive) warnings.push({ code: 'intensive', msg: `رحلة أقصر من 3 أسابيع: صيغة مكثفة والوثيقة مطفأة. شغّلها من «متقدم» إن أردتها` });
+  if (intensive) warnings.push({ code: 'intensive', msg: `رحلة أقصر من 3 أسابيع: صيغة مكثفة بلا وثيقة، والتقييم الختامي يقوم مقامها في الاجتياز` });
   const type = inp.type;
-  const capacity = adv.capacity || GROUP_CAPACITY_DEFAULT;
-  const groups = type === 'org' ? Math.max(1, Math.ceil(inp.participants / capacity)) : 1;
+  const groups = type === 'org' ? Math.max(1, Math.ceil(inp.participants / GROUP_CAPACITY_DEFAULT)) : 1;
   const training = type === 'self' ? 0 : (adv.trainingDays || rules.training);
-  const coaching = adv.coachingMin ?? rules.coaching;
-  const silence = adv.silenceDays || rules.silence;
-  const docOn = adv.document?.on ?? !intensive;
-  const docMode = adv.document?.mode || (type === 'initiative' ? 'group' : 'individual');
-  const milestonesN = docOn ? rules.milestones : 0;
+  // الوثيقة شرط الاجتياز مع التدريب، والرحلة الأقصر من 3 أسابيع يقوم فيها التقييم الختامي مقامها (قرار المالك)
+  const docOn = !intensive;
+  const docMode = type === 'initiative' ? 'group' : 'individual';
 
   // ── الخطة في أعمدة الدفعة ──
   const live = (stages || []).filter((s) => s.active !== false);
@@ -260,70 +190,33 @@ export function generateJourney(inputs, { stages = [], requirements = [], cohort
   if (plan.end && plan.end > end) warnings.push({ code: 'overflow', msg: `تنتهي المراحل ${dayShortAr(plan.end)} بعد نهاية الدفعة ${dayShortAr(end)}` });
   if (kept.size) warnings.push({ code: 'kept', msg: `${kept.size === 1 ? 'مرحلة واحدة بدأت أو ثُبّتت أو أُوقفت تبقى' : `${kept.size} مراحل بدأت أو ثُبّتت أو أُوقفت تبقى`} كما هي` });
 
-  // ── الخط الزمني للمعاينة: أيام مقترحة لا تُنشأ جلساتها هنا (المرحلة 3) ──
-  const holidays = new Set(adv.holidays || []);
+  // ── خطة الأيام: مدخلات مولد الأيام (days-generate) لا تواريخ. التواريخ تحسبها شبكة الأيام وحدها، وهي كاتبها الوحيد ──
   const firstDay = addDays(start, rules.prep);
-  const close = end;
   const submit = docOn ? addDays(end, -Math.min(3, Math.max(0, D - 1))) : null;
-  const lastDay = docOn ? addDays(submit, -14) : addDays(end, -2);
-  // يومان أسبوعيًا حين لا تسع الأسابيع المتاحة يومًا واحدًا لكل يوم تدريب
-  const twice = training / Math.max(1, (daysBetween(firstDay, lastDay) + 1) / 7) > 1;
+  // آخر يوم قبل التسليم بأسبوع على الأقل (التباعد بالأسابيع الكاملة)
+  const lastDay = docOn ? addDays(submit, -7) : addDays(end, -2);
+  const count = type === 'self' ? rules.workshops : training;
+  const weeks = Math.max(1, Math.floor(daysBetween(firstDay, lastDay > firstDay ? lastDay : firstDay) / 7) + 1);
+  // يومان أسبوعيًا حين لا تسع الأسابيع المتاحة يومًا واحدًا لكل يوم
   const w0 = weekday(firstDay);
-  const allowed = adv.weekdays || (twice ? [w0, (w0 + 1) % 7] : [w0]);
-  const items = [];
-  const push = (kind, date, label, extra = {}) => { if (date >= start && date <= addDays(end, 365)) items.push({ kind, date, label, ...extra }); };
-  push('prep', start, `التهيئة ${daysAr(rules.prep)}`, { to: addDays(firstDay, -1) });
-  let days = [];
-  if (type === 'self') {
-    const gap = Math.max(7, Math.round(D / rules.workshops));
-    for (let i = 0; i < rules.workshops; i += 1) {
-      const d = snap(addDays(firstDay, i * gap), allowed, holidays);
-      if (d <= end) days.push(d);
-    }
-    days.forEach((d, i) => push('workshop', d, `الورشة الشهرية ${i + 1}`, { mode: 'online' }));
-  } else {
-    const last = lastDay > firstDay ? lastDay : addDays(firstDay, Math.max(1, training - 1));
-    days = spread(firstDay, last, training, allowed, holidays, { pairFirst: D >= 300 });
-    if (days.length && days[days.length - 1] > last) warnings.push({ code: 'tight', msg: 'أيام الأسبوع المختارة لا تسع أيام التدريب قبل موعدها، فامتد آخرها. أضف يومًا في الأسبوع أو قلل الأيام' });
-    days.forEach((d, i) => push('training', d, `يوم التدريب ${i + 1}`, { mode: adv.modes?.[d] || adv.mode || (type === 'initiative' ? 'online' : 'in_person') }));
-  }
-  // الكوتش في منتصف أوسع الفجوات بين الأيام (وبين آخرها والتسليم)، فلا يقع على يوم تدريب
-  const anchors = [...days, submit || end];
-  const gaps = [];
-  for (let i = 0; i + 1 < anchors.length; i += 1) gaps.push({ i, a: anchors[i], b: anchors[i + 1], n: daysBetween(anchors[i], anchors[i + 1]) });
-  if (!gaps.length) gaps.push({ i: 0, a: start, b: end, n: daysBetween(start, end) });
-  const ranked = [...gaps].sort((x, y) => y.n - x.n || x.i - y.i);
-  const coachDates = [];
-  for (let c = 0; c < coaching; c += 1) {
-    const g = ranked[c % ranked.length];
-    const round = Math.floor(c / ranked.length);
-    // الفجوة نفسها مرة ثانية: أجزاؤها بالتساوي
-    const parts = Math.floor((coaching - 1 - (c % ranked.length)) / ranked.length) + 1;
-    let d = addDays(g.a, Math.max(1, Math.round((g.n * (round + 1)) / (parts + 1))));
-    while (coachDates.includes(d) || days.includes(d)) d = addDays(d, 1);
-    coachDates.push(d);
-  }
-  coachDates.sort().forEach((d, i) => push('coaching', d, `الكوتش ${i + 1}`));
-  const milestoneDates = [];
-  if (docOn && submit) {
-    const from = days[0] || firstDay;
-    const span = daysBetween(from, submit);
-    const names = milestonesN === 1 ? ['التسليم'] : milestonesN === 2 ? ['المسودة', 'التسليم'] : milestonesN === 3 ? ['الفكرة', 'المسودة', 'التسليم'] : ['المحطة 1', 'المحطة 2', 'المحطة 3', 'العرض الختامي'];
-    for (let i = 1; i <= milestonesN; i += 1) {
-      const d = i === milestonesN ? submit : addDays(from, Math.round((span * i) / milestonesN));
-      milestoneDates.push(d);
-      push(i === milestonesN ? 'submit' : 'milestone', d, `الوثيقة: ${names[i - 1]}`);
-    }
-  }
-  push('close', close, 'الإغلاق');
-  for (const n of rules.impact) push('impact', addDays(end, n), `متابعة الأثر بعد ${daysAr(n)}`);
-  items.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const weekdays = adv.weekdays || (count > weeks ? [w0, (w0 + 1) % 7] : [w0]);
+  const rounds = Math.ceil(count / weekdays.length);
+  // تباعد متساوٍ بالأسابيع: آخر جولة في آخر أسبوع متاح أو قبله
+  let every = rounds > 1 ? Math.round((weeks - 1) / (rounds - 1)) : 1;
+  while (every > 1 && (rounds - 1) * every > weeks - 1) every -= 1;
+  every = Math.max(1, Math.min(EVERY_WEEKS_MAX, every));
+  if ((rounds - 1) * every > weeks - 1 && count > 0) warnings.push({ code: 'tight', msg: 'أيام الأسبوع المختارة لا تسع الأيام قبل موعدها، فيمتد آخرها. أضف يومًا في الأسبوع أو قلل الأيام' });
+  const dayPlan = count > 0 ? {
+    start: firstDay, count, weekdays, every_weeks: every,
+    mode: type === 'self' ? 'online' : (adv.mode || (type === 'initiative' ? 'online' : 'in_person')),
+    title: type === 'self' ? 'الورشة الشهرية' : 'يوم التدريب',
+  } : null;
 
   // ── الأعمدة الأخرى ──
   const docStageMode = docKey && docOn ? (docMode === 'group' ? 'groups' : 'individual') : null;
   const stage_modes = { ...(cohort?.stage_modes || {}) };
   if (docStageMode && !started && !kept.has(docKey)) stage_modes[docKey] = docStageMode;
-  const level = adv.level || (type === 'initiative' ? 'beginner' : null);
+  const level = type === 'initiative' ? 'beginner' : null;
   // الدفعة الجارية: نوع المشروع والتركيز والمستوى ونمط الوثيقة تبقى كما هي، فلا يتغير على المشاركين في منتصف الرحلة
   const columns = {
     ends_on: end,
@@ -335,34 +228,24 @@ export function generateJourney(inputs, { stages = [], requirements = [], cohort
       project_mode: docMode === 'group' ? 'group' : 'individual',
       focus: type === 'initiative' ? 'initiative' : null,
     }),
-    delivery_journey: { silence_days: silence, coaching_min: coaching },
   };
   const { participants: _p, ...stored } = inp;
   const template = { name: JOURNEY_TEMPLATE_NAME, version: JOURNEY_TEMPLATE_VERSION, inputs: { ...stored, start, end } };
 
-  const gapAvg = days.length > 1 ? daysBetween(days[0], days[days.length - 1]) / (days.length - 1) : 0;
   const parts = [];
-  if (type === 'self') parts.push(`${days.length} ورش أونلاين شهرية`);
-  else parts.push(`${daysAr(days.length)} تدريب${days.length > 1 ? ` ${cadenceAr(gapAvg)}` : ''}`);
-  parts.push(`جلسات الكوتش ${coaching}`);
+  if (!dayPlan) parts.push('بلا أيام تدريب');
+  else if (type === 'self') parts.push(`${count} ورش أونلاين ${cadenceAr(every * 7)}`);
+  else parts.push(`${daysAr(count)} تدريب ${weekdays.length > 1 ? (every === 1 ? `${weekdays.length === 2 ? 'يومان' : `${weekdays.length} أيام`} أسبوعيًا` : `${weekdays.length === 2 ? 'يومين' : `${weekdays.length} أيام`} ${cadenceAr(every * 7)}`) : cadenceAr(every * 7)}`);
   parts.push(submit ? `التسليم ${dayShortAr(submit)}` : 'بلا وثيقة');
   if (groups > 1) parts.push(`${groups} مجموعات`);
   const summary = parts.join('، ');
 
   return {
-    ok: true, inputs: inp, days: D, start, end, type, intensive, groups, rules, warnings,
+    ok: true, inputs: inp, days: D, start, end, type, intensive, groups, rules, warnings, started,
     edit, schedule: res.schedule, changed: res.changed, kept: [...kept], columns, template,
     plan: { start: plan.start, end: plan.end, total_days: plan.total_days, stages: plan.stages },
-    timeline: items, summary,
-    dates: { training: type === 'self' ? [] : days, workshops: type === 'self' ? days : [], coaching: coachDates.sort(), milestones: milestoneDates, submit, close },
+    dayPlan, summary,
   };
-}
-
-/** delivery بعد التوليد: قيم الرحلة في مفتاح journey وحده، وما عداه (تنفيذ البنود) لا يُمس */
-export function deliveryWithJourney(delivery, journey) {
-  const d = delivery && typeof delivery === 'object' ? { ...delivery } : {};
-  d.journey = { ...journey };
-  return d;
 }
 
 /** identity بعد التوليد: القالب في template وحده، وما عداه (اسم البرنامج وشعاره ولونه) لا يُمس */

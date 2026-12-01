@@ -569,7 +569,8 @@ Deno.test('مولد الرحلة: معاينة بلا كتابة، وحفظ في
     assertEquals(c.schedule, p.generated.schedule);
     assertEquals([c.focus, c.level_mode, c.content_level, c.project_mode], ['initiative', 'uniform', 'beginner', 'group']);
     assertEquals(c.delivery['T-ONE'], { note: 'x' });
-    assertEquals(c.delivery.journey, { silence_days: 7, coaching_min: 2 });
+    // لا يكتب المولد عتبة المتابعة ولا حد الكوتش (تصور المنظومة §5)
+    assertEquals(c.delivery.journey, undefined);
     assertEquals(c.identity.program, 'برنامج');
     assertEquals(c.identity.template.name, 'journey-gen');
     assertEquals(c.identity.template.inputs.participants, undefined);

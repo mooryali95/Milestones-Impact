@@ -1,10 +1,12 @@
-// «ابنِ الرحلة آليًا» في تبويب «الرحلة» (مولد الرحلة، المرحلتان 1 و2): المعالج بأسئلته الأربعة والخط الزمني الحي وسطر الملخص،
-// ولا يُكتب شيء قبل «أنشئ الرحلة»، ثم الحفظ بكاتب الخطة القائم (admin.cohort-plan op=generate) بفحص النسخة والتراجع.
-// الخلفية مُحاكاة بالدالة المشتركة نفسها (generateJourney)، واليوم 16 نوفمبر 2026.
+// «ابنِ الرحلة آليًا» في تبويب «الرحلة»: المعالج بأسئلته الأربعة وثلاثة متقدمة وسطر الملخص، والأيام في المعاينة من مولد
+// الأيام (admin.days-generate preview)، ولا يُكتب شيء قبل «أنشئ الرحلة»، ثم الخطة بكاتبها (admin.cohort-plan op=generate)
+// والأيام بكاتبها الوحيد (admin.days-generate) لكل مجموعة. الخلفية مُحاكاة بالدوال المشتركة نفسها (generateJourney،
+// generateDays وredistributeDays وmergeDays)، واليوم 16 نوفمبر 2026، والدفعة جارية من 2 نوفمبر.
 import { test, expect } from '@playwright/test';
 import { cohortPlan } from '../supabase/functions/leaders-api/stage-windows.js';
 import { planImpact } from '../supabase/functions/leaders-api/cohort-plan.js';
 import { generateJourney } from '../supabase/functions/leaders-api/journey-gen.js';
+import { cleanGenerator, generateDays, mergeDays, planSummaryAr, redistributeDays } from '../supabase/functions/leaders-api/nadwa-days.js';
 
 const BASE = process.env.E2E_ADMIN_BASE || 'http://localhost:4303/';
 const stages = [
@@ -71,8 +73,30 @@ function genServer(state, b) {
   return { success: true, saved: true, cohort: { id: c.id, schedule: g.schedule, updated_at: 'u1', ends_on: g.end }, plan, impact, generated_summary: g.summary };
 }
 
+// شبكة الأيام ومولدها على «الخادم» المحاكى: workshop_sessions في state.sessions، والكتابة بالدمج نفسه (لا حذف، والمقفل يبقى)
+const GROUPS = [{ id: 'g1', name: 'المجموعة 1', sort: 1 }, { id: 'g2', name: 'المجموعة 2', sort: 2 }];
+const NOW = Date.parse('2026-11-16T09:00:00Z');
+function daysServer(state, b) {
+  if (b.action === 'admin.days-grid') return { success: true, ready: true, cohort: { id: b.cohort_id }, requirements: [{ id: 'r2', title: 'يوم ورشة عن بعد' }], groups: GROUPS, trainers: [], by_day: state.sessions.length > 0, requirement_id: 'r2', days: state.sessions };
+  const gen = cleanGenerator(b);
+  if (gen.error) return { success: false, message: gen.error };
+  const existing = state.sessions.filter((s) => s.group_id === b.group_id);
+  const att = state.attendance;
+  const next = b.redistribute === true ? redistributeDays(gen, existing, att, NOW) : generateDays(gen);
+  const plan = mergeDays(next, existing, att, NOW);
+  const summary = planSummaryAr(plan);
+  if (b.preview === true) return { success: true, preview: true, summary, plan: plan.map((p) => ({ op: p.op, key: p.day.day_key, starts_at: p.day.starts_at, why: p.why || null })) };
+  for (const p of plan) {
+    if (p.op === 'create') state.sessions.push({ ...p.day, id: `s-${b.group_id}-${p.day.day_key}`, group_id: b.group_id, requirement_id: b.requirement_id, active: true });
+    else if (p.op === 'update') Object.assign(state.sessions.find((s) => s.id === p.id), p.day);
+    else if (p.op === 'cancel') state.sessions.find((s) => s.id === p.id).active = false;
+  }
+  state.writes.push(b);
+  return { success: true, summary };
+}
+
 // queue: ردود تُستهلك بالترتيب لإجراء بعينه قبل رده المعتاد (فشل ثم نجاح عند «أعد المحاولة»)
-async function setup(page, width = 1440, queue = {}, plan = { schedule: {}, updated_at: 'u0', history: [] }) {
+async function setup(page, width = 1440, queue = {}, plan = { schedule: {}, updated_at: 'u0', history: [] }, days = { sessions: [], attendance: {}, writes: [] }) {
   const calls = [];
   await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
   await page.clock.setFixedTime(new Date('2026-11-16T09:00:00Z'));
@@ -86,6 +110,8 @@ async function setup(page, width = 1440, queue = {}, plan = { schedule: {}, upda
       'admin.programs': { success: true, programs, cohorts, organizations: [] },
       'admin.cohort-definition': { ...definition, cohort_plan: { schedule: plan.schedule, starts_on: cohorts.find((x) => x.id === b.cohort_id)?.starts_on || null, is_default: !!cohorts.find((x) => x.id === b.cohort_id)?.is_default, status: 'running', program_version_id: cohorts.find((x) => x.id === b.cohort_id)?.program_version_id || null, updated_at: plan.updated_at } },
       'admin.cohort-plan': b.action === 'admin.cohort-plan' ? genServer(plan, b) : null,
+      'admin.days-grid': b.action === 'admin.days-grid' ? daysServer(days, b) : null,
+      'admin.days-generate': b.action === 'admin.days-generate' ? daysServer(days, b) : null,
       'admin.milestones': { success: true, program_id: 'pa', milestones },
       'admin.cohort-journey': { success: true, journey_map: journeyMap },
       'admin.catalog': { success: true, program_id: 'pa', journey_stages: stages, stage_requirements: requirements, instruments: [], locked_instruments: [], questions: [], grid_cells: [], level_rules: [], placement_model: [{ id: 1 }], tracks: [], track_stats: {} },
@@ -98,7 +124,7 @@ async function setup(page, width = 1440, queue = {}, plan = { schedule: {}, upda
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
-  return Object.assign(calls, { plan });
+  return Object.assign(calls, { plan, days });
 }
 const openCohort = (page, name = 'دفعة نوفمبر') => page.locator('.data-table tbody tr', { hasText: name }).getByRole('button', { name, exact: true }).click();
 const openJourney = async (page) => {
@@ -107,7 +133,7 @@ const openJourney = async (page) => {
   return page.getByRole('tabpanel', { name: 'الرحلة' });
 };
 
-test('المعالج: الأسئلة والخط الحي والملخص، ولا كتابة قبل «أنشئ الرحلة»', async ({ page }) => {
+test('المعالج: الأسئلة والأيام من مولد الأيام والملخص، ولا كتابة قبل «أنشئ الرحلة»', async ({ page }) => {
   const calls = await setup(page);
   const panel = await openJourney(page);
   await panel.getByRole('button', { name: 'ابنِ الرحلة آليًا' }).click();
@@ -118,18 +144,28 @@ test('المعالج: الأسئلة والخط الحي والملخص، ولا
   await expect(dlg.getByTestId('gen-start')).toHaveValue('2026-11-02');
   const summary = dlg.getByTestId('gen-summary');
   await expect(summary).toContainText('ستة أيام تدريب');
+  const tl = dlg.getByTestId('gen-timeline').locator('li');
+  await expect(tl).toHaveCount(6);
   await dlg.getByRole('button', { name: '6 أشهر' }).click();
   await expect(summary).toContainText('ثمانية أيام تدريب');
-  await expect(dlg.getByTestId('gen-timeline').locator('li.k-training')).toHaveCount(8);
-  // النوع ذاتي: ورش شهرية بلا أيام تدريب
+  await expect(tl).toHaveCount(8);
+  // النوع ذاتي: ورش أونلاين
   await dlg.getByTestId('gen-type-self').click();
-  await expect(summary).toContainText('ورش أونلاين شهرية');
-  await expect(dlg.getByTestId('gen-timeline').locator('li.k-training')).toHaveCount(0);
-  // «متقدم»: أيام التدريب لجهة
+  await expect(summary).toContainText('ورش أونلاين');
+  // «متقدم»: ثلاثة أسئلة وحدها
   await dlg.getByTestId('gen-type-org').click();
   await dlg.getByRole('button', { name: 'متقدم' }).click();
-  await dlg.getByLabel('أيام التدريب').fill('10');
-  await expect(dlg.getByTestId('gen-timeline').locator('li.k-training')).toHaveCount(10);
+  const adv = dlg.getByTestId('gen-adv');
+  await expect(adv.getByLabel('أيام التدريب')).toBeVisible();
+  await expect(adv.getByLabel('النمط')).toBeVisible();
+  await expect(adv.getByRole('group', { name: 'أيام الأسبوع' })).toBeVisible();
+  await expect(adv.locator('input:not([type=checkbox]), select')).toHaveCount(2);
+  await adv.getByLabel('أيام التدريب').fill('10');
+  await expect(tl).toHaveCount(10);
+  // التواريخ في المعاينة من مولد الأيام بالمدخلات وحدها
+  const pv = calls.filter((c) => c.action === 'admin.days-generate' && c.preview === true).pop();
+  expect(pv).toMatchObject({ requirement_id: 'r2', group_id: 'g1', count: 10, redistribute: true });
+  expect(pv.dates).toBeUndefined();
   // أكثر من سنة يُرفض باقتراح التقسيم
   await dlg.getByTestId('gen-days').fill('400');
   await expect(dlg.getByTestId('gen-error')).toContainText('قسّمها إلى دفعتين');
@@ -137,28 +173,55 @@ test('المعالج: الأسئلة والخط الحي والملخص، ولا
   await dlg.getByRole('button', { name: '3 أشهر' }).click();
   await expect(dlg.getByTestId('gen-create')).toBeEnabled();
   // المعاينة وحدها: لا حفظ
-  expect(calls.filter((c) => c.action === 'admin.cohort-plan' && c.save === true)).toHaveLength(0);
-  expect(calls.plan.schedule).toEqual({});
+  expect(calls.filter((c) => (c.action === 'admin.cohort-plan' && c.save === true) || (c.action === 'admin.days-generate' && c.preview !== true))).toHaveLength(0);
+  expect(calls.days.sessions).toHaveLength(0);
   await dlg.getByRole('button', { name: 'إلغاء' }).click();
   await expect(dlg).toBeHidden();
   expect(calls.plan.schedule).toEqual({});
 });
 
-test('أنشئ الرحلة: يُحفظ بكاتب الخطة بنسخة التبويب، ويظهر التراجع والسجل', async ({ page }) => {
+test('أنشئ الرحلة: الخطة بكاتبها ثم أيام كل مجموعة جلسات حقيقية بكاتبها الوحيد، ويظهر التراجع والسجل', async ({ page }) => {
   const calls = await setup(page);
   const panel = await openJourney(page);
   await panel.getByRole('button', { name: 'ابنِ الرحلة آليًا' }).click();
   const dlg = page.getByRole('dialog', { name: 'ابنِ الرحلة آليًا' });
   await dlg.getByTestId('gen-participants').fill('60');
   await expect(dlg.getByTestId('gen-summary')).toContainText('3 مجموعات');
+  await expect(dlg.getByTestId('gen-timeline').locator('li')).toHaveCount(6);
   await dlg.getByTestId('gen-create').click();
   await expect(dlg).toBeHidden();
-  await expect(page.getByRole('status').getByText('بُنيت الرحلة')).toBeVisible();
+  await expect(page.getByRole('status').getByText('بُنيت الرحلة وأيامها')).toBeVisible();
   const saves = calls.filter((c) => c.action === 'admin.cohort-plan' && c.save === true);
   expect(saves).toHaveLength(1);
   expect(saves[0]).toMatchObject({ op: 'generate', base_updated_at: 'u0', inputs: { type: 'org', participants: 60, days: 90 } });
+  expect(saves[0].inputs.advanced.silenceDays).toBeUndefined();
   expect(Object.keys(calls.plan.schedule).length).toBeGreaterThan(0);
+  // جلسات بمفاتيح أيام لكل مجموعة، كلها من الغد فصاعدًا
+  expect(calls.days.writes.map((w) => w.group_id)).toEqual(['g1', 'g2']);
+  for (const g of ['g1', 'g2']) {
+    const mine = calls.days.sessions.filter((s) => s.group_id === g);
+    expect(mine.map((s) => s.day_key)).toEqual(['يوم 1', 'يوم 2', 'يوم 3', 'يوم 4', 'يوم 5', 'يوم 6']);
+    for (const s of mine) expect(Date.parse(s.starts_at)).toBeGreaterThan(NOW);
+  }
   await expect(panel.locator('.cj-saved')).toContainText('تراجع');
   await panel.getByRole('button', { name: 'سجل الخطة' }).click();
   await expect(panel.locator('.cj-history')).toContainText('بُنيت الرحلة آليًا');
+});
+
+test('الدفعة الجارية: «أعد توزيع ما لم يبدأ» لا يمس يومًا مضى أو فيه حضور، ولا يكتب الخطة', async ({ page }) => {
+  const past = { id: 'p1', group_id: 'g1', requirement_id: 'r2', day_key: 'يوم 1', title_ar: 'يوم التدريب 1', starts_at: '2026-11-08T06:00:00.000Z', ends_at: '2026-11-08T12:00:00.000Z', mode: 'in_person', active: true };
+  const future = { id: 'f2', group_id: 'g1', requirement_id: 'r2', day_key: 'يوم 2', title_ar: 'يوم التدريب 2', starts_at: '2026-11-20T06:00:00.000Z', ends_at: '2026-11-20T12:00:00.000Z', mode: 'in_person', active: true };
+  const calls = await setup(page, 1440, {}, undefined, { sessions: [{ ...past }, { ...future }], attendance: { p1: 9 }, writes: [] });
+  const panel = await openJourney(page);
+  await panel.getByRole('button', { name: 'ابنِ الرحلة آليًا' }).click();
+  const dlg = page.getByRole('dialog', { name: 'ابنِ الرحلة آليًا' });
+  await expect(dlg.getByTestId('gen-timeline').locator('li').first()).toContainText('يبقى');
+  await dlg.getByTestId('gen-redistribute').click();
+  await expect(dlg.getByTestId('gen-done')).toContainText('أُعيد توزيع ما لم يبدأ في 2 مجموعات');
+  const p1 = calls.days.sessions.find((s) => s.id === 'p1');
+  expect(p1).toEqual(past);
+  const g1 = calls.days.sessions.filter((s) => s.group_id === 'g1' && s.active !== false);
+  expect(g1).toHaveLength(6);
+  for (const s of g1.filter((x) => x.id !== 'p1')) expect(Date.parse(s.starts_at)).toBeGreaterThan(NOW);
+  expect(calls.filter((c) => c.action === 'admin.cohort-plan' && c.save === true)).toHaveLength(0);
 });
