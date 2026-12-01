@@ -1,0 +1,113 @@
+// المنظومة في تطبيق القادة: معيّن الشعار بوابتها. من لم ينضم يُسأل مرة ويؤكد ما يُربط، ثم مشهد الانتقال فصفحة المنظومة،
+// والعودة تعيد التطبيق كما كان. قبل ترحيل المنظومة لا يظهر المعيّن. الخلفية مُحاكاة.
+import { test, expect } from '@playwright/test';
+import { createMockServer } from '../shared/video/mock-server.js';
+
+const APP = 'http://localhost:4304/';
+const SHOT = process.env.ECO_SHOTS || '';
+test.use({ viewport: { width: 390, height: 844 } });
+
+async function open(page, eco) {
+  const srv = createMockServer();
+  Object.assign(srv.s, { named: true, profileDone: true, assessed: true, approved: true });
+  const calls = [];
+  let state = eco;
+  await page.addInitScript(() => {
+    localStorage.setItem('mi_leaders_session', 'tok-demo-recording-00000000');
+    localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_next_seen', 'true');
+  });
+  await page.route(/functions\/v1\/leaders-api/, (route) => {
+    const q = JSON.parse(route.request().postData() || '{}');
+    if (q.action === 'eco.state') return route.fulfill({ json: state });
+    if (q.action === 'eco.join') {
+      calls.push(q);
+      state = { ...state, member: true, joined_at: '2026-12-01T08:00:00Z', links: ['leaders', ...(q.links || [])] };
+      return route.fulfill({ json: state });
+    }
+    if (q.action === 'eco.leave') { calls.push(q); state = { ...state, member: false, joined_at: null, links: [] }; return route.fulfill({ json: state }); }
+    return route.fulfill({ json: srv.reply(q) });
+  });
+  await page.route(/cloudflareinsights|challenges\.cloudflare/, (r) => r.abort());
+  await page.goto(APP);
+  await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
+  return calls;
+}
+const NEW = { success: true, ready: true, member: false, joined_at: null, eligible: false, found: { matrix: false, planner: true, sspdf: true }, links: [] };
+const MEMBER = { success: true, ready: true, member: true, joined_at: '2026-11-20T08:00:00Z', eligible: true, found: { matrix: false, planner: true, sspdf: false }, links: ['leaders', 'planner'] };
+const door = (page) => page.getByRole('button', { name: 'المنظومة', exact: true });
+const hub = (page) => page.getByRole('region', { name: 'منظومة Milestone Impact' });
+
+test('من لم ينضم: يُسأل ويؤكد ما يُربط، ثم المشهد فصفحة المنظومة، والعودة تعيد التطبيق', async ({ page }) => {
+  const calls = await open(page, NEW);
+  // المعيّن فوق معيّن الشعار نفسه، وباقي الشعار رابط الرحلة كما كان
+  const d = await door(page).boundingBox(), logo = await page.locator('.topbar-logo img').boundingBox();
+  expect(Math.abs(d.x + d.width / 2 - (logo.x + logo.width * 0.0476))).toBeLessThan(1.5);
+  expect(Math.abs(d.y + d.height / 2 - (logo.y + logo.height * 0.4505))).toBeLessThan(1.5);
+  await door(page).click();
+  const ask = page.getByRole('dialog', { name: 'ادخل المنظومة' });
+  await expect(ask).toBeVisible();
+  await expect(ask.getByRole('checkbox', { name: 'المخطِّط' })).toBeChecked();
+  if (SHOT) await page.screenshot({ path: `${SHOT}/eco-ask.png` });
+  await ask.getByRole('checkbox', { name: 'SSPDF' }).uncheck();
+  await ask.getByRole('button', { name: 'ادخل المنظومة' }).click();
+  await expect(hub(page).getByRole('heading', { level: 1, name: 'أهلًا بك في المنظومة' })).toBeVisible({ timeout: 15000 });
+  expect(calls[0]).toMatchObject({ action: 'eco.join', links: ['planner'] });
+  // انتهى المشهد: لا طبقة انتقال، وصفحة المنظومة بلا حركة عالقة ولا شفافية
+  await expect(page.locator('.eco-intro')).toHaveCount(0, { timeout: 15000 });
+  await expect.poll(() => page.locator('.eco-hub').evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await expect(page.locator('.eco-pass')).toContainText('عضو المنظومة');
+  const tools = hub(page).locator('.eco-tool');
+  await expect(tools).toHaveCount(4);
+  await expect(tools.nth(1)).toContainText('مرتبط بملفك');
+  await expect(tools.nth(2)).toContainText('يُفتح لك عند دخولك البرنامج');
+  await expect(tools.nth(3)).toContainText('باشتراك');
+  expect(await page.evaluate(() => document.getElementById('root').inert)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  if (SHOT) await page.screenshot({ path: `${SHOT}/eco-hub.png`, fullPage: false });
+  // تبديل الوضع يُحفظ على الجهاز
+  await hub(page).getByRole('button', { name: 'الوضع الداكن' }).click();
+  await expect(page.locator('.eco-root')).toHaveAttribute('data-theme', 'dark');
+  expect(await page.evaluate(() => localStorage.getItem('mi_eco_theme'))).toBe('dark');
+  await page.waitForTimeout(1100);
+  if (SHOT) await page.screenshot({ path: `${SHOT}/eco-hub-dark.png` });
+  await hub(page).getByRole('button', { name: 'عودة إلى القادة' }).click();
+  await expect(page.locator('.eco-root')).toHaveCount(0, { timeout: 8000 });
+  await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
+  expect(await page.evaluate(() => [document.getElementById('root').inert, document.body.style.overflow])).toEqual([false, '']);
+  await expect(door(page)).toBeFocused();
+});
+
+test('العضو يدخل بلا سؤال، وزر الرجوع في المتصفح يغلق المنظومة، ومع تقليل الحركة بلا مشهد', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, MEMBER);
+  await door(page).click();
+  await expect(page.getByRole('dialog', { name: 'ادخل المنظومة' })).toHaveCount(0);
+  await expect(hub(page).getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.locator('.eco-intro')).toHaveCount(0);
+  await expect(hub(page).locator('.eco-ledger li b')).toHaveText(['2', '3', '4']);
+  await expect(hub(page).locator('.eco-pass')).toContainText('عضو منذ');
+  await page.goBack();
+  await expect(page.locator('.eco-root')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
+});
+
+test('الخروج من المنظومة بتأكيد، ويعود التطبيق والمعيّن باقٍ للعودة', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const calls = await open(page, MEMBER);
+  await door(page).click();
+  await hub(page).getByRole('button', { name: 'الخروج من المنظومة' }).click();
+  await expect(hub(page).getByRole('status')).toContainText('تبقى حساباتك وبياناتك');
+  await hub(page).getByRole('button', { name: 'اخرج من المنظومة' }).click();
+  await expect(page.locator('.eco-root')).toHaveCount(0);
+  expect(calls.map((c) => c.action)).toEqual(['eco.leave']);
+  await door(page).click();
+  await expect(page.getByRole('dialog', { name: 'ادخل المنظومة' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.eco-root')).toHaveCount(0);
+});
+
+test('قبل ترحيل المنظومة لا يظهر المعيّن، والشعار كما كان', async ({ page }) => {
+  await open(page, { success: true, ready: false, member: false });
+  await expect(door(page)).toHaveCount(0);
+  await expect(page.locator('.topbar-logo')).toBeVisible();
+});

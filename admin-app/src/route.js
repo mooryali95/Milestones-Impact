@@ -1,11 +1,11 @@
 // ════════════════════════════════════════════════════════════════
 // المسار في عنوان الصفحة: لكل شاشة رابط، والتحديث وزر الرجوع يعملان
 // ════════════════════════════════════════════════════════════════
-// #/contacts · #/visits · #/ecosystem · #/leaders/<tab>[/<id>] — المعرّف مشارك أو جهة أو مسار بحسب التبويب.
+// #/contacts · #/visits · #/planner · #/sspdf · #/ecosystem · #/leaders/<tab>[/<id>] — المعرّف مشارك أو جهة أو مسار بحسب التبويب.
 // نستعمل الـhash لأن اللوحة تُخدم من مجلد ثابت (/next/) بلا إعادة توجيه على الخادم.
 import { useEffect, useState } from 'react';
 
-export const CTXS = ['contacts', 'leaders', 'matrix', 'visits', 'ecosystem'];
+export const CTXS = ['contacts', 'leaders', 'matrix', 'planner', 'sspdf', 'visits', 'ecosystem'];
 
 export function parseRoute(hash) {
   const [ctx, tab, ...rest] = String(hash || '').split('?')[0].replace(/^#\/?/, '').split('#')[0].split('/').map((x) => decodeURIComponent(x));

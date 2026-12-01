@@ -15,6 +15,7 @@ import { flagsOf, shownView } from './features.js';
 import { bootPreload, call, session, setExpiredHandler } from './api.js';
 import { askSignOut } from './SignOutDialog.jsx';
 import logo from './milestone-impact-inverted.svg';
+import './eco.css';
 import { SITES } from '../../supabase/functions/_shared/sites.js';
 import SignIn from './screens/SignIn.jsx';
 import { OnboardingRail, OnboardingWelcome, onboardingStep } from './Onboarding.jsx';
@@ -28,6 +29,8 @@ import MyData from './screens/MyData.jsx';
 import Assessment from './screens/Assessment.jsx';
 import Journey from './screens/Journey.jsx';
 const Handbook = lazyView(() => import('./screens/Handbook.jsx'));
+// المنظومة: تُحمَّل عند أول ضغطة على معيّن الشعار (EcoGate.jsx)
+const EcoGate = lazyView(() => import('./EcoGate.jsx'));
 const LabScreen = lazyView(() => import('./screens/Lab.jsx'));
 const OrgPortal = lazyView(() => import('./screens/OrgPortal.jsx'));
 const Verify = lazyView(() => import('./screens/Verify.jsx'));
@@ -318,7 +321,8 @@ function Participant() {
     replayViewEnter();
   }, [view]);
   useEffect(() => {
-    const back = (e) => { const v = e.state?.view || 'home'; setView(v); window.scrollTo({ top: 0 }); };
+    // العودة من طبقة المنظومة إلى القسم نفسه لا تغيّر موضع الصفحة
+    const back = (e) => { const v = e.state?.view || 'home'; const same = v === viewRef.current; setView(v); if (!same) window.scrollTo({ top: 0 }); };
     window.addEventListener('popstate', back);
     return () => window.removeEventListener('popstate', back);
   }, []);
@@ -507,6 +511,20 @@ function Participant() {
   }, []);
   useEffect(() => { if (meId) loadLab(); else setLab(null); }, [meId, loadLab]);
   const hasLab = !!lab?.items?.length;
+  // المنظومة (eco.js): حال المشارك فيها يُجلب بعد الدخول. قبل ترحيلها أو لحساب تجريبي لا يظهر معيّن البوابة أصلًا
+  const [eco, setEco] = useState(null);
+  const [ecoOpen, setEcoOpen] = useState(false);
+  const ecoDoor = useRef(null);
+  const isDemo = !!me?.participant?.is_demo;
+  useEffect(() => {
+    setEco(null); setEcoOpen(false);
+    if (!meId || isDemo) return undefined;
+    let live = true;
+    call('eco.state').then((r) => { if (live && r?.success && r.ready) setEco(r); }).catch(() => {});
+    return () => { live = false; };
+  }, [meId, isDemo]);
+  const closeEco = useCallback(() => { setEcoOpen(false); requestAnimationFrame(() => ecoDoor.current?.focus({ preventScroll: true })); }, []);
+  const ecoDoorEl = useCallback(() => ecoDoor.current?.firstElementChild || null, []);
   // تغيير القسم يبدأ من أعلى الصفحة وينقل التركيز إلى المحتوى لقارئ الشاشة
   const go = useCallback((v, fromHistory = false, { reloadable = true } = {}) => {
     // تحديث متاح (المرحلة 5 البند 4): أول تنقل داخلي يعيد التحميل إلى القسم المطلوب نفسه، ما لم يكن هنا نموذج غير محفوظ.
@@ -648,8 +666,12 @@ function Participant() {
       <TopBar style={me?.org?.color ? { '--org': me.org.color } : undefined} tag="رحلة القادة"
         logo={<>
           {/* الشعار بيت صاحبه: المسجّل يعود إلى رحلته، والزائر إلى الموقع العام */}
-          {me ? <a className="topbar-logo" href="/" aria-label="Milestone Impact: رحلتي" onClick={(e) => { e.preventDefault(); go('home'); }}><img src={logo} alt="" /></a>
-            : <a className="topbar-logo" href={SITE_URL} aria-label="Milestone Impact: الموقع الرئيسي"><img src={logo} alt="" /></a>}
+          <span className="topbar-brand">
+            {me ? <a className="topbar-logo" href="/" aria-label="Milestone Impact: رحلتي" onClick={(e) => { e.preventDefault(); go('home'); }}><img src={logo} alt="" /></a>
+              : <a className="topbar-logo" href={SITE_URL} aria-label="Milestone Impact: الموقع الرئيسي"><img src={logo} alt="" /></a>}
+            {/* معيّن الشعار بوابة المنظومة: زر فوق المعيّن نفسه، وباقي الشعار يعيد إلى الرحلة كما كان */}
+            {me && eco && <button type="button" className="eco-door" ref={ecoDoor} aria-label="المنظومة" title="المنظومة" aria-haspopup="dialog" onClick={() => setEcoOpen(true)}><i aria-hidden="true" /></button>}
+          </span>
           {me?.org && <OrgMark org={me.org} />}
         </>}
         items={navItems.length > 0 && <Nav className="nav-tabs" items={navItems} view={navView} onGo={onNav} />}
@@ -672,6 +694,7 @@ function Participant() {
           {me && <AccountSwitch here="participant" doors={me.switch_to} doSwitch={(to) => call('me.switch', { to })} />}
           {me && <button className="link small logout" onClick={logout}>خروج</button>}
         </>} />
+      {me && eco && ecoOpen && <Suspense fallback={null}><EcoGate me={me} eco={eco} door={ecoDoorEl} onState={setEco} onClose={closeEco} /></Suspense>}
       {/* شارة الحساب التجريبي: في كل شاشة منه، من اللوحة أو برابط تجربة، ولا تُغلق (DemoBar.jsx) */}
       {me?.participant?.is_demo && <DemoBar me={me} shared={demoShared} onUpdate={accept} onRestart={() => go('home')} />}
       {!online && !reconnectShown && <div className="offline-bar" role="status">أنت دون اتصال. تحتاج اتصالًا لعرض رحلتك وحفظ ما تكتبه.</div>}

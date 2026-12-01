@@ -842,6 +842,22 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       await audit("eco-overview");
       return json({ success: true, ready: true, people: data?.people || [], sspdf: data?.sspdf || null });
     }
+    // صورة أداة واحدة (تبويبا «المخطِّط» و«SSPDF»): أعداد وحالات من جداولها عبر public.eco_admin_tool، بلا اسم مشروع ولا محتوى.
+    // بالصلاحية نفسها ECO:read، وقبل ترحيل 20261201510000 يعود ready:false
+    if (action === "eco-tool") {
+      const app = String(body.app || "");
+      if (!["planner", "sspdf"].includes(app)) return json({ success: false, message: "أداة غير معروفة" }, 400);
+      let allowed = role === "super_admin";
+      if (!allowed) {
+        const { data: perms } = await sb.from("admin_role_permissions").select("id").eq("role_id", role).in("system", ["ECO", "*"]).in("permission", ["read", "manage"]).limit(1);
+        allowed = !!perms?.length;
+      }
+      if (!allowed) return json({ success: false, message: "غير مصرح" }, 403);
+      const { data, error } = await sb.rpc("eco_admin_tool", { p_app: app });
+      if (error) return json({ success: true, ready: false, people: [], projects: [], totals: null });
+      await audit("eco-tool", { app });
+      return json({ success: true, ready: true, people: data?.people || [], projects: data?.projects || [], totals: data?.totals || null });
+    }
 
     // ══ user management: super_admin only ══
     if (action === "list-users" || action === "add-user" || action === "update-user") {

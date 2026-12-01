@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ECO_TOOLS, diamond, foundApps, ledger, toolState } from './eco.js';
+import { ecoEligible, ecoLinks, ECO_LINKABLE } from '../../supabase/functions/leaders-api/eco.js';
+
+const src = (f) => readFileSync(join(process.cwd(), f), 'utf8');
+const tool = (k) => ECO_TOOLS.find((t) => t.key === k);
+
+describe('المنظومة في القادة: المنطق', () => {
+  it('الاستحقاق لمن في البرنامج أو أنهاه وحدهما', () => {
+    expect(['enrolled', 'completed'].every(ecoEligible)).toBe(true);
+    expect(['registered', 'profiled', 'placed', 'suspended', 'withdrawn', undefined].some(ecoEligible)).toBe(false);
+  });
+  it('ما يُطلب ربطه يُنقّى: الأدوات المعروفة وحدها وبلا تكرار', () => {
+    expect(ecoLinks(['planner', 'planner', 'leaders', 'admin', 'sspdf'])).toEqual(['planner', 'sspdf']);
+    expect(ecoLinks('planner')).toEqual([]);
+    expect(ECO_LINKABLE).toEqual(['matrix', 'planner', 'sspdf']);
+  });
+  it('ما وُجد ولم يُربط يُعرض للتأكيد', () => {
+    expect(foundApps({ found: { matrix: true, planner: true, sspdf: false }, links: ['leaders', 'planner'] })).toEqual(['matrix']);
+    expect(foundApps(null)).toEqual([]);
+  });
+  it('حال كل أداة: المرتبطة مفتوحة، وأدوات البرنامج بالاستحقاق، والمصفوفة باشتراك', () => {
+    const none = { eligible: false, links: ['leaders'] };
+    expect(toolState(tool('leaders'), none)).toMatchObject({ open: true, here: true });
+    expect(toolState(tool('planner'), none)).toEqual({ open: false, note: 'يُفتح لك عند دخولك البرنامج' });
+    expect(toolState(tool('planner'), { eligible: true, links: [] })).toEqual({ open: true, note: 'مفتوح لك مع البرنامج' });
+    expect(toolState(tool('sspdf'), { eligible: false, links: ['sspdf'] })).toEqual({ open: true, note: 'مرتبط بملفك' });
+    expect(toolState(tool('matrix'), { eligible: true, links: [] })).toEqual({ open: false, note: 'باشتراك' });
+    expect(ledger({ eligible: true, links: ['leaders', 'matrix'] })).toEqual({ linked: 2, open: 4, total: 4 });
+    expect(ledger(none)).toEqual({ linked: 1, open: 1, total: 4 });
+  });
+  it('معيّن القص: أربعة رؤوس حول المركز', () => {
+    expect(diamond(100, 50, 10)).toBe('polygon(100px 40px, 110px 50px, 100px 60px, 90px 50px)');
+  });
+});
+
+describe('المنظومة في القادة: الحراسة', () => {
+  const index = src('supabase/functions/leaders-api/index.ts');
+  it('الأفعال الثلاثة مصنفة: للحساب، وبلا بوابة دفع، والتجريبي يقرأ الحال ولا ينضم', () => {
+    const set = (name) => index.slice(index.indexOf(`const ${name} = new Set(`), index.indexOf(']);', index.indexOf(`const ${name} = new Set(`)));
+    for (const a of ['eco.state', 'eco.join', 'eco.leave']) { expect(set('GATE_ACCOUNT'), a).toContain(`'${a}'`); expect(set('PAY_FREE'), a).toContain(`'${a}'`); }
+    expect(set('DEMO_OPEN')).toContain("'eco.state'");
+    for (const a of ['eco.join', 'eco.leave']) expect(set('DEMO_BLOCKED'), a).toContain(`'${a}'`);
+  });
+  it('البريد من الجلسة لا من الطلب، والانضمام لبريد موثق وحده', () => {
+    const eco = src('supabase/functions/leaders-api/eco.ts');
+    expect(eco).toContain("p_email: p.email, p_app: 'leaders', p_ref: String(p.id), p_links: ecoLinks(b.links)");
+    expect(eco).toContain('!p.email_verified_at');
+    expect(eco).not.toMatch(/b\.email|b\.ref|b\.app/);
+  });
+  it('الطبقة تُحمَّل عند الطلب، والتطبيق تحتها ساكن، والحركة تحترم تفضيل تقليلها', () => {
+    const app = src('leaders-app/src/App.jsx');
+    expect(app).toContain("const EcoGate = lazyView(() => import('./EcoGate.jsx'));");
+    expect(app).toContain('{me && eco && <button type="button" className="eco-door"');
+    const gate = src('leaders-app/src/EcoGate.jsx');
+    expect(gate).toContain('app.inert = true');
+    expect(gate).toContain("if (calm()) { setHubOn(true); setPhase('hub'); return undefined; }");
+  });
+});

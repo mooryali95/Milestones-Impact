@@ -1,0 +1,144 @@
+/* ════════════════════════════════════════════════════════════════
+   المنظومة في تطبيق القادة: معيّن الشعار بوابتها، ومشهد الانتقال، وصفحتها (قرار المالك 2026-12-01)
+   ════════════════════════════════════════════════════════════════
+   الهوية: زوايا 2px وخطوط رفيعة. الألوان من رموز الهوية وحدها. المشهد واحد: المعيّن يظهر في الوسط، ندخل من داخله،
+   يظهر الشعار، ثم يصعد إلى ترويسة المنظومة. مدده في EcoGate.jsx (Web Animations)، وتحولات التحويم من رموز الحركة. */
+@property --eco-hl { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --eco-depth { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --eco-sheen { syntax: '<percentage>'; inherits: true; initial-value: -70%; }
+
+/* ── معيّن الشعار في الترويسة: زر فوق معيّن الشعار نفسه، بلا عنصر جديد يشتت ── */
+.topbar-brand { position: relative; display: block; flex: none; }
+/* موضع معيّن الشعار داخل صورته (viewBox 0 0 3200 1454): مركزه 152 من 3200 أفقيًا و655 من 1454 رأسيًا. الصورة لا تنعكس مع الاتجاه */
+.eco-door { position: absolute; left: 4.76%; top: 45.05%; z-index: 1; width: 30px; height: 30px; translate: -50% -50%; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; -webkit-tap-highlight-color: transparent; }
+.eco-door i { width: 9px; height: 9px; rotate: 45deg; box-shadow: 0 0 0 1px transparent; transition: box-shadow var(--dur-base) var(--ease-out), scale var(--dur-base) var(--ease-out), background-color var(--dur-base); }
+.eco-door:hover i, .eco-door:focus-visible i { scale: 1.25; box-shadow: 0 0 0 1px var(--brand-copper), 0 0 10px rgba(var(--rgb-brand-copper), .8); }
+.eco-door:focus-visible { outline: none; }
+.eco-door:active i { scale: 1.1; }
+
+/* ── الجذر: يحمل ألوان المنظومة بوضعيها ── */
+.eco-root { --e-bg: var(--brand-sand-light); --e-surface: var(--brand-paper); --e-fg: var(--brand-graphite); --e-muted: var(--brand-ink-mid);
+  --e-line: rgba(var(--rgb-brand-graphite), .14); --e-accent: var(--brand-gold); --e-soft: var(--brand-sand); --e-r: 2px; color-scheme: light; }
+.eco-root[data-theme="dark"] { --e-bg: var(--brand-ink); --e-surface: var(--brand-graphite); --e-fg: var(--brand-mist); --e-muted: var(--brand-mist-dark);
+  --e-line: rgba(var(--rgb-brand-mist), .16); --e-accent: var(--brand-copper); --e-soft: var(--brand-slate); color-scheme: dark; }
+.eco-root button { font: inherit; color: inherit; cursor: pointer; }
+.eco-root :focus-visible { outline: 2px solid var(--brand-copper); outline-offset: 3px; }
+.eco-wrap { max-width: 1040px; margin: 0 auto; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); }
+.eco-dia { display: inline-block; background: var(--e-accent); rotate: 45deg; flex: none; }
+.eco-en { font-family: "Noto Sans", system-ui, sans-serif; letter-spacing: .28em; text-transform: uppercase; font-size: 11px; }
+.eco-logo { display: block; height: auto; overflow: visible; }
+.eco-logo .w { fill: currentColor; }
+.eco-logo .d { fill: var(--brand-gold); transform-box: fill-box; transform-origin: center; }
+
+/* ── سؤال الانضمام ── */
+.eco-ask-back { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 20px; background: rgba(var(--rgb-brand-ink), .62); }
+.eco-ask { width: min(460px, 100%); max-height: 88vh; overflow: auto; background: var(--e-surface); color: var(--e-fg); border-radius: var(--e-r); padding: 28px 24px 22px; display: grid; gap: 14px;
+  box-shadow: 0 0 0 1px rgba(var(--rgb-brand-copper), .5), 0 30px 60px -24px rgba(var(--rgb-brand-ink), .7); }
+.eco-ask h2 { margin: 0; font-size: 22px; font-weight: 400; line-height: 1.5; }
+.eco-ask p { margin: 0; color: var(--e-muted); font-size: 15px; line-height: 1.9; }
+.eco-ask-found { display: grid; gap: 8px; margin: 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--e-line); }
+.eco-ask-found legend { padding: 0; font-size: 14px; color: var(--e-muted); float: inline-start; width: 100%; margin-bottom: 8px; }
+.eco-ask-found label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.eco-ask-found input { width: 18px; height: 18px; accent-color: var(--brand-gold); }
+.eco-ask-err { color: var(--e-accent); }
+.eco-ask-acts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.eco-root .eco-cta { display: inline-flex; align-items: center; gap: 12px; min-height: 46px; background: var(--brand-graphite); color: var(--brand-off-white); border: 0; border-radius: var(--e-r); padding: 10px 22px; transition: box-shadow var(--dur-base), scale var(--dur-press); }
+.eco-root[data-theme="dark"] .eco-cta { box-shadow: 0 0 0 1px rgba(var(--rgb-brand-copper), .55); }
+.eco-cta:hover { box-shadow: 0 10px 28px -10px rgba(var(--rgb-brand-gold), .7); }
+.eco-cta:active { scale: var(--press); }
+.eco-cta:disabled { opacity: .6; cursor: default; }
+.eco-cta .eco-dia { width: 9px; height: 9px; background: var(--brand-copper); }
+.eco-plain { background: none; border: 0; box-shadow: 0 0 0 1px var(--e-line); color: var(--e-fg); border-radius: var(--e-r); padding: 5px 14px; font-size: 14px; min-height: 44px; transition: box-shadow var(--dur-fast), scale var(--dur-press); }
+.eco-plain:hover { box-shadow: 0 0 0 1px var(--e-accent); }
+.eco-plain:active { scale: var(--press); }
+
+/* ── مشهد الانتقال ── */
+.eco-intro { position: fixed; inset: 0; z-index: 1300; overflow: hidden; }
+.eco-veil { position: absolute; inset: 0; opacity: 0; background: radial-gradient(80% 60% at 50% 50%, var(--brand-slate) 0%, var(--brand-graphite) 55%, var(--brand-ink) 100%); }
+.eco-gem, .eco-ring { position: absolute; left: 50%; top: 50%; width: 92px; height: 92px; margin: -46px; rotate: 45deg; opacity: 0; will-change: scale, opacity; backface-visibility: hidden; }
+.eco-gem { background: linear-gradient(135deg, var(--brand-gold-light) 0%, var(--brand-copper) 26%, var(--brand-gold) 60%, var(--brand-gold-deep) 100%); box-shadow: inset 0 0 0 1px rgba(var(--rgb-brand-gold-pale), .45); overflow: hidden; }
+.eco-gem::after { content: ""; position: absolute; inset: -40%; background: linear-gradient(90deg, transparent 38%, rgba(var(--rgb-brand-paper), .7) 50%, transparent 62%); translate: var(--eco-sheen, -70%) 0; }
+.eco-glow { position: absolute; left: 50%; top: 50%; width: 360px; height: 360px; margin: -180px; opacity: 0; pointer-events: none; background: radial-gradient(closest-side, rgba(var(--rgb-brand-gold-light), .42), rgba(var(--rgb-brand-copper), .12) 55%, transparent); will-change: opacity, scale; }
+.eco-ring { box-shadow: 0 0 0 1px rgba(var(--rgb-brand-gold-light), .9); }
+.eco-inside { position: absolute; inset: 0; background: var(--e-bg); color: var(--e-fg); display: grid; place-items: center; clip-path: polygon(50% 50%, 50% 50%, 50% 50%, 50% 50%); will-change: clip-path; }
+.eco-inside::before, .eco-hub::before { content: ""; position: absolute; opacity: .5; pointer-events: none;
+  background-image: repeating-linear-gradient(45deg, var(--e-line) 0 1px, transparent 1px 56px), repeating-linear-gradient(-45deg, var(--e-line) 0 1px, transparent 1px 56px); }
+.eco-inside::before { inset: -6%; scale: var(--eco-depth, 1); -webkit-mask-image: radial-gradient(60% 50% at 50% 50%, transparent 30%, var(--brand-ink) 100%); mask-image: radial-gradient(60% 50% at 50% 50%, transparent 30%, var(--brand-ink) 100%); }
+.eco-mark { display: grid; justify-items: center; gap: 16px; padding: 24px; position: relative; }
+.eco-mark .eco-logo { width: min(300px, 64vw); }
+.eco-mark .eco-logo .w, .eco-mark .eco-logo .d, .eco-cap { opacity: 0; }
+.eco-cap { color: var(--e-accent); font-size: 15px; display: flex; align-items: center; gap: 14px; }
+.eco-cap::before, .eco-cap::after { content: ""; width: 30px; height: 1px; background: currentColor; opacity: .6; }
+
+/* ── صفحة المنظومة: طبقة كاملة فوق التطبيق، تمرر وحدها ── */
+.eco-hub[hidden] { display: none; }
+.eco-hub { position: fixed; inset: 0; z-index: 1250; overflow-y: auto; overscroll-behavior: contain; background: var(--e-bg); color: var(--e-fg); isolation: isolate; line-height: 1.85; }
+.eco-hub::before { inset: 0 0 auto 0; height: 520px; z-index: -1; -webkit-mask-image: linear-gradient(180deg, var(--brand-ink) 0, transparent 100%); mask-image: linear-gradient(180deg, var(--brand-ink) 0, transparent 100%); }
+.eco-bar { position: sticky; top: 0; z-index: 5; padding-top: env(safe-area-inset-top, 0px); background: color-mix(in oklab, var(--e-bg) 86%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.eco-bar::after { content: ""; position: absolute; inset-inline: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--e-accent) 18%, var(--e-accent) 82%, transparent); scale: var(--eco-hl, 1) 1; }
+.eco-bar .eco-wrap { display: flex; align-items: center; gap: 10px; padding-block: 10px; }
+.eco-brand { background: none; border: 0; padding: 4px; line-height: 0; color: var(--e-fg); }
+.eco-brand .eco-logo { width: 118px; }
+.eco-brand .d { transition: rotate var(--dur-reveal) var(--ease-out), scale var(--dur-reveal) var(--ease-out); }
+.eco-brand:hover .d { rotate: 180deg; scale: 1.18; }
+.eco-where { display: none; align-items: center; gap: 10px; color: var(--e-accent); }
+.eco-where::before { content: ""; width: 1px; height: 26px; background: var(--e-line); }
+.eco-grow { flex: 1; }
+.eco-mode { width: 44px; padding: 0; display: grid; place-items: center; }
+.eco-mode i { width: 13px; height: 13px; rotate: 45deg; box-shadow: 0 0 0 1.5px var(--e-fg); background: linear-gradient(90deg, var(--e-fg) 50%, transparent 50%); transition: rotate var(--dur-slow) var(--ease-out); }
+.eco-root[data-theme="dark"] .eco-mode i { rotate: 225deg; }
+.eco-main { display: grid; gap: 34px; padding-block: 44px 28px; }
+.eco-hall { display: grid; gap: 28px; align-items: center; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); }
+.eco-hall > div { display: grid; gap: 14px; min-width: 0; }
+.eco-eyebrow { color: var(--e-accent); display: flex; align-items: center; gap: 12px; }
+.eco-eyebrow .eco-dia { width: 7px; height: 7px; }
+.eco-hub h1 { margin: 0; font-size: clamp(30px, 5vw + .6rem, 52px); font-weight: 300; line-height: 1.4; text-wrap: balance; color: inherit; }
+.eco-hub h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.5; color: inherit; }
+.eco-lead { margin: 0; max-width: 52ch; font-size: 17px; color: var(--e-muted); }
+.eco-ledger { display: grid; grid-template-columns: repeat(3, 1fr); margin: 6px 0 0; padding: 0; list-style: none; border-block: 1px solid var(--e-line); }
+.eco-ledger li { padding: 12px 10px; display: grid; min-width: 0; }
+.eco-ledger li + li { border-inline-start: 1px solid var(--e-line); }
+.eco-ledger b { font-family: "Noto Sans", system-ui, sans-serif; font-weight: 300; font-size: 30px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.eco-ledger span { font-size: 13px; color: var(--e-muted); }
+/* بطاقة العضوية: جرافيت دائمًا، بإطار ذهبي رفيع */
+.eco-pass { position: relative; min-height: clamp(206px, 54vw, 272px); width: 100%; max-width: 440px; box-sizing: border-box; justify-self: center; border-radius: var(--e-r); color: var(--brand-mist); padding: clamp(18px, 5%, 26px); display: grid; align-content: space-between; overflow: hidden;
+  background: radial-gradient(60% 80% at 30% 20%, rgba(var(--rgb-brand-gold-pale), .2), transparent 60%), linear-gradient(135deg, var(--brand-slate), var(--brand-graphite) 45%, var(--brand-ink));
+  box-shadow: 0 0 0 1px rgba(var(--rgb-brand-copper), .55), 0 30px 60px -28px rgba(var(--rgb-brand-ink), .65), 0 12px 24px -14px rgba(var(--rgb-brand-ink), .4); }
+.eco-pass::before { content: ""; position: absolute; inset: 8px; box-shadow: 0 0 0 1px rgba(var(--rgb-brand-copper), .28); pointer-events: none; }
+.eco-pass::after { content: ""; position: absolute; width: 190px; height: 190px; inset-inline-end: -70px; bottom: -70px; rotate: 45deg; box-shadow: 0 0 0 1px rgba(var(--rgb-brand-copper), .3), inset 0 0 0 26px rgba(var(--rgb-brand-copper), .05); pointer-events: none; }
+.eco-pass .eco-logo { width: 108px; color: var(--brand-off-white); }
+.eco-pass-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; position: relative; }
+.eco-pass-row.top { align-items: flex-start; }
+.eco-pass-row .eco-en { color: var(--brand-copper); }
+.eco-pass-who { display: grid; min-width: 0; }
+.eco-pass-who b { font-weight: 400; font-size: 19px; line-height: 1.5; overflow-wrap: anywhere; }
+.eco-pass-who span, .eco-pass-since span { font-size: 12px; color: var(--brand-copper); }
+.eco-pass-since { text-align: end; display: grid; white-space: nowrap; }
+.eco-pass-since b { font-weight: 400; font-size: 14px; font-variant-numeric: tabular-nums; }
+.eco-pips { display: flex; gap: 9px; align-items: center; margin-top: 6px; }
+.eco-pips i { width: 8px; height: 8px; rotate: 45deg; background: var(--brand-copper); }
+.eco-pips i.off { background: transparent; box-shadow: 0 0 0 1px var(--brand-copper); }
+.eco-sec { display: flex; align-items: center; gap: 14px; color: var(--e-muted); font-size: 14px; margin: 0; font-weight: 400; }
+.eco-sec::after { content: ""; flex: 1; height: 1px; background: var(--e-line); }
+.eco-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); margin: 0; padding: 0; list-style: none; }
+.eco-tool { width: 100%; height: 100%; text-align: start; text-decoration: none; border: 0; display: grid; align-content: start; gap: 6px; padding: 22px; background: var(--e-surface); color: var(--e-fg); border-radius: var(--e-r);
+  box-shadow: 0 0 0 1px var(--e-line), 0 2px 4px rgba(var(--rgb-brand-ink), .04); transition: translate var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast), scale var(--dur-press); box-sizing: border-box; }
+.eco-tool:active { scale: var(--press); }
+.eco-plate { width: 34px; height: 34px; margin: 10px 8px 16px; rotate: 45deg; box-shadow: 0 0 0 1px var(--e-accent); display: grid; place-items: center; transition: rotate var(--dur-slow) var(--ease-out); }
+.eco-plate::after { content: ""; width: 12px; height: 12px; background: var(--e-accent); }
+.eco-tool.locked .eco-plate::after { background: transparent; box-shadow: 0 0 0 1px var(--e-accent); }
+.eco-tool small { color: var(--e-muted); font-size: 14px; line-height: 1.8; }
+.eco-state { font-size: 13px; color: var(--e-accent); margin-top: 6px; }
+.eco-foot { border-top: 1px solid var(--e-line); padding-block: 18px calc(30px + env(safe-area-inset-bottom, 0px)); color: var(--e-muted); font-size: 13px; display: flex; gap: 12px 18px; align-items: center; flex-wrap: wrap; }
+.eco-link { background: none; border: 0; padding: 0; min-height: 44px; color: var(--e-muted); text-decoration: underline; text-underline-offset: 4px; font-size: 13px; }
+.eco-link:hover { color: var(--e-fg); }
+@media (min-width: 640px) { .eco-where { display: flex; } }
+@media (hover: hover) {
+  .eco-tool:hover { translate: 0 -3px; box-shadow: 0 0 0 1px var(--e-accent), 0 18px 36px -18px rgba(var(--rgb-brand-ink), .4); }
+  .eco-tool:hover .eco-plate { rotate: 135deg; }
+}
+/* تبديل الوضع: الوضع الجديد ينكشف من زره على شكل معيّن (حيث يدعم المتصفح View Transitions) */
+.eco-flip::view-transition-old(root), .eco-flip::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+.eco-flip::view-transition-new(root) { z-index: 2; }
+.eco-flip::view-transition-old(root) { z-index: 1; }
+@media (prefers-reduced-motion: reduce) { .eco-root *, .eco-root *::before, .eco-root *::after { transition: none; } }
