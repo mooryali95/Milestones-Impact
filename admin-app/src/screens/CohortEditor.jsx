@@ -64,6 +64,8 @@ function Section({ k, title, open, onToggle, pills = [], summary = '', children 
 }
 
 const TOGGLE_HELP = 'البند المخفي يختفي فورًا من رحلات أعضاء الدفعة وتقدّمهم، ويبقى ما أنجزوه منه محفوظًا ويعود إن أظهرته. لا يُحذف شيء.';
+// حقول قسم الرحلة التي تديرها مفاتيح المراحل لا حقل مستقل
+const JOURNEY_TOGGLED = new Set(['hidden_before', 'hidden_requirements']);
 const sameHidden = (x) => JSON.stringify({ ...x, hidden_requirements: [...(x.hidden_requirements || [])].sort() });
 
 /** @param {{ cohort?: any, data: any, canWrite?: boolean, onClose: (saved?: boolean) => void, onOpen?: (k: string, at?: { program_id?: string }) => void }} props
@@ -224,6 +226,15 @@ export default function CohortEditor({ cohort = {}, data, canWrite = true, onClo
 
         <Section k="journey" title={COHORT_SECTIONS[1].title} open={open.journey} onToggle={() => setOpen((o) => ({ ...o, journey: !o.journey }))} pills={journeyPills}
           summary={def?.error ? 'تعذّرت قراءة الرحلة. افتح القسم لإعادة المحاولة.' : !defReady ? 'جارٍ تحميل الرحلة…' : `${stagesAr(jv.stages.length)}، ${itemsAr(jv.total)}.${hiddenN ? ` المخفي منها في هذه الدفعة: ${hiddenN}.` : ''}`}>
+          {/* إعدادات الرحلة الخاصة بالدفعة (ركّز على المبادرة، بعد تسليم بطاقة المبادرة): تُعرض هنا ولا تنتظر تعريف البرنامج.
+              البنود المخفية تُدار بمفاتيح المراحل أدناه، فلا تُعرض حقلًا */}
+          {bySection('journey').some((f) => !JOURNEY_TOGGLED.has(f.name)) && (
+            <div className="ce-grid">
+              {bySection('journey').filter((f) => !JOURNEY_TOGGLED.has(f.name)).map((f) => (
+                <CohortField key={`${f.name}-${f.label}`} f={f} v={v} set={set} disabled={!canWrite} error={errOf(f.name)} className={`ce-field ce-${f.name} wide`} />
+              ))}
+            </div>
+          )}
           {def?.loading && <Spinner />}
           {def?.error && <div className="la-err" role="alert">{def.error} <button type="button" className="la-link" onClick={() => setRetry((n) => n + 1)}>أعد المحاولة</button></div>}
           {def && !def.loading && !def.error && (
