@@ -544,7 +544,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
               {shownChecks.map((x) => {
                 const ch = !x.ok && editable ? d.sections.find((sec) => (CHECK_CHAPTERS[x.key] || []).includes(sec.key)) : null;
                 return (
-                  <li key={x.key} className={x.ok ? 'ok' : 'no'}><b><Annotated text={x.title} />{x.blocking && <span className="chip bad" title="لا تُقدَّم الوثيقة قبله"> إلزامي</span>}</b>{x.detail && <small>{isoLtr(x.detail)}</small>}
+                  <li key={x.key} className={x.ok ? 'ok' : 'no'}><b><Annotated text={x.title} />{x.blocking && <span className="chip bad"> إلزامي</span>}</b>{x.blocking && !x.ok && <small>لا تُقدَّم الوثيقة قبله.</small>}{x.detail && <small>{isoLtr(x.detail)}</small>}
                     {ch && <button type="button" className="link small" onClick={() => setAsk({ chapterTitle: ch.title, detail: x.title, dimension: ch.dimension })}>اسأل خبيرًا</button>}
                   </li>
                 );
