@@ -680,6 +680,8 @@ export const MESSAGES_TEXT = Object.freeze({
   until: 'حتى',
   overdue: 'فات موعده',
   resolved: 'أُنجز',
+  // بطاقة «ما الجديد في رحلتك» الأسبوعية (journey-digest.js)
+  digest: Object.freeze({ title: 'ما الجديد في رحلتك', lead: 'خلاصة الأسبوع داخل المنصة', more: 'التفاصيل في الرسائل أدناه', fresh: 'جديد', times: 'رسائل', others: 'وغيرها' }),
 });
 // نصوص المركز للخبير والمنسق فوق MESSAGES_TEXT (المكوّن نفسه MessageCenter)
 export const STAFF_MESSAGES_TEXT = Object.freeze({

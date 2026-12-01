@@ -359,8 +359,17 @@ export async function unsubscribeRequest(req: Request, token: string) {
 // سياسة البريد الواحدة (قرار المالك 2026-12-01): إشعارات الاطلاع والصلاحيات وربط الجهة وكل تعديل أو موافقة لا تُرسل بريدًا.
 // off: لا بريد ولا إشعار (يُكتفى بسجل التدقيق، والشفافية في «ماذا ترى جهتك» وسياسة الخصوصية)، platform: إشعار في المنصة وحده.
 // المحجوب لا يدخل الطابور ولا يُعاد، ويُسجَّل mail.suppressed. القوالب باقية، وإعادة أي موضوع بحذفه من هنا
-export const MAIL_TOPIC_POLICY: Record<string, 'off' | 'platform'> = { 'org-access': 'off', 'sponsor-approved': 'platform' };
-export const mailTopicPolicy = (topic: string | null | undefined) => (topic && MAIL_TOPIC_POLICY[topic]) || 'send';
+// قائمة البريد المركزية (تصور ضبط التنبيهات): البريد للأمان، وما ينتظر فعل المستخدم، والمواعيد، والنتائج النهائية، والسجلات المالية والقانونية.
+// كل موضوع لم يُدرج في MAIL_SEND_TOPICS يُكتب في مركز الرسائل وحده، فلا يعود بريد إعلامي بإضافة شفرة جديدة. الرسالة بلا موضوع تبقى على حالها.
+export const MAIL_SEND_TOPICS: readonly string[] = Object.freeze(['review-returned', 'model-returned', 'capstone-notes', 'sponsor-declined']);
+export const MAIL_TOPIC_POLICY: Record<string, 'off' | 'platform'> = Object.freeze({
+  'org-access': 'off', 'sponsor-approved': 'platform',
+  'review-approved': 'platform', 'model-approved': 'platform', 'stage-move': 'platform', 'track-change': 'platform',
+  'service-unlock': 'platform', 'observation': 'platform', 'share-note': 'platform', 'commitment-check': 'platform',
+  'nudge': 'platform', 'capstone-submitted': 'platform', 'capstone-approved': 'platform',
+});
+export const mailTopicPolicy = (topic: string | null | undefined): 'off' | 'platform' | 'send' =>
+  !topic ? 'send' : MAIL_SEND_TOPICS.includes(topic) ? 'send' : (MAIL_TOPIC_POLICY[topic] || 'platform');
 export const ACTION_NEEDS_REF = 'actionUntil يلزمه noteRef يُغلق به الإشعار عند إنجاز العمل';
 export async function sendMail(to: string, subject: string, html: string, attachments: MailAttachment[] = [], { kind = 'notify', category = null, ref = null, purpose = null, expiresAt = null, force = false, queue = true, recipient = null, about = null, noteRef = null, actionUntil = null, topic = null }: { topic?: string | null; kind?: MailKind; category?: MailCategory | null; ref?: string | null; purpose?: string | null; expiresAt?: string | null; force?: boolean; queue?: boolean; recipient?: MailRecipient | null; about?: string | null; noteRef?: string | null; actionUntil?: string | null } = {}): Promise<void | 'queued'> {
   if (isDemoMail(to)) { console.info('leaders-api: mail to the demo account skipped:', subject); return; }

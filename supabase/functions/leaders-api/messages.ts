@@ -7,6 +7,7 @@
 import { db, Fail, OWNER_COLUMN } from './core.ts';
 import { categoriesFor, mutableFor } from './labels.js';
 import { cleanMuted } from './mail-prefs.js';
+import { weeklyDigest } from './journey-digest.js';
 
 // deno-lint-ignore no-explicit-any
 type P = any;
@@ -21,6 +22,7 @@ export const coordinatorOwner = (c: P): Owner => ({ kind: 'coordinator', id: Str
 const colOf = (o: Owner) => OWNER_COLUMN[o.kind];
 // أعمدة المشارك كما كانت (تعمل قبل الترحيل الجديد)، وللخبير والمنسق أعمدة «ينتظرك» معها
 const COLS = 'id, category, title, excerpt, emailed, read_at, created_at';
+// ملاحظة: بطاقة الأسبوع تُبنى من هذه المئة نفسها؛ أسبوع يتجاوزها نادر، وأثره نقص في العدّ لا في المحتوى
 const STAFF_COLS = `${COLS}, ref, action_until, resolved_at`;
 const unavailable = () => new Fail('تعذّر تحميل الرسائل، حاول بعد قليل', 503, 'messages_unavailable');
 const categories = (o: Owner) => categoriesFor(o.kind);
@@ -49,7 +51,8 @@ export async function list(x: P, _b: Body = {}) {
   const recent = (items.data || []) as P[];
   const ids = new Set(recent.map((i) => i.id));
   const merged = [...recent, ...((open?.data || []) as P[]).filter((i) => !ids.has(i.id))];
-  return { success: true, items: staff ? oneActionPerRef(merged) : merged, unread: unread.count ?? 0, muted: cleanMuted(pref.data?.muted, o.kind), categories: categories(o) };
+  // بطاقة «ما الجديد في رحلتك» للمشارك وحده، من الرسائل نفسها (journey-digest.js)
+  return { success: true, ...(staff ? {} : { digest: weeklyDigest(recent, Date.now(), new Set(merged.filter((i) => i.action_until && !i.resolved_at).map((i) => i.id))) }), items: staff ? oneActionPerRef(merged) : merged, unread: unread.count ?? 0, muted: cleanMuted(pref.data?.muted, o.kind), categories: categories(o) };
 }
 
 // عدد غير المقروء وحده لترويسة التطبيق (me) وشارة لوحة الخبير. قبل الترحيل أو عند تعذّره: صفر

@@ -1169,7 +1169,7 @@ async function notifyReview(participantId: string, requirementId: string, return
   const [row] = await readableReqTitles([{ stage_requirements: r }]);
   const title = row.stage_requirements?.title_ar || 'بند في رحلتك';
   sendMail(p.email, returned ? 'ملاحظة من المستشار على رحلتك' : 'اعتُمد بند في رحلتك',
-    reviewMail(p.full_name, title, returned, note ? String(note) : null), [], { category: 'journey' }).catch((e) => console.error(e));
+    reviewMail(p.full_name, title, returned, note ? String(note) : null), [], { category: 'journey', topic: returned || note ? 'review-returned' : 'review-approved' }).catch((e) => console.error(e));
 }
 
 export async function reviewRequirement(a: Admin, b: Body) {
@@ -1258,7 +1258,7 @@ export async function stageMove(a: Admin, b: Body) {
     writes: plan.writes.map((w) => ({ stage: w.key, action: w.action })), clears: plan.clears.map((c) => ({ stage: c.key, was: c.was })),
     notified: notify && !!p.email,
   });
-  if (notify && p.email) sendMail(p.email, 'تحديث في رحلتك', stageMoveMail(p.full_name, plan.target.title_ar), [], { category: 'journey' }).catch((e) => console.error(e));
+  if (notify && p.email) sendMail(p.email, 'تحديث في رحلتك', stageMoveMail(p.full_name, plan.target.title_ar), [], { category: 'journey', topic: 'stage-move' }).catch((e) => console.error(e));
   const fresh: any = await journeyFor(p, { lite: true });
   return { success: true, summary: plan.summary, direction: plan.direction, journey: fresh.journey, progress: fresh.progress ?? null };
 }
@@ -1613,7 +1613,7 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
     // البطاقة المعادة في دفعة تنطلق بعد التسليم (cardGateOf: كل قيمة غير approval): سطر واحد أن الرحلة مستمرة و«راجع بطاقتك»، لا بريد آخر
     const line = gate && status === 'returned' && cardGateOf((await cohortOf({ id: s.participant_id }).catch(() => ({ cohort: null })) as any).cohort) !== 'approval' ? CARD_RETURNED_MAIL_AR : null;
     sendMail(who.email, status === 'returned' ? (gate ? 'ملاحظة على نموذجك' : 'اقتراح تعديل على نموذجك') : (gate ? 'اعتُمد نموذجك' : 'ملاحظة على نموذجك'),
-      reviewMail(who.full_name, title, status === 'returned', feedback, light, line, as), [], { category: 'journey' }).catch((e) => console.error(e));
+      reviewMail(who.full_name, title, status === 'returned', feedback, light, line, as), [], { category: 'journey', topic: status === 'returned' || feedback ? 'model-returned' : 'model-approved' }).catch((e) => console.error(e));
   }
   return { success: true };
 }

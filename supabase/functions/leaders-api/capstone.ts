@@ -566,7 +566,7 @@ async function noReviewerAlert(p: any, reason: string) {
 }
 export async function submitMails(p: any, initiative: string | null, again: boolean, cardPending = false): Promise<{ reviewer_notified: boolean }> {
   if (simulated(p)) return { reviewer_notified: false };
-  await sendMail(p.email, again ? 'وصلت وثيقة مبادرتك بعد تحسينها' : 'وصلت وثيقة مبادرتك', submitConfirmMail(p.full_name, initiative, again), [], { category: 'journey' })
+  await sendMail(p.email, again ? 'وصلت وثيقة مبادرتك بعد تحسينها' : 'وصلت وثيقة مبادرتك', submitConfirmMail(p.full_name, initiative, again), [], { category: 'journey', topic: 'capstone-submitted' })
     .catch((e) => console.error('capstone submit confirm:', e));
   // المراجع: مستشاره، وبلاه فريق البرنامج. تعذّر معرفة المستشار لا يحوّلها للفريق بتخمين: تبقى في طابور المراجعة
   const { advisorOf } = await import('./advisor.ts');
@@ -1349,7 +1349,7 @@ async function approve(p: any, by: string, waived: string | null = null, as?: st
   const initiative = await initiativeFor(p.id);
   await award(p.id, 'capstone', p.id, APPROVAL_POINTS, `اعتماد وثيقة المبادرة: ${initiative || ''}`.trim());
   const kind = as ?? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id];
-  sendMail(p.email, 'اعتُمدت وثيقة مبادرتك', reviewMail(p.full_name, `وثيقة مبادرة «${initiative || 'مبادرتك'}»`, false, null, undefined, null, kind), [], { category: 'journey' })
+  sendMail(p.email, 'اعتُمدت وثيقة مبادرتك', reviewMail(p.full_name, `وثيقة مبادرة «${initiative || 'مبادرتك'}»`, false, null, undefined, null, kind), [], { category: 'journey', topic: 'capstone-approved' })
     .catch((e) => console.error('capstone mail:', e));
 }
 
@@ -1411,7 +1411,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     must(await db.from('capstones').update({ status: 'returned', review_note: note, notes, revisions, reviewed_by: a.email, reviewed_at: now, updated_at: now }).eq('participant_id', p.id));
     await resolveNotes(capstoneNoteRef(p.id));
     await audit(actor, a.email, 'capstone.return', 'capstones', p.id, null, { revisions, kind, as: by, ...(kind === 'exceptional' ? { reason: why } : {}) });
-    sendMail(p.email, `ملاحظات ${doerAr(by)} على وثيقة مبادرتك`, reviewMail(p.full_name, 'وثيقة مبادرتك', true, note, undefined, null, by), [], { category: 'journey' }).catch((e) => console.error(e));
+    sendMail(p.email, `ملاحظات ${doerAr(by)} على وثيقة مبادرتك`, reviewMail(p.full_name, 'وثيقة مبادرتك', true, note, undefined, null, by), [], { category: 'journey', topic: 'capstone-notes' }).catch((e) => console.error(e));
     return adminGet({ participant_id: p.id });
   }
   if (b.decision !== 'accept') throw new Fail('قرار غير صالح');
@@ -1517,7 +1517,7 @@ export async function sponsorSubmit(b: Body) {
     if (!note) throw new Fail('اكتب للمشارك ما الذي يعدّله');
     // ملاحظة الراعي تعيد الوثيقة لصاحبها، ولا تُحسب من التحسين المتاح بعد المستشار
     must(await db.from('capstones').update({ status: 'returned', sponsor_status: 'declined', sponsor_note: note, sponsor_at: now, updated_at: now }).eq('participant_id', p.id));
-    sendMail(p.email, 'ملاحظات راعي مبادرتك', reviewMail(p.full_name, 'وثيقة مبادرتك (من الراعي)', true, note), [], { category: 'journey' }).catch((e) => console.error(e));
+    sendMail(p.email, 'ملاحظات راعي مبادرتك', reviewMail(p.full_name, 'وثيقة مبادرتك (من الراعي)', true, note), [], { category: 'journey', topic: 'capstone-notes' }).catch((e) => console.error(e));
   } else throw new Fail('قرار غير صالح');
   await audit('system', c.sponsor_email, `capstone.sponsor-${b.decision}`, 'capstones', p.id, null, {});
   return { success: true, done: true, decision: b.decision === 'endorse' ? 'endorsed' : 'declined' };

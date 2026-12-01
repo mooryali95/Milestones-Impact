@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MAIL_CATEGORIES, MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import { Empty, ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
 
+const DG = MESSAGES_TEXT.digest;
 const when = (iso) => new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 
 /**
@@ -72,6 +73,22 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
         <p className="muted">{T.lead}</p>
       </header>
       <Notice note={note} onClose={() => say(null)} />
+      {inbox && d.digest?.lines?.length > 0 && (
+        <section className="card stack msgs-digest" aria-labelledby="msgs-digest-h" data-testid="journey-digest">
+          <h2 id="msgs-digest-h">{DG.title}{d.digest.fresh && <span className="la-chip" style={{ marginInlineStart: 8 }}>{DG.fresh}</span>}</h2>
+          <p className="small muted">{DG.lead}</p>
+          <ul className="stack" role="list">
+            {d.digest.lines.map((l) => (
+              <li key={l.title} className="row between">
+                <span className="grow">{l.unread > 0 ? <b>{l.title}</b> : l.title}{l.unread > 0 && <span className="sr-only"> ({DG.fresh})</span>}</span>
+                {l.count > 1 && <span className="la-chip" aria-label={`${l.count} ${DG.times}`}>{l.count}</span>}
+              </li>
+            ))}
+            {d.digest.more > 0 && <li className="small muted">{DG.others} ({d.digest.more})</li>}
+          </ul>
+          <button type="button" className="link small" onClick={() => { const h = document.getElementById('msgs-h'); h?.scrollIntoView({ block: 'start' }); h?.focus(); }}>{DG.more}</button>
+        </section>
+      )}
       {inbox && waiting.length > 0 && (
         <section className="card stack msgs-waiting" aria-labelledby="msgs-wait-h">
           <h2 id="msgs-wait-h">{T.waiting} <span className="la-chip">{waiting.length}</span></h2>
@@ -94,7 +111,7 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
       {inbox && (
       <section className="card stack" aria-labelledby="msgs-h">
         <div className="row between">
-          <h2 id="msgs-h">{T.tab}{d.unread > 0 && <span className="la-chip" style={{ marginInlineStart: 8 }}>{d.unread} {T.unread}</span>}</h2>
+          <h2 id="msgs-h" tabIndex={-1}>{T.tab}{d.unread > 0 && <span className="la-chip" style={{ marginInlineStart: 8 }}>{d.unread} {T.unread}</span>}</h2>
           {d.unread > 0 && <button type="button" className="link small" onClick={() => read(null)}>{T.markAll}</button>}
         </div>
         {d.items.length === 0 ? <Empty title={T.empty} /> : (
