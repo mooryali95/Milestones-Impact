@@ -82,15 +82,22 @@ test('الخبير: شاشة العرض آمنة قبل الكشف، وإعاد�
   expect(await page.evaluate(() => document.querySelector('#xp-hall').getBoundingClientRect().top < document.querySelector('.xpp-cols').getBoundingClientRect().top)).toBe(true);
 
   // إعادة التقسيم: رفض التأكيد لا يرسل شيئًا، وقبوله يرسل
-  page.once('dialog', (d) => { expect(d.message()).toContain('يعيد توزيعهم'); d.dismiss(); });
+  // التأكيد لوح التطبيق لا نافذة المتصفح (تصور سهولة الاستخدام 0أ)، وزره يحمل الفعل
+  const ask = page.getByRole('alertdialog');
   await region.getByRole('button', { name: 'آلي متنوع المستويات' }).click();
+  await expect(ask).toContainText('يعيد توزيعهم');
+  await ask.getByRole('button', { name: 'تراجع' }).click();
+  await expect(ask).toHaveCount(0);
   expect(calls).not.toContain('xp.hall-split');
-  page.once('dialog', (d) => d.accept());
   await region.getByRole('button', { name: 'آلي متنوع المستويات' }).click();
+  await ask.getByRole('button', { name: 'أعد التوزيع' }).click();
   await expect.poll(() => calls.includes('xp.hall-split')).toBe(true);
   // الرجوع من الجولة إلى الدخول بتأكيد
-  page.once('dialog', (d) => { expect(d.message()).toContain('ترجع القاعة'); d.dismiss(); });
   await region.getByRole('button', { name: /الدخول/ }).click();
+  await expect(ask).toContainText('ترجع القاعة');
+  await expect(ask.getByRole('button', { name: 'ارجع إلى «الدخول»' })).toBeVisible();
+  await ask.getByRole('button', { name: 'تراجع' }).click();
+  await expect(ask).toHaveCount(0);
   expect(calls).not.toContain('xp.hall-step');
 
   // قائمة المشاركين: بحث بالاسم، وتصفية من رفعوا أيديهم، وفتح مشارك منها
