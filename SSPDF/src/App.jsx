@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { repo } from "./lib/repository";
 import { supabase } from "./lib/supabaseClient";
+import { consumeEcoSso } from "./lib/ecoSso";
 import {
   B, SERVICES0, SEGMENTS0, CRITERIA0, SEED, TEAM0, AUDIT0, roleInfo,
 } from "./lib/theme";
@@ -190,7 +191,8 @@ export default function App() {
 
   useEffect(() => {
     if (!repo) { setHydrated(true); return; }
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    // من جاء من منظومة Milestone Impact بتذكرة عبور (#eco=) تُستبدل بدخول قبل قراءة الجلسة (lib/ecoSso.js)
+    consumeEcoSso(supabase).catch(() => false).then(() => supabase.auth.getSession()).then(({ data: { session } }) => {
       if (session) afterLogin(session.user); else setAuthState("login");
     });
     // تحديث التوكن الدوري لا يعني دخولًا جديدًا؛ إعادة التحميل عنده تُضيع آخر التعديلات

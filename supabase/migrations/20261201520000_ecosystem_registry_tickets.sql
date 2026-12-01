@@ -235,22 +235,41 @@ begin
 end
 $function$;
 
+-- حساب الدخول للعابر إلى أداة بلا اعتماد حسابات (SSPDF: صاحب الحساب ينشئ مشروعه ويدعو من يشاء).
+-- تعيد: exists له حساب دخول فيعبر به، create لا حساب له والمستحق يُنشأ له، denied لا يعبر
+create or replace function public.eco_auth_account(p_email text, p_entitled boolean)
+returns text
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $function$
+  select case
+    when btrim(coalesce(p_email, '')) = '' then 'denied'
+    when exists (select 1 from auth.users u where lower(u.email) = lower(btrim(p_email))) then 'exists'
+    when coalesce(p_entitled, false) then 'create'
+    else 'denied' end;
+$function$;
+
 comment on function public.eco_apps_admin() is 'سجل منتجات المنظومة للإدارة (admin-api: eco-apps)';
 comment on function public.eco_app_set(text, boolean, text) is 'وصل منتج بالمنظومة أو فصله (admin-api: eco-app-set). لا يحذف شيئًا';
 comment on function public.eco_ticket_issue(text, text, text, boolean) is 'إصدار تذكرة عبور لعضو (leaders-api: eco.ticket)';
 comment on function public.eco_ticket_redeem(text, text) is 'استبدال تذكرة عبور مرة واحدة (leaders-api: eco.redeem)';
 comment on function public.eco_planner_account(text, boolean) is 'حال حساب المخطِّط للعابر، واعتماد حساب المستحق (leaders-api: eco.redeem)';
+comment on function public.eco_auth_account(text, boolean) is 'حال حساب الدخول للعابر إلى أداة بلا اعتماد حسابات (leaders-api: eco.redeem)';
 
 revoke all on function public.eco_apps_admin() from public, anon, authenticated;
 revoke all on function public.eco_app_set(text, boolean, text) from public, anon, authenticated;
 revoke all on function public.eco_ticket_issue(text, text, text, boolean) from public, anon, authenticated;
 revoke all on function public.eco_ticket_redeem(text, text) from public, anon, authenticated;
 revoke all on function public.eco_planner_account(text, boolean) from public, anon, authenticated;
+revoke all on function public.eco_auth_account(text, boolean) from public, anon, authenticated;
 grant execute on function public.eco_apps_admin() to service_role;
 grant execute on function public.eco_app_set(text, boolean, text) to service_role;
 grant execute on function public.eco_ticket_issue(text, text, text, boolean) to service_role;
 grant execute on function public.eco_ticket_redeem(text, text) to service_role;
 grant execute on function public.eco_planner_account(text, boolean) to service_role;
+grant execute on function public.eco_auth_account(text, boolean) to service_role;
 
 -- إدارة الوصل والفصل للمدير العام (ECO:manage): يملكها ضمنًا، ويُسجَّل الصف ليُمنح لغيره بمثله
 insert into public.admin_role_permissions (role_id, system, permission)

@@ -63,7 +63,8 @@ describe('المنظومة في القادة: الحراسة', () => {
   it('العبور: التذكرة تصدر من جلسة العضو باستحقاق يُحسب على الخادم، والاستبدال فعل مفتوح يرد ردًّا واحدًا عند أي فشل', () => {
     const eco = src('supabase/functions/leaders-api/eco.ts');
     expect(eco).toContain("p_entitled: ecoEntitled(gate, p.status)");
-    expect(eco).toContain("if (!ECO_TICKET_RE.test(raw) || app !== 'planner') return no;");
+    expect(eco).toContain("if (!ECO_TICKET_RE.test(raw) || !ECO_REDEEM[app]) return no;");
+    expect(eco).toContain("const ECO_REDEEM: Record<string, string> = { planner: 'eco_planner_account', sspdf: 'eco_auth_account' };");
     expect(eco).not.toMatch(/b\.entitled|b\.gate|b\.status/);
     expect(index).toContain("'eco.redeem': (b) => ECO.redeem(b),");
     const set = (name) => index.slice(index.indexOf(`const ${name} = new Set(`), index.indexOf(']);', index.indexOf(`const ${name} = new Set(`)));

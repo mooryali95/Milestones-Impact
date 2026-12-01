@@ -6740,6 +6740,20 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.eco_auth_account(p_email text, p_entitled boolean)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  select case
+    when btrim(coalesce(p_email, '')) = '' then 'denied'
+    when exists (select 1 from auth.users u where lower(u.email) = lower(btrim(p_email))) then 'exists'
+    when coalesce(p_entitled, false) then 'create'
+    else 'denied' end;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.eco_join(p_email text, p_app text, p_ref text, p_links text[] DEFAULT '{}'::text[])
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -7529,6 +7543,9 @@ grant execute on function public.eco_app_set(p_key text, p_connected boolean, p_
 
 revoke all on function public.eco_apps_admin() from public, anon, authenticated, service_role;
 grant execute on function public.eco_apps_admin() to service_role;
+
+revoke all on function public.eco_auth_account(p_email text, p_entitled boolean) from public, anon, authenticated, service_role;
+grant execute on function public.eco_auth_account(p_email text, p_entitled boolean) to service_role;
 
 revoke all on function public.eco_join(p_email text, p_app text, p_ref text, p_links text[]) from public, anon, authenticated, service_role;
 grant execute on function public.eco_join(p_email text, p_app text, p_ref text, p_links text[]) to service_role;

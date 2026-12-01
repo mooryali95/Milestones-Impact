@@ -128,6 +128,14 @@ describe('حساب المخطِّط للعابر', () => {
     expect(await one(pg, `public.eco_planner_account('sara@x.sa', false)`)).toBe('denied');
   });
 
+  it('SSPDF بلا اعتماد حسابات: صاحب حساب الدخول يعبر، والمستحق بلا حساب يُنشأ له، وغيرهما لا', async () => {
+    const pg = await db();
+    expect(await one(pg, `public.eco_auth_account('OMAR@x.sa', false)`)).toBe('exists');
+    expect(await one(pg, `public.eco_auth_account('sara@x.sa', true)`)).toBe('create');
+    expect(await one(pg, `public.eco_auth_account('sara@x.sa', false)`)).toBe('denied');
+    expect(await one(pg, `public.eco_auth_account('', true)`)).toBe('denied');
+  });
+
   it('المرفوض لا يُعتمد بالعبور ولو استحق', async () => {
     const pg = await db();
     await pg.exec(`update public.planner_profiles set status = 'rejected' where id = '${U(7)}'`);
@@ -143,8 +151,8 @@ describe('الحماية', () => {
       from pg_class c where c.relnamespace = 'public'::regnamespace and c.relname in ('eco_apps', 'eco_tickets') order by 1`)).rows;
     expect(t).toEqual([{ relname: 'eco_apps', relrowsecurity: true, anon: false, auth: false }, { relname: 'eco_tickets', relrowsecurity: true, anon: false, auth: false }]);
     const f = (await pg.query(`select p.proname, has_function_privilege('anon', p.oid, 'execute') as anon, has_function_privilege('authenticated', p.oid, 'execute') as auth, has_function_privilege('service_role', p.oid, 'execute') as svc
-      from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('eco_apps_admin', 'eco_app_set', 'eco_ticket_issue', 'eco_ticket_redeem', 'eco_planner_account', 'eco_join', 'eco_member_state') order by 1`)).rows;
-    expect(f).toHaveLength(7);
+      from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('eco_apps_admin', 'eco_app_set', 'eco_ticket_issue', 'eco_ticket_redeem', 'eco_planner_account', 'eco_auth_account', 'eco_join', 'eco_member_state') order by 1`)).rows;
+    expect(f).toHaveLength(8);
     for (const r of f) expect(r).toMatchObject({ anon: false, auth: false, svc: true });
     expect(await one(pg, `(select count(*)::int from public.eco_apps)`)).toBe(4);
     expect(await one(pg, `(select count(*)::int from public.admin_role_permissions where system = 'ECO' and permission = 'manage')`)).toBe(1);

@@ -67,21 +67,25 @@ export async function ticket(p: any, b: Body) {
 }
 
 // الاستبدال تطلبه الأداة نفسها بلا جلسة: التذكرة هي الإثبات. الرد واحد عند أي فشل (ok:false) فلا يُعرف منه سببه.
-// المخطِّط: دخول لحساب قائم معتمد، وللمستحق بلا حساب يُنشأ حساب معتمد (قرار المالك 2026-12-01). لا شيء لغير المخطِّط بعد.
+// المخطِّط: دخول لحساب قائم معتمد، وللمستحق بلا حساب يُنشأ حساب معتمد (قرار المالك 2026-12-01).
+// SSPDF: لا اعتماد حسابات فيه (صاحب الحساب ينشئ مشروعه ويدعو من يشاء): دخول لحساب قائم، وللمستحق بلا حساب يُنشأ حساب دخول.
+// الأدوات التي تستبدل التذكرة، ودالة حال الحساب لكل منها. أداة جديدة تستقبل التذاكر تُضاف هنا مع دالتها
+const ECO_REDEEM: Record<string, string> = { planner: 'eco_planner_account', sspdf: 'eco_auth_account' };
+
 export async function redeem(b: Body) {
   const no = { success: true, ok: false };
   const raw = String(b.ticket || ''), app = String(b.app || '');
-  if (!ECO_TICKET_RE.test(raw) || app !== 'planner') return no;
+  if (!ECO_TICKET_RE.test(raw) || !ECO_REDEEM[app]) return no;
   const { data: t, error } = await pub().rpc('eco_ticket_redeem', { p_hash: await hash(raw), p_app: app });
   if (error || !t?.ok || !t.email) return no;
-  const account = async () => (await pub().rpc('eco_planner_account', { p_email: t.email, p_entitled: t.entitled === true })).data;
+  const account = async () => (await pub().rpc(ECO_REDEEM[app], { p_email: t.email, p_entitled: t.entitled === true })).data;
   let acct = await account();
   if (acct === 'create') {
     const { error: ce } = await (db as any).auth.admin.createUser({ email: t.email, email_confirm: true });
     if (ce) { console.error('eco.redeem: create user failed', ce.message); return no; }
     acct = await account();
   }
-  if (acct !== 'approved') return no;
+  if (acct !== 'approved' && acct !== 'exists') return no;
   const { data: link, error: le } = await (db as any).auth.admin.generateLink({ type: 'magiclink', email: t.email });
   const token_hash = link?.properties?.hashed_token;
   if (le || !token_hash) { console.error('eco.redeem: link failed', le?.message); return no; }
