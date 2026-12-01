@@ -92,7 +92,7 @@ describe('الخادم والواجهة', () => {
     expect(sp).toContain('مدة العقد لا تشمل اليوم');
   });
   it('الانسحاب قبل أول باب يرد المقعد', () => {
-    expect(read('supabase/functions/leaders-api/admin.ts')).toMatch(/if \(b\.status === 'withdrawn'\) \{[\s\S]*handbook_progress[\s\S]*revoked_by: 'seat-return'/);
+    expect(read('supabase/functions/leaders-api/admin.ts')).toMatch(/if \(b\.status === 'withdrawn' && seatReturn\) \{[\s\S]*handbook_progress[\s\S]*revoked_by: 'seat-return'/);
   });
   it('رمز رابط الجهة محدود المحاولات لكل شبكة، والرموز الجديدة عشرة أحرف عشوائية على الأقل', () => {
     const pt = read('supabase/functions/leaders-api/participant.ts');
