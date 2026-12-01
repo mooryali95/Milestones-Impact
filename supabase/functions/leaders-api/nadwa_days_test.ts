@@ -159,3 +159,29 @@ Deno.test('copyDays يحمل المفاتيح ويزيح المواعيد ولا
   assertEquals(out[0].starts_at, '2027-01-05T06:00:00.000Z');
   assertEquals('id' in out[0], false);
 });
+
+Deno.test('تحرير يوم فيه حضور أو بدأ: لا نقل ولا إلغاء، والهدف والعنوان والمدرب تُقبل', async () => {
+  const t = world();
+  t.workshop_sessions.push({ id: U(11), requirement_id: REQ, cohort_id: COHORT, group_id: G1, day_key: 'يوم 1', title_ar: 'يوم 1', mode: 'in_person', active: true, starts_at: '2027-01-03T06:00:00Z', ends_at: '2027-01-03T12:00:00Z' });
+  t.workshop_attendance.push({ session_id: U(11), participant_id: P1, method: 'qr' });
+  installFake(t);
+  ND.resetDaysReady();
+  await assertRejects(() => ND.editDay(ADMIN, { id: U(11), active: false }), Error, 'لا يُنقل');
+  await assertRejects(() => ND.editDay(ADMIN, { id: U(11), starts_at: '2027-01-05T06:00:00Z', ends_at: '2027-01-05T12:00:00Z' }), Error, 'لا يُنقل');
+  await assertRejects(() => ND.editDay(ADMIN, { id: U(11), cohort_id: U(1), day_goal_ar: 'س' }), Error, 'ليس من هذه الدفعة');
+  // الموعد نفسه مع الهدف: يمر
+  await ND.editDay(ADMIN, { id: U(11), starts_at: '2027-01-03T06:00:00.000Z', ends_at: '2027-01-03T12:00:00.000Z', day_goal_ar: 'هدف', title_ar: 'عنوان' });
+  assertEquals([t.workshop_sessions[0].active, t.workshop_sessions[0].day_goal_ar, t.workshop_sessions[0].title_ar], [true, 'هدف', 'عنوان']);
+});
+
+Deno.test('«أضف يومًا»: المفتاح التالي بعد أسبوع من آخر يوم، والقائم لا يُمس', async () => {
+  const t = world();
+  t.workshop_sessions.push({ id: U(12), requirement_id: REQ, cohort_id: COHORT, group_id: G1, day_key: 'يوم 1', title_ar: 'يوم التدريب 1', mode: 'online', join_url: 'https://x.y', capacity: 9, active: true, starts_at: '2027-01-03T06:00:00Z', ends_at: '2027-01-03T12:00:00Z' });
+  installFake(t);
+  ND.resetDaysReady();
+  const pv = await ND.addDay(ADMIN, { cohort_id: COHORT, requirement_id: REQ, group_id: G1, preview: true }) as any;
+  assertEquals(pv.summary, 'يُنشأ يوم واحد');
+  await ND.addDay(ADMIN, { cohort_id: COHORT, requirement_id: REQ, group_id: G1 });
+  const d = t.workshop_sessions.find((s) => s.day_key === 'يوم 2')!;
+  assertEquals([d.title_ar, d.mode, d.capacity, d.starts_at, t.workshop_sessions[0].starts_at], ['يوم التدريب 2', 'online', 9, '2027-01-10T06:00:00.000Z', '2027-01-03T06:00:00Z']);
+});

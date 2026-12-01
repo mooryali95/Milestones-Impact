@@ -16,6 +16,7 @@ export const RIYADH_OFFSET = '+03:00';
 export const WEEKDAYS_AR = Object.freeze(['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']);
 // النمط وحالة اليوم من labels.js وحده
 export { DAY_STATE_AR, SESSION_MODE_AR as DAY_MODE_AR } from './labels.js';
+import { countAr } from './labels.js';
 export const dayKeyOf = (i) => `يوم ${i}`;
 export const DAYS_NOT_READY_AR = 'شبكة الأيام غير مفعّلة بعد: تحتاج تحديث قاعدة البيانات.';
 
@@ -88,7 +89,7 @@ export function copyDays(days, shiftDays = 0) {
  * @param {any[]} next @param {any[]} existing صفوف المجموعة بمفاتيحها @param {Record<string, number>} attendance حضور كل جلسة */
 export function mergeDays(next, existing, attendance = {}, now = Date.now()) {
   const byKey = new Map((existing || []).filter((s) => s.day_key).map((s) => [s.day_key, s]));
-  const locked = (s) => (attendance[s.id] || 0) > 0 || (!!s.starts_at && Date.parse(s.starts_at) <= now);
+  const locked = (s) => dayLocked(s, attendance, now);
   const plan = [];
   const seen = new Set();
   for (const day of next) {
@@ -105,14 +106,71 @@ export function mergeDays(next, existing, attendance = {}, now = Date.now()) {
   return plan;
 }
 
+/** قفل اليوم: فيه حضور أو بدأ، فلا يُنقل ولا يُلغى (المولّد والتكرار وتحرير اليوم الواحد بالقاعدة نفسها) */
+export function dayLocked(s, attendance = {}, now = Date.now()) {
+  return (attendance[s?.id] || 0) > 0 || (!!s?.starts_at && Date.parse(s.starts_at) <= now);
+}
+
+export const daysAr = (n) => countAr(n, 'يوم واحد', 'يومان', 'أيام', 'يومًا');
+
+/** تحرير يوم واحد: الحقول المرسلة وحدها بعد التنظيف بقواعد المولّد، أو { error }. الموعد يُرسل كاملًا (بدء وانتهاء) أو لا يُرسل */
+export function cleanDayEdit(input = {}) {
+  const out = {};
+  if ('active' in input) out.active = input.active !== false;
+  if ('day_goal_ar' in input) out.day_goal_ar = cleanText(input.day_goal_ar, DAY_GOAL_MAX) || null;
+  if ('title_ar' in input) { const t = cleanText(input.title_ar, 160); if (!t) return { error: 'عنوان اليوم مطلوب' }; out.title_ar = t; }
+  if ('mode' in input) {
+    out.mode = input.mode === 'online' ? 'online' : 'in_person';
+    if (out.mode === 'online') {
+      const u = cleanText(input.join_url, 500) || null;
+      if (u && !/^https:\/\/\S+$/.test(u)) return { error: 'رابط الاجتماع يبدأ بـ https، أو اتركه فارغًا ليُضاف لاحقًا' };
+      Object.assign(out, { join_url: u, location_ar: null });
+    } else Object.assign(out, { join_url: null, location_ar: cleanText(input.location_ar, 300) || null });
+  }
+  if ('capacity' in input) {
+    const c = input.capacity === '' || input.capacity == null ? null : Math.round(Number(input.capacity));
+    if (c != null && !(c >= 1 && c <= 10000)) return { error: 'السعة من 1 إلى 10000، أو اتركها فارغة' };
+    out.capacity = c;
+  }
+  if ('expert_id' in input) {
+    const e = String(input.expert_id || '');
+    if (e && !/^[0-9a-f-]{36}$/.test(e)) return { error: 'مدرب غير صالح' };
+    out.expert_id = e || null;
+  }
+  if (input.starts_at || input.ends_at) {
+    const [ts, te] = [Date.parse(String(input.starts_at || '')), Date.parse(String(input.ends_at || ''))];
+    if (Number.isNaN(ts) || Number.isNaN(te) || !(te > ts)) return { error: 'حدد موعد البدء والانتهاء، والانتهاء بعد البدء' };
+    out.starts_at = new Date(ts).toISOString();
+    out.ends_at = new Date(te).toISOString();
+  }
+  return out;
+}
+
+/** «أضف يومًا»: المفتاح التالي بإعدادات آخر يوم قائم، بعد أسبوع منه (أو بلا موعد إن لم يكن له موعد). null إن لا أيام */
+export function nextDayFrom(days) {
+  const all = (days || []).filter((d) => d.day_key);
+  if (!all.length) return null;
+  const live = all.filter((d) => d.active !== false);
+  const last = [...(live.length ? live : all)].sort((a, b) => dayOrder(a.day_key) - dayOrder(b.day_key)).pop();
+  const i = Math.max(...all.map((d) => dayOrder(d.day_key))) + 1;
+  const week = 7 * 864e5;
+  const base = String(last.title_ar || 'يوم التدريب').replace(/\s*\d+$/, '') || 'يوم التدريب';
+  return {
+    day_key: dayKeyOf(i), title_ar: `${base} ${i}`, mode: last.mode === 'online' ? 'online' : 'in_person', join_url: last.join_url || null,
+    location_ar: last.location_ar || null, capacity: last.capacity ?? null, expert_id: last.expert_id || null, day_goal_ar: null,
+    starts_at: last.starts_at ? new Date(Date.parse(last.starts_at) + week).toISOString() : null,
+    ends_at: last.ends_at ? new Date(Date.parse(last.ends_at) + week).toISOString() : null,
+  };
+}
+
 /** ملخص الخطة بكلمات المدير */
 export function planSummaryAr(plan) {
   const n = (op) => plan.filter((p) => p.op === op).length;
   const parts = [];
-  if (n('create')) parts.push(`${n('create')} يوم جديد`);
-  if (n('update')) parts.push(`${n('update')} يوم يُحدَّث موعده`);
-  if (n('cancel')) parts.push(`${n('cancel')} يوم يُلغى ولا يُحذف`);
-  if (n('keep')) parts.push(`${n('keep')} يوم يبقى كما هو لأنه بدأ أو فيه حضور`);
+  if (n('create')) parts.push(`يُنشأ ${daysAr(n('create'))}`);
+  if (n('update')) parts.push(`يُحدَّث ${daysAr(n('update'))}`);
+  if (n('cancel')) parts.push(`يُلغى ولا يُحذف ${daysAr(n('cancel'))}`);
+  if (n('keep')) parts.push(`يبقى كما هو ${daysAr(n('keep'))} بدأ أو فيه حضور`);
   return parts.join('، ') || 'لا تغيير';
 }
 

@@ -4,9 +4,9 @@
 // المجموعات صفوف والأيام (مفاتيحها) أعمدة. المصدر: admin.days-grid وحده، والكتابة بـadmin.days-generate وadmin.days-copy
 // وadmin.days-edit. لا يُحسب تاريخ هنا إلا للعرض بتوقيت الرياض.
 import { riyadhWhen } from './dates.js';
-import { DAY_MODE_AR, dayOrder, WEEKDAYS_AR } from '../../supabase/functions/leaders-api/nadwa-days.js';
+import { DAY_MODE_AR, daysAr, dayOrder, WEEKDAYS_AR } from '../../supabase/functions/leaders-api/nadwa-days.js';
 
-export { DAY_MODE_AR, WEEKDAYS_AR };
+export { DAY_MODE_AR, daysAr, WEEKDAYS_AR };
 export const dayWhenAr = (iso) => (iso ? riyadhWhen(iso) : 'يُحدد لاحقًا');
 
 /** خلية الشبكة: حالتها بكلمة واحدة */
@@ -50,4 +50,27 @@ export function nextSunday(now = new Date()) {
   const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   d.setUTCDate(d.getUTCDate() + ((7 - d.getUTCDay()) % 7 || 7));
   return d.toISOString().slice(0, 10);
+}
+
+const riyadh = (iso) => new Date(Date.parse(iso) + 3 * 36e5);
+/** نموذج «أعد التوليد» من أيام المجموعة القائمة، فالحفظ بلا تعديل لا يغير شيئًا. بلا أيام: الافتراضي */
+export function generatorFromDays(groupId, days, now = new Date()) {
+  const base = { group_id: groupId, start: nextSunday(now), weekdays: [0], count: 3, time: '09:00', hours: 6, mode: 'in_person', capacity: '', title: 'يوم التدريب', goals: '' };
+  const live = (days || []).filter((d) => d.group_id === groupId && d.day_key && d.active !== false).sort((a, b) => dayOrder(a.day_key) - dayOrder(b.day_key));
+  if (!live.length) return base;
+  const dated = live.filter((d) => d.starts_at && d.ends_at);
+  const first = dated[0] || live[0];
+  const out = {
+    ...base, count: live.length, mode: first.mode === 'online' ? 'online' : 'in_person', join_url: first.join_url || '', location_ar: first.location_ar || '',
+    capacity: first.capacity == null ? '' : String(first.capacity), expert_id: first.expert_id || '',
+    title: String(first.title_ar || '').replace(/\s*\d+$/, '') || base.title, goals: live.map((d) => d.day_goal_ar || '').join('\n').replace(/\n+$/, ''),
+  };
+  if (dated.length) {
+    const s = riyadh(dated[0].starts_at);
+    out.start = s.toISOString().slice(0, 10);
+    out.time = s.toISOString().slice(11, 16);
+    out.hours = Math.round(((Date.parse(dated[0].ends_at) - Date.parse(dated[0].starts_at)) / 36e5) * 2) / 2 || base.hours;
+    out.weekdays = [...new Set(dated.map((d) => riyadh(d.starts_at).getUTCDay()))].sort();
+  }
+  return out;
 }

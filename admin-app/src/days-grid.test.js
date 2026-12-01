@@ -31,3 +31,13 @@ describe('شبكة الأيام', () => {
     expect(nextSunday(new Date('2026-12-06T10:00:00Z'))).toBe('2026-12-13');
   });
 });
+
+import { generatorFromDays as gfd } from './days-grid.js';
+describe('generatorFromDays', () => {
+  it('يملأ «أعد التوليد» من الأيام القائمة', () => {
+    const d = (k, iso, extra = {}) => ({ group_id: 'g', day_key: k, title_ar: `يوم التدريب ${k.slice(-1)}`, starts_at: iso, ends_at: new Date(Date.parse(iso) + 4 * 36e5).toISOString(), active: true, mode: 'online', join_url: 'https://x.y', capacity: 20, ...extra });
+    const v = gfd('g', [d('يوم 2', '2027-01-05T06:00:00Z'), d('يوم 1', '2027-01-03T06:00:00Z', { day_goal_ar: 'أ' }), d('يوم 3', '2027-01-07T06:00:00Z', { active: false })]);
+    expect(v).toMatchObject({ start: '2027-01-03', time: '09:00', hours: 4, count: 2, weekdays: [0, 2], mode: 'online', join_url: 'https://x.y', capacity: '20', title: 'يوم التدريب', goals: 'أ' });
+  });
+  it('بلا أيام: الافتراضي', () => { expect(gfd('g', []).count).toBe(3); });
+});

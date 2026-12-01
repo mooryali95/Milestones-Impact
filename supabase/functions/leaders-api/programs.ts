@@ -1162,6 +1162,8 @@ export async function cohortGroupSave(a: Admin, b: Body) {
   const c = must(await db.from('cohorts').select('id').eq('id', String(b.cohort_id || '')).maybeSingle());
   if (!c) throw new Fail('الدفعة غير موجودة', 404);
   if (b.delete && isUuid(b.id)) {
+    // أيام التدريب المربوطة بالمجموعة تمنع حذفها: الحذف يجعلها «للجميع» (on delete set null) فيختل عد الأيام وأثر الحضور
+    if (await groupDaysExist(c.id, b.id)) throw new Fail('لهذه المجموعة أيام تدريب في شبكة الأيام. انقل أعضاءها إلى مجموعة أخرى وألغِ أيامها أو أبقها، بدل حذف المجموعة', 409, 'group_days');
     must(await db.from('cohort_groups').delete().eq('id', b.id).eq('cohort_id', c.id));
     await audit('admin', a.email, 'group.delete', 'cohorts', c.id, null, { group: b.id });
     return { success: true };
@@ -1211,10 +1213,13 @@ export async function cohortGroupAssign(a: Admin, b: Body) {
 }
 
 // توزيع آلي: يستبدل مجموعات الدفعة بعدد جديد، متقاربة المستوى أو متنوعة
-async function groupDaysExist(cohortId: string) {
+async function groupDaysExist(cohortId: string, groupId?: string) {
   if (!(await daysReady())) return false;
-  // optional-exempt: وجود يوم مربوط بمجموعة أيًا كان وسمه يمنع إعادة التوزيع، لا عدّ
-  const { count } = await db.from('workshop_sessions').select('id', { count: 'exact', head: true }).eq('cohort_id', cohortId).not('group_id', 'is', null);
+  // optional-exempt: وجود يوم مربوط بمجموعة أيًا كان وسمه يمنع إعادة التوزيع وحذف المجموعة، لا عدّ
+  let q = db.from('workshop_sessions').select('id', { count: 'exact', head: true }).eq('cohort_id', cohortId);
+  q = groupId ? q.eq('group_id', groupId) : q.not('group_id', 'is', null);
+  const { count, error } = await q;
+  if (error) throw new Fail('تعذّر التحقق من أيام المجموعة', 500);
   return (count || 0) > 0;
 }
 export async function cohortGroupsAuto(a: Admin, b: Body) {

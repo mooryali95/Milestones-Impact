@@ -7,7 +7,7 @@
 import { audit, db, Fail, must, randomToken } from './core.ts';
 import { missingColumn } from './missing-column.ts';
 import { journeyApproved } from './logic.js';
-import { cleanGenerator, copyDays, crossGroupRefusal, CROSS_GROUP_AR, DAY_GOAL_MAX, DAYS_NOT_READY_AR, dayOrder, generateDays, mergeDays, planSummaryAr } from './nadwa-days.js';
+import { cleanDayEdit, cleanGenerator, copyDays, crossGroupRefusal, CROSS_GROUP_AR, dayLocked, DAYS_MAX, DAYS_NOT_READY_AR, dayOrder, generateDays, mergeDays, nextDayFrom, planSummaryAr } from './nadwa-days.js';
 
 type Body = Record<string, any>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -124,7 +124,8 @@ async function trainerOk(c: any, id: string | null) {
   return id;
 }
 
-// تنفيذ خطة الدمج: إنشاء وتحديث وإلغاء، بلا حذف
+// تنفيذ خطة الدمج: إنشاء وتحديث وإلغاء، بلا حذف. ليس معاملة واحدة: إن فشلت خطوة بقي ما سبقها، وإعادة الحفظ نفسه تكمل الباقي
+// بلا تكرار (mergeDays يطابق بالمفتاح، والفهرس الفريد على الدفعة والمتطلب والمجموعة والمفتاح). العلَم يُكتب بعد نجاح كل الخطوات.
 async function applyPlan(a: any, c: any, reqId: string, groupId: string, plan: any[]) {
   const now = new Date().toISOString();
   for (const p of plan) {
@@ -179,26 +180,52 @@ export async function copy(a: any, b: Body) {
   return { success: true, summary };
 }
 
-/** تحرير يوم واحد من الشبكة: نقل موعده، أو هدفه، أو إلغاؤه وإعادته. لا حذف */
+/** تحرير يوم واحد من الشبكة: موعده وهدفه وعنوانه ونمطه ومكانه أو رابطه وسعته ومدربه، أو إلغاؤه وإعادته. لا حذف.
+ * يوم بدأ أو فيه حضور مقفل كما في المولّد: لا يُنقل ولا يُلغى ولا يتغير نمطه، ويُقبل فيه الهدف والعنوان والمدرب وحدها */
 export async function editDay(a: any, b: Body) {
   if (!(await daysReady())) throw notReady();
   const id = String(b.id || '');
-  const s = must(await db.from('workshop_sessions').select(`id, cohort_id, starts_at, ends_at, active, ${DAY_COLS}`).eq('id', id).maybeSingle()) as any;
+  if (!UUID.test(id)) throw new Fail('اليوم غير موجود', 404);
+  // optional-exempt: اليوم نفسه للتحرير، لا عدّ
+  const s = must(await db.from('workshop_sessions').select(`id, cohort_id, title_ar, starts_at, ends_at, active, mode, join_url, location_ar, capacity, expert_id, ${DAY_COLS}`).eq('id', id).maybeSingle()) as any;
   if (!s || !s.day_key) throw new Fail('اليوم غير موجود', 404);
-  const out: Body = {};
-  if ('active' in b) out.active = b.active !== false;
-  if ('day_goal_ar' in b) out.day_goal_ar = String(b.day_goal_ar || '').trim().slice(0, DAY_GOAL_MAX) || null;
-  if ('starts_at' in b || 'ends_at' in b) {
-    const [ts, te] = [Date.parse(String(b.starts_at || '')), Date.parse(String(b.ends_at || ''))];
-    if (Number.isNaN(ts) || Number.isNaN(te) || !(te > ts)) throw new Fail('حدد موعد البدء والانتهاء، والانتهاء بعد البدء');
-    out.starts_at = new Date(ts).toISOString();
-    out.ends_at = new Date(te).toISOString();
-  }
+  if (b.cohort_id != null && String(b.cohort_id) !== s.cohort_id) throw new Fail('اليوم ليس من هذه الدفعة', 400, 'cohort');
+  const c = await cohortOf(s.cohort_id);
+  const out = cleanDayEdit(b) as Body;
+  if ('error' in out) throw new Fail(String(out.error));
+  if ('expert_id' in out) await trainerOk(c, out.expert_id);
+  // ما لم يتغير لا يُكتب، فحفظ الهدف وحده ليوم مقفل يمر ولو أرسل النموذج موعده كما هو
+  const same = (k: string) => (k === 'starts_at' || k === 'ends_at' ? Date.parse(out[k]) === Date.parse(s[k] || '') : JSON.stringify(out[k] ?? null) === JSON.stringify(s[k] ?? null));
+  for (const k of Object.keys(out)) if (k !== 'active' && same(k)) delete out[k];
+  if ('active' in out && out.active === (s.active !== false)) delete out.active;
   if (!Object.keys(out).length) return { success: true };
+  const moving = ['active', 'starts_at', 'ends_at', 'mode', 'join_url', 'location_ar', 'capacity'].some((k) => k in out);
+  if (moving && dayLocked(s, await attendanceOf([s.id]))) {
+    throw new Fail('هذا اليوم بدأ أو فيه حضور، فلا يُنقل ولا يُلغى ولا يتغير مكانه. يُعدَّل هدفه وعنوانه ومدربه وحدها', 409, 'day_locked');
+  }
   must(await db.from('workshop_sessions').update(out).eq('id', id).select('id'), 'تعذّر حفظ اليوم');
-  await audit('admin', a.email, out.active === false ? 'workshop.day-cancel' : 'workshop.day-edit', 'workshop_sessions', id,
-    { active: s.active, starts_at: s.starts_at, ends_at: s.ends_at, day_goal_ar: s.day_goal_ar }, out);
+  const before: Body = {};
+  for (const k of Object.keys(out)) before[k] = s[k] ?? null;
+  await audit('admin', a.email, out.active === false ? 'workshop.day-cancel' : 'workshop.day-edit', 'workshop_sessions', id, before, out);
   return { success: true };
+}
+
+/** «أضف يومًا» لمجموعة: المفتاح التالي بإعدادات آخر يوم وبعده بأسبوع، بمعاينة ثم حفظ. لا يمس الأيام القائمة */
+export async function addDay(a: any, b: Body) {
+  if (!(await daysReady())) throw notReady();
+  const c = await cohortOf(b.cohort_id);
+  const { req, g } = await checkTarget(c, b);
+  // optional-exempt: أيام المجموعة لاشتقاق اليوم التالي، لا عدّ
+  const existing = (must(await db.from('workshop_sessions').select(`id, title_ar, starts_at, ends_at, active, mode, join_url, location_ar, capacity, expert_id, ${DAY_COLS}`)
+    .eq('requirement_id', req.id).eq('cohort_id', c.id).eq('group_id', g.id)) ?? []) as any[];
+  const day = nextDayFrom(existing);
+  if (!day) throw new Fail('لا أيام لهذه المجموعة بعد. ولّدها أولًا', 400, 'empty');
+  if (existing.filter((d) => d.day_key && d.active !== false).length >= DAYS_MAX) throw new Fail(`أيام المجموعة حتى ${DAYS_MAX}`);
+  const plan = [{ op: 'create', day }];
+  const summary = planSummaryAr(plan);
+  if (b.preview === true) return { success: true, preview: true, summary, plan: [{ op: 'create', key: day.day_key, starts_at: day.starts_at, why: null }] };
+  await applyPlan(a, c, req.id, g.id, plan);
+  return { success: true, summary, key: day.day_key };
 }
 
 /** يوم بمفتاح نُشر (أُرسلت دعوته) لا يُحذف: يُلغى. يستعمله admin.workshop-delete */

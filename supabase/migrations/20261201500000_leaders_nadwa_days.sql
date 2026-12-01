@@ -7,7 +7,7 @@
 -- 1. workshop_sessions.group_id: مجموعة الدفعة التي يخصها اليوم. فارغ = الجلسة لكل أعضاء دفعتها كما كانت كل جلسة قائمة.
 --    حذف المجموعة يفرغه ولا يحذف الجلسة ولا حضورها.
 -- 2. workshop_sessions.day_key: مفتاح اليوم («يوم 1»...). نسخ اليوم لمجموعة أخرى يحمل المفتاح نفسه، فيُعد حضور المشارك
---    بعدد المفاتيح المختلفة. فارغ = السلوك القديم حرفيًا. فريد مع الدفعة والمجموعة.
+--    بعدد المفاتيح المختلفة. فارغ = السلوك القديم حرفيًا. فريد مع الدفعة ونشاط الحضور والمجموعة.
 -- 3. workshop_sessions.day_goal_ar: هدف تعلم واحد لليوم يراه المشارك والمدرب.
 -- 4. cohorts.day_counting: علَم العد بالأيام، يكتبه مولّد شبكة الأيام وحده. فارغ أو false = العد القديم.
 -- 5. coaching_groups.cohort_group_id: ربط اختياري للجلسة الجماعية بمجموعة الدفعة.
@@ -21,7 +21,8 @@ alter table leaders.workshop_sessions drop constraint if exists workshop_session
 alter table leaders.workshop_sessions add constraint workshop_sessions_day_key_check check (day_key is null or char_length(day_key) between 1 and 40);
 alter table leaders.workshop_sessions drop constraint if exists workshop_sessions_day_goal_check;
 alter table leaders.workshop_sessions add constraint workshop_sessions_day_goal_check check (day_goal_ar is null or char_length(day_goal_ar) <= 300);
-create unique index if not exists workshop_sessions_day_uidx on leaders.workshop_sessions (cohort_id, group_id, day_key)
+drop index if exists leaders.workshop_sessions_day_uidx;
+create unique index if not exists workshop_sessions_day_uidx on leaders.workshop_sessions (cohort_id, requirement_id, group_id, day_key)
   where day_key is not null and group_id is not null;
 create index if not exists workshop_sessions_group_idx on leaders.workshop_sessions (group_id) where group_id is not null;
 

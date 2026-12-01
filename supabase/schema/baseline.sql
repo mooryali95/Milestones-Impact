@@ -4261,7 +4261,7 @@ CREATE INDEX IF NOT EXISTS workshop_scan_receipts_session_idx ON leaders.worksho
 
 CREATE INDEX IF NOT EXISTS workshop_sessions_cohort_idx ON leaders.workshop_sessions USING btree (cohort_id);
 
-CREATE UNIQUE INDEX IF NOT EXISTS workshop_sessions_day_uidx ON leaders.workshop_sessions USING btree (cohort_id, group_id, day_key) WHERE ((day_key IS NOT NULL) AND (group_id IS NOT NULL));
+CREATE UNIQUE INDEX IF NOT EXISTS workshop_sessions_day_uidx ON leaders.workshop_sessions USING btree (cohort_id, requirement_id, group_id, day_key) WHERE ((day_key IS NOT NULL) AND (group_id IS NOT NULL));
 
 CREATE INDEX IF NOT EXISTS workshop_sessions_expert_idx ON leaders.workshop_sessions USING btree (expert_id) WHERE (expert_id IS NOT NULL);
 

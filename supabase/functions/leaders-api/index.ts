@@ -798,6 +798,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.days-generate': (a, b) => A.writer(a, ND.generate, b),
   'admin.days-copy': (a, b) => A.writer(a, ND.copy, b),
   'admin.days-edit': (a, b) => A.writer(a, ND.editDay, b),
+  'admin.days-add': (a, b) => A.writer(a, ND.addDay, b),
   'admin.workshop-mark': (a, b) => A.writer(a, V.workshopMark, b),
   // ورقة الحضور: تسجيل وإلغاء جماعيان بحفظ واحد، بالكاتب نفسه والتحقق نفسه لكل مشارك (activities.ts: markBatch)
   'admin.workshop-mark-bulk': (a, b) => A.writer(a, V.workshopMarkBulk, b),

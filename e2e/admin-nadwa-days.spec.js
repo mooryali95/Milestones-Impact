@@ -4,7 +4,7 @@
 // بالقواعد النقية نفسها (nadwa-days.js)، واليوم 1 ديسمبر 2026.
 import { test, expect } from '@playwright/test';
 import { workshopStatus } from '../supabase/functions/leaders-api/logic.js';
-import { cleanGenerator, copyDays, generateDays, mergeDays, planSummaryAr } from '../supabase/functions/leaders-api/nadwa-days.js';
+import { cleanDayEdit, cleanGenerator, copyDays, generateDays, mergeDays, nextDayFrom, planSummaryAr } from '../supabase/functions/leaders-api/nadwa-days.js';
 
 const ADMIN = process.env.E2E_ADMIN_URL || 'http://localhost:4303/';
 const APP = process.env.E2E_LEADERS_URL || 'http://localhost:4304/';
@@ -46,11 +46,18 @@ function server(state) {
       apply(p, b.to_group_id);
       return { success: true, summary: planSummaryAr(p) };
     }
+    if (b.action === 'admin.days-add') {
+      const day = nextDayFrom(state.days.filter((d) => d.group_id === b.group_id));
+      const p = [{ op: 'create', day }];
+      if (b.preview) return { success: true, preview: true, summary: planSummaryAr(p) };
+      apply(p, b.group_id);
+      return { success: true, summary: planSummaryAr(p) };
+    }
     if (b.action === 'admin.days-edit') {
       const d = state.days.find((x) => x.id === b.id);
-      if ('active' in b) d.active = b.active;
-      if (b.starts_at) Object.assign(d, { starts_at: b.starts_at, ends_at: b.ends_at });
-      if ('day_goal_ar' in b) d.day_goal_ar = b.day_goal_ar || null;
+      const out = cleanDayEdit(b);
+      if (out.error) return { success: false, message: out.error };
+      Object.assign(d, out);
       return { success: true };
     }
     if (b.action === 'admin.cohort-workshops') return { success: true, capacity_ready: true, sessions: state.days.map((d) => ({ ...d, verify: 'qr', expected: 20, attended: 0 })) };
@@ -108,7 +115,7 @@ for (const width of [1440, 390]) {
     await form.getByLabel('المدرب (اختياري)').selectOption('e1');
     await form.getByLabel('هدف كل يوم (سطر لكل يوم، اختياري)').fill('يصوغ المشكلة\nيحدد المستفيدين\nيبني خطة القياس');
     await form.getByRole('button', { name: 'عاين واحفظ' }).click();
-    await expect(page.getByText('سيحدث: 3 يوم جديد.')).toBeVisible();
+    await expect(page.getByText('سيحدث: يُنشأ 3 أيام.')).toBeVisible();
     await page.getByRole('button', { name: 'احفظ', exact: true }).click();
     await expect(form).toBeHidden();
     const g = calls.filter((c) => c.action === 'admin.days-generate');
@@ -121,9 +128,25 @@ for (const width of [1440, 390]) {
 
     // «كرّر لمجموعة»: المفاتيح نفسها
     await row1.getByTestId('dg-copy').selectOption(G2);
+    const cf = page.getByTestId('dg-copy-form');
+    await expect(cf.getByLabel('إزاحة بالأيام')).toHaveValue('7');
+    await cf.getByRole('button', { name: 'عاين واحفظ' }).click();
     await page.getByRole('button', { name: 'احفظ', exact: true }).click();
     await expect(grid.getByTestId('dg-row').nth(1)).toContainText('3 أيام');
-    expect(calls.find((c) => c.action === 'admin.days-copy' && !c.preview)).toMatchObject({ from_group_id: G1, to_group_id: G2 });
+    expect(calls.find((c) => c.action === 'admin.days-copy' && !c.preview)).toMatchObject({ from_group_id: G1, to_group_id: G2, shift_days: 7 });
+
+    // «أعد التوليد» يبدأ من الأيام القائمة: حفظه بلا تعديل لا يغير موعدًا ولا هدفًا
+    await row1.getByTestId('dg-gen').click();
+    await expect(form.getByLabel('تاريخ البداية')).toHaveValue('2027-01-03');
+    await expect(form.getByLabel('عدد الأيام')).toHaveValue('3');
+    await expect(form.getByLabel('هدف كل يوم (سطر لكل يوم، اختياري)')).toHaveValue('يصوغ المشكلة\nيحدد المستفيدين\nيبني خطة القياس');
+    await form.getByRole('button', { name: 'ألغِ' }).click();
+
+    // «أضف يومًا»: اليوم التالي بإعدادات آخر يوم، والقائم لا يُمس
+    await row1.getByTestId('dg-add').click();
+    await expect(page.getByText('سيحدث: يُنشأ يوم واحد.')).toBeVisible();
+    await page.getByRole('button', { name: 'احفظ', exact: true }).click();
+    await expect(row1).toContainText('4 أيام');
 
     // نقل يوم وتعديل هدفه، ثم إلغاؤه: يبقى في الشبكة «ملغى»، ولا طلب حذف
     await grid.getByTestId('dg-row').nth(1).locator('.dg-cellbtn').nth(1).click();
@@ -134,9 +157,9 @@ for (const width of [1440, 390]) {
     await grid.getByTestId('dg-row').nth(1).locator('.dg-cellbtn').nth(2).click();
     await page.getByTestId('dg-cell-form').getByRole('button', { name: 'ألغِ اليوم' }).click();
     await page.getByRole('button', { name: 'ألغِ اليوم', exact: true }).last().click();
-    await expect(grid.getByTestId('dg-row').nth(1)).toContainText('2 أيام');
+    await expect(grid.getByTestId('dg-row').nth(1)).toContainText('يومان');
     await expect(grid.getByTestId('dg-row').nth(1)).toContainText('ملغى');
-    expect(state.days).toHaveLength(6);
+    expect(state.days).toHaveLength(7);
     expect(calls.filter((c) => /delete/.test(c.action))).toEqual([]);
     expect(await noOverflow(page)).toBe(true);
   });
