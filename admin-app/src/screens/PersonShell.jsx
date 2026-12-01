@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { date, STATUS, trackOfPlacements } from '../leaders.js';
 import { FileFlags } from './PersonFile.jsx';
 import { currentStages } from '../../../supabase/functions/leaders-api/journey-map.js';
-import { keepInView } from '../../../shared/ui/keep-in-view.js';
+import { anchorPlan, keepInView } from '../../../shared/ui/keep-in-view.js';
 
 export const TABS = [
   ['decision', 'القرار'],
@@ -88,7 +88,8 @@ export function glance(r) {
 // text: نص الزر الظاهر. «⋯» للصفوف الضيقة، وMENU_TEXT («إجراءات ▾») لقائمة ترويسة أو شريط أدوات (المرحلة 6)
 export const MENU_TEXT = 'إجراءات ▾';
 // layer: القائمة في طبقة ثابتة على body، فلا يقصها إطار جدول يُمرَّر أفقيًا (فحص الهاتف 2026-11-30: «صدّر مبادراتها» خفيت في صف الدفعة)
-export function MoreMenu({ items, label = 'إجراءات أخرى', text = '⋯', layer = false }) {
+// وهي الافتراض لكل قائمة (2026-12-01: «إجراءات» في بطاقة الجهة قصها overflow:hidden فلم يظهر شيء). layer={false} للرسم داخل السلف
+export function MoreMenu({ items, label = 'إجراءات أخرى', text = '⋯', layer = true }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState(null);
   const btn = useRef(null);
@@ -116,11 +117,8 @@ export function MoreMenu({ items, label = 'إجراءات أخرى', text = '⋯
   const toggle = () => {
     if (!open && layer) {
       // تحت الزر، وإن ضاق ما تحته فوقه، وبارتفاع لا يتجاوز الشاشة فلا يخرج بند عنها (جولة ما بعد الإصلاح 2026-11-30)
-      const r = btn.current.getBoundingClientRect();
-      const vh = window.innerHeight;
-      const below = vh - r.bottom - 4 - 8;
-      const above = r.top - 4 - 8;
-      setPos(below < 240 && above > below ? { bottom: vh - r.top + 4, left: r.left, max: above } : { top: r.bottom + 4, left: r.left, max: below });
+      const rtl = getComputedStyle(btn.current).direction !== 'ltr';
+      setPos(anchorPlan(btn.current.getBoundingClientRect(), window.innerWidth, window.innerHeight, rtl));
     }
     setOpen(!open);
   };
@@ -144,7 +142,7 @@ export function MoreMenu({ items, label = 'إجراءات أخرى', text = '⋯
       {open && (() => {
         const menu = (
         <ul ref={list} role="menu" className={`pf-menu${layer ? ' pf-layer' : ''}`} aria-label={label} onKeyDown={key}
-          style={layer && pos ? { position: 'fixed', ...(pos.top != null ? { top: `${pos.top}px` } : { top: 'auto', bottom: `${pos.bottom}px` }), left: `${pos.left}px`, insetInlineEnd: 'auto', maxHeight: `${pos.max}px`, overflowY: 'auto' } : undefined}>
+          style={layer && pos ? { position: 'fixed', ...(pos.top != null ? { top: `${pos.top}px` } : { top: 'auto', bottom: `${pos.bottom}px` }), ...(pos.right != null ? { right: `${pos.right}px`, left: 'auto' } : { left: `${pos.left}px`, right: 'auto' }), maxHeight: `${pos.max}px`, overflowY: 'auto' } : undefined}>
           {shown.map((it) => (
             <li key={it.label} role="none">
               <button type="button" role="menuitem" tabIndex={-1} className={it.danger ? 'danger' : ''} title={it.title}
