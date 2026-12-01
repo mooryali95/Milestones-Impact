@@ -1,0 +1,64 @@
+// ════════════════════════════════════════════════════════════════
+// المنظومة: منطق تبويب الصورة الشاملة (محض، بلا واجهة)
+// ════════════════════════════════════════════════════════════════
+// الصفوف من public.eco_admin_overview (admin-api: eco-overview): صف لكل بريد وأين هو بين التطبيقات. لا شيء هنا يُخزَّن:
+// العدّ والمصدر والاستحقاق تُشتق من الصفوف وقت العرض.
+import { PARTICIPANT_STATUS } from '../../supabase/functions/leaders-api/labels.js';
+
+export const APPS = [['leaders', 'القادة'], ['matrix', 'المصفوفة'], ['planner', 'المخطِّط'], ['sspdf', 'SSPDF']];
+export const APP_AR = Object.fromEntries(APPS);
+// الاستحقاق المجاني للأدوات (قرار المالك 2026-12-01): من حالته في القادة «في البرنامج» أو «أنهى البرنامج»
+export const ELIGIBLE = ['enrolled', 'completed'];
+export const PLANNER_AR = { pending: 'معلّق', approved: 'معتمد', rejected: 'مرفوض' };
+export const VIA_AR = { self: 'دخل بنفسه', invite: 'بدعوة' };
+
+export const inApp = (p, app) => (app === 'sspdf' ? Number(p?.sspdf) > 0 : app === 'matrix' ? p?.matrix === true : !!p?.[app]);
+export const appsOf = (p) => APPS.map(([k]) => k).filter((k) => inApp(p, k));
+export const eligible = (p) => ELIGIBLE.includes(p?.leaders);
+export const isMember = (p) => !!p?.member && !p.member.left_at;
+
+// ما يُعرض في خانة التطبيق: حالته هناك بلفظها العربي
+export function presence(p, app) {
+  if (!inApp(p, app)) return null;
+  if (app === 'leaders') return PARTICIPANT_STATUS[p.leaders] || p.leaders;
+  if (app === 'planner') return PLANNER_AR[p.planner] || p.planner;
+  if (app === 'sspdf') return p.sspdf === 1 ? 'مشروع واحد' : p.sspdf === 2 ? 'مشروعان' : `${p.sspdf} مشاريع`;
+  return 'مسجّل';
+}
+
+// من أين أتى: مصدر عضويته إن انضم، وإلا أول تطبيق ظهر فيه بريده
+export function origin(p) {
+  if (p?.member) return { app: p.member.origin_app, at: p.member.joined_at, via: p.member.origin_via, joined: true };
+  let best = null;
+  for (const app of appsOf(p)) {
+    const at = p[`${app}_at`];
+    if (at && (!best || String(at) < String(best.at))) best = { app, at };
+  }
+  return best ? { ...best, via: null, joined: false } : null;
+}
+
+export function summarize(people = [], sspdf = null) {
+  const per = Object.fromEntries(APPS.map(([k]) => [k, 0]));
+  let many = 0, members = 0, entitled = 0;
+  for (const p of people) {
+    const apps = appsOf(p);
+    for (const a of apps) per[a] += 1;
+    if (apps.length > 1) many += 1;
+    if (isMember(p)) members += 1;
+    if (eligible(p)) entitled += 1;
+  }
+  return { total: people.length, per, many, members, entitled, projects: Number(sspdf?.projects) || 0 };
+}
+
+export const VIEWS = [['all', 'الكل'], ['members', 'أعضاء المنظومة'], ['many', 'في أكثر من أداة'], ['entitled', 'مستحقون']];
+export function filterPeople(people = [], { q = '', app = '', view = 'all' } = {}) {
+  const needle = String(q).trim().toLowerCase();
+  return people.filter((p) => {
+    if (app && !inApp(p, app)) return false;
+    if (view === 'members' && !isMember(p)) return false;
+    if (view === 'many' && appsOf(p).length < 2) return false;
+    if (view === 'entitled' && !eligible(p)) return false;
+    if (needle && !`${p.name || ''} ${p.email || ''}`.toLowerCase().includes(needle)) return false;
+    return true;
+  });
+}
