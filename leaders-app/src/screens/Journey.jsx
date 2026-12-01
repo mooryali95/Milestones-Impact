@@ -36,6 +36,7 @@ import { canReplaceFile } from '../../../supabase/functions/leaders-api/upload-f
 import { DEMO_SAMPLE_AR, DEMO_SKIPPED_AR } from '../../../supabase/functions/leaders-api/demo-stage.js';
 import { journeyPhases } from '../../../supabase/functions/leaders-api/stage-move.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
+import { fitCertificate, isPhone } from '../cert-mobile.js';
 const CONTACT_EMAIL = CONTACT.email;
 
 export function deviceLabel() {
@@ -606,7 +607,10 @@ function CertificateCard({ participant }) {
   const open = async () => {
     const win = window.open('', '_blank');   // متزامنة مع النقرة حتى لا يحجبها المتصفح
     const { writeCertificate } = await import('../../../src/lib/brand/certificate.js');
-    setMsg(!(await writeCertificate(win, cert)) ? POPUP_BLOCKED : '');
+    const ok = await writeCertificate(win, cert);
+    // على الهاتف: بعرض الشاشة وأزرار واضحة وتلميح التكبير (cert-mobile.js)
+    if (ok) fitCertificate(win, { narrow: isPhone() });
+    setMsg(!ok ? POPUP_BLOCKED : '');
   };
   const share = async () => {
     const { linkedinUrl } = await import('../../../src/lib/brand/certificate.js');
@@ -652,6 +656,7 @@ function DemoCertificateCard() {
     if (!r.success) { win.close(); setMsg(r.message || 'تعذّر عرض النموذج'); return; }
     const { writeCertificate } = await import('../../../src/lib/brand/certificate.js');
     await writeCertificate(win, r.certificate);
+    fitCertificate(win, { narrow: isPhone() });
   };
   return (
     <section className="card cert-card demo-cert" aria-label="نموذج شهادة الإتمام" data-testid="demo-cert">
