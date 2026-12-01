@@ -4,6 +4,8 @@
    القيم من motion-tokens.css. حركتان لا غير، وكلتاهما قصيرة فلا تؤخر العمل:
      1. دخول القسم عند التنقل (shared/ui/view-enter.js يعيد تشغيلها)
      2. دخول الحوار الأصلي <dialog> وخلفيته
+     3. تبديل السياق في لوحة الإدارة: تلاشٍ وحده بلا تحويل، فلا يتأثر ما هو ثابت الموضع داخل الشاشة
+     4. لحظة الشهادة في تطبيق القادة: مرة واحدة حين تظهر بطاقة الشهادة الصادرة، بلا أصول مرسومة
    كل ما هنا داخل no-preference: من يفضّل تقليل الحركة لا يرى شيئًا منه.
    ════════════════════════════════════════════════════════════════════ */
 @media (prefers-reduced-motion: no-preference) {
@@ -19,4 +21,17 @@
   dialog[open]::backdrop { animation: mi-backdrop-in var(--dur-fast) var(--ease-soft) backwards; }
   @keyframes mi-dialog-in { from { opacity: 0; transform: translateY(12px); } }
   @keyframes mi-backdrop-in { from { opacity: 0; } }
+
+  /* 3. لوحة الإدارة: الشاشة تُركَّب من جديد عند تبديل السياق فتعمل الحركة وحدها */
+  #screen-dashboard > .ctx-bar + * { animation: mi-backdrop-in var(--dur-base) var(--ease-soft) backwards; }
+
+  /* 4. الشهادة الصادرة: البطاقة تصعد، ثم هالة ذهبية تتسع حول العلامة مرتين وتزول */
+  .cert-card.is-issued { animation: mi-dialog-in var(--dur-slow) var(--ease-out) backwards; }
+  .cert-card.is-issued .cert-mark {
+    animation: mi-cert-halo var(--dur-reveal) var(--ease-soft) var(--dur-slow) 2 backwards;
+  }
+  @keyframes mi-cert-halo {
+    from { box-shadow: 0 0 0 0 rgba(var(--rgb-brand-gold-mid), .55); }
+    to   { box-shadow: 0 0 0 16px rgba(var(--rgb-brand-gold-mid), 0); }
+  }
 }
