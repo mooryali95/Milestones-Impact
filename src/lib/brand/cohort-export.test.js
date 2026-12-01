@@ -277,14 +277,16 @@ describe('splitBySize: أجزاء مرقمة عند تجاوز الحد', () => 
 describe('bookCover: الجزء المرقم يحمل الغلاف والملخص نفسيهما', () => {
   it('يُذكر الجزء في العنوان الفرعي واسم الملف، والملخص كامل', () => {
     const rows = [{ n: 1, participant_id: 'a', full_name: 'أ', initiative: 'م1', status: 'معتمدة', page: 5 }, { n: 2, participant_id: 'b', full_name: 'ب', initiative: 'م2', status: 'معتمدة', page: null }];
-    const c = bookCover({ cohort: { name: 'د1' }, rows, date: 'اليوم', part: { n: 2, of: 3 } });
+    const now = new Date('2026-12-01T10:00:00Z');
+    const c = bookCover({ cohort: { name: 'د1' }, rows, date: 'اليوم', part: { n: 2, of: 3 }, now });
     expect(c.meta.subtitle).toContain('الجزء 2 من 3');
-    expect(c.meta.pdfName).toBe('Cohort-Initiatives-part-2');
+    // اسم موحد مع ملخص Excel: العلامة ثم النوع ثم التاريخ
+    expect(c.meta.pdfName).toBe('Milestone-Impact_Cohort-Initiatives-part-2_2026-12-01');
     expect(c.body).toContain('م1');
     expect(c.body).toContain('م2');
-    const one = bookCover({ cohort: { name: 'د1' }, rows, date: 'اليوم' });
+    const one = bookCover({ cohort: { name: 'د1' }, rows, date: 'اليوم', now });
     expect(one.meta.subtitle).not.toContain('الجزء');
-    expect(one.meta.pdfName).toBe('Cohort-Initiatives');
+    expect(one.meta.pdfName).toBe('Milestone-Impact_Cohort-Initiatives_2026-12-01');
   });
 });
 

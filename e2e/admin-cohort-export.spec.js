@@ -107,7 +107,7 @@ test('الكتاب المدمج: بالتتابع عبر العامل، ثم م�
   const { calls, worker } = await bookSetup(page);
   const dlg = await openExport(page, 'سفراء 2026');
   const [file] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'الكتاب المدمج (PDF)' }).click()]);
-  expect(file.suggestedFilename()).toMatch(/Cohort-Initiatives.*\.pdf$/);
+  expect(file.suggestedFilename()).toMatch(/^Milestone-Impact_Cohort-Initiatives_\d{4}-\d{2}-\d{2}\.pdf$/);
   const merged = await PDFDocument.load(readFileSync(await file.path()));
   expect(merged.getPageCount()).toBe(1 + 2 + 2);
   const exp = calls.filter((c) => c.action === 'admin.doc-export');
