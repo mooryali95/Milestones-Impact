@@ -18,7 +18,7 @@ import { summaryFromCard } from './business-case.js';
 import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
-  APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, CARD_WAIT_LINE_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
+  APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, cardWaitLineAr, cardPendingNote, CARD_PENDING_MAIL_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
   capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
 import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
@@ -164,9 +164,10 @@ const sponsorView = (c: any) => (c?.sponsor_status || c?.sponsor_waived ? {
 
 // فصل البطاقة في وثيقة المشارك وحالة تسليمه؛ null إن لم تكن البطاقة من فصول وثيقته
 // bound: الفصول المرتبطة بالبطاقة (cardBoundChapters)، لبند «راجع بطاقتك» حين تُعاد
-const cardOf = (d: any) => {
+// gate: إعداد الدفعة (cardGateOf) يقرؤه cardGate في canSubmit وsubmitTasks؛ غيابه (null) يعني اشتراط الاعتماد
+const cardOf = (d: any, gate: string | null = null) => {
   const c = d.sections.find((s: any) => s.model.key === CHARTER_KEY);
-  return c ? { status: c.state.status, bound: cardBoundChapters(d.sections.map((s: any) => ({ key: s.model.key, title: s.model.title_ar, fields: s.fields }))) } : null;
+  return c ? { status: c.state.status, gate, bound: cardBoundChapters(d.sections.map((s: any) => ({ key: s.model.key, title: s.model.title_ar, fields: s.fields }))) } : null;
 };
 
 // مدخلات الزر وقائمة المهام (canSubmit وsubmitTasks): واحدة للعرض والإرسال. sponsor: بريد راعٍ صحيح، يقرؤه اشتراط البرنامج للراعي
@@ -191,7 +192,8 @@ export async function get(p: any) {
   const fresh = await unseenNew(p.id).catch(() => ({ chapter: [] as string[], field: [] as string[] }));
   const c = d.capstone;
   const status = c?.status || 'draft';
-  const card = cardOf(d);
+  const cardSetting = cardGateOf((co as any)?.cohort);
+  const card = cardOf(d, cardSetting);
   // مدخلات الزر وقائمة المهام واحدة (submitTasks)، فلا تقول القائمة غير ما يقوله الزر
   const gateIn = gateOf(d, status, card, true);
   const gate = canSubmit(gateIn, d.cfg);
@@ -228,9 +230,10 @@ export async function get(p: any) {
       review: reviewView(c, status === 'approved', c?.reviewed_at ? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id] : 'advisor'), sponsor: sponsorView(c),
     },
     // بوابة البطاقة: حالتها ومدة الاعتماد المعتادة، لتقول الواجهة ما ينتظره المشارك
-    // gate: إعداد الدفعة (cardGateOf)؛ في provisional تمضي الرحلة ويُعرض للمشارك سطر واحد (CARD_WAIT_LINE_AR)
+    // gate: إعداد الدفعة (cardGateOf)؛ في غير approval تمضي الرحلة ويُعرض للمشارك سطر واحد (cardWaitLineAr)
+    // ok: هل تمر البطاقة لتقديم الوثيقة (cardGate، القاعدة نفسها في canSubmit)، تقرؤه الواجهة بـcardPasses فلا تعيد القاعدة
     // by: من قرر في البطاقة المعادة فعلًا (decidersOf على submission.review)، يقرؤه المشارك بالدور وحده
-    card: card ? { state: cardGate(card.status).state, sla: APPROVAL_SLA_AR, gate: cardGateOf((co as any)?.cohort), wait_line: CARD_WAIT_LINE_AR, bound: card.bound, by: await cardDecider(d) } : null,
+    card: card ? { state: cardGate(card.status, cardSetting).state, ok: cardGate(card.status, cardSetting).ok, sla: APPROVAL_SLA_AR, gate: cardSetting, wait_line: cardWaitLineAr(cardSetting), bound: card.bound, by: await cardDecider(d) } : null,
     // قرار رمز التحقق في المعتمدة (المرحلة 33): مفتاح القائد، ومعطل حين يقرر فريق البرنامج أو لا بصمة مجمدة
     qr_state: qrStateFor(c),
     can_submit: gate.ok, blocker: gate.ok ? null : gate.reason,
@@ -495,20 +498,23 @@ export const CAPSTONE_CLOSED_AR = 'انتهت دفعتك وانقضت مهلة �
 export async function submit(p: any) {
   const d = await build(p);
   const status = d.capstone?.status || 'draft';
-  const card = cardOf(d);
+  // الخادم هو الحارس: إعداد الدفعة يُقرأ هنا من القاعدة لا من العميل. تعذّر قراءته يعني الأصل provisional (اشتراط الاعتماد)، فلا يمر تقديم بخطأ قراءة
+  const card = cardOf(d, cardGateOf((await cohortOf(p).catch(() => ({ cohort: null })) as any).cohort));
   const gate = canSubmit(gateOf(d, status, card), d.cfg);
   if (!gate.ok) throw new Fail(gate.reason as string, 400, 'not_ready');
+  // البطاقة مسلَّمة لم تُراجَع (دفعة with_document وحدها تصل هنا بها): تُسجَّل في التدقيق ويُقال للمراجع في بريده وشاشته
+  const cardPending = card?.status === 'submitted';
   // بعد انتهاء الدفعة: غير المرسلة والمعادة المنقضية مهلتها صفر، فلا يُفتح الإرسال ليعلّقها بلا حد (قاعدة المالك 2026-11-29)
   if ((await endStateOf(p, status)).st.state === 'zero') throw new Fail(CAPSTONE_CLOSED_AR, 409, 'capstone_closed');
   const now = new Date().toISOString();
   must(await db.from('capstones').upsert({
     participant_id: p.id, status: 'submitted', readiness: d.readiness, submitted_at: now, updated_at: now,
   }, { onConflict: 'participant_id' }));
-  await audit('participant', p.email, 'capstone.submit', 'capstones', p.id, null, { readiness: d.readiness, initiative: d.initiative });
+  await audit('participant', p.email, 'capstone.submit', 'capstones', p.id, null, { readiness: d.readiness, initiative: d.initiative, ...(cardPending ? { card: 'submitted' } : {}) });
   // شكل الوثيقة نفسه الذي تُجمَّد به لقطة الاعتماد (docOf)، فيُقارن الإرسال بالمعتمد بلا فروق عرض
   await recordVersion(p.id, 'submit', versionSnapshot(await docOf(p, 'participant', { ...d, capstone: { ...(d.capstone || {}), status: 'submitted' } }).catch(() => sectionsFromBuild(d, d.capstone?.summary_ar || ''))), p.email);
   // تأكيد للمشارك وإشعار لمراجعه (م2): بعد الحفظ والتسجيل، وتعذّر البريد لا يُفشل التقديم
-  const mail = await submitMails(p, d.initiative, (d.capstone?.revisions || 0) > 0 || status === 'returned').catch((e) => { console.error('capstone submit mail:', e); return { reviewer_notified: false }; });
+  const mail = await submitMails(p, d.initiative, (d.capstone?.revisions || 0) > 0 || status === 'returned', cardPending).catch((e) => { console.error('capstone submit mail:', e); return { reviewer_notified: false }; });
   // غياب المراجع لا يُقال للمشارك أبدًا (قرار المالك 2026-11-30): ينبَّه به الإدارة والمشرف العام وحدهما (submitMails)
   void mail;
   return await get(p);
@@ -521,9 +527,9 @@ export function submitConfirmMail(name: string | null, initiative: string | null
     + mailButton(CONFIG.appUrl, 'افتح رحلتي'),
     { family: 'capstone', preheader: 'وصلت وثيقة مبادرتك إلى المستشار', footnote: '' });
 }
-export function submitReviewerMail(reviewer: string | null, participant: string, initiative: string | null, again: boolean, link: string) {
+export function submitReviewerMail(reviewer: string | null, participant: string, initiative: string | null, again: boolean, link: string, cardPending = false) {
   return mailShell(reviewer ? `أهلًا ${bdi(reviewer)}` : 'أهلًا فريق البرنامج',
-    mailText(`${again ? 'أعاد' : 'قدّم'} ${bdi(participant)} وثيقة مبادرته${initiative ? ` «${bdi(initiative)}»` : ''}${again ? ' بعد تحسينها' : ''}، وهي بانتظار مراجعتك.`)
+    mailText(`${again ? 'أعاد' : 'قدّم'} ${bdi(participant)} وثيقة مبادرته${initiative ? ` «${bdi(initiative)}»` : ''}${again ? ' بعد تحسينها' : ''}، وهي بانتظار مراجعتك.${cardPending ? ` ${CARD_PENDING_MAIL_AR}` : ''}`)
     + mailButton(link, reviewer ? 'افتح لوحة الخبير' : 'افتح صفحة المراجعة'),
     { family: reviewer ? 'capstone' : 'admin', preheader: 'وثيقة مبادرة بانتظار مراجعتك', footnote: '' });
 }
@@ -536,7 +542,7 @@ async function noReviewerAlert(p: any, reason: string) {
   await raiseAlert(CAPSTONE_NO_REVIEWER_ALERT, { participant_id: p.id, reason }, { key: p.id, mail: { 'المشارك': p.full_name || 'مشارك' } })
     .catch((x) => console.error('capstone no reviewer alert:', x));
 }
-export async function submitMails(p: any, initiative: string | null, again: boolean): Promise<{ reviewer_notified: boolean }> {
+export async function submitMails(p: any, initiative: string | null, again: boolean, cardPending = false): Promise<{ reviewer_notified: boolean }> {
   if (simulated(p)) return { reviewer_notified: false };
   await sendMail(p.email, again ? 'وصلت وثيقة مبادرتك بعد تحسينها' : 'وصلت وثيقة مبادرتك', submitConfirmMail(p.full_name, initiative, again), [], { category: 'journey' })
     .catch((e) => console.error('capstone submit confirm:', e));
@@ -561,7 +567,7 @@ export async function submitMails(p: any, initiative: string | null, again: bool
   const link = adv ? `${SITES.leaders}/x` : `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
   const { firstName } = await import('./hall.js');
   try {
-    await sendMail(to, `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim(), submitReviewerMail(adv ? firstName(adv.full_name) : null, p.full_name || 'مشارك', initiative, again, link), [],
+    await sendMail(to, `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim(), submitReviewerMail(adv ? firstName(adv.full_name) : null, p.full_name || 'مشارك', initiative, again, link, cardPending), [],
       adv ? { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) } : { category: 'ops' });
   } catch (e) {
     await skipped('send_failed', { to_expert: adv?.id || null, detail: String((e as Error)?.message || e).slice(0, 300) });
@@ -575,7 +581,16 @@ export async function submitMails(p: any, initiative: string | null, again: bool
 // capstoneNoteRef والخبير (entity_id)، فإعادة الحفظ نفسها لا تكرر البريد، وتغيير المراجع إلى آخر يُبلغ الجديد مرة
 export const CAPSTONE_RENOTIFY_ACTION = 'capstone.reviewer-renotified';
 export const renotifyKey = (participantId: string, expertId: string) => `${capstoneNoteRef(participantId)}:${expertId}`;
-export async function renotifyOrphans(scope: { cohortId?: string | null } = {}) {
+// والبطاقات المسلّمة التي صار لها مستشار بالتعيين نفسه تُعاد معها (model-digest.ts renotifyGateOrphans، المرحلة ج2): مواضع
+// الاستدعاء الثلاثة (الدفعة والمجموعة وفريق الدفعة) لا تتغير. cards عددها حين يُرسل شيء، وتعذّرها لا يُسقط إعادة الوثائق.
+// expertId (الخبير المعيَّن للتو) يحصر إعادة البطاقات فيمن صار هو مراجعها، وإعادة الوثائق كما كانت
+export async function renotifyOrphans(scope: { cohortId?: string | null; expertId?: string | null } = {}) {
+  const cards = await import('./model-digest.ts').then((m) => m.renotifyGateOrphans(scope))
+    .catch((e) => { console.error('gate renotify:', (e as Error)?.message || e); return null; });
+  const docs = await renotifyDocs({ cohortId: scope.cohortId });
+  return { ...docs, ...(cards?.sent ? { cards: cards.sent } : {}) };
+}
+async function renotifyDocs(scope: { cohortId?: string | null } = {}) {
   const caps = ((must(await db.from('capstones').select('participant_id, participants!inner(*)').eq('status', 'submitted')
     .order('submitted_at', { ascending: true }).limit(500)) as any[]) ?? []);
   if (!caps.length) return { sent: 0 };
@@ -739,6 +754,16 @@ export async function expertDoc(participantId: string) {
   // المعتمدة من لقطتها، فالملحق يُبنى حيًا ويُعلَّم «الحالة الآن» (levelsView)
   const levels = await (d ? Promise.resolve(d) : build(p)).then((x) => levelsView(x, !d), () => null);
   return withTracking(levels ? { ...document, review_levels: levels } : document, p.id);
+}
+
+// سطر «البطاقة لم تُراجَع بعد» لبوابة الخبير (file.ts capstoneDoc): القاعدة نفسها التي في adminGet (cardPendingNote)، من حالة
+// الوثيقة وحالة تسليم البطاقة وحدهما. قراءة واحدة حين الوثيقة عند المراجعة، ولا شيء في غيرها
+export async function cardNoteFor(participantId: string, docStatus: string | null | undefined) {
+  if (docStatus !== 'submitted') return null;
+  const { data, error } = await db.from('model_submissions').select('status, learning_models!inner(key)')
+    .eq('participant_id', participantId).eq('status', 'submitted').eq('learning_models.key', CHARTER_KEY).limit(1);
+  if (error) throw new Error(`card note: ${error.message || error}`);
+  return cardPendingNote(docStatus, ((data || []) as any[]).some((r) => r.learning_models?.key === CHARTER_KEY) ? 'submitted' : null);
 }
 
 // لمن يفتح رابط المشاركة (share.ts): الوثيقة كما يقرؤها الراعي، وshare.js publicDoc يحذف منها ما ليس للقارئ
@@ -1055,6 +1080,8 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     core_update: core,
     // بلا بريد صحيح للراعي لا يُطلب تأييد: تعرض الشاشة القبول بالاعتماد دون تأييد بدل خطأ بعد الحفظ
     sponsor_email: sponsorEmailFrom(state.charter, state.own),
+    // الوثيقة عند المراجعة والبطاقة مسلَّمة لم تُراجَع (دفعة with_document): سطر واحد للمراجع، من الحالتين وحدهما لا من الإعداد
+    card_note: cardPendingNote(c?.status, state.sections.find((s: any) => s.model.key === CHARTER_KEY)?.state?.status),
     // المشارك كتب بريده هو راعيًا: لا يُدعى، ويُقال للمستشار سببه. والتنبيه غير المانع للنطاق العام أو الخارج عن الجهة
     sponsor_self: isSelfSponsor(state.charter, state.own),
     sponsor_warnings: await sponsorWarningsFor(p, sponsorEmailFrom(state.charter, state.own)),
@@ -1305,6 +1332,31 @@ async function sponsorRoundUsed(participantId: string, c: any) {
   return (count || 0) > 0;
 }
 
+// قبول الوثيقة يحسم بطاقتها (دفعة with_document): البطاقة المسلَّمة التي لم تُراجَع قُرئت مع الوثيقة وقُبلت بقبولها، فتُغلق بالقرار
+// نفسه وباسم المراجع نفسه. كانت تبقى «بانتظار الاعتماد» إلى الأبد: في صندوق الإدارة وعدّاد التأخر والملخص اليومي كل يوم،
+// وزر إعادتها قائم على وثيقة مقفلة. بلا بريد ولا نقاط (بريد اعتماد الوثيقة يكفي المشارك)، وبسطر تدقيق submission.review
+// كأي اعتماد (منه «من قرر») موسوم with_document. شرط status في التحديث يمنع الكتابة فوق قرار سبق في اللحظة نفسها.
+// تعذّرها لا يرد القبول المحفوظ: تبقى البطاقة للاعتماد اليدوي، وإعادتها وحدها مرفوضة (reviewSubmissionBy في admin.ts)
+export const CARD_SETTLED_WITH_DOC = 'with_document';
+export async function settleCardWithDocument(participantId: string, reviewer: string, actor: 'admin' | 'system', by: string, now: string) {
+  const { data, error } = await db.from('model_submissions').select('id, model_id, learning_models!inner(key)')
+    .eq('participant_id', participantId).eq('status', 'submitted').eq('learning_models.key', CHARTER_KEY);
+  if (error) throw new Error(`card settle: ${error.message || error}`);
+  const { gateNoteRef } = await import('./model-digest.ts');
+  let settled = 0;
+  for (const s of ((data || []) as any[]).filter((r) => r.learning_models?.key === CHARTER_KEY)) {
+    const up = await db.from('model_submissions').update({ status: 'reviewed', reviewed_at: now, reviewed_by: reviewer }).eq('id', s.id).eq('status', 'submitted').select('id');
+    if (up.error) throw new Error(`card settle: ${up.error.message || up.error}`);
+    if (!(up.data || []).length) continue;
+    settled += 1;
+    // كأي قرار على البطاقة: ينتهي إسناد الفريق ويُغلق «ينتظرك» في صندوق المستشار. قبل ترحيل review_owner لا عمود فيُتجاهل الخطأ
+    await db.from('model_submissions').update({ review_owner: null }).eq('id', s.id).not('review_owner', 'is', null).then(() => null, () => null);
+    await resolveNotes(gateNoteRef(participantId, s.model_id));
+    await audit(actor, reviewer, 'submission.review', 'model_submissions', s.id, null, { status: 'reviewed', as: by, via: CARD_SETTLED_WITH_DOC });
+  }
+  return settled;
+}
+
 // actor: 'admin' من اللوحة، و'system' من بوابة الخبير (xp.capstone-review بعد التحقق أنه المستشار الفعلي)، فيُسجَّل من أي باب قيّم.
 // as: صفة من قرر (advisor | supervisor | admin) تُكتب في التدقيق، ومنها عنوان البريد وبريد الراعي وسبب الإعفاء و«من قرر»
 export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' = 'admin', as: string = actor === 'admin' ? 'admin' : 'advisor') {
@@ -1357,6 +1409,8 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   // المعيار المطبَّق يُحفظ مع الدرجة: مراسي كل بعد بمستوى المشارك في إطاره يوم التقييم، ووزن إطار الأولوية.
   // فالدرجة تُقرأ لاحقًا بمعيارها ولو تغيّر مستواه بعدها (تحليل نماذج القياس §4.6)
   await audit(actor, a.email, 'capstone.accept', 'capstones', p.id, null, { score, as: by, standard: { levels, weighted: rubricPriority(levels, priority) } });
+  // البطاقة المسلَّمة التي لم تُراجَع تُحسم بقبول وثيقتها (settleCardWithDocument)؛ تعذّره يُسجَّل ولا يرد القبول
+  await settleCardWithDocument(p.id, a.email, actor, by, now).catch((e) => console.error('card settle:', (e as Error)?.message || e));
   if (waive) await approve(p, a.email, waive, by);
   else {
     try { await inviteSponsor(p, c, charter, by); }

@@ -12,7 +12,7 @@ import { requireWrite } from './admin.ts';
 import { ownerNoticeLater } from './notify.ts';
 import { appSettings } from './settings.ts';
 import { DOOR, rolesOf, wrongDoor } from './doors.ts';
-import { cleanExpert, cleanRating, expertFieldError, expertPublic, journeyApproved, linkAfterDecisionOk, LINK_CLOSED_AR, expertInviteHash, expertStats, sessionUnits, tallyOnce, googleIdentity, isEmail, latinDigits, MATCH_WEIGHTS, normalizeEmail, normalizePhone, OFFER_HOURS, rankExperts, ratingSummary, teamFirst, teamScoped, fallbackServes, consultOrphanReason, participantRequestStatus, participantRequestHint, MIN_RATINGS, expertOwnRating, ratingDrop } from './logic.js';
+import { cleanExpert, cleanRating, expertFieldError, expertPublic, journeyApproved, linkAfterDecisionOk, LINK_CLOSED_AR, expertInviteHash, expertStats, sessionUnits, tallyOnce, googleIdentity, isEmail, latinDigits, MATCH_WEIGHTS, normalizeEmail, normalizePhone, OFFER_HOURS, rankExperts, ratingSummary, teamFirst, teamScoped, fallbackServes, consultOrphanReason, intendedExpert, openStuck, OFFER_TRAIL_ACTIONS, OPEN_REOFFER_MINUTES, participantRequestStatus, participantRequestHint, MIN_RATINGS, expertOwnRating, ratingDrop } from './logic.js';
 import { cohortOf } from './programs.ts';
 import { fallbackExpert } from './fallback-advisor.ts';
 import { expertList as expertGroups, groupCols } from './coaching-groups.ts';
@@ -433,6 +433,33 @@ async function offerNext(req: any, pick?: any, cause: 'offer_expired' | 'decline
   return { status: 'offered', expert_id: e.id, expert_name: e.full_name, expires_at: expires.toISOString() };
 }
 
+// ── العرض المنقطع (المرحلة ج1): طلب حُفظ «مفتوحًا» ثم تعذّر عرضه، فلا يبقى بلا عرض ──
+// من قُصد به قبل الانقطاع يُقرأ من سجل الطلب (intendedExpert)، فلا عمود جديد. المختار من الترشيح يُعرض عليه إن بقي فيه،
+// ومن اختارته الإدارة بتغيير الخبير يُحترم ولو خارج الترشيح ما دام نشطًا معتمدًا للرحلة (شرط reassignBy نفسه)، وإلا فالترتيب العام
+async function intendedPick(r: any) {
+  const { data } = await db.from('audit_log').select('action, after, created_at').eq('entity', 'expert_requests').eq('entity_id', r.id)
+    .in('action', OFFER_TRAIL_ACTIONS).order('created_at', { ascending: true }).limit(500);
+  const want = intendedExpert(data || [], r.tried || []);
+  if (!want) return undefined;
+  const { need } = await needFor(r.participant_id, r.role, r.dimension);
+  const hit = (await candidates(need, r.participant_id, r.tried || [], String(r.manual_reason || '').startsWith(CHOSEN))).find((e: any) => e.id === want.id);
+  if (hit || !want.manual) return hit;
+  // journey-guard: خارج الترشيح بقرار الإدارة، بشرط reassignBy نفسه
+  const e = must(await db.from('experts').select('*').eq('id', want.id).maybeSingle()) as any;
+  return e && e.status === 'active' && journeyApproved(e) ? { ...e, match: null } : undefined;
+}
+// يكمل عرض طلب مفتوح: بمساره المعتاد نفسه (offerNext)، فمن لا خبير له يُحال إلى المشرف العام أو يصير «لا خبير مطابق»
+// ويراه الصندوق وتنبيه المالك كما كان. pick: اختيار حاضر (طلب المشارك من جديد)، وإلا ما قُصد قبل الانقطاع
+async function resumeOffer(r: any, pick?: any) {
+  return offerNext(r, pick || await intendedPick(r));
+}
+// تعذّر العرض لا يُسقط ما بعده: الطلب يبقى مفتوحًا فيعيده المرور الدوري التالي، والأثر في السجل للتشخيص (بلا نص الخطأ إلا رمزه)
+async function offerFailed(r: any, e: any, via: 'sweep' | 'participant' | 'decline') {
+  console.error('leaders-api: expert offer failed', r?.id, via, e?.message || e);
+  await audit('system', null, 'expert-request.offer-failed', 'expert_requests', r.id, null, { via, code: e?.code || null }).catch(() => {});
+  return null;
+}
+
 // إسناد من الإدارة: تلقائي للأنسب، أو لخبير بعينه بسبب مسجّل إن لم يكن الأول في الترتيب
 export async function adminAssign(a: Admin, b: Body) {
   requireWrite(a);
@@ -606,7 +633,8 @@ async function respondToOffer(r: any, b: Body) {
   const tried = [...new Set([...(r.tried || []), r.expert_id].filter(Boolean))];
   await db.from('expert_requests').update({ status: 'open', expert_id: null, offer_token_hash: null, tried, updated_at: now }).eq('id', r.id);
   await audit('system', null, 'expert-request.declined', 'expert_requests', r.id, null, { expert_id: r.expert_id, reason: b.reason ? String(b.reason).slice(0, 300) : null });
-  await offerNext({ ...r, tried }, undefined, 'declined');
+  // اعتذاره سُجّل: تعذّر العرض على التالي لا يعود إليه خطأً، والطلب المفتوح يكمله المرور الدوري (المرحلة ج1)
+  await offerNext({ ...r, tried }, undefined, 'declined').catch((e) => offerFailed(r, e, 'decline'));
   return { success: true, accepted: false };
 }
 
@@ -654,10 +682,16 @@ export async function sweepOffers(b: Body) {
     await audit('system', null, 'expert-request.expired', 'expert_requests', r.id, null, { expert_id: r.expert_id });
     // تنبيه عند أول انقضاء بلا رد، لا بعد أن تنفد القائمة كلها (قرار المالك 2026-11-22). بلا اسم المشارك في Slack
     ownerNoticeLater('expert_offer_expired', { line: `⏳ خبير لم يرد على طلب ${roleAr(r.role)} في مهلته، فانتقل للتالي`, ref: `expert_request_expired:${r.id}:${r.expert_id}` });
-    await offerNext({ ...r, tried }, undefined, 'offer_expired');
-    moved += 1;
+    // تعذّر عرضه على التالي لا يوقف بقية المنتهية: يبقى مفتوحًا ويلتقطه المرور التالي أدناه
+    if (await offerNext({ ...r, tried }, undefined, 'offer_expired').catch((e) => offerFailed(r, e, 'sweep'))) moved += 1;
   }
-  return { success: true, moved, reminded: await remindHalfway() };
+  // المفتوح بلا عرض (المرحلة ج1): انقطع عرضه بعد حفظه أو بعد اعتذار أو انقضاء مهلة، فيُكمَل هنا بالمسار نفسه. الأقدم أولًا.
+  // لا يُمس updated_at قبل المحاولة: عمره هو ما يُظهره للإدارة في «ينتظرني» إن بقي يتعذر (OPEN_UNOFFERED_HOURS)
+  const { data: stuck } = await db.from('expert_requests').select('*').eq('status', 'open')
+    .lt('updated_at', new Date(Date.now() - OPEN_REOFFER_MINUTES * 6e4).toISOString()).order('updated_at', { ascending: true }).limit(100);
+  let resumed = 0;
+  for (const r of stuck || []) if (await resumeOffer(r).catch((e) => offerFailed(r, e, 'sweep'))) resumed += 1;
+  return { success: true, moved, resumed, reminded: await remindHalfway() };
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -1042,8 +1076,38 @@ export async function myChoose(p: any, b: Body) {
     participant_id: p.id, role, dimension: need.dimension, status: 'open', created_by: p.email, note,
     manual_reason: `${CHOSEN} · ${(CONSULT_CONTEXT as Record<string, string>)[context]}`,
   }).select('*').single();
-  if (error) throw new Fail(error.code === '23505' ? `لديك طلب ${roleAr(role)} قائم` : 'تعذّر حفظ اختيارك', error.code === '23505' ? 409 : 500);
-  await audit('participant', p.email, queue ? 'expert-request.queued' : 'expert-request.chosen', 'expert_requests', data.id, null, { expert_id: pick?.id || null, context });
-  const r = await offerNext(data, pick);
-  return { success: true, status: r.status, expert: pick?.full_name || null };
+  if (error?.code === '23505') return chooseAgain(p, role, pick, note);
+  if (error) throw new Fail('تعذّر حفظ اختيارك', 500);
+  // الطلب حُفظ: ما يتعذر بعده (السجل أو العرض) لا يعود للمشارك خطأً يدعوه لطلب ثانٍ يُرفض. يبقى مفتوحًا «قيد الإسناد»
+  // ويكمله المرور الدوري، والرد صادق: وصل الطلب إلى فريق البرنامج (المرحلة ج1)
+  try {
+    await audit('participant', p.email, queue ? 'expert-request.queued' : 'expert-request.chosen', 'expert_requests', data.id, null, { expert_id: pick?.id || null, context });
+    const r = await offerNext(data, pick);
+    return { success: true, status: r.status, expert: pick?.full_name || null };
+  } catch (e) {
+    await offerFailed(data, e, 'participant');
+    return { success: true, status: 'open', expert: null };
+  }
+}
+
+// طلب المشارك من جديد وله طلب قائم للدور نفسه (المرحلة ج1). كان يُرفض دائمًا بـ«لديك طلب قائم» ولو كان طلبه مفتوحًا بلا
+// عرض لا يراه أحد. المعروض والمقبول يبقيان على الرفض نفسه (طلب واحد قائم لكل دور). والمفتوح: إن انقطع عرضه
+// (openStuck) يُكمَل الآن بما اختاره المشارك في هذه المرة وبما كتبه، وإلا فهو قيد العرض. وفي الحالين لا يُقال له
+// إن طلبه لم يصل أحدًا (قرار المالك 2026-11-30): الرد هو رد الطلب المحفوظ لدى فريق البرنامج
+async function chooseAgain(p: any, role: string, pick: any, note: string | null) {
+  const { data: live } = await db.from('expert_requests').select('*').eq('participant_id', p.id).eq('role', role).in('status', LIVE).maybeSingle();
+  if (live?.status !== 'open') throw new Fail(`لديك طلب ${roleAr(role)} قائم`, 409);
+  if (!openStuck(live)) return { success: true, status: 'open', expert: null };
+  try {
+    const tried = live.tried || [];
+    const again = pick && !tried.includes(pick.id) ? pick : undefined;
+    if (note && note !== live.note) { must(await db.from('expert_requests').update({ note }).eq('id', live.id).eq('status', 'open')); live.note = note; }
+    // الاختيار الجديد وحده يُسجَّل؛ بلا اختيار يبقى ما قُصد قبل الانقطاع في السجل كما هو (intendedPick)
+    if (again) await audit('participant', p.email, 'expert-request.chosen', 'expert_requests', live.id, null, { expert_id: again.id, again: true });
+    const r = await resumeOffer(live, again);
+    return { success: true, status: r.status, expert: r.status === 'offered' && again ? again.full_name : null };
+  } catch (e) {
+    await offerFailed(live, e, 'participant');
+    return { success: true, status: 'open', expert: null };
+  }
 }

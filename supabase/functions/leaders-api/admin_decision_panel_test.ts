@@ -134,6 +134,52 @@ Deno.test('إعادة البطاقة من الإدارة تحتاج سببًا،
   } finally { restore(); resetEnv(); }
 });
 
+// البطاقة لا تُعاد وحدها والوثيقة مقفلة (CAPSTONE_LOCKED: عند المراجعة ومقبولة ومعتمدة): المشارك لا يستطيع تعديلها حينها.
+// في دفعة with_document تبقى البطاقة مسلَّمة والوثيقة مقبولة إن تعذّر حسمها بالقبول، فإعادتها تتركها عالقة بلا فعل للمشارك
+Deno.test('إعادة البطاقة وحدها مرفوضة في كل حالة قفل للوثيقة، من الإدارة ومن المستشار، والاعتماد متاح', async () => {
+  setEnv();
+  const { CAPSTONE_LOCKED } = await import('./participant.ts');
+  const { cardReturnLockedAr, CARD_RETURN_LOCKED_AR, CARD_RETURN_ACCEPTED_AR } = await import('./capstone.js');
+  assertEquals([...CAPSTONE_LOCKED], ['submitted', 'accepted', 'approved']);
+  try {
+    for (const status of CAPSTONE_LOCKED) {
+      const tables = world();
+      tables.capstones = [{ participant_id: 'p1', status }];
+      const restore = install(tables);
+      try {
+        await withMail(async (mails) => {
+          const want = status === 'submitted' ? CARD_RETURN_LOCKED_AR : CARD_RETURN_ACCEPTED_AR;
+          assertEquals(cardReturnLockedAr(status), want);
+          let err: any = null;
+          try { await A.reviewSubmission(ADMIN, { id: 's2', status: 'returned', feedback: 'حدّد مؤشر الأثر بأرقام' }); } catch (e) { err = e; }
+          assertEquals([err?.message, err?.status, err?.code], [want, 409, 'capstone_locked']);
+          err = null;
+          try { await A.reviewSubmissionBy('advisor@x.sa', 'system', { id: 's2', status: 'returned', feedback: 'حدّد مؤشر الأثر بأرقام' }); } catch (e) { err = e; }
+          assertEquals(err?.code, 'capstone_locked');
+          await settle();
+          assertEquals(tables.model_submissions[1].status, 'submitted');
+          assertEquals(mailTo(mails, 'sara@x.sa').length, 0);
+          // النموذج العادي لا يمسه الحارس، واعتماد البطاقة متاح كما هو
+          await A.reviewSubmission(ADMIN, { id: 's2', status: 'reviewed' }); await settle();
+          assertEquals(tables.model_submissions[1].status, 'reviewed');
+        });
+      } finally { restore(); }
+    }
+    // وثيقة غير مقفلة (معادة أو مسودة): البطاقة تُعاد كما كانت
+    for (const status of ['returned', 'draft']) {
+      const tables = world();
+      tables.capstones = [{ participant_id: 'p1', status }];
+      const restore = install(tables);
+      try {
+        await withMail(async () => {
+          await A.reviewSubmission(ADMIN, { id: 's2', status: 'returned', feedback: 'حدّد مؤشر الأثر بأرقام' }); await settle();
+          assertEquals(tables.model_submissions[1].status, 'returned');
+        });
+      } finally { restore(); }
+    }
+  } finally { resetEnv(); }
+});
+
 Deno.test('صلاحية لوحة القرار: المراقب لا يقرر في البطاقة ولا يعيدها، والاعتماد نيابةً بسبب لا يقل عن عشرة أحرف', async () => {
   setEnv();
   const tables = world();

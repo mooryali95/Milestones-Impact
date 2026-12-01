@@ -5,6 +5,7 @@
 // الرعاية وطلبات الحذف وتأكيد الجلسات كل في شاشته (تحليل لوحة الإدارة 2026-11-13). هنا تُجمع بنوعها وعمرها ووجهتها.
 // لا يخزّن شيئًا: كل بند من جدوله، والعمر من تاريخه هو. الأقدم أولًا، فما طال انتظاره يُرى أولًا.
 import { daysLeft, urgency } from './erasure.js';
+import { OPEN_UNOFFERED_HOURS } from './logic.js';
 
 export const INBOX_KINDS = {
   approval: { label: 'اعتماد مسار', tab: 'participants', sla: 2 },
@@ -17,6 +18,9 @@ export const INBOX_KINDS = {
   expert_application: { label: 'طلب انضمام خبير', tab: 'experts', sla: 7 },
   // query: عرض مصفّى في شاشة الوجهة. الطلب بلا خبير يُرى ويُعالج في طلبات الإسناد بعرض «يحتاج تدخلًا»، لا في ملف المشارك
   expert_unmatched: { label: 'طلب خبير بلا مطابق', tab: 'experts', sla: 3, query: 'view=attention' },
+  // طلب خبير بقي مفتوحًا بلا عرض بعد OPEN_UNOFFERED_HOURS: مر عليه المرور الدوري ولم يفلح في عرضه (المرحلة ج1). وقته
+  // منذ توقف (updated_at)، ووجهته العرض نفسه «يحتاج تدخلًا» حيث يُسند بـ«غيّر الخبير». sla صفر: متأخر متى مضى عليه يوم
+  expert_unoffered: { label: 'طلب خبير لم يُعرض على أحد', tab: 'experts', sla: 0, query: 'view=attention' },
   // badge: تبويب العدّاد حين يختلف عن وجهة البند. طلب الرعاية يُقرَّر في «المدفوعات» (طلبات الرعاية)، وهي في مجموعة «الإعداد»
   // المطوية فلا يُرى عدّادها، والطلب شأن جهة: عدّاده على «الجهات» (ملاحظة المالك 2026-11-24)، من البند نفسه لا عدّ ثانٍ
   sponsor: { label: 'طلب رعاية', tab: 'payments', badge: 'orgs', sla: 3 },
@@ -81,6 +85,8 @@ export function byTabOf(items) {
 }
 // تبويبات الأنواع المتعذرة: عدّادها غير معروف، لا صفر
 export const tabsOfKinds = (kinds) => [...new Set((kinds || []).map(badgeTabOf).filter(Boolean))];
+// حد ظهور الطلب المفتوح بلا عرض في الصندوق (ISO): ما توقف قبله. مصدره OPEN_UNOFFERED_HOURS وحده
+export const unofferedBefore = (now = Date.now()) => new Date(now - OPEN_UNOFFERED_HOURS * 36e5).toISOString();
 export const ageAr = (days) => (days == null ? '' : days === 0 ? 'اليوم' : days === 1 ? 'منذ يوم' : days === 2 ? 'منذ يومين' : days <= 10 ? `منذ ${days} أيام` : `منذ ${days} يومًا`);
 
 // «اعتمد الجاهزين» من الصندوق: المنتظرون الأقدم أولًا (ترتيب الصندوق) حتى حد الطلب الواحد

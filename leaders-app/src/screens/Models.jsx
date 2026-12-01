@@ -13,7 +13,7 @@ import AskExpert from './AskExpert.jsx';
 import { FieldAsk, GateLine } from './Assistant.jsx';
 import { fieldFilled, isEmail, latinDigits, POINTS, RANKS, viewTable } from '../../../supabase/functions/leaders-api/logic.js';
 import { columnKind, fieldKind, reasonOf, REASONS } from '../../../supabase/functions/leaders-api/doc-quality.js';
-import { APPROVAL_POINTS, dateAr, SCOPE_TITLES, weekAnchorAr } from '../../../supabase/functions/leaders-api/capstone.js';
+import { APPROVAL_POINTS, cardReadLineAr, cardSubmittedLineAr, dateAr, SCOPE_TITLES, weekAnchorAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { DIMENSIONS, levelOf } from '../labels.js';
 import { Annotated } from '../Term.jsx';
 import { DEP_AR, DEP_TYPES, depAr, formatDeps, parseDeps } from '../../../supabase/functions/leaders-api/schedule.js';
@@ -495,7 +495,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
       if (chapter?.nextId) return chapter.onNext(chapter.nextId, r.gained);
       return setMsg({ ok: r.gained ? `أنهيت الفصل، و+${pointsAr(r.gained)} أضيفت إلى رصيدك.` : 'أنهيت الفصل.' });
     }
-    const counted = gate ? `وهي بانتظار اعتماد ${who}.` : `ويُحتسب في رحلتك الآن، وتظهر هنا ملاحظات ${who} حين يكتبها.`;
+    const counted = gate ? cardSubmittedLineAr(d.card_gate, who) : `ويُحتسب في رحلتك الآن، وتظهر هنا ملاحظات ${who} حين يكتبها.`;
     setMsg({ ok: submit ? (r.gained ? `قُدّم النموذج، و+${pointsAr(r.gained)} أضيفت إلى رصيدك. ${counted}` : `قُدّم النموذج، ${counted}`) : 'حُفظت المسودة.' });
     if (submit) onPoints(r);
   };
@@ -666,7 +666,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           {!locked && (
             <details className="mf-guide ws-rubric">
               <summary>كيف يُقرأ عملك</summary>
-              <p className="muted small">{gate ? `يعتمد ${who} بطاقتك قبل أن تبني عليها وثيقتك. وقبل التقديم نذكّرك بما قد ينقص منها.` : living ? 'يُحتسب الفصل ونقاطه حين تنهيه، وقبلها نذكّرك بما قد ينقص منه.' : `يُحتسب تقديمك فورًا، ويقرؤه ${who} ويكتب لك ملاحظاته. وقبل التقديم نذكّرك بما قد ينقص منها.`}</p>
+              <p className="muted small">{gate ? `${cardReadLineAr(d.card_gate, who)} وقبل التقديم نذكّرك بما قد ينقص منها.` : living ? 'يُحتسب الفصل ونقاطه حين تنهيه، وقبلها نذكّرك بما قد ينقص منه.' : `يُحتسب تقديمك فورًا، ويقرؤه ${who} ويكتب لك ملاحظاته. وقبل التقديم نذكّرك بما قد ينقص منها.`}</p>
               <ul className="mrubric">{RUBRIC.map(([t, x]) => <li key={t}><b>{t}</b>{x}</li>)}</ul>
             </details>
           )}

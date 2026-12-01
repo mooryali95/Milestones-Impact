@@ -30,19 +30,21 @@ export const MILESTONE_STATUS_AR = { done: 'منجز', on_time: 'في الموع
 // الإنصاف في انتظار المراجع (تصور بطاقة المبادرة، م3، قرار المالك 2026-11-30): ما دامت البطاقة مسلّمة تنتظر قرار المستشار،
 // لا يُحسب على المشارك تأخر معلم الوثيقة ولا معلم مرحلة البطاقة: يُوسم «بانتظار المراجع» بدل «متأخر» ولا يحبس ما بعده.
 // يُرجع مفاتيح المراحل التي فيها البطاقة (نموذج initiative-charter) أو الوثيقة (capstone)، أو مجموعة فارغة إن لم تكن تنتظر
-export function cardWaitStages(requirements, cardStatus) {
+// docWaits: هل ينتظر تقديم الوثيقة اعتماد البطاقة؟ (من cardGate في capstone.js، يمرره الخادم). في دفعة with_document لا ينتظر
+// المشارك أحدًا ليقدّم وثيقته، فيبقى الإنصاف لمرحلة البطاقة وحدها، ومعلم الوثيقة يُحسب تأخره عليه كغيره
+export function cardWaitStages(requirements, cardStatus, docWaits = true) {
   if (cardStatus !== 'submitted') return new Set();
   return new Set((requirements || []).filter((r) => r && r.active !== false && r.stage_key
-    && (r.kind === 'capstone' || (r.kind === 'model' && r.config?.model_key === 'initiative-charter'))).map((r) => r.stage_key));
+    && ((docWaits && r.kind === 'capstone') || (r.kind === 'model' && r.config?.model_key === 'initiative-charter'))).map((r) => r.stage_key));
 }
 
 // وبعد القرار يبقى الإنصاف: أيام انتظار المراجع (من التسليم إلى القرار) تُضاف إلى موعد تلك المعالم نفسها، فلا تُحسب
 // على المشارك تأخرًا بعد الاعتماد أو الإعادة. تُرجع { stages, days } أو null. آخر دورة تسليم وحدها (submitted_at يتجدد بكل إعادة)
-export function cardReviewGrace(requirements, card) {
+export function cardReviewGrace(requirements, card, docWaits = true) {
   if (!card || card.status === 'submitted' || !card.submitted_at || !card.reviewed_at) return null;
   const from = String(card.submitted_at).slice(0, 10), to = String(card.reviewed_at).slice(0, 10);
   if (!ISO.test(from) || !ISO.test(to) || to <= from) return null;
-  const stages = cardWaitStages(requirements, 'submitted');
+  const stages = cardWaitStages(requirements, 'submitted', docWaits);
   return stages.size ? { stages, days: daysBetween(from, to) } : null;
 }
 
