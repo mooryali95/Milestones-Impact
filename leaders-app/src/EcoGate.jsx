@@ -59,7 +59,7 @@ function Ask({ eco, onJoined, onCancel }) {
   return (
     <div className="eco-ask-back" onKeyDown={(e) => trap(e, box.current, onCancel)} onClick={(e) => { if (e.target === e.currentTarget && !busy) onCancel(); }}>
       <div ref={box} className="eco-ask" role="dialog" aria-modal="true" aria-labelledby="eco-ask-title" aria-describedby="eco-ask-desc">
-        <span className="eco-eyebrow"><span className="eco-dia" aria-hidden="true" /><span className="eco-en">Milestone Impact</span></span>
+        <span className="eco-eyebrow"><span className="eco-dia" aria-hidden="true" /><span className="eco-en" lang="en">Milestone Impact</span></span>
         <h2 id="eco-ask-title">ادخل المنظومة</h2>
         <p id="eco-ask-desc">ملف واحد يجمع أدوات Milestone Impact. بياناتك تبقى في تطبيقاتها، وتخرج من المنظومة متى شئت.</p>
         {found.length > 0 && (
@@ -96,7 +96,7 @@ function Hub({ me, eco, theme, shown, onMode, onBack, onLeft, brandRef, barRef, 
     <section className="eco-hub" ref={hubRef} hidden={!shown} aria-label="منظومة Milestone Impact">
       <div className="eco-bar" ref={barRef}><div className="eco-wrap">
         <button type="button" className="eco-brand" ref={brandRef} aria-label="العودة إلى رحلة القادة" onClick={onBack}><Logo /></button>
-        <span className="eco-where eco-en">Ecosystem</span>
+        <span className="eco-where eco-en" lang="en">Ecosystem</span>
         <span className="eco-grow" />
         <button type="button" className="eco-plain eco-mode" aria-label={theme === 'dark' ? 'الوضع الفاتح' : 'الوضع الداكن'} aria-pressed={theme === 'dark'} onClick={onMode}><i /></button>
         <button type="button" className="eco-plain" onClick={onBack}>عودة إلى القادة</button>
@@ -104,7 +104,7 @@ function Hub({ me, eco, theme, shown, onMode, onBack, onLeft, brandRef, barRef, 
       <div className="eco-wrap eco-main">
         <div className="eco-hall">
           <div className="eco-rv">
-            <span className="eco-eyebrow"><span className="eco-dia" aria-hidden="true" /><span className="eco-en">Milestone Impact</span></span>
+            <span className="eco-eyebrow"><span className="eco-dia" aria-hidden="true" /><span className="eco-en" lang="en">Milestone Impact</span></span>
             <h1>أهلًا بك في المنظومة</h1>
             <p className="eco-lead">ملف واحد يجمع ما تعمل عليه في أدوات Milestone Impact. بياناتك تبقى في تطبيقاتها، وهنا تراها معًا.</p>
             <ul className="eco-ledger" aria-label="ملفك في المنظومة">
@@ -114,7 +114,7 @@ function Hub({ me, eco, theme, shown, onMode, onBack, onLeft, brandRef, barRef, 
             </ul>
           </div>
           <div className="eco-pass eco-rv" aria-label="بطاقة عضوية المنظومة">
-            <div className="eco-pass-row top"><Logo /><span className="eco-en">Member</span></div>
+            <div className="eco-pass-row top"><Logo /><span className="eco-en" lang="en">Member</span></div>
             <div className="eco-pass-row">
               <div className="eco-pass-who">
                 <span>عضو المنظومة</span><b>{me.participant.full_name}</b>
