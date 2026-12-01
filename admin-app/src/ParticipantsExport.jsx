@@ -2,14 +2,27 @@
 // مجموعات وأي صيغة، ثم تطلب admin.participants-export. الخادم يحصر الصلاحيات ويكتب «غير متاح» ويسجل التنزيل، وهنا العرض وحده.
 // تعريف المجموعات والصيغ وبناء الملف من participants-export.js (مصدر واحد مع الخادم وبوابة الجهة والخبير).
 import React, { useEffect, useRef, useState } from 'react';
-import { downloadExport, groupLabel, PEXPORT_GROUPS } from '../../supabase/functions/leaders-api/participants-export.js';
+import { CSV_HINT, downloadExport, groupLabel, PEXPORT_GROUPS, withheldLine } from '../../supabase/functions/leaders-api/participants-export.js';
 import { whichOptions } from './exports.js';
 import { L } from './leaders.js';
 import { useEscape, useUI } from './ui.jsx';
 
-export function ParticipantsExportDialog({ sets, contact, title = 'بيانات المشاركين', file = 'ParticipantsData', base = {}, onClose }) {
+// الطلب لنطاق «من»: المحدد معرّفات، و«ما في القائمة الآن» نطاق الجهة أو الدفعة حين يكون فلترها وحده (narrow.exact)، وإلا معرّفات
+// باسم النطاق، و«الكل» الكل. scope_name يسمّي النطاق في سطر التدقيق، واسمه في الملف من name
+export function scopeFor(which, sets, narrow = null) {
+  if (which === 'all') return { body: { scope: 'all' }, name: 'الكل' };
+  const ids = (which === 'selected' ? sets.selected : sets.filtered).map((p) => p.id);
+  if (which === 'filtered' && narrow?.exact && narrow.scope === 'organization') return { body: { scope: 'organization', organization_id: narrow.id, scope_name: narrow.name }, name: narrow.name };
+  if (which === 'filtered' && narrow?.exact && narrow.scope === 'cohort') return { body: { scope: 'cohort', cohort_id: narrow.id, scope_name: narrow.name }, name: narrow.name };
+  const name = which === 'selected' ? 'المحدد' : narrow?.name || (sets.filtered.length === sets.all.length ? 'الكل' : 'المفلتر');
+  return { body: { scope: which, ids, scope_name: name }, name };
+}
+
+export function ParticipantsExportDialog({ sets, contact, narrow = null, title = 'بيانات المشاركين', file = 'ParticipantsData', base = {}, onClose }) {
   const { toast } = useUI();
   const groups = PEXPORT_GROUPS.filter((g) => contact || g.key !== 'contact');
+  // ما لا يصله الدور ولماذا: سطر خافت بدل إخفاء صامت
+  const missing = contact ? '' : withheldLine({ kind: 'admin', role: 'viewer' });
   const options = whichOptions(sets);
   const [which, setWhich] = useState(options[0].key);
   const [picked, setPicked] = useState(() => groups.filter((g) => !g.sensitive).map((g) => g.key));
@@ -26,17 +39,27 @@ export function ParticipantsExportDialog({ sets, contact, title = 'بيانات 
     form.current?.querySelector('input')?.focus();
     return () => { if (back && typeof back.focus === 'function') back.focus(); };
   }, []);
+  // معاينة العدد من الخادم (preview بلا قراءة مصادر ولا تسجيل): القائمة على الشاشة محدودة وفيها ما يستبعده الخادم
+  const [preview, setPreview] = useState(null);
+  const scopeKey = JSON.stringify([which, picked.includes('status'), withTest]);
+  useEffect(() => {
+    let live = true;
+    setPreview(null);
+    const { body } = scopeFor(which, sets, narrow);
+    L('admin.participants-export', { ...base, ...body, groups: picked.length ? picked : undefined, with_test: withTest, preview: true })
+      .then((r) => { if (live && r?.success) setPreview(r); }).catch(() => {});
+    return () => { live = false; };
+  }, [scopeKey]); // eslint-disable-line
   const toggle = (k) => setPicked((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
   const run = async (e) => {
     e.preventDefault();
     setBusy(true); busyRef.current = true;
     try {
-    const ids = (which === 'selected' ? sets.selected : sets.filtered).map((p) => p.id);
-    const scope = which === 'all' ? { scope: 'all' } : { scope: which, ids };
-    const r = await L('admin.participants-export', { ...base, ...scope, groups: picked, format, with_test: withTest }).catch((x) => ({ success: false, message: x?.message }));
+    const { body, name } = scopeFor(which, sets, narrow);
+    const r = await L('admin.participants-export', { ...base, ...body, groups: picked, format, with_test: withTest }).catch((x) => ({ success: false, message: x?.message }));
     if (!r?.success) return toast(r?.message || 'تعذّر التنزيل');
     const { exportWorkbook } = format === 'xlsx' ? await import('../../src/lib/brand/xlsx.js') : { exportWorkbook: null };
-    await downloadExport(r, { title, file, format, exportWorkbook });
+    await downloadExport(r, { title, file, scope: name, format, exportWorkbook });
     busyRef.current = false; setBusy(false);
     toast(`نُزّل ${r.rows.length} مشارك${r.withheld?.length ? `، وحُجب: ${r.withheld.map(groupLabel).join('، ')}` : ''}`);
     onClose();
@@ -51,7 +74,7 @@ export function ParticipantsExportDialog({ sets, contact, title = 'بيانات 
           <legend>من</legend>
           {options.map((o) => (
             <label key={o.key} className="la-check">
-              <input type="radio" name="pexp-which" checked={which === o.key} onChange={() => setWhich(o.key)} /> <span>{o.label} <b>({o.n})</b></span>
+              <input type="radio" name="pexp-which" checked={which === o.key} onChange={() => setWhich(o.key)} /> <span>{o.key === 'filtered' && narrow?.name ? `${o.label}: ${narrow.name}` : o.label} <b>({o.n} في القائمة)</b></span>
             </label>
           ))}
           <label className="la-check exp-test">
@@ -67,18 +90,21 @@ export function ParticipantsExportDialog({ sets, contact, title = 'بيانات 
               </label>
             ))}
           </div>
+          {missing && <p className="la-muted small exp-missing">لا يشملها دورك: {missing}</p>}
         </fieldset>
         <fieldset className="exp-set">
           <legend>الصيغة</legend>
           <label className="la-check"><input type="radio" name="pexp-format" checked={format === 'xlsx'} onChange={() => setFormat('xlsx')} /> <span>Excel</span></label>
           <label className="la-check"><input type="radio" name="pexp-format" checked={format === 'csv'} onChange={() => setFormat('csv')} /> <span>CSV</span></label>
+          <p className="la-muted small">{CSV_HINT}</p>
         </fieldset>
         {sensitive.length > 0 && (
           <p className="exp-warn" role="status">تنبيه: اخترت بيانات شخصية ({sensitive.map((g) => g.hint).join('، ')}). احفظ الملف في مكان آمن ولا تشاركه إلا لحاجة.</p>
         )}
         {!picked.length && <p className="la-muted" role="status">اختر مجموعة واحدة على الأقل</p>}
         <p className="la-muted">كل تنزيل يُسجَّل باسمك ونطاقه وما شمله.</p>
-        <div className="la-row">
+        {preview && <p className="exp-preview" aria-live="polite" data-testid="pexp-preview">{preview.over ? `النطاق ${preview.count} مشارك، والحضور والحالة حدها ${preview.limit}: ضيّق النطاق أو أزل هذه المجموعة` : `سيُنزَّل ${preview.count} مشارك`}</p>}
+        <div className="la-row exp-actions">
           <button className="btn-sm primary" type="submit" disabled={busy || !picked.length}>{busy ? 'جارٍ التنزيل…' : 'نزّل'}</button>
           <button className="btn-sm ghost" type="button" onClick={close} disabled={busy}>إلغاء</button>
         </div>
@@ -88,6 +114,7 @@ export function ParticipantsExportDialog({ sets, contact, title = 'بيانات 
 }
 
 export default function ParticipantsExportButton({ all, filtered = all, selected = [], contact = true, className = 'refresh-btn', label = 'تنزيل البيانات', ...rest }) {
+  // rest: narrow (نطاق الفلتر)، title، file، base
   const [open, setOpen] = useState(false);
   return (
     <>

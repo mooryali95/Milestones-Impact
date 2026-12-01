@@ -89,7 +89,10 @@ export async function adminFromToken(token: unknown): Promise<Admin> {
   return { email: String(live.email || s.meta?.email || ''), role: live.role_id as Admin['role'], method: s.meta?.method, id: String(s.subject), owner: !!live.is_owner, sessionHash };
 }
 
-const canWrite = (a: Admin) => a.role === 'admin' || a.role === 'super_admin';
+export const canWrite = (a: Admin) => a.role === 'admin' || a.role === 'super_admin';
+// الإدارة للقراءة فقط لا تصلها أعمدة التواصل (قرار المالك 2026-12-01): البريد والجوال يُفرَّغان في الرد على الخادم، والكاتب يراهما كما هما
+export const contactFor = (a: Admin | null | undefined, rows: any[]): any[] =>
+  (a && !canWrite(a) ? rows.map((r) => ({ ...r, email: null, phone: null })) : rows);
 // رمز البريد وحده عامل واحد: من دخل به يقرأ، ولا يعدّل بيانات المشاركين حتى يفعّل الكتابة بمفتاح المرور أو تطبيق
 // المصادقة. والجلسة بلا طريقة مسجلة كذلك، بالقاعدة نفسها التي يحكم بها admin-api في «me» (_shared/second_factor.js)
 export const needsSecondFactor = (a: Admin) => canWrite(a) && !hasSecondFactor(a.method);
@@ -403,7 +406,7 @@ async function overviewMore(ids: string[] | null, keep: Set<string>) {
 // حد القوائم واحد، والرد يقول صراحةً إن بُلغ (capped) فتنبّه اللوحة أن ما بعده لا يُرى إلا ببحث على الخادم
 export const LIST_LIMIT = 500;
 export const capInfo = (rows: any[], limit = LIST_LIMIT) => (rows.length >= limit ? { capped: true, limit } : {});
-export async function participants(b: Body) {
+export async function participants(b: Body, a: Admin | null = null) {
   // counting-exempt: قائمة المشاركين تُصفّى في السطر الذي يلي الاستعلام بـlistFilter (listed وفلتر الجهة)
   let q = db.from('participants')
     .select('id, full_name, email, phone, job_title, organization_id, organization_name, years_experience, status, created_at, last_login_at, is_test, placements(dimension, level, approved_at)')
@@ -414,7 +417,9 @@ export async function participants(b: Body) {
     const s = String(b.search).replace(/[%,()]/g, ' ').trim();
     // الجوال بأي صيغة يُكتب بها (phoneNeedle، المصدر نفسه لبحث المتصفح): أرقام وحدها تُطابق الرقم المحفوظ دوليًا
     const phone = phoneNeedle(b.search);
-    if (s) q = q.or(`full_name.ilike.%${s}%,email.ilike.%${s}%,organization_name.ilike.%${s}%${phone ? `,phone.ilike.%${phone}%` : ''}`);
+    // القارئ لا يبحث بالبريد ولا الجوال: تطابق النتيجة يكشفهما
+    const contact = !a || canWrite(a);
+    if (s) q = q.or(`full_name.ilike.%${s}%,${contact ? `email.ilike.%${s}%,` : ''}organization_name.ilike.%${s}%${contact && phone ? `,phone.ilike.%${phone}%` : ''}`);
   }
   const rows = (must(await q) ?? []) as any[];
   // أسماء المسارات المعروضة (displayTitles، المصدر نفسه الذي تقرؤه لوحة الجهة) لتسمية المسار في القائمة بدل رمزه (المرحلة 9)؛ تعذّرها لا يُسقط القائمة
@@ -441,7 +446,7 @@ export async function participants(b: Body) {
   // جهة العمل والدولة بقراءة مستقلة: قبل الترحيل 20261130300000 تغيب فتُعرض فارغة ولا تسقط القائمة
   // «قد يكون مكررًا» للإدارة وحدها (duplicates.ts): نظراء كل حساب بالاسم المطبَّع في جهته ودفعته
   const [emp, dups] = await Promise.all([employerRows(ids), suspectedDuplicates()]);
-  return { success: true, participants: rows.map((r) => {
+  return { success: true, participants: contactFor(a, rows).map((r) => {
     const g = progress[r.id] || null;
     return { ...r, employer_name: emp.get(r.id)?.employer_name ?? null, country: emp.get(r.id)?.country ?? null, last_active_at: active[r.id] ?? r.last_login_at ?? null, cohort_id: cohortId(r), waiting: waitingOf(r), onboarding: onboardingOf(r, g?.id ? g : null), effort: g?.status === 'submitted' ? g.effort || null : null, retake: g?.retake || null, can_retake: canRequestRetake(r, g?.id ? g : null), maybe_duplicate_of: dups.get(r.id) || [] };
   }), cohorts: cohorts.map((c) => ({ id: c.id, name: c.name })), track_titles: Object.fromEntries(Object.entries(shownTitles).filter(([, v]) => v?.ar).map(([k, v]) => [k, v.ar])), ...capInfo(rows) };

@@ -388,7 +388,7 @@ test('الإجراءات الجماعية: تغيير الحالة بسبب مك
   await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-enroll')).toMatchObject({ cohort_id: 'c1', participant_ids: ['p2'] });
   // التصدير يعرض «المحدد» أولًا حين يُحدَّد شيء
   await page.getByLabel('تحديد سارة الأحمد').check();
-  await page.getByRole('button', { name: /تصدير Excel \(1 محدد\)/ }).click();
+  await page.getByRole('button', { name: /تصدير القائمة المعروضة \(1 محدد\)/ }).click();
   const box = page.getByRole('dialog', { name: 'تصدير Excel' });
   await expect(box.getByRole('radio', { name: /المحدد/ })).toBeChecked();
   await expect(box.getByRole('button', { name: 'صدّر 1 مشارك' })).toBeEnabled();

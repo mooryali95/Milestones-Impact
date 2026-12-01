@@ -2430,3 +2430,11 @@ html:has(.next-bar) { scroll-padding-bottom: var(--next-bar-h); }
 }
 /* نقاط الفصل ظاهرة في رأسه، فتُطوى من زر الإنهاء في الشريط المضغوط ليبقى سطرًا واحدًا */
 @media (max-width: 759px) { main.with-tabbar .ws-bar:has(.ch-nav.compact) .ws-pts { display: none; } main.with-tabbar .ws-bar:has(.ch-nav.compact) .model-acts .btn { white-space: nowrap; } }
+
+/* تنزيل بيانات المشاركين (ParticipantsDownload): خيارات بعرض كامل ولمسة 44px على الأقل، والقائمة بعرض اللوحة */
+.pdl { max-width: 560px; }
+.pdl fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.pdl .pdl-opt { min-height: 44px; display: flex; align-items: center; width: 100%; }
+.pdl .pdl-field { display: flex; flex-direction: column; width: 100%; }
+.pdl .pdl-field select { width: 100%; min-height: 44px; }
+.pdl .pdl-preview { font-weight: 700; margin: 0; }

@@ -17,6 +17,7 @@ import { Empty, NoMatch, Spinner, useEscape } from '../ui.jsx';
 import { Attendance } from './Activities.jsx';
 import { GroupSessionCreate } from './GroupSession.jsx';
 import ExportButton from '../ExportButton.jsx';
+import ParticipantsExportButton from '../ParticipantsExport.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, presetCounts, sortRows } from '../filters.js';
 import { phoneMatches } from '../../../supabase/functions/leaders-api/search-text.js';
@@ -166,6 +167,9 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
         actions={<>
           <ExportButton scope="cohort-roster" meta={{ kind: 'CRS', title: `متابعة ${c.name}`, sheet: 'المتابعة', file: 'CohortFollowUp' }} columns={exportCols} contact={canWrite}
             all={all} filtered={shown} selected={all.filter((m) => picked.has(m.id))} noun="عضو" />
+          {/* التنزيل الموحد بنطاق الدفعة (participants-export.ts): الدفعة كلها حين لا فلتر، وإلا المعروضون باسمها. التصدير أعلاه باقٍ */}
+          <ParticipantsExportButton all={all} filtered={shown} selected={all.filter((m) => picked.has(m.id))} contact={canWrite}
+            narrow={{ scope: 'cohort', id: c.id, name: c.name, exact: shown.length === all.length }} file="Cohort" title={`بيانات مشاركي ${c.name}`} />
           <button className="refresh-btn" type="button" onClick={() => setRetry((n) => n + 1)}>تحديث</button>
         </>} />
 

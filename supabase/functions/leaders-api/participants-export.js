@@ -14,6 +14,10 @@ import { FINAL_DECISION_AR } from './final.js';
 export const WITHHELD = 'غير متاح';
 export const PEXPORT_MAX_IDS = 5000;
 export const PEXPORT_FORMATS = ['xlsx', 'csv'];
+// الحضور والحالة تقرأ رحلة كل مشارك (نحو عشرة استعلامات لكل واحد): سقف للنطاق وعدد القراءات المتوازية
+export const PEXPORT_STATUS_MAX = 400;
+export const PEXPORT_STATUS_CONCURRENCY = 16;
+export const statusOverMessage = () => `الحضور والحالة حدها ${PEXPORT_STATUS_MAX} مشارك في التنزيل الواحد، ضيّق النطاق أو أزل هذه المجموعة`;
 
 // المجموعات بترتيب عرضها. sensitive: لا تُختار افتراضيًا وتنبيه عند اختيارها
 export const PEXPORT_GROUPS = Object.freeze([
@@ -57,6 +61,41 @@ export function pickGroups(asked, allowed) {
   return base.length ? base : ok;
 }
 
+// أسماء قصيرة لرسالة الرفض، ولماذا تُحجب المجموعة عن الدور (سطر خافت في الواجهتين)
+const SHORT = { identity: 'الهوية', contact: 'التواصل', levels: 'المستويات', results: 'النتائج الكاملة', final: 'النتيجة النهائية', status: 'الحضور والحالة' };
+
+/** طلب صريح كل مجموعاته المعروفة خارج المسموح: رسالة رفض، وإلا null */
+export function deniedAll(asked, allowed) {
+  const known = Array.isArray(asked) ? PEXPORT_GROUP_KEYS.filter((k) => asked.includes(k)) : [];
+  if (!known.length || known.some((k) => allowed.includes(k))) return null;
+  return `صلاحيتك لا تشمل ${known.map((k) => SHORT[k]).join(' ولا ')}`;
+}
+
+/** المجموعات التي لا يصلها الدور ولماذا، للعرض: [{ key, label, why }] */
+export function withheldGroups(who) {
+  const allowed = exportPolicy(who).groups;
+  const why = {
+    admin: { contact: 'لمن له صلاحية التعديل' },
+    coordinator: { contact: 'بصلاحية التواصل', levels: 'بصلاحية المستويات', results: 'للإدارة وحدها', final: 'للإدارة وحدها' },
+    advisor: { contact: 'للإدارة ومشرف الجهة', results: 'للإدارة وحدها', final: 'للإدارة وحدها' },
+  }[who?.kind] || {};
+  return PEXPORT_GROUP_KEYS.filter((k) => !allowed.includes(k)).map((k) => ({ key: k, label: SHORT[k], why: why[k] || 'خارج صلاحيتك' }));
+}
+
+/** سطر واحد بما لا يصله الدور: «التواصل لمن له صلاحية التعديل، والنتائج الكاملة للإدارة وحدها» */
+export const withheldLine = (who) => withheldGroups(who).map((g) => `${g.label} ${g.why}`).join('، و') || '';
+
+/** الحضور من بنود الورش في الرحلة (workshopStatus مصدرها الواحد): مجموع count وtotal */
+export function attendanceOf(journey) {
+  let count = 0, total = 0;
+  for (const st of journey || []) for (const it of st?.items || []) {
+    const a = it?.activity;
+    if (a?.type !== 'workshop') continue;
+    count += Number(a.count) || 0; total += Number(a.total) || 0;
+  }
+  return { count, total };
+}
+
 /** الأعمدة لمجموعات مختارة: [{ key, label, group, width }] */
 export function exportColumns(groups, { levelOnly = false, activity = true } = {}) {
   const has = (k) => groups.includes(k);
@@ -66,14 +105,15 @@ export function exportColumns(groups, { levelOnly = false, activity = true } = {
   if (has('contact')) { add('contact', 'email', 'البريد', 30); add('contact', 'phone', 'الجوال', 16); }
   if (has('levels')) for (const d of DIMENSIONS) {
     add('levels', `${d.key}_level`, `${d.title}: المستوى`, 18);
-    if (!levelOnly) { add('levels', `${d.key}_score`, `${d.title}: الدرجة`, 12); add('levels', `${d.key}_approved`, `${d.title}: الاعتماد`, 12); }
+    // الدرجة مع النتائج الكاملة هي قبلي المقارنة نفسه، ووحدها آخر قياس قبلي (تُسمى كذلك لئلا يلتبس)
+    if (!levelOnly) { add('levels', `${d.key}_score`, has('results') ? `${d.title}: الدرجة` : `${d.title}: الدرجة (آخر قياس قبلي)`, 14); add('levels', `${d.key}_approved`, `${d.title}: الاعتماد`, 12); }
   }
   if (has('results')) for (const d of DIMENSIONS) {
     add('results', `${d.key}_pre`, `${d.title}: القبلي`, 12); add('results', `${d.key}_post`, `${d.title}: البعدي`, 12); add('results', `${d.key}_growth`, `${d.title}: النمو`, 12);
   }
   if (has('final')) { add('final', 'final_score', 'الدرجة النهائية', 12); add('final', 'final_decision', 'القرار', 16); add('final', 'final_status', 'حالة التقييم', 16); add('final', 'doc_score', 'درجة الوثيقة', 12); }
   if (has('status')) {
-    add('status', 'status', 'حالة الحساب', 18); add('status', 'stage', 'المرحلة الحالية', 28); add('status', 'progress', 'الإنجاز %', 10); add('status', 'attendance', 'مرات الحضور', 12);
+    add('status', 'status', 'حالة الحساب', 18); add('status', 'stage', 'المرحلة الحالية', 28); add('status', 'progress', 'الإنجاز %', 10); add('status', 'attendance', 'الحضور (أيام)', 14);
     if (activity) add('status', 'seen', 'آخر نشاط', 16);
   }
   return cols;
@@ -103,12 +143,13 @@ export function exportRows(data, columns, policy) {
       final_score: num(fin?.score), final_decision: fin?.decision ? FINAL_DECISION_AR[fin.decision] || fin.decision : null,
       final_status: fin?.status ? FINAL_STATUS_AR[fin.status] || fin.status : null, doc_score: num(data.capstones?.[p.id]?.score),
       status: PARTICIPANT_STATUS[p.status] || p.status || null, stage: j?.stage || null, progress: j?.progress ?? null,
-      attendance: att == null ? null : att, seen: day(data.active?.[p.id] ?? p.last_login_at),
+      attendance: att && Number(att.total) > 0 ? `حضر ${att.count} من ${att.total}` : null, seen: day(data.active?.[p.id] ?? p.last_login_at),
     };
     for (const d of DIMENSIONS) {
       const x = lv[d.key];
       v[`${d.key}_level`] = hidden ? WITHHELD : x?.level ? LEVEL_AR[x.level] || x.level : null;
-      v[`${d.key}_score`] = hidden ? WITHHELD : num(base[d.key]);
+      // قيمة قبلية واحدة في الملف: قبلي المقارنة حين يوجد (المقترن بالبعدي)، وإلا آخر قبلي
+      v[`${d.key}_score`] = hidden ? WITHHELD : num(cmp[d.key]?.composite_pre ?? base[d.key]);
       v[`${d.key}_approved`] = hidden ? WITHHELD : x ? (x.approved_at ? 'معتمد' : 'مبدئي') : null;
       const c = cmp[d.key];
       v[`${d.key}_pre`] = num(c?.composite_pre ?? base[d.key]);
@@ -152,16 +193,31 @@ export function toCsv(head, rows) {
   return '﻿' + [head, ...rows].map((r) => r.map(q).join(',')).join('\r\n');
 }
 
-/** تنزيل في المتصفح: Excel بالهوية نفسها أو CSV. exportWorkbook تُمرَّر لئلا يُحمَّل هذا الملف مكتبة الجداول */
-export async function downloadExport(r, { title, file, format = 'xlsx', exportWorkbook, kind = 'PEX' }) {
+/** اسم الملف الواحد للتنزيل: <file>_<النطاق>_<YYYY-MM-DD>. Chromium يُسقط اسم a[download] كله إلى «download» إن حمل
+ *  حرفًا عربيًا (تحقق e2e 2026-12-01، وهي علة اسم xlsx.js الإنجليزي نفسها)، فيبقى من النطاق ما كان لاتينيًا وأرقامًا، والاسم
+ *  العربي للنطاق في ترويسة Excel وسطر التدقيق */
+export function exportFileName(file, scopeName, d = new Date()) {
+  const clean = (x) => String(x || '').replace(/[^A-Za-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+  return [clean(file) || 'Participants', clean(scopeName), d.toISOString().slice(0, 10)].filter(Boolean).join('_');
+}
+
+/** CSV بلا تنسيق ولا اتجاه: سطر التلميح تحت اختيار الصيغة في الواجهتين */
+export const CSV_HINT = 'CSV بلا تنسيق ولا اتجاه، Excel أنسب للقراءة';
+
+/** تنزيل في المتصفح: Excel بالهوية نفسها أو CSV. exportWorkbook تُمرَّر لئلا يُحمَّل هذا الملف مكتبة الجداول. scope اسم النطاق للعنوان الفرعي والاسم */
+export async function downloadExport(r, { title, file, scope = '', format = 'xlsx', exportWorkbook, kind = 'PEX', now = new Date() }) {
   const head = (r.columns || []).map((c) => c.label);
+  const name = exportFileName(file, scope, now);
   if (format === 'csv') {
     const url = URL.createObjectURL(new Blob([toCsv(head, r.rows || [])], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
-    a.href = url; a.download = `${file}.csv`; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return;
+    a.href = url; a.download = `${name}.csv`;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 4000);
+    return name;
   }
-  await exportWorkbook({ kind, title, sheet: 'المشاركون', file, subtitle: `${(r.rows || []).length} مشارك` },
+  const subtitle = [`${(r.rows || []).length} مشارك`, scope ? `النطاق: ${scope}` : null].filter(Boolean).join('   ·   ');
+  await exportWorkbook({ kind, title, sheet: 'المشاركون', file, name, subtitle },
     (r.columns || []).map((c) => ({ label: c.label, width: c.width || 16 })), (r.rows || []).map((row) => row.map((v) => (v == null ? '' : v))));
+  return name;
 }

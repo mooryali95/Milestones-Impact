@@ -10,7 +10,7 @@ import { cohortMemberIds } from './programs.ts';
 import { isListed, listed } from './counting.ts';
 import { coordPermissions, pickCohort } from './logic.js';
 import { stageNow } from './journey-map.js';
-import { exportColumns, exportFormatOf, exportPolicy, exportRows, needs, pickGroups, readScope } from './participants-export.js';
+import { attendanceOf, deniedAll, statusOverMessage, exportColumns, exportFormatOf, exportPolicy, exportRows, needs, pickGroups, PEXPORT_STATUS_CONCURRENCY, PEXPORT_STATUS_MAX, readScope } from './participants-export.js';
 import type { Admin } from './admin.ts';
 
 type Body = Record<string, any>;
@@ -71,16 +71,15 @@ async function load(ps: any[], groups: string[]) {
   }));
   if (n.status) jobs.push((async () => {
     const [{ journeyFor }, { lastActiveFor }] = await Promise.all([import('./participant.ts'), import('./admin.ts')]);
-    // counting-exempt: حضور معرّفات مصفاة بـlisted أعلاه، عدّ لكل مشارك لا رقم مجمّع
-    const att = await allFor(ids, () => db.from('workshop_attendance').select('participant_id').order('participant_id')).catch(() => [] as any[]);
-    for (const a of att as any[]) out.attendance[a.participant_id] = (out.attendance[a.participant_id] || 0) + 1;
-    for (const p of ps) out.attendance[p.id] ??= 0;
     out.active = await lastActiveFor(ps);
+    // الحضور من مصدره الواحد (workshopStatus عبر journeyFor): أيام التدريب حين تُعد بالأيام، وإلا الورش الإلزامية، count من total
     const queue = [...ps];
-    await Promise.all(Array.from({ length: 8 }, async () => {
+    await Promise.all(Array.from({ length: PEXPORT_STATUS_CONCURRENCY }, async () => {
       for (let p = queue.shift(); p; p = queue.shift()) {
         const j: any = await journeyFor(p, { lite: true }).catch(() => null);
-        if (j) out.journeys[p.id] = { stage: stageNow(j.journey || []).stage, progress: j.progress ?? null };
+        if (!j) continue;
+        out.journeys[p.id] = { stage: stageNow(j.journey || []).stage, progress: j.progress ?? null };
+        out.attendance[p.id] = attendanceOf(j.journey || []);
       }
     }));
   })());
@@ -138,6 +137,9 @@ export const auditActor = (k: Who['kind']): ActorType => (k === 'advisor' ? 'sys
 export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   const policy = exportPolicy(who);
   const groups = pickGroups(b.groups, policy.groups);
+  // طلب مجموعات كلها خارج الصلاحية يُرفض صراحة، لا يُستبدل بالافتراضي بصمت
+  const denied = deniedAll(b.groups, policy.groups);
+  if (denied) throw new Fail(denied, 403, 'forbidden');
   if (!groups.length) throw new Fail('لا بيانات مسموحة لك في هذا التنزيل', 403);
   const asked: string[] = Array.isArray(b.groups) ? b.groups.map(String) : [];
   const r = await resolve(who, b, deps);
@@ -146,6 +148,11 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   const withTest = who.kind === 'admin' && b.with_test === true;
   ps = ps.filter((p: any) => isListed(p) && (withTest || !p.is_test) && (!r.orgId || p.organization_id === r.orgId))
     .sort((a: any, c: any) => String(a.full_name || '').localeCompare(String(c.full_name || ''), 'ar'));
+  // الحالة تقرأ رحلة كل مشارك: سقف للنطاق كما في رحلة الدفعة (adminCohortJourney)
+  const over = groups.includes('status') && ps.length > PEXPORT_STATUS_MAX;
+  // المعاينة: عدد الصفوف وحده بلا قراءة مصادر ولا تسجيل
+  if (b.preview === true) return { success: true, preview: true, count: ps.length, groups, over, limit: PEXPORT_STATUS_MAX };
+  if (over) throw new Fail(statusOverMessage(), 413, 'too_many');
   const columns = exportColumns(groups, policy);
   const data = await deps.load(ps, groups);
   const rows = exportRows({ ...data, people: ps }, columns, policy);
@@ -154,6 +161,8 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   // actor_type مقيد في القاعدة بـadmin|participant|system|coordinator: المستشار يُسجَّل system ببريده ودوره في التفاصيل (كما experts.ts)
   await deps.audit(auditActor(who.kind), who.actor, 'participants_export', r.target[0], r.target[1], null, {
     as: who.kind, scope: readScope(b).scope, organization_id: r.orgId, groups, rows: rows.length, contact, format, ...(withTest ? { with_test: true } : {}),
+    // اسم النطاق كما رآه صاحب التنزيل (الجهة أو الدفعة أو المحدد)، نص للعرض في السجل وحده لا يُبنى عليه حصر
+    ...(typeof b.scope_name === 'string' && b.scope_name.trim() ? { scope_name: b.scope_name.trim().slice(0, 120) } : {}),
   });
   return { success: true, groups, withheld: asked.filter((k) => !policy.groups.includes(k)), columns, rows };
 }
