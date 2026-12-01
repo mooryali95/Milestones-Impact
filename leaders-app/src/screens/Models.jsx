@@ -6,6 +6,7 @@ import { flushSync } from 'react-dom';
 // ثم تسليم يمنح نقاط النموذج مرة واحدة، ثم تقييم المستشار وملاحظاته.
 import React, { createContext, Fragment, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { call } from '../api.js';
+import { askConfirm } from '../ConfirmDialog.jsx';
 import { ErrorBox, isoLtr } from '../ui.jsx';
 import { useUnsavedGuard } from '../unsaved.js';
 import { canStart, GUIDANCE_AR, GUIDANCE_PREFS, guidanceView, guideFor, nearExample, readGuidancePref, starterFor, takeWhyOnce, untouchedStarters, writeGuidancePref } from '../guide.js';
@@ -243,8 +244,8 @@ function ImportRows({ imp, rows, onChange }) {
   const has = rows.some((r) => r.some((c) => String(c || '').trim()));
   // المصدر فارغ بعد (تقييم سفراء T3: «لا يوجد استيراد»): الزر موجود ويظهر حين يُملأ المصدر، فالسطر يقول ذلك صراحة وبالترتيب
   if (!n) return <small className="muted" data-testid="import-empty">زر الاستيراد يظهر هنا حين تكتب صفوف «{imp.title || 'النموذج المصدر'}»: اكتبها هناك أولًا، ثم ارجع لتستوردها بضغطة بدل كتابتها مرتين.</small>;
-  const go = () => {
-    if (has && !window.confirm(`يستبدل الاستيراد الصفوف الحالية بـ ${n} صفًا من «${imp.title}». متابعة؟`)) return;
+  const go = async () => {
+    if (has && !(await askConfirm(`يستبدل الاستيراد الصفوف الحالية بـ ${n} صفًا من «${imp.title}». متابعة؟`, { ok: 'استبدل الصفوف', danger: true }))) return;
     onChange(imp.rows.map((r) => [...r]));
   };
   return <button type="button" className="btn ghost mt-add" onClick={go}>⇣ استورد {n} صفًا من «{imp.title}»</button>;
@@ -557,7 +558,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
       <header className="model-hero">
         <span className="model-icon">{m.icon || '◆'}</span>
         <div>
-          <small>{dim?.short} · {dim?.title} · من مستوى {levelOf(m.min_level).title} · <span className="mcode">{codeOf(m)}</span></small>
+          <small><span lang="en">{dim?.short}</span> · {dim?.title} · من مستوى {levelOf(m.min_level).title} · <span className="mcode">{codeOf(m)}</span></small>
           <h2>{m.title_ar}</h2>
           <p>{m.summary_ar}</p>
         </div>
@@ -770,7 +771,7 @@ export function Models({ name, onPoints, openKey = null, onCapstone = null }) {
     <div className="models">
       <section className="models-intro">
         <div>
-          <span className="book-eyebrow">The Practice Library</span>
+          <span className="book-eyebrow" lang="en">The Practice Library</span>
           <h2>مكتبة النماذج التعليمية</h2>
           <p className="muted">أدوات عمل مستلهمة من مراجع عالمية مثل PMBOK وPRINCE2 ونظرية التغيير، مكيّفة لمسارك. تطبّق كل نموذج على مبادرتك، ويُحتسب حين تقدّمه، ويقرؤه {REVIEWER_AR[d.reviewer] || REVIEWER_AR.advisor} ويكتب لك ملاحظاته.</p>
         </div>
@@ -788,7 +789,7 @@ export function Models({ name, onPoints, openKey = null, onCapstone = null }) {
         if (!items.length) return null;
         return (
           <section key={dim.key} className="models-part">
-            <h3><span>{dim.short}</span>{dim.title}</h3>
+            <h3><span lang="en">{dim.short}</span>{dim.title}</h3>
             <div className="models-grid">
               {items.map((m) => {
                 const st = m.submission ? chipOf(m.submission.status, m.key, d.reviewer) : null;

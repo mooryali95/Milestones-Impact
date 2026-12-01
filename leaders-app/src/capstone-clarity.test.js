@@ -41,7 +41,9 @@ describe('لا زر معطل بلا سبب ظاهر', () => {
   });
   it('الواجهة تكتب السبب تحت زر التقديم كلما تعطل، وتحت زر إنهاء الفصل', () => {
     const cap = readFileSync('leaders-app/src/screens/Capstone.jsx', 'utf8');
-    expect(cap).toMatch(/disabled=\{!!busy \|\| !d\.can_submit\}/);
+    // المرحلة 1 من تصور سهولة الاستخدام: التعطيل بـ aria-disabled فيبقى الزر قابلًا للتركيز ويُقرأ سببه (aria-describedby)
+    expect(cap).toMatch(/aria-disabled=\{!d\.can_submit \|\| undefined\} aria-describedby=\{!d\.can_submit \? 'cp-submit-why' : undefined\}/);
+    expect(cap).toMatch(/onClick=\{\(\) => \{ if \(d\.can_submit\) setAskSubmit\(true\);/);
     expect(cap).toMatch(/\{!d\.can_submit && <p [^>]*data-testid="submit-blocker">\{d\.blocker \|\|/);
     const mod = readFileSync('leaders-app/src/screens/Models.jsx', 'utf8');
     expect(mod).toMatch(/filled < req\.length && <p [^>]*data-testid="finish-blocker"/);

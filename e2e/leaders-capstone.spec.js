@@ -223,10 +223,22 @@ test('الراعي: يقرأ ملخص المبادرة من رابطه ويؤي�
   await page.goto(`${APP}sponsor?t=tok-sponsor-00000000000000000000`);
   await expect(page.getByRole('heading', { name: /هل تؤيد مبادرة «رقمنة خدمات المستفيدين»/ })).toBeVisible();
   await expect(page.getByText('440,000 ريال')).toBeVisible();
-  await page.getByRole('button', { name: 'أطلب تعديلًا' }).click();
+  // المرحلة 0أ: الحقل يظهر بعد «اطلب تعديلًا»، وكل قرار يسأل بملخص في نافذة من الصفحة
+  await expect(page.getByRole('textbox')).toHaveCount(0);
+  await page.getByRole('button', { name: 'اطلب تعديلًا' }).click();
+  await page.getByRole('button', { name: 'أرسل طلب التعديل' }).click();
   await expect(page.getByText('اكتب ما الذي يعدّله قائد المبادرة')).toBeVisible();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await page.getByRole('textbox').fill('وضّح مؤشرات الأثر');
+  await page.getByRole('button', { name: 'أرسل طلب التعديل' }).click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('وضّح مؤشرات الأثر');
+  await ask.getByRole('button', { name: 'تراجع' }).click();
   expect(calls.some((c) => c.action === 'sponsor.submit')).toBe(false);
   await page.getByRole('button', { name: 'أؤيد المبادرة' }).click();
+  await expect(ask).toContainText('رقمنة خدمات المستفيدين');
+  await expect(ask).toContainText('440,000 ريال');
+  await ask.getByRole('button', { name: 'أؤيد المبادرة' }).click();
   await expect(page.getByText('سُجّل تأييدك، واعتُمدت الوثيقة.')).toBeVisible();
   expect(calls.find((c) => c.action === 'sponsor.submit')).toMatchObject({ t: 'tok-sponsor-00000000000000000000', decision: 'endorse' });
 });

@@ -309,7 +309,7 @@ export default function Settings({ user, onUser, onClose }) {
     <div className="modal-overlay open" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="settings-modal" role="dialog" aria-modal="true" aria-label="الإعدادات">
         <div className="modal-header">
-          <div><div className="modal-eyebrow">Account Settings</div><div className="modal-title">الإعدادات</div></div>
+          <div><div className="modal-eyebrow" lang="en">Account Settings</div><div className="modal-title">الإعدادات</div></div>
           <button className="modal-close" onClick={onClose} aria-label="إغلاق">✕</button>
         </div>
         <div className="modal-body">

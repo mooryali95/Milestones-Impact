@@ -1641,3 +1641,14 @@ a.mx-stat:focus-visible, .mx-track:focus-visible, .mx-row-link:focus-visible { o
   .t24 input[type="checkbox"] { position: relative; }
   label:has(> input[type="checkbox"]) { min-height: 44px; display: inline-flex; align-items: center; }
 }
+
+/* المرحلة 3 (تنقل الجوال): الترويسة صف واحد والاسم في «الإعدادات»، والسياقات الأربعة ظاهرة كاملة في شبكة
+   بدل شريط يقص آخرها عند الحافة، وكل هدف لمس 44 على الأقل. الحاسوب لا يتغير */
+@media (max-width: 720px) {
+  #screen-dashboard .dash-header { flex-wrap: nowrap; }
+  #screen-dashboard .dash-user { display: none; }
+  #screen-dashboard .dash-header-right { flex-wrap: nowrap; }
+  #screen-dashboard .dash-search-btn, #screen-dashboard .dash-settings-btn, #screen-dashboard .dash-logout { min-height: 44px; min-width: 44px; justify-content: center; }
+  #screen-dashboard .ctx-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+  #screen-dashboard .ctx-bar > .ctx-tab { min-height: 44px; white-space: normal; justify-content: center; text-align: center; }
+}

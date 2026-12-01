@@ -100,7 +100,8 @@ test('زخرفة البطاقة الداكنة لا تلتقط اللمس: «خ�
   for (const vp of [PHONE.viewport, DESKTOP.viewport]) {
     await page.setViewportSize(vp);
     await mount(page, '/x');
-    const out = page.locator('.xpp-head-acts').getByRole('button', { name: 'خروج' });
+    // المرحلة 3: «خروج» في آخر الترويسة الموحدة لكل الأدوار (TopBar.jsx) لا في البطاقة الداكنة
+    const out = page.locator('header.topbar').getByRole('button', { name: 'خروج' });
     const r = await out.boundingBox();
     expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.textContent, { x: r.x + r.width / 2, y: r.y + r.height / 2 })).toBe('خروج');
   }

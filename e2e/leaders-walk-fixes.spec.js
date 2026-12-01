@@ -255,11 +255,12 @@ test('8: الاستبانة: سؤال النص مربوط بحقله، والن�
   await expect(li.getByRole('radio', { name: '4 من 5' })).toHaveAttribute('aria-checked', 'true');
 });
 
-test('9: «اذهب إليها» تمرر إلى البند نفسه وتعطيه التركيز', async ({ page }) => {
+test('9: زر الخطوة التالية يمرر إلى البند نفسه ويعطيه التركيز، ولا يتكرر في البطاقة', async ({ page }) => {
   await open(page);
   const card = page.locator('.j-next .next-card', { hasText: 'مطلوب تعديله' });
   await expect(card).toContainText('تحليل أصحاب المصلحة');
-  await card.getByRole('button', { name: 'اذهب إليها' }).click();
+  await expect(card.getByRole('button', { name: 'اذهب إليها' })).toHaveCount(0);
+  await page.getByTestId('next-bar').getByRole('button').click();
   const item = page.locator('#item-r6');
   await expect(item).toBeFocused();
   await expect(item).toBeInViewport({ ratio: 0.9 });

@@ -96,8 +96,8 @@ test('صاحب الوثيقة: يغيّر ما يسمح به الرابط ويل
   await expect(link).toContainText('4 مشاهدات');
   await link.getByText('يحمّل ملف PDF').click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'capstone.share-update')).toMatchObject({ id: 's1', allow_download: false });
-  page.once('dialog', (d) => d.accept());
   await link.getByRole('button', { name: 'ألغِ الرابط' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'ألغِ الرابط' }).click();
   await expect.poll(() => srv.calls.some((c) => c.action === 'capstone.share-revoke' && c.id === 's1')).toBe(true);
 
   await page.getByRole('tab', { name: /الملاحظات \(1 جديدة\)/ }).click();

@@ -10,7 +10,9 @@ import { lazyRetry } from '../../../shared/ui/lazy-retry.js';
 import SusCard from '../SusCard.jsx';
 import AccountSwitch from '../AccountSwitch.jsx';
 import { xpCall, xpSession } from '../api.js';
+import { askConfirm } from '../ConfirmDialog.jsx';
 import { askSignOut } from '../SignOutDialog.jsx';
+import { HeaderActions } from '../TopBar.jsx';
 import GoogleButton from '../GoogleButton.jsx';
 import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
@@ -75,9 +77,9 @@ function Onboarding({ expert, onOut, reload, reviewer = false }) {
   const [edit, setEdit] = useState(expert.status === 'invited');
   return (
     <div className="page narrow">
-      <div className="row between"><p className="eyebrow">بوابة الخبراء</p>
-        <span className="row"><AccountSwitch here="expert" light doors={expert.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
-        <button className="link small" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button></span></div>
+      <p className="eyebrow">بوابة الخبراء</p>
+      <HeaderActions><AccountSwitch here="expert" doors={expert.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
+        <button className="link small logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button></HeaderActions>
       {edit
         ? <ExpertApply expert={expert} reviewer={reviewer} save={(v) => xpCall('xp.profile-save', v)} onSaved={() => { setEdit(false); reload(); }} />
         : <div className="card milestone-card stack">
@@ -212,7 +214,7 @@ function TriageBoard({ queue, onOpen, onAnchor }) {
   const b = triageBoard(queue);
   if (!b || (!b.waiting.length && !b.idle.length && !b.late.length)) return null;
   const nudge = async (x) => {
-    if (!window.confirm(`يصل ${x.name || 'المشارك'} تذكير باسمك بخطوته التالية. أرسله؟`)) return;
+    if (!(await askConfirm(`يصل ${x.name || 'المشارك'} تذكير باسمك بخطوته التالية. أرسله؟`, { ok: 'أرسل التذكير' }))) return;
     if (nudging) return;
     setNudging(x.participant_id);
     const r = await xpCall('xp.nudge', { participant_ids: [x.participant_id] }).finally(() => setNudging(null));
@@ -234,7 +236,7 @@ function TriageBoard({ queue, onOpen, onAnchor }) {
   };
   return (
     <section className="card stack" aria-labelledby="xp-triage">
-      <h2 className="as-h3" id="xp-triage">لوحة الفرز</h2>
+      <h2 className="as-h3" id="xp-triage">مطلوب منك الآن</h2>
       <Notice note={note} onClose={() => say(null)} reveal />
       {queue?.truncated && <p className="small muted" role="note">{queueCutAr(queue)}</p>}
       <div className="xpp-cols">
@@ -283,7 +285,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
   const load = () => readWithRetry(() => xpCall('xp.reviews')).then(setD);
   useEffect(() => { if (!initial || rev) load(); }, [rev]);
   const changed = () => (onChanged ? onChanged() : load());
-  if (canRetry(d)) return <SectionRetry title="للقراءة" res={d} onRetry={load} />;
+  if (canRetry(d)) return <SectionRetry title="راجع" res={d} onRetry={load} />;
   if (!d?.success || !d.advisor) return null;
   const refCount = new Set([...(d.items || []), ...(d.capstones || [])].filter((x) => x.referred).map((x) => x.participant_id)).size;
   const keep = (x) => !onlyRef || !!x.referred || x.status !== 'submitted';
@@ -301,6 +303,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
   const done = d.items.filter((x) => x.status !== 'submitted').slice(0, 8);
   const send = async (x, status) => {
     const gate = isGateModel(x.learning_models?.key);
+    if (status === 'returned' && !f.feedback.trim()) { say(RETURN_NEEDS_NOTE_AR, true); return; }
     setBusy(true); say(null);
     // H9: في الإعادة يختار الخبير تعليق الاحتساب حتى يعيد التسليم (الافتراضي) أو إبقاءه محتسبًا
     const r = await xpCall('xp.review', { id: x.id, status, rating: f.rating || null, feedback: f.feedback, ...(status === 'returned' && !gate ? { keep_counted: !!f.keep } : {}) });
@@ -309,7 +312,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
   };
   // H10: إجراء جماعي بلا تراجع، فيُؤكَّد بعدد ما سيُعلَّم مقروءًا. البطاقات (البوابات) خارجه
   const readAll = async (g) => {
-    if (!window.confirm(readAllConfirm(g))) return;
+    if (!(await askConfirm(readAllConfirm(g), { ok: 'علّمها مقروءة' }))) return;
     setBusy(true); say(null);
     const r = await xpCall('xp.review-bulk', { participant_id: g.id });
     setBusy(false);
@@ -355,7 +358,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
   };
   return (
     <section className="card stack" aria-labelledby="xp-reviews">
-      <h2 className="as-h3" id="xp-reviews">للقراءة <small className="muted">· <bdi>{waiting}</bdi></small></h2>
+      <h2 className="as-h3" id="xp-reviews">راجع <small className="muted">· <bdi>{waiting}</bdi></small></h2>
       <p className="small muted">أنت مستشار هؤلاء المشاركين. ما يسلّمونه يُحتسب لهم فورًا، ويصلك ملخصه مرة في اليوم؛ اقرأ واكتب ملاحظة أو اطلب تعديلًا. بطاقة المبادرة وحدها تنتظر اعتمادك وتصلك فور تسليمها.</p>
       <Notice note={note} onClose={() => say(null)} reveal />
       {d.supervisor && refCount > 0 && <div className="seg-opts" role="radiogroup" aria-label={REFERRED_AR.filter} data-testid="xp-referred-filter">
@@ -691,10 +694,10 @@ function ReviewerHome({ d, onOut, openBook }) {
           <h1>أهلًا {e.full_name}</h1>
           <p className="muted">{[e.title, committeesText(e.committees)].filter(Boolean).join(' · ')}</p>
         </div>
-        <div className="row xpp-head-acts">
+        <HeaderActions>
           <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
-          <button className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
-        </div>
+          <button className="link small logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
+        </HeaderActions>
       </section>
       {d.book_access
         ? <BookCard label={committeesText(e.committees)} onOpen={openBook} />
@@ -919,23 +922,14 @@ function Dashboard({ onOut }) {
           {!d.stats.hours && <span id="xp-cert-hint" className="sr-only">تُتاح بعد أول جلسة منعقدة</span>}
           <button type="button" className="btn ghost sm xp-msgs-btn" style={{ color: 'var(--brand-mist)' }} onClick={() => setMsgs(true)}
             aria-label={unread ? `${STAFF_MESSAGES_TEXT.expert.open}: ${unread} غير مقروءة` : undefined}>{STAFF_MESSAGES_TEXT.expert.open}{unread > 0 && <span className="la-chip xp-msgs-count" aria-hidden="true">{unread}</span>}</button>
-          <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
-          <button className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
+          <HeaderActions>
+            <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
+            <button className="link small logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
+          </HeaderActions>
         </div>
       </section>
       {/* منطقة إعلان ثابتة: ما يُحفظ ويُرسل ويُعتمد يسمعه قارئ الشاشة (البند 6.4)، والخطأ بتنبيه وعلامته */}
       <Notice note={note} onClose={() => say(null)} />
-
-      {d.book_access && <BookCard onOpen={() => setBook(true)} />}
-
-      <div className="xpp-kpis">
-        <div><b>{d.stats.hours}</b><span>ساعة قدّمتها</span></div>
-        <div><b>{d.stats.participants}</b><span>قائد خدمته</span></div>
-        <div><b>{d.stats.upcoming}</b><span>جلسة قادمة</span></div>
-        {/* صندوق الخبير الموحد (expertQueue): العدد نفسه الذي تُجمع منه شارات «مشاركوك»، والعالقون منفصلون عنه */}
-        {d.queue && <div data-testid="xp-queue-total"><b>{d.queue.total}</b><span>ينتظرك الآن{d.queue.stuck?.length ? ` · ${countAr(d.queue.stuck.length, 'مشارك عالق', 'مشاركان عالقان', 'مشاركين عالقين', 'مشاركًا عالقًا')}` : ''}{d.queue.truncated ? ` · بين ${ROSTER_MAX} من ${d.queue.roster_total} مشاركًا` : ''}</span></div>}
-        <div><b>{d.rating.avg != null ? `${d.rating.avg} / 5` : 'لم يكتمل'}</b><span>{d.rating.avg != null ? `تقييمك من ${d.rating.count} · يتحدث كل شهر إذا اجتمعت ${MIN_RATINGS} تقييمات جديدة` : `يظهر تقييمك بعد ${d.rating.min} تقييمات (${d.rating.count} حتى الآن)`}</span></div>
-      </div>
 
       <TriageBoard queue={d.queue} onOpen={openFile} onAnchor={(a) => { const el = document.getElementById(a); el?.scrollIntoView?.({ block: 'start' }); return !!el; }} />
 
@@ -960,6 +954,10 @@ function Dashboard({ onOut }) {
         </section>
       )}
 
+      {/* المرحلة 2 (تصور سهولة الاستخدام): «مطلوب منك الآن» ثم الطلبات ثم «راجع»، والأرقام والكتاب بعد العمل */}
+      <AdvisorReviews initial={pre.reviews} rev={rev} onChanged={refresh} />
+      <PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} />
+
       <MyAssignments list={d.assignments} />
 
       {isNew && <FirstSteps e={e} />}
@@ -972,11 +970,21 @@ function Dashboard({ onOut }) {
       <ExpertGroups groups={d.groups} onChanged={() => refresh()} />
 
       {/* العمل المعلّق قبل القائمة: ما ينتظر تقييم الخبير وتأكيده أول ما يراه، لا بعد خمسين مشاركًا */}
+
       <SusCard call={xpCall} stateAction="xp.sus-state" submitAction="xp.sus-submit" initial={pre.sus} />
       {/* «نظرة المشرف» (قرار المالك 2026-11-30): المشرف العام يرى الكل، والخبير نطاقه وحده */}
       <SupervisorOverview supervisor={!!pre.reviews?.supervisor} say={say} />
-      <AdvisorReviews initial={pre.reviews} rev={rev} onChanged={refresh} />
-      <PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} />
+
+      <div className="xpp-kpis">
+        <div><b>{d.stats.hours}</b><span>ساعة قدّمتها</span></div>
+        <div><b>{d.stats.participants}</b><span>قائد خدمته</span></div>
+        <div><b>{d.stats.upcoming}</b><span>جلسة قادمة</span></div>
+        {/* صندوق الخبير الموحد (expertQueue): العدد نفسه الذي تُجمع منه شارات «مشاركوك»، والعالقون منفصلون عنه */}
+        {d.queue && <div data-testid="xp-queue-total"><b>{d.queue.total}</b><span>ينتظرك الآن{d.queue.stuck?.length ? ` · ${countAr(d.queue.stuck.length, 'مشارك عالق', 'مشاركان عالقان', 'مشاركين عالقين', 'مشاركًا عالقًا')}` : ''}{d.queue.truncated ? ` · بين ${ROSTER_MAX} من ${d.queue.roster_total} مشاركًا` : ''}</span></div>}
+        <div><b>{d.rating.avg != null ? `${d.rating.avg} / 5` : 'لم يكتمل'}</b><span>{d.rating.avg != null ? `تقييمك من ${d.rating.count} · يتحدث كل شهر إذا اجتمعت ${MIN_RATINGS} تقييمات جديدة` : `يظهر تقييمك بعد ${d.rating.min} تقييمات (${d.rating.count} حتى الآن)`}</span></div>
+      </div>
+
+      {d.book_access && <BookCard onOpen={() => setBook(true)} />}
 
       <div className="xpp-cols">
         <MyParticipants onOpen={openFile} initial={pre.participants} f360={d.preload ? pre.f360 ?? null : undefined} show360={flagsOf(d).f360} rev={rev} onQueue={(q) => setD((x) => (x ? { ...x, queue: q } : x))} />

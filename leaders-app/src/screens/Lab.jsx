@@ -615,7 +615,7 @@ export function Lab({ items, open, onOpen, onPoints, reload }) {
     <div className="lab">
       <div className="models-intro">
         <div>
-          <span className="book-eyebrow">The Leader's Lab</span>
+          <span className="book-eyebrow" lang="en">The Leader's Lab</span>
           <h2>مختبر القائد</h2>
           <p className="muted">أدوات ومواقف تُصحَّح فورًا مع سببها من الكتاب. تُمنح نقاط الأداة عند {MASTERY}%.</p>
         </div>
@@ -626,7 +626,7 @@ export function Lab({ items, open, onOpen, onPoints, reload }) {
         if (!list.length) return null;
         return (
           <section key={dm.key} className="models-part">
-            <h3>{dm.title} <span>{dm.short}</span></h3>
+            <h3>{dm.title} <span lang="en">{dm.short}</span></h3>
             <div className="models-grid">{list.map((it) => <ItemCard key={it.id} it={it} onOpen={onOpen} />)}</div>
           </section>
         );

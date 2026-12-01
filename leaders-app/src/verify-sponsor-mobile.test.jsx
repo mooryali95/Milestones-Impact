@@ -70,15 +70,31 @@ describe('تأييد الراعي', () => {
     expect(call).toHaveBeenCalledTimes(2);
     expect(btn('أؤيد المبادرة')).toBeTruthy();
   });
-  it('الملاحظة الفارغة تركز الحقل وتعلّمه', async () => {
+  it('حقل الملاحظة يظهر بعد «اطلب تعديلًا»، والفارغة تركز الحقل وتعلّمه', async () => {
     call.mockResolvedValueOnce(doc);
     const { default: Sponsor } = await import('./screens/Sponsor.jsx');
     await mount(<Sponsor />, '/sponsor?t=T');
-    await click(btn('أطلب تعديلًا'));
+    expect(host.querySelector('textarea')).toBeNull();
+    expect(btn('أطلب')).toBeUndefined();
+    await click(btn('اطلب تعديلًا'));
     const ta = host.querySelector('textarea');
+    expect(document.activeElement).toBe(ta);
+    await click(btn('أرسل طلب التعديل'));
     expect(document.activeElement).toBe(ta);
     expect(ta.getAttribute('aria-invalid')).toBe('true');
     expect(ta.getAttribute('aria-describedby')).toBeTruthy();
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+  it('التأييد يسأل بملخص قبل الإرسال، والتراجع لا يرسل', async () => {
+    call.mockResolvedValueOnce(doc);
+    const { default: Sponsor } = await import('./screens/Sponsor.jsx');
+    await mount(<Sponsor />, '/sponsor?t=T');
+    await click(btn('أؤيد المبادرة'));
+    const dlg = document.querySelector('[role="alertdialog"]');
+    expect(dlg.textContent).toContain('«م»');
+    expect(dlg.querySelector('[data-testid="confirm-lines"]')).toBeTruthy();
+    await click([...dlg.querySelectorAll('button')].find((b) => b.textContent === 'تراجع'));
+    expect(call).toHaveBeenCalledTimes(1);
   });
   it('شاشة الشكر فيها خطوة تالية', async () => {
     call.mockResolvedValueOnce({ ...doc, done: true, decision: 'endorsed' });
