@@ -232,7 +232,8 @@ describe('«ينتظرك» في صندوق الخبير (المرحلة 2ج)', (
     expect(src('experts.ts')).toMatch(/noteRef: `offer:\$\{req\.id\}`, actionUntil: expires\.toISOString\(\)/);
     expect(src('experts.ts')).toMatch(/async function offerNext\(req: any, pick\?: any[^)]*\) \{[\s\S]{0,200}await resolveNotes\(`offer:\$\{req\.id\}`\)/);
     expect(src('experts.ts')).toMatch(/'expert-request\.accepted'[\s\S]{0,120}await resolveNotes\(`offer:\$\{r\.id\}`\)/);
-    expect(src('model-digest.ts')).toMatch(/noteRef: `model:\$\{p\.id\}:\$\{modelId\}`/);
+    expect(src('model-digest.ts')).toMatch(/gateNoteRef = \(participantId: string, modelId: string\) => `model:\$\{participantId\}:\$\{modelId\}`/);
+    expect(src('model-digest.ts')).toMatch(/noteRef: gateNoteRef\(p\.id, modelId\)/);
     // الإغلاق في reviewSubmissionBy المشتركة، فتغلقه مراجعة المستشار ومراجعة الإدارة معًا
     expect(src('admin.ts')).toMatch(/export async function reviewSubmissionBy[\s\S]*?await resolveNotes\(`model:\$\{s\.participant_id\}:\$\{s\.model_id\}`\)[\s\S]*?\n}/);
     expect(src('advisor.ts')).toMatch(/reviewSubmissionBy\(e\.email/);

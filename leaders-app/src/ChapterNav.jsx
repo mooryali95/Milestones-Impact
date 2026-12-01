@@ -15,7 +15,8 @@ export function chapterNavOf(sections, id) {
 
 
 // onBeforeLeave: حفظ صريح لتعديل الفصل قبل الانتقال (من ModelView)؛ يعيد false إن فشل فلا ننتقل ويبقى الخطأ ظاهرًا
-export default function ChapterNav({ sections, current, onGo, onBack, onBeforeLeave }) {
+// compact: نسخة مختصرة للهاتف داخل شريط الحفظ الثابت فوق شريط التبويب، فلا يُمرَّر إلى آخر الفصل للانتقال
+export default function ChapterNav({ sections, current, onGo, onBack, onBeforeLeave, compact = false }) {
   const { index, total, prev, next } = chapterNavOf(sections, current);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -33,6 +34,16 @@ export default function ChapterNav({ sections, current, onGo, onBack, onBeforeLe
     if (!ok) return setFailed(true);
     to();
   };
+  if (compact) {
+    return (
+      <nav className="ch-nav compact" aria-label="التنقل بين الفصول" data-testid="chapter-nav-compact" aria-busy={busy ? 'true' : 'false'}>
+        <button type="button" className="btn ghost sm" data-testid="ch-prev-c" disabled={!prev || busy} aria-label={prev ? `السابق: ${prev.title}` : 'هذا أول فصل'} onClick={() => prev && leave(() => onGo(prev.id))}>→ السابق</button>
+        <span className="ch-nav-pos">{index} من {total}</span>
+        <button type="button" className="btn ghost sm" data-testid="ch-next-c" disabled={busy} aria-label={next ? `التالي: ${next.title}` : 'العودة إلى الوثيقة'} onClick={() => leave(() => (next ? onGo(next.id) : onBack()))}>{next ? 'التالي ←' : 'الوثيقة ←'}</button>
+        {failed && <span className="sr-only" role="alert">لم ننتقل لأن تعديلاتك لم تُحفظ.</span>}
+      </nav>
+    );
+  }
   return (
     <nav className="ch-nav" aria-label="التنقل بين الفصول" data-testid="chapter-nav" aria-busy={busy ? 'true' : 'false'}>
       <button type="button" className="ch-nav-btn" data-testid="ch-prev" disabled={!prev || busy} onClick={() => prev && leave(() => onGo(prev.id))}>

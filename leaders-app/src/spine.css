@@ -49,6 +49,8 @@
 .ch-layout.focus > .sp, .ch-layout.focus > .sp-bar { display: none; }
 .model.focus .model-guide, .model.focus .model-hero p { display: none; }
 .model.focus .model-grid { grid-template-columns: minmax(0, 1fr); }
+.journey-initiative .ji-text { display: grid; flex: 1 1 100%; min-width: 0; }
+.ch-layout .mf, .ch-layout .wsheet .mf { scroll-margin-top: calc(var(--topbar-h, 0px) + var(--demo-h, 0px) + 64px); }
 .journey-initiative { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 @media (max-width: 900px) {
   .cp-live, .ch-layout { grid-template-columns: minmax(0, 1fr); }

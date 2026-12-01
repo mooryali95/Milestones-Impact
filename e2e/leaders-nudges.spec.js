@@ -124,7 +124,7 @@ async function coord(page, { nudges = true } = {}) {
 test('المنسق: «ذكّرهم» يعرض أعدادًا بالمرحلة بلا أسماء ولا نص، ثم يرسل باسم الجهة', async ({ page }) => {
   const calls = await coord(page);
   const todo = page.getByRole('region', { name: 'يحتاج تدخلك' });
-  await todo.locator('li').filter({ hasText: 'سجّلوا ولم يكملوا القياس المبدئي' }).getByRole('button', { name: 'ذكّرهم' }).click();
+  await todo.locator('li').filter({ hasText: /ولم (يكمل|يكملا|يكملوا) القياس المبدئي/ }).getByRole('button', { name: 'ذكّرهم' }).click();
   const box = page.getByRole('region', { name: 'تذكيرهم' });
   await expect(box).toContainText('موقّعًا «هيئة التطوير»');
   await expect(box).toContainText('1 في «التسجيل»');

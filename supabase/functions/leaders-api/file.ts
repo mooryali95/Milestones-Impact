@@ -12,7 +12,7 @@ import { participant as adminParticipant, answersReview } from './admin.ts';
 import type { Actor } from './admin.ts';
 import { advisorCohorts, myParticipantIds } from './advisor.ts';
 import * as F from './final.ts';
-import { annexesFor, changesFor, coreUpdateFor, expertDoc } from './capstone.ts';
+import { annexesFor, cardNoteFor, changesFor, coreUpdateFor, expertDoc } from './capstone.ts';
 import { docTicket } from './pdf-ticket.ts';
 import * as H from './hall.ts';
 import { participantMilestone } from './programs.ts';
@@ -421,7 +421,10 @@ export async function capstoneDoc(e: any, b: Body) {
   const annexes = reviewer && doc?.meta?.status === 'approved' ? await annexesFor(pid) : null;
   // طلب تحديث الجوهر (المرحلة 4) للمراجع الفعلي وحده بعد أن يرسله المشارك: سببه والفرق بين المعتمد والمقترح، يقرر فيه
   const coreUpdate = reviewer && doc?.meta?.status === 'approved' ? await coreUpdateFor(pid, true) : null;
-  return { success: true, doc, pdf: await docTicket(`expert-${e.id}`, doc), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}) };
+  // البطاقة مسلَّمة لم تُراجَع والوثيقة عنده (دفعة with_document): السطر نفسه الذي تقرؤه الإدارة (cardPendingNote)، للمراجع الفعلي
+  // وحده لأنه من يقرر. بلاه كان المستشار يقبل وثيقة لم يراجع أحد اختيار مبادرتها ولا يُقال له
+  const cardNote = reviewer ? await cardNoteFor(pid, doc?.meta?.status).catch(() => null) : null;
+  return { success: true, doc, pdf: await docTicket(`expert-${e.id}`, doc), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
 }
 
 // ── إجابات القياس من البوابة: لمستشار الدفعة فيمن يشرف عليهم (قرار المالك 2026-11-11) ──

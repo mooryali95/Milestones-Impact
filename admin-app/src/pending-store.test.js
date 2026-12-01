@@ -104,6 +104,7 @@ describe('أوامر القرار تحدّث العدّادات: لكل نوع �
     capstone: ['admin.capstone-review'],
     expert_application: ['admin.expert-set-status'],
     expert_unmatched: ['admin.expert-match', 'admin.expert-assign', 'admin.expert-request-cancel', 'admin.expert-request-retry'],
+    expert_unoffered: ['admin.expert-reassign', 'admin.expert-request-cancel'],
     sponsor: ['admin.sponsor-decide'],
     erasure: ['admin.erasure-execute', 'admin.erasure-decline', 'admin.erasure-withdrawn'],
     coaching_confirm: ['admin.coaching-mark'],

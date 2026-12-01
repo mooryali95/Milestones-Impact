@@ -38,6 +38,7 @@ import { Glance, isChapter, NowStrip, keepTab, keptTab, MENU_TEXT, MoreMenu, Per
 import AssessmentAnswers from './AssessmentAnswers.jsx';
 import { NudgeLog, NudgeReport, NudgeSheet } from './Nudges.jsx';
 import BulkApprove from './BulkApprove.jsx';
+import DupCompare from './DupCompare.jsx';
 import { readQuery, writeQuery } from '../route.js';
 import { colsClass, OPTIONAL_COLS, readCols, writeCols } from '../pt-columns.js';
 import { keepSpot, navKey, position, queueLabel, readQueue, saveQueue, takeSpot } from '../review-queue.js';
@@ -68,6 +69,9 @@ export function rovingNext(key, i, n) {
   return null;
 }
 const ACTIVE = IN_PROGRAM;
+// «قد يكون مكررًا» (حماية التكرار): نظراء الحساب بالاسم المطبَّع في جهته ودفعته، من الخادم (duplicates.ts). للإدارة وحدها
+export const DUP_VIEW = 'dup';
+export const isMaybeDup = (p) => (p.maybe_duplicate_of || []).length > 0;
 // عروض سريعة: الحالات التي يتدخل فيها المدير عادة، وعدد كل منها ظاهر على رقاقتها
 const PRESETS = [
   { key: 'approval', label: 'بانتظار الاعتماد', test: (p) => p.status === 'pending_approval' },
@@ -79,6 +83,7 @@ const PRESETS = [
   { key: 'tentative', label: 'مستوى مبدئي', test: (p) => (p.placements || []).some((x) => !x.approved_at) },
   { key: 'idle', label: 'متوقف 14 يومًا', test: (p, now) => ACTIVE.includes(p.status) && (!seenAt(p) || now - Date.parse(seenAt(p)) > 14 * DAY) },
   { key: 'new', label: 'جدد هذا الأسبوع', test: (p, now) => now - Date.parse(p.created_at) <= 7 * DAY },
+  { key: DUP_VIEW, label: 'قد يكون مكررًا', test: isMaybeDup },
   { key: 'orphan', label: 'بلا جهة', test: (p) => !p.organization_id },
   // «في البرنامج»: الحالتان اللتان يعدّهما رقم «المشاركون في البرنامج» في النظرة العامة (البطاقة تفتح هذا المرشح)
   { key: PROGRAM_VIEW, label: 'في البرنامج', test: (p) => IN_PROGRAM.includes(p.status) },
@@ -272,6 +277,9 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const pickedRetake = all.filter((p) => picked.has(p.id) && p.can_retake).length;
   // الاعتماد الجماعي بالمستوى المحسوب (BulkApprove): للمحددين ممن ينتظرون الاعتماد، والحكم والاستبقاء على الخادم
   const [bulkApprove, setBulkApprove] = useState(null);
+  // زوج «قارن»: الحساب ونظيره الأول من القائمة كاملة
+  const [comparing, setComparing] = useState(null);
+  const compareOf = (p) => { const q = everyone.find((x) => (p.maybe_duplicate_of || []).includes(x.id)); if (q) setComparing([p, q]); else toast('الحساب الآخر خارج القائمة الحالية؛ امسح البحث لتظهر القائمة كاملة'); };
   const pickedPending = all.filter((p) => picked.has(p.id) && p.status === 'pending_approval').map((p) => p.id);
   const shownPending = shown.filter((p) => p.status === 'pending_approval').map((p) => p.id);
   const askRetake = async () => {
@@ -333,6 +341,8 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
       {gaps && <EmployerGaps onClose={() => setGaps(false)} onOpen={(id) => { setGaps(false); onOpen(id); }} />}
       {report && <NudgeReport onClose={() => setReport(false)} onOpen={(id) => { setReport(false); onOpen(id); }} />}
       {nudging && <NudgeSheet ids={nudging} onClose={(sent) => { setNudging(null); if (sent) setPicked(new Set()); }} />}
+      {comparing && <DupCompare a={comparing[0]} b={comparing[1]} canWrite={canWrite} orgName={(p) => orgOf(p)?.name || p.organization_name} cohortName={(p) => listCohorts.find((c) => c.id === p.cohort_id)?.name}
+        onClose={(changed) => { setComparing(null); if (changed) load(serverQ); }} />}
       {bulkApprove && <BulkApprove ids={bulkApprove} onPerson={onOpen} onClose={(changed) => { setBulkApprove(null); if (changed) { setPicked(new Set()); load(serverQ); } }} />}
       {canWrite && picked.size > 0 && (
         <div className="la-bulk">
@@ -366,7 +376,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
                   return (
                     <tr key={p.id} data-pid={p.id} data-i={i} tabIndex={i === roveAt ? 0 : -1} style={{ cursor: 'pointer' }} onClick={() => open(p.id)} onFocus={(e) => { if (e.target === e.currentTarget) setRove(i); }} onKeyDown={(e) => rowKey(e, i, p.id)}>
                       {canWrite && <td className="col-pick" onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`تحديد ${p.full_name}`} checked={picked.has(p.id)} onChange={() => toggle(p.id)} /></td>}
-                      <td data-label="الاسم" className="col-name"><b title={compact ? p.email : undefined}>{p.full_name}</b>{p.is_test && <> <span className="la-chip" title="حساب اختبار داخلي: خارج الإحصاءات">اختبار</span></>}{compact && <span className="sr-only" dir="ltr"> {p.email}</span>}{!compact && <><br /><small className="la-muted" dir="ltr">{p.email}</small></>}
+                      <td data-label="الاسم" className="col-name"><b title={compact ? p.email : undefined}>{p.full_name}</b>{p.is_test && <> <span className="la-chip" title="حساب اختبار داخلي: خارج الإحصاءات">اختبار</span></>}{isMaybeDup(p) && <> <button type="button" className="la-chip warn" data-testid="dup-badge" title="اسم مطابق في الجهة والدفعة نفسيهما: قارن" onClick={(e) => { e.stopPropagation(); compareOf(p); }}>قد يكون مكررًا · قارن</button></>}{compact && <span className="sr-only" dir="ltr"> {p.email}</span>}{!compact && <><br /><small className="la-muted" dir="ltr">{p.email}</small></>}
                         {/* وُجد برقمه: الرقم ظاهر تحت البريد، فيُعرف لماذا ظهر الصف */}
                         {phoneMatches(f.q, p.phone) && <><br /><small className="la-muted pt-phone" dir="ltr">{p.phone}</small></>}</td>
                       <td data-label="الجهة" className="col-wide col-org">{og && <><span className="la-orgtag" title="الجهة الراعية" style={{ '--org': og.color || 'var(--brand-gold)' }}>{og.short_name || og.name}</span><br /></>}{p.organization_name}<br /><small className="la-muted">{p.job_title}</small></td>

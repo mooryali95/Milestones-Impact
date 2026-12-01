@@ -28,6 +28,7 @@ import * as MS from './messages.ts';
 import * as TH from './track-history.ts';
 import * as K from './passkeys.ts';
 import * as A from './admin.ts';
+import * as DUP from './duplicates.ts';
 import * as C from './coordinator.ts';
 import * as Z from './certificates.ts';
 import * as V from './activities.ts';
@@ -672,6 +673,8 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.approve': A.approve,
   'admin.approve-bulk': A.approveBulk,
   'admin.status': A.setStatus,
+  'admin.duplicate-merge': DUP.mergeDuplicate,
+  'admin.duplicate-dismiss': DUP.dismissDuplicate,
   'admin.reset-assessment': A.resetAssessment,
   'admin.capstone-reset': (a, b) => A.superWriter(a, A.resetInitiative, b),
   'admin.review': A.reviewRequirement,

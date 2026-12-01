@@ -4,6 +4,7 @@
 // رأس ثابت بهوية المشارك وإجرائه الأهم، وست تبويبات بدل ثلاثة عشر قسمًا في تمرير واحد، وعمود «لمحة»
 // بما يحتاجه المراجع في نظرة. كله عرض لما يرسله admin.participant (file.ts): لا حساب جديد ولا مصدر ثانٍ.
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { date, STATUS, trackOfPlacements } from '../leaders.js';
 import { FileFlags } from './PersonFile.jsx';
 import { currentStages } from '../../../supabase/functions/leaders-api/journey-map.js';
@@ -86,18 +87,43 @@ export function glance(r) {
 // label: اسم القائمة وزرها. قائمة الرأس «إجراءات أخرى»، وقائمة المرحلة أو البند تسمي ما تخصه فلا يتشابه زران في الصفحة
 // text: نص الزر الظاهر. «⋯» للصفوف الضيقة، وMENU_TEXT («إجراءات ▾») لقائمة ترويسة أو شريط أدوات (المرحلة 6)
 export const MENU_TEXT = 'إجراءات ▾';
-export function MoreMenu({ items, label = 'إجراءات أخرى', text = '⋯' }) {
+// layer: القائمة في طبقة ثابتة على body، فلا يقصها إطار جدول يُمرَّر أفقيًا (فحص الهاتف 2026-11-30: «صدّر مبادراتها» خفيت في صف الدفعة)
+export function MoreMenu({ items, label = 'إجراءات أخرى', text = '⋯', layer = false }) {
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState(null);
   const btn = useRef(null);
   const list = useRef(null);
   useEffect(() => {
     if (!open) return undefined;
     keepInView(list.current);
-    list.current?.querySelector('[role="menuitem"]')?.focus();
+    // تمرير القائمة نفسها (حين تطول) لا يغلقها؛ تمرير الصفحة أو تغيير المقاس يغلقها لأن موضعها ثابت
+    // وحدث تمرير لم يحرك الزر عن موضعه عند الفتح (تمرير انتهى قبل اللمس) لا يغلقها
+    const at = btn.current?.getBoundingClientRect();
+    const shut = (e) => {
+      if (e?.type === 'scroll') {
+        if (list.current?.contains(e.target)) return;
+        const r = btn.current?.getBoundingClientRect();
+        if (at && r && Math.abs(r.top - at.top) < 2 && Math.abs(r.left - at.left) < 2) return;
+      }
+      setOpen(false);
+    };
+    if (layer) { addEventListener('resize', shut); addEventListener('scroll', shut, true); }
+    list.current?.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
     const out = (e) => { if (!list.current?.contains(e.target) && !btn.current?.contains(e.target)) setOpen(false); };
     addEventListener('mousedown', out);
-    return () => removeEventListener('mousedown', out);
-  }, [open]);
+    return () => { removeEventListener('mousedown', out); removeEventListener('resize', shut); removeEventListener('scroll', shut, true); };
+  }, [open, layer]);
+  const toggle = () => {
+    if (!open && layer) {
+      // تحت الزر، وإن ضاق ما تحته فوقه، وبارتفاع لا يتجاوز الشاشة فلا يخرج بند عنها (جولة ما بعد الإصلاح 2026-11-30)
+      const r = btn.current.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const below = vh - r.bottom - 4 - 8;
+      const above = r.top - 4 - 8;
+      setPos(below < 240 && above > below ? { bottom: vh - r.top + 4, left: r.left, max: above } : { top: r.bottom + 4, left: r.left, max: below });
+    }
+    setOpen(!open);
+  };
   const key = (e) => {
     const all = [...(list.current?.querySelectorAll('[role="menuitem"]') || [])];
     const i = all.indexOf(document.activeElement);
@@ -114,9 +140,11 @@ export function MoreMenu({ items, label = 'إجراءات أخرى', text = '⋯
   return (
     <span className="pf-more">
       <button ref={btn} type="button" className={`btn-sm ghost pf-more-btn${word ? ' labeled' : ''}`} aria-haspopup="menu" aria-expanded={open}
-        aria-label={word ? `${word}: ${label}` : label} onClick={() => setOpen(!open)}>{word ? <>{word}{caret && <span aria-hidden="true"> ▾</span>}</> : text}</button>
-      {open && (
-        <ul ref={list} role="menu" className="pf-menu" aria-label={label} onKeyDown={key}>
+        aria-label={word ? `${word}: ${label}` : label} onClick={toggle}>{word ? <>{word}{caret && <span aria-hidden="true"> ▾</span>}</> : text}</button>
+      {open && (() => {
+        const menu = (
+        <ul ref={list} role="menu" className={`pf-menu${layer ? ' pf-layer' : ''}`} aria-label={label} onKeyDown={key}
+          style={layer && pos ? { position: 'fixed', ...(pos.top != null ? { top: `${pos.top}px` } : { top: 'auto', bottom: `${pos.bottom}px` }), left: `${pos.left}px`, insetInlineEnd: 'auto', maxHeight: `${pos.max}px`, overflowY: 'auto' } : undefined}>
           {shown.map((it) => (
             <li key={it.label} role="none">
               <button type="button" role="menuitem" tabIndex={-1} className={it.danger ? 'danger' : ''} title={it.title}
@@ -124,7 +152,9 @@ export function MoreMenu({ items, label = 'إجراءات أخرى', text = '⋯
             </li>
           ))}
         </ul>
-      )}
+        );
+        return layer ? createPortal(menu, document.body) : menu;
+      })()}
     </span>
   );
 }

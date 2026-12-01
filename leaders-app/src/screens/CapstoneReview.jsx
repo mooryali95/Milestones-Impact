@@ -127,7 +127,8 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   const [err, setErr] = useState('');
   const [changes, setChanges] = useState(null);
   const [type, setType] = useState(null);
-  useEffect(() => { let on = true; xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on && r?.success) { setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); } }, () => null); return () => { on = false; }; }, [pid]);
+  const [cardNote, setCardNote] = useState(null);
+  useEffect(() => { let on = true; xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on && r?.success) { setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); } }, () => null); return () => { on = false; }; }, [pid]);
   const missing = RUBRIC.filter((r) => !scores[r.key]).map((r) => r.title);
   const ready = decision === 'accept' ? !missing.length : !!note.trim() && (!exceptional || why.trim().length >= 10);
   const send = async () => {
@@ -144,6 +145,8 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
     <div className="stack" style={{ gap: 8 }} aria-label="مراجعة وثيقة المبادرة">
       {/* نوع المبادرة (م6) وسمًا للسياق وحده: لا يغيّر المعيار ولا الدرجة */}
       {type && <p className="small muted" data-testid="initiative-type-tag"><span className="chip">{type}</span> نوع المبادرة كما اختاره المشارك، للسياق وحده ولا يغيّر المعيار.</p>}
+      {/* البطاقة مسلَّمة لم تُراجَع والوثيقة عندك (دفعة لا تشترط اعتماد البطاقة): النص من الخادم (CARD_PENDING_REVIEWER_AR في capstone.js) */}
+      {cardNote && <p className="alert warn small" role="note" data-card-pending>{cardNote}</p>}
       <VersionChanges changes={changes} />
       <div className="row" role="radiogroup" aria-label="القرار">
         <button type="button" role="radio" aria-checked={decision === 'accept'} className={`btn sm ${decision === 'accept' ? '' : 'ghost'}`} onClick={() => setDecision('accept')}>اقبلها بالمعيار</button>
@@ -152,7 +155,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
       {decision === 'accept' && (
         <ul className="ca-list">{RUBRIC.map((r) => (
           <li key={r.key}><span>{r.title} <small className="muted">(إلزامي)</small></span>
-            <span className="row" role="radiogroup" aria-label={r.title}>{SCALE.map((n) => (
+            <span className="rubric-seg" role="radiogroup" aria-label={r.title}>{SCALE.map((n) => (
               <button key={n} type="button" role="radio" aria-checked={scores[r.key] === n} className={`btn sm ${scores[r.key] === n ? '' : 'ghost'}`} title={r.anchors?.[n - 1]} onClick={() => setScores({ ...scores, [r.key]: n })}>{n}</button>
             ))}</span></li>
         ))}</ul>

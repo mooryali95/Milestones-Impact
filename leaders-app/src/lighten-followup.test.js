@@ -72,7 +72,7 @@ describe('4. سطر جولة التحسين قبل التقديم', () => {
     expect(revisionRoundAr(2)).toBe('لك جولتا تحسين بعد ملاحظات المستشار.');
     const ui = read('leaders-app/src/screens/Capstone.jsx');
     expect(ui).toContain('(c.max_revisions ?? MAX_REVISIONS) - (c.revisions || 0)');
-    expect(ui).toMatch(/window\.confirm\(`[^`]*revisionRoundAr\(left\)/);
+    expect(ui).toMatch(/submitAskText = `[^`]*revisionRoundAr\(leftRounds\)/);
     expect(MAX_REVISIONS).toBe(1);
   });
 });

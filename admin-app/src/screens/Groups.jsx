@@ -6,7 +6,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { L, LVL } from '../leaders.js';
 import { Spinner, useUI } from '../ui.jsx';
-import { overallLevel, WORK_MODE_AR } from '../../../supabase/functions/leaders-api/logic.js';
+import { overallLevel, WORK_MODE_AR, WORK_MODE_EFFECT_AR } from '../../../supabase/functions/leaders-api/logic.js';
+
+// ترتيب التبديل بنقرة على شريحة المرحلة، ورمز كل نمط
+const MODE_ORDER = ['shared', 'groups', 'individual'];
+const MODE_ICON = { shared: '◎', groups: '⁂', individual: '●' };
 
 // نمط العمل للمقارنة: المحدد وحده وبترتيب ثابت، فاختيار «غير محدد» ثم الرجوع لا يُعدّ تعديلًا
 export const modesKey = (m) => JSON.stringify(Object.keys(m || {}).filter((k) => m[k]).sort().map((k) => [k, m[k]]));
@@ -71,25 +75,35 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
   // توازن المستويات في المجموعة بنظرة: «تأسيسي 2 · متوسط 3 · احترافي 1»
   const balance = (ms) => { const n = {}; ms.forEach((m) => { const k = lvl(m); n[k] = (n[k] || 0) + 1; }); return Object.entries(n).map(([k, v]) => `${k} ${v}`).join(' · '); };
   const unassigned = d.members.filter((m) => !m.group_id);
-  const usesGroups = Object.values(modes).includes('groups') || (d.cohort?.project_mode || cohort.project_mode) === 'group';
+  // النمط الفعلي: المحدد، وإلا الافتراضي من نوع المرحلة (defaultWorkMode في الخادم، مصدر واحد)
+  const modeOf = (st) => (WORK_MODE_AR[modes[st.key]] ? modes[st.key] : (st.default_mode || 'individual'));
+  const usesGroups = d.stages.some((st) => modeOf(st) === 'groups') || (d.cohort?.project_mode || cohort.project_mode) === 'group';
+  // النقرة تنقل للنمط التالي؛ ما يساوي الافتراضي لا يُحفظ صريحًا
+  const cycle = (st) => {
+    const next = MODE_ORDER[(MODE_ORDER.indexOf(modeOf(st)) + 1) % MODE_ORDER.length];
+    const m = { ...modes };
+    if (next === st.default_mode) delete m[st.key]; else m[st.key] = next;
+    setModes(m);
+  };
+  const noExpert = d.groups.filter((g) => !g.advisor_expert_id);
+  // وزّعهم: من بلا مجموعة إلى أصغر المجموعات تباعًا، بلا مساس بالموزَّعين
+  const spread = async () => {
+    const size = new Map(d.groups.map((g) => [g.id, d.members.filter((m) => m.group_id === g.id).length]));
+    setBusy(true);
+    for (const m of unassigned) {
+      const g = [...size.entries()].sort((a, b) => a[1] - b[1])[0];
+      const r = await L('admin.cohort-group-assign', { cohort_id: cohort.id, participant_id: m.id, group_id: g[0] });
+      if (!r.success) { setBusy(false); toast(r.message); onChanged?.(); load(); return; }
+      size.set(g[0], g[1] + 1);
+    }
+    setBusy(false);
+    toast('وُزِّع من كانوا بلا مجموعة');
+    onChanged?.();
+    load();
+  };
 
   return (
     <>
-      <section className="stack">
-        <h4>نمط العمل في كل مرحلة</h4>
-        <div className="table-wrap"><table className="data-table">
-          <tbody>{d.stages.map((s) => (
-            <tr key={s.key}><td>{s.title_ar}</td><td>
-              <select aria-label={`نمط العمل في ${s.title_ar}`} value={modes[s.key] || ''} disabled={ro} onChange={(e) => setModes({ ...modes, [s.key]: e.target.value || undefined })}>
-                <option value="">غير محدد</option>
-                {Object.entries(WORK_MODE_AR).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
-              </select>
-            </td></tr>
-          ))}</tbody>
-        </table></div>
-        {!ro && <div><button className="btn-sm primary" disabled={busy} onClick={saveModes}>حفظ نمط العمل</button></div>}
-      </section>
-
       <section className="stack">
         <div className="la-row between">
           <h4>المجموعات <small className="la-muted">· {d.members.length} مشارك{unassigned.length ? ` · ${unassigned.length} بلا مجموعة` : ''}</small></h4>
@@ -102,6 +116,8 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
             <button className="btn-sm ghost" disabled={busy} onClick={add}>+ مجموعة</button>
           </div>}
         </div>
+        {d.groups.length > 0 && noExpert.length > 0 && <p className="la-warn" data-testid="groups-no-expert">{noExpert.length === d.groups.length ? 'لم يُعيَّن خبير لأي مجموعة' : `بلا خبير: ${noExpert.map((g) => g.name).join('، ')}`}، فيتابع أعضاءها مستشار الدفعة.</p>}
+        {d.groups.length > 0 && unassigned.length > 0 && !ro && <p className="la-row" data-testid="groups-unassigned"><span>{unassigned.length} بلا مجموعة.</span><button className="btn-sm ghost" disabled={busy} onClick={spread}>وزّعهم</button></p>}
         {!usesGroups && <p className="la-muted">لا مرحلة في هذه الدفعة بنمط «في مجموعات» ولا مشروع جماعي؛ المجموعات اختيارية هنا.</p>}
         <div className="la-groups">
           {[...d.groups, { id: null, name: 'بلا مجموعة' }].map((g) => {
@@ -132,6 +148,24 @@ export function GroupsPanel({ cohort, canWrite = true, onDirty, onChanged, onFai
             );
           })}
         </div>
+      </section>
+
+      <section className="stack" data-testid="work-modes">
+        <div className="la-row between">
+          <h4>نمط العمل في كل مرحلة</h4>
+          {!ro && Object.keys(modes).some((k) => modes[k]) && <button className="la-link" disabled={busy} onClick={() => setModes({})}>إعادة للافتراضي</button>}
+        </div>
+        <div className="la-row wrap la-mode-chips">{d.stages.map((st) => {
+          const m = modeOf(st);
+          return (
+            <button key={st.key} type="button" className={`la-chip la-mode-chip ${m}${modes[st.key] ? ' set' : ''}`} data-testid={`mode-${st.key}`} data-mode={m} disabled={ro || busy}
+              aria-label={`نمط العمل في ${st.title_ar}: ${WORK_MODE_AR[m]}`} title={modes[st.key] ? 'محدد يدويًا' : 'الافتراضي من نوع المرحلة'} onClick={() => cycle(st)}>
+              <span aria-hidden="true">{MODE_ICON[m]}</span> {st.title_ar} <small>{WORK_MODE_AR[m]}</small>
+            </button>
+          );
+        })}</div>
+        <ul className="la-muted la-mode-legend">{MODE_ORDER.map((k) => <li key={k}><span aria-hidden="true">{MODE_ICON[k]}</span> <b>{WORK_MODE_AR[k]}</b>: {WORK_MODE_EFFECT_AR[k]}</li>)}</ul>
+        {!ro && <div><button className="btn-sm primary" disabled={busy || !dirty} onClick={saveModes}>حفظ نمط العمل</button></div>}
       </section>
     </>
   );

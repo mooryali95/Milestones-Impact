@@ -370,3 +370,22 @@ test.describe('تذكّر الطي على الهاتف', () => {
     await shot(page, 'home-390-spec', { fullPage: true });
   });
 });
+
+// مرحلة «في مجموعات»: سطر مجموعته وخبيرها داخل المرحلة، وبلا خبير اسم المجموعة وحده دون أي ذكر لغيابه
+test('المرحلة في مجموعات: مجموعتك وخبيرها داخل المرحلة', async ({ browser }) => {
+  const ctx = await ctxFor(browser, 1440);
+  const page = await ctx.newPage();
+  const groups = () => HOME().map((s) => (s.key === 'training' ? { ...s, work_mode: 'groups' } : s));
+  await open(page, { journey: groups(), patch: { group: { name: 'فريق التوجيه', members: 5, expert: 'د. سارة القحطاني' } } });
+  const line = page.locator('#stage-training').getByTestId('stage-group');
+  await expect(line).toHaveText('تعمل في هذه المرحلة مع فريق التوجيه، ويتابعها د. سارة القحطاني.');
+  await noDash(line);
+  await ctx.close();
+  const ctx2 = await ctxFor(browser, 1440);
+  const p2 = await ctx2.newPage();
+  await open(p2, { journey: groups(), patch: { group: { name: 'فريق التوجيه', members: 5, expert: null } } });
+  const l2 = p2.locator('#stage-training').getByTestId('stage-group');
+  await expect(l2).toHaveText('تعمل في هذه المرحلة مع فريق التوجيه.');
+  await expect(p2.locator('#stage-training')).not.toContainText('بلا محكّم');
+  await ctx2.close();
+});

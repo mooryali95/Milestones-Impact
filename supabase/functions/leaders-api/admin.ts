@@ -12,7 +12,7 @@ import { alertOps, all, allFor, approvedMail, audit, CONFIG, decidersOf, stageMo
 import { orgCurrentCohort } from './cohort-intake.js';
 import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf } from './logic.js';
 import { employerGaps, normCountry } from './countries.js';
-import { journeyFor, mePayload, participantPriority, pointsOf } from './participant.ts';
+import { CAPSTONE_LOCKED, journeyFor, mePayload, participantPriority, pointsOf } from './participant.ts';
 import { recordTrackChange } from './track-history.ts';
 import { autoNudgeCounts, recentlyNudged, weeklyNudges } from './nudges.ts';
 import { weeklyCandidates, WEEKLY_OUT_STATUSES, WEEKLY_SEND_MAX } from './nudge.js';
@@ -25,7 +25,7 @@ import { ITEMS, pinSponsorFor, programPaymentDue, recordOrgDecisions } from './e
 import { checkImport, importCounts, importLimitIssue } from './import.js';
 import { adminPhoneTaken, assertPhoneFree, isPhoneConflict, lookalikeNote, nameLookalikes, phoneConflictFail, phoneOwner } from './phone-guard.ts';
 import { nameKey, phoneKey, phoneTakenAdminAr } from './phone-key.js';
-import { CARD_RETURNED_MAIL_AR, fieldKeyChange, staleCards, trackProject, cardTeamActionOpen } from './capstone.js';
+import { CARD_RETURNED_MAIL_AR, cardReturnLockedAr, fieldKeyChange, staleCards, trackProject, cardTeamActionOpen } from './capstone.js';
 import { labSummary } from './lab.js';
 import { displayTitles, profileFor } from './profiles.ts';
 import { cleanProfile } from './certificates.ts';
@@ -36,9 +36,10 @@ import { forgetActor } from './idempotency.ts';
 import { lockedChanges, removeLocked, REPO_EDIT_AR } from './content-lock.js';
 import { reviewAnswers } from './answer-review.js';
 import { saveEffort } from './effort.ts';
-import { inboxOf } from './inbox.js';
+import { inboxOf, unofferedBefore } from './inbox.js';
 import { daysLeft, leftAr } from './erasure.js';
 import { phoneNeedle } from './search-text.js';
+import { suspectedDuplicates } from './duplicates.ts';
 import { lastActive } from './last-active.js';
 import * as OB from './observations.ts';
 import { cleanStatusReason, MODEL_RETURN_COUNT, RULES, statusNeedsReason } from './notice-rules.js';
@@ -420,10 +421,11 @@ export async function participants(b: Body) {
   const waitingOf = (r: any) => whereNow({ participant: r, waiting: waitingCounts({ status: r.status, requirements: reqBy.get(r.id) || [], models: modBy.get(r.id) || [], capstone: capBy.get(r.id)?.[0] || null }) }).waiting_on;
   // effort وretake من سجل القياس نفسه (المصدر الواحد): وسم المستعجل وفلتره، وطلب الإعادة القائم
   // جهة العمل والدولة بقراءة مستقلة: قبل الترحيل 20261130300000 تغيب فتُعرض فارغة ولا تسقط القائمة
-  const emp = await employerRows(ids);
+  // «قد يكون مكررًا» للإدارة وحدها (duplicates.ts): نظراء كل حساب بالاسم المطبَّع في جهته ودفعته
+  const [emp, dups] = await Promise.all([employerRows(ids), suspectedDuplicates()]);
   return { success: true, participants: rows.map((r) => {
     const g = progress[r.id] || null;
-    return { ...r, employer_name: emp.get(r.id)?.employer_name ?? null, country: emp.get(r.id)?.country ?? null, last_active_at: active[r.id] ?? r.last_login_at ?? null, cohort_id: cohortId(r), waiting: waitingOf(r), onboarding: onboardingOf(r, g?.id ? g : null), effort: g?.status === 'submitted' ? g.effort || null : null, retake: g?.retake || null, can_retake: canRequestRetake(r, g?.id ? g : null) };
+    return { ...r, employer_name: emp.get(r.id)?.employer_name ?? null, country: emp.get(r.id)?.country ?? null, last_active_at: active[r.id] ?? r.last_login_at ?? null, cohort_id: cohortId(r), waiting: waitingOf(r), onboarding: onboardingOf(r, g?.id ? g : null), effort: g?.status === 'submitted' ? g.effort || null : null, retake: g?.retake || null, can_retake: canRequestRetake(r, g?.id ? g : null), maybe_duplicate_of: dups.get(r.id) || [] };
   }), cohorts: cohorts.map((c) => ({ id: c.id, name: c.name })), track_titles: Object.fromEntries(Object.entries(shownTitles).filter(([, v]) => v?.ar).map(([k, v]) => [k, v.ar])), ...capInfo(rows) };
 }
 
@@ -772,7 +774,7 @@ export async function reviews(b: Body = {}) {
 export async function inbox(_b: Body = {}) {
   const P = 'participants!inner(full_name, is_demo)';
   // حد القراءة لكل نوع: النوع الذي يبلغه عدده «على الأقل» (capped)
-  const LIMIT = { approval: 200, requirement: 200, model: 200, model_gate: 200, capstone: 200, expert_application: 100, expert_unmatched: 100, sponsor: 100, erasure: 100, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100 };
+  const LIMIT = { approval: 200, requirement: 200, model: 200, model_gate: 200, capstone: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, erasure: 100, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100 };
   const q = {
     approval: listed(db.from('participants').select('id, full_name, organization_name, updated_at').eq('status', 'pending_approval')).order('updated_at', { ascending: true }).limit(LIMIT.approval),
     requirement: listed(db.from('participant_requirements').select(`participant_id, requirement_id, completed_at, ${P}, stage_requirements(title_ar, program_id)`).eq('status', 'submitted'), 'participants').limit(LIMIT.requirement),
@@ -781,6 +783,8 @@ export async function inbox(_b: Body = {}) {
     // journey-guard: صندوق الإدارة يعدّ طلبات الانضمام بانتظار المراجعة، لا ترشيح فيه
     expert_application: db.from('experts').select('id, full_name, title, created_at').eq('status', 'applied').limit(LIMIT.expert_application),
     expert_unmatched: db.from('expert_requests').select(`id, participant_id, role, created_at, ${P}`).eq('status', 'unmatched').limit(LIMIT.expert_unmatched),
+    // مفتوح بلا عرض منذ ما يتجاوز مرور الساعة (unofferedBefore): تعذّر عرضه آليًا فيحتاج يدًا
+    expert_unoffered: db.from('expert_requests').select(`id, participant_id, role, updated_at, ${P}`).eq('status', 'open').lt('updated_at', unofferedBefore()).limit(LIMIT.expert_unoffered),
     sponsor: db.from('sponsor_requests').select(`id, participant_id, kind, created_at, ${P}`).eq('status', 'pending').limit(LIMIT.sponsor),
     erasure: db.from('erasure_requests').select(`id, participant_id, created_at, ${P}`).eq('status', 'pending').limit(LIMIT.erasure),
     // group-once-exempt: بنود «تنتظر التأكيد» لكل مشارك لا جمع لخبير. بـ* ليُقرأ group_id حين يوجد، فصف الجلسة الجماعية يُحذف منها (بندها واحد في coaching_group_confirm)
@@ -812,6 +816,7 @@ export async function inbox(_b: Body = {}) {
     capstone: rows.capstone.map((r) => ({ id: r.participant_id, title: name(r), sub: 'وثيقة المبادرة', at: r.submitted_at })),
     expert_application: rows.expert_application.map((r) => ({ id: r.id, title: r.full_name, sub: r.title || '', at: r.created_at })),
     expert_unmatched: rows.expert_unmatched.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: expertRoleAr(r.role), at: r.created_at })),
+    expert_unoffered: rows.expert_unoffered.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: expertRoleAr(r.role), at: r.updated_at })),
     sponsor: rows.sponsor.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: r.kind === 'contract' ? 'خارج مدة العقد' : 'المقاعد ممتلئة', at: r.created_at })),
     // سطر المهلة بأيامها المتبقية بتقويم الرياض (erasure.js)، لا «مهلته 30 يومًا» الثابتة
     erasure: rows.erasure.map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: leftAr(daysLeft(r.created_at)), at: r.created_at })),
@@ -1013,7 +1018,9 @@ async function approveBulkSet(a: Admin, b: Body, signals: any[]) {
 // تغيير الحالة، المدخل الواحد لشخص من ملفه أو لمجموعة من القائمة (participant_ids، حتى BULK_MAX):
 // القواعد نفسها لكل واحد: سبب مكتوب للإيقاف والانسحاب يُحفظ في ملفه ويُبلَّغ به، ورد المقعد لمن ينسحب قبل أول باب.
 export const BULK_MAX = 50;
-export async function setStatus(a: Admin, b: Body) {
+export function setStatus(a: Admin, b: Body) { return changeStatus(a, b); }
+// notify=false لأرشفة المكرر عند الدمج (duplicates.ts): السبب في السجل وحده، فلا ملاحظة في ملف المشارك ولا بريد يذكر التكرار
+export async function changeStatus(a: Admin, b: Body, { notify = true, seatReturn = true } = {}) {
   requireWrite(a);
   const allowed = ['registered', 'profiled', 'assessing', 'pending_approval', 'placed', 'enrolled', 'completed', 'withdrawn', 'suspended'];
   if (!allowed.includes(b.status)) throw new Fail('حالة غير صالحة');
@@ -1050,9 +1057,10 @@ export async function setStatus(a: Admin, b: Body) {
     }
     must(res);
     await audit('admin', a.email, 'participant.status', 'participants', pid, null, { status: b.status, ...(reason ? { reason } : {}), ...(bulk ? { bulk: ids.length } : {}) });
-    if (reason) await OB.record(pid, { code: 'account_status', ref: `${b.status}:${new Date().toISOString().slice(0, 10)}`, ...RULES.account_status({ status: b.status, reason }) });
+    if (reason && notify) await OB.record(pid, { code: 'account_status', ref: `${b.status}:${new Date().toISOString().slice(0, 10)}`, ...RULES.account_status({ status: b.status, reason }) });
     // D20: من ينسحب قبل فتح أول باب يُرد مقعده إلى عقد جهته
-    if (b.status === 'withdrawn') {
+    // seatReturn=false: الدمج قرّر ذلك قبل نقل صفوف الكتيب (duplicates.ts)، فلا يُعاد الفحص على حساب نُقلت صفوفه
+    if (b.status === 'withdrawn' && seatReturn) {
       const { count } = await db.from('handbook_progress').select('module_id', { count: 'exact', head: true }).eq('participant_id', pid);
       if (!count) {
         const { data: back } = await db.from('entitlements').update({ revoked_at: new Date().toISOString(), revoked_by: 'seat-return' })
@@ -1533,8 +1541,15 @@ export async function reviewSubmission(a: Admin, b: Body) {
 export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'system', b: Body, as: string = actor === 'admin' ? 'admin' : 'advisor') {
   // «الوثيقة الحية» (قرار المالك 2026-11-25): فصل وثيقة المبادرة غير البطاقة لا يُعاد وحده، ملاحظة الخبير عليه لا تقفله.
   // الإعادة تبقى للبطاقة (بوابة) وللوثيقة كاملة (capstone.ts)، وللنموذج خارج الوثيقة كما كان
-  const { data: cur } = b.status === 'returned' ? await db.from('model_submissions').select('learning_models(key, capstone_sort)').eq('id', String(b.id)).maybeSingle() : { data: null };
+  const { data: cur } = b.status === 'returned' ? await db.from('model_submissions').select('participant_id, learning_models(key, capstone_sort)').eq('id', String(b.id)).maybeSingle() : { data: null };
   const chapterNote = !!cur && chapterNoteOnly((cur as any).learning_models);
+  // البطاقة لا تُعاد وحدها والوثيقة مقفلة (تصلها مسلَّمة غير معتمدة في دفعة with_document، cardGate في capstone.js):
+  // فصول الوثيقة مقفلة حينها فلا يستطيع المشارك تعديل بطاقته، والإعادة للوثيقة كاملة (capstone.ts adminReview). الاعتماد متاح كما هو.
+  // القفل بقائمته الواحدة (CAPSTONE_LOCKED: عند المراجعة ومقبولة ومعتمدة)، وهي ما يرفض به modelSave تعديل المشارك
+  if (cur && isGateModel((cur as any).learning_models?.key) && (cur as any).participant_id) {
+    const { data: doc } = await db.from('capstones').select('status').eq('participant_id', (cur as any).participant_id).maybeSingle();
+    if (CAPSTONE_LOCKED.includes((doc as any)?.status)) throw new Fail(cardReturnLockedAr((doc as any).status), 409, 'capstone_locked');
+  }
   const status = b.status === 'returned' && !chapterNote ? 'returned' : 'reviewed';
   // D08: السلّم الرباعي الواحد (labels.js)
   const rating = b.rating ? Math.max(1, Math.min(RUBRIC_SCALE.levels.length, Math.round(Number(b.rating)))) : null;
@@ -1572,8 +1587,8 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
   if (who?.email) {
     const title = s.learning_models?.title_ar || 'النموذج التعليمي';
     const light = gate ? undefined : { who: doerKind(as) === 'advisor' ? 'مستشارك' : doerAr(as) };
-    // البطاقة المعادة في دفعة تنطلق بعد التسليم (cardGateOf): سطر واحد أن الرحلة مستمرة و«راجع بطاقتك»، لا بريد آخر
-    const line = gate && status === 'returned' && cardGateOf((await cohortOf({ id: s.participant_id }).catch(() => ({ cohort: null })) as any).cohort) === 'provisional' ? CARD_RETURNED_MAIL_AR : null;
+    // البطاقة المعادة في دفعة تنطلق بعد التسليم (cardGateOf: كل قيمة غير approval): سطر واحد أن الرحلة مستمرة و«راجع بطاقتك»، لا بريد آخر
+    const line = gate && status === 'returned' && cardGateOf((await cohortOf({ id: s.participant_id }).catch(() => ({ cohort: null })) as any).cohort) !== 'approval' ? CARD_RETURNED_MAIL_AR : null;
     sendMail(who.email, status === 'returned' ? (gate ? 'ملاحظة على نموذجك' : 'اقتراح تعديل على نموذجك') : (gate ? 'اعتُمد نموذجك' : 'ملاحظة على نموذجك'),
       reviewMail(who.full_name, title, status === 'returned', feedback, light, line, as), [], { category: 'journey' }).catch((e) => console.error(e));
   }
