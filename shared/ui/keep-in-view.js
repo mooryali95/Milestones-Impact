@@ -34,6 +34,12 @@ function clipTop(el, win) {
 export function keepInView(el, win = globalThis.window, anchor = el?.parentElement) {
   if (!el || !win) return 0;
   el.style.transform = '';
+  // طبقة ثابتة (MoreMenu layer) تحسب موضعها الرأسي بنفسها: إزاحة أفقية وحدها
+  if (el.style.position === 'fixed') {
+    const fx = shiftInto(el.getBoundingClientRect(), win.innerWidth);
+    if (fx) el.style.transform = `translateX(${Math.round(fx)}px)`;
+    return fx;
+  }
   el.style.top = ''; el.style.bottom = ''; el.style.maxHeight = ''; el.style.overflowY = '';
   const rect = el.getBoundingClientRect();
   const dx = shiftInto(rect, win.innerWidth);
