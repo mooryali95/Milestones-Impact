@@ -14,7 +14,7 @@ const ADMIN = { email: 'a@example.sa' };
 
 function world(extra: Row = {}) {
   return {
-    cohorts: [{ id: COHORT, name: 'الندوة', program_id: 'prog', advisor_expert_id: null, day_counting: null, ...extra }],
+    cohorts: [{ id: COHORT, name: 'الندوة', program_id: 'prog', advisor_expert_id: null, ...extra }],
     stage_requirements: [{ id: REQ, program_id: 'prog', kind: 'workshop', title_ar: 'الأيام التدريبية', stage_key: 'training', active: true, config: { verify: 'qr', sessions_required: 1 } }],
     cohort_groups: [{ id: G1, cohort_id: COHORT, name: 'المجموعة 1', sort: 1 }, { id: G2, cohort_id: COHORT, name: 'المجموعة 2', sort: 2 }],
     cohort_group_members: [{ cohort_id: COHORT, participant_id: P1, group_id: G1 }, { cohort_id: COHORT, participant_id: P2, group_id: G2 }],
@@ -88,7 +88,7 @@ Deno.test('«تدريبك» يعرض أيام مجموعته وحدها بحال
   assertEquals(t.map((d) => [d.key, d.state, d.goal]), [['يوم 1', 'attended', 'هدف'], ['يوم 2', 'cancelled', null]]);
 });
 
-Deno.test('المولّد على القاعدة: معاينة بلا كتابة، ثم حفظ يكتب الأيام والعلَم، وإعادة التوليد لا تحذف', async () => {
+Deno.test('المولّد على القاعدة: معاينة بلا كتابة، ثم حفظ يكتب الأيام في معاملة واحدة، وإعادة التوليد لا تحذف', async () => {
   const t = world();
   const f = installFake(t);
   ND.resetDaysReady();
@@ -97,7 +97,8 @@ Deno.test('المولّد على القاعدة: معاينة بلا كتابة�
   assertEquals(t.workshop_sessions.length, 0);
   await ND.generate(ADMIN, gen());
   assertEquals(t.workshop_sessions.length, 3);
-  assertEquals(t.cohorts[0].day_counting, true);
+  assertEquals('day_counting' in t.cohorts[0], false);
+  assertEquals((await ND.grid({ cohort_id: COHORT }) as any).by_day, true);
   assert(t.workshop_sessions.every((s) => s.group_id === G1 && s.cohort_id === COHORT && s.secret));
   // حضور في اليوم الأول ثم توليد بيومين: الأول يبقى، والثاني يُنقل، والثالث يُلغى ولا يُحذف
   t.workshop_attendance.push({ session_id: t.workshop_sessions[0].id, participant_id: P1, method: 'qr' });
@@ -114,8 +115,8 @@ Deno.test('المولّد على القاعدة: معاينة بلا كتابة�
   f.restore?.();
 });
 
-Deno.test('حارس الحضور: يوم مجموعة أخرى بالمفتاح نفسه يُقبل بسعة، ويُرفض بغيرها، وبلا علَم لا حارس', async () => {
-  const t = world({ day_counting: true });
+Deno.test('حارس الحضور: يوم مجموعة أخرى بالمفتاح نفسه يُقبل بسعة، ويُرفض بغيرها، وجلسة بلا مجموعة لا حارس', async () => {
+  const t = world();
   t.workshop_sessions.push(
     { id: U(1), requirement_id: REQ, cohort_id: COHORT, group_id: G1, day_key: 'يوم 1', active: true, capacity: 1 },
     { id: U(2), requirement_id: REQ, cohort_id: COHORT, group_id: G2, day_key: 'يوم 1', active: true, capacity: 1 },
@@ -127,14 +128,14 @@ Deno.test('حارس الحضور: يوم مجموعة أخرى بالمفتاح 
   await assertRejects(() => ND.dayGuard({ id: P1 }, t.workshop_sessions[2]), Error, 'ليس من أيام مجموعتك');
   t.workshop_attendance.push({ session_id: U(2), participant_id: P2 });
   await assertRejects(() => ND.dayGuard({ id: P1 }, t.workshop_sessions[1]), Error, 'اكتمل');
-  t.cohorts[0].day_counting = null;
-  await ND.dayGuard({ id: P1 }, t.workshop_sessions[2]);
-  assertEquals(await ND.dayGroupFor(P1, COHORT), null);
+  await ND.dayGuard({ id: P1 }, { id: U(4), requirement_id: REQ, cohort_id: COHORT, group_id: null, day_key: null, active: true });
+  assertEquals(await ND.dayGroupFor(P1, COHORT), G1);
+  assertEquals(await ND.dayGroupFor(U(99), COHORT), null);
 });
 
 Deno.test('قبل الترحيل: الشبكة «غير مفعّلة بعد»، والكتابة مرفوضة، والعد القديم', async () => {
-  const t = world({ day_counting: true });
-  installFake(t, { fail: (table: string, op: any) => (op.kind === 'select' && /day_key|day_counting/.test(op.cols || '') ? { code: '42703', message: 'column does not exist' } : null) });
+  const t = world();
+  installFake(t, { fail: (table: string, op: any) => (op.kind === 'select' && /day_key/.test(op.cols || '') ? { code: '42703', message: 'column does not exist' } : null) });
   ND.resetDaysReady();
   assertEquals((await ND.grid({ cohort_id: COHORT }) as any).ready, false);
   await assertRejects(() => ND.generate(ADMIN, gen()), Error, 'غير مفعّلة');
@@ -144,7 +145,7 @@ Deno.test('قبل الترحيل: الشبكة «غير مفعّلة بعد»، 
 
 Deno.test('اليوم بعد إعلانه لا يُحذف، ويُلغى ويُعاد بتحريره', async () => {
   const t = world();
-  t.workshop_sessions.push({ id: U(9), requirement_id: REQ, cohort_id: COHORT, group_id: G1, day_key: 'يوم 1', active: true, invited_at: '2026-11-30T00:00:00Z', starts_at: '2027-01-03T06:00:00Z', ends_at: '2027-01-03T12:00:00Z' });
+  t.workshop_sessions.push({ id: U(9), requirement_id: REQ, cohort_id: COHORT, group_id: G1, day_key: 'يوم 1', title_ar: 'يوم 1', active: true, invited_at: '2026-11-30T00:00:00Z', starts_at: '2027-01-03T06:00:00Z', ends_at: '2027-01-03T12:00:00Z' });
   installFake(t);
   ND.resetDaysReady();
   await assertRejects(() => ND.dayDeleteGuard(U(9)), Error, 'لا يُحذف');
@@ -184,4 +185,70 @@ Deno.test('«أضف يومًا»: المفتاح التالي بعد أسبوع 
   await ND.addDay(ADMIN, { cohort_id: COHORT, requirement_id: REQ, group_id: G1 });
   const d = t.workshop_sessions.find((s) => s.day_key === 'يوم 2')!;
   assertEquals([d.title_ar, d.mode, d.capacity, d.starts_at, t.workshop_sessions[0].starts_at], ['يوم التدريب 2', 'online', 9, '2027-01-10T06:00:00.000Z', '2027-01-03T06:00:00Z']);
+});
+
+Deno.test('معاملة واحدة: خطوة تفشل في منتصف التوليد لا تترك يومًا نصف مكتوب', async () => {
+  const t = world();
+  // يوم قائم بلا مجموعة بالمفتاح «يوم 2» لا يمسه المولّد، ونسخة بالمفتاح نفسه لمجموعة أخرى تُقبل
+  t.workshop_sessions.push({ id: U(20), requirement_id: REQ, cohort_id: COHORT, group_id: G2, day_key: 'يوم 1', title_ar: 'ق', active: true, starts_at: '2027-01-03T06:00:00Z', ends_at: '2027-01-03T12:00:00Z' });
+  installFake(t, { rpc: (name: string, args: any, tables: any) => {
+    if (name !== 'workshop_days_apply') return null;
+    // كالقاعدة: تُكتب الخطوات ثم تفشل الأخيرة فتُلغى المعاملة كلها
+    const keep = structuredClone(tables.workshop_sessions);
+    for (const o of args.p_ops.slice(0, -1)) tables.workshop_sessions.push({ id: crypto.randomUUID(), ...o.day, group_id: args.p_group, cohort_id: args.p_cohort, requirement_id: args.p_requirement });
+    tables.workshop_sessions = keep;
+    return { data: null, error: { code: '23514', message: 'check violation' } };
+  } });
+  ND.resetDaysReady();
+  await assertRejects(() => ND.generate(ADMIN, gen()), Error, 'لم يُحفظ شيء');
+  assertEquals(t.workshop_sessions.length, 1);
+  assertEquals(t.audit_log.length, 0);
+});
+
+Deno.test('المفتاح المكرر ليوم بلا مجموعة يُرفض، ولا يُكتب شيء من الخطة', async () => {
+  const t = world();
+  t.workshop_sessions.push({ id: U(21), requirement_id: REQ, cohort_id: COHORT, group_id: null, day_key: 'يوم 2', title_ar: 'ق', active: true });
+  installFake(t);
+  ND.resetDaysReady();
+  const { db } = await import('./core.ts');
+  const dup = await (db as any).rpc('workshop_days_apply', { p_cohort: COHORT, p_requirement: REQ, p_group: null, p_ops: [
+    { op: 'create', secret: 's', day: { day_key: 'يوم 1', title_ar: 'أ' } }, { op: 'create', secret: 's', day: { day_key: 'يوم 2', title_ar: 'ب' } }] });
+  assertEquals(dup.error?.code, '23505');
+  assertEquals(t.workshop_sessions.length, 1);
+  // ولمجموعة: المفتاح نفسه يُقبل
+  const ok = await (db as any).rpc('workshop_days_apply', { p_cohort: COHORT, p_requirement: REQ, p_group: G1, p_ops: [{ op: 'create', secret: 's', day: { day_key: 'يوم 2', title_ar: 'ب' } }] });
+  assertEquals([ok.error, t.workshop_sessions.length], [null, 2]);
+});
+
+Deno.test('كتابة الأيام بتحقق حفظ الجلسة: موعد مقلوب أو سعة خارج الحد يُرفضان قبل أي كتابة', async () => {
+  const t = world();
+  t.workshop_sessions.push({ id: U(22), requirement_id: REQ, cohort_id: COHORT, group_id: G1, day_key: 'يوم 1', title_ar: 'ق', mode: 'in_person', active: true, starts_at: '2027-01-03T06:00:00Z', ends_at: '2027-01-03T12:00:00Z' });
+  installFake(t);
+  ND.resetDaysReady();
+  await assertRejects(() => ND.editDay(ADMIN, { id: U(22), starts_at: '2027-01-05T12:00:00Z', ends_at: '2027-01-05T06:00:00Z' }), Error);
+  await assertRejects(() => ND.editDay(ADMIN, { id: U(22), capacity: 20000 }), Error);
+  assertEquals(t.workshop_sessions[0].starts_at, '2027-01-03T06:00:00Z');
+  let threw = false;
+  try { ND.checkedDay({ title_ar: '', day_key: 'يوم 1' }); } catch { threw = true; }
+  assert(threw);
+});
+
+Deno.test('مطابقة العد المشتق مع العلَم القديم: الأيام بمفتاح تعني العد بالأيام، وبلا مفاتيح العد القديم حرفيًا', () => {
+  const now = Date.parse('2027-02-01T00:00:00Z');
+  const base = [
+    { id: '1', requirement_id: REQ, title_ar: 'أ', starts_at: '2027-01-03T06:00:00Z', ends_at: '2027-01-03T12:00:00Z', active: true, mode: 'in_person' },
+    { id: '2', requirement_id: REQ, title_ar: 'ب', starts_at: '2027-01-05T06:00:00Z', ends_at: '2027-01-05T12:00:00Z', active: true, mode: 'in_person' },
+  ];
+  const att = new Set(['1']);
+  // بلا مفاتيح (الدفعة لم تولّد، والعلَم القديم مطفأ): المجموعة لا تغيّر شيئًا
+  const old = workshopStatus({ sessions_required: 2 }, base, att, now);
+  const derived = workshopStatus({ sessions_required: 2 }, base, att, now, { group: G1 });
+  assertEquals(derived, old);
+  // بمفاتيح (كان المولّد يرفع العلَم مع كتابتها): العد بالأيام كما كان
+  const keyed = base.map((s, i) => ({ ...s, day_key: `يوم ${i + 1}`, group_id: G1 }));
+  const d = workshopStatus({ sessions_required: 2 }, keyed, att, now, { group: G1 }) as any;
+  assertEquals([d.by_day, d.count, d.total], [true, 1, 2]);
+  // والأيام كلها ملغاة: العد القديم كما كان العلَم مرفوعًا بلا أيام قائمة
+  const gone = keyed.map((s) => ({ ...s, active: false }));
+  assertEquals((workshopStatus({ sessions_required: 2 }, gone, att, now, { group: G1 }) as any).by_day, undefined);
 });

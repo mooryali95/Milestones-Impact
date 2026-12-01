@@ -41,7 +41,7 @@ async function adminCreates(page, width) {
   });
   await page.goto(ADMIN);
   await page.evaluate(() => { sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })); localStorage.clear(); });
-  await page.goto(`${ADMIN}#/leaders/activities`);
+  await page.goto(`${ADMIN}#/leaders/activities?form=sessions`);
   await page.reload();
   await page.getByRole('button', { name: '+ موعد' }).click();
   const form = page.getByRole('dialog', { name: 'موعد جديد' });

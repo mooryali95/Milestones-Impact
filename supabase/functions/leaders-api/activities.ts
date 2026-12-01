@@ -771,23 +771,29 @@ export const OPTIONAL_NOT_READY_FAIL = 'الورشة الاختيارية غير
 
 // الحفظ الواحد للجلسة (القرار 23): من «الحضور والجلسات» وبطاقة المرحلة والنقرة على الخط الزمني (المرحلة 4). ومعه اختياران
 // صريحان من النموذج لا يُرسل بريد بغيرهما: invite (أرسل الدعوة عند الحفظ) وnotify_change (أبلغ المدعوين بتغيّر الموعد أو المكان)
-export async function workshopSave(a: any, b: Body) {
-  const row = b.row || {};
+/** تحقق حقول الجلسة الواحد: عنوانها ونمطها ومكانها أو رابطها وموعدها. يستعمله حفظ الجلسة وكتابة أيام التدريب (nadwa-days.ts) معًا */
+export function sessionFields(row: Body) {
   const mode = row.mode === 'online' ? 'online' : 'in_person';
   // الموعد والرابط اختياريان (J1): فارغان يعنيان «يُحدد لاحقًا»، والجزئي والمقلوب يُرفضان برسالته (workshopSchedule)
   const when = workshopSchedule({ ...row, mode });
-  const out: Body = {
+  const out = {
     title_ar: String(row.title_ar || '').trim().slice(0, 200),
     mode,
     location_ar: mode === 'in_person' ? String(row.location_ar || '').trim().slice(0, 300) || null : null,
-    join_url: when.join_url ?? null,
-    starts_at: when.starts_at ?? null, ends_at: when.ends_at ?? null, active: row.active !== false,
+    join_url: (when.join_url ?? null) as string | null,
+    starts_at: (when.starts_at ?? null) as string | null, ends_at: (when.ends_at ?? null) as string | null,
   };
+  if (!out.title_ar) throw new Fail('عنوان الجلسة مطلوب');
+  if (when.error) throw new Fail(when.error);
+  return out;
+}
+
+export async function workshopSave(a: any, b: Body) {
+  const row = b.row || {};
+  const out: Body = { ...sessionFields(row), active: row.active !== false };
   // فارغ صراحة: الجلسة لكل الدفعات. وغياب الحقل في التحرير يُبقي ربطها القائم؛ كان يكتب null فيفك
   // ربط الجلسة بدفعتها بصمت فتسقط دعوتها وتذكيرها (التدقيق 2026-11-11، admin-program-3)
   if ('cohort_id' in row || !row.id) out.cohort_id = /^[0-9a-f-]{36}$/.test(String(row.cohort_id || '')) ? row.cohort_id : null;
-  if (!out.title_ar) throw new Fail('عنوان الجلسة مطلوب');
-  if (when.error) throw new Fail(when.error);
   // الوسم (optional.js): اللوحة تفرض اختيارًا صريحًا بلا قيمة مسبقة. وغيابه في طلب (لوحة أقدم مفتوحة لحظة النشر، أو تحرير لا
   // يمسه) يعني في الإنشاء «إلزامية» كما كانت كل ورشة قبل القرار، وفي التحرير بقاء الوسم القائم
   const counting: 'mandatory' | 'optional' | null = COUNTING.includes(row.counting) ? row.counting : null;
@@ -871,7 +877,7 @@ export async function workshopSave(a: any, b: Body) {
       const g = await extraWorkshopReq(a, out.cohort_id, String(row.stage_key), { create: !preview });
       r = g.req;
       created = g.created || null;
-      if (want === 'mandatory') effect = r ? await countingImpact(out.cohort_id, r.id, (rows) => [...rows, { id: 'new', requirement_id: r.id, cohort_id: out.cohort_id, active: true, title_ar: out.title_ar, starts_at: out.starts_at, ends_at: out.ends_at, mode }])
+      if (want === 'mandatory') effect = r ? await countingImpact(out.cohort_id, r.id, (rows) => [...rows, { id: 'new', requirement_id: r.id, cohort_id: out.cohort_id, active: true, title_ar: out.title_ar, starts_at: out.starts_at, ends_at: out.ends_at, mode: out.mode }])
         : await newActivityImpact(out.cohort_id, String(row.stage_key));
     } else {
       r = must(await db.from('stage_requirements').select('id, kind, config').eq('id', String(row.requirement_id || '')).maybeSingle());
@@ -880,7 +886,7 @@ export async function workshopSave(a: any, b: Body) {
       if (eachWorkshop(r) && !out.cohort_id) throw new Fail('ورش هذا النشاط تُضاف لدفعة بعينها. اختر الدفعة', 400, 'each_needs_cohort');
       // في نشاط «ورش إضافية» كل ورشة إلزامية مطلوبة بعينها، فإضافتها ترفع المطلوب: يُحسب أثرها ويُحفظ اكتمال من أتم
       if (want === 'mandatory' && eachWorkshop(r) && out.cohort_id && out.active !== false) {
-        effect = await countingImpact(out.cohort_id, r.id, (rows) => [...rows, { id: 'new', requirement_id: r.id, cohort_id: out.cohort_id, active: true, title_ar: out.title_ar, starts_at: out.starts_at, ends_at: out.ends_at, mode }]);
+        effect = await countingImpact(out.cohort_id, r.id, (rows) => [...rows, { id: 'new', requirement_id: r.id, cohort_id: out.cohort_id, active: true, title_ar: out.title_ar, starts_at: out.starts_at, ends_at: out.ends_at, mode: out.mode }]);
       }
     }
     if (preview) return { success: true, preview: true, counting: want, changed: false, impact: effect?.impact || null, guided };

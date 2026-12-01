@@ -81,7 +81,7 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
               </select>
             </label>
           )}
-          <p className="la-muted small">{r.cohort.day_counting ? 'العد بالأيام مفعّل: يُطالب كل مشارك بأيام مجموعته، ويُحتسب حضوره مع مجموعة أخرى في اليوم نفسه إن وُجدت سعة أو سجّله المشرف.' : 'العد بالأيام يُفعَّل لهذه الدفعة بأول توليد. حتى ذلك يبقى العد كما هو.'}</p>
+          <p className="la-muted small">{r.by_day ? 'العد بالأيام مفعّل: يُطالب كل مشارك بأيام مجموعته، ويُحتسب حضوره مع مجموعة أخرى في اليوم نفسه إن وُجدت سعة أو سجّله المشرف.' : 'العد بالأيام يعمل لهذا النشاط متى وُجدت فيه أيام. حتى ذلك يبقى العد كما هو.'}</p>
           <div className="dg-scroll">
             <table className="dg-table">
               <thead><tr><th scope="col">المجموعة</th>{model.columns.map((k) => <th key={k} scope="col">{k}</th>)}{canWrite && <th scope="col"><span className="sr-only">إجراءات</span></th>}</tr></thead>

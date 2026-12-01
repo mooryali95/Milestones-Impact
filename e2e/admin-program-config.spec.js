@@ -77,8 +77,16 @@ test.describe('جلسات برنامج بدفعة واحدة (admin-program-3)',
     requirements: [{ id: 'r1', program_id: 'pa', kind: 'workshop', code: 'T-ATTEND', title_ar: 'حضور الأيام التدريبية', config: { verify: 'manual' } }],
     workshops: [{ id: 'w1', requirement_id: 'r1', title_ar: 'اليوم الأول', mode: 'in_person', location_ar: 'القاعة', starts_at: later, ends_at: later, active: true, attended: 0, cohort_id: '11111111-1111-1111-1111-111111111111' }],
   };
+  test('القرار 3: نموذج إنشاء الجلسة مخفي، ورابط «صمّم الجلسات من الرحلة» إلى رحلة الدفعة، والتحرير باقٍ', async ({ page }) => {
+    await open(page, '#/leaders/activities', { 'admin.activities': activities });
+    await expect(page.getByRole('button', { name: 'أرسل الدعوة' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '+ موعد' })).toHaveCount(0);
+    await expect(page.getByTestId('ws-journey')).toHaveText('صمّم الجلسات من الرحلة');
+    await expect(page.getByTestId('ws-journey')).toHaveAttribute('href', '#/leaders/programs/11111111-1111-1111-1111-111111111111?view=journey');
+    await expect(page.getByRole('button', { name: 'تحرير' })).toBeVisible();
+  });
   test('حقل الدفعة يظهر مع الدفعة الوحيدة وهي الافتراضي، وتحرير جلسة مربوطة لا يفك ربطها', async ({ page }) => {
-    const calls = await open(page, '#/leaders/activities', { 'admin.activities': activities, 'admin.workshop-save': { success: true, id: 'w2' } });
+    const calls = await open(page, '#/leaders/activities?form=sessions', { 'admin.activities': activities, 'admin.workshop-save': { success: true, id: 'w2' } });
     await expect(page.getByRole('button', { name: 'أرسل الدعوة' })).toBeVisible();
     await page.getByRole('button', { name: '+ موعد' }).click();
     const form = page.getByRole('dialog', { name: 'موعد جديد' });

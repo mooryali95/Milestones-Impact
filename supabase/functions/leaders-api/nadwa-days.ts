@@ -3,10 +3,13 @@
 // ════════════════════════════════════════════════════════════════
 // القواعد النقية في nadwa-days.js. هنا القاعدة وحدها. الترحيل 20261201500000:
 // قبله daysReady() = false: الشبكة تقول «غير مفعّلة بعد»، وتُرفض كتاباتها بـnot_migrated، ولا يُقرأ عمود جديد، والعد كما كان.
-// العلَم cohorts.day_counting يكتبه المولّد و«كرّر لمجموعة» وحدهما. الأيام لا تُحذف من هنا أبدًا: تُلغى أو تُنقل، والحضور يبقى.
+// المصدر الواحد لمواعيد الأيام: workshop_sessions بمفتاح اليوم، ويكتبها طريق واحد (writeDays): تحقق حقول الجلسة نفسه الذي
+// يستعمله حفظ الجلسة (activities.ts: sessionFields وcleanCapacity)، ثم الدالة workshop_days_apply في معاملة واحدة.
+// العد بالأيام يُشتق من وجود المفاتيح في جلسات النشاط، بلا علَم مخزّن. الأيام لا تُحذف من هنا أبدًا: تُلغى أو تُنقل، والحضور يبقى.
 import { audit, db, Fail, must, randomToken } from './core.ts';
 import { missingColumn } from './missing-column.ts';
 import { journeyApproved } from './logic.js';
+import { cleanCapacity, sessionFields } from './activities.ts';
 import { cleanDayEdit, cleanGenerator, copyDays, crossGroupRefusal, CROSS_GROUP_AR, dayLocked, DAYS_MAX, DAYS_NOT_READY_AR, dayOrder, generateDays, mergeDays, nextDayFrom, planSummaryAr } from './nadwa-days.js';
 
 type Body = Record<string, any>;
@@ -17,12 +20,8 @@ let ready = false;
 /** هل رُحّلت أعمدة الأيام؟ «موجود» يُحفظ، و«غير موجود» يُعاد سؤاله في كل طلب */
 export async function daysReady(): Promise<boolean> {
   if (ready) return true;
-  const [a, b] = await Promise.all([
-    // optional-exempt: سؤال هل أعمدة الأيام موجودة، لا قراءة جلسات
-    db.from('workshop_sessions').select(DAY_COLS).limit(1),
-    db.from('cohorts').select('day_counting').limit(1),
-  ]);
-  const err = a.error || b.error;
+  // optional-exempt: سؤال هل أعمدة الأيام موجودة، لا قراءة جلسات
+  const { error: err } = await db.from('workshop_sessions').select(DAY_COLS).limit(1);
   if (err && !missingColumn(err)) console.error('nadwa days', err.message);
   ready = !err;
   return ready;
@@ -30,15 +29,13 @@ export async function daysReady(): Promise<boolean> {
 export function resetDaysReady() { ready = false; }
 const notReady = () => new Fail(DAYS_NOT_READY_AR, 409, 'not_migrated');
 
-/** مجموعة المشارك للعد بالأيام، أو null (لا ترحيل، أو العلَم مطفأ، أو بلا مجموعة) فيبقى العد القديم */
+/** مجموعة المشارك للعد بالأيام، أو null (لا ترحيل، أو بلا مجموعة) فيبقى العد القديم. العد بالأيام نفسه مشتق: لا يُفعَّل
+ * إلا لنشاط في جلساته مفاتيح أيام (workshopStatus في logic.js)، فلا علَم يُخزَّن ولا ينحرف عن الأيام */
 export async function dayGroupFor(participantId: string, cohortId: string | null): Promise<string | null> {
   if (!cohortId || !(await daysReady())) return null;
-  const [c, m] = await Promise.all([
-    db.from('cohorts').select('day_counting').eq('id', cohortId).maybeSingle(),
-    db.from('cohort_group_members').select('group_id').eq('cohort_id', cohortId).eq('participant_id', participantId).maybeSingle(),
-  ]);
-  if (c.error || m.error) { console.error('day group', (c.error || m.error as any)?.message); return null; }
-  return (c.data as any)?.day_counting === true ? ((m.data as any)?.group_id || null) : null;
+  const m = await db.from('cohort_group_members').select('group_id').eq('cohort_id', cohortId).eq('participant_id', participantId).maybeSingle();
+  if (m.error) { console.error('day group', m.error.message); return null; }
+  return (m.data as any)?.group_id || null;
 }
 
 /** حارس التسجيل الذاتي: يوم مجموعة أخرى يُقبل بالمفتاح نفسه وسعة متاحة، وإلا فقرار المشرف بالتسجيل اليدوي */
@@ -60,7 +57,7 @@ export async function dayGuard(p: any, s: any) {
 }
 
 async function cohortOf(id: unknown) {
-  const c = must(await db.from('cohorts').select('id, program_id, name, day_counting, advisor_expert_id').eq('id', String(id || '')).maybeSingle()) as any;
+  const c = must(await db.from('cohorts').select('id, program_id, name, advisor_expert_id').eq('id', String(id || '')).maybeSingle()) as any;
   if (!c) throw new Fail('الدفعة غير موجودة', 404);
   return c;
 }
@@ -81,9 +78,9 @@ export async function grid(b: Body) {
   ]);
   const tids = [...new Set([c.advisor_expert_id, ...(((team.data || []) as any[]).map((t) => t.expert_id))].filter(Boolean))];
   const names = tids.length ? (((await db.from('experts').select('id, full_name, status, roles').in('id', tids)).data || []) as any[]).filter(journeyApproved) : [];
-  const base = { success: true, ready: true, cohort: { id: c.id, name: c.name, day_counting: c.day_counting === true }, requirements: reqs.map((r) => ({ id: r.id, title: r.title_ar })),
+  const base = { success: true, ready: true, cohort: { id: c.id, name: c.name }, requirements: reqs.map((r) => ({ id: r.id, title: r.title_ar })),
     groups: (groups.data || []) as any[], trainers: names.map((e) => ({ id: e.id, full_name: e.full_name })) };
-  if (!req) return { ...base, requirement_id: null, days: [] };
+  if (!req) return { ...base, by_day: false, requirement_id: null, days: [] };
   // optional-exempt: شبكة الإدارة تعرض كل يوم بوسمه، ولا تعدّ
   const rows = (must(await db.from('workshop_sessions').select(`id, title_ar, starts_at, ends_at, mode, join_url, location_ar, capacity, expert_id, active, invited_at, ${DAY_COLS}`)
     .eq('requirement_id', req.id).eq('cohort_id', c.id).not('day_key', 'is', null)) ?? []) as any[];
@@ -92,7 +89,8 @@ export async function grid(b: Body) {
   const n: Record<string, number> = {};
   for (const a of att) n[a.session_id] = (n[a.session_id] || 0) + 1;
   const keys = [...new Set(rows.map((r) => r.day_key))].sort((x, y) => dayOrder(x) - dayOrder(y));
-  return { ...base, requirement_id: req.id, keys, days: rows.map((r) => ({ ...r, attended: n[r.id] || 0 })) };
+  // العد بالأيام مشتق: يعمل لهذا النشاط متى كان فيه يوم بمفتاح قائم (كما في workshopStatus)
+  return { ...base, by_day: rows.some((r) => r.active !== false), requirement_id: req.id, keys, days: rows.map((r) => ({ ...r, attended: n[r.id] || 0 })) };
 }
 
 async function groupDays(c: any, reqId: string, groupId: string) {
@@ -124,21 +122,33 @@ async function trainerOk(c: any, id: string | null) {
   return id;
 }
 
-// تنفيذ خطة الدمج: إنشاء وتحديث وإلغاء، بلا حذف. ليس معاملة واحدة: إن فشلت خطوة بقي ما سبقها، وإعادة الحفظ نفسه تكمل الباقي
-// بلا تكرار (mergeDays يطابق بالمفتاح، والفهرس الفريد على الدفعة والمتطلب والمجموعة والمفتاح). العلَم يُكتب بعد نجاح كل الخطوات.
+const DAY_FIELDS = ['title_ar', 'starts_at', 'ends_at', 'mode', 'join_url', 'location_ar', 'capacity', 'expert_id', 'day_key', 'day_goal_ar', 'active'];
+/** يوم كامل بتحقق حفظ الجلسة نفسه (sessionFields وcleanCapacity)، فلا يُكتب يوم لا يقبله نموذج الجلسة */
+export function checkedDay(day: Body): Body {
+  const out: Body = { ...sessionFields(day), capacity: cleanCapacity(day.capacity), expert_id: day.expert_id || null, day_key: day.day_key, day_goal_ar: day.day_goal_ar ?? null };
+  if ('active' in day) out.active = day.active !== false;
+  return out;
+}
+
+/** الطريق الوحيد لكتابة الأيام: الخطة كلها في معاملة الدالة workshop_days_apply. إن فشلت خطوة لم يُكتب شيء */
+async function writeDays(cohortId: string, reqId: string | null, groupId: string | null, plan: any[]) {
+  const ops = plan.filter((p) => p.op !== 'keep').map((p) => (p.op === 'create' ? { op: 'create', day: checkedDay(p.day), secret: randomToken(32) }
+    : p.op === 'update' ? { op: 'update', id: p.id, day: p.full === false ? p.day : pick(checkedDay(p.day)) } : { op: 'cancel', id: p.id }));
+  if (!ops.length) return 0;
+  const { data, error } = await db.rpc('workshop_days_apply', { p_cohort: cohortId, p_requirement: reqId, p_group: groupId, p_ops: ops });
+  if (!error) return Number(data) || 0;
+  const code = String((error as any).code || '');
+  if (code === 'PGRST202' || code === '42883') throw notReady();
+  if (code === '23505') throw new Fail('يوم بهذا المفتاح موجود لهذه المجموعة. لم يُحفظ شيء', 409, 'day_duplicate');
+  if (code === 'P0002') throw new Fail('يوم ليس من هذه الدفعة أو المجموعة. لم يُحفظ شيء', 409, 'day_scope');
+  console.error('workshop days', error.message);
+  throw new Fail('تعذّر حفظ الأيام. لم يُحفظ شيء', 500);
+}
+const pick = (d: Body) => Object.fromEntries(Object.entries(d).filter(([k]) => DAY_FIELDS.includes(k)));
+
 async function applyPlan(a: any, c: any, reqId: string, groupId: string, plan: any[]) {
   const now = new Date().toISOString();
-  for (const p of plan) {
-    if (p.op === 'create') {
-      must(await db.from('workshop_sessions').insert({ ...p.day, requirement_id: reqId, cohort_id: c.id, group_id: groupId, active: true, secret: randomToken(32) }).select('id').single(), 'تعذّر حفظ اليوم');
-    } else if (p.op === 'update') {
-      must(await db.from('workshop_sessions').update(p.day).eq('id', p.id).select('id'), 'تعذّر تحديث اليوم');
-    } else if (p.op === 'cancel') {
-      must(await db.from('workshop_sessions').update({ active: false }).eq('id', p.id).select('id'), 'تعذّر إلغاء اليوم');
-    }
-  }
-  // العلَم يكتبه المولّد وحده، فيبدأ العد بالأيام لهذه الدفعة
-  if (c.day_counting !== true) must(await db.from('cohorts').update({ day_counting: true }).eq('id', c.id).select('id'), 'تعذّر تفعيل العد بالأيام');
+  await writeDays(c.id, reqId, groupId, plan);
   await audit('admin', a.email, 'workshop.days', 'cohorts', c.id, null, { requirement_id: reqId, group_id: groupId, at: now, ops: plan.map((p) => ({ op: p.op, key: p.day?.day_key, id: p.id || null })) });
 }
 
@@ -187,7 +197,7 @@ export async function editDay(a: any, b: Body) {
   const id = String(b.id || '');
   if (!UUID.test(id)) throw new Fail('اليوم غير موجود', 404);
   // optional-exempt: اليوم نفسه للتحرير، لا عدّ
-  const s = must(await db.from('workshop_sessions').select(`id, cohort_id, title_ar, starts_at, ends_at, active, mode, join_url, location_ar, capacity, expert_id, ${DAY_COLS}`).eq('id', id).maybeSingle()) as any;
+  const s = must(await db.from('workshop_sessions').select(`id, cohort_id, requirement_id, title_ar, starts_at, ends_at, active, mode, join_url, location_ar, capacity, expert_id, ${DAY_COLS}`).eq('id', id).maybeSingle()) as any;
   if (!s || !s.day_key) throw new Fail('اليوم غير موجود', 404);
   if (b.cohort_id != null && String(b.cohort_id) !== s.cohort_id) throw new Fail('اليوم ليس من هذه الدفعة', 400, 'cohort');
   const c = await cohortOf(s.cohort_id);
@@ -203,7 +213,11 @@ export async function editDay(a: any, b: Body) {
   if (moving && dayLocked(s, await attendanceOf([s.id]))) {
     throw new Fail('هذا اليوم بدأ أو فيه حضور، فلا يُنقل ولا يُلغى ولا يتغير مكانه. يُعدَّل هدفه وعنوانه ومدربه وحدها', 409, 'day_locked');
   }
-  must(await db.from('workshop_sessions').update(out).eq('id', id).select('id'), 'تعذّر حفظ اليوم');
+  // اليوم بعد التحرير كاملًا بتحقق حفظ الجلسة نفسه، ثم يُكتب المتغير وحده بقيمه المتحقق منها
+  const merged = checkedDay({ ...s, ...out });
+  const changed: Body = {};
+  for (const k of Object.keys(out)) changed[k] = k in merged ? merged[k] : out[k];
+  await writeDays(s.cohort_id, s.requirement_id, null, [{ op: 'update', id, day: changed, full: false }]);
   const before: Body = {};
   for (const k of Object.keys(out)) before[k] = s[k] ?? null;
   await audit('admin', a.email, out.active === false ? 'workshop.day-cancel' : 'workshop.day-edit', 'workshop_sessions', id, before, out);

@@ -31,7 +31,7 @@ function server(state) {
   };
   return (b) => {
     if (b.action === 'admin.days-grid') {
-      return { success: true, ready: true, cohort: { id: 'c1', name: 'دفعة الندوة', day_counting: state.flag }, requirements: [{ id: R, title: 'حضور الأيام التدريبية' }],
+      return { success: true, ready: true, by_day: state.flag, cohort: { id: 'c1', name: 'دفعة الندوة' }, requirements: [{ id: R, title: 'حضور الأيام التدريبية' }],
         requirement_id: R, groups, trainers: [{ id: 'e1', full_name: 'د. خالد' }], days: state.days.map((d) => ({ ...d, attended: 0 })) };
     }
     if (b.action === 'admin.days-generate') {
@@ -104,7 +104,7 @@ for (const width of [1440, 390]) {
     await page.getByTestId('dg-open').click();
     const grid = page.getByTestId('days-grid');
     await expect(grid.getByTestId('dg-row')).toHaveCount(2);
-    await expect(grid).toContainText('العد بالأيام يُفعَّل لهذه الدفعة بأول توليد');
+    await expect(grid).toContainText('العد بالأيام يعمل لهذا النشاط متى وُجدت فيه أيام');
 
     await grid.getByTestId('dg-row').first().getByTestId('dg-gen').click();
     const form = page.getByTestId('dg-form');
