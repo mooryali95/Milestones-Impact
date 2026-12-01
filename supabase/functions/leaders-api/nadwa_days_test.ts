@@ -72,7 +72,8 @@ Deno.test('مطابقة: workshopStatus بلا days يطابق النتيجة ا
   const keyed = sessions.map((s, i) => ({ ...s, day_key: `يوم ${i + 1}`, group_id: G1 }));
   const after = workshopStatus({ sessions_required: 2 }, keyed, att, now);
   assertEquals([after.done, after.count, after.total], [before.done, before.count, before.total]);
-  assertEquals((after as any).by_day, undefined);
+  // بلا مجموعة في دفعة أيامها بمجموعات: العد بالأيام المختلفة كذلك
+  assertEquals((after as any).by_day, true);
   const days = workshopStatus({ sessions_required: 9 }, keyed, att, now, { group: G1 }) as any;
   assertEquals([days.by_day, days.count, days.total, days.done], [true, 1, 2, false]);
   assertEquals(days.days.map((d: Row) => d.state), ['attended', 'missed']);
@@ -277,4 +278,42 @@ Deno.test('«أعد توزيع ما لم يبدأ» بالكاتب نفسه: ي�
   for (const k of ['يوم 3', 'يوم 4', 'يوم 5']) assert(Date.parse(byKey(k).starts_at) > Date.parse(attended.starts_at), k);
   assertEquals(byKey('يوم 3').id, free.id);
   f.restore?.();
+});
+
+Deno.test('بلا مجموعة في دفعة أيامها بمجموعات: كل مفتاح يوم مرة واحدة عبر المجموعات، لا مجموع الجلسات', () => {
+  const now = Date.parse('2027-02-01T00:00:00Z');
+  const day = (id: string, key: string, g: string, d: number) => ({ id, requirement_id: REQ, title_ar: key, day_key: key, group_id: g, starts_at: `2027-01-0${d}T06:00:00Z`, ends_at: `2027-01-0${d}T12:00:00Z`, active: true, mode: 'in_person' });
+  const sessions = [day('1', 'يوم 1', G1, 3), day('2', 'يوم 2', G1, 5), day('3', 'يوم 1', G2, 4), day('4', 'يوم 2', G2, 6)];
+  // حضر يوم 1 مع المجموعة 1 ويوم 2 مع المجموعة 2: اكتمل
+  const done = workshopStatus({ sessions_required: 4 }, sessions, new Set(['1', '4']), now) as any;
+  assertEquals([done.by_day, done.count, done.total, done.done], [true, 2, 2, true]);
+  assertEquals(done.days.map((d: Row) => d.key), ['يوم 1', 'يوم 2']);
+  // يوم واحد في مجموعتين يُحتسب مرة
+  const twice = workshopStatus({ sessions_required: 4 }, sessions, new Set(['1', '3']), now, null) as any;
+  assertEquals([twice.count, twice.total, twice.done], [1, 2, false]);
+});
+
+Deno.test('حفظ الجلسة من «الحضور والجلسات» لا يتجاوز قواعد اليوم: لا نقل عن الدفعة، ولا نقل أو إلغاء ليوم مقفل', async () => {
+  const t = world();
+  const locked = { id: U(21), requirement_id: REQ, cohort_id: COHORT, group_id: G1, day_key: 'يوم 1', title_ar: 'يوم 1', mode: 'in_person', active: true, starts_at: '2027-01-03T06:00:00Z', ends_at: '2027-01-03T12:00:00Z' };
+  const free = { ...locked, id: U(22), day_key: 'يوم 2', starts_at: '2027-03-03T06:00:00Z', ends_at: '2027-03-03T12:00:00Z' };
+  t.workshop_sessions.push(locked, free);
+  t.workshop_attendance.push({ session_id: U(21), participant_id: P1, method: 'qr' });
+  installFake(t);
+  ND.resetDaysReady();
+  const code = async (p: Promise<unknown>) => { try { await p; return null; } catch (e) { return [(e as any).status, (e as any).code]; } };
+  assertEquals(await code(ND.dayEditGuard(locked, { active: false })), [409, 'day_locked']);
+  assertEquals(await code(ND.dayEditGuard(locked, { starts_at: '2027-01-05T06:00:00Z', ends_at: '2027-01-05T12:00:00Z' })), [409, 'day_locked']);
+  assertEquals(await code(ND.dayEditGuard(free, { cohort_id: U(1) })), [409, 'day_cohort']);
+  // الموعد نفسه والعنوان: يمر، ويوم لم يبدأ يُنقل، وجلسة بلا مفتاح لا حارس
+  assertEquals(await code(ND.dayEditGuard(locked, { cohort_id: COHORT, active: true, starts_at: '2027-01-03T06:00:00.000Z', ends_at: '2027-01-03T12:00:00.000Z', title_ar: 'جديد' })), null);
+  assertEquals(await code(ND.dayEditGuard(free, { starts_at: '2027-03-04T06:00:00Z', ends_at: '2027-03-04T12:00:00Z' })), null);
+  assertEquals(await code(ND.dayEditGuard({ ...locked, day_key: null }, { cohort_id: U(1), active: false })), null);
+  // ومن workshopSave نفسه
+  const V = await import('./activities.ts');
+  const row = { id: U(21), requirement_id: REQ, cohort_id: COHORT, title_ar: 'يوم 1', mode: 'in_person', starts_at: locked.starts_at, ends_at: locked.ends_at, active: false };
+  assertEquals(await code(V.workshopSave(ADMIN, { row })), [409, 'day_locked']);
+  assertEquals(t.workshop_sessions[0].active, true);
+  assertEquals(await code(V.workshopSave(ADMIN, { row: { ...row, id: U(22), starts_at: free.starts_at, ends_at: free.ends_at, active: true, cohort_id: U(1) } })), [409, 'day_cohort']);
+  assertEquals(t.workshop_sessions[1].cohort_id, COHORT);
 });
