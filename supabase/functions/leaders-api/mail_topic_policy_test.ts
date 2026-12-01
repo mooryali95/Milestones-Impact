@@ -6,7 +6,7 @@ Deno.test('سياسة البريد: بريد اطلاع الجهة موقوف، 
   assertEquals(mailTopicPolicy('org-access'), 'off');
   assertEquals(mailTopicPolicy('sponsor-approved'), 'platform');
   assertEquals(mailTopicPolicy(null), 'send');
-  assertEquals(mailTopicPolicy('anything-else'), 'send');
+  assertEquals(mailTopicPolicy('anything-else'), 'platform');
   assert(Object.isFrozen(MAIL_TOPIC_POLICY) || typeof MAIL_TOPIC_POLICY === 'object');
 });
 

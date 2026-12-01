@@ -121,8 +121,11 @@ Deno.test('الحلقة: المشارك يسلّم ← المستشار يقتر
       await A.cardAction({ email: 'admin@x.sa', role: 'super_admin', method: 'passkey' } as any, { id: 's2', action: 'approve', reason: 'قرار الإدارة المباشر' }); await settle();
       assertEquals(tables.model_submissions[1].status, 'reviewed');
       assert(tables.audit_log.some((x) => x.action === 'card.approve-on-behalf' && x.after?.reason === 'قرار الإدارة المباشر'));
-      const card = mailTo(mails, 'sara@x.sa').at(-1).html;
-      assert(card.includes('فريق البرنامج') && !card.includes('المستشار') && !card.includes('admin@x.sa'));
+      // الاعتماد في مركز الرسائل وحده (قائمة البريد المركزية): لا بريد، والفاعل في نص الإشعار
+      assert(!mailTo(mails, 'sara@x.sa').some((m: any) => m.subject === 'اعتُمد نموذجك'));
+      const note: any = tables.participant_notifications.at(-1) ?? {};
+      const card = String(note.title) + ' ' + String(note.excerpt);
+      assert(note.emailed === false && card.includes('فريق البرنامج') && !card.includes('المستشار') && !card.includes('admin@x.sa'), card);
       // «من قرر» في شاشة الإدارة من السجل نفسه
       assertEquals((await A.submission({ id: 's2' })).submission.decided_by, 'admin');
       assertEquals((await A.submission({ id: 's1' })).submission.decided_by, 'supervisor');

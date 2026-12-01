@@ -120,7 +120,7 @@ export async function reminders() {
       await sendMail(p.email, 'طبقته؟', mailShell('طبقته؟',
         mailText(`أهلًا ${bdi(p.full_name || '')}، قبل أسبوعين كتبت بعد الورشة: «${bdi(r.action)}».`)
         + mailText('طبقته؟ سجّل نعم أو جزئيًا أو لا، وسطرًا عما تعلمته. أي جواب صادق يحتسب لك.')
-        + mailButton(CONFIG.appUrl, 'سجّل ما حدث'), { family: 'journey', footnote: '' }), [], { category: 'reminders', ref: `participant:${r.participant_id}` });
+        + mailButton(CONFIG.appUrl, 'سجّل ما حدث'), { family: 'journey', footnote: '' }), [], { category: 'reminders', ref: `participant:${r.participant_id}`, topic: 'commitment-check' });
       sent += 1;
     } catch (err) {
       console.error('commitment reminder:', (err as Error)?.message || err);

@@ -6,6 +6,7 @@
 // الفئات ونصوصها من MAIL_CATEGORIES وMESSAGES_TEXT في labels.js. رابط ذيل البريد يفتحه: ?tab=messages&prefs=<الفئة>
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MAIL_CATEGORIES, MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
+import { DIGEST_TEXT } from '../../../supabase/functions/leaders-api/journey-digest.js';
 import { Empty, ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
 
 const when = (iso) => new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
@@ -72,6 +73,16 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
         <p className="muted">{T.lead}</p>
       </header>
       <Notice note={note} onClose={() => say(null)} />
+      {inbox && d.digest?.lines?.length > 0 && (
+        <section className="card stack msgs-digest" aria-labelledby="msgs-digest-h" data-testid="journey-digest">
+          <h2 id="msgs-digest-h">{DIGEST_TEXT.title}{d.digest.fresh && <span className="msgs-dot" aria-label="جديد" style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 4, background: 'var(--accent, currentColor)', marginInlineStart: 8, verticalAlign: 'middle' }} />}</h2>
+          <p className="small muted">{DIGEST_TEXT.lead}</p>
+          <ul className="stack" role="list">
+            {d.digest.lines.map((l) => <li key={l.title} className="row between"><span className="grow">{l.title}</span>{l.count > 1 && <span className="la-chip">{l.count}</span>}</li>)}
+          </ul>
+          <a className="link small" href="#msgs-h">{DIGEST_TEXT.more}</a>
+        </section>
+      )}
       {inbox && waiting.length > 0 && (
         <section className="card stack msgs-waiting" aria-labelledby="msgs-wait-h">
           <h2 id="msgs-wait-h">{T.waiting} <span className="la-chip">{waiting.length}</span></h2>
