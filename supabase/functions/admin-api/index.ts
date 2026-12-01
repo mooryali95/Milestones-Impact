@@ -827,6 +827,22 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       return json({ success: true });
     }
 
+    // ══ المنظومة: الصورة الشاملة (قرار المالك 2026-12-01). قراءة فقط من جداول كل تطبيق عبر public.eco_admin_overview،
+    // بصلاحية مستقلة (ECO:read في admin_role_permissions، والمدير العام يملكها ضمنًا)، وكل اطلاع يُسجَّل في سجل التدقيق.
+    // قبل ترحيل 20261201320000 لا توجد الدالة: يعود ready:false فيعرض التبويب أن القاعدة لم تُحدَّث بعد
+    if (action === "eco-overview") {
+      let allowed = role === "super_admin";
+      if (!allowed) {
+        const { data: perms } = await sb.from("admin_role_permissions").select("id").eq("role_id", role).in("system", ["ECO", "*"]).in("permission", ["read", "manage"]).limit(1);
+        allowed = !!perms?.length;
+      }
+      if (!allowed) return json({ success: false, message: "غير مصرح" }, 403);
+      const { data, error } = await sb.rpc("eco_admin_overview");
+      if (error) return json({ success: true, ready: false, people: [], sspdf: null });
+      await audit("eco-overview");
+      return json({ success: true, ready: true, people: data?.people || [], sspdf: data?.sspdf || null });
+    }
+
     // ══ user management: super_admin only ══
     if (action === "list-users" || action === "add-user" || action === "update-user") {
       if (role !== "super_admin") return json({ success: false, message: "غير مصرح" }, 403);
