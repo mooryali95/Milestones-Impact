@@ -12,6 +12,7 @@
 export const DAY_KEY_MAX = 40;
 export const DAY_GOAL_MAX = 300;
 export const DAYS_MAX = 30;
+export const EVERY_WEEKS_MAX = 8;
 export const RIYADH_OFFSET = '+03:00';
 export const WEEKDAYS_AR = Object.freeze(['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت']);
 // النمط وحالة اليوم من labels.js وحده
@@ -43,8 +44,11 @@ export function cleanGenerator(input = {}) {
   const capacity = capRaw === '' || capRaw == null ? null : Math.round(Number(capRaw));
   if (capacity != null && !(capacity >= 1 && capacity <= 10000)) return { error: 'السعة من 1 إلى 10000، أو اتركها فارغة' };
   const goals = (Array.isArray(input.goals) ? input.goals : []).map((g) => cleanText(g, DAY_GOAL_MAX));
+  // كل كم أسبوع (1 = كل أسبوع، 4 = شهريًا تقريبًا). مولد الرحلة يوزع به الأيام على المدة
+  const ew = Math.round(Number(input.every_weeks ?? 1));
+  if (!(ew >= 1 && ew <= EVERY_WEEKS_MAX)) return { error: `التكرار من كل أسبوع إلى كل ${EVERY_WEEKS_MAX} أسابيع` };
   return {
-    start, weekdays, count, time, minutes, mode, join_url, capacity,
+    start, weekdays, count, time, minutes, mode, join_url, capacity, every_weeks: ew,
     location_ar: mode === 'in_person' ? cleanText(input.location_ar, 300) || null : null,
     expert_id: /^[0-9a-f-]{36}$/.test(String(input.expert_id || '')) ? String(input.expert_id) : null,
     title: cleanText(input.title, 160) || 'يوم التدريب',
@@ -56,18 +60,38 @@ export function cleanGenerator(input = {}) {
 export function generateDays(g) {
   const out = [];
   const d = new Date(`${g.start}T00:00:00Z`);
-  for (let guard = 0; out.length < g.count && guard < 400 * 7; guard++, d.setUTCDate(d.getUTCDate() + 1)) {
+  const every = g.every_weeks || 1;
+  const keys = g.keys || null;
+  const t0 = d.getTime();
+  for (let guard = 0; out.length < g.count && guard < 400 * 7 * EVERY_WEEKS_MAX; guard++, d.setUTCDate(d.getUTCDate() + 1)) {
     if (!g.weekdays.includes(d.getUTCDay())) continue;
-    const i = out.length + 1;
+    if (Math.floor((d.getTime() - t0) / (7 * 864e5)) % every !== 0) continue;
+    const i = keys ? dayOrder(keys[out.length]) : out.length + 1;
     const starts = new Date(`${ymd(d)}T${g.time}:00${RIYADH_OFFSET}`);
     const ends = new Date(starts.getTime() + g.minutes * 6e4);
     out.push({
-      day_key: dayKeyOf(i), title_ar: `${g.title} ${i}`, starts_at: starts.toISOString(), ends_at: ends.toISOString(),
+      day_key: keys ? keys[out.length] : dayKeyOf(i), title_ar: `${g.title} ${i}`, starts_at: starts.toISOString(), ends_at: ends.toISOString(),
       mode: g.mode, join_url: g.join_url, location_ar: g.location_ar, capacity: g.capacity, expert_id: g.expert_id,
       day_goal_ar: g.goals[i - 1] || null,
     });
   }
   return out;
+}
+
+/** «أعد توزيع ما لم يبدأ»: لدفعة جارية. ما بدأ أو فيه حضور يبقى بمفتاحه وموعده، وما بقي من العدد يُوزَّع من الغد (أو من
+ * بداية المولد إن كانت بعده) على أيام الأسبوع نفسها، بالمفاتيح التي لم تُقفل بالترتيب. الناتج يمر بـmergeDays كالمولد،
+ * فلا يمس يومًا مقفلًا ولا يحذف شيئًا. today بتوقيت الرياض yyyy-mm-dd */
+export function redistributeDays(g, existing, attendance = {}, now = Date.now()) {
+  const live = (existing || []).filter((s) => s.day_key && s.active !== false);
+  const locked = live.filter((s) => dayLocked(s, attendance, now));
+  const lockedKeys = new Set(locked.map((s) => s.day_key));
+  const tomorrow = ymd(new Date(now + 3 * 36e5 + 864e5));
+  const lastLocked = locked.map((s) => (s.starts_at ? ymd(new Date(Date.parse(s.starts_at) + 3 * 36e5 + 864e5)) : '')).sort().pop() || '';
+  const start = [g.start, tomorrow, lastLocked].sort().pop();
+  const n = Math.max(0, g.count - locked.length);
+  const keys = [];
+  for (let i = 1; keys.length < n; i++) if (!lockedKeys.has(dayKeyOf(i))) keys.push(dayKeyOf(i));
+  return generateDays({ ...g, start, count: n, keys });
 }
 
 /** «كرّر لمجموعة»: الأيام نفسها بمفاتيحها، مزاحة بعدد أيام (0 = الموعد نفسه). لا تحمل المعرّف ولا الحضور */
