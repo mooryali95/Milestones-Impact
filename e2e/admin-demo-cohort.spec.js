@@ -153,7 +153,7 @@ for (const width of [390, 1440]) {
       await expect(card).toBeVisible();
       const status = page.getByTestId('cohort-demo-status');
       // لم يُنشأ بعد: القراءة لا تنشئه، ولا زر إعادة ضبط لما لم يوجد
-      await expect(status).toHaveText('الحالة لم يُنشأ بعد: يُنشأ عند أول فتح');
+      await expect(status).toHaveText('لم يُنشأ بعد: يُنشأ عند أول فتح');
       await expect(card).toContainText('ليس عضوًا فيها');
       await expect(card.getByRole('button', { name: 'أعِده إلى البداية' })).toHaveCount(0);
       expect(be.s.calls.find((c) => c.action === 'admin.demo-cohort')).toMatchObject({ cohort_id: C1 });
@@ -202,9 +202,13 @@ for (const width of [390, 1440]) {
       // اللوحة حين يعود إليها المدير: تُقرأ الحالة من جديد. قائم، ومرحلته، وآخر استعماله، ومن فتحه. وزر إعادة الضبط للمدير العام
       await page.bringToFront();
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-      await expect(status).toContainText('قائم · عند: التقرير النهائي · آخر استعمال');
-      await expect(status).toContainText('آخر فتح من اللوحة');
-      await expect(status).toContainText('a@x.com');
+      await expect(status).toContainText('قائم');
+      await expect(status).toContainText('المرحلة: التقرير النهائي');
+      await expect(status).toContainText('آخر استعمال');
+      await expect(status).toContainText('آخر فتح');
+      // البريد لا يُعرض: «الإدارة» في الشارة، والبريد في التلميح وحده
+      await expect(status).not.toContainText('a@x.com');
+      await expect(status.locator('[title="a@x.com"]')).toContainText('الإدارة');
       await expect(card.getByRole('button', { name: 'أعِده إلى البداية' })).toBeVisible();
       await noOverflow(page);
       await shot(page, `admin-cohort-created-${width}`, card);
@@ -257,7 +261,7 @@ for (const width of [390, 1440]) {
       expect(be.s.calls.some((c) => c.action === 'admin.demo-reset')).toBe(false);
       await dialog.getByRole('button', { name: /تأكيد|نعم|أعِد|متابعة|موافق/ }).first().click();
       await expect.poll(() => be.s.calls.find((c) => c.action === 'admin.demo-reset')?.cohort_id).toBe(C1);
-      await expect(status).toHaveText('الحالة لم يُنشأ بعد: يُنشأ عند أول فتح');
+      await expect(status).toHaveText('لم يُنشأ بعد: يُنشأ عند أول فتح');
     });
 
     test('قبل الترحيل: «غير مفعّلة بعد» بلا زر فتح ولا روابط، والدفعة المفتوحة حسابها العام، والمغلقة بلا حساب، والمراقب لا يرى البطاقة', async ({ page }) => {
@@ -265,7 +269,7 @@ for (const width of [390, 1440]) {
       await route(page, be);
       await openCohortPage(page);
       const card = page.getByTestId('cohort-demo');
-      await expect(page.getByTestId('cohort-demo-status')).toHaveText('الحالة غير مفعّلة بعد');
+      await expect(page.getByTestId('cohort-demo-status')).toHaveText('غير مفعّلة بعد');
       await expect(card).toContainText('يُفعَّل بعد تحديث قاعدة البيانات، بلا نشر جديد');
       await expect(card).toContainText('استعمل الحساب التجريبي العام من النظرة العامة');
       await expect(card.getByRole('button')).toHaveCount(0);

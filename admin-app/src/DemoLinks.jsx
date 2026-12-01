@@ -90,7 +90,7 @@ export function DemoLinks({ state, load, cohort = null }) {
               </span>
             </div>
           )}
-          {links.length === 0 ? <p className="la-muted">لا روابط نشطة.</p> : (
+          {links.length === 0 ? <p className="demo-links-empty">لا روابط نشطة. أنشئ رابطًا لمن تريد أن يجرّب.</p> : (
             <ul className="demo-links-list" aria-label="الروابط النشطة">
               {links.map((l) => (
                 <li key={l.id}>
