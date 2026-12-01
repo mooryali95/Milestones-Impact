@@ -22,7 +22,9 @@ import '../../shared/css/journey-map.css';
 import '../../shared/css/presenter-qr.css';
 import '../../shared/css/attendance-sheet.css';
 import '../../shared/css/update-bar.css';
+import '../../shared/css/motion-tokens.css';
 import './styles.css';
+import '../../shared/css/app-motion.css';
 
 captureAttribution();
 // الرصد من جهة العميل (المرحلة 4): أخطاء الصفحة وفشل القطع، وإرسال ما بقي في الطابور بعد عودة الاتصال

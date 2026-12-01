@@ -38,7 +38,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  transition: all 0.5s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
   background: transparent;
 }
 @media (min-width: 768px) {
@@ -70,7 +70,7 @@
   color: var(--ink-soft);
   letter-spacing: 0.02em;
   position: relative;
-  transition: color 0.3s var(--ease);
+  transition: color var(--dur-base) var(--ease);
 }
 .header__nav-link::after {
   content: '';
@@ -80,7 +80,7 @@
   width: 0;
   height: 1px;
   background: var(--gold);
-  transition: width 0.4s var(--ease);
+  transition: width var(--dur-slow) var(--ease);
 }
 @media (min-width: 900px)  { .header__nav-link { font-size: 13.5px; } }
 @media (min-width: 1024px) { .header__nav-link { font-size: 14px; } }
@@ -99,7 +99,7 @@
   padding: 4px 12px;
   border: 1px solid var(--line-gold);
   border-radius: 100px;
-  transition: all 0.3s var(--ease);
+  transition: all var(--dur-base) var(--ease);
 }
 .header__nav-link--home::after { display: none; }
 .header__nav-link--home:hover {
@@ -115,7 +115,7 @@
   font-size: 12px;
   font-weight: 600;
   border-radius: 2px;
-  transition: all 0.4s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
@@ -166,7 +166,7 @@
   height: 2px;
   background: var(--petrol-deepest);
   border-radius: 2px;
-  transition: transform 0.3s var(--ease), opacity 0.3s var(--ease);
+  transition: transform var(--dur-base) var(--ease), opacity var(--dur-base) var(--ease);
 }
 .header__burger.is-open .header__burger-line:nth-child(1) {
   transform: translateY(7px) rotate(45deg);
@@ -186,7 +186,7 @@
   -webkit-backdrop-filter: blur(2px);
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.35s var(--ease), visibility 0.35s var(--ease);
+  transition: opacity var(--dur-base) var(--ease), visibility var(--dur-base) var(--ease);
   z-index: 190;
 }
 .mobile-overlay.is-open {
@@ -206,7 +206,7 @@
   transform: translateX(100%);
   /* المغلق مخفي عن Tab وقارئ الشاشة بعد انتهاء حركة الإغلاق */
   visibility: hidden;
-  transition: transform 0.4s var(--ease), visibility 0s linear 0.4s;
+  transition: transform var(--dur-slow) var(--ease), visibility 0s linear var(--dur-slow);
   display: flex;
   flex-direction: column;
   padding: 20px 24px 32px;
@@ -214,7 +214,7 @@
 .mobile-drawer.is-open {
   transform: translateX(0);
   visibility: visible;
-  transition: transform 0.4s var(--ease);
+  transition: transform var(--dur-slow) var(--ease);
 }
 @media (min-width: 768px) {
   .mobile-drawer,
@@ -243,7 +243,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.25s var(--ease);
+  transition: background var(--dur-base) var(--ease);
 }
 .mobile-drawer__close:hover {
   background: rgba(6, 30, 44, 0.12);
@@ -262,7 +262,7 @@
   color: var(--petrol-deepest);
   padding: 16px 8px;
   border-bottom: 1px solid rgba(6, 30, 44, 0.06);
-  transition: color 0.25s var(--ease), padding-right 0.25s var(--ease);
+  transition: color var(--dur-base) var(--ease), padding-right var(--dur-base) var(--ease);
 }
 .mobile-drawer__link:hover,
 .mobile-drawer__link:active {
@@ -281,7 +281,7 @@
   border-radius: 4px;
   cursor: pointer;
   letter-spacing: 0.02em;
-  transition: background 0.3s var(--ease);
+  transition: background var(--dur-base) var(--ease);
 }
 .mobile-drawer__cta:hover {
   background: var(--gold-deep);
@@ -394,7 +394,7 @@
   font-size: 15px;
   color: var(--sand-cream);
   letter-spacing: 0.01em;
-  transition: color 0.3s var(--ease);
+  transition: color var(--dur-base) var(--ease);
 }
 @media (min-width: 768px) {
   .footer__brand { font-size: 16px; }
@@ -402,7 +402,7 @@
 .footer__brand:hover { color: var(--gold-light); }
 
 /* شعارات الشركاء بدل أسمائهم النصية */
-.footer__brand--logo { display: inline-flex; align-items: center; opacity: 0.9; transition: opacity 0.3s var(--ease); }
+.footer__brand--logo { display: inline-flex; align-items: center; opacity: 0.9; transition: opacity var(--dur-base) var(--ease); }
 .footer__brand--logo:hover { opacity: 1; }
 .footer__brand-logo { display: block; height: 44px; width: auto; }
 @media (min-width: 768px) {
@@ -453,7 +453,7 @@
 }
 
 .footer__bottom-link {
-  transition: color 0.3s var(--ease);
+  transition: color var(--dur-base) var(--ease);
 }
 .footer__bottom-link:hover { color: var(--gold-light); }
 
