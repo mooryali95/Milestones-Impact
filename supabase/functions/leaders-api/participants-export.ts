@@ -1,0 +1,169 @@
+// ════════════════════════════════════════════════════════════════
+// admin.participants-export وcoord.participants-export وxp.participants-export: تنزيل بيانات المشاركين (تصور 2026-12-01)
+// ════════════════════════════════════════════════════════════════
+// مصدِّر واحد على الخادم: يحصر النطاق بالدور، ويحذف المجموعات غير المسموحة، ويكتب «غير متاح» في الخلية المحجوبة لمشارك
+// بعينه، ويسجل سطر participants_export لكل تنزيل (من، والنطاق، والمجموعات، وعدد الصفوف، وهل شمل التواصل). الأعمدة والصلاحيات
+// في participants-export.js (مصدر واحد مع الواجهات). حساب العرض خارج دائمًا (listed)، وحساب الاختبار خارج إلا باختيار المدير.
+// لا يُخزَّن الملف على الخادم: الرد صفوف، والمتصفح يبني الملف.
+import { all, allFor, audit, db, Fail } from './core.ts';
+import { cohortMemberIds } from './programs.ts';
+import { listed } from './counting.ts';
+import { coordPermissions, pickCohort } from './logic.js';
+import { stageNow } from './journey-map.js';
+import { exportColumns, exportFormatOf, exportPolicy, exportRows, needs, pickGroups, readScope } from './participants-export.js';
+import type { Admin } from './admin.ts';
+
+type Body = Record<string, any>;
+export type Who = { kind: 'admin' | 'coordinator' | 'advisor'; actor: string | null; role?: string; perms?: any; orgId?: string | null; expertId?: string | null };
+
+const COLS = 'id, full_name, job_title, email, phone, organization_id, organization_name, status, last_login_at, created_at, org_share_consented_at, is_test';
+
+// المشاركون المرشحون: listed (لا حساب عرض أبدًا)، بالمعرّفات أو بالجهة أو الكل
+async function people({ ids, orgId }: { ids: string[] | null; orgId: string | null }) {
+  if (ids) {
+    if (!ids.length) return [];
+    return allFor(ids, () => listed(db.from('participants').select(COLS)).order('id'), 'id');
+  }
+  return all((f: number, t: number) => {
+    let q = listed(db.from('participants').select(COLS));
+    if (orgId) q = q.eq('organization_id', orgId);
+    return q.order('id').range(f, t);
+  });
+}
+
+// دفعات مستشار الدفعة من مصدرها الواحد (advisor.ts: cohorts.advisor_expert_id)
+const advisorCohorts = (expertId: string) => import('./advisor.ts').then((m) => m.advisorCohorts(expertId));
+
+// المصادر بقدر المجموعات المختارة: لا يُقرأ ما لن يُكتب
+async function load(ps: any[], groups: string[]) {
+  const ids = ps.map((p) => p.id);
+  const n = needs(groups);
+  const out: any = { placements: [], baseline: {}, compare: {}, finals: {}, capstones: {}, journeys: {}, attendance: {}, active: {}, cohortOf: {} };
+  if (!ids.length) return out;
+  const [cohorts, enr] = await Promise.all([
+    db.from('cohorts').select('id, name, status, is_default, organization_id, starts_on, created_at').then((r: any) => (r.data || []) as any[]),
+    allFor(ids, () => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id').order('cohort_id')).catch(() => [] as any[]),
+  ]);
+  const enrBy = new Map<string, any[]>();
+  for (const e of enr as any[]) { if (!enrBy.has(e.participant_id)) enrBy.set(e.participant_id, []); enrBy.get(e.participant_id)!.push(e); }
+  for (const p of ps) out.cohortOf[p.id] = pickCohort({ enrollments: enrBy.get(p.id) || [], cohorts, organizationId: p.organization_id || null } as any).cohort?.name || null;
+  const jobs: Promise<unknown>[] = [];
+  if (n.levels) jobs.push(allFor(ids, () => db.from('placements').select('participant_id, dimension, level, approved_at').order('participant_id').order('dimension')).then((x) => { out.placements = x; }));
+  if (n.baseline) jobs.push((async () => {
+    // counting-exempt: آخر قياس قبلي لمعرّفات مصفاة بـlisted أعلاه
+    const as = await allFor(ids, () => db.from('assessments').select('id, participant_id, submitted_at, instruments!inner(kind)').eq('status', 'submitted').eq('instruments.kind', 'baseline').order('participant_id').order('submitted_at', { ascending: false }));
+    const last = new Map<string, string>();
+    for (const a of as as any[]) if (!last.has(a.participant_id)) last.set(a.participant_id, a.id);
+    const aids = [...last.values()];
+    const owner = new Map([...last].map(([pid, aid]) => [aid, pid]));
+    for (let i = 0; i < aids.length; i += 200) {
+      const { data } = await db.from('assessment_results').select('assessment_id, dimension, composite_pct').in('assessment_id', aids.slice(i, i + 200));
+      for (const r of (data || []) as any[]) (out.baseline[owner.get(r.assessment_id)!] ||= {})[r.dimension] = r.composite_pct;
+    }
+  })());
+  if (n.compare) jobs.push(import('./impact.ts').then((m) => m.compareFor(ids)).then((c: any) => { out.compare = c.rows || {}; }).catch((e) => { console.error('participants-export: compareFor', e); }));
+  if (n.final) jobs.push(Promise.all([
+    allFor(ids, () => db.from('final_evaluations').select('participant_id, score, decision, status, updated_at').order('participant_id').order('updated_at', { ascending: false })),
+    allFor(ids, () => db.from('capstones').select('participant_id, score').order('participant_id')),
+  ]).then(([fs, cs]) => {
+    for (const f of fs as any[]) out.finals[f.participant_id] ||= f;
+    for (const c of cs as any[]) out.capstones[c.participant_id] = c;
+  }));
+  if (n.status) jobs.push((async () => {
+    const [{ journeyFor }, { lastActiveFor }] = await Promise.all([import('./participant.ts'), import('./admin.ts')]);
+    // counting-exempt: حضور معرّفات مصفاة بـlisted أعلاه، عدّ لكل مشارك لا رقم مجمّع
+    const att = await allFor(ids, () => db.from('workshop_attendance').select('participant_id').order('participant_id')).catch(() => [] as any[]);
+    for (const a of att as any[]) out.attendance[a.participant_id] = (out.attendance[a.participant_id] || 0) + 1;
+    for (const p of ps) out.attendance[p.id] ??= 0;
+    out.active = await lastActiveFor(ps);
+    const queue = [...ps];
+    await Promise.all(Array.from({ length: 8 }, async () => {
+      for (let p = queue.shift(); p; p = queue.shift()) {
+        const j: any = await journeyFor(p, { lite: true }).catch(() => null);
+        if (j) out.journeys[p.id] = { stage: stageNow(j.journey || []).stage, progress: j.progress ?? null };
+      }
+    }));
+  })());
+  await Promise.all(jobs);
+  return out;
+}
+
+const DEPS = { members: cohortMemberIds, people, advisorCohorts, load, audit };
+
+// النطاق بعد حصره بالدور: { ids | orgId, target } أو رفض
+async function resolve(who: Who, b: Body, deps: any) {
+  const s: any = readScope(b);
+  if (s.error) throw new Fail(s.error, 400);
+  const within = (ids: string[], allow: Set<string>) => ids.filter((id) => allow.has(id));
+  if (who.kind === 'admin') {
+    if (s.scope === 'organization') return { orgId: s.id, ids: null, target: ['organizations', s.id] };
+    if (s.scope === 'cohort') {
+      const m = await deps.members(s.id);
+      if (!m) throw new Fail('الدفعة غير موجودة', 404);
+      return { ids: m.ids, orgId: null, target: ['cohorts', s.id] };
+    }
+    if (s.ids) return { ids: s.ids, orgId: null, target: ['participants', null] };
+    return { ids: null, orgId: null, target: ['participants', null] };
+  }
+  if (who.kind === 'coordinator') {
+    if (!who.orgId) throw new Fail('حسابك غير مرتبط بجهة', 403);
+    if (s.scope === 'organization' && s.id !== who.orgId) throw new Fail('هذه الجهة ليست جهتك', 403);
+    // تضييق اختياري بدفعة، والحصر في الجهة يبقى بعد التضييق (orgId)
+    if (s.scope === 'cohort') {
+      const m = await deps.members(s.id);
+      if (!m) throw new Fail('الدفعة غير موجودة', 404);
+      return { ids: m.ids, orgId: who.orgId, target: ['cohorts', s.id] };
+    }
+    return { ids: s.ids || null, orgId: who.orgId, target: ['organizations', who.orgId] };
+  }
+  if (who.kind === 'advisor') {
+    if (!who.expertId) throw new Fail('غير مصرح', 403);
+    const own = await deps.advisorCohorts(who.expertId);
+    if (!own.length) throw new Fail('لست مستشار دفعة', 403);
+    if (s.scope === 'organization') throw new Fail('نطاقك دفعاتك وحدها', 403);
+    if (s.scope === 'cohort' && !own.some((c: any) => c.id === s.id)) throw new Fail('هذه الدفعة ليست من دفعاتك', 403);
+    const cohortIds = s.scope === 'cohort' ? [s.id] : own.map((c: any) => c.id);
+    const members = new Set<string>();
+    for (const id of cohortIds) for (const pid of ((await deps.members(id))?.ids || [])) members.add(pid);
+    return { ids: s.ids ? within(s.ids, members) : [...members], orgId: null, target: s.scope === 'cohort' ? ['cohorts', s.id] : ['cohorts', null] };
+  }
+  throw new Fail('غير مصرح', 403);
+}
+
+export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
+  const policy = exportPolicy(who);
+  const groups = pickGroups(b.groups, policy.groups);
+  if (!groups.length) throw new Fail('لا بيانات مسموحة لك في هذا التنزيل', 403);
+  const asked: string[] = Array.isArray(b.groups) ? b.groups.map(String) : [];
+  const r = await resolve(who, b, deps);
+  let ps: any[] = await deps.people({ ids: r.ids, orgId: r.orgId });
+  // حساب الاختبار خارج إلا باختيار المدير الصريح، وحساب العرض خارج دائمًا (listed في القراءة، وهنا احتياطًا)
+  const withTest = who.kind === 'admin' && b.with_test === true;
+  ps = ps.filter((p: any) => !p.is_demo && (withTest || !p.is_test) && (!r.orgId || p.organization_id === r.orgId))
+    .sort((a: any, c: any) => String(a.full_name || '').localeCompare(String(c.full_name || ''), 'ar'));
+  const columns = exportColumns(groups, policy);
+  const data = await deps.load(ps, groups);
+  const rows = exportRows({ ...data, people: ps }, columns, policy);
+  const contact = groups.includes('contact');
+  const format = exportFormatOf(b.format);
+  await deps.audit(who.kind, who.actor, 'participants_export', r.target[0], r.target[1], null, {
+    scope: readScope(b).scope, organization_id: r.orgId, groups, rows: rows.length, contact, format, ...(withTest ? { with_test: true } : {}),
+  });
+  return { success: true, groups, withheld: asked.filter((k) => !policy.groups.includes(k)), columns, rows };
+}
+
+export function adminParticipantsExport(a: Admin, b: Body) {
+  return participantsExport({ kind: 'admin', actor: a.email, role: a.role }, b);
+}
+
+// المنسق: القائمة والتصدير شرطان (كما في لوحة الجهة)، والتواصل والمستوى بصلاحيتيهما، والمستوى بموافقة المشارك
+export function coordParticipantsExport(c: any, b: Body) {
+  const perms = coordPermissions(c.permissions, c.template);
+  if (!perms.list || !perms.export) throw new Fail('صلاحيتك لا تشمل تنزيل قائمة المشاركين', 403, 'forbidden');
+  return participantsExport({ kind: 'coordinator', actor: c.email || null, orgId: c.organization_id || null, perms }, b);
+}
+
+// مستشار الدفعة (مسؤولها، قرار المالك 2026-12-01): دفعاته وحدها، المستوى والحالة
+export function advisorParticipantsExport(e: any, b: Body) {
+  return participantsExport({ kind: 'advisor', actor: e.email || null, expertId: e.id || null }, b);
+}

@@ -1,11 +1,13 @@
 // زر التصدير الموحد: يسأل ماذا تصدّر وأي أعمدة، ثم يخرج ملف Excel بهوية واحدة. المنطق في exports.js.
 import React, { useState } from 'react';
-import { chosenColumns, loadColumns, rowsFor, saveColumns, sensitivePicked, subtitleFor, tableOf, whichOptions } from './exports.js';
+import { chosenColumns, contactFiltered, loadColumns, rowsFor, saveColumns, sensitivePicked, subtitleFor, tableOf, whichOptions } from './exports.js';
 import { useEscape, useUI } from './ui.jsx';
 
 // isTest: إن مُرّرت ظهر خيار «تضمين حسابات الاختبار» مطفأً افتراضيًا (withTest يبدأ به)، فلا تدخل الاختبارات الملف إلا صراحة (المرحلة 9)
-export function ExportDialog({ scope, meta, columns, sets: given, noun, onClose, isTest = null, withTest: startWith = false }) {
+export function ExportDialog({ scope, meta, columns: given0, contact = true, sets: given, noun, onClose, isTest = null, withTest: startWith = false }) {
   const { toast } = useUI();
+  // التواصل محجوب عمّن لا يملكه (contact=false): لا يظهر خيارًا ولا يدخل الملف
+  const columns = contactFiltered(given0, contact);
   const [withTest, setWithTest] = useState(startWith);
   const sets = isTest && !withTest ? Object.fromEntries(Object.entries(given).map(([k, v]) => [k, (v || []).filter((r) => !isTest(r))])) : given;
   const testN = isTest ? (given.all || []).filter(isTest).length : 0;
@@ -87,7 +89,7 @@ export function exportLabel({ label, all, filtered, selected = 0 }) {
  *   columns: { key: string, label: string, width?: number, get: (row: any) => any }[],
  *   all: any[], filtered?: any[], selected?: any[], noun?: string, className?: string, label?: string }} p
  */
-export default function ExportButton({ scope, meta, columns, all, filtered = all, selected = [], noun = 'سجل', className = 'refresh-btn', label = 'تصدير Excel', isTest = null, withTest = false }) {
+export default function ExportButton({ scope, meta, columns, contact = true, all, filtered = all, selected = [], noun = 'سجل', className = 'refresh-btn', label = 'تصدير Excel', isTest = null, withTest = false }) {
   const [open, setOpen] = useState(false);
   const { text, empty } = exportLabel({ label, all: all.length, filtered: filtered.length, selected: selected.length });
   // عند الصفر (المرحلة 15): الزر يبقى مكانه وفي ترتيب Tab بـaria-disabled، وسببه في title ونص sr-only، ولا يُعرض «(0)»
@@ -96,7 +98,7 @@ export default function ExportButton({ scope, meta, columns, all, filtered = all
       <button className={className} type="button" aria-disabled={empty ? 'true' : undefined} title={empty ? EXPORT_EMPTY : undefined} onClick={() => { if (!empty) setOpen(true); }}>
         {text}{empty && <span className="sr-only">: {EXPORT_EMPTY}</span>}
       </button>
-      {open && <ExportDialog scope={scope} meta={meta} columns={columns} sets={{ selected, filtered, all }} noun={noun} isTest={isTest} withTest={withTest} onClose={() => setOpen(false)} />}
+      {open && <ExportDialog scope={scope} meta={meta} columns={columns} contact={contact} sets={{ selected, filtered, all }} noun={noun} isTest={isTest} withTest={withTest} onClose={() => setOpen(false)} />}
     </>
   );
 }

@@ -164,7 +164,7 @@ export default function CohortRoster({ c, canWrite = false, stage = '', show = '
       <FilterBar scope={`cohort-roster-${c.id}`} state={f} set={setF} clear={clearF} replace={replaceF} fields={spec.fields} presets={ROSTER_PRESETS} counts={counts}
         shown={shown.length} total={all.length} noun="عضو" placeholder="ابحث بالاسم أو البريد أو الجوال" sorts={ROSTER_SORTS}
         actions={<>
-          <ExportButton scope="cohort-roster" meta={{ kind: 'CRS', title: `متابعة ${c.name}`, sheet: 'المتابعة', file: 'CohortFollowUp' }} columns={exportCols}
+          <ExportButton scope="cohort-roster" meta={{ kind: 'CRS', title: `متابعة ${c.name}`, sheet: 'المتابعة', file: 'CohortFollowUp' }} columns={exportCols} contact={canWrite}
             all={all} filtered={shown} selected={all.filter((m) => picked.has(m.id))} noun="عضو" />
           <button className="refresh-btn" type="button" onClick={() => setRetry((n) => n + 1)}>تحديث</button>
         </>} />

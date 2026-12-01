@@ -91,11 +91,12 @@ export const ROSTER_SORTS = [
 ];
 
 // ── التصدير: تعريف واحد للأعمدة، والزر الموحد يسأل ماذا يُصدَّر ──
+// البريد والجوال حساسان مطفآن افتراضيًا مع تنبيه، ولا يُعرضان لمن لا يملك التواصل (تصور تنزيل المشاركين 2026-12-01، المرحلة 1)
 /** @param {{ date: (d: any) => string }} fmt */
 export function rosterExportCols({ date }) {
   return [
-    { key: 'name', label: 'الاسم', width: 26, get: (m) => m.name }, { key: 'email', label: 'البريد', width: 30, get: (m) => m.email },
-    { key: 'phone', label: 'الجوال', width: 16, get: (m) => m.phone }, { key: 'title', label: 'المسمى', width: 22, get: (m) => m.job_title },
+    { key: 'name', label: 'الاسم', width: 26, get: (m) => m.name }, { key: 'email', label: 'البريد', width: 30, sensitive: true, contact: true, get: (m) => m.email },
+    { key: 'phone', label: 'الجوال', width: 16, sensitive: true, contact: true, get: (m) => m.phone }, { key: 'title', label: 'المسمى', width: 22, get: (m) => m.job_title },
     { key: 'org', label: 'الجهة', width: 24, get: (m) => m.organization_name }, { key: 'group', label: 'المجموعة', width: 18, get: (m) => m.group },
     { key: 'status', label: 'حالة الحساب', width: 18, get: (m) => PARTICIPANT_STATUS[m.status] || m.status },
     { key: 'stage', label: 'المرحلة الحالية', width: 28, get: stageAr }, { key: 'tracks', label: 'المسار المستمر', width: 22, get: (m) => m.tracks || [] },
