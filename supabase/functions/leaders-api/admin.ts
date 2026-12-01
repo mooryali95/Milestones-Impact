@@ -10,7 +10,7 @@ import { hasSecondFactor } from '../_shared/second_factor.js';
 import { baselineMinutes } from './assessment-time.ts';
 import { alertOps, all, allFor, approvedMail, audit, CONFIG, decidersOf, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, sendMail, storage, secretEquals } from './core.ts';
 import { orgCurrentCohort } from './cohort-intake.js';
-import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf, programStateCounts } from './logic.js';
+import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf, programStateCounts, finalPassed } from './logic.js';
 import { employerGaps, normCountry } from './countries.js';
 import { CAPSTONE_LOCKED, journeyFor, mePayload, participantPriority, pointsOf } from './participant.ts';
 import { recordTrackChange } from './track-history.ts';
@@ -348,7 +348,7 @@ async function programCounts(rows: any[], scope: string[] | null) {
   const enrBy = new Map<string, any[]>();
   for (const e of enr as any[]) if (keep.has(e.participant_id)) { if (!enrBy.has(e.participant_id)) enrBy.set(e.participant_id, []); enrBy.get(e.participant_id)!.push(e); }
   const finalBy = new Map<string, any>();
-  for (const f of finals as any[]) if (keep.has(f.participant_id) && !finalBy.get(f.participant_id)?.passed) finalBy.set(f.participant_id, f);
+  for (const f of finals as any[]) if (keep.has(f.participant_id) && !finalPassed(finalBy.get(f.participant_id))) finalBy.set(f.participant_id, f);
   return programStateCounts(rows, enrBy, cohorts, finalBy);
 }
 

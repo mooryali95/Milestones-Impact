@@ -4,7 +4,7 @@
 import { all, allFor, db, Fail, must } from './core.ts';
 import { baselineProgress } from './admin.ts';
 import { onboardingOf } from './onboarding.js';
-import { journeyApproved, pickCohort, programState, tallyOnce } from './logic.js';
+import { journeyApproved, pickCohort, programState, tallyOnce, finalPassed } from './logic.js';
 import { groupCols } from './coaching-groups.ts';
 import { areaPrefixes, changeRow, expertLoad, pipelineBy } from './insight.js';
 import { listed } from './counting.ts';
@@ -51,7 +51,7 @@ export async function adminInsight() {
     all((f, t) => db.from('final_evaluations').select('participant_id, status, decision').eq('status', 'approved').order('participant_id').range(f, t)) as Promise<any[]>,
   ]);
   const finalBy = new Map<string, any>();
-  for (const f of finals) finalBy.set(f.participant_id, f);
+  for (const f of finals) if (!finalPassed(finalBy.get(f.participant_id))) finalBy.set(f.participant_id, f);
   const enrOf = new Map<string, any[]>();
   for (const e of enr) { if (!enrOf.has(e.participant_id)) enrOf.set(e.participant_id, []); enrOf.get(e.participant_id)!.push(e); }
   // الحالة المحسوبة لكل مشارك (programState): المرحلة في الخط من الوقائع لا من الحالة المخزنة وحدها
