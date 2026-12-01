@@ -146,6 +146,7 @@ function Video({ item, open, onRefresh }) {
   );
 }
 
+import { DAY_STATE_AR } from '../../../supabase/functions/leaders-api/nadwa-days.js';
 import { COACH_STATUS, countAr, DIMENSIONS, READ_STATUS, SESSION_MODE_AR, sessionsBookedAr, SUBMISSION_STATUS } from '../../../supabase/functions/leaders-api/labels.js';
 import { STATUS_TITLES } from '../../../supabase/functions/leaders-api/capstone.js';
 import { SITES } from '../../../supabase/functions/_shared/sites.js';
@@ -210,7 +211,8 @@ function Workshop({ item, open, setToast, onRefresh }) {
       {/* نشاط ورشه اختيارية كلها (a.total صفر) أو نشاط اختياري في البرنامج: لا عدّاد ولا شريط، بل ما يعنيه للمشارك */}
       <div className="row between"><b className="small">{!a.sessions.length ? 'لم تُجدول بعد' : a.total ? `حضرت ${a.count} من ${a.total}` : 'ورش اختيارية: احضر ما يفيدك منها'}</b></div>
       {a.sessions.length > 0 && a.total > 0 && <Bar value={(a.count / a.total) * 100} label="الحضور" />}
-      {a.sessions.length > 0 ? (
+      {a.by_day && a.days?.length > 0 ? <TrainingDays days={a.days} sessions={a.sessions} open={open} busy={busy} join={join} verify={a.verify} onRefresh={onRefresh} />
+      : a.sessions.length > 0 ? (
         <ul className="act-list">
           {a.sessions.map((s) => (
             <li key={s.id} className="act-session">
@@ -227,6 +229,30 @@ function Workshop({ item, open, setToast, onRefresh }) {
       ) : <p className="h">ستظهر هنا مواعيد الجلسات وطريقتها حين تُجدول.</p>}
       {upcoming.length > 0 && hint && <p className="h">{hint}</p>}
     </div>
+  );
+}
+
+// «تدريبك» (باني الرحلة v4، المرحلة 1): أيام مجموعة المشارك وحدها، لكل يوم حالة واحدة وهدفه، والإجراء لليوم المفتوح أو القادم
+function TrainingDays({ days, sessions, open, busy, join, verify, onRefresh }) {
+  const byId = new Map(sessions.map((s) => [s.id, s]));
+  return (
+    <ol className="act-list training-days" data-testid="training-days" aria-label="تدريبك">
+      {days.map((d) => {
+        const s = byId.get(d.id);
+        return (
+          <li key={d.id} className={`act-session day-${d.state}`} data-testid="training-day">
+            <span className="grow">
+              <b>{d.key}</b><span className="small muted">{d.starts_at ? ` · ${fmtDay(d.starts_at)}، ${fmtTime(d.starts_at)}` : ''}{s?.location ? ` · ${s.location}` : ''}{s?.trainer ? ` · مع ${s.trainer}` : ''}</span>
+              {d.goal && <span className="small day-goal" style={{ display: 'block' }}>هدف اليوم: {d.goal}</span>}
+            </span>
+            <span className={`chip day-state ${d.state}`}>{DAY_STATE_AR[d.state]}</span>
+            {s && d.state === 'upcoming' && <AddToCalendar id={s.id} title={s.title} start={s.starts_at} end={s.ends_at} location={s.location} />}
+            {s && open && d.state === 'open' && s.can_join && <button className="btn sm" disabled={busy === s.id} onClick={() => join(s)}>انضم الآن</button>}
+            {s && open && d.state === 'open' && <CheckinHelp session={{ ...s, verify }} onDone={onRefresh} />}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

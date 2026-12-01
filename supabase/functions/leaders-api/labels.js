@@ -108,6 +108,8 @@ export const STAGE_OVERRIDE_AR = { open: 'فُتحت له', complete: 'اعتُ�
 export const MODE_AR = { in_person: 'حضوري', online: 'عن بعد', hybrid: 'مدمج', self: 'ذاتي عبر المنصة' };
 export const SESSION_MODE_AR = { in_person: 'حضوري', online: 'عن بعد', any: 'حضوري أو عن بعد' };
 export const VERIFY_AR = { qr: 'رمز QR يعرضه المدرب (في القاعة أو على الشاشة المشتركة)', join: 'الانضمام من التطبيق (للجلسات عن بعد)', manual: 'يسجله المدرب يدويًا', auto: 'آلي: يُحتسب لكل أعضاء الدفعة بانتهاء الجلسة' };
+// حالة يوم التدريب الواحدة في «تدريبك» (nadwa-days.js، باني الرحلة v4 المرحلة 1)
+export const DAY_STATE_AR = Object.freeze({ attended: 'حضرت', missed: 'فاتك', open: 'الآن', upcoming: 'قادم', undated: 'يُحدد موعده', cancelled: 'أُلغي' });
 // كيف سُجل حضور المشارك في جلسة جماعية (قيد workshop_attendance.method)
 export const ATTEND_METHOD_AR = Object.freeze({ qr: 'رمز QR', join: 'انضمام من التطبيق', manual: 'يدوي', hall: 'القاعة', remote: 'القاعة عن بعد', code: 'الأرقام الستة' });
 // أسباب التسجيل اليدوي للحضور في ورقة الحضور (تصور تشغيل الدفعة 2026-11-19، 4.2): قائمة قصيرة، ومعها «سبب آخر» بنص حر

@@ -232,7 +232,8 @@ export const MIGRATIONS = [
   '20261201300000_leaders_length_cue_lab12',
   '20261201310000_leaders_card_gate_with_document',
   '20261201320000_ecosystem_members',
-  '20261201330000_ecosystem_gateway',
+  '20261201500000_leaders_nadwa_days',
+  '20261201510000_ecosystem_gateway',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -375,5 +376,6 @@ export const MIGRATION_GATES = {
   '20261201300000_leaders_length_cue_lab12': ["tolerant", "بيانات محتوى فقط، تكملة 20261130800000: الخيارات الخاطئة تُطال لتصير بدائل مقنعة فلا تُعرف الصحيحة"],
   '20261201310000_leaders_card_gate_with_document': ["tolerant", "الدالة تقرأ القيمة الجديدة إن وُجدت وحدها (cardGateOf في logic.js)، وقبل الترحيل يفشل حفظها برسالة القاعدة وتبقى القيمتان القائمتان كما هما"],
   '20261201320000_ecosystem_members': ["tolerant", "admin-api (eco-overview) يتحمل غياب الدالة والجدولين: قبله يعرض تبويب «المنظومة» أن القاعدة لم تُحدَّث بعد"],
-  '20261201330000_ecosystem_gateway': ["tolerant", "leaders-api (eco.state) وadmin-api (eco-tool) يتحملان غياب الدوال: قبلها لا يظهر معيّن البوابة للمشارك، ويعرض تبويب الأداة أن القاعدة لم تُحدَّث بعد"],
+  '20261201500000_leaders_nadwa_days': ["tolerant", "قبله لا تُقرأ الأعمدة الجديدة (nadwa-days.ts: daysReady يسأل عنها مرة)، فتقول شبكة الأيام «غير مفعّلة بعد» وتُرفض كتاباتها بـnot_migrated،"],
+  '20261201510000_ecosystem_gateway': ["tolerant", "leaders-api (eco.state) وadmin-api (eco-tool) يتحملان غياب الدوال: قبلها لا يظهر معيّن البوابة للمشارك، ويعرض تبويب الأداة أن القاعدة لم تُحدَّث بعد"],
 };

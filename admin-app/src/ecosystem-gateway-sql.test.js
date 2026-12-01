@@ -1,4 +1,4 @@
-// ترحيل 20261201330000 (بوابة المنظومة وصورة كل أداة) على قاعدة مؤقتة حقيقية (PGlite): الانضمام باختيار صاحب البريد وربط ما
+// ترحيل 20261201510000 (بوابة المنظومة وصورة كل أداة) على قاعدة مؤقتة حقيقية (PGlite): الانضمام باختيار صاحب البريد وربط ما
 // أكّده وحده، والخروج يفك الروابط، وحساب مربوط بعضو لا يُنتزع، وصورة الأداة أعداد بلا محتوى، والدوال لـservice_role وحده.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 const mig = (f) => readFileSync(join(__dirname, '../../supabase/migrations', f), 'utf8');
 const MIG1 = mig('20261201320000_ecosystem_members.sql');
-const MIG = mig('20261201330000_ecosystem_gateway.sql');
+const MIG = mig('20261201510000_ecosystem_gateway.sql');
 const U = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const BEFORE = `create role anon; create role authenticated; create role service_role;
   create schema leaders;

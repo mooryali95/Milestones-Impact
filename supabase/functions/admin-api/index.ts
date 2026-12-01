@@ -843,7 +843,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       return json({ success: true, ready: true, people: data?.people || [], sspdf: data?.sspdf || null });
     }
     // صورة أداة واحدة (تبويبا «المخطِّط» و«SSPDF»): أعداد وحالات من جداولها عبر public.eco_admin_tool، بلا اسم مشروع ولا محتوى.
-    // بالصلاحية نفسها ECO:read، وقبل ترحيل 20261201330000 يعود ready:false
+    // بالصلاحية نفسها ECO:read، وقبل ترحيل 20261201510000 يعود ready:false
     if (action === "eco-tool") {
       const app = String(body.app || "");
       if (!["planner", "sspdf"].includes(app)) return json({ success: false, message: "أداة غير معروفة" }, 400);
