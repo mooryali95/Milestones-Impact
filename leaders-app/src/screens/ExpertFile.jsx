@@ -10,6 +10,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { EFFORT_AR } from '../../../supabase/functions/leaders-api/answer-review.js';
 import { OBS_KIND_AR, OBS_SOURCE_AR } from '../../../supabase/functions/leaders-api/observations.js';
 import { xpCall } from '../api.js';
+import { askConfirm } from '../ConfirmDialog.jsx';
 import { rubricVerdict } from '../../../supabase/functions/leaders-api/continuous.js';
 import { OVERRIDE_MIN } from '../../../supabase/functions/leaders-api/milestones.js';
 import { lastLine, NUDGE_OUTCOME_AR, NUDGE_SKIP_AR } from '../../../supabase/functions/leaders-api/nudge.js';
@@ -116,7 +117,7 @@ function NoteItem({ o, reload }) {
           <span className="small muted">· {OBS_SOURCE_AR[o.source]}{o.visible ? '' : ' · داخلية'}{o.created_at ? ` · ${day(o.created_at)}` : ''}{o.edited_at ? ` · ${NOTE_EDIT_AR.edited}` : ''}</span>
           {o.mine && <span className="row xf-note-acts">
             <button type="button" className="link small" disabled={busy} onClick={() => setEdit({ kind: o.kind, title: o.title || '', body: o.body })}>{NOTE_EDIT_AR.edit}</button>
-            <button type="button" className="link small" disabled={busy} onClick={() => { if (window.confirm(NOTE_EDIT_AR.confirm)) run('xp.observation-remove', {}, 'حُذفت الملاحظة.'); }}>{NOTE_EDIT_AR.remove}</button>
+            <button type="button" className="link small" disabled={busy} onClick={async () => { if (await askConfirm(NOTE_EDIT_AR.confirm, { ok: 'احذف الملاحظة', danger: true })) run('xp.observation-remove', {}, 'حُذفت الملاحظة.'); }}>{NOTE_EDIT_AR.remove}</button>
           </span>}
         </>
       )}
@@ -290,7 +291,7 @@ function FinalEval({ pid, f, advisor, reload }) {
         </>}
         {status === 'pending' && f.vote_block && <small className="muted" role="note">{finalWaitingAr(live.config, f.approval)}. {f.vote_block}.</small>}
         {status === 'pending' && !f.vote_block && <>
-          <button className="btn sm" disabled={busy} onClick={() => { if (window.confirm(finalApproveConfirm(live, f.approval))) run('xp.final-eval-vote', { vote: 'approve' }, 'سُجل اعتمادك'); }}>اعتمد</button>
+          <button className="btn sm" disabled={busy} onClick={async () => { if (await askConfirm(finalApproveConfirm(live, f.approval), { ok: 'اعتمد التقييم' })) run('xp.final-eval-vote', { vote: 'approve' }, 'سُجل اعتمادك'); }}>اعتمد</button>
           <input className="input" aria-label="سبب الإعادة" placeholder="سبب الإعادة (يصل لمن رفعه)" value={ret} onChange={(e) => setRet(e.target.value)} />
           <button className="btn ghost sm" disabled={busy || ret.trim().length < 10} onClick={() => run('xp.final-eval-vote', { vote: 'return', note: ret }, 'أُعيد للمراجعة')}>أعِد للمراجعة</button>
           <small className="muted">{FINAL_APPROVAL_AR[live.config?.approval]}: {f.approval?.yes} من {f.approval?.need}</small>

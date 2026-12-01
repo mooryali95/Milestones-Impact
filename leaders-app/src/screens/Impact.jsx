@@ -7,6 +7,7 @@
 // مطفأ تبقى خانة المدير وحدها (manager_only)، ومن لا مدير له يختار زميلًا أعلى أو «ذاتي فقط» بلا حبس.
 import React, { useCallback, useEffect, useState } from 'react';
 import { call } from '../api.js';
+import { askConfirm } from '../ConfirmDialog.jsx';
 import Assessment from './Assessment.jsx';
 import { ErrorBox } from '../ui.jsx';
 import { DIMENSIONS } from '../labels.js';
@@ -70,7 +71,7 @@ function Invite({ data, onChange }) {
   };
   // إلغاء الدعوة يوقف الرابط الذي وصل المقيّم، فلا يقع بنقرة عابرة (p-capstone-6)
   const revoke = async (r) => {
-    if (!window.confirm(`تُلغى دعوة ${r.full_name || r.email}، ويتوقف الرابط الذي وصله فلا يستطيع التقدير به. متابعة؟`)) return;
+    if (!(await askConfirm(`تُلغى دعوة ${r.full_name || r.email}، ويتوقف الرابط الذي وصله فلا يستطيع التقدير به. متابعة؟`, { ok: 'ألغِ الدعوة', danger: true }))) return;
     setError('');
     const res = await call('rater.revoke', { id: r.id });
     if (res.success) onChange(res); else setError(res.message);

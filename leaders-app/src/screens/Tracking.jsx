@@ -6,6 +6,7 @@
 // يقيس كل المنافع ويؤكدها راعي المبادرة. الملخص من الخادم وحده.
 import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
+import { askConfirm } from '../ConfirmDialog.jsx';
 import { drafts, useUnsavedGuard } from '../unsaved.js';
 import ChooseExpert from './ChooseExpert.jsx';
 import { CHECKPOINT_STATUS_AR } from '../../../supabase/functions/leaders-api/tracking.js';
@@ -74,7 +75,7 @@ export default function Tracking({ owner = '' }) {
   const setB = (k, patch) => setV({ ...v, benefits: { ...v.benefits, [k]: { ...v.benefits[k], ...patch } } });
 
   const save = async () => {
-    if (cp && !window.confirm(`تُرسل «${cp.title}» إلى راعي المبادرة ليؤكد الأرقام، ولا تُعدَّل حتى يرد. متابعة؟`)) return;
+    if (cp && !(await askConfirm(`تُرسل «${cp.title}» إلى راعي المبادرة ليؤكد الأرقام، ولا تُعدَّل حتى يرد. متابعة؟`, { ok: 'أرسل إلى الراعي' }))) return;
     setBusy(true); setMsg(null);
     const r = await call('tracking.save', { ...v, checkpoint: !!cp });
     setBusy(false);

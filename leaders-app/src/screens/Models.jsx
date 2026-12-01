@@ -6,6 +6,7 @@ import { flushSync } from 'react-dom';
 // ثم تسليم يمنح نقاط النموذج مرة واحدة، ثم تقييم المستشار وملاحظاته.
 import React, { createContext, Fragment, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { call } from '../api.js';
+import { askConfirm } from '../ConfirmDialog.jsx';
 import { ErrorBox, isoLtr } from '../ui.jsx';
 import { useUnsavedGuard } from '../unsaved.js';
 import { canStart, GUIDANCE_AR, GUIDANCE_PREFS, guidanceView, guideFor, nearExample, readGuidancePref, starterFor, takeWhyOnce, untouchedStarters, writeGuidancePref } from '../guide.js';
@@ -243,8 +244,8 @@ function ImportRows({ imp, rows, onChange }) {
   const has = rows.some((r) => r.some((c) => String(c || '').trim()));
   // المصدر فارغ بعد (تقييم سفراء T3: «لا يوجد استيراد»): الزر موجود ويظهر حين يُملأ المصدر، فالسطر يقول ذلك صراحة وبالترتيب
   if (!n) return <small className="muted" data-testid="import-empty">زر الاستيراد يظهر هنا حين تكتب صفوف «{imp.title || 'النموذج المصدر'}»: اكتبها هناك أولًا، ثم ارجع لتستوردها بضغطة بدل كتابتها مرتين.</small>;
-  const go = () => {
-    if (has && !window.confirm(`يستبدل الاستيراد الصفوف الحالية بـ ${n} صفًا من «${imp.title}». متابعة؟`)) return;
+  const go = async () => {
+    if (has && !(await askConfirm(`يستبدل الاستيراد الصفوف الحالية بـ ${n} صفًا من «${imp.title}». متابعة؟`, { ok: 'استبدل الصفوف', danger: true }))) return;
     onChange(imp.rows.map((r) => [...r]));
   };
   return <button type="button" className="btn ghost mt-add" onClick={go}>⇣ استورد {n} صفًا من «{imp.title}»</button>;

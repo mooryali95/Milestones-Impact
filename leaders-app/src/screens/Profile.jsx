@@ -7,6 +7,7 @@ import { gateDone } from '../gates.js';
 import SponsorNote from '../SponsorNote.jsx';
 import { LeaderPageEditor } from './LeaderPage.jsx';
 import { call, uploadFile } from '../api.js';
+import { askConfirm } from '../ConfirmDialog.jsx';
 import { countAr, VIEWER_PERM_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { certNameOk, latinDigits } from '../../../supabase/functions/leaders-api/logic.js';
 import { countryOptions, employerOf } from '../../../supabase/functions/leaders-api/countries.js';
@@ -110,7 +111,7 @@ function Passkeys({ onCount, bump }) {
   const [error, setError] = useState('');
   useEffect(() => { call('passkey.list').then((r) => setList(r.success ? r.passkeys : [])); }, [bump]);
   const remove = async (k) => {
-    if (!window.confirm(`حذف مفتاح «${k.device_label || 'بلا اسم'}»؟ لن يُدخل به بعد الآن، وتنتهي جلساتك على الأجهزة الأخرى.`)) return;
+    if (!(await askConfirm(`حذف مفتاح «${k.device_label || 'بلا اسم'}»؟ لن يُدخل به بعد الآن، وتنتهي جلساتك على الأجهزة الأخرى.`, { ok: 'احذف المفتاح', danger: true }))) return;
     setBusy(true); setError('');
     const r = await call('passkey.remove', { id: k.id });
     setBusy(false);

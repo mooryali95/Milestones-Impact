@@ -103,8 +103,9 @@ test('«اسأل المساعد»: سؤال وإجابة، و«أريد التأ
   // G3: الضغط يُسجَّل عددًا بمعرّف الرد وحده، بلا نص
   await expect.poll(() => { const { token: _t, idem: _i, ...rest } = s.calls.find((c) => c.action === 'guide.confirm') || {}; return rest; }).toEqual({ action: 'guide.confirm', message_id: 42 });
 
-  page.once('dialog', (d) => d.accept());
   await chat.getByRole('button', { name: 'احذف محادثتي' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('تختفي محادثتك');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'امسح المحادثة' }).click();
   await expect.poll(() => s.calls.some((c) => c.action === 'guide.clear')).toBe(true);
 });
 

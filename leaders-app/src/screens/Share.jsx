@@ -5,6 +5,7 @@
 // لكل رابط: لمن أُعطي، ومدته، وهل يكتب قارئه ملاحظة، وهل يحمّل PDF، وهل يرى المستوى والمسار. يُغيَّر متى شاء ويُلغى فورًا.
 import React, { useEffect, useMemo, useState } from 'react';
 import { call } from '../api.js';
+import { askConfirm } from '../ConfirmDialog.jsx';
 import { SHARE_DAYS, SHARE_STATE_AR } from '../../../supabase/functions/leaders-api/share.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
@@ -108,7 +109,7 @@ function LinkRow({ s, notesEnabled, readinessEnabled, onChange }) {
     if (r.success) onChange();
   };
   const revoke = async () => {
-    if (!window.confirm(`يُلغى رابط «${s.label}» فورًا، ولا يفتحه أحد بعده. متابعة؟`)) return;
+    if (!(await askConfirm(`يُلغى رابط «${s.label}» فورًا، ولا يفتحه أحد بعده. متابعة؟`, { ok: 'ألغِ الرابط', danger: true }))) return;
     setBusy(true);
     await call('capstone.share-revoke', { id: s.id });
     setBusy(false);

@@ -10,6 +10,7 @@ import { lazyRetry } from '../../../shared/ui/lazy-retry.js';
 import SusCard from '../SusCard.jsx';
 import AccountSwitch from '../AccountSwitch.jsx';
 import { xpCall, xpSession } from '../api.js';
+import { askConfirm } from '../ConfirmDialog.jsx';
 import { askSignOut } from '../SignOutDialog.jsx';
 import GoogleButton from '../GoogleButton.jsx';
 import Captcha from '../Captcha.jsx';
@@ -212,7 +213,7 @@ function TriageBoard({ queue, onOpen, onAnchor }) {
   const b = triageBoard(queue);
   if (!b || (!b.waiting.length && !b.idle.length && !b.late.length)) return null;
   const nudge = async (x) => {
-    if (!window.confirm(`يصل ${x.name || 'المشارك'} تذكير باسمك بخطوته التالية. أرسله؟`)) return;
+    if (!(await askConfirm(`يصل ${x.name || 'المشارك'} تذكير باسمك بخطوته التالية. أرسله؟`, { ok: 'أرسل التذكير' }))) return;
     if (nudging) return;
     setNudging(x.participant_id);
     const r = await xpCall('xp.nudge', { participant_ids: [x.participant_id] }).finally(() => setNudging(null));
@@ -309,7 +310,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
   };
   // H10: إجراء جماعي بلا تراجع، فيُؤكَّد بعدد ما سيُعلَّم مقروءًا. البطاقات (البوابات) خارجه
   const readAll = async (g) => {
-    if (!window.confirm(readAllConfirm(g))) return;
+    if (!(await askConfirm(readAllConfirm(g), { ok: 'علّمها مقروءة' }))) return;
     setBusy(true); say(null);
     const r = await xpCall('xp.review-bulk', { participant_id: g.id });
     setBusy(false);
