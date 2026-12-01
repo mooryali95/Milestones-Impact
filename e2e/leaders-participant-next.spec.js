@@ -57,6 +57,10 @@ test('قبل الاعتماد: الشريط معطل بـ aria-disabled وسبب
   await go.focus();
   await expect(go).toBeFocused();
   await expect(go).not.toHaveAttribute('disabled', /.*/);
+  // المراجعة: السبب مشروح في بطاقة «ماذا يحدث الآن»، فلا يكرره الشريط نصًا ظاهرًا يحجب خُمس الشاشة على 360؛
+  // يبقى مقروءًا لقارئ الشاشة عبر aria-describedby، والشريط بارتفاع زر واحد
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect((await page.getByTestId('next-bar').boundingBox()).height).toBeLessThanOrEqual(96);
 });
 
 test('المبادرة: «قدّم» يُري ما ينقص، والملفات في «المزيد» باقية', async ({ page }) => {

@@ -1341,7 +1341,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
       {act && (
         <div className="next-bar" data-testid="next-bar" role="region" aria-label="خطوتك التالية">
           <button type="button" className="btn gold" aria-disabled={act.disabled || undefined} aria-describedby={act.disabled ? 'nb-why' : undefined} onClick={runAct}>{act.label}</button>
-          {act.disabled && <span id="nb-why" className="small nb-why">{act.reason}</span>}
+          {act.disabled && <span id="nb-why" className="sr-only">{act.reason}</span>}
         </div>
       )}
       {toast && <div className="toast" role="status">{toast}</div>}
