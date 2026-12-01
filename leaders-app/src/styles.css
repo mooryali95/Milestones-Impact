@@ -2355,3 +2355,19 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 /* التأكيد قبل القرارات (ConfirmDialog.jsx): لوح الخروج نفسه؛ الفعل الخطِر بلون الخطر، وسطور الملخص تحت السؤال */
 .acct-sheet-options button.danger { color: var(--bad); border-color: var(--bad); }
 .confirm-lines { margin: 0; }
+
+/* شريط الخطوة التالية في الرحلة (المرحلة 1 من تصور سهولة الاستخدام): زر أساسي واحد ظاهر بلا تمرير، ثابت أسفل الصفحة
+   كشريط الحفظ، وفوق شريط التنقل السفلي على الهاتف. التمرير يترك له مساحته فلا يُحجب ما يأخذ التركيز (WCAG 2.4.11).
+   المقاسات من رموز التنقل القائمة، بلا مقاس حرفي جديد (سقف color-tokens.test.js) */
+:root { --next-bar-h: 76px; }
+.next-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--nav-s2);
+  padding: var(--nav-s4) var(--nav-s1); padding-bottom: max(var(--nav-s4), env(safe-area-inset-bottom)); margin-top: var(--nav-s11);
+  background: rgba(var(--rgb-brand-paper), .96); backdrop-filter: blur(6px); border-top: 1px solid rgba(var(--rgb-brand-gold), .3); }
+.next-bar .btn { flex: 1; }
+.next-bar .nb-why { flex-basis: 100%; color: var(--muted); }
+.next-bar .btn[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+html:has(.next-bar) { scroll-padding-bottom: var(--next-bar-h); }
+@media (max-width: 759px) {
+  main.with-tabbar .next-bar { bottom: var(--tabbar-h, calc(72px + env(safe-area-inset-bottom))); }
+  html:has(main.with-tabbar .next-bar) { scroll-padding-bottom: calc(var(--next-bar-h) + var(--tabbar-h, calc(72px + env(safe-area-inset-bottom)))); }
+}

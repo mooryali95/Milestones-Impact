@@ -17,6 +17,7 @@ import { ErrorBox } from '../ui.jsx';
 import { DIMENSIONS, dimOf, TIERS } from '../labels.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { BEHAVIOR_NA_MESSAGE, BEHAVIOR_NA_RULE, behaviorNaCounts, behaviorNaExcess, isBehaviorNa, MAX_BEHAVIOR_NA } from '../../../supabase/functions/leaders-api/logic.js';
+import { quizPosition } from '../participant-next.js';
 
 const ADVANCE_MS = 280;
 const BREAK_LINES = {
@@ -246,11 +247,14 @@ export default function Assessment({ kind = 'baseline', invite = false, onSubmit
     return inSec.length ? Math.round((inSec.filter(saved).length / inSec.length) * 100) : 0;
   };
   const unsaved = Object.values(pending);
+  // عداد «سؤال x من N» والوقت الباقي تقديرًا (المرحلة 1 من تصور سهولة الاستخدام)
+  const pos = quizPosition(idx, qs.length, data.assessment.est_minutes);
   const unsavedAr = countAr(unsaved.length, 'إجابة واحدة', 'إجابتان', 'إجابات', 'إجابة');
   const header = (
     <>
       <div className="quiz-head">
         <span className="small muted">{post ? 'القياس البعدي' : 'القياس المبدئي'}</span>
+        {mode === 'q' && <span className="small quiz-pos" data-testid="quiz-pos"><b>{pos.pos}</b>{pos.left ? ` · ${pos.left}` : ''}</span>}
         <span className="small quiz-count">أجبت <b>{answered}</b> من {qs.length}</span>
         {elapsed > 0 && <span className="small muted" aria-label="الوقت المنقضي في هذه الجلسة">· {elapsed} د</span>}
       </div>
@@ -277,7 +281,7 @@ export default function Assessment({ kind = 'baseline', invite = false, onSubmit
           <p>{data.assessment.intro || 'أسئلة قصيرة في الأطر الثلاثة. نتيجتها تحدد مسارك في كل إطار على حدة، فتبدأ من حيث أنت فعلًا.'}</p>
           {naLimit && qs.some((x) => x.tier === 'behavior' && x.options.some((o) => o.na)) && <p className="small">في عبارات الممارسة، {BEHAVIOR_NA_MESSAGE}، وأجب عن البقية بأقرب تكرار لما تفعله.</p>}
           {/* الزمن تقدير متوسط لا وعد: لا حد زمني، ويظهر الوقت المنقضي في الرأس أثناء الإجابة */}
-          <div className="alert info small"><Ico name="clock" /> {data.assessment.est_minutes ? `نحو ${data.assessment.est_minutes} دقيقة في المتوسط بلا حد زمني، ` : ''}{countAr(qs.length, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا')}. تُحفظ إجاباتك أولًا بأول.</div>
+          <div className="alert info small"><Ico name="clock" /> {data.assessment.est_minutes ? `نحو ${data.assessment.est_minutes} دقيقة في المتوسط بلا حد زمني، ` : ''}{countAr(qs.length, 'سؤال واحد', 'سؤالان', 'أسئلة', 'سؤالًا')}. تُحفظ إجاباتك أولًا بأول، وإن خرجت تعود إلى أول سؤال لم تُجب عنه.</div>
           {resumed && <div className="bar"><i style={{ width: `${pct}%` }} /></div>}
           <div className="row">
             <button className="btn gold" onClick={() => setMode('q')}>{resumed ? `تابع (${answered} من ${qs.length})` : 'ابدأ'}</button>
@@ -404,7 +408,7 @@ export default function Assessment({ kind = 'baseline', invite = false, onSubmit
         )}
         <div className="quiz-nav">
           <button className="link small" disabled={idx === 0} onClick={() => { setReturnTo((r) => (r === 'review' ? r : null)); setIdx(idx - 1); }}>السابق</button>
-          <span className="saving">{saving > 0 ? 'جارٍ الحفظ…' : answered && !unsaved.length ? 'محفوظ ✓' : ''}</span>
+          <span className="saving" role="status">{saving > 0 ? 'جارٍ الحفظ…' : answered && !unsaved.length ? 'محفوظ ✓' : ''}</span>
           {isComplete(q, answers, before)
             ? <button className="link small" onClick={() => { setReturnTo((r) => (r === 'review' ? r : null)); goNext(idx); }}>التالي</button>
             : <span />}

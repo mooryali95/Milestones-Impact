@@ -49,6 +49,8 @@ async function open(page) {
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-pdf-0000000000000000000000'); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  // الملفات في «المزيد» (المرحلة 1 من تصور سهولة الاستخدام): تُفتح إن كانت مطوية
+  await page.getByTestId('export-more').evaluate((e) => { e.open = true; });
 }
 
 const pagesOf = (buf) => (buf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;

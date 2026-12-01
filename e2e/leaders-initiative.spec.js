@@ -149,6 +149,8 @@ test('الوثيقة الاحترافية: النافذة تُفتح مع الن
   let answered = false;
   await open(page, { 'capstone.doc': async () => { await held; answered = true; return { success: true, doc: DOC }; } });
   await toCapstone(page);
+  // الملفات في «المزيد» (المرحلة 1 من تصور سهولة الاستخدام)
+  await page.getByTestId('export-more').locator('summary').click();
   const popup = page.waitForEvent('popup', { timeout: 3000 });
   await page.getByRole('button', { name: 'ملف العمل الكامل' }).click();
   const win = await popup;
@@ -160,6 +162,7 @@ test('الوثيقة الاحترافية: النافذة تُفتح مع الن
 test('الوثيقة الاحترافية: إن رفض الخادم تُغلق النافذة الفارغة وتظهر رسالته', async ({ page }) => {
   await open(page, { 'capstone.doc': { success: false, message: 'تعذّر تجهيز الوثيقة الآن' } });
   await toCapstone(page);
+  await page.getByTestId('export-more').locator('summary').click();
   const popup = page.waitForEvent('popup', { timeout: 3000 });
   await page.getByRole('button', { name: 'ملف العمل الكامل' }).click();
   const win = await popup;

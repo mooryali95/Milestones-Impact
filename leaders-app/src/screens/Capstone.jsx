@@ -615,19 +615,23 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
             {d.project_weight != null && <p className="small muted" data-testid="project-weight">وزن وثيقتك في نتيجتك {d.project_weight}%</p>}
             {msg?.err && <div className="alert err">{msg.err}</div>}
             {msg?.ok && !msg.submitted && <div className="alert ok">{msg.ok}</div>}
-            <button className="btn ghost block" disabled={!!busy} onClick={() => view()}>{busy === 'doc' ? 'لحظة…' : 'ملف العمل الكامل'}</button>
-            <button className="btn ghost block" disabled={!!busy} onClick={() => view('institutional')}>{busy === 'inst' ? 'لحظة…' : (d.doc_form?.name || 'الوثيقة المؤسسية')}</button>
-            <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('institutional')} aria-live="polite">{busy === 'pdf-inst' ? pdfNote || 'لحظة…' : docDownloadAr(d.doc_form?.name || 'الوثيقة المؤسسية')}</button>
-            <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('working')} aria-live="polite">{busy === 'pdf' ? pdfNote || 'لحظة…' : WORKING_DOWNLOAD_AR}</button>
             {editable && (
               <>
-                <button className="btn gold block" disabled={!!busy || !d.can_submit} onClick={() => setAskSubmit(true)}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
+                <button className="btn gold block" disabled={!!busy} aria-disabled={!d.can_submit || undefined} aria-describedby={!d.can_submit ? 'cp-submit-why' : undefined} onClick={() => { if (d.can_submit) setAskSubmit(true); else document.getElementById('cp-tasks-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
                 {askSubmit && <AskInline text={submitAskText} yes="قدّم الوثيقة" busy={busy === 'submit'} onYes={submit} onNo={() => setAskSubmit(false)} testid="submit-ask" />}
                 {/* لا زر معطل بلا سبب ظاهر: سبب canSubmit نفسه تحت الزر بخط مقروء */}
-                {!d.can_submit && <p className="alert warn small cp-blocker" role="status" data-testid="submit-blocker">{d.blocker || 'لا تُقدَّم الوثيقة الآن.'}</p>}
+                {!d.can_submit && <p className="alert warn small cp-blocker" role="status" id="cp-submit-why" data-testid="submit-blocker">{d.blocker || 'لا تُقدَّم الوثيقة الآن.'}</p>}
                 {d.can_submit && <small className="muted">بعد التقديم تُقفل الفصول حتى يرد المستشار{hasSponsor ? '، ثم يؤيدها راعيها' : ''}.</small>}
               </>
             )}
+            {/* الملفات والتحميل في «المزيد» (المرحلة 1 من تصور سهولة الاستخدام): باقية كلها، والزر الأساسي «قدّم» وحده ظاهر */}
+            <details className="cp-more" data-testid="export-more" open={!editable || undefined}>
+              <summary>المزيد: الملفات والتحميل</summary>
+              <button className="btn ghost block" disabled={!!busy} onClick={() => view()}>{busy === 'doc' ? 'لحظة…' : 'ملف العمل الكامل'}</button>
+              <button className="btn ghost block" disabled={!!busy} onClick={() => view('institutional')}>{busy === 'inst' ? 'لحظة…' : (d.doc_form?.name || 'الوثيقة المؤسسية')}</button>
+              <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('institutional')} aria-live="polite">{busy === 'pdf-inst' ? pdfNote || 'لحظة…' : docDownloadAr(d.doc_form?.name || 'الوثيقة المؤسسية')}</button>
+              <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('working')} aria-live="polite">{busy === 'pdf' ? pdfNote || 'لحظة…' : WORKING_DOWNLOAD_AR}</button>
+            </details>
             {msg?.submitted && <div className="alert ok" role="status" data-testid="submit-ok">{msg.ok}</div>}
           </section>
 
