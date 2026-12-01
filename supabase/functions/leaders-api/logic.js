@@ -1419,13 +1419,15 @@ export function workshopStatus(config, sessions, attended, now = Date.now(), day
         ...(s.day_goal_ar ? { goal: String(s.day_goal_ar) } : {}),
       };
     });
-  if (days?.group && list.some((s) => s.day_key)) {
+  // بلا مجموعة في دفعة أيامها بمجموعات: العد بالمفاتيح المختلفة عبر المجموعات (يوم أي مجموعة يُحتسب مرة)، لا بمجموع جلساتها
+  const group = days?.group || null;
+  if (list.some((s) => s.day_key) && (group || list.some((s) => s.day_key && s.group_id))) {
     const live = countedSessions(list);
-    const c = dayCount(live, days.group);
+    const c = dayCount(live, group);
     // يرى المشارك أيام مجموعته، وما حضره مع غيرها
-    const shown = list.filter((s) => !s.group_id || s.group_id === days.group || s.attended);
+    const shown = group ? list.filter((s) => !s.group_id || s.group_id === group || s.attended) : list;
     return { type: 'workshop', done: c.total > 0 && c.count >= c.total, count: c.count, total: c.total, verify, sessions: shown, by_day: true,
-      days: trainingDays(sessions || [], list, days.group, now) };
+      days: trainingDays(sessions || [], list, group, now) };
   }
   // العد على الجلسات الإلزامية وحدها. نشاط «ورش إضافية» (each): المطلوب كل ورشة إلزامية بعينها، وبلا واحدة يخمد (total 0)
   const live = countedSessions(list);

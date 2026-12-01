@@ -24,7 +24,7 @@ import { journeyTimeline, outsideSessions } from './journey-timeline.js';
 import { MARK_REASON_MAX, SESSION_MODE_AR } from './labels.js';
 import { COUNTING, COUNTING_AR, countingOf, countsItem, eachWorkshop, optionalSession } from './optional.js';
 import { optionalReady, sessionCols } from './workshop-optional.ts';
-import { DAY_COLS, dayDeleteGuard, dayGroupFor, daysReady, dayGuard } from './nadwa-days.ts';
+import { DAY_COLS, dayDeleteGuard, dayEditGuard, dayGroupFor, daysReady, dayGuard } from './nadwa-days.ts';
 import { journeyProgress } from './logic.js';
 import { withBridges } from './track-manifest.js';
 import { adminList as coachingGroupsList, decorateGroupRows, groupCols } from './coaching-groups.ts';
@@ -827,6 +827,8 @@ export async function workshopSave(a: any, b: Body) {
     // نسخة مما قبل الحفظ: يُقارن بها ما بعده (إشعار التغيير)، فلا تتبع صفًا يتغير بالحفظ نفسه
     const read = must(await db.from('workshop_sessions').select('*').eq('id', row.id).maybeSingle()) as any;
     prev = read ? { ...read } : null;
+    // يوم التدريب (الندوة): لا يتجاوز حفظ الجلسة قواعد تحرير اليوم (الدفعة والقفل)
+    await dayEditGuard(prev, out);
     await checkTrainer(row, out, prev);
     // تغيير الوسم لاحقًا: بمعاينة أثره بالأرقام ثم تأكيد صريح (counting_confirm)، وسجل بالأرقام نفسها
     if (prev && counting && counting !== countingOf(prev)) {

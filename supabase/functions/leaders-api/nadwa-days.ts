@@ -97,7 +97,7 @@ async function groupDays(c: any, reqId: string, groupId: string) {
   // optional-exempt: أيام المجموعة للدمج (نقل وإلغاء)، لا عدّ
   return (must(await db.from('workshop_sessions').select(`id, starts_at, ends_at, active, ${DAY_COLS}`).eq('requirement_id', reqId).eq('cohort_id', c.id).eq('group_id', groupId)) ?? []) as any[];
 }
-async function attendanceOf(ids: string[]) {
+export async function attendanceOf(ids: string[]) {
   if (!ids.length) return {};
   // counting-exempt: أي حضور يقفل اليوم عن النقل والإلغاء، كحارس الحذف
   const rows = ((await db.from('workshop_attendance').select('session_id').in('session_id', ids)).data || []) as any[];
@@ -243,6 +243,20 @@ export async function addDay(a: any, b: Body) {
 }
 
 /** يوم بمفتاح نُشر (أُرسلت دعوته) لا يُحذف: يُلغى. يستعمله admin.workshop-delete */
+/** حفظ جلسة هي يوم تدريب من «الحضور والجلسات» (workshopSave): بقواعد تحرير اليوم نفسها، فلا يُنقل عن دفعته ولا يُنقل أو يُلغى يوم مقفل */
+export async function dayEditGuard(prev: any, out: Body) {
+  if (!prev?.day_key) return;
+  if ('cohort_id' in out && (out.cohort_id || null) !== (prev.cohort_id || null)) {
+    throw new Fail('يوم التدريب لا يُنقل إلى دفعة أخرى. عدّله من أيام الدفعة', 409, 'day_cohort');
+  }
+  const at = (v: any) => (v ? Date.parse(v) : null);
+  const same = (k: string) => (k === 'starts_at' || k === 'ends_at' ? at(out[k]) === at(prev[k]) : k === 'active' ? (out.active !== false) === (prev.active !== false) : JSON.stringify(out[k] ?? null) === JSON.stringify(prev[k] ?? null));
+  const moving = ['active', 'starts_at', 'ends_at', 'mode', 'join_url', 'location_ar', 'capacity'].some((k) => k in out && !same(k));
+  if (moving && dayLocked(prev, await attendanceOf([prev.id]))) {
+    throw new Fail('هذا اليوم بدأ أو فيه حضور، فلا يُنقل ولا يُلغى ولا يتغير مكانه. يُعدَّل هدفه وعنوانه ومدربه وحدها', 409, 'day_locked');
+  }
+}
+
 export async function dayDeleteGuard(id: string) {
   if (!(await daysReady())) return;
   const { data } = await db.from('workshop_sessions').select('day_key, invited_at, starts_at').eq('id', id).maybeSingle();

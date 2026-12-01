@@ -179,7 +179,8 @@ export function planSummaryAr(plan) {
  * @returns {{ count: number, total: number, units: string[], attendedUnits: string[] }} */
 export function dayCount(live, group) {
   const unitOf = (s) => (s.day_key ? `k:${s.day_key}` : `s:${s.id}`);
-  const mine = live.filter((s) => !s.group_id || s.group_id === group);
+  // بلا مجموعة: كل يوم بمفتاحه مرة واحدة أيًا كانت مجموعته، فلا تُجمع أيام كل المجموعات مطلوبًا عليه
+  const mine = group ? live.filter((s) => !s.group_id || s.group_id === group) : live;
   const units = [...new Set(mine.map(unitOf))];
   const want = new Set(units);
   const done = new Set(live.filter((s) => s.attended && want.has(unitOf(s))).map(unitOf));
@@ -204,8 +205,9 @@ export const CROSS_GROUP_AR = Object.freeze({
 export function trainingDays(raw, shaped, group, now = Date.now()) {
   const att = new Set(shaped.filter((s) => s.attended).map((s) => (s.day_key ? `k:${s.day_key}` : `s:${s.id}`)));
   const open = new Map(shaped.map((s) => [s.id, s]));
+  const seen = new Set();
   return (raw || [])
-    .filter((s) => s.day_key && (!s.group_id || s.group_id === group))
+    .filter((s) => s.day_key && (!s.group_id || s.group_id === group || (!group && !seen.has(s.day_key) && seen.add(s.day_key))))
     .map((s) => {
       const sh = open.get(s.id);
       const undated = !s.starts_at || !s.ends_at;
