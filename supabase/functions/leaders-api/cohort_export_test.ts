@@ -113,3 +113,53 @@ Deno.test('المنسق: كل وثائق جهته بكل حالاتها دون �
   assertEquals(log[0][0], 'coordinator');
   assertEquals([log[0][6].scope, log[0][6].organization_id, log[0][6].include], ['organization', 'o1', 'all']);
 });
+
+// التصدير الموحد (قرار المالك 2026-11-30): الجهة بكل دفعاتها، والمنسق جهته وحدها، وسطر تدقيق بالفاعل والصيغة
+const O1 = '33333333-3333-3333-3333-333333333333';
+const O2 = '44444444-4444-4444-4444-444444444444';
+function orgDeps(log: any[]) {
+  return {
+    ...deps(log),
+    orgMembers: async (id: string) => (id === O1 ? { org: { id: O1, name: 'هيئة أ' }, ids: ['p1', 'p3'] } : id === O2 ? { org: { id: O2, name: 'هيئة ب' }, ids: ['p2'] } : null),
+    load: async (ids: string[]) => ({
+      people: [{ id: 'p1', full_name: 'سارة', organization_id: O1, email: 's@a.sa' }, { id: 'p3', full_name: 'منى', organization_id: O1 }, { id: 'p2', full_name: 'أحمد', organization_id: O2 }].filter((p) => ids.includes(p.id)),
+      capstones: [{ participant_id: 'p1', status: 'approved' }, { participant_id: 'p3', status: 'submitted' }, { participant_id: 'p2', status: 'approved' }],
+      charters: [],
+    }),
+  };
+}
+
+Deno.test('الجهة بكل دفعاتها: المدير أي جهة، وسطر تدقيق بنطاق الجهة والصيغة', async () => {
+  const log: any[] = [];
+  const r: any = await cohortExport({ kind: 'admin', actor: 'm@x.sa' }, { scope: 'organization', organization_id: O1, include: 'all', format: 'preview' }, orgDeps(log));
+  assertEquals(r.rows.map((x: any) => x.participant_id).sort(), ['p1', 'p3']);
+  assertEquals(r.organization, { id: O1, name: 'هيئة أ' });
+  assertEquals(JSON.stringify(r).includes('@'), false);
+  assertEquals(log.length, 1);
+  assertEquals(log[0].slice(0, 5), ['admin', 'm@x.sa', 'cohort_export', 'organizations', O1]);
+  assertEquals(log[0][6].scope, 'organization');
+  assertEquals(log[0][6].format, 'preview');
+});
+
+Deno.test('الجهة: المنسق جهته وحدها، وطلب جهة أخرى يُرفض بلا سجل', async () => {
+  const log: any[] = [];
+  const r: any = await cohortExport({ kind: 'coordinator', actor: 'c@a.sa', orgId: O1 }, { scope: 'organization' }, orgDeps(log));
+  assertEquals(r.rows.map((x: any) => x.participant_id), ['p1']);
+  assertEquals(log[0][0], 'coordinator');
+  assertEquals(log[0][4], O1);
+  await assertRejects(() => cohortExport({ kind: 'coordinator', actor: 'c@a.sa', orgId: O1 }, { scope: 'organization', organization_id: O2 }, orgDeps(log)));
+  await assertRejects(() => cohortExport({ kind: 'admin', actor: 'm' }, { scope: 'organization', organization_id: 'x' }, orgDeps(log)));
+  assertEquals(log.length, 1);
+});
+
+Deno.test('حارس الوثيقة الواحدة: نسخة المالك وWord للمدير ذي الكتابة والمالك، والمعتمدة للمعتمدة وحدها', async () => {
+  const { docExportGuard } = await import('./export-plan.js');
+  assertEquals(docExportGuard({ kind: 'admin', role: 'viewer' }, {}, 'draft'), { format: null });
+  assertEquals(docExportGuard({ kind: 'admin', role: 'viewer' }, { format: 'owner' }, 'approved').error, 'forbidden');
+  assertEquals(docExportGuard({ kind: 'admin', role: 'viewer', owner: true }, { format: 'word' }, 'approved'), { format: 'word' });
+  assertEquals(docExportGuard({ kind: 'admin', role: 'admin' }, { format: 'owner' }, 'draft'), { format: 'owner' });
+  assertEquals(docExportGuard({ kind: 'coordinator', orgId: 'o1' }, { format: 'word' }, 'approved').error, 'forbidden');
+  assertEquals(docExportGuard({ kind: 'coordinator', orgId: 'o1' }, { format: 'approved' }, 'submitted').error, 'not_approved');
+  assertEquals(docExportGuard({ kind: 'coordinator', orgId: 'o1' }, { format: 'preview' }, 'submitted'), { format: 'preview' });
+  assertEquals(docExportGuard({ kind: 'admin', role: 'admin' }, { format: 'excel' }, 'approved').error, 'bad_format');
+});

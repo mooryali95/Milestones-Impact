@@ -14,6 +14,7 @@ import { Empty, Meter, NoMatch, Spinner, StatusChip, useCopy, useUI } from '../u
 import { keepSpot, takeSpot } from '../review-queue.js';
 import { OrgSelect } from './Participants.jsx';
 import OrgForm from './OrgForm.jsx';
+import UnifiedExport from '../UnifiedExport.jsx';
 import { participantsAr, trackName } from '../../../supabase/functions/leaders-api/labels.js';
 import CoordinatorPanel from './CoordinatorPanel.jsx';
 import OrgTeam from './OrgTeam.jsx';
@@ -299,6 +300,8 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
   const { toast, confirm } = useUI();
   const copy = useCopy();
   const [d, setD] = useState(null);
+  // «تصدير المبادرات» الموحد للجهة بكل دفعاتها (قرار المالك 2026-11-30)
+  const [ux, setUx] = useState(false);
   // قائمة داخل صفحة الجهة ولها عنوانها، فلا يكتب شريطها في العنوان
   const [f, setF, clearF, replaceF] = useFilters(['q', 'status', 'track', 'sort'], {}, { scope: 'org-members', url: false });
   const [campaign, setCampaign] = useState('');
@@ -367,6 +370,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
   return (
     <>
       <button className="la-link" onClick={onBack}>→ كل الجهات</button>
+      {ux && <UnifiedExport start="organization" canWrite={canWrite} targets={{ organization: { id: o.id, name: o.name } }} onClose={() => setUx(false)} />}
       <section className="la-org-hero" style={{ '--org': orgColor(o) }}>
         <div className="la-row between">
           <div className="la-row"><span className="la-org-mark lg">{(o.short_name || o.name).slice(0, 2)}</span>
@@ -377,6 +381,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
             {/* ما يكتبه المشارك في «رشّحتك جهة؟» رموز الرعاية وحدها (قسم «رموز الرعاية» أدناه)، لا رمز رابط الدعوة */}
             <ExportButton scope="org-members" className="btn-sm ghost" meta={{ kind: 'ORG', title: `مشاركو ${o.name}`, subtitle: 'برنامج القادة', for: o.name, sheet: 'المشاركون', file: 'Organization', code: o.invite_code }}
               columns={memberCols} all={all} filtered={rows} selected={all.filter((p) => picked.has(p.id))} noun="مشارك" />
+            {!isNone && <button type="button" className="btn-sm ghost" onClick={() => setUx(true)}>تصدير المبادرات</button>}
             <button className="btn-sm ghost" onClick={printReport}>تقرير الجهة</button>
             {canWrite && !isNone && <button className="btn-sm ghost" onClick={() => onEdit(orgs.find((x) => x.id === o.id) || o)}>تحرير</button>}
           </div>
