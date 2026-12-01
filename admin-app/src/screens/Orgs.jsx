@@ -340,8 +340,8 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
   const allOn = rows.length > 0 && rows.every((p) => picked.has(p.id));
 
   const memberCols = [
-    { key: 'name', label: 'الاسم', width: 26, get: (p) => p.full_name }, { key: 'email', label: 'البريد', width: 30, get: (p) => p.email, sensitive: true },
-    { key: 'phone', label: 'الجوال', width: 16, get: (p) => p.phone, sensitive: true }, { key: 'title', label: 'المسمى', width: 22, get: (p) => p.job_title },
+    { key: 'name', label: 'الاسم', width: 26, get: (p) => p.full_name }, { key: 'email', label: 'البريد', width: 30, get: (p) => p.email, sensitive: true, contact: true },
+    { key: 'phone', label: 'الجوال', width: 16, get: (p) => p.phone, sensitive: true, contact: true }, { key: 'title', label: 'المسمى', width: 22, get: (p) => p.job_title },
     { key: 'status', label: 'الحالة', width: 18, get: (p) => STATUS[p.status] || p.status }, { key: 'track_title', label: 'المسار', width: 28, get: (p) => trackName(p.track, tt) },
     { key: 'track', label: 'رمز المسار', width: 10, get: (p) => p.track }, { key: 'approved', label: 'معتمد', width: 8, get: (p) => (p.approved ? 'نعم' : 'لا') },
     { key: 'seen', label: 'آخر دخول', width: 16, get: (p) => date(p.last_login_at) }, { key: 'joined', label: 'التسجيل', width: 16, get: (p) => date(p.created_at) },
@@ -380,7 +380,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
             {!isNone && <button className="btn-sm ghost" onClick={() => copy(inviteUrl(o), 'نُسخ رابط الدعوة')}>نسخ رابط الدعوة</button>}
             {/* ما يكتبه المشارك في «رشّحتك جهة؟» رموز الرعاية وحدها (قسم «رموز الرعاية» أدناه)، لا رمز رابط الدعوة */}
             <ExportButton scope="org-members" className="btn-sm ghost" meta={{ kind: 'ORG', title: `مشاركو ${o.name}`, subtitle: 'برنامج القادة', for: o.name, sheet: 'المشاركون', file: 'Organization', code: o.invite_code }}
-              columns={memberCols} all={all} filtered={rows} selected={all.filter((p) => picked.has(p.id))} noun="مشارك" />
+              columns={memberCols} contact={canWrite} all={all} filtered={rows} selected={all.filter((p) => picked.has(p.id))} noun="مشارك" />
             {!isNone && <button type="button" className="btn-sm ghost" onClick={() => setUx(true)}>تصدير المبادرات</button>}
             <button className="btn-sm ghost" onClick={printReport}>تقرير الجهة</button>
             {canWrite && !isNone && <button className="btn-sm ghost" onClick={() => onEdit(orgs.find((x) => x.id === o.id) || o)}>تحرير</button>}

@@ -17,6 +17,7 @@ import { Empty, Meter, NoMatch, Spinner, StatusChip, useUI, useWide } from '../u
 import { participantsAr, trackName } from '../../../supabase/functions/leaders-api/labels.js';
 import { assignOrgGuarded, enrollCohort } from '../cohort-guard.js';
 import ExportButton from '../ExportButton.jsx';
+import ParticipantsExportButton from '../ParticipantsExport.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, presetCounts, sortRows } from '../filters.js';
 import { phoneMatches } from '../../../supabase/functions/leaders-api/search-text.js';
@@ -296,8 +297,8 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const bulkDone = () => { setPicked(new Set()); load(serverQ); };
   const exportCols = [
     // البريد والجوال sensitive: غير مختارين افتراضيًا (chosenColumns)، ويُصدَّران باختيار صريح مع تنبيه (المرحلة 9)
-    { key: 'name', label: 'الاسم', width: 26, get: (p) => p.full_name }, { key: 'email', label: 'البريد', width: 30, sensitive: true, get: (p) => p.email },
-    { key: 'phone', label: 'الجوال', width: 16, sensitive: true, get: (p) => p.phone }, { key: 'title', label: 'المسمى', width: 22, get: (p) => p.job_title },
+    { key: 'name', label: 'الاسم', width: 26, get: (p) => p.full_name }, { key: 'email', label: 'البريد', width: 30, sensitive: true, contact: true, get: (p) => p.email },
+    { key: 'phone', label: 'الجوال', width: 16, sensitive: true, contact: true, get: (p) => p.phone }, { key: 'title', label: 'المسمى', width: 22, get: (p) => p.job_title },
     { key: 'org', label: 'الجهة', width: 24, get: (p) => orgOf(p)?.name || p.organization_name },
     { key: 'employer', label: 'جهة العمل', width: 24, get: (p) => employerOf(p) },
     { key: 'country', label: 'الدولة', width: 16, get: (p) => countryName(p.country) },
@@ -318,8 +319,10 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
         shown={shown.length} total={all.length} noun="مشارك" placeholder="ابحث بالاسم أو البريد أو الجوال أو الجهة"
         capped={cap ? { limit: cap, onSearch: (q) => load(q) } : null}
         actions={<>
-          <ExportButton scope="participants" meta={{ kind: 'PPL', title: 'مشاركو برنامج القادة', sheet: 'المشاركون', file: 'Participants' }} columns={exportCols}
+          <ExportButton scope="participants" meta={{ kind: 'PPL', title: 'مشاركو برنامج القادة', sheet: 'المشاركون', file: 'Participants' }} columns={exportCols} contact={canWrite}
             all={f.view === TEST_VIEW ? everyone : all} filtered={shown} selected={everyone.filter((p) => picked.has(p.id))} noun="مشارك" isTest={(p) => p.is_test === true} withTest={f.view === TEST_VIEW} />
+          {/* التنزيل الموحد بالمجموعات من الخادم (participants-export.ts): القياس والنتائج والنهائية مع الحجب والتدقيق. التصدير أعلاه باقٍ */}
+          <ParticipantsExportButton all={everyone} filtered={shown} selected={everyone.filter((p) => picked.has(p.id))} contact={canWrite} />
           {wide && <button type="button" className="refresh-btn pt-density" aria-pressed={compact} title="كثافة الجدول على الشاشة العريضة" onClick={() => setDensity(compact ? 'comfy' : 'compact')}>{compact ? 'عرض مريح' : 'عرض مضغوط'}</button>}
           <ColumnPicker cols={cols} onChange={setCols} />
           {canWrite && <button className="refresh-btn" type="button" onClick={() => setAdding(true)}>+ مشارك</button>}

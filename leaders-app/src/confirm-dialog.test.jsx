@@ -7,14 +7,19 @@ import { askConfirm } from './ConfirmDialog.jsx';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const SRC = join(process.cwd(), 'leaders-app/src');
+// القاعة المشتركة (shared/hall) تُعرض في تطبيق القادة أيضًا، فتدخل في الفحص نفسه
+const HALL = join(process.cwd(), 'shared/hall');
 const files = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? files(join(d, f)) : [join(d, f)]));
 const code = (p) => readFileSync(p, 'utf8').replace(/^\s*\/\/.*$/gm, '');
 
 describe('لا window.confirm في تطبيق القادة', () => {
   it('لا يبقى استدعاء لنافذة المتصفح في المصدر', () => {
-    const hits = files(SRC).filter((p) => /\.(jsx?|tsx?)$/.test(p) && !/\.test\./.test(p))
+    const hits = [...files(SRC), ...files(HALL)].filter((p) => /\.(jsx?|tsx?)$/.test(p) && !/\.test\./.test(p))
       .filter((p) => /\b(window|globalThis)\.confirm\s*\(|(^|[^.\w])confirm\s*\(\s*[`'"]/m.test(code(p)));
     expect(hits).toEqual([]);
+  });
+  it('القاعة في بوابة الخبير تتسلم لوح التأكيد', () => {
+    expect(readFileSync(join(SRC, 'screens/ExpertPortal.jsx'), 'utf8')).toMatch(/<HallControl [^>]*confirm=\{askConfirm\}/);
   });
   it('الخروج مبني على اللوح المشترك', () => {
     expect(readFileSync(join(SRC, 'SignOutDialog.jsx'), 'utf8')).toContain("from './ConfirmDialog.jsx'");

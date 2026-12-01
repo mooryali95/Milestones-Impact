@@ -2612,6 +2612,7 @@ create table if not exists leaders.workshop_sessions (
   group_id uuid,
   day_key text,
   day_goal_ar text,
+  day_moved_from timestamp with time zone,
   constraint workshop_sessions_capacity_check CHECK (((capacity IS NULL) OR ((capacity >= 1) AND (capacity <= 10000)))),
   constraint workshop_sessions_dates_check CHECK ((((starts_at IS NULL) AND (ends_at IS NULL)) OR ((starts_at IS NOT NULL) AND (ends_at IS NOT NULL) AND (ends_at > starts_at)))),
   constraint workshop_sessions_day_goal_check CHECK (((day_goal_ar IS NULL) OR (char_length(day_goal_ar) <= 300))),
@@ -6187,6 +6188,7 @@ begin
         capacity = case when d ? 'capacity' then (d->>'capacity')::integer else s.capacity end,
         expert_id = case when d ? 'expert_id' then (d->>'expert_id')::uuid else s.expert_id end,
         day_goal_ar = case when d ? 'day_goal_ar' then d->>'day_goal_ar' else s.day_goal_ar end,
+        day_moved_from = case when d ? 'day_moved_from' then (d->>'day_moved_from')::timestamptz else s.day_moved_from end,
         active = case when k = 'cancel' then false when d ? 'active' then (d->>'active')::boolean else s.active end
        where s.id = (o->>'id')::uuid and s.cohort_id = p_cohort and s.day_key is not null
          and (p_requirement is null or s.requirement_id = p_requirement)

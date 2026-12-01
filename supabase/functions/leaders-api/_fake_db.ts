@@ -157,7 +157,7 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
           const r = tables.workshop_sessions.find((x) => x.id === o.id && x.cohort_id === args.p_cohort && x.day_key
             && (!args.p_requirement || x.requirement_id === args.p_requirement) && (!args.p_group || x.group_id === args.p_group));
           if (!r) return fail('P0002', `workshop_days_apply: day ${o.id} outside cohort`);
-          const fields = ['title_ar', 'starts_at', 'ends_at', 'mode', 'join_url', 'location_ar', 'capacity', 'expert_id', 'day_goal_ar', 'active'];
+          const fields = ['title_ar', 'starts_at', 'ends_at', 'mode', 'join_url', 'location_ar', 'capacity', 'expert_id', 'day_goal_ar', 'day_moved_from', 'active'];
           for (const k of fields) if (k in d) r[k] = d[k];
           if (o.op === 'cancel') r.active = false;
           ids.push(r.id);

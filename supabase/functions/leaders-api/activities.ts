@@ -24,7 +24,7 @@ import { journeyTimeline, outsideSessions } from './journey-timeline.js';
 import { MARK_REASON_MAX, SESSION_MODE_AR } from './labels.js';
 import { COUNTING, COUNTING_AR, countingOf, countsItem, eachWorkshop, optionalSession } from './optional.js';
 import { optionalReady, sessionCols } from './workshop-optional.ts';
-import { DAY_COLS, dayDeleteGuard, dayEditGuard, dayGroupFor, daysReady, dayGuard } from './nadwa-days.ts';
+import { DAY_COLS, dayDeleteGuard, dayEditGuard, dayGroupFor, daysReady, dayGuard, movedReady } from './nadwa-days.ts';
 import { journeyProgress } from './logic.js';
 import { withBridges } from './track-manifest.js';
 import { adminList as coachingGroupsList, decorateGroupRows, groupCols } from './coaching-groups.ts';
@@ -60,8 +60,10 @@ async function journeySessions(ids: string[]): Promise<{ data: any[] }> {
   // ومعها وسم الورشة الاختيارية حين يوجد عموده (sessionCols)، فيقرؤه workshopStatus ويخرج بها من العد
   // أعمدة يوم التدريب (المرحلة 1 «الندوة») حين رُحّلت وحدها (nadwa-days.ts: daysReady)
   const cols = await sessionCols(JOURNEY_SESSION_COLS);
+  // والموعد الذي نُقل منه اليوم بعد الترحيل 20261201600000 (movedReady)، فيرى المشارك «نُقل إلى …»
+  const dayCols = (await daysReady()) ? `, ${DAY_COLS}${(await movedReady()) ? ', day_moved_from' : ''}` : '';
   // optional-exempt: الأعمدة من sessionCols ومعها أعمدة اليوم، والعد في workshopStatus بـcountedSessions
-  const res = await db.from('workshop_sessions').select((await daysReady()) ? `${cols}, ${DAY_COLS}` : cols).in('requirement_id', ids);
+  const res = await db.from('workshop_sessions').select(`${cols}${dayCols}`).in('requirement_id', ids);
   const rows = (res.data || []) as any[];
   const names = await trainerNames(rows.map((s) => s.expert_id));
   return { data: rows.map(({ expert_id, ...s }) => (expert_id && names[expert_id] ? { ...s, trainer: names[expert_id] } : s)) };
@@ -1031,12 +1033,13 @@ const trainerLeaves = (prev: any, out: Body, leave: Leave | 'delete') => !!prev.
 // seq: أدنى رقم تسلسل لملف يلي ما في يدهم. بلا ختم يؤخذ من وقت سطر السجل (الملف خرج قبله)، فالإلغاء يعلو الدعوة ولو تتابعا في ثانية
 type Told = { starts_at: string; ends_at: string; stale: boolean; seq: number };
 const TOLD_NOTICES = ['workshop.invite', 'workshop.change-notice', 'workshop.cancel-notice'];
-const TOLD_SAVES = ['workshop.create', 'workshop.update'];
+const TOLD_SAVES = ['workshop.create', 'workshop.update', 'workshop.day-move', 'workshop.day-edit'];
 const TOLD_SCAN = 300;
 async function toldOf(s: any): Promise<Told | null> {
   if (!s?.id || !s.cohort_id) return null;
-  if (s.invited_at && !isUndated(s)) return { starts_at: s.starts_at, ends_at: s.ends_at, stale: false, seq: 0 };
-  const { data, error } = await db.from('audit_log').select('id, action, after, created_at').eq('entity', 'workshop_sessions').eq('entity_id', s.id)
+  // يوم نُقل (day_moved_from) قد يكون نُقل «بلا بريد» وختم دعوته باقٍ: موعد ما أُبلغوا به من السجل لا من المخزَّن
+  if (s.invited_at && !isUndated(s) && !s.day_moved_from) return { starts_at: s.starts_at, ends_at: s.ends_at, stale: false, seq: 0 };
+  const { data, error } = await db.from('audit_log').select('id, action, before, after, created_at').eq('entity', 'workshop_sessions').eq('entity_id', s.id)
     .in('action', [...TOLD_NOTICES, ...TOLD_SAVES]).order('id', { ascending: false }).limit(TOLD_SCAN);
   if (error) { console.error('workshop told', s.id, error.message); return null; }
   const rows = (data || []) as any[];
@@ -1047,7 +1050,9 @@ async function toldOf(s: any): Promise<Told | null> {
   const cohortThen = before.find((r) => 'cohort_id' in r.after);
   if (cohortThen && (cohortThen.after.cohort_id || null) !== s.cohort_id) return null;
   // الموعد يومها: من آخر حفظ قبل البريد. وإن لم يبلغه المسح (سجل أطول من حده) فالمخزَّن إن كان لها موعد
-  const then = before.find((r) => 'starts_at' in r.after)?.after;
+  // وأدق منه: أول نقل من الشبكة بعد البريد يحمل في before الموعد الذي كان في يدهم (نُقل بلا بريد)
+  const movedAfter = rows.slice(0, at).filter((r) => (r.action === 'workshop.day-move' || r.action === 'workshop.day-edit') && r.before?.starts_at && r.before?.ends_at).pop()?.before;
+  const then = movedAfter || before.find((r) => 'starts_at' in r.after)?.after;
   const day = then?.starts_at && then?.ends_at ? then : isUndated(s) ? null : s;
   if (!day) return null;
   return { starts_at: day.starts_at, ends_at: day.ends_at, stale: whenOf(day) !== whenOf(s), seq: (Math.floor(Date.parse(String(rows[at].created_at || '')) / 1000) || 0) + 1 };
@@ -1165,6 +1170,48 @@ async function cancelNotice(a: any, stored: any, reason: Exclude<Leave, 'restore
   const r = { sent, failed, total: people.length, ...(queued ? { queued } : {}), ...(said !== 'none' ? { trainer: said } : {}), ...(told.stale ? { stale: true } : {}) };
   await audit('admin', a.email, 'workshop.cancel-notice', 'workshop_sessions', s.id, null, { ...r, reason, starts_at: s.starts_at });
   return r;
+}
+
+// ── بريد نقل يوم التدريب وإلغائه وإعادته من شبكة الأيام (المرحلة د، nadwa-days.ts: editDay) ──
+// الطريق نفسه الذي يسلكه حفظ الجلسة: الإلغاء بـcancelNotice (ملف إلغاء التقويم STATUS:CANCELLED)، والنقل بإشعار التغيير
+// (saveMail: ملف بالمعرّف نفسه ورقم تسلسل أعلى فيُحدَّث الموعد في التقويم)، والإعادة بالدعوة من جديد. المتأثرون من workshopRecipients
+// (أعضاء مجموعة اليوم، أو الدفعة كلها لليوم بلا مجموعة). send = false (اختيار «بلا بريد»): لا بريد، والموعد يُعاد فتح دعوته
+export type DayKind = 'move' | 'cancel' | 'restore';
+/** المعاينة قبل التأكيد: كم يُبلَّغ ومن المدرب، أو سبب ألا بريد */
+export async function dayMailPreview(prev: any, after: Body, kind: DayKind) {
+  if (kind === 'cancel') return leavePreview(prev, { active: false }, 'cancel');
+  if (kind === 'restore') return leavePreview(prev, { active: true }, 'restore');
+  const s = { ...prev, ...after };
+  const skip: CancelSkip | null = !prev.invited_at ? 'unannounced' : mailSkip(s);
+  if (skip) return { kind, notify: null, skipped: skip };
+  return { kind, notify: { members: (await workshopRecipients(s, true)).length, trainer: (await trainerContact(s.expert_id))?.full_name || null }, skipped: null };
+}
+// تذكيرات الموعد القديم ودعوته وإشعاره المنتظرة في الطابور لا تخرج بعد النقل
+const MOVED_SUBJECTS = [WORKSHOP_MAIL.invite.subject, WORKSHOP_MAIL.day.subject, WORKSHOP_MAIL.hour.subject, WORKSHOP_CHANGE_MAIL.subject];
+/** بعد كتابة اليوم: أختام التذكير تسقط عند تغير الموعد فيُذكَّر بالجديد (كحفظ الجلسة)، ثم البريد باختيار المدير */
+// claimed: أن هذا الطلب هو الذي غيّر حالة اليوم (كتابة مشروطة في editDay)، فطلبان معًا لا يُرسلان بريد الإلغاء أو الإعادة مرتين
+export async function dayMail(a: any, prev: any, kind: DayKind, send: boolean, claimed = true): Promise<Body> {
+  if (kind === 'cancel') {
+    // الملغى لا يُذكَّر به: فلتر التذكير يتجاهل غير القائم، وما ينتظر من دعوته وتذكيره يُترك في cancelNotice
+    return cancelNotice(a, prev, 'cancel', { notify: send, claimed, trainer: !!prev.expert_id });
+  }
+  if (kind === 'restore' && !claimed) return { invite: { skipped: 'already' } };
+  // «بلا بريد» في النقل: يبقى ختم الدعوة فلا تخرج دعوة جديدة، وتسقط أختام التذكير وحدها
+  const clearStamps = async (keepInvite = false) => {
+    const clear: Body = {};
+    for (const k of STAMPS) if (k in prev && !(keepInvite && k === 'invited_at')) clear[k] = null;
+    if (Object.keys(clear).length) must(await db.from('workshop_sessions').update(clear).eq('id', prev.id));
+  };
+  // المعاد يُدعى من جديد أو يبقى بلا دعوة، كإعادة الجلسة من حفظها
+  if (kind === 'restore') { await clearStamps(); return saveMail(a, prev.id, prev, { reinvite: send }, 'restore', true); }
+  const s = must(await db.from('workshop_sessions').select('*').eq('id', prev.id).maybeSingle()) as any;
+  if (!s) return {};
+  if (whenOf(prev) !== whenOf(s)) {
+    await clearStamps(!send);
+    await dropQueued(prev.id, MOVED_SUBJECTS);
+  }
+  if (!send) return { change: { skipped: 'opted_out' } };
+  return saveMail(a, prev.id, prev, { notify_change: true }, null, false, false);
 }
 
 export async function workshopDelete(a: any, b: Body) {
@@ -1532,7 +1579,13 @@ async function workshopRecipients(s: any, realOnly = false) {
   const cohort = (await db.from('cohorts').select('*').eq('id', s.cohort_id).maybeSingle()).data as any;
   if (!cohort) return [];
   // المنسحب والموقوف خارج البرنامج (inProgram مصدر واحد): لا دعوة ولا تذكير (كان الموقوف يُدعى)
-  const people = ((await cohortMembers(cohort)) as any[]).filter((m) => m.email && inProgram(m.status));
+  let people = ((await cohortMembers(cohort)) as any[]).filter((m) => m.email && inProgram(m.status));
+  // يوم مجموعة (المرحلة د): يُدعى ويُذكَّر ويُبلَّغ بنقله وإلغائه أعضاء مجموعته وحدهم، وبلا مجموعة أعضاء الدفعة كلهم كما كان.
+  // تعذّر قراءة الأعضاء يرمي، فلا يصل بريد يوم مجموعة إلى الدفعة كلها
+  if (s.group_id && people.length) {
+    const inGroup = new Set(((must(await db.from('cohort_group_members').select('participant_id').eq('cohort_id', s.cohort_id).eq('group_id', s.group_id)) ?? []) as any[]).map((r) => r.participant_id));
+    people = people.filter((m) => inGroup.has(m.id));
+  }
   if (!realOnly || !people.length) return people;
   const real = new Set((((must(await counted(db.from('participants').select('id').in('id', people.map((m) => m.id)))) ?? []) as any[])).map((x) => x.id));
   return people.filter((m) => real.has(m.id));

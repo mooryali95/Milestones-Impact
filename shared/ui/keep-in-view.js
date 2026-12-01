@@ -22,11 +22,11 @@ export function flipPlan({ top, bottom }, anchorTop, vh, edge = EDGE, gap = 4) {
   if (above > below) return { up: true, max: Math.max(0, Math.floor(above)) };
   return { up: false, max: Math.max(0, Math.floor(below)) };
 }
-/** أعلى أقرب سلف يقص ما يتجاوزه (جدول بتمرير أفقي)، أو null */
+/** أعلى أقرب سلف يتمرر (جدول بتمرير أفقي)، أو null. overflow:hidden/clip لا يتمرر، فلا يُعد هنا؛ ولهذا القوائم في الطبقة الثابتة افتراضًا */
 function clipTop(el, win) {
   for (let p = el.parentElement; p && p !== win.document?.body; p = p.parentElement) {
     const o = win.getComputedStyle?.(p);
-    if (o && (o.overflowY !== 'visible' || o.overflowX !== 'visible')) return p.getBoundingClientRect().top;
+    if (o && ['auto', 'scroll'].some((v) => o.overflowY === v || o.overflowX === v)) return p.getBoundingClientRect().top;
   }
   return null;
 }
@@ -54,4 +54,15 @@ export function keepInView(el, win = globalThis.window, anchor = el?.parentEleme
     if (v.max != null) { el.style.maxHeight = `${v.max}px`; el.style.overflowY = 'auto'; }
   }
   return dx;
+}
+/**
+ * موضع قائمة الطبقة الثابتة (position:fixed على body) من مستطيل زرها (قرار المالك 2026-12-01: قائمة «إجراءات» في بطاقة الجهة قصّها إطار البطاقة).
+ * تحت الزر، وإن ضاق ما تحته (أقل من 240px) واتسع ما فوقه أكثر فوقه، بارتفاع أقصى لا يخرج عن الشاشة.
+ * أفقيًا تُحاذى نهاية القائمة المنطقية نهاية الزر كما في رسمها داخل السلف (inset-inline-end:0): في RTL يسارها على يساره، وفي LTR يمينها على يمينه.
+ */
+export function anchorPlan(r, vw, vh, rtl = true, edge = EDGE, gap = 4) {
+  const below = Math.max(0, Math.floor(vh - r.bottom - gap - edge));
+  const above = Math.max(0, Math.floor(r.top - gap - edge));
+  const v = below < 240 && above > below ? { bottom: vh - r.top + gap, max: above } : { top: r.bottom + gap, max: below };
+  return rtl ? { ...v, left: Math.max(edge, r.left) } : { ...v, right: Math.max(edge, vw - r.right) };
 }

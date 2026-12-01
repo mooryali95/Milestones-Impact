@@ -87,6 +87,7 @@ import * as TD from './today-desk.ts';
 import * as CV from './cohort-visits.ts';
 import * as CU from './cohort-pulse.ts';
 import * as CX from './cohort-export.ts';
+import * as PX from './participants-export.ts';
 import * as CM from './commitments.ts';
 import * as GT from './guide-transcripts.ts';
 import { bookAccess } from './master-book.js';
@@ -598,6 +599,8 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   'xp.coaching-group': (e, b) => CG.expertSheet(e, b),
   'xp.coaching-group-mark': (e, b) => CG.expertMark(e, b),
   // المرحلة 8: طلبات الأقران في دفعاته
+  // تنزيل كشف دفعاته لمستشار الدفعة (مسؤولها، تصور 2026-12-01): المستوى والحالة وحدهما، وسطر participants_export
+  'xp.participants-export': (e, b) => PX.advisorParticipantsExport(e, b),
   'xp.peer-list': (e) => PR.expertList(e),
   'xp.peer-answer': (e, b) => PR.expertAnswer(e, b),
   'xp.peer-review': (e, b) => PR.expertReview(e, b),
@@ -631,6 +634,8 @@ const coordinator: Record<string, (c: any, b: Body, sessionId: string, ctx: any)
   // مفتاح الرؤية coord_initiatives يحجب المبادرات عن لوحة الجهة، فيحجب وثيقتها بالمعرّف أيضًا (N6)
   // تصدير مبادرات الدفعة (المرحلة 1): المعتمد من مشاركي جهة المنسق وحدها، والحصر في CX.coordExport
   'coord.cohort-export': (c, b) => CX.coordExport(c, b),
+  // تنزيل بيانات المشاركين (تصور 2026-12-01): جهته وحدها، والمجموعات والحجب بصلاحياته وموافقة المشارك، وسطر participants_export
+  'coord.participants-export': (c, b) => PX.coordParticipantsExport(c, b),
   // تصور الوثائق 2026-11-29: وثيقة مشارك من جهة المنسق بأي حالة للتصدير الجماعي (نسخة الإرسال المختومة)، ومفتاح الرؤية يحجبها
   'coord.doc-export': async (c, b) => { VS.requireVisible(await VS.visibilityOfOrg(c.organization_id), 'coord_initiatives'); return X.coordDocExport(c, b); },
   'coord.capstone': async (c, b) => { VS.requireVisible(await VS.visibilityOfOrg(c.organization_id), 'coord_initiatives'); return X.orgDoc(c.organization_id, b, c.permissions); },
@@ -934,6 +939,8 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.doc-export': (a, b) => X.adminDocExport(a, b),
   // تصدير مبادرات الدفعة (المرحلة 1): ملخص المعتمد بلا بيانات تواصل، وسطر cohort_export لكل طلب
   'admin.cohort-export': (a, b) => CX.adminExport(a, b),
+  // تنزيل بيانات المشاركين بالمجموعات (تصور 2026-12-01): لكل أدوار اللوحة، والتواصل لا يصل «عرض فقط»، وسطر participants_export
+  'admin.participants-export': (a, b) => PX.adminParticipantsExport(a, b),
   'admin.capstone-quality': () => X.adminQualityReport(),
   'admin.capstone-review': (a, b) => A.writer(a, X.adminReview, b),
   'admin.capstone-appeal': (a, b) => A.writer(a, X.adminAppeal, b),
