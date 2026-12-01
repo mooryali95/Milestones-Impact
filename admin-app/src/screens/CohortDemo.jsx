@@ -36,7 +36,7 @@ export function cohortDemoChips(s) {
     { key: 'state', text: 'قائم', tone: 'ok' },
     s.stage && { key: 'stage', text: `المرحلة: ${s.stage}` },
     { key: 'used', text: s.last_used_at ? `آخر استعمال ${dateTime(s.last_used_at)}` : 'لم يُستعمل بعد' },
-    s.last_opened_by && { key: 'opened', text: `آخر فتح ${dateTime(s.last_opened_at)} · الإدارة`, title: s.last_opened_by },
+    s.last_opened_by && { key: 'opened', text: `فتحته الإدارة ${dateTime(s.last_opened_at)}`, title: s.last_opened_by },
   ].filter(Boolean);
 }
 
@@ -115,9 +115,9 @@ export default function CohortDemo({ c, canWrite }) {
         </div>
         {!s && <p className="la-muted" role="status">تُقرأ حالة الحساب…</p>}
         {s && !s.failed && (
-          <ul className={`cd-chips ${usable && s.exists ? 'on' : ''}`} role="status" aria-label="حالة الحساب التجريبي" data-testid="cohort-demo-status">
+          <div role="status"><ul className={`cd-chips ${usable && s.exists ? 'on' : ''}`} aria-label="حالة الحساب التجريبي" data-testid="cohort-demo-status">
             {cohortDemoChips(s).map((x) => <li key={x.key} className={`la-chip ${x.tone || ''}`} title={x.title}>{x.text}</li>)}
-          </ul>
+          </ul></div>
         )}
       </header>
       {s?.failed && <p className="la-note" role="status">تعذّرت قراءة حالة الحساب التجريبي الآن. {s.message || 'أعد المحاولة بعد قليل.'}</p>}

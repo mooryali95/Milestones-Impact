@@ -205,7 +205,7 @@ for (const width of [390, 1440]) {
       await expect(status).toContainText('قائم');
       await expect(status).toContainText('المرحلة: التقرير النهائي');
       await expect(status).toContainText('آخر استعمال');
-      await expect(status).toContainText('آخر فتح');
+      await expect(status).toContainText('فتحته الإدارة');
       // البريد لا يُعرض: «الإدارة» في الشارة، والبريد في التلميح وحده
       await expect(status).not.toContainText('a@x.com');
       await expect(status.locator('[title="a@x.com"]')).toContainText('الإدارة');

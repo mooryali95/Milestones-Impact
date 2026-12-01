@@ -1356,13 +1356,12 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .cd-title .la-more { margin-block-start: var(--rd-1); }
 .cd-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--rd-s1h); }
 .cd-chips .la-chip { padding: var(--rd-s1) var(--rd-s2h); font-weight: 500; }
-.cd-chips .la-chip[title] { cursor: help; }
-.cd-card { border: 1px solid var(--line-strong); border-radius: var(--rd-s2h); padding: var(--rd-s4) var(--rd-s4); background: var(--sand-paper); display: grid; gap: var(--rd-s2h); }
+.cd-card { border: 1px solid var(--line-strong); border-radius: var(--rd-s3); padding: var(--rd-s4) var(--rd-s4); background: var(--sand-paper); display: grid; gap: var(--rd-s2h); }
 .cd-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--rd-s2h); flex-wrap: wrap; }
 .cd-card-head .la-chip { background: var(--brand-white); border: 1px solid var(--line-gold); color: var(--gold-text); }
 .cd-card .small { font-size: var(--rd-fs-s2); }
 .cd-dims { display: grid; gap: var(--rd-s2); margin-block-start: var(--rd-s1); }
-.cd-dim { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: center; gap: var(--rd-s3h); font-size: var(--rd-fs-m); font-weight: 600; color: var(--ink-soft); }
+.cd-dim { display: grid; grid-template-columns: 200px minmax(0, 420px); align-items: center; gap: var(--rd-s3h); font-size: var(--rd-fs-m); font-weight: 600; color: var(--ink-soft); }
 .cd-dim select { inline-size: 100%; min-block-size: 40px; border: 1px solid var(--line-strong); border-radius: var(--rd-s1h); padding: var(--rd-s1h) var(--rd-s2h); font: inherit; font-size: var(--rd-fs-m); font-weight: 400; color: var(--ink); background: var(--brand-white); }
 .cd-dim select:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 .cd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rd-s2h); }
@@ -1997,7 +1996,11 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .cx-include { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--radius); flex-direction: column; align-items: stretch; }
 @media (max-width: 720px) { .data-table td.la-row-acts { position: sticky; inset-inline-end: 0; z-index: 1; background: var(--off-white); box-shadow: 0 0 12px rgba(var(--rgb-061e2c), .08); } }
 /* روابط التجربة داخل بطاقة الحساب التجريبي للدفعة: بطاقة مستقلة، والنموذج صف واحد على المكتب */
-.cohort-demo .demo-links { border: 1px solid var(--line-strong); border-radius: var(--rd-s2h); margin: 0; padding: var(--rd-s4) var(--rd-s4); gap: var(--rd-s2h); }
+.cohort-demo .demo-links { border: 1px solid var(--line-strong); border-radius: var(--rd-s3); margin: 0; padding: var(--rd-s4) var(--rd-s4); gap: var(--rd-s2); }
+.cohort-demo .demo-links > p { margin: 0; }
+.cohort-demo .demo-links-form > label { display: grid; grid-template-rows: 20px 44px; gap: var(--rd-s1h); margin: 0; align-self: end; }
+.cohort-demo .demo-links-form > label > span { line-height: 20px; }
+.cohort-demo .demo-links-form input, .cohort-demo .demo-links-form select, .cohort-demo .demo-links-form > button { box-sizing: border-box; block-size: 44px; min-block-size: 44px; margin: 0; padding-block: 0; }
 .cohort-demo .demo-links > b { font-size: var(--rd-fs-l3); color: var(--ink); }
 .cohort-demo .demo-links-form { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto; gap: var(--rd-s3); align-items: end; }
 .cohort-demo .demo-links-form input, .cohort-demo .demo-links-form select { min-block-size: 40px; border-radius: var(--rd-s1h); inline-size: 100%; }
