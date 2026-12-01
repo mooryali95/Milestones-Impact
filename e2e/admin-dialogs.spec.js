@@ -169,7 +169,7 @@ test('نوافذ البرامج: «قارن» والتقييم الختامي و
   await page.getByRole('menuitem', { name: 'الفريق والمجموعات' }).click();
   const grp = page.getByRole('dialog', { name: /^الفريق والمجموعات:/ });
   await grp.getByRole('tab', { name: 'المجموعات ونمط العمل' }).click();
-  await grp.getByLabel('نمط العمل في التدريب').selectOption({ index: 1 });
+  await grp.getByTestId('mode-training').click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('alertdialog')).toContainText('لديك تعديلات لم تُحفظ');
   await page.getByRole('alertdialog').getByRole('button', { name: 'إغلاق دون حفظ' }).click();
@@ -177,7 +177,7 @@ test('نوافذ البرامج: «قارن» والتقييم الختامي و
   await page.getByRole('button', { name: /^إجراءات أخرى للدفعة/ }).first().click();
   await page.getByRole('menuitem', { name: 'الفريق والمجموعات' }).click();
   await grp.getByRole('tab', { name: 'المجموعات ونمط العمل' }).click();
-  await expect(grp.getByLabel('نمط العمل في التدريب')).toBeVisible();
+  await expect(grp.getByTestId('mode-training')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(grp).toBeHidden();
 

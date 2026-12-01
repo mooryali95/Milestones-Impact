@@ -14,7 +14,8 @@ SHARED_BRAND = os.path.join(ROOT, 'shared', 'brand')
 SHARED_VIDEO = os.path.join(ROOT, 'shared', 'video')
 
 # mi-tokens.css أولاً: يعرّف القيم الرسمية التي يشتق منها tokens.css
-SHARED_FILES = ['mi-tokens.css', 'tokens.css', 'base.css', 'layout.css', 'components.css']
+# motion.css بعد components.css: يوحد الظهور والضغط والانتقال بين الصفحات فوق المكونات
+SHARED_FILES = ['mi-tokens.css', 'motion-tokens.css', 'tokens.css', 'base.css', 'layout.css', 'components.css', 'motion.css']
 
 # ملف JS مُولَّد يبدأ بهذا السطر — عدّل المصدر في shared/js لا النسخة المولّدة
 JS_HEADER = "// ══ Auto-generated from shared/js — edit the source there, not this copy. ══\n"

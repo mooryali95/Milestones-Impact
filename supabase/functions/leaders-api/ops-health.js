@@ -149,6 +149,10 @@ export function opsVerdict(f, now = Date.now()) {
   if (cov && cov.fallback && cov.fallback !== 'ok') add('red', 'fallback_advisor', FALLBACK_STATE_AR[cov.fallback] || 'المشرف الافتراضي غير صالح', 'اختر مشرفًا افتراضيًا معتمدًا من الإعدادات العامة («المشرف الافتراضي»)', null, null, null, [fixFallback]);
   if (cov && Number(cov.nobody) > 0) add('red', 'uncovered', `${countWordAr(Number(cov.nobody), 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')} بلا أحد: لا محكّم لهم ولا مشرف افتراضي`, 'عيّن محكّمًا لدفعاتهم، أو اضبط المشرف الافتراضي من الإعدادات', null, null, null,
     [...uncoveredActions(cov.nobody_cohorts), ...(cov.fallback && cov.fallback !== 'ok' ? [] : [fixFallback])]);
+  // بطاقات مبادرة مسلّمة وصاحبها بلا أحد (المرحلة ج2): المشارك ينتظر اعتمادًا لا يملكه أحد. روابطها دفعات هذه البطاقات
+  // وحدها حيث يُعيَّن المستشار، وبتعيينه يصله بريدها مرة ويزول السطر. للإدارة وحدها، ولا يُقال للمشارك شيء منها
+  if (cov && Number(cov.cards_no_reviewer) > 0) add('red', CARDS_NO_REVIEWER_KEY, `${countWordAr(Number(cov.cards_no_reviewer), 'بطاقة مبادرة واحدة مسلّمة', 'بطاقتا مبادرة مسلّمتان', 'بطاقات مبادرة مسلّمة', 'بطاقة مبادرة مسلّمة')} بلا مراجع: لا مستشار لأصحابها ولا مشرف افتراضي`, 'عيّن مستشارًا للدفعة من ملفها، فيصله بريد كل بطاقة تنتظره', null, null, null,
+    [...uncoveredActions(cov.cards_no_reviewer_cohorts), ...(cov.fallback && cov.fallback !== 'ok' ? [] : [fixFallback])]);
   // تغطية المشرف العام: فوق الحد، أو دفعة كاملة بلا محكّم. للإدارة وحدها، ولا يُقال للمشارك شيء منها
   if (cov && Number(cov.covered) > OPS.supervisorLoadMax) add('amber', 'supervisor_load', `المشرف العام يغطي ${countWordAr(Number(cov.covered), 'مشاركًا واحدًا', 'مشاركَين', 'مشاركين', 'مشاركًا')} بلا محكّم صريح (الحد ${OPS.supervisorLoadMax})`, 'عيّن محكّمًا لدفعاتهم أو مجموعاتهم من فريق الدفعة');
   const bare = cov?.cohorts_without_judge || [];
@@ -159,6 +163,8 @@ export function opsVerdict(f, now = Date.now()) {
   return { level, label: LEVEL_AR[level], title: TITLE_AR[level], issues, banner: top ? top.banner : null, bannerSince: top?.bannerSince ?? null };
 }
 
+// مفتاح سطر «بطاقات مسلّمة بلا مراجع» في الحكم، ومرساة تنبيهه التشغيلي card_no_reviewer
+export const CARDS_NO_REVIEWER_KEY = 'cards_no_reviewer';
 // رابط إعداد المشرف الافتراضي في الإعدادات العامة (#/leaders/settings/<المجموعة>)
 export const FALLBACK_SETTING_HREF = '#/leaders/settings/fallback_advisor';
 /** روابط الدفعات التي فيها من لا يصل أحدًا: «دفعة كذا: 4» إلى ملف الدفعة حيث يُعيَّن مستشارها، ومن بلا دفعة سطر بلا رابط

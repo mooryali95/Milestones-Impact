@@ -105,7 +105,7 @@ export default function CohortExport({ cohort, onClose }) {
       <div className="la-form mi-form cv-form" role="dialog" aria-modal="true" aria-label={`تصدير مبادرات ${cohort.name}`}>
         <h3>تصدير مبادرات «{cohort.name}»</h3>
         {!book && (
-          <fieldset className="la-row" data-testid="cohort-export-include">
+          <fieldset className="la-row cx-include" data-testid="cohort-export-include">
             <legend className="la-muted">الحالة</legend>
             <label className="la-check"><input type="radio" name="cx-include" checked={include === 'approved'} onChange={() => setInclude('approved')} /> المعتمدة وحدها</label>
             <label className="la-check"><input type="radio" name="cx-include" checked={include === 'all'} onChange={() => setInclude('all')} /> الكل (غير المعتمدة مختومة «للاطلاع»)</label>
@@ -134,7 +134,7 @@ export default function CohortExport({ cohort, onClose }) {
             <label className="la-check"><input type="checkbox" checked={zip} disabled={!rows.length} onChange={(e) => setZip(e.target.checked)} /> ومعه المبادرات منفردة (ZIP بأسماء منتظمة وملف بيان)</label>
             <div className="la-row">
               <button type="button" className="btn-sm primary" disabled={!rows.length} onClick={() => setBook(true)}>الكتاب المدمج (PDF)</button>
-              <button type="button" className="btn-sm" disabled={!rows.length} onClick={() => setSheet(true)}>ملخص الدفعة (Excel)</button>
+              <button type="button" className="btn-sm ghost" disabled={!rows.length} onClick={() => setSheet(true)}>ملخص الدفعة (Excel)</button>
               <button type="button" className="btn-sm ghost" onClick={() => onClose()}>إغلاق</button>
             </div>
             </>)}

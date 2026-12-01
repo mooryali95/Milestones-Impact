@@ -10,7 +10,7 @@ import ExportButton from '../ExportButton.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, decodeState, isFiltered, presetCounts, sortRows } from '../filters.js';
 import { countAr, DIM_AR, EXPERT_REQUEST_STATUS, EXPERT_REQUEST_STATUS_TONE, EXPERT_ROLE_AR, LEVEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { MATCH_WEIGHTS, OFFER_HOURS } from '../../../supabase/functions/leaders-api/logic.js';
+import { MATCH_WEIGHTS, OFFER_HOURS, OPEN_UNOFFERED_HOURS } from '../../../supabase/functions/leaders-api/logic.js';
 
 const PART_AR = { fit: 'التخصص والمستوى', capacity: 'السعة المتاحة', quality: 'التقييم', context: 'القطاع', continuity: 'خدمه من قبل' };
 const LIVE = ['open', 'offered', 'accepted'];
@@ -100,9 +100,11 @@ export function ExpertAssign({ participantId, canWrite }) {
 }
 
 // «يحتاج تدخلًا»: ما لا يتحرك وحده. الطلب بلا خبير دائمًا، والمعروض الذي تقترب مهلته أو فاتت قبل أن يمر عليه
-// الخادم، والمقبول الذي طال بلا إغلاق، والمفتوح الذي لم يُعرض على أحد بعد يوم. الترتيب بالأولوية نفسها (تحليل لوحة الإدارة 2026-11-15)
+// الخادم، والمقبول الذي طال بلا إغلاق، والمفتوح الذي لم يُعرض على أحد بعد مهلته. الترتيب بالأولوية نفسها (تحليل لوحة الإدارة 2026-11-15)
+// openHours من OPEN_UNOFFERED_HOURS (كان يومًا): الطلب المفتوح يُعرض آليًا خلال دقائق ويكمله مرور الساعة، فما بقي بعدها
+// تعذّر عرضه. والحد نفسه يُظهره في «ينتظرني» (expert_unoffered)، فلا يقود بند الصندوق إلى عرض لا يظهر فيه طلبه
 const HOUR = 36e5;
-export const ATTENTION = { offerHours: 6, openHours: 24, acceptedDays: 30 };
+export const ATTENTION = { offerHours: 6, openHours: OPEN_UNOFFERED_HOURS, acceptedDays: 30 };
 const ageH = (iso, now) => (iso ? (now - Date.parse(iso)) / HOUR : 0);
 export function attentionRank(x, now = Date.now()) {
   if (x.status === 'unmatched') return 0;

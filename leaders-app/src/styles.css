@@ -722,6 +722,8 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 .op-hero { border-top: 4px solid var(--org, var(--copper)); }
 .op-seats { display: grid; place-items: center; text-align: center; color: var(--brand-white); }
 .op-seats b { font-size: 44px; line-height: 1; } .op-seats small { opacity: .75; }
+/* فحص الهاتف 2026-11-30: ترويسة أقصر ليظهر «يحتاج تدخلك» دون تمرير */
+@media (max-width: 600px) { .op-hero .op-intro { display: none; } .op-hero h1 { font-size: x-large; } .op-seats b { font-size: xx-large; } }
 .op-kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 16px; }
 .op-kpi { display: grid; gap: 2px; text-align: center; } .op-kpi b { font-size: 26px; color: var(--graphite); }
 .op-kpi + .op-kpi { margin-top: 0; }
@@ -776,7 +778,7 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 /* صفحة التحقق العامة /v/<الرقم> */
 .vf { max-width: 640px; margin: 0 auto; padding: 32px 16px 48px; }
 .vf-card { background: var(--surface); border: 1px solid var(--line); border-radius: 2px; padding: 28px; text-align: center; }
-.vf-state { display: inline-flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 300; margin: 6px 0 4px; }
+.vf-state { display: inline-flex; align-items: center; gap: 10px; font-size: 18px; line-height: 1.4; font-weight: 300; margin: 6px 0 4px; }
 .vf-state i { width: 12px; height: 12px; transform: rotate(45deg); background: var(--ok); }
 .vf-state.revoked i, .vf-state.replaced i, .vf-state.invalid i, .vf-state.missing i, .vf-state.registered i { background: var(--brand-muted-ghost); }
 .vf-name { font-size: 26px; font-weight: 300; margin: 18px 0 2px; }
@@ -785,7 +787,8 @@ body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-cal
 .vf dt { color: var(--muted); }
 .vf dd { margin: 0; }
 .vf-search { display: flex; gap: 8px; margin-top: 18px; }
-.vf-search .input { flex: 1; }
+.vf-search .input { flex: 1; min-width: 0; }
+.vf-note, .vf-empty { margin-inline: auto; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ══ صفحة الكتاب ══ */
@@ -1254,7 +1257,7 @@ html:has(.ws-bar) { scroll-padding-bottom: calc(var(--ws-bar-h, 120px) + 16px); 
 .cp-meter.ok .fg { stroke: var(--st-ok-dark); }
 .cp-meter b { position: absolute; top: 26px; font-size: 20px; }
 .cp-meter small { color: rgba(var(--rgb-brand-mist), .62); font-size: 14px; margin-top: 4px; }
-.cp-flow { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 16px 0 0; padding: 0; font-size: 14px; color: rgba(var(--rgb-brand-mist), .6); }
+.cp-flow { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 16px 0 0; padding: 0; font-size: 14px; color: rgba(var(--rgb-brand-mist), .82); }
 .cp-flow li { display: flex; align-items: center; gap: 6px; }
 .cp-flow li span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; border: 1px solid rgba(var(--rgb-brand-copper), .5); }
 .cp-flow li.now { color: var(--brand-white); } .cp-flow li.now span { background: var(--copper); color: var(--ink); border-color: var(--copper); }
@@ -2050,6 +2053,14 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .gd-drawer-body { padding: 16px; overflow-y: auto; height: 100%; box-sizing: border-box; }
 .gd-close { display: block; margin-inline-start: auto; margin-bottom: 8px; }
 .cp-guidance { align-self: stretch; }
+/* «التوجيه والإرشاد» على الرأس الداكن: نص فاتح وإطار ظاهر (جولة الجوال 2026-11-30) */
+.cp-hero .cp-guidance { color: var(--brand-white); background: transparent; border-color: rgba(var(--rgb-brand-mist), .55); }
+/* السابق والتالي المختصر: للهاتف وحده داخل شريط الحفظ، ويختفي مع لوحة المفاتيح */
+.ch-nav.compact { display: none; margin: 0; padding: 0; border: 0; background: none; }
+@media (max-width: 759px) { .ch-nav.compact { display: flex; margin: 0; flex: 1 1 100%; align-items: center; justify-content: space-between; gap: 8px; } .ch-nav.compact .ch-nav-pos { display: inline; } html:has(.wsheet :is(input, textarea):focus) .ch-nav.compact { visibility: hidden; pointer-events: none; } }
+/* الجداول داخل الفصول تُمرَّر في حاويتها لا في الصفحة */
+.wsheet .mf { min-width: 0; }
+.mtable-wrap, .mf-ex-t { max-width: 100%; }
 
 /* «اسأل المساعد» (GuideChat): رسائل المشارك والمساعد في سجل واحد */
 .gd-chat { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
@@ -2190,7 +2201,7 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 /* ══ رحلة المشارك: الرئيسية الأقصر، وتواريخ المراحل، وسبب التوقف، وتفصيل النتيجة، والملف المرفوع ══ */
 /* تاريخ المرحلة وسما في سطر وسومها، ونهاية الجارية وسبب التوقف سطران تحته */
 .stage-top .meta .tag.date { color: var(--graphite); font-weight: 600; border-radius: 12px; }
-.stage-end, .stage-hold { display: block; margin-top: 6px; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.stage-end, .stage-hold, .stage-group { display: block; margin-top: 6px; font-size: 14px; line-height: 1.6; color: var(--muted); }
 .stage-end { color: var(--graphite); font-weight: 600; }
 .stage-end[data-tone="soon"] { color: var(--gold-text); }
 .stage-end[data-tone="over"] { color: var(--bad); }
@@ -2319,3 +2330,22 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .xp-ov-filters > label { flex: 1 1 100%; }
 .xp-ov-filters select { width: 100%; }
 @media (min-width: 640px) { .xp-ov-filters > label { flex: 1 1 10em; } }
+
+/* درجات المعيار مقطع متصل واحد بدل أزرار متفرقة */
+.rubric-seg { display: inline-flex; gap: 0; }
+.rubric-seg .btn { border-radius: 0; margin: 0; min-width: 44px; }
+.rubric-seg .btn + .btn { border-inline-start-width: 0; }
+.rubric-seg .btn:first-child { border-start-start-radius: 8px; border-end-start-radius: 8px; }
+.rubric-seg .btn:last-child { border-start-end-radius: 8px; border-end-end-radius: 8px; }
+.rubric-seg .btn:focus-visible { position: relative; z-index: 1; }
+
+/* أهداف اللمس الموسعة: 44 بكسل على الشاشات اللمسية دون تكبير الشكل حيث لا حاجة */
+@media (pointer: coarse) {
+  .topbar-logo { position: relative; }
+  .topbar-logo::after { content: ""; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  button.link, a.link { min-height: 44px; display: inline-flex; align-items: center; }
+  select, select.input { min-height: 44px; }
+  input[type="checkbox"], input[type="radio"] { position: relative; }
+  :where(label:has(> input[type="checkbox"]), label:has(> input[type="radio"])) { min-height: 44px; display: inline-flex; align-items: center; }
+  .rubric-seg button { min-height: 44px; min-width: 44px; }
+}

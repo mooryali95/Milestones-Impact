@@ -257,7 +257,7 @@
     border-bottom: 1px solid rgba(11, 39, 47, 0.1);
     color: inherit;
     text-decoration: none;
-    transition: background 0.3s var(--ease), color 0.3s var(--ease), padding 0.3s var(--ease);
+    transition: background var(--dur-base) var(--ease), color var(--dur-base) var(--ease), padding var(--dur-base) var(--ease);
   }
   /* الداكن للتمرير: المسار المختار يتحوّل إلى لوح بترولي */
   .hero__track:hover,
@@ -271,14 +271,14 @@
     font-size: 14px;
     color: var(--gold-text);
     min-width: 24px;
-    transition: color 0.3s var(--ease);
+    transition: color var(--dur-base) var(--ease);
   }
   .hero__track-body { flex: 1; display: flex; flex-direction: column; gap: 4px; }
   .hero__track-name { font-size: 17px; font-weight: 600; }
-  .hero__track-desc { font-size: 13px; color: var(--ink-mid); transition: color 0.3s var(--ease); }
+  .hero__track-desc { font-size: 13px; color: var(--ink-mid); transition: color var(--dur-base) var(--ease); }
   .hero__track-arrow {
     color: var(--gold-text);
-    transition: transform 0.3s var(--ease), color 0.3s var(--ease);
+    transition: transform var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
   }
   .hero__track:hover .hero__track-num,
   .hero__track:hover .hero__track-arrow,
@@ -330,7 +330,7 @@
   background: var(--off-white);
   border: 1px solid var(--line);
   border-radius: 2px;
-  transition: all 0.5s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
   overflow: hidden;
 }
 @media (min-width: 768px) {
@@ -345,7 +345,7 @@
   width: 60px;
   height: 1px;
   background: var(--gold);
-  transition: width 0.5s var(--ease);
+  transition: width var(--dur-slow) var(--ease);
 }
 
 .concept__card:hover {
@@ -364,7 +364,7 @@
   line-height: 1;
   margin-bottom: 20px;
   display: inline-block;
-  transition: transform 0.5s var(--ease);
+  transition: transform var(--dur-slow) var(--ease);
 }
 .concept__card:hover .concept__card-icon {
   transform: scale(1.1) rotate(10deg);
@@ -461,7 +461,7 @@
   text-align: center;
   background: #FFFFFF;
   border: 1px solid var(--line);
-  transition: all 0.5s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
 }
 @media (min-width: 900px) {
   .model__node { padding: 32px 18px; }
@@ -521,7 +521,7 @@
   letter-spacing: 0.1em;
   color: var(--gold-text);
   margin-bottom: 8px;
-  transition: color 0.4s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 
 .model__node-icon {
@@ -529,7 +529,7 @@
   font-size: 32px;
   color: var(--gold);
   line-height: 1;
-  transition: color 0.4s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
   margin-bottom: 12px;
   display: block;
 }
@@ -540,7 +540,7 @@
   color: var(--petrol-deepest);
   margin-bottom: 4px;
   letter-spacing: -0.01em;
-  transition: color 0.4s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 
 .model__node-title-en {
@@ -550,14 +550,14 @@
   color: var(--gold-text);
   margin-bottom: 12px;
   letter-spacing: 0.01em;
-  transition: color 0.4s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 
 .model__node-desc {
   font-size: 13.5px;
   line-height: 1.7;
   color: var(--ink-mid);
-  transition: color 0.4s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 
 /* خط الموصل عند Mobile - عمودي */
@@ -706,7 +706,7 @@
   border: 1px solid var(--line);
   border-top: 2px solid var(--gold);
   border-radius: var(--radius);
-  transition: background 0.5s var(--ease), border-color 0.5s var(--ease), transform 0.5s var(--ease), box-shadow 0.5s var(--ease);
+  transition: background var(--dur-slow) var(--ease), border-color var(--dur-slow) var(--ease), transform var(--dur-slow) var(--ease), box-shadow var(--dur-slow) var(--ease);
 }
 @media (min-width: 1024px) {
   .gov-council { padding: 32px 26px 24px; }
@@ -718,7 +718,7 @@
   line-height: 1;
   color: var(--gold-text);
   margin-bottom: 18px;
-  transition: color 0.5s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 .gov-council__name {
   font-size: 21px;
@@ -726,7 +726,7 @@
   color: var(--petrol-deepest);
   letter-spacing: -0.01em;
   margin-bottom: 4px;
-  transition: color 0.5s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 .gov-council__en {
   font-family: var(--font-en);
@@ -736,7 +736,7 @@
   color: var(--ink-light);
   text-align: right;
   margin-bottom: 14px;
-  transition: color 0.5s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 .gov-council__role {
   font-size: 14.5px;
@@ -745,7 +745,7 @@
   padding-bottom: 18px;
   margin-bottom: 18px;
   border-bottom: 1px solid var(--line);
-  transition: color 0.5s var(--ease), border-color 0.5s var(--ease);
+  transition: color var(--dur-slow) var(--ease), border-color var(--dur-slow) var(--ease);
 }
 .gov-council__facts { margin: 0 0 18px; flex: 1; }
 .gov-council__fact + .gov-council__fact { margin-top: 14px; }
@@ -754,14 +754,14 @@
   font-weight: 600;
   color: var(--ink-light);
   margin-bottom: 4px;
-  transition: color 0.5s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 .gov-council__fact dd {
   margin: 0;
   font-size: 14px;
   line-height: 1.8;
   color: var(--ink-soft);
-  transition: color 0.5s var(--ease);
+  transition: color var(--dur-slow) var(--ease);
 }
 .gov-council__fact--out dd {
   font-size: 17px;
@@ -776,9 +776,9 @@
   border-top: 1px solid var(--line);
   font-size: 12.5px;
   color: var(--ink-mid);
-  transition: color 0.5s var(--ease), border-color 0.5s var(--ease);
+  transition: color var(--dur-slow) var(--ease), border-color var(--dur-slow) var(--ease);
 }
-.gov-council__meta span:first-child { font-weight: 700; color: var(--petrol-deepest); transition: color 0.5s var(--ease); }
+.gov-council__meta span:first-child { font-weight: 700; color: var(--petrol-deepest); transition: color var(--dur-slow) var(--ease); }
 
 /* الداكن للتمرير */
 .gov-council:hover {
@@ -856,9 +856,9 @@
   font-weight: 700;
   white-space: nowrap;
   border-radius: var(--radius);
-  transition: background 0.35s var(--ease), color 0.35s var(--ease);
+  transition: background var(--dur-base) var(--ease), color var(--dur-base) var(--ease);
 }
-.gov-chain__link svg { width: 16px; height: 16px; transition: transform 0.3s var(--ease); }
+.gov-chain__link svg { width: 16px; height: 16px; transition: transform var(--dur-base) var(--ease); }
 .gov-chain__link:hover,
 .gov-chain__link:focus-visible {
   background: var(--petrol-deepest);
@@ -919,7 +919,7 @@
   border: 1px solid var(--line);
   border-radius: 2px;
   padding: 36px 28px;
-  transition: all 0.6s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
   overflow: hidden;
   min-height: 480px;
 }
@@ -938,7 +938,7 @@
   background: var(--product-accent, var(--gold));
   transform-origin: right;
   transform: scaleX(0.4);
-  transition: transform 0.6s var(--ease);
+  transition: transform var(--dur-slow) var(--ease);
 }
 .product-card:hover::before {
   transform: scaleX(1);
@@ -951,7 +951,7 @@
   inset: 0;
   background: radial-gradient(circle at 80% 0%, var(--product-glow, rgba(200, 164, 92, 0.06)), transparent 50%);
   opacity: 0;
-  transition: opacity 0.6s var(--ease);
+  transition: opacity var(--dur-slow) var(--ease);
   pointer-events: none;
 }
 .product-card:hover::after { opacity: 1; }
@@ -1110,7 +1110,7 @@
   font-weight: 600;
   border: 1px solid var(--product-accent, var(--gold));
   border-radius: 2px;
-  transition: all 0.4s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
   position: relative;
   overflow: hidden;
 }
@@ -1120,7 +1120,7 @@
   inset: 0;
   background: var(--product-accent, var(--gold));
   transform: translateX(100%);
-  transition: transform 0.4s var(--ease);
+  transition: transform var(--dur-slow) var(--ease);
   z-index: 0;
 }
 .product-card__cta > * { position: relative; z-index: 1; }
@@ -1136,7 +1136,7 @@
 .product-card__cta-arrow {
   width: 14px;
   height: 14px;
-  transition: transform 0.3s var(--ease);
+  transition: transform var(--dur-base) var(--ease);
 }
 .product-card__cta:hover .product-card__cta-arrow {
   transform: translateX(-4px);
@@ -1187,7 +1187,7 @@
   border: 1px solid var(--line);
   border-radius: 2px;
   text-align: center;
-  transition: all 0.5s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -1266,7 +1266,7 @@
   font-size: 13px;
   color: var(--petrol-mid);
   letter-spacing: 0.02em;
-  transition: color 0.3s var(--ease);
+  transition: color var(--dur-base) var(--ease);
   position: relative;
   z-index: 1;
 }
@@ -1382,7 +1382,7 @@
   font-weight: 600;
   letter-spacing: 0.01em;
   border-radius: 2px;
-  transition: all 0.4s var(--ease);
+  transition: all var(--dur-slow) var(--ease);
   position: relative;
   overflow: hidden;
 }
@@ -1395,7 +1395,7 @@
   inset: 0;
   background: linear-gradient(90deg, var(--gold-deep), var(--gold));
   transform: translateX(100%);
-  transition: transform 0.5s var(--ease);
+  transition: transform var(--dur-slow) var(--ease);
   z-index: 0;
 }
 .ecosystem__contact-cta > * { position: relative; z-index: 1; }
@@ -1407,29 +1407,11 @@
 .ecosystem__contact-cta-arrow {
   width: 16px;
   height: 16px;
-  transition: transform 0.3s var(--ease);
+  transition: transform var(--dur-base) var(--ease);
 }
 .ecosystem__contact-cta:hover .ecosystem__contact-cta-arrow {
   transform: translateX(-4px);
 }
-
-
-/* ══════════════════════════════════════════════════════════════════
-   ✨ REVEAL ANIMATIONS (مشترك)
-   ══════════════════════════════════════════════════════════════════ */
-.reveal {
-  opacity: 0;
-  transform: translateY(20px);
-  transition: opacity 0.8s var(--ease), transform 0.8s var(--ease);
-}
-.reveal.in-view {
-  opacity: 1;
-  transform: translateY(0);
-}
-.reveal-delay-1 { transition-delay: 0.1s; }
-.reveal-delay-2 { transition-delay: 0.2s; }
-.reveal-delay-3 { transition-delay: 0.3s; }
-.reveal-delay-4 { transition-delay: 0.4s; }
 
 
 /* ══════════════════════════════════════════════════════════════════

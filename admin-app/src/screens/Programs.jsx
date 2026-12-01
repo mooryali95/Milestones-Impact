@@ -477,7 +477,7 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
                   <td title="من يتبع الدفعة فعلًا: المسجّل فيها صراحة ومن انضم بجهتها. هو العدد نفسه في المجموعات والقاعة.">{c.members ?? c.enrolled ?? 0}{c.enrolled > 0 && c.enrolled !== c.members && <> <small className="la-muted">({c.enrolled} بتسجيل صريح)</small></>}</td>
                   <td>{(() => { const h = cohortHub({ cohort: c, cohorts: d.cohorts, orgs: d.organizations, programs }); return <span className={`la-chip ${h.missing ? 'warn' : 'ok'}`}>{hubSummary(h)}</span>; })()}</td>
                   {/* فعل أساسي واحد لكل صف (تدقيق 2026-11-23): «افتح ملف الدفعة»، والبقية في قائمة ⋯ */}
-                  <td className="la-row-acts"><button className="btn-sm primary" onClick={() => onCohort(c.id)}>افتح ملف الدفعة</button> <button type="button" className="btn-sm ghost" aria-label={`تصدير مبادرات الدفعة «${c.name}»`} onClick={() => setUx(c)}>تصدير المبادرات</button> <MoreMenu label={`إجراءات أخرى للدفعة «${c.name}»`} items={[
+                  <td className="la-row-acts"><button className="btn-sm primary" onClick={() => onCohort(c.id)}>افتح ملف الدفعة</button> <button type="button" className="btn-sm ghost" aria-label={`تصدير مبادرات الدفعة «${c.name}»`} onClick={() => setUx(c)}>تصدير المبادرات</button> <MoreMenu layer label={`إجراءات أخرى للدفعة «${c.name}»`} items={[
                     ...(canWrite ? [
                       { label: 'تحرير', run: () => editCohort(c) },
                       { label: 'الرحلة والمدد', run: () => { window.location.hash = `#/leaders/programs/${encodeURIComponent(c.id)}?view=journey`; } },
