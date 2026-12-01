@@ -33,8 +33,19 @@ export async function overview(e: any, b: Body = {}) {
     : await all((f, t) => listed(db.from('participants').select(cols)).order('id').range(f, t)).catch(busy)) as any[];
   // حساب الاختبار يُعرض في صندوقه ولا يدخل الأعداد (C4)، فلا يدخل النظرة
   const people = people0.filter(isCounted);
+  if (!people.length) return { success: true, supervisor, ...overviewOf({}) };
+  const { items, rows, cohorts } = await collect(people, supervisor, e.id);
+  const filters = { cohort: str(b.cohort), org: str(b.org), judge: str(b.judge), kind: OVERVIEW_KINDS[b.kind as keyof typeof OVERVIEW_KINDS] ? b.kind : '' };
+  const out = overviewOf({ items, people: rows, cohorts, filters });
+  // إعادة الإسناد للمشرف العام وحده، فلا يُعرض زرها لغيره (والخادم يرفضها في overviewAct)
+  if (!supervisor) for (const x of out.items) x.actions = x.actions.filter((a: string) => a !== 'reassign');
+  return { success: true, supervisor, ...out };
+}
+const str = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : '');
+
+// البنود المعلقة ومحكّم كل مشارك، لمشاركين معروفين: مصدر واحد للنظرة ولمعاينة الإدارة بعين المشرف العام (adminPreviewAs)
+async function collect(people: any[], supervisor: boolean, expertId: string | null) {
   const ids = people.map((p) => p.id);
-  if (!ids.length) return { success: true, supervisor, ...overviewOf({}) };
   const sel = (t: string, c: string, st: string[]) => allFor(ids, () => db.from(t).select(c).in('status', st).order('participant_id')).catch(busy);
   const [adv, subs, caps, cycles, peers, consults, cohorts] = await Promise.all([
     resolveAdvisors(people),
@@ -51,20 +62,27 @@ export async function overview(e: any, b: Body = {}) {
     ...cycles.map((c: any) => ({ kind: 'f360', id: c.id, participant_id: c.participant_id, at: c.submitted_at })),
     ...peers.map((r: any) => ({ kind: 'guidance', id: r.id, participant_id: r.participant_id, at: r.status === 'answered' ? r.updated_at : r.created_at, sub: r.status === 'answered' ? 'إجابة تنتظر التأكيد' : 'بلا إجابة بعد' })),
     // الاستشارة شأن بين المشارك وخبيرها: الخبير العادي يرى ما عُرض عليه هو وحده
-    ...consults.filter((r: any) => supervisor || r.expert_id === e.id).map((r: any) => ({ kind: 'consultation', id: r.id, participant_id: r.participant_id, at: r.created_at, sub: r.status === 'unmatched' ? 'بلا خبير مطابق' : r.status === 'offered' ? 'معروض على خبير' : 'يبحث عن خبير' })),
+    ...consults.filter((r: any) => supervisor || r.expert_id === expertId).map((r: any) => ({ kind: 'consultation', id: r.id, participant_id: r.participant_id, at: r.created_at, sub: r.status === 'unmatched' ? 'بلا خبير مطابق' : r.status === 'offered' ? 'معروض على خبير' : 'يبحث عن خبير' })),
   ];
   const rows = people.map((p: any) => {
     const a: any = (adv as Map<string, any>).get(p.id);
     return { id: p.id, name: p.full_name, cohort_id: a?.cohort_id || null, org_id: p.organization_id || null, org: p.organization_name || '',
       judge_id: a?.expert?.id || null, judge: a?.expert ? (a.expert.via === 'fallback' ? SUPERVISOR_ROLE_AR : a.expert.full_name || '') : '' };
   });
-  const filters = { cohort: str(b.cohort), org: str(b.org), judge: str(b.judge), kind: OVERVIEW_KINDS[b.kind as keyof typeof OVERVIEW_KINDS] ? b.kind : '' };
-  const out = overviewOf({ items, people: rows, cohorts, filters });
-  // إعادة الإسناد للمشرف العام وحده، فلا يُعرض زرها لغيره (والخادم يرفضها في overviewAct)
-  if (!supervisor) for (const x of out.items) x.actions = x.actions.filter((a: string) => a !== 'reassign');
-  return { success: true, supervisor, ...out };
+  return { items, rows, cohorts };
 }
-const str = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : '');
+
+// ما يراه المشرف العام عن مشارك واحد في نظرته، بلا حساب خبير ولا جلسة (المرحلة 3 من مستوى الحساب التجريبي).
+// قراءة فقط بالاستعلامات نفسها، والتسجيل باسم المدير عند من يستدعيها
+export async function participantView(pid: string) {
+  const cols = 'id, full_name, organization_id, organization_name, is_demo, is_test';
+  const people0 = (await allFor([pid], () => listed(db.from('participants').select(cols)).order('id'), 'id').catch(busy)) as any[];
+  const people = people0.filter(isCounted);
+  if (!people.length) return { listed: false, items: [], judge: '' };
+  const { items, rows, cohorts } = await collect(people, true, null);
+  const out = overviewOf({ items, people: rows, cohorts });
+  return { listed: true, items: out.items, judge: rows[0]?.judge || '' };
+}
 
 // التصرف المباشر من النظرة. الخبير العادي: الإجراءات القائمة بصلاحيتها (محكّم المشارك وحده). المشرف العام: بصفته على أي بند
 export async function overviewAct(e: any, b: Body) {

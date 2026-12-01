@@ -20,6 +20,7 @@ import { unseenNew } from './track-history.ts';
 import {
   APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, cardWaitLineAr, cardPendingNote, CARD_PENDING_MAIL_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
   capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, rubricFor, rubricScore, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
+import { docExportGuard, EXPORT_GUARD_AR, exportContent, exportScope } from './export-plan.js';
 import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
 import { docFingerprint, freezeIssued, issuedFingerprint, rejectionStats, verifyKey } from './doc-quality.js';
@@ -1022,8 +1023,12 @@ export async function adminDocExport(a: Admin, b: Body) {
   const o = b.options && typeof b.options === 'object' ? b.options : {};
   const options = Object.fromEntries(DOC_EXPORT_KEYS.map((k) => [k, o[k] === true]));
   const preset = b.preset === 'full' ? 'full' : 'send';
+  const status = state.capstone?.status || r.doc?.meta?.status || 'draft';
+  // التصدير الموحد (قرار المالك 2026-11-30): الصيغة تُحسم هنا (نسخة المالك وWord للمدير ذي الكتابة والمالك، والمعتمدة للمعتمدة وحدها)
+  const g = docExportGuard({ kind: 'admin', role: a.role, owner: a.owner === true }, b, status);
+  if (g.error) throw new Fail((EXPORT_GUARD_AR as Record<string, string>)[g.error], g.error === 'forbidden' ? 403 : 409, `export_${g.error}`);
   await audit('admin', a.email, 'admin.docExport', 'capstones', p.id, null, {
-    preset, options, fingerprint: fp, status: state.capstone?.status || r.doc?.meta?.status || 'draft'
+    preset, options, fingerprint: fp, status, ...(g.format ? { format: g.format, scope: exportScope(b.scope), content: exportContent(b.content) } : {}),
   });
   return { success: true, doc: document, fingerprint: fp, pdf: await pdfTicket(`admin-${a.id || 'owner'}`, fp).catch(() => null) };
 }
@@ -1040,8 +1045,10 @@ export async function coordDocExport(c: any, b: Body) {
   const document = await withTracking(docLevelsFor(r.doc, show), p.id);
   const fp = docFingerprint(document);
   const status = r.doc?.meta?.status || 'draft';
+  const g = docExportGuard({ kind: 'coordinator', orgId: c.organization_id }, b, status);
+  if (g.error) throw new Fail((EXPORT_GUARD_AR as Record<string, string>)[g.error], g.error === 'forbidden' ? 403 : 409, `export_${g.error}`);
   await audit('coordinator', c.email || null, 'coord.docExport', 'capstones', p.id, null, {
-    preset: 'send', fingerprint: fp, status, organization_id: c.organization_id,
+    preset: 'send', fingerprint: fp, status, organization_id: c.organization_id, ...(g.format ? { format: g.format, scope: exportScope(b.scope), content: exportContent(b.content) } : {}),
   });
   return { success: true, doc: document, fingerprint: fp, pdf: await pdfTicket(`coord-${c.id || c.organization_id}`, fp).catch(() => null) };
 }

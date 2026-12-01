@@ -1,6 +1,8 @@
 {
   "note": "بصمات sha256 لوسائط /media في تطبيق القادة، يكتبها scripts/ops/media-manifest.mjs. الاسم الواحد لبايتات واحدة أبدًا لأن /media يُخدم بتخزين immutable لسنة، والوسيط الجديد أو المعدَّل باسم جديد. يبقى الاسم هنا بعد حذف ملفه فلا يعود ببايتات أخرى.",
   "files": {
+    "initiative-guide-desktop-v1.pdf": "ef7faffd524e13f3d8890d56f7b57290dc11d025b04451b03c7aa3407401113d",
+    "initiative-guide-mobile-v1.pdf": "4a901c1be2c6bbbdd1b2b589e95261525e1a4999c6c955307eb3dc7d27e853cc",
     "intro-p1.jpg": "04367dcece7ca05570738e49eaeeb12d3ac04ef1c00ef41ca33c749cb62e3900",
     "intro-p1.json": "1c0dde3dfd64e9ad8e5b2a801000d9462cf902592288e2bce11c2e22afb6aaac",
     "intro-p1.mp4": "1253eb78127b3edc59ca9afd4420371ad113173a1589b230928bf9ce648355d2",

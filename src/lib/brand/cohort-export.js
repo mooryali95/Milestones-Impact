@@ -108,7 +108,7 @@ export async function pageCount(bytes) {
 }
 
 /** الغلاف والملخص التنفيذي: meta بهوية الجهة من أول وثيقة (identityOf)، وجسم بجدول الملخص */
-export function bookCover({ cohort, docMeta = {}, rows = [], date, volume = { n: 1, of: 1 }, part = { n: 1, of: 1 } }) {
+export function bookCover({ cohort, docMeta = {}, rows = [], date, volume = { n: 1, of: 1 }, part = { n: 1, of: 1 }, now = new Date() }) {
   const { brand } = identityOf(docMeta || {});
   const name = cohort?.name || 'الدفعة';
   const ok = rows.filter((r) => r.status !== 'تعذر توليدها');
@@ -122,7 +122,8 @@ export function bookCover({ cohort, docMeta = {}, rows = [], date, volume = { n:
     // الكتاب الذي يضم غير المعتمدة يقول ذلك على غلافه بختم الحالة نفسه
     ...(preview ? { stamp: DOC_BOOK_MIXED_AR } : {}),
     rows: [['الدفعة', name], ['الجهة', brand.name || 'مبادرة مجتمعية'], ['التاريخ', date], ['عدد المبادرات', String(included)]],
-    pdfName: `Cohort-Initiatives${volume.of > 1 ? `-${volume.n}` : ''}${part.of > 1 ? `-part-${part.n}` : ''}`,
+    // اسم موحد مع ملخص Excel (fileNameFor في xlsx.js): Milestone-Impact_<النوع>_<تاريخ>
+    pdfName: `Milestone-Impact_Cohort-Initiatives${volume.of > 1 ? `-${volume.n}` : ''}${part.of > 1 ? `-part-${part.n}` : ''}_${now.toISOString().slice(0, 10)}`,
   };
   const body = `<section class="sec"><header><h2>الملخص التنفيذي</h2></header>
 <p>${esc(preview
@@ -391,7 +392,7 @@ export function zipParts(files, { index = '', manifest = '' } = {}) {
   return zipSync(entries);
 }
 export function saveZip(bytes, meta) {
-  const name = `${meta.pdfName || 'Cohort-Initiatives'}.zip`;
+  const name = `${meta.pdfName || `Milestone-Impact_Cohort-Initiatives_${new Date().toISOString().slice(0, 10)}`}.zip`;
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.appendChild(a); a.click(); a.remove();

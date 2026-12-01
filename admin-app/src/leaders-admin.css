@@ -106,6 +106,7 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
   background: var(--brand-white); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 10px 28px rgba(var(--rgb-0a2a3d), .16); }
 .pf-menu button { display: block; inline-size: 100%; text-align: start; padding: 8px 10px; border: 0; background: none; border-radius: 6px; font: inherit; cursor: pointer; }
 .pf-menu button:hover, .pf-menu button:focus-visible { background: var(--sand-light); outline: none; }
+.pf-menu-sub { display: block; font-size: smaller; color: var(--muted, var(--ui-text-muted)); white-space: normal; }
 .pf-menu button.danger { color: var(--st-bad); }
 .pf-tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin: 8px -16px 0; padding: 0 12px; border-top: 1px solid var(--line); }
 .pf-tabs::-webkit-scrollbar { display: none; }
@@ -1861,6 +1862,111 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .me-pv { display: flex; flex-wrap: wrap; align-items: center; }
 .me-pv small { flex-basis: 100%; }
 
+/* نافذة «تصدير المبادرات» الموحدة: بطاقات الصيغة (la-card داخل la-row) بحد ذهبي للمختارة، بلا مقاسات جديدة */
+.ux-form fieldset { border: 0; }
+.ux-format.la-card { display: grid; flex: 1 1 11rem; margin: 0; cursor: pointer; }
+.ux-format input { position: absolute; opacity: 0; pointer-events: none; }
+.ux-format.on { border-color: var(--gold); background: var(--gold-pale); }
+.ux-format:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* ═══ إعادة تصميم فاخرة هادئة (2026-11-30): البرامج والدفعات، ونافذتا «وثيقة المبادرة» و«رؤية دفعة» ═══ */
+/* سلم المقاسات لهذه الشاشات رموزًا في مكان واحد (سقف المقاسات الحرفية في color-tokens.test.js) */
+.sd-dialog, .prog-page { --rd-1: 2px; --rd-1h: 3px; --rd-fs-l: .9rem; --rd-fs-l2: .92rem; --rd-fs-l3: .95rem; --rd-fs-m: .86rem; --rd-fs-m2: .88rem; --rd-fs-s: .78rem; --rd-fs-s2: .8rem; --rd-fs-xl: 1.08rem; --rd-fs-xl2: 1.12rem; --rd-fs-xs: .74rem; --rd-pill: 99px; --rd-s1: 4px; --rd-s1h: 6px; --rd-s2: 8px; --rd-s2h: 10px; --rd-s3: 12px; --rd-s3h: 14px; --rd-s4: 16px; --rd-s5: 20px; --rd-s6: 24px; --rd-s7: 28px; }
+/* نافذة الإعداد: رأس وتذييل ثابتان، والمحتوى وحده يتمرر بينهما (sd-dialog مشترك بين النافذتين) */
+.mi-form.sd-dialog { max-inline-size: 720px; inline-size: 100%; max-height: 90vh; max-height: 90dvh; display: flex; flex-direction: column; gap: 0; padding: 0; overflow: hidden; }
+.sd-dialog .sd-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--rd-s3); padding: var(--rd-s5) var(--rd-s6) var(--rd-s3h); border-block-end: 1px solid var(--line-strong); background: var(--off-white, var(--brand-white)); box-shadow: inset 0 -2px 0 var(--line-gold); }
+.sd-dialog .sd-title { display: grid; gap: var(--rd-1); min-inline-size: 0; }
+.sd-dialog .sd-eyebrow { font-size: var(--rd-fs-xs); font-weight: 600; color: var(--gold-text); }
+.sd-dialog .sd-head h3 { margin: 0; font-size: var(--rd-fs-xl2); line-height: 1.5; color: var(--petrol-mid); text-wrap: balance; }
+.sd-dialog .sd-dirty { flex: none; margin-block-start: var(--rd-s1); }
+.sd-dialog .sd-body { flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; padding: var(--rd-s4) var(--rd-s6) var(--rd-s5); display: grid; gap: var(--rd-s4); align-content: start; }
+.sd-dialog .sd-intro { margin: 0; font-size: var(--rd-fs-m); line-height: 1.8; }
+.sd-dialog .sd-chips { display: flex; flex-wrap: wrap; gap: var(--rd-s1h); }
+.sd-dialog .sd-foot { display: flex; flex-wrap: wrap; gap: var(--rd-s2); justify-content: flex-start; padding: var(--rd-s3) var(--rd-s6); border-block-start: 1px solid var(--line-strong); background: var(--off-white, var(--brand-white)); }
+.sd-dialog fieldset.sd-fields { border: 0; padding: 0; margin: 0; min-inline-size: 0; display: grid; gap: var(--rd-s4); }
+.sd-dialog .sd-sec { display: grid; gap: var(--rd-s1); padding: var(--rd-s3h) var(--rd-s4); border: 1px solid var(--line-strong); border-radius: var(--rd-s2); background: var(--brand-white); }
+.sd-dialog .sd-sec h4 { margin: 0; font-size: var(--rd-fs-l2); color: var(--petrol-mid); }
+.sd-dialog .sd-help { margin: 0 0 var(--rd-s1h); font-size: var(--rd-fs-s2); line-height: 1.7; color: var(--ink-mid); }
+/* الصف: التسمية ووصفها في البداية، والتحكم في النهاية على السطر نفسه. يغلب .la-form label (grid) */
+.la-form.sd-dialog label.sd-row { display: flex; align-items: center; justify-content: space-between; gap: var(--rd-s2) var(--rd-s4); padding: var(--rd-s2h) 0; border-block-start: 1px solid var(--line); font-weight: 400; color: var(--ink); cursor: pointer; }
+.la-form.sd-dialog .sd-sec > p + label.sd-row, .la-form.sd-dialog .sd-grid label.sd-row { border-block-start: 0; }
+.sd-dialog .sd-lbl { display: grid; gap: var(--rd-1); min-inline-size: 0; flex: 1 1 auto; }
+.sd-dialog .sd-lbl b { font-weight: 600; font-size: var(--rd-fs-m2); }
+.sd-dialog .sd-lbl small { font-size: var(--rd-fs-s); color: var(--ink-mid); }
+.la-form.sd-dialog input.sd-num { inline-size: 96px; flex: none; text-align: center; font-variant-numeric: tabular-nums; }
+.la-form.sd-dialog select.sd-sel { inline-size: auto; max-inline-size: 60%; flex: 0 1 auto; }
+/* الاختيار بجانب نصه في بداية السطر لا معلقًا بعرض كامل */
+.la-form.sd-dialog label.sd-check { justify-content: flex-start; }
+.la-form.sd-dialog label.sd-check input[type="checkbox"] { inline-size: 18px; block-size: 18px; flex: none; margin: 0; padding: 0; accent-color: var(--petrol-mid); }
+/* مفتاح التبديل: مربع اختيار أصلي بدور switch، بشكل مفتاح، ويبقى يعمل بلوحة المفاتيح وقارئ الشاشة */
+.la-form.sd-dialog label.sd-check input.sd-switch { appearance: none; inline-size: 38px; block-size: 22px; border: 1px solid var(--line-strong); border-radius: var(--rd-pill); background: var(--sand-light); position: relative; cursor: pointer; transition: background-color var(--t-fast, 160ms) var(--ease-out), border-color var(--t-fast, 160ms) var(--ease-out); }
+.la-form.sd-dialog label.sd-check input.sd-switch::after { content: ""; position: absolute; inset-block-start: 2px; inset-inline-start: 2px; inline-size: 16px; block-size: 16px; border-radius: 50%; background: var(--brand-white); box-shadow: 0 1px 2px rgba(var(--rgb-brand-ink), .3); transition: translate var(--t-fast, 160ms) var(--ease-out); }
+.la-form.sd-dialog label.sd-check input.sd-switch:checked { background: var(--petrol-mid); border-color: var(--petrol-mid); }
+.la-form.sd-dialog label.sd-check input.sd-switch:checked::after { translate: -16px 0; }
+[dir="ltr"] .la-form.sd-dialog label.sd-check input.sd-switch:checked::after { translate: 16px 0; }
+.sd-dialog input:focus-visible, .sd-dialog select:focus-visible, .sd-dialog button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.sd-dialog .sd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0 var(--rd-s4); }
+.sd-dialog .sd-table { overflow-x: auto; }
+.sd-dialog .sd-table table { inline-size: 100%; font-variant-numeric: tabular-nums; }
+.sd-dialog .sd-table th[scope="row"] { text-align: start; font-weight: 600; }
+.sd-dialog fieldset:disabled label { cursor: default; }
+
+/* رؤية الدفعة: صف لكل مفتاح، وثلاثة اختيارات متجاورة، و«كالإعداد العام» حالة موروثة ظاهرة */
+.sd-dialog .cv-group { margin: 0; padding: var(--rd-s1) var(--rd-s4) var(--rd-s1h); border: 1px solid var(--line-strong); background: var(--brand-white); }
+.sd-dialog .cv-group legend { font-size: var(--rd-fs-l); color: var(--petrol-mid); }
+.sd-dialog .cv-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--rd-s1h) var(--rd-s4); padding: var(--rd-s2h) 0; border-block-end: 1px solid var(--line); }
+.sd-dialog .cv-row.over { box-shadow: inset -3px 0 0 var(--gold); padding-inline-start: var(--rd-s2h); margin-inline-start: calc(-1 * var(--rd-s2h)); }
+[dir="ltr"] .sd-dialog .cv-row.over { box-shadow: inset 3px 0 0 var(--gold); }
+.sd-dialog .cv-lbl { display: grid; gap: var(--rd-1); min-inline-size: 0; }
+.sd-dialog .cv-lbl b { font-size: var(--rd-fs-m2); font-weight: 600; }
+.sd-dialog .cv-ctl { display: grid; justify-items: end; gap: var(--rd-s1); }
+.sd-dialog .cv-seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--rd-s1h); overflow: hidden; background: var(--brand-white); }
+.la-form.sd-dialog .cv-seg label.cv-opt { display: flex; align-items: center; position: relative; margin: 0; padding: var(--rd-s1h) var(--rd-s3); font-size: var(--rd-fs-s2); font-weight: 600; color: var(--ink-mid); cursor: pointer; white-space: nowrap; border-inline-start: 1px solid var(--line-strong); }
+.la-form.sd-dialog .cv-seg label.cv-opt:first-child { border-inline-start: 0; }
+.la-form.sd-dialog .cv-seg label.cv-opt input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+.la-form.sd-dialog .cv-seg label.cv-opt small { font-weight: 400; margin-inline-start: var(--rd-1h); }
+.la-form.sd-dialog .cv-seg label.cv-opt.inherit:has(input:checked) { background: var(--sand-light); color: var(--ink); }
+.la-form.sd-dialog .cv-seg label.cv-opt:not(.inherit):has(input:checked) { background: var(--petrol-mid); color: var(--off-white, var(--brand-white)); }
+.la-form.sd-dialog .cv-seg label.cv-opt:has(input:focus-visible) { outline: 2px solid var(--gold); outline-offset: -2px; }
+.sd-dialog .cv-reset { font-size: var(--rd-fs-s); }
+.sd-dialog fieldset:disabled .cv-seg { opacity: .65; }
+@media (hover: hover) { .la-form.sd-dialog .cv-seg label.cv-opt:not(:has(input:checked)):hover { background: var(--sand-paper, var(--sand-light)); } }
+@media (max-width: 640px) {
+  .mi-form.sd-dialog { max-height: 100dvh; }
+  .sd-dialog .sd-head, .sd-dialog .sd-body, .sd-dialog .sd-foot { padding-inline: var(--rd-s4); }
+  .sd-dialog .cv-row { grid-template-columns: 1fr; }
+  .sd-dialog .cv-ctl { justify-items: stretch; }
+  .sd-dialog .cv-seg { display: grid; grid-template-columns: 1.4fr 1fr 1fr; }
+  .la-form.sd-dialog .cv-seg label.cv-opt { justify-content: center; white-space: normal; text-align: center; }
+  .sd-dialog .cv-reset { justify-self: start; }
+  .la-form.sd-dialog select.sd-sel { max-inline-size: 100%; }
+  .la-form.sd-dialog label.sd-row:has(select) { flex-wrap: wrap; }
+}
+
+/* البرامج والدفعات: بطاقة برنامج بتسلسل واضح وخط ذهبي رفيع، وجدول دفعات هادئ */
+.prog-page .la-phase { font-size: var(--rd-fs-l3); margin-block: var(--rd-s7) var(--rd-s3); padding-block-end: var(--rd-s1h); border-block-end: 1px solid var(--line-gold); flex: 1 1 auto; }
+.prog-page > .la-row.between { align-items: flex-end; gap: var(--rd-s3); }
+.prog-page > .la-row.between > .la-phase { margin-block-end: var(--rd-s3); }
+.prog-page .prog-card { position: relative; padding: var(--rd-s5) var(--rd-s6); border-color: var(--line-strong); border-inline-start: 3px solid var(--gold); box-shadow: 0 1px 2px -1px rgba(var(--rgb-brand-ink), .06), 0 2px 4px rgba(var(--rgb-brand-ink), .04); }
+.prog-page .prog-card.off { border-inline-start-color: var(--line-strong); }
+.prog-page .prog-card .prog-name { font-size: var(--rd-fs-xl); color: var(--petrol-mid); margin-inline-end: var(--rd-s1); }
+.prog-page .prog-card > .la-row.between { align-items: flex-start; gap: var(--rd-s3) var(--rd-s5); flex-wrap: wrap; }
+.prog-page .prog-card > .la-row.between > div:first-child { flex: 1 1 320px; min-inline-size: 0; }
+.prog-page .prog-meta { margin-block-start: var(--rd-s1h); padding-block-start: var(--rd-s2); border-block-start: 1px solid var(--line); inline-size: 100%; }
+.prog-page .today-pulse { margin-block-start: var(--rd-s2); }
+.prog-page .prog-cohorts { border: 1px solid var(--line-strong); border-radius: var(--rd-s2); background: var(--brand-white); }
+.prog-page .prog-cohorts .data-table { font-variant-numeric: tabular-nums; }
+.prog-page .prog-cohorts .data-table td { vertical-align: middle; }
+.prog-page .prog-cohorts td:first-child { min-inline-size: 120px; }
+@media (hover: hover) { .prog-page .prog-cohorts tbody tr:hover { background: var(--sand-paper, var(--sand-light)); } }
+@media (max-width: 640px) { .prog-page .prog-card { padding: var(--rd-s4); } }
+/* لا تمرير أفقي في النافذة: القائمة الطويلة تنكمش، وصفها يلتف تحت تسميته */
+.sd-dialog .sd-body { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
+.sd-dialog .sd-sec, .sd-dialog .cv-group { min-inline-size: 0; }
+.la-form.sd-dialog label.sd-row:has(select) { flex-wrap: wrap; }
+.la-form.sd-dialog label.sd-row select.sd-sel { flex: 1 1 260px; max-inline-size: 100%; min-inline-size: 0; inline-size: auto; }
+.la-form.sd-dialog label.sd-row:has(select) { flex-direction: column; align-items: stretch; }
+.la-form.sd-dialog label.sd-row select.sd-sel { flex: none; inline-size: 100%; }
 /* نمط العمل: شرائح المراحل (Groups.jsx) تبني على .la-chip */
 .la-mode-chip { border: 1px solid var(--line-strong); cursor: pointer; font: inherit; font-size: inherit; }
 .la-mode-chip.set { border-color: var(--ink-soft); }

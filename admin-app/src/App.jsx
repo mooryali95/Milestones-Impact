@@ -16,6 +16,7 @@ const Settings = lazyRetry(() => import('./screens/Settings.jsx'));
 const Contacts = lazyRetry(() => import('./screens/Contacts.jsx'));
 const Leaders = lazyRetry(() => import('./screens/Leaders.jsx'));
 const Visits = lazyRetry(() => import('./screens/Visits.jsx'));
+const Ecosystem = lazyRetry(() => import('./screens/Ecosystem.jsx'));
 const Matrix = lazyRetry(() => import('./screens/Matrix.jsx'));
 import { navigate, parseRoute, useRoute } from './route.js';
 import { badgeLabel, badgeText, leadersTotal, resetInbox, usePending } from './pending.js';
@@ -27,7 +28,7 @@ const LOGO = '/assets/milestone-impact-inverted.svg';
 // السياق يُحفظ للجلسة، فالتحديث يعيدك حيث كنت
 const CTX_KEY = 'mi_admin_next_ctx';
 // الدخول يفتح تطبيق القادة على نظرته العامة (صندوق «ينتظرني»)، لا طلبات التواصل: هناك ما ينتظر القرار. ومن ترك سياقًا آخر في جلسته يعود إليه
-const savedCtx = () => { try { const c = sessionStorage.getItem(CTX_KEY); return ['contacts', 'matrix', 'visits'].includes(c) ? c : 'leaders'; } catch { return 'leaders'; } };
+const savedCtx = () => { try { const c = sessionStorage.getItem(CTX_KEY); return ['contacts', 'matrix', 'visits', 'ecosystem'].includes(c) ? c : 'leaders'; } catch { return 'leaders'; } };
 
 function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
   const [settings, setSettings] = useState(false);
@@ -94,7 +95,7 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
       </header>
 
       <nav className="ctx-bar" aria-label="السياق">
-        {[['contacts', 'طلبات التواصل'], ['leaders', 'تطبيق القادة'], ['matrix', 'مصفوفة التأثير'], ['visits', 'زيارات الموقع']].map(([k, l]) => (
+        {[['contacts', 'طلبات التواصل'], ['leaders', 'تطبيق القادة'], ['matrix', 'مصفوفة التأثير'], ['visits', 'زيارات الموقع'], ['ecosystem', 'المنظومة']].map(([k, l]) => (
           <button key={k} className={`ctx-tab${ctx === k ? ' active' : ''}`} data-ctx={k} aria-current={ctx === k ? 'page' : undefined} onClick={() => setCtx(k)}><span className="dot" />{l}{badge[k] > 0 && <span className={`ctx-badge${lateOf[k] ? ' late' : ''}`} aria-label={badgeLabel(badge[k], lateOf[k], partialOf[k])}>{badgeText(badge[k], partialOf[k])}</span>}</button>
         ))}
       </nav>
@@ -103,7 +104,7 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
           ويستقبل Ctrl+K، وتنتظر منطقة الشاشة وحدها قطعتها الكسولة */}
       <Suspense fallback={<div className="la-loading">جارٍ التحميل…</div>}>
         {/* تغيّر الصلاحية (فعّل الكتابة) يعيد رسم الشاشة فتقرأ أزرارها وبياناتها من جديد */}
-        {ctx === 'leaders' ? <Leaders key={canWrite ? 'w' : 'r'} canWrite={canWrite} pending={pending} isSuper={(user.role_id || user.role) === 'super_admin'} isOwner={!!user.is_owner} /> : ctx === 'matrix' ? <Matrix canWrite={canWrite} tab={route.tab} id={route.id} /> : ctx === 'visits' ? <Visits /> : <Contacts />}
+        {ctx === 'leaders' ? <Leaders key={canWrite ? 'w' : 'r'} canWrite={canWrite} pending={pending} isSuper={(user.role_id || user.role) === 'super_admin'} isOwner={!!user.is_owner} /> : ctx === 'matrix' ? <Matrix canWrite={canWrite} tab={route.tab} id={route.id} /> : ctx === 'visits' ? <Visits /> : ctx === 'ecosystem' ? <Ecosystem /> : <Contacts />}
       </Suspense>
 
       <Palette owner={(user.role_id || user.role) === 'super_admin' || !!user.is_owner} />

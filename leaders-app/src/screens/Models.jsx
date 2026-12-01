@@ -702,7 +702,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
                 {living && finished && chapter?.nextId
                   ? <button type="button" className="btn gold" disabled={!!busy} onClick={() => chapter.onNext(chapter.nextId, 0)}>التالي: {chapter.nextTitle} ←</button>
                   : living
-                    ? <button className="btn gold" disabled={!!busy} data-finish>{busy === 'submit' ? 'لحظة…' : `${chapter?.unitLast ? 'أنهيت الوحدة' : 'أنهيت الفصل'}${chapter?.nextId ? ' ← التالي' : ''}${!s || s.status === 'draft' ? ` · ${pointsAr(m.points)}` : ''}`}</button>
+                    ? <button className="btn gold" disabled={!!busy} data-finish>{busy === 'submit' ? 'لحظة…' : <>{`${chapter?.unitLast ? 'أنهيت الوحدة' : 'أنهيت الفصل'}${chapter?.nextId ? ' ← التالي' : ''}`}{(!s || s.status === 'draft') && <span className="ws-pts">{` · ${pointsAr(m.points)}`}</span>}</>}</button>
                     : <button className="btn gold" disabled={!!busy}>{busy === 'submit' ? 'لحظة…' : s?.status === 'submitted' ? 'تحديث التقديم' : `تقديم · ${pointsAr(m.points)}`}</button>}
               </div>
             )}

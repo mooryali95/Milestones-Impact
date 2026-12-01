@@ -1692,6 +1692,11 @@ body:has(.tour) main{padding-bottom:260px}
 .adv-answers { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 6px 12px; margin: 0; font-size: 14px; }
 .adv-answers dt { color: var(--muted); }
 .adv-answers dd { margin: 0; white-space: pre-wrap; }
+/* الهاتف: السؤال فوق إجابته، فلا يُضغط السؤال الطويل في ثلث الشاشة */
+@media (max-width: 560px) {
+  .adv-answers { grid-template-columns: minmax(0, 1fr); gap: var(--nav-s9); }
+  .adv-answers dd { margin-bottom: var(--nav-s0); overflow-wrap: anywhere; }
+}
 .survey { gap: 10px; margin-top: 6px; }
 .survey-q { display: grid; gap: 4px; }
 
@@ -2317,6 +2322,11 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .as-ask.as-ask-icon { justify-content: center; font-weight: 700; }
 /* بطاقة البداية بعد تقاعدها: رابط مطوي بالمحتوى نفسه (FirstOpen) */
 .first-open-fold summary { cursor: pointer; color: var(--muted); }
+/* رابط دليل الصفحة (FirstOpen guide): بجوار سطر الطي في صف واحد يلتف على الجوال، وحين يُفتح الطي يأخذ السطر كله والرابط تحته */
+.first-open-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--nav-s2); }
+.first-open-row > .first-open-fold[open] { flex-basis: 100%; }
+.first-open-guide { gap: var(--nav-s7); }
+.first-open-guide .chip { font-size: var(--nav-s13); }
 /* اللوحة المرئية: معلومة لا تنبيه حين تكون الوثيقة عند المستشار، وجانت الشاشة الضيقة بعمود أسماء ثابت */
 .viz-missing.info { border-style: solid; border-color: var(--line); background: transparent; }
 .viz-narrow { display: flex; align-items: flex-start; }
@@ -2383,3 +2393,34 @@ html:has(.next-bar) { scroll-padding-bottom: var(--next-bar-h); }
   main.with-tabbar .next-bar { bottom: var(--tabbar-h, calc(72px + env(safe-area-inset-bottom))); }
   html:has(main.with-tabbar .next-bar) { scroll-padding-bottom: calc(var(--next-bar-h) + var(--tabbar-h, calc(72px + env(safe-area-inset-bottom)))); }
 }
+/* تحسينات الجوال 2026-12-01: شريط الحفظ صفّان لا أربعة (كان ~210px من شاشة iPhone 14).
+   الصف الأول: السابق والتالي وحالة الحفظ بينهما (موضع «n من N» الظاهر أصلًا في شريط الفصول أعلى الصفحة)؛ الثاني: «احفظ الآن» والإنهاء.
+   حالة الخطأ بزر «أعد المحاولة» تأخذ صفها كاملًا. المقاسات من رموز --nav-* القائمة (سقف color-tokens.test.js) */
+@media (max-width: 759px) {
+  main.with-tabbar .ws-bar:has(.ch-nav.compact) { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: var(--nav-s3); padding: var(--nav-s0) var(--nav-s2) max(var(--nav-s0), env(safe-area-inset-bottom)); }
+  main.with-tabbar .ws-bar:has(.ch-nav.compact) > .ch-nav.compact { grid-area: 1 / 1; }
+  main.with-tabbar .ws-bar:has(.ch-nav.compact) > .ch-nav.compact .ch-nav-pos { display: none; }
+  main.with-tabbar .ws-bar:has(.ch-nav.compact) > .ch-nav.compact .btn { min-height: 44px; }
+  main.with-tabbar .ws-bar:has(.ch-nav.compact) > .ws-prog { grid-area: 1 / 1; justify-self: center; max-width: 40%; text-align: center; pointer-events: none; gap: 0; }
+  main.with-tabbar .ws-bar:has(.ch-nav.compact) > .ws-prog [data-testid="req-count"] { display: none; }
+  main.with-tabbar .ws-bar:has(.ch-nav.compact) > .ws-prog small { font-size: var(--nav-s13); line-height: 1.3; }
+  main.with-tabbar .ws-bar:has(.ch-nav.compact) > .ws-prog:has([data-state="error"]) { grid-area: auto; max-width: none; pointer-events: auto; text-align: start; }
+  main.with-tabbar .ws-bar:has(.ch-nav.compact) .model-acts .btn { min-height: 44px; }
+}
+/* تحسينات الجوال 2026-12-01: بوابة الجهة على الهاتف، «يحتاج تدخلك» في أول شاشة: الترويسة صفّ واحد (الاسم والمقاعد متجاوران)
+   وأزرارها أقرب، بلا حذف لشيء منها. المقاسات من الرموز القائمة (سقف color-tokens.test.js) */
+@media (max-width: 600px) {
+  .op-hero { grid-template-columns: minmax(0, 1fr) auto; gap: var(--nav-s2); padding: var(--nav-s1); padding-inline: var(--nav-s1); align-items: start; }
+  .op-hero { row-gap: var(--nav-s3); }
+  .op-hero .stack { display: contents; }
+  .op-hero .stack > * { grid-column: 1; margin: 0; }
+  .op-hero .stack > :is(.row, .alert, :not(p, h1)) { grid-column: 1 / -1; }
+  .op-hero .eyebrow { margin: 0; font-size: var(--nav-s13); }
+  .op-hero h1 { font-size: large; margin: 0; }
+  .op-hero .row { gap: var(--nav-s0); }
+  .op-hero > .op-seats { grid-row: 1 / span 2; grid-column: 2; align-self: start; }
+  .op-seats b { font-size: x-large; }
+  .op-seats small { font-size: var(--nav-s13); max-width: 9em; }
+}
+/* نقاط الفصل ظاهرة في رأسه، فتُطوى من زر الإنهاء في الشريط المضغوط ليبقى سطرًا واحدًا */
+@media (max-width: 759px) { main.with-tabbar .ws-bar:has(.ch-nav.compact) .ws-pts { display: none; } main.with-tabbar .ws-bar:has(.ch-nav.compact) .model-acts .btn { white-space: nowrap; } }

@@ -1,0 +1,80 @@
+// تبويب «المنظومة» في لوحة الإدارة: آخر تبويب في شريط السياق، يعرض الصورة الشاملة من admin-api (eco-overview):
+// العدّ يُشتق من الصفوف، والتصفية بالعرض والبحث، وحال القاعدة غير المحدَّثة، والرفض بلا صلاحية. الخلفية مُحاكاة.
+import { test, expect } from '@playwright/test';
+
+const BASE = 'http://localhost:4303/';
+const PEOPLE = [
+  { email: 'sara@x.sa', name: 'سارة أحمد', leaders: 'enrolled', leaders_at: '2026-11-10T08:00:00Z', matrix: true, matrix_at: '2026-10-01T08:00:00Z', planner: null, planner_at: null, sspdf: 0, sspdf_at: null,
+    member: { origin_app: 'leaders', origin_via: 'self', joined_at: '2026-12-02T08:00:00Z', left_at: null, links: ['leaders', 'matrix'] } },
+  { email: 'omar@x.sa', name: 'عمر خالد', leaders: 'placed', leaders_at: '2026-11-12T08:00:00Z', matrix: false, matrix_at: null, planner: 'approved', planner_at: '2026-11-20T08:00:00Z', sspdf: 2, sspdf_at: '2026-11-25T08:00:00Z', member: null },
+  { email: 'lina@x.sa', name: null, leaders: null, leaders_at: null, matrix: true, matrix_at: '2026-10-05T08:00:00Z', planner: null, planner_at: null, sspdf: 0, sspdf_at: null, member: null },
+];
+
+async function open(page, reply) {
+  const calls = [];
+  await page.route(/functions\/v1\/admin-api/, (r) => {
+    const b = JSON.parse(r.request().postData() || '{}'); calls.push(b.action);
+    if (b.action === 'eco-overview') return r.fulfill({ json: reply });
+    return r.fulfill({ json: { success: true, contacts: [] } });
+  });
+  await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: { success: true, total: 0, late: 0, skipped: [], counts: {}, by_tab: {}, items: [] } }));
+  await page.goto(BASE);
+  await page.evaluate(() => { sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'super_admin' }, ts: Date.now() })); localStorage.clear(); });
+  await page.goto(BASE + '#/ecosystem');
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'المنظومة' })).toBeVisible();
+  return calls;
+}
+const fact = (page, label) => page.locator('.eco-facts li', { hasText: label }).locator('b');
+
+test('المنظومة آخر تبويب، وتعرض الأشخاص وأين هم ومن أين أتوا', async ({ page }) => {
+  await open(page, { success: true, ready: true, people: PEOPLE, sspdf: { projects: 2, members: 2, linked: 1 } });
+  await expect(page.locator('.ctx-bar .ctx-tab').last()).toHaveText(/المنظومة/);
+  await expect(page.locator('.ctx-tab[data-ctx="ecosystem"]')).toHaveAttribute('aria-current', 'page');
+  await expect(fact(page, 'أشخاص في الأدوات')).toHaveText('3');
+  await expect(fact(page, 'في أكثر من أداة')).toHaveText('2');
+  await expect(fact(page, 'أعضاء المنظومة')).toHaveText('1');
+  await expect(fact(page, 'مستحقون للأدوات')).toHaveText('1');
+  const sara = page.getByRole('row', { name: /سارة أحمد/ });
+  await expect(sara).toContainText('في البرنامج');
+  await expect(sara).toContainText('القادة · دخل بنفسه');
+  await expect(sara.locator('.la-chip.ok')).toHaveText('عضو');
+  await expect(sara).toContainText('مستحق');
+  const omar = page.getByRole('row', { name: /عمر خالد/ });
+  await expect(omar).toContainText('معتمد المستوى');
+  await expect(omar).toContainText('مشروعان');
+  await expect(omar).toContainText('لم ينضم');
+  await expect(omar).toContainText('أول ظهور');
+});
+
+test('التصفية بالعرض والبحث والأداة، ومسحها حين لا نتيجة', async ({ page }) => {
+  await open(page, { success: true, ready: true, people: PEOPLE, sspdf: null });
+  const rows = page.locator('.eco-table tbody tr');
+  await expect(rows).toHaveCount(3);
+  await page.getByRole('button', { name: 'أعضاء المنظومة' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'أعضاء المنظومة' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'الكل' }).click();
+  await page.getByLabel('الأداة').selectOption('planner');
+  await expect(rows).toHaveCount(1);
+  await page.getByLabel('الأداة').selectOption('');
+  await page.getByLabel('بحث بالاسم أو البريد').fill('lina');
+  await expect(rows).toHaveCount(1);
+  await page.getByLabel('بحث بالاسم أو البريد').fill('لا أحد بهذا الاسم');
+  await expect(rows).toHaveCount(0);
+  await expect(page.locator('.la-blank')).toBeVisible();
+});
+
+test('قبل ترحيل المنظومة: تنبيه واضح ولا صفوف', async ({ page }) => {
+  await open(page, { success: true, ready: false, people: [], sspdf: null });
+  await expect(page.getByRole('status').filter({ hasText: 'لم تُحدَّث بعد' })).toBeVisible();
+  await expect(fact(page, 'أشخاص في الأدوات')).toHaveText('0');
+});
+
+test('بلا صلاحية: رسالة الرفض وزر إعادة المحاولة', async ({ page }) => {
+  const calls = await open(page, { success: false, message: 'غير مصرح' });
+  await expect(page.getByRole('alert')).toContainText('غير مصرح');
+  const before = calls.filter((a) => a === 'eco-overview').length;
+  await page.getByRole('button', { name: 'حاول مرة أخرى' }).click();
+  await expect.poll(() => calls.filter((a) => a === 'eco-overview').length).toBe(before + 1);
+});
