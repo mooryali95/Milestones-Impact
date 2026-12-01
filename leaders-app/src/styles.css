@@ -1667,7 +1667,9 @@ body:has(.tour) main{padding-bottom:260px}
 .acct-sheet-options button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .acct-sheet-options button:disabled { opacity: .6; }
 /* سؤال الخروج (SignOutDialog.jsx): اللوح نفسه، بعرض محدود في وسط الشاشات الواسعة */
-.signout-sheet, .acct-sheet-cancel { min-height: 48px; border: 0; background: none; font: inherit; color: var(--muted); cursor: pointer; border-radius: 12px; }
+/* التأكيد والخروج (ConfirmDialog.jsx): اللوح نفسه، بعرض محدود في وسط الشاشات الواسعة */
+.confirm-sheet { max-width: 480px; margin-inline: auto; }
+.acct-sheet-cancel { min-height: 48px; border: 0; background: none; font: inherit; color: var(--muted); cursor: pointer; border-radius: 12px; }
 .acct-sheet-cancel:focus-visible { outline: 2px solid var(--gold); }
 @keyframes acct-up { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes acct-fade { from { opacity: 0; } to { opacity: 1; } }
