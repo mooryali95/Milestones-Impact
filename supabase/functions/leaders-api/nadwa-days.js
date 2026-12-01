@@ -238,8 +238,41 @@ export function trainingDays(raw, shaped, group, now = Date.now()) {
       const state = s.active === false ? 'cancelled' : att.has(`k:${s.day_key}`) ? 'attended' : sh?.open ? 'open'
         : undated ? 'undated' : Date.parse(s.ends_at) + 1800e3 < now ? 'missed' : 'upcoming';
       return { id: s.id, key: s.day_key, title: s.title_ar, starts_at: undated ? null : s.starts_at, ends_at: undated ? null : s.ends_at,
-        mode: s.mode === 'online' ? 'online' : 'in_person', goal: s.day_goal_ar || null, state };
+        mode: s.mode === 'online' ? 'online' : 'in_person', goal: s.day_goal_ar || null, state,
+        // نُقل ولم يُحضر بعد: يرى المشارك «نُقل إلى …» بموعده الجديد (الترحيل 20261201600000)
+        ...(s.day_moved_from && !undated && (state === 'upcoming' || state === 'open') ? { moved: true } : {}) };
     })
     .sort((a, b) => dayOrder(a.key) - dayOrder(b.key) || String(a.starts_at || '').localeCompare(String(b.starts_at || '')));
 }
 export const dayOrder = (key) => Number(String(key || '').match(/\d+/)?.[0] || 0);
+
+// ── تعارض المواعيد (المرحلة د): المدرب نفسه أو المكان نفسه في وقت متداخل ──
+// تنبيه لا منع: يرى المدير التفاصيل، وله أن يمضي بسبب يُكتب في السجل (override_reason).
+export const OVERRIDE_MIN = 3;
+const placeKey = (s) => (s?.mode === 'online' ? '' : String(s?.location_ar || '').trim().replace(/\s+/g, ' ').toLowerCase());
+const overlaps = (a, b) => Date.parse(a.starts_at) < Date.parse(b.ends_at) && Date.parse(b.starts_at) < Date.parse(a.ends_at);
+/** تعارضات يوم مع جلسات أخرى قائمة: [{ id, kind: 'trainer'|'place', title, starts_at, ends_at, cohort_id }]. اليوم الملغى أو بلا موعد لا يتعارض
+ * @param {any} day @param {any[]} others @param {Set<string>|string[]} skip معرّفات لا تُقارن (اليوم نفسه، أو أيام تُعاد كتابتها في الخطة نفسها) */
+export function dayConflicts(day, others, skip = []) {
+  if (!day || day.active === false || !day.starts_at || !day.ends_at) return [];
+  const no = new Set(skip);
+  if (day.id) no.add(day.id);
+  const place = placeKey(day);
+  const out = [];
+  for (const o of others || []) {
+    if (no.has(o.id) || o.active === false || !o.starts_at || !o.ends_at || !overlaps(day, o)) continue;
+    const base = { id: o.id, title: o.title_ar || '', starts_at: o.starts_at, ends_at: o.ends_at, cohort_id: o.cohort_id || null };
+    if (day.expert_id && o.expert_id === day.expert_id) out.push({ ...base, kind: 'trainer' });
+    if (place && placeKey(o) === place) out.push({ ...base, kind: 'place' });
+  }
+  return out;
+}
+/** سطر تعارض بكلمات المدير. when: منسق الموعد (للعرض بتوقيت الرياض) */
+export function conflictAr(c, when = (iso) => iso) {
+  return `${c.kind === 'trainer' ? 'المدرب نفسه' : 'المكان نفسه'} في «${c.title}» ${when(c.starts_at)}${c.cohort ? ` (${c.cohort})` : ''}`;
+}
+export const CONFLICT_FAIL_AR = 'يتعارض الموعد مع جلسة أخرى للمدرب نفسه أو في المكان نفسه. راجع التفاصيل، أو امضِ بذكر السبب';
+/** سبب تجاوز التعارض بعد التنظيف، أو null */
+export const cleanOverride = (v) => { const t = String(v ?? '').trim().slice(0, 300); return t.length >= OVERRIDE_MIN ? t : null; };
+/** اختيار البريد عند نقل اليوم أو إلغائه: send (يُبلَّغ المتأثرون) أو silent. غيابه = send */
+export const dayMailOf = (v) => (v === 'silent' ? 'silent' : 'send');

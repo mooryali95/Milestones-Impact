@@ -2,9 +2,10 @@
 // شبكة الأيام (باني الرحلة v4، المرحلة 1 «الندوة»): نموذج عرض نقي لـscreens/DaysGrid.jsx
 // ════════════════════════════════════════════════════════════════
 // المجموعات صفوف والأيام (مفاتيحها) أعمدة. المصدر: admin.days-grid وحده، والكتابة بـadmin.days-generate وadmin.days-copy
-// وadmin.days-edit. لا يُحسب تاريخ هنا إلا للعرض بتوقيت الرياض.
+// وadmin.days-edit (ونقل اليوم وإلغاؤه بمعاينة من يتأثر وما يتعارض). لا يُحسب تاريخ هنا إلا للعرض بتوقيت الرياض.
 import { riyadhWhen } from './dates.js';
-import { DAY_MODE_AR, daysAr, dayOrder, WEEKDAYS_AR } from '../../supabase/functions/leaders-api/nadwa-days.js';
+import { conflictAr, DAY_MODE_AR, daysAr, dayOrder, WEEKDAYS_AR } from '../../supabase/functions/leaders-api/nadwa-days.js';
+import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 
 export { DAY_MODE_AR, daysAr, WEEKDAYS_AR };
 export const dayWhenAr = (iso) => (iso ? riyadhWhen(iso) : 'يُحدد لاحقًا');
@@ -73,4 +74,41 @@ export function generatorFromDays(groupId, days, now = new Date()) {
     out.weekdays = [...new Set(dated.map((d) => riyadh(d.starts_at).getUTCDay()))].sort();
   }
   return out;
+}
+
+// ── نقل اليوم وإلغاؤه (المرحلة د): سطور المعاينة قبل التأكيد ──
+const SKIP_AR = Object.freeze({
+  unannounced: 'لم تُرسل دعوته بعد، فلا بريد الآن',
+  undated: 'بلا موعد، فلا بريد',
+  ended: 'انتهى موعده، فلا بريد',
+  inactive: 'ملغى أصلًا، فلا بريد',
+  general: 'ليس لدفعة بعينها، فلا بريد',
+  invited: 'دُعي إليه من قبل',
+});
+/** من يتأثر: عدد المشاركين ومدرب اليوم، أو سبب ألا بريد */
+export function affectedAr(mail) {
+  if (!mail) return null;
+  if (!mail.notify) return SKIP_AR[mail.skipped] || 'لا بريد';
+  const n = Number(mail.notify.members) || 0;
+  const who = n ? countAr(n, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا') : 'لا مشارك';
+  return `يتأثر ${who}${mail.notify.trainer ? ` والمدرب ${mail.notify.trainer}` : ''}`;
+}
+/** سطور النافذة: من يتأثر، ثم كل تعارض بتفاصيله (تنبيه) */
+export function previewLines(pv) {
+  const lines = [];
+  const who = affectedAr(pv?.mail);
+  if (who) lines.push(who);
+  for (const c of pv?.conflicts || []) lines.push({ text: `تعارض: ${conflictAr(c, dayWhenAr)}${c.day_key ? ` (${c.day_key})` : ''}`, tone: 'warn' });
+  return lines;
+}
+/** هل يُعرض اختيار البريد؟ حين يصل البريد أحدًا */
+export const mailAsk = (pv) => !!pv?.mail?.notify && Number(pv.mail.notify.members || 0) + (pv.mail.notify.trainer ? 1 : 0) > 0;
+/** نتيجة البريد بعد الحفظ بكلمات المدير */
+export function mailDoneAr(mail) {
+  if (!mail || mail.error) return mail?.error ? 'حُفظ، وتعذّر البريد' : '';
+  const r = mail.change || mail.invite || mail;
+  if (r.skipped === 'opted_out') return 'بلا بريد';
+  if (r.skipped) return '';
+  const n = (Number(r.sent) || 0) + (Number(r.queued) || 0);
+  return n ? `أُبلغ ${n}` : '';
 }

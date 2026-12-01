@@ -16,21 +16,26 @@ function fold(line) {
 }
 
 // جلسة بلا موعد بعد (J1) لا ملف تقويم لها: نص فارغ، وdownloadIcs لا ينزّل شيئًا
-export function icsFor({ uid, title, start, end, location, url, description }) {
+// sequence: رقم تسلسل أعلى مما نُزّل قبله، فيحدّث التقويم الموعد المنقول بدل أن يضيف ثانيًا (المرحلة د).
+// cancelled: ملف إلغاء (METHOD:CANCEL وSTATUS:CANCELLED) بالمعرّف نفسه، فيُزال اليوم الملغى من التقويم
+export function icsFor({ uid, title, start, end, location, url, description, sequence, cancelled = false }) {
   if (!start || Number.isNaN(new Date(start).getTime())) return '';
+  const seq = sequence != null ? Math.max(0, Math.floor(Number(sequence) || 0)) : cancelled ? Math.floor(Date.now() / 1000) : null;
   const lines = [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Milestone Impact//Leaders//AR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Milestone Impact//Leaders//AR', 'CALSCALE:GREGORIAN', `METHOD:${cancelled ? 'CANCEL' : 'PUBLISH'}`,
     'BEGIN:VEVENT',
     `UID:${uid}@leaders.sunkvalue.com`,
     `DTSTAMP:${stamp(Date.now())}`,
     `DTSTART:${stamp(start)}`,
     `DTEND:${stamp(end || new Date(new Date(start).getTime() + 36e5))}`,
+    seq != null ? `SEQUENCE:${seq}` : null,
+    cancelled ? 'STATUS:CANCELLED' : null,
     `SUMMARY:${text(title)}`,
     location ? `LOCATION:${text(location)}` : null,
     url ? `URL:${url}` : null,
     `DESCRIPTION:${text(description || '')}`,
-    'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${text(title)}`, 'TRIGGER:-P1D', 'END:VALARM',
-    'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${text(title)}`, 'TRIGGER:-PT1H', 'END:VALARM',
+    ...(cancelled ? [] : ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${text(title)}`, 'TRIGGER:-P1D', 'END:VALARM',
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${text(title)}`, 'TRIGGER:-PT1H', 'END:VALARM']),
     'END:VEVENT', 'END:VCALENDAR',
   ].filter(Boolean);
   return lines.map(fold).join('\r\n') + '\r\n';

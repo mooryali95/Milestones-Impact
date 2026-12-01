@@ -4,18 +4,19 @@
 // المجموعات صفوف والأيام أعمدة. مولّد واحد لمجموعة (البداية، أيام الأسبوع، العدد، النمط، المدرب، السعة، الرابط، هدف لكل يوم)،
 // و«كرّر لمجموعة»، وتحرير اليوم (نقل موعده، هدفه، إلغاؤه وإعادته). لا حذف من هنا: اليوم يُلغى ويبقى حضوره.
 // المولّد مقترح: يُعاد تشغيله بأي مدخلات، فما لم يبدأ يُنقل، وما بدأ أو فيه حضور يبقى، والزائد يُلغى. المعاينة قبل كل حفظ.
+// نقل اليوم وإلغاؤه (المرحلة د): معاينة من يتأثر وما يتعارض، واختيار البريد، وسبب المضي رغم التعارض يُسجَّل.
 // البيانات: admin.days-grid للقراءة، وadmin.days-generate وadmin.days-copy وadmin.days-edit للكتابة (nadwa-days.ts).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { Spinner, useUI } from '../ui.jsx';
-import { cellState, DAY_MODE_AR, daysAr, dayWhenAr, generatorBody, generatorFromDays, gridModel, WEEKDAYS_AR } from '../days-grid.js';
+import { cellState, DAY_MODE_AR, daysAr, dayWhenAr, generatorBody, generatorFromDays, gridModel, mailAsk, mailDoneAr, previewLines, WEEKDAYS_AR } from '../days-grid.js';
 import '../days-grid.css';
 
 const localOf = (iso) => (iso ? new Date(Date.parse(iso) + 3 * 36e5).toISOString().slice(0, 16) : '');
 const fromLocal = (v) => (v ? new Date(`${v}:00+03:00`).toISOString() : '');
 
 export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) {
-  const { toast, confirm } = useUI();
+  const { toast, confirm, prompt } = useUI();
   const [open, setOpen] = useState(false);
   const [r, setR] = useState(null);
   const [retry, setRetry] = useState(0);
@@ -37,22 +38,58 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
   const model = useMemo(() => gridModel(r), [r]);
   const reload = () => { setRetry((n) => n + 1); onChanged(); };
 
+  // التعارض بعد التأكيد: سبب المضي يُكتب في السجل، وبلا سبب لا حفظ
+  const overrideOf = async (pv) => {
+    if (!pv?.conflicts?.length) return {};
+    const why = await prompt('يتعارض الموعد مع جلسة أخرى. اكتب سبب المضي (يُسجَّل في السجل):', '');
+    return why && why.trim().length >= 3 ? { override_reason: why.trim() } : null;
+  };
   // معاينة ثم تأكيد ثم حفظ، لكل كتابة بالمولد أو بالتكرار
   const run = async (action, body) => {
     setBusy(true);
     const pv = await L(action, { ...body, preview: true });
     setBusy(false);
     if (!pv?.success) return toast(pv?.message || 'تعذّرت المعاينة');
-    const yes = await confirm(`سيحدث: ${pv.summary}.`, { ok: 'احفظ', lines: ['ما بدأ أو فيه حضور يبقى كما هو، ولا يُحذف يوم أبدًا.'] });
+    const yes = await confirm(`سيحدث: ${pv.summary}.`, { ok: 'احفظ', lines: ['ما بدأ أو فيه حضور يبقى كما هو، ولا يُحذف يوم أبدًا.', ...previewLines({ conflicts: pv.conflicts })] });
     if (!yes) return null;
+    const over = await overrideOf(pv);
+    if (!over) return toast('لم يُحفظ: سبب المضي مطلوب');
     setBusy(true);
-    const out = await L(action, body);
+    const out = await L(action, { ...body, ...over });
     setBusy(false);
     if (!out?.success) return toast(out?.message || 'تعذّر الحفظ');
     toast(`حُفظ: ${out.summary}`);
     setGen(null);
     setCopyTo(null);
     reload();
+    return out;
+  };
+
+  // نقل اليوم أو إلغاؤه أو إعادته أو تحريره: معاينة من الخادم (من يتأثر وما يتعارض)، ثم تأكيد باختيار البريد، ثم الحفظ
+  const commitDay = async (body) => {
+    setBusy(true);
+    const pv = await L('admin.days-edit', { ...body, preview: true });
+    setBusy(false);
+    if (!pv?.success) return toast(pv?.message || 'تعذّرت المعاينة');
+    let mail = 'send';
+    if (pv.kind && pv.kind !== 'edit') {
+      const q = pv.kind === 'cancel' ? `يُلغى ${cell.day_key} لهذه المجموعة: يختفي موعده من رحلتهم وتقويمهم، ويبقى ما سُجّل فيه من حضور. يُعاد بنقرة.`
+        : pv.kind === 'restore' ? `يُعاد ${cell.day_key} لهذه المجموعة.` : `يُنقل ${cell.day_key} إلى ${dayWhenAr(body.starts_at || cell.starts_at)}، بمفتاحه وما سُجّل فيه.`;
+      const ask = mailAsk(pv);
+      const res = await confirm(q, { ok: pv.kind === 'cancel' ? 'ألغِ اليوم' : pv.kind === 'restore' ? 'أعد اليوم' : 'انقل', danger: pv.kind === 'cancel', lines: previewLines(pv),
+        ...(ask ? { check: { label: 'أبلغ المتأثرين بالبريد', help: 'بلا بريد: لا يصلهم شيء، ويبقى الموعد القديم في تقاويمهم', checked: true } } : {}) });
+      if (!res) return null;
+      if (ask && !res.checked) mail = 'silent';
+    } else if (pv.conflicts?.length && !(await confirm('الموعد يتعارض مع جلسة أخرى.', { ok: 'تابع', lines: previewLines(pv) }))) return null;
+    const over = await overrideOf(pv);
+    if (!over) return toast('لم يُحفظ: سبب المضي مطلوب');
+    setBusy(true);
+    const out = await L('admin.days-edit', { ...body, mail, ...over });
+    setBusy(false);
+    if (!out?.success) return toast(out?.message || 'تعذّر الحفظ');
+    const said = mailDoneAr(out.mail);
+    toast(`${out.kind === 'cancel' ? 'أُلغي اليوم' : out.kind === 'restore' ? 'أُعيد اليوم' : out.kind === 'move' ? 'نُقل اليوم' : 'حُفظ اليوم'}${said ? `. ${said}` : ''}`);
+    setCell(null); reload();
     return out;
   };
 
@@ -184,14 +221,10 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
       {cell && (
         <form className="dg-form" data-testid="dg-cell-form" onSubmit={async (e) => {
           e.preventDefault();
-          setBusy(true);
           const body = { id: cell.id, cohort_id: c.id, day_goal_ar: cell.goal, title_ar: cell.title, mode: cell.mode, join_url: cell.join_url, location_ar: cell.location_ar, capacity: cell.capacity, expert_id: cell.expert_id };
           // يوم بلا موعد يُحفظ هدفه ونمطه بلا موعد: يُرسل الموعد إن مُلئ وحده
           if (cell.start || cell.end) Object.assign(body, { starts_at: fromLocal(cell.start), ends_at: fromLocal(cell.end) });
-          const out = await L('admin.days-edit', body);
-          setBusy(false);
-          if (!out?.success) return toast(out?.message || 'تعذّر الحفظ');
-          toast('حُفظ اليوم'); setCell(null); reload();
+          await commitDay(body);
           return null;
         }}>
           <h4 ref={formH} tabIndex={-1}>{cell.day_key}: {cell.title_ar}</h4>
@@ -219,14 +252,8 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
           </div>
           <div className="la-row">
             <button type="button" className="btn-sm ghost" onClick={() => setCell(null)}>أغلق</button>
-            <button type="button" className="btn-sm ghost" disabled={busy} onClick={async () => {
-              const off = cell.active !== false;
-              if (off && !(await confirm(`يُلغى ${cell.day_key} لهذه المجموعة: يختفي من رحلتهم، ويبقى ما سُجّل فيه من حضور. يُعاد بنقرة.`, { ok: 'ألغِ اليوم', danger: true }))) return;
-              const out = await L('admin.days-edit', { id: cell.id, cohort_id: c.id, active: !off });
-              if (!out?.success) return toast(out?.message || 'تعذّر الحفظ');
-              toast(off ? 'أُلغي اليوم' : 'أُعيد اليوم'); setCell(null); reload();
-            }}>{cell.active === false ? 'أعد اليوم' : 'ألغِ اليوم'}</button>
-            <button type="submit" className="btn-sm primary" disabled={busy}>احفظ</button>
+            <button type="button" className="btn-sm ghost" data-testid="dg-cancel-day" disabled={busy} onClick={() => commitDay({ id: cell.id, cohort_id: c.id, active: cell.active === false })}>{cell.active === false ? 'أعد اليوم' : 'ألغِ اليوم'}</button>
+            <button type="submit" className="btn-sm primary" disabled={busy}>{cell.start !== localOf(cell.starts_at) || cell.end !== localOf(cell.ends_at) ? 'انقل' : 'احفظ'}</button>
           </div>
         </form>
       )}
