@@ -115,3 +115,39 @@ test('تبويبا المخطِّط وSSPDF: أعداد وحالات من بيا
   expect(asked).toEqual(['planner', 'sspdf']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
+
+test('المنصات: سجل المنتجات، وفصل منصة بتأكيد ثم وصلها، ومصدر الهوية بلا زر فصل', async ({ page }) => {
+  let apps = [
+    { key: 'leaders', name: 'القادة', gate: 'home', sso: false, latin: false, connected: true, links: 3 },
+    { key: 'planner', name: 'المخطِّط', gate: 'program', sso: true, latin: false, connected: true, links: 1 },
+    { key: 'matrix', name: 'مصفوفة التأثير', gate: 'subscription', sso: false, latin: false, connected: true, links: 0 },
+  ];
+  const sets = [];
+  await page.route(/functions\/v1\/admin-api/, (r) => {
+    const b = JSON.parse(r.request().postData() || '{}');
+    if (b.action === 'eco-overview') return r.fulfill({ json: { success: true, ready: true, people: PEOPLE, sspdf: null } });
+    if (b.action === 'eco-apps') return r.fulfill({ json: { success: true, ready: true, apps, can_manage: true } });
+    if (b.action === 'eco-app-set') { sets.push([b.app, b.connected]); apps = apps.map((a) => (a.key === b.app ? { ...a, connected: b.connected } : a)); return r.fulfill({ json: { success: true, ready: true, apps, can_manage: true } }); }
+    return r.fulfill({ json: { success: true, contacts: [] } });
+  });
+  await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: { success: true, total: 0, late: 0, skipped: [], counts: {}, by_tab: {}, items: [] } }));
+  await page.goto(BASE);
+  await page.evaluate(() => { sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'super_admin' }, ts: Date.now() })); localStorage.clear(); });
+  await page.goto(BASE + '#/ecosystem');
+  await page.reload();
+  const box = page.getByRole('region', { name: 'المنصات' });
+  await expect(box.locator('li')).toHaveCount(3);
+  await expect(box.locator('li').nth(0)).toContainText('مصدر الهوية');
+  await expect(box.locator('li').nth(0).getByRole('button')).toHaveCount(0);
+  const planner = box.locator('li').nth(1);
+  await expect(planner).toContainText('مجاني مع البرنامج · عضو واحد مربوط · عبور بلا دخول ثانٍ');
+  await planner.getByRole('button', { name: 'افصلها' }).click();
+  await expect(planner.getByRole('group', { name: 'تأكيد فصل المخطِّط' })).toContainText('تبقى كما هي');
+  expect(sets).toEqual([]);
+  await planner.getByRole('button', { name: 'افصل', exact: true }).click();
+  await expect(planner.locator('.la-chip')).toHaveText('مفصولة');
+  await planner.getByRole('button', { name: 'صِلها' }).click();
+  await planner.getByRole('button', { name: 'صِل', exact: true }).click();
+  await expect(planner.locator('.la-chip')).toHaveText('موصولة');
+  expect(sets).toEqual([['planner', false], ['planner', true]]);
+});

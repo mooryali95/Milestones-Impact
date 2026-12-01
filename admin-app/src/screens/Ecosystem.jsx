@@ -8,7 +8,7 @@ import { PageHeader } from '../PageHeader.jsx';
 import { call } from '../api.js';
 import { dateOnly } from '../dates.js';
 import { Empty, LoadError, NoMatch, SkeletonRows } from '../ui.jsx';
-import { APPS, APP_AR, VIA_AR, VIEWS, eligible, filterPeople, isMember, origin, presence, summarize } from '../ecosystem.js';
+import { APPS, APP_AR, GATE_AR, VIA_AR, VIEWS, canDisconnect, eligible, filterPeople, isMember, linksAr, origin, presence, summarize } from '../ecosystem.js';
 import '../ecosystem.css';
 
 const COLS = 7;
@@ -26,6 +26,49 @@ function Origin({ p }) {
       <span>{APP_AR[o.app] || o.app}{o.via ? ` · ${VIA_AR[o.via] || o.via}` : ''}</span>
       <small className="la-muted">{o.joined ? 'انضم' : 'أول ظهور'} {dateOnly(o.at)}</small>
     </span>
+  );
+}
+
+// المنصات: سجل منتجات المنظومة، ووصل كل منها أو فصله بتأكيد. الفصل لا يحذف شيئًا: يوقف ظهور المنتج وعبوره حتى يُوصل من جديد
+function Platforms() {
+  const [d, setD] = useState(null);
+  const [ask, setAsk] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => { call('eco-apps').then((r) => { if (r.success && r.ready) setD(r); }); }, []);
+  if (!d?.apps?.length) return null;
+  const set = async (a, connected) => {
+    setBusy(true); setErr('');
+    const r = await call('eco-app-set', { app: a.key, connected });
+    if (r.success) { setD(r); setAsk(null); } else setErr(r.message || 'تعذّر التغيير الآن');
+    setBusy(false);
+  };
+  return (
+    <section className="eco-list" aria-label="المنصات">
+      <h2 className="eco-h">المنصات</h2>
+      <ul className="eco-apps">
+        {d.apps.map((a) => (
+          <li key={a.key} className={a.connected ? undefined : 'off'}>
+            <div className="eco-app-main">
+              <b>{a.latin ? <bdi>{a.name}</bdi> : a.name}</b>
+              <span className="la-muted">{GATE_AR[a.gate] || a.gate} · {linksAr(a.links)}{a.sso ? ' · عبور بلا دخول ثانٍ' : ''}</span>
+            </div>
+            <span className={`la-chip${a.connected ? ' ok' : ''}`}>{a.connected ? 'موصولة' : 'مفصولة'}</span>
+            {d.can_manage && canDisconnect(a) && ask !== a.key && (
+              <button type="button" className="btn-sm ghost eco-app-act" onClick={() => { setErr(''); setAsk(a.key); }}>{a.connected ? 'افصلها' : 'صِلها'}</button>
+            )}
+            {ask === a.key && (
+              <div className="eco-app-ask" role="group" aria-label={`تأكيد ${a.connected ? 'فصل' : 'وصل'} ${a.name}`}>
+                <span>{a.connected ? 'تختفي من صفحة المنظومة ويتوقف العبور إليها. حساباتها وبياناتها وروابط أعضائها تبقى كما هي.' : 'تعود إلى صفحة المنظومة لأعضائها.'}</span>
+                <button type="button" className="btn-sm primary" disabled={busy} onClick={() => set(a, !a.connected)}>{busy ? 'جارٍ…' : a.connected ? 'افصل' : 'صِل'}</button>
+                <button type="button" className="btn-sm ghost" disabled={busy} onClick={() => setAsk(null)}>تراجع</button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {err && <p className="la-err" role="alert">{err}</p>}
+    </section>
   );
 }
 
@@ -65,6 +108,8 @@ export default function Ecosystem() {
           <Fact n={sum.entitled} label="مستحقون للأدوات" />
         </ul>
       </section>
+
+      <Platforms />
 
       <section className="eco-list" aria-label="الأشخاص">
         <div className="eco-tools">
