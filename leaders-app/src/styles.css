@@ -2201,7 +2201,7 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 /* ══ رحلة المشارك: الرئيسية الأقصر، وتواريخ المراحل، وسبب التوقف، وتفصيل النتيجة، والملف المرفوع ══ */
 /* تاريخ المرحلة وسما في سطر وسومها، ونهاية الجارية وسبب التوقف سطران تحته */
 .stage-top .meta .tag.date { color: var(--graphite); font-weight: 600; border-radius: 12px; }
-.stage-end, .stage-hold { display: block; margin-top: 6px; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.stage-end, .stage-hold, .stage-group { display: block; margin-top: 6px; font-size: 14px; line-height: 1.6; color: var(--muted); }
 .stage-end { color: var(--graphite); font-weight: 600; }
 .stage-end[data-tone="soon"] { color: var(--gold-text); }
 .stage-end[data-tone="over"] { color: var(--bad); }

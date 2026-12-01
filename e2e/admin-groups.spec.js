@@ -43,3 +43,49 @@ test('المجموعات: عدد بحقل ومعاينة الحجم، وتواز
   await page.getByRole('button', { name: /متابعة|تأكيد|نعم/ }).last().click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-groups-auto')).toMatchObject({ count: 10, by: 'mixed' });
 });
+
+// المبسّط: المجموعات وخبراؤها أولًا، ومن بلا مجموعة «وزّعهم»، وتحذير المجموعة بلا خبير، ثم شرائح نمط العمل بافتراضيها
+test('نمط العمل: شرائح بافتراضي من نوع المرحلة، نقرة تبدّل، وإعادة للافتراضي، وتحذير بلا خبير، ووزّعهم', async ({ page }) => {
+  const calls = [];
+  const few = [{ id: 'p1', name: 'أ', group_id: 'g0', levels: {} }, { id: 'p2', name: 'ب', group_id: null, levels: {} }, { id: 'p3', name: 'ج', group_id: null, levels: {} }];
+  const gs = [{ id: 'g0', name: 'المجموعة 1', advisor_expert_id: 'e1' }, { id: 'g1', name: 'المجموعة 2', advisor_expert_id: null }];
+  const stages = [{ key: 'training', title_ar: 'التدريب', default_mode: 'shared' }, { key: 'ojt', title_ar: 'التوجيه', default_mode: 'groups' }, { key: 'profile', title_ar: 'الملف', default_mode: 'individual' }];
+  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    calls.push(b);
+    const replies = {
+      'admin.programs': { success: true, programs: [{ id: 'pa', name: 'برنامج القادة', is_default: true, requirements: 35, versions: [] }], cohorts, organizations: [] },
+      'admin.cohort-groups': { success: true, cohort: cohorts[0], members: few, groups: gs, stages, group_advisor_ready: true, experts: [{ id: 'e1', full_name: 'خبير' }] },
+      'admin.cohort-team': { success: true, team_max: 30, cohort: cohorts[0], rows: [], groups: [], coverage: null, experts: [] },
+    };
+    await route.fulfill({ json: replies[b.action] ?? { success: true, items: [], orgs: [], participants: [] } });
+  });
+  await page.goto(BASE);
+  await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
+  await page.reload();
+  await page.getByRole('button', { name: 'تطبيق القادة' }).click();
+  await page.getByRole('button', { name: 'البرامج والدفعات' }).first().click();
+  await page.getByRole('button', { name: /^إجراءات أخرى للدفعة/ }).first().click();
+  await page.getByRole('menuitem', { name: 'الفريق والمجموعات' }).click();
+  const dlg = page.getByRole('dialog', { name: 'الفريق والمجموعات: دفعة نوفمبر 2026' });
+  await dlg.getByRole('tab', { name: 'المجموعات ونمط العمل' }).click();
+  // المجموعات قبل نمط العمل
+  const top = async (loc) => (await loc.boundingBox()).y;
+  expect(await top(dlg.locator('.la-groups'))).toBeLessThan(await top(dlg.getByTestId('work-modes')));
+  await expect(dlg.getByTestId('groups-no-expert')).toHaveText('بلا خبير: المجموعة 2، فيتابع أعضاءها مستشار الدفعة.');
+  await expect(dlg.getByTestId('mode-training')).toHaveAttribute('data-mode', 'shared');
+  await expect(dlg.getByTestId('mode-ojt')).toHaveAttribute('data-mode', 'groups');
+  await expect(dlg.getByTestId('mode-profile')).toHaveAttribute('data-mode', 'individual');
+  await expect(dlg.getByTestId('work-modes')).toContainText('يرى المشارك في المرحلة مجموعته وخبيرها');
+  await expect(dlg.getByRole('button', { name: 'حفظ نمط العمل' })).toBeDisabled();
+  await dlg.getByTestId('mode-training').click();
+  await expect(dlg.getByTestId('mode-training')).toHaveAttribute('data-mode', 'groups');
+  await dlg.getByRole('button', { name: 'حفظ نمط العمل' }).click();
+  await expect.poll(() => calls.find((c) => c.action === 'admin.cohort-save')?.stage_modes).toEqual({ training: 'groups' });
+  await dlg.getByRole('button', { name: 'إعادة للافتراضي' }).click();
+  await expect(dlg.getByTestId('mode-training')).toHaveAttribute('data-mode', 'shared');
+  // وزّعهم: اثنان بلا مجموعة إلى الأصغر تباعًا (المجموعة 2 ثم المجموعة 1 عند التعادل)
+  await dlg.getByTestId('groups-unassigned').getByRole('button', { name: 'وزّعهم' }).click();
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-group-assign').map((c) => [c.participant_id, c.group_id])).toEqual([['p2', 'g1'], ['p3', 'g0']]);
+});

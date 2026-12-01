@@ -22,6 +22,40 @@ export function contentLevels(levels, cohort) {
   return Object.fromEntries(DIMS.map((d) => [d, cohort.content_level]));
 }
 
+// أثر كل نمط على المشارك بسطر واحد، للوحة الإدارة (مصدر واحد)
+export const WORK_MODE_EFFECT_AR = {
+  shared: 'المرحلة للدفعة كلها معًا، بلا تقسيم',
+  individual: 'كل مشارك يعمل وحده بمستواه',
+  groups: 'يرى المشارك في المرحلة مجموعته وخبيرها',
+};
+
+// النمط الافتراضي لمرحلة لم يُحدَّد نمطها، من نوعها (مصدر واحد للخادم ولوحة الإدارة):
+//   التدريب والجلسات الجماعية: جماعي مع الدفعة
+//   التوجيه والاستشارة والدعم: في مجموعات
+//   القياس والوثيقة والملف وغيرها: فردي
+// يُقرأ النوع من أنشطة المرحلة أولًا، ثم من مفتاحها حين لا أنشطة تحسم.
+const SHARED_KINDS = new Set(['workshop', 'meeting', 'check']);
+const GROUP_KINDS = new Set(['coaching']);
+const SOLO_KINDS = new Set(['form', 'model', 'capstone', 'upload', 'survey', 'auto', 'curriculum']);
+export function defaultWorkMode(stage, requirements = []) {
+  const key = String(stage?.key || '').toLowerCase();
+  const kinds = (requirements || []).filter((r) => r?.stage_key === stage?.key).map((r) => r.kind);
+  const n = (set) => kinds.filter((k) => set.has(k)).length;
+  const [sh, gr, so] = [n(SHARED_KINDS), n(GROUP_KINDS), n(SOLO_KINDS)];
+  if (gr && gr >= sh && gr >= so) return 'groups';
+  if (sh && sh >= so) return 'shared';
+  if (so) return 'individual';
+  if (/coach|consult|support|guid|ojt/.test(key)) return 'groups';
+  if (/train|workshop|session/.test(key)) return 'shared';
+  return 'individual';
+}
+
+// النمط الفعلي: المحدد صراحة، وإلا الافتراضي من النوع
+export function workModeOf(stage, modes, requirements = []) {
+  const v = modes?.[stage?.key];
+  return Object.hasOwn(WORK_MODE_AR, v) ? v : defaultWorkMode(stage, requirements);
+}
+
 export function cleanStageModes(raw, stageKeys) {
   const keys = new Set(stageKeys || []);
   const out = {};
