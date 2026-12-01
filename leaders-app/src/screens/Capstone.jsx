@@ -322,6 +322,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       if (!r.success) return setMsg({ err: `لم يُحفظ الملخص التنفيذي، فبقيت في الصفحة حتى لا يضيع: ${r.message}` });
     }
     setOpen(id);
+    // الفصل يبدأ من أعلاه كالتنقل بين الفصول (go): خط الوثيقة أسفل الصفحة على الهاتف، فبلا هذا يفتح الفصل وعنوانه تحت شريط «الفصل n من N»
+    window.scrollTo({ top: 0 });
     // فتح فصل جديد في مستواك يعلّمه مرئيًا (ومعه حقوله الجديدة)
     const sec = d.sections.find((x) => x.id === id);
     if (sec && (sec.new || sec.new_fields?.length)) call('track.seen', { kind: 'chapter', keys: [sec.key] }).catch(() => {});

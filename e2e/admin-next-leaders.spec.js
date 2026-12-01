@@ -338,6 +338,29 @@ test('عاين بعين الخبير: ما يُرى وما حُجب عن الم�
   expect(calls.filter((c) => c.action === 'admin.preview-as').map((c) => c.as)).toEqual(['advisor', 'assigned']);
 });
 
+test('عاين بعين منسق الجهة بقالبه ثم المشرف العام: بلا حساب ولا جلسة، من حمولة الخادم', async ({ page }) => {
+  const calls = await setup(page, {});
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    if (b.action !== 'admin.preview-as') return route.fallback();
+    calls.push(b);
+    if (b.as === 'coordinator') return route.fulfill({ json: { success: true, as: 'coordinator', template: b.template, name: 'سارة الأحمد', note: '', can: ['تصدير قائمة المشاركين'], sees: [{ label: 'الاسم والمسمى والمرحلة ونسبة الإنجاز', visible: b.template !== 'executive', value: '40%' }] } });
+    if (b.as === 'supervisor') return route.fulfill({ json: { success: true, as: 'supervisor', name: 'سارة الأحمد', note: '', can: ['الاعتماد'], sees: [{ label: 'محكّمه', visible: true, value: 'المشرف العام' }] } });
+    return route.fulfill({ json: { success: true, as: b.as, name: 'سارة الأحمد', sees: [], can: {} } });
+  });
+  await page.locator('.data-table tbody tr').filter({ hasText: 'سارة الأحمد' }).click();
+  await more(page, 'عاين بعين الخبير');
+  await page.getByRole('dialog', { name: 'معاينة بعين الخبير' }).getByRole('button', { name: 'منسق الجهة' }).click();
+  const coord = page.getByRole('dialog', { name: 'معاينة بعين منسق الجهة' });
+  await expect(coord.locator('.cv-sees li.ok')).toHaveCount(1);
+  await coord.getByLabel('قالب صلاحيات المنسق').selectOption('executive');
+  await expect(coord.locator('.cv-sees li.off')).toHaveCount(1);
+  await coord.getByRole('button', { name: 'المشرف العام' }).click();
+  const sup = page.getByRole('dialog', { name: 'معاينة بعين المشرف العام' });
+  await expect(sup).toContainText('ما يحق له فعله: الاعتماد.');
+  expect(calls.filter((c) => c.action === 'admin.preview-as').map((c) => [c.as, c.template || ''])).toEqual([['advisor', ''], ['coordinator', 'program'], ['coordinator', 'executive'], ['supervisor', '']]);
+});
+
 test('الإجراءات الجماعية: تغيير الحالة بسبب مكتوب والإلحاق بدفعة بطلب واحد، وتصدير المحدد وحده', async ({ page }) => {
   const calls = await setup(page, {
     'admin.status': { success: true, done: 2, skipped: 0 },
