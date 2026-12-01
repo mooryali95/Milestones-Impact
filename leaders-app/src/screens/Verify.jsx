@@ -43,7 +43,16 @@ function Retry({ message, onRetry }) {
 }
 const fmt = (d) => (d ? new Date(d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' }) : '');
 
-export const serialFromPath = () => decodeURIComponent(location.pathname.replace(/^\/v\/?/, '')).trim().toUpperCase();
+// صيغ المسار المدعومة: /v/<الرقم> (الرابط الرسمي في الشهادة ورمزها) و/v/cert/<الرقم> و/v/certificate/<الرقم>، بشرطة ختامية أو بدونها
+export const serialFromPathname = (pathname) => {
+  let parts;
+  try { parts = decodeURIComponent(pathname || '').split('/'); } catch { parts = String(pathname || '').split('/'); }
+  parts = parts.map((x) => x.trim()).filter(Boolean);
+  if (parts[0]?.toLowerCase() === 'v') parts.shift();
+  if (/^(cert|certificate)$/i.test(parts[0] || '')) parts.shift();
+  return (parts[0] || '').toUpperCase();
+};
+export const serialFromPath = () => serialFromPathname(location.pathname);
 
 function CertificateVerify() {
   const [serial, setSerial] = useState(serialFromPath);

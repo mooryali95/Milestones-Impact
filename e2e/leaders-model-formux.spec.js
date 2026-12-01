@@ -29,12 +29,12 @@ const raid = { ...opt, id: 'm-raid', key: 'raid', title_ar: 'سجل المخاط
   { key: 'note', label: 'ملاحظة', type: 'textarea' }] };
 const filled = { evidence: [['مدة الانتظار', '9 أيام', 'نظام الطلبات 2025']], options: [['عدم التدخل', 'لا كلفة؛ يستمر الانتظار', '', '', ''], ['بوابة حجز', 'asdfghjkl qwerty', '', '', '']] };
 
-async function open(page, model, ans = null, { failSave = false } = {}) {
+async function open(page, model, ans = null, { failSave = false, imports = {} } = {}) {
   await page.route(/functions\/v1\/leaders-api/, (r) => {
     const q = JSON.parse(r.request().postData() || '{}');
     if (q.action === 'models.save' && failSave) return r.fulfill({ status: 500, json: { success: false, message: 'خطأ في الخادم' } });
     const json = q.action === 'me' ? me : q.action === 'capstone.get' ? capstone
-      : q.action === 'models.get' ? { success: true, capstone: { status: 'draft', locked: false }, initiative: 'رقمنة خدمات المستفيدين', imports: {}, sector: 'gov', model, submission: ans ? { status: 'draft', answers: ans } : null }
+      : q.action === 'models.get' ? { success: true, capstone: { status: 'draft', locked: false }, initiative: 'رقمنة خدمات المستفيدين', imports, sector: 'gov', model, submission: ans ? { status: 'draft', answers: ans } : null }
         : q.action === 'certificate' ? { success: true, certificate: null } : { success: true };
     return r.fulfill({ json });
   });
@@ -274,4 +274,24 @@ test('الجدول يعرض حده الأدنى من الصفوف ولو حُف�
   await expect(trs).toHaveCount(3);
   await expect(trs.first().locator('textarea, input').first()).toHaveValue('R1');
   await expect(trs.nth(2).locator('textarea, input').first()).toHaveValue('');
+});
+
+test('استيراد صفوف فوق صفوف مكتوبة: لوح تأكيد «استبدل الصفوف»، و«تراجع» يبقيها كما هي', async ({ page }) => {
+  const imports = { evidence: { title: 'بطاقة المبادرة', rows: [['نسبة الرضا', '61٪', 'استبيان 2025'], ['الشكاوى', '40 شهريًا', 'مركز الاتصال']] } };
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await open(page, opt, filled, { imports });
+  const field = page.locator('.mf').filter({ hasText: 'ما الدليل على أن المشكلة حقيقية؟' });
+  const cells = () => field.locator('input, textarea').evaluateAll((xs) => xs.map((x) => x.value).filter(Boolean));
+  await expect.poll(cells).toContain('مدة الانتظار');
+  const go = field.getByRole('button', { name: /استورد 2 صفًا من «بطاقة المبادرة»/ });
+  await go.click();
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('يستبدل الاستيراد الصفوف الحالية بـ 2 صفًا');
+  await ask.getByRole('button', { name: 'تراجع' }).click();
+  await expect(ask).toHaveCount(0);
+  expect(await cells()).toContain('مدة الانتظار');
+  await go.click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'استبدل الصفوف' }).click();
+  await expect.poll(cells).toContain('نسبة الرضا');
+  expect(await cells()).not.toContain('مدة الانتظار');
 });

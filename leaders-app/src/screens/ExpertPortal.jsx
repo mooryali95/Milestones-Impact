@@ -575,7 +575,7 @@ function ExpertHall({ cohorts }) {
       <div className="row between"><h2 className="as-h3" id="xp-hall">القاعة الحية</h2>
         <select className="input" aria-label="الدفعة" value={cid} onChange={(e) => setCid(e.target.value)}>{cohorts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
       <Notice note={note} onClose={() => say(null)} />
-      <HallControl cohortId={cid} call={call} toast={say} ui={HALL_UI_APP} />
+      <HallControl cohortId={cid} call={call} toast={say} confirm={askConfirm} ui={HALL_UI_APP} />
     </section>
   );
 }

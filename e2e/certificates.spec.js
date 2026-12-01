@@ -148,3 +148,11 @@ test('شهادة الجهة: يُحفظ التخصيص وحده، والفارغ
   await f.getByRole('button', { name: /حفظ/ }).first().click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.save')?.row?.cert).toEqual({ hours: 30, program_ar: 'برنامج قادة الهيئة', signatory: null });
 });
+
+// رابط بصيغة /v/cert/<الرقم>: الخانة تمتلئ بالرقم وحده لا «CERT/...»
+test('التحقق العام: صيغة /v/cert/ تملأ الرقم وحده', async ({ page }) => {
+  await page.route(/functions\/v1\/leaders-api/, (route) => route.fulfill({ json: { success: true, found: true, authentic: true, status: 'valid', certificate: pub } }));
+  await page.goto('http://localhost:4304/v/cert/mi-ldr-2026-7k3qx9');
+  await expect(page.getByLabel('رقم الشهادة')).toHaveValue('MI-LDR-2026-7K3QX9');
+  await expect(page.getByText('شهادة صحيحة وسارية')).toBeVisible();
+});
