@@ -100,9 +100,7 @@
   const tip = el('span', { class: 'mi-chat-launch__tip', 'aria-hidden': 'true' },
     document.createTextNode(T.launch.replace('Milestone Impact', '').trim() + ' '), el('bdi', { text: 'Milestone Impact' }));
   const launch = el('button', { class: 'mi-chat-launch', type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': PANEL_ID, 'aria-label': T.launch, hidden: '' },
-    el('span', { class: 'mi-chat-launch__face mi-chat-launch__face--mark', 'aria-hidden': 'true' }, mark('mi-chat-mark')),
-    el('span', { class: 'mi-chat-launch__face mi-chat-launch__face--close', 'aria-hidden': 'true', text: '✕' }),
-    tip);
+    mark('mi-chat-mark'), tip);
   const log = el('div', { class: 'mi-chat__log', role: 'log', 'aria-live': 'polite', 'aria-relevant': 'additions' });
   const input = el('textarea', { class: 'mi-chat__input', rows: '1', maxlength: String(MAX_CHARS), placeholder: T.placeholder, 'aria-label': T.placeholder, dir: 'auto' });
   const sendBtn = el('button', { class: 'mi-chat__send', type: 'submit', text: T.send });
@@ -338,6 +336,7 @@
   }
 
   // ── الفتح والإغلاق ──
+  // زر إغلاق واحد: الزر العائم يختفي ما دامت اللوحة مفتوحة، و✕ رأس اللوحة هو الإغلاق، والتركيز يعود إلى الزر
   // حركة مؤسسية هادئة: اللوحة تكبر من ركن الزر مع ظهور تدريجي، والإغلاق أسرع (المدد في chat.css)
   const CLOSE_MS = 160;
   let closeTimer = 0;
@@ -347,7 +346,7 @@
     launch.classList.toggle('is-open', open);
     if (open) {
       panel.hidden = false;
-      launch.hidden = window.matchMedia('(max-width: 520px)').matches;
+      launch.hidden = true;
       void panel.offsetWidth; // يثبت الحالة الأولى قبل الانتقال
       panel.classList.add('is-open');
       if (state.handedOff) { form.hidden = true; }
@@ -360,7 +359,6 @@
     }
   }
   launch.addEventListener('click', () => toggle(!panel.classList.contains('is-open')));
-  launch.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel.classList.contains('is-open')) toggle(false); });
   panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggle(false); });
 
   for (const m of state.log) addMsg(m.who, m.text, { transient: true });

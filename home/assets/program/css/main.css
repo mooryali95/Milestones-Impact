@@ -1904,58 +1904,47 @@ body::after {
   /* تحت درج قائمة الجوال (200) وغطائه (190)، فلا يطفو فوق زر الدرج؛ واللوحة المفتوحة فوق الكل */
   z-index: 150;
   display: grid; place-items: center;
-  width: 56px; height: 56px; padding: 0;
+  width: 52px; height: 52px; padding: 0;
   border-radius: 50%;
+  /* مسطح: لون واحد وحد رفيع، بلا ظل ولا توهج ولا تدرج */
   background: var(--petrol-deepest);
   color: var(--gold);
-  /* حلقة ذهبية رفيعة وظل هادئ: لا توهج ولا نبض ولا ميلان */
-  border: 1px solid rgba(199,154,75,0.55);
-  box-shadow: 0 1px 2px rgba(6,19,24,0.18), 0 6px 18px rgba(6,19,24,0.16);
+  border: 1px solid var(--petrol-deepest);
+  box-shadow: none;
   cursor: pointer;
-  transition: box-shadow 0.2s cubic-bezier(0.22,1,0.36,1), border-color 0.2s cubic-bezier(0.22,1,0.36,1);
+  transition: background-color 0.16s linear, border-color 0.16s linear;
 }
-.mi-chat-launch:hover { border-color: var(--gold); box-shadow: 0 1px 2px rgba(6,19,24,0.2), 0 8px 22px rgba(6,19,24,0.2); }
+.mi-chat-launch:hover { border-color: var(--gold); }
 .mi-chat-launch:focus-visible, .mi-chat button:focus-visible, .mi-chat a:focus-visible, .mi-chat textarea:focus-visible, .mi-chat input:focus-visible {
   outline: 2px solid var(--gold); outline-offset: 2px;
 }
-.mi-chat-launch__face {
-  grid-area: 1 / 1; display: grid; place-items: center;
-  transition: opacity 0.2s cubic-bezier(0.22,1,0.36,1), transform 0.2s cubic-bezier(0.22,1,0.36,1);
-}
-.mi-chat-launch__face--close { font-size: 18px; line-height: 1; color: var(--off-white); opacity: 0; transform: scale(0.9); }
-.mi-chat-launch.is-open .mi-chat-launch__face--mark { opacity: 0; transform: scale(0.9); }
-.mi-chat-launch.is-open .mi-chat-launch__face--close { opacity: 1; transform: none; }
-.mi-chat-mark { display: block; width: 40px; height: 40px; }
-.mi-chat-mark--head { width: 24px; height: 24px; flex-shrink: 0; color: var(--gold); }
+.mi-chat-mark { display: block; width: 34px; height: 34px; }
+.mi-chat-mark--head { width: 22px; height: 22px; flex-shrink: 0; color: var(--gold); }
 .mi-chat-launch__tip {
-  position: absolute; inset-inline-end: calc(100% + 12px); top: 50%;
-  transform: translateY(-50%) translateX(4px);
+  position: absolute; inset-inline-end: calc(100% + 10px); top: 50%;
+  transform: translateY(-50%);
   white-space: nowrap; pointer-events: none;
-  padding: 8px 12px; border-radius: 8px;
+  padding: 7px 12px; border-radius: 6px;
   background: var(--petrol-deepest); color: var(--off-white);
-  border: 1px solid rgba(199,154,75,0.35);
   font: 600 13px/1.2 var(--font-ar);
-  box-shadow: 0 6px 18px rgba(6,19,24,0.16);
-  opacity: 0; transition: opacity 0.16s cubic-bezier(0.22,1,0.36,1), transform 0.16s cubic-bezier(0.22,1,0.36,1);
+  opacity: 0; transition: opacity 0.14s linear;
 }
-[dir="rtl"] .mi-chat-launch__tip, .mi-chat-launch__tip:dir(rtl) { transform: translateY(-50%) translateX(-4px); }
-.mi-chat-launch:hover .mi-chat-launch__tip, .mi-chat-launch:focus-visible .mi-chat-launch__tip { opacity: 1; transform: translateY(-50%); }
-.mi-chat-launch.is-open .mi-chat-launch__tip { opacity: 0; }
+.mi-chat-launch:hover .mi-chat-launch__tip, .mi-chat-launch:focus-visible .mi-chat-launch__tip { opacity: 1; }
 .mi-chat-launch[hidden] { display: none; }
 
 .mi-chat {
   position: fixed;
   inset-inline-end: 18px;
-  bottom: 84px;
+  bottom: 18px;
   z-index: 9991;
   width: min(400px, calc(100vw - 36px));
-  height: min(620px, calc(100vh - 110px));
+  height: min(620px, calc(100vh - 36px));
   display: flex; flex-direction: column;
   background: var(--off-white);
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: 18px;
-  box-shadow: 0 24px 60px rgba(6,19,24,0.28);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(6,19,24,0.12);
   overflow: hidden;
   font-family: var(--font-ar);
   /* الفتح: من ركن الزر، تكبير من 0.96 مع ظهور تدريجي (220ms)؛ الإغلاق 160ms */
@@ -1972,13 +1961,12 @@ body::after {
 .mi-chat[hidden] { display: none; }
 @media (max-width: 520px) {
   .mi-chat {
-    inset: auto 0 0 0; width: 100vw; height: min(88vh, 100dvh); border-radius: 18px 18px 0 0;
+    inset: auto 0 0 0; width: 100vw; height: min(88vh, 100dvh); border-radius: 12px 12px 0 0;
     padding-bottom: env(safe-area-inset-bottom, 0px);
     transform-origin: bottom center; transform: translateY(16px);
   }
   .mi-chat.is-open { transform: none; }
-  .mi-chat-launch { inset-inline-end: 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 52px; height: 52px; }
-  .mi-chat-mark:not(.mi-chat-mark--head) { width: 36px; height: 36px; }
+  .mi-chat-launch { inset-inline-end: 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
   .mi-chat-launch__tip { display: none; }
 }
 
@@ -1992,8 +1980,8 @@ body::after {
 .mi-chat__title { font-size: 16px; font-weight: 700; margin: 0; }
 .mi-chat__sub { font-size: 12px; opacity: 0.8; margin: 2px 0 0; }
 .mi-chat__close {
-  width: 40px; height: 40px; flex-shrink: 0;
-  border-radius: 50%; border: 1px solid rgba(253,252,248,0.25);
+  width: 36px; height: 36px; flex-shrink: 0;
+  border-radius: 8px; border: 1px solid rgba(253,252,248,0.25);
   background: transparent; color: inherit; font-size: 18px; cursor: pointer;
 }
 .mi-chat__notice {
@@ -2071,12 +2059,9 @@ body::after {
 
 @media (prefers-reduced-motion: reduce) {
   .mi-chat-launch, .mi-chat__typing i { transition: none; animation: none; }
-  .mi-chat-launch__face { transition: opacity 0.12s linear; transform: none !important; }
-  .mi-chat-launch__tip { transition: opacity 0.12s linear; transform: translateY(-50%) !important; }
+  .mi-chat-launch__tip { transition: none; }
   .mi-chat, .mi-chat.is-open, .mi-chat > *, .mi-chat.is-open > * { transform: none; transition: opacity 0.12s linear; transition-delay: 0s; }
 }
-
-
 /* ─── program/05-sections.css ─── */
 /* ════════════════════════════════════════════════════════════════════
    ░░  SECTIONS — All 9 Page Sections  ░░
