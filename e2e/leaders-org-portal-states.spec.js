@@ -96,7 +96,7 @@ test('org-2 وorg-7: «يحتاج تدخلك» يعرضهم بنقرة في ال
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
   await page.goto(APP + 'org');
   const todo = page.getByRole('region', { name: 'يحتاج تدخلك' });
-  await todo.getByRole('listitem').filter({ hasText: 'لم يكملوا القياس المبدئي' }).getByRole('button', { name: 'اعرضهم في القائمة' }).click();
+  await todo.getByRole('listitem').filter({ hasText: /لم (يكمل|يكملا|يكملوا) القياس المبدئي/ }).getByRole('button', { name: 'اعرضهم في القائمة' }).click();
   await expect(page.getByLabel('المرحلة')).toHaveValue('@pre');
   const people = page.locator('table.op-people').last();
   await expect(people.locator('tbody tr')).toHaveCount(2);
@@ -104,7 +104,7 @@ test('org-2 وorg-7: «يحتاج تدخلك» يعرضهم بنقرة في ال
   await expect(people).toContainText('فهد العتيبي');
   await expect(page.getByRole('heading', { name: 'المشاركون' })).toBeFocused();
   await expect(page.getByRole('heading', { name: 'المشاركون' })).toBeInViewport();
-  await todo.getByRole('listitem').filter({ hasText: 'لم يدخلوا منذ' }).getByRole('button', { name: 'اعرضهم في القائمة' }).click();
+  await todo.getByRole('listitem').filter({ hasText: /لم (يدخل|يدخلا|يدخلوا) منذ/ }).getByRole('button', { name: 'اعرضهم في القائمة' }).click();
   await expect(people.locator('tbody tr')).toHaveCount(1);
   await expect(people).toContainText('عمر الزهراني');
   // كل خيار مرحلة يعرض صفوفًا بعنوانه وحده

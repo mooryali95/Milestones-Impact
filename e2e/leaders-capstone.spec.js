@@ -74,9 +74,9 @@ test('المشارك: الجاهزية تمنع التسليم بسبب واضح
   // الملخص بين ملحقات الوثيقة المطوية تحت الخط («الوثيقة الحية»)
   await page.locator('.cp-fold > summary').click();
   await page.getByRole('textbox', { name: 'الملخص التنفيذي' }).fill('المشكلة والحل والقيمة وما نطلبه.');
-  page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' }).click();
-  await expect(page.getByText('قُدّمت الوثيقة للمراجعة')).toBeVisible();
+  await page.getByTestId('submit-ask').getByRole('button', { name: 'قدّم الوثيقة' }).click();
+  await expect(page.getByTestId('submit-ok-top')).toContainText('قُدّمت الوثيقة للمراجعة');
   expect(srv.calls.map((c) => c.action)).toEqual(expect.arrayContaining(['capstone.summary', 'capstone.submit']));
   expect(srv.calls.find((c) => c.action === 'capstone.summary').summary).toBe('المشكلة والحل والقيمة وما نطلبه.');
 });

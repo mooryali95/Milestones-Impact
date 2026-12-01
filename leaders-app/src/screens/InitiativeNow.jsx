@@ -16,11 +16,13 @@ export function InitiativeNow({ progress, onOpen, focus = null }) {
   useEffect(() => { call('capstone.get').then((r) => r?.success && setD(r)).catch(() => {}); }, []);
   if (!d || !onOpen) return null;
   const sum = spineSummary(d.sections);
-  const lag = !focus && initiativeLags(progress, sum.done, sum.total);
+  // بعد التقديم أو القبول لا يُطلب من المشارك وقت للوثيقة: التنبيه للمسودة والمعادة وحدهما
+  const writing = ['draft', 'returned'].includes(d.capstone?.status || 'draft');
+  const lag = !focus && writing && initiativeLags(progress, sum.done, sum.total);
   return (
     <section className={`card journey-initiative${lag ? ' warn' : ''}${focus ? ' focus' : ''}`} aria-labelledby="ji-h" data-initiative-now {...(focus ? { 'data-focus': focus.focus } : {})}>
-      <b id="ji-h">مبادرتك الآن</b>
-      <span className="small">{sum.line}</span>
+      <span className="ji-text"><b id="ji-h">مبادرتك الآن</b>
+      <span className="small">{sum.line}</span></span>
       {focus?.progress && <span className="small" data-testid="focus-progress">الوثيقة {focus.progress.document}٪ · الرحلة {focus.progress.journey}٪</span>}
       {lag && <span className="small" role="note">رحلتك تتقدم أسرع من وثيقتك، فخصص لها وقتًا هذا الأسبوع.</span>}
       <button type="button" className="btn ghost sm" onClick={onOpen}>{focus ? 'أكمل وثيقتك' : 'افتح خط الوثيقة'}</button>
