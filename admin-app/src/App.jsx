@@ -87,7 +87,8 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
             <div className="dash-user-role">{ROLE_LABELS[user.role_id || user.role] || '—'}</div>
           </div>
           <button className="dash-search-btn" onClick={() => window.dispatchEvent(new Event('mi:search'))} aria-keyshortcuts="Control+K" title="البحث الشامل (Ctrl+K)">بحث <kbd>Ctrl K</kbd></button>
-          <button className="dash-settings-btn" onClick={() => setSettings(true)} title="الإعدادات" aria-label="الإعدادات">⚙</button>
+          {/* على الجوال يُخفى الاسم من الترويسة (admin.css، المرحلة 3) فيبقى في تلميح «الإعدادات» */}
+          <button className="dash-settings-btn" onClick={() => setSettings(true)} title={`الإعدادات · ${user.name || user.email}`} aria-label="الإعدادات">⚙</button>
           <button className="dash-logout" onClick={onLogout}>خروج</button>
         </div>
       </header>

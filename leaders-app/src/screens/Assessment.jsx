@@ -260,7 +260,7 @@ export default function Assessment({ kind = 'baseline', invite = false, onSubmit
       </div>
       {/* مؤشر تقدم واحد: شريط الأقسام نفسه يمتلئ بنسبة ما أُجيب في كل قسم، فلا شريط ثانٍ فوقه */}
       <div className="sections" role="progressbar" aria-label="تقدمك في القياس" aria-valuemin={0} aria-valuemax={qs.length} aria-valuenow={answered} aria-valuetext={`أجبت ${answered} من ${qs.length}`}>
-        {SECTIONS.map((d, i) => <div key={d.key} className={sectionState(i)}><i style={{ width: `${sectionPct(i)}%` }} /><span>{d.short}</span></div>)}
+        {SECTIONS.map((d, i) => <div key={d.key} className={sectionState(i)}><i style={{ width: `${sectionPct(i)}%` }} /><span lang="en">{d.short}</span></div>)}
       </div>
     </>
   );

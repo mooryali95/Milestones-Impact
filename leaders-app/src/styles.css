@@ -65,6 +65,9 @@ p { margin: 0; }
   padding-inline-start: 12px; letter-spacing: .02em;
 }
 .topbar .spacer { flex: 1; }
+/* آخر الترويسة (TopBar.jsx): أفعال الحساب لكل دور في الموضع نفسه */
+.topbar-end { display: flex; align-items: center; gap: inherit; min-width: 0; }
+.topbar-end:empty { display: none; }
 .topbar { border-bottom: 3px solid var(--org, transparent); }
 .org-mark {
   display: inline-flex; align-items: center; height: 34px; padding: 3px 10px; border-radius: 8px;

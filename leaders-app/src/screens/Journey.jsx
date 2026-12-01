@@ -100,7 +100,7 @@ function Competency({ profile }) {
   return (
     <div className="dim overall">
       <div className="row between">
-        <span className="en">{DIMENSIONS.map((d) => d.short).join(' · ')}</span>
+        <span className="en" lang="en">{DIMENSIONS.map((d) => d.short).join(' · ')}</span>
         {profile.approved ? <span className="chip ok">معتمد</span> : <span className="chip warn">مبدئي</span>}
       </div>
       <h3>مسارك يتحدد من قياسك في الأطر الثلاثة</h3>

@@ -9,6 +9,7 @@ import AccountSwitch from '../AccountSwitch.jsx';
 import JourneyMap from '../../../shared/ui/JourneyMap.jsx';
 import { coordCall, coordSession, setCoordExpired } from '../api.js';
 import { askSignOut } from '../SignOutDialog.jsx';
+import { HeaderActions } from '../TopBar.jsx';
 import { filterRows, sortRows, stageOf, stageOptions, isStale, NOT_STARTED, PRE_BASELINE, STALE, STALE_DAYS } from '../coord.js';
 import { LEVELS, RESEND_SECONDS } from '../labels.js';
 import { ErrorBox, JourneySkeleton, POPUP_BLOCKED } from '../ui.jsx';
@@ -276,7 +277,7 @@ function ImpactCard({ im, onReport }) {
           <tbody>{DIMS.map(([k, en]) => {
             const x = im.cohort?.[k];
             if (!x) return null;
-            return <tr key={k}><td><b>{en}</b><br /><small className="muted">{DIM_AR[k]}</small></td><td>{x.pre ?? '·'}</td><td>{x.post ?? '·'}</td><td><b>{signed(x.diff)}</b></td><td>{x.reliable_up ?? 0} من {x.n ?? 0}</td></tr>;
+            return <tr key={k}><td><b lang="en">{en}</b><br /><small className="muted">{DIM_AR[k]}</small></td><td>{x.pre ?? '·'}</td><td>{x.post ?? '·'}</td><td><b>{signed(x.diff)}</b></td><td>{x.reliable_up ?? 0} من {x.n ?? 0}</td></tr>;
           })}</tbody>
         </table></div>
       ) : <p className="small muted">تظهر المقارنة حين يكمل مشاركوك القياس البعدي في نهاية البرنامج.</p>}
@@ -296,7 +297,7 @@ function Feedback360Card({ f }) {
         <div className="op-scroll"><table>
           <caption className="sr-only">متوسط تقييم 360 في الجهة لكل إطار: تقدير المشاركين لأنفسهم وتقدير مقيّميهم</caption>
           <thead><tr><th scope="col">الإطار</th><th scope="col">تقديرهم لأنفسهم</th><th scope="col">تقدير مقيّميهم</th></tr></thead>
-          <tbody>{f.dims.map((d) => <tr key={d.dimension}><td><b>{DIMS.find(([k]) => k === d.dimension)?.[1]}</b><br /><small className="muted">{DIM_AR[d.dimension]}</small></td><td>{d.self ?? '·'}</td><td>{d.all ?? '·'}</td></tr>)}</tbody>
+          <tbody>{f.dims.map((d) => <tr key={d.dimension}><td><b lang="en">{DIMS.find(([k]) => k === d.dimension)?.[1]}</b><br /><small className="muted">{DIM_AR[d.dimension]}</small></td><td>{d.self ?? '·'}</td><td>{d.all ?? '·'}</td></tr>)}</tbody>
         </table></div>
       ) : <p className="small muted">تظهر المتوسطات حين تكتمل {f.min} تقارير على الأقل، حفاظًا على خصوصية المشاركين ومقيّميهم.</p>}
       <p className="small muted">للتطوير وحده: لا يدخل تقييم أحد ولا شهادته، ولا تظهر للجهة نتيجة فرد.</p>
@@ -409,8 +410,10 @@ function Dashboard({ me, onLogout }) {
                 <button type="button" className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={() => setPrefs(true)}>{STAFF_MESSAGES_TEXT.coordinator.open}</button>
               </div>
             </details>
-            <AccountSwitch here="org" doors={me.switch_to} doSwitch={(to) => coordCall('coord.switch', { to })} />
-            <button className="link small" style={{ color: 'var(--brand-mist)' }} onClick={onLogout}>خروج</button>
+            <HeaderActions>
+              <AccountSwitch here="org" doors={me.switch_to} doSwitch={(to) => coordCall('coord.switch', { to })} />
+              <button className="link small logout" onClick={onLogout}>خروج</button>
+            </HeaderActions>
           </div>
         </div>
         {/* D20: الاستهلاك من الرعاية المثبتة لا من عدد المسجلين، ومعه من ينتظر قرار الرعاية */}
@@ -471,7 +474,7 @@ function Dashboard({ me, onLogout }) {
           {/* عنوان الجدول ورؤوس الأعمدة لقارئ الشاشة (8.6) */}
           <caption className="sr-only">مشاركو {org.name}: {rows.length} من {kpis.total}</caption>
           <thead><tr><th scope="col">الاسم</th>{perms.scores && <th scope="col">المسار</th>}<th scope="col">المرحلة</th><th scope="col">الإنجاز</th>{perms.activity && <th scope="col">آخر دخول</th>}
-            {perms.contact && <th scope="col">التواصل</th>}{perms.scores && DIMS.map(([k, en]) => <th key={k} scope="col">{en}</th>)}</tr></thead>
+            {perms.contact && <th scope="col">التواصل</th>}{perms.scores && DIMS.map(([k, en]) => <th key={k} scope="col" lang="en">{en}</th>)}</tr></thead>
           <tbody>{rows.length ? rows.map((p) => (
             <tr key={p.id}>
               <td className="op-name"><b>{p.full_name}</b><br /><small className="muted">{p.job_title}</small></td>

@@ -68,7 +68,7 @@ function CertificateVerify() {
   const c = r?.certificate;
   return (
     <div className="vf">
-      <h1 className="eyebrow" style={{ textAlign: 'center' }}>التحقق من الشهادات · Certificate verification</h1>
+      <h1 className="eyebrow" style={{ textAlign: 'center' }}>التحقق من الشهادات · <span lang="en">Certificate verification</span></h1>
       <div className="vf-card" aria-live="polite" data-tour="verify">
         {serial && !r && <div className="spinner" aria-label="جارٍ التحقق" style={{ margin: '20px auto' }} />}
         {r && !r.success && <Retry message={r.message} onRetry={() => setTries((n) => n + 1)} />}
@@ -120,7 +120,7 @@ export function DocumentVerify() {
   const d = r?.document;
   return (
     <div className="vf">
-      <h1 className="eyebrow" style={{ textAlign: 'center' }}>التحقق من وثائق المبادرات · Document verification</h1>
+      <h1 className="eyebrow" style={{ textAlign: 'center' }}>التحقق من وثائق المبادرات · <span lang="en">Document verification</span></h1>
       <div className="vf-card" aria-live="polite">
         {!fp && <p className="vf-empty muted">اكتب البصمة المطبوعة في صفحة اعتماد الوثيقة، مثل <bdi className="ltr">1A2B-3C4D-5E6F-7A8B</bdi>.</p>}
         {fp && !r && <div className="spinner" aria-label="جارٍ التحقق" style={{ margin: '20px auto' }} />}

@@ -12,6 +12,7 @@ import AccountSwitch from '../AccountSwitch.jsx';
 import { xpCall, xpSession } from '../api.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { askSignOut } from '../SignOutDialog.jsx';
+import { HeaderActions } from '../TopBar.jsx';
 import GoogleButton from '../GoogleButton.jsx';
 import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
@@ -76,9 +77,9 @@ function Onboarding({ expert, onOut, reload, reviewer = false }) {
   const [edit, setEdit] = useState(expert.status === 'invited');
   return (
     <div className="page narrow">
-      <div className="row between"><p className="eyebrow">بوابة الخبراء</p>
-        <span className="row"><AccountSwitch here="expert" light doors={expert.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
-        <button className="link small" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button></span></div>
+      <p className="eyebrow">بوابة الخبراء</p>
+      <HeaderActions><AccountSwitch here="expert" doors={expert.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
+        <button className="link small logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button></HeaderActions>
       {edit
         ? <ExpertApply expert={expert} reviewer={reviewer} save={(v) => xpCall('xp.profile-save', v)} onSaved={() => { setEdit(false); reload(); }} />
         : <div className="card milestone-card stack">
@@ -693,10 +694,10 @@ function ReviewerHome({ d, onOut, openBook }) {
           <h1>أهلًا {e.full_name}</h1>
           <p className="muted">{[e.title, committeesText(e.committees)].filter(Boolean).join(' · ')}</p>
         </div>
-        <div className="row xpp-head-acts">
+        <HeaderActions>
           <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
-          <button className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
-        </div>
+          <button className="link small logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
+        </HeaderActions>
       </section>
       {d.book_access
         ? <BookCard label={committeesText(e.committees)} onOpen={openBook} />
@@ -921,8 +922,10 @@ function Dashboard({ onOut }) {
           {!d.stats.hours && <span id="xp-cert-hint" className="sr-only">تُتاح بعد أول جلسة منعقدة</span>}
           <button type="button" className="btn ghost sm xp-msgs-btn" style={{ color: 'var(--brand-mist)' }} onClick={() => setMsgs(true)}
             aria-label={unread ? `${STAFF_MESSAGES_TEXT.expert.open}: ${unread} غير مقروءة` : undefined}>{STAFF_MESSAGES_TEXT.expert.open}{unread > 0 && <span className="la-chip xp-msgs-count" aria-hidden="true">{unread}</span>}</button>
-          <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
-          <button className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
+          <HeaderActions>
+            <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
+            <button className="link small logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
+          </HeaderActions>
         </div>
       </section>
       {/* منطقة إعلان ثابتة: ما يُحفظ ويُرسل ويُعتمد يسمعه قارئ الشاشة (البند 6.4)، والخطأ بتنبيه وعلامته */}
