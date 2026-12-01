@@ -108,7 +108,9 @@ test('قائمة «⋯»: تُفتح على أول بند، وتتنقل بال�
   const btn = page.getByRole('button', { name: 'إجراءات أخرى' });
   await btn.click();
   const menu = page.getByRole('menu', { name: 'إجراءات أخرى' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['تعديل البيانات', 'إعادة القياس', 'عاين بعين الخبير', 'اجعله حساب اختبار']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['تعديل البيانات', 'إعادة القياس', 'عاين بعين الخبير', /^جهّز حسابًا مطابقًا/, 'اجعله حساب اختبار']);
+  // تلميح الخصوصية ظاهر نصًا لا تلميحًا عند التحويم، فيُرى على اللمس (390)
+  await expect(menu.getByRole('menuitem', { name: /جهّز حسابًا مطابقًا/ }).locator('.pf-menu-sub')).toHaveText('يُنسخ المستوى والمرحلة فقط، لا بيانات المشارك');
   await expect(menu.getByRole('menuitem').first()).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitem').nth(1)).toBeFocused();

@@ -13,6 +13,7 @@
 // (resend)، وملف إلغاء تقويم عند الإلغاء والإزالة. رقم تسلسل ملف التقويم من وقت آخر تعديل للجلسة أو لصف المدعو (updated_at): يكبر
 // مع كل تغيير، ويبقى كما هو في إعادة الإرسال. وحالة بريد الدعوة تُقرأ من سجل البريد وطابوره القائمين (mail_events وmail_queue)
 // قبل الترحيل: groupsReady يعيد false، فتقول اللوحة «غير مفعّل بعد»، وتُرفض الكتابة بـnot_migrated، ولا يُقرأ عمود جديد.
+import { daysReady } from './nadwa-days.ts';
 import { auditMany, type AuditRow, db, Fail, GROUP_EXPERT_MAIL, GROUP_SESSION_MAIL, groupExpertMail, groupSessionMail, must, sendMail } from './core.ts';
 import { missingTable } from './missing-column.ts';
 import { counted, listed } from './counting.ts';
@@ -245,6 +246,14 @@ async function loadGroup(id: unknown) {
 }
 
 // ── الحفظ (admin.coaching-group-save): إنشاء، أو تعديل بمعرّفها ──
+// ربط اختياري بمجموعة الدفعة (الترحيل 20261201500000، nadwa-days.ts): يُكتب بعد الترحيل ولمجموعة من الدفعة نفسها وحدها
+async function cohortGroupLink(cohortId: string, id: unknown): Promise<Row> {
+  const gid = String(id || '');
+  if (!/^[0-9a-f-]{36}$/.test(gid) || !(await daysReady())) return {};
+  const g = must(await db.from('cohort_groups').select('id').eq('id', gid).eq('cohort_id', cohortId).maybeSingle());
+  if (!g) throw new Fail('المجموعة ليست من هذه الدفعة', 400, 'cohort_group');
+  return { cohort_group_id: gid };
+}
 export async function save(a: any, b: Body) {
   if (!(await groupsReady())) throw notReady();
   return b.id ? update(a, b) : create(a, b);
@@ -280,6 +289,7 @@ async function create(a: any, b: Body) {
   const g = must(await db.from('coaching_groups').insert({
     cohort_id: w.cohort.id, requirement_id: req.id, expert_id: expert.id, title_ar: title, starts_at: when.starts_at, ends_at: when.ends_at, ...place,
     counts_allowance: counts, status: 'scheduled', created_by: a.email, updated_at: now,
+    ...(await cohortGroupLink(w.cohort.id, b.cohort_group_id)),
   }).select('*').single()) as Row;
   // صف لكل مشارك: يدوي بلا معرّف حجز خارجي (فلا يصله webhook منصة الحجز)، محجوز، بموعد الجلسة ورابطها ومستشارها
   const ins = await db.from('coaching_sessions').insert(picked.map((v) => ({

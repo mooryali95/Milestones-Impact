@@ -13,6 +13,7 @@ import { cleanScheduleReport } from './milestones.js';
 import { planOffKeys, planRules, planSchedule, planStages, planWithRules } from './stage-windows.js';
 import { cleanStageModes } from './groups.js';
 import { uploadedFile } from './upload-file.js';
+import { dayCount, trainingDays } from './nadwa-days.js';
 import { countsItem, countedDef, countedProgress, countedSessions, eachWorkshop, itemOptional, optionalSession } from './optional.js';
 import { cleanExamplesByType } from './initiative-type.js';
 
@@ -1431,7 +1432,9 @@ export function workshopSchedule(row = {}) {
   return { starts_at: new Date(ts).toISOString(), ends_at: new Date(te).toISOString(), join_url };
 }
 
-export function workshopStatus(config, sessions, attended, now = Date.now()) {
+/** @param {any} [days] */
+// days: { group } لمشارك في مجموعة بدفعة فعّل مولّدها العد بالأيام (nadwa-days.js). غيابه = السلوك القديم حرفيًا
+export function workshopStatus(config, sessions, attended, now = Date.now(), days = /** @type {any} */ (null)) {
   const verify = VERIFY_METHODS.includes(config?.verify) ? config.verify : 'qr';
   const list = (sessions || []).filter((s) => s.active !== false)
     .sort(bySessionTime)
@@ -1448,8 +1451,22 @@ export function workshopStatus(config, sessions, attended, now = Date.now()) {
         ...(s.trainer ? { trainer: String(s.trainer) } : {}),
         // الورشة الاختيارية تُعرض بوسمها ويُسجَّل حضورها، ولا تُعد (optional.js)
         ...(optionalSession(s) ? { optional: true } : {}),
+        // يوم التدريب (المرحلة 1 «الندوة»): مفتاحه ومجموعته وهدفه حين تحملها الجلسة
+        ...(s.day_key ? { day_key: String(s.day_key) } : {}),
+        ...(s.group_id ? { group_id: String(s.group_id) } : {}),
+        ...(s.day_goal_ar ? { goal: String(s.day_goal_ar) } : {}),
       };
     });
+  // بلا مجموعة في دفعة أيامها بمجموعات: العد بالمفاتيح المختلفة عبر المجموعات (يوم أي مجموعة يُحتسب مرة)، لا بمجموع جلساتها
+  const group = days?.group || null;
+  if (list.some((s) => s.day_key) && (group || list.some((s) => s.day_key && s.group_id))) {
+    const live = countedSessions(list);
+    const c = dayCount(live, group);
+    // يرى المشارك أيام مجموعته، وما حضره مع غيرها
+    const shown = group ? list.filter((s) => !s.group_id || s.group_id === group || s.attended) : list;
+    return { type: 'workshop', done: c.total > 0 && c.count >= c.total, count: c.count, total: c.total, verify, sessions: shown, by_day: true,
+      days: trainingDays(sessions || [], list, group, now) };
+  }
   // العد على الجلسات الإلزامية وحدها. نشاط «ورش إضافية» (each): المطلوب كل ورشة إلزامية بعينها، وبلا واحدة يخمد (total 0)
   const live = countedSessions(list);
   const each = config?.each === true;
@@ -1653,7 +1670,7 @@ export function activityFor(req, ev, now = Date.now()) {
   const c = req.config || {};
   if (req.kind === 'reading') return readingStatus(c, ev.chapters || [], ev.reading || {}, ev.quizzes || {}, { priority: ev.priority || null });
   if (req.kind === 'video') return videoStatus(c, ev.video?.[req.id]);
-  if (req.kind === 'workshop') return workshopStatus(c, (ev.workshops || []).filter((s) => s.requirement_id === req.id), ev.attended || new Set(), now);
+  if (req.kind === 'workshop') return workshopStatus(c, (ev.workshops || []).filter((s) => s.requirement_id === req.id), ev.attended || new Set(), now, ev.dayGroup ? { group: ev.dayGroup } : null);
   if (req.kind === 'coaching') return coachingStatus(c, (ev.coaching || []).filter((s) => s.requirement_id === req.id), now);
   if (req.kind === 'curriculum') {
     // يُفتح المنهج مع الكتاب بعد اعتماد المستويات
@@ -2122,10 +2139,14 @@ export function applyDelivery(req, override) {
 }
 
 // تخصيصات الدفعة كما يحفظها المشرف: مفاتيح معروفة لمتطلبات موجودة، بقيم صالحة.
-export function cleanDelivery(delivery, requirements) {
+// المفتاح المحجوز journey (عتبة المتابعة وحد الكوتش الأدنى) معلّق: لا كاتب له ولا قارئ، فلا يُقبل جديد من المرسَل،
+// وما خُزّن منه قبلًا (stored) ينقل كما هو بلا مسح ولا تعديل
+export function cleanDelivery(delivery, requirements, stored) {
   const out = {};
   const byCode = new Map((requirements || []).map((r) => [r.code, r]));
+  if (stored && typeof stored === 'object' && stored.journey != null) out.journey = stored.journey;
   for (const [code, v] of Object.entries(delivery && typeof delivery === 'object' ? delivery : {})) {
+    if (code === 'journey') continue;
     const r = byCode.get(code);
     const keys = DELIVERY_FIELDS[r?.kind];
     if (!keys || !v || typeof v !== 'object') continue;
@@ -2247,7 +2268,7 @@ export function upgradePlan({ cohort, from, to }) {
   const titles = Object.fromEntries([...(from?.stages || []), ...toStages].map((s) => [s.key, s.title_ar]));
   const reqTitle = new Map([...(from?.requirements || []), ...toReqs].map((r) => [r.code, r.title_ar]));
   let delivery = c.delivery || {}, deliveryError = '';
-  try { delivery = cleanDelivery(c.delivery || {}, toReqs); } catch (e) { deliveryError = /** @type {Error} */ (e).message; }
+  try { delivery = cleanDelivery(c.delivery || {}, toReqs, c.delivery); } catch (e) { deliveryError = /** @type {Error} */ (e).message; }
   let schedule = c.schedule || {}, droppedStages = [];
   try { const rep = cleanScheduleReport(c.schedule || {}, keys, titles); schedule = rep.schedule; droppedStages = rep.dropped; } catch { /* جدول قائم غير صالح يبقى كما هو */ }
   const modes = cleanStageModes(c.stage_modes || {}, keys);

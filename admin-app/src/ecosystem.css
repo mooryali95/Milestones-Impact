@@ -1,0 +1,27 @@
+/* المنظومة: الصورة الشاملة (screens/Ecosystem.jsx). أرقام بخط رفيع وخطوط فاصلة، بلا بطاقات ملونة */
+.eco-facts { list-style: none; margin: 0 0 22px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); border-block: 1px solid var(--line-strong); background: var(--brand-white); }
+.eco-facts li { display: grid; padding: 14px 14px; min-width: 0; border-inline-start: 1px solid var(--line); margin-inline-start: -1px; }
+.eco-facts b { font-weight: 300; font-size: 1.9rem; line-height: 1.25; color: var(--petrol-mid); }
+.eco-facts span { font-size: .78rem; color: var(--ink-light); }
+.eco-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }
+.eco-tools .search-input { flex: 1 1 220px; min-width: 0; }
+.eco-views { display: flex; flex-wrap: wrap; gap: 6px; }
+.eco-views .la-chip { min-height: 32px; padding: 4px 12px; }
+.eco-views .la-chip.on { background: var(--petrol-mid); color: var(--brand-white); }
+.eco-app { display: flex; align-items: center; gap: 8px; font-size: .8rem; color: var(--ink-light); }
+.eco-app select { font: inherit; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--brand-white); color: inherit; min-height: 34px; }
+.eco-scroll { overflow-x: auto; background: var(--brand-white); border: 1px solid var(--line-strong); border-radius: 8px; }
+.eco-table { margin: 0; min-width: 860px; }
+.eco-table td { white-space: nowrap; }
+.eco-table th, .eco-table td { padding-inline: 12px; }
+/* الخلية تبقى خلية جدول (لا grid) فتستقيم خطوط الصف، والتراصّ في غلاف داخلها */
+.eco-who { text-align: start; font-weight: 600; min-width: 210px; }
+.eco-who > span { display: grid; }
+.eco-who bdi { font-weight: 400; font-size: .78rem; overflow-wrap: anywhere; justify-self: start; }
+/* رأس الصف يأخذ خط الصف وحشوه لا خط رأس الجدول، فتستقيم الخطوط الأفقية */
+.eco-table tbody th { border-bottom: 1px solid var(--line); padding-block: 8px; font-size: inherit; color: inherit; vertical-align: middle; }
+.eco-origin { display: grid; min-width: 150px; white-space: nowrap; }
+.eco-origin small { font-size: .74rem; }
+.eco-in { font-size: .8rem; color: var(--petrol-mid); }
+.eco-out { color: var(--ink-faint); }
+.eco-ent { margin-inline-start: 6px; background: transparent; box-shadow: inset 0 0 0 1px var(--gold-deep); color: var(--gold-text); }

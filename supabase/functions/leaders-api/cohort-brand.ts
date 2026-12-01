@@ -25,6 +25,9 @@ export async function adminSave(a: Admin, b: Body) {
   const { data: before, error } = await db.from('cohorts').select('id, identity').eq('id', String(b.cohort_id)).maybeSingle();
   if (error) throw new Fail('هوية الدفعة تُحفظ بعد تطبيق ترحيلها', 503, 'not_ready');
   if (!before) throw new Fail('الدفعة غير موجودة', 404);
+  // قالب الرحلة (identity.template، مولد الرحلة) ليس من الهوية المطبوعة: يبقى كما هو
+  const tpl = (before as any).identity?.template;
+  if (tpl) (next as any).template = tpl;
   const up = await db.from('cohorts').update({ identity: next, updated_at: new Date().toISOString() }).eq('id', before.id);
   if (up.error) throw new Fail('تعذّر حفظ هوية الدفعة', 500, 'db_error');
   // الشعار لا يُنسخ في السجل بكامله: يكفي أنه تغيّر

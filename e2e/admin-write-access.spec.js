@@ -57,7 +57,7 @@ async function open(page, { role, method, me, passkeys = [], already = false }) 
     sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't'.repeat(40), user: { name: 'مدير', email: 'a@x.sa', role_id: r, totp_enabled: true, ...(m ? { method: m } : {}) }, ts: Date.now() }));
     localStorage.clear();
   }, [role, me === 'unknown' ? null : method]);
-  await page.goto(`${ADMIN}#/leaders/activities`);
+  await page.goto(`${ADMIN}#/leaders/activities?form=sessions`);
   await page.reload();
   return { adminCalls, state };
 }
@@ -136,6 +136,9 @@ for (const [from, to, writes] of [['email', 'totp', true], ['passkey', 'email', 
     await expect(re).toHaveCount(0);
     // العودة بالعنوان لا بتحميل الصفحة: اللوحة نفسها (المفتاح بالبريد) بلا إعادة تركيب
     await page.evaluate(() => { window.location.hash = '#/leaders/activities'; });
+    await expect(page.getByText('حضور اليومين التدريبيين')).toBeVisible();
+    // نموذج الإنشاء مخفي افتراضيًا (القرار 3) ويُفتح بـ?form=sessions بعد عودة الشاشة
+    await page.evaluate(() => { window.location.hash = '#/leaders/activities?form=sessions'; });
     if (writes) {
       await expect(addSession(page)).toBeVisible();
       await expect(banner(page)).toHaveCount(0);

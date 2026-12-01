@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261201310000_leaders_card_gate_with_document
+-- as-of migration: 20261201500000_leaders_nadwa_days
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -509,6 +509,7 @@ create table if not exists leaders.coaching_groups (
   cancelled_at timestamp with time zone,
   created_at timestamp with time zone default now() not null,
   updated_at timestamp with time zone default now() not null,
+  cohort_group_id uuid,
   constraint coaching_groups_join_url_check CHECK ((char_length(join_url) <= 500)),
   constraint coaching_groups_location_ar_check CHECK ((char_length(location_ar) <= 300)),
   constraint coaching_groups_mode_check CHECK ((mode = ANY (ARRAY['online'::text, 'in_person'::text]))),
@@ -2604,8 +2605,13 @@ create table if not exists leaders.workshop_sessions (
   capacity integer,
   expert_id uuid,
   optional boolean default false not null,
+  group_id uuid,
+  day_key text,
+  day_goal_ar text,
   constraint workshop_sessions_capacity_check CHECK (((capacity IS NULL) OR ((capacity >= 1) AND (capacity <= 10000)))),
   constraint workshop_sessions_dates_check CHECK ((((starts_at IS NULL) AND (ends_at IS NULL)) OR ((starts_at IS NOT NULL) AND (ends_at IS NOT NULL) AND (ends_at > starts_at)))),
+  constraint workshop_sessions_day_goal_check CHECK (((day_goal_ar IS NULL) OR (char_length(day_goal_ar) <= 300))),
+  constraint workshop_sessions_day_key_check CHECK (((day_key IS NULL) OR ((char_length(day_key) >= 1) AND (char_length(day_key) <= 40)))),
   constraint workshop_sessions_join_url_check CHECK ((char_length(join_url) <= 500)),
   constraint workshop_sessions_location_ar_check CHECK ((char_length(location_ar) <= 300)),
   constraint workshop_sessions_mode_check CHECK ((mode = ANY (ARRAY['in_person'::text, 'online'::text]))),
@@ -2766,6 +2772,30 @@ create table if not exists public.contact_requests (
   constraint contact_requests_phone_chk CHECK ((phone ~ '^[0-9٠-٩+() -]{0,30}$'::text)),
   constraint contact_requests_status_chk CHECK ((status = ANY (ARRAY['new'::text, 'read'::text, 'replied'::text, 'archived'::text]))),
   constraint contact_requests_pkey PRIMARY KEY (id)
+);
+
+create table if not exists public.eco_links (
+  member_id uuid not null,
+  app text not null,
+  ref text not null,
+  linked_at timestamp with time zone default now() not null,
+  constraint eco_links_app_chk CHECK ((app = ANY (ARRAY['leaders'::text, 'matrix'::text, 'planner'::text, 'sspdf'::text]))),
+  constraint eco_links_pkey PRIMARY KEY (member_id, app),
+  constraint eco_links_app_ref_key UNIQUE (app, ref)
+);
+
+create table if not exists public.eco_members (
+  id uuid default gen_random_uuid() not null,
+  email text not null,
+  origin_app text not null,
+  origin_via text default 'self'::text not null,
+  joined_at timestamp with time zone default now() not null,
+  left_at timestamp with time zone,
+  constraint eco_members_email_lower_chk CHECK ((email = lower(email))),
+  constraint eco_members_origin_app_chk CHECK ((origin_app = ANY (ARRAY['leaders'::text, 'matrix'::text, 'planner'::text, 'sspdf'::text]))),
+  constraint eco_members_origin_via_chk CHECK ((origin_via = ANY (ARRAY['self'::text, 'invite'::text]))),
+  constraint eco_members_pkey PRIMARY KEY (id),
+  constraint eco_members_email_key UNIQUE (email)
 );
 
 create table if not exists public.email_otps (
@@ -3121,6 +3151,10 @@ exception when duplicate_object then null; end $$;
 
 do $$ begin
   alter table leaders.certificates add constraint certificates_replaced_by_fkey FOREIGN KEY (replaced_by) REFERENCES leaders.certificates(id);
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.coaching_groups add constraint coaching_groups_cohort_group_id_fkey FOREIGN KEY (cohort_group_id) REFERENCES leaders.cohort_groups(id) ON DELETE SET NULL;
 exception when duplicate_object then null; end $$;
 
 do $$ begin
@@ -3812,6 +3846,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.workshop_sessions add constraint workshop_sessions_group_id_fkey FOREIGN KEY (group_id) REFERENCES leaders.cohort_groups(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.workshop_sessions add constraint workshop_sessions_requirement_id_fkey FOREIGN KEY (requirement_id) REFERENCES leaders.stage_requirements(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -3837,6 +3875,10 @@ exception when duplicate_object then null; end $$;
 
 do $$ begin
   alter table public.admin_users add constraint admin_users_role_id_fkey FOREIGN KEY (role_id) REFERENCES admin_roles(id);
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table public.eco_links add constraint eco_links_member_id_fkey FOREIGN KEY (member_id) REFERENCES eco_members(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
 do $$ begin
@@ -3948,6 +3990,8 @@ CREATE INDEX IF NOT EXISTS client_events_act_idx ON leaders.client_events USING 
 CREATE INDEX IF NOT EXISTS client_events_created_idx ON leaders.client_events USING btree (created_at);
 
 CREATE INDEX IF NOT EXISTS client_events_ip_idx ON leaders.client_events USING btree (ip_hash, created_at);
+
+CREATE INDEX IF NOT EXISTS coaching_groups_cohort_group_idx ON leaders.coaching_groups USING btree (cohort_group_id) WHERE (cohort_group_id IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS coaching_groups_cohort_idx ON leaders.coaching_groups USING btree (cohort_id, starts_at);
 
@@ -4244,7 +4288,11 @@ CREATE INDEX IF NOT EXISTS workshop_scan_receipts_session_idx ON leaders.worksho
 
 CREATE INDEX IF NOT EXISTS workshop_sessions_cohort_idx ON leaders.workshop_sessions USING btree (cohort_id);
 
+CREATE UNIQUE INDEX IF NOT EXISTS workshop_sessions_day_uidx ON leaders.workshop_sessions USING btree (cohort_id, requirement_id, COALESCE(group_id, '00000000-0000-0000-0000-000000000000'::uuid), day_key) WHERE (day_key IS NOT NULL);
+
 CREATE INDEX IF NOT EXISTS workshop_sessions_expert_idx ON leaders.workshop_sessions USING btree (expert_id) WHERE (expert_id IS NOT NULL);
+
+CREATE INDEX IF NOT EXISTS workshop_sessions_group_idx ON leaders.workshop_sessions USING btree (group_id) WHERE (group_id IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS workshop_sessions_req_idx ON leaders.workshop_sessions USING btree (requirement_id, starts_at);
 
@@ -4609,6 +4657,10 @@ alter table public.api_sessions enable row level security;
 alter table public.app_content enable row level security;
 
 alter table public.contact_requests enable row level security;
+
+alter table public.eco_links enable row level security;
+
+alter table public.eco_members enable row level security;
 
 alter table public.email_otps enable row level security;
 
@@ -6044,6 +6096,61 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION leaders.workshop_days_apply(p_cohort uuid, p_requirement uuid, p_group uuid, p_ops jsonb)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SET search_path TO 'leaders', 'public'
+AS $function$
+declare
+  o jsonb;
+  d jsonb;
+  k text;
+  n integer := 0;
+begin
+  if p_cohort is null or jsonb_typeof(coalesce(p_ops, 'null'::jsonb)) <> 'array' then
+    raise exception 'workshop_days_apply: cohort and ops array required' using errcode = '22023';
+  end if;
+  for o in select * from jsonb_array_elements(p_ops) loop
+    k := o->>'op';
+    d := coalesce(o->'day', '{}'::jsonb);
+    if k = 'create' then
+      if p_requirement is null or coalesce(d->>'day_key', '') = '' or coalesce(o->>'secret', '') = '' then
+        raise exception 'workshop_days_apply: create needs requirement, day_key and secret' using errcode = '22023';
+      end if;
+      insert into leaders.workshop_sessions (requirement_id, cohort_id, group_id, active, secret, title_ar, starts_at, ends_at, mode, join_url,
+        location_ar, capacity, expert_id, day_key, day_goal_ar)
+      values (p_requirement, p_cohort, p_group, true, o->>'secret', d->>'title_ar', (d->>'starts_at')::timestamptz, (d->>'ends_at')::timestamptz,
+        coalesce(d->>'mode', 'in_person'), d->>'join_url', d->>'location_ar', (d->>'capacity')::integer, (d->>'expert_id')::uuid, d->>'day_key', d->>'day_goal_ar');
+    elsif k in ('update', 'cancel') then
+      update leaders.workshop_sessions s set
+        title_ar = case when d ? 'title_ar' then d->>'title_ar' else s.title_ar end,
+        starts_at = case when d ? 'starts_at' then (d->>'starts_at')::timestamptz else s.starts_at end,
+        ends_at = case when d ? 'ends_at' then (d->>'ends_at')::timestamptz else s.ends_at end,
+        mode = case when d ? 'mode' then d->>'mode' else s.mode end,
+        join_url = case when d ? 'join_url' then d->>'join_url' else s.join_url end,
+        location_ar = case when d ? 'location_ar' then d->>'location_ar' else s.location_ar end,
+        capacity = case when d ? 'capacity' then (d->>'capacity')::integer else s.capacity end,
+        expert_id = case when d ? 'expert_id' then (d->>'expert_id')::uuid else s.expert_id end,
+        day_goal_ar = case when d ? 'day_goal_ar' then d->>'day_goal_ar' else s.day_goal_ar end,
+        active = case when k = 'cancel' then false when d ? 'active' then (d->>'active')::boolean else s.active end
+       where s.id = (o->>'id')::uuid and s.cohort_id = p_cohort and s.day_key is not null
+         and (p_requirement is null or s.requirement_id = p_requirement)
+         and (p_group is null or s.group_id = p_group);
+      if not found then
+        raise exception 'workshop_days_apply: day % outside cohort', o->>'id' using errcode = 'P0002';
+      end if;
+    elsif k = 'keep' then
+      continue;
+    else
+      raise exception 'workshop_days_apply: bad op %', k using errcode = '22023';
+    end if;
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.admin_login_attempt(p_email text, p_ip text, p_max_ip integer, p_max_all integer, p_window_s integer)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -6433,6 +6540,66 @@ begin
   end if;
   return new;
 end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_admin_overview()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_sspdf_people jsonb := '[]'::jsonb;
+  v_sspdf jsonb := jsonb_build_object('projects', 0, 'members', 0, 'linked', 0);
+  v_people jsonb;
+begin
+  if to_regclass('sspdf.project_members') is not null and to_regclass('sspdf.projects') is not null then
+    execute $q$
+      select coalesce(jsonb_agg(jsonb_build_object('email', e, 'projects', n, 'first_at', f)), '[]'::jsonb)
+      from (select lower(email) as e, count(distinct project_id) as n, min(created_at) as f
+            from sspdf.project_members where email is not null group by 1) s
+    $q$ into v_sspdf_people;
+    execute $q$
+      select jsonb_build_object(
+        'projects', (select count(*) from sspdf.projects),
+        'members', (select count(*) from sspdf.project_members),
+        'linked', (select count(distinct user_id) from sspdf.project_members where user_id is not null))
+    $q$ into v_sspdf;
+  end if;
+
+  with l as (
+    select lower(email) as e, max(full_name) as name, (array_agg(status::text order by created_at desc))[1] as status, min(created_at) as f
+    from leaders.participants where not is_demo and email is not null group by 1
+  ), m as (
+    select lower(email) as e, min("registeredAt") as f
+    from public.registrations where not is_test and email is not null group by 1
+  ), p as (
+    select lower(email) as e, (array_agg(status order by created_at desc))[1] as status, min(created_at) as f
+    from public.planner_profiles where email is not null group by 1
+  ), s as (
+    select x->>'email' as e, (x->>'projects')::int as n, (x->>'first_at')::timestamptz as f
+    from jsonb_array_elements(v_sspdf_people) x
+  ), k as (
+    select e from l union select e from m union select e from p union select e from s union select email from public.eco_members
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'email', k.e, 'name', l.name,
+      'leaders', l.status, 'leaders_at', l.f,
+      'matrix', (m.e is not null), 'matrix_at', m.f,
+      'planner', p.status, 'planner_at', p.f,
+      'sspdf', coalesce(s.n, 0), 'sspdf_at', s.f,
+      'member', case when em.id is null then null else jsonb_build_object(
+        'origin_app', em.origin_app, 'origin_via', em.origin_via, 'joined_at', em.joined_at, 'left_at', em.left_at,
+        'links', (select coalesce(jsonb_agg(el.app order by el.app), '[]'::jsonb) from public.eco_links el where el.member_id = em.id)) end
+    ) order by k.e), '[]'::jsonb)
+  into v_people
+  from k
+    left join l on l.e = k.e left join m on m.e = k.e left join p on p.e = k.e left join s on s.e = k.e
+    left join public.eco_members em on em.email = k.e;
+
+  return jsonb_build_object('people', v_people, 'sspdf', v_sspdf);
+end
 $function$
 ;
 
@@ -7038,6 +7205,9 @@ revoke all on function public.analytics_sources(p_from timestamp with time zone,
 grant execute on function public.analytics_sources(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) to service_role;
 
 revoke all on function public.contact_requests_guard() from public, anon, authenticated, service_role;
+
+revoke all on function public.eco_admin_overview() from public, anon, authenticated, service_role;
+grant execute on function public.eco_admin_overview() to service_role;
 
 revoke all on function public.get_my_admin_role() from public, anon, authenticated, service_role;
 

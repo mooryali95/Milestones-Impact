@@ -5,6 +5,7 @@
 // الدفعة: جهة + برنامج + نسخة مثبتة + تواريخ + طريقة التنفيذ. كل دفعة تُثبَّت على نسخة عند إنشائها (ترحيل
 // 20261116110000 ثبّت القائم)، فتعديل البرنامج يمس مسودته وحدها حتى تُحفظ نسخة وتُرقّى إليها كل دفعة بنفسها.
 // رحلة المشارك تُبنى من دفعته، فكل ما يقرأ متطلبًا للمشارك يمر من هنا.
+import { daysReady } from './nadwa-days.ts';
 import { cleanFocus } from './focus.js';
 import { approvalBlock, OVERRIDE_MIN } from './milestones.js';
 import { rubricVerdict } from './continuous.js';
@@ -766,7 +767,7 @@ export async function cohortSave(a: Admin, b: Body) {
   let defAfter: any = null;
   const def = async () => (defAfter ||= await defOf(vidAfter, programId));
   if ('delivery' in b) {
-    try { row.delivery = cleanDelivery(b.delivery, (await def()).requirements || []); }
+    try { row.delivery = cleanDelivery(b.delivery, (await def()).requirements || [], prev?.delivery); }
     catch (err) { throw new Fail((err as Error).message); }
   }
   // خطة المراحل كاتبها الوحيد تبويب «الرحلة» (admin.cohort-plan، القرار 23): الحفظ من هنا كان يمحو ما لا يعرفه من الخطة
@@ -1161,6 +1162,8 @@ export async function cohortGroupSave(a: Admin, b: Body) {
   const c = must(await db.from('cohorts').select('id').eq('id', String(b.cohort_id || '')).maybeSingle());
   if (!c) throw new Fail('الدفعة غير موجودة', 404);
   if (b.delete && isUuid(b.id)) {
+    // أيام التدريب المربوطة بالمجموعة تمنع حذفها: الحذف يجعلها «للجميع» (on delete set null) فيختل عد الأيام وأثر الحضور
+    if (await groupDaysExist(c.id, b.id)) throw new Fail('لهذه المجموعة أيام تدريب في شبكة الأيام. انقل أعضاءها إلى مجموعة أخرى وألغِ أيامها أو أبقها، بدل حذف المجموعة', 409, 'group_days');
     must(await db.from('cohort_groups').delete().eq('id', b.id).eq('cohort_id', c.id));
     await audit('admin', a.email, 'group.delete', 'cohorts', c.id, null, { group: b.id });
     return { success: true };
@@ -1210,6 +1213,15 @@ export async function cohortGroupAssign(a: Admin, b: Body) {
 }
 
 // توزيع آلي: يستبدل مجموعات الدفعة بعدد جديد، متقاربة المستوى أو متنوعة
+async function groupDaysExist(cohortId: string, groupId?: string) {
+  if (!(await daysReady())) return false;
+  // optional-exempt: وجود يوم مربوط بمجموعة أيًا كان وسمه يمنع إعادة التوزيع وحذف المجموعة، لا عدّ
+  let q = db.from('workshop_sessions').select('id', { count: 'exact', head: true }).eq('cohort_id', cohortId);
+  q = groupId ? q.eq('group_id', groupId) : q.not('group_id', 'is', null);
+  const { count, error } = await q;
+  if (error) throw new Fail('تعذّر التحقق من أيام المجموعة', 500);
+  return (count || 0) > 0;
+}
 export async function cohortGroupsAuto(a: Admin, b: Body) {
   const c = must(await db.from('cohorts').select(COHORT_COLS).eq('id', String(b.cohort_id || '')).maybeSingle());
   if (!c) throw new Fail('الدفعة غير موجودة', 404);
@@ -1218,6 +1230,8 @@ export async function cohortGroupsAuto(a: Admin, b: Body) {
   const members = await cohortMembers(c);
   if (!members.length) throw new Fail('لا مشاركين في هذه الدفعة بعد');
   const split = autoGroups(members, n, b.by === 'level' ? 'level' : 'mixed');
+  // أيام تدريب مربوطة بمجموعات هذه الدفعة (شبكة الأيام): إعادة التوزيع الآلي تحذف المجموعات فتفك الأيام عنها. تُنقل الأعضاء يدويًا بدلها
+  if (await groupDaysExist(c.id)) throw new Fail('لهذه الدفعة أيام تدريب مربوطة بمجموعاتها. انقل الأعضاء بين المجموعات يدويًا بدل إعادة التوزيع', 409, 'group_days');
   must(await db.from('cohort_groups').delete().eq('cohort_id', c.id));
   const groups = must(await db.from('cohort_groups').insert(split.map((_ids, i) => ({ cohort_id: c.id, name: `المجموعة ${i + 1}`, sort: i + 1 }))).select('id, sort')) as any[];
   const bySort = new Map(groups.map((g) => [g.sort, g.id]));

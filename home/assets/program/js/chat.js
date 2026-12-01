@@ -84,8 +84,23 @@
     node.append(document.createTextNode(text.slice(last)));
   }
 
-  const launch = el('button', { class: 'mi-chat-launch', type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', hidden: '' },
-    el('span', { class: 'mi-chat-launch__dot', 'aria-hidden': 'true' }), el('span', { text: T.launch }));
+  // العلامة: المربع المائل من هوية المنصة، مسطح بلون واحد (shared/brand/svg/icon-transparent.svg)
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const mark = (cls) => {
+    const svg = document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 512 512'); svg.setAttribute('class', cls);
+    svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
+    const r = document.createElementNS(SVGNS, 'rect');
+    for (const [k, v] of Object.entries({ x: '176', y: '176', width: '160', height: '160', transform: 'rotate(45 256 256)', fill: 'currentColor' })) r.setAttribute(k, v);
+    svg.append(r);
+    return svg;
+  };
+  const PANEL_ID = 'mi-chat-panel';
+  // التلميح: الاسم الإنجليزي في bdi فلا ينقلب ترتيبه داخل السطر العربي
+  const tip = el('span', { class: 'mi-chat-launch__tip', 'aria-hidden': 'true' },
+    document.createTextNode(T.launch.replace('Milestone Impact', '').trim() + ' '), el('bdi', { text: 'Milestone Impact' }));
+  const launch = el('button', { class: 'mi-chat-launch', type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': PANEL_ID, 'aria-label': T.launch, hidden: '' },
+    mark('mi-chat-mark'), tip);
   const log = el('div', { class: 'mi-chat__log', role: 'log', 'aria-live': 'polite', 'aria-relevant': 'additions' });
   const input = el('textarea', { class: 'mi-chat__input', rows: '1', maxlength: String(MAX_CHARS), placeholder: T.placeholder, 'aria-label': T.placeholder, dir: 'auto' });
   const sendBtn = el('button', { class: 'mi-chat__send', type: 'submit', text: T.send });
@@ -95,9 +110,9 @@
   const captcha = el('div', { class: 'mi-chat__captcha' });
   const closeBtn = el('button', { class: 'mi-chat__close', type: 'button', 'aria-label': T.close, text: '✕', onclick: () => toggle(false) });
   const titleId = 'mi-chat-title';
-  const panel = el('section', { class: 'mi-chat', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': titleId, hidden: '', dir: 'rtl' },
+  const panel = el('section', { class: 'mi-chat', id: PANEL_ID, role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': titleId, hidden: '', dir: 'rtl' },
     el('header', { class: 'mi-chat__head' },
-      el('div', {}, el('h2', { class: 'mi-chat__title', id: titleId, text: T.title }), el('p', { class: 'mi-chat__sub', text: T.sub })),
+      el('div', { class: 'mi-chat__brand' }, mark('mi-chat-mark mi-chat-mark--head'), el('div', {}, el('h2', { class: 'mi-chat__title', id: titleId, text: T.title }), el('p', { class: 'mi-chat__sub', text: T.sub }))),
       closeBtn),
     el('p', { class: 'mi-chat__notice' }, document.createTextNode(T.notice), el('a', { href: '/privacy.html', text: T.privacy })),
     log, captcha, actions, form);
@@ -321,17 +336,29 @@
   }
 
   // ── الفتح والإغلاق ──
+  // زر إغلاق واحد: الزر العائم يختفي ما دامت اللوحة مفتوحة، و✕ رأس اللوحة هو الإغلاق، والتركيز يعود إلى الزر
+  // حركة مؤسسية هادئة: اللوحة تكبر من ركن الزر مع ظهور تدريجي، والإغلاق أسرع (المدد في chat.css)
+  const CLOSE_MS = 160;
+  let closeTimer = 0;
   function toggle(open) {
-    panel.hidden = !open;
+    clearTimeout(closeTimer);
     launch.setAttribute('aria-expanded', String(open));
-    launch.hidden = open && window.matchMedia('(max-width: 520px)').matches;
+    launch.classList.toggle('is-open', open);
     if (open) {
+      panel.hidden = false;
+      launch.hidden = true;
+      void panel.offsetWidth; // يثبت الحالة الأولى قبل الانتقال
+      panel.classList.add('is-open');
       if (state.handedOff) { form.hidden = true; }
       if (!state.token && !state.log.length) ensureStarted();
       setTimeout(() => (state.handedOff ? closeBtn : input).focus(), 0);
-    } else { launch.hidden = false; launch.focus(); }
+    } else {
+      panel.classList.remove('is-open');
+      closeTimer = setTimeout(() => { panel.hidden = true; }, CLOSE_MS);
+      launch.hidden = false; launch.focus();
+    }
   }
-  launch.addEventListener('click', () => toggle(panel.hidden));
+  launch.addEventListener('click', () => toggle(!panel.classList.contains('is-open')));
   panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggle(false); });
 
   for (const m of state.log) addMsg(m.who, m.text, { transient: true });
