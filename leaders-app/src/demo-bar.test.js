@@ -95,3 +95,21 @@ describe('معاينة الشهادة «نموذج للعرض»', () => {
     expect(html).not.toContain('نموذج للعرض');
   });
 });
+
+// مستوى الحساب التجريبي (تصور «اعرض كما يراه» 2026-11-30، المرحلة 1): الشارة و«غيّر المستوى» بتأكيد في الشريط
+describe('مستوى الحساب التجريبي في الشريط', () => {
+  it('الشارة: المستوى المعتمد ثم الدفعة، والعام بلا دفعة، وبلا مستوى معتمد الدفعة وحدها', async () => {
+    const { demoBarBadge } = await import('./DemoBar.jsx');
+    const beginner = { milestone: 'beginner', impact: 'beginner', leadership: 'beginner' };
+    expect(demoBarBadge({ participant: { demo_levels: beginner }, cohort: { name: 'سفراء' } })).toBe('تأسيسي، دفعة «سفراء»');
+    expect(demoBarBadge({ participant: { demo_levels: beginner }, cohort: null })).toBe('تأسيسي');
+    expect(demoBarBadge({ participant: { demo_levels: {} }, cohort: { name: 'سفراء' } })).toBe('دفعة «سفراء»');
+    expect(demoBarBadge({})).toBe('');
+  });
+  it('المصدر: «غيّر المستوى» يطلب demo.set-level بعد تأكيد في الشريط نفسه، ولا يخرج من الجلسة', () => {
+    const bar = read('./DemoBar.jsx');
+    expect(bar).toContain('data-testid="demo-level-ask"');
+    expect(bar).toContain("run('demo.set-level', { level })");
+    expect(bar).not.toMatch(DASH);
+  });
+});

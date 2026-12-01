@@ -11,7 +11,8 @@ import { KIND_LABEL, rank } from './search.js';
 import { phoneMatches } from '../../supabase/functions/leaders-api/search-text.js';
 import { featureFlags } from '../../supabase/functions/leaders-api/features.js';
 import { AI_TABS, FEATURE_TABS, GROUP_OF, groupOf, OWNER_TABS, TAB_KEYWORDS, TABS } from './leaders-tabs.js';
-import { useEscape } from './ui.jsx';
+import { useEscape, useUI } from './ui.jsx';
+import { DEMO_MATCH_AR, DEMO_MATCH_HINT_AR, demoMatch } from './demo-match.js';
 import { ltrDigits } from './filters.js';
 
 const sections = (isHidden) => [{ kind: 'tab', id: 'contacts', title: 'طلبات التواصل', to: { ctx: 'contacts' } }, { kind: 'tab', id: 'visits', title: 'زيارات الموقع', to: { ctx: 'visits' } },
@@ -19,7 +20,9 @@ const sections = (isHidden) => [{ kind: 'tab', id: 'contacts', title: 'طلبا�
   ...TABS.map(([k, l]) => ({ kind: 'tab', id: k, title: l, sub: groupOf(k, isHidden), keys: [groupOf(k, isHidden), ...(TAB_KEYWORDS[k] || [])], to: { ctx: 'leaders', tab: k } })),
   // تبويبات «المساعد الذكي» الداخلية: كل اسم يفتح تبويبه، ومعرّفها يبدأ بمفتاح القسم فتحجبها OWNER_TABS مثله
   ...AI_TABS.map(([k, l, keys]) => ({ kind: 'tab', id: `ai/${k}`, title: l, sub: `${GROUP_OF.ai} · المساعد الذكي`, keys, to: { ctx: 'leaders', tab: 'ai', id: k } }))];
-const SECTIONS = sections();
+// أمر «جهّز حسابًا مطابقًا» (المرحلة 2 من «اعرض كما يراه»): يختاره المدير ثم يختار المشارك، فلا قائمة عامة في الترويسة
+export const MATCH_COMMAND = { kind: 'command', id: 'demo-match', title: `${DEMO_MATCH_AR} لمشارك`, sub: DEMO_MATCH_HINT_AR, keys: ['حساب تجريبي', 'مطابق', 'اعرض كما يراه'] };
+const SECTIONS = [...sections(), MATCH_COMMAND];
 const ownerOnly = (x) => x.kind === 'tab' && OWNER_TABS.has(String(x.id).split('/')[0]);
 
 async function loadIndex() {
@@ -32,7 +35,7 @@ async function loadIndex() {
   const flags = st?.success ? featureFlags(st.values) : null;
   const at = (tab, id) => ({ ctx: 'leaders', tab, id });
   return [
-    ...(flags ? sections((k) => !flags[FEATURE_TABS[k]]) : SECTIONS),
+    ...(flags ? [...sections((k) => !flags[FEATURE_TABS[k]]), MATCH_COMMAND] : SECTIONS),
     ...(p.participants || []).map((x) => ({ kind: 'participant', id: x.id, title: x.full_name, sub: x.organization_name || x.email, keys: [x.email, x.organization_name, x.job_title], phone: x.phone || null, to: at('participants', x.id) })),
     ...(o.orgs || []).map((x) => ({ kind: 'org', id: x.id, title: x.name, sub: x.short_name, keys: [x.short_name], to: at('orgs', x.id) })),
     ...(e.experts || []).map((x) => ({ kind: 'expert', id: x.id, title: x.full_name, sub: x.title || x.email, keys: [x.email, x.title, ...(x.sectors || [])], to: at('experts', x.id) })),
@@ -50,6 +53,9 @@ export default function Palette({ owner = false }) {
   const [q, setQ] = useState('');
   const [items, setItems] = useState(null);
   const [i, setI] = useState(0);
+  // match: اختير أمر الحساب المطابق، فالقائمة مشاركون وحدهم وEnter يجهّز حساب من اختير
+  const [match, setMatch] = useState(false);
+  const { prompt, toast } = useUI();
   const input = useRef(null);
 
   useEffect(() => {
@@ -63,19 +69,24 @@ export default function Palette({ owner = false }) {
   }, []);
   useEffect(() => {
     if (!open) return;
-    setQ(''); setI(0);
+    setQ(''); setI(0); setMatch(false);
     requestAnimationFrame(() => input.current?.focus());
     if (!items) loadIndex().then(setItems).catch(() => setItems(SECTIONS));
   }, [open]); // eslint-disable-line
 
   const hits = useMemo(() => {
     const seen = (xs) => xs.filter((x) => owner || !ownerOnly(x));
+    if (match) return q.trim() ? rank(q, (items || []).filter((x) => x.kind === 'participant')) : [];
     return q.trim() ? rank(q, seen(items || SECTIONS)) : seen(SECTIONS).slice(0, 8);
-  }, [q, items, owner]);
+  }, [q, items, owner, match]);
   // Esc من المستند لا من عنصر النافذة: كان لا يغلقها إن خرج التركيز منها (والتركيز وعودته إلى ما فتحها من ui.jsx)
   useEscape(() => setOpen(false), open);
   if (!open) return null;
-  const go = (h) => { if (!h) return; setOpen(false); navigate(h.to); window.scrollTo({ top: 0 }); };
+  const go = (h) => {
+    if (!h) return;
+    if (h.kind === 'command') { setMatch(true); setQ(''); setI(0); input.current?.focus(); return; }
+    if (match) { setOpen(false); demoMatch({ id: h.id, prompt, toast }); return; }
+    setOpen(false); navigate(h.to); window.scrollTo({ top: 0 }); };
   const key = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setI((x) => Math.min(x + 1, hits.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setI((x) => Math.max(x - 1, 0)); }
@@ -85,7 +96,7 @@ export default function Palette({ owner = false }) {
   return (
     <div className="mid-ov pal-ov" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
       <div className="pal" role="dialog" aria-modal="true" aria-label="البحث الشامل" onKeyDown={key}>
-        <input ref={input} className="pal-in" value={q} placeholder="ابحث عن مشارك (بالاسم أو الجوال) أو جهة أو مسار أو باب…" aria-label="البحث الشامل" {...ltrDigits(q)}
+        <input ref={input} className="pal-in" value={q} placeholder={match ? `${DEMO_MATCH_AR}: ابحث عن المشارك بالاسم أو الجوال` : 'ابحث عن مشارك (بالاسم أو الجوال) أو جهة أو مسار أو باب…'} aria-label="البحث الشامل" {...ltrDigits(q)}
           role="combobox" aria-expanded="true" aria-controls="pal-list" aria-activedescendant={hits[i] ? `pal-${i}` : undefined}
           onChange={(e) => { setQ(e.target.value); setI(0); }} />
         <ul className="pal-list" id="pal-list" role="listbox">

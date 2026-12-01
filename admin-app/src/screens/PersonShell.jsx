@@ -148,7 +148,7 @@ export function MoreMenu({ items, label = 'إجراءات أخرى', text = '⋯
           {shown.map((it) => (
             <li key={it.label} role="none">
               <button type="button" role="menuitem" tabIndex={-1} className={it.danger ? 'danger' : ''} title={it.title}
-                onClick={() => { setOpen(false); btn.current?.focus(); it.run(); }}>{it.label}</button>
+                onClick={() => { setOpen(false); btn.current?.focus(); it.run(); }}>{it.label}{it.sub && <small className="pf-menu-sub">{it.sub}</small>}</button>
             </li>
           ))}
         </ul>
