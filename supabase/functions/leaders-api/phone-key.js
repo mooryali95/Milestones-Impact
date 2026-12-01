@@ -43,3 +43,35 @@ export const PHONE_TAKEN_AR = 'هذا الرقم مرتبط بحساب قائم�
 export const phoneTakenAdminAr = (p) => `هذا الجوال مسجل لحساب قائم: ${p.full_name || 'بلا اسم'} (${p.email}). أرسل الدعوة إلى هذا الحساب بدل إنشاء حساب جديد.`;
 
 export const MAYBE_DUP_AR = 'قد يكون مكررًا';
+
+// «قد يكون مكررًا» في قائمة الإدارة (حماية التكرار، اعتمدها المالك 2026-11-30): يُحسب عند القراءة بـnameKey نفسه، فيشمل من سجّل
+// بنفسه برابط الدعوة ومن أضافته الإدارة بلا عمود ولا كتابة عند التسجيل، ولا يُبلَّغ المشارك بشيء.
+// المجموعة: الجهة نفسها والدفعة نفسها والاسم المطبَّع نفسه، بين الحسابات القائمة (لا التجريبي ولا الموقوف ولا المنسحب، فالمدموج يخرج وحده)
+export const DUP_OUT_STATUSES = ['suspended', 'withdrawn'];
+export const dupPairKey = (a, b) => [String(a), String(b)].sort().join('|');
+export function duplicatePeers(rows, dismissed = new Set()) {
+  const groups = new Map();
+  for (const r of rows || []) {
+    if (!r?.id || r.is_demo || DUP_OUT_STATUSES.includes(r.status)) continue;
+    const k = nameKey(r.full_name);
+    if (k.length < 3) continue;
+    const g = `${r.organization_id || ''}|${r.cohort_id || ''}|${k}`;
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(r.id);
+  }
+  const out = new Map();
+  for (const ids of groups.values()) {
+    if (ids.length < 2) continue;
+    for (const a of ids) {
+      const peers = ids.filter((b) => b !== a && !dismissed.has(dupPairKey(a, b)));
+      if (peers.length) out.set(a, peers);
+    }
+  }
+  return out;
+}
+
+// الجوال مقنَّعًا جزئيًا للمقارنة: آخر ثلاثة أرقام ظاهرة وحدها
+export function maskPhoneTail(raw) {
+  const d = latinDigits(raw || '').replace(/\D/g, '');
+  return d.length < 4 ? '' : `${'•'.repeat(Math.max(3, d.length - 3))}${d.slice(-3)}`;
+}
