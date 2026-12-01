@@ -8,7 +8,7 @@ import '../spine.css';
 import { MEANING, chapterInfo } from '../../../supabase/content/initiative-guide/v1/anatomy.js';
 import { CHAPTER_STATUS_AR, SUBMISSION_STATUS } from '../../../supabase/functions/leaders-api/labels.js';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
-import { dateAr, isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
+import { cardPasses, dateAr, isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
 import { changedSinceRead, chapterState, checksOn, readByExpert, spineSummary, closingLine, closingTitle, STATE_AR, STATE_ORDER, unitsFor, unitState } from '../../../supabase/content/initiative-guide/v1/spine.js';
 
 // حالة الفصل بلون واحد في الشريط والقائمة: مكتمل، أو قيد العمل، أو معاد، أو لم يبدأ
@@ -60,17 +60,19 @@ export function Meaning({ scope, open, onHandbook }) {
 // جانبي ثابت على الحاسب (يمين الصفحة)، وشريط علوي على الجوال يفتح لوحة منزلقة. الخط نفسه في الصفحة وداخل الفصل
 // وفي شاشة مراجعة الخبير (expert: «جديد» على ما تغيّر بعد قراءته). الوحدات بمستوى إطار كل فصل (spine.js unitsFor)
 const GATE_AR = { card: 'اعتماد البطاقة', submit: 'تقديم الوثيقة', sponsor: 'تأييد الراعي', final: 'الاعتماد النهائي' };
+// محطة البطاقة تقرأ قاعدة الخادم نفسها (cardPasses): البطاقة المسلَّمة التي لا ينتظر تقديم الوثيقة اعتمادها (دفعة with_document)
+// تُعرض «تُراجَع مع الوثيقة» بلون الانتظار، لا «بانتظار القرار» الذي يوحي بأن التقديم موقوف عليها
 function gatesOf(card, status) {
   const after = (k) => ['submitted', 'accepted', 'approved'].indexOf(status) >= ['submitted', 'accepted', 'approved'].indexOf(k);
   return {
-    card: card ? (card.state === 'approved' ? 'ok' : card.state === 'waiting' ? 'wait' : card.state === 'returned' ? 'bad' : 'idle') : null,
+    card: card ? (card.state === 'approved' ? 'ok' : card.state === 'waiting' ? (cardPasses(card) ? 'with' : 'wait') : card.state === 'returned' ? 'bad' : 'idle') : null,
     submit: status === 'returned' ? 'bad' : after('submitted') ? 'ok' : 'idle',
     sponsor: after('approved') || status === 'accepted' ? (status === 'accepted' ? 'wait' : 'ok') : 'idle',
     final: status === 'approved' ? 'ok' : 'idle',
   };
 }
 function Gate({ k, st }) {
-  return <li className={`sp-gate ${st}`} data-gate={k}><i aria-hidden="true">◆</i><span>{GATE_AR[k]}</span><small>{st === 'ok' ? 'تم' : st === 'wait' ? 'بانتظار القرار' : st === 'bad' ? 'أُعيد بملاحظة' : ''}</small></li>;
+  return <li className={`sp-gate ${st === 'with' ? 'wait' : st}`} data-gate={k}><i aria-hidden="true">◆</i><span>{GATE_AR[k]}</span><small>{st === 'ok' ? 'تم' : st === 'wait' ? 'بانتظار القرار' : st === 'with' ? 'تُراجَع مع الوثيقة' : st === 'bad' ? 'أُعيد بملاحظة' : ''}</small></li>;
 }
 
 // الفصلان الختاميان بعد التنفيذ (اعتمده المالك 2026-11-30): مجموعة بعد بوابة التقديم بلا ترقيم ولا وسم «مقفل»،

@@ -427,18 +427,34 @@ export async function opsHealth(a: Admin) {
     const { fallbackCoverage } = await import('./advisor.ts');
     const [st, cov] = await Promise.all([fallbackState().catch(() => null), fallbackCoverage().catch(() => null)]);
     // الدفعات التي فيها من لا يصل أحدًا، أكثرها أولًا (خمس على الأكثر): اسم الدفعة وعدد من فيها، لروابط «أين تعيّن المحكّم»
-    let nobodyCohorts: { id: string | null; name: string | null; n: number }[] = [];
-    if (cov && cov.nobody.length) {
-      const top = [...cov.nobodyByCohort].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const topCohorts = async (by: Map<string, number>) => {
+      const top = [...by].sort((a, b) => b[1] - a[1]).slice(0, 5);
       const ids = top.map(([k]) => k).filter(Boolean);
       const { data: rows } = ids.length ? await db.from('cohorts').select('id, name').in('id', ids) : { data: [] as any[] };
       const nameOf = new Map((rows || []).map((r: any) => [r.id, r.name]));
-      nobodyCohorts = top.map(([k, n]) => ({ id: k || null, name: k ? nameOf.get(k) || null : null, n }));
+      return top.map(([k, n]) => ({ id: k || null, name: k ? nameOf.get(k) || null : null, n }));
+    };
+    let nobodyCohorts: { id: string | null; name: string | null; n: number }[] = [];
+    if (cov && cov.nobody.length) nobodyCohorts = await topCohorts(cov.nobodyByCohort);
+    // بطاقات مبادرة مسلّمة وصاحبها بلا أحد (المرحلة ج2): لا مستشار يعتمدها ولا مشرف افتراضي، فتنتظر بلا مراجع. عددها ودفعاتها
+    // بالشكل نفسه لروابط تعيين المستشار. null عند تعذّر القراءة (لا صفر)، وأصحابها من cov.nobody نفسه فلا قائمة ثانية
+    let cardsWaiting: number | null = cov ? 0 : null;
+    let cardsCohorts: { id: string | null; name: string | null; n: number }[] = [];
+    if (cov && cov.nobody.length) {
+      const { CHARTER_KEY } = await import('./capstone.js');
+      const by = new Map<string, number>();
+      for (let i = 0; i < cov.nobody.length && cardsWaiting != null; i += 200) {
+        const r = await db.from('model_submissions').select('participant_id, learning_models!inner(key)').eq('status', 'submitted')
+          .eq('learning_models.key', CHARTER_KEY).in('participant_id', cov.nobody.slice(i, i + 200));
+        if (r.error) { cardsWaiting = null; break; }
+        for (const x of (r.data || []) as any[]) { cardsWaiting += 1; const c = cov.nobodyCohort.get(x.participant_id) || ''; by.set(c, (by.get(c) || 0) + 1); }
+      }
+      if (cardsWaiting) cardsCohorts = await topCohorts(by).catch(() => []);
     }
     // دفعات بلا محكّم كاملةً بأسمائها (عدّاد تغطية المشرف العام، قرار المالك 2026-11-30)
     const ids = cov?.cohortsWithoutJudge || [];
     const names = ids.length ? await db.from('cohorts').select('id, name').in('id', ids).then((r: any) => (r.error ? null : r.data || []), () => null) : [];
-    return { fallback: st?.state ?? null, fallback_name: st?.expert?.full_name ?? null, covered: cov ? cov.covered.length : null, nobody: cov ? cov.nobody.length : null, nobody_cohorts: nobodyCohorts,
+    return { fallback: st?.state ?? null, fallback_name: st?.expert?.full_name ?? null, covered: cov ? cov.covered.length : null, nobody: cov ? cov.nobody.length : null, nobody_cohorts: nobodyCohorts, cards_no_reviewer: cardsWaiting, cards_no_reviewer_cohorts: cardsCohorts,
       cohorts_without_judge: cov ? (names ? ids.map((id: string) => (names as any[]).find((c) => c.id === id)?.name || 'دفعة') : ids.map(() => 'دفعة')) : null };
   })();
   const slackMissing = SLACK_SECRETS.filter((k) => !Deno.env.get(k));

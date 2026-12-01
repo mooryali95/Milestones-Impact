@@ -408,7 +408,7 @@ const lines = (t) => (t || '').split('\n').map((x) => x.trim()).filter(Boolean);
 // journey: الرحلة كلها، لسطر «لماذا هي متوقفة» (holdLine يسمّي ما تنتظره). narrow وstore: طيّ «عن هذه المرحلة» على الهاتف وتذكّره
 // بند لا يُفعل به شيء قبل اعتماد المسار (منهج، نموذج، فصول الوثيقة) ولم يُنجز: يُجمع في سطر الرأس
 const pathLocked = (it) => !!it.activity?.locked && it.status !== 'done';
-function Stage({ stage, n, expanded, onToggle, level = 4, journey = [], narrow = false, store = null, demo = false, ...rest }) {
+function Stage({ stage, n, expanded, onToggle, level = 4, journey = [], narrow = false, store = null, demo = false, group = null, ...rest }) {
   const H = level === 5 ? 'h5' : 'h4';
   const locked = stage.status === 'locked';
   // تواريخ المرحلة من نافذتها في خطة الدفعة، وسبب توقفها من حالتها الفعلية (journey-copy.js). بلا نافذة لا يُعرض تاريخ
@@ -434,7 +434,7 @@ function Stage({ stage, n, expanded, onToggle, level = 4, journey = [], narrow =
               {dates && <span className="tag date" data-testid="stage-dates">{dates.range}</span>}
               {mode && <span className="tag"><i aria-hidden="true">{mode.icon}</i>{mode.title}</span>}
               {stage.duration_label && <span className="tag">{stage.duration_label}</span>}
-              {stage.work_mode && <span className="tag">{WORK_AR[stage.work_mode]}</span>}
+              {stage.work_mode && stage.work_mode !== 'individual' && <span className="tag">{WORK_AR[stage.work_mode]}</span>}
               {stage.total > 0 && <span className="tag">{stageCount(stage)}</span>}
             </div>
             {dates?.end && <small className="stage-end" data-tone={dates.tone || undefined} data-testid="stage-end">{dates.end}</small>}
@@ -446,6 +446,8 @@ function Stage({ stage, n, expanded, onToggle, level = 4, journey = [], narrow =
         </button>
         {expanded && (
           <div className="stage-body">
+            {/* المرحلة «في مجموعات»: مجموعته وخبيرها إن عُيّن، وبلا خبير اسم المجموعة وحده */}
+            {stage.work_mode === 'groups' && group?.name && <p className="stage-group" data-testid="stage-group">تعمل في هذه المرحلة مع <b>{group.name}</b>{group.expert ? <>، ويتابعها <b>{group.expert}</b></> : ''}.</p>}
             {(() => {
               const intro = (
                 <>
@@ -1249,7 +1251,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           {services.length > 0 && (
             <Services list={services} onRead={approved ? onHandbook : null} onAsk={(k) => { if (!expanded.has(k)) toggle(k); requestAnimationFrame(() => document.querySelector(`[data-service="${k}"] .timeline`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }}>
               {(s) => (
-                <Stage key={s.key} stage={s} n="+" level={4} expanded={expanded.has(s.key)} onToggle={() => toggle(s.key)} journey={journey} narrow={narrow} store={store} demo={!!participant.is_demo}
+                <Stage key={s.key} stage={s} n="+" level={4} expanded={expanded.has(s.key)} onToggle={() => toggle(s.key)} journey={journey} narrow={narrow} store={store} demo={!!participant.is_demo} group={approved ? me.group : null}
                   onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={approved ? onHandbook : null} onImpact={onImpact} onCapstone={approved ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
               )}
             </Services>
@@ -1289,7 +1291,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
                   const card = (s, inGroup = false) => {
                     order += 1;
                     return (
-                      <Stage key={s.key} stage={s} n={order} level={inGroup ? 5 : 4} expanded={expanded.has(s.key)} onToggle={() => toggle(s.key)} journey={journey} narrow={narrow} store={store} demo={!!participant.is_demo}
+                      <Stage key={s.key} stage={s} n={order} level={inGroup ? 5 : 4} expanded={expanded.has(s.key)} onToggle={() => toggle(s.key)} journey={journey} narrow={narrow} store={store} demo={!!participant.is_demo} group={approved ? me.group : null}
                         onUpdate={onUpdate} onEditProfile={onEditProfile} onHandbook={approved ? onHandbook : null} onImpact={onImpact} onCapstone={approved ? onCapstone : null} onLabItem={onLabItem} setToast={setToast} />
                     );
                   };

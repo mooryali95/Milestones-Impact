@@ -9,7 +9,9 @@ import { describe, expect, it } from 'vitest';
 const FN = join(__dirname, '../../supabase/functions/leaders-api');
 // قيم يحددها الخادم لا المستخدم: تسميات الأدوار والأبواب، ونصوص الرسائل الثابتة، والعدّادات
 const SERVER_VALUES = new Set(['portalUrl()', 'roleAr(req.role)', 'roleAr(r.role)', 'open', 'days', 'm.lead', 'DOOR[tried].title',
-  "items.map(esc).join('، ')", "next[decision] || 'اعتُمد تقييمك الختامي.'"]);
+  "items.map(esc).join('، ')", "next[decision] || 'اعتُمد تقييمك الختامي.'",
+  // جملة شرط الوثيقة في بريد البطاقة للمراجع: نص ثابت من capstone.js يختاره إعداد الدفعة، لا قيمة من مستخدم
+  'cardGateMailLineAr(gate)']);
 const CONST = /^[A-Z][A-Z0-9_]*(\.[A-Za-z]+)?$/;   // APPLY_ALERT_HOURS وCONFIG.appUrl
 
 // قارئ صغير للقوالب: يعيد تعبيرات ${…} في القالب الذي يبدأ عند src[i] === '`'
