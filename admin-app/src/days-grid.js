@@ -110,5 +110,5 @@ export function mailDoneAr(mail) {
   if (r.skipped === 'opted_out') return 'بلا بريد';
   if (r.skipped) return '';
   const n = (Number(r.sent) || 0) + (Number(r.queued) || 0);
-  return n ? `أُبلغ ${n}` : '';
+  return n ? `أُبلغ ${countAr(n, 'مشارك واحد', 'مشاركان', 'مشاركين', 'مشاركًا')}` : '';
 }

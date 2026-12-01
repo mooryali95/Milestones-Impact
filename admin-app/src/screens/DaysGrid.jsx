@@ -41,8 +41,9 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
   // التعارض بعد التأكيد: سبب المضي يُكتب في السجل، وبلا سبب لا حفظ
   const overrideOf = async (pv) => {
     if (!pv?.conflicts?.length) return {};
-    const why = await prompt('يتعارض الموعد مع جلسة أخرى. اكتب سبب المضي (يُسجَّل في السجل):', '');
-    return why && why.trim().length >= 3 ? { override_reason: why.trim() } : null;
+    const why = await prompt('يتعارض الموعد مع جلسة أخرى. اكتب سببًا للمضي من 3 أحرف فأكثر، يُحفظ في السجل', '');
+    if (why == null) return 'cancelled';
+    return why.trim().length >= 3 ? { override_reason: why.trim() } : null;
   };
   // معاينة ثم تأكيد ثم حفظ، لكل كتابة بالمولد أو بالتكرار
   const run = async (action, body) => {
@@ -53,7 +54,8 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
     const yes = await confirm(`سيحدث: ${pv.summary}.`, { ok: 'احفظ', lines: ['ما بدأ أو فيه حضور يبقى كما هو، ولا يُحذف يوم أبدًا.', ...previewLines({ conflicts: pv.conflicts })] });
     if (!yes) return null;
     const over = await overrideOf(pv);
-    if (!over) return toast('لم يُحفظ: سبب المضي مطلوب');
+    if (over === 'cancelled') return null;
+    if (!over) return toast('لم يُحفظ: سبب المضي من 3 أحرف فأكثر');
     setBusy(true);
     const out = await L(action, { ...body, ...over });
     setBusy(false);
@@ -82,7 +84,8 @@ export default function DaysGrid({ c, canWrite = false, onChanged = () => {} }) 
       if (ask && !res.checked) mail = 'silent';
     } else if (pv.conflicts?.length && !(await confirm('الموعد يتعارض مع جلسة أخرى.', { ok: 'تابع', lines: previewLines(pv) }))) return null;
     const over = await overrideOf(pv);
-    if (!over) return toast('لم يُحفظ: سبب المضي مطلوب');
+    if (over === 'cancelled') return null;
+    if (!over) return toast('لم يُحفظ: سبب المضي من 3 أحرف فأكثر');
     setBusy(true);
     const out = await L('admin.days-edit', { ...body, mail, ...over });
     setBusy(false);

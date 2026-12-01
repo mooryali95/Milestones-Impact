@@ -275,4 +275,5 @@ export const CONFLICT_FAIL_AR = 'يتعارض الموعد مع جلسة أخر�
 /** سبب تجاوز التعارض بعد التنظيف، أو null */
 export const cleanOverride = (v) => { const t = String(v ?? '').trim().slice(0, 300); return t.length >= OVERRIDE_MIN ? t : null; };
 /** اختيار البريد عند نقل اليوم أو إلغائه: send (يُبلَّغ المتأثرون) أو silent. غيابه = send */
-export const dayMailOf = (v) => (v === 'silent' ? 'silent' : 'send');
+// غياب الاختيار لا يُرسل: الواجهة ترسل «send» صراحة، وغيرها (حزمة قديمة أو سكربت) لا يبلغ المشاركين دون قصد
+export const dayMailOf = (v) => (v === 'send' ? 'send' : 'silent');

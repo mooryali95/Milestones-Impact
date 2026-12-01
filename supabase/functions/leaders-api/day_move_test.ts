@@ -131,7 +131,7 @@ Deno.test('النقل بالبريد: المعاينة تقول من يتأثر�
   } finally { w.f.restore(); }
 });
 
-Deno.test('النقل بلا بريد: لا يخرج شيء، والدعوة والتذكير يُعاد فتحهما للموعد الجديد، وما ينتظر للموعد القديم يُترك', async () => {
+Deno.test('النقل بلا بريد: لا يخرج شيء ولا دعوة جديدة، والتذكير يُعاد فتحه للموعد الجديد، وما ينتظر للموعد القديم يُترك', async () => {
   const w = world();
   try {
     await withMail(async (calls) => {
@@ -140,7 +140,8 @@ Deno.test('النقل بلا بريد: لا يخرج شيء، والدعوة و�
       const n = mails(calls).length;
       const r: any = await ND.editDay(ADMIN, { id: DAY1, starts_at: iso(4 * D), ends_at: iso(4 * D + 6 * H), mail: 'silent' });
       assertEquals([r.kind, r.mail.change.skipped, mails(calls).length], ['move', 'opted_out', n]);
-      assertEquals([row(w, DAY1).invited_at, row(w, DAY1).reminded_day_at], [null, null]);
+      assert(row(w, DAY1).invited_at, 'بلا بريد يبقى ختم الدعوة فلا تخرج دعوة بالموعد الجديد');
+      assertEquals(row(w, DAY1).reminded_day_at, null);
       assert(w.tables.mail_queue[0].gave_up_at, 'إشعار الموعد القديم المنتظر يُترك');
       assertEquals(audits(w, 'workshop.day-move').map((x) => x.after.mail), ['silent']);
     });
@@ -156,7 +157,7 @@ Deno.test('الإلغاء بالبريد: ملف إلغاء التقويم لأ�
       const pv: any = await ND.editDay(ADMIN, { id: DAY1, active: false, preview: true });
       assertEquals([pv.kind, pv.mail.notify.members], ['cancel', 2]);
       const n = mails(calls).length;
-      const r: any = await later(() => ND.editDay(ADMIN, { id: DAY1, active: false }));
+      const r: any = await later(() => ND.editDay(ADMIN, { id: DAY1, active: false, mail: 'send' }));
       assertEquals([r.kind, r.mail.sent], ['cancel', 2]);
       const members = mails(calls, n).filter((m) => addr(m) !== 'mona@x.sa');
       assertEquals(to(members), G1_MAILS(w));
@@ -257,7 +258,7 @@ Deno.test('القواعد النقية: التعارض والسبب واختيا
   assertEquals(dayConflicts(base, others, ['b']), []);
   assert(conflictAr({ kind: 'place', title: 'ب', starts_at: 'x', cohort: 'دفعة' }).includes('المكان نفسه في «ب» x (دفعة)'));
   assertEquals([cleanOverride(' لا '), cleanOverride('سبب كاف')], [null, 'سبب كاف']);
-  assertEquals([dayMailOf('silent'), dayMailOf(undefined), dayMailOf('x')], ['silent', 'send', 'send']);
+  assertEquals([dayMailOf('silent'), dayMailOf(undefined), dayMailOf('x'), dayMailOf('send')], ['silent', 'silent', 'silent', 'send']);
   const raw = [
     { id: '1', day_key: 'يوم 1', group_id: 'g', starts_at: '2027-02-03T06:00:00Z', ends_at: '2027-02-03T12:00:00Z', active: true, day_moved_from: '2027-02-01T06:00:00Z' },
     { id: '2', day_key: 'يوم 2', group_id: 'g', starts_at: '2027-02-05T06:00:00Z', ends_at: '2027-02-05T12:00:00Z', active: false, day_moved_from: '2027-02-04T06:00:00Z' },
@@ -265,4 +266,35 @@ Deno.test('القواعد النقية: التعارض والسبب واختيا
   ];
   const t = trainingDays(raw, [], 'g', Date.parse('2027-01-01T00:00:00Z'));
   assertEquals(t.map((d: Row) => [d.state, !!d.moved]), [['upcoming', true], ['cancelled', false], ['upcoming', false]]);
+});
+
+Deno.test('نقل بلا بريد ثم إلغاء بالبريد: الإلغاء يذكر الموعد الذي أُبلغوا به لا الجديد', async () => {
+  const w = world();
+  try {
+    await withMail(async (calls) => {
+      await V.workshopInvite(ADMIN, { id: DAY1 });
+      const told = row(w, DAY1).starts_at;
+      await ND.editDay(ADMIN, { id: DAY1, starts_at: iso(4 * D), ends_at: iso(4 * D + 6 * H), mail: 'silent' });
+      const n = mails(calls).length;
+      const r: any = await later(() => ND.editDay(ADMIN, { id: DAY1, active: false, mail: 'send' }));
+      assertEquals([r.kind, r.mail.stale], ['cancel', true]);
+      const sent = mails(calls, n).filter((m) => addr(m) !== 'mona@x.sa');
+      assert(sent.length > 0, 'بريد الإلغاء يخرج');
+      assert(ics(sent[0]).includes(told.slice(0, 10).replace(/-/g, '')), 'ملف الإلغاء بالموعد الذي أُبلغوا به');
+      assertEquals(audits(w, 'workshop.day-cancel').length, 1);
+    });
+  } finally { w.f.restore(); }
+});
+
+Deno.test('إلغاء ثانٍ ليوم أُلغي: لا كتابة ولا بريد مرة أخرى', async () => {
+  const w = world();
+  try {
+    await withMail(async (calls) => {
+      await V.workshopInvite(ADMIN, { id: DAY1 });
+      await later(() => ND.editDay(ADMIN, { id: DAY1, active: false, mail: 'send' }));
+      const n = mails(calls).length;
+      const again: any = await ND.editDay(ADMIN, { id: DAY1, active: false, mail: 'send' });
+      assertEquals([again.success, mails(calls).length, audits(w, 'workshop.day-cancel').length], [true, n, 1]);
+    });
+  } finally { w.f.restore(); }
 });

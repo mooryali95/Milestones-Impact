@@ -48,8 +48,10 @@ export async function conflictsFor(days: any[], skip: string[] = []) {
   const to = dated.map((d) => d.ends_at).sort().pop();
   // optional-exempt: جلسات متداخلة الوقت لفحص التعارض (مدرب ومكان)، لا عدّ
   const { data, error } = await db.from('workshop_sessions').select('id, title_ar, starts_at, ends_at, expert_id, location_ar, mode, cohort_id, active')
-    .eq('active', true).lt('starts_at', new Date(Date.parse(to)).toISOString()).gt('ends_at', new Date(Date.parse(from)).toISOString()).limit(CONFLICT_SCAN);
-  if (error) { console.error('day conflicts', error.message); return []; }
+    .eq('active', true).lt('starts_at', new Date(Date.parse(to)).toISOString()).gt('ends_at', new Date(Date.parse(from)).toISOString()).order('starts_at').limit(CONFLICT_SCAN);
+  // الفحص لا يمر صامتًا: تعذّر القراءة يوقف الحفظ، وبلوغ السقف يُذكر في السجل
+  if (error) { console.error('day conflicts', error.message); throw new Fail('تعذّر فحص تعارض المواعيد. لم يُحفظ شيء، حاول بعد قليل', 503, 'conflict_check'); }
+  if ((data || []).length >= CONFLICT_SCAN) console.warn('day conflicts: scan cap reached', CONFLICT_SCAN);
   const others = (data || []) as any[];
   const seen = new Set<string>();
   const out: any[] = [];
@@ -196,10 +198,22 @@ async function writeDays(cohortId: string, reqId: string | null, groupId: string
 const pick = (d: Body) => Object.fromEntries(Object.entries(d).filter(([k]) => DAY_FIELDS.includes(k)));
 
 /** تعارضات ما تكتبه الخطة (الإنشاء والتحديث)، بلا مقارنة بأيام تعيد الخطة نفسها كتابتها */
-async function planConflicts(plan: any[], existing: any[] = []) {
+async function planConflicts(plan: any[], _existing: any[] = []) {
+  // الأيام القائمة التي لا تعيد الخطة كتابتها تُقارن كغيرها، والأيام الجديدة في الخطة نفسها يُقارن بعضها ببعض
   const touched = plan.filter((p) => p.op === 'create' || p.op === 'update');
-  const skip = [...existing.map((s) => s.id), ...plan.map((p) => p.id).filter(Boolean)];
-  return conflictsFor(touched.map((p) => ({ ...p.day, id: p.id })), skip);
+  const skip = plan.map((p) => p.id).filter(Boolean);
+  const days = touched.map((p, i) => ({ ...p.day, id: p.id || `new:${p.day?.day_key || i}` }));
+  const out = await conflictsFor(days.map((d) => (String(d.id).startsWith('new:') ? { ...d, id: undefined } : d)), skip);
+  const seen = new Set<string>();
+  for (const d of days) {
+    for (const c of dayConflicts(d, days)) {
+      const k = [d.id, c.id].sort().join('|') + c.kind;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({ ...c, id: String(c.id).startsWith('new:') ? null : c.id, day_key: d.day_key || null, cohort: null });
+    }
+  }
+  return out;
 }
 async function applyPlan(a: any, c: any, reqId: string, groupId: string, plan: any[], b: Body = {}, conflicts: any[] = []) {
   const now = new Date().toISOString();
@@ -294,7 +308,14 @@ export async function editDay(a: any, b: Body) {
   for (const k of Object.keys(out)) changed[k] = k in merged ? merged[k] : out[k];
   // النقل يحفظ موعده السابق، فيرى المشارك «نُقل إلى …» (بعد الترحيل 20261201600000)
   if ('starts_at' in out && s.starts_at && (await movedReady())) changed.day_moved_from = s.starts_at;
-  await writeDays(s.cohort_id, s.requirement_id, null, [{ op: 'update', id, day: changed, full: false }]);
+  // الإلغاء والإعادة بكتابة مشروطة بالحالة التي قُرئت: طلبان معًا أو طلب معاد لا يغيّرها إلا أحدهما (claimed)، فلا بريد مرتين
+  let claimed = true;
+  if ('active' in changed) {
+    const flip = must(await db.from('workshop_sessions').update({ active: changed.active }).eq('id', id).eq('active', !changed.active).select('id')) as any[];
+    claimed = (flip || []).length > 0;
+    delete changed.active;
+  }
+  if (Object.keys(changed).length) await writeDays(s.cohort_id, s.requirement_id, null, [{ op: 'update', id, day: changed, full: false }]);
   const before: Body = {};
   for (const k of Object.keys(out)) before[k] = s[k] ?? null;
   const send = dayMailOf(b.mail) === 'send';
@@ -302,7 +323,7 @@ export async function editDay(a: any, b: Body) {
   await auditOverride(a, 'workshop_sessions', id, why, conflicts);
   if (kind === 'edit') return { success: true, kind };
   // البريد بعد الحفظ: تعذّره لا يُسقط الحفظ، ويُرد بنتيجته
-  const mail = await dayMail(a, s, kind, send).catch((e) => { console.error('day mail', id, (e as Error).message); return { error: true }; });
+  const mail = await dayMail(a, s, kind, send, claimed).catch((e) => { console.error('day mail', id, (e as Error).message); return { error: true }; });
   return { success: true, kind, mail };
 }
 

@@ -1033,12 +1033,13 @@ const trainerLeaves = (prev: any, out: Body, leave: Leave | 'delete') => !!prev.
 // seq: أدنى رقم تسلسل لملف يلي ما في يدهم. بلا ختم يؤخذ من وقت سطر السجل (الملف خرج قبله)، فالإلغاء يعلو الدعوة ولو تتابعا في ثانية
 type Told = { starts_at: string; ends_at: string; stale: boolean; seq: number };
 const TOLD_NOTICES = ['workshop.invite', 'workshop.change-notice', 'workshop.cancel-notice'];
-const TOLD_SAVES = ['workshop.create', 'workshop.update'];
+const TOLD_SAVES = ['workshop.create', 'workshop.update', 'workshop.day-move', 'workshop.day-edit'];
 const TOLD_SCAN = 300;
 async function toldOf(s: any): Promise<Told | null> {
   if (!s?.id || !s.cohort_id) return null;
-  if (s.invited_at && !isUndated(s)) return { starts_at: s.starts_at, ends_at: s.ends_at, stale: false, seq: 0 };
-  const { data, error } = await db.from('audit_log').select('id, action, after, created_at').eq('entity', 'workshop_sessions').eq('entity_id', s.id)
+  // يوم نُقل (day_moved_from) قد يكون نُقل «بلا بريد» وختم دعوته باقٍ: موعد ما أُبلغوا به من السجل لا من المخزَّن
+  if (s.invited_at && !isUndated(s) && !s.day_moved_from) return { starts_at: s.starts_at, ends_at: s.ends_at, stale: false, seq: 0 };
+  const { data, error } = await db.from('audit_log').select('id, action, before, after, created_at').eq('entity', 'workshop_sessions').eq('entity_id', s.id)
     .in('action', [...TOLD_NOTICES, ...TOLD_SAVES]).order('id', { ascending: false }).limit(TOLD_SCAN);
   if (error) { console.error('workshop told', s.id, error.message); return null; }
   const rows = (data || []) as any[];
@@ -1049,7 +1050,9 @@ async function toldOf(s: any): Promise<Told | null> {
   const cohortThen = before.find((r) => 'cohort_id' in r.after);
   if (cohortThen && (cohortThen.after.cohort_id || null) !== s.cohort_id) return null;
   // الموعد يومها: من آخر حفظ قبل البريد. وإن لم يبلغه المسح (سجل أطول من حده) فالمخزَّن إن كان لها موعد
-  const then = before.find((r) => 'starts_at' in r.after)?.after;
+  // وأدق منه: أول نقل من الشبكة بعد البريد يحمل في before الموعد الذي كان في يدهم (نُقل بلا بريد)
+  const movedAfter = rows.slice(0, at).filter((r) => (r.action === 'workshop.day-move' || r.action === 'workshop.day-edit') && r.before?.starts_at && r.before?.ends_at).pop()?.before;
+  const then = movedAfter || before.find((r) => 'starts_at' in r.after)?.after;
   const day = then?.starts_at && then?.ends_at ? then : isUndated(s) ? null : s;
   if (!day) return null;
   return { starts_at: day.starts_at, ends_at: day.ends_at, stale: whenOf(day) !== whenOf(s), seq: (Math.floor(Date.parse(String(rows[at].created_at || '')) / 1000) || 0) + 1 };
@@ -1186,14 +1189,17 @@ export async function dayMailPreview(prev: any, after: Body, kind: DayKind) {
 // تذكيرات الموعد القديم ودعوته وإشعاره المنتظرة في الطابور لا تخرج بعد النقل
 const MOVED_SUBJECTS = [WORKSHOP_MAIL.invite.subject, WORKSHOP_MAIL.day.subject, WORKSHOP_MAIL.hour.subject, WORKSHOP_CHANGE_MAIL.subject];
 /** بعد كتابة اليوم: أختام التذكير تسقط عند تغير الموعد فيُذكَّر بالجديد (كحفظ الجلسة)، ثم البريد باختيار المدير */
-export async function dayMail(a: any, prev: any, kind: DayKind, send: boolean): Promise<Body> {
+// claimed: أن هذا الطلب هو الذي غيّر حالة اليوم (كتابة مشروطة في editDay)، فطلبان معًا لا يُرسلان بريد الإلغاء أو الإعادة مرتين
+export async function dayMail(a: any, prev: any, kind: DayKind, send: boolean, claimed = true): Promise<Body> {
   if (kind === 'cancel') {
     // الملغى لا يُذكَّر به: فلتر التذكير يتجاهل غير القائم، وما ينتظر من دعوته وتذكيره يُترك في cancelNotice
-    return cancelNotice(a, prev, 'cancel', { notify: send, claimed: true, trainer: !!prev.expert_id });
+    return cancelNotice(a, prev, 'cancel', { notify: send, claimed, trainer: !!prev.expert_id });
   }
-  const clearStamps = async () => {
+  if (kind === 'restore' && !claimed) return { invite: { skipped: 'already' } };
+  // «بلا بريد» في النقل: يبقى ختم الدعوة فلا تخرج دعوة جديدة، وتسقط أختام التذكير وحدها
+  const clearStamps = async (keepInvite = false) => {
     const clear: Body = {};
-    for (const k of STAMPS) if (k in prev) clear[k] = null;
+    for (const k of STAMPS) if (k in prev && !(keepInvite && k === 'invited_at')) clear[k] = null;
     if (Object.keys(clear).length) must(await db.from('workshop_sessions').update(clear).eq('id', prev.id));
   };
   // المعاد يُدعى من جديد أو يبقى بلا دعوة، كإعادة الجلسة من حفظها
@@ -1201,7 +1207,7 @@ export async function dayMail(a: any, prev: any, kind: DayKind, send: boolean): 
   const s = must(await db.from('workshop_sessions').select('*').eq('id', prev.id).maybeSingle()) as any;
   if (!s) return {};
   if (whenOf(prev) !== whenOf(s)) {
-    await clearStamps();
+    await clearStamps(!send);
     await dropQueued(prev.id, MOVED_SUBJECTS);
   }
   if (!send) return { change: { skipped: 'opted_out' } };
