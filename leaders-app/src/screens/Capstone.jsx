@@ -18,7 +18,7 @@ import Discovery from './Discovery.jsx';
 import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leaders-api/stuck.js';
 import { GuidanceButton } from './Guidance.jsx';
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
-import { CARD_WAIT_LINE_AR, cardPasses, cardStartLineAr, cardStartTitleAr, cardWaitTitleAr, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
+import { AUTHENTICITY_AR, CARD_WAIT_LINE_AR, cardPasses, cardStartLineAr, cardStartTitleAr, cardWaitTitleAr, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CAPSTONE_UNDER_REVIEW_AR, CAPSTONE_WITHDRAW_AR, doerAr, revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { countAr, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
 import { docDownloadAr, WORKING_DOWNLOAD_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -226,6 +226,10 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const [vizOpen, setVizOpen] = useState(false);
   const [msg, setMsg] = useState(null);
   const [askSubmit, setAskSubmit] = useState(false);
+  // إقرار الأصالة (المرحلة هـ): سطر واحد يُقَر قبل كل تقديم، ويُرسل مع الطلب
+  const [attest, setAttest] = useState(false);
+  const [appealText, setAppealText] = useState('');
+  const [askAppeal, setAskAppeal] = useState(false);
   const [skipDiscovery, setSkipDiscovery] = useState(false);
   // درج «التوجيه والإرشاد» في الرأس: مدخل واحد، وبطاقة التعثر والفحوص تفتحه على سياقها (ask)
   const [ask, setAsk] = useState(null);
@@ -342,12 +346,27 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     setAskSubmit(false);
     setBusy('submit'); setMsg(null);
     if (summary !== (c.summary || '')) await call('capstone.summary', { summary });
-    const r = await call('capstone.submit');
+    const r = await call('capstone.submit', { attest });
     setBusy('');
     if (!r.success) return setMsg({ err: r.message });
     setD(r);
     // notified.reviewer من الخادم: لا يُوعد ببريد المستشار إن لم يصل إشعار التقديم إلى مراجع
     setMsg({ ok: 'قُدّمت الوثيقة للمراجعة. يصلك بريد بالقرار.', submitted: true });
+  };
+  // إعادة التقديم الواحدة والتظلم (المرحلة هـ): الحق والمهلة من الخادم (pass)، والواجهة لا تعيد القاعدة
+  const resubmit = async () => {
+    setBusy('resubmit'); setMsg(null);
+    const r = await call('capstone.resubmit');
+    setBusy('');
+    if (!r.success) return setMsg({ err: r.message });
+    setD(r); setMsg({ ok: 'عادت الوثيقة إليك. حسّنها وأعد تقديمها قبل المهلة.' });
+  };
+  const sendAppeal = async () => {
+    setBusy('appeal'); setMsg(null);
+    const r = await call('capstone.appeal', { reason: appealText });
+    setBusy('');
+    if (!r.success) return setMsg({ err: r.message });
+    setD(r); setAskAppeal(false); setAppealText(''); setMsg({ ok: 'وصل تظلمك إلى فريق البرنامج، ويصلك قراره ببريد.' });
   };
   // سحب التقديم للتعديل قبل بدء المراجعة (can_withdraw من الخادم): لا يُحسب من جولات التحسين
   const withdraw = async () => {
@@ -452,6 +471,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           </>)}
         </div>
       )}
+      {d.pass && <PassCard pass={d.pass} busy={busy} onResubmit={resubmit} appealText={appealText} setAppealText={setAppealText} askAppeal={askAppeal} setAskAppeal={setAskAppeal} onAppeal={sendAppeal} />}
       {c.status === 'returned' && d.resubmit_until && <p className="small" data-testid="resubmit-until">أعد إرسال وثيقتك قبل نهاية {dateAr(d.resubmit_until)}، وإلا حُسبت درجتها صفرًا.</p>}
       {c.status === 'approved' && (
         <div className="card cp-review ok">
@@ -621,7 +641,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
             {msg?.ok && !msg.submitted && <div className="alert ok">{msg.ok}</div>}
             {editable && (
               <>
-                <button className="btn gold block" disabled={!!busy} aria-disabled={!d.can_submit || undefined} aria-describedby={!d.can_submit ? 'cp-submit-why' : undefined} onClick={() => { if (d.can_submit) setAskSubmit(true); else document.getElementById('cp-tasks-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
+                <label className="row small" data-testid="attest"><input type="checkbox" checked={attest} onChange={(e) => setAttest(e.target.checked)} /> {AUTHENTICITY_AR}</label>
+                <button className="btn gold block" disabled={!!busy} aria-disabled={!d.can_submit || undefined} aria-describedby={!d.can_submit ? 'cp-submit-why' : undefined} onClick={() => { if (d.can_submit && !attest) setMsg({ err: `أكّد الإقرار قبل التقديم: «${AUTHENTICITY_AR}»` }); else if (d.can_submit) setAskSubmit(true); else document.getElementById('cp-tasks-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
                 {askSubmit && <AskInline text={submitAskText} yes="قدّم الوثيقة" busy={busy === 'submit'} onYes={submit} onNo={() => setAskSubmit(false)} testid="submit-ask" />}
                 {/* لا زر معطل بلا سبب ظاهر: سبب canSubmit نفسه تحت الزر بخط مقروء */}
                 {!d.can_submit && <p className="alert warn small cp-blocker" role="status" id="cp-submit-why" data-testid="submit-blocker">{d.blocker || 'لا تُقدَّم الوثيقة الآن.'}</p>}
@@ -639,20 +660,50 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
             {msg?.submitted && <div className="alert ok" role="status" data-testid="submit-ok">{msg.ok}</div>}
           </section>
 
-          <details className="card cp-rubric">
+          <details className="card cp-rubric" open data-testid="doc-rubric">
             <summary>كيف تُقيَّم الوثيقة</summary>
             {den.rubric === 'lines4' ? <>
               <p className="muted small">ما يُنتظر منك في وثيقتك:</p>
               <ul>{LENS.density.rubric_lines.map((x) => <li key={x}><small>{x}</small></li>)}</ul>
             </> : <>
-            <p className="muted small">{d.rubric.length} أبعاد، كل بُعد من 1 إلى {RUBRIC_MAX}. {d.track?.priority ? `أبعاد الإطار ذي الأولوية في مسارك (${dimOf(d.track.priority).short}) وزنها ×${PRIORITY_WEIGHT}.` : 'مستوياتك في الأطر الثلاثة متساوية، فكل الأبعاد بوزن واحد.'} الدرجة مكوّن «المشروع» في التقييم الختامي {d.project_weight != null ? `بوزن ${d.project_weight}%` : 'بوزنه المعلن في برنامجك'}، ومنه قرار الشهادة.</p>
+            <p className="muted small">{d.rubric.length} أبعاد، كل بُعد من 1 إلى {RUBRIC_MAX}. {d.track?.priority ? `أبعاد الإطار ذي الأولوية في مسارك (${dimOf(d.track.priority).short}) وزنها ×${PRIORITY_WEIGHT}.` : 'مستوياتك في الأطر الثلاثة متساوية، فكل الأبعاد بوزن واحد.'} {d.pass?.formula === 2 ? 'درجة الوثيقة مستقلة، ولا تدخل أوزان المنصة.' : <>الدرجة مكوّن «المشروع» في التقييم الختامي {d.project_weight != null ? `بوزن ${d.project_weight}%` : 'بوزنه المعلن في برنامجك'}، ومنه قرار الشهادة.</>}</p>
             <ul>{d.rubric.map((r) => <li key={r.key}><b>{r.title}{den.rubric === 'weighted' && d.track?.priority === r.dimension ? ` · ×${PRIORITY_WEIGHT}` : ''}</b><small>{r.anchors[3]}</small></li>)}</ul>
             </>}
+            {/* المعيار المعلن من اليوم الأول (المرحلة هـ): كل معيار بمستوياته السلوكية الأربعة كما يقيّم بها المراجع */}
+            {d.pass?.formula === 2 && <p className="small" data-testid="doc-threshold">درجة الوثيقة مستقلة من 100، وتجتاز بها حين تبلغ {d.pass.threshold} مع إتمام أيام التدريب.</p>}
+            <div className="cp-rubric-levels">{d.rubric.map((r) => (
+              <div key={r.key} data-testid="rubric-criterion"><b>{r.title}</b>
+                <ol>{(r.anchors || []).map((a, i) => <li key={i}><small><b>{d.rubric_levels?.[i] || i + 1}:</b> {a}</small></li>)}</ol>
+              </div>
+            ))}</div>
           </details>
         </aside>
       </div>
       <p className="row"><button className="link small" onClick={onBack}>→ رحلتي</button></p>
     </div>
     </TermLevels.Provider>
+  );
+}
+
+// درجة الوثيقة وحقوق ما بعد التقييم (المرحلة هـ): السطر المستقل، وإعادة التقديم الواحدة، والتظلم. كلها من الخادم
+function PassCard({ pass, busy, onResubmit, appealText, setAppealText, askAppeal, setAskAppeal, onAppeal }) {
+  const { score_line: line, resubmit, appeal_rights: ar, appeal } = pass;
+  if (!line && !resubmit?.allowed && !ar?.allowed && !appeal) return null;
+  return (
+    <div className="card cp-review" data-testid="pass-card">
+      {line && <p className="cp-score" data-testid="doc-score-line"><b>{line}</b></p>}
+      {pass.below && pass.threshold != null && <p className="small">دون عتبة الاجتياز {pass.threshold}.</p>}
+      {resubmit?.allowed && (<>
+        <p className="small">لك إعادة تقديم واحدة حتى نهاية {dateAr(resubmit.until)}: تعود الوثيقة إليك لتحسّنها بملاحظات المراجع.</p>
+        <div><button className="btn sm" disabled={!!busy} onClick={onResubmit} data-testid="resubmit">{busy === 'resubmit' ? 'لحظة…' : 'أعد تقديم الوثيقة'}</button></div>
+      </>)}
+      {appeal && <p className="small" data-testid="appeal-state">{appeal.status === 'open' ? 'تظلمك عند فريق البرنامج.' : `قرار تظلمك: ${appeal.status === 'rescored' ? 'أُعيد تقييم الوثيقة' : 'بقيت الدرجة'}${appeal.note ? `. ${appeal.note}` : ''}`}</p>}
+      {!appeal && ar?.allowed && (askAppeal ? (
+        <div className="stack" style={{ gap: 6 }}>
+          <textarea className="input" rows={3} maxLength={1500} placeholder="سبب التظلم: أي معيار ترى أن تقييمه لم ينصفك، ولماذا" value={appealText} onChange={(e) => setAppealText(e.target.value)} data-testid="appeal-text" />
+          <div className="row"><button className="btn sm" disabled={!!busy || appealText.trim().length < 20} onClick={onAppeal} data-testid="appeal-send">{busy === 'appeal' ? 'لحظة…' : 'أرسل التظلم'}</button><button type="button" className="link small" onClick={() => setAskAppeal(false)}>إلغاء</button></div>
+        </div>
+      ) : <p className="small"><button type="button" className="link" onClick={() => setAskAppeal(true)} data-testid="appeal">تظلّم على الدرجة</button> حتى نهاية {dateAr(ar.until)}.</p>)}
+    </div>
   );
 }

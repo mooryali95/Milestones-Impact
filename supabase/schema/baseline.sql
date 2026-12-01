@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261201510000_ecosystem_gateway
+-- as-of migration: 20261201700000_leaders_pass_coaching_goal
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -540,6 +540,10 @@ create table if not exists leaders.coaching_sessions (
   reminded_at timestamp with time zone,
   group_id uuid,
   off_allowance boolean,
+  goal text,
+  commitment text,
+  constraint coaching_sessions_commitment_check CHECK (((commitment IS NULL) OR (char_length(commitment) <= 500))),
+  constraint coaching_sessions_goal_check CHECK (((goal IS NULL) OR (char_length(goal) <= 500))),
   constraint coaching_sessions_group_no_external_check CHECK (((group_id IS NULL) OR (external_id IS NULL))),
   constraint coaching_sessions_kind_check CHECK ((kind = ANY (ARRAY['booked'::text, 'instant'::text, 'manual'::text]))),
   constraint coaching_sessions_note_check CHECK ((char_length(note) <= 2000)),
@@ -2774,12 +2778,29 @@ create table if not exists public.contact_requests (
   constraint contact_requests_pkey PRIMARY KEY (id)
 );
 
+create table if not exists public.eco_apps (
+  key text not null,
+  name_ar text not null,
+  about_ar text default ''::text not null,
+  url text not null,
+  gate text not null,
+  sso boolean default false not null,
+  latin boolean default false not null,
+  connected boolean default true not null,
+  sort integer default 100 not null,
+  changed_at timestamp with time zone,
+  changed_by text,
+  constraint eco_apps_gate_chk CHECK ((gate = ANY (ARRAY['home'::text, 'free'::text, 'program'::text, 'subscription'::text]))),
+  constraint eco_apps_key_chk CHECK ((key ~ '^[a-z][a-z0-9_]{1,30}$'::text)),
+  constraint eco_apps_url_chk CHECK ((url ~ '^https://'::text)),
+  constraint eco_apps_pkey PRIMARY KEY (key)
+);
+
 create table if not exists public.eco_links (
   member_id uuid not null,
   app text not null,
   ref text not null,
   linked_at timestamp with time zone default now() not null,
-  constraint eco_links_app_chk CHECK ((app = ANY (ARRAY['leaders'::text, 'matrix'::text, 'planner'::text, 'sspdf'::text]))),
   constraint eco_links_pkey PRIMARY KEY (member_id, app),
   constraint eco_links_app_ref_key UNIQUE (app, ref)
 );
@@ -2792,10 +2813,22 @@ create table if not exists public.eco_members (
   joined_at timestamp with time zone default now() not null,
   left_at timestamp with time zone,
   constraint eco_members_email_lower_chk CHECK ((email = lower(email))),
-  constraint eco_members_origin_app_chk CHECK ((origin_app = ANY (ARRAY['leaders'::text, 'matrix'::text, 'planner'::text, 'sspdf'::text]))),
   constraint eco_members_origin_via_chk CHECK ((origin_via = ANY (ARRAY['self'::text, 'invite'::text]))),
   constraint eco_members_pkey PRIMARY KEY (id),
   constraint eco_members_email_key UNIQUE (email)
+);
+
+create table if not exists public.eco_tickets (
+  id uuid default gen_random_uuid() not null,
+  ticket_hash text not null,
+  member_id uuid not null,
+  app text not null,
+  entitled boolean default false not null,
+  created_at timestamp with time zone default now() not null,
+  expires_at timestamp with time zone not null,
+  used_at timestamp with time zone,
+  constraint eco_tickets_pkey PRIMARY KEY (id),
+  constraint eco_tickets_hash_key UNIQUE (ticket_hash)
 );
 
 create table if not exists public.email_otps (
@@ -3878,7 +3911,23 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table public.eco_links add constraint eco_links_app_fkey FOREIGN KEY (app) REFERENCES eco_apps(key);
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table public.eco_links add constraint eco_links_member_id_fkey FOREIGN KEY (member_id) REFERENCES eco_members(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table public.eco_members add constraint eco_members_origin_app_fkey FOREIGN KEY (origin_app) REFERENCES eco_apps(key);
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table public.eco_tickets add constraint eco_tickets_app_fkey FOREIGN KEY (app) REFERENCES eco_apps(key);
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table public.eco_tickets add constraint eco_tickets_member_id_fkey FOREIGN KEY (member_id) REFERENCES eco_members(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
 do $$ begin
@@ -4310,6 +4359,8 @@ CREATE INDEX IF NOT EXISTS contact_requests_created_idx ON public.contact_reques
 
 CREATE INDEX IF NOT EXISTS contact_requests_ip_created_idx ON public.contact_requests USING btree (ip, created_at DESC);
 
+CREATE INDEX IF NOT EXISTS eco_tickets_member_idx ON public.eco_tickets USING btree (member_id, created_at DESC);
+
 CREATE INDEX IF NOT EXISTS email_otps_ip_day ON public.email_otps USING btree (ip, created_at) WHERE (ip IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS idx_audit_log_action ON public.admin_audit_log USING btree (action);
@@ -4658,9 +4709,13 @@ alter table public.app_content enable row level security;
 
 alter table public.contact_requests enable row level security;
 
+alter table public.eco_apps enable row level security;
+
 alter table public.eco_links enable row level security;
 
 alter table public.eco_members enable row level security;
+
+alter table public.eco_tickets enable row level security;
 
 alter table public.email_otps enable row level security;
 
@@ -6657,6 +6712,52 @@ end
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.eco_app_set(p_key text, p_connected boolean, p_by text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_gate text;
+begin
+  select gate into v_gate from public.eco_apps where key = p_key;
+  if v_gate is null then raise exception 'eco_app_set: منتج غير معروف' using errcode = '22023'; end if;
+  if v_gate = 'home' and not p_connected then raise exception 'eco_app_set: مصدر الهوية لا يُفصل' using errcode = '22023'; end if;
+  update public.eco_apps set connected = p_connected, changed_at = now(), changed_by = p_by where key = p_key and connected is distinct from p_connected;
+  if not p_connected then update public.eco_tickets set used_at = now() where app = p_key and used_at is null; end if;
+  return public.eco_apps_admin();
+end
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_apps_admin()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  select coalesce(jsonb_agg(jsonb_build_object('key', a.key, 'name', a.name_ar, 'url', a.url, 'gate', a.gate, 'sso', a.sso, 'latin', a.latin, 'connected', a.connected,
+      'changed_at', a.changed_at, 'changed_by', a.changed_by,
+      'links', (select count(*) from public.eco_links l join public.eco_members m on m.id = l.member_id and m.left_at is null where l.app = a.key)) order by a.sort, a.key), '[]'::jsonb)
+  from public.eco_apps a;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_auth_account(p_email text, p_entitled boolean)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  select case
+    when btrim(coalesce(p_email, '')) = '' then 'denied'
+    when exists (select 1 from auth.users u where lower(u.email) = lower(btrim(p_email))) then 'exists'
+    when coalesce(p_entitled, false) then 'create'
+    else 'denied' end;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.eco_join(p_email text, p_app text, p_ref text, p_links text[] DEFAULT '{}'::text[])
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -6670,19 +6771,19 @@ declare
   v_ref text;
 begin
   if v_e = '' or p_app is null or coalesce(p_ref, '') = '' then raise exception 'eco_join: بريد وتطبيق وحساب مطلوبة' using errcode = '22023'; end if;
+  if not exists (select 1 from public.eco_apps a where a.key = p_app and a.connected) then raise exception 'eco_join: تطبيق غير موصول' using errcode = '22023'; end if;
   insert into public.eco_members (email, origin_app, origin_via) values (v_e, p_app, 'self')
   on conflict (email) do update
     set joined_at = case when public.eco_members.left_at is null then public.eco_members.joined_at else now() end, left_at = null
   returning id into v_id;
   foreach v_app in array array_prepend(p_app, coalesce(p_links, '{}')) loop
-    if v_app not in ('leaders', 'matrix', 'planner', 'sspdf') then continue; end if;
+    if not exists (select 1 from public.eco_apps a where a.key = v_app and a.connected) then continue; end if;
     v_ref := case when v_app = p_app then p_ref else public.eco_ref(v_e, v_app) end;
     if v_ref is null then continue; end if;
     begin
       insert into public.eco_links (member_id, app, ref) values (v_id, v_app, v_ref)
       on conflict (member_id, app) do update set ref = excluded.ref;
     exception when unique_violation then
-      -- الحساب مربوط بعضو آخر: لا يُنتزع منه، ويبقى هذا بلا ربط لتلك الأداة
       null;
     end;
   end loop;
@@ -6722,11 +6823,34 @@ begin
   return jsonb_build_object(
     'member', (v_m.id is not null and v_m.left_at is null),
     'joined_at', case when v_m.id is not null and v_m.left_at is null then v_m.joined_at end,
-    'found', jsonb_build_object(
-      'matrix', public.eco_ref(v_e, 'matrix') is not null,
-      'planner', public.eco_ref(v_e, 'planner') is not null,
-      'sspdf', public.eco_ref(v_e, 'sspdf') is not null),
-    'links', coalesce((select jsonb_agg(l.app order by l.app) from public.eco_links l where l.member_id = v_m.id and v_m.left_at is null), '[]'::jsonb));
+    'found', coalesce((select jsonb_object_agg(a.key, public.eco_ref(v_e, a.key) is not null) from public.eco_apps a where a.connected and a.gate <> 'home'), '{}'::jsonb),
+    'links', coalesce((select jsonb_agg(l.app order by l.app) from public.eco_links l join public.eco_apps a on a.key = l.app and a.connected
+                       where l.member_id = v_m.id and v_m.left_at is null), '[]'::jsonb),
+    'apps', coalesce((select jsonb_agg(jsonb_build_object('key', a.key, 'name', a.name_ar, 'about', a.about_ar, 'url', a.url, 'gate', a.gate, 'sso', a.sso, 'latin', a.latin) order by a.sort, a.key)
+                      from public.eco_apps a where a.connected), '[]'::jsonb));
+end
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_planner_account(p_email text, p_entitled boolean)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_e text := lower(btrim(coalesce(p_email, '')));
+  v_uid uuid;
+  v_status text;
+begin
+  select id into v_uid from auth.users where lower(email) = v_e order by created_at limit 1;
+  if v_uid is null then return case when coalesce(p_entitled, false) then 'create' else 'denied' end; end if;
+  select status into v_status from public.planner_profiles where id = v_uid;
+  if v_status = 'approved' then return 'approved'; end if;
+  if not coalesce(p_entitled, false) or v_status = 'rejected' then return 'denied'; end if;
+  insert into public.planner_profiles (id, email, status, role, approved_at) values (v_uid, v_e, 'approved', 'member', now())
+  on conflict (id) do update set status = 'approved', approved_at = now() where public.planner_profiles.status = 'pending';
+  return 'approved';
 end
 $function$
 ;
@@ -6753,6 +6877,58 @@ begin
     execute 'select coalesce(min(user_id::text), $1) from sspdf.project_members where lower(email) = $1 having count(*) > 0' into v_ref using v_e;
   end if;
   return v_ref;
+end
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_ticket_issue(p_email text, p_app text, p_hash text, p_entitled boolean)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_e text := lower(btrim(coalesce(p_email, '')));
+  v_id uuid;
+  v_app public.eco_apps;
+begin
+  if coalesce(p_hash, '') !~ '^[0-9a-f]{64}$' then return jsonb_build_object('ok', false, 'reason', 'invalid'); end if;
+  select id into v_id from public.eco_members where email = v_e and left_at is null;
+  if v_id is null then return jsonb_build_object('ok', false, 'reason', 'not_member'); end if;
+  select * into v_app from public.eco_apps where key = p_app;
+  if v_app.key is null or not v_app.connected then return jsonb_build_object('ok', false, 'reason', 'disconnected'); end if;
+  if not v_app.sso then return jsonb_build_object('ok', false, 'reason', 'no_sso', 'url', v_app.url); end if;
+  -- بلا استحقاق لا يعبر إلا من له حساب قائم في الأداة (يعبر بحسابه كما هو)
+  if not coalesce(p_entitled, false) and public.eco_ref(v_e, p_app) is null then return jsonb_build_object('ok', false, 'reason', 'not_entitled', 'url', v_app.url); end if;
+  if (select count(*) from public.eco_tickets where member_id = v_id and created_at > now() - interval '10 minutes') >= 10 then
+    return jsonb_build_object('ok', false, 'reason', 'rate');
+  end if;
+  delete from public.eco_tickets where expires_at < now() - interval '1 day';
+  insert into public.eco_tickets (ticket_hash, member_id, app, entitled, expires_at) values (p_hash, v_id, p_app, coalesce(p_entitled, false), now() + interval '60 seconds');
+  return jsonb_build_object('ok', true, 'url', v_app.url);
+end
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_ticket_redeem(p_hash text, p_app text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_member uuid;
+  v_entitled boolean;
+  v_email text;
+begin
+  update public.eco_tickets t set used_at = now()
+  where t.ticket_hash = p_hash and t.app = p_app and t.used_at is null and t.expires_at > now()
+    and exists (select 1 from public.eco_apps a where a.key = t.app and a.connected and a.sso)
+  returning t.member_id, t.entitled into v_member, v_entitled;
+  if v_member is null then return jsonb_build_object('ok', false); end if;
+  select email into v_email from public.eco_members where id = v_member and left_at is null;
+  if v_email is null then return jsonb_build_object('ok', false); end if;
+  return jsonb_build_object('ok', true, 'email', v_email, 'entitled', v_entitled);
 end
 $function$
 ;
@@ -7366,6 +7542,15 @@ grant execute on function public.eco_admin_overview() to service_role;
 revoke all on function public.eco_admin_tool(p_app text) from public, anon, authenticated, service_role;
 grant execute on function public.eco_admin_tool(p_app text) to service_role;
 
+revoke all on function public.eco_app_set(p_key text, p_connected boolean, p_by text) from public, anon, authenticated, service_role;
+grant execute on function public.eco_app_set(p_key text, p_connected boolean, p_by text) to service_role;
+
+revoke all on function public.eco_apps_admin() from public, anon, authenticated, service_role;
+grant execute on function public.eco_apps_admin() to service_role;
+
+revoke all on function public.eco_auth_account(p_email text, p_entitled boolean) from public, anon, authenticated, service_role;
+grant execute on function public.eco_auth_account(p_email text, p_entitled boolean) to service_role;
+
 revoke all on function public.eco_join(p_email text, p_app text, p_ref text, p_links text[]) from public, anon, authenticated, service_role;
 grant execute on function public.eco_join(p_email text, p_app text, p_ref text, p_links text[]) to service_role;
 
@@ -7375,8 +7560,17 @@ grant execute on function public.eco_leave(p_email text) to service_role;
 revoke all on function public.eco_member_state(p_email text) from public, anon, authenticated, service_role;
 grant execute on function public.eco_member_state(p_email text) to service_role;
 
+revoke all on function public.eco_planner_account(p_email text, p_entitled boolean) from public, anon, authenticated, service_role;
+grant execute on function public.eco_planner_account(p_email text, p_entitled boolean) to service_role;
+
 revoke all on function public.eco_ref(p_email text, p_app text) from public, anon, authenticated, service_role;
 grant execute on function public.eco_ref(p_email text, p_app text) to service_role;
+
+revoke all on function public.eco_ticket_issue(p_email text, p_app text, p_hash text, p_entitled boolean) from public, anon, authenticated, service_role;
+grant execute on function public.eco_ticket_issue(p_email text, p_app text, p_hash text, p_entitled boolean) to service_role;
+
+revoke all on function public.eco_ticket_redeem(p_hash text, p_app text) from public, anon, authenticated, service_role;
+grant execute on function public.eco_ticket_redeem(p_hash text, p_app text) to service_role;
 
 revoke all on function public.get_my_admin_role() from public, anon, authenticated, service_role;
 

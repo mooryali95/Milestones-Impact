@@ -279,6 +279,51 @@ function Review({ d, canWrite, onSaved, onFailed }) {
   );
 }
 
+// درجة الوثيقة المستقلة والتظلم (المرحلة هـ): المدير يقرر التظلم بإبقاء الدرجة أو إعادة التقييم بالمعيار نفسه، بتعليل يصل
+// المشارك. القرار منسوب لمن اتخذه في سجل التدقيق، والدرجة قبله محفوظة مع التظلم
+export function PassPanel({ d, canWrite, onSaved }) {
+  const { toast } = useUI();
+  const p = d.pass;
+  const [note, setNote] = useState('');
+  const [mode, setMode] = useState('uphold');
+  const [scores, setScores] = useState(() => d.capstone?.scores || {});
+  const [busy, setBusy] = useState(false);
+  if (!p?.score_line && !p?.appeal && !p?.resubmit?.used) return null;
+  const open = p.appeal?.status === 'open';
+  const decide = async () => {
+    setBusy(true);
+    const r = await L('admin.capstone-appeal', { participant_id: d.participant_id, decision: mode, note, ...(mode === 'rescore' ? { scores } : {}) });
+    setBusy(false);
+    if (!r.success) return toast(r.message);
+    toast('سُجل قرار التظلم وأُبلغ المشارك');
+    onSaved(r);
+  };
+  return (
+    <section className="la-card" data-testid="pass-panel">
+      <h3>درجة الوثيقة</h3>
+      {p.score_line && <p><b>{p.score_line}</b>{p.threshold != null && <small className="la-muted"> · العتبة {p.threshold}{p.below ? ' · دونها' : ''}</small>}</p>}
+      {p.resubmit?.used && <p className="la-muted">استخدم المشارك إعادة التقديم الواحدة{p.resubmit.until ? ` (المهلة ${p.resubmit.until})` : ''}.</p>}
+      {p.attested_at && <p className="la-muted small">أقرّ المشارك بأصالة الوثيقة عند تقديمها.</p>}
+      {p.appeal && !open && <p className="la-muted">التظلم: {p.appeal.status === 'rescored' ? 'أُعيد التقييم' : 'بقيت الدرجة'}{p.appeal.decided_by ? ` بقرار ${p.appeal.decided_by}` : ''}{p.appeal.previous_score != null ? ` (كانت ${p.appeal.previous_score})` : ''}.</p>}
+      {open && (
+        <fieldset disabled={!canWrite || busy} data-testid="appeal-decide">
+          <p className="la-warn" role="note">تظلم مفتوح: {p.appeal.reason}</p>
+          <div className="la-row" role="radiogroup" aria-label="قرار التظلم">
+            <label><input type="radio" checked={mode === 'uphold'} onChange={() => setMode('uphold')} /> إبقاء الدرجة</label>
+            <label><input type="radio" checked={mode === 'rescore'} onChange={() => setMode('rescore')} /> إعادة التقييم</label>
+          </div>
+          {mode === 'rescore' && d.rubric.map((r) => (
+            <div key={r.key} className="la-row"><b>{r.title}</b>
+              {[1, 2, 3, 4].map((n) => <button key={n} type="button" className={`btn-sm ${scores[r.key] === n ? 'primary' : 'ghost'}`} title={r.anchors?.[n - 1]} onClick={() => setScores({ ...scores, [r.key]: n })}>{n}</button>)}</div>
+          ))}
+          <label className="cps-note">تعليل القرار للمشارك<textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+          <button className="btn-sm primary" disabled={note.trim().length < 10} onClick={decide}>{busy ? 'لحظة…' : 'سجّل القرار'}</button>
+        </fieldset>
+      )}
+    </section>
+  );
+}
+
 // قرار رمز التحقق (المرحلة 33): يتبع صاحبها (الافتراض) أو إظهار أو منع، ومن قرر ومتى وسبب اختياري. قرار الأدمن يعلو
 // تفضيل القائد، والقيمة الفعلية من الخادم (effectiveQr) وتُقرأ حيًا في كل نسخة وفي التحقق
 export function QrDecision({ id, q, canWrite, onSaved }) {
@@ -521,6 +566,7 @@ function Detail({ id, canWrite, onBack, onPerson }) {
         </section>
       </div>
 
+      {d.pass && <PassPanel d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
       {c.status === 'approved' && d.qr_state && <QrDecision id={id} q={d.qr_state} canWrite={canWrite} onSaved={load} />}
       {c.status === 'approved' && <TrackingPanel t={d.doc.tracking} />}
       {c.status === 'approved' && <CoreUpdate d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}

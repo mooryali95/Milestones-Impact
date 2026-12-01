@@ -74,11 +74,53 @@ test('المشارك: الجاهزية تمنع التسليم بسبب واضح
   // الملخص بين ملحقات الوثيقة المطوية تحت الخط («الوثيقة الحية»)
   await page.locator('.cp-fold > summary').click();
   await page.getByRole('textbox', { name: 'الملخص التنفيذي' }).fill('المشكلة والحل والقيمة وما نطلبه.');
+  // إقرار الأصالة (المرحلة هـ): بلا الإقرار لا يُقدَّم، ومعه يُرسل attest
+  await page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' }).click();
+  await expect(page.getByText('أكّد الإقرار قبل التقديم')).toBeVisible();
+  await expect(page.getByTestId('submit-ask')).toHaveCount(0);
+  await page.getByTestId('attest').getByRole('checkbox').check();
   await page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' }).click();
   await page.getByTestId('submit-ask').getByRole('button', { name: 'قدّم الوثيقة' }).click();
   await expect(page.getByTestId('submit-ok-top')).toContainText('قُدّمت الوثيقة للمراجعة');
   expect(srv.calls.map((c) => c.action)).toEqual(expect.arrayContaining(['capstone.summary', 'capstone.submit']));
   expect(srv.calls.find((c) => c.action === 'capstone.summary').summary).toBe('المشكلة والحل والقيمة وما نطلبه.');
+  expect(srv.calls.find((c) => c.action === 'capstone.submit')).toMatchObject({ attest: true });
+});
+
+// المعيار معلن من اليوم الأول (المرحلة هـ): المعايير بمستوياتها السلوكية الأربعة في صفحة الوثيقة قبل أي تقديم، وعتبة الصيغة المركّبة
+test('المشارك: يرى المعيار بمستوياته الأربعة من اليوم الأول، ودرجة وثيقته سطرًا مستقلًا مع حق التظلم', async ({ page }) => {
+  const srv = participantServer();
+  srv.s.pass = { formula: 2, threshold: 60, score_line: null, below: false, resubmit: { allowed: false }, appeal_rights: { allowed: false }, appeal: null };
+  const base = srv.reply;
+  srv.reply = (b) => {
+    const r = base(b);
+    if (b.action === 'capstone.get' || b.action === 'capstone.appeal') {
+      if (b.action === 'capstone.appeal') srv.s.pass = { ...srv.s.pass, appeal_rights: { allowed: false }, appeal: { status: 'open', at: 'x' } };
+      return { ...base({ action: 'capstone.get' }), pass: srv.s.pass, rubric_levels: ['بادئ', 'نامٍ', 'متمكن', 'متميز'] };
+    }
+    return r;
+  };
+  await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: srv.reply(JSON.parse(r.request().postData() || '{}')) }));
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-capstone-0000000000000000'); });
+  await page.goto(APP);
+  await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  const rubric = page.getByTestId('doc-rubric');
+  await expect(rubric).toBeVisible();
+  await expect(rubric.getByTestId('rubric-criterion')).toHaveCount(RUBRIC.length);
+  await expect(rubric.getByTestId('rubric-criterion').first().locator('li')).toHaveCount(4);
+  await expect(rubric).toContainText('متميز:');
+  await expect(page.getByTestId('doc-threshold')).toContainText('تبلغ 60');
+
+  // بعد القبول: «درجة الوثيقة: X من 100» ورابط التظلم في مهلته
+  srv.s.pass = { ...srv.s.pass, score_line: 'درجة الوثيقة: 55 من 100', below: true, appeal_rights: { allowed: true, until: '2026-12-08' } };
+  await page.reload();
+  await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  await expect(page.getByTestId('doc-score-line')).toHaveText('درجة الوثيقة: 55 من 100');
+  await page.getByTestId('appeal').click();
+  await page.getByTestId('appeal-text').fill('معيار القيمة والدليل: المؤشرات بخط أساس ومصدر في الفصل الثالث');
+  await page.getByTestId('appeal-send').click();
+  await expect(page.getByTestId('appeal-state')).toContainText('تظلمك عند فريق البرنامج');
+  expect(srv.calls.find((c) => c.action === 'capstone.appeal').reason).toMatch(/القيمة والدليل/);
 });
 
 test('المستشار: يقيّم الأبعاد الستة ثم يقبل ويطلب تأييد الراعي', async ({ page }) => {

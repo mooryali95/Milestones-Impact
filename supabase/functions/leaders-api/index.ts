@@ -227,7 +227,7 @@ const DEMO_OPEN = new Set(['track.seen', 'guide.state', 'guide.clear', 'guide.co
   'assessment.get', 'assessment.answer', 'assessment.submit', 'requirement.update', 'passkey.list', 'passkey.dismiss', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.preview',
   'handbook.export', 'models.list', 'models.get', 'models.save', 'lab.list', 'lab.start', 'lab.answer', 'lab.draft', 'lab.hint', 'lab.check', 'achievements', 'certificate',
   'handbook.ping', 'video.ping', 'content.ping', 'content.open', 'workshop.checkin', 'impact.mine', 'impact.no-manager', 'rater.revoke', 'f360.mine', 'f360.self', 'f360.remove', 'f360.report',
-  'f360.plan', 'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.update-request', 'capstone.update-send', 'capstone.doc', 'capstone.options', 'tracking.get', 'tracking.save',
+  'f360.plan', 'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.resubmit', 'capstone.appeal', 'capstone.update-request', 'capstone.update-send', 'capstone.doc', 'capstone.options', 'tracking.get', 'tracking.save',
   'capstone.shares', 'capstone.share-update', 'capstone.share-revoke', 'capstone.note-mark',
   'commitment.mine', 'commitment.save', 'commitment.review', 'commitment.to-initiative', 'public.state']);
 
@@ -258,7 +258,7 @@ const GATE_PROGRAM = new Set(['track.seen', 'guide.state', 'guide.ask', 'guide.c
   'peer.list', 'peer.ask', 'peer.answer', 'peer.close', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.export', 'handbook.ping',
   'models.list', 'models.get', 'models.save', 'achievements', 'content.ping', 'content.open',
   'f360.mine', 'f360.start', 'f360.self', 'f360.nominate', 'f360.remove', 'f360.submit', 'f360.report', 'f360.plan',
-  'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.update-request', 'capstone.update-send', 'capstone.doc', 'capstone.options', 'tracking.get', 'tracking.save',
+  'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.resubmit', 'capstone.appeal', 'capstone.update-request', 'capstone.update-send', 'capstone.doc', 'capstone.options', 'tracking.get', 'tracking.save',
   'capstone.shares', 'capstone.share-create', 'capstone.share-update', 'capstone.share-revoke', 'capstone.note-mark',
   // نقرة الالتزام المنجز إلى وثيقة المبادرة تحفظ فصلها بحراس models.save نفسها
   'commitment.to-initiative']);
@@ -445,7 +445,10 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   'f360.plan': (p, b) => FB.savePlan(p, b),
   'capstone.get': (p) => X.get(p),
   'capstone.summary': (p, b) => X.saveSummary(p, b),
-  'capstone.submit': (p) => X.submit(p),
+  'capstone.submit': (p, b) => X.submit(p, b),
+  // المرحلة هـ: إعادة التقديم الواحدة والتظلم
+  'capstone.resubmit': (p) => X.resubmit(p),
+  'capstone.appeal': (p, b) => X.appeal(p, b),
   // سحب التقديم للتعديل قبل بدء المراجعة (تصور تعديل الوثيقة، المرحلة 1)
   'capstone.withdraw': (p) => X.withdraw(p),
   // «اقترح تحديثًا» لفصول الجوهر بعد الاعتماد (المرحلة 4): طلب واحد معلق بسبب إلزامي
@@ -860,6 +863,9 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   // إعداد وثيقة المبادرة للبرنامج (م5): يقرؤه كل حساب إدارة، ويحفظه الأدمن والمدير الأعلى
   'admin.capstone-settings': (_a, b) => CS.get(b),
   'admin.capstone-settings-save': (a, b) => A.writer(a, CS.save, b),
+  // إعداد الاجتياز للدفعة (المرحلة هـ): الصيغة بمعاينة، والمعيار والعتبة الخاصة بها
+  'admin.cohort-pass': (_a, b) => CS.cohortPassGet(b),
+  'admin.cohort-pass-save': (a, b) => A.writer(a, CS.cohortPassSave, b),
   'admin.program-version': (a, b) => A.writer(a, G.programPublish, b),
   'admin.program-restore': (a, b) => A.superWriter(a, G.programRestore, b),
   'admin.program-compare': (_a, b) => G.programCompare(b),
@@ -927,6 +933,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.cohort-export': (a, b) => CX.adminExport(a, b),
   'admin.capstone-quality': () => X.adminQualityReport(),
   'admin.capstone-review': (a, b) => A.writer(a, X.adminReview, b),
+  'admin.capstone-appeal': (a, b) => A.writer(a, X.adminAppeal, b),
   'admin.capstone-sponsor': (a, b) => A.writer(a, X.adminSponsor, b),
   'admin.capstone-update': (a, b) => A.writer(a, X.adminCoreUpdate, b),
   // قرار الأدمن في رمز التحقق (المرحلة 33): يتبع صاحبها أو إظهار أو منع، بصلاحية الكتابة

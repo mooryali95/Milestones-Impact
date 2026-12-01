@@ -15,6 +15,7 @@ import { cleanInitiativeTypes, INITIATIVE_TYPE_KEYS } from './initiative-type.js
 import { CARD_WITH_DOCUMENT, DIMENSIONS, fieldsFor, keptModel, overallLevel, latinDigits, missingFields, modelsFor, workMinutes } from './logic.js';
 import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL } from './labels.js';
 import { RATER_FLAG_AR, raterVerification } from './domains.js';
+import { APPEAL_DAYS_DEFAULT, DOC_THRESHOLD_DEFAULT, RESUBMIT_DAYS_DEFAULT } from './pass.js';
 
 export const CHARTER_KEY = 'initiative-charter';
 export const SCOPE_TITLES = { project: 'مشروع', program: 'برنامج', portfolio: 'محفظة' };
@@ -77,10 +78,13 @@ export const canWithdraw = (c, sections = [], config = null) => c?.status === 's
 // وpost_approval_edits ما يُفتح بعد الاعتماد: off لا شيء، وclosing_only الفصول الختامية وحدها، وrevision_request معها «اقترح تحديثًا»
 // لفصول الجوهر، وmax_post_approval_revisions عدد تحديثات الجوهر المقبولة. الافتراض سلوك المراحل 1 إلى 4 نفسه
 // وinitiative_types أنواع المبادرة المتاحة في البرنامج (م6): تغيّر الأمثلة وحدها، والافتراض الثلاثة، و«أخرى» متاح دائمًا
-/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number, initiative_types: string[] }} CapstoneConfig */
+/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number, initiative_types: string[], rubric: RubricCriterion[]|null, doc_threshold: number, resubmit_days: number, appeal_days: number }} CapstoneConfig */
+/** @typedef {{ key: string, title: string, dimension: string|null, anchors: string[] }} RubricCriterion */
 export const POST_APPROVAL_EDITS = Object.freeze(['off', 'closing_only', 'revision_request']);
 export const CAPSTONE_DEFAULTS = Object.freeze({ ready_min: READY_MIN, max_revisions: MAX_REVISIONS, sponsor_required: false, blocking: Object.freeze(['raci-a', 'cost-envelope', 'benefit-owner', 'risk-owner']),
-  withdraw_before_review: true, post_approval_edits: 'revision_request', max_post_approval_revisions: 1, initiative_types: INITIATIVE_TYPE_KEYS });
+  withdraw_before_review: true, post_approval_edits: 'revision_request', max_post_approval_revisions: 1, initiative_types: INITIATIVE_TYPE_KEYS,
+  // المرحلة هـ: المعيار بيانات (null = المعيار الأصل RUBRIC بمراسيه لكل مستوى)، وعتبة الوثيقة ومهلتا إعادة التقديم والتظلم بالأيام
+  rubric: null, doc_threshold: DOC_THRESHOLD_DEFAULT, resubmit_days: RESUBMIT_DAYS_DEFAULT, appeal_days: APPEAL_DAYS_DEFAULT });
 // الفحوص التي يجوز للبرنامج جعلها مانعة (قائمة مسموحة): ما يجعل المبادرة غير قابلة للتنفيذ أو القياس
 export const BLOCKABLE_CHECKS = Object.freeze({ 'raci-a': 'محاسب واحد لكل بند', 'cost-envelope': 'التكلفة ضمن الموازنة المتاحة', 'benefit-owner': 'لكل منفعة مالك', 'risk-owner': 'لكل خطر عالٍ مالك' });
 const intIn = (/** @type {unknown} */ v, /** @type {number} */ d, /** @type {number} */ lo, /** @type {number} */ hi) => {
@@ -100,6 +104,10 @@ export function capstoneConfig(raw) {
     post_approval_edits: POST_APPROVAL_EDITS.includes(r.post_approval_edits) ? r.post_approval_edits : D.post_approval_edits,
     max_post_approval_revisions: intIn(r.max_post_approval_revisions, D.max_post_approval_revisions, 0, 5),
     initiative_types: cleanInitiativeTypes(r.initiative_types),
+    rubric: (() => { try { return cleanRubricDef(r.rubric); } catch { return null; } })(),
+    doc_threshold: intIn(r.doc_threshold, D.doc_threshold, 0, 100),
+    resubmit_days: intIn(r.resubmit_days, D.resubmit_days, 1, 60),
+    appeal_days: intIn(r.appeal_days, D.appeal_days, 1, 30),
   };
 }
 /** ما يُحفظ: ما يختلف عن الافتراض وحده، فتغيير الافتراض لاحقًا يصل كل برنامج لم يخصصه @param {unknown} raw */
@@ -114,6 +122,10 @@ export function capstoneSettingsDiff(raw) {
   if (c.post_approval_edits !== D.post_approval_edits) out.post_approval_edits = c.post_approval_edits;
   if (c.max_post_approval_revisions !== D.max_post_approval_revisions) out.max_post_approval_revisions = c.max_post_approval_revisions;
   if (c.initiative_types.join() !== D.initiative_types.join()) out.initiative_types = c.initiative_types;
+  if (c.rubric) out.rubric = c.rubric;
+  if (c.doc_threshold !== D.doc_threshold) out.doc_threshold = c.doc_threshold;
+  if (c.resubmit_days !== D.resubmit_days) out.resubmit_days = c.resubmit_days;
+  if (c.appeal_days !== D.appeal_days) out.appeal_days = c.appeal_days;
   return out;
 }
 export const SPONSOR_REQUIRED_AR = 'يشترط برنامجك راعيًا للمبادرة: اكتب بريد الراعي في بطاقة المبادرة';
@@ -168,17 +180,49 @@ export const RUBRIC = [
 ];
 // مراسي كل بعد بمستوى المشارك في إطاره: الدرجة 4 تعني إتقان المطلوب من
 // مستواه، فلا يُحرم التأسيسي منها لحقول لا تظهر له. المتوسط هو المراسي الأصل.
-export const rubricFor = (levels) => RUBRIC.map(({ levels: by, ...r }) => ({ ...r, level: levels?.[r.dimension] || null, anchors: by?.[levels?.[r.dimension]] || r.anchors }));
+// def: معيار البرنامج أو الدفعة المخصص (capstoneConfig().rubric)؛ بلا تخصيص فالأصل RUBRIC
+export const rubricFor = (/** @type {any} */ levels, /** @type {any} */ def = null) => (Array.isArray(def) && def.length ? def : RUBRIC).map(({ levels: by, ...r }) => ({ ...r, level: levels?.[r.dimension] || null, anchors: by?.[levels?.[r.dimension]] || r.anchors }));
 export const RUBRIC_MAX = 4;
+// إقرار الأصالة عند التقديم (المرحلة هـ): سطر واحد، نصه هنا وحده للخادم والواجهة
+export const AUTHENTICITY_AR = 'أقرّ بأن الوثيقة من عملي';
+export const RUBRIC_MIN_CRITERIA = 4;
+export const RUBRIC_MAX_CRITERIA = 6;
+// أسماء المستويات السلوكية الأربعة كما تُعرض للمشارك والمراجع (1 إلى RUBRIC_MAX)
+export const RUBRIC_LEVEL_NAMES_AR = Object.freeze(['بادئ', 'نامٍ', 'متمكن', 'متميز']);
+const RUBRIC_DIMS = ['milestone', 'impact', 'leadership'];
+
+/**
+ * المعيار المخصص كما يُحفظ: 4 إلى 6 معايير، لكل منها عنوان وأربعة أوصاف سلوكية. null/فارغ = المعيار الأصل.
+ * يرمي برسالة عربية عند الخطأ (الحفظ)، والقراءة تلتقطه فتعود للأصل
+ * @param {unknown} raw @returns {RubricCriterion[]|null}
+ */
+export function cleanRubricDef(raw) {
+  if (raw == null || (Array.isArray(raw) && !raw.length)) return null;
+  if (!Array.isArray(raw)) throw new Error('المعيار قائمة معايير');
+  if (raw.length < RUBRIC_MIN_CRITERIA || raw.length > RUBRIC_MAX_CRITERIA) throw new Error(`المعيار من ${RUBRIC_MIN_CRITERIA} إلى ${RUBRIC_MAX_CRITERIA} معايير`);
+  const seen = new Set();
+  return raw.map((x, i) => {
+    const title = String(x?.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!title) throw new Error(`اكتب عنوان المعيار ${i + 1}`);
+    let key = String(x?.key ?? '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32) || `c${i + 1}`;
+    while (seen.has(key)) key = `${key}_${i + 1}`;
+    seen.add(key);
+    const anchors = Array.isArray(x?.anchors) ? x.anchors.map((a) => String(a ?? '').replace(/\s+/g, ' ').trim().slice(0, 300)) : [];
+    if (anchors.length !== RUBRIC_MAX || anchors.some((a) => !a)) throw new Error(`اكتب الأوصاف السلوكية الأربعة لمعيار «${title}»`);
+    return { key, title, dimension: RUBRIC_DIMS.includes(x?.dimension) ? x.dimension : null, anchors };
+  });
+}
+/** المعيار النافذ: المخصص أو الأصل @param {RubricCriterion[]|null|undefined} def */
+export const rubricOf = (/** @type {any} */ def) => (Array.isArray(def) && def.length ? def : RUBRIC);
 
 // درجة المعيار من 100: كل بعد وزنه 1، وأبعاد الإطار الأولوي وزنها 2.
 // priority هنا من rubricPriority (logic.js): null إذا تساوت المستويات الثلاثة،
 // فلا يُضاعف وزن أي إطار.
 export const PRIORITY_WEIGHT = 2;
-/** @param {any} scores @param {string | null} [priority] */
-export function rubricScore(scores, priority = null) {
+/** @param {any} scores @param {string | null} [priority] @param {any} [def] */
+export function rubricScore(scores, priority = null, def = null) {
   let got = 0, max = 0;
-  for (const r of RUBRIC) {
+  for (const r of rubricOf(def)) {
     const s = Math.round(Number(scores?.[r.key]));
     if (!(s >= 1 && s <= RUBRIC_MAX)) return null;
     const w = r.dimension === priority ? PRIORITY_WEIGHT : 1;
@@ -187,9 +231,10 @@ export function rubricScore(scores, priority = null) {
   return Math.round((got / max) * 1000) / 10;
 }
 
-export function cleanRubric(scores, notes) {
+/** @param {any} scores @param {any} notes @param {any} [def] */
+export function cleanRubric(scores, notes, def = null) {
   const s = {}, n = {};
-  for (const r of RUBRIC) {
+  for (const r of rubricOf(def)) {
     const v = Math.round(Number(scores?.[r.key]));
     if (!(v >= 1 && v <= RUBRIC_MAX)) throw new Error(`قيّم بُعد «${r.title}» من 1 إلى ${RUBRIC_MAX}`);
     s[r.key] = v;

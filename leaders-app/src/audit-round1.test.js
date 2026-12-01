@@ -48,7 +48,7 @@ describe('7.3 الاسم على الشهادة', () => {
     const cert = read('supabase/functions/leaders-api/certificates.ts');
     const on = cert.slice(cert.indexOf('export async function onFinalApproved('), cert.indexOf('export async function issueAfterNameConfirm('));
     expect(on).toMatch(/if \(!p\.name_confirmed_at\) \{[\s\S]*'certificate\.awaiting-name'[\s\S]*return \{ awaiting_name: true \};\n\s+\}\n\s+return insertCertificate\(p, by, final\);/);
-    expect(cert).toMatch(/export async function issueAfterNameConfirm[\s\S]*\.eq\('status', 'approved'\)[\s\S]*PASSING\.includes\(decision\)[\s\S]*onFinalApproved\(/);
+    expect(cert).toMatch(/export async function issueAfterNameConfirm[\s\S]*\.eq\('status', 'approved'\)[\s\S]*passingDecision\(decision\)[\s\S]*onFinalApproved\(/);
     expect(read('supabase/functions/leaders-api/index.ts')).toMatch(/'profile\.confirm-name': async \(p\) => \{[\s\S]*P\.confirmName\(p\)[\s\S]*Z\.issueAfterNameConfirm\(p\.id\)/);
     expect(read('leaders-app/src/screens/Journey.jsx')).toContain('هكذا يظهر اسمك على الشهادة');
   });

@@ -6,7 +6,7 @@ import React, { useEffect, useState } from 'react';
 import { L, withRunningReason } from '../leaders.js';
 import { Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { capstoneConfig, capstoneSettingsDiff } from '../../../supabase/functions/leaders-api/capstone.js';
-import { LEVELS } from '../../../supabase/functions/leaders-api/labels.js';
+import { DIM_AR, LEVELS } from '../../../supabase/functions/leaders-api/labels.js';
 import { INITIATIVE_TYPES, INITIATIVE_TYPE_OTHER } from '../../../supabase/functions/leaders-api/initiative-type.js';
 
 const levelAr = (k) => LEVELS.find((l) => l.key === k)?.title || k;
@@ -28,7 +28,48 @@ function customChips(c) {
   if ('max_post_approval_revisions' in x) out.push(`تحديثات بعد الاعتماد: ${x.max_post_approval_revisions}`);
   if ('initiative_types' in x) out.push(`أنواع المبادرة: ${x.initiative_types.length}`);
   if ('blocking' in x) out.push(`فحوص مانعة: ${x.blocking.length}`);
+  if ('rubric' in x) out.push(`معيار مخصص: ${x.rubric.length} معايير`);
+  if ('doc_threshold' in x) out.push(`عتبة الوثيقة ${x.doc_threshold}`);
+  if ('resubmit_days' in x) out.push(`مهلة إعادة التقديم ${x.resubmit_days} يومًا`);
+  if ('appeal_days' in x) out.push(`مهلة التظلم ${x.appeal_days} أيام`);
   return out;
+}
+
+const WEIGHT_AR = { continuous: 'التقييم المستمر', milestones: 'المعالم', project: 'الوثيقة', post: 'القياس النهائي' };
+const DIM_OPTS = { '': 'بلا إطار', ...DIM_AR };
+
+// محرر المعيار (المرحلة هـ): بلا تخصيص يبقى المعيار الأصل بمراسيه لكل مستوى. التخصيص 4 إلى 6 معايير بأربعة أوصاف سلوكية
+export function RubricEditor({ value, base, limits, levels, onChange }) {
+  const list = Array.isArray(value) ? value : null;
+  const set = (i, patch) => onChange(list.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  if (!list) return (
+    <div className="sd-row" data-testid="rubric-editor">
+      <span className="sd-lbl"><b>المعيار</b><small>المعيار الأصل ({(base || []).length} معايير بأربعة مستويات)، يراه المشارك من اليوم الأول</small></span>
+      <button type="button" className="btn-sm ghost" onClick={() => onChange((base || []).map((r) => ({ key: r.key, title: r.title, dimension: r.dimension, anchors: [...r.anchors] })))} data-testid="rubric-customize">خصّص المعيار</button>
+    </div>
+  );
+  return (
+    <div className="stack" data-testid="rubric-editor">
+      {list.map((r, i) => (
+        <fieldset key={i} className="sd-sec" data-testid="rubric-row">
+          <div className="row">
+            <input className="la-input" aria-label={`عنوان المعيار ${i + 1}`} value={r.title} maxLength={80} onChange={(e) => set(i, { title: e.target.value })} />
+            <select className="sd-sel" aria-label="الإطار" value={r.dimension || ''} onChange={(e) => set(i, { dimension: e.target.value || null })}>
+              {Object.entries(DIM_OPTS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            {list.length > limits.min && <button type="button" className="btn-sm ghost" onClick={() => onChange(list.filter((_, j) => j !== i))}>احذف المعيار</button>}
+          </div>
+          {[0, 1, 2, 3].map((k) => (
+            <label key={k} className="sd-row"><span className="sd-lbl"><small>{levels?.[k] || k + 1}</small></span>
+              <input className="la-input" value={r.anchors?.[k] || ''} maxLength={300} onChange={(e) => set(i, { anchors: [0, 1, 2, 3].map((n) => (n === k ? e.target.value : r.anchors?.[n] || '')) })} /></label>
+          ))}
+        </fieldset>
+      ))}
+      <div className="row">
+        {list.length < limits.max && <button type="button" className="btn-sm ghost" onClick={() => onChange([...list, { key: `c${list.length + 1}`, title: '', dimension: null, anchors: ['', '', '', ''] }])}>أضف معيارًا</button>}
+        <button type="button" className="btn-sm ghost" onClick={() => onChange(null)}>عُد إلى المعيار الأصل</button>
+      </div>
+    </div>
+  );
 }
 
 // صف إعداد: التسمية ووصفها في جهة، والتحكم في الجهة الأخرى على السطر نفسه
@@ -54,13 +95,15 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
       setD(r); setC(r.settings); setGrace(String(r.grace_days));
     });
   }, [program.id]);
-  const dirty = !!d && (JSON.stringify(capstoneConfig(c)) !== JSON.stringify(d.settings) || String(grace) !== String(d.grace_days));
+  // المعيار يُرسل كما كُتب ليرفض الخادم خطأه مسمًّى (لا يسقط بصمت إلى الأصل)
+  const asSent = (x) => (x ? { ...capstoneConfig(x), rubric: x.rubric ?? null } : x);
+  const dirty = !!d && (JSON.stringify(asSent(c)) !== JSON.stringify(asSent(d.settings)) || String(grace) !== String(d.grace_days));
   const close = useGuardedClose(dirty, () => onClose(false));
   useEscape(close);
   if (!d || !c) return <div className="mid-ov"><div className="la-form mi-form" role="dialog" aria-modal="true" aria-label="وثيقة المبادرة"><Spinner /></div></div>;
   const save = async () => {
     setBusy(true);
-    const r = await withRunningReason((extra) => L('admin.capstone-settings-save', { program_id: program.id, settings: capstoneConfig(c), grace_days: grace, ...extra }), prompt);
+    const r = await withRunningReason((extra) => L('admin.capstone-settings-save', { program_id: program.id, settings: asSent(c), grace_days: grace, ...extra }), prompt);
     setBusy(false);
     if (r.cancelled) return;
     if (!r.success) return toast(r.message);
@@ -114,6 +157,20 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
                   <Row key={t.key} check label={t.label}><input type="checkbox" checked={types.includes(t.key)} onChange={() => toggleType(t.key)} /></Row>
                 ))}
               </div>
+            </section>
+            {/* المرحلة هـ: درجة الوثيقة المستقلة وعتبتها، والمعيار بيانات معلن للمشارك من اليوم الأول */}
+            <section className="sd-sec" aria-labelledby="sd-h-score">
+              <h4 id="sd-h-score">الدرجة والمعيار</h4>
+              <p className="sd-help">درجة الوثيقة من 100 بالمعيار. في الصيغة المركّبة يجتاز المشارك بإتمام أيام التدريب ودرجة وثيقة تبلغ العتبة، وتخرج الوثيقة من أوزان المنصة.</p>
+              <Row label="عتبة اجتياز الوثيقة" hint="من 0 إلى 100"><input className="sd-num" type="number" min="0" max="100" value={c.doc_threshold} onChange={(e) => setC({ ...c, doc_threshold: e.target.value })} data-testid="doc-threshold" /></Row>
+              <Row label="مهلة إعادة التقديم الواحدة (أيام)" hint="من التقييم، من 1 إلى 60"><input className="sd-num" type="number" min="1" max="60" value={c.resubmit_days} onChange={(e) => setC({ ...c, resubmit_days: e.target.value })} /></Row>
+              <Row label="مهلة التظلم (أيام)" hint="من التقييم، من 1 إلى 30"><input className="sd-num" type="number" min="1" max="30" value={c.appeal_days} onChange={(e) => setC({ ...c, appeal_days: e.target.value })} /></Row>
+              <RubricEditor value={c.rubric} base={d.rubric_base} limits={d.rubric_limits} levels={d.rubric_levels} onChange={(rubric) => setC({ ...c, rubric })} />
+              {d.weights_preview && (
+                <div className="sd-table"><table className="la-table" data-testid="weights-preview"><caption className="la-muted">حصص الأوزان حين تخرج الوثيقة منها (إعادة تطبيع نسبية)</caption>
+                  <thead><tr><th scope="col">المكوّن</th><th scope="col">الآن</th><th scope="col">بلا الوثيقة</th></tr></thead>
+                  <tbody>{d.weights_preview.map((w) => <tr key={w.key}><th scope="row">{WEIGHT_AR[w.key] || w.key}</th><td>{w.before}%</td><td>{w.after}%{w.diff ? <small className="la-muted"> ({w.diff > 0 ? '+' : ''}{w.diff})</small> : null}</td></tr>)}</tbody></table></div>
+              )}
             </section>
             <section className="sd-sec" aria-labelledby="sd-h-block">
               <h4 id="sd-h-block">الفحوص المانعة</h4>

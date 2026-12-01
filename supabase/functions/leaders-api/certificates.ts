@@ -169,6 +169,7 @@ export type FinalRef = { decision: string; formula_version?: number | null; prog
 // قائمة قراري الاجتياز من final.js وحده، فلا تختلف بين إصدار الشهادة وحالة المشارك
 export { PASSING } from './final.js';
 import { PASSING } from './final.js';
+import { passingDecision } from './pass.js';
 
 // حساب العرض لا يصدر له صف شهادة ولا رقم تسلسلي من أي مسار (اعتماد ختامي، تأكيد اسم، إعادة إصدار): الحارس هنا عند
 // الكتابة الوحيدة، ومعاينة القالب (preview) لا تكتب شيئًا فتبقى له في المرحلة التالية من التصور
@@ -208,7 +209,7 @@ export async function onFinalApproved(participantId: string, final: FinalRef, by
   const { data: certs } = await db.from('certificates').select('id, status, snapshot, revoke_reason').eq('participant_id', participantId).in('status', ['valid', 'suspended']);
   const valid = (certs || []).find((c: any) => c.status === 'valid');
   const suspended = (certs || []).find((c: any) => c.status === 'suspended');
-  if (!PASSING.includes(final.decision)) {
+  if (!passingDecision(final.decision)) {
     for (const c of [valid, suspended]) if (c) await setStatus(c.id, 'revoked', by || 'system', `قرار ختامي: ${final.decision}`);
     return null;
   }
@@ -258,7 +259,7 @@ export async function issueAfterNameConfirm(participantId: string) {
     .eq('participant_id', participantId).eq('status', 'approved').order('decided_at', { ascending: false }).limit(1).maybeSingle();
   if (!rec) return null;
   const decision = String(rec.decision || rec.snapshot?.decision || '');
-  if (!PASSING.includes(decision)) return null;
+  if (!passingDecision(decision)) return null;
   const { data: stopped, error } = await db.from('certificates').select('status, revoked_at').eq('participant_id', participantId).in('status', ['suspended', 'revoked']);
   if (error) throw new Fail('تعذّر التحقق من حال الشهادة', 500, 'db_error');
   const last = Date.parse(rec.decided_at) || -Infinity;
