@@ -1861,6 +1861,13 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .me-pv { display: flex; flex-wrap: wrap; align-items: center; }
 .me-pv small { flex-basis: 100%; }
 
+/* نمط العمل: شرائح المراحل (Groups.jsx) تبني على .la-chip */
+.la-mode-chip { border: 1px solid var(--line-strong); cursor: pointer; font: inherit; font-size: inherit; }
+.la-mode-chip.set { border-color: var(--ink-soft); }
+.la-mode-chip.groups { background: var(--st-warn-bg); }
+.la-mode-chip small { opacity: .75; }
+.la-mode-legend { list-style: none; display: grid; }
+.la-warn { color: var(--st-warn-text); }
 /* فحص الهاتف 2026-11-30: طبقة «⋯» الثابتة، وحقل الحالة في نافذة التصدير، وعمود «افتح ملف الدفعة» ثابت عند حافة الجدول */
 .pf-menu.pf-layer { z-index: 1000; }
 .cx-include { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--radius); flex-direction: column; align-items: stretch; }

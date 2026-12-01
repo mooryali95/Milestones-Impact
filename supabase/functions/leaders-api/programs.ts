@@ -10,7 +10,7 @@ import { approvalBlock, OVERRIDE_MIN } from './milestones.js';
 import { rubricVerdict } from './continuous.js';
 import { all, allFor, audit, db, Fail, must } from './core.ts';
 import { baselineMinutes } from './assessment-time.ts';
-import { journeyApproved, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
+import { journeyApproved, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, defaultWorkMode, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
 import { capstoneConfig, capstoneSettingsDiff, CHARTER_KEY, programEnd, READY_MIN } from './capstone.js';
 import { planUpgradeBlock } from './cohort-plan.js';
 import { cohortSetup, sessionsFor, setupMissing, undatedFor } from './cohort-setup.js';
@@ -1134,8 +1134,9 @@ export async function cohortGroups(b: Body) {
     cohortMembers(c),
     db.from('cohort_groups').select('*').eq('cohort_id', c.id).order('sort'),
     db.from('cohort_group_members').select('participant_id, group_id').eq('cohort_id', c.id),
-    defOf(c.program_version_id, c.program_id).then((r: any) => r.stages || []),
+    defOf(c.program_version_id, c.program_id),
   ]);
+  const reqs = (live as any).requirements || [];
   const gOf = new Map((links.data || []).map((l: any) => [l.participant_id, l.group_id]));
   // الخبراء المعتمدون، وفريق الدفعة منهم أولًا في القائمة
   const [experts, team] = await Promise.all([
@@ -1150,7 +1151,7 @@ export async function cohortGroups(b: Body) {
     // group_advisor_ready باقٍ للوحة المنشورة التي تُظهر الاختيار به؛ العمود مطبّق فهو صحيح دائمًا
     group_advisor_ready: true,
     experts: [...list.filter((e: any) => e.team), ...list.filter((e: any) => !e.team)],
-    stages: (live as any[]).filter((s) => s.active !== false).sort((a, b) => a.sort - b.sort).map((s) => ({ key: s.key, title_ar: s.title_ar })),
+    stages: (((live as any).stages || []) as any[]).filter((s) => s.active !== false).sort((a, b) => a.sort - b.sort).map((s) => ({ key: s.key, title_ar: s.title_ar, default_mode: defaultWorkMode(s, reqs) })),
     groups: groups.data || [],
     members: members.map((m: any) => ({ ...m, group_id: gOf.get(m.id) || null })),
   };
@@ -1230,10 +1231,16 @@ export async function cohortGroupsAuto(a: Admin, b: Body) {
 // مجموعة المشارك في دفعته الحالية واسمها وعدد أعضائها
 export async function groupOf(participantId: string, cohortId: string | null) {
   if (!cohortId) return null;
-  const { data: link } = await db.from('cohort_group_members').select('group_id, cohort_groups(name)').eq('cohort_id', cohortId).eq('participant_id', participantId).maybeSingle();
+  const { data: link } = await db.from('cohort_group_members').select('group_id, cohort_groups(name, advisor_expert_id)').eq('cohort_id', cohortId).eq('participant_id', participantId).maybeSingle();
   if (!link) return null;
-  const { count } = await db.from('cohort_group_members').select('participant_id', { count: 'exact', head: true }).eq('group_id', link.group_id);
-  return { id: link.group_id, name: (link as any).cohort_groups?.name || '', members: count || 1 };
+  const advId = (link as any).cohort_groups?.advisor_expert_id || null;
+  const [{ count }, ex] = await Promise.all([
+    db.from('cohort_group_members').select('participant_id', { count: 'exact', head: true }).eq('group_id', link.group_id),
+    // journey-guard: اسم خبير عيّنه الأدمن للمجموعة يُعرض للعضو كما هو، والتعيين نفسه يمر بقائمة journeyApproved في cohortGroups
+    advId ? db.from('experts').select('full_name').eq('id', advId).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  // خبير المجموعة (اسمه وحده) لسطر «مجموعتك» داخل المرحلة التي نمطها «في مجموعات»؛ بلا خبير لا يُذكر شيء
+  return { id: link.group_id, name: (link as any).cohort_groups?.name || '', members: count || 1, expert: (ex as any)?.data?.full_name || null };
 }
 
 // دفعة جارية في البرنامج: بدأت ولم تنتهِ (يُقفل أثناءها ما يُقاس به)

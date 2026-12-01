@@ -299,7 +299,7 @@ Deno.test('خطة الدفعة المثبتة تُحفظ بمراحل النسخ
     assertEquals(w.tables.cohorts[0].stage_modes, { s9: 'groups' });
     w.tables.cohort_groups = []; w.tables.cohort_group_members = []; w.tables.experts = []; w.tables.placements = [];
     const g: any = await cohortGroups({ cohort_id: C1 });
-    assertEquals(g.stages, [{ key: 's9', title_ar: 'مرحلة النسخة' }]);
+    assertEquals(g.stages, [{ key: 's9', title_ar: 'مرحلة النسخة', default_mode: 'shared' }]);
   } finally { w.restore(); }
 });
 
