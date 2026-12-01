@@ -113,7 +113,8 @@ p { margin: 0; }
 .btn.ghost:hover { background: var(--mist); }
 .btn.block { width: 100%; }
 .btn.sm { padding: 6px 14px; min-height: 36px; font-size: 14px; }
-button.link { background: none; border: 0; padding: 0; min-height: 24px; cursor: pointer; color: var(--slate); text-decoration: underline; text-underline-offset: 3px; }
+button.link { background: none; border: 0; padding: 0; cursor: pointer; color: var(--slate); text-decoration: underline; text-underline-offset: 3px; }
+:where(button.link) { min-height: 24px; } /* بلا خصوصية: لا يغلب قاعدة مكوّن تطلب 44 (.as-ask) */
 
 .field { display: block; }
 .field > span { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }

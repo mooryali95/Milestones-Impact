@@ -24,7 +24,7 @@ describe('الأهداف: 24 حدًا أدنى و44 للأساسي', () => {
     expect(Number(btn[1])).toBeGreaterThanOrEqual(44);
     expect(Number(rule(css, '.btn.sm').match(/min-height: (\d+)px/)[1])).toBeGreaterThanOrEqual(24);
   });
-  it('رابط الزر 24 على كل جهاز، لا على اللمس وحده', () => expect(rule(css, 'button.link')).toMatch(/min-height: 24px/));
+  it('رابط الزر 24 على كل جهاز، لا على اللمس وحده', () => expect(rule(css, ':where(button.link)')).toMatch(/min-height: 24px/));
   it('أزرار التاريخ في الجدول 24 مع تباعد', () => {
     const r = rule(css, '.mtable .mf-date-cell .seg-opts button');
     expect(r).toMatch(/min-height: 24px/);

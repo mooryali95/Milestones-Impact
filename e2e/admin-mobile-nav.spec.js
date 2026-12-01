@@ -1,6 +1,6 @@
 // المرحلة 3 من تصور سهولة الاستخدام: تنقل لوحة الإدارة على الجوال. على 360 كانت الترويسة صفين، وشريط السياقات
 // يقص «مصفوفة التأثير» عند حافة الشاشة فلا يُعرف أنه موجود. الآن: الترويسة صف واحد (الاسم في «الإعدادات»)،
-// والسياقات الأربعة ظاهرة كاملة بلا تمرير أفقي، وكل هدف لمس 44 على الأقل. الحاسوب لا يتغير. الخلفية مُحاكاة.
+// والسياقات كلها ظاهرة كاملة بلا تمرير أفقي، وكل هدف لمس 44 على الأقل. الحاسوب لا يتغير. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
@@ -16,7 +16,7 @@ async function open(page) {
 
 test.describe('الجوال 360', () => {
   test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
-  test('الترويسة صف واحد، والسياقات الأربعة ظاهرة كاملة بأهداف 44', async ({ page }) => {
+  test('الترويسة صف واحد، والسياقات كلها ظاهرة كاملة بأهداف 44', async ({ page }) => {
     await open(page);
     const head = await page.locator('.dash-header').boundingBox();
     expect(head.height).toBeLessThanOrEqual(72);
@@ -27,8 +27,9 @@ test.describe('الجوال 360', () => {
     const ctx = page.getByRole('navigation', { name: 'السياق' });
     expect(await ctx.evaluate((n) => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(1);
     const tabs = ctx.getByRole('button');
-    await expect(tabs).toHaveCount(4);
-    for (let i = 0; i < 4; i += 1) {
+    const n = await tabs.count();
+    expect(n).toBeGreaterThanOrEqual(4);
+    for (let i = 0; i < n; i += 1) {
       const b = await tabs.nth(i).boundingBox();
       expect(b.x, i).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width, i).toBeLessThanOrEqual(360);
