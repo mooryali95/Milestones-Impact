@@ -234,6 +234,7 @@ export const MIGRATIONS = [
   '20261201320000_ecosystem_members',
   '20261201500000_leaders_nadwa_days',
   '20261201510000_ecosystem_gateway',
+  '20261201520000_ecosystem_registry_tickets',
   '20261201600000_leaders_day_move',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
@@ -379,5 +380,6 @@ export const MIGRATION_GATES = {
   '20261201320000_ecosystem_members': ["tolerant", "admin-api (eco-overview) يتحمل غياب الدالة والجدولين: قبله يعرض تبويب «المنظومة» أن القاعدة لم تُحدَّث بعد"],
   '20261201500000_leaders_nadwa_days': ["tolerant", "قبله لا تُقرأ الأعمدة الجديدة (nadwa-days.ts: daysReady يسأل عنها مرة)، فتقول شبكة الأيام «غير مفعّلة بعد» وتُرفض كتاباتها بـnot_migrated،"],
   '20261201510000_ecosystem_gateway': ["tolerant", "leaders-api (eco.state) وadmin-api (eco-tool) يتحملان غياب الدوال: قبلها لا يظهر معيّن البوابة للمشارك، ويعرض تبويب الأداة أن القاعدة لم تُحدَّث بعد"],
+  '20261201520000_ecosystem_registry_tickets': ["tolerant", "leaders-api (eco.state وeco.ticket وeco.redeem) وadmin-api (eco-apps) تتحمل غياب الجدولين والدوال: قبلها تعرض صفحة المنظومة أدواتها الأربع كما كانت بلا عبور، ولا يظهر قسم المنصات في الإدارة"],
   '20261201600000_leaders_day_move': ["tolerant", "قبله لا يُقرأ العمود (nadwa-days.ts: movedReady يسأل عنه مرة)، فيُنقل اليوم ويُلغى ويُبلَّغ كما بعده،"],
 };

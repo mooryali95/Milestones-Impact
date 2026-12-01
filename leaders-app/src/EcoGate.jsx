@@ -9,7 +9,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { call } from './api.js';
-import { ECO_TOOLS, diamond, foundApps, ledger, saveTheme, savedTheme, toolName, toolState } from './eco.js';
+import { diamond, foundApps, ledger, saveTheme, savedTheme, toolName, toolState, toolsOf } from './eco.js';
 import rawLogo from './milestone-impact-inverted.svg?raw';
 
 // الشعار من ملفه: الكلمة بلون النص، والمعيّن بذهب الهوية، ليتحرك كل منهما وحده
@@ -66,7 +66,7 @@ function Ask({ eco, onJoined, onCancel }) {
           <fieldset className="eco-ask-found">
             <legend>لك حساب بالبريد نفسه في هذه الأدوات. اربط ما تريده بملفك:</legend>
             {found.map((k) => (
-              <label key={k}><input type="checkbox" checked={pick.has(k)} disabled={busy} onChange={() => toggle(k)} /><span>{toolName(k)}</span></label>
+              <label key={k}><input type="checkbox" checked={pick.has(k)} disabled={busy} onChange={() => toggle(k)} /><span>{toolName(k, eco)}</span></label>
             ))}
           </fieldset>
         )}
@@ -82,6 +82,17 @@ function Ask({ eco, onJoined, onCancel }) {
 
 function Hub({ me, eco, theme, shown, onMode, onBack, onLeft, brandRef, barRef, hubRef }) {
   const led = ledger(eco);
+  const tools = toolsOf(eco);
+  // العبور إلى أداة تستقبل التذكرة: التبويب يُفتح مع الضغطة نفسها (فلا يحجبه المتصفح) ثم يُوجَّه بعد صدور التذكرة.
+  // التذكرة في جزء الرابط بعد # فلا تصل خادمًا. أي تعذّر يفتح الأداة بدخولها المعتاد
+  const cross = async (ev, t) => {
+    if (!t.sso) return;
+    ev.preventDefault();
+    const w = window.open('', '_blank');
+    const r = await call('eco.ticket', { app: t.key }).catch(() => null);
+    const to = r?.success && r.ticket ? `${String(r.url || t.url).replace(/\/+$/, '')}/#eco=${r.ticket}` : t.url;
+    if (w) { try { w.opener = null; } catch { /* يكفي التوجيه */ } w.location.replace(to); } else location.assign(to);
+  };
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -118,7 +129,7 @@ function Hub({ me, eco, theme, shown, onMode, onBack, onLeft, brandRef, barRef, 
             <div className="eco-pass-row">
               <div className="eco-pass-who">
                 <span>عضو المنظومة</span><b>{me.participant.full_name}</b>
-                <div className="eco-pips" aria-hidden="true">{ECO_TOOLS.map((t) => <i key={t.key} className={(eco.links || []).includes(t.key) ? undefined : 'off'} />)}</div>
+                <div className="eco-pips" aria-hidden="true">{tools.map((t) => <i key={t.key} className={(eco.links || []).includes(t.key) ? undefined : 'off'} />)}</div>
               </div>
               {eco.joined_at && <div className="eco-pass-since"><span>عضو منذ</span><b>{sinceAr(eco.joined_at)}</b></div>}
             </div>
@@ -126,13 +137,13 @@ function Hub({ me, eco, theme, shown, onMode, onBack, onLeft, brandRef, barRef, 
         </div>
         <h2 className="eco-sec eco-rv">أدواتك</h2>
         <ul className="eco-grid">
-          {ECO_TOOLS.map((t) => {
+          {tools.map((t) => {
             const s = toolState(t, eco);
             const inner = <><span className="eco-plate" aria-hidden="true" /><h2>{t.latin ? <bdi>{t.name}</bdi> : t.name}</h2><small>{t.about}</small><span className="eco-state">{s.note}</span></>;
             return (
               <li key={t.key} className="eco-rv">
                 {s.here ? <button type="button" className="eco-tool" onClick={onBack}>{inner}</button>
-                  : <a className={`eco-tool${s.open ? '' : ' locked'}`} href={t.url} target="_blank" rel="noopener">{inner}</a>}
+                  : <a className={`eco-tool${s.open ? '' : ' locked'}`} href={t.url} target="_blank" rel="noopener" onClick={s.open ? (ev) => cross(ev, t) : undefined}>{inner}</a>}
               </li>
             );
           })}

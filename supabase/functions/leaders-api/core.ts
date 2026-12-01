@@ -34,6 +34,8 @@ export const CONFIG = {
   origins: env('LEADERS_ORIGINS', SITES.leaders).split(',').map((s) => s.trim()),
   // لوحة الإدارة تنادي نفس الدالة؛ مسموحة في CORS فقط وليست أصلًا لمفاتيح المرور
   adminOrigins: env('LEADERS_ADMIN_ORIGINS', SITES.admin).split(',').map((s) => s.trim()),
+  // أدوات المنظومة التي تستبدل تذكرة العبور من متصفحها (eco.redeem). لا جلسة للقادة على نطاقاتها، فلا تبلغ غير الأفعال المفتوحة
+  ecoOrigins: env('LEADERS_ECO_ORIGINS', [SITES.planner, SITES.sspdf].join(',')).split(',').map((s) => s.trim()),
   resendKey: env('RESEND_API_KEY'),
   // سر يرسله المجدول (pg_cron) لتشغيل التذكيرات؛ بدونه لا يعمل الإجراء
   cronSecret: env('LEADERS_CRON_SECRET'),
@@ -77,7 +79,7 @@ export const BUCKET = 'leaders-private';
 
 // ── الردود ──
 const cors = (origin: string | null) => ({
-  'Access-Control-Allow-Origin': origin && CONFIG.origins.concat(CONFIG.adminOrigins).includes(origin) ? origin : CONFIG.origins[0],
+  'Access-Control-Allow-Origin': origin && CONFIG.origins.concat(CONFIG.adminOrigins, CONFIG.ecoOrigins).includes(origin) ? origin : CONFIG.origins[0],
   // x-client-build: معرّف بناء الواجهة (المرحلة 4، البند 4). العميل لا يرسله إلا بعد أن يقرأ x-client-build: on في رد
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-client-build',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',

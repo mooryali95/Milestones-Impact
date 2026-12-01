@@ -842,6 +842,33 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       await audit("eco-overview");
       return json({ success: true, ready: true, people: data?.people || [], sspdf: data?.sspdf || null });
     }
+    // سجل منتجات المنظومة ووصل كل منها أو فصله (ترحيل 20261201520000). القراءة بـECO:read، والتغيير بـECO:manage (المدير العام يملكهما).
+    // الفصل يوقف ظهور المنتج وعبوره ولا يحذف حسابًا ولا رابطًا، ومصدر الهوية لا يُفصل. كل تغيير في سجل التدقيق
+    if (action === "eco-apps" || action === "eco-app-set") {
+      const need = action === "eco-app-set" ? ["manage"] : ["read", "manage"];
+      let allowed = role === "super_admin";
+      if (!allowed) {
+        const { data: perms } = await sb.from("admin_role_permissions").select("id").eq("role_id", role).in("system", ["ECO", "*"]).in("permission", need).limit(1);
+        allowed = !!perms?.length;
+      }
+      if (!allowed) return json({ success: false, message: "غير مصرح" }, 403);
+      if (action === "eco-apps") {
+        const { data, error } = await sb.rpc("eco_apps_admin");
+        if (error) return json({ success: true, ready: false, apps: [] });
+        let canManage = role === "super_admin";
+        if (!canManage) {
+          const { data: m } = await sb.from("admin_role_permissions").select("id").eq("role_id", role).in("system", ["ECO", "*"]).eq("permission", "manage").limit(1);
+          canManage = !!m?.length;
+        }
+        return json({ success: true, ready: true, apps: data || [], can_manage: canManage });
+      }
+      const key = String(body.app || "");
+      if (!/^[a-z][a-z0-9_]{1,30}$/.test(key) || typeof body.connected !== "boolean") return json({ success: false, message: "طلب غير صحيح" }, 400);
+      const { data, error } = await sb.rpc("eco_app_set", { p_key: key, p_connected: body.connected, p_by: adminEmail });
+      if (error) return json({ success: false, message: /الهوية/.test(error.message || "") ? "مصدر الهوية لا يُفصل" : "تعذّر التغيير الآن" }, 400);
+      await audit("eco-app-set", { app: key, connected: body.connected });
+      return json({ success: true, ready: true, apps: data || [], can_manage: true });
+    }
     // صورة أداة واحدة (تبويبا «المخطِّط» و«SSPDF»): أعداد وحالات من جداولها عبر public.eco_admin_tool، بلا اسم مشروع ولا محتوى.
     // بالصلاحية نفسها ECO:read، وقبل ترحيل 20261201510000 يعود ready:false
     if (action === "eco-tool") {
