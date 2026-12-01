@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:admin/assets/GuidanceAdmin-CH9yV6BZ.js
 import{a as C,r as u,j as s,L as _,bh as F,G as I,n as M,av as Y,aa as A,ci as z}from"./index-Cswj8AZn.js";import{A as P,T as q,K,g as V,a as J,S as O,d as Q}from"./agent-admin-BOhzrNEE.js";import{t as U,W as Z,G as W,T as ss}from"./GuideTranscripts-D6spMBow.js";import"./react-Ber_YKC-.js";const es={draft:"مسودة",published:"منشورة",paused:"موقوفة"},T=300,B={id:null,title_ar:"",phrasings:"",must_terms:"",module_id:"",section:"",summary_ar:""},as=e=>({id:e.id,title_ar:e.title_ar||"",phrasings:(e.phrasings||[]).join(`
+========
+import{a as C,r as u,j as s,L as _,bh as F,G as I,n as M,av as Y,aa as A,ci as z}from"./index-3Xi1U-d6.js";import{A as P,T as q,K,g as V,a as J,S as O,d as Q}from"./agent-admin-D4wb6oi2.js";import{t as U,W as Z,G as W,T as ss}from"./GuideTranscripts-Y9OQ3_rp.js";import"./react-Ber_YKC-.js";const es={draft:"مسودة",published:"منشورة",paused:"موقوفة"},T=300,B={id:null,title_ar:"",phrasings:"",must_terms:"",module_id:"",section:"",summary_ar:""},as=e=>({id:e.id,title_ar:e.title_ar||"",phrasings:(e.phrasings||[]).join(`
+>>>>>>>> origin/main:admin/assets/GuidanceAdmin-Vh_pVz50.js
 `),must_terms:(e.must_terms||[]).join(`
 `),module_id:e.module_id||"",section:e.section||"",summary_ar:e.summary_ar||""});function ls({init:e,modules:c,canWrite:a,onDone:r}){const{toast:d}=C(),[t,p]=u.useState(e),[x,N]=u.useState(!1),h=l=>n=>p({...t,[l]:n.target.value,...l==="module_id"?{section:""}:{}}),f=c.find(l=>l.id===t.module_id),j=async l=>{l.preventDefault(),N(!0);const n=await _("admin.guide-answer-save",{...t,id:t.id||void 0,phrasings:t.phrasings.split(`
 `),must_terms:t.must_terms.split(`
