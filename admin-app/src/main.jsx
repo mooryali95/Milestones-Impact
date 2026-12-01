@@ -18,8 +18,10 @@ import '../../shared/css/journey-timeline.css';
 import '../../shared/css/presenter-qr.css';
 import '../../shared/css/attendance-sheet.css';
 import '../../shared/css/update-bar.css';
+import '../../shared/css/motion-tokens.css';
 import './admin.css';
 import './leaders-admin.css';
+import '../../shared/css/app-motion.css';
 
 // ملف حذفه نشر أحدث (لوحة مفتوحة قبله): إعادة تحميل واحدة بدل شاشة معطلة
 installPreloadRecovery();

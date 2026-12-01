@@ -46,6 +46,7 @@
 .la-row.between { justify-content: space-between; }
 .la-link { color: var(--petrol-soft); font-weight: 600; font-size: .84rem; text-decoration: underline; text-underline-offset: 3px; }
 .la-chip { display: inline-block; font-size: .72rem; font-weight: 600; padding: 2px 9px; border-radius: 99px; background: var(--sand-light); color: var(--ink-soft); }
+button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: pointer; }
 .la-chip.warn { background: rgba(var(--rgb-b26b00), .12); color: var(--st-warn-text); }
 .la-chip.ok { background: rgba(var(--rgb-st-ok), .12); color: var(--st-ok-text); } /* axe 2026-11-24: --st-ok على هذه الأرضية 4.28 إلى 1 */
 .la-chip.bad { background: var(--st-bad-bg); color: var(--st-bad); }
@@ -1867,3 +1868,7 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .la-mode-chip small { opacity: .75; }
 .la-mode-legend { list-style: none; display: grid; }
 .la-warn { color: var(--st-warn-text); }
+/* فحص الهاتف 2026-11-30: طبقة «⋯» الثابتة، وحقل الحالة في نافذة التصدير، وعمود «افتح ملف الدفعة» ثابت عند حافة الجدول */
+.pf-menu.pf-layer { z-index: 1000; }
+.cx-include { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--radius); flex-direction: column; align-items: stretch; }
+@media (max-width: 720px) { .data-table td.la-row-acts { position: sticky; inset-inline-end: 0; z-index: 1; background: var(--off-white); box-shadow: 0 0 12px rgba(var(--rgb-061e2c), .08); } }

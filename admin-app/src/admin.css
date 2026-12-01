@@ -991,7 +991,8 @@ a { text-decoration: none; color: inherit; }
   pointer-events: none;
   max-width: calc(100vw - 32px);
 }
-@media (max-width: 720px) { .toast { white-space: normal; text-align: center; } }
+/* على الهاتف في الأعلى، فلا يغطي أول بند في القائمة بعد فعل جماعي (فحص الهاتف 2026-11-30) */
+@media (max-width: 720px) { .toast { white-space: normal; text-align: center; top: calc(env(safe-area-inset-top) + 12px); bottom: auto; transform: translateX(-50%) translateY(-120px); } }
 .toast.show { transform: translateX(-50%) translateY(0); }
 
 /* ══ TOTP Screens ══════════════════════════════════ */
@@ -1628,3 +1629,15 @@ a.mx-stat:focus-visible, .mx-track:focus-visible, .mx-row-link:focus-visible { o
 .flt-auto { margin: 0; font-size: .82rem; }
 .flt-auto:empty { display: none; }
 [aria-disabled="true"].refresh-btn, button[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+
+/* أهداف اللمس الموسعة: 44 بكسل على الشاشات اللمسية دون تكبير الشكل حيث لا حاجة */
+@media (pointer: coarse) {
+  .dash-settings-btn, .dash-logout { position: relative; }
+  .dash-settings-btn::before, .dash-logout::before { content: ""; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
+  .toggle-btn::before { content: ""; position: absolute; inset: 50% auto auto 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+  .search-input, select { min-height: 44px; }
+  .ctx-tab { min-height: 44px; box-sizing: border-box; }
+  summary { min-height: 44px; display: flex; align-items: center; }
+  .t24 input[type="checkbox"] { position: relative; }
+  label:has(> input[type="checkbox"]) { min-height: 44px; display: inline-flex; align-items: center; }
+}

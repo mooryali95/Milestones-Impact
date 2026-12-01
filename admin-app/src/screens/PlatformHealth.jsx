@@ -147,6 +147,17 @@ export function NoReviewerCard({ n }) {
   );
 }
 
+// حسابات «قد يكون مكررًا» (حماية التكرار، duplicates.ts): العدد من admin.health، والبطاقة تفتح عرضها في المشاركين
+export function DuplicatesCard({ n }) {
+  if (!n) return null;
+  return (
+    <section id="ph-duplicates" tabIndex={-1} className="la-card ph-card" aria-label="حسابات قد تكون مكررة" data-level="warn" data-testid="ph-duplicates">
+      <div className="ph-title"><b>قد يكون مكررًا</b> <small className="la-muted">· {n === 1 ? 'حساب واحد' : `${n} حسابات`} باسم مطابق في الجهة والدفعة نفسيهما</small></div>
+      <a className="la-link" href="#/leaders/participants?view=dup">افتح عرض «قد يكون مكررًا» ←</a>
+    </section>
+  );
+}
+
 function DemoCard() {
   const { toast, confirm } = useUI();
   const [busy, setBusy] = useState(false);
@@ -234,6 +245,7 @@ export default function PlatformHealth({ orgs = [], orgsLoaded = true, canWrite,
       {writer && <Readiness items={h?.readiness} />}
       <PlatformChecks r={ph} />
       {writer && <NoReviewerCard n={orphans} />}
+      <DuplicatesCard n={h?.suspected_duplicates} />
       <SystemState h={h} />
       <MailVerdict enabled={writer} />
       {writer && <OrgsReadiness orgs={orgs} />}

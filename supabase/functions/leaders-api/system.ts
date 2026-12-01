@@ -6,6 +6,7 @@
 import { all, audit, CONFIG, db, Fail, healthMail, MAIL_GALLERY, mailUsage, publicDb, QUEUE_ALERT_HOURS, QUEUE_MAX_ATTEMPTS, raiseAlert, sendMail } from './core.ts';
 import { requireSuper, requireWrite } from './admin.ts';
 import type { Admin } from './admin.ts';
+import { duplicateCount } from './duplicates.ts';
 import { counted } from './counting.ts';
 import { compositeReliability, DEFAULT_MODEL, itemAnalysis, journeyApproved, TIERS, weeklySeries } from './logic.js';
 import { fairnessReport, measurementEvidence } from './evidence.js';
@@ -100,6 +101,8 @@ export async function health() {
     missing_migrations: mig.pending.filter((m) => m.gate !== 'deferred').map((m) => m.name), pending_migrations: mig.pending, migrations_ledger: mig.ledger,
     missing_secrets: Object.entries(secrets).filter(([, ok]) => !ok).map(([k]) => k),
     mail: { today: mail, cap: CONFIG.mailDailyCap },
+    // حسابات «قد يكون مكررًا» (duplicates.ts): العدد وحده، والرابط إلى عرضها في المشاركين
+    suspected_duplicates: await duplicateCount().catch(() => null),
   };
 }
 
