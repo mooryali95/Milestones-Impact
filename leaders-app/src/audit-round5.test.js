@@ -48,7 +48,7 @@ describe('5.1 حساب الاختبار is_test: خارج الإحصاءات و�
     expect(a.slice(a.indexOf('export async function org('), a.indexOf('export async function org(') + 400)).toContain('orgFilter(');
     expect(a).toContain('q = listFilter(q, b.org);');
     expect(a).toContain("if ('is_test' in f) row.is_test = f.is_test === true;");
-    expect(read('supabase/functions/leaders-api/coordinator.ts')).toContain("import { org as orgPayload, requireWrite } from './admin.ts';");
+    expect(read('supabase/functions/leaders-api/coordinator.ts')).toContain("import { contactFor, org as orgPayload, requireWrite } from './admin.ts';");
     const pay = read('supabase/functions/leaders-api/payments.ts');
     expect(pay.match(/counted\(db\.from\('participants'\)/g)).toHaveLength(2);
     expect(read('supabase/functions/leaders-api/impact.ts')).toContain("counted(db.from('participants')");

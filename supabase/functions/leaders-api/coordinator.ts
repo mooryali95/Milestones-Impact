@@ -11,7 +11,7 @@ import {
   allFor, audit, CONFIG, consentNeeded, coordinatorInviteMail, orgJoinUrl, logConsent, mailTopicPolicy, orgAccessMail, coordinatorSignInMail, coordinatorWeeklyMail, db, Fail, hash, mailGuard, must, randomCode, randomToken, reserveCodeAttempt, sendMail, sendOrDiscard,
 } from './core.ts';
 import { orgCohort, coordParticipant, coordPermissions, COORD_TEMPLATES, isEmail, MIN_COHORT, orgVisibility, templateOf, viewerActive, isoWeek, latinDigits, normalizeEmail, normalizePhone } from './logic.js';
-import { org as orgPayload, requireWrite } from './admin.ts';
+import { contactFor, org as orgPayload, requireWrite } from './admin.ts';
 // لصفوف «المتابعة» في ملف الدفعة (rosterRows): القراءتان نفساهما اللتان في قائمة المشاركين
 import { baselineProgress, lastActiveFor } from './admin.ts';
 import { onboardingOf, STUCK_STEPS } from './onboarding.js';
@@ -555,7 +555,8 @@ export async function adminCohortJourney(a: Admin, b: Body) {
   // وقت آخر زيارة هذا المدير لهذه الدفعة: يُقرأ ولا يتقدم بالقراءة (يتقدم بعد عرض الشريط، admin.cohort-visit)
   const visit = await visitFor(a, cohortId);
   await audit('admin', a.email, 'admin.cohort-journey', 'cohorts', cohortId);
-  return { success: true, journey_map: r.journey_map, roster: r.roster, at: r.at, visit };
+  // البريد والجوال للكاتب وحده، ويُفرَّغان هنا لا في cohortRoster لأن نبض الدفعة يقرؤه أيضًا
+  return { success: true, journey_map: r.journey_map, roster: contactFor(a, r.roster), at: r.at, visit };
 }
 
 // صفوف «المتابعة»: ما حسبته الخريطة لكل عضو (المرحلة وسبب التوقف والدور والحضور)، ومعه ما يُعرض ويُبحث به من صفه نفسه

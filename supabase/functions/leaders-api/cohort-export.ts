@@ -37,6 +37,10 @@ async function orgMembers(orgId: string) {
   return { org, ids: people.filter((p: any) => !p.is_test).map((p: any) => p.id as string) };
 }
 
+// المنسق كالمصدّر الموحد (participants-export.js): المستوى وحده بصلاحية المستويات وموافقة المشارك، ولا درجة رقمية أبدًا. والمدير كما هو
+export const coordCells = (who: Actor, consented: Set<unknown>, r: any) => (who.kind !== 'coordinator' ? r
+  : { ...r, score: null, readiness: who.scores && consented.has(r.participant_id) ? r.readiness : null });
+
 const DEPS = { members: cohortMemberIds, orgMembers, load, audit };
 
 export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
@@ -52,7 +56,7 @@ export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
   const consented = new Set((data.people || []).filter((p: any) => p.org_share_consented_at).map((p: any) => p.id));
   // منسق الجهة يصدّر كل وثائق جهته بكل حالاتها (قرار المالك 2026-11-29)، والحصر في جهته من orgId هنا
   const rows = withoutContact(exportRows({ ...data, orgId, include })).map((r: any) =>
-    who.kind === 'coordinator' && !(who.scores && consented.has(r.participant_id)) ? { ...r, readiness: null, score: null } : r);
+    coordCells(who, consented, r));
   const volumes = volumesOf(rows);
   const skipped = skippedRows({ ...data, orgId }, rows);
   const counts = exportCounts(rows, skipped);
@@ -69,7 +73,9 @@ export function adminExport(a: Admin, b: Body) {
 
 export async function coordExport(c: any, b: Body) {
   requireVisible(await visibilityOfOrg(c.organization_id), 'coord_initiatives');
-  return cohortExport({ kind: 'coordinator', actor: c.email || null, orgId: c.organization_id || null }, b);
+  // صلاحية المستويات من المساعد نفسه الذي يقرؤه coord.participants-export
+  const perms: any = coordPermissions(c.permissions, c.template);
+  return cohortExport({ kind: 'coordinator', actor: c.email || null, orgId: c.organization_id || null, scores: !!perms.scores }, b);
 }
 
 // الجهة بكل دفعاتها (التصدير الموحد): المنسق جهته وحدها ويُرفض طلب جهة أخرى، والمدير أي جهة. الصفوف بالقاعدة نفسها (exportRows)،
@@ -84,7 +90,7 @@ async function orgExport(who: Actor, b: Body, deps: any) {
   const data = await deps.load(m.ids, include);
   const consented = new Set((data.people || []).filter((p: any) => p.org_share_consented_at).map((p: any) => p.id));
   const rows = withoutContact(exportRows({ ...data, orgId: s.id, include })).map((r: any) =>
-    who.kind === 'coordinator' && !(who.scores && consented.has(r.participant_id)) ? { ...r, readiness: null, score: null } : r);
+    coordCells(who, consented, r));
   const volumes = volumesOf(rows);
   const skipped = skippedRows({ ...data, orgId: s.id }, rows);
   const counts = exportCounts(rows, skipped);

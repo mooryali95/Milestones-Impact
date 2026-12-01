@@ -88,3 +88,23 @@ Deno.test('آخر نشاط: تعذّر قراءة الجلسات لا يُسقط
     assertEquals(r.participants.find((p: Row) => p.full_name === 'أسامة الأحمد').last_active_at, '2026-11-01T08:00:00.000Z');
   } finally { f.restore(); }
 });
+
+// الإدارة للقراءة فقط (قرار المالك 2026-12-01): لا بريد ولا جوال في الرد، ولا بحث بهما لأن تطابق النتيجة يكشفهما
+Deno.test('القارئ: القائمة بلا بريد ولا جوال ولا بحث بهما، والكاتب يراهما', async () => {
+  const w = world();
+  const f = installFake(w.tables);
+  try {
+    const viewer: any = { email: 'v@x.sa', role: 'viewer' };
+    const writer: any = { email: 'm@x.sa', role: 'admin' };
+    const v: any = await A.participants({}, viewer);
+    assertEquals(v.participants.every((p: Row) => p.email === null && p.phone === null), true);
+    assertEquals(names(await A.participants({ search: 'p3@example' }, viewer)), []);
+    assertEquals(names(await A.participants({ search: LOCAL }, viewer)), []);
+    assertEquals(names(await A.participants({ search: 'منى' }, viewer)), ['منى العلي']);
+    const m: any = await A.participants({}, writer);
+    assertEquals(m.participants.some((p: Row) => p.email && p.phone), true);
+    assertEquals(names(await A.participants({ search: 'p3@example' }, writer)), ['هدى']);
+    assertEquals(A.contactFor(viewer, [{ id: 1, email: 'a', phone: 'b' }]), [{ id: 1, email: null, phone: null }]);
+    assertEquals(A.contactFor(writer, [{ id: 1, email: 'a', phone: 'b' }]), [{ id: 1, email: 'a', phone: 'b' }]);
+  } finally { f.restore(); }
+});

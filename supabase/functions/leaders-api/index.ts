@@ -680,7 +680,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.trends': () => S.trends(),
   'admin.item-analysis': (_a, b) => S.itemReport(b),
   'admin.overview': async (a, b) => ({ ...(await A.overview(b)), mfa_required: A.needsSecondFactor(a) }),
-  'admin.participants': (_a, b) => A.participants(b),
+  'admin.participants': (a, b) => A.participants(b, a),
   'admin.participant': (_a, b) => FL.participantFile(String(b.id || ''), 'admin', { viewer: { email: _a.email } }),
   // السجل الكامل لتبويب «السجل»: صفحة صفحة بمؤشر زمني، قراءة فقط (file.ts)
   'admin.participant-timeline': (_a, b) => FL.participantTimeline(b),
@@ -748,7 +748,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.book-reader': (a, b) => A.writer(a, MB.setReader, b),
   'admin.track': (_a, b) => A.track(b),
   'admin.orgs': () => A.orgs(),
-  'admin.org': (_a, b) => A.org(b),
+  'admin.org': (a, b) => A.org(b).then((r: any) => (Array.isArray(r?.participants) ? { ...r, participants: A.contactFor(a, r.participants) } : r)),
   // رموز الرعاية لكل جهة (sponsor-codes.ts): القراءة لكل مدير، والإنشاء والتعديل لمن يكتب كتحرير الجهة
   'admin.sponsor-codes': (_a, b) => SC.adminList(b),
   'admin.sponsor-code-create': (a, b) => A.writer(a, SC.adminCreate, b),
