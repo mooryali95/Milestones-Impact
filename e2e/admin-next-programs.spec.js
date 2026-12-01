@@ -158,15 +158,20 @@ test('رؤية الدفعة: لكل مفتاح الإعداد العام واس�
   await page.getByRole('menuitem', { name: 'الرؤية' }).click();
   const dlg = page.getByRole('dialog', { name: 'رؤية دفعة سفراء 2026' });
   await expect(dlg.getByRole('group', { name: 'مستشار الدفعة وخبير المجموعة' })).toBeVisible();
-  const contact = dlg.getByLabel('مستشار الدفعة وخبير المجموعة: وسائل التواصل');
-  await expect(contact).toHaveValue('');
-  await expect(contact.locator('option').first()).toHaveText('كالإعداد العام (مرئي)');
-  // استثناء قائم يظهر باختياره، والإعداد العام محجوب بجانبه
-  const answers = dlg.getByLabel('مستشار الدفعة وخبير المجموعة: إجابات القياس');
-  await expect(answers).toHaveValue('on');
-  await expect(answers.locator('option').first()).toHaveText('كالإعداد العام (محجوب)');
-  await contact.selectOption('off');
-  await answers.selectOption('');
+  // لكل مفتاح ثلاثة اختيارات متجاورة، و«كالإعداد العام» حالة موروثة تسمّي الإعداد العام
+  const contact = dlg.getByRole('radiogroup', { name: 'مستشار الدفعة وخبير المجموعة: وسائل التواصل' });
+  await expect(contact.getByRole('radio', { name: 'كالإعداد العام (مرئي)' })).toBeChecked();
+  await expect(contact.getByRole('radio')).toHaveCount(3);
+  await expect(dlg.getByRole('button', { name: 'إعادة للإعداد العام: مستشار الدفعة وخبير المجموعة: وسائل التواصل' })).toHaveCount(0);
+  // استثناء قائم يظهر باختياره، والإعداد العام محجوب بجانبه، وله «إعادة للإعداد العام» وشارة في الملخص
+  const answers = dlg.getByRole('radiogroup', { name: 'مستشار الدفعة وخبير المجموعة: إجابات القياس' });
+  await expect(answers.getByRole('radio', { name: 'مرئي لهذه الدفعة' })).toBeChecked();
+  await expect(answers.getByRole('radio', { name: 'كالإعداد العام (محجوب)' })).not.toBeChecked();
+  await expect(dlg.getByRole('group', { name: 'استثناءات هذه الدفعة' })).toContainText('إجابات القياس: مرئي');
+  await contact.getByRole('radio', { name: 'محجوب عن هذه الدفعة' }).check();
+  await dlg.getByRole('button', { name: 'إعادة للإعداد العام: مستشار الدفعة وخبير المجموعة: إجابات القياس' }).click();
+  await expect(answers.getByRole('radio', { name: 'كالإعداد العام (محجوب)' })).toBeChecked();
+  await expect(dlg.getByRole('status')).toHaveText('تعديلات غير محفوظة');
   await dlg.getByRole('button', { name: 'احفظ الاستثناءات' }).click();
   await expect(page.getByText('حُفظت استثناءات الرؤية')).toBeVisible();
   expect(calls.find((c) => c.action === 'admin.cohort-visibility-save')).toMatchObject({ cohort_id: 'c1', visibility: { adv_contact: false } });
