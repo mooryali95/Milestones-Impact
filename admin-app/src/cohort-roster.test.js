@@ -226,7 +226,7 @@ describe('التبويب الثالث ورابطه', () => {
     const c = read('supabase/functions/leaders-api/coordinator.ts');
     expect(c).toContain('roster: true,');
     // المرحلة 3: الرد يحمل لحظة القراءة ووقت آخر زيارة مع الخريطة والصفوف
-    expect(c).toContain('return { success: true, journey_map: r.journey_map, roster: r.roster, at: r.at, visit };');
+    expect(c).toContain('return { success: true, journey_map: r.journey_map, roster: contactFor(a, r.roster), at: r.at, visit };');
     const ui = read('admin-app/src/screens/CohortRoster.jsx');
     expect(ui).toContain("L('admin.cohort-journey', { cohort_id: c.id })");
     expect(ui).not.toMatch(/currentStages|positionOf|journeyFor/);

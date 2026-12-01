@@ -11,6 +11,9 @@ describe('مصفوفة الأدوار', () => {
   it('المدير كل المجموعات، و«عرض فقط» بلا تواصل', () => {
     expect(exportPolicy({ kind: 'admin', role: 'admin' }).groups).toEqual(['identity', 'contact', 'levels', 'results', 'final', 'status']);
     expect(exportPolicy({ kind: 'admin', role: 'viewer' }).groups).not.toContain('contact');
+    expect(exportPolicy({ kind: 'admin', role: 'super_admin' }).groups).toContain('contact');
+    expect(exportPolicy({ kind: 'admin', role: null }).groups).not.toContain('contact');
+    expect(exportPolicy({ kind: 'admin', role: 'new_role' }).groups).not.toContain('contact');
   });
   it('المنسق: لا نتائج ولا نهائية أبدًا، والتواصل والمستوى بصلاحيتيهما، والمستوى وحده بموافقة المشارك', () => {
     const all = exportPolicy({ kind: 'coordinator', perms: { scores: true, contact: true, activity: true } });
@@ -74,5 +77,34 @@ describe('التدقيق وأنواع الأفعال', () => {
   it('اطلاع مسجَّل لا يُعاد تلقائيًا', () => {
     expect(LEADERS_ADMIN_LOGGED_READS.has('admin.participants-export')).toBe(true);
     for (const a of ['admin.participants-export', 'coord.participants-export', 'xp.participants-export']) expect(NO_REPLAY.has(a), a).toBe(true);
+  });
+});
+
+describe('إكمال التنزيل (2026-12-01)', async () => {
+  const M = await import('../../supabase/functions/leaders-api/participants-export.js');
+  it('اسم الملف: الملف والنطاق اللاتيني المنظَّف والتاريخ، والعربي يسقط (Chromium يرفضه)', () => {
+    const d = new Date('2026-12-01T10:00:00Z');
+    expect(M.exportFileName('ParticipantsData', 'هيئة أ/فرع: "ب"', d)).toBe('ParticipantsData_2026-12-01');
+    expect(M.exportFileName('Cohort', 'Ambassadors 2026/Spring', d)).toBe('Cohort_Ambassadors-2026-Spring_2026-12-01');
+    expect(M.exportFileName('Cohort', '', d)).toBe('Cohort_2026-12-01');
+  });
+  it('رفض صريح حين تكون كل المطلوبات خارج الصلاحية', () => {
+    expect(M.deniedAll(['levels'], ['identity', 'status'])).toBe('صلاحيتك لا تشمل المستويات');
+    expect(M.deniedAll(['levels', 'identity'], ['identity'])).toBeNull();
+    expect(M.deniedAll(undefined, ['identity'])).toBeNull();
+  });
+  it('سطر ما لا يصله الدور', () => {
+    expect(M.withheldLine({ kind: 'admin', role: 'viewer' })).toBe('التواصل لمن له صلاحية التعديل');
+    expect(M.withheldLine({ kind: 'admin', role: 'admin' })).toBe('');
+    expect(M.withheldGroups({ kind: 'coordinator', perms: { contact: true } }).map((g) => g.key)).toEqual(['levels', 'results', 'final']);
+  });
+  it('الحضور «حضر X من Y» والنمو رقم', () => {
+    const cols = M.exportColumns(['status', 'results'], M.exportPolicy({ kind: 'admin', role: 'admin' }));
+    const rows = M.exportRows({ people: [{ id: 'a' }, { id: 'b' }], attendance: { a: { count: 2, total: 5 }, b: { count: 0, total: 0 } },
+      compare: { a: { dimensions: [{ dimension: 'impact', composite_pre: 50, composite_post: 62.5, change: 12.5 }] } } }, cols, { consent: false });
+    const at = cols.findIndex((c) => c.key === 'attendance');
+    const g = cols.findIndex((c) => c.key === 'impact_growth');
+    expect(rows.map((r) => r[at])).toEqual(['حضر 2 من 5', null]);
+    expect(typeof rows[0][g]).toBe('number');
   });
 });

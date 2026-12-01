@@ -49,7 +49,7 @@ test('تقرير الجهة يفتح وثيقة بالهوية: الشعار و�
 test('تصدير المشاركين ملف xlsx حقيقي من اليمين لليسار بالترويسة وحقوق النشر', async ({ page }) => {
   await admin(page);
   // الزر الموحد يسأل ماذا يُصدَّر وأي أعمدة، ثم يخرج الملف
-  await page.getByRole('button', { name: 'تصدير Excel' }).click();
+  await page.getByRole('button', { name: 'تصدير القائمة المعروضة' }).click();
   const box = page.getByRole('dialog', { name: 'تصدير Excel' });
   // البريد والجوال حساسان فلا يُختاران افتراضيًا، ويختار المستخدم ما يحتاجه صراحة
   await expect(box.getByRole('checkbox', { name: 'البريد' })).not.toBeChecked();
@@ -70,7 +70,7 @@ test('تصدير المشاركين ملف xlsx حقيقي من اليمين ل�
   expect(shared).toContain('البريد');
   expect(shared).not.toContain('الجوال');   // العمود الذي أُزيل لا يخرج في الملف
   // الاختيار يُحفظ لهذه القائمة
-  await page.getByRole('button', { name: 'تصدير Excel' }).click();
+  await page.getByRole('button', { name: 'تصدير القائمة المعروضة' }).click();
   await expect(page.getByRole('dialog', { name: 'تصدير Excel' }).getByRole('checkbox', { name: 'البريد' })).toBeChecked();
   await expect(page.getByRole('dialog', { name: 'تصدير Excel' }).getByRole('checkbox', { name: 'الجوال' })).not.toBeChecked();
 });

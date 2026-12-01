@@ -18,6 +18,7 @@ import { participantsAr, trackName } from '../../../supabase/functions/leaders-a
 import { assignOrgGuarded, enrollCohort } from '../cohort-guard.js';
 import ExportButton from '../ExportButton.jsx';
 import ParticipantsExportButton from '../ParticipantsExport.jsx';
+import { narrowOf } from '../exports.js';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, presetCounts, sortRows } from '../filters.js';
 import { phoneMatches } from '../../../supabase/functions/leaders-api/search-text.js';
@@ -313,6 +314,8 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     { key: 'joined', label: 'التسجيل', width: 16, get: (p) => date(p.created_at) }, { key: 'seen', label: 'آخر نشاط', width: 16, get: (p) => date(seenAt(p)) }, { key: 'login', label: 'آخر دخول', width: 16, get: (p) => date(p.last_login_at) },
   ];
 
+  // القائمة مفلترة بجهة أو دفعة واحدة: يُسمّى النطاق في سطر التدقيق واسم الملف (narrowOf في exports.js)
+  const exportNarrow = narrowOf(f, { orgs, cohorts: listCohorts });
   return (
     <>
       <FilterBar scope="participants" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={PRESETS} counts={counts} collapseZero
@@ -320,9 +323,10 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
         capped={cap ? { limit: cap, onSearch: (q) => load(q) } : null}
         actions={<>
           <ExportButton scope="participants" meta={{ kind: 'PPL', title: 'مشاركو برنامج القادة', sheet: 'المشاركون', file: 'Participants' }} columns={exportCols} contact={canWrite}
-            all={f.view === TEST_VIEW ? everyone : all} filtered={shown} selected={everyone.filter((p) => picked.has(p.id))} noun="مشارك" isTest={(p) => p.is_test === true} withTest={f.view === TEST_VIEW} />
+            all={f.view === TEST_VIEW ? everyone : all} filtered={shown} selected={everyone.filter((p) => picked.has(p.id))} noun="مشارك" isTest={(p) => p.is_test === true} withTest={f.view === TEST_VIEW}
+            label="تصدير القائمة المعروضة" />
           {/* التنزيل الموحد بالمجموعات من الخادم (participants-export.ts): القياس والنتائج والنهائية مع الحجب والتدقيق. التصدير أعلاه باقٍ */}
-          <ParticipantsExportButton all={everyone} filtered={shown} selected={everyone.filter((p) => picked.has(p.id))} contact={canWrite} />
+          <ParticipantsExportButton all={everyone} filtered={shown} selected={everyone.filter((p) => picked.has(p.id))} contact={canWrite} narrow={exportNarrow} />
           {wide && <button type="button" className="refresh-btn pt-density" aria-pressed={compact} title="كثافة الجدول على الشاشة العريضة" onClick={() => setDensity(compact ? 'comfy' : 'compact')}>{compact ? 'عرض مريح' : 'عرض مضغوط'}</button>}
           <ColumnPicker cols={cols} onChange={setCols} />
           {canWrite && <button className="refresh-btn" type="button" onClick={() => setAdding(true)}>+ مشارك</button>}

@@ -20,7 +20,7 @@ function deps(log: any[]) {
       placements: [{ participant_id: 'p1', dimension: 'leadership', level: 'advanced', approved_at: '2026-10-01' }, { participant_id: 'p2', dimension: 'leadership', level: 'beginner', approved_at: null }],
       baseline: { p1: { leadership: 71.25 } }, compare: { p1: { dimensions: [{ dimension: 'leadership', composite_pre: 70, composite_post: 82, change: 12 }] } },
       finals: { p1: { score: 88, decision: 'pass', status: 'approved' } }, capstones: { p1: { score: 4 } },
-      journeys: { p1: { stage: 'التدريب', progress: 40 } }, attendance: { p1: 3, p2: 0 }, active: {}, cohortOf: {},
+      journeys: { p1: { stage: 'التدريب', progress: 40 } }, attendance: { p1: { count: 3, total: 4 }, p2: { count: 0, total: 0 } }, active: {}, cohortOf: {},
     }),
     audit: async (...a: any[]) => { log.push(a); },
   };
@@ -115,4 +115,45 @@ Deno.test('نوع الفاعل في سطر التدقيق من القيم الأ
     await participantsExport(who as any, {}, deps(log));
     assert(ok.includes(log[0][0]), String(log[0][0]));
   }
+});
+
+// إكمال التنزيل (2026-12-01)
+Deno.test('قبلي واحد في الملف: مع النتائج الكاملة الدرجة قبلي المقارنة لا آخر قبلي، ووحدها تُسمى آخر قياس قبلي', async () => {
+  // p1 له قبليان: الأخير 71.25، وقبلي المقارنة المقترن بالبعدي 70
+  const both: any = await participantsExport(ADMIN, { scope: 'all', groups: ['identity', 'levels', 'results'] }, deps([]));
+  assertEquals(col(both, 'leadership_score')[0], 70);
+  assertEquals(col(both, 'leadership_pre')[0], 70);
+  // بلا النتائج الكاملة لا تُقرأ المقارنة (needs)، فالقيمة آخر قبلي
+  const d = deps([]);
+  const noCmp = { ...d, load: async () => ({ ...(await d.load()), compare: {} }) };
+  const alone: any = await participantsExport(ADMIN, { scope: 'all', groups: ['identity', 'levels'] }, noCmp);
+  assertEquals(col(alone, 'leadership_score')[0], 71.3);
+  assert(alone.columns.find((c: any) => c.key === 'leadership_score').label.includes('آخر قياس قبلي'));
+});
+
+Deno.test('طلب مجموعات كلها خارج الصلاحية يُرفض برسالة صريحة لا بالافتراضي', async () => {
+  await assertRejects(() => participantsExport(coord({ list: true, export: true }), { groups: ['levels'] }, deps([])), Error, 'صلاحيتك لا تشمل المستويات');
+  const ok: any = await participantsExport(coord({ list: true, export: true }), { groups: ['levels', 'identity'] }, deps([]));
+  assertEquals(ok.groups, ['identity']);
+});
+
+Deno.test('الحضور بالأيام من الرحلة: «حضر X من Y» وفارغ بلا أيام', async () => {
+  const r: any = await participantsExport(ADMIN, { scope: 'all', groups: ['identity', 'status'] }, deps([]));
+  assertEquals(r.columns.find((c: any) => c.key === 'attendance').label, 'الحضور (أيام)');
+  assertEquals(col(r, 'attendance').slice(0, 2), ['حضر 3 من 4', null]);
+});
+
+Deno.test('المعاينة: العدد بلا قراءة ولا تسجيل، والحالة فوق السقف 413', async () => {
+  const log: any[] = [];
+  let loaded = 0;
+  const d = { ...deps(log), load: async () => { loaded++; return {}; } };
+  const p: any = await participantsExport(ADMIN, { scope: 'all', preview: true }, d);
+  assertEquals([p.count, p.over, loaded, log.length], [3, false, 0, 0]);
+  const many = Array.from({ length: 401 }, (_, i) => P(`x${i}`));
+  const big = { ...d, people: async () => many };
+  const pv: any = await participantsExport(ADMIN, { scope: 'all', groups: ['status'], preview: true }, big);
+  assertEquals(pv.over, true);
+  await assertRejects(() => participantsExport(ADMIN, { scope: 'all', groups: ['status'] }, big), Error, 'حدها 400');
+  const id: any = await participantsExport(ADMIN, { scope: 'all', groups: ['identity'] }, big);
+  assertEquals(id.rows.length, 401);
 });

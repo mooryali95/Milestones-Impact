@@ -95,8 +95,8 @@ test.describe('جلسات برنامج بدفعة واحدة (admin-program-3)',
     await form.getByRole('radio', { name: /^إلزامية/ }).check();
     await form.getByLabel('عنوان الجلسة (مثل: اليوم الأول، Milestone)').fill('اليوم الثاني');
     await form.getByLabel('المكان (القاعة والمدينة)').fill('القاعة الكبرى');
-    await form.getByLabel('تبدأ').fill('2026-12-01T09:00');
-    await form.getByLabel('تنتهي').fill('2026-12-01T15:00');
+    await form.getByLabel('تبدأ').fill('2030-01-15T09:00');
+    await form.getByLabel('تنتهي').fill('2030-01-15T15:00');
     await form.getByRole('button', { name: 'حفظ' }).click();
     // تصور تشغيل الدفعة، المرحلة 4: «أرسل الدعوة عند الحفظ» معلَّمة لجلسة الدفعة المؤرخة، والحفظ الذي يرسل بريدًا يُؤكَّد أولًا
     await page.getByRole('button', { name: 'احفظ وأرسل الدعوة' }).click();

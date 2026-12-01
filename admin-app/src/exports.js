@@ -54,3 +54,16 @@ export function tableOf(rows, columns) {
     body: rows.map((r) => columns.map((c) => cell(c.get(r)))),
   };
 }
+
+/** نطاق التنزيل الموحد حين تكون القائمة مفلترة بجهة أو دفعة واحدة: { scope, id, name, exact }. exact: لا فلتر غيره ولا بحث،
+ *  فيُطلب النطاق نفسه من الخادم؛ وإلا تُرسل المعرّفات المعروضة ويُسمّى النطاق وحده */
+export function narrowOf(state = {}, { orgs = [], cohorts = [] } = {}) {
+  const uuid = (x) => /^[0-9a-f-]{36}$/i.test(String(x || ''));
+  const others = Object.entries(state).filter(([k, v]) => !['org', 'cohort', 'sort', 'dir'].includes(k) && v !== '' && v != null);
+  const org = uuid(state.org) ? orgs.find((o) => o.id === state.org) : null;
+  const cohort = uuid(state.cohort) ? cohorts.find((c) => c.id === state.cohort) : null;
+  if (org && cohort) return { scope: 'filtered', name: `${org.name} ${cohort.name}`, exact: false };
+  if (org) return { scope: 'organization', id: org.id, name: org.name, exact: !others.length };
+  if (cohort) return { scope: 'cohort', id: cohort.id, name: cohort.name, exact: !others.length };
+  return null;
+}
