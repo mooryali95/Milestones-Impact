@@ -32,7 +32,7 @@ async function open(page, permissions) {
 test('مشرف الجهة: مجموعاته بصلاحياته بلا نتائج ولا نهائية، وتضييق بالدفعة، والطلب إلى coord.participants-export', async ({ page }) => {
   const sent = await open(page, { list: true, scores: true, contact: false, export: true, activity: true });
   await page.getByRole('button', { name: 'تنزيل البيانات' }).click();
-  const form = page.getByRole('dialog', { name: 'تنزيل بيانات المشاركين' });
+  const form = page.getByRole('region', { name: 'تنزيل بيانات المشاركين' });
   await expect(form.getByRole('checkbox', { name: /^القياس لكل بُعد/ })).toBeChecked();
   for (const g of [/^التواصل/, /^النتائج الكاملة/, /^النتيجة النهائية/]) await expect(form.getByRole('checkbox', { name: g })).toHaveCount(0);
   await form.getByRole('combobox', { name: /الدفعة/ }).selectOption(C1);

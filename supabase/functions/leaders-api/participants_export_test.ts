@@ -13,7 +13,7 @@ const PEOPLE = [P('p1', { org_share_consented_at: '2026-11-01' }), P('p2'), P('p
 
 function deps(log: any[]) {
   return {
-    members: async (id: string) => (id === C1 ? { cohort: { id: C1 }, ids: ['p1', 'p3'] } : id === C2 ? { cohort: { id: C2 }, ids: ['p2'] } : null),
+    members: async (id: string) => (id === C1 ? { cohort: { id: C1 }, ids: ['p1', 'p3'] } : id === C2 ? { cohort: { id: C2, organization_id: O2 }, ids: ['p2'] } : null),
     people: async ({ ids, orgId }: any) => PEOPLE.filter((p) => (!ids || ids.includes(p.id)) && (!orgId || p.organization_id === orgId)),
     advisorCohorts: async (eid: string) => (eid === 'e1' ? [{ id: C1, name: 'دفعة 1' }] : []),
     load: async () => ({
@@ -42,7 +42,7 @@ Deno.test('المدير: كل المجموعات بطلبها، ولا حساب 
   assertEquals(col(r, 'leadership_approved').slice(0, 2), ['معتمد', 'مبدئي']);
   assertEquals(log.length, 1);
   assertEquals(log[0].slice(0, 5), ['admin', 'm@x.sa', 'participants_export', 'participants', null]);
-  assertEquals(log[0][6], { scope: 'all', organization_id: null, groups: ['identity', 'contact', 'levels', 'results', 'final', 'status'], rows: 3, contact: true, format: 'csv' });
+  assertEquals(log[0][6], { as: 'admin', scope: 'all', organization_id: null, groups: ['identity', 'contact', 'levels', 'results', 'final', 'status'], rows: 3, contact: true, format: 'csv' });
 });
 
 Deno.test('المدير: حساب الاختبار باختيار صريح وحده، وحساب العرض لا يدخل أبدًا', async () => {
@@ -88,6 +88,7 @@ Deno.test('المنسق: تضييق بدفعة يبقى داخل جهته، وج
   const r: any = await participantsExport(coord({}), { scope: 'cohort', cohort_id: C1 }, deps(log));
   assertEquals(col(r, 'name'), ['مp1']);
   await assertRejects(() => participantsExport(coord({}), { scope: 'organization', organization_id: O2 }, deps(log)));
+  await assertRejects(() => participantsExport(coord({}), { scope: 'cohort', cohort_id: C2 }, deps(log)));
   assertEquals(log.length, 1);
 });
 
@@ -97,9 +98,21 @@ Deno.test('مستشار الدفعة: دفعاته وحدها، المستوى �
   assertEquals(col(r, 'name'), ['مp1', 'مp3']);
   assertEquals(r.groups, ['identity', 'levels', 'status']);
   assertEquals(keys(r).includes('leadership_score'), false);
-  assertEquals(log[0][0], 'advisor');
+  // actor_type مقيد في القاعدة: المستشار يُسجَّل system ودوره في التفاصيل
+  assertEquals(log[0][0], 'system');
+  assertEquals(log[0][6].as, 'advisor');
+  await assertRejects(() => participantsExport(ADV, { scope: 'selected', ids: ['55555555-5555-5555-5555-555555555555'] }, deps(log)));
   await assertRejects(() => participantsExport(ADV, { scope: 'cohort', cohort_id: C2 }, deps(log)));
   await assertRejects(() => participantsExport(ADV, { scope: 'organization', organization_id: O1 }, deps(log)));
   await assertRejects(() => participantsExport({ ...ADV, expertId: 'e2' }, {}, deps(log)));
   assertEquals(log.length, 1);
+});
+
+Deno.test('نوع الفاعل في سطر التدقيق من القيم الأربع المسموحة في القاعدة لكل دور', async () => {
+  const ok = ['admin', 'participant', 'system', 'coordinator'];
+  for (const who of [ADMIN, coord({}), ADV]) {
+    const log: any[] = [];
+    await participantsExport(who as any, {}, deps(log));
+    assert(ok.includes(log[0][0]), String(log[0][0]));
+  }
 });

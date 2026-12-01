@@ -73,7 +73,7 @@ export function exportColumns(groups, { levelOnly = false, activity = true } = {
   }
   if (has('final')) { add('final', 'final_score', 'الدرجة النهائية', 12); add('final', 'final_decision', 'القرار', 16); add('final', 'final_status', 'حالة التقييم', 16); add('final', 'doc_score', 'درجة الوثيقة', 12); }
   if (has('status')) {
-    add('status', 'status', 'حالة الحساب', 18); add('status', 'stage', 'المرحلة الحالية', 28); add('status', 'progress', 'الإنجاز %', 10); add('status', 'attendance', 'الحضور', 12);
+    add('status', 'status', 'حالة الحساب', 18); add('status', 'stage', 'المرحلة الحالية', 28); add('status', 'progress', 'الإنجاز %', 10); add('status', 'attendance', 'مرات الحضور', 12);
     if (activity) add('status', 'seen', 'آخر نشاط', 16);
   }
   return cols;
@@ -108,16 +108,19 @@ export function exportRows(data, columns, policy) {
     for (const d of DIMENSIONS) {
       const x = lv[d.key];
       v[`${d.key}_level`] = hidden ? WITHHELD : x?.level ? LEVEL_AR[x.level] || x.level : null;
-      v[`${d.key}_score`] = num(base[d.key]);
-      v[`${d.key}_approved`] = x ? (x.approved_at ? 'معتمد' : 'مبدئي') : null;
+      v[`${d.key}_score`] = hidden ? WITHHELD : num(base[d.key]);
+      v[`${d.key}_approved`] = hidden ? WITHHELD : x ? (x.approved_at ? 'معتمد' : 'مبدئي') : null;
       const c = cmp[d.key];
       v[`${d.key}_pre`] = num(c?.composite_pre ?? base[d.key]);
       v[`${d.key}_post`] = num(c?.composite_post);
       v[`${d.key}_growth`] = num(c?.change);
     }
-    return columns.map((c) => (v[c.key] === undefined ? null : v[c.key]));
+    return columns.map((c) => cellSafe(v[c.key] === undefined ? null : v[c.key]));
   });
 }
+
+/** خلية نصية تبدأ بـ= + - @ أو مسافة جدولة أو رجوع سطر تُسبق بفاصلة عليا لئلا تُنفَّذ صيغةً في Excel (الأرقام كما هي) */
+export const cellSafe = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
 
 /** هل يُحتاج كل مصدر للمجموعات المختارة (لا يُقرأ ما لن يُكتب) */
 export function needs(groups) {

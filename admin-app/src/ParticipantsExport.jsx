@@ -1,7 +1,7 @@
 // تنزيل بيانات المشاركين بالمجموعات (تصور 2026-12-01، المرحلة 2): نافذة تسأل ماذا (المحدد أو القائمة الآن أو الكل) وأي
 // مجموعات وأي صيغة، ثم تطلب admin.participants-export. الخادم يحصر الصلاحيات ويكتب «غير متاح» ويسجل التنزيل، وهنا العرض وحده.
 // تعريف المجموعات والصيغ وبناء الملف من participants-export.js (مصدر واحد مع الخادم وبوابة الجهة والخبير).
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { downloadExport, groupLabel, PEXPORT_GROUPS } from '../../supabase/functions/leaders-api/participants-export.js';
 import { whichOptions } from './exports.js';
 import { L } from './leaders.js';
@@ -16,25 +16,36 @@ export function ParticipantsExportDialog({ sets, contact, title = 'بيانات 
   const [format, setFormat] = useState('xlsx');
   const [withTest, setWithTest] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEscape(onClose);
+  const form = useRef(null);
+  const busyRef = useRef(false);
+  const close = () => { if (!busyRef.current) onClose(); };
+  useEscape(close);
+  // التركيز يدخل النافذة عند فتحها ويعود إلى زر الفتح عند إغلاقها
+  useEffect(() => {
+    const back = document.activeElement;
+    form.current?.querySelector('input')?.focus();
+    return () => { if (back && typeof back.focus === 'function') back.focus(); };
+  }, []);
   const toggle = (k) => setPicked((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
   const run = async (e) => {
     e.preventDefault();
-    setBusy(true);
+    setBusy(true); busyRef.current = true;
+    try {
     const ids = (which === 'selected' ? sets.selected : sets.filtered).map((p) => p.id);
     const scope = which === 'all' ? { scope: 'all' } : { scope: which, ids };
     const r = await L('admin.participants-export', { ...base, ...scope, groups: picked, format, with_test: withTest }).catch((x) => ({ success: false, message: x?.message }));
-    if (!r?.success) { setBusy(false); return toast(r?.message || 'تعذّر التنزيل'); }
+    if (!r?.success) return toast(r?.message || 'تعذّر التنزيل');
     const { exportWorkbook } = format === 'xlsx' ? await import('../../src/lib/brand/xlsx.js') : { exportWorkbook: null };
     await downloadExport(r, { title, file, format, exportWorkbook });
-    setBusy(false);
+    busyRef.current = false; setBusy(false);
     toast(`نُزّل ${r.rows.length} مشارك${r.withheld?.length ? `، وحُجب: ${r.withheld.map(groupLabel).join('، ')}` : ''}`);
     onClose();
+    } catch { toast('تعذّر التنزيل'); } finally { busyRef.current = false; setBusy(false); }
   };
   const sensitive = groups.filter((g) => g.sensitive && picked.includes(g.key));
   return (
-    <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="la-form mi-form exp-form" role="dialog" aria-modal="true" aria-label="تنزيل بيانات المشاركين" onSubmit={run}>
+    <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <form ref={form} className="la-form mi-form exp-form" role="dialog" aria-modal="true" aria-label="تنزيل بيانات المشاركين" onSubmit={run}>
         <h3>تنزيل بيانات المشاركين</h3>
         <fieldset className="exp-set">
           <legend>من</legend>
@@ -65,10 +76,11 @@ export function ParticipantsExportDialog({ sets, contact, title = 'بيانات 
         {sensitive.length > 0 && (
           <p className="exp-warn" role="status">تنبيه: اخترت بيانات شخصية ({sensitive.map((g) => g.hint).join('، ')}). احفظ الملف في مكان آمن ولا تشاركه إلا لحاجة.</p>
         )}
+        {!picked.length && <p className="la-muted" role="status">اختر مجموعة واحدة على الأقل</p>}
         <p className="la-muted">كل تنزيل يُسجَّل باسمك ونطاقه وما شمله.</p>
         <div className="la-row">
           <button className="btn-sm primary" type="submit" disabled={busy || !picked.length}>{busy ? 'جارٍ التنزيل…' : 'نزّل'}</button>
-          <button className="btn-sm ghost" type="button" onClick={onClose}>إلغاء</button>
+          <button className="btn-sm ghost" type="button" onClick={close} disabled={busy}>إلغاء</button>
         </div>
       </form>
     </div>

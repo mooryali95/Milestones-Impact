@@ -7,7 +7,7 @@
 // لا يُخزَّن الملف على الخادم: الرد صفوف، والمتصفح يبني الملف.
 import { all, allFor, audit, db, Fail } from './core.ts';
 import { cohortMemberIds } from './programs.ts';
-import { listed } from './counting.ts';
+import { isListed, listed } from './counting.ts';
 import { coordPermissions, pickCohort } from './logic.js';
 import { stageNow } from './journey-map.js';
 import { exportColumns, exportFormatOf, exportPolicy, exportRows, needs, pickGroups, readScope } from './participants-export.js';
@@ -16,7 +16,7 @@ import type { Admin } from './admin.ts';
 type Body = Record<string, any>;
 export type Who = { kind: 'admin' | 'coordinator' | 'advisor'; actor: string | null; role?: string; perms?: any; orgId?: string | null; expertId?: string | null };
 
-const COLS = 'id, full_name, job_title, email, phone, organization_id, organization_name, status, last_login_at, created_at, org_share_consented_at, is_test';
+const COLS = 'id, full_name, job_title, email, phone, organization_id, organization_name, status, last_login_at, created_at, org_share_consented_at, is_test, is_demo';
 
 // المشاركون المرشحون: listed (لا حساب عرض أبدًا)، بالمعرّفات أو بالجهة أو الكل
 async function people({ ids, orgId }: { ids: string[] | null; orgId: string | null }) {
@@ -66,7 +66,7 @@ async function load(ps: any[], groups: string[]) {
     allFor(ids, () => db.from('final_evaluations').select('participant_id, score, decision, status, updated_at').order('participant_id').order('updated_at', { ascending: false })),
     allFor(ids, () => db.from('capstones').select('participant_id, score').order('participant_id')),
   ]).then(([fs, cs]) => {
-    for (const f of fs as any[]) out.finals[f.participant_id] ||= f;
+    for (const f of fs as any[]) { const o = out.finals[f.participant_id]; if (!o || (o.status !== 'approved' && f.status === 'approved')) out.finals[f.participant_id] = f; }
     for (const c of cs as any[]) out.capstones[c.participant_id] = c;
   }));
   if (n.status) jobs.push((async () => {
@@ -112,6 +112,7 @@ async function resolve(who: Who, b: Body, deps: any) {
     if (s.scope === 'cohort') {
       const m = await deps.members(s.id);
       if (!m) throw new Fail('الدفعة غير موجودة', 404);
+      if (m.cohort?.organization_id && m.cohort.organization_id !== who.orgId) throw new Fail('هذه الدفعة ليست من جهتك', 403);
       return { ids: m.ids, orgId: who.orgId, target: ['cohorts', s.id] };
     }
     return { ids: s.ids || null, orgId: who.orgId, target: ['organizations', who.orgId] };
@@ -125,10 +126,14 @@ async function resolve(who: Who, b: Body, deps: any) {
     const cohortIds = s.scope === 'cohort' ? [s.id] : own.map((c: any) => c.id);
     const members = new Set<string>();
     for (const id of cohortIds) for (const pid of ((await deps.members(id))?.ids || [])) members.add(pid);
+    if (s.ids && !within(s.ids, members).length) throw new Fail('المختارون ليسوا من دفعاتك', 403);
     return { ids: s.ids ? within(s.ids, members) : [...members], orgId: null, target: s.scope === 'cohort' ? ['cohorts', s.id] : ['cohorts', null] };
   }
   throw new Fail('غير مصرح', 403);
 }
+
+export type ActorType = 'admin' | 'participant' | 'system' | 'coordinator';
+export const auditActor = (k: Who['kind']): ActorType => (k === 'advisor' ? 'system' : k);
 
 export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   const policy = exportPolicy(who);
@@ -139,15 +144,16 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   let ps: any[] = await deps.people({ ids: r.ids, orgId: r.orgId });
   // حساب الاختبار خارج إلا باختيار المدير الصريح، وحساب العرض خارج دائمًا (listed في القراءة، وهنا احتياطًا)
   const withTest = who.kind === 'admin' && b.with_test === true;
-  ps = ps.filter((p: any) => !p.is_demo && (withTest || !p.is_test) && (!r.orgId || p.organization_id === r.orgId))
+  ps = ps.filter((p: any) => isListed(p) && (withTest || !p.is_test) && (!r.orgId || p.organization_id === r.orgId))
     .sort((a: any, c: any) => String(a.full_name || '').localeCompare(String(c.full_name || ''), 'ar'));
   const columns = exportColumns(groups, policy);
   const data = await deps.load(ps, groups);
   const rows = exportRows({ ...data, people: ps }, columns, policy);
   const contact = groups.includes('contact');
   const format = exportFormatOf(b.format);
-  await deps.audit(who.kind, who.actor, 'participants_export', r.target[0], r.target[1], null, {
-    scope: readScope(b).scope, organization_id: r.orgId, groups, rows: rows.length, contact, format, ...(withTest ? { with_test: true } : {}),
+  // actor_type مقيد في القاعدة بـadmin|participant|system|coordinator: المستشار يُسجَّل system ببريده ودوره في التفاصيل (كما experts.ts)
+  await deps.audit(auditActor(who.kind), who.actor, 'participants_export', r.target[0], r.target[1], null, {
+    as: who.kind, scope: readScope(b).scope, organization_id: r.orgId, groups, rows: rows.length, contact, format, ...(withTest ? { with_test: true } : {}),
   });
   return { success: true, groups, withheld: asked.filter((k) => !policy.groups.includes(k)), columns, rows };
 }
