@@ -65,15 +65,17 @@ export default function HallControl({ cohortId, call, canWrite = true, toast = (
   };
   const left = useHallTimer(v);
   const ask = (text, def) => (prompt ? prompt(text, def) : Promise.resolve(window.prompt(text, def ?? '')));
-  const sure = (text) => (confirm ? confirm(text, { danger: true }) : Promise.resolve(window.confirm(text)));
+  // التأكيد لوح التطبيق المضيف (confirm: askConfirm في القادة، useUI().confirm في الإدارة)، وزره يحمل الفعل.
+  // بلا لوح لا يُنفَّذ الفعل الراجع: الأمان أن يبقى ما يراه المشاركون كما هو
+  const sure = (text, ok) => (confirm ? confirm(text, { danger: true, ok }) : Promise.resolve(false));
   // الرجوع إلى مرحلة سابقة وإعادة التقسيم يغيّران ما يراه الخمسون في لحظة، فيُؤكَّدان
   const goStage = async (k) => {
-    if (STEPS.indexOf(k) < STEPS.indexOf(v.session.stage) && !(await sure(`ترجع القاعة من «${HALL_STAGE_AR[v.session.stage]}» إلى «${HALL_STAGE_AR[k]}» عند كل المشاركين. متابعة؟`))) return;
+    if (STEPS.indexOf(k) < STEPS.indexOf(v.session.stage) && !(await sure(`ترجع القاعة من «${HALL_STAGE_AR[v.session.stage]}» إلى «${HALL_STAGE_AR[k]}» عند كل المشاركين. متابعة؟`, `ارجع إلى «${HALL_STAGE_AR[k]}»`))) return;
     act('step', { session_id: v.session.id, stage: k });
   };
   const doSplit = async (k) => {
     const seated = (v.people || []).filter((p) => p.team).length;
-    if (seated && (k === 'mixed' || k === 'level') && !(await sure(`${seated} مشاركًا في فرقهم وطاولاتهم الآن. التوزيع الآلي يعيد توزيعهم جميعًا ويغيّر طاولاتهم. متابعة؟`))) return;
+    if (seated && (k === 'mixed' || k === 'level') && !(await sure(`${seated} مشاركًا في فرقهم وطاولاتهم الآن. التوزيع الآلي يعيد توزيعهم جميعًا ويغيّر طاولاتهم. متابعة؟`, 'أعد التوزيع'))) return;
     act('split', { session_id: v.session.id, method: k }, k === 'choose' ? 'يختار المشاركون فرقهم الآن من جوالاتهم' : 'وُزّعت الفرق والطاولات');
   };
 
