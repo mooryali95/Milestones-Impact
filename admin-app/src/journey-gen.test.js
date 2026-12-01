@@ -230,7 +230,12 @@ describe('الحفظ في الأعمدة القائمة', () => {
     expect(identityWithTemplate({ program: 'س', color: '#112233' }, { name: 'journey-gen' })).toEqual({ program: 'س', color: '#112233', template: { name: 'journey-gen' } });
   });
   it('قيم الرحلة القديمة في delivery تبقى كما هي عند حفظ نموذج الدفعة', () => {
-    expect(cleanDelivery({ journey: { silence_days: 7, coaching_min: 2, x: 1 } }, REQS)).toEqual({ journey: { silence_days: 7, coaching_min: 2 } });
+    const stored = { journey: { silence_days: 7, coaching_min: 2, x: 1 } };
+    expect(cleanDelivery(stored, REQS, stored)).toEqual({ journey: { silence_days: 7, coaching_min: 2, x: 1 } });
+  });
+  it('لا تُقبل قيم رحلة جديدة في delivery (معلّقة بلا قارئ)', () => {
+    expect(cleanDelivery({ journey: { silence_days: 7, coaching_min: 2 } }, REQS)).toEqual({});
+    expect(cleanDelivery({ journey: { silence_days: 9 } }, REQS, { journey: { silence_days: 7 } })).toEqual({ journey: { silence_days: 7 } });
   });
   it('سجل الخطة يسمي التوليد', () => {
     expect(historyRows([{ id: 'a', action: 'journey.generate', at: '2027-01-01', summary: { changes: [] } }])[0].text).toBe('بُنيت الرحلة آليًا');

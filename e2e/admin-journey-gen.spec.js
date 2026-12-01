@@ -208,7 +208,7 @@ test('أنشئ الرحلة: الخطة بكاتبها ثم أيام كل مجم
   await expect(panel.locator('.cj-history')).toContainText('بُنيت الرحلة آليًا');
 });
 
-test('الدفعة الجارية: «أعد توزيع ما لم يبدأ» لا يمس يومًا مضى أو فيه حضور، ولا يكتب الخطة', async ({ page }) => {
+test('الدفعة الجارية: «أعد توزيع ما لم يبدأ» لا يمس يومًا مضى أو فيه حضور، ويحفظ الخطة قبل الأيام', async ({ page }) => {
   const past = { id: 'p1', group_id: 'g1', requirement_id: 'r2', day_key: 'يوم 1', title_ar: 'يوم التدريب 1', starts_at: '2026-11-08T06:00:00.000Z', ends_at: '2026-11-08T12:00:00.000Z', mode: 'in_person', active: true };
   const future = { id: 'f2', group_id: 'g1', requirement_id: 'r2', day_key: 'يوم 2', title_ar: 'يوم التدريب 2', starts_at: '2026-11-20T06:00:00.000Z', ends_at: '2026-11-20T12:00:00.000Z', mode: 'in_person', active: true };
   const calls = await setup(page, 1440, {}, undefined, { sessions: [{ ...past }, { ...future }], attendance: { p1: 9 }, writes: [] });
@@ -223,5 +223,7 @@ test('الدفعة الجارية: «أعد توزيع ما لم يبدأ» لا
   const g1 = calls.days.sessions.filter((s) => s.group_id === 'g1' && s.active !== false);
   expect(g1).toHaveLength(6);
   for (const s of g1.filter((x) => x.id !== 'p1')) expect(Date.parse(s.starts_at)).toBeGreaterThan(NOW);
-  expect(calls.filter((c) => c.action === 'admin.cohort-plan' && c.save === true)).toHaveLength(0);
+  const saveAt = calls.findIndex((c) => c.action === 'admin.cohort-plan' && c.save === true);
+  expect(calls.filter((c) => c.action === 'admin.cohort-plan' && c.save === true)).toHaveLength(1);
+  expect(saveAt).toBeLessThan(calls.findIndex((c) => c.action === 'admin.days-generate' && c.preview !== true));
 });

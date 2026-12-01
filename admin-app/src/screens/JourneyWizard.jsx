@@ -5,7 +5,7 @@
 // يقترح المراحل ونوافذها وأنماطها و«خطة أيام» بلا تواريخ؛ وتواريخ الأيام في المعاينة من مولد الأيام نفسه (admin.days-generate
 // بـpreview)، فلا تختلف المعاينة عن المحفوظ. «أنشئ الرحلة» يكتب الخطة بكاتبها (admin.cohort-plan op=generate) ثم الأيام
 // بكاتبها الوحيد (admin.days-generate) لكل مجموعة. وفي الدفعة الجارية «أعد توزيع ما لم يبدأ» يوزع الأيام المقبلة وحدها.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { L } from '../leaders.js';
 import { Spinner, useEscape } from '../ui.jsx';
 import { dateOnly } from '../dates.js';
@@ -38,7 +38,12 @@ export function daysBody(dayPlan, { cohortId, requirementId, groupId, redistribu
 const riyadhDay = (iso) => (iso ? new Date(Date.parse(iso) + 3 * 36e5).toISOString().slice(0, 10) : '');
 
 export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
-  useEscape(onClose);
+  // لا يُغلق أثناء الحفظ: كتابة الأيام لكل مجموعة متتابعة، وإغلاقها في منتصفها يضيّع نتيجتها أو خطأها
+  const busyRef = useRef(false);
+  const close = () => { if (!busyRef.current) onClose(); };
+  useEscape(close);
+  // آخر نسخة محفوظة للدفعة: حفظ الخطة من «أعد توزيع ما لم يبدأ» يغيرها، فلا يُرفض حفظ تالٍ بنسخة قديمة
+  const baseAt = useRef(cohort?.updated_at || null);
   const today = todayIso();
   const started = !!(cohort?.starts_on && String(cohort.starts_on).slice(0, 10) <= today);
   const tpl = cohort?.identity?.template?.inputs || null;
@@ -53,7 +58,8 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
     return Object.fromEntries(Object.entries(a).filter(([k]) => ['trainingDays', 'weekdays', 'mode'].includes(k)));
   });
   const [showAdv, setShowAdv] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusyState] = useState(false);
+  const setBusy = (v) => { busyRef.current = v; setBusyState(v); };
   const [err, setErr] = useState('');
   const [done, setDone] = useState('');
   const [impact, setImpact] = useState(null);
@@ -105,9 +111,15 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
     }
     return { ok: true, n };
   };
+  // الخطة أولًا بكاتبها، فتبقى الأيام المكتوبة بعدها مطابقة للخطة المحفوظة
+  const savePlan = async () => {
+    const r = await L('admin.cohort-plan', { cohort_id: cohort.id, op: 'generate', save: true, inputs, ...(baseAt.current ? { base_updated_at: baseAt.current } : {}) });
+    if (r?.success && r.cohort?.updated_at) baseAt.current = r.cohort.updated_at;
+    return r || { success: false };
+  };
   const create = async () => {
     setBusy(true); setErr('');
-    const r = await L('admin.cohort-plan', { cohort_id: cohort.id, op: 'generate', save: true, inputs, ...(cohort.updated_at ? { base_updated_at: cohort.updated_at } : {}) });
+    const r = await savePlan();
     if (!r.success) { setBusy(false); setErr(r.message || 'تعذّر إنشاء الرحلة'); return; }
     const d = await writeDays(started);
     setBusy(false);
@@ -116,9 +128,11 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
   };
   const redistribute = async () => {
     setBusy(true); setErr(''); setDone('');
+    const r = await savePlan();
+    if (!r.success) { setBusy(false); setErr(r.message || 'تعذّر حفظ خطة الرحلة'); return; }
     const d = await writeDays(true);
     setBusy(false);
-    if (!d.ok) { setErr(d.msg); return; }
+    if (!d.ok) { setErr(`حُفظت خطة الرحلة، ولم تُحفظ أيام ${d.msg}. أعد المحاولة من شبكة الأيام.`); return; }
     setDone(`أُعيد توزيع ما لم يبدأ في ${d.n === 1 ? 'مجموعة واحدة' : `${d.n} مجموعات`}.`);
   };
   const lines = impact?.success && impact.impact ? impactAr(impact.impact).filter((x) => x.kind !== 'change') : [];
@@ -126,15 +140,15 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
   const pvDays = daysPv?.success ? (daysPv.plan || []).filter((x) => x.op !== 'cancel').sort((a, b) => dayOrder(a.key) - dayOrder(b.key)) : [];
 
   return (
-    <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="la-form mi-form cj-gen" role="dialog" aria-modal="true" aria-labelledby="cj-gen-h" data-testid="cj-gen">
         <h3 id="cj-gen-h">ابنِ الرحلة آليًا</h3>
         <p className="la-muted">مقترح يُبنى من المدة والنوع، وكل ما فيه يُعدَّل بعد الإنشاء من هذا التبويب. لا يُحفظ شيء قبل «أنشئ الرحلة».</p>
         <div className="cj-gen-grid">
           <div className="cj-gen-q">
             <label>تاريخ البدء
-              <input type="date" value={start} disabled={started} onChange={(e) => setStart(e.target.value)} data-testid="gen-start" />
-              {started && <small>الدفعة بدأت، فيُعاد توزيع ما لم يبدأ وحده.</small>}
+              <input type="date" value={start} disabled={started} onChange={(e) => setStart(e.target.value)} data-testid="gen-start" aria-describedby={started ? 'gen-start-hint' : undefined} />
+              {started && <small id="gen-start-hint">الدفعة بدأت، فيُعاد توزيع ما لم يبدأ وحده.</small>}
             </label>
             <fieldset><legend>المدة</legend>
               <div className="la-row">
@@ -155,12 +169,12 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
               </div>
             </fieldset>
             <label>عدد المشاركين
-              <input type="number" min="1" value={participants} onChange={(e) => setParticipants(e.target.value)} data-testid="gen-participants" />
-              <small>للحساب وحده، ولا يُحفظ.</small>
+              <input type="number" min="1" value={participants} onChange={(e) => setParticipants(e.target.value)} data-testid="gen-participants" aria-describedby="gen-participants-hint" />
+              <small id="gen-participants-hint">للحساب وحده، ولا يُحفظ.</small>
             </label>
-            <button type="button" className="la-link" aria-expanded={showAdv} onClick={() => setShowAdv((x) => !x)}>متقدم</button>
+            <button type="button" className="la-link" aria-expanded={showAdv} aria-controls="gen-adv" onClick={() => setShowAdv((x) => !x)}>متقدم</button>
             {showAdv && (
-              <div className="cj-gen-adv" data-testid="gen-adv">
+              <div className="cj-gen-adv" id="gen-adv" data-testid="gen-adv">
                 {type !== 'self' && <label>أيام التدريب <input type="number" min="1" max="12" placeholder={String(base.training)} value={adv.trainingDays ?? ''} onChange={(e) => setA('trainingDays', e.target.value ? Number(e.target.value) : undefined)} data-testid="gen-training" /></label>}
                 <fieldset><legend>أيام الأسبوع</legend>
                   <div className="la-row">{WEEKDAYS_AR.map((n, i) => (
@@ -212,7 +226,7 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
         <div className="la-row">
           <button type="button" className="btn-sm primary" disabled={!g.ok || busy || !grid} onClick={create} data-testid="gen-create">{busy ? 'ينشئ…' : 'أنشئ الرحلة'}</button>
           {started && target && dayPlan && <button type="button" className="btn-sm ghost" disabled={!g.ok || busy} onClick={redistribute} data-testid="gen-redistribute">أعد توزيع ما لم يبدأ</button>}
-          <button type="button" className="btn-sm ghost" onClick={onClose}>إلغاء</button>
+          <button type="button" className="btn-sm ghost" disabled={busy} onClick={close}>إلغاء</button>
         </div>
       </div>
     </div>

@@ -2101,25 +2101,14 @@ export function applyDelivery(req, override) {
 }
 
 // تخصيصات الدفعة كما يحفظها المشرف: مفاتيح معروفة لمتطلبات موجودة، بقيم صالحة.
-export function cleanDeliveryJourney(v) {
-  if (!v || typeof v !== 'object') return null;
-  const out = {};
-  for (const [k, lo, hi] of [['silence_days', 1, 60], ['coaching_min', 0, 24]]) {
-    const n = Number(v[k]);
-    if (Number.isInteger(n) && n >= lo && n <= hi) out[k] = n;
-  }
-  return Object.keys(out).length ? out : null;
-}
-export function cleanDelivery(delivery, requirements) {
+// المفتاح المحجوز journey (عتبة المتابعة وحد الكوتش الأدنى) معلّق: لا كاتب له ولا قارئ، فلا يُقبل جديد من المرسَل،
+// وما خُزّن منه قبلًا (stored) ينقل كما هو بلا مسح ولا تعديل
+export function cleanDelivery(delivery, requirements, stored) {
   const out = {};
   const byCode = new Map((requirements || []).map((r) => [r.code, r]));
+  if (stored && typeof stored === 'object' && stored.journey != null) out.journey = stored.journey;
   for (const [code, v] of Object.entries(delivery && typeof delivery === 'object' ? delivery : {})) {
-    // قيم الرحلة من مولدها (عتبة المتابعة وحد الكوتش الأدنى): مفتاح محجوز ليس رمز بند، يبقى بقيمه الصحيحة وحدها
-    if (code === 'journey') {
-      const j = cleanDeliveryJourney(v);
-      if (j) out.journey = j;
-      continue;
-    }
+    if (code === 'journey') continue;
     const r = byCode.get(code);
     const keys = DELIVERY_FIELDS[r?.kind];
     if (!keys || !v || typeof v !== 'object') continue;
@@ -2241,7 +2230,7 @@ export function upgradePlan({ cohort, from, to }) {
   const titles = Object.fromEntries([...(from?.stages || []), ...toStages].map((s) => [s.key, s.title_ar]));
   const reqTitle = new Map([...(from?.requirements || []), ...toReqs].map((r) => [r.code, r.title_ar]));
   let delivery = c.delivery || {}, deliveryError = '';
-  try { delivery = cleanDelivery(c.delivery || {}, toReqs); } catch (e) { deliveryError = /** @type {Error} */ (e).message; }
+  try { delivery = cleanDelivery(c.delivery || {}, toReqs, c.delivery); } catch (e) { deliveryError = /** @type {Error} */ (e).message; }
   let schedule = c.schedule || {}, droppedStages = [];
   try { const rep = cleanScheduleReport(c.schedule || {}, keys, titles); schedule = rep.schedule; droppedStages = rep.dropped; } catch { /* جدول قائم غير صالح يبقى كما هو */ }
   const modes = cleanStageModes(c.stage_modes || {}, keys);
