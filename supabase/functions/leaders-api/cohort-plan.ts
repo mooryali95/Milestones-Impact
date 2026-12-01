@@ -230,11 +230,18 @@ async function lastRow(cohortId: string) {
 
 // أعمدة الدفعة غير الخطة (يكتبها مولد الرحلة journey.generate ويعيدها التراجع عنه)
 const colsOf = (c: any, keys: string[]) => Object.fromEntries(keys.map((k) => [k, c[k] === undefined ? null : JSON.parse(JSON.stringify(c[k]))]));
+// من الأعمدة المركبة يملك المولد مفتاحًا واحدًا: السجل يحفظه وحده، والتراجع يعيده وحده فوق القيمة الحالية
+const OWNED: Record<string, string> = { delivery: 'journey', identity: 'template' };
+const partsOf = (c: any, keys: string[]) => Object.fromEntries(keys.map((k) => OWNED[k]
+  ? [`${k}.${OWNED[k]}`, c[k]?.[OWNED[k]] === undefined ? null : JSON.parse(JSON.stringify(c[k][OWNED[k]]))]
+  : [k, c[k] === undefined ? null : JSON.parse(JSON.stringify(c[k]))]));
+const same = (x: any, y: any) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
 
 async function write(a: Admin, c0: any, base: any, after: any, action: 'cohort.plan' | 'cohort.plan-undo' | 'journey.generate', extra: Body = {}, opts: { reenable?: string; notify?: boolean; unskip?: any[]; endsOn?: string | null; columns?: Record<string, any> } = {}) {
   const cols = opts.columns || {};
   const colKeys = Object.keys(cols);
   const colsBefore = colsOf(c0, colKeys);
+  const partsBefore = partsOf(c0, colKeys);
   // الأثر يُحسب على بداية الدفعة كما ستُحفظ
   const c = 'starts_on' in cols ? { ...c0, starts_on: cols.starts_on } : c0;
   const { impact, people } = await impactOf(c, base, after, opts.endsOn);
@@ -255,7 +262,7 @@ async function write(a: Admin, c0: any, base: any, after: any, action: 'cohort.p
   const skips: { participant_id: string; stage_key: string }[] = [];
   try {
     await exemptPassed(a, c, impact, opts.reenable || 'exempt', skips);
-    await audit('admin', a.email, action, 'cohorts', c.id, { schedule: before, ...(opts.endsOn !== undefined ? { ends_on: endsBefore } : {}), ...(colKeys.length ? { columns: colsBefore } : {}) }, { schedule: after, ...ends, ...(colKeys.length ? { columns: cols } : {}), summary: impactSummary(impact), moved_ids,
+    await audit('admin', a.email, action, 'cohorts', c.id, { schedule: before, ...(opts.endsOn !== undefined ? { ends_on: endsBefore } : {}), ...(colKeys.length ? { columns: partsBefore } : {}) }, { schedule: after, ...ends, ...(colKeys.length ? { columns: partsOf(cols, colKeys) } : {}), summary: impactSummary(impact), moved_ids,
       ...(skips.length ? { skips } : {}), ...(opts.notify ? { notify: true } : {}), ...extra });
   } catch (err) {
     // بلا سطر في السجل لا تراجع ولا حارس بريد للحفظ: تُعاد الخطة كما كانت ويُحذف ما كُتب من الإعفاءات، ويفشل الطلب
@@ -328,14 +335,26 @@ export async function cohortPlanAction(a: Admin, b: Body) {
     }
     // التراجع عن إيقاف يعيد المرحلة، فيُعفى من تجاوزها كما في الحفظ (الافتراضي)، ويحذف إعفاءات الحفظ الذي يتراجع عنه
     // التراجع عن التوليد يعيد أعمدته كما كانت
-    const columns = last.action === 'journey.generate' && last.before?.columns ? last.before.columns : undefined;
+    // عمود تغيّر بعد التوليد (تحرير الدفعة أو الهوية) لا يُكتب فوقه: يُرفض التراجع، ومن المركب يعود مفتاح المولد وحده
+    let columns: Record<string, any> | undefined;
+    if (last.action === 'journey.generate' && last.before?.columns) {
+      columns = {};
+      for (const [key, v] of Object.entries(last.before.columns as Record<string, any>)) {
+        const [col, sub] = key.split('.');
+        const cur = sub ? c[col]?.[sub] : c[col];
+        if (!same(cur, last.after?.columns?.[key])) throw new Fail('تغيّرت إعدادات الدفعة بعد التوليد، فلا يُتراجع عنه تلقائيًا.', 409, 'plan_changed');
+        if (!sub) { columns[col] = v; continue; }
+        const obj = { ...((columns[col] ?? c[col]) || {}) };
+        if (v === null || v === undefined) delete obj[sub]; else obj[sub] = v;
+        columns[col] = obj;
+      }
+    }
     return write(a, c, base, after, 'cohort.plan-undo', { undoes: last.id }, { reenable: reenableOf(b), unskip: last.after?.skips || [], ...(hadEnds ? { endsOn: last.before?.ends_on ?? null } : {}), ...(columns ? { columns } : {}) });
   }
   if (op === 'generate') {
     const k = gen.columns;
     const columns: Record<string, any> = {
-      ...('starts_on' in k ? { starts_on: k.starts_on } : {}),
-      stage_modes: k.stage_modes, level_mode: k.level_mode, content_level: k.content_level, project_mode: k.project_mode, focus: k.focus,
+      ...Object.fromEntries(['starts_on', 'stage_modes', 'level_mode', 'content_level', 'project_mode', 'focus'].filter((x) => x in k).map((x) => [x, k[x]])),
       delivery: deliveryWithJourney(c.delivery, k.delivery_journey), identity: identityWithTemplate(c.identity, gen.template),
     };
     const endsOn = (c.ends_on ? String(c.ends_on).slice(0, 10) : null) === gen.end ? undefined : gen.end;

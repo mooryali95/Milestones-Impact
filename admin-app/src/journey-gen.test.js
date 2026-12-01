@@ -188,6 +188,17 @@ describe('حماية الجاري', () => {
     expect(g.schedule.support).toEqual({ start: '2027-01-01', end: '2027-01-29' });
     for (const k of ['profile', 'assessment', 'approval']) expect(g.edit.days[k]).toBeUndefined();
   });
+  it('الدفعة الجارية: نوع المشروع والتركيز والمستوى ونمط الوثيقة تبقى', () => {
+    const cohort = { starts_on: '2026-11-01', ends_on: '2027-01-29', project_mode: 'group', focus: 'initiative', stage_modes: { project: 'groups' }, schedule: {} };
+    const g = generateJourney({ start: '2026-11-01', days: 120, type: 'org', advanced: { document: { mode: 'individual' } } }, { stages: STAGES, requirements: REQS, cohort, today: '2026-12-01' });
+    expect(g.ok).toBe(true);
+    for (const k of ['project_mode', 'focus', 'level_mode', 'content_level', 'stage_modes', 'starts_on']) expect(g.columns[k]).toBeUndefined();
+    expect(g.columns.delivery_journey).toBeTruthy();
+  });
+  it('أيام التدريب لا تتجاوز سقفها 12', () => {
+    expect(cleanJourneyInputs({ advanced: { trainingDays: 20 } }).advanced.trainingDays).toBeUndefined();
+    expect(cleanJourneyInputs({ advanced: { trainingDays: 12 } }).advanced.trainingDays).toBe(12);
+  });
 });
 
 describe('الحفظ في الأعمدة القائمة', () => {

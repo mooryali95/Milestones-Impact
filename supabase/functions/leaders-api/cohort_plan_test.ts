@@ -586,3 +586,25 @@ Deno.test('مولد الرحلة: معاينة بلا كتابة، وحفظ في
     assertEquals(c.identity, { program: 'برنامج', color: '#112233' });
   } finally { w.restore(); }
 });
+
+// التراجع عن التوليد يعيد ما يملكه المولد وحده: تعديل الهوية بعده يبقى، وتغيير عمود يملكه يمنع التراجع
+Deno.test('مولد الرحلة: التراجع لا يمحو تعديلات الهوية بعد التوليد، ويُرفض إن تغيّر عمود المولد', async () => {
+  const future = iso(20);
+  const w = world({ status: 'open', starts_on: future, ends_on: iso(60), delivery: { 'T-ONE': { note: 'x' } }, identity: { program: 'برنامج' } });
+  try {
+    const inputs = { start: future, days: 90, type: 'initiative', participants: 40 };
+    await cohortPlanAction(admin, { cohort_id: C1, op: 'generate', save: true, inputs, ...B(w) });
+    const c = w.tables.cohorts[0];
+    const [row] = w.tables.audit_log;
+    assertEquals(row.before.columns['identity.template'], null);
+    assertEquals(row.before.columns.identity, undefined);
+    c.identity = { ...c.identity, program: 'اسم جديد' };
+    c.delivery = { ...c.delivery, 'T-TWO': { note: 'y' } };
+    await cohortPlanAction(admin, { cohort_id: C1, op: 'undo', ...B(w) });
+    assertEquals(c.identity, { program: 'اسم جديد' });
+    assertEquals(c.delivery, { 'T-ONE': { note: 'x' }, 'T-TWO': { note: 'y' } });
+    await cohortPlanAction(admin, { cohort_id: C1, op: 'generate', save: true, inputs, ...B(w) });
+    c.focus = null;
+    assertEquals((await failOf(() => cohortPlanAction(admin, { cohort_id: C1, op: 'undo', ...B(w) }))).code, 'plan_changed');
+  } finally { w.restore(); }
+});

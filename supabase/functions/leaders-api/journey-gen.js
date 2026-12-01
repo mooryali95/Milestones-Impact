@@ -77,7 +77,7 @@ export function cleanJourneyInputs(raw = {}) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const a = r.advanced && typeof r.advanced === 'object' ? r.advanced : {};
   const adv = {};
-  const td = int(a.trainingDays, 1, 24); if (td) adv.trainingDays = td;
+  const td = int(a.trainingDays, 1, CEILS.training); if (td) adv.trainingDays = td;
   if (Array.isArray(a.weekdays)) {
     const w = [...new Set(a.weekdays.map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6))].sort((x, y) => x - y);
     if (w.length) adv.weekdays = w;
@@ -322,16 +322,19 @@ export function generateJourney(inputs, { stages = [], requirements = [], cohort
   // ── الأعمدة الأخرى ──
   const docStageMode = docKey && docOn ? (docMode === 'group' ? 'groups' : 'individual') : null;
   const stage_modes = { ...(cohort?.stage_modes || {}) };
-  if (docStageMode) stage_modes[docKey] = docStageMode;
+  if (docStageMode && !started && !kept.has(docKey)) stage_modes[docKey] = docStageMode;
   const level = adv.level || (type === 'initiative' ? 'beginner' : null);
+  // الدفعة الجارية: نوع المشروع والتركيز والمستوى ونمط الوثيقة تبقى كما هي، فلا يتغير على المشاركين في منتصف الرحلة
   const columns = {
     ends_on: end,
-    ...(started ? {} : { starts_on: start }),
-    stage_modes,
-    level_mode: level ? 'uniform' : 'mixed',
-    content_level: level,
-    project_mode: docMode === 'group' ? 'group' : 'individual',
-    focus: type === 'initiative' ? 'initiative' : null,
+    ...(started ? {} : {
+      starts_on: start,
+      stage_modes,
+      level_mode: level ? 'uniform' : 'mixed',
+      content_level: level,
+      project_mode: docMode === 'group' ? 'group' : 'individual',
+      focus: type === 'initiative' ? 'initiative' : null,
+    }),
     delivery_journey: { silence_days: silence, coaching_min: coaching },
   };
   const { participants: _p, ...stored } = inp;

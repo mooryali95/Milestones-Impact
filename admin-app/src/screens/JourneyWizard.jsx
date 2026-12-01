@@ -48,6 +48,12 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
   const stages = useMemo(() => [...(def?.stages || [])].filter((s) => s.active !== false).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)), [def]);
   const g = useMemo(() => generateJourney(inputs, { stages, requirements: def?.requirements || [], cohort, today }), [inputs, stages, def, cohort, today]);
   const base = useMemo(() => journeyRules(g.ok ? g.days : Number(days) || 90), [g, days]);
+  // الخيارات التي لا تخص النوع الجديد تسقط، فلا يُرسل ما لا يراه المدير
+  const pickType = (k) => {
+    setType(k);
+    setAdv((a) => { const n = { ...a }; if (k !== 'org') delete n.capacity; if (k === 'self') delete n.trainingDays; return n; });
+  };
+  const badDays = (adv.holidays || []).filter((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(`${d}T00:00:00Z`)));
   const setA = (k, v) => setAdv((a) => { const n = { ...a }; if (v === undefined || v === '' || v === null) delete n[k]; else n[k] = v; return n; });
 
   // أثر التوليد على الأعضاء من الخادم (planImpact على رحلة كل عضو)، بعد سكون المدخلات
@@ -96,7 +102,7 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
             <fieldset><legend>النوع</legend>
               <div className="la-row">
                 {Object.entries(JOURNEY_TYPE_AR).map(([k, v]) => (
-                  <button key={k} type="button" className={`btn-sm ${type === k ? 'primary' : 'ghost'}`} aria-pressed={type === k} onClick={() => setType(k)} data-testid={`gen-type-${k}`}>{v}</button>
+                  <button key={k} type="button" className={`btn-sm ${type === k ? 'primary' : 'ghost'}`} aria-pressed={type === k} onClick={() => pickType(k)} data-testid={`gen-type-${k}`}>{v}</button>
                 ))}
               </div>
             </fieldset>
@@ -107,7 +113,7 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
             <button type="button" className="la-link" aria-expanded={showAdv} onClick={() => setShowAdv((x) => !x)}>متقدم</button>
             {showAdv && (
               <div className="cj-gen-adv" data-testid="gen-adv">
-                {type !== 'self' && <label>أيام التدريب <input type="number" min="1" max="24" placeholder={String(base.training)} value={adv.trainingDays ?? ''} onChange={(e) => setA('trainingDays', e.target.value ? Number(e.target.value) : undefined)} /></label>}
+                {type !== 'self' && <label>أيام التدريب <input type="number" min="1" max="12" placeholder={String(base.training)} value={adv.trainingDays ?? ''} onChange={(e) => setA('trainingDays', e.target.value ? Number(e.target.value) : undefined)} /></label>}
                 <fieldset><legend>أيام الأسبوع</legend>
                   <div className="la-row">{WEEKDAYS_AR.map((n, i) => (
                     <label key={n} className="cj-gen-chk"><input type="checkbox" checked={wd.includes(i)} onChange={(e) => setA('weekdays', e.target.checked ? [...wd, i].sort() : wd.filter((x) => x !== i))} />{n}</label>
@@ -119,16 +125,19 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
                     <option value="">حسب النوع</option><option value="in_person">حضوري</option><option value="online">أونلاين</option>
                   </select>
                 </label>
-                <label>العطل (تواريخ تفصلها فاصلة)
-                  <input type="text" dir="ltr" value={(adv.holidays || []).join(', ')} onChange={(e) => setA('holidays', e.target.value.split(/[,،\s]+/).filter(Boolean))} />
+                <label>العطل (بصيغة 2027-01-31، تفصلها فاصلة)
+                  <input type="text" dir="ltr" aria-invalid={badDays.length > 0} aria-describedby={badDays.length ? 'gen-bad-days' : undefined} value={(adv.holidays || []).join(', ')} onChange={(e) => setA('holidays', e.target.value.split(/[,،\s]+/).filter(Boolean))} />
+                  {badDays.length > 0 && <small id="gen-bad-days" className="la-err" role="alert">تاريخ غير صالح: {badDays.join('، ')}</small>}
                 </label>
                 {type === 'org' && <label>سعة المجموعة <input type="number" min="2" placeholder={String(GROUP_CAPACITY_DEFAULT)} value={adv.capacity ?? ''} onChange={(e) => setA('capacity', e.target.value ? Number(e.target.value) : undefined)} /></label>}
-                <label className="cj-gen-chk"><input type="checkbox" checked={adv.document?.on ?? !g.intensive} onChange={(e) => setA('document', { ...(adv.document || {}), on: e.target.checked })} />الوثيقة</label>
-                <label>الوثيقة
+                <fieldset><legend>الوثيقة</legend>
+                <label className="cj-gen-chk"><input type="checkbox" checked={adv.document?.on ?? !g.intensive} onChange={(e) => setA('document', { ...(adv.document || {}), on: e.target.checked })} />تفعيل مرحلة الوثيقة</label>
+                <label>نوع الوثيقة
                   <select value={adv.document?.mode || ''} onChange={(e) => setA('document', { ...(adv.document || {}), mode: e.target.value || undefined })}>
                     <option value="">حسب النوع</option><option value="individual">فردية</option><option value="group">جماعية</option>
                   </select>
                 </label>
+                </fieldset>
                 <label>المستوى
                   <select value={adv.level || ''} onChange={(e) => setA('level', e.target.value || undefined)}>
                     <option value="">مختلط</option>{Object.entries(LEVEL_AR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -144,6 +153,7 @@ export default function JourneyWizard({ def, cohort, onClose, onSaved }) {
               <>
                 <p className="cj-gen-summary" data-testid="gen-summary"><b>{g.summary}</b></p>
                 <p className="la-muted">من {dateOnly(g.start)} إلى {dateOnly(g.end)}</p>
+                <p className="la-muted" role="note" data-testid="gen-preview-note">التواريخ التفصيلية معاينة، ويُحفظ الآن مدد المراحل وإعدادات الدفعة.</p>
                 {g.warnings.map((w) => <p key={`${w.code}${w.stage || ''}`} className="cj-alert" role="note"><span aria-hidden="true">!</span>{w.msg}</p>)}
                 <ol className="cj-gen-tl" data-testid="gen-timeline">
                   {g.timeline.map((x) => (
