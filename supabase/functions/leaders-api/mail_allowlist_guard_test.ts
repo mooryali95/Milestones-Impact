@@ -49,4 +49,35 @@ Deno.test('ملخص الأسبوع: من رسائل المنصة وحدها في
   assertEquals(g.total, 3);
   assertEquals(g.lines[0], { title: 'اعتُمد بند في رحلتك', count: 2, unread: 1 });
   assert(g.fresh);
+  assertEquals(g.more, 0);
+  // ما ينتظر فعلًا لا يتكرر في البطاقة، والزائد عن السقف سطر واحد بعدده
+  assertEquals(weeklyDigest([{ id: 'a', title: 'x', emailed: false, created_at: d(1) }], now, new Set(['a'])), null);
+  const many = weeklyDigest(Array.from({ length: 7 }, (_, k) => ({ title: `t${k}`, emailed: false, created_at: d(1) })), now)!;
+  assertEquals([many.lines.length, many.more, many.total], [5, 2, 7]);
+});
+
+// الحارس المركزي للرسائل بلا موضوع: كل استدعاء sendMail بلا topic وبلا kind رمز أو تنبيه يُعدّ لكل ملف،
+// ولا يزيد عن هذا السجل المراجَع: مواعيد، ومدفوعات وسجلات قانونية، وما ينتظر فعل المستخدم، ونتائج نهائية،
+// وبريد غير المشارك (خبير، مقيِّم، فريق). أي بريد جديد بلا موضوع يكسر الاختبار حتى يُعطى موضوعًا من القائمة أو يُراجع هنا.
+// الأرقام تنقص فقط: ما يُوسم بموضوع يُنقص عدّه من هنا.
+const UNTAGGED: Record<string, number> = {
+  'activities.ts': 5, 'admin.ts': 3, 'capstone.ts': 11, 'certificates.ts': 2, 'coaching-groups.ts': 2, 'cohort-pulse.ts': 1,
+  'contact.ts': 2, 'coordinator.ts': 2, 'digest.ts': 1, 'doors.ts': 1, 'entitlements.ts': 1, 'erasure.ts': 1, 'experts.ts': 8,
+  'feedback360.ts': 6, 'final.ts': 1, 'impact.ts': 4, 'model-digest.ts': 3, 'notify.ts': 1, 'participant.ts': 1, 'passkeys.ts': 1,
+  'payments.ts': 4, 'peer.ts': 2, 'privacy.ts': 1, 'system.ts': 2, 'team.ts': 2, 'tracking.ts': 3,
+};
+Deno.test('لا بريد جديد بلا موضوع: كل إرسال بلا topic مسجل ومراجَع', async () => {
+  const found: Record<string, number> = {};
+  for await (const e of Deno.readDir(new URL('./', import.meta.url))) {
+    if (!e.isFile || !/\.(ts|js)$/.test(e.name) || e.name.endsWith('_test.ts')) continue;
+    const src = await Deno.readTextFile(new URL(`./${e.name}`, import.meta.url));
+    for (const m of src.matchAll(/(?<![\w.])sendMail\(/g)) {
+      let i = m.index! + m[0].length, depth = 1;
+      while (i < src.length && depth > 0) { const c = src[i++]; if (c === '(') depth++; else if (c === ')') depth--; }
+      const call = src.slice(m.index!, i);
+      if (/^sendMail\(to: string/.test(call) || /\btopic\b/.test(call) || /kind:\s*'(code|alert)'/.test(call)) continue;
+      found[e.name] = (found[e.name] || 0) + 1;
+    }
+  }
+  for (const [f, n] of Object.entries(found)) assert(n <= (UNTAGGED[f] || 0), `${f}: ${n} بريد بلا موضوع، والمراجَع ${UNTAGGED[f] || 0}`);
 });

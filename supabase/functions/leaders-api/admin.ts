@@ -1164,7 +1164,7 @@ async function notifyReview(participantId: string, requirementId: string, return
   const [row] = await readableReqTitles([{ stage_requirements: r }]);
   const title = row.stage_requirements?.title_ar || 'بند في رحلتك';
   sendMail(p.email, returned ? 'ملاحظة من المستشار على رحلتك' : 'اعتُمد بند في رحلتك',
-    reviewMail(p.full_name, title, returned, note ? String(note) : null), [], { category: 'journey', topic: returned ? 'review-returned' : 'review-approved' }).catch((e) => console.error(e));
+    reviewMail(p.full_name, title, returned, note ? String(note) : null), [], { category: 'journey', topic: returned || note ? 'review-returned' : 'review-approved' }).catch((e) => console.error(e));
 }
 
 export async function reviewRequirement(a: Admin, b: Body) {
