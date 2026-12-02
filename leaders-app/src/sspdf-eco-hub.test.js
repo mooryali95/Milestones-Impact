@@ -52,6 +52,69 @@ describe('SSPDF: المنظومة من داخل الأداة', () => {
     expect(await hubCross(client, { key: 'planner' }, opts)).toEqual({ ok: false, message: 'هذه الأداة ليست مفتوحة لك بعد' });
     expect(log.closed).toBe(1); expect(log.replaced).toEqual([]);
   });
+  // ردود متتالية: دالة ترمي، أو رقم حالة HTTP، أو جسم الرد
+  function seq(steps, extra) {
+    const e = env({}, extra);
+    e.slept = [];
+    e.opts.sleep = async (ms) => { e.slept.push(ms); };
+    e.opts.fetchImpl = async (u, o) => {
+      e.log.fetched.push({ u, o, body: JSON.parse(o.body) });
+      const s = steps[Math.min(e.log.fetched.length - 1, steps.length - 1)];
+      if (typeof s === 'function') return s();
+      if (typeof s === 'number') return { status: s, json: async () => ({ success: false, message: 'عطل' }) };
+      return { status: 200, json: async () => s };
+    };
+    return e;
+  }
+  const down = () => { throw new TypeError('Failed to fetch'); };
+  it('العبور: يعاد طلب التذكرة عند الانقطاع أو 503 ثم ينجح، بتراجع 300 ثم 900', async () => {
+    const e = seq([down, 503, { success: true, ticket: T, url: 'https://planner.example/' }]);
+    expect(await hubCross(e.client, { key: 'planner' }, e.opts)).toEqual({ ok: true });
+    expect(e.log.fetched.length).toBe(3);
+    expect(e.slept).toEqual([300, 900]);
+    expect(e.log.opened.length).toBe(1);
+    expect(e.log.replaced).toEqual(['https://planner.example/#eco=' + T]);
+    expect(e.log.closed).toBe(0);
+  });
+  it('العبور: ثلاث إخفاقات تغلق التبويب وتعيد الرسالة المعتادة، ولا محاولة رابعة', async () => {
+    const e = seq([down]);
+    expect(await hubCross(e.client, { key: 'planner' }, e.opts)).toEqual({ ok: false, message: 'تعذّر العبور الآن، حاول بعد قليل' });
+    expect(e.log.fetched.length).toBe(3);
+    expect([e.log.closed, e.log.replaced.length]).toEqual([1, 0]);
+    const h = seq([500, 502, 503]);
+    expect((await hubCross(h.client, { key: 'planner' }, h.opts)).ok).toBe(false);
+    expect([h.log.fetched.length, h.log.closed]).toEqual([3, 1]);
+  });
+  it('العبور: رفض الخادم (غير 500/502/503) لا يعاد', async () => {
+    const e = seq([{ success: false, message: 'هذه الأداة ليست مفتوحة لك بعد' }]);
+    expect((await hubCross(e.client, { key: 'planner' }, e.opts)).message).toBe('هذه الأداة ليست مفتوحة لك بعد');
+    expect(e.log.fetched.length).toBe(1);
+  });
+  it('المهلة: الطلب المعلّق يُقطع ويعاد', async () => {
+    let signal = null;
+    const e = seq([(() => new Promise(() => {})), { success: true, ticket: T, url: 'https://planner.example/' }]);
+    const inner = e.opts.fetchImpl;
+    e.opts.fetchImpl = (u, o) => { if (!signal) signal = o.signal; return inner(u, o); };
+    expect(await hubCross(e.client, { key: 'planner' }, { ...e.opts, timeoutMs: 15 })).toEqual({ ok: true });
+    expect(signal.aborted).toBe(true);
+    expect(e.log.fetched.length).toBe(2);
+  });
+  it('الحال تعاد مرة واحدة، والانضمام لا يعاد أبدًا', async () => {
+    const ok = { success: true, ready: true, member: true, apps: [] };
+    let e = seq([down, ok]);
+    expect(await hubState(e.client, e.opts)).toEqual(ok);
+    expect(e.log.fetched.length).toBe(2);
+    e = seq([down]);
+    expect(await hubState(e.client, e.opts)).toBe(null);
+    expect(e.log.fetched.length).toBe(2);
+    e = seq([down, ok]);
+    expect(await hubJoin(e.client, e.opts)).toBe(null);
+    expect(e.log.fetched.length).toBe(1);
+    e = seq([503, ok]);
+    expect(hubVisible(await hubJoin(e.client, e.opts))).toBe(false);
+    expect(e.log.fetched.length).toBe(1);
+    expect(e.slept).toEqual([]);
+  });
   it('حال كل أداة بسطر: المفتوح والمدفوع والمؤجل', () => {
     expect(toolNote({ open: true, cross: true })).toBe('يُفتح بحسابك مباشرة');
     expect(toolNote({ open: true, cross: false })).toBe('يُفتح بدخوله المعتاد');
