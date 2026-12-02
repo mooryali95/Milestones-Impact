@@ -9,16 +9,17 @@ import { readQuery, writeQuery } from './route.js';
 // autoView: { presets, counts } (المرحلة 15): إن لم يأت العرض من الرابط ولا من التنقل ولا مما تُرك ولا من اختيار صريح،
 // اختارت firstNonEmpty أول عرض غير فارغ بدل الافتراضي الفارغ، مرة واحدة بعد تحميل العدادات. العرض الآلي لا يُكتب
 // في الرابط ولا يُحفظ للعودة، فيبقى أي رابط صريح ثابتًا. العنصر الخامس auto = { from, to } حين اختير غير الافتراضي.
-export function useFilters(keys, initial = {}, { scope = '', defaults = {}, url = true, autoView = null } = {}) {
-  const [start] = useState(() => startWith(keys, { fromUrl: url ? readQuery() : '', initial, kept: scope ? recallState(scope) : null, defaults }));
+// hold: الشاشة تعرض صفحة واحدة الآن (صفحة المبادرة وسياق قائمتها في الرابط)، فلا تكتب الفلاتر فوق سؤال الرابط ولا تقرؤه
+export function useFilters(keys, initial = {}, { scope = '', defaults = {}, url = true, autoView = null, hold = false } = {}) {
+  const [start] = useState(() => startWith(keys, { fromUrl: url && !hold ? readQuery() : '', initial, kept: scope ? recallState(scope) : null, defaults }));
   const [state, setState] = useState(start.state);
   const [auto, setAuto] = useState(() => (autoView && start.viewIsAuto ? { from: start.state.view || '', to: null } : null));
   const isAuto = !!auto && state.view === (auto.to ?? auto.from);
   useEffect(() => {
     const out = isAuto ? { ...state, view: '' } : state;
-    if (url) writeQuery(encodeState(out));
+    if (url && !hold) writeQuery(encodeState(out));
     if (scope) { const { view, ...rest } = state; rememberState(scope, isAuto ? rest : state); } // eslint-disable-line no-unused-vars
-  }, [state, isAuto]); // eslint-disable-line
+  }, [state, isAuto, hold]); // eslint-disable-line
   // مغادرة الشاشة تُفرغ الفلاتر من العنوان
   useEffect(() => () => { if (url) writeQuery(''); }, []); // eslint-disable-line
   const pick = autoView && auto && auto.to === null ? firstNonEmpty(autoView.presets, autoView.counts, auto.from) : null;

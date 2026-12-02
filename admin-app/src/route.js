@@ -19,7 +19,8 @@ export const anchorOf = (hash) => {
   return /^[a-z0-9_-]{1,64}$/.test(a) ? a : null;
 };
 
-export const formatRoute = ({ ctx, tab, id }) => `#/${[ctx, tab, id].filter(Boolean).map(encodeURIComponent).join('/')}`;
+// query (اختياري): سؤال بعد «?» يُحمل مع المسار، مثل سياق القائمة في صفحة المبادرة (review-queue.js ctxParam)
+export const formatRoute = ({ ctx, tab, id, query = '' }) => `#/${[ctx, tab, id].filter(Boolean).map(encodeURIComponent).join('/')}${query ? `?${query}` : ''}`;
 
 // يدفع إلى سجل المتصفح (زر الرجوع يعيد الشاشة السابقة) ما لم يكن replace
 export function navigate(to, { replace = false } = {}) {

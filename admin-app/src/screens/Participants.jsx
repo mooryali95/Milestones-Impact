@@ -44,7 +44,8 @@ import BulkApprove from './BulkApprove.jsx';
 import DupCompare from './DupCompare.jsx';
 import { readQuery, writeQuery } from '../route.js';
 import { colsClass, OPTIONAL_COLS, readCols, writeCols } from '../pt-columns.js';
-import { keepSpot, navKey, position, queueLabel, readQueue, saveQueue, takeSpot } from '../review-queue.js';
+import { keepSpot, position, queueLabel, readQueue, saveQueue, takeSpot } from '../review-queue.js';
+import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
 import { MASTERY as LAB_MASTERY } from '../../../supabase/functions/leaders-api/lab.js';
 import { EFFORT_AR } from '../../../supabase/functions/leaders-api/answer-review.js';
 import { ONBOARDING_AR, ONBOARDING_STEPS, STUCK_STEPS as STUCK } from '../../../supabase/functions/leaders-api/onboarding.js';
@@ -471,12 +472,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const [picked, setTab] = useState(null); // التبويب الذي اختاره المدير في هذا الملف
   // موضعه في القائمة التي فُتح منها (لقطة الجلسة)، وإلا فلا شريط تنقل
   const pos = useMemo(() => position(readQueue(), id), [id]);
-  useEffect(() => {
-    if (!pos) return undefined;
-    const k = (e) => { const to = navKey(e); const dest = to && pos[to]; if (dest) { e.preventDefault(); onNav(dest); } };
-    addEventListener('keydown', k);
-    return () => removeEventListener('keydown', k);
-  }, [pos, onNav]);
+  useQueueKeys(pos, onNav);
   const [previewAs, setPreviewAs] = useState(false);
   // طلب الحذف: بطاقته أعلى الملف، وورقته تُفتح من البطاقة أو الشريط أو رابط بريد المالك (?erasure=open)
   const [erasure, setErasure] = useState(null);
@@ -796,22 +792,6 @@ export function Waiting({ w }) {
   // لا شيء ينتظر: شرطة خافتة، ونص لقارئ الشاشة (المرحلة 9)
   if (!w.who) return <><span className="la-muted" aria-hidden="true">—</span><span className="sr-only">لا شيء</span></>;
   return <span className={`la-chip ${w.who === 'admin' ? 'warn' : ''}`} title={w.text}>{w.who === 'admin' ? `الإدارة · ${w.n}` : `المشارك · ${w.n}`}</span>;
-}
-
-// شريط أعلى الملف: العودة للقائمة (بفلاترها كما تُركت)، وموضعه فيها، والسابق والتالي
-function QueueNav({ pos, onBack, onNav }) {
-  // فُتح من خارج قائمة (رابط مباشر أو بحث أو شاشة أخرى): سبب غياب التنقل ظاهر، لا إخفاء صامت (المرحلة 0)
-  if (!pos) return <span className="la-row"><button className="la-link" onClick={onBack}>→ كل المشاركين</button><small className="la-muted" data-testid="qnav-outside">فُتح الملف من خارج قائمة، فافتحه من القائمة للتنقل بين الملفات بالسابق والتالي.</small></span>;
-  return (
-    <nav className="la-qnav" aria-label="التنقل بين ملفات القائمة">
-      <button className="la-link" onClick={onBack}>→ القائمة</button>
-      <span className="la-qnav-at" aria-live="polite"><b>{pos.index}</b> من {pos.total}{pos.label ? ` · ${pos.label}` : ' في قائمتك'}</span>
-      <span className="la-row">
-        <button className="btn-sm ghost" disabled={!pos.prev} onClick={() => onNav(pos.prev)} title="السابق (→ أو K)">→ السابق</button>
-        <button className="btn-sm ghost" disabled={!pos.next} onClick={() => onNav(pos.next)} title="التالي (← أو J)">التالي ←</button>
-      </span>
-    </nav>
-  );
 }
 
 export default function Participants({ orgs, canWrite, personId, onOpen, initialStatus }) {
