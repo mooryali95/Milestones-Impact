@@ -20,6 +20,10 @@ const deviceOf = (ua = '') => {
 };
 const when = (t) => (t ? new Date(t).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '');
 
+// بطاقة «ماذا ترى جهتك» مخفية عن المشارك بقرار المالك 2026-12-02: عدد المطّلعين وصلاحياتهم وخانة الموافقة تقلقه،
+// ويكفي أن السياسة تذكر اطلاع الجهة المرشِّحة إجمالًا. المكوّن محفوظ ويعود بهذا الثابت
+const SHOW_ORG_VISIBILITY = false;
+
 // ماذا ترى جهتك: الشفافية قبل الاطلاع. ما لا يُذكر هنا لا يخرج من الخادم لجهتك
 function OrgVisibility() {
   const [d, setD] = useState(null);
@@ -322,7 +326,7 @@ export default function Profile({ me, onSaved, onboarding, onCancel }) {
         </section>
       )}
       {!onboarding && me.participant.status !== 'completed' && <PreManager inSettings />}
-      {!onboarding && <OrgVisibility />}
+      {!onboarding && SHOW_ORG_VISIBILITY && <OrgVisibility />}
       {!onboarding && !me.participant.is_demo && <LeaderPageEditor />}
       {!onboarding && <Passkeys bump={pk} onCount={setPk} />}
       {!onboarding && <Devices />}

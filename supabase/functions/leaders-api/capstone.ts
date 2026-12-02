@@ -42,6 +42,7 @@ import { annexTimeline } from './capstone-annexes.js';
 import { CHECKPOINTS } from './tracking.js';
 import { chapterDiff } from './capstone-versions.js';
 import { cleanReason, cohortEnded, coreBase, coreEditable, coreUpdateState, CORE_UPDATE_AR, decisionError, earlierVerify, participantView, pendingOf, pendingSent, restorePlan } from './capstone-core-update.js';
+import { orgShared } from './org-share.js';
 
 type Body = Record<string, any>;
 
@@ -1092,7 +1093,7 @@ export async function coordDocExport(c: any, b: Body) {
   const { data: st0 } = await db.from('capstones').select('status').eq('participant_id', p.id).maybeSingle();
   if ((st0 as any)?.status !== 'approved' && !coordSeesAllStates(perms)) throw new Fail('تُعرض الوثيقة للجهة بعد اعتمادها', 403, 'not_approved');
   const r = await recordAndBuild(p, 'org');
-  const show = perms.scores && !!p.org_share_consented_at;
+  const show = perms.scores && orgShared(p);
   const document = await withTracking(docLevelsFor(r.doc, show), p.id);
   const fp = docFingerprint(document);
   const status = r.doc?.meta?.status || 'draft';
@@ -1589,7 +1590,7 @@ export async function sponsorGet(b: Body) {
   const out = {
     success: true, done: c.sponsor_status !== 'pending', decision: c.sponsor_status,
     // D18: الراعي لا يرى مستوى الوثيقة ولا مسارها إلا بموافقة المشارك
-    sponsor: c.sponsor_name, doc: docLevelsFor(await recordFor(c.participants, 'sponsor'), !!c.participants?.org_share_consented_at),
+    sponsor: c.sponsor_name, doc: docLevelsFor(await recordFor(c.participants, 'sponsor'), orgShared(c.participants)),
     // من قبل الوثيقة فعلًا، بالدور وحده (doerAr في الشاشة)
     accepted_by: c.participants?.id ? doerKind((await decidersOf(DECISION_ACTIONS, [c.participants.id]))[c.participants.id]) : 'advisor',
   };
@@ -1664,7 +1665,7 @@ export async function orgDoc(orgId: string, b: Body, permissions: unknown = null
   if (c?.status !== 'approved' && !coordSeesAllStates(perms)) throw new Fail('تُعرض الوثيقة للجهة بعد اعتمادها', 403, 'not_approved');
   if (coord) await audit('coordinator', coord.email || null, 'coord.capstone', 'capstones', p.id, null, { status: c?.status || 'draft', organization_id: orgId });
   // D18: مستوى الوثيقة ومسارها للمنسق بصلاحية المستويات وموافقة المشارك معًا، كما في لوحة الجهة
-  const show = perms.scores && !!p.org_share_consented_at;
+  const show = perms.scores && orgShared(p);
   return { success: true, doc: await withTracking(docLevelsFor(await recordFor(p, 'org'), show), p.id), stage: capstoneStage({ status: c?.status || 'draft' }, stageCtxOf(c)),
     can: { download: perms.export, clean: perms.export && perms.clean_download } };
 }

@@ -28,6 +28,7 @@ import { listed } from './counting.ts';
 import { completionTimes } from './cohort-times.ts';
 import { visitFor } from './cohort-visits.ts';
 import { annotateJourney } from './cohort-changes.js';
+import { ORG_SHARE_CONSENT_REQUIRED, orgShared } from './org-share.js';
 
 type Ctx = { ip: string | null; ua: string | null };
 type Body = Record<string, any>;
@@ -175,8 +176,8 @@ export async function dashboardFor(c: any) {
   }));
   const levelsBy: Record<string, Record<string, string>> = {};
   for (const l of levels as any[]) (levelsBy[l.participant_id] ||= {})[l.dimension] = l.level;
-  // المستويات لا تخرج للجهة إلا بموافقة المشارك المسجلة (org_share_consented_at)، فوق صلاحية المنسق
-  const shared = new Set((rows as any[]).filter((r: any) => r.org_share_consented_at).map((r: any) => r.id));
+  // المستويات للجهة بصلاحية المنسق (scores)، وموافقة المشارك لم تعد شرطًا (org-share.js، قرار المالك 2026-12-02)
+  const shared = new Set((rows as any[]).filter((r: any) => orgShared(r)).map((r: any) => r.id));
 
   // الأرقام المجمّعة من كل مشاركي الجهة، والصفوف الفردية تمر عبر الصلاحيات (بلا «القائمة» لا صف واحد)
   const full = d.participants.map((p: any) => ({ ...p, progress: progressBy[p.id] ?? 0, stage: stageBy[p.id] ?? null,
@@ -263,8 +264,8 @@ export async function impactFor(c: any) {
   const scores = coordPermissions(c.permissions).scores;
   // دون الحد الأدنى تكشف المتوسطات درجة الفرد: تبقى الأعداد وتُحجب المقارنة
   if ((r.counts?.paired ?? 0) < MIN_COHORT) return { counts: r.counts, cohort: null, transfer: null, caution: null, suppressed: MIN_COHORT, participants: [] };
-  // الصفوف بالأسماء لمن وافق على اطلاع جهته على مستوياته فقط
-  const { data: ok } = await listed(db.from('participants').select('id').eq('organization_id', c.organization_id).not('org_share_consented_at', 'is', null));
+  // الصفوف بالأسماء بصلاحية scores، وموافقة المشارك شرط فقط إن أُعيد ORG_SHARE_CONSENT_REQUIRED (org-share.js)
+  const { data: ok } = await listed(ORG_SHARE_CONSENT_REQUIRED ? db.from('participants').select('id').eq('organization_id', c.organization_id).not('org_share_consented_at', 'is', null) : db.from('participants').select('id').eq('organization_id', c.organization_id));
   const shared = new Set((ok || []).map((x: any) => x.id));
   // D18: متوسط الجميع مع صفوف من وافق يكشف بالطرح نتيجة من لم يوافق إن قلّوا. فالصفوف بالأسماء لا تخرج
   // إلا إن كان غير الموافقين من المقيسين صفرًا أو بلغوا حد الإخفاء نفسه

@@ -10,6 +10,7 @@
 // خليتها «غير متاح» ولا يُحذف صفه. كل ذلك يُطبَّق على الخادم، والواجهة تعرض ما يرده فقط.
 import { DIMENSIONS, LEVEL_AR, PARTICIPANT_STATUS } from './labels.js';
 import { FINAL_DECISION_AR } from './final.js';
+import { orgShared } from './org-share.js';
 
 export const WITHHELD = 'غير متاح';
 export const PEXPORT_MAX_IDS = 5000;
@@ -131,7 +132,7 @@ export function exportRows(data, columns, policy) {
   const by = (xs, k = 'participant_id') => { const m = new Map(); for (const x of xs || []) { if (!m.has(x[k])) m.set(x[k], []); m.get(x[k]).push(x); } return m; };
   const place = by(data.placements);
   return (data.people || []).map((p) => {
-    const hidden = policy.consent && !p.org_share_consented_at;
+    const hidden = policy.consent && !orgShared(p);
     const lv = Object.fromEntries((place.get(p.id) || []).map((x) => [x.dimension, x]));
     const base = data.baseline?.[p.id] || {};
     const cmp = Object.fromEntries((data.compare?.[p.id]?.dimensions || []).map((d) => [d.dimension, d]));

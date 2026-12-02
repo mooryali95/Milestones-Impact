@@ -269,18 +269,12 @@ test('9: زر الخطوة التالية يمرر إلى البند نفسه و
   expect((await rect(item)).top).toBeGreaterThanOrEqual((await rect(page.locator('.topbar'))).bottom);
 });
 
-test('10: مربع الموافقة في «ملفي» بجانب نصه وبحجم يُلمس', async ({ page }) => {
+test('10: «ملفي» لا يعرض بطاقة «ماذا ترى جهتك» ولا مربع الموافقة (قرار المالك 2026-12-02)', async ({ page }) => {
   await open(page);
   await page.locator('.tabbar').getByRole('button', { name: 'ملفي' }).click();
-  const label = page.locator('.org-see .consent-check');
-  await label.scrollIntoViewIfNeeded();
-  const [box, text] = await Promise.all([rect(label.locator('input')), rect(label.locator('span'))]);
-  expect(box.width).toBeGreaterThanOrEqual(24);
-  expect(box.height).toBeGreaterThanOrEqual(24);
-  // في السطر الأول من نصه لا فوقه (كان 13 بكسل وحده في سطر)
-  expect(Math.abs(box.top - text.top)).toBeLessThan(12);
-  await label.locator('span').click();
-  await expect(label.locator('input')).toBeChecked();
+  await expect(page.locator('.tabbar')).toBeVisible();
+  await expect(page.locator('.org-see')).toHaveCount(0);
+  await expect(page.locator('.consent-check')).toHaveCount(0);
 });
 
 test('10: صيغة الوقت واحدة في بطاقة «جلستك الآن» وفي قائمة الجلسات', async ({ page }) => {

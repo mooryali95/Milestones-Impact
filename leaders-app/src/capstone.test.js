@@ -265,12 +265,13 @@ describe('الوثيقة الاحترافية', () => {
     expect(html(docLevelsFor(full, true))).toContain('مستوى احترافي');
     expect(html(docLevelsFor(full, true))).toContain('ملف التعريف الخاص');
   });
-  it('الخادم: وثيقة المنسق بصلاحية المستويات وموافقة المشارك، ووثيقة الراعي بالموافقة', () => {
+  // قرار المالك 2026-12-02: البوابة orgShared (org-share.js) لا تشترط الموافقة ما دام ORG_SHARE_CONSENT_REQUIRED false
+  it('الخادم: وثيقة المنسق بصلاحية المستويات وبوابة orgShared، ووثيقة الراعي بالبوابة نفسها', () => {
     const src = readFileSync(resolve(process.cwd(), 'supabase/functions/leaders-api/capstone.ts'), 'utf8');
     // بعد قرار 2026-12-02: الإذن الفردي «المبادرات» يُقرأ بقالب الحساب، ويُرد وسم الحالة وما يحق له من التحميل مع الوثيقة
     expect(src).toMatch(/const perms = coordPermissions\(permissions, coord\?\.template\);\n\s+if \(c\?\.status !== 'approved' && !coordSeesAllStates\(perms\)\) throw/);
-    expect(src).toMatch(/const show = perms\.scores && !!p\.org_share_consented_at;\n\s+return \{ success: true, doc: await withTracking\(docLevelsFor\(await recordFor\(p, 'org'\), show\), p\.id\), stage: /);
-    expect(src).toMatch(/doc: docLevelsFor\(await recordFor\(c\.participants, 'sponsor'\), !!c\.participants\?\.org_share_consented_at\)/);
+    expect(src).toMatch(/const show = perms\.scores && orgShared\(p\);\n\s+return \{ success: true, doc: await withTracking\(docLevelsFor\(await recordFor\(p, 'org'\), show\), p\.id\), stage: /);
+    expect(src).toMatch(/doc: docLevelsFor\(await recordFor\(c\.participants, 'sponsor'\), orgShared\(c\.participants\)\)/);
     expect(src).toMatch(/export async function orgDoc\(orgId: string, b: Body, permissions: unknown = null, coord: any = null\)/);
     const index = readFileSync(resolve(process.cwd(), 'supabase/functions/leaders-api/index.ts'), 'utf8');
     // بعد فحص مفتاح الرؤية coord_initiatives (تدقيق 2026-11-14، N6) تُسلَّم الوثيقة بصلاحيات المنسق كما كانت
