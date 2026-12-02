@@ -638,13 +638,35 @@ const CAP_TABLE = [
   { key: 'ready', label: 'الجاهزية', sort: true, cell: (x) => (x.readiness != null ? `${x.readiness}%` : <Missing reason={CAP_MISSING.ready} />) },
   { key: 'score', label: 'المعيار', sort: true, fold: true, get: (x) => x.score, cell: (x) => x.score ?? <Missing reason={CAP_MISSING.score} /> },
   { key: 'at', label: 'سُلّمت', sort: true, fold: true, get: (x) => x.submitted_at, cell: (x) => (x.submitted_at ? date(x.submitted_at) : <Missing reason={CAP_MISSING.at} />) },
-  // العرض والتحميل من الصف (قرار المالك 2026-12-02): أي وثيقة بأي حالة، والتحميل بختم حالتها ومسجل admin.docExport
-  { key: 'doc', label: 'الوثيقة', cell: (x) => <RowDoc id={x.participant_id} name={x.initiative || x.full_name || ''} /> },
+  // العرض والتحميل من الصف (قرار المالك 2026-12-02): أي وثيقة بأي حالة، والتحميل بقائمة خيارات (وسم الحالة أو نظيفة، مؤسسية أو ملف العمل) ومسجل admin.docExport
+  { key: 'doc', label: 'الوثيقة', cell: (x) => <RowDoc id={x.participant_id} name={x.initiative || x.full_name || ''} status={x.status} /> },
 ];
-function RowDoc({ id, name }) {
+// خيارات «تحميل» في الصف (قرار المالك 2026-12-02): الإدارة ترى كل الحالات وتحمّل بوسم الحالة (للاطلاع) أو نسخة نظيفة بلا وسم ولا رمز،
+// من الوثيقة المؤسسية أو ملف العمل الكامل. كلها من admin.doc-export نفسه (التدقيق والحالة والتذكرة)، والفرق في القالب والغلاف وحدهما
+export const ROW_DL_KINDS = [
+  { kind: 'institutional', label: 'الوثيقة المؤسسية', hint: 'نسخة الإرسال بلا ملاحق', preset: 'send', options: { annex: false, decision: false, appendix: false, qr: false } },
+  { kind: 'working', label: 'ملف العمل الكامل', hint: 'بالملاحق وما ينقص', preset: 'full', options: { annex: true, decision: true, appendix: true, qr: false } },
+];
+export const rowDlCopies = (status) => [
+  { clean: false, label: status === 'approved' ? 'النسخة المعتمدة' : `بوسم الحالة «${STATUS[status] || STATUS.draft}» (للاطلاع)` },
+  { clean: true, label: 'نسخة نظيفة بلا وسم' },
+];
+function RowDoc({ id, name, status }) {
   const { toast } = useUI();
   const [busy, setBusy] = useState('');
+  const [open, setOpen] = useState(false);
+  const wrap = useRef(null);
+  const trigger = useRef(null);
+  const menu = useRef(null);
   const stop = (e) => { e.stopPropagation(); };
+  const close = (focus = true) => { setOpen(false); if (focus) trigger.current?.focus(); };
+  useEffect(() => {
+    if (!open) return undefined;
+    menu.current?.querySelector('[role=menuitem]')?.focus({ preventScroll: true });
+    const out = (e) => { if (wrap.current && !wrap.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', out);
+    return () => document.removeEventListener('mousedown', out);
+  }, [open]);
   const show = async (e) => {
     stop(e);
     setBusy('view');
@@ -653,17 +675,17 @@ function RowDoc({ id, name }) {
     if (!r.success) return toast(r.message);
     openDoc(r.doc, toast, 'working', null, { annex: true }, r.pdf);
   };
-  const get = async (e) => {
-    stop(e);
+  const get = async (k, clean) => {
+    setOpen(false);
     const ios = isIOS();
     const win = ios ? window.open('', '_blank') : null;
     setBusy('pdf');
     try {
-      const options = { annex: false, decision: false, appendix: false, qr: false };
-      const r = await L('admin.doc-export', { participant_id: id, preset: 'send', options });
+      const r = await L('admin.doc-export', { participant_id: id, preset: k.preset, options: k.options, clean });
       if (!r.success) { win?.close(); setBusy(''); return toast(r.message); }
-      const [{ finalDocument }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
-      const out = stampByStage(finalDocument(r.doc, options), r.stage);
+      const [{ finalDocument, renderInitiative }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
+      const body = k.kind === 'working' ? renderInitiative(r.doc, 'working', k.options) : finalDocument(r.doc, k.options);
+      const out = stampByStage(body, r.stage, { clean });
       const how = await downloadBest(out.meta, out.body, { server: r.pdf, win });
       toast(downloadDoneAr(how, !!r.pdf, ios));
     } catch (err) {
@@ -672,11 +694,41 @@ function RowDoc({ id, name }) {
       toast(downloadErrorAr(err));
     }
     setBusy('');
+    trigger.current?.focus();
   };
+  const nav = (e) => {
+    stop(e);
+    if (e.key === 'Escape') { e.preventDefault(); return close(); }
+    if (e.key === 'Tab') return close(false);
+    const items = [...(menu.current?.querySelectorAll('[role=menuitem]') || [])];
+    const i = items.indexOf(document.activeElement);
+    const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key];
+    if (to == null || !items.length) return;
+    e.preventDefault();
+    items[(to + items.length) % items.length].focus();
+  };
+  const copies = rowDlCopies(status);
   return (
-    <span className="la-row" onClick={stop} onKeyDown={stop} role="group" aria-label={`وثيقة ${name}`}>
-      <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={show} aria-label={`عرض: ${name}`} data-testid="row-view">{busy === 'view' ? 'لحظة…' : 'عرض'}</button>
-      <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={get} aria-label={`تحميل: ${name}`} data-testid="row-pdf">{busy === 'pdf' ? 'لحظة…' : 'تحميل'}</button>
+    <span className="cps-rowdoc" ref={wrap} onClick={stop} onKeyDown={stop} role="group" aria-label={`وثيقة ${name}`}>
+      <button type="button" className="cps-rowdoc-btn" disabled={!!busy} onClick={show} aria-label={`عرض وثيقة ${name}`} data-testid="row-view">{busy === 'view' ? 'لحظة…' : 'عرض'}</button>
+      <button type="button" ref={trigger} className="cps-rowdoc-btn" disabled={!!busy} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((x) => !x)} aria-label={`تحميل وثيقة ${name}`} data-testid="row-pdf">
+        {busy === 'pdf' ? 'لحظة…' : <>تحميل <span aria-hidden="true" className="cps-caret">▾</span></>}
+      </button>
+      {open && (
+        <div ref={menu} className="cps-dl-menu" role="menu" aria-label={`خيارات تحميل وثيقة ${name}`} onKeyDown={nav} data-testid="row-dl-menu">
+          <p className="cps-dl-state">الحالة الآن: <CapChip status={status} /></p>
+          {ROW_DL_KINDS.map((k) => (
+            <div key={k.kind} role="group" aria-label={k.label} className="cps-dl-group">
+              <p className="cps-dl-head" aria-hidden="true">{k.label} <small>{k.hint}</small></p>
+              {copies.map((c) => (
+                <button key={String(c.clean)} type="button" role="menuitem" className="cps-dl-item" data-testid={`row-dl-${k.kind}-${c.clean ? 'clean' : 'stamped'}`} onClick={() => get(k, c.clean)}>
+                  {c.label}{c.clean && <small>بلا ختم ولا علامة ولا رمز تحقق</small>}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
     </span>
   );
 }
