@@ -43,9 +43,12 @@ export default function EcoHub({ client, active }) {
     if (r.ok) setOpen(false); else setErr(r.message);
   };
 
+  // العبور جارٍ: وهج المعيّن ينبض بلا كلمة، والنص للقارئ الآلي وحده
+  const crossing = !!busy && busy !== "join";
+
   return (
     <div className="relative" ref={root}>
-      <button type="button" ref={door} className="eco-door" aria-label="المنظومة" title="المنظومة" aria-haspopup="dialog" aria-expanded={open}
+      <button type="button" ref={door} className={"eco-door" + (crossing ? " is-crossing" : "")} aria-label="المنظومة" title="المنظومة" aria-haspopup="dialog" aria-expanded={open}
         onClick={() => { setErr(""); setOpen((o) => !o); }}><i aria-hidden="true" style={{ background: B.gold }} /></button>
       {open && (
         <div role="dialog" aria-label="منظومة Milestone Impact" className="eco-panel absolute top-full right-0 mt-2 z-30 overflow-hidden"
@@ -59,7 +62,7 @@ export default function EcoHub({ client, active }) {
               {eco.apps.map((a) => {
                 const body = (<>
                   <span className="block text-sm font-bold" {...(a.latin ? { lang: "en", dir: "ltr", style: { textAlign: "right" } } : {})}>{a.name}</span>
-                  <span className="block text-xs mt-0.5" style={{ color: a.open ? "#C9D3D8" : "#8FA0A8" }}>{busy === a.key ? "جارٍ العبور" : toolNote(a)}</span>
+                  <span className="block text-xs mt-0.5" style={{ color: a.open ? "#C9D3D8" : "#8FA0A8" }}>{toolNote(a)}</span>
                 </>);
                 const cls = "eco-row block w-full text-right px-4 py-3";
                 return (
@@ -78,6 +81,7 @@ export default function EcoHub({ client, active }) {
                 style={{ background: B.gold, color: B.petrol, borderRadius: 2, minHeight: 44, opacity: busy ? 0.6 : 1 }}>{busy === "join" ? "جارٍ الدخول" : "ادخل المنظومة"}</button>
             </div>
           )}
+          <span role="status" className="sr-only">{crossing ? "جارٍ العبور" : ""}</span>
           {err && <p role="alert" className="m-0 px-4 py-3 text-xs" style={{ color: "#F0C9A0" }}>{err}</p>}
         </div>
       )}
