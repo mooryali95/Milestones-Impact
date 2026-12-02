@@ -10,7 +10,7 @@ import { rolesOf, wrongDoor } from './doors.ts';
 import {
   allFor, audit, CONFIG, consentNeeded, coordinatorInviteMail, orgJoinUrl, logConsent, mailTopicPolicy, orgAccessMail, coordinatorSignInMail, coordinatorWeeklyMail, db, Fail, hash, mailGuard, must, randomCode, randomToken, reserveCodeAttempt, sendMail, sendOrDiscard,
 } from './core.ts';
-import { orgCohort, coordParticipant, coordPermissions, COORD_TEMPLATES, isEmail, MIN_COHORT, orgVisibility, templateOf, viewerActive, isoWeek, latinDigits, normalizeEmail, normalizePhone } from './logic.js';
+import { orgCohort, coordParticipant, coordPermissions, coordSeesAllStates, COORD_TEMPLATES, isEmail, MIN_COHORT, orgVisibility, templateOf, viewerActive, isoWeek, latinDigits, normalizeEmail, normalizePhone } from './logic.js';
 import { contactFor, org as orgPayload, requireWrite } from './admin.ts';
 // لصفوف «المتابعة» في ملف الدفعة (rosterRows): القراءتان نفساهما اللتان في قائمة المشاركين
 import { baselineProgress, lastActiveFor } from './admin.ts';
@@ -289,7 +289,7 @@ export async function dashboard(c: any) {
   // محفظة مبادرات الدفعة: المعتمدة وحدها، فالمسودة عمل المشارك قبل أن يكتمل
   // والأسماء فيها لمن يرى قائمة المشاركين فقط
   // وبإذن «المبادرات» الفردي (قرار المالك 2026-12-02) كل الحالات بوسمها، ليتابع المسؤول أين وصل كل مشارك
-  const allStates = list && coordPermissions(c.permissions, c.template).initiatives;
+  const allStates = coordSeesAllStates(coordPermissions(c.permissions, c.template));
   r.initiatives = inits.filter((x: any) => allStates || x.status === 'approved')
     .map((x: any) => (list ? x : { ...x, participant_id: null, full_name: null }));
   // أثر المبادرات في الجهة: من ملخص المتابعة نفسه الذي يراه القائد والمستشار، للمعتمدة وحدها

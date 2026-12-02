@@ -74,3 +74,13 @@ Deno.test('اعتماد المقبولة المعلقة: العدد قبل ال�
   const kept: any = await X.adminApprovePending({ email: 'a@example.sa' } as any, { dry: true });
   assertEquals(kept.count, 0);
 });
+
+Deno.test('المجدول الأسبوعي: يختار ما أبقاه مسار القبول وحده ولو رفضه راعٍ قبلًا، ولا يمس المقبولات السابقة', async () => {
+  assertEquals(X.heldByAccept({ status: 'accepted', sponsor_status: 'declined', doc_options: { review: { held_at: iso(-40 * DAY) } } }), true);
+  assertEquals(X.heldByAccept({ status: 'accepted', sponsor_status: null, doc_options: {} }), false);
+  const tables = await world([{ participant_id: U(920008), status: 'accepted', sponsor_status: null, score: 80, reviewed_at: iso(-40 * DAY) }]);
+  const r = await X.settleHeldAccepted();
+  assertEquals(r.approved, 0, 'المقبولة السابقة لزر الإدارة بعد عرض العدد');
+  assertEquals(tables.capstones[0].status, 'accepted');
+  assertEquals(tables.audit_log.filter((x) => x.action === 'capstone.approve-held').length, 0);
+});

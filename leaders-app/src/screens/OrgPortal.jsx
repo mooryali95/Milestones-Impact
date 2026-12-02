@@ -13,6 +13,7 @@ import { HeaderActions } from '../TopBar.jsx';
 import { filterRows, sortRows, stageOf, stageOptions, isStale, NOT_STARTED, PRE_BASELINE, STALE, STALE_DAYS } from '../coord.js';
 import { LEVELS, RESEND_SECONDS } from '../labels.js';
 import { ErrorBox, JourneySkeleton, POPUP_BLOCKED } from '../ui.jsx';
+import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
 import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
@@ -129,6 +130,7 @@ const HEALTH_CHIP = { green: 'ok', amber: 'warn', red: 'bad', stale: 'warn', pen
 const pctOf = (v) => (v == null ? '·' : `${v}%`);
 function Initiatives({ list, outcomes, perms = {} }) {
   const [msg, setMsg] = useState('');
+  const [done, setDone] = useState('');
   const [busy, setBusy] = useState('');
   if (!list.length) return null;
   const approved = list.filter((x) => x.status === 'approved');
@@ -144,17 +146,22 @@ function Initiatives({ list, outcomes, perms = {} }) {
     if (!writeDocument(win, meta, body)) setMsg(POPUP_BLOCKED);
   };
   // التحميل بصلاحية التصدير، بوسم الحالة، وبلا وسم بإذن «تحميل بلا وسم» وحده. الخادم يفحص الصلاحيتين ويسجل كل طلب
+  // رسائل التحميل بنمط المشارك (المرحلة 5): الخطأ بسببه، والنجاح ظاهر، وiOS بنافذة تُفتح مع النقرة
   const download = async (x, clean = false) => {
-    setBusy(`${x.participant_id}:${clean ? 'clean' : 'pdf'}`); setMsg('');
+    const ios = isIOS();
+    const win = ios ? window.open('', '_blank') : null;
+    setBusy(`${x.participant_id}:${clean ? 'clean' : 'pdf'}`); setMsg(''); setDone('');
     try {
       const r = await coordCall('coord.doc-export', { participant_id: x.participant_id, clean });
-      if (!r.success) { setBusy(''); return setMsg(r.message); }
+      if (!r.success) { win?.close(); setBusy(''); return setMsg(r.message); }
       const [{ finalDocument, EXPORT_PRESETS }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
       const out = stampByStage(finalDocument(r.doc, clean ? { ...EXPORT_PRESETS.send, qr: false } : EXPORT_PRESETS.send), r.stage, { clean });
-      await downloadBest(out.meta, out.body, { server: r.pdf });
+      const how = await downloadBest(out.meta, out.body, { server: r.pdf, win });
+      setDone(downloadDoneAr(how, !!r.pdf, ios));
     } catch (e) {
       console.error(e);
-      setMsg('تعذّر بناء الملف في هذا المتصفح. افتح الوثيقة واختر «طباعة» ثم «حفظ PDF».');
+      win?.close();
+      setMsg(downloadErrorAr(e));
     }
     setBusy('');
   };
@@ -171,7 +178,8 @@ function Initiatives({ list, outcomes, perms = {} }) {
           <div><b>{outcomes.verified}</b><small>مراجعة أثر أكّدها الرعاة</small></div>
         </div>
       )}
-      {msg && <div className="alert err">{msg}</div>}
+      {msg && <div className="alert err" role="alert" ref={(n) => n?.scrollIntoView?.({ block: 'nearest' })}>{msg}</div>}
+      {done && <div className="alert ok">{done}</div>}
       {/* على الجوال بطاقة لكل مبادرة بنمط قائمة المشاركين نفسه (org-8): كان الجدول يُمرَّر أفقيًا وزر الوثيقة خارج الشاشة */}
       <div className="op-scroll"><table className="op-people">
         <caption className="sr-only">محفظة مبادرات الجهة</caption>
@@ -185,9 +193,9 @@ function Initiatives({ list, outcomes, perms = {} }) {
             <td data-label="تحقق المنافع">{x.tracking ? pctOf(x.tracking.benefits.realization) : '·'}</td>
             <td data-label="التكلفة">{x.cost != null ? Math.round(x.cost).toLocaleString('en-US') : '·'}</td>
             <td className="op-wide">{readable(x) && <>
-              <button className="link small" onClick={() => open(x)}>الوثيقة</button>
-              {perms.export && <> · <button className="link small" disabled={!!busy} data-testid="org-pdf" onClick={() => download(x)}>{busy === `${x.participant_id}:pdf` ? 'لحظة…' : 'تحميل'}</button></>}
-              {perms.export && perms.clean_download && <> · <button className="link small" disabled={!!busy} data-testid="org-clean" onClick={() => download(x, true)}>{busy === `${x.participant_id}:clean` ? 'لحظة…' : 'تحميل بلا وسم'}</button></>}
+              <button className="link small" aria-label={`وثيقة ${x.initiative}`} onClick={() => open(x)}>الوثيقة</button>
+              {perms.export && <> · <button className="link small" disabled={!!busy} data-testid="org-pdf" aria-label={`${x.stage?.download || 'تحميل'}: ${x.initiative}`} onClick={() => download(x)}>{busy === `${x.participant_id}:pdf` ? 'لحظة…' : (x.stage?.download || 'تحميل')}</button></>}
+              {perms.export && perms.clean_download && <> · <button className="link small" disabled={!!busy} data-testid="org-clean" aria-label={`تحميل بلا وسم: ${x.initiative}`} onClick={() => download(x, true)}>{busy === `${x.participant_id}:clean` ? 'لحظة…' : 'تحميل بلا وسم'}</button></>}
             </>}</td>
           </tr>
         ))}</tbody>

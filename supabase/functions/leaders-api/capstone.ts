@@ -13,7 +13,7 @@ import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, m
 import { capstoneSettingsOf, cohortOf, contentLevelsFor, defaultProgramId, programEndOf } from './programs.ts';
 import { capstoneEndState, finalConfig, projectShare, todayUtc } from './final.js';
 import { emailsOf } from './account-emails.ts';
-import { answeredModels, approvalOf, cardGateOf, viewTable, workMinutes, coordPermissions, isEmail, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
+import { answeredModels, approvalOf, cardGateOf, viewTable, workMinutes, coordPermissions, coordSeesAllStates, isEmail, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
 import { summaryFromCard } from './business-case.js';
 import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
@@ -1089,6 +1089,8 @@ export async function coordDocExport(c: any, b: Body) {
   if (!perms.export) throw new Fail('التحميل بصلاحية التصدير من فريق البرنامج', 403, 'export');
   const clean = b.clean === true;
   if (clean && !perms.clean_download) throw new Fail('التحميل بلا وسم بإذن من فريق البرنامج', 403, 'clean_download');
+  const { data: st0 } = await db.from('capstones').select('status').eq('participant_id', p.id).maybeSingle();
+  if ((st0 as any)?.status !== 'approved' && !coordSeesAllStates(perms)) throw new Fail('تُعرض الوثيقة للجهة بعد اعتمادها', 403, 'not_approved');
   const r = await recordAndBuild(p, 'org');
   const show = perms.scores && !!p.org_share_consented_at;
   const document = await withTracking(docLevelsFor(r.doc, show), p.id);
@@ -1484,6 +1486,11 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     const ctx = await rightsCtx(p);
     const held = holdBeforeApproval({ ...c, status: 'accepted', score, reviewed_at: now }, (c as any)?.doc_options?.review, acceptCfg, todayUtc(), ctx.formula, ctx.frozen);
     if (!held) await approve(p, a.email, ADVISOR_APPROVAL_AR, by);
+    // علامة الإبقاء: المجدول الأسبوعي لا يعتمد إلا ما أبقاه هذا المسار، لا مقبولات سابقة (تلك لزر الإدارة بعد عرض العدد)
+    else {
+      const opts = (c as any)?.doc_options || {};
+      must(await db.from('capstones').update({ doc_options: { ...opts, review: { ...(opts.review || {}), held_at: now } } }).eq('participant_id', p.id));
+    }
   } else if (waive) await approve(p, a.email, waive, by);
   else {
     try { await inviteSponsor(p, c, charter, by); }
@@ -1501,10 +1508,11 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
 // ── اعتماد المقبولة المعلقة (قرار المالك 2026-12-02) ──
 // المقبولة التي تنتظر راعيًا (pending أو expired) أو بلا راعٍ ونافذتها انقضت تُعتمد باستدعاء approve() نفسه، فتُجمَّد لقطتها
 // وتُمنح نقاطها كأي اعتماد. تُستثنى ما دون العتبة ونافذة إعادة التقديم مفتوحة (holdBeforeApproval)، وما في برنامج أبقى تأييد الراعي.
+// onlyHeld: ما أبقاه مسار القبول وحده (doc_options.review.held_at)، أيًّا كان sponsor_status (رفض راعٍ قديم لا يعلّقها)
+export const heldByAccept = (c: any) => !!c?.doc_options?.review?.held_at;
 async function pendingAccepted(onlyHeld = false) {
-  let q = db.from('capstones').select('*, participants!inner(*)').eq('status', 'accepted').limit(1000);
-  if (onlyHeld) q = q.is('sponsor_status', null);
-  const rows = (must(await q) || []) as any[];
+  const q = db.from('capstones').select('*, participants!inner(*)').eq('status', 'accepted').limit(1000);
+  const rows = ((must(await q) || []) as any[]).filter((c) => !onlyHeld || heldByAccept(c));
   const out: { c: any; p: any; held: boolean }[] = [];
   for (const c of rows) {
     const p = c.participants;
@@ -1537,7 +1545,8 @@ export async function settleHeldAccepted() {
   let approved = 0;
   for (const { c, p, held } of await pendingAccepted(true)) {
     if (held) continue;
-    await approve(p, 'system', ADVISOR_APPROVAL_AR);
+    // تعذّر وثيقة واحدة لا يوقف البقية، ويبقى سببها في السجل
+    try { await approve(p, 'system', ADVISOR_APPROVAL_AR); } catch (e) { console.error('capstone settle held:', p.id, (e as Error)?.message || e); continue; }
     await audit('system', null, 'capstone.approve-held', 'capstones', p.id, { status: 'accepted', score: c.score ?? null }, { status: 'approved', reason: ADVISOR_APPROVAL_AR });
     approved += 1;
   }
@@ -1651,11 +1660,11 @@ export async function orgDoc(orgId: string, b: Body, permissions: unknown = null
   if (p.organization_id !== orgId) throw new Fail('هذا المشارك ليس من جهتك', 403);
   const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
   // كل الحالات بإذن «المبادرات» الفردي من الإدارة (قرار المالك 2026-12-02)، وبدونه المعتمدة وحدها كما كانت
-  if (c?.status !== 'approved' && !coordPermissions(permissions, coord?.template).initiatives) throw new Fail('تُعرض الوثيقة للجهة بعد اعتمادها', 403, 'not_approved');
+  const perms = coordPermissions(permissions, coord?.template);
+  if (c?.status !== 'approved' && !coordSeesAllStates(perms)) throw new Fail('تُعرض الوثيقة للجهة بعد اعتمادها', 403, 'not_approved');
   if (coord) await audit('coordinator', coord.email || null, 'coord.capstone', 'capstones', p.id, null, { status: c?.status || 'draft', organization_id: orgId });
   // D18: مستوى الوثيقة ومسارها للمنسق بصلاحية المستويات وموافقة المشارك معًا، كما في لوحة الجهة
-  const show = coordPermissions(permissions).scores && !!p.org_share_consented_at;
-  const perms = coordPermissions(permissions, coord?.template);
+  const show = perms.scores && !!p.org_share_consented_at;
   return { success: true, doc: await withTracking(docLevelsFor(await recordFor(p, 'org'), show), p.id), stage: capstoneStage({ status: c?.status || 'draft' }, stageCtxOf(c)),
     can: { download: perms.export, clean: perms.export && perms.clean_download } };
 }

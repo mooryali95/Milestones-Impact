@@ -17,6 +17,7 @@ import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leader
 export const SECTION_STATUS_AR = { ...SUBMISSION_STATUS_ADMIN, submitted: SUBMISSION_STATUS.submitted, reviewed: SUBMISSION_STATUS.reviewed, returned: STATUS_TITLES_ADMIN.returned };
 import { DocLevelMeter, Empty, foldEmptyColumns, Missing, Spinner, StatusChip, useUI } from '../ui.jsx';
 import ExportButton from '../ExportButton.jsx';
+import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
 import UnifiedExport from '../UnifiedExport.jsx';
 import DecisionPanel from './DecisionPanel.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
@@ -143,17 +144,21 @@ export function FinalDocExport({ participantId, approved = false, qr = null }) {
   const pick = (p) => { setPreset(p); setOpts(null); };
   const download = async () => {
     if (!options) return;
+    const ios = isIOS();
+    const win = ios ? window.open('', '_blank') : null;
     setBusy('لحظة…');
     try {
       const r = await L('admin.doc-export', { participant_id: participantId, preset, options, clean });
-      if (!r.success) { setBusy(''); return toast(r.message); }
+      if (!r.success) { win?.close(); setBusy(''); return toast(r.message); }
       const [{ finalDocument }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
       const out = stampByStage(finalDocument(r.doc, clean ? { ...options, qr: false } : options), r.stage, { clean });
-      await downloadBest(out.meta, out.body, { server: r.pdf, onProgress: setBusy });
+      const how = await downloadBest(out.meta, out.body, { server: r.pdf, onProgress: setBusy, win });
       setOpen(false);
+      toast(downloadDoneAr(how, !!r.pdf, ios));
     } catch (e) {
       console.error(e);
-      toast('تعذّر بناء الملف في هذا المتصفح. افتح الوثيقة واختر «طباعة» ثم «حفظ PDF».');
+      win?.close();
+      toast(downloadErrorAr(e));
     }
     setBusy('');
   };
@@ -634,9 +639,9 @@ const CAP_TABLE = [
   { key: 'score', label: 'المعيار', sort: true, fold: true, get: (x) => x.score, cell: (x) => x.score ?? <Missing reason={CAP_MISSING.score} /> },
   { key: 'at', label: 'سُلّمت', sort: true, fold: true, get: (x) => x.submitted_at, cell: (x) => (x.submitted_at ? date(x.submitted_at) : <Missing reason={CAP_MISSING.at} />) },
   // العرض والتحميل من الصف (قرار المالك 2026-12-02): أي وثيقة بأي حالة، والتحميل بختم حالتها ومسجل admin.docExport
-  { key: 'doc', label: 'الوثيقة', cell: (x) => <RowDoc id={x.participant_id} /> },
+  { key: 'doc', label: 'الوثيقة', cell: (x) => <RowDoc id={x.participant_id} name={x.initiative || x.full_name || ''} /> },
 ];
-function RowDoc({ id }) {
+function RowDoc({ id, name }) {
   const { toast } = useUI();
   const [busy, setBusy] = useState('');
   const stop = (e) => { e.stopPropagation(); };
@@ -650,24 +655,28 @@ function RowDoc({ id }) {
   };
   const get = async (e) => {
     stop(e);
+    const ios = isIOS();
+    const win = ios ? window.open('', '_blank') : null;
     setBusy('pdf');
     try {
       const options = { annex: false, decision: false, appendix: false, qr: false };
       const r = await L('admin.doc-export', { participant_id: id, preset: 'send', options });
-      if (!r.success) { setBusy(''); return toast(r.message); }
+      if (!r.success) { win?.close(); setBusy(''); return toast(r.message); }
       const [{ finalDocument }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
       const out = stampByStage(finalDocument(r.doc, options), r.stage);
-      await downloadBest(out.meta, out.body, { server: r.pdf });
+      const how = await downloadBest(out.meta, out.body, { server: r.pdf, win });
+      toast(downloadDoneAr(how, !!r.pdf, ios));
     } catch (err) {
       console.error(err);
-      toast('تعذّر بناء الملف في هذا المتصفح. افتح الوثيقة واختر «طباعة» ثم «حفظ PDF».');
+      win?.close();
+      toast(downloadErrorAr(err));
     }
     setBusy('');
   };
   return (
-    <span className="la-row" onClick={stop} onKeyDown={stop} role="group" aria-label="الوثيقة">
-      <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={show} data-testid="row-view">{busy === 'view' ? 'لحظة…' : 'عرض'}</button>
-      <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={get} data-testid="row-pdf">{busy === 'pdf' ? 'لحظة…' : 'تحميل'}</button>
+    <span className="la-row" onClick={stop} onKeyDown={stop} role="group" aria-label={`وثيقة ${name}`}>
+      <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={show} aria-label={`عرض وثيقة ${name}`} data-testid="row-view">{busy === 'view' ? 'لحظة…' : 'عرض'}</button>
+      <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={get} aria-label={`تحميل وثيقة ${name}`} data-testid="row-pdf">{busy === 'pdf' ? 'لحظة…' : 'تحميل'}</button>
     </span>
   );
 }

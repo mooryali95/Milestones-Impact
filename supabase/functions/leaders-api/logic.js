@@ -1067,6 +1067,8 @@ export function coordPermissions(p, template) {
     // clean_download: تحميل الوثيقة بلا وسم حالتها، بإذن الإدارة وحده
     initiatives: x.initiatives === true, clean_download: x.clean_download === true };
 }
+/** مصدر واحد: يرى المسؤول وثائق جهته غير المعتمدة ويحمّلها بإذني «القائمة» و«المبادرات» معًا (اللوحة والعرض والتحميل) */
+export const coordSeesAllStates = (perms) => !!(perms && perms.list && perms.initiatives);
 // قوالب المطّلعين: نقطة بداية تُضبط بعدها كل صلاحية وحدها (القالب «مخصّص» حين تختلف عنه)
 export const COORD_TEMPLATES = {
   executive: { list: false, scores: false, contact: false, activity: false, export: false, team: true },
