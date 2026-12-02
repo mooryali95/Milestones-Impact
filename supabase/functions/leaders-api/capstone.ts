@@ -962,15 +962,26 @@ export async function adminQualityReport() {
 }
 
 // ── المستشار ──
+export const CAPSTONE_LIST_CAP = 300;
+
 export async function adminList(b: Body) {
-  let q = listed(db.from('capstones').select('participant_id, status, readiness, revisions, submitted_at, reviewed_at, score, sponsor_status, sponsor_expires_at, approved_at, participants!inner(id, full_name, email, organization_name, organization_id, work_scope, is_demo, is_test)'), 'participants').order('submitted_at', { ascending: false, nullsFirst: false }).limit(300);
+  // سقف القائمة صريح (المرحلة 0 من تصور صفحة المبادرات، 2026-12-02): العد الحقيقي يعود معها، فلا تُقص وثائق بصمت
+  // ويُعلَن القص في الشاشة حتى تنتقل الفلترة والصفحات إلى الخادم (المرحلة 1). البريد لا يُجلب: لا تعرضه القائمة
+  let q = listed(db.from('capstones').select('participant_id, status, readiness, revisions, submitted_at, reviewed_at, score, sponsor_status, sponsor_expires_at, approved_at, participants!inner(id, full_name, organization_name, organization_id, work_scope, is_demo, is_test)', { count: 'exact' }), 'participants').order('submitted_at', { ascending: false, nullsFirst: false }).limit(CAPSTONE_LIST_CAP);
   if (b.status) q = q.eq('status', String(b.status));
-  const capRows = must(await q) as any[] ?? [];
+  const capRes = await q;
+  const capRows = must(capRes) as any[] ?? [];
+  const capTotal = typeof capRes.count === 'number' ? capRes.count : capRows.length;
   // من بدأ بطاقة مبادرته ولم يُنشأ له صف بعد (لم يسلّم ولم يحفظ ملخصًا) يظهر مسودةً، فلا تختفي وثيقة يعمل عليها
   // عن الإدارة (قرار المالك 2026-11-24)
+  let startedTotal = 0;
   const started = !b.status || b.status === 'draft'
-    ? must(await listed(db.from('model_submissions').select('participant_id, updated_at, learning_models!inner(key), participants!inner(id, full_name, email, organization_name, organization_id, work_scope, is_demo, is_test)')
-      .eq('learning_models.key', CHARTER_KEY), 'participants').order('updated_at', { ascending: false }).limit(300)) as any[] ?? []
+    ? await (async () => {
+      const r = await listed(db.from('model_submissions').select('participant_id, updated_at, learning_models!inner(key), participants!inner(id, full_name, organization_name, organization_id, work_scope, is_demo, is_test)', { count: 'exact' })
+        .eq('learning_models.key', CHARTER_KEY), 'participants').order('updated_at', { ascending: false }).limit(CAPSTONE_LIST_CAP);
+      startedTotal = typeof r.count === 'number' ? r.count : 0;
+      return must(r) as any[] ?? [];
+    })()
     : [];
   // الجاهزية الحية لما قيد البناء بالبناء نفسه الذي يقرؤه ملف المشارك (admin.capstone)، فلا تختلف القائمة عن الملف
   const live = await liveFor(capRows, started.map((s) => s.participant_id));
@@ -1004,12 +1015,15 @@ export async function adminList(b: Body) {
   }
   // «من قرر» (قرار المالك 2026-11-30): آخر قبول أو إعادة بصفة فاعله، فتميّز الإدارة قرارها من قرار المستشار
   const decided = await decidersOf(DECISION_ACTIONS, rows.filter((r) => r.reviewed_at).map((r) => r.participant_id)).catch(() => ({} as Record<string, string>));
+  // truncated: بلغ أحد المصدرين السقف، فما يُعرض (ومعه العدادات والتصدير في المتصفح) جزء من الكل
+  const truncated = capTotal > capRows.length || startedTotal > started.length;
   return {
     success: true,
+    cap: CAPSTONE_LIST_CAP, truncated, total: capTotal,
     capstones: rows.map((r) => ({
       reviewer: reviewerOf(r.participant_id), decided_by: decided[r.participant_id] || null,
       mail_skipped: r.status === 'submitted' && !!skippedAt[r.participant_id] && (!r.submitted_at || skippedAt[r.participant_id] >= r.submitted_at),
-      participant_id: r.participant_id, full_name: r.participants?.full_name, email: r.participants?.email,
+      participant_id: r.participant_id, full_name: r.participants?.full_name,
       organization: r.participants?.organization_name || null, scope: r.participants?.work_scope || null,
       initiative: title[r.participant_id] || null, status: r.status, readiness: r.readiness, revisions: r.revisions,
       submitted_at: r.submitted_at, reviewed_at: r.reviewed_at, score: r.score, sponsor_status: r.sponsor_status, sponsor_state: sponsorState(r), approved_at: r.approved_at,

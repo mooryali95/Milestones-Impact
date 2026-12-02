@@ -514,7 +514,7 @@ function Detail({ id, canWrite, onBack, onPerson }) {
   const lead = d.leader;
   return (
     <div className="cps">
-      <button className="la-link" onClick={onBack}>→ كل المشاريع</button>
+      <button className="la-link" onClick={onBack}>→ كل المبادرات</button>
       <section className="la-card cps-head">
         <div>
           <small className="la-muted">{m.participant?.name} · {m.org?.name || <Missing reason={CAP_MISSING.org} />} · {m.scope_title || <Missing reason={CAP_MISSING.scope} />} · {m.track?.title || ''}</small>
@@ -685,6 +685,17 @@ const CAP_SORTS = {
   status: (x) => STATUS[x.status], reviewer: (x) => reviewerAr(x.reviewer), decided: (x) => DECIDER_AR[x.decided_by], ready: (x) => x.readiness, score: (x) => x.score, at: (x) => x.submitted_at,
 };
 
+// الترتيب الفعلي: ما اختاره المدير، وإلا الأقدم تسليمًا في طابور المراجعة
+export const capSort = (f) => f.sort || (f.view === 'submitted' ? 'at' : '');
+// القائمة مقصوصة عند السقف (المرحلة 0): تنبيه صريح بأن العدادات والتصدير جزئية، حتى تنتقل الصفحات إلى الخادم
+export function CapTruncated({ cap, total }) {
+  return (
+    <div className="la-err" role="status" data-testid="cap-truncated">
+      تعرض القائمة أحدث {cap} وثيقة من أصل {total}، فالعدادات والبحث والتصدير هنا جزئية. للوصول إلى وثيقة لا تظهر افتحها من ملف صاحبها.
+    </div>
+  );
+}
+
 export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   const [list, setList] = useState(null);
   const all = (list?.success && list.capstones) || [];
@@ -696,7 +707,9 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
     { key: 'org', label: 'الجهات', get: (x) => x.organization || '', options: [...new Set(all.map((x) => x.organization).filter(Boolean))].sort().map((o) => [o, o]) },
     { key: 'scope', label: 'الأنواع', get: (x) => x.scope, options: Object.entries(SCOPE) },
   ], [all]);
-  const rows = useMemo(() => sortRows(applyFilters(all, { fields, presets: CAP_PRESETS, text: (x) => [x.initiative, x.full_name, x.organization].join(' ') }, f), CAP_SORTS, f.sort), [all, f, fields]);
+  // طابور «بانتظار المراجعة» بلا فرز مختار: الأقدم انتظارًا أولًا (المرحلة 0)، وبقية العروض بترتيب الخادم
+  const sort = capSort(f);
+  const rows = useMemo(() => sortRows(applyFilters(all, { fields, presets: CAP_PRESETS, text: (x) => [x.initiative, x.full_name, x.organization].join(' ') }, f), CAP_SORTS, sort), [all, f, fields, sort]);
   // النوع والمعيار وسُلّمت تُطوى إن خلت في كل الصفوف المعروضة (foldEmptyColumns)، والتصدير كامل من CAP_COLS
   const cols = useMemo(() => foldEmptyColumns(CAP_TABLE, rows), [rows]);
   if (capId) return <Detail id={capId} canWrite={canWrite} onBack={() => onOpen(null)} onPerson={onPerson} />;
@@ -705,6 +718,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       <h3>وثائق المبادرات</h3>
       <p className="la-muted">فصول كل وثيقة نماذج تعليمية يقرؤها المستشار ويكتب ملاحظاته عليها في «كتاب القائد». هنا قرار الوثيقة كاملة: إعادة للتحسين مرة، أو قبول بالمعيار فتُعتمد.</p>
       {canWrite && list?.success && <ApprovePending onDone={() => L('admin.capstones', {}).then(setList)} />}
+      {list?.success && list.truncated && <CapTruncated cap={list.cap} total={list.total} />}
       {list?.success && <FilterBar scope="capstones" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={CAP_PRESETS} counts={counts} collapseZero auto={picked}
         shown={rows.length} total={all.length} noun="وثيقة" placeholder="ابحث بالمبادرة أو القائد أو الجهة"
         actions={<ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} all={all} filtered={rows} noun="وثيقة" />} />}
