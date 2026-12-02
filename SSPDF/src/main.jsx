@@ -1,13 +1,15 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
-import { stashEcoTicket } from "./lib/ecoSso";
+import { stashEcoHop, stashEcoTicket } from "./lib/ecoSso";
 import { mountEcoArrival } from "./lib/ecoFrame";
 import "./index.css";
 
 // تذكرة العبور من المنظومة (#eco=) تُلتقط وتُمسح من العنوان هنا، قبل أول رسم (lib/ecoSso.js)
 // ومن جاء بها يرى إطار العبور نفسه الذي غادر به، قبل أن يرسم React شيئًا (lib/ecoFrame.js)
-if (stashEcoTicket(window)) mountEcoArrival(window);
+// وطلب العبور (#eco-go= عند الوجهة، #eco-ask= عند المصدر) يُلتقط قبلها بالطريقة نفسها، فيرى العابر الإطار في كل محطة
+const ecoHop = stashEcoHop(window);
+if (stashEcoTicket(window) || ecoHop) mountEcoArrival(window);
 
 class ErrorBoundary extends React.Component {
   constructor(props) { super(props); this.state = { hasError: false }; }

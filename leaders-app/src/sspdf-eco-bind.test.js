@@ -1,0 +1,115 @@
+// ربط تذكرة العبور بمتصفح الوجهة (المرحلة 5أ، supabase/functions/leaders-api/eco.ts): الإصدار ببصمة السر، والاستبدال بالسر
+// نفسه، وغير المربوطة كما كانت، وعنوان الأداة من سجل المنظومة. يُشغَّل الخادم نفسه على قاعدة في الذاكرة، بلا شبكة.
+// النسخة التي تعمل في Deno مع الخادم: supabase/functions/leaders-api/eco_bind_test.ts.
+import { webcrypto } from 'node:crypto';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const C = globalThis.crypto?.subtle ? globalThis.crypto : webcrypto;
+const b64u = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const sha = async (s) => new Uint8Array(await C.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+
+// قاعدة في الذاكرة: التذاكر ببصمتها كما تحفظها eco_ticket_issue، وتُحرق عند أول استبدال كما تفعل eco_ticket_redeem
+const mem = vi.hoisted(() => ({ tickets: new Map(), apps: {}, appsError: null, audits: [] }));
+vi.mock('../../supabase/functions/leaders-api/core.ts', () => {
+  const rpc = async (name, a) => {
+    if (name === 'eco_member_state') return { data: { member: true, apps: [{ key: 'planner', gate: 'free' }, { key: 'sspdf', gate: 'free' }] }, error: null };
+    if (name === 'eco_ticket_issue') { mem.tickets.set(a.p_hash, { app: a.p_app, email: a.p_email }); return { data: { ok: true, url: mem.apps[a.p_app]?.url }, error: null }; }
+    if (name === 'eco_ticket_redeem') {
+      const t = mem.tickets.get(a.p_hash);
+      if (!t || t.app !== a.p_app) return { data: { ok: false }, error: null };
+      mem.tickets.delete(a.p_hash);
+      return { data: { ok: true, email: t.email, entitled: true }, error: null };
+    }
+    if (name === 'eco_auth_account' || name === 'eco_planner_account') return { data: 'exists', error: null };
+    return { data: null, error: { message: 'unknown rpc ' + name } };
+  };
+  const from = (table) => {
+    let key = null;
+    const q = { select: () => q, eq: (_c, v) => { key = v; return q; }, limit: async () => ({ data: [], error: null }),
+      maybeSingle: async () => (table === 'eco_apps' ? (mem.appsError ? { data: null, error: mem.appsError } : { data: mem.apps[key] || null, error: null }) : { data: null, error: null }) };
+    return q;
+  };
+  const db = { from, schema: () => ({ rpc, from }),
+    auth: { getUser: async (tok) => (tok.startsWith('good') ? { data: { user: { id: 'u1', email: 'A@x.sa', email_confirmed_at: 'now' } }, error: null } : { data: null, error: { message: 'bad' } }),
+      admin: { generateLink: async ({ email }) => ({ data: { properties: { hashed_token: 'TH:' + email } }, error: null }), createUser: async () => ({ error: null }) } } };
+  class Fail extends Error { constructor(m, status = 400, code = 'error') { super(m); this.status = status; this.code = code; } }
+  const hash = async (v) => Buffer.from(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode('pepper:' + v))).toString('hex');
+  const randomToken = () => Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(32))).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return { db, Fail, hash, randomToken, audit: async (...a) => { mem.audits.push(a); } };
+});
+const ECO = await import('../../supabase/functions/leaders-api/eco.ts');
+
+const TOKEN = 'goodaaaaaaaa.bbbbbbbbbbbb.cccccccccccc';
+const V = 'v'.repeat(43);
+const NO = { success: true, ok: false };
+const mint = (extra = {}) => ECO.toolTicket({ from: 'planner', access_token: TOKEN, app: 'sspdf', ...extra });
+const code = (p) => p.then(() => null, (e) => [e.status, e.code]);
+
+beforeEach(() => {
+  mem.tickets.clear(); mem.audits.length = 0; mem.appsError = null;
+  mem.apps = { planner: { url: 'https://planner.example', connected: true }, sspdf: { url: 'https://sspdf.example', connected: true } };
+});
+
+describe('ربط التذكرة بمتصفح الوجهة (5أ)', () => {
+  it('مربوطة تُصدر ببصمة السر وتُستبدل بالسر نفسه مرة واحدة', async () => {
+    const challenge = b64u(await sha(V));
+    const t = await mint({ challenge });
+    expect(t).toMatchObject({ success: true, url: 'https://sspdf.example' });
+    expect(t.ticket).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: V })).toEqual({ success: true, ok: true, token_hash: 'TH:a@x.sa' });
+    expect(await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: V })).toEqual(NO);
+  });
+  it('مربوطة بلا سر لا تُستبدل، وتبقى صالحة لصاحب السر', async () => {
+    const t = await mint({ challenge: b64u(await sha(V)) });
+    expect(await ECO.redeem({ app: 'sspdf', ticket: t.ticket })).toEqual(NO);
+    expect((await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: V })).ok).toBe(true);
+  });
+  it('مربوطة بسر غير سرها أو بسر فاسد الشكل لا تُستبدل', async () => {
+    const t = await mint({ challenge: b64u(await sha(V)) });
+    expect(await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: 'w'.repeat(43) })).toEqual(NO);
+    for (const bad of ['short', 'v'.repeat(129), 'v'.repeat(42) + '+', 7, '']) expect(await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: bad })).toEqual(NO);
+    expect(await ECO.redeem({ app: 'planner', ticket: t.ticket, verifier: V })).toEqual(NO);
+    expect((await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: V })).ok).toBe(true);
+  });
+  it('غير المربوطة كما كانت: تُستبدل بلا سر، ولا تُستبدل بسر', async () => {
+    const a = await mint();
+    expect((await ECO.redeem({ app: 'sspdf', ticket: a.ticket })).ok).toBe(true);
+    const b = await mint();
+    expect(await ECO.redeem({ app: 'sspdf', ticket: b.ticket, verifier: V })).toEqual(NO);
+  });
+  it('بصمة فاسدة الشكل تُرفض بـ400 ولا تُصدر تذكرة، من الأداة ومن القادة', async () => {
+    for (const bad of ['', 'short', 'A'.repeat(44), 'A'.repeat(42) + '=', 5, {}]) expect(await code(mint({ challenge: bad }))).toEqual([400, 'invalid']);
+    expect(await code(ECO.ticket({ id: 'p1', email: 'a@x.sa', status: 'enrolled' }, { app: 'sspdf', challenge: 'bad' }))).toEqual([400, 'invalid']);
+    expect(mem.tickets.size).toBe(0);
+  });
+  it('تذكرة القادة تقبل البصمة نفسها', async () => {
+    const t = await ECO.ticket({ id: 'p1', email: 'a@x.sa', status: 'enrolled' }, { app: 'planner', challenge: b64u(await sha(V)) });
+    expect(await ECO.redeem({ app: 'planner', ticket: t.ticket })).toEqual(NO);
+    expect((await ECO.redeem({ app: 'planner', ticket: t.ticket, verifier: V })).ok).toBe(true);
+    const u = await ECO.ticket({ id: 'p1', email: 'a@x.sa', status: 'enrolled' }, { app: 'planner' });
+    expect((await ECO.redeem({ app: 'planner', ticket: u.ticket })).ok).toBe(true);
+  });
+  it('eco.origin: عنوان الأداة المعروفة من السجل، وغير المعروفة وغير الموصولة null', async () => {
+    expect(await ECO.origin({ app: 'planner' })).toEqual({ success: true, url: 'https://planner.example' });
+    expect(await ECO.origin({ app: 'sspdf' })).toEqual({ success: true, url: 'https://sspdf.example' });
+    for (const app of ['leaders', 'matrix', 'nope', '', undefined, 5]) expect(await ECO.origin({ app })).toEqual({ success: true, url: null });
+    mem.apps.sspdf.connected = false;
+    expect(await ECO.origin({ app: 'sspdf' })).toEqual({ success: true, url: null });
+    mem.apps.planner.url = 'javascript:alert(1)';
+    expect(await ECO.origin({ app: 'planner' })).toEqual({ success: true, url: null });
+  });
+  it('eco.origin: تعذّر قراءة السجل يعيد عنوان الأداة الثابت', async () => {
+    mem.appsError = { message: 'down' };
+    expect(await ECO.origin({ app: 'planner' })).toEqual({ success: true, url: 'https://planner.sunkvalue.com' });
+    expect(await ECO.origin({ app: 'nope' })).toEqual({ success: true, url: null });
+  });
+  it('الفعل مفتوح ومصنف قراءة', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const root = join(__dirname, '../..');
+    expect(readFileSync(join(root, 'supabase/functions/leaders-api/index.ts'), 'utf8')).toContain("'eco.origin': (b) => ECO.origin(b),");
+    const { LEADERS_READS, NO_REPLAY } = await import('../../supabase/functions/_shared/action-kinds.js');
+    expect(LEADERS_READS.has('eco.origin')).toBe(true);
+    expect(NO_REPLAY.has('eco.origin')).toBe(false);
+  });
+});

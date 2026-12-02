@@ -13,6 +13,12 @@ export const ecoLinks = (v) => (Array.isArray(v) ? [...new Set(v.filter((a) => E
 export const ecoEntitled = (gate, eligible) => gate === 'free' || (gate === 'program' && eligible === true);
 // تذكرة العبور: 32 بايت بترميز base64url بلا حشو
 export const ECO_TICKET_RE = /^[A-Za-z0-9_-]{43}$/;
+// ربط التذكرة بمتصفح الوجهة (المرحلة 5أ): الوجهة تولّد سرًّا (verifier) يبقى في متصفحها، وترسل بصمته (challenge) إلى المصدر
+// فتصدر التذكرة مربوطة بها، ولا تُستبدل إلا بالسر نفسه. challenge: SHA-256 للسر بترميز base64url بلا حشو (43 حرفًا).
+export const ECO_CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;
+export const ECO_VERIFIER_RE = /^[A-Za-z0-9._~-]{43,128}$/;
+// ما تُحسب بصمة التذكرة منه: نصها وحده لغير المربوطة (كما كانت)، ونصها مع البصمة للمربوطة. بلا عمود جديد في القاعدة
+export const ecoTicketKey = (raw, challenge) => (challenge ? raw + '.' + challenge : raw);
 
 // رمز جلسة الدخول القادم من أداة (JWT): ثلاثة مقاطع base64url. يُفحص شكله قبل أن يُسأل عنه خادم الدخول
 export const ECO_TOKEN_RE = /^[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}$/;

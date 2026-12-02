@@ -7,7 +7,8 @@
 import { audit, db, Fail, hash, randomToken } from './core.ts';
 import { approvalOf, inProgram } from './logic.js';
 import { listed } from './counting.ts';
-import { ecoEntitled, ecoLinks, ecoToolApps, ECO_TICKET_RE, ECO_TOKEN_RE } from './eco.js';
+import { ecoEntitled, ecoLinks, ecoTicketKey, ecoToolApps, ECO_CHALLENGE_RE, ECO_TICKET_RE, ECO_TOKEN_RE, ECO_VERIFIER_RE } from './eco.js';
+import { SITES } from '../_shared/sites.js';
 
 type Body = Record<string, any>;
 const pub = () => (db as any).schema('public');
@@ -60,15 +61,29 @@ const TICKET_FAIL: Record<string, [string, number]> = {
   not_entitled: ['هذه الأداة ليست مفتوحة لك بعد', 403], rate: ['محاولات كثيرة. انتظر قليلًا ثم حاول', 429],
 };
 
+// الربط بمتصفح الوجهة (المرحلة 5أ، بلا تغيير في القاعدة): الطلب قد يحمل challenge، وهي بصمة سر يبقى في متصفح الوجهة.
+// عندها تُحفظ بصمة «التذكرة.challenge» بدل بصمة التذكرة وحدها، فلا تُستبدل إلا بالسر نفسه (redeem). بلا challenge كما كانت.
+function challengeOf(b: Body): string | null {
+  if (b.challenge === undefined || b.challenge === null) return null;
+  if (typeof b.challenge !== 'string' || !ECO_CHALLENGE_RE.test(b.challenge)) throw new Fail('طلب عبور غير صالح', 400, 'invalid');
+  return b.challenge;
+}
+// بصمة السر كما يحسبها متصفح الوجهة: SHA-256 بترميز base64url بلا حشو
+async function challengeFrom(verifier: string): Promise<string> {
+  const buf = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  return btoa(String.fromCharCode(...buf)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
 export async function ticket(p: any, b: Body) {
   if (p?.is_demo || !p?.email) throw new Fail('الحساب التجريبي لا يعبر إلى الأدوات', 400, 'demo');
   const app = String(b.app || '');
   if (!/^[a-z][a-z0-9_]{1,30}$/.test(app) || app === 'leaders') throw new Fail('أداة غير معروفة', 400, 'invalid');
+  const challenge = challengeOf(b);
   const { data: st, error: e1 } = await pub().rpc('eco_member_state', { p_email: p.email });
   if (e1) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
   const gate = (st?.apps || []).find((a: any) => a.key === app)?.gate;
   const raw = randomToken();
-  const { data, error } = await pub().rpc('eco_ticket_issue', { p_email: p.email, p_app: app, p_hash: await hash(raw), p_entitled: ecoEntitled(gate, await eligibleNow(p)) });
+  const { data, error } = await pub().rpc('eco_ticket_issue', { p_email: p.email, p_app: app, p_hash: await hash(ecoTicketKey(raw, challenge)), p_entitled: ecoEntitled(gate, await eligibleNow(p)) });
   if (error) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
   if (!data?.ok) { const [msg, code] = TICKET_FAIL[data?.reason] || ['تعذّر العبور الآن', 400]; throw new Fail(msg, code, `eco_${data?.reason || 'failed'}`); }
   await audit('participant', p.id, 'eco.ticket', 'eco_tickets', null, null, { app });
@@ -85,7 +100,12 @@ export async function redeem(b: Body) {
   const no = { success: true, ok: false };
   const raw = String(b.ticket || ''), app = String(b.app || '');
   if (!ECO_TICKET_RE.test(raw) || !ECO_REDEEM[app]) return no;
-  const { data: t, error } = await pub().rpc('eco_ticket_redeem', { p_hash: await hash(raw), p_app: app });
+  // التذكرة المربوطة تُستبدل بسرها: تُحسب بصمته هنا ويُبحث ببصمة «التذكرة.البصمة». بلا سر يُبحث كما كان،
+  // فالمربوطة بلا سرها أو بسر غيره لا توجد أصلًا، والرد واحد.
+  const hasV = b.verifier !== undefined && b.verifier !== null;
+  if (hasV && (typeof b.verifier !== 'string' || !ECO_VERIFIER_RE.test(b.verifier))) return no;
+  const key = ecoTicketKey(raw, hasV ? await challengeFrom(b.verifier) : null);
+  const { data: t, error } = await pub().rpc('eco_ticket_redeem', { p_hash: await hash(key), p_app: app });
   if (error || !t?.ok || !t.email) return no;
   const account = async () => (await pub().rpc(ECO_REDEEM[app], { p_email: t.email, p_entitled: t.entitled === true })).data;
   let acct = await account();
@@ -100,6 +120,17 @@ export async function redeem(b: Body) {
   if (le || !token_hash) { console.error('eco.redeem: link failed', le?.message); return no; }
   await audit('system', t.email, 'eco.redeem', 'eco_tickets', null, null, { app });
   return { success: true, ok: true, token_hash };
+}
+
+// عنوان أداة من سجل المنظومة (المرحلة 5أ): تسأله الوجهة بلا جلسة لتعيد متصفحها إلى المصدر بطلب العبور، فلا يؤخذ العنوان
+// من الرابط. للأدوات التي تصدر التذاكر أو تستبدلها وحدها، وغير الموصولة وغير المعروفة null. لا بيانات شخصية هنا.
+// المصدر سجل المنظومة نفسه (eco_apps) الذي يأتي منه عنوان التذكرة، وإن تعذّرت قراءته فعنوان الأداة الثابت (_shared/sites.js).
+export async function origin(b: Body) {
+  const app = String(b.app || '');
+  if (!ECO_REDEEM[app]) return { success: true, url: null };
+  const { data, error } = await pub().from('eco_apps').select('url, connected').eq('key', app).maybeSingle();
+  if (error) return { success: true, url: (SITES as Record<string, string>)[app] || null };
+  return { success: true, url: data?.connected === true && /^https:\/\//.test(String(data.url || '')) ? String(data.url) : null };
 }
 
 // ── من داخل الأدوات (المرحلة 2 د3، قرار المالك 2026-12-01) ──
@@ -151,11 +182,12 @@ export async function toolTicket(b: Body) {
   if (!u) throw new Fail('سجّل الدخول أولًا', 401, 'eco_auth');
   const from = String(b.from), app = String(b.app || '');
   if (!ECO_REDEEM[app] || app === from) throw new Fail('أداة غير معروفة', 400, 'invalid');
+  const challenge = challengeOf(b);
   const { data: st, error: e1 } = await pub().rpc('eco_member_state', { p_email: u.email });
   if (e1) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
   const gate = (st?.apps || []).find((a: any) => a.key === app)?.gate;
   const raw = randomToken();
-  const { data, error } = await pub().rpc('eco_ticket_issue', { p_email: u.email, p_app: app, p_hash: await hash(raw), p_entitled: ecoEntitled(gate, (await toolAccount(u.email)).eligible) });
+  const { data, error } = await pub().rpc('eco_ticket_issue', { p_email: u.email, p_app: app, p_hash: await hash(ecoTicketKey(raw, challenge)), p_entitled: ecoEntitled(gate, (await toolAccount(u.email)).eligible) });
   if (error) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
   if (!data?.ok) { const [msg, code] = TICKET_FAIL[data?.reason] || ['تعذّر العبور الآن', 400]; throw new Fail(msg, code, `eco_${data?.reason || 'failed'}`); }
   await audit('system', u.email, 'eco.ticket', 'eco_tickets', null, null, { app, from });
