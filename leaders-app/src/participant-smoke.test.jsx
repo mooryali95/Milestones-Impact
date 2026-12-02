@@ -72,9 +72,11 @@ describe('تقديم الوثيقة', () => {
     expect(submit).not.toContain('window.confirm');
     expect(cap).toMatch(/<AskInline[^\n]*testid="submit-ask"/);
   });
-  it('نجاح التقديم ظاهر في الأعلى وقرب الزر', () => {
+  // المرحلة 5 من تصور «مبادرتي» (2026-12-02): كانت الرسالة تظهر مرتين؛ صارت واحدة في الأعلى بدور status، والصفحة تصعد إليها
+  it('نجاح التقديم رسالة واحدة في الأعلى، والصفحة تصعد إليها', () => {
     expect(cap).toContain('data-testid="submit-ok-top"');
-    expect(cap).toContain('data-testid="submit-ok"');
+    expect(cap).not.toContain('data-testid="submit-ok"');
+    expect(cap).toMatch(/role="status" data-testid="submit-ok-top" ref=\{\(el\) => el\?\.scrollIntoView/);
   });
   it('خطوة البناء بلا لبس، و«التوجيه والإرشاد» مقروء على الرأس الداكن', () => {
     expect(cap).not.toContain("'ابنِ الفصول'");

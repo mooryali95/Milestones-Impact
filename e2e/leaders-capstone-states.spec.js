@@ -63,3 +63,25 @@ for (const [name, st] of Object.entries(STATES)) {
     await page.screenshot({ path: test.info().outputPath(`capstone-${name}-390.png`) });
   });
 }
+
+// المرحلة 5: نتيجة التحميل قرب زره في الرأس، ومنطقة إعلان واحدة، وزر التقديم قبل اكتمال الشروط لا يبدو نشطًا
+test('التحميل: الخطأ ظاهر قرب الزر بعرض 390px، وإعلان واحد، وزر التقديم غير المتاح بمظهره', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const d = { ...docFor(STATES.draft), can_submit: false, blocker: 'فصول لم تكتمل' };
+  await page.route(/functions\/v1\/leaders-api/, (r) => {
+    const b = JSON.parse(r.request().postData() || '{}');
+    const json = b.action === 'me' ? me : b.action === 'capstone.get' ? d : b.action === 'capstone.doc' ? { success: false, message: 'تعذّر تجهيز الوثيقة الآن' } : b.action === 'certificate' ? { success: true, certificate: null } : { success: true };
+    return r.fulfill({ json });
+  });
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-states-00000000000000000000'); });
+  await page.goto(APP);
+  await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  await page.getByTestId('cp-download').click();
+  await expect(page.getByTestId('download-err')).toHaveText('تعذّر تجهيز الوثيقة الآن');
+  await expect(page.getByTestId('download-err')).toBeInViewport();
+  await expect(page.locator('button[aria-live]')).toHaveCount(0);
+  await expect(page.getByTestId('cp-download-status')).toHaveCount(1);
+  const submit = page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' });
+  await expect(submit).toHaveAttribute('aria-disabled', 'true');
+  await expect(submit).not.toHaveClass(/gold/);
+});

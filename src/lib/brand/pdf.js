@@ -491,26 +491,28 @@ export async function fetchAsset(path, as) {
  * الملف المتجهي من الخادم (workers/pdf-render) من HTML الوثيقة نفسه، وإلا الملف المرسوم في المتصفح.
  * server: { url, ticket } من capstone.doc، أو null. يعيد 'server' أو 'browser'
  */
-export async function downloadBest(meta, body, { server = null, onProgress = () => {} } = {}) {
+// win: نافذة فُتحت متزامنة مع النقرة على iPhone وiPad (isIOS في download-errors.js)، يُفتح فيها الملف بدل a.download الذي قد يفتح معاينة لا حفظًا
+export async function downloadBest(meta, body, { server = null, onProgress = () => {}, win = null } = {}) {
   if (server?.url && server?.ticket) {
     try {
       onProgress('يُولَّد الملف…');
       const html = await embedAssets(documentHtml({ ...withDocId(meta), selfFonts: true }, body, { print: true, base: `${location.origin}/` }), fetchAsset);
       const r = await fetch(`${server.url}/pdf`, { method: 'POST', headers: { 'content-type': 'application/json' }, cache: 'no-store', body: JSON.stringify({ ticket: server.ticket, html, name: meta.pdfName || meta.title }) });
       if (!r.ok || !/pdf/.test(r.headers.get('content-type') || '')) throw new Error(`pdf-render ${r.status}`);
-      saveBlob(await r.blob(), meta);
+      saveBlob(await r.blob(), meta, win);
       onProgress('اكتمل الملف');
       return 'server';
     } catch (e) {
       console.warn('server pdf unavailable, building in the browser:', e?.message || e);
     }
   }
-  await downloadPdf(meta, body, { onProgress });
+  await downloadPdf(meta, body, { onProgress, win });
   return 'browser';
 }
 
-export function saveBlob(blob, meta) {
+export function saveBlob(blob, meta, win = null) {
   const url = URL.createObjectURL(blob);
+  if (win && !win.closed) { win.location.href = url; setTimeout(() => URL.revokeObjectURL(url), 60000); return; }
   const a = document.createElement('a');
   a.href = url;
   a.download = `${sanitize(meta.pdfName || meta.title)}.pdf`;
@@ -521,8 +523,9 @@ export function saveBlob(blob, meta) {
 }
 
 /** يبني الملف ويحفظه باسمه. الرابط يُنقر في نافذة المنصة التي أنشأت الملف: نافذة الوثيقة (about:blank) تتجاهل اسم الملف */
-export async function downloadPdf(meta, body, { onProgress } = {}) {
+export async function downloadPdf(meta, body, { onProgress, win = null } = {}) {
   const { blob, pages } = await buildPdf(meta, body, { onProgress });
+  if (win && !win.closed) { saveBlob(blob, meta, win); return pages; }
   const url = URL.createObjectURL(blob);
   const saveIn = window;
   const a = saveIn.document.createElement('a');

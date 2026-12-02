@@ -27,6 +27,7 @@ import { ANNEX_AR, annexOpenItems } from '../../../supabase/functions/leaders-ap
 import { CORE_UPDATE_AR, REASON_MIN } from '../../../supabase/functions/leaders-api/capstone-core-update.js';
 import { exampleDoc, examplesFor } from '../guide.js';
 import { isoLtr, POPUP_BLOCKED } from '../ui.jsx';
+import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
 import { Meaning, Spine } from './InitiativeMap.jsx';
 import { trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
 import { afterOf, chapterState, LENS, readinessQuestions, recentChanges, unitsFor, whereOf } from '../../../supabase/content/initiative-guide/v1/spine.js';
@@ -384,19 +385,24 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   };
   // ملف PDF لكل نسخة بزرها (قرار المالك 2026-11-25): يُبنى من وثيقة الخادم لحظة الطلب، فيعكس آخر ما كُتب، والمعتمدة من لقطتها.
   // متجهي من الخادم حين يتاح (r.pdf)، وإلا في المتصفح (pdf.js downloadBest). التقدم يظهر في الزر نفسه
+  // المرحلة 5: النجاح يبقى ظاهرًا، والخطأ بسببه (downloadErrorAr)، والمرسومة بعد تعذّر المولّد مسمّاة، وiOS بنافذة مفتوحة مع النقرة
   const downloadPdfNow = async (kind = 'working') => {
+    const ios = isIOS();
+    const win = ios ? window.open('', '_blank') : null;
     setBusy(kind === 'institutional' ? 'pdf-inst' : 'pdf'); setMsg(null); setPdfNote('لحظة…');
     const r = await call('capstone.doc');
-    if (!r.success) { setBusy(''); setPdfNote(''); return setMsg({ err: r.message }); }
+    if (!r.success) { win?.close(); setBusy(''); setPdfNote(''); return setMsg({ err: r.message, download: true }); }
     try {
       const [{ withoutReadiness }, { renderInitiative }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/capstone.js'), import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
       // ختم الملف واسمه من حالة الوثيقة (capstoneStage): لا تنزل نسخة مقدَّمة مختومة «مسودة»
       const out = stampByStage(renderInitiative(withoutReadiness(r.doc), kind), c.stage);
-      if (out.blocked) { setBusy(''); setPdfNote(''); return setMsg({ err: out.message }); }
-      await downloadBest(out.meta, out.body, { server: r.pdf, onProgress: setPdfNote });
+      if (out.blocked) { win?.close(); setBusy(''); setPdfNote(''); return setMsg({ err: out.message, download: true }); }
+      const how = await downloadBest(out.meta, out.body, { server: r.pdf, onProgress: setPdfNote, win });
+      setMsg({ ok: downloadDoneAr(how, !!r.pdf?.url, ios), download: true });
     } catch (e) {
       console.error(e);
-      setMsg({ err: 'تعذّر بناء الملف في هذا المتصفح. افتح الوثيقة واختر «طباعة» ثم «حفظ PDF».' });
+      win?.close();
+      setMsg({ err: downloadErrorAr(e), download: true });
     }
     setBusy(''); setPdfNote('');
   };
@@ -445,11 +451,16 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           {c.status !== 'approved' && <GuidanceButton className="btn ghost sm cp-guidance" badge guidance={me.guidance} context="capstone" consultTitle="استشارة لمبادرتك" open={gdOpen} onOpenChange={(o) => { setGdOpen(o); if (!o) setAsk(null); }} focus={ask} />}
           <small>اكتمل {done} من {countAr(req.length, 'فصل واحد', 'فصلين', 'فصول', 'فصلًا')}</small>
           {/* تحميل ظاهر في كل الحالات بنص الحالة (capstoneStage.download)، والباقي في «المزيد» */}
+          {/* منطقة إعلان واحدة لتقدم التحميل ونتيجته، بدل aria-live مكرر على كل زر */}
+          <p className="sr-only" role="status" aria-live="polite" data-testid="cp-download-status">{pdfNote || (msg?.download ? msg.ok : '')}</p>
           {stage?.download && <button type="button" className="btn ghost sm cp-download" data-testid="cp-download" disabled={!!busy} onClick={() => downloadPdfNow('working')}>{busy === 'pdf' ? pdfNote || 'لحظة…' : stage.download}</button>}
         </div>
       </section>
       {/* نجاح التقديم في أعلى الصفحة أيضًا، فيراه من لا يزال عند الزر ومن صعد */}
-      {msg?.submitted && <div className="alert ok" data-testid="submit-ok-top">{msg.ok}</div>}
+      {/* نجاح التقديم رسالة واحدة في أعلى الصفحة (كانت تتكرر قرب الزر)، والصفحة تصعد إليها */}
+      {msg?.submitted && <div className="alert ok" role="status" data-testid="submit-ok-top" ref={(el) => el?.scrollIntoView?.({ block: 'center' })}>{msg.ok}</div>}
+      {/* نتيجة التحميل قرب زره في الرأس، باقية حتى الفعل التالي */}
+      {msg?.download && (msg.err ? <div className="alert err" role="alert" data-testid="download-err">{msg.err}</div> : <div className="alert ok" data-testid="download-ok">{msg.ok}</div>)}
 
       {!d.scope && (
         <div className="alert info cp-alert">
@@ -661,12 +672,12 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
 
           <section className="card cp-act">
             {d.project_weight != null && <p className="small muted" data-testid="project-weight">وزن وثيقتك في نتيجتك {d.project_weight}%</p>}
-            {msg?.err && <div className="alert err">{msg.err}</div>}
-            {msg?.ok && !msg.submitted && <div className="alert ok">{msg.ok}</div>}
+            {msg?.err && !msg.download && <div className="alert err">{msg.err}</div>}
+            {msg?.ok && !msg.submitted && !msg.download && <div className="alert ok">{msg.ok}</div>}
             {editable && (
               <>
                 <label className="row small" data-testid="attest"><input type="checkbox" checked={attest} onChange={(e) => setAttest(e.target.checked)} /> {AUTHENTICITY_AR}</label>
-                <button className="btn gold block" disabled={!!busy} aria-disabled={!d.can_submit || undefined} aria-describedby={!d.can_submit ? 'cp-submit-why' : undefined} onClick={() => { if (d.can_submit && !attest) setMsg({ err: 'أكّد الإقرار أولًا' }); else if (d.can_submit) setAskSubmit(true); else document.getElementById('cp-tasks-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
+                <button className={`btn ${d.can_submit ? 'gold' : 'ghost cp-submit-off'} block`} disabled={!!busy} aria-disabled={!d.can_submit || undefined} aria-describedby={!d.can_submit ? 'cp-submit-why' : undefined} onClick={() => { if (d.can_submit && !attest) setMsg({ err: 'أكّد الإقرار أولًا' }); else if (d.can_submit) setAskSubmit(true); else document.getElementById('cp-tasks-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
                 {askSubmit && <AskInline text={submitAskText} yes="قدّم الوثيقة" busy={busy === 'submit'} onYes={submit} onNo={() => setAskSubmit(false)} testid="submit-ask" />}
                 {/* لا زر معطل بلا سبب ظاهر: سبب canSubmit نفسه تحت الزر بخط مقروء */}
                 {!d.can_submit && <p className="alert warn small cp-blocker" role="status" id="cp-submit-why" data-testid="submit-blocker">{d.blocker || 'لا تُقدَّم الوثيقة الآن.'}</p>}
@@ -678,10 +689,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
               <summary>المزيد: الملفات والتحميل</summary>
               <button className="btn ghost block" disabled={!!busy} onClick={() => view()}>{busy === 'doc' ? 'لحظة…' : 'ملف العمل الكامل'}</button>
               <button className="btn ghost block" disabled={!!busy} onClick={() => view('institutional')}>{busy === 'inst' ? 'لحظة…' : (d.doc_form?.name || 'الوثيقة المؤسسية')}</button>
-              <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('institutional')} aria-live="polite">{busy === 'pdf-inst' ? pdfNote || 'لحظة…' : docDownloadAr(d.doc_form?.name || 'الوثيقة المؤسسية')}</button>
-              <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('working')} aria-live="polite">{busy === 'pdf' ? pdfNote || 'لحظة…' : WORKING_DOWNLOAD_AR}</button>
+              <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('institutional')}>{busy === 'pdf-inst' ? pdfNote || 'لحظة…' : docDownloadAr(d.doc_form?.name || 'الوثيقة المؤسسية')}</button>
+              <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('working')}>{busy === 'pdf' ? pdfNote || 'لحظة…' : WORKING_DOWNLOAD_AR}</button>
             </details>
-            {msg?.submitted && <div className="alert ok" role="status" data-testid="submit-ok">{msg.ok}</div>}
           </section>
 
           <details className="card cp-rubric" open data-testid="doc-rubric">
