@@ -11,7 +11,7 @@ const listReply = (b) => ({
 });
 const person = (id, name, stage) => ({ id, full_name: name, email: `${id}@x.sa`, organization_id: 'o1', organization_name: 'وزارة التجربة', status: 'enrolled', placements: [], created_at: '2026-10-01', initiative_stage: stage });
 
-async function setup(page, hash) {
+async function setup(page, hash, extra = {}) {
   const calls = [];
   await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
@@ -19,7 +19,7 @@ async function setup(page, hash) {
     calls.push(b);
     const replies = {
       'admin.orgs': { success: true, orgs: [{ id: 'o1', name: 'وزارة التجربة' }], unassigned: { total: 0, typed: [] } },
-      'admin.capstones': listReply(b),
+      'admin.capstones': { ...listReply(b), ...extra },
       'admin.capstones-export': { success: true, rows: [listReply({ page: 1 }).rows[0]], total: 120, truncated: false, cap: 2000 },
       'admin.participants': { success: true, cohorts: [], participants: [person('p1', 'سارة', 'submitted'), person('p2', 'خالد', 'not_started'), person('p3', 'منى', 'submitted')] },
     };
@@ -69,4 +69,21 @@ test('قائمة المشاركين: فلتر «مرحلة المبادرة» م
   await expect(page.getByText('سارة')).toBeVisible();
   await expect(page.getByText('منى')).toBeVisible();
   await expect(page.getByText('خالد')).toHaveCount(0);
+});
+
+test('الجاهزية (المرحلة 1ب): مخفية قبل التعبئة، وبعدها فلتر وترتيب يصلان الخادم من الرابط', async ({ page }) => {
+  let calls = await setup(page, '#/leaders/capstones?view=approved', { ready_enabled: false });
+  await expect(page.locator('tr[data-row="p1"]')).toBeVisible();
+  await page.locator('.flt-more').first().click().catch(() => {});
+  await expect(page.getByLabel('الجاهزية', { exact: true })).toHaveCount(0);
+  await expect(page.locator('th', { hasText: 'الجاهزية' }).getByRole('button')).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  calls = await setup(page, '#/leaders/capstones?view=approved&ready=80p&sort=-ready', { ready_enabled: true });
+  await expect(page.locator('tr[data-row="p1"]')).toBeVisible();
+  expect(lists(calls).at(-1)).toMatchObject({ stage: 'approved', ready: '80p', sort: '-ready' });
+  await page.locator('.flt-more').first().click().catch(() => {});
+  await expect(page.getByLabel('الجاهزية', { exact: true })).toHaveValue('80p');
+  await page.reload();
+  await expect(page.locator('tr[data-row="p1"]')).toBeVisible();
+  expect(lists(calls).at(-1)).toMatchObject({ ready: '80p', sort: '-ready' });
 });
