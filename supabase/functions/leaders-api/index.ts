@@ -108,6 +108,10 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
   'auth.google': P.authGoogle,
   // استبدال تذكرة العبور تطلبه الأداة المقصودة بلا جلسة: التذكرة نفسها الإثبات (eco.ts)
   'eco.redeem': (b) => ECO.redeem(b),
+  // من داخل أداة: الإثبات جلسة دخولها نفسها، يتحقق منها الخادم (eco.ts · toolUser)
+  'eco.tool.state': (b) => ECO.toolState(b),
+  'eco.tool.join': (b) => ECO.toolJoin(b),
+  'eco.tool.ticket': (b) => ECO.toolTicket(b),
   'org.info': (b, ctx) => P.orgInfo(b, ctx),
   // تذكرة PDF للجلسة أيًّا كان صاحبها (pdfTicketAny): الجلسة تُفحص داخلها لا في الموزع
   'pdf.ticket': (b) => pdfTicketAny(b.token),
