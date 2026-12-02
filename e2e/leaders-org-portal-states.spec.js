@@ -218,3 +218,33 @@ test('بلا إذن المبادرات: لا زر وثيقة لغير المعت
   await expect(page.getByRole('button', { name: 'الوثيقة' })).toHaveCount(1);
   await expect(page.getByTestId('org-pdf')).toHaveCount(0);
 });
+
+// تنظيم لوحة الجهة 2026-12-02: «التنزيل والتقارير» في مكان واحد بحسب الصلاحية، ووثيقة كل مبادرة تُكتشف من المنطقة
+test('التنزيل والتقارير: أزرار بحسب الصلاحية، ووثيقة المبادرة يُوصل إليها من منطقة التنزيل', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const d = dashboard([]);
+  d.permissions = { ...d.permissions, export: true, initiatives: true };
+  d.initiatives = [{ ...d.initiatives[0], stage: { key: 'approved', label: 'معتمدة', tone: 'ok', download: 'تحميل PDF' } }];
+  await mock(page, { 'coord.me': ME, 'coord.dashboard': d });
+  await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
+  await page.goto(APP + 'org');
+  const dl = page.getByTestId('org-downloads');
+  for (const n of ['تنزيل البيانات', 'تصدير Excel', 'تقرير الجهة']) await expect(dl.getByRole('button', { name: n })).toBeVisible();
+  await dl.getByTestId('org-dl-initiatives').click();
+  await expect(page.getByRole('heading', { name: 'محفظة مبادرات الجهة' })).toBeFocused();
+  const pdf = page.getByTestId('org-pdf');
+  await expect(pdf).toHaveText('تحميل PDF');
+  await expect(pdf).toBeInViewport();
+  const box = await pdf.boundingBox();
+  expect(box.height).toBeGreaterThanOrEqual(44);
+});
+
+test('بلا صلاحية التصدير: سطر هادئ أن فريق البرنامج يتيحه، ولا أزرار تنزيل', async ({ page }) => {
+  await mock(page, { 'coord.me': ME, 'coord.dashboard': dashboard([]) });
+  await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
+  await page.goto(APP + 'org');
+  const dl = page.getByTestId('org-downloads');
+  await expect(dl.getByTestId('org-dl-grant')).toContainText('فريق البرنامج');
+  await expect(dl.getByRole('button')).toHaveCount(0);
+  await expect(page.getByText('تحميل وثائق المبادرات يتيحه فريق البرنامج عند الحاجة.')).toBeVisible();
+});

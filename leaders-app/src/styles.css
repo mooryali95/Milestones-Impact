@@ -2442,3 +2442,19 @@ html:has(.next-bar) { scroll-padding-bottom: var(--next-bar-h); }
 .pdl .pdl-field { display: flex; flex-direction: column; width: 100%; }
 .pdl .pdl-field select { width: 100%; min-height: 44px; }
 .pdl .pdl-preview { font-weight: 700; margin: 0; }
+
+/* لوحة الجهة: تنقل الأقسام ومنطقة «التنزيل والتقارير» وأفعال صف المبادرة (تنظيم 2026-12-02) */
+.op { --op-s1: 6px; --op-s2: 8px; --op-s3: 16px; --op-s4: 32px; --op-f1: 15px; --op-f2: 18px; --op-f3: 20px; }
+.op-nav { display: flex; flex-wrap: wrap; gap: var(--op-s2); margin-top: var(--op-s3); }
+.op-nav .btn, .op-dl .btn, .op-acts .btn { min-height: 44px; }
+.op-dl { margin-top: var(--op-s3); display: grid; gap: var(--op-s3); }
+.op-dl > h3 { margin: 0; font-size: var(--op-f2); }
+.op-dl-group { display: grid; gap: var(--op-s2); padding-top: var(--op-s3); border-top: 1px solid var(--line); }
+.op-dl-group h4 { margin: 0; font-size: var(--op-f1); }
+.op-dl-group p, .op-grant { margin: 0; }
+.op-dl-btns, .op-dl-fields, .op-act-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--op-s2); }
+.op-dl-btns > .pdl { flex: 1 1 100%; margin: 0; }
+.op-acts { min-width: 250px; }
+.op-h2 { margin: var(--op-s4) 0 0; font-size: var(--op-f3); }
+:is(.op-nav, .op-dl, .op-acts) .btn:focus-visible, .op h3[tabindex]:focus-visible { outline: 2px solid var(--org, var(--copper)); outline-offset: 2px; }
+@media (max-width: 560px) { .op-dl-btns > .btn, .op-act-row > .btn { flex: 1 1 auto; } .op-acts { min-width: 0; } }

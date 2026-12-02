@@ -167,8 +167,8 @@ function Initiatives({ list, outcomes, perms = {} }) {
   };
   const readable = (x) => !!x.participant_id && (x.status === 'approved' || perms.initiatives === true);
   return (
-    <section className="card op-table">
-      <h3>محفظة مبادرات الجهة</h3>
+    <section className="card op-table" aria-labelledby="op-init-h">
+      <h3 id="op-init-h" tabIndex={-1}>محفظة مبادرات الجهة</h3>
       <p className="small muted">مبادرات مشاركيك: مشاريع حقيقية في جهتك{perms.initiatives ? '، بكل حالاتها لتتابع أين وصل كل مشارك' : ''}. {approved.length} معتمدة{cost ? ` بتكلفة تقديرية ${Math.round(cost).toLocaleString('en-US')} ريال` : ''}.</p>
       {outcomes?.approved > 0 && (
         <div className="tr-kpis">
@@ -178,12 +178,13 @@ function Initiatives({ list, outcomes, perms = {} }) {
           <div><b>{outcomes.verified}</b><small>مراجعة أثر أكّدها الرعاة</small></div>
         </div>
       )}
+      {(!perms.initiatives || !perms.export) && <p className="small muted op-grant">{!perms.export ? 'تحميل وثائق المبادرات يتيحه فريق البرنامج عند الحاجة.' : 'وثائق المبادرات قبل اعتمادها يتيحها فريق البرنامج عند الحاجة.'}</p>}
       {msg && <div className="alert err" role="alert" ref={(n) => n?.scrollIntoView?.({ block: 'nearest' })}>{msg}</div>}
       {done && <div className="alert ok">{done}</div>}
       {/* على الجوال بطاقة لكل مبادرة بنمط قائمة المشاركين نفسه (org-8): كان الجدول يُمرَّر أفقيًا وزر الوثيقة خارج الشاشة */}
       <div className="op-scroll"><table className="op-people">
         <caption className="sr-only">محفظة مبادرات الجهة</caption>
-        <thead><tr><th scope="col">المبادرة</th><th scope="col">القائد</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col">التنفيذ</th><th scope="col">تحقق المنافع</th><th scope="col">التكلفة</th><td /></tr></thead>
+        <thead><tr><th scope="col">المبادرة</th><th scope="col">القائد</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col">التنفيذ</th><th scope="col">تحقق المنافع</th><th scope="col">التكلفة</th><th scope="col">الوثيقة</th></tr></thead>
         <tbody>{list.map((x) => (
           <tr key={x.participant_id || x.initiative}>
             <td className="op-name"><b>{x.initiative}</b>{x.objective && <small className="muted" style={{ display: "block" }}>{x.objective}</small>}</td>
@@ -192,11 +193,11 @@ function Initiatives({ list, outcomes, perms = {} }) {
             <td data-label="التنفيذ">{x.tracking ? <span className={`chip ${HEALTH_CHIP[x.tracking.health] || ''}`}>{x.tracking.health_title}</span> : '·'}</td>
             <td data-label="تحقق المنافع">{x.tracking ? pctOf(x.tracking.benefits.realization) : '·'}</td>
             <td data-label="التكلفة">{x.cost != null ? Math.round(x.cost).toLocaleString('en-US') : '·'}</td>
-            <td className="op-wide">{readable(x) && <>
-              <button className="link small" aria-label={`الوثيقة: ${x.initiative}`} onClick={() => open(x)}>الوثيقة</button>
-              {perms.export && <> · <button className="link small" disabled={!!busy} data-testid="org-pdf" aria-label={`${x.stage?.download || 'تحميل'}: ${x.initiative}`} onClick={() => download(x)}>{busy === `${x.participant_id}:pdf` ? 'لحظة…' : (x.stage?.download || 'تحميل')}</button></>}
-              {perms.export && perms.clean_download && <> · <button className="link small" disabled={!!busy} data-testid="org-clean" aria-label={`تحميل بلا وسم: ${x.initiative}`} onClick={() => download(x, true)}>{busy === `${x.participant_id}:clean` ? 'لحظة…' : 'تحميل بلا وسم'}</button></>}
-            </>}</td>
+            <td className="op-wide op-acts" data-label="الوثيقة">{readable(x) ? <div className="op-act-row">
+              <button type="button" className="btn ghost sm" aria-label={`الوثيقة: ${x.initiative}`} onClick={() => open(x)}>الوثيقة</button>
+              {perms.export && <button type="button" className="btn sm" disabled={!!busy} data-testid="org-pdf" aria-label={`${x.stage?.download || 'تحميل'}: ${x.initiative}`} onClick={() => download(x)}>{busy === `${x.participant_id}:pdf` ? 'لحظة…' : (x.stage?.download || 'تحميل')}</button>}
+              {perms.export && perms.clean_download && <button type="button" className="btn ghost sm" disabled={!!busy} data-testid="org-clean" aria-label={`تحميل بلا وسم: ${x.initiative}`} onClick={() => download(x, true)}>{busy === `${x.participant_id}:clean` ? 'لحظة…' : 'تحميل بلا وسم'}</button>}
+            </div> : <span className="small muted">{x.participant_id ? 'تتاح بعد الاعتماد' : '·'}</span>}</td>
           </tr>
         ))}</tbody>
       </table></div>
@@ -228,10 +229,10 @@ export function OrgExport({ cohorts }) {
     } catch (e) { setRun({ report: e?.message || 'تعذر التصدير' }); }
   };
   return (
-    <section className="card" data-testid="org-export">
-      <h3>تصدير وثائق المبادرات</h3>
+    <section className="op-dl-group" data-testid="org-export" aria-labelledby="op-xp-h">
+      <h4 id="op-xp-h">كل وثائق المبادرات في ملف واحد</h4>
       <p className="small muted">وثائق مشاركي جهتك للمتابعة والتقارير، بلا بيانات تواصل. غير المعتمدة مختومة «للاطلاع» في كل صفحة، ورمز التحقق للمعتمدة وحدها.</p>
-      <div className="row">
+      <div className="row op-dl-fields">
         {cohorts.length > 1 && <label className="small">الدفعة{' '}<select value={at} onChange={(e) => setAt(e.target.value)}>{cohorts.map((m) => <option key={m.cohort_id} value={m.cohort_id}>{m.name}</option>)}</select></label>}
         <label className="small">الحالة{' '}<select value={include} onChange={(e) => setInclude(e.target.value)}><option value="all">الكل</option><option value="approved">المعتمدة وحدها</option></select></label>
       </div>
@@ -242,7 +243,7 @@ export function OrgExport({ cohorts }) {
         <div role="status" aria-live="polite"><p className="small">{run.merging ? 'يُدمج الكتاب…' : `تُجهز الوثيقة ${Math.min((run.done || 0) + 1, run.total || 1)} من ${run.total || 0}`}</p>
           <progress max={run.total || 1} value={run.done || 0} /> <button type="button" className="link small" onClick={() => ac.current?.abort()}>إيقاف</button></div>
       ) : (
-        <div className="row">
+        <div className="row op-dl-fields">
           <label className="small"><input type="checkbox" checked={zip} onChange={(e) => setZip(e.target.checked)} /> ومعه الوثائق منفردة (ZIP وملف بيان)</label>
           <button type="button" className="btn" disabled={!rows.length} onClick={start}>تصدير ({rows.length})</button>
           {run?.report && <span className="small" role="status">{run.report}</span>}
@@ -435,8 +436,7 @@ function Dashboard({ me, onLogout }) {
             <details className="op-more">
               <summary className="btn ghost sm" style={{ color: 'var(--brand-mist)' }}>المزيد</summary>
               <div className="row op-more-list">
-                {perms.export && perms.list !== false && <><button className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={exportXlsx}>تصدير Excel</button>
-                  <button className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={printReport}>تقرير الجهة</button></>}
+                {perms.export && <button type="button" className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={() => goTo('op-dl-h')}>التنزيل والتقارير</button>}
                 {perms.list !== false && <button type="button" className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={() => goTo('op-people-h')}>إلى قائمة المشاركين</button>}
                 <button type="button" className="btn ghost sm" style={{ color: 'var(--brand-mist)' }} onClick={() => setPrefs(true)}>{STAFF_MESSAGES_TEXT.coordinator.open}</button>
               </div>
@@ -462,31 +462,43 @@ function Dashboard({ me, onLogout }) {
           .map(([l, n]) => <div key={l} className="card op-kpi"><b>{n}</b><span className="small muted">{l}</span></div>)}
       </div>
 
-      {/* خريطة الرحلة: مراحل برنامج الجهة وكم يقف عند كل منها (قرار المالك 2026-11-11)، وتحل محل أعمدة القمع الأربعة */}
-      {d.journey_map && (d.journey_maps?.length > 1 ? <CohortMaps maps={d.journey_maps} /> : <JourneyMap map={d.journey_map} />)}
+      {/* تصور تنظيم لوحة الجهة 2026-12-02: تنقل بين الأقسام، ثم التنزيل والتقارير في مكان واحد، ثم المبادرات والمشاركون، ثم المؤشرات */}
+      <nav className="op-nav" aria-label="أقسام اللوحة">
+        {perms.list !== false && <button type="button" className="btn ghost sm" onClick={() => goTo('op-people-h')}>المشاركون</button>}
+        {d.initiatives?.length > 0 && <button type="button" className="btn ghost sm" onClick={() => goTo('op-init-h')}>المبادرات</button>}
+        <button type="button" className="btn ghost sm" onClick={() => goTo('op-dl-h')}>التنزيل والتقارير</button>
+        <button type="button" className="btn ghost sm" onClick={() => goTo('op-ind-h')}>المؤشرات</button>
+      </nav>
 
-      <div className={`op-grid${d.journey_map ? ' two' : ''}`}>
-        {!d.journey_map && <section className="card"><h3>مراحل الرحلة</h3><Bars obj={Object.fromEntries(FUNNEL.map(([k, l]) => [l, funnel[k] || 0]))} total={funnel.registered} /></section>}
-        <section className="card"><h3>المسارات</h3>
-          {tracks.length ? <Bars obj={trackBars} total={kpis.total} />
-            : <p className="small muted">{perms.scores ? 'لا مسار ظاهر بعد: يظهر هنا مسار من وافق من مشاركيك على اطّلاع جهته على مستوياته متى تحددت.' : 'المسار مشتق من مستويات المشارك، فلا يظهر إلا مع صلاحية المستويات وبموافقة المشارك.'}</p>}</section>
-        <section className="card"><h3>طريقة الانضمام</h3><Bars obj={d.by_via} label={(k) => VIA[k] || k} total={kpis.total} /></section>
-      </div>
+      <section className="card op-dl" aria-labelledby="op-dl-h" data-testid="org-downloads">
+        <h3 id="op-dl-h" tabIndex={-1}>التنزيل والتقارير</h3>
+        {!perms.export ? <p className="small muted" data-testid="org-dl-grant">التنزيل يتيحه فريق البرنامج لمن يحتاجه من منسقي الجهة.</p> : <>
+          {perms.list !== false && <div className="op-dl-group">
+            <h4>بيانات المشاركين</h4>
+            <div className="op-dl-btns">
+            {/* التنزيل الموحد (تصور 2026-12-01، المرحلة 3): جهته وحدها، والتواصل والمستوى بصلاحيتيهما، والمستوى بموافقة المشارك، بلا درجات ولا نهائية. الخادم يحصر ويسجل */}
+              <ParticipantsDownload call={(b) => coordCall('coord.participants-export', b)} title={`مشاركو ${org.name}`} file="Organization"
+              groups={['identity', ...(perms.contact ? ['contact'] : []), ...(perms.scores ? ['levels'] : []), 'status']}
+              cohorts={(d.export_cohorts || []).map((c) => ({ id: c.cohort_id, name: c.name }))} who={{ kind: 'coordinator', perms }} scopeAll={`${org.name} كاملة`} label="تنزيل البيانات (Excel أو CSV)" className="btn sm" />
+              <button type="button" className="btn ghost sm" onClick={exportXlsx}>تصدير Excel</button>
+              <button type="button" className="btn ghost sm" onClick={printReport}>تقرير الجهة</button>
+            </div>
+          </div>}
+          {d.initiatives?.length > 0 && <div className="op-dl-group">
+            <h4>وثائق المبادرات</h4>
+            <p className="small muted">وثيقة كل مبادرة تُحمَّل من صفها في «محفظة مبادرات الجهة» بوسم حالتها.</p>
+            <div className="op-dl-btns"><button type="button" className="btn ghost sm" data-testid="org-dl-initiatives" onClick={() => goTo('op-init-h')}>اذهب إلى وثائق المبادرات</button></div>
+          </div>}
+          {d.initiatives?.length > 0 && d.export_cohorts?.length > 0 && <OrgExport cohorts={d.export_cohorts} />}
+        </>}
+      </section>
 
-      <ProgramTeam team={d.program_team} />
-      <ImpactCard im={d.impact} onReport={perms.export ? printImpact : null} />
-      <Feedback360Card f={d.feedback360} />
       <Initiatives list={d.initiatives || []} outcomes={d.outcomes} perms={perms} />
-      {d.initiatives?.length > 0 && d.export_cohorts?.length > 0 && <OrgExport cohorts={d.export_cohorts} />}
 
       {perms.list === false ? <section className="card"><h3>المشاركون</h3><p className="muted">صلاحيتك أرقام مجمّعة عن مشاركي جهتك، بلا أسماء ولا صفوف فردية.</p></section> : <section className="card op-table">
         <div className="row between op-tools">
           <h3 id="op-people-h" tabIndex={-1}>المشاركون</h3>
           <div className="row">
-            {/* التنزيل الموحد (تصور 2026-12-01، المرحلة 3): جهته وحدها، والتواصل والمستوى بصلاحيتيهما، والمستوى بموافقة المشارك، بلا درجات ولا نهائية. الخادم يحصر ويسجل */}
-            {perms.export && <ParticipantsDownload call={(b) => coordCall('coord.participants-export', b)} title={`مشاركو ${org.name}`} file="Organization"
-              groups={['identity', ...(perms.contact ? ['contact'] : []), ...(perms.scores ? ['levels'] : []), 'status']}
-              cohorts={(d.export_cohorts || []).map((c) => ({ id: c.cohort_id, name: c.name }))} who={{ kind: 'coordinator', perms }} scopeAll={`${org.name} كاملة`} />}
             {/* عنوان ظاهر للبحث (8.6)، لا aria-label وحده */}
             <label className="op-search"><span className="small">ابحث</span><input className="input" type="search" placeholder="بالاسم أو المسمى…" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} /></label>
             {/* المرشّح على ما يعرضه عمود «المرحلة» نفسه (org-2)، ومعه خيار يجمع من لم يكمل القياس المبدئي */}
@@ -524,6 +536,22 @@ function Dashboard({ me, onLogout }) {
           )) : <tr><td colSpan={9} className="muted" style={{ textAlign: 'center', padding: 24 }}>{kpis.total ? 'لا نتائج لهذا البحث.' : org.join_url ? 'لم ينضم أحد من جهتك بعد. شارك رابط تسجيل موظفيكم المعروض أعلى اللوحة.' : 'لم ينضم أحد من جهتك بعد. شارك رابط الدعوة الذي أرسلته لك الإدارة.'}</td></tr>}</tbody>
         </table></div>
       </section>}
+
+      <h2 id="op-ind-h" tabIndex={-1} className="op-h2">المؤشرات</h2>
+      {/* خريطة الرحلة: مراحل برنامج الجهة وكم يقف عند كل منها (قرار المالك 2026-11-11)، وتحل محل أعمدة القمع الأربعة */}
+      {d.journey_map && (d.journey_maps?.length > 1 ? <CohortMaps maps={d.journey_maps} /> : <JourneyMap map={d.journey_map} />)}
+
+      <div className={`op-grid${d.journey_map ? ' two' : ''}`}>
+        {!d.journey_map && <section className="card"><h3>مراحل الرحلة</h3><Bars obj={Object.fromEntries(FUNNEL.map(([k, l]) => [l, funnel[k] || 0]))} total={funnel.registered} /></section>}
+        <section className="card"><h3>المسارات</h3>
+          {tracks.length ? <Bars obj={trackBars} total={kpis.total} />
+            : <p className="small muted">{perms.scores ? 'لا مسار ظاهر بعد: يظهر هنا مسار من وافق من مشاركيك على اطّلاع جهته على مستوياته متى تحددت.' : 'المسار مشتق من مستويات المشارك، فلا يظهر إلا مع صلاحية المستويات وبموافقة المشارك.'}</p>}</section>
+        <section className="card"><h3>طريقة الانضمام</h3><Bars obj={d.by_via} label={(k) => VIA[k] || k} total={kpis.total} /></section>
+      </div>
+
+      <ImpactCard im={d.impact} onReport={perms.export ? printImpact : null} />
+      <Feedback360Card f={d.feedback360} />
+      <ProgramTeam team={d.program_team} />
       <p className="small muted">بيانات المشاركين سرية، ومخصصة لمتابعة برنامج جهتك فقط. للتواصل مع إدارة البرنامج: <a className="link ltr" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></p>
     </div>
   );
