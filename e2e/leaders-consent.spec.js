@@ -43,7 +43,7 @@ test('من سبق تسجيله يرى شاشة الموافقة مرة، وقب�
 test('صفحات الخصوصية والشروط والاسترداد بلا دخول، بتبويباتها', async ({ page }) => {
   await page.goto(APP + 'legal/privacy');
   await expect(page.getByRole('heading', { name: 'سياسة خصوصية برنامج القادة' })).toBeVisible();
-  await expect(page.getByText('تطّلع على بيانات مشاركتك في البرنامج', { exact: false })).toBeVisible();
+  await expect(page.getByText('تطّلع على تقدّمك ومستوياتك ونتائجك في البرنامج', { exact: false })).toBeVisible();
   await page.getByRole('link', { name: 'الاسترداد' }).first().click();
   await expect(page.getByRole('heading', { name: 'سياسة الاسترداد لبرنامج القادة' })).toBeVisible();
   await page.goto(APP + 'legal/terms');
