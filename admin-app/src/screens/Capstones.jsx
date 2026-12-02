@@ -12,7 +12,7 @@ import { DIM, L, date } from '../leaders.js';
 import { CHAPTER_STANDING_AR, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, decidedByAr, DOC_QR_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, RUBRIC_LEVEL_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
-import { CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, NO_REVIEWER_PRESET, viewCounts, viewQuery, WAITED_AR } from '../../../supabase/functions/leaders-api/capstone-views.js';
+import { CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, NO_REVIEWER_PRESET, READY_AR, viewCounts, viewQuery, WAITED_AR } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import { INITIATIVE_STAGE_LABEL } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 // حالة الفصل في صفحة الوثيقة: الفصول يقرؤها المستشار في كتاب القائد لا المالك، فالتقديم والقراءة بلسانه،
 // و«أُعيد» بفعل الوثيقة نفسه (STATUS_TITLES_ADMIN.returned) فلا يختلف الفعلان في الصفحة الواحدة
@@ -786,12 +786,13 @@ export function CapTruncated({ cap, total }) {
 }
 
 // القائمة على الخادم (المرحلة 1أ): الصفحة والعدادات والترتيب من admin.capstones. view في الرابط يحمل المرحلة أو العلم
-// (viewQuery)، فتبقى الروابط والعروض المحفوظة القديمة صالحة. الجاهزية فلترًا وترتيبًا بعد المرحلة 1ب
+// (viewQuery)، فتبقى الروابط والعروض المحفوظة القديمة صالحة. الجاهزية فلترًا وترتيبًا (المرحلة 1ب) تظهر حين يقول الخادم
+// ready_enabled (بعد التعبئة الأولى)، وقبلها يتجاهلها الخادم ولو وصلت في الرابط
 export const CAP_PER = 50;
-const CAP_KEYS = ['q', 'view', 'org', 'scope', 'cohort', 'reviewer', 'waited', 'decided', 'sort', 'page'];
+const CAP_KEYS = ['q', 'view', 'org', 'scope', 'cohort', 'reviewer', 'ready', 'waited', 'decided', 'sort', 'page'];
 /** حالة الشاشة ← جسم admin.capstones. q بعد التأخير (debounced) */
 // مفاتيح الترتيب التي يعرفها الخادم؛ الروابط القديمة تحمل مفاتيح المتصفح (lead) فتُترجم، وما لا يعرفه الخادم يُسقط
-const SERVER_SORTS = new Set(['name', 'at', 'score', 'waited']);
+const SERVER_SORTS = new Set(['name', 'at', 'score', 'waited', 'ready']);
 export function serverSort(v) {
   if (!v) return '';
   const desc = v.startsWith('-'); const k0 = desc ? v.slice(1) : v;
@@ -800,7 +801,7 @@ export function serverSort(v) {
 }
 export function capQuery(f, q = f.q) {
   const body = { ...viewQuery(f.view), page: Math.max(1, Number(f.page) || 1), per: CAP_PER };
-  for (const k of ['org', 'scope', 'cohort', 'reviewer', 'waited', 'decided']) if (f[k]) body[k] = f[k];
+  for (const k of ['org', 'scope', 'cohort', 'reviewer', 'ready', 'waited', 'decided']) if (f[k]) body[k] = f[k];
   const sort = serverSort(f.sort);
   if (sort) body.sort = sort;
   if ((q || '').trim()) body.q = q.trim();
@@ -855,6 +856,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
     { key: 'scope', label: 'الأنواع', options: Object.entries(SCOPE) },
     { key: 'cohort', label: 'الدفعات', aria: 'الدفعة', options: (facets.cohorts || []).map((o) => [o.id, o.name || o.id]) },
     { key: 'reviewer', label: 'المراجعين', aria: 'المراجع', options: [...(facets.reviewers || []).map((o) => [o.id, o.name || o.id]), ['fallback', REVIEWER_STATE_AR.fallback], ['none', REVIEWER_STATE_AR.none]] },
+    ...(list.ready_enabled ? [{ key: 'ready', label: 'الجاهزيات', aria: 'الجاهزية', options: Object.entries(READY_AR) }] : []),
     { key: 'waited', label: 'مدد الانتظار', aria: 'الانتظار', options: Object.entries(WAITED_AR) },
     { key: 'decided', label: 'القرارات', aria: 'القرار', options: Object.entries(DECIDED_AR) },
   ] : [
@@ -894,7 +896,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       {!list ? <Spinner /> : !list.success ? <div className="la-err">{list.message}</div> : !rows.length ? <Empty compact {...capEmpty(f, server ? counts.all : all.length)} /> : (
         <table className="la-table cps-table" aria-busy={busy || undefined}>
           <thead><tr>{cols.map((c) => {
-            const k = server ? c.ssort : c.sort && c.key;
+            const k = server ? (c.ssort || (c.key === 'ready' && list.ready_enabled ? 'ready' : null)) : c.sort && c.key;
             return k ? <SortTh key={c.key} k={k} state={f} set={setF}>{c.label}</SortTh> : <th key={c.key}>{c.label}</th>;
           })}</tr></thead>
           <tbody>{rows.map((x) => (

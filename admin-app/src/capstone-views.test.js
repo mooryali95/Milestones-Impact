@@ -76,7 +76,9 @@ describe('الشاشة إلى جسم الطلب', () => {
   });
   it('مفاتيح الترتيب القديمة في الروابط تُترجم، وما لا يعرفه الخادم يُسقط', () => {
     expect([capQuery({ sort: 'lead' }).sort, capQuery({ sort: '-lead' }).sort, capQuery({ sort: '-score' }).sort]).toEqual(['name', '-name', '-score']);
-    expect('sort' in capQuery({ sort: 'ready' })).toBe(false);
+    // المرحلة 1ب: ترتيب الجاهزية يُرسل، والخادم يتجاهله ما لم تُعبأ (ready_enabled)
+    expect(capQuery({ sort: 'ready' }).sort).toBe('ready');
+    expect('sort' in capQuery({ sort: 'bogus' })).toBe(false);
   });
   it('رد بلا عدادات (قديم أو محاكاة) يبقى في الوضع القديم', () => {
     expect(isServerList({ success: true, capstones: [] })).toBe(false);

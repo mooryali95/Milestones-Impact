@@ -10,7 +10,7 @@
 import { actionDeadline, audit, CONFIG, decidersOf, resolveNotes, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, sendMail } from './core.ts';
 import { bdi, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, participantPriority } from './participant.ts';
-import { capstoneSettingsOf, cohortOf, contentLevelsFor, defaultProgramId, programEndOf } from './programs.ts';
+import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, cohortsMany, contentLevelsFor, defaultProgramId, programEndOf } from './programs.ts';
 import { capstoneEndState, finalConfig, projectShare, todayUtc } from './final.js';
 import { emailsOf } from './account-emails.ts';
 import { answeredModels, approvalOf, cardGateOf, viewTable, workMinutes, coordPermissions, coordSeesAllStates, isEmail, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail, overallLevel, profileKey, rubricPriority, trackKey } from './logic.js';
@@ -275,6 +275,7 @@ export async function saveSummary(p: any, b: Body) {
   if (CAPSTONE_LOCKED.includes(c?.status) && !coreEditable(c?.status, pendingOf(c))) throw new Fail('الوثيقة عند المراجعة أو معتمدة، فلا تُعدَّل الآن', 409, 'capstone_locked');
   const summary = String(b.summary ?? '').trim().slice(0, 3000) || null;
   must(await db.from('capstones').upsert({ participant_id: p.id, summary_ar: summary, updated_at: new Date().toISOString() }, { onConflict: 'participant_id' }));
+  refreshReadinessLater(p);
   return { success: true };
 }
 
@@ -974,26 +975,28 @@ export async function adminList(b: Body) {
 
 // من تُحسب جاهزيته حية (قيد البناء: صف بحالة LIVE_READINESS، أو بطاقة بدأها بلا صف) ثم حسابها: المصدر الواحد لقائمة الإدارة
 // (adminList) وأعمدة المبادرة في قوائم المشاركين وتنزيلاتهم (initiativeStatusFor)
-export async function liveFor(capRows: any[], startedIds: string[]) {
+export async function liveFor(capRows: any[], startedIds: string[], people: any[] | null = null) {
   const building = [...new Set([...capRows.filter((r) => LIVE_READINESS.includes(r.status)).map((r) => r.participant_id), ...startedIds])]
     .filter((id) => !capRows.some((r) => r.participant_id === id && !LIVE_READINESS.includes(r.status)));
-  return await liveReadiness(building);
+  return await liveReadiness(building, people);
 }
 
 export type InitiativeCols = { initiative: string | null; doc_stage: string; doc_done: boolean; completion: number; stage: string };
 
 // إعداد البرنامج لما قد يكون «بانتظار الراعي» وحده (مقيَّمة ودعوة الراعي قائمة أو منتهية): المرحلة تحتاج sponsor_endorsement
 // لكل منهم، وما سواهم لا يحتاجه. تعذّر القراءة: الدعوة قائمة فالتأييد مفعّل يوم أُرسلت
-export async function sponsorCfgFor(caps: any[]): Promise<Map<string, any>> {
+// cohorts: دفعة كل مشارك إن عرفها المستدعي (resolveAdvisors في قائمة المبادرات)، فلا تُقرأ المشاركون ولا إلحاقاتهم ثانية
+export async function sponsorCfgFor(caps: any[], cohorts: Map<string, any> | null = null): Promise<Map<string, any>> {
   const out = new Map<string, any>();
   const ids = caps.filter((c) => c?.status === 'accepted' && ['pending', 'expired'].includes(String(sponsorState(c)))).map((c) => c.participant_id);
   if (!ids.length) return out;
-  const people: any[] = [];
+  const known = cohorts && ids.every((id) => cohorts.has(id));
+  const people: any[] = known ? ids.map((id) => ({ id })) : [];
   // counting-exempt: ids من صفوف الوثائق المقروءة نفسها، والقراءة لإعداد البرنامج لا للعد
-  for (let i = 0; i < ids.length; i += 200) people.push(...((must(await db.from('participants').select('*').in('id', ids.slice(i, i + 200))) ?? []) as any[]));
-  for (let i = 0; i < people.length; i += 6) {
-    await Promise.all(people.slice(i, i + 6).map(async (p) => { out.set(p.id, await capstoneSettingsOf(p).catch(() => ({ sponsor_endorsement: true }))); }));
-  }
+  if (!known) for (let i = 0; i < ids.length; i += 200) people.push(...((must(await db.from('participants').select('*').in('id', ids.slice(i, i + 200))) ?? []) as any[]));
+  // بقراءات معدودة للجميع (capstoneSettingsMany، المرحلة 3: لا قراءة لكل صف)، وبالقاعدة نفسها التي يقرأ بها الفرد
+  const many = await capstoneSettingsMany(people, known ? cohorts : null).catch((e) => { console.error('sponsor cfg:', (e as Error)?.message || e); return new Map<string, any>(); });
+  for (const [id, cfg] of many) out.set(id, cfg);
   for (const id of ids) if (!out.has(id)) out.set(id, { sponsor_endorsement: true });
   return out;
 }
@@ -1033,37 +1036,169 @@ export async function initiativeStatusFor(participantIds: string[], opts: { admi
 }
 
 // حالة الوثيقة كما تراها الإدارة (stageFor) لما قُيّم بدرجة: الحقوق والإبقاء تحتاج إعداد البرنامج وصيغته والتجميد لكل مشارك
-export async function adminStagesOf(rows: any[]): Promise<Record<string, string>> {
+// known: صفوف المشاركين (select *) ودفعاتهم إن قرأها المستدعي (قائمة المبادرات)، فلا تُقرأ ثانية
+export async function adminStagesOf(rows: any[], known: { people?: any[] | null; cohorts?: Map<string, any> | null } = {}): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   const ids = rows.map((r) => r.participant_id);
-  const people: any[] = [];
+  const want = new Set(ids);
+  const people: any[] = known.people ? known.people.filter((p) => want.has(p.id)) : [];
   // counting-exempt: ids من صفوف الوثائق المقروءة نفسها، والقراءة لحساب الحالة لا للعد
-  for (let i = 0; i < ids.length; i += 200) people.push(...((must(await db.from('participants').select('*').in('id', ids.slice(i, i + 200))) ?? []) as any[]));
+  if (!known.people) for (let i = 0; i < ids.length; i += 200) people.push(...((must(await db.from('participants').select('*').in('id', ids.slice(i, i + 200))) ?? []) as any[]));
+  if (!people.length) return out;
   const byId = new Map(rows.map((r) => [r.participant_id, r]));
+  // بقراءات معدودة للصفحة كلها (المرحلة 3): الدفعات والإعداد والتجميد مرة، بالقواعد نفسها (cohortsMany وcapstoneSettingsMany
+  // وfinal_evaluations كما في finalFrozenOf: تعذّرها = مجمد)
+  try {
+    const cohorts = known.cohorts && people.every((p) => known.cohorts!.has(p.id)) ? known.cohorts : await cohortsMany(people);
+    const [cfgs, fz] = await Promise.all([
+      capstoneSettingsMany(people, cohorts),
+      db.from('final_evaluations').select('participant_id').in('participant_id', people.map((p) => p.id)).in('status', ['pending', 'approved']),
+    ]);
+    if (fz.error) console.error('final frozen:', fz.error);
+    const frozen = new Set(((fz.data || []) as any[]).map((x) => x.participant_id));
+    for (const p of people) {
+      try { out[p.id] = stageFor(byId.get(p.id), cfgs.get(p.id), passFormulaOf(cohorts.get(p.id)), fz.error ? true : frozen.has(p.id)).label; } catch (e) { console.error('initiative admin stage:', e); }
+    }
+  } catch (e) { console.error('initiative admin stage:', e); }
+  return out;
+}
+
+// الجاهزية الحية لمشارك واحد: الحساب الواحد الذي تقرؤه القائمة (liveReadiness) وتكتبه نقطة التحديث (refreshReadiness)،
+// فلا يختلف المحفوظ عن الحي إلا بزمن. تعذّر البناء (مسار لم يُعتمد مثلًا): null. _readinessBuilder للاختبارات وحدها
+let readinessBuild: (p: any) => Promise<number | null> = (p) => build(p).then((d) => d.readiness);
+export function _readinessBuilder(fn: ((p: any) => Promise<number | null>) | null) { readinessBuild = fn || ((p) => build(p).then((d) => d.readiness)); }
+async function readinessOf(p: any): Promise<number | null> {
+  const r = await readinessBuild(p).catch(() => null);
+  return r == null ? null : Math.round(Number(r));
+}
+
+// الجاهزية الحية لعدة مشاركين: build لكل منهم (قراءة لا تكتب)، بتوازٍ محدود. من لم يُعتمد مساره أو تعذّر بناؤه: null
+// known: صفوف المشاركين (select *) إن قرأها المستدعي، فلا تُقرأ ثانية
+async function liveReadiness(ids: string[], known: any[] | null = null): Promise<Record<string, number | null>> {
+  const out: Record<string, number | null> = {};
+  if (!ids.length) return out;
+  const want = new Set(ids);
+  const people: any[] = known ? known.filter((p) => want.has(p.id)) : [];
+  // counting-exempt: ids من صفوف الوثائق المقروءة نفسها، والقراءة لحساب الحالة لا للعد
+  if (!known) for (let i = 0; i < ids.length; i += 200) people.push(...((must(await db.from('participants').select('*').in('id', ids.slice(i, i + 200))) ?? []) as any[]));
   for (let i = 0; i < people.length; i += 6) {
     await Promise.all(people.slice(i, i + 6).map(async (p) => {
-      try {
-        const [cfg, rc] = await Promise.all([capstoneSettingsOf(p), rightsCtx(p)]);
-        out[p.id] = stageFor(byId.get(p.id), cfg, rc.formula, rc.frozen).label;
-      } catch (e) { console.error('initiative admin stage:', e); }
+      out[p.id] = await readinessOf(p);
     }));
   }
   return out;
 }
 
-// الجاهزية الحية لعدة مشاركين: build لكل منهم (قراءة لا تكتب)، بتوازٍ محدود. من لم يُعتمد مساره أو تعذّر بناؤه: null
-async function liveReadiness(ids: string[]): Promise<Record<string, number | null>> {
-  const out: Record<string, number | null> = {};
-  if (!ids.length) return out;
-  const people: any[] = [];
-  // counting-exempt: ids من صفوف الوثائق المقروءة نفسها، والقراءة لحساب الحالة لا للعد
-  for (let i = 0; i < ids.length; i += 200) people.push(...((must(await db.from('participants').select('*').in('id', ids.slice(i, i + 200))) ?? []) as any[]));
-  for (let i = 0; i < people.length; i += 6) {
-    await Promise.all(people.slice(i, i + 6).map(async (p) => {
-      out[p.id] = await build(p).then((d) => d.readiness, () => null);
-    }));
+// ── الجاهزية المحفوظة (تصور صفحة المبادرات، المرحلة 1ب) ──
+// نقطة التحديث الواحدة: refreshReadiness(p) تبني الوثيقة (build) وتكتب capstones.readiness للصف القائم وحده وبحالة
+// LIVE_READINESS وحدها (شرط الحالة في التحديث نفسه، فلا يُكتب فوق ما سُلّم في اللحظة نفسها). لا يُنشأ صف أبدًا: من بدأ
+// بطاقته بلا صف جاهزيته «لم تُقس» في الفلتر. قراءة القائمة لا تكتب؛ الفرق بين الحي والمحفوظ يُرسل إلى هذه النقطة نفسها.
+// تعيد القيمة المكتوبة، أو null إن لم يُكتب شيء (لا صف، أو حالة مقفلة، أو تعذّر البناء)
+export async function refreshReadiness(p: any): Promise<number | null> {
+  try { return await writeReadiness(p); } catch (e) { console.error('refresh readiness:', (e as Error)?.message || e); return null; }
+}
+// الكتابة نفسها، لكن التعذّر (بناء أو قاعدة) يُرمى ليميّزه العدّ عن «لا صف أو حالة مقفلة» (null)
+async function writeReadiness(p: any): Promise<number | null> {
+  if (!p?.id) return null;
+  const value = await readinessOf(p);
+  if (value == null) return null;
+  const { data, error } = await db.from('capstones').update({ readiness: value }).eq('participant_id', p.id).in('status', [...LIVE_READINESS]).select('participant_id');
+  if (error) throw new Error(error.message || String(error));
+  return (data as any[] || []).length ? value : null;
+}
+
+// بلا انتظار: يعمل بعد الرد (EdgeRuntime.waitUntil)، وتعذّره سطر في السجل لا خطأ على المستخدم. readinessSettled للاختبارات
+const readinessLater = new Set<Promise<unknown>>();
+function inBackground(p: Promise<unknown>) {
+  const t = p.catch((e) => { console.error('refresh readiness:', (e as Error)?.message || e); return null; });
+  readinessLater.add(t);
+  t.finally(() => readinessLater.delete(t));
+  try { (globalThis as any).EdgeRuntime?.waitUntil?.(t); } catch { /* بيئة بلا waitUntil */ }
+  return t;
+}
+export async function readinessSettled() { await new Promise((r) => setTimeout(r, 0)); while (readinessLater.size) await Promise.all([...readinessLater]); }
+export function refreshReadinessLater(p: any) { return inBackground(refreshReadiness(p)); }
+
+// بالمعرّفات وبتوازٍ محدود (6): للفرق المكتشف في القائمة، وللتعبئة الأولى، ولحفظ إعداد البرنامج
+export async function refreshReadinessFor(ids: string[], failed: string[] = []) {
+  const uniq = [...new Set(ids.filter(Boolean))];
+  let written = 0;
+  for (let i = 0; i < uniq.length; i += 200) {
+    // counting-exempt: معرّفات صفوف الوثائق نفسها، والقراءة لبناء الوثيقة لا للعد
+    const people = (must(await db.from('participants').select('*').in('id', uniq.slice(i, i + 200))) ?? []) as any[];
+    for (let j = 0; j < people.length; j += 6) {
+      const got = await Promise.all(people.slice(j, j + 6).map((p) => writeReadiness(p).catch((e) => {
+        console.error('refresh readiness:', p.id, (e as Error)?.message || e);
+        failed.push(p.id);
+        return null;
+      })));
+      written += got.filter((x) => x != null).length;
+    }
+  }
+  return written;
+}
+export function refreshReadinessForLater(ids: string[]) { return ids.length ? inBackground(refreshReadinessFor(ids)) : Promise.resolve(0); }
+export function refreshProgramReadinessLater(programId: string) { return inBackground(liveReadinessIds(programId).then((ids) => refreshReadinessFor(ids))); }
+
+/** معرّفات الصفوف القائمة بحالة LIVE_READINESS، بصفحات حتى تنفد. programId: من يسري عليهم إعداد ذلك البرنامج وحده */
+export async function liveReadinessIds(programId: string | null = null): Promise<string[]> {
+  const ids: string[] = [];
+  for (let from = 0; ; from += 1000) {
+    const rows = (must(await db.from('capstones').select('participant_id').in('status', [...LIVE_READINESS]).order('participant_id').range(from, from + 999)) ?? []) as any[];
+    ids.push(...rows.map((r) => r.participant_id));
+    if (rows.length < 1000) break;
+  }
+  if (!programId || !ids.length) return ids;
+  const def = await defaultProgramId().catch(() => null);
+  const out: string[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    // counting-exempt: معرّفات صفوف الوثائق نفسها، والقراءة لبرنامج الدفعة لا للعد
+    const people = (must(await db.from('participants').select('*').in('id', ids.slice(i, i + 200))) ?? []) as any[];
+    // الدفعات بقراءات معدودة للدفعة كلها (cohortsMany، قاعدة cohortOf نفسها) لا قراءة لكل مشارك
+    const cohorts = await cohortsMany(people);
+    for (const p of people) if (((cohorts.get(p.id) as any)?.program_id || def) === programId) out.push(p.id);
   }
   return out;
+}
+
+// مفتاح app_settings الذي تكتبه التعبئة الأولى (scripts/backfill-readiness.ts) بعد اكتمالها: قبله يُخفى فلتر الجاهزية وترتيبها
+export const READINESS_BACKFILL_KEY = 'capstone_readiness_backfilled';
+let backfillCache: { at: number; on: boolean } | null = null;
+export const resetReadinessBackfillCache = () => { backfillCache = null; };
+/** التعبئة الأولى (scripts/backfill-readiness.ts يستدعيها، ويشغّلها المالك عند النشر): كل صفوف LIVE_READINESS بدفعات من 6
+ *  من النقطة الواحدة، ثم مفتاح READINESS_BACKFILL_KEY فيظهر الفلتر. dry: العدّ وحده بلا كتابة. لا ينشئ صفًا */
+export async function backfillReadiness({ dry = false, allowPartial = false, by = 'system:backfill-readiness', log = (_: string) => {} } = {}) {
+  const ids = await liveReadinessIds();
+  log(`live rows: ${ids.length}`);
+  if (dry) return { success: true, dry: true, rows: ids.length, written: 0 };
+  let written = 0;
+  const failed: string[] = [];
+  for (let i = 0; i < ids.length; i += 60) {
+    try { written += await refreshReadinessFor(ids.slice(i, i + 60), failed); } catch (e) {
+      // تعذّر قراءة الدفعة نفسها: كل معرّفاتها فاشلة
+      console.error('backfill readiness batch:', (e as Error)?.message || e);
+      failed.push(...ids.slice(i, i + 60));
+    }
+    log(`${Math.min(i + 60, ids.length)}/${ids.length}`);
+  }
+  // المفتاح يفتح الفلتر: لا يُكتب مع أي تعذّر إلا بإذن صريح (allowPartial)، فلا يُفلتر على قيم ناقصة
+  const done = !failed.length || allowPartial;
+  if (done) {
+    must(await db.from('app_settings').upsert({ key: READINESS_BACKFILL_KEY, value: { done: true, at: new Date().toISOString(), rows: ids.length, failed: failed.length }, updated_by: by, updated_at: new Date().toISOString() }, { onConflict: 'key' }));
+    resetReadinessBackfillCache();
+  }
+  await audit('system', by, 'capstones.readiness-backfill', 'capstones', null, null, { rows: ids.length, written, failed: failed.length, flag: done });
+  return { success: !failed.length, dry: false, rows: ids.length, written, failed: failed.length, failed_ids: failed.slice(0, 50), flag: done };
+}
+
+/** هل عُبئت الجاهزية المحفوظة؟ تعذّر القراءة: لا (يبقى الفلتر مخفيًا، ولا يُفلتر على قيم ناقصة) */
+export async function readinessBackfilled(): Promise<boolean> {
+  if (backfillCache && Date.now() - backfillCache.at < 60e3) return backfillCache.on;
+  const { data, error } = await db.from('app_settings').select('value').eq('key', READINESS_BACKFILL_KEY).maybeSingle();
+  const v = (data as any)?.value;
+  const on = !error && (v === true || v?.done === true);
+  backfillCache = { at: Date.now(), on };
+  return on;
 }
 
 async function participantRow(id: unknown) {
