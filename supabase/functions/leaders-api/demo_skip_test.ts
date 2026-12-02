@@ -412,6 +412,8 @@ Deno.test('متابعة الأثر للحساب التجريبي: تُفتح ل�
     const reports = async () => JSON.stringify([await A.overview({}), await X.adminList({}), await T.adminOutcomes({}), await IN.adminInsight()]);
     // التقارير أولًا: بعضها يضيف حقولًا محسوبة إلى الصف المقروء في الذاكرة (أثر القاعدة المزيفة وحدها)
     const reportsBefore = await reports();
+    // قائمة المبادرات تشفي فرق الجاهزية المحفوظة بعد الرد (المرحلة 1ب، refreshReadiness): يُنتظر قبل لقطة «لا كتابة»
+    await (await import('./capstone.ts')).readinessSettled();
     const before = frozen(w.tables);
     const mark = w.writes.length;
     const got = await w.call('tracking.get', { token });

@@ -1600,6 +1600,8 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
   await db.from('model_submissions').update({ review_owner: null }).eq('id', s.id).not('review_owner', 'is', null).then(() => null, () => null);
   // أي مراجعة للبطاقة، من المستشار أو من الإدارة، تُغلق «ينتظرك» في صندوق المستشار
   await resolveNotes(`model:${s.participant_id}:${s.model_id}`);
+  // القراءة والإعادة تغيّران فحوص الوثيقة: الجاهزية المحفوظة من نقطتها الواحدة، بعد الرد (المرحلة 1ب)
+  import('./capstone.ts').then((X) => X.refreshReadinessForLater([s.participant_id])).catch(() => {});
   const gate = isGateModel(s.learning_models?.key);
   if (status === 'reviewed' && bonus) {
     await db.from('points_ledger').upsert({ participant_id: s.participant_id, source: 'review', ref_id: s.id, points: bonus, note: `تميّز: ${s.learning_models?.title_ar || ''}` },

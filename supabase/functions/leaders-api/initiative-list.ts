@@ -6,12 +6,12 @@
 // المكلف (الاسم والمتابعة والإشعار ومن قرر والجاهزية الحية وحالة الإدارة) للصفحة وحدها.
 // النطاق: admin يرى الكل، وxp مشاركي الخبير وحدهم (myParticipantIds) ولا يقرأ org من الجسم.
 // الوضع القديم (بلا page في الجسم): ما بدأ وحده (صف وثيقة أو بطاقة) بسقف CAPSTONE_LIST_CAP، فتبقى PlatformHealth وPalette كما هي.
-import { all, allFor, audit, db, decidersOf, must } from './core.ts';
+import { all, allFor, audit, db, decidersFrom, decidersOf, must } from './core.ts';
 import { listed } from './counting.ts';
-import { capstoneState, CHARTER_KEY, norm, sponsorState } from './capstone.js';
+import { capstoneState, CHARTER_KEY, LIVE_READINESS, norm, sponsorState } from './capstone.js';
 import { initiativeStageKey } from './capstone-stage.js';
 import { defaultSort, facetCounts, LIST_KEYS, predicates, sortInitiatives, viewQuery, waitedDays, waitingSince } from './capstone-views.js';
-import { adminStagesOf, CAPSTONE_LIST_CAP, CAPSTONE_MAIL_SKIPPED, DECISION_ACTIONS, liveFor, sponsorCfgFor } from './capstone.ts';
+import { adminStagesOf, CAPSTONE_LIST_CAP, CAPSTONE_MAIL_SKIPPED, DECISION_ACTIONS, liveFor, readinessBackfilled, refreshReadinessForLater, sponsorCfgFor } from './capstone.ts';
 import { trackingFor } from './tracking.ts';
 import { canWrite, contactFor, type Admin } from './admin.ts';
 
@@ -24,19 +24,19 @@ export const PER_MAX = 100;
 export const EXPORT_CAP = 2000;
 // سقف طابور التنقل (ids): معرّفات فقط، فيكفي لأي مجموعة مفلترة واقعية دون رد ضخم
 export const IDS_CAP = 5000;
-// الجاهزية المحفوظة تُفلتر ويُرتَّب بها بعد المرحلة 1ب (حفظها وتعبئتها). قبلها يُتجاهل الفلتر ويُرتَّب بالتسليم
-export const READY_PERSISTED = false;
+// الجاهزية المحفوظة (المرحلة 1ب) تُفلتر ويُرتَّب بها بعد تعبئتها الأولى وحدها (readinessBackfilled: مفتاح app_settings
+// تكتبه scripts/backfill-readiness.ts). قبلها يُتجاهل الفلتر ويُرتَّب بالتسليم، والرد يقول ready_enabled:false فيُخفى في الشاشة
 
 const P_COLS = 'id, full_name, organization_id, organization_name, work_scope, is_demo, is_test';
 const C_COLS = 'participant_id, status, readiness, revisions, submitted_at, reviewed_at, reviewed_by, score, sponsor_status, sponsor_invited_at, sponsor_expires_at, approved_at, approved_by, updated_at, doc_options';
 const charterQ = (cols = 'id, participant_id, learning_models!inner(key)') => db.from('model_submissions').select(cols).eq('learning_models.key', CHARTER_KEY);
 
 /** الجسم ← استعلام نظيف: view وstatus القديمان يُترجمان إلى stage وflag، وما سوى المفاتيح المعروفة يُترك */
-export function listQuery(b: Body = {}) {
+export function listQuery(b: Body = {}, readyOn = false) {
   const q: Record<string, string> = {};
   for (const k of LIST_KEYS) if (b[k] != null && String(b[k]).trim()) q[k] = String(b[k]).trim().slice(0, 200);
   if (!q.stage && !q.flag) Object.assign(q, Object.fromEntries(Object.entries(viewQuery(b.view || b.status)).filter(([, v]) => v)));
-  if (!READY_PERSISTED) { delete q.ready; if (/^-?ready$/.test(q.sort || '')) delete q.sort; }
+  if (!readyOn) { delete q.ready; if (/^-?ready$/.test(q.sort || '')) delete q.sort; }
   q.sort = defaultSort(q);
   return q;
 }
@@ -70,12 +70,14 @@ async function computed(scope: ListScope, legacy: boolean) {
   const cap = new Map(caps.map((c: Row) => [c.participant_id, c]));
   const card = new Set(cards.map((c: Row) => c.participant_id));
   const base = (people as Row[]).filter((p) => !legacy || cap.has(p.id) || card.has(p.id));
-  const sponsorCfg = await sponsorCfgFor(base.map((p) => cap.get(p.id)).filter(Boolean));
   // المراجع والدفعة من resolveAdvisors (pickCohort نفسها)، بقراءات معدودة للجميع. تعذّره: المراجع مجهول ولا خيارات له
   const { resolveAdvisors } = await import('./advisor.ts');
   const { reviewerState } = await import('./model-review.js');
   let adv: Map<string, any> | null = null;
-  try { adv = await resolveAdvisors(base as any[]); } catch (e) { console.error('initiative list reviewers:', (e as Error)?.message || e); }
+  try { adv = await resolveAdvisors(base as any[], { whole: scope.kind === 'admin' }); } catch (e) { console.error('initiative list reviewers:', (e as Error)?.message || e); }
+  // إعداد البرنامج لمن قد يكون «بانتظار الراعي»، بالدفعة التي عرفها resolveAdvisors (لا قراءة لكل صف)
+  const cohortOfRow = adv ? new Map([...adv.entries()].filter(([, a]) => a.cohort !== undefined).map(([id, a]) => [id, a.cohort])) : null;
+  const sponsorCfg = await sponsorCfgFor(base.map((p) => cap.get(p.id)).filter(Boolean), cohortOfRow);
   const now = Date.now();
   const rows = base.map((p) => {
     const c = cap.get(p.id) || null;
@@ -89,7 +91,7 @@ async function computed(scope: ListScope, legacy: boolean) {
     return {
       participant_id: p.id, participants: p, cap: c, has_card: card.has(p.id),
       full_name: p.full_name || null, organization: p.organization_name || null, org_id: p.organization_id || null, scope: p.work_scope || null,
-      cohort_id: a?.cohort_id || null, initiative_stage: stage,
+      cohort_id: a?.cohort_id || null, cohort: a ? a.cohort ?? null : undefined, initiative_stage: stage,
       reviewer: state ? { state, name: expert?.full_name || null } : null, reviewer_id: expert?.id || null,
       status: c ? c.status : card.has(p.id) ? 'draft' : null,
       readiness: c?.readiness ?? null, revisions: c?.revisions ?? 0, submitted_at: c?.submitted_at || null, reviewed_at: c?.reviewed_at || null,
@@ -129,9 +131,10 @@ async function facetsOf(rows: Row[], reviewersOk: boolean) {
     for (const r of rows) { const k = key(r); if (!k) continue; const x = m.get(k) || { id: k, name: name(r), n: 0 }; x.n += 1; m.set(k, x); }
     return [...m.values()].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
   };
-  const cohortIds = [...new Set(rows.map((r) => r.cohort_id).filter(Boolean))];
-  const { data: cs } = cohortIds.length ? await db.from('cohorts').select('id, name').in('id', cohortIds) : { data: [] };
-  const cname = new Map(((cs || []) as Row[]).map((c) => [c.id, c.name || null]));
+  // الأسماء من صفوف الدفعات التي قرأها resolveAdvisors نفسه، وما غاب يُقرأ (لا يحدث إلا إن تعذّر)
+  const cname = new Map<string, string | null>(rows.filter((r) => r.cohort?.id).map((r) => [r.cohort.id, r.cohort.name || null]));
+  const missing = [...new Set(rows.map((r) => r.cohort_id).filter((id) => id && !cname.has(id)))];
+  if (missing.length) { const { data: cs } = await db.from('cohorts').select('id, name').in('id', missing); for (const c of (cs || []) as Row[]) cname.set(c.id, c.name || null); }
   return {
     orgs: count((r) => r.org_id, (r) => r.organization),
     cohorts: count((r) => r.cohort_id, (r) => cname.get(r.cohort_id) ?? null),
@@ -141,6 +144,18 @@ async function facetsOf(rows: Row[], reviewersOk: boolean) {
 
 // إثراء الصفحة: الاسم، والمتابعة للمعتمدة، وتعذّر الإشعار للمقدَّمة، ومن قرر، والجاهزية الحية لما قيد البناء، وحالة الإدارة.
 // الصفوف تبقى بشكل capstones[] القديم (CAP_TABLE) ومعها الحقول الجديدة
+// معرّفات أُرسل فرقها حديثًا إلى refreshReadiness (ذاكرة الدالة وحدها)، فلا يتكرر العمل في الخلفية مع كل عرض
+const driftQueued = new Map<string, number>();
+/** أسطر القرار وتعذّر الإشعار لمعرّفات الصفحة، بصفحات مرتبة حتى تنفد (audit_log_entity_action_idx) */
+async function auditLinesFor(ids: string[]): Promise<any[]> {
+  const out: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const rows = (must(await db.from('audit_log').select('id, entity_id, action, actor_type, after, created_at').in('action', [...DECISION_ACTIONS, CAPSTONE_MAIL_SKIPPED]).in('entity_id', ids).order('created_at').order('id').range(from, from + 999)) ?? []) as any[];
+    out.push(...rows);
+    if (rows.length < 1000) return out;
+  }
+}
+
 export async function enrichPage(page: Row[], { titles = null, adminStage = true }: { titles?: Map<string, string | null> | null; adminStage?: boolean } = {}) {
   if (!page.length) return [];
   const ids = page.map((r) => r.participant_id);
@@ -149,18 +164,36 @@ export async function enrichPage(page: Row[], { titles = null, adminStage = true
   const approvedIds = page.filter((r) => r.status === 'approved').map((r) => r.participant_id);
   const subIds = page.filter((r) => r.status === 'submitted').map((r) => r.participant_id);
   const skippedAt: Record<string, string> = {};
+  // صفوف المشاركين كاملة للصفحة مرة واحدة: الجاهزية الحية وحالة الإدارة تقرآنها معًا (المرحلة 3)
+  const scored = caps.filter((c) => ['accepted', 'approved'].includes(String(c.status)) && c.score != null);
+  const needPeople = adminStage && scored.length || page.some((r) => (r.cap ? LIVE_READINESS.includes(r.cap.status) : r.has_card));
+  // counting-exempt: معرّفات صفوف الصفحة نفسها، والقراءة لحساب حالها لا للعد
+  const people = needPeople ? ((must(await db.from('participants').select('*').in('id', ids)) ?? []) as Row[]) : [];
+  const cohorts = new Map(page.filter((r) => r.cohort !== undefined).map((r) => [r.participant_id, r.cohort]));
   const [tr, decided, live, stages] = await Promise.all([
     approvedIds.length ? db.from('capstones').select('participant_id, status, approved_at, snapshot').in('participant_id', approvedIds).then((r) => trackingFor((must(r) ?? []) as any[])) : Promise.resolve({} as Record<string, any>),
-    decidersOf(DECISION_ACTIONS, page.filter((r) => r.reviewed_at).map((r) => r.participant_id)).catch(() => ({} as Record<string, string>)),
-    liveFor(caps, page.filter((r) => !r.cap && r.has_card).map((r) => r.participant_id)),
-    adminStage ? adminStagesOf(caps.filter((c) => ['accepted', 'approved'].includes(String(c.status)) && c.score != null)).catch(() => ({} as Record<string, string>)) : Promise.resolve({} as Record<string, string>),
-    (async () => {
-      for (let i = 0; i < subIds.length; i += 200) {
-        const { data: sk } = await db.from('audit_log').select('entity_id, created_at').eq('action', CAPSTONE_MAIL_SKIPPED).in('entity_id', subIds.slice(i, i + 200));
-        for (const x of (sk || []) as any[]) if (!skippedAt[x.entity_id] || x.created_at > skippedAt[x.entity_id]) skippedAt[x.entity_id] = x.created_at;
-      }
-    })(),
+    // من قرر وتعذّر الإشعار من سجل التدقيق باستعلام واحد للصفحة (audit_log_entity_action_idx)، بقاعدة decidersFrom نفسها
+    // بصفحات حتى تنفد (حد PostgREST 1000 صف)، فلا يُقطع تاريخ صفحة طويلة بصمت
+    auditLinesFor(ids).then((rows) => {
+      const reviewed = new Set(page.filter((x) => x.reviewed_at).map((x) => x.participant_id));
+      const sub = new Set(subIds);
+      for (const x of rows) if (x.action === CAPSTONE_MAIL_SKIPPED && sub.has(x.entity_id) && (!skippedAt[x.entity_id] || x.created_at > skippedAt[x.entity_id])) skippedAt[x.entity_id] = x.created_at;
+      return decidersFrom(rows.filter((x) => x.action !== CAPSTONE_MAIL_SKIPPED && reviewed.has(x.entity_id)));
+    }, () => ({} as Record<string, string>)),
+    liveFor(caps, page.filter((r) => !r.cap && r.has_card).map((r) => r.participant_id), people),
+    adminStage ? adminStagesOf(scored, { people, cohorts }).catch(() => ({} as Record<string, string>)) : Promise.resolve({} as Record<string, string>),
   ]);
+  // الفرق بين الحي والمحفوظ لما قيد البناء: القراءة لا تكتب، وتُرسل الفرق إلى نقطة التحديث الواحدة بعد الرد، وتعرض الحي
+  const drift = page.filter((r) => r.cap && LIVE_READINESS.includes(r.cap.status) && live[r.participant_id] != null
+    && Math.round(Number(live[r.participant_id])) !== (r.cap.readiness == null ? null : Math.round(Number(r.cap.readiness)))).map((r) => r.participant_id);
+  // لا يُعاد إرسال المعرّف نفسه في كل عرض: مرة كل 10 دقائق للمعرّف (إن بقي الفرق لتعذّر متكرر أو تقريب)
+  const now = Date.now();
+  // المفتاح المعرّف مع القيمة الحية: قيمة جديدة تُرسل فورًا، والقيمة نفسها مرة كل 10 دقائق
+  const key = (id: string) => `${id}:${Math.round(Number(live[id]))}`;
+  const due = drift.filter((id) => !(now - (driftQueued.get(key(id)) ?? -Infinity) < 600e3));
+  for (const id of due) driftQueued.set(key(id), now);
+  if (driftQueued.size > 5000) for (const [k, at] of driftQueued) if (now - at >= 600e3) driftQueued.delete(k);
+  if (due.length) refreshReadinessForLater(due);
   return page.map((r) => {
     const pid = r.participant_id;
     // الجاهزية بقاعدة capstoneState: الحية تغلب المحفوظة لما قيد البناء، والمحفوظة لما سواه
@@ -181,13 +214,14 @@ export async function enrichPage(page: Row[], { titles = null, adminStage = true
 /** القائمة: صفحة مرتبة بعداداتها الوجهية وخيارات حقولها. بلا page: الوضع القديم (capstones وcap وtruncated) */
 export async function listInitiatives(scope: ListScope, b: Body = {}) {
   const legacy = b.page == null;
-  const q = listQuery(scope.kind === 'admin' ? b : { ...b, org: undefined });
+  const readyOn = await readinessBackfilled();
+  const q = listQuery(scope.kind === 'admin' ? b : { ...b, org: undefined }, readyOn);
   const { rows, hits, preds, titles, reviewersOk } = await filtered(scope, q, legacy);
   const counts = facetCounts(rows, preds);
   if (legacy) {
     const page = hits.slice(0, CAPSTONE_LIST_CAP);
     const out = await enrichPage(page, { titles, adminStage: false });
-    return { success: true, cap: CAPSTONE_LIST_CAP, truncated: hits.length > page.length, total: hits.length, capstones: out, rows: out, page: 1, per: CAPSTONE_LIST_CAP, counts };
+    return { success: true, cap: CAPSTONE_LIST_CAP, truncated: hits.length > page.length, total: hits.length, capstones: out, rows: out, page: 1, per: CAPSTONE_LIST_CAP, counts, ready_enabled: readyOn };
   }
   const per = Math.min(PER_MAX, Math.max(1, Math.floor(Number(b.per)) || PER_DEFAULT));
   const pages = Math.max(1, Math.ceil(hits.length / per));
@@ -196,7 +230,7 @@ export async function listInitiatives(scope: ListScope, b: Body = {}) {
   // ids: ترتيب المعرّفات للمجموعة المفلترة كلها (معرّفات فقط)، لطابور «السابق والتالي» في صفحة المبادرة (المرحلة 2).
   // الترتيب نفسه الذي تُقطع منه الصفحات، فالتالي بعد آخر صف في صفحة هو أول صف في التي تليها. بسقف IDS_CAP صريح
   const idsOut = b.ids ? { ids: hits.slice(0, IDS_CAP).map((r) => r.participant_id), ids_truncated: hits.length > IDS_CAP } : {};
-  return { success: true, rows: out, capstones: out, total: hits.length, page, per, pages, sort: q.sort, counts, facets: await facetsOf(rows, reviewersOk), ...idsOut };
+  return { success: true, rows: out, capstones: out, total: hits.length, page, per, pages, sort: q.sort, counts, facets: await facetsOf(rows, reviewersOk), ready_enabled: readyOn, ...idsOut };
 }
 
 // الفلاتر في سطر التدقيق: المفاتيح المعروفة وحدها، والبحث بطوله لا بنصه (أقل ما يلزم)
@@ -211,7 +245,7 @@ export function sanitizeFilters(q: Record<string, string>) {
  *  البريد للإدارة الكاتبة وحدها (contactFor)، ولا يصل الخبير */
 export async function exportInitiatives(actor: { kind: 'admin'; admin: Admin } | { kind: 'xp'; expert: { id: string; email: string } }, b: Body = {}, cap = EXPORT_CAP) {
   const scope: ListScope = actor.kind === 'admin' ? { kind: 'admin' } : { kind: 'xp', expertId: actor.expert.id };
-  const q = listQuery(actor.kind === 'admin' ? b : { ...b, org: undefined });
+  const q = listQuery(actor.kind === 'admin' ? b : { ...b, org: undefined }, await readinessBackfilled());
   const { hits, titles } = await filtered(scope, q, false);
   const take = hits.slice(0, cap);
   const truncated = hits.length > take.length;
