@@ -38,7 +38,7 @@ const advisorCohorts = (expertId: string) => import('./advisor.ts').then((m) => 
 async function load(ps: any[], groups: string[]) {
   const ids = ps.map((p) => p.id);
   const n = needs(groups);
-  const out: any = { placements: [], baseline: {}, compare: {}, finals: {}, capstones: {}, journeys: {}, attendance: {}, active: {}, cohortOf: {} };
+  const out: any = { placements: [], baseline: {}, compare: {}, finals: {}, capstones: {}, journeys: {}, attendance: {}, active: {}, cohortOf: {}, initiatives: {} };
   if (!ids.length) return out;
   const [cohorts, enr] = await Promise.all([
     db.from('cohorts').select('id, name, status, is_default, organization_id, starts_on, created_at').then((r: any) => (r.data || []) as any[]),
@@ -83,6 +83,8 @@ async function load(ps: any[], groups: string[]) {
       }
     }));
   })());
+  // أعمدة المبادرة من مصدرها الواحد (initiativeStatusFor في capstone.ts، كقائمة الإدارة)
+  if (n.initiative) jobs.push(import('./capstone.ts').then((m) => m.initiativeStatusFor(ids)).then((x) => { out.initiatives = x; }));
   await Promise.all(jobs);
   return out;
 }
@@ -149,7 +151,7 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   ps = ps.filter((p: any) => isListed(p) && (withTest || !p.is_test) && (!r.orgId || p.organization_id === r.orgId))
     .sort((a: any, c: any) => String(a.full_name || '').localeCompare(String(c.full_name || ''), 'ar'));
   // الحالة تقرأ رحلة كل مشارك: سقف للنطاق كما في رحلة الدفعة (adminCohortJourney)
-  const over = groups.includes('status') && ps.length > PEXPORT_STATUS_MAX;
+  const over = (groups.includes('status') || groups.includes('initiative')) && ps.length > PEXPORT_STATUS_MAX;
   // المعاينة: عدد الصفوف وحده بلا قراءة مصادر ولا تسجيل
   if (b.preview === true) return { success: true, preview: true, count: ps.length, groups, over, limit: PEXPORT_STATUS_MAX };
   if (over) throw new Fail(statusOverMessage(), 413, 'too_many');

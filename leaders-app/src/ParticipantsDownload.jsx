@@ -2,7 +2,7 @@
 // وأي صيغة، ثم تطلب المصدّر الموحد (coord.participants-export أو xp.participants-export). الخادم يحصر النطاق والمجموعات
 // بالصلاحيات وموافقة المشارك ويسجل التنزيل؛ groups هنا تلميح العرض وحده. التعريف والملف من participants-export.js.
 import React, { useEffect, useId, useState } from 'react';
-import { CSV_HINT, downloadExport, groupLabel, PEXPORT_GROUPS, withheldLine } from '../../supabase/functions/leaders-api/participants-export.js';
+import { CSV_HINT, downloadExport, groupLabel, PEXPORT_GROUPS, pickedByDefault, withheldLine } from '../../supabase/functions/leaders-api/participants-export.js';
 
 // who: { kind, perms } لسطر ما لا يشمله الدور. scopeAll: اسم النطاق كاملًا («هيئة أ كاملة» أو «دفعاتك»)
 export default function ParticipantsDownload({ call, groups: allowed, cohorts = [], who = null, scopeAll = '', title, file = 'Participants', label = 'تنزيل البيانات', className = 'btn ghost sm', style }) {
@@ -12,7 +12,7 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
   const [open, setOpen] = useState(false);
   const [chosen, setPicked] = useState(null);
   // الاختيار الابتدائي يتبع المسموح إن وصل متأخرًا أو تغيّر، وما اختاره المستخدم يُحصر في المسموح
-  const picked = (chosen ?? groups.filter((g) => !g.sensitive).map((g) => g.key)).filter((k) => groups.some((g) => g.key === k));
+  const picked = (chosen ?? groups.filter(pickedByDefault).map((g) => g.key)).filter((k) => groups.some((g) => g.key === k));
   const [cohort, setCohort] = useState('');
   const [format, setFormat] = useState('xlsx');
   const [busy, setBusy] = useState(false);

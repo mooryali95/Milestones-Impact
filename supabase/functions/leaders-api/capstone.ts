@@ -19,7 +19,7 @@ import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
   APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, cardWaitLineAr, cardPendingNote, CARD_PENDING_MAIL_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
-  capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, AUTHENTICITY_AR, rubricFor, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, ADVISOR_APPROVAL_AR, SPONSOR_LINK_APPROVED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
+  capstoneDone, capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, AUTHENTICITY_AR, rubricFor, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, ADVISOR_APPROVAL_AR, SPONSOR_LINK_APPROVED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
 import { docExportGuard, EXPORT_GUARD_AR, exportContent, exportScope } from './export-plan.js';
 import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
@@ -973,9 +973,7 @@ export async function adminList(b: Body) {
       .eq('learning_models.key', CHARTER_KEY), 'participants').order('updated_at', { ascending: false }).limit(300)) as any[] ?? []
     : [];
   // الجاهزية الحية لما قيد البناء بالبناء نفسه الذي يقرؤه ملف المشارك (admin.capstone)، فلا تختلف القائمة عن الملف
-  const building = [...new Set([...capRows.filter((r) => LIVE_READINESS.includes(r.status)).map((r) => r.participant_id),
-    ...started.map((s) => s.participant_id)])].filter((id) => !capRows.some((r) => r.participant_id === id && !LIVE_READINESS.includes(r.status)));
-  const live = await liveReadiness(building);
+  const live = await liveFor(capRows, started.map((s) => s.participant_id));
   const rows = capstoneListRows({ capstones: capRows, started, live, status: b.status ? String(b.status) : null });
   const ids = rows.map((r) => r.participant_id);
   const charters = ids.length ? must(await db.from('model_submissions').select('participant_id, answers, learning_models!inner(key)')
@@ -1018,6 +1016,44 @@ export async function adminList(b: Body) {
       tracking: tr[r.participant_id] || null,
     })),
   };
+}
+
+// من تُحسب جاهزيته حية (قيد البناء: صف بحالة LIVE_READINESS، أو بطاقة بدأها بلا صف) ثم حسابها: المصدر الواحد لقائمة الإدارة
+// (adminList) وأعمدة المبادرة في قوائم المشاركين وتنزيلاتهم (initiativeStatusFor)
+async function liveFor(capRows: any[], startedIds: string[]) {
+  const building = [...new Set([...capRows.filter((r) => LIVE_READINESS.includes(r.status)).map((r) => r.participant_id), ...startedIds])]
+    .filter((id) => !capRows.some((r) => r.participant_id === id && !LIVE_READINESS.includes(r.status)));
+  return await liveReadiness(building);
+}
+
+export type InitiativeCols = { initiative: string | null; doc_stage: string; doc_done: boolean; completion: number };
+export const INITIATIVE_NOT_STARTED_AR = 'لم يبدأ';
+
+/** أعمدة المبادرة لكل مشارك (قرار المالك 2026-12-02): اسم المبادرة من بطاقتها، وحالة الوثيقة من capstoneStage، و«أتمّ» من
+ *  capstoneDone، ونسبة الإكمال من الجاهزية نفسها التي تعرضها قائمة الإدارة (capstoneState مع liveFor). بلا بطاقة ولا وثيقة: لم يبدأ و0 */
+export async function initiativeStatusFor(participantIds: string[]): Promise<Record<string, InitiativeCols>> {
+  const ids = [...new Set(participantIds.filter(Boolean))];
+  const out: Record<string, InitiativeCols> = {};
+  if (!ids.length) return out;
+  const caps: any[] = [], charters: any[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const part = ids.slice(i, i + 200);
+    const [c, ch] = await Promise.all([
+      db.from('capstones').select('participant_id, status, readiness, sponsor_status, doc_options').in('participant_id', part),
+      db.from('model_submissions').select('participant_id, answers, learning_models!inner(key)').eq('learning_models.key', CHARTER_KEY).in('participant_id', part),
+    ]);
+    caps.push(...((must(c) ?? []) as any[])); charters.push(...((must(ch) ?? []) as any[]));
+  }
+  const cap = new Map(caps.map((c) => [c.participant_id, c]));
+  const title = new Map(charters.map((c) => [c.participant_id, String(c.answers?.title || '').trim() || null]));
+  const live = await liveFor(caps, charters.map((c) => c.participant_id).filter((id) => !cap.has(id)));
+  for (const id of ids) {
+    const c = cap.get(id);
+    if (!c && !title.has(id)) { out[id] = { initiative: null, doc_stage: INITIATIVE_NOT_STARTED_AR, doc_done: false, completion: 0 }; continue; }
+    const s = capstoneState(c || null, live[id] ?? null);
+    out[id] = { initiative: title.get(id) ?? null, doc_stage: capstoneStage({ status: s.status }, stageCtxOf(c)).label, doc_done: capstoneDone(c?.status), completion: s.readiness ?? 0 };
+  }
+  return out;
 }
 
 // الجاهزية الحية لعدة مشاركين: build لكل منهم (قراءة لا تكتب)، بتوازٍ محدود. من لم يُعتمد مساره أو تعذّر بناؤه: null
