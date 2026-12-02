@@ -11,16 +11,18 @@
 import { DIMENSIONS, LEVEL_AR, PARTICIPANT_STATUS } from './labels.js';
 import { FINAL_DECISION_AR } from './final.js';
 import { orgShared } from './org-share.js';
+import { coordSeesAllStates } from './logic.js';
 
 export const WITHHELD = 'غير متاح';
 export const PEXPORT_MAX_IDS = 5000;
 export const PEXPORT_FORMATS = ['xlsx', 'csv'];
-// الحضور والحالة تقرأ رحلة كل مشارك (نحو عشرة استعلامات لكل واحد): سقف للنطاق وعدد القراءات المتوازية
+// الحضور والحالة تقرأ رحلة كل مشارك، والمبادرة تبني جاهزية ما قيد البناء (نحو عشرة استعلامات لكل واحد): سقف للنطاق وعدد القراءات المتوازية
 export const PEXPORT_STATUS_MAX = 400;
 export const PEXPORT_STATUS_CONCURRENCY = 16;
-export const statusOverMessage = () => `الحضور والحالة حدها ${PEXPORT_STATUS_MAX} مشارك في التنزيل الواحد، ضيّق النطاق أو أزل هذه المجموعة`;
+export const statusOverMessage = () => `الحضور والحالة والمبادرة حدها ${PEXPORT_STATUS_MAX} مشارك في التنزيل الواحد، ضيّق النطاق أو أزل هذه المجموعة`;
 
-// المجموعات بترتيب عرضها. sensitive: لا تُختار افتراضيًا وتنبيه عند اختيارها
+// المجموعات بترتيب عرضها. sensitive: لا تُختار افتراضيًا وتنبيه عند اختيارها. optIn: لا تُختار افتراضيًا (قراءة أثقل) بلا تنبيه
+export const pickedByDefault = (g) => !g.sensitive && !g.optIn;
 export const PEXPORT_GROUPS = Object.freeze([
   { key: 'identity', label: 'الهوية', hint: 'الاسم والمسمى والجهة والدفعة' },
   { key: 'contact', label: 'التواصل', hint: 'البريد والجوال', sensitive: true },
@@ -28,6 +30,8 @@ export const PEXPORT_GROUPS = Object.freeze([
   { key: 'results', label: 'النتائج الكاملة', hint: 'القبلي والبعدي والنمو لكل بُعد' },
   { key: 'final', label: 'النتيجة النهائية', hint: 'الدرجة والقرار ودرجة الوثيقة' },
   { key: 'status', label: 'الحضور والحالة', hint: 'الحالة والمرحلة والإنجاز والحضور وآخر نشاط' },
+  // قرار المالك 2026-12-02: المبادرة للإدارة، ولمشرف الجهة بإذن «المبادرات» الفردي (coordSeesAllStates)، ولمستشار الدفعة
+  { key: 'initiative', label: 'المبادرة', hint: 'اسم المبادرة وحالة الوثيقة وأتمّ ونسبة الإكمال', optIn: true },
 ]);
 export const PEXPORT_GROUP_KEYS = PEXPORT_GROUPS.map((g) => g.key);
 export const groupLabel = (k) => PEXPORT_GROUPS.find((g) => g.key === k)?.label || k;
@@ -47,24 +51,27 @@ export function exportPolicy(who) {
   }
   if (who?.kind === 'coordinator') {
     const p = who.perms || {};
-    const groups = ['identity', ...(p.contact ? ['contact'] : []), ...(p.scores ? ['levels'] : []), 'status'];
+    const groups = ['identity', ...(p.contact ? ['contact'] : []), ...(p.scores ? ['levels'] : []), 'status', ...(coordSeesAllStates(p) ? ['initiative'] : [])];
     return { groups, levelOnly: true, consent: true, activity: !!p.activity };
   }
-  if (who?.kind === 'advisor') return { groups: ['identity', 'levels', 'status'], levelOnly: true, consent: false, activity: true };
+  if (who?.kind === 'advisor') return { groups: ['identity', 'levels', 'status', ...(who.initiatives ? ['initiative'] : [])], levelOnly: true, consent: false, activity: true };
   return { groups: [], levelOnly: true, consent: true, activity: false };
 }
+
+/** إذن «المبادرات» لمستشار الدفعة من رؤية دفعته النافذة (visibility.js adv_initiatives، مغلق افتراضيًا): المصدر الواحد للخادم والواجهة */
+export const advisorSeesInitiatives = (vis) => vis?.adv_initiatives === true;
 
 /** المجموعات المطلوبة بعد حصرها في المسموح وبترتيب التعريف. بلا طلب صالح: المسموح عدا الحساس */
 export function pickGroups(asked, allowed) {
   const ok = PEXPORT_GROUP_KEYS.filter((k) => allowed.includes(k));
   const want = Array.isArray(asked) ? ok.filter((k) => asked.includes(k)) : [];
   if (want.length) return want;
-  const base = ok.filter((k) => !PEXPORT_GROUPS.find((g) => g.key === k)?.sensitive);
+  const base = ok.filter((k) => pickedByDefault(PEXPORT_GROUPS.find((g) => g.key === k) || {}));
   return base.length ? base : ok;
 }
 
 // أسماء قصيرة لرسالة الرفض، ولماذا تُحجب المجموعة عن الدور (سطر خافت في الواجهتين)
-const SHORT = { identity: 'الهوية', contact: 'التواصل', levels: 'المستويات', results: 'النتائج الكاملة', final: 'النتيجة النهائية', status: 'الحضور والحالة' };
+const SHORT = { initiative: 'المبادرة', identity: 'الهوية', contact: 'التواصل', levels: 'المستويات', results: 'النتائج الكاملة', final: 'النتيجة النهائية', status: 'الحضور والحالة' };
 
 /** طلب صريح كل مجموعاته المعروفة خارج المسموح: رسالة رفض، وإلا null */
 export function deniedAll(asked, allowed) {
@@ -78,8 +85,8 @@ export function withheldGroups(who) {
   const allowed = exportPolicy(who).groups;
   const why = {
     admin: { contact: 'لمن له صلاحية التعديل' },
-    coordinator: { contact: 'بصلاحية التواصل', levels: 'بصلاحية المستويات', results: 'للإدارة وحدها', final: 'للإدارة وحدها' },
-    advisor: { contact: 'للإدارة ومشرف الجهة', results: 'للإدارة وحدها', final: 'للإدارة وحدها' },
+    coordinator: { contact: 'بصلاحية التواصل', levels: 'بصلاحية المستويات', initiative: 'بصلاحية المبادرات', results: 'للإدارة وحدها', final: 'للإدارة وحدها' },
+    advisor: { contact: 'للإدارة ومشرف الجهة', initiative: 'بصلاحية المبادرات', results: 'للإدارة وحدها', final: 'للإدارة وحدها' },
   }[who?.kind] || {};
   return PEXPORT_GROUP_KEYS.filter((k) => !allowed.includes(k)).map((k) => ({ key: k, label: SHORT[k], why: why[k] || 'خارج صلاحيتك' }));
 }
@@ -118,6 +125,7 @@ export function exportColumns(groups, { levelOnly = false, activity = true } = {
     add('status', 'status', 'حالة الحساب', 18); add('status', 'stage', 'المرحلة الحالية', 28); add('status', 'progress', 'الإنجاز %', 10); add('status', 'attendance', 'الحضور (أيام)', 14);
     if (activity) add('status', 'seen', 'آخر نشاط', 16);
   }
+  if (has('initiative')) { add('initiative', 'initiative', 'اسم المبادرة', 30); add('initiative', 'doc_stage', 'حالة الوثيقة', 16); add('initiative', 'doc_done', 'أتمّ', 8); add('initiative', 'completion', 'نسبة الإكمال', 12); }
   return cols;
 }
 
@@ -145,6 +153,8 @@ export function exportRows(data, columns, policy) {
       final_score: num(fin?.score), final_decision: fin?.decision ? FINAL_DECISION_AR[fin.decision] || fin.decision : null,
       final_status: fin?.status ? FINAL_STATUS_AR[fin.status] || fin.status : null, doc_score: num(data.capstones?.[p.id]?.score),
       status: PARTICIPANT_STATUS[p.status] || p.status || null, stage: j?.stage || null, progress: j?.progress ?? null,
+      initiative: data.initiatives?.[p.id]?.initiative ?? null, doc_stage: data.initiatives?.[p.id]?.doc_stage ?? null,
+      doc_done: data.initiatives?.[p.id] ? (data.initiatives[p.id].doc_done ? 'نعم' : 'لا') : null, completion: data.initiatives?.[p.id]?.completion ?? null,
       attendance: att && Number(att.total) > 0 ? `حضر ${att.count} من ${att.total}` : null, seen: day(data.active?.[p.id] ?? p.last_login_at),
     };
     for (const d of DIMENSIONS) {
@@ -168,7 +178,7 @@ export const cellSafe = (v) => (typeof v === 'string' && /^[=+\-@\t\r\n]/.test(v
 /** هل يُحتاج كل مصدر للمجموعات المختارة (لا يُقرأ ما لن يُكتب) */
 export function needs(groups) {
   const has = (k) => groups.includes(k);
-  return { levels: has('levels'), baseline: has('levels') || has('results'), compare: has('results'), final: has('final'), status: has('status') };
+  return { levels: has('levels'), baseline: has('levels') || has('results'), compare: has('results'), final: has('final'), status: has('status'), initiative: has('initiative') };
 }
 
 /** النطاق المطلوب: organization | cohort | ids (المفلتر أو المحدد) | all. يعيد { scope, id?, ids? } أو { error } */

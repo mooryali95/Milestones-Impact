@@ -20,7 +20,7 @@ describe('الختامي على الخادم', () => {
     expect(final).toMatch(/voteBlock\(a\.email, record, program\.final_eval\)/);
     expect(final).toMatch(/largeAdjust: !!record\.snapshot\?\.large_adjust/);
     expect(final).toMatch(/cleanFinalConfig\(b\.config, prev\)/);
-    expect(api('index.ts')).toMatch(/'admin\.final-eval': \(a, b\) => F\.get\(b, a\)/);
+    expect(api('index.ts')).toMatch(/'admin\.final-eval': \(a, b\) => FL\.adminFinalGet\(a, b\)/);
   });
   it('المشارك يرى ملاحظات خبيره مع القرار، والتقييم المستمر بحدّي أحداثه من الإعداد', () => {
     const p = api('participant.ts');

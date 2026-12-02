@@ -197,15 +197,21 @@ export type AuditRow = { actorType: 'admin' | 'participant' | 'system' | 'coordi
 // من قرر فعلًا في كل كيان (قرار المالك 2026-11-30، بلا عمود جديد): آخر سطر تدقيق من actions لكل معرّف،
 // وصفته من after.as (advisor | supervisor | admin) ولسطر أقدم منها من نوع الفاعل. تعذّر القراءة يعيد ما جُمع
 export async function decidersOf(actions: string[], ids: string[]): Promise<Record<string, string>> {
-  const last: Record<string, { at: string; kind: string }> = {};
+  const rows: any[] = [];
   const list = [...new Set(ids.filter(Boolean))];
   for (let i = 0; i < list.length; i += 200) {
     const { data, error } = await db.from('audit_log').select('entity_id, actor_type, after, created_at').in('action', actions).in('entity_id', list.slice(i, i + 200));
     if (error) break;
-    for (const r of (data || []) as any[]) {
-      const kind = doerKind(r.after?.as || (r.actor_type === 'admin' ? 'admin' : 'advisor'));
-      if (!last[r.entity_id] || String(r.created_at || '') >= last[r.entity_id].at) last[r.entity_id] = { at: String(r.created_at || ''), kind };
-    }
+    rows.push(...((data || []) as any[]));
+  }
+  return decidersFrom(rows);
+}
+/** من قرر من أسطر قرار مقروءة (آخر سطر لكل كيان): قاعدة decidersOf نفسها لمن قرأ الأسطر مع غيرها في استعلام واحد */
+export function decidersFrom(rows: any[]): Record<string, string> {
+  const last: Record<string, { at: string; kind: string }> = {};
+  for (const r of rows) {
+    const kind = doerKind(r.after?.as || (r.actor_type === 'admin' ? 'admin' : 'advisor'));
+    if (!last[r.entity_id] || String(r.created_at || '') >= last[r.entity_id].at) last[r.entity_id] = { at: String(r.created_at || ''), kind };
   }
   return Object.fromEntries(Object.entries(last).map(([k, v]) => [k, v.kind]));
 }

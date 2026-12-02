@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { dateTime as when, L, withRunningReason } from '../leaders.js';
 import { Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
-import { CONTINUOUS_SOURCE_AR, KATON_ENABLED } from '../../../supabase/functions/leaders-api/labels.js';
+import { CONTINUOUS_SOURCE_AR, KATON_ENABLED, METRIC_TIP_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { FINAL_APPROVAL_AR, FINAL_COMPONENT_AR, FINAL_DECISION_AR, FINAL_MEASURE_AR, FINAL_STATUS_AR, finalApproveConfirm, finalConfig, finalFlowAr, NOTES_REQUIRED, scoreRangeError, voteNoticeAr } from '../../../supabase/functions/leaders-api/logic.js';
 
 const DEC_CHIP = { pass: 'ok', pass_notes: 'ok', extend: 'warn', fail: 'bad' };
@@ -31,6 +31,16 @@ export function FinalEvalCard({ participantId, canWrite }) {
   if (!d.success) return <div className="la-err" role="alert">{d.message || 'تعذّرت قراءة التقييم الختامي الآن. أعد فتح الصفحة بعد قليل.'}</div>;
 
   const rec = d.record, live = d.live, status = rec?.status || 'draft';
+  // أطفأ البرنامج عرض الختامي قبل تقديم الوثيقة (show_final_before_submit، قرار المالك 3): الحالة وحدها بلا درجة
+  if (!live) return (
+    <section className="la-card" aria-label="التقييم الختامي">
+      <div className="la-row between">
+        <h3>التقييم الختامي <small className="la-muted">· {d.program?.name}</small></h3>
+        <span className={`la-chip ${status === 'approved' ? 'ok' : status === 'pending' ? 'warn' : status === 'returned' ? 'bad' : ''}`}>{FINAL_STATUS_AR[status]}</span>
+      </div>
+      <p className="la-empty-note" role="status" data-testid="final-eval-hidden">{METRIC_TIP_AR.hidden}</p>
+    </section>
+  );
   const locked = !canWrite || status === 'approved' || status === 'pending';
   const setComp = (k, f, v) => setAdj({ ...adj, components: { ...adj.components, [k]: { ...(adj.components?.[k] || {}), [f]: v } } });
   const clearComp = (k) => { const c = { ...adj.components }; delete c[k]; setAdj({ ...adj, components: c }); };
@@ -68,11 +78,13 @@ export function FinalEvalCard({ participantId, canWrite }) {
           <span className={`la-chip ${status === 'approved' ? 'ok' : status === 'pending' ? 'warn' : status === 'returned' ? 'bad' : ''}`}>{FINAL_STATUS_AR[status]}</span>
           {live.project_pending ? <span className="la-chip warn" data-testid="final-pending" title={live.project_pending.reason}>معلّقة: وثيقة المبادرة {live.project_pending.state === 'review' ? 'بانتظار تقييم المستشار' : `في مهلة إعادة الإرسال${live.project_pending.until_ar ? ` حتى ${live.project_pending.until_ar}` : ''}`}</span>
             : <b className="la-big">{live.score != null ? `${live.score}٪` : '—'}</b>}
+          {live.partial && <span className="la-chip warn cps-partial" title={live.partial_note || undefined} data-testid="final-partial">{METRIC_TIP_AR.partial}</span>}
           {live.decision && <span className={`la-chip ${DEC_CHIP[live.decision]}`}>{FINAL_DECISION_AR[live.decision]}</span>}
           {live.large_adjust && <span className="la-chip warn" title="فرق الدرجة عن الآلية يتجاوز الحد؛ يحتاج توقيعين">تعديل كبير</span>}
           {live.near_cut && <span className="la-chip warn" title={`الدرجة على بعد ${live.near_cut.gap} من حد «${FINAL_DECISION_AR[live.near_cut.key]}» (${live.near_cut.cut}). الفرق داخل هامش الخطأ، فراجع الأدلة قبل القرار`}>قريب من الحد</span>}
         </span>
       </div>
+      {live.partial && live.partial_note && <p className="la-muted small" role="note" data-testid="final-partial-note">{live.partial_note}</p>}
       <p className="la-muted small" role="note">{finalFlowAr()}</p>
       <p className="la-muted">
         الدرجة الآلية {live.auto_score != null ? `${live.auto_score}٪` : '—'} من مكوّنات تغطي {live.coverage}٪ من الأوزان

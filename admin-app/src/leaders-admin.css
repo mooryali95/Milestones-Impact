@@ -1899,7 +1899,7 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 
 /* ═══ إعادة تصميم فاخرة هادئة (2026-11-30): البرامج والدفعات، ونافذتا «وثيقة المبادرة» و«رؤية دفعة» ═══ */
 /* سلم المقاسات لهذه الشاشات رموزًا في مكان واحد (سقف المقاسات الحرفية في color-tokens.test.js) */
-.sd-dialog, .prog-page, .cohort-demo { --rd-1: 2px; --rd-1h: 3px; --rd-fs-l: .9rem; --rd-fs-l2: .92rem; --rd-fs-l3: .95rem; --rd-fs-m: .86rem; --rd-fs-m2: .88rem; --rd-fs-s: .78rem; --rd-fs-s2: .8rem; --rd-fs-xl: 1.08rem; --rd-fs-xl2: 1.12rem; --rd-fs-xs: .74rem; --rd-pill: 99px; --rd-s1: 4px; --rd-s1h: 6px; --rd-s2: 8px; --rd-s2h: 10px; --rd-s3: 12px; --rd-s3h: 14px; --rd-s4: 16px; --rd-s5: 20px; --rd-s6: 24px; --rd-s7: 28px; }
+.sd-dialog, .prog-page, .cohort-demo, .ist, .cps-path { --rd-1: 2px; --rd-1h: 3px; --rd-fs-l: .9rem; --rd-fs-l2: .92rem; --rd-fs-l3: .95rem; --rd-fs-m: .86rem; --rd-fs-m2: .88rem; --rd-fs-s: .78rem; --rd-fs-s2: .8rem; --rd-fs-xl: 1.08rem; --rd-fs-xl2: 1.12rem; --rd-fs-xs: .74rem; --rd-pill: 99px; --rd-s1: 4px; --rd-s1h: 6px; --rd-s2: 8px; --rd-s2h: 10px; --rd-s3: 12px; --rd-s3h: 14px; --rd-s4: 16px; --rd-s5: 20px; --rd-s6: 24px; --rd-s7: 28px; }
 /* نافذة الإعداد: رأس وتذييل ثابتان، والمحتوى وحده يتمرر بينهما (sd-dialog مشترك بين النافذتين) */
 .mi-form.sd-dialog { max-inline-size: 720px; inline-size: 100%; max-height: 90vh; max-height: 90dvh; display: flex; flex-direction: column; gap: 0; padding: 0; overflow: hidden; }
 .sd-dialog .sd-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--rd-s3); padding: var(--rd-s5) var(--rd-s6) var(--rd-s3h); border-block-end: 1px solid var(--line-strong); background: var(--off-white, var(--brand-white)); box-shadow: inset 0 -2px 0 var(--line-gold); }
@@ -2023,3 +2023,57 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 }
 .cd-actions .btn-sm.danger.cd-reset { background: transparent; color: var(--st-bad); border-color: transparent; text-decoration: underline; text-underline-offset: 4px; }
 .cd-actions .btn-sm.danger.cd-reset:hover:not(:disabled) { background: var(--st-bad-bg); text-decoration: none; }
+/* عمود الوثيقة في «وثائق المبادرات»: زران متلاصقان بارتفاع واحد، و«تحميل» يفتح قائمة خيارات (قرار المالك 2026-12-02) */
+.cps-table td[data-col=doc] { white-space: nowrap; width: 1%; }
+/* رموز القائمة محلية: القائمة تُنقل إلى body على الجوال فلا ترث رموز .sd-dialog */
+.cps-rowdoc, .cps-dl-menu { --rd-1: 2px; --rd-fs-s: .82rem; --rd-fs-s2: .84rem; --rd-fs-xs: .74rem; --rd-s1: 4px; --rd-s1h: 6px; --rd-s2: 8px; --rd-s2h: 10px; --rd-s3: 14px; --rd-s3h: 14px; }
+.cps-rowdoc { position: relative; display: inline-flex; align-items: stretch; border: 1px solid var(--line-strong); border-radius: var(--rd-s2); background: var(--brand-white); }
+.cps-rowdoc-btn { min-height: 32px; padding: 0 var(--rd-s3); font: inherit; font-size: var(--rd-fs-s); font-weight: 600; color: var(--petrol); background: transparent; border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: var(--rd-s1); }
+.cps-rowdoc-btn + .cps-rowdoc-btn { border-inline-start: 1px solid var(--line-strong); }
+.cps-rowdoc-btn:first-child { border-start-start-radius: 7px; border-end-start-radius: 7px; }
+.cps-rowdoc-btn:last-of-type { border-start-end-radius: 7px; border-end-end-radius: 7px; }
+.cps-rowdoc-btn:hover:not(:disabled), .cps-rowdoc-btn[aria-expanded=true] { background: var(--sand-paper); }
+.cps-rowdoc-btn:focus-visible, .cps-dl-item:focus-visible { outline: 2px solid var(--petrol); outline-offset: -2px; }
+.cps-rowdoc-btn:disabled { color: var(--ink-light); cursor: progress; }
+.cps-caret { font-size: var(--rd-fs-xs); opacity: .7; }
+.cps-dl-menu { position: absolute; inset-inline-end: 0; top: calc(100% + 6px); z-index: 30; width: min(300px, calc(100vw - 32px)); padding: var(--rd-s1h); display: grid; gap: var(--rd-s1); background: var(--brand-white); border: 1px solid var(--line-strong); border-radius: var(--rd-s2h); box-shadow: 0 12px 32px rgba(var(--rgb-000000), .16); white-space: normal; text-align: start; }
+.cps-dl-state { margin: 0; padding: var(--rd-s1h) var(--rd-s2); font-size: var(--rd-fs-xs); color: var(--ink-mid); display: flex; align-items: center; gap: var(--rd-s1h); border-bottom: 1px solid var(--line); }
+.cps-dl-group { display: grid; gap: var(--rd-1); }
+.cps-dl-head { margin: var(--rd-s1h) var(--rd-s2) var(--rd-1); font-size: var(--rd-fs-s); font-weight: 700; color: var(--ink); }
+.cps-dl-group + .cps-dl-group { border-top: 1px solid var(--line); padding-top: var(--rd-s1); }
+.cps-dl-scrim { display: none; }
+.cps-dl-head small { font-size: var(--rd-fs-xs); font-weight: 400; color: var(--ink-light); margin-inline-start: var(--rd-s1); }
+.cps-dl-item { display: grid; gap: var(--rd-1); width: 100%; min-height: 40px; padding: var(--rd-s2) var(--rd-s2h); font: inherit; font-size: var(--rd-fs-s2); text-align: start; color: var(--ink); background: transparent; border: 0; border-radius: var(--rd-s1h); cursor: pointer; }
+.cps-dl-item small { font-size: var(--rd-fs-xs); color: var(--ink-light); }
+.cps-dl-item:hover, .cps-dl-item:focus-visible { background: var(--sand-paper); }
+@media (max-width: 640px), (pointer: coarse) {
+  .cps-rowdoc-btn, .cps-dl-item { min-height: 44px; }
+  .cps-rowdoc-btn { padding: 0 var(--rd-s3h); }
+}
+/* الجوال: القائمة لوح سفلي ثابت فلا يقصّها تمرير الجدول الأفقي */
+@media (max-width: 640px) {
+  .cps-table { display: block; width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .cps-table td[data-col=doc], .cps-table th:last-child { position: sticky; inset-inline-end: 0; z-index: 1; background: var(--brand-white); box-shadow: 8px 0 8px -8px rgba(var(--rgb-000000), .18); }
+  .cps-table td[data-col=doc]:has(.cps-dl-menu) { z-index: 5; }
+  .cps-dl-scrim { display: block; position: fixed; inset: 0; z-index: 29; background: rgba(var(--rgb-000000), .32); }
+  .cps-dl-menu { position: fixed; inset-inline: 16px; left: 16px; right: 16px; top: auto; bottom: 0; width: calc(100vw - 32px); max-width: calc(100vw - 32px); max-height: 70vh; overflow-y: auto; border-radius: var(--rd-s3) var(--rd-s3) 0 0; padding-bottom: calc(var(--rd-s2) + env(safe-area-inset-bottom)); }
+}
+
+/* مسار المبادرة (المرحلة 2.5، InitiativeStepper.jsx) */
+.ist { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(120px, 1fr); gap: var(--rd-s2); overflow-x: auto; }
+.ist-step { display: flex; gap: var(--rd-s2); align-items: flex-start; padding: var(--rd-s2); border-top: 3px solid var(--line); }
+.ist-step.ist-done { border-top-color: var(--st-ok); }
+.ist-step.ist-current { border-top-color: var(--gold); }
+.ist-dot { flex: none; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: var(--rd-fs-xs); border: 1px solid var(--line-strong); color: var(--ink-mid); }
+.ist-done .ist-dot { background: var(--st-ok); border-color: var(--st-ok); color: var(--brand-white); }
+.ist-current .ist-dot { border-color: var(--gold); color: var(--ink); font-weight: 700; }
+.ist-body { display: flex; flex-direction: column; gap: var(--rd-1); min-width: 0; }
+.ist-body small { color: var(--ink-soft); overflow-wrap: anywhere; }
+.ist-body .ist-method { align-self: flex-start; }
+.ist-todo .ist-label { color: var(--ink-light); }
+.ist-compact { grid-auto-columns: auto; gap: var(--rd-s1); }
+.ist-compact .ist-step { padding: var(--rd-s1) var(--rd-s1h); gap: var(--rd-s1); align-items: center; font-size: var(--rd-fs-s2); }
+.ist-compact .ist-dot { width: 10px; height: 10px; }
+.cps-path { margin-top: var(--rd-s2); }
+.cps-partial { cursor: help; }
+@media (max-width: 640px) { .ist { grid-auto-flow: row; } .ist-compact { grid-auto-flow: column; } }

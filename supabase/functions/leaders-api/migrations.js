@@ -239,6 +239,8 @@ export const MIGRATIONS = [
   '20261201600000_leaders_day_move',
   '20261201700000_leaders_pass_coaching_goal',
   '20261201710000_ecosystem_project_limit',
+  '20261202100000_initiatives_list',
+  '20261202100100_initiatives_audit_idx',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -388,4 +390,6 @@ export const MIGRATION_GATES = {
   '20261201600000_leaders_day_move': ["tolerant", "قبله لا يُقرأ العمود (nadwa-days.ts: movedReady يسأل عنه مرة)، فيُنقل اليوم ويُلغى ويُبلَّغ كما بعده،"],
   '20261201700000_leaders_pass_coaching_goal': ["tolerant", "قبله لا تُقرأ العمودان (activities.ts coachingMark يكتبهما حين يُرسلان فقط، وغيابهما يُتجاهل)،"],
   '20261201710000_ecosystem_project_limit': ["tolerant", "admin-api (eco-upgrades) يتحمل غياب الجدولين والدوال فلا يظهر قسم طلبات الترقية، والأداتان تعملان قبله بلا حد كما كانتا"],
+  '20261202100000_initiatives_list': ["tolerant", "فهارس قراءة وحدها، والقائمة تعمل قبلها كما بعدها بلا فرق إلا في الزمن"],
+  '20261202100100_initiatives_audit_idx': ["tolerant", "فهرس قراءة وحده على سجل التدقيق، والقائمة تعمل قبله كما بعده بلا فرق إلا في الزمن"],
 };

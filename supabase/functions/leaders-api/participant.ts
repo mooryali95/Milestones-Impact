@@ -1676,6 +1676,8 @@ export async function modelSave(p: any, b: Body) {
   const saved = must(await db.from('model_submissions').upsert(row, { onConflict: 'participant_id,model_id' }).select('*').single());
   const gained = submit ? await award(p.id, 'model', m.id, m.points, m.title_ar) : 0;
   if (submit) notifySubmission(p, m).catch(() => {});
+  // فصل في الوثيقة أو بطاقتها: الجاهزية المحفوظة من نقطتها الواحدة، بعد الرد (المرحلة 1ب)
+  if (m.capstone_sort != null || m.key === CHARTER_KEY) import('./capstone.ts').then((X) => X.refreshReadinessLater(p)).catch(() => {});
   const pts = await pointsOf(p.id);
   return { success: true, submission: saved, gained, points: { total: pts.total, rank: pts.rank } };
 }

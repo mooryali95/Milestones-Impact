@@ -10,11 +10,11 @@ import { cohortMemberIds } from './programs.ts';
 import { isListed, listed } from './counting.ts';
 import { coordPermissions, pickCohort } from './logic.js';
 import { stageNow } from './journey-map.js';
-import { attendanceOf, deniedAll, statusOverMessage, exportColumns, exportFormatOf, exportPolicy, exportRows, needs, pickGroups, PEXPORT_STATUS_CONCURRENCY, PEXPORT_STATUS_MAX, readScope } from './participants-export.js';
+import { advisorSeesInitiatives, attendanceOf, deniedAll, statusOverMessage, exportColumns, exportFormatOf, exportPolicy, exportRows, needs, pickGroups, PEXPORT_STATUS_CONCURRENCY, PEXPORT_STATUS_MAX, readScope } from './participants-export.js';
 import type { Admin } from './admin.ts';
 
 type Body = Record<string, any>;
-export type Who = { kind: 'admin' | 'coordinator' | 'advisor'; actor: string | null; role?: string; perms?: any; orgId?: string | null; expertId?: string | null };
+export type Who = { kind: 'admin' | 'coordinator' | 'advisor'; actor: string | null; role?: string; perms?: any; orgId?: string | null; expertId?: string | null; initiatives?: boolean; initiativeCohorts?: Set<string> };
 
 const COLS = 'id, full_name, job_title, email, phone, organization_id, organization_name, status, last_login_at, created_at, org_share_consented_at, is_test, is_demo';
 
@@ -35,10 +35,10 @@ async function people({ ids, orgId }: { ids: string[] | null; orgId: string | nu
 const advisorCohorts = (expertId: string) => import('./advisor.ts').then((m) => m.advisorCohorts(expertId));
 
 // المصادر بقدر المجموعات المختارة: لا يُقرأ ما لن يُكتب
-async function load(ps: any[], groups: string[]) {
+async function load(ps: any[], groups: string[], admin = false) {
   const ids = ps.map((p) => p.id);
   const n = needs(groups);
-  const out: any = { placements: [], baseline: {}, compare: {}, finals: {}, capstones: {}, journeys: {}, attendance: {}, active: {}, cohortOf: {} };
+  const out: any = { placements: [], baseline: {}, compare: {}, finals: {}, capstones: {}, journeys: {}, attendance: {}, active: {}, cohortOf: {}, initiatives: {} };
   if (!ids.length) return out;
   const [cohorts, enr] = await Promise.all([
     db.from('cohorts').select('id, name, status, is_default, organization_id, starts_on, created_at').then((r: any) => (r.data || []) as any[]),
@@ -83,11 +83,24 @@ async function load(ps: any[], groups: string[]) {
       }
     }));
   })());
+  // أعمدة المبادرة من مصدرها الواحد (initiativeStatusFor في capstone.ts، كقائمة الإدارة)
+  if (n.initiative) jobs.push(import('./capstone.ts').then((m) => m.initiativeStatusFor(ids, { admin })).then((x) => { out.initiatives = x; }));
   await Promise.all(jobs);
   return out;
 }
 
-const DEPS = { members: cohortMemberIds, people, advisorCohorts, load, audit };
+const cohortVis = (id: string) => import('./visibility.ts').then((m) => m.visibilityOfCohort(id));
+const DEPS = { members: cohortMemberIds, people, advisorCohorts, cohortVis, load, audit };
+
+// دفعات المستشار في النطاق المطلوب التي منحته الإدارة فيها «المبادرات» (advisorSeesInitiatives)
+async function advisorInitiativeCohorts(who: Who, b: Body, deps: any): Promise<Set<string>> {
+  if (who.kind !== 'advisor' || !who.expertId) return new Set();
+  const s: any = readScope(b);
+  const own = ((await deps.advisorCohorts(who.expertId)) || []).filter((c: any) => s.scope !== 'cohort' || c.id === s.id);
+  const vis = deps.cohortVis || (async () => ({}));
+  const ok = await Promise.all(own.map(async (c: any) => advisorSeesInitiatives(await vis(c.id).catch(() => ({}))) ? c.id : null));
+  return new Set(ok.filter(Boolean) as string[]);
+}
 
 // النطاق بعد حصره بالدور: { ids | orgId, target } أو رفض
 async function resolve(who: Who, b: Body, deps: any) {
@@ -126,7 +139,10 @@ async function resolve(who: Who, b: Body, deps: any) {
     const members = new Set<string>();
     for (const id of cohortIds) for (const pid of ((await deps.members(id))?.ids || [])) members.add(pid);
     if (s.ids && !within(s.ids, members).length) throw new Fail('المختارون ليسوا من دفعاتك', 403);
-    return { ids: s.ids ? within(s.ids, members) : [...members], orgId: null, target: s.scope === 'cohort' ? ['cohorts', s.id] : ['cohorts', null] };
+    // المبادرة لمشاركي الدفعات الممنوحة وحدها، ولو شمل النطاق دفعة غير ممنوحة
+    const granted = new Set<string>();
+    for (const id of cohortIds) if (who.initiativeCohorts?.has(id)) for (const pid of ((await deps.members(id))?.ids || [])) granted.add(pid);
+    return { granted, ids: s.ids ? within(s.ids, members) : [...members], orgId: null, target: s.scope === 'cohort' ? ['cohorts', s.id] : ['cohorts', null] };
   }
   throw new Fail('غير مصرح', 403);
 }
@@ -135,6 +151,10 @@ export type ActorType = 'admin' | 'participant' | 'system' | 'coordinator';
 export const auditActor = (k: Who['kind']): ActorType => (k === 'advisor' ? 'system' : k);
 
 export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
+  if (who.kind === 'advisor') {
+    const ic = await advisorInitiativeCohorts(who, b, deps);
+    who = { ...who, initiatives: ic.size > 0, initiativeCohorts: ic };
+  }
   const policy = exportPolicy(who);
   const groups = pickGroups(b.groups, policy.groups);
   // طلب مجموعات كلها خارج الصلاحية يُرفض صراحة، لا يُستبدل بالافتراضي بصمت
@@ -149,12 +169,16 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   ps = ps.filter((p: any) => isListed(p) && (withTest || !p.is_test) && (!r.orgId || p.organization_id === r.orgId))
     .sort((a: any, c: any) => String(a.full_name || '').localeCompare(String(c.full_name || ''), 'ar'));
   // الحالة تقرأ رحلة كل مشارك: سقف للنطاق كما في رحلة الدفعة (adminCohortJourney)
-  const over = groups.includes('status') && ps.length > PEXPORT_STATUS_MAX;
+  const over = (groups.includes('status') || groups.includes('initiative')) && ps.length > PEXPORT_STATUS_MAX;
   // المعاينة: عدد الصفوف وحده بلا قراءة مصادر ولا تسجيل
   if (b.preview === true) return { success: true, preview: true, count: ps.length, groups, over, limit: PEXPORT_STATUS_MAX };
   if (over) throw new Fail(statusOverMessage(), 413, 'too_many');
   const columns = exportColumns(groups, policy);
-  const data = await deps.load(ps, groups);
+  const data = await deps.load(ps, groups, who.kind === 'admin');
+  if (who.kind === 'advisor' && data?.initiatives) {
+    const g: Set<string> = (r as any).granted || new Set();
+    data.initiatives = Object.fromEntries(Object.entries(data.initiatives).filter(([pid]) => g.has(pid)));
+  }
   const rows = exportRows({ ...data, people: ps }, columns, policy);
   const contact = groups.includes('contact');
   const format = exportFormatOf(b.format);

@@ -1,0 +1,230 @@
+// لحظة العبور الواحدة في SSPDF (SSPDF/src/lib/ecoFrame.js): الإطار نفسه في التبويب المغادر وعند الوصول، بلا كلمة ولا سكربت،
+// يبقى 400 على الأقل و8000 على الأكثر ثم ينفتح ويزول. وحال العبور من ecoSso.js. الاختبار هنا لأن مجلد SSPDF بلا مشغّل اختبارات.
+import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { JSDOM } from 'jsdom';
+import { ECO_FRAME_CSS, ECO_FRAME_MAX, ECO_FRAME_MIN, ecoFrameHold, openEcoFrame, paintEcoFrame, paintEcoTab } from '../../SSPDF/src/lib/ecoFrame.js';
+import { hubCross } from '../../SSPDF/src/lib/ecoHub.js';
+
+const T = 'A'.repeat(43);
+const page = () => new JSDOM('<!doctype html><html><head></head><body><div id="root"></div></body></html>').window;
+// مؤقّتات محقونة: الوقت يُقدَّم باليد فلا ينتظر الاختبار شيئًا
+function clock() {
+  let t = 0, id = 0;
+  const q = new Map();
+  return { now: () => t, setTimer: (fn, ms) => { id += 1; q.set(id, { fn, at: t + ms }); return id; }, clearTimer: (i) => { q.delete(i); },
+    tick(ms) { t += ms; for (const [i, x] of [...q]) if (x.at <= t && q.delete(i)) x.fn(); }, pending: () => q.size };
+}
+const read = (p) => readFileSync(join(process.cwd(), p), 'utf8');
+
+describe('SSPDF: لحظة العبور الواحدة', () => {
+  it('المغادرة: الإطار يُرسم في التبويب بلا نص ولا سكربت', () => {
+    const doc = page().document;
+    doc.body.textContent = '';
+    const layer = paintEcoTab({ document: doc });
+    expect(doc.title).toBe('Milestone Impact');
+    expect(doc.querySelector('meta[name="theme-color"]').getAttribute('content')).toBe('#061318');
+    expect(doc.documentElement.style.background).toMatch(/6, 19, 24|#061318/i);
+    expect(doc.body.style.background).toMatch(/6, 19, 24|#061318/i);
+    expect(doc.querySelectorAll('.eco-frame').length).toBe(1);
+    expect([layer.children.length, layer.children[0].tagName, layer.getAttribute('aria-hidden')]).toEqual([1, 'I', 'true']);
+    expect(doc.body.textContent.trim()).toBe('');
+    expect(doc.querySelectorAll('style').length).toBe(1);
+    expect(doc.querySelector('style').textContent).toBe(ECO_FRAME_CSS);
+    expect(doc.querySelectorAll('script').length).toBe(0);
+  });
+  it('تبويب محجوب أو لا يُوصل إليه: لا رمي ولا تغيير', () => {
+    expect(paintEcoTab(null)).toBe(null);
+    expect(paintEcoTab({})).toBe(null);
+    expect(paintEcoTab({ get document() { throw new Error('cross-origin'); } })).toBe(null);
+    expect(paintEcoFrame(null)).toBe(null);
+  });
+  it('العبور يرسم التبويب قبل وصول التذكرة، والفشل يغلقه كما كان', async () => {
+    const mk = (reply) => {
+      const log = { replaced: [], closed: 0, framesAtFetch: -1 };
+      const tab = { document: page().document, opener: {}, close: () => { log.closed += 1; }, location: { replace: (u) => log.replaced.push(u) } };
+      const client = { auth: { getSession: async () => ({ data: { session: { access_token: 'tok' } } }) } };
+      const fetchImpl = async () => { log.framesAtFetch = tab.document.querySelectorAll('.eco-frame').length; return { json: async () => reply }; };
+      return { log, tab, client, opts: { fetchImpl, url: 'https://proj.supabase.co/', key: 'ANON', win: { open: () => tab, location: { assign: () => {} } } } };
+    };
+    const a = mk({ success: true, ticket: T, url: 'https://planner.example/' });
+    expect(await hubCross(a.client, { key: 'planner' }, a.opts)).toEqual({ ok: true });
+    expect([a.log.framesAtFetch, a.tab.opener, a.log.replaced]).toEqual([1, null, ['https://planner.example/#eco=' + T]]);
+    const b = mk({ success: false, message: 'هذه الأداة ليست مفتوحة لك بعد' });
+    expect(await hubCross(b.client, { key: 'planner' }, b.opts)).toEqual({ ok: false, message: 'هذه الأداة ليست مفتوحة لك بعد' });
+    expect([b.log.framesAtFetch, b.log.closed, b.log.replaced.length]).toEqual([1, 1, 0]);
+    // تبويب محجوب (null): العبور في النافذة نفسها كما كان
+    const c = mk({ success: true, ticket: T, url: 'https://planner.example/' });
+    const assigned = [];
+    c.opts.win = { open: () => null, location: { assign: (u) => assigned.push(u) } };
+    expect(await hubCross(c.client, { key: 'planner' }, c.opts)).toEqual({ ok: true });
+    expect(assigned).toEqual(['https://planner.example/#eco=' + T]);
+  });
+  it('قيم الإطار: بترولي ومعيّن 10 ووهج 26 يتنفس وحده، ويعمق مرة بعد 3 ثوانٍ', () => {
+    const css = ECO_FRAME_CSS;
+    expect(css).toContain('.eco-frame{position:fixed;inset:0;z-index:2147483647;');
+    expect(css).toContain('background:#061318');
+    expect(css).toContain('.eco-frame i{grid-area:1/1;width:10px;height:10px;rotate:45deg;background:#C79A4B}');
+    expect(css).toContain('width:26px;height:26px;border-radius:50%;background:radial-gradient(closest-side,rgba(199,154,75,.5),rgba(199,154,75,0))');
+    expect(css).toContain('.eco-frame::before{animation:eco-frame-breath 4s cubic-bezier(.4,0,.2,1) infinite alternate,eco-frame-deepen .8s cubic-bezier(.2,0,0,1) 3s forwards}');
+    expect(css).toContain('@keyframes eco-frame-breath{from{opacity:.3;scale:.8}to{opacity:.9;scale:1.2}}');
+    expect(css).toContain('.eco-frame.is-open i{animation:eco-frame-open .6s cubic-bezier(.05,.7,.1,1) forwards}');
+    expect(css).toContain('@keyframes eco-frame-open{to{scale:2.4;opacity:0}}');
+    expect(css).toContain('.eco-frame.is-open{animation:eco-frame-out .45s linear .15s forwards}');
+    expect(css).toContain('.eco-frame.is-open{pointer-events:none}');
+    const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduced).toContain('.eco-frame.is-open{animation:eco-frame-out .2s linear forwards}');
+    expect(reduced).not.toMatch(/breath|deepen|eco-frame-open/);
+    expect(css).not.toMatch(/content:"[^"]/);
+    expect(css).not.toMatch(/[؀-ۿ]/);
+  });
+  it('البقاء: لا ينفتح قبل 400، وينفتح مرة واحدة', () => {
+    const c = clock();
+    const reveal = vi.fn();
+    const h = ecoFrameHold({ ...c, reveal });
+    c.tick(100); h.release(); h.release();
+    c.tick(299);
+    expect(reveal).toHaveBeenCalledTimes(0);
+    c.tick(1);
+    expect(reveal).toHaveBeenCalledTimes(1);
+    h.release(); c.tick(ECO_FRAME_MAX);
+    expect([reveal.mock.calls.length, c.pending(), ECO_FRAME_MIN]).toEqual([1, 0, 400]);
+    // من تأخر عن الحد الأدنى ينفتح فورًا
+    const late = vi.fn();
+    const g = ecoFrameHold({ ...c, reveal: late });
+    c.tick(900); g.release(); c.tick(0);
+    expect(late).toHaveBeenCalledTimes(1);
+  });
+  it('الحد الأقصى 8000 يفتح وحده أيًّا كان الحال', () => {
+    const c = clock();
+    const reveal = vi.fn();
+    const h = ecoFrameHold({ ...c, reveal });
+    c.tick(7999);
+    expect(reveal).toHaveBeenCalledTimes(0);
+    c.tick(1);
+    expect(reveal).toHaveBeenCalledTimes(1);
+    h.release(); c.tick(1000);
+    expect([reveal.mock.calls.length, c.pending(), ECO_FRAME_MAX]).toEqual([1, 0, 8000]);
+  });
+  it('الانفتاح يزيل الطبقة من المستند: بعد 600، أو 200 بحركة مخففة', () => {
+    for (const [reduce, ms] of [[false, 600], [true, 200]]) {
+      const win = page();
+      win.matchMedia = () => ({ matches: reduce });
+      const c = clock();
+      const layer = paintEcoFrame(win.document);
+      openEcoFrame(layer, { win, setTimer: c.setTimer });
+      expect(layer.classList.contains('is-open')).toBe(true);
+      c.tick(ms - 1);
+      expect(win.document.querySelectorAll('.eco-frame').length).toBe(1);
+      c.tick(1);
+      expect(win.document.querySelectorAll('.eco-frame').length).toBe(0);
+    }
+    expect(() => openEcoFrame(null)).not.toThrow();
+  });
+  it('الوصول: يُركَّب قبل React، وينفتح حين يُعرف حال الدخول', async () => {
+    vi.resetModules();
+    const frame = await import('../../SSPDF/src/lib/ecoFrame.js');
+    const win = page();
+    const c = clock();
+    expect(() => frame.releaseEcoArrival()).not.toThrow();
+    expect(frame.mountEcoArrival(win, c)).toBe(true);
+    expect(frame.mountEcoArrival(win, c)).toBe(true);
+    expect(win.document.querySelectorAll('body > .eco-frame').length).toBe(1);
+    frame.releaseEcoArrival();
+    c.tick(399);
+    expect(win.document.querySelector('.eco-frame').classList.contains('is-open')).toBe(false);
+    c.tick(1);
+    expect(win.document.querySelector('.eco-frame').classList.contains('is-open')).toBe(true);
+    c.tick(600);
+    expect([win.document.querySelectorAll('.eco-frame').length, c.pending()]).toEqual([0, 0]);
+  });
+});
+
+describe('SSPDF: حال العبور لمن يرسم', () => {
+  const env = (hash, { redeem, verify, session = null } = {}) => {
+    const win = { location: { hash, pathname: '/', search: '' }, history: { state: null, replaceState: () => {} } };
+    const client = { auth: { getSession: async () => ({ data: { session } }), verifyOtp: async () => verify || { data: { session: { user: {} } }, error: null } } };
+    const fetchImpl = async () => ({ json: async () => redeem || { success: true, ok: true, token_hash: 'TH' } });
+    return { client, opts: { win, fetchImpl, url: 'https://proj.supabase.co/', key: 'ANON' } };
+  };
+  const fresh = async () => { vi.resetModules(); return import('../../SSPDF/src/lib/ecoSso.js'); };
+
+  it('النتيجة: none بلا تذكرة، ok بالدخول، kept بجلسة قائمة، failed بما سواها', async () => {
+    let sso = await fresh();
+    expect(sso.ecoOutcome()).toBe('none');
+    let e = env('#p=1');
+    expect(await sso.consumeEcoSso(e.client, e.opts)).toBe(false);
+    expect(sso.ecoOutcome()).toBe('none');
+
+    e = env('#eco=' + T);
+    expect(await sso.consumeEcoSso(e.client, e.opts)).toBe(true);
+    expect(sso.ecoOutcome()).toBe('ok');
+    // نداء ثانٍ بلا تذكرة لا يمحو النتيجة
+    expect(await sso.consumeEcoSso(e.client, { ...e.opts, stashed: true })).toBe(false);
+    expect(sso.ecoOutcome()).toBe('ok');
+
+    sso = await fresh();
+    e = env('#eco=' + T, { session: { user: { id: 'u1' } } });
+    expect(await sso.consumeEcoSso(e.client, e.opts)).toBe(false);
+    expect(sso.ecoOutcome()).toBe('kept');
+
+    const failures = [
+      () => env('#eco=' + T, { redeem: { success: true, ok: false } }),
+      () => env('#eco=' + T, { verify: { data: null, error: { message: 'x' } } }),
+      () => env('#eco=bad'),
+      () => { const x = env('#eco=' + T); x.opts.fetchImpl = async () => { throw new TypeError('x'); }; return x; },
+      () => { const x = env('#eco=' + T); x.client = null; return x; },
+    ];
+    for (const make of failures) {
+      sso = await fresh();
+      e = make();
+      expect(await sso.consumeEcoSso(e.client, e.opts)).toBe(false);
+      expect(sso.ecoOutcome()).toBe('failed');
+      expect(sso.ecoRedeeming()).toBe(false);
+    }
+  });
+  it('علامة الاستبدال صحيحة أثناءه وحده، ومن اللحظة نفسها', async () => {
+    const sso = await fresh();
+    expect(sso.ecoRedeeming()).toBe(false);
+    const e = env('#eco=' + T);
+    const seen = [];
+    let gate;
+    const held = new Promise((r) => { gate = r; });
+    e.opts.fetchImpl = async () => { seen.push(sso.ecoRedeeming()); await held; return { json: async () => ({ success: true, ok: true, token_hash: 'TH' }) }; };
+    e.client.auth.verifyOtp = async () => { seen.push(sso.ecoRedeeming()); return { data: { session: { user: {} } }, error: null }; };
+    const going = sso.consumeEcoSso(e.client, e.opts);
+    expect(sso.ecoRedeeming()).toBe(true);
+    gate();
+    expect(await going).toBe(true);
+    expect(seen).toEqual([true, true]);
+    expect(sso.ecoRedeeming()).toBe(false);
+    // بلا تذكرة لا استبدال
+    const n = env('#p=1');
+    const idle = sso.consumeEcoSso(n.client, n.opts);
+    expect(sso.ecoRedeeming()).toBe(false);
+    await idle;
+    // والمهلة تنهيه
+    const t = env('#eco=' + T);
+    t.opts.fetchImpl = () => new Promise(() => {});
+    expect(await sso.consumeEcoSso(t.client, { ...t.opts, timeoutMs: 15 })).toBe(false);
+    expect([sso.ecoRedeeming(), sso.ecoOutcome()]).toEqual([false, 'failed']);
+  });
+  it('الربط: الإطار قبل React، وشاشة الدخول لا تومض، والفشل سطر واحد، والمعيّن ينبض بلا كلمة', () => {
+    const main = read('SSPDF/src/main.jsx');
+    expect(main).toContain('if (stashEcoTicket(window)) mountEcoArrival(window);');
+    expect(main.indexOf('mountEcoArrival(window)')).toBeLessThan(main.indexOf('createRoot('));
+    const app = read('SSPDF/src/App.jsx');
+    expect(app).toContain('else if (ecoRedeeming()) return;');
+    expect(app).toContain('if (ecoOutcome() === "failed") setAuthError("تعذّر الدخول من المنظومة، ادخل بالرمز");');
+    expect(app).toContain('useEffect(() => { if (authState !== "checking") releaseEcoArrival(); }, [authState]);');
+    const hub = read('SSPDF/src/components/EcoHub.jsx');
+    expect(hub).toContain('<span role="status" className="sr-only">{crossing ? "جارٍ العبور" : ""}</span>');
+    expect(hub.match(/جارٍ العبور/g).length).toBe(1);
+    expect(hub).toContain('className={"eco-door" + (crossing ? " is-crossing" : "")}');
+    const css = read('SSPDF/src/index.css');
+    expect(css).toContain('.eco-door.is-crossing::before { opacity: 1; scale: 1.9; animation: none; }');
+    expect(css).toContain('.eco-door.is-crossing::before { animation: eco-cross .6s cubic-bezier(.4, 0, .2, 1) infinite alternate; }');
+    expect(css).toContain('@keyframes eco-cross { from { opacity: 1; scale: 1.4; } to { opacity: 1; scale: 1.9; } }');
+  });
+});

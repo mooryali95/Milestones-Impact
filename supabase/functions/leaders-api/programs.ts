@@ -477,17 +477,64 @@ export async function capstoneSettingsOf(p: { id?: string | null; organization_i
   try { return await capstoneSettingsRead(p); } catch (e) { console.error('capstoneSettingsOf', (e as Error)?.message); return capstoneConfig(null); }
 }
 
+// القاعدة الواحدة للإعداد الساري: نسخة الدفعة المجمدة إن وُجدت، وإلا البرنامج الحي، وتخصيص الدفعة (المرحلة هـ،
+// cohorts.delivery.pass: المعيار والعتبة) فوقه، وما لم تخصصه يبقى للبرنامج. يقرؤها الفرد (capstoneSettingsRead) والدفعة (capstoneSettingsMany)
+function capstoneSettingsFrom(cohort: any, version: any | null, program: any | null) {
+  const over = cohortCapstoneOverride(cohort);
+  if (version) return capstoneConfig({ ...(version.data?.capstone_settings || {}), ...over });
+  return capstoneConfig({ ...(program?.capstone_settings || {}), ...over });
+}
+
 async function capstoneSettingsRead(p: { id?: string | null; organization_id?: string | null }) {
   const { cohort } = await cohortOf(p);
-  // تخصيص الدفعة (المرحلة هـ، cohorts.delivery.pass): المعيار والعتبة فوق إعداد البرنامج، وما لم تخصصه يبقى للبرنامج
-  const over = cohortCapstoneOverride(cohort);
   if ((cohort as any)?.program_version_id) {
     const v = must(await db.from('program_versions').select('data').eq('id', (cohort as any).program_version_id).maybeSingle()) as any;
-    if (v) return capstoneConfig({ ...(v.data?.capstone_settings || {}), ...over });
+    if (v) return capstoneSettingsFrom(cohort, v, null);
   }
   const id = (cohort as any)?.program_id || await defaultProgramId();
   const pr = must(await db.from('programs').select('*').eq('id', id).maybeSingle()) as any;
-  return capstoneConfig({ ...(pr?.capstone_settings || {}), ...over });
+  return capstoneSettingsFrom(cohort, null, pr);
+}
+
+/** إعداد الوثيقة الساري لعدة مشاركين بقراءات معدودة (لا تزيد بعددهم): الإلحاقات بدفعات، والدفعات والبرامج والنسخ مرة.
+ *  الدفعة بـpickCohort كما في cohortOf، والقاعدة capstoneSettingsFrom نفسها. تعذّر القراءة يرمي، والمستدعي يقرر الافتراض */
+/** دفعة كل مشارك (cohortOf لعدة مشاركين) بقراءتين لا تكبران بعددهم إلا بدفعات المعرّفات: pickCohort نفسها والإلحاق التجريبي نفسه */
+export async function cohortsMany(ps: any[]): Promise<Map<string, any>> {
+  const people = ps.filter((p) => p?.id);
+  if (!people.length) return new Map();
+  const real = people.filter((p) => !demoCohortOf(p)).map((p) => p.id);
+  const [enr, cohorts] = await Promise.all([
+    real.length ? allFor(real, () => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id')) : Promise.resolve([] as any[]),
+    must(await db.from('cohorts').select(COHORT_COLS)) as any[],
+  ]);
+  const enrBy = new Map<string, any[]>();
+  for (const e of enr as any[]) if (e.status !== 'withdrawn') (enrBy.get(e.participant_id) || enrBy.set(e.participant_id, []).get(e.participant_id)!).push(e);
+  return new Map(people.map((p) => {
+    const d = demoCohortOf(p);
+    return [p.id, (pickCohort({ enrollments: d ? [{ cohort_id: d, status: 'active', created_at: '' }] : enrBy.get(p.id) || [], cohorts: cohorts || [] }).cohort as any) || null];
+  }));
+}
+
+export async function capstoneSettingsMany(ps: any[], cohorts: Map<string, any> | null = null): Promise<Map<string, any>> {
+  const out = new Map<string, any>();
+  const people = ps.filter((p) => p?.id);
+  if (!people.length) return out;
+  const picked = cohorts || await cohortsMany(people);
+  const vIds = [...new Set([...picked.values()].map((c) => c?.program_version_id).filter(Boolean))];
+  const needDefault = [...picked.values()].some((c) => !c?.program_version_id && !c?.program_id);
+  const [versions, programs, def] = await Promise.all([
+    vIds.length ? must(await db.from('program_versions').select('id, data').in('id', vIds)) as any[] : [],
+    must(await db.from('programs').select('*')) as any[],
+    needDefault ? defaultProgramId().catch(() => null) : Promise.resolve(null),
+  ]);
+  const vBy = new Map((versions || []).map((v: any) => [v.id, v]));
+  const prBy = new Map((programs || []).map((x: any) => [x.id, x]));
+  for (const p of people) {
+    const c = picked.get(p.id);
+    const v = c?.program_version_id ? vBy.get(c.program_version_id) || null : null;
+    out.set(p.id, capstoneSettingsFrom(c, v, v ? null : prBy.get(c?.program_id || def) || null));
+  }
+  return out;
 }
 
 // حفظ نسخة: لقطة ثابتة من البرنامج كما هو الآن

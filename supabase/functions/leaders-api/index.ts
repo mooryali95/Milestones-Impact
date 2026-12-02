@@ -46,6 +46,7 @@ import { DEMO_NOT_REAL_AR } from './demo-stage.js';
 import * as S from './system.ts';
 import * as L from './lab.ts';
 import * as X from './capstone.ts';
+import * as IL from './initiative-list.ts';
 import * as T from './tracking.ts';
 import * as SH from './share.ts';
 import * as E from './experts.ts';
@@ -108,6 +109,10 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
   'auth.google': P.authGoogle,
   // استبدال تذكرة العبور تطلبه الأداة المقصودة بلا جلسة: التذكرة نفسها الإثبات (eco.ts)
   'eco.redeem': (b) => ECO.redeem(b),
+  // من داخل أداة: الإثبات جلسة دخولها نفسها، يتحقق منها الخادم (eco.ts · toolUser)
+  'eco.tool.state': (b) => ECO.toolState(b),
+  'eco.tool.join': (b) => ECO.toolJoin(b),
+  'eco.tool.ticket': (b) => ECO.toolTicket(b),
   'org.info': (b, ctx) => P.orgInfo(b, ctx),
   // تذكرة PDF للجلسة أيًّا كان صاحبها (pdfTicketAny): الجلسة تُفحص داخلها لا في الموزع
   'pdf.ticket': (b) => pdfTicketAny(b.token),
@@ -568,6 +573,9 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   'xp.queue': (e) => FL.queue(e),
   'xp.participant': (e, b) => FL.participant(e, b),
   'xp.capstone-doc': (e, b) => FL.capstoneDoc(e, b),
+  // قائمة مبادرات مشاركي الخبير وتنزيلها (initiative-list.ts، المرحلة 1أ): نطاقه وحده، وorg من الجسم لا يُقرأ، والتنزيل مدقق
+  'xp.capstones': (e, b) => IL.xpList(e, b),
+  'xp.capstones-export': (e, b) => IL.xpExport(e, b),
   'xp.assessment-answers': (e, b) => FL.assessmentAnswers(e, b),
   'xp.observation-add': (e, b) => FL.observationAdd(e, b),
   'xp.observation-edit': (e, b) => FL.observationEdit(e, b),
@@ -611,7 +619,7 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
 // أفعال اللوحة التي لا تمس الرحلة: لعضو اللجنة بلا دور، ولكل خبير
 // أفعال تقرأ ولا تكتب ما يحسبه صندوق الخبير: لا تفرغ ذاكرته. ما عداها (وكل فعل جديد) يفرغها احتياطًا
 const QUEUE_READS = new Set(['xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
-  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.assessment-answers', 'xp.overview', 'xp.overview-reassign-options', 'xp.model-read']);
+  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.assessment-answers', 'xp.overview', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.model-read']);
 export const isQueueRead = (action: string) => QUEUE_READS.has(action);
 const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);
 
@@ -907,7 +915,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.katon-sentence-save': (a, b) => A.writer(a, KT.sentenceSave, b),
   'admin.katon-sentence-delete': (a, b) => A.writer(a, KT.sentenceDelete, b),
   'admin.katon-points': (a, b) => A.writer(a, KT.pointsSave, b),
-  'admin.final-eval': (a, b) => F.get(b, a),
+  'admin.final-eval': (a, b) => FL.adminFinalGet(a, b),
   'admin.final-eval-save': (a, b) => A.writer(a, F.save, b),
   'admin.final-eval-vote': (a, b) => A.writer(a, F.vote, b),
   'admin.final-eval-reopen': (a, b) => A.writer(a, F.reopen, b),
@@ -935,7 +943,10 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.participant-milestone': (a, b) => A.writer(a, G.participantMilestone, b),
   'admin.cohort-upgrade': (a, b) => A.writer(a, G.cohortUpgrade, b),
   'admin.cohort-enroll': (a, b) => A.writer(a, G.cohortEnroll, b),
-  'admin.capstones': (_a, b) => X.adminList(b),
+  // قائمة المبادرات على الخادم (initiative-list.ts، المرحلة 1أ): بلا page الوضع القديم لـPlatformHealth وPalette، ومعه صفحة وعدادات وجهية
+  'admin.capstones': (_a, b) => IL.listInitiatives({ kind: 'admin' }, b),
+  // تنزيل كل النتائج بالفلاتر نفسها بسقف صريح، والتواصل لا يصل «عرض فقط» (contactFor)، وسطر capstones.export ولو قُص
+  'admin.capstones-export': (a, b) => IL.exportInitiatives({ kind: 'admin', admin: a }, b),
   'admin.capstone': (a, b) => X.adminGet(b, a),
   // تحميل الوثيقة النهائية PDF (المرحلة 21): الوثيقة وتذكرة مربوطة ببصمتها، ويُسجَّل admin.docExport. قراءة، فلكل مدير
   'admin.doc-export': (a, b) => X.adminDocExport(a, b),

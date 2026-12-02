@@ -139,6 +139,18 @@ export function LoadError({ message, onRetry, stale = false }) {
 // حالة فارغة واحدة لكل الشاشات: ماذا يظهر هنا، ولماذا هو فارغ، وما الخطوة التالية.
 // كانت كل شاشة تكتب سطرها («لا نتائج») أو تترك جدولًا برؤوسه وحدها أو مساحة بيضاء.
 // القائمة فيها بيانات والفلاتر لم تُبقِ منها شيئًا: رسالة واحدة في كل اللوحة
+// التنقل بين صفحات قائمة على الخادم (مشترك): السابق والتالي و«صفحة n من m». صفحة واحدة: لا شيء
+export const pageAr = (page, pages) => `صفحة ${page} من ${pages}`;
+export function Pager({ page = 1, pages = 1, onPage, busy = false }) {
+  if (!pages || pages <= 1) return null;
+  return (
+    <nav className="la-row ag-pager" aria-label="الصفحات" data-testid="pager">
+      <button type="button" className="btn-sm ghost" disabled={busy || page <= 1} onClick={() => onPage(page - 1)}>السابق</button>
+      <span aria-live="polite">{pageAr(page, pages)}</span>
+      <button type="button" className="btn-sm ghost" disabled={busy || page >= pages} onClick={() => onPage(page + 1)}>التالي</button>
+    </nav>
+  );
+}
 export const NoMatch = ({ what = 'نتائج' }) => <Empty compact title={`لا ${what} لهذه الفلاتر`} hint="جرّب مسحها أو تغيير البحث." />;
 
 export function Empty({ title, hint, children, compact = false }) {

@@ -19,6 +19,7 @@ import { assignOrgGuarded, enrollCohort } from '../cohort-guard.js';
 import ExportButton from '../ExportButton.jsx';
 import ParticipantsExportButton from '../ParticipantsExport.jsx';
 import { narrowOf } from '../exports.js';
+import { INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, presetCounts, sortRows } from '../filters.js';
 import { phoneMatches } from '../../../supabase/functions/leaders-api/search-text.js';
@@ -43,7 +44,8 @@ import BulkApprove from './BulkApprove.jsx';
 import DupCompare from './DupCompare.jsx';
 import { readQuery, writeQuery } from '../route.js';
 import { colsClass, OPTIONAL_COLS, readCols, writeCols } from '../pt-columns.js';
-import { keepSpot, navKey, position, queueLabel, readQueue, saveQueue, takeSpot } from '../review-queue.js';
+import { keepSpot, position, queueLabel, readQueue, saveQueue, takeSpot } from '../review-queue.js';
+import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
 import { MASTERY as LAB_MASTERY } from '../../../supabase/functions/leaders-api/lab.js';
 import { EFFORT_AR } from '../../../supabase/functions/leaders-api/answer-review.js';
 import { ONBOARDING_AR, ONBOARDING_STEPS, STUCK_STEPS as STUCK } from '../../../supabase/functions/leaders-api/onboarding.js';
@@ -95,7 +97,7 @@ const PRESETS = [
 ];
 // كيف وصل المشارك إلى دفعته (pickCohort): تلقائيًا بجهته، أو بنقل يدوي، أو الدفعة المفتوحة لمن لا جهة له
 const VIA_COHORT = { organization: 'تلقائيًا برابط جهته', enrollment: 'بنقل يدوي', default: 'تلقائيًا: بلا جهة' };
-const KEYS = ['q', 'view', 'status', 'step', 'effort', 'org', 'cohort', 'track', 'joined', 'seen', 'sort'];
+const KEYS = ['q', 'view', 'status', 'step', 'effort', 'org', 'cohort', 'stage', 'track', 'joined', 'seen', 'sort'];
 
 export function OrgSelect({ orgs, value, onChange, all = 'كل الجهات', label = 'الجهة' }) {
   return (
@@ -207,6 +209,8 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
     { key: 'effort', label: 'جدية الإجابة', get: (p) => p.effort?.level, options: Object.entries(EFFORT_AR) },
     // دفعة المشارك من الخادم بقاعدة pickCohort نفسها التي تحكم رحلته
     { key: 'cohort', label: 'الدفعات', get: (p) => p.cohort_id || 'none', options: [...listCohorts.map((c) => [c.id, c.name]), ['none', 'بلا دفعة']] },
+    // مرحلة المبادرة من الخادم (initiative_stage، initiativeStageKey نفسها التي تقرؤها قائمة المبادرات)
+    { key: 'stage', label: 'مراحل المبادرة', aria: 'مرحلة المبادرة', get: (p) => p.initiative_stage, options: INITIATIVE_STAGE_KEYS.map((k) => [k, INITIATIVE_STAGE_LABEL[k]]) },
     { key: 'joined', label: 'التسجيل', all: 'أي تاريخ تسجيل', type: 'period', get: (p) => p.created_at },
     { key: 'seen', label: 'آخر نشاط', all: 'أي آخر نشاط', type: 'period', get: seenAt },
   ], [orgs, tracks, listCohorts, titles]); // eslint-disable-line
@@ -468,12 +472,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
   const [picked, setTab] = useState(null); // التبويب الذي اختاره المدير في هذا الملف
   // موضعه في القائمة التي فُتح منها (لقطة الجلسة)، وإلا فلا شريط تنقل
   const pos = useMemo(() => position(readQueue(), id), [id]);
-  useEffect(() => {
-    if (!pos) return undefined;
-    const k = (e) => { const to = navKey(e); const dest = to && pos[to]; if (dest) { e.preventDefault(); onNav(dest); } };
-    addEventListener('keydown', k);
-    return () => removeEventListener('keydown', k);
-  }, [pos, onNav]);
+  useQueueKeys(pos, onNav);
   const [previewAs, setPreviewAs] = useState(false);
   // طلب الحذف: بطاقته أعلى الملف، وورقته تُفتح من البطاقة أو الشريط أو رابط بريد المالك (?erasure=open)
   const [erasure, setErasure] = useState(null);
@@ -793,21 +792,6 @@ export function Waiting({ w }) {
   // لا شيء ينتظر: شرطة خافتة، ونص لقارئ الشاشة (المرحلة 9)
   if (!w.who) return <><span className="la-muted" aria-hidden="true">—</span><span className="sr-only">لا شيء</span></>;
   return <span className={`la-chip ${w.who === 'admin' ? 'warn' : ''}`} title={w.text}>{w.who === 'admin' ? `الإدارة · ${w.n}` : `المشارك · ${w.n}`}</span>;
-}
-
-// شريط أعلى الملف: العودة للقائمة (بفلاترها كما تُركت)، وموضعه فيها، والسابق والتالي
-function QueueNav({ pos, onBack, onNav }) {
-  if (!pos) return <button className="la-link" onClick={onBack}>→ كل المشاركين</button>;
-  return (
-    <nav className="la-qnav" aria-label="التنقل بين ملفات القائمة">
-      <button className="la-link" onClick={onBack}>→ القائمة</button>
-      <span className="la-qnav-at" aria-live="polite"><b>{pos.index}</b> من {pos.total}{pos.label ? ` · ${pos.label}` : ' في قائمتك'}</span>
-      <span className="la-row">
-        <button className="btn-sm ghost" disabled={!pos.prev} onClick={() => onNav(pos.prev)} title="السابق (→ أو K)">→ السابق</button>
-        <button className="btn-sm ghost" disabled={!pos.next} onClick={() => onNav(pos.next)} title="التالي (← أو J)">التالي ←</button>
-      </span>
-    </nav>
-  );
 }
 
 export default function Participants({ orgs, canWrite, personId, onOpen, initialStatus }) {

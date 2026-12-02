@@ -1,3 +1,26 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* معيّن المنظومة (components/EcoHub.jsx): هدف لمس 44، بلا إطار ولا كلمة، يتنفس بوهج هادئ كمعيّن شعار القادة */
+.eco-door { position: relative; width: 44px; height: 44px; margin: -8px 0; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; -webkit-tap-highlight-color: transparent; }
+.eco-door::before { content: ""; grid-area: 1 / 1; width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(closest-side, rgba(199, 154, 75, .5), rgba(199, 154, 75, 0)); opacity: .55; transition: opacity .3s cubic-bezier(.22, 1, .36, 1), scale .3s cubic-bezier(.22, 1, .36, 1); }
+.eco-door i { grid-area: 1 / 1; width: 10px; height: 10px; rotate: 45deg; transition: scale .3s cubic-bezier(.22, 1, .36, 1); }
+.eco-door:hover::before, .eco-door:focus-visible::before, .eco-door[aria-expanded="true"]::before { opacity: 1; scale: 1.4; animation: none; }
+.eco-door:hover i, .eco-door[aria-expanded="true"] i { scale: 1.2; }
+.eco-door:focus-visible { outline: none; }
+.eco-door:focus-visible i { box-shadow: 0 0 0 2px #fff, 0 0 0 3px #C79A4B; }
+.eco-door:active i { scale: 1.05; }
+/* العبور جارٍ: الوهج كاملًا، وينبض حيث تُقبل الحركة. بلا كلمة */
+.eco-door.is-crossing::before { opacity: 1; scale: 1.9; animation: none; }
+.eco-row { transition: background-color .2s; color: inherit; background: none; border: 0; cursor: pointer; font: inherit; }
+.eco-row:hover:not([aria-disabled]), .eco-row:focus-visible { background: rgba(199, 154, 75, .14); outline: none; }
+.eco-row:disabled { cursor: default; }
+@media (prefers-reduced-motion: no-preference) {
+  .eco-door::before { animation: eco-breath 4s cubic-bezier(.4, 0, .2, 1) infinite alternate; }
+  .eco-panel { animation: eco-panel-in .3s cubic-bezier(.22, 1, .36, 1); transform-origin: top right; }
+  .eco-door.is-crossing::before { animation: eco-cross .6s cubic-bezier(.4, 0, .2, 1) infinite alternate; }
+  @keyframes eco-cross { from { opacity: 1; scale: 1.4; } to { opacity: 1; scale: 1.9; } }
+  @keyframes eco-breath { from { opacity: .3; scale: .8; } to { opacity: .9; scale: 1.2; } }
+  @keyframes eco-panel-in { from { opacity: 0; scale: .96; translate: 0 -6px; } }
+}

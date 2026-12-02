@@ -12,7 +12,7 @@
 // ما يسجّل اطلاعًا (قراءة الكتاب، فتح ملف مشارك، شهادة التحقق) ليس هنا، فإعادته تكرر سجله
 export const LEADERS_READS = new Set([
   // مفتوحة (بلا جلسة)
-  'system.ping', 'org.info', 'rater.get', 'sponsor.get', 'outcome.get', 'offer.get',
+  'system.ping', 'org.info', 'eco.tool.state', 'rater.get', 'sponsor.get', 'outcome.get', 'offer.get',
   // تذكرة PDF: تُصدر توقيعًا مؤقتًا ولا تكتب شيئًا (الجلسة تُفحص داخلها)
   'pdf.ticket',
   // المشارك. me يحمل الرئيسية كلها في الإقلاع (with_home)، وهو الطلب الذي صُمم له هذا كله
@@ -73,6 +73,8 @@ export const LEADERS_ADMIN_LOGGED_READS = new Set([
   'doc-export',
   // خطة تصدير مبادرات الدفعة (cohort-export.ts): صفوف المعتمد بلا بيانات تواصل، وكل طلب سطر cohort_export. لكل أدوار اللوحة
   'cohort-export',
+  // تنزيل كل نتائج قائمة المبادرات (initiative-list.ts، المرحلة 1أ): التواصل لا يصل «عرض فقط»، وكل طلب سطر capstones.export
+  'capstones-export',
   // تنزيل بيانات المشاركين بالمجموعات (participants-export.ts): كل طلب سطر participants_export. لكل أدوار اللوحة، والتواصل يُحجب عن «عرض فقط»
   'participants-export',
 ].map((k) => `admin.${k}`));
@@ -104,7 +106,7 @@ export const NO_REPLAY = new Set([
   // رابط تجربة حساب العرض: إنشاؤه يرد الرابط برمزه مرة واحدة، وفتحه مفتوح بلا جلسة ويرد جلسة جديدة
   'admin.demo-link-create', 'demo.link-open',
   // تذكرة العبور بين أدوات المنظومة: إصدارها يرد التذكرة بسرها مرة واحدة، واستبدالها مفتوح بلا جلسة ويرد دخولًا
-  'eco.ticket', 'eco.redeem',
+  'eco.ticket', 'eco.redeem', 'eco.tool.ticket', 'eco.tool.join',
 ]);
 // أفعال الدخول: لا يُعاد طلبها تلقائيًا، لكن تعذّر الاتصال فيها يُعرض برسالة الشبكة لا «تعذّر التأكد» (لا شيء يُتحقق منه في
 // شاشة الدخول، والرمز إن أُرسل يصل البريد). leaders-api ودخول لوحة admin-api
