@@ -143,7 +143,9 @@ function Hub({ me, eco, theme, shown, onMode, onBack, onLeft, brandRef, barRef, 
             return (
               <li key={t.key} className="eco-rv">
                 {s.here ? <button type="button" className="eco-tool" onClick={onBack}>{inner}</button>
-                  : <a className={`eco-tool${s.open ? '' : ' locked'}`} href={t.url} target="_blank" rel="noopener" onClick={s.open ? (ev) => cross(ev, t) : undefined}>{inner}</a>}
+                  : s.open ? <a className="eco-tool" href={t.url} target="_blank" rel="noopener" onClick={(ev) => cross(ev, t)}>{inner}</a>
+                    /* غير المفتوحة له بطاقة للاطلاع لا رابط: كانت تفتح شاشة دخول الأداة فيظن أن العبور تعطل */
+                    : <div className="eco-tool locked" aria-disabled="true">{inner}</div>}
               </li>
             );
           })}

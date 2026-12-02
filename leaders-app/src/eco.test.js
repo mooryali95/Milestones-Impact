@@ -9,8 +9,8 @@ const tool = (k) => ECO_TOOLS.find((t) => t.key === k);
 
 describe('المنظومة في القادة: المنطق', () => {
   it('الاستحقاق لمن في البرنامج أو أنهاه وحدهما', () => {
-    expect(['enrolled', 'completed'].every(ecoEligible)).toBe(true);
-    expect(['registered', 'profiled', 'placed', 'suspended', 'withdrawn', undefined].some(ecoEligible)).toBe(false);
+    expect(['placed', 'enrolled', 'completed'].every(ecoEligible)).toBe(true);
+    expect(['registered', 'profiled', 'pending_approval', 'suspended', 'withdrawn', undefined].some(ecoEligible)).toBe(false);
   });
   it('ما يُطلب ربطه يُنقّى: الأدوات المعروفة وحدها وبلا تكرار', () => {
     expect(ecoLinks(['planner', 'planner', 'leaders', 'admin', 'sspdf'])).toEqual(['planner', 'sspdf']);
@@ -24,7 +24,7 @@ describe('المنظومة في القادة: المنطق', () => {
   it('حال كل أداة: المرتبطة مفتوحة، وأدوات البرنامج بالاستحقاق، والمصفوفة باشتراك', () => {
     const none = { eligible: false, links: ['leaders'] };
     expect(toolState(tool('leaders'), none)).toMatchObject({ open: true, here: true });
-    expect(toolState(tool('planner'), none)).toEqual({ open: false, note: 'يُفتح لك عند دخولك البرنامج' });
+    expect(toolState(tool('planner'), none)).toEqual({ open: false, note: 'يُفتح لك عند اعتماد مسارك' });
     expect(toolState(tool('planner'), { eligible: true, links: [] })).toEqual({ open: true, note: 'مفتوح لك مع البرنامج' });
     expect(toolState(tool('sspdf'), { eligible: false, links: ['sspdf'] })).toEqual({ open: true, note: 'مرتبط بملفك' });
     expect(toolState(tool('matrix'), { eligible: true, links: [] })).toEqual({ open: false, note: 'باشتراك' });
@@ -41,9 +41,9 @@ describe('المنظومة في القادة: المنطق', () => {
     expect(ledger(s)).toEqual({ linked: 1, open: 2, total: 2 });
   });
   it('استحقاق الأداة ببوابتها: المجاني لكل عضو، وأدوات البرنامج لمن فيه، والمدفوع لا يُمنح من هنا', () => {
-    expect(ecoEntitled('free', 'registered')).toBe(true);
-    expect([ecoEntitled('program', 'enrolled'), ecoEntitled('program', 'placed')]).toEqual([true, false]);
-    expect([ecoEntitled('subscription', 'completed'), ecoEntitled('home', 'enrolled'), ecoEntitled(undefined, 'enrolled')]).toEqual([false, false, false]);
+    expect(ecoEntitled('free', false)).toBe(true);
+    expect([ecoEntitled('program', true), ecoEntitled('program', false), ecoEntitled('program', 'placed')]).toEqual([true, false, false]);
+    expect([ecoEntitled('subscription', true), ecoEntitled('home', true), ecoEntitled(undefined, true)]).toEqual([false, false, false]);
     expect(ECO_TICKET_RE.test('A'.repeat(43))).toBe(true);
     expect(ECO_TICKET_RE.test('A'.repeat(42))).toBe(false);
   });
@@ -62,7 +62,10 @@ describe('المنظومة في القادة: الحراسة', () => {
   });
   it('العبور: التذكرة تصدر من جلسة العضو باستحقاق يُحسب على الخادم، والاستبدال فعل مفتوح يرد ردًّا واحدًا عند أي فشل', () => {
     const eco = src('supabase/functions/leaders-api/eco.ts');
-    expect(eco).toContain("p_entitled: ecoEntitled(gate, p.status)");
+    expect(eco).toContain("p_entitled: ecoEntitled(gate, await eligibleNow(p))");
+    // الاستحقاق بقاعدة بوابة البرنامج نفسها: مسار معتمد وهو داخل البرنامج، من تسكيناته لا من حالته وحدها
+    expect(eco).toContain("if (!inProgram(p.status)) return false;");
+    expect(eco).toContain("return !error && approvalOf(data || []).approved;");
     expect(eco).toContain("if (!ECO_TICKET_RE.test(raw) || !ECO_REDEEM[app]) return no;");
     expect(eco).toContain("const ECO_REDEEM: Record<string, string> = { planner: 'eco_planner_account', sspdf: 'eco_auth_account' };");
     expect(eco).not.toMatch(/b\.entitled|b\.gate|b\.status/);
@@ -88,5 +91,14 @@ describe('المنظومة في القادة: الحراسة', () => {
     const gate = src('leaders-app/src/EcoGate.jsx');
     expect(gate).toContain('app.inert = true');
     expect(gate).toContain("if (calm()) { setHubOn(true); setPhase('hub'); return undefined; }");
+  });
+});
+
+describe('معيّن البوابة على الهاتف', () => {
+  it('هدف اللمس 44، بلا إطار ولا كلمة، ووهجه داخل تفضيل الحركة', () => {
+    const css = src('leaders-app/src/eco.css'), app = src('leaders-app/src/App.jsx');
+    expect(css).toMatch(/\.eco-door \{[^}]*width: 44px; height: 44px/);
+    expect(css).not.toContain('eco-door-hint'); expect(app).not.toContain('eco-door-hint');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.eco-door::before \{ animation: eco-breath/);
   });
 });

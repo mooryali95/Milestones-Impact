@@ -34,7 +34,7 @@ test('المنظومة آخر تبويب، وتعرض الأشخاص وأين ه
   await expect(fact(page, 'أشخاص في الأدوات')).toHaveText('3');
   await expect(fact(page, 'في أكثر من أداة')).toHaveText('2');
   await expect(fact(page, 'أعضاء المنظومة')).toHaveText('1');
-  await expect(fact(page, 'مستحقون للأدوات')).toHaveText('1');
+  await expect(fact(page, 'مستحقون للأدوات')).toHaveText('2');
   const sara = page.getByRole('row', { name: /سارة أحمد/ });
   await expect(sara).toContainText('في البرنامج');
   await expect(sara).toContainText('القادة · دخل بنفسه');
@@ -42,6 +42,8 @@ test('المنظومة آخر تبويب، وتعرض الأشخاص وأين ه
   await expect(sara).toContainText('مستحق');
   const omar = page.getByRole('row', { name: /عمر خالد/ });
   await expect(omar).toContainText('معتمد المستوى');
+  // من اعتُمد مساره مستحق وإن لم تتغير حالته بعد إلى «في البرنامج»
+  await expect(omar.locator('.eco-ent')).toHaveText('مستحق');
   await expect(omar).toContainText('مشروعان');
   await expect(omar).toContainText('لم ينضم');
   await expect(omar).toContainText('أول ظهور');
