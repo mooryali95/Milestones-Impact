@@ -54,9 +54,12 @@ export function exportPolicy(who) {
     const groups = ['identity', ...(p.contact ? ['contact'] : []), ...(p.scores ? ['levels'] : []), 'status', ...(coordSeesAllStates(p) ? ['initiative'] : [])];
     return { groups, levelOnly: true, consent: true, activity: !!p.activity };
   }
-  if (who?.kind === 'advisor') return { groups: ['identity', 'levels', 'status'], levelOnly: true, consent: false, activity: true };
+  if (who?.kind === 'advisor') return { groups: ['identity', 'levels', 'status', ...(who.initiatives ? ['initiative'] : [])], levelOnly: true, consent: false, activity: true };
   return { groups: [], levelOnly: true, consent: true, activity: false };
 }
+
+/** إذن «المبادرات» لمستشار الدفعة من رؤية دفعته النافذة (visibility.js adv_initiatives، مغلق افتراضيًا): المصدر الواحد للخادم والواجهة */
+export const advisorSeesInitiatives = (vis) => vis?.adv_initiatives === true;
 
 /** المجموعات المطلوبة بعد حصرها في المسموح وبترتيب التعريف. بلا طلب صالح: المسموح عدا الحساس */
 export function pickGroups(asked, allowed) {

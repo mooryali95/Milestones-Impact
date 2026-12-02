@@ -74,3 +74,37 @@ Deno.test('initiativeStatusFor للإدارة: المقيَّمة دون الع�
   assertEquals(adm.p9.completion, 90);
   assertEquals(plain.p9.doc_done, adm.p9.doc_done);
 });
+
+// إذن «المبادرات» لمستشار الدفعة (قرار المالك 2026-12-02): مفتاح رؤية الدفعة adv_initiatives، مغلق افتراضيًا
+const K1 = '55555555-5555-5555-5555-555555555555';
+const K2 = '66666666-6666-6666-6666-666666666666';
+Deno.test('مستشار الدفعة بإذن المبادرات: الأعمدة الأربعة لمشاركي دفعته الممنوحة وحدها', async () => {
+  const { VISIBILITY_DEFAULTS } = await import('./visibility.js');
+  assertEquals(VISIBILITY_DEFAULTS.adv_initiatives, false);
+  const adv = { kind: 'advisor' as const, actor: 'x@a.sa', expertId: 'e1' };
+  const d = {
+    ...deps([]),
+    advisorCohorts: async () => [{ id: K1 }, { id: K2 }],
+    members: async (id: string) => (id === K1 ? { cohort: { id }, ids: ['p1'] } : id === K2 ? { cohort: { id }, ids: ['p2'] } : null),
+    people: async ({ ids }: any) => PEOPLE.filter((p) => !ids || ids.includes(p.id)),
+    cohortVis: async (id: string) => ({ adv_initiatives: id === K1 }),
+  };
+  const r: any = await participantsExport(adv as any, { groups: ['identity', 'initiative'] }, d);
+  assertEquals(keys(r).slice(-4), ['initiative', 'doc_stage', 'doc_done', 'completion']);
+  assertEquals(r.withheld, []);
+  assertEquals(r.rows.map((x: any[]) => x.slice(-4)), [['مبادرة أ', 'معتمدة', 'نعم', 100], [null, null, null, null]]);
+  // دفعة غير ممنوحة وحدها: لا مجموعة، وطلبها وحدها 403
+  const r2: any = await participantsExport(adv as any, { scope: 'cohort', cohort_id: K2, groups: ['identity', 'initiative'] }, d);
+  assertEquals(r2.withheld, ['initiative']);
+  assertEquals(keys(r2).includes('initiative'), false);
+  const err: any = await participantsExport(adv as any, { scope: 'cohort', cohort_id: K2, groups: ['initiative'] }, d).catch((e) => e);
+  assertEquals(err.status, 403);
+  const none: any = await participantsExport(adv as any, { groups: ['initiative'] }, { ...d, cohortVis: async () => ({}) }).catch((e) => e);
+  assertEquals(none.status, 403);
+});
+
+Deno.test('منح المبادرات وسحبها لمستشار الدفعة يُسجَّلان في cohort.visibility', async () => {
+  const { widened, cleanVisibility } = await import('./visibility.js');
+  assertEquals(widened({ adv_initiatives: false }, { adv_initiatives: true }), ['adv_initiatives']);
+  assertEquals(cleanVisibility({ adv_initiatives: false }), { adv_initiatives: false });
+});

@@ -30,6 +30,7 @@ import { journeyApproved, trackKey } from './logic.js';
 import { stageNow } from './journey-map.js';
 import { waitingCounts, whereNow } from './now.js';
 import * as OB from './observations.ts';
+import { advisorSeesInitiatives } from './participants-export.js';
 import { requireVisible, visibilityOfCohort, visibilityOfOrg, visibilityOfParticipant } from './visibility.ts';
 import { cursorAuditId, flagsOf, fullTimelineOf, parseTimelineCursor, TIMELINE_PAGE, TIMELINE_TYPES, timelineOf } from './observations.js';
 import { EXPERT_REQUEST_STATUS, expertRoleAr as roleAr, SUBMISSION_STATUS_ADMIN } from './labels.js';
@@ -380,7 +381,9 @@ async function participantsFresh(e: any) {
   const tests = people.filter((x: any) => !isCounted(x)).length;
   // الصندوق من المعروضين وحدهم: يحمل علامة القطع حيث يُعرض عدده (queueCutAr)
   Object.assign(queue, { truncated: roster.truncated, roster_total: roster.total - tests });
-  return { success: true, items, queue, total: roster.total - tests, tests, truncated: roster.truncated, cohorts: (await advisorCohorts(e.id)).map((c: any) => ({ id: c.id, name: c.name, supervision: c.supervision })),
+  return { success: true, items, queue, total: roster.total - tests, tests, truncated: roster.truncated, cohorts: await Promise.all((await advisorCohorts(e.id)).map(async (c: any) => ({ id: c.id, name: c.name, supervision: c.supervision,
+      // إذن «المبادرات» للتصدير (advisorSeesInitiatives)؛ تلميح عرض، والخادم يحسمه عند التنزيل
+      initiatives: advisorSeesInitiatives(await visOf(c.id).catch(() => ({}))) }))),
     raters_pending: await awaitingFor([...scope.advisor]) };
 }
 
