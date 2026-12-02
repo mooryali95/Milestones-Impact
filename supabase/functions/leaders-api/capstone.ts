@@ -41,6 +41,7 @@ import { annexTimeline } from './capstone-annexes.js';
 import { CHECKPOINTS } from './tracking.js';
 import { chapterDiff } from './capstone-versions.js';
 import { cleanReason, cohortEnded, coreBase, coreEditable, coreUpdateState, CORE_UPDATE_AR, decisionError, earlierVerify, participantView, pendingOf, pendingSent, restorePlan } from './capstone-core-update.js';
+import { orgShared } from './org-share.js';
 
 type Body = Record<string, any>;
 
@@ -1062,7 +1063,7 @@ export async function coordDocExport(c: any, b: Body) {
   const p = await participantRow(b.participant_id);
   if (p.organization_id !== c.organization_id) throw new Fail('هذا المشارك ليس من جهتك', 403);
   const r = await recordAndBuild(p, 'org');
-  const show = coordPermissions(c.permissions).scores && !!p.org_share_consented_at;
+  const show = coordPermissions(c.permissions).scores && orgShared(p);
   const document = await withTracking(docLevelsFor(r.doc, show), p.id);
   const fp = docFingerprint(document);
   const status = r.doc?.meta?.status || 'draft';
@@ -1489,7 +1490,7 @@ export async function sponsorGet(b: Body) {
   const out = {
     success: true, done: c.sponsor_status !== 'pending', decision: c.sponsor_status,
     // D18: الراعي لا يرى مستوى الوثيقة ولا مسارها إلا بموافقة المشارك
-    sponsor: c.sponsor_name, doc: docLevelsFor(await recordFor(c.participants, 'sponsor'), !!c.participants?.org_share_consented_at),
+    sponsor: c.sponsor_name, doc: docLevelsFor(await recordFor(c.participants, 'sponsor'), orgShared(c.participants)),
     // من قبل الوثيقة فعلًا، بالدور وحده (doerAr في الشاشة)
     accepted_by: c.participants?.id ? doerKind((await decidersOf(DECISION_ACTIONS, [c.participants.id]))[c.participants.id]) : 'advisor',
   };
@@ -1558,7 +1559,7 @@ export async function orgDoc(orgId: string, b: Body, permissions: unknown = null
   const { data: c } = await db.from('capstones').select('status').eq('participant_id', p.id).maybeSingle();
   if (c?.status !== 'approved') throw new Fail('تُعرض الوثيقة للجهة بعد اعتمادها', 403, 'not_approved');
   // D18: مستوى الوثيقة ومسارها للمنسق بصلاحية المستويات وموافقة المشارك معًا، كما في لوحة الجهة
-  const show = coordPermissions(permissions).scores && !!p.org_share_consented_at;
+  const show = coordPermissions(permissions).scores && orgShared(p);
   return { success: true, doc: await withTracking(docLevelsFor(await recordFor(p, 'org'), show), p.id) };
 }
 

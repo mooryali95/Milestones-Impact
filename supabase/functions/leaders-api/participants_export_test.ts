@@ -2,7 +2,6 @@
 import './_test_env.ts';
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 const { participantsExport } = await import('./participants-export.ts');
-import { WITHHELD } from './participants-export.js';
 
 const O1 = '11111111-1111-1111-1111-111111111111';
 const O2 = '22222222-2222-2222-2222-222222222222';
@@ -65,14 +64,14 @@ Deno.test('الإدارة للقراءة فقط: التواصل لا يصل ول
   assertEquals(log[0][6].contact, false);
 });
 
-Deno.test('المنسق: جهته وحدها، والمستوى بلا درجة ولا اعتماد، و«غير متاح» لمن لم يوافق، ولا نهائية ولا نتائج أبدًا', async () => {
+Deno.test('المنسق: جهته وحدها، والمستوى بلا درجة ولا اعتماد ولو لم يوافق المشارك (قرار المالك 2026-12-02)، ولا نهائية ولا نتائج أبدًا', async () => {
   const log: any[] = [];
   const r: any = await participantsExport(coord({ scores: true, contact: false, activity: false }), { groups: ['identity', 'contact', 'levels', 'results', 'final', 'status'] }, deps(log));
   assertEquals(col(r, 'name'), ['مp1', 'مp2']);
   assertEquals(r.groups, ['identity', 'levels', 'status']);
   assertEquals(r.withheld.sort(), ['contact', 'final', 'results']);
   for (const k of ['leadership_score', 'leadership_approved', 'final_score', 'doc_score', 'email', 'seen']) assertEquals(keys(r).includes(k), false, k);
-  assertEquals(col(r, 'leadership_level'), ['احترافي', WITHHELD]);
+  assertEquals(col(r, 'leadership_level'), ['احترافي', 'تأسيسي']);
   assertEquals(log[0].slice(0, 5), ['coordinator', 'c@a.sa', 'participants_export', 'organizations', O1]);
   assertEquals(log[0][6].organization_id, O1);
 });

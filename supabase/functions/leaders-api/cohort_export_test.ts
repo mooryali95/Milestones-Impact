@@ -46,8 +46,8 @@ Deno.test('منسق بلا جهة يُرفض، ودفعة مفقودة أو غي
   assertEquals(log.length, 0);
 });
 
-// D18 كما في orgDoc: الجاهزية والدرجة للمنسق بصلاحية المستويات وموافقة المشارك على المشاركة مع جهته معًا
-Deno.test('المنسق: الجاهزية وحدها بالصلاحية وموافقة المشارك معًا، والدرجة لا تصله', async () => {
+// قرار المالك 2026-12-02: الجاهزية للمنسق بصلاحية المستويات وحدها، بلا شرط موافقة المشارك
+Deno.test('المنسق: الجاهزية وحدها بالصلاحية بلا شرط موافقة المشارك، والدرجة لا تصله', async () => {
   const mk = (consent: string | null) => ({
     ...deps([]),
     load: async () => ({
@@ -61,7 +61,7 @@ Deno.test('المنسق: الجاهزية وحدها بالصلاحية وموا
   const hidden = await ask(false, '2026-11-01');
   assertEquals([hidden.readiness, hidden.score], [null, null]);
   const noConsent = await ask(true, null);
-  assertEquals([noConsent.readiness, noConsent.score], [null, null]);
+  assertEquals([noConsent.readiness, noConsent.score], [90, null]);
   const shown = await ask(true, '2026-11-01');
   assertEquals([shown.readiness, shown.score], [90, null]);
   const admin: any = await cohortExport({ kind: 'admin', actor: 'm' }, { cohort_id: C1 }, mk(null));

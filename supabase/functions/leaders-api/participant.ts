@@ -823,8 +823,11 @@ export async function me(p: any) {
   return { success: true, ...(await mePayload(p)) };
 }
 
-// ماذا ترى جهتك: صلاحيات المطّلعين النافذين من جهة المشارك مجتمعة، بلا أسمائهم
+// ماذا ترى جهتك: صلاحيات المطّلعين النافذين من جهة المشارك مجتمعة، بلا أسمائهم.
+// البطاقة مخفية عن المشارك بقرار المالك 2026-12-02، فلا تُرسل تفاصيل المطّلعين؛ SHOW_ORG_VISIBILITY يعيدها
+const SHOW_ORG_VISIBILITY = false;
 export async function orgVisibilityFor(p: any) {
+  if (!SHOW_ORG_VISIBILITY) return { success: true, org: null };
   if (!p.organization_id) return { success: true, org: null };
   const { data } = await db.from('org_coordinators').select('status, expires_at, permissions, organizations(name, status)').eq('organization_id', p.organization_id);
   const org = (data || [])[0]?.organizations as any;
