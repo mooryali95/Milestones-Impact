@@ -12,13 +12,17 @@ const BACKOFF = [300, 900];
 const RETRY_ON = [500, 502, 503];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function post(client, action, extra, { fetchImpl = (...a) => fetch(...a), sleep = wait, timeoutMs = TIMEOUT,
+// يعيد { res, failed, uid }: failed حين لم يُجب الخادم جوابًا يُعتمد (انقطاع، مهلة، عطل 5xx، رد غير مقروء)،
+// لا حين غابت الجلسة أو الإعداد. uid صاحب الجلسة، يُعرف به آخر حال صالح له وحده.
+async function ask(client, action, extra, { fetchImpl = (...a) => fetch(...a), sleep = wait, timeoutMs = TIMEOUT,
   url = import.meta.env?.VITE_SUPABASE_URL, key = import.meta.env?.VITE_SUPABASE_ANON_KEY } = {}, tries = 1) {
-  if (!client || !url || !key) return null;
+  if (!client || !url || !key) return { res: null, failed: false, uid: null };
+  let uid = null;
   try {
     const { data } = await client.auth.getSession();
     const token = data?.session?.access_token;
-    if (!token) return null;
+    if (!token) return { res: null, failed: false, uid };
+    uid = data.session.user?.id || null;
     for (let i = 0; ; i += 1) {
       const last = i >= tries - 1;
       try {
@@ -27,12 +31,13 @@ async function post(client, action, extra, { fetchImpl = (...a) => fetch(...a), 
           headers: { "Content-Type": "application/json", apikey: key, Authorization: "Bearer " + key },
           body: JSON.stringify({ action, from: FROM, access_token: token, ...extra }), credentials: "omit", cache: "no-store",
         }, timeoutMs);
-        if (last || !RETRY_ON.includes(r.status)) return r.body;
+        if (last || !RETRY_ON.includes(r.status)) return { res: r.body, failed: !r.body || typeof r.body !== "object" || r.status >= 500, uid };
       } catch (e) { if (last) throw e; }
       await sleep(BACKOFF[Math.min(i, BACKOFF.length - 1)]);
     }
-  } catch { return null; }
+  } catch { return { res: null, failed: true, uid }; }
 }
+const post = async (...a) => (await ask(...a)).res;
 
 // يظهر المعيّن للعضو، ولمن له حساب في القادة فيُعرض عليه الانضمام
 export const hubVisible = (s) => !!s && s.success === true && s.ready === true && (s.member === true || s.invite === true);
@@ -59,3 +64,206 @@ export async function hubCross(client, app, { win = window, ...opts } = {}) {
 }
 
 export const toolNote = (a) => (a.open ? (a.cross ? "يُفتح بحسابك مباشرة" : "يُفتح بدخوله المعتاد") : a.gate === "subscription" ? "باشتراك" : "يُفتح لك عند اعتماد مسارك");
+
+// ---------- المعيّن واللوحة (المرحلة 3: مواصفة واحدة في الأدوات كلها) ----------
+// البنية والنصوص والحركة هي نفسها في المخطِّط (src/ui/eco.js هناك)، وأنماطها كتلة eco-hub في index.css.
+// تُبنى بعناصر DOM مباشرة لا بـReact، فلا يختلف ما يراه المستخدم بين الأداتين، ومكوّن EcoHub.jsx يركّبها ويزيلها وحده.
+export const ECO_HERE = { key: FROM, name: "SSPDF", latin: true };
+export const ECO_EXIT_MS = 160; // خروج اللوحة: خفوت وإزاحة يسيرة، ثم تُخفى
+export const ECO_TEXT = {
+  label: "منظومة Milestone Impact",
+  here: "أنت هنا",
+  pitch: "حسابك واحد في أدوات Milestone Impact كلها. ادخل المنظومة لتنتقل بينها بلا تسجيل دخول جديد.",
+  join: "ادخل المنظومة",
+  joining: "جارٍ الدخول",
+  joinFail: "تعذّر الدخول إلى المنظومة الآن، حاول بعد قليل",
+  crossing: "جارٍ العبور",
+};
+
+// صفوف اللوحة: الأداة الحالية أولًا («أنت هنا»، لا تُضغط)، ثم الأدوات الأخرى كما أعادها الخادم وبترتيبه،
+// والمصفوفة إن وردت صفًّا هادئًا أخيرًا. لا يضاف هنا ما لم يعده الخادم، ولا يتغير من حال الأداة شيء.
+export function hubRows(eco, here = ECO_HERE) {
+  const apps = (Array.isArray(eco?.apps) ? eco.apps : []).filter((a) => a && a.key !== here.key);
+  const quiet = (a) => a.key === "matrix";
+  return [{ ...here, here: true }, ...apps.filter((a) => !quiet(a)), ...apps.filter(quiet).map((a) => ({ ...a, quiet: true }))];
+}
+
+// آخر حال صالح لصاحب الجلسة نفسه: تعذّر السؤال لا يزيل معيّنًا كان ظاهرًا له
+let _last = null;
+const MOVES = { ArrowDown: 1, ArrowUp: -1, Home: 0, End: 0 };
+
+function el(doc, tag, cls, text) {
+  const n = doc.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+// يركّب المعيّن في host ويسأل عن الحال. يعيد { refresh, destroy }. لا يرمي.
+export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, ms), clearTimer = (i) => clearTimeout(i), ...opts } = {}) {
+  const doc = host.ownerDocument;
+  const win = opts.win || doc.defaultView;
+  let eco = null, btn = null, panel = null, live = null, busy = false, leave = null, gone = false, retry = false;
+
+  const shown = () => !!panel && panel.classList.contains("show") && !panel.classList.contains("is-leaving");
+  // الصفوف التي تُضغط وحدها: الحالية والمقفلة لا يقف عليها التركيز
+  const rows = () => (panel ? [...panel.querySelectorAll('[role="menuitem"]:not([aria-disabled="true"]):not(:disabled)')] : []);
+  const settle = () => {
+    if (leave != null) { clearTimer(leave); leave = null; }
+    if (panel) panel.classList.remove("is-leaving");
+  };
+  // الإغلاق: الحال والتركيز يعودان فورًا، واللوحة تخرج في 160 مللي ثانية ثم تُخفى
+  const close = (focus) => {
+    if (!panel) return;
+    if (btn) { btn.setAttribute("aria-expanded", "false"); if (focus) btn.focus({ preventScroll: true }); }
+    if (!shown()) return;
+    const p = panel;
+    p.classList.add("is-leaving");
+    leave = setTimer(() => { leave = null; p.classList.remove("show", "is-leaving"); }, ECO_EXIT_MS);
+  };
+  const note = (text) => {
+    if (!panel) return;
+    let n = panel.querySelector(".eco-err");
+    if (!n) { n = el(doc, "p", "eco-err"); n.setAttribute("role", "alert"); panel.appendChild(n); }
+    n.textContent = text || "";
+    n.hidden = !text;
+  };
+  // العبور جارٍ: وهج المعيّن ينبض بلا كلمة، والنص للقارئ الآلي وحده
+  const crossing = (on) => {
+    if (btn) btn.classList.toggle("is-crossing", on);
+    if (live) live.textContent = on ? ECO_TEXT.crossing : "";
+  };
+  // اسم الأداة: اللاتيني معزول الاتجاه (<bdi>) فلا يختل وسط العربية، ويبقى في جهة البداية
+  const nameOf = (a) => {
+    const name = el(doc, "b", "eco-name");
+    if (a.latin) { const iso = el(doc, "bdi", null, a.name); iso.setAttribute("lang", "en"); name.appendChild(iso); } else name.textContent = a.name;
+    return name;
+  };
+  const rowOf = (a) => {
+    const act = !a.here && a.open;
+    const b = el(doc, !act ? "div" : a.cross ? "button" : "a", "eco-row" + (a.here ? " is-here" : "") + (a.quiet ? " is-quiet" : "") + (!a.here && !a.open ? " is-off" : ""));
+    b.setAttribute("role", "menuitem"); b.dataset.key = a.key;
+    if (!act) b.setAttribute("aria-disabled", "true"); else b.tabIndex = -1;
+    if (a.here) b.setAttribute("aria-current", "true");
+    b.appendChild(el(doc, "i", "eco-mark")).setAttribute("aria-hidden", "true");
+    const text = el(doc, "span", "eco-row-text");
+    text.appendChild(nameOf(a));
+    text.appendChild(el(doc, "small", "eco-sub", a.here ? ECO_TEXT.here : toolNote(a)));
+    b.appendChild(text);
+    if (act && !a.cross) {
+      b.setAttribute("href", a.url); b.setAttribute("target", "_blank"); b.setAttribute("rel", "noopener noreferrer");
+      b.addEventListener("click", () => close(false));
+    } else if (act) {
+      b.type = "button";
+      b.addEventListener("click", async () => {
+        if (busy) return;
+        busy = true; note(""); crossing(true);
+        const r = await hubCross(client, a, { ...opts, win });
+        busy = false; crossing(false);
+        if (r.ok) close(false); else note(r.message);
+      });
+    }
+    return b;
+  };
+  const render = () => {
+    panel.textContent = "";
+    const head = el(doc, "div", "eco-head");
+    head.appendChild(el(doc, "i", "eco-dia")).setAttribute("aria-hidden", "true");
+    const brand = el(doc, "span", null, "Milestone Impact");
+    brand.setAttribute("lang", "en"); brand.setAttribute("dir", "ltr");
+    head.appendChild(brand);
+    panel.appendChild(head);
+    const list = el(doc, "div", "eco-list");
+    list.setAttribute("role", "menu"); list.setAttribute("aria-label", ECO_TEXT.label);
+    if (!eco.member) {
+      const pitch = el(doc, "p", "eco-note", ECO_TEXT.pitch);
+      pitch.id = "ecoNote";
+      panel.appendChild(pitch);
+      const join = el(doc, "button", "eco-join", ECO_TEXT.join);
+      join.type = "button"; join.setAttribute("role", "menuitem"); join.setAttribute("aria-describedby", "ecoNote");
+      join.addEventListener("click", async () => {
+        if (busy) return;
+        busy = true; join.disabled = true; join.textContent = ECO_TEXT.joining; note("");
+        const s = await hubJoin(client, opts);
+        busy = false;
+        if (gone) return;
+        if (hubVisible(s)) { eco = s; remember(); render(); const first = rows()[0]; if (first && shown()) first.focus({ preventScroll: true }); }
+        else { join.disabled = false; join.textContent = ECO_TEXT.join; note(s?.message || ECO_TEXT.joinFail); }
+      });
+      list.appendChild(join);
+      panel.appendChild(list);
+      return;
+    }
+    for (const a of hubRows(eco)) list.appendChild(rowOf(a));
+    panel.appendChild(list);
+  };
+  const open = () => {
+    settle(); render();
+    panel.classList.add("show"); btn.setAttribute("aria-expanded", "true");
+    const first = rows()[0];
+    if (first) first.focus({ preventScroll: true });
+  };
+  const onKey = (e) => {
+    if (!shown()) return;
+    if (e.key === "Escape") { close(true); return; }
+    if (!(e.key in MOVES)) return;
+    // الأسهم تنتقل بين الصفوف التي تُضغط، وتدور عند الطرفين
+    const list = rows();
+    if (!list.length) return;
+    e.preventDefault();
+    const at = list.indexOf(doc.activeElement);
+    const to = e.key === "Home" ? 0 : e.key === "End" ? list.length - 1
+      : at < 0 ? (e.key === "ArrowDown" ? 0 : list.length - 1) : (at + MOVES[e.key] + list.length) % list.length;
+    list[to].focus({ preventScroll: true });
+  };
+  const onOut = (e) => { if (shown() && !host.contains(e.target)) close(false); };
+  const show = () => {
+    if (btn) return;
+    btn = el(doc, "button", "eco-door");
+    btn.type = "button"; btn.id = "btnEco";
+    btn.setAttribute("aria-label", ECO_TEXT.label); btn.title = ECO_TEXT.label;
+    btn.setAttribute("aria-haspopup", "menu"); btn.setAttribute("aria-expanded", "false"); btn.setAttribute("aria-controls", "ecoMenu");
+    btn.appendChild(el(doc, "i")).setAttribute("aria-hidden", "true");
+    btn.addEventListener("click", () => { if (shown()) close(false); else open(); });
+    panel = el(doc, "div", "eco-panel");
+    panel.id = "ecoMenu";
+    live = el(doc, "span", "sr-only");
+    live.setAttribute("role", "status");
+    host.append(btn, panel, live);
+    doc.addEventListener("keydown", onKey); doc.addEventListener("pointerdown", onOut);
+  };
+  const hide = () => {
+    settle();
+    doc.removeEventListener("keydown", onKey); doc.removeEventListener("pointerdown", onOut);
+    for (const n of [btn, panel, live]) if (n) n.remove();
+    btn = null; panel = null; live = null; eco = null;
+  };
+  let uid = null;
+  const remember = () => { if (uid) _last = { uid, eco }; };
+  // تعذّر السؤال يُسأل بعده مرة حين يعود الاتصال أو تعود الصفحة إلى الواجهة
+  const again = () => { if (retry && !gone && doc.visibilityState !== "hidden") { retry = false; refresh(); } };
+  async function refresh() {
+    const { res: s, failed, uid: who } = await ask(client, "eco.tool.state", {}, opts, 2);
+    if (gone) return false;
+    if (who) uid = who;
+    // تعذّر السؤال ليس جوابًا: يبقى المعيّن كما كان، ومن ظهر له من قبل في هذه الجلسة يبقى له بآخر حال صالح.
+    // ولا يزال إلا بجواب ناجح يقول ألّا يظهر.
+    if (failed) {
+      retry = true;
+      if (!btn && uid && _last?.uid === uid) { eco = _last.eco; show(); }
+      return !!btn;
+    }
+    if (!hubVisible(s)) { if (uid && _last?.uid === uid) _last = null; hide(); return false; }
+    eco = s; remember(); show();
+    return true;
+  }
+  win?.addEventListener?.("online", again); doc.addEventListener("visibilitychange", again);
+  const ready = refresh();
+  return {
+    refresh, ready,
+    destroy() { gone = true; hide(); win?.removeEventListener?.("online", again); doc.removeEventListener("visibilitychange", again); },
+  };
+}
+
+// للاختبار
+export const _resetEcoHub = () => { _last = null; };

@@ -2,25 +2,61 @@
 @tailwind components;
 @tailwind utilities;
 
-/* معيّن المنظومة (components/EcoHub.jsx): هدف لمس 44، بلا إطار ولا كلمة، يتنفس بوهج هادئ كمعيّن شعار القادة */
-.eco-door { position: relative; width: 44px; height: 44px; margin: -8px 0; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; -webkit-tap-highlight-color: transparent; }
-.eco-door::before { content: ""; grid-area: 1 / 1; width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(closest-side, rgba(199, 154, 75, .5), rgba(199, 154, 75, 0)); opacity: .55; transition: opacity .3s cubic-bezier(.22, 1, .36, 1), scale .3s cubic-bezier(.22, 1, .36, 1); }
-.eco-door i { grid-area: 1 / 1; width: 10px; height: 10px; rotate: 45deg; transition: scale .3s cubic-bezier(.22, 1, .36, 1); }
-.eco-door:hover::before, .eco-door:focus-visible::before, .eco-door[aria-expanded="true"]::before { opacity: 1; scale: 1.4; animation: none; }
-.eco-door:hover i, .eco-door[aria-expanded="true"] i { scale: 1.2; }
-.eco-door:focus-visible { outline: none; }
-.eco-door:focus-visible i { box-shadow: 0 0 0 2px #fff, 0 0 0 3px #C79A4B; }
-.eco-door:active i { scale: 1.05; }
-/* العبور جارٍ: الوهج كاملًا، وينبض حيث تُقبل الحركة. بلا كلمة */
-.eco-door.is-crossing::before { opacity: 1; scale: 1.9; animation: none; }
-.eco-row { transition: background-color .2s; color: inherit; background: none; border: 0; cursor: pointer; font: inherit; }
-.eco-row:hover:not([aria-disabled]), .eco-row:focus-visible { background: rgba(199, 154, 75, .14); outline: none; }
-.eco-row:disabled { cursor: default; }
-@media (prefers-reduced-motion: no-preference) {
-  .eco-door::before { animation: eco-breath 4s cubic-bezier(.4, 0, .2, 1) infinite alternate; }
-  .eco-panel { animation: eco-panel-in .3s cubic-bezier(.22, 1, .36, 1); transform-origin: top right; }
-  .eco-door.is-crossing::before { animation: eco-cross .6s cubic-bezier(.4, 0, .2, 1) infinite alternate; }
-  @keyframes eco-cross { from { opacity: 1; scale: 1.4; } to { opacity: 1; scale: 1.9; } }
-  @keyframes eco-breath { from { opacity: .3; scale: .8; } to { opacity: .9; scale: 1.2; } }
-  @keyframes eco-panel-in { from { opacity: 0; scale: .96; translate: 0 -6px; } }
+/* معيّن المنظومة ولوحته (components/EcoHub.jsx · lib/ecoHub.js): هدف لمس 44، بلا إطار ولا كلمة، يتنفس بوهج هادئ كمعيّن شعار القادة.
+   ما بين eco-hub:start وeco-hub:end مواصفة واحدة للأدوات كلها، وهي الكتلة نفسها حرفًا بحرف في المخطِّط (src/styles/theme.css هناك):
+   المقاسات والألوان والمسافات والخط والحركة. ألوانها الرموز التالية وحدها. وما يخص SSPDF وحده (الموضع والهامش) بعدها. */
+:root { --eco-petrol: #061318; --eco-copper: #C79A4B; --eco-ink: #F4EFE4; --eco-soft: #C9D3D8; --eco-mute: #8FA0A8; --eco-warn: #F0C9A0; }
+/* eco-hub:start */
+.eco-door{position:relative;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:none;color:inherit;cursor:pointer;flex-shrink:0;-webkit-tap-highlight-color:transparent}
+.eco-door::before{content:"";grid-area:1/1;width:26px;height:26px;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--eco-copper) 50%,transparent),transparent);opacity:.55;transition:opacity .3s cubic-bezier(.22,1,.36,1),scale .3s cubic-bezier(.22,1,.36,1)}
+.eco-door i{grid-area:1/1;width:10px;height:10px;rotate:45deg;background:var(--eco-copper);transition:scale .3s cubic-bezier(.22,1,.36,1)}
+.eco-door:hover::before,.eco-door:focus-visible::before,.eco-door[aria-expanded="true"]::before{opacity:1;scale:1.4;animation:none}
+.eco-door:hover i,.eco-door[aria-expanded="true"] i{scale:1.2}
+.eco-door:active i{scale:1.05}
+.eco-door:focus-visible{outline:none}
+.eco-door:focus-visible i{outline:2px solid currentColor;outline-offset:3px}
+.eco-door.is-crossing::before{opacity:1;scale:1.9;animation:none}
+.eco-panel{display:none;box-sizing:border-box;width:300px;max-width:calc(100vw - 16px);margin:0;padding:0;overflow:hidden;border:0;border-radius:4px;background:var(--eco-petrol);color:var(--eco-ink);box-shadow:0 0 0 1px color-mix(in srgb,var(--eco-copper) 40%,transparent),0 24px 48px -20px color-mix(in srgb,var(--eco-petrol) 70%,transparent);font-size:14px;line-height:1.5;text-align:start}
+.eco-panel.show{display:block}
+.eco-panel .eco-head{display:flex;align-items:center;gap:10px;padding:16px 16px 12px;border-bottom:1px solid color-mix(in srgb,var(--eco-ink) 12%,transparent);font-size:11px;font-weight:400;letter-spacing:.24em;text-transform:uppercase;color:var(--eco-soft)}
+.eco-panel .eco-dia{width:8px;height:8px;rotate:45deg;background:var(--eco-copper);flex-shrink:0}
+.eco-panel .eco-list{margin:0;padding:0}
+.eco-panel .eco-row{box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;min-height:44px;margin:0;padding:12px 16px;border:0;border-bottom:1px solid color-mix(in srgb,var(--eco-ink) 8%,transparent);border-radius:0;background:none;color:inherit;font:inherit;text-align:start;text-decoration:none;cursor:pointer;transition:background-color .2s}
+.eco-panel .eco-row:last-child{border-bottom:0}
+.eco-panel .eco-row:hover,.eco-panel .eco-row:focus-visible{background:color-mix(in srgb,var(--eco-copper) 14%,transparent)}
+.eco-panel .eco-row:focus-visible{outline:2px solid var(--eco-copper);outline-offset:-2px;border-radius:0}
+.eco-panel .eco-row[aria-disabled="true"]{background:none;cursor:default}
+.eco-panel .eco-mark{box-sizing:border-box;width:8px;height:8px;rotate:45deg;border:1px solid var(--eco-copper);flex-shrink:0}
+.eco-panel .eco-row.is-here .eco-mark{background:var(--eco-copper)}
+.eco-panel .eco-row-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;text-align:start}
+.eco-panel .eco-name{font-size:14px;font-weight:700;color:var(--eco-ink)}
+.eco-panel .eco-sub{font-size:12px;font-weight:400;color:var(--eco-soft)}
+.eco-panel .eco-row.is-off .eco-name{color:var(--eco-soft)}
+.eco-panel .eco-row.is-off .eco-sub{color:var(--eco-mute)}
+.eco-panel .eco-row.is-quiet .eco-name,.eco-panel .eco-row.is-quiet .eco-sub{color:var(--eco-mute)}
+.eco-panel .eco-row.is-quiet .eco-mark{border-color:var(--eco-mute)}
+.eco-panel .eco-note{margin:0;padding:16px 16px 0;font-size:14px;line-height:1.9;color:var(--eco-soft)}
+.eco-panel .eco-join{display:block;width:auto;min-height:44px;margin:12px 16px 16px;padding:8px 16px;border:0;border-radius:2px;background:var(--eco-copper);color:var(--eco-petrol);font:inherit;font-weight:700;cursor:pointer}
+.eco-panel .eco-join:disabled{opacity:.6;cursor:default}
+.eco-panel .eco-join:focus-visible{outline:2px solid var(--eco-ink);outline-offset:2px;border-radius:2px}
+.eco-panel .eco-err{margin:0;padding:12px 16px;border-top:1px solid color-mix(in srgb,var(--eco-ink) 8%,transparent);font-size:12px;color:var(--eco-warn)}
+.eco-panel .eco-err[hidden]{display:none}
+.eco-panel.is-leaving{pointer-events:none;animation:eco-panel-fade .1s linear forwards}
+@keyframes eco-panel-fade{to{opacity:0}}
+@media (prefers-reduced-motion: no-preference){
+  .eco-door::before{animation:eco-breath 4s cubic-bezier(.4,0,.2,1) infinite alternate}
+  .eco-door.is-crossing::before{animation:eco-cross .6s cubic-bezier(.4,0,.2,1) infinite alternate}
+  .eco-panel{animation:eco-panel-in .3s cubic-bezier(.22,1,.36,1)}
+  .eco-panel.is-leaving{animation:eco-panel-out .16s cubic-bezier(.4,0,1,1) forwards}
+  @keyframes eco-cross{from{opacity:1;scale:1.4}to{opacity:1;scale:1.9}}
+  @keyframes eco-breath{from{opacity:.3;scale:.8}to{opacity:.9;scale:1.2}}
+  @keyframes eco-panel-in{from{opacity:0;translate:0 -6px}}
+  @keyframes eco-panel-out{to{opacity:0;translate:0 -4px}}
 }
+/* eco-hub:end */
+.eco-host { position: relative; }
+.eco-host:empty { display: none; }
+.eco-door { margin: -8px 0; }
+.eco-host .eco-panel { position: absolute; top: 100%; inset-inline-start: 0; margin-top: 8px; z-index: 30; }
+/* على الهاتف المعيّن قريب من الحافة، فتضيق اللوحة قليلًا لتبقى كلها داخل الشاشة */
+@media (max-width: 480px) { .eco-host .eco-panel { width: 280px; } }
