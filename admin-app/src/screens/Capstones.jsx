@@ -124,6 +124,8 @@ export function FinalDocExport({ participantId, approved = false, qr = null }) {
   const [opts, setOpts] = useState(null);
   const [mod, setMod] = useState(null);
   const [busy, setBusy] = useState('');
+  // نسخة نظيفة بلا ختم ولا علامة ولا رمز تحقق (قرار المالك 2026-12-02)، والافتراض نسخة الحالة بختمها
+  const [clean, setClean] = useState(false);
   const trigger = useRef(null);
   const wrap = useRef(null);
   const panel = useRef(null);
@@ -143,10 +145,10 @@ export function FinalDocExport({ participantId, approved = false, qr = null }) {
     if (!options) return;
     setBusy('لحظة…');
     try {
-      const r = await L('admin.doc-export', { participant_id: participantId, preset, options });
+      const r = await L('admin.doc-export', { participant_id: participantId, preset, options, clean });
       if (!r.success) { setBusy(''); return toast(r.message); }
-      const [{ finalDocument }, { downloadBest }] = await Promise.all([import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js')]);
-      const out = finalDocument(r.doc, options);
+      const [{ finalDocument }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
+      const out = stampByStage(finalDocument(r.doc, clean ? { ...options, qr: false } : options), r.stage, { clean });
       await downloadBest(out.meta, out.body, { server: r.pdf, onProgress: setBusy });
       setOpen(false);
     } catch (e) {
@@ -170,6 +172,7 @@ export function FinalDocExport({ participantId, approved = false, qr = null }) {
               <label key={k} className="row"><input type="checkbox" role="switch" aria-describedby={k === 'qr' && reason ? `cps-qr-why-${participantId}` : undefined} disabled={!options || (k === 'qr' && !canQr)} checked={k === 'qr' ? canQr && !!options?.qr : !!options?.[k]} onChange={(e) => setOpts((o) => ({ ...(o || {}), [k]: e.target.checked }))} /> {t}</label>
             ))}
           </div>
+          <label className="row"><input type="checkbox" role="switch" checked={clean} onChange={(e) => setClean(e.target.checked)} data-testid="cps-clean" /> نسخة نظيفة بلا ختم ولا رمز تحقق</label>
           {options && reason && <p className="la-muted small" id={`cps-qr-why-${participantId}`}>{DOC_QR_EXPORT_AR[reason]}</p>}
           {options && <p className="la-muted small" aria-live="polite">{mod.exportSummary(options, { approved, available })}</p>}
           <div className="la-row">
@@ -630,7 +633,44 @@ const CAP_TABLE = [
   { key: 'ready', label: 'الجاهزية', sort: true, cell: (x) => (x.readiness != null ? `${x.readiness}%` : <Missing reason={CAP_MISSING.ready} />) },
   { key: 'score', label: 'المعيار', sort: true, fold: true, get: (x) => x.score, cell: (x) => x.score ?? <Missing reason={CAP_MISSING.score} /> },
   { key: 'at', label: 'سُلّمت', sort: true, fold: true, get: (x) => x.submitted_at, cell: (x) => (x.submitted_at ? date(x.submitted_at) : <Missing reason={CAP_MISSING.at} />) },
+  // العرض والتحميل من الصف (قرار المالك 2026-12-02): أي وثيقة بأي حالة، والتحميل بختم حالتها ومسجل admin.docExport
+  { key: 'doc', label: 'الوثيقة', cell: (x) => <RowDoc id={x.participant_id} /> },
 ];
+function RowDoc({ id }) {
+  const { toast } = useUI();
+  const [busy, setBusy] = useState('');
+  const stop = (e) => { e.stopPropagation(); };
+  const show = async (e) => {
+    stop(e);
+    setBusy('view');
+    const r = await L('admin.capstone', { participant_id: id });
+    setBusy('');
+    if (!r.success) return toast(r.message);
+    openDoc(r.doc, toast, 'working', null, { annex: true }, r.pdf);
+  };
+  const get = async (e) => {
+    stop(e);
+    setBusy('pdf');
+    try {
+      const options = { annex: false, decision: false, appendix: false, qr: false };
+      const r = await L('admin.doc-export', { participant_id: id, preset: 'send', options });
+      if (!r.success) { setBusy(''); return toast(r.message); }
+      const [{ finalDocument }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
+      const out = stampByStage(finalDocument(r.doc, options), r.stage);
+      await downloadBest(out.meta, out.body, { server: r.pdf });
+    } catch (err) {
+      console.error(err);
+      toast('تعذّر بناء الملف في هذا المتصفح. افتح الوثيقة واختر «طباعة» ثم «حفظ PDF».');
+    }
+    setBusy('');
+  };
+  return (
+    <span className="la-row" onClick={stop} onKeyDown={stop} role="group" aria-label="الوثيقة">
+      <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={show} data-testid="row-view">{busy === 'view' ? 'لحظة…' : 'عرض'}</button>
+      <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={get} data-testid="row-pdf">{busy === 'pdf' ? 'لحظة…' : 'تحميل'}</button>
+    </span>
+  );
+}
 const CAP_SORTS = {
   name: (x) => x.initiative, lead: (x) => x.full_name, org: (x) => x.organization, scope: (x) => SCOPE[x.scope],
   status: (x) => STATUS[x.status], reviewer: (x) => reviewerAr(x.reviewer), decided: (x) => DECIDER_AR[x.decided_by], ready: (x) => x.readiness, score: (x) => x.score, at: (x) => x.submitted_at,

@@ -1061,16 +1061,20 @@ export async function adminDocExport(a: Admin, b: Body) {
   const document = await withTracking({ ...r.doc, review_levels: levelsView(state, !r.d) }, p.id);
   const fp = docFingerprint(document);
   const o = b.options && typeof b.options === 'object' ? b.options : {};
-  const options = Object.fromEntries(DOC_EXPORT_KEYS.map((k) => [k, o[k] === true]));
+  // النسخة النظيفة (قرار المالك 2026-12-02): بلا ختم ولا علامة ولا رمز تحقق، باختيار المدير. والافتراض نسخة الحالة بختمها
+  const clean = b.clean === true;
+  const options = Object.fromEntries(DOC_EXPORT_KEYS.map((k) => [k, k === 'qr' && clean ? false : o[k] === true]));
   const preset = b.preset === 'full' ? 'full' : 'send';
   const status = state.capstone?.status || r.doc?.meta?.status || 'draft';
+  const rc = await rightsCtx(p);
+  const stage = stageFor(state.capstone, state.cfg, rc.formula, rc.frozen);
   // التصدير الموحد (قرار المالك 2026-11-30): الصيغة تُحسم هنا (نسخة المالك وWord للمدير ذي الكتابة والمالك، والمعتمدة للمعتمدة وحدها)
   const g = docExportGuard({ kind: 'admin', role: a.role, owner: a.owner === true }, b, status);
   if (g.error) throw new Fail((EXPORT_GUARD_AR as Record<string, string>)[g.error], g.error === 'forbidden' ? 403 : 409, `export_${g.error}`);
   await audit('admin', a.email, 'admin.docExport', 'capstones', p.id, null, {
-    preset, options, fingerprint: fp, status, ...(g.format ? { format: g.format, scope: exportScope(b.scope), content: exportContent(b.content) } : {}),
+    preset, options, fingerprint: fp, status, copy: clean ? 'clean' : 'stamped', ...(g.format ? { format: g.format, scope: exportScope(b.scope), content: exportContent(b.content) } : {}),
   });
-  return { success: true, doc: document, fingerprint: fp, pdf: await pdfTicket(`admin-${a.id || 'owner'}`, fp).catch(() => null) };
+  return { success: true, doc: document, fingerprint: fp, stage, clean, pdf: await pdfTicket(`admin-${a.id || 'owner'}`, fp).catch(() => null) };
 }
 
 // تصور الوثائق 2026-11-29 (قرار المالك): منسق الجهة يصدّر وثائق مشاركي جهته بكل حالاتها للمتابعة والتقارير، المعتمدة وغير

@@ -35,7 +35,8 @@ export const isLiveDoc = (meta) => meta?.live === true;
 // تصور الوثائق 2026-11-29: علامة «للاطلاع» لنسخة الإرسال غير المعتمدة بشرط مستقل (meta.watermark) عن الحية، أكبر وأخف، وبلا غلاف
 export const SEND_WATERMARK = Object.freeze({ text: DOC_SEND_WATERMARK_AR, angle: 30, size: 100, color: DOC_STAMP_INK, opacity: 0.06, cover: false });
 /** مواصفة العلامة المائية للوثيقة، أو null للنظيفة (المعتمدة) */
-export const watermarkOf = (meta) => (isLiveDoc(meta) ? { ...WATERMARK, cover: true } : meta?.watermark ? SEND_WATERMARK : null);
+// watermarkText: نص الحالة من المصدر الواحد (stage-stamp.js) بدل «مسودة للمراجعة» لكل ما لم يُعتمد
+export const watermarkOf = (meta) => (isLiveDoc(meta) ? { ...WATERMARK, ...(meta.watermarkText ? { text: meta.watermarkText } : {}), cover: true } : meta?.watermark ? SEND_WATERMARK : null);
 // ختم الحية في الاعتماد: حلقة رمادية منقطة بلا ذهب، وعلامة Milestone الصغيرة في الإغلاق
 export const LIVE_RING = () => `<svg class="ring" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="#8A948F" stroke-width="1" stroke-dasharray="2 3"/></svg>`;
 

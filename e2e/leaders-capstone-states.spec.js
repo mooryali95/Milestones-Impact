@@ -48,6 +48,9 @@ for (const [name, st] of Object.entries(STATES)) {
     await expect(page.locator('.cp-flow li')).toHaveCount(3);
     await expect(page.locator('.cp-flow')).not.toContainText('تأييد الراعي');
     if (!stage.done && !stage.reviewDone) await expect(page.locator('.cp-flow li[aria-current="step"]')).toHaveCount(1);
+    // التحميل ظاهر في رأس البطاقة في كل الحالات، ونصه بحسب الحالة
+    await expect(page.getByTestId('cp-download')).toHaveText(stage.download);
+    await expect(page.getByTestId('cp-download')).toBeInViewport();
     if (name === 'appeal') await expect(page.getByTestId('cp-appeal-chip')).toHaveText('تظلم قيد النظر');
     if (name === 'resubmitting') {
       await expect(page.getByTestId('self-resubmit')).toContainText('طلبتَ إعادة التقديم');

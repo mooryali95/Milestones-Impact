@@ -143,10 +143,11 @@ function Meter({ value, min }) {
 // keepReadiness: قراءة داخلية (الخبير) تبقي الجاهزية
 // kind: 'working' ملف العمل الكامل، أو 'institutional' الوثيقة المؤسسية؛ المحجوبة تعيد { blocked, message }
 // annex: ملحق المراجع بطلب صريح (المرحلة 21)، تمرره شاشة الخبير وحدها. دونه لا يُرسم ولو حملت الوثيقة الحقل
-export async function openCapstoneDoc(doc, win = window.open('', '_blank'), { keepReadiness = false, kind = 'working', annex = false, pdf = null } = {}) {
-  const [{ writeDocument }, { withoutReadiness }, { renderInitiative }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/capstone.js'), import('../../../src/lib/brand/institutional.js')]);
-  // نسخة تخرج من المنصة (طباعة المشارك، ورابط الراعي): بلا نسبة الجاهزية (قرار المالك 2026-11-24)
-  const r = renderInitiative(keepReadiness ? doc : withoutReadiness(doc), kind, { annex });
+export async function openCapstoneDoc(doc, win = window.open('', '_blank'), { keepReadiness = false, kind = 'working', annex = false, pdf = null, stage = null } = {}) {
+  const [{ writeDocument }, { withoutReadiness }, { renderInitiative }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/capstone.js'), import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/stage-stamp.js')]);
+  // نسخة تخرج من المنصة (طباعة المشارك، ورابط الراعي): بلا نسبة الجاهزية (قرار المالك 2026-11-24). الختم من حالة الوثيقة (stage)
+  const r0 = renderInitiative(keepReadiness ? doc : withoutReadiness(doc), kind, { annex });
+  const r = r0.blocked ? r0 : stampByStage(r0, stage);
   if (r.blocked) { win?.close(); return r; }
   // pdf: تذكرة مربوطة ببصمة هذه الوثيقة من النقطة التي أعادتها، فيأخذ زر «تحميل PDF» المسار المتجهي ولو كانت معتمدة
   return writeDocument(win, r.meta, r.body, pdf ? { pdf: async () => pdf } : {});
@@ -388,8 +389,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     const r = await call('capstone.doc');
     if (!r.success) { setBusy(''); setPdfNote(''); return setMsg({ err: r.message }); }
     try {
-      const [{ withoutReadiness }, { renderInitiative }, { downloadBest }] = await Promise.all([import('../../../src/lib/brand/capstone.js'), import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js')]);
-      const out = renderInitiative(withoutReadiness(r.doc), kind);
+      const [{ withoutReadiness }, { renderInitiative }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/capstone.js'), import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
+      // ختم الملف واسمه من حالة الوثيقة (capstoneStage): لا تنزل نسخة مقدَّمة مختومة «مسودة»
+      const out = stampByStage(renderInitiative(withoutReadiness(r.doc), kind), c.stage);
       if (out.blocked) { setBusy(''); setPdfNote(''); return setMsg({ err: out.message }); }
       await downloadBest(out.meta, out.body, { server: r.pdf, onProgress: setPdfNote });
     } catch (e) {
@@ -404,7 +406,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     const r = await call('capstone.doc');
     setBusy('');
     if (!r.success) { win?.close(); return setMsg({ err: r.message }); }
-    const ok = await openCapstoneDoc(r.doc, win, { kind, pdf: r.pdf });
+    const ok = await openCapstoneDoc(r.doc, win, { kind, pdf: r.pdf, stage: c.stage });
     if (ok?.blocked) return setMsg({ err: ok.message });
     if (!ok) setMsg({ err: POPUP_BLOCKED });
   };
@@ -442,6 +444,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           {stage?.appeal_label && <span className="chip warn" data-testid="cp-appeal-chip">{stage.appeal_label}</span>}
           {c.status !== 'approved' && <GuidanceButton className="btn ghost sm cp-guidance" badge guidance={me.guidance} context="capstone" consultTitle="استشارة لمبادرتك" open={gdOpen} onOpenChange={(o) => { setGdOpen(o); if (!o) setAsk(null); }} focus={ask} />}
           <small>اكتمل {done} من {countAr(req.length, 'فصل واحد', 'فصلين', 'فصول', 'فصلًا')}</small>
+          {/* تحميل ظاهر في كل الحالات بنص الحالة (capstoneStage.download)، والباقي في «المزيد» */}
+          {stage?.download && <button type="button" className="btn ghost sm cp-download" data-testid="cp-download" disabled={!!busy} onClick={() => downloadPdfNow('working')}>{busy === 'pdf' ? pdfNote || 'لحظة…' : stage.download}</button>}
         </div>
       </section>
       {/* نجاح التقديم في أعلى الصفحة أيضًا، فيراه من لا يزال عند الزر ومن صعد */}

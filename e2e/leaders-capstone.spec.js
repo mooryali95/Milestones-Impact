@@ -320,7 +320,8 @@ test('المبادرات: الافتراض الفارغ ينتقل إلى أول
   const table = page.locator('.cps-table');
   await expect(table.locator('tbody tr')).toHaveCount(2);
   await expect(page.locator('.flt-auto')).toContainText('«قيد البناء»');
-  await expect(table.locator('thead th')).toHaveCount(5);
+  // الأعمدة الخمسة غير المطوية، وعمود «الوثيقة» بزري العرض والتحميل (قرار المالك 2026-12-02)
+  await expect(table.locator('thead th')).toHaveCount(6);
   await expect(table.locator('tr[data-row="p1"] .cps-untitled')).toHaveText('لم تُسمَّ بعد (ليلى)');
   await expect(table.locator('tr[data-row="p1"] td[data-col="org"] .la-missing')).toHaveAttribute('title', 'بلا جهة');
   await expect(table).not.toContainText('·');
