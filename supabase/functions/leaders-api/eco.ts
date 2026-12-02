@@ -114,30 +114,36 @@ async function toolUser(b: Body): Promise<{ email: string; id: string } | null> 
   if (error || !u?.id || !u.email || !u.email_confirmed_at) return null;
   return { email: String(u.email).trim().toLowerCase(), id: String(u.id) };
 }
-async function toolEligible(email: string): Promise<boolean> {
+// حساب القادة بالبريد نفسه: هل له حساب أصلًا، وهل اعتُمد مساره (الاستحقاق)
+async function toolAccount(email: string): Promise<{ known: boolean; eligible: boolean }> {
   const { data } = await listed(db.from('participants').select('id, status').eq('email', email)).limit(1);
-  return data?.[0] ? eligibleNow(data[0]) : false;
+  return data?.[0] ? { known: true, eligible: await eligibleNow(data[0]) } : { known: false, eligible: false };
 }
 const NO_TOOL = { success: true, ready: false, member: false };
-const toolShape = (s: any, from: string, eligible: boolean) => ({ success: true, ready: true, member: s?.member === true,
-  apps: ecoToolApps(s?.apps, s?.found, s?.links, from, eligible) });
+// invite: ليس عضوًا وله حساب في القادة، فتُعرض عليه المنظومة من داخل الأداة. من لا حساب له في القادة ولا عضوية لا يرى شيئًا
+// (قرار المالك 2026-12-02): مستخدمو الأداة من خارج Milestone Impact لا تُعرض عليهم المنظومة.
+const toolShape = (s: any, from: string, acct: { known: boolean; eligible: boolean }) => ({ success: true, ready: true, member: s?.member === true,
+  invite: s?.member !== true && acct.known, apps: ecoToolApps(s?.apps, s?.found, s?.links, from, acct.eligible) });
 
 export async function toolState(b: Body) {
   const u = await toolUser(b);
   if (!u) return NO_TOOL;
   const { data, error } = await pub().rpc('eco_member_state', { p_email: u.email });
   if (error) return NO_TOOL;
-  return toolShape(data, String(b.from), await toolEligible(u.email));
+  return toolShape(data, String(b.from), await toolAccount(u.email));
 }
 
 export async function toolJoin(b: Body) {
   const u = await toolUser(b);
   if (!u) throw new Fail('سجّل الدخول أولًا ثم ادخل المنظومة', 401, 'eco_auth');
   const from = String(b.from);
+  const acct = await toolAccount(u.email);
+  // الانضمام من الأداة لمن له حساب في القادة وحده: المنظومة لا تُفتح من أداة لمن لا هوية له فيها
+  if (!acct.known) throw new Fail('المنظومة لأصحاب حساب القادة', 403, 'eco_unknown');
   const { data, error } = await pub().rpc('eco_join', { p_email: u.email, p_app: from, p_ref: u.id, p_links: [] });
   if (error) throw new Fail('تعذّر الدخول إلى المنظومة الآن، حاول بعد قليل', 503, 'busy');
   await audit('system', u.email, 'eco.join', 'eco_members', null, null, { from });
-  return toolShape(data, from, await toolEligible(u.email));
+  return toolShape(data, from, acct);
 }
 
 export async function toolTicket(b: Body) {
@@ -149,7 +155,7 @@ export async function toolTicket(b: Body) {
   if (e1) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
   const gate = (st?.apps || []).find((a: any) => a.key === app)?.gate;
   const raw = randomToken();
-  const { data, error } = await pub().rpc('eco_ticket_issue', { p_email: u.email, p_app: app, p_hash: await hash(raw), p_entitled: ecoEntitled(gate, await toolEligible(u.email)) });
+  const { data, error } = await pub().rpc('eco_ticket_issue', { p_email: u.email, p_app: app, p_hash: await hash(raw), p_entitled: ecoEntitled(gate, (await toolAccount(u.email)).eligible) });
   if (error) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
   if (!data?.ok) { const [msg, code] = TICKET_FAIL[data?.reason] || ['تعذّر العبور الآن', 400]; throw new Fail(msg, code, `eco_${data?.reason || 'failed'}`); }
   await audit('system', u.email, 'eco.ticket', 'eco_tickets', null, null, { app, from });
