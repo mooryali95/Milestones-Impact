@@ -8,7 +8,7 @@ import { ECO_ELIGIBLE } from '../../supabase/functions/leaders-api/eco.js';
 
 export const APPS = [['leaders', 'القادة'], ['matrix', 'المصفوفة'], ['planner', 'المخطِّط'], ['sspdf', 'SSPDF']];
 export const APP_AR = Object.fromEntries(APPS);
-// الاستحقاق المجاني للأدوات (قرار المالك 2026-12-01): من حالته في القادة «في البرنامج» أو «أنهى البرنامج»
+// الاستحقاق المجاني للأدوات (قرار المالك 2026-12-01): من اعتُمد مساره ودخل التأهيل، أي من حالته «معتمد المستوى» وما بعدها (eco.js)
 export const ELIGIBLE = ECO_ELIGIBLE;
 export const PLANNER_AR = { pending: 'معلّق', approved: 'معتمد', rejected: 'مرفوض' };
 export const VIA_AR = { self: 'دخل بنفسه', invite: 'بدعوة' };

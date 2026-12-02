@@ -29,7 +29,7 @@ export function toolState(tool, s) {
   if (tool.gate === 'subscription') return linked ? { open: true, note: 'مرتبط بملفك' } : { open: false, note: 'باشتراك' };
   if (tool.gate === 'free') return { open: true, note: linked ? 'مرتبط بملفك' : 'مفتوح لكل عضو' };
   if (linked) return { open: true, note: 'مرتبط بملفك' };
-  return s?.eligible ? { open: true, note: 'مفتوح لك مع البرنامج' } : { open: false, note: 'يُفتح لك عند دخولك البرنامج' };
+  return s?.eligible ? { open: true, note: 'مفتوح لك مع البرنامج' } : { open: false, note: 'يُفتح لك عند اعتماد مسارك' };
 }
 
 export function ledger(s) {

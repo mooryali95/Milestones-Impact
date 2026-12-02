@@ -39,10 +39,12 @@ describe('المنظومة: من أين أتى', () => {
 });
 
 describe('المنظومة: الاستحقاق والعضوية والعدّ', () => {
-  it('المستحق من حالته «في البرنامج» أو «أنهى البرنامج» وحدهما', () => {
+  it('المستحق من اعتُمد مساره: «معتمد المستوى» وما بعدها، لا من قبلها ولا من خارج القادة', () => {
     expect(eligible(P({ leaders: 'enrolled' }))).toBe(true);
     expect(eligible(P({ leaders: 'completed' }))).toBe(true);
-    expect(eligible(P({ leaders: 'placed' }))).toBe(false);
+    expect(eligible(P({ leaders: 'placed' }))).toBe(true);
+    expect(eligible(P({ leaders: 'profiled' }))).toBe(false);
+    expect(eligible(P({ leaders: 'suspended' }))).toBe(false);
     expect(eligible(P({ matrix: true }))).toBe(false);
   });
 
@@ -54,7 +56,7 @@ describe('المنظومة: الاستحقاق والعضوية والعدّ', (
   it('العدّ يُشتق من الصفوف: لكل تطبيق، ومن في أكثر من أداة، والأعضاء، والمستحقون', () => {
     const people = [
       P({ email: 'a@x.sa', leaders: 'enrolled', planner: 'approved', member: { origin_app: 'leaders', left_at: null } }),
-      P({ email: 'b@x.sa', leaders: 'placed' }),
+      P({ email: 'b@x.sa', leaders: 'profiled' }),
       P({ email: 'c@x.sa', matrix: true, sspdf: 1 }),
     ];
     expect(summarize(people, { projects: 2 })).toEqual({ total: 3, per: { leaders: 2, matrix: 1, planner: 1, sspdf: 1 }, many: 2, members: 1, entitled: 1, projects: 2 });
@@ -64,7 +66,7 @@ describe('المنظومة: الاستحقاق والعضوية والعدّ', (
   it('التصفية: بالبحث في الاسم والبريد، وبالتطبيق، وبالعرض', () => {
     const people = [
       P({ email: 'sara@x.sa', name: 'سارة', leaders: 'enrolled', planner: 'approved' }),
-      P({ email: 'omar@x.sa', name: 'عمر', leaders: 'placed' }),
+      P({ email: 'omar@x.sa', name: 'عمر', leaders: 'profiled' }),
       P({ email: 'lina@x.sa', matrix: true }),
     ];
     expect(filterPeople(people, { q: 'سار' }).map((p) => p.email)).toEqual(['sara@x.sa']);
