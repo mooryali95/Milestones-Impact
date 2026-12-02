@@ -15,7 +15,8 @@ import * as F from './final.ts';
 import { annexesFor, cardNoteFor, changesFor, coreUpdateFor, expertDoc, reviewRubricFor } from './capstone.ts';
 import { docTicket } from './pdf-ticket.ts';
 import * as H from './hall.ts';
-import { participantMilestone } from './programs.ts';
+import { capstoneSettingsOf, participantMilestone } from './programs.ts';
+import { finalScoreView } from './capstone-path.js';
 import { journeyFor, mePayload } from './participant.ts';
 import { coordParticipant } from './logic.js';
 import { coordPermsOf, coordSees, coordTemplate, COORD_TEMPLATE_AR, supervisorSees } from './preview-roles.js';
@@ -167,10 +168,32 @@ export async function modelRead(e: any, b: Body) {
     answers: s.answers || {}, submitted_at: s.submitted_at, reviewed_at: s.reviewed_at, title: s.learning_models?.title_ar || '', fields: s.learning_models?.fields || [] } };
 }
 
+// يُحجب الحي (live) قبل تقديم الوثيقة إن أطفأ البرنامج show_final_before_submit، ويبقى سجل التقييم نفسه. وإلا يُعلَّم «جزئي» بما لم يُقس
+async function finalGated(final: any, p: any) {
+  const [cap, cfg] = await Promise.all([
+    db.from('capstones').select('status, submitted_at').eq('participant_id', p.id).maybeSingle().then(
+      (r: any) => { if (r.error) console.warn('finalGated: capstone read failed', r.error.message); return r.error ? null : r.data; },
+      (err: any) => { console.warn('finalGated: capstone read failed', String(err?.message || err)); return null; }),
+    capstoneSettingsOf(p),
+  ]);
+  const live = final?.live ? finalScoreView(final.live, cap, cfg) : null;
+  return { ...final, live, hidden: !!final?.live && !live };
+}
+
+// الحي الختامي لأي مستهلك من الإدارة أو المستشار يمر من هنا وحده (قرار المالك 3)
+async function finalGatedFor(r0: any, pid: string) {
+  if (!r0?.success) return r0;
+  const p = (await db.from('participants').select('id, organization_id').eq('id', pid).maybeSingle()).data || { id: pid };
+  return finalGated(r0, p);
+}
+export async function adminFinalGet(a: { email: string }, b: Body) { return finalGatedFor(await F.get(b, a), String(b.participant_id || '')); }
+
 export async function participantFile(id: string, audience: 'admin' | 'expert', opts: { viewer?: { email: string }; advisor?: boolean } = {}) {
   const base: any = await adminParticipant({ id });
   const cohort = base.program?.cohort || null;
   const extra = await around(base.participant, cohort?.id || null, opts.viewer || null, audience);
+  // التقييم الختامي بإعداد البرنامج (المرحلة 2.5، قرار المالك 3): الدالة نفسها التي تقرؤها وثيقة المبادرة في الإدارة (finalScoreView)
+  if (extra.final) extra.final = await finalGated(extra.final, base.participant);
   // وثيقة المبادرة بوابة لمن يراجعها وحده: الإدارة ومستشاره الفعلي (R2، القسم 11). تعذّر قراءتها لا يُسقط الملف
   const reviewer = audience === 'admin' || !!opts.advisor;
   const capRow: any = reviewer ? await db.from('capstones').select('status, revisions, submitted_at').eq('participant_id', base.participant.id).maybeSingle().then((r: any) => (r.error ? null : r.data), () => null) : null;
@@ -444,7 +467,8 @@ export async function assessmentAnswers(e: any, b: Body) {
 export async function finalGet(e: any, b: Body) {
   const pid = String(b.participant_id || '');
   await requireAdvisorOf(e, pid);
-  const r: any = await F.get(b, { email: e.email });
+  const r0: any = await F.get(b, { email: e.email });
+  const r: any = await finalGatedFor(r0, pid);
   if ((await visibilityOfParticipant(pid)).adv_final_edit !== false) return r;
   const rec = r.record ? { status: r.record.status, score: r.record.score, decision: r.record.decision, decided_at: r.record.decided_at } : null;
   return { ...r, record: rec, approval: null, vote_block: null, can_withdraw: false, read_only: true };

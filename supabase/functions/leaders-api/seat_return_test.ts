@@ -7,7 +7,7 @@ import { assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 const { db } = await import('./core.ts');
 const { assignOrg, setStatus } = await import('./admin.ts');
 const { adminDecide } = await import('./sponsor.ts');
-const { participantFile, participants: expertParticipants } = await import('./file.ts');
+const { adminFinalGet, participantFile, participants: expertParticipants } = await import('./file.ts');
 const F = await import('./final.ts');
 const { access, adminGrant } = await import('./payments.ts');
 const { pinSponsorFor, programPaymentDue } = await import('./entitlements.ts');
@@ -137,7 +137,7 @@ const liveSponsor = (t: Record<string, Row[]>, n: number) => (t.entitlements || 
 const VIEWS: [string, (n: number) => Promise<unknown>][] = [
   ['admin.participant', (n) => participantFile(U(n), 'admin', { viewer: { email: ADMIN.email } })],
   ['xp.participants', () => expertParticipants({ id: EXPERT, email: 'expert@example.sa', status: 'active', roles: ['mentor'] })],
-  ['admin.final-eval', (n) => F.get({ participant_id: U(n) }, ADMIN)],
+  ['admin.final-eval', (n) => adminFinalGet(ADMIN, { participant_id: U(n) })],
 ];
 async function openViews(n: number) { for (const [, view] of VIEWS) await view(n); }
 
