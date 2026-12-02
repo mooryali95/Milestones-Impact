@@ -28,6 +28,7 @@ import { docFormFor } from './doc-form.js';
 import { adminChoice, docOptionsView, effectiveQr, qrExportReason, withAdminQr, withOwnerQr } from './doc-options.js';
 import { missingColumn } from './missing-column.ts';
 import { cohortIdentity } from './cohort-identity.js';
+import { capstoneStage, stageCtxOf } from './capstone-stage.js';
 import { APPEAL_REASON_MIN, docScoreLineAr, holdBeforeApproval, passFormulaOf, reviewRights } from './pass.js';
 import { employerOf } from './countries.js';
 import { docTicket, pdfTicket } from './pdf-ticket.ts';
@@ -179,6 +180,15 @@ const gateOf = (d: any, status: string, card: any, keys = false) => ({
 });
 
 // من قرر في البطاقة المعادة: آخر submission.review عليها، والافتراضي المستشار
+// حالة الوثيقة للعرض والطباعة (capstone-stage.js): الحقوق ومهلها من reviewRights، والإبقاء «مقيَّمة» من holdBeforeApproval.
+// الدرجة في السطر للصيغة المركّبة وحدها، كما في سطر الدرجة (passView)
+export function stageFor(c: any, cfg: any, formula: number | null, frozen: boolean, extra: Record<string, unknown> = {}) {
+  const review = (c?.doc_options as any)?.review;
+  const rights = reviewRights(c, review, cfg, todayUtc(), formula ?? 1, frozen);
+  const held = holdBeforeApproval(c, review, cfg, todayUtc(), formula ?? 1, frozen);
+  return capstoneStage({ status: c?.status || 'draft', score: formula === 2 ? c?.score ?? null : null }, stageCtxOf(c, { held, resubmitUntil: rights.resubmit.until, ...extra }));
+}
+
 async function cardDecider(d: any) {
   const sec = d.sections.find((s: any) => s.model.key === CHARTER_KEY);
   const id = sec?.sub?.id;
@@ -200,6 +210,12 @@ export async function get(p: any) {
   const gateIn = gateOf(d, status, card, true);
   const gate = canSubmit(gateIn, d.cfg);
   const pf = await projectFinalOf(p, status);
+  // حالة الوثيقة من المصدر الواحد (capstoneStage): الشارة والمرحلة والسطر والمهلة الواحدة والختم
+  const formula = passFormulaOf((co as any)?.cohort);
+  const frozen = await finalFrozenOf(p.id);
+  const decider = c?.reviewed_at ? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id] : 'advisor';
+  const canW = canWithdraw(c, d.sections.map((x: any) => ({ reviewed_at: x.sub?.reviewed_at || null })), d.cfg);
+  const stage = stageFor(c, d.cfg, formula, frozen, { canWithdraw: canW, finalUntil: pf.resubmit_until, reviewer: doerAr(decider) });
   return {
     success: true,
     tasks: submitTasks(gateIn, d.cfg),
@@ -228,11 +244,12 @@ export async function get(p: any) {
       status, status_title: (STATUS_TITLES as Record<string, string>)[status], summary: c?.summary_ar || '', revisions: c?.revisions || 0, max_revisions: d.cfg.max_revisions,
       submitted_at: c?.submitted_at || null, approved_at: c?.approved_at || null,
       // سحب التقديم قبل بدء المراجعة (canWithdraw): أول ملاحظة أو قرار من المستشار يغلقه
-      can_withdraw: canWithdraw(c, d.sections.map((x: any) => ({ reviewed_at: x.sub?.reviewed_at || null })), d.cfg),
+      can_withdraw: canW,
+      stage,
       // «اقترح تحديثًا» بعد الاعتماد (المرحلة 4): الزر والشارة وحدهما، بلا رقم نسخة ولا سبب داخلي
       core_update: status === 'approved' ? participantView(await coreStateOf(p, c)) : null,
       // الملاحظات تصل المشارك فور المراجعة، والدرجات بعد الاعتماد
-      review: reviewView(c, status === 'approved', c?.reviewed_at ? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id] : 'advisor'), sponsor: sponsorView(c),
+      review: reviewView(c, status === 'approved', decider), sponsor: sponsorView(c),
     },
     // بوابة البطاقة: حالتها ومدة الاعتماد المعتادة، لتقول الواجهة ما ينتظره المشارك
     // gate: إعداد الدفعة (cardGateOf)؛ في غير approval تمضي الرحلة ويُعرض للمشارك سطر واحد (cardWaitLineAr)
@@ -245,7 +262,7 @@ export async function get(p: any) {
     // المعيار معلن من اليوم الأول (المرحلة هـ): معيار البرنامج أو الدفعة كما يقيّم به المراجع، بمستوياته السلوكية الأربعة
     rubric: rubricFor(d.levels, d.cfg.rubric).map((r) => ({ key: r.key, title: r.title, dimension: r.dimension, level: r.level, anchors: r.anchors })),
     rubric_levels: RUBRIC_LEVEL_NAMES_AR,
-    pass: passView(c, d.cfg, passFormulaOf((co as any)?.cohort), false, await finalFrozenOf(p.id)),
+    pass: passView(c, d.cfg, formula, false, frozen),
     // المبادرات المحلولة كما يضبطها المالك (examplesFor): أي القطاعات تُعرض، والوثيقة الكاملة أم لا
     examples,
   };
@@ -1104,6 +1121,8 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     rubric: rubricFor(state.levels, state.cfg?.rubric), rubric_levels: RUBRIC_LEVEL_NAMES_AR, leader: await leaderScore(p),
     // إعادة التقديم والتظلم (المرحلة هـ): الحال والمهل، والتظلم المفتوح بسببه ليقرر فيه المدير
     pass: passView(c, state.cfg, null, true),
+    // حالة الوثيقة من المصدر الواحد، ومنها ختم التحميل (المرحلة 3)
+    stage: await (async () => { const rc = await rightsCtx(p); return stageFor(c, state.cfg, rc.formula, rc.frozen); })(),
     // ما تغيّر منذ النسخة السابقة حين تعود الوثيقة (المرحلة 2): خارج الوثيقة، فلا تمسه الطباعة
     changes: c?.status === 'submitted' ? await changesFor(p.id) : null,
     // ملاحق ما بعد الاعتماد (المرحلة 3): خارج الوثيقة، فلا تمسه الطباعة ولا البصمة

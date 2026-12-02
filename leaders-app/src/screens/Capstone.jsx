@@ -302,7 +302,10 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const hasSponsor = d.sponsor_endorsement === true && (!!d.sponsor_email || !!c.sponsor_status || !!c.sponsor?.status);
   const flow = flowFor(hasSponsor);
   // بلا راعٍ: «مقبولة» تُعرض في طور المراجعة نفسه
-  const step = c.status === 'returned' ? 0 : Math.max(0, flow.findIndex(([k]) => k === (!hasSponsor && c.status === 'accepted' ? 'submitted' : c.status)));
+  // حالة الوثيقة من المصدر الواحد (capstoneStage في الخادم): الشارة والشريط والسطر والمهلة. بلا راعٍ: ثلاث مراحل
+  const stage = c.stage || null;
+  const steps = !hasSponsor && stage ? stage.steps.map((x) => [x.key, x.title]) : flow;
+  const step = !hasSponsor && stage ? stage.step : c.status === 'returned' ? 0 : Math.max(0, flow.findIndex(([k]) => k === (!hasSponsor && c.status === 'accepted' ? 'submitted' : c.status)));
   // الفصل الاختياري (لا حقل مطلوبًا فيه) لا يُحسب مكتملًا ولا ناقصًا، كما في الجاهزية
   const req = d.sections.filter((s) => !s.optional && !s.later && !s.deferred);
   // «منتهٍ» بالتعريف الواحد على الخط (spine.js chapterState)، فلا يقول الرأس رقمًا والخط غيره
@@ -426,12 +429,17 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           </p>
           {lensLine(d.sections) && <p className="small muted cp-lensline" data-lens-line>{lensLine(d.sections)}</p>}
           <ol className="cp-flow">
-            {flow.map(([k, t], i) => <li key={k} className={i < step || c.status === 'approved' ? 'past' : i === step ? 'now' : ''}><span>{i < step || c.status === 'approved' ? '✓' : i + 1}</span>{t}</li>)}
+            {steps.map(([k, t], i) => {
+              // المرحلة مكتملة قبل الحالية، والمراجعة مكتملة في «مقيَّمة»، والكل مكتمل في المعتمدة
+              const past = i < step || c.status === 'approved' || (i === step && stage?.reviewDone && !hasSponsor);
+              return <li key={k} className={past ? 'past' : i === step ? 'now' : ''} aria-current={i === step && !past ? 'step' : undefined}><span>{past ? '✓' : i + 1}</span>{t}{i === 0 && stage?.returned ? <small className="cp-flow-mark"> (معادة)</small> : null}</li>;
+            })}
           </ol>
         </div>
         <div className="cp-hero-side">
           <Meter value={d.readiness} min={d.ready_min} />
-          <span className={`chip ${STATUS_CHIP[c.status] || ''}`}>{c.status_title}</span>
+          <span className={`chip ${stage ? stage.tone : STATUS_CHIP[c.status] || ''}`} data-testid="cp-stage" data-stage={stage?.key} aria-label={`حالة الوثيقة: ${stage ? stage.label : c.status_title}`}>{stage ? stage.label : c.status_title}</span>
+          {stage?.appeal_label && <span className="chip warn" data-testid="cp-appeal-chip">{stage.appeal_label}</span>}
           {c.status !== 'approved' && <GuidanceButton className="btn ghost sm cp-guidance" badge guidance={me.guidance} context="capstone" consultTitle="استشارة لمبادرتك" open={gdOpen} onOpenChange={(o) => { setGdOpen(o); if (!o) setAsk(null); }} focus={ask} />}
           <small>اكتمل {done} من {countAr(req.length, 'فصل واحد', 'فصلين', 'فصول', 'فصلًا')}</small>
         </div>
@@ -448,7 +456,15 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       {d.track?.brief && <div className="card cp-brief"><span className="mg-cap">توجيه مسارك</span><p>{d.track.brief}</p></div>}
 
       {/* الأحدث بين رفض الراعي ومراجعة المستشار، لا رفض راعٍ قديم بقي في السجل */}
-      {c.status === 'returned' && (returnedBy(c) === 'sponsor' ? (
+      {/* إعادة التقديم التي طلبها المشارك نفسه (#641): لم يعدها المراجع، فسطر الحالة وحده ومعه ملاحظات التقييم السابق للاسترشاد */}
+      {stage?.self_resubmit && (
+        <div className="card cp-review" data-testid="self-resubmit">
+          <h2>إعادة التقديم</h2>
+          <p>{stage.line}</p>
+          {c.review?.note && <small className="muted">ملاحظات التقييم السابق للاسترشاد: {c.review.note}</small>}
+        </div>
+      )}
+      {c.status === 'returned' && !stage?.self_resubmit && (returnedBy(c) === 'sponsor' ? (
         <div className="card cp-review bad"><h2>ملاحظات راعي المبادرة</h2><p>{c.sponsor.note}</p><small className="muted">عدّل الفصول ثم أعد التقديم.</small></div>
       ) : c.review && (
         <div className="card cp-review bad">
@@ -473,7 +489,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         </div>
       )}
       {d.pass && <PassCard pass={d.pass} busy={busy} onResubmit={resubmit} appealText={appealText} setAppealText={setAppealText} askAppeal={askAppeal} setAskAppeal={setAskAppeal} onAppeal={sendAppeal} />}
-      {c.status === 'returned' && d.resubmit_until && <p className="small" data-testid="resubmit-until">أعد إرسال وثيقتك قبل نهاية {dateAr(d.resubmit_until)}، وإلا حُسبت درجتها صفرًا.</p>}
+      {/* مهلة واحدة دائمًا (capstoneStage): إعادة التقديم إن وُجدت، وإلا مهلة التقييم الختامي */}
+      {stage ? (stage.returned && stage.deadline && <p className="small" data-testid="resubmit-until">{stage.line}{d.resubmit_until && stage.deadline === d.resubmit_until ? ' وإلا حُسبت درجتها صفرًا.' : ''}</p>)
+        : c.status === 'returned' && d.resubmit_until && <p className="small" data-testid="resubmit-until">أعد إرسال وثيقتك قبل نهاية {dateAr(d.resubmit_until)}، وإلا حُسبت درجتها صفرًا.</p>}
       {c.status === 'approved' && (
         <div className="card cp-review ok">
           <h2>اعتُمدت وثيقة مبادرتك</h2>
@@ -523,7 +541,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       {/* المدخل العام: المحادثة نفسها داخل درج «التوجيه والإرشاد» في الرأس حين تكون البوابة مفتوحة، وسطر السبب حين يستطيع المشارك فتحها */}
       {c.status !== 'approved' && access.kind === 'line' && access.reason !== 'start' && <AssistantContext.Provider value={assistant}><GateLine /></AssistantContext.Provider>}
       {/* انتهت مهلة رابط الراعي (حالة مشتقة من الخادم): سطر للمشارك، والمدير يعيد الدعوة أو يعتمد (تصور المرحلة 2، 2.3) */}
-      {c.status === 'accepted' && !hasSponsor && <div className="alert info cp-alert" data-testid="accepted-held">قيّم {doerAr(c.review?.by)} وثيقتك. تُعتمد بدرجتها حين تنقضي مهلة إعادة التقديم أو يُبت في تظلمك.</div>}
+      {c.status === 'accepted' && !hasSponsor && <div className="alert info cp-alert" data-testid="accepted-held">{stage ? stage.line : `قيّم ${doerAr(c.review?.by)} وثيقتك. تُعتمد بدرجتها حين تنقضي مهلة إعادة التقديم.`}</div>}
       {c.status === 'accepted' && hasSponsor && (c.sponsor?.state === 'expired'
         ? <div className="alert info cp-alert">{SPONSOR_EXPIRED_PARTICIPANT_AR}.</div>
         : <div className="alert info cp-alert">قبل {doerAr(c.review?.by)} وثيقتك، وأُرسل طلب التأييد إلى راعيها{c.sponsor?.name ? ` ${c.sponsor.name}` : ''}. تُعتمد حين يؤيدها.</div>)}

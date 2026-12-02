@@ -1,0 +1,68 @@
+// ════════════════════════════════════════════════════════════════
+// حالة وثيقة المبادرة: المصدر الواحد (تصور بطاقة «مبادرتي» 2026-12-02، المرحلة 2)
+// ════════════════════════════════════════════════════════════════
+// دالة واحدة يقرؤها الخادم (capstone.ts) والواجهة (Capstone.jsx ولوحة الجهة ولوحة الإدارة) وملف PDF (ختم الحالة واسم الملف):
+// الشارة ولونها، والمرحلة في الشريط، والسطر الشارح بمهلة واحدة، وختم الملف. لا يُكتب نص حالة في مكان آخر.
+// المراحل ثلاث بعد قرار المالك 2026-12-02: بناء الفصول، ثم مراجعة المستشار، ثم الاعتماد. الراعي لا يؤيد.
+import { dateAr } from './capstone.js';
+
+/** مراحل الشريط: البناء ثم المراجعة ثم الاعتماد */
+export const STAGE_STEPS = Object.freeze([['build', 'بناء الفصول'], ['review', 'مراجعة المستشار'], ['approved', 'الاعتماد']]);
+/** شارة التظلم المفتوح، تُضاف إلى أي حالة */
+export const APPEAL_BADGE_AR = 'تظلم قيد النظر';
+
+// الجدول المعتمد (قرار المالك 2026-12-02): التسمية واللون والمرحلة والختم وما يُكتب على زر التحميل ولاحقة اسم الملف
+const TABLE = Object.freeze({
+  draft: { label: 'مسودة', tone: '', step: 0, stamp: 'مسودة', download: 'تحميل المسودة', file: 'مسودة' },
+  submitted: { label: 'قيد المراجعة', tone: 'blue', step: 1, stamp: 'مقدَّمة للمراجعة', download: 'تحميل النسخة المقدَّمة', file: 'مقدمة' },
+  returned: { label: 'مطلوب تحسينها', tone: 'bad', step: 0, stamp: 'معادة للتحسين', download: 'تحميل المسودة', file: 'معادة' },
+  resubmitting: { label: 'إعادة تقديم', tone: 'warn', step: 0, stamp: 'مسودة إعادة تقديم', download: 'تحميل المسودة', file: 'اعادة-تقديم' },
+  rated: { label: 'مقيَّمة', tone: 'gold', step: 1, stamp: 'مقيَّمة', download: 'تحميل النسخة المقيَّمة', file: 'مقيمة' },
+  // برنامج أبقى تأييد الراعي (sponsor_endorsement) ودعوته قائمة: الحالة نفسها مقيَّمة، والسطر يقول من ينتظر
+  approved: { label: 'معتمدة', tone: 'ok', step: 2, stamp: null, download: 'تحميل الوثيقة المعتمدة', file: 'معتمدة' },
+});
+
+/**
+ * حالة الوثيقة كما تُعرض وتُطبع.
+ * @param {{ status?: string|null, score?: number|null, sponsor_status?: string|null }|null|undefined} doc صف الوثيقة أو capstone في رد الخادم
+ * @param {{ resubmission?: { used?: boolean, until?: string|null, submitted_at?: string|null }|null, appealOpen?: boolean, held?: boolean,
+ *   resubmitUntil?: string|null, finalUntil?: string|null, canWithdraw?: boolean, reviewer?: string, sponsorPending?: boolean }} [ctx]
+ *   resubmission: doc_options.review.resubmission. held: دون العتبة ونافذة إعادة التقديم مفتوحة (holdBeforeApproval). resubmitUntil: آخر يوم لإعادة
+ *   التقديم (reviewRights). finalUntil: مهلة التقييم الختامي للمعادة بعد انتهاء الدفعة. reviewer: «المستشار» أو «الخبير» في السطر
+ */
+export function capstoneStage(doc, ctx = {}) {
+  const status = String(doc?.status || 'draft');
+  const reviewer = ctx.reviewer || 'المستشار';
+  const rs = ctx.resubmission || null;
+  // إعادة طلبها المشارك نفسه (#641): لم يعدها المراجع، فلا «أعاد المستشار وثيقتك» ولا ملاحظات المراجعة السابقة كأنها جديدة
+  const self = status === 'returned' && !!rs?.used && !rs?.submitted_at;
+  const key = status === 'returned' ? (self ? 'resubmitting' : 'returned')
+    : status === 'accepted' ? 'rated'
+    : Object.hasOwn(TABLE, status) ? status : 'draft';
+  const t = TABLE[key];
+  // المهلة المعروضة واحدة دائمًا: مهلة إعادة التقديم إن وُجدت، وإلا مهلة التقييم الختامي
+  const deadline = (self ? rs?.until : key === 'rated' ? ctx.resubmitUntil : null) || (key === 'returned' || key === 'resubmitting' ? ctx.finalUntil || null : null);
+  const by = deadline ? ` قبل نهاية ${dateAr(deadline)}` : '';
+  const score = doc?.score != null ? Math.round(Number(doc.score)) : null;
+  const line = key === 'draft' ? 'تكتب وتحفظ، ولم تُقدَّم بعد.'
+    : key === 'submitted' ? (ctx.canWithdraw ? `وثيقتك عند ${reviewer}، ولك سحبها للتعديل ما دامت المراجعة لم تبدأ.` : `وثيقتك عند ${reviewer}.`)
+    : key === 'returned' ? `أعاد ${reviewer} وثيقتك بملاحظاته. عدّل الفصول ثم أعد تقديمها${by}.`
+    : key === 'resubmitting' ? `طلبتَ إعادة التقديم. حسّن وثيقتك وأعد تقديمها${by}.`
+    : key === 'rated' ? (ctx.sponsorPending ? `قيّم ${reviewer} وثيقتك${score != null ? ` بدرجة ${score} من 100` : ''}، وتنتظر تأييد راعيها.`
+      : `قيّم ${reviewer} وثيقتك${score != null ? ` بدرجة ${score} من 100` : ''}.${ctx.held && ctx.resubmitUntil ? ` لك إعادة التقديم حتى نهاية ${dateAr(ctx.resubmitUntil)}، ثم تُعتمد بدرجتها.` : ' تُعتمد بدرجتها.'}`)
+    : 'اعتُمدت وثيقة مبادرتك.';
+  return {
+    key, status, label: t.label, tone: t.tone, step: t.step, steps: STAGE_STEPS.map(([k, title]) => ({ key: k, title })),
+    // المراجعة مكتملة في «مقيَّمة»، والكل مكتمل في المعتمدة
+    reviewDone: key === 'rated' || key === 'approved', done: key === 'approved',
+    returned: key === 'returned', self_resubmit: self,
+    appeal: !!ctx.appealOpen, appeal_label: ctx.appealOpen ? APPEAL_BADGE_AR : null,
+    line, deadline: deadline || null, stamp: t.stamp, download: t.download, file: t.file,
+  };
+}
+
+/** سياق الحالة من صف الوثيقة كما يخزنه الخادم: إعادة التقديم والتظلم من doc_options.review */
+export function stageCtxOf(row, extra = {}) {
+  const review = row?.doc_options?.review || {};
+  return { resubmission: review.resubmission || null, appealOpen: review.appeal?.status === 'open', sponsorPending: row?.sponsor_status === 'pending', ...extra };
+}
