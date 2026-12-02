@@ -283,8 +283,9 @@ describe('قبول المستشار لا يُحفظ جزئيًا', () => {
   it('بريد الراعي وسبب التنازل يُفحصان قبل كتابة القبول والدرجة', () => {
     const write = review.indexOf("status: 'accepted'");
     expect(write).toBeGreaterThan(0);
-    // بلا بريد راعٍ يُعتمد بسبب ثابت (قرار المالك 2026-11-14: الراعي توضيح لا شرط)، قبل كتابة القبول أيضًا
-    for (const guard of ["if (waive && waive.length < 10) throw new Fail('اكتب سبب الاعتماد دون تأييد الراعي')", 'if (!waive && st && isSelfSponsor(charter, st.own)) waive = sponsorSelfWaiverAr(by);', 'if (!waive && !sponsorEmailFrom(charter, st?.own || [])) waive = noSponsorWaiverAr(by);']) {
+    // بلا بريد راعٍ يُعتمد بسبب ثابت (قرار المالك 2026-11-14: الراعي توضيح لا شرط)، قبل كتابة القبول أيضًا.
+    // وبعد قرار 2026-12-02 تُقرأ هذه الفحوص حين يُبقي البرنامج تأييد الراعي وحده (endorse)، والمفتاح يُقرأ قبل الكتابة كذلك
+    for (const guard of ['const endorse = acceptCfg.sponsor_endorsement === true;', "if (waive && waive.length < 10) throw new Fail('اكتب سبب الاعتماد دون تأييد الراعي')", 'if (endorse && !waive && st && isSelfSponsor(charter, st.own)) waive = sponsorSelfWaiverAr(by);', 'if (endorse && !waive && !sponsorEmailFrom(charter, st?.own || [])) waive = noSponsorWaiverAr(by);']) {
       expect(review.indexOf(guard)).toBeGreaterThan(0);
       expect(review.indexOf(guard)).toBeLessThan(write);
     }

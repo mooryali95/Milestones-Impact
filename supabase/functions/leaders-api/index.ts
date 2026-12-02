@@ -122,9 +122,11 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
     const sponsors: any = await X.sponsorReminders().catch((e) => ({ reminded: 0, expired: 0, error: String(e?.message || e) }));
     // تذكير الأسبوعين لالتزامات ما بعد الورش (تصور المرحلة 3، 3.2): مرة واحدة لكل التزام
     // فتح الفصلين الختاميين للتأسيسي (م2): تنبيه وبريد واحد لكل مشارك
+    // المقيَّمة دون العتبة تُعتمد بدرجتها بعد انقضاء نافذة إعادة التقديم (قرار المالك 2026-12-02، الخيار الأول)
+    const held: any = await X.settleHeldAccepted().catch((e) => ({ approved: 0, error: String(e?.message || e) }));
     const closing: any = await X.closingOpenings().catch((e) => ({ sent: 0, error: String(e?.message || e) }));
     const commitments: any = await CM.reminders().catch((e) => ({ sent: 0, error: String(e?.message || e) }));
-    return { ...r, commitments, closing, tracking: await T.reminders().catch((e) => ({ sent: 0, error: String(e?.message || e) })), sponsors, coordinator_reports: await C.weeklyReports(), health: await S.weeklyHealth({ sponsorExpired: sponsors.expired || 0 }).catch((e) => ({ sent: false, reason: String(e?.message || e) })),
+    return { ...r, commitments, closing, held, tracking: await T.reminders().catch((e) => ({ sent: 0, error: String(e?.message || e) })), sponsors, coordinator_reports: await C.weeklyReports(), health: await S.weeklyHealth({ sponsorExpired: sponsors.expired || 0 }).catch((e) => ({ sent: false, reason: String(e?.message || e) })),
       // تنظيف دوري: رموز الدخول والجلسات المنتهية وسجلات التحقق وعناوين IP بعد 90 يومًا
       purge: await S.purge().catch((e) => ({ error: String(e?.message || e) })),
       // والملفات اليتيمة في المخزن الخاص بعد 48 ساعة (orphan-files.ts): تعذّر القراءة يوقف الحذف كله
@@ -945,6 +947,8 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.capstone-review': (a, b) => A.writer(a, X.adminReview, b),
   'admin.capstone-appeal': (a, b) => A.writer(a, X.adminAppeal, b),
   'admin.capstone-sponsor': (a, b) => A.writer(a, X.adminSponsor, b),
+  // اعتماد المقبولة المعلقة (قرار المالك 2026-12-02): dry يعرض العدد أولًا، والتنفيذ مدقق لكل وثيقة
+  'admin.capstone-approve-pending': (a, b) => A.writer(a, X.adminApprovePending, b),
   'admin.capstone-update': (a, b) => A.writer(a, X.adminCoreUpdate, b),
   // قرار الأدمن في رمز التحقق (المرحلة 33): يتبع صاحبها أو إظهار أو منع، بصلاحية الكتابة
   'admin.capstone-options': (a, b) => A.writer(a, X.adminOptions, b),

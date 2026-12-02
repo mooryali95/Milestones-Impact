@@ -298,7 +298,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   if (!d.success) return <div className="page narrow"><div className={`alert ${d.code === 'locked' ? 'info' : 'err'}`} role="status" data-locked={d.code === 'locked' || undefined}>{d.message}</div></div>;
 
   const c = d.capstone;
-  const hasSponsor = !!d.sponsor_email || !!c.sponsor_status || !!c.sponsor?.status;
+  // مرحلة الراعي لا تظهر إلا ببرنامج أبقى تأييده (قرار المالك 2026-12-02: الاعتماد للمستشار أو الخبير وحده)
+  const hasSponsor = d.sponsor_endorsement === true && (!!d.sponsor_email || !!c.sponsor_status || !!c.sponsor?.status);
   const flow = flowFor(hasSponsor);
   // بلا راعٍ: «مقبولة» تُعرض في طور المراجعة نفسه
   const step = c.status === 'returned' ? 0 : Math.max(0, flow.findIndex(([k]) => k === (!hasSponsor && c.status === 'accepted' ? 'submitted' : c.status)));
@@ -522,7 +523,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       {/* المدخل العام: المحادثة نفسها داخل درج «التوجيه والإرشاد» في الرأس حين تكون البوابة مفتوحة، وسطر السبب حين يستطيع المشارك فتحها */}
       {c.status !== 'approved' && access.kind === 'line' && access.reason !== 'start' && <AssistantContext.Provider value={assistant}><GateLine /></AssistantContext.Provider>}
       {/* انتهت مهلة رابط الراعي (حالة مشتقة من الخادم): سطر للمشارك، والمدير يعيد الدعوة أو يعتمد (تصور المرحلة 2، 2.3) */}
-      {c.status === 'accepted' && (c.sponsor?.state === 'expired'
+      {c.status === 'accepted' && !hasSponsor && <div className="alert info cp-alert" data-testid="accepted-held">قيّم {doerAr(c.review?.by)} وثيقتك. تُعتمد بدرجتها حين تنقضي مهلة إعادة التقديم أو يُبت في تظلمك.</div>}
+      {c.status === 'accepted' && hasSponsor && (c.sponsor?.state === 'expired'
         ? <div className="alert info cp-alert">{SPONSOR_EXPIRED_PARTICIPANT_AR}.</div>
         : <div className="alert info cp-alert">قبل {doerAr(c.review?.by)} وثيقتك، وأُرسل طلب التأييد إلى راعيها{c.sponsor?.name ? ` ${c.sponsor.name}` : ''}. تُعتمد حين يؤيدها.</div>)}
 

@@ -213,7 +213,9 @@ function Review({ d, canWrite, onSaved, onFailed }) {
   const exShort = exWhy.trim().length < 10;
   // بلا بريد صحيح للراعي لا يُطلب تأييد: المبادرة قد تكون افتراضية والراعي توضيح لا شرط (قرار المالك 2026-11-14)،
   // فالقبول اعتماد مباشر يسجّل الخادم سببه الثابت، ولا يُطلب من المستشار سبب لكل وثيقة
-  const noSponsor = !d.sponsor_email;
+  // تأييد الراعي مطفأ (قرار المالك 2026-12-02، الافتراض): القبول اعتماد بقرار المراجع وحده، بلا بريد راعٍ ولا سبب
+  const endorse = d.sponsor_endorsement === true;
+  const noSponsor = !endorse || !d.sponsor_email;
   // سبب الاعتماد دون تأييد راعٍ له بريد، بحد الخادم نفسه (عشرة أحرف، capstone.ts)؛ وكان وجود أي سبب يلغي التأكيد فيُعتمد نهائيًا بنقرة
   const why = noSponsor ? '' : waive.trim();
   const waiveShort = !!why && why.length < 10;
@@ -227,7 +229,9 @@ function Review({ d, canWrite, onSaved, onFailed }) {
     if (decision === 'return' && !(await confirm(exceptional ? 'إعادة استثنائية بعد استنفاد التحسين المتاح، ويُسجَّل سببها في سجل التدقيق. متابعة؟'
       : kind === 'sponsor_round' ? 'تُعاد الوثيقة للمشارك بعد ملاحظات الراعي، ولا تُحسب من التحسين المتاح. متابعة؟'
       : 'تُعاد الوثيقة للمشارك ليحسّنها، وهذا التحسين الوحيد المتاح له. متابعة؟', summary()))) return;
-    if (decision === 'accept' && !(await confirm(noSponsor
+    if (decision === 'accept' && !(await confirm(!endorse
+      ? 'تُعتمد الوثيقة بقبولك ودرجتها: تُمنح نقاط الاعتماد ويُبلَّغ المشارك. والوثيقة دون العتبة في الصيغة المركّبة تبقى «مقيَّمة» حتى تنقضي مهلة إعادة التقديم ثم تُعتمد. متابعة؟'
+      : noSponsor
       ? 'تُعتمد الوثيقة نهائيًا بقبولك، فلا راعٍ فعلي لها: تُمنح نقاط الاعتماد ويُبلَّغ المشارك بالبريد، ولا يُتراجع عن ذلك. متابعة؟'
       : why
       ? 'تُعتمد الوثيقة نهائيًا دون تأييد الراعي: تُمنح نقاط الاعتماد ويُبلَّغ المشارك بالبريد، ولا يُتراجع عن ذلك. متابعة؟'
@@ -237,7 +241,7 @@ function Review({ d, canWrite, onSaved, onFailed }) {
     setBusy('');
     // أي خطأ يعيد تحميل الوثيقة، فلا تبقى الشاشة على حالة تغيّرت على الخادم
     if (!r.success) { toast(r.message); onFailed(); return; }
-    toast(r.warning || (decision === 'return' ? 'أُعيدت للمشارك' : why || noSponsor ? 'اعتُمدت الوثيقة' : 'قُبلت وأُرسل طلب التأييد'));
+    toast(r.warning || (decision === 'return' ? 'أُعيدت للمشارك' : r.capstone?.status === 'accepted' && !endorse ? 'قُيّمت الوثيقة، وتُعتمد بعد مهلة إعادة التقديم' : why || noSponsor ? 'اعتُمدت الوثيقة' : 'قُبلت وأُرسل طلب التأييد'));
     onSaved(r);   // تحديث العدّادات من L نفسه (CHANGES_PENDING)
   };
   return (
@@ -245,8 +249,8 @@ function Review({ d, canWrite, onSaved, onFailed }) {
       <h3>تقييمك بالمعيار <small className="la-muted">{d.priority ? <>· أبعاد {DIM[d.priority]} وزنها ×{PRIORITY_WEIGHT}</> : '· المستويات الثلاثة متساوية، فكل الأبعاد بوزن واحد'}</small></h3>
       {/* البطاقة مسلَّمة لم تُراجَع والوثيقة عندك (دفعة لا تشترط اعتماد البطاقة): النص من الخادم (CARD_PENDING_REVIEWER_AR) */}
       {d.card_note && <p className="la-warn" role="note" data-card-pending>{d.card_note}</p>}
-      {d.sponsor_self && <p className="la-warn" role="note">بريد الراعي في بطاقة المبادرة هو بريد المشارك نفسه، فلا يُرسل له طلب تأييد. القبول يعتمدها دون تأييد، أو أعدها له ليكتب بريد راعيها.</p>}
-      {!!d.sponsor_warnings?.length && <p className="la-muted small" role="note">تنبيه عن بريد الراعي (لا يمنع القبول): {d.sponsor_warnings.join('، ')}. تأكد أنه صاحب قرار يعرف المبادرة قبل أن يُدعى.</p>}
+      {endorse && d.sponsor_self && <p className="la-warn" role="note">بريد الراعي في بطاقة المبادرة هو بريد المشارك نفسه، فلا يُرسل له طلب تأييد. القبول يعتمدها دون تأييد، أو أعدها له ليكتب بريد راعيها.</p>}
+      {endorse && !!d.sponsor_warnings?.length && <p className="la-muted small" role="note">تنبيه عن بريد الراعي (لا يمنع القبول): {d.sponsor_warnings.join('، ')}. تأكد أنه صاحب قرار يعرف المبادرة قبل أن يُدعى.</p>}
       <fieldset disabled={!canWrite || !!busy}>
         {d.rubric.map((r) => (
           <div key={r.key} className="cps-crit">
@@ -261,10 +265,11 @@ function Review({ d, canWrite, onSaved, onFailed }) {
           </div>
         ))}
         <label className="cps-note">خلاصتك للمشارك<textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-        {noSponsor && <p className="la-muted" role="note">لا راعٍ فعلي في بطاقة المبادرة (الراعي توضيح لدوره، والمبادرة قد تكون افتراضية)، فقبولك يعتمد الوثيقة مباشرة.</p>}
+        {!endorse && <p className="la-muted" role="note">قبولك يعتمد الوثيقة بدرجتها، فالاعتماد للمستشار أو الخبير وحده.</p>}
+        {endorse && noSponsor && <p className="la-muted" role="note">لا راعٍ فعلي في بطاقة المبادرة (الراعي توضيح لدوره، والمبادرة قد تكون افتراضية)، فقبولك يعتمد الوثيقة مباشرة.</p>}
         {!noSponsor && <label className="cps-note">اعتماد دون تأييد الراعي (اختياري، بسبب مكتوب)<input value={waive} placeholder="مثال: الراعي في إجازة طويلة، والجهة أكدت الرعاية بخطاب" onChange={(e) => setWaive(e.target.value)} /></label>}
         <div className="la-row">
-          <button className="btn-sm primary" disabled={waiveShort} title={waiveShort ? 'اكتب سبب الاعتماد دون تأييد (عشرة أحرف على الأقل)' : undefined} onClick={() => send('accept')}>{busy === 'accept' ? 'لحظة…' : noSponsor ? 'قبول واعتماد دون راعٍ' : why ? 'قبول واعتماد' : 'قبول وطلب تأييد الراعي'}</button>
+          <button className="btn-sm primary" disabled={waiveShort} title={waiveShort ? 'اكتب سبب الاعتماد دون تأييد (عشرة أحرف على الأقل)' : undefined} onClick={() => send('accept')}>{busy === 'accept' ? 'لحظة…' : !endorse ? 'قبول واعتماد' : noSponsor ? 'قبول واعتماد دون راعٍ' : why ? 'قبول واعتماد' : 'قبول وطلب تأييد الراعي'}</button>
           {canReturn && <button className="btn-sm ghost" onClick={() => send('return')}>{busy === 'return' ? 'لحظة…' : 'إعادة للتحسين'}</button>}
           {!canReturn && <small className="la-muted">استُنفد التحسين المتاح، فالقرار قبول بالمعيار، إلا إعادة استثنائية بسبب مكتوب.</small>}
         </div>
@@ -575,7 +580,7 @@ function Detail({ id, canWrite, onBack, onPerson }) {
       {c.status === 'approved' && <TrackingPanel t={d.doc.tracking} />}
       {c.status === 'approved' && <CoreUpdate d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
       {c.status === 'approved' && <AnnexTimeline annexes={d.annexes} />}
-      {c.status === 'accepted' && <Sponsor d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
+      {c.status === 'accepted' && d.sponsor_endorsement === true && <Sponsor d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
     </div>
   );
 }
@@ -649,7 +654,8 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   return (
     <section className="la-card">
       <h3>وثائق المبادرات</h3>
-      <p className="la-muted">فصول كل وثيقة نماذج تعليمية يقرؤها المستشار ويكتب ملاحظاته عليها في «كتاب القائد». هنا قرار الوثيقة كاملة: إعادة للتحسين مرة، أو قبول بالمعيار ثم تأييد الراعي.</p>
+      <p className="la-muted">فصول كل وثيقة نماذج تعليمية يقرؤها المستشار ويكتب ملاحظاته عليها في «كتاب القائد». هنا قرار الوثيقة كاملة: إعادة للتحسين مرة، أو قبول بالمعيار فتُعتمد.</p>
+      {canWrite && list?.success && <ApprovePending onDone={() => L('admin.capstones', {}).then(setList)} />}
       {list?.success && <FilterBar scope="capstones" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={CAP_PRESETS} counts={counts} collapseZero auto={picked}
         shown={rows.length} total={all.length} noun="وثيقة" placeholder="ابحث بالمبادرة أو القائد أو الجهة"
         actions={<ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} all={all} filtered={rows} noun="وثيقة" />} />}
@@ -665,6 +671,31 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       )}
       <Rejected />
     </section>
+  );
+}
+
+// «اعتماد المقبولة المعلقة» (قرار المالك 2026-12-02): العدد من الخادم أولًا، ثم تأكيد صريح، ثم سطر تدقيق لكل وثيقة.
+// تُستثنى الوثيقة دون العتبة ونافذة إعادة التقديم مفتوحة لها، فتُعتمد وحدها بعد انقضائها
+export function ApprovePending({ onDone }) {
+  const { toast, confirm } = useUI();
+  const [n, setN] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { L('admin.capstone-approve-pending', { dry: true }).then((r) => setN(r?.success ? r : null)); }, []);
+  if (!n || !n.count) return null;
+  const run = async () => {
+    if (!(await confirm(`تُعتمد ${n.count} من الوثائق المقبولة المعلقة بقرار المستشار، وتُمنح نقاط الاعتماد ويُبلَّغ أصحابها. متابعة؟`, { lines: n.held ? [`تُستثنى ${n.held} دون العتبة ما دامت مهلة إعادة التقديم مفتوحة`] : [] }))) return;
+    setBusy(true);
+    const r = await L('admin.capstone-approve-pending', { dry: false });
+    setBusy(false);
+    if (!r.success) return toast(r.message);
+    toast(`اعتُمدت ${r.approved}`);
+    setN(null); onDone?.();
+  };
+  return (
+    <div className="la-row" data-testid="approve-pending">
+      <span>مقبولة معلقة بانتظار الاعتماد: <b>{n.count}</b>{n.held ? <small className="la-muted"> · {n.held} دون العتبة في مهلتها</small> : null}</span>
+      <button type="button" className="btn-sm primary" disabled={busy} onClick={run}>{busy ? 'لحظة…' : 'اعتماد المقبولة المعلقة'}</button>
+    </div>
   );
 }
 
