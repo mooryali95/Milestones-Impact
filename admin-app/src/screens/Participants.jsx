@@ -797,7 +797,8 @@ export function Waiting({ w }) {
 
 // شريط أعلى الملف: العودة للقائمة (بفلاترها كما تُركت)، وموضعه فيها، والسابق والتالي
 function QueueNav({ pos, onBack, onNav }) {
-  if (!pos) return <button className="la-link" onClick={onBack}>→ كل المشاركين</button>;
+  // فُتح من خارج قائمة (رابط مباشر أو بحث أو شاشة أخرى): سبب غياب التنقل ظاهر، لا إخفاء صامت (المرحلة 0)
+  if (!pos) return <span className="la-row"><button className="la-link" onClick={onBack}>→ كل المشاركين</button><small className="la-muted" data-testid="qnav-outside">فُتح الملف من خارج قائمة، فافتحه من القائمة للتنقل بين الملفات بالسابق والتالي.</small></span>;
   return (
     <nav className="la-qnav" aria-label="التنقل بين ملفات القائمة">
       <button className="la-link" onClick={onBack}>→ القائمة</button>
