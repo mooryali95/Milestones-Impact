@@ -43,7 +43,7 @@ test('من سبق تسجيله يرى شاشة الموافقة مرة، وقب�
 test('صفحات الخصوصية والشروط والاسترداد بلا دخول، بتبويباتها', async ({ page }) => {
   await page.goto(APP + 'legal/privacy');
   await expect(page.getByRole('heading', { name: 'سياسة خصوصية برنامج القادة' })).toBeVisible();
-  await expect(page.getByText('مسارك ومستوياتك في الأبعاد الثلاثة لا تصل جهتك إلا بموافقتك')).toBeVisible();
+  await expect(page.getByText('تطّلع على بيانات مشاركتك في البرنامج', { exact: false })).toBeVisible();
   await page.getByRole('link', { name: 'الاسترداد' }).first().click();
   await expect(page.getByRole('heading', { name: 'سياسة الاسترداد لبرنامج القادة' })).toBeVisible();
   await page.goto(APP + 'legal/terms');
@@ -51,17 +51,14 @@ test('صفحات الخصوصية والشروط والاسترداد بلا د�
   await expect(page.getByText('ضريبة القيمة المضافة')).toBeVisible();
 });
 
-test('مشاركة المستويات مع الجهة: مفتاح في «ملفي» يرسل الموافقة وسحبها', async ({ page }) => {
+// قرار المالك 2026-12-02: بطاقة «ماذا ترى جهتك» وخانة الموافقة مخفيتان عن المشارك، ولا يُطلب منه شيء
+test('ملفي: لا بطاقة «ماذا ترى جهتك» ولا خانة موافقة للمشارك', async ({ page }) => {
   const sent = [];
-  let share = false;
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     sent.push(b);
-    if (b.action === 'org.share-consent') share = b.share;
     const r = {
       me: { ...base, participant: { ...base.participant, consented_at: '2026-11-05T09:00:00Z' } },
-      'org.visibility': { success: true, org: 'شركة المعالم', visibility: { viewers: 2, list: true, scores: true }, share_consented: share },
-      'org.share-consent': { success: true, share },
       'sessions.list': { success: true, sessions: [] }, certificate: { success: true, certificate: null },
     }[b.action];
     await route.fulfill({ json: r ?? { success: true } });
@@ -69,16 +66,10 @@ test('مشاركة المستويات مع الجهة: مفتاح في «ملف�
   await signedIn(page);
   await page.goto(APP);
   await page.getByRole('button', { name: 'سارة الأحمد' }).click();
-  await expect(page.getByRole('heading', { name: 'ماذا ترى جهتك' })).toBeVisible();
-  await expect(page.getByText('لا تصلها إلا بموافقتك أدناه')).toBeVisible();
-  const box = page.getByRole('checkbox', { name: /أوافق على اطلاع شركة المعالم على مساري ومستوياتي/ });
-  await expect(box).not.toBeChecked();
-  await box.check();
-  await expect(box).toBeChecked();
-  await expect(page.getByText('بموافقتك', { exact: false }).first()).toBeVisible();
-  await box.uncheck();
-  await expect(box).not.toBeChecked();
-  expect(sent.filter((b) => b.action === 'org.share-consent').map((b) => b.share)).toEqual([true, false]);
+  await expect(page.getByRole('heading').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'ماذا ترى جهتك' })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: /أوافق على اطلاع/ })).toHaveCount(0);
+  expect(sent.some((b) => b.action === 'org.visibility' || b.action === 'org.share-consent')).toBe(false);
 });
 
 // إشعار التحديث بسطر واحد (قرار المالك 2026-11-16): لا تفاصيل ولا أرقام نسخ، والشريط يوافق مباشرة بزر «موافق»

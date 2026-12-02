@@ -1,7 +1,7 @@
 // تنزيل بيانات المشاركين (تصور 2026-12-01): مصفوفة الأدوار في المصدر الواحد، والحجب، وحجب التواصل في المصدّرات القائمة (المرحلة 1)
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { exportColumns, exportPolicy, exportRows, pickGroups, readScope, toCsv, WITHHELD } from '../../supabase/functions/leaders-api/participants-export.js';
+import { exportColumns, exportPolicy, exportRows, pickGroups, readScope, toCsv } from '../../supabase/functions/leaders-api/participants-export.js';
 import { contactFiltered } from './exports.js';
 import { rosterExportCols } from './cohort-roster.js';
 import { chosenColumns } from './exports.js';
@@ -34,13 +34,14 @@ describe('المجموعات والأعمدة والصفوف', () => {
     expect(pickGroups(undefined, ['identity', 'contact', 'status'])).toEqual(['identity', 'status']);
     expect(pickGroups(['contact', 'final'], ['identity', 'contact'])).toEqual(['contact']);
   });
-  it('خلية «غير متاح» لمن لم يوافق، والصف باقٍ', () => {
+  // قرار المالك 2026-12-02: موافقة المشارك لم تعد شرطًا، فمستواه يصل منسق جهته بصلاحية المستويات
+  it('المستوى يصل المنسق ولو لم يوافق المشارك، والصف باقٍ', () => {
     const policy = exportPolicy({ kind: 'coordinator', perms: { scores: true } });
     const cols = exportColumns(['identity', 'levels'], policy);
     const rows = exportRows({ people: [{ id: 'a', full_name: 'أ', org_share_consented_at: 'x' }, { id: 'b', full_name: 'ب' }],
       placements: [{ participant_id: 'a', dimension: 'impact', level: 'intermediate' }, { participant_id: 'b', dimension: 'impact', level: 'advanced' }] }, cols, policy);
     const i = cols.findIndex((c) => c.key === 'impact_level');
-    expect(rows.map((r) => r[i])).toEqual(['متوسط', WITHHELD]);
+    expect(rows.map((r) => r[i])).toEqual(['متوسط', 'احترافي']);
     expect(rows).toHaveLength(2);
   });
   it('النطاق: المعرّفات تُتحقق ولها حد، والنطاق المجهول يُرفض', () => {

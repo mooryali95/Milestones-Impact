@@ -35,6 +35,7 @@ import { EXPERT_REQUEST_STATUS, expertRoleAr as roleAr, SUBMISSION_STATUS_ADMIN 
 import { isCounted, listed } from './counting.ts';
 import { employerOf } from './countries.js';
 import { lastActivityAt } from './cohort-map.js';
+import { orgShared } from './org-share.js';
 
 type Body = Record<string, any>;
 const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/.test(String(v || ''));
@@ -118,7 +119,7 @@ async function previewRole(a: { email: string }, id: string, b: Body) {
     if (hasOrg && counted) {
       const [j, lv, v]: any[] = await Promise.all([
         journeyFor(p, { lite: true }),
-        perms.scores && p.org_share_consented_at ? db.from('placements').select('dimension, level').eq('participant_id', id).then((r: any) => r.data || []) : Promise.resolve([]),
+        perms.scores && orgShared(p) ? db.from('placements').select('dimension, level').eq('participant_id', id).then((r: any) => r.data || []) : Promise.resolve([]),
         visibilityOfOrg(p.organization_id),
       ]);
       vis = v;
@@ -126,7 +127,7 @@ async function previewRole(a: { email: string }, id: string, b: Body) {
       const levels = lv.length ? Object.fromEntries(lv.map((l: any) => [l.dimension, l.level])) : null;
       row = coordParticipant({ ...p, progress: j.progress, stage: now.stage, stages: now.stages || [], tracks: now.tracks || [], levels }, perms);
     }
-    out = { as: 'coordinator', template, template_ar: (COORD_TEMPLATE_AR as Record<string, string>)[template], ...coordSees({ perms, row, vis, consent: !!p.org_share_consented_at, hasOrg, counted }) };
+    out = { as: 'coordinator', template, template_ar: (COORD_TEMPLATE_AR as Record<string, string>)[template], ...coordSees({ perms, row, vis, consent: orgShared(p), hasOrg, counted }) };
   } else {
     out = { as: 'supervisor', ...supervisorSees(await supervisorView(id)) };
   }

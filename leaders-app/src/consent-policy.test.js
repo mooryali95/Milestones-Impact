@@ -86,7 +86,8 @@ describe('الواجهة', () => {
     const first = renderToStaticMarkup(React.createElement(Consent, { consent: consentState(null, null), onAccepted: () => {} }));
     // الشكل المختصر (قرار المالك 2026-11-23): ثلاث نقاط ورابط واحد داخل جملة الموافقة
     for (const s of ['قبل أن نتابع', 'بالمتابعة توافق على', 'الشروط وسياسة الخصوصية', 'بياناتك محمية، وتستطيع']) expect(first).toContain(s);
-    expect((first.match(/<li>/g) || []).length).toBe(3);
+    // نقطة «جهتك لا ترى مستوياتك إلا بإذنك» أُزيلت بقرار المالك 2026-12-02
+    expect((first.match(/<li>/g) || []).length).toBe(2);
     expect((first.match(/<a /g) || []).length).toBe(1);
     for (const s of ['باختصار', 'الاسترداد', 'سجل التغييرات', 'مزودينا']) expect(first).not.toContain(s);
     expect(first).not.toContain('مومباي');

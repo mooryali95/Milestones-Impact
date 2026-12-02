@@ -12,6 +12,7 @@ import { exportCounts, exportInclude, exportRows, skippedRows, volumesOf, withou
 import { exportFormat, resolveScope } from './export-plan.js';
 import { listed } from './counting.ts';
 import type { Admin } from './admin.ts';
+import { orgShared } from './org-share.js';
 
 type Body = Record<string, any>;
 type Actor = { kind: 'admin' | 'coordinator'; actor: string | null; orgId?: string | null; scores?: boolean };
@@ -53,7 +54,7 @@ export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
   const include = exportInclude(b.include);
   const data = await deps.load(m.ids, include);
   // D18 كما في orgDoc: الجاهزية والدرجة للمنسق بصلاحية المستويات وموافقة المشارك معًا، والمدير يراها دائمًا
-  const consented = new Set((data.people || []).filter((p: any) => p.org_share_consented_at).map((p: any) => p.id));
+  const consented = new Set((data.people || []).filter((p: any) => orgShared(p)).map((p: any) => p.id));
   // منسق الجهة يصدّر كل وثائق جهته بكل حالاتها (قرار المالك 2026-11-29)، والحصر في جهته من orgId هنا
   const rows = withoutContact(exportRows({ ...data, orgId, include })).map((r: any) =>
     coordCells(who, consented, r));
@@ -88,7 +89,7 @@ async function orgExport(who: Actor, b: Body, deps: any) {
   if (!m) throw new Fail('الجهة غير موجودة', 404);
   const include = exportInclude(b.include);
   const data = await deps.load(m.ids, include);
-  const consented = new Set((data.people || []).filter((p: any) => p.org_share_consented_at).map((p: any) => p.id));
+  const consented = new Set((data.people || []).filter((p: any) => orgShared(p)).map((p: any) => p.id));
   const rows = withoutContact(exportRows({ ...data, orgId: s.id, include })).map((r: any) =>
     coordCells(who, consented, r));
   const volumes = volumesOf(rows);

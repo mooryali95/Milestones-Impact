@@ -31,10 +31,12 @@ describe('الموافقة', () => {
   });
 });
 
-describe('مشاركة المستويات مع الجهة بموافقة', () => {
-  it('المنسق لا يرى المستويات إلا لمن وافق، في اللوحة وتقرير الأثر', () => {
+describe('مشاركة المستويات مع الجهة', () => {
+  // قرار المالك 2026-12-02: البوابة orgShared لا تشترط موافقة المشارك، وصلاحية المستويات تبقى بوابة المنسق
+  it('المستويات تمر ببوابة orgShared في اللوحة وتقرير الأثر، والموافقة ليست شرطًا', () => {
     const coord = api('coordinator.ts');
-    expect(coord).toMatch(/org_share_consented_at\)\.map\(\(r: any\) => r\.id\)\)/);
+    expect(coord).toMatch(/filter\(\(r: any\) => orgShared\(r\)\)\.map\(\(r: any\) => r\.id\)\)/);
+    expect(api('org-share.js')).toMatch(/export const ORG_SHARE_CONSENT_REQUIRED = false;/);
     expect(coord).toMatch(/levels: shared\.has\(p\.id\) \? levelsBy\[p\.id\] \|\| null : null/);
     expect(coord).toMatch(/const paired = r\.participants\.filter\(\(p: any\) => p\.dimensions\);/);
     expect(coord).toMatch(/paired\.filter\(\(p: any\) => shared\.has\(p\.id\)\)/);
