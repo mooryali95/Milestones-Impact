@@ -5,14 +5,22 @@
 // الربط وحدها (ترحيل 20261201510000). الاستحقاق لا يُخزَّن: يُشتق من حالته في البرنامج وقت السؤال.
 // قبل الترحيل لا توجد الدوال: ready:false فلا يظهر معيّن البوابة لأحد ولا يفشل شيء. والحساب التجريبي خارج المنظومة.
 import { audit, db, Fail, hash, randomToken } from './core.ts';
-import { ecoEligible, ecoEntitled, ecoLinks, ECO_TICKET_RE } from './eco.js';
+import { approvalOf, inProgram } from './logic.js';
+import { ecoEntitled, ecoLinks, ECO_TICKET_RE } from './eco.js';
 
 type Body = Record<string, any>;
 const pub = () => (db as any).schema('public');
 const OFF = { success: true, ready: false, member: false };
 
-function shape(p: any, s: any) {
-  return { success: true, ready: true, member: s?.member === true, joined_at: s?.joined_at || null, eligible: ecoEligible(p.status),
+// من اعتُمد مساره وهو داخل البرنامج: قاعدة بوابة البرنامج نفسها (index.ts)، من تسكيناته لا من حالته وحدها
+async function eligibleNow(p: any): Promise<boolean> {
+  if (!inProgram(p.status)) return false;
+  const { data, error } = await db.from('placements').select('dimension, level, approved_at').eq('participant_id', p.id);
+  return !error && approvalOf(data || []).approved;
+}
+
+function shape(p: any, s: any, eligible: boolean) {
+  return { success: true, ready: true, member: s?.member === true, joined_at: s?.joined_at || null, eligible,
     found: Object.fromEntries(Object.entries(s?.found || {}).map(([k, v]) => [k, v === true])),
     links: Array.isArray(s?.links) ? s.links : [],
     // أدوات المنظومة الموصولة من سجلها (eco_apps). قبل ترحيل السجل لا تأتي، فيعرض التطبيق قائمته المبنية
@@ -23,7 +31,7 @@ export async function state(p: any) {
   if (p?.is_demo || !p?.email) return OFF;
   const { data, error } = await pub().rpc('eco_member_state', { p_email: p.email });
   if (error) return OFF;
-  return shape(p, data);
+  return shape(p, data, await eligibleNow(p));
 }
 
 export async function join(p: any, b: Body) {
@@ -32,7 +40,7 @@ export async function join(p: any, b: Body) {
   const { data, error } = await pub().rpc('eco_join', { p_email: p.email, p_app: 'leaders', p_ref: String(p.id), p_links: ecoLinks(b.links) });
   if (error) throw new Fail('تعذّر الدخول إلى المنظومة الآن، حاول بعد قليل', 503, 'busy');
   await audit('participant', p.id, 'eco.join', 'eco_members', null, null, { links: data?.links || [] });
-  return shape(p, data);
+  return shape(p, data, await eligibleNow(p));
 }
 
 export async function leave(p: any) {
@@ -40,7 +48,7 @@ export async function leave(p: any) {
   const { data, error } = await pub().rpc('eco_leave', { p_email: p.email });
   if (error) throw new Fail('تعذّر الخروج من المنظومة الآن، حاول بعد قليل', 503, 'busy');
   await audit('participant', p.id, 'eco.leave', 'eco_members', null);
-  return shape(p, data);
+  return shape(p, data, await eligibleNow(p));
 }
 
 // ── العبور بين الأدوات (المرحلة 2، ترحيل 20261201520000) ──
@@ -59,7 +67,7 @@ export async function ticket(p: any, b: Body) {
   if (e1) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
   const gate = (st?.apps || []).find((a: any) => a.key === app)?.gate;
   const raw = randomToken();
-  const { data, error } = await pub().rpc('eco_ticket_issue', { p_email: p.email, p_app: app, p_hash: await hash(raw), p_entitled: ecoEntitled(gate, p.status) });
+  const { data, error } = await pub().rpc('eco_ticket_issue', { p_email: p.email, p_app: app, p_hash: await hash(raw), p_entitled: ecoEntitled(gate, await eligibleNow(p)) });
   if (error) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
   if (!data?.ok) { const [msg, code] = TICKET_FAIL[data?.reason] || ['تعذّر العبور الآن', 400]; throw new Fail(msg, code, `eco_${data?.reason || 'failed'}`); }
   await audit('participant', p.id, 'eco.ticket', 'eco_tickets', null, null, { app });

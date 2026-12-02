@@ -43,7 +43,10 @@ test('من لم ينضم: يُسأل ويؤكد ما يُربط، ثم المش�
   const d = await door(page).boundingBox(), logo = await page.locator('.topbar-logo img').boundingBox();
   expect(Math.abs(d.x + d.width / 2 - (logo.x + logo.width * 0.0476))).toBeLessThan(1.5);
   expect(Math.abs(d.y + d.height / 2 - (logo.y + logo.height * 0.4505))).toBeLessThan(1.5);
+  // هدف اللمس 44، بلا كلمة حول المعيّن
+  expect(d.width).toBeGreaterThanOrEqual(44); expect(d.height).toBeGreaterThanOrEqual(44);
   await door(page).click();
+  await expect(page.locator('.eco-door-hint')).toHaveCount(0);
   const ask = page.getByRole('dialog', { name: 'ادخل المنظومة' });
   await expect(ask).toBeVisible();
   await expect(ask.getByRole('checkbox', { name: 'المخطِّط' })).toBeChecked();
@@ -59,7 +62,10 @@ test('من لم ينضم: يُسأل ويؤكد ما يُربط، ثم المش�
   const tools = hub(page).locator('.eco-tool');
   await expect(tools).toHaveCount(4);
   await expect(tools.nth(1)).toContainText('مرتبط بملفك');
-  await expect(tools.nth(2)).toContainText('يُفتح لك عند دخولك البرنامج');
+  await expect(tools.nth(2)).toContainText('يُفتح لك عند اعتماد مسارك');
+  // غير المفتوحة له بطاقة للاطلاع لا رابط، فلا تقوده إلى شاشة دخول الأداة
+  await expect(tools.nth(2)).not.toHaveAttribute('href', /./);
+  await expect(tools.nth(2)).toHaveAttribute('aria-disabled', 'true');
   await expect(tools.nth(3)).toContainText('باشتراك');
   expect(await page.evaluate(() => document.getElementById('root').inert)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
