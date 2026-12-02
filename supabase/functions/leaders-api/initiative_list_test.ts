@@ -148,3 +148,21 @@ Deno.test('التنزيل المقصوص يكتب سطره وعليه truncated'
   const line = tables.audit_log.find((x) => x.action === 'capstones.export')!;
   assertEquals([line.after.truncated, line.after.count], [true, 25]);
 });
+
+Deno.test('طابور التنقل (ids:1، المرحلة 2): ترتيب المعرّفات للمجموعة كلها يطابق ترتيب الصفحات عبر حدودها، وبلا ids لا يُرسل', async () => {
+  world(130);
+  for (const body of [{ sort: 'name' }, { sort: '-at', stage: 'submitted' }, { sort: 'waited' }]) {
+    const seen: string[] = [];
+    for (let page = 1; ; page++) {
+      const r: any = await IL.listInitiatives({ kind: 'admin' }, { ...body, page, per: 7 });
+      seen.push(...ids(r));
+      if (page >= r.pages) break;
+    }
+    const q: any = await IL.listInitiatives({ kind: 'admin' }, { ...body, page: 1, per: 1, ids: 1 });
+    assertEquals(q.ids, seen);
+    assertEquals(q.ids_truncated, false);
+    assertEquals(q.total, seen.length);
+  }
+  const plain: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 5 });
+  assertEquals('ids' in plain, false);
+});

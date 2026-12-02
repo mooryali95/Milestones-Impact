@@ -22,6 +22,8 @@ export type ListScope = { kind: 'admin' } | { kind: 'xp'; expertId: string };
 export const PER_DEFAULT = 50;
 export const PER_MAX = 100;
 export const EXPORT_CAP = 2000;
+// سقف طابور التنقل (ids): معرّفات فقط، فيكفي لأي مجموعة مفلترة واقعية دون رد ضخم
+export const IDS_CAP = 5000;
 // الجاهزية المحفوظة تُفلتر ويُرتَّب بها بعد المرحلة 1ب (حفظها وتعبئتها). قبلها يُتجاهل الفلتر ويُرتَّب بالتسليم
 export const READY_PERSISTED = false;
 
@@ -191,7 +193,10 @@ export async function listInitiatives(scope: ListScope, b: Body = {}) {
   const pages = Math.max(1, Math.ceil(hits.length / per));
   const page = Math.min(pages, Math.max(1, Math.floor(Number(b.page)) || 1));
   const out = await enrichPage(hits.slice((page - 1) * per, page * per), { titles });
-  return { success: true, rows: out, capstones: out, total: hits.length, page, per, pages, sort: q.sort, counts, facets: await facetsOf(rows, reviewersOk) };
+  // ids: ترتيب المعرّفات للمجموعة المفلترة كلها (معرّفات فقط)، لطابور «السابق والتالي» في صفحة المبادرة (المرحلة 2).
+  // الترتيب نفسه الذي تُقطع منه الصفحات، فالتالي بعد آخر صف في صفحة هو أول صف في التي تليها. بسقف IDS_CAP صريح
+  const idsOut = b.ids ? { ids: hits.slice(0, IDS_CAP).map((r) => r.participant_id), ids_truncated: hits.length > IDS_CAP } : {};
+  return { success: true, rows: out, capstones: out, total: hits.length, page, per, pages, sort: q.sort, counts, facets: await facetsOf(rows, reviewersOk), ...idsOut };
 }
 
 // الفلاتر في سطر التدقيق: المفاتيح المعروفة وحدها، والبحث بطوله لا بنصه (أقل ما يلزم)

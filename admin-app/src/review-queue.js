@@ -4,20 +4,55 @@
 // فتح مشارك من القائمة المفلترة يحفظ ترتيبها كما يراه المدير، فيتنقل في ملفه بين «السابق» و«التالي»
 // دون الرجوع للقائمة. لقطة في هذه الجلسة من المتصفح فقط: لا خادم ولا مصدر ثانٍ للبيانات.
 
+import { decodeState, encodeState } from './filters.js';
+
 const KEY = 'mi_admin_review_queue';
 const MAX = 500; // حد قائمة المشاركين على الخادم
+const MAX_SERVER = 5000; // طابور من الخادم (ids في admin.capstones، IDS_CAP في initiative-list.ts)
 
-/** يحفظ ترتيب القائمة الظاهرة ووصفها عند فتح أحد صفوفها */
-export function saveQueue(ids, label = '') {
-  const list = [...new Set((ids || []).filter(Boolean))].slice(0, MAX);
-  try { sessionStorage.setItem(KEY, JSON.stringify({ ids: list, label: String(label || '') })); } catch { /* التخزين محجوب: لا تنقل */ }
+/** يحفظ ترتيب القائمة الظاهرة ووصفها عند فتح أحد صفوفها.
+ * scope يفصل طابور شاشة عن أخرى (المشاركون بلا scope، والمبادرات 'capstones')، وctx سياق القائمة كما في الرابط (ctxParam)
+ * فيُعرف أن الطابور المحفوظ لهذه القائمة نفسها لا لغيرها. stale: قرار اتُّخذ بعد حفظه فيُعاد جلبه قبل الاعتماد عليه */
+export function saveQueue(ids, label = '', { scope = '', ctx = null, stale = false } = {}) {
+  const list = [...new Set((ids || []).filter(Boolean))].slice(0, scope ? MAX_SERVER : MAX);
+  const q = { ids: list, label: String(label || '') };
+  if (ctx != null) q.ctx = String(ctx);
+  if (stale) q.stale = true;
+  try { sessionStorage.setItem(KEY + (scope ? `_${scope}` : ''), JSON.stringify(q)); } catch { /* التخزين محجوب: لا تنقل */ }
 }
 
-export function readQueue() {
+export function readQueue(scope = '') {
   try {
-    const q = JSON.parse(sessionStorage.getItem(KEY));
-    return q && Array.isArray(q.ids) ? { ids: q.ids.filter((x) => typeof x === 'string'), label: String(q.label || '') } : null;
+    const q = JSON.parse(sessionStorage.getItem(KEY + (scope ? `_${scope}` : '')));
+    if (!q || !Array.isArray(q.ids)) return null;
+    const out = { ids: q.ids.filter((x) => typeof x === 'string'), label: String(q.label || '') };
+    if (typeof q.ctx === 'string') out.ctx = q.ctx;
+    if (q.stale === true) out.stale = true;
+    return out;
   } catch { return null; }
+}
+
+/** يعلّم الطابور المحفوظ قديمًا بعد قرار، فتعيد الصفحة التالية جلبه من الخادم */
+export function staleQueue(scope = '') {
+  const q = readQueue(scope);
+  if (q) saveQueue(q.ids, q.label, { scope, ctx: q.ctx ?? null, stale: true });
+}
+
+// ── سياق القائمة في الرابط (المرحلة 2 من صفحة المبادرات، قرار المالك): #/leaders/capstones/<id>?ctx=<الفلاتر>
+// الفلاتر وحدها: لا نص بحث (قد يكون اسمًا) ولا رقم صفحة (الطابور المجموعة المفلترة كلها لا صفحة منها)، فالرابط بلا بيانات
+// شخصية، ويعمل في تبويب جديد أو رابط مشارك: تعيد الصفحة بناء الطابور من الخادم بالفلاتر نفسها
+const CTX_DROP = ['q', 'page'];
+export function ctxParam(state) {
+  const clean = Object.fromEntries(Object.entries(state || {}).filter(([k]) => !CTX_DROP.includes(k)));
+  return new URLSearchParams({ ctx: encodeState(clean) }).toString();
+}
+/** الفلاتر من سؤال الرابط، أو null إن لم يكن فيه سياق قائمة (فُتحت الصفحة من خارج أي قائمة) */
+export function readCtx(qs, keys) {
+  const p = new URLSearchParams(qs || '');
+  if (!p.has('ctx')) return null;
+  const st = decodeState(p.get('ctx'), keys);
+  for (const k of CTX_DROP) if (k in st) st[k] = '';
+  return st;
 }
 
 /** موضع المشارك في القائمة وجاراه، أو null إن فُتح من خارجها (رابط مباشر أو شاشة أخرى) */
@@ -62,4 +97,13 @@ export function takeSpot(scope = '') {
     sessionStorage.removeItem(SPOT);
     return typeof s.y === 'number' ? { y: s.y, id: typeof s.id === 'string' ? s.id : '' } : null;
   } catch { return null; }
+}
+
+/** بعد قرار أخرج المبادرة من القائمة: التالية لها هي أول ما بعدها في الطابور القديم وما زال في الجديد */
+export function nextAfter(oldIds, newIds, id) {
+  const now = new Set(newIds || []);
+  const old = oldIds || [];
+  const i = old.indexOf(id);
+  if (i >= 0) for (const x of old.slice(i + 1)) if (now.has(x) && x !== id) return x;
+  return (newIds || []).find((x) => x !== id && !old.slice(0, Math.max(0, i)).includes(x)) || null;
 }

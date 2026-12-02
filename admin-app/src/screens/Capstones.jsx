@@ -23,6 +23,10 @@ import { demoDaysAr } from '../DemoLinks.jsx';
 import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
 import UnifiedExport from '../UnifiedExport.jsx';
 import DecisionPanel from './DecisionPanel.jsx';
+import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
+import { ctxParam, nextAfter, queueLabel, readCtx, readQueue, saveQueue, staleQueue } from '../review-queue.js';
+import { readQuery } from '../route.js';
+import { decodeState } from '../filters.js';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, isFiltered, presetCounts, sortRows } from '../filters.js';
 import { HEALTH_CHIP, TrackingPanel } from './Outcomes.jsx';
@@ -205,7 +209,7 @@ export function ChapterLevel({ s }) {
   );
 }
 
-function Review({ d, canWrite, onSaved, onFailed }) {
+function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
   const { toast, confirm } = useUI();
   const c = d.capstone;
   const [scores, setScores] = useState(() => c.scores || {});
@@ -233,7 +237,8 @@ function Review({ d, canWrite, onSaved, onFailed }) {
     return { lines: [`الدرجات: ${given.length} من ${d.rubric.length} أبعاد${given.length ? ` (${given.map((r) => `${r.title} ${scores[r.key]}`).join('، ')})` : ''}`,
       note.trim() ? 'خلاصتك تصل المشارك من فريق البرنامج.' : { text: 'لم تكتب خلاصة للمشارك.', tone: 'warn' }] };
   };
-  const send = async (decision, exceptional = false) => {
+  const send = async (decision, exceptional = false, andNext = false) => {
+    if (busy) return;   // لا إرسال ثانٍ وطلب القرار جارٍ
     if (decision === 'return' && !(await confirm(exceptional ? 'إعادة استثنائية بعد استنفاد التحسين المتاح، ويُسجَّل سببها في سجل التدقيق. متابعة؟'
       : kind === 'sponsor_round' ? 'تُعاد الوثيقة للمشارك بعد ملاحظات الراعي، ولا تُحسب من التحسين المتاح. متابعة؟'
       : 'تُعاد الوثيقة للمشارك ليحسّنها، وهذا التحسين الوحيد المتاح له. متابعة؟', summary()))) return;
@@ -250,7 +255,7 @@ function Review({ d, canWrite, onSaved, onFailed }) {
     // أي خطأ يعيد تحميل الوثيقة، فلا تبقى الشاشة على حالة تغيّرت على الخادم. ومنه 409 stale: قرر غيرك للتو، فتظهر رسالة الخادم ثم القرار القائم
     if (!r.success) { toast(r.message); onFailed(); return; }
     toast(r.warning || (decision === 'return' ? 'أُعيدت للمشارك' : r.capstone?.status === 'accepted' && !endorse ? 'قُيّمت الوثيقة، وتُعتمد بعد مهلة إعادة التقديم' : why || noSponsor ? 'اعتُمدت الوثيقة' : 'قُبلت وأُرسل طلب التأييد'));
-    onSaved(r);   // تحديث العدّادات من L نفسه (CHANGES_PENDING)
+    onSaved(r, andNext);   // تحديث العدّادات من L نفسه (CHANGES_PENDING)، وandNext: فتح التالية في الطابور (المرحلة 2)
   };
   return (
     <section className="la-card cps-review">
@@ -259,7 +264,7 @@ function Review({ d, canWrite, onSaved, onFailed }) {
       {d.card_note && <p className="la-warn" role="note" data-card-pending>{d.card_note}</p>}
       {endorse && d.sponsor_self && <p className="la-warn" role="note">بريد الراعي في بطاقة المبادرة هو بريد المشارك نفسه، فلا يُرسل له طلب تأييد. القبول يعتمدها دون تأييد، أو أعدها له ليكتب بريد راعيها.</p>}
       {endorse && !!d.sponsor_warnings?.length && <p className="la-muted small" role="note">تنبيه عن بريد الراعي (لا يمنع القبول): {d.sponsor_warnings.join('، ')}. تأكد أنه صاحب قرار يعرف المبادرة قبل أن يُدعى.</p>}
-      <fieldset disabled={!canWrite || !!busy}>
+      <fieldset disabled={!canWrite || !!busy} data-qbusy={busy ? '' : undefined}>
         {d.rubric.map((r) => (
           <div key={r.key} className="cps-crit">
             <div className="la-row between"><b>{r.title}</b><span className="la-row">{r.level && <span className="la-chip" title="مراسي هذا البعد مكتوبة لمستوى المشارك في إطاره، فالدرجة تُقرأ نسبةً إلى مستواه">مراسي مستوى {LEVEL_AR[r.level]}</span>}{r.dimension === d.priority && <span className="la-chip warn">الوزن ×{PRIORITY_WEIGHT}</span>}</span></div>
@@ -279,6 +284,9 @@ function Review({ d, canWrite, onSaved, onFailed }) {
         <div className="la-row">
           <button className="btn-sm primary" disabled={waiveShort} title={waiveShort ? 'اكتب سبب الاعتماد دون تأييد (عشرة أحرف على الأقل)' : undefined} onClick={() => send('accept')}>{busy === 'accept' ? 'لحظة…' : !endorse ? 'قبول واعتماد' : noSponsor ? 'قبول واعتماد دون راعٍ' : why ? 'قبول واعتماد' : 'قبول وطلب تأييد الراعي'}</button>
           {canReturn && <button className="btn-sm ghost" onClick={() => send('return')}>{busy === 'return' ? 'لحظة…' : 'إعادة للتحسين'}</button>}
+          {/* القرار ثم التالية في الطابور (المرحلة 2): القرار نفسه بتأكيده، ثم تُفتح التالية بدل البقاء هنا */}
+          {hasNext && <button className="btn-sm" data-testid="accept-next" disabled={waiveShort || !!busy} onClick={() => send('accept', false, true)}>{busy ? 'لحظة…' : !endorse || noSponsor || why ? 'قبول واعتماد ثم التالية' : 'قبول وطلب التأييد ثم التالية'}</button>}
+          {hasNext && canReturn && <button className="btn-sm ghost" data-testid="return-next" disabled={!!busy} onClick={() => send('return', false, true)}>{busy ? 'لحظة…' : 'إعادة للتحسين ثم التالية'}</button>}
           {!canReturn && <small className="la-muted">استُنفد التحسين المتاح، فالقرار قبول بالمعيار، إلا إعادة استثنائية بسبب مكتوب.</small>}
         </div>
         {!canReturn && (
@@ -502,12 +510,68 @@ function InitiativeExport({ id, d, canWrite }) {
   );
 }
 
-function Detail({ id, canWrite, onBack, onPerson }) {
+// طابور صفحة المبادرة (المرحلة 2 من صفحة المبادرات): سياق القائمة من الرابط (ctxKey، الفلاتر وحدها)، والطابور ترتيب المجموعة
+// المفلترة كلها من الخادم (admin.capstones بـids:1)، لا صفحة منها: فالتالي بعد آخر صف في صفحة هو أول صف في التي تليها.
+// يُحفظ للجلسة بسياقه، ولا يُجلب إلا إن غاب (تبويب جديد أو رابط مشارك) أو تغير السياق أو قُرر بعد حفظه (stale)
+const CAP_Q = 'capstones';
+// فُتحت الصفحة بتنقل في الطابور (السابق/التالي/وانتقل للتالي): الزر المنقور زال مع الصفحة القديمة، فيُنقل التركيز لعنوانها وتُرفع لأعلى
+let capNavFocus = false;
+export function capPos(q, id) {
+  const i = q?.ids?.indexOf(id) ?? -1;
+  if (i < 0) return null;
+  return { index: i + 1, total: q.ids.length, prev: q.ids[i - 1] || null, next: q.ids[i + 1] || null, label: q.label || '' };
+}
+// البذرة قبل الجلب من الطابور المحفوظ لهذا السياق وحده وغير المتقادم، وإلا لا موضع حتى يصل الجلب (لا موضع قائمة أخرى ولا تنقل فيها)
+export function seedPos(q, id, ctxKey) {
+  return q && q.ctx === ctxKey && !q.stale ? capPos(q, id) : null;
+}
+export function useCapQueue(id, ctxKey) {
+  const [st, setSt] = useState(() => ({ pos: ctxKey == null ? null : seedPos(readQueue(CAP_Q), id, ctxKey), left: null, loading: ctxKey != null }));
+  const run = useCallback(async ({ force = false, decided = false } = {}) => {
+    if (ctxKey == null) { setSt({ pos: null, left: null, loading: false }); return; }
+    const old = readQueue(CAP_Q);
+    const mine = old && old.ctx === ctxKey ? old : null;
+    let q = mine;
+    if (force || !mine || mine.stale || !mine.ids.includes(id)) {
+      const f = decodeState(ctxKey, CAP_KEYS);
+      const r = await L('admin.capstones', { ...capQuery(f, ''), page: 1, per: 1, ids: 1 }).catch(() => null);
+      if (r?.success && Array.isArray(r.ids)) {
+        q = { ids: r.ids, truncated: !!r.ids_truncated, label: queueLabel(CAP_VIEWS, f.view) || queueLabel(CAP_PRESETS, f.view) };
+        saveQueue(q.ids, q.label, { scope: CAP_Q, ctx: ctxKey });
+      }
+    }
+    const pos = capPos(q, id);
+    setSt({ pos, left: q && !pos ? (q.truncated ? { beyond: true } : { decided, next: nextAfter(mine?.ids, q.ids, id) }) : null, loading: false, failed: !q });
+  }, [id, ctxKey]);
+  useEffect(() => { run(); }, [run]);
+  return { ...st, run };
+}
+
+function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounce = null }) {
   const { toast } = useUI();
+  const queue = useCapQueue(id, ctxKey);
+  const go = useCallback((x) => onGo(x), [onGo]);
+  useQueueKeys(queue.pos, go);
+  // بعد أي قرار: الطابور المحفوظ قديم. «وانتقل للتالي» يفتح التالية (وتعيد جلبه)، وإلا يُجلب هنا فيظهر إن خرجت من القائمة
+  const decided = (andNext = false) => {
+    staleQueue(CAP_Q);
+    if (andNext && queue.pos?.next) go(queue.pos.next);
+    else queue.run({ force: true, decided: true });
+  };
   const [d, setD] = useState(null);
   const [blocked, setBlocked] = useState(null);   // ما ينقص لإصدار الوثيقة المؤسسية: قائمة لا تنبيه طويل
   const load = useCallback(() => L('admin.capstone', { participant_id: id }).then((r) => setD(r.success ? { ...r, participant_id: id } : r)), [id]);
   useEffect(() => { load(); }, [load]);
+  const headRef = useRef(null);
+  useEffect(() => {
+    if (!d?.success || !capNavFocus) return;
+    capNavFocus = false;
+    scrollTo?.(0, 0);
+    headRef.current?.focus({ preventScroll: true });
+  }, [d]);
+  // الموضع وحال التحميل يُعلنان من منطقة حية ثابتة في الأب، لا من شريط يُعاد تركيبه مع كل مبادرة فلا يُقرأ
+  const said = ctxKey == null ? '' : queue.pos ? `${queue.pos.index} من ${queue.pos.total}` : queue.loading ? 'جارٍ تحميل القائمة للتنقل' : queue.failed ? 'تعذّر تحميل القائمة' : queue.left ? 'المبادرة ليست ضمن القائمة' : '';
+  useEffect(() => { onAnnounce?.(said); }, [said, onAnnounce]);
   if (!d) return <Spinner />;
   if (!d.success) return <div className="la-err" role="alert">{d.message}</div>;
   const m = d.doc.meta;
@@ -515,11 +579,21 @@ function Detail({ id, canWrite, onBack, onPerson }) {
   const lead = d.leader;
   return (
     <div className="cps">
-      <button className="la-link" onClick={onBack}>→ كل المبادرات</button>
+      <QueueNav pos={queue.pos} onBack={onBack} onNav={go} allLabel={ctxKey == null ? '→ كل المبادرات' : '→ القائمة'} aria="التنقل بين مبادرات القائمة"
+        outside={ctxKey == null ? 'فُتحت المبادرة من خارج قائمة، فافتحها من قائمة المبادرات للتنقل بينها بالسابق والتالي.' : queue.loading ? 'جارٍ تحميل القائمة للتنقل…' : queue.failed ? 'تعذّر تحميل القائمة التي فُتحت منها، فلا تنقل الآن.' : ''} />
+      {queue.left && (
+        <section className="la-card" role="status" data-testid="cap-left">
+          <p>{queue.left.beyond ? 'القائمة التي فُتحت منها أطول من حد التنقل، وهذه المبادرة بعده، فلا سابق لها ولا تالٍ هنا. ضيّق الفلاتر للتنقل بينها.' : queue.left.decided ? 'هذه المبادرة لم تعد ضمن القائمة التي فُتحت منها بعد القرار، فلا سابق لها فيها ولا تالٍ.' : 'هذه المبادرة ليست ضمن القائمة التي فُتحت منها، فلا سابق لها فيها ولا تالٍ.'}</p>
+          <div className="la-row">
+            {queue.left.next && <button type="button" className="btn-sm" onClick={() => go(queue.left.next)}>التالية في القائمة</button>}
+            <button type="button" className="btn-sm ghost" onClick={onBack}>العودة للقائمة</button>
+          </div>
+        </section>
+      )}
       <section className="la-card cps-head">
         <div>
           <small className="la-muted">{m.participant?.name} · {m.org?.name || <Missing reason={CAP_MISSING.org} />} · {m.scope_title || <Missing reason={CAP_MISSING.scope} />} · {m.track?.title || ''}</small>
-          <h2>{m.initiative || <Untitled name={m.participant?.name} />}</h2>
+          <h2 ref={headRef} tabIndex={-1}>{m.initiative || <Untitled name={m.participant?.name} />}</h2>
           <div className="la-row">
             <CapChip status={c.status} />
             <span className="la-chip">الجاهزية {d.readiness}%</span>
@@ -544,12 +618,12 @@ function Detail({ id, canWrite, onBack, onPerson }) {
       )}
 
       {/* لوحة القرار (تدقيق نقاط القرار 2026-11-30): المرحلة ومن ينتظر والمتاح، ونموذج المراجعة داخلها حين تُرسل الوثيقة */}
-      <DecisionPanel d={d} id={id} canWrite={canWrite} onReload={load}>
+      <DecisionPanel d={d} id={id} canWrite={canWrite} onReload={load} hasNext={!!queue.pos?.next} onDecided={decided}>
         {c.status === 'submitted' && <VersionChanges changes={d.changes} />}
-        {c.status === 'submitted' && <Review d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} onFailed={load} />}
+        {c.status === 'submitted' && <Review d={d} canWrite={canWrite} hasNext={!!queue.pos?.next} onSaved={(r, andNext) => { setD({ ...r, participant_id: id }); decided(andNext); }} onFailed={load} />}
       </DecisionPanel>
       {!d.decision_state && c.status === 'submitted' && <VersionChanges changes={d.changes} />}
-      {!d.decision_state && c.status === 'submitted' && <Review d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} onFailed={load} />}
+      {!d.decision_state && c.status === 'submitted' && <Review d={d} canWrite={canWrite} hasNext={!!queue.pos?.next} onSaved={(r, andNext) => { setD({ ...r, participant_id: id }); decided(andNext); }} onFailed={load} />}
 
       {/* حقول قريبة جدًا من المثال المحلول: تنبيه للمستشار لا يمنع (مرافق بناء المبادرة 4ب، example-check.js) */}
       {(() => {
@@ -729,7 +803,9 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   const counts = useMemo(() => (server ? viewCounts(list.counts) : presetCounts(all, CAP_PRESETS)), [list]);
   const presets = server ? CAP_VIEWS : CAP_PRESETS;
   // الافتراضي «بانتظار مراجعتك»، وإن كان فارغًا والعرض آليًا اختارت firstNonEmpty أول عرض فيه وثائق (الدالة نفسها في الخبراء)
-  const [f, setRaw, clearF, replaceF, picked] = useFilters(CAP_KEYS, {}, { scope: 'capstones', defaults: { view: 'submitted' }, autoView: { presets, counts: list?.success ? counts : {} } });
+  // صفحة مبادرة مفتوحة: سياق قائمتها في الرابط (?ctx=)، فلا تكتب الفلاتر فوقه، وتبدأ القائمة منه عند العودة (تبويب جديد أو رابط مشارك)
+  const ctxKey = capId ? new URLSearchParams(readQuery()).get('ctx') : null;
+  const [f, setRaw, clearF, replaceF, picked] = useFilters(CAP_KEYS, (capId && readCtx(readQuery(), CAP_KEYS)) || {}, { scope: 'capstones', defaults: { view: 'submitted' }, autoView: { presets, counts: list?.success ? counts : {} }, hold: !!capId });
   // أي فلتر غير الصفحة يعيدها إلى الأولى
   const setF = (patch) => setRaw('page' in patch ? patch : { ...patch, page: '' });
   const [q, setQ] = useState(f.q || '');
@@ -781,7 +857,16 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   // رابط بصفحة بعد الأخيرة (تغيرت النتائج): يُنقل إلى آخر صفحة بدل «لا نتائج»
   const pastEnd = server && !rows.length && list.total > 0 && (list.page || 1) > pages;
   useEffect(() => { if (pastEnd) setRaw({ page: String(pages) }); }, [pastEnd, pages]);
-  if (capId) return <Detail id={capId} canWrite={canWrite} onBack={() => onOpen(null)} onPerson={onPerson} />;
+  const ctxQuery = ctxKey == null ? '' : new URLSearchParams({ ctx: ctxKey }).toString();
+  const [said, setSaid] = useState('');
+  const goCap = useCallback((x) => { capNavFocus = true; onOpen(x, ctxQuery); }, [ctxQuery, onOpen]);
+  if (capId) return <><p className="sr-only" aria-live="polite" role="status">{said}</p><Detail key={capId} id={capId} canWrite={canWrite} onBack={() => onOpen(null)} onPerson={onPerson} ctxKey={ctxKey} onGo={goCap} onAnnounce={setSaid} /></>;
+  // فتح صف: سياق القائمة (الفلاتر) في الرابط. القائمة القديمة في المتصفح (رد بلا عدادات) تحفظ صفوفها الظاهرة طابورًا بسياقها
+  const openRow = (pid) => {
+    const qs = ctxParam(f);
+    if (!server) saveQueue(rows.map((x) => x.participant_id), queueLabel(CAP_PRESETS, f.view), { scope: CAP_Q, ctx: new URLSearchParams(qs).get('ctx') });
+    onOpen(pid, qs);
+  };
   return (
     <section className="la-card">
       <h3>وثائق المبادرات</h3>
@@ -799,7 +884,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
             return k ? <SortTh key={c.key} k={k} state={f} set={setF}>{c.label}</SortTh> : <th key={c.key}>{c.label}</th>;
           })}</tr></thead>
           <tbody>{rows.map((x) => (
-            <tr key={x.participant_id} className="la-click" data-row={x.participant_id} tabIndex={0} onClick={() => onOpen(x.participant_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(x.participant_id); } }}>
+            <tr key={x.participant_id} className="la-click" data-row={x.participant_id} tabIndex={0} onClick={() => openRow(x.participant_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRow(x.participant_id); } }}>
               {cols.map((c) => <td key={c.key} data-col={c.key}>{c.cell(x)}</td>)}
             </tr>
           ))}</tbody>

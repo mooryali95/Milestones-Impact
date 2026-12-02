@@ -73,7 +73,7 @@ describe('جدول المبادرات', () => {
     expect(tr.querySelector('td[data-col="name"] .la-link').textContent).toBe(SUBMITTED.initiative);
     await act(async () => tr.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     expect(onOpen).toHaveBeenCalledTimes(2);
-    expect(onOpen).toHaveBeenCalledWith('p3');
+    expect(onOpen).toHaveBeenCalledWith('p3', 'ctx=view%3Dsubmitted');   // سياق القائمة يُحمل في الرابط (المرحلة 2)
     const chip = tr.querySelector('.st-chip');
     expect(chip.dataset.status).toBe('submitted');
     expect(chip.className).toContain('warn');
