@@ -212,12 +212,18 @@ describe('SSPDF: حال العبور لمن يرسم', () => {
   });
   it('الربط: الإطار قبل React، وشاشة الدخول لا تومض، والفشل سطر واحد، والمعيّن ينبض بلا كلمة', () => {
     const main = read('SSPDF/src/main.jsx');
-    expect(main).toContain('if (stashEcoTicket(window)) mountEcoArrival(window);');
+    expect(main).toContain('const ecoHop = stashEcoHop(window);');
+    expect(main).toContain('if (stashEcoTicket(window) || ecoHop) mountEcoArrival(window);');
+    // طلب العبور يُلتقط قبل التذكرة: من جاء بالاثنين فالتذكرة أولى
+    expect(main.indexOf('stashEcoHop(window)')).toBeLessThan(main.indexOf('stashEcoTicket(window)'));
     expect(main.indexOf('mountEcoArrival(window)')).toBeLessThan(main.indexOf('createRoot('));
     const app = read('SSPDF/src/App.jsx');
     expect(app).toContain('else if (ecoRedeeming()) return;');
     expect(app).toContain('if (ecoOutcome() === "failed") setAuthError("تعذّر الدخول من المنظومة، ادخل بالرمز");');
-    expect(app).toContain('useEffect(() => { if (authState !== "checking") releaseEcoArrival(); }, [authState]);');
+    // الإطار يبقى في كل محطة: لا ينفتح قبل أن يستقر العبور، والمغادر لا يرى شاشة الدخول إلا إن بقيت الصفحة بعد المهلة
+    expect(app).toContain('useEffect(() => { if (authState !== "checking" && ecoSettled) releaseEcoArrival(); }, [authState, ecoSettled]);');
+    expect(app).toContain('consumeEcoHop(supabase, { stashed: true }).catch(() => "none").then((hop) => (hop === "left" ? ecoLinger() : null))');
+    expect(app).toContain('.finally(() => setEcoSettled(true));');
     // المعيّن ينبض بفئة is-crossing، والنص في منطقة حالة مخفية وحدها (lib/ecoHub.js يبنيهما، واختبارهما في sspdf-eco-panel.test.js)
     const hub = read('SSPDF/src/lib/ecoHub.js');
     expect(hub).toContain('if (btn) btn.classList.toggle("is-crossing", on);');

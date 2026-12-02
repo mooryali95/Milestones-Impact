@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { repo } from "./lib/repository";
 import { supabase } from "./lib/supabaseClient";
-import { consumeEcoSso, ecoOutcome, ecoRedeeming } from "./lib/ecoSso";
+import { consumeEcoHop, consumeEcoSso, ecoLinger, ecoOutcome, ecoRedeeming } from "./lib/ecoSso";
 import { releaseEcoArrival } from "./lib/ecoFrame";
 import { isProjectLimit, offerUpgrade } from "./lib/ecoQuota";
 import EcoHub from "./components/EcoHub";
@@ -55,6 +55,8 @@ export default function App() {
   const [newMemberRole, setNewMemberRole] = useState("evaluator");
 
   const [authState, setAuthState] = useState(repo ? "checking" : "misconfigured");
+  // استقر العبور من المنظومة (طلبه وتذكرته)، فيصح أن ينفتح إطاره
+  const [ecoSettled, setEcoSettled] = useState(!repo);
   const [authUser, setAuthUser] = useState(null);
   const [authEmail, setAuthEmail] = useState("");
   const [otpCode, setOtpCode] = useState("");
@@ -198,13 +200,15 @@ export default function App() {
     if (!repo) { setHydrated(true); return; }
     // من جاء من منظومة Milestone Impact بتذكرة عبور (#eco=) تُستبدل بدخول قبل قراءة الجلسة (lib/ecoSso.js).
     // التذكرة مُسحت من العنوان والتُقطت في main.jsx قبل أول رسم.
-    consumeEcoSso(supabase, { stashed: true }).catch(() => false).then(() => supabase.auth.getSession()).then(({ data: { session } }) => {
+    // وقبلها طلب العبور (#eco-go= أو #eco-ask=): إن وُجّه المتصفح فالصفحة تغادر، ولا تُعرض شاشة الدخول إلا إن بقيت بعد المهلة.
+    consumeEcoHop(supabase, { stashed: true }).catch(() => "none").then((hop) => (hop === "left" ? ecoLinger() : null))
+      .then(() => consumeEcoSso(supabase, { stashed: true })).catch(() => false).then(() => supabase.auth.getSession()).then(({ data: { session } }) => {
       if (session) { afterLogin(session.user); return; }
       if (ecoRedeeming()) return;
       // تذكرة لم تُدخل: سطر واحد على شاشة الدخول المعتادة
       if (ecoOutcome() === "failed") setAuthError("تعذّر الدخول من المنظومة، ادخل بالرمز");
       setAuthState("login");
-    });
+    }).catch(() => {}).finally(() => setEcoSettled(true));
     // تحديث التوكن الدوري لا يعني دخولًا جديدًا؛ إعادة التحميل عنده تُضيع آخر التعديلات
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (session && event === "SIGNED_IN") afterLogin(session.user);
@@ -216,8 +220,9 @@ export default function App() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  // إطار العبور ينفتح حين يُعرف حال الدخول، دخل أم لم يدخل (lib/ecoFrame.js)
-  useEffect(() => { if (authState !== "checking") releaseEcoArrival(); }, [authState]);
+  // إطار العبور ينفتح حين يُعرف حال الدخول، دخل أم لم يدخل (lib/ecoFrame.js)، وبعد أن يستقر العبور:
+  // المصدر الداخل بجلسته يبقى إطاره إلى أن يُوجَّه المتصفح إلى الوجهة، فيرى العابر إطارًا واحدًا متصلًا
+  useEffect(() => { if (authState !== "checking" && ecoSettled) releaseEcoArrival(); }, [authState, ecoSettled]);
 
   useEffect(() => {
     if (!hydrated || !repo) return;

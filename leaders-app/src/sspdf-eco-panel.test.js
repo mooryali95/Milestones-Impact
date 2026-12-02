@@ -11,7 +11,9 @@ const T = 'A'.repeat(43);
 const APPS = [
   { key: 'matrix', name: 'المصفوفة', url: 'https://m', gate: 'subscription', open: false, cross: false },
   { key: 'leaders', name: 'القادة', url: 'https://l', gate: 'home', open: true, cross: false },
-  { key: 'planner', name: 'المخطِّط', url: 'https://p', gate: 'program', open: true, cross: true }];
+  { key: 'planner', name: 'المخطِّط', url: 'https://p', gate: 'program', open: true, cross: true, hop: true }];
+// حال بلا عنوان للأداة: يجري العبور القديم بالتذكرة
+const OLD = { success: true, ready: true, member: true, apps: APPS.map((a) => (a.key === 'planner' ? { ...a, url: undefined } : a)) };
 const MEMBER = { success: true, ready: true, member: true, apps: APPS };
 const down = () => { throw new TypeError('Failed to fetch'); };
 // مؤقّتات محقونة: الوقت يُقدَّم باليد فلا ينتظر الاختبار شيئًا
@@ -26,11 +28,13 @@ function env({ uid = 'u1' } = {}) {
   const win = new JSDOM('<!doctype html><html dir="rtl"><body><div id="host"></div><button id="other">x</button></body></html>').window;
   const doc = win.document;
   const c = clock();
-  const e = { win, doc, c, host: doc.getElementById('host'), state: MEMBER, ticket: { success: true, ticket: T, url: 'https://planner.example/' }, join: MEMBER, asked: [], replaced: [] };
+  const e = { win, doc, c, host: doc.getElementById('host'), state: MEMBER, ticket: { success: true, ticket: T, url: 'https://planner.example/' }, join: MEMBER, asked: [], replaced: [], opened: [] };
   const tab = { opener: {}, close() {}, location: { replace: (u) => e.replaced.push(u) } };
-  win.open = () => tab;
+  win.open = (u) => { e.opened.push(u); return tab; };
+  // النبض بعد فتح الوجهة يُمسك باليد
+  e.pulse = async () => {};
   e.client = { auth: { getSession: async () => ({ data: { session: { access_token: 'tok', user: { id: uid } } } }) } };
-  e.opts = { url: 'https://proj.supabase.co', key: 'ANON', sleep: async () => {}, setTimer: c.setTimer, clearTimer: c.clearTimer,
+  e.opts = { url: 'https://proj.supabase.co', key: 'ANON', sleep: async () => {}, pulse: (ms) => e.pulse(ms), setTimer: c.setTimer, clearTimer: c.clearTimer,
     fetchImpl: async (_u, o) => {
       const action = JSON.parse(o.body).action; e.asked.push(action);
       const s = action === 'eco.tool.ticket' ? e.ticket : action === 'eco.tool.join' ? e.join : e.state;
@@ -187,8 +191,27 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     expect(b.asked.length).toBe(n + 1);
   });
 
+  it('العبور (5أ): الوجهة تُفتح بطلب العبور في لحظة الضغط بلا تذكرة، والمعيّن ينبض لحظة ثم يهدأ وتخرج اللوحة', async () => {
+    const e = env();
+    await e.mount().ready; e.door().click();
+    let gate, asked = null;
+    const held = new Promise((r) => { gate = r; });
+    e.pulse = async (ms) => { asked = ms; await held; };
+    const before = e.asked.length;
+    e.panel().querySelector('[data-key="planner"]').click();
+    // التبويب فُتح في الضغطة نفسها، قبل أي انتظار
+    expect(e.opened).toEqual(['https://p#eco-go=sspdf']);
+    await e.settle(() => asked !== null);
+    const live = e.host.querySelector('[role="status"]');
+    expect([e.door().classList.contains('is-crossing'), live.textContent, asked > 0]).toEqual([true, 'جارٍ العبور', true]);
+    gate();
+    await e.settle(() => !e.door().classList.contains('is-crossing'));
+    expect([live.textContent, e.asked.length - before, e.replaced, e.panel().classList.contains('is-leaving')]).toEqual(['', 0, [], true]);
+  });
+
   it('العبور: المعيّن ينبض والنص في منطقة حالة مخفية خارج اللوحة، وتعذّره بالجملة الموحّدة في تنبيه', async () => {
     const e = env();
+    e.state = OLD;
     await e.mount().ready; e.door().click();
     let gate;
     const held = new Promise((r) => { gate = r; });

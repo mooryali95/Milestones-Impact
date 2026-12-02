@@ -7,6 +7,14 @@
 //   2) تُرسل إلى دالة المشروع نفسه (leaders-api · eco.redeem)، فتُحرق هناك وتعيد token_hash لحساب الدخول.
 //   3) verifyOtp بـmagiclink، صالح لمرة واحدة.
 // استحقاق الأداة يُفحص عند إصدار التذكرة في الخادم. أي فشل يعني شاشة الدخول المعتادة، لا أكثر.
+//
+// العبور الذي تبدؤه الوجهة (المرحلة 5أ): التذكرة تُربط بمتصفح الوجهة، فلا يُدخل رابط من غير صاحبه أحدًا في حساب مرسله.
+//   أ) المصدر يفتح الوجهة على «#eco-go=<المصدر>» بلا تذكرة.
+//   ب) الوجهة تولّد سرًّا يبقى في sessionStorage، وتعيد متصفحها إلى المصدر على «#eco-ask=<الوجهة>&c=<بصمة السر>».
+//      عنوان المصدر من الخادم (eco.origin)، لا من الرابط.
+//   ج) المصدر بجلسته يطلب تذكرة مربوطة بالبصمة، ويوجّه المتصفح إلى عنوان الوجهة الذي يعيده الخادم على «#eco=<تذكرة>».
+//   د) الوجهة تستبدل التذكرة ومعها السر، مرة واحدة.
+// البروتوكول والأسماء هي نفسها في المخطِّط (src/ui/sso.js هناك).
 const TICKET_RE = /^[A-Za-z0-9_-]{43}$/;
 
 // يفصل التذكرة عن بقية جزء # ويبقي البقية كما هي
@@ -38,15 +46,91 @@ export async function fetchTimed(fetchImpl, target, init, ms) {
 }
 const REDEEM_TIMEOUT = 6000;
 
+// ---------- العبور الذي تبدؤه الوجهة (المرحلة 5أ) ----------
+export const ECO_APP = "sspdf";
+export const ECO_PKCE_KEY = "eco.pkce"; // مفتاح واحد في sessionStorage: { v, from, t }
+export const ECO_PKCE_TTL = 5 * 60 * 1000; // السر الأقدم من خمس دقائق يُهمل
+export const ECO_LEAVE_MS = 6000; // إن لم تغادر الصفحة بعد التوجيه يكمل الإقلاع المعتاد
+const HOP_TIMEOUT = 4000;
+const APP_RE = /^[a-z][a-z0-9_]{1,30}$/;
+const CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;
+const VERIFIER_RE = /^[A-Za-z0-9_-]{43}$/;
+
+// يفصل طلبَي العبور عن بقية جزء #: «eco-go=<المصدر>» عند الوجهة، و«eco-ask=<الوجهة>&c=<البصمة>» عند المصدر.
+// الفاسد الشكل يُمسح ولا يُستعمل، و«c» لا تُمسح إلا مع eco-ask. اجتماع الطلبين في رابط واحد فاسد.
+export function takeEcoHop(hash) {
+  const parts = String(hash || "").replace(/^#/, "").split("&").filter(Boolean);
+  const val = (p, k) => { try { return decodeURIComponent(p.slice(k.length)); } catch { return ""; } };
+  const asking = parts.some((p) => p.startsWith("eco-ask="));
+  let go = null, ask = null, challenge = null, n = 0;
+  const rest = parts.filter((p) => {
+    if (p.startsWith("eco-go=")) { go = val(p, "eco-go="); n += 1; return false; }
+    if (p.startsWith("eco-ask=")) { ask = val(p, "eco-ask="); n += 1; return false; }
+    if (asking && p.startsWith("c=")) { challenge = val(p, "c="); return false; }
+    return true;
+  });
+  const okGo = n === 1 && go !== null && APP_RE.test(go) && go !== ECO_APP;
+  const okAsk = n === 1 && ask !== null && APP_RE.test(ask) && ask !== ECO_APP && CHALLENGE_RE.test(challenge || "");
+  return { go: okGo ? go : null, ask: okAsk ? ask : null, challenge: okAsk ? challenge : null, found: n > 0, rest: rest.join("&") };
+}
+
+const b64u = (bytes) => {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+// سر العبور: 32 بايت عشوائية بترميز base64url. يرمي إن غاب التشفير
+export function newEcoVerifier(cryptoImpl = globalThis.crypto) {
+  return b64u(cryptoImpl.getRandomValues(new Uint8Array(32)));
+}
+// بصمة السر: SHA-256 بترميز base64url بلا حشو (43 حرفًا)، كما يحسبها الخادم
+export async function ecoChallenge(verifier, cryptoImpl = globalThis.crypto) {
+  return b64u(new Uint8Array(await cryptoImpl.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+}
+
+// السر في sessionStorage: يبقى في هذا التبويب وحده، ويُحذف عند أول قراءة
+export function saveEcoVerifier(win, v, from, now = Date.now()) {
+  win.sessionStorage.setItem(ECO_PKCE_KEY, JSON.stringify({ v, from, t: now }));
+}
+export function clearEcoVerifier(win) {
+  try { win.sessionStorage.removeItem(ECO_PKCE_KEY); } catch { /* تخزين محجوب */ }
+}
+// يعيد السر إن وُجد وكان حديثًا، ويحذفه في كل حال: لا يُستعمل مرتين
+export function takeEcoVerifier(win, now = Date.now()) {
+  try {
+    const raw = win.sessionStorage.getItem(ECO_PKCE_KEY);
+    if (raw == null) return null;
+    win.sessionStorage.removeItem(ECO_PKCE_KEY);
+    const o = JSON.parse(raw);
+    const age = now - Number(o?.t);
+    return o && typeof o.v === "string" && VERIFIER_RE.test(o.v) && age >= 0 && age < ECO_PKCE_TTL ? o.v : null;
+  } catch { return null; }
+}
+
+const ecoPost = (fetchImpl, url, key, body, ms) => fetchTimed(fetchImpl, String(url).replace(/\/+$/, "") + "/functions/v1/leaders-api", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", apikey: key, Authorization: "Bearer " + key },
+  body: JSON.stringify(body), credentials: "omit", cache: "no-store",
+}, ms);
+const httpsUrl = (u) => (typeof u === "string" && /^https:\/\/[^/#?\s]+/.test(u) ? u.replace(/#.*$/, "") : null);
+
+const rewrite = (win, rest) => {
+  try {
+    const l = win.location;
+    win.history.replaceState(win.history.state, "", l.pathname + l.search + (rest ? "#" + rest : ""));
+  } catch { /* بيئة بلا history */ }
+};
 function scrub(win) {
   const { ticket, found, rest } = takeEcoTicket(win.location.hash);
-  if (found) {
-    try {
-      const l = win.location;
-      win.history.replaceState(win.history.state, "", l.pathname + l.search + (rest ? "#" + rest : ""));
-    } catch { /* بيئة بلا history */ }
-  }
+  if (found) rewrite(win, rest);
   return { ticket, found };
+}
+// طلب العبور يُمسح من العنوان كما تُمسح التذكرة. ومن جاء بتذكرة لا يُنظر في طلب عبوره: التذكرة أولى
+function scrubHop(win) {
+  const withTicket = takeEcoTicket(win.location.hash).found;
+  const hop = takeEcoHop(win.location.hash);
+  if (hop.found) rewrite(win, hop.rest);
+  return withTicket ? { ...hop, go: null, ask: null, challenge: null } : hop;
 }
 
 // التذكرة تُلتقط وتُمسح من العنوان عند تحميل الوحدة، قبل أول رسم (main.jsx)، وتُحفظ هنا إلى أن يستهلكها consumeEcoSso مرة واحدة
@@ -54,6 +138,16 @@ let _stash = null;
 export function stashEcoTicket(win = window) {
   const got = scrub(win);
   if (got.found) _stash = got;
+  return got.found;
+}
+
+// طلب العبور يُلتقط ويُمسح قبل أول رسم كالتذكرة (main.jsx)، قبل stashEcoTicket، ويستهلكه consumeEcoHop مرة واحدة
+let _hop = null;
+let _hopped = false; // توجيه واحد على الأكثر في تحميل الصفحة الواحد
+let _leftAs = null; // أي الطلبين وُجّه به المتصفح: go من الوجهة، ask من المصدر
+export function stashEcoHop(win = window) {
+  const got = scrubHop(win);
+  if (got.found) _hop = got;
   return got.found;
 }
 
@@ -76,18 +170,77 @@ export async function consumeEcoSso(client, { win = window, fetchImpl = (...a) =
   if (stashed) { got = _stash || { ticket: null, found: false }; _stash = null; } else got = scrub(win);
   const { ticket, found } = got;
   if (!found) return false;
+  // السر المحفوظ لهذا العبور يُؤخذ ويُحذف قبل أي طلب: لمرة واحدة، دخل صاحبه أم لم يدخل
+  const verifier = takeEcoVerifier(win);
   if (!ticket || !client || !url || !key) return settle("failed");
   _redeeming = true;
   try {
     const cur = await client.auth.getSession();
     if (cur?.data?.session) return settle("kept");
-    const { body: res } = await fetchTimed(fetchImpl, String(url).replace(/\/+$/, "") + "/functions/v1/leaders-api", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", apikey: key, Authorization: "Bearer " + key },
-      body: JSON.stringify({ action: "eco.redeem", app: "sspdf", ticket }), credentials: "omit", cache: "no-store",
-    }, timeoutMs);
+    // بلا سر محفوظ تُستبدل كما كانت (تذاكر القادة غير مربوطة بعد)
+    const { body: res } = await ecoPost(fetchImpl, url, key, { action: "eco.redeem", app: ECO_APP, ticket, ...(verifier ? { verifier } : {}) }, timeoutMs);
     if (!res || !res.ok || !res.token_hash) return settle("failed");
     const { data, error } = await client.auth.verifyOtp({ token_hash: res.token_hash, type: "magiclink" });
     return !error && !!data?.session ? settle("ok", true) : settle("failed");
   } catch { return settle("failed"); } finally { _redeeming = false; }
 }
+
+// ---------- طلب العبور عند الإقلاع (المرحلة 5أ) ----------
+// يعيد: none بلا طلب أو بطلب فاسد · left وُجّه المتصفح (إلى المصدر بالبصمة، أو إلى الوجهة بالتذكرة) · kept جلسة قائمة
+// عند الوجهة فلا عبور · failed تعذّر عند الوجهة فتُعرض شاشة الدخول بسطرها · stay المصدر بلا جلسة أو تعذّر الإصدار، فيكمل إقلاعه.
+// لا يرمي، ولا يوجّه أكثر من مرة في تحميل الصفحة. عند left يبقى ecoRedeeming قائمًا إلى أن يُستدعى ecoLinger.
+export async function consumeEcoHop(client, { win = window, fetchImpl = (...a) => fetch(...a), stashed = false, timeoutMs = HOP_TIMEOUT,
+  cryptoImpl = globalThis.crypto, now = () => Date.now(),
+  url = import.meta.env?.VITE_SUPABASE_URL, key = import.meta.env?.VITE_SUPABASE_ANON_KEY } = {}) {
+  let hop;
+  if (stashed) { hop = _hop; _hop = null; } else hop = scrubHop(win);
+  if (!hop || !hop.found || (!hop.go && !hop.ask) || _hopped) return "none";
+  const leave = (to) => { _hopped = true; _leftAs = hop.go ? "go" : "ask"; win.location.replace(to); return "left"; };
+  let left = false;
+  _redeeming = true;
+  try {
+    if (hop.go) {
+      // الوجهة: من كان داخلًا يبقى داخلًا ولا عبور
+      const failed = () => { clearEcoVerifier(win); return settle("failed", "failed"); };
+      if (!client || !url || !key) return failed();
+      try {
+        const cur = await client.auth.getSession();
+        if (cur?.data?.session) return settle("kept", "kept");
+        const verifier = newEcoVerifier(cryptoImpl);
+        const challenge = await ecoChallenge(verifier, cryptoImpl);
+        if (!CHALLENGE_RE.test(challenge)) return failed();
+        saveEcoVerifier(win, verifier, hop.go, now());
+        const { body: res } = await ecoPost(fetchImpl, url, key, { action: "eco.origin", app: hop.go }, timeoutMs);
+        const src = res && res.success === true ? httpsUrl(res.url) : null;
+        // عنوان المصدر من الخادم وحده، ولا يُوجَّه إلى هذه الأداة نفسها
+        if (!src || (win.location.origin && src.replace(/\/+$/, "") === String(win.location.origin).replace(/\/+$/, ""))) return failed();
+        left = true;
+        return leave(src + "#eco-ask=" + ECO_APP + "&c=" + challenge);
+      } catch { return failed(); }
+    }
+    // المصدر: بجلسته يصدر تذكرة مربوطة بالبصمة، وعنوان الوجهة من الخادم لا من الرابط. بلا جلسة يكمل إقلاعه المعتاد
+    if (!client || !url || !key) return "stay";
+    try {
+      const { data } = await client.auth.getSession();
+      const token = data?.session?.access_token;
+      if (!token) return "stay";
+      const { body: res } = await ecoPost(fetchImpl, url, key, { action: "eco.tool.ticket", from: ECO_APP, access_token: token, app: hop.ask, challenge: hop.challenge }, timeoutMs);
+      const dest = res && res.success === true && TICKET_RE.test(res.ticket || "") ? httpsUrl(res.url) : null;
+      if (!dest) return "stay";
+      left = true;
+      return leave(dest + "#eco=" + res.ticket);
+    } catch { return "stay"; }
+  } finally { if (!left) _redeeming = false; }
+}
+
+// بعد التوجيه: الصفحة تغادر. إن بقيت بعد المهلة (متصفح منع التوجيه) يكمل الإقلاع المعتاد:
+// الوجهة بسطر التعذّر على شاشة الدخول وبلا سر محفوظ، والمصدر كما هو.
+export async function ecoLinger({ win = window, sleep = (t) => new Promise((r) => setTimeout(r, t)), ms = ECO_LEAVE_MS } = {}) {
+  await sleep(ms);
+  if (_leftAs === "go") { clearEcoVerifier(win); _outcome = "failed"; }
+  _leftAs = null;
+  _redeeming = false;
+}
+
+// للاختبار
+export const _resetEcoHop = () => { _hop = null; _hopped = false; _leftAs = null; _redeeming = false; _outcome = "none"; };

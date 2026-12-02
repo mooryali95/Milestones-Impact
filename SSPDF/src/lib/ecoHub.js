@@ -46,10 +46,21 @@ export const hubVisible = (s) => !!s && s.success === true && s.ready === true &
 export const hubState = (client, opts) => post(client, "eco.tool.state", {}, opts, 2);
 export const hubJoin = (client, opts) => post(client, "eco.tool.join", {}, opts);
 
-// العبور: يُفتح التبويب في لحظة الضغط نفسها (وإلا حجبه المتصفح)، ثم تُطلب التذكرة ويُوجَّه إليها في جزء الرابط بعد #
-// فلا تصل خادمًا ولا سجلًا. عند أي فشل يُغلق التبويب ويعود النص ليُعرض.
-// طلب التذكرة يُعاد حتى ثلاث محاولات: كل طلب يصدر تذكرة جديدة، والمتروكة تنتهي بعد 60 ثانية.
-export async function hubCross(client, app, { win = window, ...opts } = {}) {
+// العبور (المرحلة 5أ): يُفتح التبويب في لحظة الضغط نفسها على الوجهة مباشرة بطلب عبور «#eco-go=<هذه الأداة>» وبلا تذكرة.
+// الوجهة تعود إلى هنا ببصمة سرها، فتصدر لها التذكرة مربوطة بمتصفحها (lib/ecoSso.js · consumeEcoHop).
+// عنوان الوجهة من حال المنظومة التي أعادها الخادم، ولا يُسلك هذا المسار إلا لوجهة أذن بها الخادم في الحال (hop). النبض يبقى لحظة ثم يهدأ: التبويب الجديد يحمل الإطار من أول رسم.
+// بلا إذن الخادم أو بلا عنوان صالح في الحال يجري العبور القديم: تبويب فارغ يُرسم فيه الإطار، ثم تُطلب التذكرة ويُوجَّه إليها في جزء الرابط بعد #.
+// عند فشله يُغلق التبويب ويعود النص ليُعرض، وطلب التذكرة يُعاد حتى ثلاث محاولات.
+export const ECO_CROSS_PULSE = 900;
+export async function hubCross(client, app, { win = window, pulse = wait, ...opts } = {}) {
+  const dest = app?.hop === true && typeof app?.url === "string" && /^https:\/\/[^/#?\s]+/.test(app.url) ? app.url.replace(/#.*$/, "") : null;
+  if (dest) {
+    const go = dest + "#eco-go=" + FROM;
+    const direct = win.open(go, "_blank");
+    if (direct) { try { direct.opener = null; } catch { /* متصفح يمنعها */ } } else win.location.assign(go);
+    await pulse(ECO_CROSS_PULSE);
+    return { ok: true };
+  }
   const tab = win.open("", "_blank");
   // التبويب لا يبقى أبيض: يُرسم فيه إطار العبور نفسه الذي يستقبله عند الوصول (lib/ecoFrame.js)
   paintEcoTab(tab);
