@@ -176,3 +176,14 @@ export function reviewRights(cap, review, cfg, today = new Date().toISOString().
     appeal: { allowed: scored && !finalFrozen && !appeal && !!appealUntil && today <= appealUntil, until: appealUntil, status: appeal?.status || null },
   };
 }
+
+// قرار المالك 2026-12-02 (الخيار الأول): الاعتماد للمستشار أو الخبير وحده، فيُعتمد القبول فورًا إلا الوثيقة المقيَّمة دون العتبة
+// في الصيغة المركّبة ونافذة إعادة التقديم مفتوحة لها (أو تظلمها مفتوح): تبقى «مقيَّمة» (accepted) حتى تنقضي النافذة أو يُستعمل الحق، ثم تُعتمد بدرجتها
+/** @param {number} [formula] @param {boolean} [finalFrozen] */
+export function holdBeforeApproval(cap, review, cfg, today = new Date().toISOString().slice(0, 10), formula = 1, finalFrozen = false) {
+  if (formula !== PASS_FORMULA.combined || finalFrozen || cap?.status !== 'accepted') return false;
+  const r = review && typeof review === 'object' ? review : {};
+  if (r.appeal?.status === 'open') return true;
+  const rights = reviewRights(cap, r, cfg, today, formula, finalFrozen);
+  return rights.below && !rights.resubmit.used && !!rights.resubmit.until && today <= rights.resubmit.until;
+}

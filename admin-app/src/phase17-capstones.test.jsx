@@ -49,7 +49,7 @@ describe('جدول المبادرات', () => {
     await mount(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />);
     expect(host.querySelector('.flt-auto').textContent).toContain('«قيد البناء»');
     expect(host.querySelectorAll('.cps-table tbody tr')).toHaveLength(2);
-    expect(heads()).toEqual(['المبادرة', 'القائد', 'الجهة', 'الحالة', 'الجاهزية']);
+    expect(heads()).toEqual(['المبادرة', 'القائد', 'الجهة', 'الحالة', 'الجاهزية', 'الوثيقة']);
     expect(host.querySelector('.flt-zero-more')).not.toBeNull();
   });
   it('NO_TITLE خافتًا مع اسم المشارك، وMissing بسببه بدل «·» و«بلا اسم»', async () => {
@@ -65,7 +65,7 @@ describe('جدول المبادرات', () => {
     reply['admin.capstones'] = { success: true, capstones: [SUBMITTED, ...DRAFTS] };
     const onOpen = vi.fn();
     await mount(<Capstones canWrite onOpen={onOpen} onPerson={() => {}} />);
-    expect(heads()).toEqual(['المبادرة', 'القائد', 'الجهة', 'النوع', 'الحالة', 'الجاهزية', 'المعيار', 'سُلّمت']);
+    expect(heads()).toEqual(['المبادرة', 'القائد', 'الجهة', 'النوع', 'الحالة', 'الجاهزية', 'المعيار', 'سُلّمت', 'الوثيقة']);
     const tr = host.querySelector('tr[data-row="p3"]');
     expect(tr.className).toContain('la-click');
     expect(tr.getAttribute('tabindex')).toBe('0');
@@ -77,6 +77,16 @@ describe('جدول المبادرات', () => {
     const chip = tr.querySelector('.st-chip');
     expect(chip.dataset.status).toBe('submitted');
     expect(chip.className).toContain('warn');
+  });
+  it('زرا العرض والتحميل في الصف لا يفتحان صفحة الوثيقة (قرار المالك 2026-12-02)', async () => {
+    reply['admin.capstones'] = { success: true, capstones: [SUBMITTED, ...DRAFTS] };
+    reply['admin.doc-export'] = { success: false, message: 'تعذّر الآن' };
+    const onOpen = vi.fn();
+    await mount(<Capstones canWrite onOpen={onOpen} onPerson={() => {}} />);
+    const tr = host.querySelector('tr[data-row="p3"]');
+    expect(tr.querySelector('[data-testid="row-view"]').textContent).toBe('عرض');
+    await act(async () => tr.querySelector('[data-testid="row-pdf"]').click());
+    expect(onOpen).not.toHaveBeenCalled();
   });
 });
 

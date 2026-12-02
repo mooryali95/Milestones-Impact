@@ -23,6 +23,7 @@ function customChips(c) {
   if ('ready_min' in x) out.push(`جاهزية ${x.ready_min}٪`);
   if ('max_revisions' in x) out.push(`جولات التحسين: ${x.max_revisions}`);
   if ('sponsor_required' in x) out.push(x.sponsor_required ? 'الراعي مشترط' : 'الراعي اختياري');
+  if ('sponsor_endorsement' in x) out.push(x.sponsor_endorsement ? 'تأييد الراعي مفعّل' : 'الاعتماد للمستشار');
   if ('withdraw_before_review' in x) out.push(x.withdraw_before_review ? 'السحب قبل المراجعة متاح' : 'السحب قبل المراجعة مغلق');
   if ('post_approval_edits' in x) out.push(EDITS_SHORT[x.post_approval_edits]);
   if ('max_post_approval_revisions' in x) out.push(`تحديثات بعد الاعتماد: ${x.max_post_approval_revisions}`);
@@ -136,6 +137,7 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
               <Row label="أقل جاهزية للإرسال (٪)" hint="من 50 إلى 100"><input className="sd-num" type="number" min="50" max="100" value={c.ready_min} onChange={(e) => setC({ ...c, ready_min: e.target.value })} /></Row>
               <Row label="جولات التحسين بعد ملاحظات المستشار" hint="من 0 إلى 5"><input className="sd-num" type="number" min="0" max="5" value={c.max_revisions} onChange={(e) => setC({ ...c, max_revisions: e.target.value })} /></Row>
               <Row check label="يشترط راعيًا للمبادرة قبل الإرسال" hint="بريد الراعي في البطاقة"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_required} onChange={(e) => setC({ ...c, sponsor_required: e.target.checked })} /></Row>
+              <Row check label="تأييد الراعي بعد القبول" hint="مطفأ افتراضيًا: الاعتماد للمستشار أو الخبير وحده"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_endorsement} onChange={(e) => setC({ ...c, sponsor_endorsement: e.target.checked })} /></Row>
             </section>
             <section className="sd-sec" aria-labelledby="sd-h-edit">
               <h4 id="sd-h-edit">التعديل بعد الإرسال والاعتماد</h4>

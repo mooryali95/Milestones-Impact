@@ -180,3 +180,41 @@ test('الجوال: «مقيّمون بانتظار تأكيدك» وزره فو
   await expect(mail).toBeVisible();
   await expect(page.getByRole('button', { name: 'إلى قائمة المشاركين' })).toBeVisible();
 });
+
+// قرار المالك 2026-12-02: بإذن «المبادرات» يرى المسؤول كل حالات وثائق جهته بوسمها، ويحمّل بصلاحية التصدير،
+// و«تحميل بلا وسم» بإذنه وحده. بعرض الهاتف 390px بلا تمرير أفقي
+test('المبادرات بكل حالاتها بوسمها، والتحميل بحسب الأذونات', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const d = dashboard([]);
+  const base = d.initiatives[0];
+  d.permissions = { ...d.permissions, export: true, initiatives: true, clean_download: false };
+  d.initiatives = [
+    { ...base, stage: { key: 'approved', label: 'معتمدة', tone: 'ok', appeal_label: null } },
+    { ...base, participant_id: 'p2', full_name: 'عمر الزهراني', initiative: 'منصة الحجز الموحد', status: 'submitted', status_title: 'x', cost: null, tracking: null, readiness: 85,
+      stage: { key: 'submitted', label: 'قيد المراجعة', tone: 'blue', appeal_label: null } },
+  ];
+  const sent = await mock(page, { 'coord.me': ME, 'coord.dashboard': d, 'coord.doc-export': { success: false, message: 'تعذّر الآن' } });
+  await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
+  await page.goto(APP + 'org');
+  const stages = page.getByTestId('org-stage');
+  await expect(stages).toHaveText(['معتمدة', 'قيد المراجعة']);
+  await expect(page.getByRole('button', { name: 'الوثيقة' })).toHaveCount(2);
+  await expect(page.getByTestId('org-clean')).toHaveCount(0);
+  await page.getByTestId('org-pdf').nth(1).click();
+  await expect.poll(() => sent.find((x) => x.action === 'coord.doc-export')).toMatchObject({ participant_id: 'p2', clean: false });
+  await expect(page.getByText('تعذّر الآن')).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: test.info().outputPath('org-initiatives-390.png'), fullPage: true });
+});
+
+test('بلا إذن المبادرات: لا زر وثيقة لغير المعتمدة، ولا تحميل بلا صلاحية التصدير', async ({ page }) => {
+  const d = dashboard([]);
+  d.permissions = { ...d.permissions, export: false };
+  d.initiatives = [{ ...d.initiatives[0], stage: { key: 'approved', label: 'معتمدة', tone: 'ok', appeal_label: null } }];
+  await mock(page, { 'coord.me': ME, 'coord.dashboard': d });
+  await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
+  await page.goto(APP + 'org');
+  await expect(page.getByRole('button', { name: 'الوثيقة' })).toHaveCount(1);
+  await expect(page.getByTestId('org-pdf')).toHaveCount(0);
+});

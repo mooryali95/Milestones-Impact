@@ -133,7 +133,7 @@ test('المستشار: يقيّم الأبعاد الستة ثم يقبل وي�
     const replies = {
       'admin.orgs': { success: true, orgs: [], unassigned: {} },
       'admin.capstones': { success: true, items: [] },
-      'admin.capstone': { success: true, doc, capstone: { status: 'submitted', revisions: 0 }, readiness: 100, sections: sections(true), checks: [], leader: { score: 82, weights: { quizzes: 20, lab: 20, capstone: 40, participation: 20 }, parts: { quizzes: 80 } }, max_revisions: 1, priority: 'milestone', rubric: RUBRIC.map((title, i) => ({ key: `k${i}`, title, anchors: ['1', '2', '3', '4'] })), sponsor_email: 'khalid@jiha.sa' },
+      'admin.capstone': { success: true, doc, capstone: { status: 'submitted', revisions: 0 }, readiness: 100, sections: sections(true), checks: [], leader: { score: 82, weights: { quizzes: 20, lab: 20, capstone: 40, participation: 20 }, parts: { quizzes: 80 } }, max_revisions: 1, priority: 'milestone', rubric: RUBRIC.map((title, i) => ({ key: `k${i}`, title, anchors: ['1', '2', '3', '4'] })), sponsor_email: 'khalid@jiha.sa', sponsor_endorsement: true },
       'admin.capstone-review': { success: true, doc, capstone: { status: 'accepted', revisions: 0, score: 100 }, readiness: 100, sections: sections(true), checks: [], leader: null, max_revisions: 1 },
     };
     await route.fulfill({ json: replies[b.action] ?? { success: true } });
@@ -155,13 +155,14 @@ test('المستشار: يقيّم الأبعاد الستة ثم يقبل وي�
 
 // التدقيق 2026-11-11 (admin-eval-2): القبول بلا بريد راعٍ كان يحفظ القبول والدرجة ثم يرمي خطأ،
 // والشاشة تبقى على «بانتظار مراجعتك» بنموذج لم يعد صالحًا
-function reviewServer({ sponsorEmail, review, extend = (c) => c }) {
+// endorse: برنامج أبقى تأييد الراعي (sponsor_endorsement). الافتراض بعد قرار المالك 2026-12-02 مطفأ
+function reviewServer({ sponsorEmail, review, extend = (c) => c, endorse = true }) {
   const calls = [];
   const s = { status: 'submitted' };
   const doc = { meta: { initiative: 'رقمنة خدمات المستفيدين', participant: { name: 'سارة الأحمد' }, org: { name: 'جهة التجربة' }, scope_title: 'مشروع', track: { title: 'مسار التنفيذ المؤثر' } }, sections: [] };
   const capstone = () => ({
     success: true, doc, capstone: { status: s.status, revisions: 0, ...(s.status === 'submitted' ? {} : { score: 100 }) }, readiness: 100, sections: sections(true), checks: [], leader: null,
-    max_revisions: 1, priority: 'milestone', rubric: RUBRIC.map((title, i) => ({ key: `k${i}`, title, anchors: ['1', '2', '3', '4'] })), sponsor_email: sponsorEmail,
+    max_revisions: 1, priority: 'milestone', rubric: RUBRIC.map((title, i) => ({ key: `k${i}`, title, anchors: ['1', '2', '3', '4'] })), sponsor_email: sponsorEmail, sponsor_endorsement: endorse,
   });
   const route = async (r) => {
     const b = JSON.parse(r.request().postData() || '{}');
@@ -220,6 +221,20 @@ test('المستشار: وثيقة بلا بريد راعٍ تُعتمد بقب�
   await expect(page.getByText('اعتُمدت الوثيقة')).toBeVisible();
   expect(srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', waive_sponsor: '' });
   await expect(page.getByRole('button', { name: /قبول/ })).toHaveCount(0);
+});
+
+// قرار المالك 2026-12-02: تأييد الراعي مطفأ افتراضيًا، فالقبول يعتمد بقرار المستشار وحده ولو كتب المشارك بريد راعٍ
+test('المستشار: بتأييد الراعي مطفأ يعتمد قبوله الوثيقة، بلا خانة سبب ولا لوحة راعٍ', async ({ page }) => {
+  const srv = reviewServer({ sponsorEmail: 'khalid@jiha.sa', endorse: false, review: (s, b, capstone) => { s.status = 'approved'; return capstone(); } });
+  await openReview(page, srv);
+  await expect(page.getByRole('note')).toContainText('الاعتماد للمستشار أو الخبير وحده');
+  await expect(page.getByLabel(/اعتماد دون تأييد الراعي/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'قبول واعتماد' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('تُعتمد الوثيقة بقبولك ودرجتها');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await expect(page.getByText('اعتُمدت الوثيقة')).toBeVisible();
+  expect(srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', waive_sponsor: '' });
+  await expect(page.getByRole('heading', { name: 'تأييد الراعي' })).toHaveCount(0);
 });
 
 // التدقيق 2026-11-11 (admin-eval-9): سبب من حرف واحد كان يلغي التأكيد فيُعتمد نهائيًا بنقرة، والخادم يرفضه دون عشرة أحرف
@@ -305,7 +320,8 @@ test('المبادرات: الافتراض الفارغ ينتقل إلى أول
   const table = page.locator('.cps-table');
   await expect(table.locator('tbody tr')).toHaveCount(2);
   await expect(page.locator('.flt-auto')).toContainText('«قيد البناء»');
-  await expect(table.locator('thead th')).toHaveCount(5);
+  // الأعمدة الخمسة غير المطوية، وعمود «الوثيقة» بزري العرض والتحميل (قرار المالك 2026-12-02)
+  await expect(table.locator('thead th')).toHaveCount(6);
   await expect(table.locator('tr[data-row="p1"] .cps-untitled')).toHaveText('لم تُسمَّ بعد (ليلى)');
   await expect(table.locator('tr[data-row="p1"] td[data-col="org"] .la-missing')).toHaveAttribute('title', 'بلا جهة');
   await expect(table).not.toContainText('·');
@@ -317,4 +333,37 @@ test('المبادرات: الافتراض الفارغ ينتقل إلى أول
   await table.locator('tr[data-row="p2"]').focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#\/leaders\/capstones\/p2/);
+});
+
+// قرار المالك 2026-12-02: «اعتماد المقبولة المعلقة» زر للإدارة يعرض العدد أولًا، ثم تأكيد، ثم التنفيذ
+test('الإدارة: اعتماد المقبولة المعلقة يعرض العدد ويستثني ما دون العتبة في مهلته، ثم يعتمد بعد التأكيد', async ({ page }) => {
+  const calls = [];
+  let left = 3;
+  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    calls.push(b);
+    if (b.action === 'admin.capstone-approve-pending') {
+      if (b.dry === false) { const n = left; left = 0; return route.fulfill({ json: { success: true, approved: n, held: 1 } }); }
+      return route.fulfill({ json: { success: true, count: left, held: 1 } });
+    }
+    const replies = { 'admin.orgs': { success: true, orgs: [], unassigned: {} }, 'admin.capstones': { success: true, capstones: [] } };
+    return route.fulfill({ json: replies[b.action] ?? { success: true } });
+  });
+  await page.goto(ADMIN);
+  await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
+  await page.reload();
+  await page.getByRole('button', { name: 'تطبيق القادة' }).click();
+  await page.evaluate(() => { location.hash = '#/leaders/capstones'; });
+  const box = page.getByTestId('approve-pending');
+  await expect(box).toContainText('3');
+  await expect(box).toContainText('1 دون العتبة في مهلتها');
+  await box.getByRole('button', { name: 'اعتماد المقبولة المعلقة' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('تُعتمد 3');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'إلغاء' }).click();
+  expect(calls.some((c) => c.action === 'admin.capstone-approve-pending' && c.dry === false)).toBe(false);
+  await box.getByRole('button', { name: 'اعتماد المقبولة المعلقة' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await expect(page.getByText('اعتُمدت 3')).toBeVisible();
+  await expect(page.getByTestId('approve-pending')).toHaveCount(0);
 });

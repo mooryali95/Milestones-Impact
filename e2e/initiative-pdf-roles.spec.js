@@ -140,7 +140,7 @@ test('منسق الجهة: الوثيقة المؤسسية من محفظة ال�
   });
   await page.addInitScript((t) => localStorage.setItem('mi_leaders_coord_session', t), T);
   await page.goto(`${LEADERS}org`);
-  await check(await fromWindow(page, () => page.getByRole('button', { name: 'الوثيقة', exact: true }).click()), 'org', { kind: 'institutional', min: 6, max: 30 });
+  await check(await fromWindow(page, () => page.getByRole('button', { name: `الوثيقة: ${FULL.meta.initiative}`, exact: true }).click()), 'org', { kind: 'institutional', min: 6, max: 30 });
 });
 
 test('رابط المشاركة: «تحميل PDF» في الصفحة نفسها', async ({ page }) => {

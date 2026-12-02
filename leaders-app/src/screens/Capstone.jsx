@@ -27,6 +27,7 @@ import { ANNEX_AR, annexOpenItems } from '../../../supabase/functions/leaders-ap
 import { CORE_UPDATE_AR, REASON_MIN } from '../../../supabase/functions/leaders-api/capstone-core-update.js';
 import { exampleDoc, examplesFor } from '../guide.js';
 import { isoLtr, POPUP_BLOCKED } from '../ui.jsx';
+import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
 import { Meaning, Spine } from './InitiativeMap.jsx';
 import { trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
 import { afterOf, chapterState, LENS, readinessQuestions, recentChanges, unitsFor, whereOf } from '../../../supabase/content/initiative-guide/v1/spine.js';
@@ -143,10 +144,11 @@ function Meter({ value, min }) {
 // keepReadiness: قراءة داخلية (الخبير) تبقي الجاهزية
 // kind: 'working' ملف العمل الكامل، أو 'institutional' الوثيقة المؤسسية؛ المحجوبة تعيد { blocked, message }
 // annex: ملحق المراجع بطلب صريح (المرحلة 21)، تمرره شاشة الخبير وحدها. دونه لا يُرسم ولو حملت الوثيقة الحقل
-export async function openCapstoneDoc(doc, win = window.open('', '_blank'), { keepReadiness = false, kind = 'working', annex = false, pdf = null } = {}) {
-  const [{ writeDocument }, { withoutReadiness }, { renderInitiative }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/capstone.js'), import('../../../src/lib/brand/institutional.js')]);
-  // نسخة تخرج من المنصة (طباعة المشارك، ورابط الراعي): بلا نسبة الجاهزية (قرار المالك 2026-11-24)
-  const r = renderInitiative(keepReadiness ? doc : withoutReadiness(doc), kind, { annex });
+export async function openCapstoneDoc(doc, win = window.open('', '_blank'), { keepReadiness = false, kind = 'working', annex = false, pdf = null, stage = null } = {}) {
+  const [{ writeDocument }, { withoutReadiness }, { renderInitiative }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/capstone.js'), import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/stage-stamp.js')]);
+  // نسخة تخرج من المنصة (طباعة المشارك، ورابط الراعي): بلا نسبة الجاهزية (قرار المالك 2026-11-24). الختم من حالة الوثيقة (stage)
+  const r0 = renderInitiative(keepReadiness ? doc : withoutReadiness(doc), kind, { annex });
+  const r = r0.blocked ? r0 : stampByStage(r0, stage);
   if (r.blocked) { win?.close(); return r; }
   // pdf: تذكرة مربوطة ببصمة هذه الوثيقة من النقطة التي أعادتها، فيأخذ زر «تحميل PDF» المسار المتجهي ولو كانت معتمدة
   return writeDocument(win, r.meta, r.body, pdf ? { pdf: async () => pdf } : {});
@@ -298,10 +300,14 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   if (!d.success) return <div className="page narrow"><div className={`alert ${d.code === 'locked' ? 'info' : 'err'}`} role="status" data-locked={d.code === 'locked' || undefined}>{d.message}</div></div>;
 
   const c = d.capstone;
-  const hasSponsor = !!d.sponsor_email || !!c.sponsor_status || !!c.sponsor?.status;
+  // مرحلة الراعي لا تظهر إلا ببرنامج أبقى تأييده (قرار المالك 2026-12-02: الاعتماد للمستشار أو الخبير وحده)
+  const hasSponsor = d.sponsor_endorsement === true && (!!d.sponsor_email || !!c.sponsor_status || !!c.sponsor?.status);
   const flow = flowFor(hasSponsor);
   // بلا راعٍ: «مقبولة» تُعرض في طور المراجعة نفسه
-  const step = c.status === 'returned' ? 0 : Math.max(0, flow.findIndex(([k]) => k === (!hasSponsor && c.status === 'accepted' ? 'submitted' : c.status)));
+  // حالة الوثيقة من المصدر الواحد (capstoneStage في الخادم): الشارة والشريط والسطر والمهلة. بلا راعٍ: ثلاث مراحل
+  const stage = c.stage || null;
+  const steps = !hasSponsor && stage ? stage.steps.map((x) => [x.key, x.title]) : flow;
+  const step = !hasSponsor && stage ? stage.step : c.status === 'returned' ? 0 : Math.max(0, flow.findIndex(([k]) => k === (!hasSponsor && c.status === 'accepted' ? 'submitted' : c.status)));
   // الفصل الاختياري (لا حقل مطلوبًا فيه) لا يُحسب مكتملًا ولا ناقصًا، كما في الجاهزية
   const req = d.sections.filter((s) => !s.optional && !s.later && !s.deferred);
   // «منتهٍ» بالتعريف الواحد على الخط (spine.js chapterState)، فلا يقول الرأس رقمًا والخط غيره
@@ -379,18 +385,24 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   };
   // ملف PDF لكل نسخة بزرها (قرار المالك 2026-11-25): يُبنى من وثيقة الخادم لحظة الطلب، فيعكس آخر ما كُتب، والمعتمدة من لقطتها.
   // متجهي من الخادم حين يتاح (r.pdf)، وإلا في المتصفح (pdf.js downloadBest). التقدم يظهر في الزر نفسه
+  // المرحلة 5: النجاح يبقى ظاهرًا، والخطأ بسببه (downloadErrorAr)، والمرسومة بعد تعذّر المولّد مسمّاة، وiOS بنافذة مفتوحة مع النقرة
   const downloadPdfNow = async (kind = 'working') => {
+    const ios = isIOS();
+    const win = ios ? window.open('', '_blank') : null;
     setBusy(kind === 'institutional' ? 'pdf-inst' : 'pdf'); setMsg(null); setPdfNote('لحظة…');
     const r = await call('capstone.doc');
-    if (!r.success) { setBusy(''); setPdfNote(''); return setMsg({ err: r.message }); }
+    if (!r.success) { win?.close(); setBusy(''); setPdfNote(''); return setMsg({ err: r.message, download: true }); }
     try {
-      const [{ withoutReadiness }, { renderInitiative }, { downloadBest }] = await Promise.all([import('../../../src/lib/brand/capstone.js'), import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js')]);
-      const out = renderInitiative(withoutReadiness(r.doc), kind);
-      if (out.blocked) { setBusy(''); setPdfNote(''); return setMsg({ err: out.message }); }
-      await downloadBest(out.meta, out.body, { server: r.pdf, onProgress: setPdfNote });
+      const [{ withoutReadiness }, { renderInitiative }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/capstone.js'), import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
+      // ختم الملف واسمه من حالة الوثيقة (capstoneStage): لا تنزل نسخة مقدَّمة مختومة «مسودة»
+      const out = stampByStage(renderInitiative(withoutReadiness(r.doc), kind), c.stage);
+      if (out.blocked) { win?.close(); setBusy(''); setPdfNote(''); return setMsg({ err: out.message, download: true }); }
+      const how = await downloadBest(out.meta, out.body, { server: r.pdf, onProgress: setPdfNote, win });
+      setMsg({ ok: downloadDoneAr(how, !!r.pdf?.url, ios), download: true });
     } catch (e) {
       console.error(e);
-      setMsg({ err: 'تعذّر بناء الملف في هذا المتصفح. افتح الوثيقة واختر «طباعة» ثم «حفظ PDF».' });
+      win?.close();
+      setMsg({ err: downloadErrorAr(e), download: true });
     }
     setBusy(''); setPdfNote('');
   };
@@ -400,7 +412,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     const r = await call('capstone.doc');
     setBusy('');
     if (!r.success) { win?.close(); return setMsg({ err: r.message }); }
-    const ok = await openCapstoneDoc(r.doc, win, { kind, pdf: r.pdf });
+    const ok = await openCapstoneDoc(r.doc, win, { kind, pdf: r.pdf, stage: c.stage });
     if (ok?.blocked) return setMsg({ err: ok.message });
     if (!ok) setMsg({ err: POPUP_BLOCKED });
   };
@@ -425,18 +437,30 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           </p>
           {lensLine(d.sections) && <p className="small muted cp-lensline" data-lens-line>{lensLine(d.sections)}</p>}
           <ol className="cp-flow">
-            {flow.map(([k, t], i) => <li key={k} className={i < step || c.status === 'approved' ? 'past' : i === step ? 'now' : ''}><span>{i < step || c.status === 'approved' ? '✓' : i + 1}</span>{t}</li>)}
+            {steps.map(([k, t], i) => {
+              // المرحلة مكتملة قبل الحالية، والمراجعة مكتملة في «مقيَّمة»، والكل مكتمل في المعتمدة
+              const past = i < step || c.status === 'approved' || (i === step && stage?.reviewDone && !hasSponsor);
+              return <li key={k} className={past ? 'past' : i === step ? 'now' : ''} aria-current={i === step && !past ? 'step' : undefined}><span>{past ? '✓' : i + 1}</span>{t}{i === 0 && stage?.returned ? <small className="cp-flow-mark"> (معادة)</small> : null}</li>;
+            })}
           </ol>
         </div>
         <div className="cp-hero-side">
           <Meter value={d.readiness} min={d.ready_min} />
-          <span className={`chip ${STATUS_CHIP[c.status] || ''}`}>{c.status_title}</span>
+          <span className={`chip ${stage ? stage.tone : STATUS_CHIP[c.status] || ''}`} data-testid="cp-stage" data-stage={stage?.key} aria-label={`حالة الوثيقة: ${stage ? stage.label : c.status_title}`}>{stage ? stage.label : c.status_title}</span>
+          {stage?.appeal_label && <span className="chip warn" data-testid="cp-appeal-chip">{stage.appeal_label}</span>}
           {c.status !== 'approved' && <GuidanceButton className="btn ghost sm cp-guidance" badge guidance={me.guidance} context="capstone" consultTitle="استشارة لمبادرتك" open={gdOpen} onOpenChange={(o) => { setGdOpen(o); if (!o) setAsk(null); }} focus={ask} />}
           <small>اكتمل {done} من {countAr(req.length, 'فصل واحد', 'فصلين', 'فصول', 'فصلًا')}</small>
+          {/* تحميل ظاهر في كل الحالات بنص الحالة (capstoneStage.download)، والباقي في «المزيد» */}
+          {/* منطقة إعلان واحدة لتقدم التحميل ونتيجته، بدل aria-live مكرر على كل زر */}
+          <p className="sr-only" role="status" aria-live="polite" data-testid="cp-download-status">{pdfNote || (msg?.download ? msg.ok : '')}</p>
+          {stage?.download && <button type="button" className="btn ghost sm cp-download" data-testid="cp-download" disabled={!!busy} onClick={() => downloadPdfNow('working')}>{busy === 'pdf' ? pdfNote || 'لحظة…' : stage.download}</button>}
         </div>
       </section>
       {/* نجاح التقديم في أعلى الصفحة أيضًا، فيراه من لا يزال عند الزر ومن صعد */}
-      {msg?.submitted && <div className="alert ok" data-testid="submit-ok-top">{msg.ok}</div>}
+      {/* نجاح التقديم رسالة واحدة في أعلى الصفحة (كانت تتكرر قرب الزر)، والصفحة تصعد إليها */}
+      {msg?.submitted && <div className="alert ok" role="status" data-testid="submit-ok-top" ref={(el) => el?.scrollIntoView?.({ block: 'center' })}>{msg.ok}</div>}
+      {/* نتيجة التحميل قرب زره في الرأس، باقية حتى الفعل التالي */}
+      {msg?.download && (msg.err ? <div className="alert err" role="alert" data-testid="download-err">{msg.err}</div> : <div className="alert ok" data-testid="download-ok">{msg.ok}</div>)}
 
       {!d.scope && (
         <div className="alert info cp-alert">
@@ -447,7 +471,15 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       {d.track?.brief && <div className="card cp-brief"><span className="mg-cap">توجيه مسارك</span><p>{d.track.brief}</p></div>}
 
       {/* الأحدث بين رفض الراعي ومراجعة المستشار، لا رفض راعٍ قديم بقي في السجل */}
-      {c.status === 'returned' && (returnedBy(c) === 'sponsor' ? (
+      {/* إعادة التقديم التي طلبها المشارك نفسه (#641): لم يعدها المراجع، فسطر الحالة وحده ومعه ملاحظات التقييم السابق للاسترشاد */}
+      {stage?.self_resubmit && (
+        <div className="card cp-review" data-testid="self-resubmit">
+          <h2>إعادة التقديم</h2>
+          <p>{stage.line}</p>
+          {c.review?.note && <small className="muted">ملاحظات التقييم السابق للاسترشاد: {c.review.note}</small>}
+        </div>
+      )}
+      {c.status === 'returned' && !stage?.self_resubmit && (returnedBy(c) === 'sponsor' ? (
         <div className="card cp-review bad"><h2>ملاحظات راعي المبادرة</h2><p>{c.sponsor.note}</p><small className="muted">عدّل الفصول ثم أعد التقديم.</small></div>
       ) : c.review && (
         <div className="card cp-review bad">
@@ -472,7 +504,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         </div>
       )}
       {d.pass && <PassCard pass={d.pass} busy={busy} onResubmit={resubmit} appealText={appealText} setAppealText={setAppealText} askAppeal={askAppeal} setAskAppeal={setAskAppeal} onAppeal={sendAppeal} />}
-      {c.status === 'returned' && d.resubmit_until && <p className="small" data-testid="resubmit-until">أعد إرسال وثيقتك قبل نهاية {dateAr(d.resubmit_until)}، وإلا حُسبت درجتها صفرًا.</p>}
+      {/* مهلة واحدة دائمًا (capstoneStage): إعادة التقديم إن وُجدت، وإلا مهلة التقييم الختامي */}
+      {stage ? (stage.returned && stage.deadline && <p className="small" data-testid="resubmit-until">{stage.line}{d.resubmit_until && stage.deadline === d.resubmit_until ? ' وإلا حُسبت درجتها صفرًا.' : ''}</p>)
+        : c.status === 'returned' && d.resubmit_until && <p className="small" data-testid="resubmit-until">أعد إرسال وثيقتك قبل نهاية {dateAr(d.resubmit_until)}، وإلا حُسبت درجتها صفرًا.</p>}
       {c.status === 'approved' && (
         <div className="card cp-review ok">
           <h2>اعتُمدت وثيقة مبادرتك</h2>
@@ -522,7 +556,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       {/* المدخل العام: المحادثة نفسها داخل درج «التوجيه والإرشاد» في الرأس حين تكون البوابة مفتوحة، وسطر السبب حين يستطيع المشارك فتحها */}
       {c.status !== 'approved' && access.kind === 'line' && access.reason !== 'start' && <AssistantContext.Provider value={assistant}><GateLine /></AssistantContext.Provider>}
       {/* انتهت مهلة رابط الراعي (حالة مشتقة من الخادم): سطر للمشارك، والمدير يعيد الدعوة أو يعتمد (تصور المرحلة 2، 2.3) */}
-      {c.status === 'accepted' && (c.sponsor?.state === 'expired'
+      {c.status === 'accepted' && !hasSponsor && <div className="alert info cp-alert" data-testid="accepted-held">{stage ? stage.line : `قيّم ${doerAr(c.review?.by)} وثيقتك. تُعتمد بدرجتها حين تنقضي مهلة إعادة التقديم.`}</div>}
+      {c.status === 'accepted' && hasSponsor && (c.sponsor?.state === 'expired'
         ? <div className="alert info cp-alert">{SPONSOR_EXPIRED_PARTICIPANT_AR}.</div>
         : <div className="alert info cp-alert">قبل {doerAr(c.review?.by)} وثيقتك، وأُرسل طلب التأييد إلى راعيها{c.sponsor?.name ? ` ${c.sponsor.name}` : ''}. تُعتمد حين يؤيدها.</div>)}
 
@@ -637,12 +672,12 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
 
           <section className="card cp-act">
             {d.project_weight != null && <p className="small muted" data-testid="project-weight">وزن وثيقتك في نتيجتك {d.project_weight}%</p>}
-            {msg?.err && <div className="alert err">{msg.err}</div>}
-            {msg?.ok && !msg.submitted && <div className="alert ok">{msg.ok}</div>}
+            {msg?.err && !msg.download && <div className="alert err">{msg.err}</div>}
+            {msg?.ok && !msg.submitted && !msg.download && <div className="alert ok">{msg.ok}</div>}
             {editable && (
               <>
                 <label className="row small" data-testid="attest"><input type="checkbox" checked={attest} onChange={(e) => setAttest(e.target.checked)} /> {AUTHENTICITY_AR}</label>
-                <button className="btn gold block" disabled={!!busy} aria-disabled={!d.can_submit || undefined} aria-describedby={!d.can_submit ? 'cp-submit-why' : undefined} onClick={() => { if (d.can_submit && !attest) setMsg({ err: 'أكّد الإقرار أولًا' }); else if (d.can_submit) setAskSubmit(true); else document.getElementById('cp-tasks-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
+                <button className={`btn ${d.can_submit ? 'gold' : 'ghost cp-submit-off'} block`} disabled={!!busy} aria-disabled={!d.can_submit || undefined} aria-describedby={!d.can_submit ? 'cp-submit-why' : undefined} onClick={() => { if (d.can_submit && !attest) setMsg({ err: 'أكّد الإقرار أولًا' }); else if (d.can_submit) setAskSubmit(true); else document.getElementById('cp-tasks-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
                 {askSubmit && <AskInline text={submitAskText} yes="قدّم الوثيقة" busy={busy === 'submit'} onYes={submit} onNo={() => setAskSubmit(false)} testid="submit-ask" />}
                 {/* لا زر معطل بلا سبب ظاهر: سبب canSubmit نفسه تحت الزر بخط مقروء */}
                 {!d.can_submit && <p className="alert warn small cp-blocker" role="status" id="cp-submit-why" data-testid="submit-blocker">{d.blocker || 'لا تُقدَّم الوثيقة الآن.'}</p>}
@@ -654,10 +689,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
               <summary>المزيد: الملفات والتحميل</summary>
               <button className="btn ghost block" disabled={!!busy} onClick={() => view()}>{busy === 'doc' ? 'لحظة…' : 'ملف العمل الكامل'}</button>
               <button className="btn ghost block" disabled={!!busy} onClick={() => view('institutional')}>{busy === 'inst' ? 'لحظة…' : (d.doc_form?.name || 'الوثيقة المؤسسية')}</button>
-              <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('institutional')} aria-live="polite">{busy === 'pdf-inst' ? pdfNote || 'لحظة…' : docDownloadAr(d.doc_form?.name || 'الوثيقة المؤسسية')}</button>
-              <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('working')} aria-live="polite">{busy === 'pdf' ? pdfNote || 'لحظة…' : WORKING_DOWNLOAD_AR}</button>
+              <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('institutional')}>{busy === 'pdf-inst' ? pdfNote || 'لحظة…' : docDownloadAr(d.doc_form?.name || 'الوثيقة المؤسسية')}</button>
+              <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('working')}>{busy === 'pdf' ? pdfNote || 'لحظة…' : WORKING_DOWNLOAD_AR}</button>
             </details>
-            {msg?.submitted && <div className="alert ok" role="status" data-testid="submit-ok">{msg.ok}</div>}
           </section>
 
           <details className="card cp-rubric" open data-testid="doc-rubric">

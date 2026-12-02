@@ -11,8 +11,10 @@ const p = {
 describe('coordPermissions', () => {
   it('الافتراضي: بلا درجات ولا تواصل ولا نشاط، والتصدير مسموح', () => {
     // team («فريق البرنامج»): افتراضها مفعّلة إلا لقالب الموارد البشرية (coord-team.test.js)
-    expect(coordPermissions(null)).toEqual({ list: true, scores: false, contact: false, activity: false, export: true, team: true });
-    expect(coordPermissions({ scores: 'yes', activity: 1, export: false })).toEqual({ list: true, scores: false, contact: false, activity: false, export: false, team: true });
+    // initiatives وclean_download (قرار المالك 2026-12-02): إذنان فرديان مطفآن ما لم تمنحهما الإدارة صراحة
+    expect(coordPermissions(null)).toEqual({ list: true, scores: false, contact: false, activity: false, export: true, team: true, initiatives: false, clean_download: false });
+    expect(coordPermissions({ scores: 'yes', activity: 1, export: false, initiatives: 1 })).toEqual({ list: true, scores: false, contact: false, activity: false, export: false, team: true, initiatives: false, clean_download: false });
+    expect(coordPermissions({ initiatives: true, clean_download: true })).toMatchObject({ initiatives: true, clean_download: true });
   });
 });
 
@@ -63,7 +65,10 @@ it('لوحة الجهة: المبادرات المعتمدة وحدها، ولا
   const src = readFileSync(join(__dirname, '../../supabase/functions/leaders-api/coordinator.ts'), 'utf8');
   // الأجزاء متوازية (8.1): المبادرات تُجلب مع الملخص، والمعتمدة وحدها تُعرض
   expect(src).toContain('Promise.all([dashboardFor(c), impactFor(c), vis.coord_initiatives ? initiativesFor(c.organization_id) : Promise.resolve([])])');
-  expect(src).toMatch(/r\.initiatives = inits\.filter\(\(x: any\) => x\.status === 'approved'\)/);
+  // وبإذن «المبادرات» الفردي كل الحالات (قرار المالك 2026-12-02)، والأثر من المعتمدة وحدها
+  expect(src).toContain('const allStates = coordSeesAllStates(coordPermissions(c.permissions, c.template));');
+  expect(src).toMatch(/r\.initiatives = inits\.filter\(\(x: any\) => allStates \|\| x\.status === 'approved'\)/);
+  expect(src).toMatch(/portfolioOutcomes\(r\.initiatives\.filter\(\(x: any\) => x\.status === 'approved'\)/);
   expect(src).toMatch(/paired \?\? 0\) < MIN_COHORT\) return \{[^}]*cohort: null/);
   expect(MIN_COHORT).toBeGreaterThanOrEqual(5);
 });
@@ -134,4 +139,16 @@ it('حساب الاختبار خارج مقاعد بوابة الجهة وكشف
   // والبوابة تذكر العدد بصيغته
   const portal = readFileSync(join(__dirname, 'screens/OrgPortal.jsx'), 'utf8');
   expect(portal).toContain("countAr(kpis.test_accounts, 'حساب اختبار واحد', 'حسابا اختبار', 'حسابات اختبار', 'حساب اختبار')} خارج الإحصاءات");
+});
+
+// قرار المالك 2026-12-02: إذن «المبادرات» في قالب البرنامج، والحساب القائم قبله لا يصير «مخصّصًا» لغيابه
+describe('إذن المبادرات وتحميل بلا وسم', () => {
+  it('قالب البرنامج يمنح المبادرات، والقائم بلا المفتاح يبقى على قالبه، وتحميل بلا وسم خارج القوالب', () => {
+    expect(COORD_TEMPLATES.program.initiatives).toBe(true);
+    const legacy = { list: true, scores: false, contact: false, activity: true, export: true, team: true };
+    expect(templateOf(legacy)).toBe('program');
+    expect(templateOf({ ...legacy, initiatives: true })).toBe('program');
+    expect(templateOf({ ...legacy, initiatives: true, clean_download: true })).toBe('custom');
+    expect(templateOf(COORD_TEMPLATES.hr)).toBe('hr');
+  });
 });
