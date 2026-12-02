@@ -12,11 +12,14 @@ import { DIM, L, date } from '../leaders.js';
 import { CHAPTER_STANDING_AR, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, decidedByAr, DOC_QR_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, RUBRIC_LEVEL_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
+import { CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, NO_REVIEWER_PRESET, viewCounts, viewQuery, WAITED_AR } from '../../../supabase/functions/leaders-api/capstone-views.js';
+import { INITIATIVE_STAGE_LABEL } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 // حالة الفصل في صفحة الوثيقة: الفصول يقرؤها المستشار في كتاب القائد لا المالك، فالتقديم والقراءة بلسانه،
 // و«أُعيد» بفعل الوثيقة نفسه (STATUS_TITLES_ADMIN.returned) فلا يختلف الفعلان في الصفحة الواحدة
 export const SECTION_STATUS_AR = { ...SUBMISSION_STATUS_ADMIN, submitted: SUBMISSION_STATUS.submitted, reviewed: SUBMISSION_STATUS.reviewed, returned: STATUS_TITLES_ADMIN.returned };
-import { DocLevelMeter, Empty, foldEmptyColumns, Missing, Spinner, StatusChip, useUI } from '../ui.jsx';
+import { DocLevelMeter, Empty, foldEmptyColumns, Missing, Pager, Spinner, StatusChip, useUI } from '../ui.jsx';
 import ExportButton from '../ExportButton.jsx';
+import { demoDaysAr } from '../DemoLinks.jsx';
 import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
 import UnifiedExport from '../UnifiedExport.jsx';
 import DecisionPanel from './DecisionPanel.jsx';
@@ -94,9 +97,6 @@ export const CAP_MISSING = { org: 'بلا جهة', scope: 'لم يُحدد ال�
 const SCOPE = { project: 'مشروع', program: 'برنامج', portfolio: 'محفظة' };
 // حالة الراعي من الخادم (sponsor_state): «انتهت مهلة الرابط» مشتقة هناك من sponsor_expires_at (تصور المرحلة 2، 2.2)
 const SPONSOR = SPONSOR_STATE_AR;
-const SPONSOR_EXPIRED_AR = 'انتهت مهلة الراعي';
-// طابور المراجعة أولًا، ثم ما قيد البناء، ثم «الكل» للمحفظة كاملة (تحليل لوحة الإدارة 2026-11-15)
-const FILTERS = ['submitted', 'accepted', 'returned', 'approved', 'draft'].map((k) => [k, STATUS[k]]);
 
 // kind: 'working' ملف العمل الكامل، و'institutional' الوثيقة المؤسسية (تُحجب حتى تكتمل الأسئلة العشرة).
 // شاشات الإدارة مراجع: ملحق المراجع بخيار صريح (annex، المرحلة 21) لا بمجرد وصول الحقل
@@ -247,7 +247,7 @@ function Review({ d, canWrite, onSaved, onFailed }) {
     setBusy(decision);
     const r = await L('admin.capstone-review', { participant_id: d.participant_id, decision, scores, notes, note, waive_sponsor: decision === 'accept' ? why : '', ...(exceptional ? { exceptional: true, exceptional_reason: exWhy.trim() } : {}) });
     setBusy('');
-    // أي خطأ يعيد تحميل الوثيقة، فلا تبقى الشاشة على حالة تغيّرت على الخادم
+    // أي خطأ يعيد تحميل الوثيقة، فلا تبقى الشاشة على حالة تغيّرت على الخادم. ومنه 409 stale: قرر غيرك للتو، فتظهر رسالة الخادم ثم القرار القائم
     if (!r.success) { toast(r.message); onFailed(); return; }
     toast(r.warning || (decision === 'return' ? 'أُعيدت للمشارك' : r.capstone?.status === 'accepted' && !endorse ? 'قُيّمت الوثيقة، وتُعتمد بعد مهلة إعادة التقديم' : why || noSponsor ? 'اعتُمدت الوثيقة' : 'قُبلت وأُرسل طلب التأييد'));
     onSaved(r);   // تحديث العدّادات من L نفسه (CHANGES_PENDING)
@@ -378,7 +378,7 @@ export function QrDecision({ id, q, canWrite, onSaved }) {
   );
 }
 
-function Sponsor({ d, canWrite, onSaved }) {
+function Sponsor({ d, canWrite, onSaved, onFailed }) {
   const { toast, confirm } = useUI();
   const c = d.capstone;
   const [reason, setReason] = useState('');
@@ -388,7 +388,8 @@ function Sponsor({ d, canWrite, onSaved }) {
     setBusy(kind);
     const r = await L('admin.capstone-sponsor', kind === 'waive' ? { participant_id: d.participant_id, waive: reason } : { participant_id: d.participant_id });
     setBusy('');
-    if (!r.success) return toast(r.message);
+    // قرر غيرك للتو (409 stale): رسالة الخادم ثم إعادة تحميل الوثيقة لترى القرار القائم
+    if (!r.success) { toast(r.message); if (r.code === 'stale') onFailed?.(); return; }
     toast(kind === 'waive' ? 'اعتُمدت الوثيقة' : 'أُعيد إرسال الدعوة');
     onSaved(r);
   };
@@ -588,25 +589,19 @@ function Detail({ id, canWrite, onBack, onPerson }) {
       {c.status === 'approved' && <TrackingPanel t={d.doc.tracking} />}
       {c.status === 'approved' && <CoreUpdate d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
       {c.status === 'approved' && <AnnexTimeline annexes={d.annexes} />}
-      {c.status === 'accepted' && d.sponsor_endorsement === true && <Sponsor d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
+      {c.status === 'accepted' && d.sponsor_endorsement === true && <Sponsor d={d} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} onFailed={load} />}
     </div>
   );
 }
 
-// الوثائق كلها مرة واحدة والفلترة في المتصفح (شريط الفلترة الموحد)، وتبدأ بما ينتظر القرار
-// بعد «بانتظار الراعي» مرشح من انتهت مهلة راعيه، ليعيد المدير الدعوة أو يعتمد دون تأييد (تصور المرحلة 2، 2.2)
-const EXPIRED_PRESET = { key: 'sponsor_expired', label: SPONSOR_EXPIRED_AR, test: (x) => x.sponsor_state === 'expired' };
-export const CAP_PRESETS = [...FILTERS.map(([k, l]) => ({ key: k, label: l, test: (x) => x.status === k })), { key: 'all', label: 'الكل', test: () => true }];
-CAP_PRESETS.splice(CAP_PRESETS.findIndex((p) => p.key === 'accepted') + 1, 0, EXPIRED_PRESET);
-// «بلا مراجع» (تصور صدق حالة المراجع، المرحلة 1): وثيقة مقدَّمة لا مستشار لها ولا مشرف افتراضي، بعدّادها في الشريط
-export const NO_REVIEWER_PRESET = { key: NO_REVIEWER_VIEW, label: REVIEWER_STATE_AR.none, test: (x) => x.status === 'submitted' && x.reviewer?.state === 'none' };
-CAP_PRESETS.splice(CAP_PRESETS.findIndex((p) => p.key === 'submitted') + 1, 0, NO_REVIEWER_PRESET);
+// العروض القديمة بحالة الوثيقة (CAP_PRESETS) والعروض والأعلام الجديدة (CAP_VIEWS) من مصدر واحد مع الخادم (capstone-views.js)
+export { CAP_PRESETS, NO_REVIEWER_PRESET };
 // المراجع كما يحسبه الخادم: اسمه، أو «المشرف الافتراضي» معه، أو «بلا مراجع». المجهول (تعذّر الحساب) فارغ
 export const reviewerAr = (r) => (!r ? '' : r.state === 'none' ? REVIEWER_STATE_AR.none : r.state === 'fallback' ? `${r.name || REVIEWER_STATE_AR.fallback} (${REVIEWER_STATE_AR.fallback})` : r.name || REVIEWER_STATE_AR.assigned);
 // رسالة القائمة الفارغة بحسب سببها: لا وثائق أصلًا، أو لا وثيقة في هذه الحالة، أو فلاتر أخرى تحجبها
 export function capEmpty(state, total) {
   if (!total) return { title: 'لا وثائق بعد', hint: 'تظهر هنا وثيقة كل قائد حين يبدأ بناءها.' };
-  const status = state.view === EXPIRED_PRESET.key ? EXPIRED_PRESET.label : state.view === NO_REVIEWER_VIEW ? NO_REVIEWER_PRESET.label : STATUS[state.view];
+  const status = state.view === EXPIRED_PRESET.key ? EXPIRED_PRESET.label : state.view === NO_REVIEWER_VIEW ? NO_REVIEWER_PRESET.label : STATUS[state.view] || CAP_VIEWS.find((v) => v.key === state.view && v.key !== 'all')?.label;
   if (status && !isFiltered({ ...state, view: '' })) return { title: `لا وثائق في «${status}» الآن`, hint: 'اختر حالة أخرى من الأعلى، أو «الكل» لترى الوثائق بكل حالاتها.' };
   return { title: 'لا وثائق لهذه الفلاتر', hint: 'امسح البحث أو الفلاتر، أو اختر «الكل» لترى الوثائق بكل حالاتها.' };
 }
@@ -618,15 +613,18 @@ const CAP_COLS = [
   { key: 'decided', label: 'من قرر', width: 18, get: (x) => (x.decided_by ? decidedByAr(x.decided_by, { returned: x.status === 'returned', obj: 'ها' }) : '') },
   { key: 'ready', label: 'الجاهزية %', width: 12, get: (x) => x.readiness }, { key: 'score', label: 'المعيار', width: 10, get: (x) => x.score },
   { key: 'health', label: 'صحة التنفيذ', width: 16, get: (x) => x.tracking?.health_title }, { key: 'at', label: 'قُدّمت', width: 16, get: (x) => date(x.submitted_at) },
+  { key: 'stage', label: 'المرحلة', width: 16, get: (x) => INITIATIVE_STAGE_LABEL[x.initiative_stage] || '' }, { key: 'waited', label: 'ينتظر (يوم)', width: 10, get: (x) => x.waited_days },
+  // البريد من تنزيل الخادم للإدارة الكاتبة وحدها (contactFor)، ولا يُختار افتراضيًا
+  { key: 'email', label: 'البريد', width: 26, get: (x) => x.email, contact: true, sensitive: true },
 ];
 // أعمدة الجدول المعروض (المرحلة 17): fold للأعمدة التي تُطوى إن خلت، وget لفحص الخلو
 const CAP_TABLE = [
   { key: 'name', label: 'المبادرة', sort: true, cell: (x) => <span className="la-link">{x.initiative || <Untitled name={x.full_name} />}</span> },
-  { key: 'lead', label: 'القائد', sort: true, cell: (x) => x.full_name },
+  { key: 'lead', label: 'القائد', sort: true, ssort: 'name', cell: (x) => x.full_name },
   { key: 'org', label: 'الجهة', sort: true, cell: (x) => x.organization || <Missing reason={CAP_MISSING.org} /> },
   { key: 'scope', label: 'النوع', sort: true, fold: true, get: (x) => SCOPE[x.scope], cell: (x) => SCOPE[x.scope] || <Missing reason={CAP_MISSING.scope} /> },
   { key: 'status', label: 'الحالة', sort: true, cell: (x) => (<>
-    <CapChip status={x.status} />
+    {['not_started', 'card'].includes(x.initiative_stage) ? <span className="la-muted" data-stage={x.initiative_stage}>{INITIATIVE_STAGE_LABEL[x.initiative_stage]}</span> : <CapChip status={x.status} />}
     {x.sponsor_state && x.status === 'accepted' ? (x.sponsor_state === 'expired' ? <> <SponsorChip state={x.sponsor_state} /></> : <small className="la-muted"> {SPONSOR[x.sponsor_state]}</small>) : null}
     {x.tracking && <> <HealthChip t={x.tracking} /></>}
     {x.mail_skipped && <> <span className="la-chip bad" data-testid="cap-mail-skipped" title="تعذّر إرسال إشعار التقديم إلى مراجع">لم يصل الإشعار</span></>}
@@ -636,8 +634,10 @@ const CAP_TABLE = [
   // «من قرر» (قرار المالك 2026-11-30): آخر قبول أو إعادة بصفة فاعله، «الإدارة» صراحة حين قررت
   { key: 'decided', label: 'من قرر', sort: true, fold: true, get: (x) => DECIDER_AR[x.decided_by], cell: (x) => DECIDER_AR[x.decided_by] || <span className="la-muted">لم يُقرر بعد</span> },
   { key: 'ready', label: 'الجاهزية', sort: true, cell: (x) => (x.readiness != null ? `${x.readiness}%` : <Missing reason={CAP_MISSING.ready} />) },
-  { key: 'score', label: 'المعيار', sort: true, fold: true, get: (x) => x.score, cell: (x) => x.score ?? <Missing reason={CAP_MISSING.score} /> },
-  { key: 'at', label: 'سُلّمت', sort: true, fold: true, get: (x) => x.submitted_at, cell: (x) => (x.submitted_at ? date(x.submitted_at) : <Missing reason={CAP_MISSING.at} />) },
+  { key: 'score', label: 'المعيار', sort: true, ssort: 'score', fold: true, get: (x) => x.score, cell: (x) => x.score ?? <Missing reason={CAP_MISSING.score} /> },
+  { key: 'at', label: 'سُلّمت', sort: true, ssort: 'at', fold: true, get: (x) => x.submitted_at, cell: (x) => (x.submitted_at ? date(x.submitted_at) : <Missing reason={CAP_MISSING.at} />) },
+  // منذ متى ينتظر بحسب المرحلة (waitingSince في capstone-views.js)، من الخادم وحده
+  { key: 'waited', label: 'ينتظر', ssort: 'waited', fold: true, get: (x) => x.waited_days, cell: (x) => (x.waited_days != null ? demoDaysAr(x.waited_days) : '') },
   // العرض والتحميل من الصف (قرار المالك 2026-12-02): أي وثيقة بأي حالة، والتحميل بختم حالتها ومسجل admin.docExport
   { key: 'doc', label: 'الوثيقة', cell: (x) => <RowDoc id={x.participant_id} name={x.initiative || x.full_name || ''} /> },
 ];
@@ -688,6 +688,7 @@ const CAP_SORTS = {
 // الترتيب الفعلي: ما اختاره المدير، وإلا الأقدم تسليمًا في طابور المراجعة
 export const capSort = (f) => f.sort || (f.view === 'submitted' ? 'at' : '');
 // القائمة مقصوصة عند السقف (المرحلة 0): تنبيه صريح بأن العدادات والتصدير جزئية، حتى تنتقل الصفحات إلى الخادم
+export const capExportCapped = (cap, total) => `الملف يضم أول ${cap} وثيقة من أصل ${total}؛ ضيّق الفلاتر لتنزيل الباقي`;
 export function CapTruncated({ cap, total }) {
   return (
     <div className="la-err" role="status" data-testid="cap-truncated">
@@ -696,35 +697,107 @@ export function CapTruncated({ cap, total }) {
   );
 }
 
+// القائمة على الخادم (المرحلة 1أ): الصفحة والعدادات والترتيب من admin.capstones. view في الرابط يحمل المرحلة أو العلم
+// (viewQuery)، فتبقى الروابط والعروض المحفوظة القديمة صالحة. الجاهزية فلترًا وترتيبًا بعد المرحلة 1ب
+export const CAP_PER = 50;
+const CAP_KEYS = ['q', 'view', 'org', 'scope', 'cohort', 'reviewer', 'waited', 'decided', 'sort', 'page'];
+/** حالة الشاشة ← جسم admin.capstones. q بعد التأخير (debounced) */
+// مفاتيح الترتيب التي يعرفها الخادم؛ الروابط القديمة تحمل مفاتيح المتصفح (lead) فتُترجم، وما لا يعرفه الخادم يُسقط
+const SERVER_SORTS = new Set(['name', 'at', 'score', 'waited']);
+export function serverSort(v) {
+  if (!v) return '';
+  const desc = v.startsWith('-'); const k0 = desc ? v.slice(1) : v;
+  const k = k0 === 'lead' ? 'name' : k0;
+  return SERVER_SORTS.has(k) ? (desc ? '-' : '') + k : '';
+}
+export function capQuery(f, q = f.q) {
+  const body = { ...viewQuery(f.view), page: Math.max(1, Number(f.page) || 1), per: CAP_PER };
+  for (const k of ['org', 'scope', 'cohort', 'reviewer', 'waited', 'decided']) if (f[k]) body[k] = f[k];
+  const sort = serverSort(f.sort);
+  if (sort) body.sort = sort;
+  if ((q || '').trim()) body.q = q.trim();
+  return body;
+}
+// الرد بلا عدادات (رد قديم أو محاكاة {capstones} أو {items}): الوضع القديم في المتصفح كما كان
+export const isServerList = (list) => !!(list?.success && list.counts && Array.isArray(list.rows));
+
 export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
+  const { toast } = useUI();
   const [list, setList] = useState(null);
-  const all = (list?.success && list.capstones) || [];
-  const counts = useMemo(() => presetCounts(all, CAP_PRESETS), [all]);
+  const server = isServerList(list);
+  const all = (list?.success && (list.rows || list.capstones || list.items)) || [];
+  const counts = useMemo(() => (server ? viewCounts(list.counts) : presetCounts(all, CAP_PRESETS)), [list]);
+  const presets = server ? CAP_VIEWS : CAP_PRESETS;
   // الافتراضي «بانتظار مراجعتك»، وإن كان فارغًا والعرض آليًا اختارت firstNonEmpty أول عرض فيه وثائق (الدالة نفسها في الخبراء)
-  const [f, setF, clearF, replaceF, picked] = useFilters(['q', 'view', 'org', 'scope', 'sort'], {}, { scope: 'capstones', defaults: { view: 'submitted' }, autoView: { presets: CAP_PRESETS, counts: list?.success ? counts : {} } });
-  useEffect(() => { if (!capId) L('admin.capstones', {}).then(setList); }, [capId]);
-  const fields = useMemo(() => [
+  const [f, setRaw, clearF, replaceF, picked] = useFilters(CAP_KEYS, {}, { scope: 'capstones', defaults: { view: 'submitted' }, autoView: { presets, counts: list?.success ? counts : {} } });
+  // أي فلتر غير الصفحة يعيدها إلى الأولى
+  const setF = (patch) => setRaw('page' in patch ? patch : { ...patch, page: '' });
+  const [q, setQ] = useState(f.q || '');
+  useEffect(() => { const t = setTimeout(() => setQ(f.q || ''), 300); return () => clearTimeout(t); }, [f.q]);
+  const body = JSON.stringify(capQuery(f, q));
+  const [busy, setBusy] = useState(false);
+  // آخر طلب وحده يكتب النتيجة: رد متأخر لطلب أقدم (كتابة سريعة أو نقرتان على «التالي») يُهمل
+  const reqId = useRef(0);
+  const load = useCallback(async () => {
+    const id = ++reqId.current;
+    setBusy(true);
+    try {
+      const r = await L('admin.capstones', JSON.parse(body));
+      if (id === reqId.current) setList(r);
+    } catch {
+      if (id === reqId.current) setList({ success: false, message: 'تعذّر تحميل القائمة، حاول بعد قليل' });
+    } finally {
+      if (id === reqId.current) setBusy(false);
+    }
+  }, [body]);
+  useEffect(() => { if (!capId) load(); }, [capId, load]);
+  // «تنزيل كل النتائج»: الفلاتر نفسها بلا صفحة، من الخادم بسقفه وسطر تدقيقه
+  const fetchAll = useCallback(async () => {
+    const { page, per, ...rest } = JSON.parse(body); // eslint-disable-line no-unused-vars
+    const r = await L('admin.capstones-export', rest);
+    if (!r.success) return r;
+    if (r.truncated) toast(capExportCapped(r.cap, r.total));
+    return r.rows;
+  }, [body]);
+  const facets = list?.facets || {};
+  const fields = useMemo(() => (server ? [
+    { key: 'org', label: 'الجهات', options: (facets.orgs || []).map((o) => [o.id, o.name || o.id]) },
+    { key: 'scope', label: 'الأنواع', options: Object.entries(SCOPE) },
+    { key: 'cohort', label: 'الدفعات', aria: 'الدفعة', options: (facets.cohorts || []).map((o) => [o.id, o.name || o.id]) },
+    { key: 'reviewer', label: 'المراجعين', aria: 'المراجع', options: [...(facets.reviewers || []).map((o) => [o.id, o.name || o.id]), ['fallback', REVIEWER_STATE_AR.fallback], ['none', REVIEWER_STATE_AR.none]] },
+    { key: 'waited', label: 'مدد الانتظار', aria: 'الانتظار', options: Object.entries(WAITED_AR) },
+    { key: 'decided', label: 'القرارات', aria: 'القرار', options: Object.entries(DECIDED_AR) },
+  ] : [
     { key: 'org', label: 'الجهات', get: (x) => x.organization || '', options: [...new Set(all.map((x) => x.organization).filter(Boolean))].sort().map((o) => [o, o]) },
     { key: 'scope', label: 'الأنواع', get: (x) => x.scope, options: Object.entries(SCOPE) },
-  ], [all]);
-  // طابور «بانتظار المراجعة» بلا فرز مختار: الأقدم انتظارًا أولًا (المرحلة 0)، وبقية العروض بترتيب الخادم
+  ]), [list]);
+  // طابور «بانتظار المراجعة» بلا فرز مختار: الأقدم انتظارًا أولًا (المرحلة 0)، والخادم يطبق القاعدة نفسها (defaultSort)
   const sort = capSort(f);
-  const rows = useMemo(() => sortRows(applyFilters(all, { fields, presets: CAP_PRESETS, text: (x) => [x.initiative, x.full_name, x.organization].join(' ') }, f), CAP_SORTS, sort), [all, f, fields, sort]);
+  const rows = useMemo(() => (server ? all : sortRows(applyFilters(all, { fields, presets: CAP_PRESETS, text: (x) => [x.initiative, x.full_name, x.organization].join(' ') }, f), CAP_SORTS, sort)), [list, f, fields, sort]);
   // النوع والمعيار وسُلّمت تُطوى إن خلت في كل الصفوف المعروضة (foldEmptyColumns)، والتصدير كامل من CAP_COLS
   const cols = useMemo(() => foldEmptyColumns(CAP_TABLE, rows), [rows]);
+  const total = server ? list.total : all.length;
+  const pages = server ? Math.max(1, Math.ceil(list.total / (list.per || CAP_PER))) : 1;
+  // رابط بصفحة بعد الأخيرة (تغيرت النتائج): يُنقل إلى آخر صفحة بدل «لا نتائج»
+  const pastEnd = server && !rows.length && list.total > 0 && (list.page || 1) > pages;
+  useEffect(() => { if (pastEnd) setRaw({ page: String(pages) }); }, [pastEnd, pages]);
   if (capId) return <Detail id={capId} canWrite={canWrite} onBack={() => onOpen(null)} onPerson={onPerson} />;
   return (
     <section className="la-card">
       <h3>وثائق المبادرات</h3>
       <p className="la-muted">فصول كل وثيقة نماذج تعليمية يقرؤها المستشار ويكتب ملاحظاته عليها في «كتاب القائد». هنا قرار الوثيقة كاملة: إعادة للتحسين مرة، أو قبول بالمعيار فتُعتمد.</p>
-      {canWrite && list?.success && <ApprovePending onDone={() => L('admin.capstones', {}).then(setList)} />}
+      {canWrite && list?.success && <ApprovePending onDone={load} />}
       {list?.success && list.truncated && <CapTruncated cap={list.cap} total={list.total} />}
-      {list?.success && <FilterBar scope="capstones" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={CAP_PRESETS} counts={counts} collapseZero auto={picked}
-        shown={rows.length} total={all.length} noun="وثيقة" placeholder="ابحث بالمبادرة أو القائد أو الجهة"
-        actions={<ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} all={all} filtered={rows} noun="وثيقة" />} />}
-      {!list ? <Spinner /> : !list.success ? <div className="la-err">{list.message}</div> : !rows.length ? <Empty compact {...capEmpty(f, all.length)} /> : (
-        <table className="la-table cps-table">
-          <thead><tr>{cols.map((c) => (c.sort ? <SortTh key={c.key} k={c.key} state={f} set={setF}>{c.label}</SortTh> : <th key={c.key}>{c.label}</th>))}</tr></thead>
+      {list?.success && <FilterBar scope="capstones" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={presets} counts={counts} collapseZero auto={picked}
+        shown={server ? list.total : rows.length} total={server ? counts.all : all.length} noun="وثيقة" placeholder="ابحث بالمبادرة أو القائد أو الجهة"
+        actions={<ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} contact={canWrite} all={server ? rows : all} filtered={rows} noun="وثيقة" allLabel={server ? 'هذه الصفحة' : undefined}
+          label={server ? 'تصدير هذه الصفحة' : 'تصدير Excel'} fetchAll={server ? fetchAll : null} fetchAllN={server ? total : 0} />} />}
+      {!list ? <Spinner /> : !list.success ? <div className="la-err">{list.message}</div> : !rows.length ? <Empty compact {...capEmpty(f, server ? counts.all : all.length)} /> : (
+        <table className="la-table cps-table" aria-busy={busy || undefined}>
+          <thead><tr>{cols.map((c) => {
+            const k = server ? c.ssort : c.sort && c.key;
+            return k ? <SortTh key={c.key} k={k} state={f} set={setF}>{c.label}</SortTh> : <th key={c.key}>{c.label}</th>;
+          })}</tr></thead>
           <tbody>{rows.map((x) => (
             <tr key={x.participant_id} className="la-click" data-row={x.participant_id} tabIndex={0} onClick={() => onOpen(x.participant_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(x.participant_id); } }}>
               {cols.map((c) => <td key={c.key} data-col={c.key}>{c.cell(x)}</td>)}
@@ -732,6 +805,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
           ))}</tbody>
         </table>
       )}
+      {server && <Pager page={list.page || 1} pages={pages} busy={busy} onPage={(n) => setF({ page: String(n) })} />}
       <Rejected />
     </section>
   );

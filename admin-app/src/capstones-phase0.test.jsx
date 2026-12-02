@@ -16,11 +16,15 @@ describe('القص المعلن', () => {
     const html = renderToStaticMarkup(<CapTruncated cap={300} total={1000} />);
     expect(html).toContain('300'); expect(html).toContain('1000'); expect(html).toContain('جزئية');
   });
+  // المرحلة 1أ: القائمة على الخادم (initiative-list.ts) والغلاف adminList يبقي الرد القديم؛ العد من المجموعة كاملة بصفحات حتى تنفد
   it('الخادم يعيد العد الحقيقي وعلامة القص، ولا يجلب البريد في القائمة', () => {
-    const src = readFileSync('supabase/functions/leaders-api/capstone.ts', 'utf8');
-    const body = src.slice(src.indexOf('export async function adminList'), src.indexOf('async function liveFor'));
-    expect(body).toContain("count: 'exact'");
-    expect(body).toMatch(/cap: CAPSTONE_LIST_CAP, truncated, total: capTotal/);
+    const cap = readFileSync('supabase/functions/leaders-api/capstone.ts', 'utf8');
+    expect(cap.slice(cap.indexOf('export async function adminList'), cap.indexOf('export async function liveFor'))).toContain("listInitiatives({ kind: 'admin' }, b)");
+    const src = readFileSync('supabase/functions/leaders-api/initiative-list.ts', 'utf8');
+    const body = src.slice(src.indexOf('export async function listInitiatives'), src.indexOf('// الفلاتر في سطر التدقيق'));
+    expect(body).toMatch(/cap: CAPSTONE_LIST_CAP, truncated: hits\.length > page\.length, total: hits\.length/);
     expect(body).not.toMatch(/\bemail\b/);
+    expect(src.match(/const P_COLS = '([^']+)'/)[1]).not.toMatch(/\bemail\b/);
+    expect(src).toMatch(/all\(\(f, t\) => listed\(db\.from\('participants'\)\.select\(P_COLS\)\)\.order\('id'\)\.range\(f, t\)/);
   });
 });
