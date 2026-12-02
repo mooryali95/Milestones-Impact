@@ -59,7 +59,10 @@ test('من لم ينضم: يُسأل ويؤكد ما يُربط، ثم المش�
   const tools = hub(page).locator('.eco-tool');
   await expect(tools).toHaveCount(4);
   await expect(tools.nth(1)).toContainText('مرتبط بملفك');
-  await expect(tools.nth(2)).toContainText('يُفتح لك عند دخولك البرنامج');
+  await expect(tools.nth(2)).toContainText('يُفتح لك عند اعتماد مسارك');
+  // غير المفتوحة له بطاقة للاطلاع لا رابط، فلا تقوده إلى شاشة دخول الأداة
+  await expect(tools.nth(2)).not.toHaveAttribute('href', /./);
+  await expect(tools.nth(2)).toHaveAttribute('aria-disabled', 'true');
   await expect(tools.nth(3)).toContainText('باشتراك');
   expect(await page.evaluate(() => document.getElementById('root').inert)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
