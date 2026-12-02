@@ -4032,9 +4032,9 @@ CREATE INDEX IF NOT EXISTS audit_log_actor_idx ON leaders.audit_log USING btree 
 
 CREATE INDEX IF NOT EXISTS audit_log_created_idx ON leaders.audit_log USING btree (created_at DESC);
 
-CREATE INDEX IF NOT EXISTS audit_log_entity_idx ON leaders.audit_log USING btree (entity, entity_id, created_at DESC);
-
 CREATE INDEX IF NOT EXISTS audit_log_entity_action_idx ON leaders.audit_log USING btree (entity_id, action, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS audit_log_entity_idx ON leaders.audit_log USING btree (entity, entity_id, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS auth_sessions_participant_idx ON leaders.auth_sessions USING btree (participant_id);
 
@@ -4058,9 +4058,9 @@ CREATE INDEX IF NOT EXISTS capstone_shares_participant ON leaders.capstone_share
 
 CREATE UNIQUE INDEX IF NOT EXISTS capstone_updates_checkpoint ON leaders.capstone_updates USING btree (participant_id, checkpoint) WHERE (checkpoint IS NOT NULL);
 
-CREATE INDEX IF NOT EXISTS capstones_reviewed_idx ON leaders.capstones USING btree (status, reviewed_at);
-
 CREATE INDEX IF NOT EXISTS capstones_issued_fingerprint_idx ON leaders.capstones USING btree ((((snapshot -> 'issued'::text) ->> 'fingerprint'::text))) WHERE (status = 'approved'::text);
+
+CREATE INDEX IF NOT EXISTS capstones_reviewed_idx ON leaders.capstones USING btree (status, reviewed_at);
 
 CREATE INDEX IF NOT EXISTS capstones_status_idx ON leaders.capstones USING btree (status, submitted_at);
 
