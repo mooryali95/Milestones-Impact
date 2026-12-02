@@ -93,3 +93,12 @@ describe('المنظومة في القادة: الحراسة', () => {
     expect(gate).toContain("if (calm()) { setHubOn(true); setPhase('hub'); return undefined; }");
   });
 });
+
+describe('معيّن البوابة على الهاتف', () => {
+  it('هدف اللمس 44، بلا إطار ولا كلمة، ووهجه داخل تفضيل الحركة', () => {
+    const css = src('leaders-app/src/eco.css'), app = src('leaders-app/src/App.jsx');
+    expect(css).toMatch(/\.eco-door \{[^}]*width: 44px; height: 44px/);
+    expect(css).not.toContain('eco-door-hint'); expect(app).not.toContain('eco-door-hint');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.eco-door::before \{ animation: eco-breath/);
+  });
+});
