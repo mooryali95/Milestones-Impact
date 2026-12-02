@@ -1,7 +1,11 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
+import { stashEcoTicket } from "./lib/ecoSso";
 import "./index.css";
+
+// تذكرة العبور من المنظومة (#eco=) تُلتقط وتُمسح من العنوان هنا، قبل أول رسم (lib/ecoSso.js)
+stashEcoTicket(window);
 
 class ErrorBoundary extends React.Component {
   constructor(props) { super(props); this.state = { hasError: false }; }
