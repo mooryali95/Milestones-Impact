@@ -153,8 +153,11 @@ async function toolAccount(email: string): Promise<{ known: boolean; eligible: b
 const NO_TOOL = { success: true, ready: false, member: false };
 // invite: ليس عضوًا وله حساب في القادة، فتُعرض عليه المنظومة من داخل الأداة. من لا حساب له في القادة ولا عضوية لا يرى شيئًا
 // (قرار المالك 2026-12-02): مستخدمو الأداة من خارج Milestone Impact لا تُعرض عليهم المنظومة.
+// العبور الذي تبدؤه الوجهة (5أ) يُفتح من هنا أداةً أداة: المصدر لا يسلكه إلا لوجهة مذكورة هنا، بعد أن يصل إصدارها الذي يفهمه إلى الإنتاج.
+// فارغة الآن: الأدوات كلها تعبر بالتذكرة المباشرة كما كانت، وإفراغها يعيد ذلك في لحظة.
+const ECO_HOP = new Set<string>();
 const toolShape = (s: any, from: string, acct: { known: boolean; eligible: boolean }) => ({ success: true, ready: true, member: s?.member === true,
-  invite: s?.member !== true && acct.known, apps: ecoToolApps(s?.apps, s?.found, s?.links, from, acct.eligible) });
+  invite: s?.member !== true && acct.known, apps: ecoToolApps(s?.apps, s?.found, s?.links, from, acct.eligible).map((a: any) => ({ ...a, hop: ECO_HOP.has(a.key) })) });
 
 export async function toolState(b: Body) {
   const u = await toolUser(b);

@@ -41,7 +41,7 @@ describe('SSPDF: المنظومة من داخل الأداة', () => {
   });
   it('العبور (5أ): يُفتح التبويب على الوجهة مباشرة بطلب العبور، بلا تذكرة وبلا طلب، ويُقطع عنه opener', async () => {
     const { log, client, tab, opts } = env({ success: true, ticket: T, url: 'https://planner.example/' });
-    expect(await hubCross(client, { key: 'planner', url: 'https://planner.example/#old' }, opts)).toEqual({ ok: true });
+    expect(await hubCross(client, { key: 'planner', hop: true, url: 'https://planner.example/#old' }, opts)).toEqual({ ok: true });
     expect(log.opened).toEqual([['https://planner.example/#eco-go=sspdf', '_blank']]);
     expect([log.fetched.length, log.replaced.length, log.closed, log.pulsed]).toEqual([0, 0, 0, ECO_CROSS_PULSE]);
     expect(tab.opener).toBe(null);
@@ -50,14 +50,25 @@ describe('SSPDF: المنظومة من داخل الأداة', () => {
   it('العبور (5أ): تبويب محجوب يوجّه الصفحة نفسها، وعنوان غير https يجري العبور القديم', async () => {
     const a = env({});
     a.opts.win.open = () => null;
-    expect(await hubCross(a.client, { key: 'planner', url: 'https://planner.example' }, a.opts)).toEqual({ ok: true });
+    expect(await hubCross(a.client, { key: 'planner', hop: true, url: 'https://planner.example' }, a.opts)).toEqual({ ok: true });
     expect(a.log.assigned).toEqual(['https://planner.example#eco-go=sspdf']);
     for (const url of ['http://planner.example/', 'javascript:alert(1)', '', null, undefined, 7]) {
       const b = env({ success: true, ticket: T, url: 'https://planner.example/' });
-      expect(await hubCross(b.client, { key: 'planner', url }, b.opts)).toEqual({ ok: true });
+      expect(await hubCross(b.client, { key: 'planner', hop: true, url }, b.opts)).toEqual({ ok: true });
       expect(b.log.opened).toEqual([['', '_blank']]);
       expect(b.log.fetched[0].body.action).toBe('eco.tool.ticket');
       expect(b.log.replaced).toEqual(['https://planner.example/#eco=' + T]);
+    }
+  });
+  it('العبور (5أ) بإذن الخادم وحده: عنوان https بلا hop: true يجري العبور القديم بالتذكرة', async () => {
+    for (const hop of [undefined, false, null, 'true', 1]) {
+      const e = env({ success: true, ticket: T, url: 'https://planner.example/' });
+      expect(await hubCross(e.client, { key: 'planner', url: 'https://planner.example/', hop }, e.opts)).toEqual({ ok: true });
+      expect(e.log.opened).toEqual([['', '_blank']]);
+      expect(e.log.fetched.map((f) => f.body.action)).toEqual(['eco.tool.ticket']);
+      expect(e.log.replaced).toEqual(['https://planner.example/#eco=' + T]);
+      expect(e.log.assigned).toEqual([]);
+      expect(JSON.stringify(e.log.opened)).not.toContain('eco-go');
     }
   });
   it('العبور القديم (بلا عنوان في الحال): التبويب يُفتح قبل الطلب، ثم يُوجَّه إلى الأداة والتذكرة بعد #، ويُقطع عنه opener', async () => {

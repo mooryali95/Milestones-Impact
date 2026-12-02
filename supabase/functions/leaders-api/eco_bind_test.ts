@@ -119,3 +119,15 @@ Deno.test('eco.origin: عنوان الأداة المعروفة من السجل�
     assertEquals(await ECO.origin({ app: 'nope' }), { success: true, url: null });
   } finally { restore(); }
 });
+
+Deno.test('eco.tool.state: كل أداة تحمل hop، وهو false ما دامت قائمة الإذن فارغة', opts, async () => {
+  const restore = install();
+  try {
+    for (const from of ['planner', 'sspdf']) {
+      const s: any = await ECO.toolState({ from, access_token: TOKEN });
+      assertEquals([s.success, s.ready, s.member], [true, true, true]);
+      assert(s.apps.length > 0);
+      for (const app of s.apps) assertEquals([app.key, app.hop], [app.key, false]);
+    }
+  } finally { restore(); }
+});

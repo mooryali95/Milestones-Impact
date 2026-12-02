@@ -103,6 +103,14 @@ describe('ربط التذكرة بمتصفح الوجهة (5أ)', () => {
     expect(await ECO.origin({ app: 'planner' })).toEqual({ success: true, url: 'https://planner.sunkvalue.com' });
     expect(await ECO.origin({ app: 'nope' })).toEqual({ success: true, url: null });
   });
+  it('حال الأداة: كل أداة تحمل hop، وهو false ما دامت قائمة الإذن فارغة، فالعبور بالتذكرة كما كان', async () => {
+    for (const from of ['planner', 'sspdf']) {
+      const s = await ECO.toolState({ from, access_token: TOKEN });
+      expect(s).toMatchObject({ success: true, ready: true, member: true });
+      expect(s.apps.length).toBeGreaterThan(0);
+      for (const app of s.apps) expect([app.key, app.hop]).toEqual([app.key, false]);
+    }
+  });
   it('الفعل مفتوح ومصنف قراءة', async () => {
     const { readFileSync } = await import('node:fs');
     const { join } = await import('node:path');

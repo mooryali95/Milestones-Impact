@@ -11,7 +11,7 @@ const T = 'A'.repeat(43);
 const APPS = [
   { key: 'matrix', name: 'المصفوفة', url: 'https://m', gate: 'subscription', open: false, cross: false },
   { key: 'leaders', name: 'القادة', url: 'https://l', gate: 'home', open: true, cross: false },
-  { key: 'planner', name: 'المخطِّط', url: 'https://p', gate: 'program', open: true, cross: true }];
+  { key: 'planner', name: 'المخطِّط', url: 'https://p', gate: 'program', open: true, cross: true, hop: true }];
 // حال بلا عنوان للأداة: يجري العبور القديم بالتذكرة
 const OLD = { success: true, ready: true, member: true, apps: APPS.map((a) => (a.key === 'planner' ? { ...a, url: undefined } : a)) };
 const MEMBER = { success: true, ready: true, member: true, apps: APPS };
