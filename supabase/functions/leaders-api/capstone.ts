@@ -18,11 +18,12 @@ import { summaryFromCard } from './business-case.js';
 import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
-  APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, cardWaitLineAr, cardPendingNote, CARD_PENDING_MAIL_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, returnKind,
+  APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, cardWaitLineAr, cardPendingNote, CARD_PENDING_MAIL_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, READY_MIN, returnKind,
   capstoneDone, capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, AUTHENTICITY_AR, rubricFor, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, ADVISOR_APPROVAL_AR, SPONSOR_LINK_APPROVED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
 import { docExportGuard, EXPORT_GUARD_AR, exportContent, exportScope } from './export-plan.js';
 import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
+import { capstonePath, finalScoreView, PATH_ACTIONS, returnsLeft } from './capstone-path.js';
 import { docFingerprint, freezeIssued, issuedFingerprint, rejectionStats, verifyKey } from './doc-quality.js';
 import { docFormFor } from './doc-form.js';
 import { adminChoice, docOptionsView, effectiveQr, qrExportReason, withAdminQr, withOwnerQr } from './doc-options.js';
@@ -1162,7 +1163,12 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     })()),
     // قرار رمز التحقق (المرحلة 33): اختيار الأدمن الثلاثي ومن قرر ومتى وسببه، وتفضيل القائد والقيمة الفعلية
     qr_state: { ...qrStateFor(c), choice: adminChoice(c?.doc_options), admin: (c?.doc_options as any)?.admin || null },
-    rubric: rubricFor(state.levels, state.cfg?.rubric), rubric_levels: RUBRIC_LEVEL_NAMES_AR, leader: await leaderScore(p),
+    // التقييم الختامي بإعداد البرنامج (finalScoreView، قرار المالك 3): يُحجب قبل التقديم إن أطفأه البرنامج، و«جزئي» بما لم يُقس
+    ...(await (async () => { const raw = await leaderScore(p); const leader = finalScoreView(raw, c, state.cfg); return { leader, final_hidden: !!raw && !leader }; })()),
+    rubric: rubricFor(state.levels, state.cfg?.rubric), rubric_levels: RUBRIC_LEVEL_NAMES_AR, ready_min: state.cfg?.ready_min ?? READY_MIN,
+    // مسار المبادرة بمن وبأي صفة ومتى وكيف اعتُمدت (المرحلة 2.5)، والإعادة المتاحة
+    path: await pathFor(p, c, (state as any).charterSub || null, state.readiness, state.cfg),
+    returns_left: returnsLeft(c, state.cfg || { max_revisions: MAX_REVISIONS }),
     // إعادة التقديم والتظلم (المرحلة هـ): الحال والمهل، والتظلم المفتوح بسببه ليقرر فيه المدير
     pass: passView(c, state.cfg, null, true),
     // حالة الوثيقة من المصدر الواحد، ومنها ختم التحميل (المرحلة 3)
@@ -1184,6 +1190,15 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     // لوحة القرار (تدقيق نقاط القرار 2026-11-30): المرحلة ومن ينتظر منه الفعل ومنذ متى، وبطاقة المبادرة، ومن قرر من السجل
     decision_state: await decisionStateFor(c, (state as any).charterSub || null, p.id, core),
   };
+}
+
+// مسار المبادرة (المرحلة 2.5): من سجل التدقيق على الوثيقة وبطاقتها ومن طوابع الوثيقة. تعذّر قراءة السجل يبني المسار من الطوابع وحدها
+async function pathFor(p: any, c: any, card: any, readiness: number | null, cfg: any) {
+  const ids = [p.id, card?.id].filter(Boolean).map(String);
+  const { data, error } = await db.from('audit_log').select('action, created_at, actor_type, actor, after, entity_id').in('entity_id', ids).in('action', PATH_ACTIONS as unknown as string[]).order('created_at').limit(300)
+    .then((r: any) => r, () => ({ data: null, error: true }));
+  if (error) console.error('capstone path:', error);
+  return capstonePath({ capstone: c, card, readiness, cfg, events: (data || []) as any[], participant: p });
 }
 
 async function decisionStateFor(c: any, card: any, pid: string, core: any) {

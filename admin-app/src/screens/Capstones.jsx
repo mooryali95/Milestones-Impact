@@ -24,6 +24,9 @@ import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/d
 import UnifiedExport from '../UnifiedExport.jsx';
 import DecisionPanel from './DecisionPanel.jsx';
 import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
+import InitiativeStepper from '../InitiativeStepper.jsx';
+import { METRIC_TIP_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { returnsLeftAr } from '../../../supabase/functions/leaders-api/capstone-path.js';
 import { ctxParam, nextAfter, queueLabel, readCtx, readQueue, saveQueue, staleQueue } from '../review-queue.js';
 import { readQuery } from '../route.js';
 import { decodeState } from '../filters.js';
@@ -596,8 +599,9 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
           <h2 ref={headRef} tabIndex={-1}>{m.initiative || <Untitled name={m.participant?.name} />}</h2>
           <div className="la-row">
             <CapChip status={c.status} />
-            <span className="la-chip">الجاهزية {d.readiness}%</span>
+            <span className="la-chip" title={METRIC_TIP_AR.readiness(d.ready_min)} data-testid="cap-ready">الجاهزية {d.readiness}%</span>
             {c.revisions > 0 && <span className="la-chip">تحسين {c.revisions}</span>}
+            {d.returns_left && <span className="la-chip" data-testid="cap-returns-left">{returnsLeftAr(d.returns_left)}</span>}
             {c.score != null && <span className="la-chip ok">المعيار {c.score} من 100</span>}
           </div>
         </div>
@@ -609,6 +613,12 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
           <button className="btn-sm ghost" onClick={() => onPerson(id)}>ملف المشارك</button>
         </div>
       </section>
+      {Array.isArray(d.path) && d.path.length > 0 && (
+        <section className="la-card cps-path" aria-labelledby="cps-path-h">
+          <h3 id="cps-path-h">مسار المبادرة</h3>
+          <InitiativeStepper path={d.path} />
+        </section>
+      )}
       {blocked && (
         <section className="la-card" role="alert">
           <div className="la-row"><b>لا تُصدر الوثيقة المؤسسية بعد: تنقصها إجابات عن</b><button className="btn-sm ghost" onClick={() => setBlocked(null)}>إغلاق</button></div>
@@ -640,18 +650,22 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
       <div className="la-grid2">
         <section className="la-card">
           <h3>الفصول <DocLevelMeter level={d.doc?.review_levels?.level} /></h3>
+          <p className="la-muted small">{METRIC_TIP_AR.level}</p>
           <ExpertSpine sections={d.sections} checks={d.checks} canWrite={canWrite} onSaved={load} />
           <h3>فحوص الاتساق</h3>
           <ul className="cps-checks">{d.checks.map((x) => <li key={x.key} className={x.ok ? 'ok' : 'no'}>{x.title}{x.detail && <small>{x.detail}</small>}</li>)}</ul>
         </section>
         <section className="la-card">
           {/* D05: مصدر واحد هو التقييم الختامي (معادلة البرنامج نفسها)، لا نتيجة موازية */}
-          <h3>التقييم الختامي</h3>
+          <h3>التقييم الختامي {lead?.partial && <span className="la-chip warn cps-partial" title={lead.partial_note || undefined} data-testid="final-partial">{METRIC_TIP_AR.partial}</span>}</h3>
+          <p className="la-muted small">{METRIC_TIP_AR.final}</p>
+          {lead?.partial && lead.partial_note && <p className="la-muted small" role="note" data-testid="final-partial-note">{lead.partial_note}</p>}
+          {d.final_hidden ? <p className="la-muted" data-testid="final-hidden">{METRIC_TIP_AR.hidden}</p> : <>
           <p className="la-muted">{lead?.frozen ? 'اللقطة المرفوعة للاعتماد' : 'الحساب الحي بمعادلة البرنامج'}{lead?.config_version != null ? ` · الإصدار ${lead.config_version}` : ''}. منه قرار الشهادة.</p>
           <p className="cps-big">{lead?.score ?? <Missing reason={CAP_MISSING.lead} />}<small> من 100</small></p>
           <table className="la-table"><tbody>
             {(lead?.components || []).map((x) => <tr key={x.key}><td>{x.label}</td><td>{x.weight}%</td><td>{x.value ?? 'لم يُقس'}</td></tr>)}
-          </tbody></table>
+          </tbody></table></>}
           {c.review_note && <><h3>خلاصتك</h3><p>{c.review_note}</p></>}
           {c.sponsor_note && <><h3>ملاحظة الراعي</h3><p>{c.sponsor_note}</p></>}
           {c.sponsor_waived && <p className="la-muted">اعتُمدت دون تأييد الراعي: {c.sponsor_waived}</p>}
