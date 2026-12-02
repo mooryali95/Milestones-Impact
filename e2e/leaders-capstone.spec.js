@@ -307,8 +307,11 @@ test('المبادرات: الافتراض الفارغ ينتقل إلى أول
     { participant_id: 'p2', initiative: 'تحول رقمي', full_name: 'عمر', organization: 'وزارة', status: 'draft', readiness: 40 },
   ];
   await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
+  const bodies = [];
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
+    bodies.push(b);
+    // رد قديم بلا عدادات (المرحلة 1أ): الشاشة تبقى في الوضع القديم وتصفّي في المتصفح
     const replies = { 'admin.orgs': { success: true, orgs: [], unassigned: {} }, 'admin.capstones': { success: true, capstones: caps } };
     await route.fulfill({ json: replies[b.action] ?? { success: true } });
   });
@@ -320,6 +323,8 @@ test('المبادرات: الافتراض الفارغ ينتقل إلى أول
   const table = page.locator('.cps-table');
   await expect(table.locator('tbody tr')).toHaveCount(2);
   await expect(page.locator('.flt-auto')).toContainText('«قيد البناء»');
+  // الطلب يحمل الصفحة والمرحلة (القائمة على الخادم، المرحلة 1أ): الافتراضي «بانتظار مراجعتك» في الصفحة الأولى
+  expect(bodies.find((b) => b.action === 'admin.capstones')).toMatchObject({ stage: 'submitted', page: 1, per: 50 });
   // الأعمدة الخمسة غير المطوية، وعمود «الوثيقة» بزري العرض والتحميل (قرار المالك 2026-12-02)
   await expect(table.locator('thead th')).toHaveCount(6);
   await expect(table.locator('tr[data-row="p1"] .cps-untitled')).toHaveText('لم تُسمَّ بعد (ليلى)');

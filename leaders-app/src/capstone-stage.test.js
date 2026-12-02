@@ -45,3 +45,29 @@ describe('capstoneStage: الجدول المعتمد', () => {
     expect(src).toContain("aria-current={i === step && !past ? 'step' : undefined}");
   });
 });
+
+// مرحلة المبادرة لكل مشارك (تصور صفحة المبادرات، المرحلة 1أ): مفتاح من capstoneStage نفسها ووجود الصف والبطاقة، صفًا صفًا من الجدول
+describe('initiativeStageKey: جدول المراحل', async () => {
+  const { initiativeStageKey, INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL } = await import('../../supabase/functions/leaders-api/capstone-stage.js');
+  const past = new Date(Date.now() - 864e5).toISOString(), soon = new Date(Date.now() + 864e5).toISOString();
+  const on = { sponsor_endorsement: true }, off = { sponsor_endorsement: false };
+  it('ثمانية مفاتيح بتسمياتها، والمتداخل منها بتسمية الجدول القائم لا بنسخة ثانية', () => {
+    expect(INITIATIVE_STAGE_KEYS).toEqual(['not_started', 'card', 'chapters', 'submitted', 'returned', 'accepted', 'sponsor', 'approved']);
+    expect(INITIATIVE_STAGE_LABEL).toEqual({ not_started: 'لم يبدأ', card: 'البطاقة', chapters: 'الفصول', submitted: capstoneStage({ status: 'submitted' }).label,
+      returned: capstoneStage({ status: 'returned' }).label, accepted: capstoneStage({ status: 'accepted' }).label, sponsor: 'بانتظار الراعي', approved: capstoneStage({ status: 'approved' }).label });
+  });
+  it.each([
+    ['لا صف ولا بطاقة', null, null, 'not_started'],
+    ['بطاقة بلا صف', { status: null, has_card: true }, null, 'card'],
+    ['مسودة', { status: 'draft' }, null, 'chapters'],
+    ['إعادة تقديم طلبها المشارك', { status: 'returned', doc_options: { review: { resubmission: { used: true } } } }, null, 'chapters'],
+    ['مقدَّمة', { status: 'submitted' }, null, 'submitted'],
+    ['معادة من المستشار', { status: 'returned' }, null, 'returned'],
+    ['مقيَّمة بلا راعٍ', { status: 'accepted' }, on, 'accepted'],
+    ['مقيَّمة ودعوة الراعي قائمة', { status: 'accepted', sponsor_status: 'pending', sponsor_expires_at: soon }, on, 'sponsor'],
+    ['مقيَّمة ودعوة الراعي منتهية', { status: 'accepted', sponsor_status: 'pending', sponsor_expires_at: past }, on, 'sponsor'],
+    ['مقيَّمة ودعوة قائمة والتأييد مطفأ', { status: 'accepted', sponsor_status: 'pending', sponsor_expires_at: soon }, off, 'accepted'],
+    ['مقيَّمة ورفض الراعي', { status: 'accepted', sponsor_status: 'declined' }, on, 'accepted'],
+    ['معتمدة', { status: 'approved' }, on, 'approved'],
+  ])('%s', (_t, row, cfg, key) => expect(initiativeStageKey(row, cfg)).toBe(key));
+});

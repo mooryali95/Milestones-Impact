@@ -28,7 +28,7 @@ import { docFormFor } from './doc-form.js';
 import { adminChoice, docOptionsView, effectiveQr, qrExportReason, withAdminQr, withOwnerQr } from './doc-options.js';
 import { missingColumn } from './missing-column.ts';
 import { cohortIdentity } from './cohort-identity.js';
-import { capstoneStage, stageCtxOf } from './capstone-stage.js';
+import { capstoneStage, initiativeStageKey, INITIATIVE_STAGE_LABEL, stageCtxOf } from './capstone-stage.js';
 import { APPEAL_REASON_MIN, docScoreLineAr, holdBeforeApproval, passFormulaOf, reviewRights } from './pass.js';
 import { employerOf } from './countries.js';
 import { docTicket, pdfTicket } from './pdf-ticket.ts';
@@ -964,84 +964,39 @@ export async function adminQualityReport() {
 // ── المستشار ──
 export const CAPSTONE_LIST_CAP = 300;
 
+// القائمة صارت على الخادم (initiative-list.ts، تصور صفحة المبادرات المرحلة 1أ): هذا الغلاف يبقي admin.capstones القديم ومستدعيه.
+// بلا page في الجسم يعود الوضع القديم: ما بدأ وحده بسقف CAPSTONE_LIST_CAP، والعدد الحقيقي (total) وtruncated معه، فلا تُقص وثائق بصمت
 export async function adminList(b: Body) {
-  // سقف القائمة صريح (المرحلة 0 من تصور صفحة المبادرات، 2026-12-02): العد الحقيقي يعود معها، فلا تُقص وثائق بصمت
-  // ويُعلَن القص في الشاشة حتى تنتقل الفلترة والصفحات إلى الخادم (المرحلة 1). البريد لا يُجلب: لا تعرضه القائمة
-  let q = listed(db.from('capstones').select('participant_id, status, readiness, revisions, submitted_at, reviewed_at, score, sponsor_status, sponsor_expires_at, approved_at, participants!inner(id, full_name, organization_name, organization_id, work_scope, is_demo, is_test)', { count: 'exact' }), 'participants').order('submitted_at', { ascending: false, nullsFirst: false }).limit(CAPSTONE_LIST_CAP);
-  if (b.status) q = q.eq('status', String(b.status));
-  const capRes = await q;
-  const capRows = must(capRes) as any[] ?? [];
-  const capTotal = typeof capRes.count === 'number' ? capRes.count : capRows.length;
-  // من بدأ بطاقة مبادرته ولم يُنشأ له صف بعد (لم يسلّم ولم يحفظ ملخصًا) يظهر مسودةً، فلا تختفي وثيقة يعمل عليها
-  // عن الإدارة (قرار المالك 2026-11-24)
-  let startedTotal = 0;
-  const started = !b.status || b.status === 'draft'
-    ? await (async () => {
-      const r = await listed(db.from('model_submissions').select('participant_id, updated_at, learning_models!inner(key), participants!inner(id, full_name, organization_name, organization_id, work_scope, is_demo, is_test)', { count: 'exact' })
-        .eq('learning_models.key', CHARTER_KEY), 'participants').order('updated_at', { ascending: false }).limit(CAPSTONE_LIST_CAP);
-      startedTotal = typeof r.count === 'number' ? r.count : 0;
-      return must(r) as any[] ?? [];
-    })()
-    : [];
-  // الجاهزية الحية لما قيد البناء بالبناء نفسه الذي يقرؤه ملف المشارك (admin.capstone)، فلا تختلف القائمة عن الملف
-  const live = await liveFor(capRows, started.map((s) => s.participant_id));
-  const rows = capstoneListRows({ capstones: capRows, started, live, status: b.status ? String(b.status) : null });
-  const ids = rows.map((r) => r.participant_id);
-  const charters = ids.length ? must(await db.from('model_submissions').select('participant_id, answers, learning_models!inner(key)')
-    .eq('learning_models.key', CHARTER_KEY).in('participant_id', ids)) as any[] ?? [] : [];
-  const title = Object.fromEntries(charters.map((c) => [c.participant_id, String(c.answers?.title || '').trim() || null]));
-  // المعتمدة تحمل حالة متابعتها، من اللقطة نفسها التي تقرأ منها المتابعة
-  const approvedIds = rows.filter((r) => r.status === 'approved').map((r) => r.participant_id);
-  const tr = approvedIds.length
-    ? await trackingFor(must(await db.from('capstones').select('participant_id, status, approved_at, snapshot').in('participant_id', approvedIds)) as any[] ?? [])
-    : {};
-  // المراجع ومصدره لكل صف من advisorsOf نفسه (قراءات معدودة للجميع): assigned أو fallback أو none، ومن غاب عن الخريطة مجهول (null)
-  const { advisorsOf } = await import('./advisor.ts');
-  const { reviewerState } = await import('./model-review.js');
-  const advMap: Map<string, any> = await advisorsOf(rows.map((r) => r.participants).filter((x: any) => x?.id)).catch(() => new Map());
-  const rowTest = new Set(rows.filter((r) => r.participants?.is_test).map((r) => r.participant_id));
-  const reviewerOf = (pid: string) => {
-    const adv = advMap.has(pid) ? advMap.get(pid) : undefined;
-    // حساب الاختبار بلا مراجع لا يُعدّ «بلا مراجع» ولا يرفع البطاقة: يُعرض مجهولًا كما في قاعدة العد
-    const state = reviewerState(adv) === 'none' && rowTest.has(pid) ? null : reviewerState(adv);
-    return state ? { state, name: adv?.full_name || null } : null;
-  };
-  // تعذّر إشعار المراجع بعد آخر تقديم (CAPSTONE_MAIL_SKIPPED): يُعرض على الوثيقة المقدَّمة في القائمة
-  const subIds = rows.filter((r) => r.status === 'submitted').map((r) => r.participant_id);
-  const skippedAt: Record<string, string> = {};
-  for (let i = 0; i < subIds.length; i += 200) {
-    const { data: sk } = await db.from('audit_log').select('entity_id, created_at').eq('action', CAPSTONE_MAIL_SKIPPED).in('entity_id', subIds.slice(i, i + 200));
-    for (const x of (sk || []) as any[]) if (!skippedAt[x.entity_id] || x.created_at > skippedAt[x.entity_id]) skippedAt[x.entity_id] = x.created_at;
-  }
-  // «من قرر» (قرار المالك 2026-11-30): آخر قبول أو إعادة بصفة فاعله، فتميّز الإدارة قرارها من قرار المستشار
-  const decided = await decidersOf(DECISION_ACTIONS, rows.filter((r) => r.reviewed_at).map((r) => r.participant_id)).catch(() => ({} as Record<string, string>));
-  // truncated: بلغ أحد المصدرين السقف، فما يُعرض (ومعه العدادات والتصدير في المتصفح) جزء من الكل
-  const truncated = capTotal > capRows.length || startedTotal > started.length;
-  return {
-    success: true,
-    cap: CAPSTONE_LIST_CAP, truncated, total: capTotal,
-    capstones: rows.map((r) => ({
-      reviewer: reviewerOf(r.participant_id), decided_by: decided[r.participant_id] || null,
-      mail_skipped: r.status === 'submitted' && !!skippedAt[r.participant_id] && (!r.submitted_at || skippedAt[r.participant_id] >= r.submitted_at),
-      participant_id: r.participant_id, full_name: r.participants?.full_name,
-      organization: r.participants?.organization_name || null, scope: r.participants?.work_scope || null,
-      initiative: title[r.participant_id] || null, status: r.status, readiness: r.readiness, revisions: r.revisions,
-      submitted_at: r.submitted_at, reviewed_at: r.reviewed_at, score: r.score, sponsor_status: r.sponsor_status, sponsor_state: sponsorState(r), approved_at: r.approved_at,
-      tracking: tr[r.participant_id] || null,
-    })),
-  };
+  const { listInitiatives } = await import('./initiative-list.ts');
+  return await listInitiatives({ kind: 'admin' }, b);
 }
 
 // من تُحسب جاهزيته حية (قيد البناء: صف بحالة LIVE_READINESS، أو بطاقة بدأها بلا صف) ثم حسابها: المصدر الواحد لقائمة الإدارة
 // (adminList) وأعمدة المبادرة في قوائم المشاركين وتنزيلاتهم (initiativeStatusFor)
-async function liveFor(capRows: any[], startedIds: string[]) {
+export async function liveFor(capRows: any[], startedIds: string[]) {
   const building = [...new Set([...capRows.filter((r) => LIVE_READINESS.includes(r.status)).map((r) => r.participant_id), ...startedIds])]
     .filter((id) => !capRows.some((r) => r.participant_id === id && !LIVE_READINESS.includes(r.status)));
   return await liveReadiness(building);
 }
 
-export type InitiativeCols = { initiative: string | null; doc_stage: string; doc_done: boolean; completion: number };
-export const INITIATIVE_NOT_STARTED_AR = 'لم يبدأ';
+export type InitiativeCols = { initiative: string | null; doc_stage: string; doc_done: boolean; completion: number; stage: string };
+
+// إعداد البرنامج لما قد يكون «بانتظار الراعي» وحده (مقيَّمة ودعوة الراعي قائمة أو منتهية): المرحلة تحتاج sponsor_endorsement
+// لكل منهم، وما سواهم لا يحتاجه. تعذّر القراءة: الدعوة قائمة فالتأييد مفعّل يوم أُرسلت
+export async function sponsorCfgFor(caps: any[]): Promise<Map<string, any>> {
+  const out = new Map<string, any>();
+  const ids = caps.filter((c) => c?.status === 'accepted' && ['pending', 'expired'].includes(String(sponsorState(c)))).map((c) => c.participant_id);
+  if (!ids.length) return out;
+  const people: any[] = [];
+  // counting-exempt: ids من صفوف الوثائق المقروءة نفسها، والقراءة لإعداد البرنامج لا للعد
+  for (let i = 0; i < ids.length; i += 200) people.push(...((must(await db.from('participants').select('*').in('id', ids.slice(i, i + 200))) ?? []) as any[]));
+  for (let i = 0; i < people.length; i += 6) {
+    await Promise.all(people.slice(i, i + 6).map(async (p) => { out.set(p.id, await capstoneSettingsOf(p).catch(() => ({ sponsor_endorsement: true }))); }));
+  }
+  for (const id of ids) if (!out.has(id)) out.set(id, { sponsor_endorsement: true });
+  return out;
+}
+export const INITIATIVE_NOT_STARTED_AR = INITIATIVE_STAGE_LABEL.not_started;
 
 /** أعمدة المبادرة لكل مشارك (قرار المالك 2026-12-02): اسم المبادرة من بطاقتها، وحالة الوثيقة من capstoneStage، و«أتمّ» من
  *  capstoneDone، ونسبة الإكمال من الجاهزية نفسها التي تعرضها قائمة الإدارة (capstoneState مع liveFor). بلا بطاقة ولا وثيقة: لم يبدأ و0 */
@@ -1055,7 +1010,7 @@ export async function initiativeStatusFor(participantIds: string[], opts: { admi
   for (let i = 0; i < ids.length; i += 200) {
     const part = ids.slice(i, i + 200);
     const [c, ch] = await Promise.all([
-      db.from('capstones').select('participant_id, status, readiness, sponsor_status, doc_options, score, reviewed_at').in('participant_id', part),
+      db.from('capstones').select('participant_id, status, readiness, sponsor_status, sponsor_expires_at, doc_options, score, reviewed_at').in('participant_id', part),
       db.from('model_submissions').select('participant_id, answers, learning_models!inner(key)').eq('learning_models.key', CHARTER_KEY).in('participant_id', part),
     ]);
     caps.push(...((must(c) ?? []) as any[])); charters.push(...((must(ch) ?? []) as any[]));
@@ -1064,17 +1019,20 @@ export async function initiativeStatusFor(participantIds: string[], opts: { admi
   const title = new Map(charters.map((c) => [c.participant_id, String(c.answers?.title || '').trim() || null]));
   const live = opts.live === false ? {} : await liveFor(caps, charters.map((c) => c.participant_id).filter((id) => !cap.has(id)));
   const adminStage = opts.admin ? await adminStagesOf(caps.filter((c) => ['accepted', 'approved'].includes(String(c.status)) && c.score != null)) : {};
+  // مفتاح المرحلة (initiativeStageKey) مع حالة الوثيقة نفسها، فلا تختلف القائمة عن التنزيل
+  const sponsorCfg = await sponsorCfgFor(caps);
   for (const id of ids) {
     const c = cap.get(id);
-    if (!c && !title.has(id)) { out[id] = { initiative: null, doc_stage: INITIATIVE_NOT_STARTED_AR, doc_done: false, completion: 0 }; continue; }
+    if (!c && !title.has(id)) { out[id] = { initiative: null, doc_stage: INITIATIVE_NOT_STARTED_AR, doc_done: false, completion: 0, stage: 'not_started' }; continue; }
     const s = capstoneState(c || null, live[id] ?? null);
-    out[id] = { initiative: title.get(id) ?? null, doc_stage: adminStage[id] ?? capstoneStage({ status: s.status }, stageCtxOf(c)).label, doc_done: capstoneDone(c?.status), completion: s.readiness ?? 0 };
+    out[id] = { initiative: title.get(id) ?? null, doc_stage: adminStage[id] ?? capstoneStage({ status: s.status }, stageCtxOf(c)).label, doc_done: capstoneDone(c?.status), completion: s.readiness ?? 0,
+      stage: initiativeStageKey(c ? c : { status: null, has_card: true }, sponsorCfg.get(id) || null) };
   }
   return out;
 }
 
 // حالة الوثيقة كما تراها الإدارة (stageFor) لما قُيّم بدرجة: الحقوق والإبقاء تحتاج إعداد البرنامج وصيغته والتجميد لكل مشارك
-async function adminStagesOf(rows: any[]): Promise<Record<string, string>> {
+export async function adminStagesOf(rows: any[]): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   const ids = rows.map((r) => r.participant_id);
   const people: any[] = [];
@@ -1447,9 +1405,15 @@ export async function sponsorReminders() {
 }
 
 // as: من قبل الوثيقة فعلًا (doerKind)، يُذكر في بريد الاعتماد بالدور وحده. بلا قيمة يُقرأ من التدقيق (decidersOf)
-async function approve(p: any, by: string, waived: string | null = null, as?: string) {
+// قرار تفاؤلي (تصور صفحة المبادرات، المرحلة 1أ): الاعتماد يُكتب بشرط «مقيَّمة»، فإن سبقه قرار آخر أعاد { skipped: 'stale' } قبل
+// اللقطة والنسخة والنقاط والبريد، فلا يُمنح الاعتماد ولا يُبلَّغ مرتين. والمستدعي يقرر: الإدارة 409، والمجدول تخطٍّ صامت، والراعي رسالته
+export const STALE_DECISION_AR = 'قرر غيرك للتو. حدّث الصفحة لترى القرار';
+const staleFail = () => new Fail(STALE_DECISION_AR, 409, 'stale');
+async function approve(p: any, by: string, waived: string | null = null, as?: string): Promise<{ skipped?: 'stale' }> {
   const now = new Date().toISOString();
-  must(await db.from('capstones').update({ status: 'approved', approved_at: now, approved_by: by, sponsor_waived: waived, updated_at: now }).eq('participant_id', p.id));
+  const hit = must(await db.from('capstones').update({ status: 'approved', approved_at: now, approved_by: by, sponsor_waived: waived, updated_at: now })
+    .eq('participant_id', p.id).eq('status', 'accepted').select('participant_id')) as any[] | null;
+  if (!hit?.length) return { skipped: 'stale' };
   // لقطة السجل بعد الاعتماد، بمعيار المستشار
   const snapshot = await docFor(p, 'admin');
   // الإصدار: المحتوى النظيف للوثيقة المؤسسية وبصمتها يُجمَّدان مع شعار الجهة ولونها (meta.org)، فلا يغيّرها تعديل لاحق ولا تحسين لقواعد الجودة
@@ -1461,6 +1425,7 @@ async function approve(p: any, by: string, waived: string | null = null, as?: st
   const kind = as ?? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id];
   sendMail(p.email, 'اعتُمدت وثيقة مبادرتك', reviewMail(p.full_name, `وثيقة مبادرة «${initiative || 'مبادرتك'}»`, false, null, undefined, null, kind), [], { category: 'journey', topic: 'capstone-approved' })
     .catch((e) => console.error('capstone mail:', e));
+  return {};
 }
 
 // هل استُعملت جولة ما بعد إعادة الراعي؟ إعادة من المستشار مسجلة بنوع sponsor_round بعد قرار الراعي الأخير (سجل التدقيق، بلا ترحيل)
@@ -1518,7 +1483,10 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     if (kind === 'exceptional' && why.length < 10) throw new Fail('اكتب سبب الإعادة الاستثنائية (عشرة أحرف على الأقل)', 400, 'exceptional_reason');
     const notes = Object.fromEntries(Object.entries(b.notes || {}).map(([k, v]) => [k, String(v || '').trim().slice(0, 1500)]).filter(([, v]) => v));
     const revisions = (c.revisions || 0) + (kind === 'counted' ? 1 : 0);
-    must(await db.from('capstones').update({ status: 'returned', review_note: note, notes, revisions, reviewed_by: a.email, reviewed_at: now, updated_at: now }).eq('participant_id', p.id));
+    // بشرط «مقدَّمة»: قرار سبقه بين القراءة والكتابة يُرد 409 stale ولا يُطمس
+    const hit = must(await db.from('capstones').update({ status: 'returned', review_note: note, notes, revisions, reviewed_by: a.email, reviewed_at: now, updated_at: now })
+      .eq('participant_id', p.id).eq('status', 'submitted').select('participant_id')) as any[] | null;
+    if (!hit?.length) throw staleFail();
     await resolveNotes(capstoneNoteRef(p.id));
     await audit(actor, a.email, 'capstone.return', 'capstones', p.id, null, { revisions, kind, as: by, ...(kind === 'exceptional' ? { reason: why } : {}) });
     sendMail(p.email, `ملاحظات ${doerAr(by)} على وثيقة مبادرتك`, reviewMail(p.full_name, 'وثيقة مبادرتك', true, note, undefined, null, by), [], { category: 'journey', topic: 'capstone-notes' }).catch((e) => console.error(e));
@@ -1546,9 +1514,10 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   const { data: t } = key ? await db.from('tracks').select('priority_dimension').eq('key', key).maybeSingle() : { data: null };
   const priority = await participantPriority(p.id, levels, (t as any)?.priority_dimension || null);
   const score = rubricScore(rubric.scores, rubricPriority(levels, priority), rubricDef);
-  must(await db.from('capstones').update({
+  const hit = must(await db.from('capstones').update({
     status: 'accepted', scores: rubric.scores, notes: rubric.notes, review_note: note, score, reviewed_by: a.email, reviewed_at: now, updated_at: now,
-  }).eq('participant_id', p.id));
+  }).eq('participant_id', p.id).eq('status', 'submitted').select('participant_id')) as any[] | null;
+  if (!hit?.length) throw staleFail();
   await resolveNotes(capstoneNoteRef(p.id));
   // المعيار المطبَّق يُحفظ مع الدرجة: مراسي كل بعد بمستوى المشارك في إطاره يوم التقييم، ووزن إطار الأولوية.
   // فالدرجة تُقرأ لاحقًا بمعيارها ولو تغيّر مستواه بعدها (تحليل نماذج القياس §4.6)
@@ -1559,13 +1528,13 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     // الوثيقة دون العتبة في الصيغة المركّبة ونافذة إعادة التقديم مفتوحة تبقى «مقيَّمة» حتى تنقضي (settleHeldAccepted)، وما سواها يُعتمد الآن
     const ctx = await rightsCtx(p);
     const held = holdBeforeApproval({ ...c, status: 'accepted', score, reviewed_at: now }, (c as any)?.doc_options?.review, acceptCfg, todayUtc(), ctx.formula, ctx.frozen);
-    if (!held) await approve(p, a.email, ADVISOR_APPROVAL_AR, by);
+    if (!held && (await approve(p, a.email, ADVISOR_APPROVAL_AR, by)).skipped) throw staleFail();
     // علامة الإبقاء: المجدول الأسبوعي لا يعتمد إلا ما أبقاه هذا المسار، لا مقبولات سابقة (تلك لزر الإدارة بعد عرض العدد)
     else {
       const opts = (c as any)?.doc_options || {};
       must(await db.from('capstones').update({ doc_options: { ...opts, review: { ...(opts.review || {}), held_at: now } } }).eq('participant_id', p.id));
     }
-  } else if (waive) await approve(p, a.email, waive, by);
+  } else if (waive) { if ((await approve(p, a.email, waive, by)).skipped) throw staleFail(); }
   else {
     try { await inviteSponsor(p, c, charter, by); }
     catch (e) {
@@ -1608,7 +1577,8 @@ export async function adminApprovePending(a: Admin, b: Body) {
     // شرط الحالة: لا يُعتمد ما تغيّر بين العدّ والتنفيذ
     const { data: cur } = await db.from('capstones').select('status').eq('participant_id', p.id).maybeSingle();
     if ((cur as any)?.status !== 'accepted') continue;
-    await approve(p, a.email, ADVISOR_APPROVAL_AR, 'admin');
+    // سبقه قرار آخر بين العدّ والتنفيذ: يُتخطى في الدفعة ولا يوقف البقية
+    if ((await approve(p, a.email, ADVISOR_APPROVAL_AR, 'admin')).skipped) continue;
     await audit('admin', a.email, 'capstone.approve-pending', 'capstones', p.id, { status: 'accepted', sponsor_status: c.sponsor_status || null }, { status: 'approved', reason: ADVISOR_APPROVAL_AR });
     approved += 1;
   }
@@ -1620,7 +1590,10 @@ export async function settleHeldAccepted() {
   for (const { c, p, held } of await pendingAccepted(true)) {
     if (held) continue;
     // تعذّر وثيقة واحدة لا يوقف البقية، ويبقى سببها في السجل
-    try { await approve(p, 'system', ADVISOR_APPROVAL_AR); } catch (e) { console.error('capstone settle held:', p.id, (e as Error)?.message || e); continue; }
+    // سبقه قرار آخر (stale): تخطٍّ صامت، لا خطأ في السجل ولا سطر تدقيق
+    let r: { skipped?: 'stale' };
+    try { r = await approve(p, 'system', ADVISOR_APPROVAL_AR); } catch (e) { console.error('capstone settle held:', p.id, (e as Error)?.message || e); continue; }
+    if (r.skipped) continue;
     await audit('system', null, 'capstone.approve-held', 'capstones', p.id, { status: 'accepted', score: c.score ?? null }, { status: 'approved', reason: ADVISOR_APPROVAL_AR });
     approved += 1;
   }
@@ -1634,7 +1607,7 @@ export async function adminSponsor(a: Admin, b: Body) {
   const waive = String(b.waive || '').trim().slice(0, 500);
   if (b.waive !== undefined) {
     if (waive.length < 10) throw new Fail('اكتب سبب الاعتماد دون تأييد الراعي');
-    await approve(p, a.email, waive, 'admin');
+    if ((await approve(p, a.email, waive, 'admin')).skipped) throw staleFail();
     await audit('admin', a.email, 'capstone.approve-waived', 'capstones', p.id, null, { reason: waive });
   } else {
     if (!(await capstoneSettingsOf(p)).sponsor_endorsement) throw new Fail('تأييد الراعي موقوف في إعداد البرنامج، فالاعتماد للمستشار أو الخبير', 409, 'sponsor_off');
@@ -1685,8 +1658,17 @@ export async function sponsorSubmit(b: Body) {
   // إشعار الخصوصية في الصفحة (تصور المرحلة 2، 2.1): القبول بالإرسال يُسجَّل قبل القرار، فلا قرار بلا موافقته
   await logConsent('sponsor', p.id, 'accept');
   if (b.decision === 'endorse') {
-    must(await db.from('capstones').update({ sponsor_status: 'endorsed', sponsor_note: note, sponsor_at: now, updated_at: now }).eq('participant_id', p.id));
-    await approve(p, `sponsor:${c.sponsor_email}`);
+    // بشرط الحالة نفسها: قرار سبق الراعي (اعتماد دون تأييد أو إعادة) يُرد برسالته ولا يُكتب التأييد فوقه
+    const hit = must(await db.from('capstones').update({ sponsor_status: 'endorsed', sponsor_note: note, sponsor_at: now, updated_at: now })
+      .eq('participant_id', p.id).eq('status', 'accepted').eq('sponsor_status', 'pending').select('participant_id')) as any[] | null;
+    const done = () => new Fail('سُجّل قرار في هذه المبادرة من قبل، شكرًا لك', 409, 'done');
+    if (!hit?.length) throw done();
+    if ((await approve(p, `sponsor:${c.sponsor_email}`)).skipped) {
+      // سبق الاعتمادَ قرارٌ آخر بين الكتابتين: يُرجع التأييد إلى «بانتظار الراعي» فلا يبقى على مبادرة لم تُعتمد به
+      must(await db.from('capstones').update({ sponsor_status: 'pending', sponsor_note: null, sponsor_at: null })
+        .eq('participant_id', p.id).eq('sponsor_status', 'endorsed').eq('sponsor_at', now));
+      throw done();
+    }
   } else if (b.decision === 'decline') {
     if (!note) throw new Fail('اكتب للمشارك ما الذي يعدّله');
     // ملاحظة الراعي تعيد الوثيقة لصاحبها، ولا تُحسب من التحسين المتاح بعد المستشار

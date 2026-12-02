@@ -73,6 +73,8 @@ export const LEADERS_ADMIN_LOGGED_READS = new Set([
   'doc-export',
   // خطة تصدير مبادرات الدفعة (cohort-export.ts): صفوف المعتمد بلا بيانات تواصل، وكل طلب سطر cohort_export. لكل أدوار اللوحة
   'cohort-export',
+  // تنزيل كل نتائج قائمة المبادرات (initiative-list.ts، المرحلة 1أ): التواصل لا يصل «عرض فقط»، وكل طلب سطر capstones.export
+  'capstones-export',
   // تنزيل بيانات المشاركين بالمجموعات (participants-export.ts): كل طلب سطر participants_export. لكل أدوار اللوحة، والتواصل يُحجب عن «عرض فقط»
   'participants-export',
 ].map((k) => `admin.${k}`));
