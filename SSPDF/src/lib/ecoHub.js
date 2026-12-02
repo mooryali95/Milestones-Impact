@@ -2,6 +2,7 @@
 // لا يُخزَّن هنا شيء: الحال من leaders-api (eco.tool.*)، والإثبات جلسة الدخول نفسها يرسلها العميل ويتحقق منها الخادم،
 // والبريد يؤخذ هناك من الجلسة لا من الطلب. من لا عضوية له ولا حساب في القادة لا يظهر له المعيّن أصلًا (قرار المالك 2026-12-02).
 import { fetchTimed } from "./ecoSso";
+import { paintEcoTab } from "./ecoFrame";
 
 const FROM = "sspdf";
 
@@ -45,6 +46,8 @@ export const hubJoin = (client, opts) => post(client, "eco.tool.join", {}, opts)
 // طلب التذكرة يُعاد حتى ثلاث محاولات: كل طلب يصدر تذكرة جديدة، والمتروكة تنتهي بعد 60 ثانية.
 export async function hubCross(client, app, { win = window, ...opts } = {}) {
   const tab = win.open("", "_blank");
+  // التبويب لا يبقى أبيض: يُرسم فيه إطار العبور نفسه الذي يستقبله عند الوصول (lib/ecoFrame.js)
+  paintEcoTab(tab);
   const res = await post(client, "eco.tool.ticket", { app: app.key }, opts, 3);
   if (!res || res.success !== true || !res.ticket || !res.url) {
     try { tab?.close(); } catch { /* تبويب محجوب */ }

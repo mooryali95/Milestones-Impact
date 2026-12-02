@@ -57,6 +57,15 @@ export function stashEcoTicket(win = window) {
   return got.found;
 }
 
+// حال العبور لمن يرسم (App.jsx)، ولا يغيّر ما يعيده consumeEcoSso:
+// ecoRedeeming: الاستبدال جارٍ الآن، فلا تُعرض شاشة الدخول على جلسة لم تصل بعد.
+// ecoOutcome: none بلا تذكرة · ok دخل بها · kept جلسة قائمة غلبت · failed تذكرة لم تُدخل.
+let _redeeming = false;
+let _outcome = "none";
+export const ecoRedeeming = () => _redeeming;
+export const ecoOutcome = () => _outcome;
+const settle = (outcome, entered = false) => { _outcome = outcome; return entered; };
+
 // يعيد true إن دخل. client: عميل Supabase (أو null حين يعمل التطبيق محليًا بلا قاعدة)
 // stashed: تُستعمل التذكرة المحفوظة من stashEcoTicket بدل قراءة العنوان.
 // الجلسة القائمة تغلب: من كان داخلًا يبقى داخلًا ولا تُستبدل التذكرة، فلا يُدخله رابط من غيره في حساب آخر.
@@ -67,17 +76,18 @@ export async function consumeEcoSso(client, { win = window, fetchImpl = (...a) =
   if (stashed) { got = _stash || { ticket: null, found: false }; _stash = null; } else got = scrub(win);
   const { ticket, found } = got;
   if (!found) return false;
-  if (!ticket || !client || !url || !key) return false;
+  if (!ticket || !client || !url || !key) return settle("failed");
+  _redeeming = true;
   try {
     const cur = await client.auth.getSession();
-    if (cur?.data?.session) return false;
+    if (cur?.data?.session) return settle("kept");
     const { body: res } = await fetchTimed(fetchImpl, String(url).replace(/\/+$/, "") + "/functions/v1/leaders-api", {
       method: "POST",
       headers: { "Content-Type": "application/json", apikey: key, Authorization: "Bearer " + key },
       body: JSON.stringify({ action: "eco.redeem", app: "sspdf", ticket }), credentials: "omit", cache: "no-store",
     }, timeoutMs);
-    if (!res || !res.ok || !res.token_hash) return false;
+    if (!res || !res.ok || !res.token_hash) return settle("failed");
     const { data, error } = await client.auth.verifyOtp({ token_hash: res.token_hash, type: "magiclink" });
-    return !error && !!data?.session;
-  } catch { return false; }
+    return !error && !!data?.session ? settle("ok", true) : settle("failed");
+  } catch { return settle("failed"); } finally { _redeeming = false; }
 }
