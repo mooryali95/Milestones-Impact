@@ -193,7 +193,7 @@ function Initiatives({ list, outcomes, perms = {} }) {
             <td data-label="تحقق المنافع">{x.tracking ? pctOf(x.tracking.benefits.realization) : '·'}</td>
             <td data-label="التكلفة">{x.cost != null ? Math.round(x.cost).toLocaleString('en-US') : '·'}</td>
             <td className="op-wide">{readable(x) && <>
-              <button className="link small" aria-label={`وثيقة ${x.initiative}`} onClick={() => open(x)}>الوثيقة</button>
+              <button className="link small" aria-label={`الوثيقة: ${x.initiative}`} onClick={() => open(x)}>الوثيقة</button>
               {perms.export && <> · <button className="link small" disabled={!!busy} data-testid="org-pdf" aria-label={`${x.stage?.download || 'تحميل'}: ${x.initiative}`} onClick={() => download(x)}>{busy === `${x.participant_id}:pdf` ? 'لحظة…' : (x.stage?.download || 'تحميل')}</button></>}
               {perms.export && perms.clean_download && <> · <button className="link small" disabled={!!busy} data-testid="org-clean" aria-label={`تحميل بلا وسم: ${x.initiative}`} onClick={() => download(x, true)}>{busy === `${x.participant_id}:clean` ? 'لحظة…' : 'تحميل بلا وسم'}</button></>}
             </>}</td>

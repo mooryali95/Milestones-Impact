@@ -268,7 +268,8 @@ describe('الوثيقة الاحترافية', () => {
   it('الخادم: وثيقة المنسق بصلاحية المستويات وموافقة المشارك، ووثيقة الراعي بالموافقة', () => {
     const src = readFileSync(resolve(process.cwd(), 'supabase/functions/leaders-api/capstone.ts'), 'utf8');
     // بعد قرار 2026-12-02: الإذن الفردي «المبادرات» يُقرأ بقالب الحساب، ويُرد وسم الحالة وما يحق له من التحميل مع الوثيقة
-    expect(src).toMatch(/const show = coordPermissions\(permissions\)\.scores && !!p\.org_share_consented_at;\n\s+const perms = coordPermissions\(permissions, coord\?\.template\);\n\s+return \{ success: true, doc: await withTracking\(docLevelsFor\(await recordFor\(p, 'org'\), show\), p\.id\), stage: /);
+    expect(src).toMatch(/const perms = coordPermissions\(permissions, coord\?\.template\);\n\s+if \(c\?\.status !== 'approved' && !coordSeesAllStates\(perms\)\) throw/);
+    expect(src).toMatch(/const show = perms\.scores && !!p\.org_share_consented_at;\n\s+return \{ success: true, doc: await withTracking\(docLevelsFor\(await recordFor\(p, 'org'\), show\), p\.id\), stage: /);
     expect(src).toMatch(/doc: docLevelsFor\(await recordFor\(c\.participants, 'sponsor'\), !!c\.participants\?\.org_share_consented_at\)/);
     expect(src).toMatch(/export async function orgDoc\(orgId: string, b: Body, permissions: unknown = null, coord: any = null\)/);
     const index = readFileSync(resolve(process.cwd(), 'supabase/functions/leaders-api/index.ts'), 'utf8');

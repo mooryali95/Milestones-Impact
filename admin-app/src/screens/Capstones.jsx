@@ -675,8 +675,8 @@ function RowDoc({ id, name }) {
   };
   return (
     <span className="la-row" onClick={stop} onKeyDown={stop} role="group" aria-label={`وثيقة ${name}`}>
-      <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={show} aria-label={`عرض وثيقة ${name}`} data-testid="row-view">{busy === 'view' ? 'لحظة…' : 'عرض'}</button>
-      <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={get} aria-label={`تحميل وثيقة ${name}`} data-testid="row-pdf">{busy === 'pdf' ? 'لحظة…' : 'تحميل'}</button>
+      <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={show} aria-label={`عرض: ${name}`} data-testid="row-view">{busy === 'view' ? 'لحظة…' : 'عرض'}</button>
+      <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={get} aria-label={`تحميل: ${name}`} data-testid="row-pdf">{busy === 'pdf' ? 'لحظة…' : 'تحميل'}</button>
     </span>
   );
 }

@@ -66,7 +66,7 @@ it('لوحة الجهة: المبادرات المعتمدة وحدها، ولا
   // الأجزاء متوازية (8.1): المبادرات تُجلب مع الملخص، والمعتمدة وحدها تُعرض
   expect(src).toContain('Promise.all([dashboardFor(c), impactFor(c), vis.coord_initiatives ? initiativesFor(c.organization_id) : Promise.resolve([])])');
   // وبإذن «المبادرات» الفردي كل الحالات (قرار المالك 2026-12-02)، والأثر من المعتمدة وحدها
-  expect(src).toContain('const allStates = list && coordPermissions(c.permissions, c.template).initiatives;');
+  expect(src).toContain('const allStates = coordSeesAllStates(coordPermissions(c.permissions, c.template));');
   expect(src).toMatch(/r\.initiatives = inits\.filter\(\(x: any\) => allStates \|\| x\.status === 'approved'\)/);
   expect(src).toMatch(/portfolioOutcomes\(r\.initiatives\.filter\(\(x: any\) => x\.status === 'approved'\)/);
   expect(src).toMatch(/paired \?\? 0\) < MIN_COHORT\) return \{[^}]*cohort: null/);
