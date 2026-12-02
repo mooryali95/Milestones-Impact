@@ -3,6 +3,7 @@ import { repo } from "./lib/repository";
 import { supabase } from "./lib/supabaseClient";
 import { consumeEcoSso } from "./lib/ecoSso";
 import { isProjectLimit, offerUpgrade } from "./lib/ecoQuota";
+import EcoHub from "./components/EcoHub";
 import {
   B, SERVICES0, SEGMENTS0, CRITERIA0, SEED, TEAM0, AUDIT0, roleInfo,
 } from "./lib/theme";
@@ -412,6 +413,8 @@ export default function App() {
       <header className="px-5 py-3 flex flex-wrap items-center gap-4 sticky top-0 z-10" style={{ background: "#fff", borderBottom: `1px solid ${B.line}` }}>
         <div className="flex items-center gap-3">
           <span className="px-2.5 py-1 rounded-lg text-lg font-black font-mono tracking-tight" style={{ background: B.petrol, color: B.gold }}>SSPDF</span>
+          {/* معيّن المنظومة: يظهر لعضوها ولمن له حساب في القادة وحدهما (components/EcoHub.jsx) */}
+          <EcoHub client={supabase} active={authState === "ready"} />
           {repo && authState === "ready" ? (
             <div className="relative">
               <button onClick={() => setShowSwitcher((s) => !s)}
