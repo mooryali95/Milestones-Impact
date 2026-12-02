@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ECO_TOOLS, diamond, foundApps, ledger, toolName, toolState, toolsOf } from './eco.js';
@@ -94,18 +94,11 @@ describe('المنظومة في القادة: الحراسة', () => {
   });
 });
 
-describe('تلميح معيّن البوابة', () => {
-  it('يظهر في أول ثلاث زيارات ثم يسكت، ويزول عند أول فتح', async () => {
-    const mem = new Map();
-    vi.stubGlobal('localStorage', { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) });
-    const { doorHint } = await import('./eco.js');
-    expect([doorHint.take(), doorHint.take(), doorHint.take(), doorHint.take()]).toEqual([true, true, true, false]);
-    mem.clear(); expect(doorHint.take()).toBe(true); doorHint.done(); expect(doorHint.take()).toBe(false);
-    vi.unstubAllGlobals();
-  });
-  it('هدف اللمس 44 والإطار دائم لا على التحويم وحده', () => {
-    const css = src('leaders-app/src/eco.css');
+describe('معيّن البوابة على الهاتف', () => {
+  it('هدف اللمس 44، بلا إطار ولا كلمة، ووهجه داخل تفضيل الحركة', () => {
+    const css = src('leaders-app/src/eco.css'), app = src('leaders-app/src/App.jsx');
     expect(css).toMatch(/\.eco-door \{[^}]*width: 44px; height: 44px/);
-    expect(css).toMatch(/\.eco-door i \{[^}]*outline: 1px solid/);
+    expect(css).not.toContain('eco-door-hint'); expect(app).not.toContain('eco-door-hint');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.eco-door::before \{ animation: eco-breath/);
   });
 });

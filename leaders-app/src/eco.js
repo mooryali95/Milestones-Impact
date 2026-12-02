@@ -44,11 +44,3 @@ export const diamond = (x, y, r) => `polygon(${x}px ${y - r}px, ${x + r}px ${y}p
 const THEME_KEY = 'mi_eco_theme';
 export const savedTheme = () => { try { const v = localStorage.getItem(THEME_KEY); return v === 'dark' || v === 'light' ? v : null; } catch { return null; } };
 export const saveTheme = (v) => { try { localStorage.setItem(THEME_KEY, v); } catch { /* يكفي الوضع في هذه الجلسة */ } };
-
-// تلميح المعيّن: يظهر في أول ثلاث زيارات ثم يسكت، ويزول نهائيًا عند أول فتح للبوابة
-const HINT_KEY = 'mi_eco_hint', HINT_MAX = 3;
-const hintCount = () => { try { return Number(localStorage.getItem(HINT_KEY)) || 0; } catch { return HINT_MAX; } };
-export const doorHint = {
-  take() { const n = hintCount(); if (n >= HINT_MAX) return false; try { localStorage.setItem(HINT_KEY, String(n + 1)); } catch { return false; } return true; },
-  done() { try { localStorage.setItem(HINT_KEY, String(HINT_MAX)); } catch { /* وضع خاص */ } },
-};
