@@ -180,6 +180,9 @@ export async function org(b: Body) {
     const { placements: _p, ...rest } = p;
     return { ...rest, track: key, track_title: key ? titles[key] || null : null, approved: approvalOf(p.placements).approved };
   });
+  // أعمدة المبادرة (اسمها وحالة وثيقتها وأتمّ ونسبة الإكمال) من مصدرها الواحد initiativeStatusFor (قرار المالك 2026-12-02)
+  const ini = await (await import('./capstone.ts')).initiativeStatusFor(participants.map((p: any) => p.id), { admin: true, live: false });
+  for (const p of participants as any[]) Object.assign(p, ini[p.id] || {});
   const byTrack: Record<string, number> = {};
   // من أين جاؤوا: طريقة الانتساب، والحملة، والموقع
   const byVia: Record<string, number> = {};

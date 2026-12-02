@@ -1053,6 +1053,11 @@ export function capstoneState(row, live = null) {
   return { status, readiness: readiness == null ? null : Math.round(Number(readiness)) };
 }
 
+/** «أتمّ» وثيقة المبادرة (قرار المالك 2026-12-02): قُدّمت فما بعدها. المسودة والمعادة للتحسين وما لم يبدأ: لم تتم.
+ *  المصدر الواحد لعمود «أتمّ» في قوائم المشاركين وتنزيلاتهم
+ *  @param {string | null | undefined} status حالة صف capstones */
+export const capstoneDone = (status) => !!status && !['draft', 'returned'].includes(String(status));
+
 /** صفوف قائمة الوثائق: صفوف capstones، ثم من بدأ بطاقته (تسليم CHARTER_KEY) ولا صف له مسودةً، مرة واحدة لكل مشارك.
  *  live: { [participant_id]: جاهزية حية } لما قيد البناء. المصدر نفسه الذي يقرأ منه ملف المشارك (capstoneState)
  *  @param {{ capstones?: any[], started?: any[], live?: Record<string, number | null>, status?: string | null }} src */
