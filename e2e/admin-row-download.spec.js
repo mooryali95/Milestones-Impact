@@ -57,8 +57,8 @@ test('قائمة التحميل في الصف: الحالة الآن، ونوع�
   const items = menu.getByRole('menuitem');
   await expect(items).toHaveCount(4);
   await expect(items.first()).toBeFocused();
-  await expect(items.first()).toContainText('بوسم الحالة «');
-  await expect(items.first()).toContainText('(للاطلاع)');
+  await expect(items.first()).toContainText('بوسم الحالة (للاطلاع)');
+  await expect(items.first()).toContainText('يظهر عليها: ');
   await expect(items.nth(1)).toContainText('نسخة نظيفة بلا وسم');
   // لوحة المفاتيح: الأسهم تدور، وEscape يغلق ويعيد التركيز للزر
   await page.keyboard.press('ArrowUp');

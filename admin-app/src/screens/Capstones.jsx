@@ -7,6 +7,7 @@
 // فتقييم كل فصل منفردًا يبقى في «كتاب القائد ← التقييم».
 import { EXAMPLES } from '../../../supabase/content/initiative-guide/v1/examples.js';
 import { copiedFromExamples } from '../../../supabase/functions/leaders-api/example-check.js';
+import { createPortal } from 'react-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DIM, L, date } from '../leaders.js';
 import { CHAPTER_STANDING_AR, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
@@ -134,7 +135,7 @@ export function FinalDocExport({ participantId, approved = false, qr = null }) {
   useEffect(() => { if (open) panel.current?.querySelector('input[type=radio]:checked')?.focus(); }, [open]);
   useEffect(() => {
     if (!open || busy) return undefined;
-    const out = (e) => { if (wrap.current && !wrap.current.contains(e.target)) setOpen(false); };
+    const out = (e) => { if (wrap.current && !wrap.current.contains(e.target) && !menu.current?.contains(e.target)) setOpen(false); };
     document.addEventListener('mousedown', out);
     return () => document.removeEventListener('mousedown', out);
   }, [open, busy]);
@@ -648,8 +649,10 @@ export const ROW_DL_KINDS = [
   { kind: 'working', label: 'ملف العمل الكامل', hint: 'بالملاحق وما ينقص', preset: 'full', options: { annex: true, decision: true, appendix: true, qr: false } },
 ];
 export const rowDlCopies = (status) => [
-  { clean: false, label: status === 'approved' ? 'النسخة المعتمدة' : `بوسم الحالة «${STATUS[status] || STATUS.draft}» (للاطلاع)` },
-  { clean: true, label: 'نسخة نظيفة بلا وسم' },
+  status === 'approved'
+    ? { clean: false, label: 'النسخة المعتمدة', sub: 'بختم الاعتماد' }
+    : { clean: false, label: 'بوسم الحالة (للاطلاع)', sub: `يظهر عليها: ${STATUS[status] || STATUS.draft}` },
+  { clean: true, label: 'نسخة نظيفة بلا وسم', sub: 'بلا ختم ولا علامة ولا رمز تحقق' },
 ];
 function RowDoc({ id, name, status }) {
   const { toast } = useUI();
@@ -663,7 +666,7 @@ function RowDoc({ id, name, status }) {
   useEffect(() => {
     if (!open) return undefined;
     menu.current?.querySelector('[role=menuitem]')?.focus({ preventScroll: true });
-    const out = (e) => { if (wrap.current && !wrap.current.contains(e.target)) setOpen(false); };
+    const out = (e) => { if (wrap.current && !wrap.current.contains(e.target) && !menu.current?.contains(e.target)) setOpen(false); };
     document.addEventListener('mousedown', out);
     return () => document.removeEventListener('mousedown', out);
   }, [open]);
@@ -708,27 +711,33 @@ function RowDoc({ id, name, status }) {
     items[(to + items.length) % items.length].focus();
   };
   const copies = rowDlCopies(status);
+  // الجوال: لوح سفلي بستارة في body، فلا يقصّه الجدول المتمرر ولا عمود الوثيقة اللاصق
+  const sheet = open && typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches;
+  const list = open && (
+    <div ref={menu} className="cps-dl-menu" role="menu" aria-label={`خيارات تحميل وثيقة ${name}`} onKeyDown={nav} data-testid="row-dl-menu">
+      <p className="cps-dl-state">الحالة الآن: <CapChip status={status} /></p>
+      {ROW_DL_KINDS.map((k) => (
+        <div key={k.kind} role="group" aria-label={k.label} className="cps-dl-group">
+          <p className="cps-dl-head" aria-hidden="true">{k.label} <small>{k.hint}</small></p>
+          {copies.map((c) => (
+            <button key={String(c.clean)} type="button" role="menuitem" className="cps-dl-item" data-testid={`row-dl-${k.kind}-${c.clean ? 'clean' : 'stamped'}`} onClick={() => get(k, c.clean)}>
+              <span>{c.label}</span><small>{c.sub}</small>
+            </button>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
   return (
     <span className="cps-rowdoc" ref={wrap} onClick={stop} onKeyDown={stop} role="group" aria-label={`وثيقة ${name}`}>
       <button type="button" className="cps-rowdoc-btn" disabled={!!busy} onClick={show} aria-label={`عرض وثيقة ${name}`} data-testid="row-view">{busy === 'view' ? 'لحظة…' : 'عرض'}</button>
       <button type="button" ref={trigger} className="cps-rowdoc-btn" disabled={!!busy} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((x) => !x)} aria-label={`تحميل وثيقة ${name}`} data-testid="row-pdf">
         {busy === 'pdf' ? 'لحظة…' : <>تحميل <span aria-hidden="true" className="cps-caret">▾</span></>}
       </button>
-      {open && (
-        <div ref={menu} className="cps-dl-menu" role="menu" aria-label={`خيارات تحميل وثيقة ${name}`} onKeyDown={nav} data-testid="row-dl-menu">
-          <p className="cps-dl-state">الحالة الآن: <CapChip status={status} /></p>
-          {ROW_DL_KINDS.map((k) => (
-            <div key={k.kind} role="group" aria-label={k.label} className="cps-dl-group">
-              <p className="cps-dl-head" aria-hidden="true">{k.label} <small>{k.hint}</small></p>
-              {copies.map((c) => (
-                <button key={String(c.clean)} type="button" role="menuitem" className="cps-dl-item" data-testid={`row-dl-${k.kind}-${c.clean ? 'clean' : 'stamped'}`} onClick={() => get(k, c.clean)}>
-                  {c.label}{c.clean && <small>بلا ختم ولا علامة ولا رمز تحقق</small>}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
+      {open && (sheet ? createPortal(<>
+        <span className="cps-dl-scrim" aria-hidden="true" onMouseDown={stop} onClick={(e) => { stop(e); close(); }} />
+        {list}
+      </>, document.body) : list)}
     </span>
   );
 }
