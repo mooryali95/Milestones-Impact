@@ -195,8 +195,9 @@ export default function App() {
 
   useEffect(() => {
     if (!repo) { setHydrated(true); return; }
-    // من جاء من منظومة Milestone Impact بتذكرة عبور (#eco=) تُستبدل بدخول قبل قراءة الجلسة (lib/ecoSso.js)
-    consumeEcoSso(supabase).catch(() => false).then(() => supabase.auth.getSession()).then(({ data: { session } }) => {
+    // من جاء من منظومة Milestone Impact بتذكرة عبور (#eco=) تُستبدل بدخول قبل قراءة الجلسة (lib/ecoSso.js).
+    // التذكرة مُسحت من العنوان والتُقطت في main.jsx قبل أول رسم.
+    consumeEcoSso(supabase, { stashed: true }).catch(() => false).then(() => supabase.auth.getSession()).then(({ data: { session } }) => {
       if (session) afterLogin(session.user); else setAuthState("login");
     });
     // تحديث التوكن الدوري لا يعني دخولًا جديدًا؛ إعادة التحميل عنده تُضيع آخر التعديلات

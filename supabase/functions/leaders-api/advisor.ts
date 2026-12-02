@@ -63,32 +63,37 @@ export async function advisorsOf(ps: { id: string; organization_id?: string | nu
 
 // قلب advisorsOf: لكل مشارك خبيره (أو null) ودفعته الفعلية، فيعدّ الملخص والتغطية بالدفعة من المصدر نفسه.
 // تقرؤه «نظرة المشرف» (supervisor.ts) لمحكّم كل مشارك ودفعته
-export async function resolveAdvisors(ps: { id: string; organization_id?: string | null; is_demo?: boolean | null }[]) {
-  const out = new Map<string, { expert: any; cohort_id: string | null; reason?: string | null }>();
+// whole: ps هي المجموعة كلها تقريبًا (قائمة المبادرات للإدارة)، فتُقرأ الإلحاقات والمجموعات كاملة بصفحات من 1000 بدل دفعات
+// من 150 معرّفًا: عدد القراءات لا يكبر بعدد المشاركين (المرحلة 3). النتيجة نفسها: ما لا يخص ps لا يُقرأ منه شيء
+export async function resolveAdvisors(ps: { id: string; organization_id?: string | null; is_demo?: boolean | null }[], { whole = false }: { whole?: boolean } = {}) {
+  // cohort: صف الدفعة نفسه (pickCohort كما في cohortOf)، فلا يعيد المستدعي قراءتها (قائمة المبادرات، المرحلة 3)
+  const out = new Map<string, { expert: any; cohort_id: string | null; reason?: string | null; cohort?: any }>();
   const live = new Map<string, any>();
   for (const p of ps) { if (!p?.id) continue; if (p.is_demo) out.set(p.id, { expert: null, cohort_id: null }); else live.set(p.id, p); }
   if (!live.size) return out;
-  const ids = [...live.keys()];
+  const ids = whole ? null : [...live.keys()];
   const [cohorts, enrollments, members] = await Promise.all([
     // الدفعات والإلحاقات تحدد المستوى نفسه: تعذّرها يرمي 503 ولا يُحسب أحد على المشرف الافتراضي بقراءة فاشلة
     db.from('cohorts').select('*').then((r: any) => { if (r.error) throw new Fail(BUSY, 503, 'busy'); return r.data || []; }),
     allFor(ids, () => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id')).catch(() => { throw new Fail(BUSY, 503, 'busy'); }),
     allFor(ids, () => db.from('cohort_group_members').select('participant_id, cohort_id, cohort_groups(advisor_expert_id)').order('participant_id')).then((d) => d, () => null),
   ]);
+  const memberOf = new Map<string, any>();
+  for (const m of members || []) if (!memberOf.has(`${m.participant_id}|${m.cohort_id}`)) memberOf.set(`${m.participant_id}|${m.cohort_id}`, m);
   const enrBy = new Map<string, any[]>();
   for (const e of enrollments) (enrBy.get(e.participant_id) || enrBy.set(e.participant_id, []).get(e.participant_id)!).push(e);
-  const pairs = new Map<string, { group: string | null; cohort: string | null; cohort_id: string | null; org?: string | null }>();
+  const pairs = new Map<string, { group: string | null; cohort: string | null; cohort_id: string | null; org?: string | null; row?: any }>();
   for (const [pid, p] of live) {
     const { cohort } = pickCohort({ enrollments: enrBy.get(pid) || [], cohorts, organizationId: (p.organization_id || null) as any }) as any;
     const cohortAdv = cohort?.advisor_expert_id || null;
     if (members === null) {
       // تعذّر قراءة المجموعات: مجهول لمن قد يكون له خبير مجموعة (أي من في دفعة)، كما يرمي advisorOf
       if (cohort?.id) continue;
-      pairs.set(pid, { group: null, cohort: cohortAdv, cohort_id: null, org: null });
+      pairs.set(pid, { group: null, cohort: cohortAdv, cohort_id: null, org: null, row: cohort || null });
       continue;
     }
-    const m = cohort?.id ? members.find((x: any) => x.participant_id === pid && x.cohort_id === cohort.id) : null;
-    pairs.set(pid, { group: m?.cohort_groups?.advisor_expert_id || null, cohort: cohortAdv, cohort_id: cohort?.id || null, org: cohort?.organization_id || null });
+    const m = cohort?.id ? memberOf.get(`${pid}|${cohort.id}`) || null : null;
+    pairs.set(pid, { group: m?.cohort_groups?.advisor_expert_id || null, cohort: cohortAdv, cohort_id: cohort?.id || null, org: cohort?.organization_id || null, row: cohort || null });
   }
   // المشرف الافتراضي يُقرأ مرة للجميع، وتعذّره يرمي (المستدعي يعامل الكل كمجهول) ولا يُفترض «بلا أحد»
   const fbId = await fallbackAdvisorId();
@@ -99,7 +104,7 @@ export async function resolveAdvisors(ps: { id: string; organization_id?: string
   for (const [pid, x] of pairs) {
     const r = advisorSource(x, okIds, fbId);
     const e = r.id ? approved.find((a: any) => a.id === r.id) : null;
-    out.set(pid, { expert: e ? (r.via === 'fallback' ? { ...e, via: 'fallback' } : e) : null, cohort_id: x.cohort_id, reason: e ? referralReason(r.via, { organization_id: x.org }) : null });
+    out.set(pid, { expert: e ? (r.via === 'fallback' ? { ...e, via: 'fallback' } : e) : null, cohort_id: x.cohort_id, reason: e ? referralReason(r.via, { organization_id: x.org }) : null, cohort: x.row ?? null });
   }
   return out;
 }

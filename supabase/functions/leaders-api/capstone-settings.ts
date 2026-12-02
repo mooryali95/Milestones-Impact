@@ -76,6 +76,8 @@ export async function save(a: Actor, b: Body) {
     }
     must(res);
     await audit('admin', a.email, 'program.capstone-settings', 'programs', pr.id, { capstone_settings: prev }, { capstone_settings: next });
+    // العتبة والفحوص تغيّر الجاهزية: صفوف البرنامج قيد البناء تُحدَّث في الخلفية (6 معًا) من النقطة الواحدة (المرحلة 1ب)
+    import('./capstone.ts').then((X) => X.refreshProgramReadinessLater(pr.id)).catch(() => {});
   }
   return get({ program_id: pr.id });
 }

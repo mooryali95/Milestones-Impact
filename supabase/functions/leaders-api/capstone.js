@@ -82,13 +82,16 @@ export const canWithdraw = (c, sections = [], config = null) => c?.status === 's
 // وpost_approval_edits ما يُفتح بعد الاعتماد: off لا شيء، وclosing_only الفصول الختامية وحدها، وrevision_request معها «اقترح تحديثًا»
 // لفصول الجوهر، وmax_post_approval_revisions عدد تحديثات الجوهر المقبولة. الافتراض سلوك المراحل 1 إلى 4 نفسه
 // وinitiative_types أنواع المبادرة المتاحة في البرنامج (م6): تغيّر الأمثلة وحدها، والافتراض الثلاثة، و«أخرى» متاح دائمًا
-/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, sponsor_endorsement: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number, initiative_types: string[], rubric: RubricCriterion[]|null, doc_threshold: number, resubmit_days: number, appeal_days: number }} CapstoneConfig */
+/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, sponsor_endorsement: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number, initiative_types: string[], rubric: RubricCriterion[]|null, doc_threshold: number, resubmit_days: number, appeal_days: number, show_final_before_submit: boolean }} CapstoneConfig */
 /** @typedef {{ key: string, title: string, dimension: string|null, anchors: string[] }} RubricCriterion */
 export const POST_APPROVAL_EDITS = Object.freeze(['off', 'closing_only', 'revision_request']);
 export const CAPSTONE_DEFAULTS = Object.freeze({ ready_min: READY_MIN, max_revisions: MAX_REVISIONS, sponsor_required: false, sponsor_endorsement: false, blocking: Object.freeze(['raci-a', 'cost-envelope', 'benefit-owner', 'risk-owner']),
   withdraw_before_review: true, post_approval_edits: 'revision_request', max_post_approval_revisions: 1, initiative_types: INITIATIVE_TYPE_KEYS,
   // المرحلة هـ: المعيار بيانات (null = المعيار الأصل RUBRIC بمراسيه لكل مستوى)، وعتبة الوثيقة ومهلتا إعادة التقديم والتظلم بالأيام
-  rubric: null, doc_threshold: DOC_THRESHOLD_DEFAULT, resubmit_days: RESUBMIT_DAYS_DEFAULT, appeal_days: APPEAL_DAYS_DEFAULT });
+  rubric: null, doc_threshold: DOC_THRESHOLD_DEFAULT, resubmit_days: RESUBMIT_DAYS_DEFAULT, appeal_days: APPEAL_DAYS_DEFAULT,
+  // إظهار التقييم الختامي للإدارة والمستشار قبل تقديم الوثيقة (المرحلة 2.5، قرار المالك): مفتوح افتراضيًا فلا يتغير ما يعمل،
+  // ويُطفأ لكل برنامج. يُفرض في finalScoreVisible (capstone-path.js) وحده
+  show_final_before_submit: true });
 // الفحوص التي يجوز للبرنامج جعلها مانعة (قائمة مسموحة): ما يجعل المبادرة غير قابلة للتنفيذ أو القياس
 export const BLOCKABLE_CHECKS = Object.freeze({ 'raci-a': 'محاسب واحد لكل بند', 'cost-envelope': 'التكلفة ضمن الموازنة المتاحة', 'benefit-owner': 'لكل منفعة مالك', 'risk-owner': 'لكل خطر عالٍ مالك' });
 const intIn = (/** @type {unknown} */ v, /** @type {number} */ d, /** @type {number} */ lo, /** @type {number} */ hi) => {
@@ -114,6 +117,7 @@ export function capstoneConfig(raw) {
     doc_threshold: intIn(r.doc_threshold, D.doc_threshold, 0, 100),
     resubmit_days: intIn(r.resubmit_days, D.resubmit_days, 1, 60),
     appeal_days: intIn(r.appeal_days, D.appeal_days, 1, 30),
+    show_final_before_submit: typeof r.show_final_before_submit === 'boolean' ? r.show_final_before_submit : D.show_final_before_submit,
   };
 }
 /** ما يُحفظ: ما يختلف عن الافتراض وحده، فتغيير الافتراض لاحقًا يصل كل برنامج لم يخصصه @param {unknown} raw */
@@ -133,6 +137,7 @@ export function capstoneSettingsDiff(raw) {
   if (c.doc_threshold !== D.doc_threshold) out.doc_threshold = c.doc_threshold;
   if (c.resubmit_days !== D.resubmit_days) out.resubmit_days = c.resubmit_days;
   if (c.appeal_days !== D.appeal_days) out.appeal_days = c.appeal_days;
+  if (c.show_final_before_submit !== D.show_final_before_submit) out.show_final_before_submit = c.show_final_before_submit;
   return out;
 }
 export const SPONSOR_REQUIRED_AR = 'يشترط برنامجك راعيًا للمبادرة: اكتب بريد الراعي في بطاقة المبادرة';

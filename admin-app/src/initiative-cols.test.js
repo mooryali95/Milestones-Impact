@@ -27,3 +27,22 @@ describe('أعمدة المبادرة', () => {
     expect(rows).toEqual([['م', 'قيد المراجعة', 'نعم', 70], [null, null, null, null]]);
   });
 });
+
+describe('إذن «المبادرات» لمستشار الدفعة', () => {
+  it('مفتاح رؤية مغلق افتراضيًا بتسمية وتلميح، ويظهر في شاشة رؤية الدفعة', async () => {
+    const { VISIBILITY, resolveVisibility } = await import('../../supabase/functions/leaders-api/visibility.js');
+    expect(VISIBILITY.adv_initiatives).toMatchObject({ audience: 'advisor', label_ar: 'المبادرات', default: false });
+    expect(VISIBILITY.adv_initiatives.hint_ar).toContain('يرى اسم المبادرة وحالتها ونسبة إكمالها في تصدير دفعته');
+    expect(resolveVisibility(null, null).adv_initiatives).toBe(false);
+    expect(resolveVisibility(null, { adv_initiatives: true }).adv_initiatives).toBe(true);
+  });
+  it('advisorSeesInitiatives مصدر واحد، وexportPolicy وسطر المحجوب يتبعانه', async () => {
+    const { advisorSeesInitiatives, withheldLine } = await import('../../supabase/functions/leaders-api/participants-export.js');
+    expect(advisorSeesInitiatives({})).toBe(false);
+    expect(advisorSeesInitiatives({ adv_initiatives: true })).toBe(true);
+    expect(exportPolicy({ kind: 'advisor' }).groups).not.toContain('initiative');
+    expect(exportPolicy({ kind: 'advisor', initiatives: true }).groups).toContain('initiative');
+    expect(withheldLine({ kind: 'advisor' })).toContain('بصلاحية المبادرات');
+    expect(withheldLine({ kind: 'advisor', initiatives: true })).not.toContain('المبادرة');
+  });
+});

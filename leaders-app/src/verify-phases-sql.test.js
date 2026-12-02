@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { noTransaction, statements } from '../../scripts/db/migration-sql.mjs';
 
 const ROOT = join(__dirname, '../..');
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
@@ -24,7 +25,9 @@ beforeAll(async () => {
   await db.exec(read('supabase/schema/baseline.sql'));
   const files = readdirSync(join(ROOT, 'supabase/migrations')).filter((x) => x.endsWith('.sql')).sort();
   for (const f of files.filter((x) => x >= '20261129170000')) {
-    try { await db.exec(read(`supabase/migrations/${f}`)); } catch (e) { failed.push(`${f}: ${e.message}`); await db.exec('rollback').catch(() => {}); }
+    // ترحيل «no-transaction» (فهرس متزامن) يُرسل أمرًا أمرًا كما يطبقه applyPlan في الإنتاج، لا نصًا واحدًا في معاملة ضمنية
+    const sql = read(`supabase/migrations/${f}`);
+    try { if (noTransaction(sql)) { for (const s of statements(sql)) await db.exec(s.text); } else await db.exec(sql); } catch (e) { failed.push(`${f}: ${e.message}`); await db.exec('rollback').catch(() => {}); }
     await db.exec('discard temp').catch(() => {});
   }
 }, 240000);

@@ -4,7 +4,7 @@
 // دالة واحدة يقرؤها الخادم (capstone.ts) والواجهة (Capstone.jsx ولوحة الجهة ولوحة الإدارة) وملف PDF (ختم الحالة واسم الملف):
 // الشارة ولونها، والمرحلة في الشريط، والسطر الشارح بمهلة واحدة، وختم الملف. لا يُكتب نص حالة في مكان آخر.
 // المراحل ثلاث بعد قرار المالك 2026-12-02: بناء الفصول، ثم مراجعة المستشار، ثم الاعتماد. الراعي لا يؤيد.
-import { dateAr } from './capstone.js';
+import { dateAr, sponsorState } from './capstone.js';
 
 /** مراحل الشريط: البناء ثم المراجعة ثم الاعتماد */
 export const STAGE_STEPS = Object.freeze([['build', 'بناء الفصول'], ['review', 'مراجعة المستشار'], ['approved', 'الاعتماد']]);
@@ -65,4 +65,32 @@ export function capstoneStage(doc, ctx = {}) {
 export function stageCtxOf(row, extra = {}) {
   const review = row?.doc_options?.review || {};
   return { resubmission: review.resubmission || null, appealOpen: review.appeal?.status === 'open', sponsorPending: row?.sponsor_status === 'pending', ...extra };
+}
+
+// ════════════════════════════════════════════════════════════════
+// مرحلة المبادرة لكل مشارك: مفتاح واحد لقائمة المبادرات وقائمة المشاركين (تصور صفحة المبادرات، المرحلة 1أ)
+// ════════════════════════════════════════════════════════════════
+// لا قاعدة جديدة: المفتاح من capstoneStage نفسها ومعها وجود الصف والبطاقة. التسميات المتداخلة تُعاد من TABLE فلا تتكرر
+export const INITIATIVE_STAGE_KEYS = Object.freeze(['not_started', 'card', 'chapters', 'submitted', 'returned', 'accepted', 'sponsor', 'approved']);
+export const INITIATIVE_STAGE_LABEL = Object.freeze({
+  not_started: 'لم يبدأ', card: 'البطاقة', chapters: 'الفصول',
+  submitted: TABLE.submitted.label, returned: TABLE.returned.label, accepted: TABLE.rated.label,
+  sponsor: 'بانتظار الراعي', approved: TABLE.approved.label,
+});
+
+/**
+ * مفتاح مرحلة المبادرة (INITIATIVE_STAGE_KEYS).
+ * @param {{ status?: string|null, has_card?: boolean, sponsor_status?: string|null, sponsor_expires_at?: string|null, doc_options?: any }|null|undefined} row
+ *   صف capstones بأعمدته (status فارغ: لا صف)، وhas_card: للمشارك تسليم بطاقة المبادرة
+ * @param {{ sponsor_endorsement?: boolean }|null} [cfg] إعداد برنامج المشارك (capstoneConfig)
+ */
+export function initiativeStageKey(row, cfg = null) {
+  if (!row?.status) return row?.has_card ? 'card' : 'not_started';
+  const key = capstoneStage(row, stageCtxOf(row)).key;
+  if (key === 'draft' || key === 'resubmitting') return 'chapters';
+  if (key === 'rated') {
+    const s = sponsorState(row);
+    return cfg?.sponsor_endorsement === true && (s === 'pending' || s === 'expired') ? 'sponsor' : 'accepted';
+  }
+  return key;
 }

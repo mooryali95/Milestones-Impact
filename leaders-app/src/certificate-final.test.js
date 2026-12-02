@@ -57,7 +57,7 @@ describe('دورة الشهادة من التقييم الختامي', () => {
     const cap = read('supabase/functions/leaders-api/capstone.ts');
     expect(cap).toMatch(/const f: any = await finalGet\(\{ participant_id: p\.id \}\)/);
     expect(cap).not.toMatch(/leaderComposite/);
-    expect(read('admin-app/src/screens/Capstones.jsx')).toContain('<h3>التقييم الختامي</h3>');
+    expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/<h3>التقييم الختامي[ <]/);
   });
 });
 
