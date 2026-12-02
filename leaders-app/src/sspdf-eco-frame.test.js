@@ -218,13 +218,15 @@ describe('SSPDF: حال العبور لمن يرسم', () => {
     expect(app).toContain('else if (ecoRedeeming()) return;');
     expect(app).toContain('if (ecoOutcome() === "failed") setAuthError("تعذّر الدخول من المنظومة، ادخل بالرمز");');
     expect(app).toContain('useEffect(() => { if (authState !== "checking") releaseEcoArrival(); }, [authState]);');
-    const hub = read('SSPDF/src/components/EcoHub.jsx');
-    expect(hub).toContain('<span role="status" className="sr-only">{crossing ? "جارٍ العبور" : ""}</span>');
+    // المعيّن ينبض بفئة is-crossing، والنص في منطقة حالة مخفية وحدها (lib/ecoHub.js يبنيهما، واختبارهما في sspdf-eco-panel.test.js)
+    const hub = read('SSPDF/src/lib/ecoHub.js');
+    expect(hub).toContain('if (btn) btn.classList.toggle("is-crossing", on);');
+    expect(hub).toContain('if (live) live.textContent = on ? ECO_TEXT.crossing : "";');
     expect(hub.match(/جارٍ العبور/g).length).toBe(1);
-    expect(hub).toContain('className={"eco-door" + (crossing ? " is-crossing" : "")}');
+    expect(read('SSPDF/src/components/EcoHub.jsx')).toContain('mountEcoHub(host.current, client)');
     const css = read('SSPDF/src/index.css');
-    expect(css).toContain('.eco-door.is-crossing::before { opacity: 1; scale: 1.9; animation: none; }');
-    expect(css).toContain('.eco-door.is-crossing::before { animation: eco-cross .6s cubic-bezier(.4, 0, .2, 1) infinite alternate; }');
-    expect(css).toContain('@keyframes eco-cross { from { opacity: 1; scale: 1.4; } to { opacity: 1; scale: 1.9; } }');
+    expect(css).toContain('.eco-door.is-crossing::before{opacity:1;scale:1.9;animation:none}');
+    expect(css).toContain('.eco-door.is-crossing::before{animation:eco-cross .6s cubic-bezier(.4,0,.2,1) infinite alternate}');
+    expect(css).toContain('@keyframes eco-cross{from{opacity:1;scale:1.4}to{opacity:1;scale:1.9}}');
   });
 });

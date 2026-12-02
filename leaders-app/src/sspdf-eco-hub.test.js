@@ -128,7 +128,7 @@ describe('SSPDF: المنظومة من داخل الأداة', () => {
     const app = readFileSync(join(process.cwd(), 'SSPDF/src/App.jsx'), 'utf8');
     expect(app).toContain('<EcoHub client={supabase} active={authState === "ready"} />');
     const css = readFileSync(join(process.cwd(), 'SSPDF/src/index.css'), 'utf8');
-    expect(css).toMatch(/\.eco-door \{[^}]*width: 44px; height: 44px/);
-    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.eco-door::before \{ animation: eco-breath/);
+    expect(css).toMatch(/\.eco-door\{[^}]*width:44px;height:44px/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\)\{\s*\.eco-door::before\{animation:eco-breath/);
   });
 });
