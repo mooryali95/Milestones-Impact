@@ -54,7 +54,7 @@ export function exportPolicy(who) {
     const groups = ['identity', ...(p.contact ? ['contact'] : []), ...(p.scores ? ['levels'] : []), 'status', ...(coordSeesAllStates(p) ? ['initiative'] : [])];
     return { groups, levelOnly: true, consent: true, activity: !!p.activity };
   }
-  if (who?.kind === 'advisor') return { groups: ['identity', 'levels', 'status', 'initiative'], levelOnly: true, consent: false, activity: true };
+  if (who?.kind === 'advisor') return { groups: ['identity', 'levels', 'status'], levelOnly: true, consent: false, activity: true };
   return { groups: [], levelOnly: true, consent: true, activity: false };
 }
 
@@ -83,7 +83,7 @@ export function withheldGroups(who) {
   const why = {
     admin: { contact: 'لمن له صلاحية التعديل' },
     coordinator: { contact: 'بصلاحية التواصل', levels: 'بصلاحية المستويات', initiative: 'بصلاحية المبادرات', results: 'للإدارة وحدها', final: 'للإدارة وحدها' },
-    advisor: { contact: 'للإدارة ومشرف الجهة', results: 'للإدارة وحدها', final: 'للإدارة وحدها' },
+    advisor: { contact: 'للإدارة ومشرف الجهة', initiative: 'بصلاحية المبادرات', results: 'للإدارة وحدها', final: 'للإدارة وحدها' },
   }[who?.kind] || {};
   return PEXPORT_GROUP_KEYS.filter((k) => !allowed.includes(k)).map((k) => ({ key: k, label: SHORT[k], why: why[k] || 'خارج صلاحيتك' }));
 }

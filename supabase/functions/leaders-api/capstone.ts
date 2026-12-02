@@ -1031,7 +1031,9 @@ export const INITIATIVE_NOT_STARTED_AR = 'لم يبدأ';
 
 /** أعمدة المبادرة لكل مشارك (قرار المالك 2026-12-02): اسم المبادرة من بطاقتها، وحالة الوثيقة من capstoneStage، و«أتمّ» من
  *  capstoneDone، ونسبة الإكمال من الجاهزية نفسها التي تعرضها قائمة الإدارة (capstoneState مع liveFor). بلا بطاقة ولا وثيقة: لم يبدأ و0 */
-export async function initiativeStatusFor(participantIds: string[]): Promise<Record<string, InitiativeCols>> {
+// opts.admin: حالة الوثيقة من stageFor (الإبقاء «مقيَّمة» ومهلة إعادة التقديم) كملف المشارك عند الإدارة، لما قُيّم بدرجة وحده.
+// opts.live=false: النسبة المحفوظة بلا بناء حي (لوحة الجهة بلا سقف)، والتنزيل المسقوف يحسبها حية
+export async function initiativeStatusFor(participantIds: string[], opts: { admin?: boolean; live?: boolean } = {}): Promise<Record<string, InitiativeCols>> {
   const ids = [...new Set(participantIds.filter(Boolean))];
   const out: Record<string, InitiativeCols> = {};
   if (!ids.length) return out;
@@ -1039,19 +1041,39 @@ export async function initiativeStatusFor(participantIds: string[]): Promise<Rec
   for (let i = 0; i < ids.length; i += 200) {
     const part = ids.slice(i, i + 200);
     const [c, ch] = await Promise.all([
-      db.from('capstones').select('participant_id, status, readiness, sponsor_status, doc_options').in('participant_id', part),
+      db.from('capstones').select('participant_id, status, readiness, sponsor_status, doc_options, score, reviewed_at').in('participant_id', part),
       db.from('model_submissions').select('participant_id, answers, learning_models!inner(key)').eq('learning_models.key', CHARTER_KEY).in('participant_id', part),
     ]);
     caps.push(...((must(c) ?? []) as any[])); charters.push(...((must(ch) ?? []) as any[]));
   }
   const cap = new Map(caps.map((c) => [c.participant_id, c]));
   const title = new Map(charters.map((c) => [c.participant_id, String(c.answers?.title || '').trim() || null]));
-  const live = await liveFor(caps, charters.map((c) => c.participant_id).filter((id) => !cap.has(id)));
+  const live = opts.live === false ? {} : await liveFor(caps, charters.map((c) => c.participant_id).filter((id) => !cap.has(id)));
+  const adminStage = opts.admin ? await adminStagesOf(caps.filter((c) => ['accepted', 'approved'].includes(String(c.status)) && c.score != null)) : {};
   for (const id of ids) {
     const c = cap.get(id);
     if (!c && !title.has(id)) { out[id] = { initiative: null, doc_stage: INITIATIVE_NOT_STARTED_AR, doc_done: false, completion: 0 }; continue; }
     const s = capstoneState(c || null, live[id] ?? null);
-    out[id] = { initiative: title.get(id) ?? null, doc_stage: capstoneStage({ status: s.status }, stageCtxOf(c)).label, doc_done: capstoneDone(c?.status), completion: s.readiness ?? 0 };
+    out[id] = { initiative: title.get(id) ?? null, doc_stage: adminStage[id] ?? capstoneStage({ status: s.status }, stageCtxOf(c)).label, doc_done: capstoneDone(c?.status), completion: s.readiness ?? 0 };
+  }
+  return out;
+}
+
+// حالة الوثيقة كما تراها الإدارة (stageFor) لما قُيّم بدرجة: الحقوق والإبقاء تحتاج إعداد البرنامج وصيغته والتجميد لكل مشارك
+async function adminStagesOf(rows: any[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  const ids = rows.map((r) => r.participant_id);
+  const people: any[] = [];
+  // counting-exempt: ids من صفوف الوثائق المقروءة نفسها، والقراءة لحساب الحالة لا للعد
+  for (let i = 0; i < ids.length; i += 200) people.push(...((must(await db.from('participants').select('*').in('id', ids.slice(i, i + 200))) ?? []) as any[]));
+  const byId = new Map(rows.map((r) => [r.participant_id, r]));
+  for (let i = 0; i < people.length; i += 6) {
+    await Promise.all(people.slice(i, i + 6).map(async (p) => {
+      try {
+        const [cfg, rc] = await Promise.all([capstoneSettingsOf(p), rightsCtx(p)]);
+        out[p.id] = stageFor(byId.get(p.id), cfg, rc.formula, rc.frozen).label;
+      } catch (e) { console.error('initiative admin stage:', e); }
+    }));
   }
   return out;
 }
@@ -1060,8 +1082,9 @@ export async function initiativeStatusFor(participantIds: string[]): Promise<Rec
 async function liveReadiness(ids: string[]): Promise<Record<string, number | null>> {
   const out: Record<string, number | null> = {};
   if (!ids.length) return out;
-  // counting-exempt: ids من صفوف القائمة نفسها (المحسوبة بقاعدة العد)، والقراءة لبناء الجاهزية لا للعد
-  const people = must(await db.from('participants').select('*').in('id', ids)) as any[] ?? [];
+  const people: any[] = [];
+  // counting-exempt: ids من صفوف الوثائق المقروءة نفسها، والقراءة لحساب الحالة لا للعد
+  for (let i = 0; i < ids.length; i += 200) people.push(...((must(await db.from('participants').select('*').in('id', ids.slice(i, i + 200))) ?? []) as any[]));
   for (let i = 0; i < people.length; i += 6) {
     await Promise.all(people.slice(i, i + 6).map(async (p) => {
       out[p.id] = await build(p).then((d) => d.readiness, () => null);

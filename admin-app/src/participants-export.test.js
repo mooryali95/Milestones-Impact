@@ -23,7 +23,7 @@ describe('مصفوفة الأدوار', () => {
   });
   it('مستشار الدفعة: المستوى والحالة بلا تواصل ولا نهائية', () => {
     const p = exportPolicy({ kind: 'advisor' });
-    expect(p.groups).toEqual(['identity', 'levels', 'status', 'initiative']);
+    expect(p.groups).toEqual(['identity', 'levels', 'status']);
     expect(exportColumns(p.groups, p).map((c) => c.key)).not.toContain('leadership_score');
   });
   it('دور مجهول لا شيء', () => expect(exportPolicy({ kind: 'x' }).groups).toEqual([]));

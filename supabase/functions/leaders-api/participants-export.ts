@@ -35,7 +35,7 @@ async function people({ ids, orgId }: { ids: string[] | null; orgId: string | nu
 const advisorCohorts = (expertId: string) => import('./advisor.ts').then((m) => m.advisorCohorts(expertId));
 
 // المصادر بقدر المجموعات المختارة: لا يُقرأ ما لن يُكتب
-async function load(ps: any[], groups: string[]) {
+async function load(ps: any[], groups: string[], admin = false) {
   const ids = ps.map((p) => p.id);
   const n = needs(groups);
   const out: any = { placements: [], baseline: {}, compare: {}, finals: {}, capstones: {}, journeys: {}, attendance: {}, active: {}, cohortOf: {}, initiatives: {} };
@@ -84,7 +84,7 @@ async function load(ps: any[], groups: string[]) {
     }));
   })());
   // أعمدة المبادرة من مصدرها الواحد (initiativeStatusFor في capstone.ts، كقائمة الإدارة)
-  if (n.initiative) jobs.push(import('./capstone.ts').then((m) => m.initiativeStatusFor(ids)).then((x) => { out.initiatives = x; }));
+  if (n.initiative) jobs.push(import('./capstone.ts').then((m) => m.initiativeStatusFor(ids, { admin })).then((x) => { out.initiatives = x; }));
   await Promise.all(jobs);
   return out;
 }
@@ -156,7 +156,7 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   if (b.preview === true) return { success: true, preview: true, count: ps.length, groups, over, limit: PEXPORT_STATUS_MAX };
   if (over) throw new Fail(statusOverMessage(), 413, 'too_many');
   const columns = exportColumns(groups, policy);
-  const data = await deps.load(ps, groups);
+  const data = await deps.load(ps, groups, who.kind === 'admin');
   const rows = exportRows({ ...data, people: ps }, columns, policy);
   const contact = groups.includes('contact');
   const format = exportFormatOf(b.format);

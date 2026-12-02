@@ -35,9 +35,13 @@ Deno.test('مشرف الجهة بإذن المبادرات: الأعمدة ال�
   assertEquals(r.rows.map((x: any[]) => x.slice(-4)), [['مبادرة أ', 'معتمدة', 'نعم', 100], [null, 'لم يبدأ', 'لا', 0]]);
 });
 
-Deno.test('الإدارة ومستشار الدفعة تصلهما المبادرة، ولا تُختار افتراضيًا', async () => {
+Deno.test('الإدارة تصلها المبادرة ولا تُختار افتراضيًا، ومستشار الدفعة لا يصله بلا إذن تمنحه الإدارة', async () => {
   assertEquals(exportPolicy({ kind: 'admin', role: 'viewer' }).groups.includes('initiative'), true);
-  assertEquals(exportPolicy({ kind: 'advisor' }).groups.includes('initiative'), true);
+  assertEquals(exportPolicy({ kind: 'advisor' }).groups.includes('initiative'), false);
+  const adv = { kind: 'advisor' as const, actor: 'x@a.sa', expertId: 'e1' };
+  const ra: any = await participantsExport(adv as any, { scope: 'all', groups: ['identity', 'initiative'] }, deps([]));
+  for (const k of ['initiative', 'doc_stage', 'doc_done', 'completion']) assertEquals(keys(ra).includes(k), false);
+  await assertRejects(() => participantsExport(adv as any, { scope: 'all', groups: ['initiative'] }, deps([])));
   const r: any = await participantsExport({ kind: 'admin', actor: 'm@x.sa', role: 'admin' }, { scope: 'all' }, deps([]));
   assertEquals(r.groups.includes('initiative'), false);
 });
@@ -54,4 +58,17 @@ Deno.test('initiativeStatusFor: الاسم من البطاقة، والحالة 
   assertEquals(x.p1.initiative, 'مبادرة أ');
   assertEquals(x.p1.doc_stage, 'معتمدة');
   assertEquals(x.p1.completion, 97);
+});
+
+Deno.test('initiativeStatusFor للإدارة: المقيَّمة دون العتبة في مهلة إعادة التقديم تأخذ حالة stageFor لا الحالة المجردة', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  installFake({
+    capstones: [{ participant_id: 'p9', status: 'accepted', score: 40, reviewed_at: today, readiness: 90, doc_options: {} }],
+    model_submissions: [], participants: [{ id: 'p9', full_name: 'ط' }], final_evaluations: [],
+  }, { embed: (t, row) => (t === 'model_submissions' ? row : null) });
+  const plain = await initiativeStatusFor(['p9']);
+  const adm = await initiativeStatusFor(['p9'], { admin: true, live: false });
+  assertEquals(typeof adm.p9.doc_stage, 'string');
+  assertEquals(adm.p9.completion, 90);
+  assertEquals(plain.p9.doc_done, adm.p9.doc_done);
 });
