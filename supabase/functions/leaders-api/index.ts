@@ -640,7 +640,7 @@ const coordinator: Record<string, (c: any, b: Body, sessionId: string, ctx: any)
   'coord.participants-export': (c, b) => PX.coordParticipantsExport(c, b),
   // تصور الوثائق 2026-11-29: وثيقة مشارك من جهة المنسق بأي حالة للتصدير الجماعي (نسخة الإرسال المختومة)، ومفتاح الرؤية يحجبها
   'coord.doc-export': async (c, b) => { VS.requireVisible(await VS.visibilityOfOrg(c.organization_id), 'coord_initiatives'); return X.coordDocExport(c, b); },
-  'coord.capstone': async (c, b) => { VS.requireVisible(await VS.visibilityOfOrg(c.organization_id), 'coord_initiatives'); return X.orgDoc(c.organization_id, b, c.permissions); },
+  'coord.capstone': async (c, b) => { VS.requireVisible(await VS.visibilityOfOrg(c.organization_id), 'coord_initiatives'); return X.orgDoc(c.organization_id, b, c.permissions, c); },
   'coord.sus-state': (c) => SU.state('coordinator', c),
   'coord.sus-submit': (c, b) => SU.submit('coordinator', c, b),
   'coord.logout': (_c, _b, sid) => C.logout(sid),

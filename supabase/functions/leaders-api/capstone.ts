@@ -1084,17 +1084,23 @@ export async function coordDocExport(c: any, b: Body) {
   if (!c?.organization_id) throw new Fail('حسابك غير مرتبط بجهة', 403);
   const p = await participantRow(b.participant_id);
   if (p.organization_id !== c.organization_id) throw new Fail('هذا المشارك ليس من جهتك', 403);
+  const perms = coordPermissions(c.permissions, c.template);
+  // التحميل بصلاحية التصدير يُفحص في الخادم (قرار المالك 2026-12-02)، وبلا وسم بإذن «تحميل بلا وسم» وحده
+  if (!perms.export) throw new Fail('التحميل بصلاحية التصدير من فريق البرنامج', 403, 'export');
+  const clean = b.clean === true;
+  if (clean && !perms.clean_download) throw new Fail('التحميل بلا وسم بإذن من فريق البرنامج', 403, 'clean_download');
   const r = await recordAndBuild(p, 'org');
-  const show = coordPermissions(c.permissions).scores && !!p.org_share_consented_at;
+  const show = perms.scores && !!p.org_share_consented_at;
   const document = await withTracking(docLevelsFor(r.doc, show), p.id);
   const fp = docFingerprint(document);
   const status = r.doc?.meta?.status || 'draft';
   const g = docExportGuard({ kind: 'coordinator', orgId: c.organization_id }, b, status);
   if (g.error) throw new Fail((EXPORT_GUARD_AR as Record<string, string>)[g.error], g.error === 'forbidden' ? 403 : 409, `export_${g.error}`);
   await audit('coordinator', c.email || null, 'coord.docExport', 'capstones', p.id, null, {
-    preset: 'send', fingerprint: fp, status, organization_id: c.organization_id, ...(g.format ? { format: g.format, scope: exportScope(b.scope), content: exportContent(b.content) } : {}),
+    preset: 'send', fingerprint: fp, status, organization_id: c.organization_id, copy: clean ? 'clean' : 'stamped', ...(g.format ? { format: g.format, scope: exportScope(b.scope), content: exportContent(b.content) } : {}),
   });
-  return { success: true, doc: document, fingerprint: fp, pdf: await pdfTicket(`coord-${c.id || c.organization_id}`, fp).catch(() => null) };
+  const { data: row } = await db.from('capstones').select('status, doc_options').eq('participant_id', p.id).maybeSingle();
+  return { success: true, doc: document, fingerprint: fp, clean, stage: capstoneStage({ status: (row as any)?.status || status }, stageCtxOf(row)), pdf: await pdfTicket(`coord-${c.id || c.organization_id}`, fp).catch(() => null) };
 }
 
 export async function adminGet(b: Body, a: Admin | null = null) {
@@ -1615,7 +1621,7 @@ export async function orgList(orgId: string) {
   const ids = people.map((x) => x.id);
   if (!ids.length) return [];
   const [caps, charters, costs] = await Promise.all([
-    db.from('capstones').select('participant_id, status, readiness, approved_at, snapshot').in('participant_id', ids),
+    db.from('capstones').select('participant_id, status, score, readiness, approved_at, snapshot, doc_options').in('participant_id', ids),
     db.from('model_submissions').select('participant_id, answers, learning_models!inner(key)').eq('learning_models.key', CHARTER_KEY).in('participant_id', ids),
     db.from('model_submissions').select('participant_id, answers, learning_models!inner(key, fields)').eq('learning_models.key', 'cost-plan').in('participant_id', ids),
   ]);
@@ -1629,6 +1635,8 @@ export async function orgList(orgId: string) {
     return {
       participant_id: x.id, full_name: x.full_name, initiative: String(ch[x.id].title).trim(), objective: ch[x.id].objective || null,
       scope: x.work_scope || null, status: c?.status || 'draft', status_title: (STATUS_TITLES as Record<string, string>)[c?.status || 'draft'],
+      // وسم الحالة من المصدر الواحد (capstoneStage)، بلا درجة ولا سطر شارح للجهة
+      stage: (({ key, label, tone, appeal_label }) => ({ key, label, tone, appeal_label }))(capstoneStage({ status: c?.status || 'draft' }, stageCtxOf(c))),
       readiness: c?.readiness ?? null, approved_at: c?.approved_at || null,
       cost: approved ? (c.snapshot?.cost?.withContingency ?? co[x.id]?.withContingency ?? null) : null,
       tracking: tr[x.id] || null,
@@ -1637,14 +1645,19 @@ export async function orgList(orgId: string) {
   });
 }
 
-export async function orgDoc(orgId: string, b: Body, permissions: unknown = null) {
+// coord: حساب المسؤول ({ email, id, template }) لسطر التدقيق coord.capstone وقراءة إذن «المبادرات» بقالبه
+export async function orgDoc(orgId: string, b: Body, permissions: unknown = null, coord: any = null) {
   const p = await participantRow(b.participant_id);
   if (p.organization_id !== orgId) throw new Fail('هذا المشارك ليس من جهتك', 403);
-  const { data: c } = await db.from('capstones').select('status').eq('participant_id', p.id).maybeSingle();
-  if (c?.status !== 'approved') throw new Fail('تُعرض الوثيقة للجهة بعد اعتمادها', 403, 'not_approved');
+  const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
+  // كل الحالات بإذن «المبادرات» الفردي من الإدارة (قرار المالك 2026-12-02)، وبدونه المعتمدة وحدها كما كانت
+  if (c?.status !== 'approved' && !coordPermissions(permissions, coord?.template).initiatives) throw new Fail('تُعرض الوثيقة للجهة بعد اعتمادها', 403, 'not_approved');
+  if (coord) await audit('coordinator', coord.email || null, 'coord.capstone', 'capstones', p.id, null, { status: c?.status || 'draft', organization_id: orgId });
   // D18: مستوى الوثيقة ومسارها للمنسق بصلاحية المستويات وموافقة المشارك معًا، كما في لوحة الجهة
   const show = coordPermissions(permissions).scores && !!p.org_share_consented_at;
-  return { success: true, doc: await withTracking(docLevelsFor(await recordFor(p, 'org'), show), p.id) };
+  const perms = coordPermissions(permissions, coord?.template);
+  return { success: true, doc: await withTracking(docLevelsFor(await recordFor(p, 'org'), show), p.id), stage: capstoneStage({ status: c?.status || 'draft' }, stageCtxOf(c)),
+    can: { download: perms.export, clean: perms.export && perms.clean_download } };
 }
 
 // ════════════════════════════════════════════════════════════════

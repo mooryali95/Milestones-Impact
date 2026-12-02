@@ -127,8 +127,9 @@ function Bars({ obj, label = (k) => k, total }) {
 const SCOPE_AR = { project: 'مشروع', program: 'برنامج', portfolio: 'محفظة' };
 const HEALTH_CHIP = { green: 'ok', amber: 'warn', red: 'bad', stale: 'warn', pending: '', closed: 'ok' };
 const pctOf = (v) => (v == null ? '·' : `${v}%`);
-function Initiatives({ list, outcomes }) {
+function Initiatives({ list, outcomes, perms = {} }) {
   const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState('');
   if (!list.length) return null;
   const approved = list.filter((x) => x.status === 'approved');
   const cost = approved.reduce((a, x) => a + (x.cost || 0), 0);
@@ -137,14 +138,31 @@ function Initiatives({ list, outcomes }) {
     const r = await coordCall('coord.capstone', { participant_id: x.participant_id });
     if (!r.success) { win?.close(); return setMsg(r.message); }
     // قارئ من الجهة: الوثيقة المؤسسية، أو «قيد الإعداد» قبل اكتمالها؛ لا ملحق ما ينقص ولا ختم مسودة
-    const [{ writeDocument }, { renderInitiative }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/institutional.js')]);
-    const { meta, body } = renderInitiative(r.doc, 'external');
+    // وبوسم حالتها من المصدر الواحد (stage-stamp.js) لما لم يُعتمد، قرار المالك 2026-12-02
+    const [{ writeDocument }, { renderInitiative }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/stage-stamp.js')]);
+    const { meta, body } = stampByStage(renderInitiative(r.doc, 'external'), r.stage);
     if (!writeDocument(win, meta, body)) setMsg(POPUP_BLOCKED);
   };
+  // التحميل بصلاحية التصدير، بوسم الحالة، وبلا وسم بإذن «تحميل بلا وسم» وحده. الخادم يفحص الصلاحيتين ويسجل كل طلب
+  const download = async (x, clean = false) => {
+    setBusy(`${x.participant_id}:${clean ? 'clean' : 'pdf'}`); setMsg('');
+    try {
+      const r = await coordCall('coord.doc-export', { participant_id: x.participant_id, clean });
+      if (!r.success) { setBusy(''); return setMsg(r.message); }
+      const [{ finalDocument, EXPORT_PRESETS }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
+      const out = stampByStage(finalDocument(r.doc, clean ? { ...EXPORT_PRESETS.send, qr: false } : EXPORT_PRESETS.send), r.stage, { clean });
+      await downloadBest(out.meta, out.body, { server: r.pdf });
+    } catch (e) {
+      console.error(e);
+      setMsg('تعذّر بناء الملف في هذا المتصفح. افتح الوثيقة واختر «طباعة» ثم «حفظ PDF».');
+    }
+    setBusy('');
+  };
+  const readable = (x) => !!x.participant_id && (x.status === 'approved' || perms.initiatives === true);
   return (
     <section className="card op-table">
       <h3>محفظة مبادرات الجهة</h3>
-      <p className="small muted">مبادرات مشاركيك: مشاريع حقيقية في جهتك. {approved.length} معتمدة{cost ? ` بتكلفة تقديرية ${Math.round(cost).toLocaleString('en-US')} ريال` : ''}.</p>
+      <p className="small muted">مبادرات مشاركيك: مشاريع حقيقية في جهتك{perms.initiatives ? '، بكل حالاتها لتتابع أين وصل كل مشارك' : ''}. {approved.length} معتمدة{cost ? ` بتكلفة تقديرية ${Math.round(cost).toLocaleString('en-US')} ريال` : ''}.</p>
       {outcomes?.approved > 0 && (
         <div className="tr-kpis">
           <div><b>{outcomes.reporting}</b><small>من {outcomes.approved} تتابع تنفيذها</small></div>
@@ -162,11 +180,15 @@ function Initiatives({ list, outcomes }) {
           <tr key={x.participant_id || x.initiative}>
             <td className="op-name"><b>{x.initiative}</b>{x.objective && <small className="muted" style={{ display: "block" }}>{x.objective}</small>}</td>
             <td data-label="القائد">{x.full_name || <span className="muted">·</span>}</td><td data-label="النوع">{SCOPE_AR[x.scope] || '·'}</td>
-            <td data-label="الحالة">{x.status_title}{x.status !== 'approved' && x.readiness != null ? ` · ${x.readiness}%` : ''}</td>
+            <td data-label="الحالة">{x.stage ? <span className={`chip ${x.stage.tone}`} data-testid="org-stage">{x.stage.label}</span> : x.status_title}{x.stage?.appeal_label ? <> <span className="chip warn">{x.stage.appeal_label}</span></> : null}{x.status !== 'approved' && x.readiness != null ? ` · ${x.readiness}%` : ''}</td>
             <td data-label="التنفيذ">{x.tracking ? <span className={`chip ${HEALTH_CHIP[x.tracking.health] || ''}`}>{x.tracking.health_title}</span> : '·'}</td>
             <td data-label="تحقق المنافع">{x.tracking ? pctOf(x.tracking.benefits.realization) : '·'}</td>
             <td data-label="التكلفة">{x.cost != null ? Math.round(x.cost).toLocaleString('en-US') : '·'}</td>
-            <td className="op-wide">{x.status === 'approved' && x.participant_id && <button className="link small" onClick={() => open(x)}>الوثيقة</button>}</td>
+            <td className="op-wide">{readable(x) && <>
+              <button className="link small" onClick={() => open(x)}>الوثيقة</button>
+              {perms.export && <> · <button className="link small" disabled={!!busy} data-testid="org-pdf" onClick={() => download(x)}>{busy === `${x.participant_id}:pdf` ? 'لحظة…' : 'تحميل'}</button></>}
+              {perms.export && perms.clean_download && <> · <button className="link small" disabled={!!busy} data-testid="org-clean" onClick={() => download(x, true)}>{busy === `${x.participant_id}:clean` ? 'لحظة…' : 'تحميل بلا وسم'}</button></>}
+            </>}</td>
           </tr>
         ))}</tbody>
       </table></div>
@@ -446,7 +468,7 @@ function Dashboard({ me, onLogout }) {
       <ProgramTeam team={d.program_team} />
       <ImpactCard im={d.impact} onReport={perms.export ? printImpact : null} />
       <Feedback360Card f={d.feedback360} />
-      <Initiatives list={d.initiatives || []} outcomes={d.outcomes} />
+      <Initiatives list={d.initiatives || []} outcomes={d.outcomes} perms={perms} />
       {d.initiatives?.length > 0 && d.export_cohorts?.length > 0 && <OrgExport cohorts={d.export_cohorts} />}
 
       {perms.list === false ? <section className="card"><h3>المشاركون</h3><p className="muted">صلاحيتك أرقام مجمّعة عن مشاركي جهتك، بلا أسماء ولا صفوف فردية.</p></section> : <section className="card op-table">

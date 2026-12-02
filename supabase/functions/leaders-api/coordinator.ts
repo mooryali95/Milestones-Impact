@@ -288,10 +288,12 @@ export async function dashboard(c: any) {
   r.impact = impact;
   // محفظة مبادرات الدفعة: المعتمدة وحدها، فالمسودة عمل المشارك قبل أن يكتمل
   // والأسماء فيها لمن يرى قائمة المشاركين فقط
-  r.initiatives = inits.filter((x: any) => x.status === 'approved')
+  // وبإذن «المبادرات» الفردي (قرار المالك 2026-12-02) كل الحالات بوسمها، ليتابع المسؤول أين وصل كل مشارك
+  const allStates = list && coordPermissions(c.permissions, c.template).initiatives;
+  r.initiatives = inits.filter((x: any) => allStates || x.status === 'approved')
     .map((x: any) => (list ? x : { ...x, participant_id: null, full_name: null }));
-  // أثر المبادرات في الجهة: من ملخص المتابعة نفسه الذي يراه القائد والمستشار
-  r.outcomes = portfolioOutcomes(r.initiatives.map((x: any) => ({ summary: x.tracking, cost: x.cost })));
+  // أثر المبادرات في الجهة: من ملخص المتابعة نفسه الذي يراه القائد والمستشار، للمعتمدة وحدها
+  r.outcomes = portfolioOutcomes(r.initiatives.filter((x: any) => x.status === 'approved').map((x: any) => ({ summary: x.tracking, cost: x.cost })));
   // D19: مقيّمون بانتظار تأكيد المنسق، لمن يرى قائمة المشاركين
   const [raters] = await Promise.all([
     list ? awaitingFor((r.participants || []).map((p: any) => p.id)) : Promise.resolve([]),
@@ -384,6 +386,8 @@ export async function adminSave(a: Admin, b: Body) {
   const first = await coordinatorOf(orgId);
   if (first?.id === saved.id) await db.from('organizations').update({ contact_name: row.full_name, contact_email: email, contact_phone: phone }).eq('id', orgId);
   await audit('admin', a.email, before ? 'coordinator.update' : 'coordinator.create', 'org_coordinators', saved.id, before, saved);
+  // منح اطلاع المبادرات أو سحبه سطر مستقل للإدارة وحدها (قرار المالك 2026-12-02)
+  if (!!coordPermissions(before?.permissions).initiatives !== !!permissions.initiatives) await audit('admin', a.email, 'coordinator.initiatives', 'org_coordinators', saved.id, null, { granted: !!permissions.initiatives });
   await notifyNewAccess(orgId, o.name, seenBefore);
   let invited = false;
   if (emailChanged && saved.status !== 'suspended' && b.send_invite !== false) invited = await sendInvite(saved, o.name);
