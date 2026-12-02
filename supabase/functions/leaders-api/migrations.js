@@ -238,6 +238,7 @@ export const MIGRATIONS = [
   '20261201530000_ecosystem_sso_on',
   '20261201600000_leaders_day_move',
   '20261201700000_leaders_pass_coaching_goal',
+  '20261201710000_ecosystem_project_limit',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -386,4 +387,5 @@ export const MIGRATION_GATES = {
   '20261201530000_ecosystem_sso_on': ["tolerant", "قبله تفتح بطاقة الأداة في صفحة المنظومة الأداة بدخولها المعتاد، وبعده تصدر لها تذكرة عبور. لا شفرة تعتمد على القيمة"],
   '20261201600000_leaders_day_move': ["tolerant", "قبله لا يُقرأ العمود (nadwa-days.ts: movedReady يسأل عنه مرة)، فيُنقل اليوم ويُلغى ويُبلَّغ كما بعده،"],
   '20261201700000_leaders_pass_coaching_goal': ["tolerant", "قبله لا تُقرأ العمودان (activities.ts coachingMark يكتبهما حين يُرسلان فقط، وغيابهما يُتجاهل)،"],
+  '20261201710000_ecosystem_project_limit': ["tolerant", "admin-api (eco-upgrades) يتحمل غياب الجدولين والدوال فلا يظهر قسم طلبات الترقية، والأداتان تعملان قبله بلا حد كما كانتا"],
 };

@@ -68,3 +68,11 @@ export function filterPeople(people = [], { q = '', app = '', view = 'all' } = {
 export const GATE_AR = { home: 'مصدر الهوية', free: 'مجاني لكل عضو', program: 'مجاني مع البرنامج', subscription: 'باشتراك' };
 export const canDisconnect = (a) => a?.gate !== 'home';
 export const linksAr = (n) => (Number(n) === 0 ? 'لا أعضاء مربوطون' : Number(n) === 1 ? 'عضو واحد مربوط' : Number(n) === 2 ? 'عضوان مربوطان' : `${n} أعضاء مربوطون`);
+
+// طلبات ترقية حد المشاريع (admin-api: eco-upgrades). الحد الافتراضي 5، والترقية المعتادة إلى 10 بقرار المالك
+export const UPGRADE_DEFAULT = 10;
+export const REQ_STATUS_AR = { pending: 'معلّق', granted: 'مُنح', declined: 'رُفض' };
+export const pendingOf = (reqs = []) => reqs.filter((r) => r.status === 'pending');
+export const usageAr = (r) => `${Number(r?.used) || 0} من ${Number(r?.limit) || 0}`;
+// الحد المقترح للمنح: المعتاد، وإن كان الحساب عليه أو فوقه فخمسة فوق ما يستعمله
+export const suggestLimit = (r) => Math.max(UPGRADE_DEFAULT, (Number(r?.used) || 0) + 5, (Number(r?.limit) || 0) + 5);

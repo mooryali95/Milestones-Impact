@@ -151,3 +151,34 @@ test('المنصات: سجل المنتجات، وفصل منصة بتأكيد �
   await expect(planner.locator('.la-chip')).toHaveText('موصولة');
   expect(sets).toEqual([['planner', false], ['planner', true]]);
 });
+
+test('طلبات الترقية: المعلّق بحده المقترح، والمنح يرسل الحد، والمحسوم يبقى للاطلاع', async ({ page }) => {
+  let requests = [
+    { id: '11111111-1111-4111-8111-111111111111', email: 'sara@x.sa', app: 'planner', status: 'pending', requested_at: '2026-12-01T08:00:00Z', used: 5, limit: 5 },
+    { id: '22222222-2222-4222-8222-222222222222', email: 'omar@x.sa', app: 'sspdf', status: 'declined', requested_at: '2026-11-30T08:00:00Z', used: 2, limit: 5 },
+  ];
+  const sent = [];
+  await page.route(/functions\/v1\/admin-api/, (r) => {
+    const b = JSON.parse(r.request().postData() || '{}');
+    if (b.action === 'eco-overview') return r.fulfill({ json: { success: true, ready: true, people: PEOPLE, sspdf: null } });
+    if (b.action === 'eco-upgrades') return r.fulfill({ json: { success: true, ready: true, requests } });
+    if (b.action === 'eco-upgrade-decide') { sent.push([b.id, b.limit]); requests = requests.map((x) => (x.id === b.id ? { ...x, status: 'granted', limit: b.limit } : x)); return r.fulfill({ json: { success: true, ready: true, requests } }); }
+    return r.fulfill({ json: { success: true, contacts: [] } });
+  });
+  await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: { success: true, total: 0, late: 0, skipped: [], counts: {}, by_tab: {}, items: [] } }));
+  await page.goto(BASE);
+  await page.evaluate(() => { sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'super_admin' }, ts: Date.now() })); localStorage.clear(); });
+  await page.goto(BASE + '#/ecosystem');
+  await page.reload();
+  const box = page.getByRole('region', { name: 'طلبات الترقية' });
+  await expect(box.locator('li')).toHaveCount(2);
+  const sara = box.locator('li').nth(0);
+  await expect(sara).toContainText('المخطِّط · يستعمل 5 من 5');
+  await expect(sara.getByLabel('الحد الجديد')).toHaveValue('10');
+  await expect(box.locator('li').nth(1).locator('.la-chip')).toHaveText('رُفض');
+  await sara.getByLabel('الحد الجديد').fill('12');
+  await sara.getByRole('button', { name: 'امنح' }).click();
+  await expect(sara.locator('.la-chip')).toHaveText('مُنح');
+  expect(sent).toEqual([['11111111-1111-4111-8111-111111111111', 12]]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+});

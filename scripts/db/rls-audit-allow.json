@@ -1,6 +1,18 @@
 {
   "note": "استثناءات فحص RLS (scripts/db/rls-audit.mjs) باسم الجدول الكامل (مخطط.جدول، وللدالة مخطط.اسم(معاملاتها))، ولكل منها قواعده (no-rls، rls-bypass-grant، grant-no-policy، view-grant، foreign-grant، sequence-grant، definer-exposed) وسببه في reason. استثناء بلا سبب أو لا يطابق مخالفة قائمة يُفشل الفحص. دوال SECURITY DEFINER تُقرأ صلاحيتها من اللقطة (قسم ACL في introspect.sql)، والحية تُفحص بـ scripts/db/definer-privileges.mjs (migrate.yml، الوضع privileges).",
   "tables": {
+    "public.eco_my_quota(p_app text)": {
+      "rules": [
+        "definer-exposed"
+      ],
+      "reason": "ممنوحة لـ authenticated عمدًا (20261201710000): يستدعيها عميل المخطِّط وSSPDF بجلسة صاحب الحساب ليعرف حده وما استعمله. البريد من auth.uid() لا من الطلب، فلا تقرأ إلا ما يخص صاحب الجلسة، ولا تكتب شيئًا"
+    },
+    "public.eco_request_upgrade(p_app text)": {
+      "rules": [
+        "definer-exposed"
+      ],
+      "reason": "ممنوحة لـ authenticated عمدًا (20261201710000): يستدعيها عميل المخطِّط وSSPDF ليطلب صاحب الحساب ترقية حده. البريد من auth.uid() لا من الطلب، وتكتب صفًا واحدًا معلّقًا لصاحب الجلسة وحده (فهرس فريد يمنع التكرار)، والقرار للمالك من الإدارة"
+    },
     "public.planner_can_read_project(pid text, uid uuid)": {
       "rules": [
         "definer-exposed"

@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { repo } from "./lib/repository";
 import { supabase } from "./lib/supabaseClient";
 import { consumeEcoSso } from "./lib/ecoSso";
+import { isProjectLimit, offerUpgrade } from "./lib/ecoQuota";
 import {
   B, SERVICES0, SEGMENTS0, CRITERIA0, SEED, TEAM0, AUDIT0, roleInfo,
 } from "./lib/theme";
@@ -140,7 +141,9 @@ export default function App() {
       setShowNewProjectForm(false); setNpName(""); setNpNameEn(""); setNpDesc(""); setNpTemplateId("");
       await switchProject(project.id, "admin");
     } catch (e) {
-      alert("تعذّر إنشاء المشروع: " + e.message);
+      // بلوغ حد المشاريع ليس عطلًا: رسالة واضحة وعرض طلب الترقية (lib/ecoQuota.js)
+      if (isProjectLimit(e)) await offerUpgrade(e, supabase, { ask: (m) => window.confirm(m), notify: (m) => alert(m) });
+      else alert("تعذّر إنشاء المشروع: " + e.message);
     }
     setProjectBusy(false);
   };
