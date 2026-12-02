@@ -264,7 +264,7 @@ export async function impactFor(c: any) {
   const scores = coordPermissions(c.permissions).scores;
   // دون الحد الأدنى تكشف المتوسطات درجة الفرد: تبقى الأعداد وتُحجب المقارنة
   if ((r.counts?.paired ?? 0) < MIN_COHORT) return { counts: r.counts, cohort: null, transfer: null, caution: null, suppressed: MIN_COHORT, participants: [] };
-  // الصفوف بالأسماء لمن وافق على اطلاع جهته على مستوياته فقط
+  // الصفوف بالأسماء بصلاحية scores، وموافقة المشارك شرط فقط إن أُعيد ORG_SHARE_CONSENT_REQUIRED (org-share.js)
   const { data: ok } = await listed(ORG_SHARE_CONSENT_REQUIRED ? db.from('participants').select('id').eq('organization_id', c.organization_id).not('org_share_consented_at', 'is', null) : db.from('participants').select('id').eq('organization_id', c.organization_id));
   const shared = new Set((ok || []).map((x: any) => x.id));
   // D18: متوسط الجميع مع صفوف من وافق يكشف بالطرح نتيجة من لم يوافق إن قلّوا. فالصفوف بالأسماء لا تخرج
