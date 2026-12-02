@@ -232,7 +232,7 @@ export function OrgExport({ cohorts }) {
     <section className="op-dl-group" data-testid="org-export" aria-labelledby="op-xp-h">
       <h4 id="op-xp-h">كل وثائق المبادرات في ملف واحد</h4>
       <p className="small muted">وثائق مشاركي جهتك للمتابعة والتقارير، بلا بيانات تواصل. غير المعتمدة مختومة «للاطلاع» في كل صفحة، ورمز التحقق للمعتمدة وحدها.</p>
-      <div className="row op-dl-fields">
+      <div className="op-dl-fields">
         {cohorts.length > 1 && <label className="small">الدفعة{' '}<select value={at} onChange={(e) => setAt(e.target.value)}>{cohorts.map((m) => <option key={m.cohort_id} value={m.cohort_id}>{m.name}</option>)}</select></label>}
         <label className="small">الحالة{' '}<select value={include} onChange={(e) => setInclude(e.target.value)}><option value="all">الكل</option><option value="approved">المعتمدة وحدها</option></select></label>
       </div>
@@ -243,8 +243,8 @@ export function OrgExport({ cohorts }) {
         <div role="status" aria-live="polite"><p className="small">{run.merging ? 'يُدمج الكتاب…' : `تُجهز الوثيقة ${Math.min((run.done || 0) + 1, run.total || 1)} من ${run.total || 0}`}</p>
           <progress max={run.total || 1} value={run.done || 0} /> <button type="button" className="link small" onClick={() => ac.current?.abort()}>إيقاف</button></div>
       ) : (
-        <div className="row op-dl-fields">
-          <label className="small"><input type="checkbox" checked={zip} onChange={(e) => setZip(e.target.checked)} /> ومعه الوثائق منفردة (ZIP وملف بيان)</label>
+        <div className="op-dl-btns op-xp-run">
+          <label className="small op-xp-zip"><input type="checkbox" checked={zip} onChange={(e) => setZip(e.target.checked)} /> ومعه الوثائق منفردة (ZIP وملف بيان)</label>
           <button type="button" className="btn" disabled={!rows.length} onClick={start}>تصدير ({rows.length})</button>
           {run?.report && <span className="small" role="status">{run.report}</span>}
         </div>
@@ -552,7 +552,7 @@ function Dashboard({ me, onLogout }) {
       <ImpactCard im={d.impact} onReport={perms.export ? printImpact : null} />
       <Feedback360Card f={d.feedback360} />
       <ProgramTeam team={d.program_team} />
-      <p className="small muted">بيانات المشاركين سرية، ومخصصة لمتابعة برنامج جهتك فقط. للتواصل مع إدارة البرنامج: <a className="link ltr" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></p>
+      <p className="small muted op-privacy">بيانات المشاركين سرية، ومخصصة لمتابعة برنامج جهتك فقط. للتواصل مع إدارة البرنامج: <a className="link ltr" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></p>
     </div>
   );
 }
