@@ -54,6 +54,7 @@ async function setup(page) {
       'admin.cohort-visibility': { success: true, ready: true, cohort: { id: 'c1', name: 'سفراء 2026' }, keys: [
         { key: 'adv_contact', audience: 'advisor', audience_ar: 'مستشار الدفعة وخبير المجموعة', label: 'وسائل التواصل', hint: 'بريد المشارك وجواله.', general: true, override: null, effective: true },
         { key: 'adv_answers', audience: 'advisor', audience_ar: 'مستشار الدفعة وخبير المجموعة', label: 'إجابات القياس', hint: 'ورقة الإجابات.', general: false, override: true, effective: true },
+        { key: 'adv_initiatives', audience: 'advisor', audience_ar: 'مستشار الدفعة وخبير المجموعة', label: 'المبادرات', hint: 'يرى اسم المبادرة وحالتها ونسبة إكمالها في تصدير دفعته', general: false, override: null, effective: false },
         { key: 'asg_levels', audience: 'assigned', audience_ar: 'الخبير المسند بطلب خدمة', label: 'المستويات ونتيجة القياس', hint: 'مستوى المشارك.', general: true, override: null, effective: true },
       ] },
       'admin.cohort-visibility-save': { success: true, widened: [] },
@@ -169,12 +170,17 @@ test('رؤية الدفعة: لكل مفتاح الإعداد العام واس�
   await expect(answers.getByRole('radio', { name: 'كالإعداد العام (محجوب)' })).not.toBeChecked();
   await expect(dlg.getByRole('group', { name: 'استثناءات هذه الدفعة' })).toContainText('إجابات القياس: مرئي');
   await contact.getByRole('radio', { name: 'محجوب عن هذه الدفعة' }).check();
+  // إذن «المبادرات» مغلق افتراضيًا، وتمنحه الإدارة للدفعة (قرار المالك 2026-12-02)
+  const ini = dlg.getByRole('radiogroup', { name: 'مستشار الدفعة وخبير المجموعة: المبادرات' });
+  await expect(ini.getByRole('radio', { name: 'كالإعداد العام (محجوب)' })).toBeChecked();
+  await expect(dlg.getByText('يرى اسم المبادرة وحالتها ونسبة إكمالها في تصدير دفعته')).toBeVisible();
+  await ini.getByRole('radio', { name: 'مرئي لهذه الدفعة' }).check();
   await dlg.getByRole('button', { name: 'إعادة للإعداد العام: مستشار الدفعة وخبير المجموعة: إجابات القياس' }).click();
   await expect(answers.getByRole('radio', { name: 'كالإعداد العام (محجوب)' })).toBeChecked();
   await expect(dlg.getByRole('status')).toHaveText('تعديلات غير محفوظة');
   await dlg.getByRole('button', { name: 'احفظ الاستثناءات' }).click();
   await expect(page.getByText('حُفظت استثناءات الرؤية')).toBeVisible();
-  expect(calls.find((c) => c.action === 'admin.cohort-visibility-save')).toMatchObject({ cohort_id: 'c1', visibility: { adv_contact: false } });
+  expect(calls.find((c) => c.action === 'admin.cohort-visibility-save')).toMatchObject({ cohort_id: 'c1', visibility: { adv_contact: false, adv_initiatives: true } });
   expect(calls.find((c) => c.action === 'admin.cohort-visibility-save').visibility).not.toHaveProperty('adv_answers');
 });
 
