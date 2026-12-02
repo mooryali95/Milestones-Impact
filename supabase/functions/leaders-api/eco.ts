@@ -6,6 +6,7 @@
 // قبل الترحيل لا توجد الدوال: ready:false فلا يظهر معيّن البوابة لأحد ولا يفشل شيء. والحساب التجريبي خارج المنظومة.
 import { audit, db, Fail, hash, randomToken } from './core.ts';
 import { approvalOf, inProgram } from './logic.js';
+import { listed } from './counting.ts';
 import { ecoEntitled, ecoLinks, ecoToolApps, ECO_TICKET_RE, ECO_TOKEN_RE } from './eco.js';
 
 type Body = Record<string, any>;
@@ -114,7 +115,7 @@ async function toolUser(b: Body): Promise<{ email: string; id: string } | null> 
   return { email: String(u.email).trim().toLowerCase(), id: String(u.id) };
 }
 async function toolEligible(email: string): Promise<boolean> {
-  const { data } = await db.from('participants').select('id, status').eq('email', email).eq('is_demo', false).limit(1);
+  const { data } = await listed(db.from('participants').select('id, status').eq('email', email)).limit(1);
   return data?.[0] ? eligibleNow(data[0]) : false;
 }
 const NO_TOOL = { success: true, ready: false, member: false };
