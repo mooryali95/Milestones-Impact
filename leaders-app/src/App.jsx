@@ -16,6 +16,7 @@ import { bootPreload, call, session, setExpiredHandler } from './api.js';
 import { askSignOut } from './SignOutDialog.jsx';
 import logo from './milestone-impact-inverted.svg';
 import './eco.css';
+import { doorHint } from './eco.js';
 import { SITES } from '../../supabase/functions/_shared/sites.js';
 import SignIn from './screens/SignIn.jsx';
 import { OnboardingRail, OnboardingWelcome, onboardingStep } from './Onboarding.jsx';
@@ -515,12 +516,14 @@ function Participant() {
   const [eco, setEco] = useState(null);
   const [ecoOpen, setEcoOpen] = useState(false);
   const ecoDoor = useRef(null);
+  const [ecoHint, setEcoHint] = useState(false);
+  const openEco = useCallback(() => { doorHint.done(); setEcoHint(false); setEcoOpen(true); }, []);
   const isDemo = !!me?.participant?.is_demo;
   useEffect(() => {
     setEco(null); setEcoOpen(false);
     if (!meId || isDemo) return undefined;
     let live = true;
-    call('eco.state').then((r) => { if (live && r?.success && r.ready) setEco(r); }).catch(() => {});
+    call('eco.state').then((r) => { if (live && r?.success && r.ready) { setEco(r); setEcoHint(doorHint.take()); } }).catch(() => {});
     return () => { live = false; };
   }, [meId, isDemo]);
   const closeEco = useCallback(() => { setEcoOpen(false); requestAnimationFrame(() => ecoDoor.current?.focus({ preventScroll: true })); }, []);
@@ -670,7 +673,7 @@ function Participant() {
             {me ? <a className="topbar-logo" href="/" aria-label="Milestone Impact: رحلتي" onClick={(e) => { e.preventDefault(); go('home'); }}><img src={logo} alt="" /></a>
               : <a className="topbar-logo" href={SITE_URL} aria-label="Milestone Impact: الموقع الرئيسي"><img src={logo} alt="" /></a>}
             {/* معيّن الشعار بوابة المنظومة: زر فوق المعيّن نفسه، وباقي الشعار يعيد إلى الرحلة كما كان */}
-            {me && eco && <button type="button" className="eco-door" ref={ecoDoor} aria-label="المنظومة" title="المنظومة" aria-haspopup="dialog" onClick={() => setEcoOpen(true)}><i aria-hidden="true" /></button>}
+            {me && eco && <button type="button" className="eco-door" ref={ecoDoor} aria-label="المنظومة" title="المنظومة" aria-haspopup="dialog" onClick={openEco}><i aria-hidden="true" />{ecoHint && <span className="eco-door-hint" aria-hidden="true">المنظومة</span>}</button>}
           </span>
           {me?.org && <OrgMark org={me.org} />}
         </>}

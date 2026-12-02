@@ -10,11 +10,14 @@
 /* ── معيّن الشعار في الترويسة: زر فوق معيّن الشعار نفسه، بلا عنصر جديد يشتت ── */
 .topbar-brand { position: relative; display: block; flex: none; }
 /* موضع معيّن الشعار داخل صورته (viewBox 0 0 3200 1454): مركزه 152 من 3200 أفقيًا و655 من 1454 رأسيًا. الصورة لا تنعكس مع الاتجاه */
-.eco-door { position: absolute; left: 4.76%; top: 45.05%; z-index: 1; width: 30px; height: 30px; translate: -50% -50%; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; -webkit-tap-highlight-color: transparent; }
-.eco-door i { width: 9px; height: 9px; rotate: 45deg; box-shadow: 0 0 0 1px transparent; transition: box-shadow var(--dur-base) var(--ease-out), scale var(--dur-base) var(--ease-out), background-color var(--dur-base); }
-.eco-door:hover i, .eco-door:focus-visible i { scale: 1.25; box-shadow: 0 0 0 1px var(--brand-copper), 0 0 10px rgba(var(--rgb-brand-copper), .8); }
+.eco-door { position: absolute; left: 4.76%; top: 45.05%; z-index: 1; width: 44px; height: 44px; translate: -50% -50%; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; -webkit-tap-highlight-color: transparent; }
+/* إطار نحاسي دائم حول المعيّن: على الهاتف لا تحويم، فالإطار وحده ما يدل أن المعيّن يُضغط */
+.eco-door i { width: 9px; height: 9px; rotate: 45deg; outline: 1px solid rgba(var(--rgb-brand-copper), .7); outline-offset: 3px; box-shadow: 0 0 0 1px transparent; transition: box-shadow var(--dur-base) var(--ease-out), scale var(--dur-base) var(--ease-out), outline-color var(--dur-base); }
+.eco-door:hover i, .eco-door:focus-visible i { scale: 1.25; outline-color: var(--brand-copper); box-shadow: 0 0 0 1px var(--brand-copper), 0 0 10px rgba(var(--rgb-brand-copper), .8); }
 .eco-door:focus-visible { outline: none; }
 .eco-door:active i { scale: 1.1; }
+/* تلميح المرات الأولى: اسم البوابة تحت المعيّن، يزول عند أول فتح */
+.eco-door-hint { position: absolute; top: calc(50% + 16px); left: 50%; translate: -50% 0; white-space: nowrap; padding: 3px 10px; background: var(--brand-graphite); color: var(--brand-off-white); font-size: 12px; line-height: 1.7; box-shadow: 0 0 0 1px rgba(var(--rgb-brand-copper), .6); pointer-events: none; }
 
 /* ── الجذر: يحمل ألوان المنظومة بوضعيها ── */
 .eco-root { --e-bg: var(--brand-sand-light); --e-surface: var(--brand-paper); --e-fg: var(--brand-graphite); --e-muted: var(--brand-ink-mid);

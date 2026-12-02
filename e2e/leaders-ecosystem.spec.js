@@ -43,7 +43,11 @@ test('من لم ينضم: يُسأل ويؤكد ما يُربط، ثم المش�
   const d = await door(page).boundingBox(), logo = await page.locator('.topbar-logo img').boundingBox();
   expect(Math.abs(d.x + d.width / 2 - (logo.x + logo.width * 0.0476))).toBeLessThan(1.5);
   expect(Math.abs(d.y + d.height / 2 - (logo.y + logo.height * 0.4505))).toBeLessThan(1.5);
+  // هدف اللمس 44، والتلميح ظاهر قبل أول فتح ويزول بعده
+  expect(d.width).toBeGreaterThanOrEqual(44); expect(d.height).toBeGreaterThanOrEqual(44);
+  await expect(page.locator('.eco-door-hint')).toBeVisible();
   await door(page).click();
+  await expect(page.locator('.eco-door-hint')).toHaveCount(0);
   const ask = page.getByRole('dialog', { name: 'ادخل المنظومة' });
   await expect(ask).toBeVisible();
   await expect(ask.getByRole('checkbox', { name: 'المخطِّط' })).toBeChecked();

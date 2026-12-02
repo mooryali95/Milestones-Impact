@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ECO_TOOLS, diamond, foundApps, ledger, toolName, toolState, toolsOf } from './eco.js';
@@ -91,5 +91,21 @@ describe('المنظومة في القادة: الحراسة', () => {
     const gate = src('leaders-app/src/EcoGate.jsx');
     expect(gate).toContain('app.inert = true');
     expect(gate).toContain("if (calm()) { setHubOn(true); setPhase('hub'); return undefined; }");
+  });
+});
+
+describe('تلميح معيّن البوابة', () => {
+  it('يظهر في أول ثلاث زيارات ثم يسكت، ويزول عند أول فتح', async () => {
+    const mem = new Map();
+    vi.stubGlobal('localStorage', { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) });
+    const { doorHint } = await import('./eco.js');
+    expect([doorHint.take(), doorHint.take(), doorHint.take(), doorHint.take()]).toEqual([true, true, true, false]);
+    mem.clear(); expect(doorHint.take()).toBe(true); doorHint.done(); expect(doorHint.take()).toBe(false);
+    vi.unstubAllGlobals();
+  });
+  it('هدف اللمس 44 والإطار دائم لا على التحويم وحده', () => {
+    const css = src('leaders-app/src/eco.css');
+    expect(css).toMatch(/\.eco-door \{[^}]*width: 44px; height: 44px/);
+    expect(css).toMatch(/\.eco-door i \{[^}]*outline: 1px solid/);
   });
 });
