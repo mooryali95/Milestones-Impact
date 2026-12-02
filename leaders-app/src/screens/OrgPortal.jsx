@@ -476,7 +476,7 @@ function Dashboard({ me, onLogout }) {
           {perms.list !== false && <div className="op-dl-group">
             <h4>بيانات المشاركين</h4>
             <div className="op-dl-btns">
-            {/* التنزيل الموحد (تصور 2026-12-01، المرحلة 3): جهته وحدها، والتواصل والمستوى بصلاحيتيهما، والمستوى بموافقة المشارك، بلا درجات ولا نهائية. الخادم يحصر ويسجل */}
+            {/* التنزيل الموحد (تصور 2026-12-01، المرحلة 3): جهته وحدها، والتواصل والمستوى بصلاحيتيهما، بلا درجات ولا نهائية. الخادم يحصر ويسجل */}
               <ParticipantsDownload call={(b) => coordCall('coord.participants-export', b)} title={`مشاركو ${org.name}`} file="Organization"
               groups={['identity', ...(perms.contact ? ['contact'] : []), ...(perms.scores ? ['levels'] : []), 'status']}
               cohorts={(d.export_cohorts || []).map((c) => ({ id: c.cohort_id, name: c.name }))} who={{ kind: 'coordinator', perms }} scopeAll={`${org.name} كاملة`} label="تنزيل البيانات (Excel أو CSV)" className="btn sm" />
@@ -545,7 +545,7 @@ function Dashboard({ me, onLogout }) {
         {!d.journey_map && <section className="card"><h3>مراحل الرحلة</h3><Bars obj={Object.fromEntries(FUNNEL.map(([k, l]) => [l, funnel[k] || 0]))} total={funnel.registered} /></section>}
         <section className="card"><h3>المسارات</h3>
           {tracks.length ? <Bars obj={trackBars} total={kpis.total} />
-            : <p className="small muted">{perms.scores ? 'لا مسار ظاهر بعد: يظهر هنا مسار من وافق من مشاركيك على اطّلاع جهته على مستوياته متى تحددت.' : 'المسار مشتق من مستويات المشارك، فلا يظهر إلا مع صلاحية المستويات وبموافقة المشارك.'}</p>}</section>
+            : <p className="small muted">{perms.scores ? 'لا مسار ظاهر بعد: يظهر هنا مسار مشاركيك متى تحددت مستوياتهم.' : 'المسار مشتق من مستويات المشارك، فلا يظهر إلا مع صلاحية المستويات.'}</p>}</section>
         <section className="card"><h3>طريقة الانضمام</h3><Bars obj={d.by_via} label={(k) => VIA[k] || k} total={kpis.total} /></section>
       </div>
 

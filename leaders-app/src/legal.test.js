@@ -48,6 +48,12 @@ describe('مشاركة المستويات مع الجهة', () => {
     expect(coord).toMatch(/funnel: d\.funnel, by_track: byTrack, track_titles: trackTitles, by_via: d\.by_via,/);
     expect(coord).not.toMatch(/by_track: d\.by_track/);
   });
+  it('نص بوابة المنسق لا يشترط موافقة المشارك على المسارات والمستويات', () => {
+    const portal = read('leaders-app/src/screens/OrgPortal.jsx');
+    expect(portal).not.toMatch(/من وافق من مشاركيك على اطّلاع/);
+    expect(portal).not.toMatch(/بموافقة المشارك/);
+    expect(portal).toMatch(/يظهر هنا مسار مشاركيك متى تحددت مستوياتهم/);
+  });
   // المتوسط مع صفوف من وافق يكشف بالطرح نتيجة غير الموافقين إن قلّوا، فالصفوف بالأسماء تُحجب حينها
   it('أثر الجهة: لا صفوف بالأسماء إن كان غير الموافقين من المقيسين بين واحد وما دون حد الإخفاء', () => {
     const coord = api('coordinator.ts');
