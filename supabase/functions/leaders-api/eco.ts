@@ -6,7 +6,7 @@
 // قبل الترحيل لا توجد الدوال: ready:false فلا يظهر معيّن البوابة لأحد ولا يفشل شيء. والحساب التجريبي خارج المنظومة.
 import { audit, db, Fail, hash, randomToken } from './core.ts';
 import { approvalOf, inProgram } from './logic.js';
-import { ecoEntitled, ecoLinks, ECO_TICKET_RE } from './eco.js';
+import { ecoEntitled, ecoLinks, ecoToolApps, ECO_TICKET_RE, ECO_TOKEN_RE } from './eco.js';
 
 type Body = Record<string, any>;
 const pub = () => (db as any).schema('public');
@@ -99,4 +99,58 @@ export async function redeem(b: Body) {
   if (le || !token_hash) { console.error('eco.redeem: link failed', le?.message); return no; }
   await audit('system', t.email, 'eco.redeem', 'eco_tickets', null, null, { app });
   return { success: true, ok: true, token_hash };
+}
+
+// ── من داخل الأدوات (المرحلة 2 د3، قرار المالك 2026-12-01) ──
+// الأداة لا تحمل جلسة القادة: إثباتها جلسة الدخول نفسها التي يحملها متصفحها (Supabase Auth)، يتحقق منها الخادم ويأخذ البريد منها
+// لا من الطلب. البريد غير الموثق لا يعبر. الاستحقاق يُحسب هنا كما يُحسب من القادة: من حساب المشارك بالبريد نفسه إن وُجد.
+// العبور إلى القادة نفسه لا يدخل هنا: يظهر رابطًا عاديًا ويُفتح بدخوله المعتاد.
+async function toolUser(b: Body): Promise<{ email: string; id: string } | null> {
+  const from = String(b.from || ''), tok = String(b.access_token || '');
+  if (!ECO_REDEEM[from] || !ECO_TOKEN_RE.test(tok)) return null;
+  const { data, error } = await (db as any).auth.getUser(tok);
+  const u = data?.user;
+  if (error || !u?.id || !u.email || !u.email_confirmed_at) return null;
+  return { email: String(u.email).trim().toLowerCase(), id: String(u.id) };
+}
+async function toolEligible(email: string): Promise<boolean> {
+  const { data } = await db.from('participants').select('id, status').eq('email', email).eq('is_demo', false).limit(1);
+  return data?.[0] ? eligibleNow(data[0]) : false;
+}
+const NO_TOOL = { success: true, ready: false, member: false };
+const toolShape = (s: any, from: string, eligible: boolean) => ({ success: true, ready: true, member: s?.member === true,
+  apps: ecoToolApps(s?.apps, s?.found, s?.links, from, eligible) });
+
+export async function toolState(b: Body) {
+  const u = await toolUser(b);
+  if (!u) return NO_TOOL;
+  const { data, error } = await pub().rpc('eco_member_state', { p_email: u.email });
+  if (error) return NO_TOOL;
+  return toolShape(data, String(b.from), await toolEligible(u.email));
+}
+
+export async function toolJoin(b: Body) {
+  const u = await toolUser(b);
+  if (!u) throw new Fail('سجّل الدخول أولًا ثم ادخل المنظومة', 401, 'eco_auth');
+  const from = String(b.from);
+  const { data, error } = await pub().rpc('eco_join', { p_email: u.email, p_app: from, p_ref: u.id, p_links: [] });
+  if (error) throw new Fail('تعذّر الدخول إلى المنظومة الآن، حاول بعد قليل', 503, 'busy');
+  await audit('system', u.email, 'eco.join', 'eco_members', null, null, { from });
+  return toolShape(data, from, await toolEligible(u.email));
+}
+
+export async function toolTicket(b: Body) {
+  const u = await toolUser(b);
+  if (!u) throw new Fail('سجّل الدخول أولًا', 401, 'eco_auth');
+  const from = String(b.from), app = String(b.app || '');
+  if (!ECO_REDEEM[app] || app === from) throw new Fail('أداة غير معروفة', 400, 'invalid');
+  const { data: st, error: e1 } = await pub().rpc('eco_member_state', { p_email: u.email });
+  if (e1) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
+  const gate = (st?.apps || []).find((a: any) => a.key === app)?.gate;
+  const raw = randomToken();
+  const { data, error } = await pub().rpc('eco_ticket_issue', { p_email: u.email, p_app: app, p_hash: await hash(raw), p_entitled: ecoEntitled(gate, await toolEligible(u.email)) });
+  if (error) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
+  if (!data?.ok) { const [msg, code] = TICKET_FAIL[data?.reason] || ['تعذّر العبور الآن', 400]; throw new Fail(msg, code, `eco_${data?.reason || 'failed'}`); }
+  await audit('system', u.email, 'eco.ticket', 'eco_tickets', null, null, { app, from });
+  return { success: true, ticket: raw, url: data.url };
 }

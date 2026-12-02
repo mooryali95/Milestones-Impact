@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ECO_TOOLS, diamond, foundApps, ledger, toolName, toolState, toolsOf } from './eco.js';
-import { ecoEligible, ecoEntitled, ecoLinks, ECO_LINKABLE, ECO_TICKET_RE } from '../../supabase/functions/leaders-api/eco.js';
+import { ecoEligible, ecoEntitled, ecoLinks, ecoToolApps, ECO_LINKABLE, ECO_TICKET_RE, ECO_TOKEN_RE } from '../../supabase/functions/leaders-api/eco.js';
 
 const src = (f) => readFileSync(join(process.cwd(), f), 'utf8');
 const tool = (k) => ECO_TOOLS.find((t) => t.key === k);
@@ -100,5 +100,41 @@ describe('معيّن البوابة على الهاتف', () => {
     expect(css).toMatch(/\.eco-door \{[^}]*width: 44px; height: 44px/);
     expect(css).not.toContain('eco-door-hint'); expect(app).not.toContain('eco-door-hint');
     expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.eco-door::before \{ animation: eco-breath/);
+  });
+});
+
+describe('المنظومة من داخل الأدوات (د3)', () => {
+  const apps = [
+    { key: 'leaders', name: 'القادة', about: '', url: 'https://l', gate: 'home', sso: false, latin: false },
+    { key: 'planner', name: 'المخطِّط', about: '', url: 'https://p', gate: 'program', sso: true, latin: false },
+    { key: 'sspdf', name: 'SSPDF', about: '', url: 'https://s', gate: 'program', sso: true, latin: true },
+    { key: 'matrix', name: 'المصفوفة', about: '', url: 'https://m', gate: 'subscription', sso: false, latin: false },
+  ];
+  const by = (list, k) => list.find((a) => a.key === k);
+  it('الأداة لا ترى نفسها، والمدفوع يبقى مدفوعًا والمجاني مع البرنامج لمستحقه أو لصاحب حساب قائم', () => {
+    const none = ecoToolApps(apps, {}, [], 'planner', false);
+    expect(none.map((a) => a.key)).toEqual(['leaders', 'sspdf', 'matrix']);
+    expect(by(none, 'sspdf')).toMatchObject({ open: false, cross: false });
+    expect(by(none, 'matrix')).toMatchObject({ open: false, cross: false });
+    expect(by(ecoToolApps(apps, {}, [], 'planner', true), 'sspdf')).toMatchObject({ open: true, cross: true });
+    expect(by(ecoToolApps(apps, { sspdf: true }, [], 'planner', false), 'sspdf')).toMatchObject({ open: true, cross: true });
+    expect(by(ecoToolApps(apps, {}, [], 'planner', true), 'matrix').open).toBe(false);
+    expect(by(ecoToolApps(apps, { matrix: true }, [], 'planner', false), 'matrix')).toMatchObject({ open: true, cross: false });
+  });
+  it('القادة رابط عادي بلا تذكرة، والسجل الفارغ لا يرمي', () => {
+    expect(by(ecoToolApps(apps, {}, [], 'sspdf', true), 'leaders')).toMatchObject({ open: true, cross: false });
+    expect(ecoToolApps(null, null, null, 'planner', true)).toEqual([]);
+  });
+  it('شكل رمز الجلسة يُفحص قبل سؤال خادم الدخول، والبريد من الجلسة لا من الطلب', () => {
+    expect(ECO_TOKEN_RE.test('aaaaaaaaaaaa.bbbbbbbbbbbb.cccccccccccc')).toBe(true);
+    for (const bad of ['', 'abc', 'a.b.c', 'aaaaaaaaaaaa.bbbbbbbbbbbb', 'aaaa aaaaaaaa.bbbbbbbbbbbb.cccccccccccc']) expect(ECO_TOKEN_RE.test(bad)).toBe(false);
+    const eco = src('supabase/functions/leaders-api/eco.ts');
+    const tool = eco.slice(eco.indexOf('async function toolUser'));
+    expect(tool).toContain('auth.getUser(tok)');
+    expect(tool).toContain('!u.email_confirmed_at');
+    expect(tool).not.toMatch(/b\.email/);
+    expect(tool).toContain("if (!ECO_REDEEM[app] || app === from)");
+    const index = src('supabase/functions/leaders-api/index.ts');
+    for (const a of ['state', 'join', 'ticket']) expect(index).toContain(`'eco.tool.${a}': (b) => ECO.tool${a[0].toUpperCase()}${a.slice(1)}(b),`);
   });
 });
