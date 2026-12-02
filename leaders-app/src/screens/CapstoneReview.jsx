@@ -140,6 +140,8 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
       : { participant_id: pid, decision, note, ...(exceptional ? { exceptional: true, exceptional_reason: why } : {}) };
     const r = await xpCall('xp.capstone-review', body);
     setBusy(false);
+    // قرر غيره للتو (409 stale، القرار التفاؤلي في capstone.ts): تُغلق اللوحة برسالة الخادم ويُحدَّث ما حولها، فيظهر القرار القائم
+    if (!r.success && r.code === 'stale') { onDone?.(r.message); return; }
     if (!r.success) { setErr(r.message); if (r.code === 'revisions') setExceptional(true); return; }
     onDone?.(r.warning || (decision === 'accept' ? 'قُبلت الوثيقة بمعيارك، وتُحتسب درجتها في مكون المشروع.' : 'أُعيدت الوثيقة للمشارك بملاحظتك.'));
   };

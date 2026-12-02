@@ -3,6 +3,8 @@
 // ════════════════════════════════════════════════════════════════
 // كله من admin.participant (file.ts): الأعلام والخط الزمني مشتقان على الخادم (observations.js)، والملاحظات من
 // participant_observations وحده. الواجهة تعرض ولا تحسب.
+import InitiativeStepper from '../InitiativeStepper.jsx';
+import { METRIC_TIP_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import React, { useCallback, useEffect, useState } from 'react';
 import { date, dateOnly, L } from '../leaders.js';
 import { ChapterLevel, FinalDocExport, openDoc } from './Capstones.jsx';
@@ -11,7 +13,7 @@ import { DocLevelMeter, useUI } from '../ui.jsx';
 import { OBS_KIND_AR, OBS_SOURCE_AR } from '../../../supabase/functions/leaders-api/observations.js';
 // تسميات الحالات من مصادرها الوحيدة: جلسات التوجيه من labels.js، ووثيقة المبادرة من capstone.js، ودورة 360 من feedback360.js
 import { COACH_STATUS_ADMIN as SESSION_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { CHARTER_KEY, chapterState, STATUS_TITLES_ADMIN as CAP_AR } from '../../../supabase/functions/leaders-api/capstone.js';
+import { CHARTER_KEY, chapterState, STATUS_TITLES_ADMIN as CAP_AR, READY_MIN } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CHAPTER_STATUS_AR, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
 import { TIMELINE_TYPE_AR, TIMELINE_TYPES } from '../../../supabase/functions/leaders-api/observations.js';
 import { CYCLE_STATUS_AR as F360_AR } from '../../../supabase/functions/leaders-api/feedback360.js';
@@ -136,15 +138,18 @@ export function InitiativePanel({ participantId, canWrite = false, onChanged }) 
         <span className="la-row">
           <FinalDocExport participantId={participantId} approved={c.status === 'approved'} qr={d.qr_state} />
           <button type="button" className="btn-sm ghost" onClick={() => openDoc(d.doc, toast, 'working', null, undefined, d.pdf)}>اقرأ الوثيقة كما هي الآن</button>
-          {/* صفحة المراجعة متاحة دائمًا: تُبنى من حالته الآن ولو لم يُنشأ له صف (admin.capstone لا يكتب عند القراءة) */}
-          <a className="btn-sm ghost" href={`#/leaders/capstones/${encodeURIComponent(participantId)}`}>صفحة المراجعة</a>
         </span>
+      </div>
+      {/* صفحة المراجعة متاحة دائمًا: تُبنى من حالته الآن ولو لم يُنشأ له صف (admin.capstone لا يكتب عند القراءة) */}
+      <div className="la-row between pf-cap-path">
+        {Array.isArray(d.path) && d.path.length > 0 ? <InitiativeStepper path={d.path} compact /> : <span />}
+        <a className="btn-sm ghost" href={`#/leaders/capstones/${encodeURIComponent(participantId)}`} data-testid="pf-open-initiative">صفحة المراجعة</a>
       </div>
       <div className="pf-cap-kpis">
         <span className="la-chip">الوثيقة: {CAP_AR[c.status] || CAP_AR.draft}</span>
         <DocLevelMeter level={d.doc?.review_levels?.level} />
         <span className="la-chip">البطاقة: {card ? CHAPTER_STATUS_AR[chapterState(card)] : 'ليست من فصوله'}</span>
-        <span className={`la-chip ${d.readiness >= 80 ? 'ok' : ''}`}>الجاهزية {d.readiness ?? 0}%</span>
+        <span className={`la-chip ${d.readiness >= (d.ready_min ?? READY_MIN) ? 'ok' : ''}`} title={METRIC_TIP_AR.readiness(d.ready_min ?? READY_MIN)}>الجاهزية {d.readiness ?? 0}%</span>
         {c.revisions > 0 && <span className="la-chip">أُعيدت {c.revisions} مرة</span>}
       </div>
       {c.review_note && <p className="la-muted small">آخر ملاحظة: {c.review_note}</p>}

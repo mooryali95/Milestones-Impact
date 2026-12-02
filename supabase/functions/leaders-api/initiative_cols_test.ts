@@ -52,7 +52,9 @@ Deno.test('initiativeStatusFor: الاسم من البطاقة، والحالة 
     model_submissions: [{ participant_id: 'p1', answers: { title: ' مبادرة أ ' }, learning_models: { key: 'initiative-charter' } }],
   }, { embed: (t, row) => (t === 'model_submissions' ? row : null) });
   const x = await initiativeStatusFor(['p1', 'p2', 'p3']);
-  assertEquals(x.p2, { initiative: null, doc_stage: 'لم يبدأ', doc_done: false, completion: 0 });
+  assertEquals(x.p2, { initiative: null, doc_stage: 'لم يبدأ', doc_done: false, completion: 0, stage: 'not_started' });
+  // مفتاح المرحلة (initiativeStageKey) مع الحالة نفسها: إضافة لا تغيّر أعمدة التنزيل
+  assertEquals([x.p1.stage, x.p3.stage], ['approved', 'submitted']);
   assertEquals(x.p3.doc_done, true);
   assertEquals(x.p3.completion, 80);
   assertEquals(x.p1.initiative, 'مبادرة أ');

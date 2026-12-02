@@ -24,12 +24,12 @@ export function decisionNotes(stage, sections = []) {
   return out;
 }
 
-function CardDecision({ card, canWrite, onDone }) {
+function CardDecision({ card, canWrite, onDone, hasNext = false }) {
   const { toast, confirm } = useUI();
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState('');
   const short = reason.trim().length < REASON_MIN;
-  const act = async (kind) => {
+  const act = async (kind, andNext = false) => {
     if (short || busy) return;
     const ask = {
       approve: ['تُعتمد بطاقة المبادرة باسم الإدارة، ويُبلَّغ المشارك أن فريق البرنامج اعتمدها، ولا تراجع عن الاعتماد. متابعة؟', 'اعتمد البطاقة'],
@@ -45,7 +45,7 @@ function CardDecision({ card, canWrite, onDone }) {
     if (!r.success) return toast(r.message);
     toast(kind === 'approve' ? 'اعتُمدت البطاقة' : kind === 'return' ? 'أُعيدت البطاقة للمشارك' : 'أُسندت البطاقة إلى فريق البرنامج');
     setReason('');
-    onDone();
+    onDone(andNext);
   };
   return (
     <div className="dec-card" data-testid="dec-card" data-card={card.status}>
@@ -53,13 +53,16 @@ function CardDecision({ card, canWrite, onDone }) {
         {card.submitted_at && card.status === 'submitted' ? <span className="la-muted"> · سُلّمت {date(card.submitted_at)}</span> : null}
         {card.decided_by ? <span className="la-muted" data-testid="dec-card-by"> · {decidedByAr(card.decided_by, { returned: card.status === 'returned', obj: 'ها' })}{card.reviewed_at ? ` ${date(card.reviewed_at)}` : ''}</span> : null}</p>
       {card.decidable && canWrite && (
-        <div className="dec-act">
+        <div className="dec-act" data-qbusy={busy ? '' : undefined}>
           <label>سبب القرار (عشرة أحرف على الأقل، ويصل المشارك عند الإعادة)
             <textarea className="la-input" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>
           <div className="la-row">
             <button type="button" className="btn-sm primary" disabled={short || !!busy} onClick={() => act('approve')}>{busy === 'approve' ? 'لحظة…' : 'اعتمد البطاقة'}</button>
             <button type="button" className="btn-sm ghost" disabled={short || !!busy} onClick={() => act('return')}>{busy === 'return' ? 'لحظة…' : 'أعد البطاقة للمشارك'}</button>
+            {/* القرار ثم التالية في طابور القائمة (المرحلة 2 من صفحة المبادرات) */}
+            {hasNext && <button type="button" className="btn-sm" data-testid="card-approve-next" disabled={short || !!busy} onClick={() => act('approve', true)}>اعتمد وانتقل للتالي</button>}
+            {hasNext && <button type="button" className="btn-sm ghost" data-testid="card-return-next" disabled={short || !!busy} onClick={() => act('return', true)}>أعد وانتقل للتالي</button>}
             {card.reassign_open && <button type="button" className="btn-sm ghost" disabled={short || !!busy} onClick={() => act('reassign')}>{busy === 'reassign' ? 'لحظة…' : 'أسندها لفريق البرنامج'}</button>}
           </div>
         </div>
@@ -68,7 +71,8 @@ function CardDecision({ card, canWrite, onDone }) {
   );
 }
 
-export default function DecisionPanel({ d, id, canWrite, onReload, children }) {
+// hasNext وonDecided (اختياريان): صفحة فُتحت من قائمة لها تالٍ، فيُتاح «اعتمد/أعد وانتقل للتالي»، ويُبلَّغ الطابور بكل قرار
+export default function DecisionPanel({ d, id, canWrite, onReload, children, hasNext = false, onDecided = null }) {
   const { toast, confirm } = useUI();
   const [busy, setBusy] = useState(false);
   const s = d.decision_state;
@@ -94,7 +98,7 @@ export default function DecisionPanel({ d, id, canWrite, onReload, children }) {
       <p className="la-muted small" data-testid="dec-waiting">ينتظر الفعل من: <b>{DECISION_WAITING_AR[s.waiting_on] || DECISION_WAITING_AR.none}</b>{s.since ? ` · منذ ${date(s.since)}` : ''}</p>
       {s.decided_by && <p className="la-muted small" data-testid="dec-by">{decidedByAr(s.decided_by, { returned: s.stage === 'returned', obj: 'ها' })}{s.decided_at ? ` · ${date(s.decided_at)}` : ''}</p>}
       {s.stage === 'returned' && d.capstone?.review_note && <p className="small" data-testid="dec-return-note">سبب الإعادة: {d.capstone.review_note}</p>}
-      {s.stage === 'draft' && s.card && <CardDecision card={s.card} canWrite={canWrite} onDone={onReload} />}
+      {s.stage === 'draft' && s.card && <CardDecision card={s.card} canWrite={canWrite} hasNext={hasNext && !!onDecided} onDone={(andNext) => { if (!andNext) onReload(); onDecided?.(andNext); }} />}
       {children}
       {canWrite && ['draft', 'returned', 'accepted'].includes(s.stage) && (
         <div className="la-row"><button type="button" className="btn-sm ghost" disabled={busy} onClick={remind}>{busy ? 'لحظة…' : 'ذكّر المشارك'}</button></div>
