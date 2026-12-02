@@ -22,7 +22,7 @@ export const SCOPE_TITLES = { project: 'مشروع', program: 'برنامج', po
 export const SCOPE_LEAD = { project: 'قيادة مشروع', program: 'إدارة برنامج', portfolio: 'إدارة محفظة' };
 export const STATUS_TITLES = {
   draft: 'قيد البناء', submitted: 'بانتظار مراجعة المستشار', returned: 'أُعيد للتحسين',
-  accepted: 'بانتظار تأييد الراعي', approved: 'معتمد',
+  accepted: 'مقيَّمة', approved: 'معتمد',
 };
 // ما تقوله الإدارة: المخاطَب هو المستشار نفسه
 // حالة تأييد الراعي (تصور المرحلة 2، 2.2): «منتهٍ» مشتقة لا مخزنة، دعوة بانتظار الرد انقضت مهلتها (sponsor_expires_at)،
@@ -47,7 +47,11 @@ export const SPONSOR_EXPIRED_PARTICIPANT_AR = 'انتهت مهلة الراعي�
 export const SPONSOR_STATE_AR = { pending: 'دُعي ولم يرد', expired: 'انتهت مهلة الرابط', endorsed: 'أيّد', declined: 'طلب تعديلًا' };
 // رسالة الرابط المنتهي للراعي: الإعادة للمدير وحده (القرار 3)، فيُحال إلى فريق البرنامج ببريده لا إلى المستشار
 export const SPONSOR_LINK_EXPIRED_AR = `انتهت صلاحية الرابط. أبلغنا فريق البرنامج ليرسل دعوة جديدة على ${CONTACT_EMAIL}`;
-export const STATUS_TITLES_ADMIN = { ...STATUS_TITLES, submitted: 'بانتظار مراجعتك', accepted: 'بانتظار الراعي' };
+// سبب الاعتماد الثابت بعد قرار المالك 2026-12-02 (يُكتب في sponsor_waived): الاعتماد للمستشار أو الخبير وحده
+export const ADVISOR_APPROVAL_AR = 'قرار 2026-12-02: الاعتماد للمستشار';
+// رابط راعٍ قديم يُفتح بعد اعتماد المبادرة
+export const SPONSOR_LINK_APPROVED_AR = 'اعتُمدت المبادرة، شكرًا لك';
+export const STATUS_TITLES_ADMIN = { ...STATUS_TITLES, submitted: 'بانتظار مراجعتك', accepted: 'مقيَّمة' };
 // الوثيقة لا تُسلَّم قبل اكتمال فصولها وبلوغ الجاهزية هذا الحد
 // نقاط اعتماد الوثيقة: تُمنح مرة عند الاعتماد، وتعرضها الواجهة من هنا
 export const APPROVAL_POINTS = 100;
@@ -78,10 +82,10 @@ export const canWithdraw = (c, sections = [], config = null) => c?.status === 's
 // وpost_approval_edits ما يُفتح بعد الاعتماد: off لا شيء، وclosing_only الفصول الختامية وحدها، وrevision_request معها «اقترح تحديثًا»
 // لفصول الجوهر، وmax_post_approval_revisions عدد تحديثات الجوهر المقبولة. الافتراض سلوك المراحل 1 إلى 4 نفسه
 // وinitiative_types أنواع المبادرة المتاحة في البرنامج (م6): تغيّر الأمثلة وحدها، والافتراض الثلاثة، و«أخرى» متاح دائمًا
-/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number, initiative_types: string[], rubric: RubricCriterion[]|null, doc_threshold: number, resubmit_days: number, appeal_days: number }} CapstoneConfig */
+/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, sponsor_endorsement: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number, initiative_types: string[], rubric: RubricCriterion[]|null, doc_threshold: number, resubmit_days: number, appeal_days: number }} CapstoneConfig */
 /** @typedef {{ key: string, title: string, dimension: string|null, anchors: string[] }} RubricCriterion */
 export const POST_APPROVAL_EDITS = Object.freeze(['off', 'closing_only', 'revision_request']);
-export const CAPSTONE_DEFAULTS = Object.freeze({ ready_min: READY_MIN, max_revisions: MAX_REVISIONS, sponsor_required: false, blocking: Object.freeze(['raci-a', 'cost-envelope', 'benefit-owner', 'risk-owner']),
+export const CAPSTONE_DEFAULTS = Object.freeze({ ready_min: READY_MIN, max_revisions: MAX_REVISIONS, sponsor_required: false, sponsor_endorsement: false, blocking: Object.freeze(['raci-a', 'cost-envelope', 'benefit-owner', 'risk-owner']),
   withdraw_before_review: true, post_approval_edits: 'revision_request', max_post_approval_revisions: 1, initiative_types: INITIATIVE_TYPE_KEYS,
   // المرحلة هـ: المعيار بيانات (null = المعيار الأصل RUBRIC بمراسيه لكل مستوى)، وعتبة الوثيقة ومهلتا إعادة التقديم والتظلم بالأيام
   rubric: null, doc_threshold: DOC_THRESHOLD_DEFAULT, resubmit_days: RESUBMIT_DAYS_DEFAULT, appeal_days: APPEAL_DAYS_DEFAULT });
@@ -99,6 +103,8 @@ export function capstoneConfig(raw) {
     ready_min: intIn(r.ready_min, D.ready_min, 50, 100),
     max_revisions: intIn(r.max_revisions, D.max_revisions, 0, 5),
     sponsor_required: typeof r.sponsor_required === 'boolean' ? r.sponsor_required : D.sponsor_required,
+    // تأييد الراعي بعد القبول (قرار المالك 2026-12-02): مطفأ افتراضيًا، فالقبول يعتمد. يُخفى ولا يُحذف، ويعود بهذا المفتاح وحده
+    sponsor_endorsement: typeof r.sponsor_endorsement === 'boolean' ? r.sponsor_endorsement : D.sponsor_endorsement,
     blocking: Array.isArray(r.blocking) ? [...new Set(r.blocking.filter((/** @type {any} */ k) => Object.hasOwn(BLOCKABLE_CHECKS, k)))] : [...D.blocking],
     withdraw_before_review: typeof r.withdraw_before_review === 'boolean' ? r.withdraw_before_review : D.withdraw_before_review,
     post_approval_edits: POST_APPROVAL_EDITS.includes(r.post_approval_edits) ? r.post_approval_edits : D.post_approval_edits,
@@ -117,6 +123,7 @@ export function capstoneSettingsDiff(raw) {
   if (c.ready_min !== D.ready_min) out.ready_min = c.ready_min;
   if (c.max_revisions !== D.max_revisions) out.max_revisions = c.max_revisions;
   if (c.sponsor_required !== D.sponsor_required) out.sponsor_required = c.sponsor_required;
+  if (c.sponsor_endorsement !== D.sponsor_endorsement) out.sponsor_endorsement = c.sponsor_endorsement;
   if ([...c.blocking].sort().join() !== [...D.blocking].sort().join()) out.blocking = c.blocking;
   if (c.withdraw_before_review !== D.withdraw_before_review) out.withdraw_before_review = c.withdraw_before_review;
   if (c.post_approval_edits !== D.post_approval_edits) out.post_approval_edits = c.post_approval_edits;
@@ -1133,7 +1140,7 @@ export const DECISION_STAGE_AR = Object.freeze({
   draft: 'الوثيقة قيد البناء ولم تُرسل للمراجعة، فلا قبول ولا إعادة للوثيقة قبل أن يرسلها المشارك.',
   submitted: 'أرسل المشارك الوثيقة، وهي بانتظار القرار: قبول بالمعيار أو إعادة للتحسين.',
   returned: 'أُعيدت الوثيقة للتحسين، والفعل الآن عند المشارك حتى يعيد إرسالها.',
-  accepted: 'قُبلت الوثيقة، وهي بانتظار تأييد الراعي أو اعتمادها دون تأييد بسبب مكتوب.',
+  accepted: 'قُيّمت الوثيقة، وتُعتمد بدرجتها حين تنقضي مهلة إعادة التقديم، أو بزر «اعتماد المقبولة المعلقة» إن كانت تنتظر راعيًا.',
   approved: 'اعتُمدت الوثيقة نهائيًا، ولا تراجع عن الاعتماد.',
 });
 // ما لا يُتاح ولماذا، سطر ثابت يقرؤه الأدمن بدل غياب الزر
@@ -1155,7 +1162,8 @@ export function decisionState({ capstone = null, card = null, capDecider = null,
   const waiting = stage === 'draft' ? (cardPending ? 'reviewer' : 'participant')
     : stage === 'submitted' ? 'reviewer'
     : stage === 'returned' ? 'participant'
-    : stage === 'accepted' ? 'sponsor'
+    // بعد قرار 2026-12-02: المقيَّمة تنتظر راعيًا إن دُعي قبله، وإلا فالمشارك في مهلة إعادة التقديم
+    : stage === 'accepted' ? (c.sponsor_status === 'pending' ? 'sponsor' : 'participant')
     : coreUpdate?.sent ? 'reviewer' : 'none';
   const since = stage === 'draft' ? (cardPending ? card.submitted_at : c.updated_at || card?.updated_at || null)
     : stage === 'submitted' ? c.submitted_at

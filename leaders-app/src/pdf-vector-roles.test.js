@@ -23,9 +23,10 @@ describe('تذكرة مربوطة بالبصمة لكل دور يقرأ وثيق
   });
   it('الواجهات تمرر التذكرة: openCapstoneDoc وopenDoc ورابط المشاركة', () => {
     const cap = read('leaders-app/src/screens/Capstone.jsx');
-    expect(cap).toMatch(/pdf = null \} = \{\}\)/);
+    // والحالة (stage) بعد التذكرة: ختم الملف من المصدر الواحد (المرحلة 3)
+    expect(cap).toMatch(/pdf = null, stage = null \} = \{\}\)/);
     expect(cap).toMatch(/writeDocument\(win, r\.meta, r\.body, pdf \? \{ pdf: async \(\) => pdf \} : \{\}\)/);
-    expect(cap).toMatch(/openCapstoneDoc\(r\.doc, win, \{ kind, pdf: r\.pdf \}\)/);
+    expect(cap).toMatch(/openCapstoneDoc\(r\.doc, win, \{ kind, pdf: r\.pdf, stage: c\.stage \}\)/);
     expect(read('leaders-app/src/screens/Sponsor.jsx')).toMatch(/kind: 'reader', pdf: data\.pdf/);
     expect(read('leaders-app/src/screens/CapstoneReview.jsx')).toMatch(/annex: true, pdf: r\.pdf/);
     const si = read('leaders-app/src/screens/SharedInitiative.jsx');

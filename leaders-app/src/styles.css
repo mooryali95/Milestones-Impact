@@ -2081,6 +2081,10 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 .cp-guidance { align-self: stretch; }
 /* «التوجيه والإرشاد» على الرأس الداكن: نص فاتح وإطار ظاهر (جولة الجوال 2026-11-30) */
 .cp-hero .cp-guidance { color: var(--brand-white); background: transparent; border-color: rgba(var(--rgb-brand-mist), .55); }
+/* التحميل الظاهر في رأس البطاقة بنص الحالة (تصور «مبادرتي» 2026-12-02)، مقروء على الرأس الداكن، وهدف لمس 44 */
+.cp-hero .cp-download { color: var(--brand-white); background: transparent; border-color: rgba(var(--rgb-brand-mist), .55); min-height: 44px; }
+/* زر التقديم قبل اكتمال الشروط: يبدو غير متاح (aria-disabled)، ونقرته تقود إلى قائمة المهام */
+.btn.cp-submit-off { color: var(--slate); border-style: dashed; }
 /* السابق والتالي المختصر: للهاتف وحده داخل شريط الحفظ، ويختفي مع لوحة المفاتيح */
 .ch-nav.compact { display: none; margin: 0; padding: 0; border: 0; background: none; }
 @media (max-width: 759px) { .ch-nav.compact { display: flex; margin: 0; flex: 1 1 100%; align-items: center; justify-content: space-between; gap: 8px; } .ch-nav.compact .ch-nav-pos { display: inline; } html:has(.wsheet :is(input, textarea):focus) .ch-nav.compact { visibility: hidden; pointer-events: none; } }

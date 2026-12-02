@@ -99,6 +99,8 @@ async function remindWorld(rows: Row[]) {
   const tables = await world();
   tables.participants.push({ id: U(910010), full_name: 'عرض', email: 'demo@demo.milestone-impact.org', is_demo: true, is_test: false });
   rows.forEach((r, i) => { if (!r.participant_id) tables.participants.push({ id: U(910100 + i), full_name: `قائد ${i}`, email: `l${i}@example.sa`, is_demo: false, is_test: false }); });
+  // تذكير الراعي لبرنامج أبقى تأييده وحده (sponsor_endorsement، قرار المالك 2026-12-02): البرنامج الافتراضي هنا يُبقيه
+  tables.programs = [{ id: 'prog-default', is_default: true, capstone_settings: { sponsor_endorsement: true } }];
   tables.capstones = rows.map((r, i) => ({ participant_id: U(910100 + i), status: 'accepted', sponsor_status: 'pending', sponsor_email: `s${i}@example.sa`, sponsor_name: 'راعٍ',
     sponsor_token_hash: `h${i}`, sponsor_invited_at: iso(-15 * DAY), sponsor_expires_at: iso(5 * DAY), sponsor_reminded_at: null, ...r }));
   return tables;

@@ -106,8 +106,11 @@ Deno.test('decisionState: المرحلة ومن ينتظر ومنذ متى لك�
   assertEquals([sub.stage, sub.waiting_on, sub.since, sub.final], ['submitted', 'reviewer', '2026-11-25', false]);
   const ret = decisionState({ capstone: { status: 'returned', reviewed_at: '2026-11-26' }, capDecider: 'admin' });
   assertEquals([ret.waiting_on, ret.decided_by, ret.decided_at], ['participant', 'admin', '2026-11-26']);
-  const acc = decisionState({ capstone: { status: 'accepted', reviewed_at: '2026-11-26', sponsor_invited_at: '2026-11-27' } });
+  const acc = decisionState({ capstone: { status: 'accepted', reviewed_at: '2026-11-26', sponsor_status: 'pending', sponsor_invited_at: '2026-11-27' } });
   assertEquals([acc.waiting_on, acc.since, acc.decided_by], ['sponsor', '2026-11-27', 'advisor']);
+  // بعد قرار 2026-12-02: المقيَّمة بلا راعٍ مدعو تنتظر المشارك في مهلة إعادة التقديم
+  const held = decisionState({ capstone: { status: 'accepted', reviewed_at: '2026-11-26' } });
+  assertEquals([held.waiting_on, held.since], ['participant', '2026-11-26']);
   const app = decisionState({ capstone: { status: 'approved', reviewed_at: '2026-11-26', approved_at: '2026-11-28' }, capDecider: 'admin' });
   assertEquals([app.waiting_on, app.final, app.since], ['none', true, '2026-11-28']);
   assertEquals(decisionState({ capstone: { status: 'approved' }, coreUpdate: { sent: true } }).waiting_on, 'reviewer');

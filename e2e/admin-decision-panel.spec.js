@@ -63,7 +63,8 @@ test('مُرسلة: نموذج المراجعة داخل اللوحة، وتأك
   await expect(panel).toContainText('بانتظار القرار');
   await expect(panel).toContainText('لا ترجعها الإدارة إلى مسودة');
   await panel.getByRole('radio', { name: /جيد/ }).click();
-  await panel.getByRole('button', { name: 'قبول واعتماد دون راعٍ' }).click();
+  // تأييد الراعي مطفأ افتراضيًا (قرار المالك 2026-12-02): القبول يعتمد
+  await panel.getByRole('button', { name: 'قبول واعتماد' }).click();
   await expect(confirmDialog(page)).toContainText('الدرجات: 1 من 1 أبعاد');
   await confirmDialog(page).getByRole('button', { name: 'إلغاء' }).click();
   expect(calls.some((c) => c.action === 'admin.capstone-review')).toBe(false);

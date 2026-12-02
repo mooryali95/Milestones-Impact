@@ -1062,19 +1062,25 @@ export const COORD_DEFAULTS = { list: true, scores: false, contact: false, activ
 export function coordPermissions(p, template) {
   const x = p && typeof p === 'object' ? p : {};
   return { list: x.list !== false, scores: x.scores === true, contact: x.contact === true, activity: x.activity === true, export: x.export !== false,
-    team: 'team' in x ? x.team === true : template !== 'hr' };
+    team: 'team' in x ? x.team === true : template !== 'hr',
+    // اطلاع المسؤول على مبادرات جهته بكل حالاتها (قرار المالك 2026-12-02): إذن فردي من الإدارة، مطفأ للحسابات القائمة.
+    // clean_download: تحميل الوثيقة بلا وسم حالتها، بإذن الإدارة وحده
+    initiatives: x.initiatives === true, clean_download: x.clean_download === true };
 }
+/** مصدر واحد: يرى المسؤول وثائق جهته غير المعتمدة ويحمّلها بإذني «القائمة» و«المبادرات» معًا (اللوحة والعرض والتحميل) */
+export const coordSeesAllStates = (perms) => !!(perms && perms.list && perms.initiatives);
 // قوالب المطّلعين: نقطة بداية تُضبط بعدها كل صلاحية وحدها (القالب «مخصّص» حين تختلف عنه)
 export const COORD_TEMPLATES = {
   executive: { list: false, scores: false, contact: false, activity: false, export: false, team: true },
-  program: { list: true, scores: false, contact: false, activity: true, export: true, team: true },
+  program: { list: true, scores: false, contact: false, activity: true, export: true, team: true, initiatives: true },
   hr: { list: true, scores: false, contact: true, activity: false, export: true, team: false },
 };
 export function templateOf(perms) {
   const p = coordPermissions(perms);
   // حساب قائم قبل صلاحية الفريق لا يصير «مخصّصًا» لغيابها: افتراضها يتبع قالبه
   const saved = (k) => !!perms && typeof perms === 'object' && k in perms;
-  return Object.keys(COORD_TEMPLATES).find((k) => Object.entries(COORD_TEMPLATES[k]).every(([x, v]) => (x === 'team' && !saved(x)) || p[x] === v)) || 'custom';
+  // وكذلك صلاحية المبادرات بعد إضافتها: غير المحفوظة لا تجعل الحساب القائم «مخصّصًا». والصلاحية خارج القالب مطفأة فيه
+  return Object.keys(COORD_TEMPLATES).find((k) => Object.entries({ initiatives: false, clean_download: false, ...COORD_TEMPLATES[k] }).every(([x, v]) => ((x === 'team' || x === 'initiatives') && !saved(x)) || p[x] === v)) || 'custom';
 }
 // المطّلع نافذ ما لم يُوقف أو تنتهِ مدته أو تتوقف جهته
 export const viewerActive = (c, now = Date.now()) => !!c && c.status !== 'suspended' && (!c.expires_at || Date.parse(c.expires_at) > now)
