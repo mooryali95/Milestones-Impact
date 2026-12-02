@@ -13,3 +13,17 @@ export const ecoLinks = (v) => (Array.isArray(v) ? [...new Set(v.filter((a) => E
 export const ecoEntitled = (gate, eligible) => gate === 'free' || (gate === 'program' && eligible === true);
 // تذكرة العبور: 32 بايت بترميز base64url بلا حشو
 export const ECO_TICKET_RE = /^[A-Za-z0-9_-]{43}$/;
+
+// رمز جلسة الدخول القادم من أداة (JWT): ثلاثة مقاطع base64url. يُفحص شكله قبل أن يُسأل عنه خادم الدخول
+export const ECO_TOKEN_RE = /^[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}$/;
+
+// أدوات المنظومة كما تراها أداة من داخلها: كل موصول سواها، ومع كل واحدة هل تُفتح لصاحب الحساب وهل يعبر إليها بتذكرة.
+// المدفوع يبقى مدفوعًا والمجاني مجانيًا: القاعدة نفسها التي تعرضها صفحة المنظومة في القادة (leaders-app/src/eco.js · toolState).
+// مصدر الهوية (القادة) يظهر رابطًا عاديًا: لا عبور إليه بتذكرة.
+export function ecoToolApps(apps, found, links, from, eligible) {
+  const has = (k) => found?.[k] === true || (Array.isArray(links) && links.includes(k));
+  return (Array.isArray(apps) ? apps : []).filter((a) => a && a.key !== from).map((a) => {
+    const open = a.gate === 'home' || a.gate === 'free' || (a.gate === 'subscription' ? has(a.key) : has(a.key) || eligible === true);
+    return { key: a.key, name: a.name, about: a.about, url: a.url, latin: a.latin === true, gate: a.gate, open, cross: open && a.sso === true && a.gate !== 'home' };
+  });
+}

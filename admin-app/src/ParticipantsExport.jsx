@@ -2,7 +2,7 @@
 // مجموعات وأي صيغة، ثم تطلب admin.participants-export. الخادم يحصر الصلاحيات ويكتب «غير متاح» ويسجل التنزيل، وهنا العرض وحده.
 // تعريف المجموعات والصيغ وبناء الملف من participants-export.js (مصدر واحد مع الخادم وبوابة الجهة والخبير).
 import React, { useEffect, useRef, useState } from 'react';
-import { CSV_HINT, downloadExport, groupLabel, PEXPORT_GROUPS, withheldLine } from '../../supabase/functions/leaders-api/participants-export.js';
+import { CSV_HINT, downloadExport, groupLabel, PEXPORT_GROUPS, pickedByDefault, withheldLine } from '../../supabase/functions/leaders-api/participants-export.js';
 import { whichOptions } from './exports.js';
 import { L } from './leaders.js';
 import { useEscape, useUI } from './ui.jsx';
@@ -25,7 +25,7 @@ export function ParticipantsExportDialog({ sets, contact, narrow = null, title =
   const missing = contact ? '' : withheldLine({ kind: 'admin', role: 'viewer' });
   const options = whichOptions(sets);
   const [which, setWhich] = useState(options[0].key);
-  const [picked, setPicked] = useState(() => groups.filter((g) => !g.sensitive).map((g) => g.key));
+  const [picked, setPicked] = useState(() => groups.filter(pickedByDefault).map((g) => g.key));
   const [format, setFormat] = useState('xlsx');
   const [withTest, setWithTest] = useState(false);
   const [busy, setBusy] = useState(false);

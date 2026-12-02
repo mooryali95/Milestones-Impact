@@ -9,7 +9,7 @@ import { LEADERS_ADMIN_LOGGED_READS, NO_REPLAY } from '../../supabase/functions/
 
 describe('مصفوفة الأدوار', () => {
   it('المدير كل المجموعات، و«عرض فقط» بلا تواصل', () => {
-    expect(exportPolicy({ kind: 'admin', role: 'admin' }).groups).toEqual(['identity', 'contact', 'levels', 'results', 'final', 'status']);
+    expect(exportPolicy({ kind: 'admin', role: 'admin' }).groups).toEqual(['identity', 'contact', 'levels', 'results', 'final', 'status', 'initiative']);
     expect(exportPolicy({ kind: 'admin', role: 'viewer' }).groups).not.toContain('contact');
     expect(exportPolicy({ kind: 'admin', role: 'super_admin' }).groups).toContain('contact');
     expect(exportPolicy({ kind: 'admin', role: null }).groups).not.toContain('contact');
@@ -97,7 +97,7 @@ describe('إكمال التنزيل (2026-12-01)', async () => {
   it('سطر ما لا يصله الدور', () => {
     expect(M.withheldLine({ kind: 'admin', role: 'viewer' })).toBe('التواصل لمن له صلاحية التعديل');
     expect(M.withheldLine({ kind: 'admin', role: 'admin' })).toBe('');
-    expect(M.withheldGroups({ kind: 'coordinator', perms: { contact: true } }).map((g) => g.key)).toEqual(['levels', 'results', 'final']);
+    expect(M.withheldGroups({ kind: 'coordinator', perms: { contact: true } }).map((g) => g.key)).toEqual(['levels', 'results', 'final', 'initiative']);
   });
   it('الحضور «حضر X من Y» والنمو رقم', () => {
     const cols = M.exportColumns(['status', 'results'], M.exportPolicy({ kind: 'admin', role: 'admin' }));
