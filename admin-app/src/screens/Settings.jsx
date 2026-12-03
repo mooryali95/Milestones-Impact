@@ -9,6 +9,7 @@ import { passkeyCancelled, passkeyCreate, passkeySupported } from '../passkey.js
 import { useEscape, useUI } from '../ui.jsx';
 import QRCode from 'qrcode';
 import { isSuperAdminUser } from '../leaders.js';
+import { MOBILE_UI_LABEL, useMobileUi } from '../mobile-ui.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 
 const METHOD = { passkey: 'مفتاح المرور', totp: 'تطبيق المصادقة', email: 'رمز البريد' };
@@ -303,6 +304,21 @@ function Users({ me }) {
   );
 }
 
+function MobileUiToggle({ user }) {
+  const [on, toggle, allowed] = useMobileUi(user);
+  if (!allowed) return null;
+  return (
+    <div className="settings-section">
+      <div className="settings-section-title">العرض</div>
+      <label className="profile-row" style={{ cursor: 'pointer', gap: 8 }}>
+        <input type="checkbox" checked={on} onChange={(e) => toggle(e.target.checked)} />
+        <span>{MOBILE_UI_LABEL}</span>
+      </label>
+      <div className="profile-key" style={{ fontSize: 12 }}>تظهر على شاشات الهاتف وحدها، ولهذا الحساب على هذا الجهاز. الحاسوب لا يتغير.</div>
+    </div>
+  );
+}
+
 export default function Settings({ user, onUser, onClose }) {
   useEscape(onClose);
   return (
@@ -324,6 +340,7 @@ export default function Settings({ user, onUser, onClose }) {
             <Totp user={user} onUser={onUser} />
             <Security onUser={onUser} />
           </div>
+          <MobileUiToggle user={user} />
           {isSuperAdminUser(user) && <Users me={user} />}
         </div>
       </div>
