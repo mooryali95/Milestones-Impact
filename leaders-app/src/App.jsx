@@ -14,6 +14,7 @@ import Ico from './Ico.jsx';
 import { flagsOf, shownView } from './features.js';
 import { bootPreload, call, session, setExpiredHandler } from './api.js';
 import { askSignOut } from './SignOutDialog.jsx';
+import { onEcoNotice, takeEcoNotice } from './eco-ask.js';
 import logo from './milestone-impact-inverted.svg';
 import './eco.css';
 import { SITES } from '../../supabase/functions/_shared/sites.js';
@@ -514,6 +515,14 @@ function Participant() {
   // المنظومة (eco.js): حال المشارك فيها يُجلب بعد الدخول. قبل ترحيلها أو لحساب تجريبي لا يظهر معيّن البوابة أصلًا
   const [eco, setEco] = useState(null);
   const [ecoOpen, setEcoOpen] = useState(false);
+  // عبور طلبته أداة ولم تصدر تذكرته (eco-ask.js): سطر واحد بعد زوال إطار العبور، بإشعار المنصة العابر نفسه (.toast)
+  const [ecoNote, setEcoNote] = useState('');
+  useEffect(() => {
+    const show = () => { const m = takeEcoNotice(); if (m) setEcoNote(m); };
+    show();
+    return onEcoNotice(show);
+  }, []);
+  useEffect(() => { if (!ecoNote) return undefined; const t = setTimeout(() => setEcoNote(''), 4000); return () => clearTimeout(t); }, [ecoNote]);
   const ecoDoor = useRef(null);
   const isDemo = !!me?.participant?.is_demo;
   useEffect(() => {
@@ -697,6 +706,7 @@ function Participant() {
       {me && eco && ecoOpen && <Suspense fallback={null}><EcoGate me={me} eco={eco} door={ecoDoorEl} onState={setEco} onClose={closeEco} /></Suspense>}
       {/* شارة الحساب التجريبي: في كل شاشة منه، من اللوحة أو برابط تجربة، ولا تُغلق (DemoBar.jsx) */}
       {me?.participant?.is_demo && <DemoBar me={me} shared={demoShared} onUpdate={accept} onRestart={() => go('home')} />}
+      {ecoNote && <div className="toast" role="status">{ecoNote}</div>}
       {!online && !reconnectShown && <div className="offline-bar" role="status">أنت دون اتصال. تحتاج اتصالًا لعرض رحلتك وحفظ ما تكتبه.</div>}
       <main id="main" tabIndex={-1} className={navItems.length ? 'with-tabbar' : undefined}>
         {me && !me.participant.is_demo && <PolicyBanner consent={me.participant.consent} deferred={consentLater} onAccepted={(r) => { setConsentLater(false); accept(r); }} />}

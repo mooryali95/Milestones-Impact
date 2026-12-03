@@ -165,6 +165,49 @@ describe('SSPDF: لحظة العبور الواحدة', () => {
     }
     expect(() => openEcoFrame(null)).not.toThrow();
   });
+  it('after: يُستدعى مرة واحدة بعد زوال الطبقة لا قبله، وفورًا إن لم تكن طبقة', () => {
+    const win = page();
+    const c = clock();
+    const after = vi.fn();
+    openEcoFrame(paintEcoFrame(win.document), { win, setTimer: c.setTimer, after });
+    c.tick(599);
+    expect(after).not.toHaveBeenCalled();
+    c.tick(1);
+    expect([after.mock.calls.length, win.document.querySelectorAll('.eco-frame').length]).toEqual([1, 0]);
+    const now = vi.fn();
+    openEcoFrame(null, { after: now });
+    expect(now).toHaveBeenCalledTimes(1);
+  });
+  it('الوصول مع after: بلا إطار يُقال عند release، وبإطار بعد زواله، ومرة واحدة في الحالين', async () => {
+    vi.resetModules();
+    let frame = await import('../../SSPDF/src/lib/ecoFrame.js');
+    const none = vi.fn();
+    frame.releaseEcoArrival({ after: none });
+    frame.releaseEcoArrival({ after: none });
+    expect(none).toHaveBeenCalledTimes(1);
+    vi.resetModules();
+    frame = await import('../../SSPDF/src/lib/ecoFrame.js');
+    const win = page();
+    const c = clock();
+    const after = vi.fn();
+    frame.mountEcoArrival(win, c);
+    frame.releaseEcoArrival({ after });
+    c.tick(400); c.tick(599);
+    expect([after.mock.calls.length, win.document.querySelectorAll('.eco-frame').length]).toEqual([0, 1]);
+    c.tick(1);
+    expect([after.mock.calls.length, win.document.querySelectorAll('.eco-frame').length]).toEqual([1, 0]);
+    frame.releaseEcoArrival({ after });
+    expect(after).toHaveBeenCalledTimes(1);
+    // الحد الأقصى فتح الإطار قبل release: ما يُقال يُقال عند release
+    vi.resetModules();
+    frame = await import('../../SSPDF/src/lib/ecoFrame.js');
+    const w2 = page(), c2 = clock(), late = vi.fn();
+    frame.mountEcoArrival(w2, c2);
+    c2.tick(8000); c2.tick(600);
+    expect(w2.document.querySelectorAll('.eco-frame').length).toBe(0);
+    frame.releaseEcoArrival({ after: late });
+    expect(late).toHaveBeenCalledTimes(1);
+  });
   it('الوصول: يُركَّب قبل React، وينفتح حين يُعرف حال الدخول', async () => {
     vi.resetModules();
     const frame = await import('../../SSPDF/src/lib/ecoFrame.js');
@@ -264,7 +307,9 @@ describe('SSPDF: حال العبور لمن يرسم', () => {
     expect(app).toContain('else if (ecoRedeeming()) return;');
     expect(app).toContain('if (ecoOutcome() === "failed") setAuthError("تعذّر الدخول من المنظومة، ادخل بالرمز");');
     // الإطار يبقى في كل محطة: لا ينفتح قبل أن يستقر العبور، والمغادر لا يرى شاشة الدخول إلا إن بقيت الصفحة بعد المهلة
-    expect(app).toContain('useEffect(() => { if (authState !== "checking" && ecoSettled) releaseEcoArrival(); }, [authState, ecoSettled]);');
+    expect(app).toContain('if (authState === "checking" || !ecoSettled) return;');
+    // وسطر تعذّر الإصدار عند المصدر يُقال بعد زوال الإطار، بما في التطبيق من قبل: سطر شاشة الدخول، أو تنبيهه لمن هو داخل
+    expect(app).toContain('releaseEcoArrival({ after: () => { const m = takeEcoNotice(); if (!m) return; if (ready) alert(m); else setAuthError(m); } });');
     expect(app).toContain('consumeEcoHop(supabase, { stashed: true }).catch(() => "none").then((hop) => (hop === "left" ? ecoLinger() : null))');
     expect(app).toContain('.finally(() => setEcoSettled(true));');
     // المعيّن ينبض بفئة is-crossing، والنص في منطقة حالة مخفية وحدها (lib/ecoHub.js يبنيهما، واختبارهما في sspdf-eco-panel.test.js)

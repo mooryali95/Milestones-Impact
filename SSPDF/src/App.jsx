@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { repo } from "./lib/repository";
 import { supabase } from "./lib/supabaseClient";
-import { consumeEcoHop, consumeEcoSso, ecoLinger, ecoOutcome, ecoRedeeming } from "./lib/ecoSso";
+import { consumeEcoHop, consumeEcoSso, ecoLinger, ecoOutcome, ecoRedeeming, takeEcoNotice } from "./lib/ecoSso";
 import { releaseEcoArrival } from "./lib/ecoFrame";
 import { isProjectLimit, offerUpgrade } from "./lib/ecoQuota";
 import EcoHub from "./components/EcoHub";
@@ -222,7 +222,13 @@ export default function App() {
 
   // إطار العبور ينفتح حين يُعرف حال الدخول، دخل أم لم يدخل (lib/ecoFrame.js)، وبعد أن يستقر العبور:
   // المصدر الداخل بجلسته يبقى إطاره إلى أن يُوجَّه المتصفح إلى الوجهة، فيرى العابر إطارًا واحدًا متصلًا
-  useEffect(() => { if (authState !== "checking" && ecoSettled) releaseEcoArrival(); }, [authState, ecoSettled]);
+  // والمصدر الذي تعذّر إصدار تذكرته بنيّة صالحة يقول سببه بعد زوال الإطار، لا تحته (lib/ecoSso.js · takeEcoNotice):
+  // على شاشة الدخول بسطرها المعتاد، ولمن هو داخل بتنبيه التطبيق المعتاد
+  useEffect(() => {
+    if (authState === "checking" || !ecoSettled) return;
+    const ready = authState === "ready";
+    releaseEcoArrival({ after: () => { const m = takeEcoNotice(); if (!m) return; if (ready) alert(m); else setAuthError(m); } });
+  }, [authState, ecoSettled]);
 
   useEffect(() => {
     if (!hydrated || !repo) return;
