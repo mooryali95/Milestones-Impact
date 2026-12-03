@@ -16,7 +16,7 @@
 .eco-door i { grid-area: 1 / 1; width: 9px; height: 9px; rotate: 45deg; transition: scale var(--dur-base) var(--ease-out); }
 .eco-door:hover::before, .eco-door:focus-visible::before { opacity: 1; scale: 1.5; animation: none; }
 .eco-door:focus-visible { outline: none; }
-.eco-door:focus-visible i { box-shadow: 0 0 0 1px var(--brand-copper); }
+.eco-door:focus-visible i { outline: 2px solid currentColor; outline-offset: 3px; }
 .eco-door:active::before { scale: 1.9; opacity: 1; transition-duration: var(--dur-press); }
 @media (prefers-reduced-motion: no-preference) {
   .eco-door::before { animation: eco-breath calc(var(--dur-reveal) * 5) var(--ease-soft) infinite alternate; }
@@ -176,4 +176,6 @@
 @media (prefers-reduced-motion: reduce) {
   .eco-hub { animation: eco-soft .2s linear; }
   .eco-root *, .eco-root *::before, .eco-root *::after { transition: none; }
+  /* معيّن الترويسة خارج .eco-root: تحويمه وضغطته بلا انتقال كذلك */
+  .eco-door::before, .eco-door i { transition: none; }
 }

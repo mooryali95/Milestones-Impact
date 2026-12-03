@@ -92,3 +92,10 @@ export function mountEcoArrival(win = window, timers = {}) {
   return true;
 }
 export function releaseEcoArrival() { _arrival?.release(); }
+
+// الخلفية المبكرة (public/eco-arrive.js) تنتهي هنا: تُزال فئتها بعد أن يُرسم الإطار فوق الصفحة، أو حين لا إطار فيظهر التطبيق كما هو.
+// تُستدعى في كل حال (main.jsx)، وللملف المبكر مهلته إن لم تصل الحزمة أصلًا، فلا تبقى الفئة عالقة.
+export const ECO_EARLY_CLASS = "eco-arriving";
+export function endEcoEarly(win = window) {
+  try { win.document.documentElement.classList.remove(ECO_EARLY_CLASS); } catch { /* مستند لا يُوصل إليه */ }
+}

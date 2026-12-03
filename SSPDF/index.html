@@ -16,7 +16,10 @@
       .inp:focus { border-color: #C79A4B; }
       .inp::placeholder { color: #A9A28E; }
       select.inp option { color: #061318; }
+      /* الوصول من المنظومة: خلفية إطار العبور من أول رسم (public/eco-arrive.js)، وتزول فئتها حين ترسم الحزمة إطارها */
+      html.eco-arriving, html.eco-arriving body { background: #061318; }
     </style>
+    <script src="/eco-arrive.js"></script>
   </head>
   <body>
     <div id="root"></div>
