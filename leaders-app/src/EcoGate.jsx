@@ -101,6 +101,7 @@ function Hub({ me, eco, theme, shown, door, onMode, onBack, onLeft, brandRef, ba
   const rows = hubRows(eco);
   // العبور إلى أداة تستقبل التذكرة (eco-cross.js): التبويب يُفتح مع الضغطة نفسها ويُرسم فيه إطار العبور، ثم يُوجَّه بعد صدور
   // التذكرة. أثناءه ينبض وهج المعيّن بلا كلمة، والنص للقارئ الآلي وحده. عند الفشل يُغلق التبويب وتُعرض جملة واحدة
+  // ولأداة أذن الخادم بعبورها المباشر (hop) يُفتح التبويب عليها بطلب العبور بلا تذكرة، والنبض يبقى لحظة (eco-cross.js، المرحلة 5ب)
   const [crossing, setCrossing] = useState(false);
   const [crossErr, setCrossErr] = useState('');
   const alive = useRef(true);
