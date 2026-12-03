@@ -241,6 +241,7 @@ export const MIGRATIONS = [
   '20261201710000_ecosystem_project_limit',
   '20261202100000_initiatives_list',
   '20261202100100_initiatives_audit_idx',
+  '20261203130000_leaders_capstone_assessments',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -392,4 +393,5 @@ export const MIGRATION_GATES = {
   '20261201710000_ecosystem_project_limit': ["tolerant", "admin-api (eco-upgrades) يتحمل غياب الجدولين والدوال فلا يظهر قسم طلبات الترقية، والأداتان تعملان قبله بلا حد كما كانتا"],
   '20261202100000_initiatives_list': ["tolerant", "فهارس قراءة وحدها، والقائمة تعمل قبلها كما بعدها بلا فرق إلا في الزمن"],
   '20261202100100_initiatives_audit_idx': ["tolerant", "فهرس قراءة وحده على سجل التدقيق، والقائمة تعمل قبله كما بعده بلا فرق إلا في الزمن"],
+  '20261203130000_leaders_capstone_assessments': ["tolerant", "جدول جديد فارغ يُضاف إليه بعد كل مراجعة أو قرار، والكتابة متسامحة (capstone.ts recordAssessment) فلا يتوقف قرار قبله"],
 };

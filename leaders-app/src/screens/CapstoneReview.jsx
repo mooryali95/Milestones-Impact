@@ -5,7 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import { xpCall } from '../api.js';
 import { POPUP_BLOCKED } from '../ui.jsx';
-import { RUBRIC, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
+import { docScaleAr, RUBRIC, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
@@ -156,6 +156,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
         <button type="button" role="radio" aria-checked={decision === 'accept'} className={`btn sm ${decision === 'accept' ? '' : 'ghost'}`} onClick={() => setDecision('accept')}>اقبلها بالمعيار</button>
         <button type="button" role="radio" aria-checked={decision === 'return'} className={`btn sm ${decision === 'return' ? '' : 'ghost'}`} onClick={() => setDecision('return')}>أعدها للتحسين</button>
       </div>
+      {decision === 'accept' && <p className="small muted" data-testid="doc-scale">{docScaleAr()}</p>}
       {decision === 'accept' && (
         <ul className="ca-list" data-testid="review-rubric">{rubric.map((r) => (
           <li key={r.key}><span>{r.title} <small className="muted">(إلزامي)</small></span>

@@ -10,7 +10,7 @@ import { copiedFromExamples } from '../../../supabase/functions/leaders-api/exam
 import { createPortal } from 'react-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DIM, L, date } from '../leaders.js';
-import { CHAPTER_STANDING_AR, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
+import { CHAPTER_STANDING_AR, docScaleAr, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, decidedByAr, DOC_QR_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, RUBRIC_LEVEL_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
 import { CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, NO_REVIEWER_PRESET, READY_AR, viewCounts, viewQuery, WAITED_AR } from '../../../supabase/functions/leaders-api/capstone-views.js';
@@ -268,6 +268,8 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
       {d.card_note && <p className="la-warn" role="note" data-card-pending>{d.card_note}</p>}
       {endorse && d.sponsor_self && <p className="la-warn" role="note">بريد الراعي في بطاقة المبادرة هو بريد المشارك نفسه، فلا يُرسل له طلب تأييد. القبول يعتمدها دون تأييد، أو أعدها له ليكتب بريد راعيها.</p>}
       {endorse && !!d.sponsor_warnings?.length && <p className="la-muted small" role="note">تنبيه عن بريد الراعي (لا يمنع القبول): {d.sponsor_warnings.join('، ')}. تأكد أنه صاحب قرار يعرف المبادرة قبل أن يُدعى.</p>}
+      {/* سلّم الوثيقة من معادلة درجتها (rubricScore) فلا يفترقان: capstone.js docScaleAr */}
+      <p className="la-muted small" data-testid="doc-scale">{docScaleAr()}</p>
       <fieldset disabled={!canWrite || !!busy} data-qbusy={busy ? '' : undefined}>
         {d.rubric.map((r) => (
           <div key={r.key} className="cps-crit">

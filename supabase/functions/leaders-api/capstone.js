@@ -13,7 +13,7 @@
 // بلا قاعدة بيانات ولا Deno، فيُختبر في vitest ويستورده الخادم والتطبيقان.
 import { cleanInitiativeTypes, INITIATIVE_TYPE_KEYS } from './initiative-type.js';
 import { CARD_WITH_DOCUMENT, DIMENSIONS, fieldsFor, keptModel, overallLevel, latinDigits, missingFields, modelsFor, workMinutes } from './logic.js';
-import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL } from './labels.js';
+import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL, RUBRIC_SCALE } from './labels.js';
 import { RATER_FLAG_AR, raterVerification } from './domains.js';
 import { APPEAL_DAYS_DEFAULT, DOC_THRESHOLD_DEFAULT, RESUBMIT_DAYS_DEFAULT } from './pass.js';
 
@@ -199,8 +199,9 @@ export const RUBRIC_MAX = 4;
 export const AUTHENTICITY_AR = 'أقرّ بأن الوثيقة من عملي';
 export const RUBRIC_MIN_CRITERIA = 4;
 export const RUBRIC_MAX_CRITERIA = 6;
-// أسماء المستويات السلوكية الأربعة كما تُعرض للمشارك والمراجع (1 إلى RUBRIC_MAX)
-export const RUBRIC_LEVEL_NAMES_AR = Object.freeze(['بادئ', 'نامٍ', 'متمكن', 'متميز']);
+// أسماء المستويات الأربعة كما تُعرض للمشارك والمراجع (1 إلى RUBRIC_MAX): من السلّم الواحد (RUBRIC_SCALE في labels.js) وحده،
+// فيرى الخبير والإدارة الأسماء نفسها (الوثيقة الحية، المرحلة صفر، قرار المالك 2026-12-03)
+export const RUBRIC_LEVEL_NAMES_AR = Object.freeze(RUBRIC_SCALE.levels.map((l) => l.ar));
 const RUBRIC_DIMS = ['milestone', 'impact', 'leadership'];
 
 /**
@@ -242,6 +243,14 @@ export function rubricScore(scores, priority = null, def = null) {
   }
   return Math.round((got / max) * 1000) / 10;
 }
+
+// نسبة كل مستوى في درجة الوثيقة من المعادلة نفسها (rubricScore): بُعد واحد بمستوى n يساوي n من RUBRIC_MAX، أي 25 و50 و75 و100.
+// المعادلة هي المصدر الواحد (قرار المالك 2026-12-03)، والسلّم المعروض للوثيقة مشتق منها فلا يفترقان. الدرجات المسجلة لا يُعاد حسابها
+export const docLevelPct = (/** @type {number} */ n) => Math.round((n / RUBRIC_MAX) * 1000) / 10;
+export const DOC_SCALE = Object.freeze(RUBRIC_SCALE.levels.map((l) => Object.freeze({ n: l.n, ar: l.ar, pct: docLevelPct(l.n) })));
+// معرّف السلّم المحفوظ مع كل تقييم (capstone_assessments.scale): إصدار أسماء المستويات وصيغة النسبة الخطية
+export const DOC_SCALE_ID = `${RUBRIC_SCALE.version}:linear`;
+export const docScaleAr = () => `نسب مستويات الوثيقة: ${DOC_SCALE.map((l) => `${l.ar} ${l.pct}٪`).join('، ')}`;
 
 /** @param {any} scores @param {any} notes @param {any} [def] */
 export function cleanRubric(scores, notes, def = null) {

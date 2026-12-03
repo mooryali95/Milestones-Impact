@@ -19,7 +19,7 @@ import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
   APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, cardWaitLineAr, cardPendingNote, CARD_PENDING_MAIL_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, READY_MIN, returnKind,
-  capstoneDone, capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, AUTHENTICITY_AR, rubricFor, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, ADVISOR_APPROVAL_AR, SPONSOR_LINK_APPROVED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
+  capstoneDone, capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, AUTHENTICITY_AR, rubricFor, DOC_SCALE_ID, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, ADVISOR_APPROVAL_AR, SPONSOR_LINK_APPROVED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
 import { docExportGuard, EXPORT_GUARD_AR, exportContent, exportScope } from './export-plan.js';
 import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
@@ -40,6 +40,7 @@ import { get as finalGet } from './final.ts';
 import { profileFor } from './profiles.ts';
 import { counted, listed, simulated } from './counting.ts';
 import { changesView, sectionsFromBuild, versionFingerprint, versionSnapshot } from './capstone-versions.js';
+import { assessmentRow } from './capstone-assessments.js';
 import { annexTimeline } from './capstone-annexes.js';
 import { CHECKPOINTS } from './tracking.js';
 import { chapterDiff } from './capstone-versions.js';
@@ -320,6 +321,31 @@ export async function recordVersion(participantId: string, kind: 'submit' | 'app
     console.error('capstone version:', e);
   }
 }
+// ── سجل التقييمات (الوثيقة الحية، المرحلة صفر، الترحيل 20261203130000): صف يُضاف مع كل مراجعة أو قرار ولا يُعدَّل ──
+// يُكتب بعد أن ينجح القرار نفسه، ومعه السلوك القائم كما هو: capstones تبقى الحكم الحالي. تعذّر الكتابة (قبل الترحيل)
+// لا يُفشل القرار، ويُسجَّل في السجل وحده. الصف مربوط بآخر نسخة يوم القرار، وهي ما قُيّم: نسخة الإرسال عند المراجعة،
+// ونسخة التحديث أو المقترح المرفوض عند قرار التحديث، والنسخة القائمة عند التظلم
+type Standard = { rubric: any[]; weighted: string | null };
+async function standardOf(p: any, rubricDef: any = undefined): Promise<Standard> {
+  const def = rubricDef === undefined ? (await capstoneSettingsOf(p)).rubric : rubricDef;
+  const { levels } = await levelsOf(p.id);
+  const key = trackKey(levels);
+  const { data: t } = key ? await db.from('tracks').select('priority_dimension').eq('key', key).maybeSingle() : { data: null };
+  const priority = await participantPriority(p.id, levels, (t as any)?.priority_dimension || null);
+  return { rubric: rubricFor(levels, def), weighted: rubricPriority(levels, priority) };
+}
+export async function recordAssessment(p: any, a: { kind: string; decision: string; scores?: any; notes?: any; note?: string | null; score?: number | null; by: string | null; as: string | null; standard?: Standard | null; rubricDef?: any }) {
+  try {
+    const std = a.standard || await standardOf(p, a.rubricDef);
+    const { data: last } = await db.from('capstone_versions').select('id').eq('participant_id', p.id).order('version', { ascending: false }).limit(1);
+    const row = assessmentRow({ participantId: p.id, versionId: ((last as any[]) || [])[0]?.id || null, kind: a.kind, decision: a.decision, scores: a.scores, notes: a.notes,
+      note: a.note ?? null, score: a.score ?? null, rubric: std.rubric, weighted: std.weighted, scale: DOC_SCALE_ID, by: a.by, as: a.as });
+    const { error } = await db.from('capstone_assessments').insert(row);
+    if (error) console.error('capstone assessment:', error.message || error);
+  } catch (e) {
+    console.error('capstone assessment:', e);
+  }
+}
 // الفرق فصلًا بفصل حين تعود الوثيقة: يُحسب عند العرض من آخر نسختين ولا يُخزَّن. للمستشار المسند والإدارة وحدهما،
 // ولا يُوضع في الوثيقة نفسها فلا تمسه الطباعة ولا التحقق. تعذّر القراءة: null
 export async function changesFor(participantId: string) {
@@ -498,6 +524,7 @@ export async function coreUpdateDecide(a: { email: string | null; id?: string | 
     // تعود الإجابات الحية لفصول الجوهر إلى نصها المعتمد، فلا تفترق نسخة العمل عن المعتمدة بصمت
     const restored = await restoreCore(p.id, pending.base);
     if (proposal) await recordVersion(p.id, 'update', proposal, a.email, null, pending.reason || null, 'kept');
+    await recordAssessment(p, { kind: 'expert', decision: 'update_keep', note, by: a.email, as });
     await resolveNotes(capstoneNoteRef(p.id));
     const { base: _b, ...shown } = pending;
     await audit(actor, a.email, 'capstone.update-keep', 'capstones', p.id, { pending: shown }, { as, note, restored, ...(why ? { reason: why } : {}) });
@@ -528,6 +555,8 @@ export async function coreUpdateDecide(a: { email: string | null; id?: string | 
   if (!(done as any[])?.length) throw new Fail(CORE_UPDATE_AR.none, 409, 'none');
   await resolveNotes(capstoneNoteRef(p.id));
   await recordVersion(p.id, 'update', versionSnapshot(snapshot), a.email, issuedFingerprint(snapshot), pending.reason || null);
+  // بلا إعادة تقييم لا درجات في الصف: الدرجة المعتمدة باقية كما هي، والصف يسجل القرار وحده
+  await recordAssessment(p, { kind: 'expert', decision: 'update_accept', ...(regrade ? { scores: graded.scores, notes: graded.notes, score: graded.score } : {}), note, by: a.email, as });
   await audit(actor, a.email, 'capstone.update-accept', 'capstones', p.id, { fingerprint: issuedFingerprint((c as any).snapshot), score: (c as any).score },
     { fingerprint: issuedFingerprint(snapshot), as, regrade, ...(regrade ? { score: graded.score } : {}), note, ...(why ? { reason: why } : {}) });
   sendMail(p.email, CORE_UPDATE_AR.accepted_mail, coreDecisionMail(p.full_name, true, note, as), [], { category: 'journey' }).catch((e) => console.error(e));
@@ -1646,6 +1675,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     if (!hit?.length) throw staleFail();
     await resolveNotes(capstoneNoteRef(p.id));
     await audit(actor, a.email, 'capstone.return', 'capstones', p.id, null, { revisions, kind, as: by, ...(kind === 'exceptional' ? { reason: why } : {}) });
+    await recordAssessment(p, { kind: 'expert', decision: 'return', notes, note, by: a.email, as: by, rubricDef: cfg.rubric });
     sendMail(p.email, `ملاحظات ${doerAr(by)} على وثيقة مبادرتك`, reviewMail(p.full_name, 'وثيقة مبادرتك', true, note, undefined, null, by), [], { category: 'journey', topic: 'capstone-notes' }).catch((e) => console.error(e));
     return adminGet({ participant_id: p.id });
   }
@@ -1679,6 +1709,9 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   // المعيار المطبَّق يُحفظ مع الدرجة: مراسي كل بعد بمستوى المشارك في إطاره يوم التقييم، ووزن إطار الأولوية.
   // فالدرجة تُقرأ لاحقًا بمعيارها ولو تغيّر مستواه بعدها (تحليل نماذج القياس §4.6)
   await audit(actor, a.email, 'capstone.accept', 'capstones', p.id, null, { score, as: by, standard: { levels, weighted: rubricPriority(levels, priority) } });
+  // سجل التقييمات قبل الاعتماد: الصف يُربط بنسخة الإرسال التي قُيّمت، لا بنسخة الاعتماد التي تليه
+  await recordAssessment(p, { kind: 'expert', decision: 'accept', scores: rubric.scores, notes: rubric.notes, note, score, by: a.email, as: by,
+    standard: { rubric: rubricFor(levels, rubricDef), weighted: rubricPriority(levels, priority) } });
   // البطاقة المسلَّمة التي لم تُراجَع تُحسم بقبول وثيقتها (settleCardWithDocument)؛ تعذّره يُسجَّل ولا يرد القبول
   await settleCardWithDocument(p.id, a.email, actor, by, now).catch((e) => console.error('card settle:', (e as Error)?.message || e));
   if (!endorse) {
@@ -2007,6 +2040,9 @@ export async function adminAppeal(a: Admin, b: Body) {
   }
   if (!written) throw new Fail('تغيّر حال الوثيقة للتو، حدّث الصفحة وأعد المحاولة', 409, 'conflict');
   await audit('admin', a.email, 'capstone.appeal-decide', 'capstones', p.id, { score: (c as any).score }, { decision, score: patch?.score ?? (c as any).score });
+  // الإبقاء يسجل الدرجات القائمة التي أُبقيت، وإعادة التقييم درجاتها الجديدة
+  await recordAssessment(p, { kind: 'appeal', decision: decision === 'rescored' ? 'rescore' : 'uphold', scores: patch ? patch.scores : (c as any).scores, notes: patch ? patch.notes : (c as any).notes,
+    note, score: patch?.score ?? (c as any).score ?? null, by: a.email, as: 'admin' });
   sendMail(p.email, 'قرار تظلمك على درجة وثيقة المبادرة', appealDecisionMail(p.full_name, decision === 'rescored', note), [], { category: 'journey' }).catch((e) => console.error(e));
   return adminGet({ participant_id: p.id }, a);
 }

@@ -96,7 +96,7 @@ test('المشارك: يرى المعيار بمستوياته الأربعة م
     const r = base(b);
     if (b.action === 'capstone.get' || b.action === 'capstone.appeal') {
       if (b.action === 'capstone.appeal') srv.s.pass = { ...srv.s.pass, appeal_rights: { allowed: false }, appeal: { status: 'open', at: 'x' } };
-      return { ...base({ action: 'capstone.get' }), pass: srv.s.pass, rubric_levels: ['بادئ', 'نامٍ', 'متمكن', 'متميز'] };
+      return { ...base({ action: 'capstone.get' }), pass: srv.s.pass, rubric_levels: ['دون المطلوب', 'مقبول', 'متقن', 'متميز'] };
     }
     return r;
   };
