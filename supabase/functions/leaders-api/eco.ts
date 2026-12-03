@@ -69,6 +69,10 @@ const TICKET_FAIL: Record<string, [string, number]> = {
   not_entitled: ['هذه الأداة ليست مفتوحة لك بعد', 403], rate: ['محاولات كثيرة. انتظر قليلًا ثم حاول', 429],
 };
 
+// تعذّر العبور يُكتب سطرًا في سجل الدالة بلا هوية (المرحلة 7، قرار المالك 2026-12-03): الخطوة والأداة والسبب وحدها.
+// لا بريد ولا معرّف ولا تذكرة ولا عنوان، فيُعرف أين يتعثر العبور ولا يُعرف من تعثر. والأداة من قائمة معروفة أو «other».
+const note = (step: 'ticket' | 'redeem', app: string, why: string) => console.log(JSON.stringify({ eco: step, app: ECO_REDEEM[app] ? app : 'other', ok: false, why }));
+
 // الربط بمتصفح الوجهة (المرحلة 5أ، بلا تغيير في القاعدة): الطلب قد يحمل challenge، وهي بصمة سر يبقى في متصفح الوجهة.
 // عندها تُحفظ بصمة «التذكرة.challenge» بدل بصمة التذكرة وحدها، فلا تُستبدل إلا بالسر نفسه (redeem). بلا challenge كما كانت.
 function challengeOf(b: Body): string | null {
@@ -85,6 +89,10 @@ async function challengeFrom(verifier: string): Promise<string> {
 // إصدار التذكرة واحد للطريقين (من القادة بجلسة المشارك، ومن أداة بجلسة دخولها): الحال، ثم الاستحقاق، ثم الإصدار وحدّه في القاعدة،
 // ثم سطر السجل. يختلف الطريقان في من يُحسب استحقاقه (eligible) وباسم من يُكتب السجل (actor) وما يُكتب معه (meta) فقط.
 async function issueTicket(email: string, app: string, b: Body, eligible: () => Promise<boolean>, actor: ['participant' | 'system', string], meta: Record<string, string>, hop: Set<string>) {
+  try { return await issue(email, app, b, eligible, actor, meta, hop); }
+  catch (e: any) { note('ticket', app, String(e?.code || 'error')); throw e; }
+}
+async function issue(email: string, app: string, b: Body, eligible: () => Promise<boolean>, actor: ['participant' | 'system', string], meta: Record<string, string>, hop: Set<string>) {
   const challenge = challengeOf(b);
   // التذكرة المربوطة لوجهة لم يُفتح عبورها بعد لا تُصدر، بالرفض العام نفسه وقبل أي قراءة. وغير المربوطة كما كانت
   if (challenge && !ecoHopOpen(hop, app)) throw new Fail('تعذّر العبور الآن', 400, 'eco_failed');
@@ -117,29 +125,29 @@ export async function ticket(p: any, b: Body, hop: Set<string> = ECO_HOP) {
 const ECO_REDEEM: Record<string, string> = { planner: 'eco_planner_account', sspdf: 'eco_auth_account' };
 
 export async function redeem(b: Body, hop: Set<string> = ECO_HOP) {
-  const no = { success: true, ok: false };
   const raw = String(b.ticket || ''), app = String(b.app || '');
-  if (!ECO_TICKET_RE.test(raw) || !ECO_REDEEM[app]) return no;
+  const fail = (why: string) => { note('redeem', app, why); return { success: true, ok: false }; };
+  if (!ECO_TICKET_RE.test(raw) || !ECO_REDEEM[app]) return fail('shape');
   // التذكرة المربوطة تُستبدل بسرها: تُحسب بصمته هنا ويُبحث ببصمة «التذكرة.البصمة». بلا سر يُبحث كما كان،
   // فالمربوطة بلا سرها أو بسر غيره لا توجد أصلًا، والرد واحد.
   const hasV = b.verifier !== undefined && b.verifier !== null;
-  if (hasV && (typeof b.verifier !== 'string' || !ECO_VERIFIER_RE.test(b.verifier))) return no;
+  if (hasV && (typeof b.verifier !== 'string' || !ECO_VERIFIER_RE.test(b.verifier))) return fail('verifier');
   // وجهة فُتح عبورها لا تستبدل إلا بسر متصفحها (5ب): تذكرة بلا سر لا تُبحث أصلًا، ولو صدرت قبل الفتح بثوانٍ. والرد واحد
-  if (!hasV && ecoHopOpen(hop, app)) return no;
+  if (!hasV && ecoHopOpen(hop, app)) return fail('unbound');
   const key = ecoTicketKey(raw, hasV ? await challengeFrom(b.verifier) : null);
   const { data: t, error } = await pub().rpc('eco_ticket_redeem', { p_hash: await hash(key), p_app: app });
-  if (error || !t?.ok || !t.email) return no;
+  if (error || !t?.ok || !t.email) return fail(error ? 'busy' : 'ticket');
   const account = async () => (await pub().rpc(ECO_REDEEM[app], { p_email: t.email, p_entitled: t.entitled === true })).data;
   let acct = await account();
   if (acct === 'create') {
     const { error: ce } = await (db as any).auth.admin.createUser({ email: t.email, email_confirm: true });
-    if (ce) { console.error('eco.redeem: create user failed', ce.message); return no; }
+    if (ce) { console.error('eco.redeem: create user failed', ce.message); return fail('create'); }
     acct = await account();
   }
-  if (acct !== 'approved' && acct !== 'exists') return no;
+  if (acct !== 'approved' && acct !== 'exists') return fail('account');
   const { data: link, error: le } = await (db as any).auth.admin.generateLink({ type: 'magiclink', email: t.email });
   const token_hash = link?.properties?.hashed_token;
-  if (le || !token_hash) { console.error('eco.redeem: link failed', le?.message); return no; }
+  if (le || !token_hash) { console.error('eco.redeem: link failed', le?.message); return fail('link'); }
   await audit('system', t.email, 'eco.redeem', 'eco_tickets', null, null, { app });
   return { success: true, ok: true, token_hash };
 }

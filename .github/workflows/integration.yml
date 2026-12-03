@@ -18,6 +18,10 @@ on:
   push:
     branches: [main]
     paths: ['supabase/**', 'scripts/integration/**', 'scripts/db/**', 'package-lock.json', '.github/workflows/integration.yml', '.github/actions/**']
+  # العبور الليلي الحقيقي (المرحلة 7، قرار المالك 2026-12-03): السير كاملًا كل ليلة على قاعدة التكامل لا على الإنتاج،
+  # ومعه scripts/integration/eco-cross.mjs. فشله يصل المالك بإشعار GitHub المعتاد.
+  schedule:
+    - cron: '17 1 * * *'
   workflow_dispatch:
     inputs:
       devices:
@@ -89,6 +93,7 @@ jobs:
           export ANON_KEY SERVICE_ROLE_KEY
           node scripts/integration/golden.mjs
           node scripts/integration/tolerant.mjs
+          node scripts/integration/eco-cross.mjs
 
       # القاعة تحت الحمل: 50 جهازًا افتراضيًا في جلسة كاملة بطلبات التطبيق نفسها، وتفشل إن ضاع رفع إصدار
       # أو بقي جهاز على حالة قديمة أو فشل طلب (scripts/integration/hall-load.mjs)
