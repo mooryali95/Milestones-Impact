@@ -51,3 +51,29 @@ export function pastDueFields(fields, answers, today = Date.now(), cohortStart =
     .filter((f) => { const d = dueDay(a[f.key], cohortStart); return d != null && d <= t; })
     .map((f) => f.label || f.key);
 }
+
+// ── تأكيد المدير (المرحلة 2): اختياري دائمًا، لا يوقف شيئًا. رابط واحد بلا دخول، وإعادة إرسال واحدة على الأكثر ──
+export const CONFIRM_DAYS = 14;
+export const CONFIRM_MAX_SENDS = 2;
+export const CONFIRM_POINTS = 10;
+export const CONFIRMED_AR = 'أكّده مديرك';
+
+/**
+ * حالة تأكيد المدير كما تعرضها البطاقة والإدارة، بلا بريد المدير ولا رمز
+ * @param {any} row صف agreement_confirmations أو null @param {number} [now]
+ */
+export function confirmState(row, now = Date.now()) {
+  if (!row) return { status: 'none', can_send: true, can_resend: false };
+  if (row.confirmed_at) return { status: 'confirmed', confirmed_at: row.confirmed_at, name: row.manager_name || null, can_send: false, can_resend: false };
+  const sent = Number(row.sent_count || 0);
+  const expired = !row.expires_at || Date.parse(row.expires_at) <= now;
+  const left = sent < CONFIRM_MAX_SENDS;
+  return { status: sent ? (expired ? 'expired' : 'pending') : 'none', name: row.manager_name || null, sent_at: row.sent_at || null, can_send: !sent, can_resend: !!sent && left };
+}
+
+/** ملخص الاتفاق الذي يقرؤه المدير: السلوكان وما يقدمه والموعد، لا غيرها من إجابات المشارك */
+export function agreementSummary(answers) {
+  const a = answers || {};
+  const txt = (v) => (Array.isArray(v) ? v.map((x) => (typeof x === 'object' && x ? Object.values(x).join(' ') : String(x ?? ''))).filter(Boolean).join('\n') : String(v ?? '')).trim().slice(0, 1500);
+  return { behaviors: txt(a.behaviors), manager: txt(a.manager), review: txt(a.review).slice(0, 40) };
+}

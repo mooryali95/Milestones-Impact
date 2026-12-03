@@ -185,6 +185,37 @@ function Cell({ kind, locked, value, label, onChange }) {
 const WEEK_VAL = /^(?:ال)?(?:أسبوع|اسبوع|week|wk|w)\s*[:.]?\s*(\d{1,3})(?:\s*[-–—]\s*(\d{1,3}))?$/i;
 // مرساة الأسابيع (م6.4): بداية الدفعة من الخادم (cohort_start)، فيُعرض تاريخ الأسبوع بجانب رقمه. بلاها يبقى الرقم وحده
 const WeekAnchor = createContext(null);
+// تأكيد المدير الاختياري (L-13 المرحلة 2): بريد واحد برابط، وإعادة واحدة. لا يوقف التسليم ولا الرحلة
+function ManagerConfirm({ mc, submitted, onChange }) {
+  const [name, setName] = useState(mc.suggest?.name || '');
+  const [email, setEmail] = useState(mc.suggest?.email || '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  if (mc.status === 'confirmed') return <p className="alert ok small" role="status" data-testid="agreement-confirmed">✓ أكّده مديرك{mc.name ? ` (${mc.name})` : ''}، و+{pointsAr(mc.points || 10)} أضيفت إلى رصيدك.</p>;
+  if (!submitted) return <p className="muted small" data-testid="agreement-manager-later">بعد التسليم تستطيع أن ترسله لمديرك ليؤكده بنقرة، وهذا اختياري.</p>;
+  const send = async () => {
+    setBusy(true); setErr('');
+    const r = await call('agreement.invite', { name, email });
+    setBusy(false);
+    if (r.success) onChange(r.confirm); else setErr(r.message);
+  };
+  const open = mc.can_send || mc.can_resend;
+  return (
+    <div className="card stack small" data-testid="agreement-manager">
+      <b>اطلب تأكيد مديرك <small className="mf-opt">(اختياري)</small></b>
+      {mc.status === 'pending' && <p className="muted">أُرسل الرابط{mc.name ? ` إلى ${mc.name}` : ''}، وننتظر تأكيده. اكتمل بندك بالتسليم.</p>}
+      {mc.status === 'expired' && <p className="muted">انقضى الرابط دون تأكيد. اكتمل بندك بالتسليم، ولك أن ترسله مرة أخرى.</p>}
+      {mc.status === 'none' && <p className="muted">يصل مديرك بريد واحد فيه ملخص الاتفاق وزر «أوافق على دعم هذا الاتفاق». بتأكيده تأخذ +{pointsAr(mc.points || 10)}.</p>}
+      {open ? <>
+        <label className="stack">اسم مديرك<input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="stack">بريد مديرك<input type="email" dir="ltr" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} /></label>
+        {err && <div className="alert err" role="alert">{err}</div>}
+        <div className="row"><button type="button" className="btn ghost sm" disabled={busy || !email.trim()} onClick={send}>{mc.can_resend ? 'أعد الإرسال (مرة واحدة)' : 'أرسل لمديرك'}</button></div>
+      </> : mc.status !== 'none' && <p className="muted">استُعملت إعادة الإرسال.</p>}
+    </div>
+  );
+}
+
 function PastNote({ f, value }) {
   const anchor = useContext(WeekAnchor);
   return pastDueFields([f], { [f.key]: value }, Date.now(), anchor).length ? <small className="alert warn small" role="status">اختر موعدًا بعد اليوم.</small> : null;
@@ -690,6 +721,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
             </div>
           )}
           </div>
+          {/* تأكيد المدير لاتفاق التعلم: اختياري لا يوقف شيئًا، يظهر بعد التسليم (agreement-confirm.ts) */}
+          {d.manager_confirm?.enabled && <ManagerConfirm mc={d.manager_confirm} submitted={!!d.submission && d.submission.status !== 'draft'} onChange={(mc) => setD((x) => ({ ...x, manager_confirm: mc }))} />}
           {/* علامات النموذج الجيد: طيّة واحدة قرب الإنهاء، مرآتها فحص ما قبل التسليم (presubmit.js) */}
           {!locked && (
             <details className="mf-guide ws-rubric">

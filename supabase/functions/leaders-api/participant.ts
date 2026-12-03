@@ -1678,7 +1678,9 @@ export async function modelGet(p: any, b: Body) {
     // الهدف الأكبر من البطاقة لحقل مربوط به (bind: 'objective')، يعرضه النموذج للقراءة وحدها
     objective: m.key === CHARTER_KEY ? null : binds.objective,
     // اتفاق التعلم: الراعي من البطاقة للقراءة، وسطر المقدمة بحسب بدء التدريب (learning-agreement.js)
-    ...(m.key === AGREEMENT_KEY ? { sponsor: binds.sponsor, intro_ar: agreementIntroAr(await trainingFromOf(p)) } : {}),
+    ...(m.key === AGREEMENT_KEY ? { sponsor: binds.sponsor, intro_ar: agreementIntroAr(await trainingFromOf(p)),
+      // تأكيد المدير الاختياري (المرحلة 2): تعذّر قراءته لا يوقف البطاقة
+      manager_confirm: await import('./agreement-confirm.ts').then((A) => A.confirmFor(p)).catch(() => ({ enabled: false })) } : {}),
     // sector: قطاع المشارك من ملفه، يختار به التطبيق المثال المحلول الأقرب (leaders-app/src/guide.js)
     success: true, model: m, submission, initiative, sector: p.sector || null, examples, reviewer,
     // نطاق العمل: تعرض البطاقة اختياره في أعلاها إن كان فارغًا (متابعة التخفيف)

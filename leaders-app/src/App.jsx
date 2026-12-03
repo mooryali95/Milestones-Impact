@@ -46,6 +46,7 @@ const Rater = lazyView(() => import('./screens/Rater.jsx'));
 const Sponsor = lazyView(() => import('./screens/Sponsor.jsx'));
 const SharedInitiative = lazyView(() => import('./screens/SharedInitiative.jsx'));
 const Outcome = lazyView(() => import('./screens/Outcome.jsx'));
+const Agree = lazyView(() => import('./screens/Agree.jsx'));
 const ExpertApply = lazyView(() => import('./screens/ExpertApply.jsx'));
 const ExpertOffer = lazyView(() => import('./screens/ExpertOffer.jsx'));
 const ExpertPortal = lazyView(() => import('./screens/ExpertPortal.jsx'));
@@ -160,6 +161,7 @@ export default function App() {
   if (location.pathname === '/sponsor') return <Shell tag="تأييد المبادرة" back={false}><Sponsor /></Shell>;
   // وثيقة مبادرة مشاركة برابط خاص من صاحبها (Share.jsx)، بلا حساب
   if (location.pathname === '/i') return <Shell tag="وثيقة مبادرة" back={false}><SharedInitiative /></Shell>;
+  if (location.pathname === '/agree') return <Shell tag="اتفاق التعلم" back={false}><Agree /></Shell>;
   if (location.pathname === '/outcome') return <Shell tag="تأكيد أثر المبادرة" back={false}><Outcome /></Shell>;
   if (location.pathname === '/expert') return <Shell tag="شبكة الخبراء"><ExpertApply /></Shell>;
   if (location.pathname === '/offer') return <Shell tag="طلب خدمة"><ExpertOffer /></Shell>;

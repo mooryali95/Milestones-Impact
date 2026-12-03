@@ -43,3 +43,45 @@ test('بعد بدء التدريب: سطر «ما تبقى من الرحلة»،
   await expect(page.locator('[data-field="sponsor"]')).not.toContainText('ما كتبته سابقًا');
   await expect(page.getByText('Broad & Newstrom (1992)').first()).toBeAttached();
 });
+
+// المرحلة 2: تأكيد المدير اختياري بعد التسليم، باقتراح المدير من 360، ولا يغيّر حالة البند
+test('بعد التسليم: طلب تأكيد المدير اختياري، والإرسال يعرض الانتظار', async ({ page }) => {
+  let sent = null;
+  await open(page, { submission: { status: 'submitted', answers: {} },
+    manager_confirm: { enabled: true, points: 10, status: 'none', can_send: true, can_resend: false, suggest: { name: 'خالد', email: 'boss@x.sa' } } });
+  // يُسجَّل بعد open فيُقدَّم على معالجها (الأحدث أولًا في Playwright)
+  await page.route(/functions\/v1\/leaders-api/, async (route, req) => {
+    const b = JSON.parse(req.postData() || '{}');
+    if (b.action !== 'agreement.invite') return route.fallback();
+    sent = b;
+    return route.fulfill({ json: { success: true, confirm: { enabled: true, points: 10, status: 'pending', name: b.name, can_send: false, can_resend: true } } });
+  });
+  const box = page.getByTestId('agreement-manager');
+  await expect(box).toContainText('(اختياري)');
+  await expect(box.locator('input[type="email"]')).toHaveValue('boss@x.sa');
+  await box.getByRole('button', { name: 'أرسل لمديرك' }).click();
+  await expect(box).toContainText('ننتظر تأكيده');
+  await expect(box.getByRole('button', { name: /أعد الإرسال/ })).toBeVisible();
+  expect(sent).toMatchObject({ name: 'خالد', email: 'boss@x.sa' });
+});
+
+test('المفتاح مطفأ: لا يظهر طلب تأكيد المدير', async ({ page }) => {
+  await open(page, { submission: { status: 'submitted', answers: {} }, manager_confirm: { enabled: false } });
+  await expect(page.getByTestId('agreement-manager')).toHaveCount(0);
+});
+
+test('صفحة المدير: ملخص الاتفاق وزر واحد بلا دخول', async ({ page }) => {
+  let confirmed = false;
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    if (b.action === 'agreement.get') return route.fulfill({ json: { success: true, done: false, leader: 'سارة', manager: 'خالد', summary: { behaviors: 'أفوض بوضوح', manager: 'لقاء شهري', review: '2027-01-10' } } });
+    if (b.action === 'agreement.confirm') { confirmed = true; return route.fulfill({ json: { success: true, done: true } }); }
+    return route.fulfill({ json: { success: false, message: 'x' } });
+  });
+  await page.goto(`${APP}agree?t=${'a'.repeat(43)}`);
+  await expect(page.getByText('أفوض بوضوح')).toBeVisible();
+  await expect(page.getByText('2027-01-10')).toBeVisible();
+  await page.getByTestId('agree-confirm').click();
+  await expect(page.getByTestId('agree-done')).toBeVisible();
+  expect(confirmed).toBe(true);
+});
