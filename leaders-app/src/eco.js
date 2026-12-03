@@ -38,6 +38,21 @@ export function ledger(s) {
   return { linked: (s?.links || []).filter((k) => tools.some((t) => t.key === k)).length, open: states.filter((x) => x.open).length, total: tools.length };
 }
 
+// رموز الأدوات (قرار المالك 2026-12-03): لكل أداة رمز من هوية المعيّن الأم، يُرسم داخل معيّنها في شبكة الأدوات. جدول واحد بالنص نفسه
+// في الأدوات (SSPDF/src/lib/ecoHub.js · ECO_GLYPH، والمخطِّط)، ويحرس تطابقه eco-glyph.test.js ببصمته. القيمة مسارات SVG في إطار 24×24
+// بخط 1.9 ونهايات مستديرة. ثابت محلي وحده: لا يدخله نص من الخادم، ومفتاح لا يعرفه الجدول يأخذ المعيّن البسيط (ECO_GLYPH_ANY)
+export const ECO_GLYPH = {
+  leaders: '<path d="M5 17l7-7 7 7"/><path d="M12 3.2l2.3 2.3-2.3 2.3-2.3-2.3z" fill="currentColor" stroke="none"/>',
+  planner: '<path d="M4 7h9"/><path d="M9 12h11"/><path d="M6 17h7"/>',
+  sspdf: '<path d="M12 20v-6"/><path d="M12 14L6.5 8.5"/><path d="M12 14l5.5-5.5"/><path d="M17.5 3.6l2.4 2.4-2.4 2.4-2.4-2.4z" fill="currentColor" stroke="none"/><path d="M6.5 4.4l1.8 1.8-1.8 1.8-1.8-1.8z" stroke-width="1.5"/>',
+  matrix: '<path d="M12 2.8l3 3-3 3-3-3z"/><path d="M5.8 9l3 3-3 3-3-3z"/><path d="M18.2 9l3 3-3 3-3-3z"/><path d="M12 15.2l3 3-3 3-3-3z" fill="currentColor"/>',
+};
+export const ECO_GLYPH_ANY = '<path d="M12 6l6 6-6 6-6-6z"/>';
+// مسارات الرمز سمات جاهزة لعناصر <path> في React (stroke-width تصير strokeWidth): تُقرأ من الثابت المحلي وحده، بلا حقن نص
+const camel = (k) => k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+export const glyphPaths = (key) => [...(Object.prototype.hasOwnProperty.call(ECO_GLYPH, key) ? ECO_GLYPH[key] : ECO_GLYPH_ANY).matchAll(/<path ([^>]*?)\/>/g)]
+  .map((m) => Object.fromEntries([...m[1].matchAll(/([a-z-]+)="([^"]*)"/g)].map((a) => [camel(a[1]), a[2]])));
+
 // صفوف لوحة الأدوات بمواصفة الأدوات (SSPDF/src/lib/ecoHub.js · hubRows): الأداة الحالية أولًا («أنت هنا»، لا تُضغط)،
 // ثم الأدوات الأخرى بترتيب السجل، والمصفوفة صف هادئ أخير. لكل صف حاله (toolState) كما هي
 export const ECO_HERE_NOTE = ECO_NOTE.here;
