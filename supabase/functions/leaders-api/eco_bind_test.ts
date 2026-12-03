@@ -192,6 +192,28 @@ Deno.test('وجهة في القائمة: عنوان المصدر يُجاب له
   } finally { restore(); }
 });
 
+Deno.test('وجهة في القائمة (5ب): غير المربوطة لا تُصدر إليها ولا تُستبدل فيها، وغيرها من الوجهات كما كانت', opts, async () => {
+  const restore = install();
+  try {
+    const only = new Set(['sspdf']);
+    assertEquals(await code(mint({}, only)), [409, 'eco_refresh']);
+    assertEquals(await code(ECO.ticket(P, { app: 'sspdf' }, only)), [409, 'eco_refresh']);
+    assertEquals(mem.tickets.size, 0);
+    // تذكرة غير مربوطة صدرت قبل الفتح بثوانٍ: لا تُستبدل بعده، ولا تُحرق، والرد هو الرد العام
+    const old = await mint();
+    assertEquals(await ECO.redeem({ app: 'sspdf', ticket: old.ticket }, only), NO);
+    assertEquals(mem.tickets.size, 1);
+    // إفراغ القائمة يعيد الطريق القديم في لحظة: التذكرة نفسها تُستبدل
+    assertEquals((await ECO.redeem({ app: 'sspdf', ticket: old.ticket }, new Set()) as any).ok, true);
+    // وجهة خارج القائمة لا يمسها شيء
+    const u: any = await ECO.ticket(P, { app: 'planner' }, only);
+    assertEquals((await ECO.redeem({ app: 'planner', ticket: u.ticket }, only) as any).ok, true);
+    // والمربوطة إلى الوجهة المفتوحة تُستبدل بسرها
+    const t = await mint({ challenge: await challengeOf(V) }, only);
+    assertEquals((await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: V }, only) as any).ok, true);
+  } finally { restore(); }
+});
+
 Deno.test('eco.ticket من القادة: البريد غير الموثق لا يعبر، مربوطة كانت التذكرة أو غير مربوطة', opts, async () => {
   const restore = install();
   try {
