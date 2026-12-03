@@ -3,7 +3,8 @@
 // ════════════════════════════════════════════════════════════════
 // المنسق يرى جهته فقط: الجهة تُشتق من جلسته على الخادم ولا تُقبل من
 // الطلب أبدًا، والحقول تمر عبر coordParticipant حسب صلاحياته.
-import { journeyFor } from './participant.ts';
+import { journeyFor, passChecklistFor } from './participant.ts';
+import { passTallyAr } from './pass.js';
 import { cohortMemberIds, journeyDefinition, orgCohortSetups } from './programs.ts';
 import { journeyMap, mapLanes, orgMapCohorts, rosterAgrees, stageNow } from './journey-map.js';
 import { rolesOf, wrongDoor } from './doors.ts';
@@ -158,6 +159,7 @@ export async function dashboardFor(c: any) {
   const progressBy: Record<string, number> = {};
   const stageBy: Record<string, string | null> = {};
   const nowBy: Record<string, any> = {};
+  const passBy: Record<string, string | null> = {};
   const journeys: Record<string, any> = {};
   const queue = [...(rows as any[])];
   await Promise.all(Array.from({ length: 8 }, async () => {
@@ -166,6 +168,8 @@ export async function dashboardFor(c: any) {
       const j: any = await journeyFor(r, { lite: true });
       journeys[r.id] = j;
       progressBy[r.id] = j.progress;
+      // شروط الشهادة من القائمة نفسها التي يراها المشارك، وتعذّرها لا يُسقط اللوحة
+      passBy[r.id] = await passChecklistFor(r, j).then(passTallyAr).catch(() => null);
       // المرحلة الجارية من الرحلة نفسها التي يراها المشارك (التدقيق 2026-11-10، البند 8.2): كانت الجهة ترى «معتمد المستوى»
       // والمشارك نفسه في «التدريب»
       // ومن يسير في مرحلتين معًا تُسميان معًا (currentStages، التوازي 2)، والمسار المستمر بجانبهما لا مكانهما
@@ -180,7 +184,7 @@ export async function dashboardFor(c: any) {
   const shared = new Set((rows as any[]).filter((r: any) => orgShared(r)).map((r: any) => r.id));
 
   // الأرقام المجمّعة من كل مشاركي الجهة، والصفوف الفردية تمر عبر الصلاحيات (بلا «القائمة» لا صف واحد)
-  const full = d.participants.map((p: any) => ({ ...p, progress: progressBy[p.id] ?? 0, stage: stageBy[p.id] ?? null,
+  const full = d.participants.map((p: any) => ({ ...p, progress: progressBy[p.id] ?? 0, stage: stageBy[p.id] ?? null, pass_tally: passBy[p.id] ?? null,
     stages: nowBy[p.id]?.stages || [], tracks: nowBy[p.id]?.tracks || [], levels: shared.has(p.id) ? levelsBy[p.id] || null : null }));
   const participants = full.map((p: any) => coordParticipant(p, perms)).filter(Boolean);
   // D18: المسار مشتق من المستويات، فيُحصى لمن خرجت مستوياته وحدهم (صلاحية المستويات وموافقة المشارك)،

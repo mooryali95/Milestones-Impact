@@ -22,6 +22,7 @@ export const COHORT_EXPORT_COLUMNS = [
   { key: 'initiative', label: 'عنوان المبادرة' },
   { key: 'sponsor', label: 'الراعي' },
   { key: 'readiness', label: 'الجاهزية %' },
+  { key: 'pass_tally', label: 'شروط الشهادة' },
   { key: 'score', label: 'الدرجة' },
   { key: 'approved_at', label: 'تاريخ الاعتماد' },
   { key: 'doc_status', label: 'حالة الوثيقة' },
@@ -42,7 +43,7 @@ export const docState = (status) => (status === 'approved' ? 'approved' : 'previ
 const byName = (a, b) => String(a.full_name || '').localeCompare(String(b.full_name || ''), 'ar');
 
 /** صفوف الملخص: المعتمد وحده من أعضاء الدفعة (أو الكل مع include='all')، ومع orgId صفوف تلك الجهة وحدها، مرتبة بالاسم */
-export function exportRows({ people = [], capstones = [], charters = [], orgId = null, include = 'approved' } = {}) {
+export function exportRows({ people = [], capstones = [], charters = [], orgId = null, include = 'approved', pass = {} } = {}) {
   const byP = new Map(people.map((p) => [p.id, p]));
   const title = new Map(charters.map((c) => [c.participant_id, text(c.answers?.title)]));
   const all = exportInclude(include) === 'all';
@@ -55,7 +56,7 @@ export function exportRows({ people = [], capstones = [], charters = [], orgId =
         participant_id: c.participant_id, full_name: text(p.full_name), organization: text(p.organization_name),
         initiative: title.get(c.participant_id) || null, sponsor: text(c.sponsor_name),
         readiness: num(c.readiness), score: num(c.score), approved_at: c.status === 'approved' && c.approved_at ? String(c.approved_at).slice(0, 10) : null,
-        doc_status: docState(c.status),
+        doc_status: docState(c.status), pass_tally: pass[c.participant_id] ?? null,
       };
     })
     // المعتمدة أولًا ثم غير المعتمدة في قسم مستقل من الكتاب، وبالاسم داخل كل قسم

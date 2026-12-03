@@ -714,6 +714,10 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
 // وصف الوثيقة وإعدادها (capstoneSettingsOf) لدرجتها وحقوقها. المكوّن في الصيغة 1 بقيمته المحتسبة فقط: المؤشر المستمر،
 // أو لقطة التقييم المعتمد، وما سواها «لم يُحتسب بعد»
 async function passChecklistOf(p: any, def: any, journey: any[], fe: any, fc: any, continuous: any) {
+  if (fc === undefined) {
+    const finalEval = def.program_id ? (await db.from('programs').select('final_eval').eq('id', def.program_id).maybeSingle()).data?.final_eval ?? null : null;
+    fc = finalConfig(finalEval);
+  }
   const formula = passFormulaOf(def.cohort);
   const docEnabled = journey.some((s: any) => (s?.items || []).some((r: any) => r?.kind === 'capstone'));
   const [cap, docCfg]: [any, any] = await Promise.all([
@@ -1737,4 +1741,10 @@ export async function achievements(p: any) {
   await approvedLevels(p);
   const pts = await pointsOf(p.id);
   return { success: true, ...pts };
+}
+
+// «شروط الشهادة X من Y» للتصدير ولوحة المنسق (توحيد التقدم، المرحلة 5): القائمة نفسها من رحلة محسوبة مسبقًا أو من الرحلة الخفيفة
+export async function passChecklistFor(p: any, j: any = null) {
+  const jj: any = j || await journeyFor(p, { lite: true });
+  return passChecklistOf(p, jj.def, jj.journey || [], jj.fe || null, undefined, jj.continuous || null);
 }

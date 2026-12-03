@@ -297,7 +297,7 @@ export function PassCard({ c }) {
   if (!c?.items?.length) return null;
   return (
     <section className="la-card" aria-labelledby="pj-pass-h" data-testid="pj-pass">
-      <div className="la-row between"><h3 id="pj-pass-h">طريقه إلى الشهادة</h3>{c.total > 0 && <span className="la-muted small">{c.done} من {c.total}</span>}</div>
+      <div className="la-row between"><h3 id="pj-pass-h">طريقه إلى الشهادة</h3>{c.total > 0 && <span className="la-muted small">شروط الشهادة {c.done} من {c.total}</span>}</div>
       {c.note && <p className="la-muted small">{c.note}</p>}
       <ul className="pj-pass">
         {c.items.map((it) => (

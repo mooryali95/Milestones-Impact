@@ -1166,6 +1166,8 @@ export function coordParticipant(p, perms) {
   // من يسير في مرحلتين معًا (التوازي 2): المرحلتان باسميهما للمرشّح، والمسار المستمر الجاري بجانبهما. برنامج بلا توازٍ ولا مسار لا يضيف شيئًا
   if (inProgram(p.status) && Array.isArray(p.stages) && p.stages.length > 1) out.stages = p.stages;
   if (inProgram(p.status) && Array.isArray(p.tracks) && p.tracks.length) out.tracks = p.tracks;
+  // «شروط الشهادة X من Y» (توحيد التقدم، المرحلة 5): من passChecklist نفسها، ولا درجة فيها
+  if (inProgram(p.status) && p.pass_tally) out.pass_tally = p.pass_tally;
   if (perms.activity) out.last_login_at = p.last_login_at || null;
   if (perms.contact) { out.email = p.email || null; out.phone = p.phone || null; }
   // D18: المسار مشتق من المستويات الثلاثة (مفتاحه وملف تعريفه)، فيخرج معها وحدها:

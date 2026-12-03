@@ -13,6 +13,21 @@ import { exportFormat, resolveScope } from './export-plan.js';
 import { listed } from './counting.ts';
 import type { Admin } from './admin.ts';
 import { orgShared } from './org-share.js';
+import { passTallyAr } from './pass.js';
+
+// «شروط الشهادة X من Y» لكل عضو (توحيد التقدم، المرحلة 5): passChecklist نفسها التي يراها المشارك، بثمانية عمّال كلوحة المنسق
+async function passTallies(ids: string[]) {
+  if (!ids.length) return {};
+  const { passChecklistFor } = await import('./participant.ts');
+  // counting-exempt: معرّفات صفوف التصدير نفسها بعد العد والحصر
+  const people: any[] = await allFor(ids, () => db.from('participants').select('*').order('id'), 'id');
+  const out: Record<string, string | null> = {};
+  const queue = [...people];
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    for (let p = queue.shift(); p; p = queue.shift()) out[p.id] = await passChecklistFor(p).then(passTallyAr).catch(() => null);
+  }));
+  return out;
+}
 
 type Body = Record<string, any>;
 type Actor = { kind: 'admin' | 'coordinator'; actor: string | null; orgId?: string | null; scores?: boolean };
@@ -42,7 +57,14 @@ async function orgMembers(orgId: string) {
 export const coordCells = (who: Actor, consented: Set<unknown>, r: any) => (who.kind !== 'coordinator' ? r
   : { ...r, score: null, readiness: who.scores && consented.has(r.participant_id) ? r.readiness : null });
 
-const DEPS = { members: cohortMemberIds, orgMembers, load, audit };
+// الشروط لمن يدخل التصدير وحده (أعضاء النطاق ممن لهم وثيقة)، فلا تُحسب رحلة من لا صف له
+const tallies = (deps: any, data: any, orgId: string | null) => {
+  if (!deps.passTallies) return {};
+  const inScope = new Set((data.people || []).filter((p: any) => !orgId || p.organization_id === orgId).map((p: any) => p.id));
+  return deps.passTallies([...new Set((data.capstones || []).map((c: any) => c.participant_id))].filter((id: any) => inScope.has(id)));
+};
+
+const DEPS = { members: cohortMemberIds, orgMembers, load, audit, passTallies };
 
 export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
   if (b.scope === 'organization') return orgExport(who, b, deps);
@@ -56,7 +78,7 @@ export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
   // D18 كما في orgDoc: الجاهزية والدرجة للمنسق بصلاحية المستويات وموافقة المشارك معًا، والمدير يراها دائمًا
   const consented = new Set((data.people || []).filter((p: any) => orgShared(p)).map((p: any) => p.id));
   // منسق الجهة يصدّر كل وثائق جهته بكل حالاتها (قرار المالك 2026-11-29)، والحصر في جهته من orgId هنا
-  const rows = withoutContact(exportRows({ ...data, orgId, include })).map((r: any) =>
+  const rows = withoutContact(exportRows({ ...data, orgId, include, pass: await tallies(deps, data, orgId) })).map((r: any) =>
     coordCells(who, consented, r));
   const volumes = volumesOf(rows);
   const skipped = skippedRows({ ...data, orgId }, rows);
@@ -90,7 +112,7 @@ async function orgExport(who: Actor, b: Body, deps: any) {
   const include = exportInclude(b.include);
   const data = await deps.load(m.ids, include);
   const consented = new Set((data.people || []).filter((p: any) => orgShared(p)).map((p: any) => p.id));
-  const rows = withoutContact(exportRows({ ...data, orgId: s.id, include })).map((r: any) =>
+  const rows = withoutContact(exportRows({ ...data, orgId: s.id, include, pass: await tallies(deps, data, s.id) })).map((r: any) =>
     coordCells(who, consented, r));
   const volumes = volumesOf(rows);
   const skipped = skippedRows({ ...data, orgId: s.id }, rows);

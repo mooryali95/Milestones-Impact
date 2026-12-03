@@ -249,3 +249,12 @@ export function passChecklist(facts = {}) {
   // optional-exempt: items بنود القائمة لا بنود الرحلة؛ عدّ التدريب من trainingFacts (countedItems)
   return { title: PROGRESS_TERMS_AR.pass, formula, basis: out.basis, note, items, done, total: gates.length, complete: approved, passed };
 }
+
+/**
+ * «شروط الشهادة X من Y» للتصدير ولوحة المنسق وملف المشارك (توحيد التقدم، المرحلة 5): من passChecklist نفسها بلا حساب جديد.
+ * صيغة 1 بلا بنود معدودة تعيد null (لا مجموع ولا توقع)
+ */
+export function passTallyAr(list) {
+  if (!list || !(Number(list.total) > 0)) return null;
+  return `${list.done} من ${list.total}`;
+}

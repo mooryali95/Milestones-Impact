@@ -70,7 +70,7 @@ async function load(ps: any[], groups: string[], admin = false) {
     for (const c of cs as any[]) out.capstones[c.participant_id] = c;
   }));
   if (n.status) jobs.push((async () => {
-    const [{ journeyFor }, { lastActiveFor }] = await Promise.all([import('./participant.ts'), import('./admin.ts')]);
+    const [{ journeyFor, passChecklistFor }, { lastActiveFor }, { passTallyAr }] = await Promise.all([import('./participant.ts'), import('./admin.ts'), import('./pass.js')]);
     out.active = await lastActiveFor(ps);
     // الحضور من مصدره الواحد (workshopStatus عبر journeyFor): أيام التدريب حين تُعد بالأيام، وإلا الورش الإلزامية، count من total
     const queue = [...ps];
@@ -78,7 +78,9 @@ async function load(ps: any[], groups: string[], admin = false) {
       for (let p = queue.shift(); p; p = queue.shift()) {
         const j: any = await journeyFor(p, { lite: true }).catch(() => null);
         if (!j) continue;
-        out.journeys[p.id] = { stage: stageNow(j.journey || []).stage, progress: j.progress ?? null };
+        // شروط الشهادة من passChecklist نفسها التي يراها المشارك (توحيد التقدم، المرحلة 5)
+        const pass = await passChecklistFor(p, j).then(passTallyAr).catch(() => null);
+        out.journeys[p.id] = { stage: stageNow(j.journey || []).stage, progress: j.progress ?? null, pass };
         out.attendance[p.id] = attendanceOf(j.journey || []);
       }
     }));
