@@ -74,3 +74,33 @@ test.describe('محاكاة آيفون', () => {
   test.use({ ...iphone, locale: 'ar-SA' });
   test('زر الحفظ والإغلاق داخل الشاشة والحفظ يُرسل', async ({ page }) => { await check(page, 'iphone13'); });
 });
+
+// المرحلة 2: لا حفظ صامت. خطأ التحقق يُظهر سطر حالة ويركّز أول حقل غير صالح، ولا لوحة مفاتيح عند الفتح، ولا طلب منسق بلا تغيير
+test.describe('هاتف 390×745: لا حفظ صامت', () => {
+  test.use({ viewport: { width: 390, height: 745 }, hasTouch: true, isMobile: true });
+  test('خطأ التحقق يظهر ويركّز الحقل، والتاريخ بعرض عموده', async ({ page }) => {
+    const calls = await openOrg(page);
+    const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
+    const name = f.getByRole('textbox', { name: 'اسم الجهة *' });
+    await expect(name).toBeVisible();
+    await expect(name).not.toBeFocused();
+    const date = f.locator('input[type="date"]').first();
+    await date.scrollIntoViewIfNeeded();
+    const [dw, cw] = await date.evaluate((el) => [el.getBoundingClientRect().width, el.closest('.of-field').getBoundingClientRect().width]);
+    expect(dw).toBeGreaterThanOrEqual(cw - 2);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/p2-date.png` });
+    await name.fill('');
+    await f.getByRole('button', { name: 'حفظ التعديلات' }).click();
+    await expect(f.locator('.of-status')).toHaveText('تعذّر الحفظ: راجع حقلًا واحدًا');
+    await expect(f.locator('.of-status')).toHaveAttribute('aria-live', 'polite');
+    await expect(name).toBeFocused();
+    await inViewport(page, name);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/p2-error.png` });
+    expect(calls.some((c) => c.action === 'admin.save')).toBe(false);
+    await name.fill('وزارة التجربة الجديدة');
+    await expect(f.locator('.of-status')).toBeHidden();
+    await f.getByRole('button', { name: 'حفظ التعديلات' }).click();
+    await expect.poll(() => calls.find((c) => c.action === 'admin.save')).toMatchObject({ entity: 'organizations' });
+    expect(calls.some((c) => c.action === 'admin.coordinator-save')).toBe(false);
+  });
+});

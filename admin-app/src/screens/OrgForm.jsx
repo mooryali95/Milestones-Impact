@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // الحفظ يكتب الجهة ثم منسقها (إن فُعّل حساب الاطلاع) في خطوة واحدة للمدير.
 // الحذف لا يتم إلا بعد عرض أثره وكتابة اسم الجهة، والإيقاف هو البديل المقترح.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { domainsOf, inviteUrl, L, orgColor, isSuperAdminUser } from '../leaders.js';
 import { session } from '../api.js';
 import { hostOf, INVITE_CODE_RE, INVITE_CODE_RULE_AR, orgDomainIssue } from '../../../supabase/functions/leaders-api/domains.js';
@@ -34,6 +34,23 @@ export function validateOrg(v, coord, prevCode = '') {
   } else if (coord.email && !EMAIL.test(coord.email.trim())) e.coord_email = 'البريد غير صحيح';
   return e;
 }
+
+// سطر الحالة عند الحفظ مع حقول غير صالحة: لا يكون الحفظ صامتًا (تدقيق الهاتف)
+export function saveErrorLine(n) {
+  if (!n) return '';
+  const what = n === 1 ? 'حقلًا واحدًا' : n === 2 ? 'حقلين' : n <= 10 ? `${n} حقول` : `${n} حقلًا`;
+  return `تعذّر الحفظ: راجع ${what}`;
+}
+
+// طلب حفظ المنسق: لحساب جديد، أو حين تتغير بياناته؛ لا يُرسل مع كل حفظ للجهة
+export function coordNeedsSave(coord, initialCoord, coordinator) {
+  if (!coord.enabled) return false;
+  if (!coordinator) return true;
+  return ['email', 'full_name', 'phone'].some((k) => (coord[k] || '').trim() !== (initialCoord[k] || '').trim()) || !initialCoord.enabled;
+}
+
+// على اللمس لا يُفتح التحرير بلوحة مفاتيح تغطي النموذج
+const isTouch = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 
 // حقل بعنصر إدخال واحد يُلفّ بـ label فيُربط اسمه به تلقائيًا؛
 // والمجموعات (ألوان، نطاقات، عدّاد، مفتاح) تُعلَّم بـ group فتأخذ role=group
@@ -188,6 +205,15 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
   const [touched, setTouched] = useState({});
   const [busy, setBusy] = useState(false);
   const [serverErr, setServerErr] = useState('');
+  const formRef = useRef(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!attempt) return;
+    const bad = formRef.current?.querySelector('.of-field.bad');
+    if (!bad) return;
+    bad.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    bad.querySelector('input, select, textarea, button')?.focus({ preventScroll: true });
+  }, [attempt]);
   // جهة جديدة: برنامجها ودفعتها من المصدر الواحد (البرنامج يعرّف الرحلة، والدفعة تخصّصها للجهة)
   const [programs, setPrograms] = useState([]);
   const [plan, setPlan] = useState({ cohort: true, program_id: '', starts_on: '' });
@@ -243,7 +269,7 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
     e?.preventDefault();
     setTouched({ all: true });
     const next = { ...v, ...patch };
-    if (Object.keys(validateOrg(next, coord, org?.invite_code || '')).length) return;
+    if (Object.keys(validateOrg(next, coord, org?.invite_code || '')).length) { setAttempt((n) => n + 1); return; }
     // بريد منسق بلا حساب: لا تصله دعوة ولا رابط التسجيل، فيُنبَّه الحافظ قبل الحفظ إن كان البريد جديدًا
     if (contactOnly && (!org || coord.email.trim().toLowerCase() !== (org.contact_email || '')) && !(await confirm(`لن يصل إلى ${coord.email.trim()} أي بريد: يُحفظ جهة اتصال فقط، بلا دعوة ولا رابط تسجيل للموظفين. الحفظ هكذا؟`, { ok: 'احفظ بلا دعوة' }))) return;
     setBusy(true); setServerErr('');
@@ -268,7 +294,7 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
       if (!c.success) { setBusy(false); return setServerErr(`حُفظت الجهة، لكن دفعتها لم تُنشأ: ${c.message}. صحّح وأعد الحفظ فتُكمل الجهة نفسها، أو أنشئها من صفحة الجهة.`); }
       setMade((m) => ({ ...m, id: orgId, cohort: true }));
     }
-    if (coord.enabled && orgId) {
+    if (orgId && coordNeedsSave(coord, initialCoord, coordinator)) {
       const c = await L('admin.coordinator-save', { organization_id: orgId, email: coord.email, full_name: coord.full_name, phone: coord.phone });
       if (!c.success) { setBusy(false); return setServerErr(`حُفظت الجهة، لكن حساب المنسق لم يُحفظ: ${c.message}`); }
       if (c.invited) note = `تم الحفظ، وأُرسلت الدعوة إلى ${coord.email}`;
@@ -292,7 +318,7 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
 
   return (
     <div className="mid-ov of-ov" onMouseDown={(e) => e.target === e.currentTarget && close(false)}>
-      <form className="of" role="dialog" aria-modal="true" aria-label={org ? `جهة: ${org.name}` : 'جهة جديدة'} onSubmit={save} noValidate>
+      <form ref={formRef} className="of" role="dialog" aria-modal="true" aria-label={org ? `جهة: ${org.name}` : 'جهة جديدة'} onSubmit={save} noValidate>
         <header className="of-head">
           <span className="la-org-mark" style={{ '--org': orgColor(v) }}>{mark}</span>
           <div><small>{org ? 'تحرير جهة' : 'جهة جديدة'}</small><h3>{v.name || 'بلا اسم بعد'}</h3></div>
@@ -303,7 +329,7 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
           <section className="of-sec">
             <h4>بيانات الجهة</h4>
             <div className="of-grid">
-              <Field label="اسم الجهة *" error={err('name')} wide><input autoFocus value={v.name} onChange={set('name')} maxLength={200} aria-invalid={!!err('name')} /></Field>
+              <Field label="اسم الجهة *" error={err('name')} wide><input autoFocus={!(org && isTouch())} value={v.name} onChange={set('name')} maxLength={200} aria-invalid={!!err('name')} /></Field>
               <Field label="الاسم بالإنجليزية" hint="للسطر الإنجليزي في الشهادة" wide><input dir="ltr" value={v.name_en} onChange={set('name_en')} maxLength={200} /></Field>
               <Field label="اسم مختصر" hint="يظهر في الشارات والجداول" error={err('short_name')}><input value={v.short_name} onChange={set('short_name')} maxLength={40} /></Field>
               <Field label="القطاع"><input value={v.sector} onChange={set('sector')} placeholder="حكومي، خاص، غير ربحي…" /></Field>
@@ -443,6 +469,7 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
 
         <footer className="of-foot">
           {serverErr && <div className="la-err" role="alert">{serverErr}</div>}
+          <div className="of-status la-err" aria-live="polite">{touched.all ? saveErrorLine(Object.keys(errors).length) : ''}</div>
           <div className="la-row">
             <button className="btn-sm primary" type="submit" disabled={busy || (org && !dirty)}>{busy ? 'جارٍ الحفظ…' : org ? 'حفظ التعديلات' : 'إنشاء الجهة'}</button>
             <button className="btn-sm ghost" type="button" onClick={() => close(false)}>إلغاء</button>
