@@ -36,7 +36,7 @@ import { canReplaceFile } from '../../../supabase/functions/leaders-api/upload-f
 import { DEMO_SAMPLE_AR, DEMO_SKIPPED_AR } from '../../../supabase/functions/leaders-api/demo-stage.js';
 import { journeyPhases } from '../../../supabase/functions/leaders-api/stage-move.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
-import { stagePercent, returnStateAr, nextAction } from '../participant-next.js';
+import { ringPercent, returnStateAr, nextAction } from '../participant-next.js';
 import { fitCertificate, isPhone } from '../cert-mobile.js';
 const CONTACT_EMAIL = CONTACT.email;
 
@@ -1107,7 +1107,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
             {phaseRail(journey).map((ph) => <div key={ph.key} className={ph.state}><i />{ph.title}</div>)}
           </div>
         </div>
-        <Ring value={stagePercent(journey)} />
+        <Ring value={ringPercent(me)} />
       </section>
       {/* النتيجة الختامية تحت الرأس مباشرة، ومعها سطر «التالي» بحسب القرار (finalView): لا تُدفن تحت أقسام الرحلة */}
       {me.final && (

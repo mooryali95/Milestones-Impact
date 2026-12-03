@@ -3,10 +3,16 @@
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 import { stageTally, stagesOfAr } from './journey-copy.js';
 
-/** نسبة التقدم من المراحل المعدودة وحدها، فتطابق «أنجزت X من N» في الرأس */
+/** نسبة المراحل المنجزة وحدها: بديل نصي عند غياب رقم الخادم (انقطاع الاتصال) لا مصدر للحلقة */
 export function stagePercent(journey) {
   const { done, total } = stageTally(journey || []);
   return total ? Math.round((done / total) * 100) : 0;
+}
+
+/** رقم الحلقة: me.progress (journeyProgress على الخادم) مصدرًا واحدًا مع المنسق والتنبيه والملخص، وstagePercent بديل فقط */
+export function ringPercent(me) {
+  const v = Number(me?.progress);
+  return me?.progress != null && Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : stagePercent(me?.journey);
 }
 
 /** سطر العودة: ما أُنجز وما بقي */

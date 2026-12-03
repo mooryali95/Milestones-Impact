@@ -5,6 +5,7 @@
 // بلا محور يعود المدخل نفسه (المرجع ذاته)، فالدفعات غير المفعلة لا يتغير لها حرف. إلغاء المفتاح يعيد كل شيء، فالإنجاز
 // محفوظ في صفوفه ولا يُمس.
 import { GATE_STAGE_KEYS, stageRules } from './journey.js';
+import { journeyProgress } from './logic.js';
 
 export const FOCUS_INITIATIVE = 'initiative';
 export const FOCUS_VALUES = Object.freeze([FOCUS_INITIATIVE]);
@@ -44,7 +45,8 @@ export function focusStages(stages, requirements, focus) {
 const capstoneItems = (journey) => (journey || []).flatMap((s) => (s.items || []).filter((i) => i.kind === 'capstone'));
 const pct = (done, total) => (total ? Math.round((done / total) * 100) : 0);
 
-// النسبتان المنفصلتان: «الوثيقة» من فصولها (أو اعتمادها)، و«الرحلة» من كل مرحلة متتابعة كانت إلزامية في البرنامج
+// النسبتان المنفصلتان (غلاف رقيق، تصور توحيد التقدم 2026-12-03): «الوثيقة» من فصولها (أو اعتمادها)،
+// و«الرحلة» هي journeyProgress نفسها التي تقرؤها الحلقة والمنسق والتنبيه، فلا صيغة ثالثة
 export function focusProgress(journey) {
   const caps = capstoneItems(journey);
   let dDone = 0, dTotal = 0;
@@ -53,13 +55,7 @@ export function focusProgress(journey) {
     if (Array.isArray(sec) && sec.length) { dTotal += sec.length; dDone += sec.filter((x) => x.saved).length; }
     else { dTotal += 1; dDone += c.status === 'done' ? 1 : 0; }
   }
-  const stages = (journey || []).filter((s) => !(s.lane || stageRules(s).lane) && (s.focus_original_mode || s.stage_mode || 'required') === 'required');
-  let score = 0;
-  for (const s of stages) {
-    if (s.status === 'done') score += 1;
-    else if (s.total) score += (s.done || 0) / s.total;
-  }
-  return { document: pct(dDone, dTotal), journey: stages.length ? Math.round((score / stages.length) * 100) : 0 };
+  return { document: pct(dDone, dTotal), journey: journeyProgress(journey || []) };
 }
 
 // ما يعرضه المشارك: المحور ونسبتاه ومفاتيح «متاح لك أيضًا»، أو null بلا محور
