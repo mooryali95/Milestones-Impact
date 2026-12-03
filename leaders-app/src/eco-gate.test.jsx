@@ -144,6 +144,25 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
     expect(live.textContent).toBe('');
     expect($('.eco-panel .eco-err')).toBeNull();
   });
+  it('أداة أذن الخادم بعبورها المباشر (hop): التبويب يُفتح على «#eco-go=leaders» بلا طلب تذكرة، والنبض يهدأ بعد لحظة', async () => {
+    const tab = { opener: {}, close: vi.fn(), location: { replace: vi.fn() } };
+    vi.spyOn(window, 'open').mockReturnValue(tab);
+    await open({ ...MEMBER, apps: APPS.map((a) => ({ ...a, url: `${a.url}.example`, hop: a.key === 'sspdf' })) });
+    await click(row('sspdf'));
+    expect(window.open).toHaveBeenCalledWith('https://s.example#eco-go=leaders', '_blank');
+    expect(call).not.toHaveBeenCalled();
+    expect(doorBtn.classList.contains('is-crossing')).toBe(true);
+    await tick(950);
+    expect(doorBtn.classList.contains('is-crossing')).toBe(false);
+    expect([tab.opener, tab.close.mock.calls.length, tab.location.replace.mock.calls.length]).toEqual([null, 0, 0]);
+    expect($('.eco-panel .eco-err')).toBeNull();
+    // أداة بلا إذن في الحال نفسها تعبر بالتذكرة كما كانت
+    call.mockResolvedValue({ success: true, ticket: T, url: 'https://planner.example' });
+    await click(row('planner'));
+    await tick();
+    expect(window.open).toHaveBeenLastCalledWith('', '_blank');
+    expect(call.mock.calls[0].slice(0, 2)).toEqual(['eco.ticket', { app: 'planner' }]);
+  });
   it('فشل العبور: يُغلق التبويب وتُعرض الجملة الواحدة', async () => {
     call.mockResolvedValue({ success: false, message: 'غير ذلك' });
     const tab = { opener: {}, close: vi.fn(), location: { replace: vi.fn() } };

@@ -31,7 +31,23 @@ export async function ecoTicket(app, { ask = call, sleep = wait } = {}) {
   }
 }
 
-export async function ecoCross(tool, { win = window, ...opts } = {}) {
+// العبور الذي تبدؤه الوجهة (المرحلة 5ب)، بمواصفة hubCross في الأدوات: لأداة أذن بها الخادم في الحال (hop) وعنوانها https،
+// يُفتح التبويب مع الضغطة نفسها على الأداة مباشرة بطلب عبور «#eco-go=leaders» وبلا تذكرة. الأداة تعود إلى القادة ببصمة سرها
+// فتصدر لها التذكرة مربوطة بمتصفحها (eco-ask.js). النبض يبقى لحظة ثم يهدأ: التبويب الجديد يحمل إطاره من أول رسم.
+// بلا إذن الخادم أو بلا عنوان صالح يجري العبور بالتذكرة كما كان.
+export const ECO_FROM = 'leaders';
+export const ECO_CROSS_PULSE = 900;
+export const ecoDirect = (tool) => (tool?.hop === true && typeof tool?.url === 'string' && /^https:\/\/[^/#?\s]+/.test(tool.url) ? tool.url.replace(/#.*$/, '') : null);
+
+export async function ecoCross(tool, { win = window, pulse = wait, ...opts } = {}) {
+  const dest = ecoDirect(tool);
+  if (dest) {
+    const go = `${dest}#eco-go=${ECO_FROM}`;
+    const direct = win.open(go, '_blank');
+    if (direct) { try { direct.opener = null; } catch { /* متصفح يمنعها */ } } else win.location.assign(go);
+    await pulse(ECO_CROSS_PULSE);
+    return { ok: true };
+  }
   const tab = win.open('', '_blank');
   paintEcoTab(tab);
   const r = await ecoTicket(tool.key, opts);

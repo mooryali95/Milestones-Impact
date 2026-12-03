@@ -3,6 +3,7 @@
 // النسخة التي تعمل في Deno مع الخادم: supabase/functions/leaders-api/eco_bind_test.ts.
 import { webcrypto } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SITES } from '../../supabase/functions/_shared/sites.js';
 
 const C = globalThis.crypto?.subtle ? globalThis.crypto : webcrypto;
 const b64u = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -47,7 +48,7 @@ const code = (p) => p.then(() => null, (e) => [e.status, e.code]);
 
 beforeEach(() => {
   mem.tickets.clear(); mem.audits.length = 0; mem.appsError = null;
-  mem.apps = { planner: { url: 'https://planner.example', connected: true }, sspdf: { url: 'https://sspdf.example', connected: true } };
+  mem.apps = { leaders: { url: 'https://leaders.example', connected: true }, planner: { url: 'https://planner.example', connected: true }, sspdf: { url: 'https://sspdf.example', connected: true } };
 });
 
 describe('ربط التذكرة بمتصفح الوجهة (5أ)', () => {
@@ -92,7 +93,7 @@ describe('ربط التذكرة بمتصفح الوجهة (5أ)', () => {
   it('eco.origin: عنوان الأداة المعروفة من السجل، وغير المعروفة وغير الموصولة null', async () => {
     expect(await ECO.origin({ app: 'planner' })).toEqual({ success: true, url: 'https://planner.example' });
     expect(await ECO.origin({ app: 'sspdf' })).toEqual({ success: true, url: 'https://sspdf.example' });
-    for (const app of ['leaders', 'matrix', 'nope', '', undefined, 5]) expect(await ECO.origin({ app })).toEqual({ success: true, url: null });
+    for (const app of ['matrix', 'nope', '', undefined, 5]) expect(await ECO.origin({ app })).toEqual({ success: true, url: null });
     mem.apps.sspdf.connected = false;
     expect(await ECO.origin({ app: 'sspdf' })).toEqual({ success: true, url: null });
     mem.apps.planner.url = 'javascript:alert(1)';
@@ -102,6 +103,23 @@ describe('ربط التذكرة بمتصفح الوجهة (5أ)', () => {
     mem.appsError = { message: 'down' };
     expect(await ECO.origin({ app: 'planner' })).toEqual({ success: true, url: 'https://planner.sunkvalue.com' });
     expect(await ECO.origin({ app: 'nope' })).toEqual({ success: true, url: null });
+  });
+  it('eco.origin للقادة (5ب): عنوانه من السجل، وغير الموصول وغير https null، وتعذّر السجل يعيد عنوانه الثابت', async () => {
+    expect(await ECO.origin({ app: 'leaders' })).toEqual({ success: true, url: 'https://leaders.example' });
+    mem.apps.leaders.url = 'http://leaders.example';
+    expect(await ECO.origin({ app: 'leaders' })).toEqual({ success: true, url: null });
+    mem.apps.leaders = { url: 'https://leaders.example', connected: false };
+    expect(await ECO.origin({ app: 'leaders' })).toEqual({ success: true, url: null });
+    delete mem.apps.leaders;
+    expect(await ECO.origin({ app: 'leaders' })).toEqual({ success: true, url: null });
+    mem.appsError = { message: 'down' };
+    expect(await ECO.origin({ app: 'leaders' })).toEqual({ success: true, url: SITES.leaders });
+  });
+  it('حال القادة (5ب): كل أداة تحمل hop وهو false ما دامت قائمة الإذن فارغة، وعنوانها كما في السجل بلا تكرار', async () => {
+    const s = await ECO.state({ id: 'p1', email: 'a@x.sa', status: 'enrolled' });
+    expect(s).toMatchObject({ success: true, ready: true, member: true });
+    expect(s.apps).toEqual([{ key: 'planner', gate: 'free', hop: false }, { key: 'sspdf', gate: 'free', hop: false }]);
+    expect(await ECO.state({ id: 'p2', email: 'd@x.sa', status: 'enrolled', is_demo: true })).toEqual({ success: true, ready: false, member: false });
   });
   it('حال الأداة: كل أداة تحمل hop، وهو false ما دامت قائمة الإذن فارغة، فالعبور بالتذكرة كما كان', async () => {
     for (const from of ['planner', 'sspdf']) {

@@ -25,8 +25,9 @@ function shape(p: any, s: any, eligible: boolean) {
   return { success: true, ready: true, member: s?.member === true, joined_at: s?.joined_at || null, eligible,
     found: Object.fromEntries(Object.entries(s?.found || {}).map(([k, v]) => [k, v === true])),
     links: Array.isArray(s?.links) ? s.links : [],
-    // أدوات المنظومة الموصولة من سجلها (eco_apps). قبل ترحيل السجل لا تأتي، فيعرض التطبيق قائمته المبنية
-    ...(Array.isArray(s?.apps) ? { apps: s.apps } : {}) };
+    // أدوات المنظومة الموصولة من سجلها (eco_apps). قبل ترحيل السجل لا تأتي، فيعرض التطبيق قائمته المبنية.
+    // ومع كل أداة hop كما في حال الأدوات (toolShape): هل أذن الخادم بالعبور الذي تبدؤه الوجهة إليها. عنوانها يأتي من السجل نفسه
+    ...(Array.isArray(s?.apps) ? { apps: s.apps.map((a: any) => ({ ...a, hop: ECO_HOP.has(a?.key) })) } : {}) };
 }
 
 export async function state(p: any) {
@@ -125,9 +126,11 @@ export async function redeem(b: Body) {
 // عنوان أداة من سجل المنظومة (المرحلة 5أ): تسأله الوجهة بلا جلسة لتعيد متصفحها إلى المصدر بطلب العبور، فلا يؤخذ العنوان
 // من الرابط. للأدوات التي تصدر التذاكر أو تستبدلها وحدها، وغير الموصولة وغير المعروفة null. لا بيانات شخصية هنا.
 // المصدر سجل المنظومة نفسه (eco_apps) الذي يأتي منه عنوان التذكرة، وإن تعذّرت قراءته فعنوان الأداة الثابت (_shared/sites.js).
+// والقادة مصدر للعبور أيضًا (المرحلة 5ب): يصدر التذاكر بجلسة المشارك ولا يستبدلها، فيُجاب عن عنوانه بالقاعدة نفسها.
+const ECO_SOURCE = 'leaders';
 export async function origin(b: Body) {
   const app = String(b.app || '');
-  if (!ECO_REDEEM[app]) return { success: true, url: null };
+  if (!ECO_REDEEM[app] && app !== ECO_SOURCE) return { success: true, url: null };
   const { data, error } = await pub().from('eco_apps').select('url, connected').eq('key', app).maybeSingle();
   if (error) return { success: true, url: (SITES as Record<string, string>)[app] || null };
   return { success: true, url: data?.connected === true && /^https:\/\//.test(String(data.url || '')) ? String(data.url) : null };
