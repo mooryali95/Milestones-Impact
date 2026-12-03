@@ -17,7 +17,8 @@ const OFF = { success: true, ready: false, member: false };
 // فارغة الآن: الأدوات كلها تعبر بالتذكرة المباشرة كما كانت، وإفراغها يعيد ذلك في لحظة.
 // والقائمة يفرضها الخادم نفسه لا الواجهة وحدها (ecoHopOpen في eco.js): عنوان المصدر (origin) والتذكرة المربوطة (issueTicket)
 // لا يُجابان إلا لوجهة مذكورة هنا، فرابط «#eco-go=» مصنوع باليد لا يسلك المسار قبل فتحه.
-// الدوال الثلاث تأخذ القائمة معاملًا أخيرًا قيمته هذه القائمة، ولا يمرره موزّع الأفعال (index.ts): للاختبار وحده، بلا دالة تغيّر القائمة.
+// ومن تُذكر هنا لا يُعبر إليها بعدها إلا بالتذكرة المربوطة: غير المربوطة لا تُصدر إليها ولا تُستبدل فيها (5ب).
+// الدوال الأربع تأخذ القائمة معاملًا أخيرًا قيمته هذه القائمة، ولا يمرره موزّع الأفعال (index.ts): للاختبار وحده، بلا دالة تغيّر القائمة.
 const ECO_HOP = new Set<string>();
 
 // من اعتُمد مساره وهو داخل البرنامج: قاعدة بوابة البرنامج نفسها (index.ts)، من تسكيناته لا من حالته وحدها
@@ -87,6 +88,8 @@ async function issueTicket(email: string, app: string, b: Body, eligible: () => 
   const challenge = challengeOf(b);
   // التذكرة المربوطة لوجهة لم يُفتح عبورها بعد لا تُصدر، بالرفض العام نفسه وقبل أي قراءة. وغير المربوطة كما كانت
   if (challenge && !ecoHopOpen(hop, app)) throw new Fail('تعذّر العبور الآن', 400, 'eco_failed');
+  // والعكس بعد فتح الوجهة (5ب): لا تُصدر إليها تذكرة غير مربوطة. لا يطلبها إلا تبويب قديم فُتح قبل الفتح، فيُقال له أن يحدّث صفحته
+  if (!challenge && ecoHopOpen(hop, app)) throw new Fail('حدّث الصفحة ثم اعبر من جديد', 409, 'eco_refresh');
   const { data: st, error: e1 } = await pub().rpc('eco_member_state', { p_email: email });
   if (e1) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
   const gate = (st?.apps || []).find((a: any) => a.key === app)?.gate;
@@ -113,7 +116,7 @@ export async function ticket(p: any, b: Body, hop: Set<string> = ECO_HOP) {
 // الأدوات التي تستبدل التذكرة، ودالة حال الحساب لكل منها. أداة جديدة تستقبل التذاكر تُضاف هنا مع دالتها
 const ECO_REDEEM: Record<string, string> = { planner: 'eco_planner_account', sspdf: 'eco_auth_account' };
 
-export async function redeem(b: Body) {
+export async function redeem(b: Body, hop: Set<string> = ECO_HOP) {
   const no = { success: true, ok: false };
   const raw = String(b.ticket || ''), app = String(b.app || '');
   if (!ECO_TICKET_RE.test(raw) || !ECO_REDEEM[app]) return no;
@@ -121,6 +124,8 @@ export async function redeem(b: Body) {
   // فالمربوطة بلا سرها أو بسر غيره لا توجد أصلًا، والرد واحد.
   const hasV = b.verifier !== undefined && b.verifier !== null;
   if (hasV && (typeof b.verifier !== 'string' || !ECO_VERIFIER_RE.test(b.verifier))) return no;
+  // وجهة فُتح عبورها لا تستبدل إلا بسر متصفحها (5ب): تذكرة بلا سر لا تُبحث أصلًا، ولو صدرت قبل الفتح بثوانٍ. والرد واحد
+  if (!hasV && ecoHopOpen(hop, app)) return no;
   const key = ecoTicketKey(raw, hasV ? await challengeFrom(b.verifier) : null);
   const { data: t, error } = await pub().rpc('eco_ticket_redeem', { p_hash: await hash(key), p_app: app });
   if (error || !t?.ok || !t.email) return no;
