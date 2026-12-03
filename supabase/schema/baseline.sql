@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261202100100_initiatives_audit_idx
+-- as-of migration: 20261203100000_capstone_approval_provenance
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -414,6 +414,10 @@ create table if not exists leaders.capstones (
   sponsor_reminded_at timestamp with time zone,
   doc_options jsonb default '{}'::jsonb not null,
   pending_update jsonb,
+  approved_role text,
+  approval_method text,
+  constraint capstones_approval_method_check CHECK (((approval_method IS NULL) OR (approval_method = ANY (ARRAY['single'::text, 'bulk'::text, 'auto'::text, 'sponsor'::text])))),
+  constraint capstones_approved_role_check CHECK (((approved_role IS NULL) OR (approved_role = ANY (ARRAY['admin'::text, 'advisor'::text, 'supervisor'::text, 'sponsor'::text, 'system'::text])))),
   constraint capstones_doc_options_check CHECK ((jsonb_typeof(doc_options) = 'object'::text)),
   constraint capstones_pending_update_check CHECK (((pending_update IS NULL) OR (jsonb_typeof(pending_update) = 'object'::text))),
   constraint capstones_review_note_check CHECK (((review_note IS NULL) OR (char_length(review_note) <= 3000))),

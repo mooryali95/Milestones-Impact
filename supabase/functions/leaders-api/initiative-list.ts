@@ -285,6 +285,13 @@ export async function exportInitiatives(actor: { kind: 'admin'; admin: Admin } |
   return { success: true, rows, total: hits.length, truncated, cap };
 }
 
+/** «تحديد كل نتائج الفلتر» (المرحلة 5): المعرّفات والأسماء بالفلاتر نفسها وقاعدة القائمة نفسها، والنطاق من الجلسة (xp بلا org) */
+export async function filteredItems(scope: ListScope, filters: Body = {}) {
+  const q = listQuery(scope.kind === 'admin' ? filters : { ...filters, org: undefined }, await readinessBackfilled());
+  const { hits } = await filtered(scope, q, false);
+  return hits.map((r) => ({ id: String(r.participant_id), name: (r.full_name as string) || null }));
+}
+
 // أفعال الخبير (xp.capstones وxp.capstones-export): نطاقه من جلسته (e.id) وحده
 export async function xpList(e: { id: string }, b: Body) { return await listInitiatives({ kind: 'xp', expertId: e.id }, b); }
 export async function xpExport(e: { id: string; email: string }, b: Body) { return await exportInitiatives({ kind: 'xp', expert: { id: e.id, email: e.email } }, b); }

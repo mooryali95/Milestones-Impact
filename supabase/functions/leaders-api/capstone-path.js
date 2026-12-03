@@ -8,8 +8,12 @@ import { DECIDER_AR, doerKind } from './labels.js';
 export const PATH_ACTIONS = Object.freeze([
   'submission.review', 'capstone.submit', 'capstone.withdraw', 'capstone.return', 'capstone.accept',
   'capstone.sponsor-invite', 'capstone.sponsor-endorse', 'capstone.sponsor-decline',
-  'capstone.approve-pending', 'capstone.approve-held', 'capstone.approve-waived',
+  'capstone.approve-pending', 'capstone.approve-held', 'capstone.approve-waived', 'capstone.bulk-approve',
 ]);
+const APPROVE_ACTIONS = ['capstone.approve-pending', 'capstone.approve-held', 'capstone.approve-waived', 'capstone.bulk-approve'];
+// صفات المعتمد في عمود approved_role (ترحيل 20261203100000)
+export const APPROVAL_ROLES = Object.freeze(['admin', 'advisor', 'supervisor', 'sponsor', 'system']);
+export const APPROVAL_METHODS = Object.freeze(['single', 'bulk', 'auto', 'sponsor']);
 
 export const PATH_STEP_AR = Object.freeze({
   card: 'بطاقة المبادرة', chapters: 'الفصول', submitted: 'التقديم', accepted: 'القبول', sponsor: 'تأييد الراعي', approved: 'الاعتماد',
@@ -32,12 +36,15 @@ const staffRole = (e) => doerKind(e?.after?.as || (e?.actor_type === 'admin' ? '
 // البريد للفريق وحده؛ الراعي والمشارك بالدور (ولا بريد «sponsor:» من approved_by)
 const staffBy = (v) => (typeof v === 'string' && v.includes('@') && !v.startsWith('sponsor:') ? v : null);
 
-/** كيف اعتُمدت: من فعل التدقيق إن وُجد، وإلا من approved_by */
+/** كيف اعتُمدت: من عمود approval_method أولًا (المصدر الواحد منذ المرحلة 5)، وإلا من فعل التدقيق، وإلا من approved_by.
+ *  «دون تأييد الراعي» فرع من الفردي يُقرأ من سطر approve-waived */
 export function approvalMethod(capstone, events = []) {
   if (!capstone?.approved_at) return null;
-  const e = last(events, ['capstone.approve-pending', 'capstone.approve-held', 'capstone.approve-waived']);
+  const e = last(events, APPROVE_ACTIONS);
+  const col = APPROVAL_METHODS.includes(capstone.approval_method) ? capstone.approval_method : null;
+  if (col) return col === 'single' && e?.action === 'capstone.approve-waived' ? 'waived' : col;
   if (String(capstone.approved_by || '').startsWith('sponsor:')) return 'sponsor';
-  if (e?.action === 'capstone.approve-pending') return 'bulk';
+  if (e?.action === 'capstone.approve-pending' || e?.action === 'capstone.bulk-approve') return 'bulk';
   if (e?.action === 'capstone.approve-held' || capstone.approved_by === 'system') return 'auto';
   if (e?.action === 'capstone.approve-waived') return 'waived';
   return 'single';
@@ -96,8 +103,9 @@ export function capstonePath({ capstone = null, card = null, readiness = null, c
   // الاعتماد: من وكيف (approved_by وفعل التدقيق)
   const approved = st === 'approved';
   const method = approvalMethod(c, ev);
-  const apEv = last(ev, ['capstone.approve-pending', 'capstone.approve-held', 'capstone.approve-waived']);
-  const apRole = !approved ? null : method === 'sponsor' ? PATH_ROLE_AR.sponsor : method === 'auto' ? PATH_ROLE_AR.system
+  const apEv = last(ev, APPROVE_ACTIONS);
+  const colRole = APPROVAL_ROLES.includes(c.approved_role) ? c.approved_role : null;
+  const apRole = !approved ? null : colRole ? PATH_ROLE_AR[colRole] : method === 'sponsor' ? PATH_ROLE_AR.sponsor : method === 'auto' ? PATH_ROLE_AR.system
     : apEv ? PATH_ROLE_AR[staffRole(apEv)] : acc ? PATH_ROLE_AR[staffRole(acc)] : null;
   push('approved', approved, approved ? { at: c.approved_at || null, by: method === 'sponsor' ? c.sponsor_name || null : staffBy(c.approved_by), by_role: apRole,
     method, method_ar: method ? APPROVAL_METHOD_AR[method] : null } : {});
@@ -144,4 +152,17 @@ export function finalPartialNote({ unmeasured = [], before = false, coverage = n
   if (unmeasured.length) parts.push(`لم يُقس بعد: ${unmeasured.filter(Boolean).join('، ')}`);
   if (coverage != null && coverage < 100) parts.push(`تغطية الأوزان ${coverage}٪`);
   return parts.join('. ') || null;
+}
+
+// سطر الاعتماد في صفحة المبادرة (المرحلة 5، قرار المالك 4): «اعتمدها {الاسم} ({الصفة}) في {التاريخ} · {فردي|ضمن دفعة}».
+// الإدارة بلا اسم بصفتها وحدها، والتلقائي بلا فاعل. date: التاريخ منسقًا من الواجهة
+export const APPROVAL_ROLE_AR = Object.freeze({ admin: 'الإدارة', advisor: 'المستشار', supervisor: 'المشرف العام', sponsor: 'الراعي', system: 'تلقائيًا' });
+export const APPROVAL_METHOD_LINE_AR = Object.freeze({ single: 'فردي', waived: 'فردي', bulk: 'ضمن دفعة', auto: 'تلقائي بعد المهلة', sponsor: 'بتأييد الراعي' });
+export function approvalLineAr(a, date = '') {
+  if (!a) return '';
+  const when = date ? ` في ${date}` : '';
+  const how = APPROVAL_METHOD_LINE_AR[a.method] ? ` · ${APPROVAL_METHOD_LINE_AR[a.method]}` : '';
+  if (a.role === 'system' || a.method === 'auto') return `اعتُمدت تلقائيًا${when}${how}`;
+  const role = APPROVAL_ROLE_AR[a.role] || APPROVAL_ROLE_AR.admin;
+  return a.name ? `اعتمدها ${a.name} (${role})${when}${how}` : `${role === APPROVAL_ROLE_AR.admin ? 'اعتمدتها' : 'اعتمدها'} ${role}${when}${how}`;
 }
