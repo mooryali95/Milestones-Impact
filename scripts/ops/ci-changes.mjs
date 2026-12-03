@@ -53,7 +53,9 @@ export function decide(files, { all = false } = {}) {
   // رحلات المتصفح بمجموعاتها (scripts/ops/e2e-groups.mjs): تطبيق متغير يشغّل مجموعاته، وملف رحلة متغير يشغّل مجموعته
   const groups = { site: out.home || out.matrix, leaders: out.leaders || out.home, admin: out.admin, cross: out.leaders || out.admin };
   for (const f of real.filter((x) => /^e2e\//.test(x))) {
-    const g = /\.spec\.js$/.test(f) ? groupOfSpec(f) : null;
+    // خط أساس لقطات رحلة (e2e/<الملف>.spec.js-snapshots/) يتبع مجموعة رحلته، فتحديثه يعيد تشغيلها وحدها
+    const spec = /\.spec\.js$/.test(f) ? f : f.match(/^(e2e\/[^/]+\.spec\.js)-snapshots\//)?.[1];
+    const g = spec ? groupOfSpec(spec) : null;
     if (g) groups[g] = true;
     else for (const k of Object.keys(groups)) groups[k] = true;   // مساعد مشترك (readable.js) أو ملف لم يُقرأ: كلها
   }
