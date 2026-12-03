@@ -10,7 +10,7 @@ import FirstOpen from '../FirstOpen.jsx';
 import { guideNarrow, initiativeGuide } from '../initiative-guide.js';
 import { call } from '../api.js';
 import { useUnsavedGuard } from '../unsaved.js';
-import { DIMENSIONS, dimOf, levelOf } from '../labels.js';
+import { DIMENSIONS, dimOf, DOC_RETURNED_AR, fmtPct, levelOf, PROGRESS_TERMS_AR } from '../labels.js';
 import { ModelView } from './Models.jsx';
 import ChapterNav from '../ChapterNav.jsx';
 import Tracking from './Tracking.jsx';
@@ -30,6 +30,7 @@ import { isoLtr, POPUP_BLOCKED } from '../ui.jsx';
 import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
 import { Meaning, Spine } from './InitiativeMap.jsx';
 import { trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
+import { beforeSubmit, chapterTally, docRoleAr, docScoreAr, DOC_READY_AR, READINESS_NOT_QUALITY_AR } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import { afterOf, chapterState, LENS, readinessQuestions, recentChanges, unitsFor, whereOf } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import SharePanel, { ShareCard, Toggle } from './Share.jsx';
 import { DOC_QR_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -128,13 +129,13 @@ export const flowFor = (hasSponsor) => (hasSponsor ? FLOW : FLOW.filter(([k]) =>
 function Meter({ value, min }) {
   const r = 34, c = 2 * Math.PI * r;
   return (
-    <div className={`cp-meter${value >= min ? ' ok' : ''}`}>
+    <div className={`cp-meter${value >= min ? ' ok' : ''}`} role="progressbar" aria-label={PROGRESS_TERMS_AR.readiness} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, value)} aria-valuetext={`${PROGRESS_TERMS_AR.readiness} ${fmtPct(value)}، يلزم ${fmtPct(min)}`}>
       <svg width="84" height="84" viewBox="0 0 84 84" aria-hidden="true">
         <circle cx="42" cy="42" r={r} className="bg" />
         <circle cx="42" cy="42" r={r} className="fg" strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, value) / 100)} />
       </svg>
-      <b>{value}%</b>
-      <small>الجاهزية · المطلوب {min}%</small>
+      <b>{fmtPct(value)}</b>
+      <small>{PROGRESS_TERMS_AR.readiness} · يلزم {fmtPct(min)}</small>
     </div>
   );
 }
@@ -311,7 +312,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   // الفصل الاختياري (لا حقل مطلوبًا فيه) لا يُحسب مكتملًا ولا ناقصًا، كما في الجاهزية
   const req = d.sections.filter((s) => !s.optional && !s.later && !s.deferred);
   // «منتهٍ» بالتعريف الواحد على الخط (spine.js chapterState)، فلا يقول الرأس رقمًا والخط غيره
-  const done = req.filter((s) => chapterState(s) === 'done').length;
+  const { done } = chapterTally(d.sections);
+  // «قبل الإرسال» (توحيد التقدم، المرحلة 4): ما بقي بأسمائه، والجاهزية رقم ثانوي لا يقيس الجودة
+  const before = beforeSubmit(d);
   const failing = d.checks.filter((x) => !x.ok);
   // كثافة الصفحة بملف التعريف (track-manifest.js من lens.json)، لا بمستوى ملخص
   const den = manifestOf(d).density;
@@ -480,7 +483,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         </div>
       )}
       {c.status === 'returned' && !stage?.self_resubmit && (returnedBy(c) === 'sponsor' ? (
-        <div className="card cp-review bad"><h2>ملاحظات راعي المبادرة</h2><p>{c.sponsor.note}</p><small className="muted">عدّل الفصول ثم أعد التقديم.</small></div>
+        <div className="card cp-review bad"><h2>ملاحظات راعي المبادرة</h2><p>{c.sponsor.note}</p><small className="muted">{DOC_RETURNED_AR} عدّل الفصول ثم أعد التقديم.</small></div>
       ) : c.review && (
         <div className="card cp-review bad">
           <h2>ملاحظات {doerAr(c.review.by)}</h2>
@@ -488,7 +491,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           {Object.keys(c.review.notes || {}).length > 0 && (
             <ul>{d.rubric.filter((r) => c.review.notes[r.key]).map((r) => <li key={r.key}><b>{r.title}:</b> {c.review.notes[r.key]}</li>)}</ul>
           )}
-          <small className="muted">أعاد {doerAr(c.review.by)} الوثيقة إليك. عدّل الفصول ثم أعد التقديم.</small>
+          <small className="muted">{DOC_RETURNED_AR} عدّل الفصول ثم أعد التقديم.</small>
         </div>
       ))}
       {/* عند المراجعة: سطر محايد، ومعه السحب للتعديل ما دامت المراجعة لم تبدأ (canWithdraw) */}
@@ -503,7 +506,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           </>)}
         </div>
       )}
-      {d.pass && <PassCard pass={d.pass} busy={busy} onResubmit={resubmit} appealText={appealText} setAppealText={setAppealText} askAppeal={askAppeal} setAskAppeal={setAskAppeal} onAppeal={sendAppeal} />}
+      {d.pass && <PassCard pass={d.pass} score={c.score ?? c.review?.score ?? null} busy={busy} onResubmit={resubmit} appealText={appealText} setAppealText={setAppealText} askAppeal={askAppeal} setAskAppeal={setAskAppeal} onAppeal={sendAppeal} />}
       {/* مهلة واحدة دائمًا (capstoneStage): إعادة التقديم إن وُجدت، وإلا مهلة التقييم الختامي */}
       {stage ? (stage.returned && stage.deadline && <p className="small" data-testid="resubmit-until">{stage.line}{d.resubmit_until && stage.deadline === d.resubmit_until ? ' وإلا حُسبت درجتها صفرًا.' : ''}</p>)
         : c.status === 'returned' && d.resubmit_until && <p className="small" data-testid="resubmit-until">أعد إرسال وثيقتك قبل نهاية {dateAr(d.resubmit_until)}، وإلا حُسبت درجتها صفرًا.</p>}
@@ -670,8 +673,18 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
 
           {editable && d.tasks && <TaskList tasks={d.tasks} sections={d.sections} onOpen={openSection} onProfile={onEditProfile} />}
 
+          {editable && (
+            <section className="card stack cp-before" data-testid="before-submit" aria-labelledby="cp-before-h">
+              <h2 id="cp-before-h">قبل الإرسال</h2>
+              {before.ready ? <p data-testid="before-ready"><b>{DOC_READY_AR}</b></p>
+                : before.left.length ? <p data-testid="before-left">بقي: {before.left.join('، ')}</p> : null}
+              <p className="small muted" data-testid="before-readiness">{PROGRESS_TERMS_AR.readiness} {fmtPct(d.readiness)} · يلزم {fmtPct(d.ready_min)} · {READINESS_NOT_QUALITY_AR}</p>
+            </section>
+          )}
+
           <section className="card cp-act">
             {d.project_weight != null && <p className="small muted" data-testid="project-weight">وزن وثيقتك في نتيجتك {d.project_weight}%</p>}
+            {docRoleAr(d.pass?.formula, d.project_weight) && <p className="small muted" data-testid="doc-role">{docRoleAr(d.pass?.formula, d.project_weight)}</p>}
             {msg?.err && !msg.download && <div className="alert err">{msg.err}</div>}
             {msg?.ok && !msg.submitted && !msg.download && <div className="alert ok">{msg.ok}</div>}
             {editable && (
@@ -720,15 +733,16 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
 }
 
 // درجة الوثيقة وحقوق ما بعد التقييم (المرحلة هـ): السطر المستقل، وإعادة التقديم الواحدة، والتظلم. كلها من الخادم
-function PassCard({ pass, busy, onResubmit, appealText, setAppealText, askAppeal, setAskAppeal, onAppeal }) {
+function PassCard({ pass, score = null, busy, onResubmit, appealText, setAppealText, askAppeal, setAskAppeal, onAppeal }) {
   const { score_line: line, resubmit, appeal_rights: ar, appeal } = pass;
   if (!line && !resubmit?.allowed && !ar?.allowed && !appeal) return null;
   return (
     <div className="card cp-review" data-testid="pass-card">
-      {line && <p className="cp-score" data-testid="doc-score-line"><b>{line}</b></p>}
-      {pass.below && pass.threshold != null && <p className="small">دون عتبة الاجتياز {pass.threshold}.</p>}
+      {/* صندوق الدرجة بعتبتها (doc-summary.js docScoreAr)، ويظهر حيث يظهر سطر الخادم وحده */}
+      {line && <p className="cp-score" data-testid="doc-score-line"><b>{(score != null && docScoreAr(score, pass.threshold)) || line}</b></p>}
+      {line && score == null && pass.below && pass.threshold != null && <p className="small">دون عتبة الاجتياز {pass.threshold}.</p>}
       {resubmit?.allowed && (<>
-        <p className="small">لك إعادة تقديم واحدة حتى نهاية {dateAr(resubmit.until)}: تعود الوثيقة إليك لتحسّنها بملاحظات المراجع.</p>
+        <p className="small" data-testid="right-resubmit">يحق لك إعادة الإرسال مرة واحدة حتى نهاية {dateAr(resubmit.until)}، فتعود الوثيقة إليك لتحسّنها بملاحظات المراجع.</p>
         <div><button className="btn sm" disabled={!!busy} onClick={onResubmit} data-testid="resubmit">{busy === 'resubmit' ? 'لحظة…' : 'أعد تقديم الوثيقة'}</button></div>
       </>)}
       {appeal && <p className="small" data-testid="appeal-state">{appeal.status === 'open' ? 'تظلمك عند فريق البرنامج.' : `قرار تظلمك: ${appeal.status === 'rescored' ? 'أُعيد تقييم الوثيقة' : 'بقيت الدرجة'}${appeal.note ? `. ${appeal.note}` : ''}`}</p>}
@@ -738,7 +752,7 @@ function PassCard({ pass, busy, onResubmit, appealText, setAppealText, askAppeal
           <p className="small muted" id="cp-appeal-count" aria-live="polite">٢٠ حرفًا على الأقل (كتبت {appealText.trim().length})</p>
           <div className="row"><button className="btn sm" disabled={!!busy || appealText.trim().length < 20} onClick={onAppeal} data-testid="appeal-send">{busy === 'appeal' ? 'لحظة…' : 'أرسل التظلم'}</button><button type="button" className="link small" onClick={() => setAskAppeal(false)}>إلغاء</button></div>
         </div>
-      ) : <p className="small"><button type="button" className="link" onClick={() => setAskAppeal(true)} data-testid="appeal">تظلّم على الدرجة</button> حتى نهاية {dateAr(ar.until)}.</p>)}
+      ) : <p className="small">يحق لك الاعتراض حتى نهاية {dateAr(ar.until)}. <button type="button" className="link" onClick={() => setAskAppeal(true)} data-testid="appeal">تظلّم على الدرجة</button></p>)}
     </div>
   );
 }

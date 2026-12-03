@@ -1,6 +1,6 @@
-import { DIMENSIONS, LEVELS, MODE_AR, PHASE_AR, TIER_AR, REQ_STATUS } from '../../supabase/functions/leaders-api/labels.js';
+import { DIMENSIONS, LEVELS, MODE_AR, PHASE_AR, TIER_AR, REQ_STATUS, PROGRESS_TERMS_AR, DOC_RETURNED_AR, fmtPct } from '../../supabase/functions/leaders-api/labels.js';
 
-export { DIMENSIONS, LEVELS, REQ_STATUS };
+export { DIMENSIONS, LEVELS, REQ_STATUS, PROGRESS_TERMS_AR, DOC_RETURNED_AR, fmtPct };
 export const dimOf = (k) => DIMENSIONS.find((d) => d.key === k) || { key: k, short: k, title: k };
 
 // وصف المستوى الملخص الذي يراه المشارك (التفصيل لكل بُعد للإدارة فقط)

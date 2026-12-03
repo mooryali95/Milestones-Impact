@@ -74,13 +74,13 @@ Deno.test('الإلغاء يعيد كل شيء: التقدم المحفوظ لا
   assert(!off.some((s: any) => s.focus_also));
 });
 
-Deno.test('النسبتان المنفصلتان: الوثيقة من فصولها، والرحلة من كل ما كان إلزاميًا', () => {
+Deno.test('النسبتان المنفصلتان: الوثيقة من فصولها، والرحلة من journeyProgress', () => {
   const j = build(focusStages(stages, requirements, 'initiative')).map((s: any) => s.key === 'project'
     ? { ...s, items: s.items.map((i: any) => ({ ...i, activity: { sections: [{ saved: true }, { saved: false }, { saved: true }, { saved: false }] } })) } : s);
   const p = focusProgress(j);
   assertEquals(p.document, 50);
-  // الملف والقياس منجزان من سبع مراحل متتابعة كانت إلزامية
-  assertEquals(p.journey, Math.round((2 / 7) * 100));
+  // الرحلة هي journeyProgress نفسها (المصدر الواحد مع الحلقة والمنسق)
+  assertEquals(p.journey, journeyProgress(j));
   const v = focusView(j, 'initiative');
   assertEquals(v?.also, ['training', 'labs']);
   // النسبة القائمة لا تتغير صيغتها

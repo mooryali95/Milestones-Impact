@@ -59,7 +59,7 @@ test('المشارك: الجاهزية تمنع التسليم بسبب واضح
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
 
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
-  await expect(page.locator('.cp-meter b')).toHaveText('58%');
+  await expect(page.locator('.cp-meter b')).toHaveText('58٪');
   await expect(page.getByText('حزم بلا مالك: WP-2')).toBeVisible();
   await expect(page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' })).toBeDisabled();
   await expect(page.getByText('فصول لم تكتمل: هيكل تجزئة العمل')).toBeVisible();
@@ -70,7 +70,7 @@ test('المشارك: الجاهزية تمنع التسليم بسبب واضح
   srv.s.ready = true;
   await page.reload();
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
-  await expect(page.locator('.cp-meter b')).toHaveText('100%');
+  await expect(page.locator('.cp-meter b')).toHaveText('100٪');
   // الملخص بين ملحقات الوثيقة المطوية تحت الخط («الوثيقة الحية»)
   await page.locator('.cp-fold > summary').click();
   await page.getByRole('textbox', { name: 'الملخص التنفيذي' }).fill('المشكلة والحل والقيمة وما نطلبه.');

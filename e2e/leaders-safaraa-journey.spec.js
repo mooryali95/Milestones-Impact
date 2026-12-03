@@ -139,7 +139,7 @@ test('سفراء: مشارك تأسيسي من التسكين إلى الشها�
   // 4. التقديم
   await p.goto(APP);
   await p.getByRole('button', { name: 'مبادرتي' }).first().click();
-  await expect(p.locator('.cp-meter b')).toHaveText('100%');
+  await expect(p.locator('.cp-meter b')).toHaveText('100٪');
   await p.getByTestId('attest').getByRole('checkbox').check();
   await p.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' }).click();
   await p.getByTestId('submit-ask').getByRole('button', { name: 'قدّم الوثيقة' }).click();

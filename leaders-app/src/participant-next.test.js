@@ -10,9 +10,9 @@ const J = [st('a', 'done'), st('b', 'done'), st('c', 'active'), st('d', 'locked'
 describe('رقم تقدم واحد من المراحل', () => {
   it('النسبة من المراحل المعدودة وحدها فتطابق «أنجزت X من N»', () => expect(stagePercent(J)).toBe(50));
   it('بلا مراحل صفر', () => expect(stagePercent([])).toBe(0));
-  it('الرأس يقرأ النسبة من المراحل لا من me.progress، ولا رقم ثانٍ في عنوان المراحل', () => {
+  it('الرأس يقرأ النسبة من me.progress (journeyProgress) وstagePercent بديل فقط، ولا رقم ثانٍ في الرأس', () => {
     const j = read('leaders-app/src/screens/Journey.jsx');
-    expect(j).toMatch(/<Ring value=\{stagePercent\(journey\)\}/);
+    expect(j).toMatch(/<Ring value=\{ringPercent\(me\)\}/);
     expect(j).not.toMatch(/\{me\.progress\}% من الرحلة/);
   });
 });

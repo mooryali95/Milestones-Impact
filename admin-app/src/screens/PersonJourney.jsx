@@ -284,9 +284,30 @@ export default function PersonJourney({ r, canWrite, onDone, onReview, onStage, 
 
       {general.length > 0 && <ParticipantMilestones p={p} list={general} title="معالم عامة" summary={null} canWrite={canWrite} onDone={onDone} />}
       <ContinuousCard c={r.continuous} />
+      <PassCard c={r.pass_checklist} />
       <FinalEvalCard participantId={p.id} canWrite={canWrite} />
       {ms.form}
       {moving && <MoveDialog p={p} journey={journey} onClose={() => setMoving(false)} onMoved={() => { setMoving(false); onDone(); }} />}
     </>
+  );
+}
+
+// «طريقك إلى الشهادة» كما يراها المشارك (pass.js passChecklist)، تراها الإدارة ولو حُجبت عنه
+export function PassCard({ c }) {
+  if (!c?.items?.length) return null;
+  return (
+    <section className="la-card" aria-labelledby="pj-pass-h" data-testid="pj-pass">
+      <div className="la-row between"><h3 id="pj-pass-h">طريقه إلى الشهادة</h3>{c.total > 0 && <span className="la-muted small">شروط الشهادة {c.done} من {c.total}</span>}</div>
+      {c.note && <p className="la-muted small">{c.note}</p>}
+      <ul className="pj-pass">
+        {c.items.map((it) => (
+          <li key={it.key} data-key={it.key}>
+            {it.done !== null && <span aria-label={it.done ? 'مكتمل' : 'لم يكتمل'}>{it.done ? '✓ ' : '○ '}</span>}
+            {it.label}
+            {it.note && <div className="la-muted small">{it.note}</div>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

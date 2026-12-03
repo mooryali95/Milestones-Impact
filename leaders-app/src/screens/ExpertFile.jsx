@@ -15,6 +15,7 @@ import { rubricVerdict } from '../../../supabase/functions/leaders-api/continuou
 import { OVERRIDE_MIN } from '../../../supabase/functions/leaders-api/milestones.js';
 import { lastLine, NUDGE_OUTCOME_AR, NUDGE_SKIP_AR } from '../../../supabase/functions/leaders-api/nudge.js';
 import ExpertAnswers from './ExpertAnswers.jsx';
+import PassChecklist, { checkMeta } from './PassChecklist.jsx';
 import { ModelAnswers } from './ModelAnswers.jsx';
 import ContactActions from './ContactActions.jsx';
 import { AnnexTimeline, CapstoneReviewForm, CoreUpdateReview, openInitiative } from './CapstoneReview.jsx';
@@ -524,6 +525,12 @@ export default function ExpertFile({ id, onBack, onChanged }) {
         </div>
       </section>
 
+      {d.pass_checklist?.items?.length > 0 && (
+        <section className="card stack" aria-label="طريقه إلى الشهادة" data-testid="xf-pass">
+          <div className="row between"><h3>طريقه إلى الشهادة</h3><span className="small muted">{checkMeta(d.pass_checklist)}</span></div>
+          <PassChecklist c={d.pass_checklist} />
+        </section>
+      )}
       {c && (
         <section className="card stack" aria-label="التقييم المستمر">
           <div className="row between"><h3>التقييم المستمر</h3><b className="ca-index">{c.index != null ? `${c.index}٪` : '—'}</b></div>

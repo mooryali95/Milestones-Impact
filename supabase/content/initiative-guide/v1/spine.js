@@ -6,6 +6,7 @@
 import { phaseOf } from './anatomy.js';
 import { chapterHours, LENS as LENS_DATA } from '../../../functions/leaders-api/track-manifest.js';
 import { dateAr, isClosingSection } from '../../../functions/leaders-api/capstone.js';
+import { chapterState, hasOpenNote } from '../../../functions/leaders-api/chapter-state.js';
 
 export { chapterHours };
 
@@ -16,18 +17,9 @@ export const STATE_ORDER = ['empty', 'writing', 'done', 'note'];
 
 const t = (x) => (x ? Date.parse(x) : 0);
 
-/** ملاحظة الخبير قائمة: كُتبت ولم يعدّل المشارك الفصل بعدها */
-export const hasOpenNote = (s) => !!(s?.note && String(s.note).trim()) && t(s.updated_at) <= t(s.reviewed_at) + 1000;
+// حالة الفصل وملاحظة الخبير في chapter-state.js (يقرؤه الخادم أيضًا بلا محتوى JSON)، وتُعاد من هنا كما كانت
+export { chapterState, hasOpenNote } from '../../../functions/leaders-api/chapter-state.js';
 
-/** حالة الفصل: empty، writing، done، note */
-export function chapterState(s) {
-  if (!s) return 'empty';
-  if (hasOpenNote(s)) return 'note';
-  const finished = s.status === 'submitted' || s.status === 'reviewed';
-  if (finished && (s.complete || s.optional)) return 'done';
-  if (!s.status && !s.updated_at) return 'empty';
-  return 'writing';
-}
 
 /** قرأه خبيرك: قُرئ بعد آخر تعديل، ولا ملاحظة مفتوحة */
 export const readByExpert = (s) => s?.status === 'reviewed' && !hasOpenNote(s) && t(s.updated_at) <= t(s.reviewed_at) + 1000;

@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 import { isGateModel } from './model-review.js';
 import { instrumentMinutes } from './assessment-time.ts';
-import { all, audit, BUCKET, CONFIG, db, decidersOf, expiresIn, Fail, hash, humanGate, logConsent, mailGuard, must, networkGuard, newDeviceMail, randomCode, randomToken, reserveCodeAttempt, sendMail, sendOrDiscard, sha256Hex, signInMail, storage } from './core.ts';
+import { all, allFor, audit, BUCKET, CONFIG, db, decidersOf, expiresIn, Fail, hash, humanGate, logConsent, mailGuard, must, networkGuard, newDeviceMail, randomCode, randomToken, reserveCodeAttempt, sendMail, sendOrDiscard, sha256Hex, signInMail, storage } from './core.ts';
 import { domainCandidates, hostOf, isPublicMail } from './domains.js';
 import { deviceOf } from '../_shared/login-device.js';
 import { servedOrder } from './answer-review.js';
@@ -31,8 +31,10 @@ import { qualityBlockers } from './submit-quality.js';
 import { trackHistory, unseenNew } from './track-history.ts';
 import { profileFor } from './profiles.ts';
 import { evidenceFor, participantItem } from './activities.ts';
+import { capstoneStage, stageCtxOf } from './capstone-stage.js';
+import { docLineAr } from './doc-summary.js';
 import { INITIATIVE_TYPE_FIELD, initiativeTypeField } from './initiative-type.js';
-import { capstoneSettingsOf, cohortOf, contentLevelsFor, groupOf, programEndOf, journeyDefinition, releaseOf, requirementFor } from './programs.ts';
+import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, contentLevelsFor, groupOf, programEndOf, journeyDefinition, releaseOf, requirementFor } from './programs.ts';
 import { brandOrgId } from './demo-cohort.ts';
 import { focusOf, focusStages, focusView } from './focus.js';
 import { continuousEvents as katonEvents } from './katon.ts';
@@ -53,8 +55,8 @@ import { visibilityOfCohort, visibilityOfParticipant } from './visibility.ts';
 import { examplesView, resolveVisibility } from './visibility.js';
 import { features } from './features.ts';
 import { stageWindows, personalCohort, trackWindows } from './stage-windows.js';
-import { finalBreakdown } from './final.js';
-import { configForFormula, passFormulaOf } from './pass.js';
+import { FINAL_COMPONENT_AR, finalBreakdown } from './final.js';
+import { cohortDays, configForFormula, passChecklist, passFormulaOf, passTallyAr, trainingFacts } from './pass.js';
 import { canReplaceFile, fileAnswers, REPLACE_REFUSED_AR } from './upload-file.js';
 import { privateFile } from './guards.js';
 import { stampSubmitted } from './cohort-times.ts';
@@ -704,11 +706,55 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
       detail: finalBreakdown(fe.snapshot) } : null;
   // متى أنهى القياس المبدئي: منه موعد اعتماد المسار المعلن (يوما عمل، D04)
   const baselineAt = (assessments.data || []).filter((a: any) => a.status === 'submitted' && a.instruments?.kind === 'baseline').map((a: any) => a.submitted_at).filter(Boolean).sort().at(-1) || null;
-  return { pl, levels, approved, def, journey, progress: journeyProgress(journey), milestones, milestone_summary: milestoneSummary(milestones), group, continuous, final, baselineAt, initiative: !!initiative, stagesOff, focus: focusView(journey, focus) };
+  return { pl, levels, approved, def, journey, progress: journeyProgress(journey), milestones, milestone_summary: milestoneSummary(milestones), group, continuous, final, baselineAt, initiative: !!initiative, stagesOff, focus: focusView(journey, focus), fe };
 }
 
-export async function mePayload(p: any, audience: 'participant' | 'admin' = 'participant') {
-  const [{ pl, levels, approved, def, journey, progress, milestones, milestone_summary, group, continuous, final, baselineAt, initiative, stagesOff, focus }, passkeys, cells, org, payAccess, adv] = await Promise.all([
+// opts.checklist: قائمة «طريقك إلى الشهادة» تقرأ صف الوثيقة وإعدادها (قراءتان)؛ القوائم متعددة المشاركين تطفئها فلا يزيد استعلامها لكل مشارك
+// حقائق القائمة من المصادر المحمّلة نفسها: الرحلة (trainingFacts) والتقييم الختامي (fe) والمعادلة (configForFormula)،
+// وصف الوثيقة وإعدادها (capstoneSettingsOf) لدرجتها وحقوقها. المكوّن في الصيغة 1 بقيمته المحتسبة فقط: المؤشر المستمر،
+// أو لقطة التقييم المعتمد، وما سواها «لم يُحتسب بعد»
+// pre: ما حمّلته القوائم مجمّعًا (passTallyMany) فلا يُقرأ لكل مشارك: { cap, docCfg }
+async function passChecklistOf(p: any, def: any, journey: any[], fe: any, fc: any, continuous: any, pre: { cap?: any; docCfg?: any } | null = null) {
+  if (fc === undefined) {
+    const finalEval = def.program_id ? (await db.from('programs').select('final_eval').eq('id', def.program_id).maybeSingle()).data?.final_eval ?? null : null;
+    fc = finalConfig(finalEval);
+  }
+  const formula = passFormulaOf(def.cohort);
+  const docEnabled = journey.some((s: any) => (s?.items || []).some((r: any) => r?.kind === 'capstone'));
+  const [cap, docCfg]: [any, any] = pre ? [docEnabled ? pre.cap ?? null : null, formula === 2 && docEnabled ? pre.docCfg ?? null : null] : await Promise.all([
+    docEnabled ? db.from('capstones').select('status, score, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle().then((r: any) => r.data || null) : Promise.resolve(null),
+    formula === 2 && docEnabled ? capstoneSettingsOf(p).catch(() => null) : Promise.resolve(null),
+  ]);
+  const frozen = !!fe && ['pending', 'approved'].includes(fe.status) && !!fe.snapshot;
+  const snap = fe?.status === 'approved' ? finalBreakdown(fe.snapshot) : null;
+  const weights = configForFormula(fc, formula).weights || {};
+  const components = Object.entries(weights).map(([key, w]) => {
+    const s = snap?.components?.find((c: any) => c.key === key);
+    const value = s ? s.value : key === 'continuous' ? (continuous?.index ?? null) : null;
+    return { key, label: (FINAL_COMPONENT_AR as Record<string, string>)[key] || key, weight: Number(w) || 0, value };
+  });
+  return passChecklist({
+    formula, days: cohortDays(def.cohort), training: trainingFacts(journey),
+    document: { enabled: docEnabled, status: cap?.status || null, score: cap?.score ?? null, threshold: docCfg?.doc_threshold ?? null },
+    final: fe, components, pass_cut: fc?.thresholds?.pass ?? null,
+    cap, review: cap?.doc_options?.review, docCfg, today: new Date().toISOString().slice(0, 10), finalFrozen: frozen,
+  });
+}
+
+// سطر الوثيقة في «ملخصك» (توحيد التقدم، المرحلة 4): المرحلة من capstoneStage، والفصول تُعدّ ما دامت الوثيقة تُكتب،
+// والدرجة بعد التقييم وحدها. لا حساب جديد ولا تخزين
+async function docSummaryOf(p: any, journey: any[]) {
+  if (!journey.some((s: any) => (s?.items || []).some((r: any) => r?.kind === 'capstone'))) return null;
+  const cap: any = (await db.from('capstones').select('status, score, sponsor_status, doc_options').eq('participant_id', p.id).maybeSingle()).data || null;
+  const stage = capstoneStage(cap || { status: 'draft' }, stageCtxOf(cap));
+  const writing = !cap || ['draft', 'returned'].includes(cap.status);
+  const chapters = writing ? await import('./capstone.ts').then((X) => X.chapterTallyOf(p)).catch(() => null) : null;
+  const scored = cap && ['accepted', 'approved'].includes(cap.status) && cap.score != null;
+  return { ...docLineAr({ chapters, step: stage.step, score: scored ? cap.score : null }), chapters, status: cap?.status || 'draft' };
+}
+
+export async function mePayload(p: any, audience: 'participant' | 'admin' = 'participant', opts: { checklist?: boolean } = {}) {
+  const [{ pl, levels, approved, def, journey, progress, milestones, milestone_summary, group, continuous, final, baselineAt, initiative, stagesOff, focus, fe }, passkeys, cells, org, payAccess, adv] = await Promise.all([
     journeyFor(p),
     db.from('passkeys').select('id', { count: 'exact', head: true }).eq('participant_id', p.id),
     db.from('grid_cells').select('dimension, level, description_ar, path_title_ar'),
@@ -731,8 +777,15 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
   // سجل المسار وسطر التطور (track-history.ts): يراه المشارك والمستشار، وتعذّره يعيد قائمة فارغة
   const history = pl.length ? await trackHistory(p.id).catch(() => []) : [];
   const cellOf = (d: string, l: string) => (cells.data || []).find((c: any) => c.dimension === d && c.level === l);
+  const passList = opts.checklist !== false && (audience === 'admin' || vis.par_pass_checklist !== false)
+    ? await passChecklistOf(p, def, journey, fe, fc, continuous).catch((e) => { console.error('passChecklist', (e as Error)?.message); return null; }) : null;
+
+  const docSummary = opts.checklist !== false && audience === 'participant' && approved
+    ? await docSummaryOf(p, journey).catch((e) => { console.error('docSummary', (e as Error)?.message); return null; }) : null;
 
   return {
+    // سطر الوثيقة في «ملخصك» (doc-summary.js): للمشارك وحده
+    doc_summary: docSummary,
     // ما يحق للمشارك (الدفع أو الرعاية أو الإعفاء): مصدره payments.access وحده
     access: payAccess,
     // استحقاق الأدوات (toolsEligible في logic.js، مصدر واحد مع الإدارة): معتمد المستوى فأعلى وإلحاق نشط في دفعة بدأت.
@@ -795,6 +848,8 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
     cohort: !def.cohort || def.cohort.is_default ? null : { name: def.cohort.name, starts_on: def.cohort.starts_on, ends_on: def.cohort.ends_on },
     ...(audience === 'admin' ? { program: { id: def.program_id, cohort: def.cohort, via: def.via, version: def.version } } : {}),
     baseline_submitted_at: baselineAt,
+    // «طريقك إلى الشهادة» (pass.js passChecklist): مفتاح الرؤية par_pass_checklist يحجبها عن المشارك، والإدارة تراها دائمًا
+    pass_checklist: passList,
     // مفتاح الرؤية par_final_policy: محجوب عن المشارك يعيد null، والإدارة تراه دائمًا
     final_policy: audience !== 'admin' && !vis.par_final_policy ? null : { weights: configForFormula(fc, passFormulaOf(def.cohort)).weights, thresholds: fc.thresholds, measure: { mode: fc.measure.mode, mastery_cut: fc.measure.mastery_cut }, version: fc.version, provisional: true },
     // تنبيهات وملاحظات مرئية لم يطّلع عليها بعد (participant_observations): بطاقة في رحلته حتى يضغط «اطّلعت»
@@ -1687,4 +1742,35 @@ export async function achievements(p: any) {
   await approvedLevels(p);
   const pts = await pointsOf(p.id);
   return { success: true, ...pts };
+}
+
+// «شروط الشهادة X من Y» للتصدير ولوحة المنسق (توحيد التقدم، المرحلة 5): القائمة نفسها من رحلة محسوبة مسبقًا أو من الرحلة الخفيفة
+export async function passChecklistFor(p: any, j: any = null) {
+  const jj: any = j || await journeyFor(p, { lite: true });
+  return passChecklistOf(p, jj.def, jj.journey || [], jj.fe || null, undefined, jj.continuous || null);
+}
+
+/** «شروط الشهادة» لعدة مشاركين بلا استعلام لكل صف: الوثائق ومعادلات البرامج وإعداد الوثيقة تُقرأ مجمّعة مرة،
+ *  والقائمة نفسها (passChecklistOf) لكل مشارك من رحلته المحسوبة. journeys: { [id]: ناتج journeyFor } */
+export async function passTallyMany(rows: any[], journeys: Record<string, any>): Promise<Record<string, string | null>> {
+  const out: Record<string, string | null> = {};
+  const ps = (rows || []).filter((r: any) => r?.id && journeys[r.id]?.def);
+  if (!ps.length) return out;
+  const ids = ps.map((r: any) => r.id);
+  const pids = [...new Set(ps.map((r: any) => journeys[r.id].def.program_id).filter(Boolean))];
+  const needCfg = ps.filter((r: any) => passFormulaOf(journeys[r.id].def.cohort) === 2);
+  const [caps, progs, cfgs]: [any[], any[], Map<string, any>] = await Promise.all([
+    allFor(ids, () => db.from('capstones').select('participant_id, status, score, reviewed_at, doc_options').order('participant_id')),
+    pids.length ? db.from('programs').select('id, final_eval').in('id', pids).then((r: any) => r.data || []) : Promise.resolve([]),
+    needCfg.length ? capstoneSettingsMany(needCfg).catch(() => new Map()) : Promise.resolve(new Map()),
+  ]);
+  const capBy = new Map(caps.map((c: any) => [c.participant_id, c]));
+  const fcBy = new Map(progs.map((x: any) => [x.id, finalConfig(x.final_eval ?? null)]));
+  for (const r of ps) {
+    const j = journeys[r.id];
+    const fc = j.def.program_id ? fcBy.get(j.def.program_id) ?? finalConfig(null) : finalConfig(null);
+    out[r.id] = await passChecklistOf(r, j.def, j.journey || [], j.fe || null, fc, j.continuous || null, { cap: capBy.get(r.id) || null, docCfg: cfgs.get(r.id) || null })
+      .then(passTallyAr).catch(() => null);
+  }
+  return out;
 }

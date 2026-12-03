@@ -390,12 +390,12 @@ function Dashboard({ me, onLogout }) {
   // محرك الوثائق وExcel يُحمَّلان عند الطلب فقط
   const exportXlsx = async () => {
     const { exportWorkbook } = await import('../../../src/lib/brand/xlsx.js');
-    const head = [['الاسم', 26], ['المسمى', 22], ...(perms.scores ? [['المسار', 28]] : []), ['المرحلة', 18], ['الإنجاز %', 11], ...(perms.activity ? [['آخر دخول', 16]] : []), ['التسجيل', 16],
+    const head = [['الاسم', 26], ['المسمى', 22], ...(perms.scores ? [['المسار', 28]] : []), ['المرحلة', 18], ['الإنجاز %', 11], ['شروط الشهادة', 14], ...(perms.activity ? [['آخر دخول', 16]] : []), ['التسجيل', 16],
       ...(perms.contact ? [['البريد', 30], ['الجوال', 16]] : []), ...(perms.scores ? DIMS.map(([, en]) => [en, 12]) : [])];
     exportWorkbook(
       { kind: 'ORG', title: `مشاركو ${org.name}`, subtitle: 'برنامج القادة', for: org.name, sheet: 'المشاركون', file: 'Organization' },
       head.map(([label, width]) => ({ label, width })),
-      rows.map((p) => [p.full_name, p.job_title, ...(perms.scores ? [p.track_title || ''] : []), stageOf(p), p.progress, ...(perms.activity ? [fmt(p.last_login_at)] : []), fmt(p.created_at),
+      rows.map((p) => [p.full_name, p.job_title, ...(perms.scores ? [p.track_title || ''] : []), stageOf(p), p.progress, p.pass_tally || '', ...(perms.activity ? [fmt(p.last_login_at)] : []), fmt(p.created_at),
         ...(perms.contact ? [p.email, p.phone] : []), ...(perms.scores ? DIMS.map(([k]) => lvl(p.levels?.[k])) : [])]),
     );
   };
@@ -528,7 +528,8 @@ function Dashboard({ me, onLogout }) {
               {perms.scores && <td data-label="المسار">{p.track_title || <span className="muted">·</span>}{p.track && !p.approved && <small className="muted"> (مبدئي)</small>}</td>}
               <td data-label="المرحلة"><span className="chip">{stageOf(p)}</span>
                 {p.tracks?.length > 0 && <small className="muted op-lane"><br />ومسار مستمر: {p.tracks.join('، ')}</small>}</td>
-              <td data-label="الإنجاز"><span><span className="op-prog"><i style={{ width: `${p.progress ?? 0}%` }} /></span> {p.progress ?? 0}%</span></td>
+              <td data-label="الإنجاز"><span><span className="op-prog"><i style={{ width: `${p.progress ?? 0}%` }} /></span> {p.progress ?? 0}%</span>
+                {p.pass_tally && <small className="muted op-pass"><br />شروط الشهادة {p.pass_tally}</small>}</td>
               {perms.activity && <td data-label="آخر دخول">{fmt(p.last_login_at)}</td>}
               {perms.contact && <td className="ltr op-wide" data-label="التواصل"><small>{p.email}<br />{p.phone}</small></td>}
               {perms.scores && DIMS.map(([k, en]) => <td key={k} className="op-dim" data-label={en}>{lvl(p.levels?.[k])}</td>)}

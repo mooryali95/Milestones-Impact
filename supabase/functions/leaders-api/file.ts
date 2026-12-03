@@ -237,6 +237,8 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     profile, journey: base.journey, progress: base.progress, milestones: base.milestones, milestone_summary: base.milestone_summary, group: base.group,
     capstone: adv && capRow ? { status: capRow.status, revisions: capRow.revisions || 0, submitted_at: capRow.submitted_at } : null,
     continuous: adv || on('asg_continuous') ? base.continuous : null,
+    // «طريقك إلى الشهادة» كما يراها المشارك (pass.js passChecklist)، لمن يرى التقييم الختامي
+    pass_checklist: adv || on('asg_final') ? base.pass_checklist ?? null : null,
     // نسخة خطة الدفعة أساس أعداد المراحل (H3، stage-state.js planBasisAr)
     program: base.program ? { id: base.program.id, version: base.program.version || null } : null,
     // أين توقف قبل الاعتماد لكل خبير مرتبط، ومؤشر الجهد للمستشار بمفتاحه
@@ -342,7 +344,7 @@ async function participantsFresh(e: any) {
   for (let i = 0; i < (ps || []).length; i += 10) {
     const chunk = (ps || []).slice(i, i + 10);
     const got = await Promise.all(chunk.map(async (p: any) => {
-      const st: any = await mePayload(p, 'admin');
+      const st: any = await mePayload(p, 'admin', { checklist: false });
       // الخبير المسند (غير مستشار الدفعة) يرى المستوى والمؤشر المستمر بمفتاحيهما، كما في ملف المشارك (N6)
       const isAdv = scope.advisor.has(p.id);
       const vis = isAdv ? null : await visOf(st.program?.cohort?.id || null);

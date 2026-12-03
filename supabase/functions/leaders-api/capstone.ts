@@ -28,6 +28,7 @@ import { docFingerprint, freezeIssued, issuedFingerprint, rejectionStats, verify
 import { docFormFor } from './doc-form.js';
 import { adminChoice, docOptionsView, effectiveQr, qrExportReason, withAdminQr, withOwnerQr } from './doc-options.js';
 import { missingColumn } from './missing-column.ts';
+import { chapterTally } from './doc-summary.js';
 import { cohortIdentity } from './cohort-identity.js';
 import { capstoneStage, initiativeStageKey, INITIATIVE_STAGE_LABEL, stageCtxOf } from './capstone-stage.js';
 import { APPEAL_REASON_MIN, docScoreLineAr, holdBeforeApproval, holdReason, passFormulaOf, reviewRights } from './pass.js';
@@ -184,6 +185,12 @@ const gateOf = (d: any, status: string, card: any, keys = false) => ({
 // من قرر في البطاقة المعادة: آخر submission.review عليها، والافتراضي المستشار
 // حالة الوثيقة للعرض والطباعة (capstone-stage.js): الحقوق ومهلها من reviewRights، والإبقاء «مقيَّمة» من holdBeforeApproval.
 // الدرجة في السطر للصيغة المركّبة وحدها، كما في سطر الدرجة (passView)
+// عدّ فصول الوثيقة لسطر «ملخصك» في الرحلة (doc-summary.js chapterTally): البناء نفسه الذي تقرؤه صفحة المبادرة، فلا يختلف الرقمان
+export async function chapterTallyOf(p: any) {
+  const d = await build(p);
+  return chapterTally(d.sections.map(sectionView));
+}
+
 export function stageFor(c: any, cfg: any, formula: number | null, frozen: boolean, extra: Record<string, unknown> = {}) {
   const review = (c?.doc_options as any)?.review;
   const rights = reviewRights(c, review, cfg, todayUtc(), formula ?? 1, frozen);

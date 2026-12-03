@@ -12,7 +12,7 @@ import { bootPreload, call, lastRead, nextSeen, uploadFile, welcomeSeen } from '
 import IntroVideo from '../IntroVideo.jsx';
 import { APPROVAL_SLA_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { OnboardingNextCard } from '../Onboarding.jsx';
-import { DIMENSIONS, dimOf, MODES, PHASES, REQ_STATUS } from '../labels.js';
+import { DIMENSIONS, dimOf, fmtPct, MODES, PHASES, PROGRESS_TERMS_AR, REQ_STATUS } from '../labels.js';
 import { InitiativeNow } from './InitiativeNow.jsx';
 import { docHoursAr } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { POPUP_BLOCKED } from '../ui.jsx';
@@ -22,7 +22,7 @@ import { OPTIONAL_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api
 import { FOCUS_ALSO_AR } from '../../../supabase/functions/leaders-api/focus.js';
 import { linkPending, SESSION_LINK_LATER_AR, SESSION_TBD_AR, surveyQuestions } from '../../../supabase/functions/leaders-api/logic.js';
 import Activity, { CheckinHelp } from './Activities.jsx';
-import HowEvaluated from './HowEvaluated.jsx';
+import HowEvaluated, { howTitle } from './HowEvaluated.jsx';
 import { MASTERY } from '../../../supabase/functions/leaders-api/lab.js';
 import { CONTACT } from '../../../src/config/constants.js';
 import RateExpert from './RateExpert.jsx';
@@ -36,8 +36,9 @@ import { canReplaceFile } from '../../../supabase/functions/leaders-api/upload-f
 import { DEMO_SAMPLE_AR, DEMO_SKIPPED_AR } from '../../../supabase/functions/leaders-api/demo-stage.js';
 import { journeyPhases } from '../../../supabase/functions/leaders-api/stage-move.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
-import { stagePercent, returnStateAr, nextAction } from '../participant-next.js';
+import { ringPercent, returnStateAr, nextAction, summaryLineAr } from '../participant-next.js';
 import { fitCertificate, isPhone } from '../cert-mobile.js';
+import PassChecklist, { checkMeta } from './PassChecklist.jsx';
 const CONTACT_EMAIL = CONTACT.email;
 
 export function deviceLabel() {
@@ -53,13 +54,13 @@ export function deviceLabel() {
 function Ring({ value }) {
   const r = 46, c = 2 * Math.PI * r;
   return (
-    <div className="ring" aria-label={`نسبة التقدم ${value}%`}>
-      <svg width="104" height="104" viewBox="0 0 104 104">
+    <div className="ring" role="progressbar" aria-label={PROGRESS_TERMS_AR.journey} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-valuetext={`${PROGRESS_TERMS_AR.journey} ${fmtPct(value)}`}>
+      <svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true">
         <circle cx="52" cy="52" r={r} fill="none" style={{ stroke: 'rgba(var(--rgb-brand-mist, 234, 240, 240), .15)' }} strokeWidth="8" />
         <circle cx="52" cy="52" r={r} fill="none" strokeWidth="8" strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} style={{ stroke: 'var(--brand-copper)', transition: 'stroke-dashoffset .6s' }} />
       </svg>
-      <b>{value}%</b>
+      <b>{fmtPct(value)}</b>
     </div>
   );
 }
@@ -916,7 +917,7 @@ function Milestones({ list, summary }) {
         <span className="small muted">{summary.done} من {summary.total} منجزة</span>
       </div>
       {summary.late > 0 && <div className="banner"><span className="ico"><Ico name="clock" /></span><div className="grow">{lateBannerAr(summary.late, summary.max_late)} ابدأ بالأقدم، أو اطلب استشارة إن احتجت دعمًا.</div></div>}
-      <div className="ms-bar" role="progressbar" aria-label="نسبة إنجاز معالمك" aria-valuetext={`${summary.done} من ${summary.total} منجزة`} aria-valuenow={summary.pct || 0} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${summary.pct || 0}%` }} /></div>
+      <div className="ms-bar" role="progressbar" aria-label="معالمك المنجزة" aria-valuetext={`${summary.done} من ${summary.total} منجزة`} aria-valuenow={summary.done} aria-valuemin={0} aria-valuemax={summary.total}><i style={{ width: `${summary.pct || 0}%` }} /></div>
       <ol className="ms-list">{list.map((m) => (
         <li key={m.id} className={m.status}>
           <div className="grow"><b>{m.title_ar}</b>{m.description_ar && <p className="small muted">{m.description_ar}</p>}</div>
@@ -937,8 +938,8 @@ function Continuous({ c }) {
   return (
     <section className="card stack" data-tour="continuous" aria-labelledby="ca-h">
       <div className="row between fold-h">
-        <h2 id="ca-h" className="as-h3">تقدمك في التقييم المستمر</h2>
-        <b className="ca-index">{c.index}٪</b>
+        <h2 id="ca-h" className="as-h3">{PROGRESS_TERMS_AR.continuous}</h2>
+        <b className="ca-index">{fmtPct(c.index)}</b>
       </div>
       <p className="small muted">مرآة لتقدمك من الكتاب ونماذجك ومبادرتك والمختبر، ويُبنى عليه التقييم الختامي.</p>
       {c.trend && <p className="small">{TREND_AR[c.trend.dir]}</p>}
@@ -1107,8 +1108,18 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
             {phaseRail(journey).map((ph) => <div key={ph.key} className={ph.state}><i />{ph.title}</div>)}
           </div>
         </div>
-        <Ring value={stagePercent(journey)} />
+        <Ring value={ringPercent(me)} />
       </section>
+      {/* «ملخصك» (توحيد التقدم، المرحلة 4): رقم الإنجاز نفسه في الحلقة، والمراحل والمهام، والخطوة التالية من nextAction، وسطر الوثيقة من الخادم */}
+      {approved && (
+        <section className="card stack summary-card" data-testid="summary-card" aria-labelledby="sum-h">
+          <h2 id="sum-h">ملخصك</h2>
+          <p><b>{PROGRESS_TERMS_AR.journey} {fmtPct(ringPercent(me))}</b></p>
+          {summaryLineAr(journey, current) && <p className="small muted" data-testid="summary-stages">{summaryLineAr(journey, current)}</p>}
+          {act && !act.disabled && <p className="small" data-testid="summary-next">خطوتك التالية: {act.label}</p>}
+          {me.doc_summary?.line && <p className="small" data-testid="summary-doc">{me.doc_summary.line}{me.doc_summary.score ? ` · ${me.doc_summary.score}` : ''}</p>}
+        </section>
+      )}
       {/* النتيجة الختامية تحت الرأس مباشرة، ومعها سطر «التالي» بحسب القرار (finalView): لا تُدفن تحت أقسام الرحلة */}
       {me.final && (
         <div className={`banner final-result ${fin.kind === 'pass' || fin.kind === 'pass_notes' ? 'gold' : ''}`} data-testid="final-result"><span className="ico"><Ico name="cap" /></span>
@@ -1136,7 +1147,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
               );
             })()}
             {fin.next && <p className="small" data-testid="final-next"><b>التالي:</b> {fin.next}{fin.contact && <> <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</>}
-              {fin.review && ' ولطلب مراجعة القرار: الطريقة والمهلة في «كيف يُقيَّم عملك في نهاية البرنامج» أدناه.'}</p>}
+              {fin.review && ` ولطلب مراجعة القرار: الطريقة والمهلة في «${howTitle(me.pass_checklist)}» أدناه.`}</p>}
           </div></div>
       )}
       {(participant.status === 'completed' || ['pass', 'pass_notes'].includes(me.final?.decision)) && <CertificateCard participant={participant} />}
@@ -1237,8 +1248,10 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
             <>
           {/* تحت «خطوتك التالية» لا فوقها: الفعل التالي أول ما يراه المشارك، ثم مواعيده وتقدمه */}
           {approved && me.milestones?.length > 0 && <Fold id="milestones" store={store} title="معالمك" meta={`${me.milestone_summary.done} من ${me.milestone_summary.total} منجزة${me.milestone_summary.late ? ` · ${lateShortAr(me.milestone_summary.late)}` : ''}`}><Milestones list={me.milestones} summary={me.milestone_summary} /></Fold>}
-          {approved && me.final_policy && <HowEvaluated policy={me.final_policy} />}
-          {approved && me.continuous?.index != null && <Fold id="continuous" store={store} title="تقدمك في التقييم المستمر" meta={`${me.continuous.index}٪`}><Continuous c={me.continuous} /></Fold>}
+          {/* «طريقك إلى الشهادة»: من الخادم وحده (pass_checklist)، ويخفيها المسؤول لدفعة بمفتاح الرؤية */}
+          {approved && me.pass_checklist?.items?.length > 0 && <Fold id="pass" store={store} title={PROGRESS_TERMS_AR.pass} meta={checkMeta(me.pass_checklist)}><PassChecklist c={me.pass_checklist} />{me.final_policy && <p className="small"><a href="#how-eval" data-testid="pass-how-link">{howTitle(me.pass_checklist)}</a></p>}</Fold>}
+          {approved && me.final_policy && <HowEvaluated policy={me.final_policy} checklist={me.pass_checklist} />}
+          {approved && me.continuous?.index != null && <Fold id="continuous" store={store} title={PROGRESS_TERMS_AR.continuous} meta={fmtPct(me.continuous.index)}><Continuous c={me.continuous} /></Fold>}
           {/* «التوجيه والإرشاد»: الاستشارة وأسئلة الفريق في مكان واحد، وبطاقة «ابدأ» قبل أن يبدأ ما يوجَّه إليه */}
           {approved && <Fold id="guidance" store={store} title="التوجيه والإرشاد" meta="استشارة أو سؤال"><GuidancePanel guidance={me.guidance} onHandbook={onHandbook} /></Fold>}
 
