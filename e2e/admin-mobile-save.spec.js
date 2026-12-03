@@ -54,6 +54,8 @@ async function check(page, name) {
     return { dvh, overflow: getComputedStyle(document.querySelector('.of-ov')).overflowY };
   });
   expect(guard).toEqual({ dvh: true, overflow: 'auto' });
+  const fs = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.of-field input:not([type=checkbox]):not([type=color])')).fontSize));
+  expect(fs).toBeGreaterThanOrEqual(16);
   await inViewport(page, f.getByRole('button', { name: 'إغلاق' }));
   await f.getByRole('button', { name: 'زيادة' }).click();
   const saveBtn = f.getByRole('button', { name: 'حفظ التعديلات' });

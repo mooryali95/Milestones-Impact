@@ -1237,13 +1237,14 @@ a { text-decoration: none; color: inherit; }
 /* نموذج الجهة على الهاتف ورقة بملء الشاشة الظاهرة (المرحلة 1 من تصور الهاتف 2026-12-03): الارتفاع بالوحدة الديناميكية التي تتبع شريط سفاري
    مع القيمة القديمة احتياطًا، والغطاء يتمرر احتياطًا، والرأس والشريط السفلي ثابتان والجسم وحده يتمرر، وهامش المنطقة الآمنة تحت زر الحفظ */
 @media (max-width: 640px) {
-  .of-ov { --of-x: 16px; --of-y: 12px; --of-yf: 10px; }
+  .of-ov { --of-x: 16px; --of-y: 12px; --of-yf: 10px; --of-fs: 16px; }
   .mid-ov.of-ov { padding: 0; align-items: stretch; justify-content: stretch; overflow-y: auto; overscroll-behavior: contain; }
   .of-ov > .of { width: 100%; height: 100vh; max-height: 100vh; height: 100dvh; max-height: 100dvh; border-radius: 0; box-shadow: none; }
   .of-ov .of-head { flex: none; padding: var(--of-y) var(--of-x); padding-top: calc(var(--of-y) + env(safe-area-inset-top)); }
   .of-ov .of-head .modal-close { width: 44px; height: 44px; }
   .of-ov .of-body { min-height: 0; padding-inline: var(--of-x); }
   .of-ov input[type="date"] { display: block; width: 100%; min-width: 0; box-sizing: border-box; }
+  .of-ov .of-field input:not([type=checkbox]):not([type=color]), .of-ov .of-field textarea, .of-ov .of-field select, .of-ov .of-danger input { font-size: var(--of-fs); } /* 16 بكسل حدًّا أدنى حتى لا يكبّر سفاري الصفحة عند تركيز الحقل */
   .of-ov .of-foot { flex: none; padding: var(--of-yf) var(--of-x); padding-bottom: calc(var(--of-yf) + env(safe-area-inset-bottom)); }
 }
 
