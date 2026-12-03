@@ -80,8 +80,9 @@ describe('مصدر واحد لكل معلومة', () => {
     }
   });
   it('ألوان الهوية تُعرَّف في shared/js/brand.js وحده، وbrand.css مولَّد منه', async () => {
-    // OrgForm: ألوان تختارها الجهة · GoogleButton: ألوان شعار Google الرسمية
-    const allow = ['admin-app/src/screens/OrgForm.jsx', 'leaders-app/src/GoogleButton.jsx'];
+    // OrgForm: ألوان تختارها الجهة · GoogleButton: ألوان شعار Google الرسمية · eco-frame: إطار العبور يُرسم في تبويب جديد بلا
+    // رموز التطبيق، ونصه نص الأدوات حرفًا بحرف (eco-cross.test.js)، ولوناه لونا الهوية (بترولي ونحاسي)
+    const allow = ['admin-app/src/screens/OrgForm.jsx', 'leaders-app/src/GoogleButton.jsx', 'leaders-app/src/eco-frame.js'];
     expect(offenders(/#[0-9a-fA-F]{6}\b/, allow).filter((p) => /^(admin-app|leaders-app)\//.test(p))).toEqual([]);
     for (const css of ['admin-app/src/admin.css', 'admin-app/src/leaders-admin.css', 'leaders-app/src/styles.css']) {
       expect(readFileSync(join(ROOT, css), 'utf8'), css).not.toMatch(/#[0-9a-fA-F]{6}\b/);

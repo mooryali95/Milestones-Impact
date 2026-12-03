@@ -34,7 +34,7 @@ async function open(page, eco) {
 }
 const NEW = { success: true, ready: true, member: false, joined_at: null, eligible: false, found: { matrix: false, planner: true, sspdf: true }, links: [] };
 const MEMBER = { success: true, ready: true, member: true, joined_at: '2026-11-20T08:00:00Z', eligible: true, found: { matrix: false, planner: true, sspdf: false }, links: ['leaders', 'planner'] };
-const door = (page) => page.getByRole('button', { name: 'المنظومة', exact: true });
+const door = (page) => page.getByRole('button', { name: 'منظومة Milestone Impact', exact: true });
 const hub = (page) => page.getByRole('region', { name: 'منظومة Milestone Impact' });
 
 test('من لم ينضم: يُسأل ويؤكد ما يُربط، ثم المشهد فصفحة المنظومة، والعودة تعيد التطبيق', async ({ page }) => {
@@ -59,14 +59,20 @@ test('من لم ينضم: يُسأل ويؤكد ما يُربط، ثم المش�
   await expect(page.locator('.eco-intro')).toHaveCount(0, { timeout: 15000 });
   await expect.poll(() => page.locator('.eco-hub').evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
   await expect(page.locator('.eco-pass')).toContainText('عضو المنظومة');
-  const tools = hub(page).locator('.eco-tool');
+  // لوحة الأدوات بمواصفة الأدوات: القادة أولًا «أنت هنا» ولا يُضغط، والمصفوفة صف هادئ أخير
+  const tools = hub(page).getByRole('menu', { name: 'منظومة Milestone Impact' }).locator('.eco-row');
   await expect(tools).toHaveCount(4);
+  await expect(tools.nth(0)).toContainText('أنت هنا');
+  await expect(tools.nth(0)).toHaveAttribute('aria-current', 'true');
   await expect(tools.nth(1)).toContainText('مرتبط بملفك');
   await expect(tools.nth(2)).toContainText('يُفتح لك عند اعتماد مسارك');
-  // غير المفتوحة له بطاقة للاطلاع لا رابط، فلا تقوده إلى شاشة دخول الأداة
+  await expect(tools.nth(2).locator('bdi')).toHaveText('SSPDF');
+  // غير المفتوحة له صف للاطلاع لا رابط، فلا تقوده إلى شاشة دخول الأداة
   await expect(tools.nth(2)).not.toHaveAttribute('href', /./);
   await expect(tools.nth(2)).toHaveAttribute('aria-disabled', 'true');
   await expect(tools.nth(3)).toContainText('باشتراك');
+  await expect(tools.nth(3)).toHaveClass(/is-quiet/);
+  for (const i of [0, 1, 2, 3]) expect((await tools.nth(i).boundingBox()).height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.getElementById('root').inert)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   if (SHOT) await page.screenshot({ path: `${SHOT}/eco-hub.png`, fullPage: false });
@@ -102,7 +108,7 @@ test('الخروج من المنظومة بتأكيد، ويعود التطبي�
   const calls = await open(page, MEMBER);
   await door(page).click();
   await hub(page).getByRole('button', { name: 'الخروج من المنظومة' }).click();
-  await expect(hub(page).getByRole('status')).toContainText('تبقى حساباتك وبياناتك');
+  await expect(hub(page).locator('.eco-foot').getByRole('status')).toContainText('تبقى حساباتك وبياناتك');
   await hub(page).getByRole('button', { name: 'اخرج من المنظومة' }).click();
   await expect(page.locator('.eco-root')).toHaveCount(0);
   expect(calls.map((c) => c.action)).toEqual(['eco.leave']);
@@ -131,11 +137,44 @@ test('العبور: الأداة التي تستقبل التذكرة تُفتح
     return route.fallback();
   });
   await door(page).click();
-  const tools = hub(page).locator('.eco-tool');
+  const tools = hub(page).locator('.eco-row');
   await expect(tools).toHaveCount(3);
   await expect(tools.nth(2)).toContainText('مفتوح لكل عضو');
   const [tab] = await Promise.all([context.waitForEvent('page'), tools.nth(1).click()]);
   await tab.waitForURL(/legal\/terms/);
   expect(new URL(tab.url()).hash).toBe(`#eco=${'T'.repeat(43)}`);
   expect(asked).toEqual(['planner']);
+});
+
+test('مشهد الدخول: كامل في أول مرة ثم مضغوط، وEscape يتخطاه، والعبور المتعذّر يغلق تبويبه بجملة واحدة', async ({ page, context }) => {
+  const apps = [{ key: 'leaders', name: 'القادة', about: '', url: 'https://leaders.sunkvalue.com', gate: 'home', sso: false },
+    { key: 'planner', name: 'المخطِّط', about: '', url: 'http://localhost:4304/legal/terms', gate: 'program', sso: true }];
+  await open(page, { ...MEMBER, apps });
+  await page.route(/functions\/v1\/leaders-api/, (route) => {
+    const q = JSON.parse(route.request().postData() || '{}');
+    if (q.action === 'eco.ticket') return route.fulfill({ status: 503, body: '' });
+    return route.fallback();
+  });
+  // أول مرة: المشهد كاملًا، ويُتخطى بEscape إلى صفحة المنظومة
+  await door(page).click();
+  await expect(page.locator('.eco-intro')).toHaveCount(1);
+  expect(await page.evaluate(() => localStorage.getItem('mi_eco_scene_seen'))).toBe('1');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.eco-intro')).toHaveCount(0, { timeout: 1500 });
+  await expect(hub(page).getByRole('heading', { level: 1 })).toBeVisible();
+  // العبور المتعذّر: ثلاث محاولات ثم يُغلق التبويب وتُعرض الجملة
+  const [tab] = await Promise.all([context.waitForEvent('page'), hub(page).locator('.eco-row').nth(1).click()]);
+  await expect(page.locator('.eco-brand')).toHaveClass(/is-crossing/);
+  expect(await tab.evaluate(() => !!document.querySelector('.eco-frame > i'))).toBe(true);
+  await expect(hub(page).getByRole('alert')).toHaveText('تعذّر العبور الآن، حاول بعد قليل', { timeout: 8000 });
+  expect(tab.isClosed()).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.eco-root')).toHaveCount(0, { timeout: 8000 });
+  await expect(door(page)).toBeFocused();
+  // المرة الثانية: التسلسل نفسه في نحو ثانيتين
+  const t0 = Date.now();
+  await door(page).click();
+  await expect(page.locator('.eco-intro')).toHaveCount(1);
+  await expect(page.locator('.eco-intro')).toHaveCount(0, { timeout: 4000 });
+  expect(Date.now() - t0).toBeLessThan(3500);
 });

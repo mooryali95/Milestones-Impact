@@ -3,13 +3,15 @@
 // ════════════════════════════════════════════════════════════════
 // يُحمَّل عند أول ضغطة على المعيّن لا مع التطبيق. ثلاث حالات:
 //   ask    من لم ينضم: سطران عما سيحدث، وما وُجد له من حسابات بالبريد نفسه ليؤكد ربطها، ثم ينضم باختياره
-//   scene  مشهد واحد: المعيّن في الوسط، ندخل من داخله، يظهر الشعار، ثم يصعد إلى ترويسة المنظومة
-//   hub    صفحة المنظومة: بطاقة عضويته وأدواته بحالها. طبقة فوق التطبيق، والتطبيق تحتها كما تركه
+//   scene  مشهد واحد: المعيّن في الوسط، ندخل من داخله، يظهر الشعار، ثم يصعد إلى ترويسة المنظومة.
+//          كاملًا في أول مرة على الجهاز، وبعدها التسلسل نفسه مضغوطًا إلى نحو ثانيتين، ويُتخطى في أي لحظة
+//   hub    صفحة المنظومة: بطاقة عضويته، ولوحة أدواته بمواصفة الأدوات نفسها. طبقة فوق التطبيق، والتطبيق تحتها كما تركه
 // لا يُنسخ من بياناته شيء إلى هنا: الحال من الخادم (eco.state)، والاسم من جلسته.
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { call } from './api.js';
-import { diamond, foundApps, ledger, saveTheme, savedTheme, toolName, toolState, toolsOf } from './eco.js';
+import { ECO_EXIT_MS, diamond, foundApps, hubRows, ledger, markSceneSeen, saveTheme, savedTheme, sceneScale, sceneSeen, toolName, toolsOf } from './eco.js';
+import { ECO_CROSSING, ecoCross } from './eco-cross.js';
 import rawLogo from './milestone-impact-inverted.svg?raw';
 
 // الشعار من ملفه: الكلمة بلون النص، والمعيّن بذهب الهوية، ليتحرك كل منهما وحده
@@ -54,7 +56,7 @@ function Ask({ eco, onJoined, onCancel }) {
     setBusy(true); setErr('');
     const r = await call('eco.join', { links: [...pick] });
     if (r?.success && r.member) onJoined(r);
-    else { setErr(r?.message || 'تعذّر الدخول الآن، حاول بعد قليل'); setBusy(false); }
+    else { setErr(r?.message || 'تعذّر الدخول إلى المنظومة الآن، حاول بعد قليل'); setBusy(false); }
   };
   return (
     <div className="eco-ask-back" onKeyDown={(e) => trap(e, box.current, onCancel)} onClick={(e) => { if (e.target === e.currentTarget && !busy) onCancel(); }}>
@@ -72,7 +74,7 @@ function Ask({ eco, onJoined, onCancel }) {
         )}
         {err && <p className="eco-ask-err" role="alert">{err}</p>}
         <div className="eco-ask-acts">
-          <button type="button" className="eco-cta" disabled={busy} onClick={join}><span className="eco-dia" aria-hidden="true" />{busy ? 'جارٍ الدخول…' : 'ادخل المنظومة'}</button>
+          <button type="button" className="eco-cta" disabled={busy} onClick={join}><span className="eco-dia" aria-hidden="true" />{busy ? 'جارٍ الدخول' : 'ادخل المنظومة'}</button>
           <button type="button" className="eco-plain" disabled={busy} onClick={onCancel}>ليس الآن</button>
         </div>
       </div>
@@ -80,18 +82,42 @@ function Ask({ eco, onJoined, onCancel }) {
   );
 }
 
-function Hub({ me, eco, theme, shown, onMode, onBack, onLeft, brandRef, barRef, hubRef }) {
+// الأسهم وHome وEnd تنتقل بين صفوف اللوحة التي تُضغط وتدور عند الطرفين (نمط القائمة في الأدوات)
+const MOVES = { ArrowDown: 1, ArrowUp: -1, Home: 0, End: 0 };
+function move(e) {
+  if (!(e.key in MOVES)) return;
+  const list = [...e.currentTarget.querySelectorAll('[role="menuitem"]:not([aria-disabled="true"])')];
+  if (!list.length) return;
+  e.preventDefault();
+  const at = list.indexOf(document.activeElement);
+  const to = e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1
+    : at < 0 ? (e.key === 'ArrowDown' ? 0 : list.length - 1) : (at + MOVES[e.key] + list.length) % list.length;
+  list[to].focus({ preventScroll: true });
+}
+
+function Hub({ me, eco, theme, shown, door, onMode, onBack, onLeft, brandRef, barRef, hubRef }) {
   const led = ledger(eco);
   const tools = toolsOf(eco);
-  // العبور إلى أداة تستقبل التذكرة: التبويب يُفتح مع الضغطة نفسها (فلا يحجبه المتصفح) ثم يُوجَّه بعد صدور التذكرة.
-  // التذكرة في جزء الرابط بعد # فلا تصل خادمًا. أي تعذّر يفتح الأداة بدخولها المعتاد
-  const cross = async (ev, t) => {
-    if (!t.sso) return;
-    ev.preventDefault();
-    const w = window.open('', '_blank');
-    const r = await call('eco.ticket', { app: t.key }).catch(() => null);
-    const to = r?.success && r.ticket ? `${String(r.url || t.url).replace(/\/+$/, '')}/#eco=${r.ticket}` : t.url;
-    if (w) { try { w.opener = null; } catch { /* يكفي التوجيه */ } w.location.replace(to); } else location.assign(to);
+  const rows = hubRows(eco);
+  // العبور إلى أداة تستقبل التذكرة (eco-cross.js): التبويب يُفتح مع الضغطة نفسها ويُرسم فيه إطار العبور، ثم يُوجَّه بعد صدور
+  // التذكرة. أثناءه ينبض وهج المعيّن بلا كلمة، والنص للقارئ الآلي وحده. عند الفشل يُغلق التبويب وتُعرض جملة واحدة
+  const [crossing, setCrossing] = useState(false);
+  const [crossErr, setCrossErr] = useState('');
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => {
+    const d = crossing ? door?.()?.closest?.('.eco-door') : null;
+    if (!d) return undefined;
+    d.classList.add('is-crossing');
+    return () => d.classList.remove('is-crossing');
+  }, [crossing, door]);
+  const cross = async (t) => {
+    if (crossing) return;
+    setCrossErr(''); setCrossing(true);
+    const r = await ecoCross(t);
+    if (!alive.current) return;
+    setCrossing(false);
+    if (!r.ok) setCrossErr(r.message);
   };
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -106,7 +132,7 @@ function Hub({ me, eco, theme, shown, onMode, onBack, onLeft, brandRef, barRef, 
   return (
     <section className="eco-hub" ref={hubRef} hidden={!shown} aria-label="منظومة Milestone Impact">
       <div className="eco-bar" ref={barRef}><div className="eco-wrap">
-        <button type="button" className="eco-brand" ref={brandRef} aria-label="العودة إلى رحلة القادة" onClick={onBack}><Logo /></button>
+        <button type="button" className={crossing ? 'eco-brand is-crossing' : 'eco-brand'} ref={brandRef} aria-label="العودة إلى رحلة القادة" onClick={onBack}><Logo /></button>
         <span className="eco-where eco-en" lang="en">Ecosystem</span>
         <span className="eco-grow" />
         <button type="button" className="eco-plain eco-mode" aria-label={theme === 'dark' ? 'الوضع الفاتح' : 'الوضع الداكن'} aria-pressed={theme === 'dark'} onClick={onMode}><i /></button>
@@ -136,20 +162,22 @@ function Hub({ me, eco, theme, shown, onMode, onBack, onLeft, brandRef, barRef, 
           </div>
         </div>
         <h2 className="eco-sec eco-rv">أدواتك</h2>
-        <ul className="eco-grid">
-          {tools.map((t) => {
-            const s = toolState(t, eco);
-            const inner = <><span className="eco-plate" aria-hidden="true" /><h2>{t.latin ? <bdi>{t.name}</bdi> : t.name}</h2><small>{t.about}</small><span className="eco-state">{s.note}</span></>;
-            return (
-              <li key={t.key} className="eco-rv">
-                {s.here ? <button type="button" className="eco-tool" onClick={onBack}>{inner}</button>
-                  : s.open ? <a className="eco-tool" href={t.url} target="_blank" rel="noopener" onClick={(ev) => cross(ev, t)}>{inner}</a>
-                    /* غير المفتوحة له بطاقة للاطلاع لا رابط: كانت تفتح شاشة دخول الأداة فيظن أن العبور تعطل */
-                    : <div className="eco-tool locked" aria-disabled="true">{inner}</div>}
-              </li>
-            );
-          })}
-        </ul>
+        <div className="eco-panel eco-rv">
+          <div className="eco-head"><i className="eco-dia" aria-hidden="true" /><span lang="en" dir="ltr">Milestone Impact</span></div>
+          <div className="eco-list" role="menu" aria-label="منظومة Milestone Impact" onKeyDown={move}>
+            {rows.map((t) => {
+              const act = !t.here && t.open;
+              const cls = `eco-row${t.here ? ' is-here' : ''}${t.quiet ? ' is-quiet' : ''}${!t.here && !t.open ? ' is-off' : ''}`;
+              const inner = <><i className="eco-mark" aria-hidden="true" /><span className="eco-row-text"><b className="eco-name">{t.latin ? <bdi lang="en">{t.name}</bdi> : t.name}</b><small className="eco-sub">{t.note}</small></span></>;
+              /* الحالية وغير المفتوحة له صف للاطلاع لا يُضغط: غير المفتوحة كانت تفتح شاشة دخول الأداة فيظن أن العبور تعطل */
+              if (!act) return <div key={t.key} role="menuitem" className={cls} data-key={t.key} aria-disabled="true" aria-current={t.here ? 'true' : undefined}>{inner}</div>;
+              if (t.sso) return <button key={t.key} type="button" role="menuitem" className={cls} data-key={t.key} onClick={() => cross(t)}>{inner}</button>;
+              return <a key={t.key} role="menuitem" className={cls} data-key={t.key} href={t.url} target="_blank" rel="noopener noreferrer">{inner}</a>;
+            })}
+          </div>
+          {crossErr && <p className="eco-err" role="alert">{crossErr}</p>}
+        </div>
+        <span className="sr-only" role="status">{crossing ? ECO_CROSSING : ''}</span>
         <div className="eco-foot">
           <span>بياناتك في كل أداة تبقى فيها، والمنظومة تربط بينها فقط.</span>
           {!leaving ? <button type="button" className="eco-link" onClick={() => setLeaving(true)}>الخروج من المنظومة</button>
@@ -171,6 +199,9 @@ export default function EcoGate({ me, eco, door, onState, onClose }) {
   const brand = useRef(null), bar = useRef(null), hub = useRef(null);
   const running = useRef([]);
   const busy = useRef(false);
+  // المشهد: معامل مدده يُحسب مرة لكل فتح، وتخطيه مرة، والخروج الهادئ مرة
+  const pace = useRef(null), skipping = useRef(false), leaving = useRef(null);
+  const [out, setOut] = useState(false);
   const set = (k) => (n) => { el.current[k] = n; };
   const play = (node, frames, opts) => { if (!node) return { finished: Promise.resolve() }; const a = node.animate(frames, { fill: 'both', easing: DECEL, ...opts }); running.current.push(a); return a; };
   const stop = () => { running.current.forEach((a) => a.cancel()); running.current = []; };
@@ -181,7 +212,7 @@ export default function EcoGate({ me, eco, door, onState, onClose }) {
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     if (app) app.inert = true;
-    return () => { document.body.style.overflow = prev; if (app) app.inert = false; stop(); };
+    return () => { document.body.style.overflow = prev; if (app) app.inert = false; stop(); clearTimeout(leaving.current); };
   }, []);
   // الخروج من الطبقة: خطوة السجل التي أضافتها تُسحب، فيعود زر الرجوع في المتصفح كما كان
   const finish = useCallback(() => { if (history.state?.eco) history.back(); else onClose(); }, [onClose]);
@@ -189,7 +220,12 @@ export default function EcoGate({ me, eco, door, onState, onClose }) {
   const close = useCallback(() => {
     if (busy.current) return;
     const d = door?.();
-    if (calm() || phase !== 'hub' || !d || !hub.current) { finish(); return; }
+    if (calm() || phase !== 'hub' || !d || !hub.current) {
+      // بلا حركة العودة: خفوت قصير ثم تُزال (مدة خروج لوحة الأدوات). قبل ظهور الصفحة لا شيء يخفت
+      if (phase !== 'hub' || !hub.current) finish();
+      else if (leaving.current == null) { setOut(true); leaving.current = setTimeout(finish, ECO_EXIT_MS); }
+      return;
+    }
     // العودة: المنظومة تنغلق عائدةً إلى معيّن شعار التطبيق، أقصر من الدخول
     busy.current = true;
     const q = d.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2;
@@ -208,48 +244,74 @@ export default function EcoGate({ me, eco, door, onState, onClose }) {
     return () => { window.removeEventListener('popstate', back); window.removeEventListener('keydown', esc); };
   }, [phase, close, onClose]);
 
-  // المشهد: حركة واحدة متصلة
+  // تخطي المشهد في أي لحظة (Escape، أو ضغطة في أي مكان، أو زر التخطي): حركاته تقف حيث هي، وما بدأ من حركات الصفحة
+  // يستقر، ثم يخفت المشهد عن صفحة المنظومة وهي في حالها الأخيرة. الإغلاق متاح من لحظة التخطي
+  const skip = () => {
+    if (phase !== 'scene' || skipping.current) return;
+    skipping.current = true; busy.current = false;
+    flushSync(() => setHubOn(true));
+    const intro = el.current.intro;
+    running.current.forEach((a) => { try { if (intro?.contains(a.effect?.target)) a.pause(); else a.cancel(); } catch { /* حركة انتهت */ } });
+    const done = () => setPhase('hub');
+    play(intro, [{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-out' }).finished.then(done, done);
+  };
+  const skipNow = useRef(skip);
+  skipNow.current = skip;
+  useEffect(() => {
+    if (phase !== 'scene') return undefined;
+    const esc = (e) => { if (e.key === 'Escape') { e.preventDefault(); skipNow.current(); } };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [phase]);
+
+  // المشهد: حركة واحدة متصلة. الترتيب والمحتوى واحد في المرتين، والمدد والتأخيرات كلها تُضرب في معامل واحد (eco.js · sceneScale)
   useLayoutEffect(() => {
     if (phase !== 'scene') return undefined;
+    // مع تخفيف الحركة: الحال الأخيرة بعد خفوت قصير (eco.css · eco-soft)، بلا مشهد
     if (calm()) { setHubOn(true); setPhase('hub'); return undefined; }
     busy.current = true;
     let live = true;
+    if (pace.current == null) { pace.current = sceneScale(!sceneSeen()); markSceneSeen(); }
+    const k = pace.current;
+    const run = (node, frames, o) => play(node, frames, { ...o, duration: o.duration * k, delay: (o.delay || 0) * k });
+    const on = () => live && !skipping.current;
     const e = el.current;
+    e.skip?.focus({ preventScroll: true });
     const R = reach(), cx = innerWidth / 2, cy = innerHeight / 2, cover = R / 46, T0 = 1500, ZOOM = 1650;
     // 1. تعتيم هادئ، والمعيّن يظهر في المنتصف بهالته، ولمعة تمر على وجهه
-    play(e.veil, [{ opacity: 0 }, { opacity: 1 }], { duration: 560, easing: 'ease-out' });
-    play(e.glow, [{ opacity: 0, scale: .7 }, { opacity: 1, scale: 1 }], { duration: 1100, delay: 180 });
-    play(e.gem, [{ opacity: 0 }, { opacity: 1 }], { duration: 620, delay: 200, easing: 'ease-out' });
-    play(e.gem, [{ '--eco-sheen': '-70%' }, { '--eco-sheen': '70%' }], { duration: 1150, delay: 620, easing: EMPH });
+    run(e.veil, [{ opacity: 0 }, { opacity: 1 }], { duration: 560, easing: 'ease-out' });
+    run(e.glow, [{ opacity: 0, scale: .7 }, { opacity: 1, scale: 1 }], { duration: 1100, delay: 180 });
+    run(e.gem, [{ opacity: 0 }, { opacity: 1 }], { duration: 620, delay: 200, easing: 'ease-out' });
+    run(e.gem, [{ '--eco-sheen': '-70%' }, { '--eco-sheen': '70%' }], { duration: 1150, delay: 620, easing: EMPH });
     // 2. الدخول من داخله: يستقر، ينكمش قليلًا تمهيدًا، ثم يكبر نحوك وقلبه ينفتح على المنظومة
-    play(e.gem, [{ scale: .84, easing: DECEL }, { scale: 1, offset: .26, easing: 'ease-in-out' }, { scale: .955, offset: .47, easing: THRU }, { scale: cover }],
+    run(e.gem, [{ scale: .84, easing: DECEL }, { scale: 1, offset: .26, easing: 'ease-in-out' }, { scale: .955, offset: .47, easing: THRU }, { scale: cover }],
       { duration: T0 + ZOOM - 200, delay: 200, easing: 'linear' });
-    play(e.glow, [{ opacity: 1, scale: 1 }, { opacity: 0, scale: 1.5 }], { duration: 620, delay: T0 - 120, easing: 'ease-in', fill: 'forwards' });
-    play(e.inside, [{ clipPath: diamond(cx, cy, 0), '--eco-depth': 1.08 }, { clipPath: diamond(cx, cy, R), '--eco-depth': 1 }], { duration: ZOOM - 140, delay: T0 + 140, easing: THRU });
-    (e.rings || []).forEach((r, i) => play(r, [{ opacity: 0, scale: 1 }, { opacity: .45, scale: cover * .09, offset: .32 }, { opacity: 0, scale: cover * .62 }], { duration: ZOOM + 260, delay: T0 + 160 + i * 210, easing: THRU }));
+    run(e.glow, [{ opacity: 1, scale: 1 }, { opacity: 0, scale: 1.5 }], { duration: 620, delay: T0 - 120, easing: 'ease-in', fill: 'forwards' });
+    run(e.inside, [{ clipPath: diamond(cx, cy, 0), '--eco-depth': 1.08 }, { clipPath: diamond(cx, cy, R), '--eco-depth': 1 }], { duration: ZOOM - 140, delay: T0 + 140, easing: THRU });
+    (e.rings || []).forEach((r, i) => run(r, [{ opacity: 0, scale: 1 }, { opacity: .45, scale: cover * .09, offset: .32 }, { opacity: 0, scale: cover * .62 }], { duration: ZOOM + 260, delay: T0 + 160 + i * 210, easing: THRU }));
     // 3. في الداخل يظهر الشعار: معيّنه يستقر في مركز العبور، ثم الكلمة خارجةً منه
     const IN = T0 + ZOOM - 520;
     const logo = e.logo;
     const word = logo ? [...logo.querySelectorAll('.w')] : [];
-    play(logo?.querySelector('.d'), [{ opacity: 0, scale: 1.3 }, { opacity: 1, scale: 1 }], { duration: 1100, delay: IN, easing: SPRING });
-    word.forEach((w) => play(w, [{ opacity: 0 }, { opacity: 1 }], { duration: 1000, delay: IN + 280 }));
-    play(logo, [{ filter: 'blur(5px)' }, { filter: 'blur(0px)' }], { duration: 1000, delay: IN + 280 });
-    const cap = play(e.cap, [{ opacity: 0, translate: '0 6px' }, { opacity: 1, translate: '0 0' }], { duration: 820, delay: IN + 660 });
+    run(logo?.querySelector('.d'), [{ opacity: 0, scale: 1.3 }, { opacity: 1, scale: 1 }], { duration: 1100, delay: IN, easing: SPRING });
+    word.forEach((w) => run(w, [{ opacity: 0 }, { opacity: 1 }], { duration: 1000, delay: IN + 280 }));
+    run(logo, [{ filter: 'blur(5px)' }, { filter: 'blur(0px)' }], { duration: 1000, delay: IN + 280 });
+    const cap = run(e.cap, [{ opacity: 0, translate: '0 6px' }, { opacity: 1, translate: '0 0' }], { duration: 820, delay: IN + 660 });
     // 4. يصعد الشعار إلى ترويسة المنظومة ويصير شعارها، والصفحة تظهر حوله
-    cap.finished.then(() => wait(760)).then(() => {
-      if (!live) return null;
+    cap.finished.then(() => wait(760 * k)).then(() => {
+      if (!on()) return null;
       flushSync(() => setHubOn(true));
       const target = brand.current?.querySelector('svg');
       if (logo && target) {
         const a = logo.getBoundingClientRect(), b = target.getBoundingClientRect();
         const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
-        play(logo, [{ translate: '0 0', scale: 1 }, { translate: `${dx}px ${dy}px`, scale: b.width / a.width }], { duration: 1050, easing: EMPH });
+        run(logo, [{ translate: '0 0', scale: 1 }, { translate: `${dx}px ${dy}px`, scale: b.width / a.width }], { duration: 1050, easing: EMPH });
       }
-      play(e.cap, [{ opacity: 1 }, { opacity: 0 }], { duration: 360, easing: 'ease-out' });
-      play(bar.current, [{ '--eco-hl': 0 }, { '--eco-hl': 1 }], { duration: 1300, delay: 500, easing: EMPH, fill: 'backwards' });
-      hub.current?.querySelectorAll('.eco-rv').forEach((n, i) => play(n, [{ opacity: 0, translate: '0 12px' }, { opacity: 1, translate: '0 0' }], { duration: 880, delay: 480 + i * 80, fill: 'backwards' }));
-      return play(e.intro, [{ opacity: 1 }, { opacity: 1, offset: .74 }, { opacity: 0 }], { duration: 1320, easing: 'ease-in-out' }).finished;
-    }).then(() => { if (live) { busy.current = false; setPhase('hub'); } }).catch(() => { busy.current = false; if (live) { setHubOn(true); setPhase('hub'); } });
+      run(e.cap, [{ opacity: 1 }, { opacity: 0 }], { duration: 360, easing: 'ease-out' });
+      run(bar.current, [{ '--eco-hl': 0 }, { '--eco-hl': 1 }], { duration: 1300, delay: 500, easing: EMPH, fill: 'backwards' });
+      hub.current?.querySelectorAll('.eco-rv').forEach((n, i) => run(n, [{ opacity: 0, translate: '0 12px' }, { opacity: 1, translate: '0 0' }], { duration: 880, delay: 480 + i * 80, fill: 'backwards' }));
+      return run(e.intro, [{ opacity: 1 }, { opacity: 1, offset: .74 }, { opacity: 0 }], { duration: 1320, easing: 'ease-in-out' }).finished;
+    }).then(() => { if (on()) { busy.current = false; setPhase('hub'); } }).catch(() => { if (on()) { busy.current = false; setHubOn(true); setPhase('hub'); } });
     return () => { live = false; };
   }, [phase]);
 
@@ -270,19 +332,21 @@ export default function EcoGate({ me, eco, door, onState, onClose }) {
   };
 
   return createPortal(
-    <div className="eco-root" data-theme={theme} dir="rtl" lang="ar">
+    <div className={out ? 'eco-root is-leaving' : 'eco-root'} data-theme={theme} dir="rtl" lang="ar">
       {phase === 'ask' && <Ask eco={eco} onJoined={(r) => { onState(r); setPhase('scene'); }} onCancel={onClose} />}
-      {phase !== 'ask' && <Hub me={me} eco={eco} theme={theme} shown={hubOn} onMode={mode} onBack={close} onLeft={(r) => { onState(r); finish(); }} brandRef={brand} barRef={bar} hubRef={hub} />}
+      {phase !== 'ask' && <Hub me={me} eco={eco} theme={theme} shown={hubOn} onMode={mode} door={door} onBack={close} onLeft={(r) => { onState(r); finish(); }} brandRef={brand} barRef={bar} hubRef={hub} />}
       {phase === 'scene' && (
-        <div className="eco-intro" ref={set('intro')} aria-hidden="true">
-          <div className="eco-veil" ref={set('veil')} />
+        <div className="eco-intro" ref={set('intro')} onClick={skip}>
+          <div className="eco-veil" ref={set('veil')} aria-hidden="true" />
           {/* الترتيب مقصود: داخل المعيّن فوق المعيّن نفسه، فيبقى من الذهب إطار يرقّ ثم يزول */}
-          <div className="eco-glow" ref={set('glow')} />
-          <div className="eco-gem" ref={set('gem')} />
-          <div className="eco-inside" ref={set('inside')}>
+          <div className="eco-glow" ref={set('glow')} aria-hidden="true" />
+          <div className="eco-gem" ref={set('gem')} aria-hidden="true" />
+          <div className="eco-inside" ref={set('inside')} aria-hidden="true">
             <div className="eco-mark"><Logo ref={set('logo')} /><span className="eco-cap" ref={set('cap')}>المنظومة</span></div>
           </div>
-          {[0, 1, 2].map((i) => <i key={i} className="eco-ring" ref={(n) => { const r = el.current.rings || (el.current.rings = []); r[i] = n; }} />)}
+          {[0, 1, 2].map((i) => <i key={i} className="eco-ring" aria-hidden="true" ref={(n) => { const r = el.current.rings || (el.current.rings = []); r[i] = n; }} />)}
+          {/* زر التخطي: لا يُرى إلا بتركيز لوحة المفاتيح، في أسفل الشاشة بعيدًا عن المعيّن */}
+          <button type="button" className="eco-skip" ref={set('skip')} onClick={skip}>تخطَّ المشهد</button>
         </div>
       )}
     </div>,
