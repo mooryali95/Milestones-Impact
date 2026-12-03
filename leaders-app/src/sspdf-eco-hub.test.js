@@ -11,7 +11,10 @@ function env(reply, { session = { access_token: 'tok.en.jwt' } } = {}) {
   const client = { auth: { getSession: async () => ({ data: { session } }) } };
   const fetchImpl = async (u, o) => { log.fetched.push({ u, o, body: JSON.parse(o.body) }); return { json: async () => reply }; };
   const tab = { opener: {}, close: () => { log.closed += 1; }, location: { replace: (u) => log.replaced.push(u) } };
-  const win = { open: (...a) => { log.opened.push(a); return tab; }, location: { assign: (u) => log.assigned.push(u) } };
+  // نيّة العبور تُكتب في localStorage قبل فتح التبويب: يُسجَّل ما كان فيه لحظة الفتح
+  const local = new Map();
+  const win = { open: (...a) => { log.opened.push(a); log.intentAtOpen = local.get('eco.intent') || null; return tab; }, location: { assign: (u) => log.assigned.push(u) },
+    localStorage: { getItem: (k) => (local.has(k) ? local.get(k) : null), setItem: (k, v) => { local.set(k, String(v)); }, removeItem: (k) => { local.delete(k); } } };
   return { log, client, tab, opts: { fetchImpl, url: 'https://proj.supabase.co/', key: 'ANON', win, pulse: async (ms) => { log.pulsed = ms; } } };
 }
 
@@ -46,6 +49,20 @@ describe('SSPDF: المنظومة من داخل الأداة', () => {
     expect([log.fetched.length, log.replaced.length, log.closed, log.pulsed]).toEqual([0, 0, 0, ECO_CROSS_PULSE]);
     expect(tab.opener).toBe(null);
     expect(JSON.stringify(log.opened)).not.toContain(T);
+    // النيّة كُتبت قبل فتح التبويب، لهذه الوجهة وبوقتها
+    const intent = JSON.parse(log.intentAtOpen);
+    expect([intent.app, Object.keys(intent).sort(), Date.now() - intent.t < 5000]).toEqual(['planner', ['app', 't'], true]);
+  });
+  it('العبور (5أ) بتخزين محجوب: لا نيّة فلا مسار مباشر، ويجري العبور القديم بالتذكرة', async () => {
+    for (const block of [(w) => { w.localStorage.setItem = () => { throw new Error('blocked'); }; }, (w) => { Object.defineProperty(w, 'localStorage', { get() { throw new Error('denied'); } }); }, (w) => { delete w.localStorage; }]) {
+      const e = env({ success: true, ticket: T, url: 'https://planner.example/' });
+      block(e.opts.win);
+      expect(await hubCross(e.client, { key: 'planner', hop: true, url: 'https://planner.example/' }, e.opts)).toEqual({ ok: true });
+      expect(e.log.opened).toEqual([['', '_blank']]);
+      expect(e.log.fetched.map((f) => f.body.action)).toEqual(['eco.tool.ticket']);
+      expect(e.log.replaced).toEqual(['https://planner.example/#eco=' + T]);
+      expect([e.log.assigned, JSON.stringify(e.log.opened).includes('eco-go')]).toEqual([[], false]);
+    }
   });
   it('العبور (5أ): تبويب محجوب يوجّه الصفحة نفسها، وعنوان غير https يجري العبور القديم', async () => {
     const a = env({});

@@ -19,6 +19,9 @@ export const ECO_CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;
 export const ECO_VERIFIER_RE = /^[A-Za-z0-9._~-]{43,128}$/;
 // ما تُحسب بصمة التذكرة منه: نصها وحده لغير المربوطة (كما كانت)، ونصها مع البصمة للمربوطة. بلا عمود جديد في القاعدة
 export const ecoTicketKey = (raw, challenge) => (challenge ? raw + '.' + challenge : raw);
+// إذن العبور الذي تبدؤه الوجهة (المرحلة 5أ): الخادم نفسه يفرضه، لا الواجهة وحدها. لا يُجاب عن عنوان مصدر ولا تُصدر تذكرة
+// مربوطة إلا لوجهة مذكورة في قائمة الإذن (ECO_HOP في eco.ts). محض ويأخذ القائمة، فيُفحص بقائمة فارغة وبقائمة فيها وجهة.
+export const ecoHopOpen = (hop, app) => hop instanceof Set && typeof app === 'string' && hop.has(app);
 
 // رمز جلسة الدخول القادم من أداة (JWT): ثلاثة مقاطع base64url. يُفحص شكله قبل أن يُسأل عنه خادم الدخول
 export const ECO_TOKEN_RE = /^[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}$/;

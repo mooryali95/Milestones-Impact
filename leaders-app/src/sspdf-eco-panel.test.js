@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
-import { ECO_EXIT_MS, ECO_HERE, ECO_TEXT, _resetEcoHub, hubRows, mountEcoHub } from '../../SSPDF/src/lib/ecoHub.js';
+import { ECO_EXIT_MS, ECO_HERE, ECO_PANEL_EDGE, ECO_TEXT, _resetEcoHub, hubRows, mountEcoHub } from '../../SSPDF/src/lib/ecoHub.js';
 
 const T = 'A'.repeat(43);
 const APPS = [
@@ -25,12 +25,12 @@ function clock() {
 }
 // state/ticket/join: جسم الرد، أو رقم حالة HTTP، أو دالة ترمي. تُبدَّل أثناء الاختبار.
 function env({ uid = 'u1' } = {}) {
-  const win = new JSDOM('<!doctype html><html dir="rtl"><body><div id="host"></div><button id="other">x</button></body></html>').window;
+  const win = new JSDOM('<!doctype html><html dir="rtl"><body><div id="host"></div><button id="other">x</button></body></html>', { url: 'https://sspdf.example/' }).window;
   const doc = win.document;
   const c = clock();
   const e = { win, doc, c, host: doc.getElementById('host'), state: MEMBER, ticket: { success: true, ticket: T, url: 'https://planner.example/' }, join: MEMBER, asked: [], replaced: [], opened: [] };
   const tab = { opener: {}, close() {}, location: { replace: (u) => e.replaced.push(u) } };
-  win.open = (u) => { e.opened.push(u); return tab; };
+  win.open = (u) => { e.opened.push(u); try { e.intentAtOpen = JSON.parse(win.localStorage.getItem('eco.intent')); } catch { e.intentAtOpen = null; } return tab; };
   // النبض بعد فتح الوجهة يُمسك باليد
   e.pulse = async () => {};
   e.client = { auth: { getSession: async () => ({ data: { session: { access_token: 'tok', user: { id: uid } } } }) } };
@@ -243,12 +243,57 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     e.panel().querySelector('[data-key="planner"]').click();
     // التبويب فُتح في الضغطة نفسها، قبل أي انتظار
     expect(e.opened).toEqual(['https://p#eco-go=sspdf']);
+    // ونيّة العبور كُتبت قبل فتح التبويب: المصدر لا يصدر تذكرة لطلب لم يبدأ من ضغطة هنا
+    expect(e.intentAtOpen).toMatchObject({ app: 'planner' });
+    expect(Date.now() - e.intentAtOpen.t).toBeLessThan(5000);
     await e.settle(() => asked !== null);
     const live = e.host.querySelector('[role="status"]');
     expect([e.door().classList.contains('is-crossing'), live.textContent, asked > 0]).toEqual([true, 'جارٍ العبور', true]);
     gate();
     await e.settle(() => !e.door().classList.contains('is-crossing'));
     expect([live.textContent, e.asked.length - before, e.replaced, e.panel().classList.contains('is-leaving')]).toEqual(['', 0, [], true]);
+  });
+
+  it('العبور بتخزين محجوب: لا نيّة فلا مسار مباشر، ويجري العبور القديم بالتذكرة', async () => {
+    const e = env();
+    await e.mount().ready; e.door().click();
+    Object.defineProperty(e.win, 'localStorage', { configurable: true, get() { throw new Error('blocked'); } });
+    const before = e.asked.length;
+    e.panel().querySelector('[data-key="planner"]').click();
+    expect(e.opened).toEqual(['']);
+    await e.settle(() => e.replaced.length > 0);
+    expect([e.asked.slice(before), e.replaced]).toEqual([['eco.tool.ticket'], ['https://planner.example/#eco=' + T]]);
+  });
+
+  it('اللوحة داخل الشاشة بهامش 8: على 360 تُزاح بقدر ما خرج منها، وعلى الواسعة لا تُزاح، ويُعاد القياس عند تغيّر العرض', async () => {
+    expect(ECO_PANEL_EDGE).toBe(8);
+    const e = env();
+    await e.mount().ready;
+    let left = -24;
+    const width = 280;
+    Object.defineProperty(e.win, 'innerWidth', { configurable: true, get: () => e.vw });
+    e.vw = 360;
+    e.door().click();
+    const panel = e.panel();
+    // القياس بلا الإزاحة السابقة دائمًا
+    panel.getBoundingClientRect = () => { expect(panel.style.transform).toBe(''); return { left, width }; };
+    e.door().click(); e.c.tick(ECO_EXIT_MS); e.door().click();
+    expect(panel.style.transform).toBe('translateX(32px)');
+    // خرجت من الجهة الأخرى
+    left = 100; e.win.dispatchEvent(new e.win.Event('resize'));
+    expect(panel.style.transform).toBe('translateX(-28px)');
+    // داخل الشاشة: بلا إزاحة
+    e.vw = 1280; left = 400; e.win.dispatchEvent(new e.win.Event('resize'));
+    expect(panel.style.transform).toBe('');
+    // بعد الإغلاق والإزالة لا يُعاد القياس
+    e.door().click(); e.c.tick(ECO_EXIT_MS);
+    left = -24; e.vw = 360; e.win.dispatchEvent(new e.win.Event('resize'));
+    expect(panel.style.transform).toBe('');
+    // الكتلة المشتركة لم تُمس: الموضع خارجها، والإزاحة بـtransform لأن حركة الدخول والخروج فيها تحرّك translate
+    const css = read('SSPDF/src/index.css');
+    const block = css.slice(css.indexOf('/* eco-hub:start */'), css.indexOf('/* eco-hub:end */'));
+    expect(block).toContain('translate:0 -6px');
+    expect(block).not.toMatch(/[;{]transform\s*:/);
   });
 
   it('العبور: المعيّن ينبض والنص في منطقة حالة مخفية خارج اللوحة، وتعذّره بالجملة الموحّدة في تنبيه', async () => {

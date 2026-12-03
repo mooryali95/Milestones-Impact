@@ -2,8 +2,8 @@
 // دالة المشروع نفسه، وأي فشل لا يرمي ولا يدخل. الاختبار هنا لأن مجلد SSPDF بلا مشغّل اختبارات.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { webcrypto } from 'node:crypto';
-import { ECO_PKCE_KEY, ECO_PKCE_TTL, _resetEcoHop, clearEcoVerifier, consumeEcoHop, consumeEcoSso, ecoChallenge, ecoLinger, ecoOutcome, ecoRedeeming,
-  newEcoVerifier, saveEcoVerifier, stashEcoHop, stashEcoTicket, takeEcoHop, takeEcoTicket, takeEcoVerifier } from '../../SSPDF/src/lib/ecoSso.js';
+import { ECO_HOP_FAIL, ECO_INTENT_KEY, ECO_INTENT_TTL, ECO_PKCE_KEY, ECO_PKCE_TTL, _resetEcoHop, clearEcoVerifier, consumeEcoHop, consumeEcoSso, ecoChallenge, ecoLinger, ecoOutcome, ecoRedeeming,
+  newEcoVerifier, saveEcoVerifier, saveEcoIntent, stashEcoHop, stashEcoTicket, takeEcoHop, takeEcoIntent, takeEcoNotice, takeEcoTicket, takeEcoVerifier } from '../../SSPDF/src/lib/ecoSso.js';
 
 const T = 'A'.repeat(43);
 function env(hash, { redeem, verify, session = null } = {}) {
@@ -103,12 +103,16 @@ const C = 'c'.repeat(43);
 const V = 'v'.repeat(43);
 const b64u = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const sha = async (v) => b64u(await webcrypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
-// replies: رد كل فعل (جسم، أو دالة). session: جلسة هذه الأداة. origin: أصل الصفحة الحالية
-function hop(hash, { session = null, replies = {}, origin = 'https://sspdf.example' } = {}) {
+// replies: رد كل فعل (جسم، أو دالة). session: جلسة هذه الأداة. origin: أصل الصفحة الحالية.
+// intent: نيّة العبور المكتوبة في localStorage هذا الأصل قبل الطلب (مفتاح الأداة، أو null بلا نيّة)
+function hop(hash, { session = null, replies = {}, origin = 'https://sspdf.example', intent = 'planner' } = {}) {
   const store = new Map();
+  const local = new Map();
+  if (intent) local.set(ECO_INTENT_KEY, JSON.stringify({ app: intent, t: Date.now() }));
   const log = { replaced: [], fetched: [], verified: [], went: [] };
   const win = { location: { hash, pathname: '/', search: '', origin, replace: (u) => log.went.push(u) },
     sessionStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } },
+    localStorage: { getItem: (k) => (local.has(k) ? local.get(k) : null), setItem: (k, v) => { local.set(k, String(v)); }, removeItem: (k) => { local.delete(k); } },
     history: { state: null, replaceState: (_s, _t, u) => { log.replaced.push(u); win.location.hash = u.includes('#') ? '#' + u.split('#')[1] : ''; } } };
   const client = { auth: { getSession: async () => ({ data: { session } }), verifyOtp: async (a) => { log.verified.push(a); return { data: { session: { user: {} } }, error: null }; } } };
   const fetchImpl = async (u, o) => {
@@ -118,7 +122,7 @@ function hop(hash, { session = null, replies = {}, origin = 'https://sspdf.examp
     if (typeof r === 'function') return r(body);
     return { status: 200, json: async () => r ?? { success: true, ok: true, token_hash: 'TH' } };
   };
-  return { log, client, win, store, opts: { win, fetchImpl, url: 'https://proj.supabase.co/', key: 'ANON', cryptoImpl: webcrypto } };
+  return { log, client, win, store, local, opts: { win, fetchImpl, url: 'https://proj.supabase.co/', key: 'ANON', cryptoImpl: webcrypto } };
 }
 const SESSION = { access_token: 'tok.en.jwt', user: { id: 'u1' } };
 
@@ -149,7 +153,8 @@ describe('SSPDF: العبور الذي تبدؤه الوجهة (5أ)', () => {
     expect(await consumeEcoHop(e.client, { ...e.opts, now: () => 1000 })).toBe('left');
     expect(e.log.replaced).toEqual(['/#p=1']);
     expect(e.log.fetched.length).toBe(1);
-    expect(e.log.fetched[0].body).toEqual({ action: 'eco.origin', app: 'planner' });
+    // الوجهة ترسل مفتاحها هي (to): الخادم لا يجيب عن عنوان المصدر إلا لوجهة أذن بعبورها
+    expect(e.log.fetched[0].body).toEqual({ action: 'eco.origin', app: 'planner', to: 'sspdf' });
     expect([e.log.fetched[0].hashAtFetch, e.log.fetched[0].o.credentials, e.log.fetched[0].u]).toEqual(['#p=1', 'omit', 'https://proj.supabase.co/functions/v1/leaders-api']);
     const saved = JSON.parse(e.store.get(ECO_PKCE_KEY));
     expect([saved.from, saved.t, Object.keys(saved).sort()]).toEqual(['planner', 1000, ['from', 't', 'v']]);
@@ -202,7 +207,7 @@ describe('SSPDF: العبور الذي تبدؤه الوجهة (5أ)', () => {
     expect(e.log.fetched.map((f) => f.body)).toEqual([{ action: 'eco.tool.ticket', from: 'sspdf', access_token: 'tok.en.jwt', app: 'planner', challenge: C }]);
     expect(e.log.fetched[0].hashAtFetch).not.toContain('eco-ask');
     expect(e.log.went).toEqual(['https://planner.example/#eco=' + T]);
-    expect(e.store.size).toBe(0);
+    expect([e.store.size, e.local.size, takeEcoNotice()]).toEqual([0, 0, null]);
     // المصدر الذي بقي بعد المهلة يكمل كما هو، بلا سطر تعذّر
     await ecoLinger({ win: e.win, sleep: async () => {} });
     expect([ecoRedeeming(), ecoOutcome()]).toEqual([false, 'none']);
@@ -223,7 +228,62 @@ describe('SSPDF: العبور الذي تبدؤه الوجهة (5أ)', () => {
       const e = hop('#eco-ask=planner&c=' + C, c);
       expect(await consumeEcoHop(e.client, { ...e.opts, ...c.opts }), JSON.stringify(c)).toBe('stay');
       expect([e.log.went.length, e.log.fetched.length, ecoRedeeming(), ecoOutcome(), e.log.replaced]).toEqual([0, c.session ? 1 : 0, false, 'none', ['/']]);
+      // النيّة لمرة واحدة أيًّا كانت النتيجة. وبلا جلسة لا سطر، وبتعذّر الإصدار سطر واحد: جملة الخادم إن أجاب بها، وإلا العامة
+      const said = c.replies?.['eco.tool.ticket']?.message || ECO_HOP_FAIL;
+      expect([e.local.size, takeEcoNotice(), takeEcoNotice()], JSON.stringify(c)).toEqual([0, c.session ? said : null, null]);
     }
+  });
+
+  it('نيّة العبور: تُكتب { app, t } بمفتاح واحد، وتُقرأ مرة واحدة، وللأداة نفسها، وفي دقيقة', () => {
+    const e = hop('', { intent: null });
+    expect([ECO_INTENT_KEY, ECO_INTENT_TTL]).toEqual(['eco.intent', 60000]);
+    expect(saveEcoIntent(e.win, 'planner', 1000)).toBe(true);
+    expect(JSON.parse(e.local.get('eco.intent'))).toEqual({ app: 'planner', t: 1000 });
+    expect([takeEcoIntent(e.win, 'planner', 1001), e.local.size, takeEcoIntent(e.win, 'planner', 1001)]).toEqual([true, 0, false]);
+    // لأداة أخرى، أو قديمة، أو من المستقبل، أو فاسدة: لا نيّة، وتُحذف في كل حال
+    const bad = [['leaders', 1001], ['planner', 61000], ['planner', 999], [undefined, 1001]];
+    for (const [app, now] of bad) { saveEcoIntent(e.win, 'planner', 1000); expect([takeEcoIntent(e.win, app, now), e.local.size], String(app) + now).toEqual([false, 0]); }
+    expect(takeEcoIntent(e.win, 'planner', 60999 + 1)).toBe(false);
+    saveEcoIntent(e.win, 'planner', 1000);
+    expect(takeEcoIntent(e.win, 'planner', 60999)).toBe(true);
+    for (const raw of ['x', 'null', '{}', '{"app":"planner"}', '{"app":"planner","t":"now"}', '[]']) { e.local.set('eco.intent', raw); expect([takeEcoIntent(e.win, 'planner', 1001), e.local.size], raw).toEqual([false, 0]); }
+    // تخزين محجوب: الكتابة false فيجري العبور القديم، والقراءة بلا نيّة، ولا رمي
+    const blocked = { get localStorage() { throw new Error('blocked'); } };
+    expect([saveEcoIntent(blocked, 'planner'), takeEcoIntent(blocked, 'planner')]).toEqual([false, false]);
+    expect(saveEcoIntent({ localStorage: { setItem() { throw new Error('full'); } } }, 'planner')).toBe(false);
+  });
+
+  it('المصدر بلا نيّة صالحة (غائبة، لأداة أخرى، قديمة): لا يُسأل الخادم ولا توجيه ولا سطر، ويُمسح الطلب وتُحذف النيّة', async () => {
+    const TICKET = { 'eco.tool.ticket': { success: true, ticket: T, url: 'https://planner.example/' } };
+    for (const raw of [null, JSON.stringify({ app: 'leaders', t: Date.now() }), JSON.stringify({ app: 'planner', t: Date.now() - 60001 }), JSON.stringify({ app: 'planner', t: Date.now() + 5000 }), 'junk']) {
+      _resetEcoHop();
+      const e = hop('#p=1&eco-ask=planner&c=' + C, { session: SESSION, replies: TICKET, intent: null });
+      if (raw) e.local.set(ECO_INTENT_KEY, raw);
+      expect(await consumeEcoHop(e.client, e.opts), String(raw)).toBe('stay');
+      expect([e.log.fetched.length, e.log.went.length, e.local.size, e.log.replaced, takeEcoNotice(), ecoRedeeming(), ecoOutcome()]).toEqual([0, 0, 0, ['/#p=1'], null, false, 'none']);
+    }
+    // النيّة لمرة واحدة: طلب ثانٍ بالرابط نفسه بعد عبور ناجح لا يصدر شيئًا
+    _resetEcoHop();
+    const e = hop('#eco-ask=planner&c=' + C, { session: SESSION, replies: TICKET });
+    expect(await consumeEcoHop(e.client, e.opts)).toBe('left');
+    _resetEcoHop();
+    e.win.location.hash = '#eco-ask=planner&c=' + C;
+    expect(await consumeEcoHop(e.client, e.opts)).toBe('stay');
+    expect([e.log.fetched.length, e.log.went.length, takeEcoNotice()]).toEqual([1, 1, null]);
+  });
+
+  it('سطر التعذّر: جملة الخادم مقصوصة الأطراف وبحد 200 حرف، والرد الناجح بلا تذكرة صالحة بالجملة العامة', async () => {
+    const long = 'س'.repeat(300);
+    const cases = [[{ success: false, message: '  محاولات كثيرة. انتظر قليلًا ثم حاول  ' }, 'محاولات كثيرة. انتظر قليلًا ثم حاول'], [{ success: false, message: long }, long.slice(0, 200)],
+      [{ success: false, message: '   ' }, ECO_HOP_FAIL], [{ success: false, message: 5 }, ECO_HOP_FAIL], [{ success: true, message: 'لا تُعرض', ticket: 'bad' }, ECO_HOP_FAIL], [null, ECO_HOP_FAIL]];
+    for (const [reply, said] of cases) {
+      _resetEcoHop();
+      const e = hop('#eco-ask=planner&c=' + C, { session: SESSION, replies: { 'eco.tool.ticket': () => ({ status: 400, json: async () => reply }) } });
+      expect(await consumeEcoHop(e.client, e.opts)).toBe('stay');
+      expect(takeEcoNotice(), JSON.stringify(reply)).toBe(said);
+    }
+    expect(ECO_HOP_FAIL).toBe('تعذّر العبور الآن، حاول بعد قليل');
+    expect(ECO_HOP_FAIL).not.toMatch(/[-–—]/);
   });
 
   it('الفاسد الشكل يُمسح ولا يُستعمل: لا طلب ولا توجيه ولا سطر تعذّر', async () => {
