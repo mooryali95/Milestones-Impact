@@ -6,7 +6,7 @@ import Ico from '../../../shared/ui/Ico.jsx';
 import { BRAND } from '../../../shared/js/brand.js';
 import { call, fmtDate, ROLE_LABELS, session } from '../api.js';
 import { passkeyCancelled, passkeyCreate, passkeySupported } from '../passkey.js';
-import { useEscape, useUI } from '../ui.jsx';
+import { useEscape, useUI, useUnsavedGuard } from '../ui.jsx';
 import QRCode from 'qrcode';
 import { isSuperAdminUser } from '../leaders.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
@@ -207,11 +207,13 @@ function Security({ onUser }) {
   );
 }
 
-function Users({ me }) {
+function Users({ me, onDirty }) {
   const { toast, confirm } = useUI();
   const [users, setUsers] = useState(null);
   const [form, setForm] = useState(null);   // { name, email, role }
   const [error, setError] = useState('');
+  const typed = !!(form && ((form.name || '').trim() || (form.email || '').trim()));
+  useEffect(() => { onDirty?.(typed); }, [typed]); // eslint-disable-line
 
   const load = useCallback(async () => {
     const d = await call('list-users', { email: me.email });
@@ -303,7 +305,10 @@ function Users({ me }) {
   );
 }
 
-export default function Settings({ user, onUser, onClose }) {
+export default function Settings({ user, onUser, onClose: done }) {
+  // إضافة مستخدم بدأت كتابتها: الإغلاق والرجوع وإعادة التحميل تسأل قبل أن يضيع ما كُتب
+  const [usersDirty, setUsersDirty] = useState(false);
+  const onClose = useUnsavedGuard(usersDirty, done);
   useEscape(onClose);
   return (
     <div className="modal-overlay ui-sheet-ov open" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -324,7 +329,7 @@ export default function Settings({ user, onUser, onClose }) {
             <Totp user={user} onUser={onUser} />
             <Security onUser={onUser} />
           </div>
-          {isSuperAdminUser(user) && <Users me={user} />}
+          {isSuperAdminUser(user) && <Users me={user} onDirty={setUsersDirty} />}
         </div>
       </div>
     </div>

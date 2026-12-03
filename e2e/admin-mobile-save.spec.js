@@ -150,3 +150,54 @@ test.describe('حاسب 1440×900: الإعدادات نافذة عائمة كم
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/p3-settings-1440x900.png` });
   });
 });
+
+// المرحلة 4: حماية العمل. الرجوع يغلق الورقة لا الصفحة تحتها، ويسأل قبل أن يضيع تعديل، وإعادة التحميل محمية
+test.describe('هاتف 390×844: الرجوع يغلق الورقة', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('الرجوع بلا تعديل يغلق النموذج ويبقي الشاشة', async ({ page }) => {
+    await openOrg(page);
+    const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
+    await expect(f).toBeVisible();
+    const before = page.url();
+    await page.goBack();
+    await expect(f).toBeHidden();
+    expect(page.url()).toBe(before);
+    await expect(page.locator('.la-org').first()).toBeVisible();
+  });
+  test('الرجوع مع تعديل يسأل، والإلغاء يبقي النموذج، والتأكيد يغلقه', async ({ page }) => {
+    await openOrg(page);
+    const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
+    await f.getByRole('textbox', { name: 'اسم الجهة *' }).fill('اسم معدل');
+    const unload = await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+    expect(unload).toBe(true);
+    await page.goBack();
+    await expect(page.getByText('لديك تعديلات لم تُحفظ. إغلاق دون حفظ؟')).toBeVisible();
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/p4-back-confirm-390x844.png` });
+    await page.getByRole('button', { name: 'إلغاء' }).last().click();
+    await expect(f).toBeVisible();
+    await expect(f.getByRole('textbox', { name: 'اسم الجهة *' })).toHaveValue('اسم معدل');
+    await page.goBack();
+    await page.getByRole('button', { name: 'إغلاق دون حفظ' }).click();
+    await expect(f).toBeHidden();
+  });
+  test('الرجوع يغلق ورقة الإعدادات', async ({ page }) => {
+    const d = await openSettings(page);
+    await page.goBack();
+    await expect(d).toBeHidden();
+    await expect(page.locator('.dash-settings-btn')).toBeVisible();
+  });
+});
+
+test.describe('حاسب 1440×900: الرجوع يغلق النافذة', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  test('الرجوع مع تعديل يسأل على الحاسب أيضًا', async ({ page }) => {
+    await openOrg(page);
+    const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
+    await f.getByRole('textbox', { name: 'اسم الجهة *' }).fill('اسم معدل');
+    await page.goBack();
+    await expect(page.getByText('لديك تعديلات لم تُحفظ. إغلاق دون حفظ؟')).toBeVisible();
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/p4-back-confirm-1440x900.png` });
+    await page.keyboard.press('Escape');
+    await expect(f).toBeVisible();
+  });
+});

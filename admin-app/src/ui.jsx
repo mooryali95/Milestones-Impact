@@ -4,7 +4,7 @@
 // useUI().toast(نص) · await useUI().confirm(نص, {danger}) · await useUI().prompt(نص, قيمة)
 // confirm بـlines: سطور تحت السؤال (نص، أو { text, tone: 'warn' })، وبـcheck: { label, help?, checked } مربع اختيار داخل النافذة،
 // فيعود التأكيد بـ{ checked } بدل true (اختيار «أبلغ المدعوين» قبل إلغاء جلسة)
-// useEscape(إغلاق) ← Esc يغلق العليا وحدها · useGuardedClose(تغيّرت؟, إغلاق) ← إغلاق يسأل قبل أن يضيع ما كُتب
+// useEscape(إغلاق) ← Esc يغلق العليا وحدها · useUnsavedGuard(تغيّرت؟, إغلاق) ← إغلاق يسأل قبل أن يضيع ما كُتب، والرجوع وإعادة التحميل محميان
 // التركيز في كل نافذة role="dialog" aria-modal="true" من useModalFocus (shared/ui/modal-focus.js) يُركَّب هنا، بلا سطر في النافذة نفسها.
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { hardReload, isChunkError, reloadOnce } from './lazy-retry.js';
@@ -106,16 +106,79 @@ export function useEscape(onClose, active = true) {
   }, [active]);
 }
 
-// إغلاق نافذة فيها تعديلات لم تُحفظ: Esc والنقر خارجها و«إلغاء» سواء، يُسأل قبله فلا يضيع ما كُتب سهوًا
-// والنافذة ذات التعديل غير المحفوظ تمنع إعادة التحميل التلقائية للتحديث (shared/ui/unsaved-registry.js، المرحلة 5)
-export function useGuardedClose(dirty, onClose) {
+// تنبيه المتصفح قبل إعادة التحميل أو مغادرة الصفحة ما دام في النموذج تعديل لم يُحفظ
+export function useBeforeUnload(dirty) {
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const h = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [dirty]);
+}
+
+// إيماءة الرجوع وزره يغلقان الورقة المفتوحة بدل تغيير الصفحة تحتها (تصور الإدارة على الهاتف، المرحلة 4).
+// عند الفتح يُضاف إلى سجل المتصفح قيد بالعنوان نفسه يحمل علامة الورقة، فالرجوع يزيله وحده ولا يغيّر الشاشة.
+// الرجوع يعيد العلامة ثم يطلب الإغلاق: إن أُلغي (تأكيد التعديلات) بقيت الورقة وعلامتها، وإن أُغلقت أُزيل القيد عند التفكيك.
+// العليا وحدها تستجيب، كـEsc.
+// ورقة تُغلق وتُفتح أخرى في الرسم نفسه (اختيار النوع ثم لوحته) ترث قيدها بدل رجوع غير متزامن يغلق الجديدة.
+const sheets = [];
+const orphans = new Set();
+let sheetSeq = 0;
+let ignorePops = 0;
+const markSheet = (id) => {
+  try {
+    const st = window.history.state || {};
+    if (orphans.has(st.adminSheet)) { orphans.delete(st.adminSheet); window.history.replaceState({ ...st, adminSheet: id }, '', window.location.href); }
+    else window.history.pushState({ ...st, adminSheet: id }, '', window.location.href);
+  } catch { /* سجل غير متاح */ }
+};
+const onSheetPop = () => {
+  if (ignorePops) { ignorePops -= 1; return; }
+  const top = sheets[sheets.length - 1];
+  if (!top || window.history.state?.adminSheet === top.id) return;
+  markSheet(top.id);
+  top.fn.current?.();
+};
+export function useBackClose(onClose, active = true) {
+  const fn = useRef(onClose);
+  useLayoutEffect(() => { fn.current = onClose; });
+  useEffect(() => {
+    if (!active || typeof window === 'undefined' || !window.history?.pushState) return undefined;
+    const id = `s${++sheetSeq}`;
+    markSheet(id);
+    if (!sheets.length) window.addEventListener('popstate', onSheetPop);
+    const me = { id, fn };
+    sheets.push(me);
+    return () => {
+      sheets.splice(sheets.lastIndexOf(me), 1);
+      if (!sheets.length) window.removeEventListener('popstate', onSheetPop);
+      if (window.history.state?.adminSheet !== id) return;
+      orphans.add(id);
+      setTimeout(() => {
+        if (!orphans.delete(id) || window.history.state?.adminSheet !== id) return;
+        if (sheets.length) ignorePops += 1;
+        try { window.history.back(); } catch { /* لا شيء */ }
+      }, 0);
+    };
+  }, [active]);
+}
+
+// خطاف الحماية المشترك لكل محرر يعدّل بيانات: إغلاق يسأل قبل أن يضيع ما كُتب (Esc والنقر خارجها و«إلغاء» والرجوع سواء)،
+// وتنبيه المتصفح عند إعادة التحميل، وتسجيل التعديل فلا يقع تحديث تلقائي تحته (shared/ui/unsaved-registry.js، المرحلة 5).
+// open=false لورقة تُعرض داخل شاشة ولم تُفتح بعد، فلا يُضاف قيد الرجوع.
+export function useUnsavedGuard(dirty, onClose, { open = true, back = true } = {}) {
   const { confirm } = useUI();
   useUnsavedFlag(dirty);
-  return async () => {
+  useBeforeUnload(!!dirty && open);
+  const close = async () => {
     if (dirty && !(await confirm('لديك تعديلات لم تُحفظ. إغلاق دون حفظ؟', { danger: true, ok: 'إغلاق دون حفظ' }))) return;
     onClose();
   };
+  useBackClose(close, open && back);
+  return close;
 }
+// الاسم القديم باقٍ لكل النوافذ التي تستعمله
+export const useGuardedClose = (dirty, onClose, opts) => useUnsavedGuard(dirty, onClose, opts);
 
 export const Spinner = () => <div className="spinner" aria-label="جارٍ التحميل" />;
 // هيكل صفوف للتحميل الأول في جدول (مشترك): يحجز الارتفاع فلا تقفز الصفحة، ويعلن التحميل مرة واحدة

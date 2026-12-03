@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { domainsOf, inviteUrl, L, orgColor, isSuperAdminUser } from '../leaders.js';
 import { session } from '../api.js';
 import { hostOf, INVITE_CODE_RE, INVITE_CODE_RULE_AR, orgDomainIssue } from '../../../supabase/functions/leaders-api/domains.js';
-import { useEscape, useUI } from '../ui.jsx';
+import { useEscape, useUI, useUnsavedGuard } from '../ui.jsx';
 import { CertOverride, Field } from '../cert.jsx';
 import { orgProgram, orgProgramLine } from '../../../supabase/functions/leaders-api/logic.js';
 import '../cohort-editor.css';
@@ -251,11 +251,10 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
   const me = session.load()?.user;
   const keepAccount = !!coordinator && !isSuperAdminUser(me);
 
-  const close = async (saved) => {
-    if (!saved && dirty && !(await confirm('لديك تعديلات لم تُحفظ. إغلاق دون حفظ؟', { danger: true, ok: 'إغلاق دون حفظ' }))) return;
-    onClose(saved);
-  };
-  useEscape(() => close(false));
+  // الإغلاق دون حفظ (Esc والرجوع و«إلغاء») يسأل عن التعديلات، وبعد الحفظ يُغلق مباشرة
+  const guardedClose = useUnsavedGuard(dirty, () => onClose(false));
+  const close = (saved) => (saved ? onClose(saved) : guardedClose());
+  useEscape(guardedClose);
   // الانتقال إلى ملف الدفعة يغلق النموذج، فيُسأل قبله إن كان فيه تعديل كأي إغلاق
   const goCohort = async (e) => {
     e.preventDefault();
