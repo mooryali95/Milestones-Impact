@@ -106,3 +106,47 @@ test.describe('هاتف 390×745: لا حفظ صامت', () => {
     expect(calls.some((c) => c.action === 'admin.coordinator-save')).toBe(false);
   });
 });
+
+// المرحلة 3: قواعد الهاتف العامة. نافذة الإعدادات ورقة مشتركة بملء الشاشة الظاهرة، وحقولها 16 بكسل، وأزرار الأيقونات 44 بكسل
+async function openSettings(page) {
+  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [], sessions: [], passkeys: [] } }));
+  await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: { success: true, orgs: [], participants: [] } }));
+  await page.goto(ADMIN);
+  await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
+  await page.reload();
+  await page.locator('.dash-settings-btn').click();
+  const d = page.locator('.settings-modal');
+  await expect(d).toBeVisible();
+  return d;
+}
+
+test.describe('هاتف 390×844: قواعد الهاتف العامة', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('الإعدادات ورقة بملء الشاشة، والخط 16 واللمس 44', async ({ page }) => {
+    const d = await openSettings(page);
+    const box = await d.boundingBox();
+    expect(Math.round(box.width)).toBe(390);
+    expect(Math.round(box.height)).toBe(844);
+    const close = d.getByRole('button', { name: 'إغلاق' });
+    await inViewport(page, close);
+    const cb = await close.boundingBox();
+    expect(cb.width).toBeGreaterThanOrEqual(44);
+    expect(cb.height).toBeGreaterThanOrEqual(44);
+    const small = await page.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]), select, textarea')]
+      .filter((el) => el.offsetParent && parseFloat(getComputedStyle(el).fontSize) < 16).length);
+    expect(small).toBe(0);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/p3-settings-390x844.png` });
+    await close.click();
+    await expect(d).toBeHidden();
+  });
+});
+
+test.describe('حاسب 1440×900: الإعدادات نافذة عائمة كما كانت', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  test('الإعدادات لا تملأ الشاشة على الحاسب', async ({ page }) => {
+    const d = await openSettings(page);
+    const box = await d.boundingBox();
+    expect(box.width).toBeLessThanOrEqual(520);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/p3-settings-1440x900.png` });
+  });
+});

@@ -409,7 +409,7 @@ fieldset.cj-dates { margin: 0; min-inline-size: 0; }
 .cj-tag.cj-counting.optional { border-style: dashed; font-weight: 500; color: var(--ink-mid); }
 
 /* «ابنِ الرحلة آليًا»: الأسئلة وبجانبها الخط الزمني الحي. المسافات من --radius وحده */
-.cj-gen { max-width: 980px; width: calc(100vw - 32px); max-height: calc(100vh - 48px); overflow: auto; }
+.cj-gen { max-width: 980px; width: calc(100vw - 32px); max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow: auto; }
 .cj-gen-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: calc(var(--radius) * 2); }
 @media (max-width: 760px) { .cj-gen-grid { grid-template-columns: 1fr; } .cj-gen-tl { max-height: none; } }
 .cj-gen-adv .la-row { flex-wrap: wrap; }
@@ -423,3 +423,5 @@ fieldset.cj-dates { margin: 0; min-inline-size: 0; }
 .cj-gen-tl li.k-coaching, .cj-gen-tl li.k-submit, .cj-gen-tl li.k-milestone { border-color: var(--ink-mid); }
 .cj-gen-kind { font-weight: 600; }
 .cj-gen-inline input { width: 90px; }
+/* قواعد الهاتف العامة: خط الحقول 16 بكسل يوسّع القوائم بنصها، فتنكمش البطاقة والعداد والقائمة داخل عرضها بدل أن تفيض جانبًا */
+@media (max-width: 640px) { .cj-step, .cj-card, .cj-plan, .cj-par-with { max-inline-size: 100%; min-inline-size: 0; } .cj-par-with select { inline-size: 100%; } .cj-step select, .cj-step input { min-inline-size: 0; flex: 0 1 auto; } }
