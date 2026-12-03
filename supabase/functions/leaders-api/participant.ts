@@ -31,6 +31,8 @@ import { qualityBlockers } from './submit-quality.js';
 import { trackHistory, unseenNew } from './track-history.ts';
 import { profileFor } from './profiles.ts';
 import { evidenceFor, participantItem } from './activities.ts';
+import { capstoneStage, stageCtxOf } from './capstone-stage.js';
+import { docLineAr } from './doc-summary.js';
 import { INITIATIVE_TYPE_FIELD, initiativeTypeField } from './initiative-type.js';
 import { capstoneSettingsOf, cohortOf, contentLevelsFor, groupOf, programEndOf, journeyDefinition, releaseOf, requirementFor } from './programs.ts';
 import { brandOrgId } from './demo-cohort.ts';
@@ -734,6 +736,18 @@ async function passChecklistOf(p: any, def: any, journey: any[], fe: any, fc: an
   });
 }
 
+// سطر الوثيقة في «ملخصك» (توحيد التقدم، المرحلة 4): المرحلة من capstoneStage، والفصول تُعدّ ما دامت الوثيقة تُكتب،
+// والدرجة بعد التقييم وحدها. لا حساب جديد ولا تخزين
+async function docSummaryOf(p: any, journey: any[]) {
+  if (!journey.some((s: any) => (s?.items || []).some((r: any) => r?.kind === 'capstone'))) return null;
+  const cap: any = (await db.from('capstones').select('status, score, sponsor_status, doc_options').eq('participant_id', p.id).maybeSingle()).data || null;
+  const stage = capstoneStage(cap || { status: 'draft' }, stageCtxOf(cap));
+  const writing = !cap || ['draft', 'returned'].includes(cap.status);
+  const chapters = writing ? await import('./capstone.ts').then((X) => X.chapterTallyOf(p)).catch(() => null) : null;
+  const scored = cap && ['accepted', 'approved'].includes(cap.status) && cap.score != null;
+  return { ...docLineAr({ chapters, step: stage.step, score: scored ? cap.score : null }), chapters, status: cap?.status || 'draft' };
+}
+
 export async function mePayload(p: any, audience: 'participant' | 'admin' = 'participant', opts: { checklist?: boolean } = {}) {
   const [{ pl, levels, approved, def, journey, progress, milestones, milestone_summary, group, continuous, final, baselineAt, initiative, stagesOff, focus, fe }, passkeys, cells, org, payAccess, adv] = await Promise.all([
     journeyFor(p),
@@ -761,7 +775,12 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
   const passList = opts.checklist !== false && (audience === 'admin' || vis.par_pass_checklist !== false)
     ? await passChecklistOf(p, def, journey, fe, fc, continuous).catch((e) => { console.error('passChecklist', (e as Error)?.message); return null; }) : null;
 
+  const docSummary = opts.checklist !== false && audience === 'participant' && approved
+    ? await docSummaryOf(p, journey).catch((e) => { console.error('docSummary', (e as Error)?.message); return null; }) : null;
+
   return {
+    // سطر الوثيقة في «ملخصك» (doc-summary.js): للمشارك وحده
+    doc_summary: docSummary,
     // ما يحق للمشارك (الدفع أو الرعاية أو الإعفاء): مصدره payments.access وحده
     access: payAccess,
     // استحقاق الأدوات (toolsEligible في logic.js، مصدر واحد مع الإدارة): معتمد المستوى فأعلى وإلحاق نشط في دفعة بدأت.

@@ -2,6 +2,7 @@
 // فيبقى رقم التقدم وسطر العودة والخطوة التالية من مصدر واحد هو المراحل نفسها (stageTally)
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 import { stageTally, stagesOfAr } from './journey-copy.js';
+import { countedItems } from '../../supabase/functions/leaders-api/optional.js';
 
 /** نسبة المراحل المنجزة وحدها: بديل نصي عند غياب رقم الخادم (انقطاع الاتصال) لا مصدر للحلقة */
 export function stagePercent(journey) {
@@ -43,4 +44,15 @@ export function nextAction({ next = null, reading = null, approved = false } = {
   if (reading) return { kind: 'read', label: 'أكمل الفصل التالي' };
   if (!approved) return { kind: 'wait', label: 'بانتظار اعتماد مسارك', disabled: true, reason: 'يراجع المستشار نتيجتك ويعتمد مسارك، ثم يُفتح برنامجك وكتابك ويصلك بريد بذلك.' };
   return null;
+}
+
+/** سطر «ملخصك» تحت رقم الإنجاز: المراحل ثم مهام المرحلة الحالية، من المراحل نفسها (stageTally وcountedItems) */
+export function summaryLineAr(journey, current) {
+  const { done, total } = stageTally(journey || []);
+  if (!total) return '';
+  const head = `أنجزت ${done} من ${stagesOfAr(total)}`;
+  const items = current ? countedItems(current.items) : [];
+  if (!items.length || done >= total) return head;
+  const d = items.filter((i) => i.status === 'done').length;
+  return `${head} · في المرحلة الحالية ${d} من ${countAr(items.length, 'مهمة واحدة', 'مهمتين', 'مهام', 'مهمة')}`;
 }

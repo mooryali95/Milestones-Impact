@@ -22,7 +22,7 @@ import { OPTIONAL_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api
 import { FOCUS_ALSO_AR } from '../../../supabase/functions/leaders-api/focus.js';
 import { linkPending, SESSION_LINK_LATER_AR, SESSION_TBD_AR, surveyQuestions } from '../../../supabase/functions/leaders-api/logic.js';
 import Activity, { CheckinHelp } from './Activities.jsx';
-import HowEvaluated from './HowEvaluated.jsx';
+import HowEvaluated, { howTitle } from './HowEvaluated.jsx';
 import { MASTERY } from '../../../supabase/functions/leaders-api/lab.js';
 import { CONTACT } from '../../../src/config/constants.js';
 import RateExpert from './RateExpert.jsx';
@@ -36,7 +36,7 @@ import { canReplaceFile } from '../../../supabase/functions/leaders-api/upload-f
 import { DEMO_SAMPLE_AR, DEMO_SKIPPED_AR } from '../../../supabase/functions/leaders-api/demo-stage.js';
 import { journeyPhases } from '../../../supabase/functions/leaders-api/stage-move.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
-import { ringPercent, returnStateAr, nextAction } from '../participant-next.js';
+import { ringPercent, returnStateAr, nextAction, summaryLineAr } from '../participant-next.js';
 import { fitCertificate, isPhone } from '../cert-mobile.js';
 import PassChecklist, { checkMeta } from './PassChecklist.jsx';
 const CONTACT_EMAIL = CONTACT.email;
@@ -1110,6 +1110,16 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
         </div>
         <Ring value={ringPercent(me)} />
       </section>
+      {/* «ملخصك» (توحيد التقدم، المرحلة 4): رقم الإنجاز نفسه في الحلقة، والمراحل والمهام، والخطوة التالية من nextAction، وسطر الوثيقة من الخادم */}
+      {approved && (
+        <section className="card stack summary-card" data-testid="summary-card" aria-labelledby="sum-h">
+          <h2 id="sum-h">ملخصك</h2>
+          <p><b>{PROGRESS_TERMS_AR.journey} {fmtPct(ringPercent(me))}</b></p>
+          {summaryLineAr(journey, current) && <p className="small muted" data-testid="summary-stages">{summaryLineAr(journey, current)}</p>}
+          {act && !act.disabled && <p className="small" data-testid="summary-next">خطوتك التالية: {act.label}</p>}
+          {me.doc_summary?.line && <p className="small" data-testid="summary-doc">{me.doc_summary.line}{me.doc_summary.score ? ` · ${me.doc_summary.score}` : ''}</p>}
+        </section>
+      )}
       {/* النتيجة الختامية تحت الرأس مباشرة، ومعها سطر «التالي» بحسب القرار (finalView): لا تُدفن تحت أقسام الرحلة */}
       {me.final && (
         <div className={`banner final-result ${fin.kind === 'pass' || fin.kind === 'pass_notes' ? 'gold' : ''}`} data-testid="final-result"><span className="ico"><Ico name="cap" /></span>
@@ -1137,7 +1147,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
               );
             })()}
             {fin.next && <p className="small" data-testid="final-next"><b>التالي:</b> {fin.next}{fin.contact && <> <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</>}
-              {fin.review && ' ولطلب مراجعة القرار: الطريقة والمهلة في «كيف يُقيَّم عملك في نهاية البرنامج» أدناه.'}</p>}
+              {fin.review && ` ولطلب مراجعة القرار: الطريقة والمهلة في «${howTitle(me.pass_checklist)}» أدناه.`}</p>}
           </div></div>
       )}
       {(participant.status === 'completed' || ['pass', 'pass_notes'].includes(me.final?.decision)) && <CertificateCard participant={participant} />}
@@ -1239,8 +1249,8 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           {/* تحت «خطوتك التالية» لا فوقها: الفعل التالي أول ما يراه المشارك، ثم مواعيده وتقدمه */}
           {approved && me.milestones?.length > 0 && <Fold id="milestones" store={store} title="معالمك" meta={`${me.milestone_summary.done} من ${me.milestone_summary.total} منجزة${me.milestone_summary.late ? ` · ${lateShortAr(me.milestone_summary.late)}` : ''}`}><Milestones list={me.milestones} summary={me.milestone_summary} /></Fold>}
           {/* «طريقك إلى الشهادة»: من الخادم وحده (pass_checklist)، ويخفيها المسؤول لدفعة بمفتاح الرؤية */}
-          {approved && me.pass_checklist?.items?.length > 0 && <Fold id="pass" store={store} title={PROGRESS_TERMS_AR.pass} meta={checkMeta(me.pass_checklist)}><PassChecklist c={me.pass_checklist} /></Fold>}
-          {approved && me.final_policy && <HowEvaluated policy={me.final_policy} />}
+          {approved && me.pass_checklist?.items?.length > 0 && <Fold id="pass" store={store} title={PROGRESS_TERMS_AR.pass} meta={checkMeta(me.pass_checklist)}><PassChecklist c={me.pass_checklist} />{me.final_policy && <p className="small"><a href="#how-eval" data-testid="pass-how-link">{howTitle(me.pass_checklist)}</a></p>}</Fold>}
+          {approved && me.final_policy && <HowEvaluated policy={me.final_policy} checklist={me.pass_checklist} />}
           {approved && me.continuous?.index != null && <Fold id="continuous" store={store} title={PROGRESS_TERMS_AR.continuous} meta={fmtPct(me.continuous.index)}><Continuous c={me.continuous} /></Fold>}
           {/* «التوجيه والإرشاد»: الاستشارة وأسئلة الفريق في مكان واحد، وبطاقة «ابدأ» قبل أن يبدأ ما يوجَّه إليه */}
           {approved && <Fold id="guidance" store={store} title="التوجيه والإرشاد" meta="استشارة أو سؤال"><GuidancePanel guidance={me.guidance} onHandbook={onHandbook} /></Fold>}

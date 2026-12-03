@@ -217,7 +217,7 @@ export function passChecklist(facts = {}) {
     for (const c of Array.isArray(facts.components) ? facts.components : []) {
       if (!(Number(c?.weight) > 0)) continue;
       const v = c.value == null || !Number.isFinite(Number(c.value)) ? null : Math.round(Number(c.value));
-      items.push({ key: `c_${c.key}`, label: `${c.label} ${v == null ? 'لم يُحتسب بعد' : v} (وزنه ${fmtPct(c.weight)})`, done: null });
+      items.push({ key: `c_${c.key}`, label: `${c.label} ${v == null ? 'لم يُحتسب بعد' : v} (وزنه ${fmtPct(c.weight)})`, done: null, value: v });
     }
     const cut = Number.isFinite(num(facts.pass_cut)) ? Math.round(num(facts.pass_cut)) : null;
     if (cut != null) note = `يلزم ${cut} للاجتياز`;

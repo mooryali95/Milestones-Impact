@@ -2465,6 +2465,6 @@ html:has(.next-bar) { scroll-padding-bottom: var(--next-bar-h); }
 @media (max-width: 560px) { .op-dl-btns > .btn, .op-act-row > .btn { flex: 1 1 auto; } .op-acts { min-width: 0; } .op-act-row { flex-wrap: wrap; } .op-xp-run { align-items: stretch; } .op-xp-run > .btn { width: 100%; } }
 @media (max-width: 480px) { .op-nav { display: grid; grid-template-columns: 1fr 1fr; } .op-nav .btn { width: 100%; } }
 /* «طريقك إلى الشهادة» */
-.pass-checklist ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 8px; }
-.pass-checklist li { line-height: 1.6; }
-.pass-checklist li[data-done="true"] > span[aria-hidden] { color: var(--ok, #2e7d32); }
+.pass-checklist ul { list-style: none; padding: 0; margin: 0; }
+.pass-checklist li { line-height: 1.9; }
+.pass-checklist li[data-done="true"] > span[aria-hidden] { color: var(--ok); }
