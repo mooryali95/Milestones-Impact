@@ -165,6 +165,16 @@
 .eco-link { background: none; border: 0; padding: 0; min-height: 44px; color: var(--e-muted); text-decoration: underline; text-underline-offset: 4px; font-size: 13px; }
 .eco-link:hover { color: var(--e-fg); }
 @media (min-width: 640px) { .eco-where { display: flex; } }
+/* على الهاتف الأدوات أولًا: لوحتها بعد الترحيب مباشرة، ثم السجل وبطاقة العضوية. الترتيب بصري وحده (order)، والمستند كما هو:
+   الترحيب فالسجل فالبطاقة فالأدوات. القاعة وعمود الترحيب ينحلّان فيصير ما فيهما بنودًا في شبكة الصفحة */
+@media (max-width: 640px) {
+  .eco-hall, .eco-hall > .eco-rv:first-child { display: contents; }
+  .eco-main { row-gap: 14px; }
+  .eco-main > .eco-sec, .eco-main > .eco-panel { order: 1; }
+  .eco-ledger, .eco-pass { order: 2; }
+  .eco-foot { order: 3; }
+  .eco-main > .eco-sec, .eco-main > .eco-panel, .eco-ledger, .eco-pass, .eco-foot { margin-block-start: 20px; }
+}
 /* تبديل الوضع: الوضع الجديد ينكشف من زره على شكل معيّن (حيث يدعم المتصفح View Transitions) */
 .eco-flip::view-transition-old(root), .eco-flip::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 .eco-flip::view-transition-new(root) { z-index: 2; }

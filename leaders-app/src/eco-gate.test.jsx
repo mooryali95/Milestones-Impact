@@ -188,6 +188,30 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
     expect(css).toContain('@keyframes eco-cross { from { opacity: 1; scale: 1.4; } to { opacity: 1; scale: 1.9; } }');
     expect(src('shared/css/motion-tokens.css')).toMatch(/--ease-soft:\s*cubic-bezier\(0?\.4, 0, 0?\.2, 1\)/);
   });
+  it('على الهاتف الأدوات أولًا بالترتيب البصري وحده: قاعدة الشاشة الضيقة قائمة، وقواعد سطح المكتب والمستند كما هي', () => {
+    const css = src('leaders-app/src/eco.css'), gate = src('leaders-app/src/EcoGate.jsx');
+    const at = css.indexOf('@media (max-width: 640px) {'), end = css.indexOf('\n}\n', at);
+    expect(at).toBeGreaterThan(-1);
+    expect(css.indexOf('@media (max-width: 640px)', at + 1)).toBe(-1);
+    const narrow = css.slice(at, end);
+    expect(narrow).toContain('.eco-hall, .eco-hall > .eco-rv:first-child { display: contents; }');
+    expect(narrow).toContain('.eco-main > .eco-sec, .eco-main > .eco-panel { order: 1; }');
+    expect(narrow).toContain('.eco-ledger, .eco-pass { order: 2; }');
+    expect(narrow).toContain('.eco-foot { order: 3; }');
+    // سطح المكتب: القواعد بنصها، ولا ترتيب بصري خارج قاعدة الشاشة الضيقة
+    const wide = css.slice(0, at) + css.slice(end);
+    expect(wide).not.toMatch(/[\s{;]order:|display: contents/);
+    expect(wide).toContain('.eco-main { display: grid; gap: 34px; padding-block: 44px 28px; }');
+    expect(wide).toContain('.eco-hall { display: grid; gap: 28px; align-items: center; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); }');
+    expect(wide).toContain('.eco-hall > div { display: grid; gap: 14px; min-width: 0; }');
+    expect(wide).toContain('.eco-ledger { display: grid; grid-template-columns: repeat(3, 1fr); margin: 6px 0 0; padding: 0; list-style: none; border-block: 1px solid var(--e-line); }');
+    expect(wide).toContain('.eco-sec { display: flex; align-items: center; gap: 14px; color: var(--e-muted); font-size: 14px; margin: 0; font-weight: 400; }');
+    // المستند: الترحيب فالسجل فالبطاقة فالأدوات، ولا ما يُركَّز عليه في السجل أو البطاقة
+    const order = ['<h1>', 'className="eco-ledger"', 'className="eco-pass eco-rv"', 'className="eco-sec eco-rv"', 'className="eco-panel eco-rv"', 'className="eco-foot"'].map((t) => gate.indexOf(t));
+    expect(order.every((n) => n > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(gate.slice(order[1], order[3])).not.toMatch(/<button|<a |tabIndex|<input/);
+  });
   it('النصوص: نصوص الأدوات للحالات نفسها، وبلا شرطات', () => {
     const gate = src('leaders-app/src/EcoGate.jsx'), app = src('leaders-app/src/App.jsx');
     // المعيّن بلا كلمة: الاسم للقارئ الآلي وحده، ولا تلميح يظهر عند التحويم (قرار المالك)
