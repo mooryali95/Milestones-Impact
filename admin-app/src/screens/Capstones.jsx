@@ -974,17 +974,24 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
 }
 
 // «اعتماد المقبولة المعلقة» (قرار المالك 2026-12-02): العدد من الخادم أولًا، ثم تأكيد صريح، ثم سطر تدقيق لكل وثيقة.
-// تُستثنى الوثيقة دون العتبة ونافذة إعادة التقديم مفتوحة لها، فتُعتمد وحدها بعد انقضائها
+// تُستثنى الوثيقة دون العتبة ونافذة إعادة التقديم مفتوحة لها، وما في نافذة التظلم، فتُعتمد وحدها بعد انقضائها
 export function ApprovePending({ onDone }) {
   const { toast, confirm } = useUI();
   const [n, setN] = useState(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { L('admin.capstone-approve-pending', { dry: true }).then((r) => setN(r?.success ? r : null)); }, []);
-  if (!n || !n.count) return null;
-  const run = async () => {
-    if (!(await confirm(`تُعتمد ${n.count} من الوثائق المقبولة المعلقة بقرار المستشار، وتُمنح نقاط الاعتماد ويُبلَّغ أصحابها. متابعة؟`, { lines: n.held ? [`تُستثنى ${n.held} دون العتبة ما دامت مهلة إعادة التقديم مفتوحة`] : [] }))) return;
+  if (!n || (!n.count && !n.appeal_window)) return null;
+  // قرار المالك 2026-12-03: ما في نافذة التظلم مستثنى افتراضيًا، وللإدارة اعتماده بتأكيد صريح يذكر عدده
+  const others = (n.held || 0) - (n.appeal_window || 0);
+  const run = async (withWindow) => {
+    const total = n.count + (withWindow ? n.appeal_window : 0);
+    const lines = [
+      ...(withWindow ? [`منها ${n.appeal_window} ما زالت نافذة التظلم مفتوحة لها، فتُعتمد قبل انقضائها`] : n.appeal_window ? [`تُستثنى ${n.appeal_window} ما زالت نافذة التظلم مفتوحة لها`] : []),
+      ...(others > 0 ? [`تُستثنى ${others} دون العتبة في مهلة إعادة التقديم أو بتظلم مفتوح`] : []),
+    ];
+    if (!(await confirm(`تُعتمد ${total} من الوثائق المقبولة المعلقة بقرار المستشار، وتُمنح نقاط الاعتماد ويُبلَّغ أصحابها. متابعة؟`, { lines }))) return;
     setBusy(true);
-    const r = await L('admin.capstone-approve-pending', { dry: false });
+    const r = await L('admin.capstone-approve-pending', { dry: false, ...(withWindow ? { include_appeal_window: true } : {}) });
     setBusy(false);
     if (!r.success) return toast(r.message);
     toast(`اعتُمدت ${r.approved}`);
@@ -992,8 +999,9 @@ export function ApprovePending({ onDone }) {
   };
   return (
     <div className="la-row" data-testid="approve-pending">
-      <span>مقبولة معلقة بانتظار الاعتماد: <b>{n.count}</b>{n.held ? <small className="la-muted"> · {n.held} دون العتبة في مهلتها</small> : null}</span>
-      <button type="button" className="btn-sm primary" disabled={busy} onClick={run}>{busy ? 'لحظة…' : 'اعتماد المقبولة المعلقة'}</button>
+      <span>مقبولة معلقة بانتظار الاعتماد: <b>{n.count}</b>{n.appeal_window ? <small className="la-muted"> · {n.appeal_window} في نافذة التظلم</small> : null}{others > 0 ? <small className="la-muted"> · {others} في مهلة إعادة التقديم أو التظلم</small> : null}</span>
+      {n.count ? <button type="button" className="btn-sm primary" disabled={busy} onClick={() => run(false)}>{busy ? 'لحظة…' : 'اعتماد المقبولة المعلقة'}</button> : null}
+      {n.appeal_window ? <button type="button" className="btn-sm" disabled={busy} data-testid="approve-pending-window" onClick={() => run(true)}>اعتماد مع ما في نافذة التظلم</button> : null}
     </div>
   );
 }

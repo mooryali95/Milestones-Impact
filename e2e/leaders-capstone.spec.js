@@ -344,13 +344,14 @@ test('المبادرات: الافتراض الفارغ ينتقل إلى أول
 test('الإدارة: اعتماد المقبولة المعلقة يعرض العدد ويستثني ما دون العتبة في مهلته، ثم يعتمد بعد التأكيد', async ({ page }) => {
   const calls = [];
   let left = 3;
+  let windowLeft = 2;
   await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
     const b = JSON.parse(route.request().postData() || '{}');
     calls.push(b);
     if (b.action === 'admin.capstone-approve-pending') {
-      if (b.dry === false) { const n = left; left = 0; return route.fulfill({ json: { success: true, approved: n, held: 1 } }); }
-      return route.fulfill({ json: { success: true, count: left, held: 1 } });
+      if (b.dry === false) { const n = left + (b.include_appeal_window ? windowLeft : 0); left = 0; if (b.include_appeal_window) windowLeft = 0; return route.fulfill({ json: { success: true, approved: n, held: 1 + windowLeft } }); }
+      return route.fulfill({ json: { success: true, count: left, held: 1 + windowLeft, appeal_window: windowLeft } });
     }
     const replies = { 'admin.orgs': { success: true, orgs: [], unassigned: {} }, 'admin.capstones': { success: true, capstones: [] } };
     return route.fulfill({ json: replies[b.action] ?? { success: true } });
@@ -362,13 +363,19 @@ test('الإدارة: اعتماد المقبولة المعلقة يعرض ال
   await page.evaluate(() => { location.hash = '#/leaders/capstones'; });
   const box = page.getByTestId('approve-pending');
   await expect(box).toContainText('3');
-  await expect(box).toContainText('1 دون العتبة في مهلتها');
+  await expect(box).toContainText('2 في نافذة التظلم');
+  await expect(box).toContainText('1 في مهلة إعادة التقديم أو التظلم');
   await box.getByRole('button', { name: 'اعتماد المقبولة المعلقة' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('تُعتمد 3');
+  await expect(page.getByRole('alertdialog')).toContainText('تُستثنى 2 ما زالت نافذة التظلم مفتوحة لها');
   await page.getByRole('alertdialog').getByRole('button', { name: 'إلغاء' }).click();
   expect(calls.some((c) => c.action === 'admin.capstone-approve-pending' && c.dry === false)).toBe(false);
-  await box.getByRole('button', { name: 'اعتماد المقبولة المعلقة' }).click();
+  // قرار المالك 2026-12-03: للإدارة اعتماد ما في نافذة التظلم بتأكيد صريح يذكر عدده
+  await box.getByTestId('approve-pending-window').click();
+  await expect(page.getByRole('alertdialog')).toContainText('تُعتمد 5');
+  await expect(page.getByRole('alertdialog')).toContainText('منها 2 ما زالت نافذة التظلم مفتوحة لها');
   await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
-  await expect(page.getByText('اعتُمدت 3')).toBeVisible();
+  await expect(page.getByText('اعتُمدت 5')).toBeVisible();
+  expect(calls.some((c) => c.action === 'admin.capstone-approve-pending' && c.dry === false && c.include_appeal_window === true)).toBe(true);
   await expect(page.getByTestId('approve-pending')).toHaveCount(0);
 });
