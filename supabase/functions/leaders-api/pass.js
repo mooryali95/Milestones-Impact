@@ -179,11 +179,19 @@ export function reviewRights(cap, review, cfg, today = new Date().toISOString().
 
 // قرار المالك 2026-12-02 (الخيار الأول): الاعتماد للمستشار أو الخبير وحده، فيُعتمد القبول فورًا إلا الوثيقة المقيَّمة دون العتبة
 // في الصيغة المركّبة ونافذة إعادة التقديم مفتوحة لها (أو تظلمها مفتوح): تبقى «مقيَّمة» (accepted) حتى تنقضي النافذة أو يُستعمل الحق، ثم تُعتمد بدرجتها
+// وقرار المالك 2026-12-03: المقيَّمة التي لم تنقضِ نافذة تظلمها (التظلم متاح ولم يُقدَّم) لا تُعتمد حتى تنقضي أو يُحسم التظلم،
+// فتُجمَّد اللقطة والنقاط بالنتيجة النهائية. سبب الإبقاء من هنا وحده: appeal_open ثم resubmit ثم appeal_window
+/** @param {number} [formula] @param {boolean} [finalFrozen] @returns {'appeal_open'|'resubmit'|'appeal_window'|null} */
+export function holdReason(cap, review, cfg, today = new Date().toISOString().slice(0, 10), formula = 1, finalFrozen = false) {
+  if (formula !== PASS_FORMULA.combined || finalFrozen || cap?.status !== 'accepted') return null;
+  const r = review && typeof review === 'object' ? review : {};
+  if (r.appeal?.status === 'open') return 'appeal_open';
+  const rights = reviewRights(cap, r, cfg, today, formula, finalFrozen);
+  if (rights.below && !rights.resubmit.used && !!rights.resubmit.until && today <= rights.resubmit.until) return 'resubmit';
+  if (rights.appeal.allowed) return 'appeal_window';
+  return null;
+}
 /** @param {number} [formula] @param {boolean} [finalFrozen] */
 export function holdBeforeApproval(cap, review, cfg, today = new Date().toISOString().slice(0, 10), formula = 1, finalFrozen = false) {
-  if (formula !== PASS_FORMULA.combined || finalFrozen || cap?.status !== 'accepted') return false;
-  const r = review && typeof review === 'object' ? review : {};
-  if (r.appeal?.status === 'open') return true;
-  const rights = reviewRights(cap, r, cfg, today, formula, finalFrozen);
-  return rights.below && !rights.resubmit.used && !!rights.resubmit.until && today <= rights.resubmit.until;
+  return holdReason(cap, review, cfg, today, formula, finalFrozen) !== null;
 }

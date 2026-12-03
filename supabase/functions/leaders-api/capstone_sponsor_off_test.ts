@@ -36,9 +36,9 @@ Deno.test('الخيار الأول: ما دون العتبة في الصيغة �
   const cap = { status: 'accepted', score: 50, reviewed_at: '2026-12-01T10:00:00Z' };
   assertEquals(holdBeforeApproval(cap, {}, cfg, '2026-12-05', PASS_FORMULA.combined), true);
   assertEquals(holdBeforeApproval(cap, {}, cfg, '2026-12-20', PASS_FORMULA.combined), false, 'انقضت النافذة');
-  assertEquals(holdBeforeApproval({ ...cap, score: 80 }, {}, cfg, '2026-12-05', PASS_FORMULA.combined), false, 'فوق العتبة يُعتمد فورًا');
+  assertEquals(holdBeforeApproval({ ...cap, score: 80 }, {}, cfg, '2026-12-10', PASS_FORMULA.combined), false, 'فوق العتبة يُعتمد بعد نافذة التظلم (قرار المالك 2026-12-03)');
   assertEquals(holdBeforeApproval(cap, {}, cfg, '2026-12-05', PASS_FORMULA.legacy), false, 'الصيغة القائمة بلا حق إعادة تقديم');
-  assertEquals(holdBeforeApproval(cap, { resubmission: { used: true } }, cfg, '2026-12-05', PASS_FORMULA.combined), false, 'استُعمل الحق');
+  assertEquals(holdBeforeApproval(cap, { resubmission: { used: true } }, cfg, '2026-12-10', PASS_FORMULA.combined), false, 'استُعمل الحق');
   assertEquals(holdBeforeApproval({ ...cap, score: 80 }, { appeal: { status: 'open' } }, cfg, '2026-12-05', PASS_FORMULA.combined), true, 'التظلم المفتوح يُبقيها');
   assertEquals(holdBeforeApproval(cap, {}, cfg, '2026-12-05', PASS_FORMULA.combined, true), false, 'التقييم الختامي مجمد');
 });

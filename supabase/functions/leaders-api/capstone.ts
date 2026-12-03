@@ -30,7 +30,7 @@ import { adminChoice, docOptionsView, effectiveQr, qrExportReason, withAdminQr, 
 import { missingColumn } from './missing-column.ts';
 import { cohortIdentity } from './cohort-identity.js';
 import { capstoneStage, initiativeStageKey, INITIATIVE_STAGE_LABEL, stageCtxOf } from './capstone-stage.js';
-import { APPEAL_REASON_MIN, docScoreLineAr, holdBeforeApproval, passFormulaOf, reviewRights } from './pass.js';
+import { APPEAL_REASON_MIN, docScoreLineAr, holdBeforeApproval, holdReason, passFormulaOf, reviewRights } from './pass.js';
 import { employerOf } from './countries.js';
 import { docTicket, pdfTicket } from './pdf-ticket.ts';
 import type { Admin } from './admin.ts';
@@ -1706,27 +1706,32 @@ export const heldByAccept = (c: any) => !!c?.doc_options?.review?.held_at;
 async function pendingAccepted(onlyHeld = false) {
   const q = db.from('capstones').select('*, participants!inner(*)').eq('status', 'accepted').limit(1000);
   const rows = ((must(await q) || []) as any[]).filter((c) => !onlyHeld || heldByAccept(c));
-  const out: { c: any; p: any; held: boolean }[] = [];
+  const out: { c: any; p: any; held: boolean; why: string | null; cfg: any; ctx: any }[] = [];
   for (const c of rows) {
     const p = c.participants;
     if (!p) continue;
     const cfg = await capstoneSettingsOf(p);
     if (cfg.sponsor_endorsement) continue;
     const ctx = await rightsCtx(p);
-    out.push({ c, p, held: holdBeforeApproval(c, c.doc_options?.review, cfg, todayUtc(), ctx.formula, ctx.frozen) });
+    const why = holdReason(c, c.doc_options?.review, cfg, todayUtc(), ctx.formula, ctx.frozen);
+    out.push({ c, p, held: why !== null, why, cfg, ctx });
   }
   return out;
 }
-/** زر الإدارة: dry يعرض العدد قبل التنفيذ، والتنفيذ سطر تدقيق capstone.approve-pending لكل وثيقة */
+/** زر الإدارة: dry يعرض العدد قبل التنفيذ، والتنفيذ سطر تدقيق capstone.approve-pending لكل وثيقة.
+ * ما في نافذة التظلم وحدها (appeal_window) مستثنى افتراضيًا، وللإدارة اعتماده بتأكيد صريح (include_appeal_window) بعد عرض عدده */
 export async function adminApprovePending(a: Admin, b: Body) {
   const all = await pendingAccepted();
-  const ready = all.filter((x) => !x.held);
-  if (b.dry !== false) return { success: true, count: ready.length, held: all.length - ready.length };
+  const inWindow = all.filter((x) => x.why === 'appeal_window');
+  const ready = all.filter((x) => !x.held || (b.include_appeal_window === true && x.why === 'appeal_window'));
+  if (b.dry !== false) return { success: true, count: all.filter((x) => !x.held).length, held: all.filter((x) => x.held).length, appeal_window: inWindow.length };
   let approved = 0;
-  for (const { c, p } of ready) {
-    // شرط الحالة: لا يُعتمد ما تغيّر بين العدّ والتنفيذ
-    const { data: cur } = await db.from('capstones').select('status').eq('participant_id', p.id).maybeSingle();
+  for (const { c, p, cfg, ctx } of ready) {
+    // شرط الحالة والسبب: لا يُعتمد ما تغيّر بين العدّ والتنفيذ (تظلم أو إعادة تقديم فُتحا بينهما)
+    const { data: cur } = await db.from('capstones').select('status, score, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle();
     if ((cur as any)?.status !== 'accepted') continue;
+    const nowWhy = holdReason(cur, (cur as any).doc_options?.review, cfg, todayUtc(), ctx.formula, ctx.frozen);
+    if (nowWhy !== null && !(nowWhy === 'appeal_window' && b.include_appeal_window === true)) continue;
     // سبقه قرار آخر بين العدّ والتنفيذ: يُتخطى في الدفعة ولا يوقف البقية
     if ((await approve(p, a.email, ADVISOR_APPROVAL_AR, 'admin')).skipped) continue;
     await audit('admin', a.email, 'capstone.approve-pending', 'capstones', p.id, { status: 'accepted', sponsor_status: c.sponsor_status || null }, { status: 'approved', reason: ADVISOR_APPROVAL_AR });
