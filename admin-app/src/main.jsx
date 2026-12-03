@@ -22,6 +22,7 @@ import '../../shared/css/motion-tokens.css';
 import './admin.css';
 import './leaders-admin.css';
 import '../../shared/css/app-motion.css';
+import './mobile-ui.css';
 
 // ملف حذفه نشر أحدث (لوحة مفتوحة قبله): إعادة تحميل واحدة بدل شاشة معطلة
 installPreloadRecovery();

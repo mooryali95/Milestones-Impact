@@ -22,6 +22,7 @@ const Matrix = lazyRetry(() => import('./screens/Matrix.jsx'));
 import { navigate, parseRoute, useRoute } from './route.js';
 import { badgeLabel, badgeText, leadersTotal, resetInbox, usePending } from './pending.js';
 import Palette from './Palette.jsx';
+import { useMobileUi } from './mobile-ui.js';
 import { OpsBanner } from './OpsHealth.jsx';
 
 const LOGO = '/assets/milestone-impact-inverted.svg';
@@ -121,6 +122,8 @@ export default function App() {
   // انتهاء الجلسة لا يفك اللوحة: تبقى الشاشة وما كُتب في نماذجها تحت نافذة إعادة الدخول،
   // ثم يُعاد الحفظ من حيث توقف (تدقيق الجاهزية admin-core-8). مدة الجلسة نفسها لا تتغير
   const [expired, setExpired] = useState(false);
+  // علم طبقة الهاتف التجريبية على <html> (mobile-ui.js): مطفأ إلا لمن شغّله من الإعدادات
+  useMobileUi(user);
 
   useEffect(() => {
     setExpiredHandler(() => { resetAiData(); setExpired(true); });
