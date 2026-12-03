@@ -5,6 +5,8 @@
 // خلفية بترولية ومعيّن نحاسي يتنفس وهجه، بلا كلمة. القيم هنا هي قيم الأدوات حرفًا بحرف (SSPDF/src/lib/ecoFrame.js)،
 // ويفحص التطابق eco-cross.test.js. أنماط فقط ولا سكربت: سياسة المحتوى تمنع السكربت المضمَّن وتسمح بالنمط.
 export const ECO_FRAME_BG = '#061318';
+export const ECO_FRAME_OUT = 600; // مدة الانفتاح، وبعدها تُزال الطبقة
+export const ECO_FRAME_OUT_REDUCED = 200;
 
 export const ECO_FRAME_CSS = `.eco-frame{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;margin:0;background:#061318}
 .eco-frame::before{content:"";grid-area:1/1;width:26px;height:26px;border-radius:50%;background:radial-gradient(closest-side,rgba(199,154,75,.5),rgba(199,154,75,0));opacity:.55}
@@ -52,4 +54,14 @@ export function paintEcoTab(tab) {
     doc.body.style.margin = '0';
     return paintEcoFrame(doc);
   } catch { return null; }
+}
+
+// الانفتاح كما في الأدوات (openEcoFrame هناك): تُضاف الفئة فتجري الحركة (والمؤشر يمر من الطبقة)، ثم تُزال الطبقة من المستند.
+// after: يُستدعى مرة واحدة بعد زوال الطبقة (أو فورًا إن لم تكن طبقة)، لما يُقال للعابر بعده
+export function openEcoFrame(layer, { win = window, setTimer = setTimeout, after } = {}) {
+  if (!layer) { if (after) after(); return; }
+  let reduced = false;
+  try { reduced = !!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { reduced = false; }
+  try { layer.classList.add('is-open'); } catch { /* طبقة أزيلت */ }
+  setTimer(() => { try { layer.remove(); } catch { /* طبقة أزيلت */ } if (after) after(); }, reduced ? ECO_FRAME_OUT_REDUCED : ECO_FRAME_OUT);
 }

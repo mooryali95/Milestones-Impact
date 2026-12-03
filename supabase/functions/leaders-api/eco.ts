@@ -7,12 +7,18 @@
 import { audit, db, Fail, hash, randomToken } from './core.ts';
 import { approvalOf, inProgram } from './logic.js';
 import { listed } from './counting.ts';
-import { ecoEntitled, ecoLinks, ecoTicketKey, ecoToolApps, ECO_CHALLENGE_RE, ECO_TICKET_RE, ECO_TOKEN_RE, ECO_VERIFIER_RE } from './eco.js';
+import { ecoEntitled, ecoHopOpen, ecoLinks, ecoTicketKey, ecoToolApps, ECO_CHALLENGE_RE, ECO_TICKET_RE, ECO_TOKEN_RE, ECO_VERIFIER_RE } from './eco.js';
 import { SITES } from '../_shared/sites.js';
 
 type Body = Record<string, any>;
 const pub = () => (db as any).schema('public');
 const OFF = { success: true, ready: false, member: false };
+// العبور الذي تبدؤه الوجهة (5أ) يُفتح من هنا أداةً أداة: المصدر لا يسلكه إلا لوجهة مذكورة هنا، بعد أن يصل إصدارها الذي يفهمه إلى الإنتاج.
+// فارغة الآن: الأدوات كلها تعبر بالتذكرة المباشرة كما كانت، وإفراغها يعيد ذلك في لحظة.
+// والقائمة يفرضها الخادم نفسه لا الواجهة وحدها (ecoHopOpen في eco.js): عنوان المصدر (origin) والتذكرة المربوطة (issueTicket)
+// لا يُجابان إلا لوجهة مذكورة هنا، فرابط «#eco-go=» مصنوع باليد لا يسلك المسار قبل فتحه.
+// الدوال الثلاث تأخذ القائمة معاملًا أخيرًا قيمته هذه القائمة، ولا يمرره موزّع الأفعال (index.ts): للاختبار وحده، بلا دالة تغيّر القائمة.
+const ECO_HOP = new Set<string>();
 
 // من اعتُمد مساره وهو داخل البرنامج: قاعدة بوابة البرنامج نفسها (index.ts)، من تسكيناته لا من حالته وحدها
 async function eligibleNow(p: any): Promise<boolean> {
@@ -77,8 +83,10 @@ async function challengeFrom(verifier: string): Promise<string> {
 
 // إصدار التذكرة واحد للطريقين (من القادة بجلسة المشارك، ومن أداة بجلسة دخولها): الحال، ثم الاستحقاق، ثم الإصدار وحدّه في القاعدة،
 // ثم سطر السجل. يختلف الطريقان في من يُحسب استحقاقه (eligible) وباسم من يُكتب السجل (actor) وما يُكتب معه (meta) فقط.
-async function issueTicket(email: string, app: string, b: Body, eligible: () => Promise<boolean>, actor: ['participant' | 'system', string], meta: Record<string, string>) {
+async function issueTicket(email: string, app: string, b: Body, eligible: () => Promise<boolean>, actor: ['participant' | 'system', string], meta: Record<string, string>, hop: Set<string>) {
   const challenge = challengeOf(b);
+  // التذكرة المربوطة لوجهة لم يُفتح عبورها بعد لا تُصدر، بالرفض العام نفسه وقبل أي قراءة. وغير المربوطة كما كانت
+  if (challenge && !ecoHopOpen(hop, app)) throw new Fail('تعذّر العبور الآن', 400, 'eco_failed');
   const { data: st, error: e1 } = await pub().rpc('eco_member_state', { p_email: email });
   if (e1) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
   const gate = (st?.apps || []).find((a: any) => a.key === app)?.gate;
@@ -90,11 +98,13 @@ async function issueTicket(email: string, app: string, b: Body, eligible: () => 
   return { success: true, ticket: raw, url: data.url };
 }
 
-export async function ticket(p: any, b: Body) {
+export async function ticket(p: any, b: Body, hop: Set<string> = ECO_HOP) {
   if (p?.is_demo || !p?.email) throw new Fail('الحساب التجريبي لا يعبر إلى الأدوات', 400, 'demo');
+  // شرط الانضمام نفسه (join): بريد موثق. تعديل البريد من الإدارة يصفّر توثيقه، فلا يعبر به أحد إلى أداة قبل أن يوثقه صاحبه
+  if (!p.email_verified_at) throw new Fail('وثّق بريدك أولًا ثم اعبر إلى الأداة', 403, 'unverified');
   const app = String(b.app || '');
   if (!/^[a-z][a-z0-9_]{1,30}$/.test(app) || app === 'leaders') throw new Fail('أداة غير معروفة', 400, 'invalid');
-  return issueTicket(p.email, app, b, () => eligibleNow(p), ['participant', p.id], { app });
+  return issueTicket(p.email, app, b, () => eligibleNow(p), ['participant', p.id], { app }, hop);
 }
 
 // الاستبدال تطلبه الأداة نفسها بلا جلسة: التذكرة هي الإثبات. الرد واحد عند أي فشل (ok:false) فلا يُعرف منه سببه.
@@ -133,10 +143,12 @@ export async function redeem(b: Body) {
 // من الرابط. للأدوات التي تصدر التذاكر أو تستبدلها وحدها، وغير الموصولة وغير المعروفة null. لا بيانات شخصية هنا.
 // المصدر سجل المنظومة نفسه (eco_apps) الذي يأتي منه عنوان التذكرة، وإن تعذّرت قراءته فعنوان الأداة الثابت (_shared/sites.js).
 // والقادة مصدر للعبور أيضًا (المرحلة 5ب): يصدر التذاكر بجلسة المشارك ولا يستبدلها، فيُجاب عن عنوانه بالقاعدة نفسها.
+// والوجهة ترسل مفتاحها هي (to): لا يُجاب عن العنوان إلا لوجهة في قائمة الإذن، وغيرها null كالأداة غير المعروفة، فتبقى حيث هي.
 const ECO_SOURCE = 'leaders';
-export async function origin(b: Body) {
+export async function origin(b: Body, hop: Set<string> = ECO_HOP) {
   const app = String(b.app || '');
   if (!ECO_REDEEM[app] && app !== ECO_SOURCE) return { success: true, url: null };
+  if (!ecoHopOpen(hop, typeof b.to === 'string' ? b.to : '') || b.to === app) return { success: true, url: null };
   const { data, error } = await pub().from('eco_apps').select('url, connected').eq('key', app).maybeSingle();
   if (error) return { success: true, url: (SITES as Record<string, string>)[app] || null };
   return { success: true, url: data?.connected === true && /^https:\/\//.test(String(data.url || '')) ? String(data.url) : null };
@@ -162,9 +174,6 @@ async function toolAccount(email: string): Promise<{ known: boolean; eligible: b
 const NO_TOOL = { success: true, ready: false, member: false };
 // invite: ليس عضوًا وله حساب في القادة، فتُعرض عليه المنظومة من داخل الأداة. من لا حساب له في القادة ولا عضوية لا يرى شيئًا
 // (قرار المالك 2026-12-02): مستخدمو الأداة من خارج Milestone Impact لا تُعرض عليهم المنظومة.
-// العبور الذي تبدؤه الوجهة (5أ) يُفتح من هنا أداةً أداة: المصدر لا يسلكه إلا لوجهة مذكورة هنا، بعد أن يصل إصدارها الذي يفهمه إلى الإنتاج.
-// فارغة الآن: الأدوات كلها تعبر بالتذكرة المباشرة كما كانت، وإفراغها يعيد ذلك في لحظة.
-const ECO_HOP = new Set<string>();
 const toolShape = (s: any, from: string, acct: { known: boolean; eligible: boolean }) => ({ success: true, ready: true, member: s?.member === true,
   invite: s?.member !== true && acct.known, apps: ecoToolApps(s?.apps, s?.found, s?.links, from, acct.eligible).map((a: any) => ({ ...a, hop: ECO_HOP.has(a.key) })) });
 
@@ -189,10 +198,10 @@ export async function toolJoin(b: Body) {
   return toolShape(data, from, acct);
 }
 
-export async function toolTicket(b: Body) {
+export async function toolTicket(b: Body, hop: Set<string> = ECO_HOP) {
   const u = await toolUser(b);
   if (!u) throw new Fail('سجّل الدخول أولًا', 401, 'eco_auth');
   const from = String(b.from), app = String(b.app || '');
   if (!ECO_REDEEM[app] || app === from) throw new Fail('أداة غير معروفة', 400, 'invalid');
-  return issueTicket(u.email, app, b, async () => (await toolAccount(u.email)).eligible, ['system', u.email], { app, from });
+  return issueTicket(u.email, app, b, async () => (await toolAccount(u.email)).eligible, ['system', u.email], { app, from }, hop);
 }

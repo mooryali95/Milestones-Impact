@@ -107,6 +107,32 @@ export function takeEcoVerifier(win, now = Date.now()) {
   } catch { return null; }
 }
 
+// ---------- نيّة العبور: المصدر لا يصدر تذكرة إلا لمن ضغط هنا ----------
+// طلب «#eco-ask» وحده لا يثبت أن صاحب الجلسة هو من طلب العبور: أي صفحة تستطيع أن تسوق متصفحًا داخلًا إليه.
+// فعند الضغط على الأداة في المعيّن تُكتب نيّة قصيرة العمر في localStorage هذا الأصل قبل فتح التبويب: { app, t }.
+// وعند الطلب تُقرأ وتُحذف أولًا (لمرة واحدة، أيًّا كانت النتيجة)، ولا يُسأل الخادم إلا إن وُجدت وكانت حديثة ولأداة الطلب نفسها.
+// المفتاح والمدة والاسمان هي نفسها في الأداتين الأخريين.
+export const ECO_INTENT_KEY = "eco.intent"; // مفتاح واحد في localStorage: { app, t }
+export const ECO_INTENT_TTL = 60000; // النيّة الأقدم من دقيقة تُهمل
+// يكتب النيّة ويعيد true. التخزين المحجوب يعيد false، فيجري المعيّن العبور القديم بالتذكرة
+export function saveEcoIntent(win, app, now = Date.now()) {
+  try {
+    win.localStorage.setItem(ECO_INTENT_KEY, JSON.stringify({ app, t: now }));
+    return true;
+  } catch { return false; }
+}
+// يعيد true إن وُجدت نيّة حديثة لهذه الأداة، ويحذفها في كل حال. التخزين المحجوب: لا نيّة
+export function takeEcoIntent(win, app, now = Date.now()) {
+  try {
+    const raw = win.localStorage.getItem(ECO_INTENT_KEY);
+    if (raw == null) return false;
+    win.localStorage.removeItem(ECO_INTENT_KEY);
+    const o = JSON.parse(raw);
+    const age = now - Number(o?.t);
+    return !!o && typeof app === "string" && o.app === app && age >= 0 && age < ECO_INTENT_TTL;
+  } catch { return false; }
+}
+
 const ecoPost = (fetchImpl, url, key, body, ms) => fetchTimed(fetchImpl, String(url).replace(/\/+$/, "") + "/functions/v1/leaders-api", {
   method: "POST",
   headers: { "Content-Type": "application/json", apikey: key, Authorization: "Bearer " + key },
@@ -187,8 +213,19 @@ export async function consumeEcoSso(client, { win = window, fetchImpl = (...a) =
 
 // ---------- طلب العبور عند الإقلاع (المرحلة 5أ) ----------
 // يعيد: none بلا طلب أو بطلب فاسد · left وُجّه المتصفح (إلى المصدر بالبصمة، أو إلى الوجهة بالتذكرة) · kept جلسة قائمة
-// عند الوجهة فلا عبور · failed تعذّر عند الوجهة فتُعرض شاشة الدخول بسطرها · stay المصدر بلا جلسة أو تعذّر الإصدار، فيكمل إقلاعه.
+// عند الوجهة فلا عبور · failed تعذّر عند الوجهة فتُعرض شاشة الدخول بسطرها · stay المصدر بلا جلسة أو بلا نيّة عبور صالحة
+// أو تعذّر الإصدار، فيكمل إقلاعه. المصدر بلا نيّة صالحة لا يسأل الخادم ولا يقول شيئًا. وبنيّة صالحة تعذّر إصدارها يُحفظ سطر السبب
+// (رسالة الخادم إن أجاب بها، وإلا الجملة العامة) ليُعرض بعد زوال الإطار (takeEcoNotice).
 // لا يرمي، ولا يوجّه أكثر من مرة في تحميل الصفحة. عند left يبقى ecoRedeeming قائمًا إلى أن يُستدعى ecoLinger.
+let _notice = null; // سطر تعذّر الإصدار عند المصدر، يُعرض بعد زوال الإطار
+const NOTICE_MAX = 200;
+export const ECO_HOP_FAIL = "تعذّر العبور الآن، حاول بعد قليل";
+// يعيد سطر التعذّر المحفوظ مرة واحدة، أو null
+export function takeEcoNotice() {
+  const m = _notice;
+  _notice = null;
+  return m;
+}
 export async function consumeEcoHop(client, { win = window, fetchImpl = (...a) => fetch(...a), stashed = false, timeoutMs = HOP_TIMEOUT,
   cryptoImpl = globalThis.crypto, now = () => Date.now(),
   url = import.meta.env?.VITE_SUPABASE_URL, key = import.meta.env?.VITE_SUPABASE_ANON_KEY } = {}) {
@@ -210,7 +247,7 @@ export async function consumeEcoHop(client, { win = window, fetchImpl = (...a) =
         const challenge = await ecoChallenge(verifier, cryptoImpl);
         if (!CHALLENGE_RE.test(challenge)) return failed();
         saveEcoVerifier(win, verifier, hop.go, now());
-        const { body: res } = await ecoPost(fetchImpl, url, key, { action: "eco.origin", app: hop.go }, timeoutMs);
+        const { body: res } = await ecoPost(fetchImpl, url, key, { action: "eco.origin", app: hop.go, to: ECO_APP }, timeoutMs);
         const src = res && res.success === true ? httpsUrl(res.url) : null;
         // عنوان المصدر من الخادم وحده، ولا يُوجَّه إلى هذه الأداة نفسها
         if (!src || (win.location.origin && src.replace(/\/+$/, "") === String(win.location.origin).replace(/\/+$/, ""))) return failed();
@@ -218,18 +255,27 @@ export async function consumeEcoHop(client, { win = window, fetchImpl = (...a) =
         return leave(src + "#eco-ask=" + ECO_APP + "&c=" + challenge);
       } catch { return failed(); }
     }
-    // المصدر: بجلسته يصدر تذكرة مربوطة بالبصمة، وعنوان الوجهة من الخادم لا من الرابط. بلا جلسة يكمل إقلاعه المعتاد
+    // المصدر: النيّة تُقرأ وتُحذف قبل أي شيء. بلا نيّة حديثة لهذه الأداة لا يُسأل الخادم ولا يظهر شيء:
+    // الطلب لم يبدأ من ضغطة في معيّن هذا المتصفح
+    if (!takeEcoIntent(win, hop.ask, now())) return "stay";
+    // بجلسته يصدر تذكرة مربوطة بالبصمة، وعنوان الوجهة من الخادم لا من الرابط. بلا جلسة يكمل إقلاعه المعتاد
     if (!client || !url || !key) return "stay";
+    // تعذّر الإصدار لا يمر صامتًا: العابر في تبويب ثانٍ من SSPDF، فيُقال له السبب
+    const unsent = (res) => {
+      const m = res && res.success !== true && typeof res.message === "string" ? res.message.trim().slice(0, NOTICE_MAX) : "";
+      _notice = m || ECO_HOP_FAIL;
+      return "stay";
+    };
     try {
       const { data } = await client.auth.getSession();
       const token = data?.session?.access_token;
       if (!token) return "stay";
       const { body: res } = await ecoPost(fetchImpl, url, key, { action: "eco.tool.ticket", from: ECO_APP, access_token: token, app: hop.ask, challenge: hop.challenge }, timeoutMs);
       const dest = res && res.success === true && TICKET_RE.test(res.ticket || "") ? httpsUrl(res.url) : null;
-      if (!dest) return "stay";
+      if (!dest) return unsent(res);
       left = true;
       return leave(dest + "#eco=" + res.ticket);
-    } catch { return "stay"; }
+    } catch { return unsent(null); }
   } finally { if (!left) _redeeming = false; }
 }
 
@@ -243,4 +289,4 @@ export async function ecoLinger({ win = window, sleep = (t) => new Promise((r) =
 }
 
 // للاختبار
-export const _resetEcoHop = () => { _hop = null; _hopped = false; _leftAs = null; _redeeming = false; _outcome = "none"; };
+export const _resetEcoHop = () => { _hop = null; _hopped = false; _leftAs = null; _redeeming = false; _outcome = "none"; _notice = null; };

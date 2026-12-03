@@ -39,11 +39,15 @@ vi.mock('../../supabase/functions/leaders-api/core.ts', () => {
   return { db, Fail, hash, randomToken, audit: async (...a) => { mem.audits.push(a); } };
 });
 const ECO = await import('../../supabase/functions/leaders-api/eco.ts');
+const { ecoHopOpen } = await import('../../supabase/functions/leaders-api/eco.js');
 
 const TOKEN = 'goodaaaaaaaa.bbbbbbbbbbbb.cccccccccccc';
 const V = 'v'.repeat(43);
 const NO = { success: true, ok: false };
-const mint = (extra = {}) => ECO.toolTicket({ from: 'planner', access_token: TOKEN, app: 'sspdf', ...extra });
+const mint = (extra = {}, hop) => ECO.toolTicket({ from: 'planner', access_token: TOKEN, app: 'sspdf', ...extra }, hop);
+const P = { id: 'p1', email: 'a@x.sa', status: 'enrolled', email_verified_at: '2026-12-01T00:00:00Z' };
+// قائمة الإذن في الإنتاج فارغة. الاختبار يمرر قائمة فيها الوجهة إلى الدالة نفسها، ولا يغيّر قائمة الخادم
+const OPEN = new Set(['planner', 'sspdf']);
 const code = (p) => p.then(() => null, (e) => [e.status, e.code]);
 
 beforeEach(() => {
@@ -54,19 +58,19 @@ beforeEach(() => {
 describe('ربط التذكرة بمتصفح الوجهة (5أ)', () => {
   it('مربوطة تُصدر ببصمة السر وتُستبدل بالسر نفسه مرة واحدة', async () => {
     const challenge = b64u(await sha(V));
-    const t = await mint({ challenge });
+    const t = await mint({ challenge }, OPEN);
     expect(t).toMatchObject({ success: true, url: 'https://sspdf.example' });
     expect(t.ticket).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: V })).toEqual({ success: true, ok: true, token_hash: 'TH:a@x.sa' });
     expect(await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: V })).toEqual(NO);
   });
   it('مربوطة بلا سر لا تُستبدل، وتبقى صالحة لصاحب السر', async () => {
-    const t = await mint({ challenge: b64u(await sha(V)) });
+    const t = await mint({ challenge: b64u(await sha(V)) }, OPEN);
     expect(await ECO.redeem({ app: 'sspdf', ticket: t.ticket })).toEqual(NO);
     expect((await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: V })).ok).toBe(true);
   });
   it('مربوطة بسر غير سرها أو بسر فاسد الشكل لا تُستبدل', async () => {
-    const t = await mint({ challenge: b64u(await sha(V)) });
+    const t = await mint({ challenge: b64u(await sha(V)) }, OPEN);
     expect(await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: 'w'.repeat(43) })).toEqual(NO);
     for (const bad of ['short', 'v'.repeat(129), 'v'.repeat(42) + '+', 7, '']) expect(await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: bad })).toEqual(NO);
     expect(await ECO.redeem({ app: 'planner', ticket: t.ticket, verifier: V })).toEqual(NO);
@@ -80,43 +84,102 @@ describe('ربط التذكرة بمتصفح الوجهة (5أ)', () => {
   });
   it('بصمة فاسدة الشكل تُرفض بـ400 ولا تُصدر تذكرة، من الأداة ومن القادة', async () => {
     for (const bad of ['', 'short', 'A'.repeat(44), 'A'.repeat(42) + '=', 5, {}]) expect(await code(mint({ challenge: bad }))).toEqual([400, 'invalid']);
-    expect(await code(ECO.ticket({ id: 'p1', email: 'a@x.sa', status: 'enrolled' }, { app: 'sspdf', challenge: 'bad' }))).toEqual([400, 'invalid']);
+    expect(await code(ECO.ticket(P, { app: 'sspdf', challenge: 'bad' }))).toEqual([400, 'invalid']);
     expect(mem.tickets.size).toBe(0);
   });
   it('تذكرة القادة تقبل البصمة نفسها', async () => {
-    const t = await ECO.ticket({ id: 'p1', email: 'a@x.sa', status: 'enrolled' }, { app: 'planner', challenge: b64u(await sha(V)) });
+    const t = await ECO.ticket(P, { app: 'planner', challenge: b64u(await sha(V)) }, OPEN);
     expect(await ECO.redeem({ app: 'planner', ticket: t.ticket })).toEqual(NO);
     expect((await ECO.redeem({ app: 'planner', ticket: t.ticket, verifier: V })).ok).toBe(true);
-    const u = await ECO.ticket({ id: 'p1', email: 'a@x.sa', status: 'enrolled' }, { app: 'planner' });
+    const u = await ECO.ticket(P, { app: 'planner' });
     expect((await ECO.redeem({ app: 'planner', ticket: u.ticket })).ok).toBe(true);
   });
   it('eco.origin: عنوان الأداة المعروفة من السجل، وغير المعروفة وغير الموصولة null', async () => {
-    expect(await ECO.origin({ app: 'planner' })).toEqual({ success: true, url: 'https://planner.example' });
-    expect(await ECO.origin({ app: 'sspdf' })).toEqual({ success: true, url: 'https://sspdf.example' });
-    for (const app of ['matrix', 'nope', '', undefined, 5]) expect(await ECO.origin({ app })).toEqual({ success: true, url: null });
+    expect(await ECO.origin({ app: 'planner', to: 'sspdf' }, OPEN)).toEqual({ success: true, url: 'https://planner.example' });
+    expect(await ECO.origin({ app: 'sspdf', to: 'planner' }, OPEN)).toEqual({ success: true, url: 'https://sspdf.example' });
+    for (const app of ['matrix', 'nope', '', undefined, 5]) expect(await ECO.origin({ app, to: 'sspdf' }, OPEN)).toEqual({ success: true, url: null });
     mem.apps.sspdf.connected = false;
-    expect(await ECO.origin({ app: 'sspdf' })).toEqual({ success: true, url: null });
+    expect(await ECO.origin({ app: 'sspdf', to: 'planner' }, OPEN)).toEqual({ success: true, url: null });
     mem.apps.planner.url = 'javascript:alert(1)';
-    expect(await ECO.origin({ app: 'planner' })).toEqual({ success: true, url: null });
+    expect(await ECO.origin({ app: 'planner', to: 'sspdf' }, OPEN)).toEqual({ success: true, url: null });
   });
   it('eco.origin: تعذّر قراءة السجل يعيد عنوان الأداة الثابت', async () => {
     mem.appsError = { message: 'down' };
-    expect(await ECO.origin({ app: 'planner' })).toEqual({ success: true, url: 'https://planner.sunkvalue.com' });
-    expect(await ECO.origin({ app: 'nope' })).toEqual({ success: true, url: null });
+    expect(await ECO.origin({ app: 'planner', to: 'sspdf' }, OPEN)).toEqual({ success: true, url: 'https://planner.sunkvalue.com' });
+    expect(await ECO.origin({ app: 'nope', to: 'sspdf' }, OPEN)).toEqual({ success: true, url: null });
   });
   it('eco.origin للقادة (5ب): عنوانه من السجل، وغير الموصول وغير https null، وتعذّر السجل يعيد عنوانه الثابت', async () => {
-    expect(await ECO.origin({ app: 'leaders' })).toEqual({ success: true, url: 'https://leaders.example' });
+    const q = { app: 'leaders', to: 'sspdf' };
+    expect(await ECO.origin(q, OPEN)).toEqual({ success: true, url: 'https://leaders.example' });
     mem.apps.leaders.url = 'http://leaders.example';
-    expect(await ECO.origin({ app: 'leaders' })).toEqual({ success: true, url: null });
+    expect(await ECO.origin(q, OPEN)).toEqual({ success: true, url: null });
     mem.apps.leaders = { url: 'https://leaders.example', connected: false };
-    expect(await ECO.origin({ app: 'leaders' })).toEqual({ success: true, url: null });
+    expect(await ECO.origin(q, OPEN)).toEqual({ success: true, url: null });
     delete mem.apps.leaders;
-    expect(await ECO.origin({ app: 'leaders' })).toEqual({ success: true, url: null });
+    expect(await ECO.origin(q, OPEN)).toEqual({ success: true, url: null });
     mem.appsError = { message: 'down' };
-    expect(await ECO.origin({ app: 'leaders' })).toEqual({ success: true, url: SITES.leaders });
+    expect(await ECO.origin(q, OPEN)).toEqual({ success: true, url: SITES.leaders });
+  });
+  // ── الخادم يفرض قائمة الإذن (المراجعة الأمنية 2026-12-03) ──
+  it('قائمة الإذن: محضة، لا تفتح إلا لمفتاح مذكور في قائمة', () => {
+    expect(ecoHopOpen(new Set(), 'sspdf')).toBe(false);
+    expect(ecoHopOpen(new Set(['sspdf']), 'sspdf')).toBe(true);
+    expect(ecoHopOpen(new Set(['sspdf']), 'planner')).toBe(false);
+    for (const bad of [undefined, null, '', 5, {}, ['sspdf']]) expect(ecoHopOpen(new Set(['sspdf']), bad)).toBe(false);
+    for (const bad of [undefined, null, ['sspdf'], { has: () => true }]) expect(ecoHopOpen(bad, 'sspdf')).toBe(false);
+  });
+  it('القائمة فارغة (حال الإنتاج): eco.origin يعيد null لكل أداة ولكل وجهة، ولو تعذّر السجل', async () => {
+    for (const app of ['leaders', 'planner', 'sspdf', 'matrix', 'nope', '', undefined])
+      for (const to of ['leaders', 'planner', 'sspdf', 'matrix', '', undefined, 5, {}])
+        expect(await ECO.origin({ app, to })).toEqual({ success: true, url: null });
+    mem.appsError = { message: 'down' };
+    expect(await ECO.origin({ app: 'leaders', to: 'sspdf' })).toEqual({ success: true, url: null });
+    expect(await ECO.origin({ app: 'planner' })).toEqual({ success: true, url: null });
+  });
+  it('القائمة فارغة (حال الإنتاج): التذكرة المربوطة تُرفض بالرفض العام ولا تُحفظ، وغير المربوطة كما كانت', async () => {
+    const challenge = b64u(await sha(V));
+    expect(await code(mint({ challenge }))).toEqual([400, 'eco_failed']);
+    expect(await code(ECO.ticket(P, { app: 'planner', challenge }))).toEqual([400, 'eco_failed']);
+    expect(await code(ECO.ticket(P, { app: 'sspdf', challenge }))).toEqual([400, 'eco_failed']);
+    expect([mem.tickets.size, mem.audits.length]).toEqual([0, 0]);
+    expect((await ECO.redeem({ app: 'sspdf', ticket: (await mint()).ticket })).ok).toBe(true);
+    expect((await ECO.redeem({ app: 'planner', ticket: (await ECO.ticket(P, { app: 'planner' })).ticket })).ok).toBe(true);
+  });
+  it('وجهة في القائمة: عنوان المصدر يُجاب لها وحدها، والتذكرة المربوطة تصدر إليها وحدها', async () => {
+    const only = new Set(['sspdf']);
+    expect(await ECO.origin({ app: 'leaders', to: 'sspdf' }, only)).toEqual({ success: true, url: 'https://leaders.example' });
+    expect(await ECO.origin({ app: 'planner', to: 'sspdf' }, only)).toEqual({ success: true, url: 'https://planner.example' });
+    expect(await ECO.origin({ app: 'leaders', to: 'planner' }, only)).toEqual({ success: true, url: null });
+    expect(await ECO.origin({ app: 'leaders' }, only)).toEqual({ success: true, url: null });
+    expect(await ECO.origin({ app: 'sspdf', to: 'sspdf' }, only)).toEqual({ success: true, url: null });
+    const challenge = b64u(await sha(V));
+    const t = await mint({ challenge }, only);
+    expect((await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: V })).ok).toBe(true);
+    expect(await code(ECO.ticket(P, { app: 'planner', challenge }, only))).toEqual([400, 'eco_failed']);
+    const k = await ECO.ticket(P, { app: 'sspdf', challenge }, only);
+    expect((await ECO.redeem({ app: 'sspdf', ticket: k.ticket, verifier: V })).ok).toBe(true);
+  });
+  it('eco.ticket من القادة: البريد غير الموثق لا يعبر، مربوطة كانت التذكرة أو غير مربوطة', async () => {
+    for (const v of [null, undefined, '']) {
+      const p = { ...P, email_verified_at: v };
+      expect(await code(ECO.ticket(p, { app: 'planner' }))).toEqual([403, 'unverified']);
+      expect(await code(ECO.ticket(p, { app: 'planner', challenge: b64u(await sha(V)) }, OPEN))).toEqual([403, 'unverified']);
+    }
+    expect(mem.tickets.size).toBe(0);
+    expect(await code(ECO.ticket({ ...P, is_demo: true }, { app: 'planner' }))).toEqual([400, 'demo']);
+  });
+  it('قائمة الإذن في الخادم فارغة، والموزّع لا يمرر قائمة: الأفعال الثلاثة بمعاملاتها وحدها', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const root = join(__dirname, '../..');
+    const eco = readFileSync(join(root, 'supabase/functions/leaders-api/eco.ts'), 'utf8');
+    expect(eco).toContain('const ECO_HOP = new Set<string>();');
+    expect(eco.match(/ECO_HOP\.(add|delete|clear)|export\s+(const|let|var)\s+ECO_HOP|export\s*\{[^}]*ECO_HOP/g)).toBeNull();
+    const index = readFileSync(join(root, 'supabase/functions/leaders-api/index.ts'), 'utf8');
+    for (const line of ["'eco.origin': (b) => ECO.origin(b),", "'eco.tool.ticket': (b) => ECO.toolTicket(b),", "'eco.ticket': (p, b) => ECO.ticket(p, b),"]) expect(index).toContain(line);
   });
   it('حال القادة (5ب): كل أداة تحمل hop وهو false ما دامت قائمة الإذن فارغة، وعنوانها كما في السجل بلا تكرار', async () => {
-    const s = await ECO.state({ id: 'p1', email: 'a@x.sa', status: 'enrolled' });
+    const s = await ECO.state(P);
     expect(s).toMatchObject({ success: true, ready: true, member: true });
     expect(s.apps).toEqual([{ key: 'planner', gate: 'free', hop: false }, { key: 'sspdf', gate: 'free', hop: false }]);
     expect(await ECO.state({ id: 'p2', email: 'd@x.sa', status: 'enrolled', is_demo: true })).toEqual({ success: true, ready: false, member: false });

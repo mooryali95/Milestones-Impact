@@ -74,24 +74,36 @@ export function ecoFrameHold({ reveal, now = () => Date.now(), setTimer = setTim
 }
 
 // الانفتاح: تُضاف الفئة فتجري الحركة (والمؤشر يمر من الطبقة)، ثم تُزال الطبقة من المستند.
-export function openEcoFrame(layer, { win = window, setTimer = setTimeout } = {}) {
-  if (!layer) return;
+// after: يُستدعى مرة واحدة بعد زوال الطبقة (أو فورًا إن لم تكن طبقة)، لما يُقال للعابر بعده
+export function openEcoFrame(layer, { win = window, setTimer = setTimeout, after } = {}) {
+  if (!layer) { if (after) after(); return; }
   let reduced = false;
   try { reduced = !!win.matchMedia?.("(prefers-reduced-motion: reduce)").matches; } catch { reduced = false; }
   try { layer.classList.add("is-open"); } catch { /* طبقة أزيلت */ }
-  setTimer(() => { try { layer.remove(); } catch { /* طبقة أزيلت */ } }, reduced ? ECO_FRAME_OUT_REDUCED : ECO_FRAME_OUT);
+  setTimer(() => { try { layer.remove(); } catch { /* طبقة أزيلت */ } if (after) after(); }, reduced ? ECO_FRAME_OUT_REDUCED : ECO_FRAME_OUT);
 }
 
 // الوصول: يُركَّب الإطار على الصفحة قبل أن يرسم React شيئًا (main.jsx)، ويُفتح حين يُعرف حال الدخول (App.jsx).
+// after (releaseEcoArrival): يُستدعى مرة واحدة بعد زوال الإطار، أو عند release إن لم يكن إطار أو كان قد زال، لما يُقال للعابر بعده.
 let _arrival = null;
+let _gone = false; // زال الإطار من المستند
+let _after = null;
+let _said = false;
+const say = () => { if (_said || !_after) return; _said = true; const f = _after; _after = null; f(); };
 export function mountEcoArrival(win = window, timers = {}) {
   if (_arrival) return true;
   const layer = paintEcoFrame(win.document);
   if (!layer) return false;
-  _arrival = ecoFrameHold({ ...timers, reveal: () => openEcoFrame(layer, { win, ...timers }) });
+  _arrival = ecoFrameHold({ ...timers, reveal: () => openEcoFrame(layer, { win, ...timers, after: () => { _gone = true; say(); } }) });
   return true;
 }
-export function releaseEcoArrival() { _arrival?.release(); }
+export function releaseEcoArrival({ after } = {}) {
+  if (after && !_said && !_after) _after = after;
+  if (!_arrival || _gone) { say(); return; }
+  _arrival.release();
+}
+// للاختبار
+export const _resetEcoArrival = () => { _arrival = null; _gone = false; _after = null; _said = false; };
 
 // الخلفية المبكرة (public/eco-arrive.js) تنتهي هنا: تُزال فئتها بعد أن يُرسم الإطار فوق الصفحة، أو حين لا إطار فيظهر التطبيق كما هو.
 // تُستدعى في كل حال (main.jsx)، وللملف المبكر مهلته إن لم تصل الحزمة أصلًا، فلا تبقى الفئة عالقة.

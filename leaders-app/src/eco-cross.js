@@ -38,14 +38,40 @@ export async function ecoTicket(app, opts) { return (await ticketAnswer(app, opt
 // العبور الذي تبدؤه الوجهة (المرحلة 5ب)، بمواصفة hubCross في الأدوات: لأداة أذن بها الخادم في الحال (hop) وعنوانها https،
 // يُفتح التبويب مع الضغطة نفسها على الأداة مباشرة بطلب عبور «#eco-go=leaders» وبلا تذكرة. الأداة تعود إلى القادة ببصمة سرها
 // فتصدر لها التذكرة مربوطة بمتصفحها (eco-ask.js). النبض يبقى لحظة ثم يهدأ: التبويب الجديد يحمل إطاره من أول رسم.
-// بلا إذن الخادم أو بلا عنوان صالح يجري العبور بالتذكرة كما كان.
+// وقبل فتح التبويب تُكتب نيّة العبور (saveEcoIntent): القادة لا يصدر تذكرة مربوطة لطلب لم يبدأ من ضغطة هنا (eco-ask.js).
+// بلا إذن الخادم أو بلا عنوان صالح أو بتخزين محجوب يجري العبور بالتذكرة كما كان.
 export const ECO_FROM = 'leaders';
 export const ECO_CROSS_PULSE = 900;
 export const ecoDirect = (tool) => (tool?.hop === true && typeof tool?.url === 'string' && /^https:\/\/[^/#?\s]+/.test(tool.url) ? tool.url.replace(/#.*$/, '') : null);
 
+// نيّة العبور، بمواصفة الأدوات نفسها (SSPDF/src/lib/ecoSso.js · saveEcoIntent وtakeEcoIntent): طلب «#eco-ask» وحده لا يثبت أن
+// صاحب الجلسة هو من طلب العبور، فأي صفحة تستطيع أن تسوق متصفحًا داخلًا إليه. عند الضغط على الأداة تُكتب نيّة قصيرة العمر في
+// localStorage هذا الأصل قبل فتح التبويب: { app, t }. وعند الطلب تُقرأ وتُحذف أولًا (لمرة واحدة، أيًّا كانت النتيجة)، ولا يُسأل
+// الخادم إلا إن وُجدت وكانت حديثة ولأداة الطلب نفسها. المفتاح والمدة والاسمان هي نفسها في الأدوات.
+export const ECO_INTENT_KEY = 'eco.intent'; // مفتاح واحد في localStorage: { app, t }
+export const ECO_INTENT_TTL = 60000; // النيّة الأقدم من دقيقة تُهمل
+// يكتب النيّة ويعيد true. التخزين المحجوب يعيد false، فيجري العبور القديم بالتذكرة
+export function saveEcoIntent(win, app, now = Date.now()) {
+  try {
+    win.localStorage.setItem(ECO_INTENT_KEY, JSON.stringify({ app, t: now }));
+    return true;
+  } catch { return false; }
+}
+// يعيد true إن وُجدت نيّة حديثة لهذه الأداة، ويحذفها في كل حال. التخزين المحجوب: لا نيّة
+export function takeEcoIntent(win, app, now = Date.now()) {
+  try {
+    const raw = win.localStorage.getItem(ECO_INTENT_KEY);
+    if (raw == null) return false;
+    win.localStorage.removeItem(ECO_INTENT_KEY);
+    const o = JSON.parse(raw);
+    const age = now - Number(o?.t);
+    return !!o && typeof app === 'string' && o.app === app && age >= 0 && age < ECO_INTENT_TTL;
+  } catch { return false; }
+}
+
 export async function ecoCross(tool, { win = window, pulse = wait, ...opts } = {}) {
   const dest = ecoDirect(tool);
-  if (dest) {
+  if (dest && saveEcoIntent(win, tool.key)) {
     const go = `${dest}#eco-go=${ECO_FROM}`;
     const direct = win.open(go, '_blank');
     if (direct) { try { direct.opener = null; } catch { /* متصفح يمنعها */ } } else win.location.assign(go);

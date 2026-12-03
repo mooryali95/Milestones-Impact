@@ -1,7 +1,7 @@
 // المنظومة من داخل SSPDF (المرحلة 2 د2): معيّن في الترويسة يفتح الأدوات الأخرى.
 // لا يُخزَّن هنا شيء: الحال من leaders-api (eco.tool.*)، والإثبات جلسة الدخول نفسها يرسلها العميل ويتحقق منها الخادم،
 // والبريد يؤخذ هناك من الجلسة لا من الطلب. من لا عضوية له ولا حساب في القادة لا يظهر له المعيّن أصلًا (قرار المالك 2026-12-02).
-import { fetchTimed } from "./ecoSso";
+import { fetchTimed, saveEcoIntent } from "./ecoSso";
 import { paintEcoTab } from "./ecoFrame";
 
 const FROM = "sspdf";
@@ -49,12 +49,13 @@ export const hubJoin = (client, opts) => post(client, "eco.tool.join", {}, opts)
 // العبور (المرحلة 5أ): يُفتح التبويب في لحظة الضغط نفسها على الوجهة مباشرة بطلب عبور «#eco-go=<هذه الأداة>» وبلا تذكرة.
 // الوجهة تعود إلى هنا ببصمة سرها، فتصدر لها التذكرة مربوطة بمتصفحها (lib/ecoSso.js · consumeEcoHop).
 // عنوان الوجهة من حال المنظومة التي أعادها الخادم، ولا يُسلك هذا المسار إلا لوجهة أذن بها الخادم في الحال (hop). النبض يبقى لحظة ثم يهدأ: التبويب الجديد يحمل الإطار من أول رسم.
-// بلا إذن الخادم أو بلا عنوان صالح في الحال يجري العبور القديم: تبويب فارغ يُرسم فيه الإطار، ثم تُطلب التذكرة ويُوجَّه إليها في جزء الرابط بعد #.
+// وقبل فتح التبويب تُكتب نيّة العبور (lib/ecoSso.js · saveEcoIntent): المصدر لا يصدر تذكرة لطلب لم يبدأ من ضغطة هنا.
+// بلا إذن الخادم أو بلا عنوان صالح في الحال أو بتخزين محجوب يجري العبور القديم: تبويب فارغ يُرسم فيه الإطار، ثم تُطلب التذكرة ويُوجَّه إليها في جزء الرابط بعد #.
 // عند فشله يُغلق التبويب ويعود النص ليُعرض، وطلب التذكرة يُعاد حتى ثلاث محاولات.
 export const ECO_CROSS_PULSE = 900;
 export async function hubCross(client, app, { win = window, pulse = wait, ...opts } = {}) {
   const dest = app?.hop === true && typeof app?.url === "string" && /^https:\/\/[^/#?\s]+/.test(app.url) ? app.url.replace(/#.*$/, "") : null;
-  if (dest) {
+  if (dest && saveEcoIntent(win, app.key)) {
     const go = dest + "#eco-go=" + FROM;
     const direct = win.open(go, "_blank");
     if (direct) { try { direct.opener = null; } catch { /* متصفح يمنعها */ } } else win.location.assign(go);
@@ -80,6 +81,7 @@ export const toolNote = (a) => (a.open ? (a.cross ? "يُفتح بحسابك م�
 // البنية والنصوص والحركة هي نفسها في المخطِّط (src/ui/eco.js هناك)، وأنماطها كتلة eco-hub في index.css.
 // تُبنى بعناصر DOM مباشرة لا بـReact، فلا يختلف ما يراه المستخدم بين الأداتين، ومكوّن EcoHub.jsx يركّبها ويزيلها وحده.
 export const ECO_HERE = { key: FROM, name: "SSPDF", latin: true };
+export const ECO_PANEL_EDGE = 8; // هامش اللوحة عن حافتي الشاشة
 export const ECO_EXIT_MS = 160; // خروج اللوحة: خفوت وإزاحة يسيرة، ثم تُخفى
 export const ECO_TEXT = {
   label: "منظومة Milestone Impact",
@@ -208,9 +210,24 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
     for (const a of hubRows(eco)) list.appendChild(rowOf(a));
     panel.appendChild(list);
   };
+  // اللوحة تبقى كلها داخل الشاشة بهامش 8 من كل جهة، كما يفعل المخطِّط (place في src/ui/eco.js هناك): تُقاس بعد ظهورها
+  // وتُزاح أفقيًّا بقدر ما خرج منها وحده. في الشاشة الواسعة لا إزاحة، فتبقى عند حافة المعيّن كما كانت.
+  // الإزاحة بـtransform لا بـtranslate: حركة الدخول والخروج في الكتلة المشتركة تحرّك translate، فلا تتعارضان.
+  const place = () => {
+    if (!panel) return;
+    try {
+      panel.style.transform = "";
+      const r = panel.getBoundingClientRect();
+      if (!r.width) return;
+      const dx = Math.round(Math.max(ECO_PANEL_EDGE, Math.min(r.left, win.innerWidth - r.width - ECO_PANEL_EDGE)) - r.left);
+      if (dx) panel.style.transform = "translateX(" + dx + "px)";
+    } catch { /* بيئة بلا قياس */ }
+  };
+  const onSize = () => { if (shown()) place(); };
   const open = () => {
     settle(); render();
     panel.classList.add("show"); btn.setAttribute("aria-expanded", "true");
+    place();
     const first = rows()[0];
     if (first) first.focus({ preventScroll: true });
   };
@@ -271,10 +288,11 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
     return true;
   }
   win?.addEventListener?.("online", again); doc.addEventListener("visibilitychange", again);
+  win?.addEventListener?.("resize", onSize);
   const ready = refresh();
   return {
     refresh, ready,
-    destroy() { gone = true; hide(); win?.removeEventListener?.("online", again); doc.removeEventListener("visibilitychange", again); },
+    destroy() { gone = true; hide(); win?.removeEventListener?.("online", again); win?.removeEventListener?.("resize", onSize); doc.removeEventListener("visibilitychange", again); },
   };
 }
 

@@ -7,6 +7,7 @@ import { SITES } from '../_shared/sites.js';
 
 const { db } = await import('./core.ts');
 const ECO = await import('./eco.ts');
+const { ecoHopOpen } = await import('./eco.js');
 
 type Row = Record<string, any>;
 const mem: { tickets: Map<string, Row>; apps: Record<string, Row>; appsError: Row | null } = { tickets: new Map(), apps: {}, appsError: null };
@@ -51,19 +52,21 @@ function install() {
 const TOKEN = 'goodaaaaaaaa.bbbbbbbbbbbb.cccccccccccc';
 const V = 'v'.repeat(43);
 const NO = { success: true, ok: false };
-const P = { id: 'p1', email: 'a@x.sa', status: 'enrolled' };
+const P = { id: 'p1', email: 'a@x.sa', status: 'enrolled', email_verified_at: '2026-12-01T00:00:00Z' };
+// قائمة الإذن في الإنتاج فارغة. الاختبار يمرر قائمة فيها الوجهة إلى الدالة نفسها، ولا يغيّر قائمة الخادم
+const OPEN = new Set(['planner', 'sspdf']);
 async function challengeOf(verifier: string): Promise<string> {
   const buf = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   return btoa(String.fromCharCode(...buf)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-const mint = (extra: Row = {}): Promise<any> => ECO.toolTicket({ from: 'planner', access_token: TOKEN, app: 'sspdf', ...extra });
+const mint = (extra: Row = {}, hop?: Set<string>): Promise<any> => ECO.toolTicket({ from: 'planner', access_token: TOKEN, app: 'sspdf', ...extra }, hop);
 const code = (p: Promise<unknown>) => p.then(() => null, (e: any) => [e.status, e.code]);
 const opts = { sanitizeOps: false, sanitizeResources: false };
 
 Deno.test('eco 5أ: مربوطة تُصدر ببصمة السر وتُستبدل بالسر نفسه مرة واحدة', opts, async () => {
   const restore = install();
   try {
-    const t = await mint({ challenge: await challengeOf(V) });
+    const t = await mint({ challenge: await challengeOf(V) }, OPEN);
     assertEquals(t.url, 'https://sspdf.example');
     assert(/^[A-Za-z0-9_-]{43}$/.test(t.ticket));
     assertEquals(await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: V }), { success: true, ok: true, token_hash: 'TH:a@x.sa' });
@@ -74,7 +77,7 @@ Deno.test('eco 5أ: مربوطة تُصدر ببصمة السر وتُستبدل
 Deno.test('eco 5أ: مربوطة بلا سر أو بسر غير سرها لا تُستبدل، وتبقى لصاحب السر', opts, async () => {
   const restore = install();
   try {
-    const t = await mint({ challenge: await challengeOf(V) });
+    const t = await mint({ challenge: await challengeOf(V) }, OPEN);
     assertEquals(await ECO.redeem({ app: 'sspdf', ticket: t.ticket }), NO);
     assertEquals(await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: 'w'.repeat(43) }), NO);
     for (const bad of ['short', 'v'.repeat(129), 'v'.repeat(42) + '+', 7, '']) assertEquals(await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: bad }), NO);
@@ -92,7 +95,7 @@ Deno.test('eco 5أ: غير المربوطة كما كانت، من الأداة 
     assertEquals(await ECO.redeem({ app: 'sspdf', ticket: b.ticket, verifier: V }), NO);
     const u: any = await ECO.ticket(P, { app: 'planner' });
     assertEquals((await ECO.redeem({ app: 'planner', ticket: u.ticket }) as any).ok, true);
-    const k: any = await ECO.ticket(P, { app: 'planner', challenge: await challengeOf(V) });
+    const k: any = await ECO.ticket(P, { app: 'planner', challenge: await challengeOf(V) }, OPEN);
     assertEquals(await ECO.redeem({ app: 'planner', ticket: k.ticket }), NO);
     assertEquals((await ECO.redeem({ app: 'planner', ticket: k.ticket, verifier: V }) as any).ok, true);
   } finally { restore(); }
@@ -110,29 +113,95 @@ Deno.test('eco 5أ: بصمة فاسدة الشكل تُرفض بـ400 ولا ت�
 Deno.test('eco.origin: عنوان الأداة المعروفة من السجل، وغيرها null، وتعذّر السجل يعيد العنوان الثابت', opts, async () => {
   const restore = install();
   try {
-    assertEquals(await ECO.origin({ app: 'planner' }), { success: true, url: 'https://planner.example' });
-    assertEquals(await ECO.origin({ app: 'sspdf' }), { success: true, url: 'https://sspdf.example' });
-    for (const app of ['matrix', 'nope', '', undefined, 5]) assertEquals(await ECO.origin({ app }), { success: true, url: null });
+    assertEquals(await ECO.origin({ app: 'planner', to: 'sspdf' }, OPEN), { success: true, url: 'https://planner.example' });
+    assertEquals(await ECO.origin({ app: 'sspdf', to: 'planner' }, OPEN), { success: true, url: 'https://sspdf.example' });
+    for (const app of ['matrix', 'nope', '', undefined, 5]) assertEquals(await ECO.origin({ app, to: 'sspdf' }, OPEN), { success: true, url: null });
     mem.apps.sspdf.connected = false;
-    assertEquals(await ECO.origin({ app: 'sspdf' }), { success: true, url: null });
+    assertEquals(await ECO.origin({ app: 'sspdf', to: 'planner' }, OPEN), { success: true, url: null });
     mem.appsError = { message: 'down' };
-    assertEquals(await ECO.origin({ app: 'planner' }), { success: true, url: 'https://planner.sunkvalue.com' });
-    assertEquals(await ECO.origin({ app: 'nope' }), { success: true, url: null });
+    assertEquals(await ECO.origin({ app: 'planner', to: 'sspdf' }, OPEN), { success: true, url: 'https://planner.sunkvalue.com' });
+    assertEquals(await ECO.origin({ app: 'nope', to: 'sspdf' }, OPEN), { success: true, url: null });
   } finally { restore(); }
 });
 
 Deno.test('eco.origin للقادة (5ب): عنوانه من السجل، وغير الموصول وغير https null، وتعذّر السجل يعيد عنوانه الثابت', opts, async () => {
   const restore = install();
   try {
-    assertEquals(await ECO.origin({ app: 'leaders' }), { success: true, url: 'https://leaders.example' });
+    const q = { app: 'leaders', to: 'sspdf' };
+    assertEquals(await ECO.origin(q, OPEN), { success: true, url: 'https://leaders.example' });
     mem.apps.leaders.url = 'http://leaders.example';
-    assertEquals(await ECO.origin({ app: 'leaders' }), { success: true, url: null });
+    assertEquals(await ECO.origin(q, OPEN), { success: true, url: null });
     mem.apps.leaders = { url: 'https://leaders.example', connected: false };
-    assertEquals(await ECO.origin({ app: 'leaders' }), { success: true, url: null });
+    assertEquals(await ECO.origin(q, OPEN), { success: true, url: null });
     delete mem.apps.leaders;
-    assertEquals(await ECO.origin({ app: 'leaders' }), { success: true, url: null });
+    assertEquals(await ECO.origin(q, OPEN), { success: true, url: null });
     mem.appsError = { message: 'down' };
-    assertEquals(await ECO.origin({ app: 'leaders' }), { success: true, url: SITES.leaders });
+    assertEquals(await ECO.origin(q, OPEN), { success: true, url: SITES.leaders });
+  } finally { restore(); }
+});
+
+// ── الخادم يفرض قائمة الإذن (المراجعة الأمنية 2026-12-03) ──
+Deno.test('قائمة الإذن: محضة، لا تفتح إلا لمفتاح مذكور في قائمة', () => {
+  assertEquals(ecoHopOpen(new Set(), 'sspdf'), false);
+  assertEquals(ecoHopOpen(new Set(['sspdf']), 'sspdf'), true);
+  assertEquals(ecoHopOpen(new Set(['sspdf']), 'planner'), false);
+  for (const bad of [undefined, null, '', 5, {}, ['sspdf']]) assertEquals(ecoHopOpen(new Set(['sspdf']), bad), false);
+  for (const bad of [undefined, null, ['sspdf'], { has: () => true }]) assertEquals(ecoHopOpen(bad, 'sspdf'), false);
+});
+
+Deno.test('القائمة فارغة (حال الإنتاج): eco.origin يعيد null لكل أداة ولكل وجهة، ولو تعذّر السجل', opts, async () => {
+  const restore = install();
+  try {
+    for (const app of ['leaders', 'planner', 'sspdf', 'matrix', 'nope', '', undefined])
+      for (const to of ['leaders', 'planner', 'sspdf', 'matrix', '', undefined, 5, {}])
+        assertEquals(await ECO.origin({ app, to }), { success: true, url: null });
+    mem.appsError = { message: 'down' };
+    assertEquals(await ECO.origin({ app: 'leaders', to: 'sspdf' }), { success: true, url: null });
+    assertEquals(await ECO.origin({ app: 'planner' }), { success: true, url: null });
+  } finally { restore(); }
+});
+
+Deno.test('القائمة فارغة (حال الإنتاج): التذكرة المربوطة تُرفض بالرفض العام ولا تُحفظ، وغير المربوطة كما كانت', opts, async () => {
+  const restore = install();
+  try {
+    const challenge = await challengeOf(V);
+    assertEquals(await code(mint({ challenge })), [400, 'eco_failed']);
+    assertEquals(await code(ECO.ticket(P, { app: 'planner', challenge })), [400, 'eco_failed']);
+    assertEquals(await code(ECO.ticket(P, { app: 'sspdf', challenge })), [400, 'eco_failed']);
+    assertEquals(mem.tickets.size, 0);
+    assertEquals((await ECO.redeem({ app: 'sspdf', ticket: (await mint()).ticket }) as any).ok, true);
+    assertEquals((await ECO.redeem({ app: 'planner', ticket: ((await ECO.ticket(P, { app: 'planner' })) as any).ticket }) as any).ok, true);
+  } finally { restore(); }
+});
+
+Deno.test('وجهة في القائمة: عنوان المصدر يُجاب لها وحدها، والتذكرة المربوطة تصدر إليها وحدها', opts, async () => {
+  const restore = install();
+  try {
+    const only = new Set(['sspdf']);
+    assertEquals(await ECO.origin({ app: 'leaders', to: 'sspdf' }, only), { success: true, url: 'https://leaders.example' });
+    assertEquals(await ECO.origin({ app: 'planner', to: 'sspdf' }, only), { success: true, url: 'https://planner.example' });
+    assertEquals(await ECO.origin({ app: 'leaders', to: 'planner' }, only), { success: true, url: null });
+    assertEquals(await ECO.origin({ app: 'leaders' }, only), { success: true, url: null });
+    assertEquals(await ECO.origin({ app: 'sspdf', to: 'sspdf' }, only), { success: true, url: null });
+    const challenge = await challengeOf(V);
+    const t = await mint({ challenge }, only);
+    assertEquals((await ECO.redeem({ app: 'sspdf', ticket: t.ticket, verifier: V }) as any).ok, true);
+    assertEquals(await code(ECO.ticket(P, { app: 'planner', challenge }, only)), [400, 'eco_failed']);
+    const k: any = await ECO.ticket(P, { app: 'sspdf', challenge }, only);
+    assertEquals((await ECO.redeem({ app: 'sspdf', ticket: k.ticket, verifier: V }) as any).ok, true);
+  } finally { restore(); }
+});
+
+Deno.test('eco.ticket من القادة: البريد غير الموثق لا يعبر، مربوطة كانت التذكرة أو غير مربوطة', opts, async () => {
+  const restore = install();
+  try {
+    for (const v of [null, undefined, '']) {
+      const p = { ...P, email_verified_at: v };
+      assertEquals(await code(ECO.ticket(p, { app: 'planner' })), [403, 'unverified']);
+      assertEquals(await code(ECO.ticket(p, { app: 'planner', challenge: await challengeOf(V) }, OPEN)), [403, 'unverified']);
+    }
+    assertEquals(mem.tickets.size, 0);
+    assertEquals(await code(ECO.ticket({ ...P, is_demo: true }, { app: 'planner' })), [400, 'demo']);
   } finally { restore(); }
 });
 

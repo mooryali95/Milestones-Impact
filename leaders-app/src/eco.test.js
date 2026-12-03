@@ -64,8 +64,8 @@ describe('المنظومة في القادة: الحراسة', () => {
     const eco = src('supabase/functions/leaders-api/eco.ts');
     // الإصدار دالة واحدة للطريقين، والاستحقاق يُحسب فيها على الخادم: للمشارك من تسكيناته، ولمستخدم الأداة من حساب القادة بالبريد نفسه
     expect(eco).toContain("p_entitled: ecoEntitled(gate, await eligible())");
-    expect(eco).toContain("return issueTicket(p.email, app, b, () => eligibleNow(p), ['participant', p.id], { app });");
-    expect(eco).toContain("return issueTicket(u.email, app, b, async () => (await toolAccount(u.email)).eligible, ['system', u.email], { app, from });");
+    expect(eco).toContain("return issueTicket(p.email, app, b, () => eligibleNow(p), ['participant', p.id], { app }, hop);");
+    expect(eco).toContain("return issueTicket(u.email, app, b, async () => (await toolAccount(u.email)).eligible, ['system', u.email], { app, from }, hop);");
     expect(eco.match(/rpc\('eco_ticket_issue'/g).length).toBe(1);
     expect(eco).toContain("await audit(actor[0], actor[1], 'eco.ticket', 'eco_tickets', null, null, meta);");
     expect(eco).toContain('const ECO_HOP = new Set<string>();');
