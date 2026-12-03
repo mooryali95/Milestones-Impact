@@ -75,20 +75,26 @@ async function challengeFrom(verifier: string): Promise<string> {
   return btoa(String.fromCharCode(...buf)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+// إصدار التذكرة واحد للطريقين (من القادة بجلسة المشارك، ومن أداة بجلسة دخولها): الحال، ثم الاستحقاق، ثم الإصدار وحدّه في القاعدة،
+// ثم سطر السجل. يختلف الطريقان في من يُحسب استحقاقه (eligible) وباسم من يُكتب السجل (actor) وما يُكتب معه (meta) فقط.
+async function issueTicket(email: string, app: string, b: Body, eligible: () => Promise<boolean>, actor: ['participant' | 'system', string], meta: Record<string, string>) {
+  const challenge = challengeOf(b);
+  const { data: st, error: e1 } = await pub().rpc('eco_member_state', { p_email: email });
+  if (e1) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
+  const gate = (st?.apps || []).find((a: any) => a.key === app)?.gate;
+  const raw = randomToken();
+  const { data, error } = await pub().rpc('eco_ticket_issue', { p_email: email, p_app: app, p_hash: await hash(ecoTicketKey(raw, challenge)), p_entitled: ecoEntitled(gate, await eligible()) });
+  if (error) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
+  if (!data?.ok) { const [msg, code] = TICKET_FAIL[data?.reason] || ['تعذّر العبور الآن', 400]; throw new Fail(msg, code, `eco_${data?.reason || 'failed'}`); }
+  await audit(actor[0], actor[1], 'eco.ticket', 'eco_tickets', null, null, meta);
+  return { success: true, ticket: raw, url: data.url };
+}
+
 export async function ticket(p: any, b: Body) {
   if (p?.is_demo || !p?.email) throw new Fail('الحساب التجريبي لا يعبر إلى الأدوات', 400, 'demo');
   const app = String(b.app || '');
   if (!/^[a-z][a-z0-9_]{1,30}$/.test(app) || app === 'leaders') throw new Fail('أداة غير معروفة', 400, 'invalid');
-  const challenge = challengeOf(b);
-  const { data: st, error: e1 } = await pub().rpc('eco_member_state', { p_email: p.email });
-  if (e1) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
-  const gate = (st?.apps || []).find((a: any) => a.key === app)?.gate;
-  const raw = randomToken();
-  const { data, error } = await pub().rpc('eco_ticket_issue', { p_email: p.email, p_app: app, p_hash: await hash(ecoTicketKey(raw, challenge)), p_entitled: ecoEntitled(gate, await eligibleNow(p)) });
-  if (error) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
-  if (!data?.ok) { const [msg, code] = TICKET_FAIL[data?.reason] || ['تعذّر العبور الآن', 400]; throw new Fail(msg, code, `eco_${data?.reason || 'failed'}`); }
-  await audit('participant', p.id, 'eco.ticket', 'eco_tickets', null, null, { app });
-  return { success: true, ticket: raw, url: data.url };
+  return issueTicket(p.email, app, b, () => eligibleNow(p), ['participant', p.id], { app });
 }
 
 // الاستبدال تطلبه الأداة نفسها بلا جلسة: التذكرة هي الإثبات. الرد واحد عند أي فشل (ok:false) فلا يُعرف منه سببه.
@@ -188,14 +194,5 @@ export async function toolTicket(b: Body) {
   if (!u) throw new Fail('سجّل الدخول أولًا', 401, 'eco_auth');
   const from = String(b.from), app = String(b.app || '');
   if (!ECO_REDEEM[app] || app === from) throw new Fail('أداة غير معروفة', 400, 'invalid');
-  const challenge = challengeOf(b);
-  const { data: st, error: e1 } = await pub().rpc('eco_member_state', { p_email: u.email });
-  if (e1) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
-  const gate = (st?.apps || []).find((a: any) => a.key === app)?.gate;
-  const raw = randomToken();
-  const { data, error } = await pub().rpc('eco_ticket_issue', { p_email: u.email, p_app: app, p_hash: await hash(ecoTicketKey(raw, challenge)), p_entitled: ecoEntitled(gate, (await toolAccount(u.email)).eligible) });
-  if (error) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
-  if (!data?.ok) { const [msg, code] = TICKET_FAIL[data?.reason] || ['تعذّر العبور الآن', 400]; throw new Fail(msg, code, `eco_${data?.reason || 'failed'}`); }
-  await audit('system', u.email, 'eco.ticket', 'eco_tickets', null, null, { app, from });
-  return { success: true, ticket: raw, url: data.url };
+  return issueTicket(u.email, app, b, async () => (await toolAccount(u.email)).eligible, ['system', u.email], { app, from });
 }

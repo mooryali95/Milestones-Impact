@@ -1,6 +1,8 @@
 // عبور القادة إلى الأدوات بمواصفة الأدوات (eco-cross.js وeco-frame.js): مهلة 4 ثوانٍ وإعادة حتى ثلاث محاولات بتراجع 300 ثم 900،
-// وجملة فشل واحدة، وإغلاق التبويب عند الفشل، وإطار العبور في التبويب المغادر بنص الأدوات حرفًا بحرف.
+// وجملة الخادم عند رفضه والجملة العامة عند تعذّر الوصول إليه، وإغلاق التبويب عند الفشل، وإطار العبور في التبويب المغادر بنص الأدوات حرفًا بحرف.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
 import { ECO_CROSS_FAIL, ECO_CROSSING, ECO_TICKET_BACKOFF, ECO_TICKET_TIMEOUT, ECO_TICKET_TRIES, ecoCross, ecoTicket } from './eco-cross.js';
 import { ECO_FRAME_BG, ECO_FRAME_CSS, paintEcoTab } from './eco-frame.js';
@@ -127,8 +129,23 @@ describe('العبور: التبويب والإطار', () => {
     expect(tab.replaced).toEqual([`https://planner.example/#eco=${T}`]);
     expect([tab.opener, tab.closed]).toEqual([null, 0]);
   });
-  it('الفشل: يُغلق التبويب المفتوح مسبقًا، والجملة واحدة أيًّا كان السبب', async () => {
-    for (const ans of [NET, { status: 503, body: BUSY }, { status: 200, body: { success: false, message: 'رسالة أخرى من الخادم' } }]) {
+  it('رفض الخادم بجملته: تُعرض جملته هو، ويُغلق التبويب، ولا يُعاد الطلب', async () => {
+    const RATE = 'محاولات كثيرة. انتظر قليلًا ثم حاول';
+    for (const [ans, want] of [[{ status: 429, body: { success: false, message: RATE, code: 'eco_rate' } }, RATE],
+      [{ status: 403, body: { success: false, message: 'هذه الأداة ليست مفتوحة لك بعد', code: 'eco_not_entitled' } }, 'هذه الأداة ليست مفتوحة لك بعد'],
+      // رفض بلا جملة، أو جملة فارغة، أو رد ناجح بلا تذكرة: الجملة العامة
+      [{ status: 401, body: { success: false, code: 'session' } }, ECO_CROSS_FAIL], [{ status: 400, body: { success: false, message: '  ' } }, ECO_CROSS_FAIL],
+      [{ status: 200, body: { success: true, message: 'ليست جملة رفض' } }, ECO_CROSS_FAIL]]) {
+      const tab = tabOf(), a = asker([ans]);
+      const r = await ecoCross({ key: 'planner', url: 'https://p' }, { win: { open: () => tab, location: { assign() { throw new Error('لا توجيه عند الفشل'); } } }, ...a });
+      expect(r).toEqual({ ok: false, message: want });
+      expect([tab.closed, tab.replaced, a.calls.length]).toEqual([1, [], 1]);
+    }
+    // والخادم يقول جملة الحد فعلًا
+    expect(readFileSync(join(process.cwd(), 'supabase/functions/leaders-api/eco.ts'), 'utf8')).toContain(`rate: ['${RATE}', 429]`);
+  });
+  it('الفشل بلا جواب من الخادم (شبكة، مهلة، عطل): يُغلق التبويب المفتوح مسبقًا، والجملة العامة وحدها', async () => {
+    for (const ans of [NET, { status: 503, body: BUSY }, { status: 500, body: { success: false, message: 'خطأ داخلي' } }]) {
       const tab = tabOf(), a = asker([ans]);
       const r = await ecoCross({ key: 'planner', url: 'https://p' }, { win: { open: () => tab, location: { assign() { throw new Error('لا توجيه عند الفشل'); } } }, ...a });
       expect(r).toEqual({ ok: false, message: 'تعذّر العبور الآن، حاول بعد قليل' });

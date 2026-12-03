@@ -12,7 +12,6 @@ export const ECO_TOOLS = [
   { key: 'sspdf', name: 'SSPDF', about: 'قرار محفظة الخدمات بالمعايير والمخاطر.', gate: 'program', url: SITES.sspdf, latin: true },
   { key: 'matrix', name: 'مصفوفة التأثير', about: 'من الهوية الحالية إلى الهوية الاعتبارية الجديدة، في أربع مراحل.', gate: 'subscription', url: SITES.matrix },
 ];
-export const ECO_LINKABLE = ['matrix', 'planner', 'sspdf'];
 // أدوات المنظومة من سجلها على الخادم (eco_apps) متى أتت مع الحال: منتج يُضاف أو يُفصل هناك يظهر هنا بلا تحديث للتطبيق.
 // قبل ترحيل السجل تبقى القائمة المبنية أعلاه
 export const toolsOf = (s) => (Array.isArray(s?.apps) && s.apps.length ? s.apps : ECO_TOOLS);

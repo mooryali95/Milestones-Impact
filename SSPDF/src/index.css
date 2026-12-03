@@ -57,6 +57,8 @@
 .eco-host { position: relative; }
 .eco-host:empty { display: none; }
 .eco-door { margin: -8px 0; }
+/* تخفيف الحركة: تحويم المعيّن وضغطته وتحويم الصفوف بلا انتقال (خارج الكتلة المشتركة إلى أن يحملها المخطِّط أيضًا) */
+@media (prefers-reduced-motion: reduce) { .eco-door::before, .eco-door i, .eco-panel .eco-row { transition: none; } }
 .eco-host .eco-panel { position: absolute; top: 100%; inset-inline-start: 0; margin-top: 8px; z-index: 30; }
 /* على الهاتف المعيّن قريب من الحافة، فتضيق اللوحة قليلًا لتبقى كلها داخل الشاشة */
 @media (max-width: 480px) { .eco-host .eco-panel { width: 280px; } }

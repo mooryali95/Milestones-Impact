@@ -670,7 +670,7 @@ function Participant() {
             {me ? <a className="topbar-logo" href="/" aria-label="Milestone Impact: رحلتي" onClick={(e) => { e.preventDefault(); go('home'); }}><img src={logo} alt="" /></a>
               : <a className="topbar-logo" href={SITE_URL} aria-label="Milestone Impact: الموقع الرئيسي"><img src={logo} alt="" /></a>}
             {/* معيّن الشعار بوابة المنظومة: زر فوق المعيّن نفسه، وباقي الشعار يعيد إلى الرحلة كما كان */}
-            {me && eco && <button type="button" className="eco-door" ref={ecoDoor} aria-label="منظومة Milestone Impact" title="منظومة Milestone Impact" aria-haspopup="dialog" onClick={() => setEcoOpen(true)}><i aria-hidden="true" /></button>}
+            {me && eco && <button type="button" className="eco-door" ref={ecoDoor} aria-label="منظومة Milestone Impact" aria-haspopup="dialog" onClick={() => setEcoOpen(true)}><i aria-hidden="true" /></button>}
           </span>
           {me?.org && <OrgMark org={me.org} />}
         </>}
