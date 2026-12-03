@@ -19,6 +19,8 @@ const EMPTY = { success: true, contacts: [], orgs: [], unassigned: { total: 0, t
 const FREEZE = '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;scroll-behavior:auto!important}';
 
 test.describe('حارس الحاسوب البصري 1440×900', () => {
+  // عند تعطل تثبيت خطوط النظام في CI تختلف رسوم الحروف اللاتينية والأرقام عن صور الأساس، فيُتخطى الحارس بدل إخفاق كاذب
+  test.skip(process.env.PW_DEPS_FAILED === '1', 'تعذّر تثبيت خطوط النظام في CI، فالمقارنة البصرية غير موثوقة في هذا التشغيل');
   test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, timezoneId: 'Asia/Riyadh', locale: 'ar-SA', colorScheme: 'light', reducedMotion: 'reduce' });
 
   for (const r of ROUTES) {
