@@ -3,6 +3,7 @@
 // النسخة نفسها في vitest: leaders-app/src/sspdf-eco-bind.test.js.
 import './_test_env.ts';
 import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
+import { SITES } from '../_shared/sites.js';
 
 const { db } = await import('./core.ts');
 const ECO = await import('./eco.ts');
@@ -13,7 +14,7 @@ const mem: { tickets: Map<string, Row>; apps: Record<string, Row>; appsError: Ro
 // التذاكر ببصمتها كما تحفظها eco_ticket_issue، وتُحرق عند أول استبدال كما تفعل eco_ticket_redeem
 function install() {
   mem.tickets.clear(); mem.appsError = null;
-  mem.apps = { planner: { url: 'https://planner.example', connected: true }, sspdf: { url: 'https://sspdf.example', connected: true } };
+  mem.apps = { leaders: { url: 'https://leaders.example', connected: true }, planner: { url: 'https://planner.example', connected: true }, sspdf: { url: 'https://sspdf.example', connected: true } };
   const rpc = (name: string, a: Row) => {
     if (name === 'eco_member_state') return Promise.resolve({ data: { member: true, apps: [{ key: 'planner', gate: 'free' }, { key: 'sspdf', gate: 'free' }] }, error: null });
     if (name === 'eco_ticket_issue') { mem.tickets.set(a.p_hash, { app: a.p_app, email: a.p_email }); return Promise.resolve({ data: { ok: true, url: mem.apps[a.p_app]?.url }, error: null }); }
@@ -111,12 +112,37 @@ Deno.test('eco.origin: عنوان الأداة المعروفة من السجل�
   try {
     assertEquals(await ECO.origin({ app: 'planner' }), { success: true, url: 'https://planner.example' });
     assertEquals(await ECO.origin({ app: 'sspdf' }), { success: true, url: 'https://sspdf.example' });
-    for (const app of ['leaders', 'matrix', 'nope', '', undefined, 5]) assertEquals(await ECO.origin({ app }), { success: true, url: null });
+    for (const app of ['matrix', 'nope', '', undefined, 5]) assertEquals(await ECO.origin({ app }), { success: true, url: null });
     mem.apps.sspdf.connected = false;
     assertEquals(await ECO.origin({ app: 'sspdf' }), { success: true, url: null });
     mem.appsError = { message: 'down' };
     assertEquals(await ECO.origin({ app: 'planner' }), { success: true, url: 'https://planner.sunkvalue.com' });
     assertEquals(await ECO.origin({ app: 'nope' }), { success: true, url: null });
+  } finally { restore(); }
+});
+
+Deno.test('eco.origin للقادة (5ب): عنوانه من السجل، وغير الموصول وغير https null، وتعذّر السجل يعيد عنوانه الثابت', opts, async () => {
+  const restore = install();
+  try {
+    assertEquals(await ECO.origin({ app: 'leaders' }), { success: true, url: 'https://leaders.example' });
+    mem.apps.leaders.url = 'http://leaders.example';
+    assertEquals(await ECO.origin({ app: 'leaders' }), { success: true, url: null });
+    mem.apps.leaders = { url: 'https://leaders.example', connected: false };
+    assertEquals(await ECO.origin({ app: 'leaders' }), { success: true, url: null });
+    delete mem.apps.leaders;
+    assertEquals(await ECO.origin({ app: 'leaders' }), { success: true, url: null });
+    mem.appsError = { message: 'down' };
+    assertEquals(await ECO.origin({ app: 'leaders' }), { success: true, url: SITES.leaders });
+  } finally { restore(); }
+});
+
+Deno.test('eco.state (5ب): كل أداة تحمل hop وهو false ما دامت قائمة الإذن فارغة', opts, async () => {
+  const restore = install();
+  try {
+    const s: any = await ECO.state(P);
+    assertEquals([s.success, s.ready, s.member], [true, true, true]);
+    assertEquals(s.apps, [{ key: 'planner', gate: 'free', hop: false }, { key: 'sspdf', gate: 'free', hop: false }]);
+    assertEquals(await ECO.state({ ...P, is_demo: true }), { success: true, ready: false, member: false });
   } finally { restore(); }
 });
 
