@@ -127,7 +127,7 @@ describe('SSPDF: المنظومة من داخل الأداة', () => {
   });
   it('العبور: ثلاث إخفاقات تغلق التبويب وتعيد الرسالة المعتادة، ولا محاولة رابعة', async () => {
     const e = seq([down]);
-    expect(await hubCross(e.client, { key: 'planner' }, e.opts)).toEqual({ ok: false, message: 'تعذّر العبور الآن، حاول بعد قليل' });
+    expect(await hubCross(e.client, { key: 'planner' }, e.opts)).toEqual({ ok: false, message: 'لم يكتمل العبور، أعد المحاولة بعد لحظة' });
     expect(e.log.fetched.length).toBe(3);
     expect([e.log.closed, e.log.replaced.length]).toEqual([1, 0]);
     const h = seq([500, 502, 503]);
@@ -165,9 +165,9 @@ describe('SSPDF: المنظومة من داخل الأداة', () => {
     expect(e.slept).toEqual([]);
   });
   it('حال كل أداة بسطر: المفتوح والمدفوع والمؤجل', () => {
-    expect(toolNote({ open: true, cross: true })).toBe('يُفتح بحسابك مباشرة');
-    expect(toolNote({ open: true, cross: false })).toBe('يُفتح بدخوله المعتاد');
-    expect(toolNote({ open: false, gate: 'subscription' })).toBe('باشتراك');
+    expect(toolNote({ open: true, cross: true })).toBe('مفتوح لك');
+    expect(toolNote({ open: true, cross: false })).toBe('مفتوح لك');
+    expect(toolNote({ open: false, gate: 'subscription' })).toBe('بعضوية المصفوفة');
     expect(toolNote({ open: false, gate: 'program' })).toBe('يُفتح لك عند اعتماد مسارك');
   });
   it('الخادم: الدعوة لصاحب حساب القادة وحده، والانضمام من الأداة يُرفض لغيره', () => {

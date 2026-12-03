@@ -1,5 +1,5 @@
 // لحظة العبور الواحدة في SSPDF (SSPDF/src/lib/ecoFrame.js): الإطار نفسه في التبويب المغادر وعند الوصول، بلا كلمة ولا سكربت،
-// يبقى 400 على الأقل و8000 على الأكثر ثم ينفتح ويزول. وحال العبور من ecoSso.js. الاختبار هنا لأن مجلد SSPDF بلا مشغّل اختبارات.
+// يبقى 240 على الأقل و8000 على الأكثر ثم ينفتح ويزول. وحال العبور من ecoSso.js. الاختبار هنا لأن مجلد SSPDF بلا مشغّل اختبارات.
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -67,11 +67,11 @@ describe('SSPDF: لحظة العبور الواحدة', () => {
     expect(css).toContain('background:#061318');
     expect(css).toContain('.eco-frame i{grid-area:1/1;width:10px;height:10px;rotate:45deg;background:#C79A4B}');
     expect(css).toContain('width:26px;height:26px;border-radius:50%;background:radial-gradient(closest-side,rgba(199,154,75,.5),rgba(199,154,75,0))');
-    expect(css).toContain('.eco-frame::before{animation:eco-frame-breath 4s cubic-bezier(.4,0,.2,1) infinite alternate,eco-frame-deepen .8s cubic-bezier(.2,0,0,1) 3s forwards}');
+    expect(css).toContain('.eco-frame::before{animation:eco-frame-breath 4s cubic-bezier(.4,0,.2,1) infinite alternate,eco-frame-deepen .8s cubic-bezier(.2,0,0,1) 3s forwards;animation-delay:var(--eco-t,0ms),3s}');
     expect(css).toContain('@keyframes eco-frame-breath{from{opacity:.3;scale:.8}to{opacity:.9;scale:1.2}}');
-    expect(css).toContain('.eco-frame.is-open i{animation:eco-frame-open .6s cubic-bezier(.05,.7,.1,1) forwards}');
+    expect(css).toContain('.eco-frame.is-open i{animation:eco-frame-open .52s cubic-bezier(.05,.7,.1,1) forwards}');
     expect(css).toContain('@keyframes eco-frame-open{to{scale:2.4;opacity:0}}');
-    expect(css).toContain('.eco-frame.is-open{animation:eco-frame-out .45s linear .15s forwards}');
+    expect(css).toContain('.eco-frame.is-open{animation:eco-frame-out .37s linear .15s forwards}');
     expect(css).toContain('.eco-frame.is-open{pointer-events:none}');
     const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
     expect(reduced).toContain('.eco-frame.is-open{animation:eco-frame-out .2s linear forwards}');
@@ -122,17 +122,17 @@ describe('SSPDF: لحظة العبور الواحدة', () => {
     expect(code).toContain(`"${ECO_EARLY_CLASS}"`);
     expect(code).not.toMatch(/fetch|XMLHttpRequest|localStorage|sessionStorage|cookie|innerHTML/);
   });
-  it('البقاء: لا ينفتح قبل 400، وينفتح مرة واحدة', () => {
+  it('البقاء: لا ينفتح قبل 240، وينفتح مرة واحدة', () => {
     const c = clock();
     const reveal = vi.fn();
     const h = ecoFrameHold({ ...c, reveal });
     c.tick(100); h.release(); h.release();
-    c.tick(299);
+    c.tick(139);
     expect(reveal).toHaveBeenCalledTimes(0);
     c.tick(1);
     expect(reveal).toHaveBeenCalledTimes(1);
     h.release(); c.tick(ECO_FRAME_MAX);
-    expect([reveal.mock.calls.length, c.pending(), ECO_FRAME_MIN]).toEqual([1, 0, 400]);
+    expect([reveal.mock.calls.length, c.pending(), ECO_FRAME_MIN]).toEqual([1, 0, 240]);
     // من تأخر عن الحد الأدنى ينفتح فورًا
     const late = vi.fn();
     const g = ecoFrameHold({ ...c, reveal: late });
@@ -150,8 +150,8 @@ describe('SSPDF: لحظة العبور الواحدة', () => {
     h.release(); c.tick(1000);
     expect([reveal.mock.calls.length, c.pending(), ECO_FRAME_MAX]).toEqual([1, 0, 8000]);
   });
-  it('الانفتاح يزيل الطبقة من المستند: بعد 600، أو 200 بحركة مخففة', () => {
-    for (const [reduce, ms] of [[false, 600], [true, 200]]) {
+  it('الانفتاح يزيل الطبقة من المستند: بعد 520، أو 200 بحركة مخففة', () => {
+    for (const [reduce, ms] of [[false, 520], [true, 200]]) {
       const win = page();
       win.matchMedia = () => ({ matches: reduce });
       const c = clock();
@@ -170,7 +170,7 @@ describe('SSPDF: لحظة العبور الواحدة', () => {
     const c = clock();
     const after = vi.fn();
     openEcoFrame(paintEcoFrame(win.document), { win, setTimer: c.setTimer, after });
-    c.tick(599);
+    c.tick(519);
     expect(after).not.toHaveBeenCalled();
     c.tick(1);
     expect([after.mock.calls.length, win.document.querySelectorAll('.eco-frame').length]).toEqual([1, 0]);
@@ -192,7 +192,7 @@ describe('SSPDF: لحظة العبور الواحدة', () => {
     const after = vi.fn();
     frame.mountEcoArrival(win, c);
     frame.releaseEcoArrival({ after });
-    c.tick(400); c.tick(599);
+    c.tick(240); c.tick(519);
     expect([after.mock.calls.length, win.document.querySelectorAll('.eco-frame').length]).toEqual([0, 1]);
     c.tick(1);
     expect([after.mock.calls.length, win.document.querySelectorAll('.eco-frame').length]).toEqual([1, 0]);
@@ -203,7 +203,7 @@ describe('SSPDF: لحظة العبور الواحدة', () => {
     frame = await import('../../SSPDF/src/lib/ecoFrame.js');
     const w2 = page(), c2 = clock(), late = vi.fn();
     frame.mountEcoArrival(w2, c2);
-    c2.tick(8000); c2.tick(600);
+    c2.tick(8000); c2.tick(520);
     expect(w2.document.querySelectorAll('.eco-frame').length).toBe(0);
     frame.releaseEcoArrival({ after: late });
     expect(late).toHaveBeenCalledTimes(1);
@@ -218,7 +218,7 @@ describe('SSPDF: لحظة العبور الواحدة', () => {
     expect(frame.mountEcoArrival(win, c)).toBe(true);
     expect(win.document.querySelectorAll('body > .eco-frame').length).toBe(1);
     frame.releaseEcoArrival();
-    c.tick(399);
+    c.tick(239);
     expect(win.document.querySelector('.eco-frame').classList.contains('is-open')).toBe(false);
     c.tick(1);
     expect(win.document.querySelector('.eco-frame').classList.contains('is-open')).toBe(true);
@@ -319,8 +319,94 @@ describe('SSPDF: حال العبور لمن يرسم', () => {
     expect(hub.match(/جارٍ العبور/g).length).toBe(1);
     expect(read('SSPDF/src/components/EcoHub.jsx')).toContain('mountEcoHub(host.current, client)');
     const css = read('SSPDF/src/index.css');
-    expect(css).toContain('.eco-door.is-crossing::before{opacity:1;scale:1.9;animation:none}');
-    expect(css).toContain('.eco-door.is-crossing::before{animation:eco-cross .6s cubic-bezier(.4,0,.2,1) infinite alternate}');
-    expect(css).toContain('@keyframes eco-cross{from{opacity:1;scale:1.4}to{opacity:1;scale:1.9}}');
+    // الوهج يثبت متسعًا عند 1.6 بلا نبض متكرر
+    expect(css).toContain('.eco-door.is-crossing::before{opacity:1;scale:1.6;animation:none}');
+    expect(css).not.toMatch(/eco-cross/);
+  });
+});
+
+// التهذيب (قرار المالك 2026-12-03): طور التنفس من الساعة، ولون شريط المتصفح ما دام الإطار ظاهرًا
+describe('SSPDF: طور التنفس ولون شريط المتصفح', () => {
+  const themed = () => {
+    const win = page();
+    const meta = win.document.createElement('meta');
+    meta.setAttribute('name', 'theme-color'); meta.setAttribute('content', '#0B272F');
+    win.document.head.appendChild(meta);
+    return { win, meta };
+  };
+  it('الطور: تأخير سالب بباقي الساعة على دورة التنفس 8 ثوانٍ، يقرؤه تنفس الإطار والمعيّن', async () => {
+    const frame = await import('../../SSPDF/src/lib/ecoFrame.js');
+    const root = page().document.documentElement;
+    frame.ecoPhase(root, 20500);
+    expect([root.style.getPropertyValue('--eco-t'), frame.ECO_BREATH_MS]).toEqual(['-4500ms', 8000]);
+    frame.ecoPhase(root, 16000);
+    expect(root.style.getPropertyValue('--eco-t')).toBe('0ms');
+    expect(() => frame.ecoPhase(null)).not.toThrow();
+    // الإطار يكتب الطور عند رسمه، والدورة 4 ثوانٍ ذهابًا و4 إيابًا
+    const win = page();
+    frame.paintEcoFrame(win.document);
+    expect(win.document.documentElement.style.getPropertyValue('--eco-t')).toMatch(/^-?\d+ms$/);
+    expect(ECO_FRAME_CSS).toContain('eco-frame-breath 4s cubic-bezier(.4,0,.2,1) infinite alternate');
+    const css = read('SSPDF/src/index.css');
+    expect(css).toContain('.eco-door::before{animation:eco-breath 4s cubic-bezier(.4,0,.2,1) 6 alternate forwards,eco-rest .8s cubic-bezier(.4,0,.2,1) forwards;animation-delay:var(--eco-t,0ms),calc(24s + var(--eco-t,0ms))}');
+    expect(css).toContain('@keyframes eco-rest{to{opacity:.5;scale:1}}');
+    expect(css.slice(css.indexOf('/* eco-hub:start */'), css.indexOf('/* eco-hub:end */'))).not.toMatch(/infinite/);
+    // الملف المبكر يكتبه لكل زائر قبل الحزمة، وبلا تخزين
+    const code = read('SSPDF/public/eco-arrive.js');
+    const early = page();
+    new Function('location', 'document', 'setTimeout', code)({ hash: '' }, early.document, () => {});
+    expect(early.document.documentElement.style.getPropertyValue('--eco-t')).toMatch(/^-?\d+ms$/);
+    expect(code).toContain('-(Date.now() % 8000) + "ms"');
+  });
+  it('لون الشريط: يُحجز مرة بلون الإطار ويعود بقيمته الأصلية كما قُرئت، وبلا وسم لا شيء', async () => {
+    const frame = await import('../../SSPDF/src/lib/ecoFrame.js');
+    const { win, meta } = themed();
+    frame.holdEcoTheme(win.document); frame.holdEcoTheme(win.document);
+    expect([meta.getAttribute('content'), meta.getAttribute('data-eco-was')]).toEqual([ECO_FRAME_BG, '#0B272F']);
+    frame.restoreEcoTheme(win.document); frame.restoreEcoTheme(win.document);
+    expect([meta.getAttribute('content'), meta.hasAttribute('data-eco-was')]).toEqual(['#0B272F', false]);
+    const bare = page();
+    expect(() => { frame.holdEcoTheme(bare.document); frame.restoreEcoTheme(bare.document); frame.holdEcoTheme(null); frame.restoreEcoTheme(null); }).not.toThrow();
+    expect(bare.document.querySelector('meta[name="theme-color"]')).toBeNull();
+  });
+  it('الوصول: اللون لون الإطار ما دام ظاهرًا، ويعود عند زواله لا قبله', async () => {
+    vi.resetModules();
+    const frame = await import('../../SSPDF/src/lib/ecoFrame.js');
+    const { win, meta } = themed();
+    const c = clock();
+    frame.mountEcoArrival(win, c);
+    expect(meta.getAttribute('content')).toBe(ECO_FRAME_BG);
+    // الحزمة تنهي الخلفية المبكرة والإطار ما زال فوق الصفحة: اللون يبقى
+    frame.endEcoEarly(win);
+    expect(meta.getAttribute('content')).toBe(ECO_FRAME_BG);
+    frame.releaseEcoArrival();
+    c.tick(240); c.tick(519);
+    expect(meta.getAttribute('content')).toBe(ECO_FRAME_BG);
+    c.tick(1);
+    expect([meta.getAttribute('content'), meta.hasAttribute('data-eco-was'), win.document.querySelectorAll('.eco-frame').length]).toEqual(['#0B272F', false, 0]);
+  });
+  it('الملف المبكر: يحجز اللون للعابر وحده، وبلا إطار تعيده الحزمة، وإن لم تصل تعيده مهلته', () => {
+    const code = read('SSPDF/public/eco-arrive.js');
+    const run = (hash) => {
+      const { win, meta } = themed(), timers = [];
+      new Function('location', 'document', 'setTimeout', code)({ hash }, win.document, (fn, ms) => timers.push({ fn, ms }));
+      return { win, meta, timers };
+    };
+    const plain = run('#project=1');
+    expect([plain.meta.getAttribute('content'), plain.meta.hasAttribute('data-eco-was')]).toEqual(['#0B272F', false]);
+    const a = run('#eco-go=leaders');
+    expect([a.meta.getAttribute('content'), a.meta.getAttribute('data-eco-was')]).toEqual(['#061318', '#0B272F']);
+    endEcoEarly(a.win);
+    expect([a.meta.getAttribute('content'), a.meta.hasAttribute('data-eco-was')]).toEqual(['#0B272F', false]);
+    // المهلة بعد أن أنهت الحزمة عملها لا تغيّر شيئًا
+    a.meta.setAttribute('content', '#123456'); a.timers[0].fn();
+    expect(a.meta.getAttribute('content')).toBe('#123456');
+    const b = run('#eco=' + T);
+    b.timers[0].fn();
+    expect([b.meta.getAttribute('content'), b.meta.hasAttribute('data-eco-was'), b.win.document.documentElement.classList.contains(ECO_EARLY_CLASS)]).toEqual(['#0B272F', false, false]);
+    // الوسم قبل الملف المبكر في الصفحة، فيجده عند تشغيله
+    const html = read('SSPDF/index.html');
+    expect(html).toContain('<meta name="theme-color" content="#0B272F" />');
+    expect(html.indexOf('name="theme-color"')).toBeLessThan(html.indexOf('/eco-arrive.js'));
   });
 });

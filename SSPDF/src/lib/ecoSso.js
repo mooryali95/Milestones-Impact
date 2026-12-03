@@ -219,7 +219,7 @@ export async function consumeEcoSso(client, { win = window, fetchImpl = (...a) =
 // لا يرمي، ولا يوجّه أكثر من مرة في تحميل الصفحة. عند left يبقى ecoRedeeming قائمًا إلى أن يُستدعى ecoLinger.
 let _notice = null; // سطر تعذّر الإصدار عند المصدر، يُعرض بعد زوال الإطار
 const NOTICE_MAX = 200;
-export const ECO_HOP_FAIL = "تعذّر العبور الآن، حاول بعد قليل";
+export const ECO_HOP_FAIL = "لم يكتمل العبور، أعد المحاولة بعد لحظة";
 // يعيد سطر التعذّر المحفوظ مرة واحدة، أو null
 export function takeEcoNotice() {
   const m = _notice;

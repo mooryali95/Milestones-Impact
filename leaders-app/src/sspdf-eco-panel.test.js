@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
-import { ECO_EXIT_MS, ECO_HERE, ECO_PANEL_EDGE, ECO_TEXT, _resetEcoHub, hubRows, mountEcoHub } from '../../SSPDF/src/lib/ecoHub.js';
+import { ECO_EXIT_MS, ECO_GLINT_KEY, ECO_HERE, ECO_PANEL_EDGE, ECO_TEXT, _resetEcoHub, ecoGlint, hubRows, mountEcoHub } from '../../SSPDF/src/lib/ecoHub.js';
 
 const T = 'A'.repeat(43);
 const APPS = [
@@ -90,7 +90,7 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     expect(e.panel().querySelectorAll('[aria-current]').length).toBe(1);
     expect(e.items().every((x) => x.querySelectorAll('i.eco-mark[aria-hidden="true"]').length === 1)).toBe(true);
     expect([matrix.dataset.key, matrix.className, matrix.getAttribute('aria-disabled'), matrix.tagName, matrix.querySelector('.eco-sub').textContent])
-      .toEqual(['matrix', 'eco-row is-quiet is-off', 'true', 'DIV', 'باشتراك']);
+      .toEqual(['matrix', 'eco-row is-quiet is-off', 'true', 'DIV', 'بعضوية المصفوفة']);
     // بدخوله المعتاد رابط في تبويب جديد بلا opener، وبالعبور زر
     expect([leaders.tagName, leaders.getAttribute('href'), leaders.getAttribute('target'), leaders.getAttribute('rel')]).toEqual(['A', 'https://l', '_blank', 'noopener noreferrer']);
     expect([planner.tagName, planner.type]).toEqual(['BUTTON', 'button']);
@@ -169,10 +169,11 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     expect([e.door().getAttribute('aria-label'), e.door().hasAttribute('title'), e.door().textContent]).toEqual([ECO_TEXT.label, false, '']);
     expect(read('SSPDF/src/lib/ecoHub.js')).not.toMatch(/\.title\s*=|"title"/);
     const css = read('SSPDF/src/index.css');
-    expect(css).toContain('@media (prefers-reduced-motion: reduce) { .eco-door::before, .eco-door i, .eco-panel .eco-row { transition: none; } }');
     const block = css.slice(css.indexOf('/* eco-hub:start */'), css.indexOf('/* eco-hub:end */'));
-    const moving = [...block.matchAll(/(\.eco-[^,{]*)\{[^}]*transition:/g)].map((m) => m[1]);
-    expect(moving).toEqual(['.eco-door::before', '.eco-door i', '.eco-panel .eco-row']);
+    // القاعدة داخل الكتلة المشتركة الآن، فيحملها المخطِّط أيضًا، وتغطي كل ما له انتقال
+    expect(block).toContain('@media (prefers-reduced-motion: reduce){\n  .eco-door::before,.eco-door i,.eco-panel .eco-row,.eco-panel .eco-mark{transition:none}\n}');
+    const moving = [...block.matchAll(/(\.eco-[^,{]*)\{[^}]*transition:[^n]/g)].map((m) => m[1]);
+    expect(moving).toEqual(['.eco-door::before', '.eco-door i', '.eco-panel .eco-row', '.eco-panel .eco-mark']);
   });
 
   it('الضغط خارج اللوحة يغلقها، والفتح أثناء الخروج يلغيه', async () => {
@@ -318,7 +319,7 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     await e.settle(() => !!e.panel().querySelector('.eco-err')?.textContent);
     const err = e.panel().querySelector('.eco-err');
     expect([err.getAttribute('role'), err.textContent, e.panel().querySelector('[role="menu"]').contains(err), e.panel().className])
-      .toEqual(['alert', 'تعذّر العبور الآن، حاول بعد قليل', false, 'eco-panel show']);
+      .toEqual(['alert', 'لم يكتمل العبور، أعد المحاولة بعد لحظة', false, 'eco-panel show']);
   });
 
   it('غير العضو: نص العرض وزر الدخول وحده، و«جارٍ الدخول» ثم الجملة الموحّدة عند التعذّر', async () => {
@@ -360,7 +361,8 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
 
   it('النصوص الموحّدة بلا شرطة من أي نوع، وهي نصوص المخطِّط حرفًا بحرف', () => {
     const src = read('SSPDF/src/lib/ecoHub.js');
-    const all = [...Object.values(ECO_TEXT), 'تعذّر العبور الآن، حاول بعد قليل', 'يُفتح بحسابك مباشرة', 'يُفتح بدخوله المعتاد', 'باشتراك', 'يُفتح لك عند اعتماد مسارك'];
+    const all = [...Object.values(ECO_TEXT), 'لم يكتمل العبور، أعد المحاولة بعد لحظة', 'مفتوح لك', 'بعضوية المصفوفة', 'يُفتح لك عند اعتماد مسارك'];
+    for (const gone of ['يُفتح بحسابك مباشرة', 'يُفتح بدخوله المعتاد', 'باشتراك', 'تعذّر العبور الآن، حاول بعد قليل']) expect(src).not.toContain(gone);
     for (const x of all) { expect(src).toContain('"' + x + '"'); expect(x.replace('Milestone Impact', '')).not.toMatch(/[—–-]/); }
     expect(ECO_TEXT).toEqual({ label: 'منظومة Milestone Impact', here: 'أنت هنا',
       pitch: 'حسابك واحد في أدوات Milestone Impact كلها. ادخل المنظومة لتنتقل بينها بلا تسجيل دخول جديد.',
@@ -380,7 +382,7 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     expect(block).toMatch(/\.eco-panel\{[^}]*background:var\(--eco-petrol\);color:var\(--eco-ink\)/);
     expect(block).toMatch(/\.eco-panel \.eco-row\{[^}]*min-height:44px/);
     expect(block).toMatch(/\.eco-panel \.eco-mark\{[^}]*border:1px solid var\(--eco-copper\)/);
-    expect(block).not.toMatch(/\.eco-panel \.eco-mark\{[^}]*background/);
+    expect(block).not.toMatch(/\.eco-panel \.eco-mark\{(?:[^}]*;)?background(?:-color)?:/);
     expect(block).toContain('.eco-panel .eco-row.is-here .eco-mark{background:var(--eco-copper)}');
     expect(block).toContain('.eco-door:focus-visible i{outline:2px solid currentColor;outline-offset:3px}');
     expect(block).toContain('.eco-panel .eco-row:focus-visible{outline:2px solid var(--eco-copper);outline-offset:-2px');
@@ -401,5 +403,44 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     expect(jsx).toContain('return () => hub.destroy();');
     expect(jsx).toContain('<div className="eco-host" ref={host} />');
     expect(read('SSPDF/src/lib/ecoHub.js')).not.toMatch(/innerHTML|createElement\(["']script/);
+  });
+});
+
+// التهذيب (قرار المالك 2026-12-03): لمعة واحدة أول مرة على الجهاز، وطور التنفس لحظة ظهور المعيّن، وضغطة الصف
+describe('SSPDF: لمعة المعيّن الأولى وضغطة الصف', () => {
+  beforeEach(() => _resetEcoHub());
+  it('اللمعة: أول ظهور على الجهاز وحده، بعلامة واحدة في localStorage، ولا تعود', async () => {
+    const e = env();
+    expect([ECO_GLINT_KEY, e.win.localStorage.getItem('eco.glint')]).toEqual(['eco.glint', null]);
+    const first = e.mount(); await first.ready;
+    expect([e.door().classList.contains('is-glint'), e.win.localStorage.getItem('eco.glint')]).toEqual([true, '1']);
+    expect(e.door().style.getPropertyValue('--eco-t')).toMatch(/^-?\d+ms$/);
+    first.destroy();
+    await e.mount().ready;
+    expect(e.door().classList.contains('is-glint')).toBe(false);
+    expect(Object.keys(e.win.localStorage)).toEqual(['eco.glint']);
+  });
+  it('اللمعة: مع تخفيف الحركة تُكتب العلامة بلا لمعة، ومع تخزين محجوب لا لمعة ولا رمي', () => {
+    const calm = env().win;
+    calm.matchMedia = () => ({ matches: true });
+    expect([ecoGlint(calm), calm.localStorage.getItem('eco.glint'), ecoGlint(calm)]).toEqual([false, '1', false]);
+    const moving = env().win;
+    moving.matchMedia = () => ({ matches: false });
+    expect([ecoGlint(moving), ecoGlint(moving)]).toEqual([true, false]);
+    expect(ecoGlint({ get localStorage() { throw new Error('blocked'); } })).toBe(false);
+    expect(ecoGlint({})).toBe(false);
+  });
+  it('الأنماط: لمعة 900 مرة واحدة داخل قاعدة الحركة، وضغطة الصف نحاس 22% ومعيّنه يمتلئ في 200', () => {
+    const css = read('SSPDF/src/index.css');
+    const block = css.slice(css.indexOf('/* eco-hub:start */'), css.indexOf('/* eco-hub:end */'));
+    const motion = block.slice(block.indexOf('@media (prefers-reduced-motion: no-preference)'), block.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(motion).toContain('.eco-door.is-glint i::after{');
+    expect(motion).toContain('animation:eco-glint .9s cubic-bezier(.4,0,.2,1) both}');
+    expect(motion).toContain('@keyframes eco-glint{from{translate:-110% 0}to{translate:110% 0}}');
+    expect(block.replace(motion, '')).not.toMatch(/eco-glint|is-glint/);
+    expect(block).toContain('.eco-panel .eco-row:active{background:color-mix(in srgb,var(--eco-copper) 22%,transparent)}');
+    expect(block.indexOf('.eco-panel .eco-row:active{')).toBeLessThan(block.indexOf('.eco-panel .eco-row[aria-disabled="true"]{background:none'));
+    expect(block).toMatch(/\.eco-panel \.eco-mark\{[^}]*transition:background-color \.2s,border-color \.2s\}/);
+    expect(block).toContain('.eco-panel .eco-row:not([aria-disabled="true"]):is(:hover,:focus-visible,:active) .eco-mark{background:var(--eco-copper);border-color:var(--eco-copper)}');
   });
 });

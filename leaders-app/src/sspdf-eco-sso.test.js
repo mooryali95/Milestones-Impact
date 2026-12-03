@@ -282,7 +282,7 @@ describe('SSPDF: العبور الذي تبدؤه الوجهة (5أ)', () => {
       expect(await consumeEcoHop(e.client, e.opts)).toBe('stay');
       expect(takeEcoNotice(), JSON.stringify(reply)).toBe(said);
     }
-    expect(ECO_HOP_FAIL).toBe('تعذّر العبور الآن، حاول بعد قليل');
+    expect(ECO_HOP_FAIL).toBe('لم يكتمل العبور، أعد المحاولة بعد لحظة');
     expect(ECO_HOP_FAIL).not.toMatch(/[-–—]/);
   });
 
