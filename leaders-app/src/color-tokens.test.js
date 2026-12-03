@@ -26,11 +26,12 @@ const LEGACY_RGB = ['000000', '061e2c', '0a1419', '0a2a3d', '0a3c50', '14495e', 
 // هذا سقف لا يزيد: كل مقاس جديد يأخذ رمزًا قائمًا (--radius مثلًا)، ومن خفّض العدد خفّض السقف.
 // eco.css: 63 ثم 67 مع لوحة الأدوات بمواصفة الأدوات (مقاساتها مقاسات كتلة eco-hub في SSPDF حرفًا، وبطاقات الأدوات القديمة أزيلت)
 // ثم 69 مع ترتيب الهاتف (الأدوات أولًا): مسافتان تعيدان إيقاع الصفحة بعد أن انحلّ عمود الترحيب في شبكتها
+// ثم 68 مع شبكة المعيّنات (قرار المالك 2026-12-03): أنماط الصفوف القديمة أزيلت
 // mobile-ui.css (طبقة الهاتف التجريبية تحت العلم): 0، فقواعدها بالرموز القائمة وحدها
 const SIZE_CEILING = {
   'admin-app/src/admin.css': 657, 'admin-app/src/agent-admin.css': 211, 'admin-app/src/cohort-editor.css': 69,
   'admin-app/src/cohort-journey.css': 270, 'admin-app/src/days-grid.css': 22, 'admin-app/src/ecosystem.css': 33, 'admin-app/src/leaders-admin.css': 1559, 'admin-app/src/mobile-ui.css': 0, 'admin-app/src/ops-health.css': 64,
-  'leaders-app/src/eco.css': 69, 'leaders-app/src/spine.css': 61, 'leaders-app/src/styles.css': 1535,
+  'leaders-app/src/eco.css': 68, 'leaders-app/src/spine.css': 61, 'leaders-app/src/styles.css': 1535,
 };
 const SIZE = /(?:^|[;{\s])(font-size|border-radius|padding(?:-[a-z-]+)?|margin(?:-[a-z-]+)?|gap|row-gap|column-gap)\s*:[^;{}]*?\d*\.?\d+(px|rem|em)\b/g;
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');

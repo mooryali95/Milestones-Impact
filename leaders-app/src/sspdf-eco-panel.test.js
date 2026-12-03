@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
-import { ECO_EXIT_MS, ECO_GLINT_KEY, ECO_HERE, ECO_PANEL_EDGE, ECO_TEXT, _resetEcoHub, ecoGlint, hubRows, mountEcoHub } from '../../SSPDF/src/lib/ecoHub.js';
+import { ECO_EXIT_MS, ECO_GLINT_KEY, ECO_HERE, ECO_NOTE, ECO_PANEL_EDGE, ECO_TEXT, ECO_WIDE_FROM, _resetEcoHub, ecoGlint, hubRows, mountEcoHub } from '../../SSPDF/src/lib/ecoHub.js';
 
 const T = 'A'.repeat(43);
 const APPS = [
@@ -89,6 +89,12 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     expect(here.querySelector('.eco-sub').textContent).toBe('أنت هنا');
     expect(e.panel().querySelectorAll('[aria-current]').length).toBe(1);
     expect(e.items().every((x) => x.querySelectorAll('i.eco-mark[aria-hidden="true"]').length === 1)).toBe(true);
+    // الشبكة: في كل معيّن رمز أداته، والحال بالشكل ومعها اسم للقارئ الآلي (الاسم، ثم الحال). «مفتوح لك» باقية في الخانة ولا تُرى
+    expect(e.items().map((x) => x.querySelectorAll('i.eco-mark > svg[aria-hidden="true"] > path').length)).toEqual([5, 2, 3, 4]);
+    expect(e.items().map((x) => x.getAttribute('aria-label'))).toEqual(['SSPDF، أنت هنا', 'القادة، مفتوح لك', 'المخطِّط، مفتوح لك', 'المصفوفة، بعضوية المصفوفة']);
+    expect([leaders.querySelector('.eco-sub').textContent, planner.querySelector('.eco-sub').textContent]).toEqual([ECO_NOTE.open, ECO_NOTE.open]);
+    expect(e.items().map((x) => x.style.getPropertyValue('--eco-i'))).toEqual(['0', '1', '2', '3']);
+    expect([e.panel().querySelector('.eco-dia'), e.panel().querySelector('[role="menu"]').hasAttribute('data-cols')]).toEqual([null, false]);
     expect([matrix.dataset.key, matrix.className, matrix.getAttribute('aria-disabled'), matrix.tagName, matrix.querySelector('.eco-sub').textContent])
       .toEqual(['matrix', 'eco-row is-quiet is-off', 'true', 'DIV', 'بعضوية المصفوفة']);
     // بدخوله المعتاد رابط في تبويب جديد بلا opener، وبالعبور زر
@@ -104,8 +110,9 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     expect([iso.textContent, iso.getAttribute('lang'), iso.hasAttribute('dir')]).toEqual(['SSPDF', 'en', false]);
     expect(leaders.querySelector('bdi')).toBe(null);
     expect(leaders.querySelector('.eco-name').textContent).toBe('القادة');
-    // ويبقى في جهة البداية: الكتلة لا تثبّت يسارًا ولا يمينًا
-    expect(read('SSPDF/src/index.css')).toMatch(/\.eco-panel \.eco-row-text\{[^}]*text-align:start/);
+    // في الشبكة الاسم تحت معيّنه في وسط الخانة: الكتلة لا تثبّت يسارًا ولا يمينًا
+    expect(read('SSPDF/src/index.css')).toMatch(/\.eco-panel \.eco-row-text\{[^}]*align-items:center;[^}]*text-align:center/);
+    expect(read('SSPDF/src/index.css')).not.toMatch(/\.eco-panel[^{]*\{[^}]*text-align:(left|right)/);
   });
 
   it('الفتح ينقل التركيز إلى أول صف يُضغط، والأسهم تنتقل بين ما يُضغط وحده وتدور', async () => {
@@ -118,6 +125,21 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     e.key('ArrowUp'); expect(e.doc.activeElement).toBe(planner);
     e.key('Home'); expect(e.doc.activeElement).toBe(leaders);
     e.key('End'); expect(e.doc.activeElement).toBe(planner);
+    // السهمان الأفقيان بحسب اتجاه الصفحة: في العربية الأيسر إلى التالية، وفي غيرها الأيمن
+    e.key('Home');
+    e.key('ArrowLeft'); expect(e.doc.activeElement).toBe(planner);
+    e.key('ArrowRight'); expect(e.doc.activeElement).toBe(leaders);
+    e.doc.documentElement.setAttribute('dir', 'ltr');
+    e.key('ArrowRight'); expect(e.doc.activeElement).toBe(planner);
+    e.key('ArrowLeft'); expect(e.doc.activeElement).toBe(leaders);
+  });
+
+  it('من خمس أدوات ثلاثة أعمدة، ومفتاح لا يعرفه جدول الرموز يأخذ المعيّن البسيط', async () => {
+    const e = env();
+    e.state = { ...MEMBER, apps: [...APPS, { key: 'notes', name: 'الملاحظات', url: 'https://n', gate: 'free', open: true, cross: false }] };
+    await e.mount().ready; e.door().click();
+    expect([ECO_WIDE_FROM, e.items().length, e.panel().querySelector('[role="menu"]').dataset.cols]).toEqual([5, 5, '3']);
+    expect([...e.panel().querySelectorAll('[data-key="notes"] svg path')].map((n) => n.getAttribute('d'))).toEqual(['M12 6l6 6-6 6-6-6z']);
   });
 
   it('Escape يغلق ويعيد التركيز إلى المعيّن، والخروج بفئة is-leaving ثم الإخفاء بعد 160', async () => {
@@ -250,9 +272,12 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     await e.settle(() => asked !== null);
     const live = e.host.querySelector('[role="status"]');
     expect([e.door().classList.contains('is-crossing'), live.textContent, asked > 0]).toEqual([true, 'جارٍ العبور', true]);
+    // ومعيّن الخانة نفسها يثبت مضيئًا ما دام العبور جاريًا
+    expect(e.panel().querySelector('[data-key="planner"]').className).toBe('eco-row is-crossing');
     gate();
     await e.settle(() => !e.door().classList.contains('is-crossing'));
     expect([live.textContent, e.asked.length - before, e.replaced, e.panel().classList.contains('is-leaving')]).toEqual(['', 0, [], true]);
+    expect(e.panel().querySelector('[data-key="planner"]').className).toBe('eco-row');
   });
 
   it('العبور بتخزين محجوب: لا نيّة فلا مسار مباشر، ويجري العبور القديم بالتذكرة', async () => {
@@ -266,8 +291,8 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     expect([e.asked.slice(before), e.replaced]).toEqual([['eco.tool.ticket'], ['https://planner.example/#eco=' + T]]);
   });
 
-  it('اللوحة داخل الشاشة بهامش 8: على 360 تُزاح بقدر ما خرج منها، وعلى الواسعة لا تُزاح، ويُعاد القياس عند تغيّر العرض', async () => {
-    expect(ECO_PANEL_EDGE).toBe(8);
+  it('اللوحة داخل الشاشة بهامش 16: على 360 تُزاح بقدر ما خرج منها، وعلى الواسعة لا تُزاح، ويُعاد القياس عند تغيّر العرض', async () => {
+    expect(ECO_PANEL_EDGE).toBe(16);
     const e = env();
     await e.mount().ready;
     let left = -24;
@@ -279,10 +304,10 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     // القياس بلا الإزاحة السابقة دائمًا
     panel.getBoundingClientRect = () => { expect(panel.style.transform).toBe(''); return { left, width }; };
     e.door().click(); e.c.tick(ECO_EXIT_MS); e.door().click();
-    expect(panel.style.transform).toBe('translateX(32px)');
+    expect(panel.style.transform).toBe('translateX(40px)');
     // خرجت من الجهة الأخرى
     left = 100; e.win.dispatchEvent(new e.win.Event('resize'));
-    expect(panel.style.transform).toBe('translateX(-28px)');
+    expect(panel.style.transform).toBe('translateX(-36px)');
     // داخل الشاشة: بلا إزاحة
     e.vw = 1280; left = 400; e.win.dispatchEvent(new e.win.Event('resize'));
     expect(panel.style.transform).toBe('');
@@ -379,11 +404,21 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     expect(block).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
     expect(block).toContain('.eco-door{position:relative;display:grid;place-items:center;width:44px;height:44px;');
     expect(block).toContain('.eco-door i{grid-area:1/1;width:10px;height:10px;rotate:45deg;background:var(--eco-copper);');
-    expect(block).toMatch(/\.eco-panel\{[^}]*background:var\(--eco-petrol\);color:var\(--eco-ink\)/);
-    expect(block).toMatch(/\.eco-panel \.eco-row\{[^}]*min-height:44px/);
-    expect(block).toMatch(/\.eco-panel \.eco-mark\{[^}]*border:1px solid var\(--eco-copper\)/);
-    expect(block).not.toMatch(/\.eco-panel \.eco-mark\{(?:[^}]*;)?background(?:-color)?:/);
-    expect(block).toContain('.eco-panel .eco-row.is-here .eco-mark{background:var(--eco-copper)}');
+    // اللوحة شبكة (قرار المالك 2026-12-03): بترولية بحافة نحاسية 20، عرضها 296 ثم 344 بثلاثة أعمدة، وهامشها عن الشاشة 16
+    expect(block).toMatch(/\.eco-panel\{[^}]*width:296px;max-width:calc\(100vw - 32px\);[^}]*padding:20px 16px 12px;[^}]*border:1px solid color-mix\(in srgb,var\(--eco-copper\) 22%,transparent\);border-radius:20px;background:radial-gradient\([^;]*var\(--eco-petrol\) 62%\);color:var\(--eco-ink\)/);
+    expect(block).toContain('.eco-panel:has(.eco-list[data-cols="3"]){width:344px}');
+    expect(block).toContain('.eco-panel .eco-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;');
+    expect(block).toContain('.eco-panel .eco-list[data-cols="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}');
+    expect(block).toMatch(/\.eco-panel \.eco-row\{[^}]*flex-direction:column;align-items:center;justify-content:center;width:100%;height:128px;min-height:44px;[^}]*border-radius:16px;/);
+    // الحال بالشكل: المفتوح معيّن 44 ممتلئ نحاسًا ورمزه بلون البترولي، والحالي بحافة مضيئة، وغير المفتوح مفرّغ بخط خافت
+    expect(block).toMatch(/\.eco-panel \.eco-mark\{[^}]*width:44px;height:44px;[^}]*rotate:45deg;border-radius:6px;background:linear-gradient\(135deg,[^;]*var\(--eco-copper\)\);color:var\(--eco-petrol\);/);
+    expect(block).toContain('.eco-panel .eco-mark svg{display:block;width:24px;height:24px;rotate:-45deg}');
+    expect(block).toMatch(/\.eco-panel \.eco-row\.is-here \.eco-mark,\.eco-panel \.eco-row\.is-crossing \.eco-mark\{box-shadow:0 0 0 1px /);
+    expect(block).toContain('.eco-panel .eco-row.is-off .eco-mark{border:1.5px solid color-mix(in srgb,var(--eco-mute) 55%,transparent);background:none;box-shadow:none;color:var(--eco-mute)}');
+    expect(block).toMatch(/\.eco-panel \.eco-name\{font-size:14px;font-weight:600;/);
+    expect(block).toContain('.eco-panel .eco-sub{display:block;height:17px;font-size:11px;');
+    expect(block).toContain('.eco-panel .eco-row:not(.is-here,.is-off) .eco-sub{visibility:hidden}');
+    expect(block).toMatch(/\.eco-panel \.eco-join\{grid-column:1\/-1;[^}]*min-height:44px/);
     expect(block).toContain('.eco-door:focus-visible i{outline:2px solid currentColor;outline-offset:3px}');
     expect(block).toContain('.eco-panel .eco-row:focus-visible{outline:2px solid var(--eco-copper);outline-offset:-2px');
     const at = block.indexOf('@media (prefers-reduced-motion: no-preference)');
@@ -392,7 +427,15 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     expect(motion).toContain('@keyframes eco-panel-out{to{opacity:0;translate:0 -4px}}');
     expect(still).toContain('.eco-panel.is-leaving{pointer-events:none;animation:eco-panel-fade .1s linear forwards}');
     expect(still).toContain('@keyframes eco-panel-fade{to{opacity:0}}');
-    expect(still).not.toMatch(/translate|eco-panel-in|eco-breath/);
+    expect(still).not.toMatch(/translate|eco-panel-in|eco-breath|eco-gem-in/);
+    // الدخول 180 من جهة المعيّن، والمعيّنات تتتابع بفارق 40 وتنتهي قبل 280. ومع تخفيف الحركة خفوت وحده بلا تتابع
+    expect(motion).toContain('.eco-panel{animation:eco-panel-in .18s cubic-bezier(.22,1,.36,1)}');
+    expect(motion).toContain('@keyframes eco-panel-in{from{opacity:0;translate:0 -6px;scale:.96}}');
+    expect(motion).toContain('.eco-panel .eco-mark{animation:eco-gem-in .16s cubic-bezier(.22,1,.36,1) backwards;animation-delay:calc(min(var(--eco-i,0),3)*40ms)}');
+    expect(motion).toContain('@keyframes eco-gem-in{from{opacity:0;scale:.6}}');
+    expect(3 * 40 + 160).toBeLessThanOrEqual(280);
+    expect(still).toMatch(/\.eco-panel\{[^}]*animation:eco-panel-show \.18s linear\}/);
+    expect(still).toContain('@keyframes eco-panel-show{from{opacity:0}}');
     const planner = join(process.cwd(), '../planner/src/styles/theme.css');
     if (existsSync(planner)) { const o = readFileSync(planner, 'utf8'); expect(o.slice(o.indexOf('/* eco-hub:start */'), o.indexOf('/* eco-hub:end */'))).toBe(block); }
   });
@@ -430,7 +473,7 @@ describe('SSPDF: لمعة المعيّن الأولى وضغطة الصف', () =
     expect(ecoGlint({ get localStorage() { throw new Error('blocked'); } })).toBe(false);
     expect(ecoGlint({})).toBe(false);
   });
-  it('الأنماط: لمعة 900 مرة واحدة داخل قاعدة الحركة، وضغطة الصف نحاس 22% ومعيّنه يمتلئ في 200', () => {
+  it('الأنماط: لمعة 900 مرة واحدة داخل قاعدة الحركة، وتحويم الخانة نحاس 10% وضغطتها 22% ومعيّنها ينضغط في 200', () => {
     const css = read('SSPDF/src/index.css');
     const block = css.slice(css.indexOf('/* eco-hub:start */'), css.indexOf('/* eco-hub:end */'));
     const motion = block.slice(block.indexOf('@media (prefers-reduced-motion: no-preference)'), block.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
@@ -440,7 +483,9 @@ describe('SSPDF: لمعة المعيّن الأولى وضغطة الصف', () =
     expect(block.replace(motion, '')).not.toMatch(/eco-glint|is-glint/);
     expect(block).toContain('.eco-panel .eco-row:active{background:color-mix(in srgb,var(--eco-copper) 22%,transparent)}');
     expect(block.indexOf('.eco-panel .eco-row:active{')).toBeLessThan(block.indexOf('.eco-panel .eco-row[aria-disabled="true"]{background:none'));
-    expect(block).toMatch(/\.eco-panel \.eco-mark\{[^}]*transition:background-color \.2s,border-color \.2s\}/);
-    expect(block).toContain('.eco-panel .eco-row:not([aria-disabled="true"]):is(:hover,:focus-visible,:active) .eco-mark{background:var(--eco-copper);border-color:var(--eco-copper)}');
+    expect(block).toContain('.eco-panel .eco-row:hover,.eco-panel .eco-row:focus-visible{background:color-mix(in srgb,var(--eco-copper) 10%,transparent)}');
+    expect(block).toMatch(/\.eco-panel \.eco-row\{[^}]*transition:background-color \.2s\}/);
+    expect(block).toMatch(/\.eco-panel \.eco-mark\{[^}]*transition:scale \.2s,box-shadow \.2s\}/);
+    expect(block).toContain('.eco-panel .eco-row:not([aria-disabled="true"]):active .eco-mark{scale:.94}');
   });
 });
