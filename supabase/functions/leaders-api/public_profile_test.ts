@@ -47,11 +47,15 @@ Deno.test('الحارس: لا يتسرب للزائر بريد ولا جوال �
   assert(!JSON.stringify(t.public_profile_checks).includes('1.2.3.4'));
 });
 
-Deno.test('ما لم يختره القائد لا يخرج، والجهة بلا موافقة مشاركتها «جهة راعية»', () => {
+Deno.test('ما لم يختره القائد لا يخرج، والجهة باسمها بلا موافقة مشاركة (قرار المالك 2026-12-03)، و«جهة راعية» إن لم توجد', () => {
   const t = world({ participant: { org_share_consented_at: null } });
   const v: any = publicView({ profile: { slug: 's', fields: { org: true } }, participant: t.participants[0], certificate: t.certificates[0], capstone: t.capstones[0], updates: t.capstone_updates, orgName: 'جهة سفراء' });
   for (const k of ['bio', 'linkedin_url', 'initiative', 'initiative_summary', 'impact', 'competencies', 'certificate_serial']) assert(!(k in v), k);
-  assertEquals(v.org, 'جهة راعية');
+  assertEquals(v.org, 'جهة سفراء');
+  const none: any = publicView({ profile: { slug: 's', fields: { org: true } }, participant: t.participants[0], certificate: t.certificates[0], capstone: t.capstones[0], updates: t.capstone_updates, orgName: null });
+  assertEquals(none.org, 'جهة راعية');
+  const off: any = publicView({ profile: { slug: 's', fields: {} }, participant: t.participants[0], certificate: t.certificates[0], capstone: t.capstones[0], updates: t.capstone_updates, orgName: 'جهة سفراء' });
+  assert(!('org' in off), 'لم يخترها القائد');
   assertEquals(cleanFields({ bio: 'yes', email: true, impact: true }), { impact: true });
 });
 

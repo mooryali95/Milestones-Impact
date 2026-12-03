@@ -71,7 +71,7 @@ export function publicView({ profile, participant, certificate, capstone, update
   }
   if (f.competencies) out.competencies = DIMENSIONS.map((d) => d.title);
   if (f.certificate && snap?.serial) out.certificate_serial = String(snap.serial);
-  // الجهة باسمها بموافقة المشاركة معها، وإلا «جهة راعية» بلا اسم
-  if (f.org) out.org = participant.org_share_consented_at && text(orgName, 200) ? text(orgName, 200) : PUBLIC_PROFILE_AR.sponsor;
+  // الجهة باسمها لكل من اختارها في صفحته المنشورة (قرار المالك 2026-12-03، لا موافقة مشاركة منفصلة)، و«جهة راعية» إن لم توجد
+  if (f.org) out.org = text(orgName, 200) || PUBLIC_PROFILE_AR.sponsor;
   return out;
 }

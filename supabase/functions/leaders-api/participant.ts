@@ -36,6 +36,7 @@ import { capstoneSettingsOf, cohortOf, contentLevelsFor, groupOf, programEndOf, 
 import { brandOrgId } from './demo-cohort.ts';
 import { focusOf, focusStages, focusView } from './focus.js';
 import { continuousEvents as katonEvents } from './katon.ts';
+import { ORG_SHARE_CONSENT_REQUIRED } from './org-share.js';
 import { CONTACT_EMAIL, consentState, POLICY_VERSION, UNEXPECTED_ERROR } from './labels.js';
 import { GOOGLE_CLIENT_ID } from '../_shared/sites.js';
 import { verifyGoogleToken } from './google.ts';
@@ -833,7 +834,7 @@ export async function orgVisibilityFor(p: any) {
   const org = (data || [])[0]?.organizations as any;
   return {
     success: true, org: org?.name || p.organization_name || null, visibility: orgVisibility(data || []),
-    share_consented: !!p.org_share_consented_at,
+    share_consented: !!p.org_share_consented_at, consent_required: ORG_SHARE_CONSENT_REQUIRED,
   };
 }
 

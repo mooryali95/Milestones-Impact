@@ -23,7 +23,7 @@ const UNAVAILABLE = { success: true, found: false, message: PUBLIC_PROFILE_AR.un
 // ما تُبنى منه الصفحة، مقروءًا حيًا: الملف والشهادة السارية والوثيقة المعتمدة والأثر المؤكد واسم الجهة
 async function sources(participantId: string) {
   const [{ data: participant }, { data: certificate }, { data: capstone }, { data: updates }] = await Promise.all([
-    db.from('participants').select('id, full_name, name_en, bio, linkedin_url, status, is_demo, organization_id, org_share_consented_at').eq('id', participantId).maybeSingle(),
+    db.from('participants').select('id, full_name, name_en, bio, linkedin_url, status, is_demo, organization_id').eq('id', participantId).maybeSingle(),
     db.from('certificates').select('status, snapshot').eq('participant_id', participantId).eq('status', 'valid').maybeSingle(),
     db.from('capstones').select('status, snapshot, summary_ar').eq('participant_id', participantId).maybeSingle(),
     db.from('capstone_updates').select('checkpoint, verify_status, verify_at').eq('participant_id', participantId).eq('verify_status', 'confirmed'),
@@ -32,7 +32,7 @@ async function sources(participantId: string) {
   const { data: erasing } = await db.from('erasure_requests').select('id').eq('participant_id', participantId).eq('status', 'pending').limit(1);
   if (participant) (participant as any).erase_pending = Array.isArray(erasing) && erasing.length > 0;
   let orgName: string | null = null;
-  if ((participant as any)?.organization_id && (participant as any)?.org_share_consented_at) {
+  if ((participant as any)?.organization_id) {
     orgName = (await db.from('organizations').select('name').eq('id', (participant as any).organization_id).maybeSingle()).data?.name || null;
   }
   return { participant: participant as any, certificate: certificate as any, capstone: capstone as any, updates: (updates || []) as any[], orgName };
