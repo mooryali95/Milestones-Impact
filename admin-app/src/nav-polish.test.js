@@ -1,0 +1,39 @@
+// المرحلة 6 من تصور الهاتف: قائمة الأقسام المجمّعة على الهاتف، والجداول في حاوية تمرير ظاهرة، وتباين التلميح 4.5:1، وحالة فارغة للرد الناقص
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { missingField } from './ui.jsx';
+
+const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const brand = read('../../shared/css/brand.css');
+const admin = read('./admin.css');
+const la = read('./leaders-admin.css');
+const hex = (n) => brand.match(new RegExp(`--${n}:\\s*(#[0-9A-Fa-f]{6})`))[1];
+const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const ratio = (a, b) => { const x = lum(a); const y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const tokenOf = (name) => admin.match(new RegExp(`--${name}:\\s*var\\(--([a-z-]+)\\)`))[1];
+
+describe('التنقل والصقل', () => {
+  it('شاشة القادة: زر الأقسام يفتح القائمة المجمّعة، والقائمة مخفية مطوية على الهاتف وحده', () => {
+    const jsx = read('./screens/Leaders.jsx');
+    expect(jsx).toMatch(/className="la-nav-toggle" aria-expanded=\{navOpen\} aria-controls="la-nav"/);
+    expect(jsx).toMatch(/setNavOpen\(false\); at\(/);
+    expect(la).toMatch(/\.la-nav-toggle \{ display: none; \}/);
+    expect(la).toMatch(/@media \(max-width: 720px\) \{\n {2}\.dash-body \.la-nav-toggle/);
+    expect(la).toMatch(/\.dash-body \.la-tabs-grouped:not\(\.open\) \{ display: none; \}/);
+  });
+  it('الجداول العريضة على الهاتف في حاوية تمرير ظاهرة', () => {
+    expect(la).toMatch(/\.dash-body table:not\(\.la-matrix\) \{ display: block; max-width: 100%; overflow-x: auto;/);
+  });
+  it('نص التلميح بتباين 4.5:1 على الأقل فوق الأبيض وخلفيات الرمل', () => {
+    for (const t of ['ink-light', 'ink-muted']) {
+      const fg = hex(tokenOf(t));
+      for (const bg of ['brand-white', 'brand-sand-paper', 'brand-sand', 'brand-sand-light', 'brand-bg', 'brand-cream']) expect(ratio(fg, hex(bg)), `${t} على ${bg}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it('الحقل الناقص يُعرَف فيُعرض حالة فارغة، وخطأ تحميل الملف لا يُعد منه', () => {
+    expect(missingField(new TypeError("Cannot read properties of undefined (reading 'map')"))).toBe(true);
+    expect(missingField(new TypeError('x is undefined'))).toBe(true);
+    expect(missingField(new Error('boom'))).toBe(false);
+    expect(missingField(new TypeError('Failed to fetch dynamically imported module: /a.js'))).toBe(false);
+  });
+});

@@ -5,6 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { workshopStatus } from '../supabase/functions/leaders-api/logic.js';
 import { cleanDayEdit, cleanGenerator, copyDays, generateDays, mergeDays, nextDayFrom, planSummaryAr } from '../supabase/functions/leaders-api/nadwa-days.js';
+import { openLaNav } from './support/la-nav.js';
 
 const ADMIN = process.env.E2E_ADMIN_URL || 'http://localhost:4303/';
 const APP = process.env.E2E_LEADERS_URL || 'http://localhost:4304/';
@@ -97,6 +98,7 @@ async function admin(page, width, state) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
+  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   await page.locator('.data-table tbody tr', { hasText: 'دفعة الندوة' }).getByRole('button', { name: 'دفعة الندوة', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();

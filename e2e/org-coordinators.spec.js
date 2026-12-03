@@ -1,6 +1,7 @@
 // منسق الجهة: نموذج الجهة، وتحكم المدير، وبوابة المنسق. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
 import { readable } from './readable.js';
+import { openLaNav } from './support/la-nav.js';
 
 const ADMIN = 'http://localhost:4303/';
 const PORTAL = 'http://localhost:4304/org';
@@ -29,6 +30,7 @@ async function admin(page, replies, role = 'admin') {
   await page.evaluate((r) => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: r }, ts: Date.now() })), role);
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
+  await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الجهات' }).click();
   return calls;
 }

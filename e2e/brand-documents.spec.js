@@ -2,6 +2,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { openLaNav } from './support/la-nav.js';
 
 const org = { id: 'o1', name: 'وزارة التجربة', short_name: 'وت', color: '#12414E', invite_code: 'wt01', seats: 10, status: 'active', domains: [], stats: { total: 1, registered: 1, pending_approval: 0, active_week: 1 } };
 const ps = [{ id: 'p1', full_name: 'سارة الأحمد', email: 's@x.com', job_title: 'مديرة', status: 'enrolled', track: 'M1I1L2', track_title: 'مسار البداية', approved: true, created_at: '2026-10-01', last_login_at: '2026-10-20' }];
@@ -32,6 +33,7 @@ function sheetXml(path) {
 
 test('تقرير الجهة يفتح وثيقة بالهوية: الشعار والختم وحقوق النشر ورقم الوثيقة', async ({ page, context }) => {
   await admin(page);
+  await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الجهات' }).click();
   await page.getByRole('button', { name: 'لوحة الجهة' }).click();
   const [doc] = await Promise.all([context.waitForEvent('page'), page.getByRole('button', { name: 'تقرير الجهة' }).click()]);

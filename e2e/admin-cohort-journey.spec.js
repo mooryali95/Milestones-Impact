@@ -4,6 +4,7 @@
 import { test, expect } from '@playwright/test';
 import { cohortPlan } from '../supabase/functions/leaders-api/stage-windows.js';
 import { impactSummary, planEdit, planImpact, sameSchedule } from '../supabase/functions/leaders-api/cohort-plan.js';
+import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const SHOTS = process.env.COHORT_JOURNEY_SHOTS || '';
@@ -107,6 +108,7 @@ async function setup(page, width = 1440, queue = {}, plan = { schedule: {}, upda
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
+  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   return Object.assign(calls, { plan });
 }
@@ -405,6 +407,7 @@ test('تاريخ البداية من التبويب نفسه: بعد حفظه ف
   });
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
+  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   await openCohort(page, 'دفعة بلا تاريخ');
   await page.getByRole('tab', { name: 'الرحلة' }).click();

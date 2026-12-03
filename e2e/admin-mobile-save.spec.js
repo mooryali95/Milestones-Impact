@@ -1,6 +1,7 @@
 // نموذج الجهة على الهاتف: زر الحفظ داخل الشاشة الظاهرة ويرسل الحفظ (المرحلة 1 من تصور الهاتف 2026-12-03).
 // السبب الذي ثبت بإعادة الإنتاج: ارتفاع النافذة كان بالشاشة كاملة داخل غطاء لا يتمرر، فيُقص الرأس والشريط السفلي.
 import { test, expect, devices } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const ADMIN = 'http://localhost:4303/';
 const SHOTS = process.env.MOBILE_SHOTS_DIR;
@@ -25,6 +26,7 @@ async function openOrg(page) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
+  await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الجهات' }).click();
   // «تحرير» زر ظاهر في بطاقة الجهة (المرحلة 5)
   await page.locator('.la-org').getByRole('button', { name: /^تحرير جهة/ }).click();
@@ -248,5 +250,44 @@ test.describe('حاسب 1440×900: الكثافة', () => {
     await expect(page.locator('.ctx-bar .ctx-tab:visible')).toHaveCount(7);
     await expect(page.locator('.ctx-more')).toBeHidden();
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/p5-orgform-1440x900.png` });
+  });
+});
+
+// المرحلة 6 (التنقل والصقل): الأقسام على الهاتف قائمة مجمّعة بحسب المهمة خلف زر «الأقسام»، والشريط على الحاسب كما هو،
+// والرد الناقص حالة فارغة هادئة لا رسالة عطل
+test.describe('هاتف 390×844: التنقل', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test('زر الأقسام يفتح القائمة المجمّعة واختيار قسم يطويها، بلا تمرير أفقي', async ({ page }) => {
+    await openOrg(page);
+    await page.getByRole('dialog', { name: /وزارة التجربة/ }).getByRole('button', { name: 'إغلاق' }).click();
+    const toggle = page.locator('.la-nav-toggle');
+    const nav = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
+    await expect(toggle).toContainText('الجهات');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(nav).toBeHidden();
+    expect((await toggle.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await toggle.click();
+    await expect(nav).toBeVisible();
+    const groups = nav.locator('.la-tab-group');
+    expect(await groups.count()).toBeGreaterThan(1);
+    const nb = await nav.boundingBox();
+    expect(nb.x + nb.width).toBeLessThanOrEqual(390);
+    expect(await nav.evaluate((n) => n.scrollWidth <= n.clientWidth + 1)).toBe(true);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/p6-nav-open-390x844.png`, fullPage: true });
+    await nav.getByRole('button', { name: 'المشاركون' }).click();
+    await expect(nav).toBeHidden();
+    await expect(toggle).toContainText('المشاركون');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  });
+});
+
+test.describe('حاسب 1440×900: التنقل', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  test('العمود الجانبي ظاهر بلا زر الأقسام', async ({ page }) => {
+    await openOrg(page);
+    await page.getByRole('dialog', { name: /وزارة التجربة/ }).getByRole('button', { name: 'إغلاق' }).click();
+    await expect(page.locator('.la-nav-toggle')).toBeHidden();
+    await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' })).toBeVisible();
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/p6-nav-1440x900.png` });
   });
 });

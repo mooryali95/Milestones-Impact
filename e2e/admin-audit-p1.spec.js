@@ -2,6 +2,7 @@
 // على الأقل (WCAG 2.2 معيار 2.5.8)، ولمحة الرحلة لا تطبع «undefined»، ورأس الصفحة سطر واحد، وفعل أساسي واحد لكل صف دفعة.
 // ترتيب «نظرة عامة» (القرارات أولًا) في admin-today.spec.js. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const lv = (m, i, l) => [['milestone', m], ['impact', i], ['leadership', l]].map(([dimension, level]) => ({ dimension, level, approved_at: '2026-10-01' }));
@@ -86,6 +87,7 @@ test('رأس الصفحة سطر واحد مضغوط، ومبدّل المنتج
   await expect(head).not.toContainText('sunkvalue');
   await expect(page).toHaveTitle(/^المشاركون \(leaders\.sunkvalue\.com\)/);
   // العنوان يتبع القسم (المرحلة 7)
+  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الجهات', exact: true }).click();
   await expect(page.locator('.page-header').first().getByRole('heading', { level: 1, name: 'الجهات' })).toBeVisible();
   await expect(page).toHaveTitle(/^الجهات \(leaders\.sunkvalue\.com\)/);

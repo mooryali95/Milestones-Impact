@@ -1,5 +1,6 @@
 // مصفوفة التأثير داخل لوحة الإدارة. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const SHOT = process.env.SHOT_DIR;
 const regs = [
@@ -50,8 +51,10 @@ test('مصفوفة التأثير في اللوحة: نظرة عامة، وال�
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'شركة الطاقة' })).toBeVisible();
   await page.getByRole('button', { name: '→ كل التسجيلات' }).click();
+  await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'نظرة عامة' }).click();
   // الفلتر المختار من البطاقة يبقى عند العودة (scope)، كبقية الشاشات
+  await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'التسجيلات' }).click();
   await expect(page.locator('.mx-table tbody tr')).toHaveCount(1);
   await page.getByRole('button', { name: /تطلب إعادة الفتح/ }).click();
@@ -89,6 +92,7 @@ test('توزيع المسارات في النظرة العامة: مسار اك�
 test('تحكم كامل: تعديل المواعيد والتأكيد، ورفض إعادة الفتح، وتحرير العملية ونصوص الموقع', async ({ page }) => {
   await page.setViewportSize({ width: 1360, height: 1100 });
   const calls = await admin(page);
+  await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'التسجيلات' }).click();
   await page.locator('.mx-table tbody tr', { hasText: regs[0].name }).click();
   const d = page.locator('input[type=date]').first();
@@ -103,6 +107,7 @@ test('تحكم كامل: تعديل المواعيد والتأكيد، ورفض
     await expect.poll(() => calls.find((c) => c.action === 'update-reg' && c.fields.reopenRequested === false)).toBeTruthy();
   }
   await page.getByRole('button', { name: '→ كل التسجيلات' }).click();
+  await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'المحتوى' }).click();
   await page.locator('.la-reqs .la-link').first().click();
   await page.getByLabel('البصيرة المنهجية').fill('بصيرة جديدة');

@@ -10,7 +10,7 @@
   --gold-deep:   var(--brand-gold-deep);
   --gold-light:  var(--brand-gold-light);
   --gold-text:   var(--brand-gold-deep);
-  --ink-muted:   var(--brand-muted-cool);
+  --ink-muted:   var(--brand-muted);   /* تباين 4.5:1 على الأقل فوق كل خلفيات الرمل والأبيض (المرحلة 6) */
   --gold-pale:   var(--brand-gold-pale);
   --sand-cream:  var(--brand-sand);
   --sand-light:  var(--brand-sand-light);
@@ -19,7 +19,7 @@
   --ink:         var(--brand-ink-deep);
   --ink-soft:    var(--brand-ink-soft);
   --ink-mid:     var(--brand-ink-mid);
-  --ink-light:   var(--brand-muted-light);
+  --ink-light:   var(--brand-muted);
   --ink-faint:   var(--brand-line-faint);
   --line:        rgba(var(--rgb-0a2a3d), 0.07);
   --line-strong: rgba(var(--rgb-0a2a3d), 0.13);

@@ -244,6 +244,9 @@ export function SectionIndex({ label, sections }) {
 // رسالته تطلب إعادة تحميل الصفحة. وأي خطأ آخر يُعرض نوعه ورسالته مختصرين، فتدل لقطة الشاشة على سببه
 // scope="app" (main.jsx): الحاجز الأخير حول اللوحة كلها، فما فات حواجز الشاشات (سياق أو نافذة أو الإطار نفسه) لا يترك صفحة
 // بيضاء. هناك خطأ الملف يعيد تحميل الصفحة مرة واحدة بنفسه (reloadOnce، بلا حلقة)، وإن سبقته إعادة قريبة بقي الزر
+// خطأ حقل ناقص: TypeError يقرأ خاصية أو يستدعي دالة على قيمة غير موجودة (رد ناقص من الخادم)
+export const missingField = (e) => e instanceof TypeError && /undefined|null|is not a function|not iterable|Cannot read/i.test(String(e?.message || '')) && !isChunkError(e);
+
 export class ScreenBoundary extends React.Component {
   constructor(props) { super(props); this.state = { error: null }; }
   static getDerivedStateFromError(error) { return { error }; }
@@ -266,6 +269,16 @@ export class ScreenBoundary extends React.Component {
       );
     }
     const detail = String(`${error?.name || 'Error'}: ${error?.message || error}`).slice(0, 200);
+    // المرحلة 6: حقل ناقص في رد الخادم (قراءة خاصية من غير موجود) يُعرض حالة فارغة هادئة لا رسالة عطل، بزر إعادة وتفاصيله مطوية
+    if (!app && missingField(error)) {
+      return (
+        <div className="la-err la-err-empty" role="alert" data-state="empty">
+          <b>لا بيانات تُعرض هنا الآن.</b> تعذّر عرض هذه الشاشة لأن الرد وصل ناقصًا، وبقية اللوحة تعمل وبياناتك لم تتأثر.{' '}
+          <button className="btn-sm ghost" type="button" onClick={() => this.setState({ error: null })}>حاول مرة أخرى</button>
+          <details className="la-err-more"><summary>تفاصيل تقنية</summary><small className="la-err-detail" dir="ltr">{detail}</small></details>
+        </div>
+      );
+    }
     return (
       <div className={`la-err${app ? ' la-err-app' : ''}`} role="alert">
         {app ? 'تعذّر عرض اللوحة. بياناتك لم تتأثر.' : 'تعذّر عرض هذه الشاشة. بقية اللوحة تعمل، وبياناتك لم تتأثر.'}{' '}

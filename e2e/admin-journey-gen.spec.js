@@ -7,6 +7,7 @@ import { cohortPlan } from '../supabase/functions/leaders-api/stage-windows.js';
 import { planImpact } from '../supabase/functions/leaders-api/cohort-plan.js';
 import { generateJourney } from '../supabase/functions/leaders-api/journey-gen.js';
 import { cleanGenerator, generateDays, mergeDays, planSummaryAr, redistributeDays } from '../supabase/functions/leaders-api/nadwa-days.js';
+import { openLaNav } from './support/la-nav.js';
 
 const BASE = process.env.E2E_ADMIN_BASE || 'http://localhost:4303/';
 const stages = [
@@ -123,6 +124,7 @@ async function setup(page, width = 1440, queue = {}, plan = { schedule: {}, upda
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
+  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   return Object.assign(calls, { plan, days });
 }

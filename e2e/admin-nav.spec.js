@@ -1,6 +1,7 @@
 // تنقل لوحة الإدارة: مجموعات تُطوى ويبقى عدد ما ينتظر على عنوانها، ومجموعة القسم المفتوح لا تُطوى.
 // والقاعة الحية بلا دفعة مختارة تعرض الدفعات أزرارًا بدل قائمة منسدلة في صفحة فارغة.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 async function open(page, hash, cohorts) {
@@ -63,6 +64,7 @@ test('الجهات والدفعات فارغتين: شرح وزر الإضافة
   const orgs = page.locator('.la-blank');
   await expect(orgs).toContainText('لا جهات بعد');
   await expect(orgs.getByRole('button', { name: '+ جهة جديدة' })).toBeVisible();
+  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   // البرامج والدفعات فارغتان معًا: لكل قسم حالته الفارغة بزره
   const programs = page.locator('.la-blank').filter({ hasText: 'لا برامج فعالة' });

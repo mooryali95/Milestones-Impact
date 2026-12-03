@@ -87,6 +87,8 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   // على الشاشات الضيقة التبويبات شريط يُسحب: التبويب المفتوح يبقى ظاهرًا
   useEffect(() => { document.querySelector('.la-tabs .on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [tab]);
   const [status, setStatus] = useState('');
+  // المرحلة 6 (التنقل): على الهاتف تُطوى الأقسام في قائمة مجمّعة بحسب المهمة يفتحها زر «الأقسام»، وعلى الحاسب لا يتغير شيء
+  const [navOpen, setNavOpen] = useState(false);
   // حال كل مجموعة (مفتوحة أو مطوية) تُحفظ لهذا المتصفح: كل مدير يبقي أمامه ما يستعمله. المفتاح جديد لأن الافتراضي تغيّر
   // (الإعداد مطوي)، والقديم la.nav.shut كان بأسماء المجموعات الأربع السابقة فلا معنى له الآن
   const [saved, setSaved] = useState(() => { try { const v = JSON.parse(localStorage.getItem('la.nav.groups') || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } });
@@ -124,7 +126,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   const pickProgram = (id) => at('journey', id || null);
 
   // العودة إلى «الرحلة والمتطلبات» من القائمة تبقي البرنامج الذي كان مفتوحًا
-  const go = (t) => { setStatus(''); at(t, t === 'journey' ? programId : null); };
+  const go = (t) => { setStatus(''); setNavOpen(false); at(t, t === 'journey' ? programId : null); };
   const openPerson = (id) => { at('participants', id); window.scrollTo({ top: 0 }); };
   const openTrack = (k) => { at('tracks', k); window.scrollTo({ top: 0 }); };
   const openOrg = (id) => { at('orgs', id); window.scrollTo({ top: 0 }); };
@@ -171,7 +173,10 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
       <PageHeader key={tab} eyebrow="تطبيق القادة" title={sectionTitle(tab)} domain="leaders.sunkvalue.com" status={!canWrite ? 'عرض فقط' : null} />
       {/* على الشاشات العريضة الأقسام عمود جانبي ثابت بجوار المحتوى، فلا تأخذ من ارتفاع الشاشة شيئًا (الأنماط في leaders-admin.css) */}
       <div className="la-shell">
-      <nav className="la-tabs la-tabs-grouped" aria-label="أقسام تطبيق القادة">
+      <button type="button" className="la-nav-toggle" aria-expanded={navOpen} aria-controls="la-nav" onClick={() => setNavOpen((o) => !o)}>
+        <span className="la-nav-toggle-k">الأقسام</span><span className="la-nav-toggle-v">{sectionTitle(tab)}</span>
+      </button>
+      <nav id="la-nav" className={`la-tabs la-tabs-grouped${navOpen ? ' open' : ''}`} aria-label="أقسام تطبيق القادة">
         {navGroups(hiddenOf).map(([g, keys]) => {
           const open = groupOpen(g, keys, tab, saved);
           const gb = open ? null : groupOf(keys);

@@ -1,5 +1,6 @@
 // لوحة الإدارة الجديدة: تطبيق القادة (المشاركون والجهات). الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const pl = (m, i, l, ok = true) => [['milestone', m], ['impact', i], ['leadership', l]].map(([dimension, level]) => ({ dimension, level, approved_at: ok ? '2026-10-01' : null }));
@@ -156,6 +157,7 @@ test('ملف المشارك: التدخل في مرحلة يصل إلى الخا
 test('الجهات: البطاقات ولوحة الجهة ورابط الحملة والتحرير', async ({ page }) => {
   const calls = await setup(page);
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الجهات' }).click();
   await expect(page.locator('.la-org b', { hasText: 'وزارة التجربة' })).toBeVisible();
   await expect(page.getByText('1 بانتظار اعتمادك')).toBeVisible();

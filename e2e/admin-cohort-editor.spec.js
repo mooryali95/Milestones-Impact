@@ -2,6 +2,7 @@
 // ومحرر الدفعة بأقسامه الأربعة والرحلة المرئية (P6). الخلفية مُحاكاة.
 // COHORT_SHOTS: مجلد تُحفظ فيه اللقطات بعرضي 1440 و390 وكثافة 2.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const SHOTS = process.env.COHORT_SHOTS || '';
@@ -79,6 +80,7 @@ async function setup(page, opts = {}) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
+  await openLaNav(page);
   await page.getByRole('button', { name: 'البرامج والدفعات' }).click();
   return calls;
 }

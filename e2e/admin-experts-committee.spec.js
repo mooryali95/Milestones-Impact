@@ -2,6 +2,7 @@
 // ولا تُعرض في ملفه حقول المطابقة ولا خدمات الرحلة. الخلفية مُحاكاة، والاعتماد يرد بقاعدة الخادم نفسها (approvalBlock).
 import { test, expect } from '@playwright/test';
 import { approvalBlock } from '../supabase/functions/leaders-api/committees.js';
+import { openLaNav } from './support/la-nav.js';
 
 const SHOTS = process.env.EXPERTS_SHOTS;
 const reviewer = { id: 'rv', full_name: 'د. هند الشمري', email: 'h@x.com', title: 'محكّمة مناهج', roles: [], committees: ['content'], dimensions: [], levels: [], sectors: [], languages: ['ar'],
@@ -31,6 +32,7 @@ async function admin(page) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
+  await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الخبراء' }).click();
   return { calls, db };
 }

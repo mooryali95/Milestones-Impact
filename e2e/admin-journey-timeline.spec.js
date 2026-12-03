@@ -2,6 +2,7 @@
 // بملف الدفعة (التواريخ وخط اليوم وعداد «يُحدد لاحقًا»، R1). الخلفية مُحاكاة، واليوم مثبت على 16 نوفمبر 2026.
 // TIMELINE_SHOTS: مجلد تُحفظ فيه اللقطات بعرضي 1440 و390.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const SHOTS = process.env.TIMELINE_SHOTS || '';
@@ -62,7 +63,7 @@ async function setup(page, width) {
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
 }
-const tab = (page, name) => page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name }).click();
+const tab = async (page, name) => { await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name }).click(); };
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const shot = async (page, name, target) => {
   if (!SHOTS) return;
@@ -143,6 +144,7 @@ test('البرنامج على الهاتف 390: خط رأسي بلا تمرير 
 
 // الدفعة: الخط نُقل من محرر الدفعة إلى تبويب «الرحلة» في ملفها (R1 في تصور محرر رحلة الدفعة)
 const openJourney = async (page) => {
+  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   await page.locator('.data-table tbody tr', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
@@ -189,6 +191,7 @@ for (const width of [1440, 390]) {
 
 test('محرر الدفعة لم يعد يرسم الخط، ورابطه إلى تبويب «الرحلة» في ملفها', async ({ page }) => {
   await setup(page, 1440);
+  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   await page.locator('.data-table tbody tr', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: /^إجراءات أخرى للدفعة/ }).click();
   await page.getByRole('menuitem', { name: 'تحرير' }).click();

@@ -2,6 +2,7 @@
 // الإعداد مطوي افتراضيًا ويُفتح حين يكون قسمه هو المفتوح، والروابط القديمة تفتح شاشتها، وحال المجموعات محفوظة، والبحث يسمي المجموعة،
 // وقوائم ⋯ للأفعال الثانوية في المشاركين والجهات. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const people = [{ id: 'p1', full_name: 'سارة الأحمد', email: 's@x.com', job_title: 'مديرة', organization_id: 'o1', status: 'enrolled', placements: [], created_at: '2026-10-01' }];
@@ -126,6 +127,8 @@ test('المشاركون: «+ مشارك» ظاهر والاستيراد وفا�
 
 test('الهاتف 390: لا تمرير أفقي للصفحة والمجموعات وأزرارها في الشريط', async ({ page }) => {
   const nav = await open(page, '#/leaders/participants', { size: { width: 390, height: 844 } });
+  // المرحلة 6 من تصور الهاتف: المجموعات في قائمة خلف زر «الأقسام» بدل الشريط الأفقي
+  await openLaNav(page);
   await expect(groupBtn(nav, 'العمل')).toBeVisible();
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over).toBeLessThanOrEqual(1);
