@@ -52,7 +52,7 @@ export default function CohortMap({ items = [], onOpen }) {
                 return (
                   <td key={c.key}>
                     <button className={`chip ${TONE[cell.risk]}`} aria-pressed={!!on} onClick={() => choose(r.key, c.key, `${r.label} · ${c.label}`)}
-                      aria-label={`${r.label}، ${c.label}: ${participantsAr(cell.n)}${cell.stuck ? `، العالقون منهم ${cell.stuck}` : ''}${cell.late ? `، المتأخرون منهم ${cell.late}` : ''}`}>{cell.n}</button>
+                      aria-label={`${r.label}، ${c.label}: المشاركون ${cell.n}${cell.stuck ? `، العالقون منهم ${cell.stuck}` : ''}${cell.late ? `، المتأخرون منهم ${cell.late}` : ''}`}>{cell.n}</button>
                   </td>
                 );
               })}

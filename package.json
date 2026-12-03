@@ -8,7 +8,7 @@
   "description": "Milestone Impact — مصفوفة التأثير • هندسة اجتماعية",
   "dependencies": {
     "@simplewebauthn/browser": "13.3.0",
-    "docx": "9.5.1",
+    "docx": "9.16.2",
     "fflate": "0.8.3",
     "html-to-image": "1.11.13",
     "jspdf": "4.2.1",
@@ -44,10 +44,10 @@
   "devDependencies": {
     "@babel/eslint-parser": "^7.29.13",
     "@babel/plugin-syntax-jsx": "^7.29.7",
-    "@electric-sql/pglite": "^0.5.16",
-    "@playwright/test": "1.65.0",
+    "@electric-sql/pglite": "^0.6.1",
+    "@playwright/test": "1.65.1",
     "@vitejs/plugin-react": "^5.2.0",
-    "axe-core": "^4.10.3",
+    "axe-core": "^4.14.1",
     "eslint": "^8.57.1",
     "eslint-plugin-react": "^7.37.5",
     "jsdom": "^25.0.1",
