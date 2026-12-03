@@ -16,6 +16,7 @@ describe('حماية العمل بخطاف واحد', () => {
     expect(src('./screens/Settings.jsx')).toMatch(/useUnsavedGuard\(usersDirty/);
     const hb = src('./screens/Handbook.jsx');
     expect(hb).toMatch(/useBeforeUnload\(dirty\)/);
+    expect(hb).toMatch(/useUnsavedFlag\(dirty\)/);
     expect(hb).toMatch(/useBackClose\(onClose\)/);
     expect(hb).not.toMatch(/addEventListener\('beforeunload'/);
   });

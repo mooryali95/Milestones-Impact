@@ -22,7 +22,11 @@ describe('التنقل والصقل', () => {
     expect(la).toMatch(/\.dash-body \.la-tabs-grouped:not\(\.open\) \{ display: none; \}/);
   });
   it('الجداول العريضة على الهاتف في حاوية تمرير ظاهرة', () => {
-    expect(la).toMatch(/\.dash-body table:not\(\.la-matrix\) \{ display: block; max-width: 100%; overflow-x: auto;/);
+    // الحاوية هي التي تتمرر فيبقى الجدول جدولًا لقارئ الشاشة؛ الجدول بلا حاوية وحده يتمرر بنفسه
+    expect(la).toMatch(/\.dash-body \.table-wrap \{ max-width: 100%; overflow-x: auto; \}/);
+    expect(la).toMatch(/\.dash-body \.table-wrap > table:not\(\.la-matrix\) \{ min-width: max-content; \}/);
+    expect(la).toMatch(/\.dash-body :not\(\.table-wrap\) > table:not\(\.la-matrix\) \{ display: block; max-width: 100%; overflow-x: auto; \}/);
+    expect(la).not.toMatch(/\.dash-body table:not\(\.la-matrix\) \{ display: block/);
   });
   it('نص التلميح بتباين 4.5:1 على الأقل فوق الأبيض وخلفيات الرمل', () => {
     for (const t of ['ink-light', 'ink-muted']) {

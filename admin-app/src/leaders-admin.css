@@ -2091,14 +2091,18 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
   .dash-body .la-tabs-grouped.open > .la-tab-group { flex-wrap: wrap; flex: none; gap: var(--adm-gap-s); }
   .dash-body .la-tabs-grouped.open .la-tab-group-label { flex-basis: 100%; min-height: var(--adm-tap); }
   .dash-body .la-tabs-grouped.open > .la-tab-group > button:not(.la-tab-group-label) { min-height: var(--adm-tap); white-space: normal; }
-  /* الجداول العريضة: حاوية تمرير ظاهرة بشريطها وظل الحافة الذي يدل على ما لم يُعرض */
-  .dash-body table:not(.la-matrix) { display: block; max-width: 100%; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--ink-light) transparent;
+  /* الجداول العريضة: الحاوية هي التي تتمرر فيبقى الجدول جدولًا لقارئ الشاشة (Safari يُسقط دلالته مع display: block).
+     الجدول بلا حاوية يبقى على التمرير الذاتي احتياطًا */
+  .dash-body .table-wrap { max-width: 100%; overflow-x: auto; }
+  .dash-body .table-wrap > table:not(.la-matrix) { min-width: max-content; }
+  .dash-body :not(.table-wrap) > table:not(.la-matrix) { display: block; max-width: 100%; overflow-x: auto; }
+  .dash-body .table-wrap, .dash-body :not(.table-wrap) > table:not(.la-matrix) { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--ink-light) transparent;
     background:
       linear-gradient(to left, var(--brand-white) 30%, rgba(var(--rgb-brand-white), 0)) left / 24px 100% no-repeat local,
       linear-gradient(to right, var(--brand-white) 30%, rgba(var(--rgb-brand-white), 0)) right / 24px 100% no-repeat local,
       radial-gradient(farthest-side at 0 50%, rgba(var(--rgb-brand-graphite), .2), rgba(var(--rgb-brand-graphite), 0)) left / 10px 100% no-repeat scroll,
       radial-gradient(farthest-side at 100% 50%, rgba(var(--rgb-brand-graphite), .2), rgba(var(--rgb-brand-graphite), 0)) right / 10px 100% no-repeat scroll; }
-  .dash-body table:not(.la-matrix)::-webkit-scrollbar { height: var(--adm-dot); }
-  .dash-body table:not(.la-matrix)::-webkit-scrollbar-thumb { background: var(--ink-light); border-radius: var(--adm-dot); }
+  .dash-body .table-wrap::-webkit-scrollbar, .dash-body :not(.table-wrap) > table:not(.la-matrix)::-webkit-scrollbar { height: var(--adm-dot); }
+  .dash-body .table-wrap::-webkit-scrollbar-thumb, .dash-body :not(.table-wrap) > table:not(.la-matrix)::-webkit-scrollbar-thumb { background: var(--ink-light); border-radius: var(--adm-dot); }
 }
 .la-err.la-err-empty { background: var(--sand-light); color: var(--ink-soft); border: 1px dashed var(--line-strong); }

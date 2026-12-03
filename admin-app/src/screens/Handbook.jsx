@@ -20,6 +20,7 @@ import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, sortRows } from '../filters.js';
 import { Empty, Move, moveKeys, NoMatch, Spinner, StatusChip, useBackClose, useBeforeUnload, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { ScreenHead } from '../PageHeader.jsx';
+import { useUnsavedFlag } from '../../../shared/ui/unsaved-registry.js';
 import { keepSpot, saveQueue, takeSpot } from '../review-queue.js';
 import { CHAPTER_READY, CHAPTER_READY_TONE, chapterReady, countAr, DECIDER_AR, DIM_ROMAN, LEVELS as LEVEL_TITLES, levelFrom, RETURN_COUNT_AR, RUBRIC_SCALE, TERMS, TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
 import { REPO_EDIT_AR } from '../../../supabase/functions/leaders-api/content-lock.js';
@@ -121,6 +122,7 @@ function useGuard(key, v, setV, stale = null) {
     const t = setTimeout(() => writeDraft(key, v), 600);
     return () => clearTimeout(t);
   }, [v, dirty, key]);
+  useUnsavedFlag(dirty);
   useBeforeUnload(dirty);
   const guardClose = async (close) => {
     if (!dirty || await confirm('لديك تعديلات لم تُحفظ. إغلاق دون حفظ؟ تبقى مسودتها في هذا المتصفح.', { danger: true, ok: 'إغلاق دون حفظ' })) close();

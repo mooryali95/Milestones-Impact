@@ -100,12 +100,12 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
 
       {/* على الهاتف (المرحلة 5) يُطوى الشريط سطرًا واحدًا: السياق الحالي وزر يوسّع البقية، وعلى الحاسب يبقى كما هو.
           الزر مخفي على الحاسب، فكل السياقات تبقى في متناول اليد على كل مقاس */}
-      <nav className={`ctx-bar${ctxOpen ? ' open' : ''}`} aria-label="السياق">
+      <nav id="ctx-bar" className={`ctx-bar${ctxOpen ? ' open' : ''}`} aria-label="السياق">
         {CTXS.map(([k, l]) => (
           <button key={k} className={`ctx-tab${ctx === k ? ' active' : ''}`} data-ctx={k} aria-current={ctx === k ? 'page' : undefined} onClick={() => { setCtxOpen(false); setCtx(k); }}><span className="dot" />{l}{badge[k] > 0 && <span className={`ctx-badge${lateOf[k] ? ' late' : ''}`} aria-label={badgeLabel(badge[k], lateOf[k], partialOf[k])}>{badgeText(badge[k], partialOf[k])}</span>}</button>
         ))}
-        <button type="button" className="ctx-more" aria-expanded={ctxOpen} onClick={() => setCtxOpen((o) => !o)}>
-          {ctxOpen ? 'أخفِ السياقات' : 'كل السياقات'}{!ctxOpen && CTXS.some(([k]) => k !== ctx && badge[k] > 0) && <span className="ctx-more-dot" aria-label="في سياق آخر ما ينتظرك" />}
+        <button type="button" className="ctx-more" aria-expanded={ctxOpen} aria-controls="ctx-bar" onClick={() => setCtxOpen((o) => !o)}>
+          {ctxOpen ? 'أخفِ السياقات' : 'كل السياقات'}{!ctxOpen && CTXS.some(([k]) => k !== ctx && badge[k] > 0) && <><span className="ctx-more-dot" aria-hidden="true" /><span className="sr-only">، في سياق آخر ما ينتظرك</span></>}
         </button>
       </nav>
 
