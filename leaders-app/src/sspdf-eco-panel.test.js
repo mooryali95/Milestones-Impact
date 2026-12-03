@@ -133,6 +133,48 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     expect(e.c.pending()).toBe(0);
   });
 
+  it('خروج التركيز من المعيّن ولوحته يغلقها، وبين الزر واللوحة لا، وبعد الإزالة لا مستمع', async () => {
+    const e = env();
+    const hub = e.mount(); await hub.ready; e.door().click();
+    const out = (from, to) => from.dispatchEvent(new e.win.FocusEvent('focusout', { bubbles: true, relatedTarget: to }));
+    const row = e.panel().querySelector('[data-key="planner"]');
+    // من الصف إلى الزر، ومن الزر إلى الصف: داخل المعيّن
+    out(row, e.door()); out(e.door(), row);
+    expect(e.panel().className).toBe('eco-panel show');
+    // التركيز غادر النافذة كلها (تبويب آخر): لا هدف جديد، فلا إغلاق
+    out(row, null);
+    expect(e.panel().className).toBe('eco-panel show');
+    // Tab إلى عنصر خارج المعيّن: تُغلق، والتركيز لا يُسحب إلى الزر
+    e.doc.getElementById('other').focus();
+    out(row, e.doc.getElementById('other'));
+    expect([e.panel().className, e.door().getAttribute('aria-expanded'), e.doc.activeElement.id]).toEqual(['eco-panel show is-leaving', 'false', 'other']);
+    e.c.tick(ECO_EXIT_MS); expect(e.panel().className).toBe('eco-panel');
+    // Escape والضغط خارجها كما كانا
+    e.door().click(); e.key('Escape');
+    expect(e.panel().className).toBe('eco-panel show is-leaving');
+    e.c.tick(ECO_EXIT_MS);
+    // المغلقة لا يحرّكها خروج التركيز، وبعد الإزالة لا يبقى مستمع على الحاضن
+    out(e.door(), e.doc.getElementById('other'));
+    expect([e.panel().className, e.c.pending()]).toEqual(['eco-panel', 0]);
+    hub.destroy();
+    expect(() => out(e.host, e.doc.getElementById('other'))).not.toThrow();
+    const hubSrc = read('SSPDF/src/lib/ecoHub.js');
+    expect(hubSrc).toContain('host.addEventListener("focusout", onBlur);');
+    expect(hubSrc).toContain('host.removeEventListener("focusout", onBlur);');
+  });
+
+  it('المعيّن بلا كلمة: اسمه للقارئ الآلي وحده ولا تلميح عند التحويم، وتخفيف الحركة يوقف انتقالاته', async () => {
+    const e = env();
+    await e.mount().ready;
+    expect([e.door().getAttribute('aria-label'), e.door().hasAttribute('title'), e.door().textContent]).toEqual([ECO_TEXT.label, false, '']);
+    expect(read('SSPDF/src/lib/ecoHub.js')).not.toMatch(/\.title\s*=|"title"/);
+    const css = read('SSPDF/src/index.css');
+    expect(css).toContain('@media (prefers-reduced-motion: reduce) { .eco-door::before, .eco-door i, .eco-panel .eco-row { transition: none; } }');
+    const block = css.slice(css.indexOf('/* eco-hub:start */'), css.indexOf('/* eco-hub:end */'));
+    const moving = [...block.matchAll(/(\.eco-[^,{]*)\{[^}]*transition:/g)].map((m) => m[1]);
+    expect(moving).toEqual(['.eco-door::before', '.eco-door i', '.eco-panel .eco-row']);
+  });
+
   it('الضغط خارج اللوحة يغلقها، والفتح أثناء الخروج يلغيه', async () => {
     const e = env();
     await e.mount().ready; e.door().click();

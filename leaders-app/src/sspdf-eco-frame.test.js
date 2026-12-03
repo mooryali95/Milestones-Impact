@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
-import { ECO_FRAME_CSS, ECO_FRAME_MAX, ECO_FRAME_MIN, ecoFrameHold, openEcoFrame, paintEcoFrame, paintEcoTab } from '../../SSPDF/src/lib/ecoFrame.js';
+import { ECO_EARLY_CLASS, ECO_FRAME_BG, ECO_FRAME_CSS, ECO_FRAME_MAX, ECO_FRAME_MIN, ecoFrameHold, endEcoEarly, openEcoFrame, paintEcoFrame, paintEcoTab } from '../../SSPDF/src/lib/ecoFrame.js';
 import { hubCross } from '../../SSPDF/src/lib/ecoHub.js';
 
 const T = 'A'.repeat(43);
@@ -78,6 +78,49 @@ describe('SSPDF: لحظة العبور الواحدة', () => {
     expect(reduced).not.toMatch(/breath|deepen|eco-frame-open/);
     expect(css).not.toMatch(/content:"[^"]/);
     expect(css).not.toMatch(/[؀-ۿ]/);
+  });
+  it('الوصول بلا وميض أبيض: ملف مبكر من الموقع نفسه يلوّن الخلفية من أول رسم، للعابر وحده، ولا تعلق فئته', () => {
+    const code = read('SSPDF/public/eco-arrive.js');
+    // يُشغَّل الملف نفسه في صفحة: العنوان والمؤقّت محقونان
+    const run = (hash) => {
+      const win = page(), timers = [];
+      new Function('location', 'document', 'setTimeout', code)({ hash }, win.document, (fn, ms) => timers.push({ fn, ms }));
+      return { root: win.document.documentElement, timers, win };
+    };
+    for (const h of [`#eco=${T}`, '#eco-go=leaders', '#eco-ask=planner.abc']) {
+      const r = run(h);
+      expect(r.root.classList.contains(ECO_EARLY_CLASS), h).toBe(true);
+      // مهلة واحدة لا تزيد على أقصى بقاء الإطار، وبعدها تزول الفئة ولو لم تصل الحزمة
+      expect(r.timers.length).toBe(1);
+      expect(r.timers[0].ms).toBeLessThanOrEqual(ECO_FRAME_MAX);
+      r.timers[0].fn();
+      expect(r.root.classList.contains(ECO_EARLY_CLASS)).toBe(false);
+    }
+    for (const h of ['', '#', '#eco', '#project=1', '#x&eco=1', '#eco-other=1', '#ECO=1']) {
+      const r = run(h);
+      expect([r.root.className, r.timers.length], h).toEqual(['', 0]);
+    }
+    // صفحة لا يُوصل إلى مستندها: لا يرمي
+    expect(() => new Function('location', 'document', 'setTimeout', code)({ hash: '#eco=x' }, null, () => {})).not.toThrow();
+    // الحزمة تزيلها في كل حال، قبل React
+    const r = run('#eco-go=leaders');
+    endEcoEarly(r.win);
+    expect(r.root.classList.contains(ECO_EARLY_CLASS)).toBe(false);
+    expect(() => endEcoEarly(null)).not.toThrow();
+    const main = read('SSPDF/src/main.jsx');
+    expect(main).toMatch(/mountEcoArrival\(window\);\n[^\n]*\nendEcoEarly\(window\);/);
+    expect(main.indexOf('endEcoEarly(window);')).toBeLessThan(main.indexOf('createRoot('));
+    // الربط: سكربت من الموقع نفسه في الرأس قبل الحزمة (السياسة تمنع المضمَّن وتسمح بالنمط المضمَّن)، ولون الإطار نفسه
+    const html = read('SSPDF/index.html'), headers = read('SSPDF/public/_headers');
+    expect(html).toContain('<script src="/eco-arrive.js"></script>');
+    expect(html.indexOf('/eco-arrive.js')).toBeLessThan(html.indexOf('</head>'));
+    expect(html.indexOf('/eco-arrive.js')).toBeLessThan(html.indexOf('/src/main.jsx'));
+    expect(html).toContain(`html.${ECO_EARLY_CLASS}, html.${ECO_EARLY_CLASS} body { background: ${ECO_FRAME_BG}; }`);
+    expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/);
+    expect(headers).toMatch(/script-src 'self'[ ;]/);
+    expect(headers).toMatch(/style-src 'self' 'unsafe-inline'/);
+    expect(code).toContain(`"${ECO_EARLY_CLASS}"`);
+    expect(code).not.toMatch(/fetch|XMLHttpRequest|localStorage|sessionStorage|cookie|innerHTML/);
   });
   it('البقاء: لا ينفتح قبل 400، وينفتح مرة واحدة', () => {
     const c = clock();

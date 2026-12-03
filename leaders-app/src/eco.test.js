@@ -62,7 +62,13 @@ describe('المنظومة في القادة: الحراسة', () => {
   });
   it('العبور: التذكرة تصدر من جلسة العضو باستحقاق يُحسب على الخادم، والاستبدال فعل مفتوح يرد ردًّا واحدًا عند أي فشل', () => {
     const eco = src('supabase/functions/leaders-api/eco.ts');
-    expect(eco).toContain("p_entitled: ecoEntitled(gate, await eligibleNow(p))");
+    // الإصدار دالة واحدة للطريقين، والاستحقاق يُحسب فيها على الخادم: للمشارك من تسكيناته، ولمستخدم الأداة من حساب القادة بالبريد نفسه
+    expect(eco).toContain("p_entitled: ecoEntitled(gate, await eligible())");
+    expect(eco).toContain("return issueTicket(p.email, app, b, () => eligibleNow(p), ['participant', p.id], { app });");
+    expect(eco).toContain("return issueTicket(u.email, app, b, async () => (await toolAccount(u.email)).eligible, ['system', u.email], { app, from });");
+    expect(eco.match(/rpc\('eco_ticket_issue'/g).length).toBe(1);
+    expect(eco).toContain("await audit(actor[0], actor[1], 'eco.ticket', 'eco_tickets', null, null, meta);");
+    expect(eco).toContain('const ECO_HOP = new Set<string>();');
     // الاستحقاق بقاعدة بوابة البرنامج نفسها: مسار معتمد وهو داخل البرنامج، من تسكيناته لا من حالته وحدها
     expect(eco).toContain("if (!inProgram(p.status)) return false;");
     expect(eco).toContain("return !error && approvalOf(data || []).approved;");
@@ -100,6 +106,22 @@ describe('معيّن البوابة على الهاتف', () => {
     expect(css).toMatch(/\.eco-door \{[^}]*width: 44px; height: 44px/);
     expect(css).not.toContain('eco-door-hint'); expect(app).not.toContain('eco-door-hint');
     expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.eco-door::before \{ animation: eco-breath/);
+  });
+  it('التركيز حلقة ظاهرة 2px كحلقة الأدوات، وتخفيف الحركة يوقف انتقالات المعيّن وهو خارج .eco-root', () => {
+    const css = src('leaders-app/src/eco.css'), tools = src('SSPDF/src/index.css');
+    expect(css).toContain('.eco-door:focus-visible i { outline: 2px solid currentColor; outline-offset: 3px; }');
+    expect(tools).toContain('.eco-door:focus-visible i{outline:2px solid currentColor;outline-offset:3px}');
+    expect(css).not.toMatch(/\.eco-door:focus-visible i \{[^}]*box-shadow/);
+    const reduced = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduced).toContain('.eco-door::before, .eco-door i { transition: none; }');
+    // كل ما ينتقل في المعيّن مذكور في القاعدة
+    const moving = [...css.slice(0, css.lastIndexOf('@media (prefers-reduced-motion: reduce)')).matchAll(/(\.eco-door[^,{]*) \{[^}]*transition:/g)].map((m) => m[1]);
+    expect(moving).toEqual(['.eco-door::before', '.eco-door i']);
+  });
+  it('لا قائمة ربط مكررة في العميل: مصدرها الخادم وحده', () => {
+    expect(src('leaders-app/src/eco.js')).not.toContain('ECO_LINKABLE');
+    expect(ECO_TOOLS.map((t) => t.key)).toEqual(['leaders', 'planner', 'sspdf', 'matrix']);
+    expect(toolsOf(null)).toBe(ECO_TOOLS);
   });
 });
 

@@ -163,8 +163,8 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
     expect(window.open).toHaveBeenLastCalledWith('', '_blank');
     expect(call.mock.calls[0].slice(0, 2)).toEqual(['eco.ticket', { app: 'planner' }]);
   });
-  it('فشل العبور: يُغلق التبويب وتُعرض الجملة الواحدة', async () => {
-    call.mockResolvedValue({ success: false, message: 'غير ذلك' });
+  it('فشل العبور: يُغلق التبويب وتُعرض جملة الخادم حين يرفض', async () => {
+    call.mockResolvedValue({ success: false, message: 'محاولات كثيرة. انتظر قليلًا ثم حاول' });
     const tab = { opener: {}, close: vi.fn(), location: { replace: vi.fn() } };
     vi.spyOn(window, 'open').mockReturnValue(tab);
     await open();
@@ -173,7 +173,7 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
     expect(tab.close).toHaveBeenCalledTimes(1);
     expect(tab.location.replace).not.toHaveBeenCalled();
     const err = $('.eco-panel .eco-err');
-    expect([err.getAttribute('role'), err.textContent]).toEqual(['alert', 'تعذّر العبور الآن، حاول بعد قليل']);
+    expect([err.getAttribute('role'), err.textContent]).toEqual(['alert', 'محاولات كثيرة. انتظر قليلًا ثم حاول']);
     expect(doorBtn.classList.contains('is-crossing')).toBe(false);
   });
   it('الأنماط: ألوان الأدوات ومقاساتها، وهدف اللمس 44، ونبض العبور بقيمه', () => {
@@ -190,7 +190,9 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
   });
   it('النصوص: نصوص الأدوات للحالات نفسها، وبلا شرطات', () => {
     const gate = src('leaders-app/src/EcoGate.jsx'), app = src('leaders-app/src/App.jsx');
-    expect(app).toContain(`aria-label="${ECO_TEXT.label}" title="${ECO_TEXT.label}"`);
+    // المعيّن بلا كلمة: الاسم للقارئ الآلي وحده، ولا تلميح يظهر عند التحويم (قرار المالك)
+    expect(app).toContain(`className="eco-door" ref={ecoDoor} aria-label="${ECO_TEXT.label}" aria-haspopup="dialog"`);
+    expect(app).not.toMatch(/eco-door"[^>]*title=/);
     for (const t of [ECO_TEXT.label, ECO_TEXT.join, ECO_TEXT.joining, ECO_TEXT.joinFail]) expect(gate, t).toContain(t);
     expect(gate).not.toContain('جارٍ الدخول…');
     const said = [...gate.matchAll(/[>'"]([^<>'"{}]*[؀-ۿ][^<>'"{}]*)[<'"]/g)].map((m) => m[1]).filter((t) => !/^\s*\/[/*]/.test(t));

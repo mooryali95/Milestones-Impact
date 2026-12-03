@@ -228,11 +228,13 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
     list[to].focus({ preventScroll: true });
   };
   const onOut = (e) => { if (shown() && !host.contains(e.target)) close(false); };
+  // التركيز خرج من المعيّن ولوحته إلى عنصر آخر في الصفحة (Tab): تُغلق. بين الزر واللوحة لا تُغلق، ولا حين يغادر التركيز النافذة كلها
+  const onBlur = (e) => { if (shown() && e.relatedTarget && !host.contains(e.relatedTarget)) close(false); };
   const show = () => {
     if (btn) return;
     btn = el(doc, "button", "eco-door");
     btn.type = "button"; btn.id = "btnEco";
-    btn.setAttribute("aria-label", ECO_TEXT.label); btn.title = ECO_TEXT.label;
+    btn.setAttribute("aria-label", ECO_TEXT.label);
     btn.setAttribute("aria-haspopup", "menu"); btn.setAttribute("aria-expanded", "false"); btn.setAttribute("aria-controls", "ecoMenu");
     btn.appendChild(el(doc, "i")).setAttribute("aria-hidden", "true");
     btn.addEventListener("click", () => { if (shown()) close(false); else open(); });
@@ -241,11 +243,11 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
     live = el(doc, "span", "sr-only");
     live.setAttribute("role", "status");
     host.append(btn, panel, live);
-    doc.addEventListener("keydown", onKey); doc.addEventListener("pointerdown", onOut);
+    doc.addEventListener("keydown", onKey); doc.addEventListener("pointerdown", onOut); host.addEventListener("focusout", onBlur);
   };
   const hide = () => {
     settle();
-    doc.removeEventListener("keydown", onKey); doc.removeEventListener("pointerdown", onOut);
+    doc.removeEventListener("keydown", onKey); doc.removeEventListener("pointerdown", onOut); host.removeEventListener("focusout", onBlur);
     for (const n of [btn, panel, live]) if (n) n.remove();
     btn = null; panel = null; live = null; eco = null;
   };

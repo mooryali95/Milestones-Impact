@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // بمواصفة الأدوات نفسها (SSPDF/src/lib/ecoHub.js · hubCross): التبويب يُفتح مع الضغطة نفسها فلا يحجبه المتصفح ويُرسم فيه
 // إطار العبور، ثم تُطلب التذكرة بجلسة المشارك من عميل التطبيق (api.js · call) ويُوجَّه التبويب إليها في جزء الرابط بعد #
-// فلا تصل خادمًا. عند الفشل يُغلق التبويب وتُعرض جملة واحدة.
+// فلا تصل خادمًا. عند الفشل يُغلق التبويب وتُعرض جملة واحدة: جملة الخادم إن أجاب برفض، وإلا الجملة العامة.
 import { call } from './api.js';
 import { paintEcoTab } from './eco-frame.js';
 
@@ -16,20 +16,24 @@ export const ECO_TICKET_BACKOFF = [300, 900];
 const RETRY_ON = [500, 502, 503];
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-// يعيد رد التذكرة الناجح أو null. الإعادة هنا وحدها: ميزانية صفر تمنع إعادة العميل الداخلية فلا تتضاعف المحاولات.
-// رفض الخادم بجوابه (جلسة منتهية، غير مستحق) ليس عطلًا فلا يُعاد
-export async function ecoTicket(app, { ask = call, sleep = wait } = {}) {
+// الإعادة هنا وحدها: ميزانية صفر تمنع إعادة العميل الداخلية فلا تتضاعف المحاولات.
+// رفض الخادم بجوابه (جلسة منتهية، غير مستحق، محاولات كثيرة) ليس عطلًا فلا يُعاد، وجملته تُحفظ في why ليراها المستخدم.
+// انقطاع الشبكة والمهلة وعطل الخادم بلا جملة (why فارغة)، فتُعرض الجملة العامة
+async function ticketAnswer(app, { ask = call, sleep = wait } = {}) {
   for (let i = 0; ; i += 1) {
     let status = 0;
     const r = await Promise.resolve()
       .then(() => ask('eco.ticket', { app }, { net: { timeout: ECO_TICKET_TIMEOUT, budget: 0 }, seen: (s) => { status = s; } }))
       .catch(() => null);
-    if (r?.success && r.ticket) return r;
+    if (r?.success && r.ticket) return { r };
     const again = !r || r.code === 'network' || RETRY_ON.includes(status);
-    if (!again || i >= ECO_TICKET_TRIES - 1) return null;
+    if (!again) return { r: null, why: r.success === false && typeof r.message === 'string' ? r.message.trim() : '' };
+    if (i >= ECO_TICKET_TRIES - 1) return { r: null, why: '' };
     await sleep(ECO_TICKET_BACKOFF[Math.min(i, ECO_TICKET_BACKOFF.length - 1)]);
   }
 }
+// يعيد رد التذكرة الناجح أو null
+export async function ecoTicket(app, opts) { return (await ticketAnswer(app, opts)).r; }
 
 // العبور الذي تبدؤه الوجهة (المرحلة 5ب)، بمواصفة hubCross في الأدوات: لأداة أذن بها الخادم في الحال (hop) وعنوانها https،
 // يُفتح التبويب مع الضغطة نفسها على الأداة مباشرة بطلب عبور «#eco-go=leaders» وبلا تذكرة. الأداة تعود إلى القادة ببصمة سرها
@@ -50,10 +54,10 @@ export async function ecoCross(tool, { win = window, pulse = wait, ...opts } = {
   }
   const tab = win.open('', '_blank');
   paintEcoTab(tab);
-  const r = await ecoTicket(tool.key, opts);
+  const { r, why } = await ticketAnswer(tool.key, opts);
   if (!r) {
     try { tab?.close(); } catch { /* تبويب محجوب */ }
-    return { ok: false, message: ECO_CROSS_FAIL };
+    return { ok: false, message: why || ECO_CROSS_FAIL };
   }
   const to = `${String(r.url || tool.url).replace(/\/+$/, '')}/#eco=${r.ticket}`;
   if (tab) { try { tab.opener = null; } catch { /* يكفي التوجيه */ } tab.location.replace(to); } else win.location.assign(to);
