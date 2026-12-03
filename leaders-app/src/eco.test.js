@@ -72,7 +72,10 @@ describe('المنظومة في القادة: الحراسة', () => {
     // الاستحقاق بقاعدة بوابة البرنامج نفسها: مسار معتمد وهو داخل البرنامج، من تسكيناته لا من حالته وحدها
     expect(eco).toContain("if (!inProgram(p.status)) return false;");
     expect(eco).toContain("return !error && approvalOf(data || []).approved;");
-    expect(eco).toContain("if (!ECO_TICKET_RE.test(raw) || !ECO_REDEEM[app]) return no;");
+    expect(eco).toContain("if (!ECO_TICKET_RE.test(raw) || !ECO_REDEEM[app]) return fail('shape');");
+    // الرد واحد عند أي فشل، وسببه يذهب إلى سجل الدالة بلا هوية لا إلى الطالب
+    expect(eco).toContain("const fail = (why: string) => { note('redeem', app, why); return { success: true, ok: false }; };");
+    expect(eco).toContain("console.log(JSON.stringify({ eco: step, app: ECO_REDEEM[app] ? app : 'other', ok: false, why }));");
     expect(eco).toContain("const ECO_REDEEM: Record<string, string> = { planner: 'eco_planner_account', sspdf: 'eco_auth_account' };");
     expect(eco).not.toMatch(/b\.entitled|b\.gate|b\.status/);
     expect(index).toContain("'eco.redeem': (b) => ECO.redeem(b),");
