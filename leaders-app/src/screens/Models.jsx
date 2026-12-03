@@ -22,6 +22,7 @@ import logoDark from '../milestone-impact.svg';
 import { CHAPTER_STATUS_AR, chapterLockedAr, doerAr, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { isGateModel } from '../../../supabase/functions/leaders-api/model-review.js';
 import { hintForType } from '../../../supabase/functions/leaders-api/initiative-type.js';
+import { pastDueFields } from '../../../supabase/functions/leaders-api/learning-agreement.js';
 import { preSubmitHints } from '../presubmit.js';
 import { errorItems, isDestructive, saveStateOf, UNDO_MS } from '../form-ux.js';
 
@@ -33,13 +34,30 @@ const SOURCE = { chapter: 'إتمام باب', model: 'تقديم نموذج', r
 const date = (d) => (d ? new Date(d).toLocaleDateString('ar', { day: 'numeric', month: 'short' }) : '');
 
 // id للحقل الذي تسمّيه <label htmlFor>، وlabelId لما لا تسمّيه label (مجموعة الاختيار والجدول) فيُسمّى بـaria-labelledby
-function Field({ f, value, onChange, locked, initiative, objective, imp, id, labelId, modelKey, level, describedBy = undefined, required = false, invalid = false }) {
+// ما كتبه المشارك قبل ربط الحقل بالبطاقة (keep): يبقى ويُعرض بجانب المصدر إن اختلف عنه، ولا يُمحى
+const keptNote = (f, value, source) => {
+  const v = String(value ?? '').trim();
+  return f.keep && v && v !== String(source ?? '').trim() ? <small className="muted mf-kept">ما كتبته سابقًا: «{v}»</small> : null;
+};
+
+function Field({ f, value, onChange, locked, initiative, objective, sponsor = null, imp, id, labelId, modelKey, level, describedBy = undefined, required = false, invalid = false }) {
   // حقل اسم المشروع مصدره بطاقة المبادرة: يُعرض ولا يُكتب هنا
   if (f.bind === 'initiative') {
     return (
       <div className="mf-bound">
         <input id={id} className="input" disabled value={initiative || value || ''} placeholder="—" />
         {!initiative && <small className="muted">اكتب اسم المبادرة في «بطاقة المبادرة» فيظهر هنا وفي كل فصول وثيقتك.</small>}
+        {initiative && keptNote(f, value, initiative)}
+      </div>
+    );
+  }
+  // راعي المبادرة من البطاقة (اتفاق التعلم): يُقرأ ولا يُكتب مرتين، واختياري كما في البطاقة
+  if (f.bind === 'sponsor') {
+    return (
+      <div className="mf-bound">
+        <input id={id} className="input" disabled value={sponsor || value || ''} placeholder="—" />
+        <small className="muted">{sponsor ? 'من «الراعي» في بطاقة المبادرة. تعدّله هناك.' : 'إن ذكرت راعيًا في «بطاقة المبادرة» ظهر هنا. ليس شرطًا.'}</small>
+        {sponsor && keptNote(f, value, sponsor)}
       </div>
     );
   }
@@ -134,7 +152,10 @@ function Field({ f, value, onChange, locked, initiative, objective, imp, id, lab
   const desc = [describedBy, note ? hintId : null].filter(Boolean).join(' ') || undefined;
   const aria = { 'aria-required': required || undefined, 'aria-invalid': invalid || undefined };
   if (f.type === 'textarea') return <><textarea id={id} className="input" rows={4} disabled={locked} value={value || ''} aria-describedby={desc} {...aria} onChange={(e) => onChange(e.target.value)} />{note}</>;
-  if (kind === 'date') return <><WhenInput id={id} value={value} locked={locked} onChange={onChange} describedBy={desc} />{note}</>;
+  if (kind === 'date') {
+    // موعد يُطلب قادمًا (future، اتفاق التعلم): تنبيه عند الاختيار، والخادم يرفض التسليم بموعد مضى (pastDueFields)
+    return <><WhenInput id={id} value={value} locked={locked} onChange={onChange} describedBy={desc} />{note}{!locked && f.future && <PastNote f={f} value={value} />}</>;
+  }
   // الرقم والمبلغ: لا يُمحى شيء أثناء الكتابة («50 ألف ريال» نص قديم صالح)، والتنبيه وحده يرشد
   if (kind === 'number' || kind === 'money') {
     return <><input id={id} className="input" inputMode="decimal" disabled={locked} value={value || ''} placeholder="مثل 50000 أو 50 ألف" aria-describedby={desc} {...aria} onChange={(e) => onChange(e.target.value)} />{note}</>;
@@ -164,6 +185,10 @@ function Cell({ kind, locked, value, label, onChange }) {
 const WEEK_VAL = /^(?:ال)?(?:أسبوع|اسبوع|week|wk|w)\s*[:.]?\s*(\d{1,3})(?:\s*[-–—]\s*(\d{1,3}))?$/i;
 // مرساة الأسابيع (م6.4): بداية الدفعة من الخادم (cohort_start)، فيُعرض تاريخ الأسبوع بجانب رقمه. بلاها يبقى الرقم وحده
 const WeekAnchor = createContext(null);
+function PastNote({ f, value }) {
+  const anchor = useContext(WeekAnchor);
+  return pastDueFields([f], { [f.key]: value }, Date.now(), anchor).length ? <small className="alert warn small" role="status">اختر موعدًا بعد اليوم.</small> : null;
+}
 function WhenInput({ id, value, locked, onChange, label = undefined, compact = false, describedBy = undefined }) {
   const anchor = useContext(WeekAnchor);
   const v = latinDigits(String(value || '')).trim();
@@ -561,6 +586,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           <small><span lang="en">{dim?.short}</span> · {dim?.title} · من مستوى {levelOf(m.min_level).title} · <span className="mcode">{codeOf(m)}</span></small>
           <h2>{m.title_ar}</h2>
           <p>{m.summary_ar}</p>
+          {/* اتفاق التعلم: سطر بحسب بدء التدريب (agreementIntroAr في الخادم) */}
+          {d.intro_ar && <p className="model-intro" data-testid="model-intro">{d.intro_ar}</p>}
         </div>
         <span className="model-pts"><b>{m.points}</b>نقطة</span>
       </header>
@@ -616,13 +643,13 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
               {/* عنوان مجموعة يسبق الحقل (group في تعريفه)، مثل «تعمّق إن شئت» قبل الحقول الاختيارية في البطاقة */}
               {f.group && <p className="mf-group">{f.group}</p>}
               <div className={`mf mf-${f.type}${ok ? ' ok' : ''}${review ? ' review' : ''}${err ? ' err' : ''}`} id={`${fid}-box`} data-field={f.key}>
-                <label id={`${fid}-l`} htmlFor={single ? fid : undefined}><span className="mf-n" aria-hidden="true">{ok ? '✓' : i + 1}</span><span><b><Annotated text={f.label} />{f.required === false && <small className="mf-opt"> (اختياري)</small>}{chapter?.newFields?.includes(f.key) && <span className="chip gold sp-new"> جديد في مستواك</span>}<span className="sr-only">{ok ? '، مكتمل' : review ? '، يُراجع' : '، فارغ'}</span></b>{line && <small id={`${fid}-d`} className="mf-line">{isoLtr(line)}</small>}</span></label>
+                <label id={`${fid}-l`} htmlFor={single ? fid : undefined}><span className="mf-n" aria-hidden="true">{ok ? '✓' : i + 1}</span><span><b><Annotated text={f.label} />{f.required === false && !f.bind && <small className="mf-opt"> (اختياري)</small>}{chapter?.newFields?.includes(f.key) && <span className="chip gold sp-new"> جديد في مستواك</span>}<span className="sr-only">{ok ? '، مكتمل' : review ? '، يُراجع' : '، فارغ'}</span></b>{line && <small id={`${fid}-d`} className="mf-line">{isoLtr(line)}</small>}</span></label>
                 {err && <p id={`${fid}-e`} className="mf-err" data-testid="field-error"><span className="sr-only">خطأ: </span>أكمل هذا الحقل المطلوب.</p>}
                 {!locked && <FieldGuide f={f} g={g} />}
                 {/* داخل المبادرة وحدها (AssistantContext): المساعد نفسه بسياق اسم الحقل، والمسودة لا تُرسل */}
                 {!locked && <FieldAsk chapter={m.title_ar} field={f.label} compact={gv.askIcon} />}
                 <Field f={f} modelKey={m.key} level={m.level} id={single ? fid : undefined} labelId={`${fid}-l`} describedBy={desc}
-                  required={f.required !== false} invalid={tried && !full} locked={locked} value={answers[f.key]} onChange={(v) => set(f.key, v)} initiative={initiative} objective={d.objective} imp={d.imports?.[f.key]} />
+                  required={f.required !== false} invalid={tried && !full} locked={locked} value={answers[f.key]} onChange={(v) => set(f.key, v)} initiative={initiative} objective={d.objective} sponsor={d.sponsor || null} imp={d.imports?.[f.key]} />
                 {/* المثال للتعلم لا للنقل: تنبيه لا يمنع، ويراه المستشار في مراجعة الوثيقة أيضًا (example-check.js) */}
                 {!locked && nearExample(m.key, f.key, answers[f.key]) && <p className="alert warn small" role="status">هذا قريب جدًا من المثال المحلول. اكتبه من واقع مبادرتك، فالمستشار يرى هذا التنبيه أيضًا.</p>}
                 {/* بريد الراعي اختياري، لكن الناقص منه لا يصله طلب التأييد: يُنبَّه عند الكتابة لا في فحوص الوثيقة لاحقًا */}
