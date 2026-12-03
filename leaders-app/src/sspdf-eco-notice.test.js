@@ -7,7 +7,7 @@ import { JSDOM } from 'jsdom';
 import { ECO_NOTICE_FADE, ECO_NOTICE_STAY, showEcoNotice } from '../../SSPDF/src/lib/ecoNotice.js';
 
 const read = (p) => readFileSync(join(process.cwd(), p), 'utf8');
-const LINE = 'تعذّر العبور الآن، حاول بعد قليل';
+const LINE = 'لم يكتمل العبور، أعد المحاولة بعد لحظة';
 // مؤقّتات محقونة: الوقت يُقدَّم باليد فلا ينتظر الاختبار شيئًا
 function clock() {
   let t = 0, id = 0;

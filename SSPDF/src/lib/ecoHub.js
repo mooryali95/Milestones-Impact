@@ -1,8 +1,8 @@
 // المنظومة من داخل SSPDF (المرحلة 2 د2): معيّن في الترويسة يفتح الأدوات الأخرى.
-// لا يُخزَّن هنا شيء: الحال من leaders-api (eco.tool.*)، والإثبات جلسة الدخول نفسها يرسلها العميل ويتحقق منها الخادم،
+// لا يُخزَّن هنا من بياناته شيء (علامة اللمعة الأولى على الجهاز وحدها، ecoGlint): الحال من leaders-api (eco.tool.*)، والإثبات جلسة الدخول نفسها يرسلها العميل ويتحقق منها الخادم،
 // والبريد يؤخذ هناك من الجلسة لا من الطلب. من لا عضوية له ولا حساب في القادة لا يظهر له المعيّن أصلًا (قرار المالك 2026-12-02).
 import { fetchTimed, saveEcoIntent } from "./ecoSso";
-import { paintEcoTab } from "./ecoFrame";
+import { ecoPhase, paintEcoTab } from "./ecoFrame";
 
 const FROM = "sspdf";
 
@@ -48,11 +48,11 @@ export const hubJoin = (client, opts) => post(client, "eco.tool.join", {}, opts)
 
 // العبور (المرحلة 5أ): يُفتح التبويب في لحظة الضغط نفسها على الوجهة مباشرة بطلب عبور «#eco-go=<هذه الأداة>» وبلا تذكرة.
 // الوجهة تعود إلى هنا ببصمة سرها، فتصدر لها التذكرة مربوطة بمتصفحها (lib/ecoSso.js · consumeEcoHop).
-// عنوان الوجهة من حال المنظومة التي أعادها الخادم، ولا يُسلك هذا المسار إلا لوجهة أذن بها الخادم في الحال (hop). النبض يبقى لحظة ثم يهدأ: التبويب الجديد يحمل الإطار من أول رسم.
+// عنوان الوجهة من حال المنظومة التي أعادها الخادم، ولا يُسلك هذا المسار إلا لوجهة أذن بها الخادم في الحال (hop). اتساع الوهج يبقى لحظة ثم يهدأ: التبويب الجديد يحمل الإطار من أول رسم.
 // وقبل فتح التبويب تُكتب نيّة العبور (lib/ecoSso.js · saveEcoIntent): المصدر لا يصدر تذكرة لطلب لم يبدأ من ضغطة هنا.
 // بلا إذن الخادم أو بلا عنوان صالح في الحال أو بتخزين محجوب يجري العبور القديم: تبويب فارغ يُرسم فيه الإطار، ثم تُطلب التذكرة ويُوجَّه إليها في جزء الرابط بعد #.
 // عند فشله يُغلق التبويب ويعود النص ليُعرض، وطلب التذكرة يُعاد حتى ثلاث محاولات.
-export const ECO_CROSS_PULSE = 900;
+export const ECO_CROSS_PULSE = 600;
 export async function hubCross(client, app, { win = window, pulse = wait, ...opts } = {}) {
   const dest = app?.hop === true && typeof app?.url === "string" && /^https:\/\/[^/#?\s]+/.test(app.url) ? app.url.replace(/#.*$/, "") : null;
   if (dest && saveEcoIntent(win, app.key)) {
@@ -68,14 +68,29 @@ export async function hubCross(client, app, { win = window, pulse = wait, ...opt
   const res = await post(client, "eco.tool.ticket", { app: app.key }, opts, 3);
   if (!res || res.success !== true || !res.ticket || !res.url) {
     try { tab?.close(); } catch { /* تبويب محجوب */ }
-    return { ok: false, message: res?.message || "تعذّر العبور الآن، حاول بعد قليل" };
+    return { ok: false, message: res?.message || "لم يكتمل العبور، أعد المحاولة بعد لحظة" };
   }
   const to = String(res.url).replace(/#.*$/, "") + "#eco=" + res.ticket;
   if (tab) { try { tab.opener = null; } catch { /* متصفح يمنعها */ } tab.location.replace(to); } else win.location.assign(to);
   return { ok: true };
 }
 
-export const toolNote = (a) => (a.open ? (a.cross ? "يُفتح بحسابك مباشرة" : "يُفتح بدخوله المعتاد") : a.gate === "subscription" ? "باشتراك" : "يُفتح لك عند اعتماد مسارك");
+// سطور الحال تحت اسم الأداة: جدول واحد بالنص نفسه في القادة والمخطِّط (قرار المالك 2026-12-03). المفتوح «مفتوح لك» أيًّا كانت طريقة دخوله
+export const ECO_NOTE = { here: "أنت هنا", open: "مفتوح لك", matrix: "بعضوية المصفوفة", later: "يُفتح لك عند اعتماد مسارك" };
+export const toolNote = (a) => (a.open ? ECO_NOTE.open : a.gate === "subscription" ? ECO_NOTE.matrix : ECO_NOTE.later);
+
+// لمعة واحدة على المعيّن أول مرة يظهر على هذا الجهاز، ثم لا تعود (قرار المالك 2026-12-03): علامة واحدة في localStorage.
+// يعيد true إن كانت هذه أول مرة والحركة غير مخففة. مع تخفيف الحركة تُكتب العلامة بلا لمعة، ومع تخزين محجوب لا لمعة أصلًا
+export const ECO_GLINT_KEY = "eco.glint";
+export function ecoGlint(win = window) {
+  let first = false;
+  try {
+    first = win.localStorage.getItem(ECO_GLINT_KEY) !== "1";
+    if (first) win.localStorage.setItem(ECO_GLINT_KEY, "1");
+  } catch { return false; }
+  if (!first) return false;
+  try { return !win.matchMedia?.("(prefers-reduced-motion: reduce)").matches; } catch { return true; }
+}
 
 // ---------- المعيّن واللوحة (المرحلة 3: مواصفة واحدة في الأدوات كلها) ----------
 // البنية والنصوص والحركة هي نفسها في المخطِّط (src/ui/eco.js هناك)، وأنماطها كتلة eco-hub في index.css.
@@ -85,7 +100,7 @@ export const ECO_PANEL_EDGE = 8; // هامش اللوحة عن حافتي الش
 export const ECO_EXIT_MS = 160; // خروج اللوحة: خفوت وإزاحة يسيرة، ثم تُخفى
 export const ECO_TEXT = {
   label: "منظومة Milestone Impact",
-  here: "أنت هنا",
+  here: ECO_NOTE.here,
   pitch: "حسابك واحد في أدوات Milestone Impact كلها. ادخل المنظومة لتنتقل بينها بلا تسجيل دخول جديد.",
   join: "ادخل المنظومة",
   joining: "جارٍ الدخول",
@@ -141,7 +156,7 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
     n.textContent = text || "";
     n.hidden = !text;
   };
-  // العبور جارٍ: وهج المعيّن ينبض بلا كلمة، والنص للقارئ الآلي وحده
+  // العبور جارٍ: وهج المعيّن يثبت متسعًا بلا كلمة، والنص للقارئ الآلي وحده
   const crossing = (on) => {
     if (btn) btn.classList.toggle("is-crossing", on);
     if (live) live.textContent = on ? ECO_TEXT.crossing : "";
@@ -250,6 +265,9 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
   const show = () => {
     if (btn) return;
     btn = el(doc, "button", "eco-door");
+    // طور التنفس من الساعة لحظة ظهوره، ولمعة واحدة أول مرة على هذا الجهاز
+    ecoPhase(btn);
+    if (ecoGlint(win)) btn.classList.add("is-glint");
     btn.type = "button"; btn.id = "btnEco";
     btn.setAttribute("aria-label", ECO_TEXT.label);
     btn.setAttribute("aria-haspopup", "menu"); btn.setAttribute("aria-expanded", "false"); btn.setAttribute("aria-controls", "ecoMenu");

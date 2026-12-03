@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ECO_EXIT_MS, ECO_HERE_NOTE, SCENE_FULL_MS, SCENE_SHORT_MS, hubRows, markSceneSeen, sceneScale, sceneSeen } from './eco.js';
+import { ECO_EXIT_MS, ECO_HERE_NOTE, ECO_NOTE, SCENE_BASE_MS, SCENE_FULL_MS, SCENE_SHORT_MS, hubRows, markSceneSeen, sceneScale, sceneSeen } from './eco.js';
 import { ECO_EXIT_MS as TOOL_EXIT_MS, ECO_TEXT } from '../../SSPDF/src/lib/ecoHub.js';
 
 const call = vi.fn();
@@ -65,7 +65,7 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
     const r = hubRows(MEMBER);
     expect(r.map((t) => t.key)).toEqual(['leaders', 'planner', 'sspdf', 'notes', 'matrix']);
     expect(r[0]).toMatchObject({ here: true, note: 'أنت هنا' });
-    expect(r.map((t) => t.note).slice(1)).toEqual(['مرتبط بملفك', 'مفتوح لك مع البرنامج', 'مفتوح لكل عضو', 'باشتراك']);
+    expect(r.map((t) => t.note).slice(1)).toEqual(['مفتوح لك', 'مفتوح لك', 'مفتوح لك', 'بعضوية المصفوفة']);
     expect(r[4]).toMatchObject({ quiet: true, open: false });
     // سجل لا يذكر القادة، وقائمة ما قبل السجل: الصف الحالي أول دائمًا، والاسم اللاتيني معزول
     expect(hubRows({ apps: [APPS[2]] }).map((t) => t.key)).toEqual(['leaders', 'planner']);
@@ -87,7 +87,7 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
     expect([row('planner').tagName, row('sspdf').tagName]).toEqual(['BUTTON', 'BUTTON']);
     expect([row('notes').tagName, row('notes').getAttribute('href'), row('notes').getAttribute('target'), row('notes').getAttribute('rel')]).toEqual(['A', 'https://n', '_blank', 'noopener noreferrer']);
     expect([row('matrix').tagName, row('matrix').getAttribute('aria-disabled'), row('matrix').className]).toEqual(['DIV', 'true', 'eco-row is-quiet is-off']);
-    expect(row('matrix').querySelector('.eco-sub').textContent).toBe('باشتراك');
+    expect(row('matrix').querySelector('.eco-sub').textContent).toBe('بعضوية المصفوفة');
     // الاسم اللاتيني وحده معزول الاتجاه
     expect($$('.eco-panel bdi').map((b) => [b.textContent, b.getAttribute('lang')])).toEqual([['SSPDF', 'en']]);
     expect($('.eco-panel .eco-head').textContent).toBe('Milestone Impact');
@@ -121,7 +121,7 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
     expect(src('leaders-app/src/App.jsx')).toContain('const closeEco = useCallback(() => { setEcoOpen(false); requestAnimationFrame(() => ecoDoor.current?.focus({ preventScroll: true })); }, []);');
     expect(src('leaders-app/src/eco.css')).toContain('.eco-root.is-leaving .eco-hub { pointer-events: none; animation: eco-out .1s linear forwards; }');
   });
-  it('العبور: المعيّن ينبض ونص القارئ الآلي «جارٍ العبور»، ثم يهدأ عند النجاح', async () => {
+  it('العبور: وهج المعيّن يثبت متسعًا ونص القارئ الآلي «جارٍ العبور»، ثم يهدأ عند النجاح', async () => {
     let done;
     call.mockImplementation(() => new Promise((ok) => { done = ok; }));
     const tab = { opener: {}, close: vi.fn(), location: { replace: vi.fn() } };
@@ -176,16 +176,30 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
     expect([err.getAttribute('role'), err.textContent]).toEqual(['alert', 'محاولات كثيرة. انتظر قليلًا ثم حاول']);
     expect(doorBtn.classList.contains('is-crossing')).toBe(false);
   });
-  it('الأنماط: ألوان الأدوات ومقاساتها، وهدف اللمس 44، ونبض العبور بقيمه', () => {
+  it('الأنماط: ألوان الأدوات ومقاساتها، وهدف اللمس 44، وضغطة الصف، وثبات وهج العبور، وثلاثة أنفاس ثم سكون', () => {
     const css = src('leaders-app/src/eco.css'), brand = src('shared/css/brand.css');
     expect(brand).toContain('--brand-ink: #061318;');
     expect(brand).toContain('--brand-copper: #C79A4B;');
     expect(css).toContain('.eco-panel { --eco-petrol: var(--brand-ink); --eco-copper: var(--brand-copper);');
     expect(css).toMatch(/\.eco-panel \.eco-row \{[^}]*gap: 12px; width: 100%; min-height: 44px; margin: 0; padding: 12px 16px;/);
-    expect(css).toContain('.eco-panel .eco-mark { box-sizing: border-box; width: 8px; height: 8px; rotate: 45deg; border: 1px solid var(--eco-copper); flex-shrink: 0; }');
+    expect(css).toContain('.eco-panel .eco-mark { box-sizing: border-box; width: 8px; height: 8px; rotate: 45deg; border: 1px solid var(--eco-copper); flex-shrink: 0; transition: background-color var(--dur-fast), border-color var(--dur-fast); }');
     expect(css).toContain('.eco-panel .eco-row.is-here .eco-mark { background: var(--eco-copper); }');
-    expect(css).toContain('.eco-door.is-crossing::before { opacity: 1; scale: 1.9; animation: none; }');
-    expect(css).toContain('@keyframes eco-cross { from { opacity: 1; scale: 1.4; } to { opacity: 1; scale: 1.9; } }');
+    // ضغطة الصف نحاس 22%، ومعيّنه المفرّغ يمتلئ عند التحويم والتركيز والضغط، والصف الذي لا يُضغط لا يتغير
+    expect(css).toContain('.eco-panel .eco-row:active { background: color-mix(in srgb, var(--eco-copper) 22%, transparent); }');
+    expect(css).toContain('.eco-panel .eco-row:not([aria-disabled="true"]):is(:hover, :focus-visible, :active) .eco-mark { background: var(--eco-copper); border-color: var(--eco-copper); }');
+    expect(css.indexOf('.eco-panel .eco-row:active {')).toBeLessThan(css.indexOf('.eco-panel .eco-row[aria-disabled="true"] { background: none;'));
+    // العبور: الوهج يثبت عند 1.6 بلا نبض متكرر
+    expect(css).toContain('.eco-door.is-crossing::before { opacity: 1; scale: 1.6; animation: none; }');
+    expect(css).toContain('.eco-brand.is-crossing .d { scale: 1.18; }');
+    expect(css).not.toMatch(/eco-cross/);
+    // التنفس: ست أنصاف دورات (ثلاثة أنفاس) بطور من الساعة، ثم سكون عند نصف الشدة بلا قفزة. ولمعة واحدة 900 مللي ثانية
+    expect(css).toContain('.eco-door::before { animation: eco-breath calc(var(--dur-reveal) * 5) var(--ease-soft) 6 alternate forwards, eco-rest var(--dur-reveal) var(--ease-soft) forwards; animation-delay: var(--eco-t, 0ms), calc(var(--dur-reveal) * 30 + var(--eco-t, 0ms)); }');
+    expect(css).toContain('@keyframes eco-rest { to { opacity: .5; scale: 1; } }');
+    expect(css).toContain('animation: eco-glint .9s var(--ease-soft) both; }');
+    expect(css).not.toMatch(/infinite/);
+    expect(src('shared/css/motion-tokens.css')).toMatch(/--dur-reveal:\s*0?\.8s/);
+    const calm = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(calm).not.toMatch(/eco-breath|eco-glint|eco-rest/);
     expect(src('shared/css/motion-tokens.css')).toMatch(/--ease-soft:\s*cubic-bezier\(0?\.4, 0, 0?\.2, 1\)/);
   });
   it('على الهاتف الأدوات أولًا بالترتيب البصري وحده: قاعدة الشاشة الضيقة قائمة، وقواعد سطح المكتب والمستند كما هي', () => {
@@ -196,7 +210,7 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
     const narrow = css.slice(at, end);
     expect(narrow).toContain('.eco-hall, .eco-hall > .eco-rv:first-child { display: contents; }');
     expect(narrow).toContain('.eco-main > .eco-sec, .eco-main > .eco-panel { order: 1; }');
-    expect(narrow).toContain('.eco-ledger, .eco-pass { order: 2; }');
+    expect(narrow).toContain('.eco-pass { order: 2; }');
     expect(narrow).toContain('.eco-foot { order: 3; }');
     // سطح المكتب: القواعد بنصها، ولا ترتيب بصري خارج قاعدة الشاشة الضيقة
     const wide = css.slice(0, at) + css.slice(end);
@@ -204,10 +218,13 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
     expect(wide).toContain('.eco-main { display: grid; gap: 34px; padding-block: 44px 28px; }');
     expect(wide).toContain('.eco-hall { display: grid; gap: 28px; align-items: center; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); }');
     expect(wide).toContain('.eco-hall > div { display: grid; gap: 14px; min-width: 0; }');
-    expect(wide).toContain('.eco-ledger { display: grid; grid-template-columns: repeat(3, 1fr); margin: 6px 0 0; padding: 0; list-style: none; border-block: 1px solid var(--e-line); }');
+    // العدّاد لا يُعرض (قرار المالك 2026-12-03): بلا أنماط له، وأرقامه باقية للقارئ الآلي وحده
+    expect(css).not.toContain('.eco-ledger');
+    expect(gate).toContain('<ul className="eco-ledger sr-only" aria-label="ملفك في المنظومة">');
+    expect(src('leaders-app/src/styles.css')).toContain('.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }');
     expect(wide).toContain('.eco-sec { display: flex; align-items: center; gap: 14px; color: var(--e-muted); font-size: 14px; margin: 0; font-weight: 400; }');
     // المستند: الترحيب فالسجل فالبطاقة فالأدوات، ولا ما يُركَّز عليه في السجل أو البطاقة
-    const order = ['<h1>', 'className="eco-ledger"', 'className="eco-pass eco-rv"', 'className="eco-sec eco-rv"', 'className="eco-panel eco-rv"', 'className="eco-foot"'].map((t) => gate.indexOf(t));
+    const order = ['<h1>', 'className="eco-ledger sr-only"', 'className="eco-pass eco-rv"', 'className="eco-sec eco-rv"', 'className="eco-panel eco-rv"', 'className="eco-foot"'].map((t) => gate.indexOf(t));
     expect(order.every((n) => n > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(gate.slice(order[1], order[3])).not.toMatch(/<button|<a |tabIndex|<input/);
@@ -215,7 +232,7 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
   it('النصوص: نصوص الأدوات للحالات نفسها، وبلا شرطات', () => {
     const gate = src('leaders-app/src/EcoGate.jsx'), app = src('leaders-app/src/App.jsx');
     // المعيّن بلا كلمة: الاسم للقارئ الآلي وحده، ولا تلميح يظهر عند التحويم (قرار المالك)
-    expect(app).toContain(`className="eco-door" ref={ecoDoor} aria-label="${ECO_TEXT.label}" aria-haspopup="dialog"`);
+    expect(app).toContain(`className="eco-door" ref={ecoDoorRef} aria-label="${ECO_TEXT.label}" aria-haspopup="dialog"`);
     expect(app).not.toMatch(/eco-door"[^>]*title=/);
     for (const t of [ECO_TEXT.label, ECO_TEXT.join, ECO_TEXT.joining, ECO_TEXT.joinFail]) expect(gate, t).toContain(t);
     expect(gate).not.toContain('جارٍ الدخول…');
@@ -226,10 +243,10 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
 });
 
 describe('مشهد الدخول: كامل في أول مرة ثم مضغوط، ويُتخطى', () => {
-  it('المعامل واحد: 1 في أول مرة، وبعدها نحو ثانيتين من 6.19', () => {
-    expect([SCENE_FULL_MS, SCENE_SHORT_MS]).toEqual([6190, 2000]);
-    expect(sceneScale(true)).toBe(1);
-    expect(sceneScale(false)).toBeCloseTo(2000 / 6190, 10);
+  it('المعامل واحد على الطول الأصلي 6.19: نحو 3.2 ثانية في أول مرة، وبعدها نحو 700 مللي ثانية', () => {
+    expect([SCENE_BASE_MS, SCENE_FULL_MS, SCENE_SHORT_MS]).toEqual([6190, 3200, 700]);
+    expect(sceneScale(true)).toBeCloseTo(3200 / 6190, 10);
+    expect(sceneScale(false)).toBeCloseTo(700 / 6190, 10);
     expect(sceneSeen()).toBe(false);
     markSceneSeen();
     expect(sceneSeen()).toBe(true);
@@ -238,21 +255,25 @@ describe('مشهد الدخول: كامل في أول مرة ثم مضغوط، �
     Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new Error('blocked'); } });
     try { expect(sceneSeen()).toBe(false); expect(() => markSceneSeen()).not.toThrow(); } finally { Object.defineProperty(window, 'localStorage', real); }
   });
-  it('أول مرة كاملًا، وبعدها الخطوات نفسها بالترتيب نفسه وكل مدة وتأخير مضروب في المعامل', async () => {
+  it('أول مرة نحو 3.2 ثانية، وبعدها الخطوات نفسها بالترتيب نفسه وكل مدة وتأخير مضروب في المعامل', async () => {
     const waits = [];
     const realSet = globalThis.setTimeout;
-    vi.spyOn(globalThis, 'setTimeout').mockImplementation((fn, ms, ...a) => { waits.push(ms); return realSet(fn, ms > 100 ? 1 : ms, ...a); });
-    const play = async () => { anims = []; waits.length = 0; await open(); await tick(5); await tick(5); const c = sceneCalls(), w = waits.filter((ms) => ms > 100); await act(async () => { root.unmount(); }); root = null; return { c, w }; };
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation((fn, ms, ...a) => { waits.push(ms); return realSet(fn, ms > 50 ? 1 : ms, ...a); });
+    const play = async () => { anims = []; waits.length = 0; await open(); await tick(5); await tick(5); const c = sceneCalls(), w = waits.filter((ms) => ms > 50); await act(async () => { root.unmount(); }); root = null; return { c, w }; };
     const full = await play();
     expect(localStorage.getItem('mi_eco_scene_seen')).toBe('1');
     const short = await play();
-    // المشهد الكامل بمدده كما كانت
-    expect(full.c.slice(0, 4)).toEqual([{ at: 'eco-veil', duration: 560, delay: 0 }, { at: 'eco-glow', duration: 1100, delay: 180 }, { at: 'eco-gem', duration: 620, delay: 200 }, { at: 'eco-gem', duration: 1150, delay: 620 }]);
+    // أول مرة: خطوات المشهد الأصلي بترتيبها، وكل مدة وتأخير مضروب في معامل أول مرة، والمجموع 3.2 ثانية
+    const kf = SCENE_FULL_MS / SCENE_BASE_MS;
+    const near = (a, b) => expect(a).toBeCloseTo(b, 6);
+    [{ at: 'eco-veil', duration: 560, delay: 0 }, { at: 'eco-glow', duration: 1100, delay: 180 }, { at: 'eco-gem', duration: 620, delay: 200 }, { at: 'eco-gem', duration: 1150, delay: 620 }]
+      .forEach((b, i) => { expect(full.c[i].at).toBe(b.at); near(full.c[i].duration, b.duration * kf); near(full.c[i].delay, b.delay * kf); });
     const cap = (x) => x.c.find((a) => a.at === 'eco-cap');
     const fade = (x) => x.c.filter((a) => a.at === 'eco-intro').pop();
-    expect([cap(full).delay + cap(full).duration, full.w, fade(full).duration]).toEqual([4110, [760], 1320]);
-    expect(cap(full).delay + cap(full).duration + full.w[0] + fade(full).duration).toBe(SCENE_FULL_MS);
-    // المضغوط: العدد والترتيب والعناصر كما هي، والمجموع ثانيتان
+    near(cap(full).delay + cap(full).duration, 4110 * kf); near(full.w[0], 760 * kf); near(fade(full).duration, 1320 * kf);
+    expect(full.w.length).toBe(1);
+    near(cap(full).delay + cap(full).duration + full.w[0] + fade(full).duration, SCENE_FULL_MS);
+    // بعدها: العدد والترتيب والعناصر كما هي، والمجموع 700 مللي ثانية
     const k = SCENE_SHORT_MS / SCENE_FULL_MS;
     expect(short.c.length).toBe(full.c.length);
     expect(full.c.length).toBeGreaterThan(15);
@@ -261,7 +282,7 @@ describe('مشهد الدخول: كامل في أول مرة ثم مضغوط، �
       expect(a.duration).toBeCloseTo(full.c[i].duration * k, 6);
       expect(a.delay).toBeCloseTo(full.c[i].delay * k, 6);
     });
-    expect(short.w[0]).toBeCloseTo(760 * k, 6);
+    expect(short.w[0]).toBeCloseTo(full.w[0] * k, 6);
     expect(cap(short).delay + cap(short).duration + short.w[0] + fade(short).duration).toBeCloseTo(SCENE_SHORT_MS, 6);
   });
   it('المشهد ينتهي وحده إلى صفحة المنظومة، والتركيز إلى شعارها', async () => {

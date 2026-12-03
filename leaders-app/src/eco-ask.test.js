@@ -10,9 +10,10 @@ import { ECO_ASK_LEAVE_MS, ECO_ASK_TIMEOUT, _resetEcoAsk, consumeEcoAsk, onEcoNo
 import { ECO_CROSS_FAIL, ECO_CROSS_PULSE, ECO_FROM, ECO_INTENT_KEY, ECO_INTENT_TTL, ecoCross, ecoDirect, saveEcoIntent, takeEcoIntent } from './eco-cross.js';
 import { ECO_FRAME_OUT, ECO_FRAME_OUT_REDUCED, openEcoFrame, paintEcoFrame } from './eco-frame.js';
 import * as sspdfFrame from '../../SSPDF/src/lib/ecoFrame.js';
+import * as leadersFrame from './eco-frame.js';
 import * as sspdfSso from '../../SSPDF/src/lib/ecoSso.js';
 import { hubRows } from './eco.js';
-import { ECO_CROSS_PULSE as TOOL_PULSE } from '../../SSPDF/src/lib/ecoHub.js';
+import { ECO_CROSS_PULSE as TOOL_PULSE, ECO_GLINT_KEY as SSPDF_GLINT_KEY, ecoGlint as sspdfGlint } from '../../SSPDF/src/lib/ecoHub.js';
 import { ECO_LEAVE_MS, takeEcoHop } from '../../SSPDF/src/lib/ecoSso.js';
 
 const C = 'c'.repeat(43), T = 'T'.repeat(43);
@@ -185,7 +186,7 @@ describe('طلب العبور عند القادة: الإصدار والتوجي
       expect([frame(win), heard, takeEcoNotice()], JSON.stringify(line)).toEqual([null, [line], null]);
       off();
     }
-    expect(ECO_CROSS_FAIL).toBe('تعذّر العبور الآن، حاول بعد قليل');
+    expect(ECO_CROSS_FAIL).toBe('لم يكتمل العبور، أعد المحاولة بعد لحظة');
     expect(ECO_CROSS_FAIL).toBe(sspdfSso.ECO_HOP_FAIL);
   });
   it('السطر يُحفظ لمن يسأل بعد زوال الإطار ولو لم يكن مستمع، ومستمع يرمي لا يُسقط الإقلاع', async () => {
@@ -215,8 +216,8 @@ describe('طلب العبور عند القادة: الإصدار والتوجي
     const blocked = { get localStorage() { throw new Error('blocked'); } };
     expect([saveEcoIntent(blocked, 'sspdf'), takeEcoIntent(blocked, 'sspdf')]).toEqual([false, false]);
   });
-  it('انفتاح الإطار: الفئة ثم الإزالة بعد 600، أو 200 بحركة مخففة، وafter بعد الإزالة، وبلا طبقة فورًا', () => {
-    for (const [reduce, ms] of [[false, 600], [true, 200]]) {
+  it('انفتاح الإطار: الفئة ثم الإزالة بعد 520، أو 200 بحركة مخففة، وafter بعد الإزالة، وبلا طبقة فورًا', () => {
+    for (const [reduce, ms] of [[false, 520], [true, 200]]) {
       const win = winOf('');
       win.matchMedia = () => ({ matches: reduce });
       const c = clock();
@@ -306,7 +307,7 @@ describe('لوحة الأدوات: العبور المباشر بإذن الخا
     // النيّة كُتبت قبل فتح التبويب، لهذه الأداة وبوقتها
     const intent = JSON.parse(atOpen);
     expect([intent.app, Object.keys(intent).sort(), Date.now() - intent.t < 5000]).toEqual(['sspdf', ['app', 't'], true]);
-    expect([calls, pulses, tab.opener]).toEqual([[], [900], null]);
+    expect([calls, pulses, tab.opener]).toEqual([[], [600], null]);
     // الأداة تفهم الطلب كما يكتبه القادة
     expect(takeEcoHop('#eco-go=leaders')).toMatchObject({ go: 'leaders', found: true });
   });
@@ -330,5 +331,39 @@ describe('لوحة الأدوات: العبور المباشر بإذن الخا
     const row = hubRows({ member: true, apps, links: [] }).find((t) => t.key === 'sspdf');
     expect([row.hop, row.url, ecoDirect(row)]).toEqual([true, 'https://s', 'https://s']);
     for (const t of hubRows({ member: true, links: [] })) expect(ecoDirect(t)).toBeNull();
+  });
+});
+
+// التهذيب (قرار المالك 2026-12-03): القادة بمواصفة الأدوات في طور التنفس ولون شريط المتصفح واللمعة الأولى
+describe('القادة: طور التنفس ولون الشريط واللمعة الأولى بمواصفة الأدوات', () => {
+  it('الدوال هي دوال الأدوات، والمدد مددها', () => {
+    const norm = (f) => String(f).replace(/"/g, "'").replace(/\s+/g, ' ');
+    for (const k of ['ecoPhase', 'holdEcoTheme', 'restoreEcoTheme']) expect(norm(leadersFrame[k]), k).toBe(norm(sspdfFrame[k]));
+    expect(norm(leadersFrame.ecoGlint)).toBe(norm(sspdfGlint));
+    expect([leadersFrame.ECO_BREATH_MS, leadersFrame.ECO_GLINT_KEY, ECO_FRAME_OUT, ECO_CROSS_PULSE]).toEqual([sspdfFrame.ECO_BREATH_MS, SSPDF_GLINT_KEY, sspdfFrame.ECO_FRAME_OUT, TOOL_PULSE]);
+    expect([ECO_FRAME_OUT, ECO_CROSS_PULSE, sspdfFrame.ECO_FRAME_MIN, sspdfFrame.ECO_FRAME_MAX]).toEqual([520, 600, 240, 8000]);
+    const main = readFileSync(join(process.cwd(), 'leaders-app/src/main.jsx'), 'utf8');
+    expect(main.indexOf('ecoPhase(document.documentElement);')).toBeGreaterThan(-1);
+    expect(main.indexOf('ecoPhase(document.documentElement);')).toBeLessThan(main.indexOf('createRoot('));
+    const app = readFileSync(join(process.cwd(), 'leaders-app/src/App.jsx'), 'utf8');
+    expect(app).toContain("ecoPhase(n);\n    if (ecoGlint(window)) n.classList.add('is-glint');");
+  });
+  it('لون الشريط: إطار طلب العبور يحجزه، ويعود بقيمته الأصلية عند انفتاحه أو إزالته', () => {
+    const themed = () => {
+      const win = new JSDOM('<!doctype html><html><head><meta name="theme-color" content="#0B272F"></head><body></body></html>').window;
+      return { win, meta: win.document.querySelector('meta[name="theme-color"]') };
+    };
+    const a = themed();
+    const layer = paintEcoFrame(a.win.document);
+    leadersFrame.holdEcoTheme(a.win.document);
+    expect(a.meta.getAttribute('content')).toBe('#061318');
+    let fire = null;
+    openEcoFrame(layer, { win: a.win, setTimer: (fn, ms) => { fire = { fn, ms }; } });
+    expect([a.meta.getAttribute('content'), fire.ms]).toEqual(['#061318', 520]);
+    fire.fn();
+    expect([a.meta.getAttribute('content'), a.meta.hasAttribute('data-eco-was')]).toEqual(['#0B272F', false]);
+    const src = readFileSync(join(process.cwd(), 'leaders-app/src/eco-ask.js'), 'utf8');
+    expect(src).toContain('_frame = paintEcoFrame(win.document); if (_frame) holdEcoTheme(win.document);');
+    expect(src).toContain('if (layer) restoreEcoTheme(layer.ownerDocument); layer?.remove();');
   });
 });

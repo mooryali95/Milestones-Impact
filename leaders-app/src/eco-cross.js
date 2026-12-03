@@ -8,7 +8,7 @@ import { call } from './api.js';
 import { paintEcoTab } from './eco-frame.js';
 
 export const ECO_CROSSING = 'جارٍ العبور';
-export const ECO_CROSS_FAIL = 'تعذّر العبور الآن، حاول بعد قليل';
+export const ECO_CROSS_FAIL = 'لم يكتمل العبور، أعد المحاولة بعد لحظة';
 // مهلة كل محاولة 4 ثوانٍ. ثلاث محاولات على الأكثر عند انقطاع الشبكة أو المهلة أو 500/502/503، بتراجع 300 ثم 900 مللي ثانية.
 export const ECO_TICKET_TIMEOUT = 4000;
 export const ECO_TICKET_TRIES = 3;
@@ -37,11 +37,11 @@ export async function ecoTicket(app, opts) { return (await ticketAnswer(app, opt
 
 // العبور الذي تبدؤه الوجهة (المرحلة 5ب)، بمواصفة hubCross في الأدوات: لأداة أذن بها الخادم في الحال (hop) وعنوانها https،
 // يُفتح التبويب مع الضغطة نفسها على الأداة مباشرة بطلب عبور «#eco-go=leaders» وبلا تذكرة. الأداة تعود إلى القادة ببصمة سرها
-// فتصدر لها التذكرة مربوطة بمتصفحها (eco-ask.js). النبض يبقى لحظة ثم يهدأ: التبويب الجديد يحمل إطاره من أول رسم.
+// فتصدر لها التذكرة مربوطة بمتصفحها (eco-ask.js). اتساع الوهج يبقى لحظة ثم يهدأ: التبويب الجديد يحمل إطاره من أول رسم.
 // وقبل فتح التبويب تُكتب نيّة العبور (saveEcoIntent): القادة لا يصدر تذكرة مربوطة لطلب لم يبدأ من ضغطة هنا (eco-ask.js).
 // بلا إذن الخادم أو بلا عنوان صالح أو بتخزين محجوب يجري العبور بالتذكرة كما كان.
 export const ECO_FROM = 'leaders';
-export const ECO_CROSS_PULSE = 900;
+export const ECO_CROSS_PULSE = 600;
 export const ecoDirect = (tool) => (tool?.hop === true && typeof tool?.url === 'string' && /^https:\/\/[^/#?\s]+/.test(tool.url) ? tool.url.replace(/#.*$/, '') : null);
 
 // نيّة العبور، بمواصفة الأدوات نفسها (SSPDF/src/lib/ecoSso.js · saveEcoIntent وtakeEcoIntent): طلب «#eco-ask» وحده لا يثبت أن

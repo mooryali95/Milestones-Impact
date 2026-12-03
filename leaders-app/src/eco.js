@@ -5,7 +5,7 @@
 // إلا تفضيل الوضع الفاتح أو الداكن لصفحة المنظومة وعلامة أن مشهد الدخول عُرض، على هذا الجهاز وحده.
 import { SITES } from '../../supabase/functions/_shared/sites.js';
 
-// أدوات المنظومة بترتيب عرضها. gate: home التطبيق نفسه، free لكل عضو، program مجانًا لمن في البرنامج أو أنهاه، subscription باشتراك
+// أدوات المنظومة بترتيب عرضها. gate: home التطبيق نفسه، free لكل عضو، program مجانًا لمن في البرنامج أو أنهاه، subscription بعضوية المصفوفة
 export const ECO_TOOLS = [
   { key: 'leaders', name: 'القادة', about: 'برنامجك ومبادرتك وشهادتك.', gate: 'home' },
   { key: 'planner', name: 'المخطِّط', about: 'جدولة المشروع والمسار الحرج والموارد.', gate: 'program', url: SITES.planner },
@@ -21,14 +21,15 @@ export const toolName = (k, s) => toolsOf(s).find((t) => t.key === k)?.name || k
 export const foundApps = (s) => toolsOf(s).map((t) => t.key).filter((k) => s?.found?.[k] === true && !(s?.links || []).includes(k));
 const has = (s, k) => (s?.links || []).includes(k);
 
-// حال أداة للعضو: open مفتوحة له الآن، وlocked ليست له بعد. note سطر واحد تحت اسمها
+// سطور الحال تحت اسم الأداة: جدول واحد بنص الأدوات نفسه (SSPDF/src/lib/ecoHub.js · ECO_NOTE)، فيقرأ العضو الجملة نفسها أينما فتح اللوحة
+export const ECO_NOTE = { here: 'أنت هنا', open: 'مفتوح لك', matrix: 'بعضوية المصفوفة', later: 'يُفتح لك عند اعتماد مسارك' };
+// حال أداة للعضو: open مفتوحة له الآن، وإلا فليست له بعد. note سطر واحد تحت اسمها
 export function toolState(tool, s) {
-  if (tool.gate === 'home') return { open: true, note: 'مرتبط بملفك', here: true };
+  if (tool.gate === 'home') return { open: true, note: ECO_NOTE.open, here: true };
   const linked = has(s, tool.key);
-  if (tool.gate === 'subscription') return linked ? { open: true, note: 'مرتبط بملفك' } : { open: false, note: 'باشتراك' };
-  if (tool.gate === 'free') return { open: true, note: linked ? 'مرتبط بملفك' : 'مفتوح لكل عضو' };
-  if (linked) return { open: true, note: 'مرتبط بملفك' };
-  return s?.eligible ? { open: true, note: 'مفتوح لك مع البرنامج' } : { open: false, note: 'يُفتح لك عند اعتماد مسارك' };
+  if (tool.gate === 'subscription') return linked ? { open: true, note: ECO_NOTE.open } : { open: false, note: ECO_NOTE.matrix };
+  if (tool.gate === 'free' || linked || s?.eligible) return { open: true, note: ECO_NOTE.open };
+  return { open: false, note: ECO_NOTE.later };
 }
 
 export function ledger(s) {
@@ -39,7 +40,7 @@ export function ledger(s) {
 
 // صفوف لوحة الأدوات بمواصفة الأدوات (SSPDF/src/lib/ecoHub.js · hubRows): الأداة الحالية أولًا («أنت هنا»، لا تُضغط)،
 // ثم الأدوات الأخرى بترتيب السجل، والمصفوفة صف هادئ أخير. لكل صف حاله (toolState) كما هي
-export const ECO_HERE_NOTE = 'أنت هنا';
+export const ECO_HERE_NOTE = ECO_NOTE.here;
 export function hubRows(s) {
   const all = toolsOf(s).map((t) => ({ ...t, ...toolState(t, s) }));
   const rest = all.filter((t) => !t.here), quiet = (t) => t.key === 'matrix';
@@ -59,11 +60,13 @@ const THEME_KEY = 'mi_eco_theme';
 export const savedTheme = () => { try { const v = localStorage.getItem(THEME_KEY); return v === 'dark' || v === 'light' ? v : null; } catch { return null; } };
 export const saveTheme = (v) => { try { localStorage.setItem(THEME_KEY, v); } catch { /* يكفي الوضع في هذه الجلسة */ } };
 
-// مشهد الدخول: كاملًا في أول مرة على هذا الجهاز، وبعدها التسلسل نفسه مضغوطًا بمعامل واحد على مدده وتأخيراته كلها.
-// «أول مرة» علامة على الجهاز وحده، بلا حقل في الخادم. تعذّر التخزين يعيد المشهد كاملًا ولا يضر
-export const SCENE_FULL_MS = 6190;
-export const SCENE_SHORT_MS = 2000;
-export const sceneScale = (first) => (first ? 1 : SCENE_SHORT_MS / SCENE_FULL_MS);
+// مشهد الدخول: تسلسل واحد مدده وتأخيراته مكتوبة في EcoGate.jsx على طول أصلي (SCENE_BASE_MS)، وتُضرب كلها في معامل واحد:
+// نحو 3.2 ثانية في أول مرة على هذا الجهاز، وبعدها نحو 700 مللي ثانية فلا يُرى منه إلا انفتاح المعيّن (قرار المالك 2026-12-03).
+// «أول مرة» علامة على الجهاز وحده، بلا حقل في الخادم. تعذّر التخزين يعيد مدة أول مرة ولا يضر
+export const SCENE_BASE_MS = 6190;
+export const SCENE_FULL_MS = 3200;
+export const SCENE_SHORT_MS = 700;
+export const sceneScale = (first) => (first ? SCENE_FULL_MS : SCENE_SHORT_MS) / SCENE_BASE_MS;
 const SCENE_KEY = 'mi_eco_scene_seen';
 export const sceneSeen = () => { try { return localStorage.getItem(SCENE_KEY) === '1'; } catch { return false; } };
 export const markSceneSeen = () => { try { localStorage.setItem(SCENE_KEY, '1'); } catch { /* يُعرض كاملًا في المرة القادمة */ } };
