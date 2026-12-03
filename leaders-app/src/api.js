@@ -49,10 +49,13 @@ export async function parse(r) {
 // طلب فعل من leaders-api بتوكن الدور. سياسة الإعادة ومفتاح منع التكرار في postAction (src/lib/api.js، ش9)، والرسالة عند
 // تعذّر الاتصال تميز الجهاز بلا اتصال، والكتابة التي لا يُعرف مصيرها («تعذّر التأكد، تحقّق قبل الإعادة»). الرمز يبقى
 // network في الحالات كلها، فما يعيد المحاولة به (القاعة والحضور) يعمل كما كان، وoffline وuncertain علامتان إضافيتان
-export async function send(action, token, body = {}) {
+// opts اختياري لطلب يحتاج سياسة شبكة غير سياسة نوعه (تذكرة العبور، eco-cross.js): net تُدمج في سياسة الإعادة (مهلة وميزانية)،
+// وseen تُبلَّغ برمز حالة الرد. الجلسة والترويسات والرصد كما هي في كل طلب
+export async function send(action, token, body = {}, opts = null) {
   // كل إخفاق شبكة أو خادم يُسجَّل حدثًا صغيرًا بنوعه واسم الفعل وعدد المحاولات (telemetry.js، المرحلة 4)، بلا رمز ولا جسم
   try {
-    const { r } = await postAction('leaders-api', { action, token, ...body });
+    const { r } = await postAction('leaders-api', { action, token, ...body }, opts?.net || {});
+    opts?.seen?.(r.status);
     const res = await parse(r);
     const kind = failureOf(r.status, res);
     if (kind) report(kind, { act: action, tries: r.attempts }); else afterSuccess();
@@ -68,8 +71,8 @@ export async function send(action, token, body = {}) {
   }
 }
 
-export async function call(action, body = {}) {
-  const res = await send(action, session.get(), body);
+export async function call(action, body = {}, opts = null) {
+  const res = await send(action, session.get(), body, opts);
   if (!res.success && res.code === 'session') { session.clear(); onExpired(res); }
   return res;
 }

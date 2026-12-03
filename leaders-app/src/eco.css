@@ -22,6 +22,14 @@
   .eco-door::before { animation: eco-breath calc(var(--dur-reveal) * 5) var(--ease-soft) infinite alternate; }
   @keyframes eco-breath { from { opacity: .25; scale: .8; } to { opacity: .85; scale: 1.2; } }
 }
+/* العبور جارٍ: الوهج ينبض بلا كلمة، بقيم الأدوات نفسها. صفحة المنظومة تغطي الترويسة، فينبض معيّن شعارها معه */
+.eco-door.is-crossing::before { opacity: 1; scale: 1.9; animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .eco-door.is-crossing::before { animation: eco-cross .6s var(--ease-soft) infinite alternate; }
+  .eco-brand.is-crossing .d { animation: eco-cross-d .6s var(--ease-soft) infinite alternate; }
+  @keyframes eco-cross { from { opacity: 1; scale: 1.4; } to { opacity: 1; scale: 1.9; } }
+  @keyframes eco-cross-d { from { scale: 1; } to { scale: 1.35; } }
+}
 
 /* ── الجذر: يحمل ألوان المنظومة بوضعيها ── */
 .eco-root { --e-bg: var(--brand-sand-light); --e-surface: var(--brand-paper); --e-fg: var(--brand-graphite); --e-muted: var(--brand-ink-mid);
@@ -71,11 +79,15 @@
 .eco-inside::before, .eco-hub::before { content: ""; position: absolute; opacity: .5; pointer-events: none;
   background-image: repeating-linear-gradient(45deg, var(--e-line) 0 1px, transparent 1px 56px), repeating-linear-gradient(-45deg, var(--e-line) 0 1px, transparent 1px 56px); }
 .eco-inside::before { inset: -6%; scale: var(--eco-depth, 1); -webkit-mask-image: radial-gradient(60% 50% at 50% 50%, transparent 30%, var(--brand-ink) 100%); mask-image: radial-gradient(60% 50% at 50% 50%, transparent 30%, var(--brand-ink) 100%); }
-.eco-mark { display: grid; justify-items: center; gap: 16px; padding: 24px; position: relative; }
+.eco-inside > .eco-mark { display: grid; justify-items: center; gap: 16px; padding: 24px; position: relative; }
 .eco-mark .eco-logo { width: min(300px, 64vw); }
 .eco-mark .eco-logo .w, .eco-mark .eco-logo .d, .eco-cap { opacity: 0; }
 .eco-cap { color: var(--e-accent); font-size: 15px; display: flex; align-items: center; gap: 14px; }
 .eco-cap::before, .eco-cap::after { content: ""; width: 30px; height: 1px; background: currentColor; opacity: .6; }
+/* زر تخطي المشهد: لا يُرى إلا بتركيز لوحة المفاتيح، في أسفل الشاشة بعيدًا عن المعيّن. الضغط في أي مكان يتخطى أيضًا */
+.eco-root .eco-skip { position: absolute; inset-inline: 0; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); margin-inline: auto; width: max-content; min-height: 44px; padding: 5px 14px; border: 0; border-radius: var(--e-r);
+  background: var(--brand-graphite); color: var(--brand-off-white); box-shadow: 0 0 0 1px rgba(var(--rgb-brand-copper), .55); font-size: 14px; opacity: 0; }
+.eco-root .eco-skip:focus-visible { opacity: 1; }
 
 /* ── صفحة المنظومة: طبقة كاملة فوق التطبيق، تمرر وحدها ── */
 .eco-hub[hidden] { display: none; }
@@ -127,25 +139,41 @@
 .eco-pips i.off { background: transparent; box-shadow: 0 0 0 1px var(--brand-copper); }
 .eco-sec { display: flex; align-items: center; gap: 14px; color: var(--e-muted); font-size: 14px; margin: 0; font-weight: 400; }
 .eco-sec::after { content: ""; flex: 1; height: 1px; background: var(--e-line); }
-.eco-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); margin: 0; padding: 0; list-style: none; }
-.eco-tool { width: 100%; height: 100%; text-align: start; text-decoration: none; border: 0; display: grid; align-content: start; gap: 6px; padding: 22px; background: var(--e-surface); color: var(--e-fg); border-radius: var(--e-r);
-  box-shadow: 0 0 0 1px var(--e-line), 0 2px 4px rgba(var(--rgb-brand-ink), .04); transition: translate var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast), scale var(--dur-press); box-sizing: border-box; }
-.eco-tool:active { scale: var(--press); }
-.eco-plate { width: 34px; height: 34px; margin: 10px 8px 16px; rotate: 45deg; box-shadow: 0 0 0 1px var(--e-accent); display: grid; place-items: center; transition: rotate var(--dur-slow) var(--ease-out); }
-.eco-plate::after { content: ""; width: 12px; height: 12px; background: var(--e-accent); }
-.eco-tool.locked .eco-plate::after { background: transparent; box-shadow: 0 0 0 1px var(--e-accent); }
-.eco-tool small { color: var(--e-muted); font-size: 14px; line-height: 1.8; }
-.eco-state { font-size: 13px; color: var(--e-accent); margin-top: 6px; }
+/* لوحة الأدوات: مواصفة الأدوات نفسها (كتلة eco-hub في SSPDF/src/index.css)، بترولية بنحاس في الوضعين. الأداة الحالية أولًا
+   بمعيّن ممتلئ، والبقية بمعيّن مفرّغ، والمصفوفة صف أخير هادئ. هنا جزء من الصفحة لا قائمة منسدلة، فعرضها عرض بطاقة العضوية */
+.eco-panel { --eco-petrol: var(--brand-ink); --eco-copper: var(--brand-copper); --eco-ink: var(--brand-sand-soft); --eco-soft: var(--brand-line-faint); --eco-mute: var(--brand-muted-faint); --eco-warn: var(--brand-gold-pale);
+  box-sizing: border-box; width: 100%; max-width: 440px; overflow: hidden; border-radius: var(--e-r); background: var(--eco-petrol); color: var(--eco-ink); font-size: 14px; line-height: 1.5; text-align: start;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--eco-copper) 40%, transparent), 0 24px 48px -20px color-mix(in srgb, var(--eco-petrol) 70%, transparent); }
+.eco-panel .eco-head { display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px; border-bottom: 1px solid color-mix(in srgb, var(--eco-ink) 12%, transparent); font-size: 11px; font-weight: 400; letter-spacing: .24em; text-transform: uppercase; color: var(--eco-soft); }
+.eco-panel .eco-dia { width: 8px; height: 8px; background: var(--eco-copper); }
+.eco-panel .eco-row { box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; margin: 0; padding: 12px 16px; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--eco-ink) 8%, transparent); border-radius: 0; background: none; color: inherit; font: inherit; text-align: start; text-decoration: none; cursor: pointer; transition: background-color var(--dur-fast); }
+.eco-panel .eco-row:last-child { border-bottom: 0; }
+.eco-panel .eco-row:hover, .eco-panel .eco-row:focus-visible { background: color-mix(in srgb, var(--eco-copper) 14%, transparent); }
+.eco-panel .eco-row:focus-visible { outline: 2px solid var(--eco-copper); outline-offset: -2px; }
+.eco-panel .eco-row[aria-disabled="true"] { background: none; cursor: default; }
+.eco-panel .eco-mark { box-sizing: border-box; width: 8px; height: 8px; rotate: 45deg; border: 1px solid var(--eco-copper); flex-shrink: 0; }
+.eco-panel .eco-row.is-here .eco-mark { background: var(--eco-copper); }
+.eco-panel .eco-row-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; text-align: start; }
+.eco-panel .eco-name { font-weight: 700; color: var(--eco-ink); }
+.eco-panel .eco-sub { font-size: 12px; font-weight: 400; color: var(--eco-soft); }
+.eco-panel .eco-row.is-off .eco-name { color: var(--eco-soft); }
+.eco-panel .eco-row.is-off .eco-sub { color: var(--eco-mute); }
+.eco-panel .eco-row.is-quiet .eco-name, .eco-panel .eco-row.is-quiet .eco-sub { color: var(--eco-mute); }
+.eco-panel .eco-row.is-quiet .eco-mark { border-color: var(--eco-mute); }
+.eco-panel .eco-err { margin: 0; padding: 12px 16px; border-top: 1px solid color-mix(in srgb, var(--eco-ink) 8%, transparent); font-size: 12px; color: var(--eco-warn); }
 .eco-foot { border-top: 1px solid var(--e-line); padding-block: 18px calc(30px + env(safe-area-inset-bottom, 0px)); color: var(--e-muted); font-size: 13px; display: flex; gap: 12px 18px; align-items: center; flex-wrap: wrap; }
 .eco-link { background: none; border: 0; padding: 0; min-height: 44px; color: var(--e-muted); text-decoration: underline; text-underline-offset: 4px; font-size: 13px; }
 .eco-link:hover { color: var(--e-fg); }
 @media (min-width: 640px) { .eco-where { display: flex; } }
-@media (hover: hover) {
-  .eco-tool:hover { translate: 0 -3px; box-shadow: 0 0 0 1px var(--e-accent), 0 18px 36px -18px rgba(var(--rgb-brand-ink), .4); }
-  .eco-tool:hover .eco-plate { rotate: 135deg; }
-}
 /* تبديل الوضع: الوضع الجديد ينكشف من زره على شكل معيّن (حيث يدعم المتصفح View Transitions) */
 .eco-flip::view-transition-old(root), .eco-flip::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 .eco-flip::view-transition-new(root) { z-index: 2; }
 .eco-flip::view-transition-old(root) { z-index: 1; }
-@media (prefers-reduced-motion: reduce) { .eco-root *, .eco-root *::before, .eco-root *::after { transition: none; } }
+/* الخروج بلا حركة العودة: خفوت قصير ثم تُزال الطبقة (EcoGate.jsx · ECO_EXIT_MS). ومع تخفيف الحركة تظهر الصفحة بخفوت قصير بلا مشهد */
+@keyframes eco-soft { from { opacity: 0; } }
+@keyframes eco-out { to { opacity: 0; } }
+.eco-root.is-leaving .eco-hub { pointer-events: none; animation: eco-out .1s linear forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .eco-hub { animation: eco-soft .2s linear; }
+  .eco-root *, .eco-root *::before, .eco-root *::after { transition: none; }
+}

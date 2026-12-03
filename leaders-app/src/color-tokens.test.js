@@ -15,6 +15,7 @@ const walk = (d) => readdirSync(d).flatMap((f) => {
 const ALLOW = {
   'admin-app/src/screens/OrgForm.jsx': 'ألوان هوية تختارها الجهة: بيانات تُحفظ قيمتها لا ألوان واجهة',
   'leaders-app/src/GoogleButton.jsx': 'ألوان شعار Google الرسمية بشروط علامته',
+  'leaders-app/src/eco-frame.js': 'إطار العبور يُرسم في تبويب جديد بلا أنماط التطبيق ورموزه، ونصه نص الأدوات حرفًا بحرف (يفحصه eco-cross.test.js)',
   'leaders-app/src/screens/Handbook.jsx': 'رسم على canvas لا يقرأ متغيرات CSS، وألوانه مشتقة من BRAND في JS',
   'admin-app/index.html': 'meta theme-color يقرؤه المتصفح قبل تحميل أي CSS ولا يقبل var()',
   'leaders-app/index.html': 'meta theme-color يقرؤه المتصفح قبل تحميل أي CSS ولا يقبل var()',
@@ -23,10 +24,11 @@ const ALLOW = {
 const LEGACY_RGB = ['000000', '061e2c', '0a1419', '0a2a3d', '0a3c50', '14495e', '2e6b8a', '2ecc71', '3c8d5a', '4a7a3a', '8b6914', 'a82828', 'b26b00', 'c8a45c', 'c9963c', 'c9a227', 'f2ebd9', 'f4eee2'];
 // مقاسات الخط والمسافات والحواف الحرفية: لا مقياس معتمد بعد، فالتقريب إليه تغيير بصري يحتاج مرورًا باللقطات.
 // هذا سقف لا يزيد: كل مقاس جديد يأخذ رمزًا قائمًا (--radius مثلًا)، ومن خفّض العدد خفّض السقف.
+// eco.css: 63 ثم 67 مع لوحة الأدوات بمواصفة الأدوات (مقاساتها مقاسات كتلة eco-hub في SSPDF حرفًا، وبطاقات الأدوات القديمة أزيلت)
 const SIZE_CEILING = {
   'admin-app/src/admin.css': 657, 'admin-app/src/agent-admin.css': 211, 'admin-app/src/cohort-editor.css': 69,
   'admin-app/src/cohort-journey.css': 270, 'admin-app/src/days-grid.css': 22, 'admin-app/src/ecosystem.css': 33, 'admin-app/src/leaders-admin.css': 1559, 'admin-app/src/ops-health.css': 64,
-  'leaders-app/src/eco.css': 63, 'leaders-app/src/spine.css': 61, 'leaders-app/src/styles.css': 1535,
+  'leaders-app/src/eco.css': 67, 'leaders-app/src/spine.css': 61, 'leaders-app/src/styles.css': 1535,
 };
 const SIZE = /(?:^|[;{\s])(font-size|border-radius|padding(?:-[a-z-]+)?|margin(?:-[a-z-]+)?|gap|row-gap|column-gap)\s*:[^;{}]*?\d*\.?\d+(px|rem|em)\b/g;
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');

@@ -1,0 +1,292 @@
+// بوابة المنظومة في القادة بمواصفة الأدوات (EcoGate.jsx): لوحة الأدوات («أنت هنا» أولًا، والاسم اللاتيني معزول، والمصفوفة هادئة
+// أخيرًا، والأسهم وEscape)، والعبور (نبض المعيّن ونص القارئ الآلي وجملة الفشل)، ومشهد الدخول (كامل في أول مرة ثم مضغوط
+// بمعامل واحد، ويُتخطى بEscape أو بضغطة، ومع تخفيف الحركة بلا مشهد).
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ECO_EXIT_MS, ECO_HERE_NOTE, SCENE_FULL_MS, SCENE_SHORT_MS, hubRows, markSceneSeen, sceneScale, sceneSeen } from './eco.js';
+import { ECO_EXIT_MS as TOOL_EXIT_MS, ECO_TEXT } from '../../SSPDF/src/lib/ecoHub.js';
+
+const call = vi.fn();
+vi.mock('./api.js', () => ({ call: (...a) => call(...a) }));
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const src = (f) => readFileSync(join(process.cwd(), f), 'utf8');
+const T = 'A'.repeat(43);
+const APPS = [
+  { key: 'matrix', name: 'المصفوفة', about: '', url: 'https://m', gate: 'subscription', sso: false },
+  { key: 'leaders', name: 'القادة', about: '', url: 'https://l', gate: 'home', sso: false },
+  { key: 'planner', name: 'المخطِّط', about: '', url: 'https://p', gate: 'program', sso: true },
+  { key: 'sspdf', name: 'SSPDF', about: '', url: 'https://s', gate: 'program', sso: true, latin: true },
+  { key: 'notes', name: 'المذكرات', about: '', url: 'https://n', gate: 'free', sso: false }];
+const MEMBER = { success: true, ready: true, member: true, joined_at: '2026-11-20T08:00:00Z', eligible: true, found: {}, links: ['leaders', 'planner'], apps: APPS };
+const ME = { participant: { full_name: 'سارة الأحمد' } };
+
+// Web Animations غائبة عن jsdom: بديل يسجل كل حركة بمددها، وينتهي فورًا إلا ما أُمسك
+let anims, reduced, root, doorBtn, closed, states;
+const tick = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+async function open(eco = MEMBER) {
+  const { default: EcoGate } = await import('./EcoGate.jsx');
+  const host = document.createElement('div'); document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () => { root.render(<EcoGate me={ME} eco={eco} door={() => doorBtn.firstElementChild} onState={(s) => states.push(s)} onClose={() => { closed += 1; }} />); });
+}
+const $ = (q) => document.querySelector(q);
+const $$ = (q) => [...document.querySelectorAll(q)];
+const rows = () => $$('.eco-panel [role="menu"] > [role="menuitem"]');
+const row = (k) => $(`.eco-panel [data-key="${k}"]`);
+const key = (k, target = window) => act(async () => { target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); });
+const click = (n) => act(async () => { n.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+const sceneCalls = () => anims.filter((a) => !a.skipFade).map((a) => ({ at: a.target.className?.baseVal ?? a.target.className, duration: a.opts.duration, delay: a.opts.delay }));
+
+beforeEach(() => {
+  anims = []; reduced = false; closed = 0; states = [];
+  localStorage.clear(); call.mockReset();
+  history.replaceState(null, '', '/');
+  document.body.innerHTML = '<div id="root"></div><button class="eco-door" aria-label="منظومة Milestone Impact"><i></i></button>';
+  doorBtn = $('.eco-door');
+  window.matchMedia = (q) => ({ matches: reduced && /reduce/.test(q), addEventListener() {}, removeEventListener() {} });
+  Element.prototype.scrollTo = () => {};
+  Element.prototype.animate = function animate(frames, opts) {
+    const a = { target: this, frames, opts, effect: { target: this }, paused: false, cancelled: false, finished: Promise.resolve(),
+      skipFade: opts.duration === 200 && frames.length === 2 && frames[1].opacity === 0 && this.classList.contains('eco-intro') && !('offset' in frames[1]),
+      pause() { a.paused = true; }, cancel() { a.cancelled = true; } };
+    anims.push(a);
+    return a;
+  };
+});
+afterEach(async () => { if (root) await act(async () => { root.unmount(); }); root = null; vi.restoreAllMocks(); });
+
+describe('لوحة الأدوات في صفحة المنظومة: مواصفة الأدوات', () => {
+  beforeEach(() => { reduced = true; });
+  it('الصفوف: القادة أولًا «أنت هنا»، ثم السجل بترتيبه، والمصفوفة هادئة أخيرًا، والحال كما هي', () => {
+    const r = hubRows(MEMBER);
+    expect(r.map((t) => t.key)).toEqual(['leaders', 'planner', 'sspdf', 'notes', 'matrix']);
+    expect(r[0]).toMatchObject({ here: true, note: 'أنت هنا' });
+    expect(r.map((t) => t.note).slice(1)).toEqual(['مرتبط بملفك', 'مفتوح لك مع البرنامج', 'مفتوح لكل عضو', 'باشتراك']);
+    expect(r[4]).toMatchObject({ quiet: true, open: false });
+    // سجل لا يذكر القادة، وقائمة ما قبل السجل: الصف الحالي أول دائمًا، والاسم اللاتيني معزول
+    expect(hubRows({ apps: [APPS[2]] }).map((t) => t.key)).toEqual(['leaders', 'planner']);
+    expect(hubRows({}).map((t) => [t.key, t.latin])).toEqual([['leaders', false], ['planner', false], ['sspdf', true], ['matrix', false]]);
+    expect(ECO_HERE_NOTE).toBe(ECO_TEXT.here);
+  });
+  it('الصف الحالي أول بمعيّن ممتلئ وaria-current ولا يُضغط، والبقية بحالها', async () => {
+    await open();
+    const list = $('.eco-panel [role="menu"]');
+    expect(list.getAttribute('aria-label')).toBe(ECO_TEXT.label);
+    expect(rows().map((n) => n.dataset.key)).toEqual(['leaders', 'planner', 'sspdf', 'notes', 'matrix']);
+    const here = rows()[0];
+    expect([here.tagName, here.getAttribute('aria-current'), here.getAttribute('aria-disabled'), here.className]).toEqual(['DIV', 'true', 'true', 'eco-row is-here']);
+    expect(here.querySelector('.eco-name').textContent).toBe('القادة');
+    expect(here.querySelector('.eco-sub').textContent).toBe('أنت هنا');
+    expect(here.querySelector('i.eco-mark').getAttribute('aria-hidden')).toBe('true');
+    expect(rows().filter((n) => n.getAttribute('aria-current')).length).toBe(1);
+    // التي تستقبل التذكرة زر، والتي تُفتح بدخولها رابط في تبويب جديد، وغير المفتوحة صف للاطلاع
+    expect([row('planner').tagName, row('sspdf').tagName]).toEqual(['BUTTON', 'BUTTON']);
+    expect([row('notes').tagName, row('notes').getAttribute('href'), row('notes').getAttribute('target'), row('notes').getAttribute('rel')]).toEqual(['A', 'https://n', '_blank', 'noopener noreferrer']);
+    expect([row('matrix').tagName, row('matrix').getAttribute('aria-disabled'), row('matrix').className]).toEqual(['DIV', 'true', 'eco-row is-quiet is-off']);
+    expect(row('matrix').querySelector('.eco-sub').textContent).toBe('باشتراك');
+    // الاسم اللاتيني وحده معزول الاتجاه
+    expect($$('.eco-panel bdi').map((b) => [b.textContent, b.getAttribute('lang')])).toEqual([['SSPDF', 'en']]);
+    expect($('.eco-panel .eco-head').textContent).toBe('Milestone Impact');
+    // ما للقادة وحده باقٍ: البطاقة والأعداد والخروج
+    expect($$('.eco-ledger li b').map((b) => b.textContent)).toEqual(['2', '4', '5']);
+    expect($('.eco-pass').textContent).toContain('سارة الأحمد');
+    expect($$('.eco-foot button').map((b) => b.textContent)).toEqual(['الخروج من المنظومة']);
+  });
+  it('الأسهم وHome وEnd بين الصفوف التي تُضغط وحدها، وتدور عند الطرفين', async () => {
+    await open();
+    const list = $('.eco-panel [role="menu"]');
+    const at = () => document.activeElement?.dataset?.key;
+    row('planner').focus();
+    await key('ArrowDown', list); expect(at()).toBe('sspdf');
+    await key('ArrowDown', list); expect(at()).toBe('notes');
+    await key('ArrowDown', list); expect(at()).toBe('planner');
+    await key('ArrowUp', list); expect(at()).toBe('notes');
+    await key('Home', list); expect(at()).toBe('planner');
+    await key('End', list); expect(at()).toBe('notes');
+  });
+  it('Escape يغلق: خروج بخفوت قصير ثم تُزال، والتركيز يعود إلى المعيّن', async () => {
+    expect(ECO_EXIT_MS).toBe(TOOL_EXIT_MS);
+    await open();
+    expect(history.state?.eco).toBe(true);
+    await key('Escape');
+    expect($('.eco-root').className).toBe('eco-root is-leaving');
+    expect(closed).toBe(0);
+    await tick(ECO_EXIT_MS + 60);
+    expect(closed).toBe(1);
+    // إعادة التركيز عند الإغلاق في App.jsx، والخروج في الأنماط خفوت 100 مللي ثانية
+    expect(src('leaders-app/src/App.jsx')).toContain('const closeEco = useCallback(() => { setEcoOpen(false); requestAnimationFrame(() => ecoDoor.current?.focus({ preventScroll: true })); }, []);');
+    expect(src('leaders-app/src/eco.css')).toContain('.eco-root.is-leaving .eco-hub { pointer-events: none; animation: eco-out .1s linear forwards; }');
+  });
+  it('العبور: المعيّن ينبض ونص القارئ الآلي «جارٍ العبور»، ثم يهدأ عند النجاح', async () => {
+    let done;
+    call.mockImplementation(() => new Promise((ok) => { done = ok; }));
+    const tab = { opener: {}, close: vi.fn(), location: { replace: vi.fn() } };
+    vi.spyOn(window, 'open').mockReturnValue(tab);
+    await open();
+    const live = $('.eco-hub .sr-only[role="status"]');
+    expect(live.textContent).toBe('');
+    await click(row('planner'));
+    expect(window.open).toHaveBeenCalledWith('', '_blank');
+    expect(call.mock.calls[0].slice(0, 2)).toEqual(['eco.ticket', { app: 'planner' }]);
+    expect(doorBtn.classList.contains('is-crossing')).toBe(true);
+    expect($('.eco-brand').classList.contains('is-crossing')).toBe(true);
+    expect(live.textContent).toBe('جارٍ العبور');
+    // ضغطة ثانية أثناء العبور لا تفتح تبويبًا ثانيًا
+    await click(row('sspdf'));
+    expect(window.open).toHaveBeenCalledTimes(1);
+    await act(async () => { done({ success: true, ticket: T, url: 'https://planner.example' }); });
+    expect(tab.location.replace).toHaveBeenCalledWith(`https://planner.example/#eco=${T}`);
+    expect(doorBtn.classList.contains('is-crossing')).toBe(false);
+    expect(live.textContent).toBe('');
+    expect($('.eco-panel .eco-err')).toBeNull();
+  });
+  it('فشل العبور: يُغلق التبويب وتُعرض الجملة الواحدة', async () => {
+    call.mockResolvedValue({ success: false, message: 'غير ذلك' });
+    const tab = { opener: {}, close: vi.fn(), location: { replace: vi.fn() } };
+    vi.spyOn(window, 'open').mockReturnValue(tab);
+    await open();
+    await click(row('planner'));
+    await tick();
+    expect(tab.close).toHaveBeenCalledTimes(1);
+    expect(tab.location.replace).not.toHaveBeenCalled();
+    const err = $('.eco-panel .eco-err');
+    expect([err.getAttribute('role'), err.textContent]).toEqual(['alert', 'تعذّر العبور الآن، حاول بعد قليل']);
+    expect(doorBtn.classList.contains('is-crossing')).toBe(false);
+  });
+  it('الأنماط: ألوان الأدوات ومقاساتها، وهدف اللمس 44، ونبض العبور بقيمه', () => {
+    const css = src('leaders-app/src/eco.css'), brand = src('shared/css/brand.css');
+    expect(brand).toContain('--brand-ink: #061318;');
+    expect(brand).toContain('--brand-copper: #C79A4B;');
+    expect(css).toContain('.eco-panel { --eco-petrol: var(--brand-ink); --eco-copper: var(--brand-copper);');
+    expect(css).toMatch(/\.eco-panel \.eco-row \{[^}]*gap: 12px; width: 100%; min-height: 44px; margin: 0; padding: 12px 16px;/);
+    expect(css).toContain('.eco-panel .eco-mark { box-sizing: border-box; width: 8px; height: 8px; rotate: 45deg; border: 1px solid var(--eco-copper); flex-shrink: 0; }');
+    expect(css).toContain('.eco-panel .eco-row.is-here .eco-mark { background: var(--eco-copper); }');
+    expect(css).toContain('.eco-door.is-crossing::before { opacity: 1; scale: 1.9; animation: none; }');
+    expect(css).toContain('@keyframes eco-cross { from { opacity: 1; scale: 1.4; } to { opacity: 1; scale: 1.9; } }');
+    expect(src('shared/css/motion-tokens.css')).toMatch(/--ease-soft:\s*cubic-bezier\(0?\.4, 0, 0?\.2, 1\)/);
+  });
+  it('النصوص: نصوص الأدوات للحالات نفسها، وبلا شرطات', () => {
+    const gate = src('leaders-app/src/EcoGate.jsx'), app = src('leaders-app/src/App.jsx');
+    expect(app).toContain(`aria-label="${ECO_TEXT.label}" title="${ECO_TEXT.label}"`);
+    for (const t of [ECO_TEXT.label, ECO_TEXT.join, ECO_TEXT.joining, ECO_TEXT.joinFail]) expect(gate, t).toContain(t);
+    expect(gate).not.toContain('جارٍ الدخول…');
+    const said = [...gate.matchAll(/[>'"]([^<>'"{}]*[؀-ۿ][^<>'"{}]*)[<'"]/g)].map((m) => m[1]).filter((t) => !/^\s*\/[/*]/.test(t));
+    expect(said.length).toBeGreaterThan(15);
+    for (const t of said) expect(t, t).not.toMatch(/[-‐-―−]/);
+  });
+});
+
+describe('مشهد الدخول: كامل في أول مرة ثم مضغوط، ويُتخطى', () => {
+  it('المعامل واحد: 1 في أول مرة، وبعدها نحو ثانيتين من 6.19', () => {
+    expect([SCENE_FULL_MS, SCENE_SHORT_MS]).toEqual([6190, 2000]);
+    expect(sceneScale(true)).toBe(1);
+    expect(sceneScale(false)).toBeCloseTo(2000 / 6190, 10);
+    expect(sceneSeen()).toBe(false);
+    markSceneSeen();
+    expect(sceneSeen()).toBe(true);
+    // تخزين متعذّر: لا يرمي، والمشهد يُعرض كاملًا
+    const real = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new Error('blocked'); } });
+    try { expect(sceneSeen()).toBe(false); expect(() => markSceneSeen()).not.toThrow(); } finally { Object.defineProperty(window, 'localStorage', real); }
+  });
+  it('أول مرة كاملًا، وبعدها الخطوات نفسها بالترتيب نفسه وكل مدة وتأخير مضروب في المعامل', async () => {
+    const waits = [];
+    const realSet = globalThis.setTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation((fn, ms, ...a) => { waits.push(ms); return realSet(fn, ms > 100 ? 1 : ms, ...a); });
+    const play = async () => { anims = []; waits.length = 0; await open(); await tick(5); await tick(5); const c = sceneCalls(), w = waits.filter((ms) => ms > 100); await act(async () => { root.unmount(); }); root = null; return { c, w }; };
+    const full = await play();
+    expect(localStorage.getItem('mi_eco_scene_seen')).toBe('1');
+    const short = await play();
+    // المشهد الكامل بمدده كما كانت
+    expect(full.c.slice(0, 4)).toEqual([{ at: 'eco-veil', duration: 560, delay: 0 }, { at: 'eco-glow', duration: 1100, delay: 180 }, { at: 'eco-gem', duration: 620, delay: 200 }, { at: 'eco-gem', duration: 1150, delay: 620 }]);
+    const cap = (x) => x.c.find((a) => a.at === 'eco-cap');
+    const fade = (x) => x.c.filter((a) => a.at === 'eco-intro').pop();
+    expect([cap(full).delay + cap(full).duration, full.w, fade(full).duration]).toEqual([4110, [760], 1320]);
+    expect(cap(full).delay + cap(full).duration + full.w[0] + fade(full).duration).toBe(SCENE_FULL_MS);
+    // المضغوط: العدد والترتيب والعناصر كما هي، والمجموع ثانيتان
+    const k = SCENE_SHORT_MS / SCENE_FULL_MS;
+    expect(short.c.length).toBe(full.c.length);
+    expect(full.c.length).toBeGreaterThan(15);
+    short.c.forEach((a, i) => {
+      expect(a.at).toBe(full.c[i].at);
+      expect(a.duration).toBeCloseTo(full.c[i].duration * k, 6);
+      expect(a.delay).toBeCloseTo(full.c[i].delay * k, 6);
+    });
+    expect(short.w[0]).toBeCloseTo(760 * k, 6);
+    expect(cap(short).delay + cap(short).duration + short.w[0] + fade(short).duration).toBeCloseTo(SCENE_SHORT_MS, 6);
+  });
+  it('المشهد ينتهي وحده إلى صفحة المنظومة، والتركيز إلى شعارها', async () => {
+    markSceneSeen();
+    await open();
+    expect($('.eco-intro')).toBeTruthy();
+    expect($('.eco-hub').hidden).toBe(true);
+    await tick(400);
+    expect($('.eco-intro')).toBeNull();
+    expect($('.eco-hub').hidden).toBe(false);
+    expect(document.activeElement).toBe($('.eco-brand'));
+  });
+  it('Escape يتخطى في أي لحظة: حركات المشهد تقف، والصفحة في حالها الأخيرة، ثم الإغلاق متاح فورًا', async () => {
+    await open();
+    const skip = $('.eco-intro .eco-skip');
+    expect([skip.tagName, skip.textContent, skip.getAttribute('type')]).toEqual(['BUTTON', 'تخطَّ المشهد', 'button']);
+    expect(document.activeElement).toBe(skip);
+    expect($('.eco-intro').getAttribute('aria-hidden')).toBeNull();
+    expect($$('.eco-intro > :not(.eco-skip)').every((n) => n.getAttribute('aria-hidden') === 'true')).toBe(true);
+    const before = anims.length;
+    await key('Escape');
+    expect(closed).toBe(0);
+    expect(anims.slice(0, before).every((a) => a.paused)).toBe(true);
+    expect(anims.filter((a) => a.skipFade).length).toBe(1);
+    await tick();
+    expect($('.eco-intro')).toBeNull();
+    expect($('.eco-hub').hidden).toBe(false);
+    expect(rows().length).toBe(5);
+    // لا خطوة من المشهد تبدأ بعد التخطي
+    const after = anims.length;
+    await tick(900);
+    expect(anims.length).toBe(after);
+    // Escape ثانية تغلق: الإغلاق لا ينتظر نهاية المشهد
+    await key('Escape');
+    await tick(20);
+    expect(closed).toBe(1);
+  });
+  it('ضغطة في أي مكان تتخطى، وزر التخطي كذلك', async () => {
+    await open();
+    await click($('.eco-veil'));
+    await tick();
+    expect($('.eco-intro')).toBeNull();
+    expect($('.eco-hub').hidden).toBe(false);
+    await act(async () => { root.unmount(); }); root = null; anims = [];
+    await open();
+    await click($('.eco-skip'));
+    expect(anims.filter((a) => a.skipFade).length).toBe(1);
+    await tick();
+    expect($('.eco-intro')).toBeNull();
+    expect(closed).toBe(0);
+  });
+  it('مع تخفيف الحركة: الحال الأخيرة بلا مشهد وبخفوت قصير، ولا تُحسب مشاهدة', async () => {
+    reduced = true;
+    await open();
+    expect($('.eco-intro')).toBeNull();
+    expect($('.eco-hub').hidden).toBe(false);
+    expect(anims.length).toBe(0);
+    expect(sceneSeen()).toBe(false);
+    expect(src('leaders-app/src/eco.css')).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.eco-hub \{ animation: eco-soft \.2s linear; \}/);
+  });
+  it('من لم ينضم: السؤال أولًا ثم المشهد نفسه، وEscape في السؤال يغلق', async () => {
+    const eco = { ...MEMBER, member: false, joined_at: null, links: [], found: { planner: true } };
+    call.mockResolvedValue({ ...MEMBER });
+    await open(eco);
+    expect($('[role="dialog"] h2').textContent).toBe('ادخل المنظومة');
+    expect($('.eco-intro')).toBeNull();
+    await click($('.eco-cta'));
+    await tick();
+    expect(call).toHaveBeenCalledWith('eco.join', { links: ['planner'] });
+    expect(states.length).toBe(1);
+    expect($('.eco-intro')).toBeTruthy();
+  });
+});
