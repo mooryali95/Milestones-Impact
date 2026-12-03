@@ -63,7 +63,24 @@ describe('جاهزية الجهة', () => {
   });
 });
 
-import { validateOrg } from './screens/OrgForm.jsx';
+import { validateOrg, saveErrorLine, coordNeedsSave } from './screens/OrgForm.jsx';
+describe('لا حفظ صامت في نموذج الجهة (تدقيق الهاتف)', () => {
+  it('سطر الحالة يعد الحقول بالعربية', () => {
+    expect(saveErrorLine(0)).toBe('');
+    expect(saveErrorLine(1)).toBe('تعذّر الحفظ: راجع حقلًا واحدًا');
+    expect(saveErrorLine(2)).toBe('تعذّر الحفظ: راجع حقلين');
+    expect(saveErrorLine(3)).toBe('تعذّر الحفظ: راجع 3 حقول');
+    expect(saveErrorLine(12)).toBe('تعذّر الحفظ: راجع 12 حقلًا');
+  });
+  it('طلب حفظ المنسق حين تتغير بياناته وحدها، أو لحساب جديد', () => {
+    const base = { enabled: true, email: 'a@x.sa', full_name: 'أ', phone: '' };
+    const coordinator = { email: 'a@x.sa' };
+    expect(coordNeedsSave(base, base, coordinator)).toBe(false);
+    expect(coordNeedsSave({ ...base, phone: '055' }, base, coordinator)).toBe(true);
+    expect(coordNeedsSave(base, base, null)).toBe(true);
+    expect(coordNeedsSave({ ...base, enabled: false }, base, null)).toBe(false);
+  });
+});
 describe('رمز رابط الجهة في النموذج بشرط الخادم نفسه (تدقيق الرحلة 2026-11-14)', () => {
   const v = (invite_code) => ({ name: 'جهة', short_name: '', seats: '', contract: '', color: '#12414E', invite_code });
   const coord = { enabled: false, email: '' };
