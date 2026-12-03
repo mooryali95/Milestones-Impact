@@ -10,6 +10,7 @@ import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { initiativeTypeOf } from '../../../supabase/functions/leaders-api/business-case.js';
+import { JOURNEY_AR, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
 
 // ملاحق ما بعد الاعتماد للمستشار المسند (تصور تعديل الوثيقة، المرحلة 3): الخادم يرسلها له وحده، ولا تحتاج قرارًا
 export function AnnexTimeline({ pid }) {
@@ -27,6 +28,107 @@ export function AnnexTimeline({ pid }) {
         ))}</ol>
       )}
     </details>
+  );
+}
+
+const SCALE = Array.from({ length: RUBRIC_MAX }, (_, i) => i + 1);
+
+// مسيرة الوثيقة للمراجع الفعلي (الوثيقة الحية، المرحلة الأولى): المحطات بتواريخها، ومقارنة أي نسختين (افتراضيًا خط الأساس
+// مقابل الأحدث)، والنمو بُعدًا ببُعد، وتقييم خط الأساس بالمعيار نفسه. الخادم (xp.capstone-journey) يحسم من يراها، ولا تُفتح إلا عند الطلب
+export function DocJourney({ pid }) {
+  const [open, setOpen] = useState(false);
+  const [d, setD] = useState(null);
+  const [pair, setPair] = useState({ from: '', to: '' });
+  const [scores, setScores] = useState({});
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState(null);
+  const load = async (p = null) => {
+    setBusy('load');
+    const r = await xpCall('xp.capstone-journey', { participant_id: pid, ...(p ? { from: p.from, to: p.to } : {}) }).catch((e) => ({ success: false, message: e.message }));
+    setBusy('');
+    if (!r.success) return setMsg({ err: r.message });
+    setD(r);
+    if (r.compare) setPair({ from: r.compare.from.id, to: r.compare.to.id });
+  };
+  useEffect(() => { if (open && !d) load(); }, [open]);
+  const j = d?.journey;
+  const rubric = d?.rubric || [];
+  const assess = async () => {
+    setBusy('assess'); setMsg(null);
+    const r = await xpCall('xp.capstone-baseline-assess', { participant_id: pid, scores }).catch((e) => ({ success: false, message: e.message }));
+    setBusy('');
+    if (!r.success) return setMsg({ err: r.message });
+    setD({ ...d, journey: r.journey }); setScores({}); setMsg({ ok: JOURNEY_AR.baselineAssessed });
+  };
+  return (
+    <details className="stack" style={{ gap: 6 }} data-testid="doc-journey" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary><b>{JOURNEY_AR.staffTitle}</b></summary>
+      <p className="small muted">{JOURNEY_AR.staffNote}</p>
+      {msg?.err && <p className="alert err small" role="alert">{msg.err}</p>}
+      {msg?.ok && <p className="alert ok small" role="status">{msg.ok}</p>}
+      {busy === 'load' && !d && <p className="small muted">لحظة…</p>}
+      {j && (!j.items.length ? <p className="small muted">{JOURNEY_AR.empty}</p> : (
+        <ol className="small" data-testid="journey-items">{j.items.map((x, i) => (
+          <li key={x.id || i}><b>{dateAr(x.at)}</b> · {x.label}{x.version ? <small className="muted"> (النسخة {x.version})</small> : null}
+            {x.tags?.map((t) => <span key={t} className="chip"> {t}</span>)}
+            {x.decision_item && x.score != null ? <small className="muted"> · {x.score} من 100</small> : null}</li>
+        ))}</ol>
+      ))}
+      {j && !j.baseline && <p className="small muted">{JOURNEY_AR.baselineMissing}</p>}
+      {j?.baseline && <p className="small muted" data-testid="journey-baseline">خط الأساس: {ORIGIN_AR[j.baseline.origin] || ''} · {dateAr(j.baseline.at)}{j.baseline.reason ? ` · ${j.baseline.reason}` : ''}{j.baseline.assessed_at ? ` · ${JOURNEY_AR.baselineAssessed} ${dateAr(j.baseline.assessed_at)}` : ''}</p>}
+      {j?.growth && (
+        <div className="stack" style={{ gap: 2 }} data-testid="journey-growth">
+          <b className="small">النمو منذ خط الأساس</b>
+          {!j.growth.same_standard && <p className="alert warn small">{JOURNEY_AR.mismatch}</p>}
+          <ul className="small">{j.growth.dims.map((g) => <li key={g.key}>{g.title}: {g.from} ← {g.to} <small className="muted">({TREND_AR[g.trend]})</small></li>)}</ul>
+        </div>
+      )}
+      {j?.options?.length > 1 && (
+        <div className="stack" style={{ gap: 4 }} data-testid="journey-compare">
+          <b className="small">{JOURNEY_AR.compare}</b>
+          <div className="row">
+            <label className="small">{JOURNEY_AR.from} <select className="input" value={pair.from} onChange={(e) => setPair({ ...pair, from: e.target.value })}>{j.options.map((o) => <option key={o.id} value={o.id}>{o.label}{o.at ? ` · ${dateAr(o.at)}` : ''}</option>)}</select></label>
+            <label className="small">{JOURNEY_AR.to} <select className="input" value={pair.to} onChange={(e) => setPair({ ...pair, to: e.target.value })}>{j.options.map((o) => <option key={o.id} value={o.id}>{o.label}{o.at ? ` · ${dateAr(o.at)}` : ''}</option>)}</select></label>
+            <button type="button" className="btn ghost sm" disabled={!!busy || !pair.from || !pair.to || pair.from === pair.to} onClick={() => load(pair)}>{busy === 'load' ? 'لحظة…' : 'قارن'}</button>
+          </div>
+          {d.compare && <CompareChapters c={d.compare} />}
+        </div>
+      )}
+      {j?.baseline && rubric.length > 0 && (
+        <div className="stack" style={{ gap: 4 }} data-testid="baseline-assess">
+          <b className="small">{JOURNEY_AR.baselineAssess}</b>
+          <ul className="ca-list">{rubric.map((r) => (
+            <li key={r.key}><span>{r.title}</span>
+              <span className="rubric-seg" role="radiogroup" aria-label={`خط الأساس: ${r.title}`}>{SCALE.map((n) => (
+                <button key={n} type="button" role="radio" aria-checked={scores[r.key] === n} className={`btn sm ${scores[r.key] === n ? '' : 'ghost'}`} title={`${RUBRIC_LEVEL_NAMES_AR[n - 1]}: ${r.anchors?.[n - 1] || ''}`} onClick={() => setScores({ ...scores, [r.key]: n })}>{n}</button>
+              ))}</span></li>
+          ))}</ul>
+          <button type="button" className="btn sm" disabled={!!busy || rubric.some((r) => !scores[r.key])} onClick={assess}>{busy === 'assess' ? 'لحظة…' : 'احفظ تقييم خط الأساس'}</button>
+        </div>
+      )}
+    </details>
+  );
+}
+
+// الفرق بين نسختين فصلًا بفصل (chapterDiff في الخادم)، وعلامة اختلاف المعيار
+function CompareChapters({ c }) {
+  return (
+    <div className="stack" style={{ gap: 4 }} data-testid="journey-diff">
+      <p className="small muted">{c.from.label} ({dateAr(c.from.at) || JOURNEY_AR.live}) ← {c.to.label} ({c.to.at ? dateAr(c.to.at) : JOURNEY_AR.live})</p>
+      {c.rubric_mismatch && <p className="alert warn small">{JOURNEY_AR.mismatch}</p>}
+      {!c.chapters.length ? <p className="small muted">{JOURNEY_AR.same}</p> : c.chapters.map((ch) => (
+        <details key={ch.key}>
+          <summary>{ch.title} <small className="muted">({CHANGE_STATE_AR[ch.state]})</small></summary>
+          {ch.fields.map((f) => (
+            <div key={f.key} className="small">
+              <b>{f.label}</b>
+              <p className="muted" style={{ whiteSpace: 'pre-wrap' }}>قبل: {valueText(f.before) || 'فارغ'}</p>
+              <p style={{ whiteSpace: 'pre-wrap' }}>بعد: {valueText(f.after) || 'فارغ'}</p>
+            </div>
+          ))}
+        </details>
+      ))}
+    </div>
   );
 }
 
@@ -115,7 +217,6 @@ export async function openInitiative(pid) {
   }
 }
 
-const SCALE = Array.from({ length: RUBRIC_MAX }, (_, i) => i + 1);
 
 export function CapstoneReviewForm({ pid, onDone, onClose }) {
   const [decision, setDecision] = useState('accept');

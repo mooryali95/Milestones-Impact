@@ -25,6 +25,7 @@ import { docDownloadAr, WORKING_DOWNLOAD_AR } from '../../../supabase/functions/
 import { caseStatus } from '../../../supabase/functions/leaders-api/business-case.js';
 import { ANNEX_AR, annexOpenItems } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { CORE_UPDATE_AR, REASON_MIN } from '../../../supabase/functions/leaders-api/capstone-core-update.js';
+import { JOURNEY_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
 import { exampleDoc, examplesFor } from '../guide.js';
 import { isoLtr, POPUP_BLOCKED } from '../ui.jsx';
 import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
@@ -707,6 +708,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
             </details>
           </section>
 
+          <DocJourneyCard />
+
           <details className="card cp-rubric" open data-testid="doc-rubric">
             <summary>كيف تُقيَّم الوثيقة</summary>
             {den.rubric === 'lines4' ? <>
@@ -729,6 +732,36 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       <p className="row"><button className="link small" onClick={onBack}>→ رحلتي</button></p>
     </div>
     </TermLevels.Provider>
+  );
+}
+
+// «مسيرة وثيقتك» (الوثيقة الحية، المرحلة الأولى): محطات الوثيقة بتواريخها وأسمائها وحدها، بلا أرقام نسخ ولا رأي آلي،
+// ونموه بعد الاعتماد بأسماء المستويات بُعدًا ببُعد. مطوية تُجلب عند فتحها (capstone.journey)، ولا تُعرض إن تعذّرت
+export function DocJourneyCard() {
+  const [open, setOpen] = useState(false);
+  const [j, setJ] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!open || j) return;
+    call('capstone.journey').then((r) => (r?.success && r.journey ? setJ(r.journey) : setFailed(true)), () => setFailed(true));
+  }, [open]);
+  return (
+    <details className="card cp-journey" data-testid="doc-journey" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{JOURNEY_AR.title}</summary>
+      <p className="muted small">{JOURNEY_AR.note}</p>
+      {open && !j && !failed && <div className="spinner" />}
+      {failed && <p className="muted small">تعذّر عرض المسيرة الآن، حاول بعد قليل.</p>}
+      {j && (!j.items.length ? <p className="muted small">{JOURNEY_AR.empty}</p> : (
+        <ol className="small" data-testid="journey-items">{j.items.map((x, i) => <li key={i}><b>{dateAr(x.at)}</b> · {x.label}</li>)}</ol>
+      ))}
+      {j?.growth && (
+        <div data-testid="journey-growth">
+          <b className="small">{JOURNEY_AR.growth}</b>
+          <p className="muted small">{JOURNEY_AR.growthNote}</p>
+          <ul className="small">{j.growth.dims.map((g) => <li key={g.key}><b>{g.title}:</b> {g.from} ← {g.to} <span className="muted">({TREND_AR[g.trend]})</span></li>)}</ul>
+        </div>
+      )}
+    </details>
   );
 }
 

@@ -1,0 +1,181 @@
+// ════════════════════════════════════════════════════════════════
+// مسيرة وثيقة المبادرة (الوثيقة الحية، المرحلة الأولى، قرار المالك 2026-12-03): منطق خالص بلا قاعدة
+// ════════════════════════════════════════════════════════════════
+// المسيرة تُبنى عند العرض من مصدرين قائمين، ولا يُخزَّن منها شيء:
+//   النسخ المسماة (capstone_versions): خط الأساس، والتسليم، والتسليم بعد التعديل، والاعتماد، والتحديث.
+//   القرارات (capstone_assessments): الإعادة والقبول وقرار التظلم وقرار التحديث وتقييم خط الأساس، كل منها على النسخة التي قُيّمت.
+// القرار لا ينسخ الوثيقة: الوثيقة مقفلة عند المراجعة، فالقرار محطة على نسخة التسليم نفسها.
+// المشارك يرى التواريخ وأسماء المحطات وحدها: لا أرقام نسخ، ولا رأي آلي، ولا رأي ثانٍ، ولا درجات. ونموه بأسماء المستويات وحدها.
+// المستشار المسند والإدارة يرون الأرقام والوسوم ويقارنون أي نسختين.
+import { chapterDiff } from './capstone-versions.js';
+import { RUBRIC_SCALE } from './labels.js';
+
+export const BASELINE_ORIGINS = Object.freeze(['auto', 'reset', 'rebuilt']);
+export const BASELINE_REASON_MIN = 10;
+// النص الحي للوثيقة الآن: يُقارن به ولا يُحفظ
+export const LIVE = 'live';
+
+export const JOURNEY_AR = Object.freeze({
+  title: 'مسيرة وثيقتك',
+  staffTitle: 'مسيرة الوثيقة',
+  note: 'محطات وثيقتك بتواريخها، من خط الأساس عند اعتماد بطاقتك إلى اليوم.',
+  staffNote: 'النسخ المسماة عند المحطات وحدها، وكل قرار على النسخة التي قُيّمت. قارن أي نسختين.',
+  empty: 'لا محطات بعد. تبدأ المسيرة حين تُعتمد بطاقة مبادرتك.',
+  growth: 'نموك منذ خط الأساس',
+  growthNote: 'مستواك في كل بُعد عند خط الأساس، ومستواك في آخر تقييم لوثيقتك.',
+  compare: 'قارن نسختين',
+  from: 'من',
+  to: 'إلى',
+  live: 'النص الحالي',
+  same: 'لم يتغيّر شيء في الإجابات بين النسختين.',
+  mismatch: 'قُيّمت النسختان بمعيارين مختلفين، فاقرأ الفرق في المستويات بحذر.',
+  rebuilt: 'معاد بناؤه',
+  archived: 'مؤرشف',
+  current: 'الحالي',
+  baselineAssess: 'قيّم خط الأساس بالمعيار نفسه',
+  baselineAssessed: 'قُيّم خط الأساس',
+  baselineMissing: 'لا خط أساس بعد: يُجمَّد عند اعتماد البطاقة، أو عند أول تسليم لمن سبق ذلك.',
+  reset: 'أعد تحديد خط الأساس',
+  resetNote: 'ينشئ خط أساس جديدًا من النسخة المختارة أو من النص الحالي، ويبقى القديم مؤرشفًا. السبب إلزامي.',
+  resetReason: `اكتب سبب إعادة التحديد (${BASELINE_REASON_MIN} أحرف على الأقل)`,
+});
+
+// أسماء المحطات: للنسخ بنوعها، وللقرارات بقرارها
+export const MILESTONE_AR = Object.freeze({
+  baseline: 'خط الأساس',
+  submit: 'التسليم',
+  resubmit: 'التسليم بعد التعديل',
+  approve: 'الاعتماد',
+  update: 'تحديث معتمد',
+  update_kept: 'مقترح تحديث لم يُعتمد',
+  return: 'أُعيدت بملاحظات',
+  accept: 'قُبلت بالمعيار',
+  rescore: 'قرار التظلم: أُعيد التقييم',
+  uphold: 'قرار التظلم: بقي التقييم',
+  update_accept: 'قُبل التحديث',
+  update_keep: 'أُبقيت المعتمدة',
+  baseline_assess: 'قُيّم خط الأساس',
+});
+export const ORIGIN_AR = Object.freeze({ auto: 'عند اعتماد البطاقة', reset: 'أعادت الإدارة تحديده', rebuilt: 'معاد بناؤه' });
+
+const LEVELS = RUBRIC_SCALE.levels.map((l) => l.ar);
+const levelAr = (n) => LEVELS[Math.round(Number(n)) - 1] || null;
+const time = (x) => Date.parse(x || '') || 0;
+const byTime = (a, b) => time(a.at) - time(b.at) || (a.order ?? 0) - (b.order ?? 0);
+// قرارات الحكم البشري: الرأي الآلي والرأي الثاني للإدارة والمستشار وحدهما (المرحلتان الثالثة والرابعة)
+const HUMAN = new Set(['expert', 'appeal']);
+// القرارات التي تحمل حكمًا بالمعيار على الوثيقة (منها «آخر تقييم» في النمو)
+const SCORED = new Set(['accept', 'rescore', 'uphold', 'update_accept']);
+
+/** خط الأساس الحالي: آخر نسخة baseline رقمًا. ما قبله مؤرشف @param {any[]} versions */
+export function currentBaseline(versions) {
+  return (versions || []).filter((v) => v.kind === 'baseline').sort((a, b) => b.version - a.version)[0] || null;
+}
+
+/** اسم محطة النسخة: التسليم الأول «التسليم»، وما بعده «التسليم بعد التعديل»، والمقترح المرفوض باسمه */
+function versionKey(v, firstSubmit) {
+  if (v.kind === 'submit') return v.id === firstSubmit ? 'submit' : 'resubmit';
+  if (v.kind === 'update' && v.outcome === 'kept') return 'update_kept';
+  return v.kind;
+}
+
+/**
+ * المسيرة بترتيب زمني. audience: participant يرى التاريخ واسم المحطة وحدهما، وstaff يرى معهما المعرّف والرقم والوسم والدرجة.
+ * @param {{ versions: any[], assessments: any[] }} src @param {'participant'|'staff'} audience
+ */
+export function journeyItems({ versions = [], assessments = [] }, audience = 'participant') {
+  const staff = audience === 'staff';
+  const vs = [...versions].sort((a, b) => a.version - b.version);
+  const firstSubmit = vs.find((v) => v.kind === 'submit')?.id || null;
+  const base = currentBaseline(vs);
+  // المشارك يرى خط أساسه الحالي وحده: المؤرشف بعد إعادة التحديد للفريق
+  const items = vs.filter((v) => staff || v.kind !== 'baseline' || v.id === base?.id).map((v) => {
+    const key = versionKey(v, firstSubmit);
+    // الخط المعاد بناؤه يأخذ تاريخ النسخة التي بُني منها، فيسبقها حين يتساويان
+    const item = { at: v.created_at || null, key, label: MILESTONE_AR[key], order: v.kind === 'baseline' ? -1 : v.version };
+    if (!staff) return item;
+    const tags = [];
+    if (v.kind === 'baseline' && v.origin === 'rebuilt') tags.push(JOURNEY_AR.rebuilt);
+    if (v.kind === 'baseline' && base && v.id !== base.id) tags.push(JOURNEY_AR.archived);
+    return { ...item, id: v.id, version: v.version, kind: v.kind, origin: v.origin || null, reason: v.reason || null, by: v.created_by || null, tags, version_item: true };
+  });
+  for (const a of assessments) {
+    if (!staff && !HUMAN.has(a.kind)) continue;
+    const key = a.decision === 'baseline' ? 'baseline_assess' : a.decision;
+    if (!MILESTONE_AR[key]) continue;
+    const v = vs.find((x) => x.id === a.version_id);
+    // بعد نسخته في الترتيب حين يتساوى الوقت
+    const item = { at: a.created_at || null, key, label: MILESTONE_AR[key], order: (v?.version ?? 0) + 0.5 };
+    // تقييم خط الأساس عمل داخلي للمراجع: يصل المشارك أثره في نموه، لا محطة في مسيرته
+    if (!staff) { if (key !== 'baseline_assess') items.push(item); continue; }
+    items.push({ ...item, id: a.id, kind: a.kind, version_id: a.version_id || null, score: a.score ?? null, by: a.author || null, role: a.author_role || null, decision_item: true });
+  }
+  return items.sort(byTime).map(({ order: _o, ...x }) => x);
+}
+
+/** آخر تقييم بشري يحمل درجات (الحكم الحالي في السجل) @param {any[]} assessments */
+export function latestScored(assessments) {
+  return [...(assessments || [])].filter((a) => HUMAN.has(a.kind) && SCORED.has(a.decision) && a.scores && Object.keys(a.scores).length)
+    .sort((a, b) => time(b.created_at) - time(a.created_at))[0] || null;
+}
+/** آخر تقييم لخط الأساس الحالي @param {any[]} assessments @param {any} base */
+export function baselineAssessment(assessments, base) {
+  if (!base) return null;
+  return [...(assessments || [])].filter((a) => a.decision === 'baseline' && a.version_id === base.id && a.scores)
+    .sort((a, b) => time(b.created_at) - time(a.created_at))[0] || null;
+}
+
+/**
+ * النمو من خط الأساس إلى آخر تقييم، بُعدًا ببُعد بأسماء المستويات. null حين يغيب أحد الطرفين.
+ * المشارك: الاسمان والاتجاه وحدها. الفريق: ومعها الرقمان وعلامة اختلاف المعيار.
+ * @param {{ versions: any[], assessments: any[] }} src @param {'participant'|'staff'} audience
+ */
+export function growthView({ versions = [], assessments = [] }, audience = 'participant') {
+  const base = currentBaseline(versions);
+  const from = baselineAssessment(assessments, base), to = latestScored(assessments);
+  if (!from || !to) return null;
+  const titles = new Map([...(from.rubric || []), ...(to.rubric || [])].map((r) => [r.key, r.title]));
+  const keys = (to.rubric?.length ? to.rubric.map((r) => r.key) : Object.keys(to.scores)).filter((k) => from.scores?.[k] && to.scores?.[k]);
+  if (!keys.length) return null;
+  const dims = keys.map((k) => {
+    const a = Math.round(Number(from.scores[k])), b = Math.round(Number(to.scores[k]));
+    const row = { key: k, title: titles.get(k) || k, from: levelAr(a), to: levelAr(b), trend: b > a ? 'up' : b < a ? 'down' : 'same' };
+    return audience === 'staff' ? { ...row, from_n: a, to_n: b } : row;
+  });
+  return { dims, ...(audience === 'staff' ? { same_standard: from.rubric_fingerprint === to.rubric_fingerprint, from_at: from.created_at, to_at: to.created_at } : {}) };
+}
+export const TREND_AR = Object.freeze({ up: 'تقدّم', same: 'ثبت', down: 'تراجع' });
+
+/** خيارات المقارنة للفريق: كل نسخة باسم محطتها وتاريخها ورقمها، والنص الحالي آخرها حين يُطلب */
+export function compareOptions(versions, withLive = false) {
+  const items = journeyItems({ versions, assessments: [] }, 'staff');
+  return [...items.map((x) => ({ id: x.id, label: x.label, at: x.at, version: x.version, tags: x.tags })), ...(withLive ? [{ id: LIVE, label: JOURNEY_AR.live, at: null, version: null, tags: [] }] : [])];
+}
+
+/** الطرفان الافتراضيان: خط الأساس الحالي مقابل آخر نسخة غيره، أو مقابل النص الحالي إن لم تكن غيره */
+export function defaultPair(versions) {
+  const base = currentBaseline(versions);
+  const last = [...(versions || [])].filter((v) => v.kind !== 'baseline').sort((a, b) => b.version - a.version)[0] || null;
+  if (base) return { from: base.id, to: last ? last.id : LIVE };
+  const vs = [...(versions || [])].sort((a, b) => a.version - b.version);
+  return vs.length >= 2 ? { from: vs[0].id, to: vs[vs.length - 1].id } : vs.length === 1 ? { from: vs[0].id, to: LIVE } : null;
+}
+
+/** بصمة المعيار الذي قُيّمت به نسخة: آخر تقييم بشري عليها يحمل درجات (منها تقييم خط الأساس) */
+function standardOfVersion(assessments, id) {
+  return [...(assessments || [])].filter((a) => a.version_id === id && HUMAN.has(a.kind) && a.scores)
+    .sort((a, b) => time(b.created_at) - time(a.created_at))[0]?.rubric_fingerprint || null;
+}
+
+/**
+ * مقارنة نسختين بأي ترتيب. a وb: { id, label, at, snapshot }. التغيير فصلًا بفصل من chapterDiff نفسه،
+ * وعلامة حين قُيّمت النسختان بمعيارين مختلفين (لا يُعاد حساب حكم قديم)
+ */
+export function compareView(a, b, assessments = []) {
+  const fa = standardOfVersion(assessments, a.id), fb = standardOfVersion(assessments, b.id);
+  return {
+    from: { id: a.id, label: a.label, at: a.at || null }, to: { id: b.id, label: b.label, at: b.at || null },
+    chapters: chapterDiff(a.snapshot, b.snapshot),
+    rubric_mismatch: !!(fa && fb && fa !== fb),
+  };
+}

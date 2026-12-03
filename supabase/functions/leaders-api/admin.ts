@@ -1604,6 +1604,9 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
   // القراءة والإعادة تغيّران فحوص الوثيقة: الجاهزية المحفوظة من نقطتها الواحدة، بعد الرد (المرحلة 1ب)
   import('./capstone.ts').then((X) => X.refreshReadinessForLater([s.participant_id])).catch(() => {});
   const gate = isGateModel(s.learning_models?.key);
+  // اعتماد بطاقة المبادرة بداية التأهيل: يُجمَّد خط أساس الوثيقة مرة واحدة من نصها اليوم (الوثيقة الحية، المرحلة الأولى).
+  // متسامح: تعذّره يُسجَّل ولا يرد الاعتماد، ويُعاد بناؤه عند أول تسليم
+  if (gate && status === 'reviewed') await import('./capstone.ts').then((X) => X.freezeBaseline(s.participant_id, { origin: 'auto', by: reviewer })).catch((e) => console.error('capstone baseline:', e));
   if (status === 'reviewed' && bonus) {
     await db.from('points_ledger').upsert({ participant_id: s.participant_id, source: 'review', ref_id: s.id, points: bonus, note: `تميّز: ${s.learning_models?.title_ar || ''}` },
       { onConflict: 'participant_id,source,ref_id' });

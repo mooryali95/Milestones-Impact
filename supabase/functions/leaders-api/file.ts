@@ -12,7 +12,7 @@ import { participant as adminParticipant, answersReview } from './admin.ts';
 import type { Actor } from './admin.ts';
 import { advisorCohorts, myParticipantIds } from './advisor.ts';
 import * as F from './final.ts';
-import { annexesFor, cardNoteFor, changesFor, coreUpdateFor, expertDoc, reviewRubricFor } from './capstone.ts';
+import { annexesFor, assessBaseline, cardNoteFor, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRubricFor } from './capstone.ts';
 import { docTicket } from './pdf-ticket.ts';
 import * as H from './hall.ts';
 import { capstoneSettingsOf, participantMilestone } from './programs.ts';
@@ -456,6 +456,23 @@ export async function capstoneDoc(e: any, b: Body) {
   // معيار البرنامج أو الدفعة (المرحلة هـ) للمراجع الفعلي حين تنتظر الوثيقة قراره، فيقيّم بما أُعلن للمشارك
   const rubric = reviewer && doc?.meta?.status === 'submitted' ? await reviewRubricFor(pid).catch(() => null) : null;
   return { success: true, doc, pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
+}
+
+// ── مسيرة الوثيقة من البوابة (الوثيقة الحية، المرحلة الأولى): للمراجع الفعلي وحده، كما يرى الفرق ويقرر ──
+// المسيرة بنسخها وقراراتها، ومقارنة أي نسختين (افتراضيًا خط الأساس مقابل الأحدث)، وتقييم خط الأساس بالمعيار نفسه
+async function requireAdvisorOfDoc(e: any, pid: string) {
+  if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
+  if (!(await isReviewerOf(e, pid))) throw new Fail('المسيرة لمستشار المشارك المسند وحده', 403);
+}
+export async function capstoneJourney(e: any, b: Body) {
+  const pid = String(b.participant_id || '');
+  await requireAdvisorOfDoc(e, pid);
+  return { success: true, journey: await docJourneyFor(pid, 'staff'), compare: await compareFor(pid, b.from || null, b.to || null).catch((e) => { if (b.from && b.to) throw e; console.error('capstone compare:', e); return null; }), rubric: await reviewRubricFor(pid).catch(() => null) };
+}
+export async function capstoneBaselineAssess(e: any, b: Body) {
+  const pid = String(b.participant_id || '');
+  await requireAdvisorOfDoc(e, pid);
+  return assessBaseline(pid, b, { email: e.email, actor: 'system', as: 'advisor' });
 }
 
 // ── إجابات القياس من البوابة: لمستشار الدفعة فيمن يشرف عليهم (قرار المالك 2026-11-11) ──

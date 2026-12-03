@@ -6,7 +6,8 @@
 // الفرق يُحسب عند العرض ولا يُخزَّن، ولا يراه إلا المستشار المسند والإدارة، ولا رقم نسخة يصل المشارك.
 import { fingerprint } from './doc-quality.js';
 
-export const VERSION_KINDS = ['submit', 'approve', 'update'];
+// baseline: خط الأساس (الوثيقة الحية، المرحلة الأولى، الترحيل 20261203130100). لا يُقارن به المراجع آليًا ولا يُربط به قرار المراجعة
+export const VERSION_KINDS = ['submit', 'approve', 'update', 'baseline'];
 
 const clip = (s, n) => (s == null ? null : String(s).slice(0, n));
 

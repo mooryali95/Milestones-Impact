@@ -39,6 +39,8 @@ import { changedSinceRead, chapterState, checksOn, closingLine, closingTitle, ha
 import { isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
+import { BASELINE_REASON_MIN, JOURNEY_AR, LIVE, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
+import { RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
@@ -441,6 +443,105 @@ export function VersionChanges({ changes }) {
   );
 }
 
+// مسيرة الوثيقة (الوثيقة الحية، المرحلة الأولى): المحطات بتواريخها وأرقامها، ومقارنة أي نسختين (افتراضيًا خط الأساس مقابل
+// الأحدث)، والنمو بُعدًا ببُعد، وتقييم خط الأساس وإعادة تحديده بسبب. لا شاشة جديدة: قسم مطوي في صفحة المبادرة يُجلب عند فتحه
+const LEVELS_N = Array.from({ length: RUBRIC_MAX }, (_, i) => i + 1);
+export function DocJourney({ id, canWrite }) {
+  const { toast } = useUI();
+  const [open, setOpen] = useState(false);
+  const [d, setD] = useState(null);
+  const [pair, setPair] = useState({ from: '', to: '' });
+  const [scores, setScores] = useState({});
+  const [reset, setReset] = useState({ from: LIVE, reason: '' });
+  const [busy, setBusy] = useState('');
+  const take = (r) => { setD(r); if (r.compare) setPair({ from: r.compare.from.id, to: r.compare.to.id }); };
+  const load = async (p = null) => {
+    setBusy('load');
+    const r = await L('admin.capstone-journey', { participant_id: id, ...(p || {}) });
+    setBusy('');
+    if (!r.success) return toast(r.message);
+    take(r);
+  };
+  useEffect(() => { if (open) load(); }, [open, id]);
+  const j = d?.journey;
+  const rubric = d?.rubric || [];
+  const act = async (action, body, ok) => {
+    setBusy(action);
+    const r = await L(action, { participant_id: id, ...body });
+    setBusy('');
+    if (!r.success) return toast(r.message);
+    toast(ok);
+    if (r.compare !== undefined) take({ ...d, ...r }); else setD({ ...d, journey: r.journey });
+    setScores({}); setReset({ from: LIVE, reason: '' });
+  };
+  return (
+    <details className="la-card" data-testid="doc-journey-admin" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary><h3 style={{ display: 'inline' }}>{JOURNEY_AR.staffTitle}</h3></summary>
+      <p className="la-muted">{JOURNEY_AR.staffNote}</p>
+      {!d && busy === 'load' && <Spinner />}
+      {j && (!j.items.length ? <p className="la-muted">{JOURNEY_AR.empty}</p> : (
+        <ol data-testid="journey-items">{j.items.map((x, i) => (
+          <li key={x.id || i}><b>{date(x.at)}</b> {x.label}{x.version ? <span className="la-muted"> · النسخة {x.version}</span> : null}
+            {x.tags?.map((t) => <span key={t} className="la-chip"> {t}</span>)}
+            {x.decision_item ? <span className="la-muted">{x.score != null ? ` · ${x.score} من 100` : ''}{x.by ? ` · ${x.by}` : ''}</span> : null}
+            {x.version_item && x.reason ? <span className="la-muted"> · {x.reason}</span> : null}</li>
+        ))}</ol>
+      ))}
+      {j && !j.baseline && <p className="la-muted">{JOURNEY_AR.baselineMissing}</p>}
+      {j?.baseline && <p className="la-muted" data-testid="journey-baseline">خط الأساس الحالي: {ORIGIN_AR[j.baseline.origin] || ''} · {date(j.baseline.at)}{j.baseline.assessed_at ? ` · ${JOURNEY_AR.baselineAssessed} ${date(j.baseline.assessed_at)}` : ''}</p>}
+      {j?.growth && (<>
+        <h4>النمو منذ خط الأساس</h4>
+        {!j.growth.same_standard && <p className="la-chip warn">{JOURNEY_AR.mismatch}</p>}
+        <table className="la-table" data-testid="journey-growth"><thead><tr><th>البُعد</th><th>خط الأساس</th><th>آخر تقييم</th><th>الاتجاه</th></tr></thead><tbody>
+          {j.growth.dims.map((g) => <tr key={g.key}><td>{g.title}</td><td>{g.from}</td><td>{g.to}</td><td>{TREND_AR[g.trend]}</td></tr>)}
+        </tbody></table>
+      </>)}
+      {j?.options?.length > 1 && (<>
+        <h4>{JOURNEY_AR.compare}</h4>
+        <div className="la-row" data-testid="journey-compare">
+          <label>{JOURNEY_AR.from} <select className="la-input" value={pair.from} onChange={(e) => setPair({ ...pair, from: e.target.value })}>{j.options.map((o) => <option key={o.id} value={o.id}>{o.label}{o.version ? ` (${o.version})` : ''}{o.at ? ` · ${date(o.at)}` : ''}</option>)}</select></label>
+          <label>{JOURNEY_AR.to} <select className="la-input" value={pair.to} onChange={(e) => setPair({ ...pair, to: e.target.value })}>{j.options.map((o) => <option key={o.id} value={o.id}>{o.label}{o.version ? ` (${o.version})` : ''}{o.at ? ` · ${date(o.at)}` : ''}</option>)}</select></label>
+          <button className="btn-sm ghost" disabled={!!busy || !pair.from || !pair.to || pair.from === pair.to} onClick={() => load(pair)}>{busy === 'load' ? 'لحظة…' : 'قارن'}</button>
+        </div>
+        {d.compare && (
+          <div data-testid="journey-diff">
+            <p className="la-muted">{d.compare.from.label} ({d.compare.from.at ? date(d.compare.from.at) : JOURNEY_AR.live}) ← {d.compare.to.label} ({d.compare.to.at ? date(d.compare.to.at) : JOURNEY_AR.live})</p>
+            {d.compare.rubric_mismatch && <p className="la-chip warn">{JOURNEY_AR.mismatch}</p>}
+            {!d.compare.chapters.length ? <p className="la-muted">{JOURNEY_AR.same}</p> : d.compare.chapters.map((ch) => (
+              <details key={ch.key}>
+                <summary><b>{ch.title}</b> <span className="la-chip">{CHANGE_STATE_AR[ch.state]}</span></summary>
+                <table className="la-table"><thead><tr><th>الحقل</th><th>قبل</th><th>بعد</th></tr></thead><tbody>
+                  {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.before)}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.after)}</td></tr>)}
+                </tbody></table>
+              </details>
+            ))}
+          </div>
+        )}
+      </>)}
+      {canWrite && j?.baseline && rubric.length > 0 && (
+        <fieldset data-testid="baseline-assess-admin">
+          <legend>{JOURNEY_AR.baselineAssess}</legend>
+          {rubric.map((r) => (
+            <div key={r.key} className="la-row" role="radiogroup" aria-label={`خط الأساس: ${r.title}`}><span>{r.title}</span>
+              {LEVELS_N.map((n) => <label key={n} title={r.anchors?.[n - 1]}><input type="radio" name={`bl-${r.key}`} checked={scores[r.key] === n} onChange={() => setScores({ ...scores, [r.key]: n })} /> {RUBRIC_LEVEL_NAMES_AR[n - 1]}</label>)}
+            </div>
+          ))}
+          <button className="btn-sm primary" disabled={!!busy || rubric.some((r) => !scores[r.key])} onClick={() => act('admin.capstone-baseline-assess', { scores }, JOURNEY_AR.baselineAssessed)}>{busy === 'admin.capstone-baseline-assess' ? 'لحظة…' : 'احفظ تقييم خط الأساس'}</button>
+        </fieldset>
+      )}
+      {canWrite && j && (
+        <fieldset data-testid="baseline-reset">
+          <legend>{JOURNEY_AR.reset}</legend>
+          <p className="la-muted">{JOURNEY_AR.resetNote}</p>
+          <label>المصدر <select className="la-input" value={reset.from} onChange={(e) => setReset({ ...reset, from: e.target.value })}>{(j.options || []).map((o) => <option key={o.id} value={o.id}>{o.label}{o.version ? ` (${o.version})` : ''}{o.at ? ` · ${date(o.at)}` : ''}</option>)}{!(j.options || []).some((o) => o.id === LIVE) && <option value={LIVE}>{JOURNEY_AR.live}</option>}</select></label>
+          <label>{JOURNEY_AR.resetReason}<input className="la-input" maxLength={2000} value={reset.reason} onChange={(e) => setReset({ ...reset, reason: e.target.value })} /></label>
+          <button className="btn-sm ghost" disabled={!!busy || reset.reason.trim().length < BASELINE_REASON_MIN} onClick={() => act('admin.capstone-baseline-reset', reset, 'حُدّد خط أساس جديد، وبقي السابق مؤرشفًا.')}>{busy === 'admin.capstone-baseline-reset' ? 'لحظة…' : JOURNEY_AR.reset}</button>
+        </fieldset>
+      )}
+    </details>
+  );
+}
+
 // طلب تحديث الجوهر بعد الاعتماد (تصور تعديل الوثيقة، المرحلة 4): سببه، والفرق بين المعتمد والمقترح فصلًا بفصل، والقرار.
 // الإدارة تملك القرار في كل حال بسبب إلزامي يُنسب إليها. الدرجة لا تتغير بالقبول، والشهادة لا تُعاد تلقائيًا
 function CoreUpdate({ d, canWrite, onSaved }) {
@@ -637,6 +738,8 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
       </DecisionPanel>
       {!d.decision_state && c.status === 'submitted' && <VersionChanges changes={d.changes} />}
       {!d.decision_state && c.status === 'submitted' && <Review d={d} canWrite={canWrite} hasNext={!!queue.pos?.next} onSaved={(r, andNext) => { setD({ ...r, participant_id: id }); decided(andNext); }} onFailed={load} />}
+      {/* مسيرة الوثيقة وخط أساسها (الوثيقة الحية، المرحلة الأولى): بعد لوحة القرار، مطوية حتى تُفتح */}
+      <DocJourney key={id} id={id} canWrite={canWrite} />
 
       {/* حقول قريبة جدًا من المثال المحلول: تنبيه للمستشار لا يمنع (مرافق بناء المبادرة 4ب، example-check.js) */}
       {(() => {
