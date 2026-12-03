@@ -192,10 +192,11 @@ function OrgCards({ data, canWrite, onOpen, onEdit, onAdd, reload }) {
             </div>
             <div className="la-row la-org-acts">
               <button className="btn-sm primary la-org-open" onClick={() => openOrg(o.id)}>لوحة الجهة</button>
-              {/* فعل أساسي واحد ظاهر والثانوية في «إجراءات ▾» (المرحلة 10)، وأفعال الكتابة خلف canWrite */}
+              {/* «تحرير» ظاهر بجانب الفعل الأساسي (المرحلة 5 من تصور الهاتف) بعد أن كان مخفيًا في «إجراءات ▾»،
+                  ويبقى النسخ في القائمة، وأفعال الكتابة خلف canWrite */}
+              {canWrite && <button type="button" className="btn-sm ghost la-org-edit" aria-label={`تحرير جهة «${o.name}»`} onClick={() => onEdit(o)}>تحرير</button>}
               <MoreMenu text={MENU_TEXT} label={`جهة «${o.name}»`} items={[
                 { label: 'نسخ رابط الدعوة', run: () => copy(inviteUrl(o), 'نُسخ رابط الدعوة') },
-                canWrite && { label: 'تحرير', run: () => onEdit(o) },
               ]} />
             </div>
           </article>

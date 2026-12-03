@@ -26,8 +26,8 @@ async function openOrg(page) {
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.locator('.la-tabs').getByRole('button', { name: 'الجهات' }).click();
-  await page.locator('.la-org').getByRole('button', { name: /^إجراءات: جهة/ }).click();
-  await page.getByRole('menuitem', { name: 'تحرير' }).click();
+  // «تحرير» زر ظاهر في بطاقة الجهة (المرحلة 5)
+  await page.locator('.la-org').getByRole('button', { name: /^تحرير جهة/ }).click();
   return calls;
 }
 
@@ -199,5 +199,54 @@ test.describe('حاسب 1440×900: الرجوع يغلق النافذة', () => 
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/p4-back-confirm-1440x900.png` });
     await page.keyboard.press('Escape');
     await expect(f).toBeVisible();
+  });
+});
+
+// المرحلة 5 (الكثافة والمعمارية): شريط السياق سطر واحد على الهاتف، ونموذج الجهة يبدأ بالأساسيات،
+// والأقسام النادرة مطوية بملخص قيمتها، والبرنامج والدفعة للقراءة، و«تحرير» ظاهر في بطاقة الجهة
+test.describe('هاتف 390×844: الكثافة', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test('شريط السياق سطر واحد يتوسع، وكل سياق في متناوله', async ({ page }) => {
+    await openOrg(page);
+    const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
+    await expect(f).toBeVisible();
+    await f.getByRole('button', { name: 'إغلاق' }).click();
+    await expect(f).toBeHidden();
+    const bar = page.locator('.ctx-bar');
+    const tabs = bar.locator('.ctx-tab:visible');
+    await expect(tabs).toHaveCount(1);
+    expect((await bar.boundingBox()).height).toBeLessThanOrEqual(60);
+    const more = bar.getByRole('button', { name: 'كل السياقات' });
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await more.click();
+    await expect(tabs).toHaveCount(7);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/p5-ctx-open-390x844.png` });
+    await bar.locator('.ctx-tab[data-ctx="contacts"]').click();
+    await expect(bar.locator('.ctx-tab[data-ctx="contacts"]')).toHaveAttribute('aria-current', 'page');
+    await expect(tabs).toHaveCount(1);
+  });
+  test('نموذج الجهة يبدأ بالأساسيات والنادرة مطوية بملخصها', async ({ page }) => {
+    await openOrg(page);
+    const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
+    const heads = await f.locator('.of-body > .of-sec h4').allTextContents();
+    expect(heads.slice(0, 3)).toEqual(['بيانات الجهة', 'منسق الجهة', 'الدعوة والانتساب']);
+    const contract = f.locator('.of-fold', { hasText: 'العقد والقيمة' });
+    await expect(contract).not.toHaveAttribute('open', '');
+    await expect(contract.locator(':scope > summary')).toContainText('السعر المعلن');
+    await expect(f.locator('.of-sec', { hasText: 'البرنامج والدفعة' }).locator('select, input')).toHaveCount(0);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/p5-orgform-390x844.png` });
+    await contract.locator(':scope > summary').click();
+    await expect(contract.getByText('بداية العقد')).toBeVisible();
+  });
+});
+
+test.describe('حاسب 1440×900: الكثافة', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  test('شريط السياق كامل بلا زر توسيع، و«تحرير» ظاهر في البطاقة', async ({ page }) => {
+    await openOrg(page);
+    await expect(page.getByRole('dialog', { name: /وزارة التجربة/ })).toBeVisible();
+    await expect(page.locator('.ctx-bar .ctx-tab:visible')).toHaveCount(7);
+    await expect(page.locator('.ctx-more')).toBeHidden();
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/p5-orgform-1440x900.png` });
   });
 });

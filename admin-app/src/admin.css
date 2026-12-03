@@ -1665,12 +1665,19 @@ a.mx-stat:focus-visible, .mx-track:focus-visible, .mx-row-link:focus-visible { o
   #screen-dashboard .dash-search-btn, #screen-dashboard .dash-settings-btn, #screen-dashboard .dash-logout { min-height: 44px; min-width: 44px; justify-content: center; }
   #screen-dashboard .ctx-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
   #screen-dashboard .ctx-bar > .ctx-tab { min-height: 44px; white-space: normal; justify-content: center; text-align: center; }
+  /* المرحلة 5 (الكثافة): مطويًا سطر واحد فيه السياق الحالي وزر «كل السياقات»، وموسّعًا الشبكة نفسها */
+  #screen-dashboard .ctx-bar:not(.open) { grid-template-columns: minmax(0, 1fr) auto; }
+  #screen-dashboard .ctx-bar:not(.open) > .ctx-tab:not(.active) { display: none; }
+  #screen-dashboard .ctx-bar.open > .ctx-more { grid-column: 1 / -1; }
+  #screen-dashboard .ctx-more { display: inline-flex; }
 }
+.ctx-more { display: none; align-items: center; justify-content: center; gap: var(--adm-gap-s); min-height: var(--adm-tap); padding: 0 var(--adm-pad-m); background: none; border: none; color: var(--gold); font: inherit; font-weight: 600; cursor: pointer; }
+.ctx-more-dot { width: var(--adm-dot); height: var(--adm-dot); border-radius: 50%; background: var(--gold); }
 
 /* قواعد الهاتف العامة (المرحلة 3 من تصور الهاتف 2026-12-03)
    ورقة مشتركة ui-sheet: نافذة عائمة على الحاسب، وورقة بملء الشاشة الظاهرة على الهاتف بالوحدة الديناميكية بعد القديمة احتياطًا،
    رأسها ثابت وجسمها وحده يتمرر، وهامش المنطقة الآمنة أعلى وأسفل. تستعملها نافذة الإعدادات، ونموذج الجهة له قواعده المماثلة أعلاه */
-:root { --adm-fs-min: 16px; --adm-fs-self: 1em; --adm-tap: 44px; --adm-sheet-pad: 0; --adm-sheet-head: 14px; }
+:root { --adm-fs-min: 16px; --adm-fs-self: 1em; --adm-tap: 44px; --adm-sheet-pad: 0; --adm-sheet-head: 14px; --adm-gap-xs: 4px; --adm-gap-s: 6px; --adm-gap-m: 10px; --adm-pad-m: 12px; --adm-dot: 8px; --adm-fs-sum: .85rem; }
 @media (max-width: 640px) {
   .ui-sheet-ov { padding: var(--adm-sheet-pad); align-items: stretch; justify-content: stretch; overscroll-behavior: contain; }
   .ui-sheet-ov > .ui-sheet { width: 100%; height: 100vh; max-height: 100vh; height: 100dvh; max-height: 100dvh; border-radius: var(--adm-sheet-pad); border: none; box-shadow: none; overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom); }
@@ -1681,3 +1688,13 @@ a.mx-stat:focus-visible, .mx-track:focus-visible, .mx-row-link:focus-visible { o
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]), select { min-height: var(--adm-tap); }
   .modal-close, .drawer-close, .dash-settings-btn { min-width: var(--adm-tap); min-height: var(--adm-tap); }
 }
+
+/* المرحلة 5 (الكثافة): أقسام نموذج الجهة النادرة مطوية بملخص قيمتها، والبرنامج والدفعة للقراءة */
+.of-fold > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--adm-gap-xs) var(--adm-gap-m); min-height: var(--adm-tap); }
+.of-fold > summary::-webkit-details-marker { display: none; }
+.of-fold > summary h4 { margin: 0; }
+.of-fold > summary h4::before { content: "+ "; }
+.of-fold[open] > summary { margin-bottom: var(--adm-pad-m); }
+.of-fold[open] > summary h4::before { content: "− "; }
+.of-fold-sum { color: var(--ink-light); font-size: var(--adm-fs-sum); min-width: 0; overflow-wrap: anywhere; }
+.of-ro { margin-inline-start: var(--adm-dot); color: var(--ink-light); font-weight: 400; letter-spacing: 0; }

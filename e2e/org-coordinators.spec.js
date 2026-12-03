@@ -66,6 +66,7 @@ test('جهة جديدة: تحقق فوري، ثم إنشاء الجهة وحسا
   await f.getByRole('button', { name: 'إنشاء الجهة' }).click();
   await expect(f.getByText('اسم الجهة مطلوب')).toBeVisible();
   await f.getByLabel('اسم الجهة *').fill('هيئة الاختبار');
+  await f.locator('.of-fold > summary', { hasText: 'الهوية' }).click();  // الهوية مطوية بملخصها (المرحلة 5 من تصور الهاتف)
   await f.getByRole('radio', { name: '#2E7D5B' }).click();
   await f.getByLabel('رمز رابط الدعوة').fill('Bad Code!');
   await expect(f.getByText(/أحرف إنجليزية صغيرة/)).toBeVisible();
@@ -92,8 +93,7 @@ test('إغلاق النموذج بتعديلات غير محفوظة يطلب ا
 
 test('الحذف محمي: يعرض الأثر ويرفض جهة لها مشاركون، ويقترح الإيقاف', async ({ page }) => {
   await admin(page, { 'admin.coordinator': { success: true, coordinator: coord, sessions: [], activity: [] } });
-  await page.locator('.la-org').getByRole('button', { name: /^إجراءات: جهة/ }).click();  // أفعال الجهة الثانوية في «إجراءات ▾» (المرحلة 10)
-  await page.getByRole('menuitem', { name: 'تحرير' }).click();
+  await page.locator('.la-org').getByRole('button', { name: /^تحرير جهة/ }).click();  // «تحرير» ظاهر في البطاقة (المرحلة 5 من تصور الهاتف)
   const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
   await f.getByRole('button', { name: 'حذف الجهة…' }).click();
   await expect(f.getByText(/لا يمكن حذفها الآن/)).toBeVisible();
@@ -103,8 +103,7 @@ test('الحذف محمي: يعرض الأثر ويرفض جهة لها مشار
 
 test('الحذف يتطلب كتابة اسم الجهة حين لا ارتباطات', async ({ page }) => {
   const calls = await admin(page, { 'admin.coordinator': { success: true, coordinator: null }, 'admin.org-impact': { success: true, participants: 0, reports: 0, coordinator: false }, 'admin.delete': { success: true } });
-  await page.locator('.la-org').getByRole('button', { name: /^إجراءات: جهة/ }).click();  // أفعال الجهة الثانوية في «إجراءات ▾» (المرحلة 10)
-  await page.getByRole('menuitem', { name: 'تحرير' }).click();
+  await page.locator('.la-org').getByRole('button', { name: /^تحرير جهة/ }).click();  // «تحرير» ظاهر في البطاقة (المرحلة 5 من تصور الهاتف)
   const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
   await f.getByRole('button', { name: 'حذف الجهة…' }).click();
   const del = f.getByRole('button', { name: 'حذف نهائي' });
@@ -117,8 +116,7 @@ test('الحذف يتطلب كتابة اسم الجهة حين لا ارتبا�
 // admin-core-3: إطفاء المفتاح كان يُعلن «أُلغي حساب المنسق» ولو رفض الخادم الإلغاء، فيبقى المنسق مطّلعًا على بيانات المشاركين
 test('مدير النظام لا يُطفئ حساب منسق قائم: الإلغاء للمدير العام، ويُدَل على الإيقاف', async ({ page }) => {
   const calls = await admin(page, { 'admin.coordinator': { success: true, coordinator: coord, sessions: [], activity: [] }, 'admin.coordinator-save': { success: true } });
-  await page.locator('.la-org').getByRole('button', { name: /^إجراءات: جهة/ }).click();  // أفعال الجهة الثانوية في «إجراءات ▾» (المرحلة 10)
-  await page.getByRole('menuitem', { name: 'تحرير' }).click();
+  await page.locator('.la-org').getByRole('button', { name: /^تحرير جهة/ }).click();  // «تحرير» ظاهر في البطاقة (المرحلة 5 من تصور الهاتف)
   const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
   await expect(f.locator('.of-switch', { hasText: 'يرى لوحة الجهة' }).getByRole('checkbox')).toBeDisabled();
   await expect(f.getByText(/إلغاء الحساب للمدير العام وحده، ولقطع وصول المنسق الآن أوقف حسابه من «لوحة الجهة»/)).toBeVisible();
@@ -137,8 +135,7 @@ test('إلغاء حساب المنسق لا يُعلن إلا بعد أن يؤك
     calls.push(b);
     await route.fulfill({ json: removed });
   });
-  await page.locator('.la-org').getByRole('button', { name: /^إجراءات: جهة/ }).click();  // أفعال الجهة الثانوية في «إجراءات ▾» (المرحلة 10)
-  await page.getByRole('menuitem', { name: 'تحرير' }).click();
+  await page.locator('.la-org').getByRole('button', { name: /^تحرير جهة/ }).click();  // «تحرير» ظاهر في البطاقة (المرحلة 5 من تصور الهاتف)
   const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
   const account = f.locator('.of-switch', { hasText: 'يرى لوحة الجهة' }).getByRole('checkbox');
   await expect(account).toBeEnabled();

@@ -217,6 +217,9 @@ test('نموذج الجهة: مفتاح المرافق بنصه المساعد،
   await page.getByRole('button', { name: '+ جهة جديدة' }).first().click();
   const form = page.getByRole('dialog', { name: 'جهة جديدة' });
   await form.getByLabel('اسم الجهة *').fill('جهة الاختبار');
+  // الأقسام النادرة مطوية بملخص قيمتها (المرحلة 5 من تصور الهاتف)
+  await expect(form.locator('.of-fold > summary', { hasText: 'المرافق الذكي' })).toContainText('مسموح');
+  await form.locator('.of-fold > summary', { hasText: 'المرافق الذكي' }).click();
   const sw = form.getByRole('checkbox', { name: /مسموح/ });
   await expect(form).toContainText('مساعد الموقع العام متاح لكل زائر ولا يتأثر بهذا الإعداد');
   await sw.uncheck();
@@ -231,10 +234,10 @@ test('نموذج الجهة: مفتاح «تذكير المنسق» لجهة ق�
     'admin.orgs': () => ({ success: true, orgs: [{ id: 'o1', name: 'هيئة المثال', short_name: 'هم', color: '#12414E', invite_code: 'mithal-code1', status: 'active', domains: [], companion_allowed: true, coord_nudges: true, stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } }], unassigned: { total: 0, typed: [] } }),
     'admin.coordinator': () => ({ success: true, coordinator: null }),
   } });
-  // أفعال الجهة الثانوية في قائمة ⋯ (تدقيق اللوحة، المرحلة 2)
-  await page.getByRole('button', { name: 'إجراءات: جهة «هيئة المثال»' }).click();
-  await page.getByRole('menuitem', { name: 'تحرير' }).click();
+  // «تحرير» زر ظاهر في بطاقة الجهة (المرحلة 5 من تصور الهاتف)
+  await page.getByRole('button', { name: 'تحرير جهة «هيئة المثال»' }).click();
   const form = page.getByRole('dialog').filter({ hasText: 'تذكير المنسق لمشاركي الجهة' });
+  await form.locator('.of-fold > summary', { hasText: 'تذكير المنسق لمشاركي الجهة' }).click();
   await expect(form).toContainText('يظهر «ذكّرهم» في «يحتاج تدخلك» ببوابة الجهة');
   const sec = form.locator('.of-sec').filter({ hasText: 'تذكير المنسق لمشاركي الجهة' });
   await sec.getByRole('checkbox').uncheck();

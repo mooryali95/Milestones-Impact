@@ -67,7 +67,8 @@ describe('Meter بمقام صريح في الجهات', () => {
   it('قائمة البطاقة «إجراءات ▾» بنص ظاهر واسم الجهة، والتحرير خلف canWrite', () => {
     const o = src('screens/Orgs.jsx');
     expect(o).toMatch(/<MoreMenu text=\{MENU_TEXT\} label=\{`جهة «\$\{o\.name\}»`\}/);
-    expect(o).toMatch(/canWrite && \{ label: 'تحرير'/);
+    // «تحرير» زر ظاهر بجانب «لوحة الجهة» منذ المرحلة 5 من تصور الهاتف، وما زال خلف canWrite
+    expect(o).toMatch(/canWrite && <button type="button" className="btn-sm ghost la-org-edit"[^\n]*>تحرير<\/button>/);
   });
 });
 

@@ -118,7 +118,10 @@ test('المشاركون: «+ مشارك» ظاهر والاستيراد وفا�
   await expect(card.locator('.la-org-acts').getByRole('button', { name: 'لوحة الجهة' })).toBeVisible();
   await expect(card.getByRole('button', { name: 'نسخ رابط الدعوة' })).toHaveCount(0);
   await card.getByRole('button', { name: 'إجراءات: جهة «جهة النور»' }).click();
-  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['نسخ رابط الدعوة', 'تحرير']);
+  // «تحرير» زر ظاهر في البطاقة منذ المرحلة 5 من تصور الهاتف، والنسخ وحده في القائمة
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['نسخ رابط الدعوة']);
+  await page.keyboard.press('Escape');
+  await expect(card.locator('.la-org-acts').getByRole('button', { name: 'تحرير جهة «جهة النور»' })).toBeVisible();
 });
 
 test('الهاتف 390: لا تمرير أفقي للصفحة والمجموعات وأزرارها في الشريط', async ({ page }) => {
