@@ -917,7 +917,7 @@ function Milestones({ list, summary }) {
         <span className="small muted">{summary.done} من {summary.total} منجزة</span>
       </div>
       {summary.late > 0 && <div className="banner"><span className="ico"><Ico name="clock" /></span><div className="grow">{lateBannerAr(summary.late, summary.max_late)} ابدأ بالأقدم، أو اطلب استشارة إن احتجت دعمًا.</div></div>}
-      <div className="ms-bar" role="progressbar" aria-label="نسبة إنجاز معالمك" aria-valuetext={`${summary.done} من ${summary.total} منجزة`} aria-valuenow={summary.done} aria-valuemin={0} aria-valuemax={summary.total}><i style={{ width: `${summary.pct || 0}%` }} /></div>
+      <div className="ms-bar" role="progressbar" aria-label="معالمك المنجزة" aria-valuetext={`${summary.done} من ${summary.total} منجزة`} aria-valuenow={summary.done} aria-valuemin={0} aria-valuemax={summary.total}><i style={{ width: `${summary.pct || 0}%` }} /></div>
       <ol className="ms-list">{list.map((m) => (
         <li key={m.id} className={m.status}>
           <div className="grow"><b>{m.title_ar}</b>{m.description_ar && <p className="small muted">{m.description_ar}</p>}</div>

@@ -70,20 +70,23 @@ async function load(ps: any[], groups: string[], admin = false) {
     for (const c of cs as any[]) out.capstones[c.participant_id] = c;
   }));
   if (n.status) jobs.push((async () => {
-    const [{ journeyFor, passChecklistFor }, { lastActiveFor }, { passTallyAr }] = await Promise.all([import('./participant.ts'), import('./admin.ts'), import('./pass.js')]);
+    const [{ journeyFor, passTallyMany }, { lastActiveFor }] = await Promise.all([import('./participant.ts'), import('./admin.ts')]);
     out.active = await lastActiveFor(ps);
     // الحضور من مصدره الواحد (workshopStatus عبر journeyFor): أيام التدريب حين تُعد بالأيام، وإلا الورش الإلزامية، count من total
     const queue = [...ps];
+    const js: Record<string, any> = {};
     await Promise.all(Array.from({ length: PEXPORT_STATUS_CONCURRENCY }, async () => {
       for (let p = queue.shift(); p; p = queue.shift()) {
         const j: any = await journeyFor(p, { lite: true }).catch(() => null);
         if (!j) continue;
-        // شروط الشهادة من passChecklist نفسها التي يراها المشارك (توحيد التقدم، المرحلة 5)
-        const pass = await passChecklistFor(p, j).then(passTallyAr).catch(() => null);
-        out.journeys[p.id] = { stage: stageNow(j.journey || []).stage, progress: j.progress ?? null, pass };
+        js[p.id] = j;
+        out.journeys[p.id] = { stage: stageNow(j.journey || []).stage, progress: j.progress ?? null, pass: null };
         out.attendance[p.id] = attendanceOf(j.journey || []);
       }
     }));
+    // شروط الشهادة من passChecklist نفسها التي يراها المشارك (توحيد التقدم، المرحلة 5)، بقراءات مجمّعة لا لكل صف
+    const pass = await passTallyMany(ps, js).catch(() => ({} as Record<string, string | null>));
+    for (const id of Object.keys(out.journeys)) out.journeys[id].pass = pass[id] ?? null;
   })());
   // أعمدة المبادرة من مصدرها الواحد (initiativeStatusFor في capstone.ts، كقائمة الإدارة)
   if (n.initiative) jobs.push(import('./capstone.ts').then((m) => m.initiativeStatusFor(ids, { admin })).then((x) => { out.initiatives = x; }));

@@ -255,6 +255,7 @@ export function passChecklist(facts = {}) {
  * صيغة 1 بلا بنود معدودة تعيد null (لا مجموع ولا توقع)
  */
 export function passTallyAr(list) {
-  if (!list || !(Number(list.total) > 0)) return null;
+  // الصيغة 1: النتيجة الموزونة كلها معلّقة حتى الاعتماد، فبند «اعتماد النتيجة» وحده ليس شرطًا متبقيًا يُعدّ
+  if (!list || list.formula === PASS_FORMULA.legacy || !(Number(list.total) > 0)) return null;
   return `${list.done} من ${list.total}`;
 }

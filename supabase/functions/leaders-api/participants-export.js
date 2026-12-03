@@ -152,7 +152,9 @@ export function exportRows(data, columns, policy) {
       email: p.email, phone: p.phone,
       final_score: num(fin?.score), final_decision: fin?.decision ? FINAL_DECISION_AR[fin.decision] || fin.decision : null,
       final_status: fin?.status ? FINAL_STATUS_AR[fin.status] || fin.status : null, doc_score: num(data.capstones?.[p.id]?.score),
-      status: PARTICIPANT_STATUS[p.status] || p.status || null, stage: j?.stage || null, progress: j?.progress ?? null, pass: j?.pass ?? null,
+      status: PARTICIPANT_STATUS[p.status] || p.status || null, stage: j?.stage || null, progress: j?.progress ?? null,
+      // شروط الشهادة فيها حكم مشتق من درجة الوثيقة: ببوابة المستويات (مجموعتها في السياسة وموافقة المشارك، D18)
+      pass: policy.groups && !policy.groups.includes('levels') ? null : hidden ? WITHHELD : j?.pass ?? null,
       initiative: data.initiatives?.[p.id]?.initiative ?? null, doc_stage: data.initiatives?.[p.id]?.doc_stage ?? null,
       doc_done: data.initiatives?.[p.id] ? (data.initiatives[p.id].doc_done ? 'نعم' : 'لا') : null, completion: data.initiatives?.[p.id]?.completion ?? null,
       attendance: att && Number(att.total) > 0 ? `حضر ${att.count} من ${att.total}` : null, seen: day(data.active?.[p.id] ?? p.last_login_at),

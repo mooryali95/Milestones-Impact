@@ -15,18 +15,19 @@ import type { Admin } from './admin.ts';
 import { orgShared } from './org-share.js';
 import { passTallyAr } from './pass.js';
 
-// «شروط الشهادة X من Y» لكل عضو (توحيد التقدم، المرحلة 5): passChecklist نفسها التي يراها المشارك، بثمانية عمّال كلوحة المنسق
+// «شروط الشهادة X من Y» لكل عضو (توحيد التقدم، المرحلة 5): passChecklist نفسها التي يراها المشارك. الرحلة الخفيفة لكل عضو
+// (مصدر إتمام التدريب) بثمانية عمّال كلوحة المنسق، والوثائق ومعادلات البرامج وإعداد الوثيقة مجمّعة مرة (passTallyMany)
 async function passTallies(ids: string[]) {
   if (!ids.length) return {};
-  const { passChecklistFor } = await import('./participant.ts');
-  // counting-exempt: معرّفات صفوف التصدير نفسها بعد العد والحصر
+  const { journeyFor, passTallyMany } = await import('./participant.ts');
+  // counting-exempt: معرّفات صفوف التصدير نفسها بعد العد والحصر؛ journeyFor يحتاج الصف كاملًا لا أعمدة load
   const people: any[] = await allFor(ids, () => db.from('participants').select('*').order('id'), 'id');
-  const out: Record<string, string | null> = {};
+  const journeys: Record<string, any> = {};
   const queue = [...people];
   await Promise.all(Array.from({ length: 8 }, async () => {
-    for (let p = queue.shift(); p; p = queue.shift()) out[p.id] = await passChecklistFor(p).then(passTallyAr).catch(() => null);
+    for (let p = queue.shift(); p; p = queue.shift()) journeys[p.id] = await journeyFor(p, { lite: true }).catch(() => null);
   }));
-  return out;
+  return passTallyMany(people, journeys).catch(() => ({}));
 }
 
 type Body = Record<string, any>;
@@ -55,7 +56,9 @@ async function orgMembers(orgId: string) {
 
 // المنسق كالمصدّر الموحد (participants-export.js): المستوى وحده بصلاحية المستويات وموافقة المشارك، ولا درجة رقمية أبدًا. والمدير كما هو
 export const coordCells = (who: Actor, consented: Set<unknown>, r: any) => (who.kind !== 'coordinator' ? r
-  : { ...r, score: null, readiness: who.scores && consented.has(r.participant_id) ? r.readiness : null });
+  : { ...r, score: null, readiness: who.scores && consented.has(r.participant_id) ? r.readiness : null,
+    // شروط الشهادة فيها حكم مشتق من درجة الوثيقة، فبوابتها بوابة الجاهزية نفسها
+    pass_tally: who.scores && consented.has(r.participant_id) ? r.pass_tally ?? null : null });
 
 // الشروط لمن يدخل التصدير وحده (أعضاء النطاق ممن لهم وثيقة)، فلا تُحسب رحلة من لا صف له
 const tallies = (deps: any, data: any, orgId: string | null) => {

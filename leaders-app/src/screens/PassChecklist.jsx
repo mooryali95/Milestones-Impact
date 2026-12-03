@@ -1,6 +1,6 @@
 // «طريقك إلى الشهادة» (تصور توحيد التقدم، المرحلة 3): عرض لما يبنيه الخادم (pass.js passChecklist) دون حساب
 // البند المنجز ✓، وما لم يكتمل ○، والمكوّن الموزون (done = null) بلا علامة لأنه قيمة لا شرط
-export const checkMeta = (c) => (c?.total ? `${c.done} من ${c.total}` : '');
+export const checkMeta = (c) => (c?.total && c.formula !== 1 ? `${c.done} من ${c.total}` : '');
 
 export default function PassChecklist({ c }) {
   if (!c?.items?.length) return null;
@@ -10,10 +10,12 @@ export default function PassChecklist({ c }) {
       <ul className="clean">
         {c.items.map((it) => (
           <li key={it.key} data-key={it.key} data-done={it.done === null ? undefined : String(!!it.done)}>
-            {it.done !== null && <span aria-hidden="true">{it.done ? '✓ ' : '○ '}</span>}
-            {it.done !== null && <span className="sr-only">{it.done ? 'مكتمل: ' : 'لم يكتمل: '}</span>}
-            <span>{it.label}</span>
-            {it.note && <div className="small muted">{it.note}</div>}
+            <span className="pc-mark" aria-hidden="true">{it.done === null ? '' : it.done ? '✓' : '○'}</span>
+            <div>
+              {it.done !== null && <span className="sr-only">{it.done ? 'مكتمل: ' : 'لم يكتمل: '}</span>}
+              <span>{it.label}</span>
+              {it.note && <div className="small muted pc-note">{it.note}</div>}
+            </div>
           </li>
         ))}
       </ul>

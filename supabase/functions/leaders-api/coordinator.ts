@@ -3,8 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // المنسق يرى جهته فقط: الجهة تُشتق من جلسته على الخادم ولا تُقبل من
 // الطلب أبدًا، والحقول تمر عبر coordParticipant حسب صلاحياته.
-import { journeyFor, passChecklistFor } from './participant.ts';
-import { passTallyAr } from './pass.js';
+import { journeyFor, passTallyMany } from './participant.ts';
 import { cohortMemberIds, journeyDefinition, orgCohortSetups } from './programs.ts';
 import { journeyMap, mapLanes, orgMapCohorts, rosterAgrees, stageNow } from './journey-map.js';
 import { rolesOf, wrongDoor } from './doors.ts';
@@ -159,7 +158,6 @@ export async function dashboardFor(c: any) {
   const progressBy: Record<string, number> = {};
   const stageBy: Record<string, string | null> = {};
   const nowBy: Record<string, any> = {};
-  const passBy: Record<string, string | null> = {};
   const journeys: Record<string, any> = {};
   const queue = [...(rows as any[])];
   await Promise.all(Array.from({ length: 8 }, async () => {
@@ -168,8 +166,6 @@ export async function dashboardFor(c: any) {
       const j: any = await journeyFor(r, { lite: true });
       journeys[r.id] = j;
       progressBy[r.id] = j.progress;
-      // شروط الشهادة من القائمة نفسها التي يراها المشارك، وتعذّرها لا يُسقط اللوحة
-      passBy[r.id] = await passChecklistFor(r, j).then(passTallyAr).catch(() => null);
       // المرحلة الجارية من الرحلة نفسها التي يراها المشارك (التدقيق 2026-11-10، البند 8.2): كانت الجهة ترى «معتمد المستوى»
       // والمشارك نفسه في «التدريب»
       // ومن يسير في مرحلتين معًا تُسميان معًا (currentStages، التوازي 2)، والمسار المستمر بجانبهما لا مكانهما
@@ -178,6 +174,10 @@ export async function dashboardFor(c: any) {
       stageBy[r.id] = now.stage;
     }
   }));
+  // شروط الشهادة من القائمة نفسها التي يراها المشارك، بقراءات مجمّعة لا لكل صف. وفيها حكم مشتق من درجة الوثيقة،
+  // فتُحسب لمن تخرج مستوياته وحده (صلاحية المستويات، D18)، وتعذّرها لا يُسقط اللوحة
+  const passBy: Record<string, string | null> = perms.scores
+    ? await passTallyMany((rows as any[]).filter((r: any) => orgShared(r)), journeys).catch(() => ({})) : {};
   const levelsBy: Record<string, Record<string, string>> = {};
   for (const l of levels as any[]) (levelsBy[l.participant_id] ||= {})[l.dimension] = l.level;
   // المستويات للجهة بصلاحية المنسق (scores)، وموافقة المشارك لم تعد شرطًا (org-share.js، قرار المالك 2026-12-02)

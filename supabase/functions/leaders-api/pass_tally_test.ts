@@ -1,4 +1,5 @@
 // «شروط الشهادة X من Y» (توحيد التقدم، المرحلة 5): من passChecklist نفسها، وعمودها في التصديرين بجانب الأعمدة القديمة
+import './_test_env.ts';
 import { assertEquals } from 'jsr:@std/assert@1.0.19';
 import { passTallyAr } from './pass.js';
 import { COHORT_EXPORT_COLUMNS, exportRows, sheetColumns } from './cohort-export.js';
@@ -23,4 +24,24 @@ Deno.test('تصدير الدفعة: عمود شروط الشهادة بجانب 
 Deno.test('تصدير المشاركين: شروط الشهادة بعد الإنجاز في مجموعة الحالة', () => {
   const keys = exportColumns(['status']).map((c: any) => c.key);
   assertEquals(keys.indexOf('pass'), keys.indexOf('progress') + 1);
+});
+
+Deno.test('passTallyAr: الصيغة 1 من passChecklist الفعلية بلا مجموع، قبل الاعتماد وبعده', async () => {
+  const { passChecklist } = await import('./pass.js') as any;
+  const components = [{ key: 'continuous', label: 'المؤشر المستمر', weight: 40, value: 70 }, { key: 'project', label: 'الوثيقة', weight: 60, value: null }];
+  assertEquals(passTallyAr(passChecklist({ formula: 1, components, final: null })), null);
+  assertEquals(passTallyAr(passChecklist({ formula: 1, components, final: { status: 'approved', decision: 'pass' } })), null);
+  assertEquals(passTallyAr(passChecklist({ formula: 2, training: { completed: true, count: 2, total: 2 }, document: { enabled: true }, days: 30 })), '1 من 3');
+});
+
+Deno.test('شروط الشهادة للمنسق: بصلاحية المستويات وحدها (D18)', async () => {
+  const { coordParticipant } = await import('./logic.js') as any;
+  const p = { id: 'a', full_name: 'أ', status: 'in_program', progress: 10, pass_tally: '1 من 3' };
+  assertEquals(coordParticipant(p, { list: true, scores: false }).pass_tally, undefined);
+  assertEquals(coordParticipant(p, { list: true, scores: true }).pass_tally, '1 من 3');
+  const { coordCells } = await import('./cohort-export.ts');
+  const r = { participant_id: 'a', pass_tally: '1 من 3', readiness: 80, score: 70 };
+  assertEquals(coordCells({ kind: 'coordinator', actor: null, scores: false }, new Set(['a']), r).pass_tally, null);
+  assertEquals(coordCells({ kind: 'coordinator', actor: null, scores: true }, new Set(), r).pass_tally, null);
+  assertEquals(coordCells({ kind: 'coordinator', actor: null, scores: true }, new Set(['a']), r).pass_tally, '1 من 3');
 });

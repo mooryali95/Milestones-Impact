@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 import { isGateModel } from './model-review.js';
 import { instrumentMinutes } from './assessment-time.ts';
-import { all, audit, BUCKET, CONFIG, db, decidersOf, expiresIn, Fail, hash, humanGate, logConsent, mailGuard, must, networkGuard, newDeviceMail, randomCode, randomToken, reserveCodeAttempt, sendMail, sendOrDiscard, sha256Hex, signInMail, storage } from './core.ts';
+import { all, allFor, audit, BUCKET, CONFIG, db, decidersOf, expiresIn, Fail, hash, humanGate, logConsent, mailGuard, must, networkGuard, newDeviceMail, randomCode, randomToken, reserveCodeAttempt, sendMail, sendOrDiscard, sha256Hex, signInMail, storage } from './core.ts';
 import { domainCandidates, hostOf, isPublicMail } from './domains.js';
 import { deviceOf } from '../_shared/login-device.js';
 import { servedOrder } from './answer-review.js';
@@ -34,7 +34,7 @@ import { evidenceFor, participantItem } from './activities.ts';
 import { capstoneStage, stageCtxOf } from './capstone-stage.js';
 import { docLineAr } from './doc-summary.js';
 import { INITIATIVE_TYPE_FIELD, initiativeTypeField } from './initiative-type.js';
-import { capstoneSettingsOf, cohortOf, contentLevelsFor, groupOf, programEndOf, journeyDefinition, releaseOf, requirementFor } from './programs.ts';
+import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, contentLevelsFor, groupOf, programEndOf, journeyDefinition, releaseOf, requirementFor } from './programs.ts';
 import { brandOrgId } from './demo-cohort.ts';
 import { focusOf, focusStages, focusView } from './focus.js';
 import { continuousEvents as katonEvents } from './katon.ts';
@@ -56,7 +56,7 @@ import { examplesView, resolveVisibility } from './visibility.js';
 import { features } from './features.ts';
 import { stageWindows, personalCohort, trackWindows } from './stage-windows.js';
 import { FINAL_COMPONENT_AR, finalBreakdown } from './final.js';
-import { cohortDays, configForFormula, passChecklist, passFormulaOf, trainingFacts } from './pass.js';
+import { cohortDays, configForFormula, passChecklist, passFormulaOf, passTallyAr, trainingFacts } from './pass.js';
 import { canReplaceFile, fileAnswers, REPLACE_REFUSED_AR } from './upload-file.js';
 import { privateFile } from './guards.js';
 import { stampSubmitted } from './cohort-times.ts';
@@ -713,14 +713,15 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
 // حقائق القائمة من المصادر المحمّلة نفسها: الرحلة (trainingFacts) والتقييم الختامي (fe) والمعادلة (configForFormula)،
 // وصف الوثيقة وإعدادها (capstoneSettingsOf) لدرجتها وحقوقها. المكوّن في الصيغة 1 بقيمته المحتسبة فقط: المؤشر المستمر،
 // أو لقطة التقييم المعتمد، وما سواها «لم يُحتسب بعد»
-async function passChecklistOf(p: any, def: any, journey: any[], fe: any, fc: any, continuous: any) {
+// pre: ما حمّلته القوائم مجمّعًا (passTallyMany) فلا يُقرأ لكل مشارك: { cap, docCfg }
+async function passChecklistOf(p: any, def: any, journey: any[], fe: any, fc: any, continuous: any, pre: { cap?: any; docCfg?: any } | null = null) {
   if (fc === undefined) {
     const finalEval = def.program_id ? (await db.from('programs').select('final_eval').eq('id', def.program_id).maybeSingle()).data?.final_eval ?? null : null;
     fc = finalConfig(finalEval);
   }
   const formula = passFormulaOf(def.cohort);
   const docEnabled = journey.some((s: any) => (s?.items || []).some((r: any) => r?.kind === 'capstone'));
-  const [cap, docCfg]: [any, any] = await Promise.all([
+  const [cap, docCfg]: [any, any] = pre ? [docEnabled ? pre.cap ?? null : null, formula === 2 && docEnabled ? pre.docCfg ?? null : null] : await Promise.all([
     docEnabled ? db.from('capstones').select('status, score, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle().then((r: any) => r.data || null) : Promise.resolve(null),
     formula === 2 && docEnabled ? capstoneSettingsOf(p).catch(() => null) : Promise.resolve(null),
   ]);
@@ -1747,4 +1748,29 @@ export async function achievements(p: any) {
 export async function passChecklistFor(p: any, j: any = null) {
   const jj: any = j || await journeyFor(p, { lite: true });
   return passChecklistOf(p, jj.def, jj.journey || [], jj.fe || null, undefined, jj.continuous || null);
+}
+
+/** «شروط الشهادة» لعدة مشاركين بلا استعلام لكل صف: الوثائق ومعادلات البرامج وإعداد الوثيقة تُقرأ مجمّعة مرة،
+ *  والقائمة نفسها (passChecklistOf) لكل مشارك من رحلته المحسوبة. journeys: { [id]: ناتج journeyFor } */
+export async function passTallyMany(rows: any[], journeys: Record<string, any>): Promise<Record<string, string | null>> {
+  const out: Record<string, string | null> = {};
+  const ps = (rows || []).filter((r: any) => r?.id && journeys[r.id]?.def);
+  if (!ps.length) return out;
+  const ids = ps.map((r: any) => r.id);
+  const pids = [...new Set(ps.map((r: any) => journeys[r.id].def.program_id).filter(Boolean))];
+  const needCfg = ps.filter((r: any) => passFormulaOf(journeys[r.id].def.cohort) === 2);
+  const [caps, progs, cfgs]: [any[], any[], Map<string, any>] = await Promise.all([
+    allFor(ids, () => db.from('capstones').select('participant_id, status, score, reviewed_at, doc_options').order('participant_id')),
+    pids.length ? db.from('programs').select('id, final_eval').in('id', pids).then((r: any) => r.data || []) : Promise.resolve([]),
+    needCfg.length ? capstoneSettingsMany(needCfg).catch(() => new Map()) : Promise.resolve(new Map()),
+  ]);
+  const capBy = new Map(caps.map((c: any) => [c.participant_id, c]));
+  const fcBy = new Map(progs.map((x: any) => [x.id, finalConfig(x.final_eval ?? null)]));
+  for (const r of ps) {
+    const j = journeys[r.id];
+    const fc = j.def.program_id ? fcBy.get(j.def.program_id) ?? finalConfig(null) : finalConfig(null);
+    out[r.id] = await passChecklistOf(r, j.def, j.journey || [], j.fe || null, fc, j.continuous || null, { cap: capBy.get(r.id) || null, docCfg: cfgs.get(r.id) || null })
+      .then(passTallyAr).catch(() => null);
+  }
+  return out;
 }

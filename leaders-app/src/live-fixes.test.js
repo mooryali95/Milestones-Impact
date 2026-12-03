@@ -158,7 +158,7 @@ describe('إمكانية الوصول (العيوب 6 و7 و8 و11 و12)', () =>
   });
 
   it('شريط تقدم المعالم له اسم وقيمة مقروءة', () => {
-    expect(read('leaders-app/src/screens/Journey.jsx')).toMatch(/className="ms-bar" role="progressbar" aria-label="نسبة إنجاز معالمك" aria-valuetext=/);
+    expect(read('leaders-app/src/screens/Journey.jsx')).toMatch(/className="ms-bar" role="progressbar" aria-label="معالمك المنجزة" aria-valuetext=/);
   });
 
   it('عرض القاعة مجموعة تحمل أشخاصًا تفاعليين، لا صورة تخفي ما بداخلها', () => {
