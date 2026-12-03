@@ -12,7 +12,7 @@ import { bootPreload, call, lastRead, nextSeen, uploadFile, welcomeSeen } from '
 import IntroVideo from '../IntroVideo.jsx';
 import { APPROVAL_SLA_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { OnboardingNextCard } from '../Onboarding.jsx';
-import { DIMENSIONS, dimOf, MODES, PHASES, REQ_STATUS } from '../labels.js';
+import { DIMENSIONS, dimOf, fmtPct, MODES, PHASES, PROGRESS_TERMS_AR, REQ_STATUS } from '../labels.js';
 import { InitiativeNow } from './InitiativeNow.jsx';
 import { docHoursAr } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { POPUP_BLOCKED } from '../ui.jsx';
@@ -53,13 +53,13 @@ export function deviceLabel() {
 function Ring({ value }) {
   const r = 46, c = 2 * Math.PI * r;
   return (
-    <div className="ring" aria-label={`نسبة التقدم ${value}%`}>
-      <svg width="104" height="104" viewBox="0 0 104 104">
+    <div className="ring" role="progressbar" aria-label={PROGRESS_TERMS_AR.journey} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-valuetext={`${PROGRESS_TERMS_AR.journey} ${fmtPct(value)}`}>
+      <svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true">
         <circle cx="52" cy="52" r={r} fill="none" style={{ stroke: 'rgba(var(--rgb-brand-mist, 234, 240, 240), .15)' }} strokeWidth="8" />
         <circle cx="52" cy="52" r={r} fill="none" strokeWidth="8" strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} style={{ stroke: 'var(--brand-copper)', transition: 'stroke-dashoffset .6s' }} />
       </svg>
-      <b>{value}%</b>
+      <b>{fmtPct(value)}</b>
     </div>
   );
 }
@@ -916,7 +916,7 @@ function Milestones({ list, summary }) {
         <span className="small muted">{summary.done} من {summary.total} منجزة</span>
       </div>
       {summary.late > 0 && <div className="banner"><span className="ico"><Ico name="clock" /></span><div className="grow">{lateBannerAr(summary.late, summary.max_late)} ابدأ بالأقدم، أو اطلب استشارة إن احتجت دعمًا.</div></div>}
-      <div className="ms-bar" role="progressbar" aria-label="نسبة إنجاز معالمك" aria-valuetext={`${summary.done} من ${summary.total} منجزة`} aria-valuenow={summary.pct || 0} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${summary.pct || 0}%` }} /></div>
+      <div className="ms-bar" role="progressbar" aria-label="نسبة إنجاز معالمك" aria-valuetext={`${summary.done} من ${summary.total} منجزة`} aria-valuenow={summary.done} aria-valuemin={0} aria-valuemax={summary.total}><i style={{ width: `${summary.pct || 0}%` }} /></div>
       <ol className="ms-list">{list.map((m) => (
         <li key={m.id} className={m.status}>
           <div className="grow"><b>{m.title_ar}</b>{m.description_ar && <p className="small muted">{m.description_ar}</p>}</div>
@@ -937,8 +937,8 @@ function Continuous({ c }) {
   return (
     <section className="card stack" data-tour="continuous" aria-labelledby="ca-h">
       <div className="row between fold-h">
-        <h2 id="ca-h" className="as-h3">تقدمك في التقييم المستمر</h2>
-        <b className="ca-index">{c.index}٪</b>
+        <h2 id="ca-h" className="as-h3">{PROGRESS_TERMS_AR.continuous}</h2>
+        <b className="ca-index">{fmtPct(c.index)}</b>
       </div>
       <p className="small muted">مرآة لتقدمك من الكتاب ونماذجك ومبادرتك والمختبر، ويُبنى عليه التقييم الختامي.</p>
       {c.trend && <p className="small">{TREND_AR[c.trend.dir]}</p>}
@@ -1238,7 +1238,7 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
           {/* تحت «خطوتك التالية» لا فوقها: الفعل التالي أول ما يراه المشارك، ثم مواعيده وتقدمه */}
           {approved && me.milestones?.length > 0 && <Fold id="milestones" store={store} title="معالمك" meta={`${me.milestone_summary.done} من ${me.milestone_summary.total} منجزة${me.milestone_summary.late ? ` · ${lateShortAr(me.milestone_summary.late)}` : ''}`}><Milestones list={me.milestones} summary={me.milestone_summary} /></Fold>}
           {approved && me.final_policy && <HowEvaluated policy={me.final_policy} />}
-          {approved && me.continuous?.index != null && <Fold id="continuous" store={store} title="تقدمك في التقييم المستمر" meta={`${me.continuous.index}٪`}><Continuous c={me.continuous} /></Fold>}
+          {approved && me.continuous?.index != null && <Fold id="continuous" store={store} title={PROGRESS_TERMS_AR.continuous} meta={fmtPct(me.continuous.index)}><Continuous c={me.continuous} /></Fold>}
           {/* «التوجيه والإرشاد»: الاستشارة وأسئلة الفريق في مكان واحد، وبطاقة «ابدأ» قبل أن يبدأ ما يوجَّه إليه */}
           {approved && <Fold id="guidance" store={store} title="التوجيه والإرشاد" meta="استشارة أو سؤال"><GuidancePanel guidance={me.guidance} onHandbook={onHandbook} /></Fold>}
 

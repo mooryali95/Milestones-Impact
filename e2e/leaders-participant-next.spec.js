@@ -36,7 +36,10 @@ test('الرئيسية: زر أساسي واحد فوق الطية، ورقم ا
   const m = line.match(/أنجزت (\d+) من (\d+) مراحل، وبقيت (\d+) مراحل/);
   expect(m, line).not.toBeNull();
   const pct = Math.round((Number(m[1]) / Number(m[2])) * 100);
-  await expect(page.locator('.hero .ring')).toHaveAttribute('aria-label', `نسبة التقدم ${pct}%`);
+  // الحلقة «إنجاز رحلتك» من journeyProgress، وهي لا تقل عن نسبة المراحل المنجزة
+  const ring = page.locator('.hero .ring[role="progressbar"]');
+  await expect(ring).toHaveAttribute('aria-label', 'إنجاز رحلتك');
+  expect(Number(await ring.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(pct);
   await expect(page.locator('.section-title', { hasText: 'مراحل الرحلة' })).not.toContainText('%');
   // الزر يصل إلى البند نفسه ويعطيه التركيز، ولا يحجبه الشريط
   await go.click();

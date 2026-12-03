@@ -879,3 +879,21 @@ export const METRIC_TIP_AR = Object.freeze({
   partial: 'جزئي',
   hidden: 'يظهر التقييم الختامي بعد تقديم الوثيقة (إعداد البرنامج)',
 });
+
+// مسرد مصطلحات التقدم (تصور توحيد التقدم 2026-12): لكل طبقة سؤال واحد ومصدر واحد، ولا تُدمج في نسبة كلية
+export const PROGRESS_TERMS_AR = Object.freeze({
+  journey: 'إنجاز رحلتك',               // journeyProgress في me.progress
+  stages: 'أنجزت X من N مراحل',          // stageTally نصًا لا نسبة
+  chapters: 'فصولك',                     // spineSummary عدًّا
+  readiness: 'جاهزية الإرسال',            // readiness() بوابة إرسال فقط، لا تقيس جودة المحتوى
+  score: 'درجة وثيقتك',                  // درجة المعيار
+  continuous: 'مؤشر أدائك المستمر',       // continuous.index
+  milestones: 'معالمك',                  // عدًّا للمشارك
+  pass: 'طريقك إلى الشهادة',
+});
+
+// نص الوثيقة المعادة للمشارك: إرجاع للتحسين لا حكم
+export const DOC_RETURNED_AR = 'أُعيدت لتحسينها، وتُحتسب درجتها بعد إعادة الإرسال.';
+
+// صيغة النسبة الواحدة للمشارك: عدد صحيح وعلامة ٪
+export const fmtPct = (n) => (n == null || Number.isNaN(Number(n)) ? '' : `${Math.round(Number(n))}٪`);

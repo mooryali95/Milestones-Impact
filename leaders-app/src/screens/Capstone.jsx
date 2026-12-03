@@ -10,7 +10,7 @@ import FirstOpen from '../FirstOpen.jsx';
 import { guideNarrow, initiativeGuide } from '../initiative-guide.js';
 import { call } from '../api.js';
 import { useUnsavedGuard } from '../unsaved.js';
-import { DIMENSIONS, dimOf, levelOf } from '../labels.js';
+import { DIMENSIONS, dimOf, DOC_RETURNED_AR, fmtPct, levelOf, PROGRESS_TERMS_AR } from '../labels.js';
 import { ModelView } from './Models.jsx';
 import ChapterNav from '../ChapterNav.jsx';
 import Tracking from './Tracking.jsx';
@@ -128,13 +128,13 @@ export const flowFor = (hasSponsor) => (hasSponsor ? FLOW : FLOW.filter(([k]) =>
 function Meter({ value, min }) {
   const r = 34, c = 2 * Math.PI * r;
   return (
-    <div className={`cp-meter${value >= min ? ' ok' : ''}`}>
+    <div className={`cp-meter${value >= min ? ' ok' : ''}`} role="progressbar" aria-label={PROGRESS_TERMS_AR.readiness} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, value)} aria-valuetext={`${PROGRESS_TERMS_AR.readiness} ${fmtPct(value)}، يلزم ${fmtPct(min)}`}>
       <svg width="84" height="84" viewBox="0 0 84 84" aria-hidden="true">
         <circle cx="42" cy="42" r={r} className="bg" />
         <circle cx="42" cy="42" r={r} className="fg" strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, value) / 100)} />
       </svg>
-      <b>{value}%</b>
-      <small>الجاهزية · المطلوب {min}%</small>
+      <b>{fmtPct(value)}</b>
+      <small>{PROGRESS_TERMS_AR.readiness} · يلزم {fmtPct(min)}</small>
     </div>
   );
 }
@@ -480,7 +480,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         </div>
       )}
       {c.status === 'returned' && !stage?.self_resubmit && (returnedBy(c) === 'sponsor' ? (
-        <div className="card cp-review bad"><h2>ملاحظات راعي المبادرة</h2><p>{c.sponsor.note}</p><small className="muted">عدّل الفصول ثم أعد التقديم.</small></div>
+        <div className="card cp-review bad"><h2>ملاحظات راعي المبادرة</h2><p>{c.sponsor.note}</p><small className="muted">{DOC_RETURNED_AR} عدّل الفصول ثم أعد التقديم.</small></div>
       ) : c.review && (
         <div className="card cp-review bad">
           <h2>ملاحظات {doerAr(c.review.by)}</h2>
@@ -488,7 +488,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           {Object.keys(c.review.notes || {}).length > 0 && (
             <ul>{d.rubric.filter((r) => c.review.notes[r.key]).map((r) => <li key={r.key}><b>{r.title}:</b> {c.review.notes[r.key]}</li>)}</ul>
           )}
-          <small className="muted">أعاد {doerAr(c.review.by)} الوثيقة إليك. عدّل الفصول ثم أعد التقديم.</small>
+          <small className="muted">{DOC_RETURNED_AR} عدّل الفصول ثم أعد التقديم.</small>
         </div>
       ))}
       {/* عند المراجعة: سطر محايد، ومعه السحب للتعديل ما دامت المراجعة لم تبدأ (canWithdraw) */}
