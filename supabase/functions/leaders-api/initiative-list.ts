@@ -10,7 +10,7 @@ import { all, allFor, audit, db, decidersFrom, decidersOf, must } from './core.t
 import { listed } from './counting.ts';
 import { capstoneState, CHARTER_KEY, LIVE_READINESS, norm, sponsorState } from './capstone.js';
 import { initiativeStageKey } from './capstone-stage.js';
-import { defaultSort, facetCounts, LIST_KEYS, predicates, sortInitiatives, viewQuery, waitedDays, waitingSince } from './capstone-views.js';
+import { defaultSort, facetCounts, GROUP_KEYS, groupKeyOf, groupsOf, LIST_KEYS, orderByGroup, predicates, SLA_PARTY, sortInitiatives, viewQuery, waitedDays, waitingFor, waitingSince } from './capstone-views.js';
 import { adminStagesOf, CAPSTONE_LIST_CAP, CAPSTONE_MAIL_SKIPPED, DECISION_ACTIONS, liveFor, readinessBackfilled, refreshReadinessForLater, sponsorCfgFor } from './capstone.ts';
 import { trackingFor } from './tracking.ts';
 import { canWrite, contactFor, type Admin } from './admin.ts';
@@ -77,17 +77,20 @@ async function computed(scope: ListScope, legacy: boolean) {
   try { adv = await resolveAdvisors(base as any[], { whole: scope.kind === 'admin' }); } catch (e) { console.error('initiative list reviewers:', (e as Error)?.message || e); }
   // إعداد البرنامج لمن قد يكون «بانتظار الراعي»، بالدفعة التي عرفها resolveAdvisors (لا قراءة لكل صف)
   const cohortOfRow = adv ? new Map([...adv.entries()].filter(([, a]) => a.cohort !== undefined).map(([id, a]) => [id, a.cohort])) : null;
-  const sponsorCfg = await sponsorCfgFor(base.map((p) => cap.get(p.id)).filter(Boolean), cohortOfRow);
+  // ومعه إعداد المقدَّمة والمعادة لمهل الانتظار لكل طرف (المرحلة 4)، في القراءة المعدودة نفسها
+  const sponsorCfg = await sponsorCfgFor(base.map((p) => cap.get(p.id)).filter(Boolean), cohortOfRow, ['submitted', 'returned']);
   const now = Date.now();
   const rows = base.map((p) => {
     const c = cap.get(p.id) || null;
-    const stage = initiativeStageKey(c || { status: null, has_card: card.has(p.id) }, sponsorCfg.get(p.id) || null);
+    const cfg = sponsorCfg.get(p.id) || null;
+    const stage = initiativeStageKey(c || { status: null, has_card: card.has(p.id) }, cfg);
     const a = adv?.get(p.id);
     const expert = a ? a.expert : undefined;
     // حساب الاختبار بلا مراجع لا يُعدّ «بلا مراجع»: يُعرض مجهولًا كما في قاعدة العد
     const raw = adv ? reviewerState(expert) : null;
     const state = raw === 'none' && p.is_test ? null : raw;
     const since = waitingSince(stage, c);
+    const waited = waitedDays(since, now);
     return {
       participant_id: p.id, participants: p, cap: c, has_card: card.has(p.id),
       full_name: p.full_name || null, organization: p.organization_name || null, org_id: p.organization_id || null, scope: p.work_scope || null,
@@ -97,7 +100,7 @@ async function computed(scope: ListScope, legacy: boolean) {
       readiness: c?.readiness ?? null, revisions: c?.revisions ?? 0, submitted_at: c?.submitted_at || null, reviewed_at: c?.reviewed_at || null,
       score: c?.score ?? null, sponsor_status: c?.sponsor_status || null, sponsor_state: c ? sponsorState(c) : null, approved_at: c?.approved_at || null,
       decided: !!c?.reviewed_by, decided_by: null as string | null,
-      waiting_since: since, waited_days: waitedDays(since, now),
+      waiting_since: since, waited_days: waited, waiting: SLA_PARTY[stage] ? waitingFor(stage, waited, cfg) : null,
     };
   });
   return { rows, reviewersOk: !!adv };
@@ -150,7 +153,7 @@ const driftQueued = new Map<string, number>();
 async function auditLinesFor(ids: string[]): Promise<any[]> {
   const out: any[] = [];
   for (let from = 0; ; from += 1000) {
-    const rows = (must(await db.from('audit_log').select('id, entity_id, action, actor_type, after, created_at').in('action', [...DECISION_ACTIONS, CAPSTONE_MAIL_SKIPPED]).in('entity_id', ids).order('created_at').order('id').range(from, from + 999)) ?? []) as any[];
+    const rows = (must(await db.from('audit_log').select('id, entity_id, action, actor, actor_type, after, created_at').in('action', [...DECISION_ACTIONS, CAPSTONE_MAIL_SKIPPED]).in('entity_id', ids).order('created_at').order('id').range(from, from + 999)) ?? []) as any[];
     out.push(...rows);
     if (rows.length < 1000) return out;
   }
@@ -164,6 +167,7 @@ export async function enrichPage(page: Row[], { titles = null, adminStage = true
   const approvedIds = page.filter((r) => r.status === 'approved').map((r) => r.participant_id);
   const subIds = page.filter((r) => r.status === 'submitted').map((r) => r.participant_id);
   const skippedAt: Record<string, string> = {};
+  const lastActor: Record<string, { at: string; email: string }> = {};
   // صفوف المشاركين كاملة للصفحة مرة واحدة: الجاهزية الحية وحالة الإدارة تقرآنها معًا (المرحلة 3)
   const scored = caps.filter((c) => ['accepted', 'approved'].includes(String(c.status)) && c.score != null);
   const needPeople = adminStage && scored.length || page.some((r) => (r.cap ? LIVE_READINESS.includes(r.cap.status) : r.has_card));
@@ -178,7 +182,10 @@ export async function enrichPage(page: Row[], { titles = null, adminStage = true
       const reviewed = new Set(page.filter((x) => x.reviewed_at).map((x) => x.participant_id));
       const sub = new Set(subIds);
       for (const x of rows) if (x.action === CAPSTONE_MAIL_SKIPPED && sub.has(x.entity_id) && (!skippedAt[x.entity_id] || x.created_at > skippedAt[x.entity_id])) skippedAt[x.entity_id] = x.created_at;
-      return decidersFrom(rows.filter((x) => x.action !== CAPSTONE_MAIL_SKIPPED && reviewed.has(x.entity_id)));
+      const lines = rows.filter((x) => x.action !== CAPSTONE_MAIL_SKIPPED && reviewed.has(x.entity_id));
+      // بريد آخر من قرر لكل صف (للاسم في عمود «قرره»، المرحلة 4): يُستعمل للبحث عن اسم المستشار وحده ولا يخرج في الرد
+      for (const x of lines) if (!lastActor[x.entity_id] || String(x.created_at || '') >= lastActor[x.entity_id].at) lastActor[x.entity_id] = { at: String(x.created_at || ''), email: String(x.actor || '').replace(/^expert:/, '').toLowerCase() };
+      return decidersFrom(lines);
     }, () => ({} as Record<string, string>)),
     liveFor(caps, page.filter((r) => !r.cap && r.has_card).map((r) => r.participant_id), people),
     adminStage ? adminStagesOf(scored, { people, cohorts }).catch(() => ({} as Record<string, string>)) : Promise.resolve({} as Record<string, string>),
@@ -194,19 +201,28 @@ export async function enrichPage(page: Row[], { titles = null, adminStage = true
   for (const id of due) driftQueued.set(key(id), now);
   if (driftQueued.size > 5000) for (const [k, at] of driftQueued) if (now - at >= 600e3) driftQueued.delete(k);
   if (due.length) refreshReadinessForLater(due);
+  // اسم المستشار الذي قرر (عمود «قرره»): الإدارة لا أسماء لها في المنظومة فتُعرض بصفتها وحدها، ولا يخرج بريد أحد
+  const advEmails = [...new Set(Object.entries(lastActor).filter(([pid]) => decided[pid] && decided[pid] !== 'admin').map(([, v]) => v.email).filter(Boolean))];
+  const nameOf = new Map<string, string>();
+  if (advEmails.length) {
+    // journey-guard: اسم المستشار الذي قرر لعرضه في عمود «قرره» بقائمة الإدارة، قراءة اسم لا خدمة رحلة
+    const { data: ex } = await db.from('experts').select('email, full_name').in('email', [...new Set([...advEmails, ...advEmails.map((m) => String(m).toLowerCase())])]);
+    for (const e of (ex || []) as Row[]) if (e.email && e.full_name) nameOf.set(String(e.email).toLowerCase(), e.full_name);
+  }
   return page.map((r) => {
     const pid = r.participant_id;
     // الجاهزية بقاعدة capstoneState: الحية تغلب المحفوظة لما قيد البناء، والمحفوظة لما سواه
     const readiness = capstoneState(r.cap || null, live[pid] ?? null).readiness;
     return {
       reviewer: r.reviewer, reviewer_id: r.reviewer_id, decided_by: decided[pid] || null,
+      decider_name: decided[pid] && decided[pid] !== 'admin' ? nameOf.get(String(lastActor[pid]?.email || '').toLowerCase()) || null : null,
       mail_skipped: r.status === 'submitted' && !!skippedAt[pid] && (!r.submitted_at || skippedAt[pid] >= r.submitted_at),
       participant_id: pid, full_name: r.full_name, organization: r.organization, scope: r.scope,
       initiative: title.get(pid) ?? null, status: r.status || 'draft', readiness, revisions: r.revisions,
       submitted_at: r.submitted_at, reviewed_at: r.reviewed_at, score: r.score, sponsor_status: r.sponsor_status, sponsor_state: r.sponsor_state, approved_at: r.approved_at,
       tracking: tr[pid] || null,
       initiative_stage: r.initiative_stage, stage_label: stages[pid] || null, org_id: r.org_id, cohort_id: r.cohort_id,
-      decided: r.decided, waiting_since: r.waiting_since, waited_days: r.waited_days,
+      decided: r.decided, waiting_since: r.waiting_since, waited_days: r.waited_days, waiting: r.waiting ?? null,
     };
   });
 }
@@ -216,8 +232,12 @@ export async function listInitiatives(scope: ListScope, b: Body = {}) {
   const legacy = b.page == null;
   const readyOn = await readinessBackfilled();
   const q = listQuery(scope.kind === 'admin' ? b : { ...b, org: undefined }, readyOn);
-  const { rows, hits, preds, titles, reviewersOk } = await filtered(scope, q, legacy);
+  const { rows, hits: sorted, preds, titles, reviewersOk } = await filtered(scope, q, legacy);
   const counts = facetCounts(rows, preds);
+  // التجميع (المرحلة 4): المجموعات من المجموعة المفلترة كلها بعدّها، والصفوف بالمجموعة ثم بالترتيب. المراجع لا يُجمع إن تعذّر
+  const by = !legacy && GROUP_KEYS.includes(q.group) && (q.group !== 'reviewer' || reviewersOk) ? q.group : '';
+  const groups = by ? groupsOf(sorted, by) : null;
+  const hits = by ? orderByGroup(sorted, by, groups!) : sorted;
   if (legacy) {
     const page = hits.slice(0, CAPSTONE_LIST_CAP);
     const out = await enrichPage(page, { titles, adminStage: false });
@@ -226,11 +246,12 @@ export async function listInitiatives(scope: ListScope, b: Body = {}) {
   const per = Math.min(PER_MAX, Math.max(1, Math.floor(Number(b.per)) || PER_DEFAULT));
   const pages = Math.max(1, Math.ceil(hits.length / per));
   const page = Math.min(pages, Math.max(1, Math.floor(Number(b.page)) || 1));
-  const out = await enrichPage(hits.slice((page - 1) * per, page * per), { titles });
+  const slice = hits.slice((page - 1) * per, page * per);
+  const out = (await enrichPage(slice, { titles })).map((x, i) => (by ? { ...x, group_key: groupKeyOf(slice[i], by) } : x));
   // ids: ترتيب المعرّفات للمجموعة المفلترة كلها (معرّفات فقط)، لطابور «السابق والتالي» في صفحة المبادرة (المرحلة 2).
   // الترتيب نفسه الذي تُقطع منه الصفحات، فالتالي بعد آخر صف في صفحة هو أول صف في التي تليها. بسقف IDS_CAP صريح
   const idsOut = b.ids ? { ids: hits.slice(0, IDS_CAP).map((r) => r.participant_id), ids_truncated: hits.length > IDS_CAP } : {};
-  return { success: true, rows: out, capstones: out, total: hits.length, page, per, pages, sort: q.sort, counts, facets: await facetsOf(rows, reviewersOk), ready_enabled: readyOn, ...idsOut };
+  return { success: true, rows: out, capstones: out, total: hits.length, page, per, pages, sort: q.sort, counts, ...(by ? { group: by, groups } : {}), facets: await facetsOf(rows, reviewersOk), ready_enabled: readyOn, ...idsOut };
 }
 
 // الفلاتر في سطر التدقيق: المفاتيح المعروفة وحدها، والبحث بطوله لا بنصه (أقل ما يلزم)

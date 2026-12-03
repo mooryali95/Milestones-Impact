@@ -529,10 +529,15 @@ export async function capstoneSettingsMany(ps: any[], cohorts: Map<string, any> 
   ]);
   const vBy = new Map((versions || []).map((v: any) => [v.id, v]));
   const prBy = new Map((programs || []).map((x: any) => [x.id, x]));
+  // ذاكرة لكل نسخة برنامج محلولة (وتخصيص دفعتها): الإعداد يُنظَّف مرة لكل نسخة لا لكل صف (المرحلة 4)
+  const memo = new Map<string, any>();
   for (const p of people) {
     const c = picked.get(p.id);
     const v = c?.program_version_id ? vBy.get(c.program_version_id) || null : null;
-    out.set(p.id, capstoneSettingsFrom(c, v, v ? null : prBy.get(c?.program_id || def) || null));
+    const pr = v ? null : prBy.get(c?.program_id || def) || null;
+    const key = `${v ? `v:${v.id}` : `p:${pr?.id || ''}`}|${JSON.stringify(cohortCapstoneOverride(c) || null)}`;
+    if (!memo.has(key)) memo.set(key, capstoneSettingsFrom(c, v, pr));
+    out.set(p.id, memo.get(key));
   }
   return out;
 }

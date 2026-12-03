@@ -13,7 +13,8 @@ import { DIM, L, date } from '../leaders.js';
 import { CHAPTER_STANDING_AR, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, decidedByAr, DOC_QR_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, RUBRIC_LEVEL_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
-import { CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, NO_REVIEWER_PRESET, READY_AR, viewCounts, viewQuery, WAITED_AR } from '../../../supabase/functions/leaders-api/capstone-views.js';
+import { CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, GROUP_AR, GROUP_KEYS, NO_REVIEWER_PRESET, OVER_SLA_AR, READY_AR, viewCounts, viewQuery, WAITED_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
+import StageBoard from './StageBoard.jsx';
 import { INITIATIVE_STAGE_LABEL } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 // حالة الفصل في صفحة الوثيقة: الفصول يقرؤها المستشار في كتاب القائد لا المالك، فالتقديم والقراءة بلسانه،
 // و«أُعيد» بفعل الوثيقة نفسه (STATUS_TITLES_ADMIN.returned) فلا يختلف الفعلان في الصفحة الواحدة
@@ -21,12 +22,13 @@ export const SECTION_STATUS_AR = { ...SUBMISSION_STATUS_ADMIN, submitted: SUBMIS
 import { DocLevelMeter, Empty, foldEmptyColumns, Missing, Pager, Spinner, StatusChip, useUI } from '../ui.jsx';
 import ExportButton from '../ExportButton.jsx';
 import { demoDaysAr } from '../DemoLinks.jsx';
+import { daysAr } from '../../../supabase/functions/leaders-api/journey.js';
 import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
 import UnifiedExport from '../UnifiedExport.jsx';
 import DecisionPanel from './DecisionPanel.jsx';
 import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
 import InitiativeStepper from '../InitiativeStepper.jsx';
-import { METRIC_TIP_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, METRIC_TIP_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { returnsLeftAr } from '../../../supabase/functions/leaders-api/capstone-path.js';
 import { ctxParam, nextAfter, queueLabel, readCtx, readQueue, saveQueue, staleQueue } from '../review-queue.js';
 import { readQuery } from '../route.js';
@@ -703,6 +705,8 @@ const CAP_COLS = [
   { key: 'ready', label: 'الجاهزية %', width: 12, get: (x) => x.readiness }, { key: 'score', label: 'المعيار', width: 10, get: (x) => x.score },
   { key: 'health', label: 'صحة التنفيذ', width: 16, get: (x) => x.tracking?.health_title }, { key: 'at', label: 'قُدّمت', width: 16, get: (x) => date(x.submitted_at) },
   { key: 'stage', label: 'المرحلة', width: 16, get: (x) => INITIATIVE_STAGE_LABEL[x.initiative_stage] || '' }, { key: 'waited', label: 'ينتظر (يوم)', width: 10, get: (x) => x.waited_days },
+  { key: 'waiting', label: 'ينتظر', width: 22, get: (x) => (x.waiting ? `${waitingAr(x.waiting)}${x.waiting.over ? ` (${OVER_SLA_AR})` : ''}` : '') },
+  { key: 'decider', label: 'قرره', width: 24, get: (x) => deciderAr(x) },
   // البريد من تنزيل الخادم للإدارة الكاتبة وحدها (contactFor)، ولا يُختار افتراضيًا
   { key: 'email', label: 'البريد', width: 26, get: (x) => x.email, contact: true, sensitive: true },
 ];
@@ -720,13 +724,17 @@ const CAP_TABLE = [
   </>) },
   { key: 'reviewer', label: 'المراجع', sort: true, fold: true, get: (x) => reviewerAr(x.reviewer), cell: (x) => (x.reviewer?.state === 'none'
     ? <span className="la-chip warn" data-testid="cap-no-reviewer">{REVIEWER_STATE_AR.none}</span> : reviewerAr(x.reviewer) || <span className="la-muted">غير معروف الآن</span>) },
-  // «من قرر» (قرار المالك 2026-11-30): آخر قبول أو إعادة بصفة فاعله، «الإدارة» صراحة حين قررت
-  { key: 'decided', label: 'من قرر', sort: true, fold: true, get: (x) => DECIDER_AR[x.decided_by], cell: (x) => DECIDER_AR[x.decided_by] || <span className="la-muted">لم يُقرر بعد</span> },
+  // «قرره» (قرار المالك 2026-11-30، والاسم في المرحلة 4): آخر قبول أو إعادة بصفة فاعله، «الإدارة» صراحة حين قررت،
+  // و«المستشار: فلان» باسمه من الخادم (decider_name)
+  { key: 'decided', label: 'قرره', sort: true, fold: true, get: (x) => deciderAr(x), cell: (x) => deciderAr(x) || <span className="la-muted">لم يُقرر بعد</span> },
   { key: 'ready', label: 'الجاهزية', sort: true, cell: (x) => (x.readiness != null ? `${x.readiness}%` : <Missing reason={CAP_MISSING.ready} />) },
   { key: 'score', label: 'المعيار', sort: true, ssort: 'score', fold: true, get: (x) => x.score, cell: (x) => x.score ?? <Missing reason={CAP_MISSING.score} /> },
   { key: 'at', label: 'سُلّمت', sort: true, ssort: 'at', fold: true, get: (x) => x.submitted_at, cell: (x) => (x.submitted_at ? date(x.submitted_at) : <Missing reason={CAP_MISSING.at} />) },
   // منذ متى ينتظر بحسب المرحلة (waitingSince في capstone-views.js)، من الخادم وحده
-  { key: 'waited', label: 'ينتظر', ssort: 'waited', fold: true, get: (x) => x.waited_days, cell: (x) => (x.waited_days != null ? demoDaysAr(x.waited_days) : '') },
+  // ومن ينتظره بمهلة طرفه في برنامجه (المرحلة 4، waiting من الخادم): أحمر حين يتجاوزها
+  { key: 'waited', label: 'ينتظر', ssort: 'waited', fold: true, get: (x) => x.waited_days, cell: (x) => (x.waiting
+    ? <span className={x.waiting.over ? 'cps-over' : undefined} data-testid="cap-waiting" data-over={x.waiting.over ? '1' : undefined} title={x.waiting.over ? `${OVER_SLA_AR} (${daysAr(x.waiting.limit)})` : undefined}>{waitingAr(x.waiting)}{x.waiting.over && <> <small className="cps-over-tag">({OVER_SLA_AR})</small></>}</span>
+    : x.waited_days != null ? demoDaysAr(x.waited_days) : '') },
   // العرض والتحميل من الصف (قرار المالك 2026-12-02): أي وثيقة بأي حالة، والتحميل بقائمة خيارات (وسم الحالة أو نظيفة، مؤسسية أو ملف العمل) ومسجل admin.docExport
   { key: 'doc', label: 'الوثيقة', cell: (x) => <RowDoc id={x.participant_id} name={x.initiative || x.full_name || ''} status={x.status} /> },
 ];
@@ -829,6 +837,12 @@ function RowDoc({ id, name, status }) {
     </span>
   );
 }
+// «المستشار: فلان» أو «الإدارة»: decided_by الصفة، وdecider_name اسم المستشار حين يُعرف
+export const deciderAr = (x) => {
+  if (!x?.decided_by) return '';
+  const who = DECIDER_AR[x.decided_by] || DECIDER_AR.advisor;
+  return x.decided_by !== 'admin' && x.decider_name ? `${who}: ${x.decider_name}` : who;
+};
 const CAP_SORTS = {
   name: (x) => x.initiative, lead: (x) => x.full_name, org: (x) => x.organization, scope: (x) => SCOPE[x.scope],
   status: (x) => STATUS[x.status], reviewer: (x) => reviewerAr(x.reviewer), decided: (x) => DECIDER_AR[x.decided_by], ready: (x) => x.readiness, score: (x) => x.score, at: (x) => x.submitted_at,
@@ -850,7 +864,7 @@ export function CapTruncated({ cap, total }) {
 // (viewQuery)، فتبقى الروابط والعروض المحفوظة القديمة صالحة. الجاهزية فلترًا وترتيبًا (المرحلة 1ب) تظهر حين يقول الخادم
 // ready_enabled (بعد التعبئة الأولى)، وقبلها يتجاهلها الخادم ولو وصلت في الرابط
 export const CAP_PER = 50;
-const CAP_KEYS = ['q', 'view', 'org', 'scope', 'cohort', 'reviewer', 'ready', 'waited', 'decided', 'sort', 'page'];
+const CAP_KEYS = ['q', 'view', 'org', 'scope', 'cohort', 'reviewer', 'ready', 'waited', 'decided', 'sort', 'group', 'page'];
 /** حالة الشاشة ← جسم admin.capstones. q بعد التأخير (debounced) */
 // مفاتيح الترتيب التي يعرفها الخادم؛ الروابط القديمة تحمل مفاتيح المتصفح (lead) فتُترجم، وما لا يعرفه الخادم يُسقط
 const SERVER_SORTS = new Set(['name', 'at', 'score', 'waited', 'ready']);
@@ -863,6 +877,7 @@ export function serverSort(v) {
 export function capQuery(f, q = f.q) {
   const body = { ...viewQuery(f.view), page: Math.max(1, Number(f.page) || 1), per: CAP_PER };
   for (const k of ['org', 'scope', 'cohort', 'reviewer', 'ready', 'waited', 'decided']) if (f[k]) body[k] = f[k];
+  if (GROUP_KEYS.includes(f.group)) body.group = f.group;
   const sort = serverSort(f.sort);
   if (sort) body.sort = sort;
   if ((q || '').trim()) body.q = q.trim();
@@ -954,17 +969,30 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
         shown={server ? list.total : rows.length} total={server ? counts.all : all.length} noun="وثيقة" placeholder="ابحث بالمبادرة أو القائد أو الجهة"
         actions={<ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} contact={canWrite} all={server ? rows : all} filtered={rows} noun="وثيقة" allLabel={server ? 'هذه الصفحة' : undefined}
           label={server ? 'تصدير هذه الصفحة' : 'تصدير Excel'} fetchAll={server ? fetchAll : null} fetchAllN={server ? total : 0} />} />}
+      {server && <StageBoard stages={list.counts.stages} current={viewQuery(f.view).stage} onPick={(k) => setF({ view: k })} />}
+      {server && (
+        <label className="la-row cps-group-pick">تجميع حسب{' '}
+          <select value={GROUP_KEYS.includes(f.group) ? f.group : ''} onChange={(e) => setF({ group: e.target.value })} data-testid="cap-group">
+            <option value="">بلا تجميع</option>
+            {GROUP_KEYS.map((k) => <option key={k} value={k}>{GROUP_AR[k]}</option>)}
+          </select>
+        </label>
+      )}
       {!list ? <Spinner /> : !list.success ? <div className="la-err">{list.message}</div> : !rows.length ? <Empty compact {...capEmpty(f, server ? counts.all : all.length)} /> : (
         <table className="la-table cps-table" aria-busy={busy || undefined}>
           <thead><tr>{cols.map((c) => {
             const k = server ? (c.ssort || (c.key === 'ready' && list.ready_enabled ? 'ready' : null)) : c.sort && c.key;
             return k ? <SortTh key={c.key} k={k} state={f} set={setF}>{c.label}</SortTh> : <th key={c.key}>{c.label}</th>;
           })}</tr></thead>
-          <tbody>{rows.map((x) => (
-            <tr key={x.participant_id} className="la-click" data-row={x.participant_id} tabIndex={0} onClick={() => openRow(x.participant_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRow(x.participant_id); } }}>
+          <tbody>{rows.map((x, i) => (<React.Fragment key={x.participant_id}>
+            {server && list.groups && x.group_key !== undefined && (i === 0 || rows[i - 1].group_key !== x.group_key) && (() => {
+              const g = list.groups.find((y) => y.key === x.group_key);
+              return <tr className="cps-group-row" data-group={x.group_key}><th scope="rowgroup" colSpan={cols.length}>{g?.label || '—'} <small className="la-muted">({countAr(g?.count ?? 0, 'مبادرة واحدة', 'مبادرتان', 'مبادرات', 'مبادرة')})</small></th></tr>;
+            })()}
+            <tr className="la-click" data-row={x.participant_id} tabIndex={0} onClick={() => openRow(x.participant_id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRow(x.participant_id); } }}>
               {cols.map((c) => <td key={c.key} data-col={c.key}>{c.cell(x)}</td>)}
             </tr>
-          ))}</tbody>
+          </React.Fragment>))}</tbody>
         </table>
       )}
       {server && <Pager page={list.page || 1} pages={pages} busy={busy} onPage={(n) => setF({ page: String(n) })} />}

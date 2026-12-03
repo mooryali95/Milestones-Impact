@@ -166,3 +166,54 @@ Deno.test('طابور التنقل (ids:1، المرحلة 2): ترتيب الم
   const plain: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 5 });
   assertEquals('ids' in plain, false);
 });
+
+// المرحلة 4: التجميع من المجموعة المفلترة كلها، ومهل الانتظار لكل طرف من إعداد البرنامج، و«قرره» باسم المستشار
+Deno.test('4 التجميع: عدّ المجموعات يساوي المجموع، والصفوف بالمجموعة ثم بالترتيب عبر الصفحات، ومفتاح مجهول بلا تجميع', async () => {
+  world(70);
+  for (const group of ['org', 'cohort', 'reviewer', 'stage']) {
+    const r: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100, group });
+    assertEquals(r.group, group);
+    assertEquals(r.groups.reduce((a: number, g: Row) => a + g.count, 0), r.total);
+    const keys = r.rows.map((x: Row) => x.group_key);
+    // كل مجموعة متصلة في الصفوف وبترتيب groups
+    assertEquals([...new Set(keys)], r.groups.map((g: Row) => g.key));
+  }
+  const s: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100, group: 'stage', org: O1 });
+  assertEquals(s.groups.reduce((a: number, g: Row) => a + g.count, 0), s.total);
+  const none: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 10, group: 'bad' });
+  assertEquals(none.groups, undefined);
+});
+
+Deno.test('4 مهل الانتظار: المقدَّمة للمراجع والمعادة للمشارك، والمهلة من البرنامج، وعلم «تجاوز المهلة»', async () => {
+  const { tables } = world(70);
+  tables.programs = [{ id: 'prog-default', is_default: true, capstone_settings: {} }];
+  const r: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100 });
+  for (const x of r.rows as Row[]) {
+    if (x.initiative_stage === 'submitted') assertEquals([x.waiting.party, x.waiting.limit, x.waiting.over], ['reviewer', 7, x.waited_days > 7]);
+    else if (x.initiative_stage === 'returned') assertEquals([x.waiting.party, x.waiting.limit], ['participant', 14]);
+    else assertEquals(x.waiting, null);
+  }
+  const over = r.rows.filter((x: Row) => x.waiting?.over).length;
+  assert(over > 0);
+  assertEquals(r.counts.flags.over_sla, over);
+  // برنامج بمهلة مراجع 30 يومًا: لا تجاوز للمقدَّمة
+  tables.programs[0].capstone_settings = { sla_reviewer_days: 30, sla_participant_days: 1 };
+  const t: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100 });
+  assertEquals(t.rows.filter((x: Row) => x.initiative_stage === 'submitted' && x.waiting.over).length, 0);
+  assert(t.rows.some((x: Row) => x.initiative_stage === 'returned' && x.waiting.limit === 1));
+  const f: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100, flag: 'over_sla' });
+  assert(f.rows.every((x: Row) => x.waiting?.over));
+});
+
+Deno.test('4 «قرره»: اسم المستشار من سطر القرار، والإدارة بصفتها بلا اسم ولا بريد', async () => {
+  const { tables } = world(14);
+  const ret = tables.capstones.filter((c) => c.status === 'returned' || c.status === 'accepted');
+  assert(ret.length >= 2);
+  tables.audit_log.push({ id: U(978001), entity_id: ret[0].participant_id, action: 'capstone.return', actor: 'mona@example.sa', actor_type: 'system', after: { as: 'advisor' }, created_at: iso(-DAY) });
+  tables.audit_log.push({ id: U(978002), entity_id: ret[1].participant_id, action: 'capstone.accept', actor: 'boss@example.sa', actor_type: 'admin', after: { as: 'admin' }, created_at: iso(-DAY) });
+  const r: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 100 });
+  const by = new Map(r.rows.map((x: Row) => [x.participant_id, x]));
+  assertEquals([(by.get(ret[0].participant_id) as Row).decided_by, (by.get(ret[0].participant_id) as Row).decider_name], ['advisor', 'منى القحطاني']);
+  assertEquals([(by.get(ret[1].participant_id) as Row).decided_by, (by.get(ret[1].participant_id) as Row).decider_name], ['admin', null]);
+  assert(!JSON.stringify(r.rows).includes('boss@example.sa'));
+});

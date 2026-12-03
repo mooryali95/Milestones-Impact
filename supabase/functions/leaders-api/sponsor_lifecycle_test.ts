@@ -169,3 +169,13 @@ Deno.test('2.3 تعذّر بريد التذكير يعيد بصمة الرابط
     assert(tables.capstones[0].sponsor_reminded_at, 'لا يتكرر كل أسبوع');
   } finally { Object.assign(CONFIG, saved); }
 });
+
+// المرحلة 4 (تصور صفحة المبادرات): مهلة الراعي من إعداد برنامجه (sla_sponsor_days)، والثابت SPONSOR_REMIND_DAYS افتراضها وحده
+Deno.test('4 تذكير الراعي يقرأ مهلة البرنامج: 12 يومًا تذكّر من بقي له 10، والافتراض لا', () => mailOn(async () => {
+  const tables = await remindWorld([{ sponsor_expires_at: iso(10 * DAY) }]);
+  const off = await withNet(async () => await X.sponsorReminders());
+  assertEquals(off.reminded, 0);
+  tables.programs[0].capstone_settings = { sponsor_endorsement: true, sla_sponsor_days: 12 };
+  const on = await withNet(async (calls) => ({ r: await X.sponsorReminders(), mails: resendCalls(calls).length }));
+  assertEquals([on.r.reminded, on.mails], [1, 1]);
+}));

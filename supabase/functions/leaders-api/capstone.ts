@@ -19,7 +19,7 @@ import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
   APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, cardWaitLineAr, cardPendingNote, CARD_PENDING_MAIL_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, READY_MIN, returnKind,
-  capstoneDone, capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, AUTHENTICITY_AR, rubricFor, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, ADVISOR_APPROVAL_AR, SPONSOR_LINK_APPROVED_AR, sponsorReminderDue, sponsorState, sponsorWarnings } from './capstone.js';
+  capstoneDone, capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, AUTHENTICITY_AR, rubricFor, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, ADVISOR_APPROVAL_AR, SPONSOR_LINK_APPROVED_AR, sponsorReminderDue, SLA_MAX_DAYS, sponsorState, sponsorWarnings } from './capstone.js';
 import { docExportGuard, EXPORT_GUARD_AR, exportContent, exportScope } from './export-plan.js';
 import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
@@ -993,9 +993,11 @@ export type InitiativeCols = { initiative: string | null; doc_stage: string; doc
 // إعداد البرنامج لما قد يكون «بانتظار الراعي» وحده (مقيَّمة ودعوة الراعي قائمة أو منتهية): المرحلة تحتاج sponsor_endorsement
 // لكل منهم، وما سواهم لا يحتاجه. تعذّر القراءة: الدعوة قائمة فالتأييد مفعّل يوم أُرسلت
 // cohorts: دفعة كل مشارك إن عرفها المستدعي (resolveAdvisors في قائمة المبادرات)، فلا تُقرأ المشاركون ولا إلحاقاتهم ثانية
-export async function sponsorCfgFor(caps: any[], cohorts: Map<string, any> | null = null): Promise<Map<string, any>> {
+// also: حالات أخرى يُقرأ إعدادها في القراءة نفسها (قائمة المبادرات: المقدَّمة والمعادة لمهل الانتظار، المرحلة 4)
+export async function sponsorCfgFor(caps: any[], cohorts: Map<string, any> | null = null, also: string[] = []): Promise<Map<string, any>> {
   const out = new Map<string, any>();
-  const ids = caps.filter((c) => c?.status === 'accepted' && ['pending', 'expired'].includes(String(sponsorState(c)))).map((c) => c.participant_id);
+  const sponsorIds = caps.filter((c) => c?.status === 'accepted' && ['pending', 'expired'].includes(String(sponsorState(c)))).map((c) => c.participant_id);
+  const ids = [...sponsorIds, ...caps.filter((c) => also.includes(String(c?.status))).map((c) => c.participant_id)];
   if (!ids.length) return out;
   const known = cohorts && ids.every((id) => cohorts.has(id));
   const people: any[] = known ? ids.map((id) => ({ id })) : [];
@@ -1004,7 +1006,7 @@ export async function sponsorCfgFor(caps: any[], cohorts: Map<string, any> | nul
   // بقراءات معدودة للجميع (capstoneSettingsMany، المرحلة 3: لا قراءة لكل صف)، وبالقاعدة نفسها التي يقرأ بها الفرد
   const many = await capstoneSettingsMany(people, known ? cohorts : null).catch((e) => { console.error('sponsor cfg:', (e as Error)?.message || e); return new Map<string, any>(); });
   for (const [id, cfg] of many) out.set(id, cfg);
-  for (const id of ids) if (!out.has(id)) out.set(id, { sponsor_endorsement: true });
+  for (const id of sponsorIds) if (!out.has(id)) out.set(id, { sponsor_endorsement: true });
   return out;
 }
 export const INITIATIVE_NOT_STARTED_AR = INITIATIVE_STAGE_LABEL.not_started;
@@ -1533,11 +1535,16 @@ export async function sponsorReminders() {
   const rows = (data || []) as any[];
   const now = Date.now();
   let reminded = 0, failed = 0;
-  for (const c of rows.filter((x) => sponsorReminderDue(x, now))) {
+  // مهلة الراعي من إعداد برنامج كل مشارك (sla_sponsor_days، المرحلة 4: المصدر الواحد مع عمود «ينتظر»)، فيُقرأ الإعداد
+  // لمن قد يستحق بأطول مهلة ممكنة قبل الحكم، بقراءات معدودة للجميع (capstoneSettingsMany) لا قراءة لكل صف
+  const maybe = rows.filter((x) => sponsorReminderDue(x, now, SLA_MAX_DAYS) && x.participants && !simulated(x.participants) && x.participants.status !== 'suspended' && x.sponsor_email);
+  const cfgs = maybe.length ? await capstoneSettingsMany(maybe.map((x) => x.participants)).catch((e) => { console.error('sponsor reminder cfg:', (e as Error)?.message || e); return new Map<string, any>(); }) : new Map<string, any>();
+  for (const c of maybe) {
     const p = c.participants;
-    if (!p || simulated(p) || p.status === 'suspended' || !c.sponsor_email) continue;
+    const cfg = cfgs.get(p.id) || await capstoneSettingsOf(p);
+    if (!sponsorReminderDue(c, now, cfg.sla_sponsor_days)) continue;
     // تأييد الراعي مطفأ (قرار المالك 2026-12-02): لا تذكير، وتبقى الدعوة وسجلها كما هما
-    if (!(await capstoneSettingsOf(p)).sponsor_endorsement) continue;
+    if (!cfg.sponsor_endorsement) continue;
     try {
       const token = randomToken();
       const initiative = (await initiativeFor(c.participant_id)) || 'المبادرة';

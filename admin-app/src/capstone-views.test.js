@@ -43,7 +43,7 @@ describe('العروض والأعلام', () => {
       row('c', 'accepted', { sponsor_state: 'expired', org_id: 'o1' }), row('d', 'not_started', { org_id: 'o1' })];
     const c = facetCounts(rows, predicates({ stage: 'submitted' }));
     expect(c.stages).toMatchObject({ submitted: 2, accepted: 1, not_started: 1 });
-    expect(c.flags).toEqual({ no_reviewer: 1, sponsor_expired: 0 });
+    expect(c.flags).toEqual({ no_reviewer: 1, sponsor_expired: 0, over_sla: 0 });
     const o = facetCounts(rows, predicates({ org: 'o1' }));
     expect(Object.values(o.stages).reduce((a, n) => a + n, 0)).toBe(rows.filter((r) => passes(predicates({ org: 'o1' }), r)).length);
     expect(viewCounts(o).all).toBe(3);
