@@ -1,0 +1,76 @@
+// نموذج الجهة على الهاتف: زر الحفظ داخل الشاشة الظاهرة ويرسل الحفظ (المرحلة 1 من تصور الهاتف 2026-12-03).
+// السبب الذي ثبت بإعادة الإنتاج: ارتفاع النافذة كان بالشاشة كاملة داخل غطاء لا يتمرر، فيُقص الرأس والشريط السفلي.
+import { test, expect, devices } from '@playwright/test';
+
+const ADMIN = 'http://localhost:4303/';
+const SHOTS = process.env.MOBILE_SHOTS_DIR;
+const org = { id: 'o1', name: 'وزارة التجربة', short_name: 'وت', color: '#12414E', invite_code: 'wt01', seats: 10, status: 'active', domains: [], stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } };
+
+async function openOrg(page) {
+  const calls = [];
+  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    calls.push(b);
+    const base = {
+      'admin.orgs': { success: true, orgs: [org], unassigned: { total: 0, typed: [] } },
+      'admin.participants': { success: true, participants: [] },
+      'admin.org': { success: true, org, participants: [], funnel: { registered: 0, withdrawn: 0 }, by_track: {}, by_via: {}, by_campaign: {}, by_site: {} },
+      'admin.save': { success: true, row: { id: 'o1' } },
+      'admin.coordinator': { success: true, coordinator: null },
+    };
+    await route.fulfill({ json: base[b.action] ?? { success: true } });
+  });
+  await page.goto(ADMIN);
+  await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
+  await page.reload();
+  await page.getByRole('button', { name: 'تطبيق القادة' }).click();
+  await page.locator('.la-tabs').getByRole('button', { name: 'الجهات' }).click();
+  await page.locator('.la-org').getByRole('button', { name: /^إجراءات: جهة/ }).click();
+  await page.getByRole('menuitem', { name: 'تحرير' }).click();
+  return calls;
+}
+
+async function inViewport(page, loc) {
+  const box = await loc.boundingBox();
+  const vp = page.viewportSize();
+  expect(box).not.toBeNull();
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(vp.height);
+  expect(box.x + box.width).toBeLessThanOrEqual(vp.width);
+}
+
+async function check(page, name) {
+  const calls = await openOrg(page);
+  const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
+  await expect(f).toBeVisible();
+  // كروم المحاكي يساوي فيه 100vh الشاشة الظاهرة فلا يُظهر قص سفاري؛ فنثبت الآليتين اللتين تمنعانه: ارتفاع بالوحدة الديناميكية وغطاء يتمرر
+  const guard = await page.evaluate(() => {
+    const rules = [];
+    const walk = (list) => { for (const r of list) { if (r.selectorText) rules.push(r); if (r.cssRules) walk(r.cssRules); } };
+    for (const sh of document.styleSheets) { try { walk(sh.cssRules); } catch { /* ورقة من أصل آخر */ } }
+    const dvh = rules.some((r) => r.selectorText.replace(/\s/g, '').includes('.of-ov>.of') && /100dvh/.test(r.cssText));
+    return { dvh, overflow: getComputedStyle(document.querySelector('.of-ov')).overflowY };
+  });
+  expect(guard).toEqual({ dvh: true, overflow: 'auto' });
+  await inViewport(page, f.getByRole('button', { name: 'إغلاق' }));
+  await f.getByRole('button', { name: 'زيادة' }).click();
+  const saveBtn = f.getByRole('button', { name: 'حفظ التعديلات' });
+  await expect(saveBtn).toBeEnabled();
+  await inViewport(page, saveBtn);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/p1-${name}.png` });
+  await saveBtn.click();
+  await expect.poll(() => calls.find((c) => c.action === 'admin.save')).toMatchObject({ entity: 'organizations' });
+}
+
+test.describe('هاتف 390×745', () => {
+  test.use({ viewport: { width: 390, height: 745 }, hasTouch: true, isMobile: true });
+  test('زر الحفظ والإغلاق داخل الشاشة والحفظ يُرسل', async ({ page }) => { await check(page, '390x745'); });
+});
+
+test.describe('محاكاة آيفون', () => {
+  const { defaultBrowserType, ...iphone } = devices['iPhone 13'];
+  test.use({ ...iphone, locale: 'ar-SA' });
+  test('زر الحفظ والإغلاق داخل الشاشة والحفظ يُرسل', async ({ page }) => { await check(page, 'iphone13'); });
+});

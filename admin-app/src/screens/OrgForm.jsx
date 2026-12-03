@@ -291,7 +291,7 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
   const mark = (v.short_name || v.name || '؟').slice(0, 2);
 
   return (
-    <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && close(false)}>
+    <div className="mid-ov of-ov" onMouseDown={(e) => e.target === e.currentTarget && close(false)}>
       <form className="of" role="dialog" aria-modal="true" aria-label={org ? `جهة: ${org.name}` : 'جهة جديدة'} onSubmit={save} noValidate>
         <header className="of-head">
           <span className="la-org-mark" style={{ '--org': orgColor(v) }}>{mark}</span>
