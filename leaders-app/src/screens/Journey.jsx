@@ -38,6 +38,7 @@ import { journeyPhases } from '../../../supabase/functions/leaders-api/stage-mov
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { ringPercent, returnStateAr, nextAction } from '../participant-next.js';
 import { fitCertificate, isPhone } from '../cert-mobile.js';
+import PassChecklist, { checkMeta } from './PassChecklist.jsx';
 const CONTACT_EMAIL = CONTACT.email;
 
 export function deviceLabel() {
@@ -1237,6 +1238,8 @@ export default function Journey({ me, onUpdate, onEditProfile, onHandbook, onImp
             <>
           {/* تحت «خطوتك التالية» لا فوقها: الفعل التالي أول ما يراه المشارك، ثم مواعيده وتقدمه */}
           {approved && me.milestones?.length > 0 && <Fold id="milestones" store={store} title="معالمك" meta={`${me.milestone_summary.done} من ${me.milestone_summary.total} منجزة${me.milestone_summary.late ? ` · ${lateShortAr(me.milestone_summary.late)}` : ''}`}><Milestones list={me.milestones} summary={me.milestone_summary} /></Fold>}
+          {/* «طريقك إلى الشهادة»: من الخادم وحده (pass_checklist)، ويخفيها المسؤول لدفعة بمفتاح الرؤية */}
+          {approved && me.pass_checklist?.items?.length > 0 && <Fold id="pass" store={store} title={PROGRESS_TERMS_AR.pass} meta={checkMeta(me.pass_checklist)}><PassChecklist c={me.pass_checklist} /></Fold>}
           {approved && me.final_policy && <HowEvaluated policy={me.final_policy} />}
           {approved && me.continuous?.index != null && <Fold id="continuous" store={store} title={PROGRESS_TERMS_AR.continuous} meta={fmtPct(me.continuous.index)}><Continuous c={me.continuous} /></Fold>}
           {/* «التوجيه والإرشاد»: الاستشارة وأسئلة الفريق في مكان واحد، وبطاقة «ابدأ» قبل أن يبدأ ما يوجَّه إليه */}

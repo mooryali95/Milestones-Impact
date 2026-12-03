@@ -53,8 +53,8 @@ import { visibilityOfCohort, visibilityOfParticipant } from './visibility.ts';
 import { examplesView, resolveVisibility } from './visibility.js';
 import { features } from './features.ts';
 import { stageWindows, personalCohort, trackWindows } from './stage-windows.js';
-import { finalBreakdown } from './final.js';
-import { configForFormula, passFormulaOf } from './pass.js';
+import { FINAL_COMPONENT_AR, finalBreakdown } from './final.js';
+import { cohortDays, configForFormula, passChecklist, passFormulaOf, trainingFacts } from './pass.js';
 import { canReplaceFile, fileAnswers, REPLACE_REFUSED_AR } from './upload-file.js';
 import { privateFile } from './guards.js';
 import { stampSubmitted } from './cohort-times.ts';
@@ -704,11 +704,38 @@ export async function journeyFor(p: any, { lite = false, cohort = null, sessions
       detail: finalBreakdown(fe.snapshot) } : null;
   // متى أنهى القياس المبدئي: منه موعد اعتماد المسار المعلن (يوما عمل، D04)
   const baselineAt = (assessments.data || []).filter((a: any) => a.status === 'submitted' && a.instruments?.kind === 'baseline').map((a: any) => a.submitted_at).filter(Boolean).sort().at(-1) || null;
-  return { pl, levels, approved, def, journey, progress: journeyProgress(journey), milestones, milestone_summary: milestoneSummary(milestones), group, continuous, final, baselineAt, initiative: !!initiative, stagesOff, focus: focusView(journey, focus) };
+  return { pl, levels, approved, def, journey, progress: journeyProgress(journey), milestones, milestone_summary: milestoneSummary(milestones), group, continuous, final, baselineAt, initiative: !!initiative, stagesOff, focus: focusView(journey, focus), fe };
 }
 
-export async function mePayload(p: any, audience: 'participant' | 'admin' = 'participant') {
-  const [{ pl, levels, approved, def, journey, progress, milestones, milestone_summary, group, continuous, final, baselineAt, initiative, stagesOff, focus }, passkeys, cells, org, payAccess, adv] = await Promise.all([
+// opts.checklist: قائمة «طريقك إلى الشهادة» تقرأ صف الوثيقة وإعدادها (قراءتان)؛ القوائم متعددة المشاركين تطفئها فلا يزيد استعلامها لكل مشارك
+// حقائق القائمة من المصادر المحمّلة نفسها: الرحلة (trainingFacts) والتقييم الختامي (fe) والمعادلة (configForFormula)،
+// وصف الوثيقة وإعدادها (capstoneSettingsOf) لدرجتها وحقوقها. المكوّن في الصيغة 1 بقيمته المحتسبة فقط: المؤشر المستمر،
+// أو لقطة التقييم المعتمد، وما سواها «لم يُحتسب بعد»
+async function passChecklistOf(p: any, def: any, journey: any[], fe: any, fc: any, continuous: any) {
+  const formula = passFormulaOf(def.cohort);
+  const docEnabled = journey.some((s: any) => (s?.items || []).some((r: any) => r?.kind === 'capstone'));
+  const [cap, docCfg]: [any, any] = await Promise.all([
+    docEnabled ? db.from('capstones').select('status, score, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle().then((r: any) => r.data || null) : Promise.resolve(null),
+    formula === 2 && docEnabled ? capstoneSettingsOf(p).catch(() => null) : Promise.resolve(null),
+  ]);
+  const frozen = !!fe && ['pending', 'approved'].includes(fe.status) && !!fe.snapshot;
+  const snap = fe?.status === 'approved' ? finalBreakdown(fe.snapshot) : null;
+  const weights = configForFormula(fc, formula).weights || {};
+  const components = Object.entries(weights).map(([key, w]) => {
+    const s = snap?.components?.find((c: any) => c.key === key);
+    const value = s ? s.value : key === 'continuous' ? (continuous?.index ?? null) : null;
+    return { key, label: (FINAL_COMPONENT_AR as Record<string, string>)[key] || key, weight: Number(w) || 0, value };
+  });
+  return passChecklist({
+    formula, days: cohortDays(def.cohort), training: trainingFacts(journey),
+    document: { enabled: docEnabled, status: cap?.status || null, score: cap?.score ?? null, threshold: docCfg?.doc_threshold ?? null },
+    final: fe, components, pass_cut: fc?.thresholds?.pass ?? null,
+    cap, review: cap?.doc_options?.review, docCfg, today: new Date().toISOString().slice(0, 10), finalFrozen: frozen,
+  });
+}
+
+export async function mePayload(p: any, audience: 'participant' | 'admin' = 'participant', opts: { checklist?: boolean } = {}) {
+  const [{ pl, levels, approved, def, journey, progress, milestones, milestone_summary, group, continuous, final, baselineAt, initiative, stagesOff, focus, fe }, passkeys, cells, org, payAccess, adv] = await Promise.all([
     journeyFor(p),
     db.from('passkeys').select('id', { count: 'exact', head: true }).eq('participant_id', p.id),
     db.from('grid_cells').select('dimension, level, description_ar, path_title_ar'),
@@ -731,6 +758,8 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
   // سجل المسار وسطر التطور (track-history.ts): يراه المشارك والمستشار، وتعذّره يعيد قائمة فارغة
   const history = pl.length ? await trackHistory(p.id).catch(() => []) : [];
   const cellOf = (d: string, l: string) => (cells.data || []).find((c: any) => c.dimension === d && c.level === l);
+  const passList = opts.checklist !== false && (audience === 'admin' || vis.par_pass_checklist !== false)
+    ? await passChecklistOf(p, def, journey, fe, fc, continuous).catch((e) => { console.error('passChecklist', (e as Error)?.message); return null; }) : null;
 
   return {
     // ما يحق للمشارك (الدفع أو الرعاية أو الإعفاء): مصدره payments.access وحده
@@ -795,6 +824,8 @@ export async function mePayload(p: any, audience: 'participant' | 'admin' = 'par
     cohort: !def.cohort || def.cohort.is_default ? null : { name: def.cohort.name, starts_on: def.cohort.starts_on, ends_on: def.cohort.ends_on },
     ...(audience === 'admin' ? { program: { id: def.program_id, cohort: def.cohort, via: def.via, version: def.version } } : {}),
     baseline_submitted_at: baselineAt,
+    // «طريقك إلى الشهادة» (pass.js passChecklist): مفتاح الرؤية par_pass_checklist يحجبها عن المشارك، والإدارة تراها دائمًا
+    pass_checklist: passList,
     // مفتاح الرؤية par_final_policy: محجوب عن المشارك يعيد null، والإدارة تراه دائمًا
     final_policy: audience !== 'admin' && !vis.par_final_policy ? null : { weights: configForFormula(fc, passFormulaOf(def.cohort)).weights, thresholds: fc.thresholds, measure: { mode: fc.measure.mode, mastery_cut: fc.measure.mastery_cut }, version: fc.version, provisional: true },
     // تنبيهات وملاحظات مرئية لم يطّلع عليها بعد (participant_observations): بطاقة في رحلته حتى يضغط «اطّلعت»

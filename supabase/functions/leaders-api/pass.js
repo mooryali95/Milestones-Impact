@@ -12,6 +12,7 @@
 // (تقييم مرفوع أو معتمد بلقطته) لا يُعاد حسابها أبدًا.
 
 import { countedItems } from './optional.js';
+import { DOC_RETURNED_AR, fmtPct, PROGRESS_TERMS_AR } from './labels.js';
 
 // قرارا الاجتياز في التقييم الختامي: المصدر الواحد للقائمة (final.js يعيد تصديرها)
 export const PASSING = Object.freeze(['pass', 'pass_notes']);
@@ -194,4 +195,57 @@ export function holdReason(cap, review, cfg, today = new Date().toISOString().sl
 /** @param {number} [formula] @param {boolean} [finalFrozen] */
 export function holdBeforeApproval(cap, review, cfg, today = new Date().toISOString().slice(0, 10), formula = 1, finalFrozen = false) {
   return holdReason(cap, review, cfg, today, formula, finalFrozen) !== null;
+}
+
+// ── «طريقك إلى الشهادة» (تصور توحيد التقدم، المرحلة 3) ──
+// إسقاط مباشر لما سبق (passOutcome وreviewRights وtrainingFacts والأوزان بعد configForFormula): لا حساب جديد ولا توقع ولا مجموع.
+// المكوّن غير المحتسب يُكتب «لم يُحتسب بعد». يُبنى على الخادم وحده.
+/**
+ * facts: { formula, days, training (trainingFacts), document: { enabled, status, score, threshold },
+ *   final: صف final_evaluations أو null, components: [{ key, label, weight, value }] (الصيغة 1: الأوزان بعد configForFormula وقيم محتسبة فقط),
+ *   pass_cut: حد الاجتياز في الصيغة 1, cap, review, docCfg, today, finalFrozen }
+ * @returns {{ title: string, formula: number, basis: string, note: string|null, items: { key: string, label: string, done: boolean|null, note?: string|null }[], done: number, total: number, complete: boolean, passed: boolean|null }}
+ */
+export function passChecklist(facts = {}) {
+  const formula = facts.formula === PASS_FORMULA.combined ? PASS_FORMULA.combined : PASS_FORMULA.legacy;
+  const fin = facts.final || null;
+  const approved = fin?.status === 'approved';
+  const out = passOutcome({ formula, training: facts.training, document: facts.document, days: facts.days ?? null, final: fin });
+  const items = [];
+  let note = null;
+  if (formula === PASS_FORMULA.legacy) {
+    for (const c of Array.isArray(facts.components) ? facts.components : []) {
+      if (!(Number(c?.weight) > 0)) continue;
+      const v = c.value == null || !Number.isFinite(Number(c.value)) ? null : Math.round(Number(c.value));
+      items.push({ key: `c_${c.key}`, label: `${c.label} ${v == null ? 'لم يُحتسب بعد' : v} (وزنه ${fmtPct(c.weight)})`, done: null });
+    }
+    const cut = Number.isFinite(num(facts.pass_cut)) ? Math.round(num(facts.pass_cut)) : null;
+    if (cut != null) note = `يلزم ${cut} للاجتياز`;
+  } else {
+    const tr = facts.training || {};
+    if (!tr.none) items.push({ key: 'training', label: `أتممت التدريب المطلوب (${tr.count || 0} من ${tr.total || 0})`, done: !!tr.completed });
+    if (out.basis === 'document') {
+      const d = out.document || { score: null, threshold: DOC_THRESHOLD_DEFAULT, ok: false };
+      const st = String(facts.document?.status || facts.cap?.status || '');
+      let dn = d.score == null ? 'لم تُقيَّم بعد' : `${d.score} من 100`;
+      if (st === 'returned') dn = DOC_RETURNED_AR;
+      const rights = reviewRights(facts.cap || null, facts.review, { ...(facts.docCfg || {}), doc_threshold: d.threshold }, facts.today || new Date().toISOString().slice(0, 10), formula, !!facts.finalFrozen);
+      const extra = [];
+      if (rights.resubmit.allowed) extra.push(`يحق لك إعادة الإرسال مرة واحدة حتى ${rights.resubmit.until}`);
+      if (rights.appeal.allowed) extra.push(`يحق لك الاعتراض حتى ${rights.appeal.until}`);
+      items.push({ key: 'document', label: `${PROGRESS_TERMS_AR.score} ${d.threshold} فأكثر`, done: d.ok, note: [dn, ...extra].join('. ') });
+    } else {
+      items.push({ key: 'final', label: 'النتيجة الختامية', done: approved ? finalPasses(fin) : false, note: approved ? null : 'لم تُعتمد بعد' });
+    }
+  }
+  items.push({ key: 'approval', label: 'اعتماد النتيجة', done: approved });
+  const gates = items.filter((x) => x.done !== null);
+  const done = gates.filter((x) => x.done).length;
+  const before = gates.filter((x) => x.key !== 'approval');
+  const ready = !approved && before.length > 0 && before.every((x) => x.done);
+  // المعتمد هو الحكم: قرار الخبير المعتمد (بتعديله إن وُجد) يحسم، فلا تناقضه القائمة
+  const passed = approved ? (formula === PASS_FORMULA.legacy ? out.passed : finalPasses(fin)) : null;
+  if (ready) note = 'اكتملت المتطلبات، بانتظار اعتماد النتيجة';
+  // optional-exempt: items بنود القائمة لا بنود الرحلة؛ عدّ التدريب من trainingFacts (countedItems)
+  return { title: PROGRESS_TERMS_AR.pass, formula, basis: out.basis, note, items, done, total: gates.length, complete: approved, passed };
 }

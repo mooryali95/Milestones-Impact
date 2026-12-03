@@ -22,7 +22,7 @@ const mean = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x
 
 // المصادر الأربعة من جداولها، وإعداد برنامج المشارك، وسياق الحساب (هل انتهت الدفعة؟)
 async function sources(p: any, forceFormula: 1 | 2 | null = null) {
-  const state: any = await mePayload(p, 'admin');
+  const state: any = await mePayload(p, 'admin', { checklist: false });
   const programId = state.program.id;
   const [prog, cap, post, rec, cmp] = await Promise.all([
     db.from('programs').select('id, name, final_eval').eq('id', programId).single(),
