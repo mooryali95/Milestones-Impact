@@ -30,6 +30,9 @@ describe('المنظومة في القادة: المنطق', () => {
     expect(toolState(tool('matrix'), { eligible: false, links: ['matrix'] })).toEqual({ open: true, note: 'مفتوح لك' });
     expect(ECO_NOTE).toEqual({ here: 'أنت هنا', open: 'مفتوح لك', matrix: 'بعضوية المصفوفة', later: 'يُفتح لك عند اعتماد مسارك' });
     expect(toolState(tool('matrix'), { eligible: true, links: [] })).toEqual({ open: false, note: 'بعضوية المصفوفة' });
+    // الممنوحة من سجل المنح مفتوحة لغير المستحق بالبرنامج، وغير الممنوحة كما كانت
+    expect(toolState(tool('planner'), { eligible: false, links: [], granted: ['planner'] })).toEqual({ open: true, note: 'مفتوح لك' });
+    expect(toolState(tool('sspdf'), { eligible: false, links: [], granted: ['planner'] })).toEqual({ open: false, note: 'يُفتح لك عند اعتماد مسارك' });
     expect(ledger({ eligible: true, links: ['leaders', 'matrix'] })).toEqual({ linked: 2, open: 4, total: 4 });
     expect(ledger(none)).toEqual({ linked: 1, open: 1, total: 4 });
   });
@@ -65,7 +68,11 @@ describe('المنظومة في القادة: الحراسة', () => {
   it('العبور: التذكرة تصدر من جلسة العضو باستحقاق يُحسب على الخادم، والاستبدال فعل مفتوح يرد ردًّا واحدًا عند أي فشل', () => {
     const eco = src('supabase/functions/leaders-api/eco.ts');
     // الإصدار دالة واحدة للطريقين، والاستحقاق يُحسب فيها على الخادم: للمشارك من تسكيناته، ولمستخدم الأداة من حساب القادة بالبريد نفسه
-    expect(eco).toContain("p_entitled: ecoEntitled(gate, await eligible())");
+    expect(eco).toContain("p_entitled: ecoEntitled(gate, await eligible()) || (await grantsOf(email)).includes(app) });");
+    // المنحة من سجل المنح على الخادم وحده (eco_granted)، وتعذّر قراءته لا يفتح شيئًا
+    expect(eco).toContain("const { data, error } = await pub().rpc('eco_granted', { p_email: email });");
+    expect(eco).toContain("return !error && Array.isArray(data) ? data.filter((k: unknown) => typeof k === 'string') : [];");
+    expect(eco).not.toMatch(/b\.granted/);
     expect(eco).toContain("return issueTicket(p.email, app, b, () => eligibleNow(p), ['participant', p.id], { app }, hop);");
     expect(eco).toContain("return issueTicket(u.email, app, b, async () => (await toolAccount(u.email)).eligible, ['system', u.email], { app, from }, hop);");
     expect(eco.match(/rpc\('eco_ticket_issue'/g).length).toBe(1);
@@ -151,6 +158,10 @@ describe('المنظومة من داخل الأدوات (د3)', () => {
   it('القادة رابط عادي بلا تذكرة، والسجل الفارغ لا يرمي', () => {
     expect(by(ecoToolApps(apps, {}, [], 'sspdf', true), 'leaders')).toMatchObject({ open: true, cross: false });
     expect(ecoToolApps(null, null, null, 'planner', true)).toEqual([]);
+    // الممنوحة من سجل المنح مفتوحة بعبور لغير المستحق بالبرنامج، وغيرها كما كانت، وما ليس قائمة لا يفتح شيئًا
+    expect(by(ecoToolApps(apps, {}, [], 'planner', false, ['sspdf']), 'sspdf')).toMatchObject({ open: true, cross: true });
+    expect(by(ecoToolApps(apps, {}, [], 'sspdf', false, ['sspdf']), 'planner').open).toBe(false);
+    expect(by(ecoToolApps(apps, {}, [], 'planner', false, 'sspdf'), 'sspdf').open).toBe(false);
   });
   it('شكل رمز الجلسة يُفحص قبل سؤال خادم الدخول، والبريد من الجلسة لا من الطلب', () => {
     expect(ECO_TOKEN_RE.test('aaaaaaaaaaaa.bbbbbbbbbbbb.cccccccccccc')).toBe(true);
