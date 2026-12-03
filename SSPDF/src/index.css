@@ -62,3 +62,8 @@
 .eco-host .eco-panel { position: absolute; top: 100%; inset-inline-start: 0; margin-top: 8px; z-index: 30; }
 /* على الهاتف المعيّن قريب من الحافة، فتضيق اللوحة قليلًا لتبقى كلها داخل الشاشة */
 @media (max-width: 480px) { .eco-host .eco-panel { width: 280px; } }
+/* سطر العبور الهادئ (lib/ecoNotice.js): يخص SSPDF وحده، بألوان اللوحة وحافتها وخطها. أسفل الوسط فوق الحافة الآمنة،
+   يظهر ويزول بخفوت 200، ومع تخفيف الحركة بلا خفوت */
+.eco-notice { position: fixed; z-index: 60; inset-inline: 0; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; width: fit-content; max-width: min(92vw, 360px); margin: 0 auto; padding: 12px 16px; border-radius: 4px; background: var(--eco-petrol); color: var(--eco-soft); box-shadow: 0 0 0 1px color-mix(in srgb, var(--eco-copper) 40%, transparent), 0 24px 48px -20px color-mix(in srgb, var(--eco-petrol) 70%, transparent); font-size: 14px; line-height: 1.5; text-align: start; direction: rtl; cursor: pointer; -webkit-tap-highlight-color: transparent; opacity: 0; transition: opacity .2s linear; }
+.eco-notice.is-in { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .eco-notice { transition: none; } }
