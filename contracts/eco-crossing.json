@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "note": "عقد العبور بين أدوات المنظومة: مصدر واحد لقواعده. نسخة مطابقة في مستودع المخطِّط (tests/eco-crossing.contract.json)، وبصمة الملف مثبتة في اختبار كل مستودع.",
+  "apps": { "source": "leaders", "destinations": ["planner", "sspdf"] },
+  "hash": { "go": "eco-go=", "ask": "eco-ask=", "challenge": "c=", "ticket": "eco=" },
+  "storage": {
+    "intent": { "key": "eco.intent", "ttlMs": 60000 },
+    "pkce": { "key": "eco.pkce", "ttlMs": 300000 }
+  },
+  "shapes": {
+    "app": "^[a-z][a-z0-9_]{1,30}$",
+    "ticket": "^[A-Za-z0-9_-]{43}$",
+    "challenge": "^[A-Za-z0-9_-]{43}$",
+    "verifier": "^[A-Za-z0-9_-]{43}$",
+    "verifierServer": "^[A-Za-z0-9._~-]{43,128}$"
+  },
+  "vector": { "verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv", "challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM" },
+  "failLine": "تعذّر العبور الآن، حاول بعد قليل"
+}
