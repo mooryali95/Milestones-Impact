@@ -69,6 +69,12 @@ export const GATE_AR = { home: 'مصدر الهوية', free: 'مجاني لكل
 export const canDisconnect = (a) => a?.gate !== 'home';
 export const linksAr = (n) => (Number(n) === 0 ? 'لا أعضاء مربوطون' : Number(n) === 1 ? 'عضو واحد مربوط' : Number(n) === 2 ? 'عضوان مربوطان' : `${n} أعضاء مربوطون`);
 
+// منح الأدوات (admin-api: eco-grants). تُمنح الأداة الموصولة التي يُعبر إليها بتذكرة وليست مجانية للجميع ولا مصدر الهوية:
+// القاعدة نفسها التي تفرضها القاعدة (public.eco_grant_set)
+export const grantable = (apps = []) => apps.filter((a) => a?.connected && a?.sso && a.gate !== 'home' && a.gate !== 'free');
+export const GRANT_SOURCE_AR = { grant: 'منحة', paid: 'مدفوع' };
+export const emailOk = (v) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(v || '').trim()) && String(v).trim().length <= 254;
+
 // طلبات ترقية حد المشاريع (admin-api: eco-upgrades). الحد الافتراضي 5، والترقية المعتادة إلى 10 بقرار المالك
 export const UPGRADE_DEFAULT = 10;
 export const REQ_STATUS_AR = { pending: 'معلّق', granted: 'مُنح', declined: 'رُفض' };

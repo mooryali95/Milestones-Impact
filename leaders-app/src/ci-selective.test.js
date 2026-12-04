@@ -36,6 +36,8 @@ describe('قرار ما يمسه التعديل (scripts/ops/ci-changes.mjs)', (
   it('ملف رحلة متغير يشغّل مجموعته وحدها، والمساعد المشترك يشغّل المجموعات كلها', () => {
     expect(on(decide(['e2e/admin-nav.spec.js']))).toEqual(['checks', 'e2e_admin']);
     expect(on(decide(['e2e/matrix.spec.js']))).toEqual(['checks', 'e2e_site']);
+    // خط أساس لقطات الحارس البصري يتبع مجموعة رحلته وحدها
+    expect(on(decide(['e2e/admin-desktop-visual.spec.js-snapshots/contacts-linux.png']))).toEqual(['checks', 'e2e_admin']);
     expect(on(decide(['e2e/readable.js']))).toEqual(['checks', 'e2e_admin', 'e2e_cross', 'e2e_leaders', 'e2e_site']);
   });
 });

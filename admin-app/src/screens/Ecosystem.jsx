@@ -8,7 +8,7 @@ import { PageHeader } from '../PageHeader.jsx';
 import { call } from '../api.js';
 import { dateOnly } from '../dates.js';
 import { Empty, LoadError, NoMatch, SkeletonRows } from '../ui.jsx';
-import { APPS, APP_AR, GATE_AR, REQ_STATUS_AR, VIA_AR, VIEWS, canDisconnect, eligible, filterPeople, isMember, linksAr, origin, pendingOf, presence, suggestLimit, summarize, usageAr } from '../ecosystem.js';
+import { APPS, APP_AR, GATE_AR, GRANT_SOURCE_AR, REQ_STATUS_AR, VIA_AR, VIEWS, canDisconnect, eligible, emailOk, filterPeople, grantable, isMember, linksAr, origin, pendingOf, presence, suggestLimit, summarize, usageAr } from '../ecosystem.js';
 import '../ecosystem.css';
 
 const COLS = 7;
@@ -114,6 +114,70 @@ function Upgrades() {
   );
 }
 
+// منح الأدوات: يفتح المالك أداة لحساب لم يستحقها بالبرنامج، ويسحبها متى شاء. السحب لا يمس حسابه ولا مشاريعه في الأداة
+function Grants() {
+  const [d, setD] = useState(null);
+  const [apps, setApps] = useState([]);
+  const [email, setEmail] = useState('');
+  const [app, setApp] = useState('');
+  const [ask, setAsk] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    call('eco-grants').then((r) => { if (r.success && r.ready) setD(r); });
+    call('eco-apps').then((r) => { if (r.success && r.ready) setApps(grantable(r.apps)); });
+  }, []);
+  if (!d) return null;
+  const send = async (action, body) => {
+    setBusy(true); setErr('');
+    const r = await call(action, body);
+    if (r.success) { setD(r); setAsk(''); if (action === 'eco-grant-set') setEmail(''); } else setErr(r.message || 'تعذّر التنفيذ الآن');
+    setBusy(false);
+  };
+  const pick = app || apps[0]?.key || '';
+  return (
+    <section className="eco-list" aria-label="منح الأدوات">
+      <h2 className="eco-h">منح الأدوات</h2>
+      {d.can_manage && apps.length > 0 && (
+        <form className="eco-app-ask" onSubmit={(e) => { e.preventDefault(); if (emailOk(email) && pick) send('eco-grant-set', { email: email.trim().toLowerCase(), app: pick }); }}>
+          <input className="search-input" type="email" dir="ltr" aria-label="بريد الحساب" placeholder="بريد الحساب" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <label className="eco-app">الأداة
+            <select value={pick} onChange={(e) => setApp(e.target.value)}>
+              {apps.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}
+            </select>
+          </label>
+          <button type="submit" className="btn-sm primary" disabled={busy || !emailOk(email)}>{busy ? 'جارٍ…' : 'امنح'}</button>
+        </form>
+      )}
+      {d.grants.length === 0 ? <p className="la-muted">لا منح بعد. الاستحقاق الآن من البرنامج وحده.</p> : (
+        <ul className="eco-apps">
+          {d.grants.map((g) => {
+            const id = `${g.email} ${g.app}`;
+            return (
+              <li key={id} className={g.active ? undefined : 'off'}>
+                <div className="eco-app-main">
+                  <b><bdi dir="ltr">{g.email}</bdi></b>
+                  <span className="la-muted">{APP_AR[g.app] || g.app} · {GRANT_SOURCE_AR[g.source] || g.source} · مُنحت {dateOnly(g.granted_at)}{g.expires_at ? ` · تنتهي ${dateOnly(g.expires_at)}` : ''}</span>
+                </div>
+                <span className={`la-chip${g.active ? ' ok' : ''}`}>{g.active ? 'سارية' : 'انتهت'}</span>
+                {d.can_manage && ask !== id && <button type="button" className="btn-sm ghost eco-app-act" onClick={() => { setErr(''); setAsk(id); }}>اسحبها</button>}
+                {ask === id && (
+                  <div className="eco-app-ask" role="group" aria-label={`تأكيد سحب منحة ${g.email}`}>
+                    <span>تُغلق الأداة لهذا الحساب إن لم يستحقها بالبرنامج. حسابه ومشاريعه فيها تبقى كما هي.</span>
+                    <button type="button" className="btn-sm primary" disabled={busy} onClick={() => send('eco-grant-revoke', { email: g.email, app: g.app })}>{busy ? 'جارٍ…' : 'اسحب'}</button>
+                    <button type="button" className="btn-sm ghost" disabled={busy} onClick={() => setAsk('')}>تراجع</button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {err && <p className="la-err" role="alert">{err}</p>}
+    </section>
+  );
+}
+
 export default function Ecosystem() {
   const [d, setD] = useState(null);
   const [err, setErr] = useState('');
@@ -152,6 +216,7 @@ export default function Ecosystem() {
       </section>
 
       <Upgrades />
+      <Grants />
       <Platforms />
 
       <section className="eco-list" aria-label="الأشخاص">
