@@ -311,10 +311,18 @@ test('الإدارة: الرأي الآلي مطوي في كل بعد بعد ا�
   await expect(page.getByTestId('ai-reason')).toHaveCount(1);
   const accept = page.getByRole('button', { name: 'قبول واعتماد', exact: true });
   await expect(accept).toBeDisabled();
+  // الاقتراب من الرأي بعد رؤيته لا يُسقط السبب: الاختيار الأول يُثبَّت ويُرسل، والشارة تقول إنه اختلف عن اختيارك الأول
+  await expect(first.locator('summary')).toContainText('يختلف عن اختيارك');
+  await page.getByRole('radiogroup', { name: RUBRIC[0] }).getByRole('radio').first().click();
+  await expect(page.getByTestId('ai-reason')).toHaveCount(1);
+  await expect(first.locator('summary')).toContainText('اختلف عن اختيارك الأول');
+  await expect(accept).toBeDisabled();
   await page.getByTestId('ai-reason').fill('الربط بالهدف الأعلى صريح بمصدره');
   await accept.click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
-  await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', ai_reasons: { k0: 'الربط بالهدف الأعلى صريح بمصدره' } });
+  await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', scores: { k0: 1 }, ai_reasons: { k0: 'الربط بالهدف الأعلى صريح بمصدره' } });
+  const sent = srv.calls.find((c) => c.action === 'admin.capstone-review');
+  expect(sent.ai_first.k0).toBe(4);
 });
 
 // الوثيقة الحية، المرحلة الرابعة: الرأي الثاني عند الاستثناء. المحفز يُبقي الاعتماد، والإدارة تسند خبيرًا غير الأول،

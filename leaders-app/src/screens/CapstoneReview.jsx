@@ -12,7 +12,7 @@ import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { initiativeTypeOf } from '../../../supabase/functions/leaders-api/business-case.js';
 import { JOURNEY_AR, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
 import { addDays, CHANGE_REQUEST_AR, DUE_DEFAULT_DAYS, DUE_MAX_DAYS } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
-import { AI_AR, AI_CONFIDENCE_AR, AI_REASON_MAX, aiFor, reasonsMissing } from '../../../supabase/functions/leaders-api/capstone-ai.js';
+import { AI_AR, AI_CONFIDENCE_AR, AI_REASON_MAX, aiFor, pinFirst, reasonsMissing } from '../../../supabase/functions/leaders-api/capstone-ai.js';
 import { SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
 
 // ملاحق ما بعد الاعتماد للمستشار المسند (تصور تعديل الوثيقة، المرحلة 3): الخادم يرسلها له وحده، ولا تحتاج قرارًا
@@ -236,13 +236,13 @@ export async function openInitiative(pid) {
 
 // الرأي الآلي المقترح لبعد واحد (الوثيقة الحية، المرحلة الثالثة): لا يظهر قبل أن يختار المراجع مستواه، ثم مطويًا.
 // الاختلاف بمستويين أو أكثر يلزمه سطر سبب، والخادم يتحقق منه. لا يصل المشارك
-export function AiCriterion({ panel, k, level, reason, onReason }) {
-  const x = aiFor(panel, k, level);
+export function AiCriterion({ panel, k, level, first, reason, onReason }) {
+  const x = aiFor(panel, k, level, first);
   if (!x) return null;
   return (
     <div className="stack" style={{ gap: 4 }} data-testid="ai-criterion">
       <details>
-        <summary className="small">{AI_AR.title}{x.needsReason ? <span className="chip warn"> يختلف عن اختيارك بمستويين أو أكثر</span> : null}</summary>
+        <summary className="small">{AI_AR.title}{x.chip ? <span className="chip warn"> {x.chip}</span> : null}</summary>
         <div className="small stack" style={{ gap: 2 }}>
           <span>{AI_AR.level}: <b>{x.level_ar}</b> · {AI_AR.confidence}: {AI_CONFIDENCE_AR[x.confidence] || ''}</span>
           {x.evidence.length ? <><b>{AI_AR.evidence}</b><ul>{x.evidence.map((e, i) => <li key={i} className="muted">«{e}»</li>)}</ul></> : <span className="muted">{AI_AR.noEvidence}</span>}
@@ -307,15 +307,18 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   // الرأي الآلي المقترح (المرحلة الثالثة): من الخادم للمراجع الفعلي إن فعّله البرنامج، وأسباب الاختلاف لكل بعد
   const [ai, setAi] = useState(null);
   const [reasons, setReasons] = useState({});
+  // اختيارك لكل بعد لحظة ظهر لك الرأي الآلي: يُثبَّت مرة ويُرسل مع القرار (ai_first)، فلا يمحو تعديلُك بعد رؤيته الاختلافَ الذي كان
+  const [first, setFirst] = useState({});
+  useEffect(() => { setFirst((f) => pinFirst(ai, scores, f)); }, [ai, scores]);
   const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on() && r?.success) { setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); setReqPanel(r.change_request || null); setAi(r.ai || null); if (Array.isArray(r.rubric) && r.rubric.length) setRubric(r.rubric); } }, () => null);
   useEffect(() => { let on = true; load(() => on); return () => { on = false; }; }, [pid]);
   const missing = rubric.filter((r) => !scores[r.key]).map((r) => r.title);
-  const noReason = reasonsMissing(ai, scores, reasons);
+  const noReason = reasonsMissing(ai, scores, reasons, first);
   const ready = decision === 'accept' ? !missing.length && !noReason.length : !!note.trim() && (!exceptional || why.trim().length >= 10) && (decision !== 'request' || requestReady(req));
   const send = async () => {
     setBusy(true); setErr('');
     const body = decision === 'accept'
-      ? { participant_id: pid, decision, scores, note, ai_reasons: reasons }
+      ? { participant_id: pid, decision, scores, note, ai_reasons: reasons, ai_first: first }
       : { participant_id: pid, decision, note, ...(decision === 'request' ? req : {}), ...(exceptional ? { exceptional: true, exceptional_reason: why } : {}) };
     const r = await xpCall('xp.capstone-review', body);
     setBusy(false);
@@ -347,7 +350,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
               <button key={n} type="button" role="radio" aria-checked={scores[r.key] === n} className={`btn sm ${scores[r.key] === n ? '' : 'ghost'}`} title={r.anchors?.[n - 1]} onClick={() => setScores({ ...scores, [r.key]: n })}>{n}</button>
             ))}</span>
             {scores[r.key] && r.anchors?.[scores[r.key] - 1] && <small className="muted" data-testid="rubric-anchor">{RUBRIC_LEVEL_NAMES_AR[scores[r.key] - 1]}: {r.anchors[scores[r.key] - 1]}</small>}
-            <AiCriterion panel={ai} k={r.key} level={scores[r.key]} reason={reasons[r.key]} onReason={(v) => setReasons({ ...reasons, [r.key]: v })} /></li>
+            <AiCriterion panel={ai} k={r.key} level={scores[r.key]} first={first[r.key]} reason={reasons[r.key]} onReason={(v) => setReasons({ ...reasons, [r.key]: v })} /></li>
         ))}</ul>
       )}
       <textarea className="input" rows={3} maxLength={3000} placeholder={decision === 'accept' ? 'ملاحظتك للمشارك (اختيارية)' : decision === 'request' ? CHANGE_REQUEST_AR.reason : 'ما الذي يحسّنه المشارك (إلزامي)'} value={note} onChange={(e) => setNote(e.target.value)} />

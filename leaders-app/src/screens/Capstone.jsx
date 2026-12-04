@@ -798,7 +798,8 @@ export function DocJourneyCard() {
             <tbody>{j.growth.dims.map((g) => <tr key={g.key}><th scope="row">{g.title}</th><td>{g.from}</td><td>{g.to}</td><td>{TREND_AR[g.trend]}</td></tr>)}</tbody></table>
         </div>
       )}
-      {j && !j.growth && j.items.length > 0 && <p className="muted small">{JOURNEY_AR.growthEmpty}</p>}
+      {/* قبل الاعتماد ولخط أساس قُيّم وحده (growth_later من الخادم): وإلا لا يُعرض شيء */}
+      {j && !j.growth && j.growth_later && <p className="muted small">{JOURNEY_AR.growthEmpty}</p>}
     </details>
   );
 }

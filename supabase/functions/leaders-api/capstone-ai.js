@@ -42,6 +42,8 @@ export const AI_AR = Object.freeze({
   noEvidence: 'لا شاهد حرفي من الوثيقة، فاقرأه بحذر.',
   pending: 'الرأي الآلي قيد الإعداد، ويظهر هنا حين يكتمل. لا يمنع قرارك.',
   failed: 'تعذّر الرأي الآلي لهذه الوثيقة، فقيّمها بمعيارك كما تفعل دائمًا.',
+  gapNow: 'يختلف عن اختيارك بمستويين أو أكثر',
+  gapFirst: 'اختلف عن اختيارك الأول بمستويين أو أكثر',
   reason: 'سبب اختلافك عن الرأي الآلي بمستويين أو أكثر (سطر واحد)',
   reasonRequired: 'اكتب سطر سبب لكل بعد اختلفت فيه عن الرأي الآلي بمستويين أو أكثر',
   secondOpinion: 'اختلف الخبير والرأي الآلي بمستويين أو أكثر، فالوثيقة مؤهلة لرأي ثانٍ',
@@ -133,17 +135,35 @@ export function redactIdentity(text, who = {}) {
   return t.replace(PHONE, (run) => (phoneLike(run) ? AI_MASK.phone : run));
 }
 
+// حقول لا تُرسل أصلًا: الجهة المستضيفة والراعي وبريده في بطاقة المبادرة (capstone.js CHARTER_KEY). تعرّف بالجهة والأشخاص ولا شاهد
+// فيها لمعيار، والحجب بالاسم وحده لا يكفي إن كُتبت الجهة بصيغة أخرى
+export const AI_CHARTER_KEY = 'initiative-charter';
+export const AI_DROPPED_FIELDS = Object.freeze({ [AI_CHARTER_KEY]: Object.freeze(['host', 'sponsor', 'sponsor_email']) });
+const dropped = (/** @type {any} */ s, /** @type {any} */ f) => (AI_DROPPED_FIELDS[s?.key] || []).includes(f?.key);
+
+/** الجهة كما كتبها المشارك في بطاقته (الجهة المستضيفة)، لتُحجب أينما وردت في بقية الوثيقة @param {any} snapshot */
+export function hostsOf(snapshot) {
+  const charter = (snapshot?.sections || []).find((s) => s?.key === AI_CHARTER_KEY);
+  return (charter?.fields || []).filter((f) => f?.key === 'host').map((f) => String(valueText(f.value) || '').trim()).filter(Boolean);
+}
+
+// وسما الوثيقة داخل نصها يُبطلان (‹document›)، فلا يخرج نص المشارك من حدود البيانات إلى موضع التعليمات
+const DOC_TAG = /<\s*\/?\s*document\b[^>]*>/gi;
+/** @param {string} t */
+export const neutralizeTags = (t) => String(t ?? '').replace(DOC_TAG, (m) => m.replace(/</g, '‹').replace(/>/g, '›'));
+
 /** نص الوثيقة للنموذج من لقطة النسخة (versionSnapshot): الخلاصة ثم كل فصل بعنوانه وحقوله، بعد الحجب. فارغ: '' */
 export function aiDocText(snapshot, who = {}) {
   const out = [];
   const summary = String(snapshot?.summary || '').trim();
   if (summary) out.push(`## الملخص التنفيذي\n${summary}`);
   for (const s of snapshot?.sections || []) {
-    const fields = (s.fields || []).map((f) => ({ label: f.label || f.key, text: valueText(f.value) })).filter((f) => String(f.text || '').trim());
+    const fields = (s.fields || []).filter((f) => !dropped(s, f)).map((f) => ({ label: f.label || f.key, text: valueText(f.value) })).filter((f) => String(f.text || '').trim());
     if (!fields.length) continue;
     out.push(`## ${s.title || s.key}\n${fields.map((f) => `### ${f.label}\n${f.text}`).join('\n')}`);
   }
-  return redactIdentity(out.join('\n\n'), who);
+  const orgs = [...(who.orgs || []), ...hostsOf(snapshot)];
+  return redactIdentity(neutralizeTags(out.join('\n\n')), { ...who, orgs });
 }
 
 /** المعيار كما يُرسل: المفتاح والعنوان والمراسي الأربع وحدها @param {any[]} rubric */
@@ -157,7 +177,7 @@ export function aiRequest(o) {
     model: o.model,
     max_tokens: 16000,
     system: [{ type: 'text', text: AI_RULES, cache_control: { type: 'ephemeral' } }],
-    messages: [{ role: 'user', content: `المعايير:\n${aiRubricText(o.rubric)}\n\n<document>\n${o.text}\n</document>\n\nأعد التقييم لكل معيار بمفتاحه.` }],
+    messages: [{ role: 'user', content: `المعايير:\n${aiRubricText(o.rubric)}\n\n<document>\n${neutralizeTags(o.text)}\n</document>\n\nأعد التقييم لكل معيار بمفتاحه.` }],
     ...(o.params || {}),
     output_config: { ...((o.params || {}).output_config || {}), format: { type: 'json_schema', schema: AI_SCHEMA } },
   };
@@ -200,22 +220,44 @@ export function parseSuggestion(raw, rubric, text) {
   return { scores, detail };
 }
 
-/** أبعاد الاختلاف بمستويين أو أكثر بين الخبير والرأي الآلي @param {Record<string, number>} expert @param {Record<string, number>} ai */
-export function disagreementsOf(expert, ai) {
-  return Object.keys(ai || {}).filter((k) => Number.isFinite(Number(expert?.[k])) && Math.abs(Number(expert[k]) - Number(ai[k])) >= AI_GAP_REASON);
+const lvl = (/** @type {unknown} */ v) => { const n = Math.round(Number(v)); return AI_LEVELS.includes(n) ? n : null; };
+/**
+ * فرق الخبير عن الرأي الآلي في بعد: الأكبر بين اختياره الأول (حين ظهر له الرأي) واختياره الأخير، فلا يمحو تغييرُ المستوى بعد رؤية
+ * الرأي الاختلافَ الذي كان، ولا يسقط به سطر السبب ولا محفز الرأي الثاني. null إن لم يقيّم البعد
+ * @param {unknown} expert @param {unknown} ai @param {unknown} [first]
+ */
+export function gapOf(expert, ai, first = null) {
+  const e = lvl(expert), a = lvl(ai), f = lvl(first);
+  if (e == null || a == null) return null;
+  return Math.max(Math.abs(e - a), f == null ? 0 : Math.abs(f - a));
+}
+
+/** أبعاد الاختلاف بمستويين أو أكثر بين الخبير والرأي الآلي @param {Record<string, number>} expert @param {Record<string, number>} ai @param {Record<string, number>} [first] */
+export function disagreementsOf(expert, ai, first = {}) {
+  return Object.keys(ai || {}).filter((k) => (gapOf(expert?.[k], ai[k], first?.[k]) ?? 0) >= AI_GAP_REASON);
+}
+
+/** الاختيار الأول لكل بعد كما أرسله المراجع: مستوى صحيح لبعد في الرأي الآلي، وإلا لا شيء @param {unknown} raw @param {Record<string, number>} ai */
+export function cleanFirst(raw, ai) {
+  const src = raw && typeof raw === 'object' ? /** @type {Record<string, unknown>} */ (raw) : {};
+  return Object.fromEntries(Object.keys(ai || {}).map((k) => [k, lvl(src[k])]).filter(([, v]) => v != null));
 }
 
 /** سطر السبب منظفًا: سطر واحد بحديه، أو '' @param {unknown} v */
 export const cleanReason = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, AI_REASON_MAX);
 
 /**
- * مراجعة القرار مقابل الرأي الآلي: ما اختلف بمستويين أو أكثر يلزمه سبب، وإلا يُرمى خطأ بأسماء الأبعاد.
- * @param {{ id: string, scores: Record<string, number> } | null} ai @param {Record<string, number>} expert @param {any} reasons @param {any[]} rubric
- * @returns {{ ai_id: string, compared: number, disagreements: Record<string, { expert: number, ai: number, reason: string }>, second_opinion: boolean } | null}
+ * مراجعة القرار مقابل الرأي الآلي: ما اختلف بمستويين أو أكثر (باختياره الأول أو الأخير) يلزمه سبب، وإلا يُرمى خطأ بأسماء الأبعاد.
+ * first: اختيار المراجع لكل بعد لحظة ظهر له الرأي (ai_first)، يُحفظ مع المراجعة فتُقاس المعايرة عليه لا على ما عدّله بعدها.
+ * @param {{ id: string, scores: Record<string, number> } | null} ai @param {Record<string, number>} expert @param {any} reasons @param {any[]} rubric @param {unknown} [firstRaw]
+ * @returns {{ ai_id: string, compared: number, first: Record<string, number>, disagreements: Record<string, { expert: number, first: number, ai: number, reason: string }>, second_opinion: boolean } | null}
  */
-export function aiReview(ai, expert, reasons, rubric) {
+export function aiReview(ai, expert, reasons, rubric, firstRaw = null) {
   if (!ai?.scores || !Object.keys(ai.scores).length) return null;
-  const keys = disagreementsOf(expert, ai.scores);
+  const given = cleanFirst(firstRaw, ai.scores);
+  // ما لم يُرسل له اختيار أول (لم يظهر الرأي قبل القرار): الأخير هو الأول
+  const first = Object.fromEntries(Object.keys(ai.scores).filter((k) => lvl(expert?.[k]) != null).map((k) => [k, given[k] ?? lvl(expert[k])]));
+  const keys = disagreementsOf(expert, ai.scores, first);
   const missing = keys.filter((k) => cleanReason(reasons?.[k]).length < AI_REASON_MIN);
   if (missing.length) {
     const titles = missing.map((k) => (rubric || []).find((r) => r.key === k)?.title || k);
@@ -225,8 +267,9 @@ export function aiReview(ai, expert, reasons, rubric) {
   }
   return {
     ai_id: ai.id,
-    compared: Object.keys(ai.scores).filter((k) => Number.isFinite(Number(expert?.[k]))).length,
-    disagreements: Object.fromEntries(keys.map((k) => [k, { expert: Number(expert[k]), ai: Number(ai.scores[k]), reason: cleanReason(reasons[k]) }])),
+    compared: Object.keys(first).length,
+    first,
+    disagreements: Object.fromEntries(keys.map((k) => [k, { expert: Number(expert[k]), first: first[k], ai: Number(ai.scores[k]), reason: cleanReason(reasons[k]) }])),
     second_opinion: keys.length > 0,
   };
 }
@@ -294,14 +337,29 @@ export const evalSample = (n) => {
 
 /**
  * ما يعرضه البعد في لوحة القرار: لا شيء قبل أن يختار المراجع مستواه، ثم الرأي مع فرقه عن اختياره وهل يلزم سبب.
- * @param {any} panel من aiPanelFor @param {string} key @param {number|undefined|null} level اختيار المراجع
+ * first: اختياره لحظة ظهر الرأي، فالفرق الأكبر بينه وبين الأخير هو ما يلزم به السبب (gapOf)
+ * @param {any} panel من aiPanelFor @param {string} key @param {number|undefined|null} level اختيار المراجع @param {number|undefined|null} [first]
  */
-export function aiFor(panel, key, level) {
+export function aiFor(panel, key, level, first = null) {
   const it = panel?.status === 'ready' ? panel.criteria?.[key] : null;
   if (!it || !level) return null;
-  const gap = Math.abs(Number(level) - Number(it.level));
-  return { ...it, gap, needsReason: gap >= AI_GAP_REASON };
+  const gap = gapOf(level, it.level, first) ?? 0;
+  const needsReason = gap >= AI_GAP_REASON;
+  // اختلاف كان مع الاختيار الأول ثم قارب الأخير الرأي: يبقى السبب لازمًا، وتقول الشارة ذلك
+  const fromFirst = needsReason && Math.abs(Number(level) - Number(it.level)) < AI_GAP_REASON;
+  return { ...it, gap, first: lvl(first), needsReason, chip: needsReason ? (fromFirst ? AI_AR.gapFirst : AI_AR.gapNow) : null };
 }
-/** الأبعاد التي يلزمها سبب ولم يُكتب لها @param {any} panel @param {Record<string, number>} scores @param {Record<string, string>} reasons */
-export const reasonsMissing = (panel, scores, reasons) => Object.keys(panel?.criteria || {})
-  .filter((k) => aiFor(panel, k, scores?.[k])?.needsReason && cleanReason(reasons?.[k]).length < AI_REASON_MIN);
+/** الأبعاد التي يلزمها سبب ولم يُكتب لها @param {any} panel @param {Record<string, number>} scores @param {Record<string, string>} reasons @param {Record<string, number>} [first] */
+export const reasonsMissing = (panel, scores, reasons, first = {}) => Object.keys(panel?.criteria || {})
+  .filter((k) => aiFor(panel, k, scores?.[k], first?.[k])?.needsReason && cleanReason(reasons?.[k]).length < AI_REASON_MIN);
+
+/**
+ * الاختيار الأول لكل بعد لحظة ظهر الرأي الآلي: يُثبَّت مرة ولا يُكتب فوقه، ويُرسل مع القرار (ai_first). الشاشتان تستدعيانه
+ * بعد كل اختيار وحين يكتمل الرأي. @param {any} panel @param {Record<string, number>} scores @param {Record<string, number>} prev
+ * @returns {Record<string, number>} الخريطة نفسها إن لم يتغير شيء
+ */
+export function pinFirst(panel, scores, prev = {}) {
+  if (panel?.status !== 'ready') return prev;
+  const add = Object.keys(panel.criteria || {}).filter((k) => prev?.[k] == null && lvl(scores?.[k]) != null);
+  return add.length ? { ...prev, ...Object.fromEntries(add.map((k) => [k, lvl(scores[k])])) } : prev;
+}

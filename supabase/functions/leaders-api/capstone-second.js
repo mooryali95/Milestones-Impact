@@ -174,6 +174,8 @@ export function pairAgreement(items) {
 // أول تقييم بشري بدرجات على النسخة هو المراجع الأول: قبول الخبير، أو قرار التظلم إن لم يسبقه قبول على النسخة نفسها
 const FIRST_DECISIONS = new Set(['accept']);
 const time = (/** @type {any} */ x) => Date.parse(x?.created_at || '') || 0;
+/** مستويات المراجع الأول قبل أن يرى الرأي الآلي: اختياره الأول حيث سُجّل، وإلا قراره @param {any} r */
+export const seenFirst = (r) => ({ ...(r?.scores || {}), ...(r?.ai_review?.first && typeof r.ai_review.first === 'object' ? r.ai_review.first : {}) });
 
 /**
  * تقرير المعايرة من سجل التقييمات. rows: صفوف capstone_assessments (kind وdecision وversion_id وparticipant_id وscores وauthor).
@@ -198,7 +200,8 @@ export function calibrationOf(rows, { programOf = () => null, nameOf = () => nul
     docs: list.length,
     with_ai: list.filter((v) => v.ai).length,
     with_second: list.filter((v) => v.second).length,
-    expert_ai: pairAgreement(list.map((v) => ({ a: v.first.scores, b: v.ai?.scores || null }))),
+    // الخبير مقابل الآلة باختياره لحظة ظهر له الرأي (ai_review.first)، لا بما عدّله بعد رؤيته
+    expert_ai: pairAgreement(list.map((v) => ({ a: seenFirst(v.first), b: v.ai?.scores || null }))),
     expert_second: pairAgreement(list.map((v) => ({ a: v.first.scores, b: v.second?.scores || null }))),
     ai_second: pairAgreement(list.map((v) => ({ a: v.ai?.scores || null, b: v.second?.scores || null }))),
     few: list.length < CALIBRATION_MIN_DOCS,

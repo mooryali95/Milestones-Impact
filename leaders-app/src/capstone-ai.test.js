@@ -6,7 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
 import { ASSESSMENT_DECISIONS } from '../../supabase/functions/leaders-api/capstone-assessments.js';
 import { CAPSTONE_DEFAULTS, capstoneConfig, capstoneSettingsDiff } from '../../supabase/functions/leaders-api/capstone.js';
-import { AI_AR, AI_RULES, aiFor, reasonsMissing } from '../../supabase/functions/leaders-api/capstone-ai.js';
+import { AI_AR, AI_RULES, aiFor, pinFirst, reasonsMissing } from '../../supabase/functions/leaders-api/capstone-ai.js';
 import { POLICY_CHANGES } from '../../supabase/functions/leaders-api/labels.js';
 
 const root = join(__dirname, '../..');
@@ -53,6 +53,25 @@ describe('لوحة القرار', () => {
     for (const f of ['leaders-app/src/screens/Capstone.jsx', 'leaders-app/src/screens/Models.jsx']) expect(read(f)).not.toMatch(/capstone-ai|AiCriterion/);
     // الخادم: لوحة المراجع للمراجع الفعلي وحده، والإدارة في adminGet
     expect(read('supabase/functions/leaders-api/file.ts')).toMatch(/const ai = reviewer && doc\?\.meta\?\.status === 'submitted'/);
+  });
+  it('الاختيار الأول لحظة ظهور الرأي يُثبَّت ويُرسل مع القرار من الشاشتين، والاقتراب بعده لا يُسقط السبب', () => {
+    const panel = { status: 'ready', criteria: { a: { level: 4, level_ar: 'متميز', evidence: [], gaps: [], confidence: 'high' } } };
+    const first = pinFirst(panel, { a: 1 }, {});
+    expect(first).toEqual({ a: 1 });
+    expect(pinFirst(panel, { a: 4 }, first)).toBe(first);
+    expect(reasonsMissing(panel, { a: 4 }, {}, first)).toEqual(['a']);
+    expect(aiFor(panel, 'a', 4, 1).chip).toBe(AI_AR.gapFirst);
+    for (const f of ['leaders-app/src/screens/CapstoneReview.jsx', 'admin-app/src/screens/Capstones.jsx']) {
+      const src = read(f);
+      expect(src).toMatch(/ai_first: first/);
+      expect(src).toMatch(/pinFirst\(/);
+      expect(src).toMatch(/first=\{first\[r\.key\]\}/);
+    }
+  });
+  it('سياسة الخصوصية تذكر الموضع الثالث بإجمال، بلا أسماء حقول', () => {
+    const legal = read('leaders-app/src/screens/Legal.jsx');
+    expect(legal).toMatch(/Anthropic: في ثلاثة مواضع/);
+    expect(legal).toMatch(/\(3\) اقتراح قراءة أولى لمراجع وثيقة مبادرتك/);
   });
   it('النص المعروض عربي بلا شرطات، والتعليمات تمنع الدرجة الكلية والتوصية', () => {
     for (const v of Object.values(AI_AR)) expect(v).not.toMatch(/[–—]| - /);

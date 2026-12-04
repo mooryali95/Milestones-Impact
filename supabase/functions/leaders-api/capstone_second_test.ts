@@ -271,3 +271,57 @@ Deno.test('ملف النسخة: من لقطتها وببصمتها، وشكل ا
   assertEquals([out.doc.meta.status, out.doc.meta.saved.label, out.doc.summary], ['saved', 'التسليم', 'خلاصة النسخة الأولى']);
   await assertRejects(() => withNet(() => X.adminSavedDoc(admin, { participant_id: P, version_id: U(979999) })), Error, 'النسخة غير موجودة');
 });
+
+const firstRow = (over: Row = {}) => ({ id: U(970050), participant_id: P, version_id: V1, kind: 'expert', decision: 'accept', scores: ALL(3), score: 75, rubric: appliedRubric(RUBRIC, null), author: 'a@example.sa', created_at: '2026-11-02T00:00:00Z', ...over });
+const heldCap = (review: Row) => ({ status: 'accepted', scores: ALL(3), notes: {}, score: 75, reviewed_at: '2026-11-02T00:00:00Z', doc_options: { review: { held_at: '2026-11-02T00:00:00Z', ...review } } });
+const PENDING = { status: 'pending', triggers: ['borderline'], at: '2026-11-02T00:00:00Z' };
+
+Deno.test('قرار التظلم من لوحته يحسم الرأي الثاني المعلق ويعتمد الوثيقة، فلا يلزم قرار ثانٍ', async () => {
+  const t = world({ cap: heldCap({ second: PENDING, appeal: { status: 'open', reason: 'سبب التظلم مكتوب بطول كاف', at: '2026-11-03T00:00:00Z' } }), extra: { capstone_assessments: [firstRow()] } });
+  await withNet(() => X.adminAppeal(admin, { participant_id: P, decision: 'uphold', note: 'الدرجة تعكس الوثيقة بوضوح' }));
+  const r = t.capstones[0].doc_options.review;
+  assertEquals([r.appeal.status, r.second.status, r.second.outcome, r.second.via], ['upheld', 'decided', 'keep', 'appeal']);
+  assertEquals(t.capstones[0].status, 'approved');
+  await assertRejects(() => withNet(() => X.adminSecondDecide(admin, { participant_id: P, decision: 'keep', note: 'قرار مكرر بعد التظلم' })), Error, SJ.SECOND_AR.nothingToDecide);
+});
+
+Deno.test('إطفاء الرأي الثاني بعد علامة معلقة: تُقرر وتُعتمد ولا تبقى معلقة، ولا تؤهل وثيقة بلا علامة', async () => {
+  const t = world({ settings: { second_opinion: false }, cap: heldCap({ second: PENDING }), extra: { capstone_assessments: [firstRow()] } });
+  const g: any = await X.adminGet({ participant_id: P }, admin);
+  assertEquals([g.second.enabled, g.second.pending, g.second.can_decide, g.second.can_request], [false, true, true, true]);
+  await withNet(() => X.adminSecondDecide(admin, { participant_id: P, decision: 'keep', note: 'الدرجة تعكس الوثيقة بوضوح' }));
+  assertEquals([t.capstones[0].status, t.capstones[0].doc_options.review.second.status], ['approved', 'decided']);
+  // بلا علامة والمفتاح مطفأ: لا قرار
+  const t2 = world({ settings: { second_opinion: false }, cap: heldCap({}), extra: { capstone_assessments: [firstRow()] } });
+  await assertRejects(() => withNet(() => X.adminSecondDecide(admin, { participant_id: P, decision: 'keep', note: 'قرار بلا علامة ولا مفتاح' })), Error, SJ.SECOND_AR.notEligible);
+  assertEquals(t2.capstones[0].status, 'accepted');
+});
+
+Deno.test('القبول الجديد المعتمد فورًا يحفظ طيّ العلامة القديمة، ولو أُطفئ المفتاح، واللوحة لا تؤهل المعتمدة', async () => {
+  for (const second_opinion of [true, false]) {
+    const t = world({ settings: { second_opinion }, cap: { status: 'submitted', doc_options: { review: { second: { ...PENDING, triggers: ['ai_gap'] } } } }, extra: { capstone_assessments: [firstRow()] } });
+    await withNet(() => X.adminReview(admin, { participant_id: P, decision: 'accept', scores: ALL(4) }));
+    assertEquals(t.capstones[0].status, 'approved');
+    assertEquals(t.capstones[0].doc_options.review.second.status, 'superseded', `المفتاح ${second_opinion}`);
+    const g: any = await X.adminGet({ participant_id: P }, admin);
+    assertEquals([g.second?.pending, g.second?.eligible, g.second?.can_request], [false, false, false]);
+  }
+  // أثر معلق قديم على وثيقة معتمدة (قبل هذا الإصلاح): لا يُعرض معلقًا ولا يُطلب له رأي
+  world({ cap: { status: 'approved', score: 75, doc_options: { review: { second: PENDING } } }, extra: { capstone_assessments: [firstRow()] } });
+  const g: any = await X.adminGet({ participant_id: P }, admin);
+  assertEquals([g.second.pending, g.second.eligible, g.second.can_decide], [false, false, false]);
+});
+
+Deno.test('الخبير الثاني يُتحقق من رأيه بالمعيار الذي عُرض عليه، لا بمعيار البرنامج إن تغيّر بعده', async () => {
+  const shown = appliedRubric(RUBRIC, null);
+  const custom = [{ key: 'new_a', title: 'معيار جديد أ', anchors: ['1', '2', '3', '4'] }, { key: 'new_b', title: 'معيار جديد ب', anchors: ['1', '2', '3', '4'] }, { key: 'new_c', title: 'معيار جديد ج', anchors: ['1', '2', '3', '4'] }];
+  const t = world({ settings: { rubric: custom }, cap: heldCap({ second: PENDING }), extra: {
+    capstone_assessments: [firstRow({ rubric: shown })],
+    capstone_second_opinions: [{ id: U(970060), participant_id: P, version_id: V1, first_id: U(970050), triggers: ['borderline'], expert_id: E2, status: 'open', due_date: '2026-12-30', created_at: '2026-11-04T00:00:00Z' }],
+  } });
+  const view: any = await withNet(() => S.xpSecondGet(t.experts[1], { id: U(970060) }));
+  assertEquals(view.rubric.map((r: Row) => r.key), KEYS);
+  await withNet(() => S.xpSecondSubmit(t.experts[1], { id: U(970060), scores: ALL(2), note: 'رأي مستقل' }));
+  const op = t.capstone_assessments.find((a) => a.kind === 'second') as Row;
+  assertEquals(Object.keys(op.scores).sort(), [...KEYS].sort());
+});

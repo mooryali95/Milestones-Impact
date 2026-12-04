@@ -115,7 +115,12 @@ Deno.test('تقييم خط الأساس بالمعيار نفسه، والنمو
   assertEquals([staff.growth.same_standard, staff.growth.dims[1].from_n, staff.growth.dims[1].to_n], [true, 1, 3]);
   // قبل الاعتماد: لا نمو للمشارك
   t.capstones[0].status = 'submitted';
-  assertEquals(((await X.journey({ id: P })) as any).journey.growth, null);
+  const before: any = (await X.journey({ id: P })).journey;
+  assertEquals([before.growth, before.growth_later], [null, true], 'سطر «بعد اعتماد وثيقتك» لخط أساس قُيّم وحده');
+  assertEquals(me.journey.growth_later, false);
+  // خط أساس لم يُقيَّم: لا وعد بنمو قبل الاعتماد ولا بعده
+  t.capstone_assessments.splice(0, 1);
+  assertEquals(((await X.journey({ id: P })) as any).journey.growth_later, false);
 });
 
 Deno.test('قبل الترحيل: المسيرة تُقرأ بلا وسم، وبلا سجل تقييمات تبقى النسخ وحدها', async () => {

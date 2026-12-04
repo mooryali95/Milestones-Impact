@@ -503,7 +503,10 @@ export async function docJourneyFor(participantId: string, audience: 'participan
     const src = { versions: vs, assessments: as, requests: rq };
     if (audience === 'participant') {
       const { data: c } = await db.from('capstones').select('status').eq('participant_id', participantId).maybeSingle();
-      return { items: journeyItems(src, 'participant'), growth: (c as any)?.status === 'approved' ? growthView(src, 'participant') : null };
+      // growth_later: سطر «يظهر نموك هنا بعد اعتماد وثيقتك» قبل الاعتماد وحده ولخط أساس قُيّم، فلا يَعِد بما لن يأتي
+      const approved = (c as any)?.status === 'approved';
+      const growth_later = !approved && as.some((a) => a.decision === 'baseline');
+      return { items: journeyItems(src, 'participant'), growth: approved ? growthView(src, 'participant') : null, growth_later };
     }
     const base = currentBaseline(vs);
     const assessed = base ? as.filter((a) => a.decision === 'baseline' && a.version_id === base.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0] || null : null;
@@ -1981,7 +1984,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   let rubric;
   try { rubric = cleanRubric(b.scores, b.notes, rubricDef); } catch (e) { throw new Fail((e as Error).message); }
   // الرأي الآلي (المرحلة الثالثة): ما اختلف فيه الخبير عنه بمستويين أو أكثر يلزمه سطر سبب، قبل أي كتابة. بلا رأي: null والقبول كما كان
-  const aiReviewed = await (await import('./capstone-ai.ts')).aiReviewForAccept(p, rubric.scores as Record<string, number>, b.ai_reasons, rubricFor((await levelsOf(p.id)).levels, rubricDef));
+  const aiReviewed = await (await import('./capstone-ai.ts')).aiReviewForAccept(p, rubric.scores as Record<string, number>, b.ai_reasons, rubricFor((await levelsOf(p.id)).levels, rubricDef), b.ai_first);
   // ما يمنع إتمام القبول يُفحص قبل أي كتابة. كان بريد الراعي يُفحص بعد حفظ القبول والدرجة، فتبقى الشاشة
   // على «بانتظار مراجعتك» والوثيقة مقبولة، ولا تصح «الإعادة للتحسين» التي تنصح بها الرسالة (التدقيق 2026-11-11)
   let waive = endorse ? String(b.waive_sponsor || '').trim().slice(0, 500) : '';
@@ -2019,10 +2022,14 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     const ctx = await rightsCtx(p);
     const prevReview = (c as any)?.doc_options?.review || {};
     // علامة الرأي الثاني: محفزات هذا القبول تفتح دورة جديدة، وبلاها تُطوى علامة معلقة قديمة فلا تُبقي ما قُبل من جديد
-    const mark = secondOn ? nextMark(prevReview.second || null, triggers, now) : prevReview.second || null;
+    // والقبول الجديد دورة جديدة ولو أُطفئ المفتاح بعد علامة سابقة: المعلقة تُطوى (nextMark بلا محفزات)
+    const prevPending = prevReview.second?.status === 'pending';
+    const mark = secondOn || prevPending ? nextMark(prevReview.second || null, triggers, now) : prevReview.second || null;
     const review = mark ? { ...prevReview, second: mark } : prevReview;
-    if (secondOn && prevReview.second?.status === 'pending') await import('./capstone-second.ts').then((S) => S.settleSecondRows(p.id, null, a.email)).catch(() => null);
+    if (prevPending) await import('./capstone-second.ts').then((S) => S.settleSecondRows(p.id, null, a.email)).catch(() => null);
     const held = holdBeforeApproval({ ...c, status: 'accepted', score, reviewed_at: now }, review, acceptCfg, todayUtc(), ctx.formula, ctx.frozen);
+    // العلامة المطوية تُحفظ قبل الاعتماد الفوري أيضًا، فلا تبقى «معلقة» على وثيقة معتمدة
+    if (!held && mark !== (prevReview.second || null)) await mergeReview(p.id, (o) => ({ ...o, review: { ...(o.review || {}), second: mark } }));
     if (!held && (await approve(p, a.email, ADVISOR_APPROVAL_AR, by)).skipped) throw staleFail();
     // علامة الإبقاء: المجدول الأسبوعي لا يعتمد إلا ما أبقاه هذا المسار، لا مقبولات سابقة (تلك لزر الإدارة بعد عرض العدد)
     else {
@@ -2334,12 +2341,18 @@ export async function adminAppeal(a: Admin, b: Body) {
   }
   // القرار والدرجة الجديدة في كتابة واحدة مشروطة بقيمة doc_options المقروءة وبحال الوثيقة، فلا يُسجَّل «أُعيد التقييم» بدرجة قديمة
   const decided = { status: decision, note, decided_by: a.email, decided_at: now, previous_score: (c as any).score ?? null, ...(patch ? { score: patch.score } : {}) };
+  // قرار التظلم يحسم الرأي الثاني المعلق معه (المرحلة الرابعة): العلامة تُكتب «مقرَّرة» بنتيجته في الكتابة نفسها، فلا تُبقي الوثيقة
+  const outcome = decision === 'rescored' ? 'adjust' : 'keep';
+  let secondDecided = false;
   let written = false;
   for (let i = 0; i < 3 && !written; i++) {
     const { data: cur } = await db.from('capstones').select('doc_options').eq('participant_id', p.id).maybeSingle();
     const before = ((cur as any)?.doc_options as any) || {};
     if (before.review?.appeal?.status !== 'open') throw new Fail('لا تظلم مفتوح لهذه الوثيقة', 409);
-    const next = { ...before, review: { ...(before.review || {}), appeal: { ...before.review.appeal, ...decided } } };
+    const r0 = before.review || {};
+    secondDecided = r0.second?.status === 'pending';
+    const second = secondDecided ? { second: { ...r0.second, status: 'decided', outcome, note, decided_by: a.email, decided_at: now, via: 'appeal' } } : {};
+    const next = { ...before, review: { ...r0, appeal: { ...r0.appeal, ...decided }, ...second } };
     const res = await db.from('capstones').update({ ...(patch || {}), doc_options: next }).eq('participant_id', p.id).eq('doc_options', JSON.stringify(before)).in('status', ['accepted', 'approved']).select('participant_id');
     must(res);
     written = !!(res as any).data?.length;
@@ -2351,7 +2364,9 @@ export async function adminAppeal(a: Admin, b: Body) {
     note, score: patch?.score ?? (c as any).score ?? null, by: a.email, as: 'admin' });
   sendMail(p.email, 'قرار تظلمك على درجة وثيقة المبادرة', appealDecisionMail(p.full_name, decision === 'rescored', note), [], { category: 'journey' }).catch((e) => console.error(e));
   // طلب رأي ثانٍ قائم على التظلم (المرحلة الرابعة) يُغلق بقرار التظلم نفسه: ما وصل رأيه يُقرر بنتيجته، والمفتوح يُلغى
-  await import('./capstone-second.ts').then((S) => S.settleSecondRows(p.id, decision === 'rescored' ? 'adjust' : 'keep', a.email)).catch(() => null);
+  await import('./capstone-second.ts').then((S) => S.settleSecondRows(p.id, outcome, a.email)).catch(() => null);
+  // وما أبقاه الرأي الثاني يُعتمد الآن ما لم يبقَ سبب إبقاء آخر
+  if (secondDecided) await releaseIfClear(p, await capstoneSettingsOf(p), a.email);
   return adminGet({ participant_id: p.id }, a);
 }
 
@@ -2366,23 +2381,17 @@ export async function adminSecondDecide(a: Admin, b: Body) {
   const note = String(b.note || '').trim().slice(0, 1500);
   if (note.length < SECOND_NOTE_MIN) throw new Fail(SECOND_AR.decideNote, 400, 'note');
   const cfg = await capstoneSettingsOf(p);
-  if (cfg.second_opinion !== true) throw new Fail(SECOND_AR.notEligible, 409, 'second_off');
   const { data: c0 } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
   const review0 = (c0 as any)?.doc_options?.review || {};
+  // إطفاء المفتاح لا يعلّق ما أُبقي قبله: العلامة المعلقة تُقرر دائمًا، والمفتاح يمنع القرار حين لا علامة وحدها
+  if (cfg.second_opinion !== true && review0.second?.status !== 'pending') throw new Fail(SECOND_AR.notEligible, 409, 'second_off');
   const now = new Date().toISOString();
   const markDecided = (o: any) => {
     const r = o.review || {};
     return r.second?.status === 'pending' ? { ...o, review: { ...r, second: { ...r.second, status: 'decided', outcome, note, decided_by: a.email, decided_at: now } } } : o;
   };
-  if (review0.appeal?.status === 'open') {
-    const out = await adminAppeal(a, { participant_id: p.id, decision: outcome === 'adjust' ? 'rescore' : 'uphold', scores: b.scores, notes: b.notes, note });
-    if (review0.second?.status === 'pending') {
-      await mergeReview(p.id, markDecided);
-      const after = await releaseIfClear(p, cfg, a.email);
-      if (after) return adminGet({ participant_id: p.id }, a);
-    }
-    return out;
-  }
+  // في التظلم المفتوح القرار هو قرار التظلم، وهو يحسم العلامة المعلقة ويعتمد ما خلا من أسباب الإبقاء (adminAppeal)
+  if (review0.appeal?.status === 'open') return await adminAppeal(a, { participant_id: p.id, decision: outcome === 'adjust' ? 'rescore' : 'uphold', scores: b.scores, notes: b.notes, note });
   if (review0.second?.status !== 'pending' || (c0 as any)?.status !== 'accepted') throw new Fail(SECOND_AR.nothingToDecide, 409, 'second');
   if (await finalFrozenOf(p.id)) throw new Fail('التقييم الختامي لهذا المشارك مرفوع أو معتمد. أعد فتحه أولًا ثم قرر', 409, 'final_frozen');
   let patch: any = null;

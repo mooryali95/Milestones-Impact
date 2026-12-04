@@ -89,10 +89,12 @@ export async function secondPanelFor(p: any, c: any, cfg: any) {
     const rows = await rowsOf(p.id);
     if (!on && !rows?.length && !mark) return null;
     const appealOpen = review.appeal?.status === 'open';
-    const pending = mark?.status === 'pending';
+    // العلامة المعلقة تُبقي وثيقة مقبولة وحدها؛ على غيرها (معتمدة أو معادة) أثر قديم لا يُقرر فيه
+    const pending = mark?.status === 'pending' && c?.status === 'accepted';
     const scored = ['accepted', 'approved'].includes(String(c?.status || ''));
     const triggers = ordered([...(pending ? mark.triggers || [] : []), ...(on && appealOpen && scored ? ['appeal'] : [])]);
-    const eligible = on && scored && (pending || (appealOpen && scored));
+    // المعلقة تُقرر ويُطلب لها رأي ولو أُطفئ المفتاح بعدها، فلا تبقى معلقة؛ والتظلم يؤهل والمفتاح مفعّل وحده
+    const eligible = pending || (on && appealOpen && scored);
     const live = (rows || []).find((r) => LIVE_STATUSES.includes(r.status)) || null;
     const last = (rows || [])[0] || null;
     const first = await firstOf(p.id);
@@ -239,10 +241,9 @@ export async function xpSecondGet(e: any, b: Body) {
 export async function xpSecondSubmit(e: any, b: Body) {
   const row = await requestFor(e, b);
   const rubric = await rubricOfRequest(row);
-  const { data: p } = await db.from('participants').select('id, organization_id').eq('id', row.participant_id).maybeSingle();
-  const cfg = await capstoneSettingsOf(p as any);
+  // المعيار الذي عُرض على الخبير (معيار المراجع الأول يومها)، لا معيار البرنامج الحالي إن تغيّر بعده
   let clean: { scores: any; notes: any };
-  try { clean = cleanRubric(b.scores, b.notes, cfg.rubric); } catch (x) { throw new Fail((x as Error).message, 400, 'rubric'); }
+  try { clean = cleanRubric(b.scores, b.notes, rubric); } catch (x) { throw new Fail((x as Error).message, 400, 'rubric'); }
   const keys = new Set(rubric.map((r) => r.key));
   const scores = Object.fromEntries(Object.entries(clean.scores).filter(([k]) => keys.has(k)));
   const assessment = assessmentRow({ participantId: row.participant_id, versionId: row.version_id || null, kind: 'second', decision: 'opinion', scores, notes: clean.notes,
@@ -265,7 +266,7 @@ export async function xpSecondSubmit(e: any, b: Body) {
 /** من سجل التقييمات وحده: المراجع الأول والرأي الآلي والرأي الثاني على كل نسخة، لكل خبير ولكل برنامج. قراءة، فلكل مدير */
 export async function adminCalibration(_a: Admin | null, b: Body = {}) {
   const since = /^\d{4}-\d{2}-\d{2}$/.test(String(b.since || '')) ? String(b.since) : null;
-  let q = db.from('capstone_assessments').select('participant_id, version_id, kind, decision, scores, author, created_at')
+  let q = db.from('capstone_assessments').select('participant_id, version_id, kind, decision, scores, author, ai_review, created_at')
     .in('kind', ['expert', 'ai', 'second']).in('decision', ['accept', 'suggest', 'opinion']).not('version_id', 'is', null);
   if (since) q = q.gte('created_at', `${since}T00:00:00Z`);
   const r: any = await q.order('created_at', { ascending: false }).limit(5000);

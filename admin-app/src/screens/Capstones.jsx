@@ -38,7 +38,7 @@ import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js
 import { changedSinceRead, chapterState, checksOn, closingLine, closingTitle, hasOpenNote, STATE_AR, unitsFor } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
-import { AI_AR, AI_CONFIDENCE_AR, AI_REASON_MAX, aiFor, reasonsMissing } from '../../../supabase/functions/leaders-api/capstone-ai.js';
+import { AI_AR, AI_CONFIDENCE_AR, AI_REASON_MAX, aiFor, pinFirst, reasonsMissing } from '../../../supabase/functions/leaders-api/capstone-ai.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { BASELINE_REASON_MIN, JOURNEY_AR, LIVE, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
 import { RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
@@ -265,13 +265,13 @@ export function OpenChangeRequest({ r }) {
 
 // الرأي الآلي المقترح لبعد واحد (الوثيقة الحية، المرحلة الثالثة): بعد اختيار المستوى ومطويًا، وسطر سبب لاختلاف بمستويين أو أكثر.
 // لا يراه المشارك ولا يدخل الدرجة، والقرار للخبير والإدارة
-function AiCriterion({ panel, k, level, reason, onReason }) {
-  const x = aiFor(panel, k, level);
+function AiCriterion({ panel, k, level, first, reason, onReason }) {
+  const x = aiFor(panel, k, level, first);
   if (!x) return null;
   return (
     <div className="stack" data-testid="ai-criterion">
       <details>
-        <summary className="la-muted small">{AI_AR.title}{x.needsReason && <span className="la-chip warn">يختلف عن اختيارك بمستويين أو أكثر</span>}</summary>
+        <summary className="la-muted small">{AI_AR.title}{x.chip && <span className="la-chip warn">{x.chip}</span>}</summary>
         <p className="small">{AI_AR.level}: <b>{x.level_ar}</b> · {AI_AR.confidence}: {AI_CONFIDENCE_AR[x.confidence] || ''}</p>
         {x.evidence.length ? <><b className="small">{AI_AR.evidence}</b><ul className="small">{x.evidence.map((e, i) => <li key={i} className="la-muted">«{e}»</li>)}</ul></> : <p className="la-muted small">{AI_AR.noEvidence}</p>}
         {!!x.gaps.length && <><b className="small">{AI_AR.gaps}</b><ul className="small">{x.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul></>}
@@ -290,7 +290,10 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
   const [note, setNote] = useState(c.review_note || '');
   // أسباب الاختلاف عن الرأي الآلي بمستويين أو أكثر، لكل بعد (المرحلة الثالثة)
   const [reasons, setReasons] = useState({});
-  const noReason = reasonsMissing(d.ai, scores, reasons);
+  // اختيارك لكل بعد لحظة ظهر لك الرأي الآلي: يُثبَّت مرة ويُرسل مع القرار (ai_first)، فتُقاس المعايرة عليه لا على ما عدّلته بعد رؤيته
+  const [first, setFirst] = useState({});
+  useEffect(() => { setFirst((f) => pinFirst(d.ai, scores, f)); }, [d.ai, scores]);
+  const noReason = reasonsMissing(d.ai, scores, reasons, first);
   const [waive, setWaive] = useState('');
   const [busy, setBusy] = useState('');
   // نوع الإعادة من الخادم (returnKind): جولة ما بعد إعادة الراعي لا تُحسب، وبعد الاستنفاد إعادة استثنائية بسبب مكتوب
@@ -331,7 +334,7 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
       ? 'تُعتمد الوثيقة نهائيًا دون تأييد الراعي: تُمنح نقاط الاعتماد ويُبلَّغ المشارك بالبريد، ولا يُتراجع عن ذلك. متابعة؟'
       : 'تُقبل الوثيقة ويُرسل طلب التأييد إلى راعيها. متابعة؟', summary()))) return;
     setBusy(decision);
-    const r = await L('admin.capstone-review', { participant_id: d.participant_id, decision, scores, notes, note, waive_sponsor: decision === 'accept' ? why : '', ...(decision === 'accept' ? { ai_reasons: reasons } : {}), ...(decision === 'request' ? req : {}), ...(exceptional ? { exceptional: true, exceptional_reason: exWhy.trim() } : {}) });
+    const r = await L('admin.capstone-review', { participant_id: d.participant_id, decision, scores, notes, note, waive_sponsor: decision === 'accept' ? why : '', ...(decision === 'accept' ? { ai_reasons: reasons, ai_first: first } : {}), ...(decision === 'request' ? req : {}), ...(exceptional ? { exceptional: true, exceptional_reason: exWhy.trim() } : {}) });
     setBusy('');
     // أي خطأ يعيد تحميل الوثيقة، فلا تبقى الشاشة على حالة تغيّرت على الخادم. ومنه 409 stale: قرر غيرك للتو، فتظهر رسالة الخادم ثم القرار القائم
     if (!r.success) { toast(r.message); onFailed(); return; }
@@ -359,7 +362,7 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
                   onClick={() => setScores({ ...scores, [r.key]: i + 1 })}><b>{i + 1}. {RUBRIC_LEVEL_AR[i + 1]}</b><span>{a}</span></button>
               ))}
             </div>
-            <AiCriterion panel={d.ai} k={r.key} level={scores[r.key]} reason={reasons[r.key]} onReason={(v) => setReasons({ ...reasons, [r.key]: v })} />
+            <AiCriterion panel={d.ai} k={r.key} level={scores[r.key]} first={first[r.key]} reason={reasons[r.key]} onReason={(v) => setReasons({ ...reasons, [r.key]: v })} />
             <textarea rows={2} placeholder="ملاحظتك على هذا البعد (تصل المشارك)" value={notes[r.key] || ''} onChange={(e) => setNotes({ ...notes, [r.key]: e.target.value })} />
           </div>
         ))}

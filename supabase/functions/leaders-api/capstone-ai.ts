@@ -30,6 +30,10 @@ type Row = Record<string, any>;
 export const AI_MODEL = GUIDE_MODEL;
 export const AI_MAX_FAILURES = 3;
 const FAILED = 'capstone.ai-failed';
+// كل استدعاء للنموذج يُسبق بسطر «بدء» في السجل: هو الحجز الدائم عبر النسخ المتوازية (inflight وحده في الذاكرة)، فلا يتجاوز
+// ما يُدفع لكل نسخة AI_MAX_FAILURES استدعاءات مهما تكررت القراءات، ولا يبدأ استدعاء وآخر جارٍ منذ أقل من AI_BUSY_MS
+const STARTED = 'capstone.ai-start';
+export const AI_BUSY_MS = 5 * 60_000;
 
 // ما يُحقن في الاختبار: النموذج والمفتاح والوقت
 export const AIX = {
@@ -88,6 +92,7 @@ async function identityOf(p: any) {
   };
 }
 async function modelText(snapshot: any, p: any) {
+  // الجهة المستضيفة كما كتبها في بطاقته تُضاف داخل aiDocText (hostsOf)، وحقلا الجهة والراعي لا يُرسلان أصلًا
   const who = await identityOf(p);
   let text = aiDocText(snapshot, who);
   for (const x of who.extra) text = text.split(String(x)).join('[محجوب]');
@@ -99,12 +104,14 @@ async function participantOf(id: string) {
 }
 
 /** استدعاء واحد: النص والمعيار إلى النموذج، والرد منظفًا. يرمي بسبب مسمى (no_key، too_long، empty، refusal، أو خطأ النموذج) */
-async function suggestOnce(snapshot: any, p: any, rubric: any[]) {
+// claim: الحجز الدائم قبل النموذج مباشرة (claimCall)، بعد ما لا يكلف شيئًا من الفحوص، فغياب المفتاح لا يستهلك محاولة
+async function suggestOnce(snapshot: any, p: any, rubric: any[], claim: (() => Promise<string>) | null = null) {
   const key = await AIX.key().catch(() => '');
   if (!key) throw Object.assign(new Error('no_key'), { cause_code: 'no_key' });
   const text = await modelText(snapshot, p);
   if (!text.trim()) throw Object.assign(new Error('empty_doc'), { cause_code: 'empty_doc' });
   if (text.length > AI_TEXT_MAX) throw Object.assign(new Error('too_long'), { cause_code: 'too_long' });
+  if (claim) { const c = await claim(); if (c !== 'go') throw Object.assign(new Error(c), { claimed: c }); }
   const res = await AIX.model(aiRequest({ model: AI_MODEL, rubric, text, params: await AIX.params() }), key);
   return parseSuggestion(replyText(res), rubric, text);
 }
@@ -133,7 +140,7 @@ export async function runSuggestion(versionId: string): Promise<string> {
     if (!p || !(await aiOnFor(p))) return 'off';
     const std = await (await import('./capstone.ts')).assessmentStandardOf(p);
     try {
-      const s = await suggestOnce((v as any).snapshot, p, std.rubric);
+      const s = await suggestOnce((v as any).snapshot, p, std.rubric, () => claimCall(versionId));
       const row = assessmentRow({ participantId: p.id, versionId, kind: 'ai', decision: 'suggest', scores: s.scores, rubric: std.rubric, weighted: std.weighted,
         scale: DOC_SCALE_ID, by: 'system', as: 'ai', detail: s.detail, model: AI_MODEL });
       const ins: any = await db.from('capstone_assessments').insert(row);
@@ -143,6 +150,8 @@ export async function runSuggestion(versionId: string): Promise<string> {
       await audit('system', 'ai', 'capstone.ai-suggest', 'capstone_versions', versionId, null, { model: AI_MODEL, prompt: AI_PROMPT_VERSION });
       return 'done';
     } catch (e) {
+      // لم يُحجز الاستدعاء (جارٍ في نسخة أخرى، أو استُنفدت المحاولات): لا استدعاء ولا سطر فشل
+      if ((e as any)?.claimed) return (e as any).claimed as string;
       const c = causeOf(e);
       console.error('capstone ai suggest', JSON.stringify({ version: versionId, ...c }));
       await audit('system', 'ai', FAILED, 'capstone_versions', versionId, null, { model: AI_MODEL, ...c }).catch(() => null);
@@ -161,12 +170,36 @@ export function suggestLater(versionId: string | null) {
   return inBackground(runSuggestion(versionId));
 }
 
-async function failuresOf(versionIds: string[]): Promise<Record<string, number>> {
+/**
+ * محاولات كل نسخة من السجل: عدد سطور البدء، وأحدث بدء لم يتبعه سطر فشل (استدعاء جارٍ). سطور الفشل التي سبقت سطور البدء
+ * (قبل هذا الإصلاح) تُعد محاولات أيضًا، فلا يتجاوز العدد الحد
+ */
+async function attemptsOf(versionIds: string[]): Promise<Record<string, { n: number; last: number }>> {
   if (!versionIds.length) return {};
-  const r: any = await db.from('audit_log').select('entity_id').eq('action', FAILED).in('entity_id', versionIds);
-  const out: Record<string, number> = {};
-  for (const x of (r.data || []) as Row[]) out[x.entity_id] = (out[x.entity_id] || 0) + 1;
-  return out;
+  const r: any = await db.from('audit_log').select('entity_id, action, created_at').in('action', [STARTED, FAILED]).in('entity_id', versionIds);
+  if (r.error) throw r.error;
+  const out: Record<string, { n: number; start: number; fail: number; failed: number }> = {};
+  const t = (x: Row) => Date.parse(x.created_at || '') || 0;
+  for (const x of (r.data || []) as Row[]) {
+    const o = (out[x.entity_id] ||= { n: 0, start: 0, fail: 0, failed: 0 });
+    if (x.action === STARTED) { o.n++; o.start = Math.max(o.start, t(x)); } else { o.failed++; o.fail = Math.max(o.fail, t(x)); }
+  }
+  return Object.fromEntries(Object.entries(out).map(([k, o]) => [k, { n: Math.max(o.n, o.failed), last: o.start > o.fail ? o.start : 0 }]));
+}
+const spent = (a: { n: number } | undefined) => (a?.n || 0) >= AI_MAX_FAILURES;
+const busyNow = (a: { last: number } | undefined) => !!a?.last && Date.now() - a.last < AI_BUSY_MS;
+/** الحجز قبل النموذج: busy استدعاء جارٍ في نسخة أخرى، failed استُنفدت المحاولات، go كُتب سطر البدء. تعذّر القراءة أو الكتابة: failed بلا استدعاء */
+async function claimCall(versionId: string): Promise<'go' | 'busy' | 'failed'> {
+  try {
+    const a = (await attemptsOf([versionId]))[versionId];
+    if (spent(a)) return 'failed';
+    if (busyNow(a)) return 'busy';
+    await audit('system', 'ai', STARTED, 'capstone_versions', versionId, null, { model: AI_MODEL });
+    return 'go';
+  } catch (e) {
+    console.error('capstone ai claim:', (e as Error)?.message || e);
+    return 'failed';
+  }
 }
 async function latestSubmit(participantId: string): Promise<Row | null> {
   const { data } = await db.from('capstone_versions').select('id, version, kind, created_at').eq('participant_id', participantId).neq('kind', 'baseline').order('version', { ascending: false }).limit(1);
@@ -192,9 +225,10 @@ export async function aiPanelFor(participantId: string, status: string | null) {
     if (!v) return null;
     const row = await aiRowOf(v.id);
     if (row) return { status: 'ready', ...aiPanelView(row, row.rubric) };
-    const fails = (await failuresOf([v.id]))[v.id] || 0;
-    if (fails < AI_MAX_FAILURES && !inflight.has(v.id)) suggestLater(v.id);
-    return { status: fails >= AI_MAX_FAILURES ? 'failed' : 'pending' };
+    const at = (await attemptsOf([v.id]))[v.id];
+    if (spent(at)) return { status: 'failed' };
+    if (!busyNow(at) && !inflight.has(v.id)) suggestLater(v.id);
+    return { status: 'pending' };
   } catch (e) {
     console.error('capstone ai panel:', (e as Error)?.message || e);
     return null;
@@ -205,7 +239,7 @@ export async function aiPanelFor(participantId: string, status: string | null) {
  * قبول الخبير مقابل الرأي الآلي للنسخة التي يقيّمها: ما اختلف بمستويين أو أكثر يلزمه سطر سبب (Fail 400 ai_reason بأسماء الأبعاد).
  * يُفحص قبل أي كتابة. بلا رأي (غير مفعّل، أو لم يكتمل، أو تعذّرت القراءة): null والقبول كما كان
  */
-export async function aiReviewForAccept(p: any, scores: Record<string, number>, reasons: unknown, rubric: any[]) {
+export async function aiReviewForAccept(p: any, scores: Record<string, number>, reasons: unknown, rubric: any[], first: unknown = null) {
   let row: Row | null = null;
   try {
     if (!(await aiOnFor(p))) return null;
@@ -216,7 +250,7 @@ export async function aiReviewForAccept(p: any, scores: Record<string, number>, 
     return null;
   }
   if (!row) return null;
-  try { return aiReview({ id: row.id, scores: row.scores }, scores, reasons, rubric); }
+  try { return aiReview({ id: row.id, scores: row.scores }, scores, reasons, rubric, first); }
   catch (e) { throw new Fail((e as Error).message, 400, 'ai_reason'); }
 }
 
@@ -235,11 +269,12 @@ export async function aiSweep(o: { limit?: number; budgetMs?: number } = {}) {
     const subs = [...latest.values()].filter((v) => v.kind === 'submit');
     const have: any = subs.length ? await db.from('capstone_assessments').select('version_id').eq('kind', 'ai').in('version_id', subs.map((v) => v.id)) : { data: [] };
     const done = new Set(((have.data || []) as Row[]).map((x) => x.version_id));
-    const fails = await failuresOf(subs.map((v) => v.id));
+    const tries = await attemptsOf(subs.map((v) => v.id)).catch(() => null);
     let n = 0;
     for (const v of subs) {
       if (n >= limit || AIX.now() > until) break;
-      if (done.has(v.id) || (fails[v.id] || 0) >= AI_MAX_FAILURES) continue;
+      if (!tries) break;
+      if (done.has(v.id) || spent(tries[v.id]) || busyNow(tries[v.id])) continue;
       const r = await runSuggestion(v.id);
       if (r === 'done') (out.suggested as number)++;
       if (r !== 'off') n++;
