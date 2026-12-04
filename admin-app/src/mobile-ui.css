@@ -1,0 +1,83 @@
+/* طبقة الهاتف التجريبية: كل قاعدة هنا داخل @media (max-width: 640px) وتحت :root[data-mobile-ui="on"] وحدها.
+   الحارس: mobile-ui.test.js يرفض أي قاعدة خارج هذا النطاق، وحارس الحاسوب البصري يثبت أن الحاسوب لم يتغير.
+   ما يحمي العمل ويبقى للجميع خارج هذا الملف: احتياط 100dvh بعد 100vh، وحماية الرجوع والتعديلات، والحالة الفارغة للرد الناقص، ونموذج الجهة (المرحلتان 1 و2). */
+@media (max-width: 640px) {
+  :root[data-mobile-ui="on"] .la-tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  :root[data-mobile-ui="on"] .la-tabs > button { flex: 0 0 auto; min-height: 44px; }
+
+  /* رموز الطبقة، وتباين التلميح 4.5:1 على الأقل فوق الأبيض وخلفيات الرمل (المرحلة 6) */
+  :root[data-mobile-ui="on"] body {
+    --adm-fs-min: 16px; --adm-fs-self: 1em; --adm-tap: 44px; --adm-sheet-pad: 0; --adm-sheet-head: 14px;
+    --adm-gap-xs: 4px; --adm-gap-s: 6px; --adm-gap-m: 10px; --adm-pad-m: 12px; --adm-dot: 8px; --adm-fs-sum: .85rem; --adm-radius: 10px;
+    --ink-muted: var(--brand-muted); --ink-light: var(--brand-muted);
+  }
+
+  /* قواعد الهاتف العامة (المرحلة 3): ورقة مشتركة ui-sheet بملء الشاشة الظاهرة بالوحدة الديناميكية بعد القديمة احتياطًا،
+     رأسها ثابت وجسمها وحده يتمرر، وهامش المنطقة الآمنة أعلى وأسفل */
+  :root[data-mobile-ui="on"] .ui-sheet-ov { padding: var(--adm-sheet-pad); align-items: stretch; justify-content: stretch; overscroll-behavior: contain; }
+  :root[data-mobile-ui="on"] .ui-sheet-ov > .ui-sheet { width: 100%; height: 100vh; max-height: 100vh; height: 100dvh; max-height: 100dvh; border-radius: var(--adm-sheet-pad); border: none; box-shadow: none; overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom); }
+  :root[data-mobile-ui="on"] .ui-sheet-ov > .ui-sheet > .modal-header { padding-top: calc(var(--adm-sheet-head) + env(safe-area-inset-top)); }
+  /* خط الحقول 16 بكسل حدًّا أدنى حتى لا يكبّر سفاري الصفحة عند التركيز، ويبقى الأكبر على حاله */
+  :root[data-mobile-ui="on"] input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),
+  :root[data-mobile-ui="on"] select,
+  :root[data-mobile-ui="on"] textarea { font-size: max(var(--adm-fs-min), var(--adm-fs-self)) !important; max-inline-size: 100%; min-inline-size: 0; }
+  /* أهداف اللمس 44 بكسل حدًّا أدنى للحقول وأزرار الأيقونات */
+  :root[data-mobile-ui="on"] input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),
+  :root[data-mobile-ui="on"] select { min-height: var(--adm-tap); }
+  :root[data-mobile-ui="on"] .modal-close,
+  :root[data-mobile-ui="on"] .drawer-close,
+  :root[data-mobile-ui="on"] .dash-settings-btn { min-width: var(--adm-tap); min-height: var(--adm-tap); }
+  /* خط الحقول 16 يوسّع القوائم بنصها، فتنكمش بطاقات الرحلة والقائمة داخل عرضها بدل أن تفيض جانبًا */
+  :root[data-mobile-ui="on"] .cj-step,
+  :root[data-mobile-ui="on"] .cj-card,
+  :root[data-mobile-ui="on"] .cj-plan,
+  :root[data-mobile-ui="on"] .cj-par-with { max-inline-size: 100%; min-inline-size: 0; }
+  :root[data-mobile-ui="on"] .cj-par-with select { inline-size: 100%; }
+  :root[data-mobile-ui="on"] .cj-step select,
+  :root[data-mobile-ui="on"] .cj-step input { min-inline-size: 0; flex: 0 1 auto; }
+
+  /* المرحلة 5 (الكثافة): شريط السياق مطويًا سطر واحد فيه السياق الحالي وزر «كل السياقات»، وموسّعًا الشبكة نفسها */
+  :root[data-mobile-ui="on"] #screen-dashboard .ctx-bar:not(.open) { grid-template-columns: minmax(0, 1fr) auto; }
+  :root[data-mobile-ui="on"] #screen-dashboard .ctx-bar:not(.open) > .ctx-tab:not(.active) { display: none; }
+  :root[data-mobile-ui="on"] #screen-dashboard .ctx-bar.open > .ctx-more { grid-column: 1 / -1; }
+  :root[data-mobile-ui="on"] .ctx-more { display: inline-flex; align-items: center; justify-content: center; gap: var(--adm-gap-s); min-height: var(--adm-tap); padding: 0 var(--adm-pad-m); background: none; border: none; color: var(--gold); font: inherit; font-weight: 600; cursor: pointer; }
+  :root[data-mobile-ui="on"] .ctx-more-dot { width: var(--adm-dot); height: var(--adm-dot); border-radius: 50%; background: var(--gold); }
+
+  /* نموذج الجهة: الأقسام النادرة مطوية بملخص قيمتها، والبرنامج والدفعة للقراءة */
+  :root[data-mobile-ui="on"] .of-fold > summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--adm-gap-xs) var(--adm-gap-m); min-height: var(--adm-tap); }
+  :root[data-mobile-ui="on"] .of-fold > summary::-webkit-details-marker { display: none; }
+  :root[data-mobile-ui="on"] .of-fold > summary h4 { margin: 0; }
+  :root[data-mobile-ui="on"] .of-fold > summary h4::before { content: "+ "; }
+  :root[data-mobile-ui="on"] .of-fold[open] > summary { margin-bottom: var(--adm-pad-m); }
+  :root[data-mobile-ui="on"] .of-fold[open] > summary h4::before { content: "− "; }
+  :root[data-mobile-ui="on"] .of-fold-sum { color: var(--ink-light); font-size: var(--adm-fs-sum); min-width: 0; overflow-wrap: anywhere; }
+  :root[data-mobile-ui="on"] .of-ro { margin-inline-start: var(--adm-dot); color: var(--ink-light); font-weight: 400; letter-spacing: 0; }
+
+  /* المرحلة 6 (التنقل والصقل): لا شريط أفقي طويل. زر «الأقسام» باسم القسم المفتوح يفتح قائمة مجمّعة بحسب المهمة،
+     كل مجموعة بعنوانها وبنودها أزرار لمس 44، واختيار قسم يطويها */
+  :root[data-mobile-ui="on"] .dash-body .la-nav-toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--adm-gap-m); width: 100%; min-height: var(--adm-tap); margin-bottom: var(--adm-pad-m); padding: 0 var(--adm-pad-m); border: 1px solid var(--line-strong); border-radius: var(--adm-radius); background: var(--brand-white); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+  :root[data-mobile-ui="on"] .la-nav-toggle-k { color: var(--ink-light); font-weight: 500; }
+  :root[data-mobile-ui="on"] .la-nav-toggle::after { content: ''; width: var(--adm-dot); height: var(--adm-dot); border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin-inline-start: auto; }
+  :root[data-mobile-ui="on"] .la-nav-toggle[aria-expanded="true"]::after { transform: rotate(225deg); }
+  :root[data-mobile-ui="on"] .dash-body .la-tabs-grouped:not(.open) { display: none; }
+  :root[data-mobile-ui="on"] .dash-body .la-tabs-grouped.open { display: flex; flex-direction: column; flex-wrap: nowrap; overflow: visible; mask-image: none; gap: var(--adm-gap-m); }
+  :root[data-mobile-ui="on"] .dash-body .la-tabs-grouped.open > .la-tab-group { flex-wrap: wrap; flex: none; gap: var(--adm-gap-s); }
+  :root[data-mobile-ui="on"] .dash-body .la-tabs-grouped.open .la-tab-group-label { flex-basis: 100%; min-height: var(--adm-tap); }
+  :root[data-mobile-ui="on"] .dash-body .la-tabs-grouped.open > .la-tab-group > button:not(.la-tab-group-label) { min-height: var(--adm-tap); white-space: normal; }
+  /* الجداول العريضة: الحاوية هي التي تتمرر فيبقى الجدول جدولًا لقارئ الشاشة (Safari يُسقط دلالته مع display: block).
+     الجدول بلا حاوية يبقى على التمرير الذاتي احتياطًا */
+  :root[data-mobile-ui="on"] .dash-body .table-wrap { max-width: 100%; overflow-x: auto; }
+  :root[data-mobile-ui="on"] .dash-body .table-wrap > table:not(.la-matrix) { min-width: max-content; }
+  :root[data-mobile-ui="on"] .dash-body :not(.table-wrap) > table:not(.la-matrix) { display: block; max-width: 100%; overflow-x: auto; }
+  :root[data-mobile-ui="on"] .dash-body .table-wrap,
+  :root[data-mobile-ui="on"] .dash-body :not(.table-wrap) > table:not(.la-matrix) { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--ink-light) transparent;
+    background:
+      linear-gradient(to left, var(--brand-white) 30%, rgba(var(--rgb-brand-white), 0)) left / 24px 100% no-repeat local,
+      linear-gradient(to right, var(--brand-white) 30%, rgba(var(--rgb-brand-white), 0)) right / 24px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, rgba(var(--rgb-brand-graphite), .2), rgba(var(--rgb-brand-graphite), 0)) left / 10px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, rgba(var(--rgb-brand-graphite), .2), rgba(var(--rgb-brand-graphite), 0)) right / 10px 100% no-repeat scroll; }
+  :root[data-mobile-ui="on"] .dash-body .table-wrap::-webkit-scrollbar,
+  :root[data-mobile-ui="on"] .dash-body :not(.table-wrap) > table:not(.la-matrix)::-webkit-scrollbar { height: var(--adm-dot); }
+  :root[data-mobile-ui="on"] .dash-body .table-wrap::-webkit-scrollbar-thumb,
+  :root[data-mobile-ui="on"] .dash-body :not(.table-wrap) > table:not(.la-matrix)::-webkit-scrollbar-thumb { background: var(--ink-light); border-radius: var(--adm-dot); }
+}

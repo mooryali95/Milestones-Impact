@@ -2,7 +2,6 @@
 // بطاقة الجهة تقص ما يتجاوزها (overflow:hidden)، فالقائمة تُرسم على body بموضع ثابت من زرها: ظاهرة داخل الشاشة وبنودها قابلة للنقر،
 // وتنقلب فوق زرها في أسفل الصفحة. سطح المكتب و390px. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
-import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const mk = (i) => ({ id: `o${i}`, name: `جهة المثال ${i}`, short_name: `ج${i}`, color: '#12414E', invite_code: `c${i}`, status: 'active', domains: [], stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } });
@@ -19,7 +18,6 @@ async function setup(page) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الجهات' }).click();
   await expect(page.locator('.la-org')).toHaveCount(orgs.length);
 }

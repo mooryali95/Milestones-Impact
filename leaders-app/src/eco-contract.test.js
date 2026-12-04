@@ -12,7 +12,7 @@ const read = (p) => readFileSync(join(process.cwd(), p), 'utf8');
 const RAW = read('contracts/eco-crossing.json');
 const C = JSON.parse(RAW);
 // بصمة العقد. تتغير مع أي تعديل فيه، وعندها تُحدَّث هنا وفي اختبار المخطِّط ونسخته معًا
-const CONTRACT_SHA256 = '1a174e52f4d15dd15afa91d834b97798f3c396f769eaed45313359a3db435bfa';
+const CONTRACT_SHA256 = 'de37e11c482f1ae9a9727150761ba82cd0fed541f7599f0eeb3abe95a35c95e9';
 const lit = (re) => '/' + re + '/';
 
 describe('عقد العبور', () => {

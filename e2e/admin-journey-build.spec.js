@@ -1,7 +1,6 @@
 // المرحلة 22 (تصور الرحلة والمسار 2026-11-27): وضع العرض والبناء، واللوحة الجانبية، وقائمة «⋯»، والنقل الذري، والإخفاء بدل الحذف.
 // الخلفية مُحاكاة. BUILD_SHOTS: مجلد تُحفظ فيه لقطات 375 و1280 بالاتجاه من اليمين إلى اليسار.
 import { test, expect } from '@playwright/test';
-import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const SHOTS = process.env.BUILD_SHOTS || '';
@@ -41,7 +40,6 @@ async function setup(page, { width = 1280, role = 'admin', replies = {} } = {}) 
   await page.evaluate((role_id) => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id }, ts: Date.now() })), role);
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الرحلة والمتطلبات' }).click();
   await expect(page.locator('.j-board')).toBeVisible();
   return calls;

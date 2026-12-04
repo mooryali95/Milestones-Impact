@@ -64,13 +64,13 @@ test('من لم ينضم: يُسأل ويؤكد ما يُربط، ثم المش�
   await expect(tools).toHaveCount(4);
   await expect(tools.nth(0)).toContainText('أنت هنا');
   await expect(tools.nth(0)).toHaveAttribute('aria-current', 'true');
-  await expect(tools.nth(1)).toContainText('مرتبط بملفك');
+  await expect(tools.nth(1)).toContainText('مفتوح لك');
   await expect(tools.nth(2)).toContainText('يُفتح لك عند اعتماد مسارك');
   await expect(tools.nth(2).locator('bdi')).toHaveText('SSPDF');
   // غير المفتوحة له صف للاطلاع لا رابط، فلا تقوده إلى شاشة دخول الأداة
   await expect(tools.nth(2)).not.toHaveAttribute('href', /./);
   await expect(tools.nth(2)).toHaveAttribute('aria-disabled', 'true');
-  await expect(tools.nth(3)).toContainText('باشتراك');
+  await expect(tools.nth(3)).toContainText('بعضوية المصفوفة');
   await expect(tools.nth(3)).toHaveClass(/is-quiet/);
   for (const i of [0, 1, 2, 3]) expect((await tools.nth(i).boundingBox()).height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.getElementById('root').inert)).toBe(true);
@@ -139,7 +139,7 @@ test('العبور: الأداة التي تستقبل التذكرة تُفتح
   await door(page).click();
   const tools = hub(page).locator('.eco-row');
   await expect(tools).toHaveCount(3);
-  await expect(tools.nth(2)).toContainText('مفتوح لكل عضو');
+  await expect(tools.nth(2)).toContainText('مفتوح لك');
   const [tab] = await Promise.all([context.waitForEvent('page'), tools.nth(1).click()]);
   await tab.waitForURL(/legal\/terms/);
   expect(new URL(tab.url()).hash).toBe(`#eco=${'T'.repeat(43)}`);
@@ -166,7 +166,7 @@ test('مشهد الدخول: كامل في أول مرة ثم مضغوط، وEsc
   const [tab] = await Promise.all([context.waitForEvent('page'), hub(page).locator('.eco-row').nth(1).click()]);
   await expect(page.locator('.eco-brand')).toHaveClass(/is-crossing/);
   expect(await tab.evaluate(() => !!document.querySelector('.eco-frame > i'))).toBe(true);
-  await expect(hub(page).getByRole('alert')).toHaveText('تعذّر العبور الآن، حاول بعد قليل', { timeout: 8000 });
+  await expect(hub(page).getByRole('alert')).toHaveText('لم يكتمل العبور، أعد المحاولة بعد لحظة', { timeout: 8000 });
   expect(tab.isClosed()).toBe(true);
   await page.keyboard.press('Escape');
   await expect(page.locator('.eco-root')).toHaveCount(0, { timeout: 8000 });

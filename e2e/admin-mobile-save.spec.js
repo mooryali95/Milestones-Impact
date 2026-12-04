@@ -3,11 +3,25 @@
 import { test, expect, devices } from '@playwright/test';
 import { openLaNav } from './support/la-nav.js';
 
-const ADMIN = 'http://localhost:4303/';
+// E2E_ADMIN_URL للتطوير المحلي وحده حين يشغل المنفذ 4303 خادم جلسة أخرى، كما في admin-desktop-visual.spec.js
+const ADMIN = process.env.E2E_ADMIN_URL || 'http://localhost:4303/';
+// طبقة الهاتف التجريبية (admin-app/src/mobile-ui.js): المراحل 3 و5 و6 مرئية تحت العلم وحده، فتُختبر بمالك شغّله؛
+// والمرحلتان 1 و2 وحماية الرجوع (المرحلة 4) للجميع، فتُختبر بلا علم. وآخر الملف يثبت أن الهاتف بلا علم هو الواجهة القديمة
+const ADMIN_USER = { name: 'مدير', email: 'a@x', role_id: 'admin' };
+const OWNER = { name: 'مالك', email: 'o@x', role_id: 'admin', is_owner: true };
+async function signIn(page, flag) {
+  await page.goto(ADMIN);
+  await page.evaluate(({ u, on }) => {
+    sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: u, ts: Date.now() }));
+    if (on) localStorage.setItem(`mi_admin_mobile_ui:${u.email}`, 'on'); else localStorage.removeItem(`mi_admin_mobile_ui:${u.email}`);
+  }, { u: flag ? OWNER : ADMIN_USER, on: !!flag });
+  await page.reload();
+  if (flag) await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBe('on');
+}
 const SHOTS = process.env.MOBILE_SHOTS_DIR;
 const org = { id: 'o1', name: 'وزارة التجربة', short_name: 'وت', color: '#12414E', invite_code: 'wt01', seats: 10, status: 'active', domains: [], stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } };
 
-async function openOrg(page) {
+async function openOrg(page, { flag = false } = {}) {
   const calls = [];
   await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
@@ -22,14 +36,18 @@ async function openOrg(page) {
     };
     await route.fulfill({ json: base[b.action] ?? { success: true } });
   });
-  await page.goto(ADMIN);
-  await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
-  await page.reload();
+  await signIn(page, flag);
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الجهات' }).click();
-  // «تحرير» زر ظاهر في بطاقة الجهة (المرحلة 5)
-  await page.locator('.la-org').getByRole('button', { name: /^تحرير جهة/ }).click();
+  // في طبقة الهاتف «تحرير» زر ظاهر في بطاقة الجهة (المرحلة 5)، وخارجها في «إجراءات ▾» كما كان
+  const direct = page.locator('.la-org').getByRole('button', { name: /^تحرير جهة/ });
+  await page.locator('.la-org').first().waitFor();
+  if (await direct.count()) await direct.first().click();
+  else {
+    await page.locator('.la-org').getByRole('button', { name: /^إجراءات: جهة/ }).first().click();
+    await page.getByRole('menuitem', { name: 'تحرير' }).click();
+  }
   return calls;
 }
 
@@ -110,12 +128,10 @@ test.describe('هاتف 390×745: لا حفظ صامت', () => {
 });
 
 // المرحلة 3: قواعد الهاتف العامة. نافذة الإعدادات ورقة مشتركة بملء الشاشة الظاهرة، وحقولها 16 بكسل، وأزرار الأيقونات 44 بكسل
-async function openSettings(page) {
-  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [], sessions: [], passkeys: [] } }));
+async function openSettings(page, { flag = false } = {}) {
+  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [], sessions: [], passkeys: [], users: [] } }));
   await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: { success: true, orgs: [], participants: [] } }));
-  await page.goto(ADMIN);
-  await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
-  await page.reload();
+  await signIn(page, flag);
   await page.locator('.dash-settings-btn').click();
   const d = page.locator('.settings-modal');
   await expect(d).toBeVisible();
@@ -125,7 +141,7 @@ async function openSettings(page) {
 test.describe('هاتف 390×844: قواعد الهاتف العامة', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test('الإعدادات ورقة بملء الشاشة، والخط 16 واللمس 44', async ({ page }) => {
-    const d = await openSettings(page);
+    const d = await openSettings(page, { flag: true });
     const box = await d.boundingBox();
     expect(Math.round(box.width)).toBe(390);
     expect(Math.round(box.height)).toBe(844);
@@ -145,8 +161,8 @@ test.describe('هاتف 390×844: قواعد الهاتف العامة', () => {
 
 test.describe('حاسب 1440×900: الإعدادات نافذة عائمة كما كانت', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
-  test('الإعدادات لا تملأ الشاشة على الحاسب', async ({ page }) => {
-    const d = await openSettings(page);
+  test('الإعدادات لا تملأ الشاشة على الحاسب ولو شُغّل العلم', async ({ page }) => {
+    const d = await openSettings(page, { flag: true });
     const box = await d.boundingBox();
     expect(box.width).toBeLessThanOrEqual(520);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/p3-settings-1440x900.png` });
@@ -209,7 +225,7 @@ test.describe('حاسب 1440×900: الرجوع يغلق النافذة', () => 
 test.describe('هاتف 390×844: الكثافة', () => {
   test.use({ viewport: { width: 390, height: 844 } });
   test('شريط السياق سطر واحد يتوسع، وكل سياق في متناوله', async ({ page }) => {
-    await openOrg(page);
+    await openOrg(page, { flag: true });
     const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
     await expect(f).toBeVisible();
     await f.getByRole('button', { name: 'إغلاق' }).click();
@@ -228,7 +244,7 @@ test.describe('هاتف 390×844: الكثافة', () => {
     await expect(tabs).toHaveCount(1);
   });
   test('نموذج الجهة يبدأ بالأساسيات والنادرة مطوية بملخصها', async ({ page }) => {
-    await openOrg(page);
+    await openOrg(page, { flag: true });
     const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
     const heads = await f.locator('.of-body > .of-sec h4').allTextContents();
     expect(heads.slice(0, 3)).toEqual(['بيانات الجهة', 'منسق الجهة', 'الدعوة والانتساب']);
@@ -244,11 +260,15 @@ test.describe('هاتف 390×844: الكثافة', () => {
 
 test.describe('حاسب 1440×900: الكثافة', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
-  test('شريط السياق كامل بلا زر توسيع، و«تحرير» ظاهر في البطاقة', async ({ page }) => {
-    await openOrg(page);
-    await expect(page.getByRole('dialog', { name: /وزارة التجربة/ })).toBeVisible();
+  test('العلم مشغّل والحاسوب كما كان: شريط السياق كامل بلا زر توسيع، و«تحرير» في القائمة، والنموذج بترتيبه القديم', async ({ page }) => {
+    await openOrg(page, { flag: true });
+    const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
+    await expect(f).toBeVisible();
     await expect(page.locator('.ctx-bar .ctx-tab:visible')).toHaveCount(7);
-    await expect(page.locator('.ctx-more')).toBeHidden();
+    await expect(page.locator('.ctx-more')).toHaveCount(0);
+    await expect(page.locator('.la-org-edit')).toHaveCount(0);
+    await expect(f.locator('.of-fold')).toHaveCount(0);
+    expect((await f.locator('.of-body > .of-sec h4').allTextContents()).slice(0, 2)).toEqual(['بيانات الجهة', 'الهوية']);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/p5-orgform-1440x900.png` });
   });
 });
@@ -258,7 +278,7 @@ test.describe('حاسب 1440×900: الكثافة', () => {
 test.describe('هاتف 390×844: التنقل', () => {
   test.use({ viewport: { width: 390, height: 844 } });
   test('زر الأقسام يفتح القائمة المجمّعة واختيار قسم يطويها، بلا تمرير أفقي', async ({ page }) => {
-    await openOrg(page);
+    await openOrg(page, { flag: true });
     await page.getByRole('dialog', { name: /وزارة التجربة/ }).getByRole('button', { name: 'إغلاق' }).click();
     const toggle = page.locator('.la-nav-toggle');
     const nav = page.getByRole('navigation', { name: 'أقسام تطبيق القادة' });
@@ -283,11 +303,42 @@ test.describe('هاتف 390×844: التنقل', () => {
 
 test.describe('حاسب 1440×900: التنقل', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
-  test('العمود الجانبي ظاهر بلا زر الأقسام', async ({ page }) => {
-    await openOrg(page);
+  test('العمود الجانبي ظاهر بلا زر الأقسام ولو شُغّل العلم', async ({ page }) => {
+    await openOrg(page, { flag: true });
     await page.getByRole('dialog', { name: /وزارة التجربة/ }).getByRole('button', { name: 'إغلاق' }).click();
-    await expect(page.locator('.la-nav-toggle')).toBeHidden();
+    await expect(page.locator('.la-nav-toggle')).toHaveCount(0);
     await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' })).toBeVisible();
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/p6-nav-1440x900.png` });
+  });
+});
+
+// العلم مطفأ على الهاتف: الواجهة القديمة كما هي، بلا شيء من طبقة الهاتف المرئية (المراحل 3 و5 و6)
+test.describe('هاتف 390×844 بلا علم: الواجهة القديمة', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('لا زر «كل السياقات» ولا «الأقسام» ولا «تحرير» ظاهر، والنموذج بترتيبه بلا طي', async ({ page }) => {
+    await openOrg(page);
+    expect(await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBeNull();
+    const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
+    await expect(f).toBeVisible();
+    expect((await f.locator('.of-body > .of-sec h4').allTextContents()).slice(0, 2)).toEqual(['بيانات الجهة', 'الهوية']);
+    await expect(f.locator('.of-fold')).toHaveCount(0);
+    await expect(f.getByText('بداية العقد')).toBeVisible();
+    await f.getByRole('button', { name: 'إغلاق' }).click();
+    await expect(f).toBeHidden();
+    await expect(page.locator('.ctx-more')).toHaveCount(0);
+    await expect(page.locator('.la-nav-toggle')).toHaveCount(0);
+    await expect(page.locator('.la-org-edit')).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' })).toBeVisible();
+    expect(await page.locator('.ctx-bar .ctx-tab:visible').count()).toBe(7);
+    // تباين التلميح القديم باقٍ بلا علم
+    const [light, base] = await page.evaluate(() => { const cs = getComputedStyle(document.body); return [cs.getPropertyValue('--ink-light').trim(), cs.getPropertyValue('--brand-muted-light').trim()]; });
+    expect(light).toBe(base);
+  });
+  test('الإعدادات نافذة عائمة كما كانت، لا ورقة بملء الشاشة', async ({ page }) => {
+    const d = await openSettings(page);
+    expect(await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBeNull();
+    const box = await d.boundingBox();
+    expect(box.width).toBeLessThan(390);
+    expect(box.height).toBeLessThan(844);
   });
 });

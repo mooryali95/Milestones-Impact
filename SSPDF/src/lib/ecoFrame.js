@@ -3,9 +3,9 @@
 // القيم هنا هي قيم المخطِّط نفسها (planner/src/ui/ecoFrame.js)، فلا يختلف الإطار بين الأداتين.
 // أنماط فقط ولا سكربت: سياسة المحتوى تمنع السكربت المضمَّن وتسمح بالنمط.
 export const ECO_FRAME_BG = "#061318";
-export const ECO_FRAME_MIN = 400; // أقل بقاء من أول رسم، فلا يومض
+export const ECO_FRAME_MIN = 240; // أقل بقاء من أول رسم، فلا يومض
 export const ECO_FRAME_MAX = 8000; // أقصى بقاء، وبعده ينفتح أيًّا كان الحال
-export const ECO_FRAME_OUT = 600; // مدة الانفتاح، وبعدها تُزال الطبقة
+export const ECO_FRAME_OUT = 520; // مدة الانفتاح، وبعدها تُزال الطبقة
 export const ECO_FRAME_OUT_REDUCED = 200;
 
 // التنفس على الوهج وحده. بعد 3 ثوانٍ يعمق الوهج مرة واحدة. والانفتاح: المعيّن يكبر ويخفت، ثم تخفت الطبقة.
@@ -18,17 +18,44 @@ export const ECO_FRAME_CSS = `.eco-frame{position:fixed;inset:0;z-index:21474836
 @keyframes eco-frame-open{to{scale:2.4;opacity:0}}
 @keyframes eco-frame-out{to{opacity:0}}
 @media (prefers-reduced-motion: no-preference){
-.eco-frame::before{animation:eco-frame-breath 4s cubic-bezier(.4,0,.2,1) infinite alternate,eco-frame-deepen .8s cubic-bezier(.2,0,0,1) 3s forwards}
-.eco-frame.is-open{animation:eco-frame-out .45s linear .15s forwards}
-.eco-frame.is-open i{animation:eco-frame-open .6s cubic-bezier(.05,.7,.1,1) forwards}
+.eco-frame::before{animation:eco-frame-breath 4s cubic-bezier(.4,0,.2,1) infinite alternate,eco-frame-deepen .8s cubic-bezier(.2,0,0,1) 3s forwards;animation-delay:var(--eco-t,0ms),3s}
+.eco-frame.is-open{animation:eco-frame-out .37s linear .15s forwards}
+.eco-frame.is-open i{animation:eco-frame-open .52s cubic-bezier(.05,.7,.1,1) forwards}
 }
 @media (prefers-reduced-motion: reduce){
 .eco-frame.is-open{animation:eco-frame-out .2s linear forwards}
 }`;
 
+// طور التنفس من الساعة لا من لحظة التحميل: المعيّن يتنفس مع مثيله في تبويب آخر. دورة التنفس 8 ثوانٍ (4 ذهابًا و4 إيابًا).
+// يُكتب في --eco-t تأخيرًا سالبًا تقرؤه الأنماط (animation-delay). لا يُخزَّن شيء.
+export const ECO_BREATH_MS = 8000;
+export function ecoPhase(node, now = Date.now()) {
+  try { node.style.setProperty("--eco-t", -(now % ECO_BREATH_MS) + "ms"); } catch { /* عنصر لا يُوصل إليه */ }
+}
+
+// لون شريط المتصفح ما دام إطار العبور ظاهرًا: يصير لون الإطار، ثم يعود إلى قيمته الأصلية كما قُرئت من الوسم.
+// القيمة الأصلية تُحفظ على الوسم نفسه (data-eco-was)، فالحجز مرة والإعادة مرة أيًّا كان من بدأ.
+export function holdEcoTheme(doc) {
+  try {
+    const m = doc.querySelector('meta[name="theme-color"]');
+    if (!m || m.hasAttribute("data-eco-was")) return;
+    m.setAttribute("data-eco-was", m.getAttribute("content") || "");
+    m.setAttribute("content", ECO_FRAME_BG);
+  } catch { /* مستند لا يُوصل إليه */ }
+}
+export function restoreEcoTheme(doc) {
+  try {
+    const m = doc.querySelector('meta[name="theme-color"][data-eco-was]');
+    if (!m) return;
+    m.setAttribute("content", m.getAttribute("data-eco-was"));
+    m.removeAttribute("data-eco-was");
+  } catch { /* مستند لا يُوصل إليه */ }
+}
+
 // يرسم الإطار في مستند ويعيد الطبقة، أو null إن تعذّر. بلا نص وبلا سكربت.
 export function paintEcoFrame(doc) {
   try {
+    ecoPhase(doc.documentElement);
     const style = doc.createElement("style");
     style.textContent = ECO_FRAME_CSS;
     (doc.head || doc.documentElement).appendChild(style);
@@ -80,7 +107,7 @@ export function openEcoFrame(layer, { win = window, setTimer = setTimeout, after
   let reduced = false;
   try { reduced = !!win.matchMedia?.("(prefers-reduced-motion: reduce)").matches; } catch { reduced = false; }
   try { layer.classList.add("is-open"); } catch { /* طبقة أزيلت */ }
-  setTimer(() => { try { layer.remove(); } catch { /* طبقة أزيلت */ } if (after) after(); }, reduced ? ECO_FRAME_OUT_REDUCED : ECO_FRAME_OUT);
+  setTimer(() => { restoreEcoTheme(layer.ownerDocument); try { layer.remove(); } catch { /* طبقة أزيلت */ } if (after) after(); }, reduced ? ECO_FRAME_OUT_REDUCED : ECO_FRAME_OUT);
 }
 
 // الوصول: يُركَّب الإطار على الصفحة قبل أن يرسم React شيئًا (main.jsx)، ويُفتح حين يُعرف حال الدخول (App.jsx).
@@ -94,6 +121,7 @@ export function mountEcoArrival(win = window, timers = {}) {
   if (_arrival) return true;
   const layer = paintEcoFrame(win.document);
   if (!layer) return false;
+  holdEcoTheme(win.document);
   _arrival = ecoFrameHold({ ...timers, reveal: () => openEcoFrame(layer, { win, ...timers, after: () => { _gone = true; say(); } }) });
   return true;
 }
@@ -107,7 +135,11 @@ export const _resetEcoArrival = () => { _arrival = null; _gone = false; _after =
 
 // الخلفية المبكرة (public/eco-arrive.js) تنتهي هنا: تُزال فئتها بعد أن يُرسم الإطار فوق الصفحة، أو حين لا إطار فيظهر التطبيق كما هو.
 // تُستدعى في كل حال (main.jsx)، وللملف المبكر مهلته إن لم تصل الحزمة أصلًا، فلا تبقى الفئة عالقة.
+// ولون شريط المتصفح الذي حجزه الملف المبكر يعود هنا إن لم يُرسم إطار، وإلا فعند زوال الإطار (openEcoFrame).
 export const ECO_EARLY_CLASS = "eco-arriving";
 export function endEcoEarly(win = window) {
-  try { win.document.documentElement.classList.remove(ECO_EARLY_CLASS); } catch { /* مستند لا يُوصل إليه */ }
+  try {
+    win.document.documentElement.classList.remove(ECO_EARLY_CLASS);
+    if (!win.document.querySelector(".eco-frame")) restoreEcoTheme(win.document);
+  } catch { /* مستند لا يُوصل إليه */ }
 }

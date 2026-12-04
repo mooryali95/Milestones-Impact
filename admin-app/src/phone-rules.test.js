@@ -32,12 +32,18 @@ describe('قواعد الهاتف العامة في الإدارة', () => {
     expect(vhWithoutDvh('.a { height: 100vh; max-height: 100vh; height: 100dvh; max-height: 100dvh; }')).toEqual([]);
     expect(vhWithoutDvh('.a { min-height: 100vh; height: 100dvh; }')).toHaveLength(1);
   });
-  it('نافذة الإعدادات تستعمل الورقة المشتركة، والحدان 16 و44 معرّفان', () => {
+  it('نافذة الإعدادات تستعمل الورقة المشتركة، والحدان 16 و44 معرّفان في طبقة الهاتف التجريبية وحدها', () => {
     const jsx = readFileSync(join(DIR, 'screens/Settings.jsx'), 'utf8');
-    expect(jsx).toMatch(/modal-overlay ui-sheet-ov/);
-    expect(jsx).toMatch(/settings-modal ui-sheet/);
-    const css = readFileSync(join(DIR, 'admin.css'), 'utf8');
+    expect(jsx).toContain('const sheet = usePhoneUi();');
+    expect(jsx).toContain("className={`modal-overlay${sheet ? ' ui-sheet-ov' : ''} open`}");
+    expect(jsx).toContain("className={`settings-modal${sheet ? ' ui-sheet' : ''}`}");
+    const css = readFileSync(join(DIR, 'mobile-ui.css'), 'utf8');
     expect(css).toMatch(/--adm-fs-min:\s*16px/);
     expect(css).toMatch(/--adm-tap:\s*44px/);
+    // قواعد الورقة وخط الحقول واللمس لا تمس الحاسوب ولا من أطفأ العلم: لا أثر لها في CSS العام
+    for (const f of ['admin.css', 'leaders-admin.css', 'cohort-journey.css']) {
+      const g = readFileSync(join(DIR, f), 'utf8');
+      expect(g, f).not.toMatch(/\.ui-sheet|--adm-|\.ctx-more|\.of-fold|\.la-nav-toggle/);
+    }
   });
 });

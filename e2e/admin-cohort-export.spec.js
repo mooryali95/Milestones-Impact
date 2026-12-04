@@ -4,7 +4,6 @@ import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
-import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const programs = [{ id: 'pa', name: 'برنامج القادة', is_default: true, requirements: 4, versions: [] }];
@@ -38,7 +37,6 @@ async function setup(page, role = 'admin', extra = () => undefined) {
   await page.evaluate((r) => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: r }, ts: Date.now() })), role);
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
   await page.getByRole('button', { name: 'البرامج والدفعات' }).click();
   return calls;
 }

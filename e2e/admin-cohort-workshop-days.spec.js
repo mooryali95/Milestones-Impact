@@ -5,7 +5,6 @@
 // SHOTS_DIR: مجلد لقطات البطاقة بأيامها (1440 و390) ونموذج اليوم (1440) والخط بغير الإلزامية (1440).
 import { test, expect } from '@playwright/test';
 import { workshopStatus } from '../supabase/functions/leaders-api/logic.js';
-import { openLaNav } from './support/la-nav.js';
 
 const ADMIN = 'http://localhost:4303/';
 const APP = 'http://localhost:4304/';
@@ -88,7 +87,6 @@ async function admin(page, width, state, { readOnly = false } = {}) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   await page.locator('.data-table tbody tr', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
@@ -170,7 +168,6 @@ for (const width of [1440, 390]) {
     await expect(added).not.toContainText('ملغى لهذه الدفعة');
 
     // «الحضور والجلسات»: اليوم نفسه بسعته، من القراءة نفسها
-    await openLaNav(page);
     await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
     const ws = page.locator(`#ws-${R}`);
     const row = ws.locator('tr', { hasText: 'اليوم 2' });
@@ -198,7 +195,6 @@ test('قبل ترحيل السعة: الحقل مخفي في البطاقة و«
   const save = calls.find((c) => c.action === 'admin.workshop-save');
   expect('capacity' in save.row).toBe(false);
   await expect(days).not.toContainText('من السعة');
-  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
   // نموذج الإنشاء مخفي افتراضيًا (القرار 3) ويُفتح بـ?form=sessions
   await page.evaluate(() => { window.location.hash = '#/leaders/activities?form=sessions'; });

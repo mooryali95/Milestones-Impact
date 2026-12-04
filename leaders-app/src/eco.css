@@ -18,18 +18,19 @@
 .eco-door:focus-visible { outline: none; }
 .eco-door:focus-visible i { outline: 2px solid currentColor; outline-offset: 3px; }
 .eco-door:active::before { scale: 1.9; opacity: 1; transition-duration: var(--dur-press); }
+/* ثلاثة أنفاس (ست أنصاف دورات) ثم سكون عند نصف الشدة بلا قفزة، ويعود التنفس بعد التحويم أو التركيز. طوره من الساعة
+   (--eco-t في eco-frame.js · ecoPhase) فيتنفس مع معيّن الأدوات في تبويب آخر. ولمعة واحدة أول مرة على الجهاز (ecoGlint) */
 @media (prefers-reduced-motion: no-preference) {
-  .eco-door::before { animation: eco-breath calc(var(--dur-reveal) * 5) var(--ease-soft) infinite alternate; }
+  .eco-door::before { animation: eco-breath calc(var(--dur-reveal) * 5) var(--ease-soft) 6 alternate forwards, eco-rest var(--dur-reveal) var(--ease-soft) forwards; animation-delay: var(--eco-t, 0ms), calc(var(--dur-reveal) * 30 + var(--eco-t, 0ms)); }
   @keyframes eco-breath { from { opacity: .25; scale: .8; } to { opacity: .85; scale: 1.2; } }
+  @keyframes eco-rest { to { opacity: .5; scale: 1; } }
+  .eco-door.is-glint i { overflow: hidden; }
+  .eco-door.is-glint i::after { content: ""; display: block; width: 100%; height: 100%; background: linear-gradient(90deg, transparent, rgba(var(--rgb-brand-paper), .85), transparent); animation: eco-glint .9s var(--ease-soft) both; }
+  @keyframes eco-glint { from { translate: -110% 0; } to { translate: 110% 0; } }
 }
-/* العبور جارٍ: الوهج ينبض بلا كلمة، بقيم الأدوات نفسها. صفحة المنظومة تغطي الترويسة، فينبض معيّن شعارها معه */
-.eco-door.is-crossing::before { opacity: 1; scale: 1.9; animation: none; }
-@media (prefers-reduced-motion: no-preference) {
-  .eco-door.is-crossing::before { animation: eco-cross .6s var(--ease-soft) infinite alternate; }
-  .eco-brand.is-crossing .d { animation: eco-cross-d .6s var(--ease-soft) infinite alternate; }
-  @keyframes eco-cross { from { opacity: 1; scale: 1.4; } to { opacity: 1; scale: 1.9; } }
-  @keyframes eco-cross-d { from { scale: 1; } to { scale: 1.35; } }
-}
+/* العبور جارٍ: الوهج يثبت متسعًا بلا نبض وبلا كلمة، بقيم الأدوات نفسها. صفحة المنظومة تغطي الترويسة، فيثبت معيّن شعارها معه */
+.eco-door.is-crossing::before { opacity: 1; scale: 1.6; animation: none; }
+.eco-brand.is-crossing .d { scale: 1.18; }
 
 /* ── الجذر: يحمل ألوان المنظومة بوضعيها ── */
 .eco-root { --e-bg: var(--brand-sand-light); --e-surface: var(--brand-paper); --e-fg: var(--brand-graphite); --e-muted: var(--brand-ink-mid);
@@ -114,11 +115,6 @@
 .eco-hub h1 { margin: 0; font-size: clamp(30px, 5vw + .6rem, 52px); font-weight: 300; line-height: 1.4; text-wrap: balance; color: inherit; }
 .eco-hub h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.5; color: inherit; }
 .eco-lead { margin: 0; max-width: 52ch; font-size: 17px; color: var(--e-muted); }
-.eco-ledger { display: grid; grid-template-columns: repeat(3, 1fr); margin: 6px 0 0; padding: 0; list-style: none; border-block: 1px solid var(--e-line); }
-.eco-ledger li { padding: 12px 10px; display: grid; min-width: 0; }
-.eco-ledger li + li { border-inline-start: 1px solid var(--e-line); }
-.eco-ledger b { font-family: "Noto Sans", system-ui, sans-serif; font-weight: 300; font-size: 30px; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.eco-ledger span { font-size: 13px; color: var(--e-muted); }
 /* بطاقة العضوية: جرافيت دائمًا، بإطار ذهبي رفيع */
 .eco-pass { position: relative; min-height: clamp(206px, 54vw, 272px); width: 100%; max-width: 440px; box-sizing: border-box; justify-self: center; border-radius: var(--e-r); color: var(--brand-mist); padding: clamp(18px, 5%, 26px); display: grid; align-content: space-between; overflow: hidden;
   background: radial-gradient(60% 80% at 30% 20%, rgba(var(--rgb-brand-gold-pale), .2), transparent 60%), linear-gradient(135deg, var(--brand-slate), var(--brand-graphite) 45%, var(--brand-ink));
@@ -150,8 +146,10 @@
 .eco-panel .eco-row:last-child { border-bottom: 0; }
 .eco-panel .eco-row:hover, .eco-panel .eco-row:focus-visible { background: color-mix(in srgb, var(--eco-copper) 14%, transparent); }
 .eco-panel .eco-row:focus-visible { outline: 2px solid var(--eco-copper); outline-offset: -2px; }
+.eco-panel .eco-row:active { background: color-mix(in srgb, var(--eco-copper) 22%, transparent); }
 .eco-panel .eco-row[aria-disabled="true"] { background: none; cursor: default; }
-.eco-panel .eco-mark { box-sizing: border-box; width: 8px; height: 8px; rotate: 45deg; border: 1px solid var(--eco-copper); flex-shrink: 0; }
+.eco-panel .eco-mark { box-sizing: border-box; width: 8px; height: 8px; rotate: 45deg; border: 1px solid var(--eco-copper); flex-shrink: 0; transition: background-color var(--dur-fast), border-color var(--dur-fast); }
+.eco-panel .eco-row:not([aria-disabled="true"]):is(:hover, :focus-visible, :active) .eco-mark { background: var(--eco-copper); border-color: var(--eco-copper); }
 .eco-panel .eco-row.is-here .eco-mark { background: var(--eco-copper); }
 .eco-panel .eco-row-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; text-align: start; }
 .eco-panel .eco-name { font-weight: 700; color: var(--eco-ink); }
@@ -165,15 +163,15 @@
 .eco-link { background: none; border: 0; padding: 0; min-height: 44px; color: var(--e-muted); text-decoration: underline; text-underline-offset: 4px; font-size: 13px; }
 .eco-link:hover { color: var(--e-fg); }
 @media (min-width: 640px) { .eco-where { display: flex; } }
-/* على الهاتف الأدوات أولًا: لوحتها بعد الترحيب مباشرة، ثم السجل وبطاقة العضوية. الترتيب بصري وحده (order)، والمستند كما هو:
-   الترحيب فالسجل فالبطاقة فالأدوات. القاعة وعمود الترحيب ينحلّان فيصير ما فيهما بنودًا في شبكة الصفحة */
+/* على الهاتف الأدوات أولًا: لوحتها بعد الترحيب مباشرة، ثم بطاقة العضوية. الترتيب بصري وحده (order)، والمستند كما هو:
+   الترحيب فالبطاقة فالأدوات. القاعة وعمود الترحيب ينحلّان فيصير ما فيهما بنودًا في شبكة الصفحة */
 @media (max-width: 640px) {
   .eco-hall, .eco-hall > .eco-rv:first-child { display: contents; }
   .eco-main { row-gap: 14px; }
   .eco-main > .eco-sec, .eco-main > .eco-panel { order: 1; }
-  .eco-ledger, .eco-pass { order: 2; }
+  .eco-pass { order: 2; }
   .eco-foot { order: 3; }
-  .eco-main > .eco-sec, .eco-main > .eco-panel, .eco-ledger, .eco-pass, .eco-foot { margin-block-start: 20px; }
+  .eco-main > .eco-sec, .eco-main > .eco-panel, .eco-pass, .eco-foot { margin-block-start: 20px; }
 }
 /* تبديل الوضع: الوضع الجديد ينكشف من زره على شكل معيّن (حيث يدعم المتصفح View Transitions) */
 .eco-flip::view-transition-old(root), .eco-flip::view-transition-new(root) { animation: none; mix-blend-mode: normal; }

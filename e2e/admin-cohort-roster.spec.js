@@ -4,7 +4,6 @@
 // COHORT_ROSTER_SHOTS: مجلد تُحفظ فيه اللقطات بعرضي 1440 و390.
 import { test, expect } from '@playwright/test';
 import { journeyMap, mapLanes } from '../supabase/functions/leaders-api/journey-map.js';
-import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const SHOTS = process.env.COHORT_ROSTER_SHOTS || '';
@@ -100,7 +99,6 @@ async function setup(page, { width = 1440, role = 'admin', extra = () => undefin
   await page.evaluate((r) => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't'.repeat(40), user: { name: 'مدير', email: 'a@x.sa', role_id: r, totp_enabled: true }, ts: Date.now() })), role);
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   return calls;
 }

@@ -1,6 +1,5 @@
 // لوحة الإدارة: البرامج ونسخها والدفعات. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
-import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const versions = [
@@ -73,7 +72,6 @@ async function setup(page) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
   await page.getByRole('button', { name: 'البرامج والدفعات' }).click();
   return calls;
 }

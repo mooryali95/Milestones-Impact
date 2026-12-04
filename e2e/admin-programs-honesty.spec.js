@@ -2,7 +2,6 @@
 // يسبقه سؤال «لجهة بعينها؟»، والبرنامج المختار في الرابط، ومحرر الرحلة يسمي الدفعات التي يصلها التعديل، وحالة الدفعة
 // من التعريف الواحد. الخلفية مُحاكاة، واليوم مثبت على 19 نوفمبر 2026. لقطات بعرضي 1440 و390 في PROGRAMS_SHOTS إن ضُبط.
 import { test, expect } from '@playwright/test';
-import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const SHOTS = process.env.PROGRAMS_SHOTS || '';
@@ -44,7 +43,7 @@ async function setup(page, width = 1440) {
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   return calls;
 }
-const tab = async (page, name) => { await openLaNav(page); await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name }).click(); };
+const tab = (page, name) => page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name }).click();
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${page.viewportSize().width}.png`, fullPage: true }); };
 

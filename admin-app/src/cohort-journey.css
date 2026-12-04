@@ -423,5 +423,3 @@ fieldset.cj-dates { margin: 0; min-inline-size: 0; }
 .cj-gen-tl li.k-coaching, .cj-gen-tl li.k-submit, .cj-gen-tl li.k-milestone { border-color: var(--ink-mid); }
 .cj-gen-kind { font-weight: 600; }
 .cj-gen-inline input { width: 90px; }
-/* قواعد الهاتف العامة: خط الحقول 16 بكسل يوسّع القوائم بنصها، فتنكمش البطاقة والعداد والقائمة داخل عرضها بدل أن تفيض جانبًا */
-@media (max-width: 640px) { .cj-step, .cj-card, .cj-plan, .cj-par-with { max-inline-size: 100%; min-inline-size: 0; } .cj-par-with select { inline-size: 100%; } .cj-step select, .cj-step input { min-inline-size: 0; flex: 0 1 auto; } }

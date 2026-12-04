@@ -26,8 +26,6 @@ test.describe('الجوال 360', () => {
     }
     const ctx = page.getByRole('navigation', { name: 'السياق' });
     expect(await ctx.evaluate((n) => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(1);
-    // مطويًا سطر واحد (المرحلة 5 من تصور الهاتف)، و«كل السياقات» يُظهرها كاملة
-    await ctx.getByRole('button', { name: 'كل السياقات' }).click();
     const tabs = ctx.getByRole('button');
     const n = await tabs.count();
     expect(n).toBeGreaterThanOrEqual(4);

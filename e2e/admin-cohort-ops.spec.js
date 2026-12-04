@@ -141,8 +141,7 @@ for (const width of [1440, 390]) {
     await admin(page, width);
     await open(page, '#/leaders/overview');
     // اللوحة جاهزة قبل الاختصار: المستمع يُسجَّل بعد رسمها
-    // على الهاتف الأقسام مطوية خلف زر «الأقسام» (المرحلة 6)، فيُنتظر ظهور التنقل أيًّا كان شكله
-    await expect(page.locator('.la-nav-toggle:visible, nav[aria-label="أقسام تطبيق القادة"]:visible').first()).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' })).toBeVisible();
     await page.keyboard.press('Control+k');
     const pal = page.getByRole('dialog', { name: 'البحث الشامل' });
     await pal.getByRole('combobox').fill('055 123 4567');

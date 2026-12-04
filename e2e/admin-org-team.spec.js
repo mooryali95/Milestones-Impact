@@ -2,7 +2,6 @@
 // «الفريق والمجموعات» للدفعة: المستشار والفريق والحمل، و«أضف إلى الفريق» ببحث أو بدعوة شخص جديد في خطوة واحدة بدوره ونطاقه.
 // الحمل الزائد تنبيه لا منع. سطح المكتب و390px ولوحة المفاتيح. الخلفية مُحاكاة، ولا بريد يُرسل.
 import { test, expect } from '@playwright/test';
-import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const org = { id: 'o1', name: 'هيئة المثال', short_name: 'هم', color: '#12414E', invite_code: 'mithal', status: 'active', domains: [], stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } };
@@ -57,7 +56,6 @@ async function setup(page, extra = {}, tab = 'الفريق') {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الجهات' }).click();
   await page.getByRole('button', { name: 'لوحة الجهة' }).click();
   if (tab) await page.getByRole('tablist', { name: 'أقسام صفحة الجهة' }).getByRole('tab', { name: tab }).click();

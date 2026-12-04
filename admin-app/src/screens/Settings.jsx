@@ -9,6 +9,7 @@ import { passkeyCancelled, passkeyCreate, passkeySupported } from '../passkey.js
 import { useEscape, useUI, useUnsavedGuard } from '../ui.jsx';
 import QRCode from 'qrcode';
 import { isSuperAdminUser } from '../leaders.js';
+import { MOBILE_UI_LABEL, useMobileUi, usePhoneUi } from '../mobile-ui.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 
 const METHOD = { passkey: 'مفتاح المرور', totp: 'تطبيق المصادقة', email: 'رمز البريد' };
@@ -305,14 +306,31 @@ function Users({ me, onDirty }) {
   );
 }
 
+function MobileUiToggle({ user }) {
+  const [on, toggle, allowed] = useMobileUi(user);
+  if (!allowed) return null;
+  return (
+    <div className="settings-section">
+      <div className="settings-section-title">العرض</div>
+      <label className="profile-row" style={{ cursor: 'pointer', gap: 8 }}>
+        <input type="checkbox" checked={on} onChange={(e) => toggle(e.target.checked)} />
+        <span>{MOBILE_UI_LABEL}</span>
+      </label>
+      <div className="profile-key" style={{ fontSize: 12 }}>تظهر على شاشات الهاتف وحدها، ولهذا الحساب على هذا الجهاز. الحاسوب لا يتغير.</div>
+    </div>
+  );
+}
+
 export default function Settings({ user, onUser, onClose: done }) {
   // إضافة مستخدم بدأت كتابتها: الإغلاق والرجوع وإعادة التحميل تسأل قبل أن يضيع ما كُتب
   const [usersDirty, setUsersDirty] = useState(false);
   const onClose = useUnsavedGuard(usersDirty, done);
+  // ورقة بملء الشاشة في طبقة الهاتف التجريبية وحدها؛ خارجها النافذة العائمة كما كانت
+  const sheet = usePhoneUi();
   useEscape(onClose);
   return (
-    <div className="modal-overlay ui-sheet-ov open" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="settings-modal ui-sheet" role="dialog" aria-modal="true" aria-label="الإعدادات">
+    <div className={`modal-overlay${sheet ? ' ui-sheet-ov' : ''} open`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`settings-modal${sheet ? ' ui-sheet' : ''}`} role="dialog" aria-modal="true" aria-label="الإعدادات">
         <div className="modal-header">
           <div><div className="modal-eyebrow" lang="en">Account Settings</div><div className="modal-title">الإعدادات</div></div>
           <button className="modal-close" onClick={onClose} aria-label="إغلاق">✕</button>
@@ -329,6 +347,7 @@ export default function Settings({ user, onUser, onClose: done }) {
             <Totp user={user} onUser={onUser} />
             <Security onUser={onUser} />
           </div>
+          <MobileUiToggle user={user} />
           {isSuperAdminUser(user) && <Users me={user} onDirty={setUsersDirty} />}
         </div>
       </div>

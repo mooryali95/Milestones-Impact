@@ -1,6 +1,5 @@
 // لوحة الإدارة الجديدة: استوديو كتاب القائد (الخطوة ٥). الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
-import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const ch = { id: 'h1', dimension: 'milestone', sort: 1, title_ar: 'المعلم', min_level: 'beginner', body_md: '## المفهوم\nنص للجميع\n:::min=advanced\nفقرة الاحترافي\n:::', reflection_ar: 'ما معلمك؟', quiz_md: 'س: ما المعلم؟\n- تاريخ\n* نقطة قرار\nلماذا: لأنه قرار' };
@@ -32,7 +31,6 @@ async function setup(page) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'كتاب القائد' }).click();
   return calls;
 }

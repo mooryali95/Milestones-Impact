@@ -214,6 +214,26 @@ Deno.test('وجهة في القائمة (5ب): غير المربوطة لا تُ
   } finally { restore(); }
 });
 
+Deno.test('سجل التعذّر بلا هوية: الخطوة والأداة والسبب وحدها، ولا سطر عند النجاح', opts, async () => {
+  const restore = install();
+  const lines: string[] = [];
+  const log = console.log; console.log = (...a: unknown[]) => { lines.push(a.join(' ')); };
+  try {
+    const t = await mint();
+    assertEquals((await ECO.redeem({ app: 'sspdf', ticket: t.ticket }) as any).ok, true);
+    assertEquals(lines.length, 0);
+    await ECO.redeem({ app: 'sspdf', ticket: t.ticket });
+    await ECO.redeem({ app: 'evil<script>', ticket: 'x' });
+    await code(mint({ challenge: await challengeOf(V) }));
+    assertEquals(lines.map((l) => JSON.parse(l)), [
+      { eco: 'redeem', app: 'sspdf', ok: false, why: 'ticket' },
+      { eco: 'redeem', app: 'other', ok: false, why: 'shape' },
+      { eco: 'ticket', app: 'sspdf', ok: false, why: 'eco_failed' },
+    ]);
+    for (const l of lines) assert(!/a@x\.sa|u1|@/.test(l) && !l.includes(t.ticket));
+  } finally { console.log = log; restore(); }
+});
+
 Deno.test('eco.ticket من القادة: البريد غير الموثق لا يعبر، مربوطة كانت التذكرة أو غير مربوطة', opts, async () => {
   const restore = install();
   try {

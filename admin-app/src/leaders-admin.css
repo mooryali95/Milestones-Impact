@@ -2078,31 +2078,5 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .cps-partial { cursor: help; }
 @media (max-width: 640px) { .ist { grid-auto-flow: row; } .ist-compact { grid-auto-flow: column; } }
 
-/* المرحلة 6 (التنقل والصقل): على الهاتف لا شريط أفقي طويل. زر «الأقسام» باسم القسم المفتوح يفتح قائمة مجمّعة بحسب المهمة،
-   كل مجموعة بعنوانها وبنودها أزرار لمس 44، واختيار قسم يطويها. على الحاسب الزر مخفي والشريط أو العمود كما هو */
-.la-nav-toggle { display: none; }
-@media (max-width: 720px) {
-  .dash-body .la-nav-toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--adm-gap-m); width: 100%; min-height: var(--adm-tap); margin-bottom: var(--adm-pad-m); padding: 0 var(--adm-pad-m); border: 1px solid var(--line-strong); border-radius: 10px; background: var(--brand-white); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
-  .la-nav-toggle-k { color: var(--ink-light); font-weight: 500; }
-  .la-nav-toggle::after { content: ''; width: var(--adm-dot); height: var(--adm-dot); border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin-inline-start: auto; }
-  .la-nav-toggle[aria-expanded="true"]::after { transform: rotate(225deg); }
-  .dash-body .la-tabs-grouped:not(.open) { display: none; }
-  .dash-body .la-tabs-grouped.open { display: flex; flex-direction: column; flex-wrap: nowrap; overflow: visible; mask-image: none; gap: var(--adm-gap-m); }
-  .dash-body .la-tabs-grouped.open > .la-tab-group { flex-wrap: wrap; flex: none; gap: var(--adm-gap-s); }
-  .dash-body .la-tabs-grouped.open .la-tab-group-label { flex-basis: 100%; min-height: var(--adm-tap); }
-  .dash-body .la-tabs-grouped.open > .la-tab-group > button:not(.la-tab-group-label) { min-height: var(--adm-tap); white-space: normal; }
-  /* الجداول العريضة: الحاوية هي التي تتمرر فيبقى الجدول جدولًا لقارئ الشاشة (Safari يُسقط دلالته مع display: block).
-     الجدول بلا حاوية يبقى على التمرير الذاتي احتياطًا */
-  .dash-body .table-wrap { max-width: 100%; overflow-x: auto; }
-  .dash-body .table-wrap > table:not(.la-matrix) { min-width: max-content; }
-  .dash-body :not(.table-wrap) > table:not(.la-matrix) { display: block; max-width: 100%; overflow-x: auto; }
-  .dash-body .table-wrap, .dash-body :not(.table-wrap) > table:not(.la-matrix) { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--ink-light) transparent;
-    background:
-      linear-gradient(to left, var(--brand-white) 30%, rgba(var(--rgb-brand-white), 0)) left / 24px 100% no-repeat local,
-      linear-gradient(to right, var(--brand-white) 30%, rgba(var(--rgb-brand-white), 0)) right / 24px 100% no-repeat local,
-      radial-gradient(farthest-side at 0 50%, rgba(var(--rgb-brand-graphite), .2), rgba(var(--rgb-brand-graphite), 0)) left / 10px 100% no-repeat scroll,
-      radial-gradient(farthest-side at 100% 50%, rgba(var(--rgb-brand-graphite), .2), rgba(var(--rgb-brand-graphite), 0)) right / 10px 100% no-repeat scroll; }
-  .dash-body .table-wrap::-webkit-scrollbar, .dash-body :not(.table-wrap) > table:not(.la-matrix)::-webkit-scrollbar { height: var(--adm-dot); }
-  .dash-body .table-wrap::-webkit-scrollbar-thumb, .dash-body :not(.table-wrap) > table:not(.la-matrix)::-webkit-scrollbar-thumb { background: var(--ink-light); border-radius: var(--adm-dot); }
-}
+/* حالة فارغة هادئة لرد ناقص من الخادم (ScreenBoundary في ui.jsx): تظهر عند الخطأ وحده، فلا أثر لها في العرض المعتاد */
 .la-err.la-err-empty { background: var(--sand-light); color: var(--ink-soft); border: 1px dashed var(--line-strong); }

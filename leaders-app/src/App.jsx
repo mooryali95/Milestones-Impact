@@ -15,6 +15,7 @@ import { flagsOf, shownView } from './features.js';
 import { bootPreload, call, session, setExpiredHandler } from './api.js';
 import { askSignOut } from './SignOutDialog.jsx';
 import { onEcoNotice, takeEcoNotice } from './eco-ask.js';
+import { ecoGlint, ecoPhase } from './eco-frame.js';
 import logo from './milestone-impact-inverted.svg';
 import './eco.css';
 import { SITES } from '../../supabase/functions/_shared/sites.js';
@@ -534,6 +535,13 @@ function Participant() {
   }, [meId, isDemo]);
   const closeEco = useCallback(() => { setEcoOpen(false); requestAnimationFrame(() => ecoDoor.current?.focus({ preventScroll: true })); }, []);
   const ecoDoorEl = useCallback(() => ecoDoor.current?.firstElementChild || null, []);
+  // حين يظهر المعيّن: طور تنفسه من الساعة لحظة ظهوره، ولمعة واحدة أول مرة على هذا الجهاز ثم لا تعود (eco-frame.js)
+  const ecoDoorRef = useCallback((n) => {
+    ecoDoor.current = n;
+    if (!n) return;
+    ecoPhase(n);
+    if (ecoGlint(window)) n.classList.add('is-glint');
+  }, []);
   // تغيير القسم يبدأ من أعلى الصفحة وينقل التركيز إلى المحتوى لقارئ الشاشة
   const go = useCallback((v, fromHistory = false, { reloadable = true } = {}) => {
     // تحديث متاح (المرحلة 5 البند 4): أول تنقل داخلي يعيد التحميل إلى القسم المطلوب نفسه، ما لم يكن هنا نموذج غير محفوظ.
@@ -679,7 +687,7 @@ function Participant() {
             {me ? <a className="topbar-logo" href="/" aria-label="Milestone Impact: رحلتي" onClick={(e) => { e.preventDefault(); go('home'); }}><img src={logo} alt="" /></a>
               : <a className="topbar-logo" href={SITE_URL} aria-label="Milestone Impact: الموقع الرئيسي"><img src={logo} alt="" /></a>}
             {/* معيّن الشعار بوابة المنظومة: زر فوق المعيّن نفسه، وباقي الشعار يعيد إلى الرحلة كما كان */}
-            {me && eco && <button type="button" className="eco-door" ref={ecoDoor} aria-label="منظومة Milestone Impact" aria-haspopup="dialog" onClick={() => setEcoOpen(true)}><i aria-hidden="true" /></button>}
+            {me && eco && <button type="button" className="eco-door" ref={ecoDoorRef} aria-label="منظومة Milestone Impact" aria-haspopup="dialog" onClick={() => setEcoOpen(true)}><i aria-hidden="true" /></button>}
           </span>
           {me?.org && <OrgMark org={me.org} />}
         </>}

@@ -1,6 +1,5 @@
 // الشهادات: صفحة التحقق العامة، وتبويب الإدارة. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
-import { openLaNav } from './support/la-nav.js';
 
 const snap = { serial: 'MI-LDR-2026-7K3QX9', name_ar: 'سارة الأحمد', name_en: 'Sarah Alahmad', program_ar: 'برنامج القادة', program_en: 'Leaders Program',
   track_ar: 'مسار التوازن', issued_at: '2026-10-23T09:00:00Z', org: { name: 'هيئة التطوير' }, signatories: [], verify_url: 'https://leaders.sunkvalue.com/v/MI-LDR-2026-7K3QX9' };
@@ -49,7 +48,6 @@ test('الإدارة: سجل الشهادات وإلغاء شهادة بسبب',
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.getByRole('button', { name: 'مجموعة الإعداد' }).click();  // «الإعداد» مطوية افتراضيًا (تدقيق اللوحة، المرحلة 2)
-  await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الشهادات' }).click();
   await expect(page.getByText(snap.serial)).toBeVisible();
   await expect(page.getByLabel('اسم البرنامج', { exact: true })).toHaveValue('برنامج القادة');
@@ -80,7 +78,6 @@ test('المؤشرات من إحصاء الخادم بلا حسابات الاخ
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.getByRole('button', { name: 'مجموعة الإعداد' }).click();  // «الإعداد» مطوية افتراضيًا (تدقيق اللوحة، المرحلة 2)
-  await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الشهادات' }).click();
   const kpi = (label) => page.locator('.ce-kpis .stat-card').filter({ hasText: label }).locator('.stat-value');
   await expect(kpi('الشهادات الصادرة')).toHaveText('2');
@@ -108,7 +105,6 @@ test('الإصدار التلقائي: الوصف يقول إن التوقف ي�
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.getByRole('button', { name: 'مجموعة الإعداد' }).click();  // «الإعداد» مطوية افتراضيًا (تدقيق اللوحة، المرحلة 2)
-  await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الشهادات' }).click();
   await expect(page.getByText('الإصدار التلقائي متوقف')).toBeVisible();
   await expect(page.getByText('إيقاف الإصدار التلقائي يحجب شهادة كل من يُعتمد تقييمه أثناء التوقف، وإعادة تفعيله لا تصدر ما حُجب.')).toBeVisible();
@@ -141,12 +137,10 @@ test('شهادة الجهة: يُحفظ التخصيص وحده، والفارغ
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
   await page.locator('.la-tabs').getByRole('button', { name: 'الجهات' }).click();
-  // «تحرير» زر ظاهر في بطاقة الجهة، و«شهادة الجهة» قسم مطوي في النموذج (المرحلة 5 من تصور الهاتف)
-  await page.locator('.la-org').getByRole('button', { name: /^تحرير جهة/ }).first().click();
+  await page.locator('.la-org').getByRole('button', { name: /^إجراءات: جهة/ }).first().click();  // أفعال الجهة الثانوية في «إجراءات ▾» (المرحلة 10)
+  await page.getByRole('menuitem', { name: 'تحرير' }).click();
   const f = page.getByRole('dialog', { name: /هيئة التطوير/ });
-  await f.locator('.of-fold > summary', { hasText: 'شهادة الجهة' }).click();
   await expect(f.getByLabel('الساعات التدريبية')).toHaveValue('30');
   await expect(f.getByRole('radio', { name: 'العام: أ. خالد' })).toHaveAttribute('aria-checked', 'true');
   await f.getByLabel('اسم البرنامج على شهادات الجهة').fill('برنامج قادة الهيئة');

@@ -3,7 +3,6 @@
 // ولا زر للقراءة فقط. الخلفية مُحاكاة، واليوم 16 نوفمبر 2026. SHOTS_DIR: لقطات 1440 و390.
 import { test, expect } from '@playwright/test';
 import { planImpact } from '../supabase/functions/leaders-api/cohort-plan.js';
-import { openLaNav } from './support/la-nav.js';
 
 const ADMIN = 'http://localhost:4303/';
 const SHOTS = process.env.SHOTS_DIR || '';
@@ -70,7 +69,6 @@ async function admin(page, width, { readOnly = false } = {}) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   await page.locator('.data-table tbody tr', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
@@ -132,7 +130,6 @@ for (const width of [1440, 390]) {
     await expect(page.getByTestId('cj-ends')).toHaveCount(0);
 
     // «الحضور والجلسات»: السطر تحت موعد اليوم الخارج وحده
-    await openLaNav(page);
     await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
     const ws = page.locator(`#ws-${R}`);
     await expect(ws.locator('tr', { hasText: 'اليوم 2' }).locator('.ws-out')).toHaveText('خارج نافذة «التدريب» (5 نوفمبر إلى 18 نوفمبر). الحضور يُحسب، وراجع الموعد أو مدة المرحلة');

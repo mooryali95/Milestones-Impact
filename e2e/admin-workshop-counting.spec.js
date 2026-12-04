@@ -4,7 +4,6 @@
 // أثرها، فيصير للمرحلة نشاط «ورش إضافية». وقبل ترحيل العمود «اختيارية» معطلة بجملتها. بعرضي 1440 و390.
 // الخلفية مُحاكاة بحالة واحدة كما في activities.ts، واليوم 16 نوفمبر 2026. SHOTS_DIR: مجلد اللقطات.
 import { test, expect } from '@playwright/test';
-import { openLaNav } from './support/la-nav.js';
 
 const ADMIN = 'http://localhost:4303/';
 const SHOTS = process.env.SHOTS_DIR || '';
@@ -99,7 +98,6 @@ async function admin(page, width, state) {
   await page.evaluate(() => sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() })));
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
   await page.locator('.data-table tbody tr', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
   await page.getByRole('tab', { name: 'الرحلة' }).click();
@@ -295,7 +293,6 @@ test('قبل ترحيل العمود: «اختيارية» معطلة بجملة
 test('«الحضور والجلسات»: شارة الوسم على كل موعد، و«+ موعد» بالاختيار الصريح نفسه، وتحرير الوسم بمعاينته', async ({ page }) => {
   const state = world({ sessions: [{ ...firstDay }, { ...firstDay, id: 'w2', title_ar: 'لقاء مفتوح', starts_at: '2026-11-18T06:00:00Z', ends_at: '2026-11-18T09:00:00Z', optional: true, invited_at: null }] });
   const calls = await admin(page, 1440, state);
-  await openLaNav(page);
   await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'الحضور والجلسات' }).click();
   // نموذج الإنشاء مخفي افتراضيًا (القرار 3) ويُفتح بـ?form=sessions
   await page.evaluate(() => { window.location.hash = '#/leaders/activities?form=sessions'; });

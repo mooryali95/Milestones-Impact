@@ -5,7 +5,6 @@
 // المتابعات (2026-11-22): «أضف مدعوين» إلى جلسة قائمة بالمعاينة نفسها، وسطر بريد الدعوة تحت كل مدعو وإعادة إرسالها بمهلتها.
 import { test, expect } from '@playwright/test';
 import { journeyMap, mapLanes } from '../supabase/functions/leaders-api/journey-map.js';
-import { openLaNav } from './support/la-nav.js';
 
 const BASE = 'http://localhost:4303/';
 const SHOTS = process.env.GROUP_SHOTS || '';
@@ -169,7 +168,6 @@ async function setup(page, { width = 1440, role = 'admin', srv = server(), to = 
   await page.reload();
   if (to === 'follow') {
     await page.getByRole('button', { name: 'تطبيق القادة' }).click();
-    await openLaNav(page);
     await page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: 'البرامج والدفعات' }).click();
     await page.locator('.data-table tbody tr', { hasText: 'دفعة نوفمبر' }).getByRole('button', { name: 'دفعة نوفمبر', exact: true }).click();
     await page.getByRole('tablist', { name: 'أقسام ملف الدفعة' }).getByRole('tab', { name: 'المتابعة' }).click();

@@ -15,7 +15,7 @@
 .eco-door:active i{scale:1.05}
 .eco-door:focus-visible{outline:none}
 .eco-door:focus-visible i{outline:2px solid currentColor;outline-offset:3px}
-.eco-door.is-crossing::before{opacity:1;scale:1.9;animation:none}
+.eco-door.is-crossing::before{opacity:1;scale:1.6;animation:none}
 .eco-panel{display:none;box-sizing:border-box;width:300px;max-width:calc(100vw - 16px);margin:0;padding:0;overflow:hidden;border:0;border-radius:4px;background:var(--eco-petrol);color:var(--eco-ink);box-shadow:0 0 0 1px color-mix(in srgb,var(--eco-copper) 40%,transparent),0 24px 48px -20px color-mix(in srgb,var(--eco-petrol) 70%,transparent);font-size:14px;line-height:1.5;text-align:start}
 .eco-panel.show{display:block}
 .eco-panel .eco-head{display:flex;align-items:center;gap:10px;padding:16px 16px 12px;border-bottom:1px solid color-mix(in srgb,var(--eco-ink) 12%,transparent);font-size:11px;font-weight:400;letter-spacing:.24em;text-transform:uppercase;color:var(--eco-soft)}
@@ -25,8 +25,10 @@
 .eco-panel .eco-row:last-child{border-bottom:0}
 .eco-panel .eco-row:hover,.eco-panel .eco-row:focus-visible{background:color-mix(in srgb,var(--eco-copper) 14%,transparent)}
 .eco-panel .eco-row:focus-visible{outline:2px solid var(--eco-copper);outline-offset:-2px;border-radius:0}
+.eco-panel .eco-row:active{background:color-mix(in srgb,var(--eco-copper) 22%,transparent)}
 .eco-panel .eco-row[aria-disabled="true"]{background:none;cursor:default}
-.eco-panel .eco-mark{box-sizing:border-box;width:8px;height:8px;rotate:45deg;border:1px solid var(--eco-copper);flex-shrink:0}
+.eco-panel .eco-mark{box-sizing:border-box;width:8px;height:8px;rotate:45deg;border:1px solid var(--eco-copper);flex-shrink:0;transition:background-color .2s,border-color .2s}
+.eco-panel .eco-row:not([aria-disabled="true"]):is(:hover,:focus-visible,:active) .eco-mark{background:var(--eco-copper);border-color:var(--eco-copper)}
 .eco-panel .eco-row.is-here .eco-mark{background:var(--eco-copper)}
 .eco-panel .eco-row-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;text-align:start}
 .eco-panel .eco-name{font-size:14px;font-weight:700;color:var(--eco-ink)}
@@ -44,21 +46,24 @@
 .eco-panel.is-leaving{pointer-events:none;animation:eco-panel-fade .1s linear forwards}
 @keyframes eco-panel-fade{to{opacity:0}}
 @media (prefers-reduced-motion: no-preference){
-  .eco-door::before{animation:eco-breath 4s cubic-bezier(.4,0,.2,1) infinite alternate}
-  .eco-door.is-crossing::before{animation:eco-cross .6s cubic-bezier(.4,0,.2,1) infinite alternate}
+  .eco-door::before{animation:eco-breath 4s cubic-bezier(.4,0,.2,1) 6 alternate forwards,eco-rest .8s cubic-bezier(.4,0,.2,1) forwards;animation-delay:var(--eco-t,0ms),calc(24s + var(--eco-t,0ms))}
+  .eco-door.is-glint i{overflow:hidden}
+  .eco-door.is-glint i::after{content:"";display:block;width:100%;height:100%;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--eco-ink) 85%,transparent),transparent);animation:eco-glint .9s cubic-bezier(.4,0,.2,1) both}
   .eco-panel{animation:eco-panel-in .3s cubic-bezier(.22,1,.36,1)}
   .eco-panel.is-leaving{animation:eco-panel-out .16s cubic-bezier(.4,0,1,1) forwards}
-  @keyframes eco-cross{from{opacity:1;scale:1.4}to{opacity:1;scale:1.9}}
   @keyframes eco-breath{from{opacity:.3;scale:.8}to{opacity:.9;scale:1.2}}
+  @keyframes eco-rest{to{opacity:.5;scale:1}}
+  @keyframes eco-glint{from{translate:-110% 0}to{translate:110% 0}}
   @keyframes eco-panel-in{from{opacity:0;translate:0 -6px}}
   @keyframes eco-panel-out{to{opacity:0;translate:0 -4px}}
+}
+@media (prefers-reduced-motion: reduce){
+  .eco-door::before,.eco-door i,.eco-panel .eco-row,.eco-panel .eco-mark{transition:none}
 }
 /* eco-hub:end */
 .eco-host { position: relative; }
 .eco-host:empty { display: none; }
 .eco-door { margin: -8px 0; }
-/* تخفيف الحركة: تحويم المعيّن وضغطته وتحويم الصفوف بلا انتقال (خارج الكتلة المشتركة إلى أن يحملها المخطِّط أيضًا) */
-@media (prefers-reduced-motion: reduce) { .eco-door::before, .eco-door i, .eco-panel .eco-row { transition: none; } }
 .eco-host .eco-panel { position: absolute; top: 100%; inset-inline-start: 0; margin-top: 8px; z-index: 30; }
 /* على الهاتف المعيّن قريب من الحافة، فتضيق اللوحة قليلًا لتبقى كلها داخل الشاشة */
 @media (max-width: 480px) { .eco-host .eco-panel { width: 280px; } }
