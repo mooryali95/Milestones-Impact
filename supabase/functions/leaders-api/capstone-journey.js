@@ -55,6 +55,9 @@ export const MILESTONE_AR = Object.freeze({
   update_accept: 'قُبل التحديث',
   update_keep: 'أُبقيت المعتمدة',
   baseline_assess: 'قُيّم خط الأساس',
+  // طلب التعديل بنطاق وموعد (المرحلة الثانية): القرار، ثم التسليم الذي يغلقه
+  request: 'طُلب تعديل',
+  request_closed: 'إغلاق طلب التعديل',
 });
 export const ORIGIN_AR = Object.freeze({ auto: 'عند اعتماد البطاقة', reset: 'أعادت الإدارة تحديده', rebuilt: 'معاد بناؤه' });
 
@@ -73,7 +76,8 @@ export function currentBaseline(versions) {
 }
 
 /** اسم محطة النسخة: التسليم الأول «التسليم»، وما بعده «التسليم بعد التعديل»، والمقترح المرفوض باسمه */
-function versionKey(v, firstSubmit) {
+function versionKey(v, firstSubmit, closing) {
+  if (v.kind === 'submit' && closing?.has(v.id)) return 'request_closed';
   if (v.kind === 'submit') return v.id === firstSubmit ? 'submit' : 'resubmit';
   if (v.kind === 'update' && v.outcome === 'kept') return 'update_kept';
   return v.kind;
@@ -81,16 +85,18 @@ function versionKey(v, firstSubmit) {
 
 /**
  * المسيرة بترتيب زمني. audience: participant يرى التاريخ واسم المحطة وحدهما، وstaff يرى معهما المعرّف والرقم والوسم والدرجة.
- * @param {{ versions: any[], assessments: any[] }} src @param {'participant'|'staff'} audience
+ * requests: طلبات التعديل، ونسخة التسليم التي أغلقت طلبًا محطتها «إغلاق طلب التعديل» (المرحلة الثانية)
+ * @param {{ versions: any[], assessments: any[], requests?: any[] }} src @param {'participant'|'staff'} audience
  */
-export function journeyItems({ versions = [], assessments = [] }, audience = 'participant') {
+export function journeyItems({ versions = [], assessments = [], requests = [] }, audience = 'participant') {
   const staff = audience === 'staff';
+  const closing = new Set((requests || []).filter((r) => r.status === 'closed' && r.close_version_id).map((r) => r.close_version_id));
   const vs = [...versions].sort((a, b) => a.version - b.version);
   const firstSubmit = vs.find((v) => v.kind === 'submit')?.id || null;
   const base = currentBaseline(vs);
   // المشارك يرى خط أساسه الحالي وحده: المؤرشف بعد إعادة التحديد للفريق
   const items = vs.filter((v) => staff || v.kind !== 'baseline' || v.id === base?.id).map((v) => {
-    const key = versionKey(v, firstSubmit);
+    const key = versionKey(v, firstSubmit, closing);
     // الخط المعاد بناؤه يأخذ تاريخ النسخة التي بُني منها، فيسبقها حين يتساويان
     const item = { at: v.created_at || null, key, label: MILESTONE_AR[key], order: v.kind === 'baseline' ? -1 : v.version };
     if (!staff) return item;

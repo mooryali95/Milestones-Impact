@@ -243,6 +243,43 @@ test('الإدارة: مسيرة الوثيقة تُفتح عند الطلب، �
   await expect.poll(() => calls.at(-1)).toMatchObject({ action: 'admin.capstone-baseline-reset', from: 'live', reason: 'تغيّر نطاق المبادرة جذريًا' });
 });
 
+// الوثيقة الحية، المرحلة الثانية: طلب التعديل قرار ثالث في لوحة القرار حين يفعّله البرنامج، بنطاق وفصول وموعد
+test('الإدارة: «اطلب تعديلًا» قرار ثالث بفصول محددة وملاحظة لكل فصل وموعد، والخلاصة سببه', async ({ page }) => {
+  const srv = reviewServer({ sponsorEmail: null, endorse: false, review: (s, b, capstone) => { s.status = 'returned'; return capstone(); },
+    extend: (c) => ({ ...c, change_request: { enabled: true, chapters: [{ key: 'wbs', title: 'هيكل تجزئة العمل' }, { key: 'benefits-register', title: 'سجل المنافع' }], open: null } }) });
+  await openReview(page, srv);
+  await page.getByTestId('decision-request').click();
+  const f = page.getByTestId('change-request-fields');
+  await expect(f).toBeVisible();
+  await expect(page.getByTestId('send-request')).toBeDisabled();
+  await f.getByLabel('هيكل تجزئة العمل').check();
+  await f.getByRole('textbox').first().fill('حدد مالكًا لكل حزمة عمل');
+  await page.getByLabel('خلاصتك للمشارك').fill('الخطة تحتاج ملكية واضحة');
+  await page.getByTestId('send-request').click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({
+    participant_id: 'p1', decision: 'request', scope: 'chapters', chapters: ['wbs'], chapter_notes: { wbs: 'حدد مالكًا لكل حزمة عمل' }, note: 'الخطة تحتاج ملكية واضحة' });
+  expect(srv.calls.find((c) => c.action === 'admin.capstone-review').due_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('المشارك: «مطلوب تعديله قبل» بفصوله وملاحظة خبيره، بلا معرّف ولا صاحب فعل', async ({ page }) => {
+  const srv = participantServer();
+  srv.s.ready = true;
+  const base = srv.reply;
+  srv.reply = (b) => (b.action === 'capstone.get' ? { ...base(b), capstone: { status: 'returned', status_title: 'معادة', summary: '', review: { note: 'الخطة تحتاج ملكية واضحة', notes: {}, by: 'advisor' } },
+    change_request: { scope: 'chapters', reason: 'الخطة تحتاج ملكية واضحة', due_date: '2099-01-10', overdue: false, chapters: [{ key: 'wbs', title: 'هيكل تجزئة العمل', note: 'حدد مالكًا لكل حزمة عمل' }] } } : base(b));
+  await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: srv.reply(JSON.parse(r.request().postData() || '{}')) }));
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-capstone-0000000000000000'); });
+  await page.goto(APP);
+  await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  const card = page.getByTestId('change-request');
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('مطلوب تعديله قبل');
+  await expect(card.getByRole('button', { name: 'هيكل تجزئة العمل' })).toBeVisible();
+  await expect(card).toContainText('حدد مالكًا لكل حزمة عمل');
+  await expect(card).not.toContainText('سجل المنافع');
+});
+
 // المرحلة 4 من مصفوفة الوثيقة بحسب المستوى: بجانب كل فصل مستوى القائد في إطاره، وموقعه منه، ومعيار مستواه
 test('المستشار: يرى مستوى الوثيقة وموقع كل فصل منه (مطلوب، اختياري، باقٍ) ومعيار مستواه', async ({ page }) => {
   const crit = [{ key: 'value', title: 'القيمة والدليل', anchor: 'منافع مميزة عن المخرجات، بمؤشرات قابلة للقياس' }];

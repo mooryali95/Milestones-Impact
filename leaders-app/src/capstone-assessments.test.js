@@ -43,16 +43,18 @@ describe('أسماء المستويات والسلّم', () => {
 describe('سجل التقييمات', () => {
   it('الخادم يكتب صفًا مع كل مراجعة وقرار: القبول والإعادة والتظلم وقرار التحديث', () => {
     const c = read('supabase/functions/leaders-api/capstone.ts');
-    for (const d of ['return', 'accept', 'update_keep', 'update_accept']) expect(c).toMatch(new RegExp(`recordAssessment\\(p, \\{ kind: 'expert', decision: '${d}'`));
+    for (const d of ['accept', 'update_keep', 'update_accept']) expect(c).toMatch(new RegExp(`recordAssessment\\(p, \\{ kind: 'expert', decision: '${d}'`));
+    // الإعادة وطلب التعديل في الموضع نفسه (المرحلة الثانية): «request» حين حُفظ الطلب، وإلا «return»
+    expect(c).toMatch(/recordAssessment\(p, \{ kind: 'expert', decision: request && requestId \? 'request' : 'return'/);
     expect(c).toMatch(/recordAssessment\(p, \{ kind: 'appeal', decision: decision === 'rescored' \? 'rescore' : 'uphold'/);
-    expect(read('supabase/functions/leaders-api/admin.ts')).toMatch(/'capstone_assessments', 'capstone_versions'\] as const/);
+    expect(read('supabase/functions/leaders-api/admin.ts')).toMatch(/'capstone_assessments', 'capstone_change_requests', 'capstone_versions'\] as const/);
   });
   it('الترحيل متسامح، ويسجل اسمه، وقيود النوع والقرار تطابق المنطق', () => {
     expect(SQL.split('\n').slice(0, 15).join('\n')).toMatch(/^-- deploy-gate: tolerant/m);
     expect(SQL).toContain(`insert into leaders.schema_migrations (name) values ('${NAME}')`);
     expect(SQL).toContain(`kind in (${ASSESSMENT_KINDS.map((k) => `'${k}'`).join(', ')})`);
     // قرار baseline أُضيف في ترحيل المرحلة الأولى (20261203130100) الذي يوسّع القيد، فالقائمة هنا ما قبله
-    expect(SQL).toContain(`decision in (${ASSESSMENT_DECISIONS.filter((k) => k !== 'baseline').map((k) => `'${k}'`).join(', ')})`);
+    expect(SQL).toContain(`decision in (${ASSESSMENT_DECISIONS.filter((k) => !['baseline', 'request'].includes(k)).map((k) => `'${k}'`).join(', ')})`);
     // لا حذف ولا نقل لبيانات قائمة: أوامر الترحيل (لا تعليقه) بلا drop table ولا delete ولا truncate ولا update
     const code = SQL.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
     expect(code).not.toMatch(/\b(drop table|delete from|truncate|update leaders\.)/i);

@@ -19,6 +19,7 @@ function world() {
     capstone_shares: [{ id: U(1), participant_id: P }], capstone_share_notes: [{ share_id: U(1), participant_id: P }],
     capstone_updates: [{ participant_id: P }], capstone_versions: [{ id: U(2), participant_id: P, version: 1 }],
     capstone_assessments: [{ participant_id: P, version_id: U(2), kind: 'expert', decision: 'return' }],
+    capstone_change_requests: [{ id: U(3), participant_id: P, scope: 'chapters', chapters: ['raid'], status: 'open', version_id: U(2) }],
     points_ledger: [{ participant_id: P, points: 40 }], capstone_resets: [], audit_log: [],
   };
   installFake(t);
@@ -28,13 +29,14 @@ function world() {
 Deno.test('تصفير المبادرة: الأرشيف كامل أولًا، ثم تُحذف أجزاء المبادرة وحدها', async () => {
   const t = world();
   const r: any = await A.resetInitiative(admin, { participant_id: P, confirm_name: ' يحيى الأحمد ' });
-  assertEquals(r.counts, { capstone: 1, submissions: 2, capstone_share_notes: 1, capstone_shares: 1, capstone_updates: 1, capstone_assessments: 1, capstone_versions: 1 });
+  assertEquals(r.counts, { capstone: 1, submissions: 2, capstone_share_notes: 1, capstone_shares: 1, capstone_updates: 1, capstone_assessments: 1, capstone_change_requests: 1, capstone_versions: 1 });
   // سجل التقييمات يُؤرشف مع النسخ ثم يُحذف قبلها لأنه يشير إليها
   assertEquals(t.capstone_resets[0].archived.capstone_assessments.map((x: Row) => x.decision), ['return']);
+  assertEquals(t.capstone_resets[0].archived.capstone_change_requests.map((x: Row) => x.status), ['open']);
   assertEquals(t.capstone_resets.length, 1);
   assertEquals(t.capstone_resets[0].archived.submissions.map((x: Row) => x.model_id).sort(), [CH, RAID].sort());
   assertEquals(t.capstone_resets[0].archived.capstone.status, 'returned');
-  assertEquals(t.capstones.length + t.capstone_shares.length + t.capstone_share_notes.length + t.capstone_updates.length + t.capstone_assessments.length + t.capstone_versions.length, 0);
+  assertEquals(t.capstones.length + t.capstone_shares.length + t.capstone_share_notes.length + t.capstone_updates.length + t.capstone_assessments.length + t.capstone_change_requests.length + t.capstone_versions.length, 0);
   // اتفاق التعلم (نموذج مكتبة لا فصل) والنقاط باقية
   assertEquals(t.model_submissions.map((x) => x.model_id), [AGREE]);
   assertEquals(t.points_ledger.length, 1);
@@ -49,7 +51,7 @@ Deno.test('اسم لا يطابق: لا أرشيف ولا حذف', async () => {
 
 Deno.test('مبادرة فارغة: لا أرشيف ولا سطر سجل', async () => {
   const t = world();
-  for (const k of ['model_submissions', 'capstones', 'capstone_shares', 'capstone_share_notes', 'capstone_updates', 'capstone_assessments', 'capstone_versions']) t[k].length = 0;
+  for (const k of ['model_submissions', 'capstones', 'capstone_shares', 'capstone_share_notes', 'capstone_updates', 'capstone_assessments', 'capstone_change_requests', 'capstone_versions']) t[k].length = 0;
   const r: any = await A.resetInitiative(admin, { participant_id: P, confirm_name: 'يحيى الأحمد' });
   assertEquals([r.empty, t.capstone_resets.length, t.audit_log.length], [true, 0, 0]);
 });
@@ -57,7 +59,9 @@ Deno.test('مبادرة فارغة: لا أرشيف ولا سطر سجل', async
 Deno.test('قبل ترحيل سجل التقييمات: التصفير يعمل ويعدّه فارغًا', async () => {
   const t = world();
   delete t.capstone_assessments;
-  installFake(t, { fail: (table) => (table === 'capstone_assessments' ? { code: 'PGRST205', message: 'relation capstone_assessments not found' } : null) });
+  delete t.capstone_change_requests;
+  const missing = new Set(['capstone_assessments', 'capstone_change_requests']);
+  installFake(t, { fail: (table) => (missing.has(table) ? { code: 'PGRST205', message: `relation ${table} not found` } : null) });
   const r: any = await A.resetInitiative(admin, { participant_id: P, confirm_name: 'يحيى الأحمد' });
-  assertEquals([r.counts.capstone_assessments, r.counts.capstone_versions, t.capstone_versions.length], [0, 1, 0]);
+  assertEquals([r.counts.capstone_assessments, r.counts.capstone_change_requests, r.counts.capstone_versions, t.capstone_versions.length], [0, 0, 1, 0]);
 });

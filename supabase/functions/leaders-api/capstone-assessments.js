@@ -11,8 +11,9 @@ import { fingerprint } from './doc-quality.js';
 // second: الرأي الثاني (المرحلة الرابعة)، appeal: قرار التظلم
 export const ASSESSMENT_KINDS = Object.freeze(['expert', 'ai', 'second', 'appeal']);
 // accept وreturn: قرار المراجعة. rescore وuphold: قرار التظلم. update_accept وupdate_keep: قرار طلب تحديث الجوهر بعد الاعتماد.
-// baseline: تقييم خط الأساس بالمعيار نفسه (المرحلة الأولى، الترحيل 20261203130100)، ومنه يُقاس النمو
-export const ASSESSMENT_DECISIONS = Object.freeze(['accept', 'return', 'rescore', 'uphold', 'update_accept', 'update_keep', 'baseline']);
+// baseline: تقييم خط الأساس بالمعيار نفسه (المرحلة الأولى، الترحيل 20261203130100)، ومنه يُقاس النمو.
+// request: طلب تعديل بنطاق وموعد (المرحلة الثانية، الترحيل 20261203130200)
+export const ASSESSMENT_DECISIONS = Object.freeze(['accept', 'return', 'rescore', 'uphold', 'update_accept', 'update_keep', 'baseline', 'request']);
 
 /** المعيار المطبَّق كما يُحفظ: لكل بُعد مفتاحه وعنوانه وإطاره ومراسيه (بمستوى المشارك) ووزنه يوم القرار.
  * @param {any[]} rubric من rubricFor @param {string|null} weighted إطار الأولوية (rubricPriority)، وزنه 2 */

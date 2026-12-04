@@ -12,7 +12,7 @@ import { participant as adminParticipant, answersReview } from './admin.ts';
 import type { Actor } from './admin.ts';
 import { advisorCohorts, myParticipantIds } from './advisor.ts';
 import * as F from './final.ts';
-import { annexesFor, assessBaseline, cardNoteFor, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRubricFor } from './capstone.ts';
+import { annexesFor, assessBaseline, cardNoteFor, changeRequestPanel, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRubricFor } from './capstone.ts';
 import { docTicket } from './pdf-ticket.ts';
 import * as H from './hall.ts';
 import { capstoneSettingsOf, participantMilestone } from './programs.ts';
@@ -455,7 +455,9 @@ export async function capstoneDoc(e: any, b: Body) {
   const cardNote = reviewer ? await cardNoteFor(pid, doc?.meta?.status).catch(() => null) : null;
   // معيار البرنامج أو الدفعة (المرحلة هـ) للمراجع الفعلي حين تنتظر الوثيقة قراره، فيقيّم بما أُعلن للمشارك
   const rubric = reviewer && doc?.meta?.status === 'submitted' ? await reviewRubricFor(pid).catch(() => null) : null;
-  return { success: true, doc, pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
+  // طلب التعديل (الوثيقة الحية، المرحلة الثانية) للمراجع الفعلي: القرار الثالث إن فعّله البرنامج، والطلب المفتوح على المعادة
+  const changeRequest = reviewer ? await changeRequestPanel(pid, doc?.meta?.status || null) : null;
+  return { success: true, doc, pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
 }
 
 // ── مسيرة الوثيقة من البوابة (الوثيقة الحية، المرحلة الأولى): للمراجع الفعلي وحده، كما يرى الفرق ويقرر ──

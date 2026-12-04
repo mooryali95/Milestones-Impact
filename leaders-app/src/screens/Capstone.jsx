@@ -18,6 +18,7 @@ import Discovery from './Discovery.jsx';
 import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leaders-api/stuck.js';
 import { GuidanceButton } from './Guidance.jsx';
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
+import { CHANGE_REQUEST_AR, dueLineAr } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { AUTHENTICITY_AR, CARD_WAIT_LINE_AR, cardPasses, cardStartLineAr, cardStartTitleAr, cardWaitTitleAr, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CAPSTONE_UNDER_REVIEW_AR, CAPSTONE_WITHDRAW_AR, doerAr, revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { countAr, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
@@ -495,6 +496,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           <small className="muted">{DOC_RETURNED_AR} عدّل الفصول ثم أعد التقديم.</small>
         </div>
       ))}
+      {/* طلب التعديل (الوثيقة الحية، المرحلة الثانية): ما طُلب تعديله قبل موعده، بفصوله وملاحظة خبيره. ما سواه مقفل */}
+      {c.status === 'returned' && d.change_request && <ChangeRequestCard r={d.change_request} sections={d.sections} onOpen={openSection} />}
       {/* عند المراجعة: سطر محايد، ومعه السحب للتعديل ما دامت المراجعة لم تبدأ (canWithdraw) */}
       {c.status === 'submitted' && (
         <div className="card cp-review" data-testid="under-review">
@@ -737,6 +740,27 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
 
 // «مسيرة وثيقتك» (الوثيقة الحية، المرحلة الأولى): محطات الوثيقة بتواريخها وأسمائها وحدها، بلا أرقام نسخ ولا رأي آلي،
 // ونموه بعد الاعتماد بأسماء المستويات بُعدًا ببُعد. مطوية تُجلب عند فتحها (capstone.journey)، ولا تُعرض إن تعذّرت
+// «مطلوب تعديله قبل تاريخ»: الفصول بملاحظاتها وزر فتح كل منها، أو الوثيقة كلها. بلا معرّف ولا صاحب فعل
+export function ChangeRequestCard({ r, sections = [], onOpen }) {
+  const idOf = (key) => sections.find((x) => x.key === key)?.id || null;
+  return (
+    <div className={`card cp-review${r.overdue ? ' bad' : ''}`} data-testid="change-request">
+      <h2>{dueLineAr(dateAr(r.due_date))}</h2>
+      {r.overdue && <p className="small"><span className="chip bad">{CHANGE_REQUEST_AR.overdue}</span></p>}
+      {r.scope === 'whole' && <p className="small">{CHANGE_REQUEST_AR.whole}</p>}
+      {r.chapters.length > 0 && (
+        <ul className="stack" style={{ gap: 6 }}>{r.chapters.map((ch) => (
+          <li key={ch.key}>
+            {idOf(ch.key) ? <button type="button" className="link" onClick={() => onOpen(idOf(ch.key))}>{ch.title}</button> : <b>{ch.title}</b>}
+            {ch.note && <p className="small muted" style={{ whiteSpace: 'pre-wrap' }}>{ch.note}</p>}
+          </li>
+        ))}</ul>
+      )}
+      <small className="muted">{r.scope === 'whole' ? CHANGE_REQUEST_AR.noteWhole : CHANGE_REQUEST_AR.note}</small>
+    </div>
+  );
+}
+
 export function DocJourneyCard() {
   const [open, setOpen] = useState(false);
   const [j, setJ] = useState(null);
