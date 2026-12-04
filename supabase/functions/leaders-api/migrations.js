@@ -248,6 +248,7 @@ export const MIGRATIONS = [
   '20261204100100_leaders_capstone_baseline',
   '20261204100200_leaders_capstone_change_requests',
   '20261204150000_leaders_settle_payment',
+  '20261204150100_leaders_merge_capstone_versions',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -406,4 +407,5 @@ export const MIGRATION_GATES = {
   '20261204100100_leaders_capstone_baseline': ["tolerant", "الخط يُجمَّد ويُقرأ بكتابة متسامحة (capstone.ts freezeBaseline وjourneyFor)، فالاعتماد والتقديم والقرار تمضي قبله كما كانت"],
   '20261204100200_leaders_capstone_change_requests': ["tolerant", "الطلب يُكتب ويُقرأ بكتابة متسامحة (capstone.ts changeRequestOf وopenRequestFor)، فالإعادة والتقديم تمضي قبله كما كانت"],
   '20261204150000_leaders_settle_payment': ["tolerant", "قبله تسوّي payments.ts settleAtomic بمسار مشروط في الشفرة (PGRST202)، فلا يتوقف الدفع"],
+  '20261204150100_leaders_merge_capstone_versions': ["tolerant", "إعادة تعريف merge_participants وحدها بالتوقيع نفسه، لا جدول ولا عمود جديد، والشفرة تستدعيها كما كانت قبله وبعده"],
 };
