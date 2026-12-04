@@ -85,7 +85,6 @@
 .cp-progress b { font-size: var(--doc2-f0); }
 .cp-progress .bar { display: block; height: 6px; border-radius: var(--doc2-r); background: rgba(var(--rgb-brand-white), .16); overflow: hidden; }
 .cp-progress .bar i { display: block; height: 100%; width: calc(var(--p, 0) * 100%); background: var(--gold); }
-.cp-meter-note { opacity: .8; }
 .cp-left-head:empty { display: none; }
 .cp-left-head > p { margin: 0 0 var(--doc2-s0); }
 .cp-stuck { margin: var(--doc2-s0) 0 var(--doc2-s1); padding-inline-start: var(--doc2-s1); }
@@ -100,6 +99,8 @@
   .sp-top { display: grid; gap: var(--doc2-s0); position: sticky; top: calc(var(--topbar-h, 0px) + var(--demo-h, 0px) + 6px); z-index: 15; }
   .sp-top > .sp-bar { position: static; }
   .sp-top > .sp-act { display: block; width: 100%; }
+  /* الرأس اللاصق أطول (الفصول والإجراء): لا يُخفي التركيز ولا سبب المنع تحته (WCAG 2.4.11) */
+  html:has(.sp-top) { scroll-padding-top: calc(var(--topbar-h, 0px) + var(--demo-h, 0px) + 110px); }
 }
 /* الفصل للكتابة أولًا على الهاتف: ترويسة الورقة للطباعة وحدها، ووضع التركيز يختصر رأس الفصل إلى عنوانه */
 @media screen and (max-width: 900px) {

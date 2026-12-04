@@ -6,11 +6,12 @@
 //   فعل التقديم وعناوين ما بقي: TERMS.submit وDOC_TERMS_AR في labels.js
 //   اسم حالة الوثيقة للمشارك:    capstoneStage في capstone-stage.js
 //   ظهور مرحلة الراعي:           sponsorStepOn في capstone-stage.js
+//   ظهور الجاهزية بعد القرار:    readinessShown في doc-summary.js
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isClosingSection, isRequiredChapter } from '../../supabase/functions/leaders-api/chapter-state.js';
-import { beforeSubmit, chapterPosition, chapterStateAr, chapterTally, docLineAr, docProgress, DOC_READY_AR, positionAr, progressAr } from '../../supabase/functions/leaders-api/doc-summary.js';
+import { beforeSubmit, chapterPosition, chapterStateAr, chapterTally, docLineAr, docProgress, DOC_READY_AR, positionAr, progressAr, readinessShown } from '../../supabase/functions/leaders-api/doc-summary.js';
 import { canSubmit, readiness, submitTasks } from '../../supabase/functions/leaders-api/capstone.js';
 import { capstoneStage, sponsorStepOn, STAGE_STEPS } from '../../supabase/functions/leaders-api/capstone-stage.js';
 import { DOC_RETURNED_AR, DOC_TERMS_AR, PROGRESS_TERMS_AR, TERMS } from '../../supabase/functions/leaders-api/labels.js';
@@ -135,5 +136,15 @@ describe('لا مستهلك يعيد الحساب', () => {
     expect(sponsorStepOn({ sponsor_email: 'x@y' })).toBe(false);
     expect(sponsorStepOn({ sponsor_endorsement: true, sponsor_email: 'x@y' })).toBe(true);
     expect(sponsorStepOn({ sponsor_endorsement: true })).toBe(false);
+  });
+  it('ظهور الجاهزية بقاعدة واحدة في الوثيقة والرحلة وبوابة الجهة، تغيب بعد القرار', () => {
+    for (const st of ['draft', 'submitted', 'returned', null]) expect(readinessShown(st)).toBe(true);
+    for (const st of ['accepted', 'approved']) expect(readinessShown(st)).toBe(false);
+    const files = ['leaders-app/src/screens/Capstone.jsx', 'leaders-app/src/screens/Activities.jsx', 'leaders-app/src/screens/OrgPortal.jsx'];
+    for (const p of files) {
+      const s = code(read(p));
+      expect(s, p).toMatch(/readinessShown\(\w+\.status\)/);
+      expect(s, p).not.toMatch(/\bDECIDED\b|status\s*!==\s*'approved'\s*&&\s*\w+\.readiness|[{]\s*\w+\.readiness\s*!=\s*null\s*\?/);
+    }
   });
 });

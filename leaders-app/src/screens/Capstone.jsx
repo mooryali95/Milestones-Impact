@@ -32,7 +32,7 @@ import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/d
 import { continueOf, Meaning, Spine } from './InitiativeMap.jsx';
 import SummaryChapter from './SummaryChapter.jsx';
 import { trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
-import { beforeSubmit, continueAr, docProgress, docRoleAr, docScoreAr, DOC_READY_AR, progressAr, READINESS_NOT_QUALITY_AR } from '../../../supabase/functions/leaders-api/doc-summary.js';
+import { beforeSubmit, continueAr, docProgress, docRoleAr, docScoreAr, DOC_READY_AR, progressAr, READINESS_NOT_QUALITY_AR, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import { sponsorStepOn } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { afterOf, chapterState, LENS, readinessQuestions, recentChanges, unitsFor, whereOf } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import SharePanel, { ShareCard, Toggle } from './Share.jsx';
@@ -130,8 +130,6 @@ export function QrOption({ state, onSaved }) {
 }
 
 const STATUS_CHIP = { draft: '', submitted: 'gold', returned: 'bad', accepted: 'gold', approved: 'ok' };
-// ما بعد القرار (مقيَّمة أو معتمدة): لا حلقة جاهزية بجوار الدرجة
-const DECIDED = new Set(['accepted', 'approved']);
 const FLOW = [['draft', 'بناء الفصول'], ['submitted', 'مراجعة المستشار'], ['accepted', 'تأييد الراعي'], ['approved', 'الاعتماد']];
 // طور «تأييد الراعي» لمن له راعٍ وحده: بريد راعٍ في البطاقة أو حالة تأييد مسجلة
 export const flowFor = (hasSponsor) => (hasSponsor ? FLOW : FLOW.filter(([k]) => k !== 'accepted'));
@@ -486,7 +484,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const trySubmit = () => {
     if (d.can_submit && !attest) { setMsg({ err: 'أكّد الإقرار أولًا', attest: true }); const a = document.getElementById('cp-attest'); a?.scrollIntoView?.({ block: 'center' }); a?.focus(); }
     else if (d.can_submit) { setAskSubmit(true); document.getElementById('cp-act')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); }
-    else document.getElementById('cp-tasks-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else { document.getElementById('cp-tasks-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); document.getElementById('cp-submit-why')?.focus({ preventScroll: true }); }
   };
   // الإجراء الرئيس الواحد على الهاتف (المرحلة 2): «تابع: الفصل التالي» ثم «قدّم الوثيقة» حين تجهز، ذهبي حين يمكن فعله.
   // الفصل التالي من مصدر الخط نفسه (continueOf)، والجاهزية من الخادم (can_submit)
@@ -526,7 +524,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         </div>
         <div className="cp-hero-side">
           {/* الجاهزية مقياس ما قبل القرار: بعده تبقى الدرجة وحدها، فلا تجاور 92٪ درجة 71 */}
-          {!DECIDED.has(c.status) && <Meter value={d.readiness} min={d.ready_min} />}
+          {readinessShown(c.status) && <Meter value={d.readiness} min={d.ready_min} />}
           <span className={`chip ${stage ? stage.tone : STATUS_CHIP[c.status] || ''}`} data-testid="cp-stage" data-stage={stage?.key} aria-label={`حالة الوثيقة: ${stage ? stage.label : c.status_title}`}>{stage ? stage.label : c.status_title}</span>
           {stage?.appeal_label && <span className="chip warn" data-testid="cp-appeal-chip">{stage.appeal_label}</span>}
           {c.status !== 'approved' && <GuidanceButton className="btn ghost sm cp-guidance" badge guidance={me.guidance} context="capstone" consultTitle="استشارة لمبادرتك" open={gdOpen} onOpenChange={(o) => { setGdOpen(o); if (!o) setAsk(null); }} focus={ask} />}
@@ -661,7 +659,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
               head={(
                 <div className="cp-left-head" data-testid="before-submit">
                   {/* لا زر معطل بلا سبب ظاهر: سبب canSubmit نفسه رأس القائمة، وزر التقديم بعدها يشير إليه (aria-describedby) */}
-                  {!d.can_submit && <p className="alert warn small cp-blocker" role="status" id="cp-submit-why" data-testid="submit-blocker">{d.blocker || 'لا تُقدَّم الوثيقة الآن.'}</p>}
+                  {!d.can_submit && <p className="alert warn small cp-blocker" role="status" id="cp-submit-why" tabIndex={-1} data-testid="submit-blocker">{d.blocker || 'لا تُقدَّم الوثيقة الآن.'}</p>}
                   {before.ready && <p data-testid="before-ready"><b>{DOC_READY_AR}</b></p>}
                   {/* بلا قائمة مهام من الخادم: ما بقي بأسمائه من القاعدة نفسها (beforeSubmit) */}
                   {!before.ready && !d.tasks && before.left.length > 0 && <p data-testid="before-left">بقي: {before.left.join('، ')}</p>}

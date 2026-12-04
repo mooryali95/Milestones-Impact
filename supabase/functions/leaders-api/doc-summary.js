@@ -95,3 +95,5 @@ export const continueAr = (next) => (!next ? '' : chapterState(next) === 'note' 
 
 export const DOC_READY_AR = DOC_TERMS_AR.ready;
 export const READINESS_NOT_QUALITY_AR = 'لا تقيس جودة المحتوى';
+/** ظهور الجاهزية للمشارك والجهة بقاعدة واحدة: تغيب بعد القرار (مقيَّمة أو معتمدة) فلا تجاور الدرجة. شاشة الإدارة تبقيها للفريق */
+export const readinessShown = (status) => !['accepted', 'approved'].includes(String(status || 'draft'));

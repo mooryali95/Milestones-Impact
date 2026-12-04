@@ -148,6 +148,7 @@ function Video({ item, open, onRefresh }) {
 
 import { DAY_STATE_AR } from '../../../supabase/functions/leaders-api/nadwa-days.js';
 import { COACH_STATUS, countAr, DIMENSIONS, fmtPct, PROGRESS_TERMS_AR, READ_STATUS, SESSION_MODE_AR, sessionsBookedAr, SUBMISSION_STATUS } from '../../../supabase/functions/leaders-api/labels.js';
+import { readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import { capstoneStage } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { SITES } from '../../../supabase/functions/_shared/sites.js';
 import { linkPending, SESSION_LINK_LATER_AR, SESSION_TBD_AR } from '../../../supabase/functions/leaders-api/logic.js';
@@ -411,7 +412,7 @@ function ModelLink({ a, onCapstone }) {
     </div>
   );
   const label = a.type === 'capstone'
-    ? `${capStatusAr(a.status)}${a.readiness != null ? ` · ${PROGRESS_TERMS_AR.readiness} ${fmtPct(a.readiness)}` : ''}`
+    ? `${capStatusAr(a.status)}${a.readiness != null && readinessShown(a.status) ? ` · ${PROGRESS_TERMS_AR.readiness} ${fmtPct(a.readiness)}` : ''}`
     : `${a.title ? `«${a.title}» · ` : ''}${MODEL_STATUS[a.status] || 'لم يبدأ'}${!a.done && a.status === 'submitted' && a.accept === 'reviewed' ? ' · يكتمل بتقييم المستشار' : ''}`;
   return (
     <div className="act-model row between">
