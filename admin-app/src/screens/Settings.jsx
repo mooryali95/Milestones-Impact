@@ -288,7 +288,7 @@ function Users({ me, onDirty }) {
                         {Object.entries(ROLE_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                       </select>
                     </td>
-                    <td><span style={{ fontSize: '.7rem', padding: '2px 7px', borderRadius: 99, background: u.totp_enabled ? 'rgba(var(--rgb-4a7a3a), .1)' : 'var(--sand-light)', color: u.totp_enabled ? 'var(--st-ok)' : 'var(--ink-faint)' }}>{u.totp_enabled ? '✓ نشط' : u.passkey_only ? 'مفتاح فقط' : '—'}</span>
+                    <td><span style={{ fontSize: '.7rem', padding: '2px 7px', borderRadius: 99, background: u.totp_enabled ? 'rgba(var(--rgb-4a7a3a), .1)' : 'var(--sand-light)', color: u.totp_enabled ? 'var(--st-ok)' : 'var(--ink-faint-text)' }}>{u.totp_enabled ? '✓ نشط' : u.passkey_only ? 'مفتاح فقط' : '—'}</span>
                       {me.is_owner && !u.is_owner && (u.totp_enabled || u.passkey_only || u.passkeys > 0) && (
                         <button className="btn-ghost-small" style={{ marginInlineStart: 6 }} title="يدخل برمز البريد ثم يضبط وسيلته من جديد"
                           onClick={() => resetAccess(u)}>إعادة الوصول</button>

@@ -153,8 +153,8 @@
   background: color-mix(in srgb, var(--jt-primary) 10%, transparent); }
 .jt-ghost span { position: absolute; bottom: calc(100% + 4px); inset-inline-start: 0; max-width: 420px; padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 700;
   color: #fff; background: var(--jt-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.jt-ghost.bad { border-color: var(--st-bad, #a23b2a); background: color-mix(in srgb, var(--st-bad, #a23b2a) 9%, transparent); }
-.jt-ghost.bad span { background: var(--st-bad, #a23b2a); white-space: normal; }
+.jt-ghost.bad { border-color: var(--st-bad, #a23b2a); background: color-mix(in srgb, var(--st-bad-fill, #a23b2a) 9%, transparent); }
+.jt-ghost.bad span { background: var(--st-bad-fill, #a23b2a); white-space: normal; }
 .jt-drag-live { margin: 8px 0 0; font-size: 12px; color: var(--jt-muted); }
 @media (prefers-reduced-motion: reduce) { .jt-ghost { transition: none; } }
 
