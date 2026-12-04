@@ -457,7 +457,9 @@ export async function capstoneDoc(e: any, b: Body) {
   const rubric = reviewer && doc?.meta?.status === 'submitted' ? await reviewRubricFor(pid).catch(() => null) : null;
   // طلب التعديل (الوثيقة الحية، المرحلة الثانية) للمراجع الفعلي: القرار الثالث إن فعّله البرنامج، والطلب المفتوح على المعادة
   const changeRequest = reviewer ? await changeRequestPanel(pid, doc?.meta?.status || null) : null;
-  return { success: true, doc, pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
+  // الرأي الآلي المقترح (المرحلة الثالثة) للمراجع الفعلي وحده والوثيقة بانتظار قراره، إن فعّله البرنامج
+  const ai = reviewer && doc?.meta?.status === 'submitted' ? await import('./capstone-ai.ts').then((A) => A.aiPanelFor(pid, 'submitted')).catch(() => null) : null;
+  return { success: true, doc, pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(ai ? { ai } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
 }
 
 // ── مسيرة الوثيقة من البوابة (الوثيقة الحية، المرحلة الأولى): للمراجع الفعلي وحده، كما يرى الفرق ويقرر ──

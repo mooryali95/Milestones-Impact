@@ -3,11 +3,12 @@
 // من قائمة مسموحة، ومهلة إعادة الإرسال بعد انتهاء الدفعة، ومعاينة الوقت بالمستويات الثلاثة. الافتراض والتنظيف من capstone.js وحده
 // (capstoneConfig)، والمهلة من إعداد التقييم النهائي (final_eval) فلا تُكتب في مكانين. يصل الدفعات بعد حفظ نسخة للبرنامج
 import React, { useEffect, useState } from 'react';
-import { L, withRunningReason } from '../leaders.js';
+import { isSuperAdmin, L, withRunningReason } from '../leaders.js';
 import { Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { capstoneConfig, capstoneSettingsDiff } from '../../../supabase/functions/leaders-api/capstone.js';
 import { DIM_AR, LEVELS } from '../../../supabase/functions/leaders-api/labels.js';
 import { INITIATIVE_TYPES, INITIATIVE_TYPE_OTHER } from '../../../supabase/functions/leaders-api/initiative-type.js';
+import { AI_AGREEMENT_MIN, AI_AR, AI_EVAL_DEFAULT_DOCS, AI_EVAL_MAX_DOCS, AI_EVAL_MIN_DOCS } from '../../../supabase/functions/leaders-api/capstone-ai.js';
 
 const levelAr = (k) => LEVELS.find((l) => l.key === k)?.title || k;
 
@@ -35,6 +36,7 @@ function customChips(c) {
   if ('appeal_days' in x) out.push(`مهلة التظلم ${x.appeal_days} أيام`);
   if ('show_final_before_submit' in x) out.push(x.show_final_before_submit ? 'التقييم الختامي ظاهر قبل التقديم' : 'التقييم الختامي بعد التقديم');
   if ('change_requests' in x) out.push(x.change_requests ? 'طلب تعديل فصول بموعد' : 'بلا طلب تعديل فصول');
+  if ('ai_suggest' in x) out.push(x.ai_suggest ? 'الرأي الآلي للمراجع مفعّل' : 'بلا رأي آلي');
   return out;
 }
 
@@ -72,6 +74,66 @@ export function RubricEditor({ value, base, limits, levels, onChange }) {
         <button type="button" className="btn-sm ghost" onClick={() => onChange(null)}>عُد إلى المعيار الأصل</button>
       </div>
     </div>
+  );
+}
+
+// اختبار توافق الرأي الآلي (الوثيقة الحية، المرحلة الثالثة): أداة إدارية يشغّلها المدير العام، فيقيّم النموذج وثائق قيّمها
+// خبراء سابقًا ويُقارن مستواه بمستواهم في كل بعد. التفعيل محجوب حتى يبلغ التوافق الحد. البنود مستويات بلا نص ولا اسم
+export function AiEvalPanel() {
+  const { toast, confirm } = useUI();
+  const [s, setS] = useState(null);
+  const [n, setN] = useState(String(AI_EVAL_DEFAULT_DOCS));
+  const [busy, setBusy] = useState('');
+  const load = () => L('admin.capstone-ai-eval', {}).then((r) => { if (r.success) setS(r); });
+  useEffect(() => { load(); }, []);
+  // الجاري يُستكمل في الخادم، والشاشة تقرأ تقدمه كل عشرين ثانية ما دامت مفتوحة
+  useEffect(() => { if (s?.eval?.status !== 'running') return undefined; const t = setInterval(load, 20_000); return () => clearInterval(t); }, [s?.eval?.status]);
+  if (!s) return null;
+  const e = s.eval;
+  const act = async (action, body, ask) => {
+    if (ask && !(await confirm(ask))) return;
+    setBusy(action);
+    const r = await L(action, body);
+    setBusy('');
+    if (!r.success) return toast(r.message);
+    setS(r);
+  };
+  const gateLine = s.gate?.ok ? AI_AR.evalPassed : s.gate?.message || AI_AR.evalNone;
+  return (
+    <section className="sd-sec" aria-labelledby="sd-h-ai-eval" data-testid="ai-eval">
+      <h4 id="sd-h-ai-eval">{AI_AR.evalTitle}</h4>
+      <p className="sd-help">{AI_AR.evalNote} الحد {AI_AGREEMENT_MIN}٪ على {AI_EVAL_MIN_DOCS} وثائق على الأقل.</p>
+      <p className={s.gate?.ok ? 'la-chip ok' : 'la-chip warn'} role="status" data-testid="ai-gate">{gateLine}</p>
+      {e && (
+        <div className="stack" data-testid="ai-eval-report">
+          <p className="small">آخر تشغيل: {e.status === 'running' ? `${AI_AR.evalRunning} (${s.progress?.done || 0} من ${s.progress?.total || 0})` : e.status === 'done' ? 'اكتمل' : e.status === 'cancelled' ? 'أُوقف' : 'تعذّر'}
+            {e.agreement != null && <> · التوافق <b>{e.agreement}٪</b> · التطابق التام {e.exact}٪ · على {e.compared} وثائق</>}</p>
+          {!!Object.keys(e.by_criterion || {}).length && (
+            <div className="sd-table"><table className="la-table"><thead><tr><th scope="col">المعيار</th><th scope="col">التوافق</th><th scope="col">التطابق التام</th><th scope="col">الأزواج</th></tr></thead>
+              <tbody>{Object.entries(e.by_criterion).map(([k, b]) => {
+                const title = s.items?.[0]?.criteria?.find((x) => x.key === k)?.title || k;
+                return <tr key={k}><th scope="row">{title}</th><td>{b.agreement}٪</td><td>{b.exact}٪</td><td>{b.pairs}</td></tr>;
+              })}</tbody></table></div>
+          )}
+          {!!s.items?.length && (
+            <details><summary className="small">البنود وثيقةً وثيقة (مستوى الخبير مقابل الرأي الآلي)</summary>
+              <ol className="small">{s.items.map((it) => (
+                <li key={it.n}>{it.status === 'done' ? it.criteria.map((x) => `${x.title}: ${x.expert} مقابل ${x.ai ?? 'لا شيء'}`).join('، ') : it.status === 'failed' ? `تعذّر (${it.error || ''})` : 'بالانتظار'}</li>
+              ))}</ol></details>
+          )}
+        </div>
+      )}
+      {isSuperAdmin() && (
+        <div className="la-row">
+          {e?.status === 'running'
+            ? <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={() => act('admin.capstone-ai-eval-cancel', { eval_id: e.id }, 'يُوقف الاختبار، وما اكتمل من بنوده لا يُحتسب. متابعة؟')}>{busy ? 'لحظة…' : AI_AR.evalCancel}</button>
+            : <>
+              <label className="sd-row">عدد الوثائق<input className="sd-num" type="number" min={AI_EVAL_MIN_DOCS} max={AI_EVAL_MAX_DOCS} value={n} onChange={(x) => setN(x.target.value)} /></label>
+              <button type="button" className="btn-sm" disabled={!!busy} data-testid="ai-eval-run" onClick={() => act('admin.capstone-ai-eval-start', { sample: Number(n) }, `يُرسل نص ${n} وثائق قيّمها خبراء سابقًا، بلا اسم ولا جهة، إلى النموذج ليُقارن رأيه برأيهم. لكل وثيقة كلفة استدعاء. متابعة؟`)}>{busy ? 'لحظة…' : AI_AR.evalRun}</button>
+            </>}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -139,6 +201,7 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
               <Row label="أقل جاهزية للإرسال (٪)" hint="من 50 إلى 100"><input className="sd-num" type="number" min="50" max="100" value={c.ready_min} onChange={(e) => setC({ ...c, ready_min: e.target.value })} /></Row>
               <Row label="جولات التحسين بعد ملاحظات المستشار" hint="من 0 إلى 5"><input className="sd-num" type="number" min="0" max="5" value={c.max_revisions} onChange={(e) => setC({ ...c, max_revisions: e.target.value })} /></Row>
               <Row check label="طلب تعديل فصول محددة بموعد" hint="قرار ثالث للمراجع بعد القبول والإعادة: يفتح للمشارك ما طُلب تعديله وحده، ويُحسب من جولات التحسين نفسها"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.change_requests} onChange={(e) => setC({ ...c, change_requests: e.target.checked })} data-testid="change-requests" /></Row>
+              <Row check label={AI_AR.setting} hint={d.ai_gate?.ok || c.ai_suggest ? AI_AR.settingHint : `${AI_AR.settingHint}. ${d.ai_gate?.message || AI_AR.gateBlocked}`}><input type="checkbox" className="sd-switch" role="switch" checked={!!c.ai_suggest} disabled={!c.ai_suggest && !d.ai_gate?.ok} onChange={(e) => setC({ ...c, ai_suggest: e.target.checked })} data-testid="ai-suggest" /></Row>
               <Row check label="يشترط راعيًا للمبادرة قبل الإرسال" hint="بريد الراعي في البطاقة"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_required} onChange={(e) => setC({ ...c, sponsor_required: e.target.checked })} /></Row>
               <Row check label="تأييد الراعي بعد القبول" hint="مطفأ افتراضيًا: الاعتماد للمستشار أو الخبير وحده"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_endorsement} onChange={(e) => setC({ ...c, sponsor_endorsement: e.target.checked })} /></Row>
               <Row check label="إظهار التقييم الختامي قبل تقديم الوثيقة" hint="لهذا البرنامج: للإدارة والمستشار، ويُعلَّم «جزئي» ما لم تُقدَّم الوثيقة. لا يغير ما يراه المشارك"><input type="checkbox" className="sd-switch" role="switch" checked={c.show_final_before_submit !== false} onChange={(e) => setC({ ...c, show_final_before_submit: e.target.checked })} data-testid="show-final-before-submit" /></Row>
@@ -186,6 +249,7 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
               ))}
             </section>
           </fieldset>
+          <AiEvalPanel />
           <section className="sd-sec" aria-labelledby="sd-h-time">
             <h4 id="sd-h-time">الوقت المحسوب للتقديم الأول</h4>
             <div className="sd-table">

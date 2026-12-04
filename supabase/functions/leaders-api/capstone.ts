@@ -396,14 +396,18 @@ async function standardOf(p: any, rubricDef: any = undefined): Promise<Standard>
   const priority = await participantPriority(p.id, levels, (t as any)?.priority_dimension || null);
   return { rubric: rubricFor(levels, def), weighted: rubricPriority(levels, priority) };
 }
-export async function recordAssessment(p: any, a: { kind: string; decision: string; scores?: any; notes?: any; note?: string | null; score?: number | null; by: string | null; as: string | null; standard?: Standard | null; rubricDef?: any }) {
+// المعيار المطبَّق للمشارك اليوم: للرأي الآلي (capstone-ai.ts) بالمصدر نفسه الذي يُحفظ به قرار الخبير
+export const assessmentStandardOf = (p: any) => standardOf(p);
+export async function recordAssessment(p: any, a: { kind: string; decision: string; scores?: any; notes?: any; note?: string | null; score?: number | null; by: string | null; as: string | null; standard?: Standard | null; rubricDef?: any; aiReview?: any }) {
   try {
     const std = a.standard || await standardOf(p, a.rubricDef);
     // خط الأساس ليس ما قُيّم في قرار المراجعة: آخر نسخة غيره (المرحلة الأولى)
     const { data: last } = await db.from('capstone_versions').select('id').eq('participant_id', p.id).neq('kind', 'baseline').order('version', { ascending: false }).limit(1);
     const row = assessmentRow({ participantId: p.id, versionId: ((last as any[]) || [])[0]?.id || null, kind: a.kind, decision: a.decision, scores: a.scores, notes: a.notes,
-      note: a.note ?? null, score: a.score ?? null, rubric: std.rubric, weighted: std.weighted, scale: DOC_SCALE_ID, by: a.by, as: a.as });
-    const { error } = await db.from('capstone_assessments').insert(row);
+      note: a.note ?? null, score: a.score ?? null, rubric: std.rubric, weighted: std.weighted, scale: DOC_SCALE_ID, by: a.by, as: a.as, aiReview: a.aiReview || null });
+    let { error } = await db.from('capstone_assessments').insert(row);
+    // عمود ai_review قبل ترحيله (20261204120000): يُحفظ القرار بلاه، فلا يضيع صف الخبير
+    if (error && missingColumn(error) && 'ai_review' in row) { const { ai_review: _r, ...rest } = row as any; ({ error } = await db.from('capstone_assessments').insert(rest)); }
     if (error) console.error('capstone assessment:', error.message || error);
   } catch (e) {
     console.error('capstone assessment:', e);
@@ -822,6 +826,8 @@ export async function submit(p: any, b: Body = {}) {
   const subVersion = await recordVersion(p.id, 'submit', subSnap, p.email);
   // التسليم بعد طلب تعديل يغلقه بنسخته (المرحلة الثانية)، فتظهر في المسيرة «إغلاق طلب التعديل»
   if (status === 'returned') await closeChangeRequest(p.id, subVersion, p.email);
+  // الرأي الآلي المقترح للمراجع (المرحلة الثالثة): يُطلب في الخلفية إن فعّله البرنامج، فلا يؤخر التقديم ولا يفشله
+  await import('./capstone-ai.ts').then((A) => { void A.suggestLater(subVersion); }).catch((e) => console.error('capstone ai queue:', (e as Error)?.message || e));
   // تأكيد للمشارك وإشعار لمراجعه (م2): بعد الحفظ والتسجيل، وتعذّر البريد لا يُفشل التقديم
   const mail = await submitMails(p, d.initiative, (d.capstone?.revisions || 0) > 0 || status === 'returned', cardPending).catch((e) => { console.error('capstone submit mail:', e); return { reviewer_notified: false }; });
   // غياب المراجع لا يُقال للمشارك أبدًا (قرار المالك 2026-11-30): ينبَّه به الإدارة والمشرف العام وحدهما (submitMails)
@@ -1591,6 +1597,8 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     decision_state: await decisionStateFor(c, (state as any).charterSub || null, p.id, core),
     // طلب التعديل (المرحلة الثانية): هل هو مفعّل في البرنامج وفصوله، والطلب المفتوح على المعادة
     change_request: await changeRequestPanel(p.id, c?.status || null, state),
+    // الرأي الآلي المقترح (المرحلة الثالثة) والوثيقة بانتظار القرار، إن فعّله البرنامج: يظهر في كل بعد بعد اختيار المستوى، ولا يراه المشارك
+    ai: await import('./capstone-ai.ts').then((A) => A.aiPanelFor(p.id, c?.status || null)).catch(() => null),
   };
 }
 
@@ -1941,6 +1949,8 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   const endorse = acceptCfg.sponsor_endorsement === true;
   let rubric;
   try { rubric = cleanRubric(b.scores, b.notes, rubricDef); } catch (e) { throw new Fail((e as Error).message); }
+  // الرأي الآلي (المرحلة الثالثة): ما اختلف فيه الخبير عنه بمستويين أو أكثر يلزمه سطر سبب، قبل أي كتابة. بلا رأي: null والقبول كما كان
+  const aiReviewed = await (await import('./capstone-ai.ts')).aiReviewForAccept(p, rubric.scores as Record<string, number>, b.ai_reasons, rubricFor((await levelsOf(p.id)).levels, rubricDef));
   // ما يمنع إتمام القبول يُفحص قبل أي كتابة. كان بريد الراعي يُفحص بعد حفظ القبول والدرجة، فتبقى الشاشة
   // على «بانتظار مراجعتك» والوثيقة مقبولة، ولا تصح «الإعادة للتحسين» التي تنصح بها الرسالة (التدقيق 2026-11-11)
   let waive = endorse ? String(b.waive_sponsor || '').trim().slice(0, 500) : '';
@@ -1966,7 +1976,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   await audit(actor, a.email, 'capstone.accept', 'capstones', p.id, null, { score, as: by, standard: { levels, weighted: rubricPriority(levels, priority) } });
   // سجل التقييمات قبل الاعتماد: الصف يُربط بنسخة الإرسال التي قُيّمت، لا بنسخة الاعتماد التي تليه
   await recordAssessment(p, { kind: 'expert', decision: 'accept', scores: rubric.scores, notes: rubric.notes, note, score, by: a.email, as: by,
-    standard: { rubric: rubricFor(levels, rubricDef), weighted: rubricPriority(levels, priority) } });
+    standard: { rubric: rubricFor(levels, rubricDef), weighted: rubricPriority(levels, priority) }, aiReview: aiReviewed });
   // البطاقة المسلَّمة التي لم تُراجَع تُحسم بقبول وثيقتها (settleCardWithDocument)؛ تعذّره يُسجَّل ولا يرد القبول
   await settleCardWithDocument(p.id, a.email, actor, by, now).catch((e) => console.error('card settle:', (e as Error)?.message || e));
   if (!endorse) {

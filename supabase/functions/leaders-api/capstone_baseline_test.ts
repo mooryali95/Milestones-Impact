@@ -99,7 +99,7 @@ Deno.test('تقييم خط الأساس بالمعيار نفسه، والنمو
   assertEquals(r.journey.baseline.scores, ALL(1));
   // حكم القبول ورأي آلي على النسخة نفسها: الآلي لا يصل المشارك ولا يدخل النمو
   t.capstone_assessments.push({ id: U(7), participant_id: P, version_id: V2, kind: 'expert', decision: 'accept', scores: { ...ALL(3), [RUBRIC[0].key]: 1 }, score: 70, rubric: t.capstone_assessments[0].rubric, rubric_fingerprint: t.capstone_assessments[0].rubric_fingerprint, author: 'x@x.sa', author_role: 'advisor', created_at: '2026-11-05T00:00:00Z' });
-  t.capstone_assessments.push({ id: U(8), participant_id: P, version_id: V2, kind: 'ai', decision: 'accept', scores: ALL(4), rubric: [], rubric_fingerprint: 'AI', created_at: '2026-11-06T00:00:00Z' });
+  t.capstone_assessments.push({ id: U(8), participant_id: P, version_id: V2, kind: 'ai', decision: 'suggest', scores: ALL(4), rubric: [], rubric_fingerprint: 'AI', created_at: '2026-11-06T00:00:00Z' });
   const me: any = await X.journey({ id: P });
   const keys = me.journey.items.map((x: Row) => x.key);
   assertEquals(keys, ['baseline', 'submit', 'resubmit', 'accept', 'approve']);

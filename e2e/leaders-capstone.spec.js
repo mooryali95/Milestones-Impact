@@ -290,6 +290,27 @@ test('المشارك: «مطلوب تعديله قبل» بفصوله وملاح
   await expect(page.locator('textarea[aria-labelledby="cp-summary-h"]')).toBeDisabled();
 });
 
+// الوثيقة الحية، المرحلة الثالثة: الرأي الآلي المقترح في كل بعد بعد اختيار المستوى ومطويًا، والاختلاف بمستويين يلزمه سطر سبب
+test('الإدارة: الرأي الآلي مطوي في كل بعد بعد اختيار المستوى، والاختلاف بمستويين يحجب القبول حتى يُكتب سببه', async ({ page }) => {
+  const ai = { status: 'ready', id: 'ai1', criteria: Object.fromEntries(RUBRIC.map((_, i) => [`k${i}`, { level: i === 0 ? 1 : 4, level_ar: i === 0 ? 'دون المطلوب' : 'متميز', evidence: ['نخفض زمن المعاملة إلى يومين'], gaps: ['لا مصدر للأرقام'], confidence: 'medium' }])) };
+  const srv = reviewServer({ sponsorEmail: null, endorse: false, review: (s, b, capstone) => { s.status = 'approved'; return capstone(); }, extend: (c) => ({ ...c, ai }) });
+  await openReview(page, srv);
+  await expect(page.getByTestId('ai-hint')).toBeVisible();
+  await expect(page.getByTestId('ai-criterion')).toHaveCount(RUBRIC.length);
+  // مطوي: الشاهد لا يظهر حتى يُفتح
+  const first = page.getByTestId('ai-criterion').first();
+  await expect(first.getByText('نخفض زمن المعاملة إلى يومين')).toBeHidden();
+  await first.locator('summary').click();
+  await expect(first.getByText('نخفض زمن المعاملة إلى يومين')).toBeVisible();
+  await expect(page.getByTestId('ai-reason')).toHaveCount(1);
+  const accept = page.getByRole('button', { name: 'قبول واعتماد', exact: true });
+  await expect(accept).toBeDisabled();
+  await page.getByTestId('ai-reason').fill('الربط بالهدف الأعلى صريح بمصدره');
+  await accept.click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', ai_reasons: { k0: 'الربط بالهدف الأعلى صريح بمصدره' } });
+});
+
 // المرحلة 4 من مصفوفة الوثيقة بحسب المستوى: بجانب كل فصل مستوى القائد في إطاره، وموقعه منه، ومعيار مستواه
 test('المستشار: يرى مستوى الوثيقة وموقع كل فصل منه (مطلوب، اختياري، باقٍ) ومعيار مستواه', async ({ page }) => {
   const crit = [{ key: 'value', title: 'القيمة والدليل', anchor: 'منافع مميزة عن المخرجات، بمؤشرات قابلة للقياس' }];

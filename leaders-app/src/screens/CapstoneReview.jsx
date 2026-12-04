@@ -12,6 +12,7 @@ import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { initiativeTypeOf } from '../../../supabase/functions/leaders-api/business-case.js';
 import { JOURNEY_AR, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
 import { addDays, CHANGE_REQUEST_AR, DUE_DEFAULT_DAYS, DUE_MAX_DAYS } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
+import { AI_AR, AI_CONFIDENCE_AR, AI_REASON_MAX, aiFor, reasonsMissing } from '../../../supabase/functions/leaders-api/capstone-ai.js';
 
 // ملاحق ما بعد الاعتماد للمستشار المسند (تصور تعديل الوثيقة، المرحلة 3): الخادم يرسلها له وحده، ولا تحتاج قرارًا
 export function AnnexTimeline({ pid }) {
@@ -219,6 +220,27 @@ export async function openInitiative(pid) {
 }
 
 
+// الرأي الآلي المقترح لبعد واحد (الوثيقة الحية، المرحلة الثالثة): لا يظهر قبل أن يختار المراجع مستواه، ثم مطويًا.
+// الاختلاف بمستويين أو أكثر يلزمه سطر سبب، والخادم يتحقق منه. لا يصل المشارك
+export function AiCriterion({ panel, k, level, reason, onReason }) {
+  const x = aiFor(panel, k, level);
+  if (!x) return null;
+  return (
+    <div className="stack" style={{ gap: 4 }} data-testid="ai-criterion">
+      <details>
+        <summary className="small">{AI_AR.title}{x.needsReason ? <span className="chip warn"> يختلف عن اختيارك بمستويين أو أكثر</span> : null}</summary>
+        <div className="small stack" style={{ gap: 2 }}>
+          <span>{AI_AR.level}: <b>{x.level_ar}</b> · {AI_AR.confidence}: {AI_CONFIDENCE_AR[x.confidence] || ''}</span>
+          {x.evidence.length ? <><b>{AI_AR.evidence}</b><ul>{x.evidence.map((e, i) => <li key={i} className="muted">«{e}»</li>)}</ul></> : <span className="muted">{AI_AR.noEvidence}</span>}
+          {!!x.gaps.length && <><b>{AI_AR.gaps}</b><ul>{x.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul></>}
+          <span className="muted">{AI_AR.note}</span>
+        </div>
+      </details>
+      {x.needsReason && <input className="input" maxLength={AI_REASON_MAX} placeholder={AI_AR.reason} aria-label={AI_AR.reason} value={reason || ''} onChange={(e) => onReason(e.target.value)} data-testid="ai-reason" />}
+    </div>
+  );
+}
+
 // طلب التعديل (الوثيقة الحية، المرحلة الثانية): النطاق والفصول وملاحظة كل فصل والموعد. الخلاصة سببه، والخادم يتحقق من كل شيء
 const todayIso = () => new Date().toISOString().slice(0, 10);
 export const emptyRequest = () => ({ scope: 'chapters', chapters: [], chapter_notes: {}, due_date: addDays(todayIso(), DUE_DEFAULT_DAYS) });
@@ -268,19 +290,24 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   const [req, setReq] = useState(emptyRequest);
   // معيار البرنامج أو الدفعة من الخادم (المرحلة هـ)، وإلا المعيار الأصل
   const [rubric, setRubric] = useState(RUBRIC);
-  useEffect(() => { let on = true; xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on && r?.success) { setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); setReqPanel(r.change_request || null); if (Array.isArray(r.rubric) && r.rubric.length) setRubric(r.rubric); } }, () => null); return () => { on = false; }; }, [pid]);
+  // الرأي الآلي المقترح (المرحلة الثالثة): من الخادم للمراجع الفعلي إن فعّله البرنامج، وأسباب الاختلاف لكل بعد
+  const [ai, setAi] = useState(null);
+  const [reasons, setReasons] = useState({});
+  const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on() && r?.success) { setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); setReqPanel(r.change_request || null); setAi(r.ai || null); if (Array.isArray(r.rubric) && r.rubric.length) setRubric(r.rubric); } }, () => null);
+  useEffect(() => { let on = true; load(() => on); return () => { on = false; }; }, [pid]);
   const missing = rubric.filter((r) => !scores[r.key]).map((r) => r.title);
-  const ready = decision === 'accept' ? !missing.length : !!note.trim() && (!exceptional || why.trim().length >= 10) && (decision !== 'request' || requestReady(req));
+  const noReason = reasonsMissing(ai, scores, reasons);
+  const ready = decision === 'accept' ? !missing.length && !noReason.length : !!note.trim() && (!exceptional || why.trim().length >= 10) && (decision !== 'request' || requestReady(req));
   const send = async () => {
     setBusy(true); setErr('');
     const body = decision === 'accept'
-      ? { participant_id: pid, decision, scores, note }
+      ? { participant_id: pid, decision, scores, note, ai_reasons: reasons }
       : { participant_id: pid, decision, note, ...(decision === 'request' ? req : {}), ...(exceptional ? { exceptional: true, exceptional_reason: why } : {}) };
     const r = await xpCall('xp.capstone-review', body);
     setBusy(false);
     // قرر غيره للتو (409 stale، القرار التفاؤلي في capstone.ts): تُغلق اللوحة برسالة الخادم ويُحدَّث ما حولها، فيظهر القرار القائم
     if (!r.success && r.code === 'stale') { onDone?.(r.message); return; }
-    if (!r.success) { setErr(r.message); if (r.code === 'revisions') setExceptional(true); return; }
+    if (!r.success) { setErr(r.message); if (r.code === 'revisions') setExceptional(true); if (r.code === 'ai_reason') load(); return; }
     onDone?.(r.warning || (decision === 'accept' ? 'قُبلت الوثيقة بمعيارك، وتُحتسب درجتها في مكون المشروع.' : decision === 'request' ? CHANGE_REQUEST_AR.sent : 'أُعيدت الوثيقة للمشارك بملاحظتك.'));
   };
   return (
@@ -297,18 +324,22 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
       </div>
       {decision === 'request' && <ChangeRequestFields chapters={reqPanel?.chapters || []} value={req} onChange={setReq} />}
       {decision === 'accept' && <p className="small muted" data-testid="doc-scale">{docScaleAr()}</p>}
+      {decision === 'accept' && ai?.status === 'ready' && <p className="small muted" data-testid="ai-hint">{AI_AR.hidden}</p>}
+      {decision === 'accept' && (ai?.status === 'pending' || ai?.status === 'failed') && <p className="small muted" data-testid="ai-status">{ai.status === 'pending' ? AI_AR.pending : AI_AR.failed}</p>}
       {decision === 'accept' && (
         <ul className="ca-list" data-testid="review-rubric">{rubric.map((r) => (
           <li key={r.key}><span>{r.title} <small className="muted">(إلزامي)</small></span>
             <span className="rubric-seg" role="radiogroup" aria-label={r.title}>{SCALE.map((n) => (
               <button key={n} type="button" role="radio" aria-checked={scores[r.key] === n} className={`btn sm ${scores[r.key] === n ? '' : 'ghost'}`} title={r.anchors?.[n - 1]} onClick={() => setScores({ ...scores, [r.key]: n })}>{n}</button>
             ))}</span>
-            {scores[r.key] && r.anchors?.[scores[r.key] - 1] && <small className="muted" data-testid="rubric-anchor">{RUBRIC_LEVEL_NAMES_AR[scores[r.key] - 1]}: {r.anchors[scores[r.key] - 1]}</small>}</li>
+            {scores[r.key] && r.anchors?.[scores[r.key] - 1] && <small className="muted" data-testid="rubric-anchor">{RUBRIC_LEVEL_NAMES_AR[scores[r.key] - 1]}: {r.anchors[scores[r.key] - 1]}</small>}
+            <AiCriterion panel={ai} k={r.key} level={scores[r.key]} reason={reasons[r.key]} onReason={(v) => setReasons({ ...reasons, [r.key]: v })} /></li>
         ))}</ul>
       )}
       <textarea className="input" rows={3} maxLength={3000} placeholder={decision === 'accept' ? 'ملاحظتك للمشارك (اختيارية)' : decision === 'request' ? CHANGE_REQUEST_AR.reason : 'ما الذي يحسّنه المشارك (إلزامي)'} value={note} onChange={(e) => setNote(e.target.value)} />
       {decision !== 'accept' && exceptional && <input className="input" maxLength={500} placeholder="سبب الإعادة الاستثنائية (عشرة أحرف على الأقل)" value={why} onChange={(e) => setWhy(e.target.value)} />}
       {decision === 'accept' && missing.length > 0 && <p className="small muted">قيّم كل الأبعاد قبل القبول: {missing.join('، ')}</p>}
+      {decision === 'accept' && !missing.length && noReason.length > 0 && <p className="small muted">{AI_AR.reasonRequired}</p>}
       {err && <p className="alert error small" role="alert">{err}</p>}
       <div className="row">
         <button className="btn sm" disabled={busy || !ready} onClick={send}>{decision === 'accept' ? 'اقبل الوثيقة' : decision === 'request' ? CHANGE_REQUEST_AR.send : 'أعدها بملاحظتك'}</button>

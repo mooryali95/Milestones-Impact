@@ -38,6 +38,7 @@ import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js
 import { changedSinceRead, chapterState, checksOn, closingLine, closingTitle, hasOpenNote, STATE_AR, unitsFor } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
+import { AI_AR, AI_CONFIDENCE_AR, AI_REASON_MAX, aiFor, reasonsMissing } from '../../../supabase/functions/leaders-api/capstone-ai.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { BASELINE_REASON_MIN, JOURNEY_AR, LIVE, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
 import { RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
@@ -261,12 +262,34 @@ export function OpenChangeRequest({ r }) {
   );
 }
 
+// الرأي الآلي المقترح لبعد واحد (الوثيقة الحية، المرحلة الثالثة): بعد اختيار المستوى ومطويًا، وسطر سبب لاختلاف بمستويين أو أكثر.
+// لا يراه المشارك ولا يدخل الدرجة، والقرار للخبير والإدارة
+function AiCriterion({ panel, k, level, reason, onReason }) {
+  const x = aiFor(panel, k, level);
+  if (!x) return null;
+  return (
+    <div className="stack" data-testid="ai-criterion">
+      <details>
+        <summary className="la-muted small">{AI_AR.title}{x.needsReason && <span className="la-chip warn">يختلف عن اختيارك بمستويين أو أكثر</span>}</summary>
+        <p className="small">{AI_AR.level}: <b>{x.level_ar}</b> · {AI_AR.confidence}: {AI_CONFIDENCE_AR[x.confidence] || ''}</p>
+        {x.evidence.length ? <><b className="small">{AI_AR.evidence}</b><ul className="small">{x.evidence.map((e, i) => <li key={i} className="la-muted">«{e}»</li>)}</ul></> : <p className="la-muted small">{AI_AR.noEvidence}</p>}
+        {!!x.gaps.length && <><b className="small">{AI_AR.gaps}</b><ul className="small">{x.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul></>}
+        <p className="la-muted small">{AI_AR.note}</p>
+      </details>
+      {x.needsReason && <input maxLength={AI_REASON_MAX} placeholder={AI_AR.reason} aria-label={AI_AR.reason} value={reason || ''} onChange={(e) => onReason(e.target.value)} data-testid="ai-reason" />}
+    </div>
+  );
+}
+
 function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
   const { toast, confirm } = useUI();
   const c = d.capstone;
   const [scores, setScores] = useState(() => c.scores || {});
   const [notes, setNotes] = useState(() => c.notes || {});
   const [note, setNote] = useState(c.review_note || '');
+  // أسباب الاختلاف عن الرأي الآلي بمستويين أو أكثر، لكل بعد (المرحلة الثالثة)
+  const [reasons, setReasons] = useState({});
+  const noReason = reasonsMissing(d.ai, scores, reasons);
   const [waive, setWaive] = useState('');
   const [busy, setBusy] = useState('');
   // نوع الإعادة من الخادم (returnKind): جولة ما بعد إعادة الراعي لا تُحسب، وبعد الاستنفاد إعادة استثنائية بسبب مكتوب
@@ -307,7 +330,7 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
       ? 'تُعتمد الوثيقة نهائيًا دون تأييد الراعي: تُمنح نقاط الاعتماد ويُبلَّغ المشارك بالبريد، ولا يُتراجع عن ذلك. متابعة؟'
       : 'تُقبل الوثيقة ويُرسل طلب التأييد إلى راعيها. متابعة؟', summary()))) return;
     setBusy(decision);
-    const r = await L('admin.capstone-review', { participant_id: d.participant_id, decision, scores, notes, note, waive_sponsor: decision === 'accept' ? why : '', ...(decision === 'request' ? req : {}), ...(exceptional ? { exceptional: true, exceptional_reason: exWhy.trim() } : {}) });
+    const r = await L('admin.capstone-review', { participant_id: d.participant_id, decision, scores, notes, note, waive_sponsor: decision === 'accept' ? why : '', ...(decision === 'accept' ? { ai_reasons: reasons } : {}), ...(decision === 'request' ? req : {}), ...(exceptional ? { exceptional: true, exceptional_reason: exWhy.trim() } : {}) });
     setBusy('');
     // أي خطأ يعيد تحميل الوثيقة، فلا تبقى الشاشة على حالة تغيّرت على الخادم. ومنه 409 stale: قرر غيرك للتو، فتظهر رسالة الخادم ثم القرار القائم
     if (!r.success) { toast(r.message); onFailed(); return; }
@@ -323,6 +346,8 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
       {endorse && !!d.sponsor_warnings?.length && <p className="la-muted small" role="note">تنبيه عن بريد الراعي (لا يمنع القبول): {d.sponsor_warnings.join('، ')}. تأكد أنه صاحب قرار يعرف المبادرة قبل أن يُدعى.</p>}
       {/* سلّم الوثيقة من معادلة درجتها (rubricScore) فلا يفترقان: capstone.js docScaleAr */}
       <p className="la-muted small" data-testid="doc-scale">{docScaleAr()}</p>
+      {d.ai?.status === 'ready' && <p className="la-muted small" data-testid="ai-hint">{AI_AR.hidden}</p>}
+      {(d.ai?.status === 'pending' || d.ai?.status === 'failed') && <p className="la-muted small" data-testid="ai-status">{d.ai.status === 'pending' ? AI_AR.pending : AI_AR.failed}</p>}
       <fieldset disabled={!canWrite || !!busy} data-qbusy={busy ? '' : undefined}>
         {d.rubric.map((r) => (
           <div key={r.key} className="cps-crit">
@@ -333,6 +358,7 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
                   onClick={() => setScores({ ...scores, [r.key]: i + 1 })}><b>{i + 1}. {RUBRIC_LEVEL_AR[i + 1]}</b><span>{a}</span></button>
               ))}
             </div>
+            <AiCriterion panel={d.ai} k={r.key} level={scores[r.key]} reason={reasons[r.key]} onReason={(v) => setReasons({ ...reasons, [r.key]: v })} />
             <textarea rows={2} placeholder="ملاحظتك على هذا البعد (تصل المشارك)" value={notes[r.key] || ''} onChange={(e) => setNotes({ ...notes, [r.key]: e.target.value })} />
           </div>
         ))}
@@ -341,11 +367,11 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
         {endorse && noSponsor && <p className="la-muted" role="note">لا راعٍ فعلي في بطاقة المبادرة (الراعي توضيح لدوره، والمبادرة قد تكون افتراضية)، فقبولك يعتمد الوثيقة مباشرة.</p>}
         {!noSponsor && <label className="cps-note">اعتماد دون تأييد الراعي (اختياري، بسبب مكتوب)<input value={waive} placeholder="مثال: الراعي في إجازة طويلة، والجهة أكدت الرعاية بخطاب" onChange={(e) => setWaive(e.target.value)} /></label>}
         <div className="la-row">
-          <button className="btn-sm primary" disabled={waiveShort} title={waiveShort ? 'اكتب سبب الاعتماد دون تأييد (عشرة أحرف على الأقل)' : undefined} onClick={() => send('accept')}>{busy === 'accept' ? 'لحظة…' : !endorse ? 'قبول واعتماد' : noSponsor ? 'قبول واعتماد دون راعٍ' : why ? 'قبول واعتماد' : 'قبول وطلب تأييد الراعي'}</button>
+          <button className="btn-sm primary" disabled={waiveShort || noReason.length > 0} title={noReason.length ? AI_AR.reasonRequired : waiveShort ? 'اكتب سبب الاعتماد دون تأييد (عشرة أحرف على الأقل)' : undefined} onClick={() => send('accept')}>{busy === 'accept' ? 'لحظة…' : !endorse ? 'قبول واعتماد' : noSponsor ? 'قبول واعتماد دون راعٍ' : why ? 'قبول واعتماد' : 'قبول وطلب تأييد الراعي'}</button>
           {canReturn && <button className="btn-sm ghost" onClick={() => send('return')}>{busy === 'return' ? 'لحظة…' : 'إعادة للتحسين'}</button>}
           {canRequest && <button className="btn-sm ghost" aria-expanded={!!req} data-testid="decision-request" onClick={() => setReq(req ? null : emptyRequest())}>{CHANGE_REQUEST_AR.action}</button>}
           {/* القرار ثم التالية في الطابور (المرحلة 2): القرار نفسه بتأكيده، ثم تُفتح التالية بدل البقاء هنا */}
-          {hasNext && <button className="btn-sm" data-testid="accept-next" disabled={waiveShort || !!busy} onClick={() => send('accept', false, true)}>{busy ? 'لحظة…' : !endorse || noSponsor || why ? 'قبول واعتماد ثم التالية' : 'قبول وطلب التأييد ثم التالية'}</button>}
+          {hasNext && <button className="btn-sm" data-testid="accept-next" disabled={waiveShort || noReason.length > 0 || !!busy} onClick={() => send('accept', false, true)}>{busy ? 'لحظة…' : !endorse || noSponsor || why ? 'قبول واعتماد ثم التالية' : 'قبول وطلب التأييد ثم التالية'}</button>}
           {hasNext && canReturn && <button className="btn-sm ghost" data-testid="return-next" disabled={!!busy} onClick={() => send('return', false, true)}>{busy ? 'لحظة…' : 'إعادة للتحسين ثم التالية'}</button>}
           {!canReturn && <small className="la-muted">استُنفد التحسين المتاح، فالقرار قبول بالمعيار، إلا إعادة استثنائية بسبب مكتوب.</small>}
         </div>

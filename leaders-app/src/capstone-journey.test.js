@@ -25,7 +25,7 @@ const A = (id, version_id, decision, at, scores, extra = {}) => ({ id, version_i
 
 describe('المسيرة من النسخ والقرارات', () => {
   const versions = [V(1, 'submit', '2026-10-05'), V(2, 'submit', '2026-11-01'), V(3, 'approve', '2026-11-10'), V(4, 'baseline', '2026-10-05', { origin: 'rebuilt' }), V(5, 'baseline', '2026-11-20', { origin: 'reset', reason: 'تغيّر النطاق' }), V(6, 'update', '2026-12-01', { outcome: 'kept' })];
-  const assessments = [A('a1', 'v1', 'return', '2026-10-10', null), A('a2', 'v2', 'accept', '2026-11-05', { a: 3, b: 2 }), A('a3', 'v5', 'baseline', '2026-11-21', { a: 1, b: 2 }), A('a4', 'v2', 'accept', '2026-11-06', { a: 4, b: 4 }, { kind: 'ai' })];
+  const assessments = [A('a1', 'v1', 'return', '2026-10-10', null), A('a2', 'v2', 'accept', '2026-11-05', { a: 3, b: 2 }), A('a3', 'v5', 'baseline', '2026-11-21', { a: 1, b: 2 }), A('a4', 'v2', 'suggest', '2026-11-06', { a: 4, b: 4 }, { kind: 'ai' })];
   it('المشارك: التاريخ واسم المحطة وحدهما، بلا رأي آلي ولا تقييم خط الأساس ولا خط مؤرشف', () => {
     const items = journeyItems({ versions, assessments }, 'participant');
     // الخط المؤرشف للفريق وحده: يرى المشارك خطه الحالي
@@ -96,7 +96,7 @@ describe('الترحيل', () => {
     expect(SQL.split('\n').slice(0, 6).join('\n')).toMatch(/^-- deploy-gate: tolerant/m);
     expect(SQL).toContain(`insert into leaders.schema_migrations (name) values ('${NAME}')`);
     expect(SQL).toContain(`kind in (${VERSION_KINDS.map((k) => `'${k}'`).join(', ')})`);
-    expect(SQL).toContain(`decision in (${ASSESSMENT_DECISIONS.filter((k) => k !== 'request').map((k) => `'${k}'`).join(', ')})`);
+    expect(SQL).toContain(`decision in (${ASSESSMENT_DECISIONS.filter((k) => !['request', 'suggest'].includes(k)).map((k) => `'${k}'`).join(', ')})`);
     expect(PREV).toContain(`kind in (${ASSESSMENT_KINDS.map((k) => `'${k}'`).join(', ')})`);
     expect(SQL).toMatch(/^-- restore: delete from leaders\.capstone_versions v using leaders\.backup_20261203_capstone_baseline/m);
     const code = SQL.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');

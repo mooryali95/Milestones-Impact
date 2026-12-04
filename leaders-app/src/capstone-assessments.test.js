@@ -54,7 +54,7 @@ describe('سجل التقييمات', () => {
     expect(SQL).toContain(`insert into leaders.schema_migrations (name) values ('${NAME}')`);
     expect(SQL).toContain(`kind in (${ASSESSMENT_KINDS.map((k) => `'${k}'`).join(', ')})`);
     // قرار baseline أُضيف في ترحيل المرحلة الأولى (20261204100100) الذي يوسّع القيد، فالقائمة هنا ما قبله
-    expect(SQL).toContain(`decision in (${ASSESSMENT_DECISIONS.filter((k) => !['baseline', 'request'].includes(k)).map((k) => `'${k}'`).join(', ')})`);
+    expect(SQL).toContain(`decision in (${ASSESSMENT_DECISIONS.filter((k) => !['baseline', 'request', 'suggest'].includes(k)).map((k) => `'${k}'`).join(', ')})`);
     // لا حذف ولا نقل لبيانات قائمة: أوامر الترحيل (لا تعليقه) بلا drop table ولا delete ولا truncate ولا update
     const code = SQL.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
     expect(code).not.toMatch(/\b(drop table|delete from|truncate|update leaders\.)/i);

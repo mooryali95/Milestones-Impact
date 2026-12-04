@@ -73,7 +73,7 @@ describe('الترحيل', () => {
     expect(SQL).toContain(`scope in (${list(CHANGE_REQUEST_SCOPES)})`);
     expect(SQL).toContain(`status in (${list(CHANGE_REQUEST_STATUSES)})`);
     expect(SQL).toContain(`source in (${list(CHANGE_REQUEST_SOURCES)})`);
-    expect(SQL).toContain(`decision in (${list(ASSESSMENT_DECISIONS)})`);
+    expect(SQL).toContain(`decision in (${list(ASSESSMENT_DECISIONS.filter((k) => k !== 'suggest'))})`);
     const code = SQL.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
     expect(code).not.toMatch(/\b(drop table|delete from|truncate|update leaders\.)/i);
   });

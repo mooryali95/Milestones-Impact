@@ -193,6 +193,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
       impact_pause_mark: await FB.markImpactPause().catch((e) => ({ error: String(e?.message || e) })),
       // وثيقة مبادرة مرسلة لم تُقيَّم عند انتهاء الدفعة: تنبيه واحد للمستشار وفريق البرنامج (capstone.ts endPendingAlerts)
       capstone_end_pending: await X.endPendingAlerts().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
+      // الرأي الآلي المقترح للمراجع (الوثيقة الحية، المرحلة الثالثة): ما فات من الآراء، ثم ما بقي من اختبار توافق جارٍ (capstone-ai.ts aiSweep)
+      capstone_ai: await (await import('./capstone-ai.ts')).aiSweep().catch((e) => ({ error: String(e?.message || e) })),
       // طلبات الحذف: تذكير المالك قبل 10 أيام وقبل 3 ويوم المهلة ثم يوميًا بعد التأخر (erasure.ts remindSweep)
       erasure_reminders: await ER.remindSweep().catch((e) => ({ reminded: 0, error: String(e?.message || e) })) };
     return {
@@ -964,6 +966,10 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.capstone-journey': (_a, b) => X.adminJourney(b),
   'admin.capstone-baseline-assess': (a, b) => A.writer(a, X.adminBaselineAssess, b),
   'admin.capstone-baseline-reset': (a, b) => A.writer(a, X.adminBaselineReset, b),
+  // اختبار توافق الرأي الآلي قبل تفعيله (المرحلة الثالثة): القراءة لكل مدير، والتشغيل والإيقاف للمدير العام (كلفة نموذج)
+  'admin.capstone-ai-eval': async (a, b) => (await import('./capstone-ai.ts')).evalState(a, b),
+  'admin.capstone-ai-eval-start': async (a, b) => A.superWriter(a, (await import('./capstone-ai.ts')).evalStart, b),
+  'admin.capstone-ai-eval-cancel': async (a, b) => A.superWriter(a, (await import('./capstone-ai.ts')).evalCancel, b),
   // تحميل الوثيقة النهائية PDF (المرحلة 21): الوثيقة وتذكرة مربوطة ببصمتها، ويُسجَّل admin.docExport. قراءة، فلكل مدير
   'admin.doc-export': (a, b) => X.adminDocExport(a, b),
   // تصدير مبادرات الدفعة (المرحلة 1): ملخص المعتمد بلا بيانات تواصل، وسطر cohort_export لكل طلب
