@@ -8,7 +8,7 @@
 // المسار: مسودة ← تسليم (اكتمال وجاهزية 80%) ← مراجعة المستشار (إعادة
 // للتحسين مرة، أو قبول بمعيار) ← تأييد الراعي برابط خاص ← اعتماد.
 import { actionDeadline, audit, CONFIG, decidersOf, resolveNotes, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, mailLater, sendMail } from './core.ts';
-import { bdi, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
+import { bdi, mailHello, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, openChangeRequestOf, participantPriority } from './participant.ts';
 import { CHANGE_REQUEST_AR, changeRequestView, chapterOpen, cleanChangeRequest, dueLineAr, SUMMARY_CHAPTER } from './capstone-change-request.js';
 import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, cohortsMany, contentLevelsFor, defaultProgramId, programEndOf } from './programs.ts';
@@ -715,7 +715,7 @@ export function coreRequestMailBody(participant: string, initiative: string | nu
 }
 // بريد قرار التظلم: القرار وحده وتعليله، بلا درجة ولا سبب التظلم (الحد الأدنى في البريد)
 export function appealDecisionMail(name: string | null, rescored: boolean, note: string | null) {
-  return mailShell(`أهلًا ${bdi(name || '')}`.trim(),
+  return mailShell(mailHello(name),
     mailText(rescored ? 'نظر فريق البرنامج في تظلمك على درجة وثيقة مبادرتك، وأُعيد تقييم الوثيقة.' : 'نظر فريق البرنامج في تظلمك على درجة وثيقة مبادرتك، وبقيت الدرجة كما هي.')
     + (note ? mailNote(bdi(note)) : '')
     + mailButton(CONFIG.appUrl, 'افتح رحلتي'),
@@ -723,7 +723,7 @@ export function appealDecisionMail(name: string | null, rescored: boolean, note:
 }
 // بريد القرار للمشارك: بالدور وحده (doerAr)، بلا رقم نسخة
 export function coreDecisionMail(name: string | null, accepted: boolean, note: string | null, by = 'advisor') {
-  return mailShell(`أهلًا ${bdi(name || '')}`.trim(),
+  return mailShell(mailHello(name),
     mailText(accepted ? `اعتمد ${doerAr(by)} التحديث الذي اقترحته، فصارت وثيقة مبادرتك المعتمدة بفصولها الجديدة.` : `قرأ ${doerAr(by)} التحديث الذي اقترحته، وبقيت وثيقة مبادرتك المعتمدة كما هي بفصولها المعتمدة.`)
     + (note ? mailNote(bdi(note)) : '')
     + mailButton(CONFIG.appUrl, 'افتح رحلتي'),
@@ -869,13 +869,13 @@ export async function submit(p: any, b: Body = {}) {
 
 // بريد التقديم: قوالب البريد القائمة ومسار sendMail نفسه (الطابور وتفضيلات المستلم). لا يذكر سياسة الخصوصية ولا أرقام نسخ
 export function submitConfirmMail(name: string | null, initiative: string | null, again: boolean) {
-  return mailShell(`أهلًا ${bdi(name || '')}`.trim(),
+  return mailShell(mailHello(name),
     mailText(`وصلتنا ${initiative ? `وثيقة مبادرة «${bdi(initiative)}»` : 'وثيقة مبادرتك'}${again ? ' بعد تحسينها' : ''}، وهي الآن عند المستشار ليراجعها. تصلك رسالة حين يكتب ملاحظاته أو يقبلها، ولا تُعدَّل الوثيقة أثناء المراجعة.`)
     + mailButton(CONFIG.appUrl, 'افتح رحلتي'),
     { family: 'capstone', preheader: 'وصلت وثيقة مبادرتك إلى المستشار', footnote: '' });
 }
 export function submitReviewerMail(reviewer: string | null, participant: string, initiative: string | null, again: boolean, link: string, cardPending = false) {
-  return mailShell(reviewer ? `أهلًا ${bdi(reviewer)}` : 'أهلًا فريق البرنامج',
+  return mailShell(mailHello(reviewer, 'أهلًا فريق البرنامج'),
     mailText(`${again ? 'أعاد' : 'قدّم'} ${bdi(participant)} وثيقة مبادرته${initiative ? ` «${bdi(initiative)}»` : ''}${again ? ' بعد تحسينها' : ''}، وهي بانتظار مراجعتك.${cardPending ? ` ${CARD_PENDING_MAIL_AR}` : ''}`)
     + mailButton(link, reviewer ? 'افتح لوحة الخبير' : 'افتح صفحة المراجعة'),
     { family: reviewer ? 'capstone' : 'admin', preheader: 'وثيقة مبادرة بانتظار مراجعتك', footnote: '' });
@@ -1747,7 +1747,7 @@ export const closingOpenSubject = (n: number) => n === 1 ? 'فُتح الفصل 
 export function closingOpenMail(name: string | null, titles: string[], afterApproval = false) {
   const one = titles.length === 1;
   // بلا نهاية معروفة فُتح باعتماد الوثيقة: لا يُذكر موعد لا يعرفه المشارك
-  return mailShell(`أهلًا ${bdi(name || '')}`.trim(),
+  return mailShell(mailHello(name),
     mailText(`فُتح الآن في وثيقة مبادرتك «${bdi(titles.join('» و«'))}». ${one ? 'يُكتب بعد التنفيذ، فاكتب فيه' : 'يُكتبان بعد التنفيذ، فاكتب فيهما'} ما تحقق من مبادرتك${afterApproval ? ' بعد اعتماد وثيقتك' : ' قبل نهاية برنامجك'}.`)
     + mailButton(CONFIG.appUrl, 'افتح وثيقتي'),
     { family: 'capstone', preheader: closingOpenSubject(titles.length), footnote: '' });
@@ -1805,7 +1805,7 @@ export async function closingOpenings(now = Date.now()) {
 export const CAPEND_PENDING_ACTION = 'capstone.end-pending';
 const CAPEND_SCAN_MAX = 500;
 export function endPendingMail(reviewer: string | null, participant: string, link: string) {
-  return mailShell(reviewer ? `أهلًا ${bdi(reviewer)}` : 'أهلًا فريق البرنامج',
+  return mailShell(mailHello(reviewer, 'أهلًا فريق البرنامج'),
     mailText(`انتهت دفعة ${bdi(participant)} ووثيقة مبادرته المرسلة لم تُقيَّم بعد. لا تُحسب صفرًا، وتبقى نتيجته الختامية معلّقة حتى تقيّمها.`)
     + mailButton(link, reviewer ? 'افتح لوحة الخبير' : 'افتح صفحة المراجعة'),
     { family: reviewer ? 'capstone' : 'admin', preheader: 'وثيقة مبادرة معلّقة بعد انتهاء الدفعة', footnote: '' });

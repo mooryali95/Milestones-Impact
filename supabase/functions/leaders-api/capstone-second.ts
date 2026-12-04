@@ -9,7 +9,7 @@
 //   • تقرير المعايرة (adminCalibration): من السجل وحده، لكل خبير ولكل برنامج.
 // كل قراءة متسامحة قبل الترحيل: لا لوحة ولا طلبات، والقبول والاعتماد يمضيان كما كانا.
 import { audit, db, Fail, mailButton, mailLater, sendMail } from './core.ts';
-import { bdi, mailShell, mailText } from '../_shared/mail.ts';
+import { bdi, mailHello, mailShell, mailText } from '../_shared/mail.ts';
 import { missingTable } from './missing-column.ts';
 import { assessmentRow } from './capstone-assessments.js';
 import { cleanRubric, DOC_SCALE_ID } from './capstone.js';
@@ -130,7 +130,7 @@ async function participantRow(id: unknown) {
 }
 
 export function secondRequestMail(expert: string | null, link: string, due: string | null) {
-  return mailShell(expert ? `أهلًا ${bdi(expert)}` : 'أهلًا',
+  return mailShell(mailHello(expert),
     mailText(`طلب فريق البرنامج رأيك الثاني في وثيقة مبادرة بالمعيار نفسه${due ? ` قبل ${bdi(due)}` : ''}. قيّمها مستقلًا: لا ترى تقييم المراجع الأول، ولا يرى المشارك رأيك، والقرار النهائي للإدارة.`)
     + mailButton(link, 'افتح لوحة الخبير'),
     { family: 'capstone', preheader: 'طلب رأي ثانٍ في وثيقة مبادرة', footnote: '' });

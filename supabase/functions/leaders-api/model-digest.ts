@@ -7,7 +7,7 @@
 // ولا سر جديد. علامة اليوم سطر system.model-digest في audit_log بالتاريخ، وما أُرسل يُعلَّم digested_at فلا يُذكر مرتين.
 // ما لم يُرسل (تعذّر مراجعه أو بريده) لا يُعلَّم، فيدخل ملخص الغد. وبطاقة المبادرة لا تدخل الملخص: تُبلَّغ فور تسليمها (notifyGate).
 import { actionDeadline, audit, CONFIG, db, Fail, raiseAlert, sendMail } from './core.ts';
-import { bdi, mailButton, mailNote, mailRows, mailShell, mailText } from '../_shared/mail.ts';
+import { bdi, mailButton, mailHello, mailNote, mailRows, mailShell, mailText } from '../_shared/mail.ts';
 import { riyadhDay } from '../_shared/slack.ts';
 import { SITES } from '../_shared/sites.js';
 import { advisorOf, advisorsOf, fallbackCoverage, resolveAdvisors } from './advisor.ts';
@@ -15,7 +15,7 @@ import { fallbackExpert } from './fallback-advisor.ts';
 import { cardGateOf, fallbackDigestLine, peopleCount } from './logic.js';
 import { listed } from './counting.ts';
 import { firstName } from './hall.js';
-import { REVIEWER_AR } from './labels.js';
+import { countAr, participantsAr, REVIEWER_AR } from './labels.js';
 import { digestGroups, isGateModel, MODEL_DIGEST_HOUR, MODEL_DIGEST_SUBJECT } from './model-review.js';
 import { cardGateMailLineAr, CHARTER_KEY, CLOSING_CHAPTERS } from './capstone.js';
 import { withoutAnnexes } from './capstone-annexes.js';
@@ -27,16 +27,20 @@ const riyadhHour = (now: number) => new Date(now + 3 * 36e5).getUTCHours();
 export const reviewLink = (kind: 'advisor' | 'team') => (kind === 'advisor' ? `${SITES.leaders}/x` : `${SITES.admin}/#/leaders/handbook`);
 
 type Group = ReturnType<typeof digestGroups>[number];
+// العدد بتمييزه العربي (countAr): «24 نموذجًا من 4 مشاركين»، «نموذجان من مشاركَين». و«منذ أمس» كعنوانه (MODEL_DIGEST_SUBJECT)
+export const modelsAr = (n: number) => countAr(n, 'نموذج واحد', 'نموذجان', 'نماذج', 'نموذجًا');
+export const modelDigestLine = (total: number, people: number) => `سُلّم أو تغيّر منذ أمس ${modelsAr(total)} من ${participantsAr(people)}`;
+// عائلة بريد المراجع: الخبير EXPERT NETWORK لا YOUR JOURNEY (رحلة المشارك)، وفريق البرنامج ADMIN REPORT
 export function modelDigestMail(g: Group) {
   const team = g.kind === 'team';
-  const hello = team ? 'أهلًا فريق البرنامج' : `أهلًا ${firstName(g.reviewer?.full_name || '')}`;
-  return mailShell(hello,
-    mailText(bdi(`سُلّم أو تغيّر منذ ملخصك السابق ${g.total} ${g.total === 1 ? 'نموذج' : 'نماذج'} من ${g.participants.length} ${g.participants.length === 1 ? 'مشارك' : 'مشاركين'}`)
+  // الاسم خام، يعزله mailHello مرة واحدة. والجدول يعزل قيمه بنفسه (mailRows): لا bdi() قبله
+  return mailShell(team ? 'أهلًا فريق البرنامج' : mailHello(firstName(g.reviewer?.full_name || '')),
+    mailText(bdi(modelDigestLine(g.total, g.participants.length))
       + `${team ? ' بلا مستشار، فمراجعتها عند فريق البرنامج' : ''}. التسليم يُحتسب للمشارك فور تسليمه، فاقرأ واكتب ملاحظتك أو اطلب تعديلًا حين تراه لازمًا.`)
-    + mailRows(g.participants.map((p: any) => [bdi(p.name), bdi(p.titles.join('، ') || String(p.count))] as [string, string]))
+    + mailRows(g.participants.map((p: any) => [String(p.name ?? ''), p.titles.join('، ') || String(p.count)] as [string, string]))
     + mailNote('بطاقة المبادرة لا تدخل هذا الملخص: تصلك فور تسليمها لأن المشارك ينتظر اعتمادها.')
     + mailButton(reviewLink(g.kind), 'افتح قائمة «للقراءة»'),
-    { family: team ? 'admin' : 'journey', preheader: MODEL_DIGEST_SUBJECT, footnote: team ? 'يصلك هذا لأن بريدك مضبوط في LEADERS_ALERT_EMAIL.' : 'يصلك هذا مرة في اليوم بصفتك مستشار هؤلاء المشاركين.' });
+    { family: team ? 'admin' : 'experts', preheader: MODEL_DIGEST_SUBJECT, footnote: team ? 'يصلك هذا لأن بريدك مضبوط في LEADERS_ALERT_EMAIL.' : 'يصلك هذا مرة في اليوم بصفتك مستشار هؤلاء المشاركين.' });
 }
 
 // علامة اليوم في هذه النسخة
@@ -97,13 +101,19 @@ export const gateNoteRef = (participantId: string, modelId: string) => `model:${
 // (renotifyGateOrphans). adv الخبير المستلم، وبلاه فريق البرنامج على بريد التنبيه. يرمي إن تعذّر الإرسال.
 // gate: إعداد دفعة المشارك (cardGateOf)، ومنه جملة شرط الوثيقة (cardGateMailLineAr): لا يُقال «لا يسلّم وثيقته قبل اعتمادها»
 // في دفعة with_document. غيابه (تعذّرت قراءة الدفعة) يعني الأصل: الاعتماد شرط
-async function sendGateMail(p: any, title: string, modelId: string, adv: any, gate: string | null = null) {
+// العنوان باسم المشارك كبريد الوثيقة («وثيقة مبادرة بانتظار مراجعتك: <المشارك>»)، لا باسم النموذج الثابت. العائلة CAPSTONE كبريد الوثيقة
+export const gateMailSubject = (participant: string | null | undefined) => `بطاقة مبادرة بانتظار اعتمادك: ${participant || ''}`.trim().replace(/:$/, '');
+export function gateMail(p: any, title: string, adv: any, gate: string | null = null) {
   const team = !adv;
-  const html = mailShell(team ? 'أهلًا فريق البرنامج' : `أهلًا ${firstName(adv.full_name)}`,
+  return mailShell(team ? 'أهلًا فريق البرنامج' : mailHello(firstName(adv.full_name)),
     mailText(`سلّم ${bdi(p.full_name)} «${bdi(title)}»، وهي بانتظار ${team ? `اعتماد ${REVIEWER_AR.team} لأنه بلا مستشار` : 'اعتمادك بصفتك مستشاره'}. ${cardGateMailLineAr(gate)}`)
     + mailButton(reviewLink(team ? 'team' : 'advisor'), team ? 'افتح لوحة الإدارة' : 'افتح لوحة الخبير'),
-    { family: team ? 'admin' : 'journey', preheader: 'بطاقة مبادرة بانتظار اعتمادك' });
-  await sendMail(team ? CONFIG.alertEmail : adv.email, `بطاقة مبادرة بانتظار اعتمادك: ${title}`, html, [], { category: team ? 'ops' : 'expert_work', ...(team ? {} : { recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: gateNoteRef(p.id, modelId) }) });
+    { family: team ? 'admin' : 'capstone', preheader: 'بطاقة مبادرة بانتظار اعتمادك' });
+}
+async function sendGateMail(p: any, title: string, modelId: string, adv: any, gate: string | null = null) {
+  const team = !adv;
+  const html = gateMail(p, title, adv, gate);
+  await sendMail(team ? CONFIG.alertEmail : adv.email, gateMailSubject(p.full_name), html, [], { category: team ? 'ops' : 'expert_work', ...(team ? {} : { recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: gateNoteRef(p.id, modelId) }) });
 }
 // بطاقة سُلّمت ولم يصل إشعارها إلى أحد (المرحلة ج2): كانت تسقط بصمت وتبقى في صندوق الإدارة وعدّاد التأخر وحدهما.
 // كوثيقة المبادرة (capstone.ts noReviewerAlert): سطر تدقيق بالسبب وتنبيه تشغيلي مفتاح تهدئته المشارك، فإعادة التسليم في
@@ -202,11 +212,11 @@ let fbDoneDay = '';
 export const resetFallbackDigest = () => { fbDoneDay = ''; };
 
 export function fallbackDigestMail(name: string, n: number, m: number, cards: number) {
-  return mailShell(`أهلًا ${firstName(name || '')}`,
+  return mailShell(mailHello(firstName(name || '')),
     mailText(bdi(fallbackDigestLine(n, m)) + '، بصفتك المشرف الافتراضي لمن لا محكّم له. تراجع أعمالهم وتعتمدها كما يفعل المحكّم، حتى يُعيَّن لهم محكّم.')
     + (cards ? mailRows([['بطاقات مبادرة بانتظار اعتمادك', String(cards)]]) : '')
     + mailButton(reviewLink('advisor'), 'افتح قائمة «للقراءة»'),
-    { family: 'journey', preheader: fallbackDigestLine(n, m), footnote: 'يصلك هذا مرة في اليوم بصفتك المشرف الافتراضي في البرنامج.' });
+    { family: 'experts', preheader: fallbackDigestLine(n, m), footnote: 'يصلك هذا مرة في اليوم بصفتك المشرف الافتراضي في البرنامج.' });
 }
 
 export async function fallbackDigest(now = Date.now()): Promise<ModelDigestResult> {
