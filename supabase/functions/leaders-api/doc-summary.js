@@ -3,31 +3,73 @@
 // ════════════════════════════════════════════════════════════════
 // لا حساب جديد: عدّ الفصول بقاعدة رأس الصفحة (chapterState)، والجاهزية والفحوص كما يبنيها الخادم، والدرجة والعتبة من الوثيقة.
 // الجاهزية ثانوية دائمًا: لا تقيس جودة المحتوى، والدرجة بعد التقييم وحدها حكم الجودة.
-import { chapterState } from './chapter-state.js';
+import { chapterState, isClosingSection, isRequiredChapter } from './chapter-state.js';
 import { STAGE_STEPS } from './capstone-stage.js';
-import { countAr } from './labels.js';
+import { countAr, DOC_TERMS_AR } from './labels.js';
 
-/** الفصول المطلوبة (لا اختياري ولا مؤجل) والمنتهي منها @param {any[]} sections فصول sectionView */
+// ── نموذج التقدم الواحد (تدقيق المصدر الواحد 2026-12-04) ──
+// المقام: الفصول المطلوبة (isRequiredChapter). «أنجزت»: منتهٍ بقاعدة الخط (chapterState). «مكتمل، لم تُنهه»: حقوله تامة ولم يُنهه
+// المشارك، فلا يقول الرأس «أنجزت 1 من 8» بجوار «جاهزة للتقديم» بلا تفسير. الجاهزية ومنع التقديم من complete نفسه.
+/** @param {any[]} sections فصول sectionView */
+export function docProgress(sections) {
+  const req = (sections || []).filter(isRequiredChapter);
+  const st = req.map((s) => chapterState(s));
+  const unfinished = req.filter((s, i) => s.complete && st[i] === 'writing');
+  return {
+    done: st.filter((x) => x === 'done').length, total: req.length,
+    complete: req.filter((s) => s.complete).length,
+    unfinished: unfinished.map((s) => s.title),
+    left: req.filter((s) => !s.complete).map((s) => s.title),
+  };
+}
+
+/** الفصول المطلوبة والمنتهي منها @param {any[]} sections فصول sectionView */
 export function chapterTally(sections) {
-  const req = (sections || []).filter((s) => !s.optional && !s.later && !s.deferred);
-  return { done: req.filter((s) => chapterState(s) === 'done').length, total: req.length };
+  const { done, total } = docProgress(sections);
+  return { done, total };
 }
 
-/** «قبل الإرسال»: جاهزة، أو ما بقي بأسمائه (فصول ناقصة الحقول ثم فحوص الاتساق غير المستوفاة)
- * @param {{ sections?: any[], checks?: any[], readiness?: number, ready_min?: number }} [o] */
-export function beforeSubmit({ sections = [], checks = [], readiness = 0, ready_min = 0 } = {}) {
-  const req = (sections || []).filter((s) => !s.optional && !s.later && !s.deferred);
-  const left = [...req.filter((s) => !s.complete).map((s) => s.title), ...(checks || []).filter((x) => !x.ok).map((x) => x.title)].filter(Boolean);
-  return { ready: !left.length && Number(readiness) >= Number(ready_min), left };
+/** حالة الفصل كما تُكتب للمشارك: «مكتمل، لم تُنهه» لفصل تامّ الحقول لم يُنهه، وإلا اسم حالته على الخط */
+export const chapterStateAr = (s, names) => (isRequiredChapter(s) && s.complete && chapterState(s) === 'writing' ? DOC_TERMS_AR.unfinished : names[chapterState(s)]);
+
+/** «3 من 8 فصول»: العدّ الواحد في رأس الوثيقة وسطر «ملخصك» */
+const ofChaptersAr = (p) => `${p.done} من ${countAr(p.total, 'فصل واحد', 'فصلين', 'فصول', 'فصلًا')}`;
+
+/** سطر التقدم الواحد: «أنجزت 3 من 8 فصول»، ومعه «2 مكتملة لم تُنهها» حين توجد */
+export function progressAr(p) {
+  if (!p?.total) return '';
+  const head = `${DOC_TERMS_AR.progress} ${ofChaptersAr(p)}`;
+  const n = p.unfinished?.length || 0;
+  return n ? `${head} · ${countAr(n, 'فصل مكتمل لم تُنهه', 'فصلان مكتملان لم تُنهِهما', 'فصول مكتملة لم تُنهها', 'فصلًا مكتملًا لم تُنهها')}` : head;
 }
 
-const chaptersAr = (n) => countAr(n, 'فصل واحد', 'فصلين', 'فصول', 'فصلًا');
+/** موضع الفصل في الوثيقة: رقمه بين فصول الوثيقة المرقمة (لا الختاميين)، وهو الرقم نفسه على الخط (unitsFor)
+ * @returns {{ n: number, total: number, closing: boolean } | null} */
+export function chapterPosition(sections, id) {
+  const x = (sections || []).find((s) => s.id === id);
+  if (!x) return null;
+  const core = (sections || []).filter((s) => !isClosingSection(s));
+  return { n: isClosingSection(x) ? 0 : core.indexOf(x) + 1, total: core.length, closing: isClosingSection(x) };
+}
+/** «الفصل 3 من 8»، أو «فصل ختامي بعد التنفيذ». short: «3 من 8» أو «ختامي» لشريط الهاتف */
+export const positionAr = (pos, short = false) => (!pos ? '' : pos.closing ? (short ? 'ختامي' : DOC_TERMS_AR.closing) : short ? `${pos.n} من ${pos.total}` : `الفصل ${pos.n} من ${pos.total}`);
+
+/** «قبل التقديم»: جاهزة، أو ما بقي بأسمائه بقاعدة الخادم نفسها (canSubmit وsubmitTasks): فصول مطلوبة ناقصة ثم فحوص مانعة،
+ * وحين لا يبقى غيرها والجاهزية دون حدها: الفحوص المفتوحة التي ترفعها. can_submit من الخادم إن وُجد هو الحكم الأخير
+ * @param {{ sections?: any[], checks?: any[], readiness?: number, ready_min?: number, can_submit?: boolean }} [o] */
+export function beforeSubmit({ sections = [], checks = [], readiness = 0, ready_min = 0, can_submit = undefined } = {}) {
+  const failing = (checks || []).filter((x) => !x.ok);
+  let left = [...docProgress(sections).left, ...failing.filter((x) => x.blocking).map((x) => x.title)].filter(Boolean);
+  const short = Number(readiness) < Number(ready_min);
+  if (!left.length && short) left = failing.filter((x) => !x.blocking).map((x) => x.title).filter(Boolean);
+  return { ready: !left.length && !short && can_submit !== false, left };
+}
 
 /** سطر الوثيقة في رأس الرحلة: «وثيقة مبادرتك: ٤ من ٧ فصول · بناء الفصول»، وبعد التقييم «درجتها ٧٢ من ١٠٠»
  * @param {{ chapters?: { done: number, total: number }|null, step?: number, score?: number|null }} [o] */
 export function docLineAr({ chapters = null, step = 0, score = null } = {}) {
   const st = STAGE_STEPS[Math.max(0, Math.min(STAGE_STEPS.length - 1, Number(step) || 0))][1];
-  const ch = chapters?.total ? `${chapters.done} من ${chaptersAr(chapters.total)} · ` : '';
+  const ch = chapters?.total ? `${ofChaptersAr(chapters)} · ` : '';
   return { line: `وثيقة مبادرتك: ${ch}${st}`, score: score != null ? `درجتها ${Math.round(Number(score))} من 100` : null };
 }
 
@@ -45,5 +87,5 @@ export function docRoleAr(formula, weight) {
   return weight != null ? `${weight}٪ من نتيجتك الختامية` : null;
 }
 
-export const DOC_READY_AR = 'جاهزة للإرسال ✓';
+export const DOC_READY_AR = DOC_TERMS_AR.ready;
 export const READINESS_NOT_QUALITY_AR = 'لا تقيس جودة المحتوى';

@@ -8,6 +8,10 @@ import { dateAr, sponsorState } from './capstone.js';
 
 /** مراحل الشريط: البناء ثم المراجعة ثم الاعتماد */
 export const STAGE_STEPS = Object.freeze([['build', 'بناء الفصول'], ['review', 'مراجعة المستشار'], ['approved', 'الاعتماد']]);
+/** مرحلة «تأييد الراعي» ظاهرة؟ القاعدة الواحدة لشريط المراحل ومحطات الخط وسطر ما بعد التقديم: برنامج أبقى تأييد الراعي
+ *  صراحة (sponsor_endorsement === true) ولهذه الوثيقة راعٍ (بريده في البطاقة أو حالة تأييد مسجلة). وجود البريد وحده لا يكفي
+ * @param {{ sponsor_endorsement?: boolean, sponsor_email?: string|null, capstone?: { sponsor_status?: string|null, sponsor?: { status?: string|null }|null }|null }|null|undefined} d رد capstone.get */
+export const sponsorStepOn = (d) => d?.sponsor_endorsement === true && (!!d.sponsor_email || !!d.capstone?.sponsor_status || !!d.capstone?.sponsor?.status);
 /** شارة التظلم المفتوح، تُضاف إلى أي حالة */
 export const APPEAL_BADGE_AR = 'تظلم قيد النظر';
 

@@ -15,6 +15,7 @@ import { cleanInitiativeTypes, INITIATIVE_TYPE_KEYS } from './initiative-type.js
 import { CARD_WITH_DOCUMENT, DIMENSIONS, fieldsFor, keptModel, overallLevel, latinDigits, missingFields, modelsFor, workMinutes } from './logic.js';
 import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL, RUBRIC_SCALE } from './labels.js';
 import { RATER_FLAG_AR, raterVerification } from './domains.js';
+import { isRequiredChapter } from './chapter-state.js';
 import { APPEAL_DAYS_DEFAULT, DOC_THRESHOLD_DEFAULT, RESUBMIT_DAYS_DEFAULT } from './pass.js';
 
 export const CHARTER_KEY = 'initiative-charter';
@@ -787,7 +788,7 @@ export function capstoneChecks(ctx) {
 // الفصل الذي لا حقل مطلوبًا فيه (فصل باقٍ بقاعدة «لا فقد»، أو فصل لم يصر مطلوبًا لمن بدأ قبل ترحيله) لا يُحسب
 // مكتملًا ولا ناقصًا (counted: false)، فلا يرفع الجاهزية فصل لا يُطلب منه شيء
 export function readiness(sections, checks) {
-  const live = sections.filter((x) => x.counted !== false);
+  const live = sections.filter(isRequiredChapter);
   const s = live.length ? live.filter((x) => x.complete).length / live.length : 0;
   const c = checks.length ? checks.filter((x) => x.ok).length / checks.length : 1;
   return Math.round((s * 0.5 + c * 0.5) * 100);
@@ -945,7 +946,8 @@ export function closingState(modelKey, level, end, now = Date.now(), status = nu
 // الفصل الختامي للتأسيسي (يُكتب بعد التنفيذ): مصدر واحد لتمييزه في الخط والتصدير ولوحة المستشار
 export const isClosingChapter = (/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level) => isClosing(modelKey, level);
 // الفصل الختامي في العرض: وسمه من الخادم (closing، أو later وdeferred حين تُحذف إشارة المستوى للراعي والجهة)
-export const isClosingSection = (/** @type {any} */ s) => !!(s?.closing || s?.later || s?.deferred);
+// مصدره chapter-state.js (المقام الواحد)، ويُعاد تصديره هنا لمستورديه
+export { isClosingSection, isRequiredChapter } from './chapter-state.js';
 // وسوم الفصل في العرض من حالته: «اختياري» لما لا حقل مطلوبًا فيه وحده، فلا يُعرض الختامي (المؤجل أو المفتوح) اختياريًا
 /** @param {any} state @param {boolean} closing */
 export const chapterFlags = (state, closing) => ({
@@ -1010,10 +1012,10 @@ export function canSubmit(state, config = null) {
   // gate: إعداد الدفعة (cardGateOf)، يمرره الخادم في العرض والإرسال معًا؛ غيابه يعني اشتراط الاعتماد
   if (state.card) { const g = cardGate(state.card.status, state.card.gate); if (!g.ok) return { ok: false, reason: g.reason }; }
   // الفصل الختامي للتأسيسي (closingState وclosingExcluded) لا يمنع التقديم الأول، مقفلًا كان أو مفتوحًا
-  const open = state.sections.filter((s) => !s.complete && !s.deferred && !s.later);
+  const open = state.sections.filter((s) => isRequiredChapter(s) && !s.complete);
   if (open.length) return { ok: false, reason: `فصول لم تكتمل: ${open.map((s) => s.title).slice(0, 5).join('، ')}` };
   const blocked = (state.checks || []).filter((x) => x.blocking && !x.ok);
-  if (blocked.length) return { ok: false, reason: `فحوص لازمة قبل التسليم: ${blocked.map((x) => x.title).join('، ')}` };
+  if (blocked.length) return { ok: false, reason: `فحوص لازمة قبل التقديم: ${blocked.map((x) => x.title).join('، ')}` };
   if (cfg.sponsor_required && !state.sponsor) return { ok: false, reason: SPONSOR_REQUIRED_AR };
   if (state.readiness < cfg.ready_min) return { ok: false, reason: readinessReason(state, cfg.ready_min) };
   return { ok: true };
@@ -1049,7 +1051,7 @@ export function submitTasks(state, config = null) {
       const back = cardReviewTask(state.card.status, state.card.bound || []);
       if (back) required.push(back); else if (!g.ok) required.push({ key: 'card', title: g.reason, section: charter });
     }
-    for (const s of state.sections || []) if (!s.complete && !s.deferred && !s.later) required.push({ key: `section:${s.key}`, title: `أكمل فصل «${s.title}»`, detail: s.missing?.length ? countMissing(s.missing.length) : null, section: s.key });
+    for (const s of state.sections || []) if (isRequiredChapter(s) && !s.complete) required.push({ key: `section:${s.key}`, title: `أكمل فصل «${s.title}»`, detail: s.missing?.length ? countMissing(s.missing.length) : null, section: s.key });
     for (const x of (state.checks || []).filter((/** @type {any} */ c) => c.blocking && !c.ok)) required.push({ key: `check:${x.key}`, title: x.title, detail: x.detail || null, check: x.key });
     if (cfg.sponsor_required && !state.sponsor) required.push({ key: 'sponsor', title: SPONSOR_REQUIRED_AR, section: charter });
     if (!required.length && state.readiness < cfg.ready_min) required.push({ key: 'readiness', title: `ارفع الجاهزية إلى ${cfg.ready_min}% (هي الآن ${state.readiness}%)`, detail: readinessReason(state, cfg.ready_min) });

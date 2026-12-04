@@ -5,8 +5,10 @@
 // المصدر: lens.json عبر track-manifest.js، وحالة الفصل من الخادم كما هي (capstone.ts sectionView). لا تغير شيئًا في الجاهزية ولا النقاط ولا البوابات.
 import { phaseOf } from './anatomy.js';
 import { chapterHours, LENS as LENS_DATA } from '../../../functions/leaders-api/track-manifest.js';
-import { dateAr, isClosingSection } from '../../../functions/leaders-api/capstone.js';
-import { chapterState, hasOpenNote } from '../../../functions/leaders-api/chapter-state.js';
+import { dateAr } from '../../../functions/leaders-api/capstone.js';
+import { chapterState, hasOpenNote, isClosingSection, isRequiredChapter } from '../../../functions/leaders-api/chapter-state.js';
+import { chapterPosition, docProgress, positionAr } from '../../../functions/leaders-api/doc-summary.js';
+import { DOC_TERMS_AR } from '../../../functions/leaders-api/labels.js';
 
 export { chapterHours };
 
@@ -27,8 +29,8 @@ export const readByExpert = (s) => s?.status === 'reviewed' && !hasOpenNote(s) &
 /** «جديد» عند الخبير: تغيّر بعد آخر قراءة له (أو لم يُقرأ قط)، والمسودة لا تُعرض جديدة */
 export const changedSinceRead = (s) => !!s?.status && s.status !== 'draft' && (!s.reviewed_at || t(s.updated_at) > t(s.reviewed_at) + 1000);
 
-/** الفصول التي تُحسب في الإنجاز: بلا الاختياري ولا الختاميين (لهما مجموعتهما بعد التقديم) */
-const counted = (sections) => (sections || []).filter((s) => !s.optional && !isClosingSection(s));
+/** الفصول التي تُحسب في الإنجاز: المقام الواحد (isRequiredChapter في chapter-state.js) */
+const counted = (sections) => (sections || []).filter(isRequiredChapter);
 /** فصول الوثيقة الأساسية والفصلان الختاميان بعد التنفيذ، كلٌّ بترتيب الوثيقة */
 export const splitClosing = (sections) => ({ core: (sections || []).filter((s) => !isClosingSection(s)), closing: (sections || []).filter(isClosingSection) });
 
@@ -105,14 +107,14 @@ const leftAr = (n) => (n === 1 ? 'فصل واحد' : n === 2 ? 'فصلان' : n 
  */
 export function spineSummary(sections) {
   const c = counted(sections);
-  const done = c.filter((s) => chapterState(s) === 'done').length;
-  const total = c.length;
+  // العدّ من نموذج التقدم الواحد (docProgress)، فلا يختلف الخط عن رأس الصفحة
+  const { done, total } = docProgress(sections);
   const left = total - done;
   // الزمن من حقول الفصل الظاهرة (minutes من الخادم، workMinutes)، وإلا تقدير المستوى العام (lens.json)
   const rest = c.filter((s) => chapterState(s) !== 'done').reduce((a, s) => a + (Number.isFinite(s.minutes) ? s.minutes / 60 : chapterHours(s.level)), 0);
   const hours = left ? Math.max(1, Math.round(rest)) : 0;
   const next = nextOf(sections);
-  const parts = [`أنجزت ${done} من ${total}`];
+  const parts = [`${DOC_TERMS_AR.progress} ${done} من ${total}`];
   if (left) parts.push(`بقي ${leftAr(left)}، نحو ${hoursAr(hours)}`);
   else parts.push('أنهيت الفصول كلها');
   if (next) parts.push(`التالي: ${next.title}`);
@@ -121,12 +123,11 @@ export function spineSummary(sections) {
 
 /** موضع الفصل في الوثيقة: «الفصل 5 من 12 · مرحلة ...» */
 export function whereOf(sections, id) {
-  const x = (sections || []).find((s) => s.id === id);
-  if (!x) return '';
-  if (isClosingSection(x)) return 'فصل ختامي بعد التنفيذ';
-  const { core } = splitClosing(sections);
-  const ph = phaseOf(x.key);
-  return `الفصل ${core.indexOf(x) + 1} من ${core.length}${ph ? ` · ${ph.title}` : ''}`;
+  const pos = chapterPosition(sections, id);
+  if (!pos) return '';
+  if (pos.closing) return positionAr(pos);
+  const ph = phaseOf((sections || []).find((s) => s.id === id).key);
+  return `${positionAr(pos)}${ph ? ` · ${ph.title}` : ''}`;
 }
 
 /** آخر ما تغيّر في الوثيقة: الفصول بآخر حفظ، الأحدث أولًا */

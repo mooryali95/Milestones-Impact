@@ -19,10 +19,11 @@ describe('سطر الوثيقة والفصول', () => {
   });
 });
 
-describe('قبل الإرسال', () => {
-  it('ما بقي بأسمائه: فصول ناقصة ثم فحوص', () => {
-    const b = beforeSubmit({ sections: [sec('فصل الأثر', { complete: false }), sec('أ')], checks: [{ title: 'فحص الاتساق', ok: false }, { title: 'س', ok: true }], readiness: 50, ready_min: 70 });
-    expect(b).toEqual({ ready: false, left: ['فصل الأثر', 'فحص الاتساق'] });
+describe('قبل التقديم', () => {
+  it('ما بقي بأسمائه بقاعدة الخادم: فصول ناقصة ثم فحوص مانعة، والمحسِّنة حين لا يبقى غيرها والجاهزية دون حدها', () => {
+    const checks = [{ title: 'فحص الاتساق', ok: false }, { title: 'فحص مانع', ok: false, blocking: true }, { title: 'س', ok: true }];
+    expect(beforeSubmit({ sections: [sec('فصل الأثر', { complete: false }), sec('أ')], checks, readiness: 50, ready_min: 70 })).toEqual({ ready: false, left: ['فصل الأثر', 'فحص مانع'] });
+    expect(beforeSubmit({ sections: [sec('أ')], checks: [checks[0]], readiness: 50, ready_min: 70 })).toEqual({ ready: false, left: ['فحص الاتساق'] });
   });
   it('جاهزة حين لا شيء باقٍ وبلغت الجاهزية حدها', () => {
     expect(beforeSubmit({ sections: [sec('أ')], checks: [], readiness: 80, ready_min: 70 }).ready).toBe(true);
@@ -68,7 +69,7 @@ describe('الشاشات', () => {
   it('«ملخصك» يقرأ رقم الحلقة نفسه وسطر الخادم', () => {
     expect(j).toMatch(/summary-card[\s\S]*fmtPct\(ringPercent\(me\)\)[\s\S]*me\.doc_summary/);
   });
-  it('«قبل الإرسال» والجاهزية ثانوية لا تقيس الجودة', () => {
+  it('«قبل التقديم» والجاهزية ثانوية لا تقيس الجودة', () => {
     expect(cp).toMatch(/before-submit[\s\S]*READINESS_NOT_QUALITY_AR/);
   });
 });

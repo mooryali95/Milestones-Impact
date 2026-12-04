@@ -93,7 +93,7 @@ for (const w of WIDTHS) {
       await shot(page, 'checklist-f1', w);
     });
 
-    test('صفحة المبادرة: «قبل الإرسال» يسمي ما بقي، والجاهزية سطر ثانوي لا يقيس الجودة', async ({ page }) => {
+    test('صفحة المبادرة: «قبل التقديم» يسمي ما بقي، والجاهزية سطر ثانوي لا يقيس الجودة', async ({ page }) => {
       await open(page, { pass_checklist: F2, doc_summary: DOC });
       await page.getByRole('button', { name: 'مبادرتي' }).first().click();
       const card = page.getByTestId('before-submit');

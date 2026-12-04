@@ -198,7 +198,21 @@ export const TERMS = {
   capstone: 'وثيقة المبادرة',      // المشروع نفسه «المبادرة»، لا «مشروع التخرج» (تدقيق لغة المبادرة v2)
   capstoneEyebrow: 'المبادرة',
   framework: 'الإطار',            // milestone وimpact وleadership؛ «بُعد» لأبعاد معيار التقييم فقط
+  submit: 'التقديم',              // تقديم الوثيقة إلى المستشار: لا «الإرسال» ولا «التسليم» (تقرير خبراء الوثيقة 2026-12-04، البند 8)
+  resubmit: 'إعادة التقديم',      // «أرسل» للرسائل وحدها (التظلم وطلب التعديل)، و«أنهيت» للفصل
 };
+
+// مفردات رحلة الوثيقة للمشارك من مصدر واحد: الفعل، وعناوين «ما بقي»، وسطر التقدم، ووسم الفصل التام غير المُنهى.
+// حارسها leaders-app/src/doc-single-source.test.js يمنع نسخها أو عودة «الإرسال» و«التسليم» لهذا الفعل.
+export const DOC_TERMS_AR = Object.freeze({
+  submit: TERMS.submit, resubmit: TERMS.resubmit,
+  before: `قبل ${TERMS.submit}`,                 // عنوان بطاقة ما قبل التقديم
+  required: `يلزم قبل ${TERMS.submit}`,          // مجموعة «يلزم» في «ما بقي على وثيقتك»
+  ready: 'جاهزة للتقديم ✓',                      // سطر «قبل التقديم» حين لا يبقى شيء
+  progress: 'أنجزت',                             // «أنجزت 3 من 8 فصول»: فعل التقدم الواحد في الرأس والخط
+  unfinished: 'مكتمل، لم تُنهه',                  // فصل تامّ الحقول لم يضغط صاحبه «أنهيت الفصل»
+  closing: 'فصل ختامي بعد التنفيذ',               // موضع الفصل الختامي بدل رقمه
+});
 
 // وسيلة التواصل العامة الوحيدة: البريد. لا رقم هاتف منشور.
 export const CONTACT_EMAIL = 'mi@sunkvalue.com';
@@ -899,7 +913,7 @@ export const PROGRESS_TERMS_AR = Object.freeze({
   journey: 'إنجاز رحلتك',               // journeyProgress في me.progress
   stages: 'أنجزت X من N مراحل',          // stageTally نصًا لا نسبة
   chapters: 'فصولك',                     // spineSummary عدًّا
-  readiness: 'جاهزية الإرسال',            // readiness() بوابة إرسال فقط، لا تقيس جودة المحتوى
+  readiness: `جاهزية ${TERMS.submit}`,     // readiness() بوابة تقديم فقط، لا تقيس جودة المحتوى
   score: 'درجة وثيقتك',                  // درجة المعيار
   continuous: 'مؤشر أدائك المستمر',       // continuous.index
   milestones: 'معالمك',                  // عدًّا للمشارك
@@ -907,7 +921,7 @@ export const PROGRESS_TERMS_AR = Object.freeze({
 });
 
 // نص الوثيقة المعادة للمشارك: إرجاع للتحسين لا حكم
-export const DOC_RETURNED_AR = 'أُعيدت لتحسينها، وتُحتسب درجتها بعد إعادة الإرسال.';
+export const DOC_RETURNED_AR = `أُعيدت لتحسينها، وتُحتسب درجتها بعد ${TERMS.resubmit}.`;
 
 // صيغة النسبة الواحدة للمشارك: عدد صحيح وعلامة ٪
 export const fmtPct = (n) => (n == null || Number.isNaN(Number(n)) ? '' : `${Math.round(Number(n))}٪`);
