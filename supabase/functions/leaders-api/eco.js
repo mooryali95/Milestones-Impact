@@ -29,10 +29,11 @@ export const ECO_TOKEN_RE = /^[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9
 // أدوات المنظومة كما تراها أداة من داخلها: كل موصول سواها، ومع كل واحدة هل تُفتح لصاحب الحساب وهل يعبر إليها بتذكرة.
 // المدفوع يبقى مدفوعًا والمجاني مجانيًا: القاعدة نفسها التي تعرضها صفحة المنظومة في القادة (leaders-app/src/eco.js · toolState).
 // مصدر الهوية (القادة) يظهر رابطًا عاديًا: لا عبور إليه بتذكرة.
-export function ecoToolApps(apps, found, links, from, eligible) {
+// granted: الأدوات الممنوحة للحساب من سجل المنح (eco_grants): الممنوحة مفتوحة له كالمستحقة بالبرنامج
+export function ecoToolApps(apps, found, links, from, eligible, granted) {
   const has = (k) => found?.[k] === true || (Array.isArray(links) && links.includes(k));
   return (Array.isArray(apps) ? apps : []).filter((a) => a && a.key !== from).map((a) => {
-    const open = a.gate === 'home' || a.gate === 'free' || (a.gate === 'subscription' ? has(a.key) : has(a.key) || eligible === true);
+    const open = a.gate === 'home' || a.gate === 'free' || (Array.isArray(granted) && granted.includes(a.key)) || (a.gate === 'subscription' ? has(a.key) : has(a.key) || eligible === true);
     return { key: a.key, name: a.name, about: a.about, url: a.url, latin: a.latin === true, gate: a.gate, open, cross: open && a.sso === true && a.gate !== 'home' };
   });
 }

@@ -92,11 +92,37 @@ export function ecoGlint(win = window) {
   try { return !win.matchMedia?.("(prefers-reduced-motion: reduce)").matches; } catch { return true; }
 }
 
+// رموز الأدوات (قرار المالك 2026-12-03): لكل أداة رمز من هوية المعيّن الأم، يُرسم داخل معيّنها في الشبكة. جدول واحد بالنص نفسه
+// في القادة (leaders-app/src/eco.js) والمخطِّط (src/ui/eco.js هناك)، ويحرس تطابقه اختبار ببصمته. القيمة مسارات SVG في إطار 24×24
+// بخط 1.9 ونهايات مستديرة. ثابت محلي وحده: لا يدخله نص من الخادم، ومفتاح لا يعرفه الجدول يأخذ المعيّن البسيط (ECO_GLYPH_ANY)
+export const ECO_GLYPH = {
+  leaders: '<path d="M5 17l7-7 7 7"/><path d="M12 3.2l2.3 2.3-2.3 2.3-2.3-2.3z" fill="currentColor" stroke="none"/>',
+  planner: '<path d="M4 7h9"/><path d="M9 12h11"/><path d="M6 17h7"/>',
+  sspdf: '<path d="M12 20v-6"/><path d="M12 14L6.5 8.5"/><path d="M12 14l5.5-5.5"/><path d="M17.5 3.6l2.4 2.4-2.4 2.4-2.4-2.4z" fill="currentColor" stroke="none"/><path d="M6.5 4.4l1.8 1.8-1.8 1.8-1.8-1.8z" stroke-width="1.5"/>',
+  matrix: '<path d="M12 2.8l3 3-3 3-3-3z"/><path d="M5.8 9l3 3-3 3-3-3z"/><path d="M18.2 9l3 3-3 3-3-3z"/><path d="M12 15.2l3 3-3 3-3-3z" fill="currentColor"/>',
+};
+export const ECO_GLYPH_ANY = '<path d="M12 6l6 6-6 6-6-6z"/>';
+const SVG_NS = "http://www.w3.org/2000/svg";
+const GLYPH_BOX = [["viewBox", "0 0 24 24"], ["fill", "none"], ["stroke", "currentColor"], ["stroke-width", "1.9"], ["stroke-linecap", "round"], ["stroke-linejoin", "round"], ["aria-hidden", "true"], ["focusable", "false"]];
+// يبني الرمز بعناصر SVG من الثابت المحلي، مسارًا مسارًا وسمة سمة
+export function ecoGlyph(doc, key) {
+  const svg = doc.createElementNS(SVG_NS, "svg");
+  for (const [k, v] of GLYPH_BOX) svg.setAttribute(k, v);
+  const src = Object.prototype.hasOwnProperty.call(ECO_GLYPH, key) ? ECO_GLYPH[key] : ECO_GLYPH_ANY;
+  for (const m of src.matchAll(/<path ([^>]*?)\/>/g)) {
+    const path = doc.createElementNS(SVG_NS, "path");
+    for (const a of m[1].matchAll(/([a-z-]+)="([^"]*)"/g)) path.setAttribute(a[1], a[2]);
+    svg.appendChild(path);
+  }
+  return svg;
+}
+
 // ---------- المعيّن واللوحة (المرحلة 3: مواصفة واحدة في الأدوات كلها) ----------
 // البنية والنصوص والحركة هي نفسها في المخطِّط (src/ui/eco.js هناك)، وأنماطها كتلة eco-hub في index.css.
 // تُبنى بعناصر DOM مباشرة لا بـReact، فلا يختلف ما يراه المستخدم بين الأداتين، ومكوّن EcoHub.jsx يركّبها ويزيلها وحده.
 export const ECO_HERE = { key: FROM, name: "SSPDF", latin: true };
-export const ECO_PANEL_EDGE = 8; // هامش اللوحة عن حافتي الشاشة
+export const ECO_PANEL_EDGE = 16; // هامش اللوحة عن حافتي الشاشة
+export const ECO_WIDE_FROM = 5; // من خمس أدوات تصير الشبكة ثلاثة أعمدة
 export const ECO_EXIT_MS = 160; // خروج اللوحة: خفوت وإزاحة يسيرة، ثم تُخفى
 export const ECO_TEXT = {
   label: "منظومة Milestone Impact",
@@ -108,6 +134,9 @@ export const ECO_TEXT = {
   crossing: "جارٍ العبور",
 };
 
+// اللوحة شبكة من معيّنات الأدوات (قرار المالك 2026-12-03): عمودان حتى أربع أدوات وثلاثة من خمس، والحال بالشكل: المفتوحة معيّن
+// ممتلئ بلا سطر، والحالية بحافة مضيئة و«أنت هنا»، وغير المفتوحة معيّن مفرّغ وتحته جملة حالها. الجمل من ECO_NOTE وحده،
+// و«مفتوح لك» تبقى للقارئ الآلي في اسم الخانة (aria-label: الاسم، ثم الحال).
 // صفوف اللوحة: الأداة الحالية أولًا («أنت هنا»، لا تُضغط)، ثم الأدوات الأخرى كما أعادها الخادم وبترتيبه،
 // والمصفوفة إن وردت صفًّا هادئًا أخيرًا. لا يضاف هنا ما لم يعده الخادم، ولا يتغير من حال الأداة شيء.
 export function hubRows(eco, here = ECO_HERE) {
@@ -118,7 +147,7 @@ export function hubRows(eco, here = ECO_HERE) {
 
 // آخر حال صالح لصاحب الجلسة نفسه: تعذّر السؤال لا يزيل معيّنًا كان ظاهرًا له
 let _last = null;
-const MOVES = { ArrowDown: 1, ArrowUp: -1, Home: 0, End: 0 };
+const MOVES = { ArrowDown: 1, ArrowUp: -1, ArrowLeft: 1, ArrowRight: -1, Home: 0, End: 0 };
 
 function el(doc, tag, cls, text) {
   const n = doc.createElement(tag);
@@ -167,16 +196,22 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
     if (a.latin) { const iso = el(doc, "bdi", null, a.name); iso.setAttribute("lang", "en"); name.appendChild(iso); } else name.textContent = a.name;
     return name;
   };
-  const rowOf = (a) => {
+  const rowOf = (a, i) => {
     const act = !a.here && a.open;
     const b = el(doc, !act ? "div" : a.cross ? "button" : "a", "eco-row" + (a.here ? " is-here" : "") + (a.quiet ? " is-quiet" : "") + (!a.here && !a.open ? " is-off" : ""));
     b.setAttribute("role", "menuitem"); b.dataset.key = a.key;
     if (!act) b.setAttribute("aria-disabled", "true"); else b.tabIndex = -1;
     if (a.here) b.setAttribute("aria-current", "true");
-    b.appendChild(el(doc, "i", "eco-mark")).setAttribute("aria-hidden", "true");
+    const state = a.here ? ECO_TEXT.here : toolNote(a);
+    b.setAttribute("aria-label", a.name + "، " + state);
+    b.style.setProperty("--eco-i", String(i));
+    const mark = el(doc, "i", "eco-mark");
+    mark.setAttribute("aria-hidden", "true");
+    mark.appendChild(ecoGlyph(doc, a.key));
+    b.appendChild(mark);
     const text = el(doc, "span", "eco-row-text");
     text.appendChild(nameOf(a));
-    text.appendChild(el(doc, "small", "eco-sub", a.here ? ECO_TEXT.here : toolNote(a)));
+    text.appendChild(el(doc, "small", "eco-sub", state));
     b.appendChild(text);
     if (act && !a.cross) {
       b.setAttribute("href", a.url); b.setAttribute("target", "_blank"); b.setAttribute("rel", "noopener noreferrer");
@@ -185,9 +220,9 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
       b.type = "button";
       b.addEventListener("click", async () => {
         if (busy) return;
-        busy = true; note(""); crossing(true);
+        busy = true; note(""); crossing(true); b.classList.add("is-crossing");
         const r = await hubCross(client, a, { ...opts, win });
-        busy = false; crossing(false);
+        busy = false; crossing(false); b.classList.remove("is-crossing");
         if (r.ok) close(false); else note(r.message);
       });
     }
@@ -196,7 +231,6 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
   const render = () => {
     panel.textContent = "";
     const head = el(doc, "div", "eco-head");
-    head.appendChild(el(doc, "i", "eco-dia")).setAttribute("aria-hidden", "true");
     const brand = el(doc, "span", null, "Milestone Impact");
     brand.setAttribute("lang", "en"); brand.setAttribute("dir", "ltr");
     head.appendChild(brand);
@@ -222,17 +256,22 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
       panel.appendChild(list);
       return;
     }
-    for (const a of hubRows(eco)) list.appendChild(rowOf(a));
+    const all = hubRows(eco);
+    if (all.length >= ECO_WIDE_FROM) list.dataset.cols = "3";
+    all.forEach((a, i) => list.appendChild(rowOf(a, i)));
     panel.appendChild(list);
   };
-  // اللوحة تبقى كلها داخل الشاشة بهامش 8 من كل جهة، كما يفعل المخطِّط (place في src/ui/eco.js هناك): تُقاس بعد ظهورها
+  // اللوحة تبقى كلها داخل الشاشة بهامش 16 من كل جهة، كما يفعل المخطِّط (place في src/ui/eco.js هناك): تُقاس بعد ظهورها
   // وتُزاح أفقيًّا بقدر ما خرج منها وحده. في الشاشة الواسعة لا إزاحة، فتبقى عند حافة المعيّن كما كانت.
   // الإزاحة بـtransform لا بـtranslate: حركة الدخول والخروج في الكتلة المشتركة تحرّك translate، فلا تتعارضان.
-  const place = () => {
+  // عند الفتح تُقاس بلا حركة الدخول (fresh): الحركة تبدأ مصغّرة مزاحة فيختل القياس، وتبدأ بعده من أولها.
+  const place = (fresh) => {
     if (!panel) return;
     try {
       panel.style.transform = "";
+      if (fresh) panel.style.animation = "none";
       const r = panel.getBoundingClientRect();
+      if (fresh) panel.style.animation = "";
       if (!r.width) return;
       const dx = Math.round(Math.max(ECO_PANEL_EDGE, Math.min(r.left, win.innerWidth - r.width - ECO_PANEL_EDGE)) - r.left);
       if (dx) panel.style.transform = "translateX(" + dx + "px)";
@@ -242,7 +281,7 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
   const open = () => {
     settle(); render();
     panel.classList.add("show"); btn.setAttribute("aria-expanded", "true");
-    place();
+    place(true);
     const first = rows()[0];
     if (first) first.focus({ preventScroll: true });
   };
@@ -250,13 +289,15 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
     if (!shown()) return;
     if (e.key === "Escape") { close(true); return; }
     if (!(e.key in MOVES)) return;
-    // الأسهم تنتقل بين الصفوف التي تُضغط، وتدور عند الطرفين
+    // الأسهم تنتقل بين الخانات التي تُضغط، وتدور عند الطرفين. الأفقيان بحسب اتجاه الصفحة: في العربية السهم الأيسر إلى التالية
     const list = rows();
     if (!list.length) return;
     e.preventDefault();
     const at = list.indexOf(doc.activeElement);
+    const flat = e.key === "ArrowLeft" || e.key === "ArrowRight";
+    const step = flat && panel.closest("[dir]")?.getAttribute("dir") === "ltr" ? -MOVES[e.key] : MOVES[e.key];
     const to = e.key === "Home" ? 0 : e.key === "End" ? list.length - 1
-      : at < 0 ? (e.key === "ArrowDown" ? 0 : list.length - 1) : (at + MOVES[e.key] + list.length) % list.length;
+      : at < 0 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length;
     list[to].focus({ preventScroll: true });
   };
   const onOut = (e) => { if (shown() && !host.contains(e.target)) close(false); };

@@ -82,6 +82,13 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
     expect(here.querySelector('.eco-name').textContent).toBe('القادة');
     expect(here.querySelector('.eco-sub').textContent).toBe('أنت هنا');
     expect(here.querySelector('i.eco-mark').getAttribute('aria-hidden')).toBe('true');
+    // الشبكة: في كل معيّن رمز أداته (ومفتاح لا يعرفه الجدول بالمعيّن البسيط)، والحال بالشكل ومعها اسم للقارئ الآلي
+    expect(rows().map((n) => n.querySelectorAll('i.eco-mark > svg[aria-hidden="true"] > path').length)).toEqual([2, 3, 5, 1, 4]);
+    expect([row('sspdf').querySelector('svg').getAttribute('stroke-width'), row('sspdf').querySelector('svg path:last-child').getAttribute('stroke-width'), row('notes').querySelector('svg path').getAttribute('d')])
+      .toEqual(['1.9', '1.5', 'M12 6l6 6-6 6-6-6z']);
+    expect(rows().map((n) => n.getAttribute('aria-label'))).toEqual(['القادة، أنت هنا', 'المخطِّط، مفتوح لك', 'SSPDF، مفتوح لك', `${row('notes').querySelector('.eco-name').textContent}، مفتوح لك`, `${row('matrix').querySelector('.eco-name').textContent}، بعضوية المصفوفة`]);
+    expect(row('planner').querySelector('.eco-sub').textContent).toBe('مفتوح لك');
+    expect($('.eco-panel .eco-dia')).toBeNull();
     expect(rows().filter((n) => n.getAttribute('aria-current')).length).toBe(1);
     // التي تستقبل التذكرة زر، والتي تُفتح بدخولها رابط في تبويب جديد، وغير المفتوحة صف للاطلاع
     expect([row('planner').tagName, row('sspdf').tagName]).toEqual(['BUTTON', 'BUTTON']);
@@ -107,6 +114,10 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
     await key('ArrowUp', list); expect(at()).toBe('notes');
     await key('Home', list); expect(at()).toBe('planner');
     await key('End', list); expect(at()).toBe('notes');
+    // الصفحة عربية: السهم الأيسر إلى التالية والأيمن إلى السابقة
+    await key('Home', list);
+    await key('ArrowLeft', list); expect(at()).toBe('sspdf');
+    await key('ArrowRight', list); expect(at()).toBe('planner');
   });
   it('Escape يغلق: خروج بخفوت قصير ثم تُزال، والتركيز يعود إلى المعيّن', async () => {
     expect(ECO_EXIT_MS).toBe(TOOL_EXIT_MS);
@@ -135,6 +146,8 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
     expect(doorBtn.classList.contains('is-crossing')).toBe(true);
     expect($('.eco-brand').classList.contains('is-crossing')).toBe(true);
     expect(live.textContent).toBe('جارٍ العبور');
+    // ومعيّن الخانة نفسها يثبت مضيئًا ما دام العبور جاريًا
+    expect([row('planner').className, row('sspdf').className]).toEqual(['eco-row is-crossing', 'eco-row']);
     // ضغطة ثانية أثناء العبور لا تفتح تبويبًا ثانيًا
     await click(row('sspdf'));
     expect(window.open).toHaveBeenCalledTimes(1);
@@ -142,6 +155,7 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
     expect(tab.location.replace).toHaveBeenCalledWith(`https://planner.example/#eco=${T}`);
     expect(doorBtn.classList.contains('is-crossing')).toBe(false);
     expect(live.textContent).toBe('');
+    expect(row('planner').className).toBe('eco-row');
     expect($('.eco-panel .eco-err')).toBeNull();
   });
   it('أداة أذن الخادم بعبورها المباشر (hop): التبويب يُفتح على «#eco-go=leaders» بلا طلب تذكرة، والنبض يهدأ بعد لحظة', async () => {
@@ -181,12 +195,27 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
     expect(brand).toContain('--brand-ink: #061318;');
     expect(brand).toContain('--brand-copper: #C79A4B;');
     expect(css).toContain('.eco-panel { --eco-petrol: var(--brand-ink); --eco-copper: var(--brand-copper);');
-    expect(css).toMatch(/\.eco-panel \.eco-row \{[^}]*gap: 12px; width: 100%; min-height: 44px; margin: 0; padding: 12px 16px;/);
-    expect(css).toContain('.eco-panel .eco-mark { box-sizing: border-box; width: 8px; height: 8px; rotate: 45deg; border: 1px solid var(--eco-copper); flex-shrink: 0; transition: background-color var(--dur-fast), border-color var(--dur-fast); }');
-    expect(css).toContain('.eco-panel .eco-row.is-here .eco-mark { background: var(--eco-copper); }');
-    // ضغطة الصف نحاس 22%، ومعيّنه المفرّغ يمتلئ عند التحويم والتركيز والضغط، والصف الذي لا يُضغط لا يتغير
+    // شبكة المعيّنات (قرار المالك 2026-12-03): عمودان على الهاتف وأربعة على الواسعة، والخانة 128 بحافة 16 وهدف لمس 44
+    expect(css).toContain('.eco-panel .eco-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }');
+    expect(css).toMatch(/@media \(min-width: 641px\) \{\s*\.eco-panel \{ max-width: 720px; \}\s*\.eco-panel \.eco-list \{ grid-template-columns: repeat\(4, minmax\(0, 1fr\)\); \}\s*\}/);
+    expect(css).toMatch(/\.eco-panel \.eco-row \{[^}]*flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 128px; min-height: 44px;[^}]*border-radius: 16px;/);
+    // الحال بالشكل: المفتوح معيّن 44 ممتلئ ورمزه بلون البترولي، والحالي بحافة مضيئة، وغير المفتوح مفرّغ، و«مفتوح لك» لا تُرى
+    expect(css).toMatch(/\.eco-panel \.eco-mark \{[^}]*width: 44px; height: 44px;[^}]*rotate: 45deg; border-radius: 6px; background: linear-gradient\(135deg, [^;]*var\(--eco-copper\)\); color: var\(--eco-petrol\);[^}]*transition: scale var\(--dur-fast\), box-shadow var\(--dur-fast\); \}/);
+    expect(css).toContain('.eco-panel .eco-mark svg { display: block; width: 24px; height: 24px; rotate: -45deg; }');
+    expect(css).toMatch(/\.eco-panel \.eco-row\.is-here \.eco-mark, \.eco-panel \.eco-row\.is-crossing \.eco-mark \{ box-shadow: 0 0 0 1px /);
+    expect(css).toContain('.eco-panel .eco-row.is-off .eco-mark { border: 1.5px solid color-mix(in srgb, var(--eco-mute) 55%, transparent); background: none; box-shadow: none; color: var(--eco-mute); }');
+    expect(css).toContain('.eco-panel .eco-row:not(.is-here, .is-off) .eco-sub { visibility: hidden; }');
+    // تحويم الخانة نحاس 10% وضغطتها 22% ومعيّنها ينضغط، والخانة التي لا تُضغط لا تتغير
+    expect(css).toContain('.eco-panel .eco-row:hover, .eco-panel .eco-row:focus-visible { background: color-mix(in srgb, var(--eco-copper) 10%, transparent); }');
     expect(css).toContain('.eco-panel .eco-row:active { background: color-mix(in srgb, var(--eco-copper) 22%, transparent); }');
-    expect(css).toContain('.eco-panel .eco-row:not([aria-disabled="true"]):is(:hover, :focus-visible, :active) .eco-mark { background: var(--eco-copper); border-color: var(--eco-copper); }');
+    expect(css).toContain('.eco-panel .eco-row:not([aria-disabled="true"]):active .eco-mark { scale: .94; }');
+    // قواعد الشبكة هي قواعد كتلة الأدوات حرفًا بعد إزالة المسافات (عدا مدد الانتقال: رموز الحركة هنا)
+    const tools = src('SSPDF/src/index.css'), tight = (x) => x.replace(/\s+/g, '').replace(/;}/g, '}');
+    for (const sel of ['.eco-panel .eco-row:hover, .eco-panel .eco-row:focus-visible', '.eco-panel .eco-row:active', '.eco-panel .eco-mark svg', '.eco-panel .eco-row.is-off .eco-mark', '.eco-panel .eco-row.is-crossing .eco-mark', '.eco-panel .eco-row.is-here .eco-sub', '.eco-panel .eco-row.is-off .eco-name']) {
+      const rule = css.slice(css.indexOf(`${sel} {`), css.indexOf('}', css.indexOf(`${sel} {`)) + 1);
+      expect(rule.length, sel).toBeGreaterThan(sel.length + 4);
+      expect(tight(tools), sel).toContain(tight(rule));
+    }
     expect(css.indexOf('.eco-panel .eco-row:active {')).toBeLessThan(css.indexOf('.eco-panel .eco-row[aria-disabled="true"] { background: none;'));
     // العبور: الوهج يثبت عند 1.6 بلا نبض متكرر
     expect(css).toContain('.eco-door.is-crossing::before { opacity: 1; scale: 1.6; animation: none; }');
