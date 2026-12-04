@@ -42,3 +42,24 @@ export function useMobileUi(user) {
   }, [user]);
   return [on, toggle, canToggleMobileUi(user)];
 }
+
+// سلوك طبقة الهاتف في JSX (ترتيب الأقسام، وأزرار الطي، وزر «تحرير» الظاهر): يعمل حين يكون العلم مشغّلًا وعرض الشاشة عرض هاتف معًا،
+// كقواعد mobile-ui.css تمامًا، فالحاسوب ومن أطفأ العلم يرون الشجرة نفسها التي كانت قبل الطبقة
+export const PHONE_MQ = '(max-width: 640px)';
+export function phoneUiNow(doc = globalThis.document, win = globalThis.window) {
+  try { return doc?.documentElement?.getAttribute(MOBILE_UI_ATTR) === 'on' && !!win?.matchMedia?.(PHONE_MQ)?.matches; } catch { return false; }
+}
+export function usePhoneUi() {
+  const [v, setV] = useState(() => phoneUiNow());
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
+    const upd = () => setV(phoneUiNow());
+    const mq = window.matchMedia?.(PHONE_MQ);
+    mq?.addEventListener?.('change', upd);
+    const mo = typeof MutationObserver === 'function' ? new MutationObserver(upd) : null;
+    mo?.observe(document.documentElement, { attributes: true, attributeFilter: [MOBILE_UI_ATTR] });
+    upd();
+    return () => { mq?.removeEventListener?.('change', upd); mo?.disconnect(); };
+  }, []);
+  return v;
+}

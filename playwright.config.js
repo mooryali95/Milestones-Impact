@@ -19,6 +19,8 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   // في CI مع github تقرير JSON (PLAYWRIGHT_JSON_OUTPUT_NAME من e2e-groups.mjs) يقرؤه scripts/ops/e2e-flaky.mjs للمتذبذبة
   reporter: process.env.CI ? [['github'], ['json', { outputFile: process.env.PLAYWRIGHT_JSON_OUTPUT_NAME || 'e2e-reports/all.json' }]] : 'list',
+  // المرحلة 6 من تصور الهاتف: مشروع WebKit (سفاري الهاتف) مؤجل لأن متصفح webkit غير مثبت في بيئة التطوير ولا في CI بعد؛
+  // يُضاف هنا مشروع projects باسم webkit وجهاز iPhone حين يُثبَّت (npx playwright install webkit)
   // PW_CHROMIUM: مسار متصفح مثبت سلفًا حين لا يطابق إصدار Playwright المثبت في المشروع (بيئات التطوير السحابية)؛ CI لا يضبطه
   use: { locale: 'ar-SA', trace: 'retain-on-failure', launchOptions: process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {} },
   // E2E_SERVERS (مثل admin,leaders): يشغّل CI خوادم المجموعة وحدها (scripts/ops/e2e-groups.mjs). بلا قيمة: الأربعة.

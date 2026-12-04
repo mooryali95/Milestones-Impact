@@ -39,6 +39,7 @@ const AiHub = lazyRetry(() => import('./AiHub.jsx'));
 const MasterBookScreen = lazyRetry(() => import('./MasterBookScreen.jsx'));
 import { ScreenBoundary, Spinner, StatusChip } from '../ui.jsx';
 import { navigate, useRoute } from '../route.js';
+import { usePhoneUi } from '../mobile-ui.js';
 import { badgeLabel, badgeText, groupBadge, tabBadge } from '../pending.js';
 import { FEATURE_TABS, groupOpen, navGroups, navReady, OWNER_TABS, SETUP_GROUP, TAB_ALIASES, TABS, TRIAL_GROUP } from '../leaders-tabs.js';
 import { featureFlags } from '../../../supabase/functions/leaders-api/features.js';
@@ -87,6 +88,11 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   // على الشاشات الضيقة التبويبات شريط يُسحب: التبويب المفتوح يبقى ظاهرًا
   useEffect(() => { document.querySelector('.la-tabs .on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }, [tab]);
   const [status, setStatus] = useState('');
+  // المرحلة 6 (التنقل): في طبقة الهاتف التجريبية وحدها تُطوى الأقسام في قائمة مجمّعة يفتحها زر «الأقسام»، وخارجها لا يتغير شيء
+  const [navOpen, setNavOpen] = useState(false);
+  const phoneUi = usePhoneUi();
+  // قائمة الأقسام تُطوى مع أي تغيّر للقسم، لا مع اختياره منها وحده (فتح شخص أو جهة أو مسار، ولوحة الأوامر، والرجوع)
+  useEffect(() => { setNavOpen(false); }, [tab]);
   // حال كل مجموعة (مفتوحة أو مطوية) تُحفظ لهذا المتصفح: كل مدير يبقي أمامه ما يستعمله. المفتاح جديد لأن الافتراضي تغيّر
   // (الإعداد مطوي)، والقديم la.nav.shut كان بأسماء المجموعات الأربع السابقة فلا معنى له الآن
   const [saved, setSaved] = useState(() => { try { const v = JSON.parse(localStorage.getItem('la.nav.groups') || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } });
@@ -124,7 +130,7 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   const pickProgram = (id) => at('journey', id || null);
 
   // العودة إلى «الرحلة والمتطلبات» من القائمة تبقي البرنامج الذي كان مفتوحًا
-  const go = (t) => { setStatus(''); at(t, t === 'journey' ? programId : null); };
+  const go = (t) => { setStatus(''); setNavOpen(false); at(t, t === 'journey' ? programId : null); };
   const openPerson = (id) => { at('participants', id); window.scrollTo({ top: 0 }); };
   const openTrack = (k) => { at('tracks', k); window.scrollTo({ top: 0 }); };
   const openOrg = (id) => { at('orgs', id); window.scrollTo({ top: 0 }); };
@@ -171,7 +177,10 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
       <PageHeader key={tab} eyebrow="تطبيق القادة" title={sectionTitle(tab)} domain="leaders.sunkvalue.com" status={!canWrite ? 'عرض فقط' : null} />
       {/* على الشاشات العريضة الأقسام عمود جانبي ثابت بجوار المحتوى، فلا تأخذ من ارتفاع الشاشة شيئًا (الأنماط في leaders-admin.css) */}
       <div className="la-shell">
-      <nav className="la-tabs la-tabs-grouped" aria-label="أقسام تطبيق القادة">
+      {phoneUi && <button type="button" className="la-nav-toggle" aria-expanded={navOpen} aria-controls="la-nav" onClick={() => setNavOpen((o) => !o)}>
+        <span className="la-nav-toggle-k">الأقسام</span><span className="la-nav-toggle-v">{sectionTitle(tab)}</span>
+      </button>}
+      <nav id={phoneUi ? 'la-nav' : undefined} className={`la-tabs la-tabs-grouped${phoneUi && navOpen ? ' open' : ''}`} aria-label="أقسام تطبيق القادة">
         {navGroups(hiddenOf).map(([g, keys]) => {
           const open = groupOpen(g, keys, tab, saved);
           const gb = open ? null : groupOf(keys);

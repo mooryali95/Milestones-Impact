@@ -4,10 +4,11 @@
 // useUI().toast(نص) · await useUI().confirm(نص, {danger}) · await useUI().prompt(نص, قيمة)
 // confirm بـlines: سطور تحت السؤال (نص، أو { text, tone: 'warn' })، وبـcheck: { label, help?, checked } مربع اختيار داخل النافذة،
 // فيعود التأكيد بـ{ checked } بدل true (اختيار «أبلغ المدعوين» قبل إلغاء جلسة)
-// useEscape(إغلاق) ← Esc يغلق العليا وحدها · useGuardedClose(تغيّرت؟, إغلاق) ← إغلاق يسأل قبل أن يضيع ما كُتب
+// useEscape(إغلاق) ← Esc يغلق العليا وحدها · useUnsavedGuard(تغيّرت؟, إغلاق) ← إغلاق يسأل قبل أن يضيع ما كُتب، والرجوع وإعادة التحميل محميان
 // التركيز في كل نافذة role="dialog" aria-modal="true" من useModalFocus (shared/ui/modal-focus.js) يُركَّب هنا، بلا سطر في النافذة نفسها.
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { hardReload, isChunkError, reloadOnce } from './lazy-retry.js';
+import { phoneUiNow, usePhoneUi } from './mobile-ui.js';
 import { useModalFocus } from '../../shared/ui/modal-focus.js';
 import { useUnsavedFlag } from '../../shared/ui/unsaved-registry.js';
 import { LEVELS, PARTICIPANT_STATUS, PARTICIPANT_STATUS_TONE } from '../../supabase/functions/leaders-api/labels.js';
@@ -106,16 +107,81 @@ export function useEscape(onClose, active = true) {
   }, [active]);
 }
 
-// إغلاق نافذة فيها تعديلات لم تُحفظ: Esc والنقر خارجها و«إلغاء» سواء، يُسأل قبله فلا يضيع ما كُتب سهوًا
-// والنافذة ذات التعديل غير المحفوظ تمنع إعادة التحميل التلقائية للتحديث (shared/ui/unsaved-registry.js، المرحلة 5)
-export function useGuardedClose(dirty, onClose) {
+// تنبيه المتصفح قبل إعادة التحميل أو مغادرة الصفحة ما دام في النموذج تعديل لم يُحفظ
+export function useBeforeUnload(dirty) {
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const h = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [dirty]);
+}
+
+// إيماءة الرجوع وزره يغلقان الورقة المفتوحة بدل تغيير الصفحة تحتها (تصور الإدارة على الهاتف، المرحلة 4).
+// عند الفتح يُضاف إلى سجل المتصفح قيد بالعنوان نفسه يحمل علامة الورقة، فالرجوع يزيله وحده ولا يغيّر الشاشة.
+// الرجوع يعيد العلامة ثم يطلب الإغلاق: إن أُلغي (تأكيد التعديلات) بقيت الورقة وعلامتها، وإن أُغلقت أُزيل القيد عند التفكيك.
+// العليا وحدها تستجيب، كـEsc. وهو من طبقة الهاتف: يعمل بالعلم وعرض الهاتف معًا (usePhoneUi)، فالحاسوب ومن أطفأ العلم
+// يبقى رجوعهم كما كان قبل الطبقة.
+// ورقة تُغلق وتُفتح أخرى في الرسم نفسه (اختيار النوع ثم لوحته) ترث قيدها بدل رجوع غير متزامن يغلق الجديدة.
+const sheets = [];
+const orphans = new Set();
+let sheetSeq = 0;
+let ignorePops = 0;
+const markSheet = (id) => {
+  try {
+    const st = window.history.state || {};
+    if (orphans.has(st.adminSheet)) { orphans.delete(st.adminSheet); window.history.replaceState({ ...st, adminSheet: id }, '', window.location.href); }
+    else window.history.pushState({ ...st, adminSheet: id }, '', window.location.href);
+  } catch { /* سجل غير متاح */ }
+};
+const onSheetPop = () => {
+  if (ignorePops) { ignorePops -= 1; return; }
+  const top = sheets[sheets.length - 1];
+  if (!top || window.history.state?.adminSheet === top.id) return;
+  markSheet(top.id);
+  top.fn.current?.();
+};
+export function useBackClose(onClose, active = true) {
+  const fn = useRef(onClose);
+  useLayoutEffect(() => { fn.current = onClose; });
+  const on = usePhoneUi() && active;
+  useEffect(() => {
+    if (!on || typeof window === 'undefined' || !window.history?.pushState) return undefined;
+    const id = `s${++sheetSeq}`;
+    markSheet(id);
+    if (!sheets.length) window.addEventListener('popstate', onSheetPop);
+    const me = { id, fn };
+    sheets.push(me);
+    return () => {
+      sheets.splice(sheets.lastIndexOf(me), 1);
+      if (!sheets.length) window.removeEventListener('popstate', onSheetPop);
+      if (window.history.state?.adminSheet !== id) return;
+      orphans.add(id);
+      setTimeout(() => {
+        if (!orphans.delete(id) || window.history.state?.adminSheet !== id) return;
+        if (sheets.length) ignorePops += 1;
+        try { window.history.back(); } catch { /* لا شيء */ }
+      }, 0);
+    };
+  }, [on]);
+}
+
+// خطاف الحماية المشترك لكل محرر يعدّل بيانات: إغلاق يسأل قبل أن يضيع ما كُتب (Esc والنقر خارجها و«إلغاء»، والرجوع في طبقة الهاتف)،
+// وتنبيه المتصفح عند إعادة التحميل، وتسجيل التعديل فلا يقع تحديث تلقائي تحته (shared/ui/unsaved-registry.js، المرحلة 5).
+// open=false لورقة تُعرض داخل شاشة ولم تُفتح بعد، فلا يُضاف قيد الرجوع.
+export function useUnsavedGuard(dirty, onClose, { open = true, back = true } = {}) {
   const { confirm } = useUI();
   useUnsavedFlag(dirty);
-  return async () => {
+  useBeforeUnload(!!dirty && open);
+  const close = async () => {
     if (dirty && !(await confirm('لديك تعديلات لم تُحفظ. إغلاق دون حفظ؟', { danger: true, ok: 'إغلاق دون حفظ' }))) return;
     onClose();
   };
+  useBackClose(close, open && back);
+  return close;
 }
+// الاسم القديم باقٍ لكل النوافذ التي تستعمله
+export const useGuardedClose = (dirty, onClose, opts) => useUnsavedGuard(dirty, onClose, opts);
 
 export const Spinner = () => <div className="spinner" aria-label="جارٍ التحميل" />;
 // هيكل صفوف للتحميل الأول في جدول (مشترك): يحجز الارتفاع فلا تقفز الصفحة، ويعلن التحميل مرة واحدة
@@ -181,6 +247,11 @@ export function SectionIndex({ label, sections }) {
 // رسالته تطلب إعادة تحميل الصفحة. وأي خطأ آخر يُعرض نوعه ورسالته مختصرين، فتدل لقطة الشاشة على سببه
 // scope="app" (main.jsx): الحاجز الأخير حول اللوحة كلها، فما فات حواجز الشاشات (سياق أو نافذة أو الإطار نفسه) لا يترك صفحة
 // بيضاء. هناك خطأ الملف يعيد تحميل الصفحة مرة واحدة بنفسه (reloadOnce، بلا حلقة)، وإن سبقته إعادة قريبة بقي الزر
+// خطأ حقل ناقص: TypeError يقرأ خاصية من قيمة غير موجودة أو يمر على غير قائمة (رد ناقص من الخادم).
+// «is not a function» وأمثاله خطأ برمجي لا رد ناقص، فيبقى رسالة العطل المعتادة
+export const missingField = (e) => e instanceof TypeError && !isChunkError(e)
+  && /Cannot read propert(?:y|ies) of (?:undefined|null)|can't access property|\bis (?:undefined|null)$|is not iterable|(?:undefined|null) is not an object/i.test(String(e?.message || ''));
+
 export class ScreenBoundary extends React.Component {
   constructor(props) { super(props); this.state = { error: null }; }
   static getDerivedStateFromError(error) { return { error }; }
@@ -203,6 +274,17 @@ export class ScreenBoundary extends React.Component {
       );
     }
     const detail = String(`${error?.name || 'Error'}: ${error?.message || error}`).slice(0, 200);
+    // المرحلة 6 (طبقة الهاتف وحدها): حقل ناقص في رد الخادم يُعرض حالة فارغة هادئة لا رسالة عطل، بزر إعادة وتفاصيله مطوية.
+    // الحاسوب ومن أطفأ العلم يرون رسالة العطل المعتادة كما كانت
+    if (!app && missingField(error) && phoneUiNow()) {
+      return (
+        <div className="la-err la-err-empty" role="alert" data-state="empty">
+          <b>لا بيانات تُعرض هنا الآن.</b> تعذّر عرض هذه الشاشة لأن الرد وصل ناقصًا، وبقية اللوحة تعمل وبياناتك لم تتأثر.{' '}
+          <button className="btn-sm ghost" type="button" onClick={() => this.setState({ error: null })}>حاول مرة أخرى</button>
+          <details className="la-err-more"><summary>تفاصيل تقنية</summary><small className="la-err-detail" dir="ltr">{detail}</small></details>
+        </div>
+      );
+    }
     return (
       <div className={`la-err${app ? ' la-err-app' : ''}`} role="alert">
         {app ? 'تعذّر عرض اللوحة. بياناتك لم تتأثر.' : 'تعذّر عرض هذه الشاشة. بقية اللوحة تعمل، وبياناتك لم تتأثر.'}{' '}

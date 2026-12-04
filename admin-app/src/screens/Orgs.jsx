@@ -23,6 +23,7 @@ import SponsorCodes from './SponsorCodes.jsx';
 import { orgReadiness, readinessSummary, seatsUsedOf, seatsView } from '../org-hub.js';
 import { navigate, readQuery, writeQuery } from '../route.js';
 import { MENU_TEXT, MoreMenu } from './PersonShell.jsx';
+import { usePhoneUi } from '../mobile-ui.js';
 
 
 // القمع بمقام صريح (المرحلة 10): كل مرحلة «من المسجلين»، والمقام مكتوب في النص لا مضمر في طول الشريط
@@ -127,6 +128,7 @@ export function UnassignedTask({ un, list, canWrite, onOpen, onLinked }) {
 
 function OrgCards({ data, canWrite, onOpen, onEdit, onAdd, reload }) {
   const { toast } = useUI();
+  const phoneUi = usePhoneUi();
   const copy = useCopy();
   // جهة بلا إحصاءات (ردّ أقدم أو ناقص) تُعدّ صفرًا لا تكسر الفلاتر والبطاقات
   const list = useMemo(() => (data.orgs || []).map((o) => (o.stats ? o : { ...o, stats: { total: 0, pending_approval: 0, active_week: 0 } })), [data.orgs]);
@@ -192,10 +194,12 @@ function OrgCards({ data, canWrite, onOpen, onEdit, onAdd, reload }) {
             </div>
             <div className="la-row la-org-acts">
               <button className="btn-sm primary la-org-open" onClick={() => openOrg(o.id)}>لوحة الجهة</button>
-              {/* فعل أساسي واحد ظاهر والثانوية في «إجراءات ▾» (المرحلة 10)، وأفعال الكتابة خلف canWrite */}
+              {/* فعل أساسي واحد ظاهر والثانوية في «إجراءات ▾» (المرحلة 10)، وأفعال الكتابة خلف canWrite.
+                  في طبقة الهاتف التجريبية وحدها «تحرير» زر ظاهر بجانب الفعل الأساسي (المرحلة 5 من تصور الهاتف) ويبقى النسخ في القائمة */}
+              {phoneUi && canWrite && <button type="button" className="btn-sm ghost la-org-edit" aria-label={`تحرير جهة «${o.name}»`} onClick={() => onEdit(o)}>تحرير</button>}
               <MoreMenu text={MENU_TEXT} label={`جهة «${o.name}»`} items={[
                 { label: 'نسخ رابط الدعوة', run: () => copy(inviteUrl(o), 'نُسخ رابط الدعوة') },
-                canWrite && { label: 'تحرير', run: () => onEdit(o) },
+                !phoneUi && canWrite && { label: 'تحرير', run: () => onEdit(o) },
               ]} />
             </div>
           </article>

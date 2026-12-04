@@ -18,8 +18,9 @@ import Md from '../Md.jsx';
 import ExportButton from '../ExportButton.jsx';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, sortRows } from '../filters.js';
-import { Empty, Move, moveKeys, NoMatch, Spinner, StatusChip, useEscape, useGuardedClose, useUI } from '../ui.jsx';
+import { Empty, Move, moveKeys, NoMatch, Spinner, StatusChip, useBackClose, useBeforeUnload, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { ScreenHead } from '../PageHeader.jsx';
+import { useUnsavedFlag } from '../../../shared/ui/unsaved-registry.js';
 import { keepSpot, saveQueue, takeSpot } from '../review-queue.js';
 import { CHAPTER_READY, CHAPTER_READY_TONE, chapterReady, countAr, DECIDER_AR, DIM_ROMAN, LEVELS as LEVEL_TITLES, levelFrom, RETURN_COUNT_AR, RUBRIC_SCALE, TERMS, TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
 import { REPO_EDIT_AR } from '../../../supabase/functions/leaders-api/content-lock.js';
@@ -68,6 +69,7 @@ function useSpot(dep) {
 // إطار المحررين: نافذة كبيرة فوق الصفحة، Esc يغلقها. الحفظ ينتظر رده (busy) فلا تُرسله نقرتان مرتين
 function Studio({ label, onClose, children, onSubmit, two }) {
   useEscape(onClose);
+  useBackClose(onClose);
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form className={`hb-editor hb-ed${two ? ' two' : ''}`} role="dialog" aria-modal="true" aria-label={label} onSubmit={(e) => { e.preventDefault(); onSubmit?.(e.nativeEvent.submitter?.value); }}>
@@ -120,12 +122,8 @@ function useGuard(key, v, setV, stale = null) {
     const t = setTimeout(() => writeDraft(key, v), 600);
     return () => clearTimeout(t);
   }, [v, dirty, key]);
-  useEffect(() => {
-    if (!dirty) return undefined;
-    const h = (e) => { e.preventDefault(); e.returnValue = ''; };
-    window.addEventListener('beforeunload', h);
-    return () => window.removeEventListener('beforeunload', h);
-  }, [dirty]);
+  useUnsavedFlag(dirty);
+  useBeforeUnload(dirty);
   const guardClose = async (close) => {
     if (!dirty || await confirm('لديك تعديلات لم تُحفظ. إغلاق دون حفظ؟ تبقى مسودتها في هذا المتصفح.', { danger: true, ok: 'إغلاق دون حفظ' })) close();
   };
@@ -525,7 +523,7 @@ export function Submission({ id, canWrite, onClose }) {
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState('');
   // ما كتبه المقيّم ولم يعتمده: Esc والنقر خارجها و«إغلاق» تسأل قبل أن يضيع
-  const close = useGuardedClose(!!x && (rating !== (x.rating || 0) || feedback !== (x.feedback_ar || '') || String(bonus) !== String(x.bonus || 0)), () => onClose());
+  const close = useGuardedClose(!!x && (rating !== (x.rating || 0) || feedback !== (x.feedback_ar || '') || String(bonus) !== String(x.bonus || 0)), () => onClose(), { back: false }); // الرجوع يتولاه إطار Studio
   useEffect(() => {
     L('admin.submission', { id }).then((r) => {
       if (!r.success) { toast(r.message); return onClose(); }
