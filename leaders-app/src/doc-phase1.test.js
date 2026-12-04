@@ -88,7 +88,7 @@ describe('صفحة الوثيقة بعد التقديم والقرار', () => {
     expect(c).toMatch(/\{!editable && <Meaning [^>]*open=\{false\}/);
   });
   it('لا حلقة جاهزية بعد القرار، و«أعد التقديم» ثانوي إن لم تكن الدرجة دون العتبة', () => {
-    expect(c).toMatch(/!DECIDED\.has\(c\.status\) && <Meter/);
+    expect(c).toMatch(/readinessShown\(c\.status\) && <Meter/);
     expect(c).toMatch(/btn sm\$\{pass\.below \? '' : ' ghost'\}/);
   });
   it('سطر الوزن مرة واحدة، والنسب عبر fmtPct', () => {
