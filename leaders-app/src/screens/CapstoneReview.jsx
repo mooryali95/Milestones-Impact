@@ -5,7 +5,8 @@
 import React, { useEffect, useState } from 'react';
 import { xpCall } from '../api.js';
 import { POPUP_BLOCKED } from '../ui.jsx';
-import { docScaleAr, RUBRIC, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
+import { acceptAskAr, DECISION_ASK_AR, decisionSummaryAr, docScaleAr, RUBRIC, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
+import { askConfirm } from '../ConfirmDialog.jsx';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
@@ -289,7 +290,8 @@ export function ChangeRequestFields({ chapters, value: q, onChange }) {
 }
 
 export function CapstoneReviewForm({ pid, onDone, onClose }) {
-  const [decision, setDecision] = useState('accept');
+  // لا قرار مختار سلفًا (تقرير خبراء الوثيقة، المرحلة 1): القبول المختار افتراضيًا يميل بالمراجع إليه، فيختار صراحة ثم يؤكد بملخص
+  const [decision, setDecision] = useState(null);
   const [scores, setScores] = useState({});
   const [note, setNote] = useState('');
   const [why, setWhy] = useState('');
@@ -299,6 +301,9 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   const [changes, setChanges] = useState(null);
   const [type, setType] = useState(null);
   const [cardNote, setCardNote] = useState(null);
+  // إطار الأولوية الموزون (doc.meta.track.priority) لمجموع الدرجات في الملخص، وتأييد الراعي من إعداد البرنامج لسؤال التأكيد
+  const [priority, setPriority] = useState(null);
+  const [endorse, setEndorse] = useState(false);
   // طلب التعديل: مفعّل في برنامج المشارك (change_requests) وفصول وثيقته، من الخادم
   const [reqPanel, setReqPanel] = useState(null);
   const [req, setReq] = useState(emptyRequest);
@@ -310,12 +315,17 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   // اختيارك لكل بعد لحظة ظهر لك الرأي الآلي: يُثبَّت مرة ويُرسل مع القرار (ai_first)، فلا يمحو تعديلُك بعد رؤيته الاختلافَ الذي كان
   const [first, setFirst] = useState({});
   useEffect(() => { setFirst((f) => pinFirst(ai, scores, f)); }, [ai, scores]);
-  const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on() && r?.success) { setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); setReqPanel(r.change_request || null); setAi(r.ai || null); if (Array.isArray(r.rubric) && r.rubric.length) setRubric(r.rubric); } }, () => null);
+  const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on() && r?.success) { setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); setPriority(r.doc?.meta?.track?.priority || null); setEndorse(r.sponsor_endorsement === true); setReqPanel(r.change_request || null); setAi(r.ai || null); if (Array.isArray(r.rubric) && r.rubric.length) setRubric(r.rubric); } }, () => null);
   useEffect(() => { let on = true; load(() => on); return () => { on = false; }; }, [pid]);
   const missing = rubric.filter((r) => !scores[r.key]).map((r) => r.title);
   const noReason = reasonsMissing(ai, scores, reasons, first);
-  const ready = decision === 'accept' ? !missing.length && !noReason.length : !!note.trim() && (!exceptional || why.trim().length >= 10) && (decision !== 'request' || requestReady(req));
+  const ready = !decision ? false : decision === 'accept' ? !missing.length && !noReason.length : !!note.trim() && (!exceptional || why.trim().length >= 10) && (decision !== 'request' || requestReady(req));
   const send = async () => {
+    if (busy || !decision) return;
+    // الملخص قبل الإرسال بنص الإدارة نفسه (capstone.js decisionSummaryAr): الدرجات ومجموعها، وما يصل المشارك
+    const ask = decision === 'request' ? CHANGE_REQUEST_AR.confirm : decision === 'return' ? (exceptional ? DECISION_ASK_AR.returnExceptional : DECISION_ASK_AR.return) : acceptAskAr({ endorse });
+    const lines = decisionSummaryAr({ rubric: decision === 'accept' ? rubric : null, scores, note, priority, by: 'expert' });
+    if (!(await askConfirm(ask, { ok: sendLabel, lines }))) return;
     setBusy(true); setErr('');
     const body = decision === 'accept'
       ? { participant_id: pid, decision, scores, note, ai_reasons: reasons, ai_first: first }
@@ -327,6 +337,8 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
     if (!r.success) { setErr(r.message); if (r.code === 'revisions') setExceptional(true); if (r.code === 'ai_reason') load(); return; }
     onDone?.(r.warning || (decision === 'accept' ? 'قُبلت الوثيقة بمعيارك، وتُحتسب درجتها في مكون المشروع.' : decision === 'request' ? CHANGE_REQUEST_AR.sent : 'أُعيدت الوثيقة للمشارك بملاحظتك.'));
   };
+  const sendLabel = decision === 'accept' ? 'اقبل الوثيقة' : decision === 'request' ? CHANGE_REQUEST_AR.send : 'أعدها بملاحظتك';
+  const noteLabel = decision === 'accept' ? 'ملاحظتك للمشارك (اختيارية)' : decision === 'request' ? CHANGE_REQUEST_AR.reason : 'ما الذي يحسّنه المشارك (إلزامي)';
   return (
     <div className="stack" style={{ gap: 8 }} aria-label="مراجعة وثيقة المبادرة">
       {/* نوع المبادرة (م6) وسمًا للسياق وحده: لا يغيّر المعيار ولا الدرجة */}
@@ -335,6 +347,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
       {cardNote && <p className="alert warn small" role="note" data-card-pending>{cardNote}</p>}
       <VersionChanges changes={changes} />
       <div className="row" role="radiogroup" aria-label="القرار">
+        {!decision && <small className="muted" data-testid="decision-pick">اختر قرارك:</small>}
         <button type="button" role="radio" aria-checked={decision === 'accept'} className={`btn sm ${decision === 'accept' ? '' : 'ghost'}`} onClick={() => setDecision('accept')}>اقبلها بالمعيار</button>
         <button type="button" role="radio" aria-checked={decision === 'return'} className={`btn sm ${decision === 'return' ? '' : 'ghost'}`} onClick={() => setDecision('return')}>أعدها للتحسين</button>
         {reqPanel?.enabled && <button type="button" role="radio" aria-checked={decision === 'request'} className={`btn sm ${decision === 'request' ? '' : 'ghost'}`} onClick={() => setDecision('request')} data-testid="decision-request">{CHANGE_REQUEST_AR.action}</button>}
@@ -353,13 +366,18 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
             <AiCriterion panel={ai} k={r.key} level={scores[r.key]} first={first[r.key]} reason={reasons[r.key]} onReason={(v) => setReasons({ ...reasons, [r.key]: v })} /></li>
         ))}</ul>
       )}
-      <textarea className="input" rows={3} maxLength={3000} placeholder={decision === 'accept' ? 'ملاحظتك للمشارك (اختيارية)' : decision === 'request' ? CHANGE_REQUEST_AR.reason : 'ما الذي يحسّنه المشارك (إلزامي)'} value={note} onChange={(e) => setNote(e.target.value)} />
-      {decision !== 'accept' && exceptional && <input className="input" maxLength={500} placeholder="سبب الإعادة الاستثنائية (عشرة أحرف على الأقل)" value={why} onChange={(e) => setWhy(e.target.value)} />}
+      {/* عنوان ظاهر لكل حقل، والإلزام فيه لا في النص النائب وحده */}
+      {decision && <label className="small stack" style={{ gap: 2 }}>{noteLabel}
+        <textarea className="input" rows={3} maxLength={3000} aria-required={decision !== 'accept' || undefined} value={note} onChange={(e) => setNote(e.target.value)} data-testid="review-note" />
+      </label>}
+      {decision && decision !== 'accept' && exceptional && <label className="small stack" style={{ gap: 2 }}>سبب الإعادة الاستثنائية (إلزامي، عشرة أحرف على الأقل)
+        <input className="input" maxLength={500} aria-required="true" value={why} onChange={(e) => setWhy(e.target.value)} />
+      </label>}
       {decision === 'accept' && missing.length > 0 && <p className="small muted">قيّم كل الأبعاد قبل القبول: {missing.join('، ')}</p>}
       {decision === 'accept' && !missing.length && noReason.length > 0 && <p className="small muted">{AI_AR.reasonRequired}</p>}
-      {err && <p className="alert error small" role="alert">{err}</p>}
+      {err && <p className="alert err small" role="alert">{err}</p>}
       <div className="row">
-        <button className="btn sm" disabled={busy || !ready} onClick={send}>{decision === 'accept' ? 'اقبل الوثيقة' : decision === 'request' ? CHANGE_REQUEST_AR.send : 'أعدها بملاحظتك'}</button>
+        {decision && <button className="btn sm" disabled={busy || !ready} onClick={send}>{sendLabel}</button>}
         <button type="button" className="link small" onClick={onClose}>إلغاء</button>
       </div>
     </div>
@@ -390,7 +408,7 @@ export function SecondOpinionForm({ id, onDone, onClose }) {
     if (!r.success) return setErr(r.message);
     onDone?.(r.message || SECOND_AR.sent);
   };
-  if (!d) return err ? <p className="alert error small" role="alert">{err}</p> : <p className="small muted">لحظة…</p>;
+  if (!d) return err ? <p className="alert err small" role="alert">{err}</p> : <p className="small muted">لحظة…</p>;
   return (
     <div className="stack" style={{ gap: 8 }} aria-label={SECOND_AR.title} data-testid="second-opinion-form">
       <p className="small muted">{SECOND_AR.inboxNote}</p>
@@ -402,8 +420,10 @@ export function SecondOpinionForm({ id, onDone, onClose }) {
           ))}</span>
           {scores[r.key] && r.anchors?.[scores[r.key] - 1] && <small className="muted">{RUBRIC_LEVEL_NAMES_AR[scores[r.key] - 1]}: {r.anchors[scores[r.key] - 1]}</small>}</li>
       ))}</ul>
-      <textarea className="input" rows={2} maxLength={3000} placeholder={SECOND_AR.summary} value={note} onChange={(e) => setNote(e.target.value)} />
-      {err && <p className="alert error small" role="alert">{err}</p>}
+      <label className="small stack" style={{ gap: 2 }}>{SECOND_AR.summary}
+        <textarea className="input" rows={2} maxLength={3000} value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      {err && <p className="alert err small" role="alert">{err}</p>}
       <div className="row">
         <button type="button" className="btn sm" disabled={!!busy || rubric.some((r) => !scores[r.key])} onClick={send} data-testid="second-send">{busy ? 'لحظة…' : SECOND_AR.send}</button>
         <button type="button" className="link small" onClick={onClose}>إلغاء</button>

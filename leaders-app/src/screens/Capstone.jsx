@@ -125,6 +125,8 @@ export function QrOption({ state, onSaved }) {
 }
 
 const STATUS_CHIP = { draft: '', submitted: 'gold', returned: 'bad', accepted: 'gold', approved: 'ok' };
+// ما بعد القرار (مقيَّمة أو معتمدة): لا حلقة جاهزية بجوار الدرجة
+const DECIDED = new Set(['accepted', 'approved']);
 const FLOW = [['draft', 'بناء الفصول'], ['submitted', 'مراجعة المستشار'], ['accepted', 'تأييد الراعي'], ['approved', 'الاعتماد']];
 // طور «تأييد الراعي» لمن له راعٍ وحده: بريد راعٍ في البطاقة أو حالة تأييد مسجلة
 export const flowFor = (hasSponsor) => (hasSponsor ? FLOW : FLOW.filter(([k]) => k !== 'accepted'));
@@ -325,7 +327,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   // نموذج التقدم الواحد (doc-summary.js docProgress): المقام والمنتهي و«مكتمل، لم تُنهه»، فلا يقول الرأس رقمًا والخط غيره
   const progress = docProgress(d.sections);
   // «قبل التقديم» (توحيد التقدم، المرحلة 4): ما بقي بأسمائه بقاعدة الخادم، والجاهزية رقم ثانوي لا يقيس الجودة
-  const before = beforeSubmit(d);
+  // و«بقي» يعد الفصول المفتوحة وحدها: في طلب تعديل بفصول محددة لا يُطلب ما خارجه (openSecs)
+  const before = beforeSubmit({ ...d, sections: openSecs });
   const failing = d.checks.filter((x) => !x.ok);
   // كثافة الصفحة بملف التعريف (track-manifest.js من lens.json)، لا بمستوى ملخص
   const den = manifestOf(d).density;
@@ -463,7 +466,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           </ol>
         </div>
         <div className="cp-hero-side">
-          <Meter value={d.readiness} min={d.ready_min} />
+          {/* الجاهزية مقياس ما قبل القرار: بعده تبقى الدرجة وحدها، فلا تجاور 92٪ درجة 71 */}
+          {!DECIDED.has(c.status) && <Meter value={d.readiness} min={d.ready_min} />}
           <span className={`chip ${stage ? stage.tone : STATUS_CHIP[c.status] || ''}`} data-testid="cp-stage" data-stage={stage?.key} aria-label={`حالة الوثيقة: ${stage ? stage.label : c.status_title}`}>{stage ? stage.label : c.status_title}</span>
           {stage?.appeal_label && <span className="chip warn" data-testid="cp-appeal-chip">{stage.appeal_label}</span>}
           {c.status !== 'approved' && <GuidanceButton className="btn ghost sm cp-guidance" badge guidance={me.guidance} context="capstone" consultTitle="استشارة لمبادرتك" open={gdOpen} onOpenChange={(o) => { setGdOpen(o); if (!o) setAsk(null); }} focus={ask} />}
@@ -581,8 +585,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         ? <div className="alert info cp-alert">{SPONSOR_EXPIRED_PARTICIPANT_AR}.</div>
         : <div className="alert info cp-alert">قبل {doerAr(c.review?.by)} وثيقتك، وأُرسل طلب التأييد إلى راعيها{c.sponsor?.name ? ` ${c.sponsor.name}` : ''}. تُعتمد حين يؤيدها.</div>)}
 
-      {/* ما المبادرة؟ مفتوحة لمن لم يسمّ مبادرته بعد، ومطوية بعدها (anatomy.json) */}
-      <Meaning scope={d.scope} open={!d.initiative} onHandbook={onHandbook} />
+      {/* ما المبادرة؟ مفتوحة لمن لم يسمّ مبادرته بعد، ومطوية بعدها (anatomy.json). بعد التقديم تنتقل مطوية إلى المراجع أسفل الصفحة */}
+      {editable && <Meaning scope={d.scope} open={!d.initiative} onHandbook={onHandbook} />}
 
       {/* اكتشاف المبادرة (4ج): قبل البطاقة وحدها، حين لا اسم للمبادرة ولم تُسلَّم البطاقة بعد. ناتجه مسودة البطاقة نفسها */}
       {(() => {
@@ -701,14 +705,16 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           )}
 
           <section className="card cp-act">
-            {d.project_weight != null && <p className="small muted" data-testid="project-weight">وزن وثيقتك في نتيجتك {fmtPct(d.project_weight)}</p>}
-            {docRoleAr(d.pass?.formula, d.project_weight) && <p className="small muted" data-testid="doc-role">{docRoleAr(d.pass?.formula, d.project_weight)}</p>}
-            {msg?.err && !msg.download && <div className="alert err">{msg.err}</div>}
-            {msg?.ok && !msg.submitted && !msg.download && <div className="alert ok">{msg.ok}</div>}
+            {/* سطر واحد لموقع الوثيقة من النتيجة: الوزن في الصيغة القائمة، والشرط في المركّبة (كان السطران يكرران الوزن) */}
+            {d.project_weight != null ? <p className="small muted" data-testid="project-weight">وزن وثيقتك في نتيجتك {fmtPct(d.project_weight)}</p>
+              : docRoleAr(d.pass?.formula, d.project_weight) && <p className="small muted" data-testid="doc-role">{docRoleAr(d.pass?.formula, d.project_weight)}</p>}
+            {/* نتيجة التقديم وما حوله تُعلن لقارئ الشاشة: الخطأ تنبيه فوري، والنجاح حالة مهذبة */}
+            {msg?.err && !msg.download && <div className="alert err" role="alert" id="cp-act-err" data-testid="act-err">{msg.err}</div>}
+            {msg?.ok && !msg.submitted && !msg.download && <div className="alert ok" role="status">{msg.ok}</div>}
             {editable && (
               <>
-                <label className="row small" data-testid="attest"><input type="checkbox" checked={attest} onChange={(e) => setAttest(e.target.checked)} /> {AUTHENTICITY_AR}</label>
-                <button className={`btn ${d.can_submit ? 'gold' : 'ghost cp-submit-off'} block`} disabled={!!busy} aria-disabled={!d.can_submit || undefined} aria-describedby={!d.can_submit ? 'cp-submit-why' : undefined} onClick={() => { if (d.can_submit && !attest) setMsg({ err: 'أكّد الإقرار أولًا' }); else if (d.can_submit) setAskSubmit(true); else document.getElementById('cp-tasks-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
+                <label className="row small" data-testid="attest"><input type="checkbox" id="cp-attest" checked={attest} aria-invalid={msg?.attest && !attest ? true : undefined} aria-describedby={msg?.attest && !attest ? 'cp-act-err' : undefined} onChange={(e) => setAttest(e.target.checked)} /> {AUTHENTICITY_AR}</label>
+                <button className={`btn ${d.can_submit ? 'gold' : 'ghost cp-submit-off'} block`} disabled={!!busy} aria-disabled={!d.can_submit || undefined} aria-describedby={!d.can_submit ? 'cp-submit-why' : undefined} onClick={() => { if (d.can_submit && !attest) { setMsg({ err: 'أكّد الإقرار أولًا', attest: true }); document.getElementById('cp-attest')?.focus(); } else if (d.can_submit) setAskSubmit(true); else document.getElementById('cp-tasks-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
                 {askSubmit && <AskInline text={submitAskText} yes="قدّم الوثيقة" busy={busy === 'submit'} onYes={submit} onNo={() => setAskSubmit(false)} testid="submit-ask" />}
                 {/* لا زر معطل بلا سبب ظاهر: سبب canSubmit نفسه تحت الزر بخط مقروء */}
                 {!d.can_submit && <p className="alert warn small cp-blocker" role="status" id="cp-submit-why" data-testid="submit-blocker">{d.blocker || 'لا تُقدَّم الوثيقة الآن.'}</p>}
@@ -727,13 +733,13 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
 
           <DocJourneyCard />
 
-          <details className="card cp-rubric" open data-testid="doc-rubric">
+          <details className="card cp-rubric" data-testid="doc-rubric">
             <summary>كيف تُقيَّم الوثيقة</summary>
             {den.rubric === 'lines4' ? <>
               <p className="muted small">ما يُنتظر منك في وثيقتك:</p>
               <ul>{LENS.density.rubric_lines.map((x) => <li key={x}><small>{x}</small></li>)}</ul>
             </> : <>
-            <p className="muted small">{d.rubric.length} أبعاد، كل بُعد من 1 إلى {RUBRIC_MAX}. {d.track?.priority ? `أبعاد الإطار ذي الأولوية في مسارك (${dimOf(d.track.priority).short}) وزنها ×${PRIORITY_WEIGHT}.` : 'مستوياتك في الأطر الثلاثة متساوية، فكل الأبعاد بوزن واحد.'} {d.pass?.formula === 2 ? 'درجة الوثيقة مستقلة، ولا تدخل أوزان المنصة.' : <>الدرجة مكوّن «المشروع» في التقييم الختامي {d.project_weight != null ? `بوزن ${d.project_weight}%` : 'بوزنه المعلن في برنامجك'}، ومنه قرار الشهادة.</>}</p>
+            <p className="muted small">{d.rubric.length} أبعاد، كل بُعد من 1 إلى {RUBRIC_MAX}. {d.track?.priority ? `أبعاد الإطار ذي الأولوية في مسارك (${dimOf(d.track.priority).short}) وزنها ×${PRIORITY_WEIGHT}.` : 'مستوياتك في الأطر الثلاثة متساوية، فكل الأبعاد بوزن واحد.'} {d.pass?.formula === 2 ? 'درجة الوثيقة مستقلة، ولا تدخل أوزان المنصة.' : <>الدرجة مكوّن «المشروع» في التقييم الختامي {d.project_weight != null ? `بوزن ${fmtPct(d.project_weight)}` : 'بوزنه المعلن في برنامجك'}، ومنه قرار الشهادة.</>}</p>
             <ul>{d.rubric.map((r) => <li key={r.key}><b>{r.title}{den.rubric === 'weighted' && d.track?.priority === r.dimension ? ` · ×${PRIORITY_WEIGHT}` : ''}</b><small>{r.anchors[3]}</small></li>)}</ul>
             </>}
             {/* المعيار المعلن من اليوم الأول (المرحلة هـ): كل معيار بمستوياته السلوكية الأربعة كما يقيّم بها المراجع */}
@@ -744,6 +750,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
               </div>
             ))}</div>
           </details>
+          {/* بعد التقديم: «ما المبادرة؟» مرجع مطوي هنا، لا بطاقة في أعلى الصفحة */}
+          {!editable && <Meaning scope={d.scope} open={false} onHandbook={onHandbook} />}
         </aside>
       </div>
       <p className="row"><button className="link small" onClick={onBack}>→ رحلتي</button></p>
@@ -821,7 +829,7 @@ function PassCard({ pass, score = null, busy, onResubmit, appealText, setAppealT
       {line && score == null && pass.below && pass.threshold != null && <p className="small">دون عتبة الاجتياز {pass.threshold}.</p>}
       {resubmit?.allowed && (<>
         <p className="small" data-testid="right-resubmit">يحق لك {DOC_TERMS_AR.resubmit} مرة واحدة حتى نهاية {dateAr(resubmit.until)}، فتعود الوثيقة إليك لتحسّنها بملاحظات المراجع.</p>
-        <div><button className="btn sm" disabled={!!busy} onClick={onResubmit} data-testid="resubmit">{busy === 'resubmit' ? 'لحظة…' : 'أعد تقديم الوثيقة'}</button></div>
+        <div><button className={`btn sm${pass.below ? '' : ' ghost'}`} disabled={!!busy} onClick={onResubmit} data-testid="resubmit">{busy === 'resubmit' ? 'لحظة…' : 'أعد تقديم الوثيقة'}</button></div>
       </>)}
       {appeal && <p className="small" data-testid="appeal-state">{appeal.status === 'open' ? 'تظلمك عند فريق البرنامج.' : `قرار تظلمك: ${appeal.status === 'rescored' ? 'أُعيد تقييم الوثيقة' : 'بقيت الدرجة'}${appeal.note ? `. ${appeal.note}` : ''}`}</p>}
       {!appeal && ar?.allowed && (askAppeal ? (

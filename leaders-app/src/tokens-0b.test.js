@@ -39,7 +39,11 @@ describe('التركيز: حلقة واحدة بتباين 3:1', () => {
     expect(ratio(hex('brand-gold-mid'), hex('brand-white'))).toBeGreaterThanOrEqual(3);
   });
   it('الشريط الداكن يبقي النحاسي', () => expect(css).toMatch(/\.topbar :focus-visible \{ outline-color: var\(--copper\); \}/));
-  it('لا استثناء في خط الوثيقة', () => expect(spine).not.toMatch(/\.sp-node:focus-visible/));
+  // all: unset على .sp-node و.sp-bar يمحو الحلقة العامة (قيست بلا حلقة، تقرير خبراء الوثيقة 2026-12-04)، فتُعاد بالحلقة نفسها لا بغيرها
+  it('لا استثناء في خط الوثيقة: الحلقة العامة نفسها تُعاد بعد all: unset', () => {
+    expect(spine).toMatch(/\n\.sp-node:focus-visible, \.sp-bar:focus-visible \{ outline: 2px solid var\(--gold\); outline-offset: 2px; \}/);
+    expect(spine).not.toMatch(/focus-visible \{[^}]*outline: (?!2px solid var\(--gold\))/);
+  });
 });
 
 describe('التلميح باللمس: لا معلومة في title وحده على عنصر غير تفاعلي', () => {

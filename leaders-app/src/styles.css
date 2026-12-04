@@ -2387,6 +2387,7 @@ main p.small, main p.muted { max-inline-size: 62ch; }
 /* التأكيد قبل القرارات (ConfirmDialog.jsx): لوح الخروج نفسه؛ الفعل الخطِر بلون الخطر، وسطور الملخص تحت السؤال */
 .acct-sheet-options button.danger { color: var(--bad); border-color: var(--bad); }
 .confirm-lines { margin: 0; }
+.confirm-lines li.warn { color: var(--st-warn-text); }
 
 /* شريط الخطوة التالية في الرحلة (المرحلة 1 من تصور سهولة الاستخدام): زر أساسي واحد ظاهر بلا تمرير، ثابت أسفل الصفحة
    كشريط الحفظ، وفوق شريط التنقل السفلي على الهاتف. التمرير يترك له مساحته فلا يُحجب ما يأخذ التركيز (WCAG 2.4.11).

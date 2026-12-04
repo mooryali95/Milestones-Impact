@@ -4,7 +4,7 @@
 // منقول من useUI().confirm في admin-app/src/ui.jsx بسلوكه: role="alertdialog"، حبس Tab داخلها، Esc يتراجع،
 // التركيز الأول على «تراجع» فلا يُنفَّذ القرار بـEnter سهوًا، ويعود التركيز إلى ما فتحها، وزر الإجراء يحمل الفعل.
 // لا window.confirm في leaders-app/src (اختبار confirm-dialog.test.jsx): أزراره بلغة المتصفح، ولا يُختبر شكله.
-// await askConfirm(نص, { ok: 'الفعل', danger, lines: [سطر...], title }) ← true إن أكّد، وfalse إن تراجع.
+// await askConfirm(نص, { ok: 'الفعل', danger, lines: [سطر، أو { text, tone: 'warn' }...], title }) ← true إن أكّد، وfalse إن تراجع.
 // ConfirmSheet هو اللوح نفسه، وعليه SignOutDialog بخياراته الثلاثة.
 import React, { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -38,7 +38,7 @@ export function ConfirmSheet({ title, msg, lines, actions, cancel = 'تراجع'
         <span className="acct-sheet-grip" aria-hidden="true" />
         <h2 id={`${id}-t`}>{title}</h2>
         {msg && <p id={`${id}-d`} className="acct-sheet-now">{msg}</p>}
-        {lines?.length > 0 && <ul className="confirm-lines small" data-testid="confirm-lines">{lines.map((x) => <li key={x}>{x}</li>)}</ul>}
+        {lines?.length > 0 && <ul className="confirm-lines small" data-testid="confirm-lines">{lines.map((x) => (typeof x === 'string' ? <li key={x}>{x}</li> : <li key={x.text} className={x.tone === 'warn' ? 'warn' : undefined}>{x.text}</li>))}</ul>}
         <div className="acct-sheet-options">
           {actions.map((a) => (
             <button key={a.value} type="button" className={a.danger ? 'danger' : undefined} disabled={busy} onClick={() => choose(a.value)}>{a.label}</button>

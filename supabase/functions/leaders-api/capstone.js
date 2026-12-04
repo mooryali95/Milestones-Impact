@@ -278,6 +278,47 @@ export const DOC_SCALE = Object.freeze(RUBRIC_SCALE.levels.map((l) => Object.fre
 export const DOC_SCALE_ID = `${RUBRIC_SCALE.version}:linear`;
 export const docScaleAr = () => `نسب مستويات الوثيقة: ${DOC_SCALE.map((l) => `${l.ar} ${l.pct}٪`).join('، ')}`;
 
+// ── تأكيد القرار قبل إرساله: نص واحد للإدارة والخبير (تقرير خبراء الوثيقة، المرحلة 1) ──
+// سؤال التأكيد لكل قرار، وسطور الملخص تحته: الدرجات لكل بُعد ومجموعها من 100 بمعادلة rubricScore نفسها، وما يصل المشارك.
+// القرار لا يُختار سلفًا في أي من الشاشتين، فالمراجع يختاره صراحة ثم يرى ملخصه قبل الإرسال
+export const DECISION_ASK_AR = Object.freeze({
+  return: 'تُعاد الوثيقة للمشارك ليحسّنها، وهذا التحسين الوحيد المتاح له. متابعة؟',
+  returnExceptional: 'إعادة استثنائية بعد استنفاد التحسين المتاح، ويُسجَّل سببها في سجل التدقيق. متابعة؟',
+  returnSponsor: 'تُعاد الوثيقة للمشارك بعد ملاحظات الراعي، ولا تُحسب من التحسين المتاح. متابعة؟',
+  accept: 'تُعتمد الوثيقة بقبولك ودرجتها: تُمنح نقاط الاعتماد ويُبلَّغ المشارك. والوثيقة دون العتبة في الصيغة المركّبة تبقى «مقيَّمة» حتى تنقضي مهلة إعادة التقديم ثم تُعتمد. متابعة؟',
+  acceptNoSponsor: 'تُعتمد الوثيقة نهائيًا بقبولك، فلا راعٍ فعلي لها: تُمنح نقاط الاعتماد ويُبلَّغ المشارك بالبريد، ولا يُتراجع عن ذلك. متابعة؟',
+  acceptWaive: 'تُعتمد الوثيقة نهائيًا دون تأييد الراعي: تُمنح نقاط الاعتماد ويُبلَّغ المشارك بالبريد، ولا يُتراجع عن ذلك. متابعة؟',
+  acceptEndorse: 'تُقبل الوثيقة ويُرسل طلب التأييد إلى راعيها. متابعة؟',
+  // من لا يعرف حال بريد الراعي (بوابة الخبير): القاعدة كما يطبقها الخادم
+  acceptEndorseAny: 'تُقبل الوثيقة ويُرسل طلب التأييد إلى راعيها إن كان له بريد صحيح، وإلا تُعتمد بقبولك. متابعة؟',
+});
+/** سؤال تأكيد القبول. noSponsor: null حين لا يُعرف حال بريد الراعي
+ * @param {{ endorse?: boolean, noSponsor?: boolean|null, waive?: string }} [o] */
+export function acceptAskAr({ endorse = false, noSponsor = null, waive = '' } = {}) {
+  if (!endorse) return DECISION_ASK_AR.accept;
+  if (noSponsor === null) return DECISION_ASK_AR.acceptEndorseAny;
+  return noSponsor ? DECISION_ASK_AR.acceptNoSponsor : waive ? DECISION_ASK_AR.acceptWaive : DECISION_ASK_AR.acceptEndorse;
+}
+const DECISION_NOTE_AR = Object.freeze({
+  admin: { sent: 'خلاصتك تصل المشارك من فريق البرنامج.', none: 'لم تكتب خلاصة للمشارك.' },
+  expert: { sent: 'ملاحظتك تصل المشارك.', none: 'لم تكتب ملاحظة للمشارك.' },
+});
+/** سطور ملخص القرار: «الدرجات: 4 من 4 أبعاد (…)، ومجموعها 72 من 100»، ثم ما يصل المشارك. بلا معيار (الإعادة في بوابة الخبير) لا سطر درجات
+ * @param {{ rubric?: any[]|null, scores?: any, note?: string, priority?: string|null, by?: 'admin'|'expert' }} o
+ * @returns {(string|{ text: string, tone: 'warn' })[]} */
+export function decisionSummaryAr({ rubric = null, scores = {}, note = '', priority = null, by = 'admin' }) {
+  const lines = [];
+  const def = Array.isArray(rubric) ? rubric : [];
+  if (def.length) {
+    const given = def.filter((r) => scores?.[r.key]);
+    const total = given.length === def.length ? rubricScore(scores, priority, def) : null;
+    lines.push(`الدرجات: ${given.length} من ${def.length} أبعاد${given.length ? ` (${given.map((r) => `${r.title} ${scores[r.key]}`).join('، ')})` : ''}${total != null ? `، ومجموعها ${Math.round(total)} من 100` : ''}`);
+  }
+  const t = DECISION_NOTE_AR[by] || DECISION_NOTE_AR.admin;
+  lines.push(String(note || '').trim() ? t.sent : { text: t.none, tone: 'warn' });
+  return lines;
+}
+
 /** @param {any} scores @param {any} notes @param {any} [def] */
 export function cleanRubric(scores, notes, def = null) {
   const s = {}, n = {};

@@ -149,7 +149,7 @@ function Field({ f, value, onChange, locked, initiative, objective, sponsor = nu
   const kind = fieldKind(f);
   const why = !locked && value ? reasonOf(f, value) : null;
   const hintId = `${id}-hint`;
-  const note = why && why !== 'empty' && why !== 'too_short' ? <small id={hintId} className="alert warn small mf-quality" role="status">{REASONS[why]}</small> : null;
+  const note = why && why !== 'empty' && why !== 'too_short' ? <small id={hintId} className="alert warn small mf-quality">{REASONS[why]}</small> : null;
   const desc = [describedBy, note ? hintId : null].filter(Boolean).join(' ') || undefined;
   const aria = { 'aria-required': required || undefined, 'aria-invalid': invalid || undefined };
   if (f.type === 'textarea') return <><textarea id={id} className="input" rows={4} disabled={locked} value={value || ''} aria-describedby={desc} {...aria} onChange={(e) => onChange(e.target.value)} />{note}</>;
@@ -169,7 +169,7 @@ function Field({ f, value, onChange, locked, initiative, objective, sponsor = nu
 function Cell({ kind, locked, value, label, onChange }) {
   const hintId = useId();
   const why = !locked && value ? reasonOf(kind, value) : null;
-  const note = why && why !== 'empty' && why !== 'too_short' ? <small id={hintId} className="alert warn small mf-quality" role="status">{REASONS[why]}</small> : null;
+  const note = why && why !== 'empty' && why !== 'too_short' ? <small id={hintId} className="alert warn small mf-quality">{REASONS[why]}</small> : null;
   const desc = note ? hintId : undefined;
   if (kind === 'date') return <><WhenInput value={value} locked={locked} onChange={onChange} label={label} describedBy={desc} compact />{note}</>;
   return (
@@ -416,6 +416,14 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   const [auto0, setAutoState] = useState({ dirty: false, saving: false, error: false, retrying: false, savedAt: null });
   const { dirty, savedAt, saving, retrying } = auto0;
   const saveErr = auto0.error;
+  // إعلان الحفظ لقارئ الشاشة (تقرير خبراء الوثيقة، المرحلة 1): الخطأ والاستعادة وحدهما. كان سطر الحالة حيًا فيقرأ مع كل توقف في
+  // الكتابة «غير محفوظة» ثم «جارٍ الحفظ» ثم «محفوظ»، والسطر الظاهر باقٍ كما هو. والحفظ اليدوي تعلنه رسالته (msg.ok)
+  const [saveNote, setSaveNote] = useState('');
+  const hadSaveErr = useRef(false);
+  useEffect(() => {
+    if (saveErr) { if (!hadSaveErr.current) setSaveNote(retrying ? 'لم يُحفظ بعد، ونعيد المحاولة تلقائيًا. ما كتبته باقٍ في هذه الصفحة.' : 'لم يُحفظ، وما كتبته باقٍ في هذه الصفحة.'); hadSaveErr.current = true; return; }
+    if (hadSaveErr.current && savedAt) { hadSaveErr.current = false; setSaveNote('حُفظ ما كتبته بعد انقطاع.'); }
+  }, [saveErr, savedAt]);
   const answersRef = useRef({});
   const baseRef = useRef(null);
   const autoRef = useRef(false);
@@ -725,7 +733,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
                 <Field f={f} modelKey={m.key} level={m.level} id={single ? fid : undefined} labelId={`${fid}-l`} describedBy={desc}
                   required={f.required !== false} invalid={tried && !full} locked={locked} value={answers[f.key]} onChange={(v) => set(f.key, v)} initiative={initiative} objective={d.objective} sponsor={d.sponsor || null} imp={d.imports?.[f.key]} />
                 {/* المثال للتعلم لا للنقل: تنبيه لا يمنع، ويراه المستشار في مراجعة الوثيقة أيضًا (example-check.js) */}
-                {!locked && nearExample(m.key, f.key, answers[f.key]) && <p className="alert warn small" role="status">هذا قريب جدًا من المثال المحلول. اكتبه من واقع مبادرتك، فالمستشار يرى هذا التنبيه أيضًا.</p>}
+                {!locked && nearExample(m.key, f.key, answers[f.key]) && <p className="alert warn small">هذا قريب جدًا من المثال المحلول. اكتبه من واقع مبادرتك، فالمستشار يرى هذا التنبيه أيضًا.</p>}
                 {/* بريد الراعي اختياري، لكن الناقص منه لا يصله طلب التأييد: يُنبَّه عند الكتابة لا في فحوص الوثيقة لاحقًا */}
                 {f.key === 'sponsor_email' && String(answers[f.key] || '').trim() && !isEmail(String(answers[f.key]).trim()) && <p className="alert err small" role="alert">هذا البريد غير مكتمل، فلن يصل الراعي طلب التأييد. صحّحه أو اتركه فارغًا.</p>}
               </div>
@@ -776,7 +784,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           )}
           {/* زر الإنهاء لا يُعطَّل للنقص (GOV.UK): الناقص بأسمائه هنا قبل المحاولة، وبعدها ملخص الأخطاء أعلى الورقة بدلًا منه */}
           {/* قائمة الناقص روابط تنقل التركيز إلى الحقل، كاملة بلا قطع */}
-          {!locked && !finished && !showSum && filled < req.length && <p className="small muted" role="status" data-testid="finish-blocker">للإنهاء أكمل الحقول المطلوبة: {missing.map((f, k) => (
+          {!locked && !finished && !showSum && filled < req.length && <p className="small muted" role="status" aria-live="off" data-testid="finish-blocker">للإنهاء أكمل الحقول المطلوبة: {missing.map((f, k) => (
             <Fragment key={f.key}>{k > 0 && '، '}<a href={`#${uid}-${f.key}-box`} className="ws-goto" onClick={(e) => { e.preventDefault(); goTo(f.key); }}>{f.label}</a></Fragment>
           ))}</p>}
           <div className="ws-bar" ref={barRef} data-testid="save-bar">
@@ -789,7 +797,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
             <div className="ws-prog">
               <span data-testid="req-count">الحقول المطلوبة: <b>{filled}</b> من {req.length}</span>
               <span className="bar"><i style={{ width: `${pct}%` }} /></span>
-              <small role="status" data-testid="save-state" data-state={saveState}>{{
+              <p className="sr-only" role="status" aria-live="polite" data-testid="save-announce">{saveNote}</p>
+              <small data-testid="save-state" data-state={saveState}>{{
                 'cap-locked': 'فصل في وثيقة مقدَّمة للمراجعة',
                 locked: 'البطاقة معتمدة ومغلقة',
                 saving: 'جارٍ الحفظ…',

@@ -2515,3 +2515,7 @@ export async function reviewRubricFor(participantId: string) {
   const [{ levels }, cfg] = await Promise.all([levelsOf(p.id), capstoneSettingsOf(p)]);
   return rubricFor(levels, cfg.rubric).map((r: any) => ({ key: r.key, title: r.title, dimension: r.dimension, anchors: r.anchors }));
 }
+// تأييد الراعي من إعداد برنامج المشارك (قرار المالك 2026-12-02، مطفأ افتراضيًا) لسؤال تأكيد القبول في بوابة الخبير (acceptAskAr)
+export async function sponsorEndorseFor(participantId: string) {
+  return (await capstoneSettingsOf(await participantRow(participantId))).sponsor_endorsement === true;
+}
