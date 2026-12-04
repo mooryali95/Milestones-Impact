@@ -10,6 +10,7 @@ import { knownDevice, METHOD_LABELS, ownerLoginNotice } from "./login_notice.ts"
 import { bdi, MAIL_FROM_DEFAULT, mailButton, mailCode, type MailKind, mailNote, mailRows, mailShell, mailText, plain, sendCounted } from "../_shared/mail.ts";
 import { SITES } from "../_shared/sites.js";
 import { hasSecondFactor } from "../_shared/second_factor.js";
+import { issueTimes, slideExpiry } from "../_shared/admin-session.js";
 import { STEP_UP_ACTIONS, stepUp, writeAccess } from "./step_up.ts";
 import { claimTotpStep, consumeEmailOtp, reserveAttempt, resetTotpStep } from "./login_guard.ts";
 
@@ -33,7 +34,7 @@ const RP_NAME = "Milestone Impact";
 const ORIGINS = (Deno.env.get("ADMIN_ORIGINS") ||
   [SITES.admin, SITES.matrix, SITES.mi].join(",")).split(",").map((s) => s.trim());
 
-const SESSION_TTL_MS = 4 * 60 * 60 * 1000; // 4h admin sessions
+// عمر الجلسة (خمول منزلق وسقف مطلق) في _shared/admin-session.js، مصدره الواحد مع leaders-api واللوحة
 const OTP_COOLDOWN_MS = 60 * 1000;
 const OTP_TTL_MS = 10 * 60 * 1000;
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
@@ -154,6 +155,9 @@ async function getAdminSession(sb: SB, token: string) {
   const meta = (data[0].meta || {}) as Record<string, unknown>;
   // وضع المفتاح وحده يُسقط الجلسات التي فُتحت برمز قبل تفعيله.
   if (us[0].passkey_only && meta.method !== "passkey") return null;
+  // الانزلاق: من يعمل لا تسقط جلسته عند 4 ساعات من الدخول، والسقف المطلق في meta.abs_exp لا يتجاوزه التمديد
+  const slid = slideExpiry({ expiresAt: data[0].expires_at as string, meta });
+  if (slid) await sb.from("api_sessions").update({ expires_at: slid }).eq("token_hash", await sha256hex(token)).eq("kind", "admin");
   return {
     userId,
     role: String(us[0].role_id || ""),
@@ -198,10 +202,12 @@ const clientCtx = (req: Request): Ctx => ({
 // passkeyUsedBefore: مفتاح المرور الذي دخل به سبق استعماله (last_used_at قبل هذا الدخول)، أحد شرطي «الجهاز المعروف»
 async function issueSession(sb: SB, user: Record<string, unknown>, email: string, method: "passkey" | "totp" | "email", ctx: Ctx, passkeyUsedBefore = false) {
   const token = randomToken();
+  const now = Date.now();
+  const t = issueTimes(now);
   const { error } = await sb.from("api_sessions").insert({
     token_hash: await sha256hex(token), kind: "admin", subject: String(user.id),
-    meta: { role: user.role_id, name: user.name, email, method, auth_at: Date.now(), ip: ctx.ip, ua: ctx.ua },
-    expires_at: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
+    meta: { role: user.role_id, name: user.name, email, method, auth_at: now, abs_exp: t.abs_exp, ip: ctx.ip, ua: ctx.ua },
+    expires_at: t.expires_at,
   });
   if (error) throw error;
   await sb.from("admin_users").update({ last_login: new Date().toISOString() }).eq("id", user.id);

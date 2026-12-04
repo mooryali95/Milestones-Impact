@@ -1,7 +1,7 @@
 // طبقة الهاتف التجريبية في لوحة الإدارة (قرار المالك 2026-12-03: «اعتمد ملائم للهاتف» مع حماية الحاسوب).
 // علم لكل حساب على هذا الجهاز، مطفأ للجميع، ولا يملك تشغيله إلا المالك أو المدير الأعلى من الإعدادات.
 // عند التشغيل يوضع data-mobile-ui="on" على <html>، وكل قاعدة في طبقة الهاتف تُكتب هكذا وحدها:
-//   @media (max-width: 640px) { :root[data-mobile-ui="on"] .selector { ... } }
+//   @media (max-width: 640px), (max-device-width: 640px) { :root[data-mobile-ui="on"] .selector { ... } }
 // فلا تمس قاعدة منها الحاسوب ولا من أطفأ العلم. إصلاح حفظ الجهة على الهاتف (نافذة OrgForm) خارج هذا العلم ويبقى دائمًا.
 import { useCallback, useEffect, useState } from 'react';
 import { isSuperAdminUser } from './leaders.js';
@@ -17,11 +17,23 @@ export function readMobileUi(user, store = globalThis.localStorage) {
   try { return store?.getItem(keyFor(user.email)) === 'on'; } catch { return false; }
 }
 
+// تلميح الجهاز: شاشة الدخول بلا حساب بعد، فلا يُعرف علم أحد. من شغّل العلم على هذا الجهاز (المالك أو المدير الأعلى)
+// يُكتب معه تلميح للجهاز فتظهر شاشة الدخول نفسها بطبقة الهاتف، ويُمحى حين يطفئه. لا يصل الخادم ولا يفتح شيئًا بعد الدخول:
+// بعد الدخول يحكم علم الحساب وحده
+export const DEVICE_KEY = 'mi_admin_mobile_ui:device';
+export function readMobileUiDevice(store = globalThis.localStorage) {
+  try { return store?.getItem(DEVICE_KEY) === 'on'; } catch { return false; }
+}
+
 export function writeMobileUi(user, on, store = globalThis.localStorage) {
   if (!canToggleMobileUi(user)) return false;
-  try { if (on) store.setItem(keyFor(user.email), 'on'); else store.removeItem(keyFor(user.email)); } catch { /* التخزين محجوب: للجلسة وحدها */ }
+  try {
+    if (on) { store.setItem(keyFor(user.email), 'on'); store.setItem(DEVICE_KEY, 'on'); } else { store.removeItem(keyFor(user.email)); store.removeItem(DEVICE_KEY); }
+  } catch { /* التخزين محجوب: للجلسة وحدها */ }
   return !!on;
 }
+// العلم الفعلي: علم الحساب بعد الدخول، وتلميح الجهاز قبله (شاشة الدخول)
+export const mobileUiFor = (user, store = globalThis.localStorage) => (user ? readMobileUi(user, store) : readMobileUiDevice(store));
 
 export function applyMobileUi(on, root = globalThis.document?.documentElement) {
   if (!root) return;
@@ -32,9 +44,12 @@ const listeners = new Set();
 
 // الخطاف الوحيد: يقرأ العلم للحساب ويضعه على <html> ويعيد [مفعّل، تبديل، مسموح]
 export function useMobileUi(user) {
-  const [on, setOn] = useState(() => readMobileUi(user));
-  useEffect(() => { setOn(readMobileUi(user)); }, [user?.email, user?.is_owner, user?.role_id, user?.role]);
+  // السمة توضع مع أول رسم لا بعده، فتقرأ الشاشات الأولى (الدخول وتركيزه التلقائي) العلم الصحيح من البداية
+  const [on, setOn] = useState(() => { const v = mobileUiFor(user); applyMobileUi(v); return v; });
+  useEffect(() => { setOn(mobileUiFor(user)); }, [!!user, user?.email, user?.is_owner, user?.role_id, user?.role]);
   useEffect(() => { applyMobileUi(on); }, [on]);
+  // من شغّل العلم قبل تلميح الجهاز يُكتب له التلميح عند دخوله، فتظهر شاشة الدخول التالية بالطبقة نفسها
+  useEffect(() => { if (on && canToggleMobileUi(user)) { try { globalThis.localStorage?.setItem(DEVICE_KEY, 'on'); } catch { /* */ } } }, [on, user?.email]);
   useEffect(() => { const f = (v) => setOn(v); listeners.add(f); return () => listeners.delete(f); }, []);
   const toggle = useCallback((next) => {
     const v = writeMobileUi(user, next);
@@ -45,7 +60,8 @@ export function useMobileUi(user) {
 
 // سلوك طبقة الهاتف في JSX (ترتيب الأقسام، وأزرار الطي، وزر «تحرير» الظاهر): يعمل حين يكون العلم مشغّلًا وعرض الشاشة عرض هاتف معًا،
 // كقواعد mobile-ui.css تمامًا، فالحاسوب ومن أطفأ العلم يرون الشجرة نفسها التي كانت قبل الطبقة
-export const PHONE_MQ = '(max-width: 640px)';
+// والشرط الثاني لشاشة الهاتف الفعلية حين يعرض المتصفح الصفحة بعرض أكبر (تصغير أو «طلب موقع سطح المكتب»)
+export const PHONE_MQ = '(max-width: 640px), (max-device-width: 640px)';
 export function phoneUiNow(doc = globalThis.document, win = globalThis.window) {
   try { return doc?.documentElement?.getAttribute(MOBILE_UI_ATTR) === 'on' && !!win?.matchMedia?.(PHONE_MQ)?.matches; } catch { return false; }
 }
