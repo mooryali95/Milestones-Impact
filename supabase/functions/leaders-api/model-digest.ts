@@ -113,7 +113,7 @@ export function gateMail(p: any, title: string, adv: any, gate: string | null = 
 async function sendGateMail(p: any, title: string, modelId: string, adv: any, gate: string | null = null) {
   const team = !adv;
   const html = gateMail(p, title, adv, gate);
-  await sendMail(team ? CONFIG.alertEmail : adv.email, gateMailSubject(p.full_name), html, [], { category: team ? 'ops' : 'expert_work', ...(team ? {} : { recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: gateNoteRef(p.id, modelId) }) });
+  return await sendMail(team ? CONFIG.alertEmail : adv.email, gateMailSubject(p.full_name), html, [], { category: team ? 'ops' : 'expert_work', ...(team ? {} : { recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: gateNoteRef(p.id, modelId) }) });
 }
 // بطاقة سُلّمت ولم يصل إشعارها إلى أحد (المرحلة ج2): كانت تسقط بصمت وتبقى في صندوق الإدارة وعدّاد التأخر وحدهما.
 // كوثيقة المبادرة (capstone.ts noReviewerAlert): سطر تدقيق بالسبب وتنبيه تشغيلي مفتاح تهدئته المشارك، فإعادة التسليم في
@@ -169,11 +169,11 @@ export async function renotifyGateOrphans(scope: { cohortId?: string | null; exp
   if (error) throw new Error(`gate renotify: ${error.message || error}`);
   // القاعدة نفسها التي تُعاد بها الوثائق: لا عرض ولا اختبار ولا موقوف. والبطاقة بمفتاح البوابة وحده (isGateModel)
   const cards = ((data || []) as any[]).filter((r) => isGateModel(r.learning_models?.key) && r.review_owner !== 'team' && r.participants && !r.participants.is_demo && !r.participants.is_test && r.participants.status !== 'suspended');
-  if (!cards.length) return { sent: 0 };
+  if (!cards.length) return { sent: 0, held: [] as string[] };
   const map = await resolveAdvisors(cards.map((r) => r.participants)).catch(() => new Map<string, any>());
   const want = cards.map((r) => ({ r, x: map.get(r.participant_id) }))
     .filter(({ x }) => x?.expert?.email && x.expert.via !== 'fallback' && (!scope.cohortId || x.cohort_id === scope.cohortId) && (!scope.expertId || x.expert.id === scope.expertId));
-  if (!want.length) return { sent: 0 };
+  if (!want.length) return { sent: 0, held: [] as string[] };
   // إعداد كل دفعة لجملة البريد (cardGateMailLineAr)؛ تعذّر القراءة يعني الأصل
   const cohortIds = [...new Set(want.map(({ x }) => x.cohort_id).filter(Boolean))] as string[];
   const gates = new Map<string, string>();
@@ -189,6 +189,8 @@ export async function renotifyGateOrphans(scope: { cohortId?: string | null; exp
     for (const a of (seen.data || []) as any[]) done.add(a.entity_id);
   }
   let sent = 0;
+  // من أُمسك بريده لطابور القرار: يصله بريد واحد بعدد ما أُمسك (capstone.ts renotifyOrphans)
+  const held = new Set<string>();
   for (const { r, x } of want) {
     const key = gateRenotifyKey(r.participant_id, r.model_id, x.expert.id);
     if (done.has(key)) continue;
@@ -196,12 +198,12 @@ export async function renotifyGateOrphans(scope: { cohortId?: string | null; exp
     const got = await db.from('participant_notifications').select('id', { count: 'exact', head: true }).eq('ref', gateNoteRef(r.participant_id, r.model_id)).eq('expert_id', x.expert.id);
     if (!got.error && (got.count ?? 0) > 0) continue;
     // السطر بعد نجاح البريد: تعذّر البريد يُعاد في الحفظ التالي، وتعذّر سطر التدقيق لا يوقف بقية البطاقات
-    try { await sendGateMail(r.participants, r.learning_models?.title_ar || 'بطاقة المبادرة', r.model_id, x.expert, gates.get(x.cohort_id) || null); sent += 1; }
+    try { const out = await sendGateMail(r.participants, r.learning_models?.title_ar || 'بطاقة المبادرة', r.model_id, x.expert, gates.get(x.cohort_id) || null); sent += 1; if (out === 'held') held.add(x.expert.id); }
     catch (e) { console.error('gate renotify:', (e as Error)?.message || e); continue; }
     await audit('system', 'model-gate', GATE_RENOTIFY_ACTION, 'model_submissions', key, null, { participant_id: r.participant_id, expert_id: x.expert.id })
       .catch((e) => console.error('gate renotify audit:', e));
   }
-  return { sent };
+  return { sent, held: [...held] };
 }
 
 // ── الملخص اليومي للمشرف الافتراضي (الميزة 2): «N مشاركًا في M دفعات تحت إشرافك»، وكم بطاقة مبادرة تنتظر اعتماده ──

@@ -196,6 +196,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
       impact_pause_mark: await FB.markImpactPause().catch((e) => ({ error: String(e?.message || e) })),
       // وثيقة مبادرة مرسلة لم تُقيَّم عند انتهاء الدفعة: تنبيه واحد للمستشار وفريق البرنامج (capstone.ts endPendingAlerts)
       capstone_end_pending: await X.endPendingAlerts().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
+      // البريد المجمّع لما ينتظر القرار (decision-queue.ts، المرحلة أ): بعد ما يولّده المسح من عناصر «ينتظرك» في الساعة نفسها
+      decision_queue: await (await import('./decision-queue.ts')).decisionSweep().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
       // الرأي الآلي المقترح للمراجع (الوثيقة الحية، المرحلة الثالثة): ما فات من الآراء، ثم ما بقي من اختبار توافق جارٍ (capstone-ai.ts aiSweep)
       capstone_ai: await (await import('./capstone-ai.ts')).aiSweep().catch((e) => ({ error: String(e?.message || e) })),
       // طلبات الحذف: تذكير المالك قبل 10 أيام وقبل 3 ويوم المهلة ثم يوميًا بعد التأخر (erasure.ts remindSweep)
