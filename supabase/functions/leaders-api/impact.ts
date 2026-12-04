@@ -375,6 +375,10 @@ async function require360For(phase: string | null | undefined) {
   if (!IMPACT_PHASES.includes(String(phase)) && !(await features()).f360) throw new Fail(FEATURE_OFF_AR, 404, 'f360_off');
 }
 
+// السلوكان من اتفاق التعلم سياقًا لمدير قياس الأثر (المرحلة 3): تعذّر القراءة يترك الدعوة والنموذج كما كانا بلا سياق
+const behaviorsOf = (r: { participant_id: string; relation?: string | null; phase?: string | null }) =>
+  import('./agreement-confirm.ts').then((A) => A.behaviorsFor(r)).catch((e) => { console.error('rater behaviors', e); return [] as string[]; });
+
 export async function invite(p: any, b: Body) {
   if (noManagerOf(p) === 'self') throw new Fail('اخترت «ذاتي فقط». لتدعو مديرك أو زميلًا أعلى أعد خانة المدير أولًا', 409, 'self_only');
   const managerOnly = !(await features()).f360;
@@ -426,7 +430,8 @@ export async function invite(p: any, b: Body) {
   }
   const link = `${CONFIG.appUrl}/rate?t=${encodeURIComponent(token)}`;
   // ref المقيّم: منه نسب استجابة المقيّمين في سجل الإرسال (D15)
-  await sendMail(email, `طلب تقدير من ${p.full_name || 'مشارك في برنامج القادة'}`, raterMail(name, p.full_name || 'زميلك', link, phase), [], { category: 'request', ref: `rater:${saved.id}` });
+  const behaviors = await behaviorsOf({ participant_id: p.id, relation, phase });
+  await sendMail(email, `طلب تقدير من ${p.full_name || 'مشارك في برنامج القادة'}`, raterMail(name, p.full_name || 'زميلك', link, phase, undefined, behaviors), [], { category: 'request', ref: `rater:${saved.id}` });
   await audit('participant', p.id, 'rater.invite', 'raters', saved.id, null, { email, relation, phase, verification: check.verdict });
   return mine(p);
 }
@@ -501,7 +506,8 @@ export async function confirmRater(by: { kind: 'expert' | 'coordinator' | 'admin
   must(await db.from('raters').update({ status: 'invited', verification: 'confirmed', verified_by: who, verified_at: now, ...tokenPatch(r, await hash(token)),
     invited_at: now, expires_at: new Date(Date.now() + 30 * 864e5).toISOString() }).eq('id', id).eq('status', 'awaiting'));
   const link = `${CONFIG.appUrl}/rate?t=${encodeURIComponent(token)}`;
-  await sendMail(r.email, `طلب تقدير من ${r.participants?.full_name || 'مشارك في برنامج القادة'}`, raterMail(r.full_name, r.participants?.full_name || 'زميلك', link, r.phase), [], { category: 'request', ref: `rater:${id}` });
+  const behaviors = await behaviorsOf(r);
+  await sendMail(r.email, `طلب تقدير من ${r.participants?.full_name || 'مشارك في برنامج القادة'}`, raterMail(r.full_name, r.participants?.full_name || 'زميلك', link, r.phase, undefined, behaviors), [], { category: 'request', ref: `rater:${id}` });
   await audit(actorType, who, 'rater.confirm', 'raters', id, null, { participant_id: r.participant_id, ...as });
   await resolveNotes(`rater-confirm:${id}`);
   return { success: true, decision: 'confirm' };
@@ -577,10 +583,13 @@ export async function raterGet(b: Body) {
   // تقييم 360: مراسي السلم ووعد الإخفاء من الإعدادات العامة (scale_labels وmin_group)، بحسب مجموعة المقيّم
   const f360 = r.phase === 'f360' ? (await appSettings()).feedback360 : null;
   const label = (o: any) => (o.score < 0 ? 'لا أستطيع الحكم' : f360 ? f360.scale_labels[Number(o.score)] ?? o.label : o.label);
+  // اتفاق التعلم (المرحلة 3): السلوكان سياقًا لمدير قياس الأثر وحده، بلا سؤال جديد، ولا يُرسل الحقل لغيره
+  const behaviors = await behaviorsOf(r);
   return {
     success: true, done: r.status === 'submitted', phase: r.phase || 'post',
     participant: r.participants?.full_name || null, relation: RELATION_AR[r.relation] || null, rater: r.full_name,
     ...(f360 ? { promise: feedbackPromiseAr(r.relation, f360), closes_at: r.expires_at } : {}),
+    ...(behaviors.length ? { behaviors } : {}),
     questions: qs.map((q) => ({
       id: q.id, dimension: q.dimension, text: q.text_rater_ar || q.text_ar,
       options: (q.options || []).map((o: any, k: number) => ({ k, label: label(o) })),

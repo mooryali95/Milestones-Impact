@@ -5,6 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import { DIM, L } from '../leaders.js';
 import { Spinner } from '../ui.jsx';
+import TableWrap from '../TableWrap.jsx';
 
 const FLAG = {
   easy: ['سهل جدًا', 'يجيبه الجميع، فلا يفرّق بين المستويات'],
@@ -24,14 +25,14 @@ function Evidence({ e }) {
   return (
     <div className="iq-sep">
       <h4>أدلة القياس {early && <span className="la-chip warn" title={`تستقر الأرقام من ${e.gates.first.need} قياسًا`}>مؤشر أولي</span>}</h4>
-      <table className="la-table" aria-label="خطأ القياس ودقة التصنيف">
+      <TableWrap><table className="la-table" aria-label="خطأ القياس ودقة التصنيف">
         <thead><tr><th>الإطار</th><th>الثبات</th><th>خطأ القياس (نقطة)</th><th>الهامش الحدّي: المضبوط / المقترح</th><th>دقة التصنيف المتوقعة</th></tr></thead>
         <tbody>{e.dimensions.map((x) => (
           <tr key={x.dimension}><td>{DIM[x.dimension] || x.dimension}</td><td>{x.alpha ?? '·'}</td><td>{x.sem ?? '·'}</td>
             <td>{x.borderline_now} / {x.borderline_suggested ?? '·'}</td>
             <td>{x.accuracy == null ? '·' : <>{pct(x.accuracy)} {x.below_target && <span className="la-chip warn" title={`دون الهدف ${pct(e.accuracy_target)}: يُنظر في إطالة جانبي المعرفة والمواقف`}>دون الهدف</span>}</>}</td></tr>
         ))}</tbody>
-      </table>
+      </table></TableWrap>
       <p className="la-muted small">
         دقة المسار كله (الأطر الثلاثة معًا): <b>{e.joint_accuracy == null ? 'لم تُحسب' : pct(e.joint_accuracy)}</b>.
         {' '}اعتماد المستشار: {o.n ? <>خالف المستوى الآلي في {o.overridden} من {o.n} ({pct(o.rate)})، رفع {o.up} وخفض {o.down}</> : 'لا تسكينات معتمدة بعد'}.
@@ -73,18 +74,18 @@ export default function ItemQuality({ instrumentId }) {
       {d.correlations?.length > 0 && (
         <div className="iq-sep">
           <h4>الفصل بين الأطر</h4>
-          <table className="la-table" aria-label="الارتباط بين الأطر">
+          <TableWrap><table className="la-table" aria-label="الارتباط بين الأطر">
             <thead><tr><th>الإطاران</th><th>المشاركون</th><th>الارتباط</th><th>بعد تصحيح الثبات</th><th>الحكم</th></tr></thead>
             <tbody>{d.correlations.map((c) => (
               <tr key={c.a + c.b}><td>{DIM[c.a] || c.a} و {DIM[c.b] || c.b}</td><td>{c.n}</td><td>{c.r ?? '·'}</td><td>{c.corrected ?? '·'}</td>
                 <td>{c.overlap ? <span className="la-chip warn" title="الإطاران يقيسان قدرة متقاربة، فلا تفرّق المسارات بينهما فعلًا">تداخل</span> : c.r == null ? '·' : 'منفصلان'}</td></tr>
             ))}</tbody>
-          </table>
+          </table></TableWrap>
         </div>
       )}
       {d.evidence && <Evidence e={d.evidence} />}
       {items.length ? (
-        <table className="la-table" tabIndex={0} aria-label="جودة الأسئلة">
+        <TableWrap><table className="la-table" tabIndex={0} aria-label="جودة الأسئلة">
           <thead><tr><th>السؤال</th><th>المجيبون</th><th>الصعوبة</th><th>التمييز</th><th>ما يُراجع</th></tr></thead>
           <tbody>{items.map((x) => (
             <tr key={x.id}>
@@ -94,7 +95,7 @@ export default function ItemQuality({ instrumentId }) {
               <td>{x.flags.map((f) => <span key={f} className="la-chip warn" title={FLAG[f][1]}>{FLAG[f][0]}</span>)}</td>
             </tr>
           ))}</tbody>
-        </table>
+        </table></TableWrap>
       ) : <p className="la-muted">{only ? 'لا أسئلة تحتاج مراجعة الآن.' : 'لا إجابات بعد.'}</p>}
       <><p className="la-muted small">الحدود: التمييز 0.2، والثبات 0.7، والتداخل 0.7.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>الصعوبة متوسط الدرجة من أعلاها. التمييز ارتباط السؤال ببقية أسئلة إطاره، والمقبول 0.2 فأعلى. الثبات ألفا كرونباخ، والجيد 0.7 فأعلى. والتداخل بين إطارين ارتباط 0.7 فأعلى، أو 0.85 فأعلى بعد تصحيح الثبات.</p></details></>
     </section>

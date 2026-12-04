@@ -84,3 +84,19 @@ export function agreementSummary(answers) {
   const txt = (v) => (Array.isArray(v) ? v.map((x) => (typeof x === 'object' && x ? Object.values(x).join(' ') : String(x ?? ''))).filter(Boolean).join('\n') : String(v ?? '')).trim().slice(0, 1500);
   return { behaviors: txt(a.behaviors), manager: txt(a.manager), review: txt(a.review).slice(0, 40) };
 }
+
+// ── السلوكان في تقدير الممارسة (المرحلة 3، اعتمدها المالك): سياق لمقيّم الأثر قبل البرنامج وبعده، بلا سؤال جديد ──
+// الحد الأدنى: السلوكان وحدهما (لا دعم المدير ولا الموعد ولا غيرهما)، ولمن يشغل خانة المدير في قياس الأثر (pre وpost) وحده،
+// فهو من يقدّر قبل البرنامج وبعده، وله كُتب الحقل («وكيف سيلاحظهما مديرك»). لا يُخزَّن شيء جديد: يُقرأ من الاتفاق المسلَّم وقت العرض
+export const RATER_BEHAVIORS_MAX = 6;
+export const RATER_SHARE_AR = 'يرى مديرك السلوكين وحدهما حين يقدّر ممارستك قبل البرنامج وبعده، ليقيس تغيرهما.';
+
+/** هل يرى هذا المقيّم السلوكين: خانة المدير في قياس الأثر وحدها، لا مقيّم 360 للتطوير ولا الزميل @param {any} r */
+export const raterSeesAgreement = (r) => r?.relation === 'manager' && ['pre', 'post'].includes(String(r?.phase || 'post'));
+
+/** السلوكان سطورًا من إجابات الاتفاق المسلَّم، وإلا [] @param {any} answers */
+export function raterBehaviors(answers) {
+  const b = agreementSummary(answers).behaviors;
+  return b ? b.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, RATER_BEHAVIORS_MAX) : [];
+}
+

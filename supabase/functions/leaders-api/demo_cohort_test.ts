@@ -593,3 +593,17 @@ Deno.test('تعذّر القاعدة ليس «غير مفعّل»: خطأ صري
     assertEquals(w.tables.participants.filter((p) => p.is_demo).length, 0);
   } finally { w.restore(); }
 });
+
+Deno.test('عدّاد اتفاق التعلم في ملف الدفعة: مقامه الأعضاء بلا حساب الاختبار، فيبلغ التمام', async () => {
+  const w = world();
+  try {
+    const TESTER = U(41);
+    w.tables.participants.push(person(TESTER, 'حساب اختبار', { is_test: true }));
+    w.tables.enrollments.push({ id: U(42), participant_id: TESTER, cohort_id: C1, status: 'active', created_at: now });
+    w.tables.agreement_confirmations = [];
+    const c1 = ((await G.list()) as any).cohorts.find((c: Row) => c.id === C1);
+    // العضوان وحساب الاختبار في عدد الأعضاء، والمقام العضوان وحدهما
+    assertEquals(c1.members, 3);
+    assertEquals(c1.agreements, { submitted: 0, confirmed: 0, of: 2 });
+  } finally { w.restore(); }
+});

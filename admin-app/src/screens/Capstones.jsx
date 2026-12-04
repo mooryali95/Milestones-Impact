@@ -48,6 +48,7 @@ import { BASELINE_REASON_MIN, JOURNEY_AR, LIVE, ORIGIN_AR, TREND_AR } from '../.
 import { RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import { addDays, CHANGE_REQUEST_AR, DUE_DEFAULT_DAYS, DUE_MAX_DAYS } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { SECOND_AR, SECOND_NOTE_MIN } from '../../../supabase/functions/leaders-api/capstone-second.js';
+import TableWrap from '../TableWrap.jsx';
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
@@ -503,9 +504,9 @@ export function SecondOpinionPanel({ d, canWrite, onSaved }) {
       )}
       {s.compare?.length > 0 && (s.opinion || s.compare.some((r) => r.ai)) && (<>
         <h4>{SECOND_AR.compare}</h4>
-        <table className="la-table" data-testid="second-compare"><thead><tr><th>البُعد</th><th>{SECOND_AR.first}</th><th>{SECOND_AR.ai}</th><th>{SECOND_AR.second}</th></tr></thead><tbody>
+        <TableWrap><table className="la-table" data-testid="second-compare"><thead><tr><th>البُعد</th><th>{SECOND_AR.first}</th><th>{SECOND_AR.ai}</th><th>{SECOND_AR.second}</th></tr></thead><tbody>
           {s.compare.map((r) => <tr key={r.key}><td>{r.title}</td><td>{lvl(r.first)}</td><td>{lvl(r.ai)}{r.ai_wide ? <span className="la-chip warn"> {SECOND_AR.gap}</span> : null}</td><td>{lvl(r.second)}{r.wide ? <span className="la-chip warn"> {SECOND_AR.gap}</span> : null}</td></tr>)}
-        </tbody></table>
+        </tbody></table></TableWrap>
         {s.opinion?.note && <p className="la-muted">{SECOND_AR.second}: {s.opinion.note}</p>}
       </>)}
       {canWrite && s.can_decide && (
@@ -609,9 +610,9 @@ export function VersionChanges({ changes }) {
       {!changes.chapters.length ? <p className="la-muted">لم يتغيّر شيء في الإجابات.</p> : changes.chapters.map((ch) => (
         <details key={ch.key}>
           <summary><b>{ch.title}</b> <span className="la-chip">{CHANGE_STATE_AR[ch.state]}</span></summary>
-          <table className="la-table"><thead><tr><th>الحقل</th><th>قبل</th><th>بعد</th></tr></thead><tbody>
+          <TableWrap><table className="la-table"><thead><tr><th>الحقل</th><th>قبل</th><th>بعد</th></tr></thead><tbody>
             {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.before)}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.after)}</td></tr>)}
-          </tbody></table>
+          </tbody></table></TableWrap>
         </details>
       ))}
     </section>
@@ -679,9 +680,9 @@ export function DocJourney({ id, canWrite }) {
         <h4>النمو منذ خط الأساس</h4>
         {j.growth.summary_ar && <p data-testid="journey-growth-summary">{j.growth.summary_ar}</p>}
         {!j.growth.same_standard && <p className="la-chip warn">{JOURNEY_AR.mismatch}</p>}
-        <table className="la-table" data-testid="journey-growth"><thead><tr><th>البُعد</th><th>خط الأساس</th><th>آخر تقييم</th><th>الاتجاه</th></tr></thead><tbody>
+        <TableWrap><table className="la-table" data-testid="journey-growth"><thead><tr><th>البُعد</th><th>خط الأساس</th><th>آخر تقييم</th><th>الاتجاه</th></tr></thead><tbody>
           {j.growth.dims.map((g) => <tr key={g.key}><td>{g.title}</td><td>{g.from}</td><td>{g.to}</td><td>{TREND_AR[g.trend]}</td></tr>)}
-        </tbody></table>
+        </tbody></table></TableWrap>
       </>)}
       {j?.options?.length > 1 && (<>
         <h4>{JOURNEY_AR.compare}</h4>
@@ -697,9 +698,9 @@ export function DocJourney({ id, canWrite }) {
             {!d.compare.chapters.length ? <p className="la-muted">{JOURNEY_AR.same}</p> : d.compare.chapters.map((ch) => (
               <details key={ch.key}>
                 <summary><b>{ch.title}</b> <span className="la-chip">{CHANGE_STATE_AR[ch.state]}</span></summary>
-                <table className="la-table"><thead><tr><th>الحقل</th><th>قبل</th><th>بعد</th></tr></thead><tbody>
+                <TableWrap><table className="la-table"><thead><tr><th>الحقل</th><th>قبل</th><th>بعد</th></tr></thead><tbody>
                   {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.before)}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.after)}</td></tr>)}
-                </tbody></table>
+                </tbody></table></TableWrap>
               </details>
             ))}
           </div>
@@ -755,9 +756,9 @@ function CoreUpdate({ d, canWrite, onSaved }) {
       {!u.chapters.length ? <p className="la-muted">لم يتغيّر شيء في الإجابات بعد.</p> : u.chapters.map((ch) => (
         <details key={ch.key}>
           <summary><b>{ch.title}</b> <span className="la-chip">{CHANGE_STATE_AR[ch.state]}</span></summary>
-          <table className="la-table"><thead><tr><th>الحقل</th><th>المعتمد</th><th>المقترح</th></tr></thead><tbody>
+          <TableWrap><table className="la-table"><thead><tr><th>الحقل</th><th>المعتمد</th><th>المقترح</th></tr></thead><tbody>
             {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.before)}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.after)}</td></tr>)}
-          </tbody></table>
+          </tbody></table></TableWrap>
         </details>
       ))}
       {canWrite && (<>
@@ -958,9 +959,9 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
           {d.final_hidden ? <p className="la-muted" data-testid="final-hidden">{METRIC_TIP_AR.hidden}</p> : <>
           <p className="la-muted">{lead?.frozen ? 'اللقطة المرفوعة للاعتماد' : 'الحساب الحي بمعادلة البرنامج'}{lead?.config_version != null ? ` · الإصدار ${lead.config_version}` : ''}. منه قرار الشهادة.</p>
           <p className="cps-big">{lead?.score ?? <Missing reason={CAP_MISSING.lead} />}<small> من 100</small></p>
-          <table className="la-table"><tbody>
+          <TableWrap><table className="la-table"><tbody>
             {(lead?.components || []).map((x) => <tr key={x.key}><td>{x.label}</td><td>{x.weight}%</td><td>{x.value ?? 'لم يُقس'}</td></tr>)}
-          </tbody></table></>}
+          </tbody></table></TableWrap></>}
           {c.review_note && <><h3>خلاصتك</h3><p>{c.review_note}</p></>}
           {c.sponsor_note && <><h3>ملاحظة الراعي</h3><p>{c.sponsor_note}</p></>}
           {c.sponsor_waived && <p className="la-muted">اعتُمدت دون تأييد الراعي: {c.sponsor_waived}</p>}
@@ -1338,7 +1339,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
         </label>
         <CapCards rows={rows} cols={cols} busy={busy} onRow={openRow} />
       </>) : (
-        <table className="la-table cps-table" aria-busy={busy || undefined}>
+        <TableWrap><table className="la-table cps-table" aria-busy={busy || undefined}>
           <thead><tr>{picking && <th className="cps-pick"><input type="checkbox" aria-label="تحديد صفوف هذه الصفحة" checked={sel.all || pageAll} disabled={sel.all} title={sel.all ? ALL_SEL_LOCK_AR : undefined} onChange={() => setSel((s) => (pageAll ? { all: false, ids: s.all ? [] : s.ids.filter((x) => !pageIds.includes(x)) } : { all: false, ids: [...new Set([...s.ids, ...pageIds])] }))} /></th>}{cols.map((c) => {
             const k = sortKey(c);
             return k ? <SortTh key={c.key} k={k} state={f} set={setF}>{c.label}</SortTh> : <th key={c.key}>{c.label}</th>;
@@ -1353,7 +1354,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
               {cols.map((c) => <td key={c.key} data-col={c.key}>{c.cell(x)}</td>)}
             </tr>
           </React.Fragment>))}</tbody>
-        </table>
+        </table></TableWrap>
       )}
       {server && <Pager page={list.page || 1} pages={pages} busy={busy} onPage={(n) => setF({ page: String(n) })} />}
       <Rejected />
@@ -1407,12 +1408,12 @@ function Rejected() {
       {busy ? <Spinner /> : !r ? null : !r.success ? <div className="la-err">{r.message}</div> : !r.rows.length ? <p className="la-muted">لا قيم مرفوضة في {r.submissions} تسليمًا.</p> : (
         <>
           <p className="la-muted">{r.rules.map((x) => `${x.rule_ar}: ${x.count}`).join(' · ')} · من {r.submissions} تسليمًا{r.truncated ? ` · عيّنة من أحدث ${r.cap} من ${r.total}` : ''}</p>
-          <table className="la-table">
+          <TableWrap><table className="la-table">
             <thead><tr><th>القاعدة</th><th>الفصل</th><th>الحقل</th><th>العدد</th><th>عينة مقنّعة</th></tr></thead>
             <tbody>{r.rows.map((x) => (
               <tr key={`${x.rule}|${x.chapter_key}|${x.field_key}`}><td>{x.rule_ar}</td><td dir="ltr">{x.chapter_key}</td><td dir="ltr">{x.field_key}</td><td>{x.count}</td><td>{x.sample}</td></tr>
             ))}</tbody>
-          </table>
+          </table></TableWrap>
           <button className="btn-sm ghost" onClick={load}>أعد الحساب</button>
         </>
       )}

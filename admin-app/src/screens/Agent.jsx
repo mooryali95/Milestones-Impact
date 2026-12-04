@@ -17,6 +17,7 @@ import { normAction, normConversations, normKeySet, normRunDetail, normRuns, nor
 import { aiLoad } from '../ai-hub-data.js';
 import { AiSkeleton, Kpis, Switch, TabIntro } from '../ai-ui.jsx';
 import '../agent-admin.css';
+import TableWrap from '../TableWrap.jsx';
 
 // كل رد يمر بموحّده (agent-data.js) قبل أن يُرسم: شكل واحد مضمون، فلا يكسر الشاشة صف ناقص أو قديم من الإنتاج
 const A = (action, body, norm = normAction) => L(action, body).then(norm, () => norm(null));
@@ -178,8 +179,8 @@ function Bars({ series, cap }) {
       <figcaption><span className="ag-key-sw spend" aria-hidden="true" /> الإنفاق <span className="ag-key-sw eval" aria-hidden="true" /> منه التقييم <span className="ag-key-sw cap" aria-hidden="true" /> السقف اليومي{peak && <span>أعلى يوم: {peak.day} بـ{usd(peak.micros)}</span>}</figcaption>
       {/* القيم اليومية للوحة المفاتيح واللمس، لا في تلميح الرسم وحده */}
       <details className="ag-days"><summary>القيم اليومية</summary>
-        <table className="la-table"><thead><tr><th scope="col">اليوم</th><th scope="col">الإنفاق</th><th scope="col">منه التقييم</th></tr></thead>
-          <tbody>{[...series].reverse().map((d) => <tr key={d.day}><td>{d.day}</td><td>{usd(d.micros)}</td><td>{d.eval_micros ? usd(d.eval_micros) : 'لا شيء'}</td></tr>)}</tbody></table>
+        <TableWrap><table className="la-table"><thead><tr><th scope="col">اليوم</th><th scope="col">الإنفاق</th><th scope="col">منه التقييم</th></tr></thead>
+          <tbody>{[...series].reverse().map((d) => <tr key={d.day}><td>{d.day}</td><td>{usd(d.micros)}</td><td>{d.eval_micros ? usd(d.eval_micros) : 'لا شيء'}</td></tr>)}</tbody></table></TableWrap>
       </details>
     </figure>
   );

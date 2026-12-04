@@ -12,6 +12,7 @@ import { creemOrderUrl, isAbandoned, NOTIFY, overpaidOf } from '../../../supabas
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { PRODUCT_WARN } from '../../../supabase/functions/_shared/creem-product.js';
 import { applyFilters, presetCounts, sortRows } from '../filters.js';
+import TableWrap from '../TableWrap.jsx';
 
 const money = (c, cur = 'USD') => `${cur === 'USD' ? '$' : ''}${((c || 0) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}${cur === 'USD' ? '' : ` ${cur}`}`;
 const ITEM = { assessment: 'القياس المبدئي', program: 'إكمال البرنامج' };
@@ -232,7 +233,7 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
       {tab === 'payments' && (
         <section className="la-card">
           {rows.length ? (
-            <table className="la-table">
+            <TableWrap><table className="la-table">
               <thead><tr><SortTh k="at" state={f} set={setF}>التاريخ</SortTh><SortTh k="who" state={f} set={setF}>المشارك</SortTh><SortTh k="item" state={f} set={setF}>البند</SortTh><SortTh k="amount" state={f} set={setF}>المبلغ</SortTh><SortTh k="status" state={f} set={setF}>الحالة</SortTh><th>المرجع</th><th /></tr></thead>
               <tbody>{rows.map((p) => (
                 <tr key={p.id}>
@@ -246,7 +247,7 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
                     {creemOrderUrl(p) && <a className="btn-sm ghost" href={creemOrderUrl(p)} target="_blank" rel="noopener noreferrer" title={p.status === 'paid' ? 'الاسترداد والإيصال من لوحة Creem' : 'افتح الطلب في Creem'}>Creem ↗</a>}</td>
                 </tr>
               ))}</tbody>
-            </table>
+            </table></TableWrap>
           ) : (allPay.length ? <NoMatch what="عمليات" /> : <Empty compact title="لا عمليات دفع بعد" hint="تظهر هنا كل عملية لحظة بدئها، وتتأكد بإشعار Creem." />)}
         </section>
       )}
@@ -255,10 +256,10 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
         <section className="la-card pay-review">
           <h3>للمراجعة: دفعوا ثم ارتبطوا بجهة راعية <span className="la-chip warn">{d.review.length}</span></h3>
           <p className="la-muted small">رعاية الجهة تغطي هذه الرسوم. الاسترداد قرارك ويتم من Creem، ويظهر هنا «مسترد» حين يصل إشعاره.</p>
-          <table className="la-table"><tbody>{d.review.map((p) => (
+          <TableWrap><table className="la-table"><tbody>{d.review.map((p) => (
             <tr key={p.id}><td><button className="la-link" onClick={() => onPerson?.(p.participant_id)}>{p.participants?.full_name || p.email}</button></td>
               <td>{ITEM[p.item]}</td><td dir="ltr">{money(p.amount_cents, p.currency || 'USD')}</td><td>{when(p.paid_at)}</td></tr>
-          ))}</tbody></table>
+          ))}</tbody></table></TableWrap>
         </section>
       )}
 
@@ -266,10 +267,10 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
         <section className="la-card">
           <p className="la-muted small">قيمة الرسوم التي غطّتها كل جهة لمشاركيها، بأسعار اليوم. تفيد في الفوترة وتقارير الجهات.</p>
           {d.sponsors?.length ? (
-            <table className="la-table">
+            <TableWrap><table className="la-table">
               <thead><tr><th>الجهة</th><th>مشاركون مرعيون</th><th>قيمة المغطّى</th></tr></thead>
               <tbody>{d.sponsors.map((g) => <tr key={g.id}><td>{g.name}</td><td>{g.participants}</td><td dir="ltr">{money(g.cents)}</td></tr>)}</tbody>
-            </table>
+            </table></TableWrap>
           ) : <Empty compact title="لا مشاركين مرعيين بعد" hint="تظهر هنا كل جهة ترعى مشاركيها وقيمة ما غطّته." />}
         </section>
       )}
@@ -277,7 +278,7 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
       {tab === 'entitlements' && (
         <section className="la-card">
           <p className="la-muted small">رعاية الجهة تُثبَّت هنا لحظة سريانها فلا تسقط إن أُوقفت الجهة لاحقًا. للمنح اليدوي افتح ملف المشارك.</p>
-          <table className="la-table">
+          <TableWrap><table className="la-table">
             <thead><tr><SortTh k="who" state={ef} set={setEf}>المشارك</SortTh><SortTh k="item" state={ef} set={setEf}>البند</SortTh><SortTh k="source" state={ef} set={setEf}>المصدر</SortTh><SortTh k="at" state={ef} set={setEf}>التاريخ</SortTh><SortTh k="state" state={ef} set={setEf}>الحالة</SortTh><th /></tr></thead>
             <tbody>{!ents.length && <tr><td colSpan={6}>{allEnt.length ? <NoMatch what="استحقاقات" /> : <Empty compact title="لا حقوق مثبتة بعد" hint="يظهر هنا حق كل مشارك في البرنامج: من دفعه، أو من رعاية جهته، أو من منحة يدوية." />}</td></tr>}{ents.slice(0, 500).map((e) => (
               <tr key={e.id} className={e.revoked_at ? 'off' : ''}>
@@ -289,7 +290,7 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
                 <td>{!e.revoked_at && canWrite && <button className="btn-sm ghost" onClick={() => revoke(e)}>اسحب</button>}</td>
               </tr>
             ))}</tbody>
-          </table>
+          </table></TableWrap>
         </section>
       )}
 
@@ -335,7 +336,7 @@ function SponsorRequests({ canWrite, onPerson, onChange }) {
       <div className="la-row between"><p className="la-muted small">لا يرى المشارك قائمة الجهات: الاقتراحات أدناه لك وحدك، مرتبة بقرب الاسم ونطاق بريده.</p>
         <label className="small"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> اعرض المنتهية</label></div>
       {list.length ? (
-        <table className="la-table">
+        <TableWrap><table className="la-table">
           <thead><tr><th>المشارك</th><th>الجهة كما كتبها</th><th>أقرب الجهات المسجلة</th><th>الحالة</th><th /></tr></thead>
           <tbody>{list.map((x) => (
             <tr key={x.id}>
@@ -354,7 +355,7 @@ function SponsorRequests({ canWrite, onPerson, onChange }) {
                 <button className="btn-sm ghost" onClick={() => decide(x, false)}>{x.kind === 'seats' || x.kind === 'contract' ? 'دفع فردي' : 'ارفض'}</button></div>}</td>
             </tr>
           ))}</tbody>
-        </table>
+        </table></TableWrap>
       ) : <Empty compact title={all ? 'لا طلبات رعاية' : 'لا طلبات رعاية قيد المراجعة'} hint="يظهر هنا من كتب جهة راعية عند التسجيل ولم تُطابق جهة مسجلة." />}
     </section>
   );

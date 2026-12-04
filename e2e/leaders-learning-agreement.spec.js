@@ -2,7 +2,8 @@
 import { test, expect } from '@playwright/test';
 import { createMockServer } from '../shared/video/mock-server.js';
 
-const APP = 'http://localhost:4304/';
+// E2E_LEADERS_URL: خادم محلي آخر للمنصة حين يشغل المنفذ 4304 خادم جلسة أخرى (التطوير وحده؛ CI لا يضبطه)
+const APP = process.env.E2E_LEADERS_URL || 'http://localhost:4304/';
 const model = { id: 'la1', key: 'learning-agreement', dimension: 'leadership', sort: 13, title_ar: 'اتفاق التعلم مع مديرك', points: 10, min_level: 'beginner', level: 'beginner',
   summary_ar: 'اتفاق قصير بينك وبين مديرك على سلوكين تطبقهما في عملك، وما يقدمه لك، وموعد تراجعان فيه ما تغير.',
   source_ar: 'Broad & Newstrom (1992)؛ Brinkerhoff؛ Kirkpatrick المستوى الثالث',
@@ -86,4 +87,36 @@ test('صفحة المدير: ملخص الاتفاق وزر واحد بلا دخ
   await page.getByTestId('agree-confirm').click();
   await expect(page.getByTestId('agree-done')).toBeVisible();
   expect(confirmed).toBe(true);
+});
+
+// المرحلة 3: السلوكان سياقًا لمدير قياس الأثر في نموذجه، بلا سؤال جديد، والمشارك يعلم من يراهما
+test('المرحلة 3: مدير القياس القبلي يرى السلوكين قبل البدء وفي النموذج، ولا سؤال جديد عنهما', async ({ page }) => {
+  const LIKERT = ['نادرًا', 'أحيانًا', 'غالبًا', 'لا أستطيع الحكم'].map((label, k) => ({ k, label }));
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    await route.fulfill({ json: b.action === 'rater.get' ? { success: true, done: false, phase: 'pre', participant: 'سارة الأحمد', relation: 'المدير المباشر', rater: 'أحمد',
+      behaviors: ['أفوض المهام بوضوح وأتابع النتائج', 'أستمع حتى النهاية قبل أن أقترح حلًا'],
+      questions: [{ id: 'q1', dimension: 'milestone', text: 'يختم الاجتماع بقرار موثق.', options: LIKERT }] } : { success: false, message: 'غير متوقع' } });
+  });
+  await page.goto(`${APP}rate?t=${'a'.repeat(30)}`);
+  const box = page.getByTestId('rater-behaviors');
+  await expect(box).toContainText('اختار سارة الأحمد سلوكين يعمل عليهما في البرنامج');
+  await expect(box).toContainText('أفوض المهام بوضوح وأتابع النتائج');
+  await page.getByRole('button', { name: 'ابدأ' }).click();
+  await expect(page.getByTestId('rater-behaviors')).toContainText('أستمع حتى النهاية قبل أن أقترح حلًا');
+  // العبارات نفسها وحدها: لا مجموعة تقدير زائدة عن السلوكين
+  await expect(page.getByRole('radiogroup')).toHaveCount(2);
+});
+
+test('المرحلة 3: بلا سلوكين من الخادم (زميل أو اتفاق لم يُسلَّم) لا صندوق', async ({ page }) => {
+  await page.route(/functions\/v1\/leaders-api/, async (route) => route.fulfill({ json: { success: true, done: false, phase: 'post', participant: 'سارة الأحمد', relation: 'زميل', rater: null,
+    questions: [{ id: 'q1', dimension: 'milestone', text: 'يختم الاجتماع بقرار موثق.', options: [{ k: 0, label: 'نادرًا' }] }] } }));
+  await page.goto(`${APP}rate?t=${'a'.repeat(30)}`);
+  await expect(page.getByRole('button', { name: 'ابدأ' })).toBeVisible();
+  await expect(page.getByTestId('rater-behaviors')).toHaveCount(0);
+});
+
+test('المرحلة 3: بطاقة الاتفاق تعلم المشارك أن مديره يرى السلوكين وحدهما حين يقدّره', async ({ page }) => {
+  await open(page, { rater_note_ar: 'يرى مديرك السلوكين وحدهما حين يقدّر ممارستك قبل البرنامج وبعده، ليقيس تغيرهما.' });
+  await expect(page.getByTestId('model-rater-note')).toContainText('يرى مديرك السلوكين وحدهما');
 });

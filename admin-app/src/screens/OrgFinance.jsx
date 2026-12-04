@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { date, L, STATUS, VIA } from '../leaders.js';
 import ExportButton from '../ExportButton.jsx';
 import { Spinner } from '../ui.jsx';
+import TableWrap from '../TableWrap.jsx';
 
 // العملة من الخادم: عملة التثبيت لقيم الجهة (المصدر admin.org-finance)، لا رمز ثابت
 const moneyIn = (currency) => (c) => (c == null ? '·' : `${(c / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} ${currency || 'USD'}`);
@@ -52,7 +53,7 @@ export default function OrgFinance({ id, onPerson }) {
         ))}
       </div>
       {rows.length > 0 && (
-        <table className="la-table">
+        <TableWrap><table className="la-table">
           <thead><tr><th>المشارك</th><th>انضم</th><th>الربط</th><th>القيمة</th><th>الحالة</th></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.id}>
@@ -61,7 +62,7 @@ export default function OrgFinance({ id, onPerson }) {
               <td>{STATUS[r.status] || r.status}{r.certified && <span className="la-chip ok">شهادة</span>}</td>
             </tr>
           ))}</tbody>
-        </table>
+        </table></TableWrap>
       )}
     </section>
   );
