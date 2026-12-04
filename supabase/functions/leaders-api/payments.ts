@@ -224,9 +224,13 @@ async function saveLedger(payId: string, fields: Record<string, unknown>) {
   const { error } = await db.from('payments').update(patch).eq('id', payId);
   if (error) console.error('payment ledger:', error.message);
 }
-const linkEvent = async (eventId: string, payId: string) => {
+// strict: الاسترداد يجمع ما سبقه من إشعارات الدفعة بهذا الربط (priorRefunds)، فتعذّره يُسقط المعالجة ويعيد Creem الحدث،
+// ولا يُترك استرداد خارج المجموع فيُحسب ما بعده جزئيًا ويبقى الحق قائمًا. وفي الدفع سطر في السجل كما كان
+const linkEvent = async (eventId: string, payId: string, strict = false) => {
   const { error } = await db.from('payment_events').update({ payment_id: payId }).eq('event_id', eventId);
-  if (error) console.error('payment event link:', error.message);
+  if (!error) return;
+  console.error('payment event link:', error.message);
+  if (strict) throw new Error(`payment event link: ${error.message}`);
 };
 // بريد الدفع للمشارك: الإيصال والاسترداد كلٌّ خلف مفتاحه في payment_settings.notify (مغلق حتى يفتحه المدير).
 // وإشعار المالك بالدفعة انتقل إلى مركز الإشعارات (payment_new وpayment_refund): سطر Slack فوري بلا اسم المشارك ويدخل
@@ -332,7 +336,7 @@ export async function webhook(raw: string, headers: Headers) {
     } else if (type.startsWith('refund.') || type === 'dispute.created') {
       const pay = await findPayment(obj);
       if (pay) {
-        await linkEvent(id, pay.id);
+        await linkEvent(id, pay.id, true);
         const rf = refundFields(obj, type);
         // كامل أم جزئي (refundOutcome): الجزئي يُبقي الدفعة مدفوعة وحقها قائمًا، ويجمع المسترد في refund_cents بلا عمود
         // ولا حالة جديدين، فلا يمس قيد الحالة ولا ما يقرؤها (التسوية والقمع واللوحة)

@@ -17,7 +17,8 @@ type Row = Record<string, any>;
 // جداول بحالتها: الفلاتر eq وis وin تُطبق على القراءة والتحديث، وما سواها يُتجاهل.
 // rpc: 'fn' دالة settle_payment كما في ترحيل 20261204150000 (معاملة واحدة: يتعذر الحق فلا أثر)، و'missing' قبل تطبيقه.
 // grantFails: إدراج الحق يتعذر (عطل في القاعدة) فيُختبر أن الدفعة لا تبقى مسوّاة بلا حق
-type Opts = { rpc?: 'fn' | 'missing'; grantFails?: () => boolean };
+// linkFails: ربط الحدث بدفعته (payment_events.payment_id) يتعذر
+type Opts = { rpc?: 'fn' | 'missing'; grantFails?: () => boolean; linkFails?: () => boolean };
 function install(tables: Record<string, Row[]>, opts: Opts = {}) {
   const grantFails = () => opts.grantFails?.() ?? false;
   const from = (table: string) => {
@@ -32,6 +33,7 @@ function install(tables: Record<string, Row[]>, opts: Opts = {}) {
         rows().push(...list.map((x) => ({ ...x })));
         return { error: null };
       }
+      if (st.op === 'update' && table === 'payment_events' && st.payload && 'payment_id' in st.payload && opts.linkFails?.()) return { data: null, error: { code: '08006', message: 'connection lost' } };
       if (st.op === 'update') { hit.forEach((r) => Object.assign(r, st.payload)); return { data: hit.map((r) => ({ ...r })), error: null }; }
       if (st.head) return { data: null, count: table === 'mail_events' ? 0 : hit.length, error: null };
       return { data: st.single ? (hit[0] ?? null) : hit, count: hit.length, error: null };
@@ -431,4 +433,31 @@ Deno.test('المطابقة اليدوية: المنتهية التي دُفعت
     try { await adminReconcile(admin, { id }); } catch (e) { code = (e as any).code; }
     assertEquals(code, 'not_pending');
   } finally { globalThis.fetch = real; Deno.env.delete('CREEM_API_KEY'); restore(); restoreEnv(); }
+});
+
+Deno.test('تعذّر ربط إشعار الاسترداد بدفعته: المعالجة تسقط ويعيدها Creem، فلا يخرج استرداد من المجموع ويُكمل ما بعده الاسترداد كاملًا', async () => {
+  const restoreEnv = setupEnv();
+  const t = world();
+  let broken = true;
+  const restore = install(t, { linkFails: () => broken });
+  try {
+    await withMail(async () => {
+      const raw = refundEvent('evt_l1', 5000);
+      let threw = false;
+      try { await send(raw); } catch { threw = true; }
+      assert(threw, 'تعذّر الربط يُسقط المعالجة');
+      const pay = t.payments[0];
+      assertEquals([pay.status, pay.refund_cents], ['paid', null]);
+      assertEquals(t.payment_events.find((e) => e.event_id === 'evt_l1')?.processed_at ?? null, null);
+      // Creem يعيد الحدث نفسه والربط عاد
+      broken = false;
+      await send(raw);
+      assertEquals([pay.status, pay.refund_cents], ['paid', 5000]);
+      assertEquals(t.payment_events.find((e) => e.event_id === 'evt_l1')?.payment_id, PAY_ID);
+      // الباقي يُكمل الاسترداد ويُسحب الحق
+      await send(refundEvent('evt_l2', 4900));
+      assertEquals([pay.status, pay.refund_cents], ['refunded', 9900]);
+      assert(t.entitlements[0].revoked_at, 'الحق مسحوب');
+    });
+  } finally { restore(); restoreEnv(); }
 });
