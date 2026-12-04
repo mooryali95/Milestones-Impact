@@ -30,22 +30,35 @@ Deno.test('GET فحص صحة بلا قاعدة، وغير POST 405', async () =>
   assertEquals([p.status, p.body], [405, { success: false }]);
 });
 
-Deno.test('توقيع غائب أو بسر آخر: 401 signature ولا كتابة ولا تنبيه', async () => {
-  const raw = JSON.stringify({ id: 'evt_1', eventType: 'checkout.completed', object: {} });
-  for (const sig of [null, await sign(raw, 'other'), (await sign(raw)).slice(2)]) {
-    const r = await call(hook(raw, sig));
-    assertEquals([r.status, r.body], [401, { success: false, code: 'signature' }]);
-    assertEquals(r.writes, []);
-    assertEquals(r.net.length, 0);
-  }
-});
+// لا كتابة في الدفع أبدًا. بلا توقيع أصلًا (عابث): لا تنبيه. توقيع لا يطابق (سر دُوّر في Creem غالبًا): تنبيه التشغيل
+// مرة في مهلة التنبيه (أثر system.alert وحده)، فلا تُرفض الدفعات بصمت
+const alertsOf = (writes: { table: string; value?: any }[]) => writes.filter((w) => w.table === 'audit_log' && w.value?.action === 'system.alert');
+const payWrites = (writes: { table: string }[]) => writes.filter((w) => w.table !== 'audit_log');
 
-Deno.test('توقيع صحيح لجسم معدَّل يُرفض', async () => {
-  const raw = JSON.stringify({ id: 'evt_1', eventType: 'checkout.completed' });
-  const r = await call(hook(raw.replace('evt_1', 'evt_2'), await sign(raw)));
+Deno.test('توقيع غائب: 401 signature بلا كتابة ولا تنبيه', async () => {
+  const raw = JSON.stringify({ id: 'evt_1', eventType: 'checkout.completed', object: {} });
+  const r = await call(hook(raw, null));
   assertEquals([r.status, r.body], [401, { success: false, code: 'signature' }]);
   assertEquals(r.writes, []);
   assertEquals(r.net.length, 0);
+});
+
+Deno.test('توقيع بسر آخر أو مبتور أو لجسم معدَّل: 401 signature بلا كتابة في الدفع، وتنبيه واحد في المهلة', async () => {
+  const raw = JSON.stringify({ id: 'evt_1', eventType: 'checkout.completed', object: {} });
+  const sigs = [await sign(raw, 'other'), (await sign(raw)).slice(2)];
+  const alerts: unknown[] = [];
+  for (const sig of sigs) {
+    const r = await call(hook(raw, sig));
+    assertEquals([r.status, r.body], [401, { success: false, code: 'signature' }]);
+    assertEquals(payWrites(r.writes), []);
+    alerts.push(...alertsOf(r.writes));
+  }
+  const edited = await call(hook(raw.replace('evt_1', 'evt_2'), await sign(raw)));
+  assertEquals([edited.status, edited.body], [401, { success: false, code: 'signature' }]);
+  assertEquals(payWrites(edited.writes), []);
+  alerts.push(...alertsOf(edited.writes));
+  assertEquals(alerts.length, 1, 'تنبيه واحد في مهلة التنبيه');
+  assertEquals((alerts[0] as any).value.entity_id, 'creem-webhook:signature');
 });
 
 Deno.test('حمولة بلا معرّف: 400 payload', async () => {
@@ -87,5 +100,7 @@ Deno.test('بلا سر للإشعار: 503 config', async () => {
   try {
     const r = await call(hook('{"id":"e"}', '00'));
     assertEquals([r.status, r.body.code], [503, 'config']);
+    assertEquals(payWrites(r.writes), []);
+    assertEquals(alertsOf(r.writes).map((w: any) => w.value.entity_id), ['creem-webhook:config']);
   } finally { Deno.env.set('CREEM_WEBHOOK_SECRET', SECRET); }
 });

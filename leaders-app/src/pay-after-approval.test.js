@@ -1,5 +1,5 @@
 // حراس الحزمة 5 (D04 وإحكام إشعار Creem): الدفع بعد اعتماد المسار، ولا منح إلا بدفع يطابق ما طُلب،
-// ولا إعادة منح بعد استرداد، والمطابقة للمعلّق وحده، وبريد الاعتماد برابط الدفع وتذكيراه، والقمع.
+// ولا إعادة منح بعد استرداد، والمطابقة لما لم يُسوَّ وحده، وبريد الاعتماد برابط الدفع وتذكيراه، والقمع.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -20,9 +20,11 @@ describe('الخادم', () => {
     expect(settle).toMatch(/const issues = paidIssues\(pay, obj\);[\s\S]*alertOps\('payment_mismatch'/);
     expect(settle.indexOf('paidIssues')).toBeLessThan(settle.indexOf("from('entitlements').insert"));
   });
-  it('المطابقة للمعلّق وحده', () => {
+  // جاهزية الإطلاق 2026-12-04: المنتهية تُعلَّم آليًا بعد 3 أيام وقد يكون صاحبها دفع، فتُطابق كالمعلّقة؛ والمسوّاة والمستردة لا
+  it('المطابقة لما لم يُسوَّ وحده (المعلّق والمنتهي)، والمسوّى والمسترد 409', () => {
     const rec = pay.slice(pay.indexOf('export async function adminReconcile('));
-    expect(rec).toMatch(/if \(pay\.status !== 'pending'\) throw new Fail\([^)]*409, 'not_pending'\)/);
+    expect(rec).toMatch(/if \(!settleable\(pay\)\) throw new Fail\([^)]*409, 'not_pending'\)/);
+    expect(pay).toMatch(/const SETTLEABLE = \['pending', 'expired', 'failed'\];/);
   });
   it('بريد الاعتماد يحمل رابط إكمال التسجيل لمن عليه الرسم، وتذكيرا 3 و7 أيام من المهمة الساعية مرة لكل يوم', () => {
     expect(read('supabase/functions/leaders-api/admin.ts')).toMatch(/const pay = await programPaymentDue\(id\)[\s\S]{0,200}approvedMail\(p\.full_name, pay\)/);

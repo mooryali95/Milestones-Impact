@@ -14,8 +14,12 @@ async function sign(raw: string) {
 }
 
 type Row = Record<string, any>;
-// جداول بحالتها: الفلاتر eq وis وin تُطبق على القراءة والتحديث، وما سواها يُتجاهل
-function install(tables: Record<string, Row[]>) {
+// جداول بحالتها: الفلاتر eq وis وin تُطبق على القراءة والتحديث، وما سواها يُتجاهل.
+// rpc: 'fn' دالة settle_payment كما في ترحيل 20261204150000 (معاملة واحدة: يتعذر الحق فلا أثر)، و'missing' قبل تطبيقه.
+// grantFails: إدراج الحق يتعذر (عطل في القاعدة) فيُختبر أن الدفعة لا تبقى مسوّاة بلا حق
+type Opts = { rpc?: 'fn' | 'missing'; grantFails?: () => boolean };
+function install(tables: Record<string, Row[]>, opts: Opts = {}) {
+  const grantFails = () => opts.grantFails?.() ?? false;
   const from = (table: string) => {
     const st = { op: 'select', payload: null as any, filters: [] as ((r: Row) => boolean)[], single: false, head: false };
     const rows = () => (tables[table] ||= []);
@@ -24,10 +28,11 @@ function install(tables: Record<string, Row[]>) {
       if (st.op === 'insert') {
         const list = ([] as Row[]).concat(st.payload);
         if (table === 'payment_events' && list.some((x) => rows().some((r) => r.event_id === x.event_id))) return { error: { code: '23505', message: 'duplicate' } };
+        if (table === 'entitlements' && grantFails()) return { error: { code: '08006', message: 'connection lost' } };
         rows().push(...list.map((x) => ({ ...x })));
         return { error: null };
       }
-      if (st.op === 'update') { hit.forEach((r) => Object.assign(r, st.payload)); return { error: null }; }
+      if (st.op === 'update') { hit.forEach((r) => Object.assign(r, st.payload)); return { data: hit.map((r) => ({ ...r })), error: null }; }
       if (st.head) return { data: null, count: table === 'mail_events' ? 0 : hit.length, error: null };
       return { data: st.single ? (hit[0] ?? null) : hit, count: hit.length, error: null };
     };
@@ -47,9 +52,23 @@ function install(tables: Record<string, Row[]>) {
     });
     return q;
   };
+  const rpc = (name: string, args: any) => Promise.resolve().then(() => {
+    if (name !== 'settle_payment' || opts.rpc === 'missing') return { data: null, error: { code: 'PGRST202', message: `rpc ${name} missing` } };
+    const pay = (tables.payments || []).find((r) => r.id === args.p_id && ['pending', 'expired', 'failed'].includes(r.status));
+    if (!pay) return { data: false, error: null };
+    if (pay.participant_id && grantFails()) return { data: null, error: { code: '08006', message: 'connection lost' } };
+    const p = args.p_patch || {};
+    Object.assign(pay, { status: 'paid', paid_at: new Date().toISOString(), order_id: p.order_id || pay.order_id, customer_id: p.customer_id || pay.customer_id,
+      amount_cents: p.amount_cents ?? pay.amount_cents, currency: p.currency || pay.currency, ...('note' in p ? { note: p.note } : {}) });
+    const ents = (tables.entitlements ||= []);
+    if (pay.participant_id && !ents.some((e) => e.participant_id === pay.participant_id && e.item === pay.item && !e.revoked_at)) {
+      ents.push({ id: `e_${ents.length + 1}`, participant_id: pay.participant_id, item: pay.item, source: 'paid', payment_id: pay.id, granted_by: 'creem', revoked_at: null });
+    }
+    return { data: true, error: null };
+  });
   const saved = (db as any).schema;
-  Object.assign(db as any, { from, schema: () => ({ from }) });
-  return () => { delete (db as any).from; (db as any).schema = saved; };
+  Object.assign(db as any, { from, rpc, schema: () => ({ from, rpc }) });
+  return () => { delete (db as any).from; delete (db as any).rpc; (db as any).schema = saved; };
 }
 
 async function withMail<T>(fn: (mails: { to: string[]; subject: string; html: string }[]) => Promise<T>) {
@@ -299,4 +318,117 @@ Deno.test('بريد «وصلنا دفعك»: المدفوع شامل الضري�
       } finally { restore(); }
     }
   } finally { restoreEnv(); }
+});
+
+// ── جاهزية الإطلاق 2026-12-04: التسوية ذرية، والاسترداد الجزئي بمفتاحه، والمطابقة اليدوية للمنتهية ──
+for (const mode of ['fn', 'missing'] as const) {
+  Deno.test(`تسوية ذرية (${mode === 'fn' ? 'دالة القاعدة' : 'قبل الترحيل'}): تعذّر الحق يُبقي الدفعة غير مسوّاة، وإعادة Creem للحدث نفسه تسوّيها`, async () => {
+    const restoreEnv = setupEnv();
+    const id = mode === 'fn' ? '71111111-2222-4333-8444-555555555555' : '81111111-2222-4333-8444-555555555555';
+    const t = pendingWorld(id, { amount_cents: 199 });
+    let down = true;
+    const restore = install(t, { rpc: mode, grantFails: () => down });
+    try {
+      await withMail(async (mails) => {
+        const raw = paidEvent(`evt_atomic_${mode}`, id, { amount: 199, amount_paid: 199 });
+        let threw = false;
+        try { await send(raw); } catch { threw = true; }
+        assert(threw, 'الخطأ يصل إلى الخطاف فيرد 500 ويعيد Creem المحاولة');
+        assertEquals([t.payments[0].status, t.payments[0].paid_at ?? null, t.entitlements.length], ['pending', null, 0]);
+        assertEquals(t.payment_events[0].processed_at ?? null, null);
+        assertEquals(mails.length, 0);
+        down = false;
+        assertEquals(((await send(raw)) as any).retried, true);
+        assertEquals([t.payments[0].status, t.entitlements.map((e) => e.source)], ['paid', ['paid']]);
+        assert(t.payment_events[0].processed_at);
+        assertEquals(mails.filter((m) => m.subject === 'وصلنا دفعك').length, 1);
+      });
+    } finally { restore(); restoreEnv(); }
+  });
+}
+
+Deno.test('تسوية سبقتها أخرى (الحالة تغيرت بين القراءة والتحديث): لا حق ثانٍ ولا بريد ثانٍ', async () => {
+  const restoreEnv = setupEnv();
+  const id = '91111111-2222-4333-8444-555555555555';
+  const t = pendingWorld(id, { amount_cents: 199 });
+  const restore = install(t, { rpc: 'fn' });
+  try {
+    await withMail(async (mails) => {
+      await send(paidEvent('evt_race_1', id, { amount: 199, amount_paid: 199 }));
+      // الإشعار الثاني قرأ الدفعة معلّقة قبل أن يسوّيها الأول: الدالة ترجع false
+      const real = t.payments[0];
+      t.payments[0] = { ...real, status: 'paid' };
+      const n = mails.length;
+      await send(paidEvent('evt_race_2', id, { amount: 199, amount_paid: 199 }));
+      assertEquals(t.entitlements.length, 1);
+      assertEquals(mails.length, n);
+    });
+  } finally { restore(); restoreEnv(); }
+});
+
+Deno.test('استرداد جزئي يُعاد بعد تعذّر جزء من معالجته، أو يصل بإشعار آخر للاسترداد نفسه: لا يُجمع مرتين ولا يُسحب الحق ولا يتكرر البريد', async () => {
+  const restoreEnv = setupEnv();
+  const t = world();
+  const restore = install(t);
+  try {
+    await withMail(async (mails) => {
+      const raw = refundEvent('evt_pr', 5000);
+      await send(raw);
+      const pay = t.payments[0];
+      assertEquals([pay.status, pay.refund_cents], ['paid', 5000]);
+      // إعادة Creem للحدث نفسه (لم يُعلَّم معالجًا)
+      t.payment_events.forEach((e) => { e.processed_at = null; });
+      await send(raw);
+      assertEquals([pay.status, pay.refund_cents], ['paid', 5000]);
+      assertEquals(t.entitlements[0].revoked_at, null);
+      // إشعار آخر بمعرّف جديد للاسترداد نفسه (ref_evt_pr)
+      await send(JSON.stringify({ id: 'evt_pr_again', eventType: 'refund.created', object: { id: 'ref_evt_pr', order: 'ord_1', checkout: 'ch_1', refund_amount: 5000 } }));
+      assertEquals([pay.status, pay.refund_cents], ['paid', 5000]);
+      assertEquals(t.entitlements[0].revoked_at, null);
+      assertEquals(mails.filter((m) => m.subject === 'استُردّ جزء من دفعتك').length, 2, 'إعادة الحدث نفسه وحدها قد تكرر البريد، والإشعار الآخر لا');
+      // استرداد جديد حقيقي يُجمع
+      await send(refundEvent('evt_pr2', 2000));
+      assertEquals([pay.status, pay.refund_cents], ['paid', 7000]);
+    });
+  } finally { restore(); restoreEnv(); }
+});
+
+Deno.test('refundedBefore وrefundKey: كل استرداد مرة بمفتاحه، والحالي خارج المجموع، والنزاع خارجه', async () => {
+  const { refundedBefore, refundKey } = await import('./payments-ledger.js');
+  const ev = (event_id: string, id: string, amount: number, type = 'refund.created') => ({ event_id, type, payload: { object: { id, refund_amount: amount } } });
+  assertEquals(refundKey('e1', 'refund.created', { id: 'ref_1' }), 'refund:ref_1');
+  assertEquals(refundKey('e1', 'refund.created', { id: 'ch_1' }), 'event:e1');
+  assertEquals(refundKey('e1', 'dispute.created', { id: 'dp_1' }), 'event:e1');
+  const rows = [ev('e1', 'ref_1', 2000), ev('e1b', 'ref_1', 2000), ev('e2', 'ref_2', 3000), ev('e3', 'dp_1', 9900, 'dispute.created')];
+  assertEquals(refundedBefore(rows, 'refund:ref_9'), 5000);
+  assertEquals(refundedBefore(rows, 'refund:ref_2'), 2000);
+  assertEquals(refundedBefore([], 'refund:ref_1'), 0);
+  // prior يقدَّم على refund_cents المخزن (المضاعف من قبل)
+  assertEquals(refundOutcome({ status: 'paid', amount_cents: 9900, refund_cents: 10000 }, { refund_cents: 2000 }, 'refund.created', 2000), { full: false, cents: 2000, total: 4000 });
+});
+
+Deno.test('المطابقة اليدوية: المنتهية التي دُفعت في Creem تُسوّى، والمسوّاة ترفض بـ 409', async () => {
+  const restoreEnv = setupEnv();
+  const { adminReconcile } = await import('./payments.ts');
+  const admin = { email: 'owner@example.com', role: 'super_admin', method: 'passkey' } as any;
+  const id = 'a1111111-2222-4333-8444-555555555555';
+  const t = pendingWorld(id, { status: 'expired', amount_cents: 199 });
+  const restore = install(t, { rpc: 'fn' });
+  const real = globalThis.fetch;
+  Deno.env.set('CREEM_API_KEY', 'creem_test_x');
+  globalThis.fetch = ((url: string | URL) => {
+    if (String(url).includes('/v1/checkouts')) return Promise.resolve(new Response(JSON.stringify({ status: 'completed', mode: 'test', order: { id: 'ord_exp', amount: 199, currency: 'USD', product: 'prod_a' } }), { status: 200 }));
+    return Promise.resolve(new Response('{"id":"re_1"}', { status: 200 }));
+  }) as typeof fetch;
+  try {
+    t.payments[0].mode = 'test';
+    const r: any = await adminReconcile(admin, { id });
+    await noticesIdle();
+    assertEquals([r.success, r.status, r.settled], [true, 'completed', true]);
+    assertEquals([t.payments[0].status, t.entitlements.length], ['paid', 1]);
+    assertEquals(t.audit_log.find((a) => a.action === 'payment.reconcile')?.after, { status: 'completed', from: 'expired', settled: true });
+    let code = '';
+    try { await adminReconcile(admin, { id }); } catch (e) { code = (e as any).code; }
+    assertEquals(code, 'not_pending');
+  } finally { globalThis.fetch = real; Deno.env.delete('CREEM_API_KEY'); restore(); restoreEnv(); }
 });

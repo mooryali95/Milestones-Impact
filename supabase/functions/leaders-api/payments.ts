@@ -9,7 +9,7 @@
 import { alertOps, audit, CONFIG, db, expiresIn, Fail, must, paymentAbandonMail, paymentOwnerMail, paymentReceiptMail, paymentRefundMail, payReminderMail, sendMail } from './core.ts';
 import { ownerNoticeLater } from './notify.ts';
 import { notifySettings, withPaymentFallback } from '../_shared/notify-settings.ts';
-import { cleanNotify, creemOrderUrl, isAbandoned, isExpirable, keepOverpaid, ledgerFields, money, overpaidBy, overpaidNote, overpaidOf, paidTotal, NOTIFY, NOTIFY_KEYS, paymentTimeline, refundFields, netCents, refundOutcome, REMIND_GAP_HOURS, revenueKpis, whatsappUrl } from './payments-ledger.js';
+import { cleanNotify, creemOrderUrl, isAbandoned, isExpirable, keepOverpaid, ledgerFields, money, overpaidBy, overpaidNote, overpaidOf, paidTotal, NOTIFY, NOTIFY_KEYS, paymentTimeline, refundFields, netCents, refundOutcome, refundedBefore, refundKey, REMIND_GAP_HOURS, revenueKpis, whatsappUrl } from './payments-ledger.js';
 import { forStats, requireWrite } from './admin.ts';
 import { newAlerts, PRODUCT_WARN, productCheck, taxModeOf } from '../_shared/creem-product.js';
 import { revokeForRefund } from './certificates.ts';
@@ -155,7 +155,8 @@ export function paidIssues(pay: any, obj: any): string[] {
   return issues;
 }
 // لا تسوية لدفعة مسوّاة أو مستردّة: إشعار مكرر بمعرّف جديد بعد الاسترداد كان يعيد الحق
-export const settleable = (pay: any) => ['pending', 'expired', 'failed'].includes(pay?.status);
+const SETTLEABLE = ['pending', 'expired', 'failed'];
+export const settleable = (pay: any) => SETTLEABLE.includes(pay?.status);
 
 // ── منح الحق بعد دفع مؤكد (من الإشعار أو المطابقة) ──
 async function settle(pay: any, obj: any) {
@@ -171,25 +172,46 @@ async function settle(pay: any, obj: any) {
     await alertOps('payment_mismatch', { payment: pay.id, issues });
     return false;
   }
-  const now = new Date().toISOString();
   // أعلى من المطلوب: يُمنح الحق (قرار المالك) ويُعلَّم، والمطلوب يبقى في note لأن amount_cents يصير المدفوع الفعلي
   const over = overpaidBy(pay, obj);
-  await db.from('payments').update({
-    status: 'paid', paid_at: now, order_id: obj?.order?.id || pay.order_id || null, customer_id: obj?.customer?.id || null,
+  const patch = {
+    order_id: obj?.order?.id || pay.order_id || null, customer_id: obj?.customer?.id || null,
     amount_cents: obj?.order?.amount ?? pay.amount_cents, currency: obj?.order?.currency || pay.currency,
     ...(over ? { note: overpaidNote(over) } : {}),
-  }).eq('id', pay.id);
+  };
+  // الحالة والحق معًا أو لا شيء: إن تعذّر أحدهما رُمي الخطأ والدفعة كما كانت، فتنجح إعادة Creem للحدث نفسه.
+  // false: سوّاها أو استردّها غيرنا بين القراءة والتحديث، فلا حق ولا بريد ثانٍ
+  if (!(await settleAtomic(pay, patch))) return false;
   await saveLedger(pay.id, ledgerFields(obj));
-  if (pay.participant_id) {
-    const { error } = await db.from('entitlements').insert({ participant_id: pay.participant_id, item: pay.item, source: 'paid', payment_id: pay.id, granted_by: 'creem' });
-    if (error && error.code !== '23505') throw error;
-    await audit('system', 'creem', 'payment.paid', 'payments', pay.id, null, { item: pay.item });
-  }
+  if (pay.participant_id) await audit('system', 'creem', 'payment.paid', 'payments', pay.id, null, { item: pay.item });
   // مرة واحدة: إعادة الإشعار تقف عند settleable (الدفعة صارت paid)، والمفتاح بمعرّف الدفعة فلا تحجب تهدئة دفعة أخرى
   if (over) {
     await audit('system', 'creem', 'payment.overpaid', 'payments', pay.id, null, { expected_cents: over.expected, paid_cents: over.paid, currency: pay.currency });
     await alertOps('payment_mismatch', { payment: pay.id, issues: [`المبلغ ${over.paid} أعلى من ${over.expected}، ومُنح الحق`] }, { key: pay.id })
       .catch((e) => console.error('alert:', e));
+  }
+  return true;
+}
+
+// ── التسوية الذرية: leaders.settle_payment (ترحيل 20261204150000) في معاملة واحدة. قبل تطبيقه المسار المشروط هنا:
+// تحديث بشرط الحالة مع فحص خطئه، ثم الحق، وإن تعذّر الحق أُرجعت الدفعة إلى حالتها فيعيد Creem المحاولة ──
+const NO_FN = ['PGRST202', '42883'];
+async function settleAtomic(pay: any, patch: Record<string, unknown>): Promise<boolean> {
+  const { data, error } = await db.rpc('settle_payment', { p_id: pay.id, p_patch: patch });
+  if (!error) return data === true;
+  if (!NO_FN.includes(String((error as any).code))) throw error;
+  // ما كانت عليه الدفعة قبل التحديث، لإرجاعه إن تعذّر الحق
+  const back = { status: pay.status, paid_at: pay.paid_at ?? null, order_id: pay.order_id ?? null, customer_id: pay.customer_id ?? null, amount_cents: pay.amount_cents ?? null, currency: pay.currency ?? null, note: pay.note ?? null };
+  const won = await db.from('payments').update({ status: 'paid', paid_at: new Date().toISOString(), ...patch })
+    .eq('id', pay.id).in('status', SETTLEABLE).select('id');
+  if (won.error) throw won.error;
+  if (!(won.data || []).length) return false;
+  if (!pay.participant_id) return true;
+  const { error: grant } = await db.from('entitlements').insert({ participant_id: pay.participant_id, item: pay.item, source: 'paid', payment_id: pay.id, granted_by: 'creem' });
+  if (grant && grant.code !== '23505') {
+    const { error: undo } = await db.from('payments').update(back).eq('id', pay.id).eq('status', 'paid');
+    if (undo) console.error('settle undo:', undo.message);
+    throw grant;
   }
   return true;
 }
@@ -260,6 +282,16 @@ async function notifyRefunded(pay: any, cents: number | null, partial = false) {
   });
 }
 
+// ما استُرد قبل هذا الاسترداد، وهل وصل الاسترداد نفسه بإشعار آخر من قبل (فلا يتكرر بريده الجزئي)
+async function priorRefunds(payId: string, eventId: string, current: string) {
+  const { data, error } = await db.from('payment_events').select('event_id, type, payload').eq('payment_id', payId);
+  if (error) throw error;
+  const rows = data || [];
+  const again = rows.some((e: any) => e.event_id !== eventId && String(e.type || '').startsWith('refund')
+    && refundKey(e.event_id, e.type, e.payload?.object || e.payload?.data || {}) === current);
+  return { before: refundedBefore(rows, current), again };
+}
+
 async function revokeFor(pay: any, by: string) {
   await db.from('entitlements').update({ revoked_at: new Date().toISOString(), revoked_by: by }).eq('payment_id', pay.id).is('revoked_at', null);
 }
@@ -304,11 +336,14 @@ export async function webhook(raw: string, headers: Headers) {
         const rf = refundFields(obj, type);
         // كامل أم جزئي (refundOutcome): الجزئي يُبقي الدفعة مدفوعة وحقها قائمًا، ويجمع المسترد في refund_cents بلا عمود
         // ولا حالة جديدين، فلا يمس قيد الحالة ولا ما يقرؤها (التسوية والقمع واللوحة)
-        const out = refundOutcome(pay, rf, type);
+        // المسترد قبله من إشعارات هذه الدفعة بمفتاح كل استرداد، لا من refund_cents المخزن: إعادة الإشعار نفسه بعد
+        // تعذّر جزء من معالجته كانت تجمع مبلغه مرتين فقد تسحب حق من دفع
+        const prior = await priorRefunds(pay.id, id, refundKey(id, type, obj));
+        const out = refundOutcome(pay, rf, type, prior.before);
         if (!out.full) {
           await db.from('payments').update({ note: keepOverpaid(pay.note, `${type} partial`) }).eq('id', pay.id);
           await saveLedger(pay.id, { refund_cents: out.total, refund_reason: rf.refund_reason });
-          await notifyRefunded(pay, out.cents, true).catch((e) => console.error('refund notify', e));
+          if (!prior.again) await notifyRefunded(pay, out.cents, true).catch((e) => console.error('refund notify', e));
           await audit('system', 'creem', 'payment.partially-refunded', 'payments', pay.id, null, { refund_cents: out.cents, total_refunded_cents: out.total, paid_cents: pay.amount_cents });
         } else {
           const already = pay.status === 'refunded';
@@ -565,16 +600,19 @@ export async function adminReconcile(a: Admin, b: Body) {
   requireWrite(a);
   const pay = must(await db.from('payments').select('*').eq('id', String(b.id || '')).maybeSingle()) as any;
   if (!pay?.checkout_id) throw new Fail('لا صفحة دفع لهذه العملية', 404);
-  // المطابقة للمعلّق وحده (D04): المسوّى والمسترد والمنتهي قرارات قائمة لا تُعاد من هنا
-  if (pay.status !== 'pending') throw new Fail(`هذه العملية ${pay.status}، والمطابقة للمعلّقة وحدها`, 409, 'not_pending');
+  // المطابقة لما لم يُسوَّ (D04): المعلّقة والمنتهية والفاشلة. المنتهية تُعلَّم آليًا بعد 3 أيام، وقد يكون صاحبها دفع
+  // ولم يصل إشعاره، فتُسوّى من هنا كما يسوّيها إشعار Creem. المسوّى والمسترد قرارات قائمة لا تُعاد من هنا
+  if (!settleable(pay)) throw new Fail(`هذه العملية ${pay.status}، والمطابقة للمعلّقة والمنتهية وحدها`, 409, 'not_pending');
   const res = await fetch(`${apiBase()}/v1/checkouts?checkout_id=${encodeURIComponent(pay.checkout_id)}`, { headers: { 'x-api-key': apiKey() } });
   const out: any = await res.json().catch(() => ({}));
   if (!res.ok) throw new Fail(`تعذّر الاستعلام من Creem (${res.status})`, 502);
   const status = String(out.status || '');
-  if (status === 'completed') await settle(pay, out);
-  else if (status === 'expired') await db.from('payments').update({ status: 'expired' }).eq('id', pay.id).eq('status', 'pending');
-  await audit('admin', a.email, 'payment.reconcile', 'payments', pay.id, null, { status });
-  return { success: true, status };
+  const from = pay.status;
+  const settled = status === 'completed' ? await settle(pay, out) : false;
+  if (status === 'expired') await db.from('payments').update({ status: 'expired' }).eq('id', pay.id).eq('status', 'pending');
+  if (settled) await notifyPaid(pay.id, out).catch((e) => console.error('pay notify', e));
+  await audit('admin', a.email, 'payment.reconcile', 'payments', pay.id, null, { status, from, settled });
+  return { success: true, status, settled };
 }
 
 // ── لوحة الجهة: المرعيون ومقاعدهم وقيمتهم وتقدّمهم وتكلفة من أكمل ──
