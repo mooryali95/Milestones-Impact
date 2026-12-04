@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { agreementIntroAr, dueDay, INTRO_AFTER_AR, INTRO_BEFORE_AR, pastDueFields, trainingStarted } from '../../supabase/functions/leaders-api/learning-agreement.js';
+import { agreementIntroAr, dueDay, INTRO_AFTER_AR, INTRO_BEFORE_AR, pastDueFields, reviewAr, trainingStarted } from '../../supabase/functions/leaders-api/learning-agreement.js';
 import { bindAnswers, charterBinds } from '../../supabase/functions/leaders-api/capstone.js';
 import { cleanModelFieldsOf, missingFields } from '../../supabase/functions/leaders-api/logic.js';
 
@@ -35,6 +35,21 @@ describe('اتفاق التعلم: موعد المراجعة قادم', () => {
     // بلا بداية دفعة، والنص القديم: لا يُحكم عليه
     expect(pastDueFields(FIELDS, { review: 'الأسبوع 3' }, '2026-12-03')).toEqual([]);
     expect(pastDueFields(FIELDS, { review: 'منتصف الرحلة' }, '2026-12-03')).toEqual([]);
+  });
+});
+
+describe('اتفاق التعلم: الموعد بقراءة واحدة', () => {
+  it('المدى يُقرأ ببدايته كما في parseWhen، والتاريخ بصيغه كلها كما في parseDate', () => {
+    expect(dueDay('الأسبوع ٣–٥', '2026-11-01')).toBe('2026-11-15');
+    expect(dueDay('15/3/2027')).toBe('2027-03-15');
+    expect(pastDueFields(FIELDS, { review: '1/12/2026' }, '2026-12-03')).toEqual(['موعد المراجعة']);
+  });
+  it('المدير يقرأ تاريخًا لا رقم أسبوع، وما لا يُفهم يبقى كما كُتب', () => {
+    expect(reviewAr('2027-01-10')).toBe('10 يناير 2027');
+    expect(reviewAr('الأسبوع 3', '2026-11-01')).toBe('الأسبوع الذي يبدأ في 15 نوفمبر 2026');
+    expect(reviewAr('الأسبوع 3–5', '2026-11-01')).toBe('ابتداءً من الأسبوع الذي يبدأ في 15 نوفمبر 2026');
+    expect(reviewAr('الأسبوع 6')).toBe('الأسبوع 6');
+    expect(reviewAr('منتصف الرحلة')).toBe('منتصف الرحلة');
   });
 });
 

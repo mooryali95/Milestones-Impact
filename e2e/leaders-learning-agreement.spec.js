@@ -33,7 +33,7 @@ async function open(page, extra) {
 
 test('بعد بدء التدريب: سطر «ما تبقى من الرحلة»، والمشروع والراعي من البطاقة للقراءة، والقديم يبقى ظاهرًا', async ({ page }) => {
   await open(page, { sponsor: 'وكيل الخدمات', intro_ar: 'بدأ تدريبك، فاتفق مع مديرك الآن على ما تبقى من الرحلة.',
-    submission: { status: 'submitted', answers: { project: 'مشروعي القديم', sponsor: 'وكيل الخدمات' } } });
+    submission: { status: 'draft', answers: { project: 'مشروعي القديم', sponsor: 'وكيل الخدمات' } } });
   await expect(page.getByTestId('model-intro')).toContainText('اتفق مع مديرك الآن على ما تبقى من الرحلة');
   const project = page.locator('[data-field="project"] input');
   await expect(project).toBeDisabled();
@@ -47,7 +47,7 @@ test('بعد بدء التدريب: سطر «ما تبقى من الرحلة»،
 // المرحلة 2: تأكيد المدير اختياري بعد التسليم، باقتراح المدير من 360، ولا يغيّر حالة البند
 test('بعد التسليم: طلب تأكيد المدير اختياري، والإرسال يعرض الانتظار', async ({ page }) => {
   let sent = null;
-  await open(page, { submission: { status: 'submitted', answers: {} },
+  await open(page, { submission: { status: 'submitted', answers: {} }, intro_ar: 'بدأ تدريبك، فاتفق مع مديرك الآن على ما تبقى من الرحلة.',
     manager_confirm: { enabled: true, points: 10, status: 'none', can_send: true, can_resend: false, suggest: { name: 'خالد', email: 'boss@x.sa' } } });
   // يُسجَّل بعد open فيُقدَّم على معالجها (الأحدث أولًا في Playwright)
   await page.route(/functions\/v1\/leaders-api/, async (route, req) => {
@@ -58,6 +58,8 @@ test('بعد التسليم: طلب تأكيد المدير اختياري، و�
   });
   const box = page.getByTestId('agreement-manager');
   await expect(box).toContainText('(اختياري)');
+  // بعد التسليم لا يُدعى إلى الاتفاق من جديد
+  await expect(page.getByTestId('model-intro')).toHaveCount(0);
   await expect(box.locator('input[type="email"]')).toHaveValue('boss@x.sa');
   await box.getByRole('button', { name: 'أرسل لمديرك' }).click();
   await expect(box).toContainText('ننتظر تأكيده');

@@ -1649,7 +1649,7 @@ async function trainingFromOf(p: any): Promise<string | null> {
   } catch { return null; }
 }
 
-async function cohortStartOf(p: any): Promise<string | null> {
+export async function cohortStartOf(p: any): Promise<string | null> {
   try {
     const { cohort } = await cohortOf(p);
     const c: any = cohort;
@@ -1712,7 +1712,7 @@ export async function examplesFor(p: any) {
 export async function modelSave(p: any, b: Body) {
   const m = await typedModel(p, await myModel(p, b.id));
   const [{ data: prev }, binds, edit] = await Promise.all([
-    db.from('model_submissions').select('id, status').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle(),
+    db.from('model_submissions').select('id, status, answers').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle(),
     m.key === CHARTER_KEY ? null : charterBindsFor(p.id),
     m.capstone_sort != null ? capstoneEdit(p) : null,
   ]);
@@ -1733,6 +1733,13 @@ export async function modelSave(p: any, b: Body) {
   if (tf && tv && !(tf.options || []).includes(tv)) throw new Fail('هذا النوع غير متاح في برنامجك. اختر نوعًا من القائمة', 400, 'type_unavailable');
   // الحقل المربوط باسم المبادرة لا يُكتب هنا: يأتي من بطاقة المبادرة دائمًا
   const answers = bindAnswers(m.fields, cleanAnswers(m.fields, b.answers), binds);
+  // المربوط المحفوظ (keep، اتفاق التعلم): يبقى ما كتبه المشارك قبل الربط من الصف المخزن وحده، ولا يُقبل من العميل،
+  // ولا تُخزَّن قيمة البطاقة فيه (مصدرها البطاقة، يعرضها modelGet). فلا يُكتب حقل للقراءة، ولا تبقى نسخة قديمة من البطاقة
+  for (const f of m.fields) {
+    if (!f?.bind || !f.keep) continue;
+    const kept = (prev as any)?.answers?.[f.key];
+    if (String(kept ?? '').trim()) answers[f.key] = kept; else delete answers[f.key];
+  }
   const submit = !!b.submit;
   if (submit) {
     const missing = missingFields(m.fields, answers);

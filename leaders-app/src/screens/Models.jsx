@@ -203,14 +203,17 @@ function ManagerConfirm({ mc, submitted, onChange }) {
   return (
     <div className="card stack small" data-testid="agreement-manager">
       <b>اطلب تأكيد مديرك <small className="mf-opt">(اختياري)</small></b>
-      {mc.status === 'pending' && <p className="muted">أُرسل الرابط{mc.name ? ` إلى ${mc.name}` : ''}، وننتظر تأكيده. اكتمل بندك بالتسليم.</p>}
-      {mc.status === 'expired' && <p className="muted">انقضى الرابط دون تأكيد. اكتمل بندك بالتسليم، ولك أن ترسله مرة أخرى.</p>}
+      {/* نتيجة الإرسال تُعلن لقارئ الشاشة */}
+      <div role="status" aria-live="polite">
+        {mc.status === 'pending' && <p className="muted">أُرسل الرابط{mc.name ? ` إلى ${mc.name}` : ''}، وننتظر تأكيده. اكتمل بندك بالتسليم.</p>}
+        {mc.status === 'expired' && <p className="muted">انقضى الرابط دون تأكيد. اكتمل بندك بالتسليم{mc.can_resend ? '، ولك أن ترسله مرة أخرى' : ''}.</p>}
+      </div>
       {mc.status === 'none' && <p className="muted">يصل مديرك بريد واحد فيه ملخص الاتفاق وزر «أوافق على دعم هذا الاتفاق». بتأكيده تأخذ +{pointsAr(mc.points || 10)}.</p>}
       {open ? <>
-        <label className="stack">اسم مديرك<input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>
-        <label className="stack">بريد مديرك<input type="email" dir="ltr" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} /></label>
+        <label className="stack">اسم مديرك<input className="input" autoComplete="off" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="stack">بريد مديرك<input className="input" type="email" dir="ltr" autoComplete="email" inputMode="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} /></label>
         {err && <div className="alert err" role="alert">{err}</div>}
-        <div className="row"><button type="button" className="btn ghost sm" disabled={busy || !email.trim()} onClick={send}>{mc.can_resend ? 'أعد الإرسال (مرة واحدة)' : 'أرسل لمديرك'}</button></div>
+        <div className="row"><button type="button" className="btn ghost sm" aria-busy={busy} disabled={busy || !email.trim()} onClick={send}>{busy ? 'يُرسل…' : mc.can_resend ? 'أعد الإرسال (مرة واحدة)' : 'أرسل لمديرك'}</button></div>
       </> : mc.status !== 'none' && <p className="muted">استُعملت إعادة الإرسال.</p>}
     </div>
   );
@@ -618,7 +621,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           <h2>{m.title_ar}</h2>
           <p>{m.summary_ar}</p>
           {/* اتفاق التعلم: سطر بحسب بدء التدريب (agreementIntroAr في الخادم) */}
-          {d.intro_ar && <p className="model-intro" data-testid="model-intro">{d.intro_ar}</p>}
+          {/* بعد التسليم لا يُطلب منه أن يتفق: السطر للمسودة وما قبلها وحدهما */}
+          {d.intro_ar && (!d.submission || d.submission.status === 'draft') && <p className="model-intro" data-testid="model-intro">{d.intro_ar}</p>}
         </div>
         <span className="model-pts"><b>{m.points}</b>نقطة</span>
       </header>
