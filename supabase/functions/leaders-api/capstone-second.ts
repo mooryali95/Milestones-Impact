@@ -8,7 +8,7 @@
 //   • القرار النهائي في capstone.ts (adminSecondDecide) لأنه يعتمد الوثيقة بالمسار نفسه.
 //   • تقرير المعايرة (adminCalibration): من السجل وحده، لكل خبير ولكل برنامج.
 // كل قراءة متسامحة قبل الترحيل: لا لوحة ولا طلبات، والقبول والاعتماد يمضيان كما كانا.
-import { audit, db, Fail, mailButton, sendMail } from './core.ts';
+import { audit, db, Fail, mailButton, mailLater, sendMail } from './core.ts';
 import { bdi, mailShell, mailText } from '../_shared/mail.ts';
 import { missingTable } from './missing-column.ts';
 import { assessmentRow } from './capstone-assessments.js';
@@ -166,8 +166,8 @@ export async function adminSecondRequest(a: Admin, b: Body) {
   await audit('admin', a.email, 'capstone.second-request', 'capstones', p.id, null, { request: id, expert: ex.id, triggers, due_date: due });
   const { SITES } = await import('../_shared/sites.js');
   const { firstName } = await import('./hall.js');
-  sendMail(ex.email, 'طلب رأي ثانٍ في وثيقة مبادرة', secondRequestMail(firstName(ex.full_name), `${SITES.leaders}/x`, due), [],
-    { category: 'expert_work', recipient: { kind: 'expert' as const, id: ex.id }, about: p.id }).catch((e) => console.error('capstone second mail:', e));
+  mailLater(sendMail(ex.email, 'طلب رأي ثانٍ في وثيقة مبادرة', secondRequestMail(firstName(ex.full_name), `${SITES.leaders}/x`, due), [],
+    { category: 'expert_work', recipient: { kind: 'expert' as const, id: ex.id }, about: p.id }), 'capstone second mail');
   return { success: true, second: await secondPanelFor(p, { ...(c as any), doc_options: (c as any)?.doc_options }, cfg) };
 }
 
