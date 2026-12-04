@@ -115,7 +115,7 @@
   :root[data-mobile-ui="on"] .cps-cards-sort select { flex: 1; min-width: 0; padding-inline: var(--adm-pad-m); border: 1px solid var(--line-strong); border-radius: var(--adm-radius); background: var(--brand-white); color: var(--ink); font: inherit; }
   :root[data-mobile-ui="on"] .cps-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--adm-gap-m); }
   :root[data-mobile-ui="on"] .cps-card { display: grid; gap: var(--adm-gap-s); min-width: 0; padding: var(--adm-pad-m); background: var(--brand-white); border: 1px solid var(--line-strong); border-radius: var(--adm-radius); cursor: pointer; }
-  :root[data-mobile-ui="on"] .cps-card:focus-visible { outline: 2px solid var(--petrol); outline-offset: 2px; }
+  :root[data-mobile-ui="on"] .cps-card:focus-visible { outline: 2px solid var(--petrol-edge); outline-offset: 2px; }
   :root[data-mobile-ui="on"] .cps-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--adm-gap-m); min-width: 0; }
   :root[data-mobile-ui="on"] .cps-card-name { flex: 1 1 auto; min-width: 0; font-size: var(--adm-fs-base); line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   :root[data-mobile-ui="on"] .cps-card-name .la-link { font-size: var(--adm-fs-base); text-decoration: none; }
@@ -146,4 +146,176 @@
   :root[data-mobile-ui="on"] .login-or { margin: var(--adm-pad-l) 0; }
   :root[data-mobile-ui="on"] .login-trust { margin-top: var(--adm-pad-l); }
   :root[data-mobile-ui="on"] .login-help summary { display: inline-flex; align-items: center; min-height: var(--adm-tap); }
+
+  /* <phone-dark> مولَّد من scripts/brand/admin-phone-dark.mjs، لا يُحرَّر يدويًا */
+  /* الوضع الداكن (البند 3): حين يفضّل النظام الداكن، تحت العلم وعرض الهاتف وحدهما. اللوحة من ألوان الهوية والحالات،
+     والتلميح بتباين 4.5:1 على الأقل فوق كل أسطحها (يفحصه mobile-ui-dark.test.js) */
+  @media screen and (prefers-color-scheme: dark) {
+    :root[data-mobile-ui="on"] {
+      --adm-dk-page: var(--brand-ink);
+      --adm-dk-surface: var(--brand-graphite);
+      --adm-dk-raised: color-mix(in srgb, var(--brand-graphite) 72%, var(--brand-slate));
+      --adm-dk-band: var(--brand-slate);
+      --adm-dk-band-hi: color-mix(in srgb, var(--brand-slate) 80%, var(--brand-mist-dark));
+      --adm-dk-fg: var(--brand-mist);
+      --adm-dk-fg-soft: color-mix(in srgb, var(--brand-mist) 55%, var(--brand-mist-dark));
+      --adm-dk-hint: var(--brand-mist-dark);
+      --adm-dk-line: color-mix(in srgb, var(--brand-mist) 12%, transparent);
+      --adm-dk-line-strong: color-mix(in srgb, var(--brand-mist) 22%, transparent);
+      --adm-dk-line-solid: color-mix(in srgb, var(--brand-graphite) 70%, var(--brand-mist-dark));
+      --adm-dk-accent: var(--brand-gold-light);
+      --adm-dk-gold-tint: color-mix(in srgb, var(--brand-copper) 18%, var(--brand-graphite));
+      --adm-dk-ok: var(--st-ok-dark);
+      --adm-dk-warn: var(--st-warn-dark);
+      --adm-dk-bad: var(--st-bad-dark);
+      --adm-dk-info: var(--st-info-dark);
+      --adm-dk-ok-tint: color-mix(in srgb, var(--st-ok) 24%, var(--brand-graphite));
+      --adm-dk-warn-tint: color-mix(in srgb, var(--st-warn) 24%, var(--brand-graphite));
+      --adm-dk-bad-tint: color-mix(in srgb, var(--st-bad) 24%, var(--brand-graphite));
+      --adm-dk-info-tint: color-mix(in srgb, var(--st-info) 60%, var(--brand-graphite));
+    }
+    :root[data-mobile-ui="on"] body {
+      color-scheme: dark;
+      background: var(--adm-dk-page);
+      color: var(--adm-dk-fg);
+      --ink: var(--adm-dk-fg);
+      --ink-soft: var(--adm-dk-fg);
+      --ink-mid: var(--adm-dk-fg-soft);
+      --brand-ink-deep: var(--adm-dk-fg);
+      --brand-ink-soft: var(--adm-dk-fg);
+      --brand-ink-text: var(--adm-dk-fg);
+      --brand-ink-blue: var(--adm-dk-fg-soft);
+      --brand-ink-mid: var(--adm-dk-fg-soft);
+      --ui-text-strong: var(--adm-dk-fg);
+      --ui-text-navy: var(--adm-dk-fg);
+      --ink-light: var(--adm-dk-hint);
+      --ink-muted: var(--adm-dk-hint);
+      --brand-muted: var(--adm-dk-hint);
+      --brand-muted-mid: var(--adm-dk-hint);
+      --brand-muted-cool: var(--adm-dk-hint);
+      --brand-muted-light: var(--adm-dk-hint);
+      --brand-muted-soft: var(--adm-dk-hint);
+      --brand-muted-pale: var(--adm-dk-hint);
+      --brand-muted-faint: var(--adm-dk-hint);
+      --brand-muted-ghost: var(--adm-dk-hint);
+      --ui-text-muted: var(--adm-dk-hint);
+      --ui-text-muted-cool: var(--adm-dk-hint);
+      --ui-text-soft: var(--adm-dk-hint);
+      --ui-text-slate: var(--adm-dk-hint);
+      --brand-white: var(--adm-dk-surface);
+      --sand-paper: var(--adm-dk-page);
+      --brand-sand-paper: var(--adm-dk-page);
+      --off-white: var(--adm-dk-raised);
+      --brand-off-white: var(--adm-dk-raised);
+      --brand-paper: var(--adm-dk-raised);
+      --brand-bg: var(--adm-dk-raised);
+      --brand-bg-alt: var(--adm-dk-raised);
+      --sand-light: var(--adm-dk-raised);
+      --brand-sand-light: var(--adm-dk-raised);
+      --sand-cream: var(--adm-dk-raised);
+      --brand-sand: var(--adm-dk-raised);
+      --brand-sand-soft: var(--adm-dk-raised);
+      --brand-cream: var(--adm-dk-raised);
+      --brand-cream-light: var(--adm-dk-raised);
+      --brand-cream-pale: var(--adm-dk-raised);
+      --brand-cream-warm: var(--adm-dk-raised);
+      --brand-cream-hover: var(--adm-dk-raised);
+      --brand-cream-neutral: var(--adm-dk-raised);
+      --brand-cream-faint: var(--adm-dk-raised);
+      --brand-mist: var(--adm-dk-raised);
+      --ui-surface-ice: var(--adm-dk-raised);
+      --ui-surface-linen: var(--adm-dk-raised);
+      --ui-surface-danger: var(--adm-dk-bad-tint);
+      --gold-pale: var(--adm-dk-gold-tint);
+      --line: var(--adm-dk-line);
+      --line-strong: var(--adm-dk-line-strong);
+      --ink-faint: var(--adm-dk-line-solid);
+      --brand-line: var(--adm-dk-line-solid);
+      --brand-line-soft: var(--adm-dk-line-solid);
+      --brand-line-strong: var(--adm-dk-line-solid);
+      --brand-line-cool: var(--adm-dk-line-solid);
+      --brand-line-faint: var(--adm-dk-line-solid);
+      --ui-border-light: var(--adm-dk-line-solid);
+      --ui-border-cool: var(--adm-dk-line-solid);
+      --ui-border-faint: var(--adm-dk-line-solid);
+      --ui-rule-gray: var(--adm-dk-line-solid);
+      --petrol: var(--adm-dk-fg);
+      --petrol-mid: var(--adm-dk-fg);
+      --petrol-s: var(--adm-dk-fg);
+      --petrol-soft: var(--adm-dk-info);
+      --brand-graphite: var(--adm-dk-band);
+      --brand-slate: var(--adm-dk-band-hi);
+      --brand-ink: var(--adm-dk-fg);
+      --gold-text: var(--adm-dk-accent);
+      --gold-deep: var(--adm-dk-accent);
+      --brand-gold-deep: var(--adm-dk-accent);
+      --brand-gold-accent: var(--adm-dk-accent);
+      --brand-gold-dark: var(--adm-dk-accent);
+      --brand-gold-mid: var(--adm-dk-accent);
+      --brand-umber: var(--adm-dk-accent);
+      --st-ok: var(--adm-dk-ok);
+      --st-warn: var(--adm-dk-warn);
+      --st-bad: var(--adm-dk-bad);
+      --st-info: var(--adm-dk-info);
+      --st-ok-text: var(--adm-dk-ok);
+      --st-warn-text: var(--adm-dk-warn);
+      --st-ok-bg: var(--adm-dk-ok-tint);
+      --st-warn-bg: var(--adm-dk-warn-tint);
+      --st-bad-bg: var(--adm-dk-bad-tint);
+      --st-info-bg: var(--adm-dk-info-tint);
+      --petrol-fill: var(--adm-dk-band);
+      --petrol-mid-fill: var(--adm-dk-band);
+      --petrol-s-fill: var(--adm-dk-band-hi);
+      --petrol-soft-fill: var(--adm-dk-band-hi);
+      --petrol-edge: var(--adm-dk-band-hi);
+      --petrol-mid-edge: var(--adm-dk-band-hi);
+      --petrol-s-edge: var(--adm-dk-band-hi);
+      --petrol-soft-edge: var(--adm-dk-band-hi);
+      --ink-fill: var(--adm-dk-band);
+      --ink-soft-fill: var(--adm-dk-band);
+      --ui-fill-ink: var(--adm-dk-band);
+      --ui-fill-ink-deep: var(--adm-dk-band);
+      --ink-edge: var(--adm-dk-line-strong);
+      --ink-soft-edge: var(--adm-dk-line-strong);
+      --ink-mid-edge: var(--adm-dk-line-strong);
+      --ink-faint-text: var(--adm-dk-hint);
+      --ui-text-graphite: var(--adm-dk-fg);
+      --ui-text-brand-slate: var(--adm-dk-fg);
+      --ui-edge-graphite: var(--adm-dk-band-hi);
+      --rgb-surface: var(--rgb-brand-graphite);
+      --c-new: var(--adm-dk-info);
+      --c-read: var(--adm-dk-ok);
+      --c-replied: var(--adm-dk-accent);
+      --c-archived: var(--adm-dk-accent);
+    }
+    :root[data-mobile-ui="on"] .lb { --lb-muted: var(--adm-dk-hint); --lb-mist: var(--adm-dk-raised); --lb-ok: var(--adm-dk-ok); --lb-bad: var(--adm-dk-bad); --lb-warn: var(--adm-dk-warn); }
+    :root[data-mobile-ui="on"] .lb-trayzone,
+    :root[data-mobile-ui="on"] .lb-card,
+    :root[data-mobile-ui="on"] .lb-back { background: var(--adm-dk-surface); }
+    :root[data-mobile-ui="on"] .lb-card.is-ok,
+    :root[data-mobile-ui="on"] .lb-cell.solved,
+    :root[data-mobile-ui="on"] .lb-heat td.diag { background: var(--adm-dk-ok-tint); }
+    :root[data-mobile-ui="on"] .lb-card.is-half { background: var(--adm-dk-warn-tint); }
+    :root[data-mobile-ui="on"] .lb-card.is-bad { background: var(--adm-dk-bad-tint); }
+    :root[data-mobile-ui="on"] .lb-card.is-revealed { background: var(--adm-dk-raised); }
+    :root[data-mobile-ui="on"] .lb-hintq,
+    :root[data-mobile-ui="on"] .lb-cell.over { background: var(--adm-dk-gold-tint); }
+    :root[data-mobile-ui="on"] .ats-result,
+    :root[data-mobile-ui="on"] .ats-chip.ok,
+    :root[data-mobile-ui="on"] .ats-row.is-add label,
+    :root[data-mobile-ui="on"] .gss-row.is-changed .gss-line { background: var(--adm-dk-ok-tint); }
+    :root[data-mobile-ui="on"] .ats-result.bad,
+    :root[data-mobile-ui="on"] .ats-chip.gone,
+    :root[data-mobile-ui="on"] .ats-row.is-remove label { background: var(--adm-dk-bad-tint); }
+    :root[data-mobile-ui="on"] .ats-result.warn { background: var(--adm-dk-raised); }
+    :root[data-mobile-ui="on"] .dash-body .table-wrap,
+    :root[data-mobile-ui="on"] .dash-body .la-tscroll,
+    :root[data-mobile-ui="on"] .dash-body .la-table-wrap,
+    :root[data-mobile-ui="on"] .dash-body .ag-scroll,
+    :root[data-mobile-ui="on"] .dash-body .gd-table-wrap,
+    :root[data-mobile-ui="on"] .dash-body .mp-table-wrap,
+    :root[data-mobile-ui="on"] .dash-body .sd-table,
+    :root[data-mobile-ui="on"] .dash-body .today-pulse-wrap { background-color: var(--adm-dk-surface); background-image: linear-gradient(to left, var(--adm-dk-surface) 30%, rgba(var(--rgb-brand-graphite), 0)), linear-gradient(to right, var(--adm-dk-surface) 30%, rgba(var(--rgb-brand-graphite), 0)), radial-gradient(farthest-side at 0 50%, rgba(var(--rgb-brand-mist), .16), rgba(var(--rgb-brand-mist), 0)), radial-gradient(farthest-side at 100% 50%, rgba(var(--rgb-brand-mist), .16), rgba(var(--rgb-brand-mist), 0)); }
+  }
+  /* </phone-dark> */
 }
