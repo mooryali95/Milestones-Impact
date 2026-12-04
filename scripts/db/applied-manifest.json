@@ -251,6 +251,8 @@
     "20261204120000_leaders_capstone_ai_suggest": "e45c12424c7a01414347cae4c09f1e3a6d1fd8d58344eae18029ae47868a9f8a",
     "20261204120100_leaders_capstone_second_opinion": "038b75525c793a569d63c476f5e7957d98605d068b630e093c5db4c55b23494c",
     "20261204140000_leaders_merge_living_tables": "7eaf3de1f9aa3b5d0a0beabaa1912c5316eaa46a99cea64987efcefdc06589e7",
-    "20261204150000_capstone_approval_provenance": "c5468ed7475c4c97e6068528847e1073ff71545c0f6983f631e62e07cd486bfb"
+    "20261204150000_capstone_approval_provenance": "c5468ed7475c4c97e6068528847e1073ff71545c0f6983f631e62e07cd486bfb",
+    "20261204150100_leaders_merge_capstone_versions": "e0a7bc45d67857cfe1cba0cf893b247b4bde35fe84c76db344cfcf651fa0abb2",
+    "20261204150200_leaders_settle_payment": "1f610003f0ed89c883ae746221d3e2ea3beaf9bd68919e862f3edf517ac55e4a"
   }
 }
