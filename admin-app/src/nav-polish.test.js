@@ -22,11 +22,13 @@ describe('التنقل والصقل', () => {
     expect(la).toContain(':root[data-mobile-ui="on"] .dash-body .la-tabs-grouped:not(.open) { display: none; }');
   });
   it('الجداول العريضة على الهاتف في حاوية تمرير ظاهرة', () => {
-    // الحاوية هي التي تتمرر فيبقى الجدول جدولًا لقارئ الشاشة؛ الجدول بلا حاوية وحده يتمرر بنفسه
+    // الحاوية هي التي تتمرر فيبقى الجدول جدولًا لقارئ الشاشة
     expect(la).toContain(':root[data-mobile-ui="on"] .dash-body .table-wrap { max-width: 100%; overflow-x: auto; }');
     expect(la).toContain(':root[data-mobile-ui="on"] .dash-body .table-wrap > table:not(.la-matrix) { min-width: max-content; }');
-    expect(la).toContain(':root[data-mobile-ui="on"] .dash-body :not(.table-wrap) > table:not(.la-matrix) { display: block; max-width: 100%; overflow-x: auto; }');
-    expect(la).not.toMatch(/\.dash-body table:not\(\.la-matrix\) \{ display: block/);
+    expect(la).toContain(':root[data-mobile-ui="on"] .dash-body .la-tscroll { display: block; max-width: 100%; overflow-x: auto; }');
+    // لا احتياط يحوّل الجدول نفسه إلى display: block: كل جدول في حاوية (table-wrap.test.js يحرس ذلك)
+    expect(la).not.toMatch(/table[^{]*\{[^}]*display: block/);
+    expect(la).not.toContain(':not(.table-wrap) > table');
   });
   it('ألوان التلميح على الحاسوب كما كانت، والأدكن في طبقة الهاتف وحدها', () => {
     expect(tokenOf('ink-light', admin)).toBe('brand-muted-light');

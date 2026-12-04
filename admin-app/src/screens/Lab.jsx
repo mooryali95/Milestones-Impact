@@ -11,6 +11,7 @@ import { Empty, Spinner, useUI } from '../ui.jsx';
 
 import { KINDS } from '../../../supabase/functions/leaders-api/lab.js';
 import LabBoard, { BOARD_LEVEL_AR, scaffoldText } from '../../../shared/lab/LabBoard.jsx';
+import TableWrap from '../TableWrap.jsx';
 const KIND = KINDS;
 
 function Grants({ data, reload, canWrite }) {
@@ -37,7 +38,7 @@ function Grants({ data, reload, canWrite }) {
     if (!r.success) toast(r.message); else { toast('أُغلق'); reload(); }
   };
   const rows = (list, whoOf) => (
-    <table className="la-table">
+    <TableWrap><table className="la-table">
       <thead><tr><th>لمن</th><th>ماذا</th><th>المدة</th><th /></tr></thead>
       <tbody>{list.map((g) => {
         const who = whoOf(g);
@@ -50,7 +51,7 @@ function Grants({ data, reload, canWrite }) {
           </tr>
         );
       })}</tbody>
-    </table>
+    </table></TableWrap>
   );
   const orgs = data.grants.filter((g) => g.organization_id);
   const people = data.grants.filter((g) => g.participant_id);
@@ -131,7 +132,7 @@ function CardStats({ item, onClose }) {
             <div key={b.step}>
               <h4 className="la-phase">{b.title} · {b.attempts} إجابة (بلا الحساب التجريبي وحسابات الاختبار)</h4>
               {!b.attempts ? <p className="la-muted">لم يُجب أحد عن هذه اللوحة بعد.</p> : (
-                <table className="la-table">
+                <TableWrap><table className="la-table">
                   <thead><tr><th>البطاقة</th><th>خانتها</th><th>نسبة الصواب</th><th>أكثر خانة خاطئة</th><th>متوسط درجة التلميح</th></tr></thead>
                   <tbody>{cards.map((c) => (
                     <tr key={c.id}>
@@ -142,7 +143,7 @@ function CardStats({ item, onClose }) {
                       <td>{c.avg_hint || ''}</td>
                     </tr>
                   ))}</tbody>
-                </table>
+                </table></TableWrap>
               )}
             </div>
           );
@@ -161,7 +162,7 @@ function Items({ data, reload, canWrite }) {
   return (
     <section className="la-card">
       <h3>الأدوات والمواقف ({data.items.length})</h3>
-      <table className="la-table">
+      <TableWrap><table className="la-table">
         <thead><tr><th>الأداة</th><th>تظهر</th><th>جرّبها</th><th>متوسط أفضل نتيجة</th><th>أتقنها ({data.mastery}%)</th><th>مفعّلة</th><th /></tr></thead>
         <tbody>{!data.items.length && <tr><td colSpan={7}><Empty compact title="لا أدوات في المختبر بعد" hint="تظهر هنا أدوات العمل ومواقف المحاكاة بعد إضافتها إلى المحتوى، مع من جرّبها ومن أتقنها." /></td></tr>}{data.items.map((it) => (
           <tr key={it.id} className={it.active ? '' : 'off'}>
@@ -184,7 +185,7 @@ function Items({ data, reload, canWrite }) {
             </td>
           </tr>
         ))}</tbody>
-      </table>
+      </table></TableWrap>
       {open?.view === 'preview' && <Preview item={open.it} onClose={() => setOpen(null)} />}
       {open?.view === 'cards' && <CardStats item={open.it} onClose={() => setOpen(null)} />}
     </section>

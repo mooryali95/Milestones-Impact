@@ -14,6 +14,7 @@ import '../agent-admin.css';
 import { GuideAnswers, GuideUnanswered } from '../GuideAnswers.jsx';
 import { GuideConversations, TranscriptGrants, transcriptAccess, WeeklyReview } from '../GuideTranscripts.jsx';
 import { lastDaysAr } from '../../../supabase/functions/leaders-api/labels.js';
+import TableWrap from '../TableWrap.jsx';
 
 const usd = dollars;
 
@@ -352,10 +353,10 @@ function SpendPart({ d }) {
 function Breakdown({ title, rows }) {
   if (!rows?.length) return null;
   return (
-    <table className="la-table" aria-label={title}>
+    <TableWrap><table className="la-table" aria-label={title}>
       <thead><tr><th>{title}</th><th>أسئلة</th><th>مشاركون</th><th>لم يتأكد</th><th>«أريد التأكد»</th><th>تعذّر</th><th>التكلفة</th></tr></thead>
       <tbody>{rows.map((r) => <tr key={r.id || r.name}><td>{r.name}</td><td>{r.asked}</td><td>{r.participants}</td><td>{r.unsure}</td><td>{r.confirmed}</td><td>{r.errors}</td><td>{usd(r.usd)}</td></tr>)}</tbody>
-    </table>
+    </table></TableWrap>
   );
 }
 
@@ -364,10 +365,10 @@ function UsagePart({ d }) {
   if (!w.length) return <p className="la-muted small">لا استعمال بعد.</p>;
   return (
     <>
-      <table className="la-table" aria-label="الاستعمال">
+      <TableWrap><table className="la-table" aria-label="الاستعمال">
         <thead><tr><th>المدة</th><th>أسئلة</th><th>مشاركون</th><th>أجاب</th><th>لم يتأكد</th><th>خارج النطاق</th><th>تعذّر</th><th>«أريد التأكد»</th></tr></thead>
         <tbody>{w.map((x) => <tr key={x.days}><td>{lastDaysAr(x.days)}</td><td>{x.asked}</td><td>{x.participants}</td><td>{x.answered}</td><td>{x.unsure}</td><td>{x.refused}</td><td>{x.errors}</td><td>{x.confirmed}{x.confirm_rate != null ? ` (${x.confirm_rate}٪)` : ''}</td></tr>)}</tbody>
-      </table>
+      </table></TableWrap>
       <p className="la-muted small">نسبة «أريد التأكد» مؤشر الدقة في التجربة: إن تجاوزت 10٪ يُراجع السبب قبل التوسيع.</p>
       <Breakdown title="الجهة" rows={d.breakdown?.orgs} />
       <Breakdown title="الدفعة" rows={d.breakdown?.cohorts} />

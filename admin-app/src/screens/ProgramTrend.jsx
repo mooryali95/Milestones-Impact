@@ -10,6 +10,7 @@ import { Icon } from '../icons.jsx';
 import { dateOnly } from '../dates.js';
 import { LoadError, SkeletonRows } from '../ui.jsx';
 import { compareText, gapLabel, isPartialWeek, maskSmall, weekCompare, weekRows } from '../visits.js';
+import TableWrap from '../TableWrap.jsx';
 
 export const TREND_COLS = [['joined', 'مسجلون جدد'], ['assessed', 'قياسات مكتملة'], ['approved', 'مسارات اعتُمدت'], ['active', 'مشاركون نشطون']];
 const SHORT = 8, LONG = 12;
@@ -58,7 +59,7 @@ export default function ProgramTrend({ hideSmall = false }) {
   return (
     <>
       <div className="stats-grid">{TREND_COLS.map(([k, l]) => <Compare key={k} k={k} label={l} weeks={weeks} hide={hideSmall} />)}</div>
-      <table className="la-table tr-table" tabIndex={0} aria-label="اتجاه البرنامج أسبوعًا بأسبوع">
+      <TableWrap><table className="la-table tr-table" tabIndex={0} aria-label="اتجاه البرنامج أسبوعًا بأسبوع">
         <thead><tr><th scope="col">الأسبوع</th>{TREND_COLS.map(([k, l]) => <th key={k} scope="col">{l}</th>)}</tr></thead>
         <tbody>{weekRows(shown, keys).map((w) => (w.gap ? (
           <tr key={`gap-${w.from}`} className="tr-gap"><td colSpan={keys.length + 1}>{gapLabel(w.gap)} <span className="la-muted">({dateOnly(w.from)} إلى {dateOnly(w.to)})</span></td></tr>
@@ -70,7 +71,7 @@ export default function ProgramTrend({ hideSmall = false }) {
             ))}
           </tr>
         )))}</tbody>
-      </table>
+      </table></TableWrap>
       {weeks.length > SHORT && (
         <button type="button" className="btn-sm ghost tr-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? `عرض ${SHORT} أسابيع` : `عرض ${Math.min(LONG, weeks.length)} أسبوعًا`}</button>
       )}

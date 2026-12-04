@@ -272,7 +272,7 @@ function Users({ me, onDirty }) {
           {error && <div className="login-error show" role="alert">{error}</div>}
         </form>
       )}
-      <div style={{ marginTop: 12, overflowX: 'auto' }}>
+      <div className="la-table-wrap" style={{ marginTop: 12, overflowX: 'auto' }}>
         <table className="users-table">
           <thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th>TOTP</th><th>نشط</th></tr></thead>
           <tbody>

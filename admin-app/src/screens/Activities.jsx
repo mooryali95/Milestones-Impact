@@ -20,6 +20,7 @@ import { cancelResultAr, countingChip, countingConfirm, countingField, countingV
 
 import { COACH_STATUS_ADMIN, READ_STATUS_ADMIN, SESSION_MODE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { isUndated, minutesAr, renderJourneyText, SESSION_DEFAULTS, SESSION_LINK_LATER_AR, SESSION_TBD_AR, sessionsAr } from '../../../supabase/functions/leaders-api/logic.js';
+import TableWrap from '../TableWrap.jsx';
 
 // «خارج نافذة «التدريب» (1 إلى 14 مارس)»، واسم الدفعة للجلسة العامة أو حين تقع خارج النافذة في أكثر من دفعة
 export const outsideAr = (x, named = false) => `خارج نافذة «${x.stage}»${x.window_ar ? ` (${x.window_ar})` : ''}${named ? ` في ${x.cohort}` : ''}. الحضور يُحسب، وراجع الموعد أو مدة المرحلة`;
@@ -168,7 +169,7 @@ function Workshops({ data, reload, canWrite }) {
                 : cohorts.map((c) => <a key={c.id} className="btn-sm ghost ws-journey" data-testid="ws-journey" href={cohortDaysHref(c.id)}>صمّم الجلسات من الرحلة{cohorts.length > 1 ? ` · ${c.name}` : ''}</a>))}
             </div>
             {list.length ? (
-              <table className="la-table" style={{ marginTop: 10 }}>
+              <TableWrap><table className="la-table" style={{ marginTop: 10 }}>
                 <thead><tr><th>الجلسة</th><th>الموعد</th><th>الطريقة</th><th>الحضور</th><th /></tr></thead>
                 <tbody>{list.map((s) => (
                   <tr key={s.id} className={s.active ? '' : 'off'}>
@@ -190,7 +191,7 @@ function Workshops({ data, reload, canWrite }) {
                     </td>
                   </tr>
                 ))}</tbody>
-              </table>
+              </table></TableWrap>
             ) : <Empty compact title="لا مواعيد بعد" hint={canWrite ? (formOn ? 'أضف المواعيد بطريقتها (حضوري أو عن بعد) لتظهر للمشاركين.' : 'صمّم الجلسات من رحلة الدفعة لتظهر للمشاركين.') : 'لم تُضف مواعيد لهذا المتطلب بعد.'}>{canWrite && formOn && <button className="btn-sm primary" onClick={addSession}>أضف موعدًا</button>}</Empty>}
           </section>
         );
