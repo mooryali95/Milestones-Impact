@@ -8,6 +8,7 @@ import React, { useEffect, useState } from 'react';
 import { L, date } from '../leaders.js';
 import { Spinner } from '../ui.jsx';
 import { CHECKPOINT_STATUS_AR } from '../../../supabase/functions/leaders-api/tracking.js';
+import TableWrap from '../TableWrap.jsx';
 
 export const HEALTH_CHIP = { green: 'ok', amber: 'warn', red: 'bad', stale: 'warn', pending: '', closed: 'ok' };
 const pct = (v) => (v == null ? '·' : `${v}%`);
@@ -27,14 +28,14 @@ export function TrackingPanel({ t }) {
         <div className="stat-card"><div className="stat-label">تحقق المنافع</div><div className="stat-value">{pct(s.benefits.realization)}</div></div>
         <div className="stat-card"><div className="stat-label">منافع مقيسة</div><div className="stat-value">{s.benefits.measured} / {s.benefits.total}</div></div>
       </div>
-      <table className="la-table">
+      <TableWrap><table className="la-table">
         <thead><tr><th>المنفعة</th><th>خط الأساس</th><th>المستهدف</th><th>الفعلي</th><th>التحقق</th></tr></thead>
         <tbody>{t.state.benefits.map((b) => <tr key={b.key}><td>{b.title}</td><td>{b.baseline || '·'}</td><td>{b.target || '·'}</td><td>{b.value ?? '·'}</td><td>{b.realization == null ? '·' : `${Math.round(b.realization * 100)}%`}</td></tr>)}</tbody>
-      </table>
-      <table className="la-table">
+      </table></TableWrap>
+      <TableWrap><table className="la-table">
         <thead><tr><th>المعلم</th><th>المستهدف</th><th>الحالة</th><th>ملاحظة</th></tr></thead>
         <tbody>{t.state.milestones.map((m) => <tr key={m.key}><td>{m.title}</td><td>{m.due || '·'}</td><td>{t.statuses[m.status] || 'لم يُحدَّث'}{m.actual ? ` · ${m.actual}` : ''}</td><td>{m.note || ''}</td></tr>)}</tbody>
-      </table>
+      </table></TableWrap>
       <p>{s.checkpoints.map((c) => <span key={c.key} className="la-chip">{c.title}: {c.verify_title || CHECKPOINT_STATUS_AR[c.status]}</span>)}</p>
       {last?.blockers && <p><b>ما يعيقه:</b> {last.blockers}</p>}
       {last?.support && <p><b>ما يحتاجه:</b> {last.support}</p>}
@@ -63,7 +64,7 @@ export default function Outcomes({ org, onOpen }) {
             <div className="stat-card"><div className="stat-label">مراجعات أكّدها الرعاة</div><div className="stat-value">{t.verified}</div></div>
           </div>
           <p>{Object.entries(t.health).map(([k, n]) => <span key={k} className={`la-chip ${HEALTH_CHIP[k] || ''}`}>{r.health[k]}: {n}</span>)}</p>
-          <table className="la-table">
+          <TableWrap><table className="la-table">
             <thead><tr><th>المبادرة</th><th>القائد</th><th>الجهة</th><th>الحالة</th><th>في موعدها</th><th>تحقق المنافع</th><th>اليوم</th></tr></thead>
             <tbody>{r.initiatives.map((x) => (
               <tr key={x.participant_id}>
@@ -73,7 +74,7 @@ export default function Outcomes({ org, onOpen }) {
                 <td>{pct(x.summary?.milestones.on_time)}</td><td>{pct(x.summary?.benefits.realization)}</td><td>{x.summary?.day ?? '·'}</td>
               </tr>
             ))}</tbody>
-          </table>
+          </table></TableWrap>
         </>
       )}
     </section>

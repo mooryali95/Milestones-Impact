@@ -18,6 +18,7 @@ import {
   DEFAULT_CLASS_AR, SMALL_AR, activeFilters, cellText, daysLabel, delta, deltaNeutral, deltaText, engageRate, filtersText, fillDays, filterable, labelOf, mergePages, mergeRefs, pct, pickDays, pickSite, pickTab,
   rangeLabel, REPORT_COLS, reportRows, requestOf, siteName, utmUrl,
 } from '../visits.js';
+import TableWrap from '../TableWrap.jsx';
 
 const DEVICE = { mobile: 'جوال', tablet: 'لوحي', desktop: 'حاسب' };
 const sum = (rows, k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
@@ -237,7 +238,7 @@ function Bots({ d, pick }) {
       <section className="la-card">
         <h3>البوتات والوكلاء بالاسم</h3>
         {!bots.length ? <Empty compact title="لا بوتات ولا وكلاء مصنفون في هذه المدة" /> : (
-          <table className="la-table" tabIndex={0} aria-label="البوتات والوكلاء">
+          <TableWrap><table className="la-table" tabIndex={0} aria-label="البوتات والوكلاء">
             <thead><tr><th scope="col">الاسم</th><th scope="col">الفئة</th><th scope="col">النوع</th><th scope="col">الزيارات</th><th scope="col">المشاهدات</th><th scope="col">صفحات</th></tr></thead>
             <tbody>{bots.map((b) => (
               <tr key={`${b.class}-${b.label}-${b.ai_kind}`}>
@@ -246,7 +247,7 @@ function Bots({ d, pick }) {
                 <td>{AI_KIND_AR[b.ai_kind] || ''}</td><td className="tnum">{cellText(b.visits, b.small)}</td><td className="tnum">{cellText(b.views, b.small)}</td><td className="tnum">{b.paths ?? ''}</td>
               </tr>
             ))}</tbody>
-          </table>
+          </table></TableWrap>
         )}
       </section>
       <div className="la-grid2">
@@ -285,10 +286,10 @@ function Security({ d }) {
       </div>
       <section className="la-card"><h3>مراكز البيانات يومًا بيوم</h3>
         {!dc.length ? <p className="la-muted">لا بيانات شبكة في هذه المدة (تبدأ مع الجامع).</p> : (
-          <table className="la-table" tabIndex={0} aria-label="مراكز البيانات يومًا بيوم">
+          <TableWrap><table className="la-table" tabIndex={0} aria-label="مراكز البيانات يومًا بيوم">
             <thead><tr><th scope="col">اليوم</th><th scope="col">من مراكز البيانات</th><th scope="col">النسبة</th></tr></thead>
             <tbody>{[...dc].reverse().map((x) => <tr key={x.day}><td>{dateOnly(String(x.day).slice(0, 10))}</td><td className="tnum">{cellText(x.dc, x.small)}</td><td className="tnum"><bdi dir="ltr">{x.small ? '—' : `${pct(x.dc, x.known)}%`}</bdi></td></tr>)}</tbody>
-          </table>
+          </table></TableWrap>
         )}
       </section>
       <p className="la-muted vs-note">طلبات المسح التي لا تنفذ JavaScript (مثل /wp-login.php و/.env) لا تصل الجامع؛ مكانها سجلات حافة Cloudflare، وتُضاف هنا بعد منح الرمز صلاحية قراءة التحليلات.</p>
@@ -354,7 +355,7 @@ function PagesV2({ pages, site, pick, total: t0 }) {
       <h3>أكثر الصفحات زيارة</h3>
       {!pages.length ? <Empty compact title="لا صفحات في هذه المدة" /> : (
         <>
-          <table className="la-table vs-pages" tabIndex={0} aria-label="أكثر الصفحات زيارة">
+          <TableWrap><table className="la-table vs-pages" tabIndex={0} aria-label="أكثر الصفحات زيارة">
             <thead><tr><th scope="col">الصفحة</th>{!site && <th scope="col">الموقع</th>}<th scope="col">الزيارات</th><th scope="col">المشاهدات</th></tr></thead>
             <tbody>{list.map((p) => (
               <tr key={p.label === OTHER ? OTHER : p.site + p.path}>
@@ -362,7 +363,7 @@ function PagesV2({ pages, site, pick, total: t0 }) {
                 {!site && <td>{p.label === OTHER ? '' : siteName(p.site)}</td>}<td><Share n={p.visits} total={total} small={p.small} /></td><td className="tnum">{cellText(p.views, p.small)}</td>
               </tr>
             ))}</tbody>
-          </table>
+          </table></TableWrap>
           {pages.length > TOP && <button type="button" className="btn-sm ghost" aria-expanded={all} onClick={() => setAll(!all)}>{all ? `أفضل ${TOP}` : `عرض الكل (${pages.length})`}</button>}
         </>
       )}
@@ -506,10 +507,10 @@ function DailyChart({ daily }) {
       </div>
       <button type="button" className="btn-sm ghost vs-astable" aria-expanded={table} onClick={() => setTable(!table)}>{table ? 'أخفِ الجدول' : 'عرض كجدول'}</button>
       {table && (
-        <table className="la-table vs-table" tabIndex={0} aria-label="الزيارات يومًا بيوم">
+        <TableWrap><table className="la-table vs-table" tabIndex={0} aria-label="الزيارات يومًا بيوم">
           <thead><tr><th scope="col">اليوم</th><th scope="col">الزيارات</th><th scope="col">المشاهدات</th></tr></thead>
           <tbody>{[...daily].reverse().map((x) => <tr key={x.day}><td>{dateOnly(x.day)}</td><td className="tnum">{x.visits}</td><td className="tnum">{x.views}</td></tr>)}</tbody>
-        </table>
+        </table></TableWrap>
       )}
     </>
   );
@@ -530,12 +531,12 @@ function Pages({ pages, site }) {
       <h3>أكثر الصفحات زيارة</h3>
       {!pages.length ? <Empty compact title="لا صفحات في هذه المدة" /> : (
         <>
-          <table className="la-table vs-pages" tabIndex={0} aria-label="أكثر الصفحات زيارة">
+          <TableWrap><table className="la-table vs-pages" tabIndex={0} aria-label="أكثر الصفحات زيارة">
             <thead><tr><th scope="col">الصفحة</th>{!site && <th scope="col">الموقع</th>}<th scope="col">الزيارات</th><th scope="col">المشاهدات</th></tr></thead>
             <tbody>{list.map((p) => (
               <tr key={p.site + p.path}><td><bdi dir="ltr">{p.path}</bdi></td>{!site && <td>{siteName(p.site)}</td>}<td><Share n={p.visits} total={total} /></td><td className="tnum">{p.views}</td></tr>
             ))}</tbody>
-          </table>
+          </table></TableWrap>
           {pages.length > TOP && <button type="button" className="btn-sm ghost" aria-expanded={all} onClick={() => setAll(!all)}>{all ? `أفضل ${TOP}` : `عرض الكل (${pages.length})`}</button>}
         </>
       )}

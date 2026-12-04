@@ -14,6 +14,7 @@ import { EDIT_WHERE, cardFrameworks, sameJourney } from '../track-page.js';
 import { ChapterEditor } from './Handbook.jsx';
 import { TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
 import { trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
+import TableWrap from '../TableWrap.jsx';
 
 // ما يصل المشارك من هوية المسار (trackView في participant.ts): حين يكون للمسار ملف تعريف يرى عنوانه ووصفه
 // وتوجيه رحلته مكان هذه الحقول، فتصير داخلية للإدارة؛ وأولويات التطوير تصله من المسار دائمًا.
@@ -232,7 +233,7 @@ function Track({ k, catalog, canWrite, onBack, onPerson, onSaved }) {
       <section className="la-card">
         <div className="la-row between"><h3>المشاركون في هذا المسار</h3><span className="la-muted">{ps.length} مشارك · {ps.filter((p) => p.approved).length} معتمد</span></div>
         {ps.length ? (
-          <table className="la-table">
+          <TableWrap><table className="la-table">
             <thead><tr><th>الاسم</th><th>الجهة</th><th>الحالة</th><th>المسار</th></tr></thead>
             <tbody>{ps.map((p) => (
               <tr key={p.id} className="la-click" onClick={() => onPerson(p.id)}>
@@ -241,7 +242,7 @@ function Track({ k, catalog, canWrite, onBack, onPerson, onSaved }) {
                 <td>{p.approved ? <span className="la-chip ok">معتمد</span> : <span className="la-chip warn">مبدئي</span>}</td>
               </tr>
             ))}</tbody>
-          </table>
+          </table></TableWrap>
         ) : <p className="la-muted">لا مشاركين في هذا المسار بعد.</p>}
       </section>
       {chapter && <ChapterEditor m={chapter} catalog={catalog} canWrite={canWrite} onClose={(saved) => { setChapter(null); if (saved) { load(); onSaved(); } }} />}

@@ -76,6 +76,13 @@ export const mailTitle = (parts: TemplateStringsArray, ...vals: unknown[]): Mail
   text: parts.reduce((a, p, i) => a + p + (i < vals.length ? String(vals[i] ?? '') : ''), ''),
   html: parts.reduce((a, p, i) => a + esc(p) + (i < vals.length ? bdi(vals[i]) : ''), ''),
 });
+// تحية العنوان الظاهر «أهلًا <الاسم>»: الاسم قيمة خام تُعزل وتُرمّز مرة واحدة هنا (mailTitle)، وبلا اسم السطر البديل.
+// لا يُمرَّر عنوان نصي فيه bdi() أو esc(): العنوان النصي يُرمّز في mailShell، فيظهر الوسم حرفيًا (&lt;bdi&gt;)
+export const mailHello = (name: unknown, fallback = 'أهلًا'): string | MailTitle => {
+  const n = String(name ?? '').trim();
+  return n ? mailTitle`أهلًا ${n}` : fallback;
+};
+// heading: نص خام (يُرمّز هنا) أو MailTitle (قيمه معزولة). preheader وfootnote نص خام يُرمّز هنا: لا HTML فيهما
 export function mailShell(heading: string | MailTitle, body: string, { eyebrow = 'MILESTONE IMPACT', family, preheader = '', footnote = 'إن لم تطلب هذه الرسالة فتجاهلها، ولن يتغير شيء في حسابك.' }: { eyebrow?: string; family?: MailFamily; preheader?: string; footnote?: string } = {}) {
   if (family) eyebrow = MAIL_FAMILY[family];
   const title = typeof heading === 'string' ? heading : heading.text;

@@ -67,21 +67,26 @@
   :root[data-mobile-ui="on"] .dash-body .la-tabs-grouped.open .la-tab-group-label { flex-basis: 100%; min-height: var(--adm-tap); }
   :root[data-mobile-ui="on"] .dash-body .la-tabs-grouped.open > .la-tab-group > button:not(.la-tab-group-label) { min-height: var(--adm-tap); white-space: normal; }
   /* الجداول العريضة: الحاوية هي التي تتمرر فيبقى الجدول جدولًا لقارئ الشاشة (Safari يُسقط دلالته مع display: block).
-     الجدول بلا حاوية يبقى على التمرير الذاتي احتياطًا */
+     كل جدول في حاوية: .table-wrap، أو TableWrap (.la-tscroll) التي لا صندوق لها على الحاسوب، أو حاوية تمرير خاصة بشاشته،
+     فلا يُحوَّل جدول إلى display: block في هذه الطبقة */
   :root[data-mobile-ui="on"] .dash-body .table-wrap { max-width: 100%; overflow-x: auto; }
   :root[data-mobile-ui="on"] .dash-body .table-wrap > table:not(.la-matrix) { min-width: max-content; }
-  :root[data-mobile-ui="on"] .dash-body :not(.table-wrap) > table:not(.la-matrix) { display: block; max-width: 100%; overflow-x: auto; }
-  :root[data-mobile-ui="on"] .dash-body .table-wrap,
-  :root[data-mobile-ui="on"] .dash-body :not(.table-wrap) > table:not(.la-matrix) { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--ink-light) transparent;
+  :root[data-mobile-ui="on"] .dash-body .la-tscroll { display: block; max-width: 100%; overflow-x: auto; }
+  /* والاحتياط العام دون 720 (admin.css: .la-card table و.cps-table) يُبطَل تحت العلم: الجدول في حاويته يبقى جدولًا.
+     ومعها حاويات المكونات المشتركة التي تستوردها اللوحة (المختبر والخط الزمني ولوحة الإجابات وتقرير 360)، فلها تمريرها.
+     وجداول البطاقات (.la-cards) خارج هذا، فتخطيطها بطاقة لكل صف مقصود */
+  :root[data-mobile-ui="on"] .dash-body :is(.table-wrap, .la-tscroll, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll) > table:not(.la-matrix, .la-cards) { display: table; max-width: none; overflow: visible; }
+  /* وجدولا خريطة الرحلة (JourneyMap): من عند المرحلة، والجدول المخفي لقارئ الشاشة، يبقيان جدولين وبلا حاوية تمرير (عرضهما من حاويتهما) */
+  :root[data-mobile-ui="on"] .dash-body .jm table { display: table; max-width: none; }
+  :root[data-mobile-ui="on"] .dash-body :is(.la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll) { max-width: 100%; overflow-x: auto; }
+  :root[data-mobile-ui="on"] .dash-body :is(.table-wrap, .la-tscroll, .la-table-wrap, .ag-scroll, .gd-table-wrap, .mp-table-wrap, .sd-table, .today-pulse-wrap) { scrollbar-width: thin; scrollbar-color: var(--ink-light) transparent;
     background:
       linear-gradient(to left, var(--brand-white) 30%, rgba(var(--rgb-brand-white), 0)) left / 24px 100% no-repeat local,
       linear-gradient(to right, var(--brand-white) 30%, rgba(var(--rgb-brand-white), 0)) right / 24px 100% no-repeat local,
       radial-gradient(farthest-side at 0 50%, rgba(var(--rgb-brand-graphite), .2), rgba(var(--rgb-brand-graphite), 0)) left / 10px 100% no-repeat scroll,
       radial-gradient(farthest-side at 100% 50%, rgba(var(--rgb-brand-graphite), .2), rgba(var(--rgb-brand-graphite), 0)) right / 10px 100% no-repeat scroll; }
-  :root[data-mobile-ui="on"] .dash-body .table-wrap::-webkit-scrollbar,
-  :root[data-mobile-ui="on"] .dash-body :not(.table-wrap) > table:not(.la-matrix)::-webkit-scrollbar { height: var(--adm-dot); }
-  :root[data-mobile-ui="on"] .dash-body .table-wrap::-webkit-scrollbar-thumb,
-  :root[data-mobile-ui="on"] .dash-body :not(.table-wrap) > table:not(.la-matrix)::-webkit-scrollbar-thumb { background: var(--ink-light); border-radius: var(--adm-dot); }
+  :root[data-mobile-ui="on"] .dash-body :is(.table-wrap, .la-tscroll, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll)::-webkit-scrollbar { height: var(--adm-dot); }
+  :root[data-mobile-ui="on"] .dash-body :is(.table-wrap, .la-tscroll, .la-table-wrap, .ag-scroll, .gd-table-wrap, .eco-scroll, .dg-scroll, .mp-table-wrap, .sd-table, .today-pulse-wrap, .la-import-table, .lb-heat-wrap, .jt-table-wrap, .ap-sum-wrap, .r3-scroll)::-webkit-scrollbar-thumb { background: var(--ink-light); border-radius: var(--adm-dot); }
 
   /* الارتفاع الظاهر (المرحلة 3): الوحدة الديناميكية 100dvh تحت العلم وحده، فلا يختفي أسفل الشاشات والنوافذ خلف شريط المتصفح،
      والعام يبقى على 100vh كما كان لمن أطفأ العلم */

@@ -9,6 +9,7 @@ import { Spinner, useEscape, useUI } from '../ui.jsx';
 import { Report360Panel } from '../../../src/lib/Report360.jsx';
 import { CYCLE_STATUS_AR } from '../../../supabase/functions/leaders-api/feedback360.js';
 import { DECIDER_AR, FEEDBACK_GROUP_AR, FEEDBACK_OPEN_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import TableWrap from '../TableWrap.jsx';
 
 const WAVE_AR = { t1: 'الأولى', t2: 'الثانية' };
 const countsAr = (c) => Object.entries(c || {}).filter(([, x]) => x.invited).map(([g, x]) => `${FEEDBACK_GROUP_AR[g]} ${x.submitted}/${x.invited}`).join(' · ') || '—';
@@ -92,7 +93,7 @@ export default function Feedback360({ canWrite, onPerson }) {
       </div>
       <div className="la-card">
         {!d.cycles.length ? <p className="la-muted">لا دورات.</p> : (
-          <table className="la-table">
+          <TableWrap><table className="la-table">
             <thead><tr><th scope="col">المشارك</th><th scope="col">الموجة</th><th scope="col">الحالة</th><th scope="col">المجموعات (أرسل/دُعي)</th><th scope="col">الإغلاق</th><th scope="col">إجراء</th></tr></thead>
             <tbody>
               {d.cycles.map((c) => (
@@ -109,7 +110,7 @@ export default function Feedback360({ canWrite, onPerson }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></TableWrap>
         )}
       </div>
       {view && <ReportDialog c={view} onClose={() => setView(null)} />}

@@ -10,6 +10,7 @@ import { Spinner, useUI } from '../ui.jsx';
 import { dash } from '../display.js';
 import { OrgSelect } from './Participants.jsx';
 import Outcomes from './Outcomes.jsx';
+import TableWrap from '../TableWrap.jsx';
 
 const VERDICT = {
   confirmed: ['تغير مؤكد', 'ok'], emerging: ['مؤشرات أولية', 'warn'], none: ['لا دليل كافٍ', ''], decline: ['تراجع يحتاج مراجعة', 'bad'],
@@ -62,7 +63,7 @@ function Cohort({ r, raterOff }) {
     <section className="la-card">
       <h3>الدفعة: قبل وبعد لكل إطار</h3>
       {r.caution && <div className="la-note">{r.caution}</div>}
-      <table className="la-table la-cards" tabIndex={0} aria-label="قبل وبعد لكل إطار">
+      <TableWrap><table className="la-table la-cards" tabIndex={0} aria-label="قبل وبعد لكل إطار">
         <thead><tr><th>الإطار</th><th>العدد</th><th>قبل</th><th>بعد</th><th>الفرق</th><th>حجم الأثر dz</th><th>تحسن موثوق</th><th>تراجع موثوق</th><th>ارتقى مستوى</th><th>تقدير المدير قبل ← بعد{raterOff && <RaterOff />}</th></tr></thead>
         <tbody>{DIMS.map((d) => {
           const c = r.cohort?.[d] || {};
@@ -76,7 +77,7 @@ function Cohort({ r, raterOff }) {
             </tr>
           );
         })}</tbody>
-      </table>
+      </table></TableWrap>
       <div className="la-row" style={{ flexWrap: 'wrap', gap: 8 }}>
         {DIMS.map((d) => (
           <span key={d} className="la-muted">{DIM[d]}: {Object.entries(VERDICT).map(([k, [l]]) => `${l} ${r.cohort?.[d]?.verdicts?.[k] || 0}`).join(' · ')}
@@ -100,7 +101,7 @@ function Overall({ o }) {
   return (
     <section className="la-card">
       <h3>المؤشر الكلي: الحكم الفردي الرسمي</h3>
-      <table className="la-table" tabIndex={0} aria-label="المؤشر الكلي للدفعة">
+      <TableWrap><table className="la-table" tabIndex={0} aria-label="المؤشر الكلي للدفعة">
         <thead><tr><th>العدد</th><th>قبل</th><th>بعد</th><th>الفرق</th><th>حجم الأثر dz</th><th>تحسن موثوق</th><th>تراجع موثوق</th><th>الأحكام</th></tr></thead>
         <tbody><tr>
           <td>{o.n}</td><td>{o.pre ?? '·'}</td><td>{o.post ?? '·'}</td><td><b>{sign(o.diff)}</b></td>
@@ -108,7 +109,7 @@ function Overall({ o }) {
           <td>{dash(o.reliable_up, 0)}</td><td>{dash(o.reliable_down, 0)}</td>
           <td><small>{Object.entries(VERDICT).map(([k, [l]]) => `${l} ${o.verdicts?.[k] || 0}`).join(' · ')}</small></td>
         </tr></tbody>
-      </table>
+      </table></TableWrap>
       <><p className="la-muted">الحكم على الفرد بالمؤشر الكلي، والأطر منفردة وصف.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>متوسط الأطر الثلاثة بأسئلتها كلها، فخطأ قياسه أصغر بكثير من خطأ الإطار المنفرد. لذلك يُحكم على الفرد بالمؤشر الكلي، وتبقى الأطر منفردة وصفًا للفرد وحكمًا إحصائيًا للدفعة.</p></details></>
     </section>
   );
@@ -119,10 +120,10 @@ function Transfer({ rows }) {
   return (
     <section className="la-card">
       <h3>انتقال التعلم إلى العمل</h3>
-      <table className="la-table" tabIndex={0} aria-label="انتقال التعلم إلى العمل">
+      <TableWrap><table className="la-table" tabIndex={0} aria-label="انتقال التعلم إلى العمل">
         <thead><tr><th>البند</th><th>العدد</th><th>موافقون</th><th>المتوسط من 4</th></tr></thead>
         <tbody>{rows.map((t) => <tr key={t.code}><td>{t.text}</td><td>{dash(t.n, 0)}</td><td>{t.agree_pct != null ? `${t.agree_pct}%` : '—'}</td><td>{dash(t.mean)}</td></tr>)}</tbody>
-      </table>
+      </table></TableWrap>
       <p className="la-muted">بيئة التطبيق (Kirkpatrick المستوى 3): ضعف الدعم أو الفرص يفسّر غياب الأثر أحيانًا أكثر من جودة التدريب.</p>
     </section>
   );
@@ -136,10 +137,10 @@ function Reaction({ s }) {
   return (
     <section className="la-card" aria-label="رأي المشاركين في أيام التدريب">
       <h3>رأي المشاركين في أيام التدريب <small className="la-muted">· {s.n} إجابة</small></h3>
-      <table className="la-table" tabIndex={0} aria-label="تقديرات أيام التدريب">
+      <TableWrap><table className="la-table" tabIndex={0} aria-label="تقديرات أيام التدريب">
         <thead><tr><th>السؤال</th><th>العدد</th><th>المتوسط من 5</th><th>4 أو 5</th><th>التوزيع 1→5</th></tr></thead>
         <tbody>{ratings.map((q) => <tr key={q.key}><td>{q.label}</td><td>{q.n}</td><td>{q.mean ?? '—'}</td><td>{q.top2_pct != null ? `${q.top2_pct}%` : '—'}</td><td dir="ltr">{[1, 2, 3, 4, 5].map((k) => q.dist?.[k] || 0).join(' · ')}</td></tr>)}</tbody>
-      </table>
+      </table></TableWrap>
       {texts.map((q) => (
         <details key={q.key}><summary>{q.label} ({q.n})</summary><ul className="la-reqs">{(q.texts || []).map((t, i) => <li key={i}><span>«{t}»</span></li>)}</ul></details>
       ))}
@@ -164,7 +165,7 @@ function People({ list, onPerson, raterOff }) {
   return (
     <section className="la-card">
       <h3>المشاركون</h3>
-      <table className="la-table" tabIndex={0} aria-label="أثر كل مشارك">
+      <TableWrap><table className="la-table" tabIndex={0} aria-label="أثر كل مشارك">
         <thead><tr><th>المشارك</th><th>الكلي</th>{DIMS.map((d) => <th key={d}>{DIM[d]}</th>)}<th>صيغة البعدي</th><th>المقيّمون{raterOff && <RaterOff />}</th></tr></thead>
         <tbody>{rows.map((p) => (
           <tr key={p.id} className="la-click" tabIndex={0} onClick={() => onPerson(p.id)} onKeyDown={(e) => { if (e.key === 'Enter') onPerson(p.id); }}>
@@ -194,7 +195,7 @@ function People({ list, onPerson, raterOff }) {
             <td>{p.raters_invited ? `${p.raters_done || 0}/${p.raters_invited}` : '—'}</td>
           </tr>
         ))}</tbody>
-      </table>
+      </table></TableWrap>
       {raterOff && <p className="la-muted" role="note">{RATER_OFF_AR}</p>}
       <><p className="la-muted">«تغير مؤكد» يحتاج مصدرين أحدهما خارجي.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>الحكم بالتثليث: «تغير مؤكد» يتطلب مصدرين على الأقل أحدهما خارجي غير مبني على التذكر: الاختبار بتغير موثوق، أو دليل المشروع المعتمد، أو تقدير المدير نفسه قبل البرنامج وبعده. تقدير المدير بأثر رجعي وحده يرفع الحكم إلى «مؤشرات أولية» فقط.</p></details></>
     </section>

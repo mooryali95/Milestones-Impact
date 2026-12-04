@@ -687,6 +687,8 @@ a { text-decoration: none; color: inherit; }
   scrollbar-width: thin;
   box-shadow: 0 2px 12px rgba(var(--rgb-061e2c), 0.04);
 }
+/* حاوية TableWrap: بلا صندوق على الحاسوب فلا يتغير التخطيط، وطبقة الهاتف تجعلها حاوية التمرير */
+.la-tscroll { display: contents; }
 
 .data-table {
   width: 100%;

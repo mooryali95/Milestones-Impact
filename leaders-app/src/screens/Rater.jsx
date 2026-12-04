@@ -15,6 +15,19 @@ import { CONTACT_FREQ_AR, FEEDBACK_OPEN_AR, FEEDBACK_OPEN_MAX, LEGAL_PATH } from
 import { linkToken } from '../link-token.js';
 import { clearDraft, firstMissing, jumpTo, leftHintAr, loadDraft, onlyKnown, saveDraft } from '../form-guide.js';
 
+// اتفاق التعلم (المرحلة 3): السلوكان اللذان اختارهما المشارك، سياقًا لمدير قياس الأثر قبل البرنامج وبعده. الخادم يرسلهما له وحده
+// (behaviorsFor)، ولا سؤال جديد عنهما: يُقدَّر بالعبارات نفسها
+function Behaviors({ data, pre }) {
+  if (!Array.isArray(data.behaviors) || !data.behaviors.length) return null;
+  return (
+    <div className="card stack small" data-testid="rater-behaviors">
+      <b>{pre ? `اختار ${data.participant} سلوكين يعمل عليهما في البرنامج، وتقديرك الآن ثم بعده يقيس تغيرهما:` : `اختار ${data.participant} سلوكين عمل عليهما في البرنامج، فانتبه لهما وأنت تقدّر تغير ممارسته:`}</b>
+      <ul className="stack">{data.behaviors.map((l, i) => <li key={i}>{l}</li>)}</ul>
+      <p className="muted">لا سؤال إضافي عنهما: قدّر العبارات كما هي.</p>
+    </div>
+  );
+}
+
 export default function Rater() {
   const [t] = useState(() => linkToken());
   // مسودة ما أجاب عنه إن أغلق الصفحة قبل الإرسال (مراجعة قابلية الاستخدام 2026-11، مبدأ منع الخطأ)
@@ -81,6 +94,7 @@ export default function Rater() {
           <p className="small muted">وفي الأسئلة المكتوبة اذكر موقفًا محددًا: «في اجتماع المراجعة يوم الأحد لخّص المواقف فهدأ النقاش» أنفع له من «ممتاز».</p>
           <div className="row"><button className="btn gold" onClick={() => setStarted(true)}>ابدأ</button></div>
         </div>
+        <Behaviors data={data} pre={pre} />
       </div>
     );
   }
@@ -125,6 +139,7 @@ export default function Rater() {
           ? `بصفتك ${data.relation || 'مقيّمًا'}، قدّر كل عبارة كما رأيتها فعلًا. سنطلب التقدير نفسه بعد البرنامج للمقارنة، ولا يظهر تقديرك له منفردًا.`
           : `بصفتك ${data.relation || 'مقيّمًا'}، قدّر لكل عبارة مرتين: كيف يمارسها الآن، وكيف كان يمارسها قبل البرنامج. اعتمد على ما رأيته فعلًا، ولا يظهر تقديرك له منفردًا.`}</p>
       </div>
+      <Behaviors data={data} pre={pre} />
       {/* سؤال الصلة: وزن لجودة التقدير لا للحساب */}
       <div className="card stack" id="rt-contact-card">
         <p className="q-text" id="rt-contact">كم مرة ترى عمله؟</p>

@@ -13,6 +13,7 @@ import { Funnel } from './Orgs.jsx';
 import SusPanel from './SusPanel.jsx';
 import { OrgSelect } from './Participants.jsx';
 import { TRACK_COUNT } from '../../../supabase/functions/leaders-api/labels.js';
+import TableWrap from '../TableWrap.jsx';
 
 const VIA_ALL = { ...VIA, unassigned: 'بلا جهة' };
 const pct = (n, of) => (of ? Math.round((n / of) * 100) : 0);
@@ -49,7 +50,7 @@ function Impact({ im, instruments }) {
         <span><b>{c.paired ?? 0}</b>لديهم القياسان</span>
       </div>
       {c.paired ? (
-        <table className="la-table la-impact">
+        <TableWrap><table className="la-table la-impact">
           <thead><tr><th /><th>قبل</th><th>بعد</th><th>الفرق</th><th>تحسّن فعلي</th></tr></thead>
           <tbody>{DIMS.map((d) => {
             const x = im.cohort?.[d];
@@ -60,7 +61,7 @@ function Impact({ im, instruments }) {
                 <td>{x.reliable_up ?? 0} من {x.n ?? 0}</td></tr>
             );
           })}</tbody>
-        </table>
+        </table></TableWrap>
       ) : <p className="la-muted">لا أحد لديه القياسان معًا بعد.</p>}
     </>
   );
