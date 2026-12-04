@@ -54,8 +54,8 @@ function Details({ r, onStatus }) {
         <div className="detail-section-title">بيانات المتواصل</div>
         <div className="detail-row"><span className="detail-key">الاسم</span><span className="detail-val">{r.name}</span></div>
         <div className="detail-row"><span className="detail-key">الجهة</span><span className="detail-val">{r.organization || '—'}</span></div>
-        <div className="detail-row"><span className="detail-key">البريد</span><span className="detail-val ltr">{r.email} <CopyBtn text={r.email} what="البريد" /></span></div>
-        <div className="detail-row"><span className="detail-key">الجوال</span><span className="detail-val ltr">{r.phone} <CopyBtn text={r.phone} what="الجوال" /></span></div>
+        <div className="detail-row"><span className="detail-key">البريد</span><span className="detail-val ltr">{r.email ? <>{r.email} <CopyBtn text={r.email} what="البريد" /></> : <span className="la-muted">للإدارة الكاتبة وحدها</span>}</span></div>
+        <div className="detail-row"><span className="detail-key">الجوال</span><span className="detail-val ltr">{r.phone ? <>{r.phone} <CopyBtn text={r.phone} what="الجوال" /></> : <span className="la-muted">للإدارة الكاتبة وحدها</span>}</span></div>
       </div>
       <div className="detail-section">
         <div className="detail-section-title">تفاصيل الطلب</div>

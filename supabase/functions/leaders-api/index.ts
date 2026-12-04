@@ -101,6 +101,7 @@ import * as CI from './cohort-intake.ts';
 import * as PP from './public-profile.ts';
 import { cleanBuild } from '../_shared/client-events.js';
 import { clientLevelOf, needsUpdate } from '../_shared/client-compat.js';
+import { contactForRole } from '../_shared/contact-mask.js';
 
 type Body = Record<string, any>;
 
@@ -1104,7 +1105,8 @@ async function handle(req: Request): Promise<Response> {
       const a = await A.adminFromToken(b.token);
       // المدير مستثنى من مفاتيح الميزات ليبنيها، إلا فتح القاعة المخفية (features.js)
       await FT.gate(action);
-      return await once('admin', a.id || a.email, () => admin[action](a, b, ctx));
+      // الإدارة للقراءة فقط لا تصلها أعمدة التواصل في أي رد (قرار المالك 2026-12-01): حارس واحد هنا لا في كل نقطة قراءة
+      return await once('admin', a.id || a.email, async () => contactForRole(a.role, await admin[action](a, b, ctx)));
     }
     throw new Fail('إجراء غير معروف', 400, 'unknown_action');
   } catch (e) {

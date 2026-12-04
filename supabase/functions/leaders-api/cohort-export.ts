@@ -7,7 +7,7 @@ import { all, allFor, audit, db, Fail } from './core.ts';
 import { cohortMemberIds } from './programs.ts';
 import { CHARTER_KEY } from './capstone.js';
 import { requireVisible, visibilityOfOrg } from './visibility.ts';
-import { coordPermissions } from './logic.js';
+import { coordPermissions, coordSeesAllStates } from './logic.js';
 import { exportCounts, exportInclude, exportRows, skippedRows, volumesOf, withoutContact } from './cohort-export.js';
 import { exportFormat, resolveScope } from './export-plan.js';
 import { listed } from './counting.ts';
@@ -31,7 +31,12 @@ async function passTallies(ids: string[]) {
 }
 
 type Body = Record<string, any>;
-type Actor = { kind: 'admin' | 'coordinator'; actor: string | null; orgId?: string | null; scores?: boolean };
+type Actor = { kind: 'admin' | 'coordinator'; actor: string | null; orgId?: string | null; scores?: boolean; allStates?: boolean };
+// الحالة في التصدير بصلاحية الحساب (قرار المالك 2026-12-02، coordSeesAllStates): المنسق بلا إذن «المبادرات» يصدّر
+// المعتمدة وحدها ولو طلب الكل، كما يراها في لوحته وكما يحمّلها (coord.doc-export). والمدير بطلبه
+const includeFor = (who: Actor, b: Body) => (who.kind === 'coordinator' && !who.allStates ? 'approved' : exportInclude(b.include));
+// والمستثنون لمن لا يرى غير المعتمدة: أسماء بلا سبب، فلا يُعرف منها من له وثيقة لم تُعتمد
+const skippedFor = (who: Actor, list: any[]) => (who.kind === 'coordinator' && !who.allStates ? list.map((x: any) => ({ ...x, reason: null })) : list);
 const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/i.test(String(v || ''));
 
 async function load(ids: string[], _include = 'approved') {
@@ -76,7 +81,7 @@ export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
   const m = await deps.members(String(b.cohort_id));
   if (!m) throw new Fail('الدفعة غير موجودة', 404);
   const orgId = who.kind === 'coordinator' ? String(who.orgId) : null;
-  const include = exportInclude(b.include);
+  const include = includeFor(who, b);
   const data = await deps.load(m.ids, include);
   // D18 كما في orgDoc: الجاهزية والدرجة للمنسق بصلاحية المستويات وموافقة المشارك معًا، والمدير يراها دائمًا
   const consented = new Set((data.people || []).filter((p: any) => orgShared(p)).map((p: any) => p.id));
@@ -84,7 +89,7 @@ export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
   const rows = withoutContact(exportRows({ ...data, orgId, include, pass: await tallies(deps, data, orgId) })).map((r: any) =>
     coordCells(who, consented, r));
   const volumes = volumesOf(rows);
-  const skipped = skippedRows({ ...data, orgId }, rows);
+  const skipped = skippedFor(who, skippedRows({ ...data, orgId }, rows));
   const counts = exportCounts(rows, skipped);
   await deps.audit(who.kind, who.actor, 'cohort_export', 'cohorts', m.cohort.id, null, {
     count: rows.length, scope: orgId ? 'organization' : 'cohort', organization_id: orgId, volumes: volumes.length, version: 'institutional', include,
@@ -98,10 +103,12 @@ export function adminExport(a: Admin, b: Body) {
 }
 
 export async function coordExport(c: any, b: Body) {
-  requireVisible(await visibilityOfOrg(c.organization_id), 'coord_initiatives');
-  // صلاحية المستويات من المساعد نفسه الذي يقرؤه coord.participants-export
+  // الصلاحيات من المساعد نفسه الذي يقرؤه coord.participants-export وcoord.doc-export: الصفوف بأسماء المشاركين فالقائمة
+  // والتصدير شرطان (كما في تنزيل المشاركين)، وغير المعتمدة بإذن «المبادرات» وحده، والمستويات بصلاحيتها
   const perms: any = coordPermissions(c.permissions, c.template);
-  return cohortExport({ kind: 'coordinator', actor: c.email || null, orgId: c.organization_id || null, scores: !!perms.scores }, b);
+  if (!perms.list || !perms.export) throw new Fail('صلاحيتك لا تشمل تصدير وثائق المبادرات', 403, 'forbidden');
+  requireVisible(await visibilityOfOrg(c.organization_id), 'coord_initiatives');
+  return cohortExport({ kind: 'coordinator', actor: c.email || null, orgId: c.organization_id || null, scores: !!perms.scores, allStates: coordSeesAllStates(perms) }, b);
 }
 
 // الجهة بكل دفعاتها (التصدير الموحد): المنسق جهته وحدها ويُرفض طلب جهة أخرى، والمدير أي جهة. الصفوف بالقاعدة نفسها (exportRows)،
@@ -112,13 +119,13 @@ async function orgExport(who: Actor, b: Body, deps: any) {
   if (s.error || !isUuid(s.id)) throw new Fail('حدد الجهة', 400);
   const m = await deps.orgMembers(s.id);
   if (!m) throw new Fail('الجهة غير موجودة', 404);
-  const include = exportInclude(b.include);
+  const include = includeFor(who, b);
   const data = await deps.load(m.ids, include);
   const consented = new Set((data.people || []).filter((p: any) => orgShared(p)).map((p: any) => p.id));
   const rows = withoutContact(exportRows({ ...data, orgId: s.id, include, pass: await tallies(deps, data, s.id) })).map((r: any) =>
     coordCells(who, consented, r));
   const volumes = volumesOf(rows);
-  const skipped = skippedRows({ ...data, orgId: s.id }, rows);
+  const skipped = skippedFor(who, skippedRows({ ...data, orgId: s.id }, rows));
   const counts = exportCounts(rows, skipped);
   await deps.audit(who.kind, who.actor, 'cohort_export', 'organizations', s.id, null, {
     count: rows.length, scope: 'organization', organization_id: s.id, volumes: volumes.length, version: 'institutional', include,

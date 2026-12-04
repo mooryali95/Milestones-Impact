@@ -1,7 +1,7 @@
 // تنزيل بيانات المشاركين (تصور 2026-12-01): مصفوفة الأدوار، والحجب بخلية «غير متاح»، وسطر التدقيق، واستبعاد حساب العرض والاختبار
 import './_test_env.ts';
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
-const { participantsExport } = await import('./participants-export.ts');
+const { participantsExport, coordParticipantsExport } = await import('./participants-export.ts');
 
 const O1 = '11111111-1111-1111-1111-111111111111';
 const O2 = '22222222-2222-2222-2222-222222222222';
@@ -155,4 +155,24 @@ Deno.test('المعاينة: العدد بلا قراءة ولا تسجيل، و
   await assertRejects(() => participantsExport(ADMIN, { scope: 'all', groups: ['status'] }, big), Error, 'حدها 400');
   const id: any = await participantsExport(ADMIN, { scope: 'all', groups: ['identity'] }, big);
   assertEquals(id.rows.length, 401);
+});
+
+// جاهزية الإطلاق 2026-12-04: مجموعة «المبادرة» للمنسق بإذن «المبادرات» وبمفتاح رؤية الجهة coord_initiatives معًا، كما تُحجب
+// المبادرات في لوحة الجهة وتصديرها وتحميل الوثيقة. الإدارة تحجبها للجهة فلا تخرج في Excel
+Deno.test('coord.participants-export: المبادرة تُحجب إن حجبتها الإدارة عن الجهة ولو كان للحساب إذن المبادرات', async () => {
+  const c = { organization_id: O1, email: 'c@a.sa', template: 'program', permissions: { list: true, export: true, initiatives: true } };
+  const asked: any[] = [];
+  const withVis = (coord_initiatives: boolean) => ({ ...deps([]), orgVis: async (id: string) => { asked.push(id); return { coord_initiatives }; } });
+  const shown: any = await coordParticipantsExport(c, { groups: ['identity', 'initiative'] }, withVis(true));
+  assertEquals(shown.groups, ['identity', 'initiative']);
+  const hidden: any = await coordParticipantsExport(c, { groups: ['identity', 'initiative'] }, withVis(false));
+  assertEquals(hidden.groups, ['identity']);
+  assertEquals(hidden.withheld, ['initiative']);
+  assertEquals(asked, [O1, O1]);
+  // بلا إذن المبادرات لا تُقرأ الرؤية أصلًا، ولا مبادرة
+  const none: any = await coordParticipantsExport({ ...c, permissions: { list: true, export: true } }, { groups: ['identity', 'initiative'] }, withVis(true));
+  assertEquals(none.groups, ['identity']);
+  assertEquals(asked.length, 2);
+  // والقائمة والتصدير شرطان كما كانا
+  await assertRejects(() => coordParticipantsExport({ ...c, permissions: { list: false, export: true, initiatives: true } }, {}, withVis(true)));
 });

@@ -106,13 +106,25 @@ Deno.test('فلتر الحالة: الافتراضي المعتمدة، وall ا
   assertEquals(bad.include, 'approved');
 });
 
-Deno.test('المنسق: كل وثائق جهته بكل حالاتها دون اشتراط الموافقة، ولا شيء من جهة أخرى، ومسجل', async () => {
+Deno.test('المنسق بإذن المبادرات: كل وثائق جهته بكل حالاتها دون اشتراط الموافقة، ولا شيء من جهة أخرى، ومسجل', async () => {
   const log: any[] = [];
-  const r: any = await cohortExport({ kind: 'coordinator', actor: 'c', orgId: 'o1' }, { cohort_id: C1, include: 'all' }, mixed(log));
+  const r: any = await cohortExport({ kind: 'coordinator', actor: 'c', orgId: 'o1', allStates: true }, { cohort_id: C1, include: 'all' }, mixed(log));
   assertEquals(r.rows.map((x: any) => x.participant_id).sort(), ['p1', 'p2']);
   assertEquals(r.skipped.map((x: any) => x.participant_id), ['p3']);
   assertEquals(log[0][0], 'coordinator');
   assertEquals([log[0][6].scope, log[0][6].organization_id, log[0][6].include], ['organization', 'o1', 'all']);
+});
+
+// قرار المالك 2026-12-02 (coordSeesAllStates): بلا إذن «المبادرات» المعتمدة وحدها ولو طُلب الكل، كاللوحة والتحميل،
+// والمستثنون بلا سبب فلا يُعرف منهم من له وثيقة لم تُعتمد (جاهزية الإطلاق 2026-12-04)
+Deno.test('المنسق بلا إذن المبادرات: المعتمدة وحدها ولو طلب الكل، والمستثنون بلا سبب، والسجل بما صُدّر فعلًا', async () => {
+  const log: any[] = [];
+  const r: any = await cohortExport({ kind: 'coordinator', actor: 'c', orgId: 'o1' }, { cohort_id: C1, include: 'all' }, mixed(log));
+  assertEquals(r.include, 'approved');
+  assertEquals(r.rows.map((x: any) => [x.participant_id, x.doc_status]), [['p1', 'approved']]);
+  assertEquals(r.counts, { approved: 1, preview: 0, skipped: 2 });
+  assertEquals(r.skipped.map((x: any) => x.reason), [null, null]);
+  assertEquals(log[0][6].include, 'approved');
 });
 
 // التصدير الموحد (قرار المالك 2026-11-30): الجهة بكل دفعاتها، والمنسق جهته وحدها، وسطر تدقيق بالفاعل والصيغة
@@ -163,4 +175,14 @@ Deno.test('حارس الوثيقة الواحدة: نسخة المالك وWord 
   assertEquals(docExportGuard({ kind: 'coordinator', orgId: 'o1' }, { format: 'approved' }, 'submitted').error, 'not_approved');
   assertEquals(docExportGuard({ kind: 'coordinator', orgId: 'o1' }, { format: 'preview' }, 'submitted'), { format: 'preview' });
   assertEquals(docExportGuard({ kind: 'admin', role: 'admin' }, { format: 'excel' }, 'approved').error, 'bad_format');
+});
+
+// الحارس على الحساب نفسه (coord.cohort-export): الصفوف بأسماء المشاركين، فالقائمة والتصدير شرطان قبل قراءة أي شيء
+Deno.test('coordExport: قالب «تنفيذي» أو حساب بلا القائمة أو بلا التصدير يُرفض بلا قراءة ولا سجل', async () => {
+  const { coordExport } = await import('./cohort-export.ts');
+  const { COORD_TEMPLATES } = await import('./logic.js');
+  for (const permissions of [COORD_TEMPLATES.executive, { list: false, export: true }, { list: true, export: false }]) {
+    const e: any = await assertRejects(() => coordExport({ organization_id: null, email: 'c@a.sa', permissions }, { cohort_id: C1, include: 'all' }));
+    assertEquals([e.status, e.code], [403, 'forbidden'], JSON.stringify(permissions));
+  }
 });

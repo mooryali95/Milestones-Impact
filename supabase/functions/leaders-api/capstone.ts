@@ -1520,6 +1520,8 @@ export async function coordDocExport(c: any, b: Body) {
   const perms = coordPermissions(c.permissions, c.template);
   // التحميل بصلاحية التصدير يُفحص في الخادم (قرار المالك 2026-12-02)، وبلا وسم بإذن «تحميل بلا وسم» وحده
   if (!perms.export) throw new Fail('التحميل بصلاحية التصدير من فريق البرنامج', 403, 'export');
+  // الوثيقة باسم المشارك، فتحميلها بصلاحية القائمة أيضًا كتنزيل المشاركين وتصدير المبادرات (جاهزية الإطلاق 2026-12-04)
+  if (!perms.list) throw new Fail('التحميل لمن يرى قائمة المشاركين', 403, 'list');
   const clean = b.clean === true;
   if (clean && !perms.clean_download) throw new Fail('التحميل بلا وسم بإذن من فريق البرنامج', 403, 'clean_download');
   const { data: st0 } = await db.from('capstones').select('status').eq('participant_id', p.id).maybeSingle();

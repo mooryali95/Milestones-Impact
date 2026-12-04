@@ -95,7 +95,8 @@ async function load(ps: any[], groups: string[], admin = false) {
 }
 
 const cohortVis = (id: string) => import('./visibility.ts').then((m) => m.visibilityOfCohort(id));
-const DEPS = { members: cohortMemberIds, people, advisorCohorts, cohortVis, load, audit };
+const orgVis = (id: string | null) => import('./visibility.ts').then((m) => m.visibilityOfOrg(id));
+const DEPS = { members: cohortMemberIds, people, advisorCohorts, cohortVis, orgVis, load, audit };
 
 // دفعات المستشار في النطاق المطلوب التي منحته الإدارة فيها «المبادرات» (advisorSeesInitiatives)
 async function advisorInitiativeCohorts(who: Who, b: Body, deps: any): Promise<Set<string>> {
@@ -200,11 +201,14 @@ export function adminParticipantsExport(a: Admin, b: Body) {
   return participantsExport({ kind: 'admin', actor: a.email, role: a.role }, b);
 }
 
-// المنسق: القائمة والتصدير شرطان (كما في لوحة الجهة)، والتواصل والمستوى بصلاحيتيهما، والمستوى بموافقة المشارك
-export function coordParticipantsExport(c: any, b: Body) {
+// المنسق: القائمة والتصدير شرطان (كما في لوحة الجهة)، والتواصل والمستوى بصلاحيتيهما، والمستوى بموافقة المشارك.
+// ومجموعة «المبادرة» بإذن الحساب وبمفتاح رؤية الجهة coord_initiatives معًا، كما تُحجب المبادرات في اللوحة والتحميل
+export async function coordParticipantsExport(c: any, b: Body, deps: any = DEPS) {
   const perms = coordPermissions(c.permissions, c.template);
   if (!perms.list || !perms.export) throw new Fail('صلاحيتك لا تشمل تنزيل قائمة المشاركين', 403, 'forbidden');
-  return participantsExport({ kind: 'coordinator', actor: c.email || null, orgId: c.organization_id || null, perms }, b);
+  const vis = perms.initiatives ? await deps.orgVis(c.organization_id || null) : null;
+  const seen = { ...perms, initiatives: perms.initiatives && vis?.coord_initiatives !== false };
+  return participantsExport({ kind: 'coordinator', actor: c.email || null, orgId: c.organization_id || null, perms: seen }, b, deps);
 }
 
 // مستشار الدفعة (مسؤولها، قرار المالك 2026-12-01): دفعاته وحدها، المستوى والحالة
