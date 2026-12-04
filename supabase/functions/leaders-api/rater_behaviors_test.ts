@@ -56,6 +56,16 @@ Deno.test('لا سلوكين لزميل ولا لمقيّم 360 للتطوير �
   assertEquals('behaviors' in (await raterGet({ t: TOKEN }) as any), false);
 });
 
+Deno.test('لا سلوكين لزميل أعلى يشغل خانة المدير: أُخبر المشارك أن مديره وحده يراهما', async () => {
+  const t = await setup();
+  t.participants[0].no_manager = 'senior';
+  assertEquals(await AG.behaviorsFor({ participant_id: PID, relation: 'manager', phase: 'pre' }), []);
+  assertEquals(await AG.behaviorsFor({ participant_id: PID, relation: 'manager', phase: 'post' }), []);
+  assertEquals('behaviors' in (await raterGet({ t: TOKEN }) as any), false);
+  t.participants[0].no_manager = null;
+  assertEquals(await AG.behaviorsFor({ participant_id: PID, relation: 'manager', phase: 'pre' }), ['أفوض المهام بوضوح', 'أستمع حتى النهاية']);
+});
+
 Deno.test('دعوة المدير تحمل السلوكين مرمّزين، وبلاهما كما كانت', () => {
   const plain = raterMail('أحمد', 'سارة', 'https://x/rate?t=1', 'pre');
   const withB = raterMail('أحمد', 'سارة', 'https://x/rate?t=1', 'pre', undefined, ['أفوض <b>بوضوح</b>']);
