@@ -11,7 +11,7 @@ import { advisedParticipantIds, currentGroupLinks, advisorCohortParticipantIds, 
 import { fallbackAdvisorId, fallbackExpert } from './fallback-advisor.ts';
 import { missingColumn } from './missing-column.ts';
 import { isCounted, listed } from './counting.ts';
-import { isGateModel, READ_CAP } from './model-review.js';
+import { initiativeReviewer, isGateModel, READ_CAP } from './model-review.js';
 
 type Body = Record<string, any>;
 
@@ -107,6 +107,75 @@ export async function resolveAdvisors(ps: { id: string; organization_id?: string
     out.set(pid, { expert: e ? (r.via === 'fallback' ? { ...e, via: 'fallback' } : e) : null, cohort_id: x.cohort_id, reason: e ? referralReason(r.via, { organization_id: x.org }) : null, cohort: x.row ?? null });
   }
   return out;
+}
+
+// ════════════════════════════════════════════════════════════════
+// مراجع المبادرة: المستوى الرابع والأعلى لمراجعة وثيقة المبادرة وحدها (قرار المالك 2026-12-04)
+// ════════════════════════════════════════════════════════════════
+// المصدر الواحد لمن يراجع المبادرة ويقرر فيها ويصله إشعارها: المُسنَد صراحة (capstones.reviewer_expert_id) إن كان معتمدًا
+// للرحلة، وإلا advisorOf كما هو. الإرشاد والرحلة والمجموعات والجلسات تبقى على advisorOf. القاعدة الخالصة في initiativeReviewer.
+// قبل الترحيل (العمود غائب): لا إسناد، والمراجع الافتراضي كما كان. وتعذّر القراءة غيره يرمي 503: الصلاحية لا تُحسم بتخمين
+const REVIEWER_BUSY = 'تعذّر تحديد مراجع المبادرة الآن، حاول بعد قليل';
+async function assignedReviewerIds(ids: string[] | null): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  // المُسنَدة قليلة: صفوفها وحدها (reviewer_expert_id غير فارغ) بصفحات، ومقيدة بالمعرّفات حين تُعطى
+  const parts = ids ? Array.from({ length: Math.ceil(ids.length / 150) }, (_, i) => ids.slice(i * 150, i * 150 + 150)) : [null];
+  for (const part of parts) {
+    for (let from = 0; ; from += 1000) {
+      let q = db.from('capstones').select('participant_id, reviewer_expert_id').not('reviewer_expert_id', 'is', null);
+      if (part) q = q.in('participant_id', part);
+      const { data, error } = await q.order('participant_id').range(from, from + 999);
+      if (error) { if (missingColumn(error)) return out; throw new Fail(REVIEWER_BUSY, 503, 'busy'); }
+      for (const r of (data || []) as any[]) if (r.reviewer_expert_id) out.set(r.participant_id, r.reviewer_expert_id);
+      if ((data || []).length < 1000) break;
+    }
+  }
+  return out;
+}
+// المعتمدون للرحلة من المعرّفات المُسنَدة (journeyApproved)، فالمُسنَد الذي رُفعت عنه الخدمة يُرجع إلى الافتراضي
+async function approvedById(want: string[]) {
+  return new Map((want.length ? await expertsByIds([...new Set(want)]) : []).filter(journeyApproved).map((e: any) => [e.id, e]));
+}
+
+/** مراجع مبادرة المشارك: المُسنَد المعتمد ثم advisorOf. التجريبي null كما في advisorOf */
+export async function initiativeReviewerOf(p: { id: string; organization_id?: string | null; is_demo?: boolean | null }) {
+  if (p.is_demo) return null;
+  const id = (await assignedReviewerIds([p.id])).get(p.id);
+  const assigned = id ? (await approvedById([id])).get(id) || null : null;
+  return initiativeReviewer(assigned, assigned ? null : await advisorOf(p));
+}
+
+/** initiativeReviewerOf لمشاركين كثيرين بقراءات معدودة: resolveAdvisors نفسه، ثم المُسنَد المعتمد فوقه. الشكل نفسه
+ *  (expert وcohort_id وreason وcohort)، ومعه default: مراجع المستشار الافتراضي حين يغلبه المُسنَد (للعرض). المجهول يغيب كما هو */
+export async function initiativeReviewersOf(ps: { id: string; organization_id?: string | null; is_demo?: boolean | null }[], opts: { whole?: boolean } = {}) {
+  const base = await resolveAdvisors(ps, opts);
+  const live = ps.filter((p) => p?.id && !p.is_demo).map((p) => p.id);
+  if (!live.length) return base as Map<string, { expert: any; cohort_id: string | null; reason?: string | null; cohort?: any; default?: any }>;
+  const want = new Set(live);
+  const ids = await assignedReviewerIds(opts.whole ? null : live);
+  const ok = await approvedById([...ids.entries()].filter(([pid]) => want.has(pid)).map(([, e]) => e));
+  const out = new Map<string, { expert: any; cohort_id: string | null; reason?: string | null; cohort?: any; default?: any }>(base);
+  for (const [pid, eid] of ids) {
+    const e = want.has(pid) ? ok.get(eid) : null;
+    if (!e) continue;
+    const x: any = out.get(pid) || { cohort_id: null };
+    out.set(pid, { ...x, expert: initiativeReviewer(e, null), reason: null, default: x.expert });
+  }
+  return out;
+}
+export async function initiativeReviewerMap(ps: { id: string; organization_id?: string | null; is_demo?: boolean | null }[]) {
+  return new Map([...(await initiativeReviewersOf(ps)).entries()].map(([pid, x]) => [pid, x.expert]));
+}
+
+/** نطاق الخبير في المبادرات: مشاركوه (myParticipantIds) إلا من أُسندت مبادرته إلى غيره، ومعهم من أُسندت إليه هو.
+ *  قائمة xp.capstones والإجراء الجماعي و«للقراءة». المُسنَد غير المعتمد لا يُحتسب (يبقى للمستشار الافتراضي) */
+export async function myInitiativeParticipantIds(expertId: string, mine?: string[]) {
+  const [own, ids] = await Promise.all([mine ? Promise.resolve(mine) : myParticipantIds(expertId), assignedReviewerIds(null)]);
+  if (!ids.size) return own;
+  const ok = await approvedById([...ids.values()]);
+  const out = new Set(own.filter((pid) => { const a = ids.get(pid); return !a || !ok.has(a) || a === expertId; }));
+  if (ok.has(expertId)) for (const [pid, a] of ids) if (a === expertId) out.add(pid);
+  return [...out];
 }
 
 // تغطية المشرف الافتراضي الآن: من يصلهم عبر المستوى الثالث، وعددهم في كل دفعة، ومن لا يصل أحدًا (بلا محكّم ولا احتياطي).
@@ -226,7 +295,9 @@ export async function reviews(e: any) {
   // خدمة الرحلة وحدها: الإسناد القديم في cohorts لا يفتح تسليمات المشاركين لمن رُفعت عنه
   if (!journeyApproved(e)) return { success: true, items: [], advisor: false };
   const ids = await myParticipantIds(e.id);
-  if (!ids.length) return { success: true, items: [], advisor: false };
+  // وثائق المبادرات بنطاق مراجعها (myInitiativeParticipantIds): المُسنَدة إليه وإن لم يكن مستشار صاحبها، لا المُسنَدة لغيره
+  const capIds = await myInitiativeParticipantIds(e.id, ids);
+  if (!ids.length && !capIds.length) return { success: true, items: [], advisor: false };
   // كان الاستعلام يطلب learning_models.rubric، وهو عمود لا وجود له، فيفشل ويُبتلع خطؤه وتظهر القائمة فارغة دائمًا:
   // المستشار لا يرى ما ينتظر تقييمه. المعيار من labels.js (RUBRIC_SCALE) لا من القاعدة. وخطأ القراءة يُقال ولا يُبتلع.
   // H12/NEW-2: كان سقف المئتين صامتًا ويشمل المقروء والمعاد، فيُنقص ما ينتظر القراءة دون أن يُقال. الآن المنتظر وحده
@@ -241,16 +312,18 @@ export async function reviews(e: any) {
   if (pend.error || recent.error) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
   // وثيقة المبادرة المسلّمة بوابة في «للقراءة» (R2، القسم 11): كانت خارج الطابور، فلا تصل المستشار إلا ببريد قد يسقط
   const caps = await db.from('capstones').select('participant_id, status, submitted_at, revisions, participants(full_name, organization_name)', { count: 'exact' })
-    .in('participant_id', ids).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(READ_CAP);
+    .in('participant_id', capIds).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(READ_CAP);
   if (caps.error) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
   // الأقدم تسليمًا أولًا فيبقى الأطول انتظارًا تحت السقف. والعددان من الأرقام (isCounted، C4): حساب الاختبار يُعرض ولا يُعدّ،
   // فيطابق «للقراءة» بندي model وcapstone في صندوق الخبير (expertQueue)
-  const { data: flags, error: fErr } = await listed(db.from('participants').select('id, is_test').in('id', ids));
+  const { data: flags, error: fErr } = await listed(db.from('participants').select('id, is_test').in('id', [...new Set([...ids, ...capIds])]));
   if (fErr) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
-  const testIds = new Set((flags || []).filter((p: any) => !isCounted(p)).map((p: any) => p.id));
+  const testAll = new Set((flags || []).filter((p: any) => !isCounted(p)).map((p: any) => p.id));
   const cnt = async (table: string, n: number | null) => {
-    if (!testIds.size) return n;
-    const { count, error } = await db.from(table).select('participant_id', { count: 'exact', head: true }).in('participant_id', [...testIds]).eq('status', 'submitted');
+    // لكل جدول نطاقه: البطاقات والنماذج بمشاركيه، والوثائق بنطاق المبادرات
+    const testIds = (table === 'capstones' ? capIds : ids).filter((id) => testAll.has(id));
+    if (!testIds.length) return n;
+    const { count, error } = await db.from(table).select('participant_id', { count: 'exact', head: true }).in('participant_id', testIds).eq('status', 'submitted');
     if (error) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
     return n == null ? null : Math.max(0, n - (count || 0));
   };
@@ -303,7 +376,8 @@ export async function capstoneReview(e: any, b: Body) {
   if (!journeyApproved(e)) throw new Fail('هذا المشارك ليس من دفعتك', 403);
   const { data: p } = await db.from('participants').select('id, organization_id, is_demo').eq('id', String(b.participant_id || '')).maybeSingle();
   if (!p) throw new Fail('المشارك غير موجود', 404);
-  const adv = await advisorOf(p as any);
+  // مراجع المبادرة (initiativeReviewerOf): المُسنَد يغلب، والمستشار الأصلي لا يقرر فيما أُسند لغيره
+  const adv = await initiativeReviewerOf(p as any);
   if (adv?.id !== e.id) throw new Fail('هذا المشارك ليس من دفعتك', 403);
   const { adminReview } = await import('./capstone.ts');
   const r: any = await adminReview({ email: e.email, id: e.id } as any, { ...b, participant_id: (p as any).id }, 'system');
@@ -314,7 +388,7 @@ export async function capstoneCoreUpdate(e: any, b: Body) {
   if (!journeyApproved(e)) throw new Fail('هذا المشارك ليس من دفعتك', 403);
   const { data: p } = await db.from('participants').select('id, organization_id, is_demo').eq('id', String(b.participant_id || '')).maybeSingle();
   if (!p) throw new Fail('المشارك غير موجود', 404);
-  const adv = await advisorOf(p as any);
+  const adv = await initiativeReviewerOf(p as any);
   if (adv?.id !== e.id) throw new Fail('هذا المشارك ليس من دفعتك', 403);
   const { coreUpdateDecide } = await import('./capstone.ts');
   return await coreUpdateDecide({ email: e.email, id: e.id }, { ...b, participant_id: (p as any).id }, 'advisor');

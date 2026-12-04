@@ -158,7 +158,7 @@ export const decidedByAr = (kind, { returned = false, obj = 'ه' } = {}) => {
   return `${returned ? 'أعاد' : 'اعتمد'}${k === 'admin' ? 'ت' : ''}${obj} ${DECIDER_AR[k]}`;
 };
 // مراجع الوثيقة في لوحة الإدارة (reviewer.state من الخادم): عمود «المراجع» وعرض «بلا مراجع»
-export const REVIEWER_STATE_AR = Object.freeze({ assigned: 'مستشار معيَّن', fallback: 'المشرف الافتراضي', none: 'بلا مراجع' });
+export const REVIEWER_STATE_AR = Object.freeze({ assigned: 'مستشار معيَّن', fallback: 'المشرف الافتراضي', none: 'بلا مراجع', assigned_override: 'مُسنَد' });
 export const NO_REVIEWER_VIEW = 'no_reviewer';
 // النموذج البوابة (بطاقة المبادرة): حالته بانتظار الاعتماد لا «سُلّم»، والاعتماد قرار
 export const MODEL_GATE_STATUS = Object.freeze({

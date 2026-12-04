@@ -45,9 +45,10 @@ export function listQuery(b: Body = {}, readyOn = false) {
 async function baseSet(scope: ListScope) {
   const msg = 'تعذّر قراءة المبادرات الآن، حاول بعد قليل';
   if (scope.kind === 'xp') {
-    const { myParticipantIds } = await import('./advisor.ts');
+    const { myInitiativeParticipantIds } = await import('./advisor.ts');
     // journey-guard: xp.capstones وxp.capstones-export خارج XP_NO_JOURNEY، فيرفض الموجّه من لا خدمة رحلة له قبل الوصول هنا
-    const ids = await myParticipantIds(scope.expertId);
+    // نطاق المبادرات: مشاركوه إلا المُسنَدة لغيره، ومعهم المُسنَدة إليه (myInitiativeParticipantIds)
+    const ids = await myInitiativeParticipantIds(scope.expertId);
     if (!ids.length) return { people: [], caps: [], cards: [] };
     const [people, caps, cards] = await Promise.all([
       allFor(ids, () => listed(db.from('participants').select(P_COLS)).order('id'), 'id'),
@@ -71,10 +72,11 @@ async function computed(scope: ListScope, legacy: boolean) {
   const card = new Set(cards.map((c: Row) => c.participant_id));
   const base = (people as Row[]).filter((p) => !legacy || cap.has(p.id) || card.has(p.id));
   // المراجع والدفعة من resolveAdvisors (pickCohort نفسها)، بقراءات معدودة للجميع. تعذّره: المراجع مجهول ولا خيارات له
-  const { resolveAdvisors } = await import('./advisor.ts');
+  // مراجع المبادرة (initiativeReviewersOf): المُسنَد صراحة يغلب، ثم resolveAdvisors كما هو
+  const { initiativeReviewersOf } = await import('./advisor.ts');
   const { reviewerState } = await import('./model-review.js');
   let adv: Map<string, any> | null = null;
-  try { adv = await resolveAdvisors(base as any[], { whole: scope.kind === 'admin' }); } catch (e) { console.error('initiative list reviewers:', (e as Error)?.message || e); }
+  try { adv = await initiativeReviewersOf(base as any[], { whole: scope.kind === 'admin' }); } catch (e) { console.error('initiative list reviewers:', (e as Error)?.message || e); }
   // إعداد البرنامج لمن قد يكون «بانتظار الراعي»، بالدفعة التي عرفها resolveAdvisors (لا قراءة لكل صف)
   const cohortOfRow = adv ? new Map([...adv.entries()].filter(([, a]) => a.cohort !== undefined).map(([id, a]) => [id, a.cohort])) : null;
   // ومعه إعداد المقدَّمة والمعادة لمهل الانتظار لكل طرف (المرحلة 4)، في القراءة المعدودة نفسها
@@ -95,7 +97,7 @@ async function computed(scope: ListScope, legacy: boolean) {
       participant_id: p.id, participants: p, cap: c, has_card: card.has(p.id),
       full_name: p.full_name || null, organization: p.organization_name || null, org_id: p.organization_id || null, scope: p.work_scope || null,
       cohort_id: a?.cohort_id || null, cohort: a ? a.cohort ?? null : undefined, initiative_stage: stage,
-      reviewer: state ? { state, name: expert?.full_name || null } : null, reviewer_id: expert?.id || null,
+      reviewer: state ? { state, name: expert?.full_name || null, ...(state === 'assigned_override' ? { default_name: a?.default?.full_name || null } : {}) } : null, reviewer_id: expert?.id || null,
       status: c ? c.status : card.has(p.id) ? 'draft' : null,
       readiness: c?.readiness ?? null, revisions: c?.revisions ?? 0, submitted_at: c?.submitted_at || null, reviewed_at: c?.reviewed_at || null,
       score: c?.score ?? null, sponsor_status: c?.sponsor_status || null, sponsor_state: c ? sponsorState(c) : null, approved_at: c?.approved_at || null,

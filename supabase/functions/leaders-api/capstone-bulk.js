@@ -11,6 +11,8 @@ export const BULK_IDS_MAX = 5000;
 export const BULK_NAMES_MAX = 50;
 
 export const BULK_ACTION_AR = Object.freeze({ remind: 'ذكّر', assign_reviewer: 'أسند مراجعًا', approve: 'اعتمد المحددة' });
+// خيار إعادة المبادرة إلى مراجعها الافتراضي في منتقي المراجع (expert_id: null)
+export const REVIEWER_DEFAULT_AR = 'أعد إلى المراجع الافتراضي';
 export const BULK_DONE_AR = Object.freeze({ remind: 'ذُكّر', assign_reviewer: 'أُسند', approve: 'اعتُمد' });
 // أسباب الاستثناء في المعاينة
 export const BULK_SKIP_AR = Object.freeze({
@@ -20,12 +22,13 @@ export const BULK_SKIP_AR = Object.freeze({
   in_review: 'ليست بانتظار القائد',
   forbidden: 'ليست من مشاركيك',
   missing: 'غير موجودة',
+  not_started: 'لم تبدأ: الإسناد يحتاج وثيقة مبادرة',
 });
 export const BULK_REFUSED_AR = 'الإجراء الجماعي للتذكير والإسناد والاعتماد وحدها؛ القبول والإعادة قرار فردي';
 
 /** «سيُعتمد {n}، ويُستثنى {m}: …» من رد المعاينة */
 export function bulkConfirmAr(action, dry) {
-  const verb = { remind: 'سيُذكَّر', assign_reviewer: 'سيُسند مراجع لـ', approve: 'سيُعتمد' }[action] || 'سيُنفَّذ على';
+  const verb = action === 'assign_reviewer' && dry && dry.expert === null ? 'ستُعاد إلى المراجع الافتراضي' : action === 'assign_reviewer' && dry?.expert?.name ? `سيُسند ${dry.expert.name} مراجعًا لـ` : { remind: 'سيُذكَّر', assign_reviewer: 'سيُسند مراجع لـ', approve: 'سيُعتمد' }[action] || 'سيُنفَّذ على';
   const n = dry?.eligible ?? 0;
   const m = (dry?.skipped || []).length;
   return `${verb} ${n}${m ? `، ويُستثنى ${m}` : ''}`;

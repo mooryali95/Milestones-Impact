@@ -994,6 +994,9 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.participants-export': (a, b) => PX.adminParticipantsExport(a, b),
   'admin.capstone-quality': () => X.adminQualityReport(),
   'admin.capstone-review': (a, b) => A.writer(a, X.adminReview, b),
+  // إسناد مراجع لمبادرة واحدة أو إعادتها إلى الافتراضي (المستوى الرابع لمراجعة المبادرة)، وقائمة المعتمدين للرحلة للمنتقي
+  'admin.capstone-reviewer': (a, b) => A.writer(a, CBK.adminSetReviewer, b),
+  'admin.capstone-reviewer-options': () => CBK.reviewerOptions(),
   'admin.capstone-appeal': (a, b) => A.writer(a, X.adminAppeal, b),
   'admin.capstone-sponsor': (a, b) => A.writer(a, X.adminSponsor, b),
   // اعتماد المقبولة المعلقة (قرار المالك 2026-12-02): dry يعرض العدد أولًا، والتنفيذ مدقق لكل وثيقة

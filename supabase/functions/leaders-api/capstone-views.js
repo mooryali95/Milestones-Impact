@@ -165,7 +165,7 @@ export function predicates(q, { match = null } = {}) {
   if (q.org) out.org = (x) => (x.org_id || '') === q.org;
   if (q.scope) out.scope = (x) => (x.scope || '') === q.scope;
   if (q.cohort) out.cohort = (x) => (x.cohort_id || '') === q.cohort;
-  if (q.reviewer) out.reviewer = (x) => (q.reviewer === 'none' ? x.reviewer?.state === 'none' : q.reviewer === 'fallback' ? x.reviewer?.state === 'fallback' : x.reviewer_id === q.reviewer);
+  if (q.reviewer) out.reviewer = (x) => (['none', 'fallback', 'assigned_override'].includes(q.reviewer) ? x.reviewer?.state === q.reviewer : x.reviewer_id === q.reviewer);
   if (q.ready && READY_BANDS[q.ready]) out.ready = (x) => inReadyBand(x.readiness, q.ready);
   if (q.waited && WAITED_DAYS[q.waited]) out.waited = (x) => x.waited_days != null && x.waited_days > WAITED_DAYS[q.waited];
   if (q.decided === 'none') out.decided = (x) => !x.decided;

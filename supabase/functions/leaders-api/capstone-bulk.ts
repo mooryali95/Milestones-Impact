@@ -1,8 +1,8 @@
 // ════════════════════════════════════════════════════════════════
 // الإجراءات الجماعية على المبادرات (تصور صفحة المبادرات، المرحلة 5، قرار المالك 4)
 // ════════════════════════════════════════════════════════════════
-// admin.capstones-bulk (A.writer) وxp.capstones-bulk (نطاق الخبير myParticipantIds، وفحص advisorOf لكل بند عند التنفيذ).
-// الجسم: { op: remind|assign_reviewer|approve, ids? | filters?, expert_id?, dry, batch_id?, offset? }. غير ذلك 400: القبول والإعادة لا جماعي لهما.
+// admin.capstones-bulk (A.writer) وxp.capstones-bulk (نطاق الخبير myInitiativeParticipantIds، وفحص initiativeReviewerOf لكل بند عند التنفيذ).
+// الجسم: { op: remind|assign_reviewer|approve, ids? | filters?, expert_id (assign_reviewer: معرّف خبير معتمد للرحلة، أو null لإعادة الافتراضي), dry, batch_id?, offset? }. غير ذلك 400: القبول والإعادة لا جماعي لهما.
 // المعاينة (dry) تعيد العدد والمؤهل وأول 50 اسمًا والمستثنى بسببه. التنفيذ 50 بندًا في الطلب على الأكثر، لكل بند محاولته وسطر تدقيقه
 // بـbatch_id والطريقة bulk والصفة، بلا أسماء (المعرّفات وحدها). والمجموعة المؤهلة تُحسب في المعاينة والتنفيذ بالدالة نفسها (eligibility).
 import { audit, db, Fail } from './core.ts';
@@ -18,7 +18,7 @@ const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 const cleanIds = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(String).filter(isUuid))].slice(0, BULK_IDS_MAX);
 
 // للاختبارات: بدائل أفعال البند (التذكير والإسناد والاعتماد) دون بريد ولا شبكة
-type Doers = { approve: (actor: BulkActor, p: any) => Promise<'done' | 'stale'>; remind: (actor: BulkActor, p: any) => Promise<'done' | 'skipped'>; assign: (actor: BulkActor, p: any, b: Body) => Promise<void> };
+type Doers = { approve: (actor: BulkActor, p: any) => Promise<'done' | 'stale'>; remind: (actor: BulkActor, p: any) => Promise<'done' | 'skipped'>; assign: (actor: BulkActor, p: any, expertId: string | null, batchId: string) => Promise<'done' | 'same'> };
 let doers: Doers | null = null;
 export function _bulkDoers(d: Partial<Doers> | null) { doers = d ? { ...defaultDoers, ...d } as Doers : null; }
 
@@ -34,10 +34,11 @@ const defaultDoers: Doers = {
     const r: any = await sendNudges(sender, [p.id]);
     return r.sent ? 'done' : 'skipped';
   },
-  assign: async (actor, p, b) => {
+  // إسناد مراجع المبادرة (المستوى الرابع، initiativeReviewerOf) بالدالة الواحدة نفسها التي يستدعيها الإسناد الفردي.
+  // كان يفتح طلب خبير (adminAssign)، فلا يغيّر من يراجع المبادرة؛ adminAssign باقٍ لطلبات الخدمة كما هو
+  assign: async (actor, p, expertId, batchId) => {
     if (actor.kind !== 'admin') throw new Fail('الإسناد للإدارة وحدها', 403, 'forbidden');
-    const { adminAssign } = await import('./experts.ts');
-    await adminAssign(actor.admin, { participant_id: p.id, role: 'advisor', expert_id: b.expert_id, reason: b.reason });
+    return await setReviewer({ email: actor.admin.email }, p, expertId, { method: 'bulk', batch_id: batchId });
   },
 };
 const act = () => doers || defaultDoers;
@@ -73,8 +74,9 @@ async function eligibility(actor: BulkActor, action: string, items: Item[]) {
   let pool = items;
   if (actor.kind === 'xp') {
     // journey-guard: xp.capstones-bulk خارج XP_NO_JOURNEY، فيرفض الموجّه من لا خدمة رحلة له قبل الوصول هنا
-    const { myParticipantIds } = await import('./advisor.ts');
-    const mine = new Set(await myParticipantIds(actor.expert.id));
+    // نطاق المبادرات (myInitiativeParticipantIds): المُسنَدة إليه معها، والمُسنَدة لغيره خارجها
+    const { myInitiativeParticipantIds } = await import('./advisor.ts');
+    const mine = new Set(await myInitiativeParticipantIds(actor.expert.id));
     pool = items.filter((x) => mine.has(x.id) || (skipped.push({ id: x.id, name: null, reason: 'forbidden' }), false));
   }
   const ids = pool.map((x) => x.id);
@@ -104,7 +106,7 @@ async function eligibility(actor: BulkActor, action: string, items: Item[]) {
       const [c, p] = await Promise.all([
         db.from('capstones').select('participant_id, status').in('participant_id', part),
         // counting-exempt: صفوف المحددة نفسها لفعل البند، لا عدّ
-        db.from('participants').select('id, full_name, email, organization_id, is_demo').in('id', part),
+        db.from('participants').select('id, full_name, email, organization_id, is_demo, is_test, status').in('id', part),
       ]);
       if (c.error || p.error) throw new Fail('تعذّر قراءة المحددة الآن، حاول بعد قليل', 503, 'busy');
       for (const r of (c.data || []) as any[]) st.set(r.participant_id, r.status);
@@ -114,13 +116,17 @@ async function eligibility(actor: BulkActor, action: string, items: Item[]) {
       if (!ps.has(x.id)) { skipped.push({ ...x, reason: 'missing' }); continue; }
       const s = st.get(x.id) || null;
       if (action === 'remind' && s && !['draft', 'returned'].includes(s)) { skipped.push({ ...x, reason: 'in_review' }); continue; }
+      // الإسناد على صف المبادرة نفسه: من لم يبدأ لا صف له، ولا يُنشأ له صف بالإسناد
+      if (action === 'assign_reviewer' && !s) { skipped.push({ ...x, reason: 'not_started' }); continue; }
       eligible.push(x); people.set(x.id, ps.get(x.id));
     }
   }
   return { eligible, skipped, people };
 }
 
-const ACTION_AUDIT: Record<string, string> = { remind: 'capstone.bulk-remind', assign_reviewer: 'capstone.bulk-assign-reviewer', approve: 'capstone.bulk-approve' };
+// سطر تدقيق إسناد مراجع المبادرة: الجماعي والفردي (setReviewer)
+export const REVIEWER_AUDIT = Object.freeze({ bulk: 'capstone.bulk-assign_reviewer', single: 'capstone.assign_reviewer' });
+const ACTION_AUDIT: Record<string, string> = { remind: 'capstone.bulk-remind', assign_reviewer: REVIEWER_AUDIT.bulk, approve: 'capstone.bulk-approve' };
 
 async function auditItem(actor: BulkActor, action: string, id: string, before: string | null, after: Record<string, unknown>) {
   if (actor.kind === 'admin') await audit('admin', actor.admin.email, ACTION_AUDIT[action], 'capstones', id, { status: before }, { ...after, role: 'admin', method: 'bulk' });
@@ -132,12 +138,14 @@ export async function bulk(actor: BulkActor, b: Body) {
   const action = String(b.op || '');
   if (!BULK_ACTIONS.includes(action as any)) throw new Fail(BULK_REFUSED_AR, 400, 'bad_action');
   if (actor.kind === 'xp' && !BULK_XP_ACTIONS.includes(action as any)) throw new Fail('إسناد المراجع للإدارة وحدها', 400, 'bad_action');
-  if (action === 'assign_reviewer' && !isUuid(String(b.expert_id || ''))) throw new Fail('اختر المراجع');
+  // null أو '' يعيد المبادرة إلى مراجعها الافتراضي، وغيره خبير موجود معتمد للرحلة
+  const expert = action === 'assign_reviewer' ? await reviewerArg(b) : null;
   const items = await targets(actor, b);
   const { eligible, skipped, people } = await eligibility(actor, action, items);
   if (b.dry !== false) {
     // optional-exempt: عدد المبادرات المحددة للمعاينة، لا عدّ نشاط ولا ورشة
-    return { success: true, op: action, count: items.length, eligible: eligible.length, names: eligible.slice(0, BULK_NAMES_MAX).map((x) => x.name || '—'), skipped };
+    return { success: true, op: action, count: items.length, eligible: eligible.length, names: eligible.slice(0, BULK_NAMES_MAX).map((x) => x.name || '—'), skipped,
+      ...(action === 'assign_reviewer' ? { expert: expert ? { id: expert.id, name: expert.full_name || null } : null } : {}) };
   }
   const batch_id = isUuid(String(b.batch_id || '')) ? String(b.batch_id) : crypto.randomUUID();
   const offset = Math.max(0, Math.floor(Number(b.offset)) || 0);
@@ -150,9 +158,9 @@ export async function bulk(actor: BulkActor, b: Body) {
     const p = people.get(x.id);
     try {
       if (!p?.id) throw new Fail('تعذّر قراءة المشارك', 503, 'busy');
-      // المستشار: يُعاد الفحص لكل بند قبل الفعل (advisorOf: خبير المجموعة يغلب مستشار الدفعة)
+      // المستشار: يُعاد الفحص لكل بند قبل الفعل (initiativeReviewerOf: المُسنَد ثم خبير المجموعة ثم مستشار الدفعة)
       if (actor.kind === 'xp') {
-        const { advisorOf } = await import('./advisor.ts');
+        const { initiativeReviewerOf } = await import('./advisor.ts');
         // يُعاد قراءة المشارك إن نقصت حقول النطاق، فلا يُحسم المستشار على قيم ناقصة
         let q = p;
         if (!('organization_id' in p) || !('is_demo' in p)) {
@@ -160,7 +168,7 @@ export async function bulk(actor: BulkActor, b: Body) {
           if (error || !data) throw new Fail('تعذّر قراءة المشارك', 503, 'busy');
           q = data;
         }
-        const adv = await advisorOf({ id: q.id, organization_id: q.organization_id ?? null, is_demo: q.is_demo ?? null });
+        const adv = await initiativeReviewerOf({ id: q.id, organization_id: q.organization_id ?? null, is_demo: q.is_demo ?? null });
         if (adv?.id !== actor.expert.id) throw new Fail('ليست من مشاركيك', 403, 'forbidden');
       }
       if (action === 'approve') {
@@ -172,8 +180,8 @@ export async function bulk(actor: BulkActor, b: Body) {
         if (r !== 'done') { failed.push({ id: x.id, name: x.name, error: 'لا تذكير مناسب الآن أو ذُكّر مؤخرًا' }); continue; }
         await auditItem(actor, action, x.id, null, { batch_id });
       } else {
-        await act().assign(actor, p, b);
-        await auditItem(actor, action, x.id, null, { expert_id: b.expert_id, batch_id });
+        // سطر التدقيق في setReviewer نفسها (الفردي والجماعي معًا)
+        await act().assign(actor, p, expert?.id || null, batch_id);
       }
       done += 1;
     } catch (e) {
@@ -189,5 +197,88 @@ export async function bulk(actor: BulkActor, b: Body) {
 }
 
 export const adminBulk = (a: Admin, b: Body) => bulk({ kind: 'admin', admin: a }, b);
-// نطاق الخبير من جلسته وحدها (e.id): myParticipantIds في المعاينة، وadvisorOf لكل بند في التنفيذ
+// نطاق الخبير من جلسته وحدها (e.id): myInitiativeParticipantIds في المعاينة، وinitiativeReviewerOf لكل بند في التنفيذ
 export async function xpBulk(e: any, b: Body) { return await bulk({ kind: 'xp', expert: { id: e.id, email: e.email, full_name: e.full_name || null } }, b); }
+
+// ════════════════════════════════════════════════════════════════
+// إسناد مراجع المبادرة (قرار المالك 2026-12-04): المستوى الرابع والأعلى لمراجعة المبادرة وحدها (initiativeReviewerOf)
+// ════════════════════════════════════════════════════════════════
+// الدالة الواحدة للإسناد الفردي (admin.capstone-reviewer) والجماعي (op assign_reviewer). تكتب capstones.reviewer_expert_id
+// على صف موجود وحده، وسطر تدقيق بالمعرّفات وحدها، وإن كانت مقدَّمة وتغيّر مراجعها يصل الجديد بريد «بانتظار مراجعتك» نفسه
+
+/** expert_id من الجسم: null أو '' يعيد الافتراضي، وغيره يجب أن يكون خبيرًا موجودًا معتمدًا للرحلة (journeyApproved) */
+export async function reviewerArg(b: Body) {
+  if (!('expert_id' in b)) throw new Fail('اختر المراجع');
+  const raw = b.expert_id == null ? '' : String(b.expert_id).trim();
+  if (!raw) return null;
+  if (!isUuid(raw)) throw new Fail('المراجع غير صالح');
+  const { data, error } = await db.from('experts').select('id, full_name, status, roles').eq('id', raw).maybeSingle();
+  if (error) throw new Fail('تعذّر قراءة الخبير الآن، حاول بعد قليل', 503, 'busy');
+  const { journeyApproved } = await import('./logic.js');
+  if (!data) throw new Fail('الخبير غير موجود', 404);
+  if (!journeyApproved(data)) throw new Fail('الخبير غير معتمد لخدمة الرحلة، فلا يُسند إليه', 400, 'not_approved');
+  return data as { id: string; full_name: string | null };
+}
+
+export async function setReviewer(by: { email: string }, p: any, expertId: string | null, opts: { method: 'bulk' | 'single'; batch_id?: string }): Promise<'done' | 'same'> {
+  const { data: c, error } = await db.from('capstones').select('participant_id, status, reviewer_expert_id').eq('participant_id', p.id).maybeSingle();
+  if (error) throw new Fail('تعذّر قراءة المبادرة الآن، حاول بعد قليل', 503, 'busy');
+  if (!c) throw new Fail('لم يبدأ المشارك مبادرته بعد، فلا مراجع يُسند لها', 409, 'not_started');
+  const prev = (c as any).reviewer_expert_id || null;
+  if (prev === expertId) return 'same';
+  const { initiativeReviewerOf } = await import('./advisor.ts');
+  const submitted = (c as any).status === 'submitted';
+  const before = submitted ? await initiativeReviewerOf(p).catch(() => undefined) : undefined;
+  const { error: wErr } = await db.from('capstones').update({ reviewer_expert_id: expertId }).eq('participant_id', p.id);
+  if (wErr) throw new Fail('تعذّر حفظ المراجع الآن، حاول بعد قليل', 503, 'busy');
+  await audit('admin', by.email, REVIEWER_AUDIT[opts.method], 'capstones', p.id, { expert_id: prev },
+    { expert_id: expertId, prev_expert_id: prev, role: 'admin', method: opts.method, ...(opts.batch_id ? { batch_id: opts.batch_id } : {}) });
+  // مقدَّمة تنتظر القرار: يصل مراجعها الجديد البريد نفسه (notifyReviewer). أفضل جهد: تعذّره يُسجَّل (CAPSTONE_MAIL_SKIPPED) ولا يُسقط الإسناد
+  if (submitted) {
+    const X = await import('./capstone.ts');
+    let after: any;
+    try { after = await initiativeReviewerOf(p); } catch (e) {
+      await audit('system', 'capstone', X.CAPSTONE_MAIL_SKIPPED, 'capstones', p.id, null, { reason: 'advisor_unknown', detail: String((e as Error)?.message || e).slice(0, 300) }).catch(() => {});
+      return 'done';
+    }
+    if (after?.id !== (before as any)?.id) {
+      const { initiativeFor } = await import('./participant.ts');
+      // تعذّر الإرسال يسجّله notifyReviewer نفسه (send_failed) ثم يرمي، فيُبلع هنا
+      await X.notifyReviewer(p, await initiativeFor(p.id).catch(() => null), false).catch((e) => console.error('capstone reviewer notify:', (e as Error)?.message || e));
+    }
+  }
+  return 'done';
+}
+
+/** admin.capstone-reviewer (A.writer): إسناد مراجع لمبادرة واحدة أو إعادتها إلى الافتراضي، بالدالة نفسها، والطريقة single */
+export async function adminSetReviewer(a: Admin, b: Body) {
+  const pid = String(b.participant_id || '');
+  if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
+  const expert = await reviewerArg(b);
+  // counting-exempt: صف المشارك نفسه لفعل الإسناد، لا عدّ
+  const { data: p, error } = await db.from('participants').select('id, full_name, email, organization_id, is_demo, is_test, status').eq('id', pid).maybeSingle();
+  if (error) throw new Fail('تعذّر قراءة المشارك الآن، حاول بعد قليل', 503, 'busy');
+  if (!p) throw new Fail('المشارك غير موجود', 404);
+  const r = await setReviewer({ email: a.email }, p, expert?.id || null, { method: 'single' });
+  return { success: true, changed: r === 'done', reviewer: await reviewerView(p) };
+}
+
+/** مراجع المبادرة للعرض في صفحتها: الفعلي ومصدره، والافتراضي حين يغلبه المُسنَد. تعذّر القراءة: null */
+export async function reviewerView(p: any) {
+  try {
+    const { advisorOf, initiativeReviewerOf } = await import('./advisor.ts');
+    const { reviewerState } = await import('./model-review.js');
+    const eff: any = await initiativeReviewerOf(p);
+    const state = reviewerState(eff);
+    const def: any = state === 'assigned_override' ? await advisorOf(p).catch(() => undefined) : null;
+    return { state, id: eff?.id || null, name: eff?.full_name || null, ...(state === 'assigned_override' ? { default: def === undefined ? null : { state: reviewerState(def), name: def?.full_name || null } } : {}) };
+  } catch { return null; }
+}
+
+/** المراجعون المتاحون للإسناد: الخبراء المعتمدون للرحلة وحدهم (journeyApproved)، بالاسم والمعرّف */
+export async function reviewerOptions() {
+  const { journeyApproved } = await import('./logic.js');
+  const { data, error } = await db.from('experts').select('id, full_name, status, roles').order('full_name').limit(1000);
+  if (error) throw new Fail('تعذّر قراءة الخبراء الآن، حاول بعد قليل', 503, 'busy');
+  return { success: true, experts: ((data || []) as any[]).filter(journeyApproved).map((e) => ({ id: e.id, name: e.full_name || null })) };
+}

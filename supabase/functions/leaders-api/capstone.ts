@@ -696,9 +696,9 @@ export async function coreRequestMail(p: any, sentAt: string) {
   const { data: now } = await db.from('capstones').select('status, pending_update').eq('participant_id', p.id).maybeSingle();
   const live = pendingOf(now);
   if ((now as any)?.status !== 'approved' || !live || live.sent_at !== sentAt) return false;
-  const { advisorOf } = await import('./advisor.ts');
+  const { initiativeReviewerOf } = await import('./advisor.ts');
   const { SITES } = await import('../_shared/sites.js');
-  const adv: any = await advisorOf(p).catch(() => null);
+  const adv: any = await initiativeReviewerOf(p).catch(() => null);
   const to = adv ? adv.email : CONFIG.alertEmail;
   if (!to) return false;
   const initiative = await initiativeFor(p.id);
@@ -893,8 +893,13 @@ export async function submitMails(p: any, initiative: string | null, again: bool
   if (simulated(p)) return { reviewer_notified: false };
   await sendMail(p.email, again ? 'وصلت وثيقة مبادرتك بعد تحسينها' : 'وصلت وثيقة مبادرتك', submitConfirmMail(p.full_name, initiative, again), [], { category: 'journey', topic: 'capstone-submitted' })
     .catch((e) => console.error('capstone submit confirm:', e));
-  // المراجع: مستشاره، وبلاه فريق البرنامج. تعذّر معرفة المستشار لا يحوّلها للفريق بتخمين: تبقى في طابور المراجعة
-  const { advisorOf } = await import('./advisor.ts');
+  return await notifyReviewer(p, initiative, again, cardPending);
+}
+// بريد «بانتظار مراجعتك» لمراجع المبادرة وحده: عند التقديم، وعند إسناد مراجع لمبادرة مقدَّمة (capstone-bulk.ts setReviewer)
+export async function notifyReviewer(p: any, initiative: string | null, again: boolean, cardPending = false): Promise<{ reviewer_notified: boolean }> {
+  if (simulated(p)) return { reviewer_notified: false };
+  // المراجع: مراجع المبادرة (المُسنَد ثم المستشار)، وبلاه فريق البرنامج. تعذّر معرفته لا يحوّلها للفريق بتخمين: تبقى في طابور المراجعة
+  const { initiativeReviewerOf: advisorOf } = await import('./advisor.ts');
   let adv: any = null;
   // تعذّر معرفة المستشار أو غياب أي مستلم كان يُسقط البريد بصمت (R2، تقرير الجودة 2026-11-29): يُسجَّل في التدقيق
   // ويُرفع تنبيه تشغيلي، والوثيقة باقية في طابور المراجعة عند المستشار وفي اللوحة
@@ -941,9 +946,9 @@ async function renotifyDocs(scope: { cohortId?: string | null } = {}) {
   const caps = ((must(await db.from('capstones').select('participant_id, participants!inner(*)').eq('status', 'submitted')
     .order('submitted_at', { ascending: true }).limit(500)) as any[]) ?? []);
   if (!caps.length) return { sent: 0 };
-  const { advisorsOf } = await import('./advisor.ts');
+  const { initiativeReviewerMap } = await import('./advisor.ts');
   const live = caps.map((c) => c.participants).filter((p: any) => p && !simulated(p) && !p.is_test && p.status !== 'suspended');
-  const map = await advisorsOf(live).catch(() => new Map<string, any>());
+  const map = await initiativeReviewerMap(live).catch(() => new Map<string, any>());
   let want = live.map((p: any) => ({ p, adv: map.get(p.id) })).filter((x: any) => x.adv?.email);
   if (scope.cohortId) {
     const { cohortOf } = await import('./programs.ts');
@@ -1640,6 +1645,8 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     ai: await import('./capstone-ai.ts').then((A) => A.aiPanelFor(p.id, c?.status || null)).catch(() => null),
     // الرأي الثاني عند الاستثناء (المرحلة الرابعة): المحفزات والإسناد والمقارنة والقرار النهائي، للإدارة وحدها
     second: await import('./capstone-second.ts').then((S) => S.secondPanelFor(p, c, state.cfg)).catch(() => null),
+    // مراجع المبادرة ومصدره (المُسنَد أو الافتراضي)، والافتراضي حين يغلبه المُسنَد (capstone-bulk.ts reviewerView)
+    reviewer: await import('./capstone-bulk.ts').then((m) => m.reviewerView(p)),
   };
 }
 
@@ -1825,7 +1832,7 @@ export async function endPendingAlerts() {
     const ids = caps.slice(i, i + 200).map((c) => c.participant_id);
     for (const r of ((must(await db.from('audit_log').select('entity_id').eq('action', CAPEND_PENDING_ACTION).in('entity_id', ids)) as any[]) ?? [])) done.add(r.entity_id);
   }
-  const { advisorOf } = await import('./advisor.ts');
+  const { initiativeReviewerOf: advisorOf } = await import('./advisor.ts');
   const { SITES } = await import('../_shared/sites.js');
   const { firstName } = await import('./hall.js');
   const today = todayUtc();

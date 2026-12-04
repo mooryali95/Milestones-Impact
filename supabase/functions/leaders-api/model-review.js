@@ -23,8 +23,15 @@ export const reviewerKind = (adv) => (adv ? 'advisor' : 'team');
 
 // حالة المراجع كما يحسبها الخادم من advisorOf نفسه (تصور صدق حالة المراجع، المرحلة 1): assigned مستشار معيَّن للمجموعة أو
 // الدفعة، وfallback المشرف الافتراضي، وnone لا أحد. undefined (تعذّر القراءة) يعيد null: المجهول لا يُقال إنه «بلا مراجع»
-export const REVIEWER_STATES = Object.freeze(['assigned', 'fallback', 'none']);
-export const reviewerState = (adv) => (adv === undefined ? null : !adv ? 'none' : adv.via === 'fallback' ? 'fallback' : 'assigned');
+// وassigned_override مراجع مُسنَد لمبادرة بعينها (capstones.reviewer_expert_id، initiativeReviewer)، لمراجعة المبادرة وحدها
+export const REVIEWER_STATES = Object.freeze(['assigned', 'fallback', 'none', 'assigned_override']);
+export const reviewerState = (adv) => (adv === undefined ? null : !adv ? 'none' : adv.via === 'fallback' ? 'fallback' : adv.via === 'assigned' ? 'assigned_override' : 'assigned');
+
+// مراجع المبادرة (قرار المالك 2026-12-04، أفضل الممارسات): المستوى الرابع والأعلى للمبادرة وحدها، فوق advisorOf (المجموعة ثم الدفعة
+// ثم المشرف الافتراضي). المُسنَد صراحة (capstones.reviewer_expert_id) يغلب إن كان معتمدًا للرحلة (journeyApproved)، وإلا يُرجع إلى
+// المستشار الافتراضي كما هو. assigned: صف الخبير المُسنَد إن وُجد ومعتمدًا (أو null)، base: ناتج advisorOf (قد يكون undefined مجهولًا).
+// الإرشاد والرحلة والمجموعات والجلسات لا تمر من هنا: advisorOf باقٍ لها كما هو
+export const initiativeReviewer = (assigned, base) => (assigned?.id ? { ...assigned, via: 'assigned' } : base);
 
 // هل ينتظر التسليم الملخص؟ مسلَّم ولم يدخل ملخصًا بعد آخر تسليم له (إعادة التسليم بعد تعديل تدخل الملخص التالي)
 // و«الوثيقة الحية»: فصل قرأه المراجع ثم عدّله المشارك يدخل الملخص أيضًا (تغيّر منذ قراءته)، مرة لكل تغيير

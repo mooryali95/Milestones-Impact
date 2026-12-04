@@ -420,13 +420,14 @@ export async function participant(e: any, b: Body) {
   return f?.success ? { ...f, mentor: scope.assigned.get(id) === 'mentor', commitments, manager_rating } : f;
 }
 
-// هل الخبير هو المراجع الفعلي للمشارك؟ advisorOf كما في xp.capstone-review وxp.capstone-update. تعذّر القراءة: لا
+// هل الخبير هو المراجع الفعلي لمبادرة المشارك؟ initiativeReviewerOf كما في xp.capstone-review وxp.capstone-update. تعذّر القراءة: لا
 async function isReviewerOf(e: any, pid: string) {
   try {
     const { data: p } = await db.from('participants').select('id, organization_id, is_demo').eq('id', pid).maybeSingle();
     if (!p) return false;
-    const { advisorOf } = await import('./advisor.ts');
-    return (await advisorOf(p as any))?.id === e.id;
+    // مراجع المبادرة (initiativeReviewerOf): المُسنَد يغلب المستشار، كما في xp.capstone-review
+    const { initiativeReviewerOf } = await import('./advisor.ts');
+    return (await initiativeReviewerOf(p as any))?.id === e.id;
   } catch { return false; }
 }
 

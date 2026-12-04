@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261204150200_leaders_settle_payment
+-- as-of migration: 20261204160000_capstone_reviewer_override
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -543,6 +543,7 @@ create table if not exists leaders.capstones (
   pending_update jsonb,
   approved_role text,
   approval_method text,
+  reviewer_expert_id uuid,
   constraint capstones_approval_method_check CHECK (((approval_method IS NULL) OR (approval_method = ANY (ARRAY['single'::text, 'bulk'::text, 'auto'::text, 'sponsor'::text])))),
   constraint capstones_approved_role_check CHECK (((approved_role IS NULL) OR (approved_role = ANY (ARRAY['admin'::text, 'advisor'::text, 'supervisor'::text, 'sponsor'::text, 'system'::text])))),
   constraint capstones_doc_options_check CHECK ((jsonb_typeof(doc_options) = 'object'::text)),
@@ -3401,6 +3402,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.capstones add constraint capstones_reviewer_expert_id_fkey FOREIGN KEY (reviewer_expert_id) REFERENCES leaders.experts(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.certificates add constraint certificates_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE RESTRICT;
 exception when duplicate_object then null; end $$;
 
@@ -4283,6 +4288,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS capstone_versions_one_baseline ON leaders.caps
 CREATE INDEX IF NOT EXISTS capstones_issued_fingerprint_idx ON leaders.capstones USING btree ((((snapshot -> 'issued'::text) ->> 'fingerprint'::text))) WHERE (status = 'approved'::text);
 
 CREATE INDEX IF NOT EXISTS capstones_reviewed_idx ON leaders.capstones USING btree (status, reviewed_at);
+
+CREATE INDEX IF NOT EXISTS capstones_reviewer_expert_id_idx ON leaders.capstones USING btree (reviewer_expert_id) WHERE (reviewer_expert_id IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS capstones_status_idx ON leaders.capstones USING btree (status, submitted_at);
 
