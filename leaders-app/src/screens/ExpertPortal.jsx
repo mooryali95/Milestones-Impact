@@ -450,7 +450,8 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQue
       <h2 className="as-h3" id="xp-mine">مشاركوك{d?.items?.length ? <small className="muted"> · {d.total ?? d.items.length}{d.tests ? ` (و${countAr(d.tests, 'حساب اختبار واحد', 'حسابا اختبار', 'حسابات اختبار', 'حساب اختبار')})` : ''}</small> : null}</h2>
       {/* القائمة تُقطع عند حدها بعد ترتيبها بالعمل المعلق (pickRoster): السطر يقول كم ظهر ومن أولًا */}
       {d?.truncated && <p className="small muted" role="note">{rosterLineAr(d)}</p>}
-      {!d ? <p className="muted small">جارٍ التحميل…</p> : !d.success ? <RetryLine res={d} onRetry={load} /> : !d.items.length ? <p className="muted small">لا مشاركين مسندين إليك الآن. حين تصير مستشارًا أساسيًا لدفعة أو يُقبل طلب خدمة لك يظهرون هنا.</p>
+      {/* رد ناجح بلا items (خادم أقدم أو رد ناقص) يُعامل قائمة فارغة: لا يُسقط القسم كله ومعه ما فوقه (نتيجة الإجراء الجماعي بعد onChanged) */}
+      {!d ? <p className="muted small">جارٍ التحميل…</p> : !d.success ? <RetryLine res={d} onRetry={load} /> : !d.items?.length ? <p className="muted small">لا مشاركين مسندين إليك الآن. حين تصير مستشارًا أساسيًا لدفعة أو يُقبل طلب خدمة لك يظهرون هنا.</p>
         : (
           <>
             {d.items.length > MINE_PAGE && (
