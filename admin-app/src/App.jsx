@@ -155,10 +155,19 @@ export default function App() {
     const onStorage = (e) => {
       if (e.key !== SESSION_KEY && e.key !== null) return;
       const d = session.adopt(e.key === null ? null : e.newValue);
-      setUser((u) => (d?.user ? (u?.email === d.user.email ? u : d.user) : null));
-      // جلسة جديدة من نافذة أخرى (توكن آخر): تُرفع نافذة إعادة الدخول وتُقرأ الصلاحية (me) من جديد
       const tok = (v) => { try { return JSON.parse(v || 'null')?.token || null; } catch { return null; } };
-      if (d?.user && tok(e.oldValue) !== d.token) { setExpired(false); setSessionGen((g) => g + 1); }
+      // أي تغيّر للتوكن (دخول بحساب آخر أو خروج): لا ترث النافذة عدّادات الجلسة السابقة ولا ردود «المساعد الذكي» المحفوظة بصلاحيتها
+      const changed = tok(e.oldValue) !== (d?.token || null);
+      if (changed) { resetInbox(); resetAiData(); }
+      if (d?.user) {
+        setUser((u) => (u?.email === d.user.email ? u : d.user));
+        // جلسة جديدة من نافذة أخرى (توكن آخر): تُرفع نافذة إعادة الدخول وتُقرأ الصلاحية (me) من جديد
+        if (changed) { setExpired(false); setSessionGen((g) => g + 1); }
+      } else {
+        // انتهاء الجلسة في نافذة أخرى (خروج أو 401) لا يفك اللوحة هنا: تبقى الشاشة وما كُتب فيها تحت نافذة إعادة الدخول (admin-core-8).
+        // وبلا مستخدم تبقى شاشة الدخول كما هي، فلا أثر لهذا العلم
+        setExpired(true);
+      }
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);

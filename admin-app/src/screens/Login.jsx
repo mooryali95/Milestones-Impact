@@ -148,7 +148,7 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
           {step === 'email' ? (
             <form onSubmit={sendEmail} noValidate>
               <h2 className="login-form-title">دخول الإدارة</h2>
-              <p className="login-form-sub">أدخل بريدك فيصلك رمز دخول</p>
+              <p className="login-form-sub">{passkeyFirst ? 'ادخل بمفتاح المرور أو برمز يصل بريدك' : 'أدخل بريدك فيصلك رمز دخول'}</p>
               {notice && <div className="login-notice" role="alert">{notice}</div>}
               {passkeyFirst && (
                 <>

@@ -111,6 +111,28 @@ test.describe('الهاتف 390×844', () => {
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   });
 
+  test('قائمة «الأقسام» تُطوى بلمسة خارجها أو بـ Escape، واللمسة لا تفتح البطاقة تحتها', async ({ page }) => {
+    await mock(page);
+    await signIn(page, { flag: true });
+    const cards = page.getByTestId('cap-cards');
+    await expect(cards).toBeVisible();
+    const toggle = page.locator('.la-nav-toggle');
+    await toggle.click();
+    const nav = page.locator('nav.la-tabs-grouped.open');
+    await expect(nav).toBeVisible();
+    // لمسة على بطاقة مغطاة خارج القائمة: تُطوى، والمبادرة لا تُفتح
+    const nb = await nav.boundingBox();
+    await page.mouse.click(195, Math.min(nb.y + nb.height + 40, 830));
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(nav).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/leaders\/capstones(?:\?|$)/);
+    await toggle.click();
+    await expect(nav).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toBeFocused();
+  });
+
   test('شاشة الدخول: بتلميح الجهاز طبقة الهاتف ومفتاح المرور أولًا، وبلاه كما كانت', async ({ page }) => {
     await mock(page);
     await page.goto(ADMIN);
@@ -166,7 +188,9 @@ test.describe('الجلسة على الجهاز', () => {
     // الخروج من الثانية يُخرج الأولى
     await b.getByRole('button', { name: 'خروج' }).click();
     await expect(b.locator('#loginEmail')).toBeVisible();
-    await expect(a.locator('#loginEmail')).toBeVisible();
+    // الأولى لا تُفك لوحتها: نافذة إعادة الدخول فوق الشاشة نفسها، فما كُتب فيها باقٍ (admin-core-8)
+    await expect(a.locator('.reauth-overlay #loginEmail')).toBeVisible();
+    await expect(a.locator('.reauth-overlay #loginEmail')).toHaveValue(OWNER.email);
     expect(await a.evaluate(() => [localStorage.getItem('mi_admin_v3'), sessionStorage.getItem('mi_admin_v3')])).toEqual([null, null]);
   });
 });
