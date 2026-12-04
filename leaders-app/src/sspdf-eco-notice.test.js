@@ -7,7 +7,7 @@ import { JSDOM } from 'jsdom';
 import { ECO_NOTICE_FADE, ECO_NOTICE_STAY, showEcoNotice } from '../../SSPDF/src/lib/ecoNotice.js';
 
 const read = (p) => readFileSync(join(process.cwd(), p), 'utf8');
-const LINE = 'تعذّر العبور الآن، حاول بعد قليل';
+const LINE = 'لم يكتمل العبور، أعد المحاولة بعد لحظة';
 // مؤقّتات محقونة: الوقت يُقدَّم باليد فلا ينتظر الاختبار شيئًا
 function clock() {
   let t = 0, id = 0;
@@ -94,8 +94,8 @@ describe('SSPDF: سطر العبور الهادئ', () => {
     for (const d of ['position: fixed;', 'inset-inline: 0;', 'bottom: calc(16px + env(safe-area-inset-bottom, 0px));', 'margin: 0 auto;', 'max-width: min(92vw, 360px);',
       'background: var(--eco-petrol);', 'color: var(--eco-soft);', 'box-shadow: 0 0 0 1px color-mix(in srgb, var(--eco-copper) 40%, transparent)',
       'border-radius: 4px;', 'font-size: 14px;', 'direction: rtl;', 'opacity: 0;', 'transition: opacity .2s linear;']) expect(rule, d).toContain(d);
-    // الحافة والخط كما في لوحة المنظومة
-    expect(css).toMatch(/\.eco-panel\{[^}]*border-radius:4px;[^}]*font-size:14px;line-height:1\.5/);
+    // الخط كما في لوحة المنظومة. اللوحة صارت شبكة بحافة 20 (قرار المالك 2026-12-03)، والسطر باقٍ بحافته 4
+    expect(css).toMatch(/\.eco-panel\{[^}]*border-radius:20px;[^}]*font-size:14px;line-height:1\.5/);
     expect(own).toContain('.eco-notice.is-in { opacity: 1; }');
     expect(own).toContain('@media (prefers-reduced-motion: reduce) { .eco-notice { transition: none; } }');
   });

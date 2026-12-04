@@ -15,53 +15,64 @@
 .eco-door:active i{scale:1.05}
 .eco-door:focus-visible{outline:none}
 .eco-door:focus-visible i{outline:2px solid currentColor;outline-offset:3px}
-.eco-door.is-crossing::before{opacity:1;scale:1.9;animation:none}
-.eco-panel{display:none;box-sizing:border-box;width:300px;max-width:calc(100vw - 16px);margin:0;padding:0;overflow:hidden;border:0;border-radius:4px;background:var(--eco-petrol);color:var(--eco-ink);box-shadow:0 0 0 1px color-mix(in srgb,var(--eco-copper) 40%,transparent),0 24px 48px -20px color-mix(in srgb,var(--eco-petrol) 70%,transparent);font-size:14px;line-height:1.5;text-align:start}
+.eco-door.is-crossing::before{opacity:1;scale:1.6;animation:none}
+.eco-panel{display:none;box-sizing:border-box;width:296px;max-width:calc(100vw - 32px);margin:0;padding:20px 16px 12px;overflow:hidden;border:1px solid color-mix(in srgb,var(--eco-copper) 22%,transparent);border-radius:20px;background:radial-gradient(120% 90% at 50% 0%,color-mix(in srgb,var(--eco-petrol) 93%,var(--eco-soft)),var(--eco-petrol) 62%);color:var(--eco-ink);box-shadow:0 24px 56px -12px color-mix(in srgb,var(--eco-petrol) 55%,transparent);font-size:14px;line-height:1.5;text-align:center;transform-origin:50% 0;animation:eco-panel-show .18s linear}
+.eco-panel:has(.eco-list[data-cols="3"]){width:344px}
 .eco-panel.show{display:block}
-.eco-panel .eco-head{display:flex;align-items:center;gap:10px;padding:16px 16px 12px;border-bottom:1px solid color-mix(in srgb,var(--eco-ink) 12%,transparent);font-size:11px;font-weight:400;letter-spacing:.24em;text-transform:uppercase;color:var(--eco-soft)}
-.eco-panel .eco-dia{width:8px;height:8px;rotate:45deg;background:var(--eco-copper);flex-shrink:0}
-.eco-panel .eco-list{margin:0;padding:0}
-.eco-panel .eco-row{box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;min-height:44px;margin:0;padding:12px 16px;border:0;border-bottom:1px solid color-mix(in srgb,var(--eco-ink) 8%,transparent);border-radius:0;background:none;color:inherit;font:inherit;text-align:start;text-decoration:none;cursor:pointer;transition:background-color .2s}
-.eco-panel .eco-row:last-child{border-bottom:0}
-.eco-panel .eco-row:hover,.eco-panel .eco-row:focus-visible{background:color-mix(in srgb,var(--eco-copper) 14%,transparent)}
-.eco-panel .eco-row:focus-visible{outline:2px solid var(--eco-copper);outline-offset:-2px;border-radius:0}
+.eco-panel .eco-head{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 16px;font-size:10px;font-weight:500;line-height:1;letter-spacing:.28em;text-transform:uppercase;color:var(--eco-mute)}
+.eco-panel .eco-head::before,.eco-panel .eco-head::after{content:"";width:28px;height:1px;background:color-mix(in srgb,var(--eco-copper) 22%,transparent)}
+.eco-panel .eco-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0}
+.eco-panel .eco-list[data-cols="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.eco-panel .eco-row{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:128px;min-height:44px;margin:0;padding:0 4px;border:0;border-radius:16px;background:none;color:inherit;font:inherit;text-align:center;text-decoration:none;cursor:pointer;transition:background-color .2s}
+.eco-panel .eco-row:hover,.eco-panel .eco-row:focus-visible{background:color-mix(in srgb,var(--eco-copper) 10%,transparent)}
+.eco-panel .eco-row:focus-visible{outline:2px solid var(--eco-copper);outline-offset:-2px;border-radius:16px}
+.eco-panel .eco-row:active{background:color-mix(in srgb,var(--eco-copper) 22%,transparent)}
 .eco-panel .eco-row[aria-disabled="true"]{background:none;cursor:default}
-.eco-panel .eco-mark{box-sizing:border-box;width:8px;height:8px;rotate:45deg;border:1px solid var(--eco-copper);flex-shrink:0}
-.eco-panel .eco-row.is-here .eco-mark{background:var(--eco-copper)}
-.eco-panel .eco-row-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;text-align:start}
-.eco-panel .eco-name{font-size:14px;font-weight:700;color:var(--eco-ink)}
-.eco-panel .eco-sub{font-size:12px;font-weight:400;color:var(--eco-soft)}
-.eco-panel .eco-row.is-off .eco-name{color:var(--eco-soft)}
-.eco-panel .eco-row.is-off .eco-sub{color:var(--eco-mute)}
-.eco-panel .eco-row.is-quiet .eco-name,.eco-panel .eco-row.is-quiet .eco-sub{color:var(--eco-mute)}
-.eco-panel .eco-row.is-quiet .eco-mark{border-color:var(--eco-mute)}
-.eco-panel .eco-note{margin:0;padding:16px 16px 0;font-size:14px;line-height:1.9;color:var(--eco-soft)}
-.eco-panel .eco-join{display:block;width:auto;min-height:44px;margin:12px 16px 16px;padding:8px 16px;border:0;border-radius:2px;background:var(--eco-copper);color:var(--eco-petrol);font:inherit;font-weight:700;cursor:pointer}
+.eco-panel .eco-mark{box-sizing:border-box;display:grid;place-items:center;width:44px;height:44px;margin:0 0 18px;rotate:45deg;border-radius:6px;background:linear-gradient(135deg,color-mix(in srgb,var(--eco-copper) 62%,var(--eco-ink)),var(--eco-copper));color:var(--eco-petrol);box-shadow:0 8px 18px -6px color-mix(in srgb,var(--eco-copper) 55%,transparent);flex-shrink:0;transition:scale .2s,box-shadow .2s}
+.eco-panel .eco-mark svg{display:block;width:24px;height:24px;rotate:-45deg}
+.eco-panel .eco-row:not([aria-disabled="true"]):active .eco-mark{scale:.94}
+.eco-panel .eco-row.is-here .eco-mark,.eco-panel .eco-row.is-crossing .eco-mark{box-shadow:0 0 0 1px color-mix(in srgb,var(--eco-copper) 55%,var(--eco-ink)),0 0 22px color-mix(in srgb,var(--eco-copper) 60%,transparent)}
+.eco-panel .eco-row.is-crossing .eco-mark{scale:1.08}
+.eco-panel .eco-row.is-off .eco-mark{border:1.5px solid color-mix(in srgb,var(--eco-mute) 55%,transparent);background:none;box-shadow:none;color:var(--eco-mute)}
+.eco-panel .eco-row-text{display:flex;flex-direction:column;align-items:center;max-width:100%;min-width:0;text-align:center}
+.eco-panel .eco-name{font-size:14px;font-weight:600;line-height:1.5;color:var(--eco-ink)}
+.eco-panel .eco-sub{display:block;height:17px;font-size:11px;font-weight:400;line-height:1.5;color:var(--eco-mute)}
+.eco-panel .eco-row.is-here .eco-sub{color:color-mix(in srgb,var(--eco-copper) 62%,var(--eco-ink))}
+.eco-panel .eco-row:not(.is-here,.is-off) .eco-sub{visibility:hidden}
+.eco-panel .eco-row.is-off .eco-name{color:var(--eco-mute)}
+.eco-panel .eco-note{margin:0;padding:0 4px;font-size:14px;line-height:1.9;color:var(--eco-soft);text-align:start}
+.eco-panel .eco-join{grid-column:1/-1;display:block;width:100%;min-height:44px;margin:12px 0 4px;padding:8px 16px;border:0;border-radius:12px;background:var(--eco-copper);color:var(--eco-petrol);font:inherit;font-weight:700;cursor:pointer}
 .eco-panel .eco-join:disabled{opacity:.6;cursor:default}
-.eco-panel .eco-join:focus-visible{outline:2px solid var(--eco-ink);outline-offset:2px;border-radius:2px}
-.eco-panel .eco-err{margin:0;padding:12px 16px;border-top:1px solid color-mix(in srgb,var(--eco-ink) 8%,transparent);font-size:12px;color:var(--eco-warn)}
+.eco-panel .eco-join:focus-visible{outline:2px solid var(--eco-ink);outline-offset:2px;border-radius:12px}
+.eco-panel .eco-err{margin:8px 0 0;padding:12px 4px 4px;border-top:1px solid color-mix(in srgb,var(--eco-ink) 8%,transparent);font-size:12px;color:var(--eco-warn)}
 .eco-panel .eco-err[hidden]{display:none}
 .eco-panel.is-leaving{pointer-events:none;animation:eco-panel-fade .1s linear forwards}
+@keyframes eco-panel-show{from{opacity:0}}
 @keyframes eco-panel-fade{to{opacity:0}}
 @media (prefers-reduced-motion: no-preference){
-  .eco-door::before{animation:eco-breath 4s cubic-bezier(.4,0,.2,1) infinite alternate}
-  .eco-door.is-crossing::before{animation:eco-cross .6s cubic-bezier(.4,0,.2,1) infinite alternate}
-  .eco-panel{animation:eco-panel-in .3s cubic-bezier(.22,1,.36,1)}
+  .eco-door::before{animation:eco-breath 4s cubic-bezier(.4,0,.2,1) 6 alternate forwards,eco-rest .8s cubic-bezier(.4,0,.2,1) forwards;animation-delay:var(--eco-t,0ms),calc(24s + var(--eco-t,0ms))}
+  .eco-door.is-glint i{overflow:hidden}
+  .eco-door.is-glint i::after{content:"";display:block;width:100%;height:100%;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--eco-ink) 85%,transparent),transparent);animation:eco-glint .9s cubic-bezier(.4,0,.2,1) both}
+  .eco-panel{animation:eco-panel-in .18s cubic-bezier(.22,1,.36,1)}
+  .eco-panel .eco-mark{animation:eco-gem-in .16s cubic-bezier(.22,1,.36,1) backwards;animation-delay:calc(min(var(--eco-i,0),3)*40ms)}
   .eco-panel.is-leaving{animation:eco-panel-out .16s cubic-bezier(.4,0,1,1) forwards}
-  @keyframes eco-cross{from{opacity:1;scale:1.4}to{opacity:1;scale:1.9}}
   @keyframes eco-breath{from{opacity:.3;scale:.8}to{opacity:.9;scale:1.2}}
-  @keyframes eco-panel-in{from{opacity:0;translate:0 -6px}}
+  @keyframes eco-rest{to{opacity:.5;scale:1}}
+  @keyframes eco-glint{from{translate:-110% 0}to{translate:110% 0}}
+  @keyframes eco-panel-in{from{opacity:0;translate:0 -6px;scale:.96}}
+  @keyframes eco-gem-in{from{opacity:0;scale:.6}}
   @keyframes eco-panel-out{to{opacity:0;translate:0 -4px}}
+}
+@media (prefers-reduced-motion: reduce){
+  .eco-door::before,.eco-door i,.eco-panel .eco-row,.eco-panel .eco-mark{transition:none}
 }
 /* eco-hub:end */
 .eco-host { position: relative; }
 .eco-host:empty { display: none; }
 .eco-door { margin: -8px 0; }
-/* تخفيف الحركة: تحويم المعيّن وضغطته وتحويم الصفوف بلا انتقال (خارج الكتلة المشتركة إلى أن يحملها المخطِّط أيضًا) */
-@media (prefers-reduced-motion: reduce) { .eco-door::before, .eco-door i, .eco-panel .eco-row { transition: none; } }
-.eco-host .eco-panel { position: absolute; top: 100%; inset-inline-start: 0; margin-top: 8px; z-index: 30; }
-/* على الهاتف المعيّن قريب من الحافة، فتضيق اللوحة قليلًا لتبقى كلها داخل الشاشة */
-@media (max-width: 480px) { .eco-host .eco-panel { width: 280px; } }
+/* اللوحة تنبت من جهة المعيّن: حافتها عند بدايته، ومنها تكبر عند الظهور */
+.eco-host .eco-panel { position: absolute; top: 100%; inset-inline-start: 0; margin-top: 8px; z-index: 30; transform-origin: 100% 0; }
+.eco-host:dir(ltr) .eco-panel { transform-origin: 0 0; }
 /* سطر العبور الهادئ (lib/ecoNotice.js): يخص SSPDF وحده، بألوان اللوحة وحافتها وخطها. أسفل الوسط فوق الحافة الآمنة،
    يظهر ويزول بخفوت 200، ومع تخفيف الحركة بلا خفوت */
 .eco-notice { position: fixed; z-index: 60; inset-inline: 0; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; width: fit-content; max-width: min(92vw, 360px); margin: 0 auto; padding: 12px 16px; border-radius: 4px; background: var(--eco-petrol); color: var(--eco-soft); box-shadow: 0 0 0 1px color-mix(in srgb, var(--eco-copper) 40%, transparent), 0 24px 48px -20px color-mix(in srgb, var(--eco-petrol) 70%, transparent); font-size: 14px; line-height: 1.5; text-align: start; direction: rtl; cursor: pointer; -webkit-tap-highlight-color: transparent; opacity: 0; transition: opacity .2s linear; }

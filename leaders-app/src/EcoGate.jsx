@@ -4,13 +4,13 @@
 // يُحمَّل عند أول ضغطة على المعيّن لا مع التطبيق. ثلاث حالات:
 //   ask    من لم ينضم: سطران عما سيحدث، وما وُجد له من حسابات بالبريد نفسه ليؤكد ربطها، ثم ينضم باختياره
 //   scene  مشهد واحد: المعيّن في الوسط، ندخل من داخله، يظهر الشعار، ثم يصعد إلى ترويسة المنظومة.
-//          كاملًا في أول مرة على الجهاز، وبعدها التسلسل نفسه مضغوطًا إلى نحو ثانيتين، ويُتخطى في أي لحظة
+//          نحو 3.2 ثانية في أول مرة على الجهاز، وبعدها التسلسل نفسه في نحو 700 مللي ثانية (انفتاح المعيّن)، ويُتخطى في أي لحظة
 //   hub    صفحة المنظومة: بطاقة عضويته، ولوحة أدواته بمواصفة الأدوات نفسها. طبقة فوق التطبيق، والتطبيق تحتها كما تركه
 // لا يُنسخ من بياناته شيء إلى هنا: الحال من الخادم (eco.state)، والاسم من جلسته.
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { call } from './api.js';
-import { ECO_EXIT_MS, diamond, foundApps, hubRows, ledger, markSceneSeen, saveTheme, savedTheme, sceneScale, sceneSeen, toolName, toolsOf } from './eco.js';
+import { ECO_EXIT_MS, diamond, foundApps, glyphPaths, hubRows, ledger, markSceneSeen, saveTheme, savedTheme, sceneScale, sceneSeen, toolName, toolsOf } from './eco.js';
 import { ECO_CROSSING, ecoCross } from './eco-cross.js';
 import rawLogo from './milestone-impact-inverted.svg?raw';
 
@@ -82,16 +82,28 @@ function Ask({ eco, onJoined, onCancel }) {
   );
 }
 
-// الأسهم وHome وEnd تنتقل بين صفوف اللوحة التي تُضغط وتدور عند الطرفين (نمط القائمة في الأدوات)
-const MOVES = { ArrowDown: 1, ArrowUp: -1, Home: 0, End: 0 };
+// رمز الأداة داخل معيّنها (eco.js · ECO_GLYPH): للزينة وحدها، والاسم والحال في اسم الخانة
+function Glyph({ k }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {glyphPaths(k).map((a, i) => <path key={i} {...a} />)}
+    </svg>
+  );
+}
+
+// الأسهم وHome وEnd تنتقل بين خانات الشبكة التي تُضغط وتدور عند الطرفين (نمط القائمة في الأدوات).
+// الأفقيان بحسب اتجاه الصفحة: في العربية السهم الأيسر إلى التالية
+const MOVES = { ArrowDown: 1, ArrowUp: -1, ArrowLeft: 1, ArrowRight: -1, Home: 0, End: 0 };
 function move(e) {
   if (!(e.key in MOVES)) return;
   const list = [...e.currentTarget.querySelectorAll('[role="menuitem"]:not([aria-disabled="true"])')];
   if (!list.length) return;
   e.preventDefault();
   const at = list.indexOf(document.activeElement);
+  const flat = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+  const step = flat && e.currentTarget.closest('[dir]')?.getAttribute('dir') === 'ltr' ? -MOVES[e.key] : MOVES[e.key];
   const to = e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1
-    : at < 0 ? (e.key === 'ArrowDown' ? 0 : list.length - 1) : (at + MOVES[e.key] + list.length) % list.length;
+    : at < 0 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length;
   list[to].focus({ preventScroll: true });
 }
 
@@ -100,9 +112,9 @@ function Hub({ me, eco, theme, shown, door, onMode, onBack, onLeft, brandRef, ba
   const tools = toolsOf(eco);
   const rows = hubRows(eco);
   // العبور إلى أداة تستقبل التذكرة (eco-cross.js): التبويب يُفتح مع الضغطة نفسها ويُرسم فيه إطار العبور، ثم يُوجَّه بعد صدور
-  // التذكرة. أثناءه ينبض وهج المعيّن بلا كلمة، والنص للقارئ الآلي وحده. عند الفشل يُغلق التبويب وتُعرض جملة واحدة
-  // ولأداة أذن الخادم بعبورها المباشر (hop) يُفتح التبويب عليها بطلب العبور بلا تذكرة، والنبض يبقى لحظة (eco-cross.js، المرحلة 5ب)
-  const [crossing, setCrossing] = useState(false);
+  // التذكرة. أثناءه يثبت وهج المعيّن متسعًا بلا كلمة، والنص للقارئ الآلي وحده. عند الفشل يُغلق التبويب وتُعرض جملة واحدة
+  // ولأداة أذن الخادم بعبورها المباشر (hop) يُفتح التبويب عليها بطلب العبور بلا تذكرة، واتساع الوهج يبقى لحظة (eco-cross.js، المرحلة 5ب)
+  const [crossing, setCrossing] = useState(null);   // مفتاح الأداة التي يجري العبور إليها: معيّنها يثبت مضيئًا
   const [crossErr, setCrossErr] = useState('');
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
@@ -114,10 +126,10 @@ function Hub({ me, eco, theme, shown, door, onMode, onBack, onLeft, brandRef, ba
   }, [crossing, door]);
   const cross = async (t) => {
     if (crossing) return;
-    setCrossErr(''); setCrossing(true);
+    setCrossErr(''); setCrossing(t.key);
     const r = await ecoCross(t);
     if (!alive.current) return;
-    setCrossing(false);
+    setCrossing(null);
     if (!r.ok) setCrossErr(r.message);
   };
   const [leaving, setLeaving] = useState(false);
@@ -145,7 +157,8 @@ function Hub({ me, eco, theme, shown, door, onMode, onBack, onLeft, brandRef, ba
             <span className="eco-eyebrow"><span className="eco-dia" aria-hidden="true" /><span className="eco-en" lang="en">Milestone Impact</span></span>
             <h1>أهلًا بك في المنظومة</h1>
             <p className="eco-lead">ملف واحد يجمع ما تعمل عليه في أدوات Milestone Impact. بياناتك تبقى في تطبيقاتها، وهنا تراها معًا.</p>
-            <ul className="eco-ledger" aria-label="ملفك في المنظومة">
+            {/* العدّاد لا يُعرض (قرار المالك 2026-12-03): أرقامه باقية للقارئ الآلي وحده، فعدد المرتبط بالملف لا يقوله سطر آخر */}
+            <ul className="eco-ledger sr-only" aria-label="ملفك في المنظومة">
               <li><b>{led.linked}</b><span>مرتبطة بملفك</span></li>
               <li><b>{led.open}</b><span>مفتوحة لك</span></li>
               <li><b>{led.total}</b><span>أدوات المنظومة</span></li>
@@ -164,16 +177,18 @@ function Hub({ me, eco, theme, shown, door, onMode, onBack, onLeft, brandRef, ba
         </div>
         <h2 className="eco-sec eco-rv">أدواتك</h2>
         <div className="eco-panel eco-rv">
-          <div className="eco-head"><i className="eco-dia" aria-hidden="true" /><span lang="en" dir="ltr">Milestone Impact</span></div>
+          <div className="eco-head"><span lang="en" dir="ltr">Milestone Impact</span></div>
           <div className="eco-list" role="menu" aria-label="منظومة Milestone Impact" onKeyDown={move}>
             {rows.map((t) => {
               const act = !t.here && t.open;
-              const cls = `eco-row${t.here ? ' is-here' : ''}${t.quiet ? ' is-quiet' : ''}${!t.here && !t.open ? ' is-off' : ''}`;
-              const inner = <><i className="eco-mark" aria-hidden="true" /><span className="eco-row-text"><b className="eco-name">{t.latin ? <bdi lang="en">{t.name}</bdi> : t.name}</b><small className="eco-sub">{t.note}</small></span></>;
-              /* الحالية وغير المفتوحة له صف للاطلاع لا يُضغط: غير المفتوحة كانت تفتح شاشة دخول الأداة فيظن أن العبور تعطل */
-              if (!act) return <div key={t.key} role="menuitem" className={cls} data-key={t.key} aria-disabled="true" aria-current={t.here ? 'true' : undefined}>{inner}</div>;
-              if (t.sso) return <button key={t.key} type="button" role="menuitem" className={cls} data-key={t.key} onClick={() => cross(t)}>{inner}</button>;
-              return <a key={t.key} role="menuitem" className={cls} data-key={t.key} href={t.url} target="_blank" rel="noopener noreferrer">{inner}</a>;
+              const cls = `eco-row${t.here ? ' is-here' : ''}${t.quiet ? ' is-quiet' : ''}${!t.here && !t.open ? ' is-off' : ''}${crossing === t.key ? ' is-crossing' : ''}`;
+              /* الحال بالشكل، وجملتها في اسم الخانة للقارئ الآلي (الاسم، ثم الحال): «مفتوح لك» لا تُرى تحت المعيّن الممتلئ */
+              const label = `${t.name}، ${t.note}`;
+              const inner = <><i className="eco-mark" aria-hidden="true"><Glyph k={t.key} /></i><span className="eco-row-text"><b className="eco-name">{t.latin ? <bdi lang="en">{t.name}</bdi> : t.name}</b><small className="eco-sub">{t.note}</small></span></>;
+              /* الحالية وغير المفتوحة له خانة للاطلاع لا تُضغط: غير المفتوحة كانت تفتح شاشة دخول الأداة فيظن أن العبور تعطل */
+              if (!act) return <div key={t.key} role="menuitem" className={cls} data-key={t.key} aria-label={label} aria-disabled="true" aria-current={t.here ? 'true' : undefined}>{inner}</div>;
+              if (t.sso) return <button key={t.key} type="button" role="menuitem" className={cls} data-key={t.key} aria-label={label} onClick={() => cross(t)}>{inner}</button>;
+              return <a key={t.key} role="menuitem" className={cls} data-key={t.key} aria-label={label} href={t.url} target="_blank" rel="noopener noreferrer">{inner}</a>;
             })}
           </div>
           {crossErr && <p className="eco-err" role="alert">{crossErr}</p>}

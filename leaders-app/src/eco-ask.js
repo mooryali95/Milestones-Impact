@@ -13,7 +13,7 @@
 // توجيه واحد على الأكثر في تحميل الصفحة، ومحاولة واحدة بلا إعادة.
 import { send, session } from './api.js';
 import { ECO_CROSS_FAIL, takeEcoIntent } from './eco-cross.js';
-import { openEcoFrame, paintEcoFrame } from './eco-frame.js';
+import { holdEcoTheme, openEcoFrame, paintEcoFrame, restoreEcoTheme } from './eco-frame.js';
 
 export const ECO_ASK_TIMEOUT = 4000;
 export const ECO_ASK_LEAVE_MS = 6000; // إن لم تغادر الصفحة بعد التوجيه يُزال الإطار ويبقى القادة كما هو
@@ -41,7 +41,8 @@ export function takeEcoAsk(hash) {
   return { app: ok ? app : null, challenge: ok ? challenge : null, found: true, rest: rest.join('&') };
 }
 
-const dropFrame = (layer) => { try { layer?.remove(); } catch { /* لا شيء يُزال */ } };
+// لون شريط المتصفح يعود مع زوال الإطار (eco-frame.js · restoreEcoTheme)
+const dropFrame = (layer) => { try { if (layer) restoreEcoTheme(layer.ownerDocument); layer?.remove(); } catch { /* لا شيء يُزال */ } };
 
 let _ask = null;
 let _frame = null;
@@ -74,7 +75,7 @@ export function stashEcoAsk(win = window, { token = () => session.get(), now = (
   } catch { /* بيئة بلا history */ }
   if (!got.app || _left) return false;
   _ask = { app: got.app, challenge: got.challenge, meant: takeEcoIntent(win, got.app, now()) };
-  if (_ask.meant && token()) _frame = paintEcoFrame(win.document);
+  if (_ask.meant && token()) { _frame = paintEcoFrame(win.document); if (_frame) holdEcoTheme(win.document); }
   return true;
 }
 

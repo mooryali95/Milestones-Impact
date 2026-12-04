@@ -10,15 +10,17 @@ const ECO = await import('./eco.ts');
 const { ecoHopOpen } = await import('./eco.js');
 
 type Row = Record<string, any>;
-const mem: { tickets: Map<string, Row>; apps: Record<string, Row>; appsError: Row | null } = { tickets: new Map(), apps: {}, appsError: null };
+const mem: { tickets: Map<string, Row>; apps: Record<string, Row>; appsError: Row | null; gate: string; granted: string[] | null } = { tickets: new Map(), apps: {}, appsError: null, gate: 'free', granted: null };
 
 // التذاكر ببصمتها كما تحفظها eco_ticket_issue، وتُحرق عند أول استبدال كما تفعل eco_ticket_redeem
 function install() {
-  mem.tickets.clear(); mem.appsError = null;
+  mem.tickets.clear(); mem.appsError = null; mem.gate = 'free'; mem.granted = null;
   mem.apps = { leaders: { url: 'https://leaders.example', connected: true }, planner: { url: 'https://planner.example', connected: true }, sspdf: { url: 'https://sspdf.example', connected: true } };
   const rpc = (name: string, a: Row) => {
-    if (name === 'eco_member_state') return Promise.resolve({ data: { member: true, apps: [{ key: 'planner', gate: 'free' }, { key: 'sspdf', gate: 'free' }] }, error: null });
-    if (name === 'eco_ticket_issue') { mem.tickets.set(a.p_hash, { app: a.p_app, email: a.p_email }); return Promise.resolve({ data: { ok: true, url: mem.apps[a.p_app]?.url }, error: null }); }
+    if (name === 'eco_member_state') return Promise.resolve({ data: { member: true, apps: ['planner', 'sspdf'].map((key) => ({ key, gate: mem.gate, ...(mem.gate === 'free' ? {} : { sso: true }) })) }, error: null });
+    // سجل المنح: قبل ترحيله لا توجد الدالة (granted: null) فيعود خطأ كما في القاعدة
+    if (name === 'eco_granted' && mem.granted) return Promise.resolve({ data: mem.granted, error: null });
+    if (name === 'eco_ticket_issue') { mem.tickets.set(a.p_hash, { app: a.p_app, email: a.p_email, entitled: a.p_entitled }); return Promise.resolve({ data: { ok: true, url: mem.apps[a.p_app]?.url }, error: null }); }
     if (name === 'eco_ticket_redeem') {
       const t = mem.tickets.get(a.p_hash);
       if (!t || t.app !== a.p_app) return Promise.resolve({ data: { ok: false }, error: null });
@@ -266,5 +268,27 @@ Deno.test('eco.tool.state: كل أداة تحمل hop، وهو false ما دام
       assert(s.apps.length > 0);
       for (const app of s.apps) assertEquals([app.key, app.hop], [app.key, false]);
     }
+  } finally { restore(); }
+});
+
+Deno.test('سجل المنح (6أ): المنحة تفتح أداتها وحدها لغير المستحق بالبرنامج، وغياب السجل لا يفتح شيئًا', opts, async () => {
+  const restore = install();
+  try {
+    mem.gate = 'program';
+    const entitledOf = async (app: string) => { mem.tickets.clear(); await ECO.toolTicket({ from: app === 'sspdf' ? 'planner' : 'sspdf', access_token: TOKEN, app }); return [...mem.tickets.values()][0].entitled; };
+    // قبل الترحيل: الدالة غائبة، فلا استحقاق لمن ليس في البرنامج، ولا يفشل الإصدار
+    assertEquals(await entitledOf('planner'), false);
+    mem.granted = ['planner'];
+    assertEquals(await entitledOf('planner'), true);
+    assertEquals(await entitledOf('sspdf'), false);
+    // وحال الأداة تعرضها مفتوحة بعبور، وغير الممنوحة مغلقة
+    const st: any = await ECO.toolState({ from: 'sspdf', access_token: TOKEN });
+    assertEquals(st.apps.find((a: any) => a.key === 'planner').open, true);
+    const st2: any = await ECO.toolState({ from: 'planner', access_token: TOKEN });
+    assertEquals(st2.apps.find((a: any) => a.key === 'sspdf').open, false);
+    // ومن القادة: الحال تحمل الممنوحات، وما ليس نصًا يُسقط
+    mem.granted = ['planner', 7 as any];
+    const ls: any = await ECO.state(P);
+    assertEquals(ls.granted, ['planner']);
   } finally { restore(); }
 });

@@ -15,6 +15,7 @@ import { installArabicValidity } from '../../shared/ui/arabic-validity.js';
 import { setPdfTicketSource } from '../../src/lib/brand/pdf-source.js';
 import { pdfTicket } from './api.js';
 import { consumeEcoAsk, stashEcoAsk } from './eco-ask.js';
+import { ecoPhase } from './eco-frame.js';
 import '../../shared/css/brand.css';
 import '../../shared/css/ui-tokens.css';
 import '../../shared/css/status.css';
@@ -29,6 +30,8 @@ import '../../shared/css/app-motion.css';
 
 // طلب العبور من أداة في المنظومة (#eco-ask=) يُلتقط ويُمسح من العنوان هنا قبل أي شيء وقبل أول رسم، ويُرسم إطار العبور
 // لصاحب الجلسة الذي بدأ العبور من لوحته. إصدار التذكرة والتوجيه يجريان مع الإقلاع المعتاد، وتعذّر الإصدار يفتح الإطار ثم يُقال سببه (eco-ask.js، المرحلة 5ب)
+// وطور تنفس المعيّن يؤخذ من الساعة هنا، قبل أي رسم (eco-frame.js · ecoPhase)
+ecoPhase(document.documentElement);
 if (stashEcoAsk(window)) consumeEcoAsk();
 captureAttribution();
 // الرصد من جهة العميل (المرحلة 4): أخطاء الصفحة وفشل القطع، وإرسال ما بقي في الطابور بعد عودة الاتصال

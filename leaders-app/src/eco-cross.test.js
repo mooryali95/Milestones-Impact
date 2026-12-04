@@ -148,7 +148,7 @@ describe('العبور: التبويب والإطار', () => {
     for (const ans of [NET, { status: 503, body: BUSY }, { status: 500, body: { success: false, message: 'خطأ داخلي' } }]) {
       const tab = tabOf(), a = asker([ans]);
       const r = await ecoCross({ key: 'planner', url: 'https://p' }, { win: { open: () => tab, location: { assign() { throw new Error('لا توجيه عند الفشل'); } } }, ...a });
-      expect(r).toEqual({ ok: false, message: 'تعذّر العبور الآن، حاول بعد قليل' });
+      expect(r).toEqual({ ok: false, message: 'لم يكتمل العبور، أعد المحاولة بعد لحظة' });
       expect([tab.closed, tab.replaced]).toEqual([1, []]);
     }
   });
@@ -165,7 +165,8 @@ describe('العبور: التبويب والإطار', () => {
     expect(ECO_FRAME_CSS).toBe(sspdfFrame.ECO_FRAME_CSS);
     expect(ECO_FRAME_BG).toBe(sspdfFrame.ECO_FRAME_BG);
     expect(ECO_CROSSING).toBe(ECO_TEXT.crossing);
-    expect(ECO_CROSS_FAIL).toBe('تعذّر العبور الآن، حاول بعد قليل');
+    expect(ECO_CROSS_FAIL).toBe('لم يكتمل العبور، أعد المحاولة بعد لحظة');
+    expect(ECO_CROSS_FAIL).not.toMatch(/[-‐-―−]/);
     // لونا الإطار لونا الهوية نفسها
     expect([BRAND.ink.toUpperCase(), BRAND.copper.toUpperCase()]).toEqual(['#061318', '#C79A4B']);
     expect(ECO_FRAME_CSS).toContain('background:#061318');

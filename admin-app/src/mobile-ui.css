@@ -1,0 +1,6 @@
+/* طبقة الهاتف التجريبية: كل قاعدة هنا داخل @media (max-width: 640px) وتحت :root[data-mobile-ui="on"] وحدها.
+   الحارس: mobile-ui.test.js يرفض أي قاعدة خارج هذا النطاق، وحارس الحاسوب البصري يثبت أن الحاسوب لم يتغير. */
+@media (max-width: 640px) {
+  :root[data-mobile-ui="on"] .la-tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  :root[data-mobile-ui="on"] .la-tabs > button { flex: 0 0 auto; min-height: 44px; }
+}
