@@ -607,7 +607,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           <small className="muted">لا تقفل الفصل: عدّل ما تراه، وتُغلق الملاحظة حين تعدّل بعدها.</small>
         </div>
       )}
-      {d.capstone && capLocked && <p className="alert info small">{chapterLockedAr(d.capstone.status)}</p>}
+      {/* outside: خارج ما طُلب تعديله في الوثيقة المعادة (طلب التعديل، الوثيقة الحية المرحلة الثانية)، والنص من الخادم */}
+      {d.capstone && capLocked && <p className="alert info small" data-testid={d.capstone.outside ? 'chapter-outside' : undefined}>{d.capstone.outside ? d.capstone.outside_ar : chapterLockedAr(d.capstone.status)}</p>}
       {d.capstone && !capLocked && !chapter && !d.capstone.updating && <p className="alert info small">هذا فصل في وثيقة مبادرتك. ما تكتبه هنا يظهر في الوثيقة كما هو.</p>}
       {!living && (
         <ol className="mstepper">

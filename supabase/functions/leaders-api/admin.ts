@@ -43,6 +43,7 @@ import { suspectedDuplicates } from './duplicates.ts';
 import { lastActive } from './last-active.js';
 import * as OB from './observations.ts';
 import { cleanStatusReason, MODEL_RETURN_COUNT, RULES, statusNeedsReason } from './notice-rules.js';
+import { missingTable } from './missing-column.ts';
 import { canRequestRetake, openRetake, RETAKE_MAIL_SUBJECT, retakeReason, retakeText } from './retake.js';
 import { onboardingOf, servedTotal } from './onboarding.js';
 import { appSettings } from './settings.ts';
@@ -1604,6 +1605,9 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
   // القراءة والإعادة تغيّران فحوص الوثيقة: الجاهزية المحفوظة من نقطتها الواحدة، بعد الرد (المرحلة 1ب)
   import('./capstone.ts').then((X) => X.refreshReadinessForLater([s.participant_id])).catch(() => {});
   const gate = isGateModel(s.learning_models?.key);
+  // اعتماد بطاقة المبادرة بداية التأهيل: يُجمَّد خط أساس الوثيقة مرة واحدة من نصها اليوم (الوثيقة الحية، المرحلة الأولى).
+  // متسامح: تعذّره يُسجَّل ولا يرد الاعتماد، ويُعاد بناؤه عند أول تسليم
+  if (gate && status === 'reviewed') await import('./capstone.ts').then((X) => X.freezeBaseline(s.participant_id, { origin: 'auto', by: reviewer })).catch((e) => console.error('capstone baseline:', e));
   if (status === 'reviewed' && bonus) {
     await db.from('points_ledger').upsert({ participant_id: s.participant_id, source: 'review', ref_id: s.id, points: bonus, note: `تميّز: ${s.learning_models?.title_ar || ''}` },
       { onConflict: 'participant_id,source,ref_id' });
@@ -2260,8 +2264,11 @@ export async function reminders(b: Record<string, any>) {
 // ── تصفير المبادرة المؤرشف (قرار المالك 2026-11-30، الخيار ب) ──
 // للمدير العام وحده (superWriter في index.ts)، وبتأكيد اسم المشارك كما هو. تُحفظ نسخة كاملة في capstone_resets قبل أي حذف،
 // ثم تُحذف أجزاء المبادرة وحدها: صف الوثيقة، وتسليمات البطاقة وفصول الوثيقة، وروابط المشاركة وملاحظاتها، وتحديثات
-// التنفيذ، ونسخ الوثيقة. النقاط المكتسبة ونماذج المكتبة غير الفصول وبقية الرحلة لا تُمس، والرحلة تُحسب من جديد بلا بطاقة
-export const CAPSTONE_RESET_PARTS = ['capstone_share_notes', 'capstone_shares', 'capstone_updates', 'capstone_versions'] as const;
+// التنفيذ، وسجل التقييمات، ونسخ الوثيقة. النقاط المكتسبة ونماذج المكتبة غير الفصول وبقية الرحلة لا تُمس، والرحلة تُحسب من جديد بلا بطاقة
+// سجل التقييمات (20261204100000) قبل النسخ لأنه يشير إليها، وقبل ترحيله يُعد فارغًا (جدول لم يُرحَّل بعد)
+// طلبات التعديل (المرحلة الثانية) تُؤرشف قبل النسخ التي تشير إليها، ومتسامحة قبل ترحيلها كسجل التقييمات
+export const CAPSTONE_RESET_PARTS = ['capstone_share_notes', 'capstone_shares', 'capstone_updates', 'capstone_assessments', 'capstone_change_requests', 'capstone_versions'] as const;
+const RESET_TOLERANT = new Set<string>(['capstone_assessments', 'capstone_change_requests']);
 export async function resetInitiative(a: Admin, b: Body) {
   if (!isUuid(b.participant_id)) throw new Fail('المشارك غير موجود', 404);
   const p = must(await db.from('participants').select('id, full_name').eq('id', b.participant_id).maybeSingle()) as any;
@@ -2273,7 +2280,7 @@ export async function resetInitiative(a: Admin, b: Body) {
   const [cap, subs, ...parts] = await Promise.all([
     db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle(),
     ids.length ? db.from('model_submissions').select('*').eq('participant_id', p.id).in('model_id', ids) : Promise.resolve({ data: [], error: null }),
-    ...CAPSTONE_RESET_PARTS.map((t) => db.from(t).select('*').eq('participant_id', p.id)),
+    ...CAPSTONE_RESET_PARTS.map((t) => db.from(t).select('*').eq('participant_id', p.id).then((r: any) => (RESET_TOLERANT.has(t) && missingTable(r.error) ? { data: [], error: null } : r))),
   ]);
   for (const r of [cap, subs, ...parts]) if ((r as any).error) throw new Fail('تعذّرت قراءة المبادرة الآن، حاول بعد قليل', 503);
   const archived: Record<string, any> = { capstone: cap.data || null, submissions: subs.data || [] };
@@ -2284,7 +2291,10 @@ export async function resetInitiative(a: Admin, b: Body) {
   const ins = await db.from('capstone_resets').insert({ participant_id: p.id, archived, counts, reset_by: a.email }).select('id').single();
   if (ins.error) throw new Fail(['42P01', 'PGRST205'].includes((ins.error as any).code) || /capstone_resets/.test(ins.error.message || '') ? 'تصفير المبادرة غير متاح قبل ترحيل قاعدة البيانات' : 'تعذّر حفظ الأرشيف، فلم يُحذف شيء', 503);
   const archiveId = (ins.data as any).id;
-  for (const t of CAPSTONE_RESET_PARTS) must(await db.from(t).delete().eq('participant_id', p.id), 'تعذّر إكمال التصفير، والأرشيف محفوظ');
+  for (const t of CAPSTONE_RESET_PARTS) {
+    const del = await db.from(t).delete().eq('participant_id', p.id);
+    if (!(RESET_TOLERANT.has(t) && missingTable((del as any).error))) must(del, 'تعذّر إكمال التصفير، والأرشيف محفوظ');
+  }
   if (ids.length) must(await db.from('model_submissions').delete().eq('participant_id', p.id).in('model_id', ids), 'تعذّر إكمال التصفير، والأرشيف محفوظ');
   must(await db.from('capstones').delete().eq('participant_id', p.id), 'تعذّر إكمال التصفير، والأرشيف محفوظ');
   await audit('admin', a.email, 'capstone.reset', 'participants', p.id, { archive_id: archiveId, counts }, null);

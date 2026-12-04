@@ -244,6 +244,9 @@ export const MIGRATIONS = [
   '20261203120000_leaders_learning_agreement_manager',
   '20261203120100_leaders_agreement_manager_confirm',
   '20261203150000_ecosystem_grants',
+  '20261204100000_leaders_capstone_assessments',
+  '20261204100100_leaders_capstone_baseline',
+  '20261204100200_leaders_capstone_change_requests',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -398,4 +401,7 @@ export const MIGRATION_GATES = {
   '20261203120000_leaders_learning_agreement_manager': ["tolerant", "محتوى نموذج وبند رحلة فقط: الدوال الأقدم تقرأ الحقلين المربوطين اختياريين نصًا كما كانا،"],
   '20261203120100_leaders_agreement_manager_confirm': ["tolerant", "جدول جديد وحده، لا يقرؤه إلا الكود الجديد. لا يمس النموذج ولا البند ولا ما مُنح من نقاط."],
   '20261203150000_ecosystem_grants': ["tolerant", "leaders-api (eco.ts) وadmin-api (eco-grants) يتحملان غياب الجدول والدوال: الاستحقاق يبقى من البرنامج وحده ولا يظهر قسم المنح"],
+  '20261204100000_leaders_capstone_assessments': ["tolerant", "جدول جديد فارغ يُضاف إليه بعد كل مراجعة أو قرار، والكتابة متسامحة (capstone.ts recordAssessment) فلا يتوقف قرار قبله"],
+  '20261204100100_leaders_capstone_baseline': ["tolerant", "الخط يُجمَّد ويُقرأ بكتابة متسامحة (capstone.ts freezeBaseline وjourneyFor)، فالاعتماد والتقديم والقرار تمضي قبله كما كانت"],
+  '20261204100200_leaders_capstone_change_requests': ["tolerant", "الطلب يُكتب ويُقرأ بكتابة متسامحة (capstone.ts changeRequestOf وopenRequestFor)، فالإعادة والتقديم تمضي قبله كما كانت"],
 };

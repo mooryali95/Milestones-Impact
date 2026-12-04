@@ -13,7 +13,7 @@
 // بلا قاعدة بيانات ولا Deno، فيُختبر في vitest ويستورده الخادم والتطبيقان.
 import { cleanInitiativeTypes, INITIATIVE_TYPE_KEYS } from './initiative-type.js';
 import { CARD_WITH_DOCUMENT, DIMENSIONS, fieldsFor, keptModel, overallLevel, latinDigits, missingFields, modelsFor, workMinutes } from './logic.js';
-import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL } from './labels.js';
+import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL, RUBRIC_SCALE } from './labels.js';
 import { RATER_FLAG_AR, raterVerification } from './domains.js';
 import { APPEAL_DAYS_DEFAULT, DOC_THRESHOLD_DEFAULT, RESUBMIT_DAYS_DEFAULT } from './pass.js';
 
@@ -82,7 +82,7 @@ export const canWithdraw = (c, sections = [], config = null) => c?.status === 's
 // وpost_approval_edits ما يُفتح بعد الاعتماد: off لا شيء، وclosing_only الفصول الختامية وحدها، وrevision_request معها «اقترح تحديثًا»
 // لفصول الجوهر، وmax_post_approval_revisions عدد تحديثات الجوهر المقبولة. الافتراض سلوك المراحل 1 إلى 4 نفسه
 // وinitiative_types أنواع المبادرة المتاحة في البرنامج (م6): تغيّر الأمثلة وحدها، والافتراض الثلاثة، و«أخرى» متاح دائمًا
-/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, sponsor_endorsement: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number, initiative_types: string[], rubric: RubricCriterion[]|null, doc_threshold: number, resubmit_days: number, appeal_days: number, show_final_before_submit: boolean }} CapstoneConfig */
+/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, sponsor_endorsement: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number, initiative_types: string[], rubric: RubricCriterion[]|null, doc_threshold: number, resubmit_days: number, appeal_days: number, show_final_before_submit: boolean, change_requests: boolean }} CapstoneConfig */
 /** @typedef {{ key: string, title: string, dimension: string|null, anchors: string[] }} RubricCriterion */
 export const POST_APPROVAL_EDITS = Object.freeze(['off', 'closing_only', 'revision_request']);
 export const CAPSTONE_DEFAULTS = Object.freeze({ ready_min: READY_MIN, max_revisions: MAX_REVISIONS, sponsor_required: false, sponsor_endorsement: false, blocking: Object.freeze(['raci-a', 'cost-envelope', 'benefit-owner', 'risk-owner']),
@@ -91,7 +91,10 @@ export const CAPSTONE_DEFAULTS = Object.freeze({ ready_min: READY_MIN, max_revis
   rubric: null, doc_threshold: DOC_THRESHOLD_DEFAULT, resubmit_days: RESUBMIT_DAYS_DEFAULT, appeal_days: APPEAL_DAYS_DEFAULT,
   // إظهار التقييم الختامي للإدارة والمستشار قبل تقديم الوثيقة (المرحلة 2.5، قرار المالك): مفتوح افتراضيًا فلا يتغير ما يعمل،
   // ويُطفأ لكل برنامج. يُفرض في finalScoreVisible (capstone-path.js) وحده
-  show_final_before_submit: true });
+  show_final_before_submit: true,
+  // طلب التعديل بنطاق وموعد (الوثيقة الحية، المرحلة الثانية): قرار ثالث في لوحة القرار، يُفعَّل لكل برنامج. مطفأ افتراضيًا
+  // فتبقى اللوحة بقراريها كما كانت. جولاته من max_revisions نفسها (capstone-change-request.js)
+  change_requests: false });
 // الفحوص التي يجوز للبرنامج جعلها مانعة (قائمة مسموحة): ما يجعل المبادرة غير قابلة للتنفيذ أو القياس
 export const BLOCKABLE_CHECKS = Object.freeze({ 'raci-a': 'محاسب واحد لكل بند', 'cost-envelope': 'التكلفة ضمن الموازنة المتاحة', 'benefit-owner': 'لكل منفعة مالك', 'risk-owner': 'لكل خطر عالٍ مالك' });
 const intIn = (/** @type {unknown} */ v, /** @type {number} */ d, /** @type {number} */ lo, /** @type {number} */ hi) => {
@@ -118,6 +121,7 @@ export function capstoneConfig(raw) {
     resubmit_days: intIn(r.resubmit_days, D.resubmit_days, 1, 60),
     appeal_days: intIn(r.appeal_days, D.appeal_days, 1, 30),
     show_final_before_submit: typeof r.show_final_before_submit === 'boolean' ? r.show_final_before_submit : D.show_final_before_submit,
+    change_requests: typeof r.change_requests === 'boolean' ? r.change_requests : D.change_requests,
   };
 }
 /** ما يُحفظ: ما يختلف عن الافتراض وحده، فتغيير الافتراض لاحقًا يصل كل برنامج لم يخصصه @param {unknown} raw */
@@ -138,6 +142,7 @@ export function capstoneSettingsDiff(raw) {
   if (c.resubmit_days !== D.resubmit_days) out.resubmit_days = c.resubmit_days;
   if (c.appeal_days !== D.appeal_days) out.appeal_days = c.appeal_days;
   if (c.show_final_before_submit !== D.show_final_before_submit) out.show_final_before_submit = c.show_final_before_submit;
+  if (c.change_requests !== D.change_requests) out.change_requests = c.change_requests;
   return out;
 }
 export const SPONSOR_REQUIRED_AR = 'يشترط برنامجك راعيًا للمبادرة: اكتب بريد الراعي في بطاقة المبادرة';
@@ -199,8 +204,9 @@ export const RUBRIC_MAX = 4;
 export const AUTHENTICITY_AR = 'أقرّ بأن الوثيقة من عملي';
 export const RUBRIC_MIN_CRITERIA = 4;
 export const RUBRIC_MAX_CRITERIA = 6;
-// أسماء المستويات السلوكية الأربعة كما تُعرض للمشارك والمراجع (1 إلى RUBRIC_MAX)
-export const RUBRIC_LEVEL_NAMES_AR = Object.freeze(['بادئ', 'نامٍ', 'متمكن', 'متميز']);
+// أسماء المستويات الأربعة كما تُعرض للمشارك والمراجع (1 إلى RUBRIC_MAX): من السلّم الواحد (RUBRIC_SCALE في labels.js) وحده،
+// فيرى الخبير والإدارة الأسماء نفسها (الوثيقة الحية، المرحلة صفر، قرار المالك 2026-12-03)
+export const RUBRIC_LEVEL_NAMES_AR = Object.freeze(RUBRIC_SCALE.levels.map((l) => l.ar));
 const RUBRIC_DIMS = ['milestone', 'impact', 'leadership'];
 
 /**
@@ -242,6 +248,14 @@ export function rubricScore(scores, priority = null, def = null) {
   }
   return Math.round((got / max) * 1000) / 10;
 }
+
+// نسبة كل مستوى في درجة الوثيقة من المعادلة نفسها (rubricScore): بُعد واحد بمستوى n يساوي n من RUBRIC_MAX، أي 25 و50 و75 و100.
+// المعادلة هي المصدر الواحد (قرار المالك 2026-12-03)، والسلّم المعروض للوثيقة مشتق منها فلا يفترقان. الدرجات المسجلة لا يُعاد حسابها
+export const docLevelPct = (/** @type {number} */ n) => Math.round((n / RUBRIC_MAX) * 1000) / 10;
+export const DOC_SCALE = Object.freeze(RUBRIC_SCALE.levels.map((l) => Object.freeze({ n: l.n, ar: l.ar, pct: docLevelPct(l.n) })));
+// معرّف السلّم المحفوظ مع كل تقييم (capstone_assessments.scale): إصدار أسماء المستويات وصيغة النسبة الخطية
+export const DOC_SCALE_ID = `${RUBRIC_SCALE.version}:linear`;
+export const docScaleAr = () => `نسب مستويات الوثيقة: ${DOC_SCALE.map((l) => `${l.ar} ${l.pct}٪`).join('، ')}`;
 
 /** @param {any} scores @param {any} notes @param {any} [def] */
 export function cleanRubric(scores, notes, def = null) {

@@ -5,7 +5,7 @@
 // وساعاته وتقييمه (بعد خمسة تقييمات)، ويقيّم المشارك، ويصدر شهادة ساعات خبرته.
 // لا يرى سعر ساعته ولا تكلفته ولا ملاحظات الإدارة: الخادم لا يرسلها أصلًا.
 import React, { useCallback, useEffect, useState } from 'react';
-import { CapstoneReviewForm, openInitiative } from './CapstoneReview.jsx';
+import { CapstoneReviewForm, DocJourney, openInitiative } from './CapstoneReview.jsx';
 import { lazyRetry } from '../../../shared/ui/lazy-retry.js';
 import SusCard from '../SusCard.jsx';
 import AccountSwitch from '../AccountSwitch.jsx';
@@ -373,6 +373,8 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
             <span className="row"><button type="button" className="link small" onClick={async () => { const m = await openInitiative(c.participant_id); if (m) say(m, true); }}>اقرأ ↗</button>
               {open !== `cap:${c.participant_id}` && <button className="btn ghost sm" onClick={() => setOpen(`cap:${c.participant_id}`)}>اقبل أو أعد</button>}</span></div>
           {open === `cap:${c.participant_id}` && <CapstoneReviewForm pid={c.participant_id} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); say(m); changed(); }} />}
+          {/* مسيرة الوثيقة بجانب القرار (المرحلة الأولى): خط الأساس مقابل المرسلة، مطوية حتى تُطلب */}
+          {open === `cap:${c.participant_id}` && <DocJourney pid={c.participant_id} />}
         </div>
       ))}</div>}
       {gates.length > 0 && <div className="stack" style={{ gap: 6 }}><b className="small">بطاقات بانتظار اعتمادك</b>{gates.map((x) => item(x))}</div>}

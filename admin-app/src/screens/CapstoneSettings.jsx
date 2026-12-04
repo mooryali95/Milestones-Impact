@@ -34,6 +34,7 @@ function customChips(c) {
   if ('resubmit_days' in x) out.push(`مهلة إعادة التقديم ${x.resubmit_days} يومًا`);
   if ('appeal_days' in x) out.push(`مهلة التظلم ${x.appeal_days} أيام`);
   if ('show_final_before_submit' in x) out.push(x.show_final_before_submit ? 'التقييم الختامي ظاهر قبل التقديم' : 'التقييم الختامي بعد التقديم');
+  if ('change_requests' in x) out.push(x.change_requests ? 'طلب تعديل فصول بموعد' : 'بلا طلب تعديل فصول');
   return out;
 }
 
@@ -137,6 +138,7 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
               <p className="sd-help">متى يُرسل المشارك وثيقته، وكم مرة يحسّنها بعد ملاحظات المستشار.</p>
               <Row label="أقل جاهزية للإرسال (٪)" hint="من 50 إلى 100"><input className="sd-num" type="number" min="50" max="100" value={c.ready_min} onChange={(e) => setC({ ...c, ready_min: e.target.value })} /></Row>
               <Row label="جولات التحسين بعد ملاحظات المستشار" hint="من 0 إلى 5"><input className="sd-num" type="number" min="0" max="5" value={c.max_revisions} onChange={(e) => setC({ ...c, max_revisions: e.target.value })} /></Row>
+              <Row check label="طلب تعديل فصول محددة بموعد" hint="قرار ثالث للمراجع بعد القبول والإعادة: يفتح للمشارك ما طُلب تعديله وحده، ويُحسب من جولات التحسين نفسها"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.change_requests} onChange={(e) => setC({ ...c, change_requests: e.target.checked })} data-testid="change-requests" /></Row>
               <Row check label="يشترط راعيًا للمبادرة قبل الإرسال" hint="بريد الراعي في البطاقة"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_required} onChange={(e) => setC({ ...c, sponsor_required: e.target.checked })} /></Row>
               <Row check label="تأييد الراعي بعد القبول" hint="مطفأ افتراضيًا: الاعتماد للمستشار أو الخبير وحده"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_endorsement} onChange={(e) => setC({ ...c, sponsor_endorsement: e.target.checked })} /></Row>
               <Row check label="إظهار التقييم الختامي قبل تقديم الوثيقة" hint="لهذا البرنامج: للإدارة والمستشار، ويُعلَّم «جزئي» ما لم تُقدَّم الوثيقة. لا يغير ما يراه المشارك"><input type="checkbox" className="sd-switch" role="switch" checked={c.show_final_before_submit !== false} onChange={(e) => setC({ ...c, show_final_before_submit: e.target.checked })} data-testid="show-final-before-submit" /></Row>

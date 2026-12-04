@@ -46,6 +46,9 @@ describe('خريطة الوثيقة: كل فصل في مرحلة واحدة، و
     expect(nextChapter(s).id).toBe('c');
     expect(nextChapter([s[0], s[1]]).id).toBe('b');
     expect(chapterTone(s[2])).toBe('bad');
+    // طلب تعديل بفصول محددة: ما خارجه لا يُقترح ويُوسم مقفلًا
+    expect(nextChapter([s[0], { ...s[1], outside: true }, { id: 'd', complete: false }]).id).toBe('d');
+    expect(chapterTone({ ...s[2], outside: true })).toBe('locked');
     expect(bookRef({ id: 'x', key: 'raid', title: 'سجل المخاطر' })).toMatchObject({ dimension: 'milestone', chapter_id: 'x', from: 'سجل المخاطر' });
   });
 });

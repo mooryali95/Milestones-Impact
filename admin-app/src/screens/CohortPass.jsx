@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { L } from '../leaders.js';
 import { Spinner, useUI } from '../ui.jsx';
 import { RubricEditor } from './CapstoneSettings.jsx';
+import { RUBRIC_LEVEL_NAMES_AR } from '../../../supabase/functions/leaders-api/capstone.js';
 
 const FORMULA_AR = { 1: 'القائمة: قرار التقييم الختامي، والوثيقة مكوّن موزون فيه', 2: 'المركّبة: إتمام التدريب ودرجة وثيقة تبلغ العتبة' };
 const DECISION_AR = { pass: 'اجتاز', pass_notes: 'اجتاز بملاحظات', extend: 'يُمدَّد', fail: 'لم يجتز' };
@@ -48,7 +49,7 @@ export default function CohortPass({ cohortId, canWrite }) {
           <input type="number" min="0" max="100" placeholder={`البرنامج: ${d.program_threshold}`} value={f.doc_threshold} onChange={(e) => setF({ ...f, doc_threshold: e.target.value })} /></label>
       </fieldset>
       <details><summary>معيار خاص بالدفعة (اختياري)</summary>
-        <RubricEditor value={f.rubric} base={EMPTY_RUBRIC} limits={{ min: 4, max: 6 }} levels={['بادئ', 'نامٍ', 'متمكن', 'متميز']} onChange={(rubric) => setF({ ...f, rubric })} />
+        <RubricEditor value={f.rubric} base={EMPTY_RUBRIC} limits={{ min: 4, max: 6 }} levels={RUBRIC_LEVEL_NAMES_AR} onChange={(rubric) => setF({ ...f, rubric })} />
       </details>
       {needsConfirm && <p className="la-warn" role="note">الدفعة جارية: اعرض المعاينة أولًا، ثم يُحفظ النقل بتأكيدك ويُسجَّل باسمك. النتائج المرفوعة والمعتمدة لا تتغير.</p>}
       <div className="la-row">
