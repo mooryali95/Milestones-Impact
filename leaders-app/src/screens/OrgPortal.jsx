@@ -24,7 +24,7 @@ import ParticipantsDownload from '../ParticipantsDownload.jsx';
 
 // تفضيلات بريد المنسق وحدها (صندوقه لاحقًا، قرار المالك 6): coord.mail-prefs يقرأ بلا muted ويحفظ معها
 const COORD_PREFS = { list: 'coord.mail-prefs', prefs: 'coord.mail-prefs' };
-import { codeDigits } from '../../../supabase/functions/leaders-api/logic.js';
+import { codeDigits, coordSeesAllStates } from '../../../supabase/functions/leaders-api/logic.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 const VIA = { link: 'رابط الجهة', domain: 'موقع الجهة', admin: 'أضافته الإدارة', none: 'غير محدد' };
 const DIMS = [['milestone', 'Milestone'], ['impact', 'Impact'], ['leadership', 'Leadership']];
@@ -206,10 +206,12 @@ function Initiatives({ list, outcomes, perms = {} }) {
 }
 // تصور الوثائق 2026-11-29 (قرار المالك): المنسق يصدّر وثائق مشاركي جهته في الدفعة بكل حالاتها للمتابعة والتقارير.
 // الخادم يحصر جهته ويسجل كل طلب (coord.cohort-export ثم coord.doc-export)، وغير المعتمدة بنسخة الإرسال المختومة «للاطلاع»،
-// والتشغيل والدمج والـZIP والبيان من buildVolume المشترك مع لوحة الإدارة
-export function OrgExport({ cohorts }) {
+// والتشغيل والدمج والـZIP والبيان من buildVolume المشترك مع لوحة الإدارة.
+// وغير المعتمدة بإذن «المبادرات» وحده (قرار المالك 2026-12-02، coordSeesAllStates): بدونه المعتمدة وحدها بلا خيار «الكل»، كما يحصرها الخادم
+export function OrgExport({ cohorts, perms = {} }) {
+  const allStates = coordSeesAllStates(perms);
   const [at, setAt] = useState(cohorts[0]?.cohort_id || '');
-  const [include, setInclude] = useState('all');
+  const [include, setInclude] = useState(allStates ? 'all' : 'approved');
   const [d, setD] = useState(null);
   const [zip, setZip] = useState(true);
   const [run, setRun] = useState(null);
@@ -231,10 +233,10 @@ export function OrgExport({ cohorts }) {
   return (
     <section className="op-dl-group" data-testid="org-export" aria-labelledby="op-xp-h">
       <h4 id="op-xp-h">كل وثائق المبادرات في ملف واحد</h4>
-      <p className="small muted">وثائق مشاركي جهتك للمتابعة والتقارير، بلا بيانات تواصل. غير المعتمدة مختومة «للاطلاع» في كل صفحة، ورمز التحقق للمعتمدة وحدها.</p>
+      <p className="small muted">{allStates ? 'وثائق مشاركي جهتك للمتابعة والتقارير، بلا بيانات تواصل. غير المعتمدة مختومة «للاطلاع» في كل صفحة، ورمز التحقق للمعتمدة وحدها.' : 'وثائق مشاركي جهتك المعتمدة للمتابعة والتقارير، بلا بيانات تواصل، ورمز التحقق في كل وثيقة.'}</p>
       <div className="op-dl-fields">
         {cohorts.length > 1 && <label className="small">الدفعة{' '}<select value={at} onChange={(e) => setAt(e.target.value)}>{cohorts.map((m) => <option key={m.cohort_id} value={m.cohort_id}>{m.name}</option>)}</select></label>}
-        <label className="small">الحالة{' '}<select value={include} onChange={(e) => setInclude(e.target.value)}><option value="all">الكل</option><option value="approved">المعتمدة وحدها</option></select></label>
+        {allStates && <label className="small">الحالة{' '}<select value={include} onChange={(e) => setInclude(e.target.value)}><option value="all">الكل</option><option value="approved">المعتمدة وحدها</option></select></label>}
       </div>
       {!d ? <p className="small muted">يُحسب العدد…</p> : !d.success ? <div className="alert err">{d.message}</div> : (
         <p className="small" data-testid="org-export-count">معتمدة <b>{c.approved || 0}</b> · للاطلاع <b>{c.preview || 0}</b>{c.skipped ? <> · بلا وثيقة <b>{c.skipped}</b> (تُستثنى{d.skipped?.length ? `: ${d.skipped.map((x) => x.full_name).filter(Boolean).join('، ')}` : ''})</> : null}</p>
@@ -489,7 +491,7 @@ function Dashboard({ me, onLogout }) {
             <p className="small muted">وثيقة كل مبادرة تُحمَّل من صفها في «محفظة مبادرات الجهة» بوسم حالتها.</p>
             <div className="op-dl-btns"><button type="button" className="btn ghost sm" data-testid="org-dl-initiatives" onClick={() => goTo('op-init-h')}>اذهب إلى وثائق المبادرات</button></div>
           </div>}
-          {d.initiatives?.length > 0 && d.export_cohorts?.length > 0 && <OrgExport cohorts={d.export_cohorts} />}
+          {perms.list !== false && d.initiatives?.length > 0 && d.export_cohorts?.length > 0 && <OrgExport cohorts={d.export_cohorts} perms={perms} />}
         </>}
       </section>
 

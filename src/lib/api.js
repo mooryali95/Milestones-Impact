@@ -151,6 +151,8 @@ export async function fetchRetry(url, initArg, opts = {}) {
 // فلا تُعاد الكتابة تلقائيًا بعد خطأ شبكة. وكتابة لم يُعرف مصيرها يُحفظ مفتاحها 10 دقائق في الذاكرة: إن أعادها المستخدم
 // بالجسم نفسه أُرسلت بالمفتاح نفسه، فيعيد الخادم نتيجتها إن كانت قد نُفذت
 export const idemState = { active: false };
+// سقف جسم طلب keepalive في المتصفحات 64 كيلوبايت لكل الطلبات المعلقة معًا، فيُترك هامش
+export const KEEPALIVE_MAX = 60_000;
 const UNSURE_MS = 10 * 60_000;
 const unsure = new Map();
 export function newIdemKey() {
@@ -198,11 +200,14 @@ export async function postAction(fn, payload, extra = {}) {
   const policy = read ? READ_POLICY : safe ? WRITE_POLICY : WRITE_UNSURE_POLICY;
   const body = key ? JSON.stringify({ ...payload, idem: key }) : plain;
   const leaders = fn === 'leaders-api';
+  // السقف بالبايت: الحرف العربي بايتان في UTF-8
+  const alive = !!extra.keepalive && (typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(body).length : body.length * 3) <= KEEPALIVE_MAX;
   let sentBuild = false;
   const init = () => {
     const headers = { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` };
     if (leaders && buildState.accepted) { headers['x-client-build'] = clientBuild(); sentBuild = true; }
-    return { method: 'POST', headers, body };
+    // keepalive: طلب يكمل ولو أُغلقت الصفحة (حفظ ما لم يُحفظ عند المغادرة). للمتصفح سقف لجسمه، فما تجاوزه يُرسل عاديًا
+    return { method: 'POST', headers, body, ...(alive && { keepalive: true }) };
   };
   try {
     // خطأ شبكة في محاولة حملت الترويسة: الإعادة التالية بلا ترويسة

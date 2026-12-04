@@ -17,7 +17,7 @@ describe('التنقل والصقل', () => {
     const jsx = read('./screens/Leaders.jsx');
     expect(jsx).toMatch(/className="la-nav-toggle" aria-expanded=\{navOpen\} aria-controls="la-nav"/);
     expect(jsx).toMatch(/setNavOpen\(false\); at\(/);
-    expect(jsx).toMatch(/\{phoneUi && <button type="button" className="la-nav-toggle"/);
+    expect(jsx).toMatch(/\{phoneUi && <button type="button" ref=\{navBtn\} className="la-nav-toggle"/);
     expect(la).toContain(':root[data-mobile-ui="on"] .dash-body .la-nav-toggle { display: flex;');
     expect(la).toContain(':root[data-mobile-ui="on"] .dash-body .la-tabs-grouped:not(.open) { display: none; }');
   });

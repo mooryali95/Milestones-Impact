@@ -1,7 +1,7 @@
 // fetchRetry وpostAction (تصور التحديث بلا أثر، المرحلة 3، ش9): مهلة لكل محاولة، وتراجع أسي بعشوائية كاملة داخل ميزانية،
 // والقراءة تُعاد والكتابة بلا مفتاح محفوظ لا تُعاد بعد خطأ شبكة، والمفتاح ثابت عبر إعادات الكتابة الواحدة.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { backoffDelay, fetchRetry, idemState, learnIdem, netMessage, postAction, READ_POLICY, WRITE_POLICY, WRITE_UNSURE_POLICY } from './api';
+import { backoffDelay, fetchRetry, idemState, KEEPALIVE_MAX, learnIdem, netMessage, postAction, READ_POLICY, WRITE_POLICY, WRITE_UNSURE_POLICY } from './api';
 
 const res = (status, body = {}, headers = {}) => ({ status, headers: { get: (k) => headers[k] ?? null }, json: async () => body, clone() { return this; } });
 const gateway = (status) => ({ ...res(status), json: async () => { throw new Error('not json'); } });
@@ -153,6 +153,17 @@ describe('postAction: نوع الفعل ومفتاح منع التكرار', () 
     vi.stubGlobal('fetch', k);
     await postAction('leaders-api', { action: 'models.save', token: 't', x: 3 }, { sleep: async () => {} });
     expect(bodies(k)[0].idem).toBe(bodies(h)[0].idem);
+  });
+  it('keepalive لحفظ المغادرة: يُطلب حين يُطلب وتحت سقف المتصفح وحده', async () => {
+    const f = vi.fn().mockResolvedValue(res(200, { success: true }));
+    vi.stubGlobal('fetch', f);
+    await postAction('leaders-api', { action: 'models.save', token: 't', a: 'س' }, { sleep: async () => {}, keepalive: true });
+    expect(f.mock.calls[0][1].keepalive).toBe(true);
+    await postAction('leaders-api', { action: 'models.save', token: 't', a: 'ص' }, { sleep: async () => {} });
+    expect(f.mock.calls[1][1].keepalive).toBeUndefined();
+    // جسم أكبر من السقف (الحرف العربي بايتان): يُرسل طلبًا عاديًا لا يرفضه المتصفح
+    await postAction('leaders-api', { action: 'models.save', token: 't', a: 'س'.repeat(KEEPALIVE_MAX / 2 + 10) }, { sleep: async () => {}, keepalive: true });
+    expect(f.mock.calls[2][1].keepalive).toBeUndefined();
   });
   it('رد بلا ترويسة x-idem يطفئ الإعادة (خادم قبل الترحيل)', () => {
     learnIdem(res(200, {}, { 'x-idem': 'on' }));

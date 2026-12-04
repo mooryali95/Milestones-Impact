@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // القراءة من العداد الموحد leaders.mail_events (D15) وطابور leaders.mail_queue. السجل بلا عناوين ولا متون:
 // البحث بعنوان يمر ببصمته (addressHash)، والمتن يُقرأ من الطابور وحده (ما حُجب فانتظر).
-import { alertOps, all, audit, claimQueued, CONFIG, db, Fail, hash, must, randomCode, randomToken, releaseQueued } from './core.ts';
+import { alertOps, all, audit, claimQueued, CONFIG, db, Fail, hash, must, queueMailKey, randomCode, randomToken, releaseQueued } from './core.ts';
 import { isEmail } from './logic.js';
 import { heldMail, mailRewrite } from './features.ts';
 import { requireSuper, requireWrite } from './admin.ts';
@@ -138,7 +138,7 @@ const queued = async (id: unknown) => {
   const m = must(await db.from('mail_queue').select('*').eq('id', String(id)).maybeSingle()) as any;
   if (!m) throw new Fail('الرسالة غير موجودة', 404);
   // المتن كما يخرج الآن: بريد ورشة خُزّن بملاحظة القاعة ثم أُخفيت يُعرض ويُرسل بالملاحظة العامة (features.ts)
-  return { ...m, html: (await mailRewrite())(m) };
+  return { ...m, html: (await mailRewrite())(m), stored_html: m.html };
 };
 export async function queueBody(a: Admin, b: Body) {
   requireWrite(a);
@@ -155,7 +155,7 @@ export async function queueSend(a: Admin, b: Body) {
   if (m.gave_up_at) await db.from('mail_queue').update({ gave_up_at: null, last_error: null }).eq('id', m.id).is('sent_at', null);
   if (!(await claimQueued(m.id))) throw new Fail('أُرسلت من قبل أو يرسلها الطابور الآن', 409, 'done');
   // قرار صريح من المدير: يتجاوز حصة الإشعارات ويبقى تحت السقف الكلي
-  const r = await sendCounted(db, m.to_email, m.subject, m.html, { kind: m.kind === 'notify' ? 'notify' : 'bulk', source: 'leaders-api', ref: m.ref, cap: CONFIG.mailDailyCap, key: CONFIG.resendKey, from: CONFIG.mailFrom, force: true, alert: alertOps, ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments } : {}) });
+  const r = await sendCounted(db, m.to_email, m.subject, m.html, { kind: m.kind === 'notify' ? 'notify' : 'bulk', source: 'leaders-api', ref: m.ref, cap: CONFIG.mailDailyCap, key: CONFIG.resendKey, from: CONFIG.mailFrom, force: true, alert: alertOps, idempotencyKey: queueMailKey({ id: m.id, html: m.stored_html }, m.html), ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments } : {}), ...(m.headers && typeof m.headers === 'object' ? { headers: m.headers } : {}) });
   if (!r.ok) {
     await releaseQueued(m.id, m.gave_up_at ? { gave_up_at: m.gave_up_at, last_error: m.last_error } : {});
     throw new Fail(r.reason === 'mail_cap' ? 'السقف اليومي ممتلئ: انسخ نص الرسالة وأرسلها بنفسك، أو انتظر تحرر الحصة' : 'تعذّر الإرسال الآن', r.reason === 'mail_cap' ? 429 : 502, r.reason);

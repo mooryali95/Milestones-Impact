@@ -1,7 +1,7 @@
 // ════════════════════════════════════════════════════════════════
 // التقييم الختامي على الخادم: يجمع المصادر، ويحفظ التعديل والقرار، ويدير الاعتماد
 // ════════════════════════════════════════════════════════════════
-import { alertOps, audit, db, Fail, finalDecisionMail, FINAL_MAIL_SUBJECT, must, sendMail } from './core.ts';
+import { alertOps, audit, db, Fail, finalDecisionMail, FINAL_MAIL_SUBJECT, must, mailLater, sendMail } from './core.ts';
 import { certificateNotice, onFinalApproved, suspendForReopen } from './certificates.ts';
 import { capstoneSettingsOf, runningCohort } from './programs.ts';
 import { cohortDays, passFormulaOf, trainingFacts } from './pass.js';
@@ -154,8 +154,7 @@ export async function vote(a: Actor, b: Body) {
     // البريد لا يَعِد بشهادة لم تصدر: حُجبت لتوقف الإصدار التلقائي، أو تعذّر إصدارها
     const held = !!(certificate?.skipped || certificate?.failed);
     // حساب العرض لا يصله بريد القرار (demo.ts)، وحساب الاختبار يصله كأي حساب
-    if (p.email && !p.is_demo) sendMail(p.email, FINAL_MAIL_SUBJECT[decision] || 'نتيجة تقييمك الختامي', finalDecisionMail(p.full_name, decision, record.snapshot?.notes_to_participant || null, { held }), [], { category: 'journey', ref: `participant:${pid}` })
-      .catch((e) => console.error('final decision mail', e));
+    if (p.email && !p.is_demo) mailLater(sendMail(p.email, FINAL_MAIL_SUBJECT[decision] || 'نتيجة تقييمك الختامي', finalDecisionMail(p.full_name, decision, record.snapshot?.notes_to_participant || null, { held }), [], { category: 'journey', ref: `participant:${pid}` }), 'final decision mail');
     return { success: true, status: patch.status, approval: st, certificate, notice: certificateNotice(certificate) };
   }
   return { success: true, status: patch.status || 'pending', approval: st };

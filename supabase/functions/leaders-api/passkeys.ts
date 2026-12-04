@@ -5,7 +5,7 @@ import {
   generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse,
   verifyRegistrationResponse, type WebAuthnCredential,
 } from 'npm:@simplewebauthn/server@13.3.3';
-import { audit, CONFIG, db, expiresIn, Fail, fromBytea, must, passkeyAddedMail, sendMail, toBytea } from './core.ts';
+import { audit, CONFIG, db, expiresIn, Fail, fromBytea, must, passkeyAddedMail, mailLater, sendMail, toBytea } from './core.ts';
 import { deviceOf, issueSession, mePayload } from './participant.ts';
 
 type Body = Record<string, any>;
@@ -107,7 +107,7 @@ export async function registerVerify(p: any, b: Body, sessionId: string, ctx: { 
   // إشعار أمني لصاحب الحساب: مفتاح أضيف دون علمه يراه فيحذفه
   if (p.email && !p.is_demo) {
     const when = new Date().toLocaleString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Riyadh' });
-    sendMail(p.email, 'أُضيف مفتاح مرور إلى حسابك', passkeyAddedMail(p.full_name, deviceOf(ctx?.ua || ''), when), [], { category: 'essential', expiresAt: expiresIn(24) }).catch((e) => console.error('passkey mail', e));
+    mailLater(sendMail(p.email, 'أُضيف مفتاح مرور إلى حسابك', passkeyAddedMail(p.full_name, deviceOf(ctx?.ua || ''), when), [], { category: 'essential', expiresAt: expiresIn(24) }), 'passkey mail');
   }
   return { success: true };
 }

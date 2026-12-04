@@ -5,7 +5,7 @@
 // للمشارك: capstone.shares · capstone.share-create · capstone.share-update · capstone.share-revoke · capstone.note-mark
 // مفتوحة برابط: share.get · share.note
 // الرمز لا يُحفظ (بصمته فقط)، ويُعرض لصاحبه مرة واحدة عند الإنشاء كرابط الراعي. غياب الجدولين قبل الترحيل لا يعطّل شيئًا.
-import { audit, CONFIG, db, Fail, hash, mailButton, must, randomToken, sendMail } from './core.ts';
+import { audit, CONFIG, db, Fail, hash, mailButton, must, randomToken, mailLater, sendMail } from './core.ts';
 import { bdi, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { visibilityOfParticipant } from './visibility.ts';
 import { cleanNote, cleanShareInput, MAX_ACTIVE_SHARES, NOTE_LIMITS, NOTIFY_EVERY_MS, ownerView, publicDoc, shareState } from './share.js';
@@ -163,7 +163,7 @@ export async function note(b: Body, ctx: any) {
   if (!row.notified_at || now - new Date(row.notified_at).getTime() > NOTIFY_EVERY_MS) {
     await db.from('capstone_shares').update({ notified_at: new Date(now).toISOString() }).eq('id', row.id);
     const p = row.participants;
-    sendMail(p.email, 'ملاحظة جديدة على وثيقة مبادرتك', noteMail(p.full_name, n.author_name, row.label), [], { category: 'journey', purpose: 'capstone-share-note', topic: 'share-note' }).catch((e) => console.error(e));
+    mailLater(sendMail(p.email, 'ملاحظة جديدة على وثيقة مبادرتك', noteMail(p.full_name, n.author_name, row.label), [], { category: 'journey', purpose: 'capstone-share-note', topic: 'share-note' }), 'share mail');
   }
   return { success: true };
 }

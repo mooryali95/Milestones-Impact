@@ -4,7 +4,7 @@
 // الخطة من لقطة الوثيقة المعتمدة، والمنطق في tracking.js (يُختبر في
 // vitest)، وهنا القراءة والكتابة والبريد فقط. كل شاشة وتقرير يقرأ
 // الملخص نفسه من trackingSummary، فلا يُحسب «على المسار» بطريقتين.
-import { audit, CONFIG, db, Fail, hash, logConsent, mailButton, must, randomToken, sendMail } from './core.ts';
+import { audit, CONFIG, db, Fail, hash, logConsent, mailButton, must, randomToken, mailLater, sendMail } from './core.ts';
 import { bdi, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { award } from './participant.ts';
 import { simulated } from './counting.ts';
@@ -181,10 +181,10 @@ export async function verifySubmit(b: Body) {
   const p = u.participants;
   if (status === 'confirmed') await award(p.id, 'capstone', u.id, VERIFIED_POINTS, 'تأكيد الراعي لأثر المبادرة');
   else if (p?.email) {
-    sendMail(p.email, 'ملاحظة راعي مبادرتك على مراجعة الأثر', mailShell('ملاحظة الراعي على مراجعة الأثر',
+    mailLater(sendMail(p.email, 'ملاحظة راعي مبادرتك على مراجعة الأثر', mailShell('ملاحظة الراعي على مراجعة الأثر',
       mailText(`أهلًا ${bdi(p.full_name || '')}، راجع راعي مبادرتك أرقام «مراجعة الأثر» وكتب:`) + mailNote(bdi(note || ''))
       + mailText('صحّح التحديث من صفحة «مبادرتي» ثم أرسله من جديد، فيصل الراعي رابط آخر.')
-      + mailButton(CONFIG.appUrl, 'افتح مبادرتي'), { family: 'capstone', footnote: '' }), [], { category: 'journey' }).catch((e) => console.error(e));
+      + mailButton(CONFIG.appUrl, 'افتح مبادرتي'), { family: 'capstone', footnote: '' }), [], { category: 'journey' }), 'tracking mail');
   }
   await audit('system', u.verify_email, `tracking.verify-${status}`, 'capstone_updates', u.id, null, {});
   return { success: true, done: true, decision: status };

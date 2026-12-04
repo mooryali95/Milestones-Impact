@@ -149,17 +149,17 @@ const ENT_FIELDS = [
 const ENT_SORTS = { who: (e) => e.participants?.full_name, item: (e) => ITEM[e.item], source: (e) => SRC[e.source] || e.source, at: (e) => e.created_at, state: (e) => (e.revoked_at ? 1 : 0) };
 const PAY_COLS = [
   { key: 'at', label: 'التاريخ', width: 20, get: (p) => dateTime(p.paid_at || p.created_at) }, { key: 'who', label: 'المشارك', width: 26, get: (p) => p.participants?.full_name },
-  { key: 'email', label: 'البريد', width: 30, get: (p) => p.email }, { key: 'item', label: 'البند', width: 18, get: (p) => ITEM[p.item] },
+  { key: 'email', label: 'البريد', width: 30, get: (p) => p.email, sensitive: true, contact: true }, { key: 'item', label: 'البند', width: 18, get: (p) => ITEM[p.item] },
   { key: 'amount', label: 'المبلغ', width: 12, get: (p) => (p.amount_cents || 0) / 100 }, { key: 'currency', label: 'العملة', width: 10, get: (p) => p.currency },
   { key: 'status', label: 'الحالة', width: 12, get: (p) => PAY_ST[p.status]?.[0] || p.status }, { key: 'mode', label: 'الوضع', width: 10, get: (p) => (p.mode === 'test' ? 'اختبار' : 'إنتاج') },
   { key: 'subtotal', label: 'قبل الضريبة', width: 12, get: (p) => (p.subtotal_cents == null ? '' : p.subtotal_cents / 100) }, { key: 'tax', label: 'الضريبة', width: 10, get: (p) => (p.tax_cents == null ? '' : p.tax_cents / 100) },
   { key: 'refund', label: 'المسترد', width: 10, get: (p) => (p.refund_cents == null ? '' : p.refund_cents / 100) }, { key: 'country', label: 'بلد الدفع', width: 10, get: (p) => p.country },
-  { key: 'customer', label: 'الاسم كما دفع', width: 24, get: (p) => p.customer_name }, { key: 'phone', label: 'الجوال', width: 16, get: (p) => p.participants?.phone },
+  { key: 'customer', label: 'الاسم كما دفع', width: 24, get: (p) => p.customer_name }, { key: 'phone', label: 'الجوال', width: 16, get: (p) => p.participants?.phone, sensitive: true, contact: true },
   { key: 'txn', label: 'رقم المعاملة', width: 24, get: (p) => p.transaction_id }, { key: 'expected', label: 'المطلوب إن زاد المدفوع', width: 14, get: (p) => (overpaidOf(p) ? overpaidOf(p).expected / 100 : '') }, { key: 'admin_note', label: 'ملاحظة الإدارة', width: 40, get: (p) => p.admin_note },
   { key: 'order', label: 'رقم الطلب', width: 24, get: (p) => p.order_id }, { key: 'checkout', label: 'صفحة الدفع', width: 24, get: (p) => p.checkout_id },
 ];
 const ENT_COLS = [
-  { key: 'who', label: 'المشارك', width: 26, get: (e) => e.participants?.full_name }, { key: 'email', label: 'البريد', width: 30, get: (e) => e.participants?.email },
+  { key: 'who', label: 'المشارك', width: 26, get: (e) => e.participants?.full_name }, { key: 'email', label: 'البريد', width: 30, get: (e) => e.participants?.email, sensitive: true, contact: true },
   { key: 'item', label: 'البند', width: 18, get: (e) => ITEM[e.item] }, { key: 'source', label: 'المصدر', width: 16, get: (e) => SRC[e.source] || e.source },
   { key: 'by', label: 'منحه', width: 22, get: (e) => e.granted_by }, { key: 'at', label: 'التاريخ', width: 16, get: (e) => date(e.created_at) },
   { key: 'state', label: 'الحالة', width: 10, get: (e) => (e.revoked_at ? 'مسحوب' : 'ساري') },
@@ -243,7 +243,7 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
                   <td dir="ltr">{money(p.amount_cents, p.currency || 'USD')}</td>
                   <td><span className={`la-chip ${PAY_ST[p.status]?.[1] || ''}`}>{PAY_ST[p.status]?.[0] || p.status}</span>{p.status === 'paid' && p.refund_cents > 0 && <span className="la-chip warn">استُرد منها {money(p.refund_cents, p.currency)}</span>}{overpaidOf(p) ? <span data-overpaid title="مُنح الحق، واسترداد الفرق من لوحة Creem"><span className="la-chip warn">أعلى من المطلوب</span><br /><small className="la-muted">دفع <bdi dir="ltr">{money(overpaidOf(p).paid, p.currency)}</bdi> والمطلوب <bdi dir="ltr">{money(overpaidOf(p).expected, p.currency)}</bdi></small></span> : p.note && <small className="la-muted"> {p.note}</small>}</td>
                   <td><small className="la-muted" dir="ltr">{p.order_id || p.checkout_id || '·'}</small></td>
-                  <td className="la-row">{p.status === 'pending' && canWrite && <button className="btn-sm ghost" onClick={() => reconcile(p)}>تحقق من Creem</button>}
+                  <td className="la-row">{['pending', 'expired'].includes(p.status) && canWrite && <button className="btn-sm ghost" onClick={() => reconcile(p)}>تحقق من Creem</button>}
                     {creemOrderUrl(p) && <a className="btn-sm ghost" href={creemOrderUrl(p)} target="_blank" rel="noopener noreferrer" title={p.status === 'paid' ? 'الاسترداد والإيصال من لوحة Creem' : 'افتح الطلب في Creem'}>Creem ↗</a>}</td>
                 </tr>
               ))}</tbody>

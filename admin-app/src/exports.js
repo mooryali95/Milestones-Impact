@@ -37,8 +37,9 @@ export const contactFiltered = (columns, contact = true) => (contact ? columns :
 /** الأعمدة الحساسة بين المختارة (للتنبيه في نافذة التصدير) */
 export const sensitivePicked = (columns, keys) => columns.filter((c) => c.sensitive && keys.includes(c.key));
 // v2: الاختيارات المحفوظة قبل وسم البريد والجوال حساسين تُهمل، فيسري الافتراض الخاص. v3: الشيء نفسه لكشف متابعة الدفعة
-// (وُسم تواصله حساسًا في تصور تنزيل المشاركين 2026-12-01)
-const colsKey = (scope) => `mi_admin_cols_${scope === 'cohort-roster' ? 'v3' : 'v2'}_${scope}`;
+// (وُسم تواصله حساسًا في تصور تنزيل المشاركين 2026-12-01)، ثم للمدفوعات والاستحقاقات وطلبات الإسناد (جاهزية الإطلاق 2026-12-04)
+const V3_SCOPES = ['cohort-roster', 'payments', 'entitlements', 'expert-requests'];
+const colsKey = (scope) => `mi_admin_cols_${V3_SCOPES.includes(scope) ? 'v3' : 'v2'}_${scope}`;
 export function loadColumns(scope) {
   try { const v = JSON.parse(localStorage.getItem(colsKey(scope))); return Array.isArray(v) ? v : null; } catch { return null; }
 }

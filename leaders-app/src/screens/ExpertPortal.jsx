@@ -6,6 +6,7 @@
 // لا يرى سعر ساعته ولا تكلفته ولا ملاحظات الإدارة: الخادم لا يرسلها أصلًا.
 import React, { useCallback, useEffect, useState } from 'react';
 import { CapstoneReviewForm, DocJourney, openInitiative, SecondOpinionInbox } from './CapstoneReview.jsx';
+import XpBulk from './XpBulk.jsx';
 import { lazyRetry } from '../../../shared/ui/lazy-retry.js';
 import SusCard from '../SusCard.jsx';
 import AccountSwitch from '../AccountSwitch.jsx';
@@ -377,6 +378,8 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
           {open === `cap:${c.participant_id}` && <DocJourney pid={c.participant_id} />}
         </div>
       ))}</div>}
+      {/* الإجراءات الجماعية على مبادرات مشاركيه (المرحلة 5): اعتماد المقبولة وتذكير من يكتب */}
+      <XpBulk onChanged={changed} />
       {gates.length > 0 && <div className="stack" style={{ gap: 6 }}><b className="small">بطاقات بانتظار اعتمادك</b>{gates.map((x) => item(x))}</div>}
       {capLine && <p className="small muted" role="note">{capLine}</p>}
       {groups.length > 0 && <div className="seg-opts" role="radiogroup" aria-label="ترتيب القراءة">
@@ -447,7 +450,8 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQue
       <h2 className="as-h3" id="xp-mine">مشاركوك{d?.items?.length ? <small className="muted"> · {d.total ?? d.items.length}{d.tests ? ` (و${countAr(d.tests, 'حساب اختبار واحد', 'حسابا اختبار', 'حسابات اختبار', 'حساب اختبار')})` : ''}</small> : null}</h2>
       {/* القائمة تُقطع عند حدها بعد ترتيبها بالعمل المعلق (pickRoster): السطر يقول كم ظهر ومن أولًا */}
       {d?.truncated && <p className="small muted" role="note">{rosterLineAr(d)}</p>}
-      {!d ? <p className="muted small">جارٍ التحميل…</p> : !d.success ? <RetryLine res={d} onRetry={load} /> : !d.items.length ? <p className="muted small">لا مشاركين مسندين إليك الآن. حين تصير مستشارًا أساسيًا لدفعة أو يُقبل طلب خدمة لك يظهرون هنا.</p>
+      {/* رد ناجح بلا items (خادم أقدم أو رد ناقص) يُعامل قائمة فارغة: لا يُسقط القسم كله ومعه ما فوقه (نتيجة الإجراء الجماعي بعد onChanged) */}
+      {!d ? <p className="muted small">جارٍ التحميل…</p> : !d.success ? <RetryLine res={d} onRetry={load} /> : !d.items?.length ? <p className="muted small">لا مشاركين مسندين إليك الآن. حين تصير مستشارًا أساسيًا لدفعة أو يُقبل طلب خدمة لك يظهرون هنا.</p>
         : (
           <>
             {d.items.length > MINE_PAGE && (

@@ -56,16 +56,40 @@ export function refundFields(obj, type = '') {
   };
 }
 
+/** مفتاح الاسترداد الواحد: معرّف كائن الاسترداد في Creem إن وُجد، وإلا معرّف الإشعار. إشعاران عن الاسترداد نفسه
+ * (إعادة المحاولة، أو نوعان للحدث نفسه) مفتاحهما واحد فلا يُحسب المبلغ مرتين */
+export function refundKey(eventId, type, obj) {
+  const id = typeof obj?.id === 'string' ? obj.id : '';
+  return String(type).startsWith('refund') && id && !id.startsWith('ch_') && !id.startsWith('ord_') ? `refund:${id}` : `event:${eventId}`;
+}
+/** ما استُرد جزئيًا قبل هذا الاسترداد، من إشعارات الاسترداد المحفوظة لهذه الدفعة (payment_events، المصدر الواحد):
+ * كل مفتاح مرة واحدة، والاسترداد الحالي خارج المجموع. فإعادة الإشعار نفسه لا تضيف مبلغه ثانية
+ * @param {{ event_id: string, type: string, payload: any }[]} events @param {string} current مفتاح الاسترداد الحالي */
+export function refundedBefore(events, current) {
+  const seen = new Map();
+  for (const e of events || []) {
+    if (!String(e?.type || '').startsWith('refund')) continue;
+    const obj = e.payload?.object || e.payload?.data || {};
+    const key = refundKey(e.event_id, e.type, obj);
+    if (key === current || seen.has(key)) continue;
+    const cents = refundFields(obj, e.type).refund_cents;
+    seen.set(key, cents != null && cents > 0 ? cents : 0);
+  }
+  return [...seen.values()].reduce((t, c) => t + c, 0);
+}
+
 /** الاسترداد كامل أم جزئي. المسترد يُجمع عبر الإشعارات (كل إشعار استرداد بمعرّفه، وتكراره لا يُعالج مرتين) حتى المدفوع.
  * كامل: ما بلغ المدفوع، أو نزاع (يسحب Creem المبلغ كله)، أو استرداد بلا مبلغ معروف أو لدفعة بلا مبلغ (السلوك السابق
  * الآمن: يُقفل الحق ولا يُترك مفتوحًا على تخمين). جزئي: الدفعة تبقى paid وحقها قائم، والمسترد في refund_cents.
  * @param {{ status?: string, amount_cents?: number|null, refund_cents?: number|null }} pay
- * @param {{ refund_cents: number|null }} rf من refundFields @param {string} type */
-export function refundOutcome(pay, rf, type = '') {
+ * @param {{ refund_cents: number|null }} rf من refundFields @param {string} type
+ * @param {number|null} [prior] ما استُرد قبله من refundedBefore */
+export function refundOutcome(pay, rf, type = '', prior = null) {
   const paid = int(pay?.amount_cents);
   const now = int(rf?.refund_cents);
-  // ما استُرد قبل هذا الإشعار: جزئيًا وحده (الدفعة ما زالت مدفوعة)؛ المستردة كاملة لا تُجمع ثانية
-  const before = pay?.status === 'paid' ? int(pay?.refund_cents) || 0 : 0;
+  // ما استُرد قبل هذا الإشعار: جزئيًا وحده (الدفعة ما زالت مدفوعة)؛ المستردة كاملة لا تُجمع ثانية.
+  // prior من refundedBefore (بمفتاح كل استرداد) هو المصدر، وrefund_cents المخزن احتياط حين لا يُمرر
+  const before = pay?.status === 'paid' ? (prior != null ? int(prior) || 0 : int(pay?.refund_cents) || 0) : 0;
   // دفعة مستردة كاملة من قبل: أي إشعار بعدها (استرداد بمبلغ أصغر أو نزاع) تكرار للكامل، فلا ينزل
   // refund_cents عما سُجل، ولا يُرسل بريد جزئي عن حق سُحب فعلًا
   if (pay?.status === 'refunded') {

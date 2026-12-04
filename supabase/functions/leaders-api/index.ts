@@ -46,6 +46,7 @@ import { DEMO_NOT_REAL_AR } from './demo-stage.js';
 import * as S from './system.ts';
 import * as L from './lab.ts';
 import * as X from './capstone.ts';
+import * as CBK from './capstone-bulk.ts';
 import * as IL from './initiative-list.ts';
 import * as T from './tracking.ts';
 import * as LA from './agreement-confirm.ts';
@@ -102,6 +103,7 @@ import * as CI from './cohort-intake.ts';
 import * as PP from './public-profile.ts';
 import { cleanBuild } from '../_shared/client-events.js';
 import { clientLevelOf, needsUpdate } from '../_shared/client-compat.js';
+import { contactForRole } from '../_shared/contact-mask.js';
 
 type Body = Record<string, any>;
 
@@ -596,6 +598,8 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   // قائمة مبادرات مشاركي الخبير وتنزيلها (initiative-list.ts، المرحلة 1أ): نطاقه وحده، وorg من الجسم لا يُقرأ، والتنزيل مدقق
   'xp.capstones': (e, b) => IL.xpList(e, b),
   'xp.capstones-export': (e, b) => IL.xpExport(e, b),
+  // تذكير مشاركيه واعتماد مقبولاتهم جماعيًا (قرار المالك 4): نطاقه myParticipantIds، وadvisorOf لكل بند. كتابة، فليس في QUEUE_READS
+  'xp.capstones-bulk': (e, b) => CBK.xpBulk(e, b),
   'xp.assessment-answers': (e, b) => FL.assessmentAnswers(e, b),
   'xp.observation-add': (e, b) => FL.observationAdd(e, b),
   'xp.observation-edit': (e, b) => FL.observationEdit(e, b),
@@ -994,6 +998,8 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.capstone-sponsor': (a, b) => A.writer(a, X.adminSponsor, b),
   // اعتماد المقبولة المعلقة (قرار المالك 2026-12-02): dry يعرض العدد أولًا، والتنفيذ مدقق لكل وثيقة
   'admin.capstone-approve-pending': (a, b) => A.writer(a, X.adminApprovePending, b),
+  // الإجراءات الجماعية (المرحلة 5): تذكير وإسناد مراجع واعتماد المقبولة، بمعاينة ثم دفعات من 50 وسطر تدقيق لكل بند
+  'admin.capstones-bulk': (a, b) => A.writer(a, CBK.adminBulk, b),
   'admin.capstone-update': (a, b) => A.writer(a, X.adminCoreUpdate, b),
   // قرار الأدمن في رمز التحقق (المرحلة 33): يتبع صاحبها أو إظهار أو منع، بصلاحية الكتابة
   'admin.capstone-options': (a, b) => A.writer(a, X.adminOptions, b),
@@ -1122,7 +1128,8 @@ async function handle(req: Request): Promise<Response> {
       const a = await A.adminFromToken(b.token);
       // المدير مستثنى من مفاتيح الميزات ليبنيها، إلا فتح القاعة المخفية (features.js)
       await FT.gate(action);
-      return await once('admin', a.id || a.email, () => admin[action](a, b, ctx));
+      // الإدارة للقراءة فقط لا تصلها أعمدة التواصل في أي رد (قرار المالك 2026-12-01): حارس واحد هنا لا في كل نقطة قراءة
+      return await once('admin', a.id || a.email, async () => contactForRole(a.role, await admin[action](a, b, ctx)));
     }
     throw new Fail('إجراء غير معروف', 400, 'unknown_action');
   } catch (e) {

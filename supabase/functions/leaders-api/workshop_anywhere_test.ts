@@ -167,15 +167,37 @@ Deno.test('الدعوة عند الحفظ لا تخرج لجلسة عامة ول
       assertEquals(await skip(newDay({ starts_at: iso(-3 * DAY), ends_at: iso(-3 * DAY + 36e5) })), { skipped: 'ended' });
       assertEquals(resendCalls(calls).length, 0);
     });
-    // المزوّد معطل: الجلسة محفوظة، والنتيجة تقول كم تعذّر، والختم محرر فتُرسل لاحقًا
+    // المزوّد يرد بخطأ نهائي (400، لا العابر الذي يدخل الطابور): الجلسة محفوظة، والنتيجة تقول كم تعذّر، والختم محرر فتُرسل لاحقًا
     const saved = { resendKey: CONFIG.resendKey, mailDailyCap: CONFIG.mailDailyCap, alertEmail: CONFIG.alertEmail };
     Object.assign(CONFIG, { resendKey: 're_test', mailDailyCap: 100, alertEmail: '' });
     try {
       await withNet(async () => {
         const r: any = await V.workshopSave(ADMIN, { row: newDay({ title_ar: 'والبريد معطل' }), invite: true });
         assertEquals([r.success, r.invite, rowOf(w, r.id).invited_at ?? null], [true, { sent: 0, failed: 2, total: 2 }, null]);
-      }, { resendStatus: 500 });
+      }, { resendStatus: 400 });
     } finally { Object.assign(CONFIG, saved); }
+  } finally { w.f.restore(); }
+});
+
+Deno.test('تذكير الورشة قبل يوم: إن لم يصل أحدًا ولم يدخل الطابور لأحد يُرفع وسمه فتعيده الساعة التالية، وبعد خروجه لا يتكرر', async () => {
+  const w = world();
+  try {
+    const DAY2 = U(770007);
+    w.tables.workshop_sessions.push({ ...rowOf(w, DAY1), id: DAY2, title_ar: 'اليوم 2', starts_at: iso(DAY), ends_at: iso(DAY + 72e5) });
+    const saved = { resendKey: CONFIG.resendKey, mailDailyCap: CONFIG.mailDailyCap, alertEmail: CONFIG.alertEmail };
+    Object.assign(CONFIG, { resendKey: 're_test', mailDailyCap: 100, alertEmail: '' });
+    try {
+      // خطأ نهائي عند المزوّد (400): لم يصل أحدًا، فالوسم يُرفع
+      await withNet(async () => assertEquals((await V.workshopReminders()).day, 0), { resendStatus: 400 });
+      assertEquals(rowOf(w, DAY2).reminded_day_at ?? null, null);
+    } finally { Object.assign(CONFIG, saved); }
+    await withMail(async (calls) => {
+      const sent = (await V.workshopReminders()).day;
+      assert(sent > 0 && resendCalls(calls).length === sent);
+      assert(rowOf(w, DAY2).reminded_day_at);
+      assertEquals((await V.workshopReminders()).day, 0);
+      assertEquals(resendCalls(calls).length, sent);
+    });
   } finally { w.f.restore(); }
 });
 

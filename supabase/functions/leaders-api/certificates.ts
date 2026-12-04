@@ -6,7 +6,7 @@
 // الوحيد التعليق أو الإلغاء بتعليل وصلاحية super. تحفظ لقطة ثابتة لكل ما يظهر على الشهادة وتقفل الاسم.
 // التوقيع HMAC للحقول الحاكمة بمفتاح مستقل عن ملح الجلسات بمعرّف مفتاح (kid)، فتدوير الملح لا يبطل شهادة،
 // وتدوير المفتاح لا يبطل ما صدر. صفحة التحقق عامة برقم الشهادة، بحد طلبات لكل عنوان.
-import { alertOps, all, allFor, audit, certificateMail, CONFIG, db, Fail, must, nameConfirmMail, sendMail } from './core.ts';
+import { alertOps, all, allFor, audit, certificateMail, CONFIG, db, Fail, mailLater, must, nameConfirmMail, sendMail } from './core.ts';
 import { forStats } from './admin.ts';
 import { certProfile, programHours, trackKey } from './logic.js';
 import { displayTitles } from './profiles.ts';
@@ -188,7 +188,8 @@ async function insertCertificate(p: any, by: string | null, final: FinalRef | nu
       if (!p.name_locked_at) await db.from('participants').update({ name_locked_at: issuedAt }).eq('id', p.id);
       await audit(by ? 'admin' : 'system', by, 'certificate.issue', 'certificates', data.id, null, { serial });
       // حساب العرض لا يصله بريد من أي مسار (demo.ts)، كبريد تأكيد الاسم
-      if (p.email && !p.is_demo) sendMail(p.email, 'شهادة إتمامك بنجاح برنامج القادة', certificateMail(p.full_name, verifyUrl(serial)), [], { category: 'journey', ref: `participant:${p.id}` })
+      // يُنتظر حتى يُرسل أو يدخل الطابور قبل الرد فلا يُقطع بانتهاء الطلب، وتعذّره لا يُفشل إصدارًا تم
+      if (p.email && !p.is_demo) await sendMail(p.email, 'شهادة إتمامك بنجاح برنامج القادة', certificateMail(p.full_name, verifyUrl(serial)), [], { category: 'journey', ref: `participant:${p.id}` })
         .catch((e) => console.error('certificate mail:', e));
       return data;
     }
@@ -235,8 +236,7 @@ export async function onFinalApproved(participantId: string, final: FinalRef, by
   // الشهادة الجديدة تنتظر تأكيد صاحبها اسمه كما سيُطبع (7.3)؛ تأكيده يصدرها (issueAfterNameConfirm)
   if (!p.name_confirmed_at) {
     await audit('system', by, 'certificate.awaiting-name', 'participants', p.id, null, { decision: final.decision });
-    if (p.email && !p.is_demo) sendMail(p.email, 'أكّد اسمك لتصدر شهادتك', nameConfirmMail(p.full_name, CONFIG.appUrl), [], { category: 'journey', ref: `participant:${p.id}` })
-      .catch((e) => console.error('name confirm mail:', e));
+    if (p.email && !p.is_demo) mailLater(sendMail(p.email, 'أكّد اسمك لتصدر شهادتك', nameConfirmMail(p.full_name, CONFIG.appUrl), [], { category: 'journey', ref: `participant:${p.id}` }), 'name confirm mail');
     return { awaiting_name: true };
   }
   return insertCertificate(p, by, final);

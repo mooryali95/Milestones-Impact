@@ -19,7 +19,16 @@ Deno.serve(async (req) => {
   try {
     return json(await webhook(await req.text(), req.headers));
   } catch (e) {
-    if (e instanceof Fail) return json({ success: false, code: e.code }, e.status);
+    if (e instanceof Fail) {
+      // توقيع موجود لا يطابق، أو سرّ الإشعارات غائب: غالبًا سرّ دُوّر في Creem ولم يُحدَّث هنا، فكل دفعة بعده تُرفض
+      // ولا يُمنح حقها. يُنبَّه المالك مرة في مهلة التنبيه. الطلب بلا توقيع أصلًا (عابث أو ماسح) يُرفض بلا تنبيه
+      const signed = !!req.headers.get('creem-signature');
+      if (e.code === 'config' || (e.code === 'signature' && signed)) {
+        await alertOps('creem-webhook', { message: e.code === 'config' ? 'سرّ إشعارات Creem غير مضبوط، فكل إشعار دفع يُرفض' : 'إشعار بتوقيع لا يطابق سرّ Creem المحفوظ، فقد يكون السر تغيّر في Creem', code: e.code }, { key: e.code })
+          .catch((x) => console.error('alert:', x));
+      }
+      return json({ success: false, code: e.code }, e.status);
+    }
     console.error('creem-webhook:', e);
     // دفع لم يُمنح حقه: المالك يُبلَّغ فورًا، وCreem يعيد المحاولة فتُعاد المعالجة
     await alertOps('creem-webhook', { message: String((e as Error)?.message || e).slice(0, 300) });

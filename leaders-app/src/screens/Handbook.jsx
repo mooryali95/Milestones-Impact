@@ -654,7 +654,7 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
         </nav>
       </section>
 
-      {tab === 'models' && <Models name={toc.name || me.participant.full_name} onPoints={onPoints} openKey={modelKey} onCapstone={onCapstone} />}
+      {tab === 'models' && <Models name={toc.name || me.participant.full_name} owner={me.participant.id} onPoints={onPoints} openKey={modelKey} onCapstone={onCapstone} />}
       {tab === 'wins' && <Wins />}
 
       {tab === 'read' && (

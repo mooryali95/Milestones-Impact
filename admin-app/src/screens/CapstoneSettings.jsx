@@ -6,6 +6,7 @@ import React, { useEffect, useState } from 'react';
 import { isSuperAdmin, L, withRunningReason } from '../leaders.js';
 import { Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { capstoneConfig, capstoneSettingsDiff } from '../../../supabase/functions/leaders-api/capstone.js';
+import { daysAr } from '../../../supabase/functions/leaders-api/journey.js';
 import { DIM_AR, LEVELS } from '../../../supabase/functions/leaders-api/labels.js';
 import { INITIATIVE_TYPES, INITIATIVE_TYPE_OTHER } from '../../../supabase/functions/leaders-api/initiative-type.js';
 import { AI_AGREEMENT_MIN, AI_AR, AI_EVAL_DEFAULT_DOCS, AI_EVAL_MAX_DOCS, AI_EVAL_MIN_DOCS } from '../../../supabase/functions/leaders-api/capstone-ai.js';
@@ -35,6 +36,9 @@ function customChips(c) {
   if ('doc_threshold' in x) out.push(`عتبة الوثيقة ${x.doc_threshold}`);
   if ('resubmit_days' in x) out.push(`مهلة إعادة التقديم ${x.resubmit_days} يومًا`);
   if ('appeal_days' in x) out.push(`مهلة التظلم ${x.appeal_days} أيام`);
+  if ('sla_reviewer_days' in x) out.push(`مهلة المراجع ${daysAr(x.sla_reviewer_days)}`);
+  if ('sla_participant_days' in x) out.push(`مهلة المشارك ${daysAr(x.sla_participant_days)}`);
+  if ('sla_sponsor_days' in x) out.push(`مهلة الراعي ${daysAr(x.sla_sponsor_days)}`);
   if ('show_final_before_submit' in x) out.push(x.show_final_before_submit ? 'التقييم الختامي ظاهر قبل التقديم' : 'التقييم الختامي بعد التقديم');
   if ('change_requests' in x) out.push(x.change_requests ? 'طلب تعديل فصول بموعد' : 'بلا طلب تعديل فصول');
   if ('ai_suggest' in x) out.push(x.ai_suggest ? 'الرأي الآلي للمراجع مفعّل' : 'بلا رأي آلي');
@@ -274,6 +278,14 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
                   <thead><tr><th scope="col">المكوّن</th><th scope="col">الآن</th><th scope="col">بلا الوثيقة</th></tr></thead>
                   <tbody>{d.weights_preview.map((w) => <tr key={w.key}><th scope="row">{WEIGHT_AR[w.key] || w.key}</th><td>{w.before}%</td><td>{w.after}%{w.diff ? <small className="la-muted"> ({w.diff > 0 ? '+' : ''}{w.diff})</small> : null}</td></tr>)}</tbody></table></div>
               )}
+            </section>
+            {/* مهل الانتظار لكل طرف (تصور صفحة المبادرات، المرحلة 4): عمود «ينتظر» يحمرّ بعدها، ومهلة الراعي يقرؤها تذكيره أيضًا */}
+            <section className="sd-sec" aria-labelledby="sd-h-sla" data-testid="sla-section">
+              <h4 id="sd-h-sla">مهل الانتظار لكل طرف</h4>
+              <p className="sd-help">بعدها تظهر المبادرة في قائمة الإدارة «تجاوز المهلة». مهلة الراعي هي أيضًا ما قبل انتهاء دعوته حين يُذكَّر.</p>
+              <Row label="المراجع بعد التقديم (أيام)" hint="من 1 إلى 60"><input className="sd-num" type="number" min="1" max="60" value={c.sla_reviewer_days} onChange={(e) => setC({ ...c, sla_reviewer_days: e.target.value })} data-testid="sla-reviewer" /></Row>
+              <Row label="المشارك بعد الإعادة (أيام)" hint="من 1 إلى 60"><input className="sd-num" type="number" min="1" max="60" value={c.sla_participant_days} onChange={(e) => setC({ ...c, sla_participant_days: e.target.value })} data-testid="sla-participant" /></Row>
+              <Row label="الراعي بعد دعوته (أيام)" hint="من 1 إلى 60"><input className="sd-num" type="number" min="1" max="60" value={c.sla_sponsor_days} onChange={(e) => setC({ ...c, sla_sponsor_days: e.target.value })} data-testid="sla-sponsor" /></Row>
             </section>
             <section className="sd-sec" aria-labelledby="sd-h-block">
               <h4 id="sd-h-block">الفحوص المانعة</h4>

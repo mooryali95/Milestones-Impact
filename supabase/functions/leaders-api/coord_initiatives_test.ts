@@ -36,7 +36,16 @@ Deno.test('تحميل غير المعتمدة يتبع بوابة العرض: ب
   const c = { organization_id: ORG, email: 'c@o.sa', permissions: { export: true } };
   assertEquals(((await assertRejects(() => X.coordDocExport(c, { participant_id: P }))) as any).code, 'not_approved');
   const c2 = { ...c, permissions: { export: true, initiatives: true, list: false } };
-  assertEquals(((await assertRejects(() => X.coordDocExport(c2, { participant_id: P }))) as any).code, 'not_approved');
+  // بلا القائمة لا تحميل أصلًا (جاهزية الإطلاق 2026-12-04): الوثيقة باسم المشارك
+  assertEquals(((await assertRejects(() => X.coordDocExport(c2, { participant_id: P }))) as any).code, 'list');
   assertEquals(((await assertRejects(() => X.orgDoc(ORG, { participant_id: P }, { initiatives: true, list: false }, { email: 'c@o.sa' }))) as any).code, 'not_approved');
+  assertEquals(t.audit_log.length, 0);
+});
+
+Deno.test('تحميل الوثيقة المعتمدة نفسها يُرفض لحساب بلا القائمة، ولا يُبنى ملف ولا سجل', async () => {
+  const t = world('approved');
+  const c = { organization_id: ORG, email: 'c@o.sa', permissions: { export: true, list: false } };
+  const e: any = await assertRejects(() => X.coordDocExport(c, { participant_id: P }));
+  assertEquals([e.status, e.code], [403, 'list']);
   assertEquals(t.audit_log.length, 0);
 });

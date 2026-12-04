@@ -474,7 +474,7 @@ Deno.test('بريد ورشة دخل الطابور بملاحظة القاعة �
   }
   // التفريغ والإرسال اليدوي من صندوق «لم يُرسل» يرسلان المتن بعد الاستبدال، والمهمة الساعية تمرره
   const core = await Deno.readTextFile(new URL('./core.ts', import.meta.url));
-  assertEquals(/sendCounted\(db, m\.to_email, m\.subject, rewrite\(m\),/.test(core), true);
+  assertEquals(/const html = rewrite\(m\);\s+const r = await sendCounted\(db, m\.to_email, m\.subject, html,/.test(core), true);
   assertEquals((await Deno.readTextFile(new URL('./index.ts', import.meta.url))).includes('drainMailQueue(40, hold, rewrite)'), true);
   assertEquals((await Deno.readTextFile(new URL('./mail-center.ts', import.meta.url))).includes('html: (await mailRewrite())(m)'), true);
 });
