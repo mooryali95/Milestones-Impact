@@ -601,7 +601,8 @@ export async function participant(b: Body) {
     assessments, requirements: await readableReqTitles(reqs.data || []), last_view: views.data?.[0]?.viewed_at || null,
     placement_model: model || DEFAULT_MODEL,   // حدود مقياس المؤشر في بطاقة المستوى (للعرض وحده)
     history: audits.data || [],
-    points: pts, book: book || [], models: subs || [], labs,
+    // اتفاق التعلم: «أكّده مديرك» بجانب حالته حيث تظهر (تأكيد المدير الاختياري، agreement-confirm.ts)
+    points: pts, book: book || [], models: await withAgreementConfirm(p.id, subs || []), labs,
   };
 }
 
@@ -2288,4 +2289,11 @@ export async function resetInitiative(a: Admin, b: Body) {
   must(await db.from('capstones').delete().eq('participant_id', p.id), 'تعذّر إكمال التصفير، والأرشيف محفوظ');
   await audit('admin', a.email, 'capstone.reset', 'participants', p.id, { archive_id: archiveId, counts }, null);
   return { success: true, archive_id: archiveId, counts };
+}
+
+// تاريخ تأكيد المدير على صف اتفاق التعلم وحده. تعذّر القراءة يعيد الصفوف كما هي
+async function withAgreementConfirm(pid: string, subs: any[]) {
+  if (!subs.some((x: any) => x?.learning_models?.key === 'learning-agreement')) return subs;
+  const at = (await import('./agreement-confirm.ts').then((A) => A.confirmedMany([pid])).catch(() => ({} as Record<string, string>)))[pid];
+  return at ? subs.map((x: any) => (x?.learning_models?.key === 'learning-agreement' ? { ...x, manager_confirmed_at: at } : x)) : subs;
 }

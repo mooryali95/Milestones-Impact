@@ -135,7 +135,7 @@ describe('المستشار والإدارة', () => {
   });
   it('الخادم: ملف المشارك يحمل سطر المختبر، والمعاينة والتحليل مسجلان، والتحليل بلا العرض والاختبار', () => {
     const admin = read('supabase/functions/leaders-api/admin.ts');
-    expect(admin).toMatch(/points: pts, book: book \|\| \[\], models: subs \|\| \[\], labs,/);
+    expect(admin).toMatch(/points: pts, book: book \|\| \[\], models: (?:subs \|\| \[\]|await withAgreementConfirm\(p\.id, subs \|\| \[\]\)), labs,/);
     const idx = read('supabase/functions/leaders-api/index.ts');
     expect(idx).toContain("'admin.lab-preview': (_a, b) => L.adminPreview(b),");
     expect(idx).toContain("'admin.lab-cards': (_a, b) => L.adminCards(b),");
