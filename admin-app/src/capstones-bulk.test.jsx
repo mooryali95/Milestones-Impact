@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+// الإجراءات الجماعية في قائمة المبادرات (المرحلة 5، قرار المالك 4): التحديد، و«تحديد كل نتائج الفلتر» يرسل الفلاتر لا المعرّفات،
+// والمعاينة قبل التأكيد، والتنفيذ بدفعات حتى next_offset=null، وقائمة ما تعذّر و«أعد المحاولة للفاشلة» بمعرّفاتها وحدها
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+let reply = {};
+const calls = [];
+vi.mock('./leaders.js', async (orig) => ({
+  ...(await orig()),
+  date: (x) => String(x || ''),
+  L: vi.fn((action, body) => { calls.push([action, body]); return Promise.resolve(typeof reply[action] === 'function' ? reply[action](body) : reply[action] ?? { success: true }); }),
+}));
+const asked = [];
+vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: () => {}, confirm: (m, o) => { asked.push([m, o]); return Promise.resolve(true); }, prompt: () => Promise.resolve('') }) }));
+const { default: Capstones } = await import('./screens/Capstones.jsx');
+const { bulkConfirmAr, runBulk } = await import('../../supabase/functions/leaders-api/capstone-bulk.js');
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+let host, root;
+const flush = async () => { for (let i = 0; i < 10; i += 1) await act(async () => { await Promise.resolve(); }); };
+const STAGES = { not_started: 0, card: 0, chapters: 0, submitted: 0, returned: 0, accepted: 120, sponsor: 0, approved: 0 };
+const page = () => ({
+  success: true, total: 120, page: 1, per: 50, counts: { stages: STAGES, flags: {} }, facets: { orgs: [], cohorts: [], reviewers: [] },
+  rows: [1, 2, 3].map((n) => ({ participant_id: `p${n}`, full_name: `قائد ${n}`, status: 'accepted', initiative_stage: 'accepted', initiative: `مبادرة ${n}` })),
+});
+
+beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); localStorage.clear(); sessionStorage.clear(); window.location.hash = '#/leaders/capstones?view=accepted'; calls.length = 0; asked.length = 0; });
+afterEach(() => { act(() => root.unmount()); host.remove(); reply = {}; });
+
+describe('الإجراءات الجماعية', () => {
+  it('تحديد صفين ثم «اعتمد المحددة»: معاينة بالمعرّفات، تأكيد بالأسماء والمستثنى، تنفيذ، ثم إعادة المحاولة للفاشلة وحدها', async () => {
+    reply['admin.capstones'] = page;
+    reply['admin.capstones-bulk'] = (b) => (b.dry
+      ? { success: true, count: b.ids.length, eligible: b.ids.length, names: b.ids.map((x) => `اسم ${x}`), skipped: [] }
+      : { success: true, done: b.ids.length - 1, failed: [{ id: 'p2', name: 'قائد 2', error: 'تعذّر الآن' }], batch_id: 'b1', next_offset: null, total: b.ids.length });
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    const picks = host.querySelectorAll('[data-testid="bulk-pick"]');
+    await act(async () => { picks[0].click(); });
+    await act(async () => { picks[1].click(); });
+    expect(host.querySelector('[data-testid="bulk-count"]').textContent).toBe('مبادرتان محددتان');
+    await act(async () => host.querySelector('[data-testid="bulk-approve"]').click());
+    await flush();
+    const bulk = calls.filter(([a]) => a === 'admin.capstones-bulk');
+    expect(bulk[0][1]).toEqual({ op: 'approve', ids: ['p1', 'p2'], dry: true });
+    expect(asked[0][0]).toContain('سيُعتمد 2');
+    expect(bulk[1][1]).toMatchObject({ op: 'approve', ids: ['p1', 'p2'], dry: false, offset: 0 });
+    expect(host.querySelector('[data-testid="bulk-failed"]').textContent).toContain('قائد 2');
+    await act(async () => host.querySelector('[data-testid="bulk-retry"]').click());
+    await flush();
+    expect(calls.filter(([a]) => a === 'admin.capstones-bulk').at(-2)[1]).toEqual({ op: 'approve', ids: ['p2'], dry: true });
+  });
+
+  it('«تحديد كل نتائج الفلتر (120)» يرسل الفلاتر لا المعرّفات', async () => {
+    reply['admin.capstones'] = page;
+    reply['admin.capstones-bulk'] = (b) => (b.dry ? { success: true, count: 120, eligible: 0, names: [], skipped: [] } : { success: true });
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    await act(async () => host.querySelector('[data-testid="bulk-select-all"]').click());
+    expect(host.querySelector('[data-testid="bulk-count"]').textContent).toBe('120 مبادرة محددة');
+    await act(async () => host.querySelector('[data-testid="bulk-approve"]').click());
+    await flush();
+    const dry = calls.find(([a]) => a === 'admin.capstones-bulk')[1];
+    expect(dry.ids).toBeUndefined();
+    expect(dry.filters).toMatchObject({ stage: 'accepted' });
+  });
+
+  it('القارئ للقراءة وحدها لا يرى التحديد', async () => {
+    reply['admin.capstones'] = page;
+    await act(async () => root.render(<Capstones canWrite={false} onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    expect(host.querySelector('[data-testid="bulk-pick"]')).toBeNull();
+  });
+
+  it('runBulk يكرر بـbatch_id وnext_offset حتى ينتهي ويجمع التعذر، وbulkConfirmAr', async () => {
+    const seen = [];
+    const call = async (b) => { seen.push(b); return b.offset === 0 ? { success: true, done: 50, failed: [], batch_id: 'B', next_offset: 50, total: 70 } : { success: true, done: 19, failed: [{ id: 'x', error: 'e' }], batch_id: 'B', next_offset: null }; };
+    const r = await runBulk(call, { op: 'approve', ids: ['a'] });
+    expect([r.done, r.failed.length, seen.length, seen[1].batch_id, seen[1].offset]).toEqual([69, 1, 2, 'B', 50]);
+    expect(bulkConfirmAr('approve', { eligible: 3, skipped: [{}, {}] })).toBe('سيُعتمد 3، ويُستثنى 2');
+  });
+});
+
+describe('قفل التحديد في «كل نتائج الفلتر»', () => {
+  it('مربعات الصفوف والرأس مقفلة حين يُحدد الكل، فلا يتقلص التحديد بصمت', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync('admin-app/src/screens/Capstones.jsx', 'utf8');
+    expect(src).toMatch(/aria-label="تحديد صفوف هذه الصفحة" checked=\{sel\.all \|\| pageAll\} disabled=\{sel\.all\}/);
+    expect(src).toMatch(/data-testid="bulk-pick" checked=\{sel\.all \|\| sel\.ids\.includes\(x\.participant_id\)\} disabled=\{sel\.all\}/);
+  });
+});
