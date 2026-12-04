@@ -47,4 +47,4 @@ begin
   end if;
 end $$;
 
-insert into leaders.schema_migrations (name) values ('20261204150000_leaders_settle_payment') on conflict do nothing;
+insert into leaders.schema_migrations (name) values ('20261204150200_leaders_settle_payment') on conflict do nothing;
