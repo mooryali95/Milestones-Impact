@@ -11,7 +11,7 @@ import { award, cohortStartOf } from './participant.ts';
 import { simulated } from './counting.ts';
 import { visibilityOfParticipant } from './visibility.ts';
 import { isEmail, normalizeEmail } from './logic.js';
-import { AGREEMENT_KEY, agreementSummary, CONFIRM_DAYS, CONFIRM_MAX_SENDS, CONFIRM_POINTS, confirmState, reviewAr } from './learning-agreement.js';
+import { AGREEMENT_KEY, agreementSummary, CONFIRM_DAYS, CONFIRM_MAX_SENDS, CONFIRM_POINTS, confirmState, raterBehaviors, raterSeesAgreement, reviewAr } from './learning-agreement.js';
 
 type Body = Record<string, any>;
 const T = 'agreement_confirmations';
@@ -57,6 +57,15 @@ export async function confirmedMany(ids: string[]): Promise<Record<string, strin
   if (!ids.length) return {};
   const { data } = await db.from(T).select('participant_id, confirmed_at').in('participant_id', ids).not('confirmed_at', 'is', null);
   return Object.fromEntries(((data || []) as any[]).map((r) => [r.participant_id, r.confirmed_at]));
+}
+
+/** السلوكان لمقيّم الأثر (المرحلة 3): من الاتفاق المسلَّم وقت العرض، لخانة المدير في pre وpost وحدها (raterSeesAgreement)، وإلا [] */
+export async function behaviorsFor(r: { participant_id: string; relation?: string | null; phase?: string | null }): Promise<string[]> {
+  if (!r?.participant_id || !raterSeesAgreement(r)) return [];
+  const { data } = await db.from('model_submissions').select('status, answers, learning_models!inner(key)')
+    .eq('participant_id', r.participant_id).eq('learning_models.key', AGREEMENT_KEY).neq('status', 'draft').limit(1);
+  const sub: any = (data || [])[0];
+  return sub ? raterBehaviors(sub.answers) : [];
 }
 
 export function confirmMail(manager: string, who: string, s: { behaviors: string; manager: string; review: string }, link: string) {

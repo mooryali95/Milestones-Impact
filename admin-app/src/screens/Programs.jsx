@@ -176,6 +176,10 @@ function CohortPage({ c, hub, canWrite, orgName, progName, version, onBack, on: 
           <div className="stat-card"><div className="stat-label">فريق الخبراء</div><div className="stat-value">{(c.team_expert_ids || []).length + (c.advisor_expert_id ? 1 : 0)}</div><div className="stat-sub">{c.advisor_name || (c.advisor_expert_id ? 'بمستشار أساسي' : 'بلا مستشار أساسي')}</div></div>
           <div className="stat-card"><div className="stat-label">الجاهزية</div><div className={`stat-value ${missing ? 's-new' : 's-replied'}`}>{items.length - missing}<small> من {items.length}</small></div><div className="stat-sub">{hubSummary(hub)}</div></div>
         </div>
+        {/* اتفاق التعلم مع المدير (المرحلة 3): أعداد الدفعة من admin.programs، بلا نص من الاتفاق. تعذّر العد يخفي السطر */}
+        {c.agreements && Number(c.members) > 0 && (
+          <p className="la-muted small" data-testid="cohort-agreements">اتفاق التعلم مع المدير: سلّمه <b>{c.agreements.submitted}</b> من {c.members}، وأكّده المدير لـ<b>{c.agreements.confirmed}</b>.</p>
+        )}
 
         <h3 className="la-phase">الجاهزية</h3>
         <ol className="cohort-setup">

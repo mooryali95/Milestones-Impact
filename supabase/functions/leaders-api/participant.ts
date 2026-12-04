@@ -57,7 +57,7 @@ import { visibilityOfCohort, visibilityOfParticipant } from './visibility.ts';
 import { examplesView, resolveVisibility } from './visibility.js';
 import { features } from './features.ts';
 import { stageWindows, personalCohort, trackWindows } from './stage-windows.js';
-import { AGREEMENT_KEY, agreementIntroAr, pastDueFields } from './learning-agreement.js';
+import { AGREEMENT_KEY, agreementIntroAr, pastDueFields, RATER_SHARE_AR } from './learning-agreement.js';
 import { FINAL_COMPONENT_AR, finalBreakdown } from './final.js';
 import { cohortDays, configForFormula, passChecklist, passFormulaOf, passTallyAr, trainingFacts } from './pass.js';
 import { canReplaceFile, fileAnswers, REPLACE_REFUSED_AR } from './upload-file.js';
@@ -1701,7 +1701,8 @@ export async function modelGet(p: any, b: Body) {
     // الهدف الأكبر من البطاقة لحقل مربوط به (bind: 'objective')، يعرضه النموذج للقراءة وحدها
     objective: m.key === CHARTER_KEY ? null : binds.objective,
     // اتفاق التعلم: الراعي من البطاقة للقراءة، وسطر المقدمة بحسب بدء التدريب (learning-agreement.js)
-    ...(m.key === AGREEMENT_KEY ? { sponsor: binds.sponsor, intro_ar: agreementIntroAr(await trainingFromOf(p)),
+    // ومن يرى السلوكين: سطر واحد يعلمه أن مدير قياس الأثر يراهما وحدهما (المرحلة 3، behaviorsFor)
+    ...(m.key === AGREEMENT_KEY ? { sponsor: binds.sponsor, intro_ar: agreementIntroAr(await trainingFromOf(p)), rater_note_ar: RATER_SHARE_AR,
       // تأكيد المدير الاختياري (المرحلة 2): تعذّر قراءته لا يوقف البطاقة
       manager_confirm: await import('./agreement-confirm.ts').then((A) => A.confirmFor(p)).catch(() => ({ enabled: false })) } : {}),
     // sector: قطاع المشارك من ملفه، يختار به التطبيق المثال المحلول الأقرب (leaders-app/src/guide.js)

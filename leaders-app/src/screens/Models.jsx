@@ -624,6 +624,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           {/* اتفاق التعلم: سطر بحسب بدء التدريب (agreementIntroAr في الخادم) */}
           {/* بعد التسليم لا يُطلب منه أن يتفق: السطر للمسودة وما قبلها وحدهما */}
           {d.intro_ar && (!d.submission || d.submission.status === 'draft') && <p className="model-intro" data-testid="model-intro">{d.intro_ar}</p>}
+          {/* ومن يرى السلوكين (المرحلة 3): مدير قياس الأثر وحده، سطر واحد من الخادم */}
+          {d.rater_note_ar && <p className="muted small" data-testid="model-rater-note">{d.rater_note_ar}</p>}
         </div>
         <span className="model-pts"><b>{m.points}</b>نقطة</span>
       </header>
