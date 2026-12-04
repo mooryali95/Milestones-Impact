@@ -583,7 +583,7 @@ export function signInMail(name: string, code: string, link: string, isNew: bool
 // line: سطر واحد إضافي (بطاقة المبادرة المعادة لمن انطلق بعد تسليمها: CARD_RETURNED_MAIL_AR في capstone.js)
 export function reviewMail(name: string, title: string, returned: boolean, note?: string | null, light?: { who: string }, line?: string | null, by = 'advisor') {
   if (light) {
-    return shell('journey', returned ? `${esc(light.who)} يقترح تعديلًا على عملك` : `ملاحظة من ${esc(light.who)} على عملك`,
+    return shell('journey', returned ? mailTitle`${light.who} يقترح تعديلًا على عملك` : mailTitle`ملاحظة من ${light.who} على عملك`,
       mailText(`${hello(name)} ${returned ? `قرأ ${esc(light.who)} «${bdi(title)}» ويقترح تعديله. يبقى محتسبًا في رحلتك، وفتحناه لك لتعدّله وتسلّمه من جديد.` : `قرأ ${esc(light.who)} «${bdi(title)}» وكتب لك ملاحظة.`}`)
       + (note ? mailNote(bdi(note)) : '')
       + mailButton(CONFIG.appUrl, 'افتح رحلتي'),
@@ -610,7 +610,7 @@ export function stageMoveMail(name: string, stage: string) {
 // إتاحة خدمة لمن يريد (الاستشارة بشرط «أي من»، service-unlock.ts): بريد واحد قصير مرة لكل مشارك وخدمة، بلا تفاصيل الشرط
 export const SERVICE_UNLOCK_SUBJECT = (title: string) => `أُتيحت لك خدمة ${title}`;
 export function serviceUnlockMail(name: string, title: string) {
-  return shell('journey', `أُتيحت لك خدمة ${esc(title)}`,
+  return shell('journey', mailTitle`أُتيحت لك خدمة ${title}`,
     mailText(`${hello(name)} أصبحت خدمة «${bdi(title)}» متاحة لك، تطلبها متى احتجتها من رحلتك.`)
     + mailButton(CONFIG.appUrl, 'افتح رحلتي'),
     `خدمة «${title}» متاحة لك الآن`);
@@ -618,12 +618,12 @@ export function serviceUnlockMail(name: string, title: string) {
 
 // التذكير الموحد (nudges.ts): النص الذي بناه المحرك من رحلته (nudge.js)، وتوقيع مرسله إن لم يكن آليًا
 export function nudgeMail(name: string, heading: string, text: string, signature = '') {
-  return shell('journey', esc(heading), mailText(`${hello(name)} ${esc(text)}`) + (signature ? mailText(esc(signature)) : '') + mailButton(CONFIG.appUrl, 'أكمل رحلتي'), text.slice(0, 140));
+  return shell('journey', heading, mailText(`${hello(name)} ${esc(text)}`) + (signature ? mailText(esc(signature)) : '') + mailButton(CONFIG.appUrl, 'أكمل رحلتي'), text.slice(0, 140));
 }
 
 // ملاحظة أو تنبيه أو إشادة مرئية للمشارك (observations.ts): النص نفسه الذي تعرضه بطاقته في الموقع
 export function observationMail(name: string, heading: string, body: string) {
-  return shell('journey', esc(heading), mailText(`${hello(name)} ${bdi(body)}`) + mailButton(CONFIG.appUrl, 'افتح رحلتي'), body.slice(0, 140));
+  return shell('journey', heading, mailText(`${hello(name)} ${bdi(body)}`) + mailButton(CONFIG.appUrl, 'افتح رحلتي'), body.slice(0, 140));
 }
 
 // طلب إعادة القياس: النص نفسه الذي تعرضه بطاقة الموقع (retake.js retakeText)
