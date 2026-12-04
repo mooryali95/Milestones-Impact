@@ -11,6 +11,12 @@ import { Empty, Spinner, useUI } from '../ui.jsx';
 import { MAIL_AUDIENCE_AR } from '../../../supabase/functions/leaders-api/mail-catalog.js';
 
 const AUDIENCES = ['participant', 'expert', 'ops', 'external', 'coordinator'];
+// المعدود بعد الرقم كما في countAr (labels.js)، والرقم يبقى بارزًا وحده: 1 نوع، 2 نوعان، 3 إلى 10 أنواع، 11 فأكثر نوعًا
+const TYPE_NOUN = ['نوع', 'نوعان', 'أنواع', 'نوعًا'];
+const MAIL_NOUN = ['رسالة', 'رسالتان', 'رسائل', 'رسالة'];
+// والفعل بعده يطابقه: الجمع لغير العاقل مؤنث مفرد، والمثنى بألفه
+const UNSENT_VERB = ['لا يُرسل', 'لا يُرسلان', 'لا تُرسل', 'لا يُرسل'];
+const countedNoun = (n, [one, two, few, many]) => (n === 1 ? one : n === 2 ? two : (n >= 3 && n <= 10) || n === 0 ? few : many);
 const SWITCH_TONE = { on: 'ok', partial: 'warn', off: '' };
 
 function Sample({ k, canWrite }) {
@@ -131,6 +137,8 @@ export default function MailJourney({ canWrite, onView = () => {} }) {
   if (!d.success) return <div className="la-err" role="alert">{d.message} <button type="button" className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div>;
   const types = d.types || [];
   const shown = who === 'all' ? types : types.filter((t) => t.audience === who);
+  const grouped = types.filter((t) => t.layer === 'grouped').length;
+  const off = types.filter((t) => t.switch.state === 'off').length;
   const total = d.counts_ready ? types.reduce((n, t) => n + (t.sent7 || 0), 0) : null;
   const jump = (k) => {
     setView('types'); setWho('all'); setOpen(k);
@@ -140,15 +148,15 @@ export default function MailJourney({ canWrite, onView = () => {} }) {
     <div className="mj">
       <section className="la-card mj-intro">
         <div className="la-row between">
-          <h3>رحلة البريد <small className="la-muted">· {types.length} نوعًا</small></h3>
+          <h3>رحلة البريد <small className="la-muted">· {types.length} {countedNoun(types.length, TYPE_NOUN)}</small></h3>
           <button type="button" className="btn-sm ghost" onClick={load}>حدّث</button>
         </div>
         <p className="la-muted small">كل بريد تخرجه المنصة من الفهرس نفسه الذي يصنّف به الخادم كل رسالة: متى يخرج، ولمن، وكيف، وما يحكمه الآن. المفاتيح تُغيَّر في مواضعها.</p>
         <div className="pay-kpis mj-kpis">
           <span><b>{total ?? '·'}</b>أُرسل في آخر {d.days} أيام</span>
-          <span><b>{types.filter((t) => t.layer === 'grouped').length}</b>نوعًا في طابور القرار</span>
-          <span><b>{types.filter((t) => t.switch.state === 'off').length}</b>نوعًا لا يُرسل الآن</span>
-          <span><b>{d.unclassified7 ?? '·'}</b>رسالة بلا نوع</span>
+          <span><b>{grouped}</b>{countedNoun(grouped, TYPE_NOUN)} في طابور القرار</span>
+          <span><b>{off}</b>{countedNoun(off, TYPE_NOUN)} {countedNoun(off, UNSENT_VERB)} الآن</span>
+          <span><b>{d.unclassified7 ?? '·'}</b>{d.unclassified7 == null ? MAIL_NOUN[2] : countedNoun(d.unclassified7, MAIL_NOUN)} بلا نوع</span>
         </div>
         {!d.counts_ready && <p className="la-chip warn" role="status">العدّ ينتظر ترحيل نوع الرسالة في سجل البريد، والباقي يعمل.</p>}
         <div className="la-row mj-bar">

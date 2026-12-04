@@ -429,13 +429,13 @@ export async function sendMail(to: string, subject: string, html: string, attach
   if (r.reason === 'mail_cap' || r.reason === 'mail_share') {
     // الجماعي والإشعار لا يضيعان بالسقف: يدخلان صندوق «لم يُرسل» ويخرجان آليًّا حين تتسع الحصة، أو يرسلهما المدير يدويًّا.
     // الرمز لا يُؤجَّل (ينتهي في دقائق). المرفق الصغير (دعوة التقويم) يُحفظ مع رسالته، والكبير لا يُخزَّن
-    if (queue && (kind === 'bulk' || kind === 'notify') && queueableAttachments(attachments) && await enqueueMail(to, subject, html, ref, kind, r.reason, expiresAt, attachments, headers, mailId)) return 'queued';   // دخلت صندوق «لم يُرسل»: يعدّها من يهمه الفرق (دعوة الورشة)
+    if (queue && (kind === 'bulk' || kind === 'notify') && queueableAttachments(attachments) && await enqueueMail(to, subject, html, ref, kind, r.reason, expiresAt, attachments, headers, mailId, mailType)) return 'queued';   // دخلت صندوق «لم يُرسل»: يعدّها من يهمه الفرق (دعوة الورشة)
     throw new Fail('بلغت الرسائل حدها اليومي، وتصل بعد ساعات', 429, 'mail_cap');
   }
   // تعذّر عابر عند المزوّد (انقطاع أو مهلة أو 429 أو 5xx): الإشعار والجماعي لا يضيعان، يدخلان الطابور بسبب mail_failed
   // وتعيدهما المهمة الساعية حتى QUEUE_MAX_ATTEMPTS، ومن بقي منها أكثر من QUEUE_ALERT_HOURS يُنبَّه إليه (stuckQueueAlert).
   // الرفض (403 و422) يبقى خطأً: إعادته لا تغيّر نتيجته
-  if (r.reason === 'mail_failed' && r.transient && queue && (kind === 'bulk' || kind === 'notify') && queueableAttachments(attachments) && await enqueueMail(to, subject, html, ref, kind, 'mail_failed', expiresAt, attachments, headers, mailId)) return 'queued';
+  if (r.reason === 'mail_failed' && r.transient && queue && (kind === 'bulk' || kind === 'notify') && queueableAttachments(attachments) && await enqueueMail(to, subject, html, ref, kind, 'mail_failed', expiresAt, attachments, headers, mailId, mailType)) return 'queued';
   throw new Fail('تعذّر إرسال البريد، حاول بعد قليل', 502, 'mail_failed');
 }
 
@@ -457,23 +457,32 @@ export const QUEUE_ATTACH_MAX = 64_000;
 export const queueableAttachments = (a: MailAttachment[] = []) => a.reduce((n, x) => n + String(x?.content || '').length, 0) <= QUEUE_ATTACH_MAX;
 
 // id: معرّف الرسالة الذي حمله نداؤها المباشر مفتاحًا لمنع التكرار (sendMail)، فتحمله إعاداتها من الطابور أيضًا
-export async function enqueueMail(to: string, subject: string, html: string, ref: string | null, kind: 'bulk' | 'notify' = 'bulk', reason: string | null = null, expiresAt: string | null = null, attachments: MailAttachment[] = [], headers?: Record<string, string>, id?: string) {
+// mailType: نوع الرسالة كما صنّفه sendMail قبل الطابور (20261204160100)، فتُعدّ بنوعها حين تخرج. يُعاد الإدراج بلاه قبل الترحيل
+export async function enqueueMail(to: string, subject: string, html: string, ref: string | null, kind: 'bulk' | 'notify' = 'bulk', reason: string | null = null, expiresAt: string | null = null, attachments: MailAttachment[] = [], headers?: Record<string, string>, id?: string, mailType: string | null = null) {
   const row: Record<string, unknown> = { to_email: to, subject: subject.slice(0, 300), html, ref, kind, ...(id ? { id } : {}) };
+  // deno-lint-ignore no-explicit-any
+  const insert = async (v: Record<string, unknown>): Promise<{ error: any }> => {
+    if (mailType) {
+      const r = await db.from('mail_queue').insert({ ...v, mail_type: String(mailType).slice(0, 40) });
+      if (!r.error) return r;
+    }
+    return await db.from('mail_queue').insert(v);
+  };
   // ترويستا الإلغاء تُحفظ مع الرسالة (20261128200000)، وتُعاد بدونها إن رُفض العمود قبل ترحيله
   if (headers) {
-    const { error } = await db.from('mail_queue').insert({ ...row, reason, headers, ...(attachments.length ? { attachments } : {}), ...(expiresAt ? { expires_at: expiresAt } : {}) });
+    const { error } = await insert({ ...row, reason, headers, ...(attachments.length ? { attachments } : {}), ...(expiresAt ? { expires_at: expiresAt } : {}) });
     if (!error) return true;
     console.error('mail_queue insert (headers):', error);
   }
   // رسالة بمرفق لا تُحفظ بلاه: إن رُفض عمود المرفقات (قبل ترحيله) تبقى خارج الطابور ويُبلَّغ المرسل بتعذّرها
   if (attachments.length) {
-    const { error } = await db.from('mail_queue').insert({ ...row, reason, attachments, ...(expiresAt ? { expires_at: expiresAt } : {}) });
+    const { error } = await insert({ ...row, reason, attachments, ...(expiresAt ? { expires_at: expiresAt } : {}) });
     if (error) { console.error('mail_queue insert (attachments):', error); return false; }
     return true;
   }
-  let { error } = await db.from('mail_queue').insert({ ...row, reason, ...(expiresAt ? { expires_at: expiresAt } : {}) });
-  if (error && expiresAt) ({ error } = await db.from('mail_queue').insert({ ...row, reason }));   // قبل ترحيل الموعد
-  if (error) ({ error } = await db.from('mail_queue').insert(row));   // قبل ترحيل مركز البريد: بلا عمود السبب
+  let { error } = await insert({ ...row, reason, ...(expiresAt ? { expires_at: expiresAt } : {}) });
+  if (error && expiresAt) ({ error } = await insert({ ...row, reason }));   // قبل ترحيل الموعد
+  if (error) ({ error } = await insert(row));   // قبل ترحيل مركز البريد: بلا عمود السبب
   if (error) { console.error('mail_queue insert:', error); return false; }
   return true;
 }
@@ -506,7 +515,8 @@ export const expiresIn = (hours: number) => new Date(Date.now() + hours * 36e5).
 export async function drainMailQueue(limit = 40, hold: Set<string> = new Set(), rewrite: (m: { subject: string; html: string }) => string = (m) => m.html) {
   const read = (cols: string) => db.from('mail_queue').select(cols)
     .is('sent_at', null).is('gave_up_at', null).order('kind', { ascending: false }).order('created_at').limit(limit + hold.size);
-  let { data, error } = await read('id, kind, created_at, to_email, subject, html, ref, attempts, expires_at, attachments, headers');
+  let { data, error } = await read('id, kind, created_at, to_email, subject, html, ref, attempts, expires_at, attachments, headers, mail_type');
+  if (error) ({ data, error } = await read('id, kind, created_at, to_email, subject, html, ref, attempts, expires_at, attachments, headers'));   // قبل ترحيل النوع
   if (error) ({ data, error } = await read('id, kind, created_at, to_email, subject, html, ref, attempts, expires_at, attachments'));   // قبل ترحيل الترويسات
   if (error) ({ data, error } = await read('id, kind, created_at, to_email, subject, html, ref, attempts, expires_at'));   // قبل ترحيل المرفقات
   let legacy = false;
@@ -522,7 +532,7 @@ export async function drainMailQueue(limit = 40, hold: Set<string> = new Set(), 
     }
     if (!(await claimQueued(m.id))) continue;   // أرسلها المدير أو ألغاها بعد قراءة الدفعة
     const html = rewrite(m);
-    const r = await sendCounted(db, m.to_email, m.subject, html, { kind: m.kind === 'notify' ? 'notify' : 'bulk', source: 'leaders-api', ref: m.ref, mailType: mailTypeOf({ kind: m.kind, ref: m.ref, subject: m.subject }), cap: CONFIG.mailDailyCap, key: CONFIG.resendKey, from: CONFIG.mailFrom, alert: alertOps, queued: true, flush: inFlush(), idempotencyKey: queueMailKey(m, html), ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments } : {}), ...(m.headers && typeof m.headers === 'object' ? { headers: m.headers } : {}) });
+    const r = await sendCounted(db, m.to_email, m.subject, html, { kind: m.kind === 'notify' ? 'notify' : 'bulk', source: 'leaders-api', ref: m.ref, mailType: m.mail_type ?? mailTypeOf({ kind: m.kind, ref: m.ref, subject: m.subject }), cap: CONFIG.mailDailyCap, key: CONFIG.resendKey, from: CONFIG.mailFrom, alert: alertOps, queued: true, flush: inFlush(), idempotencyKey: queueMailKey(m, html), ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments } : {}), ...(m.headers && typeof m.headers === 'object' ? { headers: m.headers } : {}) });
     if (r.ok) { sent++; continue; }   // sent_at كُتب بالمطالبة، ويبقى بعد نجاح الإرسال وحده
     if (r.reason === 'mail_cap' || r.reason === 'mail_share') { await releaseQueued(m.id); break; }   // الحصة: تُستأنف في الساعة التالية
     const attempts = (m.attempts || 0) + 1;

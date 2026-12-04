@@ -1782,9 +1782,11 @@ create table if not exists leaders.mail_queue (
   expires_at timestamp with time zone,
   attachments jsonb,
   headers jsonb,
+  mail_type text,
   constraint mail_queue_attachments_check CHECK (((attachments IS NULL) OR (jsonb_typeof(attachments) = 'array'::text))),
   constraint mail_queue_cancelled_by_check CHECK ((char_length(cancelled_by) <= 254)),
   constraint mail_queue_kind_check CHECK ((kind = ANY (ARRAY['bulk'::text, 'notify'::text]))),
+  constraint mail_queue_mail_type_len CHECK ((char_length(mail_type) <= 40)),
   constraint mail_queue_reason_check CHECK ((char_length(reason) <= 40)),
   constraint mail_queue_ref_check CHECK ((char_length(ref) <= 100)),
   constraint mail_queue_subject_check CHECK ((char_length(subject) <= 300)),
@@ -4448,8 +4450,6 @@ CREATE INDEX IF NOT EXISTS learning_models_capstone_idx ON leaders.learning_mode
 CREATE INDEX IF NOT EXISTS mail_events_ref ON leaders.mail_events USING btree (ref) WHERE (ref IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS mail_events_to_hash_idx ON leaders.mail_events USING btree (to_hash, created_at DESC) WHERE (to_hash IS NOT NULL);
-
-CREATE INDEX IF NOT EXISTS mail_events_type ON leaders.mail_events USING btree (mail_type, created_at DESC) WHERE (mail_type IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS mail_events_window ON leaders.mail_events USING btree (created_at DESC, status, kind);
 

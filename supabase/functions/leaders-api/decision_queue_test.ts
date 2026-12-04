@@ -17,7 +17,7 @@ const at = (h: number, m = 17) => Date.UTC(2026, 11, 5, h - 3, m);
 const iso = (t: number) => new Date(t).toISOString();
 const UNTIL = '2099-01-01T00:00:00.000Z';
 
-function world(dq: Row | null = { experts: [E] }, extra: Record<string, Row[]> = {}) {
+function world(dq: Row | null = { experts: [E] }, extra: Record<string, Row[]> = {}, opts: Row = {}) {
   resetSettingsCache();
   const tables: Record<string, Row[]> = {
     app_settings: dq ? [{ key: 'decision_queue', value: dq }] : [],
@@ -26,7 +26,7 @@ function world(dq: Row | null = { experts: [E] }, extra: Record<string, Row[]> =
     participant_notifications: [], participant_mail_prefs: [], audit_log: [], mail_events: [], mail_queue: [], participant_emails: [],
     ...extra,
   };
-  const w = installFake(tables, { embed: (t, r, all) => (t === 'capstones' ? { participants: all.participants.find((x) => x.id === r.participant_id) || null } : null) });
+  const w = installFake(tables, { ...opts, embed: (t, r, all) => (t === 'capstones' ? { participants: all.participants.find((x) => x.id === r.participant_id) || null } : null) });
   return { tables, restore: () => { w.restore(); resetSettingsCache(); } };
 }
 async function withMail<T>(fn: (calls: { url: string; body: any }[]) => Promise<T>) {
@@ -175,6 +175,42 @@ Deno.test('إعادة تعيين المستشار: رسالة واحدة بعد�
       assertEquals(w.tables.participant_notifications.map((n) => [n.ref, n.emailed, !!n.mail_done_at]).sort(), [[`capstone:${P1}`, true, true], [`capstone:${P2}`, true, true]]);
     });
   } finally { w.restore(); }
+});
+
+Deno.test('التزامن: المسح الساعي وإعادة التعيين معًا على العناصر نفسها يخرجان بريدًا واحدًا', async () => {
+  const w = world({ experts: [E], quiet_from: 0, quiet_to: 0 }, { participant_notifications: [held('a', `capstone:${P1}`, at(8)), held('b', 'peer:9', at(8))] });
+  try {
+    await withMail(async (calls) => {
+      const [f, s] = await Promise.all([DQ.flushExperts([E], at(12)), DQ.decisionSweep(at(12))]);
+      assertEquals(resendCalls(calls).length, 1);
+      assertEquals(f.sent + s.sent, 1);
+      assertEquals(s.waiting, 0);
+      assertEquals(w.tables.audit_log.filter((a) => a.action === DQ.DQ_SENT_ACTION).length, 1);
+      assertEquals(w.tables.participant_notifications.map((n) => !!n.mail_done_at), [true, true]);
+    });
+  } finally { w.restore(); }
+});
+
+Deno.test('تعذّر علامة الصندوق بعد الإرسال لا يعيد البريد، وتعذّر الإرسال يفك العناصر للدورة التالية', async () => {
+  const failEmailed = (t: string, op: Row) => (t === 'participant_notifications' && op.kind === 'update' && op.value?.emailed ? { message: 'down' } : null);
+  const w = world({ experts: [E], quiet_from: 0, quiet_to: 0 }, { participant_notifications: [held('a', `capstone:${P1}`, at(8))] }, { fail: failEmailed });
+  try {
+    await withMail(async (calls) => {
+      assertEquals((await DQ.decisionSweep(at(12))).sent, 1);
+      assertEquals((await DQ.decisionSweep(at(16))).experts, 0);
+      assertEquals(resendCalls(calls).length, 1);
+      assertEquals(w.tables.participant_notifications[0].mail_done_at, iso(at(12)));
+    });
+  } finally { w.restore(); }
+  const w2 = world({ experts: [E], quiet_from: 0, quiet_to: 0 }, { participant_notifications: [held('a', `capstone:${P1}`, at(8))] });
+  const saved = CONFIG.resendKey;
+  try {
+    Object.assign(CONFIG, { resendKey: '' });
+    const r = await DQ.decisionSweep(at(12));
+    assertEquals([r.sent, (r as Row).failed], [0, 1]);
+    assertEquals(w2.tables.participant_notifications[0].mail_done_at, null);
+    assertEquals(w2.tables.audit_log.filter((a) => a.action === DQ.DQ_SENT_ACTION).length, 0);
+  } finally { Object.assign(CONFIG, { resendKey: saved }); w2.restore(); }
 });
 
 Deno.test('التفضيل: يُحفظ ما صح فوق المحفوظ، ويُرفض «مطفأ»، ويُعرض بافتراضي الإدارة', async () => {

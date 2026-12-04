@@ -11,7 +11,7 @@ import { mailButton, mailHello, mailNote, mailRows, mailShell, mailText } from '
 import { SITES } from '../_shared/sites.js';
 import { appSettings } from './settings.ts';
 import { firstName } from './hall.js';
-import { actedOn, cleanDelivery, countOpen, digestDue, DQ_DIGEST_AR, DQ_DIGESTS, DQ_MAIL, DQ_MODE_AR, DQ_MODE_HINT_AR, DQ_MODES, dqSettings, kindOfRef, mailRowsOf, planSend, queueOn, resolveDelivery } from './decision-queue.js';
+import { actedOn, cleanDelivery, countOpen, digestDue, DQ_DIGEST_AR, DQ_DIGESTS, DQ_MAIL, DQ_MODE_AR, dqModeHints, DQ_MODES, dqSettings, kindOfRef, mailRowsOf, planSend, queueOn, resolveDelivery } from './decision-queue.js';
 import { eventOf, wanted } from '../_shared/notify-routing.js';
 
 // deno-lint-ignore no-explicit-any
@@ -60,6 +60,35 @@ async function settle(ids: string[], patch: Record<string, unknown>) {
   }
 }
 
+// حجز ذري: لا يُعلَّم إلا ما لم يُعلَّم بعد، ويُرجع ما حجزه هذا النداء وحده
+async function claim(ids: string[], stamp: string): Promise<string[]> {
+  const out: string[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db.from('participant_notifications').update({ mail_done_at: stamp })
+      .in('id', ids.slice(i, i + 200)).is('mail_done_at', null).select('id');
+    if (error) {
+      if (out.length) await release(out, stamp).catch(() => {});
+      throw new Error(`decision queue claim: ${error.message || error}`);
+    }
+    out.push(...((data || []) as Row[]).map((r) => r.id));
+  }
+  return out;
+}
+
+async function release(ids: string[], stamp: string) {
+  for (let i = 0; i < ids.length; i += 200) {
+    const { error } = await db.from('participant_notifications').update({ mail_done_at: null }).in('id', ids.slice(i, i + 200)).eq('mail_done_at', stamp);
+    if (error) throw new Error(`decision queue release: ${error.message || error}`);
+  }
+}
+
+async function mark(ids: string[], patch: Record<string, unknown>) {
+  for (let i = 0; i < ids.length; i += 200) {
+    const { error } = await db.from('participant_notifications').update(patch).in('id', ids.slice(i, i + 200));
+    if (error) throw new Error(`decision queue mark: ${error.message || error}`);
+  }
+}
+
 export type SendResult = { sent: boolean; reason: string; items?: number; open?: number; dropped?: number; due?: number; error?: string };
 
 // خبير واحد بعناصره الممسَكة: ما أُنجز أو قُرئ يُسقط، والباقي يُرسل الآن إن حكم planSend، وإلا ينتظر الدورة التالية
@@ -87,11 +116,22 @@ export async function sendFor(expertId: string, items: Row[], { now = Date.now()
     for (const r of liveRefs) { const k = kindOfRef(r) || 'other'; by[k] = (by[k] || 0) + 1; }
     open.total = liveRefs.size; open.by = by;
   }
-  await sendMail((e as Row).email, DQ_MAIL.subject(open.total), decisionMail((e as Row).full_name, open), [], { category: 'expert_work', kind: 'notify', ref: `decision-queue:${expertId}` });
-  await settle(live.map((i) => i.id), { mail_done_at: stamp, emailed: true });
-  await audit('system', 'decision-queue', DQ_SENT_ACTION, 'experts', expertId, null, { at: stamp, items: live.length, open: open.total, reason: plan.reason })
+  // الحجز قبل الإرسال: من يعلّم العناصر أولًا يرسل، فلا يخرج بريدان إن تزامن المسح الساعي وإعادة التعيين، ولا يُعاد البريد
+  // إن تعذّر التعليم بعد الإرسال. وما حجزه غيره لا يُرسل عنه
+  const claimed = await claim(live.map((i) => i.id), stamp);
+  if (!claimed.length) return { sent: false, reason: 'claimed', dropped: acted.length };
+  try {
+    await sendMail((e as Row).email, DQ_MAIL.subject(open.total), decisionMail((e as Row).full_name, open), [], { category: 'expert_work', kind: 'notify', ref: `decision-queue:${expertId}` });
+  } catch (x) {
+    // تعذّر الإرسال: تُفك العناصر للدورة التالية (ما حجزه هذا الإرسال وحده)
+    await release(claimed, stamp).catch((y) => console.error('decision queue release:', (y as Error)?.message || y));
+    throw x;
+  }
+  // وقت الإرسال أولًا (للفاصل والسقف)، ثم علامة الصندوق. تعذّر أيٍّ منهما لا يعيد البريد، فالعناصر محجوزة
+  await audit('system', 'decision-queue', DQ_SENT_ACTION, 'experts', expertId, null, { at: stamp, items: claimed.length, open: open.total, reason: plan.reason })
     .catch((x) => console.error('decision queue audit:', x));
-  return { sent: true, reason: plan.reason, items: live.length, open: open.total, dropped: acted.length };
+  await mark(claimed, { emailed: true }).catch((x) => console.error('decision queue emailed:', (x as Error)?.message || x));
+  return { sent: true, reason: plan.reason, items: claimed.length, open: open.total, dropped: acted.length };
 }
 
 async function heldItems(expertIds: string[] | null = null) {
@@ -114,7 +154,7 @@ export async function decisionSweep(now = Date.now()) {
   for (const [expertId, items] of by) {
     try {
       const r = await sendFor(expertId, items, { now, settings });
-      if (r.sent) sent++; else if (r.reason !== 'acted' && r.reason !== 'no_recipient') waiting++;
+      if (r.sent) sent++; else if (!['acted', 'no_recipient', 'claimed'].includes(r.reason)) waiting++;
       dropped += r.dropped || 0;
     } catch (e) { failed++; console.error('decision queue:', expertId, (e as Error)?.message || e); }
   }
@@ -141,9 +181,11 @@ export async function flushExperts(expertIds: string[], now = Date.now()) {
 export async function deliveryView(expertId: string) {
   const cfg = await dqConfig();
   const saved = await savedDelivery(expertId);
+  // الوصف بقيم الإعداد الحية: ما تحرره الإدارة من «التوجيه» يظهر للخبير كما هو
+  const hints = dqModeHints(cfg) as Record<string, string>;
   return {
     active: queueOn(cfg, expertId), ...resolveDelivery(saved, cfg),
-    modes: DQ_MODES.map((k) => ({ key: k, label: (DQ_MODE_AR as Record<string, string>)[k], hint: (DQ_MODE_HINT_AR as Record<string, string>)[k] })),
+    modes: DQ_MODES.map((k) => ({ key: k, label: (DQ_MODE_AR as Record<string, string>)[k], hint: hints[k] })),
     digests: DQ_DIGESTS.map((k) => ({ key: k, label: (DQ_DIGEST_AR as Record<string, string>)[k] })),
   };
 }

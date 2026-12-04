@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { digestEvents, EVENT_INDEX, route, screenOf, wanted } from '../../supabase/functions/_shared/notify-routing.js';
 import { cleanGroup, DEFAULTS, SETTINGS } from '../../supabase/functions/leaders-api/settings.js';
-import { DQ_DEFAULTS, DQ_MODE_HINT_AR, DQ_MODES, DQ_UI } from '../../supabase/functions/leaders-api/decision-queue.js';
+import { DQ_DEFAULTS, DQ_MODE_HINT_AR, DQ_MODES, DQ_UI, dqModeHints, dqWhenAr } from '../../supabase/functions/leaders-api/decision-queue.js';
+import { liveWhen, MAIL_TYPE_INDEX } from '../../supabase/functions/leaders-api/mail-catalog.js';
 
 const ROOT = join(__dirname, '../..');
 const src = (p) => readFileSync(join(ROOT, p), 'utf8');
@@ -59,6 +60,21 @@ describe('تفضيل الخبير في لوحته', () => {
   });
   it('النصوص عربية بلا شرطات', () => {
     for (const t of [...Object.values(DQ_UI), ...Object.values(DQ_MODE_HINT_AR)]) expect(t).not.toMatch(/[–—]| - /);
+  });
+  it('الوصف من قيم الإعداد الحية لا من رقم مكتوب: ما تحرره الإدارة يظهر للخبير وفي «رحلة البريد»', () => {
+    expect(DQ_MODE_HINT_AR.grouped).toContain('كل ثلاث ساعات على الأكثر');
+    const s = { window_hours: 5, card_window_hours: 2, daily_cap: 2, quiet_from: 0, quiet_to: 0 };
+    expect(dqModeHints(s).grouped).toContain('كل خمس ساعات على الأكثر');
+    expect(dqModeHints({ window_hours: 2, card_window_hours: 2 }).grouped).not.toContain('أسرع');
+    expect(dqWhenAr(null)).toContain('كل ثلاث ساعات على الأكثر، وساعة إن انتظرت بطاقة، وثلاث مرات في اليوم، ولا شيء في ساعات الهدوء');
+    expect(dqWhenAr(s)).toBe('بعدد ما ينتظره في «ينتظرك»: كل خمس ساعات على الأكثر، وكل ساعتين إن انتظرت بطاقة، ومرتين في اليوم.');
+    expect(dqWhenAr({ window_hours: 11, daily_cap: 1 })).toContain('كل 11 ساعة على الأكثر');
+    expect(liveWhen(MAIL_TYPE_INDEX['decision-queue'], { dq: s })).toBe(dqWhenAr(s));
+    // نسخة الإدارة من المعلّقة بعد انتهاء الدفعة بحال admin_route: مطفأ افتراضيًا فبريد مباشر، ومفعّلًا بقناة «التوجيه»
+    const end = MAIL_TYPE_INDEX['capstone-end-pending'];
+    expect(liveWhen(end, {})).toContain('بريد مباشر إلى بريد التنبيه');
+    expect(liveWhen(end, { dq: { admin_route: true } })).toContain('كما يقرر «التوجيه»: الملخص اليومي');
+    for (const t of [dqWhenAr(s), liveWhen(end, {}), ...Object.values(dqModeHints(s))]) expect(t).not.toMatch(/[–—]| - /);
   });
   it('القسم للخبير المفعّل له وحده، ويحفظ بإجراء تفضيلاته نفسه', () => {
     const mc = src('leaders-app/src/screens/MessageCenter.jsx');

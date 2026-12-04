@@ -194,11 +194,30 @@ export function mailRowsOf(by = {}) {
 }
 
 // ── تفضيل الخبير في لوحته («الرسائل»، المرحلة ب): النص من هنا وحده، والخيارات وأسماؤها من الخادم (deliveryView) ──
-export const DQ_MODE_HINT_AR = Object.freeze({
-  grouped: 'رسالة واحدة بعدد ما ينتظر، كل ثلاث ساعات على الأكثر، وبطاقة المبادرة أسرع لأن المشارك ينتظرها.',
-  instant: 'رسالة لكل عنصر فور وصوله، كما كان.',
-  daily: 'رسالة واحدة في الصباح بعدد ما ينتظر.',
-});
+// الأعداد بالعربية من القيم الحية (تحررها الإدارة من «التوجيه»)، فلا يُكتب في نص رقم قد يتغير: ساعة، ساعتين، ثلاث ساعات، 11 ساعة
+const FEW_AR = Object.freeze({ 3: 'ثلاث', 4: 'أربع', 5: 'خمس', 6: 'ست', 7: 'سبع', 8: 'ثماني', 9: 'تسع', 10: 'عشر' });
+/** @param {number} h */
+export const dqHoursAr = (h) => (h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : FEW_AR[h] ? `${FEW_AR[h]} ساعات` : `${h} ساعة`);
+/** @param {number} n */
+export const dqTimesAr = (n) => (n === 1 ? 'مرة' : n === 2 ? 'مرتين' : FEW_AR[n] ? `${FEW_AR[n]} مرات` : `${n} مرة`);
+/** وصف كل طريقة وصول بقيم الإعداد الحية. @param {any} settings @returns {Record<string, string>} */
+export function dqModeHints(settings) {
+  const s = dqSettings(settings);
+  const card = s.card_window_hours < s.window_hours ? '، وبطاقة المبادرة أسرع لأن المشارك ينتظرها' : '';
+  return {
+    grouped: `رسالة واحدة بعدد ما ينتظر، كل ${dqHoursAr(s.window_hours)} على الأكثر${card}.`,
+    instant: 'رسالة لكل عنصر فور وصوله، كما كان.',
+    daily: 'رسالة واحدة في الصباح بعدد ما ينتظر.',
+  };
+}
+// بالافتراضيات المعتمدة (للاختبار وما لا يقرأ الإعداد)، والعرض الحي من dqModeHints(الإعداد)
+export const DQ_MODE_HINT_AR = Object.freeze(dqModeHints(DQ_DEFAULTS));
+/** متى يخرج البريد المجمّع، بقيم الإعداد الحية («رحلة البريد»). @param {any} settings */
+export function dqWhenAr(settings) {
+  const s = dqSettings(settings);
+  const quiet = s.quiet_from === s.quiet_to ? '' : '، ولا شيء في ساعات الهدوء';
+  return `بعدد ما ينتظره في «ينتظرك»: كل ${dqHoursAr(s.window_hours)} على الأكثر، و${s.card_window_hours === 1 ? 'ساعة' : `كل ${dqHoursAr(s.card_window_hours)}`} إن انتظرت بطاقة، و${dqTimesAr(s.daily_cap)} في اليوم${quiet}.`;
+}
 export const DQ_UI = Object.freeze({
   title: 'ما ينتظر قرارك',
   lead: 'يبقى كل ما ينتظر قرارك في «ينتظرك» هنا كما هو، وتختار كيف يصلك بريده. لا يُطفأ كليًا لأن مشاركين ينتظرونه.',

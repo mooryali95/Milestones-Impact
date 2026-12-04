@@ -142,7 +142,10 @@ describe('الربط في الدالة واللوحة', () => {
   it('sendMail وتفريغ الطابور يكتبان النوع من الفهرس نفسه، والتجربة بنوعها', () => {
     const core = src('supabase/functions/leaders-api/core.ts');
     expect(core).toMatch(/const mailType = type \?\? mailTypeOf\(\{ kind, category, topic, ref, noteRef, subject \}\);/);
-    expect(core).toMatch(/mailType: mailTypeOf\(\{ kind: m\.kind, ref: m\.ref, subject: m\.subject \}\)/);
+    // المؤجل في الطابور يحمل نوعه كما صنّفه sendMail قبل التأجيل، والاستنتاج عند الإرسال لما سبق الترحيل
+    expect(core).toMatch(/enqueueMail\(to, subject, html, ref, kind, r\.reason, expiresAt, attachments, headers, mailId, mailType\)/);
+    expect(core).toMatch(/mailType: m\.mail_type \?\? mailTypeOf\(\{ kind: m\.kind, ref: m\.ref, subject: m\.subject \}\)/);
+    expect(src('supabase/functions/leaders-api/mail-center.ts')).toMatch(/mailType: m\.mail_type \?\? mailTypeOf\(/);
     expect(src('supabase/functions/leaders-api/system.ts')).toMatch(/type: TEST_MAIL_TYPE/);
     expect(src('supabase/functions/leaders-api/notify.ts')).toMatch(/type: mailTypeOfEvent\(event\)/);
     expect(src('supabase/functions/leaders-api/index.ts')).toMatch(/'admin\.mail-journey': \(a\) => MJ\.mailJourney\(a\)/);

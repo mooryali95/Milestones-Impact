@@ -320,3 +320,23 @@ Deno.test('sendMail: مرفق أكبر من الحد لا يدخل الطابو�
     }));
   } finally { w.restore(); }
 });
+
+// «رحلة البريد» (20261204160100): نوع الرسالة يُصنَّف في sendMail قبل الطابور ويُحفظ معها، فتُعدّ بنوعها حين تخرج لاحقًا.
+// وقبل الترحيل يُعاد الإدراج بلا العمود، ويُستنتج النوع عند الإرسال كما كان
+Deno.test('الطابور يحفظ نوع الرسالة فتُعدّ بنوعها حين تخرج، وقبل الترحيل يُدرج بلاه', async () => {
+  for (const noType of [false, true]) {
+    const tables: Record<string, Row[]> = { mail_queue: [], mail_events: sentNonCode(40, 2), audit_log: [], participant_mail_prefs: [], participant_notifications: [], app_settings: [] };
+    const w = installFake(tables, { fail: (t, op) => (noType && t === 'mail_queue' && op.kind === 'insert' && op.value?.mail_type ? { code: 'PGRST204', message: "Could not find the 'mail_type' column" } : null) });
+    try {
+      await withMail(() => withNet(async (calls) => {
+        assertEquals(await sendMail('a@x.sa', 'وصلنا دفعك', '<p>x</p>', [], { category: 'essential', ref: 'participant:p1' }), 'queued');
+        assertEquals(tables.mail_queue.map((m) => m.mail_type ?? null), [noType ? null : 'payment'], `noType=${noType}`);
+        for (const e of tables.mail_events) e.created_at = hoursAgo(25);
+        assertEquals((await drainMailQueue()).sent, 1);
+        assertEquals(resendCalls(calls).length, 1);
+        const out = tables.mail_events.filter((e) => e.status === 'sent' && e.created_at > hoursAgo(1));
+        assertEquals(out.map((e) => e.mail_type ?? null), [noType ? null : 'payment'], `noType=${noType}`);
+      }));
+    } finally { w.restore(); }
+  }
+});

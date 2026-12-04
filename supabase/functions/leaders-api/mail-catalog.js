@@ -8,7 +8,7 @@
 // وجدول «التوجيه» wanted، وإعداد طابور القرار)، والفهرس يسمّيها ويربطها فقط. حارس الاختبار يربطه بها: كل فئة وموضوع وحدث ونوع
 // في الطابور وقالب في المعرض مما يذكره الفهرس موجود في مصدره، وكل قالب في المعرض له نوع واحد.
 import { MAIL_CATEGORIES } from './labels.js';
-import { DQ_KINDS, DQ_MODE_AR, dqSettings } from './decision-queue.js';
+import { DQ_KINDS, DQ_MODE_AR, dqSettings, dqWhenAr } from './decision-queue.js';
 import { CHANNEL_AR, eventOf, wanted } from '../_shared/notify-routing.js';
 
 // ── المراحل: رحلة المشارك كما يعيشها، وما يخرج من بريد في كل منها لكل جمهور ──
@@ -37,6 +37,21 @@ export const MAIL_LAYER_AR = Object.freeze({
 /** @typedef {{ key: string, audience: string, stage: string | null, layer: string, label: string, when: string, match: Record<string, any>[], topics: string[], events: string[], gallery: string[], category?: string, dq?: string }} MailType */
 /** @param {string} key @param {string} audience @param {string | null} stage @param {string} layer @param {string} label @param {string} when @param {Record<string, any>} [extra] @returns {Readonly<MailType>} */
 const T = (key, audience, stage, layer, label, when, extra = {}) => Object.freeze({ key, audience, stage, layer, label, when, match: [], topics: [], events: [], gallery: [], ...extra });
+
+// القنوات بأسمائها من جدول «التوجيه»
+const channelsAr = (w) => ['email', 'slack', 'digest'].filter((c) => w[c]).map((c) => CHANNEL_AR[c]).join(' و') || CHANNEL_AR.log;
+// ما يتبع الإعداد الحي يُبنى منه، فلا رقم ولا حال مكتوبة قد تتغير: افتراضه هنا، والعرض من liveWhen بالإعداد الساري
+const END_PENDING_LEAD = 'حين تنتهي الدفعة ووثيقة المشارك لم تُقيَّم بعد.';
+function endPendingWhen(dq, routing = null) {
+  if (dqSettings(dq).admin_route !== true) return `${END_PENDING_LEAD} ونسخة الإدارة بريد مباشر إلى بريد التنبيه.`;
+  return `${END_PENDING_LEAD} ونسخة الإدارة كما يقرر «التوجيه»: ${channelsAr(wanted('capstone_end_pending', routing))}.`;
+}
+/** @param {any} t @param {{ dq?: any, routing?: any }} ctx */
+export function liveWhen(t, ctx = {}) {
+  if (t.key === 'decision-queue') return dqWhenAr(ctx.dq);
+  if (t.key === 'capstone-end-pending') return endPendingWhen(ctx.dq, ctx.routing);
+  return t.when;
+}
 
 export const MAIL_TYPES = Object.freeze([
   // ── المشارك ──
@@ -85,11 +100,11 @@ export const MAIL_TYPES = Object.freeze([
     { category: 'request', match: [{ category: 'request' }] }),
 
   // ── الخبير: ما ينتظر قراره (طابور القرار) ──
-  T('decision-queue', 'expert', null, 'grouped', 'بريد «بانتظار قرارك» المجمّع', 'بعدد ما ينتظره في «ينتظرك»: كل ثلاث ساعات على الأكثر، وساعة إن انتظرت بطاقة، وثلاث مرات في اليوم، ولا شيء في ساعات الهدوء.',
+  T('decision-queue', 'expert', null, 'grouped', 'بريد «بانتظار قرارك» المجمّع', dqWhenAr(null),
     { category: 'expert_work', match: [{ ref: 'decision-queue:' }], gallery: ['decision-queue'] }),
   T('card-review', 'expert', 'capstone', 'grouped', 'بطاقة مبادرة بانتظار الاعتماد', 'حين يسلّم المشارك بطاقة مبادرته، وهو ينتظر اعتمادها.',
     { category: 'expert_work', dq: 'card', events: ['card_team_review'], match: [{ note: 'model:' }], gallery: ['card-gate'] }),
-  T('capstone-end-pending', 'expert', 'closing', 'grouped', 'وثيقة معلّقة بعد انتهاء الدفعة', 'حين تنتهي الدفعة ووثيقة المشارك لم تُقيَّم بعد. نسخة الإدارة سطر في ملخصها اليومي عبر «التوجيه».',
+  T('capstone-end-pending', 'expert', 'closing', 'grouped', 'وثيقة معلّقة بعد انتهاء الدفعة', endPendingWhen(null),
     { category: 'expert_work', dq: 'capstone', events: ['capstone_end_pending'], match: [{ note: 'capstone:', subject: /معلّقة بعد انتهاء الدفعة/ }], gallery: ['end-pending'] }),
   T('capstone-review', 'expert', 'capstone', 'grouped', 'وثيقة مبادرة بانتظار المراجعة', 'حين يقدّم المشارك وثيقته أو يعيدها بعد تحسينها، أو يطلب تحديث وثيقة معتمدة.',
     { category: 'expert_work', dq: 'capstone', events: ['capstone_team_review', 'capstone_update_team_review'], match: [{ note: 'capstone:' }], gallery: ['capstone-reviewer'] }),
@@ -176,7 +191,6 @@ export const mailTypeOfEvent = (event) => {
 // ── المفتاح: ما يحكم خروج النوع الآن، من مصدره نفسه ──
 // ctx: { topicPolicy: (topic) => 'send'|'platform'|'off' (mailTopicPolicy في core.ts)، dq: إعداد decision_queue، routing: إعداد التوجيه }
 // where: أين يُغيَّر: routing (قسم «التوجيه»)، messages (مركز رسائل صاحبه)، policy (سياسة البريد المركزية في الشفرة)، null لا مفتاح
-const channelsAr = (w) => ['email', 'slack', 'digest'].filter((c) => w[c]).map((c) => CHANNEL_AR[c]).join(' و') || CHANNEL_AR.log;
 function dqLine(dq) {
   const n = dq.experts?.length || 0;
   if (dq.enabled) return { state: 'on', label: `مجمّع للجميع (${DQ_MODE_AR[dq.default_mode] || DQ_MODE_AR.grouped} افتراضًا)، ومن اختار «${DQ_MODE_AR.instant}» يصله فورًا` };
@@ -222,7 +236,7 @@ export function journeyView({ counts = null, gallery = [], ctx = {} } = {}) {
     const cat = t.category ? MAIL_CATEGORIES[t.category] : null;
     const c = counts ? counts[t.key] || { sent: 0, lost: 0 } : null;
     return {
-      key: t.key, label: t.label, when: t.when, audience: t.audience, audience_ar: MAIL_AUDIENCE_AR[t.audience],
+      key: t.key, label: t.label, when: liveWhen(t, ctx), audience: t.audience, audience_ar: MAIL_AUDIENCE_AR[t.audience],
       stage: t.stage, layer: t.layer, layer_ar: MAIL_LAYER_AR[t.layer], category_ar: cat?.label ?? null,
       dq: t.dq ? DQ_KINDS[t.dq].label : null, switch: switchOf(t, ctx),
       sent7: c ? c.sent : null, lost7: c ? c.lost : null,
