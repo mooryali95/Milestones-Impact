@@ -1897,7 +1897,7 @@ export async function sponsorReminders() {
 export const STALE_DECISION_AR = 'قرر غيرك للتو. حدّث الصفحة لترى القرار';
 const staleFail = () => new Fail(STALE_DECISION_AR, 409, 'stale');
 // مصدر الاعتماد (المرحلة 5، قرار المالك 4): الصفة والطريقة تُكتبان مع الاعتماد نفسه في عمودي approved_role وapproval_method،
-// المصدر الواحد لهما من الآن (approved_by يبقى من اعتمد). قبل ترحيل 20261204150000 تُعاد الكتابة بدونهما (missingColumn)
+// المصدر الواحد لهما من الآن (approved_by يبقى من اعتمد). ترحيل 20261204150000 مطبّق على الإنتاج (2026-12-04)، فلا كتابة بدونهما
 export type ApprovalMethod = 'single' | 'bulk' | 'auto' | 'sponsor';
 export type ApprovalProv = { method: ApprovalMethod; role: string };
 export const approvalRoleOf = (by: string, as?: string) => (by === 'system' ? 'system' : String(by).startsWith('sponsor:') ? 'sponsor' : as ? doerKind(as) : 'admin');
@@ -1907,8 +1907,7 @@ async function approve(p: any, by: string, waived: string | null = null, as?: st
   const role = prov?.role || approvalRoleOf(by, as);
   const method: ApprovalMethod = prov?.method || (by === 'system' ? 'auto' : String(by).startsWith('sponsor:') ? 'sponsor' : 'single');
   const write = (v: Record<string, unknown>) => db.from('capstones').update(v).eq('participant_id', p.id).eq('status', 'accepted').select('participant_id');
-  let res: any = await write({ ...base, approved_role: role, approval_method: method });
-  if (res.error && missingColumn(res.error)) res = await write(base);
+  const res: any = await write({ ...base, approved_role: role, approval_method: method });
   const hit = must(res) as any[] | null;
   if (!hit?.length) return { skipped: 'stale' };
   // لقطة السجل بعد الاعتماد، بمعيار المستشار
