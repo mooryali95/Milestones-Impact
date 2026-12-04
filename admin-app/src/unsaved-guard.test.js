@@ -20,6 +20,13 @@ describe('حماية العمل بخطاف واحد', () => {
     expect(hb).toMatch(/useBackClose\(onClose\)/);
     expect(hb).not.toMatch(/addEventListener\('beforeunload'/);
   });
+  it('الرجوع يغلق الورقة في طبقة الهاتف وحدها، فالحاسوب ومن أطفأ العلم رجوعهم كما كان', () => {
+    const ui = src('./ui.jsx');
+    const body = ui.slice(ui.indexOf('export function useBackClose'), ui.indexOf('export function useUnsavedGuard'));
+    expect(body).toMatch(/const on = usePhoneUi\(\) && active;/);
+    expect(body).toMatch(/if \(!on \|\|/);
+    expect(body).toMatch(/\}, \[on\]\);/);
+  });
   it('لا محرر في الإدارة يكتب تنبيه إعادة التحميل بيده', () => {
     for (const f of ['OrgForm', 'Settings', 'CohortEditor', 'Programs', 'AppSettings']) expect(src(`./screens/${f}.jsx`)).not.toMatch(/'beforeunload'/);
   });

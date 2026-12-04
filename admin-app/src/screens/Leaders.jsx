@@ -91,6 +91,8 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   // المرحلة 6 (التنقل): في طبقة الهاتف التجريبية وحدها تُطوى الأقسام في قائمة مجمّعة يفتحها زر «الأقسام»، وخارجها لا يتغير شيء
   const [navOpen, setNavOpen] = useState(false);
   const phoneUi = usePhoneUi();
+  // قائمة الأقسام تُطوى مع أي تغيّر للقسم، لا مع اختياره منها وحده (فتح شخص أو جهة أو مسار، ولوحة الأوامر، والرجوع)
+  useEffect(() => { setNavOpen(false); }, [tab]);
   // حال كل مجموعة (مفتوحة أو مطوية) تُحفظ لهذا المتصفح: كل مدير يبقي أمامه ما يستعمله. المفتاح جديد لأن الافتراضي تغيّر
   // (الإعداد مطوي)، والقديم la.nav.shut كان بأسماء المجموعات الأربع السابقة فلا معنى له الآن
   const [saved, setSaved] = useState(() => { try { const v = JSON.parse(localStorage.getItem('la.nav.groups') || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } });

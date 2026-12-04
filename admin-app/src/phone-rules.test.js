@@ -1,12 +1,13 @@
-// قواعد الهاتف العامة (المرحلة 3): كل ارتفاع بالوحدة 100vh في CSS الإدارة تتبعه في الكتلة نفسها القيمة الديناميكية 100dvh للخاصية نفسها،
-// حتى لا يختفي أسفل النوافذ والشاشات الكاملة خلف شريط سفاري. ويُتحقق من الورقة المشتركة وحد الخط واللمس.
+// قواعد الهاتف (المرحلة 3): كل ارتفاع بالوحدة 100vh في طبقة الهاتف (mobile-ui.css) تتبعه في الكتلة نفسها القيمة الديناميكية 100dvh
+// للخاصية نفسها، حتى لا يختفي أسفل النوافذ خلف شريط سفاري. وCSS العام لا يتغير لمن أطفأ العلم: 100dvh فيه لا يزيد على ما في main،
+// وتجاوزات الارتفاع الظاهر للشاشات والنوافذ تحت العلم في mobile-ui.css. ويُتحقق من الورقة المشتركة وحد الخط واللمس.
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import postcss from 'postcss';
 import { fileURLToPath } from 'node:url';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
-const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith('.css') ? [join(d, e.name)] : []);
 
 export function vhWithoutDvh(css) {
   const bad = [];
@@ -22,9 +23,20 @@ export function vhWithoutDvh(css) {
 }
 
 describe('قواعد الهاتف العامة في الإدارة', () => {
-  it('لا 100vh بلا 100dvh تتبعه للخاصية نفسها', () => {
-    const bad = walk(DIR).flatMap((f) => vhWithoutDvh(readFileSync(f, 'utf8')).map((l) => `${f.slice(DIR.length + 1)}:${l}`));
-    expect(bad).toEqual([]);
+  it('لا 100vh بلا 100dvh تتبعه للخاصية نفسها في طبقة الهاتف', () => {
+    expect(vhWithoutDvh(readFileSync(join(DIR, 'mobile-ui.css'), 'utf8'))).toEqual([]);
+  });
+  it('الارتفاع الظاهر للشاشات والنوافذ بالوحدة الديناميكية تحت العلم وحده', () => {
+    const root = postcss.parse(readFileSync(join(DIR, 'mobile-ui.css'), 'utf8'));
+    const dvh = new Set();
+    root.walkRules((r) => { if (r.nodes.some((d) => d.type === 'decl' && /\b100dvh\b/.test(d.value))) r.selectors.forEach((x) => dvh.add(x.trim())); });
+    for (const sel of ['body', '#screen-login', '#screen-dashboard', '.drawer', '.settings-modal', '.of', '.ag-panel', '.cj-gen', '.pv-toc', '.st-index', '.ct-pane']) {
+      expect(dvh.has(`:root[data-mobile-ui="on"] ${sel}`), sel).toBe(true);
+    }
+    // ولا تُضاف في CSS العام لهذه الشاشات، فمن أطفأ العلم يبقى على 100vh كما كان
+    const admin = readFileSync(join(DIR, 'admin.css'), 'utf8');
+    expect(admin).toContain('#screen-dashboard { display: none; min-height: 100vh; flex-direction: column; }');
+    expect(admin).toMatch(/#screen-login \{\n  min-height: 100vh;\n/);
   });
   it('الفحص يمسك المخالفة ويقبل الصحيح', () => {
     expect(vhWithoutDvh('.a { height: 100vh; }')).toHaveLength(1);

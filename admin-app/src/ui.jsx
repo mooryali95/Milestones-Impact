@@ -8,6 +8,7 @@
 // التركيز في كل نافذة role="dialog" aria-modal="true" من useModalFocus (shared/ui/modal-focus.js) يُركَّب هنا، بلا سطر في النافذة نفسها.
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { hardReload, isChunkError, reloadOnce } from './lazy-retry.js';
+import { phoneUiNow, usePhoneUi } from './mobile-ui.js';
 import { useModalFocus } from '../../shared/ui/modal-focus.js';
 import { useUnsavedFlag } from '../../shared/ui/unsaved-registry.js';
 import { LEVELS, PARTICIPANT_STATUS, PARTICIPANT_STATUS_TONE } from '../../supabase/functions/leaders-api/labels.js';
@@ -119,7 +120,8 @@ export function useBeforeUnload(dirty) {
 // إيماءة الرجوع وزره يغلقان الورقة المفتوحة بدل تغيير الصفحة تحتها (تصور الإدارة على الهاتف، المرحلة 4).
 // عند الفتح يُضاف إلى سجل المتصفح قيد بالعنوان نفسه يحمل علامة الورقة، فالرجوع يزيله وحده ولا يغيّر الشاشة.
 // الرجوع يعيد العلامة ثم يطلب الإغلاق: إن أُلغي (تأكيد التعديلات) بقيت الورقة وعلامتها، وإن أُغلقت أُزيل القيد عند التفكيك.
-// العليا وحدها تستجيب، كـEsc.
+// العليا وحدها تستجيب، كـEsc. وهو من طبقة الهاتف: يعمل بالعلم وعرض الهاتف معًا (usePhoneUi)، فالحاسوب ومن أطفأ العلم
+// يبقى رجوعهم كما كان قبل الطبقة.
 // ورقة تُغلق وتُفتح أخرى في الرسم نفسه (اختيار النوع ثم لوحته) ترث قيدها بدل رجوع غير متزامن يغلق الجديدة.
 const sheets = [];
 const orphans = new Set();
@@ -142,8 +144,9 @@ const onSheetPop = () => {
 export function useBackClose(onClose, active = true) {
   const fn = useRef(onClose);
   useLayoutEffect(() => { fn.current = onClose; });
+  const on = usePhoneUi() && active;
   useEffect(() => {
-    if (!active || typeof window === 'undefined' || !window.history?.pushState) return undefined;
+    if (!on || typeof window === 'undefined' || !window.history?.pushState) return undefined;
     const id = `s${++sheetSeq}`;
     markSheet(id);
     if (!sheets.length) window.addEventListener('popstate', onSheetPop);
@@ -160,10 +163,10 @@ export function useBackClose(onClose, active = true) {
         try { window.history.back(); } catch { /* لا شيء */ }
       }, 0);
     };
-  }, [active]);
+  }, [on]);
 }
 
-// خطاف الحماية المشترك لكل محرر يعدّل بيانات: إغلاق يسأل قبل أن يضيع ما كُتب (Esc والنقر خارجها و«إلغاء» والرجوع سواء)،
+// خطاف الحماية المشترك لكل محرر يعدّل بيانات: إغلاق يسأل قبل أن يضيع ما كُتب (Esc والنقر خارجها و«إلغاء»، والرجوع في طبقة الهاتف)،
 // وتنبيه المتصفح عند إعادة التحميل، وتسجيل التعديل فلا يقع تحديث تلقائي تحته (shared/ui/unsaved-registry.js، المرحلة 5).
 // open=false لورقة تُعرض داخل شاشة ولم تُفتح بعد، فلا يُضاف قيد الرجوع.
 export function useUnsavedGuard(dirty, onClose, { open = true, back = true } = {}) {
@@ -244,8 +247,10 @@ export function SectionIndex({ label, sections }) {
 // رسالته تطلب إعادة تحميل الصفحة. وأي خطأ آخر يُعرض نوعه ورسالته مختصرين، فتدل لقطة الشاشة على سببه
 // scope="app" (main.jsx): الحاجز الأخير حول اللوحة كلها، فما فات حواجز الشاشات (سياق أو نافذة أو الإطار نفسه) لا يترك صفحة
 // بيضاء. هناك خطأ الملف يعيد تحميل الصفحة مرة واحدة بنفسه (reloadOnce، بلا حلقة)، وإن سبقته إعادة قريبة بقي الزر
-// خطأ حقل ناقص: TypeError يقرأ خاصية أو يستدعي دالة على قيمة غير موجودة (رد ناقص من الخادم)
-export const missingField = (e) => e instanceof TypeError && /undefined|null|is not a function|not iterable|Cannot read/i.test(String(e?.message || '')) && !isChunkError(e);
+// خطأ حقل ناقص: TypeError يقرأ خاصية من قيمة غير موجودة أو يمر على غير قائمة (رد ناقص من الخادم).
+// «is not a function» وأمثاله خطأ برمجي لا رد ناقص، فيبقى رسالة العطل المعتادة
+export const missingField = (e) => e instanceof TypeError && !isChunkError(e)
+  && /Cannot read propert(?:y|ies) of (?:undefined|null)|can't access property|\bis (?:undefined|null)$|is not iterable|(?:undefined|null) is not an object/i.test(String(e?.message || ''));
 
 export class ScreenBoundary extends React.Component {
   constructor(props) { super(props); this.state = { error: null }; }
@@ -269,8 +274,9 @@ export class ScreenBoundary extends React.Component {
       );
     }
     const detail = String(`${error?.name || 'Error'}: ${error?.message || error}`).slice(0, 200);
-    // المرحلة 6: حقل ناقص في رد الخادم (قراءة خاصية من غير موجود) يُعرض حالة فارغة هادئة لا رسالة عطل، بزر إعادة وتفاصيله مطوية
-    if (!app && missingField(error)) {
+    // المرحلة 6 (طبقة الهاتف وحدها): حقل ناقص في رد الخادم يُعرض حالة فارغة هادئة لا رسالة عطل، بزر إعادة وتفاصيله مطوية.
+    // الحاسوب ومن أطفأ العلم يرون رسالة العطل المعتادة كما كانت
+    if (!app && missingField(error) && phoneUiNow()) {
       return (
         <div className="la-err la-err-empty" role="alert" data-state="empty">
           <b>لا بيانات تُعرض هنا الآن.</b> تعذّر عرض هذه الشاشة لأن الرد وصل ناقصًا، وبقية اللوحة تعمل وبياناتك لم تتأثر.{' '}

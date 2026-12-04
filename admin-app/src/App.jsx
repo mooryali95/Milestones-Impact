@@ -47,6 +47,8 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
   // السياق المفتوح نفسه لا يُعاد التنقل إليه: كان يفرغ العنوان من فلاتره، وحين تُحمَّل الشاشة الكسولة بعده تقرؤه فارغًا
   // فتضيع فلاتر رابط مشترك أو صفحة أُعيد تحميلها (التُقط مع تقسيم الحزمة، البند 9.13)
   const setCtx = (c) => { if (c !== ctx) navigate({ ctx: c }); };
+  // شريط السياق الموسّع في طبقة الهاتف يُطوى مع أي تغيّر للسياق (نقرة، أو عنوان، أو لوحة الأوامر، أو الرجوع)
+  useEffect(() => { setCtxOpen(false); }, [ctx]);
   const pending = usePending(ctx);
   // عدّاد تطبيق القادة مجموع صندوق «ينتظرني» نفسه، ويحمرّ إن تأخر فيه بند عن مهلته
   const badge = { contacts: pending?.contacts || 0, leaders: leadersTotal(pending) };

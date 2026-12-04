@@ -68,7 +68,7 @@
 .ag-table code { font-size: .74rem; }
 .ag-table small { display: block; color: var(--ink-mid); }
 .ag-pager { justify-content: center; gap: 12px; flex-wrap: wrap; font-size: .84rem; }
-.ag-panel { background: var(--off-white, var(--brand-white)); color: var(--ink); inline-size: min(560px, 100%); max-block-size: calc(100vh - 32px); max-block-size: calc(100dvh - 32px); overflow: auto; border-radius: 14px; padding: 18px 20px; box-shadow: 0 20px 60px rgba(var(--rgb-000000), .25); }
+.ag-panel { background: var(--off-white, var(--brand-white)); color: var(--ink); inline-size: min(560px, 100%); max-block-size: calc(100vh - 32px); overflow: auto; border-radius: 14px; padding: 18px 20px; box-shadow: 0 20px 60px rgba(var(--rgb-000000), .25); }
 .ag-panel-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .ag-panel-h h3 { margin: 0; }
 .ag-note { font-size: .8rem; color: var(--st-warn-text); background: var(--st-warn-bg); padding: 6px 10px; border-radius: 6px; }

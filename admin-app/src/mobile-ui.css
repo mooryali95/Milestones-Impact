@@ -1,6 +1,6 @@
 /* طبقة الهاتف التجريبية: كل قاعدة هنا داخل @media (max-width: 640px) وتحت :root[data-mobile-ui="on"] وحدها.
    الحارس: mobile-ui.test.js يرفض أي قاعدة خارج هذا النطاق، وحارس الحاسوب البصري يثبت أن الحاسوب لم يتغير.
-   ما يحمي العمل ويبقى للجميع خارج هذا الملف: احتياط 100dvh بعد 100vh، وحماية الرجوع والتعديلات، والحالة الفارغة للرد الناقص، ونموذج الجهة (المرحلتان 1 و2). */
+   وسلوك JSX للهاتف خلف usePhoneUi() في mobile-ui.js. وما يبقى للجميع خارج الطبقة لا يغيّر الشكل: تنبيه المتصفح قبل مغادرة تعديل لم يُحفظ. */
 @media (max-width: 640px) {
   :root[data-mobile-ui="on"] .la-tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
   :root[data-mobile-ui="on"] .la-tabs > button { flex: 0 0 auto; min-height: 44px; }
@@ -80,4 +80,21 @@
   :root[data-mobile-ui="on"] .dash-body :not(.table-wrap) > table:not(.la-matrix)::-webkit-scrollbar { height: var(--adm-dot); }
   :root[data-mobile-ui="on"] .dash-body .table-wrap::-webkit-scrollbar-thumb,
   :root[data-mobile-ui="on"] .dash-body :not(.table-wrap) > table:not(.la-matrix)::-webkit-scrollbar-thumb { background: var(--ink-light); border-radius: var(--adm-dot); }
+
+  /* الارتفاع الظاهر (المرحلة 3): الوحدة الديناميكية 100dvh تحت العلم وحده، فلا يختفي أسفل الشاشات والنوافذ خلف شريط المتصفح،
+     والعام يبقى على 100vh كما كان لمن أطفأ العلم */
+  :root[data-mobile-ui="on"] body,
+  :root[data-mobile-ui="on"] #screen-login,
+  :root[data-mobile-ui="on"] #screen-dashboard { min-height: 100dvh; }
+  :root[data-mobile-ui="on"] .drawer { height: 100dvh; }
+  :root[data-mobile-ui="on"] .settings-modal { max-height: calc(100dvh - 28px); }
+  :root[data-mobile-ui="on"] .of { max-height: 100dvh; }
+  :root[data-mobile-ui="on"] .ag-panel { max-block-size: calc(100dvh - 32px); }
+  :root[data-mobile-ui="on"] .cj-gen { max-height: calc(100dvh - 48px); }
+  :root[data-mobile-ui="on"] .pv-toc { max-height: calc(100dvh - 24px); }
+  :root[data-mobile-ui="on"] .st-index,
+  :root[data-mobile-ui="on"] .ct-pane { max-height: calc(100dvh - var(--la-head-h) - 38px); }
+
+  /* حالة فارغة هادئة لرد ناقص من الخادم (ScreenBoundary في ui.jsx، تحت العلم وحده): تظهر عند الخطأ وحده */
+  :root[data-mobile-ui="on"] .la-err.la-err-empty { background: var(--sand-light); color: var(--ink-soft); border: 1px dashed var(--line-strong); }
 }

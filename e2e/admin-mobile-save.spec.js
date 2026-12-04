@@ -6,7 +6,8 @@ import { openLaNav } from './support/la-nav.js';
 // E2E_ADMIN_URL للتطوير المحلي وحده حين يشغل المنفذ 4303 خادم جلسة أخرى، كما في admin-desktop-visual.spec.js
 const ADMIN = process.env.E2E_ADMIN_URL || 'http://localhost:4303/';
 // طبقة الهاتف التجريبية (admin-app/src/mobile-ui.js): المراحل 3 و5 و6 مرئية تحت العلم وحده، فتُختبر بمالك شغّله؛
-// والمرحلتان 1 و2 وحماية الرجوع (المرحلة 4) للجميع، فتُختبر بلا علم. وآخر الملف يثبت أن الهاتف بلا علم هو الواجهة القديمة
+// والمرحلتان 1 و2 وتنبيه إعادة التحميل للجميع، فتُختبر بلا علم. والرجوع يغلق الورقة (المرحلة 4) تحت العلم على الهاتف وحده.
+// وآخر الملف يثبت أن الهاتف بلا علم هو الواجهة القديمة
 const ADMIN_USER = { name: 'مدير', email: 'a@x', role_id: 'admin' };
 const OWNER = { name: 'مالك', email: 'o@x', role_id: 'admin', is_owner: true };
 async function signIn(page, flag) {
@@ -169,11 +170,12 @@ test.describe('حاسب 1440×900: الإعدادات نافذة عائمة كم
   });
 });
 
-// المرحلة 4: حماية العمل. الرجوع يغلق الورقة لا الصفحة تحتها، ويسأل قبل أن يضيع تعديل، وإعادة التحميل محمية
+// المرحلة 4: حماية العمل. في طبقة الهاتف الرجوع يغلق الورقة لا الصفحة تحتها، ويسأل قبل أن يضيع تعديل، وإعادة التحميل محمية للجميع
+const sheetMark = (page) => page.evaluate(() => window.history.state?.adminSheet ?? null);
 test.describe('هاتف 390×844: الرجوع يغلق الورقة', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test('الرجوع بلا تعديل يغلق النموذج ويبقي الشاشة', async ({ page }) => {
-    await openOrg(page);
+    await openOrg(page, { flag: true });
     const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
     await expect(f).toBeVisible();
     const before = page.url();
@@ -183,7 +185,7 @@ test.describe('هاتف 390×844: الرجوع يغلق الورقة', () => {
     await expect(page.locator('.la-org').first()).toBeVisible();
   });
   test('الرجوع مع تعديل يسأل، والإلغاء يبقي النموذج، والتأكيد يغلقه', async ({ page }) => {
-    await openOrg(page);
+    await openOrg(page, { flag: true });
     const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
     await f.getByRole('textbox', { name: 'اسم الجهة *' }).fill('اسم معدل');
     const unload = await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
@@ -199,24 +201,24 @@ test.describe('هاتف 390×844: الرجوع يغلق الورقة', () => {
     await expect(f).toBeHidden();
   });
   test('الرجوع يغلق ورقة الإعدادات', async ({ page }) => {
-    const d = await openSettings(page);
+    const d = await openSettings(page, { flag: true });
     await page.goBack();
     await expect(d).toBeHidden();
     await expect(page.locator('.dash-settings-btn')).toBeVisible();
   });
 });
 
-test.describe('حاسب 1440×900: الرجوع يغلق النافذة', () => {
+test.describe('حاسب 1440×900: الرجوع كما كان', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
-  test('الرجوع مع تعديل يسأل على الحاسب أيضًا', async ({ page }) => {
-    await openOrg(page);
+  test('فتح النافذة لا يضيف قيدًا في سجل المتصفح ولو شُغّل العلم، وتنبيه إعادة التحميل يحمي التعديل', async ({ page }) => {
+    await openOrg(page, { flag: true });
     const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
-    await f.getByRole('textbox', { name: 'اسم الجهة *' }).fill('اسم معدل');
-    await page.goBack();
-    await expect(page.getByText('لديك تعديلات لم تُحفظ. إغلاق دون حفظ؟')).toBeVisible();
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/p4-back-confirm-1440x900.png` });
-    await page.keyboard.press('Escape');
     await expect(f).toBeVisible();
+    expect(await sheetMark(page)).toBeNull();
+    await f.getByRole('textbox', { name: 'اسم الجهة *' }).fill('اسم معدل');
+    const unload = await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+    expect(unload).toBe(true);
+    expect(await sheetMark(page)).toBeNull();
   });
 });
 
@@ -323,6 +325,8 @@ test.describe('هاتف 390×844 بلا علم: الواجهة القديمة', 
     expect((await f.locator('.of-body > .of-sec h4').allTextContents()).slice(0, 2)).toEqual(['بيانات الجهة', 'الهوية']);
     await expect(f.locator('.of-fold')).toHaveCount(0);
     await expect(f.getByText('بداية العقد')).toBeVisible();
+    // الرجوع كما كان بلا علم: فتح النافذة لا يضيف قيدًا في سجل المتصفح
+    expect(await sheetMark(page)).toBeNull();
     await f.getByRole('button', { name: 'إغلاق' }).click();
     await expect(f).toBeHidden();
     await expect(page.locator('.ctx-more')).toHaveCount(0);

@@ -50,7 +50,7 @@ body {
   font-family: var(--font-ar);
   background: var(--sand-paper);
   color: var(--ink);
-  min-height: 100vh; min-height: 100dvh;
+  min-height: 100vh;
   line-height: 1.6;
 }
 button { font-family: inherit; cursor: pointer; border: none; background: none; }
@@ -110,7 +110,7 @@ a { text-decoration: none; color: inherit; }
    LOGIN SCREEN — لوحة العلامة + بطاقة الدخول
 ══════════════════════════════════════════════════ */
 #screen-login {
-  min-height: 100vh; min-height: 100dvh;
+  min-height: 100vh;
   display: grid;
   grid-template-columns: minmax(0, 44%) minmax(0, 1fr);
   font-family: var(--font-ar);
@@ -402,7 +402,7 @@ a { text-decoration: none; color: inherit; }
 /* ══════════════════════════════════════════════════
    DASHBOARD SCREEN
 ══════════════════════════════════════════════════ */
-#screen-dashboard { display: none; min-height: 100vh; min-height: 100dvh; flex-direction: column; }
+#screen-dashboard { display: none; min-height: 100vh; flex-direction: column; }
 #screen-dashboard.visible { display: flex !important; }
 
 /* ─── Header ─── */
@@ -826,7 +826,7 @@ a { text-decoration: none; color: inherit; }
   position: fixed;
   top: 0; left: 0;
   width: min(460px, 100vw);
-  height: 100vh; height: 100dvh;
+  height: 100vh;
   background: var(--off-white);
   z-index: 201;
   overflow-y: auto;
@@ -1092,7 +1092,7 @@ a { text-decoration: none; color: inherit; }
 /* ══ Settings Modal ══ */
 .modal-overlay { position:fixed; inset:0; background:rgba(var(--rgb-061e2c), .5); z-index:300; display:none; align-items:flex-start; justify-content:flex-end; padding:14px; backdrop-filter:blur(4px); }
 .modal-overlay.open { display:flex; }
-.settings-modal { background:var(--off-white); border-radius:16px; width:min(520px,100%); max-height:calc(100vh - 28px); max-height: calc(100dvh - 28px); overflow-y:auto; border:1px solid var(--line-gold); box-shadow:0 20px 60px rgba(var(--rgb-061e2c), .18); display:flex; flex-direction:column; }
+.settings-modal { background:var(--off-white); border-radius:16px; width:min(520px,100%); max-height:calc(100vh - 28px); overflow-y:auto; border:1px solid var(--line-gold); box-shadow:0 20px 60px rgba(var(--rgb-061e2c), .18); display:flex; flex-direction:column; }
 .modal-header { padding:18px 22px 14px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; background:var(--off-white); z-index:1; }
 .modal-eyebrow { font-size:.6rem; letter-spacing:3px; text-transform:uppercase; color:var(--gold-deep); margin-bottom:2px; }
 .modal-title { font-family:var(--font-en); font-size:1.15rem; font-weight:500; color:var(--petrol); }
@@ -1233,7 +1233,7 @@ a { text-decoration: none; color: inherit; }
 .of-danger-head small { display: block; color: var(--ink-light, var(--brand-muted-soft)); font-size: .76rem; }
 .of-danger-body { display: grid; gap: 8px; margin-top: 12px; font-size: .86rem; }
 .of-foot { border-top: 1px solid var(--line, var(--brand-line)); padding: 12px 22px; background: var(--off-white, var(--brand-off-white)); display: grid; gap: 8px; }
-@media (max-width: 640px) { .of-grid { grid-template-columns: 1fr; } .of { max-height: 100vh; max-height: 100dvh; border-radius: 0; } }
+@media (max-width: 640px) { .of-grid { grid-template-columns: 1fr; } .of { max-height: 100vh; border-radius: 0; } }
 /* نموذج الجهة على الهاتف ورقة بملء الشاشة الظاهرة (المرحلة 1 من تصور الهاتف 2026-12-03): الارتفاع بالوحدة الديناميكية التي تتبع شريط سفاري
    مع القيمة القديمة احتياطًا، والغطاء يتمرر احتياطًا، والرأس والشريط السفلي ثابتان والجسم وحده يتمرر، وهامش المنطقة الآمنة تحت زر الحفظ */
 @media (max-width: 640px) {

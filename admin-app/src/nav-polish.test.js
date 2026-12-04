@@ -38,10 +38,19 @@ describe('التنقل والصقل', () => {
       for (const bg of ['brand-white', 'brand-sand-paper', 'brand-sand', 'brand-sand-light', 'brand-bg', 'brand-cream']) expect(ratio(fg, hex(bg)), `${t} على ${bg}`).toBeGreaterThanOrEqual(4.5);
     }
   });
+  it('الحالة الفارغة للرد الناقص في طبقة الهاتف وحدها، وقاعدتها في mobile-ui.css لا في CSS العام', () => {
+    const ui = read('./ui.jsx');
+    expect(ui).toContain('if (!app && missingField(error) && phoneUiNow())');
+    expect(la).toContain(':root[data-mobile-ui="on"] .la-err.la-err-empty');
+    expect(read('./leaders-admin.css')).not.toContain('la-err-empty');
+  });
   it('الحقل الناقص يُعرَف فيُعرض حالة فارغة، وخطأ تحميل الملف لا يُعد منه', () => {
     expect(missingField(new TypeError("Cannot read properties of undefined (reading 'map')"))).toBe(true);
     expect(missingField(new TypeError('x is undefined'))).toBe(true);
     expect(missingField(new Error('boom'))).toBe(false);
+    // خطأ برمجي لا رد ناقص: يبقى رسالة العطل المعتادة
+    expect(missingField(new TypeError('x is not a function'))).toBe(false);
+    expect(missingField(new TypeError('Assignment to constant variable.'))).toBe(false);
     expect(missingField(new TypeError('Failed to fetch dynamically imported module: /a.js'))).toBe(false);
   });
 });
