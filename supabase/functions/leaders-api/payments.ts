@@ -407,14 +407,21 @@ export async function payReminders(now = Date.now()) {
     const days = Math.floor((now - approved) / 864e5);
     const due = [...REMINDER_DAYS].reverse().find((d) => days >= d);
     if (!due || !p.email) continue;
+    // التذكير المرسل والمتعذر نهائيًا كلاهما علامة يومه: لا يُعاد بعدها
     const { count } = await db.from('audit_log').select('id', { count: 'exact', head: true })
-      .eq('action', 'payment.reminder').eq('entity_id', p.id).eq('after->>day', String(due));
+      .in('action', ['payment.reminder', 'payment.reminder-failed']).eq('entity_id', p.id).eq('after->>day', String(due));
     if (count) continue;
     if (!(await programPaymentDue(p.id))) continue;
-    // العلامة (سطر التدقيق) بعد أن يُرسل البريد أو يدخل الطابور وحده: تعذّره لا يكتبها، فتعيده الساعة التالية
+    // العلامة (سطر التدقيق) بعد أن يُرسل البريد أو يدخل الطابور وحده. السقف وتعطل خدمة البريد يزولان فتعيده الساعة التالية
+    // بلا علامة؛ وما سواهما (رفض المزوّد للعنوان، أو تعذّر حفظه في الطابور) نهائي: علامة تعذّر بيومه، فلا يُعاد كل ساعة بلا نهاية
     try {
       await sendMail(p.email, 'مسارك المعتمد بانتظارك', payReminderMail(p.full_name, days), [], { category: 'reminders', ref: `participant:${p.id}`, expiresAt: expiresIn(24) });
-    } catch (e) { console.error('pay reminder', p.id, (e as Error)?.message || e); continue; }
+    } catch (e) {
+      console.error('pay reminder', p.id, (e as Error)?.message || e);
+      if (e instanceof Fail && (e.code === 'mail_cap' || e.code === 'mail_unconfigured')) continue;
+      await audit('system', 'payments', 'payment.reminder-failed', 'participants', p.id, null, { day: due, reason: e instanceof Fail ? e.code || null : null });
+      continue;
+    }
     await audit('system', 'payments', 'payment.reminder', 'participants', p.id, null, { day: due });
     sent++;
   }

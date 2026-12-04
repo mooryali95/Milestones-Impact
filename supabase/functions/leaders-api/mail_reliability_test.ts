@@ -180,23 +180,36 @@ Deno.test('تذكير الجلسة: تعذّر نهائي يرفع الوسم ف
   } finally { w.restore(); }
 });
 
-Deno.test('تذكير الدفع: سطر التدقيق (علامته) بعد الإرسال وحده، فتعذّره لا يكتبها ويعيده التشغيل التالي', async () => {
+Deno.test('تذكير الدفع: علامته بعد الإرسال وحده؛ تعطل خدمة البريد يعيده التشغيل التالي، والرفض النهائي علامة تعذّر لا يُعاد بعدها', async () => {
   const t = base();
   t.payment_settings = [{ id: true, enabled: true, currency: 'USD', assessment_cents: 100, program_cents: 9900 }];
   t.participants.push({ id: P1, full_name: 'سارة الأحمد', email: 'p1@example.sa', status: 'placed', organization_id: null, is_test: false, is_demo: false });
   t.placements = [{ participant_id: P1, dimension: 'impact', approved_at: iso(-4 * DAY) }];
   t.entitlements = [];
   const w = installFake(t);
+  const marks = (action: string) => t.audit_log.filter((a) => a.action === action).map((a) => [a.entity_id, a.after?.day]);
   try {
     await withMail(async () => {
-      assertEquals(await withNet(() => PAY.payReminders(), { resendStatus: 400 }), { sent: 0 });
-      assertEquals(t.audit_log.filter((a) => a.action === 'payment.reminder').length, 0);
+      // خدمة البريد غير مهيأة: لا علامة، فيُعاد حين تعود
+      CONFIG.resendKey = '';
+      assertEquals(await withNet(() => PAY.payReminders()), { sent: 0 });
+      assertEquals(marks('payment.reminder').length + marks('payment.reminder-failed').length, 0);
+      CONFIG.resendKey = 're_test';
       await withNet(async (calls) => {
         assertEquals(await PAY.payReminders(), { sent: 1 });
         assertEquals(resendCalls(calls).length, 1);
       });
       // العلامة بيومها كما يقرؤها فحص التكرار (after->>day)
-      assertEquals(t.audit_log.filter((a) => a.action === 'payment.reminder').map((a) => [a.entity_id, a.after?.day]), [[P1, 3]]);
+      assertEquals(marks('payment.reminder'), [[P1, 3]]);
+      // اليوم السابع: المزوّد يرفض العنوان. علامة تعذّر بيومه، ولا يُعاد في كل ساعة بعدها
+      t.placements[0].approved_at = iso(-8 * DAY);
+      assertEquals(await withNet(() => PAY.payReminders(), { resendStatus: 422 }), { sent: 0 });
+      assertEquals(marks('payment.reminder-failed'), [[P1, 7]]);
+      await withNet(async (calls) => {
+        assertEquals(await PAY.payReminders(), { sent: 0 });
+        assertEquals(resendCalls(calls).length, 0);
+      });
+      assertEquals(marks('payment.reminder'), [[P1, 3]]);
     });
   } finally { w.restore(); }
 });
