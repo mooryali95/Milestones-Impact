@@ -6,29 +6,47 @@
 import { netMessage, postAction } from '../../src/lib/api.js';
 import { dateTime } from './dates.js';
 import { appUpdate } from '../../shared/ui/app-update.js';
+import { ABS_MS } from '../../supabase/functions/_shared/admin-session.js';
 
 export const ROLE_LABELS = { super_admin: 'مدير عام', admin: 'مدير نظام', viewer: 'مراقب' };
 
-// مفتاح الجلسة ومدتها (مفتاح v3 ثابت فلا تنتهي جلسات المدراء الحالية)
-const KEY = 'mi_admin_v3';
-const TTL = 8 * 60 * 60 * 1000;
+// مفتاح الجلسة (v3 ثابت فلا تنتهي جلسات المدراء الحالية). تُحفظ على الجهاز (localStorage) لا للنافذة وحدها:
+// سفاري الهاتف يُسقط sessionStorage حين يُغلق النافذة الخلفية أو يُفتح الرابط في نافذة جديدة (من البريد أو بعد «عرض/تحميل»)،
+// فكان المدير يجد شاشة الدخول وجلسته ما زالت حية على الخادم. الخادم هو الحكم: الخمول المنزلق والسقف المطلق في
+// _shared/admin-session.js، وأي 401 يمسح النسختين. والنسخة في sessionStorage تبقى قراءة احتياطية (جلسات ما قبل التعديل)
+// ونسخة لهذه النافذة. وسقف اللوحة هو السقف المطلق نفسه، فلا يبقى على الجهاز توكن أطول عمرًا مما يقبله الخادم.
+export const SESSION_KEY = 'mi_admin_v3';
+const KEY = SESSION_KEY;
+const stores = () => [globalThis.sessionStorage, globalThis.localStorage].filter(Boolean);
+const readRaw = () => {
+  for (const st of stores()) {
+    try { const v = st.getItem(KEY); if (v) return v; } catch { /* التخزين محجوب */ }
+  }
+  return null;
+};
+const writeRaw = (v) => { for (const st of stores()) { try { st.setItem(KEY, v); } catch { /* وضع خاص */ } } };
 export const session = {
   load() {
     try {
-      const d = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+      const d = JSON.parse(readRaw() || 'null');
       if (!d?.token || !d.user?.email) return null;
-      if (Date.now() - d.ts > TTL) { this.clear(); return null; }
+      if (!(Date.now() - Number(d.ts || 0) <= ABS_MS)) { this.clear(); return null; }
       return d;
     } catch { return null; }
   },
-  save(token, user) { try { sessionStorage.setItem(KEY, JSON.stringify({ token, user, ts: Date.now() })); } catch { /* وضع خاص */ } },
+  save(token, user) { writeRaw(JSON.stringify({ token, user, ts: Date.now() })); },
   // تحديث بيانات المستخدم دون تمديد عمر الجلسة
   patchUser(patch) {
     const d = this.load();
     if (!d) return;
-    try { sessionStorage.setItem(KEY, JSON.stringify({ ...d, user: { ...d.user, ...patch } })); } catch { /* */ }
+    writeRaw(JSON.stringify({ ...d, user: { ...d.user, ...patch } }));
   },
-  clear() { try { sessionStorage.removeItem(KEY); localStorage.removeItem(KEY); } catch { /* */ } },
+  // نسخة النافذة من حدث storage في نافذة أخرى (App.jsx): خروج هناك خروج هنا، ودخول هناك يحل هنا
+  adopt(raw) {
+    try { if (raw) globalThis.sessionStorage?.setItem(KEY, raw); else globalThis.sessionStorage?.removeItem(KEY); } catch { /* */ }
+    return this.load();
+  },
+  clear() { for (const st of stores()) { try { st.removeItem(KEY); } catch { /* */ } } },
 };
 
 let onExpired = () => {};

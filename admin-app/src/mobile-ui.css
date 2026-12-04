@@ -9,6 +9,7 @@
   :root[data-mobile-ui="on"] body {
     --adm-fs-min: 16px; --adm-fs-self: 1em; --adm-tap: 44px; --adm-sheet-pad: 0; --adm-sheet-head: 14px;
     --adm-gap-xs: 4px; --adm-gap-s: 6px; --adm-gap-m: 10px; --adm-pad-m: 12px; --adm-dot: 8px; --adm-fs-sum: .85rem; --adm-radius: 10px;
+    --adm-pad-l: 16px; --adm-pad-xl: 20px; --adm-pad-2xl: 24px; --adm-tap-l: 48px; --adm-fs-base: 1rem; --adm-fs-brand: 1.05rem; --adm-fs-title: 1.35rem;
     --ink-muted: var(--brand-muted); --ink-light: var(--brand-muted);
   }
 
@@ -97,4 +98,46 @@
 
   /* حالة فارغة هادئة لرد ناقص من الخادم (ScreenBoundary في ui.jsx، تحت العلم وحده): تظهر عند الخطأ وحده */
   :root[data-mobile-ui="on"] .la-err.la-err-empty { background: var(--sand-light); color: var(--ink-soft); border: 1px dashed var(--line-strong); }
+
+  /* قائمة الأقسام المفتوحة طبقة فوق المحتوى تحت زر «الأقسام» لا كتلة تدفعه إلى الأسفل: ارتفاعها محدود وتتمرر وحدها */
+  :root[data-mobile-ui="on"] .dash-body .la-shell { position: relative; }
+  :root[data-mobile-ui="on"] .dash-body .la-tabs-grouped.open { position: absolute; inset-inline: 0; top: calc(var(--adm-tap) + var(--adm-gap-xs)); z-index: 20; max-height: min(70vh, 520px); max-height: min(70dvh, 520px); overflow-y: auto; overscroll-behavior: contain; padding: var(--adm-pad-m); background: var(--brand-white); border: 1px solid var(--line-strong); border-radius: var(--adm-radius); box-shadow: 0 12px 32px rgba(var(--rgb-000000), .16); }
+
+  /* «وثائق المبادرات» بطاقات (CapCards في Capstones.jsx خلف usePhoneUi): الأعمدة نفسها، كل صف بطاقة بعرض الشاشة،
+     وأزرار «عرض / تحميل» داخلها بعرضها كاملًا وبأهداف 44 */
+  :root[data-mobile-ui="on"] .cps-cards-sort { display: flex; align-items: center; gap: var(--adm-gap-m); margin: var(--adm-gap-m) 0; color: var(--ink-light); font-weight: 600; }
+  :root[data-mobile-ui="on"] .cps-cards-sort select { flex: 1; min-width: 0; padding-inline: var(--adm-pad-m); border: 1px solid var(--line-strong); border-radius: var(--adm-radius); background: var(--brand-white); color: var(--ink); font: inherit; }
+  :root[data-mobile-ui="on"] .cps-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--adm-gap-m); }
+  :root[data-mobile-ui="on"] .cps-card { display: grid; gap: var(--adm-gap-s); min-width: 0; padding: var(--adm-pad-m); background: var(--brand-white); border: 1px solid var(--line-strong); border-radius: var(--adm-radius); cursor: pointer; }
+  :root[data-mobile-ui="on"] .cps-card:focus-visible { outline: 2px solid var(--petrol); outline-offset: 2px; }
+  :root[data-mobile-ui="on"] .cps-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--adm-gap-m); min-width: 0; }
+  :root[data-mobile-ui="on"] .cps-card-name { flex: 1 1 auto; min-width: 0; font-size: var(--adm-fs-base); line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  :root[data-mobile-ui="on"] .cps-card-name .la-link { font-size: var(--adm-fs-base); text-decoration: none; }
+  :root[data-mobile-ui="on"] .cps-card-status { flex: 0 1 auto; max-width: 50%; text-align: end; }
+  :root[data-mobile-ui="on"] .cps-card-meta { margin: 0; color: var(--ink-light); font-size: var(--adm-fs-sum); overflow-wrap: anywhere; }
+  :root[data-mobile-ui="on"] .cps-card-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--adm-gap-s) var(--adm-gap-m); margin: 0; }
+  :root[data-mobile-ui="on"] .cps-card-facts > div { min-width: 0; }
+  :root[data-mobile-ui="on"] .cps-card-facts dt { color: var(--ink-light); font-size: var(--adm-fs-sum); }
+  :root[data-mobile-ui="on"] .cps-card-facts dd { margin: 0; overflow-wrap: anywhere; }
+  :root[data-mobile-ui="on"] .cps-card-doc .cps-rowdoc { display: flex; width: 100%; }
+  :root[data-mobile-ui="on"] .cps-card-doc .cps-rowdoc-btn { flex: 1; justify-content: center; min-height: var(--adm-tap); }
+
+  /* شاشة الدخول على الهاتف (تلميح الجهاز في mobile-ui.js يشغّلها قبل الدخول): رأس العلامة مضغوط، والبطاقة بلا ظل ولا فراغ
+     كبير فوقها، وأهداف اللمس 48 وخط 16، وهامش المنطقة الآمنة أسفلها */
+  :root[data-mobile-ui="on"] #screen-login { grid-template-rows: auto 1fr; }
+  :root[data-mobile-ui="on"] .login-left { padding: var(--adm-pad-m) var(--adm-pad-l); row-gap: var(--adm-gap-m); }
+  :root[data-mobile-ui="on"] .login-logo { width: 88px; }
+  :root[data-mobile-ui="on"] .login-heading { font-size: var(--adm-fs-brand); }
+  :root[data-mobile-ui="on"] .login-left-bottom { padding-top: var(--adm-gap-s); }
+  :root[data-mobile-ui="on"] .login-right { align-items: flex-start; justify-content: center; padding: var(--adm-pad-2xl) var(--adm-pad-l) calc(var(--adm-pad-2xl) + env(safe-area-inset-bottom)); }
+  :root[data-mobile-ui="on"] .login-form-wrap { padding: var(--adm-pad-xl) var(--adm-pad-l); box-shadow: none; border-radius: var(--adm-radius); }
+  :root[data-mobile-ui="on"] .login-form-title { font-size: var(--adm-fs-title); margin-bottom: var(--adm-gap-xs); }
+  :root[data-mobile-ui="on"] .login-form-sub { margin-bottom: var(--adm-pad-l); }
+  :root[data-mobile-ui="on"] .login-form-wrap .form-group { margin-bottom: var(--adm-pad-l); }
+  :root[data-mobile-ui="on"] .login-form-wrap .form-input { min-height: var(--adm-tap-l); }
+  :root[data-mobile-ui="on"] .login-btn,
+  :root[data-mobile-ui="on"] .passkey-login-btn { min-height: var(--adm-tap-l); font-size: var(--adm-fs-base); }
+  :root[data-mobile-ui="on"] .login-or { margin: var(--adm-pad-l) 0; }
+  :root[data-mobile-ui="on"] .login-trust { margin-top: var(--adm-pad-l); }
+  :root[data-mobile-ui="on"] .login-help summary { display: inline-flex; align-items: center; min-height: var(--adm-tap); }
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import postcss from 'postcss';
-import { applyMobileUi, canToggleMobileUi, phoneUiNow, readMobileUi, writeMobileUi } from './mobile-ui.js';
+import { applyMobileUi, canToggleMobileUi, DEVICE_KEY, mobileUiFor, phoneUiNow, readMobileUi, readMobileUiDevice, writeMobileUi } from './mobile-ui.js';
 
 const css = readFileSync(join(__dirname, 'mobile-ui.css'), 'utf8');
 const SCOPE = ':root[data-mobile-ui="on"]';
@@ -39,7 +39,20 @@ describe('علم طبقة الهاتف', () => {
     expect(readMobileUi(sup, s)).toBe(false);
     writeMobileUi(owner, false, s); expect(readMobileUi(owner, s)).toBe(false);
   });
-  it('التخزين المحجوب لا يكسر', () => { const bad = { getItem() { throw new Error(); }, setItem() { throw new Error(); } }; expect(readMobileUi(owner, bad)).toBe(false); expect(() => writeMobileUi(owner, true, bad)).not.toThrow(); });
+  it('تلميح الجهاز لشاشة الدخول: يكتبه من يملك العلم ويمحوه بإطفائه، وبعد الدخول يحكم علم الحساب وحده', () => {
+    const s = mem();
+    expect(mobileUiFor(null, s)).toBe(false);
+    writeMobileUi(admin, true, s); expect(readMobileUiDevice(s)).toBe(false);
+    writeMobileUi(owner, true, s);
+    expect(s.getItem(DEVICE_KEY)).toBe('on');
+    expect(mobileUiFor(null, s)).toBe(true);
+    expect(mobileUiFor(admin, s)).toBe(false);
+    expect(mobileUiFor(owner, s)).toBe(true);
+    writeMobileUi(owner, false, s);
+    expect(readMobileUiDevice(s)).toBe(false);
+    expect(mobileUiFor(null, s)).toBe(false);
+  });
+  it('التخزين المحجوب لا يكسر', () => { const bad = { getItem() { throw new Error(); }, setItem() { throw new Error(); } }; expect(readMobileUi(owner, bad)).toBe(false); expect(() => writeMobileUi(owner, true, bad)).not.toThrow(); expect(readMobileUiDevice(bad)).toBe(false); });
   it('applyMobileUi يضع السمة ويزيلها', () => {
     const el = { a: {}, setAttribute(k, v) { this.a[k] = v; }, removeAttribute(k) { delete this.a[k]; } };
     applyMobileUi(true, el); expect(el.a['data-mobile-ui']).toBe('on');

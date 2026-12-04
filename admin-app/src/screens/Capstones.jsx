@@ -19,6 +19,7 @@ import { INITIATIVE_STAGE_LABEL } from '../../../supabase/functions/leaders-api/
 // و«أُعيد» بفعل الوثيقة نفسه (STATUS_TITLES_ADMIN.returned) فلا يختلف الفعلان في الصفحة الواحدة
 export const SECTION_STATUS_AR = { ...SUBMISSION_STATUS_ADMIN, submitted: SUBMISSION_STATUS.submitted, reviewed: SUBMISSION_STATUS.reviewed, returned: STATUS_TITLES_ADMIN.returned };
 import { DocLevelMeter, Empty, foldEmptyColumns, Missing, Pager, Spinner, StatusChip, useUI } from '../ui.jsx';
+import { usePhoneUi } from '../mobile-ui.js';
 import ExportButton from '../ExportButton.jsx';
 import { demoDaysAr } from '../DemoLinks.jsx';
 import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
@@ -1036,8 +1037,46 @@ export function capQuery(f, q = f.q) {
 // الرد بلا عدادات (رد قديم أو محاكاة {capstones} أو {items}): الوضع القديم في المتصفح كما كان
 export const isServerList = (list) => !!(list?.success && list.counts && Array.isArray(list.rows));
 
+// طبقة الهاتف (العلم وعرض الهاتف معًا، usePhoneUi): الجدول ذو الأعمدة الإحدى عشرة لا يتسع لشاشة الهاتف فتنضغط أعمدته
+// وتخرج «عرض / تحميل» عن الشاشة، فيُعرض كل صف بطاقة من الأعمدة نفسها (CAP_TABLE بعد foldEmptyColumns، مصدر واحد):
+// الاسم والحالة رأسها، والقائد والجهة والنوع سطر تحتها، والبقية أزواج «عنوان: قيمة»، وأزرار الوثيقة بعرض البطاقة.
+// والترتيب الذي كان في رؤوس الأعمدة ينتقل إلى قائمة «ترتيب» بالمفاتيح نفسها، فلا يضيع شيء
+const CARD_HEAD = ['name', 'status'];
+const CARD_META = ['lead', 'org', 'scope'];
+/** خيارات قائمة الترتيب على الهاتف من الأعمدة الظاهرة نفسها التي تحمل رؤوسها زر الترتيب. sortKey(c) مفتاح العمود أو null */
+export function phoneSortOptions(cols, sortKey) {
+  const out = [['', 'الترتيب الافتراضي']];
+  for (const c of cols) {
+    const k = sortKey(c);
+    if (!k) continue;
+    out.push([k, `${c.label}: تصاعدي`], [`-${k}`, `${c.label}: تنازلي`]);
+  }
+  return out;
+}
+export function CapCards({ rows, cols, busy, onRow }) {
+  const by = Object.fromEntries(cols.map((c) => [c.key, c]));
+  const facts = cols.filter((c) => !CARD_HEAD.includes(c.key) && !CARD_META.includes(c.key) && c.key !== 'doc');
+  const meta = CARD_META.map((k) => by[k]).filter(Boolean);
+  return (
+    <ul className="cps-cards" aria-busy={busy || undefined} aria-label="وثائق المبادرات" data-testid="cap-cards">
+      {rows.map((x) => (
+        <li key={x.participant_id} className="cps-card la-click" data-row={x.participant_id} tabIndex={0} onClick={() => onRow(x.participant_id)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onRow(x.participant_id); } }}>
+          <div className="cps-card-head">
+            {by.name && <span className="cps-card-name" data-col="name">{by.name.cell(x)}</span>}
+            {by.status && <span className="cps-card-status" data-col="status">{by.status.cell(x)}</span>}
+          </div>
+          {meta.length > 0 && <p className="cps-card-meta">{meta.map((c, i) => <React.Fragment key={c.key}>{i > 0 && <span aria-hidden="true"> · </span>}<span data-col={c.key}>{c.cell(x)}</span></React.Fragment>)}</p>}
+          {facts.length > 0 && <dl className="cps-card-facts">{facts.map((c) => <div key={c.key} data-col={c.key}><dt>{c.label}</dt><dd>{c.cell(x)}</dd></div>)}</dl>}
+          {by.doc && <div className="cps-card-doc" data-col="doc">{by.doc.cell(x)}</div>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   const { toast } = useUI();
+  const phoneUi = usePhoneUi();
   const [list, setList] = useState(null);
   const server = isServerList(list);
   const all = (list?.success && (list.rows || list.capstones || list.items)) || [];
@@ -1103,6 +1142,8 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   const [said, setSaid] = useState('');
   const goCap = useCallback((x) => { capNavFocus = true; onOpen(x, ctxQuery); }, [ctxQuery, onOpen]);
   if (capId) return <><p className="sr-only" aria-live="polite" role="status">{said}</p><Detail key={capId} id={capId} canWrite={canWrite} onBack={() => onOpen(null)} onPerson={onPerson} ctxKey={ctxKey} onGo={goCap} onAnnounce={setSaid} /></>;
+  // مفتاح ترتيب العمود: مفاتيح الخادم في القائمة على الخادم، ومفتاح العمود في القائمة القديمة. للرؤوس وقائمة الهاتف معًا
+  const sortKey = (c) => (server ? (c.ssort || (c.key === 'ready' && list.ready_enabled ? 'ready' : null)) : (c.sort && c.key) || null);
   // فتح صف: سياق القائمة (الفلاتر) في الرابط. القائمة القديمة في المتصفح (رد بلا عدادات) تحفظ صفوفها الظاهرة طابورًا بسياقها
   const openRow = (pid) => {
     const qs = ctxParam(f);
@@ -1119,10 +1160,17 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
         shown={server ? list.total : rows.length} total={server ? counts.all : all.length} noun="وثيقة" placeholder="ابحث بالمبادرة أو القائد أو الجهة"
         actions={<ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} contact={canWrite} all={server ? rows : all} filtered={rows} noun="وثيقة" allLabel={server ? 'هذه الصفحة' : undefined}
           label={server ? 'تصدير هذه الصفحة' : 'تصدير Excel'} fetchAll={server ? fetchAll : null} fetchAllN={server ? total : 0} />} />}
-      {!list ? <Spinner /> : !list.success ? <div className="la-err">{list.message}</div> : !rows.length ? <Empty compact {...capEmpty(f, server ? counts.all : all.length)} /> : (
+      {!list ? <Spinner /> : !list.success ? <div className="la-err">{list.message}</div> : !rows.length ? <Empty compact {...capEmpty(f, server ? counts.all : all.length)} /> : phoneUi ? (<>
+        <label className="cps-cards-sort">ترتيب
+          <select value={f.sort || ''} onChange={(e) => setF({ sort: e.target.value })} data-testid="cap-cards-sort">
+            {phoneSortOptions(cols, sortKey).map(([v, l]) => <option key={v || 'default'} value={v}>{l}</option>)}
+          </select>
+        </label>
+        <CapCards rows={rows} cols={cols} busy={busy} onRow={openRow} />
+      </>) : (
         <table className="la-table cps-table" aria-busy={busy || undefined}>
           <thead><tr>{cols.map((c) => {
-            const k = server ? (c.ssort || (c.key === 'ready' && list.ready_enabled ? 'ready' : null)) : c.sort && c.key;
+            const k = sortKey(c);
             return k ? <SortTh key={c.key} k={k} state={f} set={setF}>{c.label}</SortTh> : <th key={c.key}>{c.label}</th>;
           })}</tr></thead>
           <tbody>{rows.map((x) => (

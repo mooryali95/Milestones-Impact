@@ -7,6 +7,7 @@ import { call, validEmail } from '../api.js';
 import { passkeyCancelled, passkeyGet, passkeySupported } from '../passkey.js';
 import { codeDigits } from '../../../supabase/functions/leaders-api/logic.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
+import { usePhoneUi } from '../mobile-ui.js';
 
 const LOGO = '/assets/milestone-impact-inverted.svg';
 const svg = { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: 'false' };
@@ -44,6 +45,10 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
   const [info, setInfo] = useState('');
   const [wait, setWait] = useState(0);
   const codeRef = useRef(null);
+  // طبقة الهاتف (العلم وعرض الهاتف، وتلميح الجهاز قبل الدخول في mobile-ui.js): مفتاح المرور أولًا لأنه أسرع دخول على الهاتف
+  // ولا ينتظر بريدًا، ولا تركيز تلقائي على البريد فلا تغطي لوحة المفاتيح الشاشة قبل أن يختار المدير طريقته
+  const phoneUi = usePhoneUi();
+  const passkeyFirst = phoneUi && passkeySupported();
 
   useEffect(() => { if (step === 'code') codeRef.current?.focus(); }, [step]);
   useEffect(() => {
@@ -145,13 +150,19 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
               <h2 className="login-form-title">دخول الإدارة</h2>
               <p className="login-form-sub">أدخل بريدك فيصلك رمز دخول</p>
               {notice && <div className="login-notice" role="alert">{notice}</div>}
+              {passkeyFirst && (
+                <>
+                  <button className="passkey-login-btn" type="button" onClick={withPasskey} disabled={!!busy}><PasskeyIcon /> {busy === 'passkey' ? 'بانتظار مفتاح المرور...' : 'الدخول بمفتاح المرور'}</button>
+                  <div className="login-or">أو برمز البريد</div>
+                </>
+              )}
               <div className="form-group">
                 <label className="form-label" htmlFor="loginEmail">البريد الإلكتروني</label>
                 <EmailInput className="form-input" type="email" id="loginEmail" placeholder="your@email.com" autoComplete="email"
-                  value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+                  value={email} onChange={(e) => setEmail(e.target.value)} autoFocus={!phoneUi} />
               </div>
               <button className="login-btn" type="submit" disabled={!!busy}>{busy === 'send' ? 'جارٍ إرسال الرمز...' : 'أرسل رمز الدخول'}</button>
-              {passkeySupported() && (
+              {!passkeyFirst && passkeySupported() && (
                 <>
                   <div className="login-or">أو</div>
                   <button className="passkey-login-btn" type="button" onClick={withPasskey} disabled={!!busy}><PasskeyIcon /> {busy === 'passkey' ? 'بانتظار مفتاح المرور...' : 'الدخول بمفتاح المرور'}</button>

@@ -4,7 +4,7 @@
 // السياقات: طلبات التواصل وتطبيق القادة ومصفوفة التأثير وزيارات الموقع.
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { lazyRetry } from './lazy-retry.js';
-import { call, ROLE_LABELS, session, setExpiredHandler } from './api.js';
+import { call, ROLE_LABELS, session, SESSION_KEY, setExpiredHandler } from './api.js';
 import { setLeadersExpired } from './leaders.js';
 import { resetAiData } from './ai-hub-data.js';
 import { UIProvider, useUI } from './ui.jsx';
@@ -148,6 +148,21 @@ export default function App() {
   // مخزن العدّادات مشترك على مستوى الوحدة: دخول جديد أو خروج لا يرث أعداد الجلسة السابقة
   const signedIn = (token, u) => { resetInbox(); resetAiData(); session.save(token, u); setUser(u); setExpired(false); setSessionGen((g) => g + 1); };
   const patchUser = useCallback((patch) => { session.patchUser(patch); setUser((u) => ({ ...u, ...patch })); }, []);
+
+  // الجلسة على الجهاز مشتركة بين النوافذ (api.js): خروج في نافذة يُخرج الأخرى، ودخول فيها يحل هنا،
+  // فلا تبقى نافذة تعمل بتوكن أُنهي ولا ترى حسابًا غير الذي دخل أخيرًا. بلا أثر مرئي على الحاسوب ما لم تتغير الجلسة
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key !== SESSION_KEY && e.key !== null) return;
+      const d = session.adopt(e.key === null ? null : e.newValue);
+      setUser((u) => (d?.user ? (u?.email === d.user.email ? u : d.user) : null));
+      // جلسة جديدة من نافذة أخرى (توكن آخر): تُرفع نافذة إعادة الدخول وتُقرأ الصلاحية (me) من جديد
+      const tok = (v) => { try { return JSON.parse(v || 'null')?.token || null; } catch { return null; } };
+      if (d?.user && tok(e.oldValue) !== d.token) { setExpired(false); setSessionGen((g) => g + 1); }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
   const logout = async () => {
     await call('logout').catch(() => {});
     session.clear();
