@@ -657,11 +657,11 @@ Deno.test('الملخص الأسبوعي: يتنحى لبريد المشاركي
     w.tables.mail_events.length = 18;
     assertEquals(await PU.cohortWeekly(SUNDAY), { due: true, sent: 2 });
   });
-  // المزوّد يرفض: المطالبة تُرد، فيُعاد في الساعة التالية ولا يُعلَّم مرسلًا
+  // المزوّد يرد بخطأ نهائي (400، لا العابر الذي يدخل الطابور): المطالبة تُرد، فيُعاد في الساعة التالية ولا يُعلَّم مرسلًا
   await weekly(weeklyWorld(), SUNDAY, async (calls, w) => {
     const r: any = await PU.cohortWeekly(SUNDAY);
     assertEquals([r.sent, r.failed], [0, 2]);
     assertEquals(w.tables.cohort_snapshots.filter((s) => s.weekly_sent_at).length, 0);
     assert(resendCalls(calls).length >= 2);
-  }, { resendStatus: 500 });
+  }, { resendStatus: 400 });
 });

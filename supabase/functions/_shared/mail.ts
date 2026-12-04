@@ -162,17 +162,32 @@ export function excerptOf(text: string, max = 600) {
 // attachments: ملفات مرفقة بمحتواها base64 (مثل دعوة التقويم .ics)
 export type MailAttachment = { filename: string; content: string; content_type?: string };
 // headers: ترويسات إضافية (List-Unsubscribe وList-Unsubscribe-Post للبريد غير الضروري، mail-prefs.js)
-type DeliverOpts = { key?: string; from?: string; attachments?: MailAttachment[]; headers?: Record<string, string> };
-export async function deliverResult(to: string, subject: string, html: string, { key = Deno.env.get('RESEND_API_KEY') || '', from = MAIL_FROM_DEFAULT, attachments = [], headers }: DeliverOpts = {}) {
+// idempotencyKey: معرّف الرسالة المنطقية الواحدة، يُرسل في ترويسة Idempotency-Key فيمنع Resend تكرارها 24 ساعة.
+// المحاولة المباشرة وكل إعادة من الطابور تحمل المفتاح نفسه (معرّف صف الطابور)، فمهلة انتهت بعد أن قبل المزوّد الرسالة
+// لا تصل بها الرسالة مرتين. المفتاح نفسه بمتن مختلف يرفضه المزوّد (409)، فمن يغيّر المتن يغيّر المفتاح (queueMailKey)
+type DeliverOpts = { key?: string; from?: string; attachments?: MailAttachment[]; headers?: Record<string, string>; idempotencyKey?: string };
+// مهلة نداء Resend: نداء معلّق لا يحبس الطلب ولا المهمة الساعية، وتجاوزها تعذّر عابر (status 0) يدخل به الإشعار الطابور
+export const MAIL_TIMEOUT_MS = 15_000;
+// العابر: انقطاع أو مهلة (0)، أو كثرة طلبات (429)، أو خطأ عند المزوّد (5xx). يُعاد لاحقًا من الطابور.
+// الرفض (403 و422) وغيره من 4xx ليس عابرًا: إعادته لا تغيّر نتيجته
+export const transientStatus = (status: number) => status === 0 || status === 429 || status >= 500;
+// 409 concurrent_idempotent_requests: طلب بالمفتاح نفسه ما زال قيد التنفيذ عند المزوّد، فإعادته لاحقًا مأمونة (عابر)
+export const IDEMPOTENT_BUSY = 'concurrent_idempotent_requests';
+export type DeliverResult = { ok: boolean; status: number; id?: string | null; unconfigured?: boolean; rejected?: boolean; busy?: boolean };
+export async function deliverResult(to: string, subject: string, html: string, { key = Deno.env.get('RESEND_API_KEY') || '', from = MAIL_FROM_DEFAULT, attachments = [], headers, idempotencyKey }: DeliverOpts = {}): Promise<DeliverResult> {
   if (!key) { console.error('RESEND_API_KEY missing; mail to', to, 'not sent'); return { ok: false, status: 0, unconfigured: true }; }
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...(idempotencyKey ? { 'Idempotency-Key': String(idempotencyKey).slice(0, 256) } : {}) },
       body: JSON.stringify({ from, to: [to], subject, html, text: plainText(html), reply_to: MAIL_REPLY_TO, ...(attachments.length ? { attachments } : {}), ...(headers && Object.keys(headers).length ? { headers } : {}) }),
+      signal: AbortSignal.timeout(MAIL_TIMEOUT_MS),
     });
     const text = await res.text();
-    if (!res.ok) { console.error('mail failed', res.status, text.slice(0, 300)); return { ok: false, status: res.status, rejected: res.status === 403 || res.status === 422 }; }
+    if (!res.ok) {
+      console.error('mail failed', res.status, text.slice(0, 300));
+      return { ok: false, status: res.status, rejected: res.status === 403 || res.status === 422, ...(res.status === 409 && text.includes(IDEMPOTENT_BUSY) ? { busy: true } : {}) };
+    }
     let id: string | null = null;
     try { id = JSON.parse(text)?.id ?? null; } catch { /* رد بلا معرّف */ }
     return { ok: true, status: res.status, id };
@@ -203,7 +218,8 @@ export async function alertWebhook(kind: string, detail: Record<string, unknown>
 
 // ── العداد الموحد (D15): كل بريد يمر من هنا، وسجله في leaders.mail_events بلا متن ولا رمز ──
 export type MailKind = 'code' | 'alert' | 'notify' | 'bulk' | 'contact';
-export type SendOutcome = { ok: boolean; reason?: 'mail_cap' | 'mail_share' | 'mail_kind' | 'mail_failed' | 'mail_unconfigured'; id?: string | null };
+// transient: تعذّر عابر عند المزوّد (transientStatus)، فيُعاد من الطابور بدل أن يضيع
+export type SendOutcome = { ok: boolean; reason?: 'mail_cap' | 'mail_share' | 'mail_kind' | 'mail_failed' | 'mail_unconfigured'; id?: string | null; transient?: boolean };
 // deno-lint-ignore no-explicit-any
 type Client = any;
 const eventsOf = (client: Client) => (typeof client?.schema === 'function' ? client.schema('leaders') : client).from('mail_events');
@@ -301,7 +317,8 @@ export async function sendCounted(client: Client, to: string, subject: string, h
   if (!r.ok && r.rejected) await raise('mail_rejected', { source, kind, status: r.status, from: opts.from || MAIL_FROM_DEFAULT });
   if (r.ok && counts && crossesAlert(counts.sent, cap)) await raise('mail_quota_70', { sent: counts.sent + 1, cap, source });
   if (r.ok) return { ok: true, id: r.id ?? null };
-  return { ok: false, reason: r.unconfigured ? 'mail_unconfigured' : 'mail_failed' };
+  if (r.unconfigured) return { ok: false, reason: 'mail_unconfigured' };
+  return { ok: false, reason: 'mail_failed', ...(transientStatus(r.status) || r.busy ? { transient: true } : {}) };
 }
 
 // دعوة تقويم (iCalendar) لموعد واحد: تُضاف إلى أي تقويم بنقرة. النصوص تُهرَّب حسب RFC 5545

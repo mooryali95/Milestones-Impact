@@ -8,7 +8,7 @@ import { cohortMemberIds, journeyDefinition, orgCohortSetups } from './programs.
 import { journeyMap, mapLanes, orgMapCohorts, rosterAgrees, stageNow } from './journey-map.js';
 import { rolesOf, wrongDoor } from './doors.ts';
 import {
-  allFor, audit, CONFIG, consentNeeded, coordinatorInviteMail, orgJoinUrl, logConsent, mailTopicPolicy, orgAccessMail, coordinatorSignInMail, coordinatorWeeklyMail, db, Fail, hash, mailGuard, must, randomCode, randomToken, reserveCodeAttempt, sendMail, sendOrDiscard,
+  allFor, audit, CONFIG, consentNeeded, coordinatorInviteMail, orgJoinUrl, logConsent, mailTopicPolicy, orgAccessMail, coordinatorSignInMail, coordinatorWeeklyMail, db, Fail, hash, mailGuard, must, randomCode, randomToken, reserveCodeAttempt, mailLater, sendMail, sendOrDiscard,
 } from './core.ts';
 import { orgCohort, coordParticipant, coordPermissions, coordSeesAllStates, COORD_TEMPLATES, isEmail, MIN_COHORT, orgVisibility, templateOf, viewerActive, isoWeek, latinDigits, normalizeEmail, normalizePhone } from './logic.js';
 import { contactFor, org as orgPayload, requireWrite } from './admin.ts';
@@ -410,7 +410,7 @@ async function notifyNewAccess(orgId: string, orgName: string, before: Record<st
   if (mailTopicPolicy('org-access') !== 'send') { await audit('system', null, 'mail.suppressed', 'organizations', orgId, null, { topic: 'org-access', opened }).catch(() => {}); return; }
   const { data: people } = await listed(db.from('participants').select('full_name, email').eq('organization_id', orgId).neq('status', 'withdrawn')).limit(500);
   for (const p of people || []) {
-    if (p.email) sendMail(p.email, `${orgName} تطّلع على رحلتك`, orgAccessMail(p.full_name, orgName, opened), [], { category: 'essential', topic: 'org-access' }).catch((e) => console.error('org access mail', e));
+    if (p.email) mailLater(sendMail(p.email, `${orgName} تطّلع على رحلتك`, orgAccessMail(p.full_name, orgName, opened), [], { category: 'essential', topic: 'org-access' }), 'org access mail');
   }
 }
 
@@ -610,8 +610,17 @@ export async function weeklyReports() {
       const d = await dashboardFor(c);
       // مقيّمو 360 بانتظار تأكيده: من اللوحة نفسها (awaitingFor بشرط القائمة ومفتاح 360)، فما في البريد هو ما في اللوحة
       const raters = (d as any).raters_pending || [];
-      await db.from('org_coordinators').update({ last_report_at: new Date().toISOString() }).eq('id', c.id);
-      await sendMail(c.email, `ملخص ${c.organizations.name} الأسبوعي`, coordinatorWeeklyMail(c.full_name, c.organizations.name, d.kpis, raters), [], { category: 'coord_digest', kind: 'bulk', ref: `coordinator:${c.id}`, recipient: { kind: 'coordinator', id: c.id }, expiresAt: new Date(Date.now() + 7 * 864e5).toISOString() });
+      // الوسم مطالبة بشرط قيمته المقروءة فلا ترسله تشغيلتان، ويُعاد إلى ما كان إن لم يُرسل الملخص ولم يدخل الطابور،
+      // فتعيده الساعة التالية في الأسبوع نفسه
+      const claim = db.from('org_coordinators').update({ last_report_at: new Date().toISOString() }).eq('id', c.id);
+      const { data: mark, error: markError } = await (c.last_report_at ? claim.eq('last_report_at', c.last_report_at) : claim.is('last_report_at', null)).select('id');
+      if (markError || !mark?.length) continue;
+      try {
+        await sendMail(c.email, `ملخص ${c.organizations.name} الأسبوعي`, coordinatorWeeklyMail(c.full_name, c.organizations.name, d.kpis, raters), [], { category: 'coord_digest', kind: 'bulk', ref: `coordinator:${c.id}`, recipient: { kind: 'coordinator', id: c.id }, expiresAt: new Date(Date.now() + 7 * 864e5).toISOString() });
+      } catch (e) {
+        await db.from('org_coordinators').update({ last_report_at: c.last_report_at ?? null }).eq('id', c.id);
+        throw e;
+      }
       await audit('system', null, 'coordinator.weekly-report', 'org_coordinators', c.id);
       sent += 1;
     } catch (e) { console.error('weekly report', c.id, e); }

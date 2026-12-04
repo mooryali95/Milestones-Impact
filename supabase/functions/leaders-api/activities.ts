@@ -5,7 +5,7 @@
 // للحضور، وwebhook موقّع من منصة الحجز. الإكمال يُحسب في logic.js.
 import { features } from './features.ts';
 import { attendNoteMethod } from './features.js';
-import { alertOps, allFor, audit, auditMany, type AuditRow, CONFIG, db, Fail, hash, isDemoMail, mailButton, must, randomToken, sendMail, sessionReminderMail, WORKSHOP_CANCEL_MAIL, WORKSHOP_CHANGE_MAIL, WORKSHOP_MAIL, WORKSHOP_TRAINER_MAIL, WORKSHOP_UNDATE_MAIL, workshopCancelMail, workshopChangeMail, workshopMail, workshopTrainerMail, workshopUndateMail } from './core.ts';
+import { alertOps, allFor, audit, auditMany, type AuditRow, CONFIG, db, Fail, hash, isDemoMail, mailButton, must, randomToken, mailLater, sendMail, sessionReminderMail, WORKSHOP_CANCEL_MAIL, WORKSHOP_CHANGE_MAIL, WORKSHOP_MAIL, WORKSHOP_TRAINER_MAIL, WORKSHOP_UNDATE_MAIL, workshopCancelMail, workshopChangeMail, workshopMail, workshopTrainerMail, workshopUndateMail } from './core.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
 import { counted, listed, simulated } from './counting.ts';
 import * as OB from './observations.ts';
@@ -472,9 +472,9 @@ export async function coachingInstant(p: any, b: Body) {
     starts_at: now.toISOString(), ends_at: new Date(now.getTime() + (Number(c.minutes) || 30) * 6e4).toISOString(), join_url: c.instant_url,
   }));
   if (c.coach_email) {
-    sendMail(c.coach_email, `اتصال فوري: ${p.full_name}`, mailShell('مشارك ينضم إليك الآن',
+    mailLater(sendMail(c.coach_email, `اتصال فوري: ${p.full_name}`, mailShell('مشارك ينضم إليك الآن',
       mailText(`${bdi(p.full_name)} طلب اتصالًا فوريًا في «${bdi(r.title_ar)}» وهو في طريقه إلى غرفتك الآن.`) + mailButton(c.instant_url, 'افتح الغرفة'),
-      { family: 'sessions', preheader: `${p.full_name} في طريقه إلى غرفتك`, footnote: '' }), [], { category: 'expert_work', expiresAt: new Date(now.getTime() + (Number(c.minutes) || 30) * 6e4).toISOString() }).catch((e) => console.error(e));
+      { family: 'sessions', preheader: `${p.full_name} في طريقه إلى غرفتك`, footnote: '' }), [], { category: 'expert_work', expiresAt: new Date(now.getTime() + (Number(c.minutes) || 30) * 6e4).toISOString() }), 'activities mail');
   }
   await audit('participant', p.email, 'coaching.instant', 'stage_requirements', r.id);
   return { success: true, join_url: c.instant_url };
@@ -1561,8 +1561,14 @@ export async function sessionReminders() {
     const joinUrl = place ? null : s.join_url || null;
     const ics = icsEvent({ uid: s.id, start: s.starts_at, end: s.ends_at || new Date(Date.parse(s.starts_at) + 36e5).toISOString(),
       title: `جلسة توجيه${s.experts?.full_name ? ` مع ${s.experts.full_name}` : ''} · برنامج القادة`, description: place && s.group?.location ? s.group.location : 'Milestone Impact · Leaders Program', url: joinUrl || '' });
-    await sendMail(s.participants.email, 'جلستك غدًا', sessionReminderMail(s.participants.full_name, when, s.experts?.full_name || null, joinUrl, place), [ics], { category: 'sessions' }).catch((e) => console.error('session reminder', s.id, e));
-    sent += 1;
+    // الوسم مطالبة تمنع تذكيرين من تشغيلتين، ويُرفع إن لم يُرسل البريد ولم يدخل الطابور، فتعيده الساعة التالية ما دام في نافذته
+    try {
+      await sendMail(s.participants.email, 'جلستك غدًا', sessionReminderMail(s.participants.full_name, when, s.experts?.full_name || null, joinUrl, place), [ics], { category: 'sessions', expiresAt: s.starts_at });
+      sent += 1;
+    } catch (e) {
+      console.error('session reminder', s.id, (e as Error)?.message || e);
+      await db.from('coaching_sessions').update({ reminded_at: null }).eq('id', s.id);
+    }
   }
   return sent;
 }
@@ -1691,7 +1697,11 @@ export async function workshopReminders() {
     for (const s of (data || []) as any[]) {
       const { data: mark } = await db.from('workshop_sessions').update({ [col]: new Date().toISOString() }).eq('id', s.id).is(col, null).select('id');
       if (!mark?.length) continue;
-      out[kind] += (await workshopSend(s, kind)).sent;
+      // الوسم مطالبة، ويُرفع إن لم يصل التذكير أحدًا ولم يدخل الطابور لأحد، فتعيده الساعة التالية ما دام في نافذته.
+      // من وصله أو دخل له الطابور لا يُعاد له، فتعذّر بعض المدعوين وحدهم لا يرفع الوسم
+      const r = await workshopSend(s, kind).catch((e) => { console.error('workshop reminder', kind, s.id, (e as Error)?.message || e); return null; });
+      if (!r || (r.failed > 0 && !r.sent && !r.queued)) { await db.from('workshop_sessions').update({ [col]: null }).eq('id', s.id); continue; }
+      out[kind] += r.sent;
     }
   }
   return out;

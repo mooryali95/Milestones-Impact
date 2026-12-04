@@ -146,7 +146,7 @@ export const REQ_PRESETS = [
 ];
 const REQ_FIELDS = [{ key: 'role', label: 'الخدمات', get: (x) => x.role, options: Object.entries(EXPERT_ROLE_AR).map(([k, [l]]) => [k, l]) }];
 const REQ_COLS = [
-  { key: 'who', label: 'المشارك', width: 26, get: (x) => x.participants?.full_name }, { key: 'email', label: 'البريد', width: 30, get: (x) => x.participants?.email },
+  { key: 'who', label: 'المشارك', width: 26, get: (x) => x.participants?.full_name }, { key: 'email', label: 'البريد', width: 30, get: (x) => x.participants?.email, sensitive: true, contact: true },
   { key: 'role', label: 'الخدمة', width: 18, get: (x) => roleAr(x.role) }, { key: 'dim', label: 'البُعد', width: 14, get: (x) => DIM_AR[x.dimension] },
   { key: 'expert', label: 'الخبير', width: 26, get: (x) => x.experts?.full_name }, { key: 'score', label: 'درجة المطابقة', width: 12, get: (x) => x.score },
   { key: 'status', label: 'الحالة', width: 18, get: (x) => EXPERT_REQUEST_STATUS[x.status] }, { key: 'manual', label: 'سبب الإسناد اليدوي', width: 30, get: (x) => x.manual_reason },

@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261204150000_capstone_approval_provenance
+-- as-of migration: 20261204150100_leaders_merge_capstone_versions
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -5836,7 +5836,7 @@ CREATE OR REPLACE FUNCTION leaders.merge_participants(p_keep uuid, p_dup uuid, p
  SET search_path TO 'leaders', 'public'
 AS $function$
 declare
-  k record; d record; mid uuid; fk record; r record; cap jsonb; c text; kv jsonb; dv jsonb; n int;
+  k record; d record; mid uuid; fk record; r record; cap jsonb; c text; kv jsonb; dv jsonb; n int; kmax int; dmax int; shift uuid; by_n int; lose uuid; win uuid;
   stages text[] := array['registered', 'profiled', 'assessing', 'pending_approval', 'placed', 'enrolled', 'completed'];
   fill text[] := array['phone', 'job_title', 'organization_name', 'sector', 'years_experience', 'bio', 'cv_path', 'linkedin_url', 'name_en', 'work_scope', 'profile_completed_at'];
 begin
@@ -5896,6 +5896,31 @@ begin
     values (mid, 'inserted', 'leaders.capstones', 'participant_id', jsonb_build_object('pk', jsonb_build_object('participant_id', p_keep)));
   else
     cap := null;
+  end if;
+
+  -- د2) نسخ الوثيقة (20261204150100): لكل حساب رقم نسخه، والقيد الفريد (participant_id, version) يرد النقل إن تكرر رقم، فكانت
+  --     نسخة المكرر تُحذف ويُنقل ما يشير إليها إلى نسخة الباقي بالرقم نفسه (أو يُرد الدمج كله عند سجل التقييمات). الآن تُرقَّم
+  --     نسخ أحد الحسابين بعد آخر رقم للآخر، فلا تُحذف نسخة ويبقى كل تقييم وطلب تعديل على النسخة التي قُيّمت بعينها.
+  --     تاريخ الوثيقة الباقية يأتي آخرًا، فتبقى آخر نسخها «النسخة الحالية» وخط أساسها «الخط الحالي»: إن نُسخت وثيقة المكرر إلى الباقي
+  --     تأتي نسخ المكرر بعد نسخ الباقي، وإلا تأتي نسخ الباقي بعد نسخ المكرر. الترقيم يُسجَّل للإرجاع فيعود كل رقم كما كان.
+  select coalesce(max(version), 0) into kmax from leaders.capstone_versions where participant_id = p_keep;
+  select coalesce(max(version), 0) into dmax from leaders.capstone_versions where participant_id = p_dup;
+  if kmax > 0 and dmax > 0 then
+    if cap is not null then shift := p_dup; by_n := kmax; lose := p_keep; win := p_dup;
+    else shift := p_keep; by_n := dmax; lose := p_dup; win := p_keep; end if;
+    -- من الأعلى رقمًا إلى الأدنى، فلا يصطدم رقم جديد برقم لم يُنقل بعد
+    for r in select to_jsonb(v) j, v.id, v.version from leaders.capstone_versions v where v.participant_id = shift order by v.version desc loop
+      perform leaders.merge_note_set(mid, 'leaders.capstone_versions', 'version', r.j, to_jsonb(r.version + by_n));
+      update leaders.capstone_versions set version = r.version + by_n where id = r.id;
+    end loop;
+    -- خط أساس واحد auto أو rebuilt لكل حساب (capstone_versions_one_baseline): خط الوثيقة التي لا تبقى يُحفظ كما هو بلا وسم المصدر
+    -- (مؤرشفًا قبل الخط الحالي)، ولا يُحذف، ويعود وسمه عند الإرجاع
+    for r in select to_jsonb(v) j, v.id from leaders.capstone_versions v
+              where v.participant_id = lose and v.kind = 'baseline' and v.origin in ('auto', 'rebuilt')
+                and exists (select 1 from leaders.capstone_versions x where x.participant_id = win and x.kind = 'baseline' and x.origin in ('auto', 'rebuilt')) loop
+      perform leaders.merge_note_set(mid, 'leaders.capstone_versions', 'origin', r.j, 'null'::jsonb);
+      update leaders.capstone_versions set origin = null where id = r.id;
+    end loop;
   end if;
 
   -- الشهادة لا تُحذف: سارية المكرر تصير replaced إن كان للباقي سارية (فهرس certificates_one_valid)، ثم تنتقل كما هي بسجل replaced_by
@@ -6334,6 +6359,39 @@ begin
     return;
   end if;
   return query select c.organization_id, 'ok'::text;
+end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.settle_payment(p_id uuid, p_patch jsonb)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SET search_path TO 'leaders', 'public'
+AS $function$
+declare
+  pay leaders.payments%rowtype;
+  p jsonb := coalesce(p_patch, '{}'::jsonb);
+begin
+  update leaders.payments set
+    status = 'paid',
+    paid_at = now(),
+    order_id = coalesce(nullif(p->>'order_id', ''), order_id),
+    customer_id = coalesce(nullif(p->>'customer_id', ''), customer_id),
+    amount_cents = coalesce(round((p->>'amount_cents')::numeric)::integer, amount_cents),
+    currency = coalesce(nullif(p->>'currency', ''), currency),
+    note = case when p ? 'note' then p->>'note' else note end
+   where id = p_id and status in ('pending', 'expired', 'failed')
+  returning * into pay;
+  if not found then
+    return false;
+  end if;
+  if pay.participant_id is not null then
+    -- حق قائم من قبل (منحة أو جهة) يكفي، كما كان الإدراج يتجاهل 23505
+    insert into leaders.entitlements (participant_id, item, source, payment_id, granted_by)
+    values (pay.participant_id, pay.item, 'paid', pay.id, 'creem')
+    on conflict do nothing;
+  end if;
+  return true;
 end;
 $function$
 ;

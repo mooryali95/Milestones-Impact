@@ -74,7 +74,8 @@ Deno.test('له مستشار: يصله البريد ولا تنبيه، وتعذ
   assertEquals([ok.sent, ok.to], [true, 'advisor']);
   assertEquals(alerts(t), []);
   const P2 = U(950004), t2 = world(P2, E);
-  const bad = await env('', () => G.notifyGate(t2.participants[0], 'بطاقة المبادرة', M), 500);
+  // خطأ نهائي عند المزوّد (400) تعذّر؛ العابر (5xx) يدخل الطابور ولا يُعد تعذّرًا (sendMail)
+  const bad = await env('', () => G.notifyGate(t2.participants[0], 'بطاقة المبادرة', M), 400);
   assertEquals(bad.sent, false);
   assertEquals([(bad as any).reason, bad.to], ['send_failed', 'advisor']);
   assertEquals(alerts(t2), [`${G.CARD_NO_REVIEWER_ALERT}:${P2}`]);

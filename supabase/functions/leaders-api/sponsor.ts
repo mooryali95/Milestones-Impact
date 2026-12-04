@@ -5,7 +5,7 @@
 // المسجلة (sponsor-match.js) ونطاق بريده، فتربط أو ترفض، ويصله بريد بالقرار.
 import { bdi, mailButton, mailShell, mailText } from '../_shared/mail.ts';
 import { SITES } from '../_shared/sites.js';
-import { audit, CONFIG, db, Fail, must, sendMail } from './core.ts';
+import { audit, CONFIG, db, Fail, must, mailLater, sendMail } from './core.ts';
 import { requireWrite } from './admin.ts';
 import { ownerNoticeLater } from './notify.ts';
 import { coveredElsewhere, needsSeat, pinSponsorFor, seatsUsed } from './entitlements.ts';
@@ -115,16 +115,16 @@ export async function adminDecide(a: Admin, b: Body) {
     await db.from('sponsor_requests').update({ status: 'approved', organization_id: org.id, decided_by: a.email, decided_at: now }).eq('id', r.id);
     // قرار صريح في سجله (ORG_DECISIONS): بعده لا يقف التثبيت الآلي عند سحب أو رفض قبله في هذه الجهة
     await audit('admin', a.email, 'sponsor.approve', 'participants', p.id, null, { org: org.id, typed: r.typed_name, ...(why ? { reason: why.slice(0, 300) } : {}) });
-    sendMail(p.email, `تأكدت رعايتك من ${org.name}`, shell(`أهلًا ${firstName(p.full_name)}`,
+    mailLater(sendMail(p.email, `تأكدت رعايتك من ${org.name}`, shell(`أهلًا ${firstName(p.full_name)}`,
       mailText(`تأكدنا من ترشيحك للبرنامج برعاية ${bdi(org.name)}. رسوم القياس والبرنامج مغطاة من جهتك، وما دفعته من قبل لا يُطلب منك بعده شيء.`)
-      + mailButton(CONFIG.appUrl, 'تابع رحلتك')), [], { category: 'essential', topic: 'sponsor-approved' }).catch(() => {});
+      + mailButton(CONFIG.appUrl, 'تابع رحلتك')), [], { category: 'essential', topic: 'sponsor-approved' }), 'sponsor mail');
     return { success: true };
   }
   const reason = b.reason ? String(b.reason).trim().slice(0, 300) : null;
   await db.from('sponsor_requests').update({ status: 'rejected', decided_by: a.email, decided_at: now, reason }).eq('id', r.id);
   await audit('admin', a.email, 'sponsor.reject', 'participants', p.id, null, { typed: r.typed_name, reason });
-  sendMail(p.email, 'بخصوص طلب الرعاية', shell(`أهلًا ${firstName(p.full_name)}`,
+  mailLater(sendMail(p.email, 'بخصوص طلب الرعاية', shell(`أهلًا ${firstName(p.full_name)}`,
     mailText(`لم نتمكن من تأكيد رعاية «${bdi(r.typed_name)}» لك${reason ? `: ${bdi(reason)}` : ''}. يمكنك متابعة البرنامج مشاركًا فرديًا، أو طلب رمز الجهة من منسقها.`)
-    + mailButton(CONFIG.appUrl, 'ادخل إلى رحلتك')), [], { category: 'journey', topic: 'sponsor-declined' }).catch(() => {});
+    + mailButton(CONFIG.appUrl, 'ادخل إلى رحلتك')), [], { category: 'journey', topic: 'sponsor-declined' }), 'sponsor mail');
   return { success: true };
 }

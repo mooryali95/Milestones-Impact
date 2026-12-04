@@ -7,7 +7,7 @@
 // التسليم، ومعيار المستشار، وتأييد الراعي، والاعتماد، ولقطة المعتمد.
 // المسار: مسودة ← تسليم (اكتمال وجاهزية 80%) ← مراجعة المستشار (إعادة
 // للتحسين مرة، أو قبول بمعيار) ← تأييد الراعي برابط خاص ← اعتماد.
-import { actionDeadline, audit, CONFIG, decidersOf, resolveNotes, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, sendMail } from './core.ts';
+import { actionDeadline, audit, CONFIG, decidersOf, resolveNotes, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, mailLater, sendMail } from './core.ts';
 import { bdi, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, openChangeRequestOf, participantPriority } from './participant.ts';
 import { CHANGE_REQUEST_AR, changeRequestView, chapterOpen, cleanChangeRequest, dueLineAr, SUMMARY_CHAPTER } from './capstone-change-request.js';
@@ -787,7 +787,7 @@ export async function coreUpdateDecide(a: { email: string | null; id?: string | 
     await resolveNotes(capstoneNoteRef(p.id));
     const { base: _b, ...shown } = pending;
     await audit(actor, a.email, 'capstone.update-keep', 'capstones', p.id, { pending: shown }, { as, note, restored, ...(why ? { reason: why } : {}) });
-    sendMail(p.email, CORE_UPDATE_AR.kept_mail, coreDecisionMail(p.full_name, false, note, as), [], { category: 'journey' }).catch((e) => console.error(e));
+    mailLater(sendMail(p.email, CORE_UPDATE_AR.kept_mail, coreDecisionMail(p.full_name, false, note, as), [], { category: 'journey' }), 'capstone mail');
     return { success: true, decision: 'keep' };
   }
   // إعادة التقييم الصريحة وحدها تغيّر الدرجة، بالمعيار نفسه وأوزانه يوم القرار
@@ -818,7 +818,7 @@ export async function coreUpdateDecide(a: { email: string | null; id?: string | 
   await recordAssessment(p, { kind: 'expert', decision: 'update_accept', ...(regrade ? { scores: graded.scores, notes: graded.notes, score: graded.score } : {}), note, by: a.email, as });
   await audit(actor, a.email, 'capstone.update-accept', 'capstones', p.id, { fingerprint: issuedFingerprint((c as any).snapshot), score: (c as any).score },
     { fingerprint: issuedFingerprint(snapshot), as, regrade, ...(regrade ? { score: graded.score } : {}), note, ...(why ? { reason: why } : {}) });
-  sendMail(p.email, CORE_UPDATE_AR.accepted_mail, coreDecisionMail(p.full_name, true, note, as), [], { category: 'journey' }).catch((e) => console.error(e));
+  mailLater(sendMail(p.email, CORE_UPDATE_AR.accepted_mail, coreDecisionMail(p.full_name, true, note, as), [], { category: 'journey' }), 'capstone mail');
   return { success: true, decision: 'accept', regrade };
 }
 export async function adminCoreUpdate(a: Admin, b: Body) {
@@ -1560,6 +1560,8 @@ export async function coordDocExport(c: any, b: Body) {
   const perms = coordPermissions(c.permissions, c.template);
   // التحميل بصلاحية التصدير يُفحص في الخادم (قرار المالك 2026-12-02)، وبلا وسم بإذن «تحميل بلا وسم» وحده
   if (!perms.export) throw new Fail('التحميل بصلاحية التصدير من فريق البرنامج', 403, 'export');
+  // الوثيقة باسم المشارك، فتحميلها بصلاحية القائمة أيضًا كتنزيل المشاركين وتصدير المبادرات (جاهزية الإطلاق 2026-12-04)
+  if (!perms.list) throw new Fail('التحميل لمن يرى قائمة المشاركين', 403, 'list');
   const clean = b.clean === true;
   if (clean && !perms.clean_download) throw new Fail('التحميل بلا وسم بإذن من فريق البرنامج', 403, 'clean_download');
   const { data: st0 } = await db.from('capstones').select('status').eq('participant_id', p.id).maybeSingle();
@@ -1918,8 +1920,7 @@ async function approve(p: any, by: string, waived: string | null = null, as?: st
   const initiative = await initiativeFor(p.id);
   await award(p.id, 'capstone', p.id, APPROVAL_POINTS, `اعتماد وثيقة المبادرة: ${initiative || ''}`.trim());
   const kind = as ?? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id];
-  sendMail(p.email, 'اعتُمدت وثيقة مبادرتك', reviewMail(p.full_name, `وثيقة مبادرة «${initiative || 'مبادرتك'}»`, false, null, undefined, null, kind), [], { category: 'journey', topic: 'capstone-approved' })
-    .catch((e) => console.error('capstone mail:', e));
+  mailLater(sendMail(p.email, 'اعتُمدت وثيقة مبادرتك', reviewMail(p.full_name, `وثيقة مبادرة «${initiative || 'مبادرتك'}»`, false, null, undefined, null, kind), [], { category: 'journey', topic: 'capstone-approved' }), 'capstone mail');
   return {};
 }
 
@@ -2008,7 +2009,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     await recordAssessment(p, { kind: 'expert', decision: request && requestId ? 'request' : 'return', notes, note, by: a.email, as: by, rubricDef: cfg.rubric });
     // بريد الإعادة نفسه، ومعه سطر الموعد حين يُطلب التعديل بموعد
     const dueLine = request && requestId ? dueLineAr(dateAr(request.due_date)) : null;
-    sendMail(p.email, `ملاحظات ${doerAr(by)} على وثيقة مبادرتك`, reviewMail(p.full_name, 'وثيقة مبادرتك', true, note, undefined, dueLine, by), [], { category: 'journey', topic: 'capstone-notes' }).catch((e) => console.error(e));
+    mailLater(sendMail(p.email, `ملاحظات ${doerAr(by)} على وثيقة مبادرتك`, reviewMail(p.full_name, 'وثيقة مبادرتك', true, note, undefined, dueLine, by), [], { category: 'journey', topic: 'capstone-notes' }), 'capstone mail');
     const out: any = await adminGet({ participant_id: p.id });
     return requestWarning ? { ...out, warning: requestWarning } : out;
   }
@@ -2258,7 +2259,7 @@ export async function sponsorSubmit(b: Body) {
     if (!note) throw new Fail('اكتب للمشارك ما الذي يعدّله');
     // ملاحظة الراعي تعيد الوثيقة لصاحبها، ولا تُحسب من التحسين المتاح بعد المستشار
     must(await db.from('capstones').update({ status: 'returned', sponsor_status: 'declined', sponsor_note: note, sponsor_at: now, updated_at: now }).eq('participant_id', p.id));
-    sendMail(p.email, 'ملاحظات راعي مبادرتك', reviewMail(p.full_name, 'وثيقة مبادرتك (من الراعي)', true, note), [], { category: 'journey', topic: 'capstone-notes' }).catch((e) => console.error(e));
+    mailLater(sendMail(p.email, 'ملاحظات راعي مبادرتك', reviewMail(p.full_name, 'وثيقة مبادرتك (من الراعي)', true, note), [], { category: 'journey', topic: 'capstone-notes' }), 'capstone mail');
   } else throw new Fail('قرار غير صالح');
   await audit('system', c.sponsor_email, `capstone.sponsor-${b.decision}`, 'capstones', p.id, null, b.decision === 'endorse' ? { method: 'sponsor', role: 'sponsor' } : {});
   return { success: true, done: true, decision: b.decision === 'endorse' ? 'endorsed' : 'declined' };
@@ -2439,7 +2440,7 @@ export async function adminAppeal(a: Admin, b: Body) {
   // الإبقاء يسجل الدرجات القائمة التي أُبقيت، وإعادة التقييم درجاتها الجديدة
   await recordAssessment(p, { kind: 'appeal', decision: decision === 'rescored' ? 'rescore' : 'uphold', scores: patch ? patch.scores : (c as any).scores, notes: patch ? patch.notes : (c as any).notes,
     note, score: patch?.score ?? (c as any).score ?? null, by: a.email, as: 'admin' });
-  sendMail(p.email, 'قرار تظلمك على درجة وثيقة المبادرة', appealDecisionMail(p.full_name, decision === 'rescored', note), [], { category: 'journey' }).catch((e) => console.error(e));
+  mailLater(sendMail(p.email, 'قرار تظلمك على درجة وثيقة المبادرة', appealDecisionMail(p.full_name, decision === 'rescored', note), [], { category: 'journey' }), 'capstone mail');
   // طلب رأي ثانٍ قائم على التظلم (المرحلة الرابعة) يُغلق بقرار التظلم نفسه: ما وصل رأيه يُقرر بنتيجته، والمفتوح يُلغى
   await import('./capstone-second.ts').then((S) => S.settleSecondRows(p.id, outcome, a.email)).catch(() => null);
   // وما أبقاه الرأي الثاني يُعتمد الآن ما لم يبقَ سبب إبقاء آخر

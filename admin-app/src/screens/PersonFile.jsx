@@ -268,11 +268,11 @@ export function AccountEmails({ participantId, canWrite, suggest = '', onChanged
     <section className="la-card" aria-labelledby="pf-mail-h" data-testid="account-emails">
       <h3 id="pf-mail-h">البريد والحسابات المرتبطة</h3>
       <dl className="la-dl">
-        <dt>البريد الأساسي</dt><dd dir="ltr">{d.primary.email}</dd>
+        <dt>البريد الأساسي</dt><dd dir="ltr">{d.primary.email || <span className="la-muted">للإدارة الكاتبة وحدها</span>}</dd>
         <dt>بريد بديل</dt>
         <dd>{d.alternates.length ? (
-          <ul className="pf-mini">{d.alternates.map((x) => (
-            <li key={x.email}><span dir="ltr">{x.email}</span> <small className="la-muted">· {x.verified_at ? `موثّق ${dateOnly(x.verified_at)}` : 'لم يدخل به بعد'}</small>
+          <ul className="pf-mini">{d.alternates.map((x, i) => (
+            <li key={x.email || i}>{x.email ? <span dir="ltr">{x.email}</span> : <span className="la-muted">للإدارة الكاتبة وحدها</span>} <small className="la-muted">· {x.verified_at ? `موثّق ${dateOnly(x.verified_at)}` : 'لم يدخل به بعد'}</small>
               {canWrite && <> · <button type="button" className="la-link" onClick={() => act('admin.participant-email-primary', x.email, 'صار البريد الأساسي', `يصير ${x.email} البريد الأساسي، ويبقى الحالي بديلًا يدخل به. متابعة؟`)}>اجعله أساسيًا</button>
                 {' '}· <button type="button" className="la-link" onClick={() => act('admin.participant-email-remove', x.email, 'حُذف البريد البديل', `حذف ${x.email}؟ لن يدخل به صاحبه إلى هذا الحساب بعد الآن.`)}>حذف</button></>}
             </li>

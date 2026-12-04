@@ -10,6 +10,7 @@ import { knownDevice, METHOD_LABELS, ownerLoginNotice } from "./login_notice.ts"
 import { bdi, MAIL_FROM_DEFAULT, mailButton, mailCode, type MailKind, mailNote, mailRows, mailShell, mailText, plain, sendCounted } from "../_shared/mail.ts";
 import { SITES } from "../_shared/sites.js";
 import { hasSecondFactor } from "../_shared/second_factor.js";
+import { contactForRole } from "../_shared/contact-mask.js";
 import { issueTimes, slideExpiry } from "../_shared/admin-session.js";
 import { STEP_UP_ACTIONS, stepUp, writeAccess } from "./step_up.ts";
 import { claimTotpStep, consumeEmailOtp, reserveAttempt, resetTotpStep } from "./login_guard.ts";
@@ -751,7 +752,8 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
     if (action === "list-regs") {
       // كل الصفوف بلا حذف، ومعها is_test: الواجهة تستبعده من الإحصاءات وحدها (counted في matrix.js) وتُبقيه في القوائم
       const { data } = await sb.from("registrations").select("*").order("registeredAt", { ascending: false });
-      return json({ success: true, registrations: data || [] });
+      // الإدارة للقراءة فقط لا تصلها أعمدة التواصل (قرار المالك 2026-12-01، _shared/contact-mask.js)
+      return json({ success: true, registrations: contactForRole(role, data || []) });
     }
 
     if (action === "unlock-reg") {
@@ -815,7 +817,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
 
     if (action === "list-contacts") {
       const { data } = await sb.from("contact_requests").select("*").order("created_at", { ascending: false }).limit(500);
-      return json({ success: true, contacts: data || [] });
+      return json({ success: true, contacts: contactForRole(role, data || []) });
     }
 
     if (action === "update-contact") {

@@ -6,7 +6,7 @@
 import { bdi, mailButton, mailCode, mailNote, mailShell, mailText } from '../_shared/mail.ts';
 import { GOOGLE_CLIENT_ID, SITES } from '../_shared/sites.js';
 import { verifyGoogleToken } from './google.ts';
-import { type AssignmentMail, assignmentNote, audit, CONFIG, consentNeeded, db, Fail, hash, logConsent, mailGuard, must, randomCode, randomToken, requireHuman, reserveCodeAttempt, resolveNotes, secretEquals, sendMail, sendOrDiscard } from './core.ts';
+import { type AssignmentMail, assignmentNote, audit, CONFIG, consentNeeded, db, Fail, hash, logConsent, mailGuard, mailLater, must, randomCode, randomToken, requireHuman, reserveCodeAttempt, resolveNotes, secretEquals, sendMail, sendOrDiscard } from './core.ts';
 import { visibilityOfParticipant } from './visibility.ts';
 import { requireWrite } from './admin.ts';
 import { ownerNoticeLater } from './notify.ts';
@@ -287,18 +287,18 @@ export async function adminSetStatus(a: Admin, b: Body) {
   const saved = must(await db.from('experts').update(patch).eq('id', e.id).select('*').single());
   await audit('admin', a.email, `expert.${to}`, 'experts', e.id, { status: e.status }, { status: to, reason: b.reason || null });
   if (to === 'active' && ['applied', 'invited', 'rejected'].includes(e.status) && contentOnly(saved)) {
-    sendMail(e.email, 'صار الكتاب الأم متاحًا لك', shell(`مرحبًا بك ${firstName(e.full_name)}`,
+    mailLater(sendMail(e.email, 'صار الكتاب الأم متاحًا لك', shell(`مرحبًا بك ${firstName(e.full_name)}`,
       mailText(`اعتُمدت عضويتك في ${bdi(committeesAr(saved))}، وصار الكتاب متاحًا لك في بوابة الخبير: اقرأه وعلّق على أي قسم باسمك.`)
       + mailButton(portalUrl(), 'افتح الكتاب الأم')
-      + mailNote(`ادخل ببريدك هذا. ${BOOK_PLEDGE_MAIL_AR}`)), [], { category: 'expert_work' }).catch(() => {});
+      + mailNote(`ادخل ببريدك هذا. ${BOOK_PLEDGE_MAIL_AR}`)), [], { category: 'expert_work' }), 'experts mail');
   } else if (to === 'active' && ['applied', 'invited', 'rejected'].includes(e.status)) {
-    sendMail(e.email, 'اعتُمدت في شبكة خبراء برنامج القادة', shell(`مرحبًا بك ${firstName(e.full_name)}`,
+    mailLater(sendMail(e.email, 'اعتُمدت في شبكة خبراء برنامج القادة', shell(`مرحبًا بك ${firstName(e.full_name)}`,
       mailText('اعتُمد ملفك في شبكة خبراء برنامج القادة. ستصلك طلبات الخدمة المناسبة لأدوارك وتخصصك، وتتابعها من لوحة الخبير.')
-      + mailButton(portalUrl(), 'افتح لوحة الخبير')), [], { category: 'expert_work' }).catch(() => {});
+      + mailButton(portalUrl(), 'افتح لوحة الخبير')), [], { category: 'expert_work' }), 'experts mail');
   }
   if (to === 'rejected' && e.status === 'applied') {
-    sendMail(e.email, 'بخصوص طلب انضمامك إلى شبكة الخبراء', shell(`شكرًا ${firstName(e.full_name)}`,
-      mailText('نقدّر اهتمامك بالانضمام إلى شبكة خبراء برنامج القادة. لا تتوافق احتياجات الدفعة الحالية مع ملفك، وسنحتفظ به لدفعات قادمة.')), [], { category: 'expert_work' }).catch(() => {});
+    mailLater(sendMail(e.email, 'بخصوص طلب انضمامك إلى شبكة الخبراء', shell(`شكرًا ${firstName(e.full_name)}`,
+      mailText('نقدّر اهتمامك بالانضمام إلى شبكة خبراء برنامج القادة. لا تتوافق احتياجات الدفعة الحالية مع ملفك، وسنحتفظ به لدفعات قادمة.')), [], { category: 'expert_work' }), 'experts mail');
   }
   return { success: true, expert: saved };
 }
@@ -425,11 +425,14 @@ async function offerNext(req: any, pick?: any, cause: 'offer_expired' | 'decline
   // الإحالة إلى المشرف العام بسببها (orphan_reason، قيمة مغلقة من ORPHAN_REASON) في التدقيق وحده، فلا عمود جديد
   if (e.fallback) await audit('system', null, 'expert-request.fallback', 'expert_requests', req.id, null, { expert_id: e.id, orphan_reason: consultOrphanReason((req.tried || []).length, cause) });
   const what = [roleAr(req.role), need.dimension ? (DIM_AR as Record<string, string>)[need.dimension] : null, need.level ? `مستوى ${(LEVEL_AR as Record<string, string>)[need.level]}` : null].filter(Boolean).join(' · ');
-  sendMail(e.email, `طلب خدمة: ${roleAr(req.role)}`, shell(`أهلًا ${firstName(e.full_name)}`,
+  // البريد يحمل الرمز الوحيد للعرض (لا يُحفظ إلا بصمته): يُنتظر حتى يُرسل أو يدخل الطابور قبل الرد، فلا يُقطع بانتهاء الطلب.
+  // تعذّره لا يُفشل الإسناد: يبقى العرض في «ينتظرك» عند الخبير، وتنقله المهلة إلى التالي كما كانت
+  await sendMail(e.email, `طلب خدمة: ${roleAr(req.role)}`, shell(`أهلًا ${firstName(e.full_name)}`,
     mailText(`رشّحك النظام لخدمة مشارك في برنامج القادة: <b>${bdi(what)}</b>.`)
     + (req.note ? mailNote(`<b>ما يحتاجه:</b> ${bdi(req.note)}`) : '')
     + mailText(`لديك ${bdi(String(hours))} ساعة لتقبل أو تعتذر، وبعدها يُعرض الطلب على الخبير التالي.`)
-    + mailButton(`${SITES.leaders}/offer?t=${token}`, 'راجع الطلب')), [], { category: 'expert_work', noteRef: `offer:${req.id}`, actionUntil: expires.toISOString(), recipient: { kind: 'expert', id: e.id }, expiresAt: expires.toISOString() }).catch(() => {});
+    + mailButton(`${SITES.leaders}/offer?t=${token}`, 'راجع الطلب')), [], { category: 'expert_work', noteRef: `offer:${req.id}`, actionUntil: expires.toISOString(), recipient: { kind: 'expert', id: e.id }, expiresAt: expires.toISOString() })
+    .catch((err) => console.error('expert offer mail', req.id, (err as Error)?.message || err));
   return { status: 'offered', expert_id: e.id, expert_name: e.full_name, expires_at: expires.toISOString() };
 }
 
@@ -622,9 +625,9 @@ async function respondToOffer(r: any, b: Body) {
     await resolveNotes(`offer:${r.id}`);
     const { data: p } = await db.from('participants').select('full_name, email').eq('id', r.participant_id).maybeSingle();
     if (p?.email) {
-      sendMail(p.email, `خبيرك في برنامج القادة: ${r.experts?.full_name}`, shell(`أهلًا ${firstName(p.full_name)}`,
+      mailLater(sendMail(p.email, `خبيرك في برنامج القادة: ${r.experts?.full_name}`, shell(`أهلًا ${firstName(p.full_name)}`,
         mailText(`أُسند إليك <b>${bdi(r.experts?.full_name)}</b> ${roleAr(r.role)} في رحلتك. ستجده في رحلتك، وتصلك منه مواعيد الجلسات.`)
-        + mailButton(SITES.leaders, 'افتح رحلتك')), [], { category: 'experts' }).catch(() => {});
+        + mailButton(SITES.leaders, 'افتح رحلتك')), [], { category: 'experts' }), 'experts mail');
     }
     // القبول لا ينتهي عند الحالة (H11): يعيد المشارك والطلب لتفتح اللوحة خطوة «اقترح جلسة» مباشرة
     return { success: true, accepted: true, next: 'session', participant_id: r.participant_id, request_id: r.id, participant_name: p?.full_name || null };
@@ -651,11 +654,14 @@ async function remindHalfway() {
     if (!(left > 0 && left <= (hours / 2) * 36e5) || !(r as any).experts?.email) continue;
     const { count } = await db.from('audit_log').select('id', { count: 'exact', head: true }).eq('entity', 'expert_requests').eq('entity_id', r.id).eq('action', 'expert-request.reminded').contains('after', { expert_id: r.expert_id });
     if (count) continue;
-    await audit('system', null, 'expert-request.reminded', 'expert_requests', r.id, null, { expert_id: r.expert_id });
     const leftH = Math.max(1, Math.round(left / 36e5));
-    sendMail((r as any).experts.email, `تذكير: طلب ${roleAr(r.role)} ينتظر ردك`, shell(`أهلًا ${firstName((r as any).experts.full_name)}`,
+    // العلامة (سطر التدقيق) بعد أن يُرسل التذكير أو يدخل الطابور وحده، فتعذّره تعيده الساعة التالية
+    try {
+      await sendMail((r as any).experts.email, `تذكير: طلب ${roleAr(r.role)} ينتظر ردك`, shell(`أهلًا ${firstName((r as any).experts.full_name)}`,
       mailText(`ما زال طلب ${roleAr(r.role)} ينتظر ردك، وبقي نحو ${bdi(String(leftH))} ساعة قبل أن يُعرض على خبير آخر. افتح رابط الطلب في رسالتنا السابقة لتقبل أو تعتذر.`)),
-      [], { category: 'expert_work', noteRef: `offer:${r.id}`, recipient: { kind: 'expert', id: r.expert_id }, expiresAt: r.expires_at }).catch(() => {});
+      [], { category: 'expert_work', noteRef: `offer:${r.id}`, recipient: { kind: 'expert', id: r.expert_id }, expiresAt: r.expires_at });
+    } catch (e) { console.error('expert reminder', r.id, (e as Error)?.message || e); continue; }
+    await audit('system', null, 'expert-request.reminded', 'expert_requests', r.id, null, { expert_id: r.expert_id });
     n += 1;
   }
   return n;

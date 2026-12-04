@@ -9,7 +9,7 @@ import { placeQuietly } from './cohort-intake.ts';
 import { hasSecondFactor } from '../_shared/second_factor.js';
 import { slideExpiry } from '../_shared/admin-session.js';
 import { baselineMinutes } from './assessment-time.ts';
-import { alertOps, all, allFor, approvedMail, audit, CONFIG, decidersOf, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, sendMail, storage, secretEquals } from './core.ts';
+import { alertOps, all, allFor, approvedMail, audit, CONFIG, decidersOf, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, mailLater, sendMail, storage, secretEquals } from './core.ts';
 import { orgCurrentCohort } from './cohort-intake.js';
 import { pickCohort, cleanConfig, cleanContentItem, curriculumFor, trackLevels, DEFAULT_MODEL, DIMENSIONS, acquiescenceFor, evaluatePlacement, tierMaxPointsOf, filterHandbookMd, handbookModulesFor, hardcodedFacts, cleanStageRules, stageRulesIssues, BLOCKING_RULES, isTrack, isService, POST_IN_TRACK_AR, POST_IN_SERVICE_AR, itemsToFlip, strengthsLine, unknownTokens, LEVELS, lintHandbookMd, SCOPES, modelsFor, overallLevel, quizFor, RANKS, rankFor, trackKey, VERIFIED_KINDS, isEmail, normalizeEmail, normalizePhone, approvalOf, cardGateOf, overrideNeedsReason, OVERRIDE_REASON_MIN, orgAccessState, inProgram, statusAfterApprove, cleanModelFieldsOf, programStateCounts, finalPassed } from './logic.js';
 import { employerGaps, normCountry } from './countries.js';
@@ -1184,8 +1184,8 @@ async function notifyReview(participantId: string, requirementId: string, return
   // العنوان يحمل رموز إعداد النشاط ({sessions:الرمز} وأخواتها) فيُحوَّل بما يراه المشارك في رحلته، لا يُرسل خامًا
   const [row] = await readableReqTitles([{ stage_requirements: r }]);
   const title = row.stage_requirements?.title_ar || 'بند في رحلتك';
-  sendMail(p.email, returned ? 'ملاحظة من المستشار على رحلتك' : 'اعتُمد بند في رحلتك',
-    reviewMail(p.full_name, title, returned, note ? String(note) : null), [], { category: 'journey', topic: returned || note ? 'review-returned' : 'review-approved' }).catch((e) => console.error(e));
+  mailLater(sendMail(p.email, returned ? 'ملاحظة من المستشار على رحلتك' : 'اعتُمد بند في رحلتك',
+    reviewMail(p.full_name, title, returned, note ? String(note) : null), [], { category: 'journey', topic: returned || note ? 'review-returned' : 'review-approved' }), 'admin mail');
 }
 
 export async function reviewRequirement(a: Admin, b: Body) {
@@ -1274,7 +1274,7 @@ export async function stageMove(a: Admin, b: Body) {
     writes: plan.writes.map((w) => ({ stage: w.key, action: w.action })), clears: plan.clears.map((c) => ({ stage: c.key, was: c.was })),
     notified: notify && !!p.email,
   });
-  if (notify && p.email) sendMail(p.email, 'تحديث في رحلتك', stageMoveMail(p.full_name, plan.target.title_ar), [], { category: 'journey', topic: 'stage-move' }).catch((e) => console.error(e));
+  if (notify && p.email) mailLater(sendMail(p.email, 'تحديث في رحلتك', stageMoveMail(p.full_name, plan.target.title_ar), [], { category: 'journey', topic: 'stage-move' }), 'admin mail');
   const fresh: any = await journeyFor(p, { lite: true });
   return { success: true, summary: plan.summary, direction: plan.direction, journey: fresh.journey, progress: fresh.progress ?? null };
 }
@@ -1633,8 +1633,8 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
     const light = gate ? undefined : { who: doerKind(as) === 'advisor' ? 'مستشارك' : doerAr(as) };
     // البطاقة المعادة في دفعة تنطلق بعد التسليم (cardGateOf: كل قيمة غير approval): سطر واحد أن الرحلة مستمرة و«راجع بطاقتك»، لا بريد آخر
     const line = gate && status === 'returned' && cardGateOf((await cohortOf({ id: s.participant_id }).catch(() => ({ cohort: null })) as any).cohort) !== 'approval' ? CARD_RETURNED_MAIL_AR : null;
-    sendMail(who.email, status === 'returned' ? (gate ? 'ملاحظة على نموذجك' : 'اقتراح تعديل على نموذجك') : (gate ? 'اعتُمد نموذجك' : 'ملاحظة على نموذجك'),
-      reviewMail(who.full_name, title, status === 'returned', feedback, light, line, as), [], { category: 'journey', topic: status === 'returned' || feedback ? 'model-returned' : 'model-approved' }).catch((e) => console.error(e));
+    mailLater(sendMail(who.email, status === 'returned' ? (gate ? 'ملاحظة على نموذجك' : 'اقتراح تعديل على نموذجك') : (gate ? 'اعتُمد نموذجك' : 'ملاحظة على نموذجك'),
+      reviewMail(who.full_name, title, status === 'returned', feedback, light, line, as), [], { category: 'journey', topic: status === 'returned' || feedback ? 'model-returned' : 'model-approved' }), 'admin mail');
   }
   return { success: true };
 }
