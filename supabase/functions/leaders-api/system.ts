@@ -16,6 +16,7 @@ import { ALERT_CHANNEL_KEY, alertChannelOk, launchReadiness, pendingMigrations, 
 import { certKeys } from './certificates.ts';
 import { RETENTION_DAYS as MAIL_RETENTION_DAYS } from '../_shared/mail-budget.js';
 import { codeStreak, OPS } from './ops-health.js';
+import { TEST_MAIL_TYPE } from './mail-catalog.js';
 import { route, slackStateOf } from '../_shared/notify-routing.js';
 import { notifySettings } from '../_shared/notify-settings.ts';
 import { slackConfigured, slackDeliver } from '../_shared/slack.ts';
@@ -475,16 +476,22 @@ export async function opsHealth(a: Admin) {
 }
 
 // ── معرض رسائل البريد: كل قالب كما يصل، من الدوال نفسها التي تُرسل، ببيانات تجريبية ──
-export function mailGallery() {
-  return { success: true, mails: MAIL_GALLERY.map((m) => ({ key: m.key, family: m.family, label: m.label, subject: m.subject, html: m.html() })) };
+// extra: قوالب من وحدات لا يستوردها core.ts (طابور القرار وملخص النماذج والمبادرة، mail-journey.ts)، تُلحق بالمعرض نفسه.
+// key: قالب واحد بعينه (عيّنة «رحلة البريد»)، فلا تُبنى القوالب كلها لمعاينة واحدة
+type GalleryItem = (typeof MAIL_GALLERY)[number];
+export function mailGallery(extra: GalleryItem[] = [], key: string | null = null) {
+  const list = [...MAIL_GALLERY, ...extra].filter((m) => !key || m.key === key);
+  if (key && !list.length) throw new Fail('قالب غير معروف', 404);
+  return { success: true, mails: list.map((m) => ({ key: m.key, family: m.family, label: m.label, subject: m.subject, html: m.html() })) };
 }
 // نسخة تجريبية إلى بريد المدير نفسه فقط، بعنوان يوضح أنها تجربة
-export async function mailSendTest(a: import('./admin.ts').Admin, b: Record<string, any>) {
+export async function mailSendTest(a: import('./admin.ts').Admin, b: Record<string, any>, extra: GalleryItem[] = []) {
   requireWrite(a);
-  const m = MAIL_GALLERY.find((x) => x.key === b.key);
+  const m = [...MAIL_GALLERY, ...extra].find((x) => x.key === b.key);
   if (!m) throw new Fail('قالب غير معروف', 404);
   if (!a.email) throw new Fail('لا بريد لحسابك', 400);
-  await sendMail(a.email, `[تجربة] ${m.subject}`, m.html(), [], { category: 'ops' });
+  // نوعها «تجربة»: لا تدخل عدّ أي نوع في «رحلة البريد»
+  await sendMail(a.email, `[تجربة] ${m.subject}`, m.html(), [], { category: 'ops', type: TEST_MAIL_TYPE });
   await audit('admin', a.email, 'mail.test', 'mail', m.key);
   return { success: true, to: a.email };
 }

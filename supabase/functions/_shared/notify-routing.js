@@ -94,6 +94,13 @@ export const EVENTS = [
   // بطاقة مبادرة سُلّمت ولم يصل إشعارها إلى أي مراجع (model-digest.ts notifyGate): بلا مستشار ولا بريد فريق، أو تعذّر تحديده أو
   // الإرسال. شاشته مركز البريد حيث سطر «بطاقات مسلّمة بلا مراجع» بروابط دفعاتها لتعيين المستشار (ops-health.js)
   ev('card_no_reviewer', 'ops', 'critical', 'بطاقة مبادرة سُلّمت ولم يصل إشعارها إلى مراجع', { screen: '#/leaders/mailcenter' }),
+  // بريد الإدارة عن المبادرة (طابور القرار، المرحلة ب، باعتماد المالك 2026-12-04): كان بريدًا مباشرًا بفئة التشغيل، ويمر هنا
+  // حين يُفعَّل «بريد الإدارة عن المبادرة عبر التوجيه» (decision_queue.admin_route). ما ينتظر الفريق بلا مستشار طابور عمل:
+  // سطر فوري ويدخل الملخص بعدده. والمعلّقة بعد انتهاء الدفعة سطر في الملخص اليومي، والمستشار يصله بريده كما هو
+  ev('capstone_team_review', 'ops', 'important', 'وثيقة مبادرة بلا مستشار بانتظار مراجعة الفريق', { digest: true, screen: '#/leaders/capstones' }),
+  ev('card_team_review', 'ops', 'important', 'بطاقة مبادرة بلا مستشار بانتظار اعتماد الفريق', { digest: true, screen: '#/leaders/capstones' }),
+  ev('capstone_update_team_review', 'ops', 'important', 'طلب تحديث وثيقة معتمدة بلا مستشار', { digest: true, screen: '#/leaders/capstones' }),
+  ev('capstone_end_pending', 'ops', 'info', 'وثيقة مبادرة معلّقة بعد انتهاء الدفعة', { screen: '#/leaders/capstones' }),
   ev('mail_cap', 'ops', 'critical', 'بلغ البريد سقفه اليومي'),
   ev('captcha_unconfigured', 'ops', 'critical', 'التحقق البشري غير مهيأ'),
   ev('audit_failed', 'ops', 'critical', 'تعذر الكتابة في سجل التدقيق'),
