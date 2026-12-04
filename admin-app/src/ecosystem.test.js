@@ -84,3 +84,15 @@ describe('المنظومة: الاستحقاق والعضوية والعدّ', (
     expect(suggestLimit({ used: 10, limit: 10 })).toBe(15);
   });
 });
+
+describe('منح الأدوات', () => {
+  it('تُمنح الموصولة التي يُعبر إليها بتذكرة وليست مجانية ولا مصدر الهوية، والبريد يُفحص شكله', async () => {
+    const { grantable, emailOk } = await import('./ecosystem.js');
+    const apps = [{ key: 'leaders', gate: 'home', sso: false, connected: true }, { key: 'planner', gate: 'program', sso: true, connected: true },
+      { key: 'sspdf', gate: 'program', sso: true, connected: false }, { key: 'matrix', gate: 'subscription', sso: false, connected: true }, { key: 'notes', gate: 'free', sso: true, connected: true }];
+    expect(grantable(apps).map((a) => a.key)).toEqual(['planner']);
+    expect(grantable()).toEqual([]);
+    expect(emailOk(' a@x.sa ')).toBe(true);
+    for (const bad of ['', 'a@x', 'a b@x.sa', '@x.sa', null]) expect(emailOk(bad)).toBe(false);
+  });
+});

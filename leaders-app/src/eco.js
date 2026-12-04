@@ -27,6 +27,8 @@ export const ECO_NOTE = { here: 'أنت هنا', open: 'مفتوح لك', matrix
 export function toolState(tool, s) {
   if (tool.gate === 'home') return { open: true, note: ECO_NOTE.open, here: true };
   const linked = has(s, tool.key);
+  // ممنوحة له من سجل المنح (eco_grants): مفتوحة كالمستحقة بالبرنامج
+  if (Array.isArray(s?.granted) && s.granted.includes(tool.key)) return { open: true, note: ECO_NOTE.open };
   if (tool.gate === 'subscription') return linked ? { open: true, note: ECO_NOTE.open } : { open: false, note: ECO_NOTE.matrix };
   if (tool.gate === 'free' || linked || s?.eligible) return { open: true, note: ECO_NOTE.open };
   return { open: false, note: ECO_NOTE.later };

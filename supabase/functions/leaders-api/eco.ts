@@ -28,8 +28,14 @@ async function eligibleNow(p: any): Promise<boolean> {
   return !error && approvalOf(data || []).approved;
 }
 
-function shape(p: any, s: any, eligible: boolean) {
-  return { success: true, ready: true, member: s?.member === true, joined_at: s?.joined_at || null, eligible,
+// الأدوات الممنوحة للحساب الآن من سجل المنح (eco_grants، المرحلة 6أ). قبل ترحيله لا توجد الدالة: لا منحة، والاستحقاق من البرنامج وحده
+async function grantsOf(email: string): Promise<string[]> {
+  const { data, error } = await pub().rpc('eco_granted', { p_email: email });
+  return !error && Array.isArray(data) ? data.filter((k: unknown) => typeof k === 'string') : [];
+}
+
+function shape(p: any, s: any, eligible: boolean, granted: string[]) {
+  return { success: true, ready: true, member: s?.member === true, joined_at: s?.joined_at || null, eligible, granted,
     found: Object.fromEntries(Object.entries(s?.found || {}).map(([k, v]) => [k, v === true])),
     links: Array.isArray(s?.links) ? s.links : [],
     // أدوات المنظومة الموصولة من سجلها (eco_apps). قبل ترحيل السجل لا تأتي، فيعرض التطبيق قائمته المبنية.
@@ -41,7 +47,7 @@ export async function state(p: any) {
   if (p?.is_demo || !p?.email) return OFF;
   const { data, error } = await pub().rpc('eco_member_state', { p_email: p.email });
   if (error) return OFF;
-  return shape(p, data, await eligibleNow(p));
+  return shape(p, data, await eligibleNow(p), await grantsOf(p.email));
 }
 
 export async function join(p: any, b: Body) {
@@ -50,7 +56,7 @@ export async function join(p: any, b: Body) {
   const { data, error } = await pub().rpc('eco_join', { p_email: p.email, p_app: 'leaders', p_ref: String(p.id), p_links: ecoLinks(b.links) });
   if (error) throw new Fail('تعذّر الدخول إلى المنظومة الآن، حاول بعد قليل', 503, 'busy');
   await audit('participant', p.id, 'eco.join', 'eco_members', null, null, { links: data?.links || [] });
-  return shape(p, data, await eligibleNow(p));
+  return shape(p, data, await eligibleNow(p), await grantsOf(p.email));
 }
 
 export async function leave(p: any) {
@@ -58,7 +64,7 @@ export async function leave(p: any) {
   const { data, error } = await pub().rpc('eco_leave', { p_email: p.email });
   if (error) throw new Fail('تعذّر الخروج من المنظومة الآن، حاول بعد قليل', 503, 'busy');
   await audit('participant', p.id, 'eco.leave', 'eco_members', null);
-  return shape(p, data, await eligibleNow(p));
+  return shape(p, data, await eligibleNow(p), await grantsOf(p.email));
 }
 
 // ── العبور بين الأدوات (المرحلة 2، ترحيل 20261201520000) ──
@@ -102,7 +108,7 @@ async function issue(email: string, app: string, b: Body, eligible: () => Promis
   if (e1) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
   const gate = (st?.apps || []).find((a: any) => a.key === app)?.gate;
   const raw = randomToken();
-  const { data, error } = await pub().rpc('eco_ticket_issue', { p_email: email, p_app: app, p_hash: await hash(ecoTicketKey(raw, challenge)), p_entitled: ecoEntitled(gate, await eligible()) });
+  const { data, error } = await pub().rpc('eco_ticket_issue', { p_email: email, p_app: app, p_hash: await hash(ecoTicketKey(raw, challenge)), p_entitled: ecoEntitled(gate, await eligible()) || (await grantsOf(email)).includes(app) });
   if (error) throw new Fail('تعذّر العبور الآن، حاول بعد قليل', 503, 'busy');
   if (!data?.ok) { const [msg, code] = TICKET_FAIL[data?.reason] || ['تعذّر العبور الآن', 400]; throw new Fail(msg, code, `eco_${data?.reason || 'failed'}`); }
   await audit(actor[0], actor[1], 'eco.ticket', 'eco_tickets', null, null, meta);
@@ -187,15 +193,15 @@ async function toolAccount(email: string): Promise<{ known: boolean; eligible: b
 const NO_TOOL = { success: true, ready: false, member: false };
 // invite: ليس عضوًا وله حساب في القادة، فتُعرض عليه المنظومة من داخل الأداة. من لا حساب له في القادة ولا عضوية لا يرى شيئًا
 // (قرار المالك 2026-12-02): مستخدمو الأداة من خارج Milestone Impact لا تُعرض عليهم المنظومة.
-const toolShape = (s: any, from: string, acct: { known: boolean; eligible: boolean }) => ({ success: true, ready: true, member: s?.member === true,
-  invite: s?.member !== true && acct.known, apps: ecoToolApps(s?.apps, s?.found, s?.links, from, acct.eligible).map((a: any) => ({ ...a, hop: ECO_HOP.has(a.key) })) });
+const toolShape = (s: any, from: string, acct: { known: boolean; eligible: boolean }, granted: string[]) => ({ success: true, ready: true, member: s?.member === true,
+  invite: s?.member !== true && acct.known, apps: ecoToolApps(s?.apps, s?.found, s?.links, from, acct.eligible, granted).map((a: any) => ({ ...a, hop: ECO_HOP.has(a.key) })) });
 
 export async function toolState(b: Body) {
   const u = await toolUser(b);
   if (!u) return NO_TOOL;
   const { data, error } = await pub().rpc('eco_member_state', { p_email: u.email });
   if (error) return NO_TOOL;
-  return toolShape(data, String(b.from), await toolAccount(u.email));
+  return toolShape(data, String(b.from), await toolAccount(u.email), await grantsOf(u.email));
 }
 
 export async function toolJoin(b: Body) {
@@ -208,7 +214,7 @@ export async function toolJoin(b: Body) {
   const { data, error } = await pub().rpc('eco_join', { p_email: u.email, p_app: from, p_ref: u.id, p_links: [] });
   if (error) throw new Fail('تعذّر الدخول إلى المنظومة الآن، حاول بعد قليل', 503, 'busy');
   await audit('system', u.email, 'eco.join', 'eco_members', null, null, { from });
-  return toolShape(data, from, acct);
+  return toolShape(data, from, acct, await grantsOf(u.email));
 }
 
 export async function toolTicket(b: Body, hop: Set<string> = ECO_HOP) {
