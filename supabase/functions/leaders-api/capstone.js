@@ -15,6 +15,7 @@ import { cleanInitiativeTypes, INITIATIVE_TYPE_KEYS } from './initiative-type.js
 import { CARD_WITH_DOCUMENT, DIMENSIONS, fieldsFor, keptModel, overallLevel, latinDigits, missingFields, modelsFor, workMinutes } from './logic.js';
 import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL, RUBRIC_SCALE } from './labels.js';
 import { RATER_FLAG_AR, raterVerification } from './domains.js';
+import { isRequiredChapter } from './chapter-state.js';
 import { APPEAL_DAYS_DEFAULT, DOC_THRESHOLD_DEFAULT, RESUBMIT_DAYS_DEFAULT } from './pass.js';
 
 export const CHARTER_KEY = 'initiative-charter';
@@ -276,6 +277,47 @@ export const DOC_SCALE = Object.freeze(RUBRIC_SCALE.levels.map((l) => Object.fre
 // معرّف السلّم المحفوظ مع كل تقييم (capstone_assessments.scale): إصدار أسماء المستويات وصيغة النسبة الخطية
 export const DOC_SCALE_ID = `${RUBRIC_SCALE.version}:linear`;
 export const docScaleAr = () => `نسب مستويات الوثيقة: ${DOC_SCALE.map((l) => `${l.ar} ${l.pct}٪`).join('، ')}`;
+
+// ── تأكيد القرار قبل إرساله: نص واحد للإدارة والخبير (تقرير خبراء الوثيقة، المرحلة 1) ──
+// سؤال التأكيد لكل قرار، وسطور الملخص تحته: الدرجات لكل بُعد ومجموعها من 100 بمعادلة rubricScore نفسها، وما يصل المشارك.
+// القرار لا يُختار سلفًا في أي من الشاشتين، فالمراجع يختاره صراحة ثم يرى ملخصه قبل الإرسال
+export const DECISION_ASK_AR = Object.freeze({
+  return: 'تُعاد الوثيقة للمشارك ليحسّنها، وهذا التحسين الوحيد المتاح له. متابعة؟',
+  returnExceptional: 'إعادة استثنائية بعد استنفاد التحسين المتاح، ويُسجَّل سببها في سجل التدقيق. متابعة؟',
+  returnSponsor: 'تُعاد الوثيقة للمشارك بعد ملاحظات الراعي، ولا تُحسب من التحسين المتاح. متابعة؟',
+  accept: 'تُعتمد الوثيقة بقبولك ودرجتها: تُمنح نقاط الاعتماد ويُبلَّغ المشارك. والوثيقة دون العتبة في الصيغة المركّبة تبقى «مقيَّمة» حتى تنقضي مهلة إعادة التقديم ثم تُعتمد. متابعة؟',
+  acceptNoSponsor: 'تُعتمد الوثيقة نهائيًا بقبولك، فلا راعٍ فعلي لها: تُمنح نقاط الاعتماد ويُبلَّغ المشارك بالبريد، ولا يُتراجع عن ذلك. متابعة؟',
+  acceptWaive: 'تُعتمد الوثيقة نهائيًا دون تأييد الراعي: تُمنح نقاط الاعتماد ويُبلَّغ المشارك بالبريد، ولا يُتراجع عن ذلك. متابعة؟',
+  acceptEndorse: 'تُقبل الوثيقة ويُرسل طلب التأييد إلى راعيها. متابعة؟',
+  // من لا يعرف حال بريد الراعي (بوابة الخبير): القاعدة كما يطبقها الخادم
+  acceptEndorseAny: 'تُقبل الوثيقة ويُرسل طلب التأييد إلى راعيها إن كان له بريد صحيح، وإلا تُعتمد بقبولك. متابعة؟',
+});
+/** سؤال تأكيد القبول. noSponsor: null حين لا يُعرف حال بريد الراعي
+ * @param {{ endorse?: boolean, noSponsor?: boolean|null, waive?: string }} [o] */
+export function acceptAskAr({ endorse = false, noSponsor = null, waive = '' } = {}) {
+  if (!endorse) return DECISION_ASK_AR.accept;
+  if (noSponsor === null) return DECISION_ASK_AR.acceptEndorseAny;
+  return noSponsor ? DECISION_ASK_AR.acceptNoSponsor : waive ? DECISION_ASK_AR.acceptWaive : DECISION_ASK_AR.acceptEndorse;
+}
+const DECISION_NOTE_AR = Object.freeze({
+  admin: { sent: 'خلاصتك تصل المشارك من فريق البرنامج.', none: 'لم تكتب خلاصة للمشارك.' },
+  expert: { sent: 'ملاحظتك تصل المشارك.', none: 'لم تكتب ملاحظة للمشارك.' },
+});
+/** سطور ملخص القرار: «الدرجات: 4 من 4 أبعاد (…)، ومجموعها 72 من 100»، ثم ما يصل المشارك. بلا معيار (الإعادة في بوابة الخبير) لا سطر درجات
+ * @param {{ rubric?: any[]|null, scores?: any, note?: string, priority?: string|null, by?: 'admin'|'expert' }} o
+ * @returns {(string|{ text: string, tone: 'warn' })[]} */
+export function decisionSummaryAr({ rubric = null, scores = {}, note = '', priority = null, by = 'admin' }) {
+  const lines = [];
+  const def = Array.isArray(rubric) ? rubric : [];
+  if (def.length) {
+    const given = def.filter((r) => scores?.[r.key]);
+    const total = given.length === def.length ? rubricScore(scores, priority, def) : null;
+    lines.push(`الدرجات: ${given.length} من ${def.length} أبعاد${given.length ? ` (${given.map((r) => `${r.title} ${scores[r.key]}`).join('، ')})` : ''}${total != null ? `، ومجموعها ${Math.round(total)} من 100` : ''}`);
+  }
+  const t = DECISION_NOTE_AR[by] || DECISION_NOTE_AR.admin;
+  lines.push(String(note || '').trim() ? t.sent : { text: t.none, tone: 'warn' });
+  return lines;
+}
 
 /** @param {any} scores @param {any} notes @param {any} [def] */
 export function cleanRubric(scores, notes, def = null) {
@@ -787,7 +829,7 @@ export function capstoneChecks(ctx) {
 // الفصل الذي لا حقل مطلوبًا فيه (فصل باقٍ بقاعدة «لا فقد»، أو فصل لم يصر مطلوبًا لمن بدأ قبل ترحيله) لا يُحسب
 // مكتملًا ولا ناقصًا (counted: false)، فلا يرفع الجاهزية فصل لا يُطلب منه شيء
 export function readiness(sections, checks) {
-  const live = sections.filter((x) => x.counted !== false);
+  const live = sections.filter(isRequiredChapter);
   const s = live.length ? live.filter((x) => x.complete).length / live.length : 0;
   const c = checks.length ? checks.filter((x) => x.ok).length / checks.length : 1;
   return Math.round((s * 0.5 + c * 0.5) * 100);
@@ -945,7 +987,8 @@ export function closingState(modelKey, level, end, now = Date.now(), status = nu
 // الفصل الختامي للتأسيسي (يُكتب بعد التنفيذ): مصدر واحد لتمييزه في الخط والتصدير ولوحة المستشار
 export const isClosingChapter = (/** @type {string} */ modelKey, /** @type {string | null | undefined} */ level) => isClosing(modelKey, level);
 // الفصل الختامي في العرض: وسمه من الخادم (closing، أو later وdeferred حين تُحذف إشارة المستوى للراعي والجهة)
-export const isClosingSection = (/** @type {any} */ s) => !!(s?.closing || s?.later || s?.deferred);
+// مصدره chapter-state.js (المقام الواحد)، ويُعاد تصديره هنا لمستورديه
+export { isClosingSection, isRequiredChapter } from './chapter-state.js';
 // وسوم الفصل في العرض من حالته: «اختياري» لما لا حقل مطلوبًا فيه وحده، فلا يُعرض الختامي (المؤجل أو المفتوح) اختياريًا
 /** @param {any} state @param {boolean} closing */
 export const chapterFlags = (state, closing) => ({
@@ -1010,10 +1053,10 @@ export function canSubmit(state, config = null) {
   // gate: إعداد الدفعة (cardGateOf)، يمرره الخادم في العرض والإرسال معًا؛ غيابه يعني اشتراط الاعتماد
   if (state.card) { const g = cardGate(state.card.status, state.card.gate); if (!g.ok) return { ok: false, reason: g.reason }; }
   // الفصل الختامي للتأسيسي (closingState وclosingExcluded) لا يمنع التقديم الأول، مقفلًا كان أو مفتوحًا
-  const open = state.sections.filter((s) => !s.complete && !s.deferred && !s.later);
+  const open = state.sections.filter((s) => isRequiredChapter(s) && !s.complete);
   if (open.length) return { ok: false, reason: `فصول لم تكتمل: ${open.map((s) => s.title).slice(0, 5).join('، ')}` };
   const blocked = (state.checks || []).filter((x) => x.blocking && !x.ok);
-  if (blocked.length) return { ok: false, reason: `فحوص لازمة قبل التسليم: ${blocked.map((x) => x.title).join('، ')}` };
+  if (blocked.length) return { ok: false, reason: `فحوص لازمة قبل التقديم: ${blocked.map((x) => x.title).join('، ')}` };
   if (cfg.sponsor_required && !state.sponsor) return { ok: false, reason: SPONSOR_REQUIRED_AR };
   if (state.readiness < cfg.ready_min) return { ok: false, reason: readinessReason(state, cfg.ready_min) };
   return { ok: true };
@@ -1049,7 +1092,7 @@ export function submitTasks(state, config = null) {
       const back = cardReviewTask(state.card.status, state.card.bound || []);
       if (back) required.push(back); else if (!g.ok) required.push({ key: 'card', title: g.reason, section: charter });
     }
-    for (const s of state.sections || []) if (!s.complete && !s.deferred && !s.later) required.push({ key: `section:${s.key}`, title: `أكمل فصل «${s.title}»`, detail: s.missing?.length ? countMissing(s.missing.length) : null, section: s.key });
+    for (const s of state.sections || []) if (isRequiredChapter(s) && !s.complete) required.push({ key: `section:${s.key}`, title: `أكمل فصل «${s.title}»`, detail: s.missing?.length ? countMissing(s.missing.length) : null, section: s.key });
     for (const x of (state.checks || []).filter((/** @type {any} */ c) => c.blocking && !c.ok)) required.push({ key: `check:${x.key}`, title: x.title, detail: x.detail || null, check: x.key });
     if (cfg.sponsor_required && !state.sponsor) required.push({ key: 'sponsor', title: SPONSOR_REQUIRED_AR, section: charter });
     if (!required.length && state.readiness < cfg.ready_min) required.push({ key: 'readiness', title: `ارفع الجاهزية إلى ${cfg.ready_min}% (هي الآن ${state.readiness}%)`, detail: readinessReason(state, cfg.ready_min) });

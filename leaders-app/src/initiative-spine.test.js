@@ -82,7 +82,7 @@ describe('عدسة المسار في المسارات الـ27', () => {
     const sum = spineSummary(secs);
     expect(sum.total).toBe(secs.length);
     expect(sum.hours).toBeGreaterThan(0);
-    expect(sum.line).toMatch(/^أنجزت 0 من \d+ · بقي .+ · التالي: /);
+    expect(sum.line).toMatch(/^أنجزت 0 من \d+ (فصول أساسية|فصلًا أساسيًا) · بقي .+ · التالي: /);
     expect(readinessQuestions(secs)).toHaveLength(3);
   });
   it('M1I1L3: فصول المعالم والأثر مجمّعة بالشكل التأسيسي، وفصول القيادة فصلًا فصلًا', () => {

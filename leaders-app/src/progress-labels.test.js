@@ -15,7 +15,7 @@ describe('مسرد التقدم وfmtPct', () => {
   it('التسميات المعتمدة', () => {
     expect(PROGRESS_TERMS_AR.journey).toBe('إنجاز رحلتك');
     expect(PROGRESS_TERMS_AR.continuous).toBe('مؤشر أدائك المستمر');
-    expect(PROGRESS_TERMS_AR.readiness).toBe('جاهزية الإرسال');
+    expect(PROGRESS_TERMS_AR.readiness).toBe('جاهزية التقديم');
     expect(DOC_RETURNED_AR).toMatch(/^أُعيدت لتحسينها/);
   });
   it('الحلقة والعداد progressbar بنص قيمة، والمعالم عدًّا', () => {

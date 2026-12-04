@@ -66,7 +66,7 @@ test('لا زر معطل بلا سبب ظاهر، وقائمة المهام تق
   await expect(list.locator('[data-group="required"]')).toContainText('حقلان ناقصان');
   await expect(list.locator('[data-group="improve"]')).toContainText('خطة الأدلة');
   await expect(list.locator('[data-group="deferred"]')).toContainText('تقرير الأثر');
-  await expect(page.getByTestId('project-weight')).toHaveText('وزن وثيقتك في نتيجتك 30%');
+  await expect(page.getByTestId('project-weight')).toHaveText('وزن وثيقتك في نتيجتك 30٪');
 
   await list.locator('[data-group="required"]').getByRole('button', { name: 'افتح «هيكل تجزئة العمل»' }).click();
   await expect(page.getByText('هدف الهيكل').first()).toBeVisible();

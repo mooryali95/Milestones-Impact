@@ -458,7 +458,9 @@ describe('الفصل الاختياري في الواجهة: لا «مكتمل»
     // المرحلة 2 (2026-11-30): الوسم من chapterFlags، فلا يُعرض الختامي المؤجل اختياريًا
     expect(read('supabase/functions/leaders-api/capstone.ts')).toContain('...chapterFlags(s.state, s.closing),');
     expect(read('supabase/functions/leaders-api/capstone.js')).toContain('optional: state?.counted === false && !state?.later && !state?.deferred && !closing,');
-    expect(read('leaders-app/src/screens/Capstone.jsx')).toContain("d.sections.filter((s) => !s.optional && !s.later && !s.deferred)");
+    // المقام الواحد (تدقيق 2026-12-04): الرأس يعدّ بنموذج التقدم الواحد، والمرشح في chapter-state.js isRequiredChapter
+    expect(read('leaders-app/src/screens/Capstone.jsx')).toContain('const progress = docProgress(d.sections);');
+    expect(read('supabase/functions/leaders-api/chapter-state.js')).toContain('!s.optional && s.counted !== false && !isClosingSection(s)');
     expect(read('admin-app/src/screens/Capstones.jsx')).toContain("x.optional ? 'اختياري'");
   });
   it('الجاهزية: كل الفصول غير محسوبة يعني نصف الفصول صفرًا لا كاملًا', () => {

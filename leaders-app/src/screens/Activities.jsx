@@ -147,8 +147,9 @@ function Video({ item, open, onRefresh }) {
 }
 
 import { DAY_STATE_AR } from '../../../supabase/functions/leaders-api/nadwa-days.js';
-import { COACH_STATUS, countAr, DIMENSIONS, READ_STATUS, SESSION_MODE_AR, sessionsBookedAr, SUBMISSION_STATUS } from '../../../supabase/functions/leaders-api/labels.js';
-import { STATUS_TITLES } from '../../../supabase/functions/leaders-api/capstone.js';
+import { COACH_STATUS, countAr, DIMENSIONS, fmtPct, PROGRESS_TERMS_AR, READ_STATUS, SESSION_MODE_AR, sessionsBookedAr, SUBMISSION_STATUS } from '../../../supabase/functions/leaders-api/labels.js';
+import { readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
+import { capstoneStage } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { SITES } from '../../../supabase/functions/_shared/sites.js';
 import { linkPending, SESSION_LINK_LATER_AR, SESSION_TBD_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { RETRYABLE, sentence } from '../checkin.js';
@@ -398,7 +399,8 @@ function Curriculum({ item, open, onRefresh }) {
 
 // متطلب «نموذج» أو «مشروع التخرج»: العمل نفسه في وثيقة المبادرة، والرحلة تعرض حالته
 const MODEL_STATUS = SUBMISSION_STATUS;
-const CAP_STATUS = STATUS_TITLES;
+// اسم حالة الوثيقة من الجدول الواحد (capstoneStage)، كما في صفحة المبادرة
+const capStatusAr = (status) => capstoneStage({ status: status || 'draft' }).label;
 function ModelLink({ a, onCapstone }) {
   if (a.na) return <p className="h">لا يخص مستواك أو نطاق عملك، فيُحتسب لك.</p>;
   if (a.locked) return <p className="h">يُفتح بعد اعتماد مسارك.</p>;
@@ -410,7 +412,7 @@ function ModelLink({ a, onCapstone }) {
     </div>
   );
   const label = a.type === 'capstone'
-    ? `${CAP_STATUS[a.status || 'draft']}${a.readiness != null ? ` · الجاهزية ${a.readiness}%` : ''}`
+    ? `${capStatusAr(a.status)}${a.readiness != null && readinessShown(a.status) ? ` · ${PROGRESS_TERMS_AR.readiness} ${fmtPct(a.readiness)}` : ''}`
     : `${a.title ? `«${a.title}» · ` : ''}${MODEL_STATUS[a.status] || 'لم يبدأ'}${!a.done && a.status === 'submitted' && a.accept === 'reviewed' ? ' · يكتمل بتقييم المستشار' : ''}`;
   return (
     <div className="act-model row between">

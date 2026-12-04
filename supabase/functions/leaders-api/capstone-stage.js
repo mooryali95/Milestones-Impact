@@ -5,9 +5,14 @@
 // الشارة ولونها، والمرحلة في الشريط، والسطر الشارح بمهلة واحدة، وختم الملف. لا يُكتب نص حالة في مكان آخر.
 // المراحل ثلاث بعد قرار المالك 2026-12-02: بناء الفصول، ثم مراجعة المستشار، ثم الاعتماد. الراعي لا يؤيد.
 import { dateAr, sponsorState } from './capstone.js';
+import { countAr } from './labels.js';
 
 /** مراحل الشريط: البناء ثم المراجعة ثم الاعتماد */
 export const STAGE_STEPS = Object.freeze([['build', 'بناء الفصول'], ['review', 'مراجعة المستشار'], ['approved', 'الاعتماد']]);
+/** مرحلة «تأييد الراعي» ظاهرة؟ القاعدة الواحدة لشريط المراحل ومحطات الخط وسطر ما بعد التقديم: برنامج أبقى تأييد الراعي
+ *  صراحة (sponsor_endorsement === true) ولهذه الوثيقة راعٍ (بريده في البطاقة أو حالة تأييد مسجلة). وجود البريد وحده لا يكفي
+ * @param {{ sponsor_endorsement?: boolean, sponsor_email?: string|null, capstone?: { sponsor_status?: string|null, sponsor?: { status?: string|null }|null }|null }|null|undefined} d رد capstone.get */
+export const sponsorStepOn = (d) => d?.sponsor_endorsement === true && (!!d.sponsor_email || !!d.capstone?.sponsor_status || !!d.capstone?.sponsor?.status);
 /** شارة التظلم المفتوح، تُضاف إلى أي حالة */
 export const APPEAL_BADGE_AR = 'تظلم قيد النظر';
 
@@ -26,7 +31,7 @@ const TABLE = Object.freeze({
  * حالة الوثيقة كما تُعرض وتُطبع.
  * @param {{ status?: string|null, score?: number|null, sponsor_status?: string|null }|null|undefined} doc صف الوثيقة أو capstone في رد الخادم
  * @param {{ resubmission?: { used?: boolean, until?: string|null, submitted_at?: string|null }|null, appealOpen?: boolean, held?: boolean,
- *   resubmitUntil?: string|null, finalUntil?: string|null, canWithdraw?: boolean, reviewer?: string, sponsorPending?: boolean, secondPending?: boolean }} [ctx]
+ *   resubmitUntil?: string|null, finalUntil?: string|null, canWithdraw?: boolean, reviewer?: string, sponsorPending?: boolean, secondPending?: boolean, reviewDays?: number|null, submittedAt?: string|null }} [ctx]
  *   resubmission: doc_options.review.resubmission. held: دون العتبة ونافذة إعادة التقديم مفتوحة (holdBeforeApproval). resubmitUntil: آخر يوم لإعادة
  *   التقديم (reviewRights). finalUntil: مهلة التقييم الختامي للمعادة بعد انتهاء الدفعة. reviewer: «المستشار» أو «الخبير» في السطر
  */
@@ -60,7 +65,17 @@ export function capstoneStage(doc, ctx = {}) {
     returned: key === 'returned', self_resubmit: self,
     appeal: !!ctx.appealOpen, appeal_label: ctx.appealOpen ? APPEAL_BADGE_AR : null,
     line, deadline: deadline || null, stamp: t.stamp, download: t.download, file: t.file,
+    // توقع القرار (تقرير خبراء الوثيقة، المرحلة 2): من مهلة المراجع في إعداد البرنامج (sla_reviewer_days) وحدها، وبلاها لا سطر
+    expect: expectLineAr(key, ctx.reviewDays, ctx.submittedAt),
   };
+}
+
+/** «يصلك القرار عادةً خلال 7 أيام، وقُدّمت في 3 ديسمبر» للوثيقة قيد المراجعة وحدها
+ * @param {string} key @param {number|null|undefined} days مهلة المراجع بالأيام @param {string|null|undefined} at وقت التقديم */
+export function expectLineAr(key, days, at) {
+  const n = Math.round(Number(days));
+  if (key !== 'submitted' || !Number.isFinite(n) || n < 1) return null;
+  return `يصلك القرار عادةً خلال ${countAr(n, 'يوم واحد', 'يومين', 'أيام', 'يومًا')}${at ? `، وقُدّمت في ${dateAr(String(at).slice(0, 10))}` : ''}.`;
 }
 
 /** سياق الحالة من صف الوثيقة كما يخزنه الخادم: إعادة التقديم والتظلم من doc_options.review */

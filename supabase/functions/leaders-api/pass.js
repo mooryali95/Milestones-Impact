@@ -12,7 +12,7 @@
 // (تقييم مرفوع أو معتمد بلقطته) لا يُعاد حسابها أبدًا.
 
 import { countedItems } from './optional.js';
-import { DOC_RETURNED_AR, fmtPct, PROGRESS_TERMS_AR } from './labels.js';
+import { DOC_RETURNED_AR, fmtPct, PROGRESS_TERMS_AR, TERMS } from './labels.js';
 
 // قرارا الاجتياز في التقييم الختامي: المصدر الواحد للقائمة (final.js يعيد تصديرها)
 export const PASSING = Object.freeze(['pass', 'pass_notes']);
@@ -235,7 +235,7 @@ export function passChecklist(facts = {}) {
       if (st === 'returned') dn = DOC_RETURNED_AR;
       const rights = reviewRights(facts.cap || null, facts.review, { ...(facts.docCfg || {}), doc_threshold: d.threshold }, facts.today || new Date().toISOString().slice(0, 10), formula, !!facts.finalFrozen);
       const extra = [];
-      if (rights.resubmit.allowed) extra.push(`يحق لك إعادة الإرسال مرة واحدة حتى ${rights.resubmit.until}`);
+      if (rights.resubmit.allowed) extra.push(`يحق لك ${TERMS.resubmit} مرة واحدة حتى ${rights.resubmit.until}`);
       if (rights.appeal.allowed) extra.push(`يحق لك الاعتراض حتى ${rights.appeal.until}`);
       items.push({ key: 'document', label: `${PROGRESS_TERMS_AR.score} ${d.threshold} فأكثر`, done: d.ok, note: [dn, ...extra].join('. ') });
     } else {

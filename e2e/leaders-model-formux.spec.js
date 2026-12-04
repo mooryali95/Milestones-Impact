@@ -122,16 +122,19 @@ test('عمود المصدر نص لا تاريخ، والحقل الذي فيه 
   const op = page.locator('.mf').filter({ hasText: 'ما الحلول' });
   await expect(op.locator('.mf-quality')).toBeVisible();
   await expect(op.locator('.mf-n')).not.toHaveText('✓');
-  await expect(op.locator('.mf-quality')).toHaveAttribute('role', 'status');
+  // التنبيه وصف للحقل (aria-describedby) لا منطقة حية تُقرأ مع كل حرف
+  await expect(op.locator('.mf-quality')).not.toHaveAttribute('role', /.*/);
   await page.getByTestId('finish-blocker').getByRole('link', { name: 'أي حل اخترت، ولماذا؟' }).click();
   await expect(page.locator('textarea[aria-required="true"]').last()).toBeFocused();
 });
 
 test('فشل الحفظ يُقال في سطر الحالة مع «أعد المحاولة»', async ({ page }) => {
   await open(page, opt, null, { failSave: true });
-  await expect(page.getByTestId('save-state')).toHaveAttribute('role', 'status');
+  // السطر الظاهر ليس منطقة حية؛ الإعلان في منطقة واحدة تقول الخطأ والاستعادة وحدهما
+  await expect(page.getByTestId('save-state')).not.toHaveAttribute('role', /.*/);
   await page.getByRole('button', { name: 'احفظ الآن' }).click();
   await expect(page.getByTestId('save-state')).toContainText('لم يُحفظ');
+  await expect(page.getByTestId('save-announce')).toContainText('لم يُحفظ');
   await expect(page.getByTestId('save-state').getByRole('button', { name: 'أعد المحاولة' })).toBeVisible();
 });
 
