@@ -8,12 +8,33 @@ import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
-const OWN_SCROLL = ['table-wrap', 'la-table-wrap', 'ag-scroll', 'gd-table-wrap', 'eco-scroll', 'dg-scroll', 'mp-table-wrap', 'sd-table', 'today-pulse-wrap', 'la-import-table'];
+// ومعها حاويات المكونات المشتركة التي تستوردها اللوحة: المختبر، والخط الزمني، ولوحة الإجابات، وتقرير 360
+const OWN_SCROLL = ['table-wrap', 'la-table-wrap', 'ag-scroll', 'gd-table-wrap', 'eco-scroll', 'dg-scroll', 'mp-table-wrap', 'sd-table', 'today-pulse-wrap', 'la-import-table',
+  'lb-heat-wrap', 'jt-table-wrap', 'ap-sum-wrap', 'r3-scroll'];
+// مكون مشترك تبقى جداوله جداول بقاعدة على جذره في طبقة الهاتف، لا بحاوية: خريطة الرحلة (.jm table)
+const RESTORED = { 'shared/ui/JourneyMap.jsx': 'jm' };
+const ROOT = join(DIR, '..', '..');
 
 function jsxFiles(d) {
   return readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? jsxFiles(join(d, e.name)) : /\.jsx$/.test(e.name) ? [join(d, e.name)] : []));
 }
 const tag = (el) => (el.openingElement.name.type === 'JSXIdentifier' ? el.openingElement.name.name : '');
+// ملفات JSX المشتركة (shared/ وsrc/) التي تستوردها اللوحة، وما تستورده هي بدورها
+function importedShared(files) {
+  const seen = new Set();
+  const queue = [...files];
+  while (queue.length) {
+    const f = queue.shift();
+    for (const m of readFileSync(f, 'utf8').matchAll(/from '(\.[^']+\.jsx)'/g)) {
+      const t = join(dirname(f), m[1]);
+      const rel = relative(ROOT, t);
+      if (!/^(shared|src)\//.test(rel) || seen.has(t)) continue;
+      seen.add(t);
+      queue.push(t);
+    }
+  }
+  return [...seen];
+}
 const classes = (el) => {
   const a = el.openingElement.attributes.find((x) => x.name?.name === 'className');
   return a?.value?.type === 'StringLiteral' ? a.value.value.split(/\s+/) : [];
@@ -50,6 +71,15 @@ describe('جداول الإدارة في حاويات تمرير', () => {
     });
     expect(bad).toEqual([]);
   });
+  it('وكذلك جداول المكونات المشتركة التي تستوردها اللوحة', () => {
+    const shared = importedShared(jsxFiles(DIR));
+    expect(shared.map((f) => relative(ROOT, f))).toEqual(expect.arrayContaining(['shared/lab/LabBoard.jsx', 'shared/ui/JourneyTimeline.jsx', 'src/lib/AnswersPanel.jsx', 'src/lib/Report360.jsx']));
+    const bad = shared.filter((f) => !RESTORED[relative(ROOT, f)]).flatMap((f) => {
+      const src = readFileSync(f, 'utf8');
+      return src.includes('<table') ? unwrappedTables(src, relative(ROOT, f)) : [];
+    });
+    expect(bad).toEqual([]);
+  });
   it('الحارس يلتقط الجدول بلا حاوية ويقبل الحاويات المعروفة', () => {
     expect(unwrappedTables('const a = <section><table /></section>;')).toEqual([':1']);
     expect(unwrappedTables('const a = <section>{x ? <><table /></> : null}</section>;')).toEqual([':1']);
@@ -63,6 +93,8 @@ describe('جداول الإدارة في حاويات تمرير', () => {
     const mobile = readFileSync(join(DIR, 'mobile-ui.css'), 'utf8');
     // والاحتياط العام دون 720 (.la-card table) يُبطَل تحت العلم لكل حاوية، سوى جداول البطاقات
     expect(mobile).toMatch(/\.dash-body :is\([^)]*\) > table:not\(\.la-matrix, \.la-cards\) \{ display: table; max-width: none; overflow: visible; \}/);
+    for (const c of OWN_SCROLL) expect(mobile, c).toMatch(new RegExp(`\\.dash-body :is\\([^)]*\\.${c}[,)][^{]*> table:not\\(\\.la-matrix, \\.la-cards\\) \\{ display: table;`));
+    for (const root of Object.values(RESTORED)) expect(mobile, root).toContain(`.dash-body .${root} table { display: table; max-width: none; }`);
     for (const c of OWN_SCROLL.filter((x) => x !== 'table-wrap')) expect(mobile, c).toMatch(new RegExp(`\\.dash-body :is\\([^)]*\\.${c}[,)][^{]*\\{ max-width: 100%; overflow-x: auto; \\}`));
   });
 });
