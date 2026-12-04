@@ -679,7 +679,7 @@ function Person({ id, orgs, canWrite, onBack, onNav }) {
             )}
             {learnModels.length > 0 && (
               <ul className="la-reqs">{learnModels.map((x) => (
-                <li key={x.id}><span>{x.learning_models?.title_ar} <span className={`la-chip ${SUB_ST[x.status]?.[1] || ''}`}>{SUB_ST[x.status]?.[0]}</span>{x.rating ? <span className="stars-c"> {stars(x.rating)}</span> : null}</span>
+                <li key={x.id}><span>{x.learning_models?.title_ar} <span className={`la-chip ${SUB_ST[x.status]?.[1] || ''}`}>{SUB_ST[x.status]?.[0]}</span>{x.rating ? <span className="stars-c"> {stars(x.rating)}</span> : null}{x.manager_confirmed_at ? <span className="la-chip ok" data-testid="agreement-confirmed"> أكّده مديره</span> : null}</span>
                   {x.status !== 'draft' && <button className="la-link" onClick={() => setSub(x.id)}>{x.status === 'submitted' ? 'قيّم' : 'عرض'}</button>}</li>
               ))}</ul>
             )}

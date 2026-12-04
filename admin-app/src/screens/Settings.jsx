@@ -6,10 +6,10 @@ import Ico from '../../../shared/ui/Ico.jsx';
 import { BRAND } from '../../../shared/js/brand.js';
 import { call, fmtDate, ROLE_LABELS, session } from '../api.js';
 import { passkeyCancelled, passkeyCreate, passkeySupported } from '../passkey.js';
-import { useEscape, useUI } from '../ui.jsx';
+import { useEscape, useUI, useUnsavedGuard } from '../ui.jsx';
 import QRCode from 'qrcode';
 import { isSuperAdminUser } from '../leaders.js';
-import { MOBILE_UI_LABEL, useMobileUi } from '../mobile-ui.js';
+import { MOBILE_UI_LABEL, useMobileUi, usePhoneUi } from '../mobile-ui.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 
 const METHOD = { passkey: 'مفتاح المرور', totp: 'تطبيق المصادقة', email: 'رمز البريد' };
@@ -208,11 +208,13 @@ function Security({ onUser }) {
   );
 }
 
-function Users({ me }) {
+function Users({ me, onDirty }) {
   const { toast, confirm } = useUI();
   const [users, setUsers] = useState(null);
   const [form, setForm] = useState(null);   // { name, email, role }
   const [error, setError] = useState('');
+  const typed = !!(form && ((form.name || '').trim() || (form.email || '').trim()));
+  useEffect(() => { onDirty?.(typed); }, [typed]); // eslint-disable-line
 
   const load = useCallback(async () => {
     const d = await call('list-users', { email: me.email });
@@ -319,11 +321,16 @@ function MobileUiToggle({ user }) {
   );
 }
 
-export default function Settings({ user, onUser, onClose }) {
+export default function Settings({ user, onUser, onClose: done }) {
+  // إضافة مستخدم بدأت كتابتها: الإغلاق والرجوع وإعادة التحميل تسأل قبل أن يضيع ما كُتب
+  const [usersDirty, setUsersDirty] = useState(false);
+  const onClose = useUnsavedGuard(usersDirty, done);
+  // ورقة بملء الشاشة في طبقة الهاتف التجريبية وحدها؛ خارجها النافذة العائمة كما كانت
+  const sheet = usePhoneUi();
   useEscape(onClose);
   return (
-    <div className="modal-overlay open" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="settings-modal" role="dialog" aria-modal="true" aria-label="الإعدادات">
+    <div className={`modal-overlay${sheet ? ' ui-sheet-ov' : ''} open`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`settings-modal${sheet ? ' ui-sheet' : ''}`} role="dialog" aria-modal="true" aria-label="الإعدادات">
         <div className="modal-header">
           <div><div className="modal-eyebrow" lang="en">Account Settings</div><div className="modal-title">الإعدادات</div></div>
           <button className="modal-close" onClick={onClose} aria-label="إغلاق">✕</button>
@@ -341,7 +348,7 @@ export default function Settings({ user, onUser, onClose }) {
             <Security onUser={onUser} />
           </div>
           <MobileUiToggle user={user} />
-          {isSuperAdminUser(user) && <Users me={user} />}
+          {isSuperAdminUser(user) && <Users me={user} onDirty={setUsersDirty} />}
         </div>
       </div>
     </div>

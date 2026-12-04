@@ -22,7 +22,7 @@ const Matrix = lazyRetry(() => import('./screens/Matrix.jsx'));
 import { navigate, parseRoute, useRoute } from './route.js';
 import { badgeLabel, badgeText, leadersTotal, resetInbox, usePending } from './pending.js';
 import Palette from './Palette.jsx';
-import { useMobileUi } from './mobile-ui.js';
+import { useMobileUi, usePhoneUi } from './mobile-ui.js';
 import { OpsBanner } from './OpsHealth.jsx';
 
 const LOGO = '/assets/milestone-impact-inverted.svg';
@@ -32,8 +32,12 @@ const CTX_KEY = 'mi_admin_next_ctx';
 // الدخول يفتح تطبيق القادة على نظرته العامة (صندوق «ينتظرني»)، لا طلبات التواصل: هناك ما ينتظر القرار. ومن ترك سياقًا آخر في جلسته يعود إليه
 const savedCtx = () => { try { const c = sessionStorage.getItem(CTX_KEY); return ['contacts', 'matrix', 'planner', 'sspdf', 'visits', 'ecosystem'].includes(c) ? c : 'leaders'; } catch { return 'leaders'; } };
 
+const CTXS = [['contacts', 'طلبات التواصل'], ['leaders', 'تطبيق القادة'], ['matrix', 'مصفوفة التأثير'], ['planner', 'المخطِّط'], ['sspdf', 'SSPDF'], ['visits', 'زيارات الموقع'], ['ecosystem', 'المنظومة']];
+
 function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
   const [settings, setSettings] = useState(false);
+  const [ctxOpen, setCtxOpen] = useState(false);
+  const phoneUi = usePhoneUi();
   // السياق من عنوان الصفحة، وإن خلا فآخر سياق في الجلسة
   const route = useRoute();
   const ctx = route.ctx || savedCtx();
@@ -43,6 +47,8 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
   // السياق المفتوح نفسه لا يُعاد التنقل إليه: كان يفرغ العنوان من فلاتره، وحين تُحمَّل الشاشة الكسولة بعده تقرؤه فارغًا
   // فتضيع فلاتر رابط مشترك أو صفحة أُعيد تحميلها (التُقط مع تقسيم الحزمة، البند 9.13)
   const setCtx = (c) => { if (c !== ctx) navigate({ ctx: c }); };
+  // شريط السياق الموسّع في طبقة الهاتف يُطوى مع أي تغيّر للسياق (نقرة، أو عنوان، أو لوحة الأوامر، أو الرجوع)
+  useEffect(() => { setCtxOpen(false); }, [ctx]);
   const pending = usePending(ctx);
   // عدّاد تطبيق القادة مجموع صندوق «ينتظرني» نفسه، ويحمرّ إن تأخر فيه بند عن مهلته
   const badge = { contacts: pending?.contacts || 0, leaders: leadersTotal(pending) };
@@ -96,10 +102,15 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
         </div>
       </header>
 
-      <nav className="ctx-bar" aria-label="السياق">
-        {[['contacts', 'طلبات التواصل'], ['leaders', 'تطبيق القادة'], ['matrix', 'مصفوفة التأثير'], ['planner', 'المخطِّط'], ['sspdf', 'SSPDF'], ['visits', 'زيارات الموقع'], ['ecosystem', 'المنظومة']].map(([k, l]) => (
-          <button key={k} className={`ctx-tab${ctx === k ? ' active' : ''}`} data-ctx={k} aria-current={ctx === k ? 'page' : undefined} onClick={() => setCtx(k)}><span className="dot" />{l}{badge[k] > 0 && <span className={`ctx-badge${lateOf[k] ? ' late' : ''}`} aria-label={badgeLabel(badge[k], lateOf[k], partialOf[k])}>{badgeText(badge[k], partialOf[k])}</span>}</button>
+      {/* في طبقة الهاتف التجريبية وحدها (المرحلة 5) يُطوى الشريط سطرًا واحدًا: السياق الحالي وزر يوسّع البقية.
+          الزر لا يُرسم خارجها، فالحاسوب ومن أطفأ العلم يرون الشريط كما كان */}
+      <nav id={phoneUi ? 'ctx-bar' : undefined} className={`ctx-bar${phoneUi && ctxOpen ? ' open' : ''}`} aria-label="السياق">
+        {CTXS.map(([k, l]) => (
+          <button key={k} className={`ctx-tab${ctx === k ? ' active' : ''}`} data-ctx={k} aria-current={ctx === k ? 'page' : undefined} onClick={() => { setCtxOpen(false); setCtx(k); }}><span className="dot" />{l}{badge[k] > 0 && <span className={`ctx-badge${lateOf[k] ? ' late' : ''}`} aria-label={badgeLabel(badge[k], lateOf[k], partialOf[k])}>{badgeText(badge[k], partialOf[k])}</span>}</button>
         ))}
+        {phoneUi && <button type="button" className="ctx-more" aria-expanded={ctxOpen} aria-controls="ctx-bar" onClick={() => setCtxOpen((o) => !o)}>
+          {ctxOpen ? 'أخفِ السياقات' : 'كل السياقات'}{!ctxOpen && CTXS.some(([k]) => k !== ctx && badge[k] > 0) && <><span className="ctx-more-dot" aria-hidden="true" /><span className="sr-only">، في سياق آخر ما ينتظرك</span></>}
+        </button>}
       </nav>
 
       {/* حد التعليق هنا لا في main.jsx وحده: الإطار (الترويسة والسياقات والبحث الشامل) يظهر فورًا

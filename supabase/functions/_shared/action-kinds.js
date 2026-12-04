@@ -12,7 +12,7 @@
 // ما يسجّل اطلاعًا (قراءة الكتاب، فتح ملف مشارك، شهادة التحقق) ليس هنا، فإعادته تكرر سجله
 export const LEADERS_READS = new Set([
   // مفتوحة (بلا جلسة)
-  'system.ping', 'org.info', 'eco.tool.state', 'eco.origin', 'rater.get', 'sponsor.get', 'outcome.get', 'offer.get',
+  'system.ping', 'org.info', 'eco.tool.state', 'eco.origin', 'rater.get', 'sponsor.get', 'outcome.get', 'agreement.get', 'offer.get',
   // تذكرة PDF: تُصدر توقيعًا مؤقتًا ولا تكتب شيئًا (الجلسة تُفحص داخلها)
   'pdf.ticket',
   // المشارك. me يحمل الرئيسية كلها في الإقلاع (with_home)، وهو الطلب الذي صُمم له هذا كله
@@ -99,7 +99,7 @@ export const NO_REPLAY = new Set([
   'me.export', 'handbook.export', 'coord.cohort-export', 'coord.doc-export', 'coord.participants-export', 'xp.participants-export', ...LEADERS_ADMIN_LOGGED_READS,
   'auth.start', 'auth.verify', 'auth.google', 'coord.auth-start', 'coord.auth-verify', 'passkey.auth-options', 'passkey.auth-verify',
   'xp.auth-start', 'xp.auth-verify', 'xp.auth-google', 'workshop.scan', 'cert.verify', 'public.get', 'doc.verify', 'rater.submit', 'sponsor.submit', 'share.get', 'share.note',
-  'outcome.submit', 'expert.apply', 'offer.respond', 'cron.reminders', 'cron.expert-offers',
+  'outcome.submit', 'agreement.confirm', 'expert.apply', 'offer.respond', 'cron.reminders', 'cron.expert-offers',
   // أحداث الإخفاق من جهة العميل (المرحلة 4): مفتوحة، ويرسلها telemetry.js بـfetch مباشرة لا postAction، فلا إعادة ولا مفتاح
   'client.event',
   'me.switch', 'xp.switch', 'coord.switch', 'upload.url', 'pay.checkout', 'capstone.share-create', 'admin.demo-open', 'admin.mail-login-link', 'xp.workshop-qr',

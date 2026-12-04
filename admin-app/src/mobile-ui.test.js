@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import postcss from 'postcss';
-import { applyMobileUi, canToggleMobileUi, readMobileUi, writeMobileUi } from './mobile-ui.js';
+import { applyMobileUi, canToggleMobileUi, phoneUiNow, readMobileUi, writeMobileUi } from './mobile-ui.js';
 
 const css = readFileSync(join(__dirname, 'mobile-ui.css'), 'utf8');
 const SCOPE = ':root[data-mobile-ui="on"]';
@@ -44,5 +44,13 @@ describe('علم طبقة الهاتف', () => {
     const el = { a: {}, setAttribute(k, v) { this.a[k] = v; }, removeAttribute(k) { delete this.a[k]; } };
     applyMobileUi(true, el); expect(el.a['data-mobile-ui']).toBe('on');
     applyMobileUi(false, el); expect(el.a['data-mobile-ui']).toBeUndefined();
+  });
+  it('سلوك الطبقة في JSX يعمل بالعلم وعرض الهاتف معًا، وبغيرهما الشجرة القديمة', () => {
+    const doc = (on) => ({ documentElement: { getAttribute: (k) => (k === 'data-mobile-ui' && on ? 'on' : null) } });
+    const win = (phone) => ({ matchMedia: (q) => ({ matches: phone && q === '(max-width: 640px)' }) });
+    expect(phoneUiNow(doc(true), win(true))).toBe(true);
+    expect(phoneUiNow(doc(true), win(false))).toBe(false);
+    expect(phoneUiNow(doc(false), win(true))).toBe(false);
+    expect(phoneUiNow(doc(true), {})).toBe(false);
   });
 });

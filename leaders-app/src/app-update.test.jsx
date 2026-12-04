@@ -197,7 +197,7 @@ describe('إعادة التحميل عند التنقل الداخلي', () => {
     expect(read('leaders-app/src/unsaved.js')).toContain('registerUnsaved(() => latest.current.dirty)');
     expect(read('leaders-app/src/screens/Lab.jsx')).toContain('useUnsavedFlag(() => dirty.current)');
     expect(read('leaders-app/src/screens/Assessment.jsx')).toContain('useUnsavedFlag(Object.keys(pending).length > 0 || saving > 0)');
-    expect(read('admin-app/src/ui.jsx')).toMatch(/export function useGuardedClose\(dirty, onClose\) \{\n {2}const \{ confirm \} = useUI\(\);\n {2}useUnsavedFlag\(dirty\);/);
+    expect(read('admin-app/src/ui.jsx')).toMatch(/export function useUnsavedGuard\(dirty, onClose, \{ open = true, back = true \} = \{\}\) \{\n {2}const \{ confirm \} = useUI\(\);\n {2}useUnsavedFlag\(dirty\);/);
     const app = read('leaders-app/src/App.jsx');
     expect(app).toMatch(/const go = useCallback\(\(v, fromHistory = false, \{ reloadable = true \} = \{\}\) => \{[\s\S]{0,600}if \(reloadable && viewRef\.current !== v\) \{ if \(reloadOnNavigate\(appUpdate\(\), \{ to: \(\) => urlForView\(location\.href, v\) \}\)\) return; \}\n\s*else appUpdate\(\)\?\.check\(\);/);
     // تنقل يحمل حالة لا يحملها الرابط لا يعيد التحميل: أداة بعينها، وباب في الكتاب، والعودة إلى فصل المبادرة

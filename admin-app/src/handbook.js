@@ -8,7 +8,7 @@ import { RUBRIC_SCALE, rubricLevelAr, SUBMISSION_STATUS_ADMIN, TRACK_COUNT } fro
 
 export { filterHandbookMd, lintHandbookMd, lintQuiz, parseQuiz };
 export const RANK = { beginner: 1, intermediate: 2, advanced: 3 };
-export const FTYPE = { text: 'نص قصير', textarea: 'نص طويل', select: 'اختيار', table: 'جدول' };
+export const FTYPE = { text: 'نص قصير', textarea: 'نص طويل', select: 'اختيار', table: 'جدول', date: 'تاريخ' };
 export const HB_VIEWS = [['chapters', 'الأبواب'], ['models', 'النماذج التعليمية'], ['preview', `الكتاب الأم والكتب الـ${TRACK_COUNT}`], ['reviews', 'التقييم']];
 export const SUB_FILTER = [...['submitted', 'reviewed', 'returned'].map((k) => [k, SUBMISSION_STATUS_ADMIN[k]]), ['', 'الكل']];
 export const QUIZ_TEMPLATE = 'س: نص السؤال\n- خيار\n* الخيار الصحيح\n- خيار\nلماذا: شرح قصير';
