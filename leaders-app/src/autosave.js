@@ -31,6 +31,10 @@ export function createAutosave({ save, enabled = () => true, delay = AUTOSAVE_MS
   let v = 0;
   let savedV = 0;
   let inflight = null;
+  // كل طلب في الطريق، لا آخرها وحده: طلب المغادرة يُرسل والعادي جارٍ، فينتظرهما الحفظ التالي معًا ولا يسبق أحدهما
+  const running = new Set();
+  // جيل الحالة: reset يبدأ جيلًا جديدًا، فرد طلب من جيل سابق لا يعلّم ما بعده محفوظًا
+  let gen = 0;
   let timer = null;
   let fails = 0;
   let finalErr = null;
@@ -39,7 +43,7 @@ export function createAutosave({ save, enabled = () => true, delay = AUTOSAVE_MS
   let held = false;
   let stopped = false;
 
-  const state = () => ({ dirty: savedV < v, saving: !!inflight, error: !!(fails || finalErr), retrying: !!fails && !finalErr && !!timer, final: finalErr, savedAt });
+  const state = () => ({ dirty: savedV < v, saving: running.size > 0, error: !!(fails || finalErr), retrying: !!fails && !finalErr && !!timer, final: finalErr, savedAt });
   const emit = () => { try { onChange?.(state()); } catch { /* الواجهة لا تكسر الحفظ */ } };
   const clear = () => { if (timer != null) { T.clear(timer); timer = null; } };
   const schedule = (ms) => {
@@ -51,12 +55,17 @@ export function createAutosave({ save, enabled = () => true, delay = AUTOSAVE_MS
   async function send(keepalive) {
     const sentV = v;
     const body = value;
+    const g = gen;
+    // طلب مغادرة أُرسل وطلب آخر في الطريق: الخادم يستبدل الإجابات كلها بلا رقم نسخة، فقد يُكتب الأقدم بعده فيغلبه.
+    // نجاحه لا يُعد حفظًا لنسخته، فيتبعه حفظ عادي لأحدث نسخة بعد انتهاء الطلبين إن بقيت الصفحة
+    const overlapped = running.size > 0;
     const p = (async () => {
       let r;
       try { r = await save(body, { keepalive }); } catch { r = null; }
+      if (g !== gen) return false;
       if (!r || typeof r !== 'object') r = { success: false, code: 'network' };
       if (r.success) {
-        if (sentV > savedV) savedV = sentV;
+        if (sentV > savedV && !(keepalive && overlapped)) savedV = sentV;
         fails = 0; finalErr = null; lastErr = null; savedAt = now();
         try { onSaved?.(r); } catch { /* الواجهة لا تكسر الحفظ */ }
         // ما كُتب أثناء الطلب يُحفظ بعده بالمهلة نفسها
@@ -68,8 +77,9 @@ export function createAutosave({ save, enabled = () => true, delay = AUTOSAVE_MS
       return false;
     })();
     inflight = p;
+    running.add(p);
     emit();
-    try { return await p; } finally { if (inflight === p) inflight = null; emit(); }
+    try { return await p; } finally { running.delete(p); if (inflight === p) inflight = null; emit(); }
   }
 
   /**
@@ -90,6 +100,7 @@ export function createAutosave({ save, enabled = () => true, delay = AUTOSAVE_MS
         if (!ok && savedV < v) return false;
         continue;
       }
+      if (running.size) { await Promise.all([...running].map((x) => x.catch(() => false))); continue; }
       if (savedV >= v && !forced) return true;
       // عملية حصرية جارية (التقديم) ترسل أحدث نسخة بنفسها: لا حفظ مسودة معها
       if (held) return false;
@@ -107,13 +118,13 @@ export function createAutosave({ save, enabled = () => true, delay = AUTOSAVE_MS
       emit();
     },
     /** قيمة محمّلة من الخادم: محفوظة كما هي */
-    reset(next, at = null) { clear(); value = next; v = 0; savedV = 0; fails = 0; finalErr = null; lastErr = null; if (at) savedAt = at; emit(); },
+    reset(next, at = null) { clear(); gen += 1; inflight = null; running.clear(); value = next; v = 0; savedV = 0; fails = 0; finalErr = null; lastErr = null; if (at) savedAt = at; emit(); },
     flush,
     /** عملية حصرية (التقديم): تنتظر الطلب الجاري وتوقف الجدولة حتى تنتهي. fn(version) يعيد رد الخادم؛ نجاحه يعلّم تلك النسخة محفوظة */
     async exclusive(fn) {
       held = true; clear();
       try {
-        while (inflight) await inflight.catch(() => false);
+        while (inflight || running.size) await Promise.all([inflight, ...running].filter(Boolean).map((x) => x.catch(() => false)));
         const sentV = v;
         const r = await fn();
         if (r?.success) { if (sentV > savedV) savedV = sentV; fails = 0; finalErr = null; lastErr = null; savedAt = now(); }

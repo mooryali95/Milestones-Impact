@@ -136,6 +136,55 @@ describe('autosave: لا يضيع آخر تعديل', () => {
     expect(S.calls[0].opts).toEqual({ keepalive: false });
   });
 
+  it('طلب المغادرة مع طلب جارٍ لا يُعد حفظًا: يبقى غير محفوظ حتى يحفظ طلب عادي أحدث نسخة بعد انتهاء الطلبين', async () => {
+    const T = clock(); const S = server();
+    const a = createAutosave({ save: S.save, timers: T });
+    a.reset({ x: '' });
+    a.edit({ x: 'a' }); await T.tick(AUTOSAVE_MS);
+    a.edit({ x: 'ab' });
+    a.flush({ keepalive: true });
+    expect(S.calls).toHaveLength(2);
+    // الخادم قد يكتب الأقدم بعد الأحدث: نجاح طلب المغادرة ثم الأقدم لا يجعل الصفحة «محفوظة»
+    S.calls[1].resolve(ok); await settle();
+    expect(a.state().dirty).toBe(true);
+    S.calls[0].resolve(ok); await settle();
+    expect(a.state().dirty).toBe(true);
+    await T.tick(AUTOSAVE_MS);
+    expect(S.calls).toHaveLength(3);
+    expect(S.calls[2]).toMatchObject({ value: { x: 'ab' }, opts: { keepalive: false } });
+    S.calls[2].resolve(ok); await settle();
+    expect(a.state()).toMatchObject({ dirty: false, saving: false });
+  });
+
+  it('الحفظ العادي التالي ينتظر كل طلب في الطريق، لا آخرها وحده', async () => {
+    const T = clock(); const S = server();
+    const a = createAutosave({ save: S.save, timers: T });
+    a.reset({ x: '' });
+    a.edit({ x: 'a' }); await T.tick(AUTOSAVE_MS);
+    a.edit({ x: 'ab' });
+    a.flush({ keepalive: true });
+    S.calls[1].resolve(ok); await settle();
+    // الطلب الأول ما زال في الطريق: لا طلب ثالث قبله
+    await T.tick(AUTOSAVE_MS);
+    expect(S.calls).toHaveLength(2);
+    expect(a.state().saving).toBe(true);
+    S.calls[0].resolve(ok); await settle(); await settle();
+    expect(S.calls).toHaveLength(3);
+    S.calls[2].resolve(ok); await settle();
+    expect(a.state().dirty).toBe(false);
+  });
+
+  it('طلب أُرسل قبل reset لا يعلّم ما بعده محفوظًا', async () => {
+    const T = clock(); const S = server();
+    const a = createAutosave({ save: S.save, timers: T });
+    a.reset({ x: '' });
+    a.edit({ x: 'a' }); await T.tick(AUTOSAVE_MS);
+    a.reset({ x: 'b' });
+    a.edit({ x: 'bc' });
+    S.calls[0].resolve(ok); await settle();
+    expect(a.state().dirty).toBe(true);
+  });
+
   it('«احفظ الآن» يرسل ولو لم يتغير شيء', async () => {
     const T = clock(); const S = server();
     const a = createAutosave({ save: S.save, timers: T });
