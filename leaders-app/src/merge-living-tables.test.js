@@ -36,7 +36,7 @@ async function seed(db) {
     ($1, $3, 1, 'baseline', '{}', 'auto'), ($2, $3, 2, 'submit', '{}', null)`, [DV, DV2, D]);
   const ins = (p, v, kind, d) => db.query(`insert into leaders.capstone_assessments (participant_id, version_id, kind, decision, score, rubric_fingerprint, scale)
     values ($1, $2, $3, $4, 75, 'X', '1:linear')`, [p, v, kind, d]);
-  await ins(K, null, 'ai', 'accept'); await ins(D, DV, 'expert', 'baseline'); await ins(D, DV2, 'expert', 'request');
+  await ins(K, null, 'expert', 'accept'); await ins(D, DV, 'expert', 'baseline'); await ins(D, DV2, 'expert', 'request');
   await db.query(`insert into leaders.capstone_change_requests (participant_id, scope, chapters, reason, due_date, source, version_id, status, closed_at, close_version_id) values
     ($1, 'chapters', '{raid}', 'وضّح المالك', '2027-01-01', 'expert', null, 'open', null, null),
     ($2, 'whole', '{}', 'أعد الصياغة', '2027-01-01', 'admin', $3, 'open', null, null),
