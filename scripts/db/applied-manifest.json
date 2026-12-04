@@ -248,6 +248,9 @@
     "20261204100000_leaders_capstone_assessments": "359af77bbd1ccb843d5929cc9adc3184f29971a03f8ac26509aa206fb01e7349",
     "20261204100100_leaders_capstone_baseline": "4ed3ab9d24a3cf0701f8ac8ecd0aaaf39a71928525bc810f6448f054fd2d7da6",
     "20261204100200_leaders_capstone_change_requests": "bad8f95002e53dd0bb4db187eca4e6af9a2be7501fcb0881a43e6dafc39114b1",
+    "20261204120000_leaders_capstone_ai_suggest": "e45c12424c7a01414347cae4c09f1e3a6d1fd8d58344eae18029ae47868a9f8a",
+    "20261204120100_leaders_capstone_second_opinion": "038b75525c793a569d63c476f5e7957d98605d068b630e093c5db4c55b23494c",
+    "20261204140000_leaders_merge_living_tables": "7eaf3de1f9aa3b5d0a0beabaa1912c5316eaa46a99cea64987efcefdc06589e7",
     "20261204150000_capstone_approval_provenance": "c5468ed7475c4c97e6068528847e1073ff71545c0f6983f631e62e07cd486bfb"
   }
 }
