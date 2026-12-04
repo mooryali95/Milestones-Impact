@@ -277,12 +277,15 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   };
   const leaveOpen = () => (leaveRef.current ? leaveRef.current() : true);
   const backFromChapter = () => { setOpen(null); load(); window.scrollTo({ top: 0 }); };
+  // كل مخرج من الفصل (رابط الرجوع، وخط الوثيقة) يمر بحفظه الصريح كالسابق والتالي: ينتظره ثم ينتقل ويعيد التحميل بعده،
+  // وفشله يبقي الفصل مفتوحًا وخطأ الحفظ ظاهرًا، فلا يضيع ما كُتب ولا تُعرض الوثيقة بحال قديمة
+  const leaveThen = async (to) => { if ((await leaveOpen()) !== false) to(); };
   if (open) {
     return (
       <div className="page">
         <AssistantContext.Provider value={assistant}>
-        <ModelView key={open} id={open} name={me.participant.full_name} backLabel="وثيقة مبادرتك" onBack={() => { setOpen(null); load(); }} onPoints={() => {}}
-          nav={d?.success ? <Spine sections={d.sections} checks={d.checks} card={d.card} status={d.capstone.status} current={open} fresh={fresh} onOpen={go} onHandbook={onHandbook} /> : null}
+        <ModelView key={open} id={open} name={me.participant.full_name} owner={me.participant.id} backLabel="وثيقة مبادرتك" onBack={() => leaveThen(backFromChapter)} onPoints={() => {}}
+          nav={d?.success ? <Spine sections={d.sections} checks={d.checks} card={d.card} status={d.capstone.status} current={open} fresh={fresh} onOpen={(x) => leaveThen(() => go(x))} onHandbook={onHandbook} /> : null}
           chapter={d?.success ? { ...chapterCtx(open), compactNav: <ChapterNav compact sections={d.sections} current={open} onBeforeLeave={leaveOpen} onGo={go} onBack={backFromChapter} /> } : null} leaveRef={leaveRef} />
         {/* السابق والتالي بترتيب الفصول، أيًا كانت حال التقديم. الانتقال ينتظر حفظ الفصل صريحًا، وفشله يبقيه مكانه */}
         {d?.success && <ChapterNav sections={d.sections} current={open} onBeforeLeave={leaveOpen} onGo={go} onBack={backFromChapter} />}
@@ -362,7 +365,11 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const submit = async () => {
     setAskSubmit(false);
     setBusy('submit'); setMsg(null);
-    if (!summaryLocked && summary !== (c.summary || '')) await call('capstone.summary', { summary });
+    // الملخص يُحفظ قبل التقديم، وتعذّر حفظه يوقف التقديم ويبقي ما كُتب: لا تُقدَّم الوثيقة بملخص قديم
+    if (!summaryLocked && summary !== (c.summary || '')) {
+      const sv = await call('capstone.summary', { summary });
+      if (!sv.success) { setBusy(''); return setMsg({ err: sv.message || 'تعذّر حفظ الملخص، فلم تُقدَّم الوثيقة. حاول مرة أخرى' }); }
+    }
     const r = await call('capstone.submit', { attest });
     setBusy('');
     if (!r.success) return setMsg({ err: r.message });

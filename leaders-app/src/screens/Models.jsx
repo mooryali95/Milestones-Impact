@@ -8,7 +8,8 @@ import React, { createContext, Fragment, useContext, useEffect, useId, useMemo, 
 import { call } from '../api.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { ErrorBox, isoLtr } from '../ui.jsx';
-import { useUnsavedGuard } from '../unsaved.js';
+import { drafts, useUnsavedGuard } from '../unsaved.js';
+import { createAutosave, restoreBackup } from '../autosave.js';
 import { canStart, GUIDANCE_AR, GUIDANCE_PREFS, guidanceView, guideFor, nearExample, readGuidancePref, starterFor, takeWhyOnce, untouchedStarters, writeGuidancePref } from '../guide.js';
 import AskExpert from './AskExpert.jsx';
 import { FieldAsk, GateLine } from './Assistant.jsx';
@@ -404,14 +405,29 @@ function MethodRef({ m, v, withSteps, withWhen = true }) {
 // nav: شريط التنقل بين فصول وثيقة المبادرة حين يُفتح النموذج فصلًا منها (InitiativeMap.jsx)
 // chapter: فصل في «الوثيقة الحية» (Capstone.jsx): { where، nextId، nextTitle، unitLast، onNext(id) }. الفصل غير البطاقة يُنهى ولا يُقدَّم:
 // «أنهيت الفصل ← التالي» يحتسبه ونقاطه فورًا وينتقل، وملاحظة الخبير سطر في أعلاه لا قفل (اعتمده المالك 2026-11-25)
-export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة النماذج', nav = null, chapter = null, leaveRef = null }) {
+// owner: معرّف المشارك، يميّز نسخة الجلسة الاحتياطية لما لم يُحفظ عن حساب آخر في التبويب نفسه
+export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة النماذج', nav = null, chapter = null, leaveRef = null, owner = '' }) {
   const [focus, setFocus] = useState(false);
   const [d, setD] = useState(null);
   const [answers, setAnswers] = useState({});
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState(null);
-  const [dirty, setDirty] = useState(false);
-  const [savedAt, setSavedAt] = useState(null);
+  // حالة الحفظ كلها من وحدة الحفظ التلقائي (autosave.js): غير محفوظ، وجارٍ، وخطأ تُعاد محاولته، ووقت آخر حفظ
+  const [auto0, setAutoState] = useState({ dirty: false, saving: false, error: false, retrying: false, savedAt: null });
+  const { dirty, savedAt, saving, retrying } = auto0;
+  const saveErr = auto0.error;
+  const answersRef = useRef({});
+  const baseRef = useRef(null);
+  const autoRef = useRef(false);
+  const backupKey = owner ? `model:${owner}:${id}` : null;
+  const modelIdRef = useRef(null);
+  const [saver] = useState(() => createAutosave({
+    save: (answers, { keepalive }) => call('models.save', { id: modelIdRef.current, answers, submit: false }, keepalive ? { keepalive: true } : null),
+    // نموذج مقدَّم أو معتمد لا يُحفظ آليًا: تعديله يُرسل بزر «تحديث التقديم» أو «احفظ الآن» كما كان
+    enabled: () => autoRef.current,
+    onChange: setAutoState,
+    onSaved: (r) => { if (r.submission) { baseRef.current = r.submission.updated_at || baseRef.current; setD((x) => (x ? { ...x, submission: r.submission } : x)); } },
+  }));
   const [attempt, setAttempt] = useState(0);
   const [asking, setAsking] = useState(false);
   // تلميحات ما قبل التسليم: تُعرض مرة، و«سلّم على أي حال» يمضي. لا تمنع التسليم أبدًا
@@ -425,12 +441,10 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
     el.focus?.({ preventScroll: true });
   }, [hints, msg]);
-  // فشل الحفظ (التلقائي أو اليدوي) يُقال ولا يُسكت عنه، وبجانبه «أعد المحاولة»
-  const [saveErr, setSaveErr] = useState(false);
+  // فشل الحفظ (التلقائي أو اليدوي) يُقال ولا يُسكت عنه، وبجانبه «أعد المحاولة» (saveErr أعلاه)
   // بعد محاولة الإنهاء تُعلَّم الحقول المطلوبة الناقصة (aria-invalid)
   const [tried, setTried] = useState(false);
-  // الحفظ التلقائي الجاري الآن (حالة الحفظ نفسها، لا حالة ثانية): يُقرأ في شريط الحفظ «جارٍ الحفظ»
-  const [saving, setSaving] = useState(false);
+  // الحفظ التلقائي الجاري الآن (saving أعلاه، حالة الحفظ نفسها): يُقرأ في شريط الحفظ «جارٍ الحفظ»
   // ملخص الأخطاء (GOV.UK error summary): يظهر بعد محاولة إنهاء فيها مطلوب ناقص، ويأخذ التركيز في كل محاولة
   const [sumTry, setSumTry] = useState(0);
   const sumRef = useRef(null);
@@ -473,9 +487,18 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     call('models.get', { id }).then((r) => {
       if (!r.success) return setMsg({ err: r.message });
       setMsg(null);
+      modelIdRef.current = r.model?.id || null;
       setD(r);
-      setAnswers(r.submission?.answers || {});
-      if (r.submission?.updated_at) setSavedAt(new Date(r.submission.updated_at));
+      const loaded = r.submission?.answers || {};
+      answersRef.current = loaded; setAnswers(loaded);
+      saver.reset(loaded, r.submission?.updated_at ? new Date(r.submission.updated_at) : null);
+      baseRef.current = r.submission?.updated_at || null;
+      // ما بقي في الجلسة لم يؤكد الخادم حفظه حين أُغلق الفصل: يعود ويُحفظ، ما لم يُحفظ على الخادم بعده ما هو أحدث
+      const back = backupKey ? restoreBackup(drafts.take(backupKey), r.submission) : null;
+      if (back && !r.capstone?.locked && (!r.submission || ['draft', 'returned'].includes(r.submission.status))) {
+        answersRef.current = back; setAnswers(back); saver.edit(back);
+        setMsg({ ok: 'أعدنا ما كتبته قبل أن تغادر هذا الفصل، ونحفظه الآن.' });
+      }
     });
   }, [id, attempt]);
 
@@ -483,28 +506,37 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   // فصل في وثيقة مسلّمة أو معتمدة: يُقرأ ولا يُعدَّل حتى تعود الوثيقة
   const capLocked = !!d?.capstone?.locked;
   const auto = d && !capLocked && (!s || s.status === 'draft' || s.status === 'returned');
-  // حفظ تلقائي للمسودة بعد ثوانٍ من آخر تعديل
+  autoRef.current = !!auto;
+  // مغادرة الشاشة داخل التطبيق قبل أن يلحقها الحفظ: يُرسل فورًا بطلب يكمل بعد الإغلاق، وتبقى نسخة في الجلسة تعود عند
+  // فتح الفصل إن لم يصل الحفظ. وإغلاق الصفحة وفيها ما لم يُحفظ يحذّر
+  useUnsavedGuard(dirty && !!auto, () => {
+    if (backupKey) drafts.save(backupKey, { base: baseRef.current, answers: answersRef.current });
+    saver.flush({ keepalive: true });
+  });
+  // إخفاء الصفحة (تبديل التطبيق على الهاتف، قفل الشاشة، إغلاق التبويب) يرسل ما لم يُحفظ فورًا، وعودة الاتصال تعيد ما تعذّر
   useEffect(() => {
-    if (!dirty || !auto) return undefined;
-    const t = setTimeout(async () => {
-      setSaving(true);
-      const r = await call('models.save', { id: d.model.id, answers, submit: false });
-      setSaving(false);
-      if (r.success) { setSaveErr(false); setDirty(false); setSavedAt(new Date()); setD((x) => ({ ...x, submission: r.submission })); } else setSaveErr(true);
-    }, 2500);
-    return () => clearTimeout(t);
-  }, [answers, dirty, auto, d]);
-  // مغادرة الشاشة قبل أن يلحقها الحفظ التلقائي تدفع المسودة، وإغلاق الصفحة يحذّر
-  useUnsavedGuard(dirty && !!auto, () => call('models.save', { id: d.model.id, answers, submit: false }));
-  // حفظ صريح قبل التنقل بين الفصول (ChapterNav): بمسار الحفظ نفسه، وفشله يُظهر خطأ الحفظ ويمنع الانتقال
-  if (leaveRef) leaveRef.current = async () => {
-    if (!dirty || !auto) return true;
-    setSaving(true);
-    const r = await call('models.save', { id: d.model.id, answers, submit: false }).catch(() => ({ success: false }));
-    setSaving(false);
-    if (!r.success) { setSaveErr(true); return false; }
-    setSaveErr(false); setDirty(false); setSavedAt(new Date()); setD((x) => ({ ...x, submission: r.submission }));
-    return true;
+    const away = () => { if (autoRef.current && saver.state().dirty) saver.flush({ keepalive: true }); };
+    const vis = () => { if (document.visibilityState === 'hidden') away(); };
+    const back = () => saver.online();
+    saver.start();
+    window.addEventListener('pagehide', away);
+    document.addEventListener('visibilitychange', vis);
+    window.addEventListener('online', back);
+    return () => {
+      window.removeEventListener('pagehide', away);
+      document.removeEventListener('visibilitychange', vis);
+      window.removeEventListener('online', back);
+      saver.stop();
+    };
+  }, []);
+  // حفظ صريح قبل التنقل بين الفصول والرجوع إلى الوثيقة (Capstone.jsx): ينتظر الحفظ الجاري ثم يحفظ أحدث نسخة،
+  // وفشله يُظهر خطأ الحفظ ويمنع الانتقال
+  if (leaveRef) leaveRef.current = async () => (auto ? saver.flush() : true);
+  // مغادرة الحقل إلى خارج الورقة تحفظ الآن لا بعد المهلة
+  const blurSave = (e) => {
+    if (!auto || !saver.state().dirty) return;
+    if (e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return;
+    saver.flush();
   };
 
   // فشل التحميل: إعادة المحاولة والرجوع، لا رسالة وحدها (فحص الجاهزية p-entry-5)
@@ -544,12 +576,14 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     }
     setHints(null);
     setBusy(submit ? 'submit' : 'save'); setMsg(null);
-    const r = await call('models.save', { id: m.id, answers, submit });
+    // «احفظ الآن» بمسار الحفظ التلقائي نفسه (طلب واحد في الطريق، أحدث نسخة). والتقديم ينتظر الحفظ الجاري ويوقف الجدولة
+    // حتى يرد، فلا يصل حفظ مسودة أقدم بعده
+    let r;
+    if (submit) r = await saver.exclusive(() => call('models.save', { id: m.id, answers: answersRef.current, submit: true }));
+    else r = (await saver.flush({ force: true })) ? { success: true } : (saver.lastError() || { success: false });
     setBusy('');
-    if (!r.success) { if (!submit) setSaveErr(true); return setMsg({ err: r.message }); }
-    setSaveErr(false);
-    setD({ ...d, submission: r.submission });
-    setDirty(false); setSavedAt(new Date());
+    if (!r.success) return setMsg({ err: r.message || 'تعذّر الحفظ، حاول مرة أخرى' });
+    if (r.submission) { baseRef.current = r.submission.updated_at || baseRef.current; setD((x) => ({ ...x, submission: r.submission })); }
     if (submit && living) {
       onPoints(r);
       if (chapter?.nextId) return chapter.onNext(chapter.nextId, r.gained);
@@ -563,7 +597,9 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
     const prev = answers[k];
     if (!restoring && isDestructive(prev, v)) setUndo({ k, prev, at: Date.now() });
     else if (undo?.k === k) setUndo(null); // تعديل بعد الحذف في الحقل نفسه: التراجع لا يمحو ما كُتب بعده
-    setAnswers((a) => ({ ...a, [k]: v })); setDirty(true);
+    const next = { ...answersRef.current, [k]: v };
+    answersRef.current = next;
+    setAnswers(next); saver.edit(next);
   };
   const restore = () => {
     if (!undo) return;
@@ -629,7 +665,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
       </header>
 
       <div className={`model-grid${aside ? '' : ' solo'}`}>
-        <form className="model-form wsheet" onSubmit={(e) => { e.preventDefault(); save(true); }}>
+        <form className="model-form wsheet" onBlur={blurSave} onSubmit={(e) => { e.preventDefault(); save(true); }}>
           <header className="ws-head">
             <img src={logoDark} alt="Milestone Impact" />
             <div><span>ورقة عمل · {codeOf(m)}</span><b>{m.title_ar}</b></div>
@@ -755,7 +791,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
                 'cap-locked': 'فصل في وثيقة مقدَّمة للمراجعة',
                 locked: 'البطاقة معتمدة ومغلقة',
                 saving: 'جارٍ الحفظ…',
-                error: <span className="ws-save-err">لم يُحفظ، وما كتبته باقٍ في هذه الصفحة. <button type="button" className="link small" disabled={!!busy} onClick={() => save(false)}>أعد المحاولة</button></span>,
+                // الإخفاق العابر تُعاد محاولته تلقائيًا (autosave.js)، فيُقال ذلك؛ والزر يعيدها الآن
+                error: <span className="ws-save-err" data-retrying={retrying ? 'true' : 'false'}>{retrying ? 'لم يُحفظ بعد، ونعيد المحاولة تلقائيًا. ما كتبته باقٍ في هذه الصفحة.' : 'لم يُحفظ، وما كتبته باقٍ في هذه الصفحة.'} <button type="button" className="link small" disabled={!!busy} onClick={() => save(false)}>أعد المحاولة</button></span>,
                 dirty: 'تعديلات غير محفوظة…',
                 saved: `محفوظ ${savedAt?.toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}`,
                 idle: 'يُحفظ تلقائيًا أثناء الكتابة',
@@ -806,7 +843,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
 const FILTERS = [['all', 'الكل'], ['new', CHAPTER_STATUS_AR.empty], ['draft', CHAPTER_STATUS_AR.draft], ['submitted', CHAPTER_STATUS_AR.submitted], ['reviewed', CHAPTER_STATUS_AR.reviewed]];
 const stateOf = (m) => (!m.submission ? 'new' : m.submission.status === 'returned' ? 'draft' : m.submission.status);
 
-export function Models({ name, onPoints, openKey = null, onCapstone = null }) {
+export function Models({ name, onPoints, openKey = null, onCapstone = null, owner = '' }) {
   const [d, setD] = useState(null);
   const [open, setOpen] = useState(null);
   const [filter, setFilter] = useState('all');
@@ -822,7 +859,7 @@ export function Models({ name, onPoints, openKey = null, onCapstone = null }) {
     else if (m) setOpen(m.id);
   }, [d, openKey]);
 
-  if (open) return <ModelView id={open} name={name} onBack={() => { setOpen(null); load(); }} onPoints={onPoints} />;
+  if (open) return <ModelView id={open} name={name} owner={owner} onBack={() => { setOpen(null); load(); }} onPoints={onPoints} />;
   if (!d) return <div className="center-load"><div className="spinner" /></div>;
   if (!d.success) return <div className="alert err">{d.message}</div>;
   const all = d.models;

@@ -50,11 +50,11 @@ export async function parse(r) {
 // تعذّر الاتصال تميز الجهاز بلا اتصال، والكتابة التي لا يُعرف مصيرها («تعذّر التأكد، تحقّق قبل الإعادة»). الرمز يبقى
 // network في الحالات كلها، فما يعيد المحاولة به (القاعة والحضور) يعمل كما كان، وoffline وuncertain علامتان إضافيتان
 // opts اختياري لطلب يحتاج سياسة شبكة غير سياسة نوعه (تذكرة العبور، eco-cross.js): net تُدمج في سياسة الإعادة (مهلة وميزانية)،
-// وseen تُبلَّغ برمز حالة الرد. الجلسة والترويسات والرصد كما هي في كل طلب
+// وseen تُبلَّغ برمز حالة الرد، وkeepalive لطلب يكمل بعد إغلاق الصفحة (حفظ المغادرة، autosave.js). الجلسة والترويسات والرصد كما هي في كل طلب
 export async function send(action, token, body = {}, opts = null) {
   // كل إخفاق شبكة أو خادم يُسجَّل حدثًا صغيرًا بنوعه واسم الفعل وعدد المحاولات (telemetry.js، المرحلة 4)، بلا رمز ولا جسم
   try {
-    const { r } = await postAction('leaders-api', { action, token, ...body }, opts?.net || {});
+    const { r } = await postAction('leaders-api', { action, token, ...body }, { ...(opts?.net || {}), ...(opts?.keepalive && { keepalive: true }) });
     opts?.seen?.(r.status);
     const res = await parse(r);
     const kind = failureOf(r.status, res);
