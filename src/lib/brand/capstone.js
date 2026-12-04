@@ -9,7 +9,7 @@ import { bars, callout, esc, kpis, points, raw, section, stripBidi, table, SOFT_
 import { costLabel, dateAr, displayPages, isClosingSection, pageNumberOf, parseDate, parseNumber, CHAPTER_STANDING_AR, PRIORITY_WEIGHT, RISK_HIGH, RISK_MID, RUBRIC, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CHECKPOINT_STATUS_AR } from '../../../supabase/functions/leaders-api/tracking.js';
 
-import { CHAPTER_STANDING_NOTE_AR, CONFIDENTIAL_AR, DIM_AR, DOC_CHARTER_NOTE_AR, DOC_LIVE_AR, DOC_RIGHTS_AR, DOC_SEND_STAMP_AR, DOC_SUMMARY_AR, DOC_TEXT, DOC_WORKING_AR, docRecommendAr, SEND_SECTIONS, LEVEL_AR as LVL, LEVELS as LEVEL_LIST, REVIEW_ANNEX_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { CHAPTER_STANDING_NOTE_AR, CONFIDENTIAL_AR, DIM_AR, DOC_CHARTER_NOTE_AR, DOC_LIVE_AR, DOC_RIGHTS_AR, DOC_SAVED_AR, DOC_SEND_STAMP_AR, DOC_SUMMARY_AR, DOC_TEXT, DOC_WORKING_AR, docRecommendAr, SEND_SECTIONS, LEVEL_AR as LVL, LEVELS as LEVEL_LIST, REVIEW_ANNEX_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { benefitsOf, businessCase, charterData, execSummary, launchPlan } from '../../../supabase/functions/leaders-api/business-case.js';
 import { chapterInfo, groupByPhase, termsIn } from '../../../supabase/content/initiative-guide/v1/anatomy.js';
 import { BOARDS, costBarsSvg, ganttLegend, ganttSvg, networkLegend, networkSvg, sCurveSvg, scheduleModel } from './visuals.js';
@@ -592,7 +592,7 @@ function summaryBlock(doc, { example, approved, send, glance, funding }) {
     row(S.period, period, 'الجدول الزمني'),
     sponsor1 && raw(`<b>${esc(S.sponsor)}:</b> ${esc(sponsor1)}`),
   ].filter(Boolean);
-  const draft = approved || example || send ? '' : `<p class="cp-draft">${esc(DOC_TEXT.draftNotice)}</p>`;
+  const draft = approved || example || send || doc.meta?.saved ? '' : `<p class="cp-draft">${esc(DOC_TEXT.draftNotice)}</p>`;
   // نسخة الإرسال: الوصف فقرة افتتاحية بلا صندوق يكرر عنوان الصفحة
   const lead = !x.summary ? '' : send ? `<p class="cp-p cp-lead" style="margin-top:5mm">${esc(x.summary)}</p>` : callout(example ? 'عن المثال' : DOC_SUMMARY_AR, x.summary);
   return section(S.eyebrow, S.title, `${glance}${lead}${points(items, '')}${draft}`);
@@ -614,6 +614,8 @@ export function capstoneReport(input, { appendix = true, annex = false, final = 
   const m = doc.meta || {};
   const secs = doc.sections || [];
   const approved = m.status === 'approved';
+  // نسخة محفوظة من لقطتها (versionDoc في capstone-versions.js): محطتها وتاريخها وبصمتها
+  const saved = m.saved || null;
   // مثال محلول (guide.js): وثيقة تعليمية كاملة، بلا تنبيه المسودة ولا فحوص ولا اعتماد
   const example = !!m.example;
   const count = (key, field) => ((secs.find((s) => s.key === key)?.fields || []).find((f) => f.key === field)?.value || []).filter(filled).length;
@@ -702,19 +704,22 @@ export function capstoneReport(input, { appendix = true, annex = false, final = 
       id: (send ? `${m.ref || 'MI-CP'}` : `${m.ref || 'MI-CP'}-V${m.version || 1}`), kind: 'CP', kindLabel: send ? 'وثيقة المبادرة' : 'Initiative Document',
       // نسخة الإرسال: تسمية الرقم المرجعي على الغلاف بالعربية، ولا وسم لاتيني فوق العنوان
       ...(send ? { refLabel: DOC_TEXT.send.docNo } : {}),
-      footer: footerLine((send ? `${m.ref || 'MI-CP'}` : `${m.ref || 'MI-CP'}-V${m.version || 1}`), mark?.fingerprint), pageAr: true, selfFonts: true,
+      footer: footerLine((send ? `${m.ref || 'MI-CP'}` : `${m.ref || 'MI-CP'}-V${m.version || 1}`), mark?.fingerprint || saved?.fingerprint), pageAr: true, selfFonts: true,
       // ملف العمل بملحقه لمن يعمل عليها؛ وبلا ملحق (القارئ قبل الاعتماد) يُسمّى «وثيقة المبادرة»
       pdfName: pdfFileName(m, example ? 'institutional' : appendix ? 'working' : 'draft', new Date(), { send }),
       // شعار الجهة ولونها على الغلاف وترويسة الصفحات (doc.js)، كما في الوثيقة المؤسسية
       ...(example ? {} : { brand: { name: m.org?.name || null, logo: m.org?.logo || null, color: m.org?.color || null } }),
       eyebrow: example ? 'Leaders Program · Worked example' : send ? 'برنامج القادة' : 'Leaders Program · Capstone', title: m.initiative || 'وثيقة المبادرة',
       subtitle: example ? `مثال محلول لقطاع ${m.org?.name || ''}: هكذا تبدو وثيقة مبادرة مكتملة` : send ? DOC_TEXT.sendSubtitle(m.scope_title) : `وثيقة المبادرة${m.scope_title ? ` (${m.scope_title})` : ''}، أُعدّت في برنامج القادة${m.track?.title ? ` · ${m.track.title}` : ''}`,
-      rows: [['قائد المبادرة', m.participant?.name || '·'], ...placeRow(m), ['الدفعة', m.cohort || '·'], ...(send ? [] : [['الحالة', m.status_title || '·']])].filter(([k, v]) => v !== '·' || k === 'قائد المبادرة'),
+      rows: [['قائد المبادرة', m.participant?.name || '·'], ...placeRow(m), ['الدفعة', m.cohort || '·'], ...(send || saved ? [] : [['الحالة', m.status_title || '·']]),
+        // النسخة المحفوظة: اسم محطتها وتاريخها وبصمتها بدل سطر الحالة (المرحلة الرابعة)
+        ...(saved ? [[DOC_SAVED_AR.row, `${saved.label || DOC_SAVED_AR.stamp}${saved.at ? ` · ${fmt(saved.at)}` : ''}`], [DOC_SAVED_AR.fingerprint, saved.fingerprint || '·']] : [])].filter(([k, v]) => v !== '·' || k === 'قائد المبادرة'),
       // ختم «مسودة عمل» في الغلاف لكل ما لم يُعتمد (doc.js meta.stamp)
-      stamp: approved || example ? null : send ? DOC_SEND_STAMP_AR : final ? DOC_LIVE_AR : !appendix ? null : DOC_WORKING_AR,
+      stamp: approved || example ? null : saved ? DOC_SAVED_AR.stamp : send ? DOC_SEND_STAMP_AR : final ? DOC_LIVE_AR : !appendix ? null : DOC_WORKING_AR,
       confidential: example ? 'مثال تعليمي: مبادرة وجهة وأشخاص افتراضيون' : CONFIDENTIAL_AR, rights: example ? undefined : DOC_RIGHTS_AR,
       closing: example
         ? 'مثال محلول للتعلم منه لا للنقل: اكتب مبادرتك من واقع تعرفه، وقارن بنيتها بهذا المثال.'
+        : saved ? DOC_SAVED_AR.closing(saved.label || DOC_SAVED_AR.stamp, saved.at ? fmt(saved.at) : null)
         : approved
         ? 'وثيقة معتمدة. تُعرض من نسختها المحفوظة لحظة الاعتماد، فلا يغيّرها تعديل لاحق.'
         : send ? DOC_TEXT.sendClosing

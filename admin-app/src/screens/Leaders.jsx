@@ -93,6 +93,21 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
   const phoneUi = usePhoneUi();
   // قائمة الأقسام تُطوى مع أي تغيّر للقسم، لا مع اختياره منها وحده (فتح شخص أو جهة أو مسار، ولوحة الأوامر، والرجوع)
   useEffect(() => { setNavOpen(false); }, [tab]);
+  // القائمة المفتوحة طبقة فوق المحتوى، فتُطوى بلمسة خارجها أو بـ Escape (ويعود التركيز إلى زرها)، فلا يعلق المستخدم تحتها
+  const navRef = useRef(null);
+  const navBtn = useRef(null);
+  useEffect(() => {
+    if (!phoneUi || !navOpen) return undefined;
+    // في مرحلة الالتقاط على المستند قبل React: اللمسة التي تطوي القائمة لا تصل إلى ما تحتها (لا تفتح بطاقة مغطاة)
+    const out = (e) => {
+      if (navRef.current?.contains(e.target) || navBtn.current?.contains(e.target)) return;
+      e.preventDefault(); e.stopPropagation(); setNavOpen(false);
+    };
+    const esc = (e) => { if (e.key === 'Escape') { setNavOpen(false); navBtn.current?.focus(); } };
+    document.addEventListener('click', out, true);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('click', out, true); document.removeEventListener('keydown', esc); };
+  }, [phoneUi, navOpen]);
   // حال كل مجموعة (مفتوحة أو مطوية) تُحفظ لهذا المتصفح: كل مدير يبقي أمامه ما يستعمله. المفتاح جديد لأن الافتراضي تغيّر
   // (الإعداد مطوي)، والقديم la.nav.shut كان بأسماء المجموعات الأربع السابقة فلا معنى له الآن
   const [saved, setSaved] = useState(() => { try { const v = JSON.parse(localStorage.getItem('la.nav.groups') || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } });
@@ -177,10 +192,10 @@ export default function Leaders({ canWrite, pending, isSuper = false, isOwner = 
       <PageHeader key={tab} eyebrow="تطبيق القادة" title={sectionTitle(tab)} domain="leaders.sunkvalue.com" status={!canWrite ? 'عرض فقط' : null} />
       {/* على الشاشات العريضة الأقسام عمود جانبي ثابت بجوار المحتوى، فلا تأخذ من ارتفاع الشاشة شيئًا (الأنماط في leaders-admin.css) */}
       <div className="la-shell">
-      {phoneUi && <button type="button" className="la-nav-toggle" aria-expanded={navOpen} aria-controls="la-nav" onClick={() => setNavOpen((o) => !o)}>
+      {phoneUi && <button type="button" ref={navBtn} className="la-nav-toggle" aria-expanded={navOpen} aria-controls="la-nav" onClick={() => setNavOpen((o) => !o)}>
         <span className="la-nav-toggle-k">الأقسام</span><span className="la-nav-toggle-v">{sectionTitle(tab)}</span>
       </button>}
-      <nav id={phoneUi ? 'la-nav' : undefined} className={`la-tabs la-tabs-grouped${phoneUi && navOpen ? ' open' : ''}`} aria-label="أقسام تطبيق القادة">
+      <nav ref={navRef} id={phoneUi ? 'la-nav' : undefined} className={`la-tabs la-tabs-grouped${phoneUi && navOpen ? ' open' : ''}`} aria-label="أقسام تطبيق القادة">
         {navGroups(hiddenOf).map(([g, keys]) => {
           const open = groupOpen(g, keys, tab, saved);
           const gb = open ? null : groupOf(keys);

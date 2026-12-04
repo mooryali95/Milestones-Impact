@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261204110000_capstone_approval_provenance
+-- as-of migration: 20261204150000_capstone_approval_provenance
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -284,6 +284,49 @@ create table if not exists leaders.book_proposals (
   constraint book_proposals_pkey PRIMARY KEY (id)
 );
 
+create table if not exists leaders.capstone_ai_eval_items (
+  id uuid default gen_random_uuid() not null,
+  eval_id uuid not null,
+  assessment_id uuid not null,
+  version_id uuid not null,
+  status text default 'pending'::text not null,
+  ai jsonb,
+  error text,
+  started_at timestamp with time zone,
+  finished_at timestamp with time zone,
+  constraint capstone_ai_eval_items_ai_check CHECK (((ai IS NULL) OR (jsonb_typeof(ai) = 'object'::text))),
+  constraint capstone_ai_eval_items_error_check CHECK (((error IS NULL) OR (char_length(error) <= 300))),
+  constraint capstone_ai_eval_items_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'running'::text, 'done'::text, 'failed'::text]))),
+  constraint capstone_ai_eval_items_pkey PRIMARY KEY (id),
+  constraint capstone_ai_eval_items_eval_id_version_id_key UNIQUE (eval_id, version_id)
+);
+
+create table if not exists leaders.capstone_ai_evals (
+  id uuid default gen_random_uuid() not null,
+  status text default 'running'::text not null,
+  model text not null,
+  prompt_version text not null,
+  sample integer not null,
+  compared integer default 0 not null,
+  pairs integer default 0 not null,
+  agreement numeric(4,1),
+  exact numeric(4,1),
+  by_criterion jsonb default '{}'::jsonb not null,
+  error text,
+  created_by text,
+  created_at timestamp with time zone default now() not null,
+  finished_at timestamp with time zone,
+  constraint capstone_ai_evals_agreement_check CHECK (((agreement IS NULL) OR ((agreement >= (0)::numeric) AND (agreement <= (100)::numeric)))),
+  constraint capstone_ai_evals_by_criterion_check CHECK ((jsonb_typeof(by_criterion) = 'object'::text)),
+  constraint capstone_ai_evals_error_check CHECK (((error IS NULL) OR (char_length(error) <= 300))),
+  constraint capstone_ai_evals_exact_check CHECK (((exact IS NULL) OR ((exact >= (0)::numeric) AND (exact <= (100)::numeric)))),
+  constraint capstone_ai_evals_model_check CHECK ((char_length(model) <= 80)),
+  constraint capstone_ai_evals_prompt_version_check CHECK ((char_length(prompt_version) <= 80)),
+  constraint capstone_ai_evals_sample_check CHECK (((sample >= 1) AND (sample <= 100))),
+  constraint capstone_ai_evals_status_check CHECK ((status = ANY (ARRAY['running'::text, 'done'::text, 'failed'::text, 'cancelled'::text]))),
+  constraint capstone_ai_evals_pkey PRIMARY KEY (id)
+);
+
 create table if not exists leaders.capstone_assessments (
   id uuid default gen_random_uuid() not null,
   participant_id uuid not null,
@@ -300,13 +343,21 @@ create table if not exists leaders.capstone_assessments (
   author text,
   author_role text,
   created_at timestamp with time zone default now() not null,
-  constraint capstone_assessments_decision_check CHECK ((decision = ANY (ARRAY['accept'::text, 'return'::text, 'rescore'::text, 'uphold'::text, 'update_accept'::text, 'update_keep'::text, 'baseline'::text, 'request'::text]))),
+  detail jsonb,
+  model text,
+  ai_review jsonb,
+  constraint capstone_assessments_ai_review_check CHECK (((ai_review IS NULL) OR (jsonb_typeof(ai_review) = 'object'::text))),
+  constraint capstone_assessments_ai_suggest_only CHECK ((((kind = 'ai'::text) = (decision = 'suggest'::text)) AND ((kind <> 'ai'::text) OR (score IS NULL)))),
+  constraint capstone_assessments_decision_check CHECK ((decision = ANY (ARRAY['accept'::text, 'return'::text, 'rescore'::text, 'uphold'::text, 'update_accept'::text, 'update_keep'::text, 'baseline'::text, 'request'::text, 'suggest'::text, 'opinion'::text, 'final_keep'::text, 'final_adjust'::text]))),
+  constraint capstone_assessments_detail_check CHECK (((detail IS NULL) OR (jsonb_typeof(detail) = 'object'::text))),
   constraint capstone_assessments_kind_check CHECK ((kind = ANY (ARRAY['expert'::text, 'ai'::text, 'second'::text, 'appeal'::text]))),
+  constraint capstone_assessments_model_check CHECK (((model IS NULL) OR (char_length(model) <= 80))),
   constraint capstone_assessments_note_check CHECK (((note IS NULL) OR (char_length(note) <= 3000))),
   constraint capstone_assessments_notes_check CHECK (((notes IS NULL) OR (jsonb_typeof(notes) = 'object'::text))),
   constraint capstone_assessments_rubric_check CHECK ((jsonb_typeof(rubric) = 'array'::text)),
   constraint capstone_assessments_score_check CHECK (((score IS NULL) OR ((score >= (0)::numeric) AND (score <= (100)::numeric)))),
   constraint capstone_assessments_scores_check CHECK (((scores IS NULL) OR (jsonb_typeof(scores) = 'object'::text))),
+  constraint capstone_assessments_second_opinion_only CHECK (((kind = 'second'::text) = (decision = 'opinion'::text))),
   constraint capstone_assessments_pkey PRIMARY KEY (id)
 );
 
@@ -344,6 +395,28 @@ create table if not exists leaders.capstone_resets (
   reset_by text not null,
   created_at timestamp with time zone default now() not null,
   constraint capstone_resets_pkey PRIMARY KEY (id)
+);
+
+create table if not exists leaders.capstone_second_opinions (
+  id uuid default gen_random_uuid() not null,
+  participant_id uuid not null,
+  version_id uuid,
+  first_id uuid,
+  triggers text[] not null,
+  expert_id uuid,
+  status text default 'open'::text not null,
+  due_date date,
+  opinion_id uuid,
+  outcome text,
+  requested_by text,
+  created_at timestamp with time zone default now() not null,
+  submitted_at timestamp with time zone,
+  closed_by text,
+  closed_at timestamp with time zone,
+  constraint capstone_second_opinions_outcome_check CHECK (((outcome IS NULL) OR (outcome = ANY (ARRAY['keep'::text, 'adjust'::text])))),
+  constraint capstone_second_opinions_status_check CHECK ((status = ANY (ARRAY['open'::text, 'submitted'::text, 'decided'::text, 'cancelled'::text]))),
+  constraint capstone_second_opinions_triggers_check CHECK (((cardinality(triggers) >= 1) AND (triggers <@ ARRAY['ai_gap'::text, 'borderline'::text, 'appeal'::text]))),
+  constraint capstone_second_opinions_pkey PRIMARY KEY (id)
 );
 
 create table if not exists leaders.capstone_share_notes (
@@ -3248,6 +3321,18 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.capstone_ai_eval_items add constraint capstone_ai_eval_items_assessment_id_fkey FOREIGN KEY (assessment_id) REFERENCES leaders.capstone_assessments(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.capstone_ai_eval_items add constraint capstone_ai_eval_items_eval_id_fkey FOREIGN KEY (eval_id) REFERENCES leaders.capstone_ai_evals(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.capstone_ai_eval_items add constraint capstone_ai_eval_items_version_id_fkey FOREIGN KEY (version_id) REFERENCES leaders.capstone_versions(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.capstone_assessments add constraint capstone_assessments_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -3269,6 +3354,26 @@ exception when duplicate_object then null; end $$;
 
 do $$ begin
   alter table leaders.capstone_resets add constraint capstone_resets_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.capstone_second_opinions add constraint capstone_second_opinions_expert_id_fkey FOREIGN KEY (expert_id) REFERENCES leaders.experts(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.capstone_second_opinions add constraint capstone_second_opinions_first_id_fkey FOREIGN KEY (first_id) REFERENCES leaders.capstone_assessments(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.capstone_second_opinions add constraint capstone_second_opinions_opinion_id_fkey FOREIGN KEY (opinion_id) REFERENCES leaders.capstone_assessments(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.capstone_second_opinions add constraint capstone_second_opinions_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.capstone_second_opinions add constraint capstone_second_opinions_version_id_fkey FOREIGN KEY (version_id) REFERENCES leaders.capstone_versions(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
 do $$ begin
@@ -4143,6 +4248,12 @@ CREATE INDEX IF NOT EXISTS book_proposals_module_idx ON leaders.book_proposals U
 
 CREATE INDEX IF NOT EXISTS book_proposals_status_idx ON leaders.book_proposals USING btree (status, updated_at DESC);
 
+CREATE INDEX IF NOT EXISTS capstone_ai_eval_items_eval_idx ON leaders.capstone_ai_eval_items USING btree (eval_id, status);
+
+CREATE INDEX IF NOT EXISTS capstone_ai_evals_created_idx ON leaders.capstone_ai_evals USING btree (created_at DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS capstone_assessments_one_ai ON leaders.capstone_assessments USING btree (version_id) WHERE (kind = 'ai'::text);
+
 CREATE INDEX IF NOT EXISTS capstone_assessments_participant_idx ON leaders.capstone_assessments USING btree (participant_id, created_at);
 
 CREATE INDEX IF NOT EXISTS capstone_assessments_version_idx ON leaders.capstone_assessments USING btree (version_id);
@@ -4152,6 +4263,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS capstone_change_requests_one_open ON leaders.c
 CREATE INDEX IF NOT EXISTS capstone_change_requests_participant_idx ON leaders.capstone_change_requests USING btree (participant_id, created_at);
 
 CREATE INDEX IF NOT EXISTS capstone_resets_participant_idx ON leaders.capstone_resets USING btree (participant_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS capstone_second_opinions_expert_idx ON leaders.capstone_second_opinions USING btree (expert_id, status);
+
+CREATE UNIQUE INDEX IF NOT EXISTS capstone_second_opinions_one_live ON leaders.capstone_second_opinions USING btree (participant_id) WHERE (status = ANY (ARRAY['open'::text, 'submitted'::text]));
+
+CREATE INDEX IF NOT EXISTS capstone_second_opinions_participant_idx ON leaders.capstone_second_opinions USING btree (participant_id, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS capstone_share_notes_owner ON leaders.capstone_share_notes USING btree (participant_id, created_at DESC);
 
@@ -4588,11 +4705,17 @@ alter table leaders.book_comments enable row level security;
 
 alter table leaders.book_proposals enable row level security;
 
+alter table leaders.capstone_ai_eval_items enable row level security;
+
+alter table leaders.capstone_ai_evals enable row level security;
+
 alter table leaders.capstone_assessments enable row level security;
 
 alter table leaders.capstone_change_requests enable row level security;
 
 alter table leaders.capstone_resets enable row level security;
+
+alter table leaders.capstone_second_opinions enable row level security;
 
 alter table leaders.capstone_share_notes enable row level security;
 

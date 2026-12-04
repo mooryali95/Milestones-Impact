@@ -57,6 +57,7 @@ import * as Y from './payments.ts';
 import * as R from './sponsor.ts';
 import { switchTo } from './switch.ts';
 import * as V2 from './advisor.ts';
+import * as SO from './capstone-second.ts';
 import * as SV from './supervisor.ts';
 import * as PR from './peer.ts';
 import * as FL from './file.ts';
@@ -194,6 +195,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
       impact_pause_mark: await FB.markImpactPause().catch((e) => ({ error: String(e?.message || e) })),
       // وثيقة مبادرة مرسلة لم تُقيَّم عند انتهاء الدفعة: تنبيه واحد للمستشار وفريق البرنامج (capstone.ts endPendingAlerts)
       capstone_end_pending: await X.endPendingAlerts().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
+      // الرأي الآلي المقترح للمراجع (الوثيقة الحية، المرحلة الثالثة): ما فات من الآراء، ثم ما بقي من اختبار توافق جارٍ (capstone-ai.ts aiSweep)
+      capstone_ai: await (await import('./capstone-ai.ts')).aiSweep().catch((e) => ({ error: String(e?.message || e) })),
       // طلبات الحذف: تذكير المالك قبل 10 أيام وقبل 3 ويوم المهلة ثم يوميًا بعد التأخر (erasure.ts remindSweep)
       erasure_reminders: await ER.remindSweep().catch((e) => ({ reminded: 0, error: String(e?.message || e) })) };
     return {
@@ -528,15 +531,15 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
     d.book_access = bookAccess(e);
     if (b.lite === true) return d;
     // تقييم 360 (feedback360.ts): قوائم بانتظار اعتماد المستشار ودوراته، في الرحلة نفسها
-    // وجلسات دفعاته التي يعرض رمز حضورها (W2)
-    const [reviews, participants, peers, sus, f360, workshops] = await Promise.all([
+    // وجلسات دفعاته التي يعرض رمز حضورها (W2)، وطلبات الرأي الثاني المسندة إليه (الوثيقة الحية، المرحلة الرابعة)
+    const [reviews, participants, peers, sus, f360, workshops, second] = await Promise.all([
       settle('xp.reviews', V2.reviews(e)), settle('xp.participants', FL.participants(e)),
       settle('xp.peer-list', PR.expertList(e)), settle('xp.sus-state', SU.state('expert', e)), settle('xp.f360', FT.gate('xp.f360').then((soft) => soft || FB.advisorList(e))),
-      settle('xp.workshops', V.expertWorkshops(e)),
+      settle('xp.workshops', V.expertWorkshops(e)), settle('xp.second-opinions', SO.xpSecondInbox(e)),
     ]);
     // صندوق الخبير الموحد (expertQueue): رأس اللوحة يقرأ عداده من قائمة «مشاركوك» نفسها، فلا يختلف رقمان
     const queue = (participants as any)?.success ? (participants as any).queue : null;
-    return { ...d, queue, preload: { reviews, participants, peers, sus, f360, workshops } };
+    return { ...d, queue, preload: { reviews, participants, peers, sus, f360, workshops, second } };
   },
   'xp.consent': (e) => E.portalConsent(e),
   // مركز رسائل الخبير وتفضيلات بريده (messages.ts، 20261129130000): صاحبه من جلسته وحدها
@@ -586,6 +589,11 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   // مسيرة الوثيقة ومقارنة أي نسختين وتقييم خط الأساس: للمراجع الفعلي وحده (الوثيقة الحية، المرحلة الأولى)
   'xp.capstone-journey': (e, b) => FL.capstoneJourney(e, b),
   'xp.capstone-baseline-assess': (e, b) => FL.capstoneBaselineAssess(e, b),
+  // ملف أي نسخة محفوظة من لقطتها، والرأي الثاني المسند إلى الخبير (الوثيقة الحية، المرحلة الرابعة). الخادم يتحقق من الإسناد نفسه
+  'xp.capstone-saved-doc': (e, b) => FL.capstoneSavedDoc(e, b),
+  'xp.second-opinions': (e) => SO.xpSecondInbox(e),
+  'xp.second-opinion': (e, b) => SO.xpSecondGet(e, b),
+  'xp.second-opinion-submit': (e, b) => SO.xpSecondSubmit(e, b),
   // قائمة مبادرات مشاركي الخبير وتنزيلها (initiative-list.ts، المرحلة 1أ): نطاقه وحده، وorg من الجسم لا يُقرأ، والتنزيل مدقق
   'xp.capstones': (e, b) => IL.xpList(e, b),
   'xp.capstones-export': (e, b) => IL.xpExport(e, b),
@@ -967,6 +975,16 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.capstone-journey': (_a, b) => X.adminJourney(b),
   'admin.capstone-baseline-assess': (a, b) => A.writer(a, X.adminBaselineAssess, b),
   'admin.capstone-baseline-reset': (a, b) => A.writer(a, X.adminBaselineReset, b),
+  // اختبار توافق الرأي الآلي قبل تفعيله (المرحلة الثالثة): القراءة لكل مدير، والتشغيل والإيقاف للمدير العام (كلفة نموذج)
+  'admin.capstone-ai-eval': async (a, b) => (await import('./capstone-ai.ts')).evalState(a, b),
+  'admin.capstone-ai-eval-start': async (a, b) => A.superWriter(a, (await import('./capstone-ai.ts')).evalStart, b),
+  'admin.capstone-ai-eval-cancel': async (a, b) => A.superWriter(a, (await import('./capstone-ai.ts')).evalCancel, b),
+  // الرأي الثاني عند الاستثناء وتقرير المعايرة وملف أي نسخة (المرحلة الرابعة): القراءة لكل مدير، والإسناد والإلغاء والقرار للكاتب
+  'admin.capstone-second-request': (a, b) => A.writer(a, SO.adminSecondRequest, b),
+  'admin.capstone-second-cancel': (a, b) => A.writer(a, SO.adminSecondCancel, b),
+  'admin.capstone-second-decide': (a, b) => A.writer(a, X.adminSecondDecide, b),
+  'admin.capstone-calibration': (a, b) => SO.adminCalibration(a, b),
+  'admin.capstone-saved-doc': (a, b) => X.adminSavedDoc(a, b),
   // تحميل الوثيقة النهائية PDF (المرحلة 21): الوثيقة وتذكرة مربوطة ببصمتها، ويُسجَّل admin.docExport. قراءة، فلكل مدير
   'admin.doc-export': (a, b) => X.adminDocExport(a, b),
   // تصدير مبادرات الدفعة (المرحلة 1): ملخص المعتمد بلا بيانات تواصل، وسطر cohort_export لكل طلب

@@ -99,7 +99,7 @@ Deno.test('تقييم خط الأساس بالمعيار نفسه، والنمو
   assertEquals(r.journey.baseline.scores, ALL(1));
   // حكم القبول ورأي آلي على النسخة نفسها: الآلي لا يصل المشارك ولا يدخل النمو
   t.capstone_assessments.push({ id: U(7), participant_id: P, version_id: V2, kind: 'expert', decision: 'accept', scores: { ...ALL(3), [RUBRIC[0].key]: 1 }, score: 70, rubric: t.capstone_assessments[0].rubric, rubric_fingerprint: t.capstone_assessments[0].rubric_fingerprint, author: 'x@x.sa', author_role: 'advisor', created_at: '2026-11-05T00:00:00Z' });
-  t.capstone_assessments.push({ id: U(8), participant_id: P, version_id: V2, kind: 'ai', decision: 'accept', scores: ALL(4), rubric: [], rubric_fingerprint: 'AI', created_at: '2026-11-06T00:00:00Z' });
+  t.capstone_assessments.push({ id: U(8), participant_id: P, version_id: V2, kind: 'ai', decision: 'suggest', scores: ALL(4), rubric: [], rubric_fingerprint: 'AI', created_at: '2026-11-06T00:00:00Z' });
   const me: any = await X.journey({ id: P });
   const keys = me.journey.items.map((x: Row) => x.key);
   assertEquals(keys, ['baseline', 'submit', 'resubmit', 'accept', 'approve']);
@@ -115,7 +115,12 @@ Deno.test('تقييم خط الأساس بالمعيار نفسه، والنمو
   assertEquals([staff.growth.same_standard, staff.growth.dims[1].from_n, staff.growth.dims[1].to_n], [true, 1, 3]);
   // قبل الاعتماد: لا نمو للمشارك
   t.capstones[0].status = 'submitted';
-  assertEquals(((await X.journey({ id: P })) as any).journey.growth, null);
+  const before: any = (await X.journey({ id: P })).journey;
+  assertEquals([before.growth, before.growth_later], [null, true], 'سطر «بعد اعتماد وثيقتك» لخط أساس قُيّم وحده');
+  assertEquals(me.journey.growth_later, false);
+  // خط أساس لم يُقيَّم: لا وعد بنمو قبل الاعتماد ولا بعده
+  t.capstone_assessments.splice(0, 1);
+  assertEquals(((await X.journey({ id: P })) as any).journey.growth_later, false);
 });
 
 Deno.test('قبل الترحيل: المسيرة تُقرأ بلا وسم، وبلا سجل تقييمات تبقى النسخ وحدها', async () => {
