@@ -7,7 +7,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { domainsOf, inviteUrl, L, orgColor, isSuperAdminUser } from '../leaders.js';
 import { session } from '../api.js';
 import { hostOf, INVITE_CODE_RE, INVITE_CODE_RULE_AR, orgDomainIssue } from '../../../supabase/functions/leaders-api/domains.js';
-import { useEscape, useUI } from '../ui.jsx';
+import { useEscape, useUI, useUnsavedGuard } from '../ui.jsx';
+import { usePhoneUi } from '../mobile-ui.js';
 import { CertOverride, Field } from '../cert.jsx';
 import { orgProgram, orgProgramLine } from '../../../supabase/functions/leaders-api/logic.js';
 import '../cohort-editor.css';
@@ -135,6 +136,21 @@ function Domains({ list, onChange }) {
   );
 }
 
+// قسم نادر الاستعمال مطوي بملخص قيمته (المرحلة 5 من تصور الهاتف): يبقى محتواه في الصفحة فلا تضيع تعديلاته،
+// ويُفتح وحده إن كان فيه خطأ بعد محاولة الحفظ فلا يُخفى خطأ عن صاحبه
+// fold=false (خارج طبقة الهاتف التجريبية): قسم عادي مفتوح كما كان على الحاسوب، بلا طي ولا ملخص
+function Fold({ title, summary, force = false, fold = true, children }) {
+  const [open, setOpen] = useState(false);
+  const shown = open || force;
+  if (!fold) return <section className="of-sec"><h4>{title}</h4>{children}</section>;
+  return (
+    <details className="of-sec of-fold" open={shown} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary><h4>{title}</h4>{!shown && summary ? <span className="of-fold-sum">{summary}</span> : null}</summary>
+      {children}
+    </details>
+  );
+}
+
 function Danger({ org, onDone, onSuspend }) {
   const { toast } = useUI();
   const [impact, setImpact] = useState(null);
@@ -251,11 +267,11 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
   const me = session.load()?.user;
   const keepAccount = !!coordinator && !isSuperAdminUser(me);
 
-  const close = async (saved) => {
-    if (!saved && dirty && !(await confirm('لديك تعديلات لم تُحفظ. إغلاق دون حفظ؟', { danger: true, ok: 'إغلاق دون حفظ' }))) return;
-    onClose(saved);
-  };
-  useEscape(() => close(false));
+  // الإغلاق دون حفظ (Esc والرجوع و«إلغاء») يسأل عن التعديلات، وبعد الحفظ يُغلق مباشرة
+  const phoneUi = usePhoneUi();
+  const guardedClose = useUnsavedGuard(dirty, () => onClose(false));
+  const close = (saved) => (saved ? onClose(saved) : guardedClose());
+  useEscape(guardedClose);
   // الانتقال إلى ملف الدفعة يغلق النموذج، فيُسأل قبله إن كان فيه تعديل كأي إغلاق
   const goCohort = async (e) => {
     e.preventDefault();
@@ -313,8 +329,133 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
     await save(null, { status: 'inactive' });
   };
 
+  // ملخصات الأقسام المطوية: قيمتها الحالية في سطر، فلا يُفتح القسم إلا لتغييرها
+  const foldErr = (...ks) => ks.some((k) => !!err(k));
+  const identitySummary = `${v.logo ? 'شعار مرفوع' : 'بلا شعار'}، والعلامة المشتركة ${v.cert_cobrand ? 'مفعّلة' : 'معطّلة'}`;
+  const contractSummary = `${v.contract === '' ? 'السعر المعلن' : `${v.contract} USD للمشارك`}${v.contract_starts || v.contract_ends ? `، ${v.contract_starts || '…'} إلى ${v.contract_ends || '…'}` : ''}`;
   const preview = inviteUrl({ invite_code: v.invite_code || 'يُولَّد-تلقائيًا' });
   const mark = (v.short_name || v.name || '؟').slice(0, 2);
+
+  // ترتيب الأقسام وطيّ النادرة منها في طبقة الهاتف التجريبية وحدها (العلم مشغّل وعرض الهاتف)؛ ما سواها ترتيب الحاسوب كما هو
+  const secCoord = (
+          <section className="of-sec">
+            <h4>منسق الجهة</h4>
+            <div className="of-grid">
+              <Field label="الاسم"><input value={coord.full_name} onChange={setC('full_name')} /></Field>
+              <Field label="البريد" error={err('coord_email')} hint={domainHint(coord.email, v.domains)}><EmailInput type="email" dir="ltr" value={coord.email} onChange={setC('email')} aria-invalid={!!err('coord_email')} /></Field>
+              <Field label="الجوال"><input dir="ltr" inputMode="tel" value={coord.phone} onChange={setC('phone')} /></Field>
+              <Field group label="حساب الاطلاع" wide hint={`${coord.enabled
+                ? (coordinator && coordinator.email === coord.email.trim().toLowerCase() ? 'الحساب قائم. تغيير البريد ينقل الوصول وينهي جلسات البريد القديم.' : 'عند الحفظ يُنشأ الحساب، ويصل المنسق بريد ترحيب فيه رابط تسجيل الموظفين ولوحة الجهة.')
+                : contactOnly ? '⚠ لم يصل هذا البريد شيء: المنسق جهة اتصال فقط. فعّل الحساب لتُرسل له الدعوة ورابط التسجيل.' : 'بلا حساب: المنسق جهة اتصال فقط.'}${keepAccount
+                ? ' إلغاء الحساب للمدير العام وحده، ولقطع وصول المنسق الآن أوقف حسابه من «لوحة الجهة».' : ''}`}>
+                <label className="of-switch"><input type="checkbox" checked={coord.enabled} disabled={keepAccount} onChange={(e) => { setAccountTouched(true); setCoord({ ...coord, enabled: e.target.checked }); }} />
+                  <span>يرى لوحة الجهة وتقاريرها ويصله ملخص أسبوعي</span></label>
+              </Field>
+            </div>
+          </section>
+  );
+  const secInvite = (
+          <section className="of-sec">
+            <h4>الدعوة والانتساب</h4>
+            <div className="of-grid">
+              <Field group label="المقاعد المتعاقد عليها" hint="اتركه فارغًا إن لم يُحدد" error={err('seats')}>
+                <div className="of-stepper">
+                  <button type="button" aria-label="إنقاص" onClick={() => setV({ ...v, seats: Math.max(0, Number(v.seats || 0) - 1) })}>−</button>
+                  <input inputMode="numeric" value={v.seats} onChange={(e) => setV({ ...v, seats: e.target.value.replace(/\D/g, '') })} aria-label="عدد المقاعد" />
+                  <button type="button" aria-label="زيادة" onClick={() => setV({ ...v, seats: Number(v.seats || 0) + 1 })}>+</button>
+                </div>
+              </Field>
+              <Field label="رمز رابط الدعوة" hint={org ? 'تغييره يعطّل الرابط القديم' : 'اتركه فارغًا ليُولَّد تلقائيًا'} error={err('invite_code')}>
+                <input dir="ltr" value={v.invite_code} onChange={(e) => { setV({ ...v, invite_code: e.target.value.toLowerCase() }); setTouched({ ...touched, invite_code: true }); }} placeholder="مثل moe-leaders-2026" />
+              </Field>
+              <div className="of-link wide"><small>رابط الدعوة</small><code dir="ltr">{preview}</code></div>
+              <Field group label="نطاقات الجهة" hint="من يصل من موقعها، أو يسجّل ببريد وظيفي عليها (مثل name@moe.gov.sa)، يُربط بها ويُعفى تلقائيًا. النطاقات العامة كـ gmail لا تربط أحدًا. اكتب النطاق واضغط Enter." wide>
+                <Domains list={v.domains} onChange={(domains) => setV({ ...v, domains })} />
+              </Field>
+            </div>
+          </section>
+  );
+  const secProgram = (
+          <section className="of-sec">
+            <h4>البرنامج والدفعة{org && phoneUi && <small className="of-ro">للقراءة، ويُحرَّر من ملف الدفعة</small>}</h4>
+            {org ? (<>
+              {orgProg && (
+                <p className="of-program" aria-label="برنامج الجهة"><b>برنامج الجهة:</b> «{orgProg.program_name}» <small className="la-muted">{orgProgramLine(orgProg)} يُغيَّر من ملف الدفعة، ودفعة الجهة الجديدة تُقترح عليه.</small>{' '}
+                  <a className="la-link" href={`#/leaders/programs/${encodeURIComponent(orgProg.cohort_id)}`} onClick={goCohort}>افتح ملف الدفعة</a></p>
+              )}
+              <p className="la-muted small">{orgCohorts.length
+                ? `دفعات الجهة: ${orgCohorts.map((c) => c.name).join('، ')}. الرحلة والحضور والمستشار والجدول تُضبط من «ملف الدفعة» (صفحة الجهة ← الرحلة والدفعة).`
+                : 'لا دفعة للجهة بعد، فمشاركوها في الدفعة المفتوحة. أنشئها من صفحة الجهة ← «أنشئ دفعة لهذه الجهة».'}</p>
+            </>) : (
+              <div className="of-grid">
+                <Field label="البرنامج" hint="يعرّف الرحلة: المراحل والمتطلبات">
+                  <select value={plan.program_id} onChange={(e) => setPlan({ ...plan, program_id: e.target.value })}>
+                    {programs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </Field>
+                <Field label="تبدأ الدفعة" hint="اختياري؛ يُضبط الجدول منه"><input type="date" value={plan.starts_on} onChange={(e) => setPlan({ ...plan, starts_on: e.target.value })} /></Field>
+                <Field label="دفعة خاصة بالجهة" hint="تُخصَّص منها رحلة الجهة وحضورها ومستشارها، ويُسكَّن فيها مشاركوها تلقائيًا" wide>
+                  <label className="of-check"><input type="checkbox" checked={plan.cohort} onChange={(e) => setPlan({ ...plan, cohort: e.target.checked })} /> أنشئ دفعة للجهة على هذا البرنامج</label>
+                </Field>
+              </div>
+            )}
+          </section>
+  );
+  const secIdentity = (
+          <Fold fold={phoneUi} title="الهوية" summary={identitySummary} force={foldErr('color')}>
+            <Field group label="لون الجهة" error={err('color')} wide>
+              <div className="of-swatches" role="radiogroup" aria-label="لون الجهة">
+                {SWATCHES.map((c) => <button key={c} type="button" role="radio" aria-checked={v.color === c} aria-label={c} className={v.color === c ? 'on' : ''} style={{ background: c }} onClick={() => setV({ ...v, color: c })} />)}
+                <label className="of-custom" title="لون مخصص"><input type="color" value={HEX.test(v.color) ? v.color : '#12414E'} onChange={set('color')} aria-label="لون مخصص" /><span dir="ltr">{v.color}</span></label>
+              </div>
+            </Field>
+            <Field group label="شعار الجهة" hint="يُفرَّغ من خلفيته آليًا ويُفحص للطباعة. الأفضل PNG شفاف أو SVG." wide>
+              <LogoField value={v.logo} onChange={(logo) => setV({ ...v, logo })} />
+            </Field>
+            <Field group label="العلامة المشتركة على الشهادات" hint={v.cert_cobrand ? 'يظهر شعار الجهة بجانب شعار Milestone Impact' : 'شعار Milestone Impact وحده'} wide>
+              <label className="of-switch"><input type="checkbox" checked={v.cert_cobrand} onChange={(e) => setV({ ...v, cert_cobrand: e.target.checked })} />
+                <span>{v.cert_cobrand ? 'مفعّلة' : 'معطّلة'}</span></label>
+            </Field>
+          </Fold>
+  );
+  const secContract = (
+          <Fold fold={phoneUi} title="العقد والقيمة" summary={contractSummary} force={foldErr('contract')}>
+            <div className="of-grid">
+              <Field label="السعر التعاقدي للمشارك (USD)" hint="قيمة رحلة المشارك المرعي من هذه الجهة. فارغ = السعر المعلن. تغييره يسري على من يُربط بعده فقط" error={err('contract')}>
+                <input dir="ltr" inputMode="decimal" value={v.contract} onChange={(e) => setV({ ...v, contract: e.target.value.replace(/[^\d.]/g, '') })} placeholder="مثل 1000" />
+              </Field>
+              <Field label="إظهار القيمة للمشارك" hint="إن أُطفئ يرى «رحلتك مغطاة من جهتك» دون رقم">
+                <label className="of-check"><input type="checkbox" checked={v.show_value} onChange={(e) => setV({ ...v, show_value: e.target.checked })} /> اعرض القيمة مشطوبة</label>
+              </Field>
+              <Field label="بداية العقد"><input type="date" value={v.contract_starts} onChange={(e) => setV({ ...v, contract_starts: e.target.value })} /></Field>
+              <Field label="نهاية العقد"><input type="date" value={v.contract_ends} onChange={(e) => setV({ ...v, contract_ends: e.target.value })} /></Field>
+            </div>
+          </Fold>
+  );
+  const secCompanion = (
+          <Fold fold={phoneUi} title="المرافق الذكي" summary={v.companion_allowed ? 'مسموح' : 'غير مسموح'} force={false}>
+            <Field group label="السماح بالمرافق الذكي لمشاركي الجهة" hint={v.companion_allowed ? 'يظهر المرافق لمشاركي الجهة متى فُعّل في دفعتهم' : 'لا يظهر المرافق لأي مشارك من الجهة، أيًا كان إعداد الدفعة'} wide>
+              <label className="of-switch"><input type="checkbox" checked={v.companion_allowed} onChange={(e) => setV({ ...v, companion_allowed: e.target.checked })} />
+                <span>{v.companion_allowed ? 'مسموح' : 'غير مسموح'}</span></label>
+            </Field>
+            <><p className="la-muted small">يعمل حين تسمح به الجهة ويُفعَّل في الدفعة.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>المرافق الذكي داخل تطبيق القادة يعمل حين تسمح به الجهة ويُفعَّل في الدفعة، والأفراد بلا جهة مسموح لهم افتراضيًا. مساعد الموقع العام متاح لكل زائر ولا يتأثر بهذا الإعداد.</p></details></>
+            {!companionKnown(org, companionReady) && <p className="la-muted small">يُحفظ هذا الإعداد بعد تطبيق ترحيل 20261115230000.</p>}
+          </Fold>
+  );
+  const secNudges = coordNudgesKnown(org) && (
+            <Fold fold={phoneUi} title="تذكير المنسق لمشاركي الجهة" summary={v.coord_nudges ? 'مسموح' : 'موقوف'} force={false}>
+              <Field group label="السماح لمنسق الجهة بتذكير مشاركيها" hint={v.coord_nudges ? 'يظهر «ذكّرهم» في «يحتاج تدخلك» ببوابة الجهة، بتوقيع الجهة وحد يومي' : 'لا يذكّر منسق هذه الجهة أحدًا، ويبقى تذكير الإدارة والمرشد'}>
+                <label className="of-switch"><input type="checkbox" checked={v.coord_nudges} onChange={(e) => setV({ ...v, coord_nudges: e.target.checked })} />
+                  <span>{v.coord_nudges ? 'مسموح' : 'موقوف'}</span></label>
+              </Field>
+              <p className="la-muted small">تذكير واحد بنص البرنامج، يمر بالحد المشترك مع الإدارة والمرشد فلا يتكرر على المشارك، ويُكتب في سجل تذكيراته.</p>
+            </Fold>
+          );
+  const secCert = (
+          <Fold fold={phoneUi} title="شهادة الجهة" summary={Object.keys(v.cert || {}).length ? 'إعداد خاص بالجهة' : 'الإعداد العام'} force={false}>
+            <OrgCertificate org={org} cert={v.cert} global={globalCert} onChange={(cert) => setV({ ...v, cert })} canReissue={!!org && !dirty} />
+          </Fold>
+  );
 
   return (
     <div className="mid-ov of-ov" onMouseDown={(e) => e.target === e.currentTarget && close(false)}>
@@ -340,123 +481,9 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
             </div>
           </section>
 
-          <section className="of-sec">
-            <h4>الهوية</h4>
-            <Field group label="لون الجهة" error={err('color')} wide>
-              <div className="of-swatches" role="radiogroup" aria-label="لون الجهة">
-                {SWATCHES.map((c) => <button key={c} type="button" role="radio" aria-checked={v.color === c} aria-label={c} className={v.color === c ? 'on' : ''} style={{ background: c }} onClick={() => setV({ ...v, color: c })} />)}
-                <label className="of-custom" title="لون مخصص"><input type="color" value={HEX.test(v.color) ? v.color : '#12414E'} onChange={set('color')} aria-label="لون مخصص" /><span dir="ltr">{v.color}</span></label>
-              </div>
-            </Field>
-            <Field group label="شعار الجهة" hint="يُفرَّغ من خلفيته آليًا ويُفحص للطباعة. الأفضل PNG شفاف أو SVG." wide>
-              <LogoField value={v.logo} onChange={(logo) => setV({ ...v, logo })} />
-            </Field>
-            <Field group label="العلامة المشتركة على الشهادات" hint={v.cert_cobrand ? 'يظهر شعار الجهة بجانب شعار Milestone Impact' : 'شعار Milestone Impact وحده'} wide>
-              <label className="of-switch"><input type="checkbox" checked={v.cert_cobrand} onChange={(e) => setV({ ...v, cert_cobrand: e.target.checked })} />
-                <span>{v.cert_cobrand ? 'مفعّلة' : 'معطّلة'}</span></label>
-            </Field>
-          </section>
-
-          {coordNudgesKnown(org) && (
-            <section className="of-sec">
-              <h4>تذكير المنسق لمشاركي الجهة</h4>
-              <Field group label="السماح لمنسق الجهة بتذكير مشاركيها" hint={v.coord_nudges ? 'يظهر «ذكّرهم» في «يحتاج تدخلك» ببوابة الجهة، بتوقيع الجهة وحد يومي' : 'لا يذكّر منسق هذه الجهة أحدًا، ويبقى تذكير الإدارة والمرشد'}>
-                <label className="of-switch"><input type="checkbox" checked={v.coord_nudges} onChange={(e) => setV({ ...v, coord_nudges: e.target.checked })} />
-                  <span>{v.coord_nudges ? 'مسموح' : 'موقوف'}</span></label>
-              </Field>
-              <p className="la-muted small">تذكير واحد بنص البرنامج، يمر بالحد المشترك مع الإدارة والمرشد فلا يتكرر على المشارك، ويُكتب في سجل تذكيراته.</p>
-            </section>
-          )}
-
-          <section className="of-sec">
-            <h4>المرافق الذكي</h4>
-            <Field group label="السماح بالمرافق الذكي لمشاركي الجهة" hint={v.companion_allowed ? 'يظهر المرافق لمشاركي الجهة متى فُعّل في دفعتهم' : 'لا يظهر المرافق لأي مشارك من الجهة، أيًا كان إعداد الدفعة'} wide>
-              <label className="of-switch"><input type="checkbox" checked={v.companion_allowed} onChange={(e) => setV({ ...v, companion_allowed: e.target.checked })} />
-                <span>{v.companion_allowed ? 'مسموح' : 'غير مسموح'}</span></label>
-            </Field>
-            <><p className="la-muted small">يعمل حين تسمح به الجهة ويُفعَّل في الدفعة.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>المرافق الذكي داخل تطبيق القادة يعمل حين تسمح به الجهة ويُفعَّل في الدفعة، والأفراد بلا جهة مسموح لهم افتراضيًا. مساعد الموقع العام متاح لكل زائر ولا يتأثر بهذا الإعداد.</p></details></>
-            {!companionKnown(org, companionReady) && <p className="la-muted small">يُحفظ هذا الإعداد بعد تطبيق ترحيل 20261115230000.</p>}
-          </section>
-
-          <section className="of-sec">
-            <h4>شهادة الجهة</h4>
-            <OrgCertificate org={org} cert={v.cert} global={globalCert} onChange={(cert) => setV({ ...v, cert })} canReissue={!!org && !dirty} />
-          </section>
-
-          <section className="of-sec">
-            <h4>البرنامج والدفعة</h4>
-            {org ? (<>
-              {orgProg && (
-                <p className="of-program" aria-label="برنامج الجهة"><b>برنامج الجهة:</b> «{orgProg.program_name}» <small className="la-muted">{orgProgramLine(orgProg)} يُغيَّر من ملف الدفعة، ودفعة الجهة الجديدة تُقترح عليه.</small>{' '}
-                  <a className="la-link" href={`#/leaders/programs/${encodeURIComponent(orgProg.cohort_id)}`} onClick={goCohort}>افتح ملف الدفعة</a></p>
-              )}
-              <p className="la-muted small">{orgCohorts.length
-                ? `دفعات الجهة: ${orgCohorts.map((c) => c.name).join('، ')}. الرحلة والحضور والمستشار والجدول تُضبط من «ملف الدفعة» (صفحة الجهة ← الرحلة والدفعة).`
-                : 'لا دفعة للجهة بعد، فمشاركوها في الدفعة المفتوحة. أنشئها من صفحة الجهة ← «أنشئ دفعة لهذه الجهة».'}</p>
-            </>) : (
-              <div className="of-grid">
-                <Field label="البرنامج" hint="يعرّف الرحلة: المراحل والمتطلبات">
-                  <select value={plan.program_id} onChange={(e) => setPlan({ ...plan, program_id: e.target.value })}>
-                    {programs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                </Field>
-                <Field label="تبدأ الدفعة" hint="اختياري؛ يُضبط الجدول منه"><input type="date" value={plan.starts_on} onChange={(e) => setPlan({ ...plan, starts_on: e.target.value })} /></Field>
-                <Field label="دفعة خاصة بالجهة" hint="تُخصَّص منها رحلة الجهة وحضورها ومستشارها، ويُسكَّن فيها مشاركوها تلقائيًا" wide>
-                  <label className="of-check"><input type="checkbox" checked={plan.cohort} onChange={(e) => setPlan({ ...plan, cohort: e.target.checked })} /> أنشئ دفعة للجهة على هذا البرنامج</label>
-                </Field>
-              </div>
-            )}
-          </section>
-
-          <section className="of-sec">
-            <h4>العقد والقيمة</h4>
-            <div className="of-grid">
-              <Field label="السعر التعاقدي للمشارك (USD)" hint="قيمة رحلة المشارك المرعي من هذه الجهة. فارغ = السعر المعلن. تغييره يسري على من يُربط بعده فقط" error={err('contract')}>
-                <input dir="ltr" inputMode="decimal" value={v.contract} onChange={(e) => setV({ ...v, contract: e.target.value.replace(/[^\d.]/g, '') })} placeholder="مثل 1000" />
-              </Field>
-              <Field label="إظهار القيمة للمشارك" hint="إن أُطفئ يرى «رحلتك مغطاة من جهتك» دون رقم">
-                <label className="of-check"><input type="checkbox" checked={v.show_value} onChange={(e) => setV({ ...v, show_value: e.target.checked })} /> اعرض القيمة مشطوبة</label>
-              </Field>
-              <Field label="بداية العقد"><input type="date" value={v.contract_starts} onChange={(e) => setV({ ...v, contract_starts: e.target.value })} /></Field>
-              <Field label="نهاية العقد"><input type="date" value={v.contract_ends} onChange={(e) => setV({ ...v, contract_ends: e.target.value })} /></Field>
-            </div>
-          </section>
-
-          <section className="of-sec">
-            <h4>الدعوة والانتساب</h4>
-            <div className="of-grid">
-              <Field group label="المقاعد المتعاقد عليها" hint="اتركه فارغًا إن لم يُحدد" error={err('seats')}>
-                <div className="of-stepper">
-                  <button type="button" aria-label="إنقاص" onClick={() => setV({ ...v, seats: Math.max(0, Number(v.seats || 0) - 1) })}>−</button>
-                  <input inputMode="numeric" value={v.seats} onChange={(e) => setV({ ...v, seats: e.target.value.replace(/\D/g, '') })} aria-label="عدد المقاعد" />
-                  <button type="button" aria-label="زيادة" onClick={() => setV({ ...v, seats: Number(v.seats || 0) + 1 })}>+</button>
-                </div>
-              </Field>
-              <Field label="رمز رابط الدعوة" hint={org ? 'تغييره يعطّل الرابط القديم' : 'اتركه فارغًا ليُولَّد تلقائيًا'} error={err('invite_code')}>
-                <input dir="ltr" value={v.invite_code} onChange={(e) => { setV({ ...v, invite_code: e.target.value.toLowerCase() }); setTouched({ ...touched, invite_code: true }); }} placeholder="مثل moe-leaders-2026" />
-              </Field>
-              <div className="of-link wide"><small>رابط الدعوة</small><code dir="ltr">{preview}</code></div>
-              <Field group label="نطاقات الجهة" hint="من يصل من موقعها، أو يسجّل ببريد وظيفي عليها (مثل name@moe.gov.sa)، يُربط بها ويُعفى تلقائيًا. النطاقات العامة كـ gmail لا تربط أحدًا. اكتب النطاق واضغط Enter." wide>
-                <Domains list={v.domains} onChange={(domains) => setV({ ...v, domains })} />
-              </Field>
-            </div>
-          </section>
-
-          <section className="of-sec">
-            <h4>منسق الجهة</h4>
-            <div className="of-grid">
-              <Field label="الاسم"><input value={coord.full_name} onChange={setC('full_name')} /></Field>
-              <Field label="البريد" error={err('coord_email')} hint={domainHint(coord.email, v.domains)}><EmailInput type="email" dir="ltr" value={coord.email} onChange={setC('email')} aria-invalid={!!err('coord_email')} /></Field>
-              <Field label="الجوال"><input dir="ltr" inputMode="tel" value={coord.phone} onChange={setC('phone')} /></Field>
-              <Field group label="حساب الاطلاع" wide hint={`${coord.enabled
-                ? (coordinator && coordinator.email === coord.email.trim().toLowerCase() ? 'الحساب قائم. تغيير البريد ينقل الوصول وينهي جلسات البريد القديم.' : 'عند الحفظ يُنشأ الحساب، ويصل المنسق بريد ترحيب فيه رابط تسجيل الموظفين ولوحة الجهة.')
-                : contactOnly ? '⚠ لم يصل هذا البريد شيء: المنسق جهة اتصال فقط. فعّل الحساب لتُرسل له الدعوة ورابط التسجيل.' : 'بلا حساب: المنسق جهة اتصال فقط.'}${keepAccount
-                ? ' إلغاء الحساب للمدير العام وحده، ولقطع وصول المنسق الآن أوقف حسابه من «لوحة الجهة».' : ''}`}>
-                <label className="of-switch"><input type="checkbox" checked={coord.enabled} disabled={keepAccount} onChange={(e) => { setAccountTouched(true); setCoord({ ...coord, enabled: e.target.checked }); }} />
-                  <span>يرى لوحة الجهة وتقاريرها ويصله ملخص أسبوعي</span></label>
-              </Field>
-            </div>
-          </section>
+          {phoneUi
+            ? <>{secCoord}{secInvite}{secProgram}{secIdentity}{secContract}{secCompanion}{secNudges}{secCert}</>
+            : <>{secIdentity}{secNudges}{secCompanion}{secCert}{secProgram}{secContract}{secInvite}{secCoord}</>}
 
           <section className="of-sec">
             {showNotes ? (

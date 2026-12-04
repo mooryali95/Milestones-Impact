@@ -96,7 +96,7 @@ test('المشارك: يرى المعيار بمستوياته الأربعة م
     const r = base(b);
     if (b.action === 'capstone.get' || b.action === 'capstone.appeal') {
       if (b.action === 'capstone.appeal') srv.s.pass = { ...srv.s.pass, appeal_rights: { allowed: false }, appeal: { status: 'open', at: 'x' } };
-      return { ...base({ action: 'capstone.get' }), pass: srv.s.pass, rubric_levels: ['بادئ', 'نامٍ', 'متمكن', 'متميز'] };
+      return { ...base({ action: 'capstone.get' }), pass: srv.s.pass, rubric_levels: ['دون المطلوب', 'مقبول', 'متقن', 'متميز'] };
     }
     return r;
   };
@@ -121,6 +121,28 @@ test('المشارك: يرى المعيار بمستوياته الأربعة م
   await page.getByTestId('appeal-send').click();
   await expect(page.getByTestId('appeal-state')).toContainText('تظلمك عند فريق البرنامج');
   expect(srv.calls.find((c) => c.action === 'capstone.appeal').reason).toMatch(/القيمة والدليل/);
+});
+
+// الوثيقة الحية، المرحلة الأولى: «مسيرة وثيقتك» بطاقة مطوية تُجلب عند فتحها، بالتواريخ وأسماء المحطات والنمو بأسماء المستويات وحدها
+test('المشارك: مسيرة وثيقته بالتواريخ وأسماء المحطات ونموه بأسماء المستويات، بلا أرقام نسخ', async ({ page }) => {
+  const srv = participantServer();
+  const base = srv.reply;
+  srv.reply = (b) => (b.action === 'capstone.journey' ? (srv.calls.push(b), { success: true, journey: {
+    items: [{ at: '2026-10-05T00:00:00Z', key: 'baseline', label: 'خط الأساس' }, { at: '2026-11-01T00:00:00Z', key: 'submit', label: 'التسليم' }, { at: '2026-11-10T00:00:00Z', key: 'approve', label: 'الاعتماد' }],
+    growth: { dims: [{ key: 'k0', title: RUBRIC[0], from: 'مقبول', to: 'متميز', trend: 'up' }] },
+  } }) : base(b));
+  await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: srv.reply(JSON.parse(r.request().postData() || '{}')) }));
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-capstone-0000000000000000'); });
+  await page.goto(APP);
+  await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  const card = page.getByTestId('doc-journey');
+  await expect(card).toBeVisible();
+  expect(srv.calls.some((c) => c.action === 'capstone.journey')).toBe(false);
+  await card.locator('summary').click();
+  await expect(card.getByTestId('journey-items').locator('li')).toHaveCount(3);
+  await expect(card).toContainText('خط الأساس');
+  await expect(card.getByTestId('journey-growth')).toContainText(`${RUBRIC[0]}: مقبول ← متميز`);
+  await expect(card).not.toContainText('النسخة');
 });
 
 test('المستشار: يقيّم الأبعاد الستة ثم يقبل ويطلب تأييد الراعي', async ({ page }) => {
@@ -185,6 +207,88 @@ async function openReview(page, srv) {
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
   for (const title of RUBRIC) await page.getByRole('radiogroup', { name: title }).getByRole('radio').last().click();
 }
+
+// الوثيقة الحية، المرحلة الأولى: مسيرة الوثيقة قسم مطوي في صفحة المبادرة، تُجلب عند فتحه، ومقارنة أي نسختين، وإعادة تحديد خط الأساس بسبب
+test('الإدارة: مسيرة الوثيقة تُفتح عند الطلب، تقارن نسختين، وتعيد تحديد خط الأساس بسبب مكتوب', async ({ page }) => {
+  const calls = [];
+  const opts = [{ id: 'v3', label: 'خط الأساس', at: '2026-10-05T00:00:00Z', version: 3, tags: ['معاد بناؤه'] }, { id: 'v1', label: 'التسليم', at: '2026-10-05T00:00:00Z', version: 1, tags: [] }, { id: 'v2', label: 'التسليم بعد التعديل', at: '2026-11-01T00:00:00Z', version: 2, tags: [] }, { id: 'live', label: 'النص الحالي', at: null, version: null, tags: [] }];
+  const journey = { items: opts.slice(0, 3).map((o) => ({ ...o, key: o.id, version_item: true })), options: opts, pair: { from: 'v3', to: 'v2' }, growth: null,
+    baseline: { id: 'v3', origin: 'rebuilt', reason: 'من أقدم نسخة محفوظة', at: '2026-10-05T00:00:00Z', scores: null, assessed_at: null } };
+  const diff = (from, to) => ({ from: opts.find((o) => o.id === from), to: opts.find((o) => o.id === to), rubric_mismatch: false,
+    chapters: [{ key: 'problem', title: 'المشكلة', state: 'changed', fields: [{ key: 'what', label: 'ما المشكلة', before: 'قديم', after: 'جديد' }] }] });
+  const srv = reviewServer({ sponsorEmail: null, review: () => ({ success: true }) });
+  const route = srv.route;
+  srv.route = async (r) => {
+    const b = JSON.parse(r.request().postData() || '{}');
+    if (b.action === 'admin.capstone-journey') { calls.push(b); return r.fulfill({ json: { success: true, journey, compare: diff(b.from || 'v3', b.to || 'v2'), rubric: RUBRIC.map((title, i) => ({ key: `k${i}`, title, anchors: ['1', '2', '3', '4'] })) } }); }
+    if (b.action === 'admin.capstone-baseline-reset') { calls.push(b); return r.fulfill({ json: { success: true, journey, compare: diff('v3', 'v2') } }); }
+    return route(r);
+  };
+  await openReview(page, srv);
+  expect(calls.length).toBe(0);
+  const j = page.getByTestId('doc-journey-admin');
+  await j.locator('summary').click();
+  await expect(j.getByTestId('journey-items').locator('li')).toHaveCount(3);
+  await expect(j).toContainText('معاد بناؤه');
+  await expect(j.getByTestId('journey-diff')).toContainText('المشكلة');
+  await j.getByTestId('journey-compare').getByLabel('من').selectOption('v1');
+  await j.getByTestId('journey-compare').getByRole('button', { name: 'قارن' }).click();
+  await expect.poll(() => calls.at(-1)).toMatchObject({ action: 'admin.capstone-journey', from: 'v1', to: 'v2' });
+  // تقييم خط الأساس بأسماء المستويات نفسها، منفصل عن نموذج القرار
+  await expect(j.getByTestId('baseline-assess-admin').getByRole('radiogroup', { name: `خط الأساس: ${RUBRIC[0]}` })).toContainText('دون المطلوب');
+  const reset = j.getByTestId('baseline-reset');
+  await expect(reset.getByRole('button', { name: 'أعد تحديد خط الأساس' })).toBeDisabled();
+  await reset.getByRole('textbox').fill('تغيّر نطاق المبادرة جذريًا');
+  await reset.getByRole('button', { name: 'أعد تحديد خط الأساس' }).click();
+  await expect.poll(() => calls.at(-1)).toMatchObject({ action: 'admin.capstone-baseline-reset', from: 'live', reason: 'تغيّر نطاق المبادرة جذريًا' });
+});
+
+// الوثيقة الحية، المرحلة الثانية: طلب التعديل قرار ثالث في لوحة القرار حين يفعّله البرنامج، بنطاق وفصول وموعد
+test('الإدارة: «اطلب تعديلًا» قرار ثالث بفصول محددة وملاحظة لكل فصل وموعد، والخلاصة سببه', async ({ page }) => {
+  const srv = reviewServer({ sponsorEmail: null, endorse: false, review: (s, b, capstone) => { s.status = 'returned'; return capstone(); },
+    extend: (c) => ({ ...c, change_request: { enabled: true, chapters: [{ key: 'wbs', title: 'هيكل تجزئة العمل' }, { key: 'benefits-register', title: 'سجل المنافع' }], open: null } }) });
+  await openReview(page, srv);
+  await page.getByTestId('decision-request').click();
+  const f = page.getByTestId('change-request-fields');
+  await expect(f).toBeVisible();
+  await expect(page.getByTestId('send-request')).toBeDisabled();
+  await f.getByLabel('هيكل تجزئة العمل').check();
+  await f.getByRole('textbox').first().fill('حدد مالكًا لكل حزمة عمل');
+  await page.getByLabel('خلاصتك للمشارك').fill('الخطة تحتاج ملكية واضحة');
+  await page.getByTestId('send-request').click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({
+    participant_id: 'p1', decision: 'request', scope: 'chapters', chapters: ['wbs'], chapter_notes: { wbs: 'حدد مالكًا لكل حزمة عمل' }, note: 'الخطة تحتاج ملكية واضحة' });
+  expect(srv.calls.find((c) => c.action === 'admin.capstone-review').due_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('المشارك: «مطلوب تعديله قبل» بفصوله وملاحظة خبيره، بلا معرّف ولا صاحب فعل', async ({ page }) => {
+  const srv = participantServer();
+  srv.s.ready = true;
+  const base = srv.reply;
+  srv.reply = (b) => (b.action === 'capstone.get' ? { ...base(b), capstone: { status: 'returned', status_title: 'معادة', summary: '', review: { note: 'الخطة تحتاج ملكية واضحة', notes: {}, by: 'advisor' } },
+    sections: base(b).sections.map((x) => (x.key === 'benefits-register' ? { ...x, outside: true } : x)), summary_outside: true,
+    change_request: { scope: 'chapters', reason: 'الخطة تحتاج ملكية واضحة', due_date: '2099-01-10', overdue: false, chapters: [{ key: 'wbs', title: 'هيكل تجزئة العمل', note: 'حدد مالكًا لكل حزمة عمل' }] } } : base(b));
+  await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: srv.reply(JSON.parse(r.request().postData() || '{}')) }));
+  await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-capstone-0000000000000000'); });
+  await page.goto(APP);
+  await page.getByRole('button', { name: 'مبادرتي' }).first().click();
+  const card = page.getByTestId('change-request');
+  await expect(card).toBeVisible();
+  await expect(card).toContainText('مطلوب تعديله قبل');
+  await expect(card.getByRole('button', { name: 'هيكل تجزئة العمل' })).toBeVisible();
+  await expect(card).toContainText('حدد مالكًا لكل حزمة عمل');
+  await expect(card).not.toContainText('سجل المنافع');
+  // تعليمات واحدة: الطلب داخل بطاقة ملاحظات المستشار مكان تذييلها العام
+  const review = page.locator('.cp-review.bad');
+  await expect(review.getByTestId('change-request')).toBeVisible();
+  await expect(review).not.toContainText('عدّل الفصول ثم أعد التقديم');
+  await expect(page.getByTestId('change-request')).toHaveCount(1);
+  // الفصل خارج الطلب يُوسم مقفلًا على الخط، والملخص خارجه لا يُحرَّر (في الملحقات المطوية)
+  await expect(page.locator('.sp-node[data-chapter="benefits-register"]')).toContainText('مقفل');
+  await expect(page.getByTestId('summary-outside')).toBeAttached();
+  await expect(page.locator('textarea[aria-labelledby="cp-summary-h"]')).toBeDisabled();
+});
 
 // المرحلة 4 من مصفوفة الوثيقة بحسب المستوى: بجانب كل فصل مستوى القائد في إطاره، وموقعه منه، ومعيار مستواه
 test('المستشار: يرى مستوى الوثيقة وموقع كل فصل منه (مطلوب، اختياري، باقٍ) ومعيار مستواه', async ({ page }) => {

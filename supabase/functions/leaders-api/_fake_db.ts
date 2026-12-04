@@ -93,7 +93,8 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
       upsert: (v: any, o?: { onConflict?: string; ignoreDuplicates?: boolean }) => { op = { kind: 'upsert', value: v, on: o?.onConflict, skip: !!o?.ignoreDuplicates }; return q; },
       update: (v: any) => { op = { kind: 'update', value: v }; return q; },
       delete: () => { op = { kind: 'delete' }; return q; },
-      eq: (c: string, v: unknown) => { filters.push((r) => (get(r, c) ?? null) === v); return q; },
+      // عمود jsonb يُقارن بنصه كما يرسله PostgREST (eq('doc_options', JSON.stringify(before)) في قرار التظلم)
+      eq: (c: string, v: unknown) => { filters.push((r) => { const x = get(r, c) ?? null; return x === v || (typeof v === 'string' && !!x && typeof x === 'object' && JSON.stringify(x) === v); }); return q; },
       or: (t: string) => { filters.push(cond(`or(${t})`)); return q; },
       like: (c: string, v: string) => { const re = likeRe(v, ''); filters.push((r) => r[c] != null && re.test(String(r[c]))); return q; },
       ilike: (c: string, v: string) => { const re = likeRe(v, 'i'); filters.push((r) => r[c] != null && re.test(String(r[c]))); return q; },

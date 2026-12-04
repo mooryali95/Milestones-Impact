@@ -6,7 +6,7 @@
 // مباشر للجداول من المتصفح؛ مخطط leaders مغلق إلا لـ service_role.
 //
 // الإجراءات:
-//   مفتوحة:   client.event (أحداث الإخفاق من جهة العميل) · pdf.ticket (تذكرة PDF لأي جلسة صالحة، تُفحص داخله) · cert.verify · public.get (صفحة القائد العامة) · doc.verify (التحقق العام من وثيقة مبادرة معتمدة ببصمتها) · rater.get · rater.submit (برابط المقيّم) · sponsor.get · sponsor.submit (برابط الراعي) · share.get · share.note (برابط المشاركة) · outcome.get · outcome.submit (تأكيد الراعي لأثر المبادرة) · expert.apply (طلب انضمام خبير) · offer.get · offer.respond (برابط عرض الخبير) · cron.expert-offers (بسرّ المجدول) · auth.start · auth.verify · auth.google · org.info · cron.reminders (بسرّ المجدول) · passkey.auth-options · passkey.auth-verify · workshop.scan (إيصال مسح رمز الحضور قبل الدخول)
+//   مفتوحة:   client.event (أحداث الإخفاق من جهة العميل) · pdf.ticket (تذكرة PDF لأي جلسة صالحة، تُفحص داخله) · cert.verify · public.get (صفحة القائد العامة) · doc.verify (التحقق العام من وثيقة مبادرة معتمدة ببصمتها) · rater.get · rater.submit (برابط المقيّم) · sponsor.get · sponsor.submit (برابط الراعي) · share.get · share.note (برابط المشاركة) · outcome.get · outcome.submit (تأكيد الراعي لأثر المبادرة) · agreement.get · agreement.confirm (تأكيد المدير لاتفاق التعلم) · expert.apply (طلب انضمام خبير) · offer.get · offer.respond (برابط عرض الخبير) · cron.expert-offers (بسرّ المجدول) · auth.start · auth.verify · auth.google · org.info · cron.reminders (بسرّ المجدول) · passkey.auth-options · passkey.auth-verify · workshop.scan (إيصال مسح رمز الحضور قبل الدخول)
 //   للمشارك:  me · org.logo · logout · sessions.list · sessions.revoke · profile.save · upload.url · cv.attach
 //             assessment.get · assessment.answer · assessment.submit
 //             requirement.update · passkey.register-options · passkey.register-verify · passkey.list · passkey.remove · passkey.dismiss
@@ -14,7 +14,7 @@
 //             handbook.ping · video.ping · content.ping · content.open · workshop.checkin (بالرمز أو الإيصال أو الأرقام الستة) · workshop.join · coaching.instant (الأنشطة الموثقة)
 //             impact.mine · rater.invite · rater.revoke (القياس البعدي ومقيّموه؛ الدعوة والإلغاء مع مفتاح 360)
 //             f360.mine · f360.start · f360.self · f360.nominate · f360.remove · f360.submit · f360.report · f360.plan (تقييم 360 للتطوير)
-//             capstone.get · capstone.summary · capstone.submit · capstone.doc · capstone.options (مشروع التخرج، وقرار رمز التحقق)
+//             capstone.get · capstone.summary · capstone.submit · capstone.doc · capstone.options · capstone.journey (مشروع التخرج، وقرار رمز التحقق، ومسيرة الوثيقة)
 //             capstone.shares · capstone.share-create · capstone.share-update · capstone.share-revoke · capstone.note-mark (المشاركة برابط وملاحظات القراء)
 //             tracking.get · tracking.save (متابعة تنفيذ المبادرة وأثرها بعد اعتمادها)
 //   للمنسق:   coord.me · coord.dashboard · coord.capstone · coord.logout (والدخول: coord.auth-start · coord.auth-verify)
@@ -49,6 +49,7 @@ import * as X from './capstone.ts';
 import * as CBK from './capstone-bulk.ts';
 import * as IL from './initiative-list.ts';
 import * as T from './tracking.ts';
+import * as LA from './agreement-confirm.ts';
 import * as SH from './share.ts';
 import * as E from './experts.ts';
 import { pdfTicketAny } from './pdf-ticket.ts';
@@ -162,6 +163,9 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
   'share.note': (b, ctx) => SH.note(b, ctx),
   'outcome.get': T.verifyGet,
   'outcome.submit': T.verifySubmit,
+  // تأكيد المدير لاتفاق التعلم برابطه (agreement-confirm.ts): اختياري، نقرة واحدة بلا دخول
+  'agreement.get': LA.publicGet,
+  'agreement.confirm': LA.publicConfirm,
   'expert.apply': E.apply,
   'offer.get': E.offerGet,
   'offer.respond': E.offerRespond,
@@ -232,7 +236,7 @@ const PAY_FREE = new Set(['me', 'org.logo', 'me.sponsor-code', 'org.visibility',
 // ورابط الجلسة عن بعد يُعرض على شاشة الورشة، ورمز الجهة يربطه بجهة حقيقية، وتقييم 360 يفتح دورة ترشيح (P1-04)
 const DEMO_BLOCKED = new Set(['guide.ask', 'experts.choose', 'rater.invite', 'f360.nominate', 'f360.submit', 'coaching.instant', 'sponsor.request', 'pay.checkout',
   'hall.join', 'hall.hand', 'hall.pick', 'upload.url', 'cv.attach', 'passkey.register-options', 'passkey.register-verify', 'passkey.remove', 'me.switch', 'me.erase-request',
-  'workshop.join', 'me.sponsor-code', 'f360.start', 'capstone.share-create', 'public.set', 'eco.join', 'eco.leave', 'eco.ticket']);
+  'workshop.join', 'me.sponsor-code', 'f360.start', 'capstone.share-create', 'public.set', 'eco.join', 'eco.leave', 'eco.ticket', 'agreement.invite']);
 // وما سواه مفتوح لحساب العرض بقرار لا بسهو: كل فعل في DEMO_BLOCKED أو هنا (program_gate_test.ts)
 const DEMO_OPEN = new Set(['track.seen', 'guide.state', 'guide.clear', 'guide.confirm', 'me', 'sus.state', 'sus.submit', 'eco.state', 'org.logo', 'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'pay.access', 'sponsor.cancel', 'org.visibility',
   'consent.accept', 'org.share-consent', 'ratings.pending', 'experts.suggest', 'ratings.submit', 'katon.mine', 'katon.answer', 'hall.state', 'peer.list', 'peer.ask',
@@ -240,7 +244,7 @@ const DEMO_OPEN = new Set(['track.seen', 'guide.state', 'guide.clear', 'guide.co
   'assessment.get', 'assessment.answer', 'assessment.submit', 'requirement.update', 'passkey.list', 'passkey.dismiss', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.preview',
   'handbook.export', 'models.list', 'models.get', 'models.save', 'lab.list', 'lab.start', 'lab.answer', 'lab.draft', 'lab.hint', 'lab.check', 'achievements', 'certificate',
   'handbook.ping', 'video.ping', 'content.ping', 'content.open', 'workshop.checkin', 'impact.mine', 'impact.no-manager', 'rater.revoke', 'f360.mine', 'f360.self', 'f360.remove', 'f360.report',
-  'f360.plan', 'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.resubmit', 'capstone.appeal', 'capstone.update-request', 'capstone.update-send', 'capstone.doc', 'capstone.options', 'tracking.get', 'tracking.save',
+  'f360.plan', 'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.resubmit', 'capstone.appeal', 'capstone.update-request', 'capstone.update-send', 'capstone.doc', 'capstone.options', 'capstone.journey', 'tracking.get', 'tracking.save',
   'capstone.shares', 'capstone.share-update', 'capstone.share-revoke', 'capstone.note-mark',
   'commitment.mine', 'commitment.save', 'commitment.review', 'commitment.to-initiative', 'public.state']);
 
@@ -269,9 +273,9 @@ const GATE_PRE = new Set(['me.sponsor-code', 'pay.checkout', 'sponsor.request', 
 // البرنامج نفسه: مسار معتمد وحالة داخل البرنامج. ما يكشف الدفعة (القاعة والأقران) أو يراسل خبيرًا
 const GATE_PROGRAM = new Set(['track.seen', 'guide.state', 'guide.ask', 'guide.clear', 'guide.confirm', 'experts.suggest', 'experts.choose', 'katon.mine', 'katon.answer', 'hall.state', 'hall.join', 'hall.hand', 'hall.pick',
   'peer.list', 'peer.ask', 'peer.answer', 'peer.close', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.export', 'handbook.ping',
-  'models.list', 'models.get', 'models.save', 'achievements', 'content.ping', 'content.open',
+  'models.list', 'models.get', 'models.save', 'agreement.invite', 'achievements', 'content.ping', 'content.open',
   'f360.mine', 'f360.start', 'f360.self', 'f360.nominate', 'f360.remove', 'f360.submit', 'f360.report', 'f360.plan',
-  'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.resubmit', 'capstone.appeal', 'capstone.update-request', 'capstone.update-send', 'capstone.doc', 'capstone.options', 'tracking.get', 'tracking.save',
+  'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.resubmit', 'capstone.appeal', 'capstone.update-request', 'capstone.update-send', 'capstone.doc', 'capstone.options', 'capstone.journey', 'tracking.get', 'tracking.save',
   'capstone.shares', 'capstone.share-create', 'capstone.share-update', 'capstone.share-revoke', 'capstone.note-mark',
   // نقرة الالتزام المنجز إلى وثيقة المبادرة تحفظ فصلها بحراس models.save نفسها
   'commitment.to-initiative']);
@@ -279,7 +283,7 @@ const GATE_PROGRAM = new Set(['track.seen', 'guide.state', 'guide.ask', 'guide.c
 // خدمة خبير انعقدت. قراءة لما أنجزه أو تقييم لخدمة اكتملت، لا عمل جديد في البرنامج. وتبقى لكل منها بوابتها بعدها: ما في
 // GATE_PROGRAM بالاعتماد، والدفع كما هو. وما سواها من الفئتين مغلق على المنسحب (program_gate_test.ts)
 // ومشاركة الوثيقة: يرى روابطه وملاحظاتها ويلغي ما شاء، ولا ينشئ رابطًا جديدًا. وقرار رمز التحقق في وثيقته المعتمدة يبقى له (capstone.options)
-const GATE_KEPT = new Set(['f360.report', 'capstone.get', 'capstone.doc', 'capstone.options', 'handbook.export', 'impact.mine', 'ratings.pending', 'ratings.submit',
+const GATE_KEPT = new Set(['f360.report', 'capstone.get', 'capstone.doc', 'capstone.options', 'capstone.journey', 'handbook.export', 'impact.mine', 'ratings.pending', 'ratings.submit',
   'capstone.shares', 'capstone.share-revoke', 'capstone.note-mark']);
 const OUT_OF_PROGRAM_AR = `أنت خارج البرنامج الآن، فهذا لم يعد متاحًا لك. تبقى لك بياناتك وشهادتك ومخرجاتك للاطلاع والتنزيل، وللاستفسار: ${CONTACT_EMAIL}`;
 const approvedSeen = new Set<string>();
@@ -423,6 +427,7 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   'models.list': (p) => P.modelsList(p),
   'models.get': (p, b) => P.modelGet(p, b),
   'models.save': (p, b) => P.modelSave(p, b),
+  'agreement.invite': (p, b) => LA.invite(p, b),
   'lab.list': (p) => L.list(p),
   'lab.start': (p, b) => L.start(p, b),
   'lab.answer': (p, b) => L.answer(p, b),
@@ -470,6 +475,8 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   // «أرسل التحديث للمراجعة»: يقفل الفصول ويضع الطلب أمام المستشار بإشعار واحد
   'capstone.update-send': (p) => X.sendCoreUpdate(p),
   'capstone.doc': (p) => X.doc(p),
+  // مسيرة الوثيقة (الوثيقة الحية، المرحلة الأولى): التواريخ وأسماء المحطات، والنمو بأسماء المستويات بعد الاعتماد
+  'capstone.journey': (p) => X.journey(p),
   // قرار القائد في رمز التحقق بوثيقته المعتمدة (المرحلة 33): owner.qr لصاحب الوثيقة وحده
   'capstone.options': (p, b) => X.ownerOptions(p, b),
   'capstone.shares': (p) => SH.list(p),
@@ -576,6 +583,9 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   'xp.queue': (e) => FL.queue(e),
   'xp.participant': (e, b) => FL.participant(e, b),
   'xp.capstone-doc': (e, b) => FL.capstoneDoc(e, b),
+  // مسيرة الوثيقة ومقارنة أي نسختين وتقييم خط الأساس: للمراجع الفعلي وحده (الوثيقة الحية، المرحلة الأولى)
+  'xp.capstone-journey': (e, b) => FL.capstoneJourney(e, b),
+  'xp.capstone-baseline-assess': (e, b) => FL.capstoneBaselineAssess(e, b),
   // قائمة مبادرات مشاركي الخبير وتنزيلها (initiative-list.ts، المرحلة 1أ): نطاقه وحده، وorg من الجسم لا يُقرأ، والتنزيل مدقق
   'xp.capstones': (e, b) => IL.xpList(e, b),
   'xp.capstones-export': (e, b) => IL.xpExport(e, b),
@@ -624,7 +634,7 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
 // أفعال اللوحة التي لا تمس الرحلة: لعضو اللجنة بلا دور، ولكل خبير
 // أفعال تقرأ ولا تكتب ما يحسبه صندوق الخبير: لا تفرغ ذاكرته. ما عداها (وكل فعل جديد) يفرغها احتياطًا
 const QUEUE_READS = new Set(['xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
-  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.assessment-answers', 'xp.overview', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.model-read']);
+  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.capstone-journey', 'xp.assessment-answers', 'xp.overview', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.model-read']);
 export const isQueueRead = (action: string) => QUEUE_READS.has(action);
 const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);
 
@@ -953,6 +963,10 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   // تنزيل كل النتائج بالفلاتر نفسها بسقف صريح، والتواصل لا يصل «عرض فقط» (contactFor)، وسطر capstones.export ولو قُص
   'admin.capstones-export': (a, b) => IL.exportInitiatives({ kind: 'admin', admin: a }, b),
   'admin.capstone': (a, b) => X.adminGet(b, a),
+  // مسيرة الوثيقة وخط أساسها (الوثيقة الحية، المرحلة الأولى): القراءة والمقارنة لكل مدير، والتقييم وإعادة التحديد للكاتب
+  'admin.capstone-journey': (_a, b) => X.adminJourney(b),
+  'admin.capstone-baseline-assess': (a, b) => A.writer(a, X.adminBaselineAssess, b),
+  'admin.capstone-baseline-reset': (a, b) => A.writer(a, X.adminBaselineReset, b),
   // تحميل الوثيقة النهائية PDF (المرحلة 21): الوثيقة وتذكرة مربوطة ببصمتها، ويُسجَّل admin.docExport. قراءة، فلكل مدير
   'admin.doc-export': (a, b) => X.adminDocExport(a, b),
   // تصدير مبادرات الدفعة (المرحلة 1): ملخص المعتمد بلا بيانات تواصل، وسطر cohort_export لكل طلب

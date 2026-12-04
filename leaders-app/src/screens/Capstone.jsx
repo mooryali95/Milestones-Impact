@@ -18,6 +18,7 @@ import Discovery from './Discovery.jsx';
 import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leaders-api/stuck.js';
 import { GuidanceButton } from './Guidance.jsx';
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
+import { CHANGE_REQUEST_AR, dueLineAr } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { AUTHENTICITY_AR, CARD_WAIT_LINE_AR, cardPasses, cardStartLineAr, cardStartTitleAr, cardWaitTitleAr, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CAPSTONE_UNDER_REVIEW_AR, CAPSTONE_WITHDRAW_AR, doerAr, revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { countAr, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
@@ -25,6 +26,7 @@ import { docDownloadAr, WORKING_DOWNLOAD_AR } from '../../../supabase/functions/
 import { caseStatus } from '../../../supabase/functions/leaders-api/business-case.js';
 import { ANNEX_AR, annexOpenItems } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { CORE_UPDATE_AR, REASON_MIN } from '../../../supabase/functions/leaders-api/capstone-core-update.js';
+import { JOURNEY_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
 import { exampleDoc, examplesFor } from '../guide.js';
 import { isoLtr, POPUP_BLOCKED } from '../ui.jsx';
 import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
@@ -255,7 +257,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   useEffect(() => { if (reopen && d?.success) { setOpen(reopen); onReopened(); } }, [reopen, d]);
   // الملخص التنفيذي يُحفظ يدويًا؛ مغادرة الصفحة وفيه تعديل تدفعه، وإغلاقها يحذّر
   // الملخص المقترح من البطاقة لا يُعد تعديلًا حتى يغيّره المشارك أو يحفظه
-  const summaryDirty = !!d?.success && ['draft', 'returned'].includes(d.capstone.status) && summary !== (d.capstone.summary || '') && !(!d.capstone.summary && summary === (d.summary_draft || ''));
+  // الملخص خارج طلب تعديل بفصول محددة (summary_outside من الخادم): يُعرض ولا يُحفظ، كالفصل خارج النطاق
+  const summaryLocked = d?.summary_outside === true;
+  const summaryDirty = !!d?.success && !summaryLocked && ['draft', 'returned'].includes(d.capstone.status) && summary !== (d.capstone.summary || '') && !(!d.capstone.summary && summary === (d.summary_draft || ''));
   useUnsavedGuard(summaryDirty, () => call('capstone.summary', { summary }));
 
   // حفظ الفصل المفتوح قبل الانتقال منه (ModelView يملؤه)، فلا يضيع تعديل ولا يسبق load() الحفظ
@@ -301,6 +305,10 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   if (!d.success) return <div className="page narrow"><div className={`alert ${d.code === 'locked' ? 'info' : 'err'}`} role="status" data-locked={d.code === 'locked' || undefined}>{d.message}</div></div>;
 
   const c = d.capstone;
+  // طلب تعديل بفصول محددة: ما خارجه لا يُقترح فتحه للتعديل (إشارة التعثر وأسئلة الجاهزية وقائمة المهام)، ويُقرأ من الخط وحده
+  const openSecs = d.change_request?.scope === 'chapters' ? d.sections.filter((s) => !s.outside) : d.sections;
+  // بطاقة الملاحظات تحمل الطلب في مكان تذييلها العام، فتكون التعليمات في موضع واحد
+  const reqInline = c.status === 'returned' && !c.stage?.self_resubmit && (returnedBy(c) === 'sponsor' || !!c.review);
   // مرحلة الراعي لا تظهر إلا ببرنامج أبقى تأييده (قرار المالك 2026-12-02: الاعتماد للمستشار أو الخبير وحده)
   const hasSponsor = d.sponsor_endorsement === true && (!!d.sponsor_email || !!c.sponsor_status || !!c.sponsor?.status);
   const flow = flowFor(hasSponsor);
@@ -354,7 +362,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const submit = async () => {
     setAskSubmit(false);
     setBusy('submit'); setMsg(null);
-    if (summary !== (c.summary || '')) await call('capstone.summary', { summary });
+    if (!summaryLocked && summary !== (c.summary || '')) await call('capstone.summary', { summary });
     const r = await call('capstone.submit', { attest });
     setBusy('');
     if (!r.success) return setMsg({ err: r.message });
@@ -483,7 +491,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         </div>
       )}
       {c.status === 'returned' && !stage?.self_resubmit && (returnedBy(c) === 'sponsor' ? (
-        <div className="card cp-review bad"><h2>ملاحظات راعي المبادرة</h2><p>{c.sponsor.note}</p><small className="muted">{DOC_RETURNED_AR} عدّل الفصول ثم أعد التقديم.</small></div>
+        <div className="card cp-review bad"><h2>ملاحظات راعي المبادرة</h2><p>{c.sponsor.note}</p>{d.change_request ? <ChangeRequestCard inline r={d.change_request} sections={d.sections} onOpen={openSection} /> : <small className="muted">{DOC_RETURNED_AR} عدّل الفصول ثم أعد التقديم.</small>}</div>
       ) : c.review && (
         <div className="card cp-review bad">
           <h2>ملاحظات {doerAr(c.review.by)}</h2>
@@ -491,9 +499,11 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           {Object.keys(c.review.notes || {}).length > 0 && (
             <ul>{d.rubric.filter((r) => c.review.notes[r.key]).map((r) => <li key={r.key}><b>{r.title}:</b> {c.review.notes[r.key]}</li>)}</ul>
           )}
-          <small className="muted">{DOC_RETURNED_AR} عدّل الفصول ثم أعد التقديم.</small>
+          {d.change_request ? <ChangeRequestCard inline r={d.change_request} sections={d.sections} onOpen={openSection} /> : <small className="muted">{DOC_RETURNED_AR} عدّل الفصول ثم أعد التقديم.</small>}
         </div>
       ))}
+      {/* طلب التعديل (الوثيقة الحية، المرحلة الثانية): ما طُلب تعديله قبل موعده، بفصوله وملاحظة خبيره. ما سواه مقفل */}
+      {c.status === 'returned' && d.change_request && !reqInline && <ChangeRequestCard r={d.change_request} sections={d.sections} onOpen={openSection} />}
       {/* عند المراجعة: سطر محايد، ومعه السحب للتعديل ما دامت المراجعة لم تبدأ (canWithdraw) */}
       {c.status === 'submitted' && (
         <div className="card cp-review" data-testid="under-review">
@@ -540,7 +550,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       {(c.status === 'approved' || me.participant.is_demo) && <Tracking owner={me.participant.id} />}
       {/* إشارات التعثر (4د): أعلاها أولوية وحدها، بثلاثة خيارات. تُشتق مما يرسله الخادم (stuck.js) */}
       {editable && (() => {
-        const sig = stuckSignals({ sections: d.sections, checks: d.checks, card: d.card }).find((x) => !dismissed.includes(x.key));
+        const sig = stuckSignals({ sections: d.sections, checks: d.checks, card: d.card }).find((x) => !dismissed.includes(x.key) && !x.chapter?.outside);
         if (!sig) return null;
         const ex = den.examples !== 'adjacent' && d.examples?.doc !== false ? examplesFor(me?.participant?.sector, d.examples?.sectors ?? null, d.examples?.context ?? null)[0] : null;
         return (
@@ -639,7 +649,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
               <h3 id="cp-case-h">جاهزية وثيقتك</h3>
               <p className="muted small">ثلاثة أسئلة يسألها صاحب القرار، يجاب عنها من فصولك نفسها.</p>
               <ul className="cp-checks">
-                {readinessQuestions(d.sections).map((q) => <li key={q.key} className={q.done ? 'ok' : 'no'}><b>{q.question}</b>{q.chapters[0] && !q.done && <button type="button" className="link small" onClick={() => openSection(q.chapters[0].id)}>افتح «{q.chapters[0].title}»</button>}</li>)}
+                {readinessQuestions(d.sections).map((q) => { const ch = q.chapters.find((x) => !x.outside); return <li key={q.key} className={q.done ? 'ok' : 'no'}><b>{q.question}</b>{ch && !q.done && <button type="button" className="link small" onClick={() => openSection(ch.id)}>افتح «{ch.title}»</button>}</li>; })}
               </ul>
             </section>
           ) : (
@@ -660,9 +670,10 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           <section className="card">
             <h3 id="cp-summary-h">الملخص التنفيذي</h3>
             <p className="muted small" id="cp-summary-hint">{den.summary === 'auto' && !c.summary ? 'اقترحناه لك من بطاقة مبادرتك. عدّله إن شئت ثم احفظه.' : 'رسالتك إلى صاحب القرار في فقرة أو فقرتين: المشكلة، والحل، والقيمة، وما تطلبه.'}</p>
-            <textarea className="input" rows={6} maxLength={3000} disabled={!editable} value={summary} onChange={(e) => setSummary(e.target.value)}
+            {summaryLocked && <p className="small muted" data-testid="summary-outside">{CHANGE_REQUEST_AR.locked}</p>}
+            <textarea className="input" rows={6} maxLength={3000} disabled={!editable || summaryLocked} value={summary} onChange={(e) => setSummary(e.target.value)}
               aria-labelledby="cp-summary-h" aria-describedby="cp-summary-hint" />
-            {editable && <button className="btn ghost sm" disabled={!!busy} onClick={saveSummary}>{busy === 'summary' ? 'لحظة…' : 'حفظ الملخص'}</button>}
+            {editable && !summaryLocked && <button className="btn ghost sm" disabled={!!busy} onClick={saveSummary}>{busy === 'summary' ? 'لحظة…' : 'حفظ الملخص'}</button>}
           </section>
             </div>
           </details>
@@ -671,7 +682,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
 
           {(den.panels !== 'after_card' || cardOk) && <ShareCard data={shares} onOpen={() => { setShareOpen(true); window.scrollTo({ top: 0 }); }} />}
 
-          {editable && d.tasks && <TaskList tasks={d.tasks} sections={d.sections} onOpen={openSection} onProfile={onEditProfile} />}
+          {editable && d.tasks && <TaskList tasks={d.tasks} sections={openSecs} onOpen={openSection} onProfile={onEditProfile} />}
 
           {editable && (
             <section className="card stack cp-before" data-testid="before-submit" aria-labelledby="cp-before-h">
@@ -707,6 +718,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
             </details>
           </section>
 
+          <DocJourneyCard />
+
           <details className="card cp-rubric" open data-testid="doc-rubric">
             <summary>كيف تُقيَّم الوثيقة</summary>
             {den.rubric === 'lines4' ? <>
@@ -729,6 +742,59 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       <p className="row"><button className="link small" onClick={onBack}>→ رحلتي</button></p>
     </div>
     </TermLevels.Provider>
+  );
+}
+
+// «مسيرة وثيقتك» (الوثيقة الحية، المرحلة الأولى): محطات الوثيقة بتواريخها وأسمائها وحدها، بلا أرقام نسخ ولا رأي آلي،
+// ونموه بعد الاعتماد بأسماء المستويات بُعدًا ببُعد. مطوية تُجلب عند فتحها (capstone.journey)، ولا تُعرض إن تعذّرت
+// «مطلوب تعديله قبل تاريخ»: الفصول بملاحظاتها وزر فتح كل منها، أو الوثيقة كلها. بلا معرّف ولا صاحب فعل
+// inline: داخل بطاقة ملاحظات المراجع مكان تذييلها، فالسبب (ملاحظة المراجع) والفصول المطلوبة كتلة واحدة
+export function ChangeRequestCard({ r, sections = [], onOpen, inline = false }) {
+  const idOf = (key) => sections.find((x) => x.key === key)?.id || null;
+  const H = inline ? 'h3' : 'h2';
+  return (
+    <div className={inline ? 'cp-request' : `card cp-review${r.overdue ? ' bad' : ''}`} data-testid="change-request">
+      <H>{dueLineAr(dateAr(r.due_date))}</H>
+      {r.overdue && <p className="small"><span className="chip bad">{CHANGE_REQUEST_AR.overdue}</span></p>}
+      {r.scope === 'whole' && <p className="small">{CHANGE_REQUEST_AR.whole}</p>}
+      {r.chapters.length > 0 && (
+        <ul className="stack" style={{ gap: 6 }}>{r.chapters.map((ch) => (
+          <li key={ch.key}>
+            {idOf(ch.key) ? <button type="button" className="link" onClick={() => onOpen(idOf(ch.key))}>{ch.title}</button> : <b>{ch.title}</b>}
+            {ch.note && <p className="small muted" style={{ whiteSpace: 'pre-wrap' }}>{ch.note}</p>}
+          </li>
+        ))}</ul>
+      )}
+      <small className="muted">{r.scope === 'whole' ? CHANGE_REQUEST_AR.noteWhole : CHANGE_REQUEST_AR.note}</small>
+    </div>
+  );
+}
+
+export function DocJourneyCard() {
+  const [open, setOpen] = useState(false);
+  const [j, setJ] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!open || j) return;
+    call('capstone.journey').then((r) => (r?.success && r.journey ? setJ(r.journey) : setFailed(true)), () => setFailed(true));
+  }, [open]);
+  return (
+    <details className="card cp-journey" data-testid="doc-journey" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{JOURNEY_AR.title}</summary>
+      <p className="muted small">{JOURNEY_AR.note}</p>
+      {open && !j && !failed && <div className="spinner" />}
+      {failed && <p className="muted small">تعذّر عرض المسيرة الآن، حاول بعد قليل.</p>}
+      {j && (!j.items.length ? <p className="muted small">{JOURNEY_AR.empty}</p> : (
+        <ol className="small" data-testid="journey-items">{j.items.map((x, i) => <li key={i}><b>{dateAr(x.at)}</b> · {x.label}</li>)}</ol>
+      ))}
+      {j?.growth && (
+        <div data-testid="journey-growth">
+          <b className="small">{JOURNEY_AR.growth}</b>
+          <p className="muted small">{JOURNEY_AR.growthNote}</p>
+          <ul className="small">{j.growth.dims.map((g) => <li key={g.key}><b>{g.title}:</b> {g.from} ← {g.to} <span className="muted">({TREND_AR[g.trend]})</span></li>)}</ul>
+        </div>
+      )}
+    </details>
   );
 }
 

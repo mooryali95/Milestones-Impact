@@ -241,7 +241,13 @@ export const MIGRATIONS = [
   '20261201710000_ecosystem_project_limit',
   '20261202100000_initiatives_list',
   '20261202100100_initiatives_audit_idx',
-  '20261203100000_capstone_approval_provenance',
+  '20261203120000_leaders_learning_agreement_manager',
+  '20261203120100_leaders_agreement_manager_confirm',
+  '20261203150000_ecosystem_grants',
+  '20261204100000_leaders_capstone_assessments',
+  '20261204100100_leaders_capstone_baseline',
+  '20261204100200_leaders_capstone_change_requests',
+  '20261204110000_capstone_approval_provenance',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -393,5 +399,11 @@ export const MIGRATION_GATES = {
   '20261201710000_ecosystem_project_limit': ["tolerant", "admin-api (eco-upgrades) يتحمل غياب الجدولين والدوال فلا يظهر قسم طلبات الترقية، والأداتان تعملان قبله بلا حد كما كانتا"],
   '20261202100000_initiatives_list': ["tolerant", "فهارس قراءة وحدها، والقائمة تعمل قبلها كما بعدها بلا فرق إلا في الزمن"],
   '20261202100100_initiatives_audit_idx': ["tolerant", "فهرس قراءة وحده على سجل التدقيق، والقائمة تعمل قبله كما بعده بلا فرق إلا في الزمن"],
-  '20261203100000_capstone_approval_provenance': ["tolerant", "عمودان جديدان اختياريان. approve() يكتبهما، وإن غابا (قبل الترحيل) أعاد الكتابة بدونهما (missingColumn)، والمسار يقرأ سجل التدقيق احتياطًا"],
+  '20261203120000_leaders_learning_agreement_manager': ["tolerant", "محتوى نموذج وبند رحلة فقط: الدوال الأقدم تقرأ الحقلين المربوطين اختياريين نصًا كما كانا،"],
+  '20261203120100_leaders_agreement_manager_confirm': ["tolerant", "جدول جديد وحده، لا يقرؤه إلا الكود الجديد. لا يمس النموذج ولا البند ولا ما مُنح من نقاط."],
+  '20261203150000_ecosystem_grants': ["tolerant", "leaders-api (eco.ts) وadmin-api (eco-grants) يتحملان غياب الجدول والدوال: الاستحقاق يبقى من البرنامج وحده ولا يظهر قسم المنح"],
+  '20261204100000_leaders_capstone_assessments': ["tolerant", "جدول جديد فارغ يُضاف إليه بعد كل مراجعة أو قرار، والكتابة متسامحة (capstone.ts recordAssessment) فلا يتوقف قرار قبله"],
+  '20261204100100_leaders_capstone_baseline': ["tolerant", "الخط يُجمَّد ويُقرأ بكتابة متسامحة (capstone.ts freezeBaseline وjourneyFor)، فالاعتماد والتقديم والقرار تمضي قبله كما كانت"],
+  '20261204100200_leaders_capstone_change_requests': ["tolerant", "الطلب يُكتب ويُقرأ بكتابة متسامحة (capstone.ts changeRequestOf وopenRequestFor)، فالإعادة والتقديم تمضي قبله كما كانت"],
+  '20261204110000_capstone_approval_provenance': ["tolerant", "عمودان جديدان اختياريان. approve() يكتبهما، وإن غابا (قبل الترحيل) أعاد الكتابة بدونهما (missingColumn)، والمسار يقرأ سجل التدقيق احتياطًا"],
 };

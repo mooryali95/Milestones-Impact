@@ -12,15 +12,15 @@
 // ما يسجّل اطلاعًا (قراءة الكتاب، فتح ملف مشارك، شهادة التحقق) ليس هنا، فإعادته تكرر سجله
 export const LEADERS_READS = new Set([
   // مفتوحة (بلا جلسة)
-  'system.ping', 'org.info', 'eco.tool.state', 'eco.origin', 'rater.get', 'sponsor.get', 'outcome.get', 'offer.get',
+  'system.ping', 'org.info', 'eco.tool.state', 'eco.origin', 'rater.get', 'sponsor.get', 'outcome.get', 'agreement.get', 'offer.get',
   // تذكرة PDF: تُصدر توقيعًا مؤقتًا ولا تكتب شيئًا (الجلسة تُفحص داخلها)
   'pdf.ticket',
   // المشارك. me يحمل الرئيسية كلها في الإقلاع (with_home)، وهو الطلب الذي صُمم له هذا كله
   'me', 'sus.state', 'org.logo', 'me.privacy', 'guide.state', 'pay.access', 'org.visibility', 'ratings.pending', 'katon.mine',
   'hall.state', 'peer.list', 'sessions.list', 'passkey.list', 'handbook.toc', 'models.list', 'models.get', 'lab.list', 'achievements',
-  'impact.mine', 'f360.mine', 'capstone.get', 'capstone.shares', 'capstone.doc', 'tracking.get',
+  'impact.mine', 'f360.mine', 'capstone.get', 'capstone.shares', 'capstone.doc', 'capstone.journey', 'tracking.get',
   // الخبير
-  'xp.dashboard', 'xp.reviews', 'xp.participants', 'xp.queue', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops', 'xp.coaching-group', 'xp.nudge-preview', 'xp.nudge-ledger',
+  'xp.dashboard', 'xp.reviews', 'xp.participants', 'xp.queue', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops', 'xp.coaching-group', 'xp.nudge-preview', 'xp.nudge-ledger', 'xp.capstone-journey',
   // المنسق
   'coord.dashboard', 'coord.sus-state', 'coord.nudge-preview',
 ]);
@@ -31,7 +31,7 @@ export const LEADERS_ADMIN_READS = new Set(['health', 'participant-emails', 'pla
   'participant-impact', 'sus', 'erasures', 'erasure-get', 'catalog', 'nudge-preview', 'nudge-ledger', 'nudge-report', 'track', 'orgs', 'org', 'sponsor-codes', 'org-intake', 'org-impact', 'org-finance', 'coordinator', 'coordinator-preview', 'org-journey', 'cohort-journey', 'book-preview',
   'submissions', 'submission', 'lab', 'lab-preview', 'lab-cards', 'certificates', 'certificate', 'public-profiles', 'cert-preview', 'cert-settings', 'activities', 'workshop-qr', 'workshop-attendance', 'cohort-workshops', 'days-grid', 'coaching-groups', 'coaching-group-preview', 'coaching-group-candidates', 'impact', 'raters-awaiting',
   'curriculum', 'programs', 'payments', 'payment', 'sponsor-requests', 'experts', 'expert', 'expert-match', 'expert-requests', 'expert-reassign-options', 'program', 'capstone-settings', 'cohort-pass', 'program-compare', 'milestones', 'cohort-definition',
-  'hall', 'katon', 'final-eval', 'cohort-groups', 'cohort-team', 'cohort-visibility', 'cohort-identity', 'org-team', 'capstones', 'capstone', 'capstone-quality', 'outcomes',
+  'hall', 'katon', 'final-eval', 'cohort-groups', 'cohort-team', 'cohort-visibility', 'cohort-identity', 'org-team', 'capstones', 'capstone', 'capstone-quality', 'capstone-journey', 'outcomes',
   // الكتاب الأم: قراءة لكل مدير، والتعليق والحسم بغلاف writer (master-book.ts)
   'book',
   // مركز البريد: الحصة والأعداد وحدها قراءة. تشخيص العنوان ونص الرسالة والإرسال بغلاف writer، ورابط الدخول بغلاف superWriter
@@ -99,7 +99,7 @@ export const NO_REPLAY = new Set([
   'me.export', 'handbook.export', 'coord.cohort-export', 'coord.doc-export', 'coord.participants-export', 'xp.participants-export', ...LEADERS_ADMIN_LOGGED_READS,
   'auth.start', 'auth.verify', 'auth.google', 'coord.auth-start', 'coord.auth-verify', 'passkey.auth-options', 'passkey.auth-verify',
   'xp.auth-start', 'xp.auth-verify', 'xp.auth-google', 'workshop.scan', 'cert.verify', 'public.get', 'doc.verify', 'rater.submit', 'sponsor.submit', 'share.get', 'share.note',
-  'outcome.submit', 'expert.apply', 'offer.respond', 'cron.reminders', 'cron.expert-offers',
+  'outcome.submit', 'agreement.confirm', 'expert.apply', 'offer.respond', 'cron.reminders', 'cron.expert-offers',
   // أحداث الإخفاق من جهة العميل (المرحلة 4): مفتوحة، ويرسلها telemetry.js بـfetch مباشرة لا postAction، فلا إعادة ولا مفتاح
   'client.event',
   'me.switch', 'xp.switch', 'coord.switch', 'upload.url', 'pay.checkout', 'capstone.share-create', 'admin.demo-open', 'admin.mail-login-link', 'xp.workshop-qr',

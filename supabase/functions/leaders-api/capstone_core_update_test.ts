@@ -112,6 +112,9 @@ Deno.test('إبقاء المعتمدة: يفرغ الطلب ويعيد فصول 
   assertEquals(t.model_submissions.map((x) => x.answers), [{ goal: 'المعتمد' }, { x: 1 }, { closing: 'ختامي' }]);
   assert(!t.capstone_versions.some((v) => !v.outcome), 'لا نسخة معتمدة جديدة');
   assertEquals(t.certificates.length, 1);
+  // سجل التقييمات (المرحلة صفر): القرار صف بلا درجات، مربوط بالمقترح المرفوض الذي قُرر فيه
+  const kept = t.capstone_versions.find((v) => v.outcome === 'kept');
+  assertEquals((t.capstone_assessments || []).map((a) => [a.kind, a.decision, a.scores, a.author_role, a.version_id === (kept?.id ?? null)]), [['expert', 'update_keep', null, 'advisor', true]]);
   const log = t.audit_log.find((x) => x.action === 'capstone.update-keep' && x.actor === 'adv@example.sa');
   assert(log && !JSON.stringify(log).includes('المعتمد"'), 'الأساس لا يُكتب في التدقيق');
   await assertRejects(() => X.coreUpdateDecide({ email: 'adv@example.sa' }, { participant_id: P, decision: 'keep' }, 'advisor'), Error, 'لا تحديث');

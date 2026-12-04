@@ -9,8 +9,8 @@ import { EXAMPLES } from '../../../supabase/content/initiative-guide/v1/examples
 import { copiedFromExamples } from '../../../supabase/functions/leaders-api/example-check.js';
 import { createPortal } from 'react-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DIM, L, date } from '../leaders.js';
-import { CHAPTER_STANDING_AR, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
+import { DIM, L, date, dateOnly } from '../leaders.js';
+import { CHAPTER_STANDING_AR, docScaleAr, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, decidedByAr, DOC_QR_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, RUBRIC_LEVEL_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
 import { CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, GROUP_AR, GROUP_KEYS, NO_REVIEWER_PRESET, OVER_SLA_AR, READY_AR, viewCounts, viewQuery, WAITED_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
@@ -42,6 +42,9 @@ import { changedSinceRead, chapterState, checksOn, closingLine, closingTitle, ha
 import { isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
+import { BASELINE_REASON_MIN, JOURNEY_AR, LIVE, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
+import { RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
+import { addDays, CHANGE_REQUEST_AR, DUE_DEFAULT_DAYS, DUE_MAX_DAYS } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
@@ -216,6 +219,51 @@ export function ChapterLevel({ s }) {
   );
 }
 
+// طلب التعديل (الوثيقة الحية، المرحلة الثانية): القرار الثالث بعد القبول والإعادة، بنطاق وفصول وملاحظة لكل فصل وموعد.
+// خلاصتك للمشارك سببه، والخادم يتحقق من كل شيء (cleanChangeRequest)
+const todayIso = () => new Date().toISOString().slice(0, 10);
+const emptyRequest = () => ({ scope: 'chapters', chapters: [], chapter_notes: {}, due_date: addDays(todayIso(), DUE_DEFAULT_DAYS) });
+export function ChangeRequestFields({ chapters, value: q, onChange }) {
+  const set = (x) => onChange({ ...q, ...x });
+  const toggle = (k) => set({ chapters: q.chapters.includes(k) ? q.chapters.filter((x) => x !== k) : [...q.chapters, k] });
+  const shown = q.scope === 'whole' ? [] : chapters.filter((ch) => q.chapters.includes(ch.key));
+  return (
+    <fieldset className="cps-request" data-testid="change-request-fields">
+      <legend>{CHANGE_REQUEST_AR.scope}</legend>
+      <div className="la-row" role="radiogroup" aria-label={CHANGE_REQUEST_AR.scope}>
+        {['chapters', 'whole'].map((k) => <label key={k}><input type="radio" name="cr-scope" checked={q.scope === k} onChange={() => set({ scope: k })} /> {CHANGE_REQUEST_AR[k]}</label>)}
+      </div>
+      {q.scope === 'chapters' && <div className="la-row">{chapters.map((ch) => (
+        <label key={ch.key}><input type="checkbox" checked={q.chapters.includes(ch.key)} onChange={() => toggle(ch.key)} /> {ch.title}</label>
+      ))}</div>}
+      {shown.map((ch) => (
+        <label key={ch.key} className="cps-note">{ch.title}: {CHANGE_REQUEST_AR.chapterNote}
+          <textarea rows={2} maxLength={1500} value={q.chapter_notes[ch.key] || ''} onChange={(e) => set({ chapter_notes: { ...q.chapter_notes, [ch.key]: e.target.value } })} />
+        </label>
+      ))}
+      <label className="cps-note">{CHANGE_REQUEST_AR.due}
+        <input type="date" min={addDays(todayIso(), 1)} max={addDays(todayIso(), DUE_MAX_DAYS)} value={q.due_date} onChange={(e) => set({ due_date: e.target.value })} data-testid="change-request-due" />
+      </label>
+    </fieldset>
+  );
+}
+
+// طلب التعديل المفتوح على الوثيقة المعادة: نطاقه وموعده ومصدره، وملاحظة كل فصل كما تصل المشارك
+export function OpenChangeRequest({ r }) {
+  if (!r) return null;
+  return (
+    <section className="la-card" aria-label={CHANGE_REQUEST_AR.staffOpen} data-testid="open-change-request">
+      <h3>{CHANGE_REQUEST_AR.staffOpen} <small className="la-muted">· {r.source === 'admin' ? 'من الإدارة' : 'من الخبير'}{r.by ? ` · ${r.by}` : ''}{r.at ? ` · ${date(r.at)}` : ''}</small></h3>
+      <div className="la-row">
+        <span className="la-chip">{r.scope === 'whole' ? CHANGE_REQUEST_AR.whole : CHANGE_REQUEST_AR.chapters}</span>
+        <span className={`la-chip${r.overdue ? ' warn' : ''}`}>{CHANGE_REQUEST_AR.due}: {dateOnly(r.due_date)}{r.overdue ? ` · ${CHANGE_REQUEST_AR.overdue}` : ''}</span>
+      </div>
+      {r.reason && <p style={{ whiteSpace: 'pre-wrap' }}>{r.reason}</p>}
+      {!!r.chapters?.length && <ul>{r.chapters.map((ch) => <li key={ch.key}><b>{ch.title}</b>{ch.note ? `: ${ch.note}` : ''}</li>)}</ul>}
+    </section>
+  );
+}
+
 function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
   const { toast, confirm } = useUI();
   const c = d.capstone;
@@ -230,6 +278,10 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
   const canReturn = kind !== 'exhausted';
   const [exWhy, setExWhy] = useState('');
   const exShort = exWhy.trim().length < 10;
+  // طلب التعديل مفعّل في برنامج المشارك (change_requests): يُفتح نموذجه بالزر الثالث
+  const canRequest = canReturn && d.change_request?.enabled === true;
+  const [req, setReq] = useState(null);
+  const reqReady = !!req && !!note.trim() && !!req.due_date && (req.scope === 'whole' || req.chapters.length > 0);
   // بلا بريد صحيح للراعي لا يُطلب تأييد: المبادرة قد تكون افتراضية والراعي توضيح لا شرط (قرار المالك 2026-11-14)،
   // فالقبول اعتماد مباشر يسجّل الخادم سببه الثابت، ولا يُطلب من المستشار سبب لكل وثيقة
   // تأييد الراعي مطفأ (قرار المالك 2026-12-02، الافتراض): القبول اعتماد بقرار المراجع وحده، بلا بريد راعٍ ولا سبب
@@ -246,6 +298,7 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
   };
   const send = async (decision, exceptional = false, andNext = false) => {
     if (busy) return;   // لا إرسال ثانٍ وطلب القرار جارٍ
+    if (decision === 'request' && !(await confirm(kind === 'sponsor_round' ? CHANGE_REQUEST_AR.confirmSponsor : CHANGE_REQUEST_AR.confirm, summary()))) return;
     if (decision === 'return' && !(await confirm(exceptional ? 'إعادة استثنائية بعد استنفاد التحسين المتاح، ويُسجَّل سببها في سجل التدقيق. متابعة؟'
       : kind === 'sponsor_round' ? 'تُعاد الوثيقة للمشارك بعد ملاحظات الراعي، ولا تُحسب من التحسين المتاح. متابعة؟'
       : 'تُعاد الوثيقة للمشارك ليحسّنها، وهذا التحسين الوحيد المتاح له. متابعة؟', summary()))) return;
@@ -257,11 +310,11 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
       ? 'تُعتمد الوثيقة نهائيًا دون تأييد الراعي: تُمنح نقاط الاعتماد ويُبلَّغ المشارك بالبريد، ولا يُتراجع عن ذلك. متابعة؟'
       : 'تُقبل الوثيقة ويُرسل طلب التأييد إلى راعيها. متابعة؟', summary()))) return;
     setBusy(decision);
-    const r = await L('admin.capstone-review', { participant_id: d.participant_id, decision, scores, notes, note, waive_sponsor: decision === 'accept' ? why : '', ...(exceptional ? { exceptional: true, exceptional_reason: exWhy.trim() } : {}) });
+    const r = await L('admin.capstone-review', { participant_id: d.participant_id, decision, scores, notes, note, waive_sponsor: decision === 'accept' ? why : '', ...(decision === 'request' ? req : {}), ...(exceptional ? { exceptional: true, exceptional_reason: exWhy.trim() } : {}) });
     setBusy('');
     // أي خطأ يعيد تحميل الوثيقة، فلا تبقى الشاشة على حالة تغيّرت على الخادم. ومنه 409 stale: قرر غيرك للتو، فتظهر رسالة الخادم ثم القرار القائم
     if (!r.success) { toast(r.message); onFailed(); return; }
-    toast(r.warning || (decision === 'return' ? 'أُعيدت للمشارك' : r.capstone?.status === 'accepted' && !endorse ? 'قُيّمت الوثيقة، وتُعتمد بعد مهلة إعادة التقديم' : why || noSponsor ? 'اعتُمدت الوثيقة' : 'قُبلت وأُرسل طلب التأييد'));
+    toast(r.warning || (decision === 'request' ? CHANGE_REQUEST_AR.sent : decision === 'return' ? 'أُعيدت للمشارك' : r.capstone?.status === 'accepted' && !endorse ? 'قُيّمت الوثيقة، وتُعتمد بعد مهلة إعادة التقديم' : why || noSponsor ? 'اعتُمدت الوثيقة' : 'قُبلت وأُرسل طلب التأييد'));
     onSaved(r, andNext);   // تحديث العدّادات من L نفسه (CHANGES_PENDING)، وandNext: فتح التالية في الطابور (المرحلة 2)
   };
   return (
@@ -271,6 +324,8 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
       {d.card_note && <p className="la-warn" role="note" data-card-pending>{d.card_note}</p>}
       {endorse && d.sponsor_self && <p className="la-warn" role="note">بريد الراعي في بطاقة المبادرة هو بريد المشارك نفسه، فلا يُرسل له طلب تأييد. القبول يعتمدها دون تأييد، أو أعدها له ليكتب بريد راعيها.</p>}
       {endorse && !!d.sponsor_warnings?.length && <p className="la-muted small" role="note">تنبيه عن بريد الراعي (لا يمنع القبول): {d.sponsor_warnings.join('، ')}. تأكد أنه صاحب قرار يعرف المبادرة قبل أن يُدعى.</p>}
+      {/* سلّم الوثيقة من معادلة درجتها (rubricScore) فلا يفترقان: capstone.js docScaleAr */}
+      <p className="la-muted small" data-testid="doc-scale">{docScaleAr()}</p>
       <fieldset disabled={!canWrite || !!busy} data-qbusy={busy ? '' : undefined}>
         {d.rubric.map((r) => (
           <div key={r.key} className="cps-crit">
@@ -291,11 +346,19 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
         <div className="la-row">
           <button className="btn-sm primary" disabled={waiveShort} title={waiveShort ? 'اكتب سبب الاعتماد دون تأييد (عشرة أحرف على الأقل)' : undefined} onClick={() => send('accept')}>{busy === 'accept' ? 'لحظة…' : !endorse ? 'قبول واعتماد' : noSponsor ? 'قبول واعتماد دون راعٍ' : why ? 'قبول واعتماد' : 'قبول وطلب تأييد الراعي'}</button>
           {canReturn && <button className="btn-sm ghost" onClick={() => send('return')}>{busy === 'return' ? 'لحظة…' : 'إعادة للتحسين'}</button>}
+          {canRequest && <button className="btn-sm ghost" aria-expanded={!!req} data-testid="decision-request" onClick={() => setReq(req ? null : emptyRequest())}>{CHANGE_REQUEST_AR.action}</button>}
           {/* القرار ثم التالية في الطابور (المرحلة 2): القرار نفسه بتأكيده، ثم تُفتح التالية بدل البقاء هنا */}
           {hasNext && <button className="btn-sm" data-testid="accept-next" disabled={waiveShort || !!busy} onClick={() => send('accept', false, true)}>{busy ? 'لحظة…' : !endorse || noSponsor || why ? 'قبول واعتماد ثم التالية' : 'قبول وطلب التأييد ثم التالية'}</button>}
           {hasNext && canReturn && <button className="btn-sm ghost" data-testid="return-next" disabled={!!busy} onClick={() => send('return', false, true)}>{busy ? 'لحظة…' : 'إعادة للتحسين ثم التالية'}</button>}
           {!canReturn && <small className="la-muted">استُنفد التحسين المتاح، فالقرار قبول بالمعيار، إلا إعادة استثنائية بسبب مكتوب.</small>}
         </div>
+        {canRequest && req && (
+          <div className="stack">
+            <ChangeRequestFields chapters={d.change_request.chapters || []} value={req} onChange={setReq} />
+            {!note.trim() && <small className="la-muted">{CHANGE_REQUEST_AR.reasonRequired}: خلاصتك للمشارك أعلاه.</small>}
+            <button className="btn-sm primary" disabled={!reqReady} data-testid="send-request" onClick={() => send('request')}>{busy === 'request' ? 'لحظة…' : CHANGE_REQUEST_AR.send}</button>
+          </div>
+        )}
         {!canReturn && (
           <div className="la-row">
             <label className="cps-note">سبب الإعادة الاستثنائية (يُسجَّل في سجل التدقيق)<input value={exWhy} placeholder="مثال: تغيّر نطاق المبادرة بقرار الجهة بعد التقييم" onChange={(e) => setExWhy(e.target.value)} /></label>
@@ -439,6 +502,105 @@ export function VersionChanges({ changes }) {
         </details>
       ))}
     </section>
+  );
+}
+
+// مسيرة الوثيقة (الوثيقة الحية، المرحلة الأولى): المحطات بتواريخها وأرقامها، ومقارنة أي نسختين (افتراضيًا خط الأساس مقابل
+// الأحدث)، والنمو بُعدًا ببُعد، وتقييم خط الأساس وإعادة تحديده بسبب. لا شاشة جديدة: قسم مطوي في صفحة المبادرة يُجلب عند فتحه
+const LEVELS_N = Array.from({ length: RUBRIC_MAX }, (_, i) => i + 1);
+export function DocJourney({ id, canWrite }) {
+  const { toast } = useUI();
+  const [open, setOpen] = useState(false);
+  const [d, setD] = useState(null);
+  const [pair, setPair] = useState({ from: '', to: '' });
+  const [scores, setScores] = useState({});
+  const [reset, setReset] = useState({ from: LIVE, reason: '' });
+  const [busy, setBusy] = useState('');
+  const take = (r) => { setD(r); if (r.compare) setPair({ from: r.compare.from.id, to: r.compare.to.id }); };
+  const load = async (p = null) => {
+    setBusy('load');
+    const r = await L('admin.capstone-journey', { participant_id: id, ...(p || {}) });
+    setBusy('');
+    if (!r.success) return toast(r.message);
+    take(r);
+  };
+  useEffect(() => { if (open) load(); }, [open, id]);
+  const j = d?.journey;
+  const rubric = d?.rubric || [];
+  const act = async (action, body, ok) => {
+    setBusy(action);
+    const r = await L(action, { participant_id: id, ...body });
+    setBusy('');
+    if (!r.success) return toast(r.message);
+    toast(ok);
+    if (r.compare !== undefined) take({ ...d, ...r }); else setD({ ...d, journey: r.journey });
+    setScores({}); setReset({ from: LIVE, reason: '' });
+  };
+  return (
+    <details className="la-card" data-testid="doc-journey-admin" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary><h3 style={{ display: 'inline' }}>{JOURNEY_AR.staffTitle}</h3></summary>
+      <p className="la-muted">{JOURNEY_AR.staffNote}</p>
+      {!d && busy === 'load' && <Spinner />}
+      {j && (!j.items.length ? <p className="la-muted">{JOURNEY_AR.empty}</p> : (
+        <ol data-testid="journey-items">{j.items.map((x, i) => (
+          <li key={x.id || i}><b>{date(x.at)}</b> {x.label}{x.version ? <span className="la-muted"> · النسخة {x.version}</span> : null}
+            {x.tags?.map((t) => <span key={t} className="la-chip"> {t}</span>)}
+            {x.decision_item ? <span className="la-muted">{x.score != null ? ` · ${x.score} من 100` : ''}{x.by ? ` · ${x.by}` : ''}</span> : null}
+            {x.version_item && x.reason ? <span className="la-muted"> · {x.reason}</span> : null}</li>
+        ))}</ol>
+      ))}
+      {j && !j.baseline && <p className="la-muted">{JOURNEY_AR.baselineMissing}</p>}
+      {j?.baseline && <p className="la-muted" data-testid="journey-baseline">خط الأساس الحالي: {ORIGIN_AR[j.baseline.origin] || ''} · {date(j.baseline.at)}{j.baseline.assessed_at ? ` · ${JOURNEY_AR.baselineAssessed} ${date(j.baseline.assessed_at)}` : ''}</p>}
+      {j?.growth && (<>
+        <h4>النمو منذ خط الأساس</h4>
+        {!j.growth.same_standard && <p className="la-chip warn">{JOURNEY_AR.mismatch}</p>}
+        <table className="la-table" data-testid="journey-growth"><thead><tr><th>البُعد</th><th>خط الأساس</th><th>آخر تقييم</th><th>الاتجاه</th></tr></thead><tbody>
+          {j.growth.dims.map((g) => <tr key={g.key}><td>{g.title}</td><td>{g.from}</td><td>{g.to}</td><td>{TREND_AR[g.trend]}</td></tr>)}
+        </tbody></table>
+      </>)}
+      {j?.options?.length > 1 && (<>
+        <h4>{JOURNEY_AR.compare}</h4>
+        <div className="la-row" data-testid="journey-compare">
+          <label>{JOURNEY_AR.from} <select className="la-input" value={pair.from} onChange={(e) => setPair({ ...pair, from: e.target.value })}>{j.options.map((o) => <option key={o.id} value={o.id}>{o.label}{o.version ? ` (${o.version})` : ''}{o.at ? ` · ${date(o.at)}` : ''}</option>)}</select></label>
+          <label>{JOURNEY_AR.to} <select className="la-input" value={pair.to} onChange={(e) => setPair({ ...pair, to: e.target.value })}>{j.options.map((o) => <option key={o.id} value={o.id}>{o.label}{o.version ? ` (${o.version})` : ''}{o.at ? ` · ${date(o.at)}` : ''}</option>)}</select></label>
+          <button className="btn-sm ghost" disabled={!!busy || !pair.from || !pair.to || pair.from === pair.to} onClick={() => load(pair)}>{busy === 'load' ? 'لحظة…' : 'قارن'}</button>
+        </div>
+        {d.compare && (
+          <div data-testid="journey-diff">
+            <p className="la-muted">{d.compare.from.label} ({d.compare.from.at ? date(d.compare.from.at) : JOURNEY_AR.live}) ← {d.compare.to.label} ({d.compare.to.at ? date(d.compare.to.at) : JOURNEY_AR.live})</p>
+            {d.compare.rubric_mismatch && <p className="la-chip warn">{JOURNEY_AR.mismatch}</p>}
+            {!d.compare.chapters.length ? <p className="la-muted">{JOURNEY_AR.same}</p> : d.compare.chapters.map((ch) => (
+              <details key={ch.key}>
+                <summary><b>{ch.title}</b> <span className="la-chip">{CHANGE_STATE_AR[ch.state]}</span></summary>
+                <table className="la-table"><thead><tr><th>الحقل</th><th>قبل</th><th>بعد</th></tr></thead><tbody>
+                  {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.before)}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.after)}</td></tr>)}
+                </tbody></table>
+              </details>
+            ))}
+          </div>
+        )}
+      </>)}
+      {canWrite && j?.baseline && rubric.length > 0 && (
+        <fieldset data-testid="baseline-assess-admin">
+          <legend>{JOURNEY_AR.baselineAssess}</legend>
+          {rubric.map((r) => (
+            <div key={r.key} className="la-row" role="radiogroup" aria-label={`خط الأساس: ${r.title}`}><span>{r.title}</span>
+              {LEVELS_N.map((n) => <label key={n} title={r.anchors?.[n - 1]}><input type="radio" name={`bl-${r.key}`} checked={scores[r.key] === n} onChange={() => setScores({ ...scores, [r.key]: n })} /> {RUBRIC_LEVEL_NAMES_AR[n - 1]}</label>)}
+            </div>
+          ))}
+          <button className="btn-sm primary" disabled={!!busy || rubric.some((r) => !scores[r.key])} onClick={() => act('admin.capstone-baseline-assess', { scores }, JOURNEY_AR.baselineAssessed)}>{busy === 'admin.capstone-baseline-assess' ? 'لحظة…' : 'احفظ تقييم خط الأساس'}</button>
+        </fieldset>
+      )}
+      {canWrite && j && (
+        <fieldset data-testid="baseline-reset">
+          <legend>{JOURNEY_AR.reset}</legend>
+          <p className="la-muted">{JOURNEY_AR.resetNote}</p>
+          <label>المصدر <select className="la-input" value={reset.from} onChange={(e) => setReset({ ...reset, from: e.target.value })}>{(j.options || []).map((o) => <option key={o.id} value={o.id}>{o.label}{o.version ? ` (${o.version})` : ''}{o.at ? ` · ${date(o.at)}` : ''}</option>)}{!(j.options || []).some((o) => o.id === LIVE) && <option value={LIVE}>{JOURNEY_AR.live}</option>}</select></label>
+          <label>{JOURNEY_AR.resetReason}<input className="la-input" maxLength={2000} value={reset.reason} onChange={(e) => setReset({ ...reset, reason: e.target.value })} /></label>
+          <button className="btn-sm ghost" disabled={!!busy || reset.reason.trim().length < BASELINE_REASON_MIN} onClick={() => act('admin.capstone-baseline-reset', reset, 'حُدّد خط أساس جديد، وبقي السابق مؤرشفًا.')}>{busy === 'admin.capstone-baseline-reset' ? 'لحظة…' : JOURNEY_AR.reset}</button>
+        </fieldset>
+      )}
+    </details>
   );
 }
 
@@ -639,6 +801,9 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
       </DecisionPanel>
       {!d.decision_state && c.status === 'submitted' && <VersionChanges changes={d.changes} />}
       {!d.decision_state && c.status === 'submitted' && <Review d={d} canWrite={canWrite} hasNext={!!queue.pos?.next} onSaved={(r, andNext) => { setD({ ...r, participant_id: id }); decided(andNext); }} onFailed={load} />}
+      {c.status === 'returned' && <OpenChangeRequest r={d.change_request?.open} />}
+      {/* مسيرة الوثيقة وخط أساسها (الوثيقة الحية، المرحلة الأولى): بعد لوحة القرار، مطوية حتى تُفتح */}
+      <DocJourney key={id} id={id} canWrite={canWrite} />
 
       {/* حقول قريبة جدًا من المثال المحلول: تنبيه للمستشار لا يمنع (مرافق بناء المبادرة 4ب، example-check.js) */}
       {(() => {

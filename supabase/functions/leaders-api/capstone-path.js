@@ -11,7 +11,7 @@ export const PATH_ACTIONS = Object.freeze([
   'capstone.approve-pending', 'capstone.approve-held', 'capstone.approve-waived', 'capstone.bulk-approve',
 ]);
 const APPROVE_ACTIONS = ['capstone.approve-pending', 'capstone.approve-held', 'capstone.approve-waived', 'capstone.bulk-approve'];
-// صفات المعتمد في عمود approved_role (ترحيل 20261203100000)
+// صفات المعتمد في عمود approved_role (ترحيل 20261204110000)
 export const APPROVAL_ROLES = Object.freeze(['admin', 'advisor', 'supervisor', 'sponsor', 'system']);
 export const APPROVAL_METHODS = Object.freeze(['single', 'bulk', 'auto', 'sponsor']);
 

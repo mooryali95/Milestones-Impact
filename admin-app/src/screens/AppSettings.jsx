@@ -5,7 +5,8 @@
 // الحفظ للمدير ذي الكتابة، ويُسجَّل في السجل بالقيمة قبل وبعد (settings.ts).
 import React, { useEffect, useMemo, useState } from 'react';
 import { date, L } from '../leaders.js';
-import { Spinner, useUI } from '../ui.jsx';
+import { Spinner, useBeforeUnload, useUI } from '../ui.jsx';
+import { useUnsavedFlag } from '../../../shared/ui/unsaved-registry.js';
 import { navigate } from '../route.js';
 import { cleanGroup, SETTINGS } from '../../../supabase/functions/leaders-api/settings.js';
 import { featureFlags } from '../../../supabase/functions/leaders-api/features.js';
@@ -104,6 +105,9 @@ function Group({ group, values, updated, canWrite, onSaved, show, q, options = {
   const [busy, setBusy] = useState(false);
   useEffect(() => { setV(values); setErrors({}); }, [values]);
   const dirty = JSON.stringify(v) !== JSON.stringify(values);
+  // تعديل قائم في الإعدادات: تنبيه قبل إعادة التحميل، ولا تحديث تلقائي تحته
+  useUnsavedFlag(dirty);
+  useBeforeUnload(dirty);
   const save = async (e) => {
     e.preventDefault();
     // التحقق نفسه الذي يجريه الخادم، قبل الإرسال، فيظهر الخطأ بجوار حقله

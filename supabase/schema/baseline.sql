@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261203100000_capstone_approval_provenance
+-- as-of migration: 20261204110000_capstone_approval_provenance
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -284,6 +284,58 @@ create table if not exists leaders.book_proposals (
   constraint book_proposals_pkey PRIMARY KEY (id)
 );
 
+create table if not exists leaders.capstone_assessments (
+  id uuid default gen_random_uuid() not null,
+  participant_id uuid not null,
+  version_id uuid,
+  kind text not null,
+  decision text not null,
+  scores jsonb,
+  notes jsonb,
+  note text,
+  score numeric(4,1),
+  rubric jsonb default '[]'::jsonb not null,
+  rubric_fingerprint text not null,
+  scale text not null,
+  author text,
+  author_role text,
+  created_at timestamp with time zone default now() not null,
+  constraint capstone_assessments_decision_check CHECK ((decision = ANY (ARRAY['accept'::text, 'return'::text, 'rescore'::text, 'uphold'::text, 'update_accept'::text, 'update_keep'::text, 'baseline'::text, 'request'::text]))),
+  constraint capstone_assessments_kind_check CHECK ((kind = ANY (ARRAY['expert'::text, 'ai'::text, 'second'::text, 'appeal'::text]))),
+  constraint capstone_assessments_note_check CHECK (((note IS NULL) OR (char_length(note) <= 3000))),
+  constraint capstone_assessments_notes_check CHECK (((notes IS NULL) OR (jsonb_typeof(notes) = 'object'::text))),
+  constraint capstone_assessments_rubric_check CHECK ((jsonb_typeof(rubric) = 'array'::text)),
+  constraint capstone_assessments_score_check CHECK (((score IS NULL) OR ((score >= (0)::numeric) AND (score <= (100)::numeric)))),
+  constraint capstone_assessments_scores_check CHECK (((scores IS NULL) OR (jsonb_typeof(scores) = 'object'::text))),
+  constraint capstone_assessments_pkey PRIMARY KEY (id)
+);
+
+create table if not exists leaders.capstone_change_requests (
+  id uuid default gen_random_uuid() not null,
+  participant_id uuid not null,
+  scope text not null,
+  chapters text[] default '{}'::text[] not null,
+  reason text not null,
+  notes jsonb default '{}'::jsonb not null,
+  due_date date not null,
+  status text default 'open'::text not null,
+  source text not null,
+  created_by text,
+  created_at timestamp with time zone default now() not null,
+  version_id uuid,
+  closed_at timestamp with time zone,
+  closed_by text,
+  close_version_id uuid,
+  constraint capstone_change_requests_check CHECK (((scope = 'whole'::text) OR ((cardinality(chapters) >= 1) AND (cardinality(chapters) <= 40)))),
+  constraint capstone_change_requests_check1 CHECK (((status = 'open'::text) = (closed_at IS NULL))),
+  constraint capstone_change_requests_notes_check CHECK ((jsonb_typeof(notes) = 'object'::text)),
+  constraint capstone_change_requests_reason_check CHECK (((char_length(btrim(reason)) >= 1) AND (char_length(btrim(reason)) <= 3000))),
+  constraint capstone_change_requests_scope_check CHECK ((scope = ANY (ARRAY['chapters'::text, 'whole'::text]))),
+  constraint capstone_change_requests_source_check CHECK ((source = ANY (ARRAY['expert'::text, 'admin'::text]))),
+  constraint capstone_change_requests_status_check CHECK ((status = ANY (ARRAY['open'::text, 'closed'::text, 'cancelled'::text]))),
+  constraint capstone_change_requests_pkey PRIMARY KEY (id)
+);
+
 create table if not exists leaders.capstone_resets (
   id uuid default gen_random_uuid() not null,
   participant_id uuid not null,
@@ -375,7 +427,9 @@ create table if not exists leaders.capstone_versions (
   reason text,
   created_at timestamp with time zone default now() not null,
   outcome text,
-  constraint capstone_versions_kind_check CHECK ((kind = ANY (ARRAY['submit'::text, 'approve'::text, 'update'::text]))),
+  origin text,
+  constraint capstone_versions_kind_check CHECK ((kind = ANY (ARRAY['submit'::text, 'approve'::text, 'update'::text, 'baseline'::text]))),
+  constraint capstone_versions_origin_check CHECK (((origin IS NULL) OR (origin = ANY (ARRAY['auto'::text, 'reset'::text, 'rebuilt'::text])))),
   constraint capstone_versions_outcome_check CHECK (((outcome IS NULL) OR (outcome = 'kept'::text))),
   constraint capstone_versions_reason_check CHECK (((reason IS NULL) OR (char_length(reason) <= 2000))),
   constraint capstone_versions_version_check CHECK ((version > 0)),
@@ -2801,6 +2855,19 @@ create table if not exists public.eco_apps (
   constraint eco_apps_pkey PRIMARY KEY (key)
 );
 
+create table if not exists public.eco_grants (
+  email text not null,
+  app text not null,
+  source text default 'grant'::text not null,
+  granted_by text,
+  granted_at timestamp with time zone default now() not null,
+  expires_at timestamp with time zone,
+  constraint eco_grants_email_lower_chk CHECK ((email = lower(email))),
+  constraint eco_grants_email_shape_chk CHECK (((email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'::text) AND (length(email) <= 254))),
+  constraint eco_grants_source_chk CHECK ((source = ANY (ARRAY['grant'::text, 'paid'::text]))),
+  constraint eco_grants_pkey PRIMARY KEY (email, app)
+);
+
 create table if not exists public.eco_links (
   member_id uuid not null,
   app text not null,
@@ -3178,6 +3245,26 @@ exception when duplicate_object then null; end $$;
 
 do $$ begin
   alter table leaders.book_proposals add constraint book_proposals_module_id_fkey FOREIGN KEY (module_id) REFERENCES leaders.handbook_modules(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.capstone_assessments add constraint capstone_assessments_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.capstone_assessments add constraint capstone_assessments_version_id_fkey FOREIGN KEY (version_id) REFERENCES leaders.capstone_versions(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.capstone_change_requests add constraint capstone_change_requests_close_version_id_fkey FOREIGN KEY (close_version_id) REFERENCES leaders.capstone_versions(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.capstone_change_requests add constraint capstone_change_requests_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.capstone_change_requests add constraint capstone_change_requests_version_id_fkey FOREIGN KEY (version_id) REFERENCES leaders.capstone_versions(id) ON DELETE SET NULL;
 exception when duplicate_object then null; end $$;
 
 do $$ begin
@@ -3941,6 +4028,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table public.eco_grants add constraint eco_grants_app_fkey FOREIGN KEY (app) REFERENCES eco_apps(key);
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table public.eco_links add constraint eco_links_app_fkey FOREIGN KEY (app) REFERENCES eco_apps(key);
 exception when duplicate_object then null; end $$;
 
@@ -4052,6 +4143,14 @@ CREATE INDEX IF NOT EXISTS book_proposals_module_idx ON leaders.book_proposals U
 
 CREATE INDEX IF NOT EXISTS book_proposals_status_idx ON leaders.book_proposals USING btree (status, updated_at DESC);
 
+CREATE INDEX IF NOT EXISTS capstone_assessments_participant_idx ON leaders.capstone_assessments USING btree (participant_id, created_at);
+
+CREATE INDEX IF NOT EXISTS capstone_assessments_version_idx ON leaders.capstone_assessments USING btree (version_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS capstone_change_requests_one_open ON leaders.capstone_change_requests USING btree (participant_id) WHERE (status = 'open'::text);
+
+CREATE INDEX IF NOT EXISTS capstone_change_requests_participant_idx ON leaders.capstone_change_requests USING btree (participant_id, created_at);
+
 CREATE INDEX IF NOT EXISTS capstone_resets_participant_idx ON leaders.capstone_resets USING btree (participant_id, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS capstone_share_notes_owner ON leaders.capstone_share_notes USING btree (participant_id, created_at DESC);
@@ -4061,6 +4160,8 @@ CREATE INDEX IF NOT EXISTS capstone_share_notes_share ON leaders.capstone_share_
 CREATE INDEX IF NOT EXISTS capstone_shares_participant ON leaders.capstone_shares USING btree (participant_id, created_at DESC);
 
 CREATE UNIQUE INDEX IF NOT EXISTS capstone_updates_checkpoint ON leaders.capstone_updates USING btree (participant_id, checkpoint) WHERE (checkpoint IS NOT NULL);
+
+CREATE UNIQUE INDEX IF NOT EXISTS capstone_versions_one_baseline ON leaders.capstone_versions USING btree (participant_id) WHERE ((kind = 'baseline'::text) AND (origin = ANY (ARRAY['auto'::text, 'rebuilt'::text])));
 
 CREATE INDEX IF NOT EXISTS capstones_issued_fingerprint_idx ON leaders.capstones USING btree ((((snapshot -> 'issued'::text) ->> 'fingerprint'::text))) WHERE (status = 'approved'::text);
 
@@ -4487,6 +4588,10 @@ alter table leaders.book_comments enable row level security;
 
 alter table leaders.book_proposals enable row level security;
 
+alter table leaders.capstone_assessments enable row level security;
+
+alter table leaders.capstone_change_requests enable row level security;
+
 alter table leaders.capstone_resets enable row level security;
 
 alter table leaders.capstone_share_notes enable row level security;
@@ -4754,6 +4859,8 @@ alter table public.app_content enable row level security;
 alter table public.contact_requests enable row level security;
 
 alter table public.eco_apps enable row level security;
+
+alter table public.eco_grants enable row level security;
 
 alter table public.eco_links enable row level security;
 
@@ -5114,6 +5221,40 @@ begin
   return out_ids;
 end;
 $function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.capstone_assessments_append_only()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'leaders', 'pg_temp'
+AS $function$
+begin
+  if (to_jsonb(new) - 'participant_id') = (to_jsonb(old) - 'participant_id') then return new; end if;
+  raise exception 'capstone_assessments: السجل يُضاف إليه ولا يُعدَّل' using errcode = '55000';
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.capstone_change_requests_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'leaders', 'pg_temp'
+AS $function$
+begin
+  if new.scope is distinct from old.scope
+     or new.chapters is distinct from old.chapters or new.reason is distinct from old.reason
+     or new.notes is distinct from old.notes or new.due_date is distinct from old.due_date
+     or new.source is distinct from old.source or new.created_by is distinct from old.created_by
+     or new.created_at is distinct from old.created_at
+     or (new.version_id is distinct from old.version_id and new.version_id is not null) then
+    raise exception 'capstone_change_requests: الطلب لا يُعدَّل بعد إنشائه' using errcode = '55000';
+  end if;
+  if old.status <> 'open' and (new.status is distinct from old.status or new.closed_at is distinct from old.closed_at
+     or new.closed_by is distinct from old.closed_by
+     or (new.close_version_id is distinct from old.close_version_id and new.close_version_id is not null)) then
+    raise exception 'capstone_change_requests: الطلب المغلق لا يُعاد فتحه' using errcode = '55000';
+  end if;
+  return new;
+end $function$
 ;
 
 CREATE OR REPLACE FUNCTION leaders.cohort_release_pinned()
@@ -6807,6 +6948,67 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.eco_grant_revoke(p_email text, p_app text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+begin
+  delete from public.eco_grants where email = lower(btrim(coalesce(p_email, ''))) and app = p_app;
+  if not found then raise exception 'eco_grant_revoke: لا منحة بهذا الحساب والأداة' using errcode = '22023'; end if;
+  return public.eco_grants_admin();
+end
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_grant_set(p_email text, p_app text, p_by text, p_expires timestamp with time zone DEFAULT NULL::timestamp with time zone)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_e text := lower(btrim(coalesce(p_email, '')));
+  v_app public.eco_apps;
+begin
+  select * into v_app from public.eco_apps where key = p_app;
+  if v_app.key is null or not v_app.connected or not v_app.sso or v_app.gate in ('home', 'free') then
+    raise exception 'eco_grant_set: أداة لا تُمنح' using errcode = '22023';
+  end if;
+  if p_expires is not null and p_expires <= now() then raise exception 'eco_grant_set: تاريخ انتهاء مضى' using errcode = '22023'; end if;
+  insert into public.eco_grants (email, app, source, granted_by, expires_at) values (v_e, p_app, 'grant', p_by, p_expires)
+  on conflict (email, app) do update set source = 'grant', granted_by = excluded.granted_by, granted_at = now(), expires_at = excluded.expires_at;
+  return public.eco_grants_admin();
+end
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_granted(p_email text)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  select coalesce(jsonb_agg(g.app order by g.app), '[]'::jsonb)
+  from public.eco_grants g join public.eco_apps a on a.key = g.app and a.connected
+  where g.email = lower(btrim(coalesce(p_email, ''))) and (g.expires_at is null or g.expires_at > now());
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_grants_admin()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  select coalesce(jsonb_agg(jsonb_build_object('email', g.email, 'app', g.app, 'source', g.source, 'granted_by', g.granted_by, 'granted_at', g.granted_at,
+      'expires_at', g.expires_at, 'active', (g.expires_at is null or g.expires_at > now()))
+    order by (g.expires_at is null or g.expires_at > now()) desc, g.granted_at desc), '[]'::jsonb)
+  from (select * from public.eco_grants order by granted_at desc limit 500) g;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.eco_join(p_email text, p_app text, p_ref text, p_links text[] DEFAULT '{}'::text[])
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -7594,6 +7796,10 @@ CREATE OR REPLACE TRIGGER audit_log_frozen BEFORE DELETE OR UPDATE ON leaders.au
 
 CREATE OR REPLACE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON leaders.audit_log FOR EACH STATEMENT EXECUTE FUNCTION leaders.audit_no_truncate();
 
+CREATE OR REPLACE TRIGGER capstone_assessments_append_only BEFORE UPDATE ON leaders.capstone_assessments FOR EACH ROW EXECUTE FUNCTION leaders.capstone_assessments_append_only();
+
+CREATE OR REPLACE TRIGGER capstone_change_requests_guard BEFORE UPDATE ON leaders.capstone_change_requests FOR EACH ROW EXECUTE FUNCTION leaders.capstone_change_requests_guard();
+
 CREATE OR REPLACE TRIGGER cohort_release_pinned BEFORE UPDATE OF content_release ON leaders.cohorts FOR EACH ROW EXECUTE FUNCTION leaders.cohort_release_pinned();
 
 CREATE OR REPLACE TRIGGER cohort_version_pinned BEFORE INSERT OR UPDATE OF program_version_id, program_id ON leaders.cohorts FOR EACH ROW EXECUTE FUNCTION leaders.cohort_version_pinned();
@@ -7754,6 +7960,18 @@ grant execute on function public.eco_apps_admin() to service_role;
 
 revoke all on function public.eco_auth_account(p_email text, p_entitled boolean) from public, anon, authenticated, service_role;
 grant execute on function public.eco_auth_account(p_email text, p_entitled boolean) to service_role;
+
+revoke all on function public.eco_grant_revoke(p_email text, p_app text) from public, anon, authenticated, service_role;
+grant execute on function public.eco_grant_revoke(p_email text, p_app text) to service_role;
+
+revoke all on function public.eco_grant_set(p_email text, p_app text, p_by text, p_expires timestamp with time zone) from public, anon, authenticated, service_role;
+grant execute on function public.eco_grant_set(p_email text, p_app text, p_by text, p_expires timestamp with time zone) to service_role;
+
+revoke all on function public.eco_granted(p_email text) from public, anon, authenticated, service_role;
+grant execute on function public.eco_granted(p_email text) to service_role;
+
+revoke all on function public.eco_grants_admin() from public, anon, authenticated, service_role;
+grant execute on function public.eco_grants_admin() to service_role;
 
 revoke all on function public.eco_join(p_email text, p_app text, p_ref text, p_links text[]) from public, anon, authenticated, service_role;
 grant execute on function public.eco_join(p_email text, p_app text, p_ref text, p_links text[]) to service_role;

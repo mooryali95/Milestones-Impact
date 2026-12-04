@@ -891,6 +891,40 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       await audit("eco-upgrade-decide", { id, limit: grant });
       return json({ success: true, ready: true, requests: data || [] });
     }
+    // منح الأدوات (ترحيل 20261203150000): القراءة بـECO:read، والمنح والسحب بـECO:manage. المنحة تفتح الأداة لحساب لم يستحقها بالبرنامج،
+    // والسحب يحذف صفها ولا يمس حسابًا ولا مشروعًا في الأداة. كل منح وسحب في سجل التدقيق. قبل الترحيل يعود ready:false فلا يظهر القسم
+    if (action === "eco-grants" || action === "eco-grant-set" || action === "eco-grant-revoke") {
+      const need = action === "eco-grants" ? ["read", "manage"] : ["manage"];
+      let allowed = role === "super_admin";
+      if (!allowed) {
+        const { data: perms } = await sb.from("admin_role_permissions").select("id").eq("role_id", role).in("system", ["ECO", "*"]).in("permission", need).limit(1);
+        allowed = !!perms?.length;
+      }
+      if (!allowed) return json({ success: false, message: "غير مصرح" }, 403);
+      if (action === "eco-grants") {
+        const { data, error } = await sb.rpc("eco_grants_admin");
+        if (error) return json({ success: true, ready: false, grants: [] });
+        let canManage = role === "super_admin";
+        if (!canManage) {
+          const { data: m } = await sb.from("admin_role_permissions").select("id").eq("role_id", role).in("system", ["ECO", "*"]).eq("permission", "manage").limit(1);
+          canManage = !!m?.length;
+        }
+        return json({ success: true, ready: true, grants: data || [], can_manage: canManage });
+      }
+      const email = String(body.email || "").trim().toLowerCase();
+      const app = String(body.app || "");
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254 || !/^[a-z][a-z0-9_]{1,30}$/.test(app)) return json({ success: false, message: "طلب غير صحيح" }, 400);
+      if (action === "eco-grant-set") {
+        const { data, error } = await sb.rpc("eco_grant_set", { p_email: email, p_app: app, p_by: adminEmail, p_expires: null });
+        if (error) return json({ success: false, message: "تعذّر المنح. الأداة لا تُمنح أو ليست موصولة" }, 400);
+        await audit("eco-grant-set", { email, app });
+        return json({ success: true, ready: true, grants: data || [], can_manage: true });
+      }
+      const { data, error } = await sb.rpc("eco_grant_revoke", { p_email: email, p_app: app });
+      if (error) return json({ success: false, message: "تعذّر السحب. قد تكون المنحة سُحبت من قبل" }, 400);
+      await audit("eco-grant-revoke", { email, app });
+      return json({ success: true, ready: true, grants: data || [], can_manage: true });
+    }
     // صورة أداة واحدة (تبويبا «المخطِّط» و«SSPDF»): أعداد وحالات من جداولها عبر public.eco_admin_tool، بلا اسم مشروع ولا محتوى.
     // بالصلاحية نفسها ECO:read، وقبل ترحيل 20261201510000 يعود ready:false
     if (action === "eco-tool") {

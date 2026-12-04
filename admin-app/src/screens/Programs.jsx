@@ -238,7 +238,7 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
     setWizard(org ? { organization_id: org } : {});
   }, [route, canWrite]);
   // نافذتا «قارن» والشهادة تُغلقان بـEsc كغيرهما، والشهادة تسأل قبل أن يضيع تعديلها
-  const closeCert = useGuardedClose(!!cert && JSON.stringify(cert.value) !== JSON.stringify(cert.p.cert || {}), () => setCert(null));
+  const closeCert = useGuardedClose(!!cert && JSON.stringify(cert.value) !== JSON.stringify(cert.p.cert || {}), () => setCert(null), { open: !!cert });
   useEscape(() => setCompare(null), !!compare);
   useEscape(closeCert, !!cert);
   if (!d) return <Spinner />;

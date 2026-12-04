@@ -184,3 +184,52 @@ test('طلبات الترقية: المعلّق بحده المقترح، وال
   expect(sent).toEqual([['11111111-1111-4111-8111-111111111111', 12]]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
+
+test('منح الأدوات: يُمنح حساب أداةً موصولة يُعبر إليها، ويُسحب بتأكيد، وقبل الترحيل لا يظهر القسم', async ({ page }) => {
+  const APPS = [
+    { key: 'leaders', name: 'القادة', gate: 'home', sso: false, connected: true, links: 0 },
+    { key: 'planner', name: 'المخطِّط', gate: 'program', sso: true, connected: true, links: 0 },
+    { key: 'matrix', name: 'مصفوفة التأثير', gate: 'subscription', sso: false, connected: true, links: 0 },
+  ];
+  let grants = [{ email: 'omar@x.sa', app: 'planner', source: 'grant', granted_by: 'a@x', granted_at: '2026-12-02T08:00:00Z', expires_at: null, active: true }];
+  let ready = true;
+  const sent = [];
+  await page.route(/supabase\.co/, (r) => r.fulfill({ json: {} }));
+  await page.route(/functions\/v1\/admin-api/, (r) => {
+    const b = JSON.parse(r.request().postData() || '{}');
+    const ok = () => r.fulfill({ json: { success: true, ready: true, grants, can_manage: true } });
+    if (b.action === 'eco-overview') return r.fulfill({ json: { success: true, ready: true, people: PEOPLE, sspdf: null } });
+    if (b.action === 'eco-apps') return r.fulfill({ json: { success: true, ready: true, apps: APPS, can_manage: true } });
+    if (b.action === 'eco-grants') return ready ? ok() : r.fulfill({ json: { success: true, ready: false, grants: [] } });
+    if (b.action === 'eco-grant-set') { sent.push(['set', b.email, b.app]); grants = [{ email: b.email, app: b.app, source: 'grant', granted_at: '2026-12-03T08:00:00Z', expires_at: null, active: true }, ...grants]; return ok(); }
+    if (b.action === 'eco-grant-revoke') { sent.push(['revoke', b.email, b.app]); grants = grants.filter((g) => !(g.email === b.email && g.app === b.app)); return ok(); }
+    return r.fulfill({ json: { success: true, contacts: [] } });
+  });
+  await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: { success: true, total: 0, late: 0, skipped: [], counts: {}, by_tab: {}, items: [] } }));
+  await page.goto(BASE);
+  await page.evaluate(() => { sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'super_admin' }, ts: Date.now() })); });
+  await page.goto(BASE + '#/ecosystem');
+  await page.reload();
+  const box = page.getByRole('region', { name: 'منح الأدوات' });
+  await expect(box.locator('li')).toHaveCount(1);
+  // الأدوات التي تُمنح: الموصولة التي يُعبر إليها بتذكرة وحدها
+  await expect(box.getByLabel('الأداة').locator('option')).toHaveText(['المخطِّط']);
+  const grant = box.getByRole('button', { name: 'امنح' });
+  await expect(grant).toBeDisabled();
+  await box.getByLabel('بريد الحساب').fill(' Sara@X.sa ');
+  await grant.click();
+  await expect(box.locator('li')).toHaveCount(2);
+  await expect(box.locator('li').nth(0)).toContainText('sara@x.sa');
+  await expect(box.getByLabel('بريد الحساب')).toHaveValue('');
+  const omar = box.locator('li').filter({ hasText: 'omar@x.sa' });
+  await omar.getByRole('button', { name: 'اسحبها' }).click();
+  await expect(omar).toContainText('حسابه ومشاريعه فيها تبقى كما هي');
+  await omar.getByRole('button', { name: 'اسحب', exact: true }).click();
+  await expect(box.locator('li')).toHaveCount(1);
+  expect(sent).toEqual([['set', 'sara@x.sa', 'planner'], ['revoke', 'omar@x.sa', 'planner']]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  ready = false;
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'المنصات' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'منح الأدوات' })).toHaveCount(0);
+});

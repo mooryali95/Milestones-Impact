@@ -13,6 +13,7 @@ import { uploadRefusal, UPLOAD_PURPOSES } from './upload-limits.js';
 import { saveEffort } from './effort.ts';
 import { markAliasVerified, participantByEmail } from './account-emails.ts';
 import { assertPhoneFree, isPhoneConflict, phoneConflictFail } from './phone-guard.ts';
+import { missingTable } from './missing-column.ts';
 import { noticesFor, record as recordObservation } from './observations.ts';
 import { bannerFor } from './nudge-banner.ts';
 import { QUIZ_LOW_COUNT, QUIZ_LOW_SHARE, quizLowCount, RULES } from './notice-rules.js';
@@ -25,6 +26,7 @@ import {
   VERIFIED_KINDS, workModeOf, readingVerdict, chapterCompletion, certNameOk, certNameEnOk, JOB_TITLE_MIN, fieldsFor, answeredModels, keptModel, orgVisibility, finalConfig, approvalOf, inProgram, postRatedState, cardGateOf, cardWaitStages, cardReviewGrace, toolsEligible } from './logic.js';
 import { guidanceAi, guidanceFor } from './guidance.ts';
 import { coreEditable, pendingOf } from './capstone-core-update.js';
+import { CHANGE_REQUEST_AR, chapterOpen } from './capstone-change-request.js';
 import { beginnerTitle, bindAnswers, cardGate, charterBinds, CHARTER_KEY, CLOSING_AFTER, CLOSING_CHAPTERS, closingEditable, closingLock, docMinutes, importRows, trackProject } from './capstone.js';
 import { cardOnJourney, trackManifest, withBridges } from './track-manifest.js';
 import { qualityBlockers } from './submit-quality.js';
@@ -55,6 +57,7 @@ import { visibilityOfCohort, visibilityOfParticipant } from './visibility.ts';
 import { examplesView, resolveVisibility } from './visibility.js';
 import { features } from './features.ts';
 import { stageWindows, personalCohort, trackWindows } from './stage-windows.js';
+import { AGREEMENT_KEY, agreementIntroAr, pastDueFields } from './learning-agreement.js';
 import { FINAL_COMPONENT_AR, finalBreakdown } from './final.js';
 import { cohortDays, configForFormula, passChecklist, passFormulaOf, passTallyAr, trainingFacts } from './pass.js';
 import { canReplaceFile, fileAnswers, REPLACE_REFUSED_AR } from './upload-file.js';
@@ -1577,12 +1580,33 @@ export const CAPSTONE_LOCKED = ['submitted', 'accepted', 'approved'];
 // طلب تحديث الجوهر المعلق بعد الاعتماد (المرحلة 4): يفتح فصول الوثيقة على الإجابات الحية نسخةَ عمل (coreEditable)،
 // وتبقى اللقطة المعتمدة هي المنشورة. قبل الترحيل لا عمود، فيُقرأ بلا طلب. cfg: إعداد البرنامج بعد القبول أو الاعتماد وحده
 // (post_approval_edits يغلق الفصل الختامي بقيمة off، المرحلة 5)، وقبلهما لا يُقرأ
-export async function capstoneEdit(p: { id: string; organization_id?: string | null }): Promise<{ status: string; pending: boolean; cfg: unknown }> {
+export async function capstoneEdit(p: { id: string; organization_id?: string | null }, strict = false): Promise<{ status: string; pending: boolean; cfg: unknown; request: any }> {
   const { data } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
   const status = (data as any)?.status || 'draft';
   const cfg = CLOSING_AFTER.includes(status) ? await capstoneSettingsOf(p) : null;
-  return { status, pending: coreEditable((data as any)?.status, pendingOf(data)), cfg };
+  // طلب التعديل المفتوح على الوثيقة المعادة (الوثيقة الحية، المرحلة الثانية): ما خارج نطاقه يبقى مقفلًا (chapterOpen)
+  const request = status === 'returned' ? await openChangeRequestOf(p.id, strict) : null;
+  return { status, pending: coreEditable((data as any)?.status, pendingOf(data)), cfg, request };
 }
+// طلب التعديل المفتوح للمشارك، أو null. قبل الترحيل 20261204100200 (الجدول غائب) لا قيد، فتبقى الإعادة كما كانت.
+// تعذّر القراءة لغير ذلك: القراءة للعرض تمضي بلا طلب، والحفظ (strict) يُرد حتى لا يفتح الخطأ العابر ما لم يُطلب تعديله
+export async function openChangeRequestOf(participantId: string, strict = false): Promise<any | null> {
+  let r: any;
+  try {
+    r = await db.from('capstone_change_requests').select('*').eq('participant_id', participantId).eq('status', 'open').order('created_at', { ascending: false }).limit(1);
+  } catch (e) {
+    r = { error: e };
+  }
+  if (r.error) {
+    if (missingTable(r.error)) return null;
+    console.error('capstone change request:', r.error?.message || r.error);
+    if (strict) throw new Fail(CHANGE_REQUEST_AR.busy, 503, 'busy');
+    return null;
+  }
+  return ((r.data || []) as any[])[0] || null;
+}
+/** فصل الوثيقة المعادة خارج نطاق طلب التعديل المفتوح: لا يُعدَّل حتى يُغلق الطلب @param {any} m @param {any} edit */
+const outsideRequest = (m: any, edit: any) => m.capstone_sort != null && edit?.status === 'returned' && !chapterOpen(edit?.request, m.key);
 export async function capstoneStatus(participantId: string) {
   const { data } = await db.from('capstones').select('status').eq('participant_id', participantId).maybeSingle();
   return (data as any)?.status || 'draft';
@@ -1638,7 +1662,17 @@ async function importsFor(p: any, fields: any[]) {
   return out;
 }
 
-async function cohortStartOf(p: any): Promise<string | null> {
+// بداية نافذة التدريب للمشارك من خطة دفعته (personalCohort وstageWindows، كما تقرؤها رحلته)، أو null بلا جدول
+async function trainingFromOf(p: any): Promise<string | null> {
+  try {
+    const def: any = await journeyDefinition(p);
+    const mine = personalCohort(def.cohort || {}, p.is_demo ? null : (p.joined_at || p.created_at || null));
+    if (!mine?.starts_on || mine?.is_default) return null;
+    return (stageWindows(def.stages, mine) as Record<string, any>).training?.from || null;
+  } catch { return null; }
+}
+
+export async function cohortStartOf(p: any): Promise<string | null> {
   try {
     const { cohort } = await cohortOf(p);
     const c: any = cohort;
@@ -1655,7 +1689,7 @@ export async function modelGet(p: any, b: Body) {
     m.capstone_sort != null ? examplesFor(p) : null,
   ]);
   // مرساة الأسابيع (م6.4): بداية دفعة المشارك إن كانت لها بداية وليست المفتوحة العامة، وإلا تبقى الأسابيع أرقامًا
-  const cohortStart = m.capstone_sort != null ? await cohortStartOf(p) : null;
+  const cohortStart = m.capstone_sort != null || m.key === AGREEMENT_KEY ? await cohortStartOf(p) : null;
   const status = edit?.status ?? null;
   // من يراجع نماذجه: مستشاره، وبلاه فريق البرنامج (model-review.js). تعذّر القراءة يبقي النص الافتراضي (المستشار)
   const reviewer = reviewerKind(await advisorOf(p).catch(() => ({ id: '?' })));
@@ -1666,6 +1700,10 @@ export async function modelGet(p: any, b: Body) {
   return {
     // الهدف الأكبر من البطاقة لحقل مربوط به (bind: 'objective')، يعرضه النموذج للقراءة وحدها
     objective: m.key === CHARTER_KEY ? null : binds.objective,
+    // اتفاق التعلم: الراعي من البطاقة للقراءة، وسطر المقدمة بحسب بدء التدريب (learning-agreement.js)
+    ...(m.key === AGREEMENT_KEY ? { sponsor: binds.sponsor, intro_ar: agreementIntroAr(await trainingFromOf(p)),
+      // تأكيد المدير الاختياري (المرحلة 2): تعذّر قراءته لا يوقف البطاقة
+      manager_confirm: await import('./agreement-confirm.ts').then((A) => A.confirmFor(p)).catch(() => ({ enabled: false })) } : {}),
     // sector: قطاع المشارك من ملفه، يختار به التطبيق المثال المحلول الأقرب (leaders-app/src/guide.js)
     success: true, model: m, submission, initiative, sector: p.sector || null, examples, reviewer,
     // نطاق العمل: تعرض البطاقة اختياره في أعلاها إن كان فارغًا (متابعة التخفيف)
@@ -1676,7 +1714,8 @@ export async function modelGet(p: any, b: Body) {
     card_gate: m.key === CHARTER_KEY ? cardGateOf((await cohortOf(p).catch(() => ({ cohort: null })) as any).cohort) : null,
     // الختامي للتأسيسي يُكتب بعد اعتماد الوثيقة رغم قفلها (closingEditable)؛ قفله بالتاريخ يحمله خط الوثيقة (deferred)
     // وفي المعتمدة ذات طلب التحديث المعلق تُفتح فصول الجوهر نسخةَ عمل (updating)، بلا رقم نسخة
-    capstone: m.capstone_sort != null ? { status, locked: CAPSTONE_LOCKED.includes(status as string) && !closingEditable(m.key, m.level, status, edit?.cfg) && !edit?.pending, ...(edit?.pending ? { updating: true } : {}) } : null,
+    // outside: فصل خارج نطاق طلب التعديل المفتوح (المرحلة الثانية)، مقفل حتى يُرسل المشارك التعديل
+    capstone: m.capstone_sort != null ? { status, locked: (CAPSTONE_LOCKED.includes(status as string) && !closingEditable(m.key, m.level, status, edit?.cfg) && !edit?.pending) || outsideRequest(m, edit), ...(edit?.pending ? { updating: true } : {}), ...(outsideRequest(m, edit) ? { outside: true, outside_ar: CHANGE_REQUEST_AR.outside } : {}) } : null,
   };
 }
 
@@ -1697,15 +1736,17 @@ export async function examplesFor(p: any) {
 export async function modelSave(p: any, b: Body) {
   const m = await typedModel(p, await myModel(p, b.id));
   const [{ data: prev }, binds, edit] = await Promise.all([
-    db.from('model_submissions').select('id, status').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle(),
+    db.from('model_submissions').select('id, status, answers').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle(),
     m.key === CHARTER_KEY ? null : charterBindsFor(p.id),
-    m.capstone_sort != null ? capstoneEdit(p) : null,
+    m.capstone_sort != null ? capstoneEdit(p, true) : null,
   ]);
   const status = edit?.status ?? null;
   // بطاقة المبادرة وحدها تُقفل بعد اعتمادها (بوابة)؛ بقية النماذج تبقى قابلة للتعديل بعد قراءتها وملاحظتها،
   // والحفظ لا يُنزل حالتها فتبقى محتسبة في الرحلة (تصور «بوابتان، والباقي ملاحظات»)
   if (prev?.status === 'reviewed' && isGateModel(m.key)) throw new Fail('اعتُمدت بطاقة المبادرة ولا يمكن تعديلها');
   if (CAPSTONE_LOCKED.includes(status as string) && !closingEditable(m.key, m.level, status, edit?.cfg) && !edit?.pending) throw new Fail('هذا فصل في وثيقة مبادرتك، وهي عند المراجعة أو معتمدة فلا يُعدَّل الآن', 409, 'capstone_locked');
+  // طلب تعديل فصول محددة: ما خارج نطاقه يبقى كما هو حتى يُرسل المشارك الوثيقة (الوثيقة الحية، المرحلة الثانية)
+  if (outsideRequest(m, edit)) throw new Fail(CHANGE_REQUEST_AR.outside, 409, 'chapter_outside');
   // الفصل الختامي المقفل للتأسيسي حتى آخر أسبوعين من برنامجه، أو حتى اعتماد الوثيقة إن لم تُعرف نهايته:
   // القاعدة نفسها التي تعرضه بها الوثيقة (closingLock وprogramEndOf)
   if (CLOSING_CHAPTERS.includes(m.key) && m.level === 'beginner') {
@@ -1718,6 +1759,13 @@ export async function modelSave(p: any, b: Body) {
   if (tf && tv && !(tf.options || []).includes(tv)) throw new Fail('هذا النوع غير متاح في برنامجك. اختر نوعًا من القائمة', 400, 'type_unavailable');
   // الحقل المربوط باسم المبادرة لا يُكتب هنا: يأتي من بطاقة المبادرة دائمًا
   const answers = bindAnswers(m.fields, cleanAnswers(m.fields, b.answers), binds);
+  // المربوط المحفوظ (keep، اتفاق التعلم): يبقى ما كتبه المشارك قبل الربط من الصف المخزن وحده، ولا يُقبل من العميل،
+  // ولا تُخزَّن قيمة البطاقة فيه (مصدرها البطاقة، يعرضها modelGet). فلا يُكتب حقل للقراءة، ولا تبقى نسخة قديمة من البطاقة
+  for (const f of m.fields) {
+    if (!f?.bind || !f.keep) continue;
+    const kept = (prev as any)?.answers?.[f.key];
+    if (String(kept ?? '').trim()) answers[f.key] = kept; else delete answers[f.key];
+  }
   const submit = !!b.submit;
   if (submit) {
     const missing = missingFields(m.fields, answers);
@@ -1725,6 +1773,9 @@ export async function modelSave(p: any, b: Body) {
     // بوابة الجودة (H7، submit-quality.js): ما يقوم مقام الفراغ والعبث لا يكمل حقلًا إلزاميًا
     const weak = qualityBlockers(m.fields, answers);
     if (weak.length) throw new Fail(`راجع قبل التسليم: ${weak.join('؛ ')}`, 400, 'low_quality');
+    // موعد يُطلب قادمًا (future، موعد مراجعة اتفاق التعلم): لا يُسلَّم بموعد مضى. الأسبوع يُقرأ من بداية الدفعة إن عُرفت
+    const past = m.fields.some((f: any) => f?.future === true) ? pastDueFields(m.fields, answers, Date.now(), await cohortStartOf(p)) : [];
+    if (past.length) throw new Fail(`اختر موعدًا بعد اليوم: ${past.join('، ')}`, 400, 'past_date');
   }
   const row: Body = { participant_id: p.id, model_id: m.id, answers, updated_at: new Date().toISOString() };
   if (submit) Object.assign(row, { status: 'submitted', submitted_at: new Date().toISOString() });
