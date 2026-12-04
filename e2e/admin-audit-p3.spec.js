@@ -237,10 +237,10 @@ test.describe('المرحلة 3', () => {
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/handbook');
   });
 
-  test('مركز البريد: تبويبان برابطيهما، والقواعد بمجموعات تُطوى وإعداداتها الجاهزة', async ({ page }) => {
+  test('مركز البريد: ثلاثة تبويبات بروابطها، والقواعد بمجموعات تُطوى وإعداداتها الجاهزة', async ({ page }) => {
     await setup(page, '#/leaders/mailcenter');
     const tabs = page.getByRole('tablist', { name: 'أقسام مركز البريد' });
-    await expect(tabs.getByRole('tab')).toHaveText(['الحالة والتشخيص', 'قواعد التوجيه']);
+    await expect(tabs.getByRole('tab')).toHaveText(['الحالة والتشخيص', 'قواعد التوجيه', 'رحلة البريد']);
     await expect(tabs.getByRole('tab', { name: 'الحالة والتشخيص' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('heading', { name: 'لماذا لم يصل البريد؟' })).toBeVisible();
     await expect(page.locator('[data-section="routing"]')).toHaveCount(0);
@@ -266,10 +266,16 @@ test.describe('المرحلة 3', () => {
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('tab', { name: 'الحالة والتشخيص' })).toHaveAttribute('aria-selected', 'true');
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/mailcenter');
+    // رحلة البريد (طابور القرار، المرحلة ج): تبويب ثالث برابطه، والأسهم تدور إليه
+    await page.getByRole('tab', { name: 'الحالة والتشخيص' }).press('ArrowRight');
+    await expect(page.getByRole('tab', { name: 'رحلة البريد' })).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/mailcenter/journey');
+    await page.getByRole('tab', { name: 'رحلة البريد' }).press('ArrowLeft');
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/mailcenter');
     await shot(page, 'mail-tabs');
   });
 
-  test('مركز البريد على 390: التبويبان بلا تمرير أفقي', async ({ page }) => {
+  test('مركز البريد على 390: التبويبات بلا تمرير أفقي', async ({ page }) => {
     await setup(page, '#/leaders/mailcenter/routing', { size: { width: 390, height: 844 } });
     await expect(page.locator('[data-section="routing"]')).toBeVisible();
     await noOverflow(page);

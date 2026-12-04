@@ -9,6 +9,7 @@ import { dateTime, L } from '../leaders.js';
 import { Empty, Spinner, useUI } from '../ui.jsx';
 import { DELIVERY_AR, etaAr, KIND_AR, SOURCE_AR, STATUS_AR } from '../../../supabase/functions/leaders-api/mail-center.js';
 import NotifyRouting from './NotifyRouting.jsx';
+import MailJourney from './MailJourney.jsx';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 import { OpsHealthCard } from '../OpsHealth.jsx';
 
@@ -147,10 +148,10 @@ function QueueBody({ id, onClose }) {
   );
 }
 
-// تبويبا المركز (المرحلة 3 من تدقيق اللوحة): الحالة والتشخيص، وقواعد التوجيه. لكل منهما رابط:
-// #/leaders/mailcenter (الحالة، والرابط القديم كما هو) و#/leaders/mailcenter/routing
-export const MAIL_TABS = [['status', 'الحالة والتشخيص'], ['routing', 'قواعد التوجيه']];
-export const mailTab = (id) => (id === 'routing' ? 'routing' : 'status');
+// تبويبات المركز (المرحلة 3 من تدقيق اللوحة): الحالة والتشخيص، وقواعد التوجيه، ورحلة البريد (طابور القرار، المرحلة ج).
+// لكل منها رابط: #/leaders/mailcenter (الحالة، والرابط القديم كما هو) و#/leaders/mailcenter/routing و#/leaders/mailcenter/journey
+export const MAIL_TABS = [['status', 'الحالة والتشخيص'], ['routing', 'قواعد التوجيه'], ['journey', 'رحلة البريد']];
+export const mailTab = (id) => (id === 'routing' || id === 'journey' ? id : 'status');
 
 function MailTabs({ tab, onTab }) {
   const key = (e) => {
@@ -173,11 +174,13 @@ function MailTabs({ tab, onTab }) {
 
 export default function MailCenter({ canWrite, isSuper = false, onPerson, view = null, onView = () => {} }) {
   const tab = mailTab(view);
-  if (tab === 'routing') {
+  if (tab === 'routing' || tab === 'journey') {
     return (
       <div className="mc">
         <MailTabs tab={tab} onTab={onView} />
-        <div role="tabpanel" id="mc-panel-routing" aria-labelledby="mc-tab-routing"><NotifyRouting /></div>
+        <div role="tabpanel" id={`mc-panel-${tab}`} aria-labelledby={`mc-tab-${tab}`}>
+          {tab === 'routing' ? <NotifyRouting /> : <MailJourney canWrite={canWrite} onView={onView} />}
+        </div>
       </div>
     );
   }

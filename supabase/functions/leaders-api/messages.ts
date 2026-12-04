@@ -52,7 +52,13 @@ export async function list(x: P, _b: Body = {}) {
   const ids = new Set(recent.map((i) => i.id));
   const merged = [...recent, ...((open?.data || []) as P[]).filter((i) => !ids.has(i.id))];
   // بطاقة «ما الجديد في رحلتك» للمشارك وحده، من الرسائل نفسها (journey-digest.js)
-  return { success: true, ...(staff ? {} : { digest: weeklyDigest(recent, Date.now(), new Set(merged.filter((i) => i.action_until && !i.resolved_at).map((i) => i.id))) }), items: staff ? oneActionPerRef(merged) : merged, unread: unread.count ?? 0, muted: cleanMuted(pref.data?.muted, o.kind), categories: categories(o) };
+  return { success: true, ...(staff ? {} : { digest: weeklyDigest(recent, Date.now(), new Set(merged.filter((i) => i.action_until && !i.resolved_at).map((i) => i.id))) }), items: staff ? oneActionPerRef(merged) : merged, unread: unread.count ?? 0, muted: cleanMuted(pref.data?.muted, o.kind), categories: categories(o), ...(await deliveryFor(o)) };
+}
+
+// تفضيل وصول ما ينتظر القرار للخبير وحده (طابور القرار، decision-queue.ts). تعذّره لا يُسقط المركز: يغيب الحقل
+async function deliveryFor(o: Owner) {
+  if (o.kind !== 'expert') return {};
+  try { return { delivery: await (await import('./decision-queue.ts')).deliveryView(o.id) }; } catch (e) { console.error('delivery view:', (e as Error)?.message || e); return {}; }
 }
 
 // عدد غير المقروء وحده لترويسة التطبيق (me) وشارة لوحة الخبير. قبل الترحيل أو عند تعذّره: صفر
@@ -75,13 +81,23 @@ export async function markRead(x: P, b: Body = {}) {
 }
 
 // muted: الفئات المكتومة كاملة. المقفل لا يُكتم أبدًا (cleanMuted يُسقط ما ليس قابلًا للكتم لجمهور صاحبه)
+// delivery (للخبير وحده): طريقة وصول ما ينتظر قراره وساعات الهدوء والملخص (decision-queue.js cleanDelivery)، معها أو بلا muted
 export async function savePrefs(x: P, b: Body = {}) {
   const o = ownerOf(x), col = colOf(o);
+  let delivery: P = undefined;
+  if (b.delivery !== undefined) {
+    if (o.kind !== 'expert') throw new Fail('اختيار غير صالح', 400, 'bad_request');
+    const r = await (await import('./decision-queue.ts')).saveDelivery(o.id, b.delivery);
+    if (!r) throw new Fail('تعذّر الحفظ، حاول بعد قليل', 503, 'messages_unavailable');
+    if ('error' in r) throw new Fail(r.error || 'اختيار غير صالح', 400, 'bad_request');
+    delivery = r.delivery;
+    if (!Array.isArray(b.muted)) return { success: true, delivery };
+  }
   if (!Array.isArray(b.muted)) throw new Fail('اختيار غير صالح', 400, 'bad_request');
   const muted = cleanMuted(b.muted, o.kind);
   const { error } = await db.from('participant_mail_prefs').upsert({ [col]: o.id, muted, updated_at: new Date().toISOString() }, { onConflict: col });
   if (error) throw new Fail('تعذّر الحفظ، حاول بعد قليل', 503, 'messages_unavailable');
-  return { success: true, muted, mutable: mutableFor(o.kind) };
+  return { success: true, muted, mutable: mutableFor(o.kind), ...(delivery ? { delivery } : {}) };
 }
 
 // تفضيلات وحدها بلا صندوق (المنسق، قرار المالك 6: صندوقه لاحقًا): بلا muted قراءة، ومعها حفظ

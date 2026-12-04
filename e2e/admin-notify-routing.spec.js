@@ -105,3 +105,42 @@ test('التوجيه: المدير غير المالك يرى المصفوفة �
   await expect(s.getByText(/مفتاح «تنبيه الإدارة عند كل دفعة» القديم مفتوح/)).toBeVisible();
   await expect(s.locator('tr[data-event="payment_new"]').getByRole('checkbox', { name: /بريد$/ })).toBeChecked();
 });
+
+// افتراضيات ما ينتظر قرار الخبير (طابور القرار، المرحلة ب): مطفأ للجميع، وخبراء التجربة، ومفتاح بريد الإدارة عبر التوجيه
+const dq = (over = {}) => ({
+  values: { enabled: false, experts: [], default_mode: 'grouped', window_hours: 3, card_window_hours: 1, daily_cap: 3, quiet_from: 22, quiet_to: 7, admin_route: false, ...over },
+  updated: null, experts: [{ id: '00000000-0000-4000-8000-000000000001', full_name: 'د. منى القحطاني' }], held_now: 2,
+});
+const dqSec = (page) => page.locator('[data-section="decision-queue"]');
+
+test('افتراضيات ما ينتظر القرار: مطفأ للجميع، وإضافة خبير للتجربة وتفعيل التوجيه تُحفظ بالمجموعة نفسها', async ({ page }) => {
+  const calls = await setup(page, { decision_queue: dq() });
+  const s = dqSec(page);
+  await expect(s.locator('[data-dq-state]')).toHaveText('مطفأ للجميع');
+  await expect(s.getByText('ينتظر الإرسال المجمّع الآن: 2')).toBeVisible();
+  await s.getByLabel('اختر خبيرًا للتجربة').selectOption({ label: 'د. منى القحطاني' });
+  await s.getByRole('button', { name: 'أضف' }).click();
+  await expect(s.locator('[data-dq-state]')).toHaveText('مفعّل لخبراء التجربة (1)');
+  await s.getByRole('checkbox', { name: 'بريد الإدارة عن المبادرة عبر التوجيه' }).check();
+  await s.getByRole('button', { name: 'احفظ الافتراضيات' }).click();
+  const saved = calls.find((c) => c.action === 'admin.settings-save');
+  expect(saved.group).toBe('decision_queue');
+  expect(saved.values).toMatchObject({ enabled: false, experts: ['00000000-0000-4000-8000-000000000001'], admin_route: true, window_hours: 3 });
+});
+
+test('افتراضيات ما ينتظر القرار: فاصل البطاقة أطول من العام يُرفض قبل الإرسال، وغير المالك يراها بلا حفظ', async ({ page }) => {
+  const calls = await setup(page, { decision_queue: dq() });
+  const s = dqSec(page);
+  await s.getByLabel('فاصل بطاقة المبادرة بالساعات').fill('5');
+  await s.getByRole('button', { name: 'احفظ الافتراضيات' }).click();
+  await expect(s.getByRole('alert')).toContainText('فاصل بطاقة المبادرة لا يزيد على الفاصل العام');
+  expect(calls.some((c) => c.action === 'admin.settings-save')).toBe(false);
+});
+
+test('افتراضيات ما ينتظر القرار: المدير غير المالك يراها معطلة', async ({ page }) => {
+  await setup(page, { owner: false, decision_queue: dq({ enabled: true }) });
+  const s = dqSec(page);
+  await expect(s.locator('[data-dq-state]')).toHaveText('مفعّل لكل الخبراء');
+  await expect(s.getByRole('button', { name: 'احفظ الافتراضيات' })).toHaveCount(0);
+  await expect(s.getByRole('checkbox', { name: 'مفعّل لكل الخبراء' })).toBeDisabled();
+});

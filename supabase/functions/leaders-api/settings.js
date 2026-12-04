@@ -9,6 +9,7 @@
 
 import { VISIBILITY, VISIBILITY_KEYS, visibilityLabel } from './visibility.js';
 import { DEFAULT_PRESET, DIGEST_HOUR_RIYADH, PRESETS, rowError } from '../_shared/notify-routing.js';
+import { DQ_DEFAULTS, DQ_MODES } from './decision-queue.js';
 
 const int = (d, min, max, label_ar, hint_ar = '') => ({ type: 'int', default: d, min, max, label_ar, hint_ar });
 const num = (d, min, max, step, label_ar, hint_ar = '') => ({ type: 'number', default: d, min, max, step, label_ar, hint_ar });
@@ -115,6 +116,26 @@ export const SETTINGS = {
       digest_hour: int(DIGEST_HOUR_RIYADH, 0, 23, 'ساعة الملخص اليومي بتوقيت الرياض'),
     },
   },
+  // البريد المجمّع لما ينتظر القرار (تصور طابور القرار، اعتمده المالك 2026-12-04): المصدر الواحد صندوق «ينتظرك»، والبريد
+  // مشتق منه بالعدد (decision-queue.js). مطفأ للجميع افتراضيًا، ويُفعَّل لخبراء بأعيانهم أولًا (المالك أولًا). افتراضيات الخبير
+  // هنا، ولكل خبير تفضيله فوقها (participant_mail_prefs.delivery). يُحرَّر من «التوجيه» في مركز البريد (panel)، وحفظه للمالك
+  decision_queue: {
+    title_ar: 'البريد المجمّع لما ينتظر القرار',
+    note_ar: 'رسالة واحدة بعدد ما ينتظر قرار الخبير بدل رسالة لكل عنصر. ما ينتظر يبقى في «ينتظرك» كما هو، والفوري لكل عنصر خيار للخبير.',
+    owner: true,
+    panel: 'mailcenter',
+    fields: {
+      enabled: { type: 'bool', default: DQ_DEFAULTS.enabled, label_ar: 'مفعّل لكل الخبراء', hint_ar: 'مطفأ: يعمل لخبراء التجربة وحدهم، ويصل غيرهم بريد لكل عنصر كما كان.' },
+      experts: { type: 'experts', default: [], max: 200, label_ar: 'خبراء التجربة', hint_ar: 'يعمل لهم والمفتاح العام مطفأ.' },
+      default_mode: { type: 'choice', default: DQ_DEFAULTS.default_mode, options: [...DQ_MODES], label_ar: 'طريقة الوصول الافتراضية', hint_ar: 'ولكل خبير أن يختار غيرها من لوحته.' },
+      window_hours: int(DQ_DEFAULTS.window_hours, 1, 12, 'أقصر فاصل بين رسالتين بالساعات'),
+      card_window_hours: int(DQ_DEFAULTS.card_window_hours, 1, 6, 'فاصل بطاقة المبادرة بالساعات', 'أقصر لأن المشارك ينتظر اعتمادها.'),
+      daily_cap: int(DQ_DEFAULTS.daily_cap, 1, 8, 'أقصى عدد رسائل في اليوم لكل خبير'),
+      quiet_from: int(DQ_DEFAULTS.quiet_from, 0, 23, 'بداية ساعات الهدوء بتوقيت الرياض', 'لا يُرسل فيها شيء، ويخرج ما تجمع في الصباح.'),
+      quiet_to: int(DQ_DEFAULTS.quiet_to, 0, 23, 'نهاية ساعات الهدوء بتوقيت الرياض'),
+      admin_route: { type: 'bool', default: DQ_DEFAULTS.admin_route, label_ar: 'بريد الإدارة عن المبادرة عبر التوجيه', hint_ar: 'الوثيقة والبطاقة بلا مستشار، والوثيقة المعلّقة بعد انتهاء الدفعة: تصل كما يقرر جدول التوجيه بدل بريد مباشر لكل منها.' },
+    },
+  },
   // الرؤية (visibility.js): الحقول تُولَّد من المفاتيح نفسها، فلا يُكتب مفتاح مرتين
   // طلبات الخبراء (قرار المالك 2026-11-22): مهلة الرد على عرض الطلب قبل انتقاله للتالي، والتذكير في منتصفها
   experts: {
@@ -180,6 +201,13 @@ export function cleanField(f, v) {
     if (t === null || (t && !/^[0-9a-f-]{36}$/i.test(t))) return bad('اختر خبيرًا من القائمة');
     return { ok: true, value: t };
   }
+  // قائمة خبراء بمعرّفاتهم بلا تكرار (خبراء تجربة ميزة)، والفراغ مسموح
+  if (f.type === 'experts') {
+    if (!Array.isArray(v)) return bad('قائمة خبراء مطلوبة');
+    const ids = [...new Set(v.map((x) => String(x ?? '').trim()).filter(Boolean))];
+    if (ids.some((x) => !/^[0-9a-f-]{36}$/i.test(x))) return bad('اختر خبيرًا من القائمة');
+    return ids.length > f.max ? bad(`لا تزيد على ${f.max}`) : { ok: true, value: ids };
+  }
   if (f.type === 'choice') return f.options.includes(v) ? { ok: true, value: v } : bad('اختيار غير معروف');
   // صفوف التوجيه: لكل حدث معروف قنواته الثلاث، والصف المقفل لا يُطفأ بريده (rowError في notify-routing.js)
   if (f.type === 'routing') {
@@ -202,6 +230,7 @@ function crossCheck(group, v) {
     if (v.min_others < v.min_group) return 'أقل عدد لإصدار التقرير لا يقل عن حد الإخفاء';
   }
   if (group === 'guidance' && v.daily_questions > v.monthly_questions) return 'أسئلة اليوم لا تزيد على أسئلة الشهر';
+  if (group === 'decision_queue' && v.card_window_hours > v.window_hours) return 'فاصل بطاقة المبادرة لا يزيد على الفاصل العام';
   return null;
 }
 

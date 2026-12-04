@@ -6,9 +6,58 @@
 // الفئات ونصوصها من MAIL_CATEGORIES وMESSAGES_TEXT في labels.js. رابط ذيل البريد يفتحه: ?tab=messages&prefs=<الفئة>
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MAIL_CATEGORIES, MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
+import { DQ_UI } from '../../../supabase/functions/leaders-api/decision-queue.js';
 import { Empty, ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
 
 const DG = MESSAGES_TEXT.digest;
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
+const hourAr = (h) => `${String(h).padStart(2, '0')}:00`;
+
+// كيف يصل بريد ما ينتظر القرار (طابور القرار، المرحلة ب): للخبير الذي فُعّل له الطابور وحده (delivery.active من الخادم).
+// الخيارات وأسماؤها من الخادم (deliveryView)، والحفظ بالإجراء نفسه (xp.mail-prefs بالحقل delivery)
+function Delivery({ v, busy, onSave }) {
+  return (
+    <section id="delivery" className="card stack msgs-delivery" aria-labelledby="dq-h" data-testid="decision-delivery">
+      <h2 id="dq-h">{DQ_UI.title}</h2>
+      <p className="small muted">{DQ_UI.lead}</p>
+      <fieldset className="stack" disabled={busy}>
+        <legend><b>{DQ_UI.mode}</b></legend>
+        {v.modes.map((m) => (
+          <label key={m.key} className="row msgs-pref">
+            <input type="radio" name="dq-mode" value={m.key} checked={v.mode === m.key} onChange={() => onSave({ mode: m.key })} />
+            <span className="grow"><b>{m.label}</b>{m.hint && <span className="small muted" style={{ display: 'block' }}>{m.hint}</span>}</span>
+          </label>
+        ))}
+      </fieldset>
+      <fieldset className="stack" disabled={busy}>
+        <legend><b>{DQ_UI.quiet}</b></legend>
+        <p className="small muted">{DQ_UI.quietLead}</p>
+        <div className="row wrap">
+          <label className="row">{DQ_UI.from}
+            <select value={v.quiet_from} onChange={(e) => onSave({ quiet_from: Number(e.target.value) })} aria-label={`${DQ_UI.quiet}: ${DQ_UI.from}`}>
+              {HOURS.map((h) => <option key={h} value={h} dir="ltr">{hourAr(h)}</option>)}
+            </select></label>
+          <label className="row">{DQ_UI.to}
+            <select value={v.quiet_to} onChange={(e) => onSave({ quiet_to: Number(e.target.value) })} aria-label={`${DQ_UI.quiet}: ${DQ_UI.to}`}>
+              {HOURS.map((h) => <option key={h} value={h} dir="ltr">{hourAr(h)}</option>)}
+            </select></label>
+          {v.quiet_from === v.quiet_to && <span className="small muted">{DQ_UI.none}</span>}
+        </div>
+      </fieldset>
+      <fieldset className="stack" disabled={busy}>
+        <legend><b>{DQ_UI.digest}</b></legend>
+        <p className="small muted">{DQ_UI.digestLead}</p>
+        <div className="row wrap">
+          {v.digests.map((x) => (
+            <label key={x.key} className="row">
+              <input type="radio" name="dq-digest" value={x.key} checked={v.digest === x.key} onChange={() => onSave({ digest: x.key })} /> {x.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </section>
+  );
+}
 const when = (iso) => new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 
 /**
@@ -54,6 +103,18 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
     if (!r.success) { say(r.message, true); return; }
     setD((x) => ({ ...x, muted: r.muted }));
     say(T.saved);
+  };
+
+  // يظهر الاختيار فورًا ويعود إلى ما كان إن رفضه الخادم
+  const saveDelivery = async (patch) => {
+    const before = d.delivery;
+    setD((x) => ({ ...x, delivery: { ...x.delivery, ...patch } }));
+    setBusy(true);
+    const r = await call(actions.prefs, { delivery: patch });
+    setBusy(false);
+    if (!r.success) { setD((x) => ({ ...x, delivery: before })); say(r.message, true); return; }
+    if (r.delivery) setD((x) => ({ ...x, delivery: r.delivery }));
+    say(DQ_UI.saved);
   };
 
   // «ينتظرك»: ما له مهلة ولم يُغلق بعد، الأقرب مهلةً أولًا (المرحلة 2ج)
@@ -132,6 +193,7 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
         )}
       </section>
       )}
+      {d.delivery?.active && <Delivery v={d.delivery} busy={busy} onSave={saveDelivery} />}
       <section ref={prefsRef} id="prefs" className="card stack" aria-labelledby="prefs-h">
         <h2 id="prefs-h">{T.prefs}</h2>
         <p className="small muted">{T.prefsLead}</p>
