@@ -413,12 +413,13 @@ export function SecondOpinionForm({ id, onDone, onClose }) {
 }
 
 /** صندوق طلبات الرأي الثاني في لوحة الخبير: لا يظهر إلا حين يُسند إليه طلب. تعذّر القراءة لا يحجب اللوحة */
-export function SecondOpinionInbox({ rev = 0 }) {
-  const [items, setItems] = useState(null);
+export function SecondOpinionInbox({ initial, rev = 0 }) {
+  // التحميل الأول من مجمّع اللوحة (preload.second) بلا طلب ثانٍ، وإعادة الجلب بعد إجراء أو حين يغيب المجمّع
+  const [items, setItems] = useState(initial?.success ? initial.items || [] : null);
   const [open, setOpen] = useState(null);
   const [msg, setMsg] = useState('');
   const load = () => xpCall('xp.second-opinions').then((r) => setItems(r?.success ? r.items || [] : []), () => setItems([]));
-  useEffect(() => { load(); }, [rev]);
+  useEffect(() => { if (!initial || rev) load(); }, [rev]);
   if (!items?.length && !msg) return null;
   return (
     <section className="card stack" aria-labelledby="xp-second" data-testid="second-inbox">

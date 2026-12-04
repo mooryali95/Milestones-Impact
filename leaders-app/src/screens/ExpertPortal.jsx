@@ -964,7 +964,7 @@ function Dashboard({ onOut }) {
       {/* المرحلة 2 (تصور سهولة الاستخدام): «مطلوب منك الآن» ثم الطلبات ثم «راجع»، والأرقام والكتاب بعد العمل */}
       <AdvisorReviews initial={pre.reviews} rev={rev} onChanged={refresh} />
       {/* طلبات الرأي الثاني المسندة إليه (الوثيقة الحية، المرحلة الرابعة): مستقلة عن مشاركيه، ولا تظهر إلا حين تُسند */}
-      <SecondOpinionInbox rev={rev} />
+      <SecondOpinionInbox initial={pre.second} rev={rev} />
       <PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} />
 
       <MyAssignments list={d.assignments} />

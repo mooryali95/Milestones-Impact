@@ -48,7 +48,7 @@ describe('الربط', () => {
   });
   it('لا شاشة جديدة: لوحة في صفحة المبادرة، وصندوق في لوحة الخبير، وتقرير مطوي في إعداد الوثيقة', () => {
     expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/\{d\.second && <SecondOpinionPanel /);
-    expect(read('leaders-app/src/screens/ExpertPortal.jsx')).toMatch(/<SecondOpinionInbox rev=\{rev\} \/>/);
+    expect(read('leaders-app/src/screens/ExpertPortal.jsx')).toMatch(/<SecondOpinionInbox initial=\{pre\.second\} rev=\{rev\} \/>/);
     expect(read('admin-app/src/screens/CapstoneSettings.jsx')).toMatch(/<CalibrationPanel \/>/);
   });
   it('المشارك لا يرى الرأي الثاني ولا محفزاته ولا أرقام نسخ، ونموه بلا نسب', () => {

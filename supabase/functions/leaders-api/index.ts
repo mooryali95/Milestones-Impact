@@ -530,15 +530,15 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
     d.book_access = bookAccess(e);
     if (b.lite === true) return d;
     // تقييم 360 (feedback360.ts): قوائم بانتظار اعتماد المستشار ودوراته، في الرحلة نفسها
-    // وجلسات دفعاته التي يعرض رمز حضورها (W2)
-    const [reviews, participants, peers, sus, f360, workshops] = await Promise.all([
+    // وجلسات دفعاته التي يعرض رمز حضورها (W2)، وطلبات الرأي الثاني المسندة إليه (الوثيقة الحية، المرحلة الرابعة)
+    const [reviews, participants, peers, sus, f360, workshops, second] = await Promise.all([
       settle('xp.reviews', V2.reviews(e)), settle('xp.participants', FL.participants(e)),
       settle('xp.peer-list', PR.expertList(e)), settle('xp.sus-state', SU.state('expert', e)), settle('xp.f360', FT.gate('xp.f360').then((soft) => soft || FB.advisorList(e))),
-      settle('xp.workshops', V.expertWorkshops(e)),
+      settle('xp.workshops', V.expertWorkshops(e)), settle('xp.second-opinions', SO.xpSecondInbox(e)),
     ]);
     // صندوق الخبير الموحد (expertQueue): رأس اللوحة يقرأ عداده من قائمة «مشاركوك» نفسها، فلا يختلف رقمان
     const queue = (participants as any)?.success ? (participants as any).queue : null;
-    return { ...d, queue, preload: { reviews, participants, peers, sus, f360, workshops } };
+    return { ...d, queue, preload: { reviews, participants, peers, sus, f360, workshops, second } };
   },
   'xp.consent': (e) => E.portalConsent(e),
   // مركز رسائل الخبير وتفضيلات بريده (messages.ts، 20261129130000): صاحبه من جلسته وحدها
