@@ -13,7 +13,7 @@ import { countAr } from './labels.js';
 // mode: مجمّع (الافتراضي) أو فوري لكل عنصر أو مرة يوميًا. لا «مطفأ»: ما ينتظر القرار لا يُكتم كليًا (قرار المالك)
 export const DQ_MODES = Object.freeze(['grouped', 'instant', 'daily']);
 export const DQ_MODE_AR = Object.freeze({ grouped: 'مجمّع', instant: 'فوري لكل عنصر', daily: 'مرة يوميًا' });
-// ملخص «للاطلاع»: يومي أو أسبوعي أو مطفأ (يُطبَّق في الملخص نفسه في مرحلة لاحقة، ويُحفظ هنا)
+// ملخص «للاطلاع» (ملخص النماذج اليومي، model-digest.ts): يومي أو أسبوعي أو مطفأ، ويُطبَّق لمن فُعّل له الطابور (المرحلة ب)
 export const DQ_DIGESTS = Object.freeze(['daily', 'weekly', 'off']);
 export const DQ_DIGEST_AR = Object.freeze({ daily: 'يومي', weekly: 'أسبوعي', off: 'لا يصلني' });
 
@@ -21,6 +21,8 @@ export const DQ_DIGEST_AR = Object.freeze({ daily: 'يومي', weekly: 'أسبو
 export const DQ_DEFAULTS = Object.freeze({
   enabled: false, experts: Object.freeze([]), default_mode: 'grouped',
   window_hours: 3, card_window_hours: 1, daily_cap: 3, quiet_from: 22, quiet_to: 7,
+  // بريد الإدارة عن المبادرة (بلا مستشار، والمعلّقة بعد انتهاء الدفعة) يمر بـ«التوجيه» بدل البريد المباشر (المرحلة ب)
+  admin_route: false,
 });
 // مرة يوميًا: أول دورة بعد الثامنة صباحًا بالرياض، مع ملخص «للاطلاع»، وخارج ساعات الهدوء
 export const DQ_DAILY_HOUR = 8;
@@ -154,6 +156,23 @@ export function countOpen(items = []) {
   return { total: refs.size, by };
 }
 
+// ── ملخص «للاطلاع» (المرحلة ب) ──
+// الأسبوعي يخرج يوم الأحد بالرياض (أول أيام العمل) بما تجمّع منذ ملخصه السابق
+export const DQ_WEEKLY_DAY = 0;
+export const riyadhWeekday = (t) => new Date(t + RIYADH_MS).getUTCDay();
+// حكم ملخص الخبير اليوم: send يخرج، hold ينتظر يومه ويبقى ما فيه فيدخل ملخصه التالي، off لا يصله ويُعلَّم ما فيه فلا يتراكم.
+// من لم يُفعَّل له الطابور يومي كما كان، فلا يتغير شيء بالمفتاح المطفأ
+/** @returns {'send' | 'hold' | 'off'} */
+export function digestDue({ now, delivery, settings, expertId }) {
+  if (!queueOn(settings, expertId)) return 'send';
+  const d = resolveDelivery(delivery, settings).digest;
+  if (d === 'off') return 'off';
+  if (d === 'weekly') return riyadhWeekday(now) === DQ_WEEKLY_DAY ? 'send' : 'hold';
+  return 'send';
+}
+// سطر الملخص بعدد ما ينتظر القرار في «ينتظرك» (المصدر الواحد countOpen). صفر: لا سطر
+export const pendingLineAr = (total) => (total > 0 ? `وفي «ينتظرك» ${itemsAr(total)} بانتظار قرارك.` : '');
+
 // ── نص البريد (بلا أسماء مشاركين: عدد وحده، حد الخصوصية الأدنى) ──
 export const itemsAr = (n) => countAr(n, 'عنصر واحد', 'عنصران', 'عناصر', 'عنصرًا');
 export const DQ_MAIL = Object.freeze({
@@ -173,3 +192,23 @@ export function mailRowsOf(by = {}) {
   if (by.other) rows.push([DQ_MAIL.other, String(by.other)]);
   return rows;
 }
+
+// ── تفضيل الخبير في لوحته («الرسائل»، المرحلة ب): النص من هنا وحده، والخيارات وأسماؤها من الخادم (deliveryView) ──
+export const DQ_MODE_HINT_AR = Object.freeze({
+  grouped: 'رسالة واحدة بعدد ما ينتظر، كل ثلاث ساعات على الأكثر، وبطاقة المبادرة أسرع لأن المشارك ينتظرها.',
+  instant: 'رسالة لكل عنصر فور وصوله، كما كان.',
+  daily: 'رسالة واحدة في الصباح بعدد ما ينتظر.',
+});
+export const DQ_UI = Object.freeze({
+  title: 'ما ينتظر قرارك',
+  lead: 'يبقى كل ما ينتظر قرارك في «ينتظرك» هنا كما هو، وتختار كيف يصلك بريده. لا يُطفأ كليًا لأن مشاركين ينتظرونه.',
+  mode: 'طريقة الوصول',
+  quiet: 'ساعات الهدوء',
+  quietLead: 'لا نرسل فيها شيئًا، ويخرج ما تجمّع بعدها. بتوقيت الرياض.',
+  from: 'من',
+  to: 'إلى',
+  none: 'بلا ساعات هدوء',
+  digest: 'ملخص «للاطلاع»',
+  digestLead: 'ملخص ما سُلّم من نماذج لا تحتاج قرارًا، ومعه عدد ما ينتظر قرارك.',
+  saved: 'حُفظ اختيارك',
+});

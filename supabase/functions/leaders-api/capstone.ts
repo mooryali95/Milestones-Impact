@@ -703,8 +703,10 @@ export async function coreRequestMail(p: any, sentAt: string) {
   if (!to) return false;
   const initiative = await initiativeFor(p.id);
   const link = adv ? `${SITES.leaders}/x` : `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
-  await sendMail(to, `طلب تحديث لوثيقة مبادرة معتمدة: ${p.full_name || ''}`.trim(), coreRequestMailBody(p.full_name || 'مشارك', initiative, link), [],
-    adv ? { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) } : { category: 'ops' });
+  const subject = `طلب تحديث لوثيقة مبادرة معتمدة: ${p.full_name || ''}`.trim();
+  const html = coreRequestMailBody(p.full_name || 'مشارك', initiative, link);
+  if (adv) await sendMail(to, subject, html, [], { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) });
+  else await (await import('./decision-queue.ts')).initiativeTeamMail('capstone_update_team_review', { subject, html, about: p.id });
   return true;
 }
 export function coreRequestMailBody(participant: string, initiative: string | null, link: string) {
@@ -914,8 +916,11 @@ export async function submitMails(p: any, initiative: string | null, again: bool
   const link = adv ? `${SITES.leaders}/x` : `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
   const { firstName } = await import('./hall.js');
   try {
-    await sendMail(to, `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim(), submitReviewerMail(adv ? firstName(adv.full_name) : null, p.full_name || 'مشارك', initiative, again, link, cardPending), [],
-      adv ? { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) } : { category: 'ops' });
+    const subject = `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim();
+    const html = submitReviewerMail(adv ? firstName(adv.full_name) : null, p.full_name || 'مشارك', initiative, again, link, cardPending);
+    // فريق البرنامج: مباشرة كما كان، أو عبر «التوجيه» حين يُفعَّل (طابور القرار، المرحلة ب)
+    if (adv) await sendMail(to, subject, html, [], { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) });
+    else await (await import('./decision-queue.ts')).initiativeTeamMail('capstone_team_review', { subject, html, about: p.id });
   } catch (e) {
     await skipped('send_failed', { to_expert: adv?.id || null, detail: String((e as Error)?.message || e).slice(0, 300) });
     throw e;
@@ -1852,7 +1857,8 @@ export async function endPendingAlerts() {
         await sendMail(adv.email, subject, endPendingMail(firstName(adv.full_name), p.full_name || 'مشارك', `${SITES.leaders}/x`), [],
           { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) });
       }
-      if (CONFIG.alertEmail) await sendMail(CONFIG.alertEmail, subject, endPendingMail(null, p.full_name || 'مشارك', team), [], { category: 'ops', ref: `participant:${p.id}` });
+      // نسخة الإدارة: بريد مستقل كما كان، أو سطر في الملخص اليومي عبر «التوجيه» حين يُفعَّل (طابور القرار، المرحلة ب)
+      if (CONFIG.alertEmail) await (await import('./decision-queue.ts')).initiativeTeamMail('capstone_end_pending', { subject, html: endPendingMail(null, p.full_name || 'مشارك', team), ref: `participant:${p.id}`, about: p.id });
       sent += 1;
     } catch (e) { console.error('capstone end pending:', (e as Error)?.message || e); skipped += 1; }
   }

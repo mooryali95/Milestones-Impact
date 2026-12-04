@@ -19,6 +19,7 @@ import { countAr, participantsAr, REVIEWER_AR } from './labels.js';
 import { digestGroups, isGateModel, MODEL_DIGEST_HOUR, MODEL_DIGEST_SUBJECT } from './model-review.js';
 import { cardGateMailLineAr, CHARTER_KEY, CLOSING_CHAPTERS } from './capstone.js';
 import { withoutAnnexes } from './capstone-annexes.js';
+import { pendingLineAr } from './decision-queue.js';
 
 export const MODEL_DIGEST_ACTION = 'system.model-digest';
 const READ_LIMIT = 2000;
@@ -29,18 +30,22 @@ export const reviewLink = (kind: 'advisor' | 'team') => (kind === 'advisor' ? `$
 type Group = ReturnType<typeof digestGroups>[number];
 // العدد بتمييزه العربي (countAr): «24 نموذجًا من 4 مشاركين»، «نموذجان من مشاركَين». و«منذ أمس» كعنوانه (MODEL_DIGEST_SUBJECT)
 export const modelsAr = (n: number) => countAr(n, 'نموذج واحد', 'نموذجان', 'نماذج', 'نموذجًا');
-export const modelDigestLine = (total: number, people: number) => `سُلّم أو تغيّر منذ أمس ${modelsAr(total)} من ${participantsAr(people)}`;
-// عائلة بريد المراجع: الخبير EXPERT NETWORK لا YOUR JOURNEY (رحلة المشارك)، وفريق البرنامج ADMIN REPORT
-export function modelDigestMail(g: Group) {
+export const modelDigestLine = (total: number, people: number, weekly = false) => `سُلّم أو تغيّر ${weekly ? 'منذ ملخصك الأسبوعي السابق' : 'منذ أمس'} ${modelsAr(total)} من ${participantsAr(people)}`;
+export const MODEL_DIGEST_WEEKLY_SUBJECT = 'ما سُلّم من نماذج هذا الأسبوع';
+// عائلة بريد المراجع: الخبير EXPERT NETWORK لا YOUR JOURNEY (رحلة المشارك)، وفريق البرنامج ADMIN REPORT.
+// opts (طابور القرار، المرحلة ب، لمن فُعّل له وحده): pending عدد ما ينتظر قراره في «ينتظرك» سطرًا واحدًا، وweekly ملخصه أسبوعي
+export function modelDigestMail(g: Group, { pending = 0, weekly = false }: { pending?: number; weekly?: boolean } = {}) {
   const team = g.kind === 'team';
+  const line = pendingLineAr(pending);
   // الاسم خام، يعزله mailHello مرة واحدة. والجدول يعزل قيمه بنفسه (mailRows): لا bdi() قبله
   return mailShell(team ? 'أهلًا فريق البرنامج' : mailHello(firstName(g.reviewer?.full_name || '')),
-    mailText(bdi(modelDigestLine(g.total, g.participants.length))
+    mailText(bdi(modelDigestLine(g.total, g.participants.length, weekly))
       + `${team ? ' بلا مستشار، فمراجعتها عند فريق البرنامج' : ''}. التسليم يُحتسب للمشارك فور تسليمه، فاقرأ واكتب ملاحظتك أو اطلب تعديلًا حين تراه لازمًا.`)
     + mailRows(g.participants.map((p: any) => [String(p.name ?? ''), p.titles.join('، ') || String(p.count)] as [string, string]))
+    + (line ? mailText(line) : '')
     + mailNote('بطاقة المبادرة لا تدخل هذا الملخص: تصلك فور تسليمها لأن المشارك ينتظر اعتمادها.')
     + mailButton(reviewLink(g.kind), 'افتح قائمة «للقراءة»'),
-    { family: team ? 'admin' : 'experts', preheader: MODEL_DIGEST_SUBJECT, footnote: team ? 'يصلك هذا لأن بريدك مضبوط في LEADERS_ALERT_EMAIL.' : 'يصلك هذا مرة في اليوم بصفتك مستشار هؤلاء المشاركين.' });
+    { family: team ? 'admin' : 'experts', preheader: weekly ? MODEL_DIGEST_WEEKLY_SUBJECT : MODEL_DIGEST_SUBJECT, footnote: team ? 'يصلك هذا لأن بريدك مضبوط في LEADERS_ALERT_EMAIL.' : `يصلك هذا مرة في ${weekly ? 'الأسبوع' : 'اليوم'} بصفتك مستشار هؤلاء المشاركين.` });
 }
 
 // علامة اليوم في هذه النسخة
@@ -78,10 +83,23 @@ export async function modelDigest(now = Date.now()): Promise<ModelDigestResult> 
   const groups = digestGroups(rows, reviewers);
   let sent = 0, marked = 0;
   const stamp = new Date(now).toISOString();
+  // تفضيل الملخص لمن فُعّل له طابور القرار (المرحلة ب): يومي، أو أسبوعي ينتظر يومه بما تجمّع، أو مطفأ يُعلَّم ما فيه فلا
+  // يتراكم. ومعه سطر بعدد ما ينتظر قراره. غيره كما كان. تعذّر قراءة الإعداد يُبقي الملخص اليومي بلا سطر
+  const DQ = await import('./decision-queue.ts');
+  const dqCfg = await DQ.dqConfig().catch(() => null);
+  let held = 0, off = 0;
   for (const g of groups) {
     const to = g.kind === 'team' ? CONFIG.alertEmail : g.reviewer?.email;
     if (!to) { skipped += g.total; continue; }
-    const ok = await sendMail(to, `${MODEL_DIGEST_SUBJECT} · ${g.total}`, modelDigestMail(g), [], { category: g.kind === 'team' ? 'ops' : 'expert_digest', kind: 'notify', ref: `model-digest:${day}:${g.key}`, recipient: g.reviewer?.id ? { kind: 'expert', id: g.reviewer.id } : null })
+    const plan = g.kind !== 'team' && g.reviewer?.id ? await DQ.digestPlanFor(g.reviewer.id, { now, settings: dqCfg }).catch(() => null) : null;
+    if (plan?.due === 'hold') { held += g.total; continue; }
+    if (plan?.due === 'off') {
+      const { error: e } = await db.from('model_submissions').update({ digested_at: stamp }).in('id', g.ids);
+      if (e) console.error('model digest mark:', e); else { marked += g.ids.length; off += g.total; }
+      continue;
+    }
+    const weekly = !!plan?.weekly;
+    const ok = await sendMail(to, `${weekly ? MODEL_DIGEST_WEEKLY_SUBJECT : MODEL_DIGEST_SUBJECT} · ${g.total}`, modelDigestMail(g, { pending: plan?.pending || 0, weekly }), [], { category: g.kind === 'team' ? 'ops' : 'expert_digest', kind: 'notify', ref: `model-digest:${day}:${g.key}`, recipient: g.reviewer?.id ? { kind: 'expert', id: g.reviewer.id } : null })
       .then(() => true, (e) => { console.error('model digest mail:', e); return false; });
     if (!ok) { skipped += g.total; continue; }
     sent++;
@@ -89,7 +107,7 @@ export async function modelDigest(now = Date.now()): Promise<ModelDigestResult> 
     if (e) console.error('model digest mark:', e); else marked += g.ids.length;
   }
   doneDay = day;
-  await audit('system', 'model-digest', MODEL_DIGEST_ACTION, 'model_submissions', day, null, { sent, marked, skipped, groups: groups.length })
+  await audit('system', 'model-digest', MODEL_DIGEST_ACTION, 'model_submissions', day, null, { sent, marked, skipped, groups: groups.length, ...(held ? { held } : {}), ...(off ? { off } : {}) })
     .catch((e) => console.error('model digest marker:', e));
   return { due: true, sent, marked, skipped };
 }
@@ -113,7 +131,9 @@ export function gateMail(p: any, title: string, adv: any, gate: string | null = 
 async function sendGateMail(p: any, title: string, modelId: string, adv: any, gate: string | null = null) {
   const team = !adv;
   const html = gateMail(p, title, adv, gate);
-  return await sendMail(team ? CONFIG.alertEmail : adv.email, gateMailSubject(p.full_name), html, [], { category: team ? 'ops' : 'expert_work', ...(team ? {} : { recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: gateNoteRef(p.id, modelId) }) });
+  // فريق البرنامج: مباشرة كما كان، أو عبر «التوجيه» حين يُفعَّل (طابور القرار، المرحلة ب)
+  if (team) { await (await import('./decision-queue.ts')).initiativeTeamMail('card_team_review', { subject: gateMailSubject(p.full_name), html, about: p.id }); return; }
+  return await sendMail(adv.email, gateMailSubject(p.full_name), html, [], { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: gateNoteRef(p.id, modelId) });
 }
 // بطاقة سُلّمت ولم يصل إشعارها إلى أحد (المرحلة ج2): كانت تسقط بصمت وتبقى في صندوق الإدارة وعدّاد التأخر وحدهما.
 // كوثيقة المبادرة (capstone.ts noReviewerAlert): سطر تدقيق بالسبب وتنبيه تشغيلي مفتاح تهدئته المشارك، فإعادة التسليم في

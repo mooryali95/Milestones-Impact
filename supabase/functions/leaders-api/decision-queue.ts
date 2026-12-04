@@ -6,12 +6,13 @@
 // يرسل بريدًا واحدًا بعدد ما ينتظر في «ينتظرك» كله (المصدر الواحد). وإعادة تعيين المستشار تخرج بريدًا واحدًا الآن
 // (flushExperts). ما أُرسل أو أُسقط يُعلَّم mail_done_at فلا يُذكر مرتين، وكل بريد مجمّع سطر تدقيق بعدده (للفاصل والسقف).
 // البريد بلا recipient: لا يُكتب في الصندوق إشعار عن الإشعارات، ولا أسماء فيه (عدد وحده).
-import { audit, db, sendMail } from './core.ts';
+import { audit, CONFIG, db, sendMail } from './core.ts';
 import { mailButton, mailHello, mailNote, mailRows, mailShell, mailText } from '../_shared/mail.ts';
 import { SITES } from '../_shared/sites.js';
 import { appSettings } from './settings.ts';
 import { firstName } from './hall.js';
-import { actedOn, cleanDelivery, countOpen, DQ_DIGEST_AR, DQ_DIGESTS, DQ_MAIL, DQ_MODE_AR, DQ_MODES, kindOfRef, mailRowsOf, planSend, queueOn, resolveDelivery } from './decision-queue.js';
+import { actedOn, cleanDelivery, countOpen, digestDue, DQ_DIGEST_AR, DQ_DIGESTS, DQ_MAIL, DQ_MODE_AR, DQ_MODE_HINT_AR, DQ_MODES, dqSettings, kindOfRef, mailRowsOf, planSend, queueOn, resolveDelivery } from './decision-queue.js';
+import { eventOf, wanted } from '../_shared/notify-routing.js';
 
 // deno-lint-ignore no-explicit-any
 type Row = any;
@@ -28,7 +29,7 @@ export function decisionMail(name: string | null, open: { total: number; by: Rec
     { family: 'experts', preheader: DQ_MAIL.preheader, footnote: DQ_MAIL.footnote });
 }
 
-const dqConfig = async () => (await appSettings() as Row).decision_queue;
+export const dqConfig = async () => (await appSettings() as Row).decision_queue;
 
 // أوقات البريد المجمّع لهذا الخبير (ms)، الأحدث أولًا: يكفي آخر عشرين لسقف اليوم والفاصل. after.at وقت الإرسال كما حُكم به
 async function sentTimes(expertId: string): Promise<number[]> {
@@ -45,7 +46,7 @@ async function savedDelivery(expertId: string) {
 }
 
 // «ينتظرك» كما يراه الخبير: كل ما لم يُغلق بمهلته، أُمسك بريده أو لا
-async function openCount(expertId: string) {
+export async function openCount(expertId: string) {
   const { data, error } = await db.from('participant_notifications').select('ref, action_until, resolved_at').eq('expert_id', expertId)
     .not('action_until', 'is', null).is('resolved_at', null).limit(500);
   if (error) throw new Error(`decision queue open: ${error.message || error}`);
@@ -142,7 +143,7 @@ export async function deliveryView(expertId: string) {
   const saved = await savedDelivery(expertId);
   return {
     active: queueOn(cfg, expertId), ...resolveDelivery(saved, cfg),
-    modes: DQ_MODES.map((k) => ({ key: k, label: (DQ_MODE_AR as Record<string, string>)[k] })),
+    modes: DQ_MODES.map((k) => ({ key: k, label: (DQ_MODE_AR as Record<string, string>)[k], hint: (DQ_MODE_HINT_AR as Record<string, string>)[k] })),
     digests: DQ_DIGESTS.map((k) => ({ key: k, label: (DQ_DIGEST_AR as Record<string, string>)[k] })),
   };
 }
@@ -157,4 +158,60 @@ export async function saveDelivery(expertId: string, input: unknown) {
   if (error) return null;
   await audit('system', expertId, 'mail.delivery-save', 'experts', expertId, null, c.value).catch((x) => console.error('delivery audit:', x));
   return { delivery: await deliveryView(expertId) };
+}
+
+// ── ملخص «للاطلاع» (model-digest.ts، المرحلة ب) ──
+// لكل مراجع في ملخص اليوم: هل يخرج ملخصه (digestDue بتفضيله)، وعدد ما ينتظر قراره في «ينتظرك» لسطره. لمن فُعّل له الطابور
+// وحده؛ غيره يومي بلا سطر كما كان. تعذّر القراءة يُبقي السلوك السابق (يخرج بلا سطر) بدل إسقاط ملخص
+export async function digestPlanFor(expertId: string, { now = Date.now(), settings = null as Row } = {}) {
+  const cfg = settings ?? await dqConfig();
+  if (!queueOn(cfg, expertId)) return { due: 'send' as const, pending: 0, weekly: false };
+  const delivery = await savedDelivery(expertId);
+  const due = digestDue({ now, delivery, settings: cfg, expertId });
+  const weekly = resolveDelivery(delivery, cfg).digest === 'weekly';
+  const pending = due === 'send' ? await openCount(expertId).then((o) => o.total, () => 0) : 0;
+  return { due, pending, weekly };
+}
+
+// ── بريد الإدارة عن المبادرة (المرحلة ب) ──
+// الوثيقة والبطاقة وطلب التحديث بلا مستشار، والوثيقة المعلّقة بعد انتهاء الدفعة: بريد مباشر إلى بريد التنبيه كما كان، أو عبر
+// جدول التوجيه (ownerNotice) حين يُفعَّل admin_route، فيقرر «التوجيه» قناته (Slack والملخص اليومي والبريد). سطر Slack اسم
+// الحدث وحده بلا اسم مشارك، والاسم في متن البريد وحده. يرمي إن طُلبت قناة ولم يصل منها شيء، كما يرمي البريد المباشر؛
+// وصفٌّ أطفأه المالك كله (السجل وحده) قراره، فلا يُعد إخفاقًا
+// ref مرجع البريد المباشر كما كان، وabout المشارك: مرجع سطر التوجيه في السجل بمعرّفه وحده
+export async function initiativeTeamMail(event: string, mail: { subject: string; html: string; ref?: string | null; about: string }): Promise<'direct' | 'routed'> {
+  const cfg = dqSettings(await dqConfig().catch(() => null));
+  if (cfg.admin_route !== true) {
+    await sendMail(CONFIG.alertEmail, mail.subject, mail.html, [], { category: 'ops', ...(mail.ref ? { ref: mail.ref } : {}) });
+    return 'direct';
+  }
+  const { ownerNotice } = await import('./notify.ts');
+  const { notifySettings } = await import('../_shared/notify-settings.ts');
+  const settings = await notifySettings(db);
+  const r = await ownerNotice(event, { line: eventOf(event).label, mail: { subject: mail.subject, html: mail.html }, ref: `participant:${mail.about}`, settings });
+  const want = wanted(event, settings);
+  if (!r.slack && !r.email && !r.digest && (want.email || want.slack || want.digest)) throw new Error(`${event}: not delivered`);
+  return 'routed';
+}
+
+// ── افتراضيات الإدارة في «التوجيه» (المرحلة ب) ──
+// القيمة المحفوظة بعد دمجها فوق الافتراضي، ومن حررها ومتى، وخبراء الرحلة المعتمدون لقائمة التجربة، وعدد ما يُمسك الآن.
+// الحفظ عبر admin.settings-save (المجموعة decision_queue، للمالك وحده). تعذّر قائمة الخبراء يُقال ولا يُسقط القسم
+export async function queueAdminView() {
+  const { resolveSettings } = await import('./settings.js');
+  const { journeyApproved } = await import('./logic.js');
+  const [stored, ex, held] = await Promise.all([
+    db.from('app_settings').select('value, updated_by, updated_at').eq('key', 'decision_queue').maybeSingle(),
+    // journey-guard: أسماء خبراء الرحلة المعتمدين لقائمة التجربة وحدها، بلا بريد
+    db.from('experts').select('id, full_name, status, roles').order('full_name'),
+    db.from('participant_notifications').select('id', { count: 'exact', head: true }).not('mail_held_at', 'is', null).is('mail_done_at', null),
+  ]);
+  const values = (resolveSettings(stored.error || !stored.data ? [] : [{ key: 'decision_queue', value: (stored.data as Row).value }]) as Row).decision_queue;
+  return {
+    values,
+    updated: !stored.error && stored.data ? { by: (stored.data as Row).updated_by, at: (stored.data as Row).updated_at } : null,
+    experts: ex.error ? [] : ((ex.data || []) as Row[]).filter(journeyApproved).map((e) => ({ id: e.id, full_name: e.full_name })),
+    ...(ex.error ? { experts_error: 'تعذّر تحميل قائمة الخبراء الآن' } : {}),
+    held_now: held.error ? null : held.count ?? 0,
+  };
 }

@@ -133,6 +133,7 @@ export const SETTINGS = {
       daily_cap: int(DQ_DEFAULTS.daily_cap, 1, 8, 'أقصى عدد رسائل في اليوم لكل خبير'),
       quiet_from: int(DQ_DEFAULTS.quiet_from, 0, 23, 'بداية ساعات الهدوء بتوقيت الرياض', 'لا يُرسل فيها شيء، ويخرج ما تجمع في الصباح.'),
       quiet_to: int(DQ_DEFAULTS.quiet_to, 0, 23, 'نهاية ساعات الهدوء بتوقيت الرياض'),
+      admin_route: { type: 'bool', default: DQ_DEFAULTS.admin_route, label_ar: 'بريد الإدارة عن المبادرة عبر التوجيه', hint_ar: 'الوثيقة والبطاقة بلا مستشار، والوثيقة المعلّقة بعد انتهاء الدفعة: تصل كما يقرر جدول التوجيه بدل بريد مباشر لكل منها.' },
     },
   },
   // الرؤية (visibility.js): الحقول تُولَّد من المفاتيح نفسها، فلا يُكتب مفتاح مرتين
