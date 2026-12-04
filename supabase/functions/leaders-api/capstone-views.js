@@ -4,19 +4,21 @@
 // بعدان للتصفية (تصور صفحة المبادرات، المرحلة 1أ): stage مفتاح واحد من مراحل المبادرة (capstone-stage.js)، وflag أعلام
 // متداخلة ليست مراحل. قيم status وview القديمة تُترجم إليهما، فيبقى كل رابط محفوظ صالحًا
 import { INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL } from './capstone-stage.js';
-import { NO_REVIEWER_VIEW, REVIEWER_STATE_AR } from './labels.js';
-import { STATUS_TITLES_ADMIN } from './capstone.js';
+import { countAr, NO_REVIEWER_VIEW, REVIEWER_STATE_AR } from './labels.js';
+import { capstoneConfig, STATUS_TITLES_ADMIN } from './capstone.js';
 
 export const SPONSOR_EXPIRED_AR = 'انتهت مهلة الراعي';
+export const OVER_SLA_AR = 'تجاوز المهلة';
 /** الأعلام: كل علم شرط على الصف المحسوب، وقد يجتمع علمان في صف، فلا تُجمع عداداتها */
 export const CAP_FLAGS = Object.freeze([
   { key: NO_REVIEWER_VIEW, label: REVIEWER_STATE_AR.none, test: (x) => x.initiative_stage === 'submitted' && x.reviewer?.state === 'none' },
   { key: 'sponsor_expired', label: SPONSOR_EXPIRED_AR, test: (x) => x.sponsor_state === 'expired' },
+  { key: 'over_sla', label: OVER_SLA_AR, test: (x) => !!x.waiting?.over },
 ]);
 const FLAG_KEYS = CAP_FLAGS.map((f) => f.key);
 
 // العروض السريعة في شريط الفلترة: المراحل بترتيب الطابور أولًا، والأعلام بعد ما تخصه، ثم «الكل»
-const BAR = ['submitted', NO_REVIEWER_VIEW, 'accepted', 'sponsor', 'sponsor_expired', 'returned', 'approved', 'chapters', 'card', 'not_started'];
+const BAR = ['submitted', NO_REVIEWER_VIEW, 'accepted', 'sponsor', 'sponsor_expired', 'returned', 'approved', 'chapters', 'card', 'not_started', 'over_sla'];
 export const CAP_VIEWS = Object.freeze([
   ...BAR.map((k) => (INITIATIVE_STAGE_KEYS.includes(k) ? { key: k, label: INITIATIVE_STAGE_LABEL[k], kind: 'stage' } : { ...CAP_FLAGS.find((f) => f.key === k), kind: 'flag' })),
   { key: 'all', label: 'الكل', kind: 'all' },
@@ -64,6 +66,65 @@ export function waitedDays(since, now = Date.now()) {
   const t = Date.parse(since);
   return Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / 86400000)) : null;
 }
+
+// ── مهل الانتظار لكل طرف (المرحلة 4): من ينتظره الصف، ومنذ كم يومًا، وهل تجاوز مهلة برنامجه (capstoneConfig) ──
+// المقدَّمة تنتظر المراجع، والمعادة المشارك، وبانتظار الراعي الراعي. البطاقة والفصول ولم يبدأ والمقيَّمة والمعتمدة: لا مهلة
+/** @type {Readonly<Record<string, string>>} */
+export const SLA_PARTY = Object.freeze({ submitted: 'reviewer', returned: 'participant', sponsor: 'sponsor' });
+/** @type {Readonly<Record<string, 'sla_reviewer_days'|'sla_participant_days'|'sla_sponsor_days'>>} */
+export const SLA_KEY = Object.freeze({ reviewer: 'sla_reviewer_days', participant: 'sla_participant_days', sponsor: 'sla_sponsor_days' });
+/** @type {Readonly<Record<string, string>>} */
+export const SLA_PARTY_AR = Object.freeze({ reviewer: 'المراجع', participant: 'المشارك', sponsor: 'الراعي' });
+/** cfg: إعداد البرنامج (يُنظَّف هنا) @param {string} stage @param {number|null|undefined} days @param {unknown} cfg @returns {{ party: string, days: number, limit: number, over: boolean } | null} */
+export function waitingFor(stage, days, cfg) {
+  const party = SLA_PARTY[stage];
+  if (!party || days == null) return null;
+  const limit = capstoneConfig(cfg)[SLA_KEY[party]];
+  return { party, days, limit, over: days > limit };
+}
+/** «المراجع منذ 9 أيام» @param {{ party: string, days: number } | null | undefined} w */
+export function waitingAr(w) {
+  if (!w) return '';
+  // قاعدة الجمع من countAr وحده (labels.js) بأرقام للجدول؛ «منذ» تجر المثنى فـ«يومين»
+  const d = w.days === 0 ? 'اليوم' : `منذ ${countAr(w.days, 'يوم', 'يومين', 'أيام', 'يومًا')}`;
+  return `${SLA_PARTY_AR[w.party] || ''} ${d}`;
+}
+
+// ── التجميع (المرحلة 4): مفتاح المجموعة لكل صف واسمها، والمجموعات من المجموعة المفلترة كلها ──
+export const GROUP_KEYS = Object.freeze(['org', 'cohort', 'reviewer', 'stage']);
+export const GROUP_AR = Object.freeze({ org: 'الجهة', cohort: 'الدفعة', reviewer: 'المراجع', stage: 'المرحلة' });
+const NO_GROUP_AR = Object.freeze({ org: 'بلا جهة', cohort: 'بلا دفعة', reviewer: 'بلا مراجع', stage: '' });
+const GROUP_GET = {
+  org: (x) => [x.org_id || '', x.organization || null],
+  cohort: (x) => [x.cohort_id || '', x.cohort?.name ?? x.cohort_name ?? null],
+  reviewer: (x) => [x.reviewer_id || '', x.reviewer?.name || null],
+  stage: (x) => [x.initiative_stage || '', INITIATIVE_STAGE_LABEL[x.initiative_stage] || null],
+};
+/** المجموعات بعدّها، مرتبة: المراحل بترتيبها، وما سواها بالاسم، و«بلا …» آخرًا. names: أسماء معروفة للمفاتيح (اختياري)
+ * @param {any[]} rows @param {string} by @param {Map<string, string|null>|null} [names] @returns {{ key: string, label: string, count: number }[]} */
+export function groupsOf(rows, by, names = null) {
+  const get = GROUP_GET[by];
+  if (!get) return [];
+  const m = new Map();
+  for (const x of rows) {
+    const [key, label] = get(x);
+    const g = m.get(key) || { key, label: names?.get(key) ?? label ?? null, count: 0 };
+    if (g.label == null && label != null) g.label = label;
+    g.count += 1; m.set(key, g);
+  }
+  const out = [...m.values()].map((g) => ({ ...g, label: g.label || (g.key ? '—' : NO_GROUP_AR[by]) }));
+  const rank = (g) => (by === 'stage' ? INITIATIVE_STAGE_KEYS.indexOf(g.key) : 0);
+  return out.sort((a, b) => (!a.key) - (!b.key) || rank(a) - rank(b) || String(a.label).localeCompare(String(b.label), 'ar'));
+}
+/** الصفوف مرتبة بالمجموعة ثم بترتيبها القائم (ترتيب مستقر) @template T @param {T[]} rows @param {string} by @param {{ key: string }[]} groups @returns {T[]} */
+export function orderByGroup(rows, by, groups) {
+  const get = GROUP_GET[by];
+  if (!get) return rows;
+  const at = new Map(groups.map((g, i) => [g.key, i]));
+  return rows.map((x, i) => [x, i]).sort((a, b) => (at.get(get(a[0])[0]) ?? 1e9) - (at.get(get(b[0])[0]) ?? 1e9) || a[1] - b[1]).map(([x]) => x);
+}
+/** @param {any} x @param {string} by @returns {string} */
+export const groupKeyOf = (x, by) => (GROUP_GET[by] ? GROUP_GET[by](x)[0] : '');
 
 /** الترتيب الافتراضي: طابور المراجعة الأقدم أولًا، وما سواه الأحدث تسليمًا */
 export const defaultSort = (q) => (q?.sort && SORT_KEYS.includes(String(q.sort).replace(/^-/, '')) ? String(q.sort) : q?.stage === 'submitted' ? 'at' : '-at');
@@ -133,7 +194,7 @@ export function viewCounts(counts) {
 }
 
 /** مفاتيح جسم الطلب المقبولة، تُقرأ من الرابط ومن الجسم */
-export const LIST_KEYS = Object.freeze(['q', 'stage', 'flag', 'org', 'scope', 'cohort', 'reviewer', 'ready', 'waited', 'decided', 'sort']);
+export const LIST_KEYS = Object.freeze(['q', 'stage', 'flag', 'org', 'scope', 'cohort', 'reviewer', 'ready', 'waited', 'decided', 'sort', 'group']);
 
 // ── العروض القديمة بحالة صف الوثيقة (status) ──
 // تقرؤها الشاشة حين يأتي الرد بلا عدادات الخادم (رد قديم أو محاكاة)، فتُصفّى في المتصفح كما كانت قبل المرحلة 1أ.

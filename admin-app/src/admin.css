@@ -1666,3 +1666,9 @@ a.mx-stat:focus-visible, .mx-track:focus-visible, .mx-row-link:focus-visible { o
   #screen-dashboard .ctx-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
   #screen-dashboard .ctx-bar > .ctx-tab { min-height: 44px; white-space: normal; justify-content: center; text-align: center; }
 }
+/* الإجراءات الجماعية على المبادرات (المرحلة 5): المسافات من la-row، بلا مقاسات حرفية جديدة */
+.cps-pick { width: 1%; text-align: center; }
+.cps-bulk { flex-wrap: wrap; }
+.cps-bulk-result { display: flex; flex-wrap: wrap; align-items: center; gap: inherit; width: 100%; }
+.cps-bulk-failed { width: 100%; margin: 0; }
+.cps-approval { margin-bottom: 0; }

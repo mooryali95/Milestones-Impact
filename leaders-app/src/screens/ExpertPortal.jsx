@@ -6,6 +6,7 @@
 // لا يرى سعر ساعته ولا تكلفته ولا ملاحظات الإدارة: الخادم لا يرسلها أصلًا.
 import React, { useCallback, useEffect, useState } from 'react';
 import { CapstoneReviewForm, DocJourney, openInitiative, SecondOpinionInbox } from './CapstoneReview.jsx';
+import XpBulk from './XpBulk.jsx';
 import { lazyRetry } from '../../../shared/ui/lazy-retry.js';
 import SusCard from '../SusCard.jsx';
 import AccountSwitch from '../AccountSwitch.jsx';
@@ -377,6 +378,8 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
           {open === `cap:${c.participant_id}` && <DocJourney pid={c.participant_id} />}
         </div>
       ))}</div>}
+      {/* الإجراءات الجماعية على مبادرات مشاركيه (المرحلة 5): اعتماد المقبولة وتذكير من يكتب */}
+      <XpBulk onChanged={changed} />
       {gates.length > 0 && <div className="stack" style={{ gap: 6 }}><b className="small">بطاقات بانتظار اعتمادك</b>{gates.map((x) => item(x))}</div>}
       {capLine && <p className="small muted" role="note">{capLine}</p>}
       {groups.length > 0 && <div className="seg-opts" role="radiogroup" aria-label="ترتيب القراءة">

@@ -250,6 +250,7 @@ export const MIGRATIONS = [
   '20261204120000_leaders_capstone_ai_suggest',
   '20261204120100_leaders_capstone_second_opinion',
   '20261204140000_leaders_merge_living_tables',
+  '20261204150000_capstone_approval_provenance',
   '20261204150000_leaders_settle_payment',
   '20261204150100_leaders_merge_capstone_versions',
 ];
@@ -412,6 +413,7 @@ export const MIGRATION_GATES = {
   '20261204120000_leaders_capstone_ai_suggest': ["tolerant", "الرأي يُكتب ويُقرأ بكتابة متسامحة (capstone-ai.ts)، والمفتاح مطفأ افتراضيًا لكل برنامج، فالتقديم والقرار يمضيان قبله كما كانا"],
   '20261204120100_leaders_capstone_second_opinion': ["tolerant", "الطلب يُكتب ويُقرأ بكتابة متسامحة (capstone-second.ts)، والمفتاح مطفأ افتراضيًا لكل برنامج، فالقبول والاعتماد يمضيان قبله كما كانا"],
   '20261204140000_leaders_merge_living_tables': ["tolerant", "صلاحية عمود وإعادة تعريف محفز بالقاعدة نفسها، لا جدول ولا عمود جديد، فالكود القائم يعمل قبله وبعده كما هو"],
+  '20261204150000_capstone_approval_provenance': ["tolerant", "عمودان جديدان اختياريان. approve() يكتبهما، وإن غابا (قبل الترحيل) أعاد الكتابة بدونهما (missingColumn)، والمسار يقرأ سجل التدقيق احتياطًا"],
   '20261204150000_leaders_settle_payment': ["tolerant", "قبله تسوّي payments.ts settleAtomic بمسار مشروط في الشفرة (PGRST202)، فلا يتوقف الدفع"],
   '20261204150100_leaders_merge_capstone_versions': ["tolerant", "إعادة تعريف merge_participants وحدها بالتوقيع نفسه، لا جدول ولا عمود جديد، والشفرة تستدعيها كما كانت قبله وبعده"],
 };
