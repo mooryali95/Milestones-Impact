@@ -247,6 +247,7 @@
     "20261203150000_ecosystem_grants": "d9e6c095c41182ab50d96ab5321855b63d913a9bb4c3e804f4571128127eea72",
     "20261204100000_leaders_capstone_assessments": "359af77bbd1ccb843d5929cc9adc3184f29971a03f8ac26509aa206fb01e7349",
     "20261204100100_leaders_capstone_baseline": "4ed3ab9d24a3cf0701f8ac8ecd0aaaf39a71928525bc810f6448f054fd2d7da6",
-    "20261204100200_leaders_capstone_change_requests": "bad8f95002e53dd0bb4db187eca4e6af9a2be7501fcb0881a43e6dafc39114b1"
+    "20261204100200_leaders_capstone_change_requests": "bad8f95002e53dd0bb4db187eca4e6af9a2be7501fcb0881a43e6dafc39114b1",
+    "20261204150000_capstone_approval_provenance": "c5468ed7475c4c97e6068528847e1073ff71545c0f6983f631e62e07cd486bfb"
   }
 }
