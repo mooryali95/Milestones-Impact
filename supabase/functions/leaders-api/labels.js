@@ -536,6 +536,13 @@ export const DOC_LIVE_AR = 'مسودة للمراجعة';
 export const DOC_PENDING_AR = 'قيد الاعتماد';
 export const DOC_WORKING_AR = 'مسودة عمل';
 export const DOC_APPROVED_AR = 'معتمدة';
+// نسخة محفوظة عند محطة (الوثيقة الحية، المرحلة الرابعة): تُطبع من لقطتها وببصمتها، فلا تُقرأ على أنها المعتمدة ولا الحالية
+export const DOC_SAVED_AR = Object.freeze({
+  stamp: 'نسخة محفوظة',
+  row: 'النسخة',
+  fingerprint: 'البصمة',
+  closing: (label, date) => `نسخة محفوظة عند محطة «${label}»${date ? ` بتاريخ ${date}` : ''}، تُعرض من لقطتها كما كانت يومها، فلا يغيّرها تعديل لاحق.`,
+});
 // المرحلة 28: ترويسة صفحات النسخة الحية، ونص علامتها المائية في كل صفحة (المعتمدة نظيفة بلا علامة)
 export const DOC_LIVE_HEAD_AR = 'مسودة للمراجعة · غير معتمدة';
 export const DOC_WATERMARK_AR = DOC_LIVE_AR;

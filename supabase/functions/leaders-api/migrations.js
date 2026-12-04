@@ -248,6 +248,7 @@ export const MIGRATIONS = [
   '20261204100100_leaders_capstone_baseline',
   '20261204100200_leaders_capstone_change_requests',
   '20261204120000_leaders_capstone_ai_suggest',
+  '20261204120100_leaders_capstone_second_opinion',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -406,4 +407,5 @@ export const MIGRATION_GATES = {
   '20261204100100_leaders_capstone_baseline': ["tolerant", "الخط يُجمَّد ويُقرأ بكتابة متسامحة (capstone.ts freezeBaseline وjourneyFor)، فالاعتماد والتقديم والقرار تمضي قبله كما كانت"],
   '20261204100200_leaders_capstone_change_requests': ["tolerant", "الطلب يُكتب ويُقرأ بكتابة متسامحة (capstone.ts changeRequestOf وopenRequestFor)، فالإعادة والتقديم تمضي قبله كما كانت"],
   '20261204120000_leaders_capstone_ai_suggest': ["tolerant", "الرأي يُكتب ويُقرأ بكتابة متسامحة (capstone-ai.ts)، والمفتاح مطفأ افتراضيًا لكل برنامج، فالتقديم والقرار يمضيان قبله كما كانا"],
+  '20261204120100_leaders_capstone_second_opinion': ["tolerant", "الطلب يُكتب ويُقرأ بكتابة متسامحة (capstone-second.ts)، والمفتاح مطفأ افتراضيًا لكل برنامج، فالقبول والاعتماد يمضيان قبله كما كانا"],
 };

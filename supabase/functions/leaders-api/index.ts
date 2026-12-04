@@ -56,6 +56,7 @@ import * as Y from './payments.ts';
 import * as R from './sponsor.ts';
 import { switchTo } from './switch.ts';
 import * as V2 from './advisor.ts';
+import * as SO from './capstone-second.ts';
 import * as SV from './supervisor.ts';
 import * as PR from './peer.ts';
 import * as FL from './file.ts';
@@ -587,6 +588,11 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   // مسيرة الوثيقة ومقارنة أي نسختين وتقييم خط الأساس: للمراجع الفعلي وحده (الوثيقة الحية، المرحلة الأولى)
   'xp.capstone-journey': (e, b) => FL.capstoneJourney(e, b),
   'xp.capstone-baseline-assess': (e, b) => FL.capstoneBaselineAssess(e, b),
+  // ملف أي نسخة محفوظة من لقطتها، والرأي الثاني المسند إلى الخبير (الوثيقة الحية، المرحلة الرابعة). الخادم يتحقق من الإسناد نفسه
+  'xp.capstone-saved-doc': (e, b) => FL.capstoneSavedDoc(e, b),
+  'xp.second-opinions': (e) => SO.xpSecondInbox(e),
+  'xp.second-opinion': (e, b) => SO.xpSecondGet(e, b),
+  'xp.second-opinion-submit': (e, b) => SO.xpSecondSubmit(e, b),
   // قائمة مبادرات مشاركي الخبير وتنزيلها (initiative-list.ts، المرحلة 1أ): نطاقه وحده، وorg من الجسم لا يُقرأ، والتنزيل مدقق
   'xp.capstones': (e, b) => IL.xpList(e, b),
   'xp.capstones-export': (e, b) => IL.xpExport(e, b),
@@ -970,6 +976,12 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.capstone-ai-eval': async (a, b) => (await import('./capstone-ai.ts')).evalState(a, b),
   'admin.capstone-ai-eval-start': async (a, b) => A.superWriter(a, (await import('./capstone-ai.ts')).evalStart, b),
   'admin.capstone-ai-eval-cancel': async (a, b) => A.superWriter(a, (await import('./capstone-ai.ts')).evalCancel, b),
+  // الرأي الثاني عند الاستثناء وتقرير المعايرة وملف أي نسخة (المرحلة الرابعة): القراءة لكل مدير، والإسناد والإلغاء والقرار للكاتب
+  'admin.capstone-second-request': (a, b) => A.writer(a, SO.adminSecondRequest, b),
+  'admin.capstone-second-cancel': (a, b) => A.writer(a, SO.adminSecondCancel, b),
+  'admin.capstone-second-decide': (a, b) => A.writer(a, X.adminSecondDecide, b),
+  'admin.capstone-calibration': (a, b) => SO.adminCalibration(a, b),
+  'admin.capstone-saved-doc': (a, b) => X.adminSavedDoc(a, b),
   // تحميل الوثيقة النهائية PDF (المرحلة 21): الوثيقة وتذكرة مربوطة ببصمتها، ويُسجَّل admin.docExport. قراءة، فلكل مدير
   'admin.doc-export': (a, b) => X.adminDocExport(a, b),
   // تصدير مبادرات الدفعة (المرحلة 1): ملخص المعتمد بلا بيانات تواصل، وسطر cohort_export لكل طلب

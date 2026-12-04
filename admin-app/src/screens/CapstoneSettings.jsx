@@ -9,6 +9,7 @@ import { capstoneConfig, capstoneSettingsDiff } from '../../../supabase/function
 import { DIM_AR, LEVELS } from '../../../supabase/functions/leaders-api/labels.js';
 import { INITIATIVE_TYPES, INITIATIVE_TYPE_OTHER } from '../../../supabase/functions/leaders-api/initiative-type.js';
 import { AI_AGREEMENT_MIN, AI_AR, AI_EVAL_DEFAULT_DOCS, AI_EVAL_MAX_DOCS, AI_EVAL_MIN_DOCS } from '../../../supabase/functions/leaders-api/capstone-ai.js';
+import { calPct, SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
 
 const levelAr = (k) => LEVELS.find((l) => l.key === k)?.title || k;
 
@@ -37,6 +38,7 @@ function customChips(c) {
   if ('show_final_before_submit' in x) out.push(x.show_final_before_submit ? 'التقييم الختامي ظاهر قبل التقديم' : 'التقييم الختامي بعد التقديم');
   if ('change_requests' in x) out.push(x.change_requests ? 'طلب تعديل فصول بموعد' : 'بلا طلب تعديل فصول');
   if ('ai_suggest' in x) out.push(x.ai_suggest ? 'الرأي الآلي للمراجع مفعّل' : 'بلا رأي آلي');
+  if ('second_opinion' in x) out.push(x.second_opinion ? 'الرأي الثاني عند الاستثناء مفعّل' : 'بلا رأي ثانٍ');
   return out;
 }
 
@@ -137,6 +139,37 @@ export function AiEvalPanel() {
   );
 }
 
+// تقرير المعايرة (الوثيقة الحية، المرحلة الرابعة): توافق المراجع الأول مع الرأي الآلي ومع الرأي الثاني، لكل خبير ولكل برنامج.
+// من سجل التقييمات وحده، يُجلب عند فتحه. للإدارة وحدها، ولا يصل خبيرًا ولا مشاركًا
+const CAL_COLS = [['expert_ai', SECOND_AR.calExpertAi], ['expert_second', SECOND_AR.calExpertSecond], ['ai_second', SECOND_AR.calAiSecond]];
+function CalRows({ rows }) {
+  return rows.map((g) => (
+    <tr key={g.key}><th scope="row">{g.name}{g.few ? <small className="la-muted"> · {SECOND_AR.calFew}</small> : null}</th><td>{g.docs}</td>
+      {CAL_COLS.map(([k]) => <td key={k}>{calPct(g[k].agreement)}{g[k].pairs ? <small className="la-muted"> · {calPct(g[k].exact)} · {SECOND_AR.calWide} {g[k].wide}</small> : null}</td>)}</tr>
+  ));
+}
+export function CalibrationPanel() {
+  const { toast } = useUI();
+  const [open, setOpen] = useState(false);
+  const [r, setR] = useState(null);
+  useEffect(() => { if (open && !r) L('admin.capstone-calibration', {}).then((x) => (x.success ? setR(x.report) : toast(x.message))); }, [open]);
+  const head = (first) => <thead><tr><th scope="col">{first}</th><th scope="col">{SECOND_AR.calDocs}</th>{CAL_COLS.map(([k, l]) => <th key={k} scope="col">{l}</th>)}</tr></thead>;
+  return (
+    <details className="sd-sec" data-testid="calibration" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary><h4 style={{ display: 'inline' }}>{SECOND_AR.calTitle}</h4></summary>
+      <p className="sd-help">{SECOND_AR.calNote}</p>
+      {open && !r && <Spinner />}
+      {r && (!r.overall.docs ? <p className="la-muted">{SECOND_AR.calEmpty}</p> : (<>
+        <div className="sd-table"><table className="la-table" data-testid="calibration-overall">{head(SECOND_AR.calOverall)}<tbody><CalRows rows={[{ key: 'all', name: SECOND_AR.calOverall, ...r.overall }]} /></tbody></table></div>
+        <h5>{SECOND_AR.calByExpert}</h5>
+        <div className="sd-table"><table className="la-table" data-testid="calibration-experts">{head(SECOND_AR.first)}<tbody><CalRows rows={r.experts} /></tbody></table></div>
+        <h5>{SECOND_AR.calByProgram}</h5>
+        <div className="sd-table"><table className="la-table" data-testid="calibration-programs">{head('البرنامج')}<tbody><CalRows rows={r.programs} /></tbody></table></div>
+      </>))}
+    </details>
+  );
+}
+
 // صف إعداد: التسمية ووصفها في جهة، والتحكم في الجهة الأخرى على السطر نفسه
 function Row({ label, hint, children, check = false }) {
   return (
@@ -202,6 +235,7 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
               <Row label="جولات التحسين بعد ملاحظات المستشار" hint="من 0 إلى 5"><input className="sd-num" type="number" min="0" max="5" value={c.max_revisions} onChange={(e) => setC({ ...c, max_revisions: e.target.value })} /></Row>
               <Row check label="طلب تعديل فصول محددة بموعد" hint="قرار ثالث للمراجع بعد القبول والإعادة: يفتح للمشارك ما طُلب تعديله وحده، ويُحسب من جولات التحسين نفسها"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.change_requests} onChange={(e) => setC({ ...c, change_requests: e.target.checked })} data-testid="change-requests" /></Row>
               <Row check label={AI_AR.setting} hint={d.ai_gate?.ok || c.ai_suggest ? AI_AR.settingHint : `${AI_AR.settingHint}. ${d.ai_gate?.message || AI_AR.gateBlocked}`}><input type="checkbox" className="sd-switch" role="switch" checked={!!c.ai_suggest} disabled={!c.ai_suggest && !d.ai_gate?.ok} onChange={(e) => setC({ ...c, ai_suggest: e.target.checked })} data-testid="ai-suggest" /></Row>
+              <Row check label={SECOND_AR.setting} hint={SECOND_AR.settingHint}><input type="checkbox" className="sd-switch" role="switch" checked={!!c.second_opinion} onChange={(e) => setC({ ...c, second_opinion: e.target.checked })} data-testid="second-opinion" /></Row>
               <Row check label="يشترط راعيًا للمبادرة قبل الإرسال" hint="بريد الراعي في البطاقة"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_required} onChange={(e) => setC({ ...c, sponsor_required: e.target.checked })} /></Row>
               <Row check label="تأييد الراعي بعد القبول" hint="مطفأ افتراضيًا: الاعتماد للمستشار أو الخبير وحده"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_endorsement} onChange={(e) => setC({ ...c, sponsor_endorsement: e.target.checked })} /></Row>
               <Row check label="إظهار التقييم الختامي قبل تقديم الوثيقة" hint="لهذا البرنامج: للإدارة والمستشار، ويُعلَّم «جزئي» ما لم تُقدَّم الوثيقة. لا يغير ما يراه المشارك"><input type="checkbox" className="sd-switch" role="switch" checked={c.show_final_before_submit !== false} onChange={(e) => setC({ ...c, show_final_before_submit: e.target.checked })} data-testid="show-final-before-submit" /></Row>
@@ -250,6 +284,7 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
             </section>
           </fieldset>
           <AiEvalPanel />
+          <CalibrationPanel />
           <section className="sd-sec" aria-labelledby="sd-h-time">
             <h4 id="sd-h-time">الوقت المحسوب للتقديم الأول</h4>
             <div className="sd-table">

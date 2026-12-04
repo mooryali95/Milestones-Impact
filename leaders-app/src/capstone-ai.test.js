@@ -64,7 +64,8 @@ describe('الترحيل', () => {
   it('متسامح، ويسجل اسمه، ويوسّع قيد القرار بلا حذف ولا نقل', () => {
     expect(SQL.split('\n').slice(0, 6).join('\n')).toMatch(/^-- deploy-gate: tolerant/m);
     expect(SQL).toContain(`insert into leaders.schema_migrations (name) values ('${NAME}')`);
-    expect(SQL).toContain(`decision in (${list(ASSESSMENT_DECISIONS)})`);
+    // المرحلة الرابعة (20261204120100) وسّعت القائمة بعده
+    expect(SQL).toContain(`decision in (${list(ASSESSMENT_DECISIONS.filter((k) => !['opinion', 'final_keep', 'final_adjust'].includes(k)))})`);
     const code = SQL.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
     expect(code).not.toMatch(/\b(drop table|delete from|truncate|update leaders\.)/i);
   });

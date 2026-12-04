@@ -43,6 +43,7 @@ import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api
 import { BASELINE_REASON_MIN, JOURNEY_AR, LIVE, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
 import { RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import { addDays, CHANGE_REQUEST_AR, DUE_DEFAULT_DAYS, DUE_MAX_DAYS } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
+import { SECOND_AR, SECOND_NOTE_MIN } from '../../../supabase/functions/leaders-api/capstone-second.js';
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
@@ -112,8 +113,8 @@ const SPONSOR = SPONSOR_STATE_AR;
 
 // kind: 'working' ملف العمل الكامل، و'institutional' الوثيقة المؤسسية (تُحجب حتى تكتمل الأسئلة العشرة).
 // شاشات الإدارة مراجع: ملحق المراجع بخيار صريح (annex، المرحلة 21) لا بمجرد وصول الحقل
-export async function openDoc(doc, toast, kind = 'working', onBlocked = null, options = { annex: true }, pdf = null) {
-  const win = window.open('', '_blank');
+// win: نافذة فُتحت متزامنة مع النقرة قبل طلب الخادم (ملف النسخة المحفوظة)، فلا يحجبها المتصفح
+export async function openDoc(doc, toast, kind = 'working', onBlocked = null, options = { annex: true }, pdf = null, win = window.open('', '_blank')) {
   const [{ writeDocument }, { renderInitiative }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/institutional.js')]);
   const r = renderInitiative(doc, kind, options);
   if (r.blocked) { win?.close(); return onBlocked ? onBlocked(r.missing) : toast(r.message); }
@@ -442,6 +443,88 @@ export function PassPanel({ d, canWrite, onSaved }) {
   );
 }
 
+// الرأي الثاني عند الاستثناء (الوثيقة الحية، المرحلة الرابعة): المحفزات، وإسناد خبير غير المراجع الأول، والمقارنة بُعدًا ببُعد
+// بين المراجع الأول والرأي الآلي والرأي الثاني، والقرار النهائي للإدارة. لا يراه المشارك، والقرار برأي ثانٍ أو دونه
+export function SecondOpinionPanel({ d, canWrite, onSaved }) {
+  const { toast, confirm } = useUI();
+  const sp = d.second;
+  const [expert, setExpert] = useState('');
+  const [due, setDue] = useState(() => sp?.due_default || '');
+  const [mode, setMode] = useState('keep');
+  const [scores, setScores] = useState(() => ({ ...(d.capstone?.scores || {}) }));
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState('');
+  const [local, setLocal] = useState(null);
+  const s = local || sp;
+  if (!s || (!s.eligible && !s.request && !s.last && !s.decided)) return null;
+  // الإسناد والإلغاء يعيدان اللوحة وحدها، والقرار يعيد صفحة الوثيقة كلها (adminGet) لأن الحالة والدرجة قد تتغيران
+  const call = async (action, body, ok, whole = false) => {
+    setBusy(action);
+    const r = await L(action, { participant_id: d.participant_id, ...body });
+    setBusy('');
+    if (!r.success) return toast(r.message);
+    toast(ok);
+    if (whole) { setLocal(null); onSaved(r); } else setLocal(r.second || null);
+  };
+  const fromSecond = () => setScores({ ...(d.capstone?.scores || {}), ...(s.opinion?.scores || {}) });
+  const decide = async () => {
+    if (!(await confirm(mode === 'adjust' ? 'تُعدَّل درجات الوثيقة بما اخترت، ثم تُعتمد ما لم يبقَ سبب إبقاء آخر. متابعة؟' : 'يُثبَّت تقييم المراجع الأول، ثم تُعتمد الوثيقة ما لم يبقَ سبب إبقاء آخر. متابعة؟'))) return;
+    call('admin.capstone-second-decide', { decision: mode, note, ...(mode === 'adjust' ? { scores } : {}) }, SECOND_AR.decided, true);
+  };
+  const lvl = (n) => (n ? RUBRIC_LEVEL_NAMES_AR[n - 1] : SECOND_AR.calNone);
+  return (
+    <section className="la-card" data-testid="second-opinion">
+      <h3>{SECOND_AR.title}</h3>
+      <p className="la-muted small">{SECOND_AR.note}</p>
+      {s.triggers?.length > 0 && <p data-testid="second-triggers">{SECOND_AR.eligible}: {s.triggers.map((t) => <span key={t.key} className="la-chip warn">{t.label}</span>)}{s.pending && <span className="la-muted small"> · {SECOND_AR.held}</span>}</p>}
+      {s.request && <p data-testid="second-request">{s.request.status === 'submitted' ? SECOND_AR.submitted : SECOND_AR.waiting}: <b>{s.request.expert?.name || ''}</b>
+        {s.request.due_date ? <span className="la-muted"> · {SECOND_AR.due} {dateOnly(s.request.due_date)}</span> : null}
+        {canWrite && s.request.status === 'open' && <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={() => call('admin.capstone-second-cancel', {}, SECOND_AR.cancelled)}>{SECOND_AR.cancel}</button>}</p>}
+      {s.decided && <p className="la-muted" data-testid="second-decided">{SECOND_AR.decide}: {s.decided.outcome === 'adjust' ? SECOND_AR.adjusted : SECOND_AR.kept}{s.decided.at ? ` · ${date(s.decided.at)}` : ''}{s.decided.note ? ` · ${s.decided.note}` : ''}</p>}
+      {canWrite && s.can_request && (
+        <fieldset disabled={!!busy} data-testid="second-assign">
+          <legend>{SECOND_AR.request}</legend>
+          {!s.experts?.length ? <p className="la-muted">{SECOND_AR.noExperts}</p> : (<>
+            <label>{SECOND_AR.expert} <select className="la-input" value={expert} onChange={(e) => setExpert(e.target.value)} data-testid="second-expert">
+              <option value="">{SECOND_AR.pickExpert}</option>
+              {s.experts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select></label>
+            <label>{SECOND_AR.due} <input className="la-input" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+            <button type="button" className="btn-sm primary" disabled={!expert} onClick={() => call('admin.capstone-second-request', { expert_id: expert, due_date: due }, SECOND_AR.requested)}>{busy === 'admin.capstone-second-request' ? 'لحظة…' : SECOND_AR.request}</button>
+          </>)}
+        </fieldset>
+      )}
+      {s.compare?.length > 0 && (s.opinion || s.compare.some((r) => r.ai)) && (<>
+        <h4>{SECOND_AR.compare}</h4>
+        <table className="la-table" data-testid="second-compare"><thead><tr><th>البُعد</th><th>{SECOND_AR.first}</th><th>{SECOND_AR.ai}</th><th>{SECOND_AR.second}</th></tr></thead><tbody>
+          {s.compare.map((r) => <tr key={r.key}><td>{r.title}</td><td>{lvl(r.first)}</td><td>{lvl(r.ai)}{r.ai_wide ? <span className="la-chip warn"> {SECOND_AR.gap}</span> : null}</td><td>{lvl(r.second)}{r.wide ? <span className="la-chip warn"> {SECOND_AR.gap}</span> : null}</td></tr>)}
+        </tbody></table>
+        {s.opinion?.note && <p className="la-muted">{SECOND_AR.second}: {s.opinion.note}</p>}
+      </>)}
+      {canWrite && s.can_decide && (
+        <fieldset disabled={!!busy} data-testid="second-decide">
+          <legend>{SECOND_AR.decide}</legend>
+          {s.appeal_open && <p className="la-warn small" role="note">{SECOND_AR.appealNote}</p>}
+          {!s.opinion && <p className="la-muted small">{SECOND_AR.decideWithout}</p>}
+          <div className="la-row" role="radiogroup" aria-label={SECOND_AR.decide}>
+            <label><input type="radio" name="second-decision" checked={mode === 'keep'} onChange={() => setMode('keep')} /> {SECOND_AR.keep}</label>
+            <label><input type="radio" name="second-decision" checked={mode === 'adjust'} onChange={() => { setMode('adjust'); if (s.opinion) fromSecond(); }} /> {SECOND_AR.adjust}</label>
+          </div>
+          {mode === 'adjust' && d.rubric.map((r) => (
+            <div key={r.key} className="cps-crit"><b id={`second-crit-${r.key}`}>{r.title}</b>
+              <div className="la-row" role="radiogroup" aria-labelledby={`second-crit-${r.key}`}>
+                {RUBRIC_LEVEL_NAMES_AR.map((_, i) => i + 1).map((n) => <button key={n} type="button" role="radio" aria-checked={scores[r.key] === n} aria-label={`${r.title}: ${RUBRIC_LEVEL_NAMES_AR[n - 1]}`} className={`btn-sm ${scores[r.key] === n ? 'primary' : 'ghost'}`} onClick={() => setScores({ ...scores, [r.key]: n })}>{RUBRIC_LEVEL_NAMES_AR[n - 1]}</button>)}
+              </div>
+            </div>
+          ))}
+          <label className="cps-note">{s.appeal_open ? SECOND_AR.decideAppealNote : SECOND_AR.decideNote}<textarea rows={2} maxLength={1500} value={note} onChange={(e) => setNote(e.target.value)} data-testid="second-note" /></label>
+          <button type="button" className="btn-sm primary" disabled={note.trim().length < SECOND_NOTE_MIN || (mode === 'adjust' && d.rubric.some((r) => !scores[r.key]))} onClick={decide} data-testid="second-decide-go">{busy === 'admin.capstone-second-decide' ? 'لحظة…' : SECOND_AR.decide}</button>
+        </fieldset>
+      )}
+    </section>
+  );
+}
+
 // قرار رمز التحقق (المرحلة 33): يتبع صاحبها (الافتراض) أو إظهار أو منع، ومن قرر ومتى وسبب اختياري. قرار الأدمن يعلو
 // تفضيل القائد، والقيمة الفعلية من الخادم (effectiveQr) وتُقرأ حيًا في كل نسخة وفي التحقق
 export function QrDecision({ id, q, canWrite, onSaved }) {
@@ -550,6 +633,16 @@ export function DocJourney({ id, canWrite }) {
   useEffect(() => { if (open) load(); }, [open, id]);
   const j = d?.journey;
   const rubric = d?.rubric || [];
+  // ملف النسخة المحفوظة من لقطتها (المرحلة الرابعة): مسار الطباعة نفسه، بلا ملحق المراجع ولا ملحق ما ينقص
+  const versionDoc = async (vid) => {
+    const win = window.open('', '_blank');
+    if (!win) return toast('اسمح بالنوافذ المنبثقة لعرض الوثيقة');
+    setBusy(`doc:${vid}`);
+    const r = await L('admin.capstone-saved-doc', { participant_id: id, version_id: vid });
+    setBusy('');
+    if (!r.success) { win.close(); return toast(r.message); }
+    await openDoc(r.doc, toast, 'working', null, { annex: false, appendix: false }, r.pdf, win);
+  };
   const act = async (action, body, ok) => {
     setBusy(action);
     const r = await L(action, { participant_id: id, ...body });
@@ -569,13 +662,15 @@ export function DocJourney({ id, canWrite }) {
           <li key={x.id || i}><b>{date(x.at)}</b> {x.label}{x.version ? <span className="la-muted"> · النسخة {x.version}</span> : null}
             {x.tags?.map((t) => <span key={t} className="la-chip"> {t}</span>)}
             {x.decision_item ? <span className="la-muted">{x.score != null ? ` · ${x.score} من 100` : ''}{x.by ? ` · ${x.by}` : ''}</span> : null}
-            {x.version_item && x.reason ? <span className="la-muted"> · {x.reason}</span> : null}</li>
+            {x.version_item && x.reason ? <span className="la-muted"> · {x.reason}</span> : null}
+            {x.version_item && <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={() => versionDoc(x.id)} data-testid="journey-version-doc">{busy === `doc:${x.id}` ? 'لحظة…' : 'ملف النسخة'}</button>}</li>
         ))}</ol>
       ))}
       {j && !j.baseline && <p className="la-muted">{JOURNEY_AR.baselineMissing}</p>}
       {j?.baseline && <p className="la-muted" data-testid="journey-baseline">خط الأساس الحالي: {ORIGIN_AR[j.baseline.origin] || ''} · {date(j.baseline.at)}{j.baseline.assessed_at ? ` · ${JOURNEY_AR.baselineAssessed} ${date(j.baseline.assessed_at)}` : ''}</p>}
       {j?.growth && (<>
         <h4>النمو منذ خط الأساس</h4>
+        {j.growth.summary_ar && <p data-testid="journey-growth-summary">{j.growth.summary_ar}</p>}
         {!j.growth.same_standard && <p className="la-chip warn">{JOURNEY_AR.mismatch}</p>}
         <table className="la-table" data-testid="journey-growth"><thead><tr><th>البُعد</th><th>خط الأساس</th><th>آخر تقييم</th><th>الاتجاه</th></tr></thead><tbody>
           {j.growth.dims.map((g) => <tr key={g.key}><td>{g.title}</td><td>{g.from}</td><td>{g.to}</td><td>{TREND_AR[g.trend]}</td></tr>)}
@@ -865,6 +960,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
       </div>
 
       {d.pass && <PassPanel d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
+      {d.second && <SecondOpinionPanel key={id} d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />}
       {c.status === 'approved' && d.qr_state && <QrDecision id={id} q={d.qr_state} canWrite={canWrite} onSaved={load} />}
       {c.status === 'approved' && <TrackingPanel t={d.doc.tracking} />}
       {c.status === 'approved' && <CoreUpdate d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
@@ -1173,7 +1269,8 @@ export function ApprovePending({ onDone }) {
   useEffect(() => { L('admin.capstone-approve-pending', { dry: true }).then((r) => setN(r?.success ? r : null)); }, []);
   if (!n || (!n.count && !n.appeal_window)) return null;
   // قرار المالك 2026-12-03: ما في نافذة التظلم مستثنى افتراضيًا، وللإدارة اعتماده بتأكيد صريح يذكر عدده
-  const others = (n.held || 0) - (n.appeal_window || 0);
+  // المعلقة للرأي الثاني (المرحلة الرابعة) بقرار الإدارة في صفحة كل وثيقة، لا بهذا الزر
+  const others = (n.held || 0) - (n.appeal_window || 0) - (n.second || 0);
   const run = async (withWindow) => {
     const total = n.count + (withWindow ? n.appeal_window : 0);
     const lines = [
@@ -1190,7 +1287,7 @@ export function ApprovePending({ onDone }) {
   };
   return (
     <div className="la-row" data-testid="approve-pending">
-      <span>مقبولة معلقة بانتظار الاعتماد: <b>{n.count}</b>{n.appeal_window ? <small className="la-muted"> · {n.appeal_window} في نافذة التظلم</small> : null}{others > 0 ? <small className="la-muted"> · {others} في مهلة إعادة التقديم أو التظلم</small> : null}</span>
+      <span>مقبولة معلقة بانتظار الاعتماد: <b>{n.count}</b>{n.appeal_window ? <small className="la-muted"> · {n.appeal_window} في نافذة التظلم</small> : null}{others > 0 ? <small className="la-muted"> · {others} في مهلة إعادة التقديم أو التظلم</small> : null}{n.second ? <small className="la-muted"> · {n.second} بانتظار قرار الرأي الثاني</small> : null}</span>
       {n.count ? <button type="button" className="btn-sm primary" disabled={busy} onClick={() => run(false)}>{busy ? 'لحظة…' : 'اعتماد المقبولة المعلقة'}</button> : null}
       {n.appeal_window ? <button type="button" className="btn-sm" disabled={busy} data-testid="approve-pending-window" onClick={() => run(true)}>اعتماد مع ما في نافذة التظلم</button> : null}
     </div>

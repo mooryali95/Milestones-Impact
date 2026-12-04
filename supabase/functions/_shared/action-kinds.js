@@ -20,7 +20,7 @@ export const LEADERS_READS = new Set([
   'hall.state', 'peer.list', 'sessions.list', 'passkey.list', 'handbook.toc', 'models.list', 'models.get', 'lab.list', 'achievements',
   'impact.mine', 'f360.mine', 'capstone.get', 'capstone.shares', 'capstone.doc', 'capstone.journey', 'tracking.get',
   // الخبير
-  'xp.dashboard', 'xp.reviews', 'xp.participants', 'xp.queue', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops', 'xp.coaching-group', 'xp.nudge-preview', 'xp.nudge-ledger', 'xp.capstone-journey',
+  'xp.dashboard', 'xp.reviews', 'xp.participants', 'xp.queue', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops', 'xp.coaching-group', 'xp.nudge-preview', 'xp.nudge-ledger', 'xp.capstone-journey', 'xp.second-opinions',
   // المنسق
   'coord.dashboard', 'coord.sus-state', 'coord.nudge-preview',
 ]);
@@ -31,7 +31,7 @@ export const LEADERS_ADMIN_READS = new Set(['health', 'participant-emails', 'pla
   'participant-impact', 'sus', 'erasures', 'erasure-get', 'catalog', 'nudge-preview', 'nudge-ledger', 'nudge-report', 'track', 'orgs', 'org', 'sponsor-codes', 'org-intake', 'org-impact', 'org-finance', 'coordinator', 'coordinator-preview', 'org-journey', 'cohort-journey', 'book-preview',
   'submissions', 'submission', 'lab', 'lab-preview', 'lab-cards', 'certificates', 'certificate', 'public-profiles', 'cert-preview', 'cert-settings', 'activities', 'workshop-qr', 'workshop-attendance', 'cohort-workshops', 'days-grid', 'coaching-groups', 'coaching-group-preview', 'coaching-group-candidates', 'impact', 'raters-awaiting',
   'curriculum', 'programs', 'payments', 'payment', 'sponsor-requests', 'experts', 'expert', 'expert-match', 'expert-requests', 'expert-reassign-options', 'program', 'capstone-settings', 'cohort-pass', 'program-compare', 'milestones', 'cohort-definition',
-  'hall', 'katon', 'final-eval', 'cohort-groups', 'cohort-team', 'cohort-visibility', 'cohort-identity', 'org-team', 'capstones', 'capstone', 'capstone-quality', 'capstone-journey', 'capstone-ai-eval', 'outcomes',
+  'hall', 'katon', 'final-eval', 'cohort-groups', 'cohort-team', 'cohort-visibility', 'cohort-identity', 'org-team', 'capstones', 'capstone', 'capstone-quality', 'capstone-journey', 'capstone-ai-eval', 'capstone-calibration', 'outcomes',
   // الكتاب الأم: قراءة لكل مدير، والتعليق والحسم بغلاف writer (master-book.ts)
   'book',
   // مركز البريد: الحصة والأعداد وحدها قراءة. تشخيص العنوان ونص الرسالة والإرسال بغلاف writer، ورابط الدخول بغلاف superWriter
@@ -77,6 +77,8 @@ export const LEADERS_ADMIN_LOGGED_READS = new Set([
   'capstones-export',
   // تنزيل بيانات المشاركين بالمجموعات (participants-export.ts): كل طلب سطر participants_export. لكل أدوار اللوحة، والتواصل يُحجب عن «عرض فقط»
   'participants-export',
+  // ملف نسخة محفوظة من لقطتها (الوثيقة الحية، المرحلة الرابعة): الوثيقة وتذكرة مربوطة ببصمتها، وكل طلب سطر admin.saved-doc
+  'capstone-saved-doc',
 ].map((k) => `admin.${k}`));
 
 // أفعال admin-api للقراءة (فروع index.ts التي لا تكتب). الدخول والرموز والمفاتيح والجلسات كتابة

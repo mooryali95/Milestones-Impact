@@ -12,7 +12,7 @@ import { participant as adminParticipant, answersReview } from './admin.ts';
 import type { Actor } from './admin.ts';
 import { advisorCohorts, myParticipantIds } from './advisor.ts';
 import * as F from './final.ts';
-import { annexesFor, assessBaseline, cardNoteFor, changeRequestPanel, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRubricFor } from './capstone.ts';
+import { annexesFor, assessBaseline, cardNoteFor, changeRequestPanel, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRubricFor, versionDocFor } from './capstone.ts';
 import { docTicket } from './pdf-ticket.ts';
 import * as H from './hall.ts';
 import { capstoneSettingsOf, participantMilestone } from './programs.ts';
@@ -472,6 +472,14 @@ export async function capstoneJourney(e: any, b: Body) {
   const pid = String(b.participant_id || '');
   await requireAdvisorOfDoc(e, pid);
   return { success: true, journey: await docJourneyFor(pid, 'staff'), compare: await compareFor(pid, b.from || null, b.to || null).catch((e) => { if (b.from && b.to) throw e; console.error('capstone compare:', e); return null; }), rubric: await reviewRubricFor(pid).catch(() => null) };
+}
+// ملف أي نسخة محفوظة من لقطتها (المرحلة الرابعة): للمراجع الفعلي وحده، كما يرى المسيرة، ويُسجَّل الاطلاع باسمه
+export async function capstoneSavedDoc(e: any, b: Body) {
+  const pid = String(b.participant_id || '');
+  await requireAdvisorOfDoc(e, pid);
+  const out = await versionDocFor(pid, b.version_id, `expert-${e.id}`);
+  await audit('system', e.email, 'expert.saved-doc', 'participants', pid, null, { version: (out.doc.meta as any).saved?.version ?? null });
+  return out;
 }
 export async function capstoneBaselineAssess(e: any, b: Body) {
   const pid = String(b.participant_id || '');

@@ -13,6 +13,7 @@ import { initiativeTypeOf } from '../../../supabase/functions/leaders-api/busine
 import { JOURNEY_AR, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
 import { addDays, CHANGE_REQUEST_AR, DUE_DEFAULT_DAYS, DUE_MAX_DAYS } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { AI_AR, AI_CONFIDENCE_AR, AI_REASON_MAX, aiFor, reasonsMissing } from '../../../supabase/functions/leaders-api/capstone-ai.js';
+import { SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
 
 // ملاحق ما بعد الاعتماد للمستشار المسند (تصور تعديل الوثيقة، المرحلة 3): الخادم يرسلها له وحده، ولا تحتاج قرارًا
 export function AnnexTimeline({ pid }) {
@@ -55,6 +56,17 @@ export function DocJourney({ pid }) {
   useEffect(() => { if (open && !d) load(); }, [open]);
   const j = d?.journey;
   const rubric = d?.rubric || [];
+  // ملف النسخة المحفوظة من لقطتها وببصمتها (المرحلة الرابعة): النافذة تُفتح متزامنة مع النقرة فلا يحجبها المتصفح
+  const versionDoc = async (vid) => {
+    const win = window.open('', '_blank');
+    if (!win) return setMsg({ err: POPUP_BLOCKED });
+    setBusy(`doc:${vid}`); setMsg(null);
+    const r = await xpCall('xp.capstone-saved-doc', { participant_id: pid, version_id: vid }).catch((e) => ({ success: false, message: e.message }));
+    setBusy('');
+    if (!r.success) { win.close(); return setMsg({ err: r.message }); }
+    const { openCapstoneDoc } = await import('./Capstone.jsx');
+    await openCapstoneDoc(r.doc, win, { keepReadiness: true, kind: 'working', appendix: false, pdf: r.pdf });
+  };
   const assess = async () => {
     setBusy('assess'); setMsg(null);
     const r = await xpCall('xp.capstone-baseline-assess', { participant_id: pid, scores }).catch((e) => ({ success: false, message: e.message }));
@@ -73,7 +85,8 @@ export function DocJourney({ pid }) {
         <ol className="small" data-testid="journey-items">{j.items.map((x, i) => (
           <li key={x.id || i}><b>{dateAr(x.at)}</b> · {x.label}{x.version ? <small className="muted"> (النسخة {x.version})</small> : null}
             {x.tags?.map((t) => <span key={t} className="chip"> {t}</span>)}
-            {x.decision_item && x.score != null ? <small className="muted"> · {x.score} من 100</small> : null}</li>
+            {x.decision_item && x.score != null ? <small className="muted"> · {x.score} من 100</small> : null}
+            {x.version_item && <button type="button" className="link small" disabled={!!busy} onClick={() => versionDoc(x.id)} data-testid="journey-version-doc"> {busy === `doc:${x.id}` ? 'لحظة…' : 'ملف النسخة ↗'}</button>}</li>
         ))}</ol>
       ))}
       {j && !j.baseline && <p className="small muted">{JOURNEY_AR.baselineMissing}</p>}
@@ -81,6 +94,7 @@ export function DocJourney({ pid }) {
       {j?.growth && (
         <div className="stack" style={{ gap: 2 }} data-testid="journey-growth">
           <b className="small">النمو منذ خط الأساس</b>
+          {j.growth.summary_ar && <p className="small" data-testid="journey-growth-summary">{j.growth.summary_ar}</p>}
           {!j.growth.same_standard && <p className="alert warn small">{JOURNEY_AR.mismatch}</p>}
           <ul className="small">{j.growth.dims.map((g) => <li key={g.key}>{g.title}: {g.from} ← {g.to} <small className="muted">({TREND_AR[g.trend]})</small></li>)}</ul>
         </div>
@@ -346,5 +360,74 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
         <button type="button" className="link small" onClick={onClose}>إلغاء</button>
       </div>
     </div>
+  );
+}
+
+// ── الرأي الثاني من بوابة الخبير (الوثيقة الحية، المرحلة الرابعة) ──
+// طلبات أسندتها الإدارة إليه عند الاستثناء: يقرأ الوثيقة ويقيّمها بالمعيار نفسه مستقلًا. لا يرى تقييم المراجع الأول ولا الرأي
+// الآلي، ولا يرى المشارك رأيه، والقرار النهائي للإدارة. الخادم (xp.second-opinion*) يتحقق أن الطلب مفتوح له وحده
+export function SecondOpinionForm({ id, onDone, onClose }) {
+  const [d, setD] = useState(null);
+  const [scores, setScores] = useState({});
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => { let on = true; xpCall('xp.second-opinion', { id }).then((r) => { if (on) (r?.success ? setD(r) : setErr(r?.message || SECOND_AR.notFound)); }, (e) => on && setErr(e.message)); return () => { on = false; }; }, [id]);
+  const read = async () => {
+    const win = window.open('', '_blank');
+    if (!win) return setErr(POPUP_BLOCKED);
+    const { openCapstoneDoc } = await import('./Capstone.jsx');
+    await openCapstoneDoc(d.doc, win, { keepReadiness: true, kind: 'reader', pdf: d.pdf });
+  };
+  const rubric = d?.rubric || [];
+  const send = async () => {
+    setBusy('send'); setErr('');
+    const r = await xpCall('xp.second-opinion-submit', { id, scores, note }).catch((e) => ({ success: false, message: e.message }));
+    setBusy('');
+    if (!r.success) return setErr(r.message);
+    onDone?.(r.message || SECOND_AR.sent);
+  };
+  if (!d) return err ? <p className="alert error small" role="alert">{err}</p> : <p className="small muted">لحظة…</p>;
+  return (
+    <div className="stack" style={{ gap: 8 }} aria-label={SECOND_AR.title} data-testid="second-opinion-form">
+      <p className="small muted">{SECOND_AR.inboxNote}</p>
+      <div className="row"><button type="button" className="link small" onClick={read}>اقرأ الوثيقة ↗</button>{d.due_date && <small className="muted">{SECOND_AR.due} {dateAr(d.due_date)}</small>}</div>
+      <ul className="ca-list" data-testid="second-rubric">{rubric.map((r) => (
+        <li key={r.key}><span>{r.title}</span>
+          <span className="rubric-seg" role="radiogroup" aria-label={r.title}>{SCALE.map((n) => (
+            <button key={n} type="button" role="radio" aria-checked={scores[r.key] === n} className={`btn sm ${scores[r.key] === n ? '' : 'ghost'}`} title={r.anchors?.[n - 1]} onClick={() => setScores({ ...scores, [r.key]: n })}>{n}</button>
+          ))}</span>
+          {scores[r.key] && r.anchors?.[scores[r.key] - 1] && <small className="muted">{RUBRIC_LEVEL_NAMES_AR[scores[r.key] - 1]}: {r.anchors[scores[r.key] - 1]}</small>}</li>
+      ))}</ul>
+      <textarea className="input" rows={2} maxLength={3000} placeholder={SECOND_AR.summary} value={note} onChange={(e) => setNote(e.target.value)} />
+      {err && <p className="alert error small" role="alert">{err}</p>}
+      <div className="row">
+        <button type="button" className="btn sm" disabled={!!busy || rubric.some((r) => !scores[r.key])} onClick={send} data-testid="second-send">{busy ? 'لحظة…' : SECOND_AR.send}</button>
+        <button type="button" className="link small" onClick={onClose}>إلغاء</button>
+      </div>
+    </div>
+  );
+}
+
+/** صندوق طلبات الرأي الثاني في لوحة الخبير: لا يظهر إلا حين يُسند إليه طلب. تعذّر القراءة لا يحجب اللوحة */
+export function SecondOpinionInbox({ rev = 0 }) {
+  const [items, setItems] = useState(null);
+  const [open, setOpen] = useState(null);
+  const [msg, setMsg] = useState('');
+  const load = () => xpCall('xp.second-opinions').then((r) => setItems(r?.success ? r.items || [] : []), () => setItems([]));
+  useEffect(() => { load(); }, [rev]);
+  if (!items?.length && !msg) return null;
+  return (
+    <section className="card stack" aria-labelledby="xp-second" data-testid="second-inbox">
+      <h2 className="as-h3" id="xp-second">{SECOND_AR.inbox} <small className="muted">· <bdi>{items?.length || 0}</bdi></small></h2>
+      {msg && <p className="alert ok small" role="status">{msg}</p>}
+      {(items || []).map((x) => (
+        <div key={x.id} className="xpp-torate">
+          <div className="row between"><span><b>{x.name || 'مشارك'}</b> · وثيقة المبادرة{x.due_date ? <small className="muted"> · {SECOND_AR.due} {dateAr(x.due_date)}</small> : null}</span>
+            {open !== x.id && <button type="button" className="btn ghost sm" onClick={() => { setOpen(x.id); setMsg(''); }}>{SECOND_AR.give}</button>}</div>
+          {open === x.id && <SecondOpinionForm id={x.id} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); setMsg(m); load(); }} />}
+        </div>
+      ))}
+    </section>
   );
 }

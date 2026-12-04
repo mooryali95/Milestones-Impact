@@ -5,7 +5,8 @@
 //   النسخ المسماة (capstone_versions): خط الأساس، والتسليم، والتسليم بعد التعديل، والاعتماد، والتحديث.
 //   القرارات (capstone_assessments): الإعادة والقبول وقرار التظلم وقرار التحديث وتقييم خط الأساس، كل منها على النسخة التي قُيّمت.
 // القرار لا ينسخ الوثيقة: الوثيقة مقفلة عند المراجعة، فالقرار محطة على نسخة التسليم نفسها.
-// المشارك يرى التواريخ وأسماء المحطات وحدها: لا أرقام نسخ، ولا رأي آلي، ولا رأي ثانٍ، ولا درجات. ونموه بأسماء المستويات وحدها.
+// المشارك يرى التواريخ وأسماء المحطات وحدها: لا أرقام نسخ، ولا رأي آلي، ولا رأي ثانٍ، ولا درجات. ونموه بأسماء المستويات وحدها
+// وخلاصته بعدد الأبعاد في كل اتجاه، بلا نسب (تقرير النمو، المرحلة الرابعة).
 // المستشار المسند والإدارة يرون الأرقام والوسوم ويقارنون أي نسختين.
 import { chapterDiff } from './capstone-versions.js';
 import { RUBRIC_SCALE } from './labels.js';
@@ -23,6 +24,9 @@ export const JOURNEY_AR = Object.freeze({
   empty: 'لا محطات بعد. تبدأ المسيرة حين تُعتمد بطاقة مبادرتك.',
   growth: 'نموك منذ خط الأساس',
   growthNote: 'مستواك في كل بُعد عند خط الأساس، ومستواك في آخر تقييم لوثيقتك.',
+  // تقرير النمو (المرحلة الرابعة): بأسماء المستويات وحدها، بلا نسب ولا درجات
+  growthCols: Object.freeze(['البُعد', 'عند خط الأساس', 'الآن', 'الاتجاه']),
+  growthEmpty: 'يظهر نموك هنا حين تُعتمد وثيقتك ويكون لخط أساسها تقييم بالمعيار نفسه.',
   compare: 'قارن نسختين',
   from: 'من',
   to: 'إلى',
@@ -60,6 +64,10 @@ export const MILESTONE_AR = Object.freeze({
   request_closed: 'إغلاق طلب التعديل',
   // الرأي الآلي المقترح (المرحلة الثالثة): محطة للفريق وحده بلا مستوياته، ولا يراه المشارك (HUMAN أدناه)
   suggest: 'رأي آلي مقترح',
+  // الرأي الثاني والقرار النهائي بعده (المرحلة الرابعة): الرأي للفريق وحده (HUMAN أدناه)، والتثبيت لا يغيّر شيئًا فلا يراه المشارك
+  opinion: 'رأي ثانٍ',
+  final_keep: 'ثُبّت التقييم',
+  final_adjust: 'عُدّل التقييم',
 });
 export const ORIGIN_AR = Object.freeze({ auto: 'عند اعتماد البطاقة', reset: 'أعادت الإدارة تحديده', rebuilt: 'معاد بناؤه' });
 
@@ -70,7 +78,9 @@ const byTime = (a, b) => time(a.at) - time(b.at) || (a.order ?? 0) - (b.order ??
 // قرارات الحكم البشري: الرأي الآلي والرأي الثاني للإدارة والمستشار وحدهما (المرحلتان الثالثة والرابعة)
 const HUMAN = new Set(['expert', 'appeal']);
 // القرارات التي تحمل حكمًا بالمعيار على الوثيقة (منها «آخر تقييم» في النمو)
-const SCORED = new Set(['accept', 'rescore', 'uphold', 'update_accept']);
+const SCORED = new Set(['accept', 'rescore', 'uphold', 'update_accept', 'final_keep', 'final_adjust']);
+// قرارات لا يراها المشارك محطةً: تقييم خط الأساس عمل داخلي يصله أثره في نموه، والتثبيت لا يغيّر شيئًا
+const PARTICIPANT_HIDDEN = new Set(['baseline_assess', 'final_keep']);
 
 /** خط الأساس الحالي: آخر نسخة baseline رقمًا. ما قبله مؤرشف @param {any[]} versions */
 export function currentBaseline(versions) {
@@ -115,7 +125,7 @@ export function journeyItems({ versions = [], assessments = [], requests = [] },
     // بعد نسخته في الترتيب حين يتساوى الوقت
     const item = { at: a.created_at || null, key, label: MILESTONE_AR[key], order: (v?.version ?? 0) + 0.5 };
     // تقييم خط الأساس عمل داخلي للمراجع: يصل المشارك أثره في نموه، لا محطة في مسيرته
-    if (!staff) { if (key !== 'baseline_assess') items.push(item); continue; }
+    if (!staff) { if (!PARTICIPANT_HIDDEN.has(key)) items.push(item); continue; }
     items.push({ ...item, id: a.id, kind: a.kind, version_id: a.version_id || null, score: a.score ?? null, by: a.author || null, role: a.author_role || null, decision_item: true });
   }
   return items.sort(byTime).map(({ order: _o, ...x }) => x);
@@ -150,9 +160,33 @@ export function growthView({ versions = [], assessments = [] }, audience = 'part
     const row = { key: k, title: titles.get(k) || k, from: levelAr(a), to: levelAr(b), trend: b > a ? 'up' : b < a ? 'down' : 'same' };
     return audience === 'staff' ? { ...row, from_n: a, to_n: b } : row;
   });
-  return { dims, ...(audience === 'staff' ? { same_standard: from.rubric_fingerprint === to.rubric_fingerprint, from_at: from.created_at, to_at: to.created_at } : {}) };
+  const summary = { up: dims.filter((d) => d.trend === 'up').length, same: dims.filter((d) => d.trend === 'same').length, down: dims.filter((d) => d.trend === 'down').length };
+  return { dims, summary, summary_ar: growthSummaryAr(summary, audience), ...(audience === 'staff' ? { same_standard: from.rubric_fingerprint === to.rubric_fingerprint, from_at: from.created_at, to_at: to.created_at } : {}) };
 }
 export const TREND_AR = Object.freeze({ up: 'تقدّم', same: 'ثبت', down: 'تراجع' });
+
+/** عدد الأبعاد بالعربية: بُعد واحد، بُعدين، 3 أبعاد، 11 بُعدًا @param {number} n */
+export function dimsAr(n) {
+  if (n === 1) return 'بُعد واحد';
+  if (n === 2) return 'بُعدين';
+  if (n >= 3 && n <= 10) return `${n} أبعاد`;
+  return `${n} بُعدًا`;
+}
+/**
+ * خلاصة النمو في سطر بأسماء الاتجاهات وعدد الأبعاد وحدها، بلا نسب ولا درجات. للمشارك بصوته، وللفريق بصيغة الغائب
+ * @param {{ up: number, same: number, down: number }} s @param {'participant'|'staff'} audience
+ */
+export function growthSummaryAr(s, audience = 'participant') {
+  const me = audience !== 'staff';
+  const parts = [
+    s.up ? `${me ? 'تقدّمت' : 'تقدّم'} في ${dimsAr(s.up)}` : null,
+    s.same ? `${me ? 'وثبتّ' : 'وثبت'} في ${dimsAr(s.same)}` : null,
+    s.down ? `${me ? 'وتراجعت' : 'وتراجع'} في ${dimsAr(s.down)}` : null,
+  ].filter(Boolean);
+  if (!parts.length) return '';
+  const first = parts[0].replace(/^و/, '');
+  return `${[first, ...parts.slice(1)].join('، ')}.`;
+}
 
 /** خيارات المقارنة للفريق: كل نسخة باسم محطتها وتاريخها ورقمها، والنص الحالي آخرها حين يُطلب */
 export function compareOptions(versions, withLive = false) {
