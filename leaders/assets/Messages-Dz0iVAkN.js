@@ -1,0 +1,1 @@
+import{j as a,c as r}from"./index-Csa4qzxn.js";import{M as t}from"./MessageCenter-B8-Ki3ZF.js";import"./react-XDCjal2T.js";const m={list:"me.messages",read:"me.messages-read",prefs:"me.mail-prefs"};function p({onBack:s,onUnread:e}){return a.jsx(t,{call:r,actions:m,onBack:s,backLabel:"رجوع إلى رحلتي",onUnread:e})}export{p as default};
