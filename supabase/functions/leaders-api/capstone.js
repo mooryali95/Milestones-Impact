@@ -82,7 +82,7 @@ export const canWithdraw = (c, sections = [], config = null) => c?.status === 's
 // وpost_approval_edits ما يُفتح بعد الاعتماد: off لا شيء، وclosing_only الفصول الختامية وحدها، وrevision_request معها «اقترح تحديثًا»
 // لفصول الجوهر، وmax_post_approval_revisions عدد تحديثات الجوهر المقبولة. الافتراض سلوك المراحل 1 إلى 4 نفسه
 // وinitiative_types أنواع المبادرة المتاحة في البرنامج (م6): تغيّر الأمثلة وحدها، والافتراض الثلاثة، و«أخرى» متاح دائمًا
-/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, sponsor_endorsement: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number, initiative_types: string[], rubric: RubricCriterion[]|null, doc_threshold: number, resubmit_days: number, appeal_days: number, show_final_before_submit: boolean, change_requests: boolean }} CapstoneConfig */
+/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, sponsor_endorsement: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number, initiative_types: string[], rubric: RubricCriterion[]|null, doc_threshold: number, resubmit_days: number, appeal_days: number, show_final_before_submit: boolean, change_requests: boolean, ai_suggest: boolean, second_opinion: boolean }} CapstoneConfig */
 /** @typedef {{ key: string, title: string, dimension: string|null, anchors: string[] }} RubricCriterion */
 export const POST_APPROVAL_EDITS = Object.freeze(['off', 'closing_only', 'revision_request']);
 export const CAPSTONE_DEFAULTS = Object.freeze({ ready_min: READY_MIN, max_revisions: MAX_REVISIONS, sponsor_required: false, sponsor_endorsement: false, blocking: Object.freeze(['raci-a', 'cost-envelope', 'benefit-owner', 'risk-owner']),
@@ -94,7 +94,12 @@ export const CAPSTONE_DEFAULTS = Object.freeze({ ready_min: READY_MIN, max_revis
   show_final_before_submit: true,
   // طلب التعديل بنطاق وموعد (الوثيقة الحية، المرحلة الثانية): قرار ثالث في لوحة القرار، يُفعَّل لكل برنامج. مطفأ افتراضيًا
   // فتبقى اللوحة بقراريها كما كانت. جولاته من max_revisions نفسها (capstone-change-request.js)
-  change_requests: false });
+  change_requests: false,
+  // الرأي الآلي المقترح للمراجع (الوثيقة الحية، المرحلة الثالثة): مطفأ افتراضيًا، ولا يُفعَّل إلا بعد اختبار توافق ناجح
+  // (capstone-settings.ts save وcapstone-ai.js aiGate). لا يراه المشارك ولا يدخل الدرجة
+  ai_suggest: false,
+  // الرأي الثاني عند الاستثناء (الوثيقة الحية، المرحلة الرابعة): مطفأ افتراضيًا، فالقبول يعتمد كما كان
+  second_opinion: false });
 // الفحوص التي يجوز للبرنامج جعلها مانعة (قائمة مسموحة): ما يجعل المبادرة غير قابلة للتنفيذ أو القياس
 export const BLOCKABLE_CHECKS = Object.freeze({ 'raci-a': 'محاسب واحد لكل بند', 'cost-envelope': 'التكلفة ضمن الموازنة المتاحة', 'benefit-owner': 'لكل منفعة مالك', 'risk-owner': 'لكل خطر عالٍ مالك' });
 const intIn = (/** @type {unknown} */ v, /** @type {number} */ d, /** @type {number} */ lo, /** @type {number} */ hi) => {
@@ -122,6 +127,8 @@ export function capstoneConfig(raw) {
     appeal_days: intIn(r.appeal_days, D.appeal_days, 1, 30),
     show_final_before_submit: typeof r.show_final_before_submit === 'boolean' ? r.show_final_before_submit : D.show_final_before_submit,
     change_requests: typeof r.change_requests === 'boolean' ? r.change_requests : D.change_requests,
+    ai_suggest: typeof r.ai_suggest === 'boolean' ? r.ai_suggest : D.ai_suggest,
+    second_opinion: typeof r.second_opinion === 'boolean' ? r.second_opinion : D.second_opinion,
   };
 }
 /** ما يُحفظ: ما يختلف عن الافتراض وحده، فتغيير الافتراض لاحقًا يصل كل برنامج لم يخصصه @param {unknown} raw */
@@ -143,6 +150,8 @@ export function capstoneSettingsDiff(raw) {
   if (c.appeal_days !== D.appeal_days) out.appeal_days = c.appeal_days;
   if (c.show_final_before_submit !== D.show_final_before_submit) out.show_final_before_submit = c.show_final_before_submit;
   if (c.change_requests !== D.change_requests) out.change_requests = c.change_requests;
+  if (c.ai_suggest !== D.ai_suggest) out.ai_suggest = c.ai_suggest;
+  if (c.second_opinion !== D.second_opinion) out.second_opinion = c.second_opinion;
   return out;
 }
 export const SPONSOR_REQUIRED_AR = 'يشترط برنامجك راعيًا للمبادرة: اكتب بريد الراعي في بطاقة المبادرة';

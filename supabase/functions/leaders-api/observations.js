@@ -82,7 +82,9 @@ export const AUDIT_AR = {
   'certificate.awaiting-name': 'شهادته تنتظر تأكيد اسمه', 'certificate.skipped-disabled': 'لم تصدر شهادته لأن الإصدار موقوف',
   'certificate.skipped-demo': 'لا تصدر شهادة للحساب التجريبي',
   'sponsor.approve': 'قُبلت رعايته', 'sponsor.hold': 'عُلّقت رعايته حتى يتوفر مقعد', 'sponsor.reject': 'رُفضت رعايته',
-  'admin.preview-as': 'عُرض ملفه كما يراه خبيره', 'expert.capstone-view': 'اطّلع خبير على وثيقة مبادرته', 'guide.transcript-read': 'قُرئت محادثته في التوجيه والإرشاد',
+  'admin.preview-as': 'عُرض ملفه كما يراه خبيره', 'expert.capstone-view': 'اطّلع خبير على وثيقة مبادرته',
+  // الوثيقة الحية، المرحلة الرابعة: اطلاع خبير الرأي الثاني، وفتح نسخة محفوظة من لقطتها
+  'expert.second-view': 'اطّلع خبير الرأي الثاني على وثيقة مبادرته', 'expert.saved-doc': 'فتح خبير نسخة محفوظة من وثيقة مبادرته', 'guide.transcript-read': 'قُرئت محادثته في التوجيه والإرشاد',
   // تدخل الإدارة في مراحل رحلته (admin.stage-override وadmin.stage-move)
   'stage.open': 'فُتحت له مرحلة يدويًا', 'stage.complete': 'اعتُمد اكتمال مرحلة له', 'stage.skip': 'أُعفي من مرحلة', 'stage.reset': 'أُلغي تدخل في مرحلة', 'stage.move': 'نُقل إلى مرحلة',
   'demo.open': 'فُتح الحساب التجريبي', 'demo.reset': 'أُعيد ضبط الحساب التجريبي',

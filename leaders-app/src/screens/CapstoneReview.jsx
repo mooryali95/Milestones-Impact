@@ -12,6 +12,8 @@ import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { initiativeTypeOf } from '../../../supabase/functions/leaders-api/business-case.js';
 import { JOURNEY_AR, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
 import { addDays, CHANGE_REQUEST_AR, DUE_DEFAULT_DAYS, DUE_MAX_DAYS } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
+import { AI_AR, AI_CONFIDENCE_AR, AI_REASON_MAX, aiFor, pinFirst, reasonsMissing } from '../../../supabase/functions/leaders-api/capstone-ai.js';
+import { SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
 
 // ملاحق ما بعد الاعتماد للمستشار المسند (تصور تعديل الوثيقة، المرحلة 3): الخادم يرسلها له وحده، ولا تحتاج قرارًا
 export function AnnexTimeline({ pid }) {
@@ -54,6 +56,17 @@ export function DocJourney({ pid }) {
   useEffect(() => { if (open && !d) load(); }, [open]);
   const j = d?.journey;
   const rubric = d?.rubric || [];
+  // ملف النسخة المحفوظة من لقطتها وببصمتها (المرحلة الرابعة): النافذة تُفتح متزامنة مع النقرة فلا يحجبها المتصفح
+  const versionDoc = async (vid) => {
+    const win = window.open('', '_blank');
+    if (!win) return setMsg({ err: POPUP_BLOCKED });
+    setBusy(`doc:${vid}`); setMsg(null);
+    const r = await xpCall('xp.capstone-saved-doc', { participant_id: pid, version_id: vid }).catch((e) => ({ success: false, message: e.message }));
+    setBusy('');
+    if (!r.success) { win.close(); return setMsg({ err: r.message }); }
+    const { openCapstoneDoc } = await import('./Capstone.jsx');
+    await openCapstoneDoc(r.doc, win, { keepReadiness: true, kind: 'working', appendix: false, pdf: r.pdf });
+  };
   const assess = async () => {
     setBusy('assess'); setMsg(null);
     const r = await xpCall('xp.capstone-baseline-assess', { participant_id: pid, scores }).catch((e) => ({ success: false, message: e.message }));
@@ -72,7 +85,8 @@ export function DocJourney({ pid }) {
         <ol className="small" data-testid="journey-items">{j.items.map((x, i) => (
           <li key={x.id || i}><b>{dateAr(x.at)}</b> · {x.label}{x.version ? <small className="muted"> (النسخة {x.version})</small> : null}
             {x.tags?.map((t) => <span key={t} className="chip"> {t}</span>)}
-            {x.decision_item && x.score != null ? <small className="muted"> · {x.score} من 100</small> : null}</li>
+            {x.decision_item && x.score != null ? <small className="muted"> · {x.score} من 100</small> : null}
+            {x.version_item && <button type="button" className="link small" disabled={!!busy} onClick={() => versionDoc(x.id)} data-testid="journey-version-doc"> {busy === `doc:${x.id}` ? 'لحظة…' : 'ملف النسخة ↗'}</button>}</li>
         ))}</ol>
       ))}
       {j && !j.baseline && <p className="small muted">{JOURNEY_AR.baselineMissing}</p>}
@@ -80,6 +94,7 @@ export function DocJourney({ pid }) {
       {j?.growth && (
         <div className="stack" style={{ gap: 2 }} data-testid="journey-growth">
           <b className="small">النمو منذ خط الأساس</b>
+          {j.growth.summary_ar && <p className="small" data-testid="journey-growth-summary">{j.growth.summary_ar}</p>}
           {!j.growth.same_standard && <p className="alert warn small">{JOURNEY_AR.mismatch}</p>}
           <ul className="small">{j.growth.dims.map((g) => <li key={g.key}>{g.title}: {g.from} ← {g.to} <small className="muted">({TREND_AR[g.trend]})</small></li>)}</ul>
         </div>
@@ -219,6 +234,27 @@ export async function openInitiative(pid) {
 }
 
 
+// الرأي الآلي المقترح لبعد واحد (الوثيقة الحية، المرحلة الثالثة): لا يظهر قبل أن يختار المراجع مستواه، ثم مطويًا.
+// الاختلاف بمستويين أو أكثر يلزمه سطر سبب، والخادم يتحقق منه. لا يصل المشارك
+export function AiCriterion({ panel, k, level, first, reason, onReason }) {
+  const x = aiFor(panel, k, level, first);
+  if (!x) return null;
+  return (
+    <div className="stack" style={{ gap: 4 }} data-testid="ai-criterion">
+      <details>
+        <summary className="small">{AI_AR.title}{x.chip ? <span className="chip warn"> {x.chip}</span> : null}</summary>
+        <div className="small stack" style={{ gap: 2 }}>
+          <span>{AI_AR.level}: <b>{x.level_ar}</b> · {AI_AR.confidence}: {AI_CONFIDENCE_AR[x.confidence] || ''}</span>
+          {x.evidence.length ? <><b>{AI_AR.evidence}</b><ul>{x.evidence.map((e, i) => <li key={i} className="muted">«{e}»</li>)}</ul></> : <span className="muted">{AI_AR.noEvidence}</span>}
+          {!!x.gaps.length && <><b>{AI_AR.gaps}</b><ul>{x.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul></>}
+          <span className="muted">{AI_AR.note}</span>
+        </div>
+      </details>
+      {x.needsReason && <input className="input" maxLength={AI_REASON_MAX} placeholder={AI_AR.reason} aria-label={AI_AR.reason} value={reason || ''} onChange={(e) => onReason(e.target.value)} data-testid="ai-reason" />}
+    </div>
+  );
+}
+
 // طلب التعديل (الوثيقة الحية، المرحلة الثانية): النطاق والفصول وملاحظة كل فصل والموعد. الخلاصة سببه، والخادم يتحقق من كل شيء
 const todayIso = () => new Date().toISOString().slice(0, 10);
 export const emptyRequest = () => ({ scope: 'chapters', chapters: [], chapter_notes: {}, due_date: addDays(todayIso(), DUE_DEFAULT_DAYS) });
@@ -268,19 +304,27 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   const [req, setReq] = useState(emptyRequest);
   // معيار البرنامج أو الدفعة من الخادم (المرحلة هـ)، وإلا المعيار الأصل
   const [rubric, setRubric] = useState(RUBRIC);
-  useEffect(() => { let on = true; xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on && r?.success) { setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); setReqPanel(r.change_request || null); if (Array.isArray(r.rubric) && r.rubric.length) setRubric(r.rubric); } }, () => null); return () => { on = false; }; }, [pid]);
+  // الرأي الآلي المقترح (المرحلة الثالثة): من الخادم للمراجع الفعلي إن فعّله البرنامج، وأسباب الاختلاف لكل بعد
+  const [ai, setAi] = useState(null);
+  const [reasons, setReasons] = useState({});
+  // اختيارك لكل بعد لحظة ظهر لك الرأي الآلي: يُثبَّت مرة ويُرسل مع القرار (ai_first)، فلا يمحو تعديلُك بعد رؤيته الاختلافَ الذي كان
+  const [first, setFirst] = useState({});
+  useEffect(() => { setFirst((f) => pinFirst(ai, scores, f)); }, [ai, scores]);
+  const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on() && r?.success) { setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); setReqPanel(r.change_request || null); setAi(r.ai || null); if (Array.isArray(r.rubric) && r.rubric.length) setRubric(r.rubric); } }, () => null);
+  useEffect(() => { let on = true; load(() => on); return () => { on = false; }; }, [pid]);
   const missing = rubric.filter((r) => !scores[r.key]).map((r) => r.title);
-  const ready = decision === 'accept' ? !missing.length : !!note.trim() && (!exceptional || why.trim().length >= 10) && (decision !== 'request' || requestReady(req));
+  const noReason = reasonsMissing(ai, scores, reasons, first);
+  const ready = decision === 'accept' ? !missing.length && !noReason.length : !!note.trim() && (!exceptional || why.trim().length >= 10) && (decision !== 'request' || requestReady(req));
   const send = async () => {
     setBusy(true); setErr('');
     const body = decision === 'accept'
-      ? { participant_id: pid, decision, scores, note }
+      ? { participant_id: pid, decision, scores, note, ai_reasons: reasons, ai_first: first }
       : { participant_id: pid, decision, note, ...(decision === 'request' ? req : {}), ...(exceptional ? { exceptional: true, exceptional_reason: why } : {}) };
     const r = await xpCall('xp.capstone-review', body);
     setBusy(false);
     // قرر غيره للتو (409 stale، القرار التفاؤلي في capstone.ts): تُغلق اللوحة برسالة الخادم ويُحدَّث ما حولها، فيظهر القرار القائم
     if (!r.success && r.code === 'stale') { onDone?.(r.message); return; }
-    if (!r.success) { setErr(r.message); if (r.code === 'revisions') setExceptional(true); return; }
+    if (!r.success) { setErr(r.message); if (r.code === 'revisions') setExceptional(true); if (r.code === 'ai_reason') load(); return; }
     onDone?.(r.warning || (decision === 'accept' ? 'قُبلت الوثيقة بمعيارك، وتُحتسب درجتها في مكون المشروع.' : decision === 'request' ? CHANGE_REQUEST_AR.sent : 'أُعيدت الوثيقة للمشارك بملاحظتك.'));
   };
   return (
@@ -297,23 +341,97 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
       </div>
       {decision === 'request' && <ChangeRequestFields chapters={reqPanel?.chapters || []} value={req} onChange={setReq} />}
       {decision === 'accept' && <p className="small muted" data-testid="doc-scale">{docScaleAr()}</p>}
+      {decision === 'accept' && ai?.status === 'ready' && <p className="small muted" data-testid="ai-hint">{AI_AR.hidden}</p>}
+      {decision === 'accept' && (ai?.status === 'pending' || ai?.status === 'failed') && <p className="small muted" data-testid="ai-status">{ai.status === 'pending' ? AI_AR.pending : AI_AR.failed}</p>}
       {decision === 'accept' && (
         <ul className="ca-list" data-testid="review-rubric">{rubric.map((r) => (
           <li key={r.key}><span>{r.title} <small className="muted">(إلزامي)</small></span>
             <span className="rubric-seg" role="radiogroup" aria-label={r.title}>{SCALE.map((n) => (
               <button key={n} type="button" role="radio" aria-checked={scores[r.key] === n} className={`btn sm ${scores[r.key] === n ? '' : 'ghost'}`} title={r.anchors?.[n - 1]} onClick={() => setScores({ ...scores, [r.key]: n })}>{n}</button>
             ))}</span>
-            {scores[r.key] && r.anchors?.[scores[r.key] - 1] && <small className="muted" data-testid="rubric-anchor">{RUBRIC_LEVEL_NAMES_AR[scores[r.key] - 1]}: {r.anchors[scores[r.key] - 1]}</small>}</li>
+            {scores[r.key] && r.anchors?.[scores[r.key] - 1] && <small className="muted" data-testid="rubric-anchor">{RUBRIC_LEVEL_NAMES_AR[scores[r.key] - 1]}: {r.anchors[scores[r.key] - 1]}</small>}
+            <AiCriterion panel={ai} k={r.key} level={scores[r.key]} first={first[r.key]} reason={reasons[r.key]} onReason={(v) => setReasons({ ...reasons, [r.key]: v })} /></li>
         ))}</ul>
       )}
       <textarea className="input" rows={3} maxLength={3000} placeholder={decision === 'accept' ? 'ملاحظتك للمشارك (اختيارية)' : decision === 'request' ? CHANGE_REQUEST_AR.reason : 'ما الذي يحسّنه المشارك (إلزامي)'} value={note} onChange={(e) => setNote(e.target.value)} />
       {decision !== 'accept' && exceptional && <input className="input" maxLength={500} placeholder="سبب الإعادة الاستثنائية (عشرة أحرف على الأقل)" value={why} onChange={(e) => setWhy(e.target.value)} />}
       {decision === 'accept' && missing.length > 0 && <p className="small muted">قيّم كل الأبعاد قبل القبول: {missing.join('، ')}</p>}
+      {decision === 'accept' && !missing.length && noReason.length > 0 && <p className="small muted">{AI_AR.reasonRequired}</p>}
       {err && <p className="alert error small" role="alert">{err}</p>}
       <div className="row">
         <button className="btn sm" disabled={busy || !ready} onClick={send}>{decision === 'accept' ? 'اقبل الوثيقة' : decision === 'request' ? CHANGE_REQUEST_AR.send : 'أعدها بملاحظتك'}</button>
         <button type="button" className="link small" onClick={onClose}>إلغاء</button>
       </div>
     </div>
+  );
+}
+
+// ── الرأي الثاني من بوابة الخبير (الوثيقة الحية، المرحلة الرابعة) ──
+// طلبات أسندتها الإدارة إليه عند الاستثناء: يقرأ الوثيقة ويقيّمها بالمعيار نفسه مستقلًا. لا يرى تقييم المراجع الأول ولا الرأي
+// الآلي، ولا يرى المشارك رأيه، والقرار النهائي للإدارة. الخادم (xp.second-opinion*) يتحقق أن الطلب مفتوح له وحده
+export function SecondOpinionForm({ id, onDone, onClose }) {
+  const [d, setD] = useState(null);
+  const [scores, setScores] = useState({});
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => { let on = true; xpCall('xp.second-opinion', { id }).then((r) => { if (on) (r?.success ? setD(r) : setErr(r?.message || SECOND_AR.notFound)); }, (e) => on && setErr(e.message)); return () => { on = false; }; }, [id]);
+  const read = async () => {
+    const win = window.open('', '_blank');
+    if (!win) return setErr(POPUP_BLOCKED);
+    const { openCapstoneDoc } = await import('./Capstone.jsx');
+    await openCapstoneDoc(d.doc, win, { keepReadiness: true, kind: 'reader', pdf: d.pdf });
+  };
+  const rubric = d?.rubric || [];
+  const send = async () => {
+    setBusy('send'); setErr('');
+    const r = await xpCall('xp.second-opinion-submit', { id, scores, note }).catch((e) => ({ success: false, message: e.message }));
+    setBusy('');
+    if (!r.success) return setErr(r.message);
+    onDone?.(r.message || SECOND_AR.sent);
+  };
+  if (!d) return err ? <p className="alert error small" role="alert">{err}</p> : <p className="small muted">لحظة…</p>;
+  return (
+    <div className="stack" style={{ gap: 8 }} aria-label={SECOND_AR.title} data-testid="second-opinion-form">
+      <p className="small muted">{SECOND_AR.inboxNote}</p>
+      <div className="row"><button type="button" className="link small" onClick={read}>اقرأ الوثيقة ↗</button>{d.due_date && <small className="muted">{SECOND_AR.due} {dateAr(d.due_date)}</small>}</div>
+      <ul className="ca-list" data-testid="second-rubric">{rubric.map((r) => (
+        <li key={r.key}><span>{r.title}</span>
+          <span className="rubric-seg" role="radiogroup" aria-label={r.title}>{SCALE.map((n) => (
+            <button key={n} type="button" role="radio" aria-checked={scores[r.key] === n} className={`btn sm ${scores[r.key] === n ? '' : 'ghost'}`} title={r.anchors?.[n - 1]} onClick={() => setScores({ ...scores, [r.key]: n })}>{n}</button>
+          ))}</span>
+          {scores[r.key] && r.anchors?.[scores[r.key] - 1] && <small className="muted">{RUBRIC_LEVEL_NAMES_AR[scores[r.key] - 1]}: {r.anchors[scores[r.key] - 1]}</small>}</li>
+      ))}</ul>
+      <textarea className="input" rows={2} maxLength={3000} placeholder={SECOND_AR.summary} value={note} onChange={(e) => setNote(e.target.value)} />
+      {err && <p className="alert error small" role="alert">{err}</p>}
+      <div className="row">
+        <button type="button" className="btn sm" disabled={!!busy || rubric.some((r) => !scores[r.key])} onClick={send} data-testid="second-send">{busy ? 'لحظة…' : SECOND_AR.send}</button>
+        <button type="button" className="link small" onClick={onClose}>إلغاء</button>
+      </div>
+    </div>
+  );
+}
+
+/** صندوق طلبات الرأي الثاني في لوحة الخبير: لا يظهر إلا حين يُسند إليه طلب. تعذّر القراءة لا يحجب اللوحة */
+export function SecondOpinionInbox({ initial, rev = 0 }) {
+  // التحميل الأول من مجمّع اللوحة (preload.second) بلا طلب ثانٍ، وإعادة الجلب بعد إجراء أو حين يغيب المجمّع
+  const [items, setItems] = useState(initial?.success ? initial.items || [] : null);
+  const [open, setOpen] = useState(null);
+  const [msg, setMsg] = useState('');
+  const load = () => xpCall('xp.second-opinions').then((r) => setItems(r?.success ? r.items || [] : []), () => setItems([]));
+  useEffect(() => { if (!initial || rev) load(); }, [rev]);
+  if (!items?.length && !msg) return null;
+  return (
+    <section className="card stack" aria-labelledby="xp-second" data-testid="second-inbox">
+      <h2 className="as-h3" id="xp-second">{SECOND_AR.inbox} <small className="muted">· <bdi>{items?.length || 0}</bdi></small></h2>
+      {msg && <p className="alert ok small" role="status">{msg}</p>}
+      {(items || []).map((x) => (
+        <div key={x.id} className="xpp-torate">
+          <div className="row between"><span><b>{x.name || 'مشارك'}</b> · وثيقة المبادرة{x.due_date ? <small className="muted"> · {SECOND_AR.due} {dateAr(x.due_date)}</small> : null}</span>
+            {open !== x.id && <button type="button" className="btn ghost sm" onClick={() => { setOpen(x.id); setMsg(''); }}>{SECOND_AR.give}</button>}</div>
+          {open === x.id && <SecondOpinionForm id={x.id} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); setMsg(m); load(); }} />}
+        </div>
+      ))}
+    </section>
   );
 }

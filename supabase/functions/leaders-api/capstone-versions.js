@@ -83,3 +83,42 @@ export function valueText(v) {
 }
 
 export const CHANGE_STATE_AR = { changed: 'عُدّل', added: 'أُضيف', removed: 'حُذف' };
+
+/**
+ * وثيقة نسخة محفوظة للعرض والطباعة (الوثيقة الحية، المرحلة الرابعة): الفصول والخلاصة من لقطة النسخة كما هي، وشكل كل حقل
+ * (نوعه وأعمدة جدوله) من الوثيقة الحية بمفتاحه، وما غاب عنها يُعرض نصًا أو جدولًا بحسب قيمته. الغلاف والهوية من الحية،
+ * والحالة «نسخة محفوظة» باسم محطتها وتاريخها وبصمتها (meta.saved)، فلا تُقرأ على أنها المعتمدة ولا الحالية. بلا فحوص ولا سجل
+ * قرارات ولا متابعة ولا جاهزية: ذلك كله حي لا يخص النسخة. review: تقييم بشري على النسخة نفسها للفريق، أو null.
+ * @param {any} live الوثيقة الحية (docOf) @param {{ id: string, version: number, kind: string, created_at?: string|null, fingerprint?: string|null, snapshot: any }} v
+ * @param {{ label: string, review?: any }} o
+ */
+export function versionDoc(live, v, { label, review = null }) {
+  const lm = live?.meta || {};
+  const liveSecs = new Map((live?.sections || []).map((s) => [s.key, s]));
+  const sections = (v?.snapshot?.sections || []).map((s) => {
+    const L = liveSecs.get(s.key);
+    const lf = new Map((L?.fields || []).map((f) => [f.key, f]));
+    return {
+      key: s.key, title: s.title || L?.title || s.key, icon: L?.icon || '◆', dimension: L?.dimension || null,
+      fields: (s.fields || []).map((f) => {
+        const m = lf.get(f.key);
+        const table = m ? m.type === 'table' : Array.isArray(f.value) && f.value.some((r) => Array.isArray(r));
+        return {
+          key: f.key, label: f.label || m?.label || f.key, type: m?.type || (table ? 'table' : 'textarea'),
+          columns: m?.columns || null, ...(m?.labels ? { labels: m.labels } : {}), value: f.value ?? null,
+        };
+      }),
+    };
+  });
+  return {
+    meta: {
+      ...lm, status: 'saved', status_title: label, version: v.version, readiness: null, generated_at: new Date().toISOString(),
+      saved: { id: v.id, kind: v.kind, label, at: v.created_at || null, fingerprint: v.fingerprint || null, version: v.version },
+    },
+    summary: v?.snapshot?.summary || '',
+    sections,
+    cost: null, checks: [], decisions: [], sponsor: null,
+    review: review && review.scores ? { score: review.score ?? null, scores: review.scores, notes: review.notes || {}, note: review.note || null, priority: live?.review?.priority || null } : null,
+    rubric: live?.rubric || [],
+  };
+}

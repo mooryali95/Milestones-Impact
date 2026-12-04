@@ -147,10 +147,11 @@ function Meter({ value, min }) {
 // keepReadiness: قراءة داخلية (الخبير) تبقي الجاهزية
 // kind: 'working' ملف العمل الكامل، أو 'institutional' الوثيقة المؤسسية؛ المحجوبة تعيد { blocked, message }
 // annex: ملحق المراجع بطلب صريح (المرحلة 21)، تمرره شاشة الخبير وحدها. دونه لا يُرسم ولو حملت الوثيقة الحقل
-export async function openCapstoneDoc(doc, win = window.open('', '_blank'), { keepReadiness = false, kind = 'working', annex = false, pdf = null, stage = null } = {}) {
+// appendix: false يطبع بلا ملحق «ما ينقص» (ملف نسخة محفوظة من لقطتها، المرحلة الرابعة)، وبلاه افتراض النوع كما كان
+export async function openCapstoneDoc(doc, win = window.open('', '_blank'), { keepReadiness = false, kind = 'working', annex = false, appendix = undefined, pdf = null, stage = null } = {}) {
   const [{ writeDocument }, { withoutReadiness }, { renderInitiative }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/capstone.js'), import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/stage-stamp.js')]);
   // نسخة تخرج من المنصة (طباعة المشارك، ورابط الراعي): بلا نسبة الجاهزية (قرار المالك 2026-11-24). الختم من حالة الوثيقة (stage)
-  const r0 = renderInitiative(keepReadiness ? doc : withoutReadiness(doc), kind, { annex });
+  const r0 = renderInitiative(keepReadiness ? doc : withoutReadiness(doc), kind, { annex, ...(appendix === false ? { appendix: false } : {}) });
   const r = r0.blocked ? r0 : stampByStage(r0, stage);
   if (r.blocked) { win?.close(); return r; }
   // pdf: تذكرة مربوطة ببصمة هذه الوثيقة من النقطة التي أعادتها، فيأخذ زر «تحميل PDF» المسار المتجهي ولو كانت معتمدة
@@ -794,13 +795,18 @@ export function DocJourneyCard() {
       {j && (!j.items.length ? <p className="muted small">{JOURNEY_AR.empty}</p> : (
         <ol className="small" data-testid="journey-items">{j.items.map((x, i) => <li key={i}><b>{dateAr(x.at)}</b> · {x.label}</li>)}</ol>
       ))}
+      {/* تقرير النمو (المرحلة الرابعة): من خط الأساس إلى آخر تقييم، بأسماء المستويات وحدها بلا نسب ولا درجات */}
       {j?.growth && (
-        <div data-testid="journey-growth">
+        <div className="stack" style={{ gap: 4 }} data-testid="journey-growth">
           <b className="small">{JOURNEY_AR.growth}</b>
           <p className="muted small">{JOURNEY_AR.growthNote}</p>
-          <ul className="small">{j.growth.dims.map((g) => <li key={g.key}><b>{g.title}:</b> {g.from} ← {g.to} <span className="muted">({TREND_AR[g.trend]})</span></li>)}</ul>
+          {j.growth.summary_ar && <p className="small" data-testid="journey-growth-summary">{j.growth.summary_ar}</p>}
+          <table className="small cp-growth"><thead><tr>{JOURNEY_AR.growthCols.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+            <tbody>{j.growth.dims.map((g) => <tr key={g.key}><th scope="row">{g.title}</th><td>{g.from}</td><td>{g.to}</td><td>{TREND_AR[g.trend]}</td></tr>)}</tbody></table>
         </div>
       )}
+      {/* قبل الاعتماد ولخط أساس قُيّم وحده (growth_later من الخادم): وإلا لا يُعرض شيء */}
+      {j && !j.growth && j.growth_later && <p className="muted small">{JOURNEY_AR.growthEmpty}</p>}
     </details>
   );
 }

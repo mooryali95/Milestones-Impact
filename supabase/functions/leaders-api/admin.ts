@@ -7,6 +7,7 @@ import { cleanLogoData } from './svg-clean.js';
 import { BULK_REVIEW_REFUSED_AR, reviewClass } from './review-class.js';
 import { placeQuietly } from './cohort-intake.ts';
 import { hasSecondFactor } from '../_shared/second_factor.js';
+import { slideExpiry } from '../_shared/admin-session.js';
 import { baselineMinutes } from './assessment-time.ts';
 import { alertOps, all, allFor, approvedMail, audit, CONFIG, decidersOf, stageMoveMail, ERASE_DONE_SUBJECT, eraseDoneMail, mailWindow, resolveNotes, retakeMail, reviewMail, BUCKET, db, Fail, hash, must, publicDb, mailLater, sendMail, storage, secretEquals } from './core.ts';
 import { orgCurrentCohort } from './cohort-intake.js';
@@ -87,6 +88,10 @@ export async function adminFromToken(token: unknown): Promise<Admin> {
   if (!live || live.is_active === false) throw new Fail('جلسة الإدارة منتهية', 401, 'session');
   // كما في admin-api: حساب «مفتاح المرور وحده» لا تُقبل له إلا جلسة مفتاح مرور (لا رمز بريد ولا TOTP)
   if (live.passkey_only && s.meta?.method !== 'passkey') throw new Fail('جلسة الإدارة منتهية', 401, 'session');
+  // الانزلاق نفسه الذي في admin-api (_shared/admin-session.js): العمل في تطبيق القادة يبقي الجلسة حية حتى سقفها المطلق.
+  // تعذّر كتابة التمديد لا يُسقط الطلب: الجلسة ما زالت صالحة الآن
+  const slid = slideExpiry({ expiresAt: s.expires_at, meta: s.meta });
+  if (slid) { try { await publicDb.from('api_sessions').update({ expires_at: slid }).eq('token_hash', sessionHash).eq('kind', 'admin'); } catch { /* */ } }
   return { email: String(live.email || s.meta?.email || ''), role: live.role_id as Admin['role'], method: s.meta?.method, id: String(s.subject), owner: !!live.is_owner, sessionHash };
 }
 

@@ -18,6 +18,7 @@ const preload = {
   participants: { success: true, items: [{ id: 'p1', name: 'خالد العتيبي', cohort: 'دفعة نوفمبر', advisor: true, level_ar: 'متوسط', approved: true, progress: 40, late: 0, needs: 1 }], cohorts: [] },
   peers: { success: true, advisor: false, cohorts: [], items: [], pending: 0 },
   sus: { success: true, ready: true, due: false, answered: false },
+  second: { success: true, items: [] },
 };
 
 async function mount(page, dashboard, { delay = 0 } = {}) {
