@@ -3420,7 +3420,7 @@ export function companionAllowed(org, cohort) {
 }
 
 // حقول النموذج التعليمي: قائمة مضبوطة الأنواع، بمفاتيح ثابتة لا تتغير بتغيير العنوان
-const FIELD_TYPES = new Set(['text', 'textarea', 'select', 'table']);
+const FIELD_TYPES = new Set(['text', 'textarea', 'select', 'table', 'date']);
 // fail: يرمي خطأ المستدعي (Fail في الخادم). يحفظ كل خاصية تقرؤها fieldsFor، فلا يُسقط حفظ اللوحة شرط إلزام أو مستوى
 /** @param {unknown} input @param {(m: string) => never} [fail] */
 export function cleanModelFieldsOf(input, fail = (m) => { throw new Error(m); }) {
@@ -3464,6 +3464,10 @@ export function cleanModelFieldsOf(input, fail = (m) => { throw new Error(m); })
     if (scopes.length && scopes.length < SCOPES.length) out.scopes = [...new Set(scopes)];
     // حقل اسم المشروع يأخذ قيمته من بطاقة المبادرة، فلا يكتبه المشارك مرتين
     if (type === 'text' && f?.bind === 'initiative') out.bind = 'initiative';
+    // اتفاق التعلم: الراعي من البطاقة (bind sponsor)، والإجابة القديمة تبقى إن كُتبت (keep)، والموعد تاريخ قادم (future)
+    if (type === 'text' && f?.bind === 'sponsor') out.bind = 'sponsor';
+    if (out.bind && f?.keep === true) out.keep = true;
+    if (type === 'date' && f?.future === true) out.future = true;
     // حقل تعمق المسار: يظهر لمن بُعد النموذج محور الأولوية في مساره فقط
     if (f?.track === true) out.track = true;
     // مطلوب من مستوى بعينه فأعلى، ظاهر لمن دونه اختياريًا (fieldsFor)، وعنوان مجموعة يسبق الحقل في ورقة العمل

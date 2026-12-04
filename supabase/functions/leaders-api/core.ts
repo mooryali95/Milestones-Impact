@@ -367,7 +367,7 @@ export async function unsubscribeRequest(req: Request, token: string) {
 // المحجوب لا يدخل الطابور ولا يُعاد، ويُسجَّل mail.suppressed. القوالب باقية، وإعادة أي موضوع بحذفه من هنا
 // قائمة البريد المركزية (تصور ضبط التنبيهات): البريد للأمان، وما ينتظر فعل المستخدم، والمواعيد، والنتائج النهائية، والسجلات المالية والقانونية.
 // كل موضوع لم يُدرج في MAIL_SEND_TOPICS يُكتب في مركز الرسائل وحده، فلا يعود بريد إعلامي بإضافة شفرة جديدة. الرسالة بلا موضوع تبقى على حالها.
-export const MAIL_SEND_TOPICS: readonly string[] = Object.freeze(['review-returned', 'model-returned', 'capstone-notes', 'sponsor-declined']);
+export const MAIL_SEND_TOPICS: readonly string[] = Object.freeze(['review-returned', 'model-returned', 'capstone-notes', 'sponsor-declined', 'agreement-confirm']);
 export const MAIL_TOPIC_POLICY: Record<string, 'off' | 'platform'> = Object.freeze({
   'org-access': 'off', 'sponsor-approved': 'platform',
   'review-approved': 'platform', 'model-approved': 'platform', 'stage-move': 'platform', 'track-change': 'platform',

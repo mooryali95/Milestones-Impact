@@ -55,6 +55,7 @@ import { visibilityOfCohort, visibilityOfParticipant } from './visibility.ts';
 import { examplesView, resolveVisibility } from './visibility.js';
 import { features } from './features.ts';
 import { stageWindows, personalCohort, trackWindows } from './stage-windows.js';
+import { AGREEMENT_KEY, agreementIntroAr, pastDueFields } from './learning-agreement.js';
 import { FINAL_COMPONENT_AR, finalBreakdown } from './final.js';
 import { cohortDays, configForFormula, passChecklist, passFormulaOf, passTallyAr, trainingFacts } from './pass.js';
 import { canReplaceFile, fileAnswers, REPLACE_REFUSED_AR } from './upload-file.js';
@@ -1638,7 +1639,17 @@ async function importsFor(p: any, fields: any[]) {
   return out;
 }
 
-async function cohortStartOf(p: any): Promise<string | null> {
+// بداية نافذة التدريب للمشارك من خطة دفعته (personalCohort وstageWindows، كما تقرؤها رحلته)، أو null بلا جدول
+async function trainingFromOf(p: any): Promise<string | null> {
+  try {
+    const def: any = await journeyDefinition(p);
+    const mine = personalCohort(def.cohort || {}, p.is_demo ? null : (p.joined_at || p.created_at || null));
+    if (!mine?.starts_on || mine?.is_default) return null;
+    return (stageWindows(def.stages, mine) as Record<string, any>).training?.from || null;
+  } catch { return null; }
+}
+
+export async function cohortStartOf(p: any): Promise<string | null> {
   try {
     const { cohort } = await cohortOf(p);
     const c: any = cohort;
@@ -1655,7 +1666,7 @@ export async function modelGet(p: any, b: Body) {
     m.capstone_sort != null ? examplesFor(p) : null,
   ]);
   // مرساة الأسابيع (م6.4): بداية دفعة المشارك إن كانت لها بداية وليست المفتوحة العامة، وإلا تبقى الأسابيع أرقامًا
-  const cohortStart = m.capstone_sort != null ? await cohortStartOf(p) : null;
+  const cohortStart = m.capstone_sort != null || m.key === AGREEMENT_KEY ? await cohortStartOf(p) : null;
   const status = edit?.status ?? null;
   // من يراجع نماذجه: مستشاره، وبلاه فريق البرنامج (model-review.js). تعذّر القراءة يبقي النص الافتراضي (المستشار)
   const reviewer = reviewerKind(await advisorOf(p).catch(() => ({ id: '?' })));
@@ -1666,6 +1677,10 @@ export async function modelGet(p: any, b: Body) {
   return {
     // الهدف الأكبر من البطاقة لحقل مربوط به (bind: 'objective')، يعرضه النموذج للقراءة وحدها
     objective: m.key === CHARTER_KEY ? null : binds.objective,
+    // اتفاق التعلم: الراعي من البطاقة للقراءة، وسطر المقدمة بحسب بدء التدريب (learning-agreement.js)
+    ...(m.key === AGREEMENT_KEY ? { sponsor: binds.sponsor, intro_ar: agreementIntroAr(await trainingFromOf(p)),
+      // تأكيد المدير الاختياري (المرحلة 2): تعذّر قراءته لا يوقف البطاقة
+      manager_confirm: await import('./agreement-confirm.ts').then((A) => A.confirmFor(p)).catch(() => ({ enabled: false })) } : {}),
     // sector: قطاع المشارك من ملفه، يختار به التطبيق المثال المحلول الأقرب (leaders-app/src/guide.js)
     success: true, model: m, submission, initiative, sector: p.sector || null, examples, reviewer,
     // نطاق العمل: تعرض البطاقة اختياره في أعلاها إن كان فارغًا (متابعة التخفيف)
@@ -1697,7 +1712,7 @@ export async function examplesFor(p: any) {
 export async function modelSave(p: any, b: Body) {
   const m = await typedModel(p, await myModel(p, b.id));
   const [{ data: prev }, binds, edit] = await Promise.all([
-    db.from('model_submissions').select('id, status').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle(),
+    db.from('model_submissions').select('id, status, answers').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle(),
     m.key === CHARTER_KEY ? null : charterBindsFor(p.id),
     m.capstone_sort != null ? capstoneEdit(p) : null,
   ]);
@@ -1718,6 +1733,13 @@ export async function modelSave(p: any, b: Body) {
   if (tf && tv && !(tf.options || []).includes(tv)) throw new Fail('هذا النوع غير متاح في برنامجك. اختر نوعًا من القائمة', 400, 'type_unavailable');
   // الحقل المربوط باسم المبادرة لا يُكتب هنا: يأتي من بطاقة المبادرة دائمًا
   const answers = bindAnswers(m.fields, cleanAnswers(m.fields, b.answers), binds);
+  // المربوط المحفوظ (keep، اتفاق التعلم): يبقى ما كتبه المشارك قبل الربط من الصف المخزن وحده، ولا يُقبل من العميل،
+  // ولا تُخزَّن قيمة البطاقة فيه (مصدرها البطاقة، يعرضها modelGet). فلا يُكتب حقل للقراءة، ولا تبقى نسخة قديمة من البطاقة
+  for (const f of m.fields) {
+    if (!f?.bind || !f.keep) continue;
+    const kept = (prev as any)?.answers?.[f.key];
+    if (String(kept ?? '').trim()) answers[f.key] = kept; else delete answers[f.key];
+  }
   const submit = !!b.submit;
   if (submit) {
     const missing = missingFields(m.fields, answers);
@@ -1725,6 +1747,9 @@ export async function modelSave(p: any, b: Body) {
     // بوابة الجودة (H7، submit-quality.js): ما يقوم مقام الفراغ والعبث لا يكمل حقلًا إلزاميًا
     const weak = qualityBlockers(m.fields, answers);
     if (weak.length) throw new Fail(`راجع قبل التسليم: ${weak.join('؛ ')}`, 400, 'low_quality');
+    // موعد يُطلب قادمًا (future، موعد مراجعة اتفاق التعلم): لا يُسلَّم بموعد مضى. الأسبوع يُقرأ من بداية الدفعة إن عُرفت
+    const past = m.fields.some((f: any) => f?.future === true) ? pastDueFields(m.fields, answers, Date.now(), await cohortStartOf(p)) : [];
+    if (past.length) throw new Fail(`اختر موعدًا بعد اليوم: ${past.join('، ')}`, 400, 'past_date');
   }
   const row: Body = { participant_id: p.id, model_id: m.id, answers, updated_at: new Date().toISOString() };
   if (submit) Object.assign(row, { status: 'submitted', submitted_at: new Date().toISOString() });

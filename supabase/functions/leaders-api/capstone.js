@@ -387,17 +387,20 @@ export function trackProject(models, levels, scope, priority, kept = null) {
 
 // الحقول المربوطة تأخذ قيمتها من المصدر وتُقفل، فلا تُكتب مرتين. src: اسم المبادرة نصًا (الصيغة الأولى)،
 // أو مصادر البطاقة كلها { initiative, objective } (charterBinds)، فيُقرأ الهدف من «الهدف الأكبر» للتأسيسي (م3)
-/** @param {any[]} fields @param {any} answers @param {string | null | { initiative?: string | null, objective?: string | null }} src */
+/** @param {any[]} fields @param {any} answers @param {string | null | { initiative?: string | null, objective?: string | null, sponsor?: string | null }} src */
 export function bindAnswers(fields, answers, src) {
   const out = { ...(answers || {}) };
   /** @type {Record<string, any>} */
   const from = src && typeof src === 'object' ? src : { initiative: src };
-  for (const f of fields || []) if (f.bind && from[f.bind]) out[f.key] = from[f.bind];
+  // keep: ما كتبه المشارك قبل الربط يبقى كما هو ولا يُستبدل (اتفاق التعلم)، والواجهة تعرض المصدر بجانبه
+  for (const f of fields || []) if (f.bind && from[f.bind] && !(f.keep && String(out[f.key] ?? '').trim())) out[f.key] = from[f.bind];
   return out;
 }
 // مصادر الربط من إجابات البطاقة: اسم المبادرة وهدفها الأكبر. مصدر واحد للخادم (الوثيقة وحفظ النموذج) والاختبارات
 /** @param {any} charterAnswers */
-export const charterBinds = (charterAnswers) => ({ initiative: initiativeOf(charterAnswers), objective: String(charterAnswers?.objective || '').trim() || null });
+// sponsor: الراعي كما كتبه في البطاقة (اسمه أو منصبه)، يعرضه اتفاق التعلم للقراءة. بريده لا يُنقل
+export const charterBinds = (charterAnswers) => ({ initiative: initiativeOf(charterAnswers), objective: String(charterAnswers?.objective || '').trim() || null,
+  sponsor: String(charterAnswers?.sponsor || '').trim().slice(0, 300) || null });
 
 // اسم المبادرة من مصدره الوحيد: حقل title في بطاقة المبادرة
 export const initiativeOf = (charterAnswers) => String(charterAnswers?.title || '').trim() || null;
