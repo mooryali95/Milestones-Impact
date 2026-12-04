@@ -39,19 +39,23 @@ revoke all on leaders.capstone_change_requests from anon, authenticated;
 revoke all on leaders.capstone_change_requests from service_role;
 grant select, insert, update, delete on leaders.capstone_change_requests to service_role;
 
--- الطلب سجل: نطاقه وسببه وموعده ومصدره لا تتغير بعد إنشائه، والحالة تمضي من open إلى closed أو cancelled وحده
+-- الطلب سجل: نطاقه وسببه وموعده ومصدره لا تتغير بعد إنشائه، والحالة تمضي من open إلى closed أو cancelled وحده.
+-- يمر بلا رد: نقل الطلب إلى حساب آخر (participant_id، به يدمج merge_participants الحسابين ويفكهما unmerge_participants)،
+-- وإفراغ رابط النسخة إذا حُذفت النسخة (on delete set null في version_id وclose_version_id)
 create or replace function leaders.capstone_change_requests_guard() returns trigger
   language plpgsql set search_path = leaders, pg_temp as $$
 begin
-  if new.participant_id is distinct from old.participant_id or new.scope is distinct from old.scope
+  if new.scope is distinct from old.scope
      or new.chapters is distinct from old.chapters or new.reason is distinct from old.reason
      or new.notes is distinct from old.notes or new.due_date is distinct from old.due_date
      or new.source is distinct from old.source or new.created_by is distinct from old.created_by
-     or new.created_at is distinct from old.created_at or new.version_id is distinct from old.version_id then
+     or new.created_at is distinct from old.created_at
+     or (new.version_id is distinct from old.version_id and new.version_id is not null) then
     raise exception 'capstone_change_requests: الطلب لا يُعدَّل بعد إنشائه' using errcode = '55000';
   end if;
   if old.status <> 'open' and (new.status is distinct from old.status or new.closed_at is distinct from old.closed_at
-     or new.closed_by is distinct from old.closed_by or new.close_version_id is distinct from old.close_version_id) then
+     or new.closed_by is distinct from old.closed_by
+     or (new.close_version_id is distinct from old.close_version_id and new.close_version_id is not null)) then
     raise exception 'capstone_change_requests: الطلب المغلق لا يُعاد فتحه' using errcode = '55000';
   end if;
   return new;
@@ -66,4 +70,4 @@ alter table leaders.capstone_assessments drop constraint if exists capstone_asse
 alter table leaders.capstone_assessments add constraint capstone_assessments_decision_check
   check (decision in ('accept', 'return', 'rescore', 'uphold', 'update_accept', 'update_keep', 'baseline', 'request'));
 
-insert into leaders.schema_migrations (name) values ('20261203130200_leaders_capstone_change_requests') on conflict do nothing;
+insert into leaders.schema_migrations (name) values ('20261204100200_leaders_capstone_change_requests') on conflict do nothing;

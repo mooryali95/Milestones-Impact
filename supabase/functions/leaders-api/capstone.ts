@@ -10,7 +10,7 @@
 import { actionDeadline, audit, CONFIG, decidersOf, resolveNotes, db, Fail, hash, logConsent, mailButton, must, randomToken, reviewMail, sendMail } from './core.ts';
 import { bdi, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, openChangeRequestOf, participantPriority } from './participant.ts';
-import { CHANGE_REQUEST_AR, changeRequestView, chapterOpen, cleanChangeRequest, dueLineAr } from './capstone-change-request.js';
+import { CHANGE_REQUEST_AR, changeRequestView, chapterOpen, cleanChangeRequest, dueLineAr, SUMMARY_CHAPTER } from './capstone-change-request.js';
 import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, cohortsMany, contentLevelsFor, defaultProgramId, programEndOf } from './programs.ts';
 import { capstoneEndState, finalConfig, projectShare, todayUtc } from './final.js';
 import { emailsOf } from './account-emails.ts';
@@ -252,6 +252,7 @@ export async function get(p: any) {
     sections: d.sections.map(sectionView).map((x: any) => ({ ...x, new: (fresh.chapter || []).includes(x.key), new_fields: (fresh.field || []).filter((k: string) => k.startsWith(`${x.key}.`)).map((k: string) => k.slice(x.key.length + 1)),
       ...(openReq && x.key !== CHARTER_KEY && !chapterOpen(openReq, x.key) ? { outside: true } : {}) })),
     change_request: openReq ? changeRequestView(openReq, reqChapters, todayUtc(), 'participant') : null,
+    ...(openReq && !chapterOpen(openReq, SUMMARY_CHAPTER.key) ? { summary_outside: true } : {}),
     checks: d.checks, readiness: d.readiness, ready_min: d.cfg.ready_min,
     // ملخص مقترح من البطاقة لمن كثافته summary: auto (spine.js densityFor)؛ لا يُحفظ حتى يحفظه المشارك
     summary_draft: summaryFromCard(d.charter),
@@ -288,6 +289,8 @@ export async function get(p: any) {
 export async function saveSummary(p: any, b: Body) {
   const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
   if (CAPSTONE_LOCKED.includes(c?.status) && !coreEditable(c?.status, pendingOf(c))) throw new Fail('الوثيقة عند المراجعة أو معتمدة، فلا تُعدَّل الآن', 409, 'capstone_locked');
+  // طلب تعديل بفصول محددة لا يشمل الملخص: يبقى كما هو كالفصل خارج النطاق (participant.ts modelSave)
+  if (c?.status === 'returned' && !chapterOpen(await openChangeRequestOf(p.id, true), SUMMARY_CHAPTER.key)) throw new Fail(CHANGE_REQUEST_AR.summaryOutside, 409, 'chapter_outside');
   const summary = String(b.summary ?? '').trim().slice(0, 3000) || null;
   must(await db.from('capstones').upsert({ participant_id: p.id, summary_ar: summary, updated_at: new Date().toISOString() }, { onConflict: 'participant_id' }));
   refreshReadinessLater(p);
@@ -332,13 +335,13 @@ export async function recordVersion(participantId: string, kind: 'submit' | 'app
   }
 }
 
-// ── طلب التعديل (الوثيقة الحية، المرحلة الثانية، الترحيل 20261203130200) ──
+// ── طلب التعديل (الوثيقة الحية، المرحلة الثانية، الترحيل 20261204100200) ──
 // القرار الثالث في لوحة القرار: إعادة بالمسار نفسه (status returned، وجولاتها من max_revisions) ومعها نطاق وموعد ومصدر.
 // الطلب المفتوح يقفل ما خارج نطاقه (participant.ts modelSave)، ويُغلق عند الإرسال التالي بنسخة التسليم. كل كتابة هنا متسامحة:
 // قبل الترحيل تمضي الإعادة كما كانت والوثيقة كلها مفتوحة
 const REQUEST_SOURCE = (by: string) => (by === 'admin' ? 'admin' : 'expert');
-// فصول الوثيقة التي يُطلب تعديلها: فصولها بلا البطاقة (بوابة تُراجَع وحدها)
-const requestChapters = (sections: any[]) => (sections || []).filter((s: any) => s.model?.key && s.model.key !== CHARTER_KEY).map((s: any) => ({ key: s.model.key, title: s.model.title_ar }));
+// فصول الوثيقة التي يُطلب تعديلها: فصولها بلا البطاقة (بوابة تُراجَع وحدها)، ثم الملخص التنفيذي
+const requestChapters = (sections: any[]) => [...(sections || []).filter((s: any) => s.model?.key && s.model.key !== CHARTER_KEY).map((s: any) => ({ key: s.model.key, title: s.model.title_ar })), { ...SUMMARY_CHAPTER }];
 async function requestsOf(participantId: string): Promise<any[]> {
   const r: any = await db.from('capstone_change_requests').select('id, status, close_version_id, created_at').eq('participant_id', participantId).order('created_at');
   if (r.error) { if (!missingTable(r.error)) console.error('capstone change requests:', r.error.message || r.error); return []; }
@@ -380,7 +383,7 @@ export async function changeRequestPanel(participantId: string, status: string |
     return null;
   }
 }
-// ── سجل التقييمات (الوثيقة الحية، المرحلة صفر، الترحيل 20261203130000): صف يُضاف مع كل مراجعة أو قرار ولا يُعدَّل ──
+// ── سجل التقييمات (الوثيقة الحية، المرحلة صفر، الترحيل 20261204100000): صف يُضاف مع كل مراجعة أو قرار ولا يُعدَّل ──
 // يُكتب بعد أن ينجح القرار نفسه، ومعه السلوك القائم كما هو: capstones تبقى الحكم الحالي. تعذّر الكتابة (قبل الترحيل)
 // لا يُفشل القرار، ويُسجَّل في السجل وحده. الصف مربوط بآخر نسخة يوم القرار، وهي ما قُيّم: نسخة الإرسال عند المراجعة،
 // ونسخة التحديث أو المقترح المرفوض عند قرار التحديث، والنسخة القائمة عند التظلم
@@ -419,7 +422,7 @@ export async function changesFor(participantId: string) {
   }
 }
 
-// ── خط الأساس والمسيرة (الوثيقة الحية، المرحلة الأولى، قرار المالك 2026-12-03، الترحيل 20261203130100) ──
+// ── خط الأساس والمسيرة (الوثيقة الحية، المرحلة الأولى، قرار المالك 2026-12-03، الترحيل 20261204100100) ──
 // خط الأساس نسخة baseline: تُجمَّد مرة عند اعتماد البطاقة (auto)، أو «معاد بناؤه» من أقدم نسخة محفوظة لمن سبق ذلك (rebuilt)،
 // وتعيد الإدارة تحديده بسبب مكتوب (reset) فيبقى القديم مؤرشفًا. المسيرة والمقارنة تُحسبان عند العرض (capstone-journey.js) ولا تُخزَّنان.
 // قبل الترحيل: التجميد يُسجَّل في السجل ولا يُفشل اعتمادًا ولا تقديمًا، والمسيرة تُقرأ بلا وسم

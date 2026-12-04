@@ -242,9 +242,9 @@ export const MIGRATIONS = [
   '20261202100000_initiatives_list',
   '20261202100100_initiatives_audit_idx',
   '20261203150000_ecosystem_grants',
-  '20261203130000_leaders_capstone_assessments',
-  '20261203130100_leaders_capstone_baseline',
-  '20261203130200_leaders_capstone_change_requests',
+  '20261204100000_leaders_capstone_assessments',
+  '20261204100100_leaders_capstone_baseline',
+  '20261204100200_leaders_capstone_change_requests',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -397,7 +397,7 @@ export const MIGRATION_GATES = {
   '20261202100000_initiatives_list': ["tolerant", "فهارس قراءة وحدها، والقائمة تعمل قبلها كما بعدها بلا فرق إلا في الزمن"],
   '20261202100100_initiatives_audit_idx': ["tolerant", "فهرس قراءة وحده على سجل التدقيق، والقائمة تعمل قبله كما بعده بلا فرق إلا في الزمن"],
   '20261203150000_ecosystem_grants': ["tolerant", "leaders-api (eco.ts) وadmin-api (eco-grants) يتحملان غياب الجدول والدوال: الاستحقاق يبقى من البرنامج وحده ولا يظهر قسم المنح"],
-  '20261203130000_leaders_capstone_assessments': ["tolerant", "جدول جديد فارغ يُضاف إليه بعد كل مراجعة أو قرار، والكتابة متسامحة (capstone.ts recordAssessment) فلا يتوقف قرار قبله"],
-  '20261203130100_leaders_capstone_baseline': ["tolerant", "الخط يُجمَّد ويُقرأ بكتابة متسامحة (capstone.ts freezeBaseline وjourneyFor)، فالاعتماد والتقديم والقرار تمضي قبله كما كانت"],
-  '20261203130200_leaders_capstone_change_requests': ["tolerant", "الطلب يُكتب ويُقرأ بكتابة متسامحة (capstone.ts changeRequestOf وopenRequestFor)، فالإعادة والتقديم تمضي قبله كما كانت"],
+  '20261204100000_leaders_capstone_assessments': ["tolerant", "جدول جديد فارغ يُضاف إليه بعد كل مراجعة أو قرار، والكتابة متسامحة (capstone.ts recordAssessment) فلا يتوقف قرار قبله"],
+  '20261204100100_leaders_capstone_baseline': ["tolerant", "الخط يُجمَّد ويُقرأ بكتابة متسامحة (capstone.ts freezeBaseline وjourneyFor)، فالاعتماد والتقديم والقرار تمضي قبله كما كانت"],
+  '20261204100200_leaders_capstone_change_requests': ["tolerant", "الطلب يُكتب ويُقرأ بكتابة متسامحة (capstone.ts changeRequestOf وopenRequestFor)، فالإعادة والتقديم تمضي قبله كما كانت"],
 };

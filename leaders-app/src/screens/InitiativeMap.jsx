@@ -8,20 +8,21 @@ import '../spine.css';
 import { MEANING, chapterInfo } from '../../../supabase/content/initiative-guide/v1/anatomy.js';
 import { CHAPTER_STATUS_AR, SUBMISSION_STATUS } from '../../../supabase/functions/leaders-api/labels.js';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
+import { CHANGE_REQUEST_AR } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { cardPasses, dateAr, isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
 import { changedSinceRead, chapterState, checksOn, readByExpert, spineSummary, closingLine, closingTitle, STATE_AR, STATE_ORDER, unitsFor, unitState } from '../../../supabase/content/initiative-guide/v1/spine.js';
 
 // حالة الفصل بلون واحد في الشريط والقائمة: مكتمل، أو قيد العمل، أو معاد، أو لم يبدأ
 // optional: فصل لا حقل مطلوبًا فيه للمشارك (لا يُحسب في الجاهزية)، فلا يقال عنه «مكتمل»
-export const chapterTone = (s) => (s.status === 'returned' ? 'bad' : s.optional || s.later ? 'opt' : s.complete ? 'ok' : s.status === 'draft' || s.status === 'submitted' ? 'warn' : 'idle');
+export const chapterTone = (s) => (s.outside ? 'locked' : s.status === 'returned' ? 'bad' : s.optional || s.later ? 'opt' : s.complete ? 'ok' : s.status === 'draft' || s.status === 'submitted' ? 'warn' : 'idle');
 // الحالات من المصدر الواحد (labels.js)، و«مكتمل» و«اختياري» وصف للجاهزية لا حالة تقديم
-const TONE_AR = { ok: 'مكتمل', warn: CHAPTER_STATUS_AR.draft, bad: SUBMISSION_STATUS.returned, idle: CHAPTER_STATUS_AR.empty, opt: 'اختياري' };
+const TONE_AR = { ok: 'مكتمل', warn: CHAPTER_STATUS_AR.draft, bad: SUBMISSION_STATUS.returned, idle: CHAPTER_STATUS_AR.empty, opt: 'اختياري', locked: CHANGE_REQUEST_AR.locked };
 /** الفصول التي تُحسب في الاكتمال والجاهزية */
 // الختامي المفتوح خارج التقديم الأول (later) لا يُعد في الفصول المحسوبة، كالاختياري
 export const countedChapters = (sections) => (sections || []).filter((s) => !s.optional && !s.later && !isClosingSection(s));
 
-/** الفصل التالي المقترح: أول فصل معاد، وإلا أول فصل لم يكتمل بترتيب الوثيقة */
-export const nextChapter = (sections) => (sections || []).find((s) => s.status === 'returned') || (sections || []).find((s) => !s.complete && !s.optional && !isClosingSection(s)) || null;
+/** الفصل التالي المقترح: أول فصل معاد، وإلا أول فصل لم يكتمل بترتيب الوثيقة. الفصل خارج طلب التعديل (outside) لا يُقترح */
+export const nextChapter = (all) => { const sections = (all || []).filter((s) => !s.outside); return sections.find((s) => s.status === 'returned') || sections.find((s) => !s.complete && !s.optional && !isClosingSection(s)) || null; };
 
 /** إحالة الفصل في الكتاب بصيغة يفهمها الكتاب، أو null */
 export function bookRef(section) {
@@ -103,6 +104,8 @@ function ClosingGroup({ items, current, busy, onOpen }) {
 export function Spine({ sections, checks = [], card = null, status = 'draft', current = null, busy = false, onOpen, onHandbook = null, expert = false, fresh = [], lensLine = null, checkMap = CHECK_CHAPTERS }) {
   const [sheet, setSheet] = useState(false);
   const sum = spineSummary(sections);
+  // طلب تعديل بفصول محددة: «التالي» من الفصول المفتوحة وحدها، وما خارجها يُقرأ ويُوسم مقفلًا
+  const next = sections.some((x) => x.outside) ? spineSummary(sections.filter((x) => !x.outside)).next : sum.next;
   const units = unitsFor(sections).filter((u) => !u.items.every(isClosingSection));
   const closing = unitsFor(sections).flatMap((u) => u.items).filter(isClosingSection);
   const gates = gatesOf(card, status);
@@ -127,7 +130,7 @@ export function Spine({ sections, checks = [], card = null, status = 'draft', cu
                   data-chapter={x.key} data-state={cs}>
                   <i className="sp-dot" aria-hidden="true" />
                   <span className="sp-t">{x.n}. {x.title}</span>
-                  <small className="sp-st">{x.deferred ? `مقفل: ${x.deferred_ar}${x.opens_at ? ` (${dateAr(x.opens_at)})` : ''}` : x.optional && cs !== 'done' ? 'اختياري' : STATE_AR[cs]}{!expert && readByExpert(x) ? ' · قرأه خبيرك' : ''}</small>
+                  <small className="sp-st">{x.outside ? CHANGE_REQUEST_AR.locked : x.deferred ? `مقفل: ${x.deferred_ar}${x.opens_at ? ` (${dateAr(x.opens_at)})` : ''}` : x.optional && cs !== 'done' ? 'اختياري' : STATE_AR[cs]}{!expert && readByExpert(x) ? ' · قرأه خبيرك' : ''}</small>
                   {isNew && <span className="chip gold sp-new">{expert ? 'جديد' : 'جديد في مستواك'}</span>}
                   {/* ملاحظة للتحسين لا خطأ: نص ظاهر بلون التنبيه، وعناوينها في اسم الزر نفسه لا في title وحده */}
                   {warn.length > 0 && <span className="chip warn sp-check">{warn.length === 1 ? 'ملاحظة للتحسين' : `${warn.length} ملاحظات`}<span className="sr-only">: {warn.map((w) => w.title).join('، ')}</span></span>}
@@ -150,7 +153,7 @@ export function Spine({ sections, checks = [], card = null, status = 'draft', cu
         <p className="sp-line" data-spine-line>{sum.line}</p>
         <span className="bar"><i style={{ width: `${sum.total ? Math.round((sum.done / sum.total) * 100) : 0}%` }} /></span>
         {lensLine && <p className="small muted sp-lens">{lensLine}</p>}
-        {sum.next && sum.next.id !== current && <button type="button" className="btn gold sm" disabled={busy} onClick={() => open(sum.next.id)}>{chapterState(sum.next) === 'note' ? 'افتح ملاحظة خبيرك' : chapterState(sum.next) === 'writing' ? 'تابع' : 'ابدأ'}: {sum.next.title}</button>}
+        {next && next.id !== current && <button type="button" className="btn gold sm" disabled={busy} onClick={() => open(next.id)}>{chapterState(next) === 'note' ? 'افتح ملاحظة خبيرك' : chapterState(next) === 'writing' ? 'تابع' : 'ابدأ'}: {next.title}</button>}
       </div>
       <ol className="sp-list">{rows}</ol>
       <div className="im-legend small muted">{STATE_ORDER.map((k) => <span key={k}><i className={`sp-dot ${k}`} />{STATE_AR[k]}</span>)}</div>

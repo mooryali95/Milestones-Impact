@@ -141,3 +141,29 @@ Deno.test('المشارك: الفصل خارج النطاق لا يُحفظ وي
   assertEquals((await PT.modelGet(p, { id: M1 }) as any).capstone.locked, false);
   assertEquals(t.model_submissions.map((s) => s.model_id), [M1]);
 });
+
+Deno.test('المشارك: الملخص خارج طلب بفصول لا يُحفظ، ويُحفظ إن شمله الطلب أو كان الطلب للوثيقة كلها', async () => {
+  const req = (o: Row) => ({ capstone_change_requests: [{ id: U(4), participant_id: P, status: 'open', scope: 'chapters', chapters: ['raid'], notes: {}, reason: 'س', due_date: DUE, source: 'expert', created_at: '2026-11-02T00:00:00Z', ...o }] });
+  let t = world({ cap: { status: 'returned', summary_ar: 'قديم' }, extra: req({}) });
+  await assertRejects(() => X.saveSummary(p, { summary: 'جديد' }), Error, CR.CHANGE_REQUEST_AR.summaryOutside);
+  assertEquals(t.capstones[0].summary_ar, 'قديم');
+  t = world({ cap: { status: 'returned' }, extra: req({ chapters: ['raid', CR.SUMMARY_CHAPTER.key] }) });
+  assert((await X.saveSummary(p, { summary: 'جديد' }) as any).success);
+  assertEquals(t.capstones[0].summary_ar, 'جديد');
+  t = world({ cap: { status: 'returned' }, extra: req({ scope: 'whole', chapters: [] }) });
+  assert((await X.saveSummary(p, { summary: 'كلها' }) as any).success);
+  // الملخص من فصول الطلب التي يُختار منها، والطلب يقبله
+  assertEquals(CR.cleanChangeRequest({ scope: 'chapters', chapters: ['summary'], due_date: DUE }, ['raid', 'summary'], TODAY).chapters, ['summary']);
+});
+
+Deno.test('تعذّر قراءة الطلب: الحفظ يُرد ولا يفتح الوثيقة كلها، والقراءة للعرض تمضي، وغياب الجدول قبل الترحيل لا قيد', async () => {
+  const busy = (table: string) => (table === 'capstone_change_requests' ? { code: '57014', message: 'canceling statement due to statement timeout' } : null);
+  let t = world({ cap: { status: 'returned' }, fail: busy });
+  await assertRejects(() => PT.modelSave(p, { id: M2, answers: { benefit: 'منفعة' } }), Error, CR.CHANGE_REQUEST_AR.busy);
+  await assertRejects(() => X.saveSummary(p, { summary: 'جديد' }), Error, CR.CHANGE_REQUEST_AR.busy);
+  assertEquals(t.model_submissions.length, 0);
+  assertEquals((await PT.capstoneEdit(p)).request, null, 'القراءة للعرض متسامحة');
+  t = world({ cap: { status: 'returned' }, fail: (table) => (table === 'capstone_change_requests' ? { code: '42P01', message: 'missing' } : null) });
+  assert((await PT.modelSave(p, { id: M2, answers: { benefit: 'منفعة' } }) as any).success);
+  assertEquals(t.model_submissions.length, 1);
+});

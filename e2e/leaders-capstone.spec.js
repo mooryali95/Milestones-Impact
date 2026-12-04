@@ -267,6 +267,7 @@ test('المشارك: «مطلوب تعديله قبل» بفصوله وملاح
   srv.s.ready = true;
   const base = srv.reply;
   srv.reply = (b) => (b.action === 'capstone.get' ? { ...base(b), capstone: { status: 'returned', status_title: 'معادة', summary: '', review: { note: 'الخطة تحتاج ملكية واضحة', notes: {}, by: 'advisor' } },
+    sections: base(b).sections.map((x) => (x.key === 'benefits-register' ? { ...x, outside: true } : x)), summary_outside: true,
     change_request: { scope: 'chapters', reason: 'الخطة تحتاج ملكية واضحة', due_date: '2099-01-10', overdue: false, chapters: [{ key: 'wbs', title: 'هيكل تجزئة العمل', note: 'حدد مالكًا لكل حزمة عمل' }] } } : base(b));
   await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: srv.reply(JSON.parse(r.request().postData() || '{}')) }));
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-capstone-0000000000000000'); });
@@ -278,6 +279,15 @@ test('المشارك: «مطلوب تعديله قبل» بفصوله وملاح
   await expect(card.getByRole('button', { name: 'هيكل تجزئة العمل' })).toBeVisible();
   await expect(card).toContainText('حدد مالكًا لكل حزمة عمل');
   await expect(card).not.toContainText('سجل المنافع');
+  // تعليمات واحدة: الطلب داخل بطاقة ملاحظات المستشار مكان تذييلها العام
+  const review = page.locator('.cp-review.bad');
+  await expect(review.getByTestId('change-request')).toBeVisible();
+  await expect(review).not.toContainText('عدّل الفصول ثم أعد التقديم');
+  await expect(page.getByTestId('change-request')).toHaveCount(1);
+  // الفصل خارج الطلب يُوسم مقفلًا على الخط، والملخص خارجه لا يُحرَّر (في الملحقات المطوية)
+  await expect(page.locator('.sp-node[data-chapter="benefits-register"]')).toContainText('مقفل');
+  await expect(page.getByTestId('summary-outside')).toBeAttached();
+  await expect(page.locator('textarea[aria-labelledby="cp-summary-h"]')).toBeDisabled();
 });
 
 // المرحلة 4 من مصفوفة الوثيقة بحسب المستوى: بجانب كل فصل مستوى القائد في إطاره، وموقعه منه، ومعيار مستواه

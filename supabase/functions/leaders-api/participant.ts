@@ -13,6 +13,7 @@ import { uploadRefusal, UPLOAD_PURPOSES } from './upload-limits.js';
 import { saveEffort } from './effort.ts';
 import { markAliasVerified, participantByEmail } from './account-emails.ts';
 import { assertPhoneFree, isPhoneConflict, phoneConflictFail } from './phone-guard.ts';
+import { missingTable } from './missing-column.ts';
 import { noticesFor, record as recordObservation } from './observations.ts';
 import { bannerFor } from './nudge-banner.ts';
 import { QUIZ_LOW_COUNT, QUIZ_LOW_SHARE, quizLowCount, RULES } from './notice-rules.js';
@@ -1578,24 +1579,30 @@ export const CAPSTONE_LOCKED = ['submitted', 'accepted', 'approved'];
 // طلب تحديث الجوهر المعلق بعد الاعتماد (المرحلة 4): يفتح فصول الوثيقة على الإجابات الحية نسخةَ عمل (coreEditable)،
 // وتبقى اللقطة المعتمدة هي المنشورة. قبل الترحيل لا عمود، فيُقرأ بلا طلب. cfg: إعداد البرنامج بعد القبول أو الاعتماد وحده
 // (post_approval_edits يغلق الفصل الختامي بقيمة off، المرحلة 5)، وقبلهما لا يُقرأ
-export async function capstoneEdit(p: { id: string; organization_id?: string | null }): Promise<{ status: string; pending: boolean; cfg: unknown; request: any }> {
+export async function capstoneEdit(p: { id: string; organization_id?: string | null }, strict = false): Promise<{ status: string; pending: boolean; cfg: unknown; request: any }> {
   const { data } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
   const status = (data as any)?.status || 'draft';
   const cfg = CLOSING_AFTER.includes(status) ? await capstoneSettingsOf(p) : null;
   // طلب التعديل المفتوح على الوثيقة المعادة (الوثيقة الحية، المرحلة الثانية): ما خارج نطاقه يبقى مقفلًا (chapterOpen)
-  const request = status === 'returned' ? await openChangeRequestOf(p.id) : null;
+  const request = status === 'returned' ? await openChangeRequestOf(p.id, strict) : null;
   return { status, pending: coreEditable((data as any)?.status, pendingOf(data)), cfg, request };
 }
-// طلب التعديل المفتوح للمشارك، أو null. متسامح: قبل الترحيل 20261203130200 أو عند تعذّر القراءة لا قيد، فتبقى الإعادة كما كانت
-export async function openChangeRequestOf(participantId: string): Promise<any | null> {
+// طلب التعديل المفتوح للمشارك، أو null. قبل الترحيل 20261204100200 (الجدول غائب) لا قيد، فتبقى الإعادة كما كانت.
+// تعذّر القراءة لغير ذلك: القراءة للعرض تمضي بلا طلب، والحفظ (strict) يُرد حتى لا يفتح الخطأ العابر ما لم يُطلب تعديله
+export async function openChangeRequestOf(participantId: string, strict = false): Promise<any | null> {
+  let r: any;
   try {
-    const r: any = await db.from('capstone_change_requests').select('*').eq('participant_id', participantId).eq('status', 'open').order('created_at', { ascending: false }).limit(1);
-    if (r.error) { if (!['42P01', 'PGRST205'].includes(r.error.code)) console.error('capstone change request:', r.error.message || r.error); return null; }
-    return ((r.data || []) as any[])[0] || null;
+    r = await db.from('capstone_change_requests').select('*').eq('participant_id', participantId).eq('status', 'open').order('created_at', { ascending: false }).limit(1);
   } catch (e) {
-    console.error('capstone change request:', e);
+    r = { error: e };
+  }
+  if (r.error) {
+    if (missingTable(r.error)) return null;
+    console.error('capstone change request:', r.error?.message || r.error);
+    if (strict) throw new Fail(CHANGE_REQUEST_AR.busy, 503, 'busy');
     return null;
   }
+  return ((r.data || []) as any[])[0] || null;
 }
 /** فصل الوثيقة المعادة خارج نطاق طلب التعديل المفتوح: لا يُعدَّل حتى يُغلق الطلب @param {any} m @param {any} edit */
 const outsideRequest = (m: any, edit: any) => m.capstone_sort != null && edit?.status === 'returned' && !chapterOpen(edit?.request, m.key);
@@ -1716,7 +1723,7 @@ export async function modelSave(p: any, b: Body) {
   const [{ data: prev }, binds, edit] = await Promise.all([
     db.from('model_submissions').select('id, status').eq('participant_id', p.id).eq('model_id', m.id).maybeSingle(),
     m.key === CHARTER_KEY ? null : charterBindsFor(p.id),
-    m.capstone_sort != null ? capstoneEdit(p) : null,
+    m.capstone_sort != null ? capstoneEdit(p, true) : null,
   ]);
   const status = edit?.status ?? null;
   // بطاقة المبادرة وحدها تُقفل بعد اعتمادها (بوابة)؛ بقية النماذج تبقى قابلة للتعديل بعد قراءتها وملاحظتها،

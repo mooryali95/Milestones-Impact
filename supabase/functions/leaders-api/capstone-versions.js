@@ -5,8 +5,9 @@
 // لا اسم ولا جهة ولا مستوى ولا درجة. ومعها التاريخ وصاحب الفعل في أعمدة الجدول (capstone_versions).
 // الفرق يُحسب عند العرض ولا يُخزَّن، ولا يراه إلا المستشار المسند والإدارة، ولا رقم نسخة يصل المشارك.
 import { fingerprint } from './doc-quality.js';
+import { SUMMARY_CHAPTER } from './capstone-change-request.js';
 
-// baseline: خط الأساس (الوثيقة الحية، المرحلة الأولى، الترحيل 20261203130100). لا يُقارن به المراجع آليًا ولا يُربط به قرار المراجعة
+// baseline: خط الأساس (الوثيقة الحية، المرحلة الأولى، الترحيل 20261204100100). لا يُقارن به المراجع آليًا ولا يُربط به قرار المراجعة
 export const VERSION_KINDS = ['submit', 'approve', 'update', 'baseline'];
 
 const clip = (s, n) => (s == null ? null : String(s).slice(0, n));
@@ -44,7 +45,7 @@ const empty = (v) => v == null || v === '' || (Array.isArray(v) && !v.length);
  * state: changed أو added أو removed. الخلاصة فصل باسم summary إن تغيّرت */
 export function chapterDiff(prev, next) {
   const out = [];
-  if (!same(prev?.summary || '', next?.summary || '')) out.push({ key: 'summary', title: 'الخلاصة', state: 'changed', fields: [{ key: 'summary', label: 'الخلاصة', before: prev?.summary || '', after: next?.summary || '' }] });
+  if (!same(prev?.summary || '', next?.summary || '')) out.push({ key: SUMMARY_CHAPTER.key, title: SUMMARY_CHAPTER.title, state: 'changed', fields: [{ key: 'summary', label: SUMMARY_CHAPTER.title, before: prev?.summary || '', after: next?.summary || '' }] });
   const before = new Map((prev?.sections || []).map((s) => [s.key, s]));
   const after = new Map((next?.sections || []).map((s) => [s.key, s]));
   for (const s of next?.sections || []) {

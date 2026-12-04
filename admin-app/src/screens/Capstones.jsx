@@ -295,7 +295,7 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
   };
   const send = async (decision, exceptional = false, andNext = false) => {
     if (busy) return;   // لا إرسال ثانٍ وطلب القرار جارٍ
-    if (decision === 'request' && !(await confirm(CHANGE_REQUEST_AR.confirm, summary()))) return;
+    if (decision === 'request' && !(await confirm(kind === 'sponsor_round' ? CHANGE_REQUEST_AR.confirmSponsor : CHANGE_REQUEST_AR.confirm, summary()))) return;
     if (decision === 'return' && !(await confirm(exceptional ? 'إعادة استثنائية بعد استنفاد التحسين المتاح، ويُسجَّل سببها في سجل التدقيق. متابعة؟'
       : kind === 'sponsor_round' ? 'تُعاد الوثيقة للمشارك بعد ملاحظات الراعي، ولا تُحسب من التحسين المتاح. متابعة؟'
       : 'تُعاد الوثيقة للمشارك ليحسّنها، وهذا التحسين الوحيد المتاح له. متابعة؟', summary()))) return;

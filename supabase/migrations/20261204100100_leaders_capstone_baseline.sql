@@ -50,9 +50,9 @@ insert into leaders.capstone_versions (participant_id, version, kind, origin, sn
    where not exists (select 1 from leaders.capstone_versions v where v.participant_id = b.participant_id and v.kind = 'baseline');
 
 insert into leaders.audit_log (actor_type, actor, action, entity, entity_id, after)
-  select 'system', 'migration:20261203130100', 'capstone.baseline-rebuilt', 'capstone_versions', null,
+  select 'system', 'migration:20261204100100', 'capstone.baseline-rebuilt', 'capstone_versions', null,
          jsonb_build_object('rebuilt', count(*))
     from leaders.backup_20261203_capstone_baseline
   having count(*) > 0;
 
-insert into leaders.schema_migrations (name) values ('20261203130100_leaders_capstone_baseline') on conflict do nothing;
+insert into leaders.schema_migrations (name) values ('20261204100100_leaders_capstone_baseline') on conflict do nothing;

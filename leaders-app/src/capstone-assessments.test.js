@@ -1,5 +1,5 @@
 // الوثيقة الحية، المرحلة صفر (قرار المالك 2026-12-03): أسماء مستويات واحدة للخبير والإدارة، وسلّم الوثيقة المعروض من معادلتها،
-// وسجل تقييمات يُضاف إليه ولا يُعدَّل (الترحيل 20261203130000) يُكتب مع كل مراجعة وقرار بجانب السلوك القائم
+// وسجل تقييمات يُضاف إليه ولا يُعدَّل (الترحيل 20261204100000) يُكتب مع كل مراجعة وقرار بجانب السلوك القائم
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
@@ -10,7 +10,7 @@ import { ASSESSMENT_DECISIONS, ASSESSMENT_KINDS } from '../../supabase/functions
 
 const root = join(__dirname, '../..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
-const NAME = '20261203130000_leaders_capstone_assessments';
+const NAME = '20261204100000_leaders_capstone_assessments';
 const SQL = read(`supabase/migrations/${NAME}.sql`);
 const SUPABASE = `create role anon; create role authenticated; create role service_role; create schema auth; create schema extensions;
   create table auth.users (id uuid primary key, email text);
@@ -53,7 +53,7 @@ describe('سجل التقييمات', () => {
     expect(SQL.split('\n').slice(0, 15).join('\n')).toMatch(/^-- deploy-gate: tolerant/m);
     expect(SQL).toContain(`insert into leaders.schema_migrations (name) values ('${NAME}')`);
     expect(SQL).toContain(`kind in (${ASSESSMENT_KINDS.map((k) => `'${k}'`).join(', ')})`);
-    // قرار baseline أُضيف في ترحيل المرحلة الأولى (20261203130100) الذي يوسّع القيد، فالقائمة هنا ما قبله
+    // قرار baseline أُضيف في ترحيل المرحلة الأولى (20261204100100) الذي يوسّع القيد، فالقائمة هنا ما قبله
     expect(SQL).toContain(`decision in (${ASSESSMENT_DECISIONS.filter((k) => !['baseline', 'request'].includes(k)).map((k) => `'${k}'`).join(', ')})`);
     // لا حذف ولا نقل لبيانات قائمة: أوامر الترحيل (لا تعليقه) بلا drop table ولا delete ولا truncate ولا update
     const code = SQL.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');

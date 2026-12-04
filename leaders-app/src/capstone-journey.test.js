@@ -1,6 +1,6 @@
 // الوثيقة الحية، المرحلة الأولى (قرار المالك 2026-12-03): خط الأساس (تجميد عند اعتماد البطاقة، و«معاد بناؤه» لمن سبق، وإعادة
 // تحديد بسبب يبقي القديم مؤرشفًا)، ونسخ مسماة عند المحطات، ومقارنة أي نسختين للمستشار والإدارة، و«مسيرة وثيقتك» للمشارك بالتواريخ
-// وأسماء المحطات وحدها، والنمو بأسماء المستويات. الترحيل 20261203130100
+// وأسماء المحطات وحدها، والنمو بأسماء المستويات. الترحيل 20261204100100
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
@@ -11,9 +11,9 @@ import { VERSION_KINDS } from '../../supabase/functions/leaders-api/capstone-ver
 
 const root = join(__dirname, '../..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
-const NAME = '20261203130100_leaders_capstone_baseline';
+const NAME = '20261204100100_leaders_capstone_baseline';
 const SQL = read(`supabase/migrations/${NAME}.sql`);
-const PREV = read('supabase/migrations/20261203130000_leaders_capstone_assessments.sql');
+const PREV = read('supabase/migrations/20261204100000_leaders_capstone_assessments.sql');
 const SUPABASE = `create role anon; create role authenticated; create role service_role; create schema auth; create schema extensions;
   create table auth.users (id uuid primary key, email text);
   create function auth.uid() returns uuid language sql as 'select null::uuid';

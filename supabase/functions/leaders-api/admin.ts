@@ -2264,7 +2264,7 @@ export async function reminders(b: Record<string, any>) {
 // للمدير العام وحده (superWriter في index.ts)، وبتأكيد اسم المشارك كما هو. تُحفظ نسخة كاملة في capstone_resets قبل أي حذف،
 // ثم تُحذف أجزاء المبادرة وحدها: صف الوثيقة، وتسليمات البطاقة وفصول الوثيقة، وروابط المشاركة وملاحظاتها، وتحديثات
 // التنفيذ، وسجل التقييمات، ونسخ الوثيقة. النقاط المكتسبة ونماذج المكتبة غير الفصول وبقية الرحلة لا تُمس، والرحلة تُحسب من جديد بلا بطاقة
-// سجل التقييمات (20261203130000) قبل النسخ لأنه يشير إليها، وقبل ترحيله يُعد فارغًا (جدول لم يُرحَّل بعد)
+// سجل التقييمات (20261204100000) قبل النسخ لأنه يشير إليها، وقبل ترحيله يُعد فارغًا (جدول لم يُرحَّل بعد)
 // طلبات التعديل (المرحلة الثانية) تُؤرشف قبل النسخ التي تشير إليها، ومتسامحة قبل ترحيلها كسجل التقييمات
 export const CAPSTONE_RESET_PARTS = ['capstone_share_notes', 'capstone_shares', 'capstone_updates', 'capstone_assessments', 'capstone_change_requests', 'capstone_versions'] as const;
 const RESET_TOLERANT = new Set<string>(['capstone_assessments', 'capstone_change_requests']);

@@ -34,10 +34,12 @@ revoke all on leaders.capstone_assessments from anon, authenticated;
 revoke all on leaders.capstone_assessments from service_role;
 grant select, insert, delete on leaders.capstone_assessments to service_role;
 
--- سجل يُضاف إليه ولا يُستبدل منه شيء: أي تعديل لصف قائم يُرد، أيًّا كان صاحبه
+-- سجل يُضاف إليه ولا يُستبدل منه شيء: أي تعديل لصف قائم يُرد، أيًّا كان صاحبه.
+-- إلا نقل الصف كما هو إلى حساب آخر (participant_id وحده)، وبه يدمج merge_participants الحسابين ويفكهما unmerge_participants
 create or replace function leaders.capstone_assessments_append_only() returns trigger
   language plpgsql set search_path = leaders, pg_temp as $$
 begin
+  if (to_jsonb(new) - 'participant_id') = (to_jsonb(old) - 'participant_id') then return new; end if;
   raise exception 'capstone_assessments: السجل يُضاف إليه ولا يُعدَّل' using errcode = '55000';
 end $$;
 drop trigger if exists capstone_assessments_append_only on leaders.capstone_assessments;
@@ -46,4 +48,4 @@ create trigger capstone_assessments_append_only before update on leaders.capston
 
 comment on table leaders.capstone_assessments is 'سجل تقييمات الوثيقة: صف لكل مراجعة أو قرار، يُضاف ولا يُعدَّل (الوثيقة الحية، المرحلة صفر). الحكم الحالي في capstones';
 
-insert into leaders.schema_migrations (name) values ('20261203130000_leaders_capstone_assessments') on conflict do nothing;
+insert into leaders.schema_migrations (name) values ('20261204100000_leaders_capstone_assessments') on conflict do nothing;
