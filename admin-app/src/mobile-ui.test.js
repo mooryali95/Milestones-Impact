@@ -19,9 +19,10 @@ describe('mobile-ui.css', () => {
       expect(n.params.replace(/\s+/g, '')).toBe('(max-width:640px),(max-device-width:640px)');
     });
   });
+  // والمحدد :root[data-mobile-ui="on"] وحده مقبول: رموز اللوحة الداكنة على <html> نفسه تحت العلم (scripts/brand/admin-phone-dark.mjs)
   it('كل محدد يبدأ بـ :root[data-mobile-ui="on"]', () => {
     let n = 0;
-    root.walkRules((r) => r.selectors.forEach((s) => { n++; expect(s.trim().startsWith(SCOPE + ' ')).toBe(true); }));
+    root.walkRules((r) => r.selectors.forEach((s) => { n++; expect(s.trim() === SCOPE || s.trim().startsWith(SCOPE + ' ')).toBe(true); }));
     expect(n).toBeGreaterThan(0);
   });
 });

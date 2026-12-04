@@ -56,4 +56,15 @@
   --rgb-f4eee2: 244, 238, 226;
   --rgb-st-bad: 168, 50, 45;
   --rgb-st-ok: 46, 125, 91;
+  /* رموز الدور: لون هوية بدور غير دوره الغالب، بقيمته نفسها، فيبدّلها الوضع الداكن لطبقة الهاتف وحدها
+     (scripts/brand/admin-phone-dark.mjs) ولا يتغير شيء في الوضع الفاتح */
+  --ui-on-fill: var(--brand-white);             /* نص فوق تعبئة مصمتة */
+  --ui-on-fill-paper: var(--brand-paper);
+  --ui-on-fill-cream: var(--brand-cream-light);
+  --ui-text-graphite: var(--brand-graphite);    /* الجرافيت نصًا */
+  --ui-text-brand-slate: var(--brand-slate);
+  --ui-edge-graphite: var(--brand-graphite);    /* الجرافيت حدًّا */
+  --ui-fill-ink: var(--brand-ink);              /* الحبر تعبئة */
+  --ui-fill-ink-deep: var(--brand-ink-deep);
+  --rgb-surface: var(--rgb-brand-white);        /* ثلاثية السطح للشفافية في الخلفيات */
 }
