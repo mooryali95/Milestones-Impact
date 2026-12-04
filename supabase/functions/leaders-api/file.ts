@@ -12,7 +12,7 @@ import { participant as adminParticipant, answersReview } from './admin.ts';
 import type { Actor } from './admin.ts';
 import { advisorCohorts, myParticipantIds } from './advisor.ts';
 import * as F from './final.ts';
-import { annexesFor, assessBaseline, cardNoteFor, changeRequestPanel, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRubricFor } from './capstone.ts';
+import { annexesFor, assessBaseline, cardNoteFor, changeRequestPanel, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRubricFor, versionDocFor } from './capstone.ts';
 import { docTicket } from './pdf-ticket.ts';
 import * as H from './hall.ts';
 import { capstoneSettingsOf, participantMilestone } from './programs.ts';
@@ -457,7 +457,9 @@ export async function capstoneDoc(e: any, b: Body) {
   const rubric = reviewer && doc?.meta?.status === 'submitted' ? await reviewRubricFor(pid).catch(() => null) : null;
   // طلب التعديل (الوثيقة الحية، المرحلة الثانية) للمراجع الفعلي: القرار الثالث إن فعّله البرنامج، والطلب المفتوح على المعادة
   const changeRequest = reviewer ? await changeRequestPanel(pid, doc?.meta?.status || null) : null;
-  return { success: true, doc, pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
+  // الرأي الآلي المقترح (المرحلة الثالثة) للمراجع الفعلي وحده والوثيقة بانتظار قراره، إن فعّله البرنامج
+  const ai = reviewer && doc?.meta?.status === 'submitted' ? await import('./capstone-ai.ts').then((A) => A.aiPanelFor(pid, 'submitted')).catch(() => null) : null;
+  return { success: true, doc, pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(ai ? { ai } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
 }
 
 // ── مسيرة الوثيقة من البوابة (الوثيقة الحية، المرحلة الأولى): للمراجع الفعلي وحده، كما يرى الفرق ويقرر ──
@@ -470,6 +472,14 @@ export async function capstoneJourney(e: any, b: Body) {
   const pid = String(b.participant_id || '');
   await requireAdvisorOfDoc(e, pid);
   return { success: true, journey: await docJourneyFor(pid, 'staff'), compare: await compareFor(pid, b.from || null, b.to || null).catch((e) => { if (b.from && b.to) throw e; console.error('capstone compare:', e); return null; }), rubric: await reviewRubricFor(pid).catch(() => null) };
+}
+// ملف أي نسخة محفوظة من لقطتها (المرحلة الرابعة): للمراجع الفعلي وحده، كما يرى المسيرة، ويُسجَّل الاطلاع باسمه
+export async function capstoneSavedDoc(e: any, b: Body) {
+  const pid = String(b.participant_id || '');
+  await requireAdvisorOfDoc(e, pid);
+  const out = await versionDocFor(pid, b.version_id, `expert-${e.id}`);
+  await audit('system', e.email, 'expert.saved-doc', 'participants', pid, null, { version: (out.doc.meta as any).saved?.version ?? null });
+  return out;
 }
 export async function capstoneBaselineAssess(e: any, b: Body) {
   const pid = String(b.participant_id || '');

@@ -8,12 +8,13 @@
 import { fingerprint } from './doc-quality.js';
 
 // expert: المراجع الأول (المستشار أو المشرف أو الإدارة من لوحة القرار)، ai: الرأي الآلي (المرحلة الثالثة)،
-// second: الرأي الثاني (المرحلة الرابعة)، appeal: قرار التظلم
+// second: الرأي الثاني (المرحلة الرابعة)، appeal: قرار التظلم. الرأي الآلي قراره suggest وحده ولا درجة كلية له (قيد الترحيل 20261204120000)
 export const ASSESSMENT_KINDS = Object.freeze(['expert', 'ai', 'second', 'appeal']);
 // accept وreturn: قرار المراجعة. rescore وuphold: قرار التظلم. update_accept وupdate_keep: قرار طلب تحديث الجوهر بعد الاعتماد.
 // baseline: تقييم خط الأساس بالمعيار نفسه (المرحلة الأولى، الترحيل 20261204100100)، ومنه يُقاس النمو.
-// request: طلب تعديل بنطاق وموعد (المرحلة الثانية، الترحيل 20261204100200)
-export const ASSESSMENT_DECISIONS = Object.freeze(['accept', 'return', 'rescore', 'uphold', 'update_accept', 'update_keep', 'baseline', 'request']);
+// request: طلب تعديل بنطاق وموعد (المرحلة الثانية، الترحيل 20261204100200). suggest: الرأي الآلي المقترح (المرحلة الثالثة، الترحيل 20261204120000).
+// opinion: الرأي الثاني لخبير آخر، وfinal_keep وfinal_adjust: قرار الإدارة النهائي بعده (المرحلة الرابعة، الترحيل 20261204120100)
+export const ASSESSMENT_DECISIONS = Object.freeze(['accept', 'return', 'rescore', 'uphold', 'update_accept', 'update_keep', 'baseline', 'request', 'suggest', 'opinion', 'final_keep', 'final_adjust']);
 
 /** المعيار المطبَّق كما يُحفظ: لكل بُعد مفتاحه وعنوانه وإطاره ومراسيه (بمستوى المشارك) ووزنه يوم القرار.
  * @param {any[]} rubric من rubricFor @param {string|null} weighted إطار الأولوية (rubricPriority)، وزنه 2 */
@@ -46,13 +47,18 @@ const notesOf = (/** @type {any} */ n) => {
 /**
  * صف التقييم كما يُكتب. يرمي إن كان النوع أو القرار خارج القائمتين (خطأ برمجي لا خطأ مستخدم).
  * @param {{ participantId: string, versionId?: string|null, kind: string, decision: string, scores?: any, notes?: any, note?: string|null,
- *   score?: number|null, rubric: any[], weighted?: string|null, scale: string, by?: string|null, as?: string|null }} a
+ *   score?: number|null, rubric: any[], weighted?: string|null, scale: string, by?: string|null, as?: string|null,
+ *   detail?: any, model?: string|null, aiReview?: any }} a
+ * detail وmodel للرأي الآلي (شواهد كل بعد وفجواته وثقته، والنموذج)، وaiReview لقرار الخبير الذي قُورن برأي آلي. تُضاف حين تُعطى وحدها
  */
 export function assessmentRow(a) {
   if (!ASSESSMENT_KINDS.includes(a.kind)) throw new Error(`نوع تقييم غير معروف: ${a.kind}`);
   if (!ASSESSMENT_DECISIONS.includes(a.decision)) throw new Error(`قرار غير معروف: ${a.decision}`);
+  if ((a.kind === 'ai') !== (a.decision === 'suggest')) throw new Error('الرأي الآلي قراره suggest وحده');
+  if ((a.kind === 'second') !== (a.decision === 'opinion')) throw new Error('الرأي الثاني قراره opinion وحده');
   const applied = appliedRubric(a.rubric, a.weighted || null);
-  const score = a.score == null || !Number.isFinite(Number(a.score)) ? null : Math.round(Number(a.score) * 10) / 10;
+  // الرأي الآلي بلا درجة كلية أبدًا، ولو أُعطيت
+  const score = a.kind === 'ai' || a.score == null || !Number.isFinite(Number(a.score)) ? null : Math.round(Number(a.score) * 10) / 10;
   return {
     participant_id: a.participantId,
     version_id: a.versionId || null,
@@ -67,5 +73,8 @@ export function assessmentRow(a) {
     scale: a.scale,
     author: a.by || null,
     author_role: a.as || null,
+    ...(a.detail && typeof a.detail === 'object' ? { detail: a.detail } : {}),
+    ...(a.model ? { model: String(a.model).slice(0, 80) } : {}),
+    ...(a.aiReview && typeof a.aiReview === 'object' ? { ai_review: a.aiReview } : {}),
   };
 }

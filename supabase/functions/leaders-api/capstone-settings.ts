@@ -7,6 +7,7 @@
 import { audit, db, Fail, must } from './core.ts';
 import { BLOCKABLE_CHECKS, CAPSTONE_DEFAULTS, capstoneConfig, capstoneSettingsDiff, cleanRubricDef, DOC_TARGET_MINUTES, docMinutes, docOverTarget, RUBRIC, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX_CRITERIA, RUBRIC_MIN_CRITERIA } from './capstone.js';
 import { cleanCohortPass } from './pass-settings.js';
+import { AI_AR } from './capstone-ai.js';
 import { cohortDays, passBasis, passFormulaOf, PASS_V2_FROM, SHORT_COHORT_DAYS, weightsPreview } from './pass.js';
 import { passPreview } from './final.ts';
 import { finalConfig } from './final.js';
@@ -50,6 +51,8 @@ export async function get(b: Body) {
     weights_preview: weightsPreview(finalConfig(pr.final_eval).weights),
     grace_days: finalConfig(pr.final_eval).capstone_grace_days,
     preview: await preview(),
+    // بوابة الرأي الآلي: آخر اختبار توافق وحكمه، فتعرف الإدارة قبل التفعيل
+    ai_gate: await import('./capstone-ai.ts').then((A) => A.gateNow()).catch(() => null),
   };
 }
 
@@ -67,6 +70,13 @@ export async function save(a: Actor, b: Body) {
   try { cleanRubricDef(b.settings?.rubric); } catch (e) { throw new Fail((e as Error).message, 400, 'rubric'); }
   const next = capstoneSettingsDiff(b.settings);
   const prev = capstoneSettingsDiff(pr.capstone_settings);
+  // الرأي الآلي (الوثيقة الحية، المرحلة الثالثة): لا يُفعَّل إلا بعد اختبار توافق ناجح للنموذج والتعليمات الحاليين. الإطفاء متاح دائمًا
+  if (next.ai_suggest === true && prev.ai_suggest !== true) {
+    const AI = await import('./capstone-ai.ts');
+    AI.resetAiGate();
+    const g = await AI.gateNow();
+    if (!g.ok) throw new Fail(`${AI_AR.gateBlocked}. ${g.message || ''}`.trim(), 409, 'ai_gate');
+  }
   if (JSON.stringify(next) !== JSON.stringify(prev)) {
     const res = await db.from('programs').update({ capstone_settings: next, updated_at: new Date().toISOString() }).eq('id', pr.id);
     // لا يُحفظ نصف الطلب: إن رُد الإعداد تُعاد المهلة كما كانت ويُسجَّل ذلك
