@@ -93,14 +93,17 @@ for (const w of WIDTHS) {
       await shot(page, 'checklist-f1', w);
     });
 
+    // المرحلة 2: «قبل التقديم» رأس «ما بقي على وثيقتك»، والجاهزية رقم ثانوي في الحلقة وحدها بسطر «لا تقيس جودة المحتوى»
     test('صفحة المبادرة: «قبل التقديم» يسمي ما بقي، والجاهزية سطر ثانوي لا يقيس الجودة', async ({ page }) => {
       await open(page, { pass_checklist: F2, doc_summary: DOC });
       await page.getByRole('button', { name: 'مبادرتي' }).first().click();
-      const card = page.getByTestId('before-submit');
+      const card = page.getByTestId('task-list');
       await expect(card).toBeVisible();
-      await expect(page.getByTestId('before-left')).toContainText('بقي:');
-      await expect(page.getByTestId('before-readiness')).toContainText('58٪');
-      await expect(page.getByTestId('before-readiness')).toContainText('80٪');
+      await expect(card.getByTestId('before-submit')).toBeVisible();
+      await expect(page.getByTestId('cp-progress')).toContainText('فصول أساسية');
+      await expect(page.locator('.cp-meter')).toContainText('58٪');
+      await expect(page.locator('.cp-meter')).toContainText('80٪');
+      await expect(page.getByTestId('readiness-note')).toHaveText('لا تقيس جودة المحتوى');
       await card.scrollIntoViewIfNeeded();
       await shot(page, 'initiative', w);
     });

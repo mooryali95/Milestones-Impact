@@ -25,6 +25,7 @@ import { isGateModel } from '../../../supabase/functions/leaders-api/model-revie
 import { hintForType } from '../../../supabase/functions/leaders-api/initiative-type.js';
 import { pastDueFields } from '../../../supabase/functions/leaders-api/learning-agreement.js';
 import { preSubmitHints } from '../presubmit.js';
+import { finishAr } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import { errorItems, isDestructive, saveStateOf, UNDO_MS } from '../form-ux.js';
 
 // «بوابتان، والباقي ملاحظات» (قرار المالك 2026-11-23): التسليم يُحتسب فورًا، والبطاقة وحدها تنتظر الاعتماد.
@@ -406,8 +407,12 @@ function MethodRef({ m, v, withSteps, withWhen = true }) {
 // chapter: فصل في «الوثيقة الحية» (Capstone.jsx): { where، nextId، nextTitle، unitLast، onNext(id) }. الفصل غير البطاقة يُنهى ولا يُقدَّم:
 // «أنهيت الفصل ← التالي» يحتسبه ونقاطه فورًا وينتقل، وملاحظة الخبير سطر في أعلاه لا قفل (اعتمده المالك 2026-11-25)
 // owner: معرّف المشارك، يميّز نسخة الجلسة الاحتياطية لما لم يُحفظ عن حساب آخر في التبويب نفسه
+// الفصل للكتابة أولًا على الهاتف (تقرير خبراء الوثيقة، المرحلة 2): وضع التركيز افتراضي داخل فصول الوثيقة على الشاشة الضيقة،
+// وزره باقٍ يعيد الخط. العرض نفسه في spine.css (900px)
+export const PHONE_MQ = '(max-width: 900px)';
+const onPhone = () => { try { return typeof window !== 'undefined' && !!window.matchMedia?.(PHONE_MQ).matches; } catch { return false; } };
 export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة النماذج', nav = null, chapter = null, leaveRef = null, owner = '' }) {
-  const [focus, setFocus] = useState(false);
+  const [focus, setFocus] = useState(() => !!chapter && onPhone());
   const [d, setD] = useState(null);
   const [answers, setAnswers] = useState({});
   const [busy, setBusy] = useState('');
@@ -676,6 +681,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
 
       <div className={`model-grid${aside ? '' : ' solo'}`}>
         <form className="model-form wsheet" onBlur={blurSave} onSubmit={(e) => { e.preventDefault(); save(true); }}>
+          {/* ترويسة الورقة للطباعة: داخل فصول الوثيقة على الهاتف لا تُعرض على الشاشة (spine.css)، فيبدأ الفصل بأول حقل */}
           <header className="ws-head">
             <img src={logoDark} alt="Milestone Impact" />
             <div><span>ورقة عمل · {codeOf(m)}</span><b>{m.title_ar}</b></div>
@@ -779,6 +785,13 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
             <details className="mf-guide ws-rubric">
               <summary>كيف يُقرأ عملك</summary>
               <p className="muted small">{gate ? `${cardReadLineAr(d.card_gate, who)} وقبل التقديم نذكّرك بما قد ينقص منها.` : living ? 'يُحتسب الفصل ونقاطه حين تنهيه، وقبلها نذكّرك بما قد ينقص منه.' : `يُحتسب تقديمك فورًا، ويقرؤه ${who} ويكتب لك ملاحظاته. وقبل التقديم نذكّرك بما قد ينقص منها.`}</p>
+              {/* معيار الوثيقة داخل الفصل (المرحلة 2): أبعاد إطار الفصل بمرساة أعلى مستوى لمستواك، كما يحسبها الخادم (chapterLevel.criteria) */}
+              {chapter?.criteria?.length > 0 && (
+                <div className="ws-criteria" data-testid="chapter-criteria">
+                  <p className="small"><b>هذا الفصل دليل على معيار الوثيقة:</b></p>
+                  <ul className="mrubric">{chapter.criteria.map((c) => <li key={c.key}><b>{c.title}</b>{chapter.topLevel ? `${chapter.topLevel}: ` : ''}{c.anchor}</li>)}</ul>
+                </div>
+              )}
               <ul className="mrubric">{RUBRIC.map(([t, x]) => <li key={t}><b>{t}</b>{x}</li>)}</ul>
             </details>
           )}
@@ -815,7 +828,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
                 {living && finished && chapter?.nextId
                   ? <button type="button" className="btn gold" disabled={!!busy} onClick={() => chapter.onNext(chapter.nextId, 0)}>التالي: {chapter.nextTitle} ←</button>
                   : living
-                    ? <button className="btn gold" disabled={!!busy} data-finish>{busy === 'submit' ? 'لحظة…' : <>{`${chapter?.unitLast ? 'أنهيت الوحدة' : 'أنهيت الفصل'}${chapter?.nextId ? ' ← التالي' : ''}`}{(!s || s.status === 'draft') && <span className="ws-pts">{` · ${pointsAr(m.points)}`}</span>}</>}</button>
+                    ? <button className="btn gold" disabled={!!busy} data-finish>{busy === 'submit' ? 'لحظة…' : <>{finishAr({ unitLast: !!chapter?.unitLast, hasNext: !!chapter?.nextId })}{(!s || s.status === 'draft') && <span className="ws-pts">{` · ${pointsAr(m.points)}`}</span>}</>}</button>
                     : <button className="btn gold" disabled={!!busy}>{busy === 'submit' ? 'لحظة…' : s?.status === 'submitted' ? 'تحديث التقديم' : `تقديم · ${pointsAr(m.points)}`}</button>}
               </div>
             )}

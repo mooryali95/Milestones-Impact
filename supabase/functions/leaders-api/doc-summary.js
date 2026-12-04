@@ -32,10 +32,10 @@ export function chapterTally(sections) {
 /** حالة الفصل كما تُكتب للمشارك: «مكتمل، لم تُنهه» لفصل تامّ الحقول لم يُنهه، وإلا اسم حالته على الخط */
 export const chapterStateAr = (s, names) => (isRequiredChapter(s) && s.complete && chapterState(s) === 'writing' ? DOC_TERMS_AR.unfinished : names[chapterState(s)]);
 
-/** «3 من 8 فصول»: العدّ الواحد في رأس الوثيقة وسطر «ملخصك» */
-const ofChaptersAr = (p) => `${p.done} من ${countAr(p.total, 'فصل واحد', 'فصلين', 'فصول', 'فصلًا')}`;
+/** «3 من 8 فصول أساسية»: العدّ الواحد في رأس الوثيقة والخط وسطر «ملخصك». المقام الفصول المطلوبة وحدها (isRequiredChapter) */
+export const ofChaptersAr = (p) => `${p.done} من ${countAr(p.total, 'فصل أساسي واحد', 'فصلين أساسيين', 'فصول أساسية', 'فصلًا أساسيًا')}`;
 
-/** سطر التقدم الواحد: «أنجزت 3 من 8 فصول»، ومعه «2 مكتملة لم تُنهها» حين توجد */
+/** سطر التقدم الواحد: «أنجزت 3 من 8 فصول أساسية»، ومعه «2 مكتملة لم تُنهها» حين توجد */
 export function progressAr(p) {
   if (!p?.total) return '';
   const head = `${DOC_TERMS_AR.progress} ${ofChaptersAr(p)}`;
@@ -86,6 +86,12 @@ export function docRoleAr(formula, weight) {
   if (formula === 2) return 'وثيقتك شرط من شروط شهادتك';
   return weight != null ? `${weight}٪ من نتيجتك الختامية` : null;
 }
+
+/** زر الإكمال الواحد في الفصل: «أنهيت ثم التالي»، و«أنهيت الوحدة ثم التالي» لآخر فصل في وحدته، وبلا تالٍ «أنهيت الفصل» */
+export const finishAr = ({ unitLast = false, hasNext = false } = {}) => (hasNext ? `${unitLast ? DOC_TERMS_AR.finishUnit : DOC_TERMS_AR.finished} ${DOC_TERMS_AR.then}` : unitLast ? DOC_TERMS_AR.finishUnit : DOC_TERMS_AR.finish);
+
+/** الفصل التالي في الإجراء الرئيس وخط الوثيقة: فعله بحاله («افتح ملاحظة خبيرك» أو «تابع» أو «ابدأ») */
+export const continueAr = (next) => (!next ? '' : chapterState(next) === 'note' ? DOC_TERMS_AR.openNote : chapterState(next) === 'writing' ? DOC_TERMS_AR.continue : DOC_TERMS_AR.start);
 
 export const DOC_READY_AR = DOC_TERMS_AR.ready;
 export const READINESS_NOT_QUALITY_AR = 'لا تقيس جودة المحتوى';

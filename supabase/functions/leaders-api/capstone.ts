@@ -231,7 +231,8 @@ export async function get(p: any) {
   const frozen = await finalFrozenOf(p.id);
   const decider = c?.reviewed_at ? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id] : 'advisor';
   const canW = canWithdraw(c, d.sections.map((x: any) => ({ reviewed_at: x.sub?.reviewed_at || null })), d.cfg);
-  const stage = stageFor(c, d.cfg, formula, frozen, { canWithdraw: canW, finalUntil: pf.resubmit_until, reviewer: doerAr(decider) });
+  // توقع القرار للمشارك (تقرير خبراء الوثيقة، المرحلة 2): مهلة المراجع من إعداد البرنامج ووقت التقديم، والسطر من capstoneStage
+  const stage = stageFor(c, d.cfg, formula, frozen, { canWithdraw: canW, finalUntil: pf.resubmit_until, reviewer: doerAr(decider), reviewDays: d.cfg.sla_reviewer_days, submittedAt: c?.submitted_at || null });
   return {
     success: true,
     tasks: submitTasks(gateIn, d.cfg),

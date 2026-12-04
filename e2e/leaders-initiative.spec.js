@@ -63,10 +63,10 @@ test('الوثيقة المعادة تعرض ملاحظات من أعادها آ
   await expect(page.getByText('ملاحظة الراعي القديمة: قلّص النطاق')).toBeVisible();
 });
 
-// p-capstone-3: الصفحة تبقى قائمة خلف الفصل المفتوح فلا يدفع حارس المغادرة الحفظ، ثم تُحمَّل عند الرجوع فتستبدل الملخص
+// p-capstone-3، ثم المرحلة 2 من تقرير خبراء الوثيقة: الملخص التنفيذي فصل على الخط بالحفظ التلقائي، ومغادرته تحفظه قبل فتح غيره
 const MODEL = { success: true, initiative: 'رقمنة خدمات المستفيدين', capstone: { locked: false }, submission: null,
   model: { id: 'm-wbs', key: 'wbs', title_ar: 'هيكل تجزئة العمل', dimension: 'milestone', min_level: 'beginner', points: 10, summary_ar: '', fields: [] } };
-test('الملخص التنفيذي يُحفظ قبل فتح فصل، ويبقى بعد الرجوع', async ({ page }) => {
+test('الملخص التنفيذي فصل يُحفظ تلقائيًا، ويُحفظ قبل فتح فصل، ويبقى بعد الرجوع', async ({ page }) => {
   let saved = '';
   const calls = await open(page, {
     'capstone.get': () => capstone({ capstone: { summary: saved } }),
@@ -74,29 +74,37 @@ test('الملخص التنفيذي يُحفظ قبل فتح فصل، ويبقى
     'models.get': MODEL,
   });
   await toCapstone(page);
-  // الملخص بين ملحقات الوثيقة المطوية تحت الخط («الوثيقة الحية»)
-  await page.locator('.cp-fold > summary').click();
+  // لا زر حفظ يدوي في الصفحة: الملخص على الخط بعد الفصول
+  await expect(page.getByRole('button', { name: 'حفظ الملخص' })).toHaveCount(0);
+  await page.locator('.sp-node[data-chapter="summary"]').click();
   const box = page.getByRole('textbox', { name: 'الملخص التنفيذي' });
+  await box.fill('المشكلة: انتظار المستفيد عشرة أيام.');
+  // الحفظ التلقائي بعد توقف الكتابة
+  await expect(page.getByTestId('summary-save-state')).toHaveAttribute('data-state', 'saved', { timeout: 8000 });
+  expect(saved).toBe('المشكلة: انتظار المستفيد عشرة أيام.');
+  // تعديل ثم انتقال مباشر إلى فصل: يُحفظ قبل أن يُحمَّل الفصل
   await box.fill('المشكلة: انتظار المستفيد عشرة أيام. الحل: خدمة رقمية.');
   await page.locator('.sp-node').filter({ hasText: 'هيكل تجزئة العمل' }).click();
-  await page.getByRole('button', { name: '→ وثيقة مبادرتك' }).click();
-  await page.locator('.cp-fold > summary').click();
-  await expect(box).toHaveValue('المشكلة: انتظار المستفيد عشرة أيام. الحل: خدمة رقمية.');
+  await expect(page.getByRole('heading', { name: 'هيكل تجزئة العمل' })).toBeVisible();
   const order = calls.map((c) => c.action);
-  expect(order.indexOf('capstone.summary')).toBeGreaterThan(-1);
-  expect(order.indexOf('capstone.summary')).toBeLessThan(order.indexOf('models.get'));
+  expect(order.lastIndexOf('capstone.summary')).toBeLessThan(order.indexOf('models.get'));
+  await page.getByRole('button', { name: '→ وثيقة مبادرتك' }).click();
+  await expect(page.locator('.sp-node[data-chapter="summary"]')).toContainText('مكتوب');
+  await page.locator('.sp-node[data-chapter="summary"]').click();
+  await expect(box).toHaveValue('المشكلة: انتظار المستفيد عشرة أيام. الحل: خدمة رقمية.');
 });
 
-test('تعذّر حفظ الملخص: لا يُفتح الفصل ويبقى النص برسالة', async ({ page }) => {
-  await open(page, { 'capstone.summary': { success: false, message: 'تعذّر الاتصال' }, 'models.get': MODEL });
+test('تعذّر حفظ الملخص: لا يُفتح الفصل ويبقى النص بسطر الخطأ', async ({ page }) => {
+  await open(page, { 'capstone.summary': { success: false, code: 'capstone_locked', message: 'تعذّر الحفظ' }, 'models.get': MODEL });
   await toCapstone(page);
-  // الملخص بين ملحقات الوثيقة المطوية تحت الخط («الوثيقة الحية»)
-  await page.locator('.cp-fold > summary').click();
+  await page.locator('.sp-node[data-chapter="summary"]').click();
   const box = page.getByRole('textbox', { name: 'الملخص التنفيذي' });
   await box.fill('نص لم يُحفظ بعد');
   await page.locator('.sp-node').filter({ hasText: 'هيكل تجزئة العمل' }).click();
-  await expect(page.getByText('لم يُحفظ الملخص التنفيذي، فبقيت في الصفحة حتى لا يضيع: تعذّر الاتصال')).toBeVisible();
+  await expect(page.getByTestId('summary-save-state')).toHaveAttribute('data-state', 'error');
+  await expect(page.getByTestId('summary-save-state')).toContainText('ما كتبته باقٍ');
   await expect(box).toHaveValue('نص لم يُحفظ بعد');
+  await expect(page.getByRole('heading', { name: 'هيكل تجزئة العمل' })).toHaveCount(0);
 });
 
 // متابعة الشهر: حفظها بزر (ومراجعة الأثر ترسل إلى الراعي) فلا تُحفظ آليًا، وكانت مغادرة الشاشة تُسقط النموذج كله

@@ -70,7 +70,7 @@ describe('الوصول في صفحة الوثيقة والفصل', () => {
     const c = code(read('leaders-app/src/screens/Capstone.jsx'));
     expect(c).toMatch(/<div className="alert err" role="alert" id="cp-act-err"/);
     expect(c).toMatch(/aria-invalid=\{msg\?\.attest && !attest/);
-    expect(c).toMatch(/getElementById\('cp-attest'\)\?\.focus\(\)/);
+    expect(c).toMatch(/const a = document\.getElementById\('cp-attest'\);[\s\S]{0,80}a\?\.focus\(\)/);
   });
   it('سطر الحفظ الظاهر ليس منطقة حية، والإعلان للخطأ والاستعادة وحدهما', () => {
     const m = code(read('leaders-app/src/screens/Models.jsx'));

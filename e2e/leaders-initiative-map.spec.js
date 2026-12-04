@@ -72,7 +72,9 @@ test('من سمّى مبادرته: البطاقة مطوية، وخط الوث�
   await expect(sp.locator('.sp-phase').first()).toContainText('لماذا هذه المبادرة؟');
   await expect(sp.locator('[data-spine-line]')).toContainText('أنجزت 0 من 4');
   await expect(sp.locator('[data-spine-line]')).toContainText('التالي: بطاقة المبادرة');
-  await expect(sp.locator('.sp-node')).toHaveCount(4);
+  // الفصول الأربعة، والملخص التنفيذي فصلًا بعدها (المرحلة 2) لا يدخل عدّها
+  await expect(sp.locator('.sp-node:not([data-chapter="summary"])')).toHaveCount(4);
+  await expect(sp.locator('.sp-node[data-chapter="summary"]')).toHaveCount(1);
   await expect(sp.locator('[data-chapter="options-analysis"]')).toHaveAttribute('data-state', 'writing');
   await expect(sp.locator('[data-chapter="benefits-register"]')).toHaveAttribute('data-state', 'empty');
   await expect(sp.locator('[data-chapter="benefits-register"] .sp-check')).toBeVisible();
@@ -92,7 +94,7 @@ test('داخل الفصل: الخط نفسه بالفصل الحالي، و«ا�
   // ترويسة الجدول نص خام بلا تعريف مسرد (formux م6): لا تنكسر ولا يتلوث اسم العمود
   await expect(page.locator('thead .term')).toHaveCount(0);
   await expect(page.locator('thead th').filter({ hasText: /^خط الأساس$/ }).first()).toBeAttached();
-  await expect(page.locator('[data-finish]')).toContainText('أنهيت الفصل ← التالي');
+  await expect(page.locator('[data-finish]')).toContainText('أنهيت ثم التالي');
   await expect(page.getByText('يقرؤه')).toHaveCount(0);
 });
 

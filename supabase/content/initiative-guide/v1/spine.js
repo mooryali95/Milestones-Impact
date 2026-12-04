@@ -7,7 +7,7 @@ import { phaseOf } from './anatomy.js';
 import { chapterHours, LENS as LENS_DATA } from '../../../functions/leaders-api/track-manifest.js';
 import { dateAr } from '../../../functions/leaders-api/capstone.js';
 import { chapterState, hasOpenNote, isClosingSection, isRequiredChapter } from '../../../functions/leaders-api/chapter-state.js';
-import { chapterPosition, docProgress, positionAr } from '../../../functions/leaders-api/doc-summary.js';
+import { chapterPosition, docProgress, ofChaptersAr, positionAr } from '../../../functions/leaders-api/doc-summary.js';
 import { DOC_TERMS_AR } from '../../../functions/leaders-api/labels.js';
 
 export { chapterHours };
@@ -114,7 +114,7 @@ export function spineSummary(sections) {
   const rest = c.filter((s) => chapterState(s) !== 'done').reduce((a, s) => a + (Number.isFinite(s.minutes) ? s.minutes / 60 : chapterHours(s.level)), 0);
   const hours = left ? Math.max(1, Math.round(rest)) : 0;
   const next = nextOf(sections);
-  const parts = [`${DOC_TERMS_AR.progress} ${done} من ${total}`];
+  const parts = [`${DOC_TERMS_AR.progress} ${ofChaptersAr({ done, total })}`];
   if (left) parts.push(`بقي ${leftAr(left)}، نحو ${hoursAr(hours)}`);
   else parts.push('أنهيت الفصول كلها');
   if (next) parts.push(`التالي: ${next.title}`);

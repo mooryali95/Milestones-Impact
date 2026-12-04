@@ -8,10 +8,11 @@ import '../spine.css';
 import { MEANING, chapterInfo } from '../../../supabase/content/initiative-guide/v1/anatomy.js';
 import { CHAPTER_STATUS_AR, SUBMISSION_STATUS } from '../../../supabase/functions/leaders-api/labels.js';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
-import { CHANGE_REQUEST_AR } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
+import { CHANGE_REQUEST_AR, SUMMARY_CHAPTER } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { cardPasses, dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { isClosingSection, isRequiredChapter } from '../../../supabase/functions/leaders-api/chapter-state.js';
-import { chapterPosition, chapterStateAr, docProgress, positionAr, progressAr } from '../../../supabase/functions/leaders-api/doc-summary.js';
+import { chapterPosition, chapterStateAr, continueAr, docProgress, positionAr, progressAr } from '../../../supabase/functions/leaders-api/doc-summary.js';
+import { DOC_TERMS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { STAGE_STEPS } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { changedSinceRead, chapterState, checksOn, readByExpert, spineSummary, closingLine, closingTitle, STATE_AR, STATE_ORDER, unitsFor, unitState } from '../../../supabase/content/initiative-guide/v1/spine.js';
 
@@ -26,6 +27,9 @@ export const countedChapters = (sections) => (sections || []).filter(isRequiredC
 
 /** الفصل التالي المقترح: أول فصل معاد، وإلا أول فصل لم يكتمل بترتيب الوثيقة. الفصل خارج طلب التعديل (outside) لا يُقترح */
 export const nextChapter = (all) => { const sections = (all || []).filter((s) => !s.outside); return sections.find((s) => s.status === 'returned') || sections.find((s) => isRequiredChapter(s) && !s.complete) || null; };
+
+/** الفصل التالي في الخط والإجراء الرئيس على الهاتف (المصدر الواحد spineSummary). في طلب تعديل بفصول محددة من المفتوحة وحدها */
+export const continueOf = (all) => { const sections = all || []; return spineSummary(sections.some((x) => x.outside) ? sections.filter((x) => !x.outside) : sections).next; };
 
 /** إحالة الفصل في الكتاب بصيغة يفهمها الكتاب، أو null */
 export function bookRef(section) {
@@ -105,12 +109,14 @@ function ClosingGroup({ items, current, busy, onOpen }) {
   );
 }
 
-export function Spine({ sections, checks = [], card = null, status = 'draft', sponsor = false, current = null, busy = false, onOpen, onHandbook = null, expert = false, fresh = [], lensLine = null, checkMap = CHECK_CHAPTERS }) {
+// summary: الملخص التنفيذي فصلًا على خط المشارك ({ state: 'done' | 'empty' | 'locked' })، يفتحه onOpen('summary'). خط الخبير بلا هذا
+// action: الإجراء الرئيس اللاصق على الهاتف (صفحة الوثيقة وحدها)، بجوار شريط الفصول في رأس الشاشة
+export function Spine({ sections, checks = [], card = null, status = 'draft', sponsor = false, current = null, busy = false, onOpen, onHandbook = null, expert = false, fresh = [], lensLine = null, checkMap = CHECK_CHAPTERS, summary = null, action = null }) {
   const [sheet, setSheet] = useState(false);
   const sum = spineSummary(sections);
   const pct = sum.total ? Math.round((sum.done / sum.total) * 100) : 0;
   // طلب تعديل بفصول محددة: «التالي» من الفصول المفتوحة وحدها، وما خارجها يُقرأ ويُوسم مقفلًا
-  const next = sections.some((x) => x.outside) ? spineSummary(sections.filter((x) => !x.outside)).next : sum.next;
+  const next = continueOf(sections);
   const units = unitsFor(sections).filter((u) => !u.items.every(isClosingSection));
   const closing = unitsFor(sections).flatMap((u) => u.items).filter(isClosingSection);
   const gates = gatesOf(card, status);
@@ -148,6 +154,20 @@ export function Spine({ sections, checks = [], card = null, status = 'draft', sp
     );
     if (u.items.some((x) => x.key === 'initiative-charter') && gates.card) rows.push(<Gate key="g-card" k="card" st={gates.card} />);
   });
+  // الملخص التنفيذي فصلًا أخيرًا قبل بوابة التقديم (المرحلة 2): بالحفظ التلقائي نفسه، ولا يدخل عدّ الفصول الأساسية
+  if (summary) {
+    rows.push(
+      <li key="summary" className="sp-unit" data-unit="summary">
+        <ol><li>
+          <button type="button" className={`sp-node ${summary.state === 'done' ? 'done' : 'empty'}${current === 'summary' ? ' cur' : ''}`} aria-current={current === 'summary' ? 'step' : undefined} disabled={busy} onClick={() => open('summary')} data-chapter="summary" data-state={summary.state}>
+            <i className="sp-dot" aria-hidden="true" />
+            <span className="sp-t">{SUMMARY_CHAPTER.title}</span>
+            <small className="sp-st">{summary.state === 'locked' ? CHANGE_REQUEST_AR.locked : summary.state === 'done' ? DOC_TERMS_AR.written : STATE_AR.empty}</small>
+          </button>
+        </li></ol>
+      </li>,
+    );
+  }
   rows.push(<Gate key="g-submit" k="submit" st={gates.submit} />);
   if (closing.length) rows.push(<ClosingGroup key="closing" items={closing} current={current} busy={busy} onOpen={open} />);
   (sponsor ? ['sponsor', 'final'] : ['final']).forEach((k) => rows.push(<Gate key={`g-${k}`} k={k} st={gates[k]} />));
@@ -158,7 +178,7 @@ export function Spine({ sections, checks = [], card = null, status = 'draft', sp
         <p className="sp-line" data-spine-line>{sum.line}</p>
         <span className="bar"><i style={{ width: `${pct}%` }} /></span>
         {lensLine && <p className="small muted sp-lens">{lensLine}</p>}
-        {next && next.id !== current && <button type="button" className="btn gold sm" disabled={busy} onClick={() => open(next.id)}>{chapterState(next) === 'note' ? 'افتح ملاحظة خبيرك' : chapterState(next) === 'writing' ? 'تابع' : 'ابدأ'}: {next.title}</button>}
+        {next && next.id !== current && <button type="button" className="btn gold sm" disabled={busy} onClick={() => open(next.id)}>{continueAr(next)}: {next.title}</button>}
       </div>
       <ol className="sp-list">{rows}</ol>
       <div className="im-legend small muted">{STATE_ORDER.map((k) => <span key={k}><i className={`sp-dot ${k}`} />{STATE_AR[k]}</span>)}</div>
@@ -171,9 +191,13 @@ export function Spine({ sections, checks = [], card = null, status = 'draft', sp
   const pos = current ? chapterPosition(sections, current) : null;
   return (
     <>
-      <button type="button" className="sp-bar" aria-label={`الفصول: ${sum.line}`} aria-expanded={sheet} aria-controls="sp-panel" onClick={() => setSheet(true)}>
-        <span className="sp-bar-t">{pos ? positionAr(pos) : progressAr({ ...docProgress(sections), unfinished: [] })}</span><span className="sp-bar-btn" aria-hidden="true">الفصول ⌄</span><span className="bar"><i style={{ width: `${pct}%` }} /></span>
-      </button>
+      {/* رأس الشاشة على الهاتف: شريط الفصول، ومعه في صفحة الوثيقة الإجراء الرئيس الواحد (تابع، ثم قدّم الوثيقة) */}
+      <div className={`sp-top${action ? ' with-act' : ''}`}>
+        <button type="button" className="sp-bar" aria-label={`الفصول: ${sum.line}`} aria-expanded={sheet} aria-controls="sp-panel" onClick={() => setSheet(true)}>
+          <span className="sp-bar-t">{pos ? positionAr(pos) : current === 'summary' && summary ? SUMMARY_CHAPTER.title : progressAr({ ...docProgress(sections), unfinished: [] })}</span><span className="sp-bar-btn" aria-hidden="true">الفصول ⌄</span><span className="bar"><i style={{ width: `${pct}%` }} /></span>
+        </button>
+        {action}
+      </div>
       {sheet && <div className="sp-scrim" onClick={() => setSheet(false)} aria-hidden="true" />}
       <aside id="sp-panel" className={`card sp${sheet ? ' open' : ''}`} data-tour="capstone-sections" aria-labelledby="sp-h">
         {sheet && <button type="button" className="sp-close link small" onClick={() => setSheet(false)}>إغلاق</button>}

@@ -47,7 +47,7 @@
 .ch-finish { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: flex-end; }
 .ch-layout { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 18px; align-items: start; }
 .ch-layout.focus { grid-template-columns: minmax(0, 1fr); }
-.ch-layout.focus > .sp, .ch-layout.focus > .sp-bar { display: none; }
+.ch-layout.focus > .sp { display: none; }
 .model.focus .model-guide, .model.focus .model-hero p { display: none; }
 .model.focus .model-grid { grid-template-columns: minmax(0, 1fr); }
 .journey-initiative .ji-text { display: grid; flex: 1 1 100%; min-width: 0; }
@@ -57,7 +57,7 @@
   .cp-live, .ch-layout { grid-template-columns: minmax(0, 1fr); }
   .sp-bar { all: unset; box-sizing: border-box; display: grid; gap: 4px; position: sticky; top: calc(var(--topbar-h, 0px) + var(--demo-h, 0px) + 6px); z-index: 15; width: 100%; min-height: 40px; padding: 6px 12px; border-radius: 10px; background: var(--bg, var(--brand-white)); border: 1px solid rgba(var(--rgb-brand-graphite), .12); align-items: center; cursor: pointer; }
   /* زر «الفصول» ظاهر أعلى الصفحة في الجوال أيًا كان موضع الخط في الصفحة (تخفيف المبادرة للتأسيسي، المرحلة 1) */
-  .ch-layout > .sp-bar, .cp-live > .sp-bar { order: -1; }
+  .ch-layout > .sp-top, .cp-live > .sp-top { order: -1; }
   .sp-bar { grid-template-columns: minmax(0, 1fr) auto; }
   .sp-bar > .bar { grid-column: 1 / -1; height: 3px; }
   .sp-bar-btn { grid-row: 1; grid-column: 2; padding: 4px 12px; border-radius: 999px; background: var(--gold); color: var(--brand-white); font-weight: 700; font-size: 13px; }
@@ -78,3 +78,31 @@
 .track-history { margin: 12px 16px 16px; }
 .track-history ol { margin: 8px 0 0; padding-inline-start: 20px; display: grid; gap: 6px; }
 .track-facts .track-journey li b { margin-inline-end: 6px; }
+
+/* ── المرحلة 2 من تقرير خبراء الوثيقة: الرقم الرئيس، والقائمة الواحدة، والإجراء اللاصق، والفصل للكتابة أولًا ── */
+:root { --doc2-s0: 6px; --doc2-s1: 12px; --doc2-f0: 16px; --doc2-f1: 13px; --doc2-s2: 8px 0 0; --doc2-r: 4px; }
+.cp-progress { display: grid; gap: var(--doc2-s0); margin: var(--doc2-s2); max-width: 420px; }
+.cp-progress b { font-size: var(--doc2-f0); }
+.cp-progress .bar { display: block; height: 6px; border-radius: var(--doc2-r); background: rgba(var(--rgb-brand-white), .16); overflow: hidden; }
+.cp-progress .bar i { display: block; height: 100%; width: calc(var(--p, 0) * 100%); background: var(--gold); }
+.cp-meter-note { opacity: .8; }
+.cp-left-head:empty { display: none; }
+.cp-left-head > p { margin: 0 0 var(--doc2-s0); }
+.cp-stuck { margin: var(--doc2-s0) 0 var(--doc2-s1); padding-inline-start: var(--doc2-s1); }
+.cp-left-checks { margin-top: var(--doc2-s1); }
+.cp-left-checks > summary { cursor: pointer; font-weight: 700; }
+.ch-nav-btn.next.skip { background: var(--brand-white); color: var(--graphite); border-color: rgba(var(--rgb-brand-graphite), .2); }
+.summary-ch-bar { align-items: center; justify-content: space-between; }
+/* الإجراء الرئيس اللاصق: على الهاتف وحده، تحت شريط الفصول في رأس الشاشة */
+.sp-top { display: contents; }
+.sp-act { display: none; }
+@media (max-width: 900px) {
+  .sp-top { display: grid; gap: var(--doc2-s0); position: sticky; top: calc(var(--topbar-h, 0px) + var(--demo-h, 0px) + 6px); z-index: 15; }
+  .sp-top > .sp-bar { position: static; }
+  .sp-top > .sp-act { display: block; width: 100%; }
+}
+/* الفصل للكتابة أولًا على الهاتف: ترويسة الورقة للطباعة وحدها، ووضع التركيز يختصر رأس الفصل إلى عنوانه */
+@media screen and (max-width: 900px) {
+  .ch-layout .ws-head { display: none; }
+  .ch-layout .model.focus .model-hero small, .ch-layout .model.focus .model-pts, .ch-layout .model.focus .model-icon { display: none; }
+}

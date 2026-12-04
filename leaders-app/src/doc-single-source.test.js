@@ -63,7 +63,7 @@ describe('المقام الواحد: أي فصل يُعد', () => {
   it('التام غير المُنهى يوسم «مكتمل، لم تُنهه» في الخط والرأس، فلا يتعارض «أنجزت 1» مع «جاهزة للتقديم»', () => {
     expect(chapterStateAr(S[1], STATE_AR)).toBe(DOC_TERMS_AR.unfinished);
     expect(chapterStateAr(S[0], STATE_AR)).toBe(STATE_AR.done);
-    expect(progressAr(docProgress(S))).toBe('أنجزت 1 من 3 فصول · فصل مكتمل لم تُنهه');
+    expect(progressAr(docProgress(S))).toBe('أنجزت 1 من 3 فصول أساسية · فصل مكتمل لم تُنهه');
     expect(spineSummary(S).line.startsWith(`${DOC_TERMS_AR.progress} 1 من 3`)).toBe(true);
   });
 });
