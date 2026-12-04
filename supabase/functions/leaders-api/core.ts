@@ -398,18 +398,20 @@ export async function sendMail(to: string, subject: string, html: string, attach
     else slackMail(db, { kind, to, source: 'leaders-api', reason: 'mail_unconfigured' });
     throw new Fail('خدمة البريد غير مهيأة', 503, 'mail_unconfigured');
   }
-  const r = await sendCounted(db, to, subject, html, { kind, source: 'leaders-api', ref, cap: CONFIG.mailDailyCap, key: CONFIG.resendKey, from: CONFIG.mailFrom, attachments, purpose, force, ...(headers ? { headers } : {}), alert: alertOps });
+  // مفتاح واحد للرسالة المنطقية: يحمله النداء المباشر، ويصير معرّف صفها في الطابور إن دخلته، فتحمله كل إعادة (mail.ts)
+  const mailId = crypto.randomUUID();
+  const r = await sendCounted(db, to, subject, html, { kind, source: 'leaders-api', ref, cap: CONFIG.mailDailyCap, key: CONFIG.resendKey, from: CONFIG.mailFrom, attachments, purpose, force, ...(headers ? { headers } : {}), alert: alertOps, idempotencyKey: mailId });
   if (r.ok) return;
   if (r.reason === 'mail_cap' || r.reason === 'mail_share') {
     // الجماعي والإشعار لا يضيعان بالسقف: يدخلان صندوق «لم يُرسل» ويخرجان آليًّا حين تتسع الحصة، أو يرسلهما المدير يدويًّا.
     // الرمز لا يُؤجَّل (ينتهي في دقائق). المرفق الصغير (دعوة التقويم) يُحفظ مع رسالته، والكبير لا يُخزَّن
-    if (queue && (kind === 'bulk' || kind === 'notify') && queueableAttachments(attachments) && await enqueueMail(to, subject, html, ref, kind, r.reason, expiresAt, attachments, headers)) return 'queued';   // دخلت صندوق «لم يُرسل»: يعدّها من يهمه الفرق (دعوة الورشة)
+    if (queue && (kind === 'bulk' || kind === 'notify') && queueableAttachments(attachments) && await enqueueMail(to, subject, html, ref, kind, r.reason, expiresAt, attachments, headers, mailId)) return 'queued';   // دخلت صندوق «لم يُرسل»: يعدّها من يهمه الفرق (دعوة الورشة)
     throw new Fail('بلغت الرسائل حدها اليومي، وتصل بعد ساعات', 429, 'mail_cap');
   }
   // تعذّر عابر عند المزوّد (انقطاع أو مهلة أو 429 أو 5xx): الإشعار والجماعي لا يضيعان، يدخلان الطابور بسبب mail_failed
   // وتعيدهما المهمة الساعية حتى QUEUE_MAX_ATTEMPTS، ومن بقي منها أكثر من QUEUE_ALERT_HOURS يُنبَّه إليه (stuckQueueAlert).
   // الرفض (403 و422) يبقى خطأً: إعادته لا تغيّر نتيجته
-  if (r.reason === 'mail_failed' && r.transient && queue && (kind === 'bulk' || kind === 'notify') && queueableAttachments(attachments) && await enqueueMail(to, subject, html, ref, kind, 'mail_failed', expiresAt, attachments, headers)) return 'queued';
+  if (r.reason === 'mail_failed' && r.transient && queue && (kind === 'bulk' || kind === 'notify') && queueableAttachments(attachments) && await enqueueMail(to, subject, html, ref, kind, 'mail_failed', expiresAt, attachments, headers, mailId)) return 'queued';
   throw new Fail('تعذّر إرسال البريد، حاول بعد قليل', 502, 'mail_failed');
 }
 
@@ -430,8 +432,9 @@ export async function mailsIdle() { while (mailPending.size) await Promise.all([
 export const QUEUE_ATTACH_MAX = 64_000;
 export const queueableAttachments = (a: MailAttachment[] = []) => a.reduce((n, x) => n + String(x?.content || '').length, 0) <= QUEUE_ATTACH_MAX;
 
-export async function enqueueMail(to: string, subject: string, html: string, ref: string | null, kind: 'bulk' | 'notify' = 'bulk', reason: string | null = null, expiresAt: string | null = null, attachments: MailAttachment[] = [], headers?: Record<string, string>) {
-  const row: Record<string, unknown> = { to_email: to, subject: subject.slice(0, 300), html, ref, kind };
+// id: معرّف الرسالة الذي حمله نداؤها المباشر مفتاحًا لمنع التكرار (sendMail)، فتحمله إعاداتها من الطابور أيضًا
+export async function enqueueMail(to: string, subject: string, html: string, ref: string | null, kind: 'bulk' | 'notify' = 'bulk', reason: string | null = null, expiresAt: string | null = null, attachments: MailAttachment[] = [], headers?: Record<string, string>, id?: string) {
+  const row: Record<string, unknown> = { to_email: to, subject: subject.slice(0, 300), html, ref, kind, ...(id ? { id } : {}) };
   // ترويستا الإلغاء تُحفظ مع الرسالة (20261128200000)، وتُعاد بدونها إن رُفض العمود قبل ترحيله
   if (headers) {
     const { error } = await db.from('mail_queue').insert({ ...row, reason, headers, ...(attachments.length ? { attachments } : {}), ...(expiresAt ? { expires_at: expiresAt } : {}) });
@@ -472,6 +475,9 @@ export async function claimQueued(id: string) {
 }
 export const releaseQueued = (id: string, patch: Record<string, unknown> = {}) => db.from('mail_queue').update({ sent_at: null, ...patch }).eq('id', id);
 // موعد بعد ساعات من الآن: للإشعار الذي لا معنى له بعد وقته (اتصال فوري، تنبيه أمني، تذكير دفع)
+// مفتاح منع التكرار لرسالة من الطابور: معرّفها، كما حمله نداؤها المباشر. وإن تغيّر متنها عند الإرسال (rewrite) فمفتاح
+// مشتق ثابت: المزوّد يرفض المفتاح نفسه بمتن آخر، والمتن المعاد كتابته واحد في كل إعادة
+export const queueMailKey = (m: { id: string; html: string }, html: string) => (html === m.html ? m.id : `${m.id}:r`);
 export const expiresIn = (hours: number) => new Date(Date.now() + hours * 36e5).toISOString();
 export async function drainMailQueue(limit = 40, hold: Set<string> = new Set(), rewrite: (m: { subject: string; html: string }) => string = (m) => m.html) {
   const read = (cols: string) => db.from('mail_queue').select(cols)
@@ -491,7 +497,8 @@ export async function drainMailQueue(limit = 40, hold: Set<string> = new Set(), 
       continue;
     }
     if (!(await claimQueued(m.id))) continue;   // أرسلها المدير أو ألغاها بعد قراءة الدفعة
-    const r = await sendCounted(db, m.to_email, m.subject, rewrite(m), { kind: m.kind === 'notify' ? 'notify' : 'bulk', source: 'leaders-api', ref: m.ref, cap: CONFIG.mailDailyCap, key: CONFIG.resendKey, from: CONFIG.mailFrom, alert: alertOps, queued: true, flush: inFlush(), ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments } : {}), ...(m.headers && typeof m.headers === 'object' ? { headers: m.headers } : {}) });
+    const html = rewrite(m);
+    const r = await sendCounted(db, m.to_email, m.subject, html, { kind: m.kind === 'notify' ? 'notify' : 'bulk', source: 'leaders-api', ref: m.ref, cap: CONFIG.mailDailyCap, key: CONFIG.resendKey, from: CONFIG.mailFrom, alert: alertOps, queued: true, flush: inFlush(), idempotencyKey: queueMailKey(m, html), ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments } : {}), ...(m.headers && typeof m.headers === 'object' ? { headers: m.headers } : {}) });
     if (r.ok) { sent++; continue; }   // sent_at كُتب بالمطالبة، ويبقى بعد نجاح الإرسال وحده
     if (r.reason === 'mail_cap' || r.reason === 'mail_share') { await releaseQueued(m.id); break; }   // الحصة: تُستأنف في الساعة التالية
     const attempts = (m.attempts || 0) + 1;

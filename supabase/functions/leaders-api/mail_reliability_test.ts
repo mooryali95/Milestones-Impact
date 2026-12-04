@@ -72,6 +72,47 @@ Deno.test('انقطاع الشبكة أو تجاوز المهلة: نداء Rese
   } finally { globalThis.fetch = real; w.restore(); }
 });
 
+Deno.test('مهلة بعد قبول المزوّد: النداء المباشر وكل إعادة من الطابور تحمل مفتاح منع التكرار نفسه، معرّف صف الطابور', async () => {
+  const t = base();
+  const w = installFake(t);
+  const real = globalThis.fetch;
+  const keys: (string | null)[] = [];
+  let mode: 'timeout' | 'down' | 'ok' | 'busy' = 'timeout';
+  globalThis.fetch = ((url: string | URL, init?: RequestInit) => {
+    if (!String(url).includes('resend.com')) return Promise.resolve(new Response('ok'));
+    keys.push(new Headers(init?.headers).get('Idempotency-Key'));
+    if (mode === 'timeout') return Promise.reject(new DOMException('timed out', 'TimeoutError'));
+    if (mode === 'busy') return Promise.resolve(new Response('{"name":"concurrent_idempotent_requests"}', { status: 409 }));
+    return Promise.resolve(new Response(mode === 'ok' ? '{"id":"re_1"}' : '{"message":"down"}', { status: mode === 'ok' ? 200 : 503 }));
+  }) as typeof fetch;
+  try {
+    await withMail(async () => {
+      assertEquals(await sendMail('a@x.sa', 'إشعار', '<p>x</p>', [], { kind: 'notify' }), 'queued');
+      const [row] = waiting(t);
+      mode = 'down';
+      await drainMailQueue();
+      // طلب بالمفتاح نفسه ما زال قيد التنفيذ عند المزوّد: عابر يبقى في الطابور
+      mode = 'busy';
+      await drainMailQueue();
+      assertEquals(waiting(t).length, 1);
+      mode = 'ok';
+      assertEquals((await drainMailQueue()).sent, 1);
+      assertEquals(keys.length, 4);
+      assert(keys.every((k) => k === row.id), JSON.stringify(keys));
+      // رسالة أخرى: مفتاح آخر
+      keys.length = 0;
+      await sendMail('b@x.sa', 'إشعار', '<p>y</p>', [], { kind: 'notify' });
+      assert(keys[0] && keys[0] !== row.id);
+    });
+  } finally { globalThis.fetch = real; w.restore(); }
+});
+
+Deno.test('مفتاح رسالة الطابور: معرّفها ما دام متنها كما خُزّن، ومفتاح مشتق ثابت إن أعيدت كتابته', async () => {
+  const { queueMailKey } = await import('./core.ts');
+  assertEquals(queueMailKey({ id: 'q1', html: '<p>a</p>' }, '<p>a</p>'), 'q1');
+  assertEquals(queueMailKey({ id: 'q1', html: '<p>a</p>' }, '<p>b</p>'), 'q1:r');
+});
+
 Deno.test('ما لا يُعاد: الرفض وأخطاء الطلب، ورمز الدخول، وما طُلب خارج الطابور، كلها خطأ كما كانت ولا تدخل الطابور', async () => {
   const t = base();
   const w = installFake(t);
