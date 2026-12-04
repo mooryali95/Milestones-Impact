@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import postcss from 'postcss';
-import { applyMobileUi, canToggleMobileUi, DEVICE_KEY, mobileUiFor, phoneUiNow, readMobileUi, readMobileUiDevice, writeMobileUi } from './mobile-ui.js';
+import { applyMobileUi, canToggleMobileUi, DEVICE_KEY, mobileUiFor, PHONE_MQ, phoneUiNow, readMobileUi, readMobileUiDevice, writeMobileUi } from './mobile-ui.js';
 
 const css = readFileSync(join(__dirname, 'mobile-ui.css'), 'utf8');
 const SCOPE = ':root[data-mobile-ui="on"]';
@@ -12,11 +12,11 @@ const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.
 
 describe('mobile-ui.css', () => {
   const root = postcss.parse(css);
-  it('لا قاعدة ولا at-rule خارج @media (max-width: 640px)', () => {
+  it('لا قاعدة ولا at-rule خارج @media (max-width: 640px), (max-device-width: 640px)', () => {
     root.nodes.filter((n) => n.type !== 'comment').forEach((n) => {
       expect(n.type).toBe('atrule');
       expect(n.name).toBe('media');
-      expect(n.params.replace(/\s+/g, '')).toBe('(max-width:640px)');
+      expect(n.params.replace(/\s+/g, '')).toBe('(max-width:640px),(max-device-width:640px)');
     });
   });
   it('كل محدد يبدأ بـ :root[data-mobile-ui="on"]', () => {
@@ -60,10 +60,13 @@ describe('علم طبقة الهاتف', () => {
   });
   it('سلوك الطبقة في JSX يعمل بالعلم وعرض الهاتف معًا، وبغيرهما الشجرة القديمة', () => {
     const doc = (on) => ({ documentElement: { getAttribute: (k) => (k === 'data-mobile-ui' && on ? 'on' : null) } });
-    const win = (phone) => ({ matchMedia: (q) => ({ matches: phone && q === '(max-width: 640px)' }) });
+    const win = (phone) => ({ matchMedia: (q) => ({ matches: phone && q === PHONE_MQ }) });
     expect(phoneUiNow(doc(true), win(true))).toBe(true);
     expect(phoneUiNow(doc(true), win(false))).toBe(false);
     expect(phoneUiNow(doc(false), win(true))).toBe(false);
     expect(phoneUiNow(doc(true), {})).toBe(false);
+    // شاشة الهاتف الفعلية تشغّلها وإن عُرضت الصفحة بعرض حاسوب، والشرط نفسه في CSS وJSX
+    expect(PHONE_MQ).toBe('(max-width: 640px), (max-device-width: 640px)');
+    expect(css).toContain(`@media ${PHONE_MQ} {`);
   });
 });

@@ -162,6 +162,33 @@ test.describe('الهاتف 390×844', () => {
   });
 });
 
+// آيفون المالك عرض اللوحة بعرض نحو 800 (تصغير الصفحة أو «طلب موقع سطح المكتب»): العرض الظاهر أكبر من 640 والشاشة شاشة هاتف،
+// فتعمل الطبقة بشرط عرض الجهاز (max-device-width) في mobile-ui.css وPHONE_MQ معًا
+test.describe('الهاتف بعرض صفحة حاسوب (820 على شاشة 390×844)', () => {
+  test.use({ viewport: { width: 820, height: 1180 }, screen: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+
+  test('العلم مشغّل: «وثائق المبادرات» بطاقات، و«عرض / تحميل» داخل الشاشة', async ({ page }) => {
+    await mock(page);
+    await signIn(page, { flag: true });
+    const dims = await page.evaluate(() => ({ w: window.innerWidth, wide: matchMedia('(max-width: 640px)').matches, dev: matchMedia('(max-device-width: 640px)').matches }));
+    expect(dims.w).toBeGreaterThan(640);
+    expect(dims.wide).toBe(false);
+    expect(dims.dev).toBe(true);
+    const cards = page.getByTestId('cap-cards').locator('> li');
+    await expect(cards).toHaveCount(3);
+    await expect(page.locator('table.cps-table')).toHaveCount(0);
+    for (let i = 0; i < 3; i += 1) {
+      for (const id of ['row-view', 'row-pdf']) {
+        const b = await cards.nth(i).getByTestId(id).boundingBox();
+        expect(b.x, `${i} ${id}`).toBeGreaterThanOrEqual(0);
+        expect(b.x + b.width, `${i} ${id}`).toBeLessThanOrEqual(dims.w);
+        expect(b.height, `${i} ${id}`).toBeGreaterThanOrEqual(44);
+      }
+    }
+    expect(await noHScroll(page)).toBeLessThanOrEqual(0);
+  });
+});
+
 test.describe('الجلسة على الجهاز', () => {
   test('نافذة جديدة تجد الجلسة، والخروج في نافذة يُخرج الأخرى', async ({ context }) => {
     const a = await context.newPage();

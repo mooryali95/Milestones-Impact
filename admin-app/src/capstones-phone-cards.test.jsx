@@ -13,6 +13,7 @@ vi.mock('./leaders.js', async (orig) => ({
 }));
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: () => {}, confirm: () => Promise.resolve(true), prompt: () => Promise.resolve('') }) }));
 const { default: Capstones, phoneSortOptions } = await import('./screens/Capstones.jsx');
+const { PHONE_MQ } = await import('./mobile-ui.js');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const STAGES = { not_started: 0, card: 0, chapters: 0, submitted: 2, returned: 0, accepted: 0, sponsor: 0, approved: 0 };
@@ -35,7 +36,7 @@ async function mount(onOpen = () => {}) {
 beforeEach(() => {
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
   localStorage.clear(); sessionStorage.clear(); window.location.hash = '#/leaders/capstones'; calls.length = 0;
-  window.matchMedia = (q) => ({ matches: phone && q === '(max-width: 640px)', addEventListener() {}, removeEventListener() {} });
+  window.matchMedia = (q) => ({ matches: phone && (q === PHONE_MQ || q === '(max-width: 640px)'), addEventListener() {}, removeEventListener() {} });
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); document.documentElement.removeAttribute('data-mobile-ui'); phone = false; });
 

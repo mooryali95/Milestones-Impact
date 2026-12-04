@@ -1,7 +1,7 @@
 // طبقة الهاتف التجريبية في لوحة الإدارة (قرار المالك 2026-12-03: «اعتمد ملائم للهاتف» مع حماية الحاسوب).
 // علم لكل حساب على هذا الجهاز، مطفأ للجميع، ولا يملك تشغيله إلا المالك أو المدير الأعلى من الإعدادات.
 // عند التشغيل يوضع data-mobile-ui="on" على <html>، وكل قاعدة في طبقة الهاتف تُكتب هكذا وحدها:
-//   @media (max-width: 640px) { :root[data-mobile-ui="on"] .selector { ... } }
+//   @media (max-width: 640px), (max-device-width: 640px) { :root[data-mobile-ui="on"] .selector { ... } }
 // فلا تمس قاعدة منها الحاسوب ولا من أطفأ العلم. إصلاح حفظ الجهة على الهاتف (نافذة OrgForm) خارج هذا العلم ويبقى دائمًا.
 import { useCallback, useEffect, useState } from 'react';
 import { isSuperAdminUser } from './leaders.js';
@@ -60,7 +60,8 @@ export function useMobileUi(user) {
 
 // سلوك طبقة الهاتف في JSX (ترتيب الأقسام، وأزرار الطي، وزر «تحرير» الظاهر): يعمل حين يكون العلم مشغّلًا وعرض الشاشة عرض هاتف معًا،
 // كقواعد mobile-ui.css تمامًا، فالحاسوب ومن أطفأ العلم يرون الشجرة نفسها التي كانت قبل الطبقة
-export const PHONE_MQ = '(max-width: 640px)';
+// والشرط الثاني لشاشة الهاتف الفعلية حين يعرض المتصفح الصفحة بعرض أكبر (تصغير أو «طلب موقع سطح المكتب»)
+export const PHONE_MQ = '(max-width: 640px), (max-device-width: 640px)';
 export function phoneUiNow(doc = globalThis.document, win = globalThis.window) {
   try { return doc?.documentElement?.getAttribute(MOBILE_UI_ATTR) === 'on' && !!win?.matchMedia?.(PHONE_MQ)?.matches; } catch { return false; }
 }
