@@ -15,6 +15,7 @@ import { POLICY_DIGEST } from './policy-digest.js';
 import { doerAr, doerKind, MAIL_CATEGORIES, mailAudience, POLICY_MATERIAL_VERSION, STAFF_MESSAGES_TEXT } from './labels.js';
 import { mailPlan, prefsUrl, unsubHeaders, unsubToken, unsubUrl, verifyUnsubToken, withPrefsFooter } from './mail-prefs.js';
 import { shouldHold } from './decision-queue.js';
+import { mailTypeOf } from './mail-catalog.js';
 import { excerptOf, plainText, MAIL_REPLY_TO } from '../_shared/mail.ts';
 import { WORKSHOP_NO_HALL_NOTE } from './features.js';
 import { mailBudget, queueEta } from './mail-center.js';
@@ -397,7 +398,7 @@ export const MAIL_TOPIC_POLICY: Record<string, 'off' | 'platform'> = Object.free
 export const mailTopicPolicy = (topic: string | null | undefined): 'off' | 'platform' | 'send' =>
   !topic ? 'send' : MAIL_SEND_TOPICS.includes(topic) ? 'send' : (MAIL_TOPIC_POLICY[topic] || 'platform');
 export const ACTION_NEEDS_REF = 'actionUntil يلزمه noteRef يُغلق به الإشعار عند إنجاز العمل';
-export async function sendMail(to: string, subject: string, html: string, attachments: MailAttachment[] = [], { kind = 'notify', category = null, ref = null, purpose = null, expiresAt = null, force = false, queue = true, recipient = null, about = null, noteRef = null, actionUntil = null, topic = null }: { topic?: string | null; kind?: MailKind; category?: MailCategory | null; ref?: string | null; purpose?: string | null; expiresAt?: string | null; force?: boolean; queue?: boolean; recipient?: MailRecipient | null; about?: string | null; noteRef?: string | null; actionUntil?: string | null } = {}): Promise<void | 'queued' | 'held'> {
+export async function sendMail(to: string, subject: string, html: string, attachments: MailAttachment[] = [], { kind = 'notify', category = null, ref = null, purpose = null, expiresAt = null, force = false, queue = true, recipient = null, about = null, noteRef = null, actionUntil = null, topic = null, type = null }: { topic?: string | null; type?: string | null; kind?: MailKind; category?: MailCategory | null; ref?: string | null; purpose?: string | null; expiresAt?: string | null; force?: boolean; queue?: boolean; recipient?: MailRecipient | null; about?: string | null; noteRef?: string | null; actionUntil?: string | null } = {}): Promise<void | 'queued' | 'held'> {
   if (isDemoMail(to)) { console.info('leaders-api: mail to the demo account skipped:', subject); return; }
   if (actionUntil && !noteRef) throw new Error(ACTION_NEEDS_REF);
   const policy = mailTopicPolicy(topic);
@@ -421,7 +422,9 @@ export async function sendMail(to: string, subject: string, html: string, attach
   }
   // مفتاح واحد للرسالة المنطقية: يحمله النداء المباشر، ويصير معرّف صفها في الطابور إن دخلته، فتحمله كل إعادة (mail.ts)
   const mailId = crypto.randomUUID();
-  const r = await sendCounted(db, to, subject, html, { kind, source: 'leaders-api', ref, cap: CONFIG.mailDailyCap, key: CONFIG.resendKey, from: CONFIG.mailFrom, attachments, purpose, force, ...(headers ? { headers } : {}), idempotencyKey: mailId, alert: alertOps });
+  // نوع الرسالة من الفهرس الواحد (mail-catalog.js) لعدّ «رحلة البريد»، أو صريحًا ممن يعرفه (type)
+  const mailType = type ?? mailTypeOf({ kind, category, topic, ref, noteRef, subject });
+  const r = await sendCounted(db, to, subject, html, { kind, source: 'leaders-api', ref, cap: CONFIG.mailDailyCap, key: CONFIG.resendKey, from: CONFIG.mailFrom, attachments, purpose, force, ...(headers ? { headers } : {}), mailType, idempotencyKey: mailId, alert: alertOps });
   if (r.ok) return;
   if (r.reason === 'mail_cap' || r.reason === 'mail_share') {
     // الجماعي والإشعار لا يضيعان بالسقف: يدخلان صندوق «لم يُرسل» ويخرجان آليًّا حين تتسع الحصة، أو يرسلهما المدير يدويًّا.
@@ -519,7 +522,7 @@ export async function drainMailQueue(limit = 40, hold: Set<string> = new Set(), 
     }
     if (!(await claimQueued(m.id))) continue;   // أرسلها المدير أو ألغاها بعد قراءة الدفعة
     const html = rewrite(m);
-    const r = await sendCounted(db, m.to_email, m.subject, html, { kind: m.kind === 'notify' ? 'notify' : 'bulk', source: 'leaders-api', ref: m.ref, cap: CONFIG.mailDailyCap, key: CONFIG.resendKey, from: CONFIG.mailFrom, alert: alertOps, queued: true, flush: inFlush(), idempotencyKey: queueMailKey(m, html), ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments } : {}), ...(m.headers && typeof m.headers === 'object' ? { headers: m.headers } : {}) });
+    const r = await sendCounted(db, m.to_email, m.subject, html, { kind: m.kind === 'notify' ? 'notify' : 'bulk', source: 'leaders-api', ref: m.ref, mailType: mailTypeOf({ kind: m.kind, ref: m.ref, subject: m.subject }), cap: CONFIG.mailDailyCap, key: CONFIG.resendKey, from: CONFIG.mailFrom, alert: alertOps, queued: true, flush: inFlush(), idempotencyKey: queueMailKey(m, html), ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments } : {}), ...(m.headers && typeof m.headers === 'object' ? { headers: m.headers } : {}) });
     if (r.ok) { sent++; continue; }   // sent_at كُتب بالمطالبة، ويبقى بعد نجاح الإرسال وحده
     if (r.reason === 'mail_cap' || r.reason === 'mail_share') { await releaseQueued(m.id); break; }   // الحصة: تُستأنف في الساعة التالية
     const attempts = (m.attempts || 0) + 1;

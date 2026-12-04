@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261204160000_leaders_decision_queue
+-- as-of migration: 20261204160100_leaders_mail_type
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -1752,7 +1752,9 @@ create table if not exists leaders.mail_events (
   ref text,
   to_hash text,
   subject text,
+  mail_type text,
   constraint mail_events_kind_check CHECK ((kind = ANY (ARRAY['code'::text, 'alert'::text, 'notify'::text, 'bulk'::text, 'contact'::text]))),
+  constraint mail_events_mail_type_len CHECK ((char_length(mail_type) <= 40)),
   constraint mail_events_ref_check CHECK ((char_length(ref) <= 100)),
   constraint mail_events_resend_id_check CHECK ((char_length(resend_id) <= 100)),
   constraint mail_events_source_check CHECK ((char_length(source) <= 40)),
@@ -4446,6 +4448,8 @@ CREATE INDEX IF NOT EXISTS learning_models_capstone_idx ON leaders.learning_mode
 CREATE INDEX IF NOT EXISTS mail_events_ref ON leaders.mail_events USING btree (ref) WHERE (ref IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS mail_events_to_hash_idx ON leaders.mail_events USING btree (to_hash, created_at DESC) WHERE (to_hash IS NOT NULL);
+
+CREATE INDEX IF NOT EXISTS mail_events_type ON leaders.mail_events USING btree (mail_type, created_at DESC) WHERE (mail_type IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS mail_events_window ON leaders.mail_events USING btree (created_at DESC, status, kind);
 

@@ -74,6 +74,7 @@ import * as VS from './visibility.ts';
 import * as CB from './cohort-brand.ts';
 import * as MC from './mail-center.ts';
 import * as NC from './notify-center.ts';
+import * as MJ from './mail-journey.ts';
 import * as AG from './agent-admin.ts';
 import * as MB from './master-book.ts';
 import * as DG from './digest.ts';
@@ -697,7 +698,10 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.f360-release': (a, b) => A.writer(a, FB.adminRelease, b),
   'admin.rater-confirm': (a, b) => A.writer(a, I.adminRaterConfirm, b),
   'admin.raters-awaiting': () => I.adminRatersAwaiting(),
-  'admin.mail-gallery': () => Promise.resolve(S.mailGallery()),
+  // معرض القوالب مع عيّنات طابور القرار وملخص النماذج والمبادرة (mail-journey.ts)، أو قالب واحد بمفتاحه
+  'admin.mail-gallery': (_a, b) => Promise.resolve(MJ.gallery(b)),
+  // «رحلة البريد»: كل نوع بريد من الفهرس الواحد بمتى ولمن وطبقته ومفتاحه الحي وعدّ سبعة أيام، ورحلة المشارك (للجميع، قراءة)
+  'admin.mail-journey': (a) => MJ.mailJourney(a),
   // مركز البريد: الحصة للجميع. تشخيص عنوان ونص رسالة منتظرة (قد يحمل رابط دخول) لمن يكتب وحده، ورابط الدخول اليدوي للمدير الأعلى
   'admin.mail-center': (a) => MC.center(a),
   // قسم «التوجيه» في مركز البريد: الإعداد ومعاينة أثر 7 أيام للجميع، والحفظ للمالك وحده عبر admin.settings-save
@@ -707,7 +711,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.mail-queue-send': (a, b) => A.writer(a, MC.queueSend, b),
   'admin.mail-queue-cancel': (a, b) => A.writer(a, MC.queueCancel, b),
   'admin.mail-login-link': (a, b) => A.superWriter(a, MC.loginLink, b),
-  'admin.mail-send-test': S.mailSendTest,
+  'admin.mail-send-test': (a, b) => A.writer(a, MJ.sendTest, b),
   // تنبيه تجريبي عبر alertOps، ويعيد القنوات المضبوطة بلا قيمها (للمدير الأعلى)
   'admin.alert-test': (a, b) => A.superWriter(a, S.alertTest, b),
   // صحة البريد والتنبيه: حقائق بطاقة النظرة العامة وشريط اللوحة (للمدير ذي الكتابة، والحكم في ops-health.js)

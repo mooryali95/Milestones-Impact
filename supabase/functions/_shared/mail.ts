@@ -255,10 +255,15 @@ export async function addressHash(email: string) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`mail:${Deno.env.get('LEADERS_TOKEN_PEPPER') || ''}:${String(email || '').trim().toLowerCase()}`));
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 }
-// صف السجل بأعمدة مركز البريد، ويُعاد بدونها إن رُفض (قبل ترحيل 20261114110000): العداد لا يتعطل بعمود ناقص
+// صف السجل بأعمدة مركز البريد، ويُعاد بدونها إن رُفض (قبل ترحيل 20261114110000): العداد لا يتعطل بعمود ناقص.
+// ونوع الرسالة (mail_type، ترحيل 20261204160100، فهرس أنواع البريد) يسقط أولًا وحده، فلا يُفقد عمودا المركز قبل ترحيله
 // deno-lint-ignore no-explicit-any
 async function logEvent(client: Client, row: Record<string, any>, extra: Record<string, any>) {
   let { error } = await eventsOf(client).insert({ ...row, ...extra });
+  if (error && 'mail_type' in extra) {
+    const { mail_type: _t, ...rest } = extra;
+    ({ error } = await eventsOf(client).insert({ ...row, ...rest }));
+  }
   if (error) ({ error } = await eventsOf(client).insert(row));
   if (error) console.error('mail_events insert:', error);
 }
@@ -271,7 +276,7 @@ async function logEvent(client: Client, row: Record<string, any>, extra: Record<
 // flush: تفريغ المساء (inFlush، من التفريغ الساعي وحده): نصيب غير الرموز يتسع إلى السقف إلا FLUSH_KEEP (mailDecision)
 export type MailAlert = (kind: string, detail: Record<string, unknown>) => Promise<unknown>;
 export async function sendCounted(client: Client, to: string, subject: string, html: string,
-  { kind, source, ref = null, cap, sourceShare, force = false, alert, purpose = null, queued = false, flush = false, ...opts }: DeliverOpts & { kind: MailKind; source: string; ref?: string | null; cap: number; sourceShare?: number; force?: boolean; alert?: MailAlert; purpose?: string | null; queued?: boolean; flush?: boolean }): Promise<SendOutcome> {
+  { kind, source, ref = null, cap, sourceShare, force = false, alert, purpose = null, queued = false, flush = false, mailType = null, ...opts }: DeliverOpts & { kind: MailKind; source: string; ref?: string | null; cap: number; sourceShare?: number; force?: boolean; alert?: MailAlert; purpose?: string | null; queued?: boolean; flush?: boolean; mailType?: string | null }): Promise<SendOutcome> {
   // عميل سلاسل سلاك قبل أي تنبيه: user-api وsend-otp لا يمررانه في غير هذا
   slackUse(client);
   const via: MailAlert = kind === 'alert' || !alert ? alertWebhook : alert;
@@ -291,7 +296,8 @@ export async function sendCounted(client: Client, to: string, subject: string, h
   };
   const counts = await mailCounts(client);
   // عنوان رسالة الرمز لا يُحفظ: بعض الدوال تكتب الرمز في عنوانها، والسجل لا يحمل رمزًا أبدًا (D15)
-  const extra = { to_hash: await addressHash(to), subject: kind === 'code' ? null : String(subject || '').slice(0, 300) };
+  // mailType: نوع الرسالة من فهرس أنواع البريد (leaders-api/mail-catalog.js) لعدّ «رحلة البريد»، ولا يُكتب إن غاب
+  const extra = { to_hash: await addressHash(to), subject: kind === 'code' ? null : String(subject || '').slice(0, 300), ...(mailType ? { mail_type: String(mailType).slice(0, 40) } : {}) };
   if (counts && sourceShare != null) {
     const { count, error } = await eventsOf(client).select('id', { count: 'exact', head: true }).eq('status', 'sent').eq('source', source)
       .gte('created_at', mailDayStart());

@@ -182,7 +182,7 @@ export async function digestPlanFor(expertId: string, { now = Date.now(), settin
 export async function initiativeTeamMail(event: string, mail: { subject: string; html: string; ref?: string | null; about: string }): Promise<'direct' | 'routed'> {
   const cfg = dqSettings(await dqConfig().catch(() => null));
   if (cfg.admin_route !== true) {
-    await sendMail(CONFIG.alertEmail, mail.subject, mail.html, [], { category: 'ops', ...(mail.ref ? { ref: mail.ref } : {}) });
+    await sendMail(CONFIG.alertEmail, mail.subject, mail.html, [], { category: 'ops', type: 'admin-initiative', ...(mail.ref ? { ref: mail.ref } : {}) });
     return 'direct';
   }
   const { ownerNotice } = await import('./notify.ts');

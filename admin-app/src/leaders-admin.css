@@ -2085,3 +2085,45 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .cps-board-step.on { border-color: currentColor; font-weight: 600; }
 .cps-group-row th { background: var(--sand-light); font-weight: 600; text-align: start; }
 .cps-over { color: var(--st-bad); font-weight: 600; }
+
+/* رحلة البريد في مركز البريد (طابور القرار، المرحلة ج): بطاقة لكل نوع، ورحلة المشارك مرحلةً مرحلة */
+.mj { --mj-1: 4px; --mj-1h: 6px; --mj-2: 8px; --mj-2h: 10px; --mj-3: 12px; --mj-3h: 14px; --mj-4: 18px; --mj-fs-xs: .7rem; --mj-fs-s: .83rem; --mj-fs-h: .98rem; --mj-fs-n: 1.5rem;
+  display: grid; gap: var(--mj-3h); min-inline-size: 0; }
+.mj-intro .pay-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: var(--mj-3) 0; }
+.mj-bar { flex-wrap: wrap; gap: var(--mj-2h); }
+.mj-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line-strong); border-radius: var(--mj-2); overflow: hidden; }
+.mj-seg button { border: 0; background: var(--brand-white); padding: var(--mj-1h) var(--mj-3); font: inherit; font-size: var(--mj-fs-s); color: var(--ink-mid); cursor: pointer; min-block-size: 32px; }
+.mj-seg button + button { border-inline-start: 1px solid var(--line); }
+.mj-seg button[aria-pressed="true"] { background: var(--petrol); color: var(--off-white); font-weight: 700; }
+.mj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--mj-3); align-items: start; }
+.mj-card { display: grid; gap: var(--mj-2); margin: 0; min-inline-size: 0; }
+.mj-card.open { grid-column: 1 / -1; }
+.mj-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--mj-2h); }
+.mj-head h4 { margin: 0; font-size: var(--mj-fs-h); }
+.mj-count { display: grid; justify-items: end; line-height: 1.1; }
+.mj-count b { font-family: var(--font-en); font-size: var(--mj-fs-n); color: var(--petrol-s); }
+.mj-count small { font-size: var(--mj-fs-xs); color: var(--ink-light); }
+.mj-chips { display: flex; flex-wrap: wrap; gap: var(--mj-1h); margin: 0; }
+.mj-layer.grouped { border-color: var(--gold); color: var(--gold-text); }
+.mj-layer.platform { opacity: .75; }
+.mj-dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--mj-1) var(--mj-2h); margin: 0; font-size: var(--mj-fs-s); }
+.mj-dl dt { color: var(--ink-light); }
+.mj-dl dd { margin: 0; color: var(--ink-mid); }
+.mj button.la-link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: var(--petrol-soft); text-decoration: underline; text-underline-offset: 3px; }
+.mj-samples { flex-wrap: wrap; gap: var(--mj-2); }
+.mj-samples select { max-inline-size: 100%; }
+.mj-sample { display: grid; gap: var(--mj-1h); border-top: 1px solid var(--line); padding-top: var(--mj-2h); }
+.mj-sample h4 { margin: 0; }
+.mj-frame { height: 640px; margin: var(--mj-1) 0; }
+.mj-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.mj-stage { display: grid; grid-template-columns: 36px 1fr; gap: var(--mj-3); padding-bottom: var(--mj-4); position: relative; }
+.mj-stage::before { content: ''; position: absolute; inset-inline-start: 17px; inset-block: 36px 0; inline-size: 2px; background: var(--line-gold); }
+.mj-stage:last-child::before { display: none; }
+.mj-dot { inline-size: 36px; block-size: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--petrol); color: var(--off-white); font-family: var(--font-en); font-weight: 700; }
+.mj-stage h4 { margin: var(--mj-1h) 0 var(--mj-1); }
+.mj-lanes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--mj-2h); margin-top: var(--mj-2); }
+.mj-lane { padding: var(--mj-2h) var(--mj-3); border-radius: var(--mj-2h); background: var(--sand-light); border-inline-start: 3px solid var(--line-strong); font-size: var(--mj-fs-s); }
+.mj-lane.participant { border-inline-start-color: var(--gold); }
+.mj-lane.expert { border-inline-start-color: var(--petrol-soft); }
+.mj-lane ul { margin: var(--mj-1h) 0 0; padding-inline-start: var(--mj-4); display: grid; gap: var(--mj-1); }
+@media (max-width: 760px) { .mj-intro .pay-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mj-grid { grid-template-columns: 1fr; } .mj-frame { height: 520px; } }
