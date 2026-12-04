@@ -26,7 +26,7 @@ const TABLE = Object.freeze({
  * حالة الوثيقة كما تُعرض وتُطبع.
  * @param {{ status?: string|null, score?: number|null, sponsor_status?: string|null }|null|undefined} doc صف الوثيقة أو capstone في رد الخادم
  * @param {{ resubmission?: { used?: boolean, until?: string|null, submitted_at?: string|null }|null, appealOpen?: boolean, held?: boolean,
- *   resubmitUntil?: string|null, finalUntil?: string|null, canWithdraw?: boolean, reviewer?: string, sponsorPending?: boolean }} [ctx]
+ *   resubmitUntil?: string|null, finalUntil?: string|null, canWithdraw?: boolean, reviewer?: string, sponsorPending?: boolean, secondPending?: boolean }} [ctx]
  *   resubmission: doc_options.review.resubmission. held: دون العتبة ونافذة إعادة التقديم مفتوحة (holdBeforeApproval). resubmitUntil: آخر يوم لإعادة
  *   التقديم (reviewRights). finalUntil: مهلة التقييم الختامي للمعادة بعد انتهاء الدفعة. reviewer: «المستشار» أو «الخبير» في السطر
  */
@@ -48,6 +48,8 @@ export function capstoneStage(doc, ctx = {}) {
     : key === 'submitted' ? (ctx.canWithdraw ? `وثيقتك عند ${reviewer}، ولك سحبها للتعديل ما دامت المراجعة لم تبدأ.` : `وثيقتك عند ${reviewer}.`)
     : key === 'returned' ? `أعاد ${reviewer} وثيقتك بملاحظاته. عدّل الفصول ثم أعد تقديمها${by}.`
     : key === 'resubmitting' ? `طلبتَ إعادة التقديم. حسّن وثيقتك وأعد تقديمها${by}.`
+    // الرأي الثاني المعلق (المرحلة الرابعة): لا تُذكر الدرجة ولا الرأي الثاني، فقد يتغير التقييم قبل الاعتماد
+    : key === 'rated' && ctx.secondPending ? `قيّم ${reviewer} وثيقتك، ويستكمل فريق البرنامج اعتمادها.`
     : key === 'rated' ? (ctx.sponsorPending ? `قيّم ${reviewer} وثيقتك${score != null ? ` بدرجة ${score} من 100` : ''}، وتنتظر تأييد راعيها.`
       : `قيّم ${reviewer} وثيقتك${score != null ? ` بدرجة ${score} من 100` : ''}.${ctx.held && ctx.resubmitUntil ? ` لك إعادة التقديم حتى نهاية ${dateAr(ctx.resubmitUntil)}، ثم تُعتمد بدرجتها.` : ' تُعتمد بدرجتها.'}`)
     : 'اعتُمدت وثيقة مبادرتك.';
@@ -64,7 +66,7 @@ export function capstoneStage(doc, ctx = {}) {
 /** سياق الحالة من صف الوثيقة كما يخزنه الخادم: إعادة التقديم والتظلم من doc_options.review */
 export function stageCtxOf(row, extra = {}) {
   const review = row?.doc_options?.review || {};
-  return { resubmission: review.resubmission || null, appealOpen: review.appeal?.status === 'open', sponsorPending: row?.sponsor_status === 'pending', ...extra };
+  return { resubmission: review.resubmission || null, appealOpen: review.appeal?.status === 'open', sponsorPending: row?.sponsor_status === 'pending', secondPending: review.second?.status === 'pending', ...extra };
 }
 
 // ════════════════════════════════════════════════════════════════

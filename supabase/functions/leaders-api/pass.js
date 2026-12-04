@@ -182,10 +182,14 @@ export function reviewRights(cap, review, cfg, today = new Date().toISOString().
 // في الصيغة المركّبة ونافذة إعادة التقديم مفتوحة لها (أو تظلمها مفتوح): تبقى «مقيَّمة» (accepted) حتى تنقضي النافذة أو يُستعمل الحق، ثم تُعتمد بدرجتها
 // وقرار المالك 2026-12-03: المقيَّمة التي لم تنقضِ نافذة تظلمها (التظلم متاح ولم يُقدَّم) لا تُعتمد حتى تنقضي أو يُحسم التظلم،
 // فتُجمَّد اللقطة والنقاط بالنتيجة النهائية. سبب الإبقاء من هنا وحده: appeal_open ثم resubmit ثم appeal_window
-/** @param {number} [formula] @param {boolean} [finalFrozen] @returns {'appeal_open'|'resubmit'|'appeal_window'|null} */
+// والرأي الثاني عند الاستثناء (الوثيقة الحية، المرحلة الرابعة): المقبولة التي أبقاها محفز (doc_options.review.second معلق) لا تُعتمد
+// حتى تقرر الإدارة، أيًّا كانت الصيغة، لأن إبقاءها قرار البرنامج (second_opinion) لا حق للمشارك. يُقدَّم على غيره
+/** @param {number} [formula] @param {boolean} [finalFrozen] @returns {'second_opinion'|'appeal_open'|'resubmit'|'appeal_window'|null} */
 export function holdReason(cap, review, cfg, today = new Date().toISOString().slice(0, 10), formula = 1, finalFrozen = false) {
-  if (formula !== PASS_FORMULA.combined || finalFrozen || cap?.status !== 'accepted') return null;
+  if (finalFrozen || cap?.status !== 'accepted') return null;
   const r = review && typeof review === 'object' ? review : {};
+  if (r.second?.status === 'pending') return 'second_opinion';
+  if (formula !== PASS_FORMULA.combined) return null;
   if (r.appeal?.status === 'open') return 'appeal_open';
   const rights = reviewRights(cap, r, cfg, today, formula, finalFrozen);
   if (rights.below && !rights.resubmit.used && !!rights.resubmit.until && today <= rights.resubmit.until) return 'resubmit';

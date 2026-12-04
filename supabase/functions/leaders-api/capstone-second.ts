@@ -1,0 +1,298 @@
+// ════════════════════════════════════════════════════════════════
+// الرأي الثاني وتقرير المعايرة (الوثيقة الحية، المرحلة الرابعة، قرار المالك 2026-12-04، الترحيل 20261204120100)
+// ════════════════════════════════════════════════════════════════
+// المنطق الخالص في capstone-second.js، وهنا القاعدة:
+//   • لوحة الإدارة (secondPanelFor): المحفزات، والإسناد، والمقارنة بين المراجع الأول والرأي الآلي والرأي الثاني، والقرار.
+//   • الإسناد (adminSecondRequest): خبير معتمد غير المراجع الأول وغير المستشار الفعلي، بموعد، وبريد واحد إليه.
+//   • بوابة الخبير الثاني (xpSecond*): الوثيقة والمعيار وحدهما، بلا تقييم الأول ولا الرأي الآلي، ورأيه صف second في السجل.
+//   • القرار النهائي في capstone.ts (adminSecondDecide) لأنه يعتمد الوثيقة بالمسار نفسه.
+//   • تقرير المعايرة (adminCalibration): من السجل وحده، لكل خبير ولكل برنامج.
+// كل قراءة متسامحة قبل الترحيل: لا لوحة ولا طلبات، والقبول والاعتماد يمضيان كما كانا.
+import { audit, db, Fail, mailButton, sendMail } from './core.ts';
+import { bdi, mailShell, mailText } from '../_shared/mail.ts';
+import { missingTable } from './missing-column.ts';
+import { assessmentRow } from './capstone-assessments.js';
+import { cleanRubric, DOC_SCALE_ID } from './capstone.js';
+import { journeyApproved } from './logic.js';
+import { todayUtc } from './final.js';
+import { addDays } from './capstone-change-request.js';
+import { calibrationOf, comparisonOf, SECOND_AR, SECOND_DUE_DAYS, SECOND_TRIGGERS, secondTriggers, TRIGGER_AR } from './capstone-second.js';
+import { capstoneSettingsOf, cohortsMany, defaultProgramId } from './programs.ts';
+import type { Admin } from './admin.ts';
+
+type Body = Record<string, any>;
+type Row = Record<string, any>;
+const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/.test(String(v || ''));
+const LIVE_STATUSES = ['open', 'submitted'];
+const busy = () => new Fail('تعذّر قراءة الرأي الثاني الآن، حاول بعد قليل', 503, 'busy');
+const notReady = () => new Fail('الرأي الثاني غير متاح قبل ترحيل قاعدة البيانات', 503, 'not_migrated');
+
+// ── القراءات ──
+async function rowsOf(participantId: string): Promise<Row[] | null> {
+  const r: any = await db.from('capstone_second_opinions').select('*').eq('participant_id', participantId).order('created_at', { ascending: false }).limit(20);
+  if (r.error) { if (!missingTable(r.error)) console.error('capstone second:', r.error.message || r.error); return null; }
+  return (r.data || []) as Row[];
+}
+/** المراجع الأول: آخر قبول خبير على الوثيقة، وهو ما يُقارن به الرأي الثاني ويُعدَّل */
+async function firstOf(participantId: string): Promise<Row | null> {
+  const r: any = await db.from('capstone_assessments').select('id, version_id, scores, notes, note, score, rubric, author, author_role, ai_review, created_at')
+    .eq('participant_id', participantId).eq('kind', 'expert').eq('decision', 'accept').order('created_at', { ascending: false }).limit(1);
+  if (r.error) { if (!missingTable(r.error)) console.error('capstone second first:', r.error.message || r.error); return null; }
+  return ((r.data || []) as Row[])[0] || null;
+}
+async function assessmentById(id: string | null): Promise<Row | null> {
+  if (!id) return null;
+  const { data } = await db.from('capstone_assessments').select('id, scores, notes, note, author, created_at').eq('id', id).maybeSingle();
+  return (data as Row) || null;
+}
+async function aiOf(versionId: string | null): Promise<Row | null> {
+  if (!versionId) return null;
+  const r: any = await db.from('capstone_assessments').select('id, scores').eq('version_id', versionId).eq('kind', 'ai').limit(1);
+  return r.error ? null : ((r.data || []) as Row[])[0] || null;
+}
+async function expertsBy(ids: string[]): Promise<Map<string, Row>> {
+  const list = [...new Set(ids.filter(Boolean))];
+  if (!list.length) return new Map();
+  // journey-guard: أسماء الخبراء المسندين للعرض في لوحة الإدارة وحدها، لا اختيار ولا صلاحية (الاختيار في candidatesFor بالقاعدة)
+  const { data } = await db.from('experts').select('id, full_name, email').in('id', list);
+  return new Map(((data || []) as Row[]).map((e) => [e.id, e]));
+}
+
+/** الخبراء المتاحون للرأي الثاني: معتمدون للرحلة، غير المراجع الأول (بريده) وغير المستشار الفعلي للمشارك */
+async function candidatesFor(p: any, firstEmail: string | null): Promise<Row[]> {
+  const { data, error } = await db.from('experts').select('id, full_name, email, status, roles').order('full_name').limit(500);
+  if (error) return [];
+  let adv: string | null = null;
+  try { adv = (await (await import('./advisor.ts')).advisorOf(p))?.id || null; } catch { adv = null; }
+  const first = String(firstEmail || '').toLowerCase();
+  return ((data || []) as Row[]).filter((e) => journeyApproved(e) && e.id !== adv && String(e.email || '').toLowerCase() !== first);
+}
+
+const requestView = (r: Row, experts: Map<string, Row>) => ({
+  id: r.id, status: r.status, triggers: (r.triggers || []).map((k: string) => ({ key: k, label: (TRIGGER_AR as Record<string, string>)[k] || k })),
+  expert: r.expert_id ? { id: r.expert_id, name: experts.get(r.expert_id)?.full_name || null } : null,
+  due_date: r.due_date || null, at: r.created_at || null, submitted_at: r.submitted_at || null, by: r.requested_by || null,
+  outcome: r.outcome || null, closed_at: r.closed_at || null,
+});
+
+const ordered = (keys: string[]) => SECOND_TRIGGERS.filter((k) => keys.includes(k));
+
+/**
+ * لوحة الرأي الثاني للإدارة. null حين لا يعنيها شيء: البرنامج لم يفعّله ولا طلب سابق ولا علامة.
+ * @param {any} p صف المشارك @param {any} c صف الوثيقة @param {any} cfg إعداد الوثيقة الساري
+ */
+export async function secondPanelFor(p: any, c: any, cfg: any) {
+  try {
+    const review = (c?.doc_options as any)?.review || {};
+    const mark = review.second || null;
+    const on = cfg?.second_opinion === true;
+    const rows = await rowsOf(p.id);
+    if (!on && !rows?.length && !mark) return null;
+    const appealOpen = review.appeal?.status === 'open';
+    // العلامة المعلقة تُبقي وثيقة مقبولة وحدها؛ على غيرها (معتمدة أو معادة) أثر قديم لا يُقرر فيه
+    const pending = mark?.status === 'pending' && c?.status === 'accepted';
+    const scored = ['accepted', 'approved'].includes(String(c?.status || ''));
+    const triggers = ordered([...(pending ? mark.triggers || [] : []), ...(on && appealOpen && scored ? ['appeal'] : [])]);
+    // المعلقة تُقرر ويُطلب لها رأي ولو أُطفئ المفتاح بعدها، فلا تبقى معلقة؛ والتظلم يؤهل والمفتاح مفعّل وحده
+    const eligible = pending || (on && appealOpen && scored);
+    const live = (rows || []).find((r) => LIVE_STATUSES.includes(r.status)) || null;
+    const last = (rows || [])[0] || null;
+    const first = await firstOf(p.id);
+    const [ai, opinion] = await Promise.all([aiOf(first?.version_id || null), assessmentById((live || last)?.opinion_id || null)]);
+    const experts = await expertsBy((rows || []).map((r) => r.expert_id));
+    const candidates = eligible && !live && rows !== null ? await candidatesFor(p, first?.author || null) : [];
+    return {
+      enabled: on, ready: rows !== null, eligible, pending, appeal_open: appealOpen,
+      triggers: triggers.map((k) => ({ key: k, label: (TRIGGER_AR as Record<string, string>)[k] })),
+      request: live ? requestView(live, experts) : null,
+      last: !live && last ? requestView(last, experts) : null,
+      first: first ? { id: first.id, by: first.author || null, at: first.created_at || null, score: first.score ?? null } : null,
+      opinion: opinion ? { scores: opinion.scores || {}, notes: opinion.notes || {}, note: opinion.note || null, by: opinion.author || null, at: opinion.created_at || null } : null,
+      compare: comparisonOf(first?.rubric || [], { first: first?.scores || null, ai: ai?.scores || null, second: opinion?.scores || null }),
+      decided: mark?.status === 'decided' ? { outcome: mark.outcome || null, at: mark.decided_at || null, by: mark.decided_by || null, note: mark.note || null } : null,
+      can_request: eligible && !live && rows !== null,
+      can_decide: eligible,
+      experts: candidates.map((e) => ({ id: e.id, name: e.full_name })),
+      due_default: addDays(todayUtc(), SECOND_DUE_DAYS),
+    };
+  } catch (e) {
+    console.error('capstone second panel:', (e as Error)?.message || e);
+    return null;
+  }
+}
+
+// ── الإسناد والإلغاء (الإدارة) ──
+async function participantRow(id: unknown) {
+  if (!isUuid(id)) throw new Fail('بيانات ناقصة');
+  const { data } = await db.from('participants').select('*').eq('id', String(id)).maybeSingle();
+  if (!data) throw new Fail('المشارك غير موجود', 404);
+  return data as any;
+}
+
+export function secondRequestMail(expert: string | null, link: string, due: string | null) {
+  return mailShell(expert ? `أهلًا ${bdi(expert)}` : 'أهلًا',
+    mailText(`طلب فريق البرنامج رأيك الثاني في وثيقة مبادرة بالمعيار نفسه${due ? ` قبل ${bdi(due)}` : ''}. قيّمها مستقلًا: لا ترى تقييم المراجع الأول، ولا يرى المشارك رأيك، والقرار النهائي للإدارة.`)
+    + mailButton(link, 'افتح لوحة الخبير'),
+    { family: 'capstone', preheader: 'طلب رأي ثانٍ في وثيقة مبادرة', footnote: '' });
+}
+
+/** يسند الرأي الثاني إلى خبير: الوثيقة مؤهلة، ولا طلب قائم، والخبير معتمد غير المراجع الأول ولا المستشار الفعلي */
+export async function adminSecondRequest(a: Admin, b: Body) {
+  const p = await participantRow(b.participant_id);
+  const { data: c } = await db.from('capstones').select('status, doc_options').eq('participant_id', p.id).maybeSingle();
+  const cfg = await capstoneSettingsOf(p);
+  const panel = await secondPanelFor(p, c, cfg);
+  if (!panel?.ready) throw notReady();
+  if (panel.request) throw new Fail(SECOND_AR.open, 409, 'open');
+  if (!panel.eligible) throw new Fail(SECOND_AR.notEligible, 409, 'not_eligible');
+  const expertId = String(b.expert_id || '');
+  if (!isUuid(expertId)) throw new Fail(SECOND_AR.pickExpert, 400, 'expert');
+  const first = await firstOf(p.id);
+  const pool = await candidatesFor(p, first?.author || null);
+  const ex = pool.find((e) => e.id === expertId);
+  if (!ex) throw new Fail(SECOND_AR.sameExpert, 409, 'expert');
+  const today = todayUtc();
+  const due = /^\d{4}-\d{2}-\d{2}$/.test(String(b.due_date || '')) && String(b.due_date) > today && String(b.due_date) <= addDays(today, 30) ? String(b.due_date) : addDays(today, SECOND_DUE_DAYS);
+  const triggers = panel.triggers.map((t: any) => t.key);
+  const ins: any = await db.from('capstone_second_opinions').insert({
+    participant_id: p.id, version_id: first?.version_id || null, first_id: first?.id || null, triggers, expert_id: ex.id, status: 'open', due_date: due, requested_by: a.email,
+  }).select('id');
+  if (ins.error) {
+    if (missingTable(ins.error)) throw notReady();
+    if (ins.error.code === '23505') throw new Fail(SECOND_AR.open, 409, 'open');
+    throw busy();
+  }
+  const id = ((Array.isArray(ins.data) ? ins.data[0] : ins.data) as any)?.id || null;
+  await audit('admin', a.email, 'capstone.second-request', 'capstones', p.id, null, { request: id, expert: ex.id, triggers, due_date: due });
+  const { SITES } = await import('../_shared/sites.js');
+  const { firstName } = await import('./hall.js');
+  sendMail(ex.email, 'طلب رأي ثانٍ في وثيقة مبادرة', secondRequestMail(firstName(ex.full_name), `${SITES.leaders}/x`, due), [],
+    { category: 'expert_work', recipient: { kind: 'expert' as const, id: ex.id }, about: p.id }).catch((e) => console.error('capstone second mail:', e));
+  return { success: true, second: await secondPanelFor(p, { ...(c as any), doc_options: (c as any)?.doc_options }, cfg) };
+}
+
+/** يلغي الطلب القائم قبل أن يصل رأيه، فيُسند إلى غيره. ما وصل رأيه يُقرر فيه ولا يُلغى */
+export async function adminSecondCancel(a: Admin, b: Body) {
+  const p = await participantRow(b.participant_id);
+  const now = new Date().toISOString();
+  const r: any = await db.from('capstone_second_opinions').update({ status: 'cancelled', closed_by: a.email, closed_at: now }).eq('participant_id', p.id).eq('status', 'open').select('id');
+  if (r.error) { if (missingTable(r.error)) throw notReady(); throw busy(); }
+  if (!(r.data || []).length) throw new Fail('لا طلب رأي ثانٍ مفتوح لهذه الوثيقة', 409, 'not_open');
+  await audit('admin', a.email, 'capstone.second-cancel', 'capstones', p.id, null, { request: r.data[0].id });
+  const { data: c } = await db.from('capstones').select('status, doc_options').eq('participant_id', p.id).maybeSingle();
+  return { success: true, second: await secondPanelFor(p, c, await capstoneSettingsOf(p)) };
+}
+
+/**
+ * يُغلق الطلبات القائمة بعد القرار النهائي (أو قرار التظلم): ما وصل رأيه يُقرر بنتيجته، والمفتوح يُلغى. متسامح لا يرمي.
+ * outcome null: إلغاء الكل (قبول جديد يفتح دورة جديدة)
+ */
+export async function settleSecondRows(participantId: string, outcome: 'keep' | 'adjust' | null, by: string | null) {
+  try {
+    const now = new Date().toISOString();
+    if (outcome) await db.from('capstone_second_opinions').update({ status: 'decided', outcome, closed_by: by, closed_at: now }).eq('participant_id', participantId).eq('status', 'submitted');
+    await db.from('capstone_second_opinions').update({ status: 'cancelled', closed_by: by, closed_at: now }).eq('participant_id', participantId).in('status', outcome ? ['open'] : LIVE_STATUSES);
+  } catch (e) {
+    console.error('capstone second settle:', (e as Error)?.message || e);
+  }
+}
+
+// ── بوابة الخبير الثاني: الوثيقة والمعيار وحدهما ──
+/** صندوق الخبير: طلبات الرأي الثاني المفتوحة المسندة إليه وحده (expert_id = e.id)، باسم المشارك وحده بلا الجهة ولا تقييم الأول */
+export async function xpSecondInbox(e: any) {
+  if (!journeyApproved(e)) return { success: true, items: [] };
+  const r: any = await db.from('capstone_second_opinions').select('id, participant_id, due_date, created_at, status').eq('expert_id', e.id).eq('status', 'open').order('created_at').limit(100);
+  if (r.error) { if (!missingTable(r.error)) console.error('capstone second inbox:', r.error.message || r.error); return { success: true, items: [] }; }
+  return { success: true, items: await inboxItems((r.data || []) as Row[]) };
+}
+async function inboxItems(rows: Row[]) {
+  if (!rows.length) return [];
+  const { data: caps } = await db.from('capstones').select('participant_id, participants(full_name)').in('participant_id', rows.map((r) => r.participant_id));
+  const names = new Map(((caps || []) as Row[]).map((c) => [c.participant_id, c.participants?.full_name || null]));
+  return rows.map((r) => ({ id: r.id, participant_id: r.participant_id, name: names.get(r.participant_id) || null, due_date: r.due_date || null, at: r.created_at || null }));
+}
+async function requestFor(e: any, b: Body): Promise<Row> {
+  const id = String(b.id || '');
+  if (!isUuid(id)) throw new Fail('بيانات ناقصة');
+  if (!journeyApproved(e)) throw new Fail(SECOND_AR.notFound, 404, 'not_found');
+  const r: any = await db.from('capstone_second_opinions').select('*').eq('id', id).maybeSingle();
+  if (r.error) { if (missingTable(r.error)) throw notReady(); throw busy(); }
+  const row = r.data as Row | null;
+  if (!row || row.expert_id !== e.id || row.status !== 'open') throw new Fail(SECOND_AR.notFound, 404, 'not_found');
+  return row;
+}
+/** المعيار الذي قيّم به المراجع الأول يومها، بمراسيه، فيُقارن الحكمان بمعيار واحد */
+async function rubricOfRequest(row: Row): Promise<any[]> {
+  const first = row.first_id ? (await db.from('capstone_assessments').select('rubric').eq('id', row.first_id).maybeSingle()).data as any : null;
+  const applied = (first?.rubric || []) as any[];
+  if (applied.length) return applied.map((r) => ({ key: r.key, title: r.title, dimension: r.dimension, anchors: r.anchors }));
+  const { reviewRubricFor } = await import('./capstone.ts');
+  return await reviewRubricFor(row.participant_id);
+}
+export async function xpSecondGet(e: any, b: Body) {
+  const row = await requestFor(e, b);
+  const { expertDoc } = await import('./capstone.ts');
+  const { docTicket } = await import('./pdf-ticket.ts');
+  await audit('system', e.email, 'expert.second-view', 'participants', row.participant_id, null, { request: row.id });
+  const doc = await expertDoc(row.participant_id);
+  return { success: true, id: row.id, due_date: row.due_date || null, doc, pdf: await docTicket(`expert-${e.id}`, doc), rubric: await rubricOfRequest(row) };
+}
+/** رأي الخبير الثاني: كل الأبعاد بالمعيار نفسه، صف second على النسخة التي قُيّمت. لا يغيّر الدرجة ولا الحالة */
+export async function xpSecondSubmit(e: any, b: Body) {
+  const row = await requestFor(e, b);
+  const rubric = await rubricOfRequest(row);
+  // المعيار الذي عُرض على الخبير (معيار المراجع الأول يومها)، لا معيار البرنامج الحالي إن تغيّر بعده
+  let clean: { scores: any; notes: any };
+  try { clean = cleanRubric(b.scores, b.notes, rubric); } catch (x) { throw new Fail((x as Error).message, 400, 'rubric'); }
+  const keys = new Set(rubric.map((r) => r.key));
+  const scores = Object.fromEntries(Object.entries(clean.scores).filter(([k]) => keys.has(k)));
+  const assessment = assessmentRow({ participantId: row.participant_id, versionId: row.version_id || null, kind: 'second', decision: 'opinion', scores, notes: clean.notes,
+    note: String(b.note || '').trim().slice(0, 3000) || null, rubric, scale: DOC_SCALE_ID, by: e.email, as: 'second' });
+  const ins: any = await db.from('capstone_assessments').insert(assessment).select('id');
+  if (ins.error) throw new Fail('تعذّر حفظ رأيك الآن، حاول بعد قليل', 503, 'busy');
+  const opinionId = ((Array.isArray(ins.data) ? ins.data[0] : ins.data) as any)?.id || null;
+  const now = new Date().toISOString();
+  const up: any = await db.from('capstone_second_opinions').update({ status: 'submitted', opinion_id: opinionId, submitted_at: now }).eq('id', row.id).eq('status', 'open').select('id');
+  if (up.error || !(up.data || []).length) {
+    // أُلغي الطلب بين القراءة والكتابة: يُحذف الصف الذي كُتب للتو فلا يبقى رأي يتيم، ويُقال للخبير
+    if (opinionId) await db.from('capstone_assessments').delete().eq('id', opinionId);
+    throw new Fail(SECOND_AR.notFound, 409, 'stale');
+  }
+  await audit('system', e.email, 'capstone.second-opinion', 'capstones', row.participant_id, null, { request: row.id });
+  return { success: true, message: SECOND_AR.sent };
+}
+
+// ── تقرير المعايرة (الإدارة) ──
+/** من سجل التقييمات وحده: المراجع الأول والرأي الآلي والرأي الثاني على كل نسخة، لكل خبير ولكل برنامج. قراءة، فلكل مدير */
+export async function adminCalibration(_a: Admin | null, b: Body = {}) {
+  const since = /^\d{4}-\d{2}-\d{2}$/.test(String(b.since || '')) ? String(b.since) : null;
+  let q = db.from('capstone_assessments').select('participant_id, version_id, kind, decision, scores, author, ai_review, created_at')
+    .in('kind', ['expert', 'ai', 'second']).in('decision', ['accept', 'suggest', 'opinion']).not('version_id', 'is', null);
+  if (since) q = q.gte('created_at', `${since}T00:00:00Z`);
+  const r: any = await q.order('created_at', { ascending: false }).limit(5000);
+  if (r.error) { if (missingTable(r.error)) return { success: true, report: calibrationOf([]), since }; throw busy(); }
+  const rows = (r.data || []) as Row[];
+  const pids = [...new Set(rows.map((x) => x.participant_id))];
+  const emails = [...new Set(rows.filter((x) => x.kind === 'expert').map((x) => String(x.author || '').toLowerCase()).filter(Boolean))];
+  const [people, experts, programs, def] = await Promise.all([
+    // counting-exempt: دفعة كل مشارك لنسبة تقييمه إلى برنامجه في تقرير المعايرة، لا عدّ مشاركين
+    pids.length ? db.from('participants').select('id, organization_id, is_demo').in('id', pids).then((x: any) => (x.data || []) as Row[]) : [],
+    // journey-guard: أسماء المراجعين في تقرير المعايرة للإدارة وحدها، لا اختيار ولا صلاحية
+    emails.length ? db.from('experts').select('email, full_name').in('email', emails).then((x: any) => (x.data || []) as Row[]) : [],
+    db.from('programs').select('id, name').then((x: any) => (x.data || []) as Row[], () => [] as Row[]),
+    defaultProgramId().catch(() => null),
+  ]);
+  const cohorts = await cohortsMany(people).catch(() => new Map());
+  const prBy = new Map((programs || []).map((x) => [x.id, x]));
+  const programOf = (pid: string) => {
+    const c = cohorts.get(pid);
+    const id = c?.program_id || def;
+    if (!id) return null;
+    const pr = prBy.get(id);
+    return { id, name: pr?.name || 'البرنامج' };
+  };
+  const names = new Map(experts.map((x) => [String(x.email).toLowerCase(), x.full_name]));
+  return { success: true, since, report: calibrationOf(rows, { programOf, nameOf: (e) => names.get(e) || null }) };
+}
+
+export { secondTriggers };
