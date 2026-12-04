@@ -334,6 +334,8 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
   const agree = await import('./agreement-counts.ts').then((A) => A.agreementSets()).catch((e) => { console.error('agreement counts', e); return null; });
   const agreeSub = agree ? memberCounts(people, enr.data || [], cohorts.data || [], (p) => !p.is_test && agree.submitted.has(p.id)) : null;
   const agreeOk = agree ? memberCounts(people, enr.data || [], cohorts.data || [], (p) => !p.is_test && agree.submitted.has(p.id) && agree.confirmed.has(p.id)) : null;
+  // المقام بالقاعدة نفسها بلا حساب الاختبار، فيبلغ العدّاد التمام («سلّمه 20 من 20» لا «من 21»)
+  const agreeOf = agree ? memberCounts(people, enr.data || [], cohorts.data || [], (p) => !p.is_test) : null;
   const drafts = await draftChanges((programs.data || []).filter((p: any) => !p.archived_at).map((p: any) => p.id), versions.data || []);
   return {
     success: true,
@@ -355,7 +357,7 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
       pending_approval: pending[c.id] || 0, upcoming_sessions: sess.error ? null : sessionsFor(c, (sess.data || []) as any[]), undated_sessions: sess.error ? null : undatedFor(c, (sess.data || []) as any[]),
       advisor_name: c.advisor_expert_id ? advisorName.get(c.advisor_expert_id) || null : null,
       advisor_serves: c.advisor_expert_id ? advisorServing.has(c.advisor_expert_id) : null,
-      agreements: agreeSub && agreeOk ? { submitted: agreeSub[c.id] || 0, confirmed: agreeOk[c.id] || 0 } : null,
+      agreements: agreeSub && agreeOk && agreeOf ? { submitted: agreeSub[c.id] || 0, confirmed: agreeOk[c.id] || 0, of: agreeOf[c.id] || 0 } : null,
     })),
     // عقد الجهة مصدرًا لسطر المقاعد في نموذج دفعتها: الحد والمستهلك من العقد كله (seatsUsedByOrg)، والدفعة التي
     // يدخلها أعضاؤها الجدد الآن (pickCohort). تعذّر عد المقاعد يترك seats_used فارغًا فلا يُعرض رقم خاطئ

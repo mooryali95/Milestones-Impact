@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test';
 const BASE = process.env.E2E_ADMIN_URL || 'http://localhost:4303/';
 const programs = [{ id: 'pa', name: 'برنامج القادة', is_default: true, requirements: 4, versions: [{ id: 'v1', number: 1, label: 'الإطلاق', created_at: '2026-11-01' }] }];
 const cohort = (agreements) => ({ id: 'c1', name: 'دفعة نوفمبر', program_id: 'pa', program_version_id: 'v1', status: 'running', starts_on: '2026-11-02', ends_on: '2027-02-28',
-  delivery: {}, members: 20, schedule: {}, agreements });
+  delivery: {}, members: 21, schedule: {}, agreements });
 
 async function openCohort(page, agreements) {
   await page.clock.setFixedTime(new Date('2026-12-04T09:00:00Z'));
@@ -29,8 +29,9 @@ async function openCohort(page, agreements) {
   await expect(page.getByRole('heading', { name: 'دفعة نوفمبر' })).toBeVisible();
 }
 
+// members يعدّ حساب الاختبار (21) والمقام agreements.of بدونه (20): السطر يقرأ المقام وحده
 test('ملف الدفعة: سلّمه 12 من 20 وأكّده المدير لـ5', async ({ page }) => {
-  await openCohort(page, { submitted: 12, confirmed: 5 });
+  await openCohort(page, { submitted: 12, confirmed: 5, of: 20 });
   const line = page.getByTestId('cohort-agreements');
   await expect(line).toContainText('اتفاق التعلم مع المدير: سلّمه 12 من 20');
   await expect(line).toContainText('وأكّده المدير لـ5');
