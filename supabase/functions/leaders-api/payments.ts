@@ -411,8 +411,11 @@ export async function payReminders(now = Date.now()) {
       .eq('action', 'payment.reminder').eq('entity_id', p.id).eq('after->>day', String(due));
     if (count) continue;
     if (!(await programPaymentDue(p.id))) continue;
+    // العلامة (سطر التدقيق) بعد أن يُرسل البريد أو يدخل الطابور وحده: تعذّره لا يكتبها، فتعيده الساعة التالية
+    try {
+      await sendMail(p.email, 'مسارك المعتمد بانتظارك', payReminderMail(p.full_name, days), [], { category: 'reminders', ref: `participant:${p.id}`, expiresAt: expiresIn(24) });
+    } catch (e) { console.error('pay reminder', p.id, (e as Error)?.message || e); continue; }
     await audit('system', 'payments', 'payment.reminder', 'participants', p.id, null, { day: due });
-    await sendMail(p.email, 'مسارك المعتمد بانتظارك', payReminderMail(p.full_name, days), [], { category: 'reminders', ref: `participant:${p.id}`, expiresAt: expiresIn(24) }).catch((e) => console.error('pay reminder', e));
     sent++;
   }
   return { sent };

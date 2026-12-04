@@ -78,9 +78,10 @@ describe('حساب العرض وحسابات الاختبار في الشهاد�
   });
   it('لا بريد شهادة ولا بريد قرار لحساب العرض', () => {
     const ins = cert.slice(cert.indexOf('async function insertCertificate('), cert.indexOf('// ── دورة الشهادة من التقييم الختامي'));
-    expect(ins).toMatch(/if \(p\.email && !p\.is_demo\) sendMail\(p\.email, 'شهادة إتمامك بنجاح/);
+    // البريد منتظر أو عبر mailLater (موثوقية البريد)، والحارس هو شرط حساب العرض
+    expect(ins).toMatch(/if \(p\.email && !p\.is_demo\) await sendMail\(p\.email, 'شهادة إتمامك بنجاح/);
     const vote = final.slice(final.indexOf('export async function vote('), final.indexOf('export async function reopen('));
-    expect(vote).toMatch(/if \(p\.email && !p\.is_demo\) sendMail\(p\.email, FINAL_MAIL_SUBJECT\[decision\]/);
+    expect(vote).toMatch(/if \(p\.email && !p\.is_demo\) mailLater\(sendMail\(p\.email, FINAL_MAIL_SUBJECT\[decision\]/);
   });
 });
 

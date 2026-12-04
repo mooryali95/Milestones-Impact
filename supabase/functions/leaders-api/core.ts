@@ -406,8 +406,24 @@ export async function sendMail(to: string, subject: string, html: string, attach
     if (queue && (kind === 'bulk' || kind === 'notify') && queueableAttachments(attachments) && await enqueueMail(to, subject, html, ref, kind, r.reason, expiresAt, attachments, headers)) return 'queued';   // دخلت صندوق «لم يُرسل»: يعدّها من يهمه الفرق (دعوة الورشة)
     throw new Fail('بلغت الرسائل حدها اليومي، وتصل بعد ساعات', 429, 'mail_cap');
   }
+  // تعذّر عابر عند المزوّد (انقطاع أو مهلة أو 429 أو 5xx): الإشعار والجماعي لا يضيعان، يدخلان الطابور بسبب mail_failed
+  // وتعيدهما المهمة الساعية حتى QUEUE_MAX_ATTEMPTS، ومن بقي منها أكثر من QUEUE_ALERT_HOURS يُنبَّه إليه (stuckQueueAlert).
+  // الرفض (403 و422) يبقى خطأً: إعادته لا تغيّر نتيجته
+  if (r.reason === 'mail_failed' && r.transient && queue && (kind === 'bulk' || kind === 'notify') && queueableAttachments(attachments) && await enqueueMail(to, subject, html, ref, kind, 'mail_failed', expiresAt, attachments, headers)) return 'queued';
   throw new Fail('تعذّر إرسال البريد، حاول بعد قليل', 502, 'mail_failed');
 }
+
+// بريد لا ينتظره الرد (إشعار بعد فعل تم): يُسلَّم إلى EdgeRuntime.waitUntil فلا يُقطع بانتهاء الطلب قبل أن يُرسل أو يدخل
+// الطابور، وتعذّره سطر في السجل لا خطأ على المستخدم (كما ownerNoticeLater). mailsIdle للاختبار
+const mailPending = new Set<Promise<unknown>>();
+export function mailLater(p: Promise<unknown>, label = 'mail') {
+  const t = p.catch((e) => { console.error(`${label}:`, (e as Error)?.message || e); return null; });
+  mailPending.add(t);
+  t.finally(() => mailPending.delete(t));
+  try { (globalThis as any).EdgeRuntime?.waitUntil?.(t); } catch { /* بيئة بلا waitUntil */ }
+  return t;
+}
+export async function mailsIdle() { while (mailPending.size) await Promise.all([...mailPending]); }
 
 // الأعمدة الأحدث تُكتب إن وُجدت، ويُعاد الإدراج بدونها قبل ترحيلها (السبب 20261114110000، والموعد 20261116150000)
 // ما يُحفظ من المرفقات مع رسالة منتظرة: دعوة تقويم وما في حجمها. أكبر منه لا يدخل الطابور (ترحيل 20261120100000)

@@ -163,6 +163,11 @@ export function excerptOf(text: string, max = 600) {
 export type MailAttachment = { filename: string; content: string; content_type?: string };
 // headers: ترويسات إضافية (List-Unsubscribe وList-Unsubscribe-Post للبريد غير الضروري، mail-prefs.js)
 type DeliverOpts = { key?: string; from?: string; attachments?: MailAttachment[]; headers?: Record<string, string> };
+// مهلة نداء Resend: نداء معلّق لا يحبس الطلب ولا المهمة الساعية، وتجاوزها تعذّر عابر (status 0) يدخل به الإشعار الطابور
+export const MAIL_TIMEOUT_MS = 15_000;
+// العابر: انقطاع أو مهلة (0)، أو كثرة طلبات (429)، أو خطأ عند المزوّد (5xx). يُعاد لاحقًا من الطابور.
+// الرفض (403 و422) وغيره من 4xx ليس عابرًا: إعادته لا تغيّر نتيجته
+export const transientStatus = (status: number) => status === 0 || status === 429 || status >= 500;
 export async function deliverResult(to: string, subject: string, html: string, { key = Deno.env.get('RESEND_API_KEY') || '', from = MAIL_FROM_DEFAULT, attachments = [], headers }: DeliverOpts = {}) {
   if (!key) { console.error('RESEND_API_KEY missing; mail to', to, 'not sent'); return { ok: false, status: 0, unconfigured: true }; }
   try {
@@ -170,6 +175,7 @@ export async function deliverResult(to: string, subject: string, html: string, {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from, to: [to], subject, html, text: plainText(html), reply_to: MAIL_REPLY_TO, ...(attachments.length ? { attachments } : {}), ...(headers && Object.keys(headers).length ? { headers } : {}) }),
+      signal: AbortSignal.timeout(MAIL_TIMEOUT_MS),
     });
     const text = await res.text();
     if (!res.ok) { console.error('mail failed', res.status, text.slice(0, 300)); return { ok: false, status: res.status, rejected: res.status === 403 || res.status === 422 }; }
@@ -203,7 +209,8 @@ export async function alertWebhook(kind: string, detail: Record<string, unknown>
 
 // ── العداد الموحد (D15): كل بريد يمر من هنا، وسجله في leaders.mail_events بلا متن ولا رمز ──
 export type MailKind = 'code' | 'alert' | 'notify' | 'bulk' | 'contact';
-export type SendOutcome = { ok: boolean; reason?: 'mail_cap' | 'mail_share' | 'mail_kind' | 'mail_failed' | 'mail_unconfigured'; id?: string | null };
+// transient: تعذّر عابر عند المزوّد (transientStatus)، فيُعاد من الطابور بدل أن يضيع
+export type SendOutcome = { ok: boolean; reason?: 'mail_cap' | 'mail_share' | 'mail_kind' | 'mail_failed' | 'mail_unconfigured'; id?: string | null; transient?: boolean };
 // deno-lint-ignore no-explicit-any
 type Client = any;
 const eventsOf = (client: Client) => (typeof client?.schema === 'function' ? client.schema('leaders') : client).from('mail_events');
@@ -301,7 +308,8 @@ export async function sendCounted(client: Client, to: string, subject: string, h
   if (!r.ok && r.rejected) await raise('mail_rejected', { source, kind, status: r.status, from: opts.from || MAIL_FROM_DEFAULT });
   if (r.ok && counts && crossesAlert(counts.sent, cap)) await raise('mail_quota_70', { sent: counts.sent + 1, cap, source });
   if (r.ok) return { ok: true, id: r.id ?? null };
-  return { ok: false, reason: r.unconfigured ? 'mail_unconfigured' : 'mail_failed' };
+  if (r.unconfigured) return { ok: false, reason: 'mail_unconfigured' };
+  return { ok: false, reason: 'mail_failed', ...(transientStatus(r.status) ? { transient: true } : {}) };
 }
 
 // دعوة تقويم (iCalendar) لموعد واحد: تُضاف إلى أي تقويم بنقرة. النصوص تُهرَّب حسب RFC 5545
