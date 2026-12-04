@@ -29,7 +29,8 @@ describe('الخادم', () => {
   it('بريد الاعتماد يحمل رابط إكمال التسجيل لمن عليه الرسم، وتذكيرا 3 و7 أيام من المهمة الساعية مرة لكل يوم', () => {
     expect(read('supabase/functions/leaders-api/admin.ts')).toMatch(/const pay = await programPaymentDue\(id\)[\s\S]{0,200}approvedMail\(p\.full_name, pay\)/);
     expect(pay).toMatch(/export const REMINDER_DAYS = \[3, 7\];/);
-    expect(pay).toMatch(/\.eq\('action', 'payment\.reminder'\)\.eq\('entity_id', p\.id\)\.eq\('after->>day', String\(due\)\)/);
+    // المرسل والمتعذر نهائيًا كلاهما علامة يومه (mail_reliability_test.ts)
+    expect(pay).toMatch(/\.in\('action', \['payment\.reminder', 'payment\.reminder-failed'\]\)\.eq\('entity_id', p\.id\)\.eq\('after->>day', String\(due\)\)/);
     expect(read('supabase/functions/leaders-api/index.ts')).toMatch(/pay_reminders: await Y\.payReminders\(\)/);
     const due = read('supabase/functions/leaders-api/entitlements.ts');
     expect(due).toMatch(/export async function programPaymentDue/);
