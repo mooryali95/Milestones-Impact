@@ -7,7 +7,8 @@
 import { all, allFor, db, Fail } from './core.ts';
 import { cohortOf } from './programs.ts';
 import { reviewBulkBy, reviewSubmissionBy } from './admin.ts';
-import { advisedParticipantIds, currentGroupLinks, advisorCohortParticipantIds, advisorSource, journeyApproved, pickCohort, referralReason } from './logic.js';
+import { advisedParticipantIds, currentGroupLinks, advisorCohortParticipantIds, advisorSource, canDecide, journeyApproved, pickCohort, referralReason, roleFor } from './logic.js';
+import { NOT_DECIDER_AR } from './labels.js';
 import { fallbackAdvisorId, fallbackExpert } from './fallback-advisor.ts';
 import { missingColumn } from './missing-column.ts';
 import { isCounted, listed } from './counting.ts';
@@ -36,7 +37,11 @@ async function groupAdvisorId(cohortId: string | null | undefined, participantId
 // حساب العرض بلا مستشار: دفعته الافتراضية هي المفتوحة الحقيقية، ومستشارها خبير حقيقي لا يصله بريد عن مشارك غير موجود
 // (تسليم نموذج، طلب توجيه) ولا يقيّم تسليمه، ولا يظهر اسمه في عرض الورشة (server-sec-5)
 export async function advisorOf(p: { id: string; organization_id?: string | null; is_demo?: boolean | null }) {
-  if (p.is_demo) return null;
+  return (await advisorDetail(p)).expert;
+}
+// advisorOf ومعه مستواه (group | cohort | fallback) ودفعة المشارك، بالقراءات نفسها: لمحلّل فريق الدفعة (initiativeRoleOf)
+export async function advisorDetail(p: { id: string; organization_id?: string | null; is_demo?: boolean | null }): Promise<{ expert: any; via: string | null; cohort: any }> {
+  if (p.is_demo) return { expert: null, via: null, cohort: null };
   const { cohort } = await cohortOf(p);
   const c: any = cohort;
   // تعذّر قراءة المجموعة يرمي 503 هنا قبل أي احتياطي: المجهول لا يُحال إلى المشرف الافتراضي
@@ -46,10 +51,10 @@ export async function advisorOf(p: { id: string; organization_id?: string | null
   // تعذّر قراءة الخبراء يرمي 503: لا يُنزل إلى المشرف الافتراضي لأن القراءة فشلت
   const approved = want.length ? (await expertsByIds(want)).filter(journeyApproved) : [];
   const real = advisorSource(ids, approved.map((e: any) => e.id));
-  if (real.id) return approved.find((e: any) => e.id === real.id) || null;
+  if (real.id) return { expert: approved.find((e: any) => e.id === real.id) || null, via: real.via, cohort: c || null };
   // المستوى الثالث: المشرف الافتراضي المعتمد، بالصلاحية كاملة (قرار المالك). via يميّزه في العرض
   const fb = await fallbackExpert();
-  return fb ? { ...fb, via: 'fallback' } : null;
+  return { expert: fb ? { ...fb, via: 'fallback' } : null, via: fb ? 'fallback' : null, cohort: c || null };
 }
 
 // advisorOf لمشاركين كثيرين بقراءات معدودة (الملخص اليومي وقائمة «للقراءة»): الدفعات مرة، والإلحاقات وأعضاء المجموعات
@@ -67,7 +72,7 @@ export async function advisorsOf(ps: { id: string; organization_id?: string | nu
 // من 150 معرّفًا: عدد القراءات لا يكبر بعدد المشاركين (المرحلة 3). النتيجة نفسها: ما لا يخص ps لا يُقرأ منه شيء
 export async function resolveAdvisors(ps: { id: string; organization_id?: string | null; is_demo?: boolean | null }[], { whole = false }: { whole?: boolean } = {}) {
   // cohort: صف الدفعة نفسه (pickCohort كما في cohortOf)، فلا يعيد المستدعي قراءتها (قائمة المبادرات، المرحلة 3)
-  const out = new Map<string, { expert: any; cohort_id: string | null; reason?: string | null; cohort?: any }>();
+  const out = new Map<string, { expert: any; cohort_id: string | null; reason?: string | null; cohort?: any; via?: string | null }>();
   const live = new Map<string, any>();
   for (const p of ps) { if (!p?.id) continue; if (p.is_demo) out.set(p.id, { expert: null, cohort_id: null }); else live.set(p.id, p); }
   if (!live.size) return out;
@@ -104,7 +109,7 @@ export async function resolveAdvisors(ps: { id: string; organization_id?: string
   for (const [pid, x] of pairs) {
     const r = advisorSource(x, okIds, fbId);
     const e = r.id ? approved.find((a: any) => a.id === r.id) : null;
-    out.set(pid, { expert: e ? (r.via === 'fallback' ? { ...e, via: 'fallback' } : e) : null, cohort_id: x.cohort_id, reason: e ? referralReason(r.via, { organization_id: x.org }) : null, cohort: x.row ?? null });
+    out.set(pid, { expert: e ? (r.via === 'fallback' ? { ...e, via: 'fallback' } : e) : null, cohort_id: x.cohort_id, reason: e ? referralReason(r.via, { organization_id: x.org }) : null, cohort: x.row ?? null, via: e ? r.via : null });
   }
   return out;
 }
@@ -226,7 +231,10 @@ export async function reviews(e: any) {
   // خدمة الرحلة وحدها: الإسناد القديم في cohorts لا يفتح تسليمات المشاركين لمن رُفعت عنه
   if (!journeyApproved(e)) return { success: true, items: [], advisor: false };
   const ids = await myParticipantIds(e.id);
-  if (!ids.length) return { success: true, items: [], advisor: false };
+  // عضو فريق بلا مشاركين يقرّر لهم: «للاطلاع» وحده
+  if (!ids.length) return { success: true, items: [], advisor: false, ...(await toReadCount(e, [])) };
+  // للاطلاع وللقرار بالتوازي مع قراءات الطابور، لا بعدها (لا يرمي: تعذّره null)
+  const team = toReadCount(e, ids);
   // كان الاستعلام يطلب learning_models.rubric، وهو عمود لا وجود له، فيفشل ويُبتلع خطؤه وتظهر القائمة فارغة دائمًا:
   // المستشار لا يرى ما ينتظر تقييمه. المعيار من labels.js (RUBRIC_SCALE) لا من القاعدة. وخطأ القراءة يُقال ولا يُبتلع.
   // H12/NEW-2: كان سقف المئتين صامتًا ويشمل المقروء والمعاد، فيُنقص ما ينتظر القراءة دون أن يُقال. الآن المنتظر وحده
@@ -267,7 +275,8 @@ export async function reviews(e: any) {
   const items = [...pendMine.map(tag), ...(recent.data || [])];
   const shown = pendMine.length;
   const capsShown = (caps.data || []).length;
-  return { success: true, advisor: true, supervisor, items, capstones: (caps.data || []).map(tag),
+  const { to_read, to_decide, team_items, team_error } = await team;
+  return { success: true, advisor: true, supervisor, items, capstones: (caps.data || []).map(tag), to_read, to_decide, team_items, ...(team_error ? { team_error } : {}),
     pending_total: pend.count ?? shown, pending_shown: shown, capstones_total: caps.count ?? capsShown,
     pending_counted: pendCounted ?? (pend.count ?? shown), capstones_counted: capsCounted ?? (caps.count ?? capsShown) };
 }
@@ -297,25 +306,211 @@ export async function reviewBulk(e: any, b: Body) {
   return reviewBulkBy(e.email, 'system', (p as any).id);
 }
 
-// مراجعة وثيقة المبادرة من بوابة الخبير (R2، القسم 11): المستشار الفعلي للمشارك وحده (advisorOf: خبير المجموعة يغلب مستشار
-// الدفعة)، والقرار نفسه الذي تتخذه الإدارة (adminReview): إعادة بملاحظة أو قبول بالمعيار، ودرجة القبول تغذي مكون المشروع
-export async function capstoneReview(e: any, b: Body) {
-  if (!journeyApproved(e)) throw new Fail('هذا المشارك ليس من دفعتك', 403);
+// مراجعة وثيقة المبادرة من بوابة الخبير (R2، القسم 11): بوابة القرار الواحدة (decisionGate): المقرِّر الفعلي للمشارك (advisorOf:
+// خبير المجموعة يغلب قائد الدفعة)، أو نائب قائد الفريق المعتمد حيث يقرّر قائد الدفعة. والقرار نفسه الذي تتخذه الإدارة (adminReview)
+async function participantForDecision(b: Body) {
   const { data: p } = await db.from('participants').select('id, organization_id, is_demo').eq('id', String(b.participant_id || '')).maybeSingle();
   if (!p) throw new Fail('المشارك غير موجود', 404);
-  const adv = await advisorOf(p as any);
-  if (adv?.id !== e.id) throw new Fail('هذا المشارك ليس من دفعتك', 403);
+  return p as any;
+}
+export async function capstoneReview(e: any, b: Body, session = 'xp') {
+  if (session !== 'xp') throw new Fail(DECISION_SESSION_AR, 403, 'not_decider');
+  if (!journeyApproved(e)) throw new Fail(OUT_OF_SCOPE_AR, 403);
+  const p = await participantForDecision(b);
+  const g = await decisionGate(e, p, session);
   const { adminReview } = await import('./capstone.ts');
-  const r: any = await adminReview({ email: e.email, id: e.id } as any, { ...b, participant_id: (p as any).id }, 'system');
+  const r: any = await adminReview({ email: e.email, id: e.id } as any, { ...b, participant_id: p.id }, 'system', g.as);
   return { success: true, status: r.capstone?.status || null, warning: r.warning || null };
 }
-// قرار المستشار المسند في طلب تحديث الجوهر بعد الاعتماد (المرحلة 4)، بالفحص نفسه الذي يقرر به الوثيقة
-export async function capstoneCoreUpdate(e: any, b: Body) {
-  if (!journeyApproved(e)) throw new Fail('هذا المشارك ليس من دفعتك', 403);
-  const { data: p } = await db.from('participants').select('id, organization_id, is_demo').eq('id', String(b.participant_id || '')).maybeSingle();
-  if (!p) throw new Fail('المشارك غير موجود', 404);
-  const adv = await advisorOf(p as any);
-  if (adv?.id !== e.id) throw new Fail('هذا المشارك ليس من دفعتك', 403);
+// قرار طلب تحديث الجوهر بعد الاعتماد (المرحلة 4)، بالبوابة نفسها التي يقرر بها الوثيقة
+export async function capstoneCoreUpdate(e: any, b: Body, session = 'xp') {
+  if (session !== 'xp') throw new Fail(DECISION_SESSION_AR, 403, 'not_decider');
+  if (!journeyApproved(e)) throw new Fail(OUT_OF_SCOPE_AR, 403);
+  const p = await participantForDecision(b);
+  const g = await decisionGate(e, p, session);
   const { coreUpdateDecide } = await import('./capstone.ts');
-  return await coreUpdateDecide({ email: e.email, id: e.id }, { ...b, participant_id: (p as any).id }, 'advisor');
+  return await coreUpdateDecide({ email: e.email, id: e.id }, { ...b, participant_id: p.id }, g.as);
+}
+
+// ════════════════════════════════════════════════════════════════
+// فرق الخبراء للدفعة، المرحلة 1 (قرار المالك 2026-12-05): من يطّلع ومن يقرّر
+// ════════════════════════════════════════════════════════════════
+// المحلّل الخالص roleFor في logic.js، وهنا محمّل بياناته. المصدر الواحد: صف cohorts (team_enabled) وصفوف cohort_experts
+// (team_role). قبل الترحيل (missingColumn): كل عضو عضو اطلاع بلا اعتماد، وكل دفعة غير مفعّلة، فلا يُرجع deputy_approved أبدًا.
+// أي خطأ قراءة غيره 503: لا يرجع إلى نطاق أوسع ولا إلى دور أعلى. الرؤية الموسَّعة للمبادرات وحدها: البطاقات والمراجعة السريعة
+// و«للقراءة» تبقى على myParticipantIds
+const TEAM_BUSY = 'تعذّر قراءة فريق الدفعة الآن، حاول بعد قليل';
+const OUT_OF_SCOPE_AR = 'هذا المشارك ليس من دفعتك';
+const DECISION_SESSION_AR = 'القرار في المبادرة من جلسة الخبير وحدها';
+export type TeamRole = 'lead' | 'deputy_approved' | 'deputy' | 'reviewer' | null;
+export type InitiativeRole = { role: TeamRole; decider: any; via: string | null; lead_of_group?: boolean };
+
+/** صفوف عضوية الفريق، متسامحة مع غياب الأعمدة. ready: الترحيل مطبّق */
+export async function teamMembershipsOf(q: { expertId?: string; cohortIds?: string[] }): Promise<{ rows: any[]; ready: boolean }> {
+  if (q.cohortIds && !q.cohortIds.length) return { rows: [], ready: true };
+  const run = (cols: string) => {
+    let x: any = db.from('cohort_experts').select(cols);
+    if (q.expertId) x = x.eq('expert_id', q.expertId);
+    if (q.cohortIds) x = x.in('cohort_id', q.cohortIds);
+    return x;
+  };
+  const r: any = await run('cohort_id, expert_id, team_role, deputy_approved_at');
+  if (!r.error) return { rows: r.data || [], ready: true };
+  if (!missingColumn(r.error)) throw new Fail(TEAM_BUSY, 503, 'busy');
+  const old: any = await run('cohort_id, expert_id');
+  if (old.error) throw new Fail(TEAM_BUSY, 503, 'busy');
+  return { rows: (old.data || []).map((m: any) => ({ ...m, team_role: 'reviewer', deputy_approved_at: null })), ready: false };
+}
+
+// دفعة يطّلع فريقها على مبادرات مشاركيها: مفعّلة صراحة، غير مغلقة، وليست المفتوحة (قرار المالك 1.1 و1.5)
+export const teamOpen = (c: any) => !!c && c.team_enabled === true && c.status !== 'closed' && !c.is_default;
+
+/** مشاركو الخبير للمبادرات: myParticipantIds ∪ مشاركو الدفعات المفعّلة التي هو قائدها أو عضو فريقها.
+ *  own: myParticipantIds إن قرأه المستدعي، فلا يُعاد حسابه */
+// journey-guard: النطاق بمعرّف الخبير، وكل مستدعٍ له يمر بـjourneyApproved أو requireJourney قبله (كما myParticipantIds)،
+// والدور لكل مشارك بعده من initiativeRolesFor التي ترفض غير المعتمد
+// out.memberships: صفوف عضويته المقروءة هنا، يعيد المستدعي استعمالها (initiative-list) بدل قراءتها ثانية
+export async function myTeamParticipantIds(expertId: string, own?: string[], out?: { memberships?: any[] }): Promise<string[]> {
+  const base = own ?? await myParticipantIds(expertId);
+  const busy = () => { throw new Fail(TEAM_BUSY, 503, 'busy'); };
+  // فحص رخيص أولًا: الدفعات المفعّلة وحدها وعضويته، فمن ليس في فريق مفعّل (الغالب) لا يقرأ الدفعات كلها ولا التسجيلات.
+  // قبل الترحيل (لا عمود team_enabled) لا دفعة مفعّلة
+  const [{ rows }, enabled] = await Promise.all([
+    teamMembershipsOf({ expertId }),
+    db.from('cohorts').select('*').eq('team_enabled', true).then((r: any) => {
+      if (r.error) { if (missingColumn(r.error)) return [] as any[]; busy(); }
+      return (r.data || []) as any[];
+    }),
+  ]);
+  if (out) out.memberships = rows;
+  const member = new Set(rows.map((m: any) => m.cohort_id));
+  if (!enabled.some((c: any) => teamOpen(c) && (c.advisor_expert_id === expertId || member.has(c.id)))) return base;
+  // انتماء غير المسجَّلين يحتاج الدفعات كلها (cohortOf)، فتُقرأ حين يوجد فريق مفعّل وحده
+  const allCohorts = await all((f, t) => db.from('cohorts').select('*').order('id').range(f, t)).catch(busy);
+  const mine = allCohorts.filter((c: any) => teamOpen(c) && (c.advisor_expert_id === expertId || member.has(c.id)));
+  if (!mine.length) return base;
+  const orgs = [...new Set(mine.map((c: any) => c.organization_id).filter(Boolean))] as string[];
+  // التسجيلات المعنية وحدها لا الجدول كله: من سُجّل في دفعات فريقه ومرشحو جهاتها، ثم تسجيلاتهم كلها لـ pickCohort
+  const ENR = 'participant_id, cohort_id, status, created_at';
+  const [inMine, candidates] = await Promise.all([
+    allFor(mine.map((c: any) => c.id), () => db.from('enrollments').select(ENR).order('id'), 'cohort_id').catch(busy),
+    orgs.length
+      ? all((f, t) => listed(db.from('participants').select('id, organization_id')).in('organization_id', orgs).order('id').range(f, t)).catch(busy)
+      : Promise.resolve([] as any[]),
+  ]);
+  const who = [...new Set([...inMine.map((x: any) => x.participant_id), ...candidates.map((x: any) => x.id)])] as string[];
+  const enrollments = who.length ? await allFor(who, () => db.from('enrollments').select(ENR).order('id')).catch(busy) : [];
+  return [...new Set([...base, ...advisorCohortParticipantIds(mine, allCohorts, enrollments, candidates)])];
+}
+
+/** الأدوار من نتيجة resolveAdvisors القائمة وصفوف عضوية الخبير، بلا قراءة. من غاب عن resolved (مجهول) يغيب هنا أيضًا */
+export function rolesFromResolved(expertId: string, resolved: Map<string, any>, memberships: any[]): Map<string, InitiativeRole> {
+  const byCohort = new Map(memberships.filter((m) => m.expert_id === expertId).map((m) => [m.cohort_id, m]));
+  const out = new Map<string, InitiativeRole>();
+  for (const [pid, x] of resolved) {
+    const via = x.via ?? (x.expert?.via === 'fallback' ? 'fallback' : null);
+    const cohort = x.cohort ?? null;
+    const role = roleFor({ expertId, decider: x.expert ? { id: x.expert.id, via } : null, cohort, membership: cohort?.id ? byCohort.get(cohort.id) || null : null }) as TeamRole;
+    out.set(pid, { role, decider: x.expert || null, via, lead_of_group: role === 'reviewer' && !!cohort && cohort.advisor_expert_id === expertId });
+  }
+  return out;
+}
+
+/** أدوار الخبير لمشاركين كثيرين بقراءات معدودة لا تكبر بعدد الدفعات: resolveAdvisors مرة، وصفوف عضويته مرة */
+export async function initiativeRolesFor(e: any, ps: { id: string; organization_id?: string | null; is_demo?: boolean | null }[], { whole = false } = {}): Promise<Map<string, InitiativeRole>> {
+  if (!journeyApproved(e)) return new Map(ps.map((p) => [p.id, { role: null, decider: null, via: null }]));
+  if (!ps.length) return new Map();
+  const [resolved, { rows }] = await Promise.all([resolveAdvisors(ps, { whole }), teamMembershipsOf({ expertId: e.id })]);
+  return rolesFromResolved(e.id, resolved, rows);
+}
+
+/** دور الخبير مع مشارك واحد: advisorOf مرة (advisorDetail يحمل المستوى والدفعة)، ثم صف عضويته في دفعة المشارك وحدها */
+export async function initiativeRoleOf(e: any, p: { id: string; organization_id?: string | null; is_demo?: boolean | null }): Promise<InitiativeRole> {
+  if (!journeyApproved(e)) return { role: null, decider: null, via: null };
+  const d = await advisorDetail(p);
+  if (d.expert?.id === e.id) return { role: 'lead', decider: d.expert, via: d.via };
+  let membership: any = null;
+  if (teamOpen(d.cohort) && d.cohort.advisor_expert_id !== e.id) {
+    const { rows } = await teamMembershipsOf({ expertId: e.id, cohortIds: [d.cohort.id] });
+    membership = rows[0] || null;
+  }
+  const role = roleFor({ expertId: e.id, decider: d.expert ? { id: d.expert.id, via: d.via } : null, cohort: d.cohort, membership }) as TeamRole;
+  return { role, decider: d.expert, via: d.via, lead_of_group: role === 'reviewer' && d.cohort?.advisor_expert_id === e.id };
+}
+
+/** سبب منع القرار لمن يطّلع ولا يقرّر (labels.js) */
+export function notDeciderAr(x: InitiativeRole | null | undefined): string {
+  if (!x?.role) return OUT_OF_SCOPE_AR;
+  // انتظار الاعتماد لا يُقال إلا حيث يقرّر النائب لو اعتُمد: مشارك على مستوى الدفعة
+  if (x.role === 'deputy' && x.via === 'cohort') return NOT_DECIDER_AR.deputy;
+  if (x.role === 'deputy_approved' && x.via === 'group') return NOT_DECIDER_AR.group;
+  if (x.lead_of_group) return NOT_DECIDER_AR.lead_group;
+  // من يقرّر فعلًا: خبير المجموعة أو المشرف العام، و«قائد الفريق» حين يكون القرار على مستوى الدفعة وحده
+  if (x.via === 'group') return NOT_DECIDER_AR.group;
+  if (x.via === 'fallback') return NOT_DECIDER_AR.fallback;
+  return NOT_DECIDER_AR.reviewer;
+}
+
+/** بوابة القرار الواحدة: كل مسار قرار في المبادرة من بوابة الخبير يمر بها (المراجعة، تحديث الجوهر، الجملة، المشرف بالإحالة).
+ *  ترفض كل جلسة ليست جلسة خبير (المنسق خارج التحكيم). تعيد صفة القرار، أو 403 not_decider لمن يطّلع، أو 403 لمن خارج النطاق.
+ *  role: دور محسوب سلفًا (نافذة الجملة) فلا يُعاد حسابه */
+export async function decisionGate(e: any, p: any, session = 'xp', role?: InitiativeRole): Promise<{ as: 'advisor' | 'deputy' }> {
+  if (session !== 'xp' || !e?.id) throw new Fail(DECISION_SESSION_AR, 403, 'not_decider');
+  if (!journeyApproved(e)) throw new Fail(OUT_OF_SCOPE_AR, 403);
+  const x = role ?? await initiativeRoleOf(e, p);
+  if (x.role === 'lead') return { as: 'advisor' };
+  if (x.role === 'deputy_approved') return { as: 'deputy' };
+  if (!x.role) throw new Fail(OUT_OF_SCOPE_AR, 403);
+  throw new Fail(notDeciderAr(x), 403, 'not_decider');
+}
+
+// «للاطلاع» (فرق الخبراء، المرحلة 1): عدد الوثائق المقدَّمة لمشاركي فريقه الذين لا يقرّر فيهم. عدد منفصل لا يدخل
+// capstones_counted ولا التذكيرات ولا الملخص. تعذّره لا يُسقط «للقراءة»: يُرد null ويُسجَّل، ولا يوسّع نطاقًا
+// to_decide: ما ينتظر قرار النائب المعتمد في مشاركي الدفعة (عدد منفصل كذلك، فلا يُعدّ طابور القائد مرتين)
+type TeamItem = { participant_id: string; submitted_at: string | null; revisions: number | null; participants: any; can_decide: boolean };
+async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | null; to_decide: number | null; team_items: TeamItem[]; team_error?: boolean }> {
+  try {
+    const mine = new Set(own);
+    const extra = (await myTeamParticipantIds(e.id, own)).filter((id) => !mine.has(id));
+    if (!extra.length) return { to_read: 0, to_decide: 0, team_items: [] };
+    // counting-exempt: صفوف مشاركي الفريق لتحديد الدور، لا عدّ
+    const people = await allFor(extra, () => db.from('participants').select('id, organization_id, is_demo, is_test').order('id'), 'id');
+    const roles = await initiativeRolesFor(e, people);
+    // العددان بقاعدة الأرقام نفسها (isCounted): حساب الاختبار يُعرض في القائمة ولا يُعدّ، كـcapstones_counted
+    const counted = new Set(people.filter((p: any) => isCounted(p)).map((p: any) => p.id));
+    const read = extra.filter((id) => roles.get(id)?.role && !canDecide(roles.get(id)!.role));
+    const decide = extra.filter((id) => roles.get(id)?.role === 'deputy_approved');
+    const submitted = async (ids: string[]) => {
+      // الدفعات متوازية لا متتابعة: فريق بألف مبادرة لا يضيف سبع رحلات متتالية إلى كل فتح للرئيسية
+      const chunks: string[][] = [];
+      for (let i = 0; i < ids.length; i += 150) chunks.push(ids.slice(i, i + 150));
+      const counts = await Promise.all(chunks.map(async (part) => {
+        const { count, error } = await db.from('capstones').select('participant_id', { count: 'exact', head: true }).in('participant_id', part).eq('status', 'submitted');
+        if (error) throw error;
+        return count || 0;
+      }));
+      return counts.reduce((a, b) => a + b, 0);
+    };
+    // قائمة صغيرة يفتح منها العضو ما يطّلع عليه والنائب ما يقرّره: الأقدم تسليمًا أولًا، بسقف READ_CAP، بلا بريد
+    const listed = async (ids: string[]) => {
+      if (!ids.length) return [] as any[];
+      const parts: string[][] = [];
+      for (let i = 0; i < ids.length; i += 150) parts.push(ids.slice(i, i + 150));
+      const rows = await Promise.all(parts.map(async (part) => {
+        const { data, error } = await db.from('capstones').select('participant_id, submitted_at, revisions, participants(full_name)')
+          .in('participant_id', part).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(READ_CAP);
+        if (error) throw error;
+        return data || [];
+      }));
+      return rows.flat();
+    };
+    const dec = new Set(decide);
+    const [to_read, to_decide, items] = await Promise.all([submitted(read.filter((id) => counted.has(id))), submitted(decide.filter((id) => counted.has(id))), listed([...decide, ...read])]);
+    const team_items = items.map((x: any) => ({ ...x, can_decide: dec.has(x.participant_id) }))
+      .sort((a: any, b: any) => (Number(b.can_decide) - Number(a.can_decide)) || String(a.submitted_at || '').localeCompare(String(b.submitted_at || ''))).slice(0, READ_CAP);
+    return { to_read, to_decide, team_items };
+  } catch (err) {
+    console.error('xp to_read:', (err as Error)?.message || err);
+    return { to_read: null, to_decide: null, team_items: [], team_error: true };
+  }
 }

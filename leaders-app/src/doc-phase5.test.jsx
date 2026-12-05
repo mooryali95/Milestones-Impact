@@ -110,7 +110,9 @@ describe('خطة التطوير موصولة بالقياس والمتابعة',
   });
   it('الترحيل متسامح برقم بعد آخر ترحيل، والعمود يخرج مع صف المتابعة في نسخة البيانات', () => {
     const name = '20261205120000_leaders_checkpoint_practice';
-    expect(MIGRATIONS.at(-1)).toBe(name);
+    // بعد ما سبقه في main (لا يُشترط أن يبقى الأخير: يأتي بعده ترحيل فرق الخبراء 20261205130000)
+    expect(MIGRATIONS).toContain(name);
+    expect(MIGRATIONS.indexOf(name)).toBe(MIGRATIONS.indexOf('20261205110100_revoke_excess_grants') + 1);
     expect(MIGRATION_GATES[name][0]).toBe('tolerant');
     const sql = read(`supabase/migrations/${name}.sql`);
     expect(sql).toMatch(/add column if not exists practice text/);
@@ -150,7 +152,7 @@ describe('التقييم الذاتي الاختياري', () => {
     expect(ts).toMatch(/\.\.\.withoutSelf\(o\), \.\.\.\(self \? \{ self: \{ scores: self, at: now \} \} : \{\}\)/);
     expect(ts).toMatch(/self_gap: status === 'approved' && c\?\.scores \? selfGapView/);
     const file = read('supabase/functions/leaders-api/file.ts');
-    expect(file).toMatch(/const self = reviewer && doc\?\.meta\?\.status === 'submitted' \? await selfAssessmentFor\(pid\)/);
+    expect(file).toMatch(/const self = decides && doc\?\.meta\?\.status === 'submitted' \? await selfAssessmentFor\(pid\)/);
     const ui = read('leaders-app/src/screens/Capstone.jsx');
     expect(ui).toMatch(/\{d\.self_assessment && <SelfAssess /);
     expect(ui).toMatch(/\{d\.self_gap && <SelfGap gap=\{d\.self_gap\} \/>\}/);

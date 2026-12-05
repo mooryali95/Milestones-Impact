@@ -27,7 +27,7 @@ describe('صياغة التكليف: مصدر واحد للبريد والبوا
 
 describe('بريد التكليف', () => {
   const team = read('team.ts');
-  const add = fnBody(team, 'teamAdd', 6000);
+  const add = fnBody(team, 'teamAdd', 9000);
   it('الخبير القائم يصله بريد التكليف مرة لكل تغيير فعلي، بحصة البريد نفسها، وتعذّره لا يُسقط التكليف', () => {
     expect(add).toMatch(/if \(!invite && isNew\)/);
     expect(add).toMatch(/sendMail\(e\.email, `كُلّفت في فريق \$\{c\.name\}`, teamAssignedMail\(/);
@@ -68,6 +68,8 @@ describe('ما يُعرض: أعداد لا أسماء، واسم المستشا�
   it('نطاق المستشار لم يتغير', () => {
     const adv = read('advisor.ts');
     expect(adv).toMatch(/export async function myParticipantIds\(expertId: string\)/);
-    expect(adv).not.toMatch(/cohort_experts/);
+    // فريق الدفعة (المرحلة 1) يوسّع رؤية المبادرات وحدها في myTeamParticipantIds، ونطاق المستشار نفسه لا يقرأ الفريق
+    const own = adv.slice(adv.indexOf('export async function myParticipantIds('), adv.indexOf('\n}\n', adv.indexOf('export async function myParticipantIds(')));
+    expect(own).not.toMatch(/cohort_experts|myTeamParticipantIds/);
   });
 });

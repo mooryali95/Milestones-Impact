@@ -176,6 +176,8 @@ export async function adminSave(a: Admin, b: Body, opts: { assignment?: Assignme
     const block = portalWorking(before) ? approvalBlock({ ...before, ...fields, committees: committeesNext }) : null;
     if (block) throw new Fail(`${block.replace(/ قبل الاعتماد$/, '')}، لأن الملف معتمد`);
     if (journeyApproved(before) && !journeyApproved({ ...before, ...fields })) await fallbackGuard(before.id);
+    // سحب الأهلية يُسقط اعتماده نائبًا قبل الكتابة (فرق الخبراء، المرحلة 1): إن تعذّر لا يُحفظ، فلا يبقى اعتماد بلا أهلية
+    if (journeyApproved(before) && !journeyApproved({ ...before, ...fields })) await (await import('./team.ts')).onEligibilityLost(a.email, before.id);
     let saved = must(await db.from('experts').update({ ...fields, phone, updated_at: now }).eq('id', before.id).select('*').single());
     // عضوية اللجان في تحديث مستقل: قبل تطبيق ترحيلها (20261113100000) يُحفظ الملف ويُقال ذلك بدل أن يفشل الحفظ كله
     let committees_ready = true;
@@ -281,7 +283,7 @@ export async function adminSetStatus(a: Admin, b: Body) {
   // دور في الرحلة أو عضوية في لجنة، وعضو لجنة المحتوى بإطار (approvalBlock في committees.js)
   const block = to === 'active' ? approvalBlock(e) : null;
   if (block) throw new Fail(block);
-  if (journeyApproved(e) && !journeyApproved({ ...e, status: to })) await fallbackGuard(e.id);
+  if (journeyApproved(e) && !journeyApproved({ ...e, status: to })) { await fallbackGuard(e.id); await (await import('./team.ts')).onEligibilityLost(a.email, e.id); }
   const now = new Date().toISOString();
   const patch: Body = { status: to, updated_at: now, ...(to === 'active' && !e.approved_at ? { approved_by: a.email, approved_at: now } : {}) };
   const saved = must(await db.from('experts').update(patch).eq('id', e.id).select('*').single());

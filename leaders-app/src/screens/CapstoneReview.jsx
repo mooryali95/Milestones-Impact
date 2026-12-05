@@ -1,12 +1,14 @@
 // ════════════════════════════════════════════════════════════════
 // وثيقة المبادرة عند مستشار المشارك (R2، القسم 11): قراءتها، ومراجعتها بالقرار نفسه الذي تتخذه الإدارة
 // ════════════════════════════════════════════════════════════════
-// الخادم (xp.capstone-review) يتحقق أن الخبير المستشار الفعلي، ويحسم نوع الإعادة المتاحة، ودرجة القبول تغذي مكون المشروع.
+// الخادم (xp.capstone-review) يتحقق أن الخبير مقرِّر المبادرة (المستشار الفعلي، أو نائب قائد الفريق المعتمد حيث يقرّر القائد)،
+// ويحسم نوع الإعادة المتاحة، ودرجة القبول تغذي مكون المشروع. عضو فريق الدفعة يطّلع ولا يقرّر (فرق الخبراء، المرحلة 1).
 import React, { useEffect, useState } from 'react';
 import { xpCall } from '../api.js';
 import { POPUP_BLOCKED } from '../ui.jsx';
 import { RUBRIC, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
+import { notDeciderReason } from '../xp-team.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
@@ -249,16 +251,42 @@ export function reviewContext(r) {
     // التقييم الذاتي الاختياري (المرحلة 5): مستوياته وحدها، يكشفها نموذج القرار بعد اكتمال تقدير المستشار
     self: r.self_scores || null,
     rubric: Array.isArray(r.rubric) && r.rubric.length ? r.rubric : RUBRIC,
+    // سلّم التقييم من الخادم وحده يُعرض في لوحة القراءة (يرسله ما دامت الوثيقة مسلَّمة)
+    serverRubric: Array.isArray(r.rubric) && r.rubric.length > 0,
+    // دور الخبير في المبادرة (فرق الخبراء، المرحلة 1): من لا يقرّر يرى لوحة القراءة وحدها مع سطر السبب
+    team: r.my_role ? { my_role: r.my_role, can_decide: r.can_decide, reason: r.reason || null } : null,
   };
 }
 
 // loaded: رد xp.capstone-doc إن جلبته الصفحة (صفحة القرار)، فلا يُجلب مرتين. showChanges: ما تغيّر داخل النموذج (لا في صفحة القرار،
 // فهي تعرضه في عمودها). hasNext وonNext: «قرر ثم التالي» وزر ] في قائمة المستشار. globalKeys: الاختصارات في الصفحة كلها
-export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null, showChanges = true, hasNext = false, onNext = null, globalKeys = false, onReload = null }) {
+// teamOnly: فُتح من «مبادرات فريقي» فلا يُعرض القرار قبل معرفة الدور، وتعذّر القراءة يحجبه. غيره (المستشار في طابوره) يبقى على
+// سلوكه، والخادم يرفض من لا يقرّر على كل حال
+export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null, showChanges = true, hasNext = false, onNext = null, globalKeys = false, onReload = null, teamOnly = false }) {
   const [x, setX] = useState(() => reviewContext(loaded));
-  const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on() && r?.success) setX(reviewContext(r)); }, () => null);
+  const [failed, setFailed] = useState(false);
+  const [openErr, setOpenErr] = useState(null);
+  const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (!on()) return; if (r?.success) { setFailed(false); setX(reviewContext(r)); } else setFailed(true); }, () => { if (on()) setFailed(true); });
   useEffect(() => { if (loaded) { setX(reviewContext(loaded)); return undefined; } let on = true; load(() => on); return () => { on = false; }; }, [pid, loaded]);
-  if (!x) return <p className="small muted">لحظة…</p>;
+  if (failed && (teamOnly || !x)) return (
+    <div className="stack" style={{ gap: 8 }} data-testid="review-loading">
+      <p className="alert warn small" role="alert">تعذّر تحميل الوثيقة. أعد المحاولة بعد قليل.</p>
+      <div className="row"><button type="button" className="link small" onClick={() => { setFailed(false); load(); }}>أعد المحاولة</button>{onClose && <> <button type="button" className="link small" onClick={onClose}>إغلاق</button></>}</div>
+    </div>
+  );
+  if (!x) return <p className="small muted" role="status" data-testid="review-loading">لحظة…</p>;
+  const readOnly = notDeciderReason(x.team);
+  if (readOnly) return (
+    <div className="stack" style={{ gap: 8 }} aria-label="وثيقة المبادرة للاطلاع" data-testid="review-read-only">
+      <p className="alert info small" role="note">{readOnly}</p>
+      <VersionChanges changes={x.changes} />
+      {/* سلّم التقييم كما أُعلن للمشارك، للعرض وحده (يرسله الخادم للفريق) */}
+      {x.serverRubric && <ul className="ca-list" data-testid="review-rubric-read">{x.rubric.map((r) => <li key={r.key}><b>{r.title}</b></li>)}</ul>}
+      <AnnexTimeline pid={pid} />
+      {openErr && <p className="alert warn small" role="alert">{openErr}</p>}
+      <div className="row"><button type="button" className="link small" onClick={async () => setOpenErr(await openInitiative(pid))}>افتح الوثيقة ↗</button>{onClose && <> <button type="button" className="link small" onClick={onClose}>إغلاق</button></>}</div>
+    </div>
+  );
   // قرر غيره للتو (409 stale، القرار التفاؤلي في capstone.ts): تُغلق اللوحة برسالة الخادم ويُحدَّث ما حولها، فيظهر القرار القائم
   return (
     <DecisionForm role="expert" pid={pid} rubric={x.rubric} priority={x.priority} ai={x.ai} round={x.round} changeRequest={x.changeRequest} endorse={x.endorse} selfScores={x.self}

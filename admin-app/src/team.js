@@ -2,7 +2,7 @@
 // فريق الدفعة في اللوحة: صياغة واحدة للحمل والنطاق والحالة والتغطية
 // ════════════════════════════════════════════════════════════════
 // يقرؤها تبويب «الفريق» في الدفعة، وقسم الفريق في صفحة الجهة، و«تكليفاته» في ملف الخبير، فلا يُكتب السطر نفسه ثلاث مرات.
-import { countAr, EXPERT_STATUS, expertRoleAr } from '../../supabase/functions/leaders-api/labels.js';
+import { countAr, EXPERT_STATUS, expertRoleAr, TEAM_ROLE_AR } from '../../supabase/functions/leaders-api/labels.js';
 import { assignmentScopeAr, cohortPeriodAr, EXPERT_APPROVED, journeyApproved } from '../../supabase/functions/leaders-api/logic.js';
 
 export const roleAr = expertRoleAr;
@@ -70,3 +70,65 @@ export function rankForAdd(experts, { q = '', role = '' } = {}) {
     .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.k[2] - b.k[2] || String(a.e.full_name).localeCompare(String(b.e.full_name), 'ar'))
     .map((x) => x.e);
 }
+
+// ════════════════════════════════════════════════════════════════
+// أدوار فريق الدفعة (فرق الخبراء، المرحلة 1، قرار المالك 2026-12-05)
+// ════════════════════════════════════════════════════════════════
+// الدور الظاهر من الخادم (display_role في teamRows): قائد، نائب، خبير مجموعة، عضو اطلاع. النص من labels.js وحده.
+// الخادم هو المرجع في كل قرار، والواجهة تُخفي وتشرح فقط.
+export { TEAM_ROLE_AR };
+/** حالة النائب: approved أو pending، أو null لغير النائب */
+export const deputyState = (r) => (r?.display_role === 'deputy' ? (r.deputy_approved_at ? 'approved' : 'pending') : null);
+export const DEPUTY_STATE_AR = { approved: 'معتمد', pending: 'بانتظار الاعتماد' };
+/** نص شارة الدور الظاهر */
+export function teamRoleText(r) {
+  const k = r?.display_role || 'reviewer';
+  const st = deputyState(r);
+  return st ? `${TEAM_ROLE_AR.deputy} (${DEPUTY_STATE_AR[st]})` : TEAM_ROLE_AR[k] || TEAM_ROLE_AR.reviewer;
+}
+/** لون الشارة */
+export const teamRoleTone = (r) => (r?.display_role === 'lead' ? 'ok' : deputyState(r) === 'pending' ? 'warn' : '');
+/** «يقرّر لـN ويطّلع على M»: أعداد من الخادم (decides_for وsees) */
+export function reachText(r) {
+  if (!r) return '';
+  const d = Number(r.decides_for || 0);
+  const s = Number(r.sees || 0);
+  if (!d) return s ? `لا يقرّر لأحد ويطّلع على ${peopleAr(s)}` : 'لا يقرّر لأحد ولا يطّلع';
+  return s && s !== d ? `يقرّر لـ${peopleAr(d)} ويطّلع على ${peopleAr(s)}` : `يقرّر لـ${peopleAr(d)}`;
+}
+/** هل يُعرض منتقي الدور؟ للمحرر وحده، وليس للقائد ولا لخبير المجموعة، وبعد الترحيل */
+export const canChangeRole = (r, { canWrite = false, ready = false } = {}) => !!(canWrite && ready && r && ['deputy', 'reviewer'].includes(r.display_role));
+const norm = (v) => String(v || '').trim().toLowerCase();
+/** اعتماد النائب: فصل الواجبات (الخادم يتحقق أيضًا). me: بريد المدير الحالي. lead: صف القائد إن عُرف بريده
+ *  @returns {{ ok: boolean, why: string }} */
+export function canApproveDeputy(r, { me = '', canWrite = false, ready = false } = {}) {
+  if (!canWrite) return { ok: false, why: 'صلاحيتك للعرض فقط' };
+  if (!ready) return { ok: false, why: 'أدوار الفريق غير مفعّلة بعد' };
+  if (deputyState(r) == null) return { ok: false, why: '' };
+  // سحب الاعتماد يقلّل الخطر: يملكه كل محرر (كالخادم). فصل الواجبات للاعتماد وحده
+  if (deputyState(r) !== 'pending') return { ok: true, why: '' };
+  const m = norm(me);
+  // approver_conflict من الخادم (النائب نفسه أو المُسنِد أو القائد)، والمُسنِد يُفحص هنا أيضًا للرد الأقدم
+  if (r.approver_conflict === true || (m && m === norm(r.deputy_assigned_by))) {
+    return { ok: false, why: 'الاعتماد لشخص ثانٍ: لا يعتمده النائب نفسه، ولا من أسند إليه الدور، ولا قائد الفريق' };
+  }
+  if (r.deputy_assigned_by === null) return { ok: false, why: 'لا يُعرف من أسند الدور. أعد إسناده ثم اعتمده' };
+  return { ok: true, why: '' };
+}
+/** تنبيه الدفعة: المفتوحة لا يطّلع فريقها، وغير المفعّلة لا يطّلع حتى تُفعَّل */
+export function teamNotice(cohort) {
+  if (!cohort) return '';
+  if (cohort.is_default) return 'الدفعة المفتوحة: فريقها لا يطّلع على المبادرات.';
+  if (cohort.roles_ready === false) return 'الأدوار غير مفعّلة بعد.';
+  return '';
+}
+/** عدد الخبراء في بطاقة الدفعة: المميّزون من الفريق والقائد، بلا عدّ القائد مرتين */
+export const teamCount = (c) => new Set([...(c?.team_expert_ids || []), ...(c?.advisor_expert_id ? [c.advisor_expert_id] : [])]).size;
+/** تأكيد تغيير القائد: القائد السابق يبقى عضو اطلاع، واعتماد النائب يسقط */
+export function leadChangeAr(prev, next, deputy) {
+  const base = `يحل ${next} محل ${prev} مستشارًا أساسيًا، وتنتقل إليه المراجعات المعلّقة. يبقى ${prev} في الفريق عضو اطلاع.`;
+  return deputy?.approved ? `${base} ويسقط اعتماد النائب فيُعاد طلبه. متابعة؟` : `${base} متابعة؟`;
+}
+
+/** سبب منع تفعيل اطلاع الفريق في الواجهة: الدفعة المغلقة لا تُفعَّل (الخادم يرفضها cohort_closed)، والإطفاء متاح دائمًا */
+export const enableBlockedAr = (c) => (c?.status === 'closed' && !c?.team_enabled ? 'الدفعة مغلقة: لا يُفعَّل اطلاع فريقها.' : '');
