@@ -254,7 +254,7 @@ describe('الشاشتان والصفحة والبريد والحزمة', () => 
     // معاينة المعرض بالرابط نفسه الذي يُرسل
     expect((read('supabase/functions/leaders-api/mail-journey.ts').match(/decisionPath\('sample'\)/g) || []).length).toBe(2);
     // ما بقي من الجولات للمراجع الفعلي من الخادم
-    expect(read('supabase/functions/leaders-api/file.ts')).toMatch(/const round = reviewer && doc\?\.meta\?\.status === 'submitted' \? await reviewRoundFor\(pid\)/);
+    expect(read('supabase/functions/leaders-api/file.ts')).toMatch(/const round = decides && doc\?\.meta\?\.status === 'submitted' \? await reviewRoundFor\(pid\)/);
   });
   it('حزمة الخبير: الملف وصفحة القرار والقاعة والحضور تُحمَّل عند الحاجة', () => {
     const portal = read('leaders-app/src/screens/ExpertPortal.jsx');
