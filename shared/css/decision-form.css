@@ -1,0 +1,74 @@
+/* ══════════════════════════════════════════════════════════════
+   مكوّن القرار الواحد للمستشار والإدارة (shared/ui/DecisionForm.jsx، تقرير خبراء الوثيقة المرحلة 3)
+   ══════════════════════════════════════════════════════════════
+   رموز الهوية وحدها (brand.css وstatus.css)، فيحمله التطبيقان بشكل واحد. بطاقات القرار ملونة بمعناها، ووصف المستويات ظاهر. */
+.dz { display: grid; gap: 12px; }
+.dz-round { margin: 0; padding: 8px 12px; border-inline-start: 3px solid var(--st-info); background: rgba(var(--rgb-brand-graphite), .04); font-size: var(--fs-sm); line-height: 1.6; }
+.dz-round.is-last { border-inline-start-color: var(--st-warn); font-weight: 600; }
+.dz-decisions { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.dz-decisions > small { flex-basis: 100%; }
+.dz-choice { flex: 1 1 160px; display: grid; gap: 2px; text-align: start; padding: 10px 12px; border: 1.5px solid var(--brand-line); border-radius: var(--r-md); background: var(--brand-white); color: var(--brand-ink-text); cursor: pointer; font: inherit; }
+.dz-choice b { font-size: var(--fs-md); }
+.dz-choice small { font-size: var(--fs-sm); color: var(--brand-muted); line-height: 1.5; }
+.dz-choice:focus-visible, .dz-levels button:focus-visible, .dz-seg button:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+.dz-choice.tone-ok.on { border-color: var(--st-ok); box-shadow: inset 0 0 0 1px var(--st-ok); background: rgba(var(--rgb-st-ok), .07); }
+.dz-choice.tone-warn.on { border-color: var(--st-warn); box-shadow: inset 0 0 0 1px var(--st-warn); background: rgba(var(--rgb-brand-gold), .08); }
+.dz-choice.tone-info.on { border-color: var(--st-info); box-shadow: inset 0 0 0 1px var(--st-info); background: rgba(var(--rgb-brand-graphite), .05); }
+.dz-choice:disabled { opacity: .6; cursor: not-allowed; }
+.dz-crits { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.dz-crit { display: grid; gap: 8px; padding: 10px 0 12px; border-bottom: 1px solid var(--brand-line); scroll-margin-top: 96px; }
+.dz-crit.cur { border-inline-start: 3px solid var(--brand-gold); padding-inline-start: 10px; }
+.dz-crit-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
+.dz-crit-head > span { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dz-levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.dz-levels button { text-align: start; display: grid; gap: 4px; align-content: start; padding: 8px; border: 1px solid var(--brand-line); border-radius: var(--r-md); font: inherit; font-size: var(--fs-sm); line-height: 1.55; background: var(--brand-white); color: var(--brand-ink-text); cursor: pointer; }
+.dz-levels button b { font-size: var(--fs-md); }
+.dz-levels button.on { border-color: var(--brand-gold); box-shadow: inset 0 0 0 1px var(--brand-gold); background: rgba(var(--rgb-brand-gold), .1); }
+.dz-levels button:disabled { cursor: not-allowed; }
+@media (max-width: 760px) { .dz-levels { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 420px) { .dz-levels { grid-template-columns: 1fr; } }
+.dz-anchors ol { margin: 6px 0 0; padding-inline-start: 18px; }
+.dz-field { display: grid; gap: 4px; }
+.dz-field textarea, .dz-field input { width: 100%; box-sizing: border-box; }
+.dz-request { border: 1px solid var(--brand-line); border-radius: var(--r-md); padding: 10px 12px; margin: 0; display: grid; gap: 8px; }
+.dz-seg { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.dz-seg button { padding: 6px 12px; border: 1px solid var(--brand-line); border-radius: var(--r-md); background: var(--brand-white); color: var(--brand-ink-text); font: inherit; cursor: pointer; }
+.dz-seg button.on { border-color: var(--st-info); box-shadow: inset 0 0 0 1px var(--st-info); }
+.dz-checks { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.dz-ai { border: 1px dashed var(--brand-line-strong); border-radius: var(--r-md); padding: 10px 12px; display: grid; gap: 8px; }
+.dz-ai h4 { margin: 0; font-size: var(--fs-md); }
+.dz-ai-row { display: grid; gap: 4px; padding-top: 6px; border-top: 1px solid var(--brand-line); }
+.dz-ai-row p { margin: 0; }
+.dz-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dz-keys-btn { margin-inline-start: auto; }
+.dz-keys { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; padding: 8px 12px; border: 1px solid var(--brand-line); border-radius: var(--r-md); }
+.dz-keys dd { margin: 0; }
+.dz-keys kbd { font-family: inherit; font-size: var(--fs-sm); padding: 1px 6px; border: 1px solid var(--brand-line-strong); border-radius: var(--r-sm); background: var(--brand-white); }
+.dz-draft, .dz-draft-note { margin: 0; }
+@media (prefers-reduced-motion: no-preference) { .dz-choice, .dz-levels button { transition: border-color .15s, background-color .15s; } }
+
+/* ── صفحة قرار وثيقة المبادرة للمستشار (leaders-app ExpertDecision.jsx): سطح القرار نفسه، فمع المكوّن في ملف واحد ──
+   الحاسوب: الوثيقة في عمودها بارتفاع محتواها، والقرار لاصق بجوارها بتمريره. الجوال: تبويبات الوثيقة وما تغيّر والقرار */
+.page.xd { max-width: 1440px; }
+.xd-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.xd-title { flex: 1 1 260px; display: grid; gap: 2px; }
+.xd-title h1 { margin: 0; }
+.xd-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 440px); gap: 20px; align-items: start; }
+.xd-doc { min-width: 0; }
+.xd-frame { display: block; width: 100%; min-height: 900px; border: 0; background: transparent; }
+.xd-rail { position: sticky; top: calc(var(--topbar-h, 64px) + 12px); max-height: calc(100vh - var(--topbar-h, 64px) - 24px); overflow-y: auto; display: grid; gap: 12px; padding-bottom: 12px; overscroll-behavior: contain; }
+.xd-rail .card + .card { margin-top: 0; }
+/* القرار في عمود ضيق بجوار الوثيقة: مستويان في الصف فيُقرأ وصف كل مستوى بلا التفاف خانق */
+.xd-rail .dz-levels { grid-template-columns: 1fr 1fr; }
+.xd-tabs { display: none; }
+@media (max-width: 900px) {
+  .xd-grid { grid-template-columns: 1fr; }
+  .xd-rail { position: static; max-height: none; overflow: visible; }
+  .xd-tabs { display: flex; gap: 6px; position: sticky; top: var(--topbar-h, 0px); z-index: 5; background: var(--brand-paper); padding: 8px 0; margin-bottom: 8px; border-bottom: 1px solid var(--brand-line); }
+  .xd-tabs button { flex: 1; min-height: 44px; border: 1px solid var(--brand-line); border-radius: var(--r-md); background: var(--brand-white); color: var(--brand-slate); font: inherit; font-weight: 600; }
+  .xd-tabs button.on { border-color: var(--brand-gold); color: var(--brand-ink-text); box-shadow: inset 0 -3px 0 var(--brand-gold); }
+  .xd[data-tab="doc"] .xd-rail { display: none; }
+  .xd[data-tab="changes"] .xd-doc, .xd[data-tab="changes"] .xd-decide { display: none; }
+  .xd[data-tab="decide"] .xd-doc, .xd[data-tab="decide"] .xd-pane-changes { display: none; }
+  .xd-frame { min-height: 70vh; }
+}

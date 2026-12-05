@@ -65,7 +65,9 @@ describe('الخادم', () => {
     const k = api('coordinator.ts');
     expect(k).toMatch(/if \(!coordPermissions\(c\.permissions\)\.list\) throw new Fail/);
     expect(k).toMatch(/\.eq\('organization_id', c\.organization_id\)\.maybeSingle\(\);\n\s+return !!data;/);
-    expect(k).toMatch(/list \? awaitingFor\(\(r\.participants \|\| \[\]\)\.map/);
+    // مصدر واحد للوحة والملخص الأسبوعي (ratersPendingFor): بشرط صلاحية القائمة
+    expect(k).toMatch(/return list \? awaitingFor\(\(participants \|\| \[\]\)\.map/);
+    expect(k).toContain('ratersPendingFor(c, r.participants),');
     expect(k).toContain('r.raters_pending = raters;');
     const idx = api('index.ts');
     expect(idx).toContain("'xp.rater-confirm': (e, b) => FL.raterConfirm(e, b),");

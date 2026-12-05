@@ -14,7 +14,7 @@ export { chapterHours };
 
 export const LENS = Object.freeze(LENS_DATA);
 // الحالات الأربع كما يراها المشارك. الملاحظة لا تقفل الفصل
-export const STATE_AR = Object.freeze({ empty: 'لم يبدأ', writing: 'قيد الكتابة', done: 'منتهٍ', note: 'فيه ملاحظة من خبيرك' });
+export const STATE_AR = Object.freeze({ empty: 'لم يبدأ', writing: 'قيد الكتابة', done: 'منتهٍ', note: `فيه ${DOC_TERMS_AR.advisorNote}` });
 export const STATE_ORDER = ['empty', 'writing', 'done', 'note'];
 
 const t = (x) => (x ? Date.parse(x) : 0);
@@ -23,7 +23,7 @@ const t = (x) => (x ? Date.parse(x) : 0);
 export { chapterState, hasOpenNote } from '../../../functions/leaders-api/chapter-state.js';
 
 
-/** قرأه خبيرك: قُرئ بعد آخر تعديل، ولا ملاحظة مفتوحة */
+/** قرأه مستشارك (DOC_TERMS_AR.readByAdvisor): قُرئ بعد آخر تعديل، ولا ملاحظة مفتوحة */
 export const readByExpert = (s) => s?.status === 'reviewed' && !hasOpenNote(s) && t(s.updated_at) <= t(s.reviewed_at) + 1000;
 
 /** «جديد» عند الخبير: تغيّر بعد آخر قراءة له (أو لم يُقرأ قط)، والمسودة لا تُعرض جديدة */

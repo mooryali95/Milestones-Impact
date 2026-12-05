@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseXpRoute, mergeXpSearch, xpPath } from './xp-route.js';
+import { parseXpRoute, mergeXpSearch, xpDecidePath, xpPath } from './xp-route.js';
+import { decisionPath } from '../../supabase/functions/leaders-api/decision-form.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
 describe('روابط بوابة الخبير العميقة (H16/M5)', () => {
   it('/x اللوحة، و/x/p/<معرف> ملف المشارك، والمجهول يقع على اللوحة', () => {
-    expect(parseXpRoute('/x', '')).toEqual({ file: null, read: null, col: null, q: '', needs: false });
+    expect(parseXpRoute('/x', '')).toEqual({ file: null, decide: null, read: null, col: null, q: '', needs: false });
     expect(parseXpRoute('/x/p/3f2a-11', '').file).toBe('3f2a-11');
     expect(parseXpRoute('/x/p/3f2a-11/', '').file).toBe('3f2a-11');
     expect(parseXpRoute('/x/zzz', '').file).toBeNull();
@@ -15,8 +16,20 @@ describe('روابط بوابة الخبير العميقة (H16/M5)', () => {
   });
   it('القراءة حسب النموذج والعمود والبحث والتصفية من العنوان، والقيم الغريبة تُهمل', () => {
     const r = parseXpRoute('/x', '?read=model&col=late&q=%D8%B3%D8%A7%D8%B1%D8%A9&needs=1&tab=messages');
-    expect(r).toEqual({ file: null, read: 'model', col: 'late', q: 'سارة', needs: true });
+    expect(r).toEqual({ file: null, decide: null, read: 'model', col: 'late', q: 'سارة', needs: true });
     expect(parseXpRoute('/x', '?read=x&col=bogus&needs=yes')).toMatchObject({ read: null, col: null, needs: false });
+  });
+  it('/x/c/<معرف> صفحة قرار الوثيقة (المرحلة 3)، ومسارها من المصدر الذي يكتب منه البريد رابطه', () => {
+    expect(parseXpRoute('/x/c/3f2a-11', '')).toMatchObject({ file: null, decide: '3f2a-11' });
+    expect(parseXpRoute('/x/c/a%2Fb', '').decide).toBeNull();
+    expect(xpDecidePath('ab-1')).toBe('/x/c/ab-1');
+    expect(xpDecidePath('ab-1')).toBe(decisionPath('ab-1'));
+    const mail = read('../../supabase/functions/leaders-api/capstone.ts');
+    expect(mail).toContain("const link = adv ? `${SITES.leaders}${decisionPath(p.id)}`");
+    expect(mail).toContain("mailButton(link, reviewer ? 'افتح صفحة القرار' : 'افتح صفحة المراجعة')");
+    const s = read('./screens/ExpertPortal.jsx');
+    expect(s).toContain("history.pushState({ xpDecide: id, xpFromList: true }, '', xpDecidePath(id) + location.search)");
+    expect(s).toContain("const ExpertDecision = lazyRetry(() => import('./ExpertDecision.jsx'));");
   });
   it('دمج المعاملات يبقي ما لا تعرفه البوابة ويحذف الفارغ', () => {
     expect(mergeXpSearch('?tab=messages&prefs=x', { q: 'أ', needs: true })).toBe(`?tab=messages&prefs=x&q=${encodeURIComponent('أ')}&needs=1`);
@@ -41,6 +54,6 @@ describe('روابط بوابة الخبير العميقة (H16/M5)', () => {
     expect(s).toContain('replaceXpQuery({ col: key })');
     expect(s).toContain('replaceXpQuery({ needs: v })');
     // العودة تعيد تحميل اللوحة كما كانت
-    expect(s).toMatch(/if \(prevView\.current && !view\) load\(true\)/);
+    expect(s).toMatch(/const now = view \|\| decide; if \(prevView\.current && !now\) load\(true\)/);
   });
 });

@@ -87,7 +87,7 @@ function Invite({ data, onChange }) {
   return (
     <div className="card stack">
       <div>
-        <h2 style={{ fontSize: 18 }}>ادعُ {who} ليقدّر التغير</h2>
+        <h2 style={{ fontSize: 'var(--fs-lead)' }}>ادعُ {who} ليقدّر التغير</h2>
         <p className="small muted">يقدّر {who} ممارستك الآن وقبل البرنامج في ثماني عبارات ونحو 6 دقائق، بلا حساب. ترى المتوسط لكل إطار لا إجاباته. يُكمل ذلك بند «إفادة المدير المباشر» في رحلتك.</p>
         <NoManager data={data} onChange={onChange} />
         {preManager && <p className="small muted">ادعُ المدير نفسه الذي قدّرك قبل البرنامج: {preManager.full_name || preManager.email}.</p>}
@@ -156,7 +156,7 @@ export default function Impact({ me, onUpdate, onBack }) {
       <div className="row"><button className="link small" onClick={onBack}>→ رحلتي</button></div>
       <div className="card stack">
         <p className="eyebrow">ما تغيّر في رحلتك</p>
-        <h1 style={{ fontSize: 22 }}>بين بداية الرحلة ونهايتها</h1>
+        <h1 style={{ fontSize: 'var(--fs-h3)' }}>بين بداية الرحلة ونهايتها</h1>
         {s ? (
           <>
             <Bars label="المؤشر العام في الأطر الثلاثة" before={s.before} after={s.after} beforeLabel="البداية" afterLabel="الآن" />

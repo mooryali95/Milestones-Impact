@@ -15,6 +15,7 @@ import { gateMail, modelDigestMail } from './model-digest.ts';
 import { endPendingMail, submitReviewerMail } from './capstone.ts';
 import { notifySettings } from '../_shared/notify-settings.ts';
 import { SITES } from '../_shared/sites.js';
+import { decisionPath } from './decision-form.js';
 import { DQ_MAIL } from './decision-queue.js';
 import { MODEL_DIGEST_SUBJECT } from './model-review.js';
 
@@ -28,8 +29,8 @@ const COUNT_LIMIT = 20000;
 export const JOURNEY_GALLERY: GalleryItem[] = [
   { key: 'decision-queue', family: 'experts', label: 'بانتظار قرارك: البريد المجمّع للخبير', subject: DQ_MAIL.subject(3), html: () => decisionMail('د. خالد', { total: 3, by: { capstone: 1, card: 1, peer: 1 } }) },
   { key: 'card-gate', family: 'capstone', label: 'بطاقة مبادرة بانتظار اعتماد المستشار (فوري لكل عنصر)', subject: 'بطاقة مبادرة بانتظار اعتمادك: سارة', html: () => gateMail({ full_name: 'سارة' }, 'بطاقة المبادرة', { full_name: 'د. خالد' }) },
-  { key: 'capstone-reviewer', family: 'capstone', label: 'وثيقة مبادرة بانتظار مراجعة المستشار (فوري لكل عنصر)', subject: 'وثيقة مبادرة بانتظار مراجعتك: سارة', html: () => submitReviewerMail('خالد', 'سارة', 'تقليص زمن المعاملة', false, `${SITES.leaders}/x`) },
-  { key: 'end-pending', family: 'capstone', label: 'وثيقة معلّقة بعد انتهاء الدفعة: للمستشار', subject: 'وثيقة مبادرة معلّقة بعد انتهاء الدفعة: سارة', html: () => endPendingMail('خالد', 'سارة', `${SITES.leaders}/x`) },
+  { key: 'capstone-reviewer', family: 'capstone', label: 'وثيقة مبادرة بانتظار مراجعة المستشار (فوري لكل عنصر)', subject: 'وثيقة مبادرة بانتظار مراجعتك: سارة', html: () => submitReviewerMail('خالد', 'سارة', 'تقليص زمن المعاملة', false, `${SITES.leaders}${decisionPath('sample')}`) },
+  { key: 'end-pending', family: 'capstone', label: 'وثيقة معلّقة بعد انتهاء الدفعة: للمستشار', subject: 'وثيقة مبادرة معلّقة بعد انتهاء الدفعة: سارة', html: () => endPendingMail('خالد', 'سارة', `${SITES.leaders}${decisionPath('sample')}`) },
   {
     key: 'model-digest', family: 'experts', label: 'ملخص النماذج اليومي للمستشار', subject: `${MODEL_DIGEST_SUBJECT} · 3`,
     html: () => modelDigestMail({ key: 'x', kind: 'advisor', reviewer: { full_name: 'د. خالد' }, total: 3, ids: [], participants: [{ id: 'a', name: 'سارة', count: 2, titles: ['خريطة الأثر', 'خطة الفريق'] }, { id: 'b', name: 'عبدالله', count: 1, titles: ['خريطة الأثر'] }] } as Row, { pending: 2 }),

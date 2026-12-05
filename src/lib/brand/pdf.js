@@ -458,6 +458,7 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
 const FONT_LINK = /<link\b(?=[^>]*\brel=["']stylesheet["'])[^>]*?\bhref=["'](\/fonts\/[\w.-]+\.css)["'][^>]*>/g;
 const LOCAL_SRC = /(<img\b[^>]*?\ssrc=")(\/(?!\/)[^"]+)(")/g;
 const LOCAL_URL = /url\((['"]?)(\/(?!\/)[^)'"]+)\1\)/g;
+const FONT_URL = /url\((['"]?)(\/fonts\/[\w.-]+\.woff2)\1\)/g;
 
 /** @param {string} html @param {(path: string, as: 'text' | 'data') => Promise<string>} get */
 export async function embedAssets(html, get) {
@@ -474,6 +475,8 @@ export async function embedAssets(html, get) {
     const inlined = await replaceAsync(css, LOCAL_URL, async (u, q, path) => { const d = await once(path, 'data'); return d ? `url(${d})` : u; });
     return `<style data-embedded="${href}">${inlined.replace(/<\/style/gi, '<\\/style')}</style>`;
   });
+  // خطوط معرّفة في أنماط الوثيقة نفسها (@font-face بمسار /fonts/، كخط المتن النسخي في capstone.js): تُضمَّن كذلك
+  out = await replaceAsync(out, FONT_URL, async (u, q, path) => { const d = await once(path, 'data'); return d ? `url(${d})` : u; });
   out = await replaceAsync(out, LOCAL_SRC, async (whole, pre, path, post) => { const d = await once(path.replace(/&amp;/g, '&'), 'data'); return d ? `${pre}${d}${post}` : whole; });
   return out;
 }

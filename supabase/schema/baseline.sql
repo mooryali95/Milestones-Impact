@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261205110000_leaders_cohort_team_roles
+-- as-of migration: 20261205130000_leaders_cohort_team_roles
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -477,10 +477,12 @@ create table if not exists leaders.capstone_updates (
   verify_at timestamp with time zone,
   created_at timestamp with time zone default now() not null,
   updated_at timestamp with time zone default now() not null,
+  practice text,
   constraint capstone_updates_blockers_check CHECK (((blockers IS NULL) OR (char_length(blockers) <= 1000))),
   constraint capstone_updates_checkpoint_check CHECK (((checkpoint IS NULL) OR (checkpoint = ANY (ARRAY['d90'::text, 'd180'::text])))),
   constraint capstone_updates_narrative_check CHECK (((narrative IS NULL) OR (char_length(narrative) <= 2000))),
   constraint capstone_updates_period_check CHECK ((period ~ '^\d{4}-\d{2}$'::text)),
+  constraint capstone_updates_practice_len CHECK ((char_length(practice) <= 600)),
   constraint capstone_updates_support_check CHECK (((support IS NULL) OR (char_length(support) <= 1000))),
   constraint capstone_updates_verify_note_check CHECK (((verify_note IS NULL) OR (char_length(verify_note) <= 2000))),
   constraint capstone_updates_verify_status_check CHECK (((verify_status IS NULL) OR (verify_status = ANY (ARRAY['pending'::text, 'confirmed'::text, 'disputed'::text])))),
@@ -7760,8 +7762,14 @@ CREATE OR REPLACE FUNCTION public.planner_notify_workbench()
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-DECLARE pid text := CASE WHEN TG_TABLE_NAME = 'planner_plan_summaries' THEN NEW.project_id ELSE NEW.id END;
+DECLARE pid text;
 BEGIN
+  -- الحقل يُقرأ هنا لا في DECLARE: خطأ في DECLARE لا يلتقطه EXCEPTION أدناه فيُسقط الحفظ
+  IF TG_TABLE_NAME = 'planner_plan_summaries' THEN
+    pid := NEW.project_id;
+  ELSE
+    pid := NEW.id;
+  END IF;
   PERFORM net.http_post(
     url     := 'https://urdgaplsjirwqovpncbn.supabase.co/functions/v1/planner-sync',
     headers := jsonb_build_object('Content-Type', 'application/json',

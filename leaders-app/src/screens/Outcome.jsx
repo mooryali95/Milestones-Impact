@@ -50,7 +50,7 @@ export default function Outcome() {
     <div className="page narrow stack">
       <div className="card stack">
         <p className="eyebrow">تأكيد أثر المبادرة · {data.checkpoint}</p>
-        <h1 style={{ fontSize: 22 }}>{data.sponsor ? `أهلًا ${data.sponsor}، ` : ''}هل تعكس هذه الأرقام ما تراه في مبادرة «{data.initiative}»؟</h1>
+        <h1 style={{ fontSize: 'var(--fs-h3)' }}>{data.sponsor ? `أهلًا ${data.sponsor}، ` : ''}هل تعكس هذه الأرقام ما تراه في مبادرة «{data.initiative}»؟</h1>
         <p className="muted">أرسلها {data.leader}{data.org ? ` من ${data.org}` : ''} بعد اعتماد الوثيقة التي أيدتها. تأكيدك يوثّق أثر المبادرة في تقرير القائد وتقرير الجهة.</p>
       </div>
 

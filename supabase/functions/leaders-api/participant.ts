@@ -1,6 +1,7 @@
 // ════════════════════════════════════════════════════════════════
 // إجراءات المشارك: الدخول بالبريد، الملف، القياس، الرحلة
 // ════════════════════════════════════════════════════════════════
+import { devPlanHint, DEV_PLAN_FIELD } from './doc-loop.js';
 import { isGateModel } from './model-review.js';
 import { instrumentMinutes } from './assessment-time.ts';
 import { all, allFor, audit, BUCKET, CONFIG, db, decidersOf, expiresIn, Fail, hash, humanGate, logConsent, mailGuard, must, networkGuard, newDeviceMail, randomCode, randomToken, reserveCodeAttempt, mailLater, sendMail, sendOrDiscard, sha256Hex, signInMail, storage } from './core.ts';
@@ -504,6 +505,20 @@ async function activeInstrument(kind = 'baseline') {
 }
 
 // آخر قياس مبدئي أرسله المشارك، بأداته وصيغته
+/** اقتراح أضعف جدارتين فوق حقل خطة التطوير (تقرير خبراء الوثيقة، المرحلة 5، doc-loop.js devPlanHint): من نتائج آخر قياس مبدئي.
+ *  نصه بلا أرقام، والمشارك يكتب خطته بنفسه. تعذّر القراءة أو غياب القياس: null بلا سطر */
+export async function devPlanHintFor(participantId: string) {
+  try {
+    const base = await lastBaseline(participantId);
+    if (!base?.id) return null;
+    const rows = must(await db.from('assessment_results').select('dimension, knowledge_pct, skill_pct, behavior_pct').eq('assessment_id', base.id)) as any[] ?? [];
+    const num = (x: unknown) => (x == null ? null : Number(x));
+    return devPlanHint(Object.fromEntries(rows.map((r) => [r.dimension, { knowledge: num(r.knowledge_pct), skill: num(r.skill_pct), behavior: num(r.behavior_pct) }])));
+  } catch (e) {
+    console.error('dev plan hint:', (e as Error)?.message || e);
+    return null;
+  }
+}
 export async function lastBaseline(participantId: string) {
   const { data } = await db.from('assessments').select('id, form, instrument_id, instruments!inner(key, kind)')
     .eq('participant_id', participantId).eq('status', 'submitted').eq('instruments.kind', 'baseline')
@@ -1710,6 +1725,8 @@ export async function modelGet(p: any, b: Body) {
     // نطاق العمل: تعرض البطاقة اختياره في أعلاها إن كان فارغًا (متابعة التخفيف)
     work_scope: p.work_scope || null,
     imports: await importsFor(p, m.fields),
+    // خطة التطوير موصولة بالقياس (المرحلة 5): أضعف جدارتين من القياس المبدئي اقتراحًا فوق حقلها، والنص للمشارك
+    ...(m.key === DEV_PLAN_FIELD.chapter ? { dev_hint: await devPlanHintFor(p.id) } : {}),
     cohort_start: cohortStart,
     // بوابة البطاقة من إعداد الدفعة (cardGateOf): تختار بها ورقة البطاقة سطرها (cardReadLineAr)، وتعذّر القراءة يعني الأصل provisional
     card_gate: m.key === CHARTER_KEY ? cardGateOf((await cohortOf(p).catch(() => ({ cohort: null })) as any).cohort) : null,

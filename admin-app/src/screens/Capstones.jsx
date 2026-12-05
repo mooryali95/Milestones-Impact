@@ -11,14 +11,14 @@ import { createPortal } from 'react-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DIM, L, date, dateOnly } from '../leaders.js';
 import { CHAPTER_STANDING_AR, docScaleAr, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
-import { CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, decidedByAr, DOC_QR_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, RUBRIC_LEVEL_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
+import { CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, decidedByAr, DOC_QR_AR, DOC_TERMS_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN, SUBMISSION_STATUS_STAFF_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
 import { CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, GROUP_AR, GROUP_KEYS, NO_REVIEWER_PRESET, OVER_SLA_AR, READY_AR, viewCounts, viewQuery, WAITED_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import StageBoard from './StageBoard.jsx';
 import { INITIATIVE_STAGE_LABEL } from '../../../supabase/functions/leaders-api/capstone-stage.js';
-// حالة الفصل في صفحة الوثيقة: الفصول يقرؤها المستشار في كتاب القائد لا المالك، فالتقديم والقراءة بلسانه،
-// و«أُعيد» بفعل الوثيقة نفسه (STATUS_TITLES_ADMIN.returned) فلا يختلف الفعلان في الصفحة الواحدة
-export const SECTION_STATUS_AR = { ...SUBMISSION_STATUS_ADMIN, submitted: SUBMISSION_STATUS.submitted, reviewed: SUBMISSION_STATUS.reviewed, returned: STATUS_TITLES_ADMIN.returned };
+// حالة الفصل في صفحة الوثيقة بصيغة الفريق المحايدة (المرحلة 4 من تقرير خبراء الوثيقة): لا «رحلتك» بلسان المشارك في شاشة
+// الإدارة. التقديم محتسب للقائد، والإعادة بفعل الفصل المذكر نفسه (يحتاج تعديلًا) لا اسم حالة الوثيقة المؤنث
+export const SECTION_STATUS_AR = { ...SUBMISSION_STATUS_ADMIN, submitted: SUBMISSION_STATUS_STAFF_AR.submitted, reviewed: SUBMISSION_STATUS.reviewed };
 import { DocLevelMeter, Empty, foldEmptyColumns, Missing, Pager, Spinner, StatusChip, useUI } from '../ui.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
 import ExportButton from '../ExportButton.jsx';
@@ -31,6 +31,9 @@ import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
 import InitiativeStepper from '../InitiativeStepper.jsx';
 import BulkBar from '../BulkBar.jsx';
 import { countAr, fmtPct, METRIC_TIP_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
+import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
+import { FIELD_DIFF_AR } from '../../../supabase/functions/leaders-api/word-diff.js';
 import { approvalLineAr, returnsLeftAr } from '../../../supabase/functions/leaders-api/capstone-path.js';
 import { ctxParam, nextAfter, queueLabel, readCtx, readQueue, saveQueue, staleQueue } from '../review-queue.js';
 import { readQuery } from '../route.js';
@@ -42,13 +45,13 @@ import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js
 import { changedSinceRead, chapterState, checksOn, closingLine, closingTitle, hasOpenNote, STATE_AR, unitsFor } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
-import { AI_AR, AI_CONFIDENCE_AR, AI_REASON_MAX, aiFor, pinFirst, reasonsMissing } from '../../../supabase/functions/leaders-api/capstone-ai.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { BASELINE_REASON_MIN, JOURNEY_AR, LIVE, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
-import { acceptAskAr, DECISION_ASK_AR, decisionSummaryAr, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
-import { addDays, CHANGE_REQUEST_AR, DUE_DEFAULT_DAYS, DUE_MAX_DAYS } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
+import { acceptAskAr, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
+import { CHANGE_REQUEST_AR } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { SECOND_AR, SECOND_NOTE_MIN } from '../../../supabase/functions/leaders-api/capstone-second.js';
 import TableWrap from '../TableWrap.jsx';
+import DecisionForm, { DECISION_UI_ADMIN } from '../../../shared/ui/DecisionForm.jsx';
 
 // خط الوثيقة عند الخبير («الوثيقة الحية»، 2026-11-25): الوحدات نفسها التي يراها المشارك، و«جديد» على ما تغيّر بعد قراءته،
 // وملاحظة لكل فصل في مكانه. الملاحظة لا تقفل الفصل ولا تعيده (admin.ts reviewSubmissionBy)، ويراها المشارك سطرًا في أعلى فصله
@@ -68,7 +71,7 @@ export function ExpertSpine({ sections, checks, canWrite, onSaved }) {
   };
   return (
     <div className="xsp" data-expert-spine>
-      <p className="la-muted">{fresh ? `${fresh} من الفصول تغيّرت منذ قراءتك الأخيرة.` : 'لا جديد منذ قراءتك الأخيرة.'} ملاحظتك على الفصل لا تقفله، ويرى المشارك «قرأه خبيرك» حين تقرؤه.</p>
+      <p className="la-muted">{fresh ? `${fresh} من الفصول تغيّرت منذ قراءتك الأخيرة.` : 'لا جديد منذ قراءتك الأخيرة.'} ملاحظتك على الفصل لا تقفله، ويرى المشارك «{DOC_TERMS_AR.readByAdvisor}» حين تقرؤه.</p>
       {(() => {
         // الفصلان الختاميان مجموعة منفصلة في آخر الخط، بلا ترقيم، كما يراها المشارك
         const all = unitsFor(sections);
@@ -223,34 +226,8 @@ export function ChapterLevel({ s }) {
   );
 }
 
-// طلب التعديل (الوثيقة الحية، المرحلة الثانية): القرار الثالث بعد القبول والإعادة، بنطاق وفصول وملاحظة لكل فصل وموعد.
-// خلاصتك للمشارك سببه، والخادم يتحقق من كل شيء (cleanChangeRequest)
-const todayIso = () => new Date().toISOString().slice(0, 10);
-const emptyRequest = () => ({ scope: 'chapters', chapters: [], chapter_notes: {}, due_date: addDays(todayIso(), DUE_DEFAULT_DAYS) });
-export function ChangeRequestFields({ chapters, value: q, onChange }) {
-  const set = (x) => onChange({ ...q, ...x });
-  const toggle = (k) => set({ chapters: q.chapters.includes(k) ? q.chapters.filter((x) => x !== k) : [...q.chapters, k] });
-  const shown = q.scope === 'whole' ? [] : chapters.filter((ch) => q.chapters.includes(ch.key));
-  return (
-    <fieldset className="cps-request" data-testid="change-request-fields">
-      <legend>{CHANGE_REQUEST_AR.scope}</legend>
-      <div className="la-row" role="radiogroup" aria-label={CHANGE_REQUEST_AR.scope}>
-        {['chapters', 'whole'].map((k) => <label key={k}><input type="radio" name="cr-scope" checked={q.scope === k} onChange={() => set({ scope: k })} /> {CHANGE_REQUEST_AR[k]}</label>)}
-      </div>
-      {q.scope === 'chapters' && <div className="la-row">{chapters.map((ch) => (
-        <label key={ch.key}><input type="checkbox" checked={q.chapters.includes(ch.key)} onChange={() => toggle(ch.key)} /> {ch.title}</label>
-      ))}</div>}
-      {shown.map((ch) => (
-        <label key={ch.key} className="cps-note">{ch.title}: {CHANGE_REQUEST_AR.chapterNote}
-          <textarea rows={2} maxLength={1500} value={q.chapter_notes[ch.key] || ''} onChange={(e) => set({ chapter_notes: { ...q.chapter_notes, [ch.key]: e.target.value } })} />
-        </label>
-      ))}
-      <label className="cps-note">{CHANGE_REQUEST_AR.due}
-        <input type="date" min={addDays(todayIso(), 1)} max={addDays(todayIso(), DUE_MAX_DAYS)} value={q.due_date} onChange={(e) => set({ due_date: e.target.value })} data-testid="change-request-due" />
-      </label>
-    </fieldset>
-  );
-}
+// طلب التعديل (الوثيقة الحية، المرحلة الثانية): القرار الثالث بعد القبول والإعادة، بحقوله من مكوّن القرار الواحد (DecisionForm)
+export { ChangeRequestFields } from '../../../shared/ui/DecisionForm.jsx';
 
 // طلب التعديل المفتوح على الوثيقة المعادة: نطاقه وموعده ومصدره، وملاحظة كل فصل كما تصل المشارك
 export function OpenChangeRequest({ r }) {
@@ -268,126 +245,53 @@ export function OpenChangeRequest({ r }) {
   );
 }
 
-// الرأي الآلي المقترح لبعد واحد (الوثيقة الحية، المرحلة الثالثة): بعد اختيار المستوى ومطويًا، وسطر سبب لاختلاف بمستويين أو أكثر.
-// لا يراه المشارك ولا يدخل الدرجة، والقرار للخبير والإدارة
-function AiCriterion({ panel, k, level, first, reason, onReason }) {
-  const x = aiFor(panel, k, level, first);
-  if (!x) return null;
-  return (
-    <div className="stack" data-testid="ai-criterion">
-      <details>
-        <summary className="la-muted small">{AI_AR.title}{x.chip && <span className="la-chip warn">{x.chip}</span>}</summary>
-        <p className="small">{AI_AR.level}: <b>{x.level_ar}</b> · {AI_AR.confidence}: {AI_CONFIDENCE_AR[x.confidence] || ''}</p>
-        {x.evidence.length ? <><b className="small">{AI_AR.evidence}</b><ul className="small">{x.evidence.map((e, i) => <li key={i} className="la-muted">«{e}»</li>)}</ul></> : <p className="la-muted small">{AI_AR.noEvidence}</p>}
-        {!!x.gaps.length && <><b className="small">{AI_AR.gaps}</b><ul className="small">{x.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul></>}
-        <p className="la-muted small">{AI_AR.note}</p>
-      </details>
-      {x.needsReason && <input maxLength={AI_REASON_MAX} placeholder={AI_AR.reason} aria-label={AI_AR.reason} value={reason || ''} onChange={(e) => onReason(e.target.value)} data-testid="ai-reason" />}
-    </div>
-  );
-}
-
+// قرار الوثيقة بمكوّن واحد مع بوابة المستشار (تقرير خبراء الوثيقة، المرحلة 3): shared/ui/DecisionForm.jsx. ما يخص الإدارة هنا:
+// الاعتماد دون تأييد الراعي بسبب مكتوب حين يُفعَّل التأييد، وتنبيهات بريد الراعي، و«قرر ثم التالي» في طابور القائمة
 function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
   const { toast, confirm } = useUI();
   const c = d.capstone;
-  const [scores, setScores] = useState(() => c.scores || {});
-  const [notes, setNotes] = useState(() => c.notes || {});
-  const [note, setNote] = useState(c.review_note || '');
-  // أسباب الاختلاف عن الرأي الآلي بمستويين أو أكثر، لكل بعد (المرحلة الثالثة)
-  const [reasons, setReasons] = useState({});
-  // اختيارك لكل بعد لحظة ظهر لك الرأي الآلي: يُثبَّت مرة ويُرسل مع القرار (ai_first)، فتُقاس المعايرة عليه لا على ما عدّلته بعد رؤيته
-  const [first, setFirst] = useState({});
-  useEffect(() => { setFirst((f) => pinFirst(d.ai, scores, f)); }, [d.ai, scores]);
-  const noReason = reasonsMissing(d.ai, scores, reasons, first);
   const [waive, setWaive] = useState('');
-  const [busy, setBusy] = useState('');
   // نوع الإعادة من الخادم (returnKind): جولة ما بعد إعادة الراعي لا تُحسب، وبعد الاستنفاد إعادة استثنائية بسبب مكتوب
   // تعذّر التحقق من جولة الراعي (return_kind_unknown): لا يُفترض الاستنفاد، والخادم يحسم النوع عند الإعادة
   const kind = d.return_kind || (d.return_kind_unknown ? 'unknown' : ((c.revisions || 0) < d.max_revisions ? 'counted' : 'exhausted'));
-  const canReturn = kind !== 'exhausted';
-  const [exWhy, setExWhy] = useState('');
-  const exShort = exWhy.trim().length < 10;
-  // طلب التعديل مفعّل في برنامج المشارك (change_requests): يُفتح نموذجه بالزر الثالث
-  const canRequest = canReturn && d.change_request?.enabled === true;
-  const [req, setReq] = useState(null);
-  const reqReady = !!req && !!note.trim() && !!req.due_date && (req.scope === 'whole' || req.chapters.length > 0);
-  // بلا بريد صحيح للراعي لا يُطلب تأييد: المبادرة قد تكون افتراضية والراعي توضيح لا شرط (قرار المالك 2026-11-14)،
-  // فالقبول اعتماد مباشر يسجّل الخادم سببه الثابت، ولا يُطلب من المستشار سبب لكل وثيقة
-  // تأييد الراعي مطفأ (قرار المالك 2026-12-02، الافتراض): القبول اعتماد بقرار المراجع وحده، بلا بريد راعٍ ولا سبب
+  const round = { kind, revisions: c.revisions || 0, max: d.max_revisions };
+  // تأييد الراعي مطفأ (قرار المالك 2026-12-02، الافتراض): القبول اعتماد بقرار المراجع وحده، بلا بريد راعٍ ولا سبب.
+  // وبلا بريد صحيح للراعي لا يُطلب تأييد (قرار المالك 2026-11-14)، فالقبول اعتماد مباشر يسجّل الخادم سببه الثابت
   const endorse = d.sponsor_endorsement === true;
   const noSponsor = !endorse || !d.sponsor_email;
-  // سبب الاعتماد دون تأييد راعٍ له بريد، بحد الخادم نفسه (عشرة أحرف، capstone.ts)؛ وكان وجود أي سبب يلغي التأكيد فيُعتمد نهائيًا بنقرة
+  // سبب الاعتماد دون تأييد راعٍ له بريد، بحد الخادم نفسه (عشرة أحرف، capstone.ts)
   const why = noSponsor ? '' : waive.trim();
   const waiveShort = !!why && why.length < 10;
-  // ملخص القرار في نافذة التأكيد: الدرجات المعطاة من أبعاد المعيار، وما يصل المشارك
-  // النص من capstone.js decisionSummaryAr، المصدر نفسه لتأكيد الخبير في بوابته
-  const summary = () => ({ lines: decisionSummaryAr({ rubric: d.rubric, scores, note, priority: d.priority || null, by: 'admin' }) });
-  const send = async (decision, exceptional = false, andNext = false) => {
-    if (busy) return;   // لا إرسال ثانٍ وطلب القرار جارٍ
-    if (decision === 'request' && !(await confirm(kind === 'sponsor_round' ? CHANGE_REQUEST_AR.confirmSponsor : CHANGE_REQUEST_AR.confirm, summary()))) return;
-    if (decision === 'return' && !(await confirm(exceptional ? DECISION_ASK_AR.returnExceptional
-      : kind === 'sponsor_round' ? DECISION_ASK_AR.returnSponsor : DECISION_ASK_AR.return, summary()))) return;
-    if (decision === 'accept' && !(await confirm(acceptAskAr({ endorse, noSponsor, waive: why }), summary()))) return;
-    setBusy(decision);
-    const r = await L('admin.capstone-review', { participant_id: d.participant_id, decision, scores, notes, note, waive_sponsor: decision === 'accept' ? why : '', ...(decision === 'accept' ? { ai_reasons: reasons, ai_first: first } : {}), ...(decision === 'request' ? req : {}), ...(exceptional ? { exceptional: true, exceptional_reason: exWhy.trim() } : {}) });
-    setBusy('');
-    // أي خطأ يعيد تحميل الوثيقة، فلا تبقى الشاشة على حالة تغيّرت على الخادم. ومنه 409 stale: قرر غيرك للتو، فتظهر رسالة الخادم ثم القرار القائم
-    if (!r.success) { toast(r.message); onFailed(); return; }
-    toast(r.warning || (decision === 'request' ? CHANGE_REQUEST_AR.sent : decision === 'return' ? 'أُعيدت للمشارك' : r.capstone?.status === 'accepted' && !endorse ? 'قُيّمت الوثيقة، وتُعتمد بعد مهلة إعادة التقديم' : why || noSponsor ? 'اعتُمدت الوثيقة' : 'قُبلت وأُرسل طلب التأييد'));
-    onSaved(r, andNext);   // تحديث العدّادات من L نفسه (CHANGES_PENDING)، وandNext: فتح التالية في الطابور (المرحلة 2)
-  };
+  // أي خطأ يعيد تحميل الوثيقة، فلا تبقى الشاشة على حالة تغيّرت على الخادم. ومنه 409 stale: قرر غيرك للتو، فتظهر رسالة الخادم ثم القرار القائم.
+  // المسودة في الجلسة تبقى، فإعادة التحميل لا تمحو ما كتبته
   return (
     <section className="la-card cps-review">
-      <h3>تقييمك بالمعيار <small className="la-muted">{d.priority ? <>· أبعاد {DIM[d.priority]} وزنها ×{PRIORITY_WEIGHT}</> : '· المستويات الثلاثة متساوية، فكل الأبعاد بوزن واحد'}</small></h3>
-      {/* البطاقة مسلَّمة لم تُراجَع والوثيقة عندك (دفعة لا تشترط اعتماد البطاقة): النص من الخادم (CARD_PENDING_REVIEWER_AR) */}
-      {d.card_note && <p className="la-warn" role="note" data-card-pending>{d.card_note}</p>}
-      {endorse && d.sponsor_self && <p className="la-warn" role="note">بريد الراعي في بطاقة المبادرة هو بريد المشارك نفسه، فلا يُرسل له طلب تأييد. القبول يعتمدها دون تأييد، أو أعدها له ليكتب بريد راعيها.</p>}
-      {endorse && !!d.sponsor_warnings?.length && <p className="la-muted small" role="note">تنبيه عن بريد الراعي (لا يمنع القبول): {d.sponsor_warnings.join('، ')}. تأكد أنه صاحب قرار يعرف المبادرة قبل أن يُدعى.</p>}
-      {/* سلّم الوثيقة من معادلة درجتها (rubricScore) فلا يفترقان: capstone.js docScaleAr */}
-      <p className="la-muted small" data-testid="doc-scale">{docScaleAr()}</p>
-      {d.ai?.status === 'ready' && <p className="la-muted small" data-testid="ai-hint">{AI_AR.hidden}</p>}
-      {(d.ai?.status === 'pending' || d.ai?.status === 'failed') && <p className="la-muted small" data-testid="ai-status">{d.ai.status === 'pending' ? AI_AR.pending : AI_AR.failed}</p>}
-      <fieldset disabled={!canWrite || !!busy} data-qbusy={busy ? '' : undefined}>
-        {d.rubric.map((r) => (
-          <div key={r.key} className="cps-crit">
-            <div className="la-row between"><b>{r.title}</b><span className="la-row">{r.level && <span className="la-chip" title="مراسي هذا البعد مكتوبة لمستوى المشارك في إطاره، فالدرجة تُقرأ نسبةً إلى مستواه">مراسي مستوى {LEVEL_AR[r.level]}</span>}{r.dimension === d.priority && <span className="la-chip warn">الوزن ×{PRIORITY_WEIGHT}</span>}</span></div>
-            <div className="cps-anchors" role="radiogroup" aria-label={r.title}>
-              {r.anchors.map((a, i) => (
-                <button key={i} type="button" role="radio" aria-checked={scores[r.key] === i + 1} className={scores[r.key] === i + 1 ? 'on' : ''}
-                  onClick={() => setScores({ ...scores, [r.key]: i + 1 })}><b>{i + 1}. {RUBRIC_LEVEL_AR[i + 1]}</b><span>{a}</span></button>
-              ))}
-            </div>
-            <AiCriterion panel={d.ai} k={r.key} level={scores[r.key]} first={first[r.key]} reason={reasons[r.key]} onReason={(v) => setReasons({ ...reasons, [r.key]: v })} />
-            <textarea rows={2} placeholder="ملاحظتك على هذا البعد (تصل المشارك)" aria-label={`ملاحظتك على بُعد ${r.title} (تصل المشارك)`} value={notes[r.key] || ''} onChange={(e) => setNotes({ ...notes, [r.key]: e.target.value })} />
-          </div>
-        ))}
-        <label className="cps-note">خلاصتك للمشارك<textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-        {!endorse && <p className="la-muted" role="note">قبولك يعتمد الوثيقة بدرجتها، فالاعتماد للمستشار أو الخبير وحده.</p>}
-        {endorse && noSponsor && <p className="la-muted" role="note">لا راعٍ فعلي في بطاقة المبادرة (الراعي توضيح لدوره، والمبادرة قد تكون افتراضية)، فقبولك يعتمد الوثيقة مباشرة.</p>}
-        {!noSponsor && <label className="cps-note">اعتماد دون تأييد الراعي (اختياري، بسبب مكتوب)<input value={waive} placeholder="مثال: الراعي في إجازة طويلة، والجهة أكدت الرعاية بخطاب" onChange={(e) => setWaive(e.target.value)} /></label>}
-        <div className="la-row">
-          <button className="btn-sm primary" disabled={waiveShort || noReason.length > 0} title={noReason.length ? AI_AR.reasonRequired : waiveShort ? 'اكتب سبب الاعتماد دون تأييد (عشرة أحرف على الأقل)' : undefined} onClick={() => send('accept')}>{busy === 'accept' ? 'لحظة…' : !endorse ? 'قبول واعتماد' : noSponsor ? 'قبول واعتماد دون راعٍ' : why ? 'قبول واعتماد' : 'قبول وطلب تأييد الراعي'}</button>
-          {canReturn && <button className="btn-sm ghost" onClick={() => send('return')}>{busy === 'return' ? 'لحظة…' : 'إعادة للتحسين'}</button>}
-          {canRequest && <button className="btn-sm ghost" aria-expanded={!!req} data-testid="decision-request" onClick={() => setReq(req ? null : emptyRequest())}>{CHANGE_REQUEST_AR.action}</button>}
-          {/* القرار ثم التالية في الطابور (المرحلة 2): القرار نفسه بتأكيده، ثم تُفتح التالية بدل البقاء هنا */}
-          {hasNext && <button className="btn-sm" data-testid="accept-next" disabled={waiveShort || noReason.length > 0 || !!busy} onClick={() => send('accept', false, true)}>{busy ? 'لحظة…' : !endorse || noSponsor || why ? 'قبول واعتماد ثم التالية' : 'قبول وطلب التأييد ثم التالية'}</button>}
-          {hasNext && canReturn && <button className="btn-sm ghost" data-testid="return-next" disabled={!!busy} onClick={() => send('return', false, true)}>{busy ? 'لحظة…' : 'إعادة للتحسين ثم التالية'}</button>}
-          {!canReturn && <small className="la-muted">استُنفد التحسين المتاح، فالقرار قبول بالمعيار، إلا إعادة استثنائية بسبب مكتوب.</small>}
-        </div>
-        {canRequest && req && (
-          <div className="stack">
-            <ChangeRequestFields chapters={d.change_request.chapters || []} value={req} onChange={setReq} />
-            {!note.trim() && <small className="la-muted">{CHANGE_REQUEST_AR.reasonRequired}: خلاصتك للمشارك أعلاه.</small>}
-            <button className="btn-sm primary" disabled={!reqReady} data-testid="send-request" onClick={() => send('request')}>{busy === 'request' ? 'لحظة…' : CHANGE_REQUEST_AR.send}</button>
-          </div>
-        )}
-        {!canReturn && (
-          <div className="la-row">
-            <label className="cps-note">سبب الإعادة الاستثنائية (يُسجَّل في سجل التدقيق)<input value={exWhy} placeholder="مثال: تغيّر نطاق المبادرة بقرار الجهة بعد التقييم" onChange={(e) => setExWhy(e.target.value)} /></label>
-            <button className="btn-sm ghost" disabled={exShort} title={exShort ? 'اكتب السبب (عشرة أحرف على الأقل)' : undefined} onClick={() => send('return', true)}>{busy === 'return' ? 'لحظة…' : 'إعادة استثنائية'}</button>
-          </div>
-        )}
-      </fieldset>
+      <h3>تقييمك بالمعيار</h3>
+      <DecisionForm role="admin" pid={d.participant_id} rubric={d.rubric} priority={d.priority || null} ai={d.ai} round={round}
+        changeRequest={d.change_request?.enabled === true ? d.change_request : null} endorse={endorse} ui={DECISION_UI_ADMIN} confirm={confirm} inlineErrors={false}
+        initial={{ scores: c.scores || {}, notes: c.notes || {}, note: c.review_note || '' }} disabled={!canWrite} hasNext={hasNext}
+        weightNote={d.priority ? `أبعاد ${DIM[d.priority]} وزنها ×${PRIORITY_WEIGHT}.` : 'المستويات الثلاثة متساوية، فكل الأبعاد بوزن واحد.'}
+        acceptAsk={acceptAskAr({ endorse, noSponsor, waive: why })}
+        acceptLabel={!endorse ? DECISION_FORM_AR.acceptAdmin : noSponsor ? DECISION_FORM_AR.acceptAdminNoSponsor : why ? DECISION_FORM_AR.acceptAdmin : DECISION_FORM_AR.acceptAdminEndorse}
+        acceptBody={{ waive_sponsor: why }} acceptBlocked={waiveShort ? 'اكتب سبب الاعتماد دون تأييد (عشرة أحرف على الأقل)' : null}
+        submit={(body) => L('admin.capstone-review', { participant_id: d.participant_id, ...body })}
+        onStale={(m) => { toast(m); onFailed(); }}
+        onFailed={(r) => { toast(r?.message); onFailed(); }}
+        onDone={(r, o) => {
+          toast(r.warning || (o.decision === 'request' ? CHANGE_REQUEST_AR.sent : o.decision === 'return' ? 'أُعيدت للمشارك' : r.capstone?.status === 'accepted' && !endorse ? 'قُيّمت الوثيقة، وتُعتمد بعد مهلة إعادة التقديم' : why || noSponsor ? 'اعتُمدت الوثيقة' : 'قُبلت وأُرسل طلب التأييد'));
+          onSaved(r, o.andNext);   // تحديث العدّادات من L نفسه (CHANGES_PENDING)، وandNext: فتح التالية في الطابور (المرحلة 2)
+        }}
+        top={<>
+          {/* البطاقة مسلَّمة لم تُراجَع والوثيقة عندك (دفعة لا تشترط اعتماد البطاقة): النص من الخادم (CARD_PENDING_REVIEWER_AR) */}
+          {d.card_note && <p className="la-warn" role="note" data-card-pending>{d.card_note}</p>}
+          {endorse && d.sponsor_self && <p className="la-warn" role="note">بريد الراعي في بطاقة المبادرة هو بريد المشارك نفسه، فلا يُرسل له طلب تأييد. القبول يعتمدها دون تأييد، أو أعدها له ليكتب بريد راعيها.</p>}
+          {endorse && !!d.sponsor_warnings?.length && <p className="la-muted small" role="note">تنبيه عن بريد الراعي (لا يمنع القبول): {d.sponsor_warnings.join('، ')}. تأكد أنه صاحب قرار يعرف المبادرة قبل أن يُدعى.</p>}
+        </>}
+        acceptExtra={<>
+          {!endorse && <p className="la-muted" role="note">قبولك يعتمد الوثيقة بدرجتها، فالاعتماد للمستشار أو الخبير وحده.</p>}
+          {endorse && noSponsor && <p className="la-muted" role="note">لا راعٍ فعلي في بطاقة المبادرة (الراعي توضيح لدوره، والمبادرة قد تكون افتراضية)، فقبولك يعتمد الوثيقة مباشرة.</p>}
+          {!noSponsor && <label className="cps-note">اعتماد دون تأييد الراعي (اختياري، بسبب مكتوب)<input value={waive} placeholder="مثال: الراعي في إجازة طويلة، والجهة أكدت الرعاية بخطاب" onChange={(e) => setWaive(e.target.value)} /></label>}
+        </>} />
     </section>
   );
 }
@@ -600,8 +504,8 @@ export function VersionChanges({ changes }) {
       {!changes.chapters.length ? <p className="la-muted">لم يتغيّر شيء في الإجابات.</p> : changes.chapters.map((ch) => (
         <details key={ch.key}>
           <summary><b>{ch.title}</b> <span className="la-chip">{CHANGE_STATE_AR[ch.state]}</span></summary>
-          <TableWrap><table className="la-table"><thead><tr><th>الحقل</th><th>قبل</th><th>بعد</th></tr></thead><tbody>
-            {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.before)}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.after)}</td></tr>)}
+          <TableWrap><table className="la-table"><thead><tr><th>الحقل</th><th>التغيير</th></tr></thead><tbody>
+            {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td><FieldDiff before={valueText(f.before)} after={valueText(f.after)} link="la-link" muted="la-muted" /></td></tr>)}
           </tbody></table></TableWrap>
         </details>
       ))}
@@ -688,8 +592,8 @@ export function DocJourney({ id, canWrite }) {
             {!d.compare.chapters.length ? <p className="la-muted">{JOURNEY_AR.same}</p> : d.compare.chapters.map((ch) => (
               <details key={ch.key}>
                 <summary><b>{ch.title}</b> <span className="la-chip">{CHANGE_STATE_AR[ch.state]}</span></summary>
-                <TableWrap><table className="la-table"><thead><tr><th>الحقل</th><th>قبل</th><th>بعد</th></tr></thead><tbody>
-                  {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.before)}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.after)}</td></tr>)}
+                <TableWrap><table className="la-table"><thead><tr><th>الحقل</th><th>التغيير</th></tr></thead><tbody>
+                  {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td><FieldDiff before={valueText(f.before)} after={valueText(f.after)} link="la-link" muted="la-muted" /></td></tr>)}
                 </tbody></table></TableWrap>
               </details>
             ))}
@@ -746,8 +650,8 @@ function CoreUpdate({ d, canWrite, onSaved }) {
       {!u.chapters.length ? <p className="la-muted">لم يتغيّر شيء في الإجابات بعد.</p> : u.chapters.map((ch) => (
         <details key={ch.key}>
           <summary><b>{ch.title}</b> <span className="la-chip">{CHANGE_STATE_AR[ch.state]}</span></summary>
-          <TableWrap><table className="la-table"><thead><tr><th>الحقل</th><th>المعتمد</th><th>المقترح</th></tr></thead><tbody>
-            {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.before)}</td><td style={{ whiteSpace: 'pre-wrap' }}>{valueText(f.after)}</td></tr>)}
+          <TableWrap><table className="la-table"><thead><tr><th>الحقل</th><th>من المعتمد إلى المقترح</th></tr></thead><tbody>
+            {ch.fields.map((f) => <tr key={f.key}><td>{f.label}</td><td><FieldDiff before={valueText(f.before)} after={valueText(f.after)} labels={{ before: FIELD_DIFF_AR.approved, after: FIELD_DIFF_AR.proposed }} link="la-link" muted="la-muted" /></td></tr>)}
           </tbody></table></TableWrap>
         </details>
       ))}
@@ -950,7 +854,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
           <p className="la-muted">{lead?.frozen ? 'اللقطة المرفوعة للاعتماد' : 'الحساب الحي بمعادلة البرنامج'}{lead?.config_version != null ? ` · الإصدار ${lead.config_version}` : ''}. منه قرار الشهادة.</p>
           <p className="cps-big">{lead?.score ?? <Missing reason={CAP_MISSING.lead} />}<small> من 100</small></p>
           <TableWrap><table className="la-table"><tbody>
-            {(lead?.components || []).map((x) => <tr key={x.key}><td>{x.label}</td><td>{x.weight}%</td><td>{x.value ?? 'لم يُقس'}</td></tr>)}
+            {(lead?.components || []).map((x) => <tr key={x.key}><td>{x.label}</td><td>{fmtPct(x.weight)}</td><td>{x.value ?? 'لم يُقس'}</td></tr>)}
           </tbody></table></TableWrap></>}
           {c.review_note && <><h3>خلاصتك</h3><p>{c.review_note}</p></>}
           {c.sponsor_note && <><h3>ملاحظة الراعي</h3><p>{c.sponsor_note}</p></>}

@@ -11,6 +11,7 @@ import { actionDeadline, audit, CONFIG, decidersOf, resolveNotes, db, Fail, hash
 import { bdi, mailHello, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, openChangeRequestOf, participantPriority } from './participant.ts';
 import { CHANGE_REQUEST_AR, changeRequestView, chapterOpen, cleanChangeRequest, dueLineAr, SUMMARY_CHAPTER } from './capstone-change-request.js';
+import { decisionPath } from './decision-form.js';
 import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, cohortsMany, contentLevelsFor, defaultProgramId, programEndOf } from './programs.ts';
 import { capstoneEndState, finalConfig, projectShare, todayUtc } from './final.js';
 import { emailsOf } from './account-emails.ts';
@@ -42,7 +43,8 @@ import { profileFor } from './profiles.ts';
 import { counted, listed, simulated } from './counting.ts';
 import { changesView, sectionsFromBuild, versionDoc, versionFingerprint, versionSnapshot } from './capstone-versions.js';
 import { assessmentRow } from './capstone-assessments.js';
-import { BASELINE_REASON_MIN, compareOptions, compareView, currentBaseline, defaultPair, growthView, journeyItems, JOURNEY_AR, LIVE } from './capstone-journey.js';
+import { BASELINE_REASON_MIN, compareOptions, compareView, currentBaseline, defaultPair, evolutionView, growthView, journeyItems, JOURNEY_AR, LIVE } from './capstone-journey.js';
+import { cleanSelfScores, leaderGrowthAr, selfGapView } from './doc-loop.js';
 import { annexTimeline } from './capstone-annexes.js';
 import { CHECKPOINTS } from './tracking.js';
 import { chapterDiff } from './capstone-versions.js';
@@ -232,7 +234,7 @@ export async function get(p: any) {
   const decider = c?.reviewed_at ? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id] : 'advisor';
   const canW = canWithdraw(c, d.sections.map((x: any) => ({ reviewed_at: x.sub?.reviewed_at || null })), d.cfg);
   // توقع القرار للمشارك (تقرير خبراء الوثيقة، المرحلة 2): مهلة المراجع من إعداد البرنامج ووقت التقديم، والسطر من capstoneStage
-  const stage = stageFor(c, d.cfg, formula, frozen, { canWithdraw: canW, finalUntil: pf.resubmit_until, reviewer: doerAr(decider), reviewDays: d.cfg.sla_reviewer_days, submittedAt: c?.submitted_at || null });
+  const stage = stageFor(c, d.cfg, formula, frozen, { canWithdraw: canW, finalUntil: pf.resubmit_until, reviewer: doerAr(decider), reviewDays: d.cfg.review_days_announced, submittedAt: c?.submitted_at || null });
   return {
     success: true,
     tasks: submitTasks(gateIn, d.cfg),
@@ -282,6 +284,10 @@ export async function get(p: any) {
     // المعيار معلن من اليوم الأول (المرحلة هـ): معيار البرنامج أو الدفعة كما يقيّم به المراجع، بمستوياته السلوكية الأربعة
     rubric: rubricFor(d.levels, d.cfg.rubric).map((r) => ({ key: r.key, title: r.title, dimension: r.dimension, level: r.level, anchors: r.anchors })),
     rubric_levels: RUBRIC_LEVEL_NAMES_AR,
+    // التقييم الذاتي الاختياري (المرحلة 5): الإعداد، وتقديره المحفوظ مع آخر تقديم، والفارق بعد الاعتماد حين تظهر الدرجات
+    self_assessment: d.cfg.self_assessment === true,
+    self: selfOf(c),
+    self_gap: status === 'approved' && c?.scores ? selfGapView(selfOf(c)?.scores, c.scores, rubricFor(d.levels, d.cfg.rubric)) : null,
     pass: passView(c, d.cfg, formula, false, frozen),
     // المبادرات المحلولة كما يضبطها المالك (examplesFor): أي القطاعات تُعرض، والوثيقة الكاملة أم لا
     examples,
@@ -503,11 +509,16 @@ export async function docJourneyFor(participantId: string, audience: 'participan
     if (vs === null || as === null) return null;
     const src = { versions: vs, assessments: as, requests: rq };
     if (audience === 'participant') {
-      const { data: c } = await db.from('capstones').select('status').eq('participant_id', participantId).maybeSingle();
-      // growth_later: سطر «يظهر نموك هنا بعد اعتماد وثيقتك» قبل الاعتماد وحده ولخط أساس قُيّم، فلا يَعِد بما لن يأتي
+      const { data: c } = await db.from('capstones').select('status, approved_at').eq('participant_id', participantId).maybeSingle();
+      // «تطور وثيقتك» (المرحلة 5): من أول تقديم إلى آخر نسخة بعد الاعتماد وحده، ونمو القائد من القياس بجواره للقراءة.
+      // growth_later: سطر «يظهر تطور وثيقتك هنا بعد اعتمادها» لمن قدّم ولم تُعتمد بعد، فلا يَعِد بما لن يأتي
       const approved = (c as any)?.status === 'approved';
-      const growth_later = !approved && as.some((a) => a.decision === 'baseline');
-      return { items: journeyItems(src, 'participant'), growth: approved ? growthView(src, 'participant') : null, growth_later };
+      const submitted = vs.some((v) => v.kind === 'submit');
+      const [evolution, leader] = await Promise.all([
+        approved ? evolutionFor(participantId, src, (c as any)?.approved_at || null) : null,
+        leaderGrowthFor(participantId),
+      ]);
+      return { items: journeyItems(src, 'participant'), growth: evolution, growth_later: !approved && submitted, leader };
     }
     const base = currentBaseline(vs);
     const assessed = base ? as.filter((a) => a.decision === 'baseline' && a.version_id === base.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0] || null : null;
@@ -517,6 +528,32 @@ export async function docJourneyFor(participantId: string, audience: 'participan
     };
   } catch (e) {
     console.error('capstone journey:', e);
+    return null;
+  }
+}
+
+/** تطور الوثيقة من أول تقديم: عدد الفصول التي تغيّرت بين لقطة أول تقديم وآخر نسخة غير خط الأساس. تعذّر اللقطتين: بلا العدد */
+async function evolutionFor(participantId: string, src: { versions: any[]; assessments: any[] }, approvedAt: string | null) {
+  const subs = src.versions.filter((v) => v.kind === 'submit').sort((a, b) => a.version - b.version);
+  const last = src.versions.filter((v) => v.kind !== 'baseline').sort((a, b) => b.version - a.version)[0];
+  let changed: number | null = null;
+  if (subs[0] && last && last.id !== subs[0].id) {
+    try {
+      const rows = must(await db.from('capstone_versions').select('id, snapshot').eq('participant_id', participantId).in('id', [subs[0].id, last.id])) as any[] ?? [];
+      const a = rows.find((r) => r.id === subs[0].id)?.snapshot, b = rows.find((r) => r.id === last.id)?.snapshot;
+      if (a && b) changed = chapterDiff(a, b).length;
+    } catch (e) { console.error('capstone evolution:', (e as Error)?.message || e); }
+  } else if (subs[0]) changed = 0;
+  return evolutionView({ ...src, changed, approvedAt });
+}
+/** نمو القائد من القياس (impact.ts participantSummary) للقراءة وحدها. تعذّر القراءة أو غياب البعدي: null بلا سطر خطأ */
+async function leaderGrowthFor(participantId: string) {
+  try {
+    const I = await import('./impact.ts');
+    const { rows } = await I.compareFor([participantId]);
+    return leaderGrowthAr(I.participantSummary(rows[participantId]));
+  } catch (e) {
+    console.error('capstone leader growth:', (e as Error)?.message || e);
     return null;
   }
 }
@@ -852,7 +889,9 @@ export async function submit(p: any, b: Body = {}) {
   }, { onConflict: 'participant_id' }));
   await audit('participant', p.email, 'capstone.submit', 'capstones', p.id, null, { readiness: d.readiness, initiative: d.initiative, attest: true, ...(cardPending ? { card: 'submitted' } : {}) });
   // التقديم مسجَّل فوقه: تعذّر هذه الكتابة يُسجَّل ولا يُفشل تقديمًا تم (الإقرار محفوظ في سجل التدقيق أيضًا)
-  await mergeReview(p.id, (o) => ({ ...o, attest: { at: now }, ...(o.review?.resubmission?.used && !o.review.resubmission.submitted_at && status === 'returned' ? { review: { ...o.review, resubmission: { ...o.review.resubmission, submitted_at: now } } } : {}) })).catch((e) => console.error('capstone submit review merge:', e));
+  // التقييم الذاتي الاختياري (المرحلة 5): يُحفظ مع هذا التقديم وحده ويُكتب فوق السابق، فتقديم بلاه يمسح ما قبله. إعداد مطفأ لا يحفظ شيئًا
+  const self = d.cfg.self_assessment ? cleanSelfScores(b?.self_scores, d.cfg.rubric) : null;
+  await mergeReview(p.id, (o) => ({ ...withoutSelf(o), ...(self ? { self: { scores: self, at: now } } : {}), attest: { at: now }, ...(o.review?.resubmission?.used && !o.review.resubmission.submitted_at && status === 'returned' ? { review: { ...o.review, resubmission: { ...o.review.resubmission, submitted_at: now } } } : {}) })).catch((e) => console.error('capstone submit review merge:', e));
   // شكل الوثيقة نفسه الذي تُجمَّد به لقطة الاعتماد (docOf)، فيُقارن الإرسال بالمعتمد بلا فروق عرض
   const subSnap = versionSnapshot(await docOf(p, 'participant', { ...d, capstone: { ...(d.capstone || {}), status: 'submitted' } }).catch(() => sectionsFromBuild(d, d.capstone?.summary_ar || '')));
   // خط الأساس لمن لم يُجمَّد له عند اعتماد بطاقته (سبق الترحيل، أو دفعة تُعتمد فيها البطاقة مع الوثيقة): «معاد بناؤه» من أقدم نسخة
@@ -880,7 +919,7 @@ export function submitConfirmMail(name: string | null, initiative: string | null
 export function submitReviewerMail(reviewer: string | null, participant: string, initiative: string | null, again: boolean, link: string, cardPending = false) {
   return mailShell(mailHello(reviewer, 'أهلًا فريق البرنامج'),
     mailText(`${again ? 'أعاد' : 'قدّم'} ${bdi(participant)} وثيقة مبادرته${initiative ? ` «${bdi(initiative)}»` : ''}${again ? ' بعد تحسينها' : ''}، وهي بانتظار مراجعتك.${cardPending ? ` ${CARD_PENDING_MAIL_AR}` : ''}`)
-    + mailButton(link, reviewer ? 'افتح لوحة الخبير' : 'افتح صفحة المراجعة'),
+    + mailButton(link, reviewer ? 'افتح صفحة القرار' : 'افتح صفحة المراجعة'),
     { family: reviewer ? 'capstone' : 'admin', preheader: 'وثيقة مبادرة بانتظار مراجعتك', footnote: '' });
 }
 export const CAPSTONE_MAIL_SKIPPED = 'capstone.reviewer-mail-skipped';
@@ -914,7 +953,8 @@ export async function submitMails(p: any, initiative: string | null, again: bool
   const { SITES } = await import('../_shared/sites.js');
   const to = adv ? adv.email : CONFIG.alertEmail;
   if (!to) return skipped('no_recipient');
-  const link = adv ? `${SITES.leaders}/x` : `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
+  // رابط المستشار يفتح صفحة القرار نفسها (تقرير خبراء الوثيقة، المرحلة 3): الوثيقة والمعيار والقرار جنبًا إلى جنب، لا لوحة عامة
+  const link = adv ? `${SITES.leaders}${decisionPath(p.id)}` : `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
   const { firstName } = await import('./hall.js');
   try {
     const subject = `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim();
@@ -978,7 +1018,7 @@ async function renotifyDocs(scope: { cohortId?: string | null } = {}): Promise<{
     if (done.has(key) || (await alreadyNotified(p.id, adv.id))) continue;
     // السطر بعد نجاح البريد: تعذّر البريد يُعاد في الحفظ التالي، وتعذّر سطر التدقيق لا يوقف بقية الوثائق
     try {
-      const r = await sendMail(adv.email, `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim(), submitReviewerMail(firstName(adv.full_name), p.full_name || 'مشارك', await initiativeFor(p.id).catch(() => null), false, `${SITES.leaders}/x`), [],
+      const r = await sendMail(adv.email, `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim(), submitReviewerMail(firstName(adv.full_name), p.full_name || 'مشارك', await initiativeFor(p.id).catch(() => null), false, `${SITES.leaders}${decisionPath(p.id)}`), [],
         { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) });
       if (r === 'held') held.add(adv.id);
       sent += 1;
@@ -1820,7 +1860,7 @@ const CAPEND_SCAN_MAX = 500;
 export function endPendingMail(reviewer: string | null, participant: string, link: string) {
   return mailShell(mailHello(reviewer, 'أهلًا فريق البرنامج'),
     mailText(`انتهت دفعة ${bdi(participant)} ووثيقة مبادرته المرسلة لم تُقيَّم بعد. لا تُحسب صفرًا، وتبقى نتيجته الختامية معلّقة حتى تقيّمها.`)
-    + mailButton(link, reviewer ? 'افتح لوحة الخبير' : 'افتح صفحة المراجعة'),
+    + mailButton(link, reviewer ? 'افتح صفحة القرار' : 'افتح صفحة المراجعة'),
     { family: reviewer ? 'capstone' : 'admin', preheader: 'وثيقة مبادرة معلّقة بعد انتهاء الدفعة', footnote: '' });
 }
 export async function endPendingAlerts() {
@@ -1855,7 +1895,7 @@ export async function endPendingAlerts() {
       const subject = `وثيقة مبادرة معلّقة بعد انتهاء الدفعة: ${p.full_name || ''}`.trim();
       const team = `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
       if (adv?.email) {
-        await sendMail(adv.email, subject, endPendingMail(firstName(adv.full_name), p.full_name || 'مشارك', `${SITES.leaders}/x`), [],
+        await sendMail(adv.email, subject, endPendingMail(firstName(adv.full_name), p.full_name || 'مشارك', `${SITES.leaders}${decisionPath(p.id)}`), [],
           { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) });
       }
       // نسخة الإدارة: بريد مستقل كما كان، أو سطر في الملخص اليومي عبر «التوجيه» حين يُفعَّل (طابور القرار، المرحلة ب)
@@ -1997,7 +2037,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     const cfg = await capstoneSettingsOf(p);
     const kind = returnKind({ revisions: c.revisions, sponsor_status: c.sponsor_status, sponsor_round_used: used, exceptional: b.exceptional }, cfg);
     if (b.exceptional === true && kind !== 'exceptional' && kind !== 'exhausted') throw new Fail('الإعادة الاستثنائية لما بعد استنفاد التحسين وحده، والإعادة المتاحة الآن ليست استثنائية', 409, 'exceptional');
-    if (kind === 'exhausted') throw new Fail(`استُنفد التحسين المتاح (${cfg.max_revisions}). اقبل الوثيقة بمعيارها، أو أعدها إعادة استثنائية بسبب مكتوب`, 409, 'revisions');
+    if (kind === 'exhausted') throw new Fail(`استُنفد التحسين المتاح (${cfg.max_revisions}). قيّم الوثيقة بمعيارها، أو أعدها إعادة استثنائية بسبب مكتوب`, 409, 'revisions');
     if (!note) throw new Fail('اكتب للمشارك ما الذي يحسّنه');
     const why = String(b.exceptional_reason || '').trim().slice(0, 500);
     if (kind === 'exceptional' && why.length < 10) throw new Fail('اكتب سبب الإعادة الاستثنائية (عشرة أحرف على الأقل)', 400, 'exceptional_reason');
@@ -2341,6 +2381,12 @@ async function rightsCtx(p: any) {
   return { formula: passFormulaOf(co?.cohort), frozen: await finalFrozenOf(p.id) };
 }
 
+/** التقدير الذاتي المحفوظ مع آخر تقديم (doc_options.self) @param {any} c صف الوثيقة */
+export const selfOf = (c: any): { scores: Record<string, number>; at: string | null } | null => {
+  const x = c?.doc_options?.self;
+  return x?.scores && typeof x.scores === 'object' ? { scores: x.scores, at: x.at || null } : null;
+};
+const withoutSelf = (o: any) => { const { self: _s, ...rest } = o || {}; return rest; };
 // كتابة مدمجة على doc_options بشرط القيمة المقروءة، فلا يُطمس قرار رمز التحقق أو غيره كُتب بينهما
 async function mergeReview(participantId: string, fn: (o: any) => any) {
   for (let i = 0; i < 3; i++) {
@@ -2529,6 +2575,26 @@ export async function reviewRubricFor(participantId: string) {
   const [{ levels }, cfg] = await Promise.all([levelsOf(p.id), capstoneSettingsOf(p)]);
   return rubricFor(levels, cfg.rubric).map((r: any) => ({ key: r.key, title: r.title, dimension: r.dimension, anchors: r.anchors }));
 }
+/** التقدير الذاتي للمراجع الفعلي والوثيقة بانتظار قراره (المرحلة 5): مستوياته وحدها، ولا يدخل الدرجة. تعذّر القراءة: null */
+export async function selfAssessmentFor(participantId: string) {
+  const { data, error } = await db.from('capstones').select('doc_options').eq('participant_id', participantId).maybeSingle();
+  if (error) return null;
+  return selfOf(data)?.scores || null;
+}
+// ما بقي من جولات التحسين للمراجع الفعلي قبل أن يختار (تقرير خبراء الوثيقة، المرحلة 3): نوع الإعادة المتاحة بالقاعدة نفسها
+// التي تحسم القرار (returnKind) وعدّادها، فيُقال له «بقيت جولة واحدة» قبل الاختيار لا بعد إرسال يُرد. تعذّر قراءة السجل لا يُفترض
+// معه الاستنفاد: kind = 'unknown' والخادم يحسم عند الإعادة، كما في adminGet
+export async function reviewRoundFor(participantId: string) {
+  const { data: c } = await db.from('capstones').select('status, revisions, sponsor_status, sponsor_at').eq('participant_id', participantId).maybeSingle();
+  if ((c as any)?.status !== 'submitted') return null;
+  const cfg = await capstoneSettingsOf(await participantRow(participantId));
+  const max = cfg?.max_revisions ?? MAX_REVISIONS;
+  const revisions = (c as any).revisions || 0;
+  const used = await sponsorRoundUsed(participantId, c).catch(() => null);
+  if (used === null) return { kind: 'unknown', revisions, max };
+  return { kind: returnKind({ revisions, sponsor_status: (c as any).sponsor_status, sponsor_round_used: used }, cfg), revisions, max };
+}
+
 // تأييد الراعي من إعداد برنامج المشارك (قرار المالك 2026-12-02، مطفأ افتراضيًا) لسؤال تأكيد القبول في بوابة الخبير (acceptAskAr)
 export async function sponsorEndorseFor(participantId: string) {
   return (await capstoneSettingsOf(await participantRow(participantId))).sponsor_endorsement === true;

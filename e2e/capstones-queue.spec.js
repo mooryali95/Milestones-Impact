@@ -36,7 +36,8 @@ async function boot(page, { hash = null, live = IDS } = {}) {
   return { calls, state };
 }
 const at = (page) => page.getByTestId('qnav-at');
-const ok = (page) => page.getByRole('alertdialog').getByRole('button', { name: /^(تأكيد|نعم|متابعة|موافق)/ });
+// زر التأكيد بفعل القرار نفسه (مكوّن القرار الواحد، المرحلة 3): «قيّم واعتمد» لا «تأكيد» عام
+const ok = (page) => page.getByRole('alertdialog').getByRole('button', { name: /^(تأكيد|نعم|متابعة|موافق|قيّم)/ });
 
 test('من القائمة: «3 من 12» وسياقها في الرابط، وJ/K تتنقل، والطابور يُجلب مرة', async ({ page }) => {
   const { calls } = await boot(page);
@@ -63,6 +64,7 @@ test('تبويب جديد برابط مشارك: يبني الطابور من س
 test('اعتمد وانتقل للتالي: القرار بتأكيده ثم تُفتح التالية والطابور يُعاد جلبه', async ({ page }) => {
   const { calls } = await boot(page, { hash: '#/leaders/capstones/p03?ctx=view%3Dsubmitted' });
   await expect(at(page)).toContainText('3 من 12');
+  await page.getByTestId('decision-accept').click();
   await page.getByRole('radio', { name: /جيد/ }).click();
   await page.getByTestId('accept-next').click();
   await ok(page).click();
@@ -75,8 +77,9 @@ test('اعتمد وانتقل للتالي: القرار بتأكيده ثم ت�
 test('قرار أخرجها من القائمة: الشريط بالتالية والعودة', async ({ page }) => {
   await boot(page, { hash: '#/leaders/capstones/p05?ctx=view%3Dsubmitted' });
   await expect(at(page)).toContainText('5 من 12');
+  await page.getByTestId('decision-accept').click();
   await page.getByRole('radio', { name: /جيد/ }).click();
-  await page.getByRole('button', { name: 'قبول واعتماد', exact: true }).click();
+  await page.getByRole('button', { name: 'قيّم واعتمد', exact: true }).click();
   await ok(page).click();
   const left = page.getByTestId('cap-left');
   await expect(left).toContainText('هذه المبادرة لم تعد ضمن القائمة التي فُتحت منها بعد القرار');

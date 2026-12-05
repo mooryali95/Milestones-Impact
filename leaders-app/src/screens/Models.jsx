@@ -6,6 +6,7 @@ import { flushSync } from 'react-dom';
 // ثم تسليم يمنح نقاط النموذج مرة واحدة، ثم تقييم المستشار وملاحظاته.
 import React, { createContext, Fragment, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { call } from '../api.js';
+import { DEV_PLAN_FIELD } from '../../../supabase/functions/leaders-api/doc-loop.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { ErrorBox, isoLtr } from '../ui.jsx';
 import { drafts, useUnsavedGuard } from '../unsaved.js';
@@ -20,7 +21,7 @@ import { DIMENSIONS, levelOf } from '../labels.js';
 import { Annotated } from '../Term.jsx';
 import { DEP_AR, DEP_TYPES, depAr, formatDeps, parseDeps } from '../../../supabase/functions/leaders-api/schedule.js';
 import logoDark from '../milestone-impact.svg';
-import { CHAPTER_STATUS_AR, chapterLockedAr, doerAr, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { CHAPTER_STATUS_AR, chapterLockedAr, DOC_TERMS_AR, doerAr, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { isGateModel } from '../../../supabase/functions/leaders-api/model-review.js';
 import { hintForType } from '../../../supabase/functions/leaders-api/initiative-type.js';
 import { pastDueFields } from '../../../supabase/functions/leaders-api/learning-agreement.js';
@@ -645,13 +646,13 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           <small>{chapter.where}</small>
           <span className="ws-prog"><span className="bar"><i style={{ width: `${pct}%` }} /></span></span>
           <small className="muted">{filled} من {req.length} حقول</small>
-          {readByExpert && <span className="chip ok">قرأه خبيرك</span>}
+          {readByExpert && <span className="chip ok">{DOC_TERMS_AR.readByAdvisor}</span>}
           <button type="button" className="link small" aria-pressed={focus} onClick={() => setFocus((x) => !x)}>{focus ? 'اعرض خط الوثيقة' : 'وضع التركيز'}</button>
         </div>
       )}
       {noteOpen && (
         <div className="card ch-note" role="note" data-expert-note>
-          <b>ملاحظة من خبيرك</b>
+          <b>{DOC_TERMS_AR.advisorNote}</b>
           <p>{s.feedback_ar}</p>
           <small className="muted">لا تقفل الفصل: عدّل ما تراه، وتُغلق الملاحظة حين تعدّل بعدها.</small>
         </div>
@@ -733,6 +734,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
               <div className={`mf mf-${f.type}${ok ? ' ok' : ''}${review ? ' review' : ''}${err ? ' err' : ''}`} id={`${fid}-box`} data-field={f.key}>
                 <label id={`${fid}-l`} htmlFor={single ? fid : undefined}><span className="mf-n" aria-hidden="true">{ok ? '✓' : i + 1}</span><span><b><Annotated text={f.label} />{f.required === false && !f.bind && <small className="mf-opt"> (اختياري)</small>}{chapter?.newFields?.includes(f.key) && <span className="chip gold sp-new"> جديد في مستواك</span>}<span className="sr-only">{ok ? '، مكتمل' : review ? '، يُراجع' : '، فارغ'}</span></b>{line && <small id={`${fid}-d`} className="mf-line">{isoLtr(line)}</small>}</span></label>
                 {err && <p id={`${fid}-e`} className="mf-err" data-testid="field-error"><span className="sr-only">خطأ: </span>أكمل هذا الحقل المطلوب.</p>}
+                {/* خطة التطوير موصولة بالقياس (المرحلة 5): أضعف جدارتين من قياسه المبدئي اقتراحًا، والنص له */}
+                {!locked && m.key === DEV_PLAN_FIELD.chapter && f.key === DEV_PLAN_FIELD.field && d.dev_hint?.line_ar && <p className="alert info small" data-testid="dev-hint">{d.dev_hint.line_ar}</p>}
                 {!locked && <FieldGuide f={f} g={g} />}
                 {/* داخل المبادرة وحدها (AssistantContext): المساعد نفسه بسياق اسم الحقل، والمسودة لا تُرسل */}
                 {!locked && <FieldAsk chapter={m.title_ar} field={f.label} compact={gv.askIcon} />}

@@ -1,0 +1,10 @@
+/* مكوّن المقارنة على مستوى الكلمة (shared/ui/FieldDiff.jsx، المرحلة 4 من تقرير خبراء الوثيقة): المحذوف مشطوب على أحمر خفيف،
+   والمضاف مسطّر على ذهبي خفيف، في سطر واحد. الألوان من رموز الحالة والهوية، والحواف بلغة الزوايا الواحدة */
+.fd { display: grid; gap: 4px; }
+.fd-txt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.9; }
+.fd-line { margin: 0; }
+.fd del { background: rgba(var(--rgb-st-bad), .1); color: var(--st-bad); text-decoration: line-through; text-decoration-thickness: 1px; border-radius: var(--r-sm, 2px); }
+.fd ins { background: rgba(var(--rgb-brand-gold), .16); color: inherit; text-decoration: underline; text-decoration-color: var(--brand-gold); text-underline-offset: 3px; border-radius: var(--r-sm, 2px); }
+.fd-both p { margin: 0; }
+.fd-k { margin-inline-end: 4px; }
+.fd-foot { margin: 0; font-size: var(--fs-sm, 14px); }

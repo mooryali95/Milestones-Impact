@@ -6,7 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { xpCall } from '../api.js';
 import { POPUP_BLOCKED } from '../ui.jsx';
-import { acceptAskAr, DECISION_ASK_AR, decisionSummaryAr, docScaleAr, RUBRIC, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
+import { RUBRIC, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { notDeciderReason } from '../xp-team.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
@@ -14,9 +14,12 @@ import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { initiativeTypeOf } from '../../../supabase/functions/leaders-api/business-case.js';
 import { JOURNEY_AR, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
-import { addDays, CHANGE_REQUEST_AR, DUE_DEFAULT_DAYS, DUE_MAX_DAYS } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
-import { AI_AR, AI_CONFIDENCE_AR, AI_REASON_MAX, aiFor, pinFirst, reasonsMissing } from '../../../supabase/functions/leaders-api/capstone-ai.js';
+import { CHANGE_REQUEST_AR } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
+import DecisionForm, { RubricLevels } from '../../../shared/ui/DecisionForm.jsx';
+import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
+import { FIELD_DIFF_AR } from '../../../supabase/functions/leaders-api/word-diff.js';
 import { SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
+import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
 
 // ملاحق ما بعد الاعتماد للمستشار المسند (تصور تعديل الوثيقة، المرحلة 3): الخادم يرسلها له وحده، ولا تحتاج قرارًا
 export function AnnexTimeline({ pid }) {
@@ -29,7 +32,7 @@ export function AnnexTimeline({ pid }) {
       <p className="small muted">{ANNEX_AR.timelineNote}</p>
       {!a.items?.length ? <p className="small muted">{ANNEX_AR.empty}</p> : (
         <ol className="small">{a.items.map((x) => (
-          <li key={x.id}><b>{dateAr(x.at)}</b> · {ANNEX_KIND_AR[x.kind]}: {x.title}{x.evidence ? ` · أدلة ${x.evidence}` : ''}
+          <li key={x.id}><b>{dateAr(String(x.at || '').slice(0, 10))}</b> · {ANNEX_KIND_AR[x.kind]}: {x.title}{x.evidence ? ` · أدلة ${x.evidence}` : ''}
             {x.narrative && <p className="muted" style={{ whiteSpace: 'pre-wrap' }}>{x.narrative}</p>}</li>
         ))}</ol>
       )}
@@ -86,7 +89,7 @@ export function DocJourney({ pid }) {
       {busy === 'load' && !d && <p className="small muted">لحظة…</p>}
       {j && (!j.items.length ? <p className="small muted">{JOURNEY_AR.empty}</p> : (
         <ol className="small" data-testid="journey-items">{j.items.map((x, i) => (
-          <li key={x.id || i}><b>{dateAr(x.at)}</b> · {x.label}{x.version ? <small className="muted"> (النسخة {x.version})</small> : null}
+          <li key={x.id || i}><b>{dateAr(String(x.at || '').slice(0, 10))}</b> · {x.label}{x.version ? <small className="muted"> (النسخة {x.version})</small> : null}
             {x.tags?.map((t) => <span key={t} className="chip"> {t}</span>)}
             {x.decision_item && x.score != null ? <small className="muted"> · {x.score} من 100</small> : null}
             {x.version_item && <button type="button" className="link small" disabled={!!busy} onClick={() => versionDoc(x.id)} data-testid="journey-version-doc"> {busy === `doc:${x.id}` ? 'لحظة…' : 'ملف النسخة ↗'}</button>}</li>
@@ -141,8 +144,7 @@ function CompareChapters({ c }) {
           {ch.fields.map((f) => (
             <div key={f.key} className="small">
               <b>{f.label}</b>
-              <p className="muted" style={{ whiteSpace: 'pre-wrap' }}>قبل: {valueText(f.before) || 'فارغ'}</p>
-              <p style={{ whiteSpace: 'pre-wrap' }}>بعد: {valueText(f.after) || 'فارغ'}</p>
+              <FieldDiff before={valueText(f.before)} after={valueText(f.after)} />
             </div>
           ))}
         </details>
@@ -163,8 +165,7 @@ export function VersionChanges({ changes }) {
           {ch.fields.map((f) => (
             <div key={f.key} className="small">
               <b>{f.label}</b>
-              <p className="muted" style={{ whiteSpace: 'pre-wrap' }}>قبل: {valueText(f.before) || 'فارغ'}</p>
-              <p style={{ whiteSpace: 'pre-wrap' }}>بعد: {valueText(f.after) || 'فارغ'}</p>
+              <FieldDiff before={valueText(f.before)} after={valueText(f.after)} />
             </div>
           ))}
         </details>
@@ -200,8 +201,7 @@ export function CoreUpdateReview({ pid }) {
           {ch.fields.map((f) => (
             <div key={f.key} className="small">
               <b>{f.label}</b>
-              <p className="muted" style={{ whiteSpace: 'pre-wrap' }}>المعتمد: {valueText(f.before) || 'فارغ'}</p>
-              <p style={{ whiteSpace: 'pre-wrap' }}>المقترح: {valueText(f.after) || 'فارغ'}</p>
+              <FieldDiff before={valueText(f.before)} after={valueText(f.after)} labels={{ before: FIELD_DIFF_AR.approved, after: FIELD_DIFF_AR.proposed }} />
             </div>
           ))}
         </details>
@@ -237,180 +237,71 @@ export async function openInitiative(pid) {
 }
 
 
-// الرأي الآلي المقترح لبعد واحد (الوثيقة الحية، المرحلة الثالثة): لا يظهر قبل أن يختار المراجع مستواه، ثم مطويًا.
-// الاختلاف بمستويين أو أكثر يلزمه سطر سبب، والخادم يتحقق منه. لا يصل المشارك
-export function AiCriterion({ panel, k, level, first, reason, onReason }) {
-  const x = aiFor(panel, k, level, first);
-  if (!x) return null;
-  return (
-    <div className="stack" style={{ gap: 4 }} data-testid="ai-criterion">
-      <details>
-        <summary className="small">{AI_AR.title}{x.chip ? <span className="chip warn"> {x.chip}</span> : null}</summary>
-        <div className="small stack" style={{ gap: 2 }}>
-          <span>{AI_AR.level}: <b>{x.level_ar}</b> · {AI_AR.confidence}: {AI_CONFIDENCE_AR[x.confidence] || ''}</span>
-          {x.evidence.length ? <><b>{AI_AR.evidence}</b><ul>{x.evidence.map((e, i) => <li key={i} className="muted">«{e}»</li>)}</ul></> : <span className="muted">{AI_AR.noEvidence}</span>}
-          {!!x.gaps.length && <><b>{AI_AR.gaps}</b><ul>{x.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul></>}
-          <span className="muted">{AI_AR.note}</span>
-        </div>
-      </details>
-      {x.needsReason && <input className="input" maxLength={AI_REASON_MAX} placeholder={AI_AR.reason} aria-label={AI_AR.reason} value={reason || ''} onChange={(e) => onReason(e.target.value)} data-testid="ai-reason" />}
-    </div>
-  );
-}
+// القرار بمكوّن واحد مع الإدارة (تقرير خبراء الوثيقة، المرحلة 3): shared/ui/DecisionForm.jsx. طلب التعديل وحقوله منه كذلك،
+// وتبقى الأسماء القديمة مصدّرة من هنا لمن يستوردها
+export { ChangeRequestFields, emptyRequest } from '../../../shared/ui/DecisionForm.jsx';
+export { requestReady } from '../../../supabase/functions/leaders-api/decision-form.js';
 
-// طلب التعديل (الوثيقة الحية، المرحلة الثانية): النطاق والفصول وملاحظة كل فصل والموعد. الخلاصة سببه، والخادم يتحقق من كل شيء
-const todayIso = () => new Date().toISOString().slice(0, 10);
-export const emptyRequest = () => ({ scope: 'chapters', chapters: [], chapter_notes: {}, due_date: addDays(todayIso(), DUE_DEFAULT_DAYS) });
-export const requestReady = (q) => !!q.due_date && (q.scope === 'whole' || q.chapters.length > 0);
-export function ChangeRequestFields({ chapters, value: q, onChange }) {
-  const set = (x) => onChange({ ...q, ...x });
-  const toggle = (k) => set({ chapters: q.chapters.includes(k) ? q.chapters.filter((x) => x !== k) : [...q.chapters, k] });
-  const shown = q.scope === 'whole' ? [] : chapters.filter((ch) => q.chapters.includes(ch.key));
-  return (
-    <fieldset className="stack" style={{ gap: 6 }} data-testid="change-request-fields">
-      <legend className="small"><b>{CHANGE_REQUEST_AR.scope}</b></legend>
-      <div className="row" role="radiogroup" aria-label={CHANGE_REQUEST_AR.scope}>
-        {['chapters', 'whole'].map((k) => (
-          <button key={k} type="button" role="radio" aria-checked={q.scope === k} className={`btn sm ${q.scope === k ? '' : 'ghost'}`} onClick={() => set({ scope: k })}>{CHANGE_REQUEST_AR[k]}</button>
-        ))}
-      </div>
-      {q.scope === 'chapters' && (
-        <div className="stack" style={{ gap: 2 }}>{chapters.map((ch) => (
-          <label key={ch.key} className="small row"><input type="checkbox" checked={q.chapters.includes(ch.key)} onChange={() => toggle(ch.key)} /> {ch.title}</label>
-        ))}</div>
-      )}
-      {shown.map((ch) => (
-        <label key={ch.key} className="small stack" style={{ gap: 2 }}>{ch.title}: {CHANGE_REQUEST_AR.chapterNote}
-          <textarea className="input" rows={2} maxLength={1500} value={q.chapter_notes[ch.key] || ''} onChange={(e) => set({ chapter_notes: { ...q.chapter_notes, [ch.key]: e.target.value } })} />
-        </label>
-      ))}
-      <label className="small">{CHANGE_REQUEST_AR.due}{' '}
-        <input className="input" type="date" min={addDays(todayIso(), 1)} max={addDays(todayIso(), DUE_MAX_DAYS)} value={q.due_date} onChange={(e) => set({ due_date: e.target.value })} data-testid="change-request-due" />
-      </label>
-    </fieldset>
-  );
-}
-
-// teamOnly: فُتح من «مبادرات فريقي» فلا يُعرض القرار قبل معرفة الدور. غيره (المستشار في طابوره) يبقى على سلوكه: تعذّر
-// القراءة لا يحجب القرار، والخادم يرفض من لا يقرّر على كل حال
-export function CapstoneReviewForm({ pid, onDone, onClose, teamOnly = false }) {
-  // لا قرار مختار سلفًا (تقرير خبراء الوثيقة، المرحلة 1): القبول المختار افتراضيًا يميل بالمراجع إليه، فيختار صراحة ثم يؤكد بملخص
-  const [decision, setDecision] = useState(null);
-  const [scores, setScores] = useState({});
-  const [note, setNote] = useState('');
-  const [why, setWhy] = useState('');
-  const [exceptional, setExceptional] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const [changes, setChanges] = useState(null);
-  const [type, setType] = useState(null);
-  const [cardNote, setCardNote] = useState(null);
-  // إطار الأولوية الموزون (doc.meta.track.priority) لمجموع الدرجات في الملخص، وتأييد الراعي من إعداد البرنامج لسؤال التأكيد
-  const [priority, setPriority] = useState(null);
-  const [endorse, setEndorse] = useState(false);
-  // طلب التعديل: مفعّل في برنامج المشارك (change_requests) وفصول وثيقته، من الخادم
-  const [reqPanel, setReqPanel] = useState(null);
-  const [req, setReq] = useState(emptyRequest);
-  // معيار البرنامج أو الدفعة من الخادم (المرحلة هـ)، وإلا المعيار الأصل
-  const [rubric, setRubric] = useState(RUBRIC);
-  // الرأي الآلي المقترح (المرحلة الثالثة): من الخادم للمراجع الفعلي إن فعّله البرنامج، وأسباب الاختلاف لكل بعد
-  const [ai, setAi] = useState(null);
-  const [reasons, setReasons] = useState({});
-  // اختيارك لكل بعد لحظة ظهر لك الرأي الآلي: يُثبَّت مرة ويُرسل مع القرار (ai_first)، فلا يمحو تعديلُك بعد رؤيته الاختلافَ الذي كان
-  const [first, setFirst] = useState({});
-  // دور الخبير في المبادرة (فرق الخبراء، المرحلة 1): من لا يقرّر يرى لوحة القراءة وحدها مع سطر السبب
-  const [team, setTeam] = useState(null);
-  const [openErr, setOpenErr] = useState(null);
-  // لا يُعرض نموذج القرار قبل معرفة الدور: null تحميل، 'ok' وصل، 'fail' تعذّر
-  const [loaded, setLoaded] = useState(null);
-  // سلّم التقييم من الخادم وحده يُعرض في لوحة القراءة (يرسله ما دامت الوثيقة مسلَّمة)
-  const [serverRubric, setServerRubric] = useState(false);
-  useEffect(() => { setFirst((f) => pinFirst(ai, scores, f)); }, [ai, scores]);
-  const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on()) setLoaded(r?.success ? 'ok' : 'fail'); if (on() && r?.success) { setTeam(r.my_role ? { my_role: r.my_role, can_decide: r.can_decide, reason: r.reason || null } : null); setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); setPriority(r.doc?.meta?.track?.priority || null); setEndorse(r.sponsor_endorsement === true); setReqPanel(r.change_request || null); setAi(r.ai || null); if (Array.isArray(r.rubric) && r.rubric.length) { setRubric(r.rubric); setServerRubric(true); } } }, () => { if (on()) setLoaded('fail'); });
-  useEffect(() => { let on = true; load(() => on); return () => { on = false; }; }, [pid]);
-  const missing = rubric.filter((r) => !scores[r.key]).map((r) => r.title);
-  const noReason = reasonsMissing(ai, scores, reasons, first);
-  const ready = !decision ? false : decision === 'accept' ? !missing.length && !noReason.length : !!note.trim() && (!exceptional || why.trim().length >= 10) && (decision !== 'request' || requestReady(req));
-  const send = async () => {
-    if (busy || !decision) return;
-    // الملخص قبل الإرسال بنص الإدارة نفسه (capstone.js decisionSummaryAr): الدرجات ومجموعها، وما يصل المشارك
-    const ask = decision === 'request' ? CHANGE_REQUEST_AR.confirm : decision === 'return' ? (exceptional ? DECISION_ASK_AR.returnExceptional : DECISION_ASK_AR.return) : acceptAskAr({ endorse });
-    const lines = decisionSummaryAr({ rubric: decision === 'accept' ? rubric : null, scores, note, priority, by: 'expert' });
-    if (!(await askConfirm(ask, { ok: sendLabel, lines }))) return;
-    setBusy(true); setErr('');
-    const body = decision === 'accept'
-      ? { participant_id: pid, decision, scores, note, ai_reasons: reasons, ai_first: first }
-      : { participant_id: pid, decision, note, ...(decision === 'request' ? req : {}), ...(exceptional ? { exceptional: true, exceptional_reason: why } : {}) };
-    const r = await xpCall('xp.capstone-review', body);
-    setBusy(false);
-    // قرر غيره للتو (409 stale، القرار التفاؤلي في capstone.ts): تُغلق اللوحة برسالة الخادم ويُحدَّث ما حولها، فيظهر القرار القائم
-    if (!r.success && r.code === 'stale') { onDone?.(r.message); return; }
-    if (!r.success) { setErr(r.message); if (r.code === 'revisions') setExceptional(true); if (r.code === 'ai_reason') load(); return; }
-    onDone?.(r.warning || (decision === 'accept' ? 'قُبلت الوثيقة بمعيارك، وتُحتسب درجتها في مكون المشروع.' : decision === 'request' ? CHANGE_REQUEST_AR.sent : 'أُعيدت الوثيقة للمشارك بملاحظتك.'));
+// ما يقرؤه نموذج القرار من رد xp.capstone-doc: المعيار، والرأي الآلي، وطلب التعديل، وما بقي من الجولات، وسياق الوثيقة
+export function reviewContext(r) {
+  if (!r?.success) return null;
+  return {
+    changes: r.changes || null, type: initiativeTypeOf(r.doc), cardNote: r.card_note || null, priority: r.doc?.meta?.track?.priority || null,
+    endorse: r.sponsor_endorsement === true, changeRequest: r.change_request || null, ai: r.ai || null, round: r.round || null,
+    // التقييم الذاتي الاختياري (المرحلة 5): مستوياته وحدها، يكشفها نموذج القرار بعد اكتمال تقدير المستشار
+    self: r.self_scores || null,
+    rubric: Array.isArray(r.rubric) && r.rubric.length ? r.rubric : RUBRIC,
+    // سلّم التقييم من الخادم وحده يُعرض في لوحة القراءة (يرسله ما دامت الوثيقة مسلَّمة)
+    serverRubric: Array.isArray(r.rubric) && r.rubric.length > 0,
+    // دور الخبير في المبادرة (فرق الخبراء، المرحلة 1): من لا يقرّر يرى لوحة القراءة وحدها مع سطر السبب
+    team: r.my_role ? { my_role: r.my_role, can_decide: r.can_decide, reason: r.reason || null } : null,
   };
-  const sendLabel = decision === 'accept' ? 'اقبل الوثيقة' : decision === 'request' ? CHANGE_REQUEST_AR.send : 'أعدها بملاحظتك';
-  const noteLabel = decision === 'accept' ? 'ملاحظتك للمشارك (اختيارية)' : decision === 'request' ? CHANGE_REQUEST_AR.reason : 'ما الذي يحسّنه المشارك (إلزامي)';
-  const readOnly = notDeciderReason(team);
-  if (!loaded || (loaded === 'fail' && teamOnly)) return (
-    <div className="stack" style={{ gap: 8 }} aria-busy={!loaded} data-testid="review-loading">
-      <p className={loaded ? 'alert warn small' : 'small muted'} role={loaded ? 'alert' : 'status'}>{loaded ? 'تعذّر تحميل الوثيقة. أعد المحاولة بعد قليل.' : 'جارٍ تحميل الوثيقة…'}</p>
-      {loaded && <div className="row"><button type="button" className="link small" onClick={() => { setLoaded(null); load(); }}>أعد المحاولة</button> <button type="button" className="link small" onClick={onClose}>إغلاق</button></div>}
+}
+
+// loaded: رد xp.capstone-doc إن جلبته الصفحة (صفحة القرار)، فلا يُجلب مرتين. showChanges: ما تغيّر داخل النموذج (لا في صفحة القرار،
+// فهي تعرضه في عمودها). hasNext وonNext: «قرر ثم التالي» وزر ] في قائمة المستشار. globalKeys: الاختصارات في الصفحة كلها
+// teamOnly: فُتح من «مبادرات فريقي» فلا يُعرض القرار قبل معرفة الدور، وتعذّر القراءة يحجبه. غيره (المستشار في طابوره) يبقى على
+// سلوكه، والخادم يرفض من لا يقرّر على كل حال
+export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null, showChanges = true, hasNext = false, onNext = null, globalKeys = false, onReload = null, teamOnly = false }) {
+  const [x, setX] = useState(() => reviewContext(loaded));
+  const [failed, setFailed] = useState(false);
+  const [openErr, setOpenErr] = useState(null);
+  const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (!on()) return; if (r?.success) { setFailed(false); setX(reviewContext(r)); } else setFailed(true); }, () => { if (on()) setFailed(true); });
+  useEffect(() => { if (loaded) { setX(reviewContext(loaded)); return undefined; } let on = true; load(() => on); return () => { on = false; }; }, [pid, loaded]);
+  if (failed && (teamOnly || !x)) return (
+    <div className="stack" style={{ gap: 8 }} data-testid="review-loading">
+      <p className="alert warn small" role="alert">تعذّر تحميل الوثيقة. أعد المحاولة بعد قليل.</p>
+      <div className="row"><button type="button" className="link small" onClick={() => { setFailed(false); load(); }}>أعد المحاولة</button>{onClose && <> <button type="button" className="link small" onClick={onClose}>إغلاق</button></>}</div>
     </div>
   );
+  if (!x) return <p className="small muted" role="status" data-testid="review-loading">لحظة…</p>;
+  const readOnly = notDeciderReason(x.team);
   if (readOnly) return (
     <div className="stack" style={{ gap: 8 }} aria-label="وثيقة المبادرة للاطلاع" data-testid="review-read-only">
       <p className="alert info small" role="note">{readOnly}</p>
-      <VersionChanges changes={changes} />
+      <VersionChanges changes={x.changes} />
       {/* سلّم التقييم كما أُعلن للمشارك، للعرض وحده (يرسله الخادم للفريق) */}
-      {serverRubric && <ul className="ca-list" data-testid="review-rubric-read">{rubric.map((r) => <li key={r.key}><b>{r.title}</b></li>)}</ul>}
+      {x.serverRubric && <ul className="ca-list" data-testid="review-rubric-read">{x.rubric.map((r) => <li key={r.key}><b>{r.title}</b></li>)}</ul>}
       <AnnexTimeline pid={pid} />
       {openErr && <p className="alert warn small" role="alert">{openErr}</p>}
-      <div className="row"><button type="button" className="link small" onClick={async () => setOpenErr(await openInitiative(pid))}>افتح الوثيقة ↗</button> <button type="button" className="link small" onClick={onClose}>إغلاق</button></div>
+      <div className="row"><button type="button" className="link small" onClick={async () => setOpenErr(await openInitiative(pid))}>افتح الوثيقة ↗</button>{onClose && <> <button type="button" className="link small" onClick={onClose}>إغلاق</button></>}</div>
     </div>
   );
+  // قرر غيره للتو (409 stale، القرار التفاؤلي في capstone.ts): تُغلق اللوحة برسالة الخادم ويُحدَّث ما حولها، فيظهر القرار القائم
   return (
-    <div className="stack" style={{ gap: 8 }} aria-label="مراجعة وثيقة المبادرة">
-      {loaded === 'fail' && <p className="alert warn small" role="status" data-testid="review-load-failed">تعذّر تحميل تفاصيل الوثيقة، ويمكنك القرار الآن. <button type="button" className="link small" onClick={() => load()}>أعد المحاولة</button></p>}
-      {/* نوع المبادرة (م6) وسمًا للسياق وحده: لا يغيّر المعيار ولا الدرجة */}
-      {type && <p className="small muted" data-testid="initiative-type-tag"><span className="chip">{type}</span> نوع المبادرة كما اختاره المشارك، للسياق وحده ولا يغيّر المعيار.</p>}
-      {/* البطاقة مسلَّمة لم تُراجَع والوثيقة عندك (دفعة لا تشترط اعتماد البطاقة): النص من الخادم (CARD_PENDING_REVIEWER_AR في capstone.js) */}
-      {cardNote && <p className="alert warn small" role="note" data-card-pending>{cardNote}</p>}
-      <VersionChanges changes={changes} />
-      <div className="row" role="radiogroup" aria-label="القرار">
-        {!decision && <small className="muted" data-testid="decision-pick">اختر قرارك:</small>}
-        <button type="button" role="radio" aria-checked={decision === 'accept'} className={`btn sm ${decision === 'accept' ? '' : 'ghost'}`} onClick={() => setDecision('accept')}>اقبلها بالمعيار</button>
-        <button type="button" role="radio" aria-checked={decision === 'return'} className={`btn sm ${decision === 'return' ? '' : 'ghost'}`} onClick={() => setDecision('return')}>أعدها للتحسين</button>
-        {reqPanel?.enabled && <button type="button" role="radio" aria-checked={decision === 'request'} className={`btn sm ${decision === 'request' ? '' : 'ghost'}`} onClick={() => setDecision('request')} data-testid="decision-request">{CHANGE_REQUEST_AR.action}</button>}
-      </div>
-      {decision === 'request' && <ChangeRequestFields chapters={reqPanel?.chapters || []} value={req} onChange={setReq} />}
-      {decision === 'accept' && <p className="small muted" data-testid="doc-scale">{docScaleAr()}</p>}
-      {decision === 'accept' && ai?.status === 'ready' && <p className="small muted" data-testid="ai-hint">{AI_AR.hidden}</p>}
-      {decision === 'accept' && (ai?.status === 'pending' || ai?.status === 'failed') && <p className="small muted" data-testid="ai-status">{ai.status === 'pending' ? AI_AR.pending : AI_AR.failed}</p>}
-      {decision === 'accept' && (
-        <ul className="ca-list" data-testid="review-rubric">{rubric.map((r) => (
-          <li key={r.key}><span>{r.title} <small className="muted">(إلزامي)</small></span>
-            <span className="rubric-seg" role="radiogroup" aria-label={r.title}>{SCALE.map((n) => (
-              <button key={n} type="button" role="radio" aria-checked={scores[r.key] === n} className={`btn sm ${scores[r.key] === n ? '' : 'ghost'}`} title={r.anchors?.[n - 1]} onClick={() => setScores({ ...scores, [r.key]: n })}>{n}</button>
-            ))}</span>
-            {scores[r.key] && r.anchors?.[scores[r.key] - 1] && <small className="muted" data-testid="rubric-anchor">{RUBRIC_LEVEL_NAMES_AR[scores[r.key] - 1]}: {r.anchors[scores[r.key] - 1]}</small>}
-            <AiCriterion panel={ai} k={r.key} level={scores[r.key]} first={first[r.key]} reason={reasons[r.key]} onReason={(v) => setReasons({ ...reasons, [r.key]: v })} /></li>
-        ))}</ul>
-      )}
-      {/* عنوان ظاهر لكل حقل، والإلزام فيه لا في النص النائب وحده */}
-      {decision && <label className="small stack" style={{ gap: 2 }}>{noteLabel}
-        <textarea className="input" rows={3} maxLength={3000} aria-required={decision !== 'accept' || undefined} value={note} onChange={(e) => setNote(e.target.value)} data-testid="review-note" />
-      </label>}
-      {decision && decision !== 'accept' && exceptional && <label className="small stack" style={{ gap: 2 }}>سبب الإعادة الاستثنائية (إلزامي، عشرة أحرف على الأقل)
-        <input className="input" maxLength={500} aria-required="true" value={why} onChange={(e) => setWhy(e.target.value)} />
-      </label>}
-      {decision === 'accept' && missing.length > 0 && <p className="small muted">قيّم كل الأبعاد قبل القبول: {missing.join('، ')}</p>}
-      {decision === 'accept' && !missing.length && noReason.length > 0 && <p className="small muted">{AI_AR.reasonRequired}</p>}
-      {err && <p className="alert err small" role="alert">{err}</p>}
-      <div className="row">
-        {decision && <button className="btn sm" disabled={busy || !ready} onClick={send}>{sendLabel}</button>}
-        <button type="button" className="link small" onClick={onClose}>إلغاء</button>
-      </div>
-    </div>
+    <DecisionForm role="expert" pid={pid} rubric={x.rubric} priority={x.priority} ai={x.ai} round={x.round} changeRequest={x.changeRequest} endorse={x.endorse} selfScores={x.self}
+      confirm={askConfirm} submit={(body) => xpCall('xp.capstone-review', { participant_id: pid, ...body })}
+      hasNext={hasNext} onNextDoc={onNext} globalKeys={globalKeys} onClose={onClose}
+      onStale={(m) => onDone?.(m, { stale: true })}
+      onFailed={(r) => { if (r?.code === 'ai_reason') (onReload ? onReload() : load()); }}
+      onDone={(r, o) => onDone?.(r.warning || (o.decision === 'accept' ? DECISION_FORM_AR.doneAccept : o.decision === 'request' ? CHANGE_REQUEST_AR.sent : 'أُعيدت الوثيقة للمشارك بملاحظتك.'), o)}
+      top={<>
+        {/* نوع المبادرة (م6) وسمًا للسياق وحده: لا يغيّر المعيار ولا الدرجة */}
+        {x.type && <p className="small muted" data-testid="initiative-type-tag"><span className="chip">{x.type}</span> نوع المبادرة كما اختاره المشارك، للسياق وحده ولا يغيّر المعيار.</p>}
+        {/* البطاقة مسلَّمة لم تُراجَع والوثيقة عندك (دفعة لا تشترط اعتماد البطاقة): النص من الخادم (CARD_PENDING_REVIEWER_AR في capstone.js) */}
+        {x.cardNote && <p className="alert warn small" role="note" data-card-pending>{x.cardNote}</p>}
+        {showChanges && <VersionChanges changes={x.changes} />}
+      </>} />
   );
 }
 
@@ -443,13 +334,11 @@ export function SecondOpinionForm({ id, onDone, onClose }) {
     <div className="stack" style={{ gap: 8 }} aria-label={SECOND_AR.title} data-testid="second-opinion-form">
       <p className="small muted">{SECOND_AR.inboxNote}</p>
       <div className="row"><button type="button" className="link small" onClick={read}>اقرأ الوثيقة ↗</button>{d.due_date && <small className="muted">{SECOND_AR.due} {dateAr(d.due_date)}</small>}</div>
-      <ul className="ca-list" data-testid="second-rubric">{rubric.map((r) => (
-        <li key={r.key}><span>{r.title}</span>
-          <span className="rubric-seg" role="radiogroup" aria-label={r.title}>{SCALE.map((n) => (
-            <button key={n} type="button" role="radio" aria-checked={scores[r.key] === n} className={`btn sm ${scores[r.key] === n ? '' : 'ghost'}`} title={r.anchors?.[n - 1]} onClick={() => setScores({ ...scores, [r.key]: n })}>{n}</button>
-          ))}</span>
-          {scores[r.key] && r.anchors?.[scores[r.key] - 1] && <small className="muted">{RUBRIC_LEVEL_NAMES_AR[scores[r.key] - 1]}: {r.anchors[scores[r.key] - 1]}</small>}</li>
-      ))}</ul>
+      {/* وصف المستويات ظاهر بالمكوّن نفسه الذي يقرر به المراجع (المرحلة 3 من تقرير خبراء الوثيقة)، لا في تلميح */}
+      <ol className="dz-crits" data-testid="second-rubric">{rubric.map((r) => (
+        <li key={r.key} className="dz-crit"><b>{r.title}</b>
+          <RubricLevels r={r} value={scores[r.key] || null} disabled={!!busy} onPick={(n) => setScores({ ...scores, [r.key]: n })} /></li>
+      ))}</ol>
       <label className="small stack" style={{ gap: 2 }}>{SECOND_AR.summary}
         <textarea className="input" rows={2} maxLength={3000} value={note} onChange={(e) => setNote(e.target.value)} />
       </label>

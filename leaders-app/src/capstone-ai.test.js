@@ -48,8 +48,10 @@ describe('لوحة القرار', () => {
     expect(reasonsMissing(panel, { a: 2 }, { a: 'الشواهد غير كافية' })).toEqual([]);
   });
   it('في لوحتي الخبير والإدارة وحدهما، ولا أثر له في شاشات المشارك', () => {
-    expect(read('leaders-app/src/screens/CapstoneReview.jsx')).toMatch(/<AiCriterion panel=\{ai\}/);
-    expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/<AiCriterion panel=\{d\.ai\}/);
+    // مكوّن القرار الواحد (المرحلة 3 من تقرير خبراء الوثيقة) يحمل الرأي مجمّعًا، والشاشتان تمررانه إليه
+    expect(read('shared/ui/DecisionForm.jsx')).toMatch(/<AiPanel panel=\{ai\}/);
+    expect(read('leaders-app/src/screens/CapstoneReview.jsx')).toMatch(/<DecisionForm role="expert"[^\n]*ai=\{x\.ai\}/);
+    expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/<DecisionForm role="admin"[^\n]*ai=\{d\.ai\}/);
     for (const f of ['leaders-app/src/screens/Capstone.jsx', 'leaders-app/src/screens/Models.jsx']) expect(read(f)).not.toMatch(/capstone-ai|AiCriterion/);
     // الخادم: لوحة المراجع للمراجع الفعلي وحده، والإدارة في adminGet
     expect(read('supabase/functions/leaders-api/file.ts')).toMatch(/const ai = decides && doc\?\.meta\?\.status === 'submitted'/);
@@ -61,12 +63,12 @@ describe('لوحة القرار', () => {
     expect(pinFirst(panel, { a: 4 }, first)).toBe(first);
     expect(reasonsMissing(panel, { a: 4 }, {}, first)).toEqual(['a']);
     expect(aiFor(panel, 'a', 4, 1).chip).toBe(AI_AR.gapFirst);
-    for (const f of ['leaders-app/src/screens/CapstoneReview.jsx', 'admin-app/src/screens/Capstones.jsx']) {
-      const src = read(f);
-      expect(src).toMatch(/ai_first: first/);
-      expect(src).toMatch(/pinFirst\(/);
-      expect(src).toMatch(/first=\{first\[r\.key\]\}/);
-    }
+    // الشاشتان بمكوّن واحد: التثبيت فيه، والإرسال من جسم القرار الواحد (decisionBody)
+    const src = read('shared/ui/DecisionForm.jsx');
+    expect(src).toMatch(/pinFirst\(ai, scores, f\)/);
+    expect(src).toMatch(/aiFor\(panel, r\.key, scores\[r\.key\], first\[r\.key\]\)/);
+    expect(read('supabase/functions/leaders-api/decision-form.js')).toMatch(/ai_first: \{ \.\.\.\(s\.first \|\| \{\}\) \}/);
+    for (const f of ['leaders-app/src/screens/CapstoneReview.jsx', 'admin-app/src/screens/Capstones.jsx']) expect(read(f)).toMatch(/<DecisionForm role=/);
   });
   it('سياسة الخصوصية تذكر الموضع الثالث بإجمال، بلا أسماء حقول', () => {
     const legal = read('leaders-app/src/screens/Legal.jsx');

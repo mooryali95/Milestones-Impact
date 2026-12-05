@@ -9,13 +9,21 @@ export const PLATFORM_CRON_JOB = 'leaders-expert-offers';
 // الملخص اليومي يخرج مرة في يوم الرياض بعد الثامنة (model-digest.ts): أقدم من يومين يعني أن المهمة الساعية متوقفة أو تفشل
 export const DIGEST_STALE_HOURS = 48;
 
+// المهمة الساعية تُطلق الدالة بطلب HTTP: cron.job_run_details يكتب «succeeded» حين يوضع الطلب، لا حين تتمه الدالة (سر خاطئ
+// أو سقوط يبقيان أخضرين فيه). فالدليل على العمل أثر تكتبه الدالة نفسها في آخر تشغيلها: علامة الملخص اليومي أو ملخص النماذج،
+// تُكتب مرة في يوم الرياض بعد مرور المسح كله. أقدم من CRON_PROOF_HOURS (يوم وهامش) يعني أن الدالة لا تتم تشغيلها.
+// والسجل إشارة ثانوية: فشل الإطلاق، أو آخر إطلاق أقدم من CRON_FIRE_HOURS (المهمة في الدقيقة 17 من كل ساعة)
+export const CRON_PROOF_HOURS = 30;
+export const CRON_FIRE_HOURS = 3;
 const HOUR = 36e5;
+const stamp = (t) => String(t).slice(0, 16).replace('T', ' ');
 const row = (key, label, level, line, remedy = '') => ({ key, label, level, line, remedy: level === 'ok' ? '' : remedy });
 
 /**
  * @param {{ migrations?: { ledger: boolean, missing: string[] } | null, alertEmail?: boolean,
  *   cron?: { readable: boolean, exists?: boolean, active?: boolean, last_status?: string | null, last_run?: string | null } | null,
  *   digest?: { readable: boolean, last?: string | null } | null,
+ *   ran?: { readable: boolean, last?: string | null } | null,
  *   sponsors?: { readable: boolean, without: { id: string, name: string }[] } | null }} f
  * @param {number} [now]
  */
@@ -36,8 +44,17 @@ export function platformChecks(f, now = Date.now()) {
   if (!c || !c.readable) out.push(row('cron', 'المهمة الساعية', 'unknown', `تعذّرت قراءة حالة ${PLATFORM_CRON_JOB}`, 'طبّق ترحيل 20261128100000 أو راجع صلاحية قراءة cron.job من لوحة Supabase.'));
   else if (!c.exists) out.push(row('cron', 'المهمة الساعية', 'bad', `${PLATFORM_CRON_JOB} غير موجودة`, 'أعد تطبيق ترحيل المهمة (20261031110000) لجدولتها.'));
   else if (!c.active) out.push(row('cron', 'المهمة الساعية', 'bad', `${PLATFORM_CRON_JOB} موقوفة`, 'فعّلها من Database ← Cron في لوحة Supabase.'));
-  else if (c.last_status && !['succeeded', 'running', 'starting'].includes(c.last_status)) out.push(row('cron', 'المهمة الساعية', 'warn', `آخر تشغيل: ${c.last_status}${c.last_run ? ` (${String(c.last_run).slice(0, 16).replace('T', ' ')})` : ''}`, 'افتح سجل تشغيلها في Database ← Cron وراجع الخطأ.'));
-  else out.push(row('cron', 'المهمة الساعية', 'ok', c.last_status ? 'تعمل، وآخر تشغيل نجح' : 'مفعّلة'));
+  else if (c.last_status && !['succeeded', 'running', 'starting'].includes(c.last_status)) out.push(row('cron', 'المهمة الساعية', 'warn', `آخر تشغيل: ${c.last_status}${c.last_run ? ` (${stamp(c.last_run)})` : ''}`, 'افتح سجل تشغيلها في Database ← Cron وراجع الخطأ.'));
+  else if (c.last_run && now - Date.parse(c.last_run) > CRON_FIRE_HOURS * HOUR) out.push(row('cron', 'المهمة الساعية', 'warn', `آخر إطلاق مسجل ${stamp(c.last_run)}`, 'الجدولة لا تُطلقها كل ساعة: افتح سجلها في Database ← Cron، وتحقق من تفعيل pg_cron وpg_net.'));
+  else {
+    // «succeeded» في السجل لا يكفي: الحكم بأثر الدالة نفسها
+    const r = f.ran;
+    const last = r && r.readable && r.last ? Date.parse(r.last) : NaN;
+    if (!r || !r.readable) out.push(row('cron', 'المهمة الساعية', 'unknown', 'الجدولة تُطلقها، وتعذّرت قراءة ما يثبت أن الدالة أتمّت تشغيلها', 'أعد فتح الصفحة بعد قليل؛ إن تكرر فراجع سجل الدالة leaders-api في لوحة Supabase.'));
+    else if (!Number.isFinite(last)) out.push(row('cron', 'المهمة الساعية', 'warn', 'الجدولة تُطلقها، ولا أثر بعد لتشغيل أتمّته الدالة', 'أول أثر يُكتب بعد الثامنة صباحًا بتوقيت الرياض؛ إن مضى يوم فراجع LEADERS_CRON_SECRET وسجل الدالة leaders-api.'));
+    else if (now - last > CRON_PROOF_HOURS * HOUR) out.push(row('cron', 'المهمة الساعية', 'bad', `الجدولة تُطلقها، والدالة لم تتم تشغيلًا منذ ${stamp(r.last)}`, 'الطلب يُرسل ولا يكتمل: راجع سجل الدالة leaders-api في لوحة Supabase، وطابق LEADERS_CRON_SECRET بين أسرار الدوال ومهمة الجدولة.'));
+    else out.push(row('cron', 'المهمة الساعية', 'ok', `تعمل، وآخر تشغيل أتمّته الدالة ${stamp(r.last)}`));
+  }
   // 4) آخر ملخص نماذج
   const d = f.digest;
   if (!d || !d.readable) out.push(row('digest', 'ملخص النماذج اليومي', 'unknown', 'تعذّرت قراءة آخر ملخص', 'أعد فتح الصفحة بعد قليل.'));
