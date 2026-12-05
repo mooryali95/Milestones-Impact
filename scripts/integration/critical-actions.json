@@ -1,0 +1,8 @@
+{
+  "_doc": "القائمة الحرجة لتغطية التكامل (OPS-08، تصور السبرنت 1 v2). كل إجراء هنا يلزمه استدعاء حقيقي في سكربتات scripts/integration/*.mjs، ويفحصه coverage.mjs. الصيغة: <الدالة>:<الإجراء>، ولإشعار Creem نوع الحدث.",
+  "paths": [
+    { "key": "payment", "title": "الدفع والاسترداد", "actions": ["creem-webhook:checkout.completed", "creem-webhook:refund.created"] },
+    { "key": "certificate", "title": "إصدار الشهادة والتحقق منها", "actions": ["leaders-api:admin.final-eval-vote", "leaders-api:admin.capstone-review", "leaders-api:cert.verify"] },
+    { "key": "erasure", "title": "المحو والتصدير", "actions": ["leaders-api:me.export", "leaders-api:me.erase-request", "leaders-api:admin.erasure-execute"] }
+  ]
+}
