@@ -47,7 +47,7 @@ Deno.test('«معاد بناؤه»: من أقدم نسخة محفوظة بتار
   assertEquals(baselines(t).length, 1);
 });
 
-Deno.test('التسليم الأول بلا نسخ قبله: خط الأساس منه (fallback)، والقرار يُربط بنسخة التسليم لا بالخط', async () => {
+Deno.test('التقديم الأول بلا نسخ قبله: خط الأساس منه (fallback)، والقرار يُربط بنسخة التسليم لا بالخط', async () => {
   const t = world([]);
   await X.freezeBaseline(P, { origin: 'rebuilt', by: 'system', fallback: snap('أول') });
   await X.recordVersion(P, 'submit', snap('أول'), 'p1@example.sa');
@@ -83,7 +83,7 @@ Deno.test('إعادة تحديد خط الأساس: سبب إلزامي، ونس
 Deno.test('مقارنة أي نسختين بأي ترتيب، ورفض نسخة لا تخص المشارك', async () => {
   world(SUBMITS());
   const c: any = await X.compareFor(P, V2, V1);
-  assertEquals([c.from.label, c.to.label], ['التسليم بعد التعديل', 'التسليم']);
+  assertEquals([c.from.label, c.to.label], ['إعادة التقديم', 'التقديم']);
   assertEquals(c.chapters[0].fields[0], { key: 'what', label: 'ما المشكلة', before: 'ب', after: 'أ' });
   await assertRejects(() => X.compareFor(P, V1, U(5)), Error, 'غير موجودة');
 });
@@ -104,10 +104,14 @@ Deno.test('تقييم خط الأساس بالمعيار نفسه، والنمو
   const keys = me.journey.items.map((x: Row) => x.key);
   assertEquals(keys, ['baseline', 'submit', 'resubmit', 'accept', 'approve']);
   for (const x of me.journey.items) assertEquals(Object.keys(x).sort(), ['at', 'key', 'label']);
-  assertEquals(me.journey.growth.dims.length, RUBRIC.length);
-  assertEquals(me.journey.growth.dims[0], { key: RUBRIC[0].key, title: RUBRIC[0].title, from: 'دون المطلوب', to: 'دون المطلوب', trend: 'same' });
-  assertEquals(me.journey.growth.dims[1].to, 'متقن');
-  assertEquals(me.journey.growth.dims[1].trend, 'up');
+  // «تطور وثيقتك» (المرحلة 5 من تقرير خبراء الوثيقة): من أول تقديم، وخط الأساس المعاد بناؤه من أول تقديم مرساته هنا
+  const g = me.journey.growth;
+  assertEquals([g.rounds, g.changed], [1, 1]);
+  assert(g.line_ar.startsWith('قدّمتها أول مرة في'));
+  assertEquals(g.levels.dims.length, RUBRIC.length);
+  assertEquals(g.levels.dims[0], { key: RUBRIC[0].key, title: RUBRIC[0].title, from: 'دون المطلوب', to: 'دون المطلوب', trend: 'same' });
+  assertEquals(g.levels.dims[1].to, 'متقن');
+  assertEquals(g.levels.dims[1].trend, 'up');
   assert(!JSON.stringify(me).match(/"(version|score|from_n|to_n|id)"/), 'لا أرقام ولا معرّفات للمشارك');
   // الفريق يرى الرأي الآلي محطة، والرقمين، وتطابق المعيار
   const staff: any = await X.docJourneyFor(P, 'staff');
@@ -116,10 +120,10 @@ Deno.test('تقييم خط الأساس بالمعيار نفسه، والنمو
   // قبل الاعتماد: لا نمو للمشارك
   t.capstones[0].status = 'submitted';
   const before: any = (await X.journey({ id: P })).journey;
-  assertEquals([before.growth, before.growth_later], [null, true], 'سطر «بعد اعتماد وثيقتك» لخط أساس قُيّم وحده');
+  assertEquals([before.growth, before.growth_later], [null, true], 'سطر «بعد اعتمادها» لمن قدّم ولم تُعتمد');
   assertEquals(me.journey.growth_later, false);
-  // خط أساس لم يُقيَّم: لا وعد بنمو قبل الاعتماد ولا بعده
-  t.capstone_assessments.splice(0, 1);
+  // لم يُقدّم بعد: لا وعد بتطور
+  for (let i = t.capstone_versions.length - 1; i >= 0; i--) if (t.capstone_versions[i].kind === 'submit') t.capstone_versions.splice(i, 1);
   assertEquals(((await X.journey({ id: P })) as any).journey.growth_later, false);
 });
 

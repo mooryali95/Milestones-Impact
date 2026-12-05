@@ -47,8 +47,8 @@ export default function FirstChapter() {
             <p className="small muted">قراءة فقط · {data.chapter.title}</p>
             {blocks(data.chapter.md).map((b, i) => {
               const t = plain(b.text);
-              if (b.type === 'h2') return <h2 key={i} style={{ fontSize: 18 }}>{t}</h2>;
-              if (b.type === 'h3') return <h3 key={i} style={{ fontSize: 16 }}>{t}</h3>;
+              if (b.type === 'h2') return <h2 key={i} style={{ fontSize: 'var(--fs-lead)' }}>{t}</h2>;
+              if (b.type === 'h3') return <h3 key={i} style={{ fontSize: 'var(--fs-body)' }}>{t}</h3>;
               if (b.type === 'li') return <p key={i} className="small">• {t}</p>;
               if (b.type === 'quote') return <blockquote key={i} className="small">{t}</blockquote>;
               return <p key={i} className="small">{t}</p>;

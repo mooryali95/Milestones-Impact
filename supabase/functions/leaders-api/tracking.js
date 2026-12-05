@@ -12,6 +12,9 @@
 // كفاءات القائد قبل البرنامج وبعده (المستوى الثالث).
 import { norm, parseDate, parseNumber, parseWhen } from './capstone.js';
 
+// سقف سطر ممارسة خطة التطوير، ومصدره الواحد (doc-loop.js يعيد تصديره مع نصوصه)
+export const PRACTICE_MAX = 600;
+
 export const TRACK_DAYS = 185;
 export const FIRST_UPDATE_DAY = 25;
 export const CHECKPOINTS = [
@@ -145,6 +148,8 @@ export function trackingSummary(plan, updates, approvedAt, now = Date.now()) {
 
   return {
     day, active, current, health, health_title: HEALTH[health],
+    // القيمة النقدية التي أكّدها الراعي (المرحلة 5): تقدير متحفظ لقيمة الجهة، من آخر مراجعة مؤكدة وحدها
+    value: verifiedValue(plan, list),
     milestones: {
       total: plan.milestones.length, done: done.length, due: due.length, late: late.length + flagged.length, at_risk: atRisk.length,
       on_time: due.length ? Math.round(((due.length - late.length) / due.length) * 100) : null,
@@ -159,6 +164,29 @@ export function trackingSummary(plan, updates, approvedAt, now = Date.now()) {
     can_update: (active || !!checkpointDue) && !(thisPeriod && thisPeriod.verify_status === 'confirmed'),
     checkpoints,
   };
+}
+
+// ── قيمة الجهة بعملة صاحب القرار (تقرير خبراء الوثيقة، المرحلة 5، القيمة المنهجية 8): تقدير متحفظ ──
+// منافع سجل المنافع التي وحدتها نقدية (ريال) وحدها، وقيمتها من آخر مراجعة أثر أكّدها الراعي وحدها (لا تحديث شهري غير مؤكد)،
+// والمحسوب من كل منفعة ما تحقق نحو مستهدفها فقط: لا يتجاوز الفرق بين خط الأساس والمستهدف، ولا يُحسب ما سار عكسه.
+// لا عزل لأثر البرنامج هنا، فالقيمة «منافع أكّدها الرعاة» لا «عائد البرنامج»، ويقولها النص كذلك
+const MONEY = /ريال|ر\.?\s?س|﷼|\bSAR\b/i;
+export const isMonetary = (b) => MONEY.test([b?.indicator, b?.baseline, b?.target, b?.title].filter(Boolean).join(' '));
+/** @param {{ benefits: any[] }} plan @param {any[]} updates */
+export function verifiedValue(plan, updates) {
+  const money = (plan?.benefits || []).filter((b) => b.numeric && isMonetary(b));
+  if (!money.length) return { amount: null, monetary: 0, verified: false };
+  const confirmed = [...(updates || [])].filter((u) => u.checkpoint && u.verify_status === 'confirmed')
+    .sort((a, b) => String(b.period).localeCompare(String(a.period)) || String(b.updated_at || '').localeCompare(String(a.updated_at || '')))[0];
+  if (!confirmed) return { amount: null, monetary: money.length, verified: false };
+  let amount = 0;
+  for (const b of money) {
+    const v = parseNumber(confirmed.benefits?.[b.key]?.value), base = parseNumber(b.baseline), target = parseNumber(b.target);
+    if (v == null || base == null || target == null || target === base) continue;
+    const span = Math.abs(target - base);
+    amount += Math.max(0, Math.min(span, (v - base) * Math.sign(target - base)));
+  }
+  return { amount: Math.round(amount), monetary: money.length, verified: true };
 }
 
 // ── أين يُكتب تحديث القائد ──
@@ -199,12 +227,16 @@ export function cleanUpdate(plan, body, checkpoint = null) {
     benefits[b.key] = { value, ...(clip(x?.note, 500) ? { note: clip(x.note, 500) } : {}), ...(evidence ? { evidence } : {}) };
   }
   const narrative = clip(body?.narrative, 2000);
+  // سطر ممارسة خطة التطوير (المرحلة 5، doc-loop.js PRACTICE_AR): في نقطتي المراجعة وحدهما، واختياري
+  const practice = checkpoint ? clip(body?.practice, PRACTICE_MAX) : '';
   if (checkpoint && narrative.length < 40) throw new Error('اكتب في مراجعة الأثر ما الذي تغيّر فعلًا في الجهة، وما دليله (40 حرفًا على الأقل)');
   if (!Object.keys(milestones).length && !Object.keys(benefits).length && !narrative) throw new Error('حدّث معلمًا أو منفعة، أو اكتب ما جرى هذا الشهر');
-  return { milestones, benefits, narrative: narrative || null, blockers: clip(body?.blockers, 1000) || null, support: clip(body?.support, 1000) || null };
+  return { milestones, benefits, narrative: narrative || null, blockers: clip(body?.blockers, 1000) || null, support: clip(body?.support, 1000) || null, ...(practice ? { practice } : {}) };
 }
 
 // ── محفظة: إجمالي مبادرات دفعة أو جهة ──
+// حالات النجاح لتقرير الجهة: مبادرات أكّد الراعي مراجعة ختامها (اليوم 180)، الأعلى تحققًا أولًا، ثلاث على الأكثر
+export const SUCCESS_CASES_MAX = 3;
 export function portfolioOutcomes(rows) {
   const tracked = rows.filter((r) => r.summary);
   const by = {};
@@ -218,5 +250,21 @@ export function portfolioOutcomes(rows) {
     realization: mean(tracked.map((r) => r.summary.benefits.realization)),
     verified: tracked.reduce((a, r) => a + r.summary.checkpoints.filter((c) => c.status === 'verified').length, 0),
     cost: tracked.reduce((a, r) => a + (Number(r.cost) || 0), 0) || null,
+    ...valueRollup(tracked),
+  };
+}
+// تجميع القيمة: مجموع ما أكّده الرعاة نقدًا، ونسبته إلى تكلفة المبادرات التقديرية نفسها (لا تكلفة البرنامج)، وحالات النجاح
+function valueRollup(tracked) {
+  const valued = tracked.filter((r) => r.summary.value?.verified && r.summary.value.amount != null);
+  const value = valued.reduce((a, r) => a + r.summary.value.amount, 0);
+  const cost = valued.reduce((a, r) => a + (Number(r.cost) || 0), 0);
+  const success = tracked.filter((r) => r.summary.checkpoints?.some((c) => c.key === 'd180' && c.status === 'verified'))
+    .sort((a, b) => (b.summary.benefits.realization ?? -1) - (a.summary.benefits.realization ?? -1))
+    .slice(0, SUCCESS_CASES_MAX)
+    .map((r) => ({ title: r.title || null, realization: r.summary.benefits.realization, value: r.summary.value?.verified ? r.summary.value.amount : null }));
+  return {
+    value: valued.length ? value : null, value_count: valued.length, value_cost: valued.length && cost ? cost : null,
+    value_ratio: valued.length && cost ? Math.round((value / cost) * 100) / 100 : null,
+    success_cases: success,
   };
 }

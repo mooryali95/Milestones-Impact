@@ -131,7 +131,9 @@ describe('الحراس: المصدر الواحد لطلبات الأقران و
     expect(read('supabase/functions/leaders-api/peer.ts')).toMatch(/audit\('system', e\.email, `peer\.\$\{status\}`/);
     // القاعة من مكوّن واحد في اللوحة والبوابة
     expect(read('admin-app/src/screens/Hall.jsx')).toContain("import HallControl from '../../../shared/hall/HallControl.jsx'");
-    expect(read('leaders-app/src/screens/ExpertPortal.jsx')).toContain("import HallControl, { HALL_UI_APP } from '../../../shared/hall/HallControl.jsx'");
+    // في البوابة يُحمَّل كسولًا (تقسيم حزمة الخبير)، وأصنافه من ملفها الصغير
+    expect(read('leaders-app/src/screens/ExpertPortal.jsx')).toContain("const HallControl = lazyRetry(() => import('../../../shared/hall/HallControl.jsx'));");
+    expect(read('leaders-app/src/screens/ExpertPortal.jsx')).toContain("import { HALL_UI_APP } from '../../../shared/hall/hall-ui.js';");
     // وعد «كاتون» صار حقيقيًا: الملاحظة تُرفع طلب توجيه
     expect(read('leaders-app/src/KatonAnswer.jsx')).not.toContain('ليراها خبيرك وفريقك');
     expect(read('leaders-app/src/KatonAnswer.jsx')).toMatch(/onAsk\(note\.trim\(\)\)/);

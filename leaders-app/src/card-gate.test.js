@@ -64,7 +64,7 @@ describe('with_document: اعتماد البطاقة ليس شرطًا لتقد�
     const before = {
       reviewed: { state: 'approved', ok: true, reason: null },
       submitted: { state: 'waiting', ok: false, reason: 'بطاقة المبادرة بانتظار اعتماد المستشار. تُقدَّم الوثيقة بعد اعتمادها.' },
-      returned: { state: 'returned', ok: false, reason: 'أُعيدت بطاقة المبادرة بملاحظات. عدّلها وسلّمها ليُعتمد اختيارها.' },
+      returned: { state: 'returned', ok: false, reason: 'أُعيدت بطاقة المبادرة بملاحظات. عدّلها وقدّمها ليُعتمد اختيارها.' },
       draft: { state: 'none', ok: false, reason: 'قدّم بطاقة المبادرة ليعتمد المستشار اختيارها قبل تقديم الوثيقة.' },
     };
     for (const g of [undefined, null, 'provisional', 'approval', 'x']) {
@@ -215,8 +215,8 @@ describe('with_document بعد المراجعة: البطاقة تُحسم بق�
     expect(file).toContain('const cardNote = reviewer ? await cardNoteFor(pid, doc?.meta?.status).catch(() => null) : null;');
     expect(file).toContain('...(cardNote ? { card_note: cardNote } : {})');
     const screen = read('leaders-app/src/screens/CapstoneReview.jsx');
-    expect(screen).toContain('setCardNote(r.card_note || null)');
-    expect(screen).toContain('{cardNote && <p className="alert warn small" role="note" data-card-pending>{cardNote}</p>}');
+    expect(screen).toContain('cardNote: r.card_note || null');
+    expect(screen).toContain('{x.cardNote && <p className="alert warn small" role="note" data-card-pending>{x.cardNote}</p>}');
   });
   it('إعادة البطاقة وحدها مرفوضة في كل حالة قفل، بنص يناسب الحالة', () => {
     expect(cardReturnLockedAr('submitted')).toBe(CARD_RETURN_LOCKED_AR);

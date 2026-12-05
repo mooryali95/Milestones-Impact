@@ -39,7 +39,7 @@ export default function Agree() {
     <div className="page narrow stack">
       <div className="card stack">
         <p className="eyebrow">اتفاق التعلم</p>
-        <h1 style={{ fontSize: 22 }}>{data.manager ? `أهلًا ${data.manager}، ` : ''}اتفاق {data.leader || 'القائد'} معك</h1>
+        <h1 style={{ fontSize: 'var(--fs-h3)' }}>{data.manager ? `أهلًا ${data.manager}، ` : ''}اتفاق {data.leader || 'القائد'} معك</h1>
         <div className="stack">
           <b>السلوكان اللذان سيطبقهما</b><p style={{ whiteSpace: 'pre-line' }}>{s.behaviors}</p>
           {s.manager && <><b>ما تقدمه له</b><p style={{ whiteSpace: 'pre-line' }}>{s.manager}</p></>}

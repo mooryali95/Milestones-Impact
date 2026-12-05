@@ -63,7 +63,7 @@ describe('مشاريع التخرج: «قيد البناء» و«الكل» ور
   const caps = [{ status: 'draft' }, { status: 'draft' }, { status: 'submitted' }, { status: 'approved' }];
 
   it('للمسودات تصفية، و«الكل» يعرض كل الحالات', () => {
-    expect(CAP_PRESETS.map((p) => p.label)).toEqual(['بانتظار مراجعتك', 'بلا مراجع', 'مقيَّمة', 'انتهت مهلة الراعي', 'أُعيد للتحسين', 'معتمد', 'قيد البناء', 'الكل']);
+    expect(CAP_PRESETS.map((p) => p.label)).toEqual(['قيد المراجعة', 'بلا مراجع', 'مقيَّمة', 'انتهت مهلة الراعي', 'مطلوب تحسينها', 'معتمدة', 'مسودة', 'الكل']);
     expect(presetCounts(caps, CAP_PRESETS)).toMatchObject({ draft: 2, submitted: 1, all: 4 });
     expect(applyFilters(caps, { presets: CAP_PRESETS }, { view: 'all' })).toHaveLength(4);
     // «بلا مراجع»: المقدَّمة التي حالة مراجعها none من الخادم وحدها
@@ -73,7 +73,7 @@ describe('مشاريع التخرج: «قيد البناء» و«الكل» ور
 
   it('رسالة الفراغ بسببها، ولا تحيل إلى حالة لا تصفية لها', () => {
     expect(capEmpty({ view: 'submitted' }, 0).title).toBe('لا وثائق بعد');
-    expect(capEmpty({ view: 'submitted', q: '', org: '', scope: '' }, 4)).toMatchObject({ title: 'لا وثائق في «بانتظار مراجعتك» الآن' });
+    expect(capEmpty({ view: 'submitted', q: '', org: '', scope: '' }, 4)).toMatchObject({ title: 'لا وثائق في «قيد المراجعة» الآن' });
     expect(capEmpty({ view: 'submitted' }, 4).hint).toMatch(/«الكل»/);
     expect(capEmpty({ view: 'submitted', q: 'مبادرة' }, 4).title).toBe('لا وثائق لهذه الفلاتر');
     expect(capEmpty({ view: 'all', org: 'جهة' }, 4).title).toBe('لا وثائق لهذه الفلاتر');

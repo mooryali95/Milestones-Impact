@@ -18,6 +18,8 @@ export const EXPORT_TABLES = {
   cohort_placements: ['actor'],
   handbook_progress: [], handbook_views: [], handbook_exports: [], reading_progress: [], video_progress: [], content_progress: [],
   lab_attempts: [], lab_grants: [], model_submissions: [], katon_answers: [], points_ledger: [],
+  // الحلقة المنهجية (تقرير خبراء الوثيقة، المرحلة 5): تقديره الذاتي الاختياري لوثيقته (capstones.doc_options.self، آخر تقديم وحده)
+  // وسطر ممارسة خطة التطوير في نقطتي المراجعة (capstone_updates.practice، 20261205120000) ملك له: يخرجان مع صفيهما، ويُحذفان معهما
   capstones: ['reviewed_by', 'approved_by'], capstone_updates: [], capstone_shares: [], capstone_share_notes: ['ip_hash'], certificates: ['issued_by', 'revoked_by'], reports: [],
   coaching_sessions: ['confirmed_by'], expert_requests: ['created_by', 'tried'], expert_ratings: [], peer_requests: ['closed_by'],
   cohort_group_members: [], cohort_roles: [], hall_presence: [],

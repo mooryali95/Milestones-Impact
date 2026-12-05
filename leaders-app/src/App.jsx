@@ -184,7 +184,7 @@ function NotFound() {
   return (
     <div className="page narrow">
       <section className="card stack" style={{ textAlign: 'center' }}>
-        <h1 style={{ fontSize: 22 }}>هذه الصفحة غير موجودة</h1>
+        <h1 style={{ fontSize: 'var(--fs-h3)' }}>هذه الصفحة غير موجودة</h1>
         <p className="muted">قد يكون الرابط ناقصًا أو قديمًا. إن وصلك في رسالة فانسخه كاملًا وجرّب مرة أخرى.</p>
         <div className="row" style={{ justifyContent: 'center' }}><a className="btn" href="/">بوابة المشاركين</a></div>
         <p className="small"><a className="link" href="/expert">بوابة الخبراء</a> · <a className="link" href="/org">بوابة الجهات</a></p>

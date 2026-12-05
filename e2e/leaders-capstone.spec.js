@@ -129,8 +129,11 @@ test('المشارك: مسيرة وثيقته بالتواريخ وأسماء ا
   const srv = participantServer();
   const base = srv.reply;
   srv.reply = (b) => (b.action === 'capstone.journey' ? (srv.calls.push(b), { success: true, journey: {
-    items: [{ at: '2026-10-05T00:00:00Z', key: 'baseline', label: 'خط الأساس' }, { at: '2026-11-01T00:00:00Z', key: 'submit', label: 'التسليم' }, { at: '2026-11-10T00:00:00Z', key: 'approve', label: 'الاعتماد' }],
-    growth: { dims: [{ key: 'k0', title: RUBRIC[0], from: 'مقبول', to: 'متميز', trend: 'up' }], summary: { up: 1, same: 0, down: 0 }, summary_ar: 'تقدّمت في بُعد واحد.' },
+    items: [{ at: '2026-10-05T00:00:00Z', key: 'baseline', label: 'خط الأساس' }, { at: '2026-11-01T00:00:00Z', key: 'submit', label: 'التقديم' }, { at: '2026-11-10T00:00:00Z', key: 'approve', label: 'الاعتماد' }],
+    // «تطور وثيقتك» من أول تقديم (المرحلة 5 من تقرير خبراء الوثيقة): السطر، واتجاه المستويات حين يقع حكمان، ونمو القائد للقراءة
+    growth: { line_ar: 'قدّمتها أول مرة في 1 نوفمبر 2026، ولم تُعد للتحسين، واعتُمدت في 10 نوفمبر 2026.', rounds: 0,
+      levels: { dims: [{ key: 'k0', title: RUBRIC[0], from: 'مقبول', to: 'متميز', trend: 'up' }], summary: { up: 1, same: 0, down: 0 }, summary_ar: 'تقدّمت في بُعد واحد.' } },
+    leader: { line: 'مؤشرك العام في الأطر الثلاثة: 52 في البداية، و68 في القياس البعدي.', verdict: 'تقدّم أكبر من تذبذب القياس الطبيعي.', trend: 'up' },
   } }) : base(b));
   await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: srv.reply(JSON.parse(r.request().postData() || '{}')) }));
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-capstone-0000000000000000'); });
@@ -144,12 +147,15 @@ test('المشارك: مسيرة وثيقته بالتواريخ وأسماء ا
   await expect(card).toContainText('خط الأساس');
   // تقرير النمو (المرحلة الرابعة): خلاصة بعدد الأبعاد، وجدول بأسماء المستويات وحدها بلا نسب ولا درجات
   const growth = card.getByTestId('journey-growth');
+  await expect(growth).toContainText('تطور وثيقتك');
+  await expect(growth.getByTestId('journey-evolution')).toContainText('قدّمتها أول مرة في 1 نوفمبر 2026');
   await expect(growth.getByTestId('journey-growth-summary')).toHaveText('تقدّمت في بُعد واحد.');
   await expect(growth.locator('tbody tr').first()).toContainText(RUBRIC[0]);
   await expect(growth.locator('tbody tr').first().locator('td')).toHaveText(['مقبول', 'متميز', 'تقدّم']);
   await expect(growth).not.toContainText('٪');
   await expect(growth).not.toContainText('%');
   await expect(card).not.toContainText('النسخة');
+  await expect(card.getByTestId('journey-leader')).toContainText('مؤشرك العام في الأطر الثلاثة');
 });
 
 test('المستشار: يقيّم الأبعاد الستة ثم يقبل ويطلب تأييد الراعي', async ({ page }) => {
@@ -174,9 +180,11 @@ test('المستشار: يقيّم الأبعاد الستة ثم يقبل وي�
   await page.evaluate(() => { location.hash = '#/leaders/capstones/p1'; });
 
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
+  // مكوّن القرار الواحد (المرحلة 3): القبول يُختار صراحة، ثم المستويات بوصفها ظاهرًا
+  await page.getByTestId('decision-accept').click();
   for (const title of RUBRIC) await page.getByRole('radiogroup', { name: title }).getByRole('radio').last().click();
-  await page.getByRole('button', { name: 'قبول وطلب تأييد الراعي' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('button', { name: 'قيّم واطلب تأييد الراعي' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قيّم|أرسل طلب التعديل)/ }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ participant_id: 'p1', decision: 'accept' });
   const scores = calls.find((c) => c.action === 'admin.capstone-review').scores;
   expect(Object.values(scores)).toEqual([4, 4, 4, 4, 4, 4]);
@@ -212,13 +220,15 @@ async function openReview(page, srv) {
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.evaluate(() => { location.hash = '#/leaders/capstones/p1'; });
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
+  // مكوّن القرار الواحد (المرحلة 3): القبول يُختار صراحة، ثم المستويات بوصفها ظاهرًا
+  await page.getByTestId('decision-accept').click();
   for (const title of RUBRIC) await page.getByRole('radiogroup', { name: title }).getByRole('radio').last().click();
 }
 
 // الوثيقة الحية، المرحلة الأولى: مسيرة الوثيقة قسم مطوي في صفحة المبادرة، تُجلب عند فتحه، ومقارنة أي نسختين، وإعادة تحديد خط الأساس بسبب
 test('الإدارة: مسيرة الوثيقة تُفتح عند الطلب، تقارن نسختين، وتعيد تحديد خط الأساس بسبب مكتوب', async ({ page }) => {
   const calls = [];
-  const opts = [{ id: 'v3', label: 'خط الأساس', at: '2026-10-05T00:00:00Z', version: 3, tags: ['معاد بناؤه'] }, { id: 'v1', label: 'التسليم', at: '2026-10-05T00:00:00Z', version: 1, tags: [] }, { id: 'v2', label: 'التسليم بعد التعديل', at: '2026-11-01T00:00:00Z', version: 2, tags: [] }, { id: 'live', label: 'النص الحالي', at: null, version: null, tags: [] }];
+  const opts = [{ id: 'v3', label: 'خط الأساس', at: '2026-10-05T00:00:00Z', version: 3, tags: ['معاد بناؤه'] }, { id: 'v1', label: 'التقديم', at: '2026-10-05T00:00:00Z', version: 1, tags: [] }, { id: 'v2', label: 'إعادة التقديم', at: '2026-11-01T00:00:00Z', version: 2, tags: [] }, { id: 'live', label: 'النص الحالي', at: null, version: null, tags: [] }];
   const journey = { items: opts.slice(0, 3).map((o) => ({ ...o, key: o.id, version_item: true })), options: opts, pair: { from: 'v3', to: 'v2' }, growth: null,
     baseline: { id: 'v3', origin: 'rebuilt', reason: 'من أقدم نسخة محفوظة', at: '2026-10-05T00:00:00Z', scores: null, assessed_at: null } };
   const diff = (from, to) => ({ from: opts.find((o) => o.id === from), to: opts.find((o) => o.id === to), rubric_mismatch: false,
@@ -261,9 +271,9 @@ test('الإدارة: «اطلب تعديلًا» قرار ثالث بفصول �
   await expect(page.getByTestId('send-request')).toBeDisabled();
   await f.getByLabel('هيكل تجزئة العمل').check();
   await f.getByRole('textbox').first().fill('حدد مالكًا لكل حزمة عمل');
-  await page.getByLabel('خلاصتك للمشارك').fill('الخطة تحتاج ملكية واضحة');
+  await page.getByLabel('سبب التعديل وما المطلوب (إلزامي)').fill('الخطة تحتاج ملكية واضحة');
   await page.getByTestId('send-request').click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قيّم|أرسل طلب التعديل)/ }).click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({
     participant_id: 'p1', decision: 'request', scope: 'chapters', chapters: ['wbs'], chapter_notes: { wbs: 'حدد مالكًا لكل حزمة عمل' }, note: 'الخطة تحتاج ملكية واضحة' });
   expect(srv.calls.find((c) => c.action === 'admin.capstone-review').due_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -300,11 +310,13 @@ test('المشارك: «مطلوب تعديله قبل» بفصوله وملاح
 });
 
 // الوثيقة الحية، المرحلة الثالثة: الرأي الآلي المقترح في كل بعد بعد اختيار المستوى ومطويًا، والاختلاف بمستويين يلزمه سطر سبب
-test('الإدارة: الرأي الآلي مطوي في كل بعد بعد اختيار المستوى، والاختلاف بمستويين يحجب القبول حتى يُكتب سببه', async ({ page }) => {
+test('الإدارة: الرأي الآلي مجمّعًا بعد تقدير الأبعاد كلها، والاختلاف بمستويين يحجب القبول حتى يُكتب سببه', async ({ page }) => {
   const ai = { status: 'ready', id: 'ai1', criteria: Object.fromEntries(RUBRIC.map((_, i) => [`k${i}`, { level: i === 0 ? 1 : 4, level_ar: i === 0 ? 'دون المطلوب' : 'متميز', evidence: ['نخفض زمن المعاملة إلى يومين'], gaps: ['لا مصدر للأرقام'], confidence: 'medium' }])) };
   const srv = reviewServer({ sponsorEmail: null, endorse: false, review: (s, b, capstone) => { s.status = 'approved'; return capstone(); }, extend: (c) => ({ ...c, ai }) });
   await openReview(page, srv);
-  await expect(page.getByTestId('ai-hint')).toBeVisible();
+  // قُدّرت الأبعاد كلها (openReview): يُكشف الرأي مجمّعًا في لوحة واحدة، ولا سطر «قيّم كل الأبعاد أولًا»
+  await expect(page.getByTestId('ai-hint')).toHaveCount(0);
+  await expect(page.getByTestId('ai-panel')).toBeVisible();
   await expect(page.getByTestId('ai-criterion')).toHaveCount(RUBRIC.length);
   // مطوي: الشاهد لا يظهر حتى يُفتح
   const first = page.getByTestId('ai-criterion').first();
@@ -312,17 +324,17 @@ test('الإدارة: الرأي الآلي مطوي في كل بعد بعد ا�
   await first.locator('summary').click();
   await expect(first.getByText('نخفض زمن المعاملة إلى يومين')).toBeVisible();
   await expect(page.getByTestId('ai-reason')).toHaveCount(1);
-  const accept = page.getByRole('button', { name: 'قبول واعتماد', exact: true });
+  const accept = page.getByRole('button', { name: 'قيّم واعتمد', exact: true });
   await expect(accept).toBeDisabled();
   // الاقتراب من الرأي بعد رؤيته لا يُسقط السبب: الاختيار الأول يُثبَّت ويُرسل، والشارة تقول إنه اختلف عن اختيارك الأول
-  await expect(first.locator('summary')).toContainText('يختلف عن اختيارك');
+  await expect(first).toContainText('يختلف عن اختيارك');
   await page.getByRole('radiogroup', { name: RUBRIC[0] }).getByRole('radio').first().click();
   await expect(page.getByTestId('ai-reason')).toHaveCount(1);
-  await expect(first.locator('summary')).toContainText('اختلف عن اختيارك الأول');
+  await expect(first).toContainText('اختلف عن اختيارك الأول');
   await expect(accept).toBeDisabled();
   await page.getByTestId('ai-reason').fill('الربط بالهدف الأعلى صريح بمصدره');
   await accept.click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قيّم|أرسل طلب التعديل)/ }).click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', scores: { k0: 1 }, ai_reasons: { k0: 'الربط بالهدف الأعلى صريح بمصدره' } });
   const sent = srv.calls.find((c) => c.action === 'admin.capstone-review');
   expect(sent.ai_first.k0).toBe(4);
@@ -404,16 +416,16 @@ test('المستشار: وثيقة بلا بريد راعٍ تُعتمد بقب�
   const srv = reviewServer({ sponsorEmail: null, review: (s, b, capstone) => { s.status = 'approved'; return capstone(); } });
   await openReview(page, srv);
   await expect(page.getByRole('note')).toContainText('لا راعٍ فعلي في بطاقة المبادرة');
-  await expect(page.getByRole('button', { name: 'قبول وطلب تأييد الراعي' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'قيّم واطلب تأييد الراعي' })).toHaveCount(0);
   await expect(page.getByLabel(/اعتماد دون تأييد الراعي/)).toHaveCount(0);
-  const accept = page.getByRole('button', { name: 'قبول واعتماد دون راعٍ' });
+  const accept = page.getByRole('button', { name: 'قيّم واعتمد دون راعٍ' });
   await expect(accept).toBeEnabled();
   await accept.click();
   await expect(page.getByRole('alertdialog')).toContainText('تُعتمد الوثيقة نهائيًا بقبولك، فلا راعٍ فعلي لها');
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قيّم|أرسل طلب التعديل)/ }).click();
   await expect(page.getByText('اعتُمدت الوثيقة')).toBeVisible();
   expect(srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', waive_sponsor: '' });
-  await expect(page.getByRole('button', { name: /قبول/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /قيّم واعتمد|قيّم واطلب/ })).toHaveCount(0);
 });
 
 // قرار المالك 2026-12-02: تأييد الراعي مطفأ افتراضيًا، فالقبول يعتمد بقرار المستشار وحده ولو كتب المشارك بريد راعٍ
@@ -422,9 +434,9 @@ test('المستشار: بتأييد الراعي مطفأ يعتمد قبوله
   await openReview(page, srv);
   await expect(page.getByRole('note')).toContainText('الاعتماد للمستشار أو الخبير وحده');
   await expect(page.getByLabel(/اعتماد دون تأييد الراعي/)).toHaveCount(0);
-  await page.getByRole('button', { name: 'قبول واعتماد' }).click();
+  await page.getByRole('button', { name: 'قيّم واعتمد' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('تُعتمد الوثيقة بقبولك ودرجتها');
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قيّم|أرسل طلب التعديل)/ }).click();
   await expect(page.getByText('اعتُمدت الوثيقة')).toBeVisible();
   expect(srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', waive_sponsor: '' });
   await expect(page.getByRole('heading', { name: 'تأييد الراعي' })).toHaveCount(0);
@@ -436,7 +448,7 @@ test('المستشار: الاعتماد دون تأييد راعٍ له بري�
   await openReview(page, srv);
   const waive = page.getByLabel(/اعتماد دون تأييد الراعي \(اختياري/);
   await waive.fill('x');
-  const accept = page.getByRole('button', { name: 'قبول واعتماد' });
+  const accept = page.getByRole('button', { name: 'قيّم واعتمد' });
   await expect(accept).toBeDisabled();
   await waive.fill('الراعي في إجازة طويلة، والجهة أكدت الرعاية بخطاب');
   await accept.click();
@@ -445,7 +457,7 @@ test('المستشار: الاعتماد دون تأييد راعٍ له بري�
   await dlg.getByRole('button', { name: 'إلغاء' }).click();
   expect(srv.calls.some((c) => c.action === 'admin.capstone-review')).toBe(false);
   await accept.click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قيّم|أرسل طلب التعديل)/ }).click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', waive_sponsor: 'الراعي في إجازة طويلة، والجهة أكدت الرعاية بخطاب' });
 });
 
@@ -453,8 +465,8 @@ test('المستشار: خطأ القبول يعيد تحميل الوثيقة،
   // خادم يكتب القبول ثم يفشل (حد البريد مثلًا): بعد الخطأ تظهر الوثيقة مقبولة بلوحة تأييد الراعي
   const srv = reviewServer({ sponsorEmail: 'khalid@jiha.sa', review: (s) => { s.status = 'accepted'; return { success: false, message: 'بلغت الرسائل حدها اليومي، وتصل بعد ساعات' }; } });
   await openReview(page, srv);
-  await page.getByRole('button', { name: 'قبول وطلب تأييد الراعي' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('button', { name: 'قيّم واطلب تأييد الراعي' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قيّم|أرسل طلب التعديل)/ }).click();
   await expect(page.getByText('بلغت الرسائل حدها اليومي، وتصل بعد ساعات')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'تأييد الراعي' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'إعادة للتحسين' })).toHaveCount(0);
@@ -515,7 +527,7 @@ test('المبادرات: الافتراض الفارغ ينتقل إلى أول
   await page.evaluate(() => { location.hash = '#/leaders/capstones'; });
   const table = page.locator('.cps-table');
   await expect(table.locator('tbody tr')).toHaveCount(2);
-  await expect(page.locator('.flt-auto')).toContainText('«قيد البناء»');
+  await expect(page.locator('.flt-auto')).toContainText('«مسودة»');
   // الطلب يحمل الصفحة والمرحلة (القائمة على الخادم، المرحلة 1أ): الافتراضي «بانتظار مراجعتك» في الصفحة الأولى
   expect(bodies.find((b) => b.action === 'admin.capstones')).toMatchObject({ stage: 'submitted', page: 1, per: 50 });
   // الأعمدة الخمسة غير المطوية، وعمود «الوثيقة» بزري العرض والتحميل (قرار المالك 2026-12-02)

@@ -47,7 +47,7 @@ describe('جدول المبادرات', () => {
   it('الافتراض الفارغ ينتقل إلى أول عرض فيه وثائق، وتُطوى الأعمدة الفارغة، وتُطوى العروض الصفرية', async () => {
     reply['admin.capstones'] = { success: true, capstones: DRAFTS };
     await mount(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />);
-    expect(host.querySelector('.flt-auto').textContent).toContain('«قيد البناء»');
+    expect(host.querySelector('.flt-auto').textContent).toContain('«مسودة»');
     expect(host.querySelectorAll('.cps-table tbody tr')).toHaveLength(2);
     expect(heads()).toEqual(['المبادرة', 'القائد', 'الجهة', 'الحالة', 'الجاهزية', 'الوثيقة']);
     expect(host.querySelector('.flt-zero-more')).not.toBeNull();

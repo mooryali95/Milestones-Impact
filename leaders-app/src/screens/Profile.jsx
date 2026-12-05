@@ -266,7 +266,7 @@ export default function Profile({ me, onSaved, onboarding, onCancel }) {
       )}
       <form className="card stack" data-tour="profile-form" onSubmit={save} noValidate ref={formRef}>
         <div>
-          <h1 style={{ fontSize: 22 }}>{onboarding ? `أهلًا ${p.full_name.split(' ')[0]}، عرّفنا بك` : 'ملفي الشخصي'}</h1>
+          <h1 style={{ fontSize: 'var(--fs-h3)' }}>{onboarding ? `أهلًا ${p.full_name.split(' ')[0]}، عرّفنا بك` : 'ملفي الشخصي'}</h1>
           {onboarding && <p className="muted">هذه البيانات تساعد المستشار على فهم سياقك قبل اعتماد مسارك. تستغرق دقيقتين.</p>}
         </div>
 

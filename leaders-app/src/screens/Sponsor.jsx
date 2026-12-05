@@ -10,7 +10,7 @@ import { POPUP_BLOCKED } from '../ui.jsx';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { linkToken } from '../link-token.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
-import { doerAr, LEGAL_PATH, SPONSOR_PRIVACY_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { doerAr, fmtNum, LEGAL_PATH, SPONSOR_PRIVACY_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 export default function Sponsor() {
   const [t] = useState(() => linkToken());
@@ -44,7 +44,7 @@ export default function Sponsor() {
   }
 
   const m = data.doc.meta;
-  const cost = data.doc.cost ? `${Math.round(data.doc.cost.withContingency).toLocaleString('en-US')} ريال` : null;
+  const cost = data.doc.cost ? `${fmtNum(Math.round(data.doc.cost.withContingency))} ريال` : null;
   const summary = [
     `أعدّها ${m.participant?.name || '·'}${m.org?.name ? ` من ${m.org.name}` : ''}`,
     m.start || m.end ? `المدة: ${m.start ? dateAr(m.start) : '·'} إلى ${m.end ? dateAr(m.end) : '·'}` : null,
@@ -67,9 +67,9 @@ export default function Sponsor() {
     <div className="page narrow stack">
       <div className="card stack">
         <p className="eyebrow">تأييد راعي المبادرة</p>
-        <h1 style={{ fontSize: 22 }}>{data.sponsor ? `أهلًا ${data.sponsor}، ` : ''}هل تؤيد مبادرة «{m.initiative}»؟</h1>
+        <h1 style={{ fontSize: 'var(--fs-h3)' }}>{data.sponsor ? `أهلًا ${data.sponsor}، ` : ''}هل تؤيد مبادرة «{m.initiative}»؟</h1>
         <p className="muted">
-          أعدّها {m.participant?.name}{m.org?.name ? ` من ${m.org.name}` : ''} في برنامج القادة، وراجعها {doerAr(data.accepted_by)} وقبلها.
+          أعدّها {m.participant?.name}{m.org?.name ? ` من ${m.org.name}` : ''} في برنامج القادة، وقيّمها {doerAr(data.accepted_by)}.
           تأييدك يعني أنها مبادرة حقيقية تخدم أولويات تعنيك، وأن خطتها واقعية.
         </p>
         <dl className="sp-meta">

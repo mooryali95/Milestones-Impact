@@ -15,6 +15,7 @@ import { beforeSubmit, chapterPosition, chapterStateAr, chapterTally, docLineAr,
 import { canSubmit, readiness, submitTasks } from '../../supabase/functions/leaders-api/capstone.js';
 import { capstoneStage, sponsorStepOn, STAGE_STEPS } from '../../supabase/functions/leaders-api/capstone-stage.js';
 import { DOC_RETURNED_AR, DOC_TERMS_AR, PROGRESS_TERMS_AR, TERMS } from '../../supabase/functions/leaders-api/labels.js';
+import { MILESTONE_AR } from '../../supabase/functions/leaders-api/capstone-journey.js';
 import { spineSummary, STATE_AR, whereOf } from '../../supabase/content/initiative-guide/v1/spine.js';
 import { chapterNavOf } from './ChapterNav.jsx';
 import { countedChapters, nextChapter } from './screens/InitiativeMap.jsx';
@@ -103,6 +104,10 @@ describe('فعل واحد للتقديم', () => {
     expect(PROGRESS_TERMS_AR.readiness).toBe(`جاهزية ${TERMS.submit}`);
     expect(DOC_RETURNED_AR).toContain(TERMS.resubmit);
     for (const v of Object.values(DOC_TERMS_AR)) expect(v).not.toMatch(/الإرسال|التسليم|للإرسال/);
+  });
+  it('محطات مسيرة الوثيقة بالمسرد نفسه: التقديم وإعادة التقديم، والإعادة للتحسين، والتقييم', () => {
+    expect([MILESTONE_AR.submit, MILESTONE_AR.resubmit]).toEqual([TERMS.submit, TERMS.resubmit]);
+    for (const v of Object.values(MILESTONE_AR)) expect(v).not.toMatch(/التسليم|الإرسال|بملاحظات|قُبلت/);
   });
   it('لا «الإرسال» ولا «التسليم» لتقديم الوثيقة في مستهلكيها', () => {
     const bad = /(قبل|جاهزة لل|جاهزية|إعادة) ?(الإرسال|التسليم|إرسال|تسليم)|للإرسال|قبل التسليم/;

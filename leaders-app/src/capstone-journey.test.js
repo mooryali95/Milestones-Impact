@@ -46,7 +46,7 @@ describe('المسيرة من النسخ والقرارات', () => {
     expect(defaultPair([])).toBe(null);
     expect(compareOptions(versions, true).at(-1)).toEqual({ id: LIVE, label: JOURNEY_AR.live, at: null, version: null, tags: [] });
     const snap = (v) => ({ summary: '', sections: [{ key: 's', title: 'ف', fields: [{ key: 'f', label: 'ح', value: v }] }] });
-    const c = compareView({ id: 'v5', label: 'خط الأساس', snapshot: snap('أ') }, { id: 'v2', label: 'التسليم', snapshot: snap('ب') }, assessments);
+    const c = compareView({ id: 'v5', label: 'خط الأساس', snapshot: snap('أ') }, { id: 'v2', label: 'التقديم', snapshot: snap('ب') }, assessments);
     expect(c.chapters[0].fields[0]).toMatchObject({ before: 'أ', after: 'ب' });
     expect(c.rubric_mismatch).toBe(false);
     const other = [...assessments, A('a5', 'v5', 'baseline', '2026-11-22', { a: 2, b: 2 }, { rubric_fingerprint: 'R2' })];

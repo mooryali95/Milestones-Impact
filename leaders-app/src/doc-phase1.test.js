@@ -37,22 +37,29 @@ describe('ملخص القرار من مصدر واحد', () => {
   it('الإدارة والخبير يقرآن النص نفسه ولا يكتبانه بأيديهما', () => {
     const admin = code(read('admin-app/src/screens/Capstones.jsx'));
     const xp = code(read('leaders-app/src/screens/CapstoneReview.jsx'));
-    for (const s of [admin, xp]) {
-      expect(s).toMatch(/decisionSummaryAr\(/);
+    // مكوّن قرار واحد (المرحلة 3): الملخص من decisionLinesAr التي تبني على decisionSummaryAr، والسؤال من acceptAskAr
+    const form = code(read('shared/ui/DecisionForm.jsx'));
+    expect(read('supabase/functions/leaders-api/decision-form.js')).toMatch(/const lines = decisionSummaryAr\(/);
+    expect(form).toMatch(/decisionLinesAr\(/);
+    expect(form).toMatch(/acceptAskAr\(\{ endorse \}\)/);
+    for (const s of [admin, xp, form]) {
       expect(s).not.toMatch(/`الدرجات: /);
       expect(s).not.toMatch(/تُعاد الوثيقة للمشارك ليحسّنها/);
     }
     expect(admin).toMatch(/acceptAskAr\(/);
-    expect(xp).toMatch(/acceptAskAr\(/);
+    expect(xp).toMatch(/<DecisionForm role="expert"/);
   });
 });
 
 describe('قرار الخبير بلا اختيار مسبق وبتأكيد', () => {
   const xp = code(read('leaders-app/src/screens/CapstoneReview.jsx'));
+  const form = code(read('shared/ui/DecisionForm.jsx'));
   it('يبدأ بلا قرار، ويؤكد قبل الإرسال', () => {
-    expect(xp).toMatch(/const \[decision, setDecision\] = useState\(null\)/);
-    expect(xp).not.toMatch(/useState\('accept'\)/);
-    expect(xp).toMatch(/await askConfirm\(ask, \{ ok: sendLabel, lines \}\)/);
+    // مكوّن القرار الواحد (المرحلة 3): بلا قرار إلا ما استُعيد من مسودة القرار نفسه، والتأكيد بملخص قبل أي إرسال
+    expect(form).toMatch(/const \[decision, setDecision\] = useState\(seed\.decision \|\| null\)/);
+    expect(form).not.toMatch(/useState\('accept'\)/);
+    expect(form).toMatch(/if \(!\(await confirm\(askFor\(\), \{ ok: sendLabel, lines \}\)\)\) return;/);
+    expect(xp).toMatch(/confirm=\{askConfirm\}/);
   });
   it('صنف الخطأ المعرّف (err)، وحقول الخبير بعناوين ظاهرة لا بنص نائب وحده', () => {
     expect(read('leaders-app/src/screens/CapstoneReview.jsx')).not.toMatch(/alert error/);
