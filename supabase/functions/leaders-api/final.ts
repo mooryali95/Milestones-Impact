@@ -5,7 +5,7 @@ import { alertOps, audit, db, Fail, finalDecisionMail, FINAL_MAIL_SUBJECT, must,
 import { certificateNotice, onFinalApproved, suspendForReopen } from './certificates.ts';
 import { capstoneSettingsOf, runningCohort } from './programs.ts';
 import { cohortDays, passFormulaOf, trainingFacts } from './pass.js';
-import { ADMIN_REASON_AR, ADMIN_REASON_MIN, blockedSeats, canSign, cleanAdjust, cohortPolicyOf, decisionEvaluators, frozenPolicy, policyMethod, policySnapshot, resolvePolicy, cleanFinalConfig, computeFinal, finalComponents, finalConfig, finalEditors, statusAfterFinal, statusAfterReopen, todayUtc, voteBlock } from './final.js';
+import { separationNoSigner, minEvaluationsBlock, selfApproveConfirm, separationBlock, ADMIN_REASON_AR, ADMIN_REASON_MIN, blockedSeats, canSign, cleanAdjust, cohortPolicyOf, decisionEvaluators, frozenPolicy, policyMethod, policySnapshot, resolvePolicy, cleanFinalConfig, computeFinal, finalComponents, finalConfig, finalEditors, statusAfterFinal, statusAfterReopen, todayUtc, voteBlock } from './final.js';
 import { DEFAULT_MODEL, journeyApproved } from './logic.js';
 import { mePayload } from './participant.ts';
 import { compareFor } from './impact.ts';
@@ -166,7 +166,7 @@ export async function save(a: Actor, b: Body) {
   const p = must(await db.from('participants').select('*').eq('id', String(b.participant_id || '')).maybeSingle());
   if (!p) throw new Fail('المشارك غير موجود', 404);
   noDemo(p);
-  const { program, components, record, ctx } = await sources(p);
+  const { program, components, record, ctx, docDecider } = await sources(p);
   if (record?.status === 'approved') throw new Fail('التقييم معتمد؛ أعد فتحه أولًا لتعديله', 409);
   let adjust: any;
   try { adjust = cleanAdjust(b.adjust || {}, components, ctx); } catch (err) { throw new Fail((err as Error).message); }
@@ -187,7 +187,16 @@ export async function save(a: Actor, b: Body) {
   if (submit && live.blockers?.length) throw new Fail(`لا يُرفع التقييم الختامي بأدلة غير كافية: ${live.blockers.join('؛ ')}. الدرجة الحالية ${live.score ?? '—'}٪، والحد الأدنى إن احتُسب الغائب صفرًا ${live.floor_score ?? '—'}٪`, 409, 'evidence_insufficient');
   if (submit && !live.decision) throw new Fail(`لا يُقترح قرار والتغطية ${live.coverage}٪ دون الحد ${live.config.min_coverage}٪. اكتمل: ${live.missing.join('، ') || '—'}، أو حدد القرار بنفسك بتعليل`);
   let snapshot: any = live;
-  if (submit) snapshot = { ...live, policy: policySnapshot(resolvePolicy({ program, cohort: cp!.cohort, quorum: cp!.quorum, blocked: blockedSeats({ submitted_by: a.email, adjust }, cp!.holders) })) };
+  if (submit) {
+    const policy = resolvePolicy({ program, cohort: cp!.cohort, quorum: cp!.quorum, blocked: blockedSeats({ submitted_by: a.email, adjust }, cp!.holders) });
+    // 2د: الحد الأدنى للتقييمات المستقلة من «من قيّم» كما سيكون بعد الرفع (مقرر الوثيقة، ومن عدّل، والرافع)
+    const short = minEvaluationsBlock(policy, decisionEvaluators({ submitted_by: a.email, adjust }, docDecider));
+    if (short) throw new Fail(short, 409, 'min_evaluations');
+    const lone = separationNoSigner(policy, cp!.holders, decisionEvaluators({ submitted_by: a.email, adjust }, docDecider));
+    if (lone) throw new Fail(lone, 409, 'separation_no_independent_signer');
+    // السياسة كلها (ومعها الفصل والحد الأدنى) تُثبَّت في اللقطة، فلا يمس تغييرها بعد الرفع هذا التقييم
+    snapshot = { ...live, policy: policySnapshot(policy) };
+  }
   const now = new Date().toISOString();
   const row: Record<string, any> = {
     participant_id: p.id, program_id: program.id, adjust, updated_at: now,
@@ -226,7 +235,7 @@ export async function vote(a: Actor, b: Body) {
   const frozen = policyOf(record, program);
   // المقاعد المحجوبة: المثبّتة في اللقطة، ومعها ما يُحجب الآن بمنع من عدّل (finalEditors)، فلا يعلق التقييم إن غابت من اللقطة
   const live = frozen.source === 'cohort' ? blockedSeats(record, (await cohortPolicyFor(p)).holders) : [];
-  const policy = live.length ? resolvePolicy({ program, cohort: { approval_policy: { signers: frozen.signers } }, quorum: frozen.quorum, blocked: [...(frozen.blocked || []), ...live] }) : frozen;
+  const policy = live.length ? resolvePolicy({ program, cohort: { approval_policy: { signers: frozen.signers, separation: frozen.separation, min_evaluations: frozen.min_evaluations } }, quorum: frozen.quorum, blocked: [...(frozen.blocked || []), ...live] }) : frozen;
   if (!canSign(policy, role).allowed) throw new Fail(policy.source === 'cohort' && policy.signers === 'lead' ? LEAD_ONLY_AR : 'الاعتماد لقائد الفريق أو نائبه المعتمد', 403, 'not_decider');
   // المنع نفسه للقائد والنائب المعتمد (قائمة committee ومن عدّل لا يعتمد): النائب يقرّر مكان القائد لا بصلاحية أوسع.
   // بسياسة الدفعة يحل الفريق محل قائمة committee (قرار 7)
@@ -246,6 +255,12 @@ export async function vote(a: Actor, b: Body) {
   // الحال من canSign نفسه (في مصدر البرنامج هي approvalState حرفيًا)، وdecided_as منه: lead أو deputy أو admin
   const sign = canSign(policy, role, { votes, largeAdjust: !!record.snapshot?.large_adjust });
   const st = sign.state;
+  // 2د (PRD-N01): بالفصل المثبّت block، صوت من قيّم لا يكمل وحده اعتمادًا ليس فيه موافق مستقل
+  const sep = v === 'approve' ? separationBlock(policy, me, votes, st, decisionEvaluators(record, docDecider)) : null;
+  if (sep) throw new Fail(sep, 403, 'separation_blocked');
+  // warn: من قيّم يؤكد صراحة قبل اعتماده (confirm_self)، فيُسجَّل self_approved بتأكيد لا صامتًا
+  const ask = v === 'approve' ? selfApproveConfirm(policy, me, decisionEvaluators(record, docDecider), b.confirm_self === true) : null;
+  if (ask) throw new Fail(ask, 409, 'self_approve_confirm');
   const patch: any = { votes, updated_at: new Date().toISOString() };
   if (st.done) { patch.status = 'approved'; patch.decided_at = patch.updated_at; }
   else if (st.returned) patch.status = 'returned';

@@ -9,7 +9,7 @@ import { L } from '../leaders.js';
 import { session } from '../api.js';
 import { Empty, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { EXPERT_ROLE_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { canApproveDeputy, canChangeRole, coverageBadge, coverageNotes, deputyState, enableBlockedAr, journeyApproved, leadChangeAr, loadText, OVER_AR, expertsAr, peopleAr, periodAr, policyChoice, policyStatusAr, POLICY_OPTIONS, rankForAdd, reachText, roleAr, rolesAr, scopeText, statusChip, TEAM_ROLE_AR, teamNotice, teamRoleText, teamRoleTone } from '../team.js';
+import { canApproveDeputy, canChangeRole, coverageBadge, coverageNotes, deputyState, enableBlockedAr, journeyApproved, leadChangeAr, loadText, OVER_AR, expertsAr, peopleAr, periodAr, MIN_EVALUATIONS_MAX, minEvaluationsAr, policyChoice, policyExtras, policyStatusAr, POLICY_OPTIONS, SEPARATION_OPTIONS, rankForAdd, reachText, roleAr, rolesAr, scopeText, statusChip, TEAM_ROLE_AR, teamNotice, teamRoleText, teamRoleTone } from '../team.js';
 import { GroupsPanel } from './Groups.jsx';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 
@@ -191,11 +191,22 @@ function ApprovalPolicy({ d, cohortId, canWrite, onSaved }) {
     const o = POLICY_OPTIONS.find(([x]) => x === k);
     if (!(await confirm(`من يعتمد قرار الشهادة في «${d.cohort.name}»: ${o[1]}. يسري على التقييمات التي تُرفع بعد الحفظ، ولا يغيّر تقييمًا مرفوعًا. حفظ؟`, { ok: 'احفظ' }))) return;
     setBusy(true);
-    const x = await L('admin.cohort-approval-policy', { cohort_id: cohortId, signers: k });
+    const x = await L('admin.cohort-approval-policy', { cohort_id: cohortId, signers: k, ...extras });
     setBusy(false);
     toast(x.success ? 'حُفظ من يعتمد قرار الشهادة' : x.message);
     if (x.success) onSaved();
   };
+  // المرحلة 2د: الفصل والحد الأدنى يُحفظان مع القاعدة المختارة نفسها، ويسريان على ما يُرفع بعد الحفظ
+  const extras = policyExtras(ap);
+  const saveExtra = async (patch, what) => {
+    if (!(await confirm(`${what} في «${d.cohort.name}». يسري على التقييمات التي تُرفع بعد الحفظ، ولا يغيّر تقييمًا مرفوعًا. حفظ؟`, { ok: 'احفظ' }))) return;
+    setBusy(true);
+    const x = await L('admin.cohort-approval-policy', { cohort_id: cohortId, signers: cur, ...extras, ...patch });
+    setBusy(false);
+    toast(x.success ? 'حُفظت سياسة الاعتماد' : x.message);
+    if (x.success) onSaved();
+  };
+  const cohortPolicy = !!ap.policy && cur !== 'program';
   return (
     <section className="stack ct-sec" aria-labelledby="ct-policy" data-testid="ct-approval-policy">
       <h4 id="ct-policy">من يعتمد قرار الشهادة</h4>
@@ -205,6 +216,24 @@ function ApprovalPolicy({ d, cohortId, canWrite, onSaved }) {
           <label key={k}><input type="radio" name="ct-policy" value={k} checked={cur === k} disabled={!canWrite || busy} onChange={() => pick(k)} /> {t} <small className="la-muted">{hint}</small></label>
         ))}
       </div>
+      {cohortPolicy && (
+        <>
+          <h5 id="ct-separation">الفصل بين من قيّم ومن اعتمد</h5>
+          <div className="ct-radios" role="radiogroup" aria-labelledby="ct-separation" data-testid="ct-separation">
+            {SEPARATION_OPTIONS.map(([k, t, hint]) => (
+              <label key={k}><input type="radio" name="ct-separation" value={k} checked={extras.separation === k} disabled={!canWrite || busy}
+                onChange={() => k !== extras.separation && saveExtra({ separation: k }, `الفصل: ${t}`)} /> {t} <small className="la-muted">{hint}</small></label>
+            ))}
+          </div>
+          <label className="stack" data-testid="ct-min-evaluations">
+            <span>الحد الأدنى للتقييمات المستقلة <small className="la-muted">{minEvaluationsAr(extras.min_evaluations)}</small></span>
+            <select value={extras.min_evaluations} disabled={!canWrite || busy}
+              onChange={(e) => saveExtra({ min_evaluations: Number(e.target.value) }, `الحد الأدنى للتقييمات: ${minEvaluationsAr(Number(e.target.value))}`)}>
+              {Array.from({ length: MIN_EVALUATIONS_MAX + 1 }, (_, n) => <option key={n} value={n}>{n === 0 ? 'بلا حد' : n}</option>)}
+            </select>
+          </label>
+        </>
+      )}
     </section>
   );
 }

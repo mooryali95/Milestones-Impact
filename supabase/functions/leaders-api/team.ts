@@ -20,7 +20,7 @@ import { missingColumn } from './missing-column.ts';
 import { groupCols } from './coaching-groups.ts';
 import { EXPERT_ROLE_AR, expertRoleAr as roleAr, SUPERVISOR_ALSO_JUDGE_AR } from './labels.js';
 import { isCounted } from './counting.ts';
-import { cohortPolicyOf, finalConfig, POLICY_SIGNERS } from './final.js';
+import { cohortPolicyOf, finalConfig, MIN_EVALUATIONS_MAX, POLICY_SEPARATION, POLICY_SIGNERS } from './final.js';
 import { fallbackAdvisorId } from './fallback-advisor.ts';
 
 type Body = Record<string, any>;
@@ -671,6 +671,15 @@ async function approvalView(c: any) {
   return { ready, policy, pending: ready && c.approval_policy_pending === true && !policy, program_method };
 }
 
+// عدد المخوّلين بالتوقيع من الفريق: القائد، ومعه النواب المعتمدون إلا في «المسؤول وحده». المدير خارج السياسة لا يُعدّ (قرار 8)
+async function teamSigners(c: any, signers: string) {
+  const lead = c.advisor_expert_id ? 1 : 0;
+  if (signers === 'lead') return lead;
+  const r: any = await db.from('cohort_experts').select('expert_id, deputy_approved_at').eq('cohort_id', c.id).eq('team_role', 'deputy');
+  const deps = ((r.data || []) as any[]).filter((x) => x.deputy_approved_at && x.expert_id !== c.advisor_expert_id);
+  return lead + deps.length;
+}
+
 // admin.cohort-approval-policy: signers = any | lead | all، أو program (يرث صراحة). أي اختيار يُطفئ الإلزام، ويُسجَّل في التدقيق.
 // التقييمات المرفوعة لا تتأثر: سياستها مثبّتة في لقطتها عند الرفع (final.ts)
 export async function approvalPolicySave(a: Admin, b: Body) {
@@ -679,7 +688,17 @@ export async function approvalPolicySave(a: Admin, b: Body) {
   if (!('approval_policy' in c)) throw pending();
   const want = String(b.signers || '');
   if (want !== 'program' && !POLICY_SIGNERS.includes(want)) throw new Fail('اختر من يعتمد قرار الشهادة');
-  const next = want === 'program' ? null : { signers: want };
+  // 2د: الفصل (warn افتراضًا | block) والحد الأدنى للتقييمات (0..5، افتراض 0). غيابهما = الافتراض، فالطلب القديم بـsigners وحده كما كان
+  const sep = b.separation == null || b.separation === '' ? 'warn' : String(b.separation);
+  if (!POLICY_SEPARATION.includes(sep)) throw new Fail('اختر الفصل: تنبيه أو منع', 400, 'bad_separation');
+  const min = b.min_evaluations == null || b.min_evaluations === '' ? 0 : Number(b.min_evaluations);
+  if (!Number.isInteger(min) || min < 0 || min > MIN_EVALUATIONS_MAX) throw new Fail(`الحد الأدنى للتقييمات عدد من 0 إلى ${MIN_EVALUATIONS_MAX}`, 400, 'bad_min_evaluations');
+  const next = want === 'program' ? null : cohortPolicyOf({ signers: want, separation: sep, min_evaluations: min });
+  // «المنع» لا يُحفظ في دفعة ليس فيها إلا مخوّل واحد من الفريق (القسم ج): لا يبقى من يعتمد بعد من قيّم فتُحبس الشهادة
+  const signersN = next?.separation === 'block' ? await teamSigners(c, want) : 0;
+  // block مع حد أدنى يبلغ عدد الموقّعين: كلهم يصيرون مقيّمين فلا يبقى معتمد مستقل
+  if (next?.separation === 'block' && signersN >= 2 && (next.min_evaluations || 0) >= signersN) throw new Fail(`المنع مع حد أدنى ${next.min_evaluations} تقييمات يجعل كل المخوّلين بالاعتماد (${signersN}) مقيّمين، فلا يبقى من يعتمد. اخفض الحد أو اختر التنبيه`, 409, 'separation_min_conflict');
+  if (next?.separation === 'block' && signersN < 2) throw new Fail('المنع يحتاج في الدفعة مخوّلَين على الأقل بالاعتماد (القائد ونائبًا معتمدًا، وبقاعدة غير «المسؤول وحده»)، وإلا لم يبق من يعتمد غير من قيّم', 409, 'separation_single_signer');
   const prev = cohortPolicyOf(c.approval_policy);
   if (JSON.stringify(prev) === JSON.stringify(next) && c.approval_policy_pending !== true) return { success: true, unchanged: true, policy: next };
   const r: any = await db.from('cohorts').update({ approval_policy: next, approval_policy_pending: false, updated_at: new Date().toISOString() }).eq('id', c.id);
