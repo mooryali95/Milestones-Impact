@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261204160100_leaders_mail_type
+-- as-of migration: 20261205100000_ecosystem_open_identity
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -7338,6 +7338,20 @@ end
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.eco_planner_trial_approve()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+begin
+  update public.planner_profiles set status = 'approved', approved_at = now()
+  where id = new.id and status = 'pending' and role = 'member';
+  return null;
+end
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.eco_project_limit(p_email text, p_app text)
  RETURNS integer
  LANGUAGE sql
@@ -8076,6 +8090,8 @@ CREATE OR REPLACE TRIGGER page_views_guard BEFORE INSERT ON public.page_views FO
 
 CREATE OR REPLACE TRIGGER planner_summaries_notify_wb AFTER INSERT OR UPDATE ON public.planner_plan_summaries FOR EACH ROW EXECUTE FUNCTION planner_notify_workbench();
 
+CREATE OR REPLACE TRIGGER eco_planner_trial_approve AFTER INSERT ON public.planner_profiles FOR EACH ROW WHEN (((new.status = 'pending'::text) AND (new.role = 'member'::text))) EXECUTE FUNCTION eco_planner_trial_approve();
+
 CREATE OR REPLACE TRIGGER eco_planner_project_limit BEFORE INSERT ON public.planner_projects FOR EACH ROW EXECUTE FUNCTION eco_planner_project_limit();
 
 CREATE OR REPLACE TRIGGER planner_projects_notify_wb AFTER INSERT OR UPDATE OF data, updated, name ON public.planner_projects FOR EACH ROW EXECUTE FUNCTION planner_notify_workbench();
@@ -8179,6 +8195,8 @@ revoke all on function public.eco_planner_account(p_email text, p_entitled boole
 grant execute on function public.eco_planner_account(p_email text, p_entitled boolean) to service_role;
 
 revoke all on function public.eco_planner_project_limit() from public, anon, authenticated, service_role;
+
+revoke all on function public.eco_planner_trial_approve() from public, anon, authenticated, service_role;
 
 revoke all on function public.eco_project_limit(p_email text, p_app text) from public, anon, authenticated, service_role;
 grant execute on function public.eco_project_limit(p_email text, p_app text) to service_role;
