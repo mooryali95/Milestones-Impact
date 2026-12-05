@@ -53,6 +53,13 @@ export function FinalEvalCard({ participantId, canWrite }) {
     toast(r.notice || (typeof ok === 'function' ? ok(r) : ok)); load();   // notice: حال الشهادة حين يكتمل الاعتماد (صدرت، أو تنتظر الاسم، أو حُجبت، أو تعذّرت)
   };
   const voteApprove = async () => {
+    if (d.admin_reason) {   // سياسة الدفعة: المدير يعتمد خارجها بسبب مكتوب (قرار 8)
+      const note = await prompt('سبب اعتماد المدير خارج سياسة الدفعة:', '');
+      if (!note) return;
+      if (note.trim().length < 10) { toast('اكتب سبب اعتماد المدير خارج سياسة الدفعة'); return; }   // ADMIN_REASON_MIN في الخادم
+      run('admin.final-eval-vote', { vote: 'approve', note }, (r) => voteNoticeAr('approve', r.status, r.approval));
+      return;
+    }
     if (await confirm(finalApproveConfirm(live, d.approval), { ok: 'اعتمد' })) run('admin.final-eval-vote', { vote: 'approve' }, (r) => voteNoticeAr('approve', r.status, r.approval));
   };
   const voteReturn = async () => {

@@ -92,3 +92,19 @@ describe('تفعيل اطلاع الفريق', () => {
     expect(enableBlockedAr({ status: 'active', team_enabled: false })).toBe('');
   });
 });
+
+// المرحلة 2ج: من يعتمد قرار الشهادة في الدفعة (اختيار واحد، بأسماء المالك)
+import { POLICY_OPTIONS, policyChoice, policyStatusAr } from './team.js';
+describe('من يعتمد قرار الشهادة', () => {
+  it('ثلاث قيم بأسماء المالك وخيار الوراثة، بلا أغلبية', () => {
+    expect(POLICY_OPTIONS.map(([k, t]) => [k, t])).toEqual([['program', 'كإعداد البرنامج'], ['any', 'أي عضو واحد'], ['lead', 'المسؤول وحده'], ['all', 'الجميع']]);
+  });
+  it('الحال: إلزام، موروث بطريقة البرنامج، مُعدَّل', () => {
+    expect(policyStatusAr({ ready: false })).toBe('');
+    expect(policyStatusAr({ ready: true, pending: true })).toMatch(/لم تُحدَّد بعد/);
+    expect(policyStatusAr({ ready: true, policy: null, program_method: 'expert' })).toBe('موروث من البرنامج: خبير واحد.');
+    expect(policyStatusAr({ ready: true, policy: { signers: 'lead' } })).toBe('مُعدَّل لهذه الدفعة: المسؤول وحده.');
+    expect(policyChoice({ policy: null })).toBe('program');
+    expect(policyChoice({ policy: { signers: 'all' } })).toBe('all');
+  });
+});
