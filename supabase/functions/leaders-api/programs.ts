@@ -866,6 +866,12 @@ export async function cohortSave(a: Admin, b: Body) {
     }
   }
   await guardLive(b, row, prev, programId);
+  // تغيير قائد الدفعة يُسقط اعتماد النائب آليًا، والنائب الذي صار قائدًا يعود عضو اطلاع (فرق الخبراء، المرحلة 1).
+  // قبل الكتابة: إن تعذّر الإسقاط لا يتغير القائد، فلا يبقى اعتماد أُعطي تحت قائد سابق
+  if (prev && 'advisor_expert_id' in row && (row.advisor_expert_id || null) !== (prev.advisor_expert_id || null)) {
+    const { onLeadChange } = await import('./team.ts');
+    await onLeadChange(a, prev, row.advisor_expert_id || null);
+  }
   let versionCreated: any = null;
   if (pinNew) {
     // حفظان متزامنان على برنامج بلا نسخة: الثاني يُثبَّت على النسخة التي أنشأها الأول، لا يرد بخطأ ولا يكرر لقطتها
@@ -897,11 +903,6 @@ export async function cohortSave(a: Admin, b: Body) {
   const saved: any = prev
     ? await writeCohort(db.from('cohorts').update(row).eq('id', prev.id).select(COHORT_COLS).single())
     : await writeCohort(db.from('cohorts').insert(row).select(COHORT_COLS).single(), 'تعذّر إنشاء الدفعة');
-  // تغيير قائد الدفعة يُسقط اعتماد النائب آليًا، والنائب الذي صار قائدًا يعود عضو اطلاع (فرق الخبراء، المرحلة 1)
-  if (prev && 'advisor_expert_id' in row && (row.advisor_expert_id || null) !== (prev.advisor_expert_id || null)) {
-    const { onLeadChange } = await import('./team.ts');
-    await onLeadChange(a, prev, row.advisor_expert_id || null);
-  }
   let teamAudit: { before: any[] | null; after: any[] } | null = null;
   let keptDeputy: string | null = null;
   if (team) {

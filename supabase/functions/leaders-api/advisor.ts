@@ -369,7 +369,8 @@ export const teamOpen = (c: any) => !!c && c.team_enabled === true && c.status !
  *  own: myParticipantIds إن قرأه المستدعي، فلا يُعاد حسابه */
 // journey-guard: النطاق بمعرّف الخبير، وكل مستدعٍ له يمر بـjourneyApproved أو requireJourney قبله (كما myParticipantIds)،
 // والدور لكل مشارك بعده من initiativeRolesFor التي ترفض غير المعتمد
-export async function myTeamParticipantIds(expertId: string, own?: string[]): Promise<string[]> {
+// out.memberships: صفوف عضويته المقروءة هنا، يعيد المستدعي استعمالها (initiative-list) بدل قراءتها ثانية
+export async function myTeamParticipantIds(expertId: string, own?: string[], out?: { memberships?: any[] }): Promise<string[]> {
   const base = own ?? await myParticipantIds(expertId);
   const busy = () => { throw new Fail(TEAM_BUSY, 503, 'busy'); };
   // فحص رخيص أولًا: الدفعات المفعّلة وحدها وعضويته، فمن ليس في فريق مفعّل (الغالب) لا يقرأ الدفعات كلها ولا التسجيلات.
@@ -381,6 +382,7 @@ export async function myTeamParticipantIds(expertId: string, own?: string[]): Pr
       return (r.data || []) as any[];
     }),
   ]);
+  if (out) out.memberships = rows;
   const member = new Set(rows.map((m: any) => m.cohort_id));
   if (!enabled.some((c: any) => teamOpen(c) && (c.advisor_expert_id === expertId || member.has(c.id)))) return base;
   // انتماء غير المسجَّلين يحتاج الدفعات كلها (cohortOf)، فتُقرأ حين يوجد فريق مفعّل وحده
@@ -476,13 +478,15 @@ async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | n
     const read = extra.filter((id) => roles.get(id)?.role && !canDecide(roles.get(id)!.role));
     const decide = extra.filter((id) => roles.get(id)?.role === 'deputy_approved');
     const submitted = async (ids: string[]) => {
-      let n = 0;
-      for (let i = 0; i < ids.length; i += 150) {
-        const { count, error } = await db.from('capstones').select('participant_id', { count: 'exact', head: true }).in('participant_id', ids.slice(i, i + 150)).eq('status', 'submitted');
+      // الدفعات متوازية لا متتابعة: فريق بألف مبادرة لا يضيف سبع رحلات متتالية إلى كل فتح للرئيسية
+      const chunks: string[][] = [];
+      for (let i = 0; i < ids.length; i += 150) chunks.push(ids.slice(i, i + 150));
+      const counts = await Promise.all(chunks.map(async (part) => {
+        const { count, error } = await db.from('capstones').select('participant_id', { count: 'exact', head: true }).in('participant_id', part).eq('status', 'submitted');
         if (error) throw error;
-        n += count || 0;
-      }
-      return n;
+        return count || 0;
+      }));
+      return counts.reduce((a, b) => a + b, 0);
     };
     const [to_read, to_decide] = await Promise.all([submitted(read), submitted(decide)]);
     return { to_read, to_decide };

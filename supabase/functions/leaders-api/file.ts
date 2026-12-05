@@ -489,14 +489,28 @@ async function requireTeamOfDoc(e: any, pid: string) {
 async function requireDeciderOfDoc(e: any, pid: string): Promise<'advisor' | 'deputy'> {
   if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
   const t = await teamRoleForDoc(e, pid);
-  if (!t.sees) throw new Fail('المسيرة لمستشار المشارك المسند وحده', 403);
+  if (!t.sees) throw new Fail((await import('./advisor.ts')).notDeciderAr(null), 403);
   if (!t.decides) throw new Fail((await import('./advisor.ts')).notDeciderAr((t as any).x), 403, 'not_decider');
   return t.as as 'advisor' | 'deputy';
 }
 export async function capstoneJourney(e: any, b: Body) {
   const pid = String(b.participant_id || '');
-  await requireTeamOfDoc(e, pid);
-  return { success: true, journey: await docJourneyFor(pid, 'staff'), compare: await compareFor(pid, b.from || null, b.to || null).catch((e) => { if (b.from && b.to) throw e; console.error('capstone compare:', e); return null; }), rubric: await reviewRubricFor(pid).catch(() => null) };
+  const t = await requireTeamOfDoc(e, pid);
+  const journey = await docJourneyFor(pid, 'staff');
+  const compare = await compareFor(pid, b.from || null, b.to || null).catch((e) => { if (b.from && b.to) throw e; console.error('capstone compare:', e); return null; });
+  // دوره وهل يقرّر كما في الوثيقة: المعيار (لتقييم خط الأساس) للمقرِّر وحده، ولغيره المسيرة بلا بريد أصحابها (الحد الأدنى)
+  const team = t.role ? { my_role: t.role, can_decide: t.decides } : {};
+  if (!t.decides) return { success: true, ...team, journey: withoutEmails(journey), compare };
+  return { success: true, ...team, journey, compare, rubric: await reviewRubricFor(pid).catch(() => null) };
+}
+// قيم البريد في المسيرة لعضو الاطلاع والنائب غير المعتمد تُحذف، ويبقى ما سواها (الدور والتاريخ)
+const EMAILISH = /^[^\s@]+@[^\s@]+$/;
+function withoutEmails(x: any): any {
+  if (Array.isArray(x)) return x.map(withoutEmails);
+  if (!x || typeof x !== 'object') return x;
+  const out: any = {};
+  for (const [k, v] of Object.entries(x)) out[k] = typeof v === 'string' && EMAILISH.test(v.trim()) ? null : withoutEmails(v);
+  return out;
 }
 // ملف أي نسخة محفوظة من لقطتها (المرحلة الرابعة): قراءة، لمن يرى المسيرة، ويُسجَّل الاطلاع باسمه
 export async function capstoneSavedDoc(e: any, b: Body) {

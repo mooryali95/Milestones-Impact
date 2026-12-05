@@ -15,7 +15,7 @@ const ADMIN = { email: 'Boss@Example.test', role: 'admin', method: 'passkey' } a
 const ADMIN2 = { email: 'second@example.test', role: 'admin', method: 'passkey' } as any;
 const ex = (id: string, email: string, extra: Row = {}) => ({ id, full_name: `خبير ${email}`, email, status: 'active', roles: ['advisor'], weekly_hours: 5, committees: [], ...extra });
 
-function world({ roles = true, team = [] as Row[] } = {}) {
+function world({ roles = true, team = [] as Row[], failOn = null as null | ((t: string, op: any) => boolean) } = {}) {
   const tables: Record<string, Row[]> = {
     cohorts: [{ id: C, name: 'الدفعة', status: 'running', is_default: false, organization_id: null, advisor_expert_id: LEAD, team_enabled: false }],
     experts: [ex(LEAD, 'lead@example.test'), ex(DEP, 'dep@example.test'), ex(REV, 'rev@example.test'), ex(GRP, 'grp@example.test'), ex(OTHER, 'other@example.test')],
@@ -24,7 +24,7 @@ function world({ roles = true, team = [] as Row[] } = {}) {
     audit_log: [], expert_requests: [], coaching_sessions: [], mail_queue: [], mail_events: [], app_settings: [], organizations: [], participants: [], enrollments: [], capstones: [],
   };
   const fake = installFake(tables, {
-    fail: (t, op) => (!roles && t === 'cohort_experts' && /team_role|deputy_/.test(String(op.cols) + JSON.stringify(op.value || {})) ? { code: '42703', message: 'column cohort_experts.team_role does not exist' } : null),
+    fail: (t, op) => failOn?.(t, op) ? { code: '08006', message: 'connection lost' } : (!roles && t === 'cohort_experts' && /team_role|deputy_/.test(String(op.cols) + JSON.stringify(op.value || {})) ? { code: '42703', message: 'column cohort_experts.team_role does not exist' } : null),
   });
   return { tables, fake };
 }
@@ -202,4 +202,32 @@ Deno.test('اعتماد النائب: يُرفض إن صار خبير مجموع
   const t = await TM.cohortTeam({ cohort_id: C }, ADMIN);
   assertEquals((t as any).rows.find((x: any) => x.expert_id === DEP)?.decides_for, 0, 'الفريق غير مفعّل: النائب لا يقرّر');
   assert(tables.cohort_experts.length > 0);
+});
+
+Deno.test('تغيير القائد يفشل مغلقًا: تعذّر قراءة النائب يوقف التغيير (503) فلا يبقى اعتماد تحت قائد جديد، وكذلك سحب الأهلية', async () => {
+  let down = false;
+  const dep = { expert_id: DEP, team_role: 'deputy', deputy_assigned_by: 'x@example.test', deputy_approved_by: 'y@example.test', deputy_approved_at: '2026-11-01T00:00:00Z' };
+  const { tables } = world({ team: [dep, { expert_id: OTHER }], failOn: (t, op) => down && t === 'cohort_experts' && op.kind === 'select' && /deputy_assigned_by/.test(String(op.cols)) });
+  down = true;
+  assertEquals(await codeOf(withNet(() => TM.teamAdd(ADMIN, { cohort_id: C, expert_id: OTHER, role: 'advisor', scope: 'advisor' }))), '503:busy');
+  assertEquals(tables.cohorts[0].advisor_expert_id, LEAD);
+  assertEquals(await codeOf(P.cohortSave(ADMIN, { id: C, name: 'الدفعة', advisor_expert_id: OTHER })), '503:busy');
+  assertEquals(tables.cohorts[0].advisor_expert_id, LEAD);
+  assertEquals(await codeOf(TM.onEligibilityLost(ADMIN.email, DEP)), '503:busy');
+  assertEquals(row(tables, DEP)?.deputy_approved_at, '2026-11-01T00:00:00Z');
+  down = false;
+  await withNet(() => TM.teamAdd(ADMIN, { cohort_id: C, expert_id: OTHER, role: 'advisor', scope: 'advisor' }));
+  assertEquals(tables.cohorts[0].advisor_expert_id, OTHER);
+  assertEquals(row(tables, DEP)?.deputy_approved_at, null);
+});
+
+Deno.test('اعتماد نائب بلا مُسنِد معروف يُرفض (no_assigner)، والدفعة المغلقة لا تُفعَّل ولا يُعرض لها would_see', async () => {
+  const { tables } = world({ team: [{ expert_id: DEP, team_role: 'deputy', deputy_assigned_by: null }] });
+  assertEquals(await codeOf(TM.deputyApprove(ADMIN2, { cohort_id: C, expert_id: DEP, approve: true })), '409:no_assigner');
+  assertEquals(row(tables, DEP)?.deputy_approved_at ?? null, null);
+  tables.cohorts[0].status = 'closed';
+  const v: any = await TM.cohortTeam({ cohort_id: C });
+  assert(v.rows.every((r: Row) => !('would_see' in r)));
+  assertEquals(await codeOf(TM.teamEnable(ADMIN, { cohort_id: C, enabled: true, confirm: true })), '409:cohort_closed');
+  assertEquals(tables.cohorts[0].team_enabled, false);
 });

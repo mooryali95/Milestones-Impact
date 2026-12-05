@@ -49,26 +49,27 @@ async function baseSet(scope: ListScope) {
     // journey-guard: xp.capstones وxp.capstones-export خارج XP_NO_JOURNEY، فيرفض الموجّه من لا خدمة رحلة له قبل الوصول هنا
     // نطاق المبادرات (فرق الخبراء، المرحلة 1): مشاركوه ومشاركو دفعاته المفعّلة الفريق، ولكل صف دوره (computed)
     const own = await myParticipantIds(scope.expertId);
-    const ids = await myTeamParticipantIds(scope.expertId, own);
-    if (!ids.length) return { people: [], caps: [], cards: [], own: new Set<string>() };
+    const got: { memberships?: any[] } = {};
+    const ids = await myTeamParticipantIds(scope.expertId, own, got);
+    if (!ids.length) return { people: [], caps: [], cards: [], own: new Set<string>(), memberships: got.memberships };
     const [people, caps, cards] = await Promise.all([
       allFor(ids, () => listed(db.from('participants').select(P_COLS)).order('id'), 'id'),
       allFor(ids, () => db.from('capstones').select(C_COLS).order('participant_id')),
       allFor(ids, () => charterQ().order('id')),
     ]);
-    return { people, caps, cards, own: new Set<string>(own) };
+    return { people, caps, cards, own: new Set<string>(own), memberships: got.memberships };
   }
   const [people, caps, cards] = await Promise.all([
     all((f, t) => listed(db.from('participants').select(P_COLS)).order('id').range(f, t), msg),
     all((f, t) => db.from('capstones').select(C_COLS).order('participant_id').range(f, t), msg),
     all((f, t) => charterQ().order('id').range(f, t), msg),
   ]);
-  return { people, caps, cards, own: null as Set<string> | null };
+  return { people, caps, cards, own: null as Set<string> | null, memberships: undefined as any[] | undefined };
 }
 
 // الحقول المحسوبة لكل صف في الذاكرة: المرحلة والجهة والدفعة والمراجع ومنذ متى ينتظر. legacy: ما بدأ وحده
 async function computed(scope: ListScope, legacy: boolean) {
-  const { people, caps, cards, own: ownIds } = await baseSet(scope);
+  const { people, caps, cards, own: ownIds, memberships } = await baseSet(scope);
   const cap = new Map(caps.map((c: Row) => [c.participant_id, c]));
   const card = new Set(cards.map((c: Row) => c.participant_id));
   const base = (people as Row[]).filter((p) => !legacy || cap.has(p.id) || card.has(p.id));
@@ -87,7 +88,7 @@ async function computed(scope: ListScope, legacy: boolean) {
     if (!adv && teamAdded) throw new Fail('تعذّر قراءة المبادرات الآن، حاول بعد قليل', 503, 'busy');
     if (adv) {
       const { rolesFromResolved, teamMembershipsOf } = await import('./advisor.ts');
-      roles = rolesFromResolved(scope.expertId, adv, (await teamMembershipsOf({ expertId: scope.expertId })).rows);
+      roles = rolesFromResolved(scope.expertId, adv, memberships ?? (await teamMembershipsOf({ expertId: scope.expertId })).rows);
     }
   }
   // إعداد البرنامج لمن قد يكون «بانتظار الراعي»، بالدفعة التي عرفها resolveAdvisors (لا قراءة لكل صف)
