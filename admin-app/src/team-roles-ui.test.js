@@ -108,3 +108,19 @@ describe('من يعتمد قرار الشهادة', () => {
     expect(policyChoice({ policy: { signers: 'all' } })).toBe('all');
   });
 });
+
+// المرحلة 2د: الفصل والحد الأدنى في شاشة الدفعة
+import { MIN_EVALUATIONS_MAX, minEvaluationsAr, policyExtras, SEPARATION_OPTIONS } from './team.js';
+describe('سياسة الدفعة: الفصل والحد الأدنى (2د)', () => {
+  it('الافتراض warn و0، ويُقرأ المحفوظ', () => {
+    expect(policyExtras({ policy: { signers: 'any' } })).toEqual({ separation: 'warn', min_evaluations: 0 });
+    expect(policyExtras({ policy: { signers: 'any', separation: 'block', min_evaluations: 2 } })).toEqual({ separation: 'block', min_evaluations: 2 });
+    expect(policyExtras(null)).toEqual({ separation: 'warn', min_evaluations: 0 });
+  });
+  it('خياران للفصل وحد حتى 5 بنص محايد', () => {
+    expect(SEPARATION_OPTIONS.map(([k]) => k)).toEqual(['warn', 'block']);
+    expect(MIN_EVALUATIONS_MAX).toBe(5);
+    expect(minEvaluationsAr(0)).toBe('بلا حد');
+    expect(minEvaluationsAr(2)).toMatch(/2/);
+  });
+});

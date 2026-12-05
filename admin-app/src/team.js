@@ -144,6 +144,14 @@ export const POLICY_OPTIONS = Object.freeze([
 const PROGRAM_METHOD_AR = { expert: 'خبير واحد', committee_majority: 'أغلبية فريق الاعتماد', committee_unanimous: 'إجماع فريق الاعتماد' };
 // القيمة المختارة في الواجهة: سياسة الدفعة، وإلا program
 export const policyChoice = (ap) => ap?.policy?.signers || 'program';
+// المرحلة 2د: الفصل بين من قيّم ومن اعتمد، والحد الأدنى للتقييمات المستقلة. يُعرضان مع سياسة الدفعة وحدها
+export const SEPARATION_OPTIONS = Object.freeze([
+  ['warn', 'تنبيه', 'من قيّم يعتمد بعد تأكيد، ويُسجَّل ذلك'],
+  ['block', 'منع', 'من قيّم لا يكون المعتمِد الوحيد؛ يعتمده عضو آخر'],
+]);
+export const MIN_EVALUATIONS_MAX = 5;
+export const policyExtras = (ap) => ({ separation: ap?.policy?.separation === 'block' ? 'block' : 'warn', min_evaluations: Number(ap?.policy?.min_evaluations) || 0 });
+export const minEvaluationsAr = (n) => (n ? `${n} على الأقل قبل رفع التقييم الختامي` : 'بلا حد');
 // سطر الحال تحت العنوان: إلزام لم يُختر، أو موروث من البرنامج بطريقته، أو مُعدَّل لهذه الدفعة
 export function policyStatusAr(ap) {
   if (!ap?.ready) return '';

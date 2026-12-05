@@ -236,6 +236,8 @@ function FinalEval({ pid, f, advisor, reload }) {
     setBusy(true);
     const r = await xpCall(action, { participant_id: pid, ...body });
     setBusy(false);
+    // 2د: من قيّم في دفعة فصلها «تنبيه» يؤكد صراحة ثم يُعاد الصوت نفسه بتأكيده
+    if (!r.success && r.code === 'self_approve_confirm' && !body.confirm_self) { if (await askConfirm(r.message, { ok: 'أؤكد الاعتماد' })) run(action, { ...body, confirm_self: true }, ok); return; }
     if (!r.success) { say(r.message, true); if (r.code === 'stale') reload(); return; }   // سبقه غيره بقرار: يرى القرار الحالي
     say(ok); reload();
   };

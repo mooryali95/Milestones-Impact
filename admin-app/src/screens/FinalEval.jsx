@@ -49,6 +49,8 @@ export function FinalEvalCard({ participantId, canWrite }) {
     setBusy(true);
     const r = await L(action, { participant_id: participantId, ...body });
     setBusy(false);
+    // 2د: من قيّم في دفعة فصلها «تنبيه» يؤكد صراحة ثم يُعاد الصوت نفسه بتأكيده
+    if (!r.success && r.code === 'self_approve_confirm' && !body.confirm_self) { if (await confirm(r.message, { ok: 'أؤكد الاعتماد' })) run(action, { ...body, confirm_self: true }, ok); return; }
     if (!r.success) { toast(r.message); if (r.code === 'stale') load(); return; }   // سبقه غيره بقرار: يرى القرار الحالي
     toast(r.notice || (typeof ok === 'function' ? ok(r) : ok)); load();   // notice: حال الشهادة حين يكتمل الاعتماد (صدرت، أو تنتظر الاسم، أو حُجبت، أو تعذّرت)
   };
