@@ -6,6 +6,8 @@
 // ما ينقص الرسم يُقال بزر يفتح الفصل الذي يُكمله.
 import React, { useEffect, useMemo, useState } from 'react';
 import { call } from '../api.js';
+import { ErrorBox } from '../ui.jsx';
+import { importView } from '../reload-view.js';
 import { countAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 // الشاشة الضيقة: جانت مضغوط بعمود أسماء ثابت خارج التمرير، فلا يفقد المشارك اسم الصف وهو يمرر
@@ -22,17 +24,24 @@ function useNarrow() {
   return narrow;
 }
 
+export const VIZ_LOAD_ERR = 'تعذّر تحميل الرسوم الآن. تحقق من اتصالك ثم حاول مرة أخرى.';
+
 // editable: الوثيقة قابلة للتعديل (مسودة أو معادة)، فيظهر زر فتح الفصل. status: حالتها، وبعد الاعتماد النهائي لا يُطلب إكمال
 export default function Visuals({ initiative, sections, onBack, onOpenChapter, editable = false, status = null }) {
   const narrow = useNarrow();
   const [doc, setDoc] = useState(null);
   const [lib, setLib] = useState(null);
   const [tab, setTab] = useState('gantt');
+  // ملف الرسوم يُحمَّل عند الطلب بالمسار المشترك (importView): محاولة ثانية، ثم إعادة تحميل واحدة إلى القسم إن حذف نشر جديد
+  // الملف القديم. إن سبقتها إعادة قريبة أو كان انقطاعًا يُعرض التعذر بإعادة محاولة لا بدوّارة بلا نهاية
+  const [libErr, setLibErr] = useState(false);
+  const loadLib = () => { setLibErr(false); importView(() => import('../../../src/lib/brand/visuals.js')).then(setLib, () => setLibErr(true)); };
   useEffect(() => {
     call('capstone.doc').then(setDoc);
-    import('../../../src/lib/brand/visuals.js').then(setLib);
+    loadLib();
   }, []);
   const model = useMemo(() => (lib && doc?.success ? lib.scheduleModel(doc.doc) : null), [lib, doc]);
+  if (libErr) return <div className="viz-page"><button className="link small" onClick={onBack}>→ وثيقة مبادرتك</button><ErrorBox message={VIZ_LOAD_ERR} onRetry={loadLib} /></div>;
   if (!doc || !lib) return <div className="center-load"><div className="spinner" /></div>;
   if (!doc.success) return <div className="alert err">{doc.message}</div>;
 

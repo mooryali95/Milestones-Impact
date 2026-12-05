@@ -30,5 +30,9 @@ export const viewHref = () => (typeof location === 'undefined' ? null : urlForVi
 /** إعادة تحميل واحدة إلى القسم المطلوب (opts تمرر إلى reloadOnce، للاختبار) */
 export const reloadToView = (opts = {}) => reloadOnce({ to: viewHref, ...opts });
 
+/** استيراد عند الطلب (مكتبة أو قسم): محاولة ثانية، ثم إعادة تحميل واحدة إلى القسم المطلوب. يرفض إن سبقتها إعادة قريبة
+ * فتعرض الشاشة رسالتها بزر إعادة المحاولة */
+export const importView = (load) => retryImport(load, { reloadPage: (o) => reloadToView(o) });
+
 /** شاشة كسولة: محاولة ثانية، ثم إعادة تحميل واحدة إلى القسم المطلوب */
-export const lazyView = (load) => lazy(() => retryImport(load, { reloadPage: (o) => reloadToView(o) }));
+export const lazyView = (load) => lazy(() => importView(load));

@@ -68,3 +68,24 @@ describe('استيراد المشاركين: التحقق', () => {
     expect(out.map((r) => r.line)).toEqual([4, null]);
   });
 });
+
+// تدقيق 2026-12-05: القسمة بالفاصلة وحدها كانت تقطع الخلية المنصّصة التي فيها فاصلة (RFC 4180)
+describe('استيراد المشاركين: الخلايا المنصّصة', () => {
+  it('الفاصلة داخل التنصيص من نص الخلية، و"" علامة تنصيص واحدة', () => {
+    const rows = parseImport('الاسم,البريد,المسمى\n"الأحمد, سارة",sara@example.sa,"مديرة ""المشاريع"", الرياض"');
+    expect(rows).toEqual([{ line: 2, full_name: 'الأحمد, سارة', email: 'sara@example.sa', phone: '', job_title: 'مديرة "المشاريع", الرياض' }]);
+  });
+  it('السطر الجديد داخل خلية منصّصة لا يقطع الصف، ورقم السطر للصف التالي صحيح', () => {
+    const rows = parseImport('"عمر\nعلي",omar@example.sa\nسارة الأحمد,sara@example.sa');
+    expect(rows.map((r) => [r.line, r.full_name, r.email])).toEqual([[1, 'عمر\nعلي', 'omar@example.sa'], [3, 'سارة الأحمد', 'sara@example.sa']]);
+  });
+  it('الفاصلة المنقوطة والجدولة مع خلية منصّصة فيها فاصل آخر', () => {
+    expect(parseImport('"علي; محمد";ali@example.sa;"مهندس, أول"')[0]).toMatchObject({ full_name: 'علي; محمد', email: 'ali@example.sa', job_title: 'مهندس, أول' });
+    expect(parseImport('"علي\tمحمد"\tali@example.sa')[0]).toMatchObject({ full_name: 'علي\tمحمد', email: 'ali@example.sa' });
+  });
+  it('علامة تنصيص في وسط الخلية حرف عادي، والتي لا تُغلق لا تبتلع الصفوف بعدها', () => {
+    expect(parseImport('سارة "أم علي",sara@example.sa')[0]).toMatchObject({ full_name: 'سارة "أم علي"', email: 'sara@example.sa' });
+    const rows = parseImport('"سارة,sara@example.sa\nعمر علي,omar@example.sa');
+    expect(rows.map((r) => [r.line, r.email])).toEqual([[1, 'sara@example.sa'], [2, 'omar@example.sa']]);
+  });
+});

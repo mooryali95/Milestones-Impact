@@ -7,8 +7,11 @@ import { useEffect, useState } from 'react';
 
 export const CTXS = ['contacts', 'leaders', 'matrix', 'planner', 'sspdf', 'visits', 'ecosystem'];
 
+// «%» معيبة في رابط ملصوق أو محرر باليد ترمي URIError فتسقط اللوحة كلها: الجزء المعيب يبقى كما هو
+const decodePart = (x) => { try { return decodeURIComponent(x); } catch { return x; } };
+
 export function parseRoute(hash) {
-  const [ctx, tab, ...rest] = String(hash || '').split('?')[0].replace(/^#\/?/, '').split('#')[0].split('/').map((x) => decodeURIComponent(x));
+  const [ctx, tab, ...rest] = String(hash || '').split('?')[0].replace(/^#\/?/, '').split('#')[0].split('/').map(decodePart);
   if (!CTXS.includes(ctx)) return { ctx: null, tab: null, id: null };
   return { ctx, tab: tab || null, id: rest.join('/') || null };
 }

@@ -14,8 +14,8 @@ import { useHallTimer, timerLabel } from '../../../shared/hall/HallTimer.jsx';
 import { HALL_ATTEND_SHARE, HALL_TEAM_TASK_AR, HALL_STAGE_AR } from '../../../supabase/functions/leaders-api/hall.js';
 import PeerRequests from './PeerRequests.jsx';
 import { isFeatureOff } from '../features.js';
+import { hallPending } from '../hall-pending.js';
 
-const PENDING_KEY = 'mi_leaders_hall_pending';
 const HALL_RETRY_MS = 800;
 
 // قاعة نموذجية للمعاينة فقط (لا تتصل بالخادم): جولة بفرقها الأربعة وقائدها وشخصيتها الافتراضية
@@ -35,7 +35,8 @@ function hallAttended(nowPresent) {
   try { if (nowPresent) localStorage.setItem(ATTENDED_KEY, '1'); return localStorage.getItem(ATTENDED_KEY) ? 1 : 0; } catch { return nowPresent ? 1 : 0; }
 }
 
-export default function Hall({ onBack, onHidden }) {
+// userId: صاحب الجلسة، فالإجابة المعلقة على الجهاز تُحفظ وتُقرأ تحت مفتاحه وحده (hall-pending.js)
+export default function Hall({ onBack, onHidden, userId = null }) {
   const [v, setV] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -45,22 +46,27 @@ export default function Hall({ onBack, onHidden }) {
   const [receipt, setReceipt] = useState(null);   // { sentence_id, state: 'sent' | 'pending' }
   // إجابة رفضها الخادم (كُشفت، أو تبدلت الجملة، أو انتهى الوقت) لا تبقى على الشاشة كأنها حُفظت: يُعاد رسم الإجابة من آخر ما استلمه
   const [rejected, setRejected] = useState(0);
-  const pending = useRef(null);
+  const saved = hallPending(userId);
+  // تُقرأ مرة قبل أول تحميل، فالتحميل الأول يعيد إرسالها
+  const pending = useRef(undefined);
+  if (pending.current === undefined) pending.current = saved.get();
   const send = useCallback(async (payload) => {
     const r = await call('katon.answer', payload);
-    if (r.success) { pending.current = null; try { localStorage.removeItem(PENDING_KEY); } catch { /* وضع خاص */ } setReceipt({ sentence_id: payload.sentence_id, state: 'sent' }); return r; }
+    if (r.success) { pending.current = null; saved.clear(); setReceipt({ sentence_id: payload.sentence_id, state: 'sent' }); return r; }
     if (r.code === 'network' || r.code === 'busy') {
-      pending.current = payload; try { localStorage.setItem(PENDING_KEY, JSON.stringify(payload)); } catch { /* وضع خاص */ }
+      pending.current = payload; saved.set(payload);
       setReceipt({ sentence_id: payload.sentence_id, state: 'pending' });
-    } else { pending.current = null; try { localStorage.removeItem(PENDING_KEY); } catch { /* وضع خاص */ } setReceipt(null); }
+    } else { pending.current = null; saved.clear(); setReceipt(null); }
     return r;
-  }, []);
-  useEffect(() => { try { pending.current = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null'); } catch { pending.current = null; } }, []);
+  }, [userId]);
   const fails = useRef(0);
   const [pollErr, setPollErr] = useState('');
   const gone = useRef(false);
-  const load = useCallback(async (force) => {
-    if (gone.current) return;
+  // تحميل واحد في كل لحظة: السؤال الدوري لا يبدأ وتحميل سابق لم يعد (لا تُرسل الإجابة المعلقة مرتين ولا يرجع رقم النسخة)،
+  // والتحميل المفروض (بعد إجراء أو إعادة محاولة) يُعاد مرة بعد انتهاء الجاري فلا يضيع
+  const inflight = useRef(false);
+  const queued = useRef(false);
+  const loadOnce = useCallback(async (force) => {
     const r = await call('hall.state', { since: force ? 0 : ver.current });
     // رفض نهائي لا عارض: لا إعادة محاولة ولا رسالة خطأ
     if (isFeatureOff(r)) { gone.current = true; (onHidden || onBack)?.(); return; }
@@ -75,6 +81,13 @@ export default function Hall({ onBack, onHidden }) {
     ver.current = r.session?.version || 0;
     setV(r);
   }, [send, onHidden, onBack]);
+  const load = useCallback(async (force) => {
+    if (gone.current) return;
+    if (inflight.current) { if (force) queued.current = true; return; }
+    inflight.current = true;
+    try { await loadOnce(force); } finally { inflight.current = false; }
+    if (queued.current && !gone.current) { queued.current = false; await load(true); }
+  }, [loadOnce]);
   const period = pollPeriod(v);
   const left = useHallTimer(v);
   useEffect(() => { load(true); }, [load]);

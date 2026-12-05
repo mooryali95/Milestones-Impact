@@ -512,6 +512,11 @@ export async function bookingWebhook(provider: string, raw: string, headers: Hea
       .eq('external_id', e.external_id).in('status', ['booked', 'requested']);
     return { success: true };
   }
+  // حجز أُغلق (أُلغي أو سُجّل حضوره أو غيابه) لا يعيده «إنشاء» يصل متأخرًا أو مكررًا: منصات الحجز لا تضمن ترتيب الأحداث،
+  // وكان upsert بـstatus='booked' يحيي الملغى (فيصله تذكير بموعد لا وجود له) ويمحو قرار الحضور. والمعرّف لا يتكرر لحجز جديد
+  // (إعادة الجدولة بمعرّف جديد)، فالصف المغلق يبقى كما هو
+  const { data: same } = await db.from('coaching_sessions').select('status').eq('external_id', e.external_id).maybeSingle();
+  if (same && !['booked', 'requested'].includes(same.status)) return { success: true, ignored: 'closed' };
   const ref = parseRef(e.ref);
   const { data: known } = await db.from('coaching_sessions').select('participant_id, requirement_id').eq('external_id', e.previous_id || e.external_id).maybeSingle();
   const target = ref || known;

@@ -5,7 +5,7 @@
 import React, { useMemo, useState } from 'react';
 import { L } from '../leaders.js';
 import { useEscape } from '../ui.jsx';
-import { checkImport, IMPORT_MAX, IMPORT_STATUS_AR, importCounts, importLimitIssue, parseImport } from '../../../supabase/functions/leaders-api/import.js';
+import { checkImport, decodeImportFile, IMPORT_MAX, IMPORT_STATUS_AR, importCounts, importLimitIssue, parseImport } from '../../../supabase/functions/leaders-api/import.js';
 
 const TONE = { ok: 'ok', created: 'ok', invalid: 'warn', duplicate: 'warn', failed: 'warn', exists: '' };
 
@@ -15,6 +15,7 @@ export default function ImportParticipants({ orgs, onClose }) {
   const [server, setServer] = useState(null);   // رد الخادم: معاينة (dry_run) أو نتيجة الإضافة
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [note, setNote] = useState('');   // ملف بترميز غير UTF-8 قُرئ بترميز Windows العربي: تنبيه بمراجعة الأسماء
   useEscape(() => onClose(!!server && !server.dry_run));
 
   const parsed = useMemo(() => parseImport(text), [text]);
@@ -24,7 +25,7 @@ export default function ImportParticipants({ orgs, onClose }) {
   const rows = server?.rows || local;
   const counts = server?.counts || importCounts(local);
   const done = server && !server.dry_run;
-  const edit = (v) => { setText(v); setServer(null); setError(''); };
+  const edit = (v) => { setText(v); setServer(null); setError(''); setNote(''); };
 
   const run = async (dry) => {
     setBusy(true); setError('');
@@ -34,7 +35,15 @@ export default function ImportParticipants({ orgs, onClose }) {
     // الواجهة قد تسبق نشر الخادم: الرسالة تقول ما يحدث بدل «إجراء غير معروف»
     else setError(r.code === 'unknown_action' ? 'الاستيراد يعمل بعد نشر تحديث الخادم. أضف المشاركين واحدًا واحدًا حتى ذلك.' : r.message || 'تعذّر التنفيذ');
   };
-  const onFile = async (e) => { const f = e.target.files?.[0]; if (f) edit(await f.text()); };
+  // الملف يُقرأ بايتات ويُفك ترميزه صراحة (decodeImportFile)، فلا يمر ملف Windows العربي رموزًا مشوهة بلا تنبيه
+  const onFile = async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const d = decodeImportFile(new Uint8Array(await f.arrayBuffer()));
+    edit(d.text);
+    if (d.note) setNote(d.note);
+    if (d.error) setError(d.error);
+  };
 
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && onClose(done)}>
@@ -67,6 +76,7 @@ export default function ImportParticipants({ orgs, onClose }) {
           </>
         )}
         {text.trim() && !parsed.length && <p className="la-err" role="alert">لم أجد صفًا فيه بريد صحيح.</p>}
+        {note && !done && <p className="la-import-hint" role="status">{note}</p>}
         {over && !done && <p className="la-err" role="alert">{over}</p>}
         {error && <p className="la-err" role="alert">{error}</p>}
         <div className="la-row">

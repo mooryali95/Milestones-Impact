@@ -9,6 +9,7 @@ import { call } from '../api.js';
 import { DEV_PLAN_FIELD } from '../../../supabase/functions/leaders-api/doc-loop.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { ErrorBox, isoLtr } from '../ui.jsx';
+import { importView } from '../reload-view.js';
 import { drafts, useUnsavedGuard } from '../unsaved.js';
 import { createAutosave, restoreBackup } from '../autosave.js';
 import { canStart, GUIDANCE_AR, GUIDANCE_PREFS, guidanceView, guideFor, nearExample, readGuidancePref, starterFor, takeWhyOnce, untouchedStarters, writeGuidancePref } from '../guide.js';
@@ -285,9 +286,13 @@ function DepCell({ value, own, codes, level, locked, label, onChange }) {
   );
 }
 
-function SchedulePreview({ f, rows }) {
+export function SchedulePreview({ f, rows }) {
   const [lib, setLib] = useState(null);
-  useEffect(() => { import('../../../src/lib/brand/visuals.js').then(setLib); }, []);
+  // المعاينة إضافة لا تمنع الكتابة: تعذّر ملف الرسوم سطر بإعادة محاولة، والجدول يعمل كما هو
+  const [libErr, setLibErr] = useState(false);
+  const loadLib = () => { setLibErr(false); importView(() => import('../../../src/lib/brand/visuals.js')).then(setLib, () => setLibErr(true)); };
+  useEffect(() => { loadLib(); }, []);
+  if (libErr && f) return <section className="sched-preview" aria-label="معاينة المخطط الزمني"><ErrorBox message="تعذّر تحميل معاينة المخطط الآن. جدولك لا يتأثر، وحاول مرة أخرى." onRetry={loadLib} /></section>;
   if (!lib || !f) return null;
   const v = lib.ganttFromTable(f.columns, Array.isArray(rows) ? rows : []);
   if (!v.svg) return null;
