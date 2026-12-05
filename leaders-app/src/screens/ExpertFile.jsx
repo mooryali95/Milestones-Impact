@@ -236,7 +236,7 @@ function FinalEval({ pid, f, advisor, reload }) {
     setBusy(true);
     const r = await xpCall(action, { participant_id: pid, ...body });
     setBusy(false);
-    if (!r.success) return say(r.message, true);
+    if (!r.success) { say(r.message, true); if (r.code === 'stale') reload(); return; }   // سبقه غيره بقرار: يرى القرار الحالي
     say(ok); reload();
   };
   const effective = adj.decision?.value || live.suggested;
