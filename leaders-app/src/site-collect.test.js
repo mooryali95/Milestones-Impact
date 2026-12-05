@@ -319,7 +319,7 @@ describe('ترحيل 20261130100000_site_analytics_edge', () => {
 
   it('التقرير بالمرشحات: الفئة والقناة والجهاز والمسار والحدث، والسابقة بالإجماليات وحدها', async () => {
     const db = await fresh();
-    // الأوقات في منتصف يوم الرياض الجاري، فلا يقسم منتصف الليل زائرًا واحدًا على يومين فيُعدّ مرتين
+    // الأوقات من منتصف يوم الرياض الجاري، لا من now(): الزائر يُعد لكل يوم رياض، فزيارة تعبر منتصف ليل الرياض (21:00Z) كانت تُعد زائرين
     await db.exec(`insert into public.page_views (site, path, visit_id, event, source, traffic_class, confidence, device_class, utm_source, visitor_day, country, net_type, created_at) values
       ('mi-home', '/', 'h1', 'view', 'edge', 'human', 60, 'mobile', 'whatsapp', 'aaaaaaaaaaaaaaaa', 'SA', 'residential', ((date_trunc('day', now() at time zone 'Asia/Riyadh') + interval '12 hours') at time zone 'Asia/Riyadh') - interval '1 hour'),
       ('mi-home', '/pricing.html', 'h1', 'view', 'edge', 'human', 60, 'mobile', null, 'aaaaaaaaaaaaaaaa', 'SA', 'residential', ((date_trunc('day', now() at time zone 'Asia/Riyadh') + interval '12 hours') at time zone 'Asia/Riyadh') - interval '50 minutes'),

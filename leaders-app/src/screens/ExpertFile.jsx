@@ -228,7 +228,7 @@ function FinalEval({ pid, f, advisor, reload }) {
   useEffect(() => { setAdj(f?.record?.adjust || { components: {} }); }, [f?.record?.updated_at, f?.record?.status]);
   if (!f?.live) return null;
   const live = f.live, rec = f.record, status = rec?.status || 'draft';
-  if (!advisor) return <section className="card stack" aria-label="التقييم الختامي"><h3>التقييم الختامي</h3><p className="muted small">{FINAL_STATUS_AR[status]}{live.score != null ? ` · ${live.score}٪` : ''}{live.decision ? ` · ${FINAL_DECISION_AR[live.decision]}` : ''}{live.partial ? ` · ${METRIC_TIP_AR.partial}${live.partial_note ? ` (${live.partial_note})` : ''}` : ''}. يعتمده مستشار الدفعة.</p></section>;
+  if (!advisor) return <section className="card stack" aria-label="التقييم الختامي"><h3>التقييم الختامي</h3><p className="muted small">{FINAL_STATUS_AR[status]}{live.score != null ? ` · ${live.score}٪` : ''}{live.decision ? ` · ${FINAL_DECISION_AR[live.decision]}` : ''}{live.partial ? ` · ${METRIC_TIP_AR.partial}${live.partial_note ? ` (${live.partial_note})` : ''}` : ''}. الاعتماد للقائد أو نائبه المعتمد.</p></section>;
   const locked = status === 'approved' || status === 'pending';
   const setComp = (k, field, val) => setAdj({ ...adj, components: { ...adj.components, [k]: { ...(adj.components?.[k] || {}), [field]: val } } });
   const clearComp = (k) => { const c = { ...adj.components }; delete c[k]; setAdj({ ...adj, components: c }); };
@@ -425,6 +425,19 @@ export default function ExpertFile({ id, onBack, onChanged }) {
   if (!d) return <FileSkeleton />;
   if (!d.success) return <div className="page narrow"><ErrorBox message={d.message} onRetry={load} /><button className="link small" onClick={onBack}>→ مشاركوك</button></div>;
   const p = d.participant, advisor = d.scope === 'advisor';
+  // النائب المعتمد ببوابة الختامي وحدها: هويته العامة والتقييم الختامي، والخادم لا يرسل غيرهما
+  if (d.scope === 'team') return (
+    <div className="page narrow stack xf">
+      <button className="link small" onClick={onBack}>→ مشاركوك</button>
+      <section className="card stack">
+        <p className="eyebrow">ملف المشارك</p><h1>{p.full_name}{p.is_test && <span className="chip"> حساب اختبار</span>}</h1>
+        <p className="muted small">{[p.job_title, p.organization_name, d.cohort?.name ? cohortAr(d.cohort.name) : null].filter(Boolean).join(' · ')}</p>
+        <span className="chip gold">نائب قائد فريق دفعته</span>
+      </section>
+      {/* المحرَّر بحق الخادم can.final_edit وحده: بلا مفتاح adv_final_edit يصل الملخص فيُعرض للقراءة */}
+      <FinalEval pid={p.id} f={d.final} advisor={!!d.final_decider && !!d.can?.final_edit} reload={changed} />
+    </div>
+  );
   // المرحلة الحالية والرحلة كتلًا من الدالتين نفسيهما اللتين تقرأ منهما رحلة المشارك (currentStages وwithGroups)
   const now = stageNow(d.journey);
   const shape = journeyBlocks(d.journey);
@@ -558,7 +571,7 @@ export default function ExpertFile({ id, onBack, onChanged }) {
       <PeerPending peer={d.peer} advisor={advisor} reload={changed} />
       </div>
       <aside className="xf-aside stack" tabIndex={0} aria-label="التقييم والملاحظات والتواصل">
-        <FinalEval pid={p.id} f={d.final} advisor={advisor} reload={changed} />
+        <FinalEval pid={p.id} f={d.final} advisor={'final_decider' in d ? !!d.final_decider && !!d.can?.final_edit : advisor && d.can?.final_edit !== false} reload={changed} />
         {/* ملف المشارك لمستشار دفعته: أعلامه وملاحظاته من المصدر نفسه الذي تقرؤه الإدارة، وله أن يضيف ملاحظته ويعدّلها */}
         {advisor && <AdvisorNotes pid={id} flags={d.flags} list={d.observations} reload={load} canAdd={d.can?.observe !== false} />}
         <ContactCard p={p} />
