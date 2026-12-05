@@ -44,6 +44,7 @@ body { font-weight: 400; }
 .in-open + * { break-before: avoid; }
 .in-open .n { font: 400 ${TS.display}pt/0.9 "Noto Sans", sans-serif; color: var(--acc); letter-spacing: -.02em; padding-inline-end: 3mm; border-inline-end: 0.4mm solid var(--acc); }
 .in-open .eyebrow { margin-bottom: 1mm; letter-spacing: .12em; font-size: ${TS.footer}pt; color: #5F7176; text-transform: none; opacity: .7; }
+.in-dec .in-open .eyebrow { letter-spacing: 0; font-family: "Noto Kufi Arabic", sans-serif; }
 .in-open h2 { margin: 0; font-weight: 600; font-size: ${TS.chapter}pt; line-height: 1.3; color: #0B272F; }
 .in-open p { margin: 1.5mm 0 0; font-size: ${TS.small}pt; color: #5F7176; line-height: 1.7; }
 .in-open p.ask { font-size: ${TS.h3}pt; color: #0B272F; padding-inline-start: 3mm; border-inline-start: 2pt solid var(--acc); }
@@ -100,7 +101,12 @@ body { font-weight: 400; }
 .in-strip > div { border-top: 0.6mm solid var(--acc); padding-top: 2mm; }
 .in-strip span { display: block; font-size: ${TS.small}pt; color: #2C4148; font-weight: 400; }
 .in-strip b { display: block; font-size: ${TS.h3}pt; font-weight: 500; color: #0B272F; }
-.in-dec .q .in-choices { font-size: ${TS.body}pt; font-weight: 500; margin: 4mm 0 0; color: #0B272F; }
+/* خيارات القرار مربعات يُعلَّم أحدها، وتحتها سطر التوقيع والتاريخ كأوراق مجالس الإدارة (المرحلة 4 من تقرير خبراء الوثيقة) */
+.in-dec .q .in-choices { list-style: none; display: flex; gap: 8mm; flex-wrap: wrap; padding: 0; font-size: ${TS.body}pt; font-weight: 500; margin: 4mm 0 0; color: #0B272F; }
+.in-dec .q .in-choices li { display: inline-flex; align-items: center; gap: 2mm; }
+.in-dec .q .in-choices i { display: inline-block; width: 3.6mm; height: 3.6mm; border: 0.3mm solid #0B272F; border-radius: 0; }
+.in-dec .q .in-sign { display: grid; grid-template-columns: 2fr 1fr; gap: 8mm; margin-top: 7mm; }
+.in-dec .q .in-sign span { display: block; border-top: 0.3mm solid #5F7176; padding-top: 1.2mm; font-size: ${TS.caption}pt; color: #5F7176; }
 .in-dec .in-due { display: block; margin-top: 1.5mm; font-size: ${TS.small}pt; color: #2C4148; }
 .in-dec .in-card i { font-style: normal; font-weight: 500; }
 .in-dec h3 { font-size: ${TS.h3}pt; font-weight: 500; margin: 6mm 0 2.5mm; color: #0B272F; }
@@ -169,6 +175,10 @@ export const LEAN_STYLE = `<style>
 .in-lean-doc .in-dec .in-grid p { line-height: 1.65; margin-top: .4mm; }
 .in-lean-doc .in-dec .in-card { padding: 2.5mm 3mm; }
 .in-lean-doc .in-dec .in-card p { line-height: 1.55; }
+/* بطاقة المبادرة (الشكل الموجز) لوحة كثيفة في صفحاتها المحسوبة (3 إلى 5): خلاياها قصيرة لا قراءة طويلة، فتبقى بالكوفي */
+.in-lean-doc :is(.cp-p, .points li, .callout p, .cp-f li, .tbl td, .in-lead, .in-card p, .in-lean p, .in-grid p) { font-family: "Noto Kufi Arabic", "Noto Sans", sans-serif; }
+/* البطاقة الموجزة بصفحاتها المحسوبة: الخيارات مربعات بلا سطر التوقيع، فلا تفيض صفحة القرار */
+.in-lean-doc .in-dec .q .in-sign { display: none; }
 .in-lean-doc .in-dec .in-grid > div { padding-top: 1.5mm; }
 .in-lean-doc .in-dec > .in-open p { margin-top: 1mm; }
 </style>`;
@@ -294,6 +304,13 @@ export { qrSvg, verifyUrl };
 export const TEXT_MIN_CONTRAST = 4.5;
 export const accentText = (accent) => (accent && contrastRatio(accent) >= TEXT_MIN_CONTRAST ? accent : C.goldText);
 
+// لون الجهة على الغلاف وحده (لوحته وخطه في documentHtml)، والذهبي وحده لكنة المتن كما في تقارير الاستشارات (المرحلة 4)
+export const BODY_ACCENT = C.gold;
+// صفحة القرار في الأشكال الكاملة (لا البطاقة الموجزة بصفحاتها المحسوبة): القيمة («من 9 إلى 1») أكبر من عنوانها كما في ملخصات
+// الاستشارات (المرحلة 4 من تقرير خبراء الوثيقة)، وهي رقم لا نص قراءة فتبقى كوفية
+export const DEC_VALUE_STYLE = `<style>
+.in-dec .in-card p { font-size: ${TS.h3}pt; font-weight: 500; color: #0B272F; font-family: "Noto Kufi Arabic", "Noto Sans", sans-serif; }
+</style>`;
 export function identityOf(m) {
   const org = m.org || null;
   const co = m.cohort_brand || null;
@@ -368,7 +385,8 @@ function institutionalBody(input, options, opt, send) {
   const decision = [
     `<div class="q"><span>${esc(D.decision)}</span><p>${esc(decisionSentenceAr(m.initiative, m.sponsor ? String(m.sponsor).split(/[:：]/)[0].trim() : null))}</p>
       ${decisionStrip.length ? `<div class="in-strip">${decisionStrip.map(([k, v]) => `<div><span>${esc(k)}</span><b>${isRaw(v) ? v.html : esc(v)}</b></div>`).join('')}</div>` : ''}
-      <p class="in-choices">${D.choices.map(esc).join(' · ')}</p>${deadline ? `<small class="in-due">${esc(decisionDeadlineAr(deadline))}</small>` : ''}</div>`,
+      <ul class="in-choices">${D.choices.map((c) => `<li><i aria-hidden="true"></i>${esc(c)}</li>`).join('')}</ul>
+      <div class="in-sign"><span>${esc(D.signature)}</span><span>${esc(D.date)}</span></div>${deadline ? `<small class="in-due">${esc(decisionDeadlineAr(deadline))}</small>` : ''}</div>`,
     grid([[D.issue, val(doc, 'initiative-charter', 'problem')], [D.recommend, recommendation], [D.resources, ask], [D.noDecision, noDecision]]),
     topBenefits.length ? `<h3>${esc(D.benefits)}</h3>${benefitCards(topBenefits.map((b) => ({ ...b, indicator: null })))}` : '',
     topRisks.length ? `<h3>${esc(D.risks)}</h3>${riskCards(topRisks.map((x) => ({ ...x, owner: '' })), true)}` : '',
@@ -543,12 +561,12 @@ function institutionalBody(input, options, opt, send) {
     return `<section class="in-sec${np ? ' np' : ''}" id="${doorId(en)}">${flow ? `<i class="in-keep${soft ? ' wide' : ''}" aria-hidden="true"></i>` : ''}<header class="in-open"><span class="n">${doorNo(en, i)}</span><div>${send ? '' : `<span class="eyebrow">${esc(en)}</span>`}<h2>${esc(ar)}</h2>${note ? `<p${isAsk ? ' class="ask"' : ''}>${esc(note)}</p>` : ''}</div></header>${b}</section>`;
   };
   const toc = lean ? '' : `<nav class="in-toc" aria-labelledby="in-toc-h"><span id="in-toc-h">${esc(DOC_DOORS_AR.toc)}</span><ol>${parts.map(([en, ar], i) => `<li><a href="#${doorId(en)}">${doorNo(en, i)} ${esc(ar)}</a><span class="cp-pgno" data-ref="#${doorId(en)}"></span></li>`).join('')}</ol></nav>`;
-  const { brand, accent } = identityOf(m);
+  const { brand } = identityOf(m);
   const decisionPage = opt.decision && decision.replace(/<[^>]+>/g, '').trim() ? `<section class="in-dec"><header class="in-open"><span class="n">◆</span><div><span class="eyebrow">${esc(DOC_DECISION_AR.eyebrow)}</span><h2>${esc(DOC_DECISION_AR.title)}</h2><p>${esc(DOC_DECISION_AR.lead)}</p></div></header>${decision}${toc}</section>` : '';
   // نسخة الإرسال بلا صفحة القرار: صفحة «المحتويات» مستقلة بعد الغلاف، تفتحها التوصية بصيغة مؤسسية
   const contents = send && !lean && !decisionPage ? `<section class="in-sec in-contents" id="in-contents"><header class="in-open"><span class="n">◆</span><div><h2>${esc(DOC_TEXT.toc.title)}</h2></div></header><p class="in-lead">${esc(DOC_TEXT.send.recommend(m.initiative, m.sponsor ? String(m.sponsor).split(/[:：]/)[0].trim() : null))}</p><ol class="in-contents-list">${parts.map(([en, ar], i) => `<li><a href="#${doorId(en)}"><span class="n">${doorNo(en, i)}</span>${esc(ar)}</a><span class="cp-pgno" data-ref="#${doorId(en)}"></span></li>`).join('')}</ol></section>` : '';
   const inner = (decisionPage || contents) + parts.map(opener).join('') + (opt.annex ? levelAnnex(input) || levelAnnexEmpty() : '');
-  const body = (send ? nowrapNumbers : (x) => x)(STYLE + IN_STYLE + VERIFY_STYLE + (lean ? LEAN_STYLE : '') + `<style>:root { --acc: ${accent}; --acc-text: ${accentText(accent)}; }</style>` + (lean ? `<div class="in-lean-doc">${inner}</div>` : inner));
+  const body = (send ? nowrapNumbers : (x) => x)(STYLE + IN_STYLE + VERIFY_STYLE + (lean ? LEAN_STYLE : DEC_VALUE_STYLE) + `<style>:root { --acc: ${BODY_ACCENT}; --acc-text: ${accentText(BODY_ACCENT)}; }</style>` + (lean ? `<div class="in-lean-doc">${inner}</div>` : inner));
   // بلا اسم للمبادرة: العنوان اسم الوثيقة وحده، فلا يتكرر في العنوان الفرعي
   const title = m.initiative || form.name;
   const subtitle = send ? DOC_TEXT.send.docType : [m.initiative ? form.name : null, m.scope_title].filter(Boolean).join(' · ') || null;
@@ -568,7 +586,7 @@ function institutionalBody(input, options, opt, send) {
       rows: [['الجهة', org?.name || m.host], ['الراعي', m.sponsor ? String(m.sponsor).split(/[:：]/)[0].trim() : null], ['قائد المبادرة', m.participant?.name]].filter(([, v]) => v),
       // نسخة الإرسال: رقم الوثيقة وحده في شريطه اللاتيني، والتاريخ بالصيغة العربية نفسها في بقية الوثيقة بجانبه (لا ISO ولا رمز إصدار)
       // المرحلة 5: لا تاريخ ISO في شريط الضبط؛ التاريخ البشري في الختم والختام، وISO في البصمة وحدها
-      control: send ? controlStrip([`${m.ref || 'MI-CP'}`]) : controlStrip([`${m.ref || 'MI-CP'}`, `V${m.version || 1}`, approved ? 'APPROVED' : 'DRAFT']),
+      control: send ? controlStrip([`${m.ref || 'MI-CP'}`]) : controlStrip([`${m.ref || 'MI-CP'}`, `V${m.version || 1}`, approved ? 'APPROVED' : null]),
       ...(send ? { controlDate: fmt(approved ? m.approved_at : (m.generated_at || new Date())) } : {}),
       // المعتمدة برمز تحقق: رمز صغير ورابطه على الغلاف أيضًا
       ...(send && url ? { coverMark: `<div class="vm cover" data-verify="cover">${qrSvg(url)}<div class="vm-l"><span>${esc(DOC_VERIFY_AR.scan)}</span><a href="${esc(url)}">${esc(url.replace(/^https?:\/\//, ''))}</a></div></div>` } : {}),

@@ -34,7 +34,7 @@ describe('صفحة القرار', () => {
     expect(page.match(/<div class="in-strip">([\s\S]*?)<\/div><\/div>/)).toBeTruthy();
     expect(t).toMatch(/إجمالي الميزانية \(شاملًا احتياطي \d+%\)/);
     expect(t).toContain(L.DOC_DECISION_AR.duration);
-    expect(t).toContain('اعتماد · اعتماد بشروط · إرجاع');
+    expect(t).toMatch(/اعتماد اعتماد بشروط إرجاع/); // مربعات اختيار وسطر توقيع (المرحلة 4)
     // تاريخ بدء المثال (2026-01-04) فائت، فلا يُعرض موعد قرار منقضٍ؛ حالة الموعد المستقبلي في src/lib/brand/decision-page.test.js
     expect(t).not.toContain('يلزم القرار قبل');
   });

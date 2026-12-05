@@ -177,7 +177,7 @@ export default function Feedback360({ onBack }) {
       <div className="row"><button className="link small" onClick={onBack}>→ ملفي</button></div>
       <div className="card stack">
         <p className="eyebrow">تقييم 360 للتطوير{cycle ? ` · ${WAVE_AR[cycle.wave]}` : ''}</p>
-        <h1 style={{ fontSize: 22 }}>كيف يراك من يعمل معك؟</h1>
+        <h1 style={{ fontSize: 'var(--fs-h3)' }}>كيف يراك من يعمل معك؟</h1>
         <p className="small muted">مرآة لممارستك من مديرك وزملائك وفريقك وأصحاب المصلحة، مقارنة بتقديرك لنفسك. يقرؤه معك مستشارك في جلسة توجيه، ثم تختار سلوكين أو ثلاثة تعمل عليها. للتطوير وحده: لا يدخل تقييمك الختامي ولا شهادتك، ولا تراه جهتك.</p>
         {cycle && <p className="small"><span className="chip">{CYCLE_STATUS_AR[cycle.status]}</span></p>}
       </div>

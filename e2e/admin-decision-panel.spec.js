@@ -7,13 +7,13 @@ const doc = { meta: { initiative: 'رقمنة خدمات المستفيدين', 
 const base = { success: true, doc, readiness: 60, checks: [], leader: null, max_revisions: 1, priority: null, rubric: [], qr_state: null,
   sections: [{ id: 'm1', key: 'initiative-charter', title: 'بطاقة المبادرة', complete: true, missing: 0, status: 'submitted', sub_id: 's2' }, { id: 'm2', key: 'risks', title: 'المخاطر', complete: false, missing: 2, status: 'draft' }] };
 const STATES = {
-  draft: { ...base, capstone: { status: 'draft' }, decision_state: { stage: 'draft', waiting_on: 'reviewer', since: '2026-11-20T08:00:00Z', line: 'الوثيقة قيد البناء ولم تُرسل للمراجعة، فلا قبول ولا إعادة للوثيقة قبل أن يرسلها المشارك.', final: false, decided_by: null, decided_at: null,
+  draft: { ...base, capstone: { status: 'draft' }, decision_state: { stage: 'draft', waiting_on: 'reviewer', since: '2026-11-20T08:00:00Z', line: 'الوثيقة مسودة لم تُقدَّم بعد، فلا تقييم ولا إعادة لها قبل أن يقدّمها المشارك.', final: false, decided_by: null, decided_at: null,
     card: { id: 's2', status: 'submitted', submitted_at: '2026-11-20T08:00:00Z', reviewed_at: null, decided_by: null, decidable: true, reassign_open: false } } },
   submitted: { ...base, capstone: { status: 'submitted', revisions: 0, submitted_at: '2026-11-25T08:00:00Z' }, return_kind: 'counted', sponsor_email: null, changes: null,
     rubric: [{ key: 'r1', title: 'وضوح المشكلة', anchors: ['ضعيف', 'مقبول', 'جيد', 'ممتاز'] }],
-    decision_state: { stage: 'submitted', waiting_on: 'reviewer', since: '2026-11-25T08:00:00Z', line: 'أرسل المشارك الوثيقة، وهي بانتظار القرار: قبول بالمعيار أو إعادة للتحسين.', final: false, decided_by: null, decided_at: null, card: null } },
+    decision_state: { stage: 'submitted', waiting_on: 'reviewer', since: '2026-11-25T08:00:00Z', line: 'قدّم المشارك الوثيقة، وهي بانتظار القرار: تقييم بالمعيار أو إعادة للتحسين.', final: false, decided_by: null, decided_at: null, card: null } },
   returned: { ...base, capstone: { status: 'returned', revisions: 1, review_note: 'أكمل سجل المخاطر', reviewed_at: '2026-11-26T08:00:00Z' },
-    decision_state: { stage: 'returned', waiting_on: 'participant', since: '2026-11-26T08:00:00Z', line: 'أُعيدت الوثيقة للتحسين، والفعل الآن عند المشارك حتى يعيد إرسالها.', final: false, decided_by: 'admin', decided_at: '2026-11-26T08:00:00Z', card: null } },
+    decision_state: { stage: 'returned', waiting_on: 'participant', since: '2026-11-26T08:00:00Z', line: 'أُعيدت الوثيقة للتحسين، والفعل الآن عند المشارك حتى يعيد تقديمها.', final: false, decided_by: 'admin', decided_at: '2026-11-26T08:00:00Z', card: null } },
   approved: { ...base, capstone: { status: 'approved', score: 88, reviewed_at: '2026-11-26T08:00:00Z', approved_at: '2026-11-28T08:00:00Z' }, annexes: { items: [] }, core_update: null,
     decision_state: { stage: 'approved', waiting_on: 'none', since: '2026-11-28T08:00:00Z', line: 'اعتُمدت الوثيقة نهائيًا، ولا تراجع عن الاعتماد.', final: true, decided_by: 'admin', decided_at: '2026-11-26T08:00:00Z', card: null } },
 };
@@ -41,7 +41,7 @@ const okBtn = (page) => confirmDialog(page).getByRole('button', { name: /^(تأ�
 
 test('قيد البناء: الشرح، وقرار البطاقة بسبب وتأكيد، والتذكير', async ({ page }) => {
   const { calls, panel } = await open(page, 'draft');
-  await expect(panel).toContainText('فلا قبول ولا إعادة للوثيقة قبل أن يرسلها المشارك');
+  await expect(panel).toContainText('فلا تقييم ولا إعادة لها قبل أن يقدّمها المشارك');
   await expect(panel).toContainText('ينتظر الفعل من: المراجع');
   await expect(panel).toContainText('الوثيقة الحية');
   await expect(panel).toContainText('الفصل الذي لم يسلّمه المشارك بعد');
@@ -66,7 +66,7 @@ test('مُرسلة: نموذج المراجعة داخل اللوحة، وتأك
   await panel.getByTestId('decision-accept').click();
   await panel.getByRole('radio', { name: /جيد/ }).click();
   // تأييد الراعي مطفأ افتراضيًا (قرار المالك 2026-12-02): القبول يعتمد
-  await panel.getByRole('button', { name: 'قبول واعتماد' }).click();
+  await panel.getByRole('button', { name: 'قيّم واعتمد' }).click();
   await expect(confirmDialog(page)).toContainText('الدرجات: 1 من 1 أبعاد');
   await confirmDialog(page).getByRole('button', { name: 'إلغاء' }).click();
   expect(calls.some((c) => c.action === 'admin.capstone-review')).toBe(false);

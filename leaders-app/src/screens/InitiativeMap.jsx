@@ -141,7 +141,7 @@ export function Spine({ sections, checks = [], card = null, status = 'draft', sp
                   data-chapter={x.key} data-state={cs}>
                   <i className="sp-dot" aria-hidden="true" />
                   <span className="sp-t">{x.n}. {x.title}</span>
-                  <small className="sp-st">{x.outside ? CHANGE_REQUEST_AR.locked : x.deferred ? `مقفل: ${x.deferred_ar}${x.opens_at ? ` (${dateAr(x.opens_at)})` : ''}` : x.optional && cs !== 'done' ? 'اختياري' : chapterStateAr(x, STATE_AR)}{!expert && readByExpert(x) ? ' · قرأه خبيرك' : ''}</small>
+                  <small className="sp-st">{x.outside ? CHANGE_REQUEST_AR.locked : x.deferred ? `مقفل: ${x.deferred_ar}${x.opens_at ? ` (${dateAr(x.opens_at)})` : ''}` : x.optional && cs !== 'done' ? 'اختياري' : chapterStateAr(x, STATE_AR)}{!expert && readByExpert(x) ? ` · ${DOC_TERMS_AR.readByAdvisor}` : ''}</small>
                   {isNew && <span className="chip gold sp-new">{expert ? 'جديد' : 'جديد في مستواك'}</span>}
                   {/* ملاحظة للتحسين لا خطأ: نص ظاهر بلون التنبيه، وعناوينها في اسم الزر نفسه لا في title وحده */}
                   {warn.length > 0 && <span className="chip warn sp-check">{warn.length === 1 ? 'ملاحظة للتحسين' : `${warn.length} ملاحظات`}<span className="sr-only">: {warn.map((w) => w.title).join('، ')}</span></span>}

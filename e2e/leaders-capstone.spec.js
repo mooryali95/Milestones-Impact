@@ -177,8 +177,8 @@ test('المستشار: يقيّم الأبعاد الستة ثم يقبل وي�
   // مكوّن القرار الواحد (المرحلة 3): القبول يُختار صراحة، ثم المستويات بوصفها ظاهرًا
   await page.getByTestId('decision-accept').click();
   for (const title of RUBRIC) await page.getByRole('radiogroup', { name: title }).getByRole('radio').last().click();
-  await page.getByRole('button', { name: 'قبول وطلب تأييد الراعي' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: /^(قبول|أرسل طلب التعديل)/ }).click();
+  await page.getByRole('button', { name: 'قيّم واطلب تأييد الراعي' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قيّم|أرسل طلب التعديل)/ }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ participant_id: 'p1', decision: 'accept' });
   const scores = calls.find((c) => c.action === 'admin.capstone-review').scores;
   expect(Object.values(scores)).toEqual([4, 4, 4, 4, 4, 4]);
@@ -267,7 +267,7 @@ test('الإدارة: «اطلب تعديلًا» قرار ثالث بفصول �
   await f.getByRole('textbox').first().fill('حدد مالكًا لكل حزمة عمل');
   await page.getByLabel('سبب التعديل وما المطلوب (إلزامي)').fill('الخطة تحتاج ملكية واضحة');
   await page.getByTestId('send-request').click();
-  await page.getByRole('alertdialog').getByRole('button', { name: /^(قبول|أرسل طلب التعديل)/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قيّم|أرسل طلب التعديل)/ }).click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({
     participant_id: 'p1', decision: 'request', scope: 'chapters', chapters: ['wbs'], chapter_notes: { wbs: 'حدد مالكًا لكل حزمة عمل' }, note: 'الخطة تحتاج ملكية واضحة' });
   expect(srv.calls.find((c) => c.action === 'admin.capstone-review').due_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -318,7 +318,7 @@ test('الإدارة: الرأي الآلي مجمّعًا بعد تقدير ا�
   await first.locator('summary').click();
   await expect(first.getByText('نخفض زمن المعاملة إلى يومين')).toBeVisible();
   await expect(page.getByTestId('ai-reason')).toHaveCount(1);
-  const accept = page.getByRole('button', { name: 'قبول واعتماد', exact: true });
+  const accept = page.getByRole('button', { name: 'قيّم واعتمد', exact: true });
   await expect(accept).toBeDisabled();
   // الاقتراب من الرأي بعد رؤيته لا يُسقط السبب: الاختيار الأول يُثبَّت ويُرسل، والشارة تقول إنه اختلف عن اختيارك الأول
   await expect(first).toContainText('يختلف عن اختيارك');
@@ -328,7 +328,7 @@ test('الإدارة: الرأي الآلي مجمّعًا بعد تقدير ا�
   await expect(accept).toBeDisabled();
   await page.getByTestId('ai-reason').fill('الربط بالهدف الأعلى صريح بمصدره');
   await accept.click();
-  await page.getByRole('alertdialog').getByRole('button', { name: /^(قبول|أرسل طلب التعديل)/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قيّم|أرسل طلب التعديل)/ }).click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', scores: { k0: 1 }, ai_reasons: { k0: 'الربط بالهدف الأعلى صريح بمصدره' } });
   const sent = srv.calls.find((c) => c.action === 'admin.capstone-review');
   expect(sent.ai_first.k0).toBe(4);
@@ -410,16 +410,16 @@ test('المستشار: وثيقة بلا بريد راعٍ تُعتمد بقب�
   const srv = reviewServer({ sponsorEmail: null, review: (s, b, capstone) => { s.status = 'approved'; return capstone(); } });
   await openReview(page, srv);
   await expect(page.getByRole('note')).toContainText('لا راعٍ فعلي في بطاقة المبادرة');
-  await expect(page.getByRole('button', { name: 'قبول وطلب تأييد الراعي' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'قيّم واطلب تأييد الراعي' })).toHaveCount(0);
   await expect(page.getByLabel(/اعتماد دون تأييد الراعي/)).toHaveCount(0);
-  const accept = page.getByRole('button', { name: 'قبول واعتماد دون راعٍ' });
+  const accept = page.getByRole('button', { name: 'قيّم واعتمد دون راعٍ' });
   await expect(accept).toBeEnabled();
   await accept.click();
   await expect(page.getByRole('alertdialog')).toContainText('تُعتمد الوثيقة نهائيًا بقبولك، فلا راعٍ فعلي لها');
-  await page.getByRole('alertdialog').getByRole('button', { name: /^(قبول|أرسل طلب التعديل)/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قيّم|أرسل طلب التعديل)/ }).click();
   await expect(page.getByText('اعتُمدت الوثيقة')).toBeVisible();
   expect(srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', waive_sponsor: '' });
-  await expect(page.getByRole('button', { name: /قبول/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /قيّم واعتمد|قيّم واطلب/ })).toHaveCount(0);
 });
 
 // قرار المالك 2026-12-02: تأييد الراعي مطفأ افتراضيًا، فالقبول يعتمد بقرار المستشار وحده ولو كتب المشارك بريد راعٍ
@@ -428,9 +428,9 @@ test('المستشار: بتأييد الراعي مطفأ يعتمد قبوله
   await openReview(page, srv);
   await expect(page.getByRole('note')).toContainText('الاعتماد للمستشار أو الخبير وحده');
   await expect(page.getByLabel(/اعتماد دون تأييد الراعي/)).toHaveCount(0);
-  await page.getByRole('button', { name: 'قبول واعتماد' }).click();
+  await page.getByRole('button', { name: 'قيّم واعتمد' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('تُعتمد الوثيقة بقبولك ودرجتها');
-  await page.getByRole('alertdialog').getByRole('button', { name: /^(قبول|أرسل طلب التعديل)/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قيّم|أرسل طلب التعديل)/ }).click();
   await expect(page.getByText('اعتُمدت الوثيقة')).toBeVisible();
   expect(srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', waive_sponsor: '' });
   await expect(page.getByRole('heading', { name: 'تأييد الراعي' })).toHaveCount(0);
@@ -442,7 +442,7 @@ test('المستشار: الاعتماد دون تأييد راعٍ له بري�
   await openReview(page, srv);
   const waive = page.getByLabel(/اعتماد دون تأييد الراعي \(اختياري/);
   await waive.fill('x');
-  const accept = page.getByRole('button', { name: 'قبول واعتماد' });
+  const accept = page.getByRole('button', { name: 'قيّم واعتمد' });
   await expect(accept).toBeDisabled();
   await waive.fill('الراعي في إجازة طويلة، والجهة أكدت الرعاية بخطاب');
   await accept.click();
@@ -451,7 +451,7 @@ test('المستشار: الاعتماد دون تأييد راعٍ له بري�
   await dlg.getByRole('button', { name: 'إلغاء' }).click();
   expect(srv.calls.some((c) => c.action === 'admin.capstone-review')).toBe(false);
   await accept.click();
-  await page.getByRole('alertdialog').getByRole('button', { name: /^(قبول|أرسل طلب التعديل)/ }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قيّم|أرسل طلب التعديل)/ }).click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', waive_sponsor: 'الراعي في إجازة طويلة، والجهة أكدت الرعاية بخطاب' });
 });
 
@@ -459,8 +459,8 @@ test('المستشار: خطأ القبول يعيد تحميل الوثيقة،
   // خادم يكتب القبول ثم يفشل (حد البريد مثلًا): بعد الخطأ تظهر الوثيقة مقبولة بلوحة تأييد الراعي
   const srv = reviewServer({ sponsorEmail: 'khalid@jiha.sa', review: (s) => { s.status = 'accepted'; return { success: false, message: 'بلغت الرسائل حدها اليومي، وتصل بعد ساعات' }; } });
   await openReview(page, srv);
-  await page.getByRole('button', { name: 'قبول وطلب تأييد الراعي' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: /^(قبول|أرسل طلب التعديل)/ }).click();
+  await page.getByRole('button', { name: 'قيّم واطلب تأييد الراعي' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قيّم|أرسل طلب التعديل)/ }).click();
   await expect(page.getByText('بلغت الرسائل حدها اليومي، وتصل بعد ساعات')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'تأييد الراعي' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'إعادة للتحسين' })).toHaveCount(0);
@@ -521,7 +521,7 @@ test('المبادرات: الافتراض الفارغ ينتقل إلى أول
   await page.evaluate(() => { location.hash = '#/leaders/capstones'; });
   const table = page.locator('.cps-table');
   await expect(table.locator('tbody tr')).toHaveCount(2);
-  await expect(page.locator('.flt-auto')).toContainText('«قيد البناء»');
+  await expect(page.locator('.flt-auto')).toContainText('«مسودة»');
   // الطلب يحمل الصفحة والمرحلة (القائمة على الخادم، المرحلة 1أ): الافتراضي «بانتظار مراجعتك» في الصفحة الأولى
   expect(bodies.find((b) => b.action === 'admin.capstones')).toMatchObject({ stage: 'submitted', page: 1, per: 50 });
   // الأعمدة الخمسة غير المطوية، وعمود «الوثيقة» بزري العرض والتحميل (قرار المالك 2026-12-02)

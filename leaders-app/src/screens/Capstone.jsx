@@ -20,7 +20,7 @@ import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from 
 import { CHANGE_REQUEST_AR, dueLineAr, SUMMARY_CHAPTER } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { AUTHENTICITY_AR, CARD_WAIT_LINE_AR, cardPasses, cardStartLineAr, cardStartTitleAr, cardWaitTitleAr, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CAPSTONE_UNDER_REVIEW_AR, CAPSTONE_WITHDRAW_AR, doerAr, revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { DOC_TERMS_AR, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
+import { DOC_ACTIONS_GLOSSARY_AR, DOC_TERMS_AR, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
 import { docDownloadAr, WORKING_DOWNLOAD_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { caseStatus } from '../../../supabase/functions/leaders-api/business-case.js';
 import { ANNEX_AR, annexOpenItems } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
@@ -520,6 +520,11 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
               return <li key={k} className={past ? 'past' : i === step ? 'now' : ''} aria-current={i === step && !past ? 'step' : undefined}><span>{past ? '✓' : i + 1}</span>{t}{i === 0 && stage?.returned ? <small className="cp-flow-mark"> (معادة)</small> : null}</li>;
             })}
           </ol>
+          {/* «ماذا تعني هذه الحالات؟» (المرحلة 4، P6): الإعادة والتعديل وإعادة التقديم والسحب والتحديث والتظلم بسطر لكل منها، من مصدر واحد */}
+          <details className="cp-glossary" data-testid="cp-glossary">
+            <summary>{DOC_ACTIONS_GLOSSARY_AR.title}</summary>
+            <dl>{DOC_ACTIONS_GLOSSARY_AR.items.map(([k, t, line]) => <div key={k}><dt>{t}</dt><dd>{line}</dd></div>)}</dl>
+          </details>
         </div>
         <div className="cp-hero-side">
           {/* الجاهزية مقياس ما قبل القرار: بعده تبقى الدرجة وحدها، فلا تجاور 92٪ درجة 71 */}
@@ -587,7 +592,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       {d.pass && <PassCard pass={d.pass} score={c.score ?? c.review?.score ?? null} busy={busy} onResubmit={resubmit} appealText={appealText} setAppealText={setAppealText} askAppeal={askAppeal} setAskAppeal={setAskAppeal} onAppeal={sendAppeal} />}
       {/* مهلة واحدة دائمًا (capstoneStage): إعادة التقديم إن وُجدت، وإلا مهلة التقييم الختامي */}
       {stage ? (stage.returned && stage.deadline && <p className="small" data-testid="resubmit-until">{stage.line}{d.resubmit_until && stage.deadline === d.resubmit_until ? ' وإلا حُسبت درجتها صفرًا.' : ''}</p>)
-        : c.status === 'returned' && d.resubmit_until && <p className="small" data-testid="resubmit-until">أعد إرسال وثيقتك قبل نهاية {dateAr(d.resubmit_until)}، وإلا حُسبت درجتها صفرًا.</p>}
+        : c.status === 'returned' && d.resubmit_until && <p className="small" data-testid="resubmit-until">أعد تقديم وثيقتك قبل نهاية {dateAr(d.resubmit_until)}، وإلا حُسبت درجتها صفرًا.</p>}
       {c.status === 'approved' && (
         <div className="card cp-review ok">
           <h2>اعتُمدت وثيقة مبادرتك</h2>
@@ -623,7 +628,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       {c.status === 'accepted' && !hasSponsor && <div className="alert info cp-alert" data-testid="accepted-held">{stage ? stage.line : `قيّم ${doerAr(c.review?.by)} وثيقتك. تُعتمد بدرجتها حين تنقضي مهلة إعادة التقديم.`}</div>}
       {c.status === 'accepted' && hasSponsor && (c.sponsor?.state === 'expired'
         ? <div className="alert info cp-alert">{SPONSOR_EXPIRED_PARTICIPANT_AR}.</div>
-        : <div className="alert info cp-alert">قبل {doerAr(c.review?.by)} وثيقتك، وأُرسل طلب التأييد إلى راعيها{c.sponsor?.name ? ` ${c.sponsor.name}` : ''}. تُعتمد حين يؤيدها.</div>)}
+        : <div className="alert info cp-alert">قيّم {doerAr(c.review?.by)} وثيقتك، وأُرسل طلب التأييد إلى راعيها{c.sponsor?.name ? ` ${c.sponsor.name}` : ''}. تُعتمد حين يؤيدها.</div>)}
 
       {/* ما المبادرة؟ مفتوحة لمن لم يسمّ مبادرته بعد، ومطوية بعدها (anatomy.json). بعد التقديم تنتقل مطوية إلى المراجع أسفل الصفحة */}
       {editable && <Meaning scope={d.scope} open={!d.initiative} onHandbook={onHandbook} />}

@@ -155,17 +155,17 @@ test('سفراء: مشارك تأسيسي من التسكين إلى الشها�
   await expect(x.getByTestId('expert-decision')).toBeVisible();
   // لا قرار مختار سلفًا: المراجع يختار القبول صراحة، ثم يرى الملخص قبل الإرسال
   await expect(x.getByRole('radiogroup', { name: 'القرار' }).getByRole('radio', { checked: true })).toHaveCount(0);
-  await x.getByRole('radio', { name: 'اقبلها بالمعيار' }).click();
+  await x.getByRole('radio', { name: 'قيّمها واعتمدها' }).click();
   for (const r of RUBRIC) await x.getByRole('radiogroup', { name: r.title }).getByRole('radio').last().click();
   await expect(x.getByTestId('review-rubric').locator('li')).toHaveCount(RUBRIC.length);
   // وصف المستويات ظاهر في بطاقاتها لا في تلميح
   await expect(x.getByTestId('rubric-levels').first().getByRole('radio', { checked: true })).toContainText('متميز الوصف 1');
-  await x.getByRole('button', { name: 'اقبل الوثيقة' }).click();
+  await x.getByRole('button', { name: 'قيّم واعتمد' }).click();
   const sheet = x.getByTestId('confirm-dialog');
   await expect(sheet.getByTestId('confirm-lines')).toContainText('ومجموعها 100 من 100');
   await expect(sheet.getByTestId('confirm-lines')).toContainText('لم تكتب ملاحظة للمشارك');
-  await sheet.getByRole('button', { name: 'اقبل الوثيقة' }).click();
-  await expect(x.getByText('قُبلت الوثيقة بمعيارك')).toBeVisible();
+  await sheet.getByRole('button', { name: 'قيّم واعتمد' }).click();
+  await expect(x.getByText('قُيّمت الوثيقة بمعيارك')).toBeVisible();
   expect(srv.calls.find((c) => c.action === 'xp.capstone-review')).toMatchObject({ participant_id: 'p-saf', decision: 'accept', scores: { c1: 4, c2: 4, c3: 4, c4: 4 } });
 
   // 6. الدرجة ثم 7. الشهادة: النتيجة الختامية، ثم «هكذا يظهر اسمك» فالإصدار

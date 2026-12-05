@@ -20,7 +20,7 @@ import { DIMENSIONS, levelOf } from '../labels.js';
 import { Annotated } from '../Term.jsx';
 import { DEP_AR, DEP_TYPES, depAr, formatDeps, parseDeps } from '../../../supabase/functions/leaders-api/schedule.js';
 import logoDark from '../milestone-impact.svg';
-import { CHAPTER_STATUS_AR, chapterLockedAr, doerAr, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { CHAPTER_STATUS_AR, chapterLockedAr, DOC_TERMS_AR, doerAr, modelStatusAr, pointsAr, REVIEWER_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { isGateModel } from '../../../supabase/functions/leaders-api/model-review.js';
 import { hintForType } from '../../../supabase/functions/leaders-api/initiative-type.js';
 import { pastDueFields } from '../../../supabase/functions/leaders-api/learning-agreement.js';
@@ -645,13 +645,13 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           <small>{chapter.where}</small>
           <span className="ws-prog"><span className="bar"><i style={{ width: `${pct}%` }} /></span></span>
           <small className="muted">{filled} من {req.length} حقول</small>
-          {readByExpert && <span className="chip ok">قرأه خبيرك</span>}
+          {readByExpert && <span className="chip ok">{DOC_TERMS_AR.readByAdvisor}</span>}
           <button type="button" className="link small" aria-pressed={focus} onClick={() => setFocus((x) => !x)}>{focus ? 'اعرض خط الوثيقة' : 'وضع التركيز'}</button>
         </div>
       )}
       {noteOpen && (
         <div className="card ch-note" role="note" data-expert-note>
-          <b>ملاحظة من خبيرك</b>
+          <b>{DOC_TERMS_AR.advisorNote}</b>
           <p>{s.feedback_ar}</p>
           <small className="muted">لا تقفل الفصل: عدّل ما تراه، وتُغلق الملاحظة حين تعدّل بعدها.</small>
         </div>

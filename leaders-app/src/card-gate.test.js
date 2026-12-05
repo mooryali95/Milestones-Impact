@@ -64,7 +64,7 @@ describe('with_document: اعتماد البطاقة ليس شرطًا لتقد�
     const before = {
       reviewed: { state: 'approved', ok: true, reason: null },
       submitted: { state: 'waiting', ok: false, reason: 'بطاقة المبادرة بانتظار اعتماد المستشار. تُقدَّم الوثيقة بعد اعتمادها.' },
-      returned: { state: 'returned', ok: false, reason: 'أُعيدت بطاقة المبادرة بملاحظات. عدّلها وسلّمها ليُعتمد اختيارها.' },
+      returned: { state: 'returned', ok: false, reason: 'أُعيدت بطاقة المبادرة بملاحظات. عدّلها وقدّمها ليُعتمد اختيارها.' },
       draft: { state: 'none', ok: false, reason: 'قدّم بطاقة المبادرة ليعتمد المستشار اختيارها قبل تقديم الوثيقة.' },
     };
     for (const g of [undefined, null, 'provisional', 'approval', 'x']) {

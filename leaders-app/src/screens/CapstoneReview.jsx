@@ -14,7 +14,10 @@ import { initiativeTypeOf } from '../../../supabase/functions/leaders-api/busine
 import { JOURNEY_AR, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
 import { CHANGE_REQUEST_AR } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import DecisionForm, { RubricLevels } from '../../../shared/ui/DecisionForm.jsx';
+import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
+import { FIELD_DIFF_AR } from '../../../supabase/functions/leaders-api/word-diff.js';
 import { SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
+import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
 
 // ملاحق ما بعد الاعتماد للمستشار المسند (تصور تعديل الوثيقة، المرحلة 3): الخادم يرسلها له وحده، ولا تحتاج قرارًا
 export function AnnexTimeline({ pid }) {
@@ -139,8 +142,7 @@ function CompareChapters({ c }) {
           {ch.fields.map((f) => (
             <div key={f.key} className="small">
               <b>{f.label}</b>
-              <p className="muted" style={{ whiteSpace: 'pre-wrap' }}>قبل: {valueText(f.before) || 'فارغ'}</p>
-              <p style={{ whiteSpace: 'pre-wrap' }}>بعد: {valueText(f.after) || 'فارغ'}</p>
+              <FieldDiff before={valueText(f.before)} after={valueText(f.after)} />
             </div>
           ))}
         </details>
@@ -161,8 +163,7 @@ export function VersionChanges({ changes }) {
           {ch.fields.map((f) => (
             <div key={f.key} className="small">
               <b>{f.label}</b>
-              <p className="muted" style={{ whiteSpace: 'pre-wrap' }}>قبل: {valueText(f.before) || 'فارغ'}</p>
-              <p style={{ whiteSpace: 'pre-wrap' }}>بعد: {valueText(f.after) || 'فارغ'}</p>
+              <FieldDiff before={valueText(f.before)} after={valueText(f.after)} />
             </div>
           ))}
         </details>
@@ -198,8 +199,7 @@ export function CoreUpdateReview({ pid }) {
           {ch.fields.map((f) => (
             <div key={f.key} className="small">
               <b>{f.label}</b>
-              <p className="muted" style={{ whiteSpace: 'pre-wrap' }}>المعتمد: {valueText(f.before) || 'فارغ'}</p>
-              <p style={{ whiteSpace: 'pre-wrap' }}>المقترح: {valueText(f.after) || 'فارغ'}</p>
+              <FieldDiff before={valueText(f.before)} after={valueText(f.after)} labels={{ before: FIELD_DIFF_AR.approved, after: FIELD_DIFF_AR.proposed }} />
             </div>
           ))}
         </details>
@@ -264,7 +264,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null,
       hasNext={hasNext} onNextDoc={onNext} globalKeys={globalKeys} onClose={onClose}
       onStale={(m) => onDone?.(m, { stale: true })}
       onFailed={(r) => { if (r?.code === 'ai_reason') (onReload ? onReload() : load()); }}
-      onDone={(r, o) => onDone?.(r.warning || (o.decision === 'accept' ? 'قُبلت الوثيقة بمعيارك، وتُحتسب درجتها في مكون المشروع.' : o.decision === 'request' ? CHANGE_REQUEST_AR.sent : 'أُعيدت الوثيقة للمشارك بملاحظتك.'), o)}
+      onDone={(r, o) => onDone?.(r.warning || (o.decision === 'accept' ? DECISION_FORM_AR.doneAccept : o.decision === 'request' ? CHANGE_REQUEST_AR.sent : 'أُعيدت الوثيقة للمشارك بملاحظتك.'), o)}
       top={<>
         {/* نوع المبادرة (م6) وسمًا للسياق وحده: لا يغيّر المعيار ولا الدرجة */}
         {x.type && <p className="small muted" data-testid="initiative-type-tag"><span className="chip">{x.type}</span> نوع المبادرة كما اختاره المشارك، للسياق وحده ولا يغيّر المعيار.</p>}

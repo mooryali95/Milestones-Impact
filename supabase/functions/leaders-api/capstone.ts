@@ -1999,7 +1999,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     const cfg = await capstoneSettingsOf(p);
     const kind = returnKind({ revisions: c.revisions, sponsor_status: c.sponsor_status, sponsor_round_used: used, exceptional: b.exceptional }, cfg);
     if (b.exceptional === true && kind !== 'exceptional' && kind !== 'exhausted') throw new Fail('الإعادة الاستثنائية لما بعد استنفاد التحسين وحده، والإعادة المتاحة الآن ليست استثنائية', 409, 'exceptional');
-    if (kind === 'exhausted') throw new Fail(`استُنفد التحسين المتاح (${cfg.max_revisions}). اقبل الوثيقة بمعيارها، أو أعدها إعادة استثنائية بسبب مكتوب`, 409, 'revisions');
+    if (kind === 'exhausted') throw new Fail(`استُنفد التحسين المتاح (${cfg.max_revisions}). قيّم الوثيقة بمعيارها، أو أعدها إعادة استثنائية بسبب مكتوب`, 409, 'revisions');
     if (!note) throw new Fail('اكتب للمشارك ما الذي يحسّنه');
     const why = String(b.exceptional_reason || '').trim().slice(0, 500);
     if (kind === 'exceptional' && why.length < 10) throw new Fail('اكتب سبب الإعادة الاستثنائية (عشرة أحرف على الأقل)', 400, 'exceptional_reason');

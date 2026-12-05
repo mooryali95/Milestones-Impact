@@ -18,7 +18,9 @@ export const NOTE_MAX = 3000;
 export const DECISION_FORM_AR = Object.freeze({
   group: 'القرار',
   pick: 'اختر قرارك',
-  accept: 'اقبلها بالمعيار',
+  // أفعال القرار مربوطة بالحالة الناتجة (المرحلة 4، P7): «قيّم واعتمد» تنتج «معتمدة» أو «مقيَّمة» حين تبقى نافذة التحسين،
+  // و«أعد للتحسين» تنتج «مطلوب تحسينها»، و«اطلب تعديلًا». الفعل نفسه عند الخبير والإدارة وفي سطر المشارك
+  accept: 'قيّمها واعتمدها',
   return: 'أعدها للتحسين',
   returnExceptional: 'إعادة استثنائية',
   request: CHANGE_REQUEST_AR.action,
@@ -32,7 +34,9 @@ export const DECISION_FORM_AR = Object.freeze({
   noteReturn: 'ما الذي يحسّنه المشارك (إلزامي)',
   noteRequest: CHANGE_REQUEST_AR.reason,
   exWhy: 'سبب الإعادة الاستثنائية (إلزامي، عشرة أحرف على الأقل، يُسجَّل في سجل التدقيق)',
-  sendAccept: 'اقبل الوثيقة',
+  sendAccept: 'قيّم واعتمد',
+  acceptAdmin: 'قيّم واعتمد', acceptAdminNoSponsor: 'قيّم واعتمد دون راعٍ', acceptAdminEndorse: 'قيّم واطلب تأييد الراعي',
+  doneAccept: 'قُيّمت الوثيقة بمعيارك، وتُحتسب درجتها في مكون المشروع.',
   sendReturn: 'أعدها بملاحظتك',
   sendRequest: CHANGE_REQUEST_AR.send,
   next: 'قرر ثم التالي',
@@ -42,7 +46,7 @@ export const DECISION_FORM_AR = Object.freeze({
   needWhy: 'اكتب سبب الإعادة الاستثنائية (عشرة أحرف على الأقل)',
   needScope: CHANGE_REQUEST_AR.chaptersRequired,
   needDue: CHANGE_REQUEST_AR.dueRequired,
-  missing: 'قيّم كل الأبعاد قبل القبول',
+  missing: 'قدّر كل الأبعاد قبل الاعتماد',
   draftOn: 'تُحفظ مسودة قرارك في هذه النافذة حتى ترسله، وتُمسح بإرساله أو بإغلاق النافذة',
   draftBack: 'استعدنا مسودة قرارك من هذه النافذة',
   draftClear: 'ابدأ من جديد',
@@ -70,10 +74,10 @@ export const DECISION_KEYS_AR = Object.freeze([
 export function roundLineAr(r) {
   if (!r || !r.kind || r.kind === 'unknown') return '';
   if (r.kind === 'sponsor_round') return 'هذه الإعادة بعد ملاحظات الراعي، فلا تُحسب من جولات التحسين';
-  if (r.kind === 'exhausted' || r.kind === 'exceptional') return 'استُنفدت جولات التحسين، فالقرار قبول بالمعيار أو إعادة استثنائية بسبب مكتوب';
+  if (r.kind === 'exhausted' || r.kind === 'exceptional') return 'استُنفدت جولات التحسين، فالقرار تقييم بالمعيار أو إعادة استثنائية بسبب مكتوب';
   const left = Math.max(0, Number(r.max || 0) - Number(r.revisions || 0));
   if (left <= 0) return '';
-  if (left === 1) return 'بقيت جولة واحدة للتحسين، وبعدها القبول بالمعيار أو إعادة استثنائية بسبب مكتوب';
+  if (left === 1) return 'بقيت جولة واحدة للتحسين، وبعدها التقييم بالمعيار أو إعادة استثنائية بسبب مكتوب';
   return `بقيت ${countAr(left, 'جولة واحدة', 'جولتان', 'جولات', 'جولة')} للتحسين`;
 }
 /** هل الإعادة المتاحة الآن استثنائية بسبب مكتوب؟ */

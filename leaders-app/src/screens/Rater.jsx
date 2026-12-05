@@ -84,7 +84,7 @@ export default function Rater() {
       <div className="page narrow stack">
         <div className="card stack">
           <p className="eyebrow">{eyebrow}</p>
-          <h1 style={{ fontSize: 22 }}>{data.rater ? `أهلًا ${data.rater}، ` : ''}قبل أن تبدأ</h1>
+          <h1 style={{ fontSize: 'var(--fs-h3)' }}>{data.rater ? `أهلًا ${data.rater}، ` : ''}قبل أن تبدأ</h1>
           <p className="muted">بصفتك {data.relation || 'مقيّمًا'} لـ{data.participant}. يستغرق التقدير نحو {f360 ? 'عشر' : pre ? 'ثلاث' : 'خمس'} دقائق.</p>
           <ul className="stack small">
             <li>قدّر ما رأيته فعلًا في الأشهر الثلاثة الأخيرة{pre ? '' : '، ثم كما كان قبل البرنامج'}، لا انطباعك العام عنه.</li>
@@ -132,7 +132,7 @@ export default function Rater() {
     <div className="page narrow stack">
       <div className="card stack">
         <p className="eyebrow">{eyebrow}</p>
-        <h1 style={{ fontSize: 22 }}>{data.rater ? `أهلًا ${data.rater}، ` : ''}{pre ? `كيف يمارس ${data.participant} عمله اليوم؟` : `كيف تغيّرت ممارسة ${data.participant}؟`}</h1>
+        <h1 style={{ fontSize: 'var(--fs-h3)' }}>{data.rater ? `أهلًا ${data.rater}، ` : ''}{pre ? `كيف يمارس ${data.participant} عمله اليوم؟` : `كيف تغيّرت ممارسة ${data.participant}؟`}</h1>
         <p className="muted">{f360
           ? `بصفتك ${data.relation || 'مقيّمًا'}، قدّر كل عبارة كما رأيتها فعلًا. ${data.promise || ''}`
           : pre
@@ -161,7 +161,7 @@ export default function Rater() {
         </div>
       ))}
       <div className="card stack">
-        <h2 style={{ fontSize: 18 }}>ثلاثة أسئلة قصيرة <em className="small muted">(اختيارية)</em></h2>
+        <h2 style={{ fontSize: 'var(--fs-lead)' }}>ثلاثة أسئلة قصيرة <em className="small muted">(اختيارية)</em></h2>
         {Object.entries(FEEDBACK_OPEN_AR).map(([k, l]) => (
           <label key={k} className="field"><span>{l}</span>
             <textarea className="input" rows={3} maxLength={FEEDBACK_OPEN_MAX} value={open[k] || ''} onChange={(e) => setOpen({ ...open, [k]: e.target.value })} /></label>

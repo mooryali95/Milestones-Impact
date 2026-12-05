@@ -5,7 +5,7 @@
 // الشارة ولونها، والمرحلة في الشريط، والسطر الشارح بمهلة واحدة، وختم الملف. لا يُكتب نص حالة في مكان آخر.
 // المراحل ثلاث بعد قرار المالك 2026-12-02: بناء الفصول، ثم مراجعة المستشار، ثم الاعتماد. الراعي لا يؤيد.
 import { dateAr, sponsorState } from './capstone.js';
-import { countAr } from './labels.js';
+import { countAr, DOC_STATE_AR } from './labels.js';
 
 /** مراحل الشريط: البناء ثم المراجعة ثم الاعتماد */
 export const STAGE_STEPS = Object.freeze([['build', 'بناء الفصول'], ['review', 'مراجعة المستشار'], ['approved', 'الاعتماد']]);
@@ -16,15 +16,15 @@ export const sponsorStepOn = (d) => d?.sponsor_endorsement === true && (!!d.spon
 /** شارة التظلم المفتوح، تُضاف إلى أي حالة */
 export const APPEAL_BADGE_AR = 'تظلم قيد النظر';
 
-// الجدول المعتمد (قرار المالك 2026-12-02): التسمية واللون والمرحلة والختم وما يُكتب على زر التحميل ولاحقة اسم الملف
+// الجدول المعتمد (قرار المالك 2026-12-02): التسمية (من DOC_STATE_AR في labels.js، مصدرها الواحد) واللون والمرحلة والختم وما يُكتب على زر التحميل ولاحقة اسم الملف
 const TABLE = Object.freeze({
-  draft: { label: 'مسودة', tone: '', step: 0, stamp: 'مسودة', download: 'تحميل المسودة', file: 'مسودة' },
-  submitted: { label: 'قيد المراجعة', tone: 'blue', step: 1, stamp: 'مقدَّمة للمراجعة', download: 'تحميل النسخة المقدَّمة', file: 'مقدمة' },
-  returned: { label: 'مطلوب تحسينها', tone: 'bad', step: 0, stamp: 'معادة للتحسين', download: 'تحميل المسودة', file: 'معادة' },
-  resubmitting: { label: 'إعادة تقديم', tone: 'warn', step: 0, stamp: 'مسودة إعادة تقديم', download: 'تحميل المسودة', file: 'اعادة-تقديم' },
-  rated: { label: 'مقيَّمة', tone: 'gold', step: 1, stamp: 'مقيَّمة', download: 'تحميل النسخة المقيَّمة', file: 'مقيمة' },
+  draft: { label: DOC_STATE_AR.draft, tone: '', step: 0, stamp: 'مسودة', download: 'تحميل المسودة', file: 'مسودة' },
+  submitted: { label: DOC_STATE_AR.submitted, tone: 'blue', step: 1, stamp: 'مقدَّمة للمراجعة', download: 'تحميل النسخة المقدَّمة', file: 'مقدمة' },
+  returned: { label: DOC_STATE_AR.returned, tone: 'bad', step: 0, stamp: 'معادة للتحسين', download: 'تحميل المسودة', file: 'معادة' },
+  resubmitting: { label: DOC_STATE_AR.resubmitting, tone: 'warn', step: 0, stamp: 'مسودة إعادة تقديم', download: 'تحميل المسودة', file: 'اعادة-تقديم' },
+  rated: { label: DOC_STATE_AR.accepted, tone: 'gold', step: 1, stamp: 'مقيَّمة', download: 'تحميل النسخة المقيَّمة', file: 'مقيمة' },
   // برنامج أبقى تأييد الراعي (sponsor_endorsement) ودعوته قائمة: الحالة نفسها مقيَّمة، والسطر يقول من ينتظر
-  approved: { label: 'معتمدة', tone: 'ok', step: 2, stamp: null, download: 'تحميل الوثيقة المعتمدة', file: 'معتمدة' },
+  approved: { label: DOC_STATE_AR.approved, tone: 'ok', step: 2, stamp: null, download: 'تحميل الوثيقة المعتمدة', file: 'معتمدة' },
 });
 
 /**
