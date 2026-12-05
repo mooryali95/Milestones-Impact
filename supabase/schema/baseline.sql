@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261205160000_leaders_decision_log_decided_as
+-- as-of migration: 20261205150000_leaders_certificate_decision_log
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -584,8 +584,8 @@ create table if not exists leaders.certificate_decision_log (
   approved_by text[] default '{}'::text[] not null,
   self_approved boolean default false not null,
   decided_by text not null,
-  created_at timestamp with time zone default now() not null,
   decided_as text default 'admin'::text not null,
+  created_at timestamp with time zone default now() not null,
   constraint certificate_decision_log_decided_as_check CHECK ((decided_as = ANY (ARRAY['admin'::text, 'advisor'::text, 'lead'::text, 'deputy'::text, 'member'::text]))),
   constraint certificate_decision_log_decided_by_check CHECK ((char_length(decided_by) <= 200)),
   constraint certificate_decision_log_decision_check CHECK (((decision IS NULL) OR (decision = ANY (ARRAY['pass'::text, 'pass_notes'::text, 'extend'::text, 'fail'::text])))),
