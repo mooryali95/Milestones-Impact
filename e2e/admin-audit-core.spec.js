@@ -111,7 +111,7 @@ test('admin-core-6: فلتر الجهة يسري على أرقام التحلي�
   expect(rq).toHaveLength(0);
 });
 
-test('admin-core-7: إعادة الإرسال تعرض رد الخادم المحايد وتنتظر مهلته، والإعدادات لا تَعِد برمز البريد لمن فعّل التطبيق', async ({ page }) => {
+test('admin-core-7: إعادة الإرسال تعرض رد الخادم المحايد وتنتظر مهلته، والإعدادات تصف الدخول بالعاملين لمن فعّل التطبيق', async ({ page }) => {
   await page.route(/functions\/v1\//, (route) => route.fulfill({ json: { success: true, message: SENT } }));
   await page.goto(BASE);
   await page.getByLabel('البريد الإلكتروني').fill('admin@example.com');
@@ -120,13 +120,13 @@ test('admin-core-7: إعادة الإرسال تعرض رد الخادم الم�
   await expect(page.getByText(/تم إرسال الرمز/)).toHaveCount(0);
   const resend = page.getByRole('button', { name: /إعادة إرسال رمز البريد بعد \d+ ثانية/ });
   await expect(resend).toBeDisabled();
-  await expect(page.getByText('أدخل الرمز من تطبيق المصادقة إن فعّلته، وإلا فالرمز الذي وصل بريدك')).toBeVisible();
+  await expect(page.getByText(/أدخل الرمز الذي وصل بريدك .*، ثم رمز تطبيق المصادقة إن فعّلته/)).toBeVisible();
 });
 
 test('admin-core-7: حالة التطبيق المفعّل في الإعدادات', async ({ page }) => {
   await setup(page, '', { user: { totp_enabled: true } });
   await page.getByRole('button', { name: 'الإعدادات', exact: true }).click();
-  await expect(page.getByText('يقبل رمز التطبيق وحده عند الدخول، ولا يُرسل لك رمز بريد')).toBeVisible();
+  await expect(page.getByText('الدخول برمز البريد ثم رمز التطبيق')).toBeVisible();
   await expect(page.getByText(/رمز التطبيق \+ رمز البريد/)).toHaveCount(0);
 });
 

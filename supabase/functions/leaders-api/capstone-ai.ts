@@ -35,13 +35,25 @@ const FAILED = 'capstone.ai-failed';
 const STARTED = 'capstone.ai-start';
 export const AI_BUSY_MS = 5 * 60_000;
 
+// مهلة الاستدعاء (تدقيق 2026-12-05): من التقديم ولوحة القرار 240 ثانية بإعادة واحدة كما كانت. ومن المجدول (aiSweep) مهلته
+// الوقت الباقي من ميزانية المسح بلا إعادة، ولا يبدأ استدعاء بأقل من AI_SWEEP_MIN_CALL_MS، فلا يمتد المسح باستدعاء واحد
+// إلى ثماني دقائق (240 ثانية ومثلها للإعادة) فيتجاوز حد المهمة الساعية
+export const AI_CALL_MS = 240_000;
+export const AI_SWEEP_MIN_CALL_MS = 30_000;
+type CallOpts = { timeout?: number; retries?: number };
+// قطع المجدول (مراجعة 2026-12-05): استدعاء قطعته مهلة الباقي من ميزانية المسح لا يُعد محاولة ولا يُفشل بند اختبار؛ يُكتب سطر
+// «إرجاء» يرد الحجز، ولا يعيده المجدول بعدها بل مسار المهلة الكاملة (لوحة القرار للرأي، وشاشة الاختبار لبنوده)، فلا يُدفع قطع كل ساعة
+const RELEASED = 'capstone.ai-later';
+const CUT = 'cut';
+const callOpts = (until: number | null): CallOpts => (until == null ? {} : { timeout: Math.min(AI_CALL_MS, Math.max(0, until - AIX.now())), retries: 0 });
+
 // ما يُحقن في الاختبار: النموذج والمفتاح والوقت
 export const AIX = {
   now: () => Date.now(),
   key: async (): Promise<string> => (await import('./guide.ts')).GD.key(),
   params: async (): Promise<Record<string, unknown>> => ({ ...(await import('./guide.ts')).GUIDE_PARAMS }),
-  model: async (params: Record<string, unknown>, apiKey: string): Promise<any> => {
-    const client = new Anthropic({ apiKey, authToken: null, baseURL: 'https://api.anthropic.com', maxRetries: 1, timeout: 240_000 });
+  model: async (params: Record<string, unknown>, apiKey: string, o: CallOpts = {}): Promise<any> => {
+    const client = new Anthropic({ apiKey, authToken: null, baseURL: 'https://api.anthropic.com', maxRetries: o.retries ?? 1, timeout: o.timeout ?? AI_CALL_MS });
     return await client.messages.create(params as any);
   },
 };
@@ -105,14 +117,22 @@ async function participantOf(id: string) {
 
 /** استدعاء واحد: النص والمعيار إلى النموذج، والرد منظفًا. يرمي بسبب مسمى (no_key، too_long، empty، refusal، أو خطأ النموذج) */
 // claim: الحجز الدائم قبل النموذج مباشرة (claimCall)، بعد ما لا يكلف شيئًا من الفحوص، فغياب المفتاح لا يستهلك محاولة
-async function suggestOnce(snapshot: any, p: any, rubric: any[], claim: (() => Promise<string>) | null = null) {
+// until: نهاية ميزانية المجدول (null خارجه)؛ بأقل من AI_SWEEP_MIN_CALL_MS لا يُحجز استدعاء ولا يُعد محاولة (later)
+async function suggestOnce(snapshot: any, p: any, rubric: any[], claim: (() => Promise<string>) | null = null, until: number | null = null) {
   const key = await AIX.key().catch(() => '');
   if (!key) throw Object.assign(new Error('no_key'), { cause_code: 'no_key' });
   const text = await modelText(snapshot, p);
   if (!text.trim()) throw Object.assign(new Error('empty_doc'), { cause_code: 'empty_doc' });
   if (text.length > AI_TEXT_MAX) throw Object.assign(new Error('too_long'), { cause_code: 'too_long' });
+  if (until != null && until - AIX.now() < AI_SWEEP_MIN_CALL_MS) throw Object.assign(new Error('later'), { claimed: 'later', cause_code: 'later' });
   if (claim) { const c = await claim(); if (c !== 'go') throw Object.assign(new Error(c), { claimed: c }); }
-  const res = await AIX.model(aiRequest({ model: AI_MODEL, rubric, text, params: await AIX.params() }), key);
+  let res: any;
+  try {
+    res = await AIX.model(aiRequest({ model: AI_MODEL, rubric, text, params: await AIX.params() }), key, callOpts(until));
+  } catch (e) {
+    if (until != null && e instanceof Anthropic.APIConnectionTimeoutError) throw Object.assign(new Error(CUT), { cut: true, cause_code: CUT });
+    throw e;
+  }
   return parseSuggestion(replyText(res), rubric, text);
 }
 const causeOf = (e: any) => {
@@ -127,7 +147,7 @@ const inflight = new Set<string>();
  * يكتب الرأي الآلي على نسخة تسليم مرة واحدة. لا يرمي: النتيجة اسم الحال. done كُتب، exists سبق، off غير مفعّل، skip ليست نسخة تسليم،
  * failed تعذّر (ويُسجَّل سببه بلا نص)
  */
-export async function runSuggestion(versionId: string): Promise<string> {
+export async function runSuggestion(versionId: string, until: number | null = null): Promise<string> {
   if (inflight.has(versionId)) return 'busy';
   inflight.add(versionId);
   try {
@@ -140,7 +160,7 @@ export async function runSuggestion(versionId: string): Promise<string> {
     if (!p || !(await aiOnFor(p))) return 'off';
     const std = await (await import('./capstone.ts')).assessmentStandardOf(p);
     try {
-      const s = await suggestOnce((v as any).snapshot, p, std.rubric, () => claimCall(versionId));
+      const s = await suggestOnce((v as any).snapshot, p, std.rubric, () => claimCall(versionId), until);
       const row = assessmentRow({ participantId: p.id, versionId, kind: 'ai', decision: 'suggest', scores: s.scores, rubric: std.rubric, weighted: std.weighted,
         scale: DOC_SCALE_ID, by: 'system', as: 'ai', detail: s.detail, model: AI_MODEL });
       const ins: any = await db.from('capstone_assessments').insert(row);
@@ -152,6 +172,8 @@ export async function runSuggestion(versionId: string): Promise<string> {
     } catch (e) {
       // لم يُحجز الاستدعاء (جارٍ في نسخة أخرى، أو استُنفدت المحاولات): لا استدعاء ولا سطر فشل
       if ((e as any)?.claimed) return (e as any).claimed as string;
+      // قطعه الباقي من ميزانية المجدول: يُرد الحجز بسطر إرجاء بلا فشل
+      if ((e as any)?.cut) { await audit('system', 'ai', RELEASED, 'capstone_versions', versionId, null, { model: AI_MODEL }).catch(() => null); return 'later'; }
       const c = causeOf(e);
       console.error('capstone ai suggest', JSON.stringify({ version: versionId, ...c }));
       await audit('system', 'ai', FAILED, 'capstone_versions', versionId, null, { model: AI_MODEL, ...c }).catch(() => null);
@@ -174,17 +196,20 @@ export function suggestLater(versionId: string | null) {
  * محاولات كل نسخة من السجل: عدد سطور البدء، وأحدث بدء لم يتبعه سطر فشل (استدعاء جارٍ). سطور الفشل التي سبقت سطور البدء
  * (قبل هذا الإصلاح) تُعد محاولات أيضًا، فلا يتجاوز العدد الحد
  */
-async function attemptsOf(versionIds: string[]): Promise<Record<string, { n: number; last: number }>> {
+// سطر الإرجاء (RELEASED) يرد بدءه فلا يُعد محاولة ولا استدعاءً جاريًا، ويُعلم النسخة مقطوعة (cut) فلا يعيدها المجدول
+async function attemptsOf(versionIds: string[]): Promise<Record<string, { n: number; last: number; cut: boolean }>> {
   if (!versionIds.length) return {};
-  const r: any = await db.from('audit_log').select('entity_id, action, created_at').in('action', [STARTED, FAILED]).in('entity_id', versionIds);
+  const r: any = await db.from('audit_log').select('entity_id, action, created_at').in('action', [STARTED, FAILED, RELEASED]).in('entity_id', versionIds);
   if (r.error) throw r.error;
-  const out: Record<string, { n: number; start: number; fail: number; failed: number }> = {};
+  const out: Record<string, { n: number; start: number; fail: number; failed: number; released: number }> = {};
   const t = (x: Row) => Date.parse(x.created_at || '') || 0;
   for (const x of (r.data || []) as Row[]) {
-    const o = (out[x.entity_id] ||= { n: 0, start: 0, fail: 0, failed: 0 });
-    if (x.action === STARTED) { o.n++; o.start = Math.max(o.start, t(x)); } else { o.failed++; o.fail = Math.max(o.fail, t(x)); }
+    const o = (out[x.entity_id] ||= { n: 0, start: 0, fail: 0, failed: 0, released: 0 });
+    if (x.action === STARTED) { o.n++; o.start = Math.max(o.start, t(x)); }
+    else if (x.action === RELEASED) { o.released++; o.fail = Math.max(o.fail, t(x)); }
+    else { o.failed++; o.fail = Math.max(o.fail, t(x)); }
   }
-  return Object.fromEntries(Object.entries(out).map(([k, o]) => [k, { n: Math.max(o.n, o.failed), last: o.start > o.fail ? o.start : 0 }]));
+  return Object.fromEntries(Object.entries(out).map(([k, o]) => [k, { n: Math.max(o.n - o.released, o.failed), last: o.start > o.fail ? o.start : 0, cut: o.released > 0 }]));
 }
 const spent = (a: { n: number } | undefined) => (a?.n || 0) >= AI_MAX_FAILURES;
 const busyNow = (a: { last: number } | undefined) => !!a?.last && Date.now() - a.last < AI_BUSY_MS;
@@ -272,17 +297,17 @@ export async function aiSweep(o: { limit?: number; budgetMs?: number } = {}) {
     const tries = await attemptsOf(subs.map((v) => v.id)).catch(() => null);
     let n = 0;
     for (const v of subs) {
-      if (n >= limit || AIX.now() > until) break;
+      if (n >= limit || until - AIX.now() < AI_SWEEP_MIN_CALL_MS) break;
       if (!tries) break;
-      if (done.has(v.id) || spent(tries[v.id]) || busyNow(tries[v.id])) continue;
-      const r = await runSuggestion(v.id);
+      if (done.has(v.id) || spent(tries[v.id]) || busyNow(tries[v.id]) || tries[v.id]?.cut) continue;
+      const r = await runSuggestion(v.id, until);
       if (r === 'done') (out.suggested as number)++;
       if (r !== 'off') n++;
     }
   }
   const { data: running } = await db.from('capstone_ai_evals').select('id').eq('status', 'running').limit(1).then((r: any) => r, () => ({ data: null }));
   const ev = ((running as any[]) || [])[0];
-  if (ev && AIX.now() < until) out.eval = await evalContinue(ev.id, Math.max(0, until - AIX.now()));
+  if (ev && until - AIX.now() >= AI_SWEEP_MIN_CALL_MS) out.eval = await evalContinue(ev.id, Math.max(0, until - AIX.now()), true);
   return out;
 }
 
@@ -375,7 +400,8 @@ export async function evalCancel(a: Admin, b: Body = {}) {
  * يستكمل اختبارًا جاريًا بندًا بندًا حتى ينفد الوقت، ثم يحسب التوافق حين لا يبقى بند. بند عالق أكثر من عشر دقائق يعود إلى الانتظار.
  * يأخذ البند بكتابة مشروطة بحاله، فلا يعالجه تشغيلان معًا
  */
-export async function evalContinue(id: string, budgetMs = 100_000) {
+// bounded: من المجدول، فمهلة كل استدعاء من الباقي من ميزانيته (callOpts)، وبند لا يتسع له الباقي يبقى منتظرًا للمرور التالي
+export async function evalContinue(id: string, budgetMs = 100_000, bounded = false) {
   if (evalRunning.has(id)) return { busy: true };
   evalRunning.add(id);
   const until = AIX.now() + budgetMs;
@@ -383,23 +409,26 @@ export async function evalContinue(id: string, budgetMs = 100_000) {
   try {
     const stale = new Date(AIX.now() - 10 * 60_000).toISOString();
     await db.from('capstone_ai_eval_items').update({ status: 'pending', started_at: null }).eq('eval_id', id).eq('status', 'running').lt('started_at', stale);
-    while (AIX.now() < until) {
+    while (bounded ? until - AIX.now() >= AI_SWEEP_MIN_CALL_MS : AIX.now() < until) {
       const e = await evalRow(id);
       if (!e || e.status !== 'running') return { processed, stopped: true };
-      const { data: next } = await db.from('capstone_ai_eval_items').select('id, assessment_id, version_id').eq('eval_id', id).eq('status', 'pending').limit(1);
+      // المجدول لا يعيد بندًا قطعه من قبل (error = cut)، فيكمله مسار المهلة الكاملة
+      let q = db.from('capstone_ai_eval_items').select('id, assessment_id, version_id').eq('eval_id', id).eq('status', 'pending');
+      if (bounded) q = q.is('error', null);
+      const { data: next } = await q.limit(1);
       const item = ((next as any[]) || [])[0];
       if (!item) break;
       const claim: any = await db.from('capstone_ai_eval_items').update({ status: 'running', started_at: new Date(AIX.now()).toISOString() }).eq('id', item.id).eq('status', 'pending').select('id');
       if (!(claim.data || []).length) continue;
       processed++;
-      await evalItem(item);
+      await evalItem(item, bounded ? until : null);
     }
     return { processed, ...(await evalFinish(id)) };
   } finally {
     evalRunning.delete(id);
   }
 }
-async function evalItem(item: Row) {
+async function evalItem(item: Row, until: number | null = null) {
   const finished_at = () => new Date(AIX.now()).toISOString();
   try {
     const [{ data: v }, { data: a }] = await Promise.all([
@@ -410,9 +439,13 @@ async function evalItem(item: Row) {
     const p = await participantOf((v as any).participant_id);
     if (!p) throw Object.assign(new Error('gone'), { cause_code: 'gone' });
     // المعيار الذي قيّم به الخبير يومها، بمراسيه، فيُقارن الحكمان بمعيار واحد
-    const s = await suggestOnce((v as any).snapshot, p, (a as any).rubric || []);
+    const s = await suggestOnce((v as any).snapshot, p, (a as any).rubric || [], null, until);
     await db.from('capstone_ai_eval_items').update({ status: 'done', ai: s.scores, error: null, finished_at: finished_at() }).eq('id', item.id);
   } catch (e) {
+    // الباقي من ميزانية المجدول لا يتسع لاستدعاء: البند يعود منتظرًا بلا فشل
+    if ((e as any)?.claimed === 'later') { await db.from('capstone_ai_eval_items').update({ status: 'pending', started_at: null }).eq('id', item.id); return; }
+    // قطعه الباقي منها: يعود منتظرًا معلَّمًا، فلا يُفشل ولا يعيده المجدول
+    if ((e as any)?.cut) { await db.from('capstone_ai_eval_items').update({ status: 'pending', started_at: null, error: CUT }).eq('id', item.id); return; }
     const c = causeOf(e);
     await db.from('capstone_ai_eval_items').update({ status: 'failed', error: [c.code, c.status, c.message].filter(Boolean).join(' ').slice(0, 300), finished_at: finished_at() }).eq('id', item.id);
   }

@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261205180000_ecosystem_origin_discount
+-- as-of migration: 20261205190000_planner_transfer_origin_fix
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -7394,6 +7394,29 @@ end
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.eco_planner_origin_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+  v_ok boolean;
+begin
+  -- بصلاحية المستدعي عمدًا: current_user هنا دور الطلب (anon أو authenticated أو service_role)
+  if tg_op = 'UPDATE' and new.origin is not distinct from old.origin then return new; end if;
+  if tg_op = 'INSERT' and new.origin is distinct from 'manzuma' then return new; end if;
+  v_ok := (v_uid is null and current_user not in ('anon', 'authenticated')) or public.planner_is_manzuma(v_uid);
+  if v_ok then return new; end if;
+  if tg_op = 'INSERT' then
+    new.origin := 'native';
+  else
+    new.origin := old.origin;
+  end if;
+  return new;
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION public.eco_planner_project_limit()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -7901,7 +7924,6 @@ AS $function$
 declare
   cur uuid;
   me  uuid := auth.uid();
-  em  text;
 begin
   if me is null then
     raise exception 'لا جلسة' using errcode = '42501';
@@ -7929,9 +7951,8 @@ begin
 
   -- المالك السابق يصير محرِّراً: النقل تسليمُ قرارٍ لا مصادرةُ عمل،
   -- وسحبُ وصولِ صاحبها فجأةً أثرٌ لا يطلبه من ينقل
-  select email into em from public.planner_profiles where id = cur;
-  insert into public.planner_project_shares (project_id, shared_with, shared_by, shared_email, permission)
-       values (pid, cur, me, em, 'edit')
+  insert into public.planner_project_shares (project_id, shared_with, shared_by, permission)
+       values (pid, cur, me, 'edit')
   on conflict (project_id, shared_with)
     do update set permission = 'edit';
 
@@ -8180,6 +8201,8 @@ CREATE OR REPLACE TRIGGER page_views_guard BEFORE INSERT ON public.page_views FO
 CREATE OR REPLACE TRIGGER planner_summaries_notify_wb AFTER INSERT OR UPDATE ON public.planner_plan_summaries FOR EACH ROW EXECUTE FUNCTION planner_notify_workbench();
 
 CREATE OR REPLACE TRIGGER eco_planner_trial_approve AFTER INSERT ON public.planner_profiles FOR EACH ROW WHEN (((new.status = 'pending'::text) AND (new.role = 'member'::text))) EXECUTE FUNCTION eco_planner_trial_approve();
+
+CREATE OR REPLACE TRIGGER eco_planner_origin_guard BEFORE INSERT OR UPDATE OF origin ON public.planner_projects FOR EACH ROW EXECUTE FUNCTION eco_planner_origin_guard();
 
 CREATE OR REPLACE TRIGGER eco_planner_project_limit BEFORE INSERT ON public.planner_projects FOR EACH ROW EXECUTE FUNCTION eco_planner_project_limit();
 
