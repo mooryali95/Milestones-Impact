@@ -11,7 +11,8 @@ export function roleBadgeAr(row) {
   const r = row?.my_role;
   if (!r || r === 'lead') return '';
   if (r === 'deputy_approved') return TEAM_ROLE_AR.deputy;
-  if (r === 'deputy') return `${TEAM_ROLE_AR.deputy} · بانتظار الاعتماد`;
+  // بانتظار الاعتماد حين يقرّر قائد الدفعة وحده؛ وإلا فالاعتماد لا يمنحه القرار هنا (deputy_waits من الخادم)
+  if (r === 'deputy') return row.deputy_waits === false ? `${TEAM_ROLE_AR.deputy} · للاطلاع` : `${TEAM_ROLE_AR.deputy} · بانتظار الاعتماد`;
   return TEAM_ROLE_AR.reviewer;
 }
 

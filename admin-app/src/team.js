@@ -93,7 +93,8 @@ export function reachText(r) {
   if (!r) return '';
   const d = Number(r.decides_for || 0);
   const s = Number(r.sees || 0);
-  return `${d ? `يقرّر لـ${peopleAr(d)}` : 'لا يقرّر لأحد'} ويطّلع على ${s ? peopleAr(s) : 'لا أحد'}`;
+  if (!d) return s ? `لا يقرّر لأحد ويطّلع على ${peopleAr(s)}` : 'لا يقرّر لأحد ولا يطّلع';
+  return s && s !== d ? `يقرّر لـ${peopleAr(d)} ويطّلع على ${peopleAr(s)}` : `يقرّر لـ${peopleAr(d)}`;
 }
 /** هل يُعرض منتقي الدور؟ للمحرر وحده، وليس للقائد ولا لخبير المجموعة، وبعد الترحيل */
 export const canChangeRole = (r, { canWrite = false, ready = false } = {}) => !!(canWrite && ready && r && ['deputy', 'reviewer'].includes(r.display_role));

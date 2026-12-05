@@ -23,8 +23,18 @@ export function cohortHub(d) {
   if (!d?.cohort) return { kind: null, link: null, items: [] };
   const r = cohortReadiness(d);
   const link = r.org?.invite_code && r.org.status === 'active' ? inviteUrl(r.org) : null;
-  return { ...r, link };
+  // تنبيه غير مانع (لا يدخل عدّ الجاهزية): نائب الفريق بانتظار اعتماد مدير ثانٍ
+  const deputyNote = d.cohort.deputy_pending === true ? DEPUTY_PENDING_AR.note : null;
+  return { ...r, link, deputyNote };
 }
+
+export const DEPUTY_PENDING_AR = {
+  chip: 'نائب بانتظار الاعتماد',
+  note: 'نائب الفريق بانتظار الاعتماد: لا يقرّر حتى يعتمده مدير غير الذي أسنده.',
+  count: (n) => (n === 1 ? 'دفعة واحدة فيها نائب بانتظار الاعتماد' : n === 2 ? 'دفعتان فيهما نائب بانتظار الاعتماد' : `${n} دفعات فيها نائب بانتظار الاعتماد`),
+};
+/** عدد الدفعات التي فيها نائب بانتظار الاعتماد */
+export const deputyPendingCount = (cohorts = []) => cohorts.filter((c) => c?.deputy_pending === true).length;
 
 // ══ معالج الدفعة الجديدة: أربع خطوات، ولكل خطوة شرط واحد للانتقال ══
 export const WIZARD_STEPS = ['لمن الدفعة', 'البرنامج', 'المواعيد', 'المراجعة والإنشاء'];

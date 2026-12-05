@@ -9,7 +9,7 @@ import { L } from '../leaders.js';
 import { session } from '../api.js';
 import { Empty, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { EXPERT_ROLE_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { canApproveDeputy, canChangeRole, coverageBadge, coverageNotes, deputyState, journeyApproved, leadChangeAr, loadText, OVER_AR, peopleAr, periodAr, rankForAdd, reachText, roleAr, rolesAr, scopeText, statusChip, TEAM_ROLE_AR, teamNotice, teamRoleText, teamRoleTone } from '../team.js';
+import { canApproveDeputy, canChangeRole, coverageBadge, coverageNotes, deputyState, journeyApproved, leadChangeAr, loadText, OVER_AR, expertsAr, peopleAr, periodAr, rankForAdd, reachText, roleAr, rolesAr, scopeText, statusChip, TEAM_ROLE_AR, teamNotice, teamRoleText, teamRoleTone } from '../team.js';
 import { GroupsPanel } from './Groups.jsx';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 
@@ -210,7 +210,7 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
     // التفعيل بتأكيد صريح بعد معاينة حجمه (قرار المالك 1.1): كم خبيرًا يكسب الاطلاع، وعلى كم مشاركًا
     if (x.success && x.needs_confirm) {
       setRoleBusy(false);
-      if (!(await confirm(`يطّلع ${x.gaining} من الفريق على مبادرات ${peopleAr(x.participants)} في الدفعة، ولا يقرّر إلا القائد والنائب المعتمد. تفعيل؟`, { ok: 'فعّل' }))) return;
+      if (!(await confirm(`يطّلع ${expertsAr(x.gaining)} من الفريق على مبادرات ${peopleAr(x.participants)} في الدفعة، ولا يقرّر إلا القائد والنائب المعتمد. تفعيل؟`, { ok: 'فعّل' }))) return;
       setRoleBusy(true);
       x = await L('admin.cohort-team-enable', { cohort_id: cohortId, enabled: true, confirm: true });
     }

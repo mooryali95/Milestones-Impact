@@ -23,7 +23,9 @@ describe('الدور الظاهر', () => {
   });
   it('«يقرّر لـN ويطّلع على M»', () => {
     expect(reachText({ decides_for: 3, sees: 10 })).toBe('يقرّر لـ3 مشاركين ويطّلع على 10 مشاركين');
-    expect(reachText({ decides_for: 0, sees: 0 })).toBe('لا يقرّر لأحد ويطّلع على لا أحد');
+    expect(reachText({ decides_for: 0, sees: 0 })).toBe('لا يقرّر لأحد ولا يطّلع');
+    expect(reachText({ decides_for: 4, sees: 4 })).toBe('يقرّر لـ4 مشاركين');
+    expect(reachText({ decides_for: 0, sees: 5 })).toBe('لا يقرّر لأحد ويطّلع على 5 مشاركين');
   });
 });
 

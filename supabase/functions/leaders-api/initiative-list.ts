@@ -119,6 +119,8 @@ async function computed(scope: ListScope, legacy: boolean) {
       decided: !!c?.reviewed_by, decided_by: null as string | null,
       waiting_since: since, waited_days: waited, waiting: SLA_PARTY[stage] ? waitingFor(stage, waited, cfg) : null,
       ...(roles ? { my_role: roles.get(p.id)?.role ?? null, can_decide: canDecide(roles.get(p.id)?.role ?? null) } : {}),
+      // النائب غير المعتمد ينتظر الاعتماد ليقرّر فقط حين يقرّر قائد الدفعة (notDeciderAr في advisor.ts)
+      ...(roles?.get(p.id)?.role === 'deputy' ? { deputy_waits: roles.get(p.id)?.via === 'cohort' } : {}),
     };
   });
   // الخبير: من بقي بلا دور (خارج المقرِّر والفريق، أو مجهول) لا يُعرض ولو كان في نطاقه القديم بالتبعية
@@ -243,6 +245,7 @@ export async function enrichPage(page: Row[], { titles = null, adminStage = true
       initiative_stage: r.initiative_stage, stage_label: stages[pid] || null, org_id: r.org_id, cohort_id: r.cohort_id,
       decided: r.decided, waiting_since: r.waiting_since, waited_days: r.waited_days, waiting: r.waiting ?? null,
       ...('my_role' in r ? { my_role: r.my_role, can_decide: r.can_decide } : {}),
+      ...('deputy_waits' in r ? { deputy_waits: r.deputy_waits } : {}),
     };
   });
 }

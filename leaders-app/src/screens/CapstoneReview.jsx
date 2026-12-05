@@ -319,8 +319,10 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   // دور الخبير في المبادرة (فرق الخبراء، المرحلة 1): من لا يقرّر يرى لوحة القراءة وحدها مع سطر السبب
   const [team, setTeam] = useState(null);
   const [openErr, setOpenErr] = useState(null);
+  // لا يُعرض نموذج القرار قبل معرفة الدور: null تحميل، 'ok' وصل، 'fail' تعذّر
+  const [loaded, setLoaded] = useState(null);
   useEffect(() => { setFirst((f) => pinFirst(ai, scores, f)); }, [ai, scores]);
-  const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on() && r?.success) { setTeam(r.my_role ? { my_role: r.my_role, can_decide: r.can_decide, reason: r.reason || null } : null); setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); setPriority(r.doc?.meta?.track?.priority || null); setEndorse(r.sponsor_endorsement === true); setReqPanel(r.change_request || null); setAi(r.ai || null); if (Array.isArray(r.rubric) && r.rubric.length) setRubric(r.rubric); } }, () => null);
+  const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on()) setLoaded(r?.success ? 'ok' : 'fail'); if (on() && r?.success) { setTeam(r.my_role ? { my_role: r.my_role, can_decide: r.can_decide, reason: r.reason || null } : null); setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); setPriority(r.doc?.meta?.track?.priority || null); setEndorse(r.sponsor_endorsement === true); setReqPanel(r.change_request || null); setAi(r.ai || null); if (Array.isArray(r.rubric) && r.rubric.length) setRubric(r.rubric); } }, () => { if (on()) setLoaded('fail'); });
   useEffect(() => { let on = true; load(() => on); return () => { on = false; }; }, [pid]);
   const missing = rubric.filter((r) => !scores[r.key]).map((r) => r.title);
   const noReason = reasonsMissing(ai, scores, reasons, first);
@@ -345,6 +347,12 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   const sendLabel = decision === 'accept' ? 'اقبل الوثيقة' : decision === 'request' ? CHANGE_REQUEST_AR.send : 'أعدها بملاحظتك';
   const noteLabel = decision === 'accept' ? 'ملاحظتك للمشارك (اختيارية)' : decision === 'request' ? CHANGE_REQUEST_AR.reason : 'ما الذي يحسّنه المشارك (إلزامي)';
   const readOnly = notDeciderReason(team);
+  if (!loaded || loaded === 'fail') return (
+    <div className="stack" style={{ gap: 8 }} aria-busy={!loaded} data-testid="review-loading">
+      <p className={loaded ? 'alert warn small' : 'small muted'} role={loaded ? 'alert' : 'status'}>{loaded ? 'تعذّر تحميل الوثيقة. أعد المحاولة بعد قليل.' : 'جارٍ تحميل الوثيقة…'}</p>
+      {loaded && <div className="row"><button type="button" className="link small" onClick={() => { setLoaded(null); load(); }}>أعد المحاولة</button> <button type="button" className="link small" onClick={onClose}>إغلاق</button></div>}
+    </div>
+  );
   if (readOnly) return (
     <div className="stack" style={{ gap: 8 }} aria-label="وثيقة المبادرة للاطلاع" data-testid="review-read-only">
       <p className="alert info small" role="note">{readOnly}</p>

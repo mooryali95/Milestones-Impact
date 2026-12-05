@@ -13,6 +13,8 @@ describe('إخفاء أزرار القرار', () => {
   it('شارة الدور: القائد بلا شارة، والنائب بحالته، وعضو الاطلاع', () => {
     expect(roleBadgeAr({ my_role: 'lead' })).toBe('');
     expect(roleBadgeAr({ my_role: 'deputy_approved' })).toBe('نائب');
+    expect(roleBadgeAr({ my_role: 'deputy', deputy_waits: false })).toBe('نائب · للاطلاع');
+    expect(roleBadgeAr({ my_role: 'deputy', deputy_waits: true })).toBe('نائب · بانتظار الاعتماد');
     expect(roleBadgeAr({ my_role: 'deputy' })).toContain('بانتظار الاعتماد');
     expect(roleBadgeAr({ my_role: 'reviewer' })).toBe('عضو اطلاع');
     expect(roleBadgeAr({})).toBe('');

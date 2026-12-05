@@ -30,6 +30,8 @@ describe('triageBoard', () => {
   });
   it('إجراء كل بطاقة بنوعها', () => {
     expect(waitingAction({ type: 'model' }).label).toBe('قيّم');
+    expect(waitingAction({ type: 'capstone', can_decide: false }).label).toBe('اطّلع');
+    expect(waitingAction({ type: 'capstone', can_decide: true }).label).toBe('قيّم');
     expect(waitingAction({ type: 'capstone' }).anchor).toBe('xp-reviews');
     expect(waitingAction({ type: 'offer' }).anchor).toBe('xp-offers');
     expect(waitingAction({ type: 'gate' })).toEqual({ kind: 'file', label: 'افتح الملف' });

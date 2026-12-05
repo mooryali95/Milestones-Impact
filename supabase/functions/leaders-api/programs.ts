@@ -308,6 +308,9 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
   const teamRows = must(await db.from('cohort_experts').select('cohort_id, expert_id')) as any[];
   const teams: Record<string, string[]> = {};
   for (const t of teamRows || []) (teams[t.cohort_id] ||= []).push(t.expert_id);
+  // نائب بانتظار الاعتماد لكل دفعة (فرق الخبراء، المرحلة 1): قراءة واحدة متسامحة، وتعذّرها (العمود قبل الترحيل) يترك الحقل null
+  const dpRes: any = await db.from('cohort_experts').select('cohort_id').eq('team_role', 'deputy').is('deputy_approved_at', null);
+  const deputyPending: Set<string> | null = dpRes?.error ? null : new Set(((dpRes?.data || []) as any[]).map((x) => x.cohort_id));
   const count = (rows: any[], f: (r: any) => boolean) => rows.filter(f).length;
   const enrolled: Record<string, number> = {};
   for (const e of enr.data || []) if (e.status !== 'withdrawn') enrolled[e.cohort_id] = (enrolled[e.cohort_id] || 0) + 1;
@@ -353,6 +356,7 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
     }),
     cohorts: (cohorts.data || []).map((c: any) => ({
       ...c, enrolled: enrolled[c.id] || 0, members: members[c.id] || 0, team_expert_ids: teams[c.id] || [], team_ready: true,
+      deputy_pending: deputyPending ? deputyPending.has(c.id) : null,
       // قراءة لم تنجح تترك الحقل فارغًا، فلا يظهر في الملف بند خاطئ
       pending_approval: pending[c.id] || 0, upcoming_sessions: sess.error ? null : sessionsFor(c, (sess.data || []) as any[]), undated_sessions: sess.error ? null : undatedFor(c, (sess.data || []) as any[]),
       advisor_name: c.advisor_expert_id ? advisorName.get(c.advisor_expert_id) || null : null,
