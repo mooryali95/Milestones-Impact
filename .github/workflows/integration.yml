@@ -170,8 +170,6 @@ jobs:
         run: bash scripts/integration/serve-functions.sh
       - name: Golden paths and the tolerant promise on the production schema
         if: steps.dedupe.outputs.tested != 'true'
-        env:
-          PRODUCTION_SCHEMA: '1'
         run: |
           eval "$(supabase status -o env 2>/dev/null | grep -E '^(ANON_KEY|SERVICE_ROLE_KEY)=' || true)"
           export ANON_KEY SERVICE_ROLE_KEY
