@@ -343,7 +343,7 @@ const TEAM_BUSY = 'تعذّر قراءة فريق الدفعة الآن، حاو
 const OUT_OF_SCOPE_AR = 'هذا المشارك ليس من دفعتك';
 const DECISION_SESSION_AR = 'القرار في المبادرة من جلسة الخبير وحدها';
 export type TeamRole = 'lead' | 'deputy_approved' | 'deputy' | 'reviewer' | null;
-export type InitiativeRole = { role: TeamRole; decider: any; via: string | null; lead_of_group?: boolean };
+export type InitiativeRole = { role: TeamRole; decider: any; via: string | null; lead_of_group?: boolean; cohort_id?: string | null };
 
 /** صفوف عضوية الفريق، متسامحة مع غياب الأعمدة. ready: الترحيل مطبّق */
 export async function teamMembershipsOf(q: { expertId?: string; cohortIds?: string[] }): Promise<{ rows: any[]; ready: boolean }> {
@@ -411,7 +411,8 @@ export function rolesFromResolved(expertId: string, resolved: Map<string, any>, 
     const via = x.via ?? (x.expert?.via === 'fallback' ? 'fallback' : null);
     const cohort = x.cohort ?? null;
     const role = roleFor({ expertId, decider: x.expert ? { id: x.expert.id, via } : null, cohort, membership: cohort?.id ? byCohort.get(cohort.id) || null : null }) as TeamRole;
-    out.set(pid, { role, decider: x.expert || null, via, lead_of_group: role === 'reviewer' && !!cohort && cohort.advisor_expert_id === expertId });
+    // cohort_id: دفعته الفعلية (pickCohort كما في cohortOf)، لرؤية عضو الاطلاع بلا قراءة لكل مشارك (teamScope)
+    out.set(pid, { role, decider: x.expert || null, via, lead_of_group: role === 'reviewer' && !!cohort && cohort.advisor_expert_id === expertId, cohort_id: cohort?.id ?? x.cohort_id ?? null });
   }
   return out;
 }
@@ -466,20 +467,37 @@ export async function decisionGate(e: any, p: any, session = 'xp', role?: Initia
 
 // «للاطلاع» (فرق الخبراء، المرحلة 1): عدد الوثائق المقدَّمة لمشاركي فريقه الذين لا يقرّر فيهم. عدد منفصل لا يدخل
 // capstones_counted ولا التذكيرات ولا الملخص. تعذّره لا يُسقط «للقراءة»: يُرد null ويُسجَّل، ولا يوسّع نطاقًا
-// to_decide: ما ينتظر قرار النائب المعتمد في مشاركي الدفعة (عدد منفصل كذلك، فلا يُعدّ طابور القائد مرتين)
+// to_decide: ما ينتظر قرار النائب المعتمد في مشاركي الدفعة (عدد منفصل كذلك لقسم «راجع»، فلا يُعدّ طابور القائد مرتين)؛
+// وبنده في «ينتظرك الآن» ونظرته من teamScope نفسه (file.ts participantsFresh، supervisor.ts overview) مرة واحدة
 type TeamItem = { participant_id: string; submitted_at: string | null; revisions: number | null; participants: any; can_decide: boolean };
+
+/** نطاق الفريق خارج مشاركيه (own: myParticipantIds): من يقرّر فيهم ومن يطّلع، بالمحلّل الذي تحكم به بوابة القرار نفسه
+ *  (initiativeRolesFor ثم canDecide، كـdecisionGate)، فلا يُحسب «من يقرّر» مرتين. decide: ما يقرّره خارج own (النائب المعتمد)،
+ *  وread: ما يطّلع عليه ولا يقرّره وتفتحه رؤيته (asg_models، كما يشترط capstoneDoc على غير المقرِّر)، فلا يُعرض بند يرد 403 عند فتحه.
+ *  الفريق مطفأ: myTeamParticipantIds يعيد own بقراءتيه الرخيصتين، فالنطاقان فارغان بلا قراءة أخرى. خطأ القراءة يرمي */
+export async function teamScope(e: any, own: string[]): Promise<{ decide: string[]; read: string[]; people: any[] }> {
+  const mine = new Set(own);
+  const extra = (await myTeamParticipantIds(e.id, own)).filter((id) => !mine.has(id));
+  if (!extra.length) return { decide: [], read: [], people: [] };
+  // counting-exempt: صفوف مشاركي الفريق لتحديد الدور، لا عدّ
+  const people = await allFor(extra, () => db.from('participants').select('id, organization_id, is_demo, is_test').order('id'), 'id');
+  const roles = await initiativeRolesFor(e, people);
+  const decide = extra.filter((id) => canDecide(roles.get(id)?.role ?? null));
+  const seeOnly = extra.filter((id) => roles.get(id)?.role && !canDecide(roles.get(id)!.role));
+  // رؤية كل دفعة مرة، من دفعة المشارك الفعلية نفسها التي تقرؤها visibilityOfParticipant
+  const { visibilityOfCohort } = await import('./visibility.ts');
+  const memo = new Map<string, Promise<any>>();
+  const visOf = (c: string | null) => { const k = c || ''; if (!memo.has(k)) memo.set(k, visibilityOfCohort(c)); return memo.get(k)!; };
+  const open = await Promise.all(seeOnly.map(async (id) => (await visOf(roles.get(id)?.cohort_id ?? null))?.asg_models !== false));
+  return { decide, read: seeOnly.filter((_, i) => open[i]), people };
+}
+
 async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | null; to_decide: number | null; team_items: TeamItem[]; team_error?: boolean }> {
   try {
-    const mine = new Set(own);
-    const extra = (await myTeamParticipantIds(e.id, own)).filter((id) => !mine.has(id));
-    if (!extra.length) return { to_read: 0, to_decide: 0, team_items: [] };
-    // counting-exempt: صفوف مشاركي الفريق لتحديد الدور، لا عدّ
-    const people = await allFor(extra, () => db.from('participants').select('id, organization_id, is_demo, is_test').order('id'), 'id');
-    const roles = await initiativeRolesFor(e, people);
+    const { decide, read, people } = await teamScope(e, own);
+    if (!people.length) return { to_read: 0, to_decide: 0, team_items: [] };
     // العددان بقاعدة الأرقام نفسها (isCounted): حساب الاختبار يُعرض في القائمة ولا يُعدّ، كـcapstones_counted
     const counted = new Set(people.filter((p: any) => isCounted(p)).map((p: any) => p.id));
-    const read = extra.filter((id) => roles.get(id)?.role && !canDecide(roles.get(id)!.role));
-    const decide = extra.filter((id) => roles.get(id)?.role === 'deputy_approved');
     const submitted = async (ids: string[]) => {
       // الدفعات متوازية لا متتابعة: فريق بألف مبادرة لا يضيف سبع رحلات متتالية إلى كل فتح للرئيسية
       const chunks: string[][] = [];
