@@ -25,7 +25,7 @@ export default function HowEvaluated({ policy, checklist = null }) {
   return (
     <details className="card how-eval" id="how-eval">
       <summary>{howTitle(checklist)}</summary>
-      <p className="small muted">تقييم ختامي واحد من أربعة مكوّنات بأوزانها، يعتمده خبير أو لجنة، ومنه وحده تصدر «شهادة الإتمام بنجاح».</p>
+      <p className="small muted">تقييم ختامي واحد من أربعة مكوّنات بأوزانها يُعتمد بعد مراجعته، ومنه وحده تصدر «شهادة الإتمام بنجاح».</p>
       <ul className="pay-points">
         {Object.entries(policy.weights).filter(([, w]) => w > 0).map(([k, w]) => <li key={k} data-component={k}>{FINAL_COMPONENT_AR[k] || k}: {w}%{cur && k in cur ? <span className="muted" data-testid="how-current"> · الآن: {cur[k] == null ? NOT_COUNTED_AR : cur[k]}</span> : null}</li>)}
       </ul>

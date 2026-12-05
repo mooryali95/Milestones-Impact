@@ -275,8 +275,8 @@ export async function reviews(e: any) {
   const items = [...pendMine.map(tag), ...(recent.data || [])];
   const shown = pendMine.length;
   const capsShown = (caps.data || []).length;
-  const { to_read, to_decide, team_items, team_error } = await team;
-  return { success: true, advisor: true, supervisor, items, capstones: (caps.data || []).map(tag), to_read, to_decide, team_items, ...(team_error ? { team_error } : {}),
+  const { to_read, to_decide, team_items, team_finals, team_error } = await team;
+  return { success: true, advisor: true, supervisor, items, capstones: (caps.data || []).map(tag), to_read, to_decide, team_items, team_finals, ...(team_error ? { team_error } : {}),
     pending_total: pend.count ?? shown, pending_shown: shown, capstones_total: caps.count ?? capsShown,
     pending_counted: pendCounted ?? (pend.count ?? shown), capstones_counted: capsCounted ?? (caps.count ?? capsShown) };
 }
@@ -492,10 +492,10 @@ export async function teamScope(e: any, own: string[]): Promise<{ decide: string
   return { decide, read: seeOnly.filter((_, i) => open[i]), people };
 }
 
-async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | null; to_decide: number | null; team_items: TeamItem[]; team_error?: boolean }> {
+async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | null; to_decide: number | null; team_items: TeamItem[]; team_finals?: any[]; team_error?: boolean }> {
   try {
     const { decide, read, people } = await teamScope(e, own);
-    if (!people.length) return { to_read: 0, to_decide: 0, team_items: [] };
+    if (!people.length) return { to_read: 0, to_decide: 0, team_items: [], team_finals: [] };
     // العددان بقاعدة الأرقام نفسها (isCounted): حساب الاختبار يُعرض في القائمة ولا يُعدّ، كـcapstones_counted
     const counted = new Set(people.filter((p: any) => isCounted(p)).map((p: any) => p.id));
     const submitted = async (ids: string[]) => {
@@ -523,12 +523,25 @@ async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | n
       return rows.flat();
     };
     const dec = new Set(decide);
-    const [to_read, to_decide, items] = await Promise.all([submitted(read.filter((id) => counted.has(id))), submitted(decide.filter((id) => counted.has(id))), listed([...decide, ...read])]);
+    // التقييم الختامي المرفوع لمن يقرّره نائبًا (قرار الشهادة 2ب): صف يفتح ملف المشارك، والملف يعيد التحقق بـfinalDeciderOf
+    const finals = async (ids: string[]) => {
+      if (!ids.length) return [] as any[];
+      const parts: string[][] = [];
+      for (let i = 0; i < ids.length; i += 150) parts.push(ids.slice(i, i + 150));
+      const rows = await Promise.all(parts.map(async (part) => {
+        const { data, error } = await db.from('final_evaluations').select('participant_id, submitted_at, participants(full_name)')
+          .in('participant_id', part).eq('status', 'pending').order('submitted_at', { ascending: true }).limit(READ_CAP);
+        if (error) throw error;
+        return data || [];
+      }));
+      return rows.flat().sort((a: any, b: any) => String(a.submitted_at || '').localeCompare(String(b.submitted_at || ''))).slice(0, READ_CAP);
+    };
+    const [to_read, to_decide, items, team_finals] = await Promise.all([submitted(read.filter((id) => counted.has(id))), submitted(decide.filter((id) => counted.has(id))), listed([...decide, ...read]), finals(decide)]);
     const team_items = items.map((x: any) => ({ ...x, can_decide: dec.has(x.participant_id) }))
       .sort((a: any, b: any) => (Number(b.can_decide) - Number(a.can_decide)) || String(a.submitted_at || '').localeCompare(String(b.submitted_at || ''))).slice(0, READ_CAP);
-    return { to_read, to_decide, team_items };
+    return { to_read, to_decide, team_items, team_finals };
   } catch (err) {
     console.error('xp to_read:', (err as Error)?.message || err);
-    return { to_read: null, to_decide: null, team_items: [], team_error: true };
+    return { to_read: null, to_decide: null, team_items: [], team_finals: [], team_error: true };
   }
 }

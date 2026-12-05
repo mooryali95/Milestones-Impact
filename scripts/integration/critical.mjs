@@ -6,6 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { RUBRIC } from '../../supabase/functions/leaders-api/capstone.js';
+import { POLICY_MATERIAL_VERSION } from '../../supabase/functions/leaders-api/labels.js';
 
 const API = process.env.API_URL || 'http://127.0.0.1:54321';
 const DB = process.env.DB_URL;
@@ -47,6 +48,25 @@ sql(`insert into public.api_sessions (token_hash, kind, subject, meta, expires_a
 const admin = (action, body = {}) => send(action, body, adminToken, ADMIN_ORIGIN);
 const me = (action, body = {}) => send(action, body, token, ORIGIN);
 
+// ── بذرة فريق الدفعة (قرار الشهادة 2ب): دفعة جارية فريقها مفعّل وسياستها مختارة (any)، بقائد ونائب معتمد وعضو اطلاع،
+// ومشارك ثانٍ فيها. لكل خبير جلسة بوابة وموافقة D18 بالنسخة النافذة (سجل الموافقات للإضافة وحدها، وقاعدة CI مؤقتة) ──
+const programId0 = sql(`select id from leaders.programs where is_default order by created_at limit 1`);
+const cohortId = sql(`insert into leaders.cohorts (name, status, program_id, team_enabled, approval_policy, approval_policy_pending) values (${q(`دفعة الفريق ${run}`)}, 'running', ${q(programId0)}, true, '{"signers":"any"}'::jsonb, false) returning id`);
+const xpTokens = {}, xpIds = {};
+for (const who of ['lead', 'deputy', 'reviewer']) {
+  const id = sql(`insert into leaders.experts (email, full_name, roles, status, source) values (${q(`${run}-${who}@test.invalid`)}, ${q(`خبير ${who}`)}, '{advisor}', 'active', 'admin') returning id`);
+  const t = randomBytes(24).toString('base64url');
+  sql(`insert into leaders.expert_sessions (expert_id, token_hash, expires_at) values (${q(id)}, ${q(pepper(t))}, now() + interval '1 hour')`);
+  sql(`insert into leaders.consent_events (subject, subject_id, kind, version) values ('expert', ${q(id)}, 'accept', ${q(POLICY_MATERIAL_VERSION)})`);
+  xpIds[who] = id; xpTokens[who] = t;
+}
+sql(`update leaders.cohorts set advisor_expert_id = ${q(xpIds.lead)} where id = ${q(cohortId)}`);
+sql(`insert into leaders.cohort_experts (cohort_id, expert_id, team_role, deputy_assigned_by, deputy_approved_by, deputy_approved_at) values (${q(cohortId)}, ${q(xpIds.deputy)}, 'deputy', ${q(adminEmail)}, ${q(adminEmail)}, now())`);
+sql(`insert into leaders.cohort_experts (cohort_id, expert_id, team_role) values (${q(cohortId)}, ${q(xpIds.reviewer)}, 'reviewer')`);
+const pid2 = sql(`insert into leaders.participants (email, full_name, name_confirmed_at) values (${q(`${run}-2@demo.milestone-impact.org`)}, 'مشارك فريق الدفعة', now()) returning id`);
+sql(`insert into leaders.enrollments (participant_id, cohort_id, status) values (${q(pid2)}, ${q(cohortId)}, 'active')`);
+const xp = (who, action, body = {}) => send(action, body, xpTokens[who], ORIGIN);
+
 try {
   // 1) اعتماد وثيقة المبادرة: القبول بالمعيار كاملًا يعتمدها، فتُجمَّد لقطتها وتُمنح نقاطها مرة واحدة
   const scores = Object.fromEntries(RUBRIC.map((r) => [r.key, 4]));
@@ -74,6 +94,23 @@ try {
   ok(sql(`select status from leaders.final_evaluations where participant_id = ${q(pid)}`) === 'approved', 'التقييم الختامي approved');
   const serial = voted.certificate?.serial || '';
   ok(sql(`select count(*) from leaders.certificates where participant_id = ${q(pid)} and status = 'valid'`) === '1', 'شهادة سارية واحدة في القاعدة');
+
+  // 2ب) جهة الختامي فريق الدفعة: تقييم مرفوع بسياسة الدفعة المثبّتة (any، نصاب 2)، فعضو الاطلاع 403 not_decider ولا يُمس شيء،
+  // والنائب المعتمد يرى الاعتماد في ملف المشارك ويصوّت فيعتمد ويُسجَّل decided_as = deputy
+  const snap2 = { decision: 'pass', score: 80, config_version: 1, large_adjust: false, policy: { source: 'cohort', signers: 'any', quorum: 2 } };
+  sql(`insert into leaders.final_evaluations (participant_id, program_id, adjust, snapshot, score, decision, status, votes, submitted_by, submitted_at)
+    values (${q(pid2)}, ${q(programId0)}, '{}'::jsonb, ${q(JSON.stringify(snap2))}::jsonb, 80, 'pass', 'pending', '[]'::jsonb, 'evaluator@test.invalid', now())`);
+  const rv = await xp('reviewer', 'xp.final-eval-vote', { participant_id: pid2, vote: 'approve' });
+  ok(rv.success !== true && rv.status === 403 && rv.code === 'not_decider', 'عضو الاطلاع: xp.final-eval-vote يُرد 403 not_decider', short(rv));
+  ok(sql(`select status from leaders.final_evaluations where participant_id = ${q(pid2)}`) === 'pending' && sql(`select count(*) from leaders.certificate_decision_log where participant_id = ${q(pid2)}`) === '0', 'رفض عضو الاطلاع لا يمس التقييم ولا السجل');
+  const revs = await xp('deputy', 'xp.reviews');
+  ok(revs.success === true && (revs.team_finals || []).some((x) => x.participant_id === pid2), 'النائب المعتمد يجد الختامي المرفوع في «راجع»', short(revs.team_finals || revs));
+  const file2 = await xp('deputy', 'xp.participant', { id: pid2 });
+  ok(file2.success === true && file2.scope === 'team' && file2.participant?.email == null && !(file2.models || []).length, 'ملف النائب بلا تواصل ولا عمل غير الختامي', short(file2.participant || file2));
+  ok(file2.success === true && file2.final_decider?.as === 'deputy' && file2.can?.final_edit === true, 'النائب المعتمد يفتح ملف المشارك بصفة قرار الختامي', short(file2.final_decider || file2));
+  const dv = await xp('deputy', 'xp.final-eval-vote', { participant_id: pid2, vote: 'approve' });
+  ok(dv.success === true && dv.status === 'approved', 'النائب المعتمد: xp.final-eval-vote يعتمد بسياسة الدفعة', short(dv));
+  ok(sql(`select decided_as || '|' || method from leaders.certificate_decision_log where participant_id = ${q(pid2)}`) === 'deputy|cohort:any', 'سجل القرار: decided_as = deputy بطريقة الدفعة', sql(`select decided_as || '|' || method from leaders.certificate_decision_log where participant_id = ${q(pid2)}`));
 
   // 3) التحقق العام من الشهادة: أصلية سارية باسم صاحبها، ورقم مزيّف لا يوجد
   const ver = await send('cert.verify', { serial }, null, ORIGIN);
@@ -108,6 +145,10 @@ try {
   const dead = await me('me');
   ok(dead.success !== true, 'جلسته لم تعد تفتح شيئًا', short(dead));
 } finally {
+  sql(`delete from leaders.certificates where participant_id = ${q(pid2)}`);
+  sql(`delete from leaders.participants where id = ${q(pid2)}`);
+  sql(`delete from leaders.cohorts where id = ${q(cohortId)}`);
+  sql(`delete from leaders.experts where id in (${Object.values(xpIds).map(q).join(',')})`);
   sql(`delete from public.api_sessions where subject = ${q(adminId)}`);
   sql(`delete from auth.users where id = ${q(adminId)}`);
   sql(`delete from leaders.participants where id = ${q(pid)}`);

@@ -319,13 +319,14 @@ describe('ترحيل 20261130100000_site_analytics_edge', () => {
 
   it('التقرير بالمرشحات: الفئة والقناة والجهاز والمسار والحدث، والسابقة بالإجماليات وحدها', async () => {
     const db = await fresh();
+    // الأوقات من منتصف يوم الرياض الجاري، لا من now(): الزائر يُعد لكل يوم رياض، فزيارة تعبر منتصف ليل الرياض (21:00Z) كانت تُعد زائرين
     await db.exec(`insert into public.page_views (site, path, visit_id, event, source, traffic_class, confidence, device_class, utm_source, visitor_day, country, net_type, created_at) values
-      ('mi-home', '/', 'h1', 'view', 'edge', 'human', 60, 'mobile', 'whatsapp', 'aaaaaaaaaaaaaaaa', 'SA', 'residential', now() - interval '1 hour'),
-      ('mi-home', '/pricing.html', 'h1', 'view', 'edge', 'human', 60, 'mobile', null, 'aaaaaaaaaaaaaaaa', 'SA', 'residential', now() - interval '50 minutes'),
-      ('mi-home', '/pricing.html', 'h1', 'cta_click', 'edge', 'human', 60, 'mobile', null, 'aaaaaaaaaaaaaaaa', 'SA', 'residential', now() - interval '49 minutes'),
-      ('mi-home', '/', 'h2', 'view', 'edge', 'human', 80, 'desktop', null, 'bbbbbbbbbbbbbbbb', 'AE', 'residential', now() - interval '2 hours'),
-      ('mi-home', '/', 'b1', 'view', 'edge', 'ai_agent', 90, 'bot', null, null, 'US', 'datacenter', now() - interval '3 hours'),
-      ('mi-matrix', '/', 'm1', 'view', 'edge', 'human', 60, 'desktop', null, 'cccccccccccccccc', 'SA', 'residential', now() - interval '3 hours')`);
+      ('mi-home', '/', 'h1', 'view', 'edge', 'human', 60, 'mobile', 'whatsapp', 'aaaaaaaaaaaaaaaa', 'SA', 'residential', ((date_trunc('day', now() at time zone 'Asia/Riyadh') + interval '12 hours') at time zone 'Asia/Riyadh') - interval '1 hour'),
+      ('mi-home', '/pricing.html', 'h1', 'view', 'edge', 'human', 60, 'mobile', null, 'aaaaaaaaaaaaaaaa', 'SA', 'residential', ((date_trunc('day', now() at time zone 'Asia/Riyadh') + interval '12 hours') at time zone 'Asia/Riyadh') - interval '50 minutes'),
+      ('mi-home', '/pricing.html', 'h1', 'cta_click', 'edge', 'human', 60, 'mobile', null, 'aaaaaaaaaaaaaaaa', 'SA', 'residential', ((date_trunc('day', now() at time zone 'Asia/Riyadh') + interval '12 hours') at time zone 'Asia/Riyadh') - interval '49 minutes'),
+      ('mi-home', '/', 'h2', 'view', 'edge', 'human', 80, 'desktop', null, 'bbbbbbbbbbbbbbbb', 'AE', 'residential', ((date_trunc('day', now() at time zone 'Asia/Riyadh') + interval '12 hours') at time zone 'Asia/Riyadh') - interval '2 hours'),
+      ('mi-home', '/', 'b1', 'view', 'edge', 'ai_agent', 90, 'bot', null, null, 'US', 'datacenter', ((date_trunc('day', now() at time zone 'Asia/Riyadh') + interval '12 hours') at time zone 'Asia/Riyadh') - interval '3 hours'),
+      ('mi-matrix', '/', 'm1', 'view', 'edge', 'human', 60, 'desktop', null, 'cccccccccccccccc', 'SA', 'residential', ((date_trunc('day', now() at time zone 'Asia/Riyadh') + interval '12 hours') at time zone 'Asia/Riyadh') - interval '3 hours')`);
     await db.exec("update public.page_views set engaged = true where visit_id = 'h2'");
     await db.exec("update public.page_views set bot_name = 'GPTBot', ai_kind = 'training' where visit_id = 'b1'");
     const rep = async (f, totals = false) => (await as(db, 'service_role', `select public.analytics_report(now() - interval '1 day', now() + interval '1 day', '${JSON.stringify(f)}'::jsonb, ${totals}) r`)).rows[0].r;

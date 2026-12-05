@@ -189,7 +189,8 @@ async function finalGatedFor(r0: any, pid: string) {
 }
 export async function adminFinalGet(a: { email: string }, b: Body) { return finalGatedFor(await F.get(b, a), String(b.participant_id || '')); }
 
-export async function participantFile(id: string, audience: 'admin' | 'expert', opts: { viewer?: { email: string }; advisor?: boolean } = {}) {
+const finalSummaryOf = (f: any) => f ? { live: { score: f.live?.score ?? null, decision: f.live?.decision ?? null }, record: f.record ? { status: f.record.status } : null } : null;
+export async function participantFile(id: string, audience: 'admin' | 'expert', opts: { viewer?: { email: string }; advisor?: boolean; decider?: FinalDecider | null; teamOnly?: boolean } = {}) {
   const base: any = await adminParticipant({ id });
   const cohort = base.program?.cohort || null;
   const extra = await around(base.participant, cohort?.id || null, opts.viewer || null, audience);
@@ -219,15 +220,30 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
   // الرؤية (visibility.js): الإعداد العام ثم استثناء الدفعة، لا شرط مكتوب هنا. تعليل الإدارة لتعديل المستوى لا يخرج للمسند أبدًا.
   const p = base.participant;
   const adv = !!opts.advisor;
+  // من يقرّر الختامي (finalDeciderOf، البوابة نفسها التي يمر بها الصوت): الواجهة تعرض الاعتماد لمن يقبله الخادم وحده.
+  // لم يُمرَّر (معاينة الإدارة): صفة المستشار كما كانت. النائب المعتمد يقرّر الختامي ولا يوسَّع له غيره
+  const decider = 'decider' in opts ? opts.decider || null : (adv ? { as: 'lead', role: 'lead', team: false } as FinalDecider : null);
   const vis = await visibilityOfCohort(cohort?.id || null);
   const on = (k: string) => vis[k] !== false;
+  // النائب المعتمد الذي لا يصل المشارك إلا ببوابة الختامي: هويته العامة والتقييم الختامي وصفة القرار وحدها،
+  // بلا تواصل ولا نماذج ولا كتيب ولا قياس ولا جلسات ولا أقران (لا يوسَّع له غير قرار الختامي)
+  if (opts.teamOnly && decider) {
+    return {
+      success: true,
+      participant: { id: p.id, full_name: p.full_name, is_test: !!p.is_test, email: null, phone: null, job_title: p.job_title, organization_name: p.organization_name },
+      cohort: common.cohort, final: on('adv_final_edit') ? common.final : finalSummaryOf(common.final),
+      profile: null, assessments: [], models: [], book: [], continuous: null, pass_checklist: null, observations: [], flags: [], guidance: null,
+      can: { answers: false, observe: false, final_edit: on('adv_final_edit'), hall: false },
+      final_decider: { as: decider.as, role: decider.role }, scope: 'team',
+    };
+  }
   const contact = adv ? on('adv_contact') : on('asg_contact');
   const levels = adv || on('asg_levels');
   const withNotes = adv && on('adv_admin_notes');
   const work = adv || on('asg_models');
   const profile = !levels || !base.profile ? null
     : { ...base.profile, dimensions: (base.profile.dimensions || []).map((d: any) => (withNotes ? d : { ...d, note: null })) };
-  const finalSummary = common.final ? { live: { score: common.final.live?.score ?? null, decision: common.final.live?.decision ?? null }, record: common.final.record ? { status: common.final.record.status } : null } : null;
+  const finalSummary = finalSummaryOf(common.final);
   // mine: ملاحظة كتبها الناظر نفسه بصفته مستشارًا، فله تعديلها وحذفها (observationEdit). الخادم يعيد التحقق عند الفعل
   const me = String(opts.viewer?.email || '').toLowerCase();
   const seen = adv && on('adv_observations_read') ? observations.map((o: any) => ({ ...o, mine: o.source === 'advisor' && !!me && String(o.author || '').toLowerCase() === me })) : [];
@@ -248,14 +264,15 @@ export async function participantFile(id: string, audience: 'admin' | 'expert', 
     models: !work ? [] : (base.models || []).map((m: any) => ({ id: m.id, status: m.status, status_ar: (SUBMISSION_STATUS_ADMIN as Record<string, string>)[m.status], rating: m.rating, submitted_at: m.submitted_at, title: m.learning_models?.title_ar || '' })),
     points: base.points, book: !work ? [] : (base.book || []).map((b: any) => ({ title: b.handbook_modules?.title_ar, quiz_score: b.quiz_score, quiz_total: b.quiz_total, completed_at: b.completed_at })),
     ...common,
-    final: adv ? (on('adv_final_edit') ? common.final : finalSummary) : (on('asg_final') ? finalSummary : null),
+    final: adv || decider ? (on('adv_final_edit') ? common.final : finalSummary) : (on('asg_final') ? finalSummary : null),
     observations: seen,
     // «التوجيه والإرشاد» G3: لمستشار الدفعة وحده، أعداد بلا نص. المحادثة خاصة بالمشارك (قرار المالك)
     guidance: adv ? await guideCounts(p.id) : null,
     flags: adv && on('adv_flags') ? flagsOf({ participant: p, effort: on('adv_effort') ? base.effort : null, retake: base.retake, onboarding: base.onboarding, milestone_summary: base.milestone_summary, sessions: extra.sessions, models: base.models, continuous: base.continuous, observations: seen }) : [],
     // ما يحق له فعله بمفاتيحه: الواجهة تخفي الزر، والخادم يرفض الفعل نفسه (requireVisible)
-    can: { answers: adv && on('adv_answers'), observe: adv && on('adv_observations_write'), final_edit: adv && on('adv_final_edit'), hall: adv && on('adv_hall_control') },
-    scope: adv ? 'advisor' : 'assigned',
+    can: { answers: adv && on('adv_answers'), observe: adv && on('adv_observations_write'), final_edit: !!decider && on('adv_final_edit'), hall: adv && on('adv_hall_control') },
+    final_decider: decider ? { as: decider.as, role: decider.role } : null,
+    scope: adv ? 'advisor' : decider ? 'team' : 'assigned',
   };
 }
 
@@ -420,8 +437,14 @@ export async function raterConfirm(e: any, b: Body) {
 export async function participant(e: any, b: Body) {
   const id = String(b.id || '');
   const scope = await expertScope(e);
-  if (!scope.advisor.has(id) && !scope.assigned.has(id)) throw new Fail('هذا المشارك ليس من مشاركيك', 403);
-  const f: any = await participantFile(id, 'expert', { viewer: { email: e.email }, advisor: scope.advisor.has(id) });
+  // من يقرّر الختامي بالبوابة نفسها (2ب): النائب المعتمد في دفعة فريق مفعّل يفتح الملف ولو لم يكن مستشاره ولا مسندًا إليه.
+  // تعذّر الحساب أو لا قرار: لا صفة قرار، ويبقى النطاق القائم كما كان
+  const decider = isUuid(id) ? await finalDeciderOf(e, id).catch(() => null) : null;
+  const deputy = decider?.role === 'deputy_approved';
+  if (!scope.advisor.has(id) && !scope.assigned.has(id) && !deputy) throw new Fail('هذا المشارك ليس من مشاركيك', 403);
+  const teamOnly = deputy && !scope.advisor.has(id) && !scope.assigned.has(id);
+  const f: any = await participantFile(id, 'expert', { viewer: { email: e.email }, advisor: scope.advisor.has(id), decider, teamOnly });
+  if (teamOnly) return f;
   // المرشد (مشرف الرحلة) يذكّر من يرشده بالمحرك الموحد (xp.nudge، nudges.ts)، والخادم يتحقق من الإسناد نفسه
   // التزامات ما بعد الورش للمستشار وحده: من طبّق ومن لم يطبق، مادة لحديث الجلسة (تصور المرحلة 3، 3.2)
   const commitments = f?.success && scope.advisor.has(id) ? await CM.forCoach(id) : null;
@@ -573,6 +596,8 @@ export async function finalDeciderOf(e: any, pid: string): Promise<FinalDecider>
   if (p) {
     const { initiativeRoleOf, notDeciderAr } = await import('./advisor.ts');
     const x = await initiativeRoleOf(e, p);
+    // القائد (ومنه خبير المجموعة والمشرف العام) يُقبل مباشرة كـdecisionGate، فلا تختلف البوابتان على الشخص نفسه
+    if (x.role === 'lead') return { as: 'lead', role: 'lead', team: false };
     if (x.role === 'deputy_approved') return { as: 'deputy', role: 'deputy_approved', team: true };
     if (x.role === 'reviewer' || x.role === 'deputy') throw new Fail(notDeciderAr(x), 403, 'not_decider');
   }
