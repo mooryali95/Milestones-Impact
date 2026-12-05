@@ -63,7 +63,7 @@ async function cohortById(id: unknown) {
 }
 
 // كل ما يلزم لفريق دفعة واحدة، مقروءًا مرة: أعضاؤها بمجموعاتهم، والمجموعات، وصفوف الفريق
-// أعمدة الأدوار (ترحيل 20261205110000). قبله تُقرأ الأعمدة القديمة وحدها، وكل عضو عضو اطلاع (ready:false)
+// أعمدة الأدوار (ترحيل 20261205130000). قبله تُقرأ الأعمدة القديمة وحدها، وكل عضو عضو اطلاع (ready:false)
 const ROLE_COLS = 'expert_id, added_by, created_at, team_role, deputy_assigned_by, deputy_approved_by, deputy_approved_at, role_changed_at';
 async function teamOf(cohortId: string, msg: string): Promise<{ rows: any[]; ready: boolean }> {
   const r: any = await db.from('cohort_experts').select(ROLE_COLS).eq('cohort_id', cohortId);

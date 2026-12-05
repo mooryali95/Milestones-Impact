@@ -47,4 +47,4 @@ alter table leaders.capstones drop constraint if exists capstones_approved_role_
 alter table leaders.capstones add constraint capstones_approved_role_check
   check (approved_role is null or approved_role in ('admin', 'advisor', 'supervisor', 'sponsor', 'system', 'deputy'));
 
-insert into leaders.schema_migrations (name) values ('20261205110000_leaders_cohort_team_roles') on conflict do nothing;
+insert into leaders.schema_migrations (name) values ('20261205130000_leaders_cohort_team_roles') on conflict do nothing;
