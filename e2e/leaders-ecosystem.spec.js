@@ -65,12 +65,14 @@ test('من لم ينضم: يُسأل ويؤكد ما يُربط، ثم المش�
   await expect(tools.nth(0)).toContainText('أنت هنا');
   await expect(tools.nth(0)).toHaveAttribute('aria-current', 'true');
   await expect(tools.nth(1)).toContainText('مفتوح لك');
-  await expect(tools.nth(2)).toContainText('يُفتح لك عند اعتماد مسارك');
+  // الهوية المفتوحة (قرار المالك 2026-12-05): SSPDF مفتوح لكل عضو، اعتُمد مساره أو لا
+  await expect(tools.nth(2)).toContainText('مفتوح لك');
   await expect(tools.nth(2).locator('bdi')).toHaveText('SSPDF');
+  await expect(tools.nth(2)).toHaveAttribute('href', /sspdf/);
   // غير المفتوحة له صف للاطلاع لا رابط، فلا تقوده إلى شاشة دخول الأداة
-  await expect(tools.nth(2)).not.toHaveAttribute('href', /./);
-  await expect(tools.nth(2)).toHaveAttribute('aria-disabled', 'true');
   await expect(tools.nth(3)).toContainText('بعضوية المصفوفة');
+  await expect(tools.nth(3)).not.toHaveAttribute('href', /./);
+  await expect(tools.nth(3)).toHaveAttribute('aria-disabled', 'true');
   await expect(tools.nth(3)).toHaveClass(/is-quiet/);
   for (const i of [0, 1, 2, 3]) expect((await tools.nth(i).boundingBox()).height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.getElementById('root').inert)).toBe(true);

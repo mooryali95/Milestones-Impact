@@ -21,20 +21,25 @@ describe('المنظومة في القادة: المنطق', () => {
     expect(foundApps({ found: { matrix: true, planner: true, sspdf: false }, links: ['leaders', 'planner'] })).toEqual(['matrix']);
     expect(foundApps(null)).toEqual([]);
   });
-  it('حال كل أداة: المرتبطة مفتوحة، وأدوات البرنامج بالاستحقاق، والمصفوفة بعضويتها، والمفتوح بجملة واحدة', () => {
+  it('حال كل أداة: المفتوحة لكل عضو مفتوحة، وأداة البرنامج بالاستحقاق، والمصفوفة بعضويتها، والمفتوح بجملة واحدة', () => {
     const none = { eligible: false, links: ['leaders'] };
     expect(toolState(tool('leaders'), none)).toMatchObject({ open: true, here: true });
-    expect(toolState(tool('planner'), none)).toEqual({ open: false, note: 'يُفتح لك عند اعتماد مسارك' });
-    expect(toolState(tool('planner'), { eligible: true, links: [] })).toEqual({ open: true, note: 'مفتوح لك' });
+    // الهوية المفتوحة (قرار المالك 2026-12-05): المخطِّط وSSPDF لكل عضو، اعتُمد مساره أو لا
+    expect(toolState(tool('planner'), none)).toEqual({ open: true, note: 'مفتوح لك' });
+    expect(toolState(tool('sspdf'), none)).toEqual({ open: true, note: 'مفتوح لك' });
+    // وأداة بوابتها البرنامج (إن أُضيفت في السجل) تبقى بالاستحقاق أو الربط أو المنحة
+    const prog = { key: 'lab', name: 'المختبر', gate: 'program' };
+    expect(toolState(prog, none)).toEqual({ open: false, note: 'يُفتح لك عند اعتماد مسارك' });
+    expect(toolState(prog, { eligible: true, links: [] })).toEqual({ open: true, note: 'مفتوح لك' });
     expect(toolState(tool('sspdf'), { eligible: false, links: ['sspdf'] })).toEqual({ open: true, note: 'مفتوح لك' });
     expect(toolState(tool('matrix'), { eligible: false, links: ['matrix'] })).toEqual({ open: true, note: 'مفتوح لك' });
     expect(ECO_NOTE).toEqual({ here: 'أنت هنا', open: 'مفتوح لك', matrix: 'بعضوية المصفوفة', later: 'يُفتح لك عند اعتماد مسارك' });
     expect(toolState(tool('matrix'), { eligible: true, links: [] })).toEqual({ open: false, note: 'بعضوية المصفوفة' });
     // الممنوحة من سجل المنح مفتوحة لغير المستحق بالبرنامج، وغير الممنوحة كما كانت
-    expect(toolState(tool('planner'), { eligible: false, links: [], granted: ['planner'] })).toEqual({ open: true, note: 'مفتوح لك' });
-    expect(toolState(tool('sspdf'), { eligible: false, links: [], granted: ['planner'] })).toEqual({ open: false, note: 'يُفتح لك عند اعتماد مسارك' });
+    expect(toolState(prog, { eligible: false, links: [], granted: ['lab'] })).toEqual({ open: true, note: 'مفتوح لك' });
+    expect(toolState(prog, { eligible: false, links: [], granted: ['planner'] })).toEqual({ open: false, note: 'يُفتح لك عند اعتماد مسارك' });
     expect(ledger({ eligible: true, links: ['leaders', 'matrix'] })).toEqual({ linked: 2, open: 4, total: 4 });
-    expect(ledger(none)).toEqual({ linked: 1, open: 1, total: 4 });
+    expect(ledger(none)).toEqual({ linked: 1, open: 3, total: 4 });
   });
   it('الأدوات من سجل الخادم متى أتى: منتج جديد أو مفصول يظهر أو يختفي بلا تحديث للتطبيق', () => {
     expect(toolsOf({})).toBe(ECO_TOOLS);
@@ -73,6 +78,10 @@ describe('المنظومة في القادة: الحراسة', () => {
     expect(eco).toContain("const { data, error } = await pub().rpc('eco_granted', { p_email: email });");
     expect(eco).toContain("return !error && Array.isArray(data) ? data.filter((k: unknown) => typeof k === 'string') : [];");
     expect(eco).not.toMatch(/b\.granted/);
+    // الهوية المفتوحة (قرار المالك 2026-12-05): الدعوة والانضمام من الأداة لا يشترطان حسابًا في القادة، والإثبات جلسة الأداة الموثقة وحدها
+    expect(eco).toContain("invite: s?.member !== true, apps:");
+    expect(eco).not.toMatch(/eco_unknown|acct\.known\)/);
+    expect(eco).toContain("if (!u) throw new Fail('سجّل الدخول أولًا ثم ادخل المنظومة', 401, 'eco_auth');");
     expect(eco).toContain("return issueTicket(p.email, app, b, () => eligibleNow(p), ['participant', p.id], { app }, hop);");
     expect(eco).toContain("return issueTicket(u.email, app, b, async () => (await toolAccount(u.email)).eligible, ['system', u.email], { app, from }, hop);");
     expect(eco.match(/rpc\('eco_ticket_issue'/g).length).toBe(1);
