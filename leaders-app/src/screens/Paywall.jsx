@@ -12,7 +12,7 @@ import { planSpanDays } from '../../../supabase/functions/leaders-api/stage-wind
 import { taxNote } from '../../../supabase/functions/_shared/creem-product.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 
-const money = (cents, cur = 'USD') => `${cur === 'USD' ? '$' : ''}${(cents / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}${cur === 'USD' ? '' : ` ${cur}`}`;
+const money = (cents, cur = 'USD') => `${cur === 'USD' ? '$' : ''}${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}${cur === 'USD' ? '' : ` ${cur}`}`;
 
 const COPY = {
   assessment: {
@@ -37,6 +37,9 @@ export default function Paywall({ item, me, onUpdate }) {
   const c = COPY[item];
   const price = me.access?.prices?.[item] ?? 0;
   const cur = me.access?.prices?.currency || 'USD';
+  // خصم القادم من أداة: على رسم البرنامج وحده، والسعر المخصوم يحسبه الخادم
+  const disc = item === 'program' ? me.access?.prices?.discount : null;
+  const was = disc?.program_was ?? 0;
   // نمط ضريبة منتج Creem من آخر فحص للإدارة (creem-product.js)؛ إن لم يُعرف تبقى الجملة العامة وحدها
   const tax = taxNote(me.access?.prices?.tax?.[item]);
   // انشغال وخطأ لكل نموذج وحده: الدفع لا يعطّل الرمز ولا طلب الرعاية، وكل رسالة تحت نموذجها
@@ -117,7 +120,7 @@ export default function Paywall({ item, me, onUpdate }) {
         {item === 'program' && <PathSummary journey={me.journey} />}
         <p className="muted">{typeof c.lead === 'function' ? c.lead(flagsOf(me)) : c.lead}</p>
         <ul className="pay-points">{c.points.map((x) => <li key={x}>{x}</li>)}</ul>
-        <div className="pay-price"><b dir="ltr">{money(price, cur)}</b><span>دفعة واحدة · بطاقة أو Apple Pay</span>{tax && <span className="pay-tax" data-tax>{tax}</span>}</div>
+        <div className="pay-price">{was > price && <s dir="ltr" data-price-was>{money(was, cur)}</s>}<b dir="ltr">{money(price, cur)}</b>{was > price && <span className="pay-eco" data-eco-discount>خصم عضو المنظومة {disc.pct}%</span>}<span>دفعة واحدة · بطاقة أو Apple Pay</span>{tax && <span className="pay-tax" data-tax>{tax}</span>}</div>
         {err && <div className="alert err" role="alert">{err}</div>}
         <button className="btn gold block" disabled={busy} onClick={pay}>{busy ? 'نفتح صفحة الدفع…' : c.cta}</button>
         <p className="small muted">الدفع عبر Creem بصفحة آمنة باسمك وبريدك، ويصلك الإيصال على {me.participant.email}.</p>
