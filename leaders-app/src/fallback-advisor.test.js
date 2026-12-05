@@ -144,7 +144,8 @@ describe('حارس المصدر الواحد للمستشار', () => {
   it('advisorOf وadvisorsOf وmyParticipantIds تحمل المستوى الثالث', () => {
     const s = src('advisor.ts');
     const body = (name) => s.slice(s.indexOf(`export async function ${name}(`), s.indexOf('\n}\n', s.indexOf(`export async function ${name}(`)));
-    expect(body('advisorOf')).toMatch(/fallbackExpert\(\)/);
+    expect(body('advisorOf')).toMatch(/advisorDetail\(p\)/);
+    expect(body('advisorDetail')).toMatch(/fallbackExpert\(\)/);
     expect(body('myParticipantIds').match(/withFallback\(expertId,/g)).toHaveLength(2);
     expect(s.slice(s.indexOf('async function resolveAdvisors('))).toMatch(/advisorSource\(x, okIds, fbId\)/);
   });

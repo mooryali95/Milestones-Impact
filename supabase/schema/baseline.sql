@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261205100000_ecosystem_open_identity
+-- as-of migration: 20261205110000_leaders_cohort_team_roles
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -544,7 +544,7 @@ create table if not exists leaders.capstones (
   approved_role text,
   approval_method text,
   constraint capstones_approval_method_check CHECK (((approval_method IS NULL) OR (approval_method = ANY (ARRAY['single'::text, 'bulk'::text, 'auto'::text, 'sponsor'::text])))),
-  constraint capstones_approved_role_check CHECK (((approved_role IS NULL) OR (approved_role = ANY (ARRAY['admin'::text, 'advisor'::text, 'supervisor'::text, 'sponsor'::text, 'system'::text])))),
+  constraint capstones_approved_role_check CHECK (((approved_role IS NULL) OR (approved_role = ANY (ARRAY['admin'::text, 'advisor'::text, 'supervisor'::text, 'sponsor'::text, 'system'::text, 'deputy'::text])))),
   constraint capstones_doc_options_check CHECK ((jsonb_typeof(doc_options) = 'object'::text)),
   constraint capstones_pending_update_check CHECK (((pending_update IS NULL) OR (jsonb_typeof(pending_update) = 'object'::text))),
   constraint capstones_review_note_check CHECK (((review_note IS NULL) OR (char_length(review_note) <= 3000))),
@@ -689,7 +689,15 @@ create table if not exists leaders.cohort_experts (
   expert_id uuid not null,
   added_by text,
   created_at timestamp with time zone default now() not null,
+  team_role text default 'reviewer'::text not null,
+  deputy_assigned_by text,
+  deputy_approved_by text,
+  deputy_approved_at timestamp with time zone,
+  role_changed_at timestamp with time zone,
   constraint cohort_experts_added_by_check CHECK (((added_by IS NULL) OR (char_length(added_by) <= 200))),
+  constraint cohort_experts_deputy_approval_check CHECK ((((deputy_approved_at IS NULL) = (deputy_approved_by IS NULL)) AND ((team_role = 'deputy'::text) OR ((deputy_approved_at IS NULL) AND (deputy_assigned_by IS NULL))))),
+  constraint cohort_experts_deputy_text_check CHECK ((((deputy_approved_by IS NULL) OR (char_length(deputy_approved_by) <= 200)) AND ((deputy_assigned_by IS NULL) OR (char_length(deputy_assigned_by) <= 200)))),
+  constraint cohort_experts_team_role_check CHECK ((team_role = ANY (ARRAY['deputy'::text, 'reviewer'::text]))),
   constraint cohort_experts_pkey PRIMARY KEY (cohort_id, expert_id)
 );
 
@@ -801,6 +809,7 @@ create table if not exists leaders.cohorts (
   identity jsonb default '{}'::jsonb not null,
   focus text,
   card_gate text default 'provisional'::text not null,
+  team_enabled boolean default false not null,
   constraint cohorts_card_gate_chk CHECK ((card_gate = ANY (ARRAY['provisional'::text, 'approval'::text, 'with_document'::text]))),
   constraint cohorts_content_level_check CHECK (((content_level IS NULL) OR (content_level = ANY (ARRAY['beginner'::text, 'intermediate'::text, 'advanced'::text])))),
   constraint cohorts_focus_chk CHECK (((focus IS NULL) OR (focus = 'initiative'::text))),
@@ -4322,6 +4331,8 @@ CREATE INDEX IF NOT EXISTS coaching_sessions_participant_idx ON leaders.coaching
 CREATE INDEX IF NOT EXISTS coaching_sessions_status_idx ON leaders.coaching_sessions USING btree (status, starts_at);
 
 CREATE INDEX IF NOT EXISTS cohort_experts_expert ON leaders.cohort_experts USING btree (expert_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS cohort_experts_one_deputy ON leaders.cohort_experts USING btree (cohort_id) WHERE (team_role = 'deputy'::text);
 
 CREATE INDEX IF NOT EXISTS cohort_group_members_group_idx ON leaders.cohort_group_members USING btree (group_id);
 

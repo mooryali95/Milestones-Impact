@@ -187,6 +187,8 @@ export async function adminSave(a: Admin, b: Body, opts: { assignment?: Assignme
       }
     }
     await audit('admin', a.email, 'expert.update', 'experts', saved.id, before, saved);
+    // سحب الأهلية يُسقط اعتماده نائبًا (فرق الخبراء، المرحلة 1)، فلا يعود صامتًا عند إعادتها
+    if (journeyApproved(before) && !journeyApproved(saved)) await (await import('./team.ts')).onEligibilityLost(a.email, before.id);
     return { success: true, expert: saved, committees_ready };
   }
   const email = normalizeEmail(b.email);
@@ -286,6 +288,7 @@ export async function adminSetStatus(a: Admin, b: Body) {
   const patch: Body = { status: to, updated_at: now, ...(to === 'active' && !e.approved_at ? { approved_by: a.email, approved_at: now } : {}) };
   const saved = must(await db.from('experts').update(patch).eq('id', e.id).select('*').single());
   await audit('admin', a.email, `expert.${to}`, 'experts', e.id, { status: e.status }, { status: to, reason: b.reason || null });
+  if (journeyApproved(e) && !journeyApproved(saved)) await (await import('./team.ts')).onEligibilityLost(a.email, e.id);
   if (to === 'active' && ['applied', 'invited', 'rejected'].includes(e.status) && contentOnly(saved)) {
     mailLater(sendMail(e.email, 'صار الكتاب الأم متاحًا لك', shell(`مرحبًا بك ${firstName(e.full_name)}`,
       mailText(`اعتُمدت عضويتك في ${bdi(committeesAr(saved))}، وصار الكتاب متاحًا لك في بوابة الخبير: اقرأه وعلّق على أي قسم باسمك.`)

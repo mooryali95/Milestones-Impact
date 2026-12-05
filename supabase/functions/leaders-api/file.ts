@@ -420,73 +420,97 @@ export async function participant(e: any, b: Body) {
   return f?.success ? { ...f, mentor: scope.assigned.get(id) === 'mentor', commitments, manager_rating } : f;
 }
 
-// هل الخبير هو المراجع الفعلي للمشارك؟ advisorOf كما في xp.capstone-review وxp.capstone-update. تعذّر القراءة: لا
-async function isReviewerOf(e: any, pid: string) {
+// دور الخبير مع المشارك (فرق الخبراء، المرحلة 1): يُحسب مرة لكل طلب بالمحلّل الواحد (initiativeRoleOf)، ومنه sees وdecides.
+// تعذّر القراءة: لا دور (رفض قراءة)، ويُسجَّل. decides: القائد، والنائب المعتمد حيث يقرّر قائد الدفعة
+async function teamRoleForDoc(e: any, pid: string) {
   try {
     const { data: p } = await db.from('participants').select('id, organization_id, is_demo').eq('id', pid).maybeSingle();
-    if (!p) return false;
-    const { advisorOf } = await import('./advisor.ts');
-    return (await advisorOf(p as any))?.id === e.id;
-  } catch { return false; }
+    if (!p) return { role: null as string | null, sees: false, decides: false, as: null as string | null };
+    const { initiativeRoleOf } = await import('./advisor.ts');
+    const { canDecide } = await import('./logic.js');
+    const x = await initiativeRoleOf(e, p as any);
+    const decides = canDecide(x.role);
+    return { role: x.role as string | null, sees: x.role != null, decides, as: x.role === 'deputy_approved' ? 'deputy' : decides ? 'advisor' : null, x };
+  } catch (err) {
+    console.error('team role for doc:', (err as Error)?.message || err);
+    return { role: null as string | null, sees: false, decides: false, as: null as string | null };
+  }
 }
 
 // ── وثيقة المبادرة من البوابة (مرافق بناء المبادرة 4د): يقرؤها الخبير وهو يجيب سؤالًا عن فصل فيها ──
 // لمستشار الدفعة ولمن أُسند إليه المشارك بطلب خدمة، وللمسند بمفتاح الرؤية asg_models نفسه الذي يكشف له نماذجه.
-// قراءة فقط، بلا معيار المستشار ودرجته، وكل اطلاع يُسجَّل باسم الخبير.
+// وفريق الدفعة المفعّل (المرحلة 1): عضو الاطلاع يرى الوثيقة والفرق والملاحق والمعيار، بمفتاح asg_models (قرار المالك 1.2).
+// لوحات القرار (طلب التحديث، سطر البطاقة، طلب التعديل، الرأي الآلي، تأييد الراعي) للمقرِّر وحده. كل اطلاع يُسجَّل بدوره
 export async function capstoneDoc(e: any, b: Body) {
   const pid = String(b.participant_id || '');
   if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
   const scope = await expertScope(e);
-  // المراجع الفعلي للمشارك (advisorOf، المصدر نفسه لقرار المراجعة والتحديث، والمشرف العام بالاحتياط منه):
-  // يرى الفرق وطلب التحديث ويقرر فيهما، ولو لم يكن في نطاق دفعته
-  const reviewer = await isReviewerOf(e, pid);
-  if (!reviewer && !scope.advisor.has(pid) && !scope.assigned.has(pid)) throw new Fail('هذا المشارك ليس من مشاركيك', 403);
-  if (!reviewer && !scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');
-  await audit('system', e.email, 'expert.capstone-view', 'participants', pid, null, {});
+  const t = await teamRoleForDoc(e, pid);
+  const decides = t.decides;
+  if (!t.sees && !scope.advisor.has(pid) && !scope.assigned.has(pid)) throw new Fail('هذا المشارك ليس من مشاركيك', 403);
+  // asg_models يُتخطّى للمقرِّر الفعلي ولمستشار الدفعة، ويُحترم لعضو الاطلاع وللمسند بطلب خدمة
+  if (!decides && !scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');
+  await audit('system', e.email, 'expert.capstone-view', 'participants', pid, null, t.role ? { team_role: t.role } : {});
   const doc = await expertDoc(pid);
-  // الفرق منذ النسخة السابقة للمستشار وحده (المرحلة 2)، خارج الوثيقة فلا تمسه الطباعة، وحين تنتظر الوثيقة قراره
-  const changes = reviewer && doc?.meta?.status === 'submitted' ? await changesFor(pid) : null;
-  // ملاحق ما بعد الاعتماد (المرحلة 3) للمستشار المسند وحده، خارج الوثيقة كذلك
-  const annexes = reviewer && doc?.meta?.status === 'approved' ? await annexesFor(pid) : null;
-  // طلب تحديث الجوهر (المرحلة 4) للمراجع الفعلي وحده بعد أن يرسله المشارك: سببه والفرق بين المعتمد والمقترح، يقرر فيه
-  const coreUpdate = reviewer && doc?.meta?.status === 'approved' ? await coreUpdateFor(pid, true) : null;
-  // البطاقة مسلَّمة لم تُراجَع والوثيقة عنده (دفعة with_document): السطر نفسه الذي تقرؤه الإدارة (cardPendingNote)، للمراجع الفعلي
+  const sees = decides || t.sees;
+  // الفرق منذ النسخة السابقة حين تنتظر الوثيقة القرار، خارج الوثيقة فلا تمسه الطباعة
+  const changes = sees && doc?.meta?.status === 'submitted' ? await changesFor(pid) : null;
+  // ملاحق ما بعد الاعتماد (المرحلة 3)، خارج الوثيقة كذلك
+  const annexes = sees && doc?.meta?.status === 'approved' ? await annexesFor(pid) : null;
+  // طلب تحديث الجوهر (المرحلة 4) للمقرِّر وحده: سببه والفرق بين المعتمد والمقترح بعرض المقرِّر، يقرر فيه
+  const coreUpdate = decides && doc?.meta?.status === 'approved' ? await coreUpdateFor(pid, true) : null;
+  // البطاقة مسلَّمة لم تُراجَع والوثيقة عنده (دفعة with_document): السطر نفسه الذي تقرؤه الإدارة (cardPendingNote)، للمقرِّر
   // وحده لأنه من يقرر. بلاه كان المستشار يقبل وثيقة لم يراجع أحد اختيار مبادرتها ولا يُقال له
-  const cardNote = reviewer ? await cardNoteFor(pid, doc?.meta?.status).catch(() => null) : null;
-  // معيار البرنامج أو الدفعة (المرحلة هـ) للمراجع الفعلي حين تنتظر الوثيقة قراره، فيقيّم بما أُعلن للمشارك
-  const rubric = reviewer && doc?.meta?.status === 'submitted' ? await reviewRubricFor(pid).catch(() => null) : null;
-  // طلب التعديل (الوثيقة الحية، المرحلة الثانية) للمراجع الفعلي: القرار الثالث إن فعّله البرنامج، والطلب المفتوح على المعادة
-  const changeRequest = reviewer ? await changeRequestPanel(pid, doc?.meta?.status || null) : null;
-  // الرأي الآلي المقترح (المرحلة الثالثة) للمراجع الفعلي وحده والوثيقة بانتظار قراره، إن فعّله البرنامج
-  const ai = reviewer && doc?.meta?.status === 'submitted' ? await import('./capstone-ai.ts').then((A) => A.aiPanelFor(pid, 'submitted')).catch(() => null) : null;
-  // تأييد الراعي لسؤال تأكيد القبول (capstone.js acceptAskAr) للمراجع الفعلي والوثيقة بانتظار قراره؛ تعذّر قراءته يعامله مطفأً كالافتراض
-  const endorse = reviewer && doc?.meta?.status === 'submitted' ? await sponsorEndorseFor(pid).catch(() => false) : false;
-  return { success: true, doc, ...(endorse ? { sponsor_endorsement: true } : {}), pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(ai ? { ai } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
+  const cardNote = decides ? await cardNoteFor(pid, doc?.meta?.status).catch(() => null) : null;
+  // معيار البرنامج أو الدفعة (المرحلة هـ) حين تنتظر الوثيقة القرار، فيقيّم المقرِّر ويطّلع الفريق بما أُعلن للمشارك
+  const rubric = sees && doc?.meta?.status === 'submitted' ? await reviewRubricFor(pid).catch(() => null) : null;
+  // طلب التعديل (الوثيقة الحية، المرحلة الثانية) للمقرِّر: القرار الثالث إن فعّله البرنامج، والطلب المفتوح على المعادة
+  const changeRequest = decides ? await changeRequestPanel(pid, doc?.meta?.status || null) : null;
+  // الرأي الآلي المقترح (المرحلة الثالثة) للمقرِّر وحده والوثيقة بانتظار قراره، إن فعّله البرنامج
+  const ai = decides && doc?.meta?.status === 'submitted' ? await import('./capstone-ai.ts').then((A) => A.aiPanelFor(pid, 'submitted')).catch(() => null) : null;
+  // تأييد الراعي لسؤال تأكيد القبول (capstone.js acceptAskAr) للمقرِّر والوثيقة بانتظار قراره؛ تعذّر قراءته يعامله مطفأً كالافتراض
+  const endorse = decides && doc?.meta?.status === 'submitted' ? await sponsorEndorseFor(pid).catch(() => false) : false;
+  // دوره وهل يقرّر: الواجهة تخفي أزرار القرار لمن لا يقرّر، والخادم هو المرجع (decisionGate)
+  const team = t.role ? { my_role: t.role, can_decide: decides, ...(decides ? {} : { reason: (await import('./advisor.ts')).notDeciderAr((t as any).x) }) } : {};
+  return { success: true, doc, ...team, ...(endorse ? { sponsor_endorsement: true } : {}), pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(ai ? { ai } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
 }
 
-// ── مسيرة الوثيقة من البوابة (الوثيقة الحية، المرحلة الأولى): للمراجع الفعلي وحده، كما يرى الفرق ويقرر ──
-// المسيرة بنسخها وقراراتها، ومقارنة أي نسختين (افتراضيًا خط الأساس مقابل الأحدث)، وتقييم خط الأساس بالمعيار نفسه
-async function requireAdvisorOfDoc(e: any, pid: string) {
+// ── مسيرة الوثيقة من البوابة (الوثيقة الحية، المرحلة الأولى) ──
+// المسيرة بنسخها وقراراتها، ومقارنة أي نسختين (افتراضيًا خط الأساس مقابل الأحدث)، وتقييم خط الأساس بالمعيار نفسه.
+// القراءة (المسيرة وملف النسخة) لفريق الدفعة كله (requireTeamOfDoc)، والكتابة (تقييم خط الأساس) للمقرِّر وحده (requireDeciderOfDoc)
+async function requireTeamOfDoc(e: any, pid: string) {
   if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
-  if (!(await isReviewerOf(e, pid))) throw new Fail('المسيرة لمستشار المشارك المسند وحده', 403);
+  const t = await teamRoleForDoc(e, pid);
+  if (!t.sees) throw new Fail('المسيرة لمستشار المشارك وفريق دفعته وحدهم', 403);
+  // عضو الاطلاع بمفتاح رؤية الجهة نفسه الذي يحكم الوثيقة (قرار المالك 1.2)
+  if (!t.decides) requireVisible(await visibilityOfParticipant(pid), 'asg_models');
+  return t;
+}
+async function requireDeciderOfDoc(e: any, pid: string): Promise<'advisor' | 'deputy'> {
+  if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
+  const t = await teamRoleForDoc(e, pid);
+  if (!t.sees) throw new Fail('المسيرة لمستشار المشارك المسند وحده', 403);
+  if (!t.decides) throw new Fail((await import('./advisor.ts')).notDeciderAr((t as any).x), 403, 'not_decider');
+  return t.as as 'advisor' | 'deputy';
 }
 export async function capstoneJourney(e: any, b: Body) {
   const pid = String(b.participant_id || '');
-  await requireAdvisorOfDoc(e, pid);
+  await requireTeamOfDoc(e, pid);
   return { success: true, journey: await docJourneyFor(pid, 'staff'), compare: await compareFor(pid, b.from || null, b.to || null).catch((e) => { if (b.from && b.to) throw e; console.error('capstone compare:', e); return null; }), rubric: await reviewRubricFor(pid).catch(() => null) };
 }
-// ملف أي نسخة محفوظة من لقطتها (المرحلة الرابعة): للمراجع الفعلي وحده، كما يرى المسيرة، ويُسجَّل الاطلاع باسمه
+// ملف أي نسخة محفوظة من لقطتها (المرحلة الرابعة): قراءة، لمن يرى المسيرة، ويُسجَّل الاطلاع باسمه
 export async function capstoneSavedDoc(e: any, b: Body) {
   const pid = String(b.participant_id || '');
-  await requireAdvisorOfDoc(e, pid);
+  const t = await requireTeamOfDoc(e, pid);
   const out = await versionDocFor(pid, b.version_id, `expert-${e.id}`);
-  await audit('system', e.email, 'expert.saved-doc', 'participants', pid, null, { version: (out.doc.meta as any).saved?.version ?? null });
+  await audit('system', e.email, 'expert.saved-doc', 'participants', pid, null, { version: (out.doc.meta as any).saved?.version ?? null, ...(t.role ? { team_role: t.role } : {}) });
   return out;
 }
+// تقييم خط الأساس يكتب: للمقرِّر وحده، بصفته الفعلية
 export async function capstoneBaselineAssess(e: any, b: Body) {
   const pid = String(b.participant_id || '');
-  await requireAdvisorOfDoc(e, pid);
-  return assessBaseline(pid, b, { email: e.email, actor: 'system', as: 'advisor' });
+  const as = await requireDeciderOfDoc(e, pid);
+  return assessBaseline(pid, b, { email: e.email, actor: 'system', as });
 }
 
 // ── إجابات القياس من البوابة: لمستشار الدفعة فيمن يشرف عليهم (قرار المالك 2026-11-11) ──

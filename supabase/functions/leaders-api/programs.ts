@@ -28,7 +28,7 @@ import { demoCohortOf, refuseDemo, removeCohortDemo } from './demo-cohort.ts';
 import { eachWorkshop } from './optional.js';
 import { sessionCols } from './workshop-optional.ts';
 import { cleanCardGate, cleanConfig } from './logic.js';
-import { missingTable } from './missing-column.ts';
+import { missingColumn, missingTable } from './missing-column.ts';
 import { SUPERVISOR_ALSO_JUDGE_AR } from './labels.js';
 
 type Body = Record<string, any>;
@@ -721,6 +721,14 @@ async function renotify(cohortId: string, expertId: string | null = null) {
   return renotifyOrphans({ cohortId, expertId }).catch((e) => { console.error('capstone renotify:', (e as Error)?.message || e); return null; });
 }
 
+// فريق الدفعة للتدقيق ({expert_id, team_role})، متسامح قبل ترحيل الأدوار. تعذّره لا يوقف الحفظ: null في السجل
+async function teamSnapshot(cohortId: string): Promise<{ expert_id: string; team_role: string }[] | null> {
+  const r: any = await db.from('cohort_experts').select('expert_id, team_role').eq('cohort_id', cohortId);
+  if (!r.error) return ((r.data || []) as any[]).map((x) => ({ expert_id: x.expert_id, team_role: x.team_role || 'reviewer' }));
+  if (!missingColumn(r.error)) return null;
+  const old: any = await db.from('cohort_experts').select('expert_id').eq('cohort_id', cohortId);
+  return old.error ? null : ((old.data || []) as any[]).map((x) => ({ expert_id: x.expert_id, team_role: 'reviewer' }));
+}
 export async function cohortSave(a: Admin, b: Body) {
   const prev = isUuid(b.id) ? must(await db.from('cohorts').select('*').eq('id', b.id).maybeSingle()) : null;
   if (isUuid(b.id) && !prev) throw new Fail('الدفعة غير موجودة', 404);
@@ -889,12 +897,27 @@ export async function cohortSave(a: Admin, b: Body) {
   const saved: any = prev
     ? await writeCohort(db.from('cohorts').update(row).eq('id', prev.id).select(COHORT_COLS).single())
     : await writeCohort(db.from('cohorts').insert(row).select(COHORT_COLS).single(), 'تعذّر إنشاء الدفعة');
-  if (team) {
-    // استبدال كامل: القائمة المرسلة هي الفريق
-    must(await db.from('cohort_experts').delete().eq('cohort_id', saved.id), 'تعذّر حفظ فريق الخبراء');
-    if (team.length) must(await db.from('cohort_experts').insert(team.map((expert_id) => ({ cohort_id: saved.id, expert_id, added_by: a.email }))), 'تعذّر حفظ فريق الخبراء');
+  // تغيير قائد الدفعة يُسقط اعتماد النائب آليًا، والنائب الذي صار قائدًا يعود عضو اطلاع (فرق الخبراء، المرحلة 1)
+  if (prev && 'advisor_expert_id' in row && (row.advisor_expert_id || null) !== (prev.advisor_expert_id || null)) {
+    const { onLeadChange } = await import('./team.ts');
+    await onLeadChange(a, prev, row.advisor_expert_id || null);
   }
-  await audit('admin', a.email, prev ? 'cohort.save' : 'cohort.create', 'cohorts', saved.id, null, team ? { ...row, team_expert_ids: team } : row);
+  let teamAudit: { before: any[] | null; after: any[] } | null = null;
+  let keptDeputy: string | null = null;
+  if (team) {
+    // فرق لا استبدال (المرحلة 1): الجديد يُدرج عضو اطلاع ولا يُمس القائم (أدواره وadded_by وcreated_at)، ثم حذف واحد لمن ليس في
+    // القائمة عدا النائب: حذفه بتأكيد من «الفريق» وحده (teamRemove). قبل الترحيل لا دور، فالحذف كما كان
+    const before = await teamSnapshot(saved.id);
+    if (team.length) must(await db.from('cohort_experts').upsert(team.map((expert_id) => ({ cohort_id: saved.id, expert_id, added_by: a.email })), { onConflict: 'cohort_id,expert_id', ignoreDuplicates: true }), 'تعذّر حفظ فريق الخبراء');
+    const drop = () => { let q: any = db.from('cohort_experts').delete().eq('cohort_id', saved.id); if (team!.length) q = q.not('expert_id', 'in', `(${team!.join(',')})`); return q; };
+    const del: any = await drop().neq('team_role', 'deputy');
+    if (del.error && missingColumn(del.error)) must(await drop(), 'تعذّر حفظ فريق الخبراء');
+    else must(del, 'تعذّر حفظ فريق الخبراء');
+    const dep = (before || []).find((x) => x.team_role === 'deputy');
+    if (dep && !team.includes(dep.expert_id)) keptDeputy = dep.expert_id;
+    teamAudit = { before, after: (await teamSnapshot(saved.id)) || [] };
+  }
+  await audit('admin', a.email, prev ? 'cohort.save' : 'cohort.create', 'cohorts', saved.id, teamAudit ? { team: teamAudit.before } : null, team ? { ...row, team_expert_ids: team, team: teamAudit?.after || [] } : row);
   // إغلاق الدفعة يحذف حسابها التجريبي ويلغي روابط تجربته (القرار 10 في تصور الحساب التجريبي). الدفعة حُفظت مغلقة قبله:
   // تعذّر الحذف لا يرد الحفظ، ويُعلن في الرد وفي السجل، والحساب الباقي لا يُفتح لدفعة مغلقة ويُحذف بإعادة ضبطه
   let demo: { removed: number; links: number } | { failed: true } | null = null;
@@ -907,7 +930,7 @@ export async function cohortSave(a: Admin, b: Body) {
   }
   // مستشار جديد للدفعة: كل وثيقة مقدَّمة صار لها مراجع يصله بريدها مرة (renotifyOrphans)، وتعذّره لا يرد الحفظ
   const renotified = row.advisor_expert_id && row.advisor_expert_id !== prev?.advisor_expert_id ? await renotify(saved.id, row.advisor_expert_id) : null;
-  return { success: true, cohort: { ...saved, team_expert_ids: team ?? undefined }, ...(renotified?.sent ? { renotified } : {}), ...(fbInfo ? { info: fbInfo } : {}), ...(demo && ('failed' in demo || demo.removed || demo.links) ? { demo_closed: demo } : {}),
+  return { success: true, cohort: { ...saved, team_expert_ids: team ?? undefined }, ...(keptDeputy ? { kept_deputy: keptDeputy } : {}), ...(renotified?.sent ? { renotified } : {}), ...(fbInfo ? { info: fbInfo } : {}), ...(demo && ('failed' in demo || demo.removed || demo.links) ? { demo_closed: demo } : {}),
     ...(versionCreated ? { version_created: { id: versionCreated.id, number: versionCreated.number, label: versionCreated.label } } : {}) };
 }
 

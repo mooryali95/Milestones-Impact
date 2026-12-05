@@ -90,7 +90,7 @@ describe('نقطة واحدة للتحرير، بلا ترحيل ولا مساس
   });
   it('الأفعال مسجّلة: القراءة للجميع، والكتابة بغلاف writer', () => {
     const index = read('supabase/functions/leaders-api/index.ts');
-    expect(index).toContain("'admin.cohort-team': (_a, b) => TM.cohortTeam(b)");
+    expect(index).toContain("'admin.cohort-team': (a, b) => TM.cohortTeam(b, a)");
     expect(index).toContain("'admin.org-team': (_a, b) => TM.orgTeam(b)");
     expect(index).toContain("'admin.team-add': (a, b) => A.writer(a, TM.teamAdd, b)");
     expect(index).toContain("'admin.team-remove': (a, b) => A.writer(a, TM.teamRemove, b)");

@@ -952,7 +952,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.final-eval-config': (a, b) => A.writer(a, F.config, b),
   'admin.cohort-groups': (_a, b) => G.cohortGroups(b),
   // فريق الدفعة في نقطة واحدة، وملخصه لكل دفعة في صفحة الجهة (team.ts)
-  'admin.cohort-team': (_a, b) => TM.cohortTeam(b),
+  'admin.cohort-team': (a, b) => TM.cohortTeam(b, a),
   'admin.cohort-visibility': (a, b) => VS.adminCohortGet(a, b),
   'admin.cohort-visibility-save': (a, b) => A.writer(a, VS.adminCohortSave, b),
   // هوية الدفعة في وثيقة المبادرة (cohort-brand.ts): اسم البرنامج وشعاره ولونه
@@ -963,6 +963,10 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.org-team': (_a, b) => TM.orgTeam(b),
   'admin.team-add': (a, b) => A.writer(a, TM.teamAdd, b),
   'admin.team-remove': (a, b) => A.writer(a, TM.teamRemove, b),
+  // أدوار فريق الدفعة (فرق الخبراء، المرحلة 1): تغيير الدور، واعتماد النائب بفصل الواجبات، وتفعيل اطلاع الفريق
+  'admin.team-set-role': (a, b) => A.writer(a, TM.teamSetRole, b),
+  'admin.team-deputy-approve': (a, b) => A.writer(a, TM.deputyApprove, b),
+  'admin.cohort-team-enable': (a, b) => A.writer(a, TM.teamEnable, b),
   // تعيين محكّم للجهة (الميزة 2): معاينة ثم تأكيد، ويكتب على دفعاتها غير المغلقة ومحكّمها الافتراضي للمستقبلية
   'admin.org-assign': (a, b) => A.writer(a, TM.orgAssign, b),
   'admin.cohort-group-save': (a, b) => A.writer(a, G.cohortGroupSave, b),

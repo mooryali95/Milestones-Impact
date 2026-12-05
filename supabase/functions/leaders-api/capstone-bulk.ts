@@ -8,9 +8,10 @@
 import { audit, db, Fail } from './core.ts';
 import type { Admin } from './admin.ts';
 import { BULK_ACTIONS, BULK_IDS_MAX, BULK_MAX, BULK_NAMES_MAX, BULK_REFUSED_AR, BULK_XP_ACTIONS } from './capstone-bulk.js';
+import { canDecide } from './logic.js';
 
 type Body = Record<string, any>;
-export type BulkActor = { kind: 'admin'; admin: Admin } | { kind: 'xp'; expert: { id: string; email: string; full_name?: string | null } };
+export type BulkActor = { kind: 'admin'; admin: Admin } | { kind: 'xp'; expert: { id: string; email: string; full_name?: string | null; status?: string | null; roles?: string[] | null } };
 type Item = { id: string; name: string | null };
 type Skip = Item & { reason: string };
 
@@ -25,7 +26,7 @@ export function _bulkDoers(d: Partial<Doers> | null) { doers = d ? { ...defaultD
 const defaultDoers: Doers = {
   approve: async (actor, p) => {
     const { approveAccepted } = await import('./capstone.ts');
-    return await approveAccepted(p, actor.kind === 'admin' ? { email: actor.admin.email, role: 'admin' } : { email: actor.expert.email, role: 'advisor' });
+    return await approveAccepted(p, actor.kind === 'admin' ? { email: actor.admin.email, role: 'admin' } : { email: actor.expert.email, role: (p as any)._as === 'deputy' ? 'deputy' : 'advisor' });
   },
   remind: async (actor, p) => {
     const { sendNudges, adminSender } = await import('./nudges.ts');
@@ -67,15 +68,38 @@ async function targets(actor: BulkActor, b: Body): Promise<Item[]> {
   throw new Fail('اختر المبادرات أو الفلتر');
 }
 
+/** أدوار الخبير لمعرّفات بحساب مجمّع واحد (initiativeRolesFor): صفوف المشاركين بصفحات من 200، ثم المحلّل مرة */
+async function rolesOf(actor: BulkActor, ids: string[]) {
+  if (actor.kind !== 'xp' || !ids.length) return new Map<string, any>();
+  const people: any[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    // counting-exempt: صفوف المحددة نفسها لتحديد الدور، لا عدّ
+    const { data, error } = await db.from('participants').select('id, organization_id, is_demo').in('id', ids.slice(i, i + 200));
+    if (error) throw new Fail('تعذّر قراءة المحددة الآن، حاول بعد قليل', 503, 'busy');
+    people.push(...((data || []) as any[]));
+  }
+  const { initiativeRolesFor } = await import('./advisor.ts');
+  return await initiativeRolesFor(actor.expert, people);
+}
+
 /** المؤهل والمستثنى بسببه، بالقاعدة نفسها في المعاينة والتنفيذ. forbidden: خارج نطاق الخبير (يُذكر في التنفيذ 403 لكل بند) */
 async function eligibility(actor: BulkActor, action: string, items: Item[]) {
   const skipped: Skip[] = [];
   let pool = items;
   if (actor.kind === 'xp') {
     // journey-guard: xp.capstones-bulk خارج XP_NO_JOURNEY، فيرفض الموجّه من لا خدمة رحلة له قبل الوصول هنا
-    const { myParticipantIds } = await import('./advisor.ts');
-    const mine = new Set(await myParticipantIds(actor.expert.id));
-    pool = items.filter((x) => mine.has(x.id) || (skipped.push({ id: x.id, name: null, reason: 'forbidden' }), false));
+    // نطاق المبادرات (فرق الخبراء، المرحلة 1): مشاركوه وفريق دفعاته المفعّلة، والأدوار للمجموعة كلها بحساب مجمّع واحد.
+    // من يطّلع ولا يقرّر يُستثنى بحالته not_decider، غير forbidden (خارج النطاق)
+    const { myTeamParticipantIds } = await import('./advisor.ts');
+    const mine = new Set(await myTeamParticipantIds(actor.expert.id));
+    const inScope = items.filter((x) => mine.has(x.id) || (skipped.push({ id: x.id, name: null, reason: 'forbidden' }), false));
+    const roles = await rolesOf(actor, inScope.map((x) => x.id));
+    pool = inScope.filter((x) => {
+      const r = roles.get(x.id)?.role ?? null;
+      if (canDecide(r)) return true;
+      skipped.push({ id: x.id, name: r ? x.name : null, reason: r ? 'not_decider' : 'forbidden' });
+      return false;
+    });
   }
   const ids = pool.map((x) => x.id);
   const eligible: Item[] = [];
@@ -122,9 +146,9 @@ async function eligibility(actor: BulkActor, action: string, items: Item[]) {
 
 const ACTION_AUDIT: Record<string, string> = { remind: 'capstone.bulk-remind', assign_reviewer: 'capstone.bulk-assign-reviewer', approve: 'capstone.bulk-approve' };
 
-async function auditItem(actor: BulkActor, action: string, id: string, before: string | null, after: Record<string, unknown>) {
+async function auditItem(actor: BulkActor, action: string, id: string, before: string | null, after: Record<string, unknown>, as: 'advisor' | 'deputy' = 'advisor') {
   if (actor.kind === 'admin') await audit('admin', actor.admin.email, ACTION_AUDIT[action], 'capstones', id, { status: before }, { ...after, role: 'admin', method: 'bulk' });
-  else await audit('system', `expert:${actor.expert.email}`, ACTION_AUDIT[action], 'capstones', id, { status: before }, { as: 'advisor', ...after, role: 'advisor', method: 'bulk' });
+  else await audit('system', `expert:${actor.expert.email}`, ACTION_AUDIT[action], 'capstones', id, { status: before }, { as, ...after, role: as, method: 'bulk' });
 }
 
 export async function bulk(actor: BulkActor, b: Body) {
@@ -145,32 +169,30 @@ export async function bulk(actor: BulkActor, b: Body) {
   const failed: { id: string; name: string | null; error: string; code?: number }[] = [];
   // خارج نطاق الخبير: 403 لكل بند في التنفيذ (مرة، في الطلب الأول)، ولا يُمس
   if (offset === 0) for (const s of skipped.filter((x) => x.reason === 'forbidden')) failed.push({ id: s.id, name: null, error: 'ليست من مشاركيك', code: 403 });
+  // يطّلع ولا يقرّر: 403 not_decider لكل بند في التنفيذ (مرة)، ولا يُمس
+  if (offset === 0) for (const s of skipped.filter((x) => x.reason === 'not_decider')) failed.push({ id: s.id, name: s.name, error: 'للاطلاع: القرار فيها لغيرك', code: 403 });
+  // المستشار: يُعاد فحص الدور قبل الفعل بحساب مجمّع واحد للنافذة (initiativeRolesFor)، ثم بوابة القرار لكل بند على الخريطة
+  const windowRoles = actor.kind === 'xp' ? await rolesOf(actor, window.map((x) => x.id)) : null;
   let done = 0, stillEligible = 0;
   for (const x of window) {
     const p = people.get(x.id);
     try {
       if (!p?.id) throw new Fail('تعذّر قراءة المشارك', 503, 'busy');
-      // المستشار: يُعاد الفحص لكل بند قبل الفعل (advisorOf: خبير المجموعة يغلب مستشار الدفعة)
+      let as: 'advisor' | 'deputy' | null = null;
       if (actor.kind === 'xp') {
-        const { advisorOf } = await import('./advisor.ts');
-        // يُعاد قراءة المشارك إن نقصت حقول النطاق، فلا يُحسم المستشار على قيم ناقصة
-        let q = p;
-        if (!('organization_id' in p) || !('is_demo' in p)) {
-          const { data, error } = await db.from('participants').select('id, organization_id, is_demo').eq('id', p.id).maybeSingle();
-          if (error || !data) throw new Fail('تعذّر قراءة المشارك', 503, 'busy');
-          q = data;
-        }
-        const adv = await advisorOf({ id: q.id, organization_id: q.organization_id ?? null, is_demo: q.is_demo ?? null });
-        if (adv?.id !== actor.expert.id) throw new Fail('ليست من مشاركيك', 403, 'forbidden');
+        const role = windowRoles!.get(p.id);
+        if (!role) throw new Fail('تعذّر تحديد دورك الآن، حاول بعد قليل', 503, 'busy');
+        const { decisionGate } = await import('./advisor.ts');
+        as = (await decisionGate(actor.expert, p, 'xp', role)).as;
       }
       if (action === 'approve') {
-        const r = await act().approve(actor, p);
+        const r = await act().approve(actor, as ? { ...p, _as: as } : p);
         if (r === 'stale') continue;
-        await auditItem(actor, action, x.id, 'accepted', { status: 'approved', batch_id });
+        await auditItem(actor, action, x.id, 'accepted', { status: 'approved', batch_id }, as || 'advisor');
       } else if (action === 'remind') {
         const r = await act().remind(actor, p);
         if (r !== 'done') { failed.push({ id: x.id, name: x.name, error: 'لا تذكير مناسب الآن أو ذُكّر مؤخرًا' }); continue; }
-        await auditItem(actor, action, x.id, null, { batch_id });
+        await auditItem(actor, action, x.id, null, { batch_id }, as || 'advisor');
       } else {
         await act().assign(actor, p, b);
         await auditItem(actor, action, x.id, null, { expert_id: b.expert_id, batch_id });
@@ -190,4 +212,4 @@ export async function bulk(actor: BulkActor, b: Body) {
 
 export const adminBulk = (a: Admin, b: Body) => bulk({ kind: 'admin', admin: a }, b);
 // نطاق الخبير من جلسته وحدها (e.id): myParticipantIds في المعاينة، وadvisorOf لكل بند في التنفيذ
-export async function xpBulk(e: any, b: Body) { return await bulk({ kind: 'xp', expert: { id: e.id, email: e.email, full_name: e.full_name || null } }, b); }
+export async function xpBulk(e: any, b: Body) { return await bulk({ kind: 'xp', expert: { id: e.id, email: e.email, full_name: e.full_name || null, status: e.status ?? null, roles: e.roles ?? null } }, b); }

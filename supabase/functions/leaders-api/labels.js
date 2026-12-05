@@ -146,9 +146,20 @@ export const REVIEWER_AR = Object.freeze({ advisor: 'المستشار', team: '�
 // الفاعل الفعلي في قرار يخص المشارك (قرار المالك 2026-11-30): مصدر واحد لنص البريد والشاشة والسجل.
 // المشارك يرى الدور وحده بلا اسم الخبير، وما فعلته الإدارة يُقال له «فريق البرنامج». السجل والتصدير وشاشات الإدارة
 // تقول «الإدارة» صراحة («اعتمدته الإدارة»). kind: advisor | supervisor | admin، ويُشتق من نوع الفاعل في التدقيق (doerKind)
-export const DOER_KINDS = Object.freeze(['advisor', 'supervisor', 'admin']);
-export const DOER_AR = Object.freeze({ advisor: REVIEWER_AR.advisor, supervisor: 'المشرف العام', admin: REVIEWER_AR.team });
-export const DECIDER_AR = Object.freeze({ advisor: 'المستشار', supervisor: 'المشرف العام', admin: 'الإدارة' });
+// deputy: نائب قائد فريق الدفعة المعتمد (فرق الخبراء، المرحلة 1). المشارك والراعي يرونه «المستشار» دائمًا، ولا تظهر
+// كلمة «نائب» إلا في السجل والإدارة (DECIDER_AR)
+export const DOER_KINDS = Object.freeze(['advisor', 'supervisor', 'admin', 'deputy']);
+export const DOER_AR = Object.freeze({ advisor: REVIEWER_AR.advisor, supervisor: 'المشرف العام', admin: REVIEWER_AR.team, deputy: REVIEWER_AR.advisor });
+export const DECIDER_AR = Object.freeze({ advisor: 'المستشار', supervisor: 'المشرف العام', admin: 'الإدارة', deputy: 'نائب قائد الفريق' });
+/** من يُخاطَب المشارك عنه بصفة المستشار: المستشار ونائب قائد الفريق المعتمد */
+export const isAdvisorKind = (v) => v === 'advisor' || v === 'deputy';
+// فريق الدفعة (المرحلة 1): الدور الظاهر في الإدارة، وأسباب منع القرار في بوابة الخبير. المصدر الواحد للنص في الخادم والتطبيقين
+export const TEAM_ROLE_AR = Object.freeze({ lead: 'قائد الفريق', group: 'خبير مجموعة', deputy: 'نائب', reviewer: 'عضو اطلاع' });
+export const NOT_DECIDER_AR = Object.freeze({
+  reviewer: 'أنت عضو اطلاع في فريق هذه الدفعة، والقرار لقائد الفريق',
+  deputy: 'اعتماد القرار بانتظار موافقة الإدارة على دورك نائبًا',
+  lead_group: 'المشارك في مجموعة لها خبيرها، والقرار له. أنت تطّلع على وثيقته بصفتك قائد الدفعة',
+});
 export const doerKind = (v) => (DOER_KINDS.includes(v) ? v : 'advisor');
 /** الفاعل كما يقرؤه المشارك والراعي: الدور وحده، و«فريق البرنامج» للإدارة */
 export const doerAr = (kind) => DOER_AR[doerKind(kind)];

@@ -52,7 +52,7 @@ describe('لوحة القرار', () => {
     expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/<AiCriterion panel=\{d\.ai\}/);
     for (const f of ['leaders-app/src/screens/Capstone.jsx', 'leaders-app/src/screens/Models.jsx']) expect(read(f)).not.toMatch(/capstone-ai|AiCriterion/);
     // الخادم: لوحة المراجع للمراجع الفعلي وحده، والإدارة في adminGet
-    expect(read('supabase/functions/leaders-api/file.ts')).toMatch(/const ai = reviewer && doc\?\.meta\?\.status === 'submitted'/);
+    expect(read('supabase/functions/leaders-api/file.ts')).toMatch(/const ai = decides && doc\?\.meta\?\.status === 'submitted'/);
   });
   it('الاختيار الأول لحظة ظهور الرأي يُثبَّت ويُرسل مع القرار من الشاشتين، والاقتراب بعده لا يُسقط السبب', () => {
     const panel = { status: 'ready', criteria: { a: { level: 4, level_ar: 'متميز', evidence: [], gaps: [], confidence: 'high' } } };

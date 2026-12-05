@@ -12,7 +12,7 @@ import { route, SLACK_DOWN_MS, SLACK_DOWN_SUBJECT, slackStateOf } from '../_shar
 import { notifySettings } from '../_shared/notify-settings.ts';
 import { passOk, reserveAttempt, signPass } from './guards.js';
 import { POLICY_DIGEST } from './policy-digest.js';
-import { doerAr, doerKind, MAIL_CATEGORIES, mailAudience, POLICY_MATERIAL_VERSION, STAFF_MESSAGES_TEXT } from './labels.js';
+import { doerAr, doerKind, isAdvisorKind, MAIL_CATEGORIES, mailAudience, POLICY_MATERIAL_VERSION, STAFF_MESSAGES_TEXT } from './labels.js';
 import { mailPlan, prefsUrl, unsubHeaders, unsubToken, unsubUrl, verifyUnsubToken, withPrefsFooter } from './mail-prefs.js';
 import { shouldHold } from './decision-queue.js';
 import { mailTypeOf } from './mail-catalog.js';
@@ -803,7 +803,7 @@ export const FEEDBACK_MAIL = {
   ready: { subject: (who: string) => `تقرير 360 جاهز لجلسة الاستلام: ${who}` },
   released: { subject: () => 'تقرير 360 الخاص بك متاح الآن' },
 } as const;
-const feedbackDoer = (by?: string) => (doerKind(by) === 'advisor' ? 'مستشارك' : doerAr(by));
+const feedbackDoer = (by?: string) => (isAdvisorKind(doerKind(by)) ? 'مستشارك' : doerAr(by));
 export function feedbackMail(kind: keyof typeof FEEDBACK_MAIL, name: string | null, who: string, opts: { note?: string | null; url: string; by?: string }) {
   const body = {
     list: mailText(`${hello(name)} رشّح ${bdi(who)} مقيّميه لتقييم 360، والقائمة بانتظار اعتمادك بصفتك مستشاره. تأكد من تنوعها (المدير والزملاء والفريق وأصحاب المصلحة)، ومن أن فيها من يختلف معه لا المادحين وحدهم.`),

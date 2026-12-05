@@ -764,7 +764,7 @@ async function restoreCore(participantId: string, base: any) {
 
 // القرار: accept يصدر لقطة جديدة ببصمة جديدة (نسخة update)، وkeep يبقي المعتمدة. regrade: إعادة تقييم صريحة بالمعيار.
 // as: صفة من قرر (advisor أو admin) تُكتب في التدقيق. الإدارة تملك القرار في كل حال، بسبب إلزامي حين تقرر هي
-export async function coreUpdateDecide(a: { email: string | null; id?: string | null }, b: Body, as: 'advisor' | 'admin' = 'admin') {
+export async function coreUpdateDecide(a: { email: string | null; id?: string | null }, b: Body, as: 'advisor' | 'admin' | 'deputy' = 'admin') {
   const p = await participantRow(b.participant_id);
   const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
   const pending = pendingOf(c);
@@ -1664,7 +1664,7 @@ async function approvalFor(c: any, path: any[]) {
   const role = APPROVAL_ROLES.includes(c.approved_role) ? c.approved_role : approvalRoleOf(String(c.approved_by || ''), step?.as || undefined);
   let name: string | null = null;
   if (role === 'sponsor') name = c.sponsor_name || null;
-  else if ((role === 'advisor' || role === 'supervisor') && isEmail(String(c.approved_by || ''))) {
+  else if ((role === 'advisor' || role === 'supervisor' || role === 'deputy') && isEmail(String(c.approved_by || ''))) {
     // journey-guard: اسم من اعتمد لعرضه في صفحة المبادرة، قراءة اسم لا خدمة رحلة
     const { data } = await db.from('experts').select('full_name').in('email', [...new Set([String(c.approved_by), String(c.approved_by).toLowerCase()])]).limit(1);
     name = (data as any[])?.[0]?.full_name || null;
@@ -2177,7 +2177,7 @@ export async function adminApprovePending(a: Admin, b: Body) {
 }
 /** اعتماد مقبولة واحدة ضمن إجراء جماعي (capstone-bulk.ts، المرحلة 5): يُعاد حكم الإبقاء على الحال الآن قبل approve()، فما تغيّر
  *  بين المعاينة والتنفيذ (تظلم أو إعادة تقديم) يُرمى بسببه، وما سبقه قرار آخر 'stale'. الطريقة bulk والصفة صفة المنفذ */
-export async function approveAccepted(p: any, by: { email: string; role: 'admin' | 'advisor' }): Promise<'done' | 'stale'> {
+export async function approveAccepted(p: any, by: { email: string; role: 'admin' | 'advisor' | 'deputy' }): Promise<'done' | 'stale'> {
   const [x] = await pendingAccepted(false, [p.id]);
   if (!x) return 'stale';
   if (x.held) throw new Fail('محجوزة الآن: مهلة إعادة التقديم أو التظلم مفتوحة', 409, 'held');

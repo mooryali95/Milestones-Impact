@@ -3214,16 +3214,42 @@ export const journeyApproved = (e) => !!e && EXPERT_APPROVED.includes(String(e.s
 export function teamRows(cohort, team, groups) {
   const rows = new Map();
   const row = (id) => {
-    if (!rows.has(id)) rows.set(id, { expert_id: id, member: false, advisor: false, groups: [], added_at: null, added_by: null });
+    if (!rows.has(id)) rows.set(id, { expert_id: id, member: false, advisor: false, groups: [], added_at: null, added_by: null, team_role: null, deputy_approved_at: null, display_role: 'reviewer' });
     return rows.get(id);
   };
   if (cohort?.advisor_expert_id) row(cohort.advisor_expert_id).advisor = true;
-  for (const t of team || []) Object.assign(row(t.expert_id), { member: true, added_at: t.created_at || null, added_by: t.added_by || null });
+  for (const t of team || []) Object.assign(row(t.expert_id), { member: true, added_at: t.created_at || null, added_by: t.added_by || null,
+    team_role: TEAM_ROLES.includes(t.team_role) ? t.team_role : 'reviewer', deputy_approved_at: t.team_role === 'deputy' ? t.deputy_approved_at || null : null });
   for (const g of groups || []) if (g.advisor_expert_id) row(g.advisor_expert_id).groups.push({ id: g.id, name: g.name });
-  // المستشار أولًا، ثم خبراء المجموعات، ثم بقية الفريق
-  const rank = (r) => (r.advisor ? 0 : r.groups.length ? 1 : 2);
+  // الدور الظاهر بالأسبقية (فرق الخبراء، المرحلة 1): قائد، ثم نائب، ثم خبير مجموعة، ثم عضو اطلاع. لا يؤخذ من العمود وحده
+  for (const r of rows.values()) r.display_role = r.advisor ? 'lead' : r.team_role === 'deputy' ? 'deputy' : r.groups.length ? 'group' : 'reviewer';
+  const rank = (r) => ({ lead: 0, deputy: 1, group: 2, reviewer: 3 })[r.display_role];
   return [...rows.values()].sort((a, b) => rank(a) - rank(b));
 }
+
+// ── فرق الخبراء للدفعة، المرحلة 1 (قرار المالك 2026-12-05): المحلّل الواحد للدور الفعلي لكل خبير مع كل مشارك ──
+// المصدر: المقرِّر الفعلي advisorOf(p) كما هو (خبير المجموعة > قائد الدفعة > المشرف العام)، وصف cohorts (team_enabled)،
+// وصف عضوية الخبير في cohort_experts (team_role وdeputy_approved_at). النائب المعتمد يقرّر حيث يكون قائد الدفعة هو المقرِّر
+// (via 'cohort') وحده. القيمة في القاعدة reviewer وتُسمّى في الواجهة «عضو اطلاع» (TEAM_ROLE_AR في labels.js)
+export const TEAM_ROLES = Object.freeze(['deputy', 'reviewer']);
+/** @param {{ expertId: string, decider?: { id?: string|null, via?: string|null } | null, cohort?: any, membership?: { team_role?: string|null, deputy_approved_at?: string|null } | null, excluded?: Set<string> | null }} x
+ *  @returns {'lead' | 'deputy_approved' | 'deputy' | 'reviewer' | null} */
+export function roleFor({ expertId, decider = null, cohort = null, membership = null, excluded = null }) {
+  if (!expertId) return null;
+  // موضع الاستبعاد المستقبلي (تعارض المصالح، سياسة الفريق): لا يُغذّى في المرحلة 1
+  if (excluded?.has?.(expertId)) return null;
+  if (decider?.id && decider.id === expertId) return 'lead';
+  if (!cohort || cohort.team_enabled !== true || cohort.status === 'closed' || cohort.is_default) return null;
+  if (cohort.advisor_expert_id && cohort.advisor_expert_id === expertId) return 'reviewer';
+  if (!membership) return null;
+  if (membership.team_role === 'deputy') {
+    if (membership.deputy_approved_at) return decider?.via === 'cohort' ? 'deputy_approved' : 'reviewer';
+    return 'deputy';
+  }
+  return 'reviewer';
+}
+export const canDecide = (r) => r === 'lead' || r === 'deputy_approved';
+export const canSee = (r) => r != null;
 // مؤشرات تغطية الفريق للدفعة: من بلا مستشار فعلي (effectiveAdvisorId نفسه الذي يقرر الصلاحية)، والمجموعات بلا خبير معتمد،
 // ومن بلا مجموعة. للعرض في الدفعة وصفحة الجهة، لا تمنع شيئًا
 // without_advisor: بلا محكّم حقيقي. وينقسم (الميزة 2): fallback_covered «مغطى بالمشرف الافتراضي»، وuncovered «بلا أحد» (يجب أن يبقى صفرًا)
