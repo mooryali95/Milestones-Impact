@@ -125,9 +125,10 @@ describe('الحراس: المصدر الواحد لطلبات الأقران و
     expect(idx).toMatch(/'admin\.participant': \(_a, b\) => FL\.participantFile\(/);   // المصدر الواحد للملف: الإدارة والخبير
     const file = read('supabase/functions/leaders-api/file.ts');
     expect(file).toMatch(/actor: 'system'/);
-    // التصويت لمستشار الدفعة وحده، وبمفتاح الرؤية adv_final_edit (visibility.js): الحارسان في requireFinalEdit
-    expect(file).toMatch(/async function requireFinalEdit\(e: any, b: Body\) \{[^\n]*await requireAdvisorOf\(e, pid\);[^\n]*'adv_final_edit'\)/);
-    expect(file).toMatch(/await requireFinalEdit\(e, b\); return F\.vote/);
+    // التصويت لجهة القرار (م2ب: القائد أو نائبه المعتمد في الدفعة ذات الفريق، ومستشار الدفعة في غيرها)، وبمفتاح الرؤية adv_final_edit: الحارسان في requireFinalEdit
+    expect(file).toMatch(/async function requireFinalEdit\(e: any, b: Body\)[^{]*\{\s*const pid[^\n]*\n\s*const d = await finalDeciderOf\(e, pid\);\s*\n\s*requireVisible\(await visibilityOfParticipant\(pid\), 'adv_final_edit'\)/);
+    expect(file).toMatch(/async function finalDeciderOf\([\s\S]*?await requireAdvisorOf\(e, pid\)/);
+    expect(file).toMatch(/const d = await requireFinalEdit\(e, b\); return F\.vote/);
     expect(read('supabase/functions/leaders-api/peer.ts')).toMatch(/audit\('system', e\.email, `peer\.\$\{status\}`/);
     // القاعة من مكوّن واحد في اللوحة والبوابة
     expect(read('admin-app/src/screens/Hall.jsx')).toContain("import HallControl from '../../../shared/hall/HallControl.jsx'");

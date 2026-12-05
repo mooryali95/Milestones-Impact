@@ -182,6 +182,13 @@ export async function vote(a: Actor, b: Body) {
   noDemo(p);
   const { program, record, docDecider } = await sources(p);
   if (!record || record.status !== 'pending') throw new Fail('لا تقييم بانتظار الاعتماد', 409);
+  // المحلل الواحد: السياسة من مصدرها والدور من البوابة (role)؛ من لا يوقّع 403 not_decider (المرحلة 2ب).
+  // الدور من signer_role الذي تضعه البوابة وحدها (finalVoteActor)؛ role في كائن المدير دور حسابه (super_admin) لا دور توقيع،
+  // فمسار المدير يبقى 'admin' أيًّا كان دور حسابه، كما كان؛ as وحده (مسار قديم) دور بالاسم نفسه
+  const role = (a as any).signer_role || (a as any).as || 'admin';
+  const policy = resolvePolicy({ program });
+  if (!canSign(policy, role).allowed) throw new Fail('الاعتماد لقائد الفريق أو نائبه المعتمد', 403, 'not_decider');
+  // المنع نفسه للقائد والنائب المعتمد (قائمة committee ومن عدّل لا يعتمد): النائب يقرّر مكان القائد لا بصلاحية أوسع
   const block = voteBlock(a.email, record, program.final_eval);
   if (block) throw new Fail(block, 403, 'vote_blocked');
   const v = b.vote === 'approve' ? 'approve' : b.vote === 'return' ? 'return' : null;
@@ -189,14 +196,13 @@ export async function vote(a: Actor, b: Body) {
   const note = String(b.note || '').trim().slice(0, 1000);
   if (v === 'return' && note.length < 10) throw new Fail('اكتب سبب الإعادة');
   const votes = [...(record.votes || []).filter((x: any) => x.by !== a.email), { by: a.email, vote: v, note: note || null, at: new Date().toISOString() }];
-  // المحلل الواحد (المرحلة 2أ): السياسة من مصدرها، والحال بها؛ في مصدر البرنامج هي approvalState حرفيًا.
-  // allowed لا يُفرض في 2أ (يُفرض من 2ب)؛ البوابة هنا ما زالت requireFinalEdit في المسار وvoteBlock أعلاه.
-  // الافتراض 'admin' لمسار المدير وحده؛ مسار البوابة يمرر as = 'lead' صراحة (finalVoteActor)
-  const st = canSign(resolvePolicy({ program }), (a as any).as || 'admin', { votes, largeAdjust: !!record.snapshot?.large_adjust }).state;
+  // الحال من canSign نفسه (في مصدر البرنامج هي approvalState حرفيًا)، وdecided_as منه: lead أو deputy أو admin
+  const sign = canSign(policy, role, { votes, largeAdjust: !!record.snapshot?.large_adjust });
+  const st = sign.state;
   const patch: any = { votes, updated_at: new Date().toISOString() };
   if (st.done) { patch.status = 'approved'; patch.decided_at = patch.updated_at; }
   else if (st.returned) patch.status = 'returned';
-  const logRow = patch.status ? decisionRow(patch.status === 'approved' ? 'approve' : 'return', { ...record }, program.id, program.final_eval, a.email, votes, (a as any).as || 'admin', docDecider) : null;
+  const logRow = patch.status ? decisionRow(patch.status === 'approved' ? 'approve' : 'return', { ...record }, program.id, program.final_eval, a.email, votes, sign.decided_as || 'admin', docDecider) : null;
   // DB-N02: الصوت مشروط بأن التقييم ما زال معلّقًا كما قُرئ (updated_at). سحب أو تعديل أو صوت آخر سبقه: 409 ولا شهادة
   const hit = must(await db.from('final_evaluations').update(patch).eq('participant_id', pid).eq('program_id', program.id)
     .eq('status', 'pending').eq('updated_at', record.updated_at).select('participant_id')) as any[] | null;

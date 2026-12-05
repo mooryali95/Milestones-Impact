@@ -554,18 +554,42 @@ export async function assessmentAnswers(e: any, b: Body) {
 // بلا مفتاح adv_final_edit يرى المستشار الدرجة والقرار وحدهما: الأصوات والتعديلات وأسماء أصحابها لا تخرج (N6)
 export async function finalGet(e: any, b: Body) {
   const pid = String(b.participant_id || '');
-  await requireAdvisorOf(e, pid);
+  // من يصوّت يقرأ (2ب: النائب المعتمد)؛ ومن لا يقرّر يبقى على نطاق المستشار القائم كما كان
+  await finalDeciderOf(e, pid).catch(async (err) => { if ((err as any)?.code === 'not_decider') return await requireAdvisorOf(e, pid); throw err; });
   const r0: any = await F.get(b, { email: e.email });
   const r: any = await finalGatedFor(r0, pid);
   if ((await visibilityOfParticipant(pid)).adv_final_edit !== false) return r;
   const rec = r.record ? { status: r.record.status, score: r.record.score, decision: r.record.decision, decided_at: r.record.decided_at } : null;
   return { ...r, record: rec, approval: null, vote_block: null, can_withdraw: false, read_only: true };
 }
-async function requireFinalEdit(e: any, b: Body) { const pid = String(b.participant_id || ''); await requireAdvisorOf(e, pid); requireVisible(await visibilityOfParticipant(pid), 'adv_final_edit'); }
+// جهة الختامي (المرحلة 2ب): بوابة الفريق نفسها التي يمر بها قرار الوثيقة (initiativeRoleOf). النائب المعتمد يقرّر بصفة deputy،
+// وعضو الاطلاع والنائب غير المعتمد 403 not_decider. القائد ومن لا دور له في فريق مفعّل (roleFor يرد null خارجه) يمرّان
+// بـrequireAdvisorOf كما كان حرفيًا، فسلوك الدفعة غير المفعّلة مطابق: من في نطاق المستشار يقرّر بصفة lead
+export type FinalDecider = { as: 'lead' | 'deputy'; role: 'lead' | 'deputy_approved'; team: boolean };
+export async function finalDeciderOf(e: any, pid: string): Promise<FinalDecider> {
+  requireJourney(e);
+  if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
+  const p = must(await db.from('participants').select('id, organization_id, is_demo').eq('id', pid).maybeSingle()) as any;
+  if (p) {
+    const { initiativeRoleOf, notDeciderAr } = await import('./advisor.ts');
+    const x = await initiativeRoleOf(e, p);
+    if (x.role === 'deputy_approved') return { as: 'deputy', role: 'deputy_approved', team: true };
+    if (x.role === 'reviewer' || x.role === 'deputy') throw new Fail(notDeciderAr(x), 403, 'not_decider');
+  }
+  await requireAdvisorOf(e, pid);
+  return { as: 'lead', role: 'lead', team: false };
+}
+async function requireFinalEdit(e: any, b: Body): Promise<FinalDecider> {
+  const pid = String(b.participant_id || '');
+  const d = await finalDeciderOf(e, pid);
+  requireVisible(await visibilityOfParticipant(pid), 'adv_final_edit');
+  return d;
+}
 export async function finalSave(e: any, b: Body) { await requireFinalEdit(e, b); return F.save(actorOf(e), b); }
-// صوت المستشار من البوابة: دوره lead، ويُسجَّل decided_as = lead (قرار 8.6)؛ advisor يبقى مقروءًا في الأسطر القديمة
-export const finalVoteActor = (e: any) => ({ ...actorOf(e), as: 'lead' as const });
-export async function finalVote(e: any, b: Body) { await requireFinalEdit(e, b); return F.vote(finalVoteActor(e) as any, b); }
+// صوت البوابة بصفته الفعلية: القائد lead (قرار 8.6؛ advisor يبقى مقروءًا في الأسطر القديمة)، والنائب المعتمد deputy.
+// signer_role حقل مستقل لدور التوقيع، فلا يختلط بـrole حساب المدير. قائمة committee تمنع القائد والنائب سواء
+export const finalVoteActor = (e: any, d: Pick<FinalDecider, 'as' | 'role'> = { as: 'lead', role: 'lead' }) => ({ ...actorOf(e), as: d.as, signer_role: d.role });
+export async function finalVote(e: any, b: Body) { const d = await requireFinalEdit(e, b); return F.vote(finalVoteActor(e, d) as any, b); }
 export async function milestone(e: any, b: Body) { await requireAdvisorOf(e, String(b.participant_id || '')); return participantMilestone(actorOf(e), b); }
 
 // ── القاعة من البوابة: دفعات المستشار وحدها ──
