@@ -111,6 +111,14 @@ export async function cohortTeam(b: Body, a?: Admin) {
     return served[r.expert_id] || 0;
   };
   const writer = a ? (await import('./admin.ts')).canWrite(a) : false;
+  // فصل الواجبات للواجهة (المرجع deputyApprove): هل المدير الحالي هو النائب أو المُسنِد أو القائد؟ قيمة منطقية لا بريد
+  let conflict = false;
+  if (writer && dep && a?.email) {
+    const ids = [dep.expert_id, c.advisor_expert_id].filter(Boolean);
+    const ppl = ((await db.from('experts').select('id, email').in('id', ids)).data || []) as any[];
+    const me = lowerTrim(a.email);
+    conflict = me === lowerTrim(dep.deputy_assigned_by) || ppl.some((x) => lowerTrim(x.email) === me);
+  }
   const view = (e: any) => ({ id: e.id, full_name: e.full_name, title: e.title || null, status: e.status, roles: e.roles || [], dimensions: e.dimensions || [], levels: e.levels || [], load: loadOf(e) });
   return {
     success: true, team_max: TEAM_MAX,
@@ -123,7 +131,7 @@ export async function cohortTeam(b: Body, a?: Admin) {
       // الدفعة المغلقة لا تعطي اطلاعًا أصلًا، فلا يُعرض لها حجم لن يقع
       ...(open || c.is_default || c.status === 'closed' ? {} : { would_see: st.members.length }),
       // من أسند الدور ومن اعتمده: بريد، للمحرر وحده
-      ...(writer && raw.get(r.expert_id)?.team_role === 'deputy' ? { deputy_assigned_by: raw.get(r.expert_id).deputy_assigned_by || null, deputy_approved_by: raw.get(r.expert_id).deputy_approved_by || null } : {}) })),
+      ...(writer && raw.get(r.expert_id)?.team_role === 'deputy' ? { deputy_assigned_by: raw.get(r.expert_id).deputy_assigned_by || null, deputy_approved_by: raw.get(r.expert_id).deputy_approved_by || null, approver_conflict: conflict } : {}) })),
     groups: st.groups.map((g: any) => ({ id: g.id, name: g.name, advisor_expert_id: g.advisor_expert_id || null, count: st.members.filter((m: any) => m.group_id === g.id).length })),
     coverage: teamCoverage(c, st.members, st.groups, approved, fb),
     fallback: fallbackView(fb, byId, approved),

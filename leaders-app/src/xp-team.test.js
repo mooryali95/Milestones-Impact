@@ -1,6 +1,6 @@
 // فرق الخبراء للدفعة، المرحلة 1: بوابة الخبير تُخفي أزرار القرار لمن لا يقرّر، وتعرض «للاطلاع» منفصلًا، والمشارك يرى «المستشار»
 import { describe, expect, it } from 'vitest';
-import { notDeciderReason, roleBadgeAr, rowDecides, showReviews, teamCounts } from './xp-team.js';
+import { notDeciderReason, roleBadgeAr, rowDecides, hasBulk, showReviews, teamCounts } from './xp-team.js';
 import { waitingAction } from './xp-triage.js';
 import { doerAr, NOT_DECIDER_AR } from '../../supabase/functions/leaders-api/labels.js';
 
@@ -37,8 +37,17 @@ describe('«مبادرات فريقي»', () => {
     expect(showReviews({ success: true, advisor: false, to_read: 0 })).toBe(false);
     expect(showReviews({ success: true, advisor: true })).toBe(true);
   });
-  it('عنصر الاطلاع في الفرز يُربط بـ«اطّلع»', () => {
-    expect(waitingAction({ type: 'capstone', can_decide: false }).label).toBe('اطّلع');
+  it('النائب المعتمد غير المستشار يرى القسم بما يقرّره (to_read=0، to_decide>0)', () => {
+    const d = { success: true, advisor: false, to_read: 0, to_decide: 2 };
+    expect(showReviews(d)).toBe(true);
+    expect(teamCounts(d).toDecide).toBe(2);
+    expect(teamCounts(d).line).toContain('بقرارك نائبًا مبادرتان');
+    expect(hasBulk(d)).toBe(true);
+  });
+  it('عضو الاطلاع وحده لا لوحة إجراءات جماعية له', () => {
+    expect(hasBulk({ success: true, advisor: false, to_read: 3, to_decide: 0 })).toBe(false);
+  });
+  it('الفرز: بند الوثيقة «قيّم» (عناصر الاطلاع خارج الصندوق)', () => {
     expect(waitingAction({ type: 'capstone' }).label).toBe('قيّم');
   });
 });

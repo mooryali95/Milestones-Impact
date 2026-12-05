@@ -318,6 +318,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   const [first, setFirst] = useState({});
   // دور الخبير في المبادرة (فرق الخبراء، المرحلة 1): من لا يقرّر يرى لوحة القراءة وحدها مع سطر السبب
   const [team, setTeam] = useState(null);
+  const [openErr, setOpenErr] = useState(null);
   useEffect(() => { setFirst((f) => pinFirst(ai, scores, f)); }, [ai, scores]);
   const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on() && r?.success) { setTeam(r.my_role ? { my_role: r.my_role, can_decide: r.can_decide, reason: r.reason || null } : null); setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); setPriority(r.doc?.meta?.track?.priority || null); setEndorse(r.sponsor_endorsement === true); setReqPanel(r.change_request || null); setAi(r.ai || null); if (Array.isArray(r.rubric) && r.rubric.length) setRubric(r.rubric); } }, () => null);
   useEffect(() => { let on = true; load(() => on); return () => { on = false; }; }, [pid]);
@@ -348,7 +349,11 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
     <div className="stack" style={{ gap: 8 }} aria-label="وثيقة المبادرة للاطلاع" data-testid="review-read-only">
       <p className="alert info small" role="note">{readOnly}</p>
       <VersionChanges changes={changes} />
-      <div className="row"><button type="button" className="link small" onClick={onClose}>إغلاق</button></div>
+      {/* سلّم التقييم كما أُعلن للمشارك، للعرض وحده (يرسله الخادم للفريق) */}
+      <ul className="ca-list" data-testid="review-rubric-read">{rubric.map((r) => <li key={r.key}><b>{r.title}</b></li>)}</ul>
+      <AnnexTimeline pid={pid} />
+      {openErr && <p className="alert warn small" role="alert">{openErr}</p>}
+      <div className="row"><button type="button" className="link small" onClick={async () => setOpenErr(await openInitiative(pid))}>افتح الوثيقة ↗</button> <button type="button" className="link small" onClick={onClose}>إغلاق</button></div>
     </div>
   );
   return (

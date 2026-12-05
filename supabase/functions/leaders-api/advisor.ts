@@ -275,8 +275,8 @@ export async function reviews(e: any) {
   const items = [...pendMine.map(tag), ...(recent.data || [])];
   const shown = pendMine.length;
   const capsShown = (caps.data || []).length;
-  const { to_read, to_decide } = await team;
-  return { success: true, advisor: true, supervisor, items, capstones: (caps.data || []).map(tag), to_read, to_decide,
+  const { to_read, to_decide, team_items } = await team;
+  return { success: true, advisor: true, supervisor, items, capstones: (caps.data || []).map(tag), to_read, to_decide, team_items,
     pending_total: pend.count ?? shown, pending_shown: shown, capstones_total: caps.count ?? capsShown,
     pending_counted: pendCounted ?? (pend.count ?? shown), capstones_counted: capsCounted ?? (caps.count ?? capsShown) };
 }
@@ -467,11 +467,12 @@ export async function decisionGate(e: any, p: any, session = 'xp', role?: Initia
 // «للاطلاع» (فرق الخبراء، المرحلة 1): عدد الوثائق المقدَّمة لمشاركي فريقه الذين لا يقرّر فيهم. عدد منفصل لا يدخل
 // capstones_counted ولا التذكيرات ولا الملخص. تعذّره لا يُسقط «للقراءة»: يُرد null ويُسجَّل، ولا يوسّع نطاقًا
 // to_decide: ما ينتظر قرار النائب المعتمد في مشاركي الدفعة (عدد منفصل كذلك، فلا يُعدّ طابور القائد مرتين)
-async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | null; to_decide: number | null }> {
+type TeamItem = { participant_id: string; submitted_at: string | null; revisions: number | null; participants: any; can_decide: boolean };
+async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | null; to_decide: number | null; team_items: TeamItem[] }> {
   try {
     const mine = new Set(own);
     const extra = (await myTeamParticipantIds(e.id, own)).filter((id) => !mine.has(id));
-    if (!extra.length) return { to_read: 0, to_decide: 0 };
+    if (!extra.length) return { to_read: 0, to_decide: 0, team_items: [] };
     // counting-exempt: صفوف مشاركي الفريق لتحديد الدور، لا عدّ
     const people = await allFor(extra, () => db.from('participants').select('id, organization_id, is_demo').order('id'), 'id');
     const roles = await initiativeRolesFor(e, people);
@@ -488,10 +489,26 @@ async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | n
       }));
       return counts.reduce((a, b) => a + b, 0);
     };
-    const [to_read, to_decide] = await Promise.all([submitted(read), submitted(decide)]);
-    return { to_read, to_decide };
+    // قائمة صغيرة يفتح منها العضو ما يطّلع عليه والنائب ما يقرّره: الأقدم تسليمًا أولًا، بسقف READ_CAP، بلا بريد
+    const listed = async (ids: string[]) => {
+      if (!ids.length) return [] as any[];
+      const parts: string[][] = [];
+      for (let i = 0; i < ids.length; i += 150) parts.push(ids.slice(i, i + 150));
+      const rows = await Promise.all(parts.map(async (part) => {
+        const { data, error } = await db.from('capstones').select('participant_id, submitted_at, revisions, participants(full_name)')
+          .in('participant_id', part).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(READ_CAP);
+        if (error) throw error;
+        return data || [];
+      }));
+      return rows.flat();
+    };
+    const dec = new Set(decide);
+    const [to_read, to_decide, items] = await Promise.all([submitted(read), submitted(decide), listed([...decide, ...read])]);
+    const team_items = items.map((x: any) => ({ ...x, can_decide: dec.has(x.participant_id) }))
+      .sort((a: any, b: any) => (Number(b.can_decide) - Number(a.can_decide)) || String(a.submitted_at || '').localeCompare(String(b.submitted_at || ''))).slice(0, READ_CAP);
+    return { to_read, to_decide, team_items };
   } catch (err) {
     console.error('xp to_read:', (err as Error)?.message || err);
-    return { to_read: null, to_decide: null };
+    return { to_read: null, to_decide: null, team_items: [] };
   }
 }

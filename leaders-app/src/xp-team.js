@@ -22,13 +22,22 @@ export function notDeciderReason(d) {
   return d.my_role === 'deputy' ? NOT_DECIDER_AR.deputy : NOT_DECIDER_AR.reviewer;
 }
 
-/** قسم «مبادرات فريقي» في «راجع»: بانتظار قراري (العدّ القائم) وللاطلاع (to_read). null الأقدم أو المتعذّر لا يُعرض */
+const initAr = (n) => (n === 1 ? 'مبادرة واحدة' : n === 2 ? 'مبادرتان' : n <= 10 ? `${n} مبادرات` : `${n} مبادرة`);
+/** قسم «مبادرات فريقي» في «راجع»: للاطلاع (to_read) وبقرارك نائبًا (to_decide، عدد منفصل عن طابور المستشار).
+ *  null للرد الأقدم أو المتعذّر أو حين لا شيء */
 export function teamCounts(d) {
-  if (!d?.success || d.to_read == null) return null;
+  if (!d?.success || (d.to_read == null && d.to_decide == null)) return null;
   const toRead = Number(d.to_read) || 0;
-  if (!toRead) return null;
-  return { toRead, line: `للاطلاع ${toRead === 1 ? 'مبادرة واحدة' : toRead === 2 ? 'مبادرتان' : toRead <= 10 ? `${toRead} مبادرات` : `${toRead} مبادرة`} في فريق دفعتك، والقرار فيها لغيرك` };
+  const toDecide = Number(d.to_decide) || 0;
+  if (!toRead && !toDecide) return null;
+  const parts = [];
+  if (toDecide) parts.push(`بقرارك نائبًا ${initAr(toDecide)}`);
+  if (toRead) parts.push(`للاطلاع ${initAr(toRead)} في فريق دفعتك، والقرار فيها لغيرك`);
+  return { toRead, toDecide, line: parts.join(' · ') };
 }
 
-/** يُعرض قسم «راجع» لعضو الفريق ولو لم يكن مستشارًا لأحد، حين يكون له ما يطّلع عليه */
+/** يُعرض قسم «راجع» لعضو الفريق ولو لم يكن مستشارًا لأحد، حين يكون له ما يطّلع عليه أو يقرّره نائبًا */
 export const showReviews = (d) => !!d?.success && (!!d.advisor || !!teamCounts(d));
+
+/** هل للخبير ما يقرّره جماعيًا؟ مستشار، أو نائب معتمد له ما يقرّره. عضو الاطلاع وحده لا */
+export const hasBulk = (d) => !!d?.advisor || (Number(d?.to_decide) || 0) > 0;

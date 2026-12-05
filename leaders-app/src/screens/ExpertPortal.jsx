@@ -48,7 +48,7 @@ import { filterRoster, GROUP_BY_AR, groupRoster, rosterFacets } from '../roster-
 import CohortMap from './CohortMap.jsx';
 import ParticipantsDownload from '../ParticipantsDownload.jsx';
 import { cohortAr, daysObjAr, participantsAr } from '../../../supabase/functions/leaders-api/labels.js';
-import { showReviews, teamCounts } from '../xp-team.js';
+import { hasBulk, roleBadgeAr, showReviews, teamCounts } from '../xp-team.js';
 
 // الكتاب الأم لأعضاء لجنتي المحتوى والقياس: القارئ المشترك مع اللوحة، يُحمَّل عند فتحه فقط
 // ملف الكتاب الأم بعد نشر أحدث: محاولة ثانية ثم إعادة تحميل واحدة (shared/ui/lazy-retry.js)
@@ -292,11 +292,23 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
   if (!showReviews(d)) return null;
   // فرق الخبراء (المرحلة 1): «للاطلاع» عدد منفصل عن «بانتظار قراري»، ولا يدخل العدّ القائم ولا الصندوق
   const team = teamCounts(d);
+  // مبادرات الفريق: ما يقرّره النائب المعتمد أولًا ثم ما يطّلع عليه، وكل صف يفتح لوحة المراجعة (القراءة وحدها لمن لا يقرّر)
+  const teamList = (d.team_items || []).length > 0 && (
+    <div className="stack" style={{ gap: 6 }} data-testid="xp-team-items">{d.team_items.map((c) => (
+      <div key={`t:${c.participant_id}`} className="xpp-torate">
+        <div className="row between"><span><b>{c.participants?.full_name}</b> · وثيقة المبادرة <small className="muted">{fmt(c.submitted_at)}</small> <span className="chip">{c.can_decide ? roleBadgeAr({ my_role: 'deputy_approved' }) : 'للاطلاع'}</span></span>
+          {open !== `team:${c.participant_id}` && <button className="btn ghost sm" onClick={() => setOpen(`team:${c.participant_id}`)}>{c.can_decide ? 'اقبل أو أعد' : 'اطّلع'}</button>}</div>
+        {open === `team:${c.participant_id}` && <CapstoneReviewForm pid={c.participant_id} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); say(m); changed(); }} />}
+      </div>
+    ))}</div>
+  );
   if (!d.advisor) return (
     <section className="card stack" aria-labelledby="xp-reviews">
       <h2 className="as-h3" id="xp-reviews">مبادرات فريقي</h2>
+      <Notice note={note} onClose={() => say(null)} reveal />
       <p className="small muted" data-testid="xp-team-read">{team.line}</p>
-      <XpBulk onChanged={changed} />
+      {teamList}
+      {hasBulk(d) && <XpBulk onChanged={changed} />}
     </section>
   );
   const refCount = new Set([...(d.items || []), ...(d.capstones || [])].filter((x) => x.referred).map((x) => x.participant_id)).size;
@@ -377,7 +389,8 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
         {[[false, REFERRED_AR.all], [true, `${REFERRED_AR.filter} · ${refCount}`]].map(([k, l]) => <button key={String(k)} type="button" role="radio" aria-checked={onlyRef === k} className={onlyRef === k ? 'on' : ''} onClick={() => { setOnlyRef(k); setOpen(null); }}>{l}</button>)}
       </div>}
       {!waiting && <p className="muted small">لا شيء ينتظر القراءة الآن.</p>}
-      {team && <p className="small muted" data-testid="xp-team-read">مبادرات فريقي: بانتظار قراري <bdi>{d.capstones_counted ?? caps.length}</bdi> · {team.line}</p>}
+      {team && <p className="small muted" data-testid="xp-team-read">مبادرات فريقي: بانتظار قراري <bdi>{(d.capstones_counted ?? caps.length) + team.toDecide}</bdi> · {team.line}</p>}
+      {teamList}
       {/* وثيقة المبادرة المسلّمة بوابة (R2، القسم 11): تُقرأ وتُقبل بالمعيار أو تُعاد من هنا أو من ملف المشارك */}
       {caps.length > 0 && <div className="stack" style={{ gap: 6 }}><b className="small">وثائق مبادرات بانتظار مراجعتك</b>{caps.map((c) => (
         <div key={c.participant_id} className="xpp-torate">

@@ -45,9 +45,12 @@ describe('اعتماد النائب: فصل الواجبات', () => {
     expect(r.ok).toBe(false);
     expect(r.why).toContain('لشخص ثانٍ');
   });
-  it('النائب نفسه والقائد لا يعتمدان حين يُعرف بريدهما', () => {
-    expect(canApproveDeputy(dep(), { ...on, me: 'n@x.org', expertEmail: 'N@x.org' }).ok).toBe(false);
-    expect(canApproveDeputy(dep(), { ...on, me: 'l@x.org', leadEmail: 'l@x.org' }).ok).toBe(false);
+  it('النائب نفسه والقائد لا يعتمدان: الخادم يرسل approver_conflict', () => {
+    expect(canApproveDeputy(dep({ approver_conflict: true }), { ...on, me: 'n@x.org' }).ok).toBe(false);
+  });
+  it('سحب الاعتماد لكل محرر ولو كان المُسنِد (كالخادم)', () => {
+    const r = dep({ deputy_assigned_by: 'ali@x.org', deputy_approved_at: '2026-12-01', approver_conflict: true });
+    expect(canApproveDeputy(r, { ...on, me: 'ali@x.org' }).ok).toBe(true);
   });
   it('مدير آخر يعتمد، والعارض لا، وقبل الترحيل لا', () => {
     expect(canApproveDeputy(dep(), { ...on, me: 'b@x.org' }).ok).toBe(true);

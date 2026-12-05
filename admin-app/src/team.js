@@ -100,15 +100,18 @@ export const canChangeRole = (r, { canWrite = false, ready = false } = {}) => !!
 const norm = (v) => String(v || '').trim().toLowerCase();
 /** اعتماد النائب: فصل الواجبات (الخادم يتحقق أيضًا). me: بريد المدير الحالي. lead: صف القائد إن عُرف بريده
  *  @returns {{ ok: boolean, why: string }} */
-export function canApproveDeputy(r, { me = '', canWrite = false, ready = false, expertEmail = '', leadEmail = '' } = {}) {
+export function canApproveDeputy(r, { me = '', canWrite = false, ready = false } = {}) {
   if (!canWrite) return { ok: false, why: 'صلاحيتك للعرض فقط' };
   if (!ready) return { ok: false, why: 'أدوار الفريق غير مفعّلة بعد' };
   if (deputyState(r) == null) return { ok: false, why: '' };
+  // سحب الاعتماد يقلّل الخطر: يملكه كل محرر (كالخادم). فصل الواجبات للاعتماد وحده
+  if (deputyState(r) !== 'pending') return { ok: true, why: '' };
   const m = norm(me);
-  if (m && (m === norm(r.deputy_assigned_by) || m === norm(expertEmail) || m === norm(leadEmail))) {
+  // approver_conflict من الخادم (النائب نفسه أو المُسنِد أو القائد)، والمُسنِد يُفحص هنا أيضًا للرد الأقدم
+  if (r.approver_conflict === true || (m && m === norm(r.deputy_assigned_by))) {
     return { ok: false, why: 'الاعتماد لشخص ثانٍ: لا يعتمده النائب نفسه، ولا من أسند إليه الدور، ولا قائد الفريق' };
   }
-  if (deputyState(r) === 'pending' && r.deputy_assigned_by === null) return { ok: false, why: 'لا يُعرف من أسند الدور. أعد إسناده ثم اعتمده' };
+  if (r.deputy_assigned_by === null) return { ok: false, why: 'لا يُعرف من أسند الدور. أعد إسناده ثم اعتمده' };
   return { ok: true, why: '' };
 }
 /** تنبيه الدفعة: المفتوحة لا يطّلع فريقها، وغير المفعّلة لا يطّلع حتى تُفعَّل */
