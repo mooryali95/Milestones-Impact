@@ -28,3 +28,13 @@ describe('المسار في عنوان الصفحة', () => {
 it('ما بعد «?» فلاتر لا تغيّر الشاشة', () => {
   expect(parseRoute('#/leaders/participants?status=placed&view=idle')).toEqual({ ctx: 'leaders', tab: 'participants', id: null });
 });
+
+// تدقيق 2026-12-05: «%» معيبة في العنوان كانت ترمي URIError من decodeURIComponent فتسقط اللوحة كلها
+describe('parseRoute مع ترميز معيب', () => {
+  it('لا يرمي، ويبقي الجزء المعيب كما هو', () => {
+    expect(() => parseRoute('#/leaders/participants/%E0%A4%A')).not.toThrow();
+    expect(parseRoute('#/leaders/participants/%E0%A4%A')).toEqual({ ctx: 'leaders', tab: 'participants', id: '%E0%A4%A' });
+    expect(parseRoute('#/leaders/%/x%2Fy')).toEqual({ ctx: 'leaders', tab: '%', id: 'x/y' });
+    expect(parseRoute('#/%zz')).toEqual({ ctx: null, tab: null, id: null });
+  });
+});

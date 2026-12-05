@@ -15,6 +15,7 @@ import { announceContacts } from '../pending.js';
 // يبقى الطلب مفتوحًا هذه المدة قبل أن يُعلَّم مقروءًا: المرور بالأسهم لا يعلّم شيئًا ولا يرسل طلبًا لكل صف
 export const READ_AFTER_MS = 1500;
 const COLS = 6;
+export const READ_ONLY_AR = 'للقراءة فقط: لا تملك تغيير حالة الطلب في هذه الجلسة.';
 
 // زر نسخ بأيقونة ظاهرة دائمًا (في اللوحة وحدها). الإعلان «نُسخ البريد» دون عرض البريد
 function CopyBtn({ text, what }) {
@@ -128,7 +129,8 @@ export const CONTACT_COLS = [
   { key: 'status', label: 'الحالة', width: 12, get: (r) => STATUS_AR[r.status] || r.status },
 ];
 
-export default function Contacts() {
+// canWrite من حكم الخادم (App.jsx writeState): جلسة للقراءة فقط لا تُرسل تغيير حالة، ولا يعلّم فتحُ الطلب مقروءًا (كتابة يرفضها الخادم 403)
+export default function Contacts({ canWrite = true }) {
   const { toast } = useUI();
   const [rows, setRows] = useState(null);
   const [error, setError] = useState('');
@@ -172,6 +174,7 @@ export default function Contacts() {
   const setStatus = async (id, status, silent = false, force = false) => {
     const prev = all.find((r) => r.id === id)?.status;
     if (prev === status) return;
+    if (!canWrite) return silent ? undefined : toast(READ_ONLY_AR);
     if (force) markedRef.current = id;   // «غير مقروء» يدوي: لا يعيده المؤقت مقروءًا ما دام مفتوحًا
     setRows((rs) => rs.map((r) => (r.id === id ? { ...r, status } : r)));
     const res = await call('update-contact', { id, fields: { status } });
@@ -185,14 +188,14 @@ export default function Contacts() {
 
   // التعليم بالمقروء مؤجل: بعد READ_AFTER_MS من بقاء الطلب مفتوحًا، ومرة واحدة لكل فتح
   useEffect(() => {
-    if (!openId) return undefined;
+    if (!openId || !canWrite) return undefined;
     markedRef.current = null;
     const t = setTimeout(() => {
       const r = (rowsRef.current || []).find((x) => x.id === openId);
       if (r && r.status === 'new' && markedRef.current !== openId) { markedRef.current = openId; setStatus(openId, 'read', true); }
     }, READ_AFTER_MS);
     return () => clearTimeout(t);
-  }, [openId]); // eslint-disable-line
+  }, [openId, canWrite]); // eslint-disable-line
 
   const focusRow = (id) => { setFocusId(id); requestAnimationFrame(() => tbody.current?.querySelector(`[data-ct-id="${CSS.escape(String(id))}"]`)?.focus()); };
   const open = (r) => { setOpenId(r.id); setFocusId(r.id); setLive(`الطلب ${r.name}${r.organization ? `، ${r.organization}` : ''}`); };

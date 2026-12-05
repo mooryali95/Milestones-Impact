@@ -297,6 +297,8 @@ export async function notify(n: NotifyInput) {
   return notifyParticipant(n);
 }
 
+// مهلة عدّ الإشعار المطابق إعادةً لا رسالة جديدة (notifyParticipant)
+export const NOTE_REPEAT_MS = 10 * 60e3;
 async function notifyParticipant({ to = '', subject, html, category, ref = null, mail = true }: NotifyInput) {
   const plan = mailPlan(category, []);
   if (!plan.notify || !category) return passThrough(html);
@@ -306,8 +308,17 @@ async function notifyParticipant({ to = '', subject, html, category, ref = null,
   const pref = await db.from('participant_mail_prefs').select('muted').eq('participant_id', p.id).maybeSingle();
   if (pref.error) return { send: true, html, headers: undefined };
   const decided = mail ? mailPlan(category, pref.data?.muted || []) : { notify: true, send: false, headers: false };
-  const note = await db.from('participant_notifications').insert({ participant_id: p.id, category, title: String(subject || '').slice(0, 300), excerpt: excerptOf(plainText(html)), ref, emailed: decided.send });
-  if (note.error) console.error('participant_notifications insert:', note.error);
+  const title = String(subject || '').slice(0, 300);
+  const brief = excerptOf(plainText(html));
+  // الإشعار نفسه (المرجع والفئة والعنوان والمقتطف) في مهلة قصيرة إعادةٌ للبريد نفسه بعد تعذّر أو نداء مكرر، لا رسالة ثانية:
+  // صف واحد في المركز، والبريد يمضي كما كان. بلا مرجع لا يُعرف التكرار فيُكتب كما كان، وتعذّر الفحص لا يُسقط الإشعار
+  const recent = ref ? await db.from('participant_notifications').select('id, excerpt').eq('participant_id', p.id).eq('category', category).eq('ref', ref).eq('title', title)
+    .gte('created_at', new Date(Date.now() - NOTE_REPEAT_MS).toISOString()).limit(5) : null;
+  const repeat = !recent?.error && ((recent?.data || []) as any[]).some((x) => (x.excerpt ?? null) === (brief ?? null));
+  if (!repeat) {
+    const note = await db.from('participant_notifications').insert({ participant_id: p.id, category, title, excerpt: excerptOf(plainText(html)), ref, emailed: decided.send });
+    if (note.error) console.error('participant_notifications insert:', note.error);
+  }
   if (!decided.send) return { send: false, html, headers: undefined };
   const token = await unsubToken(CONFIG.pepper, p.id, category);
   return { send: true, html: withPrefsFooter(html, prefsUrl(CONFIG.appUrl, category)), headers: unsubHeaders(unsubUrl(CONFIG.url, token), MAIL_REPLY_TO) };

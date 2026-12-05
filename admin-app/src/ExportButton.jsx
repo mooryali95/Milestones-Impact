@@ -24,12 +24,18 @@ export function ExportDialog({ scope, meta, columns: given0, contact = true, set
   const run = async (e) => {
     e.preventDefault();
     setBusy(true);
-    const cols = chosenColumns(columns, keys);
-    saveColumns(scope, cols.map((c) => c.key));
-    const { exportWorkbook } = await import('../../src/lib/brand/xlsx.js');
-    const { head, body } = tableOf(rows, cols);
-    await exportWorkbook({ ...meta, subtitle: [meta.subtitle, subtitleFor(which, rows.length, sets.all.length, noun)].filter(Boolean).join(' · ') }, head, body);
-    setBusy(false);
+    // فشل تحميل وحدة Excel (ملف قديم بعد نشر، انقطاع) أو بناء الملف لا يترك الزر معلقًا على «جارٍ التصدير»
+    try {
+      const cols = chosenColumns(columns, keys);
+      saveColumns(scope, cols.map((c) => c.key));
+      const { exportWorkbook } = await import('../../src/lib/brand/xlsx.js');
+      const { head, body } = tableOf(rows, cols);
+      await exportWorkbook({ ...meta, subtitle: [meta.subtitle, subtitleFor(which, rows.length, sets.all.length, noun)].filter(Boolean).join(' · ') }, head, body);
+    } catch {
+      return toast(EXPORT_FAILED);
+    } finally {
+      setBusy(false);
+    }
     toast(`صُدّر ${rows.length} ${noun}`);
     onClose();
   };
@@ -78,6 +84,7 @@ export function ExportDialog({ scope, meta, columns: given0, contact = true, set
 }
 
 export const EXPORT_EMPTY = 'لا سجلات في هذا العرض';
+export const EXPORT_FAILED = 'تعذّر التصدير، حاول مرة أخرى';
 // نص الزر وحاله: المحدد أولًا، ثم المرشح إن اختلف عن الكل. الصفر في العرض يعطل الزر بلا «(0)»
 export function exportLabel({ label, all, filtered, selected = 0 }) {
   const n = selected || filtered;

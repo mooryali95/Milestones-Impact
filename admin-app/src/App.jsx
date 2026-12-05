@@ -117,7 +117,7 @@ function Dashboard({ user, onUser, onLogout, sessionGen = 0 }) {
           ويستقبل Ctrl+K، وتنتظر منطقة الشاشة وحدها قطعتها الكسولة */}
       <Suspense fallback={<div className="la-loading">جارٍ التحميل…</div>}>
         {/* تغيّر الصلاحية (فعّل الكتابة) يعيد رسم الشاشة فتقرأ أزرارها وبياناتها من جديد */}
-        {ctx === 'leaders' ? <Leaders key={canWrite ? 'w' : 'r'} canWrite={canWrite} pending={pending} isSuper={(user.role_id || user.role) === 'super_admin'} isOwner={!!user.is_owner} /> : ctx === 'matrix' ? <Matrix canWrite={canWrite} tab={route.tab} id={route.id} /> : ctx === 'visits' ? <Visits /> : ctx === 'ecosystem' ? <Ecosystem /> : ctx === 'planner' || ctx === 'sspdf' ? <EcoTool key={ctx} app={ctx} /> : <Contacts />}
+        {ctx === 'leaders' ? <Leaders key={canWrite ? 'w' : 'r'} canWrite={canWrite} pending={pending} isSuper={(user.role_id || user.role) === 'super_admin'} isOwner={!!user.is_owner} /> : ctx === 'matrix' ? <Matrix canWrite={canWrite} tab={route.tab} id={route.id} /> : ctx === 'visits' ? <Visits /> : ctx === 'ecosystem' ? <Ecosystem /> : ctx === 'planner' || ctx === 'sspdf' ? <EcoTool key={ctx} app={ctx} /> : <Contacts canWrite={canWrite} />}
       </Suspense>
 
       <Palette owner={(user.role_id || user.role) === 'super_admin' || !!user.is_owner} />

@@ -540,6 +540,8 @@ async function raterByToken(h: string) {
 }
 // paused: حارس «متوقف مؤقتًا» (raterPaused) يسبق فحص الانتهاء، فرابط انقضت مهلته أثناء الإخفاء لا يُقال عنه «انتهى، اطلب دعوة»
 // وهو يعود حين يُظهَر 360 (resumeFrozen يمده)، ولا دعوة جديدة تُطلب ما دام مطفأ
+// حالات رابط المقيّم التي يُقبل فيها التقدير (raters_status_check): غير المرسل وغير الملغى وغير المرشح
+const RATER_OPEN = ['awaiting', 'invited'];
 async function raterFrom(t: unknown, paused: (r: any) => Promise<void> = async () => {}) {
   const token = String(t || '');
   if (token.length < 20) throw new Fail('الرابط غير صالح', 400, 'invalid');
@@ -625,12 +627,20 @@ export async function raterSubmit(b: Body) {
   // D18: سطر موافقة المقيّم بإرساله تقديره بعد إشعار الخصوصية، قبل الحفظ: تعذّره يفشل الإرسال فيعيده، ولا تقدير بلا موافقته
   await logConsent('rater', r.id, 'accept');
   const base = { answers, status: 'submitted', submitted_at: new Date().toISOString() };
-  const saved = await db.from('raters').update({ ...base, comment, open_answers, contact_freq }).eq('id', r.id);
+  // بشرط الحالة المفتوحة نفسها (compare and set): تقديران متزامنان لا يمران معًا، ولا يُكتب تقدير فوق رابط ألغته الإدارة
+  // بين القراءة والكتابة. raterFrom لا يعيد غير هاتين الحالتين لرابط لم يُرسل
+  const open = (q: any) => q.eq('id', r.id).in('status', RATER_OPEN).select('id');
+  let saved = await open(db.from('raters').update({ ...base, comment, open_answers, contact_freq }));
   if (missingColumn(saved.error)) {
     // قبل ترحيل 20261111130000: الأسئلة المفتوحة في الملاحظة الواحدة حتى لا يضيع نصها
     const text = open_answers ? OPEN_KEYS.filter((k) => open_answers[k]).map((k) => `${(FEEDBACK_OPEN_AR as Record<string, string>)[k]} ${open_answers[k]}`).join('\n') : null;
-    must(await db.from('raters').update({ ...base, comment: [comment, text].filter(Boolean).join('\n').slice(0, 2000) || null }).eq('id', r.id));
-  } else must(saved);
+    saved = await open(db.from('raters').update({ ...base, comment: [comment, text].filter(Boolean).join('\n').slice(0, 2000) || null }));
+  }
+  if (!((must(saved) ?? []) as any[]).length) {
+    const { data: now } = await db.from('raters').select('status').eq('id', r.id).maybeSingle();
+    if (now?.status === 'submitted') throw new Fail('أُرسل التقدير من قبل، شكرًا لك', 409, 'done');
+    throw new Fail('الرابط غير صالح أو أُلغي', 409, 'invalid');
+  }
   // إفادة المدير في الرحلة تكتمل بتقديره المنظم بعد البرنامج
   if (r.relation === 'manager' && r.phase === 'post') {
     const { data: who } = await db.from('participants').select('id, organization_id').eq('id', r.participant_id).maybeSingle();

@@ -154,11 +154,13 @@ test('المشارك: مؤقت الجولة يعدّ من وقت الخادم، 
   await page.getByRole('radio', { name: /واثق/ }).click();
   const receipt = page.locator('.hall-receipt');
   await expect(receipt).toContainText('محفوظة على جهازك');
+  // المعلقة تحت مفتاح صاحبها وحده (hall-pending.js)، لا المفتاح القديم المشترك
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('mi_leaders_hall_pending')))).toEqual([expect.stringMatching(/^mi_leaders_hall_pending:.+/)]);
   // يعود الخادم: التحديث التالي يعيد الإرسال بلا ضغطة من المشارك
   fail = false;
   await expect(receipt).toContainText('استُلمت إجابتك', { timeout: 15_000 });
   expect(sent.at(-1)).toMatchObject({ sentence_id: 'k1', verdict: 'false', confidence: 2 });
-  expect(await page.evaluate(() => localStorage.getItem('mi_leaders_hall_pending'))).toBeNull();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('mi_leaders_hall_pending')))).toEqual([]);
 });
 
 test('المشارك: بطاقة «جلستك» في رحلته بموعدها ومكانها، وفي نافذتها تفتح القاعة، وملف التقويم يُنزَّل', async ({ page }) => {

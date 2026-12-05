@@ -306,18 +306,24 @@ function ProcessEditor({ p, procs, canWrite, onSaved }) {
   );
 }
 
-function SiteText({ canWrite }) {
+// حفظ نص واحد يُسقط تعديله وحده ويعيد التحميل، فلا يمسح ما لم يُحفظ بعد من تعديلات النصوص الأخرى
+export function SiteText({ canWrite }) {
   const { toast } = useUI();
   const [rows, setRows] = useState(null);
   const [edit, setEdit] = useState({});
   const [q, setQ] = useState('');
-  const load = useCallback(() => publicRead('app_content?select=key,value&order=key').then((r) => { setRows(r || []); setEdit({}); }).catch(() => setRows([])), []);
+  const load = useCallback(() => publicRead('app_content?select=key,value&order=key').then((r) => { setRows(r || []); }).catch(() => setRows((x) => x || [])), []);
   useEffect(() => { load(); }, [load]);
   if (!rows) return <Spinner />;
   const save = async (key) => {
-    const r = await call('save-content', { key, value: edit[key] });
+    const value = edit[key];
+    const r = await call('save-content', { key, value });
     toast(r.success ? 'حُفظ النص، ويظهر فورًا في المصفوفة' : r.message);
-    if (r.success) load();
+    if (!r.success) return;
+    setRows((rs) => rs.map((x) => (x.key === key ? { ...x, value } : x)));
+    // ما كُتب في الخانة نفسها أثناء الحفظ يبقى تعديلًا لم يُحفظ
+    setEdit((e) => { if (e[key] !== value) return e; const n = { ...e }; delete n[key]; return n; });
+    load();
   };
   const shown = rows.filter((x) => !q || `${x.key} ${x.value}`.toLowerCase().includes(q.toLowerCase()));
   return (

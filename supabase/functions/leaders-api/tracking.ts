@@ -189,7 +189,10 @@ export async function verifySubmit(b: Body) {
   await logConsent('sponsor', u.id, 'accept');
   const now = new Date().toISOString();
   const status = b.decision === 'confirm' ? 'confirmed' : 'disputed';
-  must(await db.from('capstone_updates').update({ verify_status: status, verify_note: note, verify_at: now }).eq('id', u.id));
+  // بشرط الحالة نفسها (compare and set): قراران متزامنان لا يمران معًا، والثاني يُرد كمن سُجّل قراره قبله
+  const hit = (must(await db.from('capstone_updates').update({ verify_status: status, verify_note: note, verify_at: now })
+    .eq('id', u.id).eq('verify_status', 'pending').eq('verify_token_hash', u.verify_token_hash).select('id')) ?? []) as any[];
+  if (!hit.length) throw new Fail('سُجّل قرارك من قبل، شكرًا لك', 409, 'done');
   const p = u.participants;
   if (status === 'confirmed') await award(p.id, 'capstone', u.id, VERIFIED_POINTS, 'تأكيد الراعي لأثر المبادرة');
   else if (p?.email) {

@@ -4,7 +4,7 @@
 // اسم المخزن من بصمة البناء (?v= في رابط التسجيل): كل نشر يفتح مخزنًا جديدًا ويحذف القديم
 // ما يُخزَّن (تصور تحديث المنصة، المرحلة 1 البند 4): ملفات /assets/ و/fonts/ وحدها، وبنوع JS أو CSS أو خط أو صورة (الشعار
 // وصور الكتيب في /assets/ تبقى دون اتصال)، فلا تُخزَّن صفحة HTML (رد Pages لملف غائب، أو تحدي جدار الحماية) تحت اسم ملف JS. لا رد جزئي (206) ولا طلب Range (الفيديو في /media
-// يمر إلى الشبكة كما هو). والتنقل لا يُخزَّن إلا ردًا سليمًا من النطاق نفسه (res.ok و type === 'basic').
+// يمر إلى الشبكة كما هو). والتنقل لا يُخزَّن إلا ردًا سليمًا من النطاق نفسه (res.ok و type === 'basic') بنوع HTML.
 // قرارات التخزين دوال خالصة أدناه يختبرها leaders-app/src/update-safety.test.js في Node، والمستمعات لا تُركَّب إلا داخل عامل الخدمة.
 // ذلك الاختبار يقرأ بأسمائها: cacheableAsset وcacheableNavigation وinCachedDir وisRange وSHELL وcachesToDelete وskipWaitingFor
 // وmatchCurrentFirst، فتغيير اسم منها يغيّره هناك. وnetworkOnly يقرؤها initiative-guide.test.jsx.
@@ -65,9 +65,12 @@ function matchCurrentFirst(store, current, req) {
   return store.open(current).then((c) => c.match(req)).then((hit) => hit || store.match(req));
 }
 
-// هل يُحفظ رد التنقل نسخةً للعمل دون اتصال؟ رد سليم من النطاق نفسه فقط، لا صفحة خطأ ولا رد معتم
+// هل يُحفظ رد التنقل نسخةً للعمل دون اتصال؟ رد سليم من النطاق نفسه فقط، لا صفحة خطأ ولا رد معتم،
+// وبنوع HTML وحده: الرد يُحفظ مكان صفحة التطبيق '/'، فملف يُفتح بتنقل (PDF أو صورة أو JSON خارج /media) لا يحل محلها
 function cacheableNavigation(res) {
-  return !!res && res.ok === true && res.type === 'basic';
+  if (!res || res.ok !== true || res.type !== 'basic') return false;
+  const type = (res.headers && res.headers.get && res.headers.get('content-type')) || '';
+  return /^text\/html\b/i.test(type.trim());
 }
 
 if (typeof self !== 'undefined' && typeof caches !== 'undefined' && typeof self.addEventListener === 'function') {
