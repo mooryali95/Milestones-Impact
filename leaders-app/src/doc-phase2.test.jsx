@@ -127,14 +127,15 @@ describe('الملخص التنفيذي فصلًا بالحفظ التلقائي
 });
 
 describe('توقع القرار من إعداد قائم', () => {
-  it('من مهلة المراجع في إعداد البرنامج وحدها، وللوثيقة قيد المراجعة وحدها', () => {
-    expect(expectLineAr('submitted', 7, '2026-12-03T10:00:00Z')).toBe('يصلك القرار عادةً خلال 7 أيام، وقُدّمت في 3 ديسمبر 2026.');
-    expect(expectLineAr('submitted', 2, null)).toBe('يصلك القرار عادةً خلال يومين.');
+  // المرحلة 5: المصدر مدة المراجعة المعلنة بأيام العمل (review_days_announced)، مطفأة افتراضيًا، لا مهلة المراجع الداخلية
+  it('من مدة المراجعة المعلنة في إعداد البرنامج وحدها، وللوثيقة قيد المراجعة وحدها', () => {
+    expect(expectLineAr('submitted', 7, '2026-12-03T10:00:00Z')).toBe('يصلك القرار عادةً خلال 7 أيام عمل، وقُدّمت في 3 ديسمبر 2026.');
+    expect(expectLineAr('submitted', 2, null)).toBe('يصلك القرار عادةً خلال يومي عمل.');
     expect(expectLineAr('submitted', null, null)).toBe(null);
     expect(expectLineAr('draft', 7, null)).toBe(null);
-    expect(capstoneStage({ status: 'submitted' }, { reviewDays: 5 }).expect).toContain('خلال 5 أيام');
+    expect(capstoneStage({ status: 'submitted' }, { reviewDays: 5 }).expect).toContain('خلال 5 أيام عمل');
     expect(capstoneStage({ status: 'submitted' }).expect).toBe(null);
-    expect(read('supabase/functions/leaders-api/capstone.ts')).toMatch(/reviewDays: d\.cfg\.sla_reviewer_days, submittedAt: c\?\.submitted_at \|\| null/);
+    expect(read('supabase/functions/leaders-api/capstone.ts')).toMatch(/reviewDays: d\.cfg\.review_days_announced, submittedAt: c\?\.submitted_at \|\| null/);
     expect(cap).toMatch(/\{stage\?\.expect && <p className="small" data-testid="decision-expect">\{stage\.expect\}<\/p>\}/);
   });
 });

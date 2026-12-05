@@ -1915,6 +1915,10 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .sd-dialog .sd-sec { display: grid; gap: var(--rd-s1); padding: var(--rd-s3h) var(--rd-s4); border: 1px solid var(--line-strong); border-radius: var(--rd-s2); background: var(--brand-white); }
 .sd-dialog .sd-sec h4 { margin: 0; font-size: var(--rd-fs-l2); color: var(--petrol-mid); }
 .sd-dialog .sd-help { margin: 0 0 var(--rd-s1h); font-size: var(--rd-fs-s2); line-height: 1.7; color: var(--ink-mid); }
+/* المتقدم المطوي (تقرير خبراء الوثيقة، المرحلة 5): أقسامه كما هي داخله */
+.sd-dialog details.sd-adv { display: grid; gap: var(--rd-s4); }
+.sd-dialog details.sd-adv > summary { cursor: pointer; padding: var(--rd-s2) 0; color: var(--petrol-mid); }
+.sd-dialog details.sd-adv[open] > summary { margin-block-end: var(--rd-s2); }
 /* الصف: التسمية ووصفها في البداية، والتحكم في النهاية على السطر نفسه. يغلب .la-form label (grid) */
 .la-form.sd-dialog label.sd-row { display: flex; align-items: center; justify-content: space-between; gap: var(--rd-s2) var(--rd-s4); padding: var(--rd-s2h) 0; border-block-start: 1px solid var(--line); font-weight: 400; color: var(--ink); cursor: pointer; }
 .la-form.sd-dialog .sd-sec > p + label.sd-row, .la-form.sd-dialog .sd-grid label.sd-row { border-block-start: 0; }

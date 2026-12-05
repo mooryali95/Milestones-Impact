@@ -11,8 +11,10 @@ import { addDays, CHANGE_REQUEST_AR, DUE_DEFAULT_DAYS, DUE_MAX_DAYS } from '../.
 import { acceptAskAr, DECISION_ASK_AR, docScaleAr, PRIORITY_WEIGHT } from '../../supabase/functions/leaders-api/capstone.js';
 import { AI_AR, AI_CONFIDENCE_AR, AI_REASON_MAX, aiFor, aiRevealed, pinFirst } from '../../supabase/functions/leaders-api/capstone-ai.js';
 import { LEVEL_AR, RUBRIC_LEVEL_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { SELF_AR, selfLevelAr } from '../../supabase/functions/leaders-api/doc-loop.js';
+import { RubricLevels, useRadioKeys } from './RubricLevels.jsx';
 import {
-  arrowStep, CRIT_NOTE_MAX, DECISION_FORM_AR as T, DECISION_KEYS_AR, decisionBody, decisionCheck, decisionKey, decisionLinesAr,
+  CRIT_NOTE_MAX, DECISION_FORM_AR as T, DECISION_KEYS_AR, decisionBody, decisionCheck, decisionKey, decisionLinesAr,
   draftKey, draftWorth, EXCEPTIONAL_MIN, exceptionalOnly, NOTE_MAX, packDraft, roundLineAr, unpackDraft, withGaps,
 } from '../../supabase/functions/leaders-api/decision-form.js';
 
@@ -22,22 +24,7 @@ export const DECISION_UI_ADMIN = { btn: 'btn-sm primary', ghost: 'btn-sm ghost',
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 export const emptyRequest = () => ({ scope: 'chapters', chapters: [], chapter_notes: {}, due_date: addDays(todayIso(), DUE_DEFAULT_DAYS) });
-const rtlOf = (el) => { try { return getComputedStyle(el).direction !== 'ltr'; } catch { return true; } };
 const store = () => { try { return typeof sessionStorage === 'undefined' ? null : sessionStorage; } catch { return null; } };
-
-// مجموعة اختيار بالأسهم (roving tabindex): محطة تبويب واحدة، والأسهم باتجاه الصفحة تنقل وتختار كما في أزرار الراديو الأصلية
-function useRadioKeys(count, index, choose) {
-  return (e) => {
-    const step = arrowStep(e.key, rtlOf(e.currentTarget));
-    if (!step) return;
-    e.preventDefault();
-    const at = index < 0 ? 0 : index;
-    const to = step === 'first' ? 0 : step === 'last' ? count - 1 : (at + step + count) % count;
-    choose(to);
-    const btn = e.currentTarget.querySelectorAll('[role="radio"]')[to];
-    btn?.focus();
-  };
-}
 
 // طلب التعديل: النطاق والفصول وملاحظة كل فصل والموعد. الخلاصة سببه، والخادم يتحقق من كل شيء (cleanChangeRequest)
 export function ChangeRequestFields({ chapters, value: q, onChange, ui = DECISION_UI_APP }) {
@@ -71,23 +58,8 @@ export function ChangeRequestFields({ chapters, value: q, onChange, ui = DECISIO
   );
 }
 
-// مستويات بُعد واحد بوصفها ظاهرًا: بطاقة لكل مستوى، والمختار مميز، والأسهم تنقل بينها. يُصدَّر للرأي الثاني وتقييم خط الأساس
-export function RubricLevels({ r, value, onPick, disabled }) {
-  const anchors = r.anchors || [];
-  const keys = useRadioKeys(anchors.length, value ? value - 1 : -1, (i) => onPick(i + 1));
-  return (
-    <div className="dz-levels" role="radiogroup" aria-label={r.title} onKeyDown={keys} data-testid="rubric-levels">
-      {anchors.map((a, i) => {
-        const on = value === i + 1;
-        return (
-          <button key={i} type="button" role="radio" aria-checked={on} disabled={disabled} tabIndex={on || (!value && i === 0) ? 0 : -1} className={on ? 'on' : ''} onClick={() => onPick(i + 1)}>
-            <b>{i + 1}. {RUBRIC_LEVEL_AR[i + 1] || ''}</b><span>{a}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
+// مستويات بُعد واحد بوصفها ظاهرًا: في RubricLevels.jsx لتقرأها صفحة المشارك (التقييم الذاتي، المرحلة 5) دون حمل نموذج القرار كله
+export { RubricLevels };
 
 // الرأي الآلي لكل الأبعاد معًا بعد اكتمال التقدير: المستوى والثقة والشواهد والفجوات، وسطر سبب لاختلاف بمستويين أو أكثر،
 // وإدراج الفجوات في ملاحظة البعد مسودة يحررها المراجع. لا يصل المشارك منه إلا ما أبقاه المراجع في ملاحظته
@@ -134,6 +106,7 @@ export default function DecisionForm({
   role, pid, rubric = [], priority = null, ai = null, round = null, changeRequest = null, submit, confirm, onDone, onStale = null, onFailed = null,
   hasNext = false, disabled = false, ui = DECISION_UI_APP, initial = null, top = null, onClose = null, globalKeys = false, onNextDoc = null,
   inlineErrors = true, endorse = false, acceptAsk = null, acceptLabel = null, acceptExtra = null, acceptBody = null, acceptBlocked = null, weightNote = null,
+  selfScores = null,
 }) {
   const key = draftKey(role, pid);
   const saved = useMemo(() => unpackDraft(store()?.getItem(key) ?? null, rubric), [key, rubric.map((r) => r.key).join(',')]);
@@ -162,6 +135,9 @@ export default function DecisionForm({
   // الاختيار الأول أمام الرأي الآلي: يُثبَّت مرة لحظة كشفه مجمّعًا (pinFirst)، ويُرسل مع القبول
   useEffect(() => { setFirst((f) => pinFirst(ai, scores, f)); }, [ai, scores]);
   const revealed = decision === 'accept' && aiRevealed(ai, scores);
+  // تقدير المشارك لوثيقته (المرحلة 5، doc-loop.js): يُكشف بعد اكتمال تقدير المستشار في القبول كالرأي الآلي، فلا يرسو عليه حكمه،
+  // وفورًا في الإعادة وطلب التعديل لأنهما بلا درجات. لا يدخل الدرجة
+  const selfShown = !!selfScores && !!decision && (decision !== 'accept' || rubric.every((r) => scores[r.key]));
   const state = { decision, rubric, scores, notes, note, exceptional, why, req, ai, reasons, first };
   const check = decisionCheck({ ...state, blocked: decision === 'accept' ? acceptBlocked : null });
 
@@ -288,6 +264,7 @@ export default function DecisionForm({
                   {decision === 'accept' && <small className={ui.muted}>(إلزامي)</small>}
                   {r.level && LEVEL_AR[r.level] && <span className={ui.chip} title="مراسي هذا البعد مكتوبة لمستوى المشارك في إطاره، فالدرجة تُقرأ نسبةً إلى مستواه">مراسي مستوى {LEVEL_AR[r.level]}</span>}
                   {priority && r.dimension === priority && <span className={ui.chipWarn}>الوزن ×{PRIORITY_WEIGHT}</span>}
+                  {selfShown && selfLevelAr(selfScores[r.key]) && <span className={ui.chip} title={SELF_AR.staffNote} data-testid="self-level">{SELF_AR.staffShort}: {selfLevelAr(selfScores[r.key])}</span>}
                 </span>
               </div>
               {decision === 'accept'

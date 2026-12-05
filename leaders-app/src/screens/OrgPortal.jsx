@@ -8,6 +8,7 @@ import OtherDoors from '../Doors.jsx';
 import AccountSwitch from '../AccountSwitch.jsx';
 import JourneyMap from '../../../shared/ui/JourneyMap.jsx';
 import { coordCall, coordSession, setCoordExpired } from '../api.js';
+import { ORG_VALUE_AR, orgValueLineAr } from '../../../supabase/functions/leaders-api/doc-loop.js';
 import { askSignOut } from '../SignOutDialog.jsx';
 import { HeaderActions } from '../TopBar.jsx';
 import { filterRows, sortRows, stageOf, stageOptions, isStale, NOT_STARTED, PRE_BASELINE, STALE, STALE_DAYS } from '../coord.js';
@@ -178,6 +179,15 @@ function Initiatives({ list, outcomes, perms = {} }) {
           <div><b>{pctOf(outcomes.realization)}</b><small>تحقق المنافع المقيسة</small></div>
           <div><b>{outcomes.verified}</b><small>مراجعة أثر أكّدها الرعاة</small></div>
         </div>
+      )}
+      {/* قيمة الجهة بعملة صاحب القرار (تقرير خبراء الوثيقة، المرحلة 5): تقدير متحفظ مما أكّده الرعاة وحده، وحالات النجاح */}
+      {orgValueLineAr(outcomes) && <p className="small" data-testid="org-value"><b>{ORG_VALUE_AR.title}:</b> {orgValueLineAr(outcomes)} <span className="muted">{ORG_VALUE_AR.note}</span></p>}
+      {outcomes?.success_cases?.length > 0 && (
+        <details data-testid="org-success">
+          <summary className="small">{ORG_VALUE_AR.success} ({outcomes.success_cases.length})</summary>
+          <p className="small muted">{ORG_VALUE_AR.successNote}</p>
+          <ol className="small">{outcomes.success_cases.map((x, i) => <li key={i}>{x.title || 'مبادرة'}{x.realization != null ? ` · تحقق المنافع ${pctOf(x.realization)}` : ''}{x.value != null ? ` · ${fmtNum(x.value)} ريال` : ''}</li>)}</ol>
+        </details>
       )}
       {(!perms.initiatives || !perms.export) && <p className="small muted op-grant">{!perms.export ? 'تحميل وثائق المبادرات يتيحه فريق البرنامج عند الحاجة.' : 'وثائق المبادرات قبل اعتمادها يتيحها فريق البرنامج عند الحاجة.'}</p>}
       {msg && <div className="alert err" role="alert" ref={(n) => n?.scrollIntoView?.({ block: 'nearest' })}>{msg}</div>}

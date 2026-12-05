@@ -26,6 +26,8 @@ import { caseStatus } from '../../../supabase/functions/leaders-api/business-cas
 import { ANNEX_AR, annexOpenItems } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { CORE_UPDATE_AR, REASON_MIN } from '../../../supabase/functions/leaders-api/capstone-core-update.js';
 import { JOURNEY_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
+import { LEADER_GROWTH_AR, SELF_AR } from '../../../supabase/functions/leaders-api/doc-loop.js';
+import { RubricLevels } from '../../../shared/ui/RubricLevels.jsx';
 import { exampleDoc, examplesFor } from '../guide.js';
 import { isoLtr, POPUP_BLOCKED } from '../ui.jsx';
 import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
@@ -243,6 +245,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const [askSubmit, setAskSubmit] = useState(false);
   // إقرار الأصالة (المرحلة هـ): سطر واحد يُقَر قبل كل تقديم، ويُرسل مع الطلب
   const [attest, setAttest] = useState(false);
+  // التقييم الذاتي الاختياري (المرحلة 5): يبدأ من تقديره المحفوظ مع آخر تقديم، ويُرسل مع التقديم وحده
+  const [selfScores, setSelfScores] = useState(null);
   const [appealText, setAppealText] = useState('');
   const [askAppeal, setAskAppeal] = useState(false);
   const [skipDiscovery, setSkipDiscovery] = useState(false);
@@ -395,7 +399,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       const sv = await call('capstone.summary', { summary });
       if (!sv.success) { setBusy(''); return setMsg({ err: sv.message || 'تعذّر حفظ الملخص، فلم تُقدَّم الوثيقة. حاول مرة أخرى' }); }
     }
-    const r = await call('capstone.submit', { attest });
+    const mine = selfScores ?? d.self?.scores ?? null;
+    const r = await call('capstone.submit', { attest, ...(d.self_assessment && mine && Object.keys(mine).length ? { self_scores: mine } : {}) });
     setBusy('');
     if (!r.success) return setMsg({ err: r.message });
     setD(r);
@@ -589,6 +594,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           </>)}
         </div>
       )}
+      {d.self_gap && <SelfGap gap={d.self_gap} />}
       {d.pass && <PassCard pass={d.pass} score={c.score ?? c.review?.score ?? null} busy={busy} onResubmit={resubmit} appealText={appealText} setAppealText={setAppealText} askAppeal={askAppeal} setAskAppeal={setAskAppeal} onAppeal={sendAppeal} />}
       {/* مهلة واحدة دائمًا (capstoneStage): إعادة التقديم إن وُجدت، وإلا مهلة التقييم الختامي */}
       {stage ? (stage.returned && stage.deadline && <p className="small" data-testid="resubmit-until">{stage.line}{d.resubmit_until && stage.deadline === d.resubmit_until ? ' وإلا حُسبت درجتها صفرًا.' : ''}</p>)
@@ -695,6 +701,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
             {msg?.ok && !msg.submitted && !msg.download && <div className="alert ok" role="status">{msg.ok}</div>}
             {editable && (
               <>
+                {d.self_assessment && <SelfAssess rubric={d.rubric || []} value={selfScores ?? d.self?.scores ?? {}} onChange={setSelfScores} disabled={!!busy} />}
                 <label className="row small" data-testid="attest"><input type="checkbox" id="cp-attest" checked={attest} aria-invalid={msg?.attest && !attest ? true : undefined} aria-describedby={msg?.attest && !attest ? 'cp-act-err' : undefined} onChange={(e) => setAttest(e.target.checked)} /> {AUTHENTICITY_AR}</label>
                 <button className={`btn ${d.can_submit ? 'gold' : 'ghost cp-submit-off'} block`} disabled={!!busy} aria-disabled={!d.can_submit || undefined} aria-describedby={!d.can_submit ? 'cp-submit-why' : undefined} onClick={trySubmit}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
                 {askSubmit && <AskInline text={submitAskText} yes="قدّم الوثيقة" busy={busy === 'submit'} onYes={submit} onNo={() => setAskSubmit(false)} testid="submit-ask" />}
@@ -838,20 +845,60 @@ export function DocJourneyCard() {
       {open && !j && !failed && <div className="spinner" />}
       {failed && <p className="muted small">تعذّر عرض المسيرة الآن، حاول بعد قليل.</p>}
       {j && (!j.items.length ? <p className="muted small">{JOURNEY_AR.empty}</p> : (
-        <ol className="small" data-testid="journey-items">{j.items.map((x, i) => <li key={i}><b>{dateAr(x.at)}</b> · {x.label}</li>)}</ol>
+        <ol className="small" data-testid="journey-items">{j.items.map((x, i) => <li key={i}><b>{dateAr(String(x.at || '').slice(0, 10))}</b> · {x.label}</li>)}</ol>
       ))}
-      {/* تقرير النمو (المرحلة الرابعة): من خط الأساس إلى آخر تقييم، بأسماء المستويات وحدها بلا نسب ولا درجات */}
+      {/* «تطور وثيقتك» (المرحلة 5): من أول تقديم إلى الاعتماد (evolutionView)، واتجاه المستويات حين يقع حكمان بالمعيار. بلا نسب ولا درجات */}
       {j?.growth && (
         <div className="stack" style={{ gap: 4 }} data-testid="journey-growth">
           <b className="small">{JOURNEY_AR.growth}</b>
           <p className="muted small">{JOURNEY_AR.growthNote}</p>
-          {j.growth.summary_ar && <p className="small" data-testid="journey-growth-summary">{j.growth.summary_ar}</p>}
-          <table className="small cp-growth"><thead><tr>{JOURNEY_AR.growthCols.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
-            <tbody>{j.growth.dims.map((g) => <tr key={g.key}><th scope="row">{g.title}</th><td>{g.from}</td><td>{g.to}</td><td>{TREND_AR[g.trend]}</td></tr>)}</tbody></table>
+          {j.growth.line_ar && <p className="small" data-testid="journey-evolution">{j.growth.line_ar}</p>}
+          {j.growth.levels?.summary_ar && <p className="small" data-testid="journey-growth-summary">{j.growth.levels.summary_ar}</p>}
+          {j.growth.levels && <table className="small cp-growth"><thead><tr>{JOURNEY_AR.growthCols.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+            <tbody>{j.growth.levels.dims.map((g) => <tr key={g.key}><th scope="row">{g.title}</th><td>{g.from}</td><td>{g.to}</td><td>{TREND_AR[g.trend]}</td></tr>)}</tbody></table>}
         </div>
       )}
-      {/* قبل الاعتماد ولخط أساس قُيّم وحده (growth_later من الخادم): وإلا لا يُعرض شيء */}
+      {/* لمن قدّم ولم تُعتمد بعد (growth_later من الخادم): وإلا لا يُعرض شيء */}
       {j && !j.growth && j.growth_later && <p className="muted small">{JOURNEY_AR.growthEmpty}</p>}
+      {/* نمو القائد من القياس بجوار تطور الوثيقة (المرحلة 5): للقراءة وحدها، ولا يدخل الدرجة */}
+      {j && (
+        <div className="stack" style={{ gap: 4 }} data-testid="journey-leader">
+          <b className="small">{LEADER_GROWTH_AR.title}</b>
+          {j.leader ? <><p className="small">{j.leader.line}</p><p className="muted small">{j.leader.verdict} {LEADER_GROWTH_AR.note}</p></>
+            : <p className="muted small">{LEADER_GROWTH_AR.empty}</p>}
+        </div>
+      )}
+    </details>
+  );
+}
+
+// التقييم الذاتي الاختياري قبل التقديم (المرحلة 5، إعداد البرنامج self_assessment): مطوي، ولكل بُعد بطاقات المستويات نفسها التي
+// يقيّم بها المستشار (RubricLevels)، والاختيار الثاني على المستوى نفسه يلغيه. لا يمنع التقديم ولا يدخل الدرجة
+function SelfAssess({ rubric, value, onChange, disabled }) {
+  const n = rubric.filter((r) => value?.[r.key]).length;
+  return (
+    <details className="cp-self" data-testid="self-assess">
+      <summary className="small">{SELF_AR.title}{n ? <small className="muted"> ({n} من {rubric.length})</small> : null}</summary>
+      <p className="muted small">{SELF_AR.note}</p>
+      {rubric.map((r) => (
+        <div key={r.key} className="stack" style={{ gap: 4 }}>
+          <b className="small">{r.title}</b>
+          <RubricLevels r={r} value={value?.[r.key] || null} disabled={disabled} onPick={(v) => onChange({ ...(value || {}), [r.key]: value?.[r.key] === v ? undefined : v })} />
+        </div>
+      ))}
+      {n > 0 && <button type="button" className="link small" disabled={disabled} onClick={() => onChange({})}>{SELF_AR.clear}</button>}
+    </details>
+  );
+}
+
+// الفارق بين تقديره وتقدير مستشاره بعد الاعتماد (selfGapView): بأسماء المستويات وحدها
+function SelfGap({ gap }) {
+  return (
+    <details className="card cp-review" data-testid="self-gap">
+      <summary>{SELF_AR.gapTitle}</summary>
+      {gap.line_ar && <p className="small">{gap.line_ar}</p>}
+      <table className="small cp-growth"><thead><tr>{SELF_AR.gapCols.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+        <tbody>{gap.rows.map((g) => <tr key={g.key}><th scope="row">{g.title}</th><td>{g.self}</td><td>{g.advisor}</td></tr>)}</tbody></table>
     </details>
   );
 }

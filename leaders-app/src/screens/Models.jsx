@@ -6,6 +6,7 @@ import { flushSync } from 'react-dom';
 // ثم تسليم يمنح نقاط النموذج مرة واحدة، ثم تقييم المستشار وملاحظاته.
 import React, { createContext, Fragment, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { call } from '../api.js';
+import { DEV_PLAN_FIELD } from '../../../supabase/functions/leaders-api/doc-loop.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { ErrorBox, isoLtr } from '../ui.jsx';
 import { drafts, useUnsavedGuard } from '../unsaved.js';
@@ -733,6 +734,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
               <div className={`mf mf-${f.type}${ok ? ' ok' : ''}${review ? ' review' : ''}${err ? ' err' : ''}`} id={`${fid}-box`} data-field={f.key}>
                 <label id={`${fid}-l`} htmlFor={single ? fid : undefined}><span className="mf-n" aria-hidden="true">{ok ? '✓' : i + 1}</span><span><b><Annotated text={f.label} />{f.required === false && !f.bind && <small className="mf-opt"> (اختياري)</small>}{chapter?.newFields?.includes(f.key) && <span className="chip gold sp-new"> جديد في مستواك</span>}<span className="sr-only">{ok ? '، مكتمل' : review ? '، يُراجع' : '، فارغ'}</span></b>{line && <small id={`${fid}-d`} className="mf-line">{isoLtr(line)}</small>}</span></label>
                 {err && <p id={`${fid}-e`} className="mf-err" data-testid="field-error"><span className="sr-only">خطأ: </span>أكمل هذا الحقل المطلوب.</p>}
+                {/* خطة التطوير موصولة بالقياس (المرحلة 5): أضعف جدارتين من قياسه المبدئي اقتراحًا، والنص له */}
+                {!locked && m.key === DEV_PLAN_FIELD.chapter && f.key === DEV_PLAN_FIELD.field && d.dev_hint?.line_ar && <p className="alert info small" data-testid="dev-hint">{d.dev_hint.line_ar}</p>}
                 {!locked && <FieldGuide f={f} g={g} />}
                 {/* داخل المبادرة وحدها (AssistantContext): المساعد نفسه بسياق اسم الحقل، والمسودة لا تُرسل */}
                 {!locked && <FieldAsk chapter={m.title_ar} field={f.label} compact={gv.askIcon} />}

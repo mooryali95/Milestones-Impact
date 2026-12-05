@@ -12,7 +12,7 @@ import { participant as adminParticipant, answersReview } from './admin.ts';
 import type { Actor } from './admin.ts';
 import { advisorCohorts, myParticipantIds } from './advisor.ts';
 import * as F from './final.ts';
-import { annexesFor, assessBaseline, cardNoteFor, changeRequestPanel, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRoundFor, reviewRubricFor, sponsorEndorseFor, versionDocFor } from './capstone.ts';
+import { annexesFor, assessBaseline, cardNoteFor, changeRequestPanel, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRoundFor, reviewRubricFor, selfAssessmentFor, sponsorEndorseFor, versionDocFor } from './capstone.ts';
 import { docTicket } from './pdf-ticket.ts';
 import * as H from './hall.ts';
 import { capstoneSettingsOf, participantMilestone } from './programs.ts';
@@ -463,7 +463,9 @@ export async function capstoneDoc(e: any, b: Body) {
   const endorse = reviewer && doc?.meta?.status === 'submitted' ? await sponsorEndorseFor(pid).catch(() => false) : false;
   // ما بقي من جولات التحسين قبل اختيار القرار (المرحلة 3 من تقرير خبراء الوثيقة)، للمراجع الفعلي والوثيقة بانتظار قراره
   const round = reviewer && doc?.meta?.status === 'submitted' ? await reviewRoundFor(pid).catch(() => null) : null;
-  return { success: true, doc, ...(endorse ? { sponsor_endorsement: true } : {}), ...(round ? { round } : {}), pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(ai ? { ai } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
+  // التقييم الذاتي الاختياري (المرحلة 5 من التقرير) للمراجع الفعلي والوثيقة بانتظار قراره: يُعرض على بطاقات المستويات ولا يدخل الدرجة
+  const self = reviewer && doc?.meta?.status === 'submitted' ? await selfAssessmentFor(pid).catch(() => null) : null;
+  return { success: true, doc, ...(endorse ? { sponsor_endorsement: true } : {}), ...(round ? { round } : {}), ...(self ? { self_scores: self } : {}), pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(ai ? { ai } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
 }
 
 // ── مسيرة الوثيقة من البوابة (الوثيقة الحية، المرحلة الأولى): للمراجع الفعلي وحده، كما يرى الفرق ويقرر ──

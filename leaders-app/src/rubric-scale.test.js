@@ -65,7 +65,7 @@ describe('الخادم والأدوات', () => {
   });
   it('معيارا المعلم والوثيقة يعرضان اسم الدرجة من السلّم', () => {
     // قرار الوثيقة للإدارة والمستشار بمكوّن واحد (المرحلة 3 من تقرير خبراء الوثيقة)
-    expect(read('shared/ui/DecisionForm.jsx')).toMatch(/RUBRIC_LEVEL_AR\[i \+ 1\]/);
+    expect(read('shared/ui/RubricLevels.jsx')).toMatch(/RUBRIC_LEVEL_AR\[i \+ 1\]/);
     expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/<DecisionForm role="admin"/);
     expect(read('admin-app/src/screens/Milestones.jsx')).toMatch(/RUBRIC_LEVEL_AR\[i \+ 1\]/);
     expect(read('leaders-app/src/screens/ExpertFile.jsx')).toMatch(/RUBRIC_LEVEL_AR\[i \+ 1\]/);

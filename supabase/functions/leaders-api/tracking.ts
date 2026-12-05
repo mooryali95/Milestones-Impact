@@ -8,6 +8,7 @@ import { audit, CONFIG, db, Fail, hash, logConsent, mailButton, must, randomToke
 import { bdi, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { award } from './participant.ts';
 import { simulated } from './counting.ts';
+import { missingColumn } from './missing-column.ts';
 import { isEmail, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail } from './logic.js';
 import {
   CHECKPOINTS, cleanUpdate, HEALTH, latestState, M_STATUS, periodOf, portfolioOutcomes, saveTarget, trackingPlan, trackingSummary,
@@ -17,6 +18,13 @@ import {
 type Body = Record<string, any>;
 const VERIFY_DAYS = 21;
 const UPDATE_COLS = 'id, participant_id, period, checkpoint, milestones, benefits, narrative, blockers, support, verify_name, verify_status, verify_note, verify_at, verify_expires_at, created_at, updated_at';
+// سطر ممارسة خطة التطوير (الترحيل 20261204170000، المرحلة 5): يُقرأ ويُكتب متسامحًا، فقبل الترحيل تعمل المتابعة كما كانت بلاه
+const PRACTICE_COL = 'practice';
+async function readUpdates(q: (cols: string) => any): Promise<any[]> {
+  const r: any = await q(`${UPDATE_COLS}, ${PRACTICE_COL}`);
+  if (r.error && missingColumn(r.error)) return must(await q(UPDATE_COLS)) as any[] ?? [];
+  return must(r) as any[] ?? [];
+}
 
 const initiativeOf = (snapshot: any) => snapshot?.meta?.initiative || 'المبادرة';
 
@@ -24,7 +32,7 @@ const initiativeOf = (snapshot: any) => snapshot?.meta?.initiative || 'المب�
 export async function trackingFor(caps: any[]) {
   const approved = caps.filter((c) => c.status === 'approved' && c.snapshot);
   if (!approved.length) return {} as Record<string, any>;
-  const rows = must(await db.from('capstone_updates').select(UPDATE_COLS).in('participant_id', approved.map((c) => c.participant_id))) as any[] ?? [];
+  const rows = await readUpdates((cols) => db.from('capstone_updates').select(cols).in('participant_id', approved.map((c) => c.participant_id)));
   const by: Record<string, any[]> = {};
   for (const r of rows) (by[r.participant_id] ||= []).push(r);
   return Object.fromEntries(approved.map((c) => {
@@ -50,14 +58,14 @@ async function load(participantId: string, demo: any = null) {
   let cap = must(await db.from('capstones').select('participant_id, status, approved_at, snapshot, sponsor_name, sponsor_email').eq('participant_id', participantId).maybeSingle()) as any;
   if ((cap?.status !== 'approved' || !cap.snapshot) && demo) cap = await demoLoad(demo, cap);
   if (cap?.status !== 'approved' || !cap.snapshot) return null;
-  const updates = must(await db.from('capstone_updates').select(UPDATE_COLS).eq('participant_id', participantId).order('period')) as any[] ?? [];
+  const updates = await readUpdates((cols) => db.from('capstone_updates').select(cols).eq('participant_id', participantId).order('period'));
   const plan = trackingPlan(cap.snapshot, cap.approved_at);
   return { cap, plan, updates, summary: trackingSummary(plan, updates, cap.approved_at)!, state: latestState(plan, updates) };
 }
 
 const updateView = (u: any) => ({
   id: u.id, period: u.period, checkpoint: u.checkpoint, checkpoint_title: CHECKPOINTS.find((c) => c.key === u.checkpoint)?.title || null,
-  milestones: u.milestones || {}, benefits: u.benefits || {}, narrative: u.narrative, blockers: u.blockers, support: u.support,
+  milestones: u.milestones || {}, benefits: u.benefits || {}, narrative: u.narrative, blockers: u.blockers, support: u.support, practice: u.practice || null,
   verify: u.checkpoint ? { status: verifyOf(u), title: (VERIFY as Record<string, string>)[verifyOf(u)!], name: u.verify_name, note: u.verify_note, at: u.verify_at } : null,
   updated_at: u.updated_at,
 });
@@ -94,10 +102,14 @@ export async function save(p: any, b: Body) {
   let clean;
   try { clean = cleanUpdate(t.plan, b, checkpoint); } catch (e) { throw new Fail((e as Error).message); }
   const now = new Date().toISOString();
-  const row = must(await db.from('capstone_updates').upsert({
-    participant_id: p.id, period, checkpoint, ...clean, updated_at: now,
+  const write = (o: Record<string, unknown>) => db.from('capstone_updates').upsert({
+    participant_id: p.id, period, checkpoint, ...o, updated_at: now,
     ...(existing?.verify_status === 'disputed' ? { verify_status: null, verify_note: null, verify_at: null } : {}),
-  }, { onConflict: 'participant_id,period' }).select('id').single()) as any;
+  }, { onConflict: 'participant_id,period' }).select('id').single();
+  // practice null يمسح سطرًا سابقًا في المراجعة نفسها حين يُعاد إرسالها بلاه
+  let res: any = await write({ ...clean, ...(checkpoint ? { practice: (clean as any).practice ?? null } : {}) });
+  if (res.error && missingColumn(res.error)) { const { practice: _p, ...rest } = clean as any; res = await write(rest); }
+  const row = must(res) as any;
   if (!existing) await award(p.id, 'tracking', row.id, UPDATE_POINTS, `تحديث متابعة ${period}: ${initiativeOf(t.cap.snapshot)}`);
   await audit('participant', p.email, checkpoint ? 'tracking.checkpoint' : 'tracking.update', 'capstone_updates', row.id, null, { period, checkpoint, resend: redo });
   const invite = checkpoint ? await inviteVerifier(p, t.cap, row.id, checkpoint) : 'none';
@@ -197,7 +209,7 @@ async function outcomeRows(filter: (q: any) => any) {
   return caps.map((c) => ({
     participant_id: c.participant_id, full_name: c.participants?.full_name, organization: c.participants?.organization_name || null,
     scope: c.participants?.work_scope || null, initiative: c.snapshot?.meta?.initiative || null, approved_at: c.approved_at,
-    cost: c.snapshot?.cost?.withContingency ?? null, summary: tr[c.participant_id] || null,
+    cost: c.snapshot?.cost?.withContingency ?? null, summary: tr[c.participant_id] || null, title: c.snapshot?.meta?.initiative || null,
   }));
 }
 

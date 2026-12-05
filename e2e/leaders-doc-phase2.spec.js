@@ -87,7 +87,7 @@ test.describe('على iPhone 14', () => {
 });
 
 test('قيد المراجعة: سطر توقع القرار من إعداد البرنامج، ولا إجراء لاصق', async ({ page }) => {
-  await open(page, capstone({ capstone: { status: 'submitted', status_title: 'مقدَّمة', stage: { key: 'submitted', label: 'قيد المراجعة', tone: 'blue', step: 1, steps: [{ key: 'build', title: 'بناء الفصول' }, { key: 'review', title: 'مراجعة المستشار' }, { key: 'approved', title: 'الاعتماد' }], line: 'وثيقتك عند المستشار.', expect: 'يصلك القرار عادةً خلال 7 أيام، وقُدّمت في 3 ديسمبر 2026.' } } }));
-  await expect(page.getByTestId('decision-expect')).toHaveText('يصلك القرار عادةً خلال 7 أيام، وقُدّمت في 3 ديسمبر 2026.');
+  await open(page, capstone({ capstone: { status: 'submitted', status_title: 'مقدَّمة', stage: { key: 'submitted', label: 'قيد المراجعة', tone: 'blue', step: 1, steps: [{ key: 'build', title: 'بناء الفصول' }, { key: 'review', title: 'مراجعة المستشار' }, { key: 'approved', title: 'الاعتماد' }], line: 'وثيقتك عند المستشار.', expect: 'يصلك القرار عادةً خلال 7 أيام عمل، وقُدّمت في 3 ديسمبر 2026.' } } }));
+  await expect(page.getByTestId('decision-expect')).toHaveText('يصلك القرار عادةً خلال 7 أيام عمل، وقُدّمت في 3 ديسمبر 2026.');
   await expect(page.getByTestId('cp-sticky-act')).toHaveCount(0);
 });

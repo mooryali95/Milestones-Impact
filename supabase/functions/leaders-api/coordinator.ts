@@ -298,7 +298,7 @@ export async function dashboard(c: any) {
   r.initiatives = inits.filter((x: any) => allStates || x.status === 'approved')
     .map((x: any) => (list ? x : { ...x, participant_id: null, full_name: null }));
   // أثر المبادرات في الجهة: من ملخص المتابعة نفسه الذي يراه القائد والمستشار، للمعتمدة وحدها
-  r.outcomes = portfolioOutcomes(r.initiatives.filter((x: any) => x.status === 'approved').map((x: any) => ({ summary: x.tracking, cost: x.cost })));
+  r.outcomes = portfolioOutcomes(r.initiatives.filter((x: any) => x.status === 'approved').map((x: any) => ({ summary: x.tracking, cost: x.cost, title: x.initiative })));
   // D19: مقيّمون بانتظار تأكيد المنسق، لمن يرى قائمة المشاركين
   const [raters] = await Promise.all([
     list ? awaitingFor((r.participants || []).map((p: any) => p.id)) : Promise.resolve([]),

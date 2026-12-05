@@ -11,6 +11,7 @@ import { DIM_AR, LEVELS } from '../../../supabase/functions/leaders-api/labels.j
 import { INITIATIVE_TYPES, INITIATIVE_TYPE_OTHER } from '../../../supabase/functions/leaders-api/initiative-type.js';
 import { AI_AGREEMENT_MIN, AI_AR, AI_EVAL_DEFAULT_DOCS, AI_EVAL_MAX_DOCS, AI_EVAL_MIN_DOCS } from '../../../supabase/functions/leaders-api/capstone-ai.js';
 import { calPct, SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
+import { applyPreset, CAPSTONE_PRESETS, presetOf, REVIEW_DAYS_AR, REVIEW_DAYS_MAX, SELF_AR, workDaysAr } from '../../../supabase/functions/leaders-api/doc-loop.js';
 
 const levelAr = (k) => LEVELS.find((l) => l.key === k)?.title || k;
 
@@ -43,8 +44,14 @@ function customChips(c) {
   if ('change_requests' in x) out.push(x.change_requests ? 'طلب تعديل فصول بموعد' : 'بلا طلب تعديل فصول');
   if ('ai_suggest' in x) out.push(x.ai_suggest ? 'الرأي الآلي للمراجع مفعّل' : 'بلا رأي آلي');
   if ('second_opinion' in x) out.push(x.second_opinion ? 'الرأي الثاني عند الاستثناء مفعّل' : 'بلا رأي ثانٍ');
+  if ('self_assessment' in x) out.push(x.self_assessment ? 'تقييم ذاتي اختياري قبل التقديم' : 'بلا تقييم ذاتي');
+  if ('review_days_announced' in x) out.push(x.review_days_announced ? `مدة المراجعة المعلنة ${workDaysAr(x.review_days_announced)}` : 'بلا مدة مراجعة معلنة');
   return out;
 }
+
+// هل خُصّص شيء في المتقدم المطوي؟ من capstoneSettingsDiff وحده، فيُفتح ولا يخفى تخصيص قائم
+const ADVANCED_KEYS = ['initiative_types', 'sla_reviewer_days', 'sla_participant_days', 'sla_sponsor_days', 'blocking'];
+const advancedCustom = (c) => ADVANCED_KEYS.some((k) => k in capstoneSettingsDiff(c));
 
 const WEIGHT_AR = { continuous: 'التقييم المستمر', milestones: 'المعالم', project: 'الوثيقة', post: 'القياس النهائي' };
 const DIM_OPTS = { '': 'بلا إطار', ...DIM_AR };
@@ -231,6 +238,16 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
           <div className="sd-chips" role="group" aria-label="ما يختلف عن الافتراض">
             {chips.length ? chips.map((x) => <span key={x} className="la-chip">{x}</span>) : <span className="la-chip ok">على الافتراض كاملًا</span>}
           </div>
+          {/* قوالب جاهزة (تقرير خبراء الوثيقة، المرحلة 5): تكتب الحقول القائمة نفسها ولا تحفظ حتى «حفظ»، وما بعدها يُعدَّل كما هو */}
+          <section className="sd-sec" aria-labelledby="sd-h-presets" data-testid="capstone-presets">
+            <h4 id="sd-h-presets">قالب جاهز</h4>
+            <p className="sd-help">اختر قالبًا يضبط الإرسال والتحسين والراعي والرأي الثاني معًا، ثم عدّل ما شئت. الحالي: {CAPSTONE_PRESETS.find((p) => p.key === presetOf(c))?.title || 'مخصص'}.</p>
+            <div className="la-row" role="group" aria-label="قالب جاهز">
+              {CAPSTONE_PRESETS.map((p) => (
+                <button key={p.key} type="button" className={`btn-sm${presetOf(c) === p.key ? ' primary' : ' ghost'}`} aria-pressed={presetOf(c) === p.key} title={p.note} disabled={!canWrite || busy} onClick={() => setC(applyPreset(c, p.key))} data-testid={`preset-${p.key}`}>{p.title}</button>
+              ))}
+            </div>
+          </section>
           <fieldset className="sd-fields" disabled={!canWrite || busy}>
             <section className="sd-sec" aria-labelledby="sd-h-send">
               <h4 id="sd-h-send">الإرسال والتحسين</h4>
@@ -242,6 +259,8 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
               <Row check label={SECOND_AR.setting} hint={SECOND_AR.settingHint}><input type="checkbox" className="sd-switch" role="switch" checked={!!c.second_opinion} onChange={(e) => setC({ ...c, second_opinion: e.target.checked })} data-testid="second-opinion" /></Row>
               <Row check label="يشترط راعيًا للمبادرة قبل الإرسال" hint="بريد الراعي في البطاقة"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_required} onChange={(e) => setC({ ...c, sponsor_required: e.target.checked })} /></Row>
               <Row check label="تأييد الراعي بعد القبول" hint="مطفأ افتراضيًا: الاعتماد للمستشار أو الخبير وحده"><input type="checkbox" className="sd-switch" role="switch" checked={!!c.sponsor_endorsement} onChange={(e) => setC({ ...c, sponsor_endorsement: e.target.checked })} /></Row>
+              <Row check label={SELF_AR.setting} hint={SELF_AR.settingHint}><input type="checkbox" className="sd-switch" role="switch" checked={!!c.self_assessment} onChange={(e) => setC({ ...c, self_assessment: e.target.checked })} data-testid="self-assessment" /></Row>
+              <Row label={REVIEW_DAYS_AR.setting} hint={REVIEW_DAYS_AR.settingHint}><input className="sd-num" type="number" min="0" max={REVIEW_DAYS_MAX} value={c.review_days_announced ?? 0} onChange={(e) => setC({ ...c, review_days_announced: e.target.value })} data-testid="review-days-announced" /></Row>
               <Row check label="إظهار التقييم الختامي قبل تقديم الوثيقة" hint="لهذا البرنامج: للإدارة والمستشار، ويُعلَّم «جزئي» ما لم تُقدَّم الوثيقة. لا يغير ما يراه المشارك"><input type="checkbox" className="sd-switch" role="switch" checked={c.show_final_before_submit !== false} onChange={(e) => setC({ ...c, show_final_before_submit: e.target.checked })} data-testid="show-final-before-submit" /></Row>
             </section>
             <section className="sd-sec" aria-labelledby="sd-h-edit">
@@ -254,16 +273,6 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
                 </select></Row>
               {c.post_approval_edits === 'revision_request' && <Row label="تحديثات فصول الوثيقة المقبولة بعد الاعتماد" hint="من 0 إلى 5"><input className="sd-num" type="number" min="0" max="5" value={c.max_post_approval_revisions} onChange={(e) => setC({ ...c, max_post_approval_revisions: e.target.value })} /></Row>}
               <Row label="مهلة إعادة الإرسال بعد انتهاء الدفعة (أيام)" hint="من إعداد التقييم النهائي، من 0 إلى 180"><input className="sd-num" type="number" min="0" max="180" value={grace} onChange={(e) => setGrace(e.target.value)} /></Row>
-            </section>
-            {/* نوع المبادرة (م6): يغيّر الأمثلة وحدها للتأسيسي، لا المطلوب ولا الفحوص ولا الدرجة */}
-            <section className="sd-sec" aria-labelledby="sd-h-types">
-              <h4 id="sd-h-types">أنواع المبادرة المتاحة</h4>
-              <p className="sd-help">يختار المشارك التأسيسي نوع مبادرته فتقترب الأمثلة منها، ولا يتغير المطلوب ولا الفحوص ولا الدرجة. «{INITIATIVE_TYPE_OTHER}» متاح دائمًا ويرى صاحبه الأمثلة العامة.</p>
-              <div className="sd-grid">
-                {INITIATIVE_TYPES.map((t) => (
-                  <Row key={t.key} check label={t.label}><input type="checkbox" checked={types.includes(t.key)} onChange={() => toggleType(t.key)} /></Row>
-                ))}
-              </div>
             </section>
             {/* المرحلة هـ: درجة الوثيقة المستقلة وعتبتها، والمعيار بيانات معلن للمشارك من اليوم الأول */}
             <section className="sd-sec" aria-labelledby="sd-h-score">
@@ -278,6 +287,19 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
                   <thead><tr><th scope="col">المكوّن</th><th scope="col">الآن</th><th scope="col">بلا الوثيقة</th></tr></thead>
                   <tbody>{d.weights_preview.map((w) => <tr key={w.key}><th scope="row">{WEIGHT_AR[w.key] || w.key}</th><td>{w.before}%</td><td>{w.after}%{w.diff ? <small className="la-muted"> ({w.diff > 0 ? '+' : ''}{w.diff})</small> : null}</td></tr>)}</tbody></table></div>
               )}
+            </section>
+            {/* المتقدم مطوي (المرحلة 5): أنواع المبادرة ومهل الانتظار والفحوص المانعة، ويُفتح وحده إن خُصّص فيه شيء */}
+            <details className="sd-adv" data-testid="capstone-advanced" open={advancedCustom(c) || undefined}>
+              <summary><b>إعدادات متقدمة</b> <small className="la-muted">أنواع المبادرة، ومهل الانتظار، والفحوص المانعة</small></summary>
+            {/* نوع المبادرة (م6): يغيّر الأمثلة وحدها للتأسيسي، لا المطلوب ولا الفحوص ولا الدرجة */}
+            <section className="sd-sec" aria-labelledby="sd-h-types">
+              <h4 id="sd-h-types">أنواع المبادرة المتاحة</h4>
+              <p className="sd-help">يختار المشارك التأسيسي نوع مبادرته فتقترب الأمثلة منها، ولا يتغير المطلوب ولا الفحوص ولا الدرجة. «{INITIATIVE_TYPE_OTHER}» متاح دائمًا ويرى صاحبه الأمثلة العامة.</p>
+              <div className="sd-grid">
+                {INITIATIVE_TYPES.map((t) => (
+                  <Row key={t.key} check label={t.label}><input type="checkbox" checked={types.includes(t.key)} onChange={() => toggleType(t.key)} /></Row>
+                ))}
+              </div>
             </section>
             {/* مهل الانتظار لكل طرف (تصور صفحة المبادرات، المرحلة 4): عمود «ينتظر» يحمرّ بعدها، ومهلة الراعي يقرؤها تذكيره أيضًا */}
             <section className="sd-sec" aria-labelledby="sd-h-sla" data-testid="sla-section">
@@ -294,6 +316,7 @@ export default function CapstoneSettings({ program, canWrite = true, onClose }) 
                 <Row key={k} check label={l}><input type="checkbox" checked={c.blocking.includes(k)} onChange={() => toggle(k)} /></Row>
               ))}
             </section>
+            </details>
           </fieldset>
           <AiEvalPanel />
           <CalibrationPanel />

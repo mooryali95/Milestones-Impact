@@ -30,7 +30,7 @@ export function AnnexTimeline({ pid }) {
       <p className="small muted">{ANNEX_AR.timelineNote}</p>
       {!a.items?.length ? <p className="small muted">{ANNEX_AR.empty}</p> : (
         <ol className="small">{a.items.map((x) => (
-          <li key={x.id}><b>{dateAr(x.at)}</b> · {ANNEX_KIND_AR[x.kind]}: {x.title}{x.evidence ? ` · أدلة ${x.evidence}` : ''}
+          <li key={x.id}><b>{dateAr(String(x.at || '').slice(0, 10))}</b> · {ANNEX_KIND_AR[x.kind]}: {x.title}{x.evidence ? ` · أدلة ${x.evidence}` : ''}
             {x.narrative && <p className="muted" style={{ whiteSpace: 'pre-wrap' }}>{x.narrative}</p>}</li>
         ))}</ol>
       )}
@@ -87,7 +87,7 @@ export function DocJourney({ pid }) {
       {busy === 'load' && !d && <p className="small muted">لحظة…</p>}
       {j && (!j.items.length ? <p className="small muted">{JOURNEY_AR.empty}</p> : (
         <ol className="small" data-testid="journey-items">{j.items.map((x, i) => (
-          <li key={x.id || i}><b>{dateAr(x.at)}</b> · {x.label}{x.version ? <small className="muted"> (النسخة {x.version})</small> : null}
+          <li key={x.id || i}><b>{dateAr(String(x.at || '').slice(0, 10))}</b> · {x.label}{x.version ? <small className="muted"> (النسخة {x.version})</small> : null}
             {x.tags?.map((t) => <span key={t} className="chip"> {t}</span>)}
             {x.decision_item && x.score != null ? <small className="muted"> · {x.score} من 100</small> : null}
             {x.version_item && <button type="button" className="link small" disabled={!!busy} onClick={() => versionDoc(x.id)} data-testid="journey-version-doc"> {busy === `doc:${x.id}` ? 'لحظة…' : 'ملف النسخة ↗'}</button>}</li>
@@ -246,6 +246,8 @@ export function reviewContext(r) {
   return {
     changes: r.changes || null, type: initiativeTypeOf(r.doc), cardNote: r.card_note || null, priority: r.doc?.meta?.track?.priority || null,
     endorse: r.sponsor_endorsement === true, changeRequest: r.change_request || null, ai: r.ai || null, round: r.round || null,
+    // التقييم الذاتي الاختياري (المرحلة 5): مستوياته وحدها، يكشفها نموذج القرار بعد اكتمال تقدير المستشار
+    self: r.self_scores || null,
     rubric: Array.isArray(r.rubric) && r.rubric.length ? r.rubric : RUBRIC,
   };
 }
@@ -259,7 +261,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose = null, loaded = null,
   if (!x) return <p className="small muted">لحظة…</p>;
   // قرر غيره للتو (409 stale، القرار التفاؤلي في capstone.ts): تُغلق اللوحة برسالة الخادم ويُحدَّث ما حولها، فيظهر القرار القائم
   return (
-    <DecisionForm role="expert" pid={pid} rubric={x.rubric} priority={x.priority} ai={x.ai} round={x.round} changeRequest={x.changeRequest} endorse={x.endorse}
+    <DecisionForm role="expert" pid={pid} rubric={x.rubric} priority={x.priority} ai={x.ai} round={x.round} changeRequest={x.changeRequest} endorse={x.endorse} selfScores={x.self}
       confirm={askConfirm} submit={(body) => xpCall('xp.capstone-review', { participant_id: pid, ...body })}
       hasNext={hasNext} onNextDoc={onNext} globalKeys={globalKeys} onClose={onClose}
       onStale={(m) => onDone?.(m, { stale: true })}

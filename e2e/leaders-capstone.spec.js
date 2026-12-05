@@ -130,7 +130,10 @@ test('المشارك: مسيرة وثيقته بالتواريخ وأسماء ا
   const base = srv.reply;
   srv.reply = (b) => (b.action === 'capstone.journey' ? (srv.calls.push(b), { success: true, journey: {
     items: [{ at: '2026-10-05T00:00:00Z', key: 'baseline', label: 'خط الأساس' }, { at: '2026-11-01T00:00:00Z', key: 'submit', label: 'التسليم' }, { at: '2026-11-10T00:00:00Z', key: 'approve', label: 'الاعتماد' }],
-    growth: { dims: [{ key: 'k0', title: RUBRIC[0], from: 'مقبول', to: 'متميز', trend: 'up' }], summary: { up: 1, same: 0, down: 0 }, summary_ar: 'تقدّمت في بُعد واحد.' },
+    // «تطور وثيقتك» من أول تقديم (المرحلة 5 من تقرير خبراء الوثيقة): السطر، واتجاه المستويات حين يقع حكمان، ونمو القائد للقراءة
+    growth: { line_ar: 'قدّمتها أول مرة في 1 نوفمبر 2026، ولم تُعد للتحسين، واعتُمدت في 10 نوفمبر 2026.', rounds: 0,
+      levels: { dims: [{ key: 'k0', title: RUBRIC[0], from: 'مقبول', to: 'متميز', trend: 'up' }], summary: { up: 1, same: 0, down: 0 }, summary_ar: 'تقدّمت في بُعد واحد.' } },
+    leader: { line: 'مؤشرك العام في الأطر الثلاثة: 52 في البداية، و68 في القياس البعدي.', verdict: 'تقدّم أكبر من تذبذب القياس الطبيعي.', trend: 'up' },
   } }) : base(b));
   await page.route(/functions\/v1\/leaders-api/, (r) => r.fulfill({ json: srv.reply(JSON.parse(r.request().postData() || '{}')) }));
   await page.addInitScript(() => { localStorage.setItem('mi_leaders_welcome_seen', 'true'); localStorage.setItem('mi_leaders_session', 'tok-capstone-0000000000000000'); });
@@ -144,12 +147,15 @@ test('المشارك: مسيرة وثيقته بالتواريخ وأسماء ا
   await expect(card).toContainText('خط الأساس');
   // تقرير النمو (المرحلة الرابعة): خلاصة بعدد الأبعاد، وجدول بأسماء المستويات وحدها بلا نسب ولا درجات
   const growth = card.getByTestId('journey-growth');
+  await expect(growth).toContainText('تطور وثيقتك');
+  await expect(growth.getByTestId('journey-evolution')).toContainText('قدّمتها أول مرة في 1 نوفمبر 2026');
   await expect(growth.getByTestId('journey-growth-summary')).toHaveText('تقدّمت في بُعد واحد.');
   await expect(growth.locator('tbody tr').first()).toContainText(RUBRIC[0]);
   await expect(growth.locator('tbody tr').first().locator('td')).toHaveText(['مقبول', 'متميز', 'تقدّم']);
   await expect(growth).not.toContainText('٪');
   await expect(growth).not.toContainText('%');
   await expect(card).not.toContainText('النسخة');
+  await expect(card.getByTestId('journey-leader')).toContainText('مؤشرك العام في الأطر الثلاثة');
 });
 
 test('المستشار: يقيّم الأبعاد الستة ثم يقبل ويطلب تأييد الراعي', async ({ page }) => {

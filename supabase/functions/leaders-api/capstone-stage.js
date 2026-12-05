@@ -5,7 +5,7 @@
 // الشارة ولونها، والمرحلة في الشريط، والسطر الشارح بمهلة واحدة، وختم الملف. لا يُكتب نص حالة في مكان آخر.
 // المراحل ثلاث بعد قرار المالك 2026-12-02: بناء الفصول، ثم مراجعة المستشار، ثم الاعتماد. الراعي لا يؤيد.
 import { dateAr, sponsorState } from './capstone.js';
-import { countAr, DOC_STATE_AR } from './labels.js';
+import { DOC_STATE_AR } from './labels.js';
 
 /** مراحل الشريط: البناء ثم المراجعة ثم الاعتماد */
 export const STAGE_STEPS = Object.freeze([['build', 'بناء الفصول'], ['review', 'مراجعة المستشار'], ['approved', 'الاعتماد']]);
@@ -65,18 +65,21 @@ export function capstoneStage(doc, ctx = {}) {
     returned: key === 'returned', self_resubmit: self,
     appeal: !!ctx.appealOpen, appeal_label: ctx.appealOpen ? APPEAL_BADGE_AR : null,
     line, deadline: deadline || null, stamp: t.stamp, download: t.download, file: t.file,
-    // توقع القرار (تقرير خبراء الوثيقة، المرحلة 2): من مهلة المراجع في إعداد البرنامج (sla_reviewer_days) وحدها، وبلاها لا سطر
+    // توقع القرار (تقرير خبراء الوثيقة، المرحلة 2): من مدة المراجعة المعلنة في إعداد البرنامج (review_days_announced، المرحلة 5)
+    // وحدها، بأيام العمل. مطفأة افتراضيًا فلا سطر، ومهلة المراجع الداخلية (sla_reviewer_days) لا تُعلن للمشارك
     expect: expectLineAr(key, ctx.reviewDays, ctx.submittedAt),
   };
 }
 
-/** «يصلك القرار عادةً خلال 7 أيام، وقُدّمت في 3 ديسمبر» للوثيقة قيد المراجعة وحدها
- * @param {string} key @param {number|null|undefined} days مهلة المراجع بالأيام @param {string|null|undefined} at وقت التقديم */
+/** «يصلك القرار عادةً خلال 7 أيام عمل، وقُدّمت في 3 ديسمبر» للوثيقة قيد المراجعة وحدها
+ * @param {string} key @param {number|null|undefined} days المدة المعلنة بأيام العمل (0 أو غيابها: لا سطر) @param {string|null|undefined} at وقت التقديم */
 export function expectLineAr(key, days, at) {
   const n = Math.round(Number(days));
   if (key !== 'submitted' || !Number.isFinite(n) || n < 1) return null;
-  return `يصلك القرار عادةً خلال ${countAr(n, 'يوم واحد', 'يومين', 'أيام', 'يومًا')}${at ? `، وقُدّمت في ${dateAr(String(at).slice(0, 10))}` : ''}.`;
+  return `يصلك القرار عادةً خلال ${workDaysAr(n)}${at ? `، وقُدّمت في ${dateAr(String(at).slice(0, 10))}` : ''}.`;
 }
+/** «يوم عمل واحد، يومي عمل، 3 أيام عمل، 11 يوم عمل» (doc-loop.js يعيد تصديرها) @param {number} n */
+export const workDaysAr = (n) => (n === 1 ? 'يوم عمل واحد' : n === 2 ? 'يومي عمل' : n >= 3 && n <= 10 ? `${n} أيام عمل` : `${n} يوم عمل`);
 
 /** سياق الحالة من صف الوثيقة كما يخزنه الخادم: إعادة التقديم والتظلم من doc_options.review */
 export function stageCtxOf(row, extra = {}) {
