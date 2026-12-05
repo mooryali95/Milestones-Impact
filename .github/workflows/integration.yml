@@ -86,6 +86,11 @@ jobs:
         if: steps.dedupe.outputs.tested != 'true'
         run: bash scripts/integration/serve-functions.sh
 
+      # مؤشر التغطية والقائمة الحرجة (OPS-08): ثابت بلا قاعدة، يُطبع في الملخص كل ليلة ويفشل إن نقص مسار حرج
+      - name: Integration coverage of the critical list
+        if: steps.dedupe.outputs.tested != 'true'
+        run: node scripts/integration/coverage.mjs
+
       - name: Golden paths
         if: steps.dedupe.outputs.tested != 'true'
         run: |
