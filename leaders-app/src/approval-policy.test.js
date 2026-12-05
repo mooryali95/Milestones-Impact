@@ -1,7 +1,7 @@
 // تصور قرار الشهادة، المرحلة 2أ: المحلل الخالص resolvePolicy وcanSign بلا تغيير سلوك.
 // جدول المطابقة: لكل (طريقة الاعتماد × حجم اللجنة × التعديل الكبير × الأصوات) نتيجة canSign = نتيجة approvalState الحالية
 import { describe, expect, it } from 'vitest';
-import { approvalState, canSign, decisionEvaluators, resolvePolicy, SIGNER_ROLES } from '../../supabase/functions/leaders-api/logic.js';
+import { approvalState, canSign, decisionEvaluators, frozenPolicy, policyMethod, policySnapshot, resolvePolicy, SIGNER_ROLES } from '../../supabase/functions/leaders-api/logic.js';
 
 const MODES = ['expert', 'committee_majority', 'committee_unanimous'];
 const SIZES = [1, 2, 3, 4, 5, 7];
@@ -76,5 +76,51 @@ describe('من قيّم: يشمل مقرر الوثيقة', () => {
     expect(decisionEvaluators(rec, 'system')).toEqual(['a@x.sa', 'b@x.sa']);
     expect(decisionEvaluators(rec, 'sponsor:d@x.sa')).toEqual(['a@x.sa', 'b@x.sa']);
     expect(decisionEvaluators(rec, null)).toEqual(['a@x.sa', 'b@x.sa']);
+  });
+});
+
+// المرحلة 2ج: سياسة الدفعة تُقرأ قبل البرنامج، ثلاث قيم وحدها، والتثبيت من اللقطة
+describe('resolvePolicy وcanSign: سياسة الدفعة (2ج)', () => {
+  const prog = { final_eval: { approval: 'committee_majority', committee_size: 5 } };
+  it('سياسة الدفعة تغلب البرنامج، والقيم خارج الثلاث (ومنها majority) ترث', () => {
+    expect(resolvePolicy({ program: prog, cohort: { approval_policy: { signers: 'all' } }, quorum: 2 })).toMatchObject({ source: 'cohort', signers: 'all', quorum: 2 });
+    for (const bad of [null, {}, { signers: 'majority' }, { signers: 'x' }, 'all']) {
+      expect(resolvePolicy({ program: prog, cohort: { approval_policy: bad } }).source).toBe('program');
+    }
+  });
+  it('lead: النائب المعتمد وعضو الاطلاع بمفتاح لا يوقّعان، والقائد والمدير يوقّعان', () => {
+    const p = resolvePolicy({ cohort: { approval_policy: { signers: 'lead' } } });
+    expect(canSign(p, 'deputy_approved').allowed).toBe(false);
+    expect(canSign(p, 'reviewer', { reviewerKey: true }).allowed).toBe(false);
+    expect(canSign(p, 'lead').allowed).toBe(true);
+    expect(canSign(p, 'admin').allowed).toBe(true);
+  });
+  it('all: يُعدّ مقعد الفريق لا عدد الموافقات، وصوت إعادة واحد يعيده', () => {
+    const p = resolvePolicy({ cohort: { approval_policy: { signers: 'all' } }, quorum: 2 });
+    const V = (as, vote = 'approve') => ({ by: `${as}@x.sa`, vote, as });
+    expect(canSign(p, 'lead', { votes: [V('lead')] }).state).toMatchObject({ done: false, need: 2 });
+    expect(canSign(p, 'lead', { votes: [V('lead'), V('deputy')] }).state.done).toBe(true);
+    // النائب والمدير بلا القائد، والقائد والمدير بلا النائب، ومديران: لا اعتماد قبل آخر عضو
+    expect(canSign(p, 'admin', { votes: [V('deputy'), V('admin')] }).state.done).toBe(false);
+    expect(canSign(p, 'admin', { votes: [V('lead'), V('admin')] }).state.done).toBe(false);
+    expect(canSign(p, 'admin', { votes: [{ by: 'a1@x.sa', vote: 'approve', as: 'admin' }, { by: 'a2@x.sa', vote: 'approve', as: 'admin' }] }).state.done).toBe(false);
+    expect(canSign(p, 'lead', { votes: [V('lead'), V('deputy', 'return')] }).state).toMatchObject({ done: false, returned: true });
+    // فريق فردي مع تعديل كبير: القائد ثم المدير للأرضية
+    const p1 = resolvePolicy({ cohort: { approval_policy: { signers: 'all' } }, quorum: 1 });
+    expect(canSign(p1, 'lead', { votes: [V('lead')], largeAdjust: true }).state.done).toBe(false);
+    expect(canSign(p1, 'admin', { votes: [V('lead'), V('admin')], largeAdjust: true }).state.done).toBe(true);
+  });
+  it('any: توقيع واحد، والتعديل الكبير يرفعه إلى اثنين', () => {
+    const p = resolvePolicy({ cohort: { approval_policy: { signers: 'any' } }, quorum: 2 });
+    expect(canSign(p, 'deputy_approved', { votes: votesOf(1, 0) }).state.done).toBe(true);
+    expect(canSign(p, 'lead', { votes: votesOf(1, 0), largeAdjust: true }).state).toMatchObject({ done: false, need: 2 });
+  });
+  it('frozenPolicy: من لقطة الرفع لا من الدفعة الحالية، وبلا لقطة سياسة فالبرنامج', () => {
+    const snap = { policy: policySnapshot(resolvePolicy({ cohort: { approval_policy: { signers: 'all' } }, quorum: 2 })) };
+    expect(snap.policy).toEqual({ source: 'cohort', signers: 'all', quorum: 2 });
+    expect(frozenPolicy(snap, prog)).toMatchObject({ source: 'cohort', signers: 'all', quorum: 2 });
+    expect(frozenPolicy({}, prog).source).toBe('program');
+    expect(policyMethod(frozenPolicy(snap, prog))).toBe('cohort:all');
+    expect(policyMethod(frozenPolicy({}, prog))).toBe('committee_majority');
   });
 });

@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261205150000_leaders_certificate_decision_log
+-- as-of migration: 20261205170000_leaders_cohort_approval_policy
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -841,6 +841,9 @@ create table if not exists leaders.cohorts (
   focus text,
   card_gate text default 'provisional'::text not null,
   team_enabled boolean default false not null,
+  approval_policy jsonb,
+  approval_policy_pending boolean default true not null,
+  constraint cohorts_approval_policy_check CHECK (((approval_policy IS NULL) OR ((jsonb_typeof(approval_policy) = 'object'::text) AND ((approval_policy ->> 'signers'::text) = ANY (ARRAY['any'::text, 'lead'::text, 'all'::text])) AND ((approval_policy - ARRAY['signers'::text, 'min_evaluations'::text, 'separation'::text]) = '{}'::jsonb) AND ((NOT (approval_policy ? 'min_evaluations'::text)) OR ((approval_policy -> 'min_evaluations'::text) = ANY (ARRAY['0'::jsonb, '1'::jsonb, '2'::jsonb, '3'::jsonb, '4'::jsonb, '5'::jsonb]))) AND ((NOT (approval_policy ? 'separation'::text)) OR ((approval_policy ->> 'separation'::text) = ANY (ARRAY['warn'::text, 'block'::text])))))),
   constraint cohorts_card_gate_chk CHECK ((card_gate = ANY (ARRAY['provisional'::text, 'approval'::text, 'with_document'::text]))),
   constraint cohorts_content_level_check CHECK (((content_level IS NULL) OR (content_level = ANY (ARRAY['beginner'::text, 'intermediate'::text, 'advanced'::text])))),
   constraint cohorts_focus_chk CHECK (((focus IS NULL) OR (focus = 'initiative'::text))),

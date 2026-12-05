@@ -974,6 +974,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.team-set-role': (a, b) => A.writer(a, TM.teamSetRole, b),
   'admin.team-deputy-approve': (a, b) => A.writer(a, TM.deputyApprove, b),
   'admin.cohort-team-enable': (a, b) => A.writer(a, TM.teamEnable, b),
+  'admin.cohort-approval-policy': (a, b) => A.writer(a, TM.approvalPolicySave, b),
   // تعيين محكّم للجهة (الميزة 2): معاينة ثم تأكيد، ويكتب على دفعاتها غير المغلقة ومحكّمها الافتراضي للمستقبلية
   'admin.org-assign': (a, b) => A.writer(a, TM.orgAssign, b),
   'admin.cohort-group-save': (a, b) => A.writer(a, G.cohortGroupSave, b),
