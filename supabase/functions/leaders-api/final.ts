@@ -240,7 +240,9 @@ export async function vote(a: Actor, b: Body) {
   if (v === 'approve' && policy.source === 'cohort' && canSign(policy, role).decided_as === 'admin' && note.length < ADMIN_REASON_MIN) throw new Fail(ADMIN_REASON_AR, 400, 'admin_reason_required');
   // as: مقعد الموقّع (lead/deputy/admin/member) يُحفظ مع الصوت، فتعدّ «الجميع» المقاعد لا الموافقات
   const seat = canSign(policy, role).decided_as || 'admin';
-  const votes = [...(record.votes || []).filter((x: any) => x.by !== a.email), { by: a.email, vote: v, as: seat, note: note || null, at: new Date().toISOString() }];
+  // البريد بحروف صغيرة في المقارنة والتخزين، فلا يُحسب صوت الشخص نفسه مرتين باختلاف حالة الأحرف
+  const me = String(a.email || '').toLowerCase();
+  const votes = [...(record.votes || []).filter((x: any) => String(x.by || '').toLowerCase() !== me), { by: me, vote: v, as: seat, note: note || null, at: new Date().toISOString() }];
   // الحال من canSign نفسه (في مصدر البرنامج هي approvalState حرفيًا)، وdecided_as منه: lead أو deputy أو admin
   const sign = canSign(policy, role, { votes, largeAdjust: !!record.snapshot?.large_adjust });
   const st = sign.state;

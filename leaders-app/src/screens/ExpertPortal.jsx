@@ -277,7 +277,7 @@ function TriageBoard({ queue, onOpen, onAnchor }) {
 }
 
 // rev: عداد مراجعة اللوحة؛ كل كتابة في أي قسم تزيده (onChanged) فتعيد الأقسام الشقيقة جلب حالها
-function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null }) {
+function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile = null }) {
   const [d, setD] = useState(initial ?? null);
   const [open, setOpen] = useState(null);
   const [f, setF] = useState({ rating: 0, feedback: '', keep: false });
@@ -308,6 +308,15 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null }) {
       </div>
     ))}</div>
   );
+  // التقييم الختامي المرفوع الذي يقرّره نائبًا (قرار الشهادة 2ب): الصف يفتح ملف المشارك، وفيه الاعتماد أو الإعادة
+  const teamFinals = (d.team_finals || []).length > 0 && onFile && (
+    <div className="stack" style={{ gap: 6 }} data-testid="xp-team-finals">{d.team_finals.map((x) => (
+      <div key={`tf:${x.participant_id}`} className="xpp-torate">
+        <div className="row between"><span><b>{x.participants?.full_name}</b> · التقييم الختامي <small className="muted">{fmt(x.submitted_at)}</small> <span className="chip">{roleBadgeAr({ my_role: 'deputy_approved' })}</span></span>
+          <button className="btn ghost sm" onClick={() => onFile(x.participant_id)}>اعتمد أو أعد</button></div>
+      </div>
+    ))}</div>
+  );
   if (!d.advisor) return (
     <section className="card stack" aria-labelledby="xp-reviews">
       <h2 className="as-h3" id="xp-reviews">مبادرات فريقي</h2>
@@ -315,6 +324,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null }) {
       {team && <p className="small muted" data-testid="xp-team-read">{team.line}</p>}
       {teamErr}
       {teamList}
+      {teamFinals}
       {hasBulk(d) && <XpBulk onChanged={changed} />}
     </section>
   );
@@ -399,6 +409,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null }) {
       {team && <p className="small muted" data-testid="xp-team-read">مبادرات فريقي: بانتظار قراري <bdi>{(d.capstones_counted ?? caps.length) + team.toDecide}</bdi> · {team.line}</p>}
       {teamErr}
       {teamList}
+      {teamFinals}
       {/* وثيقة المبادرة المسلّمة بوابة (R2، القسم 11): تُقرأ وتُقبل بالمعيار أو تُعاد من هنا أو من ملف المشارك */}
       {caps.length > 0 && <div className="stack" style={{ gap: 6 }}><b className="small">وثائق مبادرات بانتظار مراجعتك</b>{caps.map((c) => (
         <div key={c.participant_id} className="xpp-torate">
@@ -1036,7 +1047,7 @@ function Dashboard({ onOut }) {
       )}
 
       {/* المرحلة 2 (تصور سهولة الاستخدام): «مطلوب منك الآن» ثم الطلبات ثم «راجع»، والأرقام والكتاب بعد العمل */}
-      <AdvisorReviews initial={pre.reviews} rev={rev} onChanged={refresh} onDecide={openDecide} />
+      <AdvisorReviews initial={pre.reviews} rev={rev} onChanged={refresh} onDecide={openDecide} onFile={openFile} />
       {/* طلبات الرأي الثاني المسندة إليه (الوثيقة الحية، المرحلة الرابعة): مستقلة عن مشاركيه، ولا تظهر إلا حين تُسند */}
       <SecondOpinionInbox initial={pre.second} rev={rev} />
       <PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} />
