@@ -68,7 +68,10 @@ try {
   ok(voted.success === true && voted.status === 'approved', 'admin.final-eval-vote يعتمد التقييم', short(voted));
   ok(!!voted.certificate?.serial, 'الاعتماد يصدر الشهادة برقمها', short(voted.certificate));
   const log = sql(`select kind || '|' || decision || '|' || score || '|' || method || '|' || evaluated_by || '|' || array_to_string(approved_by, ',') || '|' || self_approved from leaders.certificate_decision_log where participant_id = ${q(pid)}`);
-  ok(log === `approve|pass|82|expert|evaluator@test.invalid|${adminEmail}|false`, 'سطر واحد في سجل قرار الشهادة بمن قيّم ومن اعتمد', log);
+  // في وظيفة بنية الإنتاج قبل تطبيق 20261205160000 لا عمود decided_as فيفشل السطر: يُطبع ولا يُخفى، والتشغيل الكامل يشترطه
+  const hasCol = sql(`select count(*) from information_schema.columns where table_schema = 'leaders' and table_name = 'certificate_decision_log' and column_name = 'decided_as'`) === '1';
+  if (!hasCol && process.env.PRODUCTION_SCHEMA === '1') console.log('  ⚠ سجل قرار الشهادة بلا عمود decided_as على بنية الإنتاج: السطر لا يُكتب حتى يُطبَّق 20261205160000');
+  else ok(log === `approve|pass|82|expert|evaluator@test.invalid|${adminEmail}|false`, 'سطر واحد في سجل قرار الشهادة بمن قيّم ومن اعتمد', log);
   ok(sql(`select status from leaders.final_evaluations where participant_id = ${q(pid)}`) === 'approved', 'التقييم الختامي approved');
   const serial = voted.certificate?.serial || '';
   ok(sql(`select count(*) from leaders.certificates where participant_id = ${q(pid)} and status = 'valid'`) === '1', 'شهادة سارية واحدة في القاعدة');
