@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  cleanNotify, creemOrderUrl, isAbandoned, isExpirable, keepOverpaid, ledgerFields, money, NOTIFY_KEYS, overpaidBy, overpaidNote, overpaidOf, paidTotal, paymentTimeline, refundFields, whatsappUrl,
+  cleanNotify, creemOrderUrl, ECO_DISCOUNT_ORIGINS, ecoDiscounted, ecoPct, isAbandoned, isExpirable, keepOverpaid, ledgerFields, money, NOTIFY_KEYS, overpaidBy, overpaidNote, overpaidOf, paidTotal, paymentTimeline, refundFields, whatsappUrl,
 } from '../../supabase/functions/leaders-api/payments-ledger.js';
 
 const src = (p) => readFileSync(join(process.cwd(), p), 'utf8');
@@ -131,5 +131,21 @@ describe('الدفع الزائد والمدفوع شامل الضريبة', () 
     const row = t.find((x) => x.text.includes('أعلى من المطلوب'));
     expect(row.tone).toBe('warn');
     expect(row.detail).toBe('المطلوب 1.00 USD والمدفوع 1.99 USD');
+  });
+});
+
+describe('خصم القادم من أداة', () => {
+  it('النسبة عدد من 0 إلى 90، وغير الصحيح صفر', () => {
+    expect([20, '15', 0, -5, 95, null, undefined, 'x', 12.4].map(ecoPct)).toEqual([20, 15, 0, 0, 90, 0, 0, 0, 12]);
+  });
+  it('المخصوم مقرَّب للوحدة الصغرى، ولا ينزل عن الحد الأدنى، وبلا نسبة يبقى السعر', () => {
+    expect(ecoDiscounted(9900, 20)).toBe(7920);
+    expect(ecoDiscounted(9999, 15)).toBe(8499);
+    expect(ecoDiscounted(500, 90)).toBe(100);
+    expect(ecoDiscounted(9900, 0)).toBe(9900);
+    expect(ecoDiscounted(9900, null)).toBe(9900);
+  });
+  it('القادة ليست منشأ خصم', () => {
+    expect(ECO_DISCOUNT_ORIGINS).toEqual(['planner', 'sspdf', 'matrix']);
   });
 });

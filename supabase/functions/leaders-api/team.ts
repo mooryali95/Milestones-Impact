@@ -20,6 +20,7 @@ import { missingColumn } from './missing-column.ts';
 import { groupCols } from './coaching-groups.ts';
 import { EXPERT_ROLE_AR, expertRoleAr as roleAr, SUPERVISOR_ALSO_JUDGE_AR } from './labels.js';
 import { isCounted } from './counting.ts';
+import { cohortPolicyOf, finalConfig, POLICY_SIGNERS } from './final.js';
 import { fallbackAdvisorId } from './fallback-advisor.ts';
 
 type Body = Record<string, any>;
@@ -124,7 +125,8 @@ export async function cohortTeam(b: Body, a?: Admin) {
     success: true, team_max: TEAM_MAX,
     cohort: { id: c.id, name: c.name, status: c.status, starts_on: c.starts_on || null, ends_on: c.ends_on || null, organization_id: c.organization_id || null, org_name: org?.name || null,
       advisor_expert_id: c.advisor_expert_id || null, is_default: !!c.is_default,
-      team_enabled: !!c.team_enabled, roles_ready: st.rolesReady, deputy: dep ? { expert_id: dep.expert_id, approved: !!dep.deputy_approved_at } : null },
+      team_enabled: !!c.team_enabled, roles_ready: st.rolesReady, deputy: dep ? { expert_id: dep.expert_id, approved: !!dep.deputy_approved_at } : null,
+      approval: await approvalView(c) },
     rows: rows.map((r) => ({ ...r, expert: view(byId.get(r.expert_id)), serves_here: served[r.expert_id] || 0,
       decides_for: decidesFor(r), sees: open ? st.members.length : decidesFor(r),
       // قبل التفعيل: ما سيراه بعده، ليعرف المدير حجم التغيير
@@ -653,6 +655,37 @@ export async function deputyApprove(a: Admin, b: Body) {
   // قبل تفعيل الفريق (أو في دفعة مغلقة أو المفتوحة) يُحفظ الاعتماد ولا يقرّر به النائب حتى تُفتح الدفعة: يُقال للمدير
   const open = !!c.team_enabled && c.status !== 'closed' && !c.is_default;
   return { success: true, approved: true, approved_at: now, ...(open ? {} : { effective: false, info: DEPUTY_PENDING_ENABLE_AR }) };
+}
+
+// ── سياسة اعتماد قرار الشهادة في الدفعة (تصور قرار الشهادة، المرحلة 2ج) ──
+// ready: الترحيل 20261205170000 مطبّق. policy: اختيار الدفعة أو null (يرث من البرنامج). pending: دفعة جديدة لم يُختر لها (قرار 2).
+// program_method: طريقة البرنامج الموروثة، للعرض «موروث من البرنامج»
+async function approvalView(c: any) {
+  const ready = 'approval_policy' in c;
+  let program_method: string | null = null;
+  if (c.program_id) {
+    const r: any = await db.from('programs').select('final_eval').eq('id', c.program_id).maybeSingle();
+    if (!r.error) program_method = finalConfig(r.data?.final_eval || null).approval;
+  }
+  const policy = ready ? cohortPolicyOf(c.approval_policy) : null;
+  return { ready, policy, pending: ready && c.approval_policy_pending === true && !policy, program_method };
+}
+
+// admin.cohort-approval-policy: signers = any | lead | all، أو program (يرث صراحة). أي اختيار يُطفئ الإلزام، ويُسجَّل في التدقيق.
+// التقييمات المرفوعة لا تتأثر: سياستها مثبّتة في لقطتها عند الرفع (final.ts)
+export async function approvalPolicySave(a: Admin, b: Body) {
+  const c = await cohortById(b.cohort_id);
+  if (c.is_default) throw new Fail('الدفعة المفتوحة يحكمها إعداد البرنامج وحده', 409, 'default_cohort');
+  if (!('approval_policy' in c)) throw pending();
+  const want = String(b.signers || '');
+  if (want !== 'program' && !POLICY_SIGNERS.includes(want)) throw new Fail('اختر من يعتمد قرار الشهادة');
+  const next = want === 'program' ? null : { signers: want };
+  const prev = cohortPolicyOf(c.approval_policy);
+  if (JSON.stringify(prev) === JSON.stringify(next) && c.approval_policy_pending !== true) return { success: true, unchanged: true, policy: next };
+  const r: any = await db.from('cohorts').update({ approval_policy: next, approval_policy_pending: false, updated_at: new Date().toISOString() }).eq('id', c.id);
+  if (r.error) { if (missingColumn(r.error)) throw pending(); throw new Fail('تعذّر حفظ السياسة', 503, 'busy'); }
+  await audit('admin', a.email, 'team.approval-policy', 'cohorts', c.id, { approval_policy: prev, pending: c.approval_policy_pending === true }, { approval_policy: next });
+  return { success: true, policy: next };
 }
 
 // ── الإدارة: تفعيل اطلاع فريق الدفعة على المبادرات (admin.cohort-team-enable) ──

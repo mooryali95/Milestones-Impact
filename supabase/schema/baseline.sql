@@ -841,6 +841,9 @@ create table if not exists leaders.cohorts (
   focus text,
   card_gate text default 'provisional'::text not null,
   team_enabled boolean default false not null,
+  approval_policy jsonb,
+  approval_policy_pending boolean default true not null,
+  constraint cohorts_approval_policy_check CHECK (((approval_policy IS NULL) OR ((jsonb_typeof(approval_policy) = 'object'::text) AND ((approval_policy ->> 'signers'::text) = ANY (ARRAY['any'::text, 'lead'::text, 'all'::text])) AND ((approval_policy - ARRAY['signers'::text, 'min_evaluations'::text, 'separation'::text]) = '{}'::jsonb) AND ((NOT (approval_policy ? 'min_evaluations'::text)) OR ((approval_policy -> 'min_evaluations'::text) = ANY (ARRAY['0'::jsonb, '1'::jsonb, '2'::jsonb, '3'::jsonb, '4'::jsonb, '5'::jsonb]))) AND ((NOT (approval_policy ? 'separation'::text)) OR ((approval_policy ->> 'separation'::text) = ANY (ARRAY['warn'::text, 'block'::text])))))),
   constraint cohorts_card_gate_chk CHECK ((card_gate = ANY (ARRAY['provisional'::text, 'approval'::text, 'with_document'::text]))),
   constraint cohorts_content_level_check CHECK (((content_level IS NULL) OR (content_level = ANY (ARRAY['beginner'::text, 'intermediate'::text, 'advanced'::text])))),
   constraint cohorts_focus_chk CHECK (((focus IS NULL) OR (focus = 'initiative'::text))),
@@ -2222,7 +2225,9 @@ create table if not exists leaders.payment_settings (
   updated_at timestamp with time zone default now() not null,
   notify jsonb default '{}'::jsonb not null,
   creem_check jsonb,
+  eco_discount_pct integer default 20 not null,
   constraint payment_settings_assessment_cents_check CHECK ((assessment_cents >= 0)),
+  constraint payment_settings_eco_discount_pct_check CHECK (((eco_discount_pct >= 0) AND (eco_discount_pct <= 90))),
   constraint payment_settings_id_check CHECK (id),
   constraint payment_settings_program_cents_check CHECK ((program_cents >= 0)),
   constraint payment_settings_pkey PRIMARY KEY (id)
@@ -7355,6 +7360,17 @@ end
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.eco_origin(p_email text)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  select m.origin_app from public.eco_members m
+  where m.email = lower(btrim(coalesce(p_email, ''))) and m.left_at is null;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.eco_planner_account(p_email text, p_entitled boolean)
  RETURNS text
  LANGUAGE plpgsql
@@ -8286,6 +8302,9 @@ grant execute on function public.eco_member_state(p_email text) to service_role;
 
 revoke all on function public.eco_my_quota(p_app text) from public, anon, authenticated, service_role;
 grant execute on function public.eco_my_quota(p_app text) to authenticated, service_role;
+
+revoke all on function public.eco_origin(p_email text) from public, anon, authenticated, service_role;
+grant execute on function public.eco_origin(p_email text) to service_role;
 
 revoke all on function public.eco_planner_account(p_email text, p_entitled boolean) from public, anon, authenticated, service_role;
 grant execute on function public.eco_planner_account(p_email text, p_entitled boolean) to service_role;

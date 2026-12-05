@@ -446,10 +446,11 @@ export function votesNeeded(config) {
 }
 
 // هل يحق لهذا الحساب التصويت على هذا التقييم؟ null = نعم، وإلا سبب المنع
-export function voteBlock(email, record, config) {
+export function voteBlock(email, record, config, { team = false } = {}) {
   const cfg = finalConfig(config);
   const e = String(email || '').toLowerCase();
-  if (cfg.committee.length && !cfg.committee.includes(e)) return 'الاعتماد لأعضاء فريق اعتماد التقييم النهائي المسمّين في إعداد البرنامج';
+  // سياسة الدفعة (2ج): فريق الدفعة يحل محل قائمة committee البريدية (قرار 7)، ومنع من عدّل يبقى
+  if (!team && cfg.committee.length && !cfg.committee.includes(e)) return 'الاعتماد لأعضاء فريق اعتماد التقييم النهائي المسمّين في إعداد البرنامج';
   const adj = record?.adjust || {};
   const touched = Object.keys(adj.components || {}).length > 0 || !!adj.score || !!adj.decision;
   if (touched && finalEditors(record).includes(e)) return 'من عدّل التقييم لا يعتمده بنفسه؛ يعتمده خبير آخر';
@@ -478,13 +479,92 @@ export function approvalState(votes, config, { largeAdjust = false } = {}) {
 }
 
 // تصور قرار الشهادة، المرحلة 2أ: سياسة الاعتماد ومن يوقّع، بمحللين خالصين بلا تغيير سلوك.
-// ترتيب القراءة: استثناء المبادرة ← سياسة الدفعة ← افتراض البرنامج ← الافتراض الثابت. لا سياسة للدفعة ولا للمبادرة
-// قبل المرحلة 2ب، فالمصدر program أو default، ويُحكم فيه بإعداد البرنامج حرفيًا بلا ترجمة (approvalState نفسه)
-/** @param {{ program?: any }} [x] */
-export function resolvePolicy({ program = null } = {}) {
+// ترتيب القراءة: استثناء المبادرة (2هـ) ← سياسة الدفعة (2ج) ← افتراض البرنامج ← الافتراض الثابت. بلا سياسة للدفعة
+// فالمصدر program أو default، ويُحكم فيه بإعداد البرنامج حرفيًا بلا ترجمة (approvalState نفسه)
+// المرحلة 2ج: سياسة الدفعة (cohorts.approval_policy) تُقرأ قبل البرنامج. ثلاث قيم بأسماء المالك (قرار 10):
+// any «أي عضو واحد»، lead «المسؤول وحده» (قرار 11)، all «الجميع». الأغلبية تبقى في إعداد البرنامج القديم وحده.
+// النصاب في all من فريق الدفعة نفسه (quorum: القائد والنائب المعتمد حين يُفتح الفريق، قرار 3)، لا من committee_size
+export const POLICY_SIGNERS = Object.freeze(['any', 'lead', 'all']);
+// سياسة الدفعة من صفها: كائن بقيمة signers معروفة، وإلا null (يرث من البرنامج)
+/** @param {any} raw */
+export function cohortPolicyOf(raw) {
+  if (!raw || typeof raw !== 'object' || !POLICY_SIGNERS.includes(raw.signers)) return null;
+  return { signers: raw.signers };
+}
+/** @param {{ program?: any, cohort?: any, quorum?: number, blocked?: string[] }} [x]
+ * @returns {{ source: string, final_eval: any, signers?: string, quorum?: number, blocked?: string[] }} */
+export function resolvePolicy({ program = null, cohort = null, quorum = 1, blocked = [] } = {}) {
   const raw = program?.final_eval;
   const has = raw && typeof raw === 'object' && Object.keys(raw).length > 0;
-  return { source: has ? 'program' : 'default', final_eval: finalConfig(has ? raw : null) };
+  const final_eval = finalConfig(has ? raw : null);
+  const cp = cohortPolicyOf(cohort?.approval_policy);
+  if (cp) {
+    const q = Math.max(1, Math.floor(Number(quorum) || 1));
+    // blocked: مقاعد الفريق التي عدّل شاغلها التقييم فمنعه voteBlock من توقيعه؛ صوت المدير يقوم مقامها فلا ينغلق الاعتماد
+    const seats = q >= 2 ? ['lead', 'deputy'] : ['lead'];
+    const b = [...new Set((Array.isArray(blocked) ? blocked : []).filter((x) => seats.includes(x)))];
+    return { source: 'cohort', signers: cp.signers, quorum: q, ...(b.length ? { blocked: b } : {}), final_eval };
+  }
+  return { source: has ? 'program' : 'default', final_eval };
+}
+// السياسة المثبّتة في لقطة التقييم عند رفعه (التثبيت، القسم هـ): تُحكم بها الأصوات بعده، فتغيير سياسة الدفعة لا يغيّر
+// تقييمًا مرفوعًا. لقطة بلا policy (رُفعت قبل 2ج) تُحكم بإعداد البرنامج كما رُفعت
+/** @param {any} snapshot @param {any} program */
+export function frozenPolicy(snapshot, program) {
+  const fp = snapshot?.policy;
+  if (fp && fp.source === 'cohort' && POLICY_SIGNERS.includes(fp.signers)) return resolvePolicy({ program, cohort: { approval_policy: { signers: fp.signers } }, quorum: fp.quorum, blocked: fp.blocked });
+  return resolvePolicy({ program });
+}
+// ما يُحفظ في اللقطة: المصدر والقيمة والنصاب، بلا أسماء
+/** @param {any} policy */
+export const policySnapshot = (policy) => (policy?.source === 'cohort' ? { source: 'cohort', signers: policy.signers, quorum: policy.quorum, ...(policy.blocked?.length ? { blocked: policy.blocked } : {}) } : { source: policy?.source || 'default' });
+// مقاعد الفريق المحجوبة عند الرفع: شاغل المقعد ممن عدّل التقييم (finalEditors) والتعديل قائم، فلا يوقّع (voteBlock)
+/** @param {any} record @param {{ lead?: string | null, deputy?: string[] }} holders @returns {string[]} */
+export function blockedSeats(record, holders) {
+  const adj = record?.adjust || {};
+  const touched = Object.keys(adj.components || {}).length > 0 || !!adj.score || !!adj.decision;
+  if (!touched) return [];
+  const ed = finalEditors(record);
+  const low = (x) => String(x || '').toLowerCase();
+  const out = [];
+  if (holders?.lead && ed.includes(low(holders.lead))) out.push('lead');
+  if ((holders?.deputy || []).some((d) => ed.includes(low(d)))) out.push('deputy');
+  return out;
+}
+// اسم الطريقة في سجل القرار (حده 40 حرفًا): مصدر الدفعة بقيمتها، وإلا طريقة البرنامج كما كانت
+/** @param {any} policy */
+export const policyMethod = (policy) => (policy?.source === 'cohort' ? `cohort:${policy.signers}` : policy?.final_eval?.approval || finalConfig(null).approval);
+
+// سبب المدير حين يعتمد خارج سياسة الدفعة (قرار 8): حد أدنى لطوله، ورسالة رفضه
+export const ADMIN_REASON_MIN = 10;
+export const ADMIN_REASON_AR = 'اكتب سبب اعتماد المدير خارج سياسة الدفعة';
+// حال الاعتماد بسياسة الدفعة. أرضية التعديل الكبير (توقيعان) فوق أي سياسة، والتوقيع الثاني للمدير في الفريق الفردي
+function cohortApprovalState(votes, policy, largeAdjust) {
+  const yes = (votes || []).filter((v) => v.vote === 'approve').length;
+  const no = (votes || []).filter((v) => v.vote === 'return').length;
+  const floor = largeAdjust ? 2 : 1;
+  const adminReason = (votes || []).some((v) => v.vote === 'approve' && v.as === 'admin' && String(v.note || '').trim().length >= ADMIN_REASON_MIN);
+  // كل موقّع فريق مطلوب محجوب بمنع من عدّل («المسؤول وحده» أو «الجميع» بنصاب واحد: القائد): لا يبقى غير المدير، والأصوات
+  // تُعدّ بالبريد، فلو بقيت أرضية التوقيعين لعلق التقييم. فموافقة المدير بسبب مكتوب تكمله وحدها؛ وإن بقي موقّع غير محجوب فالأرضية كما هي
+  // 'any': المقاعد الحاضرة في النصاب؛ إن حُجبت كلها بقاعدة «من عدّل لا يعتمد» فاعتماد المدير المسبَّب يكفي، وإلا بقيت الأرضية
+  const seats = policy.quorum >= 2 ? ['lead', 'deputy'] : ['lead'];
+  const req = policy.signers === 'lead' ? ['lead'] : seats;
+  const allBlocked = !!req && req.every((s) => (policy.blocked || []).includes(s));
+  if (allBlocked && adminReason && no === 0) return { done: true, returned: false, need: 1, yes, no, large_adjust: largeAdjust };
+  if (policy.signers === 'all') {
+    // «الجميع»: يُعدّ مقعد الفريق (as المسجّل مع الصوت) لا عدد الموافقات، فلا يكمل المدير ولا حسابان إداريان النصاب
+    // قبل آخر عضو؛ صوت المدير خارج مقاعد الفريق ويُحسب لأرضية التعديل الكبير وحدها
+    const seats = policy.quorum >= 2 ? ['lead', 'deputy'] : ['lead'];
+    const signed = new Set((votes || []).filter((v) => v.vote === 'approve').map((v) => v.as));
+    // المقعد المحجوب بمنع من عدّل (blocked، مثبّت عند الرفع) يملؤه صوت مدير، لكل مقعد محجوب صوت مدير مستقل
+    let admins = (votes || []).filter((v) => v.vote === 'approve' && v.as === 'admin').length;
+    const seatsOk = seats.every((s) => signed.has(s) || ((policy.blocked || []).includes(s) && admins-- > 0));
+    // قرار 8: المدير يوقّع خارج سياسة الدفعة بسبب مكتوب (vote يرفض موافقته بلا سبب)، فلا يبقى التقييم معلّقًا إن حُجب مقعد
+    const adminOutside = adminReason;
+    const need = Math.max(policy.quorum, floor);
+    return { done: (seatsOk || adminOutside) && yes >= floor && no === 0, returned: no >= 1, need, yes, no, large_adjust: largeAdjust };
+  }
+  return { done: yes >= floor, returned: no >= 1 && yes === 0, need: floor, yes, no, large_adjust: largeAdjust };
 }
 
 // الأدوار التي يجوز لها التوقيع (عضو الاطلاع بمفتاح مفتوح وحده، قرار 8.3)؛ منسق الجهة والمشرف والراعي لا يوقّعون
@@ -492,11 +572,14 @@ export const SIGNER_ROLES = Object.freeze(['lead', 'deputy_approved', 'admin']);
 // مفردات decided_as كما يقبلها قيد certificate_decision_log (ترحيل 20261205150000)، وترجمة دور الموقّع إليها
 export const DECIDED_AS_VALUES = Object.freeze(['admin', 'advisor', 'lead', 'deputy', 'member']);
 const DECIDED_AS_OF = Object.freeze({ lead: 'lead', deputy_approved: 'deputy', admin: 'admin', reviewer: 'member' });
-// هل يوقّع هذا الدور، وما حال الاعتماد بعد الأصوات. في مصدر program/default الحال هي approvalState حرفيًا
+// هل يوقّع هذا الدور، وما حال الاعتماد بعد الأصوات. في مصدر program/default الحال هي approvalState حرفيًا.
+// في مصدر cohort: «المسؤول وحده» لا يقبل غير القائد (والمدير خارج السياسة، قرار 8)
 /** @param {any} policy @param {string | null | undefined} role @param {{ votes?: any[], largeAdjust?: boolean, reviewerKey?: boolean }} [ctx] */
 export function canSign(policy, role, { votes = [], largeAdjust = false, reviewerKey = false } = {}) {
-  const allowed = SIGNER_ROLES.includes(role) || (role === 'reviewer' && reviewerKey === true);
-  const state = approvalState(votes, policy?.final_eval ?? null, { largeAdjust });
+  let allowed = SIGNER_ROLES.includes(role) || (role === 'reviewer' && reviewerKey === true);
+  const cohort = policy?.source === 'cohort';
+  if (cohort && policy.signers === 'lead' && role !== 'lead' && role !== 'admin') allowed = false;
+  const state = cohort ? cohortApprovalState(votes, policy, largeAdjust) : approvalState(votes, policy?.final_eval ?? null, { largeAdjust });
   // decided_as: القيمة التي تُسجَّل لهذا الدور، من مفردات قيد القاعدة وحدها (null لمن لا يوقّع)
   const decided_as = allowed ? DECIDED_AS_OF[/** @type {keyof typeof DECIDED_AS_OF} */ (role)] : null;
   return { allowed, source: policy?.source || 'default', state, decided_as };

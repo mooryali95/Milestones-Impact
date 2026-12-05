@@ -9,7 +9,7 @@ import { L } from '../leaders.js';
 import { session } from '../api.js';
 import { Empty, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { EXPERT_ROLE_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { canApproveDeputy, canChangeRole, coverageBadge, coverageNotes, deputyState, enableBlockedAr, journeyApproved, leadChangeAr, loadText, OVER_AR, expertsAr, peopleAr, periodAr, rankForAdd, reachText, roleAr, rolesAr, scopeText, statusChip, TEAM_ROLE_AR, teamNotice, teamRoleText, teamRoleTone } from '../team.js';
+import { canApproveDeputy, canChangeRole, coverageBadge, coverageNotes, deputyState, enableBlockedAr, journeyApproved, leadChangeAr, loadText, OVER_AR, expertsAr, peopleAr, periodAr, policyChoice, policyStatusAr, POLICY_OPTIONS, rankForAdd, reachText, roleAr, rolesAr, scopeText, statusChip, TEAM_ROLE_AR, teamNotice, teamRoleText, teamRoleTone } from '../team.js';
 import { GroupsPanel } from './Groups.jsx';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 
@@ -179,6 +179,36 @@ function TeamRole({ r, d, canWrite, busy, onRole, onApprove }) {
   );
 }
 
+// ── من يعتمد قرار الشهادة (المرحلة 2ج): اختيار واحد يُحفظ فورًا، والتقييمات المرفوعة لا تتأثر ──
+function ApprovalPolicy({ d, cohortId, canWrite, onSaved }) {
+  const { toast, confirm } = useUI();
+  const [busy, setBusy] = useState(false);
+  const ap = d.cohort.approval;
+  if (!ap?.ready || d.cohort.is_default) return null;
+  const cur = ap.pending ? '' : policyChoice(ap);
+  const pick = async (k) => {
+    if (k === cur) return;
+    const o = POLICY_OPTIONS.find(([x]) => x === k);
+    if (!(await confirm(`من يعتمد قرار الشهادة في «${d.cohort.name}»: ${o[1]}. يسري على التقييمات التي تُرفع بعد الحفظ، ولا يغيّر تقييمًا مرفوعًا. حفظ؟`, { ok: 'احفظ' }))) return;
+    setBusy(true);
+    const x = await L('admin.cohort-approval-policy', { cohort_id: cohortId, signers: k });
+    setBusy(false);
+    toast(x.success ? 'حُفظ من يعتمد قرار الشهادة' : x.message);
+    if (x.success) onSaved();
+  };
+  return (
+    <section className="stack ct-sec" aria-labelledby="ct-policy" data-testid="ct-approval-policy">
+      <h4 id="ct-policy">من يعتمد قرار الشهادة</h4>
+      <small className={ap.pending ? 'ct-warn' : 'la-muted'} role={ap.pending ? 'status' : undefined}>{policyStatusAr(ap)}</small>
+      <div className="ct-radios" role="radiogroup" aria-labelledby="ct-policy">
+        {POLICY_OPTIONS.map(([k, t, hint]) => (
+          <label key={k}><input type="radio" name="ct-policy" value={k} checked={cur === k} disabled={!canWrite || busy} onChange={() => pick(k)} /> {t} <small className="la-muted">{hint}</small></label>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 // ── تبويب «الفريق» ──
 function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
   const { toast, confirm, prompt } = useUI();
@@ -282,6 +312,7 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
           </div>
         ) : <p className="la-muted">بلا مستشار أساسي: يتولى المشرف الافتراضي من ليس لمجموعته خبير.</p>}
       </section>
+      <ApprovalPolicy d={d} cohortId={cohortId} canWrite={canWrite} onSaved={() => { onChanged(); load(); }} />
       <section className="stack ct-sec" aria-labelledby="ct-team">
         <div className="la-row between"><h4 id="ct-team">الفريق <small className="la-muted">· {d.rows.length} من {d.team_max}</small></h4>
           {canWrite && !d.cohort.is_default && <button className="btn-sm primary" onClick={() => setAdding({ scope: 'cohort' })}>+ أضف إلى الفريق</button>}</div>
