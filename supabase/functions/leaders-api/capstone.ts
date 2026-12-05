@@ -1948,7 +1948,8 @@ export async function sponsorReminders() {
 // as: من قبل الوثيقة فعلًا (doerKind)، يُذكر في بريد الاعتماد بالدور وحده. بلا قيمة يُقرأ من التدقيق (decidersOf)
 // قرار تفاؤلي (تصور صفحة المبادرات، المرحلة 1أ): الاعتماد يُكتب بشرط «مقيَّمة»، فإن سبقه قرار آخر أعاد { skipped: 'stale' } قبل
 // اللقطة والنسخة والنقاط والبريد، فلا يُمنح الاعتماد ولا يُبلَّغ مرتين. والمستدعي يقرر: الإدارة 409، والمجدول تخطٍّ صامت، والراعي رسالته
-export const STALE_DECISION_AR = 'قرر غيرك للتو. حدّث الصفحة لترى القرار';
+// الشاشتان (الإدارة والخبير) تعيدان التحميل بنفسيهما عند 'stale'، فلا يُطلب من المستخدم تحديث الصفحة
+export const STALE_DECISION_AR = 'قرر غيرك للتو، فعرضنا القرار الحالي';
 const staleFail = () => new Fail(STALE_DECISION_AR, 409, 'stale');
 // مصدر الاعتماد (المرحلة 5، قرار المالك 4): الصفة والطريقة تُكتبان مع الاعتماد نفسه في عمودي approved_role وapproval_method،
 // المصدر الواحد لهما من الآن (approved_by يبقى من اعتمد). ترحيل 20261204150000 مطبّق على الإنتاج (2026-12-04)، فلا كتابة بدونهما
@@ -1960,21 +1961,66 @@ async function approve(p: any, by: string, waived: string | null = null, as?: st
   const base = { status: 'approved', approved_at: now, approved_by: by, sponsor_waived: waived, updated_at: now };
   const role = prov?.role || approvalRoleOf(by, as);
   const method: ApprovalMethod = prov?.method || (by === 'system' ? 'auto' : String(by).startsWith('sponsor:') ? 'sponsor' : 'single');
+  // ما يُرد إليه الصف إن تعذّر إكمال الاعتماد (DB-N03): قيمة الإعفاء قبل الكتابة
+  const { data: prior } = await db.from('capstones').select('sponsor_waived').eq('participant_id', p.id).maybeSingle();
   const write = (v: Record<string, unknown>) => db.from('capstones').update(v).eq('participant_id', p.id).eq('status', 'accepted').select('participant_id');
   const res: any = await write({ ...base, approved_role: role, approval_method: method });
   const hit = must(res) as any[] | null;
   if (!hit?.length) return { skipped: 'stale' };
+  // الاعتماد ذري (تصور قرار الشهادة، المرحلة 1، DB-N03): الحالة واللقطة والنقاط معًا أو لا شيء. أي تعذّر بعد كتابة الحالة
+  // يردها «مقيَّمة» بلا لقطة بشرط أنها ما زالت معتمدة بالوقت نفسه (كتابتنا نحن)، ثم يُرمى الخطأ فيعيد المستدعي المحاولة. وما علق قبل هذا
+  // الإصلاح (أو تعذّر رده) يكمله المجدول (repairHalfApproved)
+  try {
+    await completeApproval(p, by, now);
+  } catch (e) {
+    const back = await db.from('capstones').update({ status: 'accepted', approved_at: null, approved_by: null, approved_role: null, approval_method: null, snapshot: null, sponsor_waived: (prior as any)?.sponsor_waived ?? null, updated_at: new Date().toISOString() })
+      .eq('participant_id', p.id).eq('status', 'approved').eq('approved_at', now).select('participant_id');
+    if (back.error) console.error('capstone approve rollback:', p.id, back.error.message || back.error);
+    throw e;
+  }
+  const initiative = await initiativeFor(p.id);
+  const kind = as ?? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id];
+  mailLater(sendMail(p.email, 'اعتُمدت وثيقة مبادرتك', reviewMail(p.full_name, `وثيقة مبادرة «${initiative || 'مبادرتك'}»`, false, null, undefined, null, kind), [], { category: 'journey', topic: 'capstone-approved' }), 'capstone mail');
+  return {};
+}
+
+// توابع الاعتماد الملزمة: اللقطة (مشروطة بأن الصف معتمد بالوقت نفسه بلا لقطة)، ثم النقاط (تعذّرها غير التكرار خطأ لا يُبتلع)،
+// ثم النسخة (متسامحة كما كانت قبل ترحيلها). يرمي عند أي تعذّر
+async function completeApproval(p: any, by: string, approvedAt: string) {
   // لقطة السجل بعد الاعتماد، بمعيار المستشار
   const snapshot = await docFor(p, 'admin');
   // الإصدار: المحتوى النظيف للوثيقة المؤسسية وبصمتها يُجمَّدان مع شعار الجهة ولونها (meta.org)، فلا يغيّرها تعديل لاحق ولا تحسين لقواعد الجودة
   (snapshot as any).issued = freezeIssued(snapshot);
-  must(await db.from('capstones').update({ snapshot }).eq('participant_id', p.id));
-  await recordVersion(p.id, 'approve', versionSnapshot(snapshot), by, issuedFingerprint(snapshot));
+  const snap = must(await db.from('capstones').update({ snapshot }).eq('participant_id', p.id).eq('status', 'approved').eq('approved_at', approvedAt).is('snapshot', null).select('participant_id')) as any[] | null;
+  if (!snap?.length) {
+    // سبقنا مُكمِل آخر (المجدول أثناء اعتماد حي). الوقت يُقارن قيمةً لا نصًّا (القاعدة تعيده بـ +00:00 والشفرة بـ Z): إن كان الصف ما زال معتمدًا بوقتنا وله لقطة فالاعتماد اكتمل، فلا رمي ولا رد
+    const { data: now } = await db.from('capstones').select('status, approved_at, snapshot').eq('participant_id', p.id).maybeSingle();
+    if ((now as any)?.status === 'approved' && Date.parse((now as any)?.approved_at) === Date.parse(approvedAt) && (now as any)?.snapshot) return;
+    throw new Fail(STALE_DECISION_AR, 409, 'stale');
+  }
   const initiative = await initiativeFor(p.id);
-  await award(p.id, 'capstone', p.id, APPROVAL_POINTS, `اعتماد وثيقة المبادرة: ${initiative || ''}`.trim());
-  const kind = as ?? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id];
-  mailLater(sendMail(p.email, 'اعتُمدت وثيقة مبادرتك', reviewMail(p.full_name, `وثيقة مبادرة «${initiative || 'مبادرتك'}»`, false, null, undefined, null, kind), [], { category: 'journey', topic: 'capstone-approved' }), 'capstone mail');
-  return {};
+  const { error } = await db.from('points_ledger').insert({ participant_id: p.id, source: 'capstone', ref_id: p.id, points: APPROVAL_POINTS, note: `اعتماد وثيقة المبادرة: ${initiative || ''}`.trim() });
+  if (error && (error as any).code !== '23505') throw new Error(`capstone approve points: ${error.message || error}`);
+  await recordVersion(p.id, 'approve', versionSnapshot(snapshot), by, issuedFingerprint(snapshot));
+}
+
+/** إصلاح ما علق (DB-N03): وثيقة «معتمدة» بلا لقطة من عطل سابق تُكمَل توابعها (لقطة ونقاط ونسخة) بمن اعتمدها، من المجدول الأسبوعي.
+ *  بلا بريد: لا يُعرف أوصل أم لا، والوثيقة ظاهرة للمشارك معتمدة. تعذّر واحدة لا يوقف البقية */
+export async function repairHalfApproved() {
+  const rows = (must(await db.from('capstones').select('participant_id, approved_by, approved_at, participants!inner(*)').eq('status', 'approved').is('snapshot', null)
+    // اعتماد حي يُكمل نفسه في ثوانٍ: لا يُزاحَم (ما أُكمل يعود بلا رمي، لكن هذا يجنّب السباق أصلًا)
+    .lt('approved_at', new Date(Date.now() - 10 * 60_000).toISOString()).limit(200)) as any[]) ?? [];
+  let repaired = 0, failed = 0;
+  for (const r of rows) {
+    const p = r.participants;
+    if (!p || !r.approved_at) continue;
+    try {
+      await completeApproval(p, r.approved_by || 'system', r.approved_at);
+      await audit('system', null, 'capstone.approve-repair', 'capstones', p.id, { snapshot: null }, { snapshot: 'built' });
+      repaired += 1;
+    } catch (e) { console.error('capstone approve repair:', p.id, (e as Error)?.message || e); failed += 1; }
+  }
+  return { repaired, failed };
 }
 
 // هل استُعملت جولة ما بعد إعادة الراعي؟ إعادة من المستشار مسجلة بنوع sponsor_round بعد قرار الراعي الأخير (سجل التدقيق، بلا ترحيل)
