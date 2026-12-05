@@ -248,6 +248,11 @@ export async function consentNeeded(subject: ConsentSubject, subjectId: string) 
   }
   return !data?.length;
 }
+// بوابة D18 على الخادم (المصدر الواحد لرفضها): كانت الواجهة وحدها تحجب بيانات المشاركين عمن لم يوافق، والخادم يجيبه
+// إن طلبها مباشرة. يرفض بـconsent_needed فيعود العميل إلى سطر الموافقة نفسه، وتعذّر القراءة يرمي من consentNeeded
+export async function requireConsent(subject: ConsentSubject, subjectId: string) {
+  if (await consentNeeded(subject, subjectId)) throw new Fail('وافق على سياسة الخصوصية والشروط أولًا، فحدّث الصفحة لتظهر لك الموافقة', 403, 'consent_needed', { consent_needed: true });
+}
 
 // ── البريد ──
 // القالب من المصدر الموحّد (_shared/mail.ts)؛ هنا رسائل البرنامج فقط
@@ -500,13 +505,34 @@ export const QUEUE_MAX_ATTEMPTS = 5;
 export const QUEUE_QUOTA_REASONS = ['mail_cap', 'mail_share'];
 // قبل ترحيل الموعد (لا عمود expires_at): قاعدة العمر القديمة للإشعار تبقى كما كانت، فلا يتغير سلوك الإنتاج قبل الترحيل
 const LEGACY_STALE_HOURS = 48;
-// المطالبة بالرسالة قبل إرسالها: sent_at يُكتب بشرط أنها ما زالت منتظرة، فلا يرسلها مساران معًا (التفريغ و«أرسل الآن»).
-// تعذّر الإرسال يعيدها إلى الانتظار (releaseQueued)
-export async function claimQueued(id: string) {
-  const { data, error } = await db.from('mail_queue').update({ sent_at: new Date().toISOString() }).eq('id', id).is('sent_at', null).is('gave_up_at', null).select('id');
+// المطالبة بالرسالة قبل إرسالها، فلا يرسلها مساران معًا (التفريغ و«أرسل الآن»): علامة مؤقتة في last_error («sending@» ووقتها
+// بالمللي ثانية بطول ثابت فتُقارن نصًّا، ثم «|» وسبب التعذّر الذي كان قبلها فلا يضيع بانقطاع) تُكتب بشرط أنها ما زالت منتظرة وغير مطالب بها مطالبة حية. لا يُكتب sent_at إلا بعد
+// تأكيد المزوّد (markQueuedSent)، فإن انقطعت التشغيلة بين المطالبة والتأكيد بقيت الرسالة منتظرة، وتُستعاد مطالبتها بعد
+// QUEUE_CLAIM_MINUTES. إعادتها تحمل مفتاح منع التكرار نفسه (queueMailKey)، والمزوّد يحفظه يومًا، فلا تخرج مرتين وإن كان
+// الانقطاع بعد قبوله. المهلة أطول بكثير من أقصى عمر للدالة، فلا تُنتزع مطالبة تشغيلة حية.
+// تعذّر الإرسال يعيدها إلى الانتظار بسبب تعذّرها السابق (releaseQueued)، ولا عمود جديد: last_error قائم منذ إنشاء الطابور
+export const QUEUE_CLAIM_MINUTES = 15;
+export const QUEUE_CLAIM_PREFIX = 'sending@';
+const claimMark = (ms: number) => `${QUEUE_CLAIM_PREFIX}${String(Math.max(0, Math.floor(ms))).padStart(13, '0')}`;
+export const isQueueClaim = (v: unknown) => typeof v === 'string' && v.startsWith(QUEUE_CLAIM_PREFIX);
+// سبب التعذّر الحقيقي لصف قد تحمل خانته علامة مطالبة (ما بعد «|»)
+export const queueLastError = (v: unknown): string | null => (isQueueClaim(v) ? ((v as string).split('|').slice(1).join('|') || null) : ((v as string | null | undefined) ?? null));
+export async function claimQueued(id: string, lastError: string | null = null) {
+  const now = Date.now();
+  const prev = queueLastError(lastError);
+  const { data, error } = await db.from('mail_queue').update({ last_error: `${claimMark(now)}${prev ? `|${prev}` : ''}` }).eq('id', id).is('sent_at', null).is('gave_up_at', null)
+    .or(`last_error.is.null,last_error.not.like.${QUEUE_CLAIM_PREFIX}%,last_error.lt.${claimMark(now - QUEUE_CLAIM_MINUTES * 6e4)}`).select('id');
   return !error && (data || []).length > 0;
 }
-export const releaseQueued = (id: string, patch: Record<string, unknown> = {}) => db.from('mail_queue').update({ sent_at: null, ...patch }).eq('id', id);
+// patch.last_error: سبب التعذّر الذي كان قبل المطالبة يعود كما كان، أو ما يضعه المتصل.
+// وما تركه غيرها وهي تُرسل (إلغاء المدير queueCancel، أو ترك الجلسة المستبدلة dropQueued) يبقى بسببه: المطالبة لا تكتب
+// sent_at فيصل الترك إلى الصف أثناء نداء المزوّد، والإعادة لا تمحو «cancelled» أو «superseded» ولا تعدّ محاولة عليه
+export const releaseQueued = (id: string, patch: Record<string, unknown> = {}) => db.from('mail_queue').update({ last_error: null, ...patch }).eq('id', id).is('sent_at', null).is('gave_up_at', null);
+// بعد تأكيد المزوّد وحده. وإن أُلغيت أو تُركت وهي تُرسل فقد خرجت فعلًا: تُسجَّل مرسلة لا متروكة
+export async function markQueuedSent(id: string, lastError: string | null = null) {
+  const { error } = await db.from('mail_queue').update({ sent_at: new Date().toISOString(), gave_up_at: null, last_error: queueLastError(lastError) }).eq('id', id).is('sent_at', null);
+  if (error) console.error('mail_queue mark sent:', error);
+}
 // موعد بعد ساعات من الآن: للإشعار الذي لا معنى له بعد وقته (اتصال فوري، تنبيه أمني، تذكير دفع)
 // مفتاح منع التكرار لرسالة من الطابور: معرّفها، كما حمله نداؤها المباشر. وإن تغيّر متنها عند الإرسال (rewrite) فمفتاح
 // مشتق ثابت: المزوّد يرفض المفتاح نفسه بمتن آخر، والمتن المعاد كتابته واحد في كل إعادة
@@ -515,12 +541,12 @@ export const expiresIn = (hours: number) => new Date(Date.now() + hours * 36e5).
 export async function drainMailQueue(limit = 40, hold: Set<string> = new Set(), rewrite: (m: { subject: string; html: string }) => string = (m) => m.html) {
   const read = (cols: string) => db.from('mail_queue').select(cols)
     .is('sent_at', null).is('gave_up_at', null).order('kind', { ascending: false }).order('created_at').limit(limit + hold.size);
-  let { data, error } = await read('id, kind, created_at, to_email, subject, html, ref, attempts, expires_at, attachments, headers, mail_type');
-  if (error) ({ data, error } = await read('id, kind, created_at, to_email, subject, html, ref, attempts, expires_at, attachments, headers'));   // قبل ترحيل النوع
-  if (error) ({ data, error } = await read('id, kind, created_at, to_email, subject, html, ref, attempts, expires_at, attachments'));   // قبل ترحيل الترويسات
-  if (error) ({ data, error } = await read('id, kind, created_at, to_email, subject, html, ref, attempts, expires_at'));   // قبل ترحيل المرفقات
+  let { data, error } = await read('id, kind, created_at, to_email, subject, html, ref, attempts, last_error, expires_at, attachments, headers, mail_type');
+  if (error) ({ data, error } = await read('id, kind, created_at, to_email, subject, html, ref, attempts, last_error, expires_at, attachments, headers'));   // قبل ترحيل النوع
+  if (error) ({ data, error } = await read('id, kind, created_at, to_email, subject, html, ref, attempts, last_error, expires_at, attachments'));   // قبل ترحيل الترويسات
+  if (error) ({ data, error } = await read('id, kind, created_at, to_email, subject, html, ref, attempts, last_error, expires_at'));   // قبل ترحيل المرفقات
   let legacy = false;
-  if (error) { ({ data, error } = await read('id, kind, created_at, to_email, subject, html, ref, attempts')); legacy = true; }
+  if (error) { ({ data, error } = await read('id, kind, created_at, to_email, subject, html, ref, attempts, last_error')); legacy = true; }
   if (error) return { sent: 0, pending: null };
   let sent = 0, expired = 0;
   for (const m of ((data || []) as any[]).filter((x: any) => !hold.has(x.id)).slice(0, limit)) {
@@ -530,11 +556,13 @@ export async function drainMailQueue(limit = 40, hold: Set<string> = new Set(), 
       expired++;
       continue;
     }
-    if (!(await claimQueued(m.id))) continue;   // أرسلها المدير أو ألغاها بعد قراءة الدفعة
+    if (!(await claimQueued(m.id, m.last_error))) continue;   // أرسلها المدير أو ألغاها بعد قراءة الدفعة
     const html = rewrite(m);
     const r = await sendCounted(db, m.to_email, m.subject, html, { kind: m.kind === 'notify' ? 'notify' : 'bulk', source: 'leaders-api', ref: m.ref, mailType: m.mail_type ?? mailTypeOf({ kind: m.kind, ref: m.ref, subject: m.subject }), cap: CONFIG.mailDailyCap, key: CONFIG.resendKey, from: CONFIG.mailFrom, alert: alertOps, queued: true, flush: inFlush(), idempotencyKey: queueMailKey(m, html), ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments } : {}), ...(m.headers && typeof m.headers === 'object' ? { headers: m.headers } : {}) });
-    if (r.ok) { sent++; continue; }   // sent_at كُتب بالمطالبة، ويبقى بعد نجاح الإرسال وحده
-    if (r.reason === 'mail_cap' || r.reason === 'mail_share') { await releaseQueued(m.id); break; }   // الحصة: تُستأنف في الساعة التالية
+    // sent_at بعد تأكيد المزوّد وحده، ويعود سبب التعذّر السابق كما كان (المطالبة كانت تشغله مؤقتًا)
+    const prev = queueLastError(m.last_error);
+    if (r.ok) { await markQueuedSent(m.id, prev); sent++; continue; }
+    if (r.reason === 'mail_cap' || r.reason === 'mail_share') { await releaseQueued(m.id, { last_error: prev }); break; }   // الحصة: تُستأنف في الساعة التالية
     const attempts = (m.attempts || 0) + 1;
     await releaseQueued(m.id, { attempts, last_error: r.reason, ...(attempts >= QUEUE_MAX_ATTEMPTS ? { gave_up_at: new Date().toISOString() } : {}) });
   }
@@ -1121,7 +1149,7 @@ export function coordinatorSignInMail(name: string | null, code: string, link: s
     `رمزك ${code} · صالح ${CONFIG.codeMinutes} دقيقة`);
 }
 
-// raters: مقيّمو 360 بانتظار تأكيد المنسق (raters_pending من dashboardFor، أي awaitingFor بشرط صلاحية القائمة ومفتاح 360،
+// raters: مقيّمو 360 بانتظار تأكيد المنسق (ratersPendingFor، أي awaitingFor بشرط صلاحية القائمة ومفتاح 360،
 // تصور المرحلة 1 البند 5). خمسة بحد أعلى، باسم المشارك وصلة المقيّم وحدهما: البريد يُحفظ خارج المنصة فلا بريد المقيّم
 // ولا اسمه، والتفاصيل في اللوحة بعد الدخول. ولا قسم إن لم يكن شيء ينتظر
 export const WEEKLY_RATERS_MAX = 5;

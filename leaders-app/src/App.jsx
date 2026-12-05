@@ -54,6 +54,7 @@ const ExpertPortal = lazyView(() => import('./screens/ExpertPortal.jsx'));
 import AccountSwitch from './AccountSwitch.jsx';
 import Paywall, { AwaitingApproval, seatHold, SponsorshipPending } from './screens/Paywall.jsx';
 import { gateDone, hasAccess, impactOpen } from './gates.js';
+import { labKey } from './lab-key.js';
 import { clearAttribution } from './attribution.js';
 import { UNEXPECTED_ERROR } from '../../supabase/functions/leaders-api/labels.js';
 import SponsorNote from './SponsorNote.jsx';
@@ -507,13 +508,16 @@ function Participant() {
     return () => window.removeEventListener('hashchange', on);
   }, [boot]);
 
-  // المختبر قسم مستقل: يظهر مدخله متى فُتح للمشارك أو لجهته شيء منه
+  // المختبر قسم مستقل: يظهر مدخله متى فُتح للمشارك أو لجهته شيء منه.
+  // يُعاد جلبه متى تغيّر ما يحكم جواب الخادم (labKey في lab-key.js: الحق في البرنامج، ربط الجهة، الاعتماد، الحالة)،
+  // فيظهر بعد الدفع أو رمز الجهة بلا إعادة تحميل، ولا يُجلب مع كل رد «me» لم يتغير فيه شيء من ذلك
   const meId = me?.participant?.id;
+  const labGate = labKey(me);
   const loadLab = useCallback(async () => {
     const r = bootPreload.take('lab') || await call('lab.list');
     setLab(r.success ? { items: r.items, points: r.points } : null);
   }, []);
-  useEffect(() => { if (meId) loadLab(); else setLab(null); }, [meId, loadLab]);
+  useEffect(() => { if (labGate) loadLab(); else setLab(null); }, [labGate, loadLab]);
   const hasLab = !!lab?.items?.length;
   // المنظومة (eco.js): حال المشارك فيها يُجلب بعد الدخول. قبل ترحيلها أو لحساب تجريبي لا يظهر معيّن البوابة أصلًا
   const [eco, setEco] = useState(null);

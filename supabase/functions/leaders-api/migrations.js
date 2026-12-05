@@ -255,6 +255,8 @@ export const MIGRATIONS = [
   '20261204150200_leaders_settle_payment',
   '20261204160000_leaders_decision_queue',
   '20261204160100_leaders_mail_type',
+  '20261205110000_planner_save_trigger_fix',
+  '20261205110100_revoke_excess_grants',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {

@@ -181,7 +181,10 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
   const [listCohorts, setListCohorts] = useState([]);
   const [serverQ, setServerQ] = useState('');
   const [titles, setTitles] = useState({});
+  // آخر بحث طُلب (نجح أو فشل): «حاول مرة أخرى» يعيده نفسه، فلا يُمرَّر حدث النقر مكان نص البحث
+  const lastQ = useRef('');
   const load = useCallback(async (search = '') => {
+    lastQ.current = search;
     setList(null); setError('');
     const r = await L('admin.participants', search ? { search } : {});
     if (!r.success) { setList([]); return setError(r.message); }
@@ -377,7 +380,7 @@ function List({ orgs, canWrite, onOpen, initialStatus }) {
         </tr></thead>
         <tbody>
           {!list ? <tr className="loading-row"><td colSpan={nCols}><Spinner /></td></tr>
-            : error ? <tr><td colSpan={nCols}><div className="la-err">{error} <button className="btn-sm ghost" onClick={load}>حاول مرة أخرى</button></div></td></tr>
+            : error ? <tr><td colSpan={nCols}><div className="la-err">{error} <button className="btn-sm ghost" onClick={() => load(lastQ.current)}>حاول مرة أخرى</button></div></td></tr>
               : !shown.length ? <tr><td colSpan={nCols}>{all.length ? <NoMatch what="مشاركين" /> : <Empty title="لا مشاركين بعد" hint="يظهر هنا كل من يسجل من رابط جهته، ومن تضيفه أنت.">{canWrite && <><button className="btn-sm primary" type="button" onClick={() => setImporting(true)}>أضف مشاركين من قائمة</button><button className="btn-sm ghost" type="button" onClick={() => setAdding(true)}>أضف مشاركًا واحدًا</button></>}</Empty>}</td></tr>
                 : shown.map((p, i) => {
                   const og = orgOf(p);

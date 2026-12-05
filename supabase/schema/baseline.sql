@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261204160100_leaders_mail_type
+-- as-of migration: 20261205110100_revoke_excess_grants
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -7735,8 +7735,14 @@ CREATE OR REPLACE FUNCTION public.planner_notify_workbench()
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-DECLARE pid text := CASE WHEN TG_TABLE_NAME = 'planner_plan_summaries' THEN NEW.project_id ELSE NEW.id END;
+DECLARE pid text;
 BEGIN
+  -- الحقل يُقرأ هنا لا في DECLARE: خطأ في DECLARE لا يلتقطه EXCEPTION أدناه فيُسقط الحفظ
+  IF TG_TABLE_NAME = 'planner_plan_summaries' THEN
+    pid := NEW.project_id;
+  ELSE
+    pid := NEW.id;
+  END IF;
   PERFORM net.http_post(
     url     := 'https://urdgaplsjirwqovpncbn.supabase.co/functions/v1/planner-sync',
     headers := jsonb_build_object('Content-Type', 'application/json',

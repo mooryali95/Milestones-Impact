@@ -124,9 +124,17 @@ describe('التراجع الآلي بعد ترحيل حاجب', () => {
 
 describe('حارس الفحوص الليلية ش11', () => {
   const now = new Date('2026-11-18T12:00:00Z');
-  it('نجاح واحد في 36 ساعة يكفي، وغيابه في الكل يُحمّر', () => {
-    expect(watch({ 'schema-check.yml': '2026-11-17T02:00:00Z', 'backup.yml': null }, now).ok).toBe(true);
+  it('يخضرّ حين ينجح كل فحص في 36 ساعة، وغيابه في الكل يُحمّر', () => {
+    expect(watch({ 'schema-check.yml': '2026-11-17T02:00:00Z', 'backup.yml': '2026-11-18T00:30:00Z', 'restore-drill.yml': '2026-11-17T06:47:00Z' }, now).ok).toBe(true);
     expect(watch({ 'schema-check.yml': '2026-11-16T23:00:00Z', 'backup.yml': '2026-11-15T00:30:00Z', 'restore-drill.yml': null }, now).ok).toBe(false);
+  });
+
+  it('فحص أحمر لا يخفيه نجاح غيره (فحص المخطط أحمر 2026-12 والحارس أخضر)', () => {
+    const r = watch({ 'schema-check.yml': '2026-11-15T02:47:00Z', 'backup.yml': '2026-11-18T00:30:00Z', 'restore-drill.yml': '2026-11-18T06:47:00Z' }, now);
+    expect(r.ok).toBe(false);
+    expect(r.stale).toEqual(['schema-check.yml']);
+    expect(watch({ 'schema-check.yml': '2026-11-17T02:00:00Z', 'backup.yml': null }, now)).toMatchObject({ ok: false, stale: ['backup.yml'] });
+    expect(watch({}, now).ok).toBe(false);
   });
 });
 
