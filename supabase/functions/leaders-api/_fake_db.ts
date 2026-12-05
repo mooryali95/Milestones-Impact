@@ -33,15 +33,16 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
         const out = (Array.isArray(op.value) ? op.value : [op.value]).map((v: Row) => {
           const hit = rows.find((r) => on.every((c) => String(r[c]) === String(v[c])));
           if (hit) { if (!op.skip) Object.assign(hit, structuredClone(v)); return hit; }
-          const added = { id: crypto.randomUUID(), created_at: new Date().toISOString(), ...structuredClone(v) };
+          const added = { id: crypto.randomUUID(), created_at: new Date(Date.now()).toISOString(), ...structuredClone(v) };
           rows.push(added);
           return added;
         });
         return { data: single ? out[0] : out, error: null };
       }
+      // created_at بساعة الاختبار (Date.now) كما يختمه now() في القاعدة، لا بساعة الجدار: الملف الذي يثبّت Date.now يقارن به
       if (op.kind === 'insert' || op.kind === 'upsert') {
         writes.push({ table, kind: op.kind, value: op.value });
-        const added = (Array.isArray(op.value) ? op.value : [op.value]).map((v: Row) => ({ id: crypto.randomUUID(), created_at: new Date().toISOString(), ...structuredClone(v) }));
+        const added = (Array.isArray(op.value) ? op.value : [op.value]).map((v: Row) => ({ id: crypto.randomUUID(), created_at: new Date(Date.now()).toISOString(), ...structuredClone(v) }));
         rows.push(...added);
         return { data: single ? added[0] : added, error: null };
       }
