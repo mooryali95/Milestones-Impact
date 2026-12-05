@@ -139,3 +139,64 @@ Deno.test('حفظ الإعداد: مع التفعيل يُرفض ما دون 100
     } finally { restore(); }
   });
 });
+
+// ── خصم القادم من أداة (ج1، قرار المالك 2026-12-05) ──
+const { access } = await import('./payments.ts');
+// منشأ العضوية من eco_origin: يُركَّب فوق القاعدة المحاكاة
+function withOrigin(origin: string | null, fail = false) {
+  const saved = (db as any).schema;
+  (db as any).schema = (name: string) => ({ ...saved(name), rpc: (fn: string) => Promise.resolve(fail ? { data: null, error: { message: 'no fn' } } : { data: fn === 'eco_origin' ? origin : null, error: null }) });
+  return () => { (db as any).schema = saved; };
+}
+
+Deno.test('خصم القادم من أداة: المعروض والمخصوم واحد على البرنامج وحده، والقياس والقادم من القادة وغير العضو بلا خصم', async () => {
+  for (const [origin, want] of [['planner', 7920], ['sspdf', 7920], ['matrix', 7920], ['leaders', 9900], [null, 9900]] as const) {
+    const t = world({ eco_discount_pct: 20 });
+    const restore = install(t);
+    const unhook = withOrigin(origin);
+    try {
+      const a: any = await access(P);
+      assertEquals([a.prices.program, a.prices.assessment], [want, 150], String(origin));
+      assertEquals(a.prices.discount ?? null, want === 7920 ? { pct: 20, program_was: 9900 } : null, String(origin));
+      await withCreem(ok, async (calls) => {
+        await checkout(P, { item: 'program' });
+        await checkout(P, { item: 'assessment' });
+        assertEquals(calls.map((c) => c.body.custom_price), [want, 150], String(origin));
+      });
+      assertEquals(t.payments.map((x) => x.amount_cents), [want, 150]);
+    } finally { unhook(); restore(); }
+  }
+});
+
+Deno.test('خصم القادم من أداة: صفر أو عمود غائب أو تعذّر القراءة أو دفع مطفأ يعني السعر كما هو، ولا ينزل المخصوم عن حد Creem', async () => {
+  for (const [over, fail] of [[{ eco_discount_pct: 0 }, false], [{}, false], [{ eco_discount_pct: 20 }, true], [{ eco_discount_pct: 20, enabled: false }, false]] as const) {
+    const restore = install(world(over));
+    const unhook = withOrigin('planner', fail);
+    try {
+      const a: any = await access(P);
+      assertEquals([a.prices.program, a.prices.discount ?? null], [9900, null], JSON.stringify(over));
+    } finally { unhook(); restore(); }
+  }
+  const restore = install(world({ eco_discount_pct: 90, program_cents: 500 }));
+  const unhook = withOrigin('planner');
+  try { assertEquals(((await access(P)) as any).prices.program, MIN_PRICE_CENTS); } finally { unhook(); restore(); }
+});
+
+Deno.test('إعداد الخصم: يُحفظ عدد صحيح من 0 إلى 90، ويُرفض ما سواه، وغيابه من الطلب لا يمسه', async () => {
+  const base = { enabled: false, assessment_product: 'prod_a', program_product: 'prod_p', assessment_cents: 150, program_cents: 9900 };
+  const t = world({ eco_discount_pct: 20, enabled: false });
+  const restore = install(t);
+  try {
+    await withCreem(ok, async () => {
+      await adminSettings(ADMIN, base);
+      assertEquals(t.payment_settings[0].eco_discount_pct, 20);
+      await adminSettings(ADMIN, { ...base, eco_discount_pct: 15 });
+      assertEquals(t.payment_settings[0].eco_discount_pct, 15);
+      for (const bad of [-1, 91, 12.5, 'x']) {
+        const e: any = await assertRejects(() => adminSettings(ADMIN, { ...base, eco_discount_pct: bad }));
+        assertEquals(e.code, 'pay_discount');
+      }
+      assertEquals(t.payment_settings[0].eco_discount_pct, 15);
+    });
+  } finally { restore(); }
+});
