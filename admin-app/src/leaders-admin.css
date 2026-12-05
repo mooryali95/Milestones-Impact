@@ -987,6 +987,9 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .ct-what { flex: 1 1 180px; font-size: .86rem; }
 .ct-row > .ct-state { display: flex; flex-wrap: wrap; gap: 4px; }
 .ct-load { flex: 2 1 220px; }
+/* أدوار فريق الدفعة (فرق الخبراء، المرحلة 1): الشارة ومنتقي الدور واعتماد النائب في سطر العضو، وتفعيل الاطلاع */
+.ct-row > .ct-role { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; flex: 1 1 100%; }
+.ct-enable { gap: 4px 10px; flex-wrap: wrap; }
 .ct-warn { color: var(--st-warn-text); font-weight: 600; }
 .ct-fs { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 8px; min-width: 0; }
 .ct-fs legend { font-weight: 700; font-size: .86rem; padding: 0 4px; color: var(--ink); }

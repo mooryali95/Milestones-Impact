@@ -1,12 +1,14 @@
 // ════════════════════════════════════════════════════════════════
 // وثيقة المبادرة عند مستشار المشارك (R2، القسم 11): قراءتها، ومراجعتها بالقرار نفسه الذي تتخذه الإدارة
 // ════════════════════════════════════════════════════════════════
-// الخادم (xp.capstone-review) يتحقق أن الخبير المستشار الفعلي، ويحسم نوع الإعادة المتاحة، ودرجة القبول تغذي مكون المشروع.
+// الخادم (xp.capstone-review) يتحقق أن الخبير مقرِّر المبادرة (المستشار الفعلي، أو نائب قائد الفريق المعتمد حيث يقرّر القائد)،
+// ويحسم نوع الإعادة المتاحة، ودرجة القبول تغذي مكون المشروع. عضو فريق الدفعة يطّلع ولا يقرّر (فرق الخبراء، المرحلة 1).
 import React, { useEffect, useState } from 'react';
 import { xpCall } from '../api.js';
 import { POPUP_BLOCKED } from '../ui.jsx';
 import { acceptAskAr, DECISION_ASK_AR, decisionSummaryAr, docScaleAr, RUBRIC, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
+import { notDeciderReason } from '../xp-team.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
@@ -314,8 +316,10 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   const [reasons, setReasons] = useState({});
   // اختيارك لكل بعد لحظة ظهر لك الرأي الآلي: يُثبَّت مرة ويُرسل مع القرار (ai_first)، فلا يمحو تعديلُك بعد رؤيته الاختلافَ الذي كان
   const [first, setFirst] = useState({});
+  // دور الخبير في المبادرة (فرق الخبراء، المرحلة 1): من لا يقرّر يرى لوحة القراءة وحدها مع سطر السبب
+  const [team, setTeam] = useState(null);
   useEffect(() => { setFirst((f) => pinFirst(ai, scores, f)); }, [ai, scores]);
-  const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on() && r?.success) { setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); setPriority(r.doc?.meta?.track?.priority || null); setEndorse(r.sponsor_endorsement === true); setReqPanel(r.change_request || null); setAi(r.ai || null); if (Array.isArray(r.rubric) && r.rubric.length) setRubric(r.rubric); } }, () => null);
+  const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on() && r?.success) { setTeam(r.my_role ? { my_role: r.my_role, can_decide: r.can_decide, reason: r.reason || null } : null); setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); setPriority(r.doc?.meta?.track?.priority || null); setEndorse(r.sponsor_endorsement === true); setReqPanel(r.change_request || null); setAi(r.ai || null); if (Array.isArray(r.rubric) && r.rubric.length) setRubric(r.rubric); } }, () => null);
   useEffect(() => { let on = true; load(() => on); return () => { on = false; }; }, [pid]);
   const missing = rubric.filter((r) => !scores[r.key]).map((r) => r.title);
   const noReason = reasonsMissing(ai, scores, reasons, first);
@@ -339,6 +343,14 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   };
   const sendLabel = decision === 'accept' ? 'اقبل الوثيقة' : decision === 'request' ? CHANGE_REQUEST_AR.send : 'أعدها بملاحظتك';
   const noteLabel = decision === 'accept' ? 'ملاحظتك للمشارك (اختيارية)' : decision === 'request' ? CHANGE_REQUEST_AR.reason : 'ما الذي يحسّنه المشارك (إلزامي)';
+  const readOnly = notDeciderReason(team);
+  if (readOnly) return (
+    <div className="stack" style={{ gap: 8 }} aria-label="وثيقة المبادرة للاطلاع" data-testid="review-read-only">
+      <p className="alert info small" role="note">{readOnly}</p>
+      <VersionChanges changes={changes} />
+      <div className="row"><button type="button" className="link small" onClick={onClose}>إغلاق</button></div>
+    </div>
+  );
   return (
     <div className="stack" style={{ gap: 8 }} aria-label="مراجعة وثيقة المبادرة">
       {/* نوع المبادرة (م6) وسمًا للسياق وحده: لا يغيّر المعيار ولا الدرجة */}

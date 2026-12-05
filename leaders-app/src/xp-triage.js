@@ -35,6 +35,8 @@ export function waitAgeAr(days) {
 /** إجراء بطاقة «ينتظرني» بنوعها: review يُقيَّم في قسم «للقراءة»، offer في «طلبات بانتظار ردك»، وغيرهما في ملف المشارك */
 export function waitingAction(item) {
   if (item.type === 'offer') return { kind: 'anchor', anchor: 'xp-offers', label: 'ردّ' };
+  // فرق الخبراء (المرحلة 1): مبادرة يطّلع عليها ولا يقرّر فيها تُربط بالقسم نفسه بـ«اطّلع»
+  if (item.type === 'capstone' && item.can_decide === false) return { kind: 'anchor', anchor: 'xp-reviews', label: 'اطّلع' };
   if (item.type === 'model' || item.type === 'capstone') return { kind: 'anchor', anchor: 'xp-reviews', label: 'قيّم' };
   if (item.type === 'peer') return { kind: 'anchor', anchor: 'xp-peer', label: 'أكّد' };
   return { kind: 'file', label: 'افتح الملف' };

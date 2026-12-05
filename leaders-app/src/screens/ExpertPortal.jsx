@@ -48,6 +48,7 @@ import { filterRoster, GROUP_BY_AR, groupRoster, rosterFacets } from '../roster-
 import CohortMap from './CohortMap.jsx';
 import ParticipantsDownload from '../ParticipantsDownload.jsx';
 import { cohortAr, daysObjAr, participantsAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { showReviews, teamCounts } from '../xp-team.js';
 
 // الكتاب الأم لأعضاء لجنتي المحتوى والقياس: القارئ المشترك مع اللوحة، يُحمَّل عند فتحه فقط
 // ملف الكتاب الأم بعد نشر أحدث: محاولة ثانية ثم إعادة تحميل واحدة (shared/ui/lazy-retry.js)
@@ -288,7 +289,16 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
   useEffect(() => { if (!initial || rev) load(); }, [rev]);
   const changed = () => (onChanged ? onChanged() : load());
   if (canRetry(d)) return <SectionRetry title="راجع" res={d} onRetry={load} />;
-  if (!d?.success || !d.advisor) return null;
+  if (!showReviews(d)) return null;
+  // فرق الخبراء (المرحلة 1): «للاطلاع» عدد منفصل عن «بانتظار قراري»، ولا يدخل العدّ القائم ولا الصندوق
+  const team = teamCounts(d);
+  if (!d.advisor) return (
+    <section className="card stack" aria-labelledby="xp-reviews">
+      <h2 className="as-h3" id="xp-reviews">مبادرات فريقي</h2>
+      <p className="small muted" data-testid="xp-team-read">{team.line}</p>
+      <XpBulk onChanged={changed} />
+    </section>
+  );
   const refCount = new Set([...(d.items || []), ...(d.capstones || [])].filter((x) => x.referred).map((x) => x.participant_id)).size;
   const keep = (x) => !onlyRef || !!x.referred || x.status !== 'submitted';
   const { groups, gates } = readingList(d.items.filter(keep));
@@ -367,6 +377,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
         {[[false, REFERRED_AR.all], [true, `${REFERRED_AR.filter} · ${refCount}`]].map(([k, l]) => <button key={String(k)} type="button" role="radio" aria-checked={onlyRef === k} className={onlyRef === k ? 'on' : ''} onClick={() => { setOnlyRef(k); setOpen(null); }}>{l}</button>)}
       </div>}
       {!waiting && <p className="muted small">لا شيء ينتظر القراءة الآن.</p>}
+      {team && <p className="small muted" data-testid="xp-team-read">مبادرات فريقي: بانتظار قراري <bdi>{d.capstones_counted ?? caps.length}</bdi> · {team.line}</p>}
       {/* وثيقة المبادرة المسلّمة بوابة (R2، القسم 11): تُقرأ وتُقبل بالمعيار أو تُعاد من هنا أو من ملف المشارك */}
       {caps.length > 0 && <div className="stack" style={{ gap: 6 }}><b className="small">وثائق مبادرات بانتظار مراجعتك</b>{caps.map((c) => (
         <div key={c.participant_id} className="xpp-torate">
