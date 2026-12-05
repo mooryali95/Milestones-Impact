@@ -162,3 +162,10 @@ export function whatsappUrl(phone) {
 export const money = (cents, cur = 'USD') => (cents == null ? '' : `${(Number(cents) / 100).toFixed(2)} ${cur || 'USD'}`);
 /** رابط الطلب في لوحة Creem لما لا يصلنا (الرسوم والإيصال) */
 export const creemOrderUrl = (pay) => (pay?.order_id ? `https://www.creem.io/dashboard/orders/${encodeURIComponent(pay.order_id)}` : null);
+
+/** خصم القادم من أداة (المرحلة ج1): نسبة الإعداد، من 0 إلى 90، وغير الصحيح صفر */
+export const ecoPct = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 ? Math.min(n, 90) : 0; };
+/** الأدوات التي يُخصم لمن دخل المنظومة منها. القادة نفسها ليست منها */
+export const ECO_DISCOUNT_ORIGINS = ['planner', 'sspdf', 'matrix'];
+/** السعر بعد الخصم بالوحدة الصغرى، ولا ينزل عن أدنى ما تقبله بوابة الدفع (min) */
+export const ecoDiscounted = (cents, pct, min = 100) => { const p = ecoPct(pct); return p ? Math.max(min, Math.round(Number(cents) * (100 - p) / 100)) : Number(cents); };

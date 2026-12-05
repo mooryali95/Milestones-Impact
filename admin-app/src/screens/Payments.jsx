@@ -56,7 +56,7 @@ function CreemLine({ c, id }) {
 function SettingsCard({ d, canWrite, reload }) {
   const { toast, confirm } = useUI();
   const s = d.settings;
-  const [v, setV] = useState({ assessment_product: s.assessment_product || '', program_product: s.program_product || '', assessment: (s.assessment_cents / 100).toString(), program: (s.program_cents / 100).toString() });
+  const [v, setV] = useState({ assessment_product: s.assessment_product || '', program_product: s.program_product || '', assessment: (s.assessment_cents / 100).toString(), program: (s.program_cents / 100).toString(), eco: String(s.eco_discount_pct ?? 0) });
   const [notify, setNotify] = useState(() => ({ ...(s.notify || {}) }));
   const [busy, setBusy] = useState(false);
   const [check, setCheck] = useState(s.creem_check || null);
@@ -72,7 +72,8 @@ function SettingsCard({ d, canWrite, reload }) {
     if (enabled && !s.enabled && !(await confirm('تفعيل الدفع يجعل القياس والبرنامج مدفوعين لكل مشارك جديد غير مرعي من جهة. المشاركون الحاليون معفون. تفعّل؟'))) return;
     setBusy(true);
     const r = await L('admin.payment-settings', { enabled, assessment_product: v.assessment_product, program_product: v.program_product,
-      assessment_cents: Math.round(Number(v.assessment) * 100), program_cents: Math.round(Number(v.program) * 100), notify });
+      assessment_cents: Math.round(Number(v.assessment) * 100), program_cents: Math.round(Number(v.program) * 100), notify,
+      ...(s.eco_discount_pct == null ? {} : { eco_discount_pct: Math.round(Number(v.eco)) }) });
     setBusy(false);
     if (r.success && r.creem_check) setCheck(r.creem_check);
     const note = r.success && anyUnreachable(r.creem_check) ? '. تعذّر التحقق من Creem الآن' : '';
@@ -100,6 +101,12 @@ function SettingsCard({ d, canWrite, reload }) {
         <label>سعر البرنامج (USD)<input dir="ltr" inputMode="decimal" value={v.program} disabled={!canWrite} onChange={(e) => setV({ ...v, program: e.target.value })} /></label>
         <div className="pay-creem-cell" data-product="program"><CreemLine c={check?.program} id={s.program_product} /></div>
       </div>
+      {s.eco_discount_pct != null && (
+        <div className="pay-form" data-eco-discount>
+          <label>خصم القادم من أداة على البرنامج (%)<input dir="ltr" inputMode="numeric" value={v.eco} disabled={!canWrite} onChange={(e) => setV({ ...v, eco: e.target.value })} /></label>
+          <p className="la-muted small">لمن دخل المنظومة أول مرة من المخطِّط أو <bdi>SSPDF</bdi> أو المصفوفة. صفر يطفئ الخصم، والقياس خارجه.</p>
+        </div>
+      )}
       <p className="la-muted small" data-price-help>هذا هو السعر الذي يراه المتدرب، وهو ما يخصمه Creem قبل الضريبة. لا يُستعمل سعر المنتج في Creem.</p>
       <h3>بريد الدفع</h3>
       <><p className="la-muted small">كل بريد مغلق حتى تفتحه، والمفتوح يُرسل آليًا.</p><details className="la-more small muted"><summary>كيف يعمل؟</summary><p>كل بريد مغلق حتى تفتحه. المفتوح يُرسل آليًّا ويُحسب من سقف البريد اليومي. تذكير من لم يكمل الدفع فعل يدوي من صفحة العملية ولا مفتاح له.</p></details></>
