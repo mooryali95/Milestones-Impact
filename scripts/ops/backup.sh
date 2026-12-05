@@ -2,10 +2,10 @@
 # النسخ الاحتياطي خارج GitHub بأمر واحد (D09): يشغله backup.yml ليليًا، ويشغله المالك من جهازه أثناء حجب Actions.
 #   SUPABASE_DB_URL=... BACKUP_PUBLIC_KEY=age1... R2_ACCOUNT_ID=... R2_ACCESS_KEY_ID=... \
 #   R2_SECRET_ACCESS_KEY=... R2_BUCKET=mi-backups scripts/ops/backup.sh
-# يفرّغ مخططات leaders وpublic وauth (ومعها دلو leaders-private إن وُجد SUPABASE_SERVICE_ROLE_KEY)،
+# يفرّغ مخططات leaders وpublic وauth وsspdf (ومعها دلو leaders-private إن وُجد SUPABASE_SERVICE_ROLE_KEY)،
 # ويشفّر عند المصدر بالمفتاح العام (لمستلم أو أكثر) فلا يحمل المشغّل ما يفك التشفير، ويرفع إلى R2 مع بيان بالبصمات
 # وعدد الصفوف يقارنه تمرين الاستعادة. المفتاح الخاص عند المالك في مكانين خارج GitHub وCloudflare.
-# خيارات البيئة: BACKUP_SCHEMAS (افتراضيًا leaders,public,auth)، وBACKUP_EXCLUDE_DATA (جداول بلا صفوف، افتراضيًا
+# خيارات البيئة: BACKUP_SCHEMAS (افتراضيًا leaders,public,auth,sspdf؛ sspdf منذ OPS-N02 لأن SSPDF عاد إلى الخدمة 2026-11-29)، وBACKUP_EXCLUDE_DATA (جداول بلا صفوف، افتراضيًا
 # leaders.guidance_messages)، وBACKUP_PREFIX (daily، أو archive لتفريغ مرة واحدة
 # مثل مخطط sspdf في D13)، وBACKUP_OUT (مجلد تبقى فيه النسخ المشفرة، افتراضيًا مجلد مؤقت يُحذف).
 # وBACKUP_TABLES (جداول مؤهلة بمخططها مفصولة بفاصلة) مع BACKUP_LABEL: نسخة الجداول التي يمسها ترحيل قبل تطبيقه
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 : "${SUPABASE_DB_URL:?SUPABASE_DB_URL مطلوب (Session pooler)}"
-SCHEMAS="${BACKUP_SCHEMAS:-leaders,public,auth}"
+SCHEMAS="${BACKUP_SCHEMAS:-leaders,public,auth,sspdf}"
 PREFIX="${BACKUP_PREFIX:-daily}"
 # اسم كل كائن فريد بلحظة تشغيله: daily/ تحت قفل احتفاظ يمنع الكتابة فوق كائن قائم (409 ObjectLockedByBucketPolicy)،
 # فكان الاسم باليوم وحده يُفشل كل تشغيل ثانٍ في اليوم (ops-2: نسخة ما قبل الترحيل، أو إعادة تشغيل فاشل). latest.json يدل على الأحدث
@@ -153,6 +153,14 @@ if [ "$PREFIX" = daily ]; then
     'leaders.audit_log', (select count(*) from leaders.audit_log),
     'public.contact_requests', (select count(*) from public.contact_requests),
     'auth.users', (select count(*) from auth.users))")"
+  # sspdf (OPS-N02): تعريفه ليس في الترحيلات فجداوله تُعدّ كلها من الفهرس لا من قائمة مكتوبة، فيتحقق التمرين من كل جدول فيه
+  case ",$SCHEMAS," in *,sspdf,*)
+    SSPDF_ROWS="$(pgtool psql "$SUPABASE_DB_URL" -At -v ON_ERROR_STOP=1 -c "select coalesce(json_object_agg(n.nspname || '.' || c.relname,
+        (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', n.nspname, c.relname), false, true, '')))[1]::text::bigint
+        order by c.relname), '{}'::json)
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'sspdf' and c.relkind in ('r', 'p')")"
+    ROWS="$(node -e "console.log(JSON.stringify({ ...JSON.parse(process.argv[1]), ...JSON.parse(process.argv[2] || '{}') }))" "$ROWS" "$SSPDF_ROWS")" ;;
+  esac
 fi
 encrypt "$dump"
 files=("$dump.$EXT")
