@@ -9,11 +9,12 @@ import { audit, db, Fail } from './core.ts';
 import type { Admin } from './admin.ts';
 import { BULK_ACTIONS, BULK_IDS_MAX, BULK_MAX, BULK_NAMES_MAX, BULK_REFUSED_AR, BULK_XP_ACTIONS } from './capstone-bulk.js';
 import { canDecide } from './logic.js';
+import { NOT_DECIDER_AR } from './labels.js';
 
 type Body = Record<string, any>;
 export type BulkActor = { kind: 'admin'; admin: Admin } | { kind: 'xp'; expert: { id: string; email: string; full_name?: string | null; status?: string | null; roles?: string[] | null } };
 type Item = { id: string; name: string | null };
-type Skip = Item & { reason: string };
+type Skip = Item & { reason: string; why?: string };
 
 const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 const cleanIds = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(String).filter(isUuid))].slice(0, BULK_IDS_MAX);
@@ -90,14 +91,14 @@ async function eligibility(actor: BulkActor, action: string, items: Item[]) {
     // journey-guard: xp.capstones-bulk خارج XP_NO_JOURNEY، فيرفض الموجّه من لا خدمة رحلة له قبل الوصول هنا
     // نطاق المبادرات (فرق الخبراء، المرحلة 1): مشاركوه وفريق دفعاته المفعّلة، والأدوار للمجموعة كلها بحساب مجمّع واحد.
     // من يطّلع ولا يقرّر يُستثنى بحالته not_decider، غير forbidden (خارج النطاق)
-    const { myTeamParticipantIds } = await import('./advisor.ts');
+    const { myTeamParticipantIds, notDeciderAr } = await import('./advisor.ts');
     const mine = new Set(await myTeamParticipantIds(actor.expert.id));
     const inScope = items.filter((x) => mine.has(x.id) || (skipped.push({ id: x.id, name: null, reason: 'forbidden' }), false));
     const roles = await rolesOf(actor, inScope.map((x) => x.id));
     pool = inScope.filter((x) => {
       const r = roles.get(x.id)?.role ?? null;
       if (canDecide(r)) return true;
-      skipped.push({ id: x.id, name: r ? x.name : null, reason: r ? 'not_decider' : 'forbidden' });
+      skipped.push({ id: x.id, name: r ? x.name : null, reason: r ? 'not_decider' : 'forbidden', ...(r ? { why: notDeciderAr(roles.get(x.id)) } : {}) });
       return false;
     });
   }
@@ -170,7 +171,7 @@ export async function bulk(actor: BulkActor, b: Body) {
   // خارج نطاق الخبير: 403 لكل بند في التنفيذ (مرة، في الطلب الأول)، ولا يُمس
   if (offset === 0) for (const s of skipped.filter((x) => x.reason === 'forbidden')) failed.push({ id: s.id, name: null, error: 'ليست من مشاركيك', code: 403 });
   // يطّلع ولا يقرّر: 403 not_decider لكل بند في التنفيذ (مرة)، ولا يُمس
-  if (offset === 0) for (const s of skipped.filter((x) => x.reason === 'not_decider')) failed.push({ id: s.id, name: s.name, error: 'للاطلاع: القرار فيها لغيرك', code: 403 });
+  if (offset === 0) for (const s of skipped.filter((x) => x.reason === 'not_decider')) failed.push({ id: s.id, name: s.name, error: s.why || NOT_DECIDER_AR.reviewer, code: 403 });
   // المستشار: يُعاد فحص الدور قبل الفعل بحساب مجمّع واحد للنافذة (initiativeRolesFor)، ثم بوابة القرار لكل بند على الخريطة
   const windowRoles = actor.kind === 'xp' ? await rolesOf(actor, window.map((x) => x.id)) : null;
   let done = 0, stillEligible = 0;

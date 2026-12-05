@@ -232,7 +232,9 @@ export async function reviews(e: any) {
   if (!journeyApproved(e)) return { success: true, items: [], advisor: false };
   const ids = await myParticipantIds(e.id);
   // عضو فريق بلا مشاركين يقرّر لهم: «للاطلاع» وحده
-  if (!ids.length) return { success: true, items: [], advisor: false, to_read: await toReadCount(e, []) };
+  if (!ids.length) return { success: true, items: [], advisor: false, ...(await toReadCount(e, [])) };
+  // للاطلاع وللقرار بالتوازي مع قراءات الطابور، لا بعدها (لا يرمي: تعذّره null)
+  const team = toReadCount(e, ids);
   // كان الاستعلام يطلب learning_models.rubric، وهو عمود لا وجود له، فيفشل ويُبتلع خطؤه وتظهر القائمة فارغة دائمًا:
   // المستشار لا يرى ما ينتظر تقييمه. المعيار من labels.js (RUBRIC_SCALE) لا من القاعدة. وخطأ القراءة يُقال ولا يُبتلع.
   // H12/NEW-2: كان سقف المئتين صامتًا ويشمل المقروء والمعاد، فيُنقص ما ينتظر القراءة دون أن يُقال. الآن المنتظر وحده
@@ -273,8 +275,8 @@ export async function reviews(e: any) {
   const items = [...pendMine.map(tag), ...(recent.data || [])];
   const shown = pendMine.length;
   const capsShown = (caps.data || []).length;
-  const to_read = await toReadCount(e, ids);
-  return { success: true, advisor: true, supervisor, items, capstones: (caps.data || []).map(tag), to_read,
+  const { to_read, to_decide } = await team;
+  return { success: true, advisor: true, supervisor, items, capstones: (caps.data || []).map(tag), to_read, to_decide,
     pending_total: pend.count ?? shown, pending_shown: shown, capstones_total: caps.count ?? capsShown,
     pending_counted: pendCounted ?? (pend.count ?? shown), capstones_counted: capsCounted ?? (caps.count ?? capsShown) };
 }
@@ -370,11 +372,19 @@ export const teamOpen = (c: any) => !!c && c.team_enabled === true && c.status !
 export async function myTeamParticipantIds(expertId: string, own?: string[]): Promise<string[]> {
   const base = own ?? await myParticipantIds(expertId);
   const busy = () => { throw new Fail(TEAM_BUSY, 503, 'busy'); };
-  const [{ rows }, allCohorts] = await Promise.all([
+  // فحص رخيص أولًا: الدفعات المفعّلة وحدها وعضويته، فمن ليس في فريق مفعّل (الغالب) لا يقرأ الدفعات كلها ولا التسجيلات.
+  // قبل الترحيل (لا عمود team_enabled) لا دفعة مفعّلة
+  const [{ rows }, enabled] = await Promise.all([
     teamMembershipsOf({ expertId }),
-    all((f, t) => db.from('cohorts').select('*').order('id').range(f, t)).catch(busy),
+    db.from('cohorts').select('*').eq('team_enabled', true).then((r: any) => {
+      if (r.error) { if (missingColumn(r.error)) return [] as any[]; busy(); }
+      return (r.data || []) as any[];
+    }),
   ]);
   const member = new Set(rows.map((m: any) => m.cohort_id));
+  if (!enabled.some((c: any) => teamOpen(c) && (c.advisor_expert_id === expertId || member.has(c.id)))) return base;
+  // انتماء غير المسجَّلين يحتاج الدفعات كلها (cohortOf)، فتُقرأ حين يوجد فريق مفعّل وحده
+  const allCohorts = await all((f, t) => db.from('cohorts').select('*').order('id').range(f, t)).catch(busy);
   const mine = allCohorts.filter((c: any) => teamOpen(c) && (c.advisor_expert_id === expertId || member.has(c.id)));
   if (!mine.length) return base;
   const orgs = [...new Set(mine.map((c: any) => c.organization_id).filter(Boolean))] as string[];
@@ -426,7 +436,11 @@ export async function initiativeRoleOf(e: any, p: { id: string; organization_id?
 export function notDeciderAr(x: InitiativeRole | null | undefined): string {
   if (!x?.role) return OUT_OF_SCOPE_AR;
   if (x.role === 'deputy') return NOT_DECIDER_AR.deputy;
+  if (x.role === 'deputy_approved' && x.via === 'group') return NOT_DECIDER_AR.group;
   if (x.lead_of_group) return NOT_DECIDER_AR.lead_group;
+  // من يقرّر فعلًا: خبير المجموعة أو المشرف العام، و«قائد الفريق» حين يكون القرار على مستوى الدفعة وحده
+  if (x.via === 'group') return NOT_DECIDER_AR.group;
+  if (x.via === 'fallback') return NOT_DECIDER_AR.fallback;
   return NOT_DECIDER_AR.reviewer;
 }
 
@@ -445,24 +459,30 @@ export async function decisionGate(e: any, p: any, session = 'xp', role?: Initia
 
 // «للاطلاع» (فرق الخبراء، المرحلة 1): عدد الوثائق المقدَّمة لمشاركي فريقه الذين لا يقرّر فيهم. عدد منفصل لا يدخل
 // capstones_counted ولا التذكيرات ولا الملخص. تعذّره لا يُسقط «للقراءة»: يُرد null ويُسجَّل، ولا يوسّع نطاقًا
-async function toReadCount(e: any, own: string[]): Promise<number | null> {
+// to_decide: ما ينتظر قرار النائب المعتمد في مشاركي الدفعة (عدد منفصل كذلك، فلا يُعدّ طابور القائد مرتين)
+async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | null; to_decide: number | null }> {
   try {
     const mine = new Set(own);
     const extra = (await myTeamParticipantIds(e.id, own)).filter((id) => !mine.has(id));
-    if (!extra.length) return 0;
+    if (!extra.length) return { to_read: 0, to_decide: 0 };
     // counting-exempt: صفوف مشاركي الفريق لتحديد الدور، لا عدّ
     const people = await allFor(extra, () => db.from('participants').select('id, organization_id, is_demo').order('id'), 'id');
     const roles = await initiativeRolesFor(e, people);
     const read = extra.filter((id) => roles.get(id)?.role && !canDecide(roles.get(id)!.role));
-    let n = 0;
-    for (let i = 0; i < read.length; i += 150) {
-      const { count, error } = await db.from('capstones').select('participant_id', { count: 'exact', head: true }).in('participant_id', read.slice(i, i + 150)).eq('status', 'submitted');
-      if (error) throw error;
-      n += count || 0;
-    }
-    return n;
+    const decide = extra.filter((id) => roles.get(id)?.role === 'deputy_approved');
+    const submitted = async (ids: string[]) => {
+      let n = 0;
+      for (let i = 0; i < ids.length; i += 150) {
+        const { count, error } = await db.from('capstones').select('participant_id', { count: 'exact', head: true }).in('participant_id', ids.slice(i, i + 150)).eq('status', 'submitted');
+        if (error) throw error;
+        n += count || 0;
+      }
+      return n;
+    };
+    const [to_read, to_decide] = await Promise.all([submitted(read), submitted(decide)]);
+    return { to_read, to_decide };
   } catch (err) {
     console.error('xp to_read:', (err as Error)?.message || err);
-    return null;
+    return { to_read: null, to_decide: null };
   }
 }

@@ -1266,6 +1266,8 @@ export async function cohortGroupSave(a: Admin, b: Body) {
       const { fallbackAdvisorId } = await import('./fallback-advisor.ts');
       if ((await fallbackAdvisorId().catch(() => null)) === adv) info = SUPERVISOR_ALSO_JUDGE_AR;
     }
+    // خبير المجموعة لا يكون نائبًا: نائب الدفعة الذي يُعيَّن هنا يعود عضو اطلاع ويسقط اعتماده (team.ts onGroupAdvisorSet)
+    if (adv) { const { onGroupAdvisorSet } = await import('./team.ts'); await onGroupAdvisorSet(a, c, adv); }
     const up = await db.from('cohort_groups').update({ advisor_expert_id: adv }).eq('id', b.id).eq('cohort_id', c.id).select('*').maybeSingle();
     if (up.error) throw new Fail('تعذّر حفظ خبير المجموعة الآن، حاول بعد قليل', 503, 'busy');
     if (!up.data) throw new Fail('المجموعة غير موجودة', 404);

@@ -176,3 +176,26 @@ Deno.test('سحب أهلية النائب يُسقط اعتماده (eligibility
   assertEquals(row(tables, DEP)?.deputy_approved_at, null);
   assertEquals(audits(tables, 'team.deputy-revoke')[0].after.auto, 'eligibility');
 });
+
+Deno.test('النائب يصير خبير مجموعة (حفظ المجموعة أو teamAdd group): يعود عضو اطلاع ويسقط اعتماده بتدقيق group_assigned', async () => {
+  const { tables } = world({ team: [{ expert_id: DEP, team_role: 'deputy', deputy_assigned_by: 'boss@example.test', deputy_approved_by: 'x@example.test', deputy_approved_at: '2026-12-01T00:00:00Z' }] });
+  await withNet(() => P.cohortGroupSave(ADMIN, { cohort_id: C, id: U(50), advisor_expert_id: DEP }));
+  assertEquals(row(tables, DEP)?.team_role, 'reviewer');
+  assertEquals(row(tables, DEP)?.deputy_approved_at, null);
+  assert(audits(tables, 'team.deputy-revoke').some((x) => x.after.auto === 'group_assigned'));
+  const w2 = world({ team: [{ expert_id: DEP, team_role: 'deputy', deputy_assigned_by: 'boss@example.test' }] });
+  w2.tables.cohort_groups[0].advisor_expert_id = null;
+  await withNet(() => TM.teamAdd(ADMIN, { cohort_id: C, expert_id: DEP, role: 'advisor', scope: 'group', group_id: U(50) }));
+  assertEquals(row(w2.tables, DEP)?.team_role, 'reviewer');
+});
+
+Deno.test('اعتماد النائب: يُرفض إن صار خبير مجموعة، ولا يُكتب إن تغيّر المُسنِد بعد القراءة، وقبل التفعيل يُقال إنه غير نافذ', async () => {
+  const { tables } = world({ team: [{ expert_id: GRP, team_role: 'deputy', deputy_assigned_by: 'boss@example.test' }, { expert_id: DEP, team_role: 'deputy', deputy_assigned_by: 'boss@example.test' }] });
+  assertEquals(await codeOf(TM.deputyApprove(ADMIN2, { cohort_id: C, expert_id: GRP, approve: true })), '409:is_group_advisor');
+  const r: any = await TM.deputyApprove(ADMIN2, { cohort_id: C, expert_id: DEP, approve: true });
+  assert(r.approved);
+  assertEquals(r.effective, false);
+  const t = await TM.cohortTeam({ cohort_id: C }, ADMIN);
+  assertEquals((t as any).rows.find((x: any) => x.expert_id === DEP)?.decides_for, 0, 'الفريق غير مفعّل: النائب لا يقرّر');
+  assert(tables.cohort_experts.length > 0);
+});

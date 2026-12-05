@@ -156,7 +156,8 @@ export function finalPartialNote({ unmeasured = [], before = false, coverage = n
 
 // سطر الاعتماد في صفحة المبادرة (المرحلة 5، قرار المالك 4): «اعتمدها {الاسم} ({الصفة}) في {التاريخ} · {فردي|ضمن دفعة}».
 // الإدارة بلا اسم بصفتها وحدها، والتلقائي بلا فاعل. date: التاريخ منسقًا من الواجهة
-export const APPROVAL_ROLE_AR = Object.freeze({ admin: 'الإدارة', advisor: 'المستشار', supervisor: 'المشرف العام', sponsor: 'الراعي', system: 'تلقائيًا' });
+// deputy: سطر الاعتماد في شاشة الإدارة وحدها، فلا يُنسب اعتماد النائب إلى الإدارة
+export const APPROVAL_ROLE_AR = Object.freeze({ admin: 'الإدارة', deputy: DECIDER_AR.deputy, advisor: 'المستشار', supervisor: 'المشرف العام', sponsor: 'الراعي', system: 'تلقائيًا' });
 export const APPROVAL_METHOD_LINE_AR = Object.freeze({ single: 'فردي', waived: 'فردي', bulk: 'ضمن دفعة', auto: 'تلقائي بعد المهلة', sponsor: 'بتأييد الراعي' });
 export function approvalLineAr(a, date = '') {
   if (!a) return '';
