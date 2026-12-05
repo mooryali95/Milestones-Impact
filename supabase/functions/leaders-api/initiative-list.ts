@@ -6,6 +6,7 @@
 // المكلف (الاسم والمتابعة والإشعار ومن قرر والجاهزية الحية وحالة الإدارة) للصفحة وحدها.
 // النطاق: admin يرى الكل، وxp مشاركي الخبير وحدهم (myParticipantIds) ولا يقرأ org من الجسم.
 // الوضع القديم (بلا page في الجسم): ما بدأ وحده (صف وثيقة أو بطاقة) بسقف CAPSTONE_LIST_CAP، فتبقى PlatformHealth وPalette كما هي.
+import { missingColumn } from './missing-column.ts';
 import { all, allFor, audit, db, decidersFrom, decidersOf, must } from './core.ts';
 import { listed } from './counting.ts';
 import { capstoneState, CHARTER_KEY, LIVE_READINESS, norm, sponsorState } from './capstone.js';
@@ -41,6 +42,26 @@ export function listQuery(b: Body = {}, readyOn = false) {
   return q;
 }
 
+// مراجع المبادرة المُسنَد (reviewer_expert_id) يُقرأ مع صفوف الوثائق نفسها، فلا قراءة إضافية للإسناد في القائمة.
+// قبل الترحيل (العمود غائب، missingColumn) تُقرأ بدونه ولا إسناد، كما في initiativeReviewerOf
+let capReviewerCol = true;
+async function capsPage(q: (cols: string) => any) {
+  if (capReviewerCol) {
+    const r = await q(`${C_COLS}, reviewer_expert_id`);
+    if (!missingColumn(r.error)) return r;
+    capReviewerCol = false;
+  }
+  return await q(C_COLS);
+}
+async function capsFor(ids: string[], msg: string) {
+  const out: Row[] = [];
+  for (let i = 0; i < ids.length; i += 150) {
+    const part = ids.slice(i, i + 150);
+    out.push(...await all((f, t) => capsPage((cols) => db.from('capstones').select(cols).order('participant_id').in('participant_id', part).range(f, t)), msg));
+  }
+  return out;
+}
+
 // المجموعة الأساسية: المشاركون (listed: بلا حسابات العرض) ووثائقهم وبطاقاتهم بالتوازي، بصفحات حتى تنفد
 async function baseSet(scope: ListScope) {
   const msg = 'تعذّر قراءة المبادرات الآن، حاول بعد قليل';
@@ -52,14 +73,14 @@ async function baseSet(scope: ListScope) {
     if (!ids.length) return { people: [], caps: [], cards: [] };
     const [people, caps, cards] = await Promise.all([
       allFor(ids, () => listed(db.from('participants').select(P_COLS)).order('id'), 'id'),
-      allFor(ids, () => db.from('capstones').select(C_COLS).order('participant_id')),
+      capsFor(ids, msg),
       allFor(ids, () => charterQ().order('id')),
     ]);
     return { people, caps, cards };
   }
   const [people, caps, cards] = await Promise.all([
     all((f, t) => listed(db.from('participants').select(P_COLS)).order('id').range(f, t), msg),
-    all((f, t) => db.from('capstones').select(C_COLS).order('participant_id').range(f, t), msg),
+    all((f, t) => capsPage((cols) => db.from('capstones').select(cols).order('participant_id').range(f, t)), msg),
     all((f, t) => charterQ().order('id').range(f, t), msg),
   ]);
   return { people, caps, cards };
@@ -76,7 +97,8 @@ async function computed(scope: ListScope, legacy: boolean) {
   const { initiativeReviewersOf } = await import('./advisor.ts');
   const { reviewerState } = await import('./model-review.js');
   let adv: Map<string, any> | null = null;
-  try { adv = await initiativeReviewersOf(base as any[], { whole: scope.kind === 'admin' }); } catch (e) { console.error('initiative list reviewers:', (e as Error)?.message || e); }
+  const assigned = new Map<string, string>(capReviewerCol ? caps.filter((c: Row) => c.reviewer_expert_id).map((c: Row) => [c.participant_id, c.reviewer_expert_id]) : []);
+  try { adv = await initiativeReviewersOf(base as any[], { whole: scope.kind === 'admin', assigned }); } catch (e) { console.error('initiative list reviewers:', (e as Error)?.message || e); }
   // إعداد البرنامج لمن قد يكون «بانتظار الراعي»، بالدفعة التي عرفها resolveAdvisors (لا قراءة لكل صف)
   const cohortOfRow = adv ? new Map([...adv.entries()].filter(([, a]) => a.cohort !== undefined).map(([id, a]) => [id, a.cohort])) : null;
   // ومعه إعداد المقدَّمة والمعادة لمهل الانتظار لكل طرف (المرحلة 4)، في القراءة المعدودة نفسها

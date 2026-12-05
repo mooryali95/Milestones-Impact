@@ -63,7 +63,7 @@ async function candidatesFor(p: any, firstEmail: string | null): Promise<Row[]> 
   const { data, error } = await db.from('experts').select('id, full_name, email, status, roles').order('full_name').limit(500);
   if (error) return [];
   let adv: string | null = null;
-  try { adv = (await (await import('./advisor.ts')).advisorOf(p))?.id || null; } catch { adv = null; }
+  try { adv = (await (await import('./advisor.ts')).initiativeReviewerOf(p))?.id || null; } catch { adv = null; }
   const first = String(firstEmail || '').toLowerCase();
   return ((data || []) as Row[]).filter((e) => journeyApproved(e) && e.id !== adv && String(e.email || '').toLowerCase() !== first);
 }

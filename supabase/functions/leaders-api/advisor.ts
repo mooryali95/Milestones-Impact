@@ -147,12 +147,13 @@ export async function initiativeReviewerOf(p: { id: string; organization_id?: st
 
 /** initiativeReviewerOf لمشاركين كثيرين بقراءات معدودة: resolveAdvisors نفسه، ثم المُسنَد المعتمد فوقه. الشكل نفسه
  *  (expert وcohort_id وreason وcohort)، ومعه default: مراجع المستشار الافتراضي حين يغلبه المُسنَد (للعرض). المجهول يغيب كما هو */
-export async function initiativeReviewersOf(ps: { id: string; organization_id?: string | null; is_demo?: boolean | null }[], opts: { whole?: boolean } = {}) {
+// opts.assigned: الإسناد المقروء مع صفوف الوثائق عند المستدعي (قائمة المبادرات)، فلا يُعاد قراءته
+export async function initiativeReviewersOf(ps: { id: string; organization_id?: string | null; is_demo?: boolean | null }[], opts: { whole?: boolean; assigned?: Map<string, string> } = {}) {
   const base = await resolveAdvisors(ps, opts);
   const live = ps.filter((p) => p?.id && !p.is_demo).map((p) => p.id);
   if (!live.length) return base as Map<string, { expert: any; cohort_id: string | null; reason?: string | null; cohort?: any; default?: any }>;
   const want = new Set(live);
-  const ids = await assignedReviewerIds(opts.whole ? null : live);
+  const ids = opts.assigned ?? await assignedReviewerIds(opts.whole ? null : live);
   const ok = await approvedById([...ids.entries()].filter(([pid]) => want.has(pid)).map(([, e]) => e));
   const out = new Map<string, { expert: any; cohort_id: string | null; reason?: string | null; cohort?: any; default?: any }>(base);
   for (const [pid, eid] of ids) {
@@ -169,6 +170,7 @@ export async function initiativeReviewerMap(ps: { id: string; organization_id?: 
 
 /** نطاق الخبير في المبادرات: مشاركوه (myParticipantIds) إلا من أُسندت مبادرته إلى غيره، ومعهم من أُسندت إليه هو.
  *  قائمة xp.capstones والإجراء الجماعي و«للقراءة». المُسنَد غير المعتمد لا يُحتسب (يبقى للمستشار الافتراضي) */
+// journey-guard: نطاق xp.capstones وxp.capstones-bulk و«للقراءة»، ومستدعوها خلف حارس الرحلة؛ والمُسنَد يُحتسب بـapprovedById (journeyApproved)
 export async function myInitiativeParticipantIds(expertId: string, mine?: string[]) {
   const [own, ids] = await Promise.all([mine ? Promise.resolve(mine) : myParticipantIds(expertId), assignedReviewerIds(null)]);
   if (!ids.size) return own;

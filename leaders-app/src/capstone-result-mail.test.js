@@ -76,7 +76,9 @@ describe('البريد ومنع التكرار في المصدر', () => {
     const submit = fn('submit(');
     expect(submit.indexOf("'capstone.submit'")).toBeLessThan(submit.indexOf('submitMails('));
     expect(fn('submitMails')).toMatch(/category: 'journey'/);
-    expect(fn('submitMails')).toMatch(/category: 'expert_work'/);
+    // إشعار المراجع في notifyReviewer (يستدعيها التقديم وإسناد مراجع لمبادرة مقدَّمة)
+    expect(fn('submitMails')).toMatch(/notifyReviewer\(/);
+    expect(fn('notifyReviewer')).toMatch(/category: 'expert_work'/);
   });
   it('فتح الختاميين: مفتاح منع التكرار يُكتب قبل البريد، ويُتخطى من سُجّل له', () => {
     const f = fn('closingOpenings');

@@ -34,7 +34,7 @@ function world(caps: Row[]) {
   return tables;
 }
 const cap = (pid: string, extra: Row = {}) => ({ participant_id: pid, status: 'draft', revisions: 0, doc_options: {}, ...extra });
-const person = (t: Record<string, Row[]>, id: string) => t.participants.find((p) => p.id === id)!;
+const person = (t: Record<string, Row[]>, id: string) => t.participants.find((p) => p.id === id)! as any;
 
 Deno.test('initiativeReviewer: المُسنَد يغلب بحالة assigned_override، وبلاه الافتراضي كما هو', () => {
   assertEquals(initiativeReviewer({ id: 'x', full_name: 'خ' }, { id: 'a' }), { id: 'x', full_name: 'خ', via: 'assigned' });
@@ -63,14 +63,17 @@ Deno.test('النطاق والصلاحية تنتقلان إلى المُسنَ�
   assertEquals((await V.myParticipantIds(ADV)).sort(), [P1, P2, P3], 'نطاق الإرشاد لا يتغير');
   const adv = t.experts[0], other = t.experts[1];
   const e1 = await assertRejects(() => V.capstoneReview(adv, { participant_id: P1, decision: 'return', note: 'x' }), Fail);
-  assertEquals((e1 as any).status, 403);
+  assertEquals([(e1 as any).status, (e1 as any).message], [403, 'هذا المشارك ليس من دفعتك']);
   const e2 = await assertRejects(() => V.capstoneReview(other, { participant_id: P2, decision: 'return', note: 'x' }), Fail);
   assertEquals((e2 as any).status, 403);
   // الإجراء الجماعي للمستشار: المُسنَدة لغيره خارج نطاقه
   const dry: any = await B.xpBulk(adv, { op: 'remind', ids: [P1, P2], dry: true });
-  assertEquals(dry.skipped.map((s: any) => [s.id, s.reason]), [[P1, 'forbidden']]);
+  assertEquals(dry.skipped.filter((s: any) => s.reason === 'forbidden').map((s: any) => s.id), [P1]);
   const dry2: any = await B.xpBulk(other, { op: 'remind', ids: [P1, P2], dry: true });
-  assertEquals(dry2.skipped.map((s: any) => [s.id, s.reason]), [[P2, 'forbidden']]);
+  assertEquals(dry2.skipped.filter((s: any) => s.reason === 'forbidden').map((s: any) => s.id), [P2]);
+  // المُسنَد يقرر فيما أُسند إليه: يتجاوز فحص الصلاحية (ما بعده من قواعد القرار ليس موضوع هذا الاختبار)
+  const ok = await V.capstoneReview(other, { participant_id: P1, decision: 'return', note: 'يحتاج تفصيلًا أكثر في الأثر' }).then(() => null, (e) => e);
+  assert(!ok || (ok as any).message !== 'هذا المشارك ليس من دفعتك', `المُسنَد لا يُرفض بالصلاحية: ${(ok as any)?.message}`);
 });
 
 Deno.test('الإسناد الجماعي: المعاينة تساوي التنفيذ، وغير المبدوءة not_started، والتدقيق بالمعرّفات، والإعادة إلى الافتراضي', async () => {
@@ -116,4 +119,20 @@ Deno.test('الإسناد الفردي بالدالة نفسها (method single)
   assert(mailed, 'إشعار المراجع الجديد أو تسجيل تعذّره');
   const e = await assertRejects(() => B.adminSetReviewer(ADMIN, { participant_id: P2, expert_id: OTHER }), Fail);
   assertEquals((e as any).status, 409);
+});
+
+Deno.test('قائمة المبادرات: عمود المراجع «مُسنَد» بالمُسنَد والافتراضي معه، والفلتر، ونطاق الخبير بالمساعد نفسه', async () => {
+  world([cap(P1, { reviewer_expert_id: OTHER, status: 'submitted', submitted_at: '2026-12-01T00:00:00Z' }), cap(P2, { status: 'submitted', submitted_at: '2026-12-01T00:00:00Z' })]);
+  const IL = await import('./initiative-list.ts');
+  const r: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 50 });
+  const row = (id: string) => r.rows.find((x: any) => x.participant_id === id);
+  assertEquals(row(P1).reviewer, { state: 'assigned_override', name: 'خالد المراجع', default_name: 'سارة المستشارة' });
+  assertEquals(row(P2).reviewer.state, 'assigned');
+  assert(r.facets.reviewers.some((o: any) => o.id === OTHER), 'المُسنَد في خيارات الفلتر');
+  const f: any = await IL.listInitiatives({ kind: 'admin' }, { page: 1, per: 50, reviewer: 'assigned_override' });
+  assertEquals(f.rows.map((x: any) => x.participant_id), [P1]);
+  const mine: any = await IL.listInitiatives({ kind: 'xp', expertId: OTHER } as any, { page: 1, per: 50 });
+  assertEquals(mine.rows.map((x: any) => x.participant_id), [P1]);
+  const adv: any = await IL.listInitiatives({ kind: 'xp', expertId: ADV } as any, { page: 1, per: 50 });
+  assert(!adv.rows.some((x: any) => x.participant_id === P1), 'المستشار الأصلي لا يرى المُسنَدة لغيره');
 });

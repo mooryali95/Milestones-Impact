@@ -30,6 +30,7 @@ import DecisionPanel from './DecisionPanel.jsx';
 import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
 import InitiativeStepper from '../InitiativeStepper.jsx';
 import BulkBar from '../BulkBar.jsx';
+import { BULK_ACTION_AR, REVIEWER_DEFAULT_AR } from '../../../supabase/functions/leaders-api/capstone-bulk.js';
 import { countAr, METRIC_TIP_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { approvalLineAr, returnsLeftAr } from '../../../supabase/functions/leaders-api/capstone-path.js';
 import { ctxParam, nextAfter, queueLabel, readCtx, readQueue, saveQueue, staleQueue } from '../review-queue.js';
@@ -842,6 +843,56 @@ export function useCapQueue(id, ctxKey) {
   return { ...st, run };
 }
 
+// المراجعون المتاحون للإسناد: المعتمدون للرحلة وحدهم (admin.capstone-reviewer-options)، يُجلبون مرة حين يُحتاجون
+export function useReviewerOptions(on = true) {
+  const [list, setList] = useState([]);
+  useEffect(() => {
+    if (!on) return undefined;
+    let live = true;
+    L('admin.capstone-reviewer-options', {}).then((r) => { if (live && r?.success) setList(r.experts || []); }).catch(() => {});
+    return () => { live = false; };
+  }, [on]);
+  return list;
+}
+
+// مراجع المبادرة في صفحتها (قرار المالك 2026-12-04): الفعلي ومصدره، والافتراضي حين يغلبه المُسنَد، وإسناد أو إعادة بالدالة نفسها
+export function ReviewerPanel({ id, r, started, canWrite, onSaved, call = L, options = null }) {
+  const { toast } = useUI();
+  const fetched = useReviewerOptions(canWrite && started && !options);
+  const opts = options || fetched;
+  const [pick, setPick] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async (expertId) => {
+    setBusy(true);
+    const res = await call('admin.capstone-reviewer', { participant_id: id, expert_id: expertId }).catch((e) => ({ success: false, message: e?.message }));
+    setBusy(false);
+    if (!res?.success) return toast(res?.message || 'تعذّر حفظ المراجع');
+    toast(expertId ? 'أُسند المراجع' : 'أُعيدت إلى المراجع الافتراضي');
+    setPick('');
+    onSaved?.(res);
+  };
+  const override = r?.state === 'assigned_override';
+  return (
+    <section className="la-card" data-testid="cap-reviewer">
+      <h3>مراجع المبادرة</h3>
+      <p>{!r ? <span className="la-muted">غير معروف الآن</span> : reviewerAr(r)}
+        {r && <span className="la-muted small"> · {override ? 'مُسنَد لهذه المبادرة' : 'المراجع الافتراضي (المجموعة أو الدفعة)'}</span>}</p>
+      {override && r.default && <p className="la-muted small" data-testid="cap-reviewer-default">المراجع الافتراضي: {reviewerAr(r.default) || 'غير معروف الآن'}</p>}
+      {canWrite && !started && <p className="la-muted small">يُسند المراجع بعد أن يبدأ المشارك وثيقة مبادرته.</p>}
+      {canWrite && started && (
+        <div className="la-row">
+          <select aria-label="المراجع" value={pick} onChange={(e) => setPick(e.target.value)} disabled={busy} data-testid="cap-reviewer-pick">
+            <option value="">اختر المراجع</option>
+            {opts.map((o) => <option key={o.id} value={o.id}>{o.name || o.id}</option>)}
+          </select>
+          <button type="button" className="btn-sm" disabled={busy || !pick} onClick={() => save(pick)} data-testid="cap-reviewer-save">{BULK_ACTION_AR.assign_reviewer}</button>
+          {override && <button type="button" className="btn-sm ghost" disabled={busy} onClick={() => save(null)} data-testid="cap-reviewer-clear">{REVIEWER_DEFAULT_AR}</button>}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounce = null }) {
   const { toast } = useUI();
   const queue = useCapQueue(id, ctxKey);
@@ -969,6 +1020,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
       </div>
 
       {d.pass && <PassPanel d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
+      {d.reviewer !== undefined && <ReviewerPanel id={id} r={d.reviewer} started={!!c?.status} canWrite={canWrite} onSaved={load} />}
       {d.second && <SecondOpinionPanel key={id} d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />}
       {c.status === 'approved' && d.qr_state && <QrDecision id={id} q={d.qr_state} canWrite={canWrite} onSaved={load} />}
       {c.status === 'approved' && <TrackingPanel t={d.doc.tracking} />}
@@ -982,7 +1034,9 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
 // العروض القديمة بحالة الوثيقة (CAP_PRESETS) والعروض والأعلام الجديدة (CAP_VIEWS) من مصدر واحد مع الخادم (capstone-views.js)
 export { CAP_PRESETS, NO_REVIEWER_PRESET };
 // المراجع كما يحسبه الخادم: اسمه، أو «المشرف الافتراضي» معه، أو «بلا مراجع». المجهول (تعذّر الحساب) فارغ
-export const reviewerAr = (r) => (!r ? '' : r.state === 'none' ? REVIEWER_STATE_AR.none : r.state === 'fallback' ? `${r.name || REVIEWER_STATE_AR.fallback} (${REVIEWER_STATE_AR.fallback})` : r.name || REVIEWER_STATE_AR.assigned);
+// assigned_override: مراجع مُسنَد لهذه المبادرة بعينها (capstones.reviewer_expert_id) يغلب المستشار الافتراضي: «مُسنَد: الاسم»
+export const reviewerAr = (r) => (!r ? '' : r.state === 'none' ? REVIEWER_STATE_AR.none : r.state === 'fallback' ? `${r.name || REVIEWER_STATE_AR.fallback} (${REVIEWER_STATE_AR.fallback})`
+  : r.state === 'assigned_override' ? `${REVIEWER_STATE_AR.assigned_override}: ${r.name || '—'}` : r.name || REVIEWER_STATE_AR.assigned);
 // رسالة القائمة الفارغة بحسب سببها: لا وثائق أصلًا، أو لا وثيقة في هذه الحالة، أو فلاتر أخرى تحجبها
 export function capEmpty(state, total) {
   if (!total) return { title: 'لا وثائق بعد', hint: 'تظهر هنا وثيقة كل قائد حين يبدأ بناءها.' };
@@ -1264,7 +1318,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
     { key: 'org', label: 'الجهات', options: (facets.orgs || []).map((o) => [o.id, o.name || o.id]) },
     { key: 'scope', label: 'الأنواع', options: Object.entries(SCOPE) },
     { key: 'cohort', label: 'الدفعات', aria: 'الدفعة', options: (facets.cohorts || []).map((o) => [o.id, o.name || o.id]) },
-    { key: 'reviewer', label: 'المراجعين', aria: 'المراجع', options: [...(facets.reviewers || []).map((o) => [o.id, o.name || o.id]), ['fallback', REVIEWER_STATE_AR.fallback], ['none', REVIEWER_STATE_AR.none]] },
+    { key: 'reviewer', label: 'المراجعين', aria: 'المراجع', options: [...(facets.reviewers || []).map((o) => [o.id, o.name || o.id]), ['assigned_override', REVIEWER_STATE_AR.assigned_override], ['fallback', REVIEWER_STATE_AR.fallback], ['none', REVIEWER_STATE_AR.none]] },
     ...(list.ready_enabled ? [{ key: 'ready', label: 'الجاهزيات', aria: 'الجاهزية', options: Object.entries(READY_AR) }] : []),
     { key: 'waited', label: 'مدد الانتظار', aria: 'الانتظار', options: Object.entries(WAITED_AR) },
     { key: 'decided', label: 'القرارات', aria: 'القرار', options: Object.entries(DECIDED_AR) },
@@ -1290,6 +1344,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   const [sel, setSel] = useState({ all: false, ids: [] });
   useEffect(() => { setSel({ all: false, ids: [] }); }, [JSON.stringify({ ...JSON.parse(body), page: undefined })]);
   const picking = server && canWrite;
+  const reviewerOpts = useReviewerOptions(picking);
   const toggle = (pid) => setSel((s) => ({ all: false, ids: s.ids.includes(pid) ? s.ids.filter((x) => x !== pid) : [...s.ids, pid] }));
   const pageIds = rows.map((x) => x.participant_id);
   const pageAll = pageIds.length > 0 && pageIds.every((x) => sel.all || sel.ids.includes(x));
@@ -1329,8 +1384,8 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
           {sel.all && <span className="la-muted">حُددت كل نتائج الفلتر ({total})</span>}
         </div>
       )}
-      {/* «أسند مراجعًا» مخفي حتى يحدد المالك معناه: adminAssign يفتح طلب مستشار ولا يغيّر مراجع المبادرة (advisorOf)، والخادم يقبله */}
-      {picking && <BulkBar actions={['remind', 'approve']} sel={sel} total={total} filters={bulkFilters} reviewers={facets.reviewers || []} canWrite={canWrite} onClear={() => setSel({ all: false, ids: [] })} onDone={() => { setSel({ all: false, ids: [] }); load(); }} />}
+      {/* «أسند مراجعًا» (قرار المالك 2026-12-04): يكتب مراجع المبادرة المُسنَد، والمنتقي من المعتمدين للرحلة وحدهم */}
+      {picking && <BulkBar actions={['remind', 'assign_reviewer', 'approve']} sel={sel} total={total} filters={bulkFilters} reviewers={reviewerOpts} canWrite={canWrite} onClear={() => setSel({ all: false, ids: [] })} onDone={() => { setSel({ all: false, ids: [] }); load(); }} />}
       {!list ? <Spinner /> : !list.success ? <div className="la-err">{list.message}</div> : !rows.length ? <Empty compact {...capEmpty(f, server ? counts.all : all.length)} /> : phoneUi ? (<>
         <label className="cps-cards-sort">ترتيب
           <select value={f.sort || ''} onChange={(e) => setF({ sort: e.target.value })} data-testid="cap-cards-sort">

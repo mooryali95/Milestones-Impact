@@ -5,9 +5,11 @@ import React, { useState } from 'react';
 import { L } from './leaders.js';
 import { useUI } from './ui.jsx';
 import { countAr } from '../../supabase/functions/leaders-api/labels.js';
-import { BULK_ACTION_AR, BULK_DONE_AR, BULK_SKIP_AR, bulkConfirmAr, runBulk } from '../../supabase/functions/leaders-api/capstone-bulk.js';
+import { BULK_ACTION_AR, BULK_DONE_AR, BULK_SKIP_AR, bulkConfirmAr, REVIEWER_DEFAULT_AR, runBulk } from '../../supabase/functions/leaders-api/capstone-bulk.js';
 
-/** sel: { all: boolean, ids: string[] }، وfilters: فلاتر القائمة حين «كل نتائج الفلتر». reviewers: [{id,name}] لاختيار المراجع */
+/** sel: { all: boolean, ids: string[] }، وfilters: فلاتر القائمة حين «كل نتائج الفلتر». reviewers: [{id,name}] لاختيار المراجع
+ *  (المعتمدون للرحلة)، ومعهم «أعد إلى المراجع الافتراضي» (DEFAULT_PICK) فيُرسل expert_id: null */
+export const DEFAULT_PICK = '__default__';
 export default function BulkBar({ sel, total, filters, reviewers = [], canWrite, onClear, onDone, endpoint = 'admin.capstones-bulk', call = L, actions = ['remind', 'assign_reviewer', 'approve'] }) {
   const { toast, confirm } = useUI();
   const [busy, setBusy] = useState(false);
@@ -19,7 +21,7 @@ export default function BulkBar({ sel, total, filters, reviewers = [], canWrite,
   const target = (ids = null) => (ids ? { ids } : sel.all ? { filters } : { ids: sel.ids });
   const go = async (action, ids = null) => {
     if (action === 'assign_reviewer' && !expert) return toast('اختر المراجع أولًا');
-    const body = { op: action, ...target(ids), ...(action === 'assign_reviewer' ? { expert_id: expert } : {}) };
+    const body = { op: action, ...target(ids), ...(action === 'assign_reviewer' ? { expert_id: expert === DEFAULT_PICK ? null : expert } : {}) };
     setBusy(true); setResult(null);
     const dry = await call(endpoint, { ...body, dry: true }).catch((e) => ({ success: false, message: e?.message }));
     setBusy(false);
@@ -49,6 +51,7 @@ export default function BulkBar({ sel, total, filters, reviewers = [], canWrite,
           <select aria-label="المراجع" value={expert} onChange={(e) => setExpert(e.target.value)} disabled={busy}>
             <option value="">اختر المراجع</option>
             {reviewers.map((r) => <option key={r.id} value={r.id}>{r.name || r.id}</option>)}
+            <option value={DEFAULT_PICK}>{REVIEWER_DEFAULT_AR}</option>
           </select>
           <button type="button" className="btn-sm" disabled={busy || !expert} onClick={() => go('assign_reviewer')}>{BULK_ACTION_AR.assign_reviewer}</button>
         </span>

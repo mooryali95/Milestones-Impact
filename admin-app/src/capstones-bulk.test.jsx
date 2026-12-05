@@ -14,7 +14,7 @@ vi.mock('./leaders.js', async (orig) => ({
 }));
 const asked = [];
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: () => {}, confirm: (m, o) => { asked.push([m, o]); return Promise.resolve(true); }, prompt: () => Promise.resolve('') }) }));
-const { default: Capstones } = await import('./screens/Capstones.jsx');
+const { default: Capstones, ReviewerPanel, reviewerAr } = await import('./screens/Capstones.jsx');
 const { bulkConfirmAr, runBulk } = await import('../../supabase/functions/leaders-api/capstone-bulk.js');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -89,5 +89,66 @@ describe('قفل التحديد في «كل نتائج الفلتر»', () => {
     const src = readFileSync('admin-app/src/screens/Capstones.jsx', 'utf8');
     expect(src).toMatch(/aria-label="تحديد صفوف هذه الصفحة" checked=\{sel\.all \|\| pageAll\} disabled=\{sel\.all\}/);
     expect(src).toMatch(/data-testid="bulk-pick" checked=\{sel\.all \|\| sel\.ids\.includes\(x\.participant_id\)\} disabled=\{sel\.all\}/);
+  });
+});
+
+describe('إسناد مراجع المبادرة (قرار المالك 2026-12-04)', () => {
+  const EXPERTS = { success: true, experts: [{ id: 'e1', name: 'خالد المراجع' }, { id: 'e2', name: 'منى' }] };
+  const pickIn = async (sel, v) => { await act(async () => { const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(sel, v); sel.dispatchEvent(new Event('change', { bubbles: true })); }); };
+
+  it('«أسند مراجعًا» جماعيًا: المنتقي من المعتمدين، والمعاينة باسم المراجع، ثم «أعد إلى المراجع الافتراضي» يرسل expert_id: null', async () => {
+    reply['admin.capstones'] = page;
+    reply['admin.capstone-reviewer-options'] = EXPERTS;
+    reply['admin.capstones-bulk'] = (b) => (b.dry
+      ? { success: true, count: b.ids.length, eligible: b.ids.length, names: [], skipped: [], expert: b.expert_id ? { id: b.expert_id, name: 'خالد المراجع' } : null }
+      : { success: true, done: b.ids.length, failed: [], batch_id: 'b1', next_offset: null });
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    await act(async () => { host.querySelectorAll('[data-testid="bulk-pick"]')[0].click(); });
+    const sel = host.querySelector('[data-testid="bulk-bar"] select[aria-label="المراجع"]');
+    expect([...sel.options].map((o) => o.textContent)).toEqual(['اختر المراجع', 'خالد المراجع', 'منى', 'أعد إلى المراجع الافتراضي']);
+    await pickIn(sel, 'e1');
+    const btn = [...host.querySelectorAll('[data-testid="bulk-bar"] button')].find((x) => x.textContent === 'أسند مراجعًا');
+    await act(async () => btn.click());
+    await flush();
+    let bulk = calls.filter(([a]) => a === 'admin.capstones-bulk');
+    expect(bulk[0][1]).toEqual({ op: 'assign_reviewer', ids: ['p1'], expert_id: 'e1', dry: true });
+    expect(asked[0][0]).toContain('سيُسند خالد المراجع مراجعًا لـ 1');
+    expect(bulk[1][1]).toMatchObject({ op: 'assign_reviewer', expert_id: 'e1', dry: false });
+    await act(async () => { host.querySelectorAll('[data-testid="bulk-pick"]')[1].click(); });
+    await pickIn(host.querySelector('[data-testid="bulk-bar"] select[aria-label="المراجع"]'), '__default__');
+    await act(async () => [...host.querySelectorAll('[data-testid="bulk-bar"] button')].find((x) => x.textContent === 'أسند مراجعًا').click());
+    await flush();
+    bulk = calls.filter(([a]) => a === 'admin.capstones-bulk');
+    expect(bulk.at(-2)[1]).toEqual({ op: 'assign_reviewer', ids: ['p2'], expert_id: null, dry: true });
+    expect(asked.at(-1)[0]).toContain('ستُعاد إلى المراجع الافتراضي');
+  });
+
+  it('عمود المراجع: «مُسنَد: الاسم»، والافتراضي كما هو', () => {
+    expect(reviewerAr({ state: 'assigned_override', name: 'خالد' })).toBe('مُسنَد: خالد');
+    expect(reviewerAr({ state: 'assigned', name: 'سارة' })).toBe('سارة');
+  });
+
+  it('لوحة المراجع في صفحة المبادرة: الفعلي ومصدره والافتراضي، والإسناد والإعادة بالدالة نفسها', async () => {
+    const seen = [];
+    const call = (a, b) => { seen.push([a, b]); return Promise.resolve({ success: true }); };
+    const r = { state: 'assigned_override', name: 'خالد المراجع', default: { state: 'assigned', name: 'سارة' } };
+    let saved = 0;
+    await act(async () => root.render(<ReviewerPanel id="p1" r={r} started canWrite call={call} options={EXPERTS.experts} onSaved={() => { saved += 1; }} />));
+    expect(host.querySelector('[data-testid="cap-reviewer"]').textContent).toContain('مُسنَد: خالد المراجع');
+    expect(host.querySelector('[data-testid="cap-reviewer-default"]').textContent).toContain('سارة');
+    await pickIn(host.querySelector('[data-testid="cap-reviewer-pick"]'), 'e2');
+    await act(async () => host.querySelector('[data-testid="cap-reviewer-save"]').click());
+    await act(async () => host.querySelector('[data-testid="cap-reviewer-clear"]').click());
+    await flush();
+    expect(seen).toEqual([['admin.capstone-reviewer', { participant_id: 'p1', expert_id: 'e2' }], ['admin.capstone-reviewer', { participant_id: 'p1', expert_id: null }]]);
+    expect(saved).toBe(2);
+  });
+
+  it('القارئ وحده يرى المراجع بلا تحكم، وغير المبدوءة بلا منتقٍ', async () => {
+    await act(async () => root.render(<ReviewerPanel id="p1" r={{ state: 'assigned', name: 'سارة' }} started canWrite={false} options={[]} />));
+    expect(host.querySelector('[data-testid="cap-reviewer-pick"]')).toBeNull();
+    await act(async () => root.render(<ReviewerPanel id="p1" r={{ state: 'assigned', name: 'سارة' }} started={false} canWrite options={[]} />));
+    expect(host.querySelector('[data-testid="cap-reviewer-pick"]')).toBeNull();
   });
 });

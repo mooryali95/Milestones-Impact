@@ -7,8 +7,9 @@ import { REVIEWER_STATES, reviewerState } from '../../supabase/functions/leaders
 const stage = { key: 'a', title_ar: 'أ', status: 'active', items: [{ required: true, status: 'submitted', title_ar: 'بطاقة المبادرة' }] };
 
 describe('حالة المراجع', () => {
-  it('ثلاث قيم بتسمياتها، والمجهول null', () => {
-    expect(REVIEWER_STATES.map((s) => REVIEWER_STATE_AR[s])).toEqual(['مستشار معيَّن', 'المشرف الافتراضي', 'بلا مراجع']);
+  it('أربع قيم بتسمياتها (والمُسنَد لمبادرة بعينها)، والمجهول null', () => {
+    expect(REVIEWER_STATES.map((s) => REVIEWER_STATE_AR[s])).toEqual(['مستشار معيَّن', 'المشرف الافتراضي', 'بلا مراجع', 'مُسنَد']);
+    expect(reviewerState({ id: 'e', via: 'assigned' })).toBe('assigned_override');
     expect([reviewerState({ id: 'e' }), reviewerState({ id: 'e', via: 'fallback' }), reviewerState(null), reviewerState(undefined)]).toEqual(['assigned', 'fallback', 'none', null]);
   });
   it('غياب المراجع لا يُقال للمشارك: سطر الانتظار واحد', () => {
