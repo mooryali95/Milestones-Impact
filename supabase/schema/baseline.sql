@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261205150000_leaders_certificate_decision_log
+-- as-of migration: 20261205190000_planner_transfer_origin_fix
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -841,6 +841,9 @@ create table if not exists leaders.cohorts (
   focus text,
   card_gate text default 'provisional'::text not null,
   team_enabled boolean default false not null,
+  approval_policy jsonb,
+  approval_policy_pending boolean default true not null,
+  constraint cohorts_approval_policy_check CHECK (((approval_policy IS NULL) OR ((jsonb_typeof(approval_policy) = 'object'::text) AND ((approval_policy ->> 'signers'::text) = ANY (ARRAY['any'::text, 'lead'::text, 'all'::text])) AND ((approval_policy - ARRAY['signers'::text, 'min_evaluations'::text, 'separation'::text]) = '{}'::jsonb) AND ((NOT (approval_policy ? 'min_evaluations'::text)) OR ((approval_policy -> 'min_evaluations'::text) = ANY (ARRAY['0'::jsonb, '1'::jsonb, '2'::jsonb, '3'::jsonb, '4'::jsonb, '5'::jsonb]))) AND ((NOT (approval_policy ? 'separation'::text)) OR ((approval_policy ->> 'separation'::text) = ANY (ARRAY['warn'::text, 'block'::text])))))),
   constraint cohorts_card_gate_chk CHECK ((card_gate = ANY (ARRAY['provisional'::text, 'approval'::text, 'with_document'::text]))),
   constraint cohorts_content_level_check CHECK (((content_level IS NULL) OR (content_level = ANY (ARRAY['beginner'::text, 'intermediate'::text, 'advanced'::text])))),
   constraint cohorts_focus_chk CHECK (((focus IS NULL) OR (focus = 'initiative'::text))),
@@ -2222,7 +2225,9 @@ create table if not exists leaders.payment_settings (
   updated_at timestamp with time zone default now() not null,
   notify jsonb default '{}'::jsonb not null,
   creem_check jsonb,
+  eco_discount_pct integer default 20 not null,
   constraint payment_settings_assessment_cents_check CHECK ((assessment_cents >= 0)),
+  constraint payment_settings_eco_discount_pct_check CHECK (((eco_discount_pct >= 0) AND (eco_discount_pct <= 90))),
   constraint payment_settings_id_check CHECK (id),
   constraint payment_settings_program_cents_check CHECK ((program_cents >= 0)),
   constraint payment_settings_pkey PRIMARY KEY (id)
@@ -7355,6 +7360,17 @@ end
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.eco_origin(p_email text)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  select m.origin_app from public.eco_members m
+  where m.email = lower(btrim(coalesce(p_email, ''))) and m.left_at is null;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.eco_planner_account(p_email text, p_entitled boolean)
  RETURNS text
  LANGUAGE plpgsql
@@ -7376,6 +7392,29 @@ begin
   return 'approved';
 end
 $function$
+;
+
+CREATE OR REPLACE FUNCTION public.eco_planner_origin_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_uid uuid := auth.uid();
+  v_ok boolean;
+begin
+  -- بصلاحية المستدعي عمدًا: current_user هنا دور الطلب (anon أو authenticated أو service_role)
+  if tg_op = 'UPDATE' and new.origin is not distinct from old.origin then return new; end if;
+  if tg_op = 'INSERT' and new.origin is distinct from 'manzuma' then return new; end if;
+  v_ok := (v_uid is null and current_user not in ('anon', 'authenticated')) or public.planner_is_manzuma(v_uid);
+  if v_ok then return new; end if;
+  if tg_op = 'INSERT' then
+    new.origin := 'native';
+  else
+    new.origin := old.origin;
+  end if;
+  return new;
+end $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.eco_planner_project_limit()
@@ -7885,7 +7924,6 @@ AS $function$
 declare
   cur uuid;
   me  uuid := auth.uid();
-  em  text;
 begin
   if me is null then
     raise exception 'لا جلسة' using errcode = '42501';
@@ -7913,9 +7951,8 @@ begin
 
   -- المالك السابق يصير محرِّراً: النقل تسليمُ قرارٍ لا مصادرةُ عمل،
   -- وسحبُ وصولِ صاحبها فجأةً أثرٌ لا يطلبه من ينقل
-  select email into em from public.planner_profiles where id = cur;
-  insert into public.planner_project_shares (project_id, shared_with, shared_by, shared_email, permission)
-       values (pid, cur, me, em, 'edit')
+  insert into public.planner_project_shares (project_id, shared_with, shared_by, permission)
+       values (pid, cur, me, 'edit')
   on conflict (project_id, shared_with)
     do update set permission = 'edit';
 
@@ -8165,6 +8202,8 @@ CREATE OR REPLACE TRIGGER planner_summaries_notify_wb AFTER INSERT OR UPDATE ON 
 
 CREATE OR REPLACE TRIGGER eco_planner_trial_approve AFTER INSERT ON public.planner_profiles FOR EACH ROW WHEN (((new.status = 'pending'::text) AND (new.role = 'member'::text))) EXECUTE FUNCTION eco_planner_trial_approve();
 
+CREATE OR REPLACE TRIGGER eco_planner_origin_guard BEFORE INSERT OR UPDATE OF origin ON public.planner_projects FOR EACH ROW EXECUTE FUNCTION eco_planner_origin_guard();
+
 CREATE OR REPLACE TRIGGER eco_planner_project_limit BEFORE INSERT ON public.planner_projects FOR EACH ROW EXECUTE FUNCTION eco_planner_project_limit();
 
 CREATE OR REPLACE TRIGGER planner_projects_notify_wb AFTER INSERT OR UPDATE OF data, updated, name ON public.planner_projects FOR EACH ROW EXECUTE FUNCTION planner_notify_workbench();
@@ -8263,6 +8302,9 @@ grant execute on function public.eco_member_state(p_email text) to service_role;
 
 revoke all on function public.eco_my_quota(p_app text) from public, anon, authenticated, service_role;
 grant execute on function public.eco_my_quota(p_app text) to authenticated, service_role;
+
+revoke all on function public.eco_origin(p_email text) from public, anon, authenticated, service_role;
+grant execute on function public.eco_origin(p_email text) to service_role;
 
 revoke all on function public.eco_planner_account(p_email text, p_entitled boolean) from public, anon, authenticated, service_role;
 grant execute on function public.eco_planner_account(p_email text, p_entitled boolean) to service_role;

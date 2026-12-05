@@ -186,3 +186,24 @@ Deno.test('coordExport: قالب «تنفيذي» أو حساب بلا القا�
     assertEquals([e.status, e.code], [403, 'forbidden'], JSON.stringify(permissions));
   }
 });
+
+// فتح بوابة الجهة لا يصدّر (عيب التدقيق 2026-12-05): العد المسبق count_only يرد الأعداد والمستثنين بلا صفوف ولا شروط
+// الشهادة، ولا يكتب سطر cohort_export لتصدير لم يقع. والتصدير الفعلي يكتب سطره كما كان
+Deno.test('العد المسبق: بلا صفوف ولا سطر cohort_export، والتصدير يكتب سطره', async () => {
+  const log: any[] = [];
+  let tallied = 0;
+  const d = { ...deps(log), passTallies: async () => { tallied++; return {}; } };
+  const who = { kind: 'coordinator' as const, actor: 'c@a.sa', orgId: 'o1' };
+  const pre: any = await cohortExport(who, { cohort_id: C1, count_only: true }, d);
+  assertEquals(pre.success, true);
+  assertEquals(pre.count_only, true);
+  assertEquals(pre.rows, undefined);
+  assertEquals(pre.counts, { approved: 1, preview: 0, skipped: 0 });
+  assertEquals(pre.cohort, { id: C1, name: 'دفعة نوفمبر' });
+  assertEquals(log.length, 0);
+  assertEquals(tallied, 0);
+  const full: any = await cohortExport(who, { cohort_id: C1 }, d);
+  assertEquals(full.rows.length, pre.counts.approved + pre.counts.preview);
+  assertEquals(log.length, 1);
+  assertEquals(log[0][2], 'cohort_export');
+});

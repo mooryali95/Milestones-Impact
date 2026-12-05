@@ -14,6 +14,7 @@ import { contactForRole } from "../_shared/contact-mask.js";
 import { issueTimes, slideExpiry } from "../_shared/admin-session.js";
 import { STEP_UP_ACTIONS, stepUp, writeAccess } from "./step_up.ts";
 import { claimTotpStep, consumeEmailOtp, reserveAttempt, resetTotpStep } from "./login_guard.ts";
+import { verifyLoginFactors } from "./login_factors.ts";
 import { ecoWriteBlock, isFresh, NEED_ELEVATE, NEED_SECOND, STALE } from "./write_gate.ts";
 
 // admin-api: دخول لوحة الإدارة وكل عملياتها.
@@ -33,8 +34,10 @@ const FROM = MAIL_FROM_DEFAULT;
 const APP = "Milestone Impact Admin";
 const RP_ID = Deno.env.get("ADMIN_RP_ID") || "sunkvalue.com";
 const RP_NAME = "Milestone Impact";
+// الأصول التي يُقبل منها توقيع مفتاح المرور: اللوحة والمصفوفة وحدهما. موقع المشاركين العام (SITES.mi) لا يدخل الإدارة
+// ولا يسجّل مفاتيحها، فلا يُقبل منه توقيع إدارة (تدقيق الأمن 2026-12-05)
 const ORIGINS = (Deno.env.get("ADMIN_ORIGINS") ||
-  [SITES.admin, SITES.matrix, SITES.mi].join(",")).split(",").map((s) => s.trim());
+  [SITES.admin, SITES.matrix].join(",")).split(",").map((s) => s.trim());
 
 // عمر الجلسة (خمول منزلق وسقف مطلق) في _shared/admin-session.js، مصدره الواحد مع leaders-api واللوحة
 const OTP_COOLDOWN_MS = 60 * 1000;
@@ -360,10 +363,10 @@ Deno.serve(async (req: Request) => {
         .eq("email", email).gte("created_at", new Date(Date.now() - 864e5).toISOString());
       if ((today ?? 0) >= OTP_PER_EMAIL_DAY) return json({ success: true, message: SENT_MSG });   // الرد نفسه: لا يكشف أن البريد لمدير
 
-      // من فعّل TOTP لا يدخل برمز البريد، فلا نرسله له أصلًا.
-      // ومن جعل دخوله بمفتاح المرور وحده لا يُرسل له رمز كذلك.
-      const { data: admins } = await sb.from("admin_users").select("id, is_active, totp_enabled, passkey_only").eq("email", email).limit(1);
-      if (admins?.length && admins[0].is_active && !admins[0].totp_enabled && !admins[0].passkey_only) {
+      // رمز البريد عامل أول للجميع، ومن فعّل TOTP يتبعه رمز التطبيق (login_factors.ts).
+      // ومن جعل دخوله بمفتاح المرور وحده لا يُرسل له رمز.
+      const { data: admins } = await sb.from("admin_users").select("id, is_active, passkey_only").eq("email", email).limit(1);
+      if (admins?.length && admins[0].is_active && !admins[0].passkey_only) {
         const code = randomCode();
         const exp = new Date(Date.now() + OTP_TTL_MS).toISOString();
         const { error } = await sb.from("email_otps")
@@ -406,7 +409,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       return reply;
     }
 
-    // ══ login-verify: TOTP only when enabled, otherwise email OTP ══
+    // ══ login-verify: رمز البريد، ثم رمز التطبيق (totp) لمن فعّله: عاملان لا عامل يحل محل آخر (login_factors.ts) ══
     if (action === "login-verify") {
       const email = String(body.email || "").trim().toLowerCase();
       const code = String(body.code || "");
@@ -419,23 +422,20 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
         .select("id, name, role_id, is_active, totp_secret, totp_enabled, is_owner, passkey_only").eq("email", email).limit(1);
       const user = admins?.[0];
 
-      let verified = false;
-      let method: "totp" | "email" = "email";
-      if (user?.is_active && !user.passkey_only) {
-        if (user.totp_enabled && user.totp_secret) {
-          method = "totp";
-          // TOTP عامل ثانٍ حقيقي: من فعّله لا يدخل برمز البريد.
-          verified = await useTotp(sb, String(user.id), user.totp_secret as string, code);
-        } else {
-          const now = new Date().toISOString();
+      const { verified, method, needTotp } = await verifyLoginFactors(user, { code, totp: String(body.totp || "") }, {
+        findEmailOtp: async (c) => {
           const { data: otps } = await sb.from("email_otps").select("id")
-            .eq("email", email).eq("otp_code", await otpHash(email, code)).eq("verified", false).gte("expires_at", now)
+            .eq("email", email).eq("otp_code", await otpHash(email, c)).eq("verified", false).gte("expires_at", new Date().toISOString())
             .order("created_at", { ascending: false }).limit(1);
-          // التعليم مشروط بأنه لم يُستعمل: طلبان متزامنان بالرمز نفسه ينجح أحدهما
-          if (otps?.length) verified = await consumeEmailOtp(sb, otps[0].id);
-        }
-      }
-      await attempt.done(verified && !!user);
+          return otps?.length ? String(otps[0].id) : null;
+        },
+        // التعليم مشروط بأنه لم يُستعمل: طلبان متزامنان بالرمز نفسه ينجح أحدهما
+        consumeEmailOtp: (id) => consumeEmailOtp(sb, id),
+        useTotp: (uid, secret, c) => useTotp(sb, uid, secret, c),
+      });
+      // رمز البريد الصحيح بانتظار رمز التطبيق ليس محاولة خاطئة؛ والخطأ في رمز التطبيق بعده يُعد كأي رمز خاطئ
+      await attempt.done((verified || !!needTotp) && !!user);
+      if (needTotp) return json({ success: false, code: "need_totp", message: "أدخل الرمز من تطبيق المصادقة لإكمال الدخول" });
       if (!verified || !user) return json({ success: false, message: BAD_CODE_MSG });
       return json({ success: true, ...(await issueSession(sb, user, email, method, clientCtx(req))) });
     }

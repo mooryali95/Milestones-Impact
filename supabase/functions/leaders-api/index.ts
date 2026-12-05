@@ -201,8 +201,6 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
       capstone_end_pending: await X.endPendingAlerts().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
       // البريد المجمّع لما ينتظر القرار (decision-queue.ts، المرحلة أ): بعد ما يولّده المسح من عناصر «ينتظرك» في الساعة نفسها
       decision_queue: await (await import('./decision-queue.ts')).decisionSweep().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
-      // الرأي الآلي المقترح للمراجع (الوثيقة الحية، المرحلة الثالثة): ما فات من الآراء، ثم ما بقي من اختبار توافق جارٍ (capstone-ai.ts aiSweep)
-      capstone_ai: await (await import('./capstone-ai.ts')).aiSweep().catch((e) => ({ error: String(e?.message || e) })),
       // طلبات الحذف: تذكير المالك قبل 10 أيام وقبل 3 ويوم المهلة ثم يوميًا بعد التأخر (erasure.ts remindSweep)
       erasure_reminders: await ER.remindSweep().catch((e) => ({ reminded: 0, error: String(e?.message || e) })) };
     return {
@@ -222,11 +220,14 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
       model_digest: await (await import('./model-digest.ts')).modelDigest().catch((e) => ({ due: true, error: String(e?.message || e) })),
       // ملخص المشرف الافتراضي (الميزة 2): من تحت إشرافه وبطاقاتهم، مرة في اليوم بالموعد نفسه
       fallback_digest: await (await import('./model-digest.ts')).fallbackDigest().catch((e) => ({ due: true, error: String(e?.message || e) })),
-      // لقطة الدفعات الجارية (cohort-pulse.ts): مرة في يوم UTC لكل دفعة، أعداد وحدها. آخر الخطوات لأنها الأثقل (رحلة كل عضو)،
+      // لقطة الدفعات الجارية (cohort-pulse.ts): مرة في يوم UTC لكل دفعة، أعداد وحدها. قرب آخر الخطوات لأنها ثقيلة (رحلة كل عضو)، وبعدها الرأي الآلي وحده،
       // فإن طالت لم تؤخر ما قبلها، وما لم يُلتقط يُلتقط في الساعة التالية. والملخص اليومي يقرأ سطره مما التُقط قبله
       cohort_snapshots: await CU.cohortSnapshots().catch((e) => ({ taken: 0, error: String(e?.message || e) })),
       // الملخص الأسبوعي لكل دفعة جارية: يستحق الأحد 9:00 بالرياض، ويُعاد كل ساعة حتى 48 ساعة إن ضاقت حصة البريد
       cohort_weekly: await CU.cohortWeekly().catch((e) => ({ due: true, error: String(e?.message || e) })),
+      // الرأي الآلي المقترح للمراجع (الوثيقة الحية، المرحلة الثالثة): ما فات من الآراء، ثم ما بقي من اختبار توافق جارٍ (capstone-ai.ts aiSweep).
+      // آخر الخطوات (تدقيق 2026-12-05): استدعاء النموذج أطول ما في المهمة، فلا يؤخر ما قبله ولا يُسقطه إن طال أو قُطعت المهمة
+      capstone_ai: await (await import('./capstone-ai.ts')).aiSweep().catch((e) => ({ error: String(e?.message || e) })),
     };
   },
   'xp.auth-start': E.portalStart,
@@ -974,6 +975,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.team-set-role': (a, b) => A.writer(a, TM.teamSetRole, b),
   'admin.team-deputy-approve': (a, b) => A.writer(a, TM.deputyApprove, b),
   'admin.cohort-team-enable': (a, b) => A.writer(a, TM.teamEnable, b),
+  'admin.cohort-approval-policy': (a, b) => A.writer(a, TM.approvalPolicySave, b),
   // تعيين محكّم للجهة (الميزة 2): معاينة ثم تأكيد، ويكتب على دفعاتها غير المغلقة ومحكّمها الافتراضي للمستقبلية
   'admin.org-assign': (a, b) => A.writer(a, TM.orgAssign, b),
   'admin.cohort-group-save': (a, b) => A.writer(a, G.cohortGroupSave, b),

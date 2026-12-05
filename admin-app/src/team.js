@@ -132,3 +132,23 @@ export function leadChangeAr(prev, next, deputy) {
 
 /** سبب منع تفعيل اطلاع الفريق في الواجهة: الدفعة المغلقة لا تُفعَّل (الخادم يرفضها cohort_closed)، والإطفاء متاح دائمًا */
 export const enableBlockedAr = (c) => (c?.status === 'closed' && !c?.team_enabled ? 'الدفعة مغلقة: لا يُفعَّل اطلاع فريقها.' : '');
+
+// ── من يعتمد قرار الشهادة في الدفعة (تصور قرار الشهادة، المرحلة 2ج) ──
+// ثلاث قيم بأسماء المالك (قرار 10، و«المسؤول وحده» قرار 11)، وخيار الوراثة من البرنامج. الخادم هو المرجع
+export const POLICY_OPTIONS = Object.freeze([
+  ['program', 'كإعداد البرنامج', 'يرث طريقة الاعتماد المحددة في التقييم الختامي للبرنامج'],
+  ['any', 'أي عضو واحد', 'يكفي توقيع القائد أو النائب المعتمد'],
+  ['lead', 'المسؤول وحده', 'لا يعتمد إلا قائد الفريق؛ النائب يقيّم ولا يعتمد'],
+  ['all', 'الجميع', 'يلزم توقيع القائد والنائب المعتمد كليهما'],
+]);
+const PROGRAM_METHOD_AR = { expert: 'خبير واحد', committee_majority: 'أغلبية فريق الاعتماد', committee_unanimous: 'إجماع فريق الاعتماد' };
+// القيمة المختارة في الواجهة: سياسة الدفعة، وإلا program
+export const policyChoice = (ap) => ap?.policy?.signers || 'program';
+// سطر الحال تحت العنوان: إلزام لم يُختر، أو موروث من البرنامج بطريقته، أو مُعدَّل لهذه الدفعة
+export function policyStatusAr(ap) {
+  if (!ap?.ready) return '';
+  if (ap.pending) return 'لم تُحدَّد بعد: لا يُرفع تقييم ختامي في هذه الدفعة قبل اختيارها.';
+  if (!ap.policy) return `موروث من البرنامج${ap.program_method ? `: ${PROGRAM_METHOD_AR[ap.program_method] || ap.program_method}` : ''}.`;
+  const o = POLICY_OPTIONS.find(([k]) => k === ap.policy.signers);
+  return `مُعدَّل لهذه الدفعة: ${o ? o[1] : ap.policy.signers}.`;
+}

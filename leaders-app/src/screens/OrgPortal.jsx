@@ -227,16 +227,22 @@ export function OrgExport({ cohorts, perms = {} }) {
   const [zip, setZip] = useState(true);
   const [run, setRun] = useState(null);
   const ac = useRef(null);
-  useEffect(() => { if (!at) return; setD(null); coordCall('coord.cohort-export', { cohort_id: at, include }).then(setD); }, [at, include]);
+  // عند الفتح العد المسبق وحده (count_only): الأعداد والمستثنون بلا صفوف ولا سطر cohort_export، فلا يُسجَّل تصدير لم يقع.
+  // الصفوف وسطرها بطلب التصدير نفسه عند ضغط «تصدير»
+  useEffect(() => { if (!at) return; setD(null); coordCall('coord.cohort-export', { cohort_id: at, include, count_only: true }).then(setD); }, [at, include]);
   useEffect(() => () => ac.current?.abort(), []);
-  const rows = d?.success ? d.rows : [];
   const c = d?.counts || {};
+  const n = d?.success ? (c.approved || 0) + (c.preview || 0) : 0;
   const start = async () => {
     ac.current = new AbortController();
-    setRun({ done: 0, total: rows.length });
+    setRun({ done: 0, total: n });
     try {
+      const x = await coordCall('coord.cohort-export', { cohort_id: at, include });
+      if (!x?.success) { setRun({ report: x?.message || 'تعذر التصدير' }); return; }
+      const rows = x.rows || [];
+      setRun({ done: 0, total: rows.length });
       const B = await import('../../../src/lib/brand/cohort-export.js');
-      const r = await B.buildVolume({ cohort: d.cohort, rows, volume: { n: 1, of: 1 }, signal: ac.current.signal, zip, onProgress: (p) => setRun((x) => ({ ...x, ...p })),
+      const r = await B.buildVolume({ cohort: x.cohort, rows, volume: { n: 1, of: 1 }, signal: ac.current.signal, zip, onProgress: (p) => setRun((y) => ({ ...y, ...p })),
         fetchDoc: (x) => coordCall('coord.doc-export', { participant_id: x.participant_id }) });
       setRun({ report: r.cancelled ? 'أُوقف التصدير.' : r.failed?.length ? `اكتمل، وتعذرت: ${r.failed.map((f) => f.full_name).join('، ')}` : 'اكتمل التصدير ونُزّل.' });
     } catch (e) { setRun({ report: e?.message || 'تعذر التصدير' }); }
@@ -258,7 +264,7 @@ export function OrgExport({ cohorts, perms = {} }) {
       ) : (
         <div className="op-dl-btns op-xp-run">
           <label className="small op-xp-zip"><input type="checkbox" checked={zip} onChange={(e) => setZip(e.target.checked)} /> ومعه الوثائق منفردة (ZIP وملف بيان)</label>
-          <button type="button" className="btn" disabled={!rows.length} onClick={start}>تصدير ({rows.length})</button>
+          <button type="button" className="btn" disabled={!n} onClick={start}>تصدير ({n})</button>
           {run?.report && <span className="small" role="status">{run.report}</span>}
         </div>
       )}

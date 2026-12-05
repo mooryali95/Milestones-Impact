@@ -1699,6 +1699,17 @@ export async function reviewBulk(a: Admin, b: Body) {
 
 
 
+// D07: معيار التسكين لا يُعدَّل ولا يُحذف أثناء دفعة جارية إلا للمدير الأعلى بتعليل مكتوب (ويُثبَّت في لقطة الدفعة).
+// مصدر واحد للقاعدة في الحفظ والحذف: يرمي إن مُنع، ويرجع سبب التغيير الجاري ليُسجَّل، أو null إن لا دفعة جارية
+async function placementRunningLock(a: Admin, b: Body): Promise<string | null> {
+  const running = await runningCohort(null);
+  if (!running) return null;
+  if (a.role !== 'super_admin' || String(b.reason || '').trim().length < 10) {
+    throw new Fail(`دفعة «${running}» جارية. معيار التسكين مقفل أثناءها إلا للمدير الأعلى بتعليل مكتوب`, 409, 'cohort_running');
+  }
+  return `${running}: ${String(b.reason).trim().slice(0, 500)}`;
+}
+
 export async function save(a: Admin, b: Body) {
   requireWrite(a);
   const e = ENTITIES[b.entity];
@@ -1719,15 +1730,7 @@ export async function save(a: Admin, b: Body) {
     for (const k of e.key) cq = cq.eq(k, b.row[k]);
     current = (await cq.maybeSingle()).data || null;
   }
-  // D07: معيار التسكين لا يُعدَّل أثناء دفعة جارية إلا للمدير الأعلى بتعليل مكتوب (ويُثبَّت في لقطة الدفعة)
-  let runningReason: string | null = null;
-  if (b.entity === 'placement_model' && !isNew) {
-    const running = await runningCohort(null);
-    if (running && (a.role !== 'super_admin' || String(b.reason || '').trim().length < 10)) {
-      throw new Fail(`دفعة «${running}» جارية. معيار التسكين مقفل أثناءها إلا للمدير الأعلى بتعليل مكتوب`, 409, 'cohort_running');
-    }
-    if (running) runningReason = `${running}: ${String(b.reason).trim().slice(0, 500)}`;
-  }
+  const runningReason = b.entity === 'placement_model' && !isNew ? await placementRunningLock(a, b) : null;
   const lock = lockedChanges(b.entity, row, current);
   if (lock.length) throw new Fail(lock[0].msg, 409, 'content_locked', { fields: lock.map((x) => x.field) });
 
@@ -1914,6 +1917,8 @@ export const inviteCode = (n = 12) => [...crypto.getRandomValues(new Uint8Array(
 // جداول المحتوى التي تحمل updated_at وupdated_by
 const STAMPED = new Set(['handbook_modules', 'questions', 'instruments', 'learning_models', 'content_items', 'tracks', 'grid_cells', 'journey_stages', 'stage_requirements']);
 
+const DELETE_SNAPSHOT_SKIP = new Set(['contact_name', 'contact_email', 'contact_phone']);
+
 export async function remove(a: Admin, b: Body) {
   requireWrite(a);
   const e = ENTITIES[b.entity];
@@ -1949,9 +1954,16 @@ export async function remove(a: Admin, b: Body) {
     ]);
     if (ps || rs) throw new Fail(`للجهة ${ps || 0} مشارك و${rs || 0} تقرير؛ انقلهم أولًا أو أوقف الجهة بدل حذفها`, 409, 'org_in_use');
   }
+  // قفل الحفظ نفسه (D07): حذف معيار التسكين تغيير له، فلا يمر أثناء دفعة جارية إلا بما يمر به الحفظ
+  const runningReason = b.entity === 'placement_model' ? await placementRunningLock(a, b) : null;
+  // الصف قبل الحذف في السجل بحقوله القابلة للتحرير وحدها كما يسجلها الحفظ، فلا يضيع ما حُذف ويمكن استعادته.
+  // بيانات التواصل الشخصية (DELETE_SNAPSHOT_SKIP) لا تُنسخ: لا تبقى في السجل بعد حذف صاحبها (الحد الأدنى في البيانات)
+  const prev = (await db.from(e.table).select('*').eq('id', b.id).maybeSingle()).data as Body | null;
+  const before = prev ? Object.fromEntries(['id', ...e.fields].filter((k) => k in prev && !DELETE_SNAPSHOT_SKIP.has(k)).map((k) => [k, prev[k] ?? null])) : null;
   const { error } = await db.from(e.table).delete().eq('id', b.id);
   if (error) throw new Fail('لا يمكن حذفه لارتباطه ببيانات مشاركين، عطّله بدل ذلك', 409);
-  await audit('admin', a.email, `${b.entity}.delete`, b.entity, String(b.id));
+  await audit('admin', a.email, `${b.entity}.delete`, b.entity, String(b.id), before);
+  if (runningReason) await audit('admin', a.email, 'placement_model.running-change', 'placement_model', String(b.id), before, { reason: runningReason, deleted: true });
   return { success: true };
 }
 

@@ -33,7 +33,8 @@ describe('الخادم', () => {
     const f = read('supabase/functions/leaders-api/final.ts');
     expect(f).toMatch(/const running = await runningCohort\(String\(b\.program_id\)\);\n\s+if \(running && \(\(a as any\)\.role !== 'super_admin' \|\| String\(b\.reason \|\| ''\)\.trim\(\)\.length < 10\)\)/);
     const admin = read('supabase/functions/leaders-api/admin.ts');
-    expect(admin).toMatch(/if \(b\.entity === 'placement_model' && !isNew\) \{[\s\S]*runningCohort\(null\)[\s\S]*'cohort_running'/);
+    expect(admin).toMatch(/async function placementRunningLock\([\s\S]*?runningCohort\(null\)[\s\S]*?'cohort_running'/);
+    expect(admin).toMatch(/b\.entity === 'placement_model' && !isNew \? await placementRunningLock\(a, b\)/);
     expect(admin).toMatch(/'placement_model\.running-change'/);
     expect(read('supabase/functions/leaders-api/programs.ts')).toMatch(/export async function runningCohort\(programId: string \| null\)/);
   });
