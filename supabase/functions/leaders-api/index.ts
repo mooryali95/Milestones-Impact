@@ -136,9 +136,11 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
     // فتح الفصلين الختاميين للتأسيسي (م2): تنبيه وبريد واحد لكل مشارك
     // المقيَّمة دون العتبة تُعتمد بدرجتها بعد انقضاء نافذة إعادة التقديم (قرار المالك 2026-12-02، الخيار الأول)
     const held: any = await X.settleHeldAccepted().catch((e) => ({ approved: 0, error: String(e?.message || e) }));
+    // وثيقة «معتمدة» بلا لقطة من عطل سابق تُكمَل توابعها (تصور قرار الشهادة، المرحلة 1، DB-N03)
+    const repair: any = await X.repairHalfApproved().catch((e) => ({ repaired: 0, error: String(e?.message || e) }));
     const closing: any = await X.closingOpenings().catch((e) => ({ sent: 0, error: String(e?.message || e) }));
     const commitments: any = await CM.reminders().catch((e) => ({ sent: 0, error: String(e?.message || e) }));
-    return { ...r, commitments, closing, held, tracking: await T.reminders().catch((e) => ({ sent: 0, error: String(e?.message || e) })), sponsors, coordinator_reports: await C.weeklyReports(), health: await S.weeklyHealth({ sponsorExpired: sponsors.expired || 0 }).catch((e) => ({ sent: false, reason: String(e?.message || e) })),
+    return { ...r, commitments, closing, held, repair, tracking: await T.reminders().catch((e) => ({ sent: 0, error: String(e?.message || e) })), sponsors, coordinator_reports: await C.weeklyReports(), health: await S.weeklyHealth({ sponsorExpired: sponsors.expired || 0 }).catch((e) => ({ sent: false, reason: String(e?.message || e) })),
       // تنظيف دوري: رموز الدخول والجلسات المنتهية وسجلات التحقق وعناوين IP بعد 90 يومًا
       purge: await S.purge().catch((e) => ({ error: String(e?.message || e) })),
       // والملفات اليتيمة في المخزن الخاص بعد 48 ساعة (orphan-files.ts): تعذّر القراءة يوقف الحذف كله

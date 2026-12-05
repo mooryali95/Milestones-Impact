@@ -563,7 +563,7 @@ export async function finalGet(e: any, b: Body) {
 }
 async function requireFinalEdit(e: any, b: Body) { const pid = String(b.participant_id || ''); await requireAdvisorOf(e, pid); requireVisible(await visibilityOfParticipant(pid), 'adv_final_edit'); }
 export async function finalSave(e: any, b: Body) { await requireFinalEdit(e, b); return F.save(actorOf(e), b); }
-export async function finalVote(e: any, b: Body) { await requireFinalEdit(e, b); return F.vote(actorOf(e), b); }
+export async function finalVote(e: any, b: Body) { await requireFinalEdit(e, b); return F.vote({ ...actorOf(e), as: 'advisor' } as any, b); }
 export async function milestone(e: any, b: Body) { await requireAdvisorOf(e, String(b.participant_id || '')); return participantMilestone(actorOf(e), b); }
 
 // ── القاعة من البوابة: دفعات المستشار وحدها ──

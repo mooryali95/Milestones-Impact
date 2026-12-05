@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261205130000_leaders_cohort_team_roles
+-- as-of migration: 20261205150000_leaders_certificate_decision_log
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -567,6 +567,33 @@ create table if not exists leaders.certificate_checks (
   user_agent text,
   created_at timestamp with time zone default now() not null,
   constraint certificate_checks_pkey PRIMARY KEY (id)
+);
+
+create table if not exists leaders.certificate_decision_log (
+  id uuid default gen_random_uuid() not null,
+  participant_id uuid not null,
+  program_id uuid not null,
+  kind text not null,
+  decision text,
+  score smallint,
+  method text not null,
+  formula_version integer,
+  pass_formula smallint,
+  threshold numeric(5,2),
+  evaluated_by text,
+  approved_by text[] default '{}'::text[] not null,
+  self_approved boolean default false not null,
+  decided_by text not null,
+  created_at timestamp with time zone default now() not null,
+  constraint certificate_decision_log_decided_by_check CHECK ((char_length(decided_by) <= 200)),
+  constraint certificate_decision_log_decision_check CHECK (((decision IS NULL) OR (decision = ANY (ARRAY['pass'::text, 'pass_notes'::text, 'extend'::text, 'fail'::text])))),
+  constraint certificate_decision_log_evaluated_by_check CHECK (((evaluated_by IS NULL) OR (char_length(evaluated_by) <= 200))),
+  constraint certificate_decision_log_kind_check CHECK ((kind = ANY (ARRAY['approve'::text, 'return'::text, 'reopen'::text]))),
+  constraint certificate_decision_log_method_check CHECK ((char_length(method) <= 40)),
+  constraint certificate_decision_log_pass_formula_check CHECK (((pass_formula IS NULL) OR (pass_formula = ANY (ARRAY[1, 2])))),
+  constraint certificate_decision_log_score_check CHECK (((score IS NULL) OR ((score >= 0) AND (score <= 100)))),
+  constraint certificate_decision_log_threshold_check CHECK (((threshold IS NULL) OR ((threshold >= (0)::numeric) AND (threshold <= (100)::numeric)))),
+  constraint certificate_decision_log_pkey PRIMARY KEY (id)
 );
 
 create table if not exists leaders.certificate_settings (
@@ -3419,6 +3446,14 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.certificate_decision_log add constraint certificate_decision_log_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.certificate_decision_log add constraint certificate_decision_log_program_id_fkey FOREIGN KEY (program_id) REFERENCES leaders.programs(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.certificates add constraint certificates_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE RESTRICT;
 exception when duplicate_object then null; end $$;
 
@@ -4308,6 +4343,8 @@ CREATE INDEX IF NOT EXISTS certificate_checks_ip_idx ON leaders.certificate_chec
 
 CREATE INDEX IF NOT EXISTS certificate_checks_serial_idx ON leaders.certificate_checks USING btree (serial, created_at DESC);
 
+CREATE INDEX IF NOT EXISTS certificate_decision_log_participant_idx ON leaders.certificate_decision_log USING btree (participant_id, created_at);
+
 CREATE UNIQUE INDEX IF NOT EXISTS certificates_one_valid ON leaders.certificates USING btree (participant_id) WHERE (status = 'valid'::text);
 
 CREATE INDEX IF NOT EXISTS certificates_participant_idx ON leaders.certificates USING btree (participant_id);
@@ -4750,6 +4787,8 @@ alter table leaders.capstone_versions enable row level security;
 alter table leaders.capstones enable row level security;
 
 alter table leaders.certificate_checks enable row level security;
+
+alter table leaders.certificate_decision_log enable row level security;
 
 alter table leaders.certificate_settings enable row level security;
 
@@ -5399,6 +5438,17 @@ begin
     raise exception 'capstone_change_requests: الطلب المغلق لا يُعاد فتحه' using errcode = '55000';
   end if;
   return new;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION leaders.certificate_decision_log_append_only()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'leaders', 'pg_temp'
+AS $function$
+begin
+  if (to_jsonb(new) - 'participant_id') = (to_jsonb(old) - 'participant_id') then return new; end if;
+  raise exception 'certificate_decision_log: السجل يُضاف إليه ولا يُعدَّل' using errcode = '55000';
 end $function$
 ;
 
@@ -8022,6 +8072,8 @@ CREATE OR REPLACE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON leaders.audit
 CREATE OR REPLACE TRIGGER capstone_assessments_append_only BEFORE UPDATE ON leaders.capstone_assessments FOR EACH ROW EXECUTE FUNCTION leaders.capstone_assessments_append_only();
 
 CREATE OR REPLACE TRIGGER capstone_change_requests_guard BEFORE UPDATE ON leaders.capstone_change_requests FOR EACH ROW EXECUTE FUNCTION leaders.capstone_change_requests_guard();
+
+CREATE OR REPLACE TRIGGER certificate_decision_log_append_only BEFORE UPDATE ON leaders.certificate_decision_log FOR EACH ROW EXECUTE FUNCTION leaders.certificate_decision_log_append_only();
 
 CREATE OR REPLACE TRIGGER cohort_release_pinned BEFORE UPDATE OF content_release ON leaders.cohorts FOR EACH ROW EXECUTE FUNCTION leaders.cohort_release_pinned();
 
