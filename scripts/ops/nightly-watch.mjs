@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// حارس الفحوص الليلية (ش11، تصور تحديث المنصة، المرحلة 0 البند 3): يحمرّ إن لم ينجح أي فحص ليلي منذ 36 ساعة.
+// حارس الفحوص الليلية (ش11، تصور تحديث المنصة، المرحلة 0 البند 3): يحمرّ إن مرت 36 ساعة على أي فحص ليلي واحد بلا نجاح.
+// كل فحص يُحكم عليه وحده (2026-12-05): كان يكفي نجاح واحد فيخضرّ الحارس وفحص المخطط أحمر منذ أيام، فيُخفى الأحمر.
 // فشل الفوترة في GitHub أوقف الفحوص الليلية من 2026-11-07 إلى 2026-11-10 («The job was not started because recent
 // account payments have failed»)، فضاع وسط إنذار المحتوى الكاذب. يشغّله probe.yml كل ثلاث ساعات بـ GITHUB_TOKEN
 // (قراءة سجل Actions وحده، لا الإنتاج). منطق القرار نقي يختبره scripts/ops/release-safety.test.js.
@@ -11,13 +12,15 @@ import { fileURLToPath } from 'node:url';
 export const NIGHTLY = ['schema-check.yml', 'backup.yml', 'restore-drill.yml'];
 export const MAX_HOURS = 36;
 
-// last: { ملف: آخر نجاح ISO أو null }. يحمرّ (ok false) إن لم يقع أي نجاح في النافذة
+// last: { ملف: آخر نجاح ISO أو null }. يحمرّ (ok false) إن خلت النافذة من نجاح لأي فحص منها، وstale أسماؤها.
+// الفحوص الثلاثة يومية، فغياب نجاح أحدها 36 ساعة يعني أنه أحمر أو متوقف، ولا يغطيه نجاح غيره.
 export function watch(last, now = new Date(), maxHours = MAX_HOURS) {
   const rows = Object.entries(last).map(([file, at]) => {
     const hours = at ? (now.getTime() - Date.parse(at)) / 36e5 : Infinity;
     return { file, at, hours, fresh: hours <= maxHours };
   });
-  return { ok: rows.some((r) => r.fresh), rows };
+  const stale = rows.filter((r) => !r.fresh).map((r) => r.file);
+  return { ok: rows.length > 0 && !stale.length, stale, rows };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -39,7 +42,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   console.log(lines.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### الفحوص الليلية\n\n${lines.join('\n')}\n\n`);
   if (!res.ok) {
-    console.log(`::error::لم ينجح أي فحص ليلي منذ ${MAX_HOURS} ساعة. افتح Actions: إن كان السبب «recent account payments have failed» فالحل في Settings، Billing and plans؛ وإلا فافتح آخر تشغيل فاشل لكل فحص.`);
+    console.log(`::error::لم ينجح منذ ${MAX_HOURS} ساعة: ${res.stale.join('، ')}. افتح Actions: إن كان السبب «recent account payments have failed» فالحل في Settings، Billing and plans؛ وإلا فافتح آخر تشغيل فاشل لكل فحص منها.`);
     process.exit(1);
   }
 }
