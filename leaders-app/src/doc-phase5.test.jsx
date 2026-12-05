@@ -110,7 +110,9 @@ describe('خطة التطوير موصولة بالقياس والمتابعة',
   });
   it('الترحيل متسامح برقم بعد آخر ترحيل، والعمود يخرج مع صف المتابعة في نسخة البيانات', () => {
     const name = '20261205120000_leaders_checkpoint_practice';
-    expect(MIGRATIONS.at(-1)).toBe(name);
+    // بعد ما سبقه في main (لا يُشترط أن يبقى الأخير: يأتي بعده ترحيل فرق الخبراء 20261205130000)
+    expect(MIGRATIONS).toContain(name);
+    expect(MIGRATIONS.indexOf(name)).toBe(MIGRATIONS.indexOf('20261205110100_revoke_excess_grants') + 1);
     expect(MIGRATION_GATES[name][0]).toBe('tolerant');
     const sql = read(`supabase/migrations/${name}.sql`);
     expect(sql).toMatch(/add column if not exists practice text/);

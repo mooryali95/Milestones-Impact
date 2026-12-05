@@ -461,7 +461,6 @@ export async function capstoneDoc(e: any, b: Body) {
   const coreUpdate = decides && doc?.meta?.status === 'approved' ? await coreUpdateFor(pid, true) : null;
   // البطاقة مسلَّمة لم تُراجَع والوثيقة عنده (دفعة with_document): السطر نفسه الذي تقرؤه الإدارة (cardPendingNote)، للمقرِّر
   // وحده لأنه من يقرر. بلاه كان المستشار يقبل وثيقة لم يراجع أحد اختيار مبادرتها ولا يُقال له
-<<<<<<< HEAD
   const cardNote = decides ? await cardNoteFor(pid, doc?.meta?.status).catch(() => null) : null;
   // معيار البرنامج أو الدفعة (المرحلة هـ) حين تنتظر الوثيقة القرار، فيقيّم المقرِّر ويطّلع الفريق بما أُعلن للمشارك
   const rubric = sees && doc?.meta?.status === 'submitted' ? await reviewRubricFor(pid).catch(() => null) : null;
@@ -471,25 +470,13 @@ export async function capstoneDoc(e: any, b: Body) {
   const ai = decides && doc?.meta?.status === 'submitted' ? await import('./capstone-ai.ts').then((A) => A.aiPanelFor(pid, 'submitted')).catch(() => null) : null;
   // تأييد الراعي لسؤال تأكيد القبول (capstone.js acceptAskAr) للمقرِّر والوثيقة بانتظار قراره؛ تعذّر قراءته يعامله مطفأً كالافتراض
   const endorse = decides && doc?.meta?.status === 'submitted' ? await sponsorEndorseFor(pid).catch(() => false) : false;
+  // ما بقي من جولات التحسين قبل اختيار القرار (المرحلة 3 من تقرير خبراء الوثيقة)، للمقرِّر والوثيقة بانتظار قراره
+  const round = decides && doc?.meta?.status === 'submitted' ? await reviewRoundFor(pid).catch(() => null) : null;
+  // التقييم الذاتي الاختياري (المرحلة 5 من التقرير) للمقرِّر والوثيقة بانتظار قراره: يُعرض على بطاقات المستويات ولا يدخل الدرجة
+  const self = decides && doc?.meta?.status === 'submitted' ? await selfAssessmentFor(pid).catch(() => null) : null;
   // دوره وهل يقرّر: الواجهة تخفي أزرار القرار لمن لا يقرّر، والخادم هو المرجع (decisionGate)
   const team = t.role ? { my_role: t.role, can_decide: decides, ...(decides ? {} : { reason: (await import('./advisor.ts')).notDeciderAr((t as any).x) }) } : {};
-  return { success: true, doc, ...team, ...(endorse ? { sponsor_endorsement: true } : {}), pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(ai ? { ai } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
-=======
-  const cardNote = reviewer ? await cardNoteFor(pid, doc?.meta?.status).catch(() => null) : null;
-  // معيار البرنامج أو الدفعة (المرحلة هـ) للمراجع الفعلي حين تنتظر الوثيقة قراره، فيقيّم بما أُعلن للمشارك
-  const rubric = reviewer && doc?.meta?.status === 'submitted' ? await reviewRubricFor(pid).catch(() => null) : null;
-  // طلب التعديل (الوثيقة الحية، المرحلة الثانية) للمراجع الفعلي: القرار الثالث إن فعّله البرنامج، والطلب المفتوح على المعادة
-  const changeRequest = reviewer ? await changeRequestPanel(pid, doc?.meta?.status || null) : null;
-  // الرأي الآلي المقترح (المرحلة الثالثة) للمراجع الفعلي وحده والوثيقة بانتظار قراره، إن فعّله البرنامج
-  const ai = reviewer && doc?.meta?.status === 'submitted' ? await import('./capstone-ai.ts').then((A) => A.aiPanelFor(pid, 'submitted')).catch(() => null) : null;
-  // تأييد الراعي لسؤال تأكيد القبول (capstone.js acceptAskAr) للمراجع الفعلي والوثيقة بانتظار قراره؛ تعذّر قراءته يعامله مطفأً كالافتراض
-  const endorse = reviewer && doc?.meta?.status === 'submitted' ? await sponsorEndorseFor(pid).catch(() => false) : false;
-  // ما بقي من جولات التحسين قبل اختيار القرار (المرحلة 3 من تقرير خبراء الوثيقة)، للمراجع الفعلي والوثيقة بانتظار قراره
-  const round = reviewer && doc?.meta?.status === 'submitted' ? await reviewRoundFor(pid).catch(() => null) : null;
-  // التقييم الذاتي الاختياري (المرحلة 5 من التقرير) للمراجع الفعلي والوثيقة بانتظار قراره: يُعرض على بطاقات المستويات ولا يدخل الدرجة
-  const self = reviewer && doc?.meta?.status === 'submitted' ? await selfAssessmentFor(pid).catch(() => null) : null;
-  return { success: true, doc, ...(endorse ? { sponsor_endorsement: true } : {}), ...(round ? { round } : {}), ...(self ? { self_scores: self } : {}), pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(ai ? { ai } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
->>>>>>> origin/main
+  return { success: true, doc, ...team, ...(endorse ? { sponsor_endorsement: true } : {}), ...(round ? { round } : {}), ...(self ? { self_scores: self } : {}), pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(ai ? { ai } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
 }
 
 // ── مسيرة الوثيقة من البوابة (الوثيقة الحية، المرحلة الأولى) ──
