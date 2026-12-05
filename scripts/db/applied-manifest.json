@@ -255,6 +255,7 @@
     "20261204150100_leaders_merge_capstone_versions": "e0a7bc45d67857cfe1cba0cf893b247b4bde35fe84c76db344cfcf651fa0abb2",
     "20261204150200_leaders_settle_payment": "1f610003f0ed89c883ae746221d3e2ea3beaf9bd68919e862f3edf517ac55e4a",
     "20261204160000_leaders_decision_queue": "8762514a12c456251dd42e293d2d159e8d9fcbb88f672d2bd9e096960d019fcb",
-    "20261204160100_leaders_mail_type": "0d8c2b21e1ff126bc7b7183d4633a8a7f385b5c0f6b3c6d3eb3b7f801ccace74"
+    "20261204160100_leaders_mail_type": "0d8c2b21e1ff126bc7b7183d4633a8a7f385b5c0f6b3c6d3eb3b7f801ccace74",
+    "20261205100000_ecosystem_open_identity": "2f5d7dd33b16e40e0331d2be8812f375b39d53cffba9ca550d92ae35230b44c0"
   }
 }
