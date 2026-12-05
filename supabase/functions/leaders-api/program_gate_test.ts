@@ -424,6 +424,38 @@ Deno.test('إعادة جدولة لمن لم يعد أهلًا: القديم ي�
   } finally { Object.assign(CONFIG, { calcomSecret: saved }); w.restore(); }
 });
 
+// حدث «إنشاء» يصل بعد «الإلغاء» (منصات الحجز لا تضمن الترتيب) أو يُعاد بعد الحضور: كان upsert بـstatus='booked' يحيي
+// الملغى ويعيد الحاضر «محجوزًا». الصف المغلق يبقى كما هو، والمفتوح يتحدث كما كان (الاختبارات أعلاه)
+Deno.test('حدث إنشاء متأخر لا يحيي حجزًا ملغى ولا يعيد الحاضر محجوزًا', async () => {
+  const w = await world();
+  const saved = CONFIG.calcomSecret;
+  Object.assign(CONFIG, { calcomSecret: 'cal-secret' });
+  const sign = async (raw: string) => {
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('cal-secret'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(raw))), (b) => b.toString(16).padStart(2, '0')).join('');
+  };
+  const p = w.ps.approved;
+  const send = async (trigger: string, uid: string) => {
+    const raw = JSON.stringify({ triggerEvent: trigger, payload: { uid, metadata: { ref: `${p.id}.${REQ_C}` }, startTime: new Date(NOW + 864e5).toISOString(),
+      endTime: new Date(NOW + 864e5 + 18e5).toISOString(), videoCallData: { url: `https://meet.example.sa/${uid}` }, organizer: { email: 'coach@example.sa' }, attendees: [{ email: p.email }] } });
+    return await V.bookingWebhook('calcom', raw, new Headers({ 'x-cal-signature-256': await sign(raw) })) as Row;
+  };
+  const rows = () => w.tables.coaching_sessions.map((x) => [x.external_id, x.status]);
+  try {
+    assertEquals(await send('BOOKING_CREATED', 'c1'), { success: true });
+    assertEquals(await send('BOOKING_CANCELLED', 'c1'), { success: true });
+    assertEquals(rows(), [['calcom:c1', 'cancelled']]);
+    // إعادة «الإنشاء» نفسه بعد الإلغاء
+    assertEquals(await send('BOOKING_CREATED', 'c1'), { success: true, ignored: 'closed' });
+    assertEquals(rows(), [['calcom:c1', 'cancelled']]);
+    // وبعد تسجيل الحضور
+    w.tables.coaching_sessions.push({ id: 'cs-att', participant_id: p.id, requirement_id: REQ_C, kind: 'booked', provider: 'calcom', external_id: 'calcom:c2', status: 'attended' });
+    assertEquals(await send('BOOKING_CREATED', 'c2'), { success: true, ignored: 'closed' });
+    assertEquals(w.tables.coaching_sessions.filter((x) => x.external_id === 'calcom:c2').map((x) => x.status), ['attended']);
+    assertEquals(w.tables.audit_log.filter((x) => x.action === 'coaching.booked').length, 1);
+  } finally { Object.assign(CONFIG, { calcomSecret: saved }); w.restore(); }
+});
+
 // رابط الجلسة عن بعد في بريد الدعوة وملف تقويمها لمن تفتح له مرحلتها في رحلته، بقاعدة workshop.join؛ ومن لا يُدعى بموعدها
 async function invite(w: Awaited<ReturnType<typeof world>>) {
   const real = globalThis.fetch;

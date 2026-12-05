@@ -14,6 +14,7 @@ import Ico from './Ico.jsx';
 import { flagsOf, shownView } from './features.js';
 import { bootPreload, call, session, setExpiredHandler } from './api.js';
 import { askSignOut } from './SignOutDialog.jsx';
+import { clearHallPending } from './hall-pending.js';
 import { onEcoNotice, takeEcoNotice } from './eco-ask.js';
 import { ecoGlint, ecoPhase } from './eco-frame.js';
 import logo from './milestone-impact-inverted.svg';
@@ -331,6 +332,7 @@ function Participant() {
     window.addEventListener('popstate', back);
     return () => window.removeEventListener('popstate', back);
   }, []);
+  const resetUserRef = useRef(() => {});   // resetUser أدناه: يقرؤه معالج انتهاء الجلسة المسجَّل مرة
   const [lab, setLab] = useState(null);       // أدوات المختبر المفتوحة للمشارك، ونقاطه
   const [labOpen, setLabOpen] = useState(null);
   const [verifyError, setVerifyError] = useState('');
@@ -488,7 +490,7 @@ function Participant() {
   useEffect(() => {
     // جلسة رابط تجربة انتهى رابطها أو أُلغي أثناء الاستعمال (res.link): رسالة الرابط لا «انتهت جلستك»
     setExpiredHandler((res) => {
-      setMe(null); setView('home'); setDemoShared(false);
+      resetUserRef.current();
       if (res?.link) setTryGone({ code: res.link === 'expired' ? 'link_expired' : 'link_revoked', message: res.message });
       else setVerifyError('انتهت جلستك. ادخل مرة أخرى.');
     });
@@ -588,12 +590,22 @@ function Participant() {
     return () => window.removeEventListener(OPEN_BOOK, on);
   }, []);   // «كتابي» من القائمة يفتح الكتاب عاديًا لا على إحالة قديمة
 
+  // ما يخص الحساب في ذاكرة الصفحة: يُفرَّغ كله عند الخروج، فلا يرى من يدخل بعده على الجهاز نفسه مختبر من قبله ولا
+  // رسائله ولا إحالته ولا ما جُلب مسبقًا له (كان الخروج يفرّغ me والقسم وحدهما، فتبقى أدوات المختبر وعدّاد الرسائل
+  // والمنظومة حتى يعيدها الدخول التالي). انتهاء الجلسة يفرّغها كذلك، والجهاز (الشعار والإجابة المعلقة في القاعة) يُمسح عند الخروج
+  const resetUser = () => {
+    setMe(null); setView('home'); setDemoShared(false);
+    setLab(null); setLabOpen(null); setUnread(0);
+    setEco(null); setEcoOpen(false); setEcoNote('');
+    setBookTarget(null); setCapReturn(null); setConsentLater(false);
+    bootPreload.set(null);
+  };
+  resetUserRef.current = resetUser;
   const logout = async () => {
     if (!(await askSignOut('participant'))) return;
     try { localStorage.removeItem(LOGO_KEY); } catch { /* لا شيء محفوظ */ }
-    setMe(null);
-    setView('home');
-    setDemoShared(false);
+    clearHallPending();
+    resetUser();
   };
 
   // الأقسام المتاحة الآن فقط: الكتاب والمبادرة بعد الاعتماد، والمختبر متى فُتح، والأثر متى فُتحت مرحلته
@@ -677,7 +689,7 @@ function Participant() {
   else if (view === 'lab' && hasLab) screen = <LabScreen items={lab.items} points={lab.points} open={labOpen} onOpen={setLabOpen} reload={loadLab} onBack={() => { setLabOpen(null); go('home'); }} />;
   else if (view === 'handbook' && me.profile?.approved) screen = <Handbook me={me} lab={lab?.items} onLab={openLab} onBack={() => { setBookTarget(null); go('home'); }} target={bookTarget} onCapstone={() => go('capstone')} onReturn={bookTarget && !bookTarget.model_key && bookTarget.via !== 'guide' ? () => { setBookTarget(null); go('capstone', false, { reloadable: false }); } : null} />;
   else if (ft.katon && view === 'katon' && me.profile?.approved) screen = <Katon onBack={() => go('home')} />;
-  else if (ft.hall && view === 'hall' && me.profile?.approved) screen = <HallScreen onBack={() => go('home')} onHidden={featureGone} />;
+  else if (ft.hall && view === 'hall' && me.profile?.approved) screen = <HallScreen userId={me.participant?.id} onBack={() => go('home')} onHidden={featureGone} />;
   else if (view === 'capstone' && me.profile?.approved) screen = <Capstone me={me} onEditProfile={() => go('profile')} onBack={() => go('home')} onHandbook={openBook} reopen={capReturn} onReopened={() => setCapReturn(null)} />;
   else if (view === 'impact' && me.profile?.approved) screen = <Impact me={me} onUpdate={accept} onBack={() => go('home')} />;
   else if (ft.f360 && view === 'f360' && me.profile?.approved) screen = <Feedback360 onBack={() => go('profile')} />;

@@ -15,7 +15,7 @@ import { OnboardingNextCard } from '../Onboarding.jsx';
 import { DIMENSIONS, dimOf, fmtPct, MODES, PHASES, PROGRESS_TERMS_AR, REQ_STATUS } from '../labels.js';
 import { InitiativeNow } from './InitiativeNow.jsx';
 import { docHoursAr } from '../../../supabase/content/initiative-guide/v1/spine.js';
-import { POPUP_BLOCKED } from '../ui.jsx';
+import { ErrorBox, POPUP_BLOCKED } from '../ui.jsx';
 import { countAr, sessionsBookedAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { sessionsAr } from '../../../supabase/functions/leaders-api/journey.js';
 import { OPTIONAL_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/optional.js';
@@ -600,13 +600,28 @@ function NameConfirm({ participant, onConfirmed }) {
 }
 
 // شهادة المشاركة: تظهر لمن أنهى البرنامج أو اعتُمد تقييمه الختامي بنجاح، وتُفتح في نافذة جاهزة للطباعة
-function CertificateCard({ participant }) {
+export function CertificateCard({ participant }) {
   const [cert, setCert] = useState(undefined);
   const [msg, setMsg] = useState('');
   const [confirmed, setConfirmed] = useState(participant.name_confirmed);
-  const load = () => call('certificate').then((r) => setCert(r.success ? r.certificate : null));
+  // تعذّر السؤال (شبكة أو خادم) غير «لم تصدر بعد»: لا يُقال للمشارك «قيد الإصدار» وقد تكون صدرت، بل يُعرض الخطأ بإعادة محاولة
+  const [loadErr, setLoadErr] = useState('');
+  const load = () => call('certificate').then((r) => {
+    if (r?.success) { setLoadErr(''); setCert(r.certificate || null); } else setLoadErr(r?.message || 'تعذّر التحقق من شهادتك الآن.');
+  }, () => setLoadErr('تعذّر التحقق من شهادتك الآن.'));
   useEffect(() => { load(); }, []);
-  if (cert === undefined) return null;
+  if (cert === undefined && !loadErr) return null;
+  if (cert === undefined) {
+    return (
+      <section className="card cert-card" aria-label="شهادة الإتمام" data-testid="cert-load-error">
+        <span className="cert-mark" aria-hidden="true" />
+        <div className="grow stack">
+          <p className="eyebrow">شهادة الإتمام بنجاح</p>
+          <ErrorBox message={loadErr} onRetry={() => { setLoadErr(''); load(); }} />
+        </div>
+      </section>
+    );
+  }
   const awaitingName = !cert && confirmed === false && !participant.name_locked;
   const open = async () => {
     const win = window.open('', '_blank');   // متزامنة مع النقرة حتى لا يحجبها المتصفح
@@ -745,17 +760,35 @@ const isNarrow = () => typeof window !== 'undefined' && !!window.matchMedia?.(NA
 // الأقسام الثانوية مطوية افتراضيًا على الحاسب والجوال (قرار المالك 2026-11-30)، والعدّاد في سطر الطي، ويُحفظ اختيار المشارك.
 // wide: المراحل غير الحالية من الخط نفسه، تبقى مفتوحة على الحاسب بلا سطر طي كما كانت، وتُطوى على العمود الواحد
 // force: مفتوح أول مرة على كل شاشة (نتيجة القياس وهي بانتظار المستشار، تقييم سفراء C1)، ويبقى للمشارك أن يطويه
-function Fold({ title, meta, children, id = null, store = null, wide = false, force = false }) {
-  const flat = wide && !isNarrow();
-  const [open, setOpen] = useState(() => (flat || force ? true : (id && store?.get(`fold:${id}`)) ?? false));
+// العرض يتبع الشاشة لحظة بلحظة (تدوير اللوح أو توسيع النافذة عبر 1120): كان يُحسب عند الرسم وحده، فقسم مطوي على العمود الواحد
+// يبقى مطويًا بعد التوسيع وسطر طيه مخفي على الحاسب (styles.css)، فتختفي المرحلة بلا طريق لفتحها
+function useNarrow(active) {
+  const [narrow, setNarrow] = useState(isNarrow);
+  useEffect(() => {
+    if (!active || typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const q = window.matchMedia(NARROW);
+    const on = () => setNarrow(!!q.matches);
+    on();
+    if (q.addEventListener) q.addEventListener('change', on); else q.addListener?.(on);
+    return () => { if (q.removeEventListener) q.removeEventListener('change', on); else q.removeListener?.(on); };
+  }, [active]);
+  return narrow;
+}
+
+export function Fold({ title, meta, children, id = null, store = null, wide = false, force = false }) {
+  const narrow = useNarrow(wide);
+  const flat = wide && !narrow;
+  // اختيار المشارك على العمود الواحد؛ وعلى الحاسب القسم الواسع مفتوح دائمًا مهما كان الاختيار، فيعود إليه إن ضاقت الشاشة
+  const [open, setOpen] = useState(() => (force ? true : (id && store?.get(`fold:${id}`)) ?? false));
+  const shown = flat || open;
   const onToggle = (e) => {
     const o = e.currentTarget.open;
-    if (o === open) return;
+    if (o === shown || flat) return;
     setOpen(o);
-    if (id && !flat) store?.set(`fold:${id}`, o);
+    if (id) store?.set(`fold:${id}`, o);
   };
   return (
-    <details className={`j-fold${wide ? ' wide' : ''}`} data-fold={id || undefined} open={open} onToggle={onToggle}>
+    <details className={`j-fold${wide ? ' wide' : ''}`} data-fold={id || undefined} open={shown} onToggle={onToggle}>
       <summary><b>{title}</b>{meta && <span className="small muted">{meta}</span>}</summary>
       {children}
     </details>

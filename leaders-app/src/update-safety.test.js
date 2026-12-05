@@ -238,6 +238,11 @@ describe('عامل الخدمة: ما يُخزَّن وما لا يُخزَّن'
     expect(p.cacheableNavigation(res(200, 0, 'text/html'))).toBe(true);
     for (const r of [res(500, 0, 'text/html'), res(503, 0, 'text/html'), res(403, 0, 'text/html'), res(200, 0, 'text/html', 'opaque'), res(200, 0, 'text/html', 'opaqueredirect'), null]) expect(p.cacheableNavigation(r)).toBe(false);
   });
+  it('التنقل لا يحفظ مكان الصفحة إلا HTML: ملف يُفتح بتنقل (PDF أو صورة أو JSON خارج /media) لا يصير صفحة التطبيق دون اتصال', () => {
+    expect(p.cacheableNavigation(res(200, 0, 'text/html; charset=utf-8'))).toBe(true);
+    expect(p.cacheableNavigation(res(200, 0, 'TEXT/HTML'))).toBe(true);
+    for (const ct of ['application/pdf', 'image/png', 'application/json', 'text/plain', 'application/octet-stream', '']) expect(p.cacheableNavigation(res(200, 0, ct)), ct || 'بلا نوع').toBe(false);
+  });
   it('النسخة من ?v=، ولا skipWaiting عند التثبيت (المرحلة 5): يُفعَّل بـSKIP_WAITING وحده، ويُبقي مخزن الإصدار السابق', () => {
     const sw = read('leaders-app/public/sw.js');
     expect(sw).toMatch(/searchParams\.get\('v'\)/);
