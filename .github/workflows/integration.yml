@@ -97,6 +97,7 @@ jobs:
           eval "$(supabase status -o env 2>/dev/null | grep -E '^(ANON_KEY|SERVICE_ROLE_KEY)=' || true)"
           export ANON_KEY SERVICE_ROLE_KEY
           node scripts/integration/golden.mjs
+          node scripts/integration/critical.mjs
           node scripts/integration/tolerant.mjs
           node scripts/integration/eco-cross.mjs
 
@@ -173,6 +174,7 @@ jobs:
           eval "$(supabase status -o env 2>/dev/null | grep -E '^(ANON_KEY|SERVICE_ROLE_KEY)=' || true)"
           export ANON_KEY SERVICE_ROLE_KEY
           node scripts/integration/golden.mjs
+          node scripts/integration/critical.mjs
           node scripts/integration/tolerant.mjs
       - name: Function logs
         if: always() && steps.dedupe.outputs.tested != 'true'
