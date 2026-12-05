@@ -136,3 +136,26 @@ Deno.test('قائمة المبادرات: عمود المراجع «مُسنَد
   const adv: any = await IL.listInitiatives({ kind: 'xp', expertId: ADV } as any, { page: 1, per: 50 });
   assert(!adv.rows.some((x: any) => x.participant_id === P1), 'المستشار الأصلي لا يرى المُسنَدة لغيره');
 });
+
+Deno.test('صندوق الخبير ونظرته يتبعان مراجع المبادرة: المُسنَد يرى الوثيقة ويقرر فيها، والمستشار الأصلي لا يراها', async () => {
+  const at = '2026-12-01T00:00:00Z';
+  const t = world([cap(P1, { reviewer_expert_id: OTHER, status: 'submitted', submitted_at: at }), cap(P2, { status: 'submitted', submitted_at: at })]);
+  Object.assign(t, { expert_requests: [], feedback_cycles: [], peer_requests: [] });
+  const adv = t.experts[0], other = t.experts[1];
+  const S = await import('./supervisor.ts');
+  // نظرة المُسنَد: وثيقة P1 وحدها، ومحكّمها هو، ولا شيء غيرها من P1 (ليس من مشاركيه)
+  const o: any = await S.overview(other);
+  assertEquals(o.items.map((x: any) => [x.kind, x.participant_id, x.judge_id]), [['capstone', P1, OTHER]]);
+  // نظرة المستشار الأصلي: وثيقة P2 لا P1، فلا بند يرفضه capstoneReview بـ403
+  const a: any = await S.overview(adv);
+  assertEquals(a.items.filter((x: any) => x.kind === 'capstone').map((x: any) => [x.participant_id, x.judge_id]), [[P2, ADV]]);
+  // صندوق المُسنَد (xp.queue): بند الوثيقة لـP1 بلا دخول قائمة «مشاركوك»
+  const F = await import('./file.ts');
+  F.invalidateQueue();
+  const q: any = await F.queue(other);
+  assertEquals(q.items.filter((x: any) => x.type === 'capstone').map((x: any) => x.participant_id), [P1]);
+  assertEquals(q.by_type.capstone, 1);
+  const r: any = await F.participants(other);
+  assertEquals(r.items, [], 'ليس من مشاركيه');
+  F.invalidateQueue();
+});

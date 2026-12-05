@@ -2,12 +2,12 @@
 // «نظرة المشرف» (قرار المالك 2026-11-30): كل ما ينتظر قرارًا، من بوابة الخبير
 // ════════════════════════════════════════════════════════════════
 // المشرف العام (fallback_advisor المعتمد) يرى كل المشاركين المعروضين، والخبير العادي مشاركيه وحدهم (myParticipantIds).
-// المحكّم والدفعة من resolveAdvisors نفسه (مصدر advisorOf)، والمهل من OVERVIEW_KINDS (supervisor-view.js)،
+// المحكّم والدفعة من resolveAdvisors نفسه (مصدر advisorOf)، ومحكّم وثيقة المبادرة مراجعها (initiativeReviewersOf)، والمهل من OVERVIEW_KINDS (supervisor-view.js)،
 // فلا تُحسب صلاحية ولا مهلة مرتين. الخصوصية: الخبير العادي لا يرى من الاستشارات إلا المعروضة عليه هو.
 // التصرف المباشر (overviewAct): المشرف العام بصفته، والأثر «supervisor.*» بصفة «المشرف العام»؛ والخبير العادي يمر
 // بالإجراءات القائمة بصلاحيتها هي (xp.review، xp.capstone-review، xp.f360-decide).
 import { all, allFor, audit, db, Fail, resolveNotes } from './core.ts';
-import { myParticipantIds, resolveAdvisors, review as advisorReview, capstoneReview } from './advisor.ts';
+import { initiativeReviewersOf, myInitiativeParticipantIds, myParticipantIds, review as advisorReview, capstoneReview } from './advisor.ts';
 import { reviewSubmissionBy } from './admin.ts';
 import { fallbackAdvisorId } from './fallback-advisor.ts';
 import { isCounted, listed } from './counting.ts';
@@ -26,7 +26,11 @@ export async function overview(e: any, b: Body = {}) {
   if (!journeyApproved(e)) return { success: true, supervisor: false, ...overviewOf({}) };
   const supervisor = (await supervisorId(e)) === e.id;
   const cols = 'id, full_name, organization_id, organization_name, is_demo, is_test';
-  const scope = supervisor ? null : await myParticipantIds(e.id);
+  const own = supervisor ? null : await myParticipantIds(e.id);
+  // وثيقة المبادرة بنطاق مراجعها (myInitiativeParticipantIds) كما في xp.capstone-review: من أُسندت إليه مبادرته يدخل نظرته
+  // بها وحدها، ومن أُسندت مبادرته لغيره تخرج وثيقته من نظرة مستشاره (إسناد مراجع المبادرة، المستوى الرابع)
+  const capOnly = own ? (await myInitiativeParticipantIds(e.id, own)).filter((pid) => !own.includes(pid)) : [];
+  const scope = own ? [...own, ...capOnly] : null;
   if (scope && !scope.length) return { success: true, supervisor, ...overviewOf({}) };
   const people0 = (scope
     ? await allFor(scope, () => listed(db.from('participants').select(cols)).order('id'), 'id').catch(busy)
@@ -34,7 +38,7 @@ export async function overview(e: any, b: Body = {}) {
   // حساب الاختبار يُعرض في صندوقه ولا يدخل الأعداد (C4)، فلا يدخل النظرة
   const people = people0.filter(isCounted);
   if (!people.length) return { success: true, supervisor, ...overviewOf({}) };
-  const { items, rows, cohorts } = await collect(people, supervisor, e.id);
+  const { items, rows, cohorts } = await collect(people, supervisor, e.id, new Set(capOnly));
   const filters = { cohort: str(b.cohort), org: str(b.org), judge: str(b.judge), kind: OVERVIEW_KINDS[b.kind as keyof typeof OVERVIEW_KINDS] ? b.kind : '' };
   const out = overviewOf({ items, people: rows, cohorts, filters });
   // إعادة الإسناد للمشرف العام وحده، فلا يُعرض زرها لغيره (والخادم يرفضها في overviewAct)
@@ -43,12 +47,15 @@ export async function overview(e: any, b: Body = {}) {
 }
 const str = (v: unknown) => (typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : '');
 
-// البنود المعلقة ومحكّم كل مشارك، لمشاركين معروفين: مصدر واحد للنظرة ولمعاينة الإدارة بعين المشرف العام (adminPreviewAs)
-async function collect(people: any[], supervisor: boolean, expertId: string | null) {
+// البنود المعلقة ومحكّم كل مشارك، لمشاركين معروفين: مصدر واحد للنظرة ولمعاينة الإدارة بعين المشرف العام (adminPreviewAs).
+// المحكّم من initiativeReviewersOf (resolveAdvisors نفسه ومعه المُسنَد): المحكّم العام default حين يغلبه المُسنَد، ووثيقة المبادرة
+// محكّمها مراجعها (expert)، فالبند والتصرف (overviewAct -> capstoneReview) وصلاحية القرار على initiativeReviewerOf نفسه.
+// capOnly: من دخل نطاق الخبير العادي بمبادرته المُسنَدة إليه وحدها، فلا يُعرض له منه غير وثيقته
+async function collect(people: any[], supervisor: boolean, expertId: string | null, capOnly: Set<string> = new Set()) {
   const ids = people.map((p) => p.id);
   const sel = (t: string, c: string, st: string[]) => allFor(ids, () => db.from(t).select(c).in('status', st).order('participant_id')).catch(busy);
   const [adv, subs, caps, cycles, peers, consults, cohorts] = await Promise.all([
-    resolveAdvisors(people),
+    initiativeReviewersOf(people),
     sel('model_submissions', 'id, participant_id, submitted_at, learning_models(key, title_ar)', ['submitted']),
     sel('capstones', 'participant_id, submitted_at', ['submitted']),
     sel('feedback_cycles', 'id, participant_id, submitted_at', ['approval']),
@@ -56,18 +63,24 @@ async function collect(people: any[], supervisor: boolean, expertId: string | nu
     sel('expert_requests', 'id, participant_id, role, status, expert_id, created_at', ['open', 'offered', 'unmatched']),
     db.from('cohorts').select('id, name').then((r: any) => (r.error ? busy() : r.data || [])),
   ]);
-  const items = [
+  const judgeOf = (x: any) => ({ judge_id: x?.id || null, judge: x ? (x.via === 'fallback' ? SUPERVISOR_ROLE_AR : x.full_name || '') : '' });
+  const capJudge = (pid: string) => (adv as Map<string, any>).get(pid)?.expert;
+  // المحكّم العام (النماذج والبطاقة و360): المستشار الافتراضي وإن غلبه المُسنَد في المبادرة
+  const baseJudge = (pid: string) => { const a: any = (adv as Map<string, any>).get(pid); return a && 'default' in a ? a.default : a?.expert; };
+  const items0 = [
     ...subs.map((s: any) => ({ kind: isGateModel(s.learning_models?.key) ? 'model_gate' : 'model', id: s.id, participant_id: s.participant_id, at: s.submitted_at, sub: s.learning_models?.title_ar || '' })),
-    ...caps.map((c: any) => ({ kind: 'capstone', id: c.participant_id, participant_id: c.participant_id, at: c.submitted_at })),
+    // الخبير العادي يرى وثيقة ما هو مراجعه وحده؛ والمشرف العام كلها بمراجعها
+    ...caps.filter((c: any) => supervisor || capJudge(c.participant_id)?.id === expertId).map((c: any) => ({ kind: 'capstone', id: c.participant_id, participant_id: c.participant_id, at: c.submitted_at, ...judgeOf(capJudge(c.participant_id)) })),
     ...cycles.map((c: any) => ({ kind: 'f360', id: c.id, participant_id: c.participant_id, at: c.submitted_at })),
     ...peers.map((r: any) => ({ kind: 'guidance', id: r.id, participant_id: r.participant_id, at: r.status === 'answered' ? r.updated_at : r.created_at, sub: r.status === 'answered' ? 'إجابة تنتظر التأكيد' : 'بلا إجابة بعد' })),
     // الاستشارة شأن بين المشارك وخبيرها: الخبير العادي يرى ما عُرض عليه هو وحده
     ...consults.filter((r: any) => supervisor || r.expert_id === expertId).map((r: any) => ({ kind: 'consultation', id: r.id, participant_id: r.participant_id, at: r.created_at, sub: r.status === 'unmatched' ? 'بلا خبير مطابق' : r.status === 'offered' ? 'معروض على خبير' : 'يبحث عن خبير' })),
   ];
+  const items = items0.filter((x: any) => x.kind === 'capstone' || !capOnly.has(x.participant_id));
   const rows = people.map((p: any) => {
     const a: any = (adv as Map<string, any>).get(p.id);
     return { id: p.id, name: p.full_name, cohort_id: a?.cohort_id || null, org_id: p.organization_id || null, org: p.organization_name || '',
-      judge_id: a?.expert?.id || null, judge: a?.expert ? (a.expert.via === 'fallback' ? SUPERVISOR_ROLE_AR : a.expert.full_name || '') : '' };
+      ...judgeOf(capOnly.has(p.id) ? capJudge(p.id) : baseJudge(p.id)) };
   });
   return { items, rows, cohorts };
 }

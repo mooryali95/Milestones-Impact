@@ -1,10 +1,5 @@
-<<<<<<<< HEAD:leaders/assets/doc-DK6FtrXF.js
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/pdf-JYmXEN8l.js","assets/index-4uewa-8H.js","assets/react-XDCjal2T.js","assets/index-Dnd83pX8.css"])))=>i.map(i=>d[i]);
-import{ba as c1,bb as C,bc as d1,a5 as m1,y as p1,_ as g1,bd as h1}from"./index-4uewa-8H.js";const f1=`<?xml version="1.0" encoding="UTF-8"?>
-========
 const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/pdf-CIpVqvE7.js","assets/index-B5lZyfcw.js","assets/react-Ber_YKC-.js","assets/index-DDvBdCxT.css","assets/logo-CMHG9x4U.js"])))=>i.map(i=>d[i]);
 import{bR as z,bb as q,bS as H,bT as Z,_ as Y,bU as V,b6 as J}from"./index-B5lZyfcw.js";import{refreshLogos as Q,orgLogoHtml as X,logosPending as t1,primeLogos as n1,logoInfo as e1,logoIsLight as o1}from"./logo-CMHG9x4U.js";const a1=`<?xml version="1.0" encoding="UTF-8"?>
->>>>>>>> origin/main:admin/assets/doc-DW01qnPv.js
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3200 1454" role="img" aria-label="Milestone Impact">
   <title>Milestone Impact</title>
   <g transform="translate(0,1454) scale(0.1,-0.1)" stroke="none">
@@ -411,35 +406,6 @@ c172 0 229 8 253 34 20 20 20 42 27 681 3 363 7 955 7 1315 2 728 5 773 65
 -10 -73 -22z"/>
   </g>
 </svg>
-<<<<<<<< HEAD:leaders/assets/doc-DK6FtrXF.js
-`,P=([t,n,o])=>{const a=i=>{const s=i/255;return s<=.03928?s/12.92:((s+.055)/1.055)**2.4};return .2126*a(t)+.7152*a(n)+.0722*a(o)},O=t=>t>0?t>3?"w":t<.8?"t":"s":"s",E=t=>{const n=/^data:image\/([a-z+]+);base64,(.*)$/i.exec(String(t||""));if(!n)return null;try{return{type:n[1].toLowerCase(),bin:atob(n[2])}}catch{return null}},L=(t,n)=>(t.charCodeAt(n)<<24|t.charCodeAt(n+1)<<16|t.charCodeAt(n+2)<<8|t.charCodeAt(n+3))>>>0,M=(t,n)=>t.charCodeAt(n)<<8|t.charCodeAt(n+1);function b1(t){const n=/viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(t);if(n)return{w:+n[1],h:+n[2]};const o=/<svg[^>]*\swidth\s*=\s*["']([\d.]+)/i.exec(t),a=/<svg[^>]*\sheight\s*=\s*["']([\d.]+)/i.exec(t);return o&&a?{w:+o[1],h:+a[1]}:null}function B(t){const n=E(t);if(!n)return null;const o=n.bin;if(n.type==="svg+xml")return b1(o);if(n.type==="png"&&o.slice(12,16)==="IHDR")return{w:L(o,16),h:L(o,20)};if(/jpe?g/.test(n.type))for(let a=2;a+9<o.length;){if(o.charCodeAt(a)!==255)return null;const i=o.charCodeAt(a+1);if(i>=192&&i<=207&&![196,200,204].includes(i))return{w:M(o,a+7),h:M(o,a+5)};a+=2+M(o,a+2)}return null}const u1=(t,n=B(t))=>O(n&&n.h?n.w/n.h:null);function $1(t,n=.85){let o=0,a=0;for(let i=0;i<t.length;i+=4)t[i+3]>200&&(o+=P([t[i],t[i+1],t[i+2]]),a+=1);return a>0&&o/a>n}const w1=t=>{let n=t.replace("#","");return n.length===3&&(n=n.split("").map(o=>o+o).join("")),[0,2,4].map(o=>parseInt(n.slice(o,o+2),16))};function K(t,n=.85){const o=[...String(t).matchAll(/fill\s*[:=]\s*["']?\s*(#[0-9a-f]{6}|#[0-9a-f]{3})\b/gi)].map(a=>w1(a[1]));return o.length?o.reduce((a,i)=>a+P(i),0)/o.length>n:!1}function W(t){const n=E(t);return n&&n.type==="svg+xml"?K(n.bin):null}const R=8,x1={"org plate":{w:[14,64],s:[20,60],t:[24,20]},org:{w:[15,64],s:[15,48],t:[15,18]}},F=new Map,A=new Map,y1=t=>new Promise((n,o)=>{const a=new Image;a.decoding="async",a.onload=()=>{try{const i=a.naturalWidth,s=a.naturalHeight,c=Math.min(1,64/Math.max(i,s,1)),d=document.createElement("canvas");d.width=Math.max(1,Math.round(i*c)),d.height=Math.max(1,Math.round(s*c));const f=d.getContext("2d",{willReadFrequently:!0});f.drawImage(a,0,0,d.width,d.height);let m=null;try{m=f.getImageData(0,0,d.width,d.height).data}catch{}n({w:i,h:s,data:m})}catch(i){o(i)}},a.onerror=()=>o(new Error("logo load")),a.src=t});let v1=y1;const I=t=>A.get(t)||null;function k1(t){return t?(F.has(t)||F.set(t,Promise.resolve().then(()=>v1(t)).then(({w:n,h:o,data:a})=>{const i=E(t),s=i&&i.type==="svg+xml"?K(i.bin):a?$1(a):!1;return{w:n,h:o,light:s,aspect:O(o?n/o:null)}}).catch(()=>null).then(n=>(A.set(t,n),n))),F.get(t)):Promise.resolve(null)}const y=t=>t.replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&"),H=/<img data-org-logo src="([^"]*)"/g;async function A1(t,n=2500){const o=[...new Set([...String(t).matchAll(H)].map(a=>y(a[1])))].filter(a=>!A.has(a));o.length&&await Promise.race([Promise.all(o.map(k1)),new Promise(a=>setTimeout(a,n))])}const S1=t=>[...String(t).matchAll(H)].some(n=>!A.has(y(n[1])));function q(t,{escape:n,alt:o="",base:a="org",light:i=null,after:s=""}){const c=I(t),d=c?c.aspect:u1(t),f=c?c.light:i??W(t),m=c||B(t),h=x1[a]?.[d],x=m&&m.h?+(m.h/R).toFixed(1):1/0,_=m&&m.w?+(m.w/R).toFixed(1):1/0,l1=h&&(x<h[0]||_<h[1])?` style="max-height:${Math.min(x,h[0])}mm;max-width:${Math.min(_,h[1])}mm"`:"";return`<div class="${a} ${d}${f?" light":""}"><img data-org-logo src="${n(t)}"${l1} alt="${n(o)}">${s}</div>`}const z1=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"),M1=/<div class="(org(?: plate)?) [wst](?: light)?"><img data-org-logo src="([^"]*)"(?: style="[^"]*")? alt="([^"]*)">/g,F1=t=>String(t).replace(M1,(n,o,a,i)=>{const s=y(a);return I(s)?q(s,{escape:z1,alt:y(i),base:o}).replace(/<\/div>$/,""):n}),v=f1.replace(/<\?xml[^>]*>\s*/,""),e={graphite:"#0B272F",gold:"#A97A2E",goldText:"#8A6424",goldLight:"#D9A85A",mist:"#F7F8F6",paper:"#FFFFFF",slate:"#2C4148",muted:"#5F7176",line:"#DCE2E1",faint:"#EEF1F0"},g=Object.freeze({w:210,h:297,top:22,side:20,bottom:24}),u=t=>Math.round(t*96/25.4),p=Object.freeze({footer:7.5,caption:8.5,small:9,body:10.5,h3:12,chapter:18,display:30,leading:1.7,workLeading:1.75,chapterWeight:600,h3Weight:500,label:8.5,labelWeight:600,table:9,footerColor:"#5F7176"}),C1=Object.freeze([p.footer,p.caption,p.small,p.body,p.h3,p.chapter,p.display]),l=p,G=Object.freeze({text:c1,angle:30,size:54,color:"#0B272F",opacity:.045}),k=t=>t?.live===!0,U=Object.freeze({text:m1,angle:30,size:100,color:C,opacity:.06,cover:!1}),Z=t=>k(t)?{...G,...t.watermarkText?{text:t.watermarkText}:{},cover:!0}:t?.watermark?U:null,N1=()=>'<svg class="ring" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="#8A948F" stroke-width="1" stroke-dasharray="2 3"/></svg>',E1=t=>String(t??"").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,""),r=t=>String(t??"").replace(/[&<>"']/g,n=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[n]),w=t=>typeof t=="number"?t.toLocaleString("en-US"):r(t),I1=/^[+\-−]?[\d٠-٩][\d٠-٩,.٬٫\s]*(%|٪)?(\s*(ريال|ر\.س|SAR))?$/,T1=t=>typeof t=="number"||typeof t=="string"&&I1.test(t.trim()),Y=t=>{const n=new Date(t);return Number.isNaN(n.getTime())?"":n.toLocaleDateString("ar-SA-u-ca-gregory-nu-latn",{timeZone:"Asia/Riyadh",year:"numeric",month:"long",day:"numeric"})},V=()=>Y(new Date);function X(t){const n=new Date,o=`${n.getFullYear()}${String(n.getMonth()+1).padStart(2,"0")}${String(n.getDate()).padStart(2,"0")}`,a=Math.random().toString(36).slice(2,6).toUpperCase();return`MI-${t}-${o}-${a}`}const J=(t=8,n=e.gold)=>`<svg class="dm" width="${t}" height="${t}" viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" transform="rotate(45 5 5)" fill="${n}"/></svg>`,_1=`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><path d='M0 20 20 0 40 20 20 40Z' fill='none' stroke='${e.graphite}' stroke-width='.6' opacity='.07'/></svg>`)}")`,Q=(t="MILESTONE IMPACT")=>`<svg class="seal" width="128" height="128" viewBox="0 0 120 120" style="width:34mm;height:34mm" aria-hidden="true">
-  <circle cx="60" cy="60" r="56" fill="none" stroke="${e.gold}" stroke-width=".8"/>
-  <circle cx="60" cy="60" r="49" fill="none" stroke="${e.gold}" stroke-width=".5" stroke-dasharray="1.5 2.5"/>
-  <circle cx="60" cy="60" r="31" fill="none" stroke="${e.gold}" stroke-width=".5"/>
-  <defs><path id="sealArc" d="M60 60 m-41 0 a41 41 0 1 1 82 0 a41 41 0 1 1 -82 0"/></defs>
-  <text font-family="Noto Sans, sans-serif" font-size="6.4" letter-spacing="2.2" fill="${e.gold}"><textPath href="#sealArc" startOffset="0">${r(t)} · FROM INTENTION TO IMPACT ·</textPath></text>
-  <rect x="51" y="51" width="18" height="18" transform="rotate(45 60 60)" fill="${e.gold}"/>
-</svg>`,L1=t=>(t.match(/<tr/g)||[]).length<=16&&String(t).replace(/<[^>]*>/g,"").replace(/\s+/g," ").length<1400,R1=(t,n,o,a)=>`<section class="sec${L1(o)?" keep":""}">
-  <header><span class="eyebrow">${r(t)}</span><h2>${r(n)}</h2>${a?`<p class="note">${r(a)}</p>`:""}</header>
-  ${o}
-</section>`,j1=t=>`<div class="kpis">${t.map(n=>`<div class="kpi"><b>${w(n.value)}</b><span>${r(n.label)}</span>${n.hint?`<small>${r(n.hint)}</small>`:""}</div>`).join("")}</div>`,D1=t=>`<div class="chain">${t.map((n,o)=>`<div class="node${n.value?" on":""}">
-  <span class="n">${w(n.value??"")}</span>${J(12,n.value?e.gold:e.line)}<span class="l">${r(n.label)}</span>${n.en?`<span class="e">${r(n.en)}</span>`:""}
-</div>${o<t.length-1?'<i class="link"></i>':""}`).join("")}</div>`,P1=(t,n,{ltr:o=!1}={})=>t.length?`<div class="bars">${t.map(a=>{const i=Math.max(0,Math.min(100,a.value/Math.max(1,n)*100));return`<div class="bar"><span class="bl"${o?' dir="ltr"':""}>${r(a.label)}</span><span class="bt"><i style="width:${i.toFixed(1)}%"></i>${J(7)}</span><b>${w(a.value)}</b></div>`}).join("")}</div>`:'<p class="muted">لا بيانات بعد.</p>',O1=85,t1=t=>!S(t)&&/^\S{1,16}$/.test(String(t??"").trim()),B1=(t,n,o="لا بيانات")=>`<table class="tbl"><thead><tr>${t.map(a=>`<th${a.width?` style="width:${a.width}"`:""}>${r(a.label)}</th>`).join("")}</tr></thead>
-<tbody>${n.length?n.map(a=>`<tr>${a.map((i,s)=>`<td${T1(i)?' class="num"':t1(i)?' class="w1"':""}${t[s]?.ltr?' dir="ltr"':""}${t[s]?.align?` style="text-align:${t[s].align}"`:""}>${S(i)?i.html:w(i)}</td>`).join("")}</tr>`).join(""):`<tr><td colspan="${t.length}" class="muted c">${r(o)}</td></tr>`}</tbody></table>`,K1=t=>`<span class="pg"><i style="width:${Math.max(0,Math.min(100,t))}%"></i></span><span class="pgn">${w(Math.round(t))}%</span>`,n1=Symbol("raw"),W1=t=>({[n1]:!0,html:String(t??"")}),S=t=>!!(t&&typeof t=="object"&&t[n1]===!0),H1=(t,n)=>`<div class="callout"><b>${r(t)}</b><p>${r(n)}</p></div>`,q1=(t,n="لا شيء")=>t.length?`<ul class="points">${t.map(o=>`<li>${S(o)?o.html:r(o)}</li>`).join("")}</ul>`:`<p class="muted">${r(n)}</p>`,b=t=>String(t??"").replace(/[\\"\n\r<>]/g," "),$=t=>/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(String(t||""))?t:null,z=t=>/^(data:image\/(png|jpe?g|webp|svg\+xml);base64,|\/(?!\/))/i.test(String(t||""))?t:null,j=t=>{let n=String(t).replace("#","");n.length===3&&(n=n.split("").map(s=>s+s).join(""));const[o,a,i]=[0,2,4].map(s=>parseInt(n.slice(s,s+2),16)/255).map(s=>s<=.03928?s/12.92:((s+.055)/1.055)**2.4);return .2126*o+.7152*a+.0722*i},T=(t,n="#FFFFFF")=>{const[o,a]=[j(t),j(n)].sort((i,s)=>s-i);return(o+.05)/(a+.05)},e1=3;function o1(...t){for(const n of t)if($(n)&&T(n)>=e1)return{color:$(n),source:n};return{color:e.gold,source:null}}function G1(t,n,o,a,i){const s=z(t.programLogo),c=t.program||s?`<div class="prog">${s?`<img src="${r(s)}" alt="${r(t.program||"")}">`:""}${t.program?`<span>${r(t.program)}</span>`:""}</div>`:"",d=a?"":i?`<div class="ref ar" style="margin-top:4mm;text-align:start;letter-spacing:0;text-transform:none;font-family:'Noto Kufi Arabic',sans-serif">${r(i)}<b><bdi dir="ltr">${r(n)}</bdi></b>${r(o||"")}</div>`:`<div class="ref" style="margin-top:4mm;text-align:start;direction:ltr">Document<b>${r(n)}</b>${r(o||"")}</div>`;return`${a1(t)}${c}${d}`}function a1(t){const n=z(t.logo);return`<div class="top">${n?q(n,{escape:r,alt:t.name||"",base:"org plate",light:t.logoLight??null}):`<div class="org"><span class="nm">${r(t.name||"مبادرة مجتمعية")}</span></div>`}<i class="dv"></i><div class="by"><span>بإعداد</span>${v}</div></div>`}const i1=1.5;function s1(t){const n=$(t);if(!n)return null;const o=!!o1(n).source;return{color:n,passes:o,guard:!o&&T(n,e.mist)<i1}}const U1=t=>t.map(n=>String(n??"").toUpperCase().replace(/[^A-Z0-9.\-]/g,"")).filter(Boolean).join(" · ");function N(t,n,o={}){const a=t.id||X(t.kind||"DOC"),i=new Date().getFullYear(),s=t.brand?s1(t.brand.color):null,c=p,d=(t.rows||[]).slice(0,t.brand?t.control?3:6:4),f=t.confidential||"سري: مخصص للجهة المعنية فقط",m=Z(t);return F1(`<!doctype html><html lang="ar" dir="rtl"${o.pdf?' class="pdf"':o.embed?' class="embed"':o.print?' class="print"':""}><head><meta charset="utf-8">
-<meta name="color-scheme" content="light"><meta name="darkreader-lock">
-${o.base?`<base href="${r(o.base)}">`:""}
-<title>${r(t.title)} · Milestone Impact</title>
-${t.selfFonts?'<link rel="stylesheet" href="/fonts/fonts.css">':`<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@300;400;500;600&family=Noto+Sans:wght@300;400;600&display=swap" rel="stylesheet">`}
-<style>
-@page { size: A4; margin: ${g.top}mm ${g.side}mm ${g.bottom}mm;
-  ${t.brand?`@bottom-right { content: "${b(t.footer||a)}"; font: 400 ${c.footer}pt "Noto Sans", sans-serif; letter-spacing: .08em; color: ${c.footerColor}; }`:`@bottom-right { content: "MILESTONE IMPACT  ·  DECISIONS  ·  DIRECTION  ·  IMPACT"; font: 400 ${c.footer}pt "Noto Sans", sans-serif; letter-spacing: .25em; color: ${c.footerColor}; }`}
-  ${t.brand?`@top-right { ${k(t)?`content: "${b(p1)}";`:`content: "${b(t.title)}"; content: string(chapter);`} font: 400 ${c.footer}pt "Noto Kufi Arabic", sans-serif; color: ${c.footerColor}; } @top-left { content: "${b(t.brand.name||"مبادرة مجتمعية")}"; font: 400 ${c.footer}pt "Noto Kufi Arabic", sans-serif; color: ${c.footerColor}; }`:""}
-  ${t.statusLine?`@bottom-center { content: "${b(t.statusLine)}"; font: 400 ${c.footer}pt "Noto Kufi Arabic", sans-serif; color: ${c.footerColor}; }`:""}
-  @bottom-left { ${t.pageAr?`content: "صفحة " counter(page) " من " counter(pages); font: 400 ${c.footer}pt "Noto Kufi Arabic", sans-serif; letter-spacing: 0;`:`content: "PAGE " counter(page) " OF " counter(pages); font: 400 ${c.footer}pt "Noto Sans", sans-serif; letter-spacing: .2em;`} color: ${c.footerColor}; } }
-/* الترويسة باسم الباب الحالي (string set) */
-body { string-set: chapter "${b(t.title)}"; }
-========
 `,u=a1.replace(/<\?xml[^>]*>\s*/,""),n={graphite:"#0B272F",gold:"#A97A2E",goldText:"#8A6424",goldLight:"#D9A85A",mist:"#F7F8F6",paper:"#FFFFFF",slate:"#2C4148",muted:"#5F7176",line:"#DCE2E1",faint:"#EEF1F0"},m=Object.freeze({w:210,h:297,top:22,side:20,bottom:24}),f=t=>Math.round(t*96/25.4),d=Object.freeze({footer:7.5,caption:8.5,small:9,body:10.5,h3:12,chapter:18,display:30,leading:1.7,workLeading:1.75,chapterWeight:600,h3Weight:500,label:8.5,labelWeight:600,table:9,footerColor:"#5F7176"}),i1=Object.freeze([d.footer,d.caption,d.small,d.body,d.h3,d.chapter,d.display]),i=d,N=Object.freeze({text:H,angle:30,size:54,color:"#0B272F",opacity:.045}),x=t=>t?.live===!0,T=Object.freeze({text:q,angle:30,size:100,color:z,opacity:.06,cover:!1}),E=t=>x(t)?{...N,...t.watermarkText?{text:t.watermarkText}:{},cover:!0}:t?.watermark?T:null,s1=()=>'<svg class="ring" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="none" stroke="#8A948F" stroke-width="1" stroke-dasharray="2 3"/></svg>',r1=t=>String(t??"").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,""),o=t=>String(t??"").replace(/[&<>"']/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[e]),$=t=>typeof t=="number"?t.toLocaleString("en-US"):o(t),l1=/^[+\-−]?[\d٠-٩][\d٠-٩,.٬٫\s]*(%|٪)?(\s*(ريال|ر\.س|SAR))?$/,c1=t=>typeof t=="number"||typeof t=="string"&&l1.test(t.trim()),C=t=>{const e=new Date(t);return Number.isNaN(e.getTime())?"":e.toLocaleDateString("ar-SA-u-ca-gregory-nu-latn",{timeZone:"Asia/Riyadh",year:"numeric",month:"long",day:"numeric"})},_=()=>C(new Date);function j(t){const e=new Date,a=`${e.getFullYear()}${String(e.getMonth()+1).padStart(2,"0")}${String(e.getDate()).padStart(2,"0")}`,r=Math.random().toString(36).slice(2,6).toUpperCase();return`MI-${t}-${a}-${r}`}const I=(t=8,e=n.gold)=>`<svg class="dm" width="${t}" height="${t}" viewBox="0 0 10 10" aria-hidden="true"><rect x="1.5" y="1.5" width="7" height="7" transform="rotate(45 5 5)" fill="${e}"/></svg>`,d1=`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><path d='M0 20 20 0 40 20 20 40Z' fill='none' stroke='${n.graphite}' stroke-width='.6' opacity='.07'/></svg>`)}")`,D=(t="MILESTONE IMPACT")=>`<svg class="seal" width="128" height="128" viewBox="0 0 120 120" style="width:34mm;height:34mm" aria-hidden="true">
   <circle cx="60" cy="60" r="56" fill="none" stroke="${n.gold}" stroke-width=".8"/>
   <circle cx="60" cy="60" r="49" fill="none" stroke="${n.gold}" stroke-width=".5" stroke-dasharray="1.5 2.5"/>
@@ -467,7 +433,6 @@ ${t.selfFonts?'<link rel="stylesheet" href="/fonts/fonts.css">':`<link rel="prec
   @bottom-left { ${t.pageAr?`content: "صفحة " counter(page) " من " counter(pages); font: 400 ${l.footer}pt "Noto Kufi Arabic", sans-serif; letter-spacing: 0;`:`content: "PAGE " counter(page) " OF " counter(pages); font: 400 ${l.footer}pt "Noto Sans", sans-serif; letter-spacing: .2em;`} color: ${l.footerColor}; } }
 /* الترويسة باسم الباب الحالي (string set) */
 body { string-set: chapter "${h(t.title)}"; }
->>>>>>>> origin/main:admin/assets/doc-DW01qnPv.js
 .sec > header h2, .in-open h2 { string-set: chapter content(text); }
 ${t.brand?"":`/* المرحلة 5: لا تذييل على الصفحة الأولى */
 @page :first { @bottom-right { content: none; } @bottom-left { content: none; } }`}
@@ -476,29 +441,6 @@ ${t.brand?`/* الغلاف صفحة كاملة بلا هامش ولا ترويس
 @media print { html:not(.pdf) .mast.co { height: 296.5mm; overflow: hidden; display: flex; flex-direction: column; padding: 18mm 18mm 16mm; break-after: page; margin: 0; }
   html:not(.pdf) .mast.co .eyebrow { margin-top: auto; } html:not(.pdf) .mast.co .meta { margin-top: auto; }
   html:not(.pdf) .mast.co .accent { bottom: 0; } }`:""}
-<<<<<<<< HEAD:leaders/assets/doc-DK6FtrXF.js
-${m?`/* العلامة المائية: عنصر ثابت يتكرر في كل صفحة مطبوعة، ولا يُرسم في ملف pdf.js لأنه يضيفها طبقة بـ jsPDF */
-.wm { display: none; }
-@media print { html:not(.pdf) .wm { display: flex; position: fixed; inset: 0; align-items: center; justify-content: center; pointer-events: none; z-index: 9; }
-  html:not(.pdf) .wm span { transform: rotate(-${m.angle}deg); font: 500 ${m.size}pt "Noto Kufi Arabic", sans-serif; color: ${m.color}; opacity: ${m.opacity}; white-space: nowrap; } }`:""}
-/* ختم الغلاف لنسخة الإرسال غير المعتمدة: إطار مزدوج رفيع بلون الهوية الداكن، زوايا قائمة بلا ميل، أعلى الغلاف موضع رمز التحقق في المعتمدة */
-.mast > .stamp.ink { position: absolute; top: 8mm; inset-inline-start: 18mm; inset-inline-end: auto; border: 0.6mm double ${C}; border-radius: 0; color: ${C}; padding: 1.5mm 4mm; text-align: center; font-size: ${l.h3}pt; font-weight: 600; line-height: 1.5; z-index: 2; }
-.mast > .stamp.ink small { display: block; font-size: ${l.small}pt; font-weight: 400; }
-* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-/* الوثيقة فاتحة فقط (المرحلة 22): الإعلان في الجذر والرأس، ووسم قفل Dark Reader لأن الإعلان وحده لا يوقف الإضافة */
-:root { color-scheme: light; }
-html { background: ${e.faint}; background-color: ${e.faint}; }
-body { margin: 0; font-family: "Noto Kufi Arabic", "Noto Sans", system-ui, sans-serif; font-weight: 400; color: ${e.graphite}; font-size: ${c.body}pt; line-height: ${c.leading}; }
-.sheet { max-width: 210mm; margin: 0 auto; background: ${e.paper}; background-color: ${e.paper}; padding: 0 0 14mm; }
-@media screen { .sheet { margin: 12mm auto; box-shadow: 0 0 0 1px ${e.line}; } .sheet > *:not(.mast) { padding-inline: ${g.side}mm; } }
-html.pdf .sheet > *:not(.mast) { padding-inline: ${g.side}mm; }
-@media print { html { background: none; } .sheet { max-width: none; padding: 0; } .toolbar { display: none !important; } }
-html.pdf { background: ${e.paper}; } html.pdf .toolbar { display: none !important; }
-html.pdf .sheet { margin: 0; box-shadow: none; max-width: 210mm; width: 210mm; padding-bottom: 0; }
-html.print { background: ${e.paper}; } html.print .toolbar { display: none !important; }
-html.embed { background: transparent; } html.embed .toolbar { display: none !important; }
-html.embed .sheet { margin: 0 auto; box-shadow: 0 0 0 1px ${e.line}; }
-========
 ${g?`/* العلامة المائية: عنصر ثابت يتكرر في كل صفحة مطبوعة، ولا يُرسم في ملف pdf.js لأنه يضيفها طبقة بـ jsPDF */
 .wm { display: none; }
 @media print { html:not(.pdf) .wm { display: flex; position: fixed; inset: 0; align-items: center; justify-content: center; pointer-events: none; z-index: 9; }
@@ -520,65 +462,11 @@ html.pdf .sheet { margin: 0; box-shadow: none; max-width: 210mm; width: 210mm; p
 html.print { background: ${n.paper}; } html.print .toolbar { display: none !important; }
 html.embed { background: transparent; } html.embed .toolbar { display: none !important; }
 html.embed .sheet { margin: 0 auto; box-shadow: 0 0 0 1px ${n.line}; }
->>>>>>>> origin/main:admin/assets/doc-DW01qnPv.js
 @media screen and (max-width: 700px) { html.embed .sheet > *:not(.mast) { padding-inline: 6mm; } html.embed .mast { padding: 8mm 6mm; } html.embed .mast .meta { grid-template-columns: repeat(2, 1fr); } }
 p, li { orphans: 3; widows: 3; text-wrap: pretty; }
 h2, h3, h4 { break-after: avoid; break-inside: avoid; }
 figure, .callout, .kpis, .bar, .tbl thead { break-inside: avoid; }
 .tbl thead { display: table-header-group; }
-<<<<<<<< HEAD:leaders/assets/doc-DK6FtrXF.js
-h3 { font-size: ${c.h3}pt; font-weight: ${c.h3Weight}; }
-.toolbar { position: sticky; top: 0; z-index: 5; display: none; gap: 8px; justify-content: center; padding: 10px; background: ${e.graphite}; }
-@media screen { .toolbar { display: flex; } }
-.toolbar button { font: 400 ${l.small}pt "Noto Kufi Arabic", sans-serif; border: 1px solid ${e.gold}; background: transparent; color: ${e.mist}; padding: 7px 16px; border-radius: 2px; cursor: pointer; letter-spacing: 0; }
-.toolbar button.pri { background: ${e.goldLight}; color: ${e.graphite}; }
-.mast { position: relative; background: ${e.mist} ${_1}; background-color: ${e.mist}; color: ${e.graphite}; border-bottom: 1px solid ${e.gold}; padding: 12mm 18mm 10mm; }
-.mast .top { display: flex; justify-content: space-between; align-items: flex-start; direction: ltr; }
-.mast .logo svg { height: 46px; width: auto; display: block; }
-.mast .ref { text-align: right; font: 300 ${l.footer}pt "Noto Sans", sans-serif; letter-spacing: .3em; text-transform: uppercase; color: ${e.muted}; line-height: 2; }
-.mast .ref b { display: block; font-weight: 400; letter-spacing: .12em; color: ${e.graphite}; }
-.mast .eyebrow { margin-top: 10mm; }
-.mast h1 { font-weight: 500; color: ${e.graphite}; font-size: ${l.display}pt; line-height: 1.25; margin: 2mm 0 1mm; letter-spacing: 0; }
-.mast .sub { color: ${e.slate}; font-size: ${l.h3}pt; margin: 0; }
-.mast .meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-top: 8mm; border-top: 1px solid ${e.line}; }
-.mast .meta div { padding: 3mm 0 0; border-inline-start: 1px solid ${e.line}; padding-inline-start: 4mm; }
-.mast .meta div:first-child { border-inline-start: 0; padding-inline-start: 0; }
-.mast .meta span { display: block; font-size: ${l.footer}pt; color: ${e.muted}; }
-.mast .meta b { font-weight: 400; font-size: ${l.small}pt; color: ${e.graphite}; }
-.thesis { display: flex; align-items: center; gap: 3mm; margin: 7mm 0 0; color: ${e.goldText}; font-size: ${l.small}pt; }
-.thesis::before, .thesis::after { content: ''; flex: 1; height: 1px; background: ${e.gold}; opacity: .45; }
-.eyebrow { display: block; font: 400 ${l.footer}pt "Noto Sans", sans-serif; letter-spacing: .12em; text-transform: uppercase; color: ${e.goldText}; opacity: .7; }
-.sec { margin-top: 9mm; break-inside: auto; }
-.sec.keep { break-inside: avoid; }
-.tbl tr { break-inside: avoid; }
-.sec > header { border-top: 1px solid ${e.line}; padding-top: 4mm; margin-bottom: 4mm; break-after: avoid; break-inside: avoid; }
-.sec > header + * { break-before: avoid; }
-.sec h2 { font-weight: ${c.chapterWeight}; font-size: ${c.chapter}pt; margin: 1mm 0 0; }
-.sec .note { margin: 1mm 0 0; color: ${e.muted}; font-size: ${l.caption}pt; }
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(30mm, 1fr)); border-top: 1px solid ${e.gold}; border-bottom: 1px solid ${e.line}; }
-.kpi { padding: 4mm 4mm 4mm 0; border-inline-start: 1px solid ${e.line}; padding-inline-start: 4mm; break-inside: avoid; }
-.kpi:first-child { border-inline-start: 0; padding-inline-start: 0; }
-.kpi b { display: block; font: 400 ${l.chapter}pt/1.1 "Noto Sans", sans-serif; color: ${e.graphite}; }
-.kpi span { display: block; font-size: ${c.label}pt; font-weight: ${c.labelWeight}; color: ${e.slate}; }
-.kpi small { color: ${e.muted}; font-size: ${l.footer}pt; }
-.chain { display: flex; align-items: flex-start; margin: 2mm 0; break-inside: avoid; }
-.chain .node { text-align: center; width: 24mm; flex: none; display: grid; justify-items: center; gap: 1mm; }
-.chain .n { font: 400 ${l.h3}pt/1 "Noto Sans", sans-serif; min-height: 15pt; }
-.chain .l { font-size: ${l.caption}pt; } .chain .e { font: 400 ${l.footer}pt "Noto Sans", sans-serif; letter-spacing: .2em; text-transform: uppercase; color: ${e.muted}; }
-.chain .node:not(.on) .n, .chain .node:not(.on) .l { color: ${e.muted}; }
-.chain .link { flex: 1; height: 1px; background: ${e.gold}; opacity: .45; margin-top: calc(15pt + 1mm + 6px); }
-.bars { display: grid; gap: 2.4mm; }
-.bar { display: grid; grid-template-columns: 42mm 1fr 12mm; align-items: center; gap: 3mm; break-inside: avoid; }
-.bar .bl { font-size: ${l.small}pt; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bar .bt { position: relative; height: 1px; background: ${e.line}; display: flex; align-items: center; }
-.bar .bt i { display: block; height: 2px; background: ${e.graphite}; }
-.bar .bt .dm { margin-inline-start: -4px; }
-.bar b { font: 400 ${l.body}pt "Noto Sans", sans-serif; text-align: left; }
-.tbl { width: 100%; border-collapse: collapse; font-size: ${c.table}pt; }
-.tbl thead { display: table-header-group; }
-.tbl th { text-align: right; font-weight: 400; font-size: ${l.caption}pt; color: ${e.muted}; padding: 2mm 1.5mm; border-bottom: 1px solid ${e.graphite}; white-space: nowrap; }
-.tbl td { padding: 2.2mm 1.5mm; border-bottom: 1px solid ${e.line}; vertical-align: top; }
-========
 h3 { font-size: ${l.h3}pt; font-weight: ${l.h3Weight}; }
 .toolbar { position: sticky; top: 0; z-index: 5; display: none; gap: 8px; justify-content: center; padding: 10px; background: ${n.graphite}; }
 @media screen { .toolbar { display: flex; } }
@@ -630,33 +518,11 @@ h3 { font-size: ${l.h3}pt; font-weight: ${l.h3Weight}; }
 .tbl thead { display: table-header-group; }
 .tbl th { text-align: right; font-weight: 400; font-size: ${i.caption}pt; color: ${n.muted}; padding: 2mm 1.5mm; border-bottom: 1px solid ${n.graphite}; white-space: nowrap; }
 .tbl td { padding: 2.2mm 1.5mm; border-bottom: 1px solid ${n.line}; vertical-align: top; }
->>>>>>>> origin/main:admin/assets/doc-DW01qnPv.js
 .tbl tr { break-inside: avoid; }
 .tbl td.c { text-align: center; padding: 6mm; }
 .tbl td.w1 { white-space: nowrap; }
 .tbl td.num { white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 22mm; }
 .tbl td:has(.pg) { white-space: nowrap; }
-<<<<<<<< HEAD:leaders/assets/doc-DK6FtrXF.js
-.pg { display: inline-block; width: 16mm; height: 2px; background: ${e.line}; vertical-align: middle; margin-inline-end: 2mm; }
-.pg i { display: block; height: 100%; background: ${e.gold}; }
-.pgn { font: 400 ${l.caption}pt "Noto Sans", sans-serif; }
-.callout { border-right: 0.6mm solid ${e.gold}; background: ${e.mist}; padding: 4mm 5mm; border-radius: 2px; }
-.callout b { display: block; font-weight: 400; font-size: ${l.h3}pt; color: ${e.graphite}; margin-bottom: 1.5mm; }
-.callout p { margin: 0; font-size: ${l.body}pt; line-height: 1.9; color: ${e.slate}; }
-.points { list-style: none; margin: 0; padding: 0; display: grid; gap: 2.2mm; }
-.points li { position: relative; padding-right: 5mm; text-align: justify; text-justify: inter-word; box-sizing: border-box; width: 100%; font-size: ${l.body}pt; line-height: 1.8; color: ${e.slate}; }
-.points li::before { content: ''; position: absolute; right: 0; top: 2.2mm; width: 1.8mm; height: 1.8mm; background: ${e.gold}; transform: rotate(45deg); }
-.tag { display: inline-block; border: 1px solid ${e.line}; padding: 0 2mm; border-radius: 2px; font-size: ${l.footer}pt; color: ${e.slate}; white-space: nowrap; }
-.tag.gold { border-color: ${e.gold}; color: ${e.gold}; }
-.mono { font-family: "Noto Sans", monospace; font-size: ${l.caption}pt; letter-spacing: .05em; }
-.muted { color: ${e.muted}; }
-.close { break-before: avoid; display: flex; align-items: center; justify-content: space-between; gap: 8mm; margin-top: 12mm; padding-top: 6mm; border-top: 1px solid ${e.gold}; break-inside: avoid; }
-.close p { margin: 0; font-size: ${l.caption}pt; color: ${e.slate}; max-width: 120mm; }
-.close .sig { font-size: ${l.small}pt; } .close .sig b { font-weight: 400; display: block; }
-.rights { margin-top: 8mm; font-size: ${l.footer}pt; color: ${e.muted}; line-height: 1.7; border-top: 1px solid ${e.line}; padding-top: 3mm; word-break: keep-all; overflow-wrap: normal; }
-.rights .rt-meta { display: block; white-space: nowrap; margin-top: 1mm; font-variant-numeric: tabular-nums; letter-spacing: 0; }
-.rights b { font-weight: 400; color: ${e.slate}; }
-========
 .pg { display: inline-block; width: 16mm; height: 2px; background: ${n.line}; vertical-align: middle; margin-inline-end: 2mm; }
 .pg i { display: block; height: 100%; background: ${n.gold}; }
 .pgn { font: 400 ${i.caption}pt "Noto Sans", sans-serif; }
@@ -676,63 +542,28 @@ h3 { font-size: ${l.h3}pt; font-weight: ${l.h3Weight}; }
 .rights { margin-top: 8mm; font-size: ${i.footer}pt; color: ${n.muted}; line-height: 1.7; border-top: 1px solid ${n.line}; padding-top: 3mm; word-break: keep-all; overflow-wrap: normal; }
 .rights .rt-meta { display: block; white-space: nowrap; margin-top: 1mm; font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .rights b { font-weight: 400; color: ${n.slate}; }
->>>>>>>> origin/main:admin/assets/doc-DW01qnPv.js
 /* إشعار الحقوق لا ينفصل عن الخاتمة والختم (لا صفحة أخيرة يتيمة بسطرين)، وفي الملف خاتمة أقصر وختم أصغر يتسعان معه */
 .close + .rights { break-before: avoid; }
 html.pdf .close { margin-top: 6mm; padding-top: 4mm; }
 html.pdf .close .seal { width: 26mm !important; height: 26mm !important; }
 html.pdf .rights { margin-top: 4mm; }
 .dm { display: inline-block; vertical-align: middle; }
-<<<<<<<< HEAD:leaders/assets/doc-DK6FtrXF.js
-.mast .stamp { display: inline-block; border: 1px solid ${e.gold}; color: ${e.goldText}; padding: .5mm 3mm; border-radius: 2px; font-size: ${l.small}pt; font-weight: 500; letter-spacing: 0; background: ${e.paper}; line-height: 1.6; }
-.mast > .stamp { position: absolute; top: 6mm; inset-inline-end: 18mm; }
-.mast .ctlrow { display: flex; align-items: center; justify-content: space-between; gap: 4mm; margin-top: 3mm; flex-wrap: wrap; }
-.mast .ctl { font: 400 ${l.footer}pt "Noto Sans", sans-serif; letter-spacing: .14em; color: ${e.muted}; direction: ltr; unicode-bidi: isolate; }
-.mast .ctl-dt { font-size: ${l.footer}pt; color: ${e.muted}; margin-inline-end: auto; }
-========
 .mast .stamp { display: inline-block; border: 1px solid ${n.gold}; color: ${n.goldText}; padding: .5mm 3mm; border-radius: 2px; font-size: ${i.small}pt; font-weight: 500; letter-spacing: 0; background: ${n.paper}; line-height: 1.6; }
 .mast > .stamp { position: absolute; top: 6mm; inset-inline-end: 18mm; }
 .mast .ctlrow { display: flex; align-items: center; justify-content: space-between; gap: 4mm; margin-top: 3mm; flex-wrap: wrap; }
 .mast .ctl { font: 400 ${i.footer}pt "Noto Sans", sans-serif; letter-spacing: .14em; color: ${n.muted}; direction: ltr; unicode-bidi: isolate; }
 .mast .ctl-dt { font-size: ${i.footer}pt; color: ${n.muted}; margin-inline-end: auto; }
->>>>>>>> origin/main:admin/assets/doc-DW01qnPv.js
 .mast .ctl-dt::before { content: '·'; margin-inline-end: 2mm; }
 .mast .vm.cover { margin-top: 4mm; border-top: 0; padding-top: 0; }
 .mast .vm.cover .qr { width: 18mm; height: 18mm; }
 .mast.co .top { direction: rtl; align-items: center; justify-content: flex-start; }
 .mast.co .org { display: flex; align-items: center; }
-<<<<<<<< HEAD:leaders/assets/doc-DK6FtrXF.js
-.mast.co .org.plate { background: ${e.paper}; background-color: ${e.paper}; margin: 0; padding: 4mm 5mm; border: 0.25mm solid ${e.line}; border-radius: 0; box-shadow: none; }
-.mast.co .org.plate.light { background: ${e.graphite}; background-color: ${e.graphite}; }
-========
 .mast.co .org.plate { background: ${n.paper}; background-color: ${n.paper}; margin: 0; padding: 4mm 5mm; border: 0.25mm solid ${n.line}; border-radius: 0; box-shadow: none; }
 .mast.co .org.plate.light { background: ${n.graphite}; background-color: ${n.graphite}; }
->>>>>>>> origin/main:admin/assets/doc-DW01qnPv.js
 .mast.co .org img { display: block; width: auto; object-fit: contain; }
 .mast.co .org.w img { height: 14mm; max-width: 64mm; }
 .mast.co .org.s img { height: 20mm; max-width: 60mm; }
 .mast.co .org.t img { height: 24mm; max-width: 20mm; }
-<<<<<<<< HEAD:leaders/assets/doc-DK6FtrXF.js
-.mast.co .dv { display: block; width: 0.3mm; align-self: stretch; margin: 0 6mm; background: ${e.gold}; }
-.mast.co .org.w + .dv { align-self: center; height: 14mm; } .mast.co .org.s + .dv { align-self: center; height: 20mm; } .mast.co .org.t + .dv { align-self: center; height: 24mm; }
-.mast.co .prog { display: flex; align-items: center; gap: 2.5mm; margin-top: 6mm; direction: rtl; font-size: ${l.small}pt; font-weight: 400; color: ${e.slate}; }
-.mast.co .prog img { max-height: 9mm; max-width: 40mm; object-fit: contain; display: block; }
-.mast.co .meta { grid-template-columns: repeat(var(--n, 3), 1fr); row-gap: 4mm; }
-.mast.co .meta div:first-child { border-inline-start: 0; padding-inline-start: 0; }
-.mast.co .org .nm { font-weight: 500; font-size: ${l.h3}pt; line-height: 1.4; color: ${e.graphite}; display: block; }
-.mast.co .by { display: flex; flex-direction: column; align-items: flex-start; gap: 1mm; direction: rtl; color: ${e.muted}; }
-.mast.co .by span { font-size: ${l.footer}pt; line-height: 1; }
-.mast.co .by svg { height: 9mm; width: auto; display: block; }
-.mast .accent { position: absolute; inset-inline: 0; bottom: -1px; height: 1.6mm; }
-.mast .accent.guard { box-shadow: 0 .3mm 0 ${e.graphite}; }
-.mast.co { padding: 14mm 18mm 12mm; }
-.mast.co .eyebrow { margin-top: 14mm; }
-.mast.co h1 { font-size: ${l.display}pt; font-weight: 500; line-height: 1.25; margin: 3mm 0 0; text-wrap: balance; max-width: 150mm; }
-.mast.co .rule { display: block; width: 16mm; height: .6mm; background: ${e.gold}; margin: 4mm 0 3mm; }
-.mast.co .sub { font-size: ${l.h3}pt; color: ${e.slate}; }
-.mast.co .meta { margin-top: 12mm; }
-.mast.co .meta b { font-size: ${l.body}pt; font-weight: 500; }
-========
 .mast.co .dv { display: block; width: 0.3mm; align-self: stretch; margin: 0 6mm; background: ${n.gold}; }
 .mast.co .org.w + .dv { align-self: center; height: 14mm; } .mast.co .org.s + .dv { align-self: center; height: 20mm; } .mast.co .org.t + .dv { align-self: center; height: 24mm; }
 .mast.co .prog { display: flex; align-items: center; gap: 2.5mm; margin-top: 6mm; direction: rtl; font-size: ${i.small}pt; font-weight: 400; color: ${n.slate}; }
@@ -752,18 +583,13 @@ html.pdf .rights { margin-top: 4mm; }
 .mast.co .sub { font-size: ${i.h3}pt; color: ${n.slate}; }
 .mast.co .meta { margin-top: 12mm; }
 .mast.co .meta b { font-size: ${i.body}pt; font-weight: 500; }
->>>>>>>> origin/main:admin/assets/doc-DW01qnPv.js
 .mast.co { border-bottom: 0; }
 .close .thesis { margin: 0 0 3mm; flex-basis: 100%; }
 .close { flex-wrap: wrap; }
 .close .mi-mark svg { height: 9mm; width: auto; display: block; }
 /* ملف PDF: الغلاف صفحة كاملة وحده (إلى حافة الورقة بلا تذييل، المرحلة 5: FIRST_H = PAGE.h في pdf.js)، والعنوان في ثلثه الأوسط،
    وبيانات الوثيقة وخط لون الجهة في أسفله؛ فتبدأ «نظرة عامة» كاملة في الصفحة الثانية ولا تنقسم مع الغلاف */
-<<<<<<<< HEAD:leaders/assets/doc-DK6FtrXF.js
-html.pdf .mast.co { min-height: ${u(g.h)}px; display: flex; flex-direction: column; padding: 16mm 18mm 14mm; break-inside: avoid; break-after: page; }
-========
 html.pdf .mast.co { min-height: ${f(m.h)}px; display: flex; flex-direction: column; padding: 16mm 18mm 14mm; break-inside: avoid; break-after: page; }
->>>>>>>> origin/main:admin/assets/doc-DW01qnPv.js
 html.pdf .mast.co .eyebrow { margin-top: auto; }
 html.pdf .mast.co .meta { margin-top: auto; }
 html.pdf .mast.co .accent { bottom: 0; }
@@ -771,16 +597,6 @@ html.pdf .mast.co .accent { bottom: 0; }
 <div class="toolbar">${t.pdfName?'<button class="pri" data-act="pdf">تحميل PDF</button><button data-act="print">طباعة</button>':'<button class="pri" data-act="print">طباعة أو حفظ PDF</button>'}<button data-act="close">إغلاق</button></div>
 <article class="sheet">
   <header class="mast${t.brand?" co":""}">
-<<<<<<<< HEAD:leaders/assets/doc-DK6FtrXF.js
-    ${t.coverStamp&&t.stamp?`<span class="stamp ink" role="note">${r(t.stamp)}${t.stampSub?`<small>${r(t.stampSub)}</small>`:""}</span>`:t.stamp&&!(t.brand&&t.control)?`<span class="stamp">${r(t.stamp)}</span>`:""}
-    ${t.brand?G1(t.brand,a,t.kindLabel,t.control,t.refLabel):`<div class="top"><div class="logo">${v}</div><div class="ref">Document<b>${r(a)}</b>${r(t.kindLabel||"")}</div></div>`}
-    ${s?`<i class="accent${s.guard?" guard":""}" style="background:${s.color}"></i>`:""}
-    <span class="eyebrow">${r(t.eyebrow||"Milestone Impact · Report")}</span>
-    <h1>${r(t.title)}</h1>${t.brand?'<i class="rule" aria-hidden="true"></i>':""}
-    ${t.subtitle?`<p class="sub">${r(t.subtitle)}</p>`:""}
-    ${d.length?`<div class="meta"${t.brand?` style="--n:${d.length}"`:""}>${d.map(([h,x])=>`<div><span>${r(h)}</span><b>${r(x)}</b></div>`).join("")}</div>`:""}
-    ${t.brand&&t.control?`<div class="ctlrow"><bdi class="ctl" dir="ltr"${t.controlLabel?` role="note" aria-label="${r(t.controlLabel)}"`:""}>${r(t.control)}</bdi>${t.controlDate?`<span class="ctl-dt">${r(t.controlDate)}</span>`:""}${t.stamp&&!t.coverStamp?`<span class="stamp">${r(t.stamp)}</span>`:""}</div>`:""}
-========
     ${t.coverStamp&&t.stamp?`<span class="stamp ink" role="note">${o(t.stamp)}${t.stampSub?`<small>${o(t.stampSub)}</small>`:""}</span>`:t.stamp&&!(t.brand&&t.control)?`<span class="stamp">${o(t.stamp)}</span>`:""}
     ${t.brand?k1(t.brand,r,t.kindLabel,t.control,t.refLabel):`<div class="top"><div class="logo">${u}</div><div class="ref">Document<b>${o(r)}</b>${o(t.kindLabel||"")}</div></div>`}
     ${s?`<i class="accent${s.guard?" guard":""}" style="background:${s.color}"></i>`:""}
@@ -789,29 +605,11 @@ html.pdf .mast.co .accent { bottom: 0; }
     ${t.subtitle?`<p class="sub">${o(t.subtitle)}</p>`:""}
     ${p.length?`<div class="meta"${t.brand?` style="--n:${p.length}"`:""}>${p.map(([v,U])=>`<div><span>${o(v)}</span><b>${o(U)}</b></div>`).join("")}</div>`:""}
     ${t.brand&&t.control?`<div class="ctlrow"><bdi class="ctl" dir="ltr"${t.controlLabel?` role="note" aria-label="${o(t.controlLabel)}"`:""}>${o(t.control)}</bdi>${t.controlDate?`<span class="ctl-dt">${o(t.controlDate)}</span>`:""}${t.stamp&&!t.coverStamp?`<span class="stamp">${o(t.stamp)}</span>`:""}</div>`:""}
->>>>>>>> origin/main:admin/assets/doc-DW01qnPv.js
     ${t.brand&&t.coverMark?t.coverMark:""}
   </header>
-  ${n}
+  ${e}
   <div class="close">
     <p class="thesis">من النية… إلى الأثر</p>
-<<<<<<<< HEAD:leaders/assets/doc-DK6FtrXF.js
-    <p>${r(t.closing||"أُعدّت هذه الوثيقة آليًا من بيانات المنصة لحظة إصدارها، وتعكس الحالة في ذلك التاريخ.").replace(/[A-Z0-9]{4}(?:-[A-Z0-9]{4})+/g,h=>`<bdi dir="ltr" style="white-space:nowrap;unicode-bidi:isolate">${h}</bdi>`)}</p>
-    ${k(t)?`<span class="mi-mark" aria-hidden="true">${v}</span>`:Q()}
-  </div>
-  <footer class="rights">
-    <b>جميع الحقوق محفوظة <bdi dir="ltr">© ${i} Milestone Impact</bdi>.</b>
-    ${r(t.rights||d1).replace("Milestone Impact",'<bdi dir="ltr">Milestone Impact</bdi>')} ${r(f.replace(/\.$/,""))}.
-    <span class="rt-meta"><bdi dir="ltr">${r(a)}</bdi> · <bdi>${r(V())}</bdi></span>
-  </footer>
-</article>
-${m&&!o.pdf?`<div class="wm" aria-hidden="true"><span>${r(m.text)}</span></div>`:""}
-${o.pdf?Z1(t):""}
-</body></html>`)}function Z1(t){const n=t.brand,o=n&&z(n.logo),a=n&&$(n.color)||e.gold,i=o&&(I(o)?.light??W(o)),s=n?o?`<span class="ph-logo${i?" light":""}"><img src="${r(o)}" alt=""></span>`:`<b>${r(n.name||"مبادرة مجتمعية")}</b>`:"";return`<div id="pdf-head" style="position:absolute;top:0;left:0;width:794px;height:${u(g.top)}px;background:#fff;direction:rtl;display:flex;align-items:center;gap:10px;padding:14px ${u(g.side)}px 0;font:400 ${p.footer}pt 'Noto Kufi Arabic',sans-serif;color:${e.muted}">
-<span class="ph-org" style="display:flex;align-items:center;gap:8px;max-width:45%;white-space:nowrap;overflow:hidden">${s?`<span style="display:flex;align-items:center;height:6mm">${s}</span>`:""}</span><span style="display:flex;align-items:center;direction:ltr;margin-right:auto" class="ph-mi">${v}</span>
-<i style="position:absolute;bottom:12px;left:${u(g.side)}px;right:${u(g.side)}px;height:1px;background:${a};opacity:.7"></i>
-</div><style>#pdf-head .ph-org img{height:6mm;max-width:40mm;object-fit:contain;display:block}#pdf-head .ph-logo{display:flex;align-items:center}#pdf-head .ph-logo.light{background:${e.graphite};padding:1mm 1.5mm}#pdf-head b{font-weight:400;color:${e.graphite}}#pdf-head .ph-mi svg{height:4mm;width:auto;display:block}</style>`}const Y1=(t,n)=>r1(window.open("","_blank"),t,n);function r1(t,n,o,a={}){if(!t)return!1;const i=N(n,o);return S1(i)?A1(i).then(()=>D(t,n,o,a,N(n,o))):D(t,n,o,a,i),!0}function D(t,n,o,a,i){t.document.open(),t.document.write(i),t.document.close(),t.document.querySelector('[data-act="print"]')?.addEventListener("click",()=>t.print());const s=t.document.querySelector('[data-act="pdf"]');s?.addEventListener("click",async()=>{if(s.disabled)return;s.disabled=!0;const c=s.textContent;try{const[{downloadBest:d},f]=await Promise.all([g1(()=>import("./pdf-JYmXEN8l.js"),__vite__mapDeps([0,1,2,3])),h1(a.pdf)]);await d(n,o,{server:f,onProgress:m=>{s.textContent=m}}),s.textContent="حُفظ الملف"}catch(d){console.error(d),s.textContent="تعذّر التحميل، استعمل «طباعة»"}finally{setTimeout(()=>{s.textContent=c,s.disabled=!1},2500)}}),t.document.querySelector('[data-act="close"]')?.addEventListener("click",()=>t.close())}const X1=Object.freeze(Object.defineProperty({__proto__:null,ACCENT_GUARD_MIN:i1,ACCENT_MIN_CONTRAST:e1,C:e,LIVE_RING:N1,PAGE_MM:g,SEAL:Q,SEND_WATERMARK:U,SOFT_KEEP_MM:O1,TYPE_SCALE:p,TYPE_STEPS:C1,WATERMARK:G,bars:P1,brandColor:$,callout:H1,chain:D1,contrastRatio:T,controlStrip:U1,coverAccent:s1,docId:X,documentHtml:N,esc:r,humanDate:Y,isLiveDoc:k,isRaw:S,kpis:j1,lockup:a1,mmPx:u,oneWord:t1,openDocument:Y1,points:q1,progress:K1,raw:W1,safeLogo:z,section:R1,stripBidi:E1,structuralAccent:o1,table:B1,today:V,watermarkOf:Z,writeDocument:r1},Symbol.toStringTag,{value:"Module"}));export{Y as A,X1 as B,e as C,f1 as L,g as P,O1 as S,p as T,G as W,X as a,R1 as b,T as c,N as d,r as e,W1 as f,S as g,N1 as h,k as i,U1 as j,j1 as k,a1 as l,u as m,H1 as n,q as o,A1 as p,P1 as q,F1 as r,o1 as s,V as t,B1 as u,q1 as v,Z as w,K1 as x,D1 as y,E1 as z};
-========
     <p>${o(t.closing||"أُعدّت هذه الوثيقة آليًا من بيانات المنصة لحظة إصدارها، وتعكس الحالة في ذلك التاريخ.").replace(/[A-Z0-9]{4}(?:-[A-Z0-9]{4})+/g,v=>`<bdi dir="ltr" style="white-space:nowrap;unicode-bidi:isolate">${v}</bdi>`)}</p>
     ${x(t)?`<span class="mi-mark" aria-hidden="true">${u}</span>`:D()}
   </div>
@@ -827,4 +625,3 @@ ${a.pdf?z1(t):""}
 <span class="ph-org" style="display:flex;align-items:center;gap:8px;max-width:45%;white-space:nowrap;overflow:hidden">${s?`<span style="display:flex;align-items:center;height:6mm">${s}</span>`:""}</span><span style="display:flex;align-items:center;direction:ltr;margin-right:auto" class="ph-mi">${u}</span>
 <i style="position:absolute;bottom:12px;left:${f(m.side)}px;right:${f(m.side)}px;height:1px;background:${r};opacity:.7"></i>
 </div><style>#pdf-head .ph-org img{height:6mm;max-width:40mm;object-fit:contain;display:block}#pdf-head .ph-logo{display:flex;align-items:center}#pdf-head .ph-logo.light{background:${n.graphite};padding:1mm 1.5mm}#pdf-head b{font-weight:400;color:${n.graphite}}#pdf-head .ph-mi svg{height:4mm;width:auto;display:block}</style>`}const S1=(t,e)=>G(window.open("","_blank"),t,e);function G(t,e,a,r={}){if(!t)return!1;const c=S(e,a);return t1(c)?n1(c).then(()=>F(t,e,a,r,S(e,a))):F(t,e,a,r,c),!0}function F(t,e,a,r,c){t.document.open(),t.document.write(c),t.document.close(),t.document.querySelector('[data-act="print"]')?.addEventListener("click",()=>t.print());const s=t.document.querySelector('[data-act="pdf"]');s?.addEventListener("click",async()=>{if(s.disabled)return;s.disabled=!0;const l=s.textContent;try{const[{downloadBest:p},k]=await Promise.all([Y(()=>import("./pdf-CIpVqvE7.js"),__vite__mapDeps([0,1,2,3,4])),V(r.pdf)]);await p(e,a,{server:k,onProgress:g=>{s.textContent=g}}),s.textContent="حُفظ الملف"}catch(p){console.error(p),s.textContent="تعذّر التحميل، استعمل «طباعة»"}finally{setTimeout(()=>{s.textContent=l,s.disabled=!1},2500)}}),t.document.querySelector('[data-act="close"]')?.addEventListener("click",()=>t.close())}const F1=Object.freeze(Object.defineProperty({__proto__:null,ACCENT_GUARD_MIN:K,ACCENT_MIN_CONTRAST:O,C:n,LIVE_RING:s1,PAGE_MM:m,SEAL:D,SEND_WATERMARK:T,SOFT_KEEP_MM:b1,TYPE_SCALE:d,TYPE_STEPS:i1,WATERMARK:N,bars:f1,brandColor:b,callout:y1,chain:h1,contrastRatio:A,controlStrip:v1,coverAccent:W,docId:j,documentHtml:S,esc:o,humanDate:C,isLiveDoc:x,isRaw:y,kpis:g1,lockup:P,mmPx:f,oneWord:R,openDocument:S1,points:w1,progress:u1,raw:x1,safeLogo:w,section:p1,stripBidi:r1,structuralAccent:B,table:$1,today:_,watermarkOf:E,writeDocument:G},Symbol.toStringTag,{value:"Module"}));export{O as A,n as C,a1 as L,m as P,b1 as S,d as T,N as W,S as a,f1 as b,y1 as c,j as d,$1 as e,o as f,u1 as g,h1 as h,x as i,r1 as j,g1 as k,A as l,f as m,B as n,y as o,w1 as p,P as q,x1 as r,p1 as s,_ as t,s1 as u,v1 as v,E as w,C as x,F1 as y};
->>>>>>>> origin/main:admin/assets/doc-DW01qnPv.js

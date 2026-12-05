@@ -33,7 +33,8 @@ export const waitingAr = (days) => (days == null ? '' : waitWord(days));
 
 /**
  * يبني النظرة من بنود معلقة ومشاركين بمحكّميهم.
- * @param {{ items?: { kind: string, id: string, participant_id: string, at?: string | null, sub?: string }[],
+ * البند قد يحمل محكّمه (judge_id وjudge): وثيقة المبادرة محكّمها مراجعها (initiativeReviewerOf) لا المحكّم العام للمشارك.
+ * @param {{ items?: { kind: string, id: string, participant_id: string, at?: string | null, sub?: string, judge_id?: string | null, judge?: string | null }[],
  *   people?: { id: string, name?: string | null, cohort_id?: string | null, org_id?: string | null, org?: string | null, judge_id?: string | null, judge?: string | null }[],
  *   cohorts?: { id: string, name?: string | null }[], filters?: { cohort?: string, org?: string, judge?: string, kind?: string }, now?: number }} input
  */
@@ -48,7 +49,8 @@ export function overviewOf({ items = [], people = [], cohorts = [], filters = {}
     const late = days != null && days > def.sla ? days - def.sla : 0;
     all.push({
       kind: r.kind, kind_ar: def.label, id: r.id, participant_id: p.id, participant: p.name || '', sub: r.sub || '',
-      cohort_id: p.cohort_id || null, org_id: p.org_id || null, org: p.org || '', judge_id: p.judge_id || null, judge: p.judge || '',
+      cohort_id: p.cohort_id || null, org_id: p.org_id || null, org: p.org || '',
+      ...('judge_id' in r ? { judge_id: r.judge_id || null, judge: r.judge || '' } : { judge_id: p.judge_id || null, judge: p.judge || '' }),
       at: r.at || null, days, waiting_ar: waitingAr(days), late, late_ar: late ? overdueAr(late) : '', actions: def.actions,
     });
   }
@@ -66,8 +68,9 @@ export function overviewOf({ items = [], people = [], cohorts = [], filters = {}
   }
   for (const x of all) {
     if ((f.cohort && x.cohort_id !== f.cohort) || (f.org && x.org_id !== f.org) || (f.kind && x.kind !== f.kind)) continue;
-    const j = judges.get(x.judge_id || '');
-    if (!j) continue;
+    // محكّم البند وحده (مراجع مبادرة ليس محكّمًا عامًا لأحد) يُضاف بلا مشاركين
+    const k = x.judge_id || '';
+    const j = judges.get(k) || judges.set(k, { id: x.judge_id || null, name: x.judge || '', participants: 0, pending: 0, late: 0 }).get(k);
     j.pending += 1;
     if (x.late) j.late += 1;
   }
@@ -81,7 +84,7 @@ export function overviewOf({ items = [], people = [], cohorts = [], filters = {}
     options: {
       cohorts: uniq(people.map((p) => ({ id: p.cohort_id, name: cohortName.get(p.cohort_id) || '' }))),
       orgs: uniq(people.map((p) => ({ id: p.org_id, name: p.org || '' }))),
-      judges: uniq(people.map((p) => ({ id: p.judge_id, name: p.judge || '' }))),
+      judges: uniq([...people.map((p) => ({ id: p.judge_id, name: p.judge || '' })), ...all.map((x) => ({ id: x.judge_id, name: x.judge || '' }))]),
       kinds: Object.entries(OVERVIEW_KINDS).map(([id, d]) => ({ id, name: d.label })),
     },
   };
