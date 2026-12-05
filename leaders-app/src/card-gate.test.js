@@ -212,7 +212,7 @@ describe('with_document بعد المراجعة: البطاقة تُحسم بق�
     const noteFor = ts.slice(ts.indexOf('export async function cardNoteFor('), ts.indexOf('// لمن يفتح رابط المشاركة'));
     expect(noteFor).toContain('return cardPendingNote(docStatus,');
     const file = read('supabase/functions/leaders-api/file.ts');
-    expect(file).toContain('const cardNote = reviewer ? await cardNoteFor(pid, doc?.meta?.status).catch(() => null) : null;');
+    expect(file).toContain('const cardNote = decides ? await cardNoteFor(pid, doc?.meta?.status).catch(() => null) : null;');
     expect(file).toContain('...(cardNote ? { card_note: cardNote } : {})');
     const screen = read('leaders-app/src/screens/CapstoneReview.jsx');
     expect(screen).toContain('cardNote: r.card_note || null');

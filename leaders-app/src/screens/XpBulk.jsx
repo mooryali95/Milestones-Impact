@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import { xpCall } from '../api.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { BULK_ACTION_AR, BULK_DONE_AR, BULK_SKIP_AR, bulkConfirmAr, runBulk } from '../../../supabase/functions/leaders-api/capstone-bulk.js';
+import { roleBadgeAr, rowDecides } from '../xp-team.js';
 
 const TABS = [
   { key: 'accepted', label: 'مقبولة بانتظار الاعتماد', action: 'approve' },
@@ -48,7 +49,9 @@ export default function XpBulk({ onChanged }) {
     if (!r.success) setNote(r.message);
     load(); onChanged?.();
   };
-  const all = rows.length > 0 && rows.every((x) => sel.includes(x.participant_id));
+  // فرق الخبراء (المرحلة 1): ما يطّلع عليه ولا يقرّر فيه يُعرض بشارة دوره بلا تحديد، فلا اعتماد ولا تذكير له. الخادم يرفض على كل حال
+  const pickable = rows.filter(rowDecides);
+  const all = pickable.length > 0 && pickable.every((x) => sel.includes(x.participant_id));
   return (
     <div className="stack" style={{ gap: 6 }} data-testid="xp-bulk">
       <div className="row between"><b className="small">إجراءات على مبادرات مشاركيك</b><button type="button" className="link small" onClick={() => setOpen(false)}>إغلاق</button></div>
@@ -58,10 +61,12 @@ export default function XpBulk({ onChanged }) {
       {note && <p className="small muted" role="status">{note}</p>}
       {rows.length > 0 && (
         <>
-          <label className="row small"><input type="checkbox" checked={all} onChange={() => setSel(all ? [] : rows.map((x) => x.participant_id))} /> تحديد الكل ({rows.length})</label>
+          {pickable.length > 0 && <label className="row small"><input type="checkbox" checked={all} onChange={() => setSel(all ? [] : pickable.map((x) => x.participant_id))} /> تحديد الكل ({pickable.length})</label>}
           <ul className="stack" style={{ gap: 2, listStyle: 'none', padding: 0 }}>
             {rows.map((x) => (
-              <li key={x.participant_id}><label className="row small"><input type="checkbox" data-testid="xp-bulk-pick" checked={sel.includes(x.participant_id)} onChange={() => setSel((s) => (s.includes(x.participant_id) ? s.filter((y) => y !== x.participant_id) : [...s, x.participant_id]))} /> <bdi>{x.full_name}</bdi>{x.initiative ? <span className="muted"> · {x.initiative}</span> : null}</label></li>
+              <li key={x.participant_id}>{rowDecides(x)
+                ? <label className="row small"><input type="checkbox" data-testid="xp-bulk-pick" checked={sel.includes(x.participant_id)} onChange={() => setSel((s) => (s.includes(x.participant_id) ? s.filter((y) => y !== x.participant_id) : [...s, x.participant_id]))} /> <bdi>{x.full_name}</bdi>{x.initiative ? <span className="muted"> · {x.initiative}</span> : null}{roleBadgeAr(x) ? <span className="chip"> {roleBadgeAr(x)}</span> : null}</label>
+                : <span className="row small" data-testid="xp-bulk-read"><bdi>{x.full_name}</bdi>{x.initiative ? <span className="muted"> · {x.initiative}</span> : null} <span className="chip">{roleBadgeAr(x) || 'للاطلاع'}</span></span>}</li>
             ))}
           </ul>
           {sel.length > 0 && (

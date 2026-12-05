@@ -6,13 +6,20 @@
 // الإضافة بحث في المعتمدين أو دعوة شخص جديد في خطوة واحدة، والحمل تنبيه لا منع.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { L } from '../leaders.js';
+import { session } from '../api.js';
 import { Empty, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { EXPERT_ROLE_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { coverageBadge, coverageNotes, journeyApproved, loadText, OVER_AR, peopleAr, periodAr, rankForAdd, roleAr, rolesAr, scopeText, statusChip } from '../team.js';
+import { canApproveDeputy, canChangeRole, coverageBadge, coverageNotes, deputyState, enableBlockedAr, journeyApproved, leadChangeAr, loadText, OVER_AR, expertsAr, peopleAr, periodAr, rankForAdd, reachText, roleAr, rolesAr, scopeText, statusChip, TEAM_ROLE_AR, teamNotice, teamRoleText, teamRoleTone } from '../team.js';
 import { GroupsPanel } from './Groups.jsx';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 
 const TABS = [['team', 'الفريق'], ['groups', 'المجموعات ونمط العمل']];
+
+// نص تأكيد استبدال النائب: من الواجهة لا من رسالة الخادم (التي تطلب خفضه أولًا وتناقض زر الاستبدال)
+function deputyReplaceAr(rows, current) {
+  const cur = rows.find((x) => x.expert_id === current?.expert_id);
+  return `للدفعة نائب قائم${cur ? `: ${cur.expert.full_name}` : ''}. يعود عضو اطلاع${current?.approved ? ' ويسقط اعتماده' : ''}.`;
+}
 
 // ── نافذة «أضف إلى الفريق» ──
 function AddMember({ d, preset, onDone, onCancel }) {
@@ -24,6 +31,9 @@ function AddMember({ d, preset, onDone, onCancel }) {
   const [scope, setScope] = useState(preset?.scope || 'cohort');
   const [groupId, setGroupId] = useState(preset?.group_id || d.groups[0]?.id || '');
   const [inv, setInv] = useState({ full_name: '', email: '', title: '' });
+  // دور الفريق (المرحلة 1): عضو اطلاع أو نائب، مع نطاق الفريق وحده وبعد الترحيل. المدعو الجديد عضو اطلاع
+  const [teamRole, setTeamRole] = useState('reviewer');
+  const rolesReady = d.cohort.roles_ready === true;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   useEscape(onCancel);
@@ -41,16 +51,27 @@ function AddMember({ d, preset, onDone, onCancel }) {
     if (!role) return setErr('اختر دوره في هذه الدفعة');
     if (scope === 'group' && !groupId) return setErr('اختر المجموعة');
     if (scope === 'advisor' && advisor && advisor.expert_id !== picked?.id
-      && !(await confirm(`يحل ${picked.full_name} محل ${advisor.expert.full_name} مستشارًا أساسيًا، وتنتقل إليه المراجعات المعلّقة. يبقى ${advisor.expert.full_name} في الفريق. متابعة؟`))) return;
+      && !(await confirm(leadChangeAr(advisor.expert.full_name, picked.full_name, d.cohort.deputy)))) return;
     setBusy(true);
-    const body = { cohort_id: d.cohort.id, role, scope, ...(scope === 'group' ? { group_id: groupId } : {}),
+    const asDeputy = scope === 'cohort' && rolesReady && mode === 'pick' && teamRole === 'deputy';
+    const body = { cohort_id: d.cohort.id, role, scope, ...(scope === 'group' ? { group_id: groupId } : {}), ...(asDeputy ? { team_role: 'deputy' } : {}),
       ...(mode === 'invite' ? { invite: { full_name: inv.full_name.trim(), email: inv.email.trim(), title: inv.title.trim() || undefined } } : { expert_id: picked.id }) };
-    const r = await L('admin.team-add', body);
+    let r = await L('admin.team-add', body);
+    // للدفعة نائب قائم: سؤال واحد «اجعله نائبًا بدل الحالي»، ثم طلب واحد بـreplace_current (الخادم يستبدل ذريًا)
+    let replaced = false;
+    if (!r.success && r.code === 'deputy_exists' && asDeputy) {
+      setBusy(false);
+      if (!(await confirm(deputyReplaceAr(d.rows, r.current), { ok: 'اجعله نائبًا بدل الحالي' }))) return;
+      setBusy(true);
+      r = await L('admin.team-add', { ...body, replace_current: true });
+      replaced = r.success;
+    }
     setBusy(false);
     if (!r.success) return setErr(r.message);
     const who = mode === 'invite' ? inv.full_name.trim() : picked.full_name;
     // الإعلام بالبريد: أُرسل، أو تعذّر (يبقى التكليف محفوظًا)، أو لا تكليف جديد فلا بريد
     const mail = r.notified === true ? ' وأُبلغ بالبريد' : r.notified === false ? '، وتعذّر إبلاغه بالبريد فأبلغه بنفسك' : '';
+    if (replaced || (asDeputy && r.success && !r.invited)) { toast(`أُضيف ${who} نائبًا بانتظار الاعتماد (يعتمده مدير غير الذي أسنده)${r.info ? `. ${r.info}` : ''}`); return onDone(); }
     toast(r.invited ? `أُرسلت الدعوة إلى ${inv.email.trim()}، وأُضيف ${who} إلى الفريق` : `أُضيف ${who} إلى الفريق${mail}.${r.over ? ` تنبيه: ${OVER_AR}` : ''}${r.info ? ` ${r.info}` : ''}`);
     onDone();
   };
@@ -113,6 +134,15 @@ function AddMember({ d, preset, onDone, onCancel }) {
             <label><input type="radio" name="ct-scope" checked={scope === 'advisor'} disabled={mode === 'invite'} onChange={() => setScope('advisor')} /> المستشار الأساسي <small className="la-muted">يصله كل تسليم في الدفعة إلا أعضاء المجموعات التي لها خبير</small></label>
           </div>
         </fieldset>
+        {scope === 'cohort' && rolesReady && mode === 'pick' && (
+          <fieldset className="ct-fs" data-testid="ct-team-role">
+            <legend>الدور في الفريق</legend>
+            <div className="ct-radios">
+              <label><input type="radio" name="ct-team-role" checked={teamRole === 'reviewer'} onChange={() => setTeamRole('reviewer')} /> {TEAM_ROLE_AR.reviewer} <small className="la-muted">يطّلع على مبادرات الدفعة حين يُفعَّل اطلاع الفريق، ولا يقرّر</small></label>
+              <label><input type="radio" name="ct-team-role" checked={teamRole === 'deputy'} onChange={() => setTeamRole('deputy')} /> {TEAM_ROLE_AR.deputy} <small className="la-muted">يقرّر حيث يقرّر المستشار الأساسي، بعد اعتماد دوره من مدير آخر</small></label>
+            </div>
+          </fieldset>
+        )}
         <p className="la-muted small">المدة: {periodAr(d.cohort)}. يسري التكليف مدة الدفعة.</p>
         {picked?.load && <p className={`small ${picked.load.full ? 'ct-warn' : 'la-muted'}`} role={picked.load.full ? 'status' : undefined}>{picked.load.full ? `▲ ${OVER_AR}. ` : ''}{loadText(picked.load)}</p>}
         {err && <div className="la-err" role="alert">{err}</div>}
@@ -125,9 +155,34 @@ function AddMember({ d, preset, onDone, onCancel }) {
   );
 }
 
+// ── دور العضو في الفريق (المرحلة 1): الشارة، ومن يقرّر لهم ويطّلع عليهم، ومنتقي الدور واعتماد النائب للمحرر ──
+function TeamRole({ r, d, canWrite, busy, onRole, onApprove }) {
+  const ready = d.cohort.roles_ready === true;
+  const st = deputyState(r);
+  const ap = st ? canApproveDeputy(r, { me: session.load()?.user?.email || '', canWrite, ready }) : null;
+  return (
+    <div className="ct-role" data-testid="ct-role" data-role={r.display_role}>
+      <span className={`la-chip ${teamRoleTone(r)}`}>{teamRoleText(r)}</span>
+      <small className="la-muted">{reachText(r)}{r.would_see ? ` · بعد التفعيل يطّلع على ${peopleAr(r.would_see)}` : ''}</small>
+      {canChangeRole(r, { canWrite, ready }) && (
+        <select aria-label={`دور ${r.expert.full_name} في الفريق`} value={r.display_role} disabled={busy} onChange={(e) => onRole(r, e.target.value)}>
+          <option value="reviewer">{TEAM_ROLE_AR.reviewer}</option>
+          <option value="deputy">{TEAM_ROLE_AR.deputy}</option>
+        </select>
+      )}
+      {st && canWrite && (
+        <button type="button" className="btn-sm ghost" disabled={busy || !ap.ok} title={ap.why || undefined} onClick={() => onApprove(r, st !== 'approved')}>
+          {st === 'approved' ? 'اسحب الاعتماد' : 'اعتمد النائب'}</button>
+      )}
+      {st && canWrite && !ap.ok && ap.why && <small className="la-muted">{ap.why}</small>}
+    </div>
+  );
+}
+
 // ── تبويب «الفريق» ──
 function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
-  const { toast, confirm } = useUI();
+  const { toast, confirm, prompt } = useUI();
+  const [roleBusy, setRoleBusy] = useState(false);
   const [d, setD] = useState(null);
   const [adding, setAdding] = useState(canWrite ? initialAdding : null);
   const load = useCallback(async () => setD(await L('admin.cohort-team', { cohort_id: cohortId })), [cohortId]);
@@ -144,10 +199,49 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
     const pv = also.length ? await L('admin.team-remove', { cohort_id: cohortId, expert_id: r.expert_id, preview: true }) : { success: true, moving: 0 };
     if (!pv.success) { toast(pv.message); return; }
     const where = pv.moving ? ` ${pv.warning}.` : also.length ? ' ويتبع المشاركون المستوى الأعم.' : '';
-    if (!(await confirm(`إزالة ${r.expert.full_name} من فريق الدفعة؟${also.length ? ` يُزال معه بصفته ${also.join(' و')}.` : ''}${where}`, { danger: true, ok: pv.moving ? 'أزل وانقلهم' : 'إزالة' }))) return;
+    const dep = deputyState(r) === 'approved' ? ' هو نائب قائد الفريق المعتمد، ويسقط بإزالته من يقرّر معه.' : '';
+    if (!(await confirm(`إزالة ${r.expert.full_name} من فريق الدفعة؟${also.length ? ` يُزال معه بصفته ${also.join(' و')}.` : ''}${where}${dep}`, { danger: true, ok: pv.moving ? 'أزل وانقلهم' : 'إزالة' }))) return;
     const x = await L('admin.team-remove', { cohort_id: cohortId, expert_id: r.expert_id, confirm: true });
+    // confirm:true يشمل تأكيد إزالة النائب المعتمد (confirm_deputy)، والسؤال أعلاه يذكره
     toast(x.success ? `أُزيل ${r.expert.full_name} من الفريق` : x.message);
     if (x.success) { onChanged(); load(); }
+  };
+  // ── أدوار الفريق (المرحلة 1): الخادم هو المرجع، وكل فعل يعيد قراءة الفريق ──
+  const after = (x, ok) => { setRoleBusy(false); toast(x.success ? (x.info ? `${ok}. ${x.info}` : ok) : x.message); if (x.success) { onChanged(); load(); } };
+  const enable = async (on) => {
+    // الإطفاء يوقف قرار النائب المعتمد (القرار للنائب يشترط التفعيل): تنبيه قبله
+    if (!on && d.cohort.deputy?.approved && !(await confirm('إطفاء اطلاع الفريق يوقف قرار النائب المعتمد حتى يُعاد التفعيل. إطفاء؟', { ok: 'أطفئ' }))) return;
+    setRoleBusy(true);
+    let x = await L('admin.cohort-team-enable', { cohort_id: cohortId, enabled: on });
+    // التفعيل بتأكيد صريح بعد معاينة حجمه (قرار المالك 1.1): كم خبيرًا يكسب الاطلاع، وعلى كم مشاركًا
+    if (x.success && x.needs_confirm) {
+      setRoleBusy(false);
+      if (!(await confirm(`يطّلع ${expertsAr(x.gaining)} من الفريق على مبادرات ${peopleAr(x.participants)} في الدفعة، ولا يقرّر إلا القائد والنائب المعتمد. تفعيل؟`, { ok: 'فعّل' }))) return;
+      setRoleBusy(true);
+      x = await L('admin.cohort-team-enable', { cohort_id: cohortId, enabled: true, confirm: true });
+    }
+    after(x, on ? 'فُعّل اطلاع الفريق' : 'أُطفئ اطلاع الفريق');
+  };
+  const setRole = async (r, to) => {
+    // خفض النائب المعتمد يُسقط اعتماده وقراره، كالإزالة: تأكيد صريح قبله
+    if (to === 'reviewer' && deputyState(r) === 'approved'
+      && !(await confirm(`سحب دور النائب المعتمد من ${r.expert.full_name} يُسقط اعتماده، فلا يقرّر بعدها. متابعة؟`, { danger: true, ok: 'اجعله عضو اطلاع' }))) return;
+    setRoleBusy(true);
+    let x = await L('admin.team-set-role', { cohort_id: cohortId, expert_id: r.expert_id, team_role: to });
+    if (!x.success && x.code === 'deputy_exists') {
+      setRoleBusy(false);
+      if (!(await confirm(deputyReplaceAr(d.rows, x.current), { ok: 'اجعله نائبًا بدل الحالي' }))) return;
+      setRoleBusy(true);
+      x = await L('admin.team-set-role', { cohort_id: cohortId, expert_id: r.expert_id, team_role: to, replace_current: true });
+    }
+    after(x, to === 'deputy' ? `صار ${r.expert.full_name} نائبًا بانتظار الاعتماد` : `صار ${r.expert.full_name} ${TEAM_ROLE_AR.reviewer}`);
+  };
+  const approveDeputy = async (r, on) => {
+    const reason = await prompt(on ? `اعتماد ${r.expert.full_name} نائبًا لقائد الفريق: يقرّر حيث يقرّر المستشار الأساسي. السبب (اختياري):` : `سحب اعتماد ${r.expert.full_name} نائبًا. السبب (اختياري):`, '', { ok: on ? 'اعتمد' : 'اسحب الاعتماد', danger: !on });
+    if (reason === null) return;
+    setRoleBusy(true);
+    const x = await L('admin.team-deputy-approve', { cohort_id: cohortId, expert_id: r.expert_id, approve: on, ...(String(reason).trim() ? { reason: String(reason).trim().slice(0, 300) } : {}) });
+    after(x, on ? 'اعتُمد النائب' : 'سُحب اعتماد النائب');
   };
   const noAdvisor = async () => {
     const pv = await L('admin.team-remove', { cohort_id: cohortId, expert_id: advisor.expert_id, preview: true, advisor_only: true });
@@ -161,6 +255,14 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
   return (
     <>
       {d.cohort.is_default ? <p className="la-muted">الدفعة المفتوحة بلا فريق خاص: يُرشَّح لمشاركيها من الشبكة كلها.</p> : null}
+      {teamNotice(d.cohort) && <p className="la-muted small" role="status" data-testid="ct-team-notice">{teamNotice(d.cohort)}</p>}
+      {'team_enabled' in d.cohort && !d.cohort.is_default && d.cohort.roles_ready !== false && (
+        <div className="la-row ct-enable" data-testid="ct-team-enable">
+          <label><input type="checkbox" checked={!!d.cohort.team_enabled} disabled={!canWrite || roleBusy || !!enableBlockedAr(d.cohort)} onChange={(e) => enable(e.target.checked)} /> تفعيل اطلاع فريق الدفعة</label>
+          {enableBlockedAr(d.cohort) && <small className="la-muted" data-testid="ct-enable-closed">{enableBlockedAr(d.cohort)}</small>}
+          <small className="la-muted">{d.cohort.team_enabled ? 'أعضاء الفريق يطّلعون على مبادرات مشاركي الدفعة، والقرار للقائد والنائب المعتمد وحدهما.' : 'مطفأ: يرى كل خبير من يقرّر لهم وحدهم. التفعيل يُطلع الفريق على مبادرات الدفعة.'}</small>
+        </div>
+      )}
       {badge && <div className="la-row" data-coverage={badge.tone}>
         <span className={`la-chip ${badge.tone}`}>{badge.text}</span>
         {d.fallback?.full_name && badge.tone === 'warn' && <small className="la-muted">المشرف الافتراضي: {d.fallback.full_name}</small>}
@@ -193,6 +295,7 @@ function TeamTab({ cohortId, canWrite, onChanged, initialAdding = null }) {
                 <div className="ct-what"><span>{scopeText(r)}</span><small className="la-muted">{rolesAr(r.expert.roles)}</small></div>
                 <div className="ct-state"><span className={`la-chip ${tone}`}>{st}</span>{r.expert.load?.full && <span className="la-chip warn" title={OVER_AR}>▲ بلغ سعته</span>}</div>
                 <div className="ct-load"><small className="la-muted">{[(r.advisor || r.groups.length) && journeyApproved(r.expert) ? `يخدم هنا ${peopleAr(r.serves_here)}` : null, loadText(r.expert.load)].filter(Boolean).join(' · ')}</small></div>
+                {d.cohort.roles_ready && r.display_role && <TeamRole r={r} d={d} canWrite={canWrite} busy={roleBusy} onRole={setRole} onApprove={approveDeputy} />}
                 {canWrite && <button className="la-link" onClick={() => remove(r)} aria-label={`إزالة ${r.expert.full_name} من الفريق`}>إزالة</button>}
               </li>
             );

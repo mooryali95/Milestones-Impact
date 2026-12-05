@@ -161,5 +161,6 @@ Deno.test('المرحلة 5: الطريقة والصفة من عمودي الا�
   assertEquals([step?.by_role, step?.method], ['المستشار', 'bulk']);
   assertEquals(approvalLineAr({ role: 'advisor', method: 'bulk', name: 'سارة' }, '3 ديسمبر'), 'اعتمدها سارة (المستشار) في 3 ديسمبر · ضمن دفعة');
   assertEquals(approvalLineAr({ role: 'admin', method: 'single', name: null }, '3 ديسمبر'), 'اعتمدتها الإدارة في 3 ديسمبر · فردي');
+  assertEquals(approvalLineAr({ role: 'deputy', method: 'single', name: 'سارة' }, '3 ديسمبر'), 'اعتمدها سارة (نائب قائد الفريق) في 3 ديسمبر · فردي');
   assertEquals(approvalLineAr({ role: 'system', method: 'auto' }, '3 ديسمبر'), 'اعتُمدت تلقائيًا في 3 ديسمبر · تلقائي بعد المهلة');
 });

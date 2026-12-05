@@ -58,14 +58,34 @@ async function expertsBy(ids: string[]): Promise<Map<string, Row>> {
   return new Map(((data || []) as Row[]).map((e) => [e.id, e]));
 }
 
-/** الخبراء المتاحون للرأي الثاني: معتمدون للرحلة، غير المراجع الأول (بريده) وغير المستشار الفعلي للمشارك */
-async function candidatesFor(p: any, firstEmail: string | null): Promise<Row[]> {
+/** الخبراء المتاحون للرأي الثاني: معتمدون للرحلة، مستقلون عن فريق الدفعة (فرق الخبراء، المرحلة 1، وقرار المرحلة 3: الرأي الثاني
+ *  خارج الفريق): لا المقرِّر الفعلي، ولا قائد الدفعة، ولا خبراء مجموعاتها، ولا أعضاء cohort_experts، ولا المراجع الأول (بريده).
+ *  فشل مغلق: تعذّر قراءة الفريق يعيد قائمة فارغة بعلامة team_unreadable، لا مرشحين غير مفلترين. والقائمة الفارغة (برنامج صغير)
+ *  يختار فيها المدير يدويًا خارج هذه القائمة لاحقًا، والرد يقول no_candidates */
+export async function candidatesFor(p: any, firstEmail: string | null): Promise<{ list: Row[]; team_unreadable: boolean }> {
   const { data, error } = await db.from('experts').select('id, full_name, email, status, roles').order('full_name').limit(500);
-  if (error) return [];
-  let adv: string | null = null;
-  try { adv = (await (await import('./advisor.ts')).advisorOf(p))?.id || null; } catch { adv = null; }
+  if (error) return { list: [], team_unreadable: false };
+  const out = new Set<string>();
+  try {
+    const { advisorDetail } = await import('./advisor.ts');
+    const d = await advisorDetail(p);
+    if (d.expert?.id) out.add(d.expert.id);
+    const c = d.cohort;
+    if (c?.id) {
+      if (c.advisor_expert_id) out.add(c.advisor_expert_id);
+      const [g, t] = await Promise.all([
+        db.from('cohort_groups').select('advisor_expert_id').eq('cohort_id', c.id),
+        db.from('cohort_experts').select('expert_id').eq('cohort_id', c.id),
+      ]);
+      if (g.error || t.error) throw new Error('team read');
+      for (const r of [...((g.data || []) as Row[]).map((x) => x.advisor_expert_id), ...((t.data || []) as Row[]).map((x) => x.expert_id)]) if (r) out.add(r);
+    }
+  } catch (e) {
+    console.error('capstone second candidates:', (e as Error)?.message || e);
+    return { list: [], team_unreadable: true };
+  }
   const first = String(firstEmail || '').toLowerCase();
-  return ((data || []) as Row[]).filter((e) => journeyApproved(e) && e.id !== adv && String(e.email || '').toLowerCase() !== first);
+  return { list: ((data || []) as Row[]).filter((e) => journeyApproved(e) && !out.has(e.id) && String(e.email || '').toLowerCase() !== first), team_unreadable: false };
 }
 
 const requestView = (r: Row, experts: Map<string, Row>) => ({
@@ -100,7 +120,8 @@ export async function secondPanelFor(p: any, c: any, cfg: any) {
     const first = await firstOf(p.id);
     const [ai, opinion] = await Promise.all([aiOf(first?.version_id || null), assessmentById((live || last)?.opinion_id || null)]);
     const experts = await expertsBy((rows || []).map((r) => r.expert_id));
-    const candidates = eligible && !live && rows !== null ? await candidatesFor(p, first?.author || null) : [];
+    const pick = eligible && !live && rows !== null ? await candidatesFor(p, first?.author || null) : { list: [] as Row[], team_unreadable: false };
+    const candidates = pick.list;
     return {
       enabled: on, ready: rows !== null, eligible, pending, appeal_open: appealOpen,
       triggers: triggers.map((k) => ({ key: k, label: (TRIGGER_AR as Record<string, string>)[k] })),
@@ -113,6 +134,7 @@ export async function secondPanelFor(p: any, c: any, cfg: any) {
       can_request: eligible && !live && rows !== null,
       can_decide: eligible,
       experts: candidates.map((e) => ({ id: e.id, name: e.full_name })),
+      ...(pick.team_unreadable ? { team_unreadable: true } : eligible && !live && rows !== null && !candidates.length ? { no_candidates: true } : {}),
       due_default: addDays(todayUtc(), SECOND_DUE_DAYS),
     };
   } catch (e) {
@@ -148,7 +170,7 @@ export async function adminSecondRequest(a: Admin, b: Body) {
   const expertId = String(b.expert_id || '');
   if (!isUuid(expertId)) throw new Fail(SECOND_AR.pickExpert, 400, 'expert');
   const first = await firstOf(p.id);
-  const pool = await candidatesFor(p, first?.author || null);
+  const pool = (await candidatesFor(p, first?.author || null)).list;
   const ex = pool.find((e) => e.id === expertId);
   if (!ex) throw new Fail(SECOND_AR.sameExpert, 409, 'expert');
   const today = todayUtc();

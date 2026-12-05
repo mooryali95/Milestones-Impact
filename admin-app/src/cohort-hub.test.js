@@ -142,3 +142,14 @@ describe('المقاعد من العقد في معالج دفعة الجهة (ت
     expect(m.detail).toMatch(/مقاعد العقد الملزمة في ملف الجهة/);
   });
 });
+
+import { DEPUTY_PENDING_AR, deputyPendingCount } from './cohort-hub.js';
+describe('نائب بانتظار الاعتماد (فرق الخبراء م1)', () => {
+  it('يعدّ الدفعات ويُظهر تنبيهًا غير مانع', () => {
+    expect(deputyPendingCount([{ deputy_pending: true }, { deputy_pending: false }, { deputy_pending: null }, {}])).toBe(1);
+    expect(DEPUTY_PENDING_AR.count(2)).toBe('دفعتان فيهما نائب بانتظار الاعتماد');
+    const h = cohortHub({ cohort: { id: 'c', deputy_pending: true }, cohorts: [], orgs: [], programs: [] });
+    expect(h.deputyNote).toBe(DEPUTY_PENDING_AR.note);
+    expect(cohortHub({ cohort: { id: 'c' }, cohorts: [], orgs: [], programs: [] }).deputyNote).toBeNull();
+  });
+});

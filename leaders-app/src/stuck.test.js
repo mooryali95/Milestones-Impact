@@ -91,9 +91,10 @@ describe('الخبير يقرأ الوثيقة من بوابته، في نطاق
   const fn = file.slice(file.indexOf('export async function capstoneDoc'), file.indexOf('// ── إجابات القياس من البوابة'));
   it('في نطاقه وحده، والمسند بمفتاح asg_models، وكل اطلاع يُسجَّل', () => {
     // المراجع الفعلي (advisorOf) يقرؤها ولو خارج نطاق دفعته، والمشرف العام بالاحتياط منه
-    expect(fn).toContain("if (!reviewer && !scope.advisor.has(pid) && !scope.assigned.has(pid)) throw new Fail('هذا المشارك ليس من مشاركيك', 403);");
-    expect(fn).toContain("if (!reviewer && !scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');");
-    expect(fn).toContain("await audit('system', e.email, 'expert.capstone-view', 'participants', pid, null, {});");
+    // وفريق الدفعة المفعّل (المرحلة 1) يطّلع بدوره، وعضو الاطلاع بمفتاح asg_models (قرار المالك 1.2)
+    expect(fn).toContain("if (!t.sees && !scope.advisor.has(pid) && !scope.assigned.has(pid)) throw new Fail('هذا المشارك ليس من مشاركيك', 403);");
+    expect(fn).toContain("if (!decides && !scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');");
+    expect(fn).toContain("await audit('system', e.email, 'expert.capstone-view', 'participants', pid, null, t.role ? { team_role: t.role } : {});");
     expect(read('supabase/functions/leaders-api/index.ts')).toContain("'xp.capstone-doc': (e, b) => FL.capstoneDoc(e, b),");
   });
   it('بلا معيار المستشار ودرجته: الوثيقة كما يقرؤها الراعي', () => {

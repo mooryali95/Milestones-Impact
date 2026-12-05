@@ -26,7 +26,8 @@ describe('حساب العرض خارج الدفعة المفتوحة الحقي�
   });
 
   it('المصدر: لا مستشار لحساب العرض، ولا قاعة، وطلبات التوجيه وإحصاء كاتون بلا إجاباته', () => {
-    expect(api('advisor.ts')).toMatch(/export async function advisorOf\([^)]*\) \{\n {2}if \(p\.is_demo\) return null;/);
+    expect(api('advisor.ts')).toMatch(/export async function advisorDetail\([^\n]*\{\n {2}if \(p\.is_demo\) return \{ expert: null,/);
+    expect(api('advisor.ts')).toMatch(/export async function advisorOf\([^)]*\) \{\n {2}return \(await advisorDetail\(p\)\)\.expert;/);
     const hall = api('hall.ts');
     expect(hall).toMatch(/async function hallCohortOf\(p: any\) \{\n {2}if \(p\.is_demo\) return null;/);
     // كل ما يحدد قاعة المشارك (الحالة والدخول واليد والفريق وبوابة إجابة كاتون) يمر بها، لا بـ cohortOf مباشرة

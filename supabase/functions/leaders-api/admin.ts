@@ -19,7 +19,7 @@ import { autoNudgeCounts, recentlyNudged, weeklyNudges } from './nudges.ts';
 import { weeklyCandidates, WEEKLY_OUT_STATUSES, WEEKLY_SEND_MAX } from './nudge.js';
 import { cutoffFrom, lateNoticeAllowed, MILESTONE_GRACE_DAYS, withApprovalBlocks } from './milestones.js';
 import { MAIL_GUARD_ACTIONS, planCutoffFor, planGuard } from './cohort-plan.js';
-import { DIM_AR, doerAr, doerKind, expertRoleAr, RUBRIC_SCALE } from './labels.js';
+import { DIM_AR, doerAr, doerKind, isAdvisorKind, expertRoleAr, RUBRIC_SCALE } from './labels.js';
 import { bulkReadIds, chapterNoteOnly, isGateModel, readingCounts, readingList } from './model-review.js';
 import { hostOf, INVITE_CODE_RE, INVITE_CODE_RULE_AR, orgDomainIssue } from './domains.js';
 import { ITEMS, pinSponsorFor, programPaymentDue, recordOrgDecisions } from './entitlements.ts';
@@ -1630,7 +1630,7 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
   const { data: who } = await db.from('participants').select('full_name, email').eq('id', s.participant_id).single();
   if (who?.email) {
     const title = s.learning_models?.title_ar || 'النموذج التعليمي';
-    const light = gate ? undefined : { who: doerKind(as) === 'advisor' ? 'مستشارك' : doerAr(as) };
+    const light = gate ? undefined : { who: isAdvisorKind(doerKind(as)) ? 'مستشارك' : doerAr(as) };
     // البطاقة المعادة في دفعة تنطلق بعد التسليم (cardGateOf: كل قيمة غير approval): سطر واحد أن الرحلة مستمرة و«راجع بطاقتك»، لا بريد آخر
     const line = gate && status === 'returned' && cardGateOf((await cohortOf({ id: s.participant_id }).catch(() => ({ cohort: null })) as any).cohort) !== 'approval' ? CARD_RETURNED_MAIL_AR : null;
     mailLater(sendMail(who.email, status === 'returned' ? (gate ? 'ملاحظة على نموذجك' : 'اقتراح تعديل على نموذجك') : (gate ? 'اعتُمد نموذجك' : 'ملاحظة على نموذجك'),

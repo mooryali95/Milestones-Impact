@@ -77,7 +77,7 @@ describe('الربط في الخادم والواجهات', () => {
     expect(idx).toMatch(/'capstone\.journey': \(p\) => X\.journey\(p\)/);
     expect(idx).toMatch(/'admin\.capstone-baseline-reset': \(a, b\) => A\.writer\(a, X\.adminBaselineReset, b\)/);
     expect(idx).toMatch(/'admin\.capstone-baseline-assess': \(a, b\) => A\.writer\(a, X\.adminBaselineAssess, b\)/);
-    expect(read('supabase/functions/leaders-api/file.ts')).toMatch(/if \(!\(await isReviewerOf\(e, pid\)\)\) throw new Fail/);
+    expect(read('supabase/functions/leaders-api/file.ts')).toMatch(/if \(!t\.decides\) throw new Fail\(/);
   });
   it('لا شاشة جديدة: قسم في صفحة المبادرة، وفي ملف المشارك وصندوق المراجعة بالبوابة، وبطاقة في صفحة الوثيقة', () => {
     expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/<DocJourney key=\{id\} id=\{id\} canWrite=\{canWrite\} \/>/);

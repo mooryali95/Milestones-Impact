@@ -6,7 +6,7 @@
 // المكلف (الاسم والمتابعة والإشعار ومن قرر والجاهزية الحية وحالة الإدارة) للصفحة وحدها.
 // النطاق: admin يرى الكل، وxp مشاركي الخبير وحدهم (myParticipantIds) ولا يقرأ org من الجسم.
 // الوضع القديم (بلا page في الجسم): ما بدأ وحده (صف وثيقة أو بطاقة) بسقف CAPSTONE_LIST_CAP، فتبقى PlatformHealth وPalette كما هي.
-import { all, allFor, audit, db, decidersFrom, decidersOf, must } from './core.ts';
+import { all, allFor, audit, db, decidersFrom, decidersOf, Fail, must } from './core.ts';
 import { listed } from './counting.ts';
 import { capstoneState, CHARTER_KEY, LIVE_READINESS, norm, sponsorState } from './capstone.js';
 import { initiativeStageKey } from './capstone-stage.js';
@@ -45,28 +45,31 @@ export function listQuery(b: Body = {}, readyOn = false) {
 async function baseSet(scope: ListScope) {
   const msg = 'تعذّر قراءة المبادرات الآن، حاول بعد قليل';
   if (scope.kind === 'xp') {
-    const { myParticipantIds } = await import('./advisor.ts');
+    const { myParticipantIds, myTeamParticipantIds } = await import('./advisor.ts');
     // journey-guard: xp.capstones وxp.capstones-export خارج XP_NO_JOURNEY، فيرفض الموجّه من لا خدمة رحلة له قبل الوصول هنا
-    const ids = await myParticipantIds(scope.expertId);
-    if (!ids.length) return { people: [], caps: [], cards: [] };
+    // نطاق المبادرات (فرق الخبراء، المرحلة 1): مشاركوه ومشاركو دفعاته المفعّلة الفريق، ولكل صف دوره (computed)
+    const own = await myParticipantIds(scope.expertId);
+    const got: { memberships?: any[] } = {};
+    const ids = await myTeamParticipantIds(scope.expertId, own, got);
+    if (!ids.length) return { people: [], caps: [], cards: [], own: new Set<string>(), memberships: got.memberships };
     const [people, caps, cards] = await Promise.all([
       allFor(ids, () => listed(db.from('participants').select(P_COLS)).order('id'), 'id'),
       allFor(ids, () => db.from('capstones').select(C_COLS).order('participant_id')),
       allFor(ids, () => charterQ().order('id')),
     ]);
-    return { people, caps, cards };
+    return { people, caps, cards, own: new Set<string>(own), memberships: got.memberships };
   }
   const [people, caps, cards] = await Promise.all([
     all((f, t) => listed(db.from('participants').select(P_COLS)).order('id').range(f, t), msg),
     all((f, t) => db.from('capstones').select(C_COLS).order('participant_id').range(f, t), msg),
     all((f, t) => charterQ().order('id').range(f, t), msg),
   ]);
-  return { people, caps, cards };
+  return { people, caps, cards, own: null as Set<string> | null, memberships: undefined as any[] | undefined };
 }
 
 // الحقول المحسوبة لكل صف في الذاكرة: المرحلة والجهة والدفعة والمراجع ومنذ متى ينتظر. legacy: ما بدأ وحده
 async function computed(scope: ListScope, legacy: boolean) {
-  const { people, caps, cards } = await baseSet(scope);
+  const { people, caps, cards, own: ownIds, memberships } = await baseSet(scope);
   const cap = new Map(caps.map((c: Row) => [c.participant_id, c]));
   const card = new Set(cards.map((c: Row) => c.participant_id));
   const base = (people as Row[]).filter((p) => !legacy || cap.has(p.id) || card.has(p.id));
@@ -75,11 +78,25 @@ async function computed(scope: ListScope, legacy: boolean) {
   const { reviewerState } = await import('./model-review.js');
   let adv: Map<string, any> | null = null;
   try { adv = await resolveAdvisors(base as any[], { whole: scope.kind === 'admin' }); } catch (e) { console.error('initiative list reviewers:', (e as Error)?.message || e); }
+  // دور الخبير لكل صف (فرق الخبراء، المرحلة 1) من resolveAdvisors نفسها وقراءة واحدة لعضويته: my_role وcan_decide.
+  // فشل مغلق: تعذّر المقرِّر أو العضوية يرمي 503، ولا تُعرض مبادرات بلا دور معروف
+  let roles: Map<string, any> | null = null;
+  if (scope.kind === 'xp') {
+    // الفشل المغلق لما أضافه نطاق الفريق وحده: من كل صفوفه من نطاقه القديم (myParticipantIds) يعود للمسار المتدهور
+    // كما كان (المراجع مجهول، بلا my_role)، فلا يُفرغ تعذّر عابر «مبادراتي» لخبير لا تمسه الميزة
+    const teamAdded = base.some((p) => !ownIds?.has(p.id));
+    if (!adv && teamAdded) throw new Fail('تعذّر قراءة المبادرات الآن، حاول بعد قليل', 503, 'busy');
+    if (adv) {
+      const { rolesFromResolved, teamMembershipsOf } = await import('./advisor.ts');
+      roles = rolesFromResolved(scope.expertId, adv, memberships ?? (await teamMembershipsOf({ expertId: scope.expertId })).rows);
+    }
+  }
   // إعداد البرنامج لمن قد يكون «بانتظار الراعي»، بالدفعة التي عرفها resolveAdvisors (لا قراءة لكل صف)
   const cohortOfRow = adv ? new Map([...adv.entries()].filter(([, a]) => a.cohort !== undefined).map(([id, a]) => [id, a.cohort])) : null;
   // ومعه إعداد المقدَّمة والمعادة لمهل الانتظار لكل طرف (المرحلة 4)، في القراءة المعدودة نفسها
   const sponsorCfg = await sponsorCfgFor(base.map((p) => cap.get(p.id)).filter(Boolean), cohortOfRow, ['submitted', 'returned']);
   const now = Date.now();
+  const { canDecide } = await import('./logic.js');
   const rows = base.map((p) => {
     const c = cap.get(p.id) || null;
     const cfg = sponsorCfg.get(p.id) || null;
@@ -101,9 +118,15 @@ async function computed(scope: ListScope, legacy: boolean) {
       score: c?.score ?? null, sponsor_status: c?.sponsor_status || null, sponsor_state: c ? sponsorState(c) : null, approved_at: c?.approved_at || null,
       decided: !!c?.reviewed_by, decided_by: null as string | null,
       waiting_since: since, waited_days: waited, waiting: SLA_PARTY[stage] ? waitingFor(stage, waited, cfg) : null,
+      ...(roles ? { my_role: roles.get(p.id)?.role ?? null, can_decide: canDecide(roles.get(p.id)?.role ?? null),
+        // النائب غير المعتمد: «بانتظار الاعتماد» حيث يقرّر النائب لو اعتُمد (مشارك على مستوى الدفعة) وحده، كـnotDeciderAr
+        ...(roles.get(p.id)?.role === 'deputy' ? { deputy_waits: roles.get(p.id)?.via === 'cohort' } : {}) } : {}),
+      // النائب غير المعتمد ينتظر الاعتماد ليقرّر فقط حين يقرّر قائد الدفعة (notDeciderAr في advisor.ts)
+      ...(roles?.get(p.id)?.role === 'deputy' ? { deputy_waits: roles.get(p.id)?.via === 'cohort' } : {}),
     };
   });
-  return { rows, reviewersOk: !!adv };
+  // الخبير: من بقي بلا دور (خارج المقرِّر والفريق، أو مجهول) لا يُعرض ولو كان في نطاقه القديم بالتبعية
+  return { rows: roles ? rows.filter((r) => r.my_role != null || ownIds?.has(r.participant_id)) : rows, reviewersOk: !!adv };
 }
 
 // الاسم من البطاقة: للمجموعة كلها حين يُبحث، وللصفحة وحدها في غيره
@@ -223,6 +246,8 @@ export async function enrichPage(page: Row[], { titles = null, adminStage = true
       tracking: tr[pid] || null,
       initiative_stage: r.initiative_stage, stage_label: stages[pid] || null, org_id: r.org_id, cohort_id: r.cohort_id,
       decided: r.decided, waiting_since: r.waiting_since, waited_days: r.waited_days, waiting: r.waiting ?? null,
+      ...('my_role' in r ? { my_role: r.my_role, can_decide: r.can_decide, ...('deputy_waits' in r ? { deputy_waits: r.deputy_waits } : {}) } : {}),
+      ...('deputy_waits' in r ? { deputy_waits: r.deputy_waits } : {}),
     };
   });
 }

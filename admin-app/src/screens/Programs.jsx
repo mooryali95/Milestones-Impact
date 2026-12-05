@@ -13,6 +13,7 @@ import { CertOverride } from '../cert.jsx';
 import { Empty, Spinner, StatusChip, useCopy, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { canSaveVersion, draftCount, draftSummaryAr, howOpen, readHow, splitArchived, versionState, writeHow } from '../program-state.js';
 import CohortTeam from './CohortTeam.jsx';
+import { teamCount } from '../team.js';
 import CohortVisibility from './CohortVisibility.jsx';
 import CohortIdentity from './CohortIdentity.jsx';
 import CohortExport from './CohortExport.jsx';
@@ -20,7 +21,7 @@ import UnifiedExport from '../UnifiedExport.jsx';
 import CohortWizard from './CohortWizard.jsx';
 import { FinalConfig } from './FinalEval.jsx';
 import CapstoneSettings from './CapstoneSettings.jsx';
-import { cohortHub, hubSummary, KIND_AR } from '../cohort-hub.js';
+import { cohortHub, DEPUTY_PENDING_AR, deputyPendingCount, hubSummary, KIND_AR } from '../cohort-hub.js';
 import { versionNotice } from '../../../supabase/functions/leaders-api/cohort-readiness.js';
 import { navigate, readQuery, useRoute, writeQuery } from '../route.js';
 import { countAr, PROGRAM_VERSION_STATE, PROGRAM_VERSION_STATE_TONE } from '../../../supabase/functions/leaders-api/labels.js';
@@ -173,9 +174,10 @@ function CohortPage({ c, hub, canWrite, orgName, progName, version, onBack, on: 
         <div className="stats-grid">
           <div className="stat-card"><div className="stat-label">الأعضاء</div><div className="stat-value">{c.members ?? 0}{Number(c.capacity) > 0 && <small> / {c.capacity}</small>}</div><div className="stat-sub">{c.enrolled ? `${c.enrolled} بإلحاق يدوي، والباقي تلقائيًا` : kind === 'individuals' ? 'بالإلحاق اليدوي' : 'كلهم تلقائيًا'}</div></div>
           <div className="stat-card"><div className="stat-label">{STATUS.pending_approval}</div><div className={`stat-value ${c.pending_approval ? 's-new' : ''}`}>{c.pending_approval || 0}</div><div className="stat-sub">{c.pending_approval ? <a href={`${people}&status=pending_approval`}>اعتمدهم</a> : 'لا أحد'}</div></div>
-          <div className="stat-card"><div className="stat-label">فريق الخبراء</div><div className="stat-value">{(c.team_expert_ids || []).length + (c.advisor_expert_id ? 1 : 0)}</div><div className="stat-sub">{c.advisor_name || (c.advisor_expert_id ? 'بمستشار أساسي' : 'بلا مستشار أساسي')}</div></div>
+          <div className="stat-card"><div className="stat-label">فريق الخبراء</div><div className="stat-value">{teamCount(c)}</div><div className="stat-sub">{c.advisor_name || (c.advisor_expert_id ? 'بمستشار أساسي' : 'بلا مستشار أساسي')}{c.deputy_pending === true && <> <small className="la-chip warn" data-testid="deputy-pending-chip">{DEPUTY_PENDING_AR.chip}</small></>}</div></div>
           <div className="stat-card"><div className="stat-label">الجاهزية</div><div className={`stat-value ${missing ? 's-new' : 's-replied'}`}>{items.length - missing}<small> من {items.length}</small></div><div className="stat-sub">{hubSummary(hub)}</div></div>
         </div>
+        {hub.deputyNote && <p className="la-note warn small" role="note" data-testid="deputy-pending-note">{hub.deputyNote} {on.team && <button type="button" className="la-link" onClick={on.team}>افتح الفريق</button>}</p>}
         {/* اتفاق التعلم مع المدير (المرحلة 3): أعداد الدفعة من admin.programs، بلا نص من الاتفاق. تعذّر العد يخفي السطر */}
         {c.agreements && Number(c.agreements.of) > 0 && (
           <p className="la-muted small" data-testid="cohort-agreements">اتفاق التعلم مع المدير: سلّمه <b>{c.agreements.submitted}</b> من {c.agreements.of}، وأكّده المدير لـ<b>{c.agreements.confirmed}</b>.</p>
@@ -229,6 +231,7 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
   const [capCfg, setCapCfg] = useState(null);
   // تفضيل طي شرح الخطوات (localStorage داخل try/catch في program-state.js)
   const [howPref, setHowPref] = useState(() => readHow());
+  const [onlyPending, setOnlyPending] = useState(false);
 
   const load = useCallback(async () => setD(await L('admin.programs')), []);
   useEffect(() => { load(); }, [load]);
@@ -249,6 +252,7 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
   if (!d.success) return <div className="la-err" role="alert">{d.message}</div>;
 
   const programs = d.programs;
+  const pendingDeputies = deputyPendingCount(d.cohorts);
   const progName = (id) => programs.find((p) => p.id === id)?.name || '';
   const orgName = (id) => d.organizations.find((o) => o.id === id)?.name || '';
   const versionOf = (c) => programs.find((p) => p.id === c.program_id)?.versions.find((v) => v.id === c.program_version_id);
@@ -462,16 +466,17 @@ export default function Programs({ canWrite, onEditJourney, cohortId = null, onC
 
       <CohortPulse />
       <div className="la-row between"><h3 className="la-phase">الدفعات</h3>{canWrite && <button className="btn-sm primary" onClick={() => onWizard({})}>+ دفعة جديدة</button>}</div>
+      {pendingDeputies > 0 && <p className="la-note warn small" role="status" data-testid="deputy-pending-count">{DEPUTY_PENDING_AR.count(pendingDeputies)} <button type="button" className="la-link" aria-pressed={onlyPending} onClick={() => setOnlyPending((x) => !x)}>{onlyPending ? 'اعرض الكل' : 'اعرضها وحدها'}</button></p>}
       <div className="table-wrap prog-cohorts">
         <table className="data-table">
           <thead><tr><th>الدفعة</th><th>الجهة</th><th>البرنامج</th><th>النسخة</th><th>المدة</th><th>الحالة</th><th>الأعضاء</th><th>الجاهزية</th><th /></tr></thead>
           <tbody>
             {!d.cohorts.length && <tr><td colSpan={9}><Empty compact title="لا دفعات بعد" hint="الدفعة تجمع مشاركي جهة في برنامج بمواعيده ومستشاره. بلا دفعة لا قاعة حية ولا جلسات.">{canWrite && <button className="btn-sm primary" type="button" onClick={() => onWizard({})}>+ دفعة جديدة</button>}</Empty></td></tr>}
-            {d.cohorts.map((c) => {
+            {d.cohorts.filter((c) => !onlyPending || c.deputy_pending === true).map((c) => {
               const v = versionOf(c), latest = latestOf(c.program_id);
               return (
                 <tr key={c.id}>
-                  <td><button className="la-link" onClick={() => onCohort(c.id)}><b>{c.name}</b></button>{c.is_default && <> <small className="la-chip">المفتوحة</small></>}{c.level_mode === 'uniform' && <> <small className="la-chip">متجانس · {LVL[c.content_level]}</small></>}{c.project_mode === 'group' && <> <small className="la-chip">مشروع جماعي</small></>}</td>
+                  <td><button className="la-link" onClick={() => onCohort(c.id)}><b>{c.name}</b></button>{c.is_default && <> <small className="la-chip">المفتوحة</small></>}{c.level_mode === 'uniform' && <> <small className="la-chip">متجانس · {LVL[c.content_level]}</small></>}{c.project_mode === 'group' && <> <small className="la-chip">مشروع جماعي</small></>}{c.deputy_pending === true && <> <small className="la-chip warn">{DEPUTY_PENDING_AR.chip}</small></>}</td>
                   <td>{c.is_default ? 'من ليس له جهة' : orgName(c.organization_id) || 'أفراد'}</td>
                   <td>{progName(c.program_id)}</td>
                   <td>{v ? `النسخة ${v.number}` : <small className="la-chip warn" title="تتبع البرنامج كما هو: كل تعديل على رحلته يصل إلى أعضائها فورًا">غير مثبتة</small>}

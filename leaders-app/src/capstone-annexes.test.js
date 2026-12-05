@@ -65,6 +65,6 @@ describe('ملاحق ما بعد الاعتماد', () => {
     expect(read('../../admin-app/src/screens/Capstones.jsx')).toMatch(/<AnnexTimeline annexes=\{d\.annexes\} \/>/);
     // الخادم يحسم من يراه: المراجع الفعلي (advisorOf) وحده
     expect(read('./screens/ExpertFile.jsx')).toMatch(/d\.capstone\?\.status === 'approved' && <AnnexTimeline/);
-    expect(read('../../supabase/functions/leaders-api/file.ts')).toMatch(/reviewer && doc\?\.meta\?\.status === 'approved' \? await annexesFor/);
+    expect(read('../../supabase/functions/leaders-api/file.ts')).toMatch(/sees && doc\?\.meta\?\.status === 'approved' \? await annexesFor/);
   });
 });
