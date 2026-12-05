@@ -9,7 +9,7 @@
 import { alertOps, audit, CONFIG, db, expiresIn, Fail, must, paymentAbandonMail, paymentOwnerMail, paymentReceiptMail, paymentRefundMail, payReminderMail, sendMail } from './core.ts';
 import { ownerNoticeLater } from './notify.ts';
 import { notifySettings, withPaymentFallback } from '../_shared/notify-settings.ts';
-import { cleanNotify, creemOrderUrl, isAbandoned, isExpirable, keepOverpaid, ledgerFields, money, overpaidBy, overpaidNote, overpaidOf, paidTotal, NOTIFY, NOTIFY_KEYS, paymentTimeline, refundFields, netCents, refundOutcome, refundedBefore, refundKey, REMIND_GAP_HOURS, revenueKpis, whatsappUrl } from './payments-ledger.js';
+import { cleanNotify, creemOrderUrl, ECO_DISCOUNT_ORIGINS, ecoDiscounted, ecoPct, isAbandoned, isExpirable, keepOverpaid, ledgerFields, money, overpaidBy, overpaidNote, overpaidOf, paidTotal, NOTIFY, NOTIFY_KEYS, paymentTimeline, refundFields, netCents, refundOutcome, refundedBefore, refundKey, REMIND_GAP_HOURS, revenueKpis, whatsappUrl } from './payments-ledger.js';
 import { forStats, requireWrite } from './admin.ts';
 import { newAlerts, PRODUCT_WARN, productCheck, taxModeOf } from '../_shared/creem-product.js';
 import { revokeForRefund } from './certificates.ts';
@@ -36,9 +36,21 @@ async function sponsorOf(p: any) {
   return data && data.status === 'active' ? data : null;
 }
 
+// خصم القادم من أداة (ج1): لمن دخل المنظومة أول مرة من أداة وعضويته قائمة، على رسم البرنامج وحده. النسبة من الإعداد،
+// والمنشأ من eco_members (eco_origin). تعذّر القراءة أو غياب الترحيل: بلا خصم، ولا يتعطل الدفع
+async function ecoDiscountPct(p: any, s: any): Promise<number> {
+  const pct = ecoPct(s?.eco_discount_pct);
+  if (!pct || !s?.enabled || p?.is_demo || !p?.email) return 0;
+  try {
+    const { data, error } = await (db as any).schema('public').rpc('eco_origin', { p_email: p.email });
+    return !error && ECO_DISCOUNT_ORIGINS.includes(data) ? pct : 0;
+  } catch { return 0; }
+}
+
 export async function access(p: any) {
   const s = await settings();
-  const base = { enabled: !!s.enabled, prices: prices(s) };
+  const pct = await ecoDiscountPct(p, s);
+  const base = { enabled: !!s.enabled, prices: prices(s, pct) };
   if (p.is_demo) return { ...base, assessment: 'demo', program: 'demo', sponsor: null, request: null };
   const org = await sponsorOf(p);
   const read = () => db.from('entitlements').select('item, source, organization_id, value_cents').eq('participant_id', p.id).is('revoked_at', null);
@@ -70,7 +82,9 @@ export async function access(p: any) {
   return { ...base, assessment: has('assessment'), program: has('program'), sponsor, request };
 }
 // tax: نمط ضريبة كل منتج من آخر فحص لمنتج Creem (creem-product.js)، وnull إن لم يُعرف فتبقى الجملة العامة
-const prices = (s: any) => ({ currency: s.currency, assessment: s.assessment_cents, program: s.program_cents,
+// program: ما يدفعه هذا المشارك فعلًا. discount: النسبة والسعر قبلها، لمن له خصم وحده
+const prices = (s: any, pct = 0) => ({ currency: s.currency, assessment: s.assessment_cents, program: ecoDiscounted(s.program_cents, pct, MIN_PRICE_CENTS),
+  ...(pct ? { discount: { pct, program_was: s.program_cents } } : {}),
   tax: { assessment: taxModeOf(s.creem_check, 'assessment'), program: taxModeOf(s.creem_check, 'program') } });
 
 export async function requireAccess(p: any, item: Item) {
@@ -96,7 +110,8 @@ export async function checkout(p: any, b: Body) {
   if ((count ?? 0) >= 5) throw new Fail('محاولات دفع كثيرة، حاول بعد ساعة', 429, 'rate');
   // المصدر الواحد للسعر (تصور مصدر السعر، المرحلة 2): سعر الإعداد يُرسل إلى Creem في custom_price فيخصم ما يُعرض
   // تمامًا قبل الضريبة. حده الأدنى 100 وحدة صغرى، وما دونه لا تُفتح له جلسة ولا يُرجع إلى سعر المنتج في Creem
-  const price = Math.round(Number(item === 'program' ? s.program_cents : s.assessment_cents));
+  // رسم البرنامج بعد خصم القادم من أداة إن استحقه: السعر نفسه الذي عرضه access()
+  const price = Math.round(Number(item === 'program' ? a.prices.program : s.assessment_cents));
   if (!Number.isFinite(price) || price < MIN_PRICE_CENTS || price > MAX_PRICE_CENTS) {
     await alertOps('payment_mismatch', { item, product, issues: [`سعر ${ITEM_AR[item]} في الإعداد ${price} خارج حد Creem (${MIN_PRICE_CENTS} إلى ${MAX_PRICE_CENTS})، ولم تُفتح صفحة الدفع`] }, { key: `checkout:${item}` }).catch((e) => console.error('alert:', e));
     throw new Fail('تعذّر فتح صفحة الدفع، حاول بعد قليل', 502, 'pay_gateway');
@@ -565,6 +580,14 @@ export async function adminSettings(a: Admin, b: Body) {
   }
   let saved = must(await db.from('payment_settings').update(patch).eq('id', true).select('*').single()) as any;
   // مفاتيح بريد الدفع (payments-ledger.js NOTIFY): تُحفظ حين تُرسل، في تحديث منفصل يتحمل غياب العمود قبل ترحيله
+  // نسبة خصم القادم من أداة: تُحفظ حين تُرسل، في تحديث منفصل يتحمل غياب العمود قبل ترحيله
+  if (b.eco_discount_pct != null) {
+    const n = Number(b.eco_discount_pct);
+    if (!Number.isInteger(n) || n < 0 || n > 90) throw new Fail('نسبة الخصم عدد صحيح من 0 إلى 90', 400, 'pay_discount');
+    const up = await db.from('payment_settings').update({ eco_discount_pct: n }).eq('id', true).select('*').single();
+    if (up.error) throw new Fail('نسبة الخصم تُحفظ بعد تطبيق ترحيلها', 503, 'not_ready');
+    saved = up.data;
+  }
   if (b.notify && typeof b.notify === 'object') {
     const up = await db.from('payment_settings').update({ notify: cleanNotify(b.notify) }).eq('id', true).select('*').single();
     if (up.error) throw new Fail('مفاتيح بريد الدفع تُحفظ بعد تطبيق ترحيلها', 503, 'not_ready');

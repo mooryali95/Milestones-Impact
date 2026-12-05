@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261205130000_leaders_cohort_team_roles
+-- as-of migration: 20261205140000_ecosystem_origin_discount
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -2193,7 +2193,9 @@ create table if not exists leaders.payment_settings (
   updated_at timestamp with time zone default now() not null,
   notify jsonb default '{}'::jsonb not null,
   creem_check jsonb,
+  eco_discount_pct integer default 20 not null,
   constraint payment_settings_assessment_cents_check CHECK ((assessment_cents >= 0)),
+  constraint payment_settings_eco_discount_pct_check CHECK (((eco_discount_pct >= 0) AND (eco_discount_pct <= 90))),
   constraint payment_settings_id_check CHECK (id),
   constraint payment_settings_program_cents_check CHECK ((program_cents >= 0)),
   constraint payment_settings_pkey PRIMARY KEY (id)
@@ -7303,6 +7305,17 @@ end
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.eco_origin(p_email text)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  select m.origin_app from public.eco_members m
+  where m.email = lower(btrim(coalesce(p_email, ''))) and m.left_at is null;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.eco_planner_account(p_email text, p_entitled boolean)
  RETURNS text
  LANGUAGE plpgsql
@@ -8209,6 +8222,9 @@ grant execute on function public.eco_member_state(p_email text) to service_role;
 
 revoke all on function public.eco_my_quota(p_app text) from public, anon, authenticated, service_role;
 grant execute on function public.eco_my_quota(p_app text) to authenticated, service_role;
+
+revoke all on function public.eco_origin(p_email text) from public, anon, authenticated, service_role;
+grant execute on function public.eco_origin(p_email text) to service_role;
 
 revoke all on function public.eco_planner_account(p_email text, p_entitled boolean) from public, anon, authenticated, service_role;
 grant execute on function public.eco_planner_account(p_email text, p_entitled boolean) to service_role;
