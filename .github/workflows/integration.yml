@@ -86,6 +86,11 @@ jobs:
         if: steps.dedupe.outputs.tested != 'true'
         run: bash scripts/integration/serve-functions.sh
 
+      # مؤشر التغطية والقائمة الحرجة (OPS-08): ثابت بلا قاعدة، يُطبع في الملخص كل ليلة ويفشل إن نقص مسار حرج
+      - name: Integration coverage of the critical list
+        if: steps.dedupe.outputs.tested != 'true'
+        run: node scripts/integration/coverage.mjs
+
       - name: Golden paths
         if: steps.dedupe.outputs.tested != 'true'
         run: |
@@ -93,6 +98,7 @@ jobs:
           export ANON_KEY SERVICE_ROLE_KEY
           node scripts/integration/golden.mjs
           node scripts/integration/tolerant.mjs
+          node scripts/integration/critical.mjs
           node scripts/integration/eco-cross.mjs
 
       # القاعة تحت الحمل: 50 جهازًا افتراضيًا في جلسة كاملة بطلبات التطبيق نفسها، وتفشل إن ضاع رفع إصدار
@@ -169,6 +175,7 @@ jobs:
           export ANON_KEY SERVICE_ROLE_KEY
           node scripts/integration/golden.mjs
           node scripts/integration/tolerant.mjs
+          node scripts/integration/critical.mjs
       - name: Function logs
         if: always() && steps.dedupe.outputs.tested != 'true'
         run: tail -120 /tmp/functions.log || true

@@ -1,11 +1,11 @@
-// ترحيل 20261205140000 (خصم القادم من أداة) على قاعدة مؤقتة حقيقية (PGlite): النسبة في إعداد الدفع بحدها، والمنشأ
+// ترحيل 20261205160000 (خصم القادم من أداة) على قاعدة مؤقتة حقيقية (PGlite): النسبة في إعداد الدفع بحدها، والمنشأ
 // يُقرأ لعضو قائم وحده، ولا يقرؤه anon ولا authenticated، وإعادة التطبيق لا تغيّر نسبة عدّلها المالك.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
 
-const SQL = readFileSync(join(__dirname, '../../supabase/migrations/20261205140000_ecosystem_origin_discount.sql'), 'utf8');
+const SQL = readFileSync(join(__dirname, '../../supabase/migrations/20261205160000_ecosystem_origin_discount.sql'), 'utf8');
 const BEFORE = `create role anon; create role authenticated; create role service_role;
   create schema leaders;
   create table leaders.schema_migrations (name text primary key);
@@ -27,7 +27,7 @@ describe('خصم القادم من أداة: الترحيل', () => {
       await pg.exec(SQL);
       expect(await one(pg, '(select eco_discount_pct from leaders.payment_settings)')).toBe(n);
     }
-    expect(await one(pg, `(select count(*)::int from leaders.schema_migrations where name = '20261205140000_ecosystem_origin_discount')`)).toBe(1);
+    expect(await one(pg, `(select count(*)::int from leaders.schema_migrations where name = '20261205160000_ecosystem_origin_discount')`)).toBe(1);
   });
 
   it('المنشأ لعضو قائم وحده، بلا حساسية لحالة الحروف، وnull لمن غادر أو لم ينضم', async () => {

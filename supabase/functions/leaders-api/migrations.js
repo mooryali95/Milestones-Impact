@@ -260,7 +260,8 @@ export const MIGRATIONS = [
   '20261205110100_revoke_excess_grants',
   '20261205120000_leaders_checkpoint_practice',
   '20261205130000_leaders_cohort_team_roles',
-  '20261205140000_ecosystem_origin_discount',
+  '20261205150000_leaders_certificate_decision_log',
+  '20261205160000_ecosystem_origin_discount',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -429,5 +430,6 @@ export const MIGRATION_GATES = {
   '20261205100000_ecosystem_open_identity': ["tolerant", "لا شفرة تعتمد على القيمة: قبله يبقى المخطِّط وSSPDF لمن اعتُمد مساره أو مُنح، وحساب المخطِّط الجديد ينتظر الاعتماد، كما كان"],
   '20261205120000_leaders_checkpoint_practice': ["tolerant", "الدوال تتسامح مع غيابه: tracking.ts يقرأ المتابعة بلا العمود إن غاب (missingColumn)، ويعيد كتابة المراجعة بلاه"],
   '20261205130000_leaders_cohort_team_roles': ["tolerant", "كل قارئ للأعمدة الجديدة متسامح (missingColumn): قبله كل الدفعات بلا فريق مفعّل وكل الأعضاء عضو اطلاع، ومسارات الأدوار ترد migration_pending"],
-  '20261205140000_ecosystem_origin_discount': ["tolerant", "leaders-api (payments.ts) يتحمل غياب العمود والدالة: بلا خصم، والسعر سعر الإعداد كما كان"],
+  '20261205150000_leaders_certificate_decision_log': ["tolerant", "جدول جديد فارغ، والكتابة متسامحة (final.ts logDecision): قبله يمضي الاعتماد والإعادة وإعادة الفتح كما كانت بلا سطر"],
+  '20261205160000_ecosystem_origin_discount': ["tolerant", "leaders-api (payments.ts) يتحمل غياب العمود والدالة: بلا خصم، والسعر سعر الإعداد كما كان"],
 };

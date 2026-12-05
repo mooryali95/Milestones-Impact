@@ -477,6 +477,40 @@ export function approvalState(votes, config, { largeAdjust = false } = {}) {
   return { done: yes >= need, returned: no >= majority, need, yes, no, large_adjust: largeAdjust };
 }
 
+// تصور قرار الشهادة، المرحلة 2أ: سياسة الاعتماد ومن يوقّع، بمحللين خالصين بلا تغيير سلوك.
+// ترتيب القراءة: استثناء المبادرة ← سياسة الدفعة ← افتراض البرنامج ← الافتراض الثابت. لا سياسة للدفعة ولا للمبادرة
+// قبل المرحلة 2ب، فالمصدر program أو default، ويُحكم فيه بإعداد البرنامج حرفيًا بلا ترجمة (approvalState نفسه)
+/** @param {{ program?: any }} [x] */
+export function resolvePolicy({ program = null } = {}) {
+  const raw = program?.final_eval;
+  const has = raw && typeof raw === 'object' && Object.keys(raw).length > 0;
+  return { source: has ? 'program' : 'default', final_eval: finalConfig(has ? raw : null) };
+}
+
+// الأدوار التي يجوز لها التوقيع (عضو الاطلاع بمفتاح مفتوح وحده، قرار 8.3)؛ منسق الجهة والمشرف والراعي لا يوقّعون
+export const SIGNER_ROLES = Object.freeze(['lead', 'deputy_approved', 'admin']);
+// مفردات decided_as كما يقبلها قيد certificate_decision_log (ترحيل 20261205150000)، وترجمة دور الموقّع إليها
+export const DECIDED_AS_VALUES = Object.freeze(['admin', 'advisor', 'lead', 'deputy', 'member']);
+const DECIDED_AS_OF = Object.freeze({ lead: 'lead', deputy_approved: 'deputy', admin: 'admin', reviewer: 'member' });
+// هل يوقّع هذا الدور، وما حال الاعتماد بعد الأصوات. في مصدر program/default الحال هي approvalState حرفيًا
+/** @param {any} policy @param {string | null | undefined} role @param {{ votes?: any[], largeAdjust?: boolean, reviewerKey?: boolean }} [ctx] */
+export function canSign(policy, role, { votes = [], largeAdjust = false, reviewerKey = false } = {}) {
+  const allowed = SIGNER_ROLES.includes(role) || (role === 'reviewer' && reviewerKey === true);
+  const state = approvalState(votes, policy?.final_eval ?? null, { largeAdjust });
+  // decided_as: القيمة التي تُسجَّل لهذا الدور، من مفردات قيد القاعدة وحدها (null لمن لا يوقّع)
+  const decided_as = allowed ? DECIDED_AS_OF[/** @type {keyof typeof DECIDED_AS_OF} */ (role)] : null;
+  return { allowed, source: policy?.source || 'default', state, decided_as };
+}
+
+// «من قيّم» لسجل القرار: من رفع الختامي أو عدّله، ومقرر الوثيقة (approved_by في capstones) حين يكون بريدًا.
+// للتسجيل وحده (self_approved)؛ منع الصوت يبقى بـvoteBlock وfinalEditors كما هما
+/** @param {any} record @param {string | null} [docDecider] @returns {string[]} */
+export function decisionEvaluators(record, docDecider = null) {
+  const d = String(docDecider || '').trim().toLowerCase();
+  const doc = /^[^\s@:]+@[^\s@]+$/.test(d) ? [d] : [];
+  return [...new Set([...finalEditors(record), ...doc])];
+}
+
 // إشعار الصوت من حال التقييم الفعلية بعده (رد vote)، لا نص ثابت: صوت إعادة واحد لا يعيد التقييم في لجنة
 // الأغلبية قبل بلوغها، ولا في طريقة الخبير بعد اعتماد سابق (التدقيق 2026-11-11)
 export function voteNoticeAr(vote, status, approval = {}) {

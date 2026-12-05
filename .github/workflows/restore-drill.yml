@@ -3,14 +3,23 @@ name: Backup restore drill
 # نسخة لم تُستعد قط ليست نسخة (D09).
 # - r2: كل يوم، فحص النسخة في R2 بلا فك تشفير: عمرها دون 36 ساعة، وكل ملف في البيان بحجمه، والتشفير بالمفتاح العام.
 # - legacy: شهريًا وما دام التشفير متماثلًا (لا BACKUP_PUBLIC_KEY)، استعادة كاملة صارمة لآخر نسخة في قاعدة مؤقتة.
+# - selftest (OPS-02): شهريًا وعند تغيّر سكربتي النسخ والتمرين، السلسلة الحقيقية backup.sh ← restore-drill.sh على
+#   بيانات اصطناعية ومفتاح age مؤقت في قاعدة مؤقتة، ونسختان معطوبتان عمدًا يجب أن تفشلا. بلا أسرار ولا بيانات حقيقية.
+# - attest (OPS-02): كل يوم، شهادة آخر تمرين حقيقي (drill-latest.json في R2) عمرها دون 35 يومًا وتشمل sspdf.
 # التمرين الكامل بالمفتاح العام يجريه المالك شهريًا من جهازه (scripts/ops/restore-drill.sh)، لأن المفتاح الخاص
-# لا يكون في GitHub. ويلزم تمرين ناجح قبل استقبال بيانات الدفعة.
+# لا يكون في GitHub (الخيار 1 المعتمد في D-2)، ويرفع شهادته إلى R2. ويلزم تمرين ناجح قبل استقبال بيانات الدفعة.
 
 on:
   schedule:
     - cron: '47 6 * * *'
     - cron: '17 3 2 * *'
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/ops/backup.sh'
+      - 'scripts/ops/backup-check.mjs'
+      - 'scripts/ops/restore-drill*.sh'
+      - '.github/workflows/restore-drill.yml'
 
 permissions:
   contents: read
@@ -19,7 +28,7 @@ permissions:
 jobs:
   # لا جهاز يُشغَّل قبل ضبط R2: متغير المستودع R2_ENABLED=true يُضبط مع أسرار R2 (RUNBOOK.md)، والتشغيل اليدوي يفحص دائمًا
   r2:
-    if: vars.R2_ENABLED == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.R2_ENABLED == 'true' && github.event_name != 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # بيئة backup: فرعها main وحده، وفيها أسرار R2 والتشفير، فلا يقرؤها سير من فرع غير مدموج (RUNBOOK.md §5)
@@ -96,3 +105,64 @@ jobs:
       - name: Strict restore and row counts against the manifest
         if: steps.gate.outputs.skip != 'true'
         run: bash scripts/ops/restore-drill.sh "$DIR"
+
+  selftest:
+    # لا أسرار ولا بيئة: بيانات اصطناعية ومفتاح يُولَّد ويُتلف داخل الوظيفة، فيعمل في طلبات الدمج أيضًا
+    if: github.event_name != 'schedule' || github.event.schedule == '17 3 2 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: selftest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+      # أدوات Postgres 17 (إصدار الإنتاج) وage، وليست في صورة المشغّل
+      - name: Install Postgres 17 client and age
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common age
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Backup, decrypt, restore and count rows; broken backups fail
+        env:
+          SELFTEST_PG_URL: postgresql://postgres:selftest@localhost:5432/postgres
+        run: bash scripts/ops/restore-drill-selftest.sh
+
+  attest:
+    # شهادة آخر تمرين حقيقي: يرفعها restore-drill.sh من جهاز المالك بعد كل تمرين ناجح من R2
+    if: vars.R2_ENABLED == 'true' && github.event_name == 'schedule' && github.event.schedule == '47 6 * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: backup
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+    steps:
+      - name: Skip without R2
+        id: gate
+        run: |
+          if [ -z "$R2_BUCKET" ]; then echo "::notice::R2 is not configured; no drill certificate to check."; echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v7
+        if: steps.gate.outputs.skip != 'true'
+      - uses: actions/setup-node@v7
+        if: steps.gate.outputs.skip != 'true'
+        with:
+          node-version: '20'
+      - name: A real restore drill succeeded in the last 35 days, including sspdf
+        if: steps.gate.outputs.skip != 'true'
+        run: node scripts/ops/backup-check.mjs --drill-max-days=35

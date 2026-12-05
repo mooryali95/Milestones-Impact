@@ -27,6 +27,7 @@ export const STEPS = [
     'node scripts/ops/action-contract.mjs --fetch --against=origin/release',
   ] },
   { id: 'secrets', title: 'لا أسرار في الملفات المودعة', ci: true, cmds: ['node scripts/ops/secrets-scan.mjs'] },
+  { id: 'quarantine', title: 'لا اختبار محجور بلا قرار المالك أو بعد أجله', ci: true, cmds: ['node scripts/ops/quarantine-guard.mjs'] },
   { id: 'audit', title: 'لا ثغرة عالية في حزم الإنتاج', ci: true, cmds: ['npm audit --omit=dev --audit-level=high'] },
   { id: 'lint', title: 'Lint', ci: true, cmds: ['npm run lint'] },
   { id: 'deno-check', title: 'أنواع الدوال كلها', ci: true, cmds: ['DENO_NO_PACKAGE_JSON=1 deno check --lock=supabase/functions/deno.lock --frozen --node-modules-dir=none supabase/functions/*/index.ts'] },

@@ -5,18 +5,60 @@ import { alertOps, audit, db, Fail, finalDecisionMail, FINAL_MAIL_SUBJECT, must,
 import { certificateNotice, onFinalApproved, suspendForReopen } from './certificates.ts';
 import { capstoneSettingsOf, runningCohort } from './programs.ts';
 import { cohortDays, passFormulaOf, trainingFacts } from './pass.js';
-import { approvalState, cleanAdjust, cleanFinalConfig, computeFinal, finalComponents, finalConfig, finalEditors, statusAfterFinal, statusAfterReopen, todayUtc, voteBlock } from './final.js';
+import { approvalState, canSign, cleanAdjust, decisionEvaluators, resolvePolicy, cleanFinalConfig, computeFinal, finalComponents, finalConfig, finalEditors, statusAfterFinal, statusAfterReopen, todayUtc, voteBlock } from './final.js';
 import { DEFAULT_MODEL } from './logic.js';
 import { mePayload } from './participant.ts';
 import { compareFor } from './impact.ts';
 import type { Actor } from './admin.ts';
 import { simulated } from './counting.ts';
+import { STALE_DECISION_AR } from './capstone.ts';
+import { missingTable } from './missing-column.ts';
 
 // حساب العرض لا يُرفع له تقييم ختامي ولا يُصوَّت عليه ولا يُعاد فتحه (تصور الحساب التجريبي 2026-11-19، المرحلة 0): القرار
 // يغيّر حالة المشارك ويصدر شهادة ويدخل لوحات الإدارة. القراءة (get) تبقى، وحارس الشهادة نفسه في certificates.ts
 const noDemo = (p: any) => { if (simulated(p)) throw new Fail('الحساب التجريبي لا يُقيَّم ختاميًا: لا قرار له ولا شهادة', 400, 'demo'); };
 
 type Body = Record<string, any>;
+
+// الكتابة المشروطة (تصور قرار الشهادة، المرحلة 1، DB-N02): كل كتابة على التقييم الختامي مشروطة بالصف كما قُرئ (updated_at،
+// والحالة حيث تلزم)، فمن سبقه غيره بين القراءة والكتابة يُرد 409 stale ولا يُطمس قرار، ولا تصدر شهادة لقرار لم يُعتمد
+const finalStale = () => new Fail(STALE_DECISION_AR, 409, 'stale');
+// حفظ خسر أمام حفظ أو تقديم متزامن (لا قرار بالضرورة)
+export const FINAL_SAVE_STALE_AR = 'عدّل غيرك التقييم للتو، فعرضنا آخر نسخة';
+const saveStale = () => new Fail(FINAL_SAVE_STALE_AR, 409, 'stale');
+
+// سجل قرار الشهادة (المرحلة 1، و): سطر لكل قرار (اعتماد أو إعادة أو إعادة فتح)، بالمعرّفات وحدها: من قيّم ومن اعتمد وبأي طريقة
+// وبأي صيغة وعتبة، وهل اجتمع التقييم والاعتماد في شخص. الجدول للإضافة وحدها (ترحيل 20261205150000 يمنع التعديل إلا نقل الصف إلى حساب آخر عند دمج الحسابين،
+// ولا يُحذف سطر إلا مع مشاركه أو برنامجه: المحو، أو الحذف المتتابع بالمفتاح الأجنبي).
+// يُكتب بعد نجاح الكتابة المشروطة. قبل الترحيل (لا جدول) يُتجاوز بسطر في السجل، وأي خطأ آخر ينبّه الفريق ولا يرد قرارًا كُتب
+export function decisionRow(kind: 'approve' | 'return' | 'reopen', record: any, programId: string, cfg: any, by: string, votes: any[] = [], as: string = 'admin', docDecider: string | null = null) {
+  const snap = record?.snapshot || {};
+  const approvers = [...new Set((votes || []).filter((v: any) => v.vote === 'approve').map((v: any) => String(v.by).toLowerCase()))];
+  // من قيّم (المرحلة 2أ): من رفع الختامي أو عدّله، ومقرر الوثيقة
+  const editors = decisionEvaluators(record, docDecider);
+  return {
+    participant_id: record.participant_id, program_id: programId, kind,
+    decision: kind === 'reopen' ? null : (record.decision || snap.decision || null),
+    score: kind === 'reopen' ? null : (record.score ?? snap.score ?? null),
+    method: finalConfig(cfg).approval,
+    formula_version: snap.config_version ?? null,
+    pass_formula: snap.pass?.formula ?? null,
+    threshold: snap.pass?.document?.threshold ?? null,
+    evaluated_by: record.submitted_by ? String(record.submitted_by).toLowerCase() : null,
+    approved_by: kind === 'approve' ? approvers : [],
+    self_approved: kind === 'approve' ? approvers.some((e) => editors.includes(e)) : false,
+    decided_by: String(by || '').toLowerCase(),
+    decided_as: as,
+  };
+}
+async function logDecision(row: Record<string, unknown>) {
+  const { error } = await db.from('certificate_decision_log').insert(row);
+  if (!error) return true;
+  if (missingTable(error)) { console.error('final: certificate_decision_log missing (migration pending)'); return false; }
+  console.error('final: decision log', error);
+  await alertOps('decision_log', { participant: row.participant_id, kind: row.kind, message: String(error.message || error).slice(0, 200) }).catch(() => {});
+  return false;
+}
 const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/.test(String(v || ''));
 const mean = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x is number => x != null && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
@@ -26,7 +68,7 @@ async function sources(p: any, forceFormula: 1 | 2 | null = null) {
   const programId = state.program.id;
   const [prog, cap, post, rec, cmp] = await Promise.all([
     db.from('programs').select('id, name, final_eval').eq('id', programId).single(),
-    db.from('capstones').select('score, status').eq('participant_id', p.id).maybeSingle(),
+    db.from('capstones').select('score, status, approved_by').eq('participant_id', p.id).maybeSingle(),
     db.from('assessments').select('id, submitted_at, instruments!inner(kind), assessment_results(composite_pct, knowledge_pct, skill_pct)')
       .eq('participant_id', p.id).eq('status', 'submitted').eq('instruments.kind', 'post').order('submitted_at', { ascending: false }).limit(1),
     db.from('final_evaluations').select('*').eq('participant_id', p.id).eq('program_id', programId).maybeSingle(),
@@ -68,7 +110,7 @@ async function sources(p: any, forceFormula: 1 | 2 | null = null) {
       document: { enabled: docEnabled, status: (cap.data as any)?.status || null, score: (cap.data as any)?.score ?? null, threshold: cfgDoc?.doc_threshold ?? null },
     };
   }
-  return { program: must(prog) as any, components, record: rec.data || null, ctx: { ended, ends: ends || null, today, config: (prog.data as any)?.final_eval || null, ...(pass ? { pass } : {}) } };
+  return { program: must(prog) as any, components, record: rec.data || null, docDecider: (cap.data as any)?.approved_by || null, ctx: { ended, ends: ends || null, today, config: (prog.data as any)?.final_eval || null, ...(pass ? { pass } : {}) } };
 }
 
 // بعد الرفع تُعرض لقطة الحساب كما رُفعت (بإصدار معادلتها)، لا حسابًا حيًا بإعداد قد تغيّر
@@ -117,7 +159,16 @@ export async function save(a: Actor, b: Body) {
     status: submit ? 'pending' : 'draft', votes: [],
     ...(submit ? { snapshot: live, submitted_by: a.email, submitted_at: now } : { snapshot: null, submitted_by: null, submitted_at: null }),
   };
-  must(await db.from('final_evaluations').upsert(row));
+  // مشروطة بالصف كما قُرئ: لا تُسحب مسودةً قرارٌ اعتُمد أو أُعيد بين القراءة والكتابة، ولا يُطمس حفظ متزامن
+  if (record) {
+    const hit = must(await db.from('final_evaluations').update(row).eq('participant_id', p.id).eq('program_id', program.id)
+      .eq('updated_at', record.updated_at).neq('status', 'approved').select('participant_id')) as any[] | null;
+    if (!hit?.length) throw saveStale();
+  } else {
+    const ins = await db.from('final_evaluations').insert(row).select('participant_id');
+    if ((ins.error as any)?.code === '23505') throw saveStale();
+    must(ins);
+  }
   await audit(a.actor || 'admin', a.email, submit ? 'final.submit' : record?.status === 'pending' ? 'final.withdraw' : 'final.save', 'participants', p.id, null, { score: live.score, decision: live.decision, adjust, config_version: live.config_version, large_adjust: live.large_adjust });
   return { success: true, live, status: row.status };
 }
@@ -129,8 +180,15 @@ export async function vote(a: Actor, b: Body) {
   if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
   const p = must(await db.from('participants').select('*').eq('id', pid).maybeSingle());
   noDemo(p);
-  const { program, record } = await sources(p);
+  const { program, record, docDecider } = await sources(p);
   if (!record || record.status !== 'pending') throw new Fail('لا تقييم بانتظار الاعتماد', 409);
+  // المحلل الواحد: السياسة من مصدرها والدور من البوابة (role)؛ من لا يوقّع 403 not_decider (المرحلة 2ب).
+  // الدور من signer_role الذي تضعه البوابة وحدها (finalVoteActor)؛ role في كائن المدير دور حسابه (super_admin) لا دور توقيع،
+  // فمسار المدير يبقى 'admin' أيًّا كان دور حسابه، كما كان؛ as وحده (مسار قديم) دور بالاسم نفسه
+  const role = (a as any).signer_role || (a as any).as || 'admin';
+  const policy = resolvePolicy({ program });
+  if (!canSign(policy, role).allowed) throw new Fail('الاعتماد لقائد الفريق أو نائبه المعتمد', 403, 'not_decider');
+  // المنع نفسه للقائد والنائب المعتمد (قائمة committee ومن عدّل لا يعتمد): النائب يقرّر مكان القائد لا بصلاحية أوسع
   const block = voteBlock(a.email, record, program.final_eval);
   if (block) throw new Fail(block, 403, 'vote_blocked');
   const v = b.vote === 'approve' ? 'approve' : b.vote === 'return' ? 'return' : null;
@@ -138,11 +196,18 @@ export async function vote(a: Actor, b: Body) {
   const note = String(b.note || '').trim().slice(0, 1000);
   if (v === 'return' && note.length < 10) throw new Fail('اكتب سبب الإعادة');
   const votes = [...(record.votes || []).filter((x: any) => x.by !== a.email), { by: a.email, vote: v, note: note || null, at: new Date().toISOString() }];
-  const st = approvalState(votes, program.final_eval, { largeAdjust: !!record.snapshot?.large_adjust });
+  // الحال من canSign نفسه (في مصدر البرنامج هي approvalState حرفيًا)، وdecided_as منه: lead أو deputy أو admin
+  const sign = canSign(policy, role, { votes, largeAdjust: !!record.snapshot?.large_adjust });
+  const st = sign.state;
   const patch: any = { votes, updated_at: new Date().toISOString() };
   if (st.done) { patch.status = 'approved'; patch.decided_at = patch.updated_at; }
   else if (st.returned) patch.status = 'returned';
-  must(await db.from('final_evaluations').update(patch).eq('participant_id', pid).eq('program_id', program.id));
+  const logRow = patch.status ? decisionRow(patch.status === 'approved' ? 'approve' : 'return', { ...record }, program.id, program.final_eval, a.email, votes, sign.decided_as || 'admin', docDecider) : null;
+  // DB-N02: الصوت مشروط بأن التقييم ما زال معلّقًا كما قُرئ (updated_at). سحب أو تعديل أو صوت آخر سبقه: 409 ولا شهادة
+  const hit = must(await db.from('final_evaluations').update(patch).eq('participant_id', pid).eq('program_id', program.id)
+    .eq('status', 'pending').eq('updated_at', record.updated_at).select('participant_id')) as any[] | null;
+  if (!hit?.length) throw finalStale();
+  if (logRow) await logDecision(logRow);
   await audit(a.actor || 'admin', a.email, `final.${v}`, 'participants', pid, null, { note: note || null, status: patch.status || 'pending' });
   // D05: الاعتماد وحده يصدر الشهادة (اجتاز أو اجتاز بملاحظات)، أو يلغي المعلّقة، ثم بريد القرار بخطوته التالية
   if (patch.status === 'approved') {
@@ -176,7 +241,13 @@ export async function reopen(a: Actor, b: Body) {
   noDemo(p);
   const { program, record } = await sources(p);
   if (!record) throw new Fail('لا تقييم', 404);
-  must(await db.from('final_evaluations').update({ status: 'draft', votes: [], decided_at: null, updated_at: new Date().toISOString() }).eq('participant_id', pid).eq('program_id', program.id));
+  // سطر القرار من الصف كما قُرئ، قبل الكتابة. بلا docDecider عمدًا: self_approved لا يكون إلا في approve،
+  // وevaluated_by لا يتأثر به، فلا أثر له في سطر reopen
+  const reopenRow = record.status === 'approved' ? decisionRow('reopen', { ...record }, program.id, program.final_eval, a.email, [], (a as any).as || 'admin') : null;
+  const hit = must(await db.from('final_evaluations').update({ status: 'draft', votes: [], decided_at: null, updated_at: new Date().toISOString() })
+    .eq('participant_id', pid).eq('program_id', program.id).eq('updated_at', record.updated_at).select('participant_id')) as any[] | null;
+  if (!hit?.length) throw finalStale();
+  if (reopenRow) await logDecision(reopenRow);
   await audit(a.actor || 'admin', a.email, 'final.reopen', 'participants', pid, null, { note });
   await setStatusAfter(p, statusAfterReopen(p.status), a.email, 'final.reopen');
   // D05: الشهادة السارية تُعلَّق حتى يُعتمد التقييم من جديد

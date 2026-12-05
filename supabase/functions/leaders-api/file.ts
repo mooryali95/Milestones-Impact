@@ -10,7 +10,7 @@ import { allFor, audit, db, Fail, must } from './core.ts';
 import { awaitingFor, confirmRater, managerItemsFor } from './impact.ts';
 import { participant as adminParticipant, answersReview } from './admin.ts';
 import type { Actor } from './admin.ts';
-import { advisorCohorts, myParticipantIds } from './advisor.ts';
+import { advisorCohorts, myParticipantIds, teamScope } from './advisor.ts';
 import * as F from './final.ts';
 import { annexesFor, assessBaseline, cardNoteFor, changeRequestPanel, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRoundFor, reviewRubricFor, selfAssessmentFor, sponsorEndorseFor, versionDocFor } from './capstone.ts';
 import { docTicket } from './pdf-ticket.ts';
@@ -306,21 +306,30 @@ export async function participants(e: any) {
 async function participantsFresh(e: any) {
   const scope = await expertScope(e);
   const every = [...new Set([...scope.advisor, ...scope.assigned.keys()])];
-  if (!every.length) return { success: true, items: [], queue: expertQueue({ offers: await pendingOffers(e) }), total: 0, truncated: false, cohorts: await advisorCohorts(e.id), raters_pending: [] };
-  // الترتيب قبل القطع (pickRoster): من ينتظره عمل أولًا ثم بالاسم، والعدد الكلي يُرجَع. «ينتظره عمل» بقراءات مجمّعة
-  // لما يعدّه needsFor بلا حساب الرحلة: تسليم بانتظار التقييم، وتقييم ختامي بانتظار الاعتماد أو أُعيد، وإجابة زميل
   const msg = 'تعذّر قراءة مشاركيك الآن، حاول بعد قليل';
   const advIds = [...scope.advisor];
+  // وثيقة المبادرة بنطاق من يقرّرها (بوابة القرار decisionGate، بمحلّلها initiativeRolesFor): مشاركوه، ومعهم ما يقرّره في فريق
+  // دفعة مفعّل (النائب المعتمد). الفريق مطفأ: لا زيادة ولا قراءة أخرى، فالصندوق كما كان
+  const capScope = new Set([...advIds, ...(await teamScope(e, advIds).catch((err) => { console.error('teamScope', err?.message ?? err); return { decide: [] as string[] }; })).decide]);
+  if (!every.length && capScope.size === advIds.length) return { success: true, items: [], queue: expertQueue({ offers: await pendingOffers(e) }), total: 0, truncated: false, cohorts: await advisorCohorts(e.id), raters_pending: [] };
+  // الترتيب قبل القطع (pickRoster): من ينتظره عمل أولًا ثم بالاسم، والعدد الكلي يُرجَع. «ينتظره عمل» بقراءات مجمّعة
+  // لما يعدّه needsFor بلا حساب الرحلة: تسليم بانتظار التقييم، وتقييم ختامي بانتظار الاعتماد أو أُعيد، وإجابة زميل
   const [people, subsW, finW, peerW, capW] = await Promise.all([
     allFor(every, () => listed(db.from('participants').select('id, full_name, is_test')).order('id'), 'id'),
     allFor(every, () => db.from('model_submissions').select('participant_id, submitted_at').eq('status', 'submitted').order('participant_id')),
     allFor(every, () => db.from('final_evaluations').select('participant_id, status, submitted_by, adjust').in('status', ['pending', 'returned']).order('participant_id')),
     allFor(every, () => db.from('peer_requests').select('participant_id, id, updated_at').eq('status', 'answered').order('participant_id')),
-    // وثيقة المبادرة المسلّمة: بوابة لمستشاره وحده (needsFor capstone)
-    advIds.length ? allFor(advIds, () => db.from('capstones').select('participant_id, submitted_at').eq('status', 'submitted').order('participant_id')) : Promise.resolve([] as any[]),
+    // وثيقة المبادرة المسلّمة: بوابة لمن يقرّرها وحده (needsFor capstone)
+    capScope.size ? allFor([...capScope], () => db.from('capstones').select('participant_id, submitted_at').eq('status', 'submitted').order('participant_id')) : Promise.resolve([] as any[]),
   ]).catch(() => { throw new Fail(msg, 503, 'busy'); });
   const capWaiting = new Set(capW.map((x: any) => x.participant_id));
   const capAt = new Map<string, string | null>(capW.map((x: any) => [x.participant_id, x.submitted_at || null]));
+  // من يقرّر وثيقته وليس من مشاركيه (النائب المعتمد): بند الوثيقة وحده في صندوقه، بلا دخول قائمة «مشاركوك» ولا أعدادها
+  const inRoster = new Set(every);
+  const capOnly = [...capWaiting].filter((pid) => !inRoster.has(pid));
+  const capPeople = capOnly.length
+    ? await allFor(capOnly, () => listed(db.from('participants').select('id, full_name, is_test')).order('id'), 'id').catch(() => { throw new Fail(msg, 503, 'busy'); })
+    : [];
   // المرفوع ينتظر من يعتمده لا من أعدّه (finalAwaitsViewer)، كما في needsFor
   const finMine = finW.filter((x: any) => x.status === 'returned' || finalAwaitsViewer(x, e.email));
   const pending = new Set([...subsW, ...finMine, ...peerW, ...capW].map((x: any) => x.participant_id));
@@ -359,7 +368,7 @@ async function participantsFresh(e: any) {
       // مصدر صندوق الخبير (expertQueue) لهذا المشارك: الشارة والعالق يُقرآن منه بعد جمع القائمة
       // since لكل بند (عمر الانتظار في «ينتظرني»)، وjoined_at أساس «عالق بلا تقدم» لمن لم ينجز معلمًا، وmentor يتيح «ذكّر» (xp.nudge للمرشد وحده)
       srcs.push({ id: p.id, name: p.full_name, is_test: !!p.is_test, milestones: st.milestones || [], joined_at: p.created_at || null, mentor: scope.assigned.get(p.id) === 'mentor',
-        src: { submissions: (subs.data || []).map((s: any) => ({ status: 'submitted', submitted_at: s.submitted_at })), milestones: st.milestones, final: fe.data, peerAnswers: (peer.data || []).map((x: any) => ({ status: 'pending', updated_at: x.updated_at })), capstone: isAdv && capWaiting.has(p.id) ? { status: 'submitted', submitted_at: capAt.get(p.id) || null } : null, viewer: e.email } });
+        src: { submissions: (subs.data || []).map((s: any) => ({ status: 'submitted', submitted_at: s.submitted_at })), milestones: st.milestones, final: fe.data, peerAnswers: (peer.data || []).map((x: any) => ({ status: 'pending', updated_at: x.updated_at })), capstone: capScope.has(p.id) && capWaiting.has(p.id) ? { status: 'submitted', submitted_at: capAt.get(p.id) || null } : null, viewer: e.email } });
       const stuck = delayOf(st.milestones || []);
       return {
         id: p.id, name: p.full_name, is_test: !!p.is_test, first: firstName(p.full_name), title: p.job_title || null, org: p.organization_name || null,
@@ -375,6 +384,7 @@ async function participantsFresh(e: any) {
     }));
     items.push(...got);
   }
+  for (const p of capPeople as any[]) srcs.push({ id: p.id, name: p.full_name, is_test: !!p.is_test, milestones: [], joined_at: null, mentor: false, src: { capstone: { status: 'submitted', submitted_at: capAt.get(p.id) || null }, viewer: e.email } });
   const queue = expertQueue({ people: srcs, offers: await pendingOffers(e), viewer: e.email });
   for (const it of items) it.needs = queue.per[it.id] || 0;
   // D19: مقيّمو مشاركي المستشار بانتظار تأكيده قبل إرسال دعواتهم
@@ -544,16 +554,42 @@ export async function assessmentAnswers(e: any, b: Body) {
 // بلا مفتاح adv_final_edit يرى المستشار الدرجة والقرار وحدهما: الأصوات والتعديلات وأسماء أصحابها لا تخرج (N6)
 export async function finalGet(e: any, b: Body) {
   const pid = String(b.participant_id || '');
-  await requireAdvisorOf(e, pid);
+  // من يصوّت يقرأ (2ب: النائب المعتمد)؛ ومن لا يقرّر يبقى على نطاق المستشار القائم كما كان
+  await finalDeciderOf(e, pid).catch(async (err) => { if ((err as any)?.code === 'not_decider') return await requireAdvisorOf(e, pid); throw err; });
   const r0: any = await F.get(b, { email: e.email });
   const r: any = await finalGatedFor(r0, pid);
   if ((await visibilityOfParticipant(pid)).adv_final_edit !== false) return r;
   const rec = r.record ? { status: r.record.status, score: r.record.score, decision: r.record.decision, decided_at: r.record.decided_at } : null;
   return { ...r, record: rec, approval: null, vote_block: null, can_withdraw: false, read_only: true };
 }
-async function requireFinalEdit(e: any, b: Body) { const pid = String(b.participant_id || ''); await requireAdvisorOf(e, pid); requireVisible(await visibilityOfParticipant(pid), 'adv_final_edit'); }
+// جهة الختامي (المرحلة 2ب): بوابة الفريق نفسها التي يمر بها قرار الوثيقة (initiativeRoleOf). النائب المعتمد يقرّر بصفة deputy،
+// وعضو الاطلاع والنائب غير المعتمد 403 not_decider. القائد ومن لا دور له في فريق مفعّل (roleFor يرد null خارجه) يمرّان
+// بـrequireAdvisorOf كما كان حرفيًا، فسلوك الدفعة غير المفعّلة مطابق: من في نطاق المستشار يقرّر بصفة lead
+export type FinalDecider = { as: 'lead' | 'deputy'; role: 'lead' | 'deputy_approved'; team: boolean };
+export async function finalDeciderOf(e: any, pid: string): Promise<FinalDecider> {
+  requireJourney(e);
+  if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
+  const p = must(await db.from('participants').select('id, organization_id, is_demo').eq('id', pid).maybeSingle()) as any;
+  if (p) {
+    const { initiativeRoleOf, notDeciderAr } = await import('./advisor.ts');
+    const x = await initiativeRoleOf(e, p);
+    if (x.role === 'deputy_approved') return { as: 'deputy', role: 'deputy_approved', team: true };
+    if (x.role === 'reviewer' || x.role === 'deputy') throw new Fail(notDeciderAr(x), 403, 'not_decider');
+  }
+  await requireAdvisorOf(e, pid);
+  return { as: 'lead', role: 'lead', team: false };
+}
+async function requireFinalEdit(e: any, b: Body): Promise<FinalDecider> {
+  const pid = String(b.participant_id || '');
+  const d = await finalDeciderOf(e, pid);
+  requireVisible(await visibilityOfParticipant(pid), 'adv_final_edit');
+  return d;
+}
 export async function finalSave(e: any, b: Body) { await requireFinalEdit(e, b); return F.save(actorOf(e), b); }
-export async function finalVote(e: any, b: Body) { await requireFinalEdit(e, b); return F.vote(actorOf(e), b); }
+// صوت البوابة بصفته الفعلية: القائد lead (قرار 8.6؛ advisor يبقى مقروءًا في الأسطر القديمة)، والنائب المعتمد deputy.
+// signer_role حقل مستقل لدور التوقيع، فلا يختلط بـrole حساب المدير. قائمة committee تمنع القائد والنائب سواء
+export const finalVoteActor = (e: any, d: Pick<FinalDecider, 'as' | 'role'> = { as: 'lead', role: 'lead' }) => ({ ...actorOf(e), as: d.as, signer_role: d.role });
+export async function finalVote(e: any, b: Body) { const d = await requireFinalEdit(e, b); return F.vote(finalVoteActor(e, d) as any, b); }
 export async function milestone(e: any, b: Body) { await requireAdvisorOf(e, String(b.participant_id || '')); return participantMilestone(actorOf(e), b); }
 
 // ── القاعة من البوابة: دفعات المستشار وحدها ──

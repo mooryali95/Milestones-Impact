@@ -49,7 +49,7 @@ export function FinalEvalCard({ participantId, canWrite }) {
     setBusy(true);
     const r = await L(action, { participant_id: participantId, ...body });
     setBusy(false);
-    if (!r.success) return toast(r.message);
+    if (!r.success) { toast(r.message); if (r.code === 'stale') load(); return; }   // سبقه غيره بقرار: يرى القرار الحالي
     toast(r.notice || (typeof ok === 'function' ? ok(r) : ok)); load();   // notice: حال الشهادة حين يكتمل الاعتماد (صدرت، أو تنتظر الاسم، أو حُجبت، أو تعذّرت)
   };
   const voteApprove = async () => {

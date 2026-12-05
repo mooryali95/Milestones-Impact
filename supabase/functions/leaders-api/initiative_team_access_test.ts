@@ -47,6 +47,7 @@ function world({ deputy = APPROVED as Row, enabled = true, roles = true, lead = 
       { cohort_id: DEFAULT, expert_id: REV, team_role: 'reviewer' },
     ],
     capstones: [], audit_log: [], app_settings: [], expert_requests: [], model_submissions: [], mail_queue: [], mail_events: [], organizations: [],
+    programs: [{ id: U(7), is_default: true, name: 'البرنامج', final_eval: null }],
   };
   const reads: Record<string, number> = {};
   installFake(tables, {
@@ -258,4 +259,99 @@ Deno.test('الأداء: 1000 مشارك، عدد القراءات في المح
     // المحلّل المجمّع لألف مشارك بقراءات معدودة (الإلحاقات والمجموعات بصفحات من 150 معرّفًا)
     assert(one[0] <= 20, `قراءات المحلّل ${one[0]}`);
   } finally { B._bulkDoers(null); }
+});
+
+// ── صندوق الخبير ونظرته يتبعان بوابة القرار (decisionGate) لا المستشار وحده: بند وثيقة المبادرة لمن يقرّرها بالضبط ──
+// النائب المعتمد يقرّر وثيقة مشارك الدفعة، فيرى بندها في «ينتظرك الآن» (queue) ونظرته. القائد كما هو، وعضو الاطلاع والنائب
+// غير المعتمد وقائد المجموعة بلا بند. الفريق مطفأ: لا تغيير. وكل بند في الصندوق أو النظرة يمر بالبوابة ولا يرد 403
+const SV = await import('./supervisor.ts');
+const capItems = (q: any) => (q.items || []).filter((x: Row) => x.type === 'capstone' || x.key === 'capstone').map((x: Row) => x.participant_id).sort();
+const ovCaps = (o: any) => (o.items || []).filter((x: Row) => x.kind === 'capstone').map((x: Row) => x.participant_id).sort();
+const submitted = (w: ReturnType<typeof world>) => w.tables.capstones.push(
+  { participant_id: P1, status: 'submitted', submitted_at: '2026-11-01T00:00:00Z' },
+  { participant_id: P2, status: 'submitted', submitted_at: '2026-11-02T00:00:00Z' },
+);
+const denied = (c: string) => /^403:(?!locked$)/.test(c);
+const inbox = async (w: ReturnType<typeof world>, id: string) => { FL.invalidateQueue(); return (await FL.participants(w.ex(id))).queue; };
+
+Deno.test('الصندوق والنظرة: النائب المعتمد يرى بند الوثيقة التي يقرّرها، وبوابة القرار تمر عليه', async () => {
+  const w = world();
+  submitted(w);
+  const q: any = await inbox(w, DEP);
+  assertEquals(capItems(q), [P1]);
+  assertEquals([q.per[P1], q.total], [1, 1]);
+  const o: any = await SV.overview(w.ex(DEP));
+  assertEquals(ovCaps(o), [P1]);
+  // البند وحده لا بقية ما للقائد في المشارك (النماذج وغيرها)
+  assert(o.items.every((x: Row) => x.kind === 'capstone'), JSON.stringify(o.items.map((x: Row) => x.kind)));
+  assertEquals(await V.decisionGate(w.ex(DEP), w.p(P1)), { as: 'deputy' });
+  // فتح الوثيقة من البند يعبر الصلاحية (لا 403 نطاق ولا رؤية)؛ locked حال الوثيقة في العالم المصغّر (مسار غير معتمد) لا صلاحية
+  const opened = await codeOf(FL.capstoneDoc(w.ex(DEP), { participant_id: P1 }));
+  assert(!denied(opened), opened);
+});
+
+Deno.test('الصندوق والنظرة: القائد كما هو، وعضو الاطلاع والنائب غير المعتمد وقائد المجموعة بلا بند', async () => {
+  const w = world();
+  submitted(w);
+  assertEquals(capItems(await inbox(w, LEAD)), [P1]);
+  assertEquals(ovCaps(await SV.overview(w.ex(LEAD))), [P1]);
+  assertEquals(await V.decisionGate(w.ex(LEAD), w.p(P1)), { as: 'advisor' });
+  // خبير المجموعة يقرّر عضوها P2
+  assertEquals(capItems(await inbox(w, GRP)), [P2]);
+  for (const id of [REV, OUT]) {
+    assertEquals(capItems(await inbox(w, id)), [], id);
+    assertEquals(ovCaps(await SV.overview(w.ex(id))), [], id);
+  }
+  const w2 = world({ deputy: { team_role: 'deputy', deputy_assigned_by: 'a@example.test' } });
+  submitted(w2);
+  assertEquals(capItems(await inbox(w2, DEP)), []);
+  assertEquals(ovCaps(await SV.overview(w2.ex(DEP))), []);
+});
+
+Deno.test('الصندوق والنظرة: الفريق مطفأ لا يغيّر شيئًا، والنائب المعتمد بلا بند', async () => {
+  const w = world({ enabled: false });
+  submitted(w);
+  assertEquals(capItems(await inbox(w, LEAD)), [P1]);
+  assertEquals(ovCaps(await SV.overview(w.ex(LEAD))), [P1]);
+  for (const id of [DEP, REV]) {
+    const q: any = await inbox(w, id);
+    assertEquals([capItems(q), q.total], [[], 0], id);
+    assertEquals(ovCaps(await SV.overview(w.ex(id))), [], id);
+  }
+});
+
+Deno.test('ثابت: كل بند وثيقة في الصندوق أو النظرة يعبر بوابة القرار لصاحبه، ولا يُعرض للاطلاع ما يرد 403 عند فتحه', async () => {
+  for (const deputy of [APPROVED as Row, { team_role: 'deputy', deputy_assigned_by: 'a@example.test' }]) {
+    for (const enabled of [true, false]) {
+      const w = world({ deputy, enabled });
+      submitted(w);
+      for (const id of [LEAD, DEP, REV, GRP, OUT]) {
+        const pids = new Set([...capItems(await inbox(w, id)), ...ovCaps(await SV.overview(w.ex(id)))]);
+        for (const pid of pids) assertEquals(await codeOf(V.decisionGate(w.ex(id), w.p(pid))), 'ok', `${id} ${pid}`);
+        // وكل من يقرّر وثيقة مسلّمة يجد بندها
+        for (const pid of [P1, P2]) if ((await codeOf(V.decisionGate(w.ex(id), w.p(pid)))) === 'ok') assert(pids.has(pid), `${id} ${pid} مفقود`);
+      }
+    }
+  }
+});
+
+Deno.test('«راجع»: asg_models محجوب لا يُعدّ لعضو الاطلاع ولا يُدرج ما يرد 403 visibility عند فتحه، والمقرِّر يتخطاه', async () => {
+  // asg_models محجوب: عضو الاطلاع لا يُعدّ له ولا يُدرج ما يرد 403 visibility عند فتحه، والنائب المعتمد يتخطاه كما في capstoneDoc
+  const w = world();
+  submitted(w);
+  w.tables.cohorts[0].visibility = { asg_models: false };
+  const rev: any = await V.reviews(w.ex(REV));
+  assertEquals([rev.to_read, rev.team_items.length], [0, 0]);
+  assertEquals(await codeOf(FL.capstoneDoc(w.ex(REV), { participant_id: P1 })), '403:visibility');
+  const dep: any = await V.reviews(w.ex(DEP));
+  assertEquals([dep.to_decide, dep.team_items.map((x: Row) => [x.participant_id, x.can_decide])], [1, [[P1, true]]]);
+  // ومفتوح: يُعدّ ويُدرج ويفتح
+  const w2 = world();
+  submitted(w2);
+  const rev2: any = await V.reviews(w2.ex(REV));
+  assertEquals([rev2.to_read, rev2.team_items.length], [2, 2]);
+  for (const x of rev2.team_items) {
+    const c = await codeOf(FL.capstoneDoc(w2.ex(REV), { participant_id: x.participant_id }));
+    assert(!denied(c), `${x.participant_id} ${c}`);
+  }
 });

@@ -1,7 +1,7 @@
 name: Nightly database backup
 
 # النسخ الاحتياطي خارج GitHub (D09): scripts/ops/backup.sh نفسه الذي يشغله المالك من جهازه أثناء حجب Actions.
-# يفرّغ مخططات leaders وpublic وauth ودلو leaders-private، ويشفّر عند المصدر بالمفتاح العام، ويرفع إلى R2
+# يفرّغ مخططات leaders وpublic وauth وsspdf (OPS-N02) ودلو leaders-private، ويشفّر عند المصدر بالمفتاح العام، ويرفع إلى R2
 # مع بيان بالبصمات وعدد الصفوف. نسخة أدوات السير (طبقة ثانية 30 يومًا) لا تُرفع ما دام المستودع عامًا.
 # الأسرار:
 #   SUPABASE_DB_URL         سلسلة الاتصال (Session pooler)
@@ -59,6 +59,9 @@ jobs:
         run: command -v age >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq age; }
       - name: Dump, encrypt at the source, and upload to R2
         run: bash scripts/ops/backup.sh
+      # OPS-N02: النسخة تشمل leaders وpublic وauth وsspdf بعدد صفوفها، وإلا يحمرّ التشغيل (النسخة رُفعت قبلها)
+      - name: Every expected schema was backed up with its row counts
+        run: node scripts/ops/backup-check.mjs --manifest="$(ls -t backup-out/manifest-*.json | head -1)"
       # نسخة القاعدة رُفعت قبل هذه الخطوة. بلا مفتاح الخدمة لا يُنسخ دلو leaders-private (السير والأدلة)، فيحمرّ التشغيل
       # ليُرى النقص، ولا يُطمس بتحذير في سجل لا يقرؤه أحد
       - name: The private files bucket was included
