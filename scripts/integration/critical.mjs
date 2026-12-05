@@ -69,7 +69,8 @@ try {
   ok(!!voted.certificate?.serial, 'الاعتماد يصدر الشهادة برقمها', short(voted.certificate));
   const log = sql(`select kind || '|' || decision || '|' || score || '|' || method || '|' || evaluated_by || '|' || array_to_string(approved_by, ',') || '|' || self_approved from leaders.certificate_decision_log where participant_id = ${q(pid)}`);
   ok(sql(`select decided_as from leaders.certificate_decision_log where participant_id = ${q(pid)}`) === 'admin', 'سجل القرار يحفظ صفة من قرّر (admin)');
-  ok(log === `approve|pass|82|expert|evaluator@test.invalid|${adminEmail}|false`, 'سطر واحد في سجل قرار الشهادة بمن قيّم ومن اعتمد', log);
+  // المدير قرر الوثيقة في (1) فهو ممن قيّم (المرحلة 2أ)، فاعتماده الختامي يُسجَّل self_approved
+  ok(log === `approve|pass|82|expert|evaluator@test.invalid|${adminEmail}|true`, 'سطر واحد في سجل قرار الشهادة بمن قيّم ومن اعتمد، ومقرر الوثيقة يُعد ممن قيّم', log);
   ok(sql(`select status from leaders.final_evaluations where participant_id = ${q(pid)}`) === 'approved', 'التقييم الختامي approved');
   const serial = voted.certificate?.serial || '';
   ok(sql(`select count(*) from leaders.certificates where participant_id = ${q(pid)} and status = 'valid'`) === '1', 'شهادة سارية واحدة في القاعدة');

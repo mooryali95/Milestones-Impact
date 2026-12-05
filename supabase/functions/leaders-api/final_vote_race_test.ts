@@ -148,10 +148,28 @@ for (const [label, err, alerted] of [['خطأ عام', { code: '57014', message:
   });
 }
 
-Deno.test('سجل القرار يحفظ صفة من قرّر (المستشار من بوابة الخبير، والمدير افتراضيًا)', () => {
+Deno.test('سجل القرار يحفظ صفة من قرّر (المستشار من بوابة الخبير lead، والمدير افتراضيًا)', () => {
   const rec = { participant_id: P, submitted_by: 'e1@example.sa', adjust: {}, decision: 'pass', score: 80, snapshot: { config_version: 2 } };
-  const asAdvisor = F.decisionRow('approve', rec, PROG, null, 'e1@example.sa', [{ by: 'e1@example.sa', vote: 'approve' }], 'advisor');
-  if (asAdvisor.decided_as !== 'advisor') throw new Error('advisor role not recorded');
+  const asLead = F.decisionRow('approve', rec, PROG, null, 'e1@example.sa', [{ by: 'e1@example.sa', vote: 'approve' }], 'lead');
+  if (asLead.decided_as !== 'lead') throw new Error('lead role not recorded');
   const asAdmin = F.decisionRow('reopen', rec, PROG, null, 'admin@example.sa');
   if (asAdmin.decided_as !== 'admin') throw new Error('admin default not recorded');
+});
+
+Deno.test('صوت المستشار من البوابة يُسجَّل decided_as = lead (قرار 8.6)', async () => {
+  const { finalVoteActor } = await import('./file.ts');
+  const t = world({}, null);
+  await withNet(() => F.vote(finalVoteActor({ email: 'e2@example.sa' }) as any, { participant_id: P, vote: 'approve' }));
+  assertEquals(t.final_evaluations[0].status, 'approved');
+  assertEquals(t.certificate_decision_log.length, 1);
+  assertEquals(t.certificate_decision_log[0].decided_as, 'lead');
+});
+
+Deno.test('من قيّم يشمل مقرر الوثيقة: اعتماد من قرر الوثيقة يُسجَّل self_approved', () => {
+  const rec = { participant_id: P, submitted_by: 'e1@example.sa', adjust: {}, decision: 'pass', score: 80, snapshot: { config_version: 2 } };
+  const votes = [{ by: 'doc@example.sa', vote: 'approve' }];
+  assertEquals(F.decisionRow('approve', rec, PROG, null, 'doc@example.sa', votes, 'lead').self_approved, false);
+  assertEquals(F.decisionRow('approve', rec, PROG, null, 'doc@example.sa', votes, 'lead', 'Doc@example.sa').self_approved, true);
+  assertEquals(F.decisionRow('approve', rec, PROG, null, 'doc@example.sa', votes, 'lead', 'system').self_approved, false);
+  assertEquals(F.decisionRow('approve', rec, PROG, null, 'doc@example.sa', votes, 'lead', 'doc@example.sa').evaluated_by, 'e1@example.sa');
 });
