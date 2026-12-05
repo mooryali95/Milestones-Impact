@@ -1606,6 +1606,12 @@ export async function adminDocExport(a: Admin, b: Body) {
 // تصور الوثائق 2026-11-29 (قرار المالك): منسق الجهة يصدّر وثائق مشاركي جهته بكل حالاتها للمتابعة والتقارير، المعتمدة وغير
 // المعتمدة، دون اشتراط موافقة المشاركة لغير المعتمدة. محصور في جهته من الخادم، ونسخة الإرسال وحدها (بلا ملحق المراجع ولا
 // ما ينقص)، والجاهزية والمستويات بقاعدة D18 نفسها، وكل طلب سطر coord.docExport في audit_log
+// الوثيقة باسم المشارك، فعرضها وتحميلها بصلاحية القائمة كتنزيل المشاركين وتصدير المبادرات (جاهزية الإطلاق 2026-12-04).
+// مصدر واحد للعرض (orgDoc) والتحميل (coordDocExport): المحفظة تخفي الاسم والمعرّف عمن لا يرى القائمة (coordinator.ts dashboard)
+function requireCoordList(perms: { list: boolean }, msg: string) {
+  if (!perms.list) throw new Fail(msg, 403, 'list');
+}
+
 export async function coordDocExport(c: any, b: Body) {
   if (!c?.organization_id) throw new Fail('حسابك غير مرتبط بجهة', 403);
   const p = await participantRow(b.participant_id);
@@ -1613,8 +1619,7 @@ export async function coordDocExport(c: any, b: Body) {
   const perms = coordPermissions(c.permissions, c.template);
   // التحميل بصلاحية التصدير يُفحص في الخادم (قرار المالك 2026-12-02)، وبلا وسم بإذن «تحميل بلا وسم» وحده
   if (!perms.export) throw new Fail('التحميل بصلاحية التصدير من فريق البرنامج', 403, 'export');
-  // الوثيقة باسم المشارك، فتحميلها بصلاحية القائمة أيضًا كتنزيل المشاركين وتصدير المبادرات (جاهزية الإطلاق 2026-12-04)
-  if (!perms.list) throw new Fail('التحميل لمن يرى قائمة المشاركين', 403, 'list');
+  requireCoordList(perms, 'التحميل لمن يرى قائمة المشاركين');
   const clean = b.clean === true;
   if (clean && !perms.clean_download) throw new Fail('التحميل بلا وسم بإذن من فريق البرنامج', 403, 'clean_download');
   const { data: st0 } = await db.from('capstones').select('status').eq('participant_id', p.id).maybeSingle();
@@ -2402,6 +2407,7 @@ export async function orgDoc(orgId: string, b: Body, permissions: unknown = null
   const { data: c } = await db.from('capstones').select('*').eq('participant_id', p.id).maybeSingle();
   // كل الحالات بإذن «المبادرات» الفردي من الإدارة (قرار المالك 2026-12-02)، وبدونه المعتمدة وحدها كما كانت
   const perms = coordPermissions(permissions, coord?.template);
+  requireCoordList(perms, 'الوثيقة لمن يرى قائمة المشاركين');
   if (c?.status !== 'approved' && !coordSeesAllStates(perms)) throw new Fail('تُعرض الوثيقة للجهة بعد اعتمادها', 403, 'not_approved');
   if (coord) await audit('coordinator', coord.email || null, 'coord.capstone', 'capstones', p.id, null, { status: c?.status || 'draft', organization_id: orgId });
   // D18: مستوى الوثيقة ومسارها للمنسق بصلاحية المستويات وموافقة المشارك معًا، كما في لوحة الجهة

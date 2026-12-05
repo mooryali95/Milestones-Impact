@@ -72,6 +72,14 @@ const tallies = (deps: any, data: any, orgId: string | null) => {
   return deps.passTallies([...new Set((data.capstones || []).map((c: any) => c.participant_id))].filter((id: any) => inScope.has(id)));
 };
 
+// العد المسبق وحده (count_only): ما تعرضه الشاشة عند فتحها (الأعداد وأسماء المستثنين) بلا صفوف ولا شروط الشهادة، ولا يُكتب
+// سطر cohort_export لأنه لا تصدير. الصفوف والسطر بطلب التصدير نفسه عند ضغط «تصدير». العد من exportRows وexportCounts نفسيهما
+function countOnly(who: Actor, data: any, orgId: string | null, include: string, head: Record<string, unknown>) {
+  const rows = exportRows({ ...data, orgId, include, pass: {} });
+  const skipped = skippedFor(who, skippedRows({ ...data, orgId }, rows));
+  return { success: true, ...head, include, count_only: true, skipped, counts: exportCounts(rows, skipped) };
+}
+
 const DEPS = { members: cohortMemberIds, orgMembers, load, audit, passTallies };
 
 export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
@@ -83,6 +91,7 @@ export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
   const orgId = who.kind === 'coordinator' ? String(who.orgId) : null;
   const include = includeFor(who, b);
   const data = await deps.load(m.ids, include);
+  if (b.count_only === true) return countOnly(who, data, orgId, include, { cohort: { id: m.cohort.id, name: m.cohort.name || null } });
   // D18 كما في orgDoc: الجاهزية والدرجة للمنسق بصلاحية المستويات وموافقة المشارك معًا، والمدير يراها دائمًا
   const consented = new Set((data.people || []).filter((p: any) => orgShared(p)).map((p: any) => p.id));
   // منسق الجهة يصدّر كل وثائق جهته بكل حالاتها (قرار المالك 2026-11-29)، والحصر في جهته من orgId هنا
@@ -121,6 +130,7 @@ async function orgExport(who: Actor, b: Body, deps: any) {
   if (!m) throw new Fail('الجهة غير موجودة', 404);
   const include = includeFor(who, b);
   const data = await deps.load(m.ids, include);
+  if (b.count_only === true) return countOnly(who, data, s.id, include, { cohort: null, organization: { id: m.org.id, name: m.org.name || null } });
   const consented = new Set((data.people || []).filter((p: any) => orgShared(p)).map((p: any) => p.id));
   const rows = withoutContact(exportRows({ ...data, orgId: s.id, include, pass: await tallies(deps, data, s.id) })).map((r: any) =>
     coordCells(who, consented, r));

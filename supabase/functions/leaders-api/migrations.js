@@ -261,6 +261,7 @@ export const MIGRATIONS = [
   '20261205120000_leaders_checkpoint_practice',
   '20261205130000_leaders_cohort_team_roles',
   '20261205150000_leaders_certificate_decision_log',
+  '20261205190000_planner_transfer_origin_fix',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {

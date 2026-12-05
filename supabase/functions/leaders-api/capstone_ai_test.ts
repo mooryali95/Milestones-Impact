@@ -342,3 +342,102 @@ Deno.test('الاختيار الأول يُحفظ مع القرار ويُقاس
   const cal = S.calibrationOf(t.capstone_assessments.map((x) => ({ ...x, created_at: x.created_at || '2026-12-01T00:00:00Z' })));
   assertEquals(cal.overall.expert_ai.wide, 1);
 });
+
+// المهمة الساعية (تدقيق 2026-12-05): كان استدعاء المجدول 240 ثانية بإعادة واحدة مهما بقي من ميزانيته (100 ثانية)، والرأي الآلي
+// قبل تذكير الحذف والملخصين ولقطات الدفعات، فاستدعاء طويل يُسقط ما بعده. الآن: مهلة الاستدعاء من الباقي بلا إعادة، ولا
+// يبدأ استدعاء بأقل من الحد الأدنى ولا يُحجز ولا يُعد محاولة، والرأي الآلي آخر خطوات المهمة
+Deno.test('المجدول: مهلة الاستدعاء من الباقي من ميزانيته بلا إعادة، وبلا وقت كافٍ لا استدعاء ولا محاولة', async () => {
+  const realNow = AI.AIX.now;
+  let clock = 1_000_000;
+  AI.AIX.now = () => clock;
+  try {
+    let t = world();
+    fakeModel();
+    const inner = AI.AIX.model;
+    const opts: any[] = [];
+    AI.AIX.model = async (params: any, key: string, o: any = {}) => { opts.push(o); clock += 5_000; return inner(params, key, o); };
+    assertEquals((await AI.aiSweep({ budgetMs: 90_000 })).suggested, 1);
+    assertEquals(opts.length, 1);
+    assertEquals(opts[0].retries, 0);
+    assert(opts[0].timeout > 0 && opts[0].timeout <= 90_000, `المهلة من الباقي: ${opts[0].timeout}`);
+    // الباقي أقل من الحد الأدنى: لا استدعاء ولا سطر بدء
+    t = world();
+    opts.length = 0;
+    assertEquals((await AI.aiSweep({ budgetMs: AI.AI_SWEEP_MIN_CALL_MS - 1 })).suggested, 0);
+    assertEquals(opts.length, 0);
+    assertEquals(t.audit_log.filter((x: Row) => x.action === 'capstone.ai-start').length, 0);
+  } finally { AI.AIX.now = realNow; }
+});
+
+Deno.test('خارج المجدول: الاستدعاء بمهلته وإعادته كما كانا', async () => {
+  world();
+  fakeModel();
+  const inner = AI.AIX.model;
+  const opts: any[] = [];
+  AI.AIX.model = async (params: any, key: string, o: any = {}) => { opts.push(o); return inner(params, key, o); };
+  assertEquals(await AI.runSuggestion(V1), 'done');
+  assertEquals(opts, [{}]);
+  assertEquals(AI.AI_CALL_MS, 240_000);
+});
+
+Deno.test('المهمة الساعية: الرأي الآلي آخر خطواتها، فلا يُسقط استدعاء طويل ما بعده', () => {
+  const src = Deno.readTextFileSync(new URL('./index.ts', import.meta.url));
+  const job = src.slice(src.indexOf("'cron.expert-offers'"), src.indexOf("'xp.auth-start'"));
+  const at = (k: string) => { const i = job.indexOf(`${k}:`); assert(i > 0, k); return i; };
+  const ai = at('capstone_ai');
+  for (const k of ['erasure_reminders', 'decision_queue', 'mail_stuck', 'daily_digest', 'model_digest', 'fallback_digest', 'cohort_snapshots', 'cohort_weekly']) assert(at(k) < ai, `${k} قبل capstone_ai`);
+  assertEquals(job.match(/capstone_ai:/g)?.length, 1);
+});
+
+// قطع المجدول (مراجعة 2026-12-05): استدعاء قطعته مهلة الباقي من ميزانية المسح لا يستهلك محاولة ولا يُفشل بند اختبار، ولا يعيده
+// المجدول كل ساعة، بل يكمله مسار المهلة الكاملة (لوحة القرار، وشاشة الاختبار)
+Deno.test('المجدول: القطع بالمهلة لا يُعد محاولة ولا يُكرر، ولوحة القرار تكمله بمهلتها الكاملة', async () => {
+  const { default: Anthropic } = await import('npm:@anthropic-ai/sdk@1.4.0');
+  const t = world();
+  fakeModel();
+  const inner = AI.AIX.model;
+  let cuts = 0;
+  AI.AIX.model = async (params: any, key: string, o: any = {}) => {
+    if (o.timeout != null) { cuts++; throw new (Anthropic as any).APIConnectionTimeoutError(); }
+    return inner(params, key, o);
+  };
+  assertEquals((await quiet(() => AI.aiSweep())).suggested, 0);
+  assertEquals(cuts, 1);
+  assertEquals(t.audit_log.filter((x: Row) => x.action === 'capstone.ai-failed').length, 0);
+  assertEquals(t.audit_log.filter((x: Row) => x.action === 'capstone.ai-later').length, 1);
+  // المرور التالي لا يعيد القطع
+  await quiet(() => AI.aiSweep());
+  assertEquals(cuts, 1);
+  // لوحة القرار تطلبه بالمهلة الكاملة فيُكتب، والمحاولات لم تُستنفد
+  assertEquals((await AI.aiPanelFor(P, 'submitted'))?.status, 'pending');
+  await AI.aiSettled();
+  assertEquals((await AI.aiPanelFor(P, 'submitted'))?.status, 'ready');
+});
+
+Deno.test('المجدول: بند اختبار قطعته المهلة يعود منتظرًا بلا فشل، ولا يعيده المجدول، ويكمله مسار الاختبار', async () => {
+  const { default: Anthropic } = await import('npm:@anthropic-ai/sdk@1.4.0');
+  const rubric = appliedRubric(RUBRIC.map((r: Row) => ({ ...r })), null);
+  const A1 = U(963001), V2 = U(963002), IT = U(963003), RUN = U(963004);
+  const t = world({ evals: [{ id: RUN, status: 'running', model: AI.AI_MODEL, prompt_version: A.AI_PROMPT_VERSION, sample: 1, created_at: '2026-12-05T00:00:00Z' }], extra: {
+    capstone_assessments: [{ id: A1, participant_id: P, version_id: V2, kind: 'expert', decision: 'accept', scores: ALL(3), rubric, created_at: '2026-11-10T00:00:00Z' }],
+    capstone_versions: [{ id: V2, participant_id: P, version: 5, kind: 'submit', snapshot: SNAP }],
+    capstone_ai_eval_items: [{ id: IT, eval_id: RUN, assessment_id: A1, version_id: V2, status: 'pending' }],
+  } });
+  t.capstones[0].status = 'draft';
+  fakeModel();
+  const inner = AI.AIX.model;
+  let cuts = 0;
+  AI.AIX.model = async (params: any, key: string, o: any = {}) => {
+    if (o.timeout != null) { cuts++; throw new (Anthropic as any).APIConnectionTimeoutError(); }
+    return inner(params, key, o);
+  };
+  await quiet(() => AI.aiSweep());
+  assertEquals([cuts, t.capstone_ai_eval_items[0].status], [1, 'pending']);
+  await quiet(() => AI.aiSweep());
+  assertEquals(cuts, 1);
+  assertEquals(t.capstone_ai_evals[0].status, 'running');
+  // مسار الاختبار نفسه (شاشة الإدارة) بالمهلة الكاملة
+  await AI.evalContinue(RUN);
+  assertEquals([t.capstone_ai_eval_items[0].status, t.capstone_ai_eval_items[0].error], ['done', null]);
+  assertEquals(t.capstone_ai_evals[0].status, 'done');
+});
