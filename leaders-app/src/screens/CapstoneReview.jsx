@@ -291,7 +291,9 @@ export function ChangeRequestFields({ chapters, value: q, onChange }) {
   );
 }
 
-export function CapstoneReviewForm({ pid, onDone, onClose }) {
+// teamOnly: فُتح من «مبادرات فريقي» فلا يُعرض القرار قبل معرفة الدور. غيره (المستشار في طابوره) يبقى على سلوكه: تعذّر
+// القراءة لا يحجب القرار، والخادم يرفض من لا يقرّر على كل حال
+export function CapstoneReviewForm({ pid, onDone, onClose, teamOnly = false }) {
   // لا قرار مختار سلفًا (تقرير خبراء الوثيقة، المرحلة 1): القبول المختار افتراضيًا يميل بالمراجع إليه، فيختار صراحة ثم يؤكد بملخص
   const [decision, setDecision] = useState(null);
   const [scores, setScores] = useState({});
@@ -321,8 +323,10 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   const [openErr, setOpenErr] = useState(null);
   // لا يُعرض نموذج القرار قبل معرفة الدور: null تحميل، 'ok' وصل، 'fail' تعذّر
   const [loaded, setLoaded] = useState(null);
+  // سلّم التقييم من الخادم وحده يُعرض في لوحة القراءة (يرسله ما دامت الوثيقة مسلَّمة)
+  const [serverRubric, setServerRubric] = useState(false);
   useEffect(() => { setFirst((f) => pinFirst(ai, scores, f)); }, [ai, scores]);
-  const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on()) setLoaded(r?.success ? 'ok' : 'fail'); if (on() && r?.success) { setTeam(r.my_role ? { my_role: r.my_role, can_decide: r.can_decide, reason: r.reason || null } : null); setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); setPriority(r.doc?.meta?.track?.priority || null); setEndorse(r.sponsor_endorsement === true); setReqPanel(r.change_request || null); setAi(r.ai || null); if (Array.isArray(r.rubric) && r.rubric.length) setRubric(r.rubric); } }, () => { if (on()) setLoaded('fail'); });
+  const load = (on = () => true) => xpCall('xp.capstone-doc', { participant_id: pid }).then((r) => { if (on()) setLoaded(r?.success ? 'ok' : 'fail'); if (on() && r?.success) { setTeam(r.my_role ? { my_role: r.my_role, can_decide: r.can_decide, reason: r.reason || null } : null); setChanges(r.changes || null); setType(initiativeTypeOf(r.doc)); setCardNote(r.card_note || null); setPriority(r.doc?.meta?.track?.priority || null); setEndorse(r.sponsor_endorsement === true); setReqPanel(r.change_request || null); setAi(r.ai || null); if (Array.isArray(r.rubric) && r.rubric.length) { setRubric(r.rubric); setServerRubric(true); } } }, () => { if (on()) setLoaded('fail'); });
   useEffect(() => { let on = true; load(() => on); return () => { on = false; }; }, [pid]);
   const missing = rubric.filter((r) => !scores[r.key]).map((r) => r.title);
   const noReason = reasonsMissing(ai, scores, reasons, first);
@@ -347,7 +351,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   const sendLabel = decision === 'accept' ? 'اقبل الوثيقة' : decision === 'request' ? CHANGE_REQUEST_AR.send : 'أعدها بملاحظتك';
   const noteLabel = decision === 'accept' ? 'ملاحظتك للمشارك (اختيارية)' : decision === 'request' ? CHANGE_REQUEST_AR.reason : 'ما الذي يحسّنه المشارك (إلزامي)';
   const readOnly = notDeciderReason(team);
-  if (!loaded || loaded === 'fail') return (
+  if (!loaded || (loaded === 'fail' && teamOnly)) return (
     <div className="stack" style={{ gap: 8 }} aria-busy={!loaded} data-testid="review-loading">
       <p className={loaded ? 'alert warn small' : 'small muted'} role={loaded ? 'alert' : 'status'}>{loaded ? 'تعذّر تحميل الوثيقة. أعد المحاولة بعد قليل.' : 'جارٍ تحميل الوثيقة…'}</p>
       {loaded && <div className="row"><button type="button" className="link small" onClick={() => { setLoaded(null); load(); }}>أعد المحاولة</button> <button type="button" className="link small" onClick={onClose}>إغلاق</button></div>}
@@ -358,7 +362,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
       <p className="alert info small" role="note">{readOnly}</p>
       <VersionChanges changes={changes} />
       {/* سلّم التقييم كما أُعلن للمشارك، للعرض وحده (يرسله الخادم للفريق) */}
-      <ul className="ca-list" data-testid="review-rubric-read">{rubric.map((r) => <li key={r.key}><b>{r.title}</b></li>)}</ul>
+      {serverRubric && <ul className="ca-list" data-testid="review-rubric-read">{rubric.map((r) => <li key={r.key}><b>{r.title}</b></li>)}</ul>}
       <AnnexTimeline pid={pid} />
       {openErr && <p className="alert warn small" role="alert">{openErr}</p>}
       <div className="row"><button type="button" className="link small" onClick={async () => setOpenErr(await openInitiative(pid))}>افتح الوثيقة ↗</button> <button type="button" className="link small" onClick={onClose}>إغلاق</button></div>
@@ -366,6 +370,7 @@ export function CapstoneReviewForm({ pid, onDone, onClose }) {
   );
   return (
     <div className="stack" style={{ gap: 8 }} aria-label="مراجعة وثيقة المبادرة">
+      {loaded === 'fail' && <p className="alert warn small" role="status" data-testid="review-load-failed">تعذّر تحميل تفاصيل الوثيقة، ويمكنك القرار الآن. <button type="button" className="link small" onClick={() => load()}>أعد المحاولة</button></p>}
       {/* نوع المبادرة (م6) وسمًا للسياق وحده: لا يغيّر المعيار ولا الدرجة */}
       {type && <p className="small muted" data-testid="initiative-type-tag"><span className="chip">{type}</span> نوع المبادرة كما اختاره المشارك، للسياق وحده ولا يغيّر المعيار.</p>}
       {/* البطاقة مسلَّمة لم تُراجَع والوثيقة عندك (دفعة لا تشترط اعتماد البطاقة): النص من الخادم (CARD_PENDING_REVIEWER_AR في capstone.js) */}

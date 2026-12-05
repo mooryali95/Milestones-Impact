@@ -1,6 +1,6 @@
 // فرق الخبراء للدفعة، المرحلة 1: بوابة الخبير تُخفي أزرار القرار لمن لا يقرّر، وتعرض «للاطلاع» منفصلًا، والمشارك يرى «المستشار»
 import { describe, expect, it } from 'vitest';
-import { notDeciderReason, roleBadgeAr, rowDecides, hasBulk, showReviews, teamCounts } from './xp-team.js';
+import { notDeciderReason, roleBadgeAr, rowDecides, hasBulk, showReviews, teamCapNote, teamCounts } from './xp-team.js';
 import { waitingAction } from './xp-triage.js';
 import { doerAr, NOT_DECIDER_AR } from '../../supabase/functions/leaders-api/labels.js';
 
@@ -15,7 +15,7 @@ describe('إخفاء أزرار القرار', () => {
     expect(roleBadgeAr({ my_role: 'deputy_approved' })).toBe('نائب');
     expect(roleBadgeAr({ my_role: 'deputy', deputy_waits: false })).toBe('نائب · للاطلاع');
     expect(roleBadgeAr({ my_role: 'deputy', deputy_waits: true })).toBe('نائب · بانتظار الاعتماد');
-    expect(roleBadgeAr({ my_role: 'deputy' })).toContain('بانتظار الاعتماد');
+    expect(roleBadgeAr({ my_role: 'deputy' })).toBe('نائب');
     expect(roleBadgeAr({ my_role: 'reviewer' })).toBe('عضو اطلاع');
     expect(roleBadgeAr({})).toBe('');
   });
@@ -58,5 +58,13 @@ describe('المشارك والراعي يريان «المستشار» دائم
   it('doerAr(deputy) = المستشار', () => {
     expect(doerAr('deputy')).toBe(doerAr('advisor'));
     expect(doerAr('deputy')).not.toContain('نائب');
+  });
+});
+
+describe('حدود قائمة الفريق', () => {
+  it('سطر السقف حين تقصر القائمة، والعطل يُظهر القسم', () => {
+    expect(teamCapNote({ team_items: [{}, {}], to_read: 5, to_decide: 0 })).toContain('أول 2 من 5');
+    expect(teamCapNote({ team_items: [{}], to_read: 1, to_decide: 0 })).toBe('');
+    expect(showReviews({ success: true, to_read: null, to_decide: null, team_error: true })).toBe(true);
   });
 });

@@ -1,7 +1,7 @@
 // فرق الخبراء للدفعة، المرحلة 1 (قرار المالك 2026-12-05): صياغة أدوار الفريق في اللوحة (team.js)، وفصل الواجبات في زر
 // اعتماد النائب، والعدّ المميّز لفريق الدفعة، وتأكيد تغيير القائد. الخادم هو المرجع، وهذه إخفاء وشرح فقط
 import { describe, expect, it } from 'vitest';
-import { canApproveDeputy, canChangeRole, deputyState, leadChangeAr, reachText, teamCount, teamNotice, teamRoleText, teamRoleTone } from './team.js';
+import { canApproveDeputy, canChangeRole, deputyState, enableBlockedAr, leadChangeAr, reachText, teamCount, teamNotice, teamRoleText, teamRoleTone } from './team.js';
 
 const dep = (x = {}) => ({ display_role: 'deputy', deputy_approved_at: null, deputy_assigned_by: 'a@x.org', ...x });
 
@@ -82,5 +82,13 @@ describe('تنبيهات الدفعة والعدّ', () => {
     expect(leadChangeAr('أ', 'ب', { approved: true })).toContain('عضو اطلاع');
     expect(leadChangeAr('أ', 'ب', { approved: true })).toContain('يسقط اعتماد النائب');
     expect(leadChangeAr('أ', 'ب', null)).not.toContain('النائب');
+  });
+});
+
+describe('تفعيل اطلاع الفريق', () => {
+  it('الدفعة المغلقة لا تُفعَّل، والإطفاء متاح', () => {
+    expect(enableBlockedAr({ status: 'closed', team_enabled: false })).toContain('مغلقة');
+    expect(enableBlockedAr({ status: 'closed', team_enabled: true })).toBe('');
+    expect(enableBlockedAr({ status: 'active', team_enabled: false })).toBe('');
   });
 });

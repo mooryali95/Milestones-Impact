@@ -52,6 +52,16 @@ Deno.test('أدوار الفريق: إضافة نائب ثم عضو اطلاع،
   assert(tables.audit_log.every((x) => x.entity === 'cohorts' && x.entity_id === C), 'كل حدث على سجل الدفعة الواحد');
 });
 
+Deno.test('أدوار الفريق: الإضافة نائبًا بدل النائب القائم في طلب واحد (replace_current)', async () => {
+  const { tables } = world();
+  await withNet(async () => { await TM.teamAdd(ADMIN, { cohort_id: C, expert_id: DEP, role: 'advisor', team_role: 'deputy' }); });
+  assertEquals(await codeOf(TM.teamAdd(ADMIN, { cohort_id: C, expert_id: REV, role: 'advisor', team_role: 'deputy' })), '409:deputy_exists');
+  assertEquals(row(tables, REV), undefined);
+  await withNet(async () => { await TM.teamAdd(ADMIN, { cohort_id: C, expert_id: REV, role: 'advisor', team_role: 'deputy', replace_current: true }); });
+  assertEquals(row(tables, REV)?.team_role, 'deputy');
+  assertEquals(row(tables, DEP)?.team_role, 'reviewer');
+});
+
 Deno.test('أدوار الفريق: القائد وخبير المجموعة لا يكونان نائبًا (is_lead وis_group_advisor)، والمدعو الجديد لا يُضاف نائبًا', async () => {
   const { tables } = world({ team: [{ expert_id: LEAD }, { expert_id: GRP }] });
   assertEquals(await codeOf(TM.teamSetRole(ADMIN, { cohort_id: C, expert_id: LEAD, team_role: 'deputy' })), '409:is_lead');

@@ -129,3 +129,6 @@ export function leadChangeAr(prev, next, deputy) {
   const base = `يحل ${next} محل ${prev} مستشارًا أساسيًا، وتنتقل إليه المراجعات المعلّقة. يبقى ${prev} في الفريق عضو اطلاع.`;
   return deputy?.approved ? `${base} ويسقط اعتماد النائب فيُعاد طلبه. متابعة؟` : `${base} متابعة؟`;
 }
+
+/** سبب منع تفعيل اطلاع الفريق في الواجهة: الدفعة المغلقة لا تُفعَّل (الخادم يرفضها cohort_closed)، والإطفاء متاح دائمًا */
+export const enableBlockedAr = (c) => (c?.status === 'closed' && !c?.team_enabled ? 'الدفعة مغلقة: لا يُفعَّل اطلاع فريقها.' : '');

@@ -12,7 +12,8 @@ export function roleBadgeAr(row) {
   if (!r || r === 'lead') return '';
   if (r === 'deputy_approved') return TEAM_ROLE_AR.deputy;
   // بانتظار الاعتماد حين يقرّر قائد الدفعة وحده؛ وإلا فالاعتماد لا يمنحه القرار هنا (deputy_waits من الخادم)
-  if (r === 'deputy') return row.deputy_waits === false ? `${TEAM_ROLE_AR.deputy} · للاطلاع` : `${TEAM_ROLE_AR.deputy} · بانتظار الاعتماد`;
+  // بلا إشارة من الخادم لا يُدّعى انتظار: «نائب» وحده
+  if (r === 'deputy') return row.deputy_waits === true ? `${TEAM_ROLE_AR.deputy} · بانتظار الاعتماد` : row.deputy_waits === false ? `${TEAM_ROLE_AR.deputy} · للاطلاع` : TEAM_ROLE_AR.deputy;
   return TEAM_ROLE_AR.reviewer;
 }
 
@@ -38,7 +39,14 @@ export function teamCounts(d) {
 }
 
 /** يُعرض قسم «راجع» لعضو الفريق ولو لم يكن مستشارًا لأحد، حين يكون له ما يطّلع عليه أو يقرّره نائبًا */
-export const showReviews = (d) => !!d?.success && (!!d.advisor || !!teamCounts(d));
+export const showReviews = (d) => !!d?.success && (!!d.advisor || !!teamCounts(d) || !!d.team_error);
+
+/** سطر «يُعرض أول N من M» حين تقصر القائمة عن العدد (سقف الخادم) */
+export function teamCapNote(d) {
+  const shown = (d?.team_items || []).length;
+  const total = (Number(d?.to_read) || 0) + (Number(d?.to_decide) || 0);
+  return shown && shown < total ? `يُعرض أول ${shown} من ${total}، الأقدم تسليمًا أولًا` : '';
+}
 
 /** هل للخبير ما يقرّره جماعيًا؟ مستشار، أو نائب معتمد له ما يقرّره. عضو الاطلاع وحده لا */
 export const hasBulk = (d) => !!d?.advisor || (Number(d?.to_decide) || 0) > 0;

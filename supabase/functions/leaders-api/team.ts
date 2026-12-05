@@ -229,6 +229,7 @@ export async function teamAdd(a: Admin, b: Body) {
   }
   // النائب: الفحص قبل أي كتابة. قبل الترحيل migration_pending، والقائد وخبير المجموعة لا يكونان نائبًا، ونائب واحد للدفعة
   let before: any = null;
+  let replaced: any = null;
   if (teamRole === 'deputy' && !invite) {
     const { row, ready } = await memberRow(c.id, e.id);
     if (!ready) throw pending();
@@ -236,7 +237,11 @@ export async function teamAdd(a: Admin, b: Body) {
     const block = await deputyBlock(c, e.id);
     if (block) throw new Fail(BLOCK_AR[block], 409, block);
     const { row: dep } = await deputyOf(c.id);
-    if (dep && dep.expert_id !== e.id) throw new Fail('للدفعة نائب قائم. اجعله عضو اطلاع أولًا، أو استبدله', 409, 'deputy_exists', { current: { expert_id: dep.expert_id, approved: !!dep.deputy_approved_at } });
+    if (dep && dep.expert_id !== e.id) {
+      // replace_current: استبدال النائب في الطلب نفسه (كما في teamSetRole)، فلا تبقى إضافة نصفية بطلبين
+      if (b.replace_current !== true) throw new Fail('للدفعة نائب قائم. اجعله عضو اطلاع أولًا، أو استبدله', 409, 'deputy_exists', { current: { expert_id: dep.expert_id, approved: !!dep.deputy_approved_at } });
+      replaced = dep;
+    }
   } else if (teamRole === 'deputy') throw new Fail('المدعو الجديد يُضاف عضو اطلاع، ويُجعل نائبًا بعد اعتماد ملفه', 400, 'bad_role');
   else if (teamRole === 'reviewer') {
     const { row, ready } = await memberRow(c.id, e.id);
@@ -245,7 +250,13 @@ export async function teamAdd(a: Admin, b: Body) {
   // الإدراج لا يمس added_by ولا created_at لصف قائم (ignoreDuplicates)، والدور بتحديث صريح لأعمدته وحدها إن تغيّر
   must(await db.from('cohort_experts').upsert({ cohort_id: c.id, expert_id: e.id, added_by: a.email }, { onConflict: 'cohort_id,expert_id', ignoreDuplicates: true }), 'تعذّر الإضافة إلى الفريق');
   const now = new Date().toISOString();
-  if (teamRole === 'deputy' && before?.team_role !== 'deputy') await writeRole(a, c, before || { expert_id: e.id, team_role: 'reviewer' }, 'deputy');
+  if (teamRole === 'deputy' && before?.team_role !== 'deputy') {
+    if (replaced) await writeRole(a, c, replaced, 'reviewer', 'role_changed');
+    try { await writeRole(a, c, before || { expert_id: e.id, team_role: 'reviewer' }, 'deputy'); } catch (err) {
+      if (replaced) await restoreDeputy(c.id, replaced);
+      throw err;
+    }
+  }
   if (teamRole === 'reviewer' && before?.team_role === 'deputy') await writeRole(a, c, before, 'reviewer');
   // آثار تغيير القائد أو خبير المجموعة على النائب بعد نجاح الكتابة وحده، بالصف السابق c (كما في cohortSave)
   const prevCohort = { ...c };
@@ -565,6 +576,13 @@ export async function onEligibilityLost(actorEmail: string, expertId: string) {
 
 // ── الإدارة: تغيير دور عضو قائم (admin.team-set-role) ──
 // { cohort_id, expert_id, team_role, replace_current? }. replace_current: النائب الحالي يعود عضو اطلاع ويُعيَّن الجديد
+// إعادة النائب السابق بأعمدته كما كانت إن تعذّرت الكتابة الثانية في الاستبدال، فلا تبقى الدفعة بلا نائب
+async function restoreDeputy(cohortId: string, dep: any) {
+  const back = await db.from('cohort_experts').update({ team_role: 'deputy', role_changed_at: dep.role_changed_at ?? null, deputy_assigned_by: dep.deputy_assigned_by ?? null, deputy_approved_by: dep.deputy_approved_by ?? null, deputy_approved_at: dep.deputy_approved_at ?? null })
+    .eq('cohort_id', cohortId).eq('expert_id', dep.expert_id);
+  if (back.error) console.error('team swap restore:', (back.error as any).message || back.error);
+}
+
 export async function teamSetRole(a: Admin, b: Body) {
   const c = await cohortById(b.cohort_id);
   if (!isUuid(b.expert_id)) throw new Fail('اختر الخبير');
@@ -585,12 +603,7 @@ export async function teamSetRole(a: Admin, b: Body) {
       if (b.replace_current !== true) throw new Fail('للدفعة نائب قائم. اجعله عضو اطلاع أولًا، أو استبدله', 409, 'deputy_exists', { current: { expert_id: dep.expert_id, approved: !!dep.deputy_approved_at } });
       await writeRole(a, c, dep, 'reviewer', 'role_changed');
       // الاستبدال كتابتان: إن تعذّرت الثانية يُعاد النائب السابق بأعمدته كما كانت، فلا تبقى الدفعة بلا نائب
-      try { await writeRole(a, c, row, 'deputy'); } catch (err) {
-        const back = await db.from('cohort_experts').update({ team_role: 'deputy', role_changed_at: dep.role_changed_at ?? null, deputy_assigned_by: dep.deputy_assigned_by ?? null, deputy_approved_by: dep.deputy_approved_by ?? null, deputy_approved_at: dep.deputy_approved_at ?? null })
-          .eq('cohort_id', c.id).eq('expert_id', dep.expert_id);
-        if (back.error) console.error('team swap restore:', (back.error as any).message || back.error);
-        throw err;
-      }
+      try { await writeRole(a, c, row, 'deputy'); } catch (err) { await restoreDeputy(c.id, dep); throw err; }
       return { success: true, team_role: to };
     }
   }

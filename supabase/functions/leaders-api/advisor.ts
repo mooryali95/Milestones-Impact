@@ -275,8 +275,8 @@ export async function reviews(e: any) {
   const items = [...pendMine.map(tag), ...(recent.data || [])];
   const shown = pendMine.length;
   const capsShown = (caps.data || []).length;
-  const { to_read, to_decide, team_items } = await team;
-  return { success: true, advisor: true, supervisor, items, capstones: (caps.data || []).map(tag), to_read, to_decide, team_items,
+  const { to_read, to_decide, team_items, team_error } = await team;
+  return { success: true, advisor: true, supervisor, items, capstones: (caps.data || []).map(tag), to_read, to_decide, team_items, ...(team_error ? { team_error } : {}),
     pending_total: pend.count ?? shown, pending_shown: shown, capstones_total: caps.count ?? capsShown,
     pending_counted: pendCounted ?? (pend.count ?? shown), capstones_counted: capsCounted ?? (caps.count ?? capsShown) };
 }
@@ -468,14 +468,16 @@ export async function decisionGate(e: any, p: any, session = 'xp', role?: Initia
 // capstones_counted ولا التذكيرات ولا الملخص. تعذّره لا يُسقط «للقراءة»: يُرد null ويُسجَّل، ولا يوسّع نطاقًا
 // to_decide: ما ينتظر قرار النائب المعتمد في مشاركي الدفعة (عدد منفصل كذلك، فلا يُعدّ طابور القائد مرتين)
 type TeamItem = { participant_id: string; submitted_at: string | null; revisions: number | null; participants: any; can_decide: boolean };
-async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | null; to_decide: number | null; team_items: TeamItem[] }> {
+async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | null; to_decide: number | null; team_items: TeamItem[]; team_error?: boolean }> {
   try {
     const mine = new Set(own);
     const extra = (await myTeamParticipantIds(e.id, own)).filter((id) => !mine.has(id));
     if (!extra.length) return { to_read: 0, to_decide: 0, team_items: [] };
     // counting-exempt: صفوف مشاركي الفريق لتحديد الدور، لا عدّ
-    const people = await allFor(extra, () => db.from('participants').select('id, organization_id, is_demo').order('id'), 'id');
+    const people = await allFor(extra, () => db.from('participants').select('id, organization_id, is_demo, is_test').order('id'), 'id');
     const roles = await initiativeRolesFor(e, people);
+    // العددان بقاعدة الأرقام نفسها (isCounted): حساب الاختبار يُعرض في القائمة ولا يُعدّ، كـcapstones_counted
+    const counted = new Set(people.filter((p: any) => isCounted(p)).map((p: any) => p.id));
     const read = extra.filter((id) => roles.get(id)?.role && !canDecide(roles.get(id)!.role));
     const decide = extra.filter((id) => roles.get(id)?.role === 'deputy_approved');
     const submitted = async (ids: string[]) => {
@@ -503,12 +505,12 @@ async function toReadCount(e: any, own: string[]): Promise<{ to_read: number | n
       return rows.flat();
     };
     const dec = new Set(decide);
-    const [to_read, to_decide, items] = await Promise.all([submitted(read), submitted(decide), listed([...decide, ...read])]);
+    const [to_read, to_decide, items] = await Promise.all([submitted(read.filter((id) => counted.has(id))), submitted(decide.filter((id) => counted.has(id))), listed([...decide, ...read])]);
     const team_items = items.map((x: any) => ({ ...x, can_decide: dec.has(x.participant_id) }))
       .sort((a: any, b: any) => (Number(b.can_decide) - Number(a.can_decide)) || String(a.submitted_at || '').localeCompare(String(b.submitted_at || ''))).slice(0, READ_CAP);
     return { to_read, to_decide, team_items };
   } catch (err) {
     console.error('xp to_read:', (err as Error)?.message || err);
-    return { to_read: null, to_decide: null, team_items: [] };
+    return { to_read: null, to_decide: null, team_items: [], team_error: true };
   }
 }
