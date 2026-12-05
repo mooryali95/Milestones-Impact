@@ -56,7 +56,9 @@ describe('مواضع الاستدعاء', () => {
     expect(card).toMatch(/d\.change_request \? <ChangeRequestCard inline/);
     expect(card).toMatch(/<TaskList tasks=\{d\.tasks\} sections=\{openSecs\}/);
     expect(card).toMatch(/!x\.chapter\?\.outside/);
-    expect(card).toMatch(/disabled=\{!editable \|\| summaryLocked\}/);
+    // الملخص فصل بالحفظ التلقائي (المرحلة 2): خارج الطلب يُقرأ ولا يُحفظ
+    expect(card).toMatch(/<SummaryChapter[^>]*locked=\{summaryLocked\}/);
+    expect(read('leaders-app/src/screens/SummaryChapter.jsx')).toMatch(/const can = editable && !locked;[\s\S]*disabled=\{!can\}/);
     const map = read('leaders-app/src/screens/InitiativeMap.jsx');
     expect(map).toMatch(/x\.outside \? CHANGE_REQUEST_AR\.locked/);
     expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/kind === 'sponsor_round' \? CHANGE_REQUEST_AR\.confirmSponsor : CHANGE_REQUEST_AR\.confirm/);

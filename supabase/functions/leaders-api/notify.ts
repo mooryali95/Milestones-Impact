@@ -12,6 +12,7 @@ import { route, screenOf, slackStateOf } from '../_shared/notify-routing.js';
 import { notifySettings, type NotifySettings } from '../_shared/notify-settings.ts';
 import { SITES } from '../_shared/sites.js';
 import type { MailKind } from '../_shared/mail.ts';
+import { mailTypeOfEvent } from './mail-catalog.js';
 
 export const NOTICE_ACTION = 'system.notify';
 export type OwnerMail = { subject: string; html: string; kind?: MailKind };
@@ -40,7 +41,7 @@ export async function ownerNotice(event: string, { line, mail = null, ref = null
   const decided = route(event, s, state);
   let email = false;
   if (decided.email && mail && CONFIG.alertEmail) {
-    email = await sendMail(CONFIG.alertEmail, mail.subject, mail.html, [], { category: 'ops', kind: mail.kind ?? 'notify', ref }).then(() => true, (e) => { console.error('owner notice mail:', event, e); return false; });
+    email = await sendMail(CONFIG.alertEmail, mail.subject, mail.html, [], { category: 'ops', kind: mail.kind ?? 'notify', ref, type: mailTypeOfEvent(event) }).then(() => true, (e) => { console.error('owner notice mail:', event, e); return false; });
   }
   // سلاك مضبوط ولم يستقبل: بريد «Slack لا يستقبل» نفسه، مرة كل ست ساعات بين النسخ
   if (plan.slack && !slack && slackConfigured() && CONFIG.alertEmail && CONFIG.resendKey) await slackDownNotice(event).catch(() => false);

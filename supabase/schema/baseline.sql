@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261204160000_capstone_reviewer_override
+-- as-of migration: 20261204170000_capstone_reviewer_override
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -1753,7 +1753,9 @@ create table if not exists leaders.mail_events (
   ref text,
   to_hash text,
   subject text,
+  mail_type text,
   constraint mail_events_kind_check CHECK ((kind = ANY (ARRAY['code'::text, 'alert'::text, 'notify'::text, 'bulk'::text, 'contact'::text]))),
+  constraint mail_events_mail_type_len CHECK ((char_length(mail_type) <= 40)),
   constraint mail_events_ref_check CHECK ((char_length(ref) <= 100)),
   constraint mail_events_resend_id_check CHECK ((char_length(resend_id) <= 100)),
   constraint mail_events_source_check CHECK ((char_length(source) <= 40)),
@@ -1781,9 +1783,11 @@ create table if not exists leaders.mail_queue (
   expires_at timestamp with time zone,
   attachments jsonb,
   headers jsonb,
+  mail_type text,
   constraint mail_queue_attachments_check CHECK (((attachments IS NULL) OR (jsonb_typeof(attachments) = 'array'::text))),
   constraint mail_queue_cancelled_by_check CHECK ((char_length(cancelled_by) <= 254)),
   constraint mail_queue_kind_check CHECK ((kind = ANY (ARRAY['bulk'::text, 'notify'::text]))),
+  constraint mail_queue_mail_type_len CHECK ((char_length(mail_type) <= 40)),
   constraint mail_queue_reason_check CHECK ((char_length(reason) <= 40)),
   constraint mail_queue_ref_check CHECK ((char_length(ref) <= 100)),
   constraint mail_queue_subject_check CHECK ((char_length(subject) <= 300)),
@@ -1934,6 +1938,7 @@ create table if not exists leaders.participant_mail_prefs (
   id uuid default gen_random_uuid() not null,
   expert_id uuid,
   coordinator_id uuid,
+  delivery jsonb,
   constraint participant_mail_prefs_one_owner CHECK ((num_nonnulls(participant_id, expert_id, coordinator_id) = 1)),
   constraint participant_mail_prefs_pkey PRIMARY KEY (id)
 );
@@ -2000,6 +2005,8 @@ create table if not exists leaders.participant_notifications (
   about_participant_id uuid,
   action_until timestamp with time zone,
   resolved_at timestamp with time zone,
+  mail_held_at timestamp with time zone,
+  mail_done_at timestamp with time zone,
   constraint participant_notifications_one_owner CHECK ((num_nonnulls(participant_id, expert_id, coordinator_id) = 1)),
   constraint participant_notifications_pkey PRIMARY KEY (id)
 );
@@ -4502,6 +4509,8 @@ CREATE INDEX IF NOT EXISTS participant_notifications_by_expert ON leaders.partic
 CREATE INDEX IF NOT EXISTS participant_notifications_by_participant ON leaders.participant_notifications USING btree (participant_id, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS participant_notifications_by_ref ON leaders.participant_notifications USING btree (ref) WHERE ((ref IS NOT NULL) AND (resolved_at IS NULL));
+
+CREATE INDEX IF NOT EXISTS participant_notifications_mail_held ON leaders.participant_notifications USING btree (expert_id, created_at) WHERE ((mail_held_at IS NOT NULL) AND (mail_done_at IS NULL));
 
 CREATE UNIQUE INDEX IF NOT EXISTS participant_observations_once ON leaders.participant_observations USING btree (participant_id, code, ref) WHERE (code IS NOT NULL);
 

@@ -12,7 +12,7 @@ import { participant as adminParticipant, answersReview } from './admin.ts';
 import type { Actor } from './admin.ts';
 import { advisorCohorts, myParticipantIds } from './advisor.ts';
 import * as F from './final.ts';
-import { annexesFor, assessBaseline, cardNoteFor, changeRequestPanel, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRubricFor, versionDocFor } from './capstone.ts';
+import { annexesFor, assessBaseline, cardNoteFor, changeRequestPanel, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRubricFor, sponsorEndorseFor, versionDocFor } from './capstone.ts';
 import { docTicket } from './pdf-ticket.ts';
 import * as H from './hall.ts';
 import { capstoneSettingsOf, participantMilestone } from './programs.ts';
@@ -460,7 +460,9 @@ export async function capstoneDoc(e: any, b: Body) {
   const changeRequest = reviewer ? await changeRequestPanel(pid, doc?.meta?.status || null) : null;
   // الرأي الآلي المقترح (المرحلة الثالثة) للمراجع الفعلي وحده والوثيقة بانتظار قراره، إن فعّله البرنامج
   const ai = reviewer && doc?.meta?.status === 'submitted' ? await import('./capstone-ai.ts').then((A) => A.aiPanelFor(pid, 'submitted')).catch(() => null) : null;
-  return { success: true, doc, pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(ai ? { ai } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
+  // تأييد الراعي لسؤال تأكيد القبول (capstone.js acceptAskAr) للمراجع الفعلي والوثيقة بانتظار قراره؛ تعذّر قراءته يعامله مطفأً كالافتراض
+  const endorse = reviewer && doc?.meta?.status === 'submitted' ? await sponsorEndorseFor(pid).catch(() => false) : false;
+  return { success: true, doc, ...(endorse ? { sponsor_endorsement: true } : {}), pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(ai ? { ai } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
 }
 
 // ── مسيرة الوثيقة من البوابة (الوثيقة الحية، المرحلة الأولى): للمراجع الفعلي وحده، كما يرى الفرق ويقرر ──

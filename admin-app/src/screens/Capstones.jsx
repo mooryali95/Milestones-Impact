@@ -31,7 +31,7 @@ import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
 import InitiativeStepper from '../InitiativeStepper.jsx';
 import BulkBar from '../BulkBar.jsx';
 import { BULK_ACTION_AR, REVIEWER_DEFAULT_AR } from '../../../supabase/functions/leaders-api/capstone-bulk.js';
-import { countAr, METRIC_TIP_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, fmtPct, METRIC_TIP_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { approvalLineAr, returnsLeftAr } from '../../../supabase/functions/leaders-api/capstone-path.js';
 import { ctxParam, nextAfter, queueLabel, readCtx, readQueue, saveQueue, staleQueue } from '../review-queue.js';
 import { readQuery } from '../route.js';
@@ -46,7 +46,7 @@ import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-
 import { AI_AR, AI_CONFIDENCE_AR, AI_REASON_MAX, aiFor, pinFirst, reasonsMissing } from '../../../supabase/functions/leaders-api/capstone-ai.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { BASELINE_REASON_MIN, JOURNEY_AR, LIVE, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
-import { RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
+import { acceptAskAr, DECISION_ASK_AR, decisionSummaryAr, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX } from '../../../supabase/functions/leaders-api/capstone.js';
 import { addDays, CHANGE_REQUEST_AR, DUE_DEFAULT_DAYS, DUE_MAX_DAYS } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { SECOND_AR, SECOND_NOTE_MIN } from '../../../supabase/functions/leaders-api/capstone-second.js';
 import TableWrap from '../TableWrap.jsx';
@@ -91,7 +91,7 @@ export function ExpertSpine({ sections, checks, canWrite, onSaved }) {
                 {canWrite && x.sub_id && x.status && x.status !== 'draft' && edit !== x.id && <button type="button" className="la-link" onClick={() => { setEdit(x.id); setText(x.note || ''); }}>{x.note ? 'عدّل الملاحظة' : 'ملاحظة أو قرأته'}</button>}
                 {edit === x.id && (
                   <div className="xsp-edit">
-                    <textarea className="la-input" rows={3} maxLength={4000} placeholder="ملاحظتك للمشارك على هذا الفصل (اختيارية)" value={text} onChange={(e) => setText(e.target.value)} />
+                    <textarea className="la-input" rows={3} maxLength={4000} placeholder="ملاحظتك للمشارك على هذا الفصل (اختيارية)" aria-label={`ملاحظتك للمشارك على فصل ${x.title} (اختيارية)`} value={text} onChange={(e) => setText(e.target.value)} />
                     <div className="la-row"><button type="button" className="btn-sm" disabled={busy} onClick={() => save(x)}>{text.trim() ? 'احفظ الملاحظة' : 'قرأته'}</button><button type="button" className="btn-sm ghost" onClick={() => setEdit(null)}>إلغاء</button></div>
                   </div>
                 )}
@@ -321,24 +321,14 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
   const why = noSponsor ? '' : waive.trim();
   const waiveShort = !!why && why.length < 10;
   // ملخص القرار في نافذة التأكيد: الدرجات المعطاة من أبعاد المعيار، وما يصل المشارك
-  const summary = () => {
-    const given = d.rubric.filter((r) => scores[r.key]);
-    return { lines: [`الدرجات: ${given.length} من ${d.rubric.length} أبعاد${given.length ? ` (${given.map((r) => `${r.title} ${scores[r.key]}`).join('، ')})` : ''}`,
-      note.trim() ? 'خلاصتك تصل المشارك من فريق البرنامج.' : { text: 'لم تكتب خلاصة للمشارك.', tone: 'warn' }] };
-  };
+  // النص من capstone.js decisionSummaryAr، المصدر نفسه لتأكيد الخبير في بوابته
+  const summary = () => ({ lines: decisionSummaryAr({ rubric: d.rubric, scores, note, priority: d.priority || null, by: 'admin' }) });
   const send = async (decision, exceptional = false, andNext = false) => {
     if (busy) return;   // لا إرسال ثانٍ وطلب القرار جارٍ
     if (decision === 'request' && !(await confirm(kind === 'sponsor_round' ? CHANGE_REQUEST_AR.confirmSponsor : CHANGE_REQUEST_AR.confirm, summary()))) return;
-    if (decision === 'return' && !(await confirm(exceptional ? 'إعادة استثنائية بعد استنفاد التحسين المتاح، ويُسجَّل سببها في سجل التدقيق. متابعة؟'
-      : kind === 'sponsor_round' ? 'تُعاد الوثيقة للمشارك بعد ملاحظات الراعي، ولا تُحسب من التحسين المتاح. متابعة؟'
-      : 'تُعاد الوثيقة للمشارك ليحسّنها، وهذا التحسين الوحيد المتاح له. متابعة؟', summary()))) return;
-    if (decision === 'accept' && !(await confirm(!endorse
-      ? 'تُعتمد الوثيقة بقبولك ودرجتها: تُمنح نقاط الاعتماد ويُبلَّغ المشارك. والوثيقة دون العتبة في الصيغة المركّبة تبقى «مقيَّمة» حتى تنقضي مهلة إعادة التقديم ثم تُعتمد. متابعة؟'
-      : noSponsor
-      ? 'تُعتمد الوثيقة نهائيًا بقبولك، فلا راعٍ فعلي لها: تُمنح نقاط الاعتماد ويُبلَّغ المشارك بالبريد، ولا يُتراجع عن ذلك. متابعة؟'
-      : why
-      ? 'تُعتمد الوثيقة نهائيًا دون تأييد الراعي: تُمنح نقاط الاعتماد ويُبلَّغ المشارك بالبريد، ولا يُتراجع عن ذلك. متابعة؟'
-      : 'تُقبل الوثيقة ويُرسل طلب التأييد إلى راعيها. متابعة؟', summary()))) return;
+    if (decision === 'return' && !(await confirm(exceptional ? DECISION_ASK_AR.returnExceptional
+      : kind === 'sponsor_round' ? DECISION_ASK_AR.returnSponsor : DECISION_ASK_AR.return, summary()))) return;
+    if (decision === 'accept' && !(await confirm(acceptAskAr({ endorse, noSponsor, waive: why }), summary()))) return;
     setBusy(decision);
     const r = await L('admin.capstone-review', { participant_id: d.participant_id, decision, scores, notes, note, waive_sponsor: decision === 'accept' ? why : '', ...(decision === 'accept' ? { ai_reasons: reasons, ai_first: first } : {}), ...(decision === 'request' ? req : {}), ...(exceptional ? { exceptional: true, exceptional_reason: exWhy.trim() } : {}) });
     setBusy('');
@@ -369,7 +359,7 @@ function Review({ d, canWrite, onSaved, onFailed, hasNext = false }) {
               ))}
             </div>
             <AiCriterion panel={d.ai} k={r.key} level={scores[r.key]} first={first[r.key]} reason={reasons[r.key]} onReason={(v) => setReasons({ ...reasons, [r.key]: v })} />
-            <textarea rows={2} placeholder="ملاحظتك على هذا البعد (تصل المشارك)" value={notes[r.key] || ''} onChange={(e) => setNotes({ ...notes, [r.key]: e.target.value })} />
+            <textarea rows={2} placeholder="ملاحظتك على هذا البعد (تصل المشارك)" aria-label={`ملاحظتك على بُعد ${r.title} (تصل المشارك)`} value={notes[r.key] || ''} onChange={(e) => setNotes({ ...notes, [r.key]: e.target.value })} />
           </div>
         ))}
         <label className="cps-note">خلاصتك للمشارك<textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></label>
@@ -942,7 +932,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
           <h2 ref={headRef} tabIndex={-1}>{m.initiative || <Untitled name={m.participant?.name} />}</h2>
           <div className="la-row">
             <CapChip status={c.status} />
-            <span className="la-chip" title={METRIC_TIP_AR.readiness(d.ready_min)} data-testid="cap-ready">الجاهزية {d.readiness}%</span>
+            <span className="la-chip" title={METRIC_TIP_AR.readiness(d.ready_min)} data-testid="cap-ready">الجاهزية {fmtPct(d.readiness)}</span>
             {c.revisions > 0 && <span className="la-chip">تحسين {c.revisions}</span>}
             {d.returns_left && <span className="la-chip" data-testid="cap-returns-left">{returnsLeftAr(d.returns_left)}</span>}
             {c.score != null && <span className="la-chip ok">المعيار {c.score} من 100</span>}
@@ -1075,7 +1065,7 @@ const CAP_TABLE = [
   // «قرره» (قرار المالك 2026-11-30، والاسم في المرحلة 4): آخر قبول أو إعادة بصفة فاعله، «الإدارة» صراحة حين قررت،
   // و«المستشار: فلان» باسمه من الخادم (decider_name)
   { key: 'decided', label: 'قرره', sort: true, fold: true, get: (x) => deciderAr(x), cell: (x) => deciderAr(x) || <span className="la-muted">لم يُقرر بعد</span> },
-  { key: 'ready', label: 'الجاهزية', sort: true, cell: (x) => (x.readiness != null ? `${x.readiness}%` : <Missing reason={CAP_MISSING.ready} />) },
+  { key: 'ready', label: 'الجاهزية', sort: true, cell: (x) => (x.readiness != null ? fmtPct(x.readiness) : <Missing reason={CAP_MISSING.ready} />) },
   { key: 'score', label: 'المعيار', sort: true, ssort: 'score', fold: true, get: (x) => x.score, cell: (x) => x.score ?? <Missing reason={CAP_MISSING.score} /> },
   { key: 'at', label: 'سُلّمت', sort: true, ssort: 'at', fold: true, get: (x) => x.submitted_at, cell: (x) => (x.submitted_at ? date(x.submitted_at) : <Missing reason={CAP_MISSING.at} />) },
   // منذ متى ينتظر بحسب المرحلة (waitingSince في capstone-views.js)، من الخادم وحده

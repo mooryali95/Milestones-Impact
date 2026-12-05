@@ -71,9 +71,10 @@ test('المشارك: الجاهزية تمنع التسليم بسبب واضح
   await page.reload();
   await page.getByRole('button', { name: 'مبادرتي' }).first().click();
   await expect(page.locator('.cp-meter b')).toHaveText('100٪');
-  // الملخص بين ملحقات الوثيقة المطوية تحت الخط («الوثيقة الحية»)
-  await page.locator('.cp-fold > summary').click();
+  // الملخص التنفيذي فصل على الخط بالحفظ التلقائي (تقرير خبراء الوثيقة، المرحلة 2): يُكتب ثم يحفظه الرجوع إلى الوثيقة
+  await page.locator('.sp-node[data-chapter="summary"]').click();
   await page.getByRole('textbox', { name: 'الملخص التنفيذي' }).fill('المشكلة والحل والقيمة وما نطلبه.');
+  await page.getByRole('button', { name: '→ وثيقة مبادرتك' }).click();
   // إقرار الأصالة (المرحلة هـ): بلا الإقرار لا يُقدَّم، ومعه يُرسل attest
   await page.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' }).click();
   await expect(page.getByText('أكّد الإقرار أولًا')).toBeVisible();
@@ -292,6 +293,8 @@ test('المشارك: «مطلوب تعديله قبل» بفصوله وملاح
   await expect(page.getByTestId('change-request')).toHaveCount(1);
   // الفصل خارج الطلب يُوسم مقفلًا على الخط، والملخص خارجه لا يُحرَّر (في الملحقات المطوية)
   await expect(page.locator('.sp-node[data-chapter="benefits-register"]')).toContainText('مقفل');
+  await expect(page.locator('.sp-node[data-chapter="summary"]')).toContainText('مقفل');
+  await page.locator('.sp-node[data-chapter="summary"]').click();
   await expect(page.getByTestId('summary-outside')).toBeAttached();
   await expect(page.locator('textarea[aria-labelledby="cp-summary-h"]')).toBeDisabled();
 });

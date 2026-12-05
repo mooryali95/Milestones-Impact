@@ -64,9 +64,9 @@ Deno.test('تحت العتبة ضمن النافذة: حق الإعادة وحق
   const cap = { status: 'accepted', score: 50, reviewed_at: '2026-12-01T10:00:00Z' };
   const base = { formula: 2, days: 60, training: tr(1, 1), document: doc({ status: 'accepted', score: 50 }), cap, docCfg: { resubmit_days: 14, appeal_days: 7 } };
   const c = passChecklist({ ...base, review: {}, today: '2026-12-03' });
-  assertEquals(c.items[1].note, '50 من 100. يحق لك إعادة الإرسال مرة واحدة حتى 2026-12-15. يحق لك الاعتراض حتى 2026-12-08');
+  assertEquals(c.items[1].note, '50 من 100. يحق لك إعادة التقديم مرة واحدة حتى 2026-12-15. يحق لك الاعتراض حتى 2026-12-08');
   const late = passChecklist({ ...base, review: {}, today: '2026-12-10' });
-  assertEquals(late.items[1].note, '50 من 100. يحق لك إعادة الإرسال مرة واحدة حتى 2026-12-15');
+  assertEquals(late.items[1].note, '50 من 100. يحق لك إعادة التقديم مرة واحدة حتى 2026-12-15');
   const used = passChecklist({ ...base, review: { resubmission: { used: true }, appeal: { status: 'open' } }, today: '2026-12-03' });
   assertEquals(used.items[1].note, '50 من 100');
   const frozen = passChecklist({ ...base, review: {}, today: '2026-12-03', finalFrozen: true });

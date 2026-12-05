@@ -154,7 +154,8 @@ describe('عدّاد واحد ومدد من مصادرها (العيب 10)', () 
 
 describe('إمكانية الوصول (العيوب 6 و7 و8 و11 و12)', () => {
   it('حقل الملخص التنفيذي موسوم بعنوانه وموصوف بتلميحه', () => {
-    expect(read('leaders-app/src/screens/Capstone.jsx')).toMatch(/<textarea[^<]*?aria-labelledby="cp-summary-h" aria-describedby="cp-summary-hint" \/>/);
+    // الملخص فصل بالحفظ التلقائي (SummaryChapter.jsx، تقرير خبراء الوثيقة المرحلة 2)
+    expect(read('leaders-app/src/screens/SummaryChapter.jsx')).toMatch(/<textarea[^<]*?aria-labelledby="cp-summary-h" aria-describedby="cp-summary-hint"/);
   });
 
   it('شريط تقدم المعالم له اسم وقيمة مقروءة', () => {

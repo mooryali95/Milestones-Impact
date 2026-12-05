@@ -57,6 +57,8 @@ export async function routingState(a: Admin) {
     weekCounts(),
   ]);
   const mailed = await alertMailWeek(week.since).catch(() => null);
+  // افتراضيات البريد المجمّع لما ينتظر القرار (طابور القرار، المرحلة ب): قسمه في «التوجيه». تعذّره يُخفي القسم وحده
+  const queue = await import('./decision-queue.ts').then((m) => m.queueAdminView()).catch((e) => { console.error('decision queue view:', (e as Error)?.message || e); return null; });
   return {
     success: true,
     // المخزن قبل ترحيله (20261111130100) أو تعذّره: يعمل «متوازن» ولا يُحفظ
@@ -72,5 +74,6 @@ export async function routingState(a: Admin) {
     capped: week.capped,
     alert_mail_week: mailed,
     alert_email: !!CONFIG.alertEmail,
+    ...(queue ? { decision_queue: queue } : {}),
   };
 }

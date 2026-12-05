@@ -78,7 +78,8 @@ describe('الحساب التجريبي على الهاتف: لا عنصر يغ�
     const sp = read('./spine.css');
     expect(sp).toContain('top: calc(var(--topbar-h, 0px) + var(--demo-h, 0px) + 6px)');
     expect(sp).not.toMatch(/\.sp-bar \{[^}]*top: 8px/);
-    expect(read('./screens/InitiativeMap.jsx')).toContain('الفصل ${');
+    // موضع الفصل في الشريط من المصدر الواحد (doc-summary.js positionAr)
+    expect(read('./screens/InitiativeMap.jsx')).toContain('{pos ? positionAr(pos) :');
   });
   it('شريط التجربة مطوي على الهاتف وأدواته خلف زر', () => {
     expect(read('./DemoBar.jsx')).toContain('data-testid="demo-more"');

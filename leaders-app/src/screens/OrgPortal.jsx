@@ -18,7 +18,8 @@ import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
 
-import { countAr, CONTACT_EMAIL, FUNNEL, DIM_AR, expertRoleAr, STAFF_MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, CONTACT_EMAIL, fmtPct, FUNNEL, DIM_AR, expertRoleAr, STAFF_MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
+import { readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import MessageCenter from './MessageCenter.jsx';
 import ParticipantsDownload from '../ParticipantsDownload.jsx';
 
@@ -189,7 +190,7 @@ function Initiatives({ list, outcomes, perms = {} }) {
           <tr key={x.participant_id || x.initiative}>
             <td className="op-name"><b>{x.initiative}</b>{x.objective && <small className="muted" style={{ display: "block" }}>{x.objective}</small>}</td>
             <td data-label="القائد">{x.full_name || <span className="muted">·</span>}</td><td data-label="النوع">{SCOPE_AR[x.scope] || '·'}</td>
-            <td data-label="الحالة">{x.stage ? <span className={`chip ${x.stage.tone}`} data-testid="org-stage">{x.stage.label}</span> : x.status_title}{x.stage?.appeal_label ? <> <span className="chip warn">{x.stage.appeal_label}</span></> : null}{x.status !== 'approved' && x.readiness != null ? ` · ${x.readiness}%` : ''}</td>
+            <td data-label="الحالة">{x.stage ? <span className={`chip ${x.stage.tone}`} data-testid="org-stage">{x.stage.label}</span> : x.status_title}{x.stage?.appeal_label ? <> <span className="chip warn">{x.stage.appeal_label}</span></> : null}{readinessShown(x.status) && x.readiness != null ? ` · ${fmtPct(x.readiness)}` : ''}</td>
             <td data-label="التنفيذ">{x.tracking ? <span className={`chip ${HEALTH_CHIP[x.tracking.health] || ''}`}>{x.tracking.health_title}</span> : '·'}</td>
             <td data-label="تحقق المنافع">{x.tracking ? pctOf(x.tracking.benefits.realization) : '·'}</td>
             <td data-label="التكلفة">{x.cost != null ? Math.round(x.cost).toLocaleString('en-US') : '·'}</td>

@@ -88,6 +88,9 @@ test('«أريد التحدث مع مختص»: نوع الحاجة يختار ا
 
 test('«اسأل مختصًا» بجانب الفحص الفاشل يفتح السؤال عن فصله', async ({ page }) => {
   await open(page, server());
+  // الفحوص مطوية في ذيل «ما بقي على وثيقتك» (تقرير خبراء الوثيقة، المرحلة 2)
+  const fold = page.getByTestId('doc-checks');
+  if (!(await fold.evaluate((d) => d.open))) await fold.locator('summary').click();
   await page.locator('.cp-checks').getByRole('button', { name: 'اسأل خبيرًا' }).click();
   await expect(page.getByRole('region', { name: 'اسأل خبيرًا عن «الموارد والتكلفة»' })).toBeVisible();
 });

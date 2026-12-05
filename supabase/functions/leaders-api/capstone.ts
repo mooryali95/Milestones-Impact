@@ -22,7 +22,7 @@ import {
   APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, cardWaitLineAr, cardPendingNote, CARD_PENDING_MAIL_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, READY_MIN, returnKind,
   capstoneDone, capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, AUTHENTICITY_AR, rubricFor, DOC_SCALE_ID, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, ADVISOR_APPROVAL_AR, SPONSOR_LINK_APPROVED_AR, sponsorReminderDue, sponsorState, sponsorWarnings, SLA_MAX_DAYS } from './capstone.js';
 import { docExportGuard, EXPORT_GUARD_AR, exportContent, exportScope } from './export-plan.js';
-import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
+import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_TERMS_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
 import { APPROVAL_ROLES, capstonePath, finalScoreView, PATH_ACTIONS, returnsLeft } from './capstone-path.js';
 import { docFingerprint, freezeIssued, issuedFingerprint, rejectionStats, verifyKey } from './doc-quality.js';
@@ -231,7 +231,8 @@ export async function get(p: any) {
   const frozen = await finalFrozenOf(p.id);
   const decider = c?.reviewed_at ? (await decidersOf(DECISION_ACTIONS, [p.id]))[p.id] : 'advisor';
   const canW = canWithdraw(c, d.sections.map((x: any) => ({ reviewed_at: x.sub?.reviewed_at || null })), d.cfg);
-  const stage = stageFor(c, d.cfg, formula, frozen, { canWithdraw: canW, finalUntil: pf.resubmit_until, reviewer: doerAr(decider) });
+  // توقع القرار للمشارك (تقرير خبراء الوثيقة، المرحلة 2): مهلة المراجع من إعداد البرنامج ووقت التقديم، والسطر من capstoneStage
+  const stage = stageFor(c, d.cfg, formula, frozen, { canWithdraw: canW, finalUntil: pf.resubmit_until, reviewer: doerAr(decider), reviewDays: d.cfg.sla_reviewer_days, submittedAt: c?.submitted_at || null });
   return {
     success: true,
     tasks: submitTasks(gateIn, d.cfg),
@@ -703,8 +704,10 @@ export async function coreRequestMail(p: any, sentAt: string) {
   if (!to) return false;
   const initiative = await initiativeFor(p.id);
   const link = adv ? `${SITES.leaders}/x` : `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
-  await sendMail(to, `طلب تحديث لوثيقة مبادرة معتمدة: ${p.full_name || ''}`.trim(), coreRequestMailBody(p.full_name || 'مشارك', initiative, link), [],
-    adv ? { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) } : { category: 'ops' });
+  const subject = `طلب تحديث لوثيقة مبادرة معتمدة: ${p.full_name || ''}`.trim();
+  const html = coreRequestMailBody(p.full_name || 'مشارك', initiative, link);
+  if (adv) await sendMail(to, subject, html, [], { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) });
+  else await (await import('./decision-queue.ts')).initiativeTeamMail('capstone_update_team_review', { subject, html, about: p.id });
   return true;
 }
 export function coreRequestMailBody(participant: string, initiative: string | null, link: string) {
@@ -919,8 +922,11 @@ export async function notifyReviewer(p: any, initiative: string | null, again: b
   const link = adv ? `${SITES.leaders}/x` : `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
   const { firstName } = await import('./hall.js');
   try {
-    await sendMail(to, `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim(), submitReviewerMail(adv ? firstName(adv.full_name) : null, p.full_name || 'مشارك', initiative, again, link, cardPending), [],
-      adv ? { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) } : { category: 'ops' });
+    const subject = `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim();
+    const html = submitReviewerMail(adv ? firstName(adv.full_name) : null, p.full_name || 'مشارك', initiative, again, link, cardPending);
+    // فريق البرنامج: مباشرة كما كان، أو عبر «التوجيه» حين يُفعَّل (طابور القرار، المرحلة ب)
+    if (adv) await sendMail(to, subject, html, [], { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) });
+    else await (await import('./decision-queue.ts')).initiativeTeamMail('capstone_team_review', { subject, html, about: p.id });
   } catch (e) {
     await skipped('send_failed', { to_expert: adv?.id || null, detail: String((e as Error)?.message || e).slice(0, 300) });
     throw e;
@@ -936,16 +942,21 @@ export const renotifyKey = (participantId: string, expertId: string) => `${capst
 // والبطاقات المسلّمة التي صار لها مستشار بالتعيين نفسه تُعاد معها (model-digest.ts renotifyGateOrphans، المرحلة ج2): مواضع
 // الاستدعاء الثلاثة (الدفعة والمجموعة وفريق الدفعة) لا تتغير. cards عددها حين يُرسل شيء، وتعذّرها لا يُسقط إعادة الوثائق.
 // expertId (الخبير المعيَّن للتو) يحصر إعادة البطاقات فيمن صار هو مراجعها، وإعادة الوثائق كما كانت
+// طابور القرار (decision-queue.ts، المرحلة أ): من فُعّل له الطابور يُكتب كل عنصر في «ينتظرك» ويُمسك بريده، ثم يصله بريد واحد
+// بعددها الآن (flushExperts) بدل رسالة لكل وثيقة وبطاقة. grouped عدد من وصله البريد المجمّع
 export async function renotifyOrphans(scope: { cohortId?: string | null; expertId?: string | null } = {}) {
   const cards = await import('./model-digest.ts').then((m) => m.renotifyGateOrphans(scope))
     .catch((e) => { console.error('gate renotify:', (e as Error)?.message || e); return null; });
   const docs = await renotifyDocs({ cohortId: scope.cohortId });
-  return { ...docs, ...(cards?.sent ? { cards: cards.sent } : {}) };
+  const held = [...(cards?.held || []), ...docs.held];
+  const grouped = held.length ? await import('./decision-queue.ts').then((m) => m.flushExperts(held))
+    .catch((e) => { console.error('decision queue flush:', (e as Error)?.message || e); return null; }) : null;
+  return { sent: docs.sent, ...(cards?.sent ? { cards: cards.sent } : {}), ...(grouped?.sent ? { grouped: grouped.sent } : {}) };
 }
-async function renotifyDocs(scope: { cohortId?: string | null } = {}) {
+async function renotifyDocs(scope: { cohortId?: string | null } = {}): Promise<{ sent: number; held: string[] }> {
   const caps = ((must(await db.from('capstones').select('participant_id, participants!inner(*)').eq('status', 'submitted')
     .order('submitted_at', { ascending: true }).limit(500)) as any[]) ?? []);
-  if (!caps.length) return { sent: 0 };
+  if (!caps.length) return { sent: 0, held: [] };
   const { initiativeReviewerMap } = await import('./advisor.ts');
   const live = caps.map((c) => c.participants).filter((p: any) => p && !simulated(p) && !p.is_test && p.status !== 'suspended');
   const map = await initiativeReviewerMap(live).catch(() => new Map<string, any>());
@@ -956,7 +967,7 @@ async function renotifyDocs(scope: { cohortId?: string | null } = {}) {
     for (const x of want) if (((await cohortOf(x.p).catch(() => ({ cohort: null }))).cohort as any)?.id === scope.cohortId) inCohort.push(x);
     want = inCohort;
   }
-  if (!want.length) return { sent: 0 };
+  if (!want.length) return { sent: 0, held: [] };
   const keys = want.map((x: any) => renotifyKey(x.p.id, x.adv.id));
   const done = new Set<string>();
   for (let i = 0; i < keys.length; i += 200) {
@@ -966,19 +977,21 @@ async function renotifyDocs(scope: { cohortId?: string | null } = {}) {
   const { SITES } = await import('../_shared/sites.js');
   const { firstName } = await import('./hall.js');
   let sent = 0;
+  const held = new Set<string>();
   for (const { p, adv } of want) {
     const key = renotifyKey(p.id, adv.id);
     if (done.has(key) || (await alreadyNotified(p.id, adv.id))) continue;
     // السطر بعد نجاح البريد: تعذّر البريد يُعاد في الحفظ التالي، وتعذّر سطر التدقيق لا يوقف بقية الوثائق
     try {
-      await sendMail(adv.email, `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim(), submitReviewerMail(firstName(adv.full_name), p.full_name || 'مشارك', await initiativeFor(p.id).catch(() => null), false, `${SITES.leaders}/x`), [],
+      const r = await sendMail(adv.email, `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim(), submitReviewerMail(firstName(adv.full_name), p.full_name || 'مشارك', await initiativeFor(p.id).catch(() => null), false, `${SITES.leaders}/x`), [],
         { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) });
+      if (r === 'held') held.add(adv.id);
       sent += 1;
     } catch (e) { console.error('capstone renotify:', (e as Error)?.message || e); continue; }
     await audit('system', 'capstone', CAPSTONE_RENOTIFY_ACTION, 'capstones', key, null, { participant_id: p.id, expert_id: adv.id })
       .catch((x) => console.error('capstone renotify audit:', x));
   }
-  return { sent };
+  return { sent, held: [...held] };
 }
 // بريد التقديم وصل هذا الخبير: إشعار في صندوقه بالمرجع نفسه (participant_notifications). تعذّر القراءة يُعدّ «لم يصل»
 async function alreadyNotified(participantId: string, expertId: string) {
@@ -1852,7 +1865,8 @@ export async function endPendingAlerts() {
         await sendMail(adv.email, subject, endPendingMail(firstName(adv.full_name), p.full_name || 'مشارك', `${SITES.leaders}/x`), [],
           { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) });
       }
-      if (CONFIG.alertEmail) await sendMail(CONFIG.alertEmail, subject, endPendingMail(null, p.full_name || 'مشارك', team), [], { category: 'ops', ref: `participant:${p.id}` });
+      // نسخة الإدارة: بريد مستقل كما كان، أو سطر في الملخص اليومي عبر «التوجيه» حين يُفعَّل (طابور القرار، المرحلة ب)
+      if (CONFIG.alertEmail) await (await import('./decision-queue.ts')).initiativeTeamMail('capstone_end_pending', { subject, html: endPendingMail(null, p.full_name || 'مشارك', team), ref: `participant:${p.id}`, about: p.id });
       sent += 1;
     } catch (e) { console.error('capstone end pending:', (e as Error)?.message || e); skipped += 1; }
   }
@@ -2320,7 +2334,7 @@ export async function orgDoc(orgId: string, b: Body, permissions: unknown = null
 // ════════════════════════════════════════════════════════════════
 // المرحلة هـ: إقرار الأصالة، وإعادة التقديم الواحدة، والتظلم (في capstones.doc_options، بلا جدول جديد)
 // ════════════════════════════════════════════════════════════════
-export const AUTHENTICITY_REQUIRED_AR = `أكّد الإقرار قبل الإرسال: «${AUTHENTICITY_AR}»`;
+export const AUTHENTICITY_REQUIRED_AR = `أكّد الإقرار ${DOC_TERMS_AR.before}: «${AUTHENTICITY_AR}»`;
 
 // التقييم الختامي المجمَّد (مرفوع للاعتماد أو معتمد): لا يُفتح بعده حق يغيّر الوثيقة ولا تُعاد درجتها. تعذّر القراءة يُعدّ مجمدًا
 async function finalFrozenOf(participantId: string) {
@@ -2521,4 +2535,8 @@ export async function reviewRubricFor(participantId: string) {
   const p = await participantRow(participantId);
   const [{ levels }, cfg] = await Promise.all([levelsOf(p.id), capstoneSettingsOf(p)]);
   return rubricFor(levels, cfg.rubric).map((r: any) => ({ key: r.key, title: r.title, dimension: r.dimension, anchors: r.anchors }));
+}
+// تأييد الراعي من إعداد برنامج المشارك (قرار المالك 2026-12-02، مطفأ افتراضيًا) لسؤال تأكيد القبول في بوابة الخبير (acceptAskAr)
+export async function sponsorEndorseFor(participantId: string) {
+  return (await capstoneSettingsOf(await participantRow(participantId))).sponsor_endorsement === true;
 }

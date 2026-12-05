@@ -14,15 +14,16 @@ describe('سطر الوثيقة والفصول', () => {
     expect(t).toEqual({ done: 1, total: 2 });
   });
   it('السطر بالفصول والمرحلة، والدرجة بعد التقييم', () => {
-    expect(docLineAr({ chapters: { done: 4, total: 7 }, step: 0 }).line).toBe('وثيقة مبادرتك: 4 من 7 فصول · بناء الفصول');
+    expect(docLineAr({ chapters: { done: 4, total: 7 }, step: 0 }).line).toBe('وثيقة مبادرتك: 4 من 7 فصول أساسية · بناء الفصول');
     expect(docLineAr({ step: 2, score: 72 })).toEqual({ line: 'وثيقة مبادرتك: الاعتماد', score: 'درجتها 72 من 100' });
   });
 });
 
-describe('قبل الإرسال', () => {
-  it('ما بقي بأسمائه: فصول ناقصة ثم فحوص', () => {
-    const b = beforeSubmit({ sections: [sec('فصل الأثر', { complete: false }), sec('أ')], checks: [{ title: 'فحص الاتساق', ok: false }, { title: 'س', ok: true }], readiness: 50, ready_min: 70 });
-    expect(b).toEqual({ ready: false, left: ['فصل الأثر', 'فحص الاتساق'] });
+describe('قبل التقديم', () => {
+  it('ما بقي بأسمائه بقاعدة الخادم: فصول ناقصة ثم فحوص مانعة، والمحسِّنة حين لا يبقى غيرها والجاهزية دون حدها', () => {
+    const checks = [{ title: 'فحص الاتساق', ok: false }, { title: 'فحص مانع', ok: false, blocking: true }, { title: 'س', ok: true }];
+    expect(beforeSubmit({ sections: [sec('فصل الأثر', { complete: false }), sec('أ')], checks, readiness: 50, ready_min: 70 })).toEqual({ ready: false, left: ['فصل الأثر', 'فحص مانع'] });
+    expect(beforeSubmit({ sections: [sec('أ')], checks: [checks[0]], readiness: 50, ready_min: 70 })).toEqual({ ready: false, left: ['فحص الاتساق'] });
   });
   it('جاهزة حين لا شيء باقٍ وبلغت الجاهزية حدها', () => {
     expect(beforeSubmit({ sections: [sec('أ')], checks: [], readiness: 80, ready_min: 70 }).ready).toBe(true);
@@ -68,7 +69,10 @@ describe('الشاشات', () => {
   it('«ملخصك» يقرأ رقم الحلقة نفسه وسطر الخادم', () => {
     expect(j).toMatch(/summary-card[\s\S]*fmtPct\(ringPercent\(me\)\)[\s\S]*me\.doc_summary/);
   });
-  it('«قبل الإرسال» والجاهزية ثانوية لا تقيس الجودة', () => {
-    expect(cp).toMatch(/before-submit[\s\S]*READINESS_NOT_QUALITY_AR/);
+  // الجاهزية رقم ثانوي في الحلقة وحدها (المرحلة 2)، و«قبل التقديم» رأس «ما بقي على وثيقتك»
+  it('«قبل التقديم» والجاهزية ثانوية لا تقيس الجودة', () => {
+    expect(cp).toMatch(/function Meter[\s\S]*READINESS_NOT_QUALITY_AR[\s\S]*\n}/);
+    expect(cp).toMatch(/data-testid="before-submit"/);
+    expect(cp).not.toMatch(/data-testid="before-readiness"/);
   });
 });

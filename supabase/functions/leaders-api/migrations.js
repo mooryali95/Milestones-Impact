@@ -253,7 +253,9 @@ export const MIGRATIONS = [
   '20261204150000_capstone_approval_provenance',
   '20261204150100_leaders_merge_capstone_versions',
   '20261204150200_leaders_settle_payment',
-  '20261204160000_capstone_reviewer_override',
+  '20261204160000_leaders_decision_queue',
+  '20261204160100_leaders_mail_type',
+  '20261204170000_capstone_reviewer_override',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -417,5 +419,7 @@ export const MIGRATION_GATES = {
   '20261204150000_capstone_approval_provenance': ["tolerant", "عمودان جديدان اختياريان. approve() يكتبهما، وإن غابا (قبل الترحيل) أعاد الكتابة بدونهما (missingColumn)، والمسار يقرأ سجل التدقيق احتياطًا"],
   '20261204150100_leaders_merge_capstone_versions': ["tolerant", "إعادة تعريف merge_participants وحدها بالتوقيع نفسه، لا جدول ولا عمود جديد، والشفرة تستدعيها كما كانت قبله وبعده"],
   '20261204150200_leaders_settle_payment': ["tolerant", "قبله تسوّي payments.ts settleAtomic بمسار مشروط في الشفرة (PGRST202)، فلا يتوقف الدفع"],
-  '20261204160000_capstone_reviewer_override': ["tolerant", "عمود جديد اختياري. القراءة (initiativeReviewerOf) تعامل غيابه قبل الترحيل كـ«لا إسناد» (missingColumn)، فيبقى المراجع الافتراضي"],
+  '20261204160000_leaders_decision_queue': ["tolerant", "الدوال تتسامح مع غيابه: تعذّر قراءة عمود delivery يقرأ muted وحده بالقيم الافتراضية، وتعذّر إدراج"],
+  '20261204160100_leaders_mail_type': ["tolerant", "الدوال تتسامح مع غيابه: تعذّر إدراج سطر السجل بعمود النوع يعيده بلاه وبعمودي مركز البريد كما كانا،"],
+  '20261204170000_capstone_reviewer_override': ["tolerant", "عمود جديد اختياري. القراءة (initiativeReviewerOf) تعامل غيابه قبل الترحيل كـ«لا إسناد» (missingColumn)، فيبقى المراجع الافتراضي"],
 };

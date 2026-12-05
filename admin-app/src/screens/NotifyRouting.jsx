@@ -9,6 +9,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { dateTime, L } from '../leaders.js';
 import { Spinner, useUI } from '../ui.jsx';
 import { useOpsHealth } from '../ops-watch.js';
+import DecisionQueueDefaults from './DecisionQueueDefaults.jsx';
 import { agoAr, slackLabel } from '../../../supabase/functions/leaders-api/ops-health.js';
 import {
   CATEGORIES, CHANNEL_AR, CHANNELS, compactRows, DEFAULT_PRESET, impactOf, matrixOf, paymentFallback, PRESETS, TIER_AR,
@@ -96,6 +97,7 @@ export default function NotifyRouting() {
   };
   const groups = Object.entries(CATEGORIES).map(([cat, label]) => [cat, label, matrix.filter((e) => e.category === cat)]).filter(([, , rows]) => rows.length);
   return (
+    <>
     <section className="la-card nr" aria-labelledby="nr-title" data-section="routing">
       <div className="la-row between">
         <h3 id="nr-title">التوجيه <small className="la-muted">· أين يصل كل إشعار للإدارة</small></h3>
@@ -178,5 +180,8 @@ export default function NotifyRouting() {
         </div>
       )}
     </section>
+    {/* افتراضيات ما ينتظر قرار الخبير (طابور القرار، المرحلة ب): بالقراءة نفسها، وحفظها مجموعتها للمالك وحده */}
+    {d.decision_queue && <DecisionQueueDefaults dq={d.decision_queue} owner={!!d.owner} ready={!!d.ready} onSaved={load} />}
+    </>
   );
 }

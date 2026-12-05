@@ -9,7 +9,6 @@ import Ico from '../Ico.jsx';
 import FirstOpen from '../FirstOpen.jsx';
 import { guideNarrow, initiativeGuide } from '../initiative-guide.js';
 import { call } from '../api.js';
-import { useUnsavedGuard } from '../unsaved.js';
 import { DIMENSIONS, dimOf, DOC_RETURNED_AR, fmtPct, levelOf, PROGRESS_TERMS_AR } from '../labels.js';
 import { ModelView } from './Models.jsx';
 import ChapterNav from '../ChapterNav.jsx';
@@ -18,10 +17,10 @@ import Discovery from './Discovery.jsx';
 import { CHECK_CHAPTERS, stuckSignals } from '../../../supabase/functions/leaders-api/stuck.js';
 import { GuidanceButton } from './Guidance.jsx';
 import { AssistantContext, AssistantDrawer, GateLine, useAssistantAccess } from './Assistant.jsx';
-import { CHANGE_REQUEST_AR, dueLineAr } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
+import { CHANGE_REQUEST_AR, dueLineAr, SUMMARY_CHAPTER } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
 import { AUTHENTICITY_AR, CARD_WAIT_LINE_AR, cardPasses, cardStartLineAr, cardStartTitleAr, cardWaitTitleAr, dateAr, MAX_REVISIONS, PRIORITY_WEIGHT, returnedBy, RUBRIC_MAX, SPONSOR_EXPIRED_PARTICIPANT_AR } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CAPSTONE_UNDER_REVIEW_AR, CAPSTONE_WITHDRAW_AR, doerAr, revisionRoundAr, REVISIONS_SPENT_AR } from '../../../supabase/functions/leaders-api/labels.js';
-import { countAr, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
+import { DOC_TERMS_AR, TERMS } from '../../../supabase/functions/leaders-api/labels.js';
 import { docDownloadAr, WORKING_DOWNLOAD_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { caseStatus } from '../../../supabase/functions/leaders-api/business-case.js';
 import { ANNEX_AR, annexOpenItems } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
@@ -30,9 +29,11 @@ import { JOURNEY_AR, TREND_AR } from '../../../supabase/functions/leaders-api/ca
 import { exampleDoc, examplesFor } from '../guide.js';
 import { isoLtr, POPUP_BLOCKED } from '../ui.jsx';
 import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
-import { Meaning, Spine } from './InitiativeMap.jsx';
+import { continueOf, Meaning, Spine } from './InitiativeMap.jsx';
+import SummaryChapter from './SummaryChapter.jsx';
 import { trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
-import { beforeSubmit, chapterTally, docRoleAr, docScoreAr, DOC_READY_AR, READINESS_NOT_QUALITY_AR } from '../../../supabase/functions/leaders-api/doc-summary.js';
+import { beforeSubmit, continueAr, docProgress, docRoleAr, docScoreAr, DOC_READY_AR, progressAr, READINESS_NOT_QUALITY_AR, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
+import { sponsorStepOn } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { afterOf, chapterState, LENS, readinessQuestions, recentChanges, unitsFor, whereOf } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import SharePanel, { ShareCard, Toggle } from './Share.jsx';
 import { DOC_QR_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -64,7 +65,9 @@ export function lensLine(sections) {
 // بيان المسار الواحد (track-manifest.js): الكثافة لا تُحسب من المستويات هنا. بلا مسار بعد: كثافة المتوسط
 const manifestOf = (r) => trackManifest(r?.track_key, r?.profile?.dimension);
 
-// قائمة مهام الإرسال (تصور الوثيقة الموحد 4.4): مجموعاتها الثلاث من submitTasks في الخادم، ولكل بند قفز إلى فصله.
+// «ما بقي على وثيقتك» (تقرير خبراء الوثيقة، المرحلة 2): القائمة الواحدة. تُطوى فيها قائمة المهام و«قبل التقديم» وبطاقة التعثر وفحوص
+// الاتساق ولا يُحذف منها شيء: رأسها سبب المنع من الخادم (canSubmit) أو «جاهزة للتقديم» (head)، ثم إشارة التعثر (lead)، ثم المجموعات
+// الثلاث من submitTasks في الخادم (يلزم، يحسّن، بعد التنفيذ)، ثم الفحوص كاملة مطوية (tail). ولكل بند قفز إلى فصله.
 // بند الفحص يقفز إلى أول فصل يقرؤه الفحص (CHECK_CHAPTERS)، وبند النطاق إلى الملف
 export function taskTarget(t, sections) {
   if (t.target === 'profile') return { kind: 'profile' };
@@ -72,13 +75,15 @@ export function taskTarget(t, sections) {
   const s = (sections || []).find((x) => keys.includes(x.key));
   return s ? { kind: 'section', id: s.id, title: s.title } : null;
 }
-const TASK_GROUPS = [['required', 'يلزم قبل الإرسال'], ['improve', 'يحسّن مبادرتك ولا يمنع'], ['deferred', 'بعد التنفيذ']];
-function TaskList({ tasks, sections, onOpen, onProfile }) {
-  const groups = TASK_GROUPS.filter(([k]) => tasks[k]?.length);
-  if (!groups.length) return null;
+const TASK_GROUPS = [['required', DOC_TERMS_AR.required], ['improve', DOC_TERMS_AR.improve], ['deferred', DOC_TERMS_AR.later]];
+function TaskList({ tasks, sections, onOpen, onProfile, head = null, lead = null, tail = null }) {
+  const groups = TASK_GROUPS.filter(([k]) => tasks?.[k]?.length);
+  if (!groups.length && !head && !lead && !tail) return null;
   return (
     <section className="card cp-tasks" aria-labelledby="cp-tasks-h" data-testid="task-list">
-      <h3 id="cp-tasks-h">ما بقي على وثيقتك</h3>
+      <h3 id="cp-tasks-h">{DOC_TERMS_AR.left}</h3>
+      {head}
+      {lead}
       {groups.map(([k, title]) => (
         <div key={k} data-group={k}>
           <p className="mf-group">{title}</p>
@@ -98,6 +103,7 @@ function TaskList({ tasks, sections, onOpen, onProfile }) {
           </ul>
         </div>
       ))}
+      {tail}
     </section>
   );
 }
@@ -138,6 +144,8 @@ function Meter({ value, min }) {
       </svg>
       <b>{fmtPct(value)}</b>
       <small>{PROGRESS_TERMS_AR.readiness} · يلزم {fmtPct(min)}</small>
+      {/* الجاهزية رقم ثانوي في الحلقة وحدها (المرحلة 2): كانت تتكرر في «قبل التقديم» */}
+      <small className="cp-meter-note" data-testid="readiness-note">{READINESS_NOT_QUALITY_AR}</small>
     </div>
   );
 }
@@ -223,6 +231,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const [d, setD] = useState(null);
   const [open, setOpen] = useState(null);
   const [askWithdraw, setAskWithdraw] = useState(false);
+  // الملخص التنفيذي فصل بالحفظ التلقائي (SummaryChapter، المرحلة 2). هنا نصه كما حمّله الخادم أو اقتراحه من البطاقة،
+  // يُحفظ عند التقديم إن بقي اقتراحًا لم يُحفظ (كما كان)
   const [summary, setSummary] = useState('');
   const [busy, setBusy] = useState('');
   const [pdfNote, setPdfNote] = useState('');
@@ -256,12 +266,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   useEffect(() => { load(); call('capstone.shares').then(setShares).catch(() => {}); }, []);
   // العودة من الكتاب تفتح الفصل الذي خرج منه المشارك
   useEffect(() => { if (reopen && d?.success) { setOpen(reopen); onReopened(); } }, [reopen, d]);
-  // الملخص التنفيذي يُحفظ يدويًا؛ مغادرة الصفحة وفيه تعديل تدفعه، وإغلاقها يحذّر
-  // الملخص المقترح من البطاقة لا يُعد تعديلًا حتى يغيّره المشارك أو يحفظه
   // الملخص خارج طلب تعديل بفصول محددة (summary_outside من الخادم): يُعرض ولا يُحفظ، كالفصل خارج النطاق
   const summaryLocked = d?.summary_outside === true;
-  const summaryDirty = !!d?.success && !summaryLocked && ['draft', 'returned'].includes(d.capstone.status) && summary !== (d.capstone.summary || '') && !(!d.capstone.summary && summary === (d.summary_draft || ''));
-  useUnsavedGuard(summaryDirty, () => call('capstone.summary', { summary }));
 
   // حفظ الفصل المفتوح قبل الانتقال منه (ModelView يملؤه)، فلا يضيع تعديل ولا يسبق load() الحفظ
   const leaveRef = useRef(null);
@@ -273,6 +279,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     return { where: whereOf(d.sections, id), nextId: next?.id || null, nextTitle: next?.title || '', unitLast: !!unit && unit.items.length > 1 && unit.items[unit.items.length - 1].id === id, onNext: (x) => go(x),
       // حقول أضافها مسار جديد في هذا الفصل («جديد في مستواك»)
       newFields: d.sections.find((x) => x.id === id)?.new_fields || [],
+      // معيار الوثيقة داخل الفصل (المرحلة 2): أبعاد إطار الفصل بمرساة أعلى مستوى، مما يرسله الخادم في الفصل (sectionView.criteria)
+      criteria: d.sections.find((x) => x.id === id)?.criteria || [], topLevel: d.rubric_levels?.[RUBRIC_MAX - 1] || '',
       // الفصل الختامي المؤجل للتأسيسي: مقفل حتى آخر أسبوعين من برنامجه، أو حتى اعتماد الوثيقة بلا نهاية معروفة (closingState في capstone.js)
       deferred: d.sections.find((x) => x.id === id)?.deferred ? d.sections.find((x) => x.id === id) : null };
   };
@@ -281,15 +289,29 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   // كل مخرج من الفصل (رابط الرجوع، وخط الوثيقة) يمر بحفظه الصريح كالسابق والتالي: ينتظره ثم ينتقل ويعيد التحميل بعده،
   // وفشله يبقي الفصل مفتوحًا وخطأ الحفظ ظاهرًا، فلا يضيع ما كُتب ولا تُعرض الوثيقة بحال قديمة
   const leaveThen = async (to) => { if ((await leaveOpen()) !== false) to(); };
+  // حالة الملخص على الخط: مكتوب أو لم يبدأ، ومقفل خارج طلب التعديل
+  const summaryNode = d?.success ? { state: summaryLocked ? 'locked' : d.capstone.summary ? 'done' : 'empty' } : null;
+  if (open === 'summary' && d?.success) {
+    const st = d.capstone.status;
+    return (
+      <div className="page">
+        <SummaryChapter key="summary" initial={summary} editable={st === 'draft' || st === 'returned'} locked={summaryLocked} leaveRef={leaveRef}
+          hint={manifestOf(d).density.summary === 'auto' && !d.capstone.summary ? 'اقترحناه لك من بطاقة مبادرتك. عدّله إن شئت، ويُحفظ تلقائيًا أثناء الكتابة.' : 'رسالتك إلى صاحب القرار في فقرة أو فقرتين: المشكلة، والحل، والقيمة، وما تطلبه.'}
+          onBack={() => leaveThen(backFromChapter)}
+          nav={<Spine sections={d.sections} checks={d.checks} card={d.card} status={st} sponsor={sponsorStepOn(d)} current="summary" fresh={fresh} summary={summaryNode} onOpen={(x) => leaveThen(() => go(x))} onHandbook={onHandbook} />} />
+      </div>
+    );
+  }
   if (open) {
+    const cur = d?.success ? d.sections.find((x) => x.id === open) : null;
     return (
       <div className="page">
         <AssistantContext.Provider value={assistant}>
         <ModelView key={open} id={open} name={me.participant.full_name} owner={me.participant.id} backLabel="وثيقة مبادرتك" onBack={() => leaveThen(backFromChapter)} onPoints={() => {}}
-          nav={d?.success ? <Spine sections={d.sections} checks={d.checks} card={d.card} status={d.capstone.status} current={open} fresh={fresh} onOpen={(x) => leaveThen(() => go(x))} onHandbook={onHandbook} /> : null}
-          chapter={d?.success ? { ...chapterCtx(open), compactNav: <ChapterNav compact sections={d.sections} current={open} onBeforeLeave={leaveOpen} onGo={go} onBack={backFromChapter} /> } : null} leaveRef={leaveRef} />
+          nav={d?.success ? <Spine sections={d.sections} checks={d.checks} card={d.card} status={d.capstone.status} sponsor={sponsorStepOn(d)} current={open} fresh={fresh} summary={summaryNode} onOpen={(x) => leaveThen(() => go(x))} onHandbook={onHandbook} /> : null}
+          chapter={d?.success ? { ...chapterCtx(open), compactNav: <ChapterNav compact sections={d.sections} current={open} done={chapterState(cur) === 'done'} onBeforeLeave={leaveOpen} onGo={go} onBack={backFromChapter} /> } : null} leaveRef={leaveRef} />
         {/* السابق والتالي بترتيب الفصول، أيًا كانت حال التقديم. الانتقال ينتظر حفظ الفصل صريحًا، وفشله يبقيه مكانه */}
-        {d?.success && <ChapterNav sections={d.sections} current={open} onBeforeLeave={leaveOpen} onGo={go} onBack={backFromChapter} />}
+        {d?.success && <ChapterNav sections={d.sections} current={open} done={chapterState(cur) === 'done'} onBeforeLeave={leaveOpen} onGo={go} onBack={backFromChapter} />}
         </AssistantContext.Provider>
         <AssistantDrawer open={!!asst} initialText={asst?.text || ''} onClose={() => setAsst(null)} />
       </div>
@@ -314,50 +336,53 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   // بطاقة الملاحظات تحمل الطلب في مكان تذييلها العام، فتكون التعليمات في موضع واحد
   const reqInline = c.status === 'returned' && !c.stage?.self_resubmit && (returnedBy(c) === 'sponsor' || !!c.review);
   // مرحلة الراعي لا تظهر إلا ببرنامج أبقى تأييده (قرار المالك 2026-12-02: الاعتماد للمستشار أو الخبير وحده)
-  const hasSponsor = d.sponsor_endorsement === true && (!!d.sponsor_email || !!c.sponsor_status || !!c.sponsor?.status);
+  const hasSponsor = sponsorStepOn(d);
   const flow = flowFor(hasSponsor);
   // بلا راعٍ: «مقبولة» تُعرض في طور المراجعة نفسه
   // حالة الوثيقة من المصدر الواحد (capstoneStage في الخادم): الشارة والشريط والسطر والمهلة. بلا راعٍ: ثلاث مراحل
   const stage = c.stage || null;
   const steps = !hasSponsor && stage ? stage.steps.map((x) => [x.key, x.title]) : flow;
   const step = !hasSponsor && stage ? stage.step : c.status === 'returned' ? 0 : Math.max(0, flow.findIndex(([k]) => k === (!hasSponsor && c.status === 'accepted' ? 'submitted' : c.status)));
-  // الفصل الاختياري (لا حقل مطلوبًا فيه) لا يُحسب مكتملًا ولا ناقصًا، كما في الجاهزية
-  const req = d.sections.filter((s) => !s.optional && !s.later && !s.deferred);
-  // «منتهٍ» بالتعريف الواحد على الخط (spine.js chapterState)، فلا يقول الرأس رقمًا والخط غيره
-  const { done } = chapterTally(d.sections);
-  // «قبل الإرسال» (توحيد التقدم، المرحلة 4): ما بقي بأسمائه، والجاهزية رقم ثانوي لا يقيس الجودة
-  const before = beforeSubmit(d);
+  // نموذج التقدم الواحد (doc-summary.js docProgress): المقام والمنتهي و«مكتمل، لم تُنهه»، فلا يقول الرأس رقمًا والخط غيره
+  const progress = docProgress(d.sections);
+  // «قبل التقديم» (توحيد التقدم، المرحلة 4): ما بقي بأسمائه بقاعدة الخادم، والجاهزية رقم ثانوي لا يقيس الجودة
+  // و«بقي» يعد الفصول المفتوحة وحدها: في طلب تعديل بفصول محددة لا يُطلب ما خارجه (openSecs)
+  const before = beforeSubmit({ ...d, sections: openSecs });
   const failing = d.checks.filter((x) => !x.ok);
   // كثافة الصفحة بملف التعريف (track-manifest.js من lens.json)، لا بمستوى ملخص
   const den = manifestOf(d).density;
   // أسئلة صاحب القرار بمستواك في الأثر من بطاقة المسار (slices.json)، متسقة مع أسئلة الجاهزية الثلاثة
   const caseQ = manifestOf(d).card?.support.case.questions || {};
   const shownChecks = den.checks === 'blocking' ? d.checks.filter((x) => x.blocking) : d.checks;
+  const checksTitle = den.checks === 'blocking' ? `ما يلزم ${DOC_TERMS_AR.before}` : DOC_TERMS_AR.checks;
+  const checksHint = den.checks === 'blocking' ? 'هذه وحدها تمنع تقديم الوثيقة، وكل منها يظهر أيضًا على فصله في الخط.' : 'يفحص النظام اتساق الفصول كلما فتحت الصفحة، وكل فحص مفتوح يظهر على فصله في الخط.';
+  const failingShown = shownChecks.filter((x) => !x.ok).length;
+  // قائمة الفحوص الواحدة: في ذيل «ما بقي على وثيقتك» قبل التقديم، وبطاقة بعده
+  const checksList = (
+    <ul className="cp-checks">
+      {shownChecks.map((x) => {
+        const ch = !x.ok && editable ? d.sections.find((sec) => (CHECK_CHAPTERS[x.key] || []).includes(sec.key)) : null;
+        return (
+          <li key={x.key} className={x.ok ? 'ok' : 'no'}><b><Annotated text={x.title} />{x.blocking && <span className="chip bad"> إلزامي</span>}</b>{x.blocking && !x.ok && <small>لا تُقدَّم الوثيقة قبله.</small>}{x.detail && <small>{isoLtr(x.detail)}</small>}
+            {ch && <button type="button" className="link small" onClick={() => setAsk({ chapterTitle: ch.title, detail: x.title, dimension: ch.dimension })}>اسأل خبيرًا</button>}
+          </li>
+        );
+      })}
+      {!shownChecks.length && <li className="muted">تظهر الفحوص حين تملأ الفصول.</li>}
+    </ul>
+  );
   // القاعدة الواحدة من الخادم (cardGate عبر card.ok): في دفعة with_document تمر البطاقة المسلَّمة قبل اعتمادها
   const cardOk = cardPasses(d.card);
   const recent = recentChanges(d.sections);
 
-  // الفصل يُفتح والصفحة قائمة خلفه (فلا يدفع حارس المغادرة الحفظ)، ثم تُحمَّل من جديد عند الرجوع فتستبدل الملخص
-  // بنسخة الخادم: يُحفظ الملخص المعدَّل قبل فتح الفصل، وإن تعذّر بقي في مكانه برسالة (p-capstone-3)
+  // الفصل (والملخص التنفيذي فصلًا) يُفتح والصفحة قائمة خلفه، ثم تُحمَّل من جديد عند الرجوع
   const openSection = async (id) => {
-    if (summaryDirty) {
-      setBusy('summary'); setMsg(null);
-      const r = await call('capstone.summary', { summary });
-      setBusy('');
-      if (!r.success) return setMsg({ err: `لم يُحفظ الملخص التنفيذي، فبقيت في الصفحة حتى لا يضيع: ${r.message}` });
-    }
     setOpen(id);
     // الفصل يبدأ من أعلاه كالتنقل بين الفصول (go): خط الوثيقة أسفل الصفحة على الهاتف، فبلا هذا يفتح الفصل وعنوانه تحت شريط «الفصل n من N»
     window.scrollTo({ top: 0 });
     // فتح فصل جديد في مستواك يعلّمه مرئيًا (ومعه حقوله الجديدة)
     const sec = d.sections.find((x) => x.id === id);
     if (sec && (sec.new || sec.new_fields?.length)) call('track.seen', { kind: 'chapter', keys: [sec.key] }).catch(() => {});
-  };
-  const saveSummary = async () => {
-    setBusy('summary'); setMsg(null);
-    const r = await call('capstone.summary', { summary });
-    setBusy('');
-    setMsg(r.success ? { ok: 'حُفظ الملخص.' } : { err: r.message });
   };
   // جولات التحسين الباقية من إعداد البرنامج (c.max_revisions، والافتراض MAX_REVISIONS) بعد طرح ما استُهلك (c.revisions)
   const leftRounds = Math.max(0, (c.max_revisions ?? MAX_REVISIONS) - (c.revisions || 0));
@@ -436,6 +461,38 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     if (!ok) setMsg({ err: POPUP_BLOCKED });
   };
 
+  // إشارات التعثر (4د): أعلاها أولوية وحدها، بثلاثة خيارات، تُشتق مما يرسله الخادم (stuck.js). موضعها رأس «ما بقي على وثيقتك» (المرحلة 2)
+  const stuckNode = !editable ? null : (() => {
+    const sig = stuckSignals({ sections: d.sections, checks: d.checks, card: d.card }).find((x) => !dismissed.includes(x.key) && !x.chapter?.outside);
+    if (!sig) return null;
+    const ex = den.examples !== 'adjacent' && d.examples?.doc !== false ? examplesFor(me?.participant?.sector, d.examples?.sectors ?? null, d.examples?.context ?? null)[0] : null;
+    return (
+      <section className="stuck cp-stuck" aria-labelledby="stuck-h" data-stuck={sig.kind}>
+        <h3 id="stuck-h">تحتاج توجيهًا؟</h3>
+        <p><b>{sig.title}</b>{sig.detail && <small className="muted"> {isoLtr(sig.detail)}</small>}</p>
+        <div className="row">
+          <button type="button" className="btn gold sm" onClick={() => openSection(sig.chapter.id)}>افتح «{sig.chapter.title}»</button>
+          {ex && <button type="button" className="btn ghost sm" onClick={() => openCapstoneDoc(exampleDoc(ex))}>اعرض المثال</button>}
+          <button type="button" className="btn ghost sm" onClick={() => setAsk({ chapterTitle: sig.chapter.title, detail: sig.kind === 'check' ? sig.title : null, dimension: sig.chapter.dimension })}>اطلب استشارة خبير</button>
+          <button type="button" className="link small" onClick={() => { const n = [...dismissed, sig.key]; setDismissed(n); saveDismissed(n); }}>ليس الآن</button>
+        </div>
+      </section>
+    );
+  })();
+  // زر التقديم والإجراء اللاصق على الهاتف بقاعدة واحدة: جاهزة بلا إقرار تنقل التركيز إلى الإقرار، وجاهزة تفتح التأكيد،
+  // وغير جاهزة تنتقل إلى رأس «ما بقي على وثيقتك» حيث سبب المنع
+  const trySubmit = () => {
+    if (d.can_submit && !attest) { setMsg({ err: 'أكّد الإقرار أولًا', attest: true }); const a = document.getElementById('cp-attest'); a?.scrollIntoView?.({ block: 'center' }); a?.focus(); }
+    else if (d.can_submit) { setAskSubmit(true); document.getElementById('cp-act')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); }
+    else { document.getElementById('cp-tasks-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); document.getElementById('cp-submit-why')?.focus({ preventScroll: true }); }
+  };
+  // الإجراء الرئيس الواحد على الهاتف (المرحلة 2): «تابع: الفصل التالي» ثم «قدّم الوثيقة» حين تجهز، ذهبي حين يمكن فعله.
+  // الفصل التالي من مصدر الخط نفسه (continueOf)، والجاهزية من الخادم (can_submit)
+  const nextSec = editable ? continueOf(d.sections) : null;
+  const stickyAct = !editable ? null : d.can_submit || !nextSec
+    ? <button type="button" className={`btn ${d.can_submit ? 'gold' : 'ghost'} sm sp-act`} data-testid="cp-sticky-act" data-act="submit" aria-describedby={!d.can_submit ? 'cp-submit-why' : undefined} disabled={!!busy} onClick={trySubmit}>{DOC_TERMS_AR.submitNow}</button>
+    : <button type="button" className="btn gold sm sp-act" data-testid="cp-sticky-act" data-act="next" disabled={!!busy} onClick={() => openSection(nextSec.id)}>{continueAr(nextSec)}: {nextSec.title}</button>;
+
   return (
     <TermLevels.Provider value={manifestOf(d).levels}>
     <div className="page capstone">
@@ -454,6 +511,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
             {d.scope_title ? <b>{d.scope_title}</b> : 'وثيقة مبادرتك'}
             {d.track?.title ? <> · {d.track.title}</> : null}
           </p>
+          {/* الرقم الرئيس الواحد (المرحلة 2): الفصول الأساسية المنجزة من نموذج التقدم الواحد، والجاهزية ثانوية في الحلقة */}
+          {progress.total > 0 && <p className="cp-progress" data-testid="cp-progress"><b>{progressAr(progress)}</b><span className="bar" aria-hidden="true"><i style={{ '--p': progress.done / progress.total }} /></span></p>}
           {lensLine(d.sections) && <p className="small muted cp-lensline" data-lens-line>{lensLine(d.sections)}</p>}
           <ol className="cp-flow">
             {steps.map(([k, t], i) => {
@@ -464,11 +523,11 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           </ol>
         </div>
         <div className="cp-hero-side">
-          <Meter value={d.readiness} min={d.ready_min} />
+          {/* الجاهزية مقياس ما قبل القرار: بعده تبقى الدرجة وحدها، فلا تجاور 92٪ درجة 71 */}
+          {readinessShown(c.status) && <Meter value={d.readiness} min={d.ready_min} />}
           <span className={`chip ${stage ? stage.tone : STATUS_CHIP[c.status] || ''}`} data-testid="cp-stage" data-stage={stage?.key} aria-label={`حالة الوثيقة: ${stage ? stage.label : c.status_title}`}>{stage ? stage.label : c.status_title}</span>
           {stage?.appeal_label && <span className="chip warn" data-testid="cp-appeal-chip">{stage.appeal_label}</span>}
           {c.status !== 'approved' && <GuidanceButton className="btn ghost sm cp-guidance" badge guidance={me.guidance} context="capstone" consultTitle="استشارة لمبادرتك" open={gdOpen} onOpenChange={(o) => { setGdOpen(o); if (!o) setAsk(null); }} focus={ask} />}
-          <small>اكتمل {done} من {countAr(req.length, 'فصل واحد', 'فصلين', 'فصول', 'فصلًا')}</small>
           {/* تحميل ظاهر في كل الحالات بنص الحالة (capstoneStage.download)، والباقي في «المزيد» */}
           {/* منطقة إعلان واحدة لتقدم التحميل ونتيجته، بدل aria-live مكرر على كل زر */}
           <p className="sr-only" role="status" aria-live="polite" data-testid="cp-download-status">{pdfNote || (msg?.download ? msg.ok : '')}</p>
@@ -516,6 +575,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       {c.status === 'submitted' && (
         <div className="card cp-review" data-testid="under-review">
           <p>{CAPSTONE_UNDER_REVIEW_AR}</p>
+          {/* توقع القرار من مهلة المراجع في إعداد البرنامج (capstoneStage.expect)، وبلا إعداد لا سطر */}
+          {stage?.expect && <p className="small" data-testid="decision-expect">{stage.expect}</p>}
           {c.can_withdraw && (<>
             <small className="muted">{CAPSTONE_WITHDRAW_AR.hint}</small>
             {askWithdraw
@@ -556,24 +617,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       {c.status === 'approved' && c.core_update && <CoreUpdate state={c.core_update} onDone={(r) => setD(r)} />}
       {/* الحساب التجريبي: المتابعة تُفتح للعرض بلا اعتماد (الخادم يحسبه له وحده ولا يخزّنه)، والشاشة تسمها «للعرض» */}
       {(c.status === 'approved' || me.participant.is_demo) && <Tracking owner={me.participant.id} />}
-      {/* إشارات التعثر (4د): أعلاها أولوية وحدها، بثلاثة خيارات. تُشتق مما يرسله الخادم (stuck.js) */}
-      {editable && (() => {
-        const sig = stuckSignals({ sections: d.sections, checks: d.checks, card: d.card }).find((x) => !dismissed.includes(x.key) && !x.chapter?.outside);
-        if (!sig) return null;
-        const ex = den.examples !== 'adjacent' && d.examples?.doc !== false ? examplesFor(me?.participant?.sector, d.examples?.sectors ?? null, d.examples?.context ?? null)[0] : null;
-        return (
-          <section className="card stuck" aria-labelledby="stuck-h" data-stuck={sig.kind}>
-            <h3 id="stuck-h">تحتاج توجيهًا؟</h3>
-            <p><b>{sig.title}</b>{sig.detail && <small className="muted"> {isoLtr(sig.detail)}</small>}</p>
-            <div className="row">
-              <button type="button" className="btn gold sm" onClick={() => openSection(sig.chapter.id)}>افتح «{sig.chapter.title}»</button>
-              {ex && <button type="button" className="btn ghost sm" onClick={() => openCapstoneDoc(exampleDoc(ex))}>اعرض المثال</button>}
-              <button type="button" className="btn ghost sm" onClick={() => setAsk({ chapterTitle: sig.chapter.title, detail: sig.kind === 'check' ? sig.title : null, dimension: sig.chapter.dimension })}>اطلب استشارة خبير</button>
-              <button type="button" className="link small" onClick={() => { const n = [...dismissed, sig.key]; setDismissed(n); saveDismissed(n); }}>ليس الآن</button>
-            </div>
-          </section>
-        );
-      })()}
+      {/* إشارات التعثر انتقلت إلى رأس «ما بقي على وثيقتك» (stuckNode، المرحلة 2) */}
       {/* المدخل العام: المحادثة نفسها داخل درج «التوجيه والإرشاد» في الرأس حين تكون البوابة مفتوحة، وسطر السبب حين يستطيع المشارك فتحها */}
       {c.status !== 'approved' && access.kind === 'line' && access.reason !== 'start' && <AssistantContext.Provider value={assistant}><GateLine /></AssistantContext.Provider>}
       {/* انتهت مهلة رابط الراعي (حالة مشتقة من الخادم): سطر للمشارك، والمدير يعيد الدعوة أو يعتمد (تصور المرحلة 2، 2.3) */}
@@ -582,8 +626,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         ? <div className="alert info cp-alert">{SPONSOR_EXPIRED_PARTICIPANT_AR}.</div>
         : <div className="alert info cp-alert">قبل {doerAr(c.review?.by)} وثيقتك، وأُرسل طلب التأييد إلى راعيها{c.sponsor?.name ? ` ${c.sponsor.name}` : ''}. تُعتمد حين يؤيدها.</div>)}
 
-      {/* ما المبادرة؟ مفتوحة لمن لم يسمّ مبادرته بعد، ومطوية بعدها (anatomy.json) */}
-      <Meaning scope={d.scope} open={!d.initiative} onHandbook={onHandbook} />
+      {/* ما المبادرة؟ مفتوحة لمن لم يسمّ مبادرته بعد، ومطوية بعدها (anatomy.json). بعد التقديم تنتقل مطوية إلى المراجع أسفل الصفحة */}
+      {editable && <Meaning scope={d.scope} open={!d.initiative} onHandbook={onHandbook} />}
 
       {/* اكتشاف المبادرة (4ج): قبل البطاقة وحدها، حين لا اسم للمبادرة ولم تُسلَّم البطاقة بعد. ناتجه مسودة البطاقة نفسها */}
       {(() => {
@@ -606,9 +650,63 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         </div>
       )}
       <div className="cp-live">
-        <Spine sections={d.sections} checks={d.checks} card={d.card} status={c.status} busy={busy === 'summary'} fresh={fresh} onOpen={openSection} onHandbook={onHandbook} />
+        <Spine sections={d.sections} checks={d.checks} card={d.card} status={c.status} sponsor={hasSponsor} fresh={fresh} summary={summaryNode} action={stickyAct} onOpen={openSection} onHandbook={onHandbook} />
 
         <aside className="cp-side cp-live-main">
+          {/* «ما بقي على وثيقتك» (المرحلة 2): القائمة الواحدة، ورأسها سبب المنع من الخادم أو «جاهزة للتقديم» */}
+          {editable && (
+            <TaskList tasks={d.tasks} sections={openSecs} onOpen={openSection} onProfile={onEditProfile}
+              head={(
+                <div className="cp-left-head" data-testid="before-submit">
+                  {/* لا زر معطل بلا سبب ظاهر: سبب canSubmit نفسه رأس القائمة، وزر التقديم بعدها يشير إليه (aria-describedby) */}
+                  {!d.can_submit && <p className="alert warn small cp-blocker" role="status" id="cp-submit-why" tabIndex={-1} data-testid="submit-blocker">{d.blocker || 'لا تُقدَّم الوثيقة الآن.'}</p>}
+                  {before.ready && <p data-testid="before-ready"><b>{DOC_READY_AR}</b></p>}
+                  {/* بلا قائمة مهام من الخادم: ما بقي بأسمائه من القاعدة نفسها (beforeSubmit) */}
+                  {!before.ready && !d.tasks && before.left.length > 0 && <p data-testid="before-left">بقي: {before.left.join('، ')}</p>}
+                </div>
+              )}
+              lead={stuckNode}
+              tail={(
+            <details className="cp-left-checks" data-testid="doc-checks" open={failingShown > 0 && !d.tasks ? true : undefined}>
+              <summary>{checksTitle}{failingShown > 0 && den.checks !== 'blocking' ? <small className="muted"> ({failingShown} فحص مفتوح)</small> : null}</summary>
+              <p className="muted small">{checksHint}</p>
+              {checksList}
+            </details>
+              )} />
+          )}
+          {/* فحوص الاتساق: بعد التقديم بطاقة كما كانت، وقبله مطوية في ذيل «ما بقي على وثيقتك» (المرحلة 2) */}
+          {!editable && (
+            <section className="card">
+              <h3>{checksTitle}</h3>
+              <p className="muted small">{checksHint}</p>
+              {checksList}
+            </section>
+          )}
+          <section className="card cp-act" id="cp-act">
+            {/* سطر واحد لموقع الوثيقة من النتيجة: الوزن في الصيغة القائمة، والشرط في المركّبة (كان السطران يكرران الوزن) */}
+            {d.project_weight != null ? <p className="small muted" data-testid="project-weight">وزن وثيقتك في نتيجتك {fmtPct(d.project_weight)}</p>
+              : docRoleAr(d.pass?.formula, d.project_weight) && <p className="small muted" data-testid="doc-role">{docRoleAr(d.pass?.formula, d.project_weight)}</p>}
+            {/* نتيجة التقديم وما حوله تُعلن لقارئ الشاشة: الخطأ تنبيه فوري، والنجاح حالة مهذبة */}
+            {msg?.err && !msg.download && <div className="alert err" role="alert" id="cp-act-err" data-testid="act-err">{msg.err}</div>}
+            {msg?.ok && !msg.submitted && !msg.download && <div className="alert ok" role="status">{msg.ok}</div>}
+            {editable && (
+              <>
+                <label className="row small" data-testid="attest"><input type="checkbox" id="cp-attest" checked={attest} aria-invalid={msg?.attest && !attest ? true : undefined} aria-describedby={msg?.attest && !attest ? 'cp-act-err' : undefined} onChange={(e) => setAttest(e.target.checked)} /> {AUTHENTICITY_AR}</label>
+                <button className={`btn ${d.can_submit ? 'gold' : 'ghost cp-submit-off'} block`} disabled={!!busy} aria-disabled={!d.can_submit || undefined} aria-describedby={!d.can_submit ? 'cp-submit-why' : undefined} onClick={trySubmit}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
+                {askSubmit && <AskInline text={submitAskText} yes="قدّم الوثيقة" busy={busy === 'submit'} onYes={submit} onNo={() => setAskSubmit(false)} testid="submit-ask" />}
+                {d.can_submit && <small className="muted">بعد التقديم تُقفل الفصول حتى يرد المستشار{hasSponsor ? '، ثم يؤيدها راعيها' : ''}.</small>}
+              </>
+            )}
+            {/* الملفات والتحميل في «المزيد» (المرحلة 1 من تصور سهولة الاستخدام): باقية كلها، والزر الأساسي «قدّم» وحده ظاهر */}
+            <details className="cp-more" data-testid="export-more" open={!editable || undefined}>
+              <summary>المزيد: الملفات والتحميل</summary>
+              <button className="btn ghost block" disabled={!!busy} onClick={() => view()}>{busy === 'doc' ? 'لحظة…' : 'ملف العمل الكامل'}</button>
+              <button className="btn ghost block" disabled={!!busy} onClick={() => view('institutional')}>{busy === 'inst' ? 'لحظة…' : (d.doc_form?.name || 'الوثيقة المؤسسية')}</button>
+              <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('institutional')}>{busy === 'pdf-inst' ? pdfNote || 'لحظة…' : docDownloadAr(d.doc_form?.name || 'الوثيقة المؤسسية')}</button>
+              <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('working')}>{busy === 'pdf' ? pdfNote || 'لحظة…' : WORKING_DOWNLOAD_AR}</button>
+            </details>
+          </section>
+
           {recent.length > 0 && (
             <section className="card" aria-labelledby="cp-recent-h">
               <h3 id="cp-recent-h">آخر ما تغيّر في وثيقتك</h3>
@@ -617,26 +715,10 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
               ))}</ul>
             </section>
           )}
-          <section className="card">
-            <h3>{den.checks === 'blocking' ? 'ما يلزم قبل التسليم' : 'فحوص الاتساق'}</h3>
-            <p className="muted small">{den.checks === 'blocking' ? 'هذه وحدها تمنع تقديم الوثيقة، وكل منها يظهر أيضًا على فصله في الخط.' : 'يفحص النظام اتساق الفصول كلما فتحت الصفحة، وكل فحص مفتوح يظهر على فصله في الخط.'}</p>
-            <ul className="cp-checks">
-              {shownChecks.map((x) => {
-                const ch = !x.ok && editable ? d.sections.find((sec) => (CHECK_CHAPTERS[x.key] || []).includes(sec.key)) : null;
-                return (
-                  <li key={x.key} className={x.ok ? 'ok' : 'no'}><b><Annotated text={x.title} />{x.blocking && <span className="chip bad"> إلزامي</span>}</b>{x.blocking && !x.ok && <small>لا تُقدَّم الوثيقة قبله.</small>}{x.detail && <small>{isoLtr(x.detail)}</small>}
-                    {ch && <button type="button" className="link small" onClick={() => setAsk({ chapterTitle: ch.title, detail: x.title, dimension: ch.dimension })}>اسأل خبيرًا</button>}
-                  </li>
-                );
-              })}
-              {!shownChecks.length && <li className="muted">تظهر الفحوص حين تملأ الفصول.</li>}
-            </ul>
-            {failing.length > 0 && den.checks !== 'blocking' && <small className="muted">{failing.length} فحص مفتوح</small>}
-          </section>
 
-          {/* البطاقات الثانوية مطوية تحت الخط (المثال والمسوّغات والملخص)، وتُعرض بكثافة ملف التعريف */}
+          {/* البطاقات الثانوية مطوية تحت الخط (المثال والمسوّغات)، وتُعرض بكثافة ملف التعريف. الملخص التنفيذي صار فصلًا على الخط (المرحلة 2) */}
           <details className="card cp-fold">
-            <summary>ملحقات الوثيقة: {[den.examples !== 'adjacent' && 'مثال محلول', den.case === 'readiness' ? 'جاهزية وثيقتك' : 'مسوّغات المبادرة', 'الملخص التنفيذي'].filter(Boolean).join('، ')}</summary>
+            <summary>ملحقات الوثيقة: {[den.examples !== 'adjacent' && 'مثال محلول', den.case === 'readiness' ? 'جاهزية وثيقتك' : 'مسوّغات المبادرة'].filter(Boolean).join('، ')}</summary>
             <div className="cp-side">
 
           {/* المبادرات المحلولة كاملة: يعرضها أو يحجبها المالك عامةً أو للدفعة، وكل قطاع وحده (examples من الخادم) */}
@@ -674,15 +756,6 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
             </ul>
           </section>
           )}
-
-          <section className="card">
-            <h3 id="cp-summary-h">الملخص التنفيذي</h3>
-            <p className="muted small" id="cp-summary-hint">{den.summary === 'auto' && !c.summary ? 'اقترحناه لك من بطاقة مبادرتك. عدّله إن شئت ثم احفظه.' : 'رسالتك إلى صاحب القرار في فقرة أو فقرتين: المشكلة، والحل، والقيمة، وما تطلبه.'}</p>
-            {summaryLocked && <p className="small muted" data-testid="summary-outside">{CHANGE_REQUEST_AR.locked}</p>}
-            <textarea className="input" rows={6} maxLength={3000} disabled={!editable || summaryLocked} value={summary} onChange={(e) => setSummary(e.target.value)}
-              aria-labelledby="cp-summary-h" aria-describedby="cp-summary-hint" />
-            {editable && !summaryLocked && <button className="btn ghost sm" disabled={!!busy} onClick={saveSummary}>{busy === 'summary' ? 'لحظة…' : 'حفظ الملخص'}</button>}
-          </section>
             </div>
           </details>
 
@@ -690,51 +763,17 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
 
           {(den.panels !== 'after_card' || cardOk) && <ShareCard data={shares} onOpen={() => { setShareOpen(true); window.scrollTo({ top: 0 }); }} />}
 
-          {editable && d.tasks && <TaskList tasks={d.tasks} sections={openSecs} onOpen={openSection} onProfile={onEditProfile} />}
 
-          {editable && (
-            <section className="card stack cp-before" data-testid="before-submit" aria-labelledby="cp-before-h">
-              <h2 id="cp-before-h">قبل الإرسال</h2>
-              {before.ready ? <p data-testid="before-ready"><b>{DOC_READY_AR}</b></p>
-                : before.left.length ? <p data-testid="before-left">بقي: {before.left.join('، ')}</p> : null}
-              <p className="small muted" data-testid="before-readiness">{PROGRESS_TERMS_AR.readiness} {fmtPct(d.readiness)} · يلزم {fmtPct(d.ready_min)} · {READINESS_NOT_QUALITY_AR}</p>
-            </section>
-          )}
-
-          <section className="card cp-act">
-            {d.project_weight != null && <p className="small muted" data-testid="project-weight">وزن وثيقتك في نتيجتك {d.project_weight}%</p>}
-            {docRoleAr(d.pass?.formula, d.project_weight) && <p className="small muted" data-testid="doc-role">{docRoleAr(d.pass?.formula, d.project_weight)}</p>}
-            {msg?.err && !msg.download && <div className="alert err">{msg.err}</div>}
-            {msg?.ok && !msg.submitted && !msg.download && <div className="alert ok">{msg.ok}</div>}
-            {editable && (
-              <>
-                <label className="row small" data-testid="attest"><input type="checkbox" checked={attest} onChange={(e) => setAttest(e.target.checked)} /> {AUTHENTICITY_AR}</label>
-                <button className={`btn ${d.can_submit ? 'gold' : 'ghost cp-submit-off'} block`} disabled={!!busy} aria-disabled={!d.can_submit || undefined} aria-describedby={!d.can_submit ? 'cp-submit-why' : undefined} onClick={() => { if (d.can_submit && !attest) setMsg({ err: 'أكّد الإقرار أولًا' }); else if (d.can_submit) setAskSubmit(true); else document.getElementById('cp-tasks-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{busy === 'submit' ? 'لحظة…' : 'قدّم الوثيقة إلى المستشار'}</button>
-                {askSubmit && <AskInline text={submitAskText} yes="قدّم الوثيقة" busy={busy === 'submit'} onYes={submit} onNo={() => setAskSubmit(false)} testid="submit-ask" />}
-                {/* لا زر معطل بلا سبب ظاهر: سبب canSubmit نفسه تحت الزر بخط مقروء */}
-                {!d.can_submit && <p className="alert warn small cp-blocker" role="status" id="cp-submit-why" data-testid="submit-blocker">{d.blocker || 'لا تُقدَّم الوثيقة الآن.'}</p>}
-                {d.can_submit && <small className="muted">بعد التقديم تُقفل الفصول حتى يرد المستشار{hasSponsor ? '، ثم يؤيدها راعيها' : ''}.</small>}
-              </>
-            )}
-            {/* الملفات والتحميل في «المزيد» (المرحلة 1 من تصور سهولة الاستخدام): باقية كلها، والزر الأساسي «قدّم» وحده ظاهر */}
-            <details className="cp-more" data-testid="export-more" open={!editable || undefined}>
-              <summary>المزيد: الملفات والتحميل</summary>
-              <button className="btn ghost block" disabled={!!busy} onClick={() => view()}>{busy === 'doc' ? 'لحظة…' : 'ملف العمل الكامل'}</button>
-              <button className="btn ghost block" disabled={!!busy} onClick={() => view('institutional')}>{busy === 'inst' ? 'لحظة…' : (d.doc_form?.name || 'الوثيقة المؤسسية')}</button>
-              <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('institutional')}>{busy === 'pdf-inst' ? pdfNote || 'لحظة…' : docDownloadAr(d.doc_form?.name || 'الوثيقة المؤسسية')}</button>
-              <button className="btn ghost block" disabled={!!busy} onClick={() => downloadPdfNow('working')}>{busy === 'pdf' ? pdfNote || 'لحظة…' : WORKING_DOWNLOAD_AR}</button>
-            </details>
-          </section>
 
           <DocJourneyCard />
 
-          <details className="card cp-rubric" open data-testid="doc-rubric">
+          <details className="card cp-rubric" data-testid="doc-rubric">
             <summary>كيف تُقيَّم الوثيقة</summary>
             {den.rubric === 'lines4' ? <>
               <p className="muted small">ما يُنتظر منك في وثيقتك:</p>
               <ul>{LENS.density.rubric_lines.map((x) => <li key={x}><small>{x}</small></li>)}</ul>
             </> : <>
-            <p className="muted small">{d.rubric.length} أبعاد، كل بُعد من 1 إلى {RUBRIC_MAX}. {d.track?.priority ? `أبعاد الإطار ذي الأولوية في مسارك (${dimOf(d.track.priority).short}) وزنها ×${PRIORITY_WEIGHT}.` : 'مستوياتك في الأطر الثلاثة متساوية، فكل الأبعاد بوزن واحد.'} {d.pass?.formula === 2 ? 'درجة الوثيقة مستقلة، ولا تدخل أوزان المنصة.' : <>الدرجة مكوّن «المشروع» في التقييم الختامي {d.project_weight != null ? `بوزن ${d.project_weight}%` : 'بوزنه المعلن في برنامجك'}، ومنه قرار الشهادة.</>}</p>
+            <p className="muted small">{d.rubric.length} أبعاد، كل بُعد من 1 إلى {RUBRIC_MAX}. {d.track?.priority ? `أبعاد الإطار ذي الأولوية في مسارك (${dimOf(d.track.priority).short}) وزنها ×${PRIORITY_WEIGHT}.` : 'مستوياتك في الأطر الثلاثة متساوية، فكل الأبعاد بوزن واحد.'} {d.pass?.formula === 2 ? 'درجة الوثيقة مستقلة، ولا تدخل أوزان المنصة.' : <>الدرجة مكوّن «المشروع» في التقييم الختامي {d.project_weight != null ? `بوزن ${fmtPct(d.project_weight)}` : 'بوزنه المعلن في برنامجك'}، ومنه قرار الشهادة.</>}</p>
             <ul>{d.rubric.map((r) => <li key={r.key}><b>{r.title}{den.rubric === 'weighted' && d.track?.priority === r.dimension ? ` · ×${PRIORITY_WEIGHT}` : ''}</b><small>{r.anchors[3]}</small></li>)}</ul>
             </>}
             {/* المعيار المعلن من اليوم الأول (المرحلة هـ): كل معيار بمستوياته السلوكية الأربعة كما يقيّم بها المراجع */}
@@ -745,6 +784,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
               </div>
             ))}</div>
           </details>
+          {/* بعد التقديم: «ما المبادرة؟» مرجع مطوي هنا، لا بطاقة في أعلى الصفحة */}
+          {!editable && <Meaning scope={d.scope} open={false} onHandbook={onHandbook} />}
         </aside>
       </div>
       <p className="row"><button className="link small" onClick={onBack}>→ رحلتي</button></p>
@@ -821,8 +862,8 @@ function PassCard({ pass, score = null, busy, onResubmit, appealText, setAppealT
       {line && <p className="cp-score" data-testid="doc-score-line"><b>{(score != null && docScoreAr(score, pass.threshold)) || line}</b></p>}
       {line && score == null && pass.below && pass.threshold != null && <p className="small">دون عتبة الاجتياز {pass.threshold}.</p>}
       {resubmit?.allowed && (<>
-        <p className="small" data-testid="right-resubmit">يحق لك إعادة الإرسال مرة واحدة حتى نهاية {dateAr(resubmit.until)}، فتعود الوثيقة إليك لتحسّنها بملاحظات المراجع.</p>
-        <div><button className="btn sm" disabled={!!busy} onClick={onResubmit} data-testid="resubmit">{busy === 'resubmit' ? 'لحظة…' : 'أعد تقديم الوثيقة'}</button></div>
+        <p className="small" data-testid="right-resubmit">يحق لك {DOC_TERMS_AR.resubmit} مرة واحدة حتى نهاية {dateAr(resubmit.until)}، فتعود الوثيقة إليك لتحسّنها بملاحظات المراجع.</p>
+        <div><button className={`btn sm${pass.below ? '' : ' ghost'}`} disabled={!!busy} onClick={onResubmit} data-testid="resubmit">{busy === 'resubmit' ? 'لحظة…' : 'أعد تقديم الوثيقة'}</button></div>
       </>)}
       {appeal && <p className="small" data-testid="appeal-state">{appeal.status === 'open' ? 'تظلمك عند فريق البرنامج.' : `قرار تظلمك: ${appeal.status === 'rescored' ? 'أُعيد تقييم الوثيقة' : 'بقيت الدرجة'}${appeal.note ? `. ${appeal.note}` : ''}`}</p>}
       {!appeal && ar?.allowed && (askAppeal ? (
