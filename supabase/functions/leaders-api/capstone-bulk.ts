@@ -87,6 +87,7 @@ async function rolesOf(actor: BulkActor, ids: string[]) {
 async function eligibility(actor: BulkActor, action: string, items: Item[]) {
   const skipped: Skip[] = [];
   let pool = items;
+  let roles: Map<string, any> | null = null;
   if (actor.kind === 'xp') {
     // journey-guard: xp.capstones-bulk خارج XP_NO_JOURNEY، فيرفض الموجّه من لا خدمة رحلة له قبل الوصول هنا
     // نطاق المبادرات (فرق الخبراء، المرحلة 1): مشاركوه وفريق دفعاته المفعّلة، والأدوار للمجموعة كلها بحساب مجمّع واحد.
@@ -94,11 +95,12 @@ async function eligibility(actor: BulkActor, action: string, items: Item[]) {
     const { myTeamParticipantIds, notDeciderAr } = await import('./advisor.ts');
     const mine = new Set(await myTeamParticipantIds(actor.expert.id));
     const inScope = items.filter((x) => mine.has(x.id) || (skipped.push({ id: x.id, name: null, reason: 'forbidden' }), false));
-    const roles = await rolesOf(actor, inScope.map((x) => x.id));
+    const got = await rolesOf(actor, inScope.map((x) => x.id));
+    roles = got;
     pool = inScope.filter((x) => {
-      const r = roles.get(x.id)?.role ?? null;
+      const r = got.get(x.id)?.role ?? null;
       if (canDecide(r)) return true;
-      skipped.push({ id: x.id, name: r ? x.name : null, reason: r ? 'not_decider' : 'forbidden', ...(r ? { why: notDeciderAr(roles.get(x.id)) } : {}) });
+      skipped.push({ id: x.id, name: r ? x.name : null, reason: r ? 'not_decider' : 'forbidden', ...(r ? { why: notDeciderAr(got.get(x.id)) } : {}) });
       return false;
     });
   }
@@ -142,7 +144,7 @@ async function eligibility(actor: BulkActor, action: string, items: Item[]) {
       eligible.push(x); people.set(x.id, ps.get(x.id));
     }
   }
-  return { eligible, skipped, people };
+  return { eligible, skipped, people, roles };
 }
 
 const ACTION_AUDIT: Record<string, string> = { remind: 'capstone.bulk-remind', assign_reviewer: 'capstone.bulk-assign-reviewer', approve: 'capstone.bulk-approve' };
@@ -159,7 +161,7 @@ export async function bulk(actor: BulkActor, b: Body) {
   if (actor.kind === 'xp' && !BULK_XP_ACTIONS.includes(action as any)) throw new Fail('إسناد المراجع للإدارة وحدها', 400, 'bad_action');
   if (action === 'assign_reviewer' && !isUuid(String(b.expert_id || ''))) throw new Fail('اختر المراجع');
   const items = await targets(actor, b);
-  const { eligible, skipped, people } = await eligibility(actor, action, items);
+  const { eligible, skipped, people, roles } = await eligibility(actor, action, items);
   if (b.dry !== false) {
     // optional-exempt: عدد المبادرات المحددة للمعاينة، لا عدّ نشاط ولا ورشة
     return { success: true, op: action, count: items.length, eligible: eligible.length, names: eligible.slice(0, BULK_NAMES_MAX).map((x) => x.name || '—'), skipped };
@@ -172,8 +174,8 @@ export async function bulk(actor: BulkActor, b: Body) {
   if (offset === 0) for (const s of skipped.filter((x) => x.reason === 'forbidden')) failed.push({ id: s.id, name: null, error: 'ليست من مشاركيك', code: 403 });
   // يطّلع ولا يقرّر: 403 not_decider لكل بند في التنفيذ (مرة)، ولا يُمس
   if (offset === 0) for (const s of skipped.filter((x) => x.reason === 'not_decider')) failed.push({ id: s.id, name: s.name, error: s.why || NOT_DECIDER_AR.reviewer, code: 403 });
-  // المستشار: يُعاد فحص الدور قبل الفعل بحساب مجمّع واحد للنافذة (initiativeRolesFor)، ثم بوابة القرار لكل بند على الخريطة
-  const windowRoles = actor.kind === 'xp' ? await rolesOf(actor, window.map((x) => x.id)) : null;
+  // المستشار: بوابة القرار لكل بند على خريطة الأدوار المحسوبة في هذا الطلب نفسه (eligibility)، فلا يُعاد حلّ الأدوار للنافذة مرة ثانية
+  const windowRoles = actor.kind === 'xp' ? roles : null;
   let done = 0, stillEligible = 0;
   for (const x of window) {
     const p = people.get(x.id);

@@ -119,6 +119,8 @@ export async function cohortTeam(b: Body, a?: Admin) {
       team_enabled: !!c.team_enabled, roles_ready: st.rolesReady, deputy: dep ? { expert_id: dep.expert_id, approved: !!dep.deputy_approved_at } : null },
     rows: rows.map((r) => ({ ...r, expert: view(byId.get(r.expert_id)), serves_here: served[r.expert_id] || 0,
       decides_for: decidesFor(r), sees: open ? st.members.length : decidesFor(r),
+      // قبل التفعيل: ما سيراه بعده، ليعرف المدير حجم التغيير
+      ...(open || c.is_default ? {} : { would_see: st.members.length }),
       // من أسند الدور ومن اعتمده: بريد، للمحرر وحده
       ...(writer && raw.get(r.expert_id)?.team_role === 'deputy' ? { deputy_assigned_by: raw.get(r.expert_id).deputy_assigned_by || null, deputy_approved_by: raw.get(r.expert_id).deputy_approved_by || null } : {}) })),
     groups: st.groups.map((g: any) => ({ id: g.id, name: g.name, advisor_expert_id: g.advisor_expert_id || null, count: st.members.filter((m: any) => m.group_id === g.id).length })),
@@ -236,14 +238,16 @@ export async function teamAdd(a: Admin, b: Body) {
   const now = new Date().toISOString();
   if (teamRole === 'deputy' && before?.team_role !== 'deputy') await writeRole(a, c, before || { expert_id: e.id, team_role: 'reviewer' }, 'deputy');
   if (teamRole === 'reviewer' && before?.team_role === 'deputy') await writeRole(a, c, before, 'reviewer');
-  if (scope === 'advisor' && c.advisor_expert_id !== e.id) await onLeadChange(a, c, e.id);
+  // آثار تغيير القائد أو خبير المجموعة على النائب بعد نجاح الكتابة وحده، بالصف السابق c (كما في cohortSave)
+  const prevCohort = { ...c };
   if (scope === 'advisor') must(await db.from('cohorts').update({ advisor_expert_id: e.id, updated_at: now }).eq('id', c.id), 'تعذّر تعيين المستشار');
-  if (scope === 'group') await onGroupAdvisorSet(a, c, e.id);
+  if (scope === 'advisor' && prevCohort.advisor_expert_id !== e.id) await onLeadChange(a, prevCohort, e.id);
   if (scope === 'group') must(await db.from('cohort_groups').update({ advisor_expert_id: e.id }).eq('id', group.id).eq('cohort_id', c.id), 'تعذّر تعيين خبير المجموعة');
+  if (scope === 'group') await onGroupAdvisorSet(a, c, e.id);
   // الوثائق المقدَّمة التي صار لها مراجع بهذا التعيين يصله عنها «بانتظار مراجعتك» مرة (renotifyOrphans). كان يُرسل من إعدادات
   // الدفعة وحدها، فالتعيين من «الفريق والمجموعات» أو من صفحة الجهة لا يُبلغ المراجع بما ينتظره (طلب المالك 2026-11-30)
   if (scope === 'advisor' || scope === 'group') await renotifyAfterAssign(c.id, e.id);
-  await audit('admin', a.email, 'team.add', 'cohorts', c.id, scope === 'advisor' ? { advisor_expert_id: c.advisor_expert_id || null } : scope === 'group' ? { group: group.id, advisor_expert_id: group.advisor_expert_id || null } : null,
+  await audit('admin', a.email, 'team.add', 'cohorts', c.id, scope === 'advisor' ? { advisor_expert_id: prevCohort.advisor_expert_id || null } : scope === 'group' ? { group: group.id, advisor_expert_id: group.advisor_expert_id || null } : null,
     { expert_id: e.id, role, scope, group: group?.id || null, invited: !!invite, ...(teamRole ? { team_role: teamRole } : {}) });
   // إعلام الخبير القائم بتكليف جديد عليه (المرحلة 2)، مرة لكل تغيير فعلي: إعادة الإضافة بالنطاق نفسه لا ترسل شيئًا.
   // تعذّر البريد لا يُسقط التكليف المحفوظ، ويُقال للمدير
@@ -348,8 +352,9 @@ export async function orgAssign(a: Admin, b: Body) {
   const changed: string[] = [];
   for (const x of plan) {
     if (x.change === 'same') continue;
-    await onLeadChange(a, cohorts.find((c) => c.id === x.id), e.id);
+    const prev = { ...cohorts.find((c) => c.id === x.id) };
     must(await db.from('cohorts').update({ advisor_expert_id: e.id, updated_at: now }).eq('id', x.id), 'تعذّر تعيين المحكّم');
+    await onLeadChange(a, prev, e.id);
     must(await db.from('cohort_experts').upsert({ cohort_id: x.id, expert_id: e.id, added_by: a.email }, { onConflict: 'cohort_id,expert_id', ignoreDuplicates: true }), 'تعذّر الإضافة إلى الفريق');
     await audit('admin', a.email, 'team.org-advisor', 'cohorts', x.id, { advisor_expert_id: x.current?.id || null }, { advisor_expert_id: e.id, organization_id: org.id });
     changed.push(x.id);
@@ -631,8 +636,16 @@ export async function teamEnable(a: Admin, b: Body) {
   if (c.is_default && on) throw new Fail('الدفعة المفتوحة لا يطّلع فريقها على المبادرات', 409, 'default_cohort');
   if (!('team_enabled' in c)) throw pending();
   if (!!c.team_enabled === on) return { success: true, unchanged: true, team_enabled: on };
+  // قرار المالك 1.1: قبل التفعيل يرى المدير كم خبيرًا يكسب الاطلاع وعلى كم مشاركًا، ولا يُفعَّل إلا بتأكيد صريح
+  let scale: { gaining: number; participants: number } | null = null;
+  if (on) {
+    const view: any = await cohortTeam({ cohort_id: c.id });
+    const participants = Number(view.rows[0]?.would_see ?? 0) || (await cohortState(c)).members.length;
+    scale = { gaining: view.rows.filter((r: any) => (r.decides_for || 0) < participants).length, participants };
+    if (b.preview === true || b.confirm !== true) return { success: true, preview: true, needs_confirm: true, ...scale };
+  }
   const r: any = await db.from('cohorts').update({ team_enabled: on, updated_at: new Date().toISOString() }).eq('id', c.id);
   if (r.error) { if (missingColumn(r.error)) throw pending(); throw new Fail('تعذّر حفظ التفعيل', 503, 'busy'); }
-  await audit('admin', a.email, 'team.enable', 'cohorts', c.id, { team_enabled: !!c.team_enabled }, { team_enabled: on });
+  await audit('admin', a.email, 'team.enable', 'cohorts', c.id, { team_enabled: !!c.team_enabled }, { team_enabled: on, ...(scale || {}) });
   return { success: true, team_enabled: on };
 }

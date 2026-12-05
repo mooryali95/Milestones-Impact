@@ -388,12 +388,16 @@ export async function myTeamParticipantIds(expertId: string, own?: string[]): Pr
   const mine = allCohorts.filter((c: any) => teamOpen(c) && (c.advisor_expert_id === expertId || member.has(c.id)));
   if (!mine.length) return base;
   const orgs = [...new Set(mine.map((c: any) => c.organization_id).filter(Boolean))] as string[];
-  const [enrollments, candidates] = await Promise.all([
-    all((f, t) => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('id').range(f, t)).catch(busy),
+  // التسجيلات المعنية وحدها لا الجدول كله: من سُجّل في دفعات فريقه ومرشحو جهاتها، ثم تسجيلاتهم كلها لـ pickCohort
+  const ENR = 'participant_id, cohort_id, status, created_at';
+  const [inMine, candidates] = await Promise.all([
+    allFor(mine.map((c: any) => c.id), () => db.from('enrollments').select(ENR).order('id'), 'cohort_id').catch(busy),
     orgs.length
       ? all((f, t) => listed(db.from('participants').select('id, organization_id')).in('organization_id', orgs).order('id').range(f, t)).catch(busy)
       : Promise.resolve([] as any[]),
   ]);
+  const who = [...new Set([...inMine.map((x: any) => x.participant_id), ...candidates.map((x: any) => x.id)])] as string[];
+  const enrollments = who.length ? await allFor(who, () => db.from('enrollments').select(ENR).order('id')).catch(busy) : [];
   return [...new Set([...base, ...advisorCohortParticipantIds(mine, allCohorts, enrollments, candidates)])];
 }
 
@@ -435,7 +439,8 @@ export async function initiativeRoleOf(e: any, p: { id: string; organization_id?
 /** سبب منع القرار لمن يطّلع ولا يقرّر (labels.js) */
 export function notDeciderAr(x: InitiativeRole | null | undefined): string {
   if (!x?.role) return OUT_OF_SCOPE_AR;
-  if (x.role === 'deputy') return NOT_DECIDER_AR.deputy;
+  // انتظار الاعتماد لا يُقال إلا حيث يقرّر النائب لو اعتُمد: مشارك على مستوى الدفعة
+  if (x.role === 'deputy' && x.via === 'cohort') return NOT_DECIDER_AR.deputy;
   if (x.role === 'deputy_approved' && x.via === 'group') return NOT_DECIDER_AR.group;
   if (x.lead_of_group) return NOT_DECIDER_AR.lead_group;
   // من يقرّر فعلًا: خبير المجموعة أو المشرف العام، و«قائد الفريق» حين يكون القرار على مستوى الدفعة وحده

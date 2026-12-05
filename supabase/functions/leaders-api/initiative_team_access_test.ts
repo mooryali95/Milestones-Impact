@@ -125,6 +125,8 @@ Deno.test('بوابة القرار: عضو الاطلاع والنائب غير 
   assertEquals(await codeOf(V.decisionGate(w.ex(OUT), w.p(P1))), '403:bad_request');
   const w2 = world({ deputy: { team_role: 'deputy', deputy_assigned_by: 'a@example.test' } });
   try { await V.decisionGate(w2.ex(DEP), w2.p(P1)); assert(false); } catch (e) { assertEquals((e as Error).message, NOT_DECIDER_AR.deputy); }
+  // النائب غير المعتمد لمشارك في مجموعة لها خبير: الرسالة رسالة المجموعة، لا «بانتظار الاعتماد»
+  try { await V.decisionGate(w2.ex(DEP), w2.p(P2)); assert(false); } catch (e) { assertEquals((e as Error).message, NOT_DECIDER_AR.group); }
 });
 
 Deno.test('مسارات القرار: xp.capstone-review و-update يردان not_decider لعضو الاطلاع، ويمرّان للنائب المعتمد، والمنسق 403', async () => {

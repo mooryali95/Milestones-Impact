@@ -81,9 +81,14 @@ async function computed(scope: ListScope, legacy: boolean) {
   // فشل مغلق: تعذّر المقرِّر أو العضوية يرمي 503، ولا تُعرض مبادرات بلا دور معروف
   let roles: Map<string, any> | null = null;
   if (scope.kind === 'xp') {
-    if (!adv) throw new Fail('تعذّر قراءة المبادرات الآن، حاول بعد قليل', 503, 'busy');
-    const { rolesFromResolved, teamMembershipsOf } = await import('./advisor.ts');
-    roles = rolesFromResolved(scope.expertId, adv, (await teamMembershipsOf({ expertId: scope.expertId })).rows);
+    // الفشل المغلق لما أضافه نطاق الفريق وحده: من كل صفوفه من نطاقه القديم (myParticipantIds) يعود للمسار المتدهور
+    // كما كان (المراجع مجهول، بلا my_role)، فلا يُفرغ تعذّر عابر «مبادراتي» لخبير لا تمسه الميزة
+    const teamAdded = base.some((p) => !ownIds?.has(p.id));
+    if (!adv && teamAdded) throw new Fail('تعذّر قراءة المبادرات الآن، حاول بعد قليل', 503, 'busy');
+    if (adv) {
+      const { rolesFromResolved, teamMembershipsOf } = await import('./advisor.ts');
+      roles = rolesFromResolved(scope.expertId, adv, (await teamMembershipsOf({ expertId: scope.expertId })).rows);
+    }
   }
   // إعداد البرنامج لمن قد يكون «بانتظار الراعي»، بالدفعة التي عرفها resolveAdvisors (لا قراءة لكل صف)
   const cohortOfRow = adv ? new Map([...adv.entries()].filter(([, a]) => a.cohort !== undefined).map(([id, a]) => [id, a.cohort])) : null;

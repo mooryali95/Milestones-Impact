@@ -141,16 +141,20 @@ Deno.test('أدوار الفريق: قبل الترحيل migration_pending في
 
 Deno.test('أدوار الفريق: التفعيل للمحرر بتدقيق team.enable، والدفعة المفتوحة لا تُفعَّل، والعرض يحمل الدور الظاهر والنائب', async () => {
   const { tables } = world({ team: [{ expert_id: LEAD }, { expert_id: DEP, team_role: 'deputy', deputy_assigned_by: 'x@example.test' }, { expert_id: REV }, { expert_id: GRP }] });
-  await TM.teamEnable(ADMIN, { cohort_id: C, enabled: true });
+  const pv: any = await TM.teamEnable(ADMIN, { cohort_id: C, enabled: true });
+  assertEquals([pv.preview, pv.needs_confirm, tables.cohorts[0].team_enabled], [true, true, false]);
+  assert(typeof pv.gaining === 'number' && typeof pv.participants === 'number');
+  assertEquals(audits(tables, 'team.enable').length, 0);
+  await TM.teamEnable(ADMIN, { cohort_id: C, enabled: true, confirm: true });
   assertEquals(tables.cohorts[0].team_enabled, true);
-  assertEquals(audits(tables, 'team.enable')[0].after, { team_enabled: true });
+  assertEquals(audits(tables, 'team.enable')[0].after, { team_enabled: true, gaining: pv.gaining, participants: pv.participants });
   const view: any = await TM.cohortTeam({ cohort_id: C }, ADMIN);
   assertEquals(view.rows.map((r: any) => r.display_role), ['lead', 'deputy', 'group', 'reviewer']);
   assertEquals(view.cohort.deputy, { expert_id: DEP, approved: false });
   assertEquals(view.cohort.roles_ready, true);
   assertEquals(view.rows.find((r: any) => r.expert_id === DEP).deputy_assigned_by, 'x@example.test');
   tables.cohorts.push({ id: U(2), name: 'المفتوحة', status: 'open', is_default: true, advisor_expert_id: null, team_enabled: false });
-  assertEquals(await codeOf(TM.teamEnable(ADMIN, { cohort_id: U(2), enabled: true })), '409:default_cohort');
+  assertEquals(await codeOf(TM.teamEnable(ADMIN, { cohort_id: U(2), enabled: true, confirm: true })), '409:default_cohort');
 });
 
 Deno.test('حفظ الدفعة بالفريق: فرق لا استبدال، الأدوار تنجو، والنائب لا يُحذف (kept_deputy)، وتدقيق before وafter', async () => {
