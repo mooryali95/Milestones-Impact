@@ -1,0 +1,26 @@
+import { describe, it, expect } from 'vitest';
+import { diffSnapshots, formatDiff } from '../db/snapshot-diff.mjs';
+
+const base = `-- head\n-- as-of migration: 20261201000000_a\n\ncreate table if not exists leaders.x (\n  id int\n);\n\nrevoke all on function public.f() from public, anon, authenticated, service_role;\ngrant execute on function public.f() to service_role;\n`;
+
+describe('مقارن اللقطة (OPS-04)', () => {
+  it('لا فرق إذا اختلف سطر as-of وحده', () => {
+    const d = diffSnapshots(base, base.replace('20261201000000_a', '20261205000000_b'));
+    expect(d.onlyCommitted).toEqual([]);
+    expect(d.onlyLive).toEqual([]);
+  });
+  it('انحراف معروف: منحة دالة تغيّرت في الحية فيسمّي الكتلة من الطرفين', () => {
+    const live = base.replace('to service_role;', 'to anon, authenticated, service_role;');
+    const d = diffSnapshots(base, live);
+    expect(d.onlyCommitted).toHaveLength(1);
+    expect(d.onlyLive).toHaveLength(1);
+    const txt = formatDiff(d);
+    expect(txt).toContain('revoke all on function public.f()');
+    expect(txt).toContain('في الحية وحدها');
+  });
+  it('جدول أُضيف يدويًا في الحية يظهر وحده', () => {
+    const d = diffSnapshots(base, `${base}\ncreate table if not exists public.manual (id int);\n`);
+    expect(d.onlyCommitted).toEqual([]);
+    expect(d.onlyLive[0]).toContain('public.manual');
+  });
+});
