@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════
-// الدخول: البريد ← رمز (تطبيق المصادقة أو البريد)، أو مفتاح المرور
+// الدخول: البريد ← رمز البريد ← رمز تطبيق المصادقة لمن فعّله، أو مفتاح المرور
 // ════════════════════════════════════════════════════════════════
 import React, { useEffect, useRef, useState } from 'react';
 import Ico from '../../../shared/ui/Ico.jsx';
@@ -38,9 +38,13 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
   const [step, setStep] = useState('email');
   const [email, setEmail] = useState(initialEmail);
   const [code, setCode] = useState('');
+  // رمز التطبيق عامل ثانٍ بعد رمز البريد: يظهر حقله حين يرد الخادم need_totp على رمز بريد صحيح (admin-api login_factors.ts)
+  const [totp, setTotp] = useState('');
+  const [needTotp, setNeedTotp] = useState(false);
+  const totpRef = useRef(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-  // رد الخادم على الإرسال كما هو: لا يرسل رمز البريد لمن فعّل تطبيق المصادقة أو مفتاح المرور وحده،
+  // رد الخادم على الإرسال كما هو: لا يرسل رمز البريد لمن جعل دخوله بمفتاح المرور وحده،
   // فلا تقول الواجهة «تم الإرسال» (تدقيق الجاهزية admin-core-7)
   const [info, setInfo] = useState('');
   const [wait, setWait] = useState(0);
@@ -51,6 +55,7 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
   const passkeyFirst = phoneUi && passkeySupported();
 
   useEffect(() => { if (step === 'code') codeRef.current?.focus(); }, [step]);
+  useEffect(() => { if (needTotp) totpRef.current?.focus(); }, [needTotp]);
   useEffect(() => {
     if (!wait) return undefined;
     const t = setTimeout(() => setWait((w) => Math.max(0, w - 1)), 1000);
@@ -85,12 +90,14 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
     if (busy) return;
     setError('');
     if (!/^\d{6}$/.test(code.trim())) return setError('الرمز 6 أرقام');
+    if (needTotp && !/^\d{6}$/.test(totp.trim())) return setError('رمز التطبيق 6 أرقام');
     setBusy('verify');
-    const d = await call('login-verify', { email: email.trim(), code: code.trim() });
+    const d = await call('login-verify', { email: email.trim(), code: code.trim(), ...(needTotp ? { totp: totp.trim() } : {}) });
     setBusy('');
+    if (d.code === 'need_totp') { setNeedTotp(true); setInfo(d.message || ''); return undefined; }
     if (!d.success || !d.user || !d.token) {
-      setCode('');
-      codeRef.current?.focus();
+      // بعد ظهور حقل التطبيق يبقى رمز البريد صالحًا في مدته، فيُمسح رمز التطبيق وحده
+      if (needTotp) { setTotp(''); totpRef.current?.focus(); } else { setCode(''); codeRef.current?.focus(); }
       return setError(d.message || 'الرمز غير صحيح أو منتهي الصلاحية');
     }
     onSignedIn(d.token, { ...d.user, email: d.user.email || email.trim() });
@@ -172,13 +179,13 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
               <p className="login-trust"><LockIcon /> دخول آمن بلا كلمة مرور</p>
               <details className="login-help">
                 <summary>تعذّر الدخول؟</summary>
-                <p>تأكد أن البريد هو المسجّل لك في لوحة الإدارة، وابحث عن رسالة الرمز في البريد الوارد ومجلد الرسائل غير المرغوبة. إن فعّلت تطبيق المصادقة فالرمز فيه. وإن فقدت مفتاح المرور أو تطبيق المصادقة فاطلب الاستعادة من شاشة الرمز بعد إدخال بريدك.</p>
+                <p>تأكد أن البريد هو المسجّل لك في لوحة الإدارة، وابحث عن رسالة الرمز في البريد الوارد ومجلد الرسائل غير المرغوبة. إن فعّلت تطبيق المصادقة فأدخل رمزه بعد رمز البريد. وإن فقدت مفتاح المرور أو تطبيق المصادقة فاطلب الاستعادة من شاشة الرمز بعد إدخال بريدك.</p>
               </details>
             </form>
           ) : (
             <form onSubmit={verify} noValidate>
               <h2 className="login-form-title">أدخل الرمز</h2>
-              <p className="login-form-sub">أدخل الرمز من تطبيق المصادقة إن فعّلته، وإلا فالرمز الذي وصل بريدك <bdi dir="ltr">{email.trim()}</bdi>. إن لم تجده فانظر في مجلد الرسائل غير المرغوبة.</p>
+              <p className="login-form-sub">أدخل الرمز الذي وصل بريدك <bdi dir="ltr">{email.trim()}</bdi>، ثم رمز تطبيق المصادقة إن فعّلته. إن لم تجده فانظر في مجلد الرسائل غير المرغوبة.</p>
               {info && <div className="login-notice" role="status">{info}</div>}
               <div className="form-group">
                 <label className="form-label" htmlFor="loginCode">الرمز المكوّن من 6 أرقام</label>
@@ -186,10 +193,18 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
                   maxLength={6} inputMode="numeric" autoComplete="one-time-code" value={code}
                   onChange={(e) => setCode(codeDigits(e.target.value))} />
               </div>
+              {needTotp && (
+                <div className="form-group">
+                  <label className="form-label" htmlFor="loginTotp">رمز تطبيق المصادقة</label>
+                  <input ref={totpRef} className="form-input code-input" type="text" id="loginTotp" placeholder="• • • • • •"
+                    maxLength={6} inputMode="numeric" autoComplete="one-time-code" value={totp}
+                    onChange={(e) => setTotp(codeDigits(e.target.value))} />
+                </div>
+              )}
               <div className="code-hint">
-                <span>يقبل:</span>
-                <span className="code-hint-badge totp"><Ico name="lock" /> TOTP — تطبيق المصادقة</span>
-                <span className="code-hint-badge otp">✉️ OTP — البريد الإلكتروني</span>
+                <span>الدخول:</span>
+                <span className="code-hint-badge otp">✉️ رمز البريد</span>
+                <span className="code-hint-badge totp"><Ico name="lock" /> ثم رمز التطبيق إن فعّلته</span>
               </div>
               <button className="send-code-btn" type="button" onClick={resendCode} disabled={!!busy || wait > 0}>
                 {busy === 'resend' ? 'جارٍ الإرسال...' : wait > 0 ? `إعادة إرسال رمز البريد بعد ${wait} ثانية` : 'أعد إرسال رمز البريد ←'}
@@ -197,7 +212,7 @@ export default function Login({ onSignedIn, notice = '', initialEmail = '' }) {
               <button className="login-btn" type="submit" disabled={!!busy} style={{ marginTop: 14 }}>{busy === 'verify' ? 'جارٍ التحقق...' : 'تأكيد الدخول'}</button>
               <Err msg={error} />
               <div style={{ textAlign: 'center', marginTop: 14, display: 'grid', gap: 8, justifyItems: 'center' }}>
-                <button type="button" className="btn-ghost-small" onClick={() => { setStep('email'); setCode(''); setError(''); setInfo(''); }}>← تغيير البريد الإلكتروني</button>
+                <button type="button" className="btn-ghost-small" onClick={() => { setStep('email'); setCode(''); setTotp(''); setNeedTotp(false); setError(''); setInfo(''); }}>← تغيير البريد الإلكتروني</button>
                 <button type="button" className="btn-ghost-small" disabled={!!busy} onClick={async () => {
                   setBusy('recover'); setError(''); setInfo('');
                   const r = await call('recovery-request', { email });

@@ -91,6 +91,9 @@ describe('استثناء الدفعة الجارية للمدير العام ب�
     const admin = read('supabase/functions/leaders-api/admin.ts');
     const cat = admin.slice(admin.indexOf('export async function catalog('), admin.indexOf('\n}\n', admin.indexOf('export async function catalog(')));
     expect(cat).toMatch(/out\.running_cohort = await runningCohort\(null\);/);
-    expect(admin).toMatch(/if \(b\.entity === 'placement_model' && !isNew\) \{\s*const running = await runningCohort\(null\);/);
+    // القفل في مساعد واحد للحفظ والحذف (placementRunningLock)
+    expect(admin).toMatch(/async function placementRunningLock\(a: Admin, b: Body\)[^{]*\{\s*const running = await runningCohort\(null\);/);
+    expect(admin).toMatch(/b\.entity === 'placement_model' && !isNew \? await placementRunningLock\(a, b\)/);
+    expect(admin).toMatch(/b\.entity === 'placement_model' \? await placementRunningLock\(a, b\)/);
   });
 });

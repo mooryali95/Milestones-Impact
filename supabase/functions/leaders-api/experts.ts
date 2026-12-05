@@ -397,6 +397,17 @@ export async function adminMatch(_a: Admin, b: Body) {
 export async function offerHours(): Promise<number> {
   try { return Number((await appSettings() as any).experts?.offer_hours) || OFFER_HOURS; } catch { return OFFER_HOURS; }
 }
+// كل انتقال لحالة الطلب مشروط بالحالة التي قُرئ عليها (سباق العروض، تدقيق 2026-12-05): كانت الكتابة بالمعرّف وحده، فقبول
+// واعتذار متزامنان، أو إلغاء الإدارة مع قبول الخبير، أو عرضان من مسارين، يكتب آخرهما فوق الأول. لا صف تغيّر = تغيّرت الحالة
+// قبلنا، فيُرد تعارض 409 (gone) الذي يعالجه العميل أصلًا ولا يُكتب سجل ولا يُرسل بريد
+const REQUEST_CHANGED_AR = 'تغيّرت حالة هذا الطلب الآن. حدّث الصفحة';
+async function moveRequest(id: string, from: string, patch: Record<string, unknown>, msg = REQUEST_CHANGED_AR, also: Record<string, unknown> = {}) {
+  let q = db.from('expert_requests').update(patch).eq('id', id).eq('status', from);
+  for (const [k, v] of Object.entries(also)) q = q.eq(k, v);
+  const rows = must(await q.select('id')) as any[];
+  if (!rows?.length) throw new Fail(msg, 409, 'gone');
+}
+
 async function offerNext(req: any, pick?: any, cause: 'offer_expired' | 'declined' | null = null) {
   // العرض السابق انتهى بالاعتذار أو المهلة أو التحويل: يُغلق «ينتظرك» عند من عُرض عليه (المرحلة 2ج)
   await resolveNotes(`offer:${req.id}`);
@@ -404,7 +415,7 @@ async function offerNext(req: any, pick?: any, cause: 'offer_expired' | 'decline
   const list = pick ? [pick] : await candidates(need, req.participant_id, req.tried || [], String(req.manual_reason || '').startsWith(CHOSEN));
   const now = new Date();
   if (!list.length) {
-    await db.from('expert_requests').update({ status: 'unmatched', expert_id: null, offer_token_hash: null, expires_at: null, updated_at: now.toISOString() }).eq('id', req.id);
+    await moveRequest(req.id, 'open', { status: 'unmatched', expert_id: null, offer_token_hash: null, expires_at: null, updated_at: now.toISOString() });
     await audit('system', null, 'expert-request.unmatched', 'expert_requests', req.id);
     // سطر Slack بالدور وحده (لا اسم المشارك)، والبريد بالاسم احتياطًا حين لا يصل Slack (expert_no_match)
     ownerNoticeLater('expert_no_match', {
@@ -419,10 +430,10 @@ async function offerNext(req: any, pick?: any, cause: 'offer_expired' | 'decline
   const token = randomToken();
   const hours = await offerHours();
   const expires = new Date(now.getTime() + hours * 36e5);
-  must(await db.from('expert_requests').update({
+  await moveRequest(req.id, 'open', {
     status: 'offered', expert_id: e.id, offer_token_hash: await hash(token), offered_at: now.toISOString(), expires_at: expires.toISOString(),
     score: e.match?.total ?? null, updated_at: now.toISOString(),
-  }).eq('id', req.id));
+  });
   await audit('system', null, 'expert-request.offered', 'expert_requests', req.id, null, { expert_id: e.id, score: e.match?.total ?? null });
   // الإحالة إلى المشرف العام بسببها (orphan_reason، قيمة مغلقة من ORPHAN_REASON) في التدقيق وحده، فلا عمود جديد
   if (e.fallback) await audit('system', null, 'expert-request.fallback', 'expert_requests', req.id, null, { expert_id: e.id, orphan_reason: consultOrphanReason((req.tried || []).length, cause) });
@@ -503,7 +514,7 @@ export async function adminCancelRequest(a: Admin, b: Body) {
   const r = must(await db.from('expert_requests').select('id, status').eq('id', String(b.id || '')).maybeSingle()) as any;
   if (!r) throw new Fail('الطلب غير موجود', 404);
   if (!LIVE.includes(r.status)) throw new Fail('الطلب مغلق أصلًا');
-  await db.from('expert_requests').update({ status: 'cancelled', offer_token_hash: null, updated_at: new Date().toISOString() }).eq('id', r.id);
+  await moveRequest(r.id, r.status, { status: 'cancelled', offer_token_hash: null, updated_at: new Date().toISOString() });
   await audit('admin', a.email, 'expert-request.cancel', 'expert_requests', r.id, { status: r.status }, { reason: b.reason || null });
   await resolveNotes(`offer:${r.id}`);
   return { success: true };
@@ -614,15 +625,16 @@ export async function offerRespond(b: Body) {
   return respondToOffer(await offerByToken(b.t), b);
 }
 // الرد نفسه من الرابط أو من لوحة الخبير، على الصف كما هو: لا يُستبدل رمز الرابط، فيبقى رابط البريد يعرض ما حدث (links-expert-6)
+const GONE_AR = 'لم يعد هذا العرض قائمًا';
 async function respondToOffer(r: any, b: Body) {
-  if (r.status !== 'offered') throw new Fail('لم يعد هذا العرض قائمًا', 409, 'gone');
+  if (r.status !== 'offered') throw new Fail(GONE_AR, 409, 'gone');
   const now = new Date().toISOString();
   if (b.accept === true) {
     if (Date.parse(r.expires_at) < Date.now()) throw new Fail('انتهت مهلة هذا العرض', 409, 'gone');
     // عرض أُرسل قبل أن تُرفع عنه خدمة الرحلة (عضو لجنة بلا دور، أو موقوف): لا يُقبل، وتنقله المهلة إلى التالي
     const { data: ex } = await db.from('experts').select('id, status, roles').eq('id', r.expert_id).maybeSingle();
     if (!journeyApproved(ex)) throw new Fail('لم يعد هذا العرض قائمًا لك: خدمتك في الرحلة غير فعّالة الآن', 409, 'gone');
-    must(await db.from('expert_requests').update({ status: 'accepted', accepted_at: now, updated_at: now }).eq('id', r.id));
+    await moveRequest(r.id, 'offered', { status: 'accepted', accepted_at: now, updated_at: now }, GONE_AR, { expert_id: r.expert_id });
     await audit('system', null, 'expert-request.accepted', 'expert_requests', r.id, null, { expert_id: r.expert_id });
     await resolveNotes(`offer:${r.id}`);
     const { data: p } = await db.from('participants').select('full_name, email').eq('id', r.participant_id).maybeSingle();
@@ -636,7 +648,7 @@ async function respondToOffer(r: any, b: Body) {
   }
   // اعتذار: يُسجّل ويُعرض الطلب على التالي
   const tried = [...new Set([...(r.tried || []), r.expert_id].filter(Boolean))];
-  await db.from('expert_requests').update({ status: 'open', expert_id: null, offer_token_hash: null, tried, updated_at: now }).eq('id', r.id);
+  await moveRequest(r.id, 'offered', { status: 'open', expert_id: null, offer_token_hash: null, tried, updated_at: now }, GONE_AR, { expert_id: r.expert_id });
   await audit('system', null, 'expert-request.declined', 'expert_requests', r.id, null, { expert_id: r.expert_id, reason: b.reason ? String(b.reason).slice(0, 300) : null });
   // اعتذاره سُجّل: تعذّر العرض على التالي لا يعود إليه خطأً، والطلب المفتوح يكمله المرور الدوري (المرحلة ج1)
   await offerNext({ ...r, tried }, undefined, 'declined').catch((e) => offerFailed(r, e, 'decline'));
