@@ -10,6 +10,7 @@
 // الحي (ليليًا في schema-check.yml) يكشف انحراف الإنتاج عن المستودع.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { diffSnapshots, formatDiff } from './snapshot-diff.mjs';
 import { BASELINE as OUT, AS_OF_RE, committed, migrationNames, localQuery as buildLocal, liveQuery } from './local-db.mjs';
 
 const args = process.argv.slice(2);
@@ -70,6 +71,8 @@ if (flag('--check')) {
   console.log(same
     ? (flag('--from-migrations') ? 'اللقطة المودعة تساوي اللقطة + ترحيلاتها' : 'اللقطة مطابقة للقاعدة الحية')
     : (flag('--from-migrations') ? 'اللقطة المودعة لا تساوي اللقطة + ترحيلاتها: شغّل node scripts/db/snapshot.mjs --from-migrations وأودع الناتج' : 'القاعدة الحية تختلف عن اللقطة المودعة: شغّل السكربت دون --check وراجع الفرق'));
+  // الكتل المختلفة بعينها، فيُقرأ سبب الأحمر من سجل الوظيفة دون إعادة تشغيل بالرمز
+  if (!same) console.log(formatDiff(diffSnapshots(committed(), sql), { live: flag('--from-migrations') ? 'البناء المحلي' : 'الحية' }));
   process.exit(same ? 0 : 1);
 }
 writeFileSync(fileURLToPath(OUT), sql);
