@@ -5,7 +5,7 @@ import { alertOps, audit, db, Fail, finalDecisionMail, FINAL_MAIL_SUBJECT, must,
 import { certificateNotice, onFinalApproved, suspendForReopen } from './certificates.ts';
 import { capstoneSettingsOf, runningCohort } from './programs.ts';
 import { cohortDays, passFormulaOf, trainingFacts } from './pass.js';
-import { approvalState, cleanAdjust, cleanFinalConfig, computeFinal, finalComponents, finalConfig, finalEditors, statusAfterFinal, statusAfterReopen, todayUtc, voteBlock } from './final.js';
+import { approvalState, canSign, cleanAdjust, decisionEvaluators, resolvePolicy, cleanFinalConfig, computeFinal, finalComponents, finalConfig, finalEditors, statusAfterFinal, statusAfterReopen, todayUtc, voteBlock } from './final.js';
 import { DEFAULT_MODEL } from './logic.js';
 import { mePayload } from './participant.ts';
 import { compareFor } from './impact.ts';
@@ -31,10 +31,11 @@ const saveStale = () => new Fail(FINAL_SAVE_STALE_AR, 409, 'stale');
 // وبأي صيغة وعتبة، وهل اجتمع التقييم والاعتماد في شخص. الجدول للإضافة وحدها (ترحيل 20261205150000 يمنع التعديل إلا نقل الصف إلى حساب آخر عند دمج الحسابين،
 // ولا يُحذف سطر إلا مع مشاركه أو برنامجه: المحو، أو الحذف المتتابع بالمفتاح الأجنبي).
 // يُكتب بعد نجاح الكتابة المشروطة. قبل الترحيل (لا جدول) يُتجاوز بسطر في السجل، وأي خطأ آخر ينبّه الفريق ولا يرد قرارًا كُتب
-export function decisionRow(kind: 'approve' | 'return' | 'reopen', record: any, programId: string, cfg: any, by: string, votes: any[] = [], as: string = 'admin') {
+export function decisionRow(kind: 'approve' | 'return' | 'reopen', record: any, programId: string, cfg: any, by: string, votes: any[] = [], as: string = 'admin', docDecider: string | null = null) {
   const snap = record?.snapshot || {};
   const approvers = [...new Set((votes || []).filter((v: any) => v.vote === 'approve').map((v: any) => String(v.by).toLowerCase()))];
-  const editors = finalEditors(record);
+  // من قيّم (المرحلة 2أ): من رفع الختامي أو عدّله، ومقرر الوثيقة
+  const editors = decisionEvaluators(record, docDecider);
   return {
     participant_id: record.participant_id, program_id: programId, kind,
     decision: kind === 'reopen' ? null : (record.decision || snap.decision || null),
@@ -67,7 +68,7 @@ async function sources(p: any, forceFormula: 1 | 2 | null = null) {
   const programId = state.program.id;
   const [prog, cap, post, rec, cmp] = await Promise.all([
     db.from('programs').select('id, name, final_eval').eq('id', programId).single(),
-    db.from('capstones').select('score, status').eq('participant_id', p.id).maybeSingle(),
+    db.from('capstones').select('score, status, approved_by').eq('participant_id', p.id).maybeSingle(),
     db.from('assessments').select('id, submitted_at, instruments!inner(kind), assessment_results(composite_pct, knowledge_pct, skill_pct)')
       .eq('participant_id', p.id).eq('status', 'submitted').eq('instruments.kind', 'post').order('submitted_at', { ascending: false }).limit(1),
     db.from('final_evaluations').select('*').eq('participant_id', p.id).eq('program_id', programId).maybeSingle(),
@@ -109,7 +110,7 @@ async function sources(p: any, forceFormula: 1 | 2 | null = null) {
       document: { enabled: docEnabled, status: (cap.data as any)?.status || null, score: (cap.data as any)?.score ?? null, threshold: cfgDoc?.doc_threshold ?? null },
     };
   }
-  return { program: must(prog) as any, components, record: rec.data || null, ctx: { ended, ends: ends || null, today, config: (prog.data as any)?.final_eval || null, ...(pass ? { pass } : {}) } };
+  return { program: must(prog) as any, components, record: rec.data || null, docDecider: (cap.data as any)?.approved_by || null, ctx: { ended, ends: ends || null, today, config: (prog.data as any)?.final_eval || null, ...(pass ? { pass } : {}) } };
 }
 
 // بعد الرفع تُعرض لقطة الحساب كما رُفعت (بإصدار معادلتها)، لا حسابًا حيًا بإعداد قد تغيّر
@@ -179,7 +180,7 @@ export async function vote(a: Actor, b: Body) {
   if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
   const p = must(await db.from('participants').select('*').eq('id', pid).maybeSingle());
   noDemo(p);
-  const { program, record } = await sources(p);
+  const { program, record, docDecider } = await sources(p);
   if (!record || record.status !== 'pending') throw new Fail('لا تقييم بانتظار الاعتماد', 409);
   const block = voteBlock(a.email, record, program.final_eval);
   if (block) throw new Fail(block, 403, 'vote_blocked');
@@ -188,11 +189,14 @@ export async function vote(a: Actor, b: Body) {
   const note = String(b.note || '').trim().slice(0, 1000);
   if (v === 'return' && note.length < 10) throw new Fail('اكتب سبب الإعادة');
   const votes = [...(record.votes || []).filter((x: any) => x.by !== a.email), { by: a.email, vote: v, note: note || null, at: new Date().toISOString() }];
-  const st = approvalState(votes, program.final_eval, { largeAdjust: !!record.snapshot?.large_adjust });
+  // المحلل الواحد (المرحلة 2أ): السياسة من مصدرها، والحال بها؛ في مصدر البرنامج هي approvalState حرفيًا.
+  // allowed لا يُفرض في 2أ (يُفرض من 2ب)؛ البوابة هنا ما زالت requireFinalEdit في المسار وvoteBlock أعلاه.
+  // الافتراض 'admin' لمسار المدير وحده؛ مسار البوابة يمرر as = 'lead' صراحة (finalVoteActor)
+  const st = canSign(resolvePolicy({ program }), (a as any).as || 'admin', { votes, largeAdjust: !!record.snapshot?.large_adjust }).state;
   const patch: any = { votes, updated_at: new Date().toISOString() };
   if (st.done) { patch.status = 'approved'; patch.decided_at = patch.updated_at; }
   else if (st.returned) patch.status = 'returned';
-  const logRow = patch.status ? decisionRow(patch.status === 'approved' ? 'approve' : 'return', { ...record }, program.id, program.final_eval, a.email, votes, (a as any).as || 'admin') : null;
+  const logRow = patch.status ? decisionRow(patch.status === 'approved' ? 'approve' : 'return', { ...record }, program.id, program.final_eval, a.email, votes, (a as any).as || 'admin', docDecider) : null;
   // DB-N02: الصوت مشروط بأن التقييم ما زال معلّقًا كما قُرئ (updated_at). سحب أو تعديل أو صوت آخر سبقه: 409 ولا شهادة
   const hit = must(await db.from('final_evaluations').update(patch).eq('participant_id', pid).eq('program_id', program.id)
     .eq('status', 'pending').eq('updated_at', record.updated_at).select('participant_id')) as any[] | null;
@@ -231,7 +235,8 @@ export async function reopen(a: Actor, b: Body) {
   noDemo(p);
   const { program, record } = await sources(p);
   if (!record) throw new Fail('لا تقييم', 404);
-  // سطر القرار من الصف كما قُرئ، قبل الكتابة
+  // سطر القرار من الصف كما قُرئ، قبل الكتابة. بلا docDecider عمدًا: self_approved لا يكون إلا في approve،
+  // وevaluated_by لا يتأثر به، فلا أثر له في سطر reopen
   const reopenRow = record.status === 'approved' ? decisionRow('reopen', { ...record }, program.id, program.final_eval, a.email, [], (a as any).as || 'admin') : null;
   const hit = must(await db.from('final_evaluations').update({ status: 'draft', votes: [], decided_at: null, updated_at: new Date().toISOString() })
     .eq('participant_id', pid).eq('program_id', program.id).eq('updated_at', record.updated_at).select('participant_id')) as any[] | null;
