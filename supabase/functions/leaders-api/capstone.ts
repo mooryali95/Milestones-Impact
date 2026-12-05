@@ -11,6 +11,7 @@ import { actionDeadline, audit, CONFIG, decidersOf, resolveNotes, db, Fail, hash
 import { bdi, mailHello, mailNote, mailShell, mailText, mailTitle } from '../_shared/mail.ts';
 import { approvalEvidence, award, CAPSTONE_LOCKED, examplesFor, initiativeFor, mePayload, openChangeRequestOf, participantPriority } from './participant.ts';
 import { CHANGE_REQUEST_AR, changeRequestView, chapterOpen, cleanChangeRequest, dueLineAr, SUMMARY_CHAPTER } from './capstone-change-request.js';
+import { decisionPath } from './decision-form.js';
 import { capstoneSettingsMany, capstoneSettingsOf, cohortOf, cohortsMany, contentLevelsFor, defaultProgramId, programEndOf } from './programs.ts';
 import { capstoneEndState, finalConfig, projectShare, todayUtc } from './final.js';
 import { emailsOf } from './account-emails.ts';
@@ -880,7 +881,7 @@ export function submitConfirmMail(name: string | null, initiative: string | null
 export function submitReviewerMail(reviewer: string | null, participant: string, initiative: string | null, again: boolean, link: string, cardPending = false) {
   return mailShell(mailHello(reviewer, 'أهلًا فريق البرنامج'),
     mailText(`${again ? 'أعاد' : 'قدّم'} ${bdi(participant)} وثيقة مبادرته${initiative ? ` «${bdi(initiative)}»` : ''}${again ? ' بعد تحسينها' : ''}، وهي بانتظار مراجعتك.${cardPending ? ` ${CARD_PENDING_MAIL_AR}` : ''}`)
-    + mailButton(link, reviewer ? 'افتح لوحة الخبير' : 'افتح صفحة المراجعة'),
+    + mailButton(link, reviewer ? 'افتح صفحة القرار' : 'افتح صفحة المراجعة'),
     { family: reviewer ? 'capstone' : 'admin', preheader: 'وثيقة مبادرة بانتظار مراجعتك', footnote: '' });
 }
 export const CAPSTONE_MAIL_SKIPPED = 'capstone.reviewer-mail-skipped';
@@ -914,7 +915,8 @@ export async function submitMails(p: any, initiative: string | null, again: bool
   const { SITES } = await import('../_shared/sites.js');
   const to = adv ? adv.email : CONFIG.alertEmail;
   if (!to) return skipped('no_recipient');
-  const link = adv ? `${SITES.leaders}/x` : `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
+  // رابط المستشار يفتح صفحة القرار نفسها (تقرير خبراء الوثيقة، المرحلة 3): الوثيقة والمعيار والقرار جنبًا إلى جنب، لا لوحة عامة
+  const link = adv ? `${SITES.leaders}${decisionPath(p.id)}` : `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
   const { firstName } = await import('./hall.js');
   try {
     const subject = `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim();
@@ -978,7 +980,7 @@ async function renotifyDocs(scope: { cohortId?: string | null } = {}): Promise<{
     if (done.has(key) || (await alreadyNotified(p.id, adv.id))) continue;
     // السطر بعد نجاح البريد: تعذّر البريد يُعاد في الحفظ التالي، وتعذّر سطر التدقيق لا يوقف بقية الوثائق
     try {
-      const r = await sendMail(adv.email, `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim(), submitReviewerMail(firstName(adv.full_name), p.full_name || 'مشارك', await initiativeFor(p.id).catch(() => null), false, `${SITES.leaders}/x`), [],
+      const r = await sendMail(adv.email, `وثيقة مبادرة بانتظار مراجعتك: ${p.full_name || ''}`.trim(), submitReviewerMail(firstName(adv.full_name), p.full_name || 'مشارك', await initiativeFor(p.id).catch(() => null), false, `${SITES.leaders}${decisionPath(p.id)}`), [],
         { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) });
       if (r === 'held') held.add(adv.id);
       sent += 1;
@@ -2530,6 +2532,20 @@ export async function reviewRubricFor(participantId: string) {
   return rubricFor(levels, cfg.rubric).map((r: any) => ({ key: r.key, title: r.title, dimension: r.dimension, anchors: r.anchors }));
 }
 // تأييد الراعي من إعداد برنامج المشارك (قرار المالك 2026-12-02، مطفأ افتراضيًا) لسؤال تأكيد القبول في بوابة الخبير (acceptAskAr)
+// ما بقي من جولات التحسين للمراجع الفعلي قبل أن يختار (تقرير خبراء الوثيقة، المرحلة 3): نوع الإعادة المتاحة بالقاعدة نفسها
+// التي تحسم القرار (returnKind) وعدّادها، فيُقال له «بقيت جولة واحدة» قبل الاختيار لا بعد إرسال يُرد. تعذّر قراءة السجل لا يُفترض
+// معه الاستنفاد: kind = 'unknown' والخادم يحسم عند الإعادة، كما في adminGet
+export async function reviewRoundFor(participantId: string) {
+  const { data: c } = await db.from('capstones').select('status, revisions, sponsor_status, sponsor_at').eq('participant_id', participantId).maybeSingle();
+  if ((c as any)?.status !== 'submitted') return null;
+  const cfg = await capstoneSettingsOf(await participantRow(participantId));
+  const max = cfg?.max_revisions ?? MAX_REVISIONS;
+  const revisions = (c as any).revisions || 0;
+  const used = await sponsorRoundUsed(participantId, c).catch(() => null);
+  if (used === null) return { kind: 'unknown', revisions, max };
+  return { kind: returnKind({ revisions, sponsor_status: (c as any).sponsor_status, sponsor_round_used: used }, cfg), revisions, max };
+}
+
 export async function sponsorEndorseFor(participantId: string) {
   return (await capstoneSettingsOf(await participantRow(participantId))).sponsor_endorsement === true;
 }

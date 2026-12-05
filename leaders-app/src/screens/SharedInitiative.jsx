@@ -4,25 +4,13 @@
 // صفحة مفتوحة بلا حساب. تعرض الوثيقة بتصميمها كاملة داخل الصفحة، وتتيح ما سمح به صاحبها في هذا الرابط وحده:
 // تحميل PDF (pdf.js)، وكتابة ملاحظة تصله هو فقط. لا يرى القارئ ملاحظات غيره، ولا تقييم المستشار، ولا أي بريد (share.js publicDoc).
 // التصور: docs/content/2026-11-15-تصور-تصدير-المبادرة-ومشاركتها-v1.md
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import DocFrame from '../DocFrame.jsx';
 import { call } from '../api.js';
 import { linkToken } from '../link-token.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 
-// الوثيقة في إطار بارتفاع محتواها: يعزل تنسيقها عن الصفحة، ولا تمرير داخل تمرير
-function DocFrame({ html }) {
-  const ref = useRef(null);
-  const fit = () => { const f = ref.current; const h = f?.contentDocument?.documentElement?.scrollHeight; if (h) f.style.height = `${h + 8}px`; };
-  useEffect(() => {
-    const f = ref.current;
-    if (!f) return undefined;
-    const t = setInterval(fit, 800);
-    const stop = setTimeout(() => clearInterval(t), 8000);
-    window.addEventListener('resize', fit);
-    return () => { clearInterval(t); clearTimeout(stop); window.removeEventListener('resize', fit); };
-  }, [html]);
-  return <iframe ref={ref} className="si-frame" title="وثيقة المبادرة" srcDoc={html} onLoad={fit} />;
-}
+// الوثيقة في إطار بارتفاع محتواها (DocFrame، مصدر واحد مع صفحة قرار المستشار)
 
 function NoteForm({ t, sections, owner, onSent }) {
   const [f, setF] = useState({ name: '', role: '', section: '', body: '' });

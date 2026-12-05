@@ -157,10 +157,9 @@ function Meter({ value, min }) {
 // annex: ملحق المراجع بطلب صريح (المرحلة 21)، تمرره شاشة الخبير وحدها. دونه لا يُرسم ولو حملت الوثيقة الحقل
 // appendix: false يطبع بلا ملحق «ما ينقص» (ملف نسخة محفوظة من لقطتها، المرحلة الرابعة)، وبلاه افتراض النوع كما كان
 export async function openCapstoneDoc(doc, win = window.open('', '_blank'), { keepReadiness = false, kind = 'working', annex = false, appendix = undefined, pdf = null, stage = null } = {}) {
-  const [{ writeDocument }, { withoutReadiness }, { renderInitiative }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/capstone.js'), import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/stage-stamp.js')]);
-  // نسخة تخرج من المنصة (طباعة المشارك، ورابط الراعي): بلا نسبة الجاهزية (قرار المالك 2026-11-24). الختم من حالة الوثيقة (stage)
-  const r0 = renderInitiative(keepReadiness ? doc : withoutReadiness(doc), kind, { annex, ...(appendix === false ? { appendix: false } : {}) });
-  const r = r0.blocked ? r0 : stampByStage(r0, stage);
+  // الرسم من مصدر واحد مع العرض داخل صفحة القرار (capstone-render.js)
+  const [{ writeDocument }, { capstoneReport }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../capstone-render.js')]);
+  const r = await capstoneReport(doc, { keepReadiness, kind, annex, appendix, stage });
   if (r.blocked) { win?.close(); return r; }
   // pdf: تذكرة مربوطة ببصمة هذه الوثيقة من النقطة التي أعادتها، فيأخذ زر «تحميل PDF» المسار المتجهي ولو كانت معتمدة
   return writeDocument(win, r.meta, r.body, pdf ? { pdf: async () => pdf } : {});

@@ -174,9 +174,11 @@ test('المستشار: يقيّم الأبعاد الستة ثم يقبل وي�
   await page.evaluate(() => { location.hash = '#/leaders/capstones/p1'; });
 
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
+  // مكوّن القرار الواحد (المرحلة 3): القبول يُختار صراحة، ثم المستويات بوصفها ظاهرًا
+  await page.getByTestId('decision-accept').click();
   for (const title of RUBRIC) await page.getByRole('radiogroup', { name: title }).getByRole('radio').last().click();
   await page.getByRole('button', { name: 'قبول وطلب تأييد الراعي' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قبول|أرسل طلب التعديل)/ }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ participant_id: 'p1', decision: 'accept' });
   const scores = calls.find((c) => c.action === 'admin.capstone-review').scores;
   expect(Object.values(scores)).toEqual([4, 4, 4, 4, 4, 4]);
@@ -212,6 +214,8 @@ async function openReview(page, srv) {
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   await page.evaluate(() => { location.hash = '#/leaders/capstones/p1'; });
   await expect(page.getByRole('heading', { name: 'رقمنة خدمات المستفيدين' })).toBeVisible();
+  // مكوّن القرار الواحد (المرحلة 3): القبول يُختار صراحة، ثم المستويات بوصفها ظاهرًا
+  await page.getByTestId('decision-accept').click();
   for (const title of RUBRIC) await page.getByRole('radiogroup', { name: title }).getByRole('radio').last().click();
 }
 
@@ -261,9 +265,9 @@ test('الإدارة: «اطلب تعديلًا» قرار ثالث بفصول �
   await expect(page.getByTestId('send-request')).toBeDisabled();
   await f.getByLabel('هيكل تجزئة العمل').check();
   await f.getByRole('textbox').first().fill('حدد مالكًا لكل حزمة عمل');
-  await page.getByLabel('خلاصتك للمشارك').fill('الخطة تحتاج ملكية واضحة');
+  await page.getByLabel('سبب التعديل وما المطلوب (إلزامي)').fill('الخطة تحتاج ملكية واضحة');
   await page.getByTestId('send-request').click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قبول|أرسل طلب التعديل)/ }).click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({
     participant_id: 'p1', decision: 'request', scope: 'chapters', chapters: ['wbs'], chapter_notes: { wbs: 'حدد مالكًا لكل حزمة عمل' }, note: 'الخطة تحتاج ملكية واضحة' });
   expect(srv.calls.find((c) => c.action === 'admin.capstone-review').due_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -300,11 +304,13 @@ test('المشارك: «مطلوب تعديله قبل» بفصوله وملاح
 });
 
 // الوثيقة الحية، المرحلة الثالثة: الرأي الآلي المقترح في كل بعد بعد اختيار المستوى ومطويًا، والاختلاف بمستويين يلزمه سطر سبب
-test('الإدارة: الرأي الآلي مطوي في كل بعد بعد اختيار المستوى، والاختلاف بمستويين يحجب القبول حتى يُكتب سببه', async ({ page }) => {
+test('الإدارة: الرأي الآلي مجمّعًا بعد تقدير الأبعاد كلها، والاختلاف بمستويين يحجب القبول حتى يُكتب سببه', async ({ page }) => {
   const ai = { status: 'ready', id: 'ai1', criteria: Object.fromEntries(RUBRIC.map((_, i) => [`k${i}`, { level: i === 0 ? 1 : 4, level_ar: i === 0 ? 'دون المطلوب' : 'متميز', evidence: ['نخفض زمن المعاملة إلى يومين'], gaps: ['لا مصدر للأرقام'], confidence: 'medium' }])) };
   const srv = reviewServer({ sponsorEmail: null, endorse: false, review: (s, b, capstone) => { s.status = 'approved'; return capstone(); }, extend: (c) => ({ ...c, ai }) });
   await openReview(page, srv);
-  await expect(page.getByTestId('ai-hint')).toBeVisible();
+  // قُدّرت الأبعاد كلها (openReview): يُكشف الرأي مجمّعًا في لوحة واحدة، ولا سطر «قيّم كل الأبعاد أولًا»
+  await expect(page.getByTestId('ai-hint')).toHaveCount(0);
+  await expect(page.getByTestId('ai-panel')).toBeVisible();
   await expect(page.getByTestId('ai-criterion')).toHaveCount(RUBRIC.length);
   // مطوي: الشاهد لا يظهر حتى يُفتح
   const first = page.getByTestId('ai-criterion').first();
@@ -315,14 +321,14 @@ test('الإدارة: الرأي الآلي مطوي في كل بعد بعد ا�
   const accept = page.getByRole('button', { name: 'قبول واعتماد', exact: true });
   await expect(accept).toBeDisabled();
   // الاقتراب من الرأي بعد رؤيته لا يُسقط السبب: الاختيار الأول يُثبَّت ويُرسل، والشارة تقول إنه اختلف عن اختيارك الأول
-  await expect(first.locator('summary')).toContainText('يختلف عن اختيارك');
+  await expect(first).toContainText('يختلف عن اختيارك');
   await page.getByRole('radiogroup', { name: RUBRIC[0] }).getByRole('radio').first().click();
   await expect(page.getByTestId('ai-reason')).toHaveCount(1);
-  await expect(first.locator('summary')).toContainText('اختلف عن اختيارك الأول');
+  await expect(first).toContainText('اختلف عن اختيارك الأول');
   await expect(accept).toBeDisabled();
   await page.getByTestId('ai-reason').fill('الربط بالهدف الأعلى صريح بمصدره');
   await accept.click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قبول|أرسل طلب التعديل)/ }).click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', scores: { k0: 1 }, ai_reasons: { k0: 'الربط بالهدف الأعلى صريح بمصدره' } });
   const sent = srv.calls.find((c) => c.action === 'admin.capstone-review');
   expect(sent.ai_first.k0).toBe(4);
@@ -410,7 +416,7 @@ test('المستشار: وثيقة بلا بريد راعٍ تُعتمد بقب�
   await expect(accept).toBeEnabled();
   await accept.click();
   await expect(page.getByRole('alertdialog')).toContainText('تُعتمد الوثيقة نهائيًا بقبولك، فلا راعٍ فعلي لها');
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قبول|أرسل طلب التعديل)/ }).click();
   await expect(page.getByText('اعتُمدت الوثيقة')).toBeVisible();
   expect(srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', waive_sponsor: '' });
   await expect(page.getByRole('button', { name: /قبول/ })).toHaveCount(0);
@@ -424,7 +430,7 @@ test('المستشار: بتأييد الراعي مطفأ يعتمد قبوله
   await expect(page.getByLabel(/اعتماد دون تأييد الراعي/)).toHaveCount(0);
   await page.getByRole('button', { name: 'قبول واعتماد' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('تُعتمد الوثيقة بقبولك ودرجتها');
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قبول|أرسل طلب التعديل)/ }).click();
   await expect(page.getByText('اعتُمدت الوثيقة')).toBeVisible();
   expect(srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', waive_sponsor: '' });
   await expect(page.getByRole('heading', { name: 'تأييد الراعي' })).toHaveCount(0);
@@ -445,7 +451,7 @@ test('المستشار: الاعتماد دون تأييد راعٍ له بري�
   await dlg.getByRole('button', { name: 'إلغاء' }).click();
   expect(srv.calls.some((c) => c.action === 'admin.capstone-review')).toBe(false);
   await accept.click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قبول|أرسل طلب التعديل)/ }).click();
   await expect.poll(() => srv.calls.find((c) => c.action === 'admin.capstone-review')).toMatchObject({ decision: 'accept', waive_sponsor: 'الراعي في إجازة طويلة، والجهة أكدت الرعاية بخطاب' });
 });
 
@@ -454,7 +460,7 @@ test('المستشار: خطأ القبول يعيد تحميل الوثيقة،
   const srv = reviewServer({ sponsorEmail: 'khalid@jiha.sa', review: (s) => { s.status = 'accepted'; return { success: false, message: 'بلغت الرسائل حدها اليومي، وتصل بعد ساعات' }; } });
   await openReview(page, srv);
   await page.getByRole('button', { name: 'قبول وطلب تأييد الراعي' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'تأكيد' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: /^(قبول|أرسل طلب التعديل)/ }).click();
   await expect(page.getByText('بلغت الرسائل حدها اليومي، وتصل بعد ساعات')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'تأييد الراعي' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'إعادة للتحسين' })).toHaveCount(0);

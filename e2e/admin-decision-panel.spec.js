@@ -62,6 +62,8 @@ test('مُرسلة: نموذج المراجعة داخل اللوحة، وتأك
   const { calls, panel } = await open(page, 'submitted');
   await expect(panel).toContainText('بانتظار القرار');
   await expect(panel).toContainText('لا ترجعها الإدارة إلى مسودة');
+  // مكوّن القرار الواحد (المرحلة 3): القرار يُختار صراحة أولًا، ثم تظهر المستويات بوصفها
+  await panel.getByTestId('decision-accept').click();
   await panel.getByRole('radio', { name: /جيد/ }).click();
   // تأييد الراعي مطفأ افتراضيًا (قرار المالك 2026-12-02): القبول يعتمد
   await panel.getByRole('button', { name: 'قبول واعتماد' }).click();

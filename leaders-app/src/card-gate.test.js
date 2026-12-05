@@ -215,8 +215,8 @@ describe('with_document بعد المراجعة: البطاقة تُحسم بق�
     expect(file).toContain('const cardNote = reviewer ? await cardNoteFor(pid, doc?.meta?.status).catch(() => null) : null;');
     expect(file).toContain('...(cardNote ? { card_note: cardNote } : {})');
     const screen = read('leaders-app/src/screens/CapstoneReview.jsx');
-    expect(screen).toContain('setCardNote(r.card_note || null)');
-    expect(screen).toContain('{cardNote && <p className="alert warn small" role="note" data-card-pending>{cardNote}</p>}');
+    expect(screen).toContain('cardNote: r.card_note || null');
+    expect(screen).toContain('{x.cardNote && <p className="alert warn small" role="note" data-card-pending>{x.cardNote}</p>}');
   });
   it('إعادة البطاقة وحدها مرفوضة في كل حالة قفل، بنص يناسب الحالة', () => {
     expect(cardReturnLockedAr('submitted')).toBe(CARD_RETURN_LOCKED_AR);

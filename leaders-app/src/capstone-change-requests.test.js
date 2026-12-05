@@ -46,8 +46,12 @@ describe('مواضع الاستدعاء', () => {
     expect(read('supabase/functions/leaders-api/admin.ts')).toMatch(/'capstone_assessments', 'capstone_change_requests', 'capstone_versions'/);
   });
   it('الواجهات: الزر الثالث للخبير والإدارة، و«مطلوب تعديله قبل» للمشارك بلا معرّف ولا صاحب فعل', () => {
-    expect(read('leaders-app/src/screens/CapstoneReview.jsx')).toMatch(/reqPanel\?\.enabled && <button[^\n]*data-testid="decision-request"/);
-    expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/canRequest && <button[^\n]*data-testid="decision-request"/);
+    // القرار الثالث في مكوّن القرار الواحد، ويظهر بإعداد البرنامج وحده ولا بعد استنفاد التحسين
+    const form = read('shared/ui/DecisionForm.jsx');
+    expect(form).toMatch(/const canRequest = !!changeRequest\?\.enabled && !exceptional;/);
+    expect(form).toMatch(/data-testid=\{k === 'request' \? 'decision-request'/);
+    expect(read('leaders-app/src/screens/CapstoneReview.jsx')).toMatch(/changeRequest=\{x\.changeRequest\}/);
+    expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/changeRequest=\{d\.change_request\?\.enabled === true \? d\.change_request : null\}/);
     const card = read('leaders-app/src/screens/Capstone.jsx');
     const body = card.slice(card.indexOf('export function ChangeRequestCard'), card.indexOf('export function DocJourneyCard'));
     expect(body).toMatch(/dueLineAr\(dateAr\(r\.due_date\)\)/);
@@ -61,7 +65,9 @@ describe('مواضع الاستدعاء', () => {
     expect(read('leaders-app/src/screens/SummaryChapter.jsx')).toMatch(/const can = editable && !locked;[\s\S]*disabled=\{!can\}/);
     const map = read('leaders-app/src/screens/InitiativeMap.jsx');
     expect(map).toMatch(/x\.outside \? CHANGE_REQUEST_AR\.locked/);
-    expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/kind === 'sponsor_round' \? CHANGE_REQUEST_AR\.confirmSponsor : CHANGE_REQUEST_AR\.confirm/);
+    // سؤال التأكيد من مكوّن القرار الواحد، وجولة ما بعد الراعي من نوع الإعادة الذي يحسمه الخادم (round.kind)
+    expect(read('shared/ui/DecisionForm.jsx')).toMatch(/sponsorRound \? CHANGE_REQUEST_AR\.confirmSponsor : CHANGE_REQUEST_AR\.confirm/);
+    expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/const round = \{ kind, revisions: c\.revisions \|\| 0, max: d\.max_revisions \};/);
   });
   it('النصوص بلا شرطات', () => {
     for (const s of Object.values(CHANGE_REQUEST_AR)) expect(s).not.toMatch(/[–—]| - /);

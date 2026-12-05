@@ -1,0 +1,103 @@
+// ════════════════════════════════════════════════════════════════
+// صفحة قرار وثيقة المبادرة للمستشار: /x/c/<معرف المشارك> (تقرير خبراء الوثيقة، المرحلة 3)
+// ════════════════════════════════════════════════════════════════
+// الوثيقة والمعيار والقرار في صفحة واحدة بدل نافذة منبثقة ونموذج في بطاقة لوحة. في الحاسوب الوثيقة في عمودها والقرار لاصق
+// بجوارها، وفي الجوال تبويبات «الوثيقة، ما تغيّر، القرار». بريد «بانتظار مراجعتك» يفتحها مباشرة (decisionPath).
+// القائمة من xp.reviews نفسها (الأقدم أولًا)، فـ«قرر ثم التالي» وزر ] يفتحان التالية فيها. الخادم يتحقق من كل شيء كما كان.
+import React, { useEffect, useMemo, useState } from 'react';
+import { xpCall } from '../api.js';
+import DocFrame from '../DocFrame.jsx';
+import { capstoneEmbedHtml } from '../capstone-render.js';
+import { CapstoneReviewForm, DocJourney, openInitiative, VersionChanges } from './CapstoneReview.jsx';
+import { nextInQueue } from '../../../supabase/functions/leaders-api/decision-form.js';
+import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
+
+export const DECIDE_TABS = Object.freeze([['doc', 'الوثيقة'], ['changes', 'ما تغيّر'], ['decide', 'القرار']]);
+export const DECIDE_AR = Object.freeze({
+  back: '→ لوحتك',
+  title: 'قرار وثيقة المبادرة',
+  popup: 'افتحها في نافذة للطباعة ↗',
+  next: 'التالية ←',
+  at: (i, n) => `${i} من ${n} في قائمتك`,
+  notWaiting: 'هذه الوثيقة ليست بانتظار قرارك الآن، فلا قرار عليها هنا.',
+  file: 'ملف المشارك',
+  noChanges: 'لا نسخة سابقة تُقارن بها، فهذا أول تقديم لها.',
+  loading: 'لحظة…',
+  rendering: 'تُجهَّز الوثيقة…',
+});
+
+export default function ExpertDecision({ pid, onBack, onOpen, onFile }) {
+  const [r, setR] = useState(null);
+  const [html, setHtml] = useState('');
+  const [queue, setQueue] = useState([]);
+  const [tab, setTab] = useState('doc');
+  const [msg, setMsg] = useState('');
+  const load = () => {
+    setR(null); setHtml(''); setMsg('');
+    return xpCall('xp.capstone-doc', { participant_id: pid }).then((x) => setR(x), (e) => setR({ success: false, message: e.message }));
+  };
+  useEffect(() => { load(); setTab('doc'); try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ } }, [pid]);
+  // القائمة نفسها التي في اللوحة (xp.reviews): ترتيبها وموضع هذه الوثيقة منها، وما يليها
+  useEffect(() => { let on = true; xpCall('xp.reviews').then((d) => { if (on && d?.success) setQueue((d.capstones || []).map((c) => ({ id: c.participant_id, name: c.participants?.full_name || '' }))); }, () => null); return () => { on = false; }; }, [pid]);
+  useEffect(() => {
+    if (!r?.success || !r.doc) return undefined;
+    let on = true;
+    capstoneEmbedHtml(r.doc, { keepReadiness: true, kind: 'reader', annex: true }).then((x) => { if (on) setHtml(x.html || ''); if (on && x.blocked) setMsg(x.message || ''); }, () => null);
+    return () => { on = false; };
+  }, [r]);
+  const ids = queue.map((q) => q.id);
+  const next = useMemo(() => nextInQueue(ids, pid), [ids.join(','), pid]);
+  const at = ids.indexOf(pid);
+  const status = r?.doc?.meta?.status || null;
+  const name = r?.doc?.meta?.participant?.name || queue.find((q) => q.id === pid)?.name || '';
+  // بانتظار قراره: الحالة من الوثيقة، وإلا فالمعيار الذي لا يرسله الخادم إلا للمراجع الفعلي والوثيقة بانتظار قراره
+  const waiting = status === 'submitted' || (!status && Array.isArray(r?.rubric));
+  // ما تغيّر ومسيرة الوثيقة في عمود واحد: تبويب في الجوال، وفوق القرار في الحاسوب
+  const changes = (
+    <section className="card stack xd-changes" aria-label="ما تغيّر" data-testid="xd-changes">
+      {r?.changes ? <VersionChanges changes={r.changes} /> : <p className="small muted">{DECIDE_AR.noChanges}</p>}
+      <DocJourney pid={pid} />
+    </section>
+  );
+  return (
+    <div className="page xd" data-tab={tab} data-testid="expert-decision">
+      <header className="xd-head">
+        <button type="button" className="link small" onClick={() => onBack()}>{DECIDE_AR.back}</button>
+        <div className="xd-title">
+          <h1 className="as-h3">{DECIDE_AR.title}{name ? <>: <bdi>{name}</bdi></> : null}</h1>
+          <small className="muted">
+            {at >= 0 ? DECIDE_AR.at(at + 1, ids.length) : null}
+            {r?.doc?.meta?.submitted_at ? `${at >= 0 ? ' · ' : ''}قُدّمت ${dateAr(r.doc.meta.submitted_at)}` : null}
+          </small>
+        </div>
+        <span className="row">
+          <button type="button" className="link small" onClick={async () => { const m = await openInitiative(pid); if (m) setMsg(m); }}>{DECIDE_AR.popup}</button>
+          {onFile && <button type="button" className="link small" onClick={() => onFile(pid)}>{DECIDE_AR.file}</button>}
+          {next && <button type="button" className="btn ghost sm" onClick={() => onOpen(next)} data-testid="xd-next" title="الوثيقة التالية (])">{DECIDE_AR.next}</button>}
+        </span>
+      </header>
+      {msg && <p className="alert err small" role="alert">{msg}</p>}
+      {/* تبويبات الجوال: الوثيقة، وما تغيّر، والقرار. في الحاسوب تظهر الأقسام الثلاثة معًا فلا تُرسم */}
+      <div className="xd-tabs" role="tablist" aria-label="أقسام صفحة القرار">
+        {DECIDE_TABS.map(([k, l]) => <button key={k} type="button" role="tab" id={`xd-tab-${k}`} aria-selected={tab === k} aria-controls={`xd-pane-${k}`} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+      </div>
+      {!r ? <p className="small muted">{DECIDE_AR.loading}</p> : !r.success ? <p className="alert err" role="alert">{r.message}</p> : (
+        <div className="xd-grid">
+          <section className="xd-doc" id="xd-pane-doc" role="tabpanel" aria-labelledby="xd-tab-doc">
+            {html ? <DocFrame html={html} className="xd-frame" /> : <p className="small muted">{DECIDE_AR.rendering}</p>}
+          </section>
+          <aside className="xd-rail" aria-label="القرار">
+            <div id="xd-pane-changes" role="tabpanel" aria-labelledby="xd-tab-changes" className="xd-pane-changes">{changes}</div>
+            <section className="card stack xd-decide" id="xd-pane-decide" role="tabpanel" aria-labelledby="xd-tab-decide">
+              {waiting
+                ? <CapstoneReviewForm pid={pid} loaded={r} showChanges={false} globalKeys hasNext={!!next} onNext={next ? () => onOpen(next) : null} onReload={load}
+                  onDone={(m, o) => (o?.andNext && next && !o?.stale ? onOpen(next, m) : onBack(m))} />
+                : <p className="small muted" data-testid="xd-not-waiting">{DECIDE_AR.notWaiting}</p>}
+            </section>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}
+

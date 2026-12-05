@@ -23,6 +23,7 @@ import '../../shared/css/lab-board.css';
 import '../../shared/css/journey-map.css';
 import '../../shared/css/presenter-qr.css';
 import '../../shared/css/attendance-sheet.css';
+import '../../shared/css/decision-form.css';
 import '../../shared/css/update-bar.css';
 import '../../shared/css/motion-tokens.css';
 import './styles.css';
