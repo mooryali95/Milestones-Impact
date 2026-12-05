@@ -102,7 +102,8 @@ describe('4.6 توقيعان للتعديل الكبير في كل الأوضا�
     expect(approvalState(yes(2), una, { largeAdjust: true })).toMatchObject({ done: false, need: 3 });
     const src = read('supabase/functions/leaders-api/final.js');
     expect(src).toContain('const floor = largeAdjust ? 2 : 1;');
-    expect(src.match(/Math\.max\([^)]*floor\)/g)).toHaveLength(2);
+    // الثالثة: نصاب «الجميع» في سياسة الدفعة (المرحلة 2ج) بالأرضية نفسها
+    expect(src.match(/Math\.max\([^)]*floor\)/g)).toHaveLength(3);
   });
   it('من حفظ تعديلًا في مسودة لا يعتمده ولو رفعه غيره', () => {
     const record = { submitted_by: 'b@x.sa', adjust: { score: { value: 80, reason: 'تعليل كافٍ للتعديل' }, edited_by: ['a@x.sa'] } };

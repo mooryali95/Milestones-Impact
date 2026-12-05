@@ -5,8 +5,8 @@ import { alertOps, audit, db, Fail, finalDecisionMail, FINAL_MAIL_SUBJECT, must,
 import { certificateNotice, onFinalApproved, suspendForReopen } from './certificates.ts';
 import { capstoneSettingsOf, runningCohort } from './programs.ts';
 import { cohortDays, passFormulaOf, trainingFacts } from './pass.js';
-import { approvalState, canSign, cleanAdjust, decisionEvaluators, resolvePolicy, cleanFinalConfig, computeFinal, finalComponents, finalConfig, finalEditors, statusAfterFinal, statusAfterReopen, todayUtc, voteBlock } from './final.js';
-import { DEFAULT_MODEL } from './logic.js';
+import { ADMIN_REASON_AR, ADMIN_REASON_MIN, blockedSeats, canSign, cleanAdjust, cohortPolicyOf, decisionEvaluators, frozenPolicy, policyMethod, policySnapshot, resolvePolicy, cleanFinalConfig, computeFinal, finalComponents, finalConfig, finalEditors, statusAfterFinal, statusAfterReopen, todayUtc, voteBlock } from './final.js';
+import { DEFAULT_MODEL, journeyApproved } from './logic.js';
 import { mePayload } from './participant.ts';
 import { compareFor } from './impact.ts';
 import type { Actor } from './admin.ts';
@@ -40,7 +40,8 @@ export function decisionRow(kind: 'approve' | 'return' | 'reopen', record: any, 
     participant_id: record.participant_id, program_id: programId, kind,
     decision: kind === 'reopen' ? null : (record.decision || snap.decision || null),
     score: kind === 'reopen' ? null : (record.score ?? snap.score ?? null),
-    method: finalConfig(cfg).approval,
+    // الطريقة من السياسة المثبّتة في اللقطة (2ج: cohort:any|lead|all)، وإلا طريقة البرنامج كما كانت
+    method: policyMethod(frozenPolicy(snap, { final_eval: cfg })),
     formula_version: snap.config_version ?? null,
     pass_formula: snap.pass?.formula ?? null,
     threshold: snap.pass?.document?.threshold ?? null,
@@ -60,6 +61,32 @@ async function logDecision(row: Record<string, unknown>) {
   return false;
 }
 const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/.test(String(v || ''));
+
+// ── سياسة الاعتماد في الدفعة (تصور قرار الشهادة، المرحلة 2ج) ──
+export const POLICY_REQUIRED_AR = 'لم تُحدَّد بعد في هذه الدفعة من يعتمد قرار الشهادة. يحددها المدير من «الفريق» في الدفعة، ثم يُرفع التقييم';
+export const LEAD_ONLY_AR = 'الاعتماد في هذه الدفعة للمسؤول وحده';
+const policyOf = (record: any, program: any) => frozenPolicy(record?.snapshot, program);
+// سياسة دفعة المشارك ونصابها من فريقها: القائد، والنائب المعتمد حين يُفتح الفريق ويقرّر على مستوى الدفعة (roleFor).
+// pending: دفعة جديدة لم يختر لها المدير (قرار 2)؛ القائمة قبل الترحيل والمفتوحة لا تُلزم. قبل الترحيل لا عمود فيرث الجميع
+export async function cohortPolicyFor(p: any): Promise<{ cohort: any; quorum: number; pending: boolean; holders: { lead: string | null; deputy: string[] } }> {
+  const { advisorDetail, teamOpen } = await import('./advisor.ts');
+  const d = await advisorDetail(p);
+  const c: any = d.cohort;
+  if (!c || c.is_default) return { cohort: null, quorum: 1, pending: false, holders: { lead: null, deputy: [] } };
+  const chosen = cohortPolicyOf(c.approval_policy);
+  let quorum = 1;
+  const holders = { lead: d.via === 'cohort' && d.expert?.id === c.advisor_expert_id ? (d.expert?.email || null) : null, deputy: [] as string[] };
+  if (chosen && teamOpen(c) && d.via === 'cohort' && d.expert?.id === c.advisor_expert_id) {
+    const deps = (must(await db.from('cohort_experts').select('expert_id, deputy_approved_at').eq('cohort_id', c.id).eq('team_role', 'deputy')) as any[] || [])
+      .filter((x) => x.deputy_approved_at && x.expert_id !== c.advisor_expert_id);
+    if (deps.length) {
+      const ex = (must(await db.from('experts').select('id, email, status, roles').in('id', deps.map((x) => x.expert_id))) as any[] || []).filter(journeyApproved);
+      quorum += ex.length ? 1 : 0;
+      holders.deputy = ex.map((x: any) => x.email).filter(Boolean);
+    }
+  }
+  return { cohort: c, quorum, pending: c.approval_policy_pending === true && !chosen, holders };
+}
 const mean = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x is number => x != null && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
 // المصادر الأربعة من جداولها، وإعداد برنامج المشارك، وسياق الحساب (هل انتهت الدفعة؟)
@@ -123,8 +150,11 @@ export async function get(b: Body, a?: { email: string }) {
   return {
     success: true, program: { id: program.id, name: program.name }, live, record, frozen,
     current_version: finalConfig(program.final_eval).version,
-    approval: approvalState(record?.votes || [], program.final_eval, { largeAdjust: !!live.large_adjust }),
-    vote_block: a && record?.status === 'pending' ? voteBlock(a.email, record, program.final_eval) : null,
+    // الحال بالسياسة المثبّتة في اللقطة (2ج)؛ بلا لقطة سياسة فهي approvalState بإعداد البرنامج كما كانت
+    approval: canSign(policyOf(record, program), 'lead', { votes: record?.votes || [], largeAdjust: !!live.large_adjust }).state,
+    // قرار 8: بسياسة الدفعة يعتمد المدير خارجها بسبب مكتوب، فتطلبه شاشته
+    admin_reason: policyOf(record, program).source === 'cohort',
+    vote_block: a && record?.status === 'pending' ? voteBlock(a.email, record, program.final_eval, { team: policyOf(record, program).source === 'cohort' }) : null,
     // من رفع التقييم أو عدّله يسحبه مسودة (save يقبل المعلّق ويُسقط الأصوات)، فلا يبقى بلا إجراء حين يمنعه
     // ضابط الأعين الأربع من التصويت (التدقيق 2026-11-11)
     can_withdraw: !!a && record?.status === 'pending' && finalEditors(record).includes(String(a.email || '').toLowerCase()),
@@ -146,18 +176,24 @@ export async function save(a: Actor, b: Body) {
   const prior = Array.isArray(record?.adjust?.edited_by) ? record.adjust.edited_by : [];
   adjust = { ...adjust, edited_by: touched ? [...new Set([...prior, String(a.email).toLowerCase()])] : prior };
   const submit = b.submit === true;
+  // التثبيت (2ج، القسم هـ): السياسة الفعلية تُقرأ عند الرفع وتُحفظ في اللقطة، فتُحكم بها الأصوات بعده.
+  // دفعة جديدة لم يختر لها المدير سياستها بعد لا يُرفع فيها تقييم (قرار 2)
+  const cp = submit ? await cohortPolicyFor(p) : null;
+  if (cp?.pending) throw new Fail(POLICY_REQUIRED_AR, 409, 'policy_required');
   // وثيقة مبادرة معلّقة بعد انتهاء الدفعة (مرسلة لم تُقيَّم، أو معادة داخل مهلتها): لا يُرفع تقييم على رقم ناقص
   if (submit && live.project_pending) throw new Fail(`وثيقة المبادرة معلّقة: ${live.project_pending.reason}. يُرفع التقييم بعد تقييمها أو انقضاء مهلتها`, 409, 'project_pending');
   // حد الأدلة الموحد (C2، قرار المالك 2026-11-29): لا يُرفع قرار نهائي، ولو حدده الخبير بنفسه، قبل حضور المكوّنات الإلزامية
   // وبلوغ التغطية حدها. الموانع من computeFinal نفسها التي تعرضها الواجهة
   if (submit && live.blockers?.length) throw new Fail(`لا يُرفع التقييم الختامي بأدلة غير كافية: ${live.blockers.join('؛ ')}. الدرجة الحالية ${live.score ?? '—'}٪، والحد الأدنى إن احتُسب الغائب صفرًا ${live.floor_score ?? '—'}٪`, 409, 'evidence_insufficient');
   if (submit && !live.decision) throw new Fail(`لا يُقترح قرار والتغطية ${live.coverage}٪ دون الحد ${live.config.min_coverage}٪. اكتمل: ${live.missing.join('، ') || '—'}، أو حدد القرار بنفسك بتعليل`);
+  let snapshot: any = live;
+  if (submit) snapshot = { ...live, policy: policySnapshot(resolvePolicy({ program, cohort: cp!.cohort, quorum: cp!.quorum, blocked: blockedSeats({ submitted_by: a.email, adjust }, cp!.holders) })) };
   const now = new Date().toISOString();
   const row: Record<string, any> = {
     participant_id: p.id, program_id: program.id, adjust, updated_at: now,
     score: live.score, decision: live.decision,
     status: submit ? 'pending' : 'draft', votes: [],
-    ...(submit ? { snapshot: live, submitted_by: a.email, submitted_at: now } : { snapshot: null, submitted_by: null, submitted_at: null }),
+    ...(submit ? { snapshot, submitted_by: a.email, submitted_at: now } : { snapshot: null, submitted_by: null, submitted_at: null }),
   };
   // مشروطة بالصف كما قُرئ: لا تُسحب مسودةً قرارٌ اعتُمد أو أُعيد بين القراءة والكتابة، ولا يُطمس حفظ متزامن
   if (record) {
@@ -186,16 +222,25 @@ export async function vote(a: Actor, b: Body) {
   // الدور من signer_role الذي تضعه البوابة وحدها (finalVoteActor)؛ role في كائن المدير دور حسابه (super_admin) لا دور توقيع،
   // فمسار المدير يبقى 'admin' أيًّا كان دور حسابه، كما كان؛ as وحده (مسار قديم) دور بالاسم نفسه
   const role = (a as any).signer_role || (a as any).as || 'admin';
-  const policy = resolvePolicy({ program });
-  if (!canSign(policy, role).allowed) throw new Fail('الاعتماد لقائد الفريق أو نائبه المعتمد', 403, 'not_decider');
-  // المنع نفسه للقائد والنائب المعتمد (قائمة committee ومن عدّل لا يعتمد): النائب يقرّر مكان القائد لا بصلاحية أوسع
-  const block = voteBlock(a.email, record, program.final_eval);
+  // السياسة المثبّتة عند الرفع (2ج)، لا سياسة الدفعة الحالية: تغييرها بعد الرفع لا يغيّر هذا التقييم
+  const frozen = policyOf(record, program);
+  // المقاعد المحجوبة: المثبّتة في اللقطة، ومعها ما يُحجب الآن بمنع من عدّل (finalEditors)، فلا يعلق التقييم إن غابت من اللقطة
+  const live = frozen.source === 'cohort' ? blockedSeats(record, (await cohortPolicyFor(p)).holders) : [];
+  const policy = live.length ? resolvePolicy({ program, cohort: { approval_policy: { signers: frozen.signers } }, quorum: frozen.quorum, blocked: [...(frozen.blocked || []), ...live] }) : frozen;
+  if (!canSign(policy, role).allowed) throw new Fail(policy.source === 'cohort' && policy.signers === 'lead' ? LEAD_ONLY_AR : 'الاعتماد لقائد الفريق أو نائبه المعتمد', 403, 'not_decider');
+  // المنع نفسه للقائد والنائب المعتمد (قائمة committee ومن عدّل لا يعتمد): النائب يقرّر مكان القائد لا بصلاحية أوسع.
+  // بسياسة الدفعة يحل الفريق محل قائمة committee (قرار 7)
+  const block = voteBlock(a.email, record, program.final_eval, { team: policy.source === 'cohort' });
   if (block) throw new Fail(block, 403, 'vote_blocked');
   const v = b.vote === 'approve' ? 'approve' : b.vote === 'return' ? 'return' : null;
   if (!v) throw new Fail('اختر: اعتماد أو إعادة');
   const note = String(b.note || '').trim().slice(0, 1000);
   if (v === 'return' && note.length < 10) throw new Fail('اكتب سبب الإعادة');
-  const votes = [...(record.votes || []).filter((x: any) => x.by !== a.email), { by: a.email, vote: v, note: note || null, at: new Date().toISOString() }];
+  // قرار 8: بسياسة الدفعة يعتمد المدير خارجها، فموافقته لا تُقبل بلا سبب مكتوب. سياسة البرنامج كما كانت
+  if (v === 'approve' && policy.source === 'cohort' && canSign(policy, role).decided_as === 'admin' && note.length < ADMIN_REASON_MIN) throw new Fail(ADMIN_REASON_AR, 400, 'admin_reason_required');
+  // as: مقعد الموقّع (lead/deputy/admin/member) يُحفظ مع الصوت، فتعدّ «الجميع» المقاعد لا الموافقات
+  const seat = canSign(policy, role).decided_as || 'admin';
+  const votes = [...(record.votes || []).filter((x: any) => x.by !== a.email), { by: a.email, vote: v, as: seat, note: note || null, at: new Date().toISOString() }];
   // الحال من canSign نفسه (في مصدر البرنامج هي approvalState حرفيًا)، وdecided_as منه: lead أو deputy أو admin
   const sign = canSign(policy, role, { votes, largeAdjust: !!record.snapshot?.large_adjust });
   const st = sign.state;

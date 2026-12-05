@@ -17,7 +17,8 @@ describe('الختامي على الخادم', () => {
   });
   it('بعد الرفع لقطة لا حساب حي، والمُعدِّل لا يعتمد نفسه، والإعداد يرفع إصداره', () => {
     expect(final).toMatch(/const frozen = !!record && \['pending', 'approved'\]\.includes\(record\.status\) && !!record\.snapshot/);
-    expect(final).toMatch(/voteBlock\(a\.email, record, program\.final_eval\)/);
+    // بسياسة الدفعة (2ج) يُمرَّر خيار الفريق بدل قائمة committee، ومنع من عدّل باقٍ
+    expect(final).toMatch(/voteBlock\(a\.email, record, program\.final_eval(\)|, \{ team: )/);
     expect(final).toMatch(/largeAdjust: !!record\.snapshot\?\.large_adjust/);
     expect(final).toMatch(/cleanFinalConfig\(b\.config, prev\)/);
     expect(api('index.ts')).toMatch(/'admin\.final-eval': \(a, b\) => FL\.adminFinalGet\(a, b\)/);
