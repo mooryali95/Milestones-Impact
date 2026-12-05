@@ -138,6 +138,8 @@ async function world() {
     ],
     workshop_attendance: [], workshop_scan_receipts: [], audit_log: [], experts: EXPERTS, expert_sessions: xsessions, cohort_experts: [{ cohort_id: COHORT, expert_id: X_TEAM }], expert_requests: [], cohort_roles: [], certificates: [],
     coaching_sessions: [], participant_stage_overrides: [], app_settings: [],
+    // الخبراء وافقوا على D18: أفعال الرحلة لا تُجاب قبل الموافقة على الخادم (requireConsent، consent_gate_test.ts)
+    consent_events: EXPERTS.map((x) => ({ id: `ce-${x.id}`, subject: 'expert', subject_id: x.id, kind: 'accept', version: '2099-01-01' })),
   };
   const f = install(tables);
   resetSettingsCache();

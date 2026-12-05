@@ -1,5 +1,5 @@
 // تصور المرحلة 1، البند 5: ملخص المنسق الأسبوعي. قسم «مقيّمون ينتظرون تأكيدك» من awaitingFor نفسها التي تعرضها لوحة الجهة
-// (dashboardFor › raters_pending، بشرط صلاحية القائمة ومفتاح 360)، خمسة بحد أعلى باسم المشارك وصلة المقيّم وحدهما، و«وغيرها N»،
+// (ratersPendingFor على مشاركي dashboardFor، بشرط صلاحية القائمة ومفتاح 360)، خمسة بحد أعلى باسم المشارك وصلة المقيّم وحدهما، و«وغيرها N»،
 // ولا قسم إن لم يكن شيء ينتظر. والتذييل يقول الحقيقة: يوقفه المنسق برابط إلغاء الاشتراك.
 import './_test_env.ts';
 import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
@@ -32,11 +32,14 @@ Deno.test('التذييل صادق: المنسق يوقفه برابط إلغا�
   assert(!html.includes('ويمكن للإدارة إيقافه'));
 });
 
-Deno.test('المصدر: الإرسال الأسبوعي يمرر raters_pending من dashboardFor نفسها، وهي بشرط list، ومقيّم 360 وحده خلف مفتاحه', async () => {
+Deno.test('المصدر: الإرسال الأسبوعي واللوحة كلاهما من ratersPendingFor، وهي بشرط list، ومقيّم 360 وحده خلف مفتاحه', async () => {
   const src = await Deno.readTextFile(new URL('./coordinator.ts', import.meta.url));
-  assert(src.includes('const raters = (d as any).raters_pending || [];'));
+  // dashboardFor لا تعيد raters_pending (تضيفها dashboard)، فقراءتها منها كانت تفرغ القسم دائمًا
+  assert(!src.includes('(d as any).raters_pending'));
+  assert(src.includes('const raters = await ratersPendingFor(c, d.participants).catch('));
+  assert(src.includes('ratersPendingFor(c, r.participants),'));
   assert(/coordinatorWeeklyMail\(c\.full_name, c\.organizations\.name, d\.kpis, raters\)/.test(src));
-  assert(src.includes('list ? awaitingFor((r.participants || []).map((p: any) => p.id)) : Promise.resolve([])'));
+  assert(src.includes('return list ? awaitingFor((participants || []).map((p: any) => p.id)) : Promise.resolve([]);'));
   const imp = await Deno.readTextFile(new URL('./impact.ts', import.meta.url));
   // مقيّمو الأثر (pre وpost) خارج المفتاح (تصور المرحلة 3، القرار 2)، ومقيّم 360 لا يُعرض والمفتاح مطفأ
   assert(imp.includes('if (!ids.length) return [];'));

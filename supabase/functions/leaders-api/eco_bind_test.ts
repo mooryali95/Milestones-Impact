@@ -27,6 +27,7 @@ function install() {
       mem.tickets.delete(a.p_hash);
       return Promise.resolve({ data: { ok: true, email: t.email, entitled: true }, error: null });
     }
+    if (name === 'eco_join') return Promise.resolve({ data: { member: true, apps: ['planner', 'sspdf'].map((key) => ({ key, gate: mem.gate, sso: true })) }, error: null });
     if (name === 'eco_auth_account' || name === 'eco_planner_account') return Promise.resolve({ data: 'exists', error: null });
     return Promise.resolve({ data: null, error: { message: 'unknown rpc ' + name } });
   };
@@ -290,5 +291,26 @@ Deno.test('سجل المنح (6أ): المنحة تفتح أداتها وحده�
     mem.granted = ['planner', 7 as any];
     const ls: any = await ECO.state(P);
     assertEquals(ls.granted, ['planner']);
+  } finally { restore(); }
+});
+
+Deno.test('الهوية المفتوحة: صاحب جلسة في أداة بلا حساب في القادة تُعرض عليه المنظومة ويدخلها، وبلا جلسة لا شيء', opts, async () => {
+  const restore = install();
+  try {
+    // الحال قبل الانضمام: العضوية من القاعدة، والدعوة لكل من ليس عضوًا. لا حساب قادة في هذه القاعدة الوهمية
+    const real = (db as any).schema;
+    const rpc0 = (db as any).rpc;
+    (db as any).schema = () => ({ from: (db as any).from, rpc: (n: string, a: Row) => (n === 'eco_member_state' ? Promise.resolve({ data: { member: false, apps: [{ key: 'planner', gate: 'free', sso: true }, { key: 'sspdf', gate: 'free', sso: true }] }, error: null }) : rpc0(n, a)) });
+    const before: any = await ECO.toolState({ from: 'planner', access_token: TOKEN });
+    assertEquals([before.ready, before.member, before.invite], [true, false, true]);
+    // المفتوحة لكل عضو تُعرض مفتوحة بعبور
+    assertEquals(before.apps.find((a: any) => a.key === 'sspdf').open, true);
+    (db as any).schema = real;
+    const joined: any = await ECO.toolJoin({ from: 'planner', access_token: TOKEN });
+    assertEquals([joined.member, joined.invite], [true, false]);
+    assertEquals(await ECO.toolState({ from: 'planner', access_token: 'bad' }), { success: true, ready: false, member: false });
+    let code = '';
+    try { await ECO.toolJoin({ from: 'planner', access_token: 'bad' }); } catch (e: any) { code = e.code; }
+    assertEquals(code, 'eco_auth');
   } finally { restore(); }
 });

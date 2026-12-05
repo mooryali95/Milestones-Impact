@@ -18,7 +18,7 @@ import {
 type Body = Record<string, any>;
 const VERIFY_DAYS = 21;
 const UPDATE_COLS = 'id, participant_id, period, checkpoint, milestones, benefits, narrative, blockers, support, verify_name, verify_status, verify_note, verify_at, verify_expires_at, created_at, updated_at';
-// سطر ممارسة خطة التطوير (الترحيل 20261204170000، المرحلة 5): يُقرأ ويُكتب متسامحًا، فقبل الترحيل تعمل المتابعة كما كانت بلاه
+// سطر ممارسة خطة التطوير (الترحيل 20261205120000، المرحلة 5): يُقرأ ويُكتب متسامحًا، فقبل الترحيل تعمل المتابعة كما كانت بلاه
 const PRACTICE_COL = 'practice';
 async function readUpdates(q: (cols: string) => any): Promise<any[]> {
   const r: any = await q(`${UPDATE_COLS}, ${PRACTICE_COL}`);

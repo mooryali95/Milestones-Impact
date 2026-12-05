@@ -284,6 +284,12 @@ export async function impactFor(c: any) {
     ...(scores && !named ? { rows_withheld: true } : {}),
   };
 }
+// D19: مقيّمون بانتظار تأكيد المنسق، لمن يرى قائمة المشاركين. مصدر واحد للوحة الجهة (dashboard) والملخص الأسبوعي (weeklyReports):
+// كان الملخص يقرأ raters_pending من dashboardFor ولا تعيدها، فلا يظهر فيه منتظر أبدًا
+export function ratersPendingFor(c: any, participants: any[] | null | undefined) {
+  const list = coordPermissions(c.permissions).list;
+  return list ? awaitingFor((participants || []).map((p: any) => p.id)) : Promise.resolve([]);
+}
 export async function dashboard(c: any) {
   // الأجزاء المستقلة متوازية (التدقيق 2026-11-10، البند 8.1): كانت الملخص ثم الأثر ثم المبادرات ثم المقيّمون واحدًا بعد آخر
   const list = coordPermissions(c.permissions).list;
@@ -299,9 +305,9 @@ export async function dashboard(c: any) {
     .map((x: any) => (list ? x : { ...x, participant_id: null, full_name: null }));
   // أثر المبادرات في الجهة: من ملخص المتابعة نفسه الذي يراه القائد والمستشار، للمعتمدة وحدها
   r.outcomes = portfolioOutcomes(r.initiatives.filter((x: any) => x.status === 'approved').map((x: any) => ({ summary: x.tracking, cost: x.cost, title: x.initiative })));
-  // D19: مقيّمون بانتظار تأكيد المنسق، لمن يرى قائمة المشاركين
+  // D19: مقيّمون بانتظار تأكيد المنسق، لمن يرى قائمة المشاركين (ratersPendingFor)
   const [raters] = await Promise.all([
-    list ? awaitingFor((r.participants || []).map((p: any) => p.id)) : Promise.resolve([]),
+    ratersPendingFor(c, r.participants),
     // عرض الإدارة لخريطة الجهة (adminJourney) يمر من هنا بلا حساب منسق، ويُسجَّل باسمه هناك لا كدخول منسق
     c.id ? audit('coordinator', c.email, 'coordinator.view', 'org_coordinators', c.id) : Promise.resolve(),
   ]);
@@ -608,8 +614,9 @@ export async function weeklyReports() {
     if (c.last_report_at && isoWeek(new Date(c.last_report_at)) === week) continue;
     try {
       const d = await dashboardFor(c);
-      // مقيّمو 360 بانتظار تأكيده: من اللوحة نفسها (awaitingFor بشرط القائمة ومفتاح 360)، فما في البريد هو ما في اللوحة
-      const raters = (d as any).raters_pending || [];
+      // مقيّمو 360 بانتظار تأكيده: بحساب اللوحة نفسه (ratersPendingFor: awaitingFor بشرط القائمة ومفتاح 360) على مشاركي dashboardFor،
+      // فما في البريد هو ما في اللوحة. وتعطّل استعلامهم يُسقط قسمهم وحده (يُسجَّل)، ولا يحجب الملخص بمؤشراته
+      const raters = await ratersPendingFor(c, d.participants).catch((e) => { console.error('weekly report raters', c.id, e); return []; });
       // الوسم مطالبة بشرط قيمته المقروءة فلا ترسله تشغيلتان، ويُعاد إلى ما كان إن لم يُرسل الملخص ولم يدخل الطابور،
       // فتعيده الساعة التالية في الأسبوع نفسه
       const claim = db.from('org_coordinators').update({ last_report_at: new Date().toISOString() }).eq('id', c.id);

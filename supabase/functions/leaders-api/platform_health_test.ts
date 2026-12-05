@@ -8,7 +8,7 @@ const S = await import('./system.ts');
 const { MIGRATIONS, MIGRATION_GATES } = await import('./migrations.js');
 // آخر ترحيل حاجب (لا مؤجل ولا متسامح): غيابه وحده يجعل فحص الترحيلات أحمر، أيًا كان آخر ترحيل في المجلد
 const LAST_BLOCKING = [...MIGRATIONS].reverse().find((n: string) => !(n in MIGRATION_GATES)) as string;
-const { platformChecks, platformLevel, DIGEST_STALE_HOURS } = await import('./platform-health.js');
+const { platformChecks, platformLevel, DIGEST_STALE_HOURS, CRON_PROOF_HOURS, CRON_FIRE_HOURS } = await import('./platform-health.js');
 const { LEADERS_ADMIN_READS } = await import('../_shared/action-kinds.js');
 
 type Row = Record<string, any>;
@@ -74,4 +74,40 @@ Deno.test('الأحكام الخالصة: ملخص قديم أو لم يُرسل
   assertEquals(platformChecks({ ...base, cron: { readable: true, exists: false } }, NOW)[2].level, 'bad');
   assertEquals(platformChecks({ ...base, migrations: { ledger: false, missing: [] } }, NOW)[0].level, 'unknown');
   assertEquals(platformLevel([{ level: 'ok' }, { level: 'unknown' }]), 'unknown');
+});
+
+// المهمة الساعية تُطلق الدالة بطلب HTTP (pg_net): cron.job_run_details يكتب «succeeded» حين يُوضع الطلب في الطابور، لا حين
+// تتمه الدالة، فكانت البطاقة خضراء والدالة ترفض (سر خاطئ) أو تسقط. الحكم الآن بأثر تكتبه الدالة نفسها في آخر تشغيلها
+// (علامة الملخص اليومي أو ملخص النماذج في audit_log)، وjob_run_details إشارة ثانوية
+Deno.test('المهمة الساعية: «succeeded» في سجل الجدولة لا يكفي للأخضر، والحكم بأثر أتمّته الدالة نفسها', async () => {
+  const saved = CONFIG.alertEmail;
+  Object.assign(CONFIG, { alertEmail: 'team@x.sa' });
+  // الجدولة تقول نجح قبل ساعة، وآخر أثر أتمّته الدالة قبل ثلاثة أيام: أحمر لا أخضر
+  const old = world({ tables: { audit_log: [{ id: 1, action: 'system.model-digest', entity_id: '2026-11-20', created_at: '2026-11-20T05:17:00Z' }] } });
+  try {
+    const r: any = await S.platformHealth(NOW);
+    const c = r.checks.find((x: any) => x.key === 'cron');
+    assertEquals(c.level, 'bad');
+    assert(c.line.includes('2026-11-20') && c.remedy.length > 0);
+  } finally { old.restore(); }
+  // علامة الملخص اليومي (system.digest) أثر من الدالة أيضًا: تكفي وحدها
+  const dg = world({ tables: { audit_log: [{ id: 2, action: 'system.digest', entity_id: '2026-11-23', created_at: '2026-11-23T06:17:00Z' }] } });
+  try {
+    assertEquals(levels(await S.platformHealth(NOW)).cron, 'ok');
+  } finally { dg.restore(); Object.assign(CONFIG, { alertEmail: saved }); }
+});
+
+Deno.test('المهمة الساعية (أحكام خالصة): أثر حديث أخضر، ولا أثر بعد كهرماني، وتعذّر قراءة الأثر «غير معروف»، والجدولة المتوقفة كهرمانية', () => {
+  const base = { migrations: { ledger: true, missing: [] }, alertEmail: true, cron: { readable: true, exists: true, active: true, last_status: 'succeeded', last_run: '2026-11-23T11:17:00Z' },
+    digest: { readable: true, last: '2026-11-23T05:17:00Z' }, sponsors: { readable: true, without: [] } };
+  const cron = (f: any) => platformChecks({ ...base, ...f }, NOW)[2];
+  assertEquals(cron({ ran: { readable: true, last: '2026-11-23T05:17:00Z' } }).level, 'ok');
+  assertEquals(cron({ ran: { readable: true, last: new Date(NOW - (CRON_PROOF_HOURS + 1) * 36e5).toISOString() } }).level, 'bad');
+  assertEquals(cron({ ran: { readable: true, last: null } }).level, 'warn');
+  assertEquals(cron({ ran: { readable: false } }).level, 'unknown');
+  assertEquals(cron({}).level, 'unknown');
+  // آخر إطلاق مسجل قبل أكثر من CRON_FIRE_HOURS: الجدولة نفسها لا تُطلق، ولو كان أثر الدالة حديثًا بعد
+  assertEquals(cron({ cron: { ...base.cron, last_run: new Date(NOW - (CRON_FIRE_HOURS + 1) * 36e5).toISOString() }, ran: { readable: true, last: '2026-11-23T05:17:00Z' } }).level, 'warn');
+  // وفشل الإطلاق نفسه يبقى كهرمانيًا كما كان
+  assertEquals(cron({ cron: { ...base.cron, last_status: 'failed' }, ran: { readable: true, last: '2026-11-23T05:17:00Z' } }).level, 'warn');
 });

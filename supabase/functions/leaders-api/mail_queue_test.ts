@@ -114,10 +114,11 @@ Deno.test('الطابور: حجب الحصة يوقف التفريغ عند أو
     await withMail(() => withNet(async () => {
       const r: any = await drainMailQueue();
       assertEquals([r.sent, r.pending], [0, 3]);
-      // محاولة واحدة حُجبت وسُجّلت، والرسالة التي طولب بها عادت إلى الانتظار بلا محاولة تُعد
+      // محاولة واحدة حُجبت وسُجّلت، والرسالة التي طولب بها عادت إلى الانتظار بلا محاولة تُعد.
+      // المطالبة علامة في last_error لا sent_at (sent_at بعد تأكيد المزوّد وحده)، والإعادة ترفع العلامة
       assertEquals(w.writes.filter((x) => x.table === 'mail_events').length, 1);
       const qw = w.writes.filter((x) => x.table === 'mail_queue');
-      assertEquals([qw.length, typeof qw[0].value.sent_at, qw[1].value], [2, 'string', { sent_at: null }]);
+      assertEquals([qw.length, /^sending@\d{13}$/.test(qw[0].value.last_error), 'sent_at' in qw[0].value, qw[1].value], [2, true, false, { last_error: null }]);
       assertEquals(tables.mail_queue.map((m) => [m.attempts, m.sent_at]), [[0, null], [0, null], [0, null]]);
     }));
   } finally { w.restore(); }
@@ -280,6 +281,81 @@ Deno.test('المطالبة: تعذّر الإرسال يعيد الرسالة �
       assertEquals(await core.claimQueued('f'), true);
     }, { resendStatus: 500 }));
   } finally { w.restore(); }
+});
+
+// انقطاع التشغيلة بعد المطالبة وقبل تأكيد المزوّد (انتهاء مهلة الدالة أو سقوطها): كانت المطالبة تكتب sent_at فتبدو الرسالة
+// مرسلة ولم تخرج، ولا يعيدها شيء. الآن sent_at لا يُكتب إلا بعد التأكيد، والمطالبة علامة مؤقتة تمنع المسار الثاني ما دامت
+// حية، وتُستعاد بعد QUEUE_CLAIM_MINUTES بمفتاح منع التكرار نفسه (معرّف الرسالة)، فلا تضيع ولا تخرج مرتين
+Deno.test('المطالبة: تشغيلة انقطعت بعد المطالبة تترك الرسالة منتظرة، ولا يرسلها مسار ثان ما دامت المطالبة حية، وتُعاد بعد مهلتها', async () => {
+  const tables: Record<string, Row[]> = { mail_queue: [q('i', { last_error: 'mail_failed', attempts: 1 })], mail_events: [], audit_log: [] };
+  const w = installFake(tables);
+  try {
+    await withMail(() => withNet(async (calls) => {
+      // التشغيلة الأولى طالبت بها (بسبب تعذّرها كما قرأته الدفعة) ثم انقطعت قبل أن ترسل
+      assertEquals(await core.claimQueued('i', 'mail_failed'), true);
+      assertEquals([tables.mail_queue[0].sent_at, state(tables.mail_queue[0])], [null, 'waiting']);
+      // مسار ثان (التفريغ التالي أو «أرسل الآن») والمطالبة حية: لا يأخذها
+      assertEquals(await core.claimQueued('i'), false);
+      assertEquals((await drainMailQueue()).sent, 0);
+      assertEquals(resendCalls(calls).length, 0);
+      // بعد المهلة: تُستعاد وتخرج مرة واحدة، ويعود سبب تعذّرها السابق كما كان
+      const later = Date.now() + ((core as any).QUEUE_CLAIM_MINUTES + 1) * 6e4;
+      assertEquals((await at(later, () => drainMailQueue())).sent, 1);
+      assertEquals(resendCalls(calls).length, 1);
+      assertEquals([state(tables.mail_queue[0]), tables.mail_queue[0].last_error, tables.mail_queue[0].attempts], ['sent', 'mail_failed', 1]);
+      assertEquals((await at(later, () => drainMailQueue())).sent, 0);
+    }));
+  } finally { w.restore(); }
+});
+
+Deno.test('المطالبة: sent_at لا يُكتب إلا بعد تأكيد المزوّد، وتعذّر كتابته بعد الإرسال يترك المطالبة لتُستعاد بالمفتاح نفسه', async () => {
+  const tables: Record<string, Row[]> = { mail_queue: [q('k')], mail_events: [], audit_log: [] };
+  const w = installFake(tables);
+  const fakeFrom = (core.db as any).from;
+  // كل كتابة لـsent_at تُسجَّل مع عدد نداءات المزوّد عندها، والأولى تُقطع (سقوط الدالة بعد قبول المزوّد)
+  const marks: number[] = [];
+  let netCalls: { url: string; body: any }[] = [];
+  let cut = true;
+  (core.db as any).from = (t: string) => {
+    const b = fakeFrom(t);
+    if (t !== 'mail_queue') return b;
+    const upd = b.update;
+    b.update = (v: Row) => {
+      if (v && v.sent_at) { marks.push(resendCalls(netCalls).length); if (cut) { cut = false; throw new Error('interrupted'); } }
+      return upd(v);
+    };
+    return b;
+  };
+  try {
+    await withMail(() => withNet(async (calls) => {
+      netCalls = calls;
+      await drainMailQueue().catch(() => null);
+      assertEquals([marks, tables.mail_queue[0].sent_at], [[1], null]);
+      const later = Date.now() + ((core as any).QUEUE_CLAIM_MINUTES + 1) * 6e4;
+      assertEquals((await at(later, () => drainMailQueue())).sent, 1);
+      assertEquals([marks, state(tables.mail_queue[0]), tables.mail_queue[0].last_error], [[1, 2], 'sent', null]);
+    }));
+  } finally { w.restore(); }
+});
+
+// إلغاء المدير (queueCancel) أو ترك الجلسة المستبدلة (dropQueued) والرسالة تُرسل: المطالبة لا تكتب sent_at، فيصل الإلغاء إلى
+// الصف أثناء نداء المزوّد. إن تعذّر الإرسال بعدها فالإعادة إلى الانتظار لا تمحو سبب الترك ولا تجعله «تُركت بعد المحاولات»
+Deno.test('المطالبة: ما أُلغي أو استُبدل أثناء إرساله ثم تعذّر يبقى بسببه، لا متروكًا بسبب التعذّر', async () => {
+  for (const why of ['cancelled', 'superseded']) {
+    const tables: Record<string, Row[]> = { mail_queue: [q('c')], mail_events: [], audit_log: [] };
+    const w = installFake(tables);
+    try {
+      await withMail(() => withNet(async () => {
+        const net = globalThis.fetch;
+        globalThis.fetch = ((url: string | URL, init?: RequestInit) => {
+          if (String(url).includes('resend.com')) Object.assign(tables.mail_queue[0], { gave_up_at: new Date().toISOString(), last_error: why });
+          return net(url, init);
+        }) as typeof fetch;
+        await drainMailQueue();
+        assertEquals([state(tables.mail_queue[0]), tables.mail_queue[0].attempts], [`gave_up:${why}`, 0]);
+      }, { resendStatus: 500 }));
+    } finally { w.restore(); }
+  }
 });
 
 // ── مرفق صغير في الطابور (ترحيل 20261120100000): دعوة الورشة وإشعار تغيير موعدها يحملان دعوة تقويم ──

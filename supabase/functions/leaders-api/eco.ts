@@ -191,10 +191,10 @@ async function toolAccount(email: string): Promise<{ known: boolean; eligible: b
   return data?.[0] ? { known: true, eligible: await eligibleNow(data[0]) } : { known: false, eligible: false };
 }
 const NO_TOOL = { success: true, ready: false, member: false };
-// invite: ليس عضوًا وله حساب في القادة، فتُعرض عليه المنظومة من داخل الأداة. من لا حساب له في القادة ولا عضوية لا يرى شيئًا
-// (قرار المالك 2026-12-02): مستخدمو الأداة من خارج Milestone Impact لا تُعرض عليهم المنظومة.
+// invite: ليس عضوًا بعد، فتُعرض عليه المنظومة من داخل الأداة. الهوية مفتوحة (قرار المالك 2026-12-05، يعكس قرار 2026-12-02):
+// كل صاحب بريد موثق في أداة يدخل المنظومة منها، له حساب في القادة أو لا، واشتراك كل منصة شأنها هي.
 const toolShape = (s: any, from: string, acct: { known: boolean; eligible: boolean }, granted: string[]) => ({ success: true, ready: true, member: s?.member === true,
-  invite: s?.member !== true && acct.known, apps: ecoToolApps(s?.apps, s?.found, s?.links, from, acct.eligible, granted).map((a: any) => ({ ...a, hop: ECO_HOP.has(a.key) })) });
+  invite: s?.member !== true, apps: ecoToolApps(s?.apps, s?.found, s?.links, from, acct.eligible, granted).map((a: any) => ({ ...a, hop: ECO_HOP.has(a.key) })) });
 
 export async function toolState(b: Body) {
   const u = await toolUser(b);
@@ -209,8 +209,7 @@ export async function toolJoin(b: Body) {
   if (!u) throw new Fail('سجّل الدخول أولًا ثم ادخل المنظومة', 401, 'eco_auth');
   const from = String(b.from);
   const acct = await toolAccount(u.email);
-  // الانضمام من الأداة لمن له حساب في القادة وحده: المنظومة لا تُفتح من أداة لمن لا هوية له فيها
-  if (!acct.known) throw new Fail('المنظومة لأصحاب حساب القادة', 403, 'eco_unknown');
+  // الانضمام من الأداة لكل صاحب جلسة دخول موثقة البريد فيها (toolUser): هويته بريده، ولا يُشترط حساب في القادة
   const { data, error } = await pub().rpc('eco_join', { p_email: u.email, p_app: from, p_ref: u.id, p_links: [] });
   if (error) throw new Fail('تعذّر الدخول إلى المنظومة الآن، حاول بعد قليل', 503, 'busy');
   await audit('system', u.email, 'eco.join', 'eco_members', null, null, { from });

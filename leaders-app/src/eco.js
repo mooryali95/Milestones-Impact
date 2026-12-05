@@ -8,8 +8,8 @@ import { SITES } from '../../supabase/functions/_shared/sites.js';
 // أدوات المنظومة بترتيب عرضها. gate: home التطبيق نفسه، free لكل عضو، program مجانًا لمن في البرنامج أو أنهاه، subscription بعضوية المصفوفة
 export const ECO_TOOLS = [
   { key: 'leaders', name: 'القادة', about: 'برنامجك ومبادرتك وشهادتك.', gate: 'home' },
-  { key: 'planner', name: 'المخطِّط', about: 'جدولة المشروع والمسار الحرج والموارد.', gate: 'program', url: SITES.planner },
-  { key: 'sspdf', name: 'SSPDF', about: 'قرار محفظة الخدمات بالمعايير والمخاطر.', gate: 'program', url: SITES.sspdf, latin: true },
+  { key: 'planner', name: 'المخطِّط', about: 'جدولة المشروع والمسار الحرج والموارد.', gate: 'free', url: SITES.planner },
+  { key: 'sspdf', name: 'SSPDF', about: 'قرار محفظة الخدمات بالمعايير والمخاطر.', gate: 'free', url: SITES.sspdf, latin: true },
   { key: 'matrix', name: 'مصفوفة التأثير', about: 'من الهوية الحالية إلى الهوية الاعتبارية الجديدة، في أربع مراحل.', gate: 'subscription', url: SITES.matrix },
 ];
 // أدوات المنظومة من سجلها على الخادم (eco_apps) متى أتت مع الحال: منتج يُضاف أو يُفصل هناك يظهر هنا بلا تحديث للتطبيق.

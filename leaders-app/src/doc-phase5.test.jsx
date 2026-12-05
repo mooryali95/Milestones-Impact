@@ -109,7 +109,7 @@ describe('خطة التطوير موصولة بالقياس والمتابعة',
     expect(read('leaders-app/src/screens/Tracking.jsx')).toMatch(/\{cp && <label className="field" data-testid="practice">/);
   });
   it('الترحيل متسامح برقم بعد آخر ترحيل، والعمود يخرج مع صف المتابعة في نسخة البيانات', () => {
-    const name = '20261204170000_leaders_checkpoint_practice';
+    const name = '20261205120000_leaders_checkpoint_practice';
     expect(MIGRATIONS.at(-1)).toBe(name);
     expect(MIGRATION_GATES[name][0]).toBe('tolerant');
     const sql = read(`supabase/migrations/${name}.sql`);
