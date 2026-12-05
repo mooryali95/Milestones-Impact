@@ -30,7 +30,7 @@ describe('إعداد البرنامج والنص', () => {
     expect(capstoneSettingsDiff({ second_opinion: false })).toEqual({});
   });
   it('النص المعروض عربي بلا شرطات', () => {
-    for (const v of [...Object.values(SECOND_AR), ...Object.values(TRIGGER_AR), JOURNEY_AR.growthEmpty, ...JOURNEY_AR.growthCols, MILESTONE_AR.opinion, MILESTONE_AR.final_adjust, DOC_SAVED_AR.stamp, DOC_SAVED_AR.closing('التسليم', '1 نوفمبر 2026')]) {
+    for (const v of [...Object.values(SECOND_AR), ...Object.values(TRIGGER_AR), JOURNEY_AR.growthEmpty, ...JOURNEY_AR.growthCols, MILESTONE_AR.opinion, MILESTONE_AR.final_adjust, DOC_SAVED_AR.stamp, DOC_SAVED_AR.closing('التقديم', '1 نوفمبر 2026')]) {
       expect(String(v)).not.toMatch(/[–—]| - /);
     }
   });
@@ -61,8 +61,8 @@ describe('الربط', () => {
 
 describe('ملف النسخة المحفوظة', () => {
   const doc = {
-    meta: { ref: 'MI-CP-1', status: 'saved', status_title: 'التسليم', version: 2, initiative: 'رقمنة الخدمات', participant: { name: 'قائد' },
-      saved: { label: 'التسليم', at: '2026-11-01T00:00:00Z', fingerprint: 'AAAA-BBBB-CCCC-DDDD', version: 2 } },
+    meta: { ref: 'MI-CP-1', status: 'saved', status_title: 'التقديم', version: 2, initiative: 'رقمنة الخدمات', participant: { name: 'قائد' },
+      saved: { label: 'التقديم', at: '2026-11-01T00:00:00Z', fingerprint: 'AAAA-BBBB-CCCC-DDDD', version: 2 } },
     summary: 'خلاصة', sections: [], checks: [], decisions: [], cost: null, review: null, rubric: [],
   };
   it('ختم «نسخة محفوظة»، وصف المحطة والبصمة بدل الحالة، والبصمة في التذييل، وبلا تنبيه المسودة', () => {
@@ -71,7 +71,7 @@ describe('ملف النسخة المحفوظة', () => {
     expect(r.meta.rows.map(([k]) => k)).toEqual(expect.arrayContaining([DOC_SAVED_AR.row, DOC_SAVED_AR.fingerprint]));
     expect(r.meta.rows.map(([k]) => k)).not.toContain('الحالة');
     expect(r.meta.footer).toContain('AAAA-BBBB-CCCC-DDDD');
-    expect(r.meta.closing).toContain('التسليم');
+    expect(r.meta.closing).toContain('التقديم');
     expect(r.body).not.toContain('class="cp-draft"');
   });
 });

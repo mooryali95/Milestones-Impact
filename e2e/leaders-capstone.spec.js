@@ -129,7 +129,7 @@ test('المشارك: مسيرة وثيقته بالتواريخ وأسماء ا
   const srv = participantServer();
   const base = srv.reply;
   srv.reply = (b) => (b.action === 'capstone.journey' ? (srv.calls.push(b), { success: true, journey: {
-    items: [{ at: '2026-10-05T00:00:00Z', key: 'baseline', label: 'خط الأساس' }, { at: '2026-11-01T00:00:00Z', key: 'submit', label: 'التسليم' }, { at: '2026-11-10T00:00:00Z', key: 'approve', label: 'الاعتماد' }],
+    items: [{ at: '2026-10-05T00:00:00Z', key: 'baseline', label: 'خط الأساس' }, { at: '2026-11-01T00:00:00Z', key: 'submit', label: 'التقديم' }, { at: '2026-11-10T00:00:00Z', key: 'approve', label: 'الاعتماد' }],
     // «تطور وثيقتك» من أول تقديم (المرحلة 5 من تقرير خبراء الوثيقة): السطر، واتجاه المستويات حين يقع حكمان، ونمو القائد للقراءة
     growth: { line_ar: 'قدّمتها أول مرة في 1 نوفمبر 2026، ولم تُعد للتحسين، واعتُمدت في 10 نوفمبر 2026.', rounds: 0,
       levels: { dims: [{ key: 'k0', title: RUBRIC[0], from: 'مقبول', to: 'متميز', trend: 'up' }], summary: { up: 1, same: 0, down: 0 }, summary_ar: 'تقدّمت في بُعد واحد.' } },
@@ -228,7 +228,7 @@ async function openReview(page, srv) {
 // الوثيقة الحية، المرحلة الأولى: مسيرة الوثيقة قسم مطوي في صفحة المبادرة، تُجلب عند فتحه، ومقارنة أي نسختين، وإعادة تحديد خط الأساس بسبب
 test('الإدارة: مسيرة الوثيقة تُفتح عند الطلب، تقارن نسختين، وتعيد تحديد خط الأساس بسبب مكتوب', async ({ page }) => {
   const calls = [];
-  const opts = [{ id: 'v3', label: 'خط الأساس', at: '2026-10-05T00:00:00Z', version: 3, tags: ['معاد بناؤه'] }, { id: 'v1', label: 'التسليم', at: '2026-10-05T00:00:00Z', version: 1, tags: [] }, { id: 'v2', label: 'التسليم بعد التعديل', at: '2026-11-01T00:00:00Z', version: 2, tags: [] }, { id: 'live', label: 'النص الحالي', at: null, version: null, tags: [] }];
+  const opts = [{ id: 'v3', label: 'خط الأساس', at: '2026-10-05T00:00:00Z', version: 3, tags: ['معاد بناؤه'] }, { id: 'v1', label: 'التقديم', at: '2026-10-05T00:00:00Z', version: 1, tags: [] }, { id: 'v2', label: 'إعادة التقديم', at: '2026-11-01T00:00:00Z', version: 2, tags: [] }, { id: 'live', label: 'النص الحالي', at: null, version: null, tags: [] }];
   const journey = { items: opts.slice(0, 3).map((o) => ({ ...o, key: o.id, version_item: true })), options: opts, pair: { from: 'v3', to: 'v2' }, growth: null,
     baseline: { id: 'v3', origin: 'rebuilt', reason: 'من أقدم نسخة محفوظة', at: '2026-10-05T00:00:00Z', scores: null, assessed_at: null } };
   const diff = (from, to) => ({ from: opts.find((o) => o.id === from), to: opts.find((o) => o.id === to), rubric_mismatch: false,

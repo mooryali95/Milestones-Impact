@@ -346,7 +346,9 @@ function institutionalBody(input, options, opt, send) {
   const cost = doc.cost?.withContingency > 0 ? doc.cost : null;
   const c = charterData(doc);
   const duration = durationAr(m.start, m.end);
-  const durationHtml = duration && raw([m.start && `من ${esc(dateAr(m.start))}`, m.end && `${m.start ? 'إلى' : 'حتى'} ${esc(dateAr(m.end))}`].filter(Boolean).join(' '));
+  // المدة بالتاريخ المقروء في كل موضع من المتن (المرحلة 5: لا تاريخ ISO في المتن): نص واحد، ومنه صيغة HTML
+  const durationText = duration && [m.start && `من ${dateAr(m.start)}`, m.end && `${m.start ? 'إلى' : 'حتى'} ${dateAr(m.end)}`].filter(Boolean).join(' ');
+  const durationHtml = durationText && raw(esc(durationText));
   const funding = val(doc, 'cost-plan', 'funding');
   const parts = [];
   const add = (en, ar, body, note) => { if (body && body.replace(/<[^>]+>/g, '').trim()) parts.push([en, ar, body, note]); };
@@ -370,7 +372,7 @@ function institutionalBody(input, options, opt, send) {
 
   // ── صفحة القرار التنفيذية (المرحلة 26): من الحقول القائمة وحدها (لا مصدر جديد)، ونصوصها من labels.js ──
   const D = DOC_DECISION_AR;
-  const ask = cost ? `${budgetLabel}: ${money(cost.withContingency)}${duration ? `، على مدة ${duration}` : ''}${funding ? `، من ${funding}` : ''}` : duration ? `${D.duration}: ${duration}` : null;
+  const ask = cost ? `${budgetLabel}: ${money(cost.withContingency)}${durationText ? `، ${D.duration}: ${durationText}` : ''}${funding ? `، من ${funding}` : ''}` : durationText ? `${D.duration}: ${durationText}` : null;
   const recommendation = val(doc, 'options-analysis', 'recommendation') || val(doc, 'initiative-charter', 'objective');
   const decisionStrip = [
     cost && [cost.contingency ? budgetTotalPctAr(cost.contingency) : BUDGET_PLAIN_AR, money(cost.withContingency)],

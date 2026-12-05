@@ -47,7 +47,7 @@ Deno.test('«معاد بناؤه»: من أقدم نسخة محفوظة بتار
   assertEquals(baselines(t).length, 1);
 });
 
-Deno.test('التسليم الأول بلا نسخ قبله: خط الأساس منه (fallback)، والقرار يُربط بنسخة التسليم لا بالخط', async () => {
+Deno.test('التقديم الأول بلا نسخ قبله: خط الأساس منه (fallback)، والقرار يُربط بنسخة التسليم لا بالخط', async () => {
   const t = world([]);
   await X.freezeBaseline(P, { origin: 'rebuilt', by: 'system', fallback: snap('أول') });
   await X.recordVersion(P, 'submit', snap('أول'), 'p1@example.sa');
@@ -83,7 +83,7 @@ Deno.test('إعادة تحديد خط الأساس: سبب إلزامي، ونس
 Deno.test('مقارنة أي نسختين بأي ترتيب، ورفض نسخة لا تخص المشارك', async () => {
   world(SUBMITS());
   const c: any = await X.compareFor(P, V2, V1);
-  assertEquals([c.from.label, c.to.label], ['التسليم بعد التعديل', 'التسليم']);
+  assertEquals([c.from.label, c.to.label], ['إعادة التقديم', 'التقديم']);
   assertEquals(c.chapters[0].fields[0], { key: 'what', label: 'ما المشكلة', before: 'ب', after: 'أ' });
   await assertRejects(() => X.compareFor(P, V1, U(5)), Error, 'غير موجودة');
 });

@@ -9,7 +9,7 @@ import { xpCall } from '../api.js';
 import DocFrame from '../DocFrame.jsx';
 import { capstoneEmbedHtml } from '../capstone-render.js';
 import { CapstoneReviewForm, DocJourney, openInitiative, VersionChanges } from './CapstoneReview.jsx';
-import { nextInQueue } from '../../../supabase/functions/leaders-api/decision-form.js';
+import { arrowStep, nextInQueue } from '../../../supabase/functions/leaders-api/decision-form.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 
 export const DECIDE_TABS = Object.freeze([['doc', 'الوثيقة'], ['changes', 'ما تغيّر'], ['decide', 'القرار']]);
@@ -26,12 +26,42 @@ export const DECIDE_AR = Object.freeze({
   rendering: 'تُجهَّز الوثيقة…',
 });
 
+// عرض الجوال (تبويبات) بالحد نفسه الذي في CSS (.xd-tabs عند 900px وما دونها): دلالة التبويب لا تُعلن في الحاسوب حيث لا تبويب
+const NARROW_Q = '(max-width: 900px)';
+function useNarrow() {
+  const mq = () => { try { return window.matchMedia(NARROW_Q); } catch { return null; } };
+  const [narrow, setNarrow] = useState(() => !!mq()?.matches);
+  useEffect(() => {
+    const m = mq();
+    if (!m) return undefined;
+    const on = () => setNarrow(m.matches);
+    on();
+    m.addEventListener?.('change', on);
+    return () => m.removeEventListener?.('change', on);
+  }, []);
+  return narrow;
+}
+
 export default function ExpertDecision({ pid, onBack, onOpen, onFile }) {
   const [r, setR] = useState(null);
   const [html, setHtml] = useState('');
   const [queue, setQueue] = useState([]);
   const [tab, setTab] = useState('doc');
   const [msg, setMsg] = useState('');
+  const narrow = useNarrow();
+  // تبويب واحد في ترتيب التنقل (roving tabindex)، والأسهم باتجاه الصفحة تنقل وتختار
+  const tabKeys = (e) => {
+    const step = arrowStep(e.key, (() => { try { return getComputedStyle(e.currentTarget).direction !== 'ltr'; } catch { return true; } })());
+    if (!step) return;
+    e.preventDefault();
+    const n = DECIDE_TABS.length;
+    const at = Math.max(0, DECIDE_TABS.findIndex(([k]) => k === tab));
+    const to = step === 'first' ? 0 : step === 'last' ? n - 1 : (at + step + n) % n;
+    setTab(DECIDE_TABS[to][0]);
+    e.currentTarget.querySelectorAll('[role="tab"]')[to]?.focus();
+  };
+  // دلالة اللوح: تبويب في الجوال، وقسم مسمّى في الحاسوب
+  const pane = (k) => (narrow ? { role: 'tabpanel', 'aria-labelledby': `xd-tab-${k}` } : { 'aria-label': DECIDE_TABS.find(([x]) => x === k)[1] });
   const load = () => {
     setR(null); setHtml(''); setMsg('');
     return xpCall('xp.capstone-doc', { participant_id: pid }).then((x) => setR(x), (e) => setR({ success: false, message: e.message }));
@@ -78,17 +108,17 @@ export default function ExpertDecision({ pid, onBack, onOpen, onFile }) {
       </header>
       {msg && <p className="alert err small" role="alert">{msg}</p>}
       {/* تبويبات الجوال: الوثيقة، وما تغيّر، والقرار. في الحاسوب تظهر الأقسام الثلاثة معًا فلا تُرسم */}
-      <div className="xd-tabs" role="tablist" aria-label="أقسام صفحة القرار">
-        {DECIDE_TABS.map(([k, l]) => <button key={k} type="button" role="tab" id={`xd-tab-${k}`} aria-selected={tab === k} aria-controls={`xd-pane-${k}`} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+      <div className="xd-tabs" role="tablist" aria-label="أقسام صفحة القرار" onKeyDown={tabKeys}>
+        {DECIDE_TABS.map(([k, l]) => <button key={k} type="button" role="tab" id={`xd-tab-${k}`} aria-selected={tab === k} aria-controls={`xd-pane-${k}`} tabIndex={tab === k ? 0 : -1} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {!r ? <p className="small muted">{DECIDE_AR.loading}</p> : !r.success ? <p className="alert err" role="alert">{r.message}</p> : (
         <div className="xd-grid">
-          <section className="xd-doc" id="xd-pane-doc" role="tabpanel" aria-labelledby="xd-tab-doc">
+          <section className="xd-doc" id="xd-pane-doc" {...pane('doc')}>
             {html ? <DocFrame html={html} className="xd-frame" /> : <p className="small muted">{DECIDE_AR.rendering}</p>}
           </section>
           <aside className="xd-rail" aria-label="القرار">
-            <div id="xd-pane-changes" role="tabpanel" aria-labelledby="xd-tab-changes" className="xd-pane-changes">{changes}</div>
-            <section className="card stack xd-decide" id="xd-pane-decide" role="tabpanel" aria-labelledby="xd-tab-decide">
+            <div id="xd-pane-changes" className="xd-pane-changes" {...(narrow ? pane('changes') : {})}>{changes}</div>
+            <section className="card stack xd-decide" id="xd-pane-decide" {...pane('decide')}>
               {waiting
                 ? <CapstoneReviewForm pid={pid} loaded={r} showChanges={false} globalKeys hasNext={!!next} onNext={next ? () => onOpen(next) : null} onReload={load}
                   onDone={(m, o) => (o?.andNext && next && !o?.stale ? onOpen(next, m) : onBack(m))} />

@@ -246,10 +246,13 @@ describe('الشاشتان والصفحة والبريد والحزمة', () => 
     // رسم الوثيقة من مصدر واحد للنافذة والصفحة
     expect(read('leaders-app/src/screens/Capstone.jsx')).toMatch(/capstoneReport\(doc, \{ keepReadiness, kind, annex, appendix, stage \}\)/);
   });
-  it('بريد «بانتظار مراجعتك» يفتح صفحة القرار، بالمسار نفسه الذي تقرؤه البوابة', () => {
+  it('بريد «بانتظار مراجعتك» وتنبيه الوثيقة المعلّقة بعد انتهاء الدفعة يفتحان صفحة القرار، بالمسار نفسه الذي تقرؤه البوابة', () => {
     expect(decisionPath('ab-1')).toBe('/x/c/ab-1');
     const ts = read('supabase/functions/leaders-api/capstone.ts');
-    expect((ts.match(/\$\{SITES\.leaders\}\$\{decisionPath\(p\.id\)\}/g) || []).length).toBe(2);
+    expect((ts.match(/\$\{SITES\.leaders\}\$\{decisionPath\(p\.id\)\}/g) || []).length).toBe(3);
+    expect(ts).toMatch(/endPendingMail\(firstName\(adv\.full_name\), [^\n]*\$\{decisionPath\(p\.id\)\}/);
+    // معاينة المعرض بالرابط نفسه الذي يُرسل
+    expect((read('supabase/functions/leaders-api/mail-journey.ts').match(/decisionPath\('sample'\)/g) || []).length).toBe(2);
     // ما بقي من الجولات للمراجع الفعلي من الخادم
     expect(read('supabase/functions/leaders-api/file.ts')).toMatch(/const round = reviewer && doc\?\.meta\?\.status === 'submitted' \? await reviewRoundFor\(pid\)/);
   });

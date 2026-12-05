@@ -258,17 +258,17 @@ Deno.test('ملف النسخة: من لقطتها وببصمتها، وشكل ا
   const live = { meta: { ref: 'MI-CP-1', status: 'approved', participant: { name: 'قائد التجربة' }, readiness: 90 }, rubric: [{ key: 'k' }],
     sections: [{ key: 'raid', title: 'المخاطر الحية', icon: '⚑', dimension: 'milestone', fields: [{ key: 'risk', label: 'الخطر الحي', type: 'textarea', value: 'نص اليوم' }] }] };
   const v = { id: V1, version: 1, kind: 'submit', created_at: '2026-11-01T00:00:00Z', fingerprint: 'AAAA-BBBB-CCCC-DDDD', snapshot: { ...SNAP, sections: [...SNAP.sections, { key: 'old', title: 'فصل قديم', fields: [{ key: 't', label: 'جدول', value: [['أ', 'ب']] }] }] } };
-  const doc: any = versionDoc(live, v, { label: 'التسليم', review: { scores: ALL(3), score: 75 } });
-  assertEquals([doc.meta.status, doc.meta.status_title, doc.meta.readiness, doc.meta.saved.fingerprint, doc.meta.saved.version], ['saved', 'التسليم', null, 'AAAA-BBBB-CCCC-DDDD', 1]);
+  const doc: any = versionDoc(live, v, { label: 'التقديم', review: { scores: ALL(3), score: 75 } });
+  assertEquals([doc.meta.status, doc.meta.status_title, doc.meta.readiness, doc.meta.saved.fingerprint, doc.meta.saved.version], ['saved', 'التقديم', null, 'AAAA-BBBB-CCCC-DDDD', 1]);
   assertEquals(doc.summary, 'خلاصة النسخة الأولى');
   assertEquals(doc.sections[0].fields[0], { key: 'risk', label: 'الخطر', type: 'textarea', columns: null, value: 'تأخر الموافقات' });
   assertEquals([doc.sections[0].icon, doc.sections[1].fields[0].type], ['⚑', 'table']);
   assertEquals([doc.review.score, doc.checks, doc.decisions], [75, [], []]);
-  assert(DOC_SAVED_AR.closing('التسليم', '1 نوفمبر 2026').includes('التسليم'));
+  assert(DOC_SAVED_AR.closing('التقديم', '1 نوفمبر 2026').includes('التقديم'));
   // الخادم
   world();
   const out: any = await withNet(() => X.adminSavedDoc(admin, { participant_id: P, version_id: V1 }));
-  assertEquals([out.doc.meta.status, out.doc.meta.saved.label, out.doc.summary], ['saved', 'التسليم', 'خلاصة النسخة الأولى']);
+  assertEquals([out.doc.meta.status, out.doc.meta.saved.label, out.doc.summary], ['saved', 'التقديم', 'خلاصة النسخة الأولى']);
   await assertRejects(() => withNet(() => X.adminSavedDoc(admin, { participant_id: P, version_id: U(979999) })), Error, 'النسخة غير موجودة');
 });
 

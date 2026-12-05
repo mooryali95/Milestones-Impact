@@ -29,7 +29,7 @@ const draft = {
   capstone: { status: 'draft', status_title: 'مسودة', summary: '', stage: { key: 'draft', label: 'مسودة', tone: '', step: 0, steps, line: 'تكتب وتحفظ، ولم تُقدَّم بعد.', download: 'تحميل المسودة' } },
 };
 const journey = {
-  items: [{ at: '2026-11-01T00:00:00Z', key: 'submit', label: 'التسليم' }, { at: '2026-11-15T00:00:00Z', key: 'return', label: 'أُعيدت بملاحظات' }, { at: '2026-11-20T00:00:00Z', key: 'resubmit', label: 'التسليم بعد التعديل' }, { at: '2026-11-25T00:00:00Z', key: 'approve', label: 'الاعتماد' }],
+  items: [{ at: '2026-11-01T00:00:00Z', key: 'submit', label: 'التقديم' }, { at: '2026-11-15T00:00:00Z', key: 'return', label: 'أُعيدت للتحسين' }, { at: '2026-11-20T00:00:00Z', key: 'resubmit', label: 'إعادة التقديم' }, { at: '2026-11-25T00:00:00Z', key: 'approve', label: 'الاعتماد' }],
   growth: { line_ar: 'قدّمتها أول مرة في 1 نوفمبر 2026، ثم حسّنتها مرة واحدة، وتغيّر فيها 3 فصول، واعتُمدت في 25 نوفمبر 2026.', rounds: 1, changed: 3, levels: null },
   growth_later: false,
   leader: { line: 'مؤشرك العام في الأطر الثلاثة: 52 في البداية، و68 في القياس البعدي.', verdict: 'تقدّم أكبر من تذبذب القياس الطبيعي.', trend: 'up' },

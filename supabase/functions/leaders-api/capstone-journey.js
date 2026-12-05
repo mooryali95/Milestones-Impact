@@ -2,14 +2,14 @@
 // مسيرة وثيقة المبادرة (الوثيقة الحية، المرحلة الأولى، قرار المالك 2026-12-03): منطق خالص بلا قاعدة
 // ════════════════════════════════════════════════════════════════
 // المسيرة تُبنى عند العرض من مصدرين قائمين، ولا يُخزَّن منها شيء:
-//   النسخ المسماة (capstone_versions): خط الأساس، والتسليم، والتسليم بعد التعديل، والاعتماد، والتحديث.
+//   النسخ المسماة (capstone_versions): خط الأساس، والتقديم، وإعادة التقديم، والاعتماد، والتحديث.
 //   القرارات (capstone_assessments): الإعادة والقبول وقرار التظلم وقرار التحديث وتقييم خط الأساس، كل منها على النسخة التي قُيّمت.
-// القرار لا ينسخ الوثيقة: الوثيقة مقفلة عند المراجعة، فالقرار محطة على نسخة التسليم نفسها.
+// القرار لا ينسخ الوثيقة: الوثيقة مقفلة عند المراجعة، فالقرار محطة على نسخة التقديم نفسها.
 // المشارك يرى التواريخ وأسماء المحطات وحدها: لا أرقام نسخ، ولا رأي آلي، ولا رأي ثانٍ، ولا درجات. ونموه بأسماء المستويات وحدها
 // وخلاصته بعدد الأبعاد في كل اتجاه، بلا نسب (تقرير النمو، المرحلة الرابعة).
 // المستشار المسند والإدارة يرون الأرقام والوسوم ويقارنون أي نسختين.
 import { chapterDiff } from './capstone-versions.js';
-import { RUBRIC_SCALE } from './labels.js';
+import { RUBRIC_SCALE, TERMS } from './labels.js';
 import { dateAr } from './capstone.js';
 
 export const BASELINE_ORIGINS = Object.freeze(['auto', 'reset', 'rebuilt']);
@@ -52,19 +52,19 @@ export const JOURNEY_AR = Object.freeze({
 // أسماء المحطات: للنسخ بنوعها، وللقرارات بقرارها
 export const MILESTONE_AR = Object.freeze({
   baseline: 'خط الأساس',
-  submit: 'التسليم',
-  resubmit: 'التسليم بعد التعديل',
+  submit: TERMS.submit,
+  resubmit: TERMS.resubmit,
   approve: 'الاعتماد',
   update: 'تحديث معتمد',
   update_kept: 'مقترح تحديث لم يُعتمد',
-  return: 'أُعيدت بملاحظات',
-  accept: 'قُبلت بالمعيار',
+  return: 'أُعيدت للتحسين',
+  accept: 'قُيّمت بالمعيار',
   rescore: 'قرار التظلم: أُعيد التقييم',
   uphold: 'قرار التظلم: بقي التقييم',
   update_accept: 'قُبل التحديث',
   update_keep: 'أُبقيت المعتمدة',
   baseline_assess: 'قُيّم خط الأساس',
-  // طلب التعديل بنطاق وموعد (المرحلة الثانية): القرار، ثم التسليم الذي يغلقه
+  // طلب التعديل بنطاق وموعد (المرحلة الثانية): القرار، ثم التقديم الذي يغلقه
   request: 'طُلب تعديل',
   request_closed: 'إغلاق طلب التعديل',
   // الرأي الآلي المقترح (المرحلة الثالثة): محطة للفريق وحده بلا مستوياته، ولا يراه المشارك (HUMAN أدناه)
@@ -92,7 +92,7 @@ export function currentBaseline(versions) {
   return (versions || []).filter((v) => v.kind === 'baseline').sort((a, b) => b.version - a.version)[0] || null;
 }
 
-/** اسم محطة النسخة: التسليم الأول «التسليم»، وما بعده «التسليم بعد التعديل»، والمقترح المرفوض باسمه */
+/** اسم محطة النسخة: التقديم الأول «التقديم»، وما بعده «إعادة التقديم» (TERMS)، والمقترح المرفوض باسمه */
 function versionKey(v, firstSubmit, closing) {
   if (v.kind === 'submit' && closing?.has(v.id)) return 'request_closed';
   if (v.kind === 'submit') return v.id === firstSubmit ? 'submit' : 'resubmit';
@@ -102,7 +102,7 @@ function versionKey(v, firstSubmit, closing) {
 
 /**
  * المسيرة بترتيب زمني. audience: participant يرى التاريخ واسم المحطة وحدهما، وstaff يرى معهما المعرّف والرقم والوسم والدرجة.
- * requests: طلبات التعديل، ونسخة التسليم التي أغلقت طلبًا محطتها «إغلاق طلب التعديل» (المرحلة الثانية)
+ * requests: طلبات التعديل، ونسخة التقديم التي أغلقت طلبًا محطتها «إغلاق طلب التعديل» (المرحلة الثانية)
  * @param {{ versions: any[], assessments: any[], requests?: any[] }} src @param {'participant'|'staff'} audience
  */
 export function journeyItems({ versions = [], assessments = [], requests = [] }, audience = 'participant') {
@@ -180,7 +180,7 @@ export function firstSubmitAssessment(versions, assessments) {
   const at = new Map((versions || []).map((v) => [v.id, time(v.created_at)]));
   return [...(assessments || [])].filter((a) => HUMAN.has(a.kind) && (SCORED.has(a.decision) || a.decision === 'baseline') && a.scores && Object.keys(a.scores).length
     && (at.get(a.version_id) ?? 0) >= since)
-    // الحكم على أقدم نسخة أولًا (خط أساس معاد بناؤه من أول تقديم قُيّم لاحقًا يسبق قبولًا على التسليم بعد التعديل)، ثم الأقدم حكمًا
+    // الحكم على أقدم نسخة أولًا (خط أساس معاد بناؤه من أول تقديم قُيّم لاحقًا يسبق قبولًا على إعادة التقديم)، ثم الأقدم حكمًا
     .sort((a, b) => (at.get(a.version_id) ?? 0) - (at.get(b.version_id) ?? 0) || time(a.created_at) - time(b.created_at))[0] || null;
 }
 

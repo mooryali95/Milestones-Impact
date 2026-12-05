@@ -1860,7 +1860,7 @@ const CAPEND_SCAN_MAX = 500;
 export function endPendingMail(reviewer: string | null, participant: string, link: string) {
   return mailShell(mailHello(reviewer, 'أهلًا فريق البرنامج'),
     mailText(`انتهت دفعة ${bdi(participant)} ووثيقة مبادرته المرسلة لم تُقيَّم بعد. لا تُحسب صفرًا، وتبقى نتيجته الختامية معلّقة حتى تقيّمها.`)
-    + mailButton(link, reviewer ? 'افتح لوحة الخبير' : 'افتح صفحة المراجعة'),
+    + mailButton(link, reviewer ? 'افتح صفحة القرار' : 'افتح صفحة المراجعة'),
     { family: reviewer ? 'capstone' : 'admin', preheader: 'وثيقة مبادرة معلّقة بعد انتهاء الدفعة', footnote: '' });
 }
 export async function endPendingAlerts() {
@@ -1895,7 +1895,7 @@ export async function endPendingAlerts() {
       const subject = `وثيقة مبادرة معلّقة بعد انتهاء الدفعة: ${p.full_name || ''}`.trim();
       const team = `${SITES.admin}/#/leaders/capstones/${encodeURIComponent(p.id)}`;
       if (adv?.email) {
-        await sendMail(adv.email, subject, endPendingMail(firstName(adv.full_name), p.full_name || 'مشارك', `${SITES.leaders}/x`), [],
+        await sendMail(adv.email, subject, endPendingMail(firstName(adv.full_name), p.full_name || 'مشارك', `${SITES.leaders}${decisionPath(p.id)}`), [],
           { category: 'expert_work', recipient: { kind: 'expert' as const, id: adv.id }, about: p.id, actionUntil: actionDeadline(), noteRef: capstoneNoteRef(p.id) });
       }
       // نسخة الإدارة: بريد مستقل كما كان، أو سطر في الملخص اليومي عبر «التوجيه» حين يُفعَّل (طابور القرار، المرحلة ب)
@@ -2381,13 +2381,13 @@ async function rightsCtx(p: any) {
   return { formula: passFormulaOf(co?.cohort), frozen: await finalFrozenOf(p.id) };
 }
 
-// كتابة مدمجة على doc_options بشرط القيمة المقروءة، فلا يُطمس قرار رمز التحقق أو غيره كُتب بينهما
 /** التقدير الذاتي المحفوظ مع آخر تقديم (doc_options.self) @param {any} c صف الوثيقة */
 export const selfOf = (c: any): { scores: Record<string, number>; at: string | null } | null => {
   const x = c?.doc_options?.self;
   return x?.scores && typeof x.scores === 'object' ? { scores: x.scores, at: x.at || null } : null;
 };
 const withoutSelf = (o: any) => { const { self: _s, ...rest } = o || {}; return rest; };
+// كتابة مدمجة على doc_options بشرط القيمة المقروءة، فلا يُطمس قرار رمز التحقق أو غيره كُتب بينهما
 async function mergeReview(participantId: string, fn: (o: any) => any) {
   for (let i = 0; i < 3; i++) {
     const { data, error } = await db.from('capstones').select('doc_options').eq('participant_id', participantId).maybeSingle();
@@ -2575,16 +2575,15 @@ export async function reviewRubricFor(participantId: string) {
   const [{ levels }, cfg] = await Promise.all([levelsOf(p.id), capstoneSettingsOf(p)]);
   return rubricFor(levels, cfg.rubric).map((r: any) => ({ key: r.key, title: r.title, dimension: r.dimension, anchors: r.anchors }));
 }
-// تأييد الراعي من إعداد برنامج المشارك (قرار المالك 2026-12-02، مطفأ افتراضيًا) لسؤال تأكيد القبول في بوابة الخبير (acceptAskAr)
-// ما بقي من جولات التحسين للمراجع الفعلي قبل أن يختار (تقرير خبراء الوثيقة، المرحلة 3): نوع الإعادة المتاحة بالقاعدة نفسها
-// التي تحسم القرار (returnKind) وعدّادها، فيُقال له «بقيت جولة واحدة» قبل الاختيار لا بعد إرسال يُرد. تعذّر قراءة السجل لا يُفترض
-// معه الاستنفاد: kind = 'unknown' والخادم يحسم عند الإعادة، كما في adminGet
 /** التقدير الذاتي للمراجع الفعلي والوثيقة بانتظار قراره (المرحلة 5): مستوياته وحدها، ولا يدخل الدرجة. تعذّر القراءة: null */
 export async function selfAssessmentFor(participantId: string) {
   const { data, error } = await db.from('capstones').select('doc_options').eq('participant_id', participantId).maybeSingle();
   if (error) return null;
   return selfOf(data)?.scores || null;
 }
+// ما بقي من جولات التحسين للمراجع الفعلي قبل أن يختار (تقرير خبراء الوثيقة، المرحلة 3): نوع الإعادة المتاحة بالقاعدة نفسها
+// التي تحسم القرار (returnKind) وعدّادها، فيُقال له «بقيت جولة واحدة» قبل الاختيار لا بعد إرسال يُرد. تعذّر قراءة السجل لا يُفترض
+// معه الاستنفاد: kind = 'unknown' والخادم يحسم عند الإعادة، كما في adminGet
 export async function reviewRoundFor(participantId: string) {
   const { data: c } = await db.from('capstones').select('status, revisions, sponsor_status, sponsor_at').eq('participant_id', participantId).maybeSingle();
   if ((c as any)?.status !== 'submitted') return null;
@@ -2596,6 +2595,7 @@ export async function reviewRoundFor(participantId: string) {
   return { kind: returnKind({ revisions, sponsor_status: (c as any).sponsor_status, sponsor_round_used: used }, cfg), revisions, max };
 }
 
+// تأييد الراعي من إعداد برنامج المشارك (قرار المالك 2026-12-02، مطفأ افتراضيًا) لسؤال تأكيد القبول في بوابة الخبير (acceptAskAr)
 export async function sponsorEndorseFor(participantId: string) {
   return (await capstoneSettingsOf(await participantRow(participantId))).sponsor_endorsement === true;
 }
