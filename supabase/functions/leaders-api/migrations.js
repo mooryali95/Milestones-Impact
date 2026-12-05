@@ -261,7 +261,6 @@ export const MIGRATIONS = [
   '20261205120000_leaders_checkpoint_practice',
   '20261205130000_leaders_cohort_team_roles',
   '20261205150000_leaders_certificate_decision_log',
-  '20261205160000_leaders_decision_log_decided_as',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -431,5 +430,4 @@ export const MIGRATION_GATES = {
   '20261205120000_leaders_checkpoint_practice': ["tolerant", "الدوال تتسامح مع غيابه: tracking.ts يقرأ المتابعة بلا العمود إن غاب (missingColumn)، ويعيد كتابة المراجعة بلاه"],
   '20261205130000_leaders_cohort_team_roles': ["tolerant", "كل قارئ للأعمدة الجديدة متسامح (missingColumn): قبله كل الدفعات بلا فريق مفعّل وكل الأعضاء عضو اطلاع، ومسارات الأدوار ترد migration_pending"],
   '20261205150000_leaders_certificate_decision_log': ["tolerant", "جدول جديد فارغ، والكتابة متسامحة (final.ts logDecision): قبله يمضي الاعتماد والإعادة وإعادة الفتح كما كانت بلا سطر"],
-  '20261205160000_leaders_decision_log_decided_as': ["tolerant", "عمود بقيمة افتراضية على جدول للإضافة وحدها؛ قبله تفشل كتابة السطر وحدها وينبَّه الفريق ولا يُرد قرار (final.ts logDecision)"],
 };
