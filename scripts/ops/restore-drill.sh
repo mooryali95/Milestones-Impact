@@ -6,7 +6,11 @@
 # غير متوقع، أو عدد صفوف لا يطابق لحظة النسخ (ومنها auth.users)، أو ملف من عينة الدلو الخاص مفقود أو بحجم آخر.
 # القاعدة المؤقتة: DRILL_DB_URL إن ضُبط، وإلا حاوية postgres:17 تُحذف بعد التمرين. المفتاح الخاص: لنسخ age ملفه في
 # DRILL_AGE_IDENTITY (يطلب age عبارته)، ولنسخ GnuPG حلقة gpg المحلية، وDRILL_PASSPHRASE للنسخ المتماثلة القديمة.
-# يطبع RPO (عمر النسخة) وزمن الاستعادة (مقياس RTO)، ويُسجَّل الناتج في HANDOFF.
+# ويفشل كذلك إن خلت النسخة من مخطط متوقع (leaders وpublic وauth وsspdf، OPS-N02) أو من عدد صفوفه؛ ونسخة قديمة
+# قبل OPS-N02 تُمرَّن بـ DRILL_EXPECT_SCHEMAS=leaders,public,auth.
+# يطبع RPO (عمر النسخة) وزمن الاستعادة (مقياس RTO)، ويُسجَّل الناتج في HANDOFF. وبعد النجاح يكتب شهادة بلا صفوف
+# (الوقت وRPO والزمن وعدد الجداول والمخططات) في DRILL_CERT_OUT إن ضُبط، ويرفعها إلى R2 (drill-latest.json) حين قرأ
+# النسخة من R2، فيفشل الفحص الليلي إن مر 35 يومًا بلا تمرين ناجح (OPS-02). DRILL_PUBLISH=0 يمنع الرفع.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -41,6 +45,9 @@ M="$WORK/manifest.json"
 age_h=$(j "$M" "Math.floor((Date.now() - Date.parse(m.at)) / 36e5)")
 [ "$age_h" -le "$MAX_AGE" ] || fail "آخر نسخة عمرها ${age_h} ساعة، فوق ${MAX_AGE}"
 [ "$(j "$M" "Object.keys(m.rows || {}).length")" -gt 0 ] || fail "البيان بلا عدد صفوف، فلا يُتحقق من الاستعادة"
+coverage="$(node --input-type=module -e "import { checkCoverage } from '$ROOT/scripts/ops/backup-check.mjs'; import { readFileSync } from 'node:fs'; const e = process.argv[2] ? process.argv[2].split(',') : undefined; console.log(checkCoverage(JSON.parse(readFileSync(process.argv[1], 'utf8')), e).join('\\n'))" "$M" "${DRILL_EXPECT_SCHEMAS:-}")"
+[ -z "$coverage" ] || fail "النسخة ناقصة:
+$coverage"
 echo "• النسخة $(j "$M" "m.at") (عمرها ${age_h} ساعة، تشفير $(j "$M" "m.encryption"))"
 
 for key in $(j "$M" "m.files.map((f) => f.key).join(' ')"); do
@@ -115,4 +122,17 @@ if [ -n "$tarball" ]; then
 else
   echo "! لا أرشيف للدلو الخاص في هذه النسخة (SUPABASE_SERVICE_ROLE_KEY غير مضبوط عند النسخ)"
 fi
-echo "✓ تمرين ناجح: RPO ${age_h} ساعة، وزمن الاستعادة $(( $(date +%s) - T0 )) ثانية"
+secs=$(( $(date +%s) - T0 ))
+echo "✓ تمرين ناجح: RPO ${age_h} ساعة، وزمن الاستعادة ${secs} ثانية"
+
+# ── الشهادة (OPS-02): أرقام وحدها، بلا صف ولا اسم ──
+cert="$WORK/drill-cert.json"
+node -e "const m=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')); console.log(JSON.stringify({ ok: true, at: new Date().toISOString(), backup_at: m.at, source: process.argv[2], rpo_hours: Number(process.argv[3]), restore_seconds: Number(process.argv[4]), tables: Object.keys(m.rows).length, schemas: String(m.schemas).split(','), encryption: m.encryption, storage_sampled: process.argv[5] === '1' }))" \
+  "$M" "$([ -n "$SRC" ] && echo local || echo r2)" "$age_h" "$secs" "$([ -n "$tarball" ] && echo 1 || echo 0)" > "$cert"
+cat "$cert"
+[ -z "${DRILL_CERT_OUT:-}" ] || cp "$cert" "$DRILL_CERT_OUT"
+if [ -z "$SRC" ] && [ "${DRILL_PUBLISH:-1}" != 0 ]; then
+  node "$ROOT/scripts/ops/r2.mjs" put "drills/drill-$(date -u +%Y-%m-%dT%H%M%SZ).json" "$cert" application/json >/dev/null
+  node "$ROOT/scripts/ops/r2.mjs" put drill-latest.json "$cert" application/json >/dev/null
+  echo "✓ الشهادة في R2 (drill-latest.json)، ويقرؤها الفحص الليلي في restore-drill.yml"
+fi

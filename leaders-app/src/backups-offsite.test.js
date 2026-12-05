@@ -136,7 +136,7 @@ describe('سكربتا النسخ والتمرين وسيرا العمل', () =>
     expect(b).toMatch(/--trust-model always "\$\{RCPT\[@\]\}" --encrypt/);
     expect(b).toMatch(/RCPT\+=\(--recipient-file "\$k"\)/);
     expect(b).toContain('لا مفتاح عام ولا عبارة مرور: لا تُحفظ نسخة غير مشفرة');
-    expect(b).toMatch(/BACKUP_SCHEMAS:-leaders,public,auth/);
+    expect(b).toMatch(/BACKUP_SCHEMAS:-leaders,public,auth,sspdf/);
     expect(b).toMatch(/'auth\.users', \(select count\(\*\) from auth\.users\)/);
     expect(b).toMatch(/put latest\.json "\$manifest" application\/json/);
   });
@@ -165,12 +165,12 @@ describe('سكربتا النسخ والتمرين وسيرا العمل', () =>
       const keys = (m) => m.files.map((f) => f.key);
       expect(first.day).toBe('2026-11-10');
       expect(second.day).toBe('2026-11-10');
-      expect(keys(first)).toEqual(['daily/db-leaders-public-auth-2026-11-10T033712Z.dump.gpg']);
-      expect(keys(second)).toEqual(['daily/db-leaders-public-auth-2026-11-10T073336Z.dump.gpg']);
+      expect(keys(first)).toEqual(['daily/db-leaders-public-auth-sspdf-2026-11-10T033712Z.dump.gpg']);
+      expect(keys(second)).toEqual(['daily/db-leaders-public-auth-sspdf-2026-11-10T073336Z.dump.gpg']);
       // في المجلد المحلي (تشغيل المالك من جهازه) لا يكتب الثاني فوق الأول
       expect(readdirSync(out).sort()).toEqual([
-        'db-leaders-public-auth-2026-11-10T033712Z.dump.gpg', 'db-leaders-public-auth-2026-11-10T073336Z.dump.gpg',
-        'manifest-leaders-public-auth-2026-11-10T033712Z.json', 'manifest-leaders-public-auth-2026-11-10T073336Z.json',
+        'db-leaders-public-auth-sspdf-2026-11-10T033712Z.dump.gpg', 'db-leaders-public-auth-sspdf-2026-11-10T073336Z.dump.gpg',
+        'manifest-leaders-public-auth-sspdf-2026-11-10T033712Z.json', 'manifest-leaders-public-auth-sspdf-2026-11-10T073336Z.json',
       ]);
     } finally {
       rmSync(bin, { recursive: true, force: true });
