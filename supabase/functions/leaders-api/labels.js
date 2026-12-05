@@ -141,6 +141,8 @@ export const CHAPTER_STATUS_AR = { empty: 'لم يبدأ', draft: 'قيد الع
 export const SUBMISSION_STATUS = { draft: CHAPTER_STATUS_AR.draft, submitted: 'مقدَّم، ويُحتسب في رحلتك', returned: 'يحتاج تعديلًا منك', reviewed: CHAPTER_STATUS_AR.reviewed };
 // وهي نفسها حالة فصل وثيقة المبادرة في لوحة المراجعة
 export const SUBMISSION_STATUS_ADMIN = { ...SUBMISSION_STATUS, draft: CHAPTER_STATUS_AR.draft, submitted: 'مقدَّم، للقراءة', returned: CHAPTER_STATUS_AR.returned, reviewed: CHAPTER_STATUS_AR.reviewed };
+// فصول وثيقة المبادرة في شاشات الفريق: محتسب للقائد بضمير الغائب (لا «رحلتك»)
+export const SUBMISSION_STATUS_STAFF_AR = Object.freeze({ submitted: 'مقدَّم، ويُحتسب للقائد' }); // القائد: TERMS.leader
 // من يراجع نماذج المشارك: مستشاره الفعلي، وبلا مستشار فريق البرنامج (الإدارة). مصدر واحد للنص في الخادم والتطبيقين
 export const REVIEWER_AR = Object.freeze({ advisor: 'المستشار', team: 'فريق البرنامج' });
 // الفاعل الفعلي في قرار يخص المشارك (قرار المالك 2026-11-30): مصدر واحد لنص البريد والشاشة والسجل.
@@ -200,7 +202,37 @@ export const TERMS = {
   framework: 'الإطار',            // milestone وimpact وleadership؛ «بُعد» لأبعاد معيار التقييم فقط
   submit: 'التقديم',              // تقديم الوثيقة إلى المستشار: لا «الإرسال» ولا «التسليم» (تقرير خبراء الوثيقة 2026-12-04، البند 8)
   resubmit: 'إعادة التقديم',      // «أرسل» للرسائل وحدها (التظلم وطلب التعديل)، و«أنهيت» للفصل
+  // المسرد المعتمد (تقرير خبراء الوثيقة، المرحلة 4؛ اعتمده المالك 2026-12-05): كائن واحد باسم واحد
+  initiative: 'المبادرة',          // المشروع الحقيقي نفسه في جهة القائد
+  chapter: 'فصل',                  // جزء من وثيقة المبادرة، لا «ورقة عمل» ولا «نموذج» في سياق الوثيقة
+  unit: 'وحدة',                    // مجموعة فصول
+  card: 'بطاقة المبادرة',          // الفصل الأول، وبوابة
+  model: 'نموذج تعليمي',           // عنصر في المكتبة خارج الوثيقة
+  advisor: 'المستشار',             // يراجع الوثيقة ويقيّمها: «مستشارك» في كل ملاحظة مراجعة
+  yourAdvisor: 'مستشارك',
+  expert: 'الخبير',                 // للاستشارة وحدها: «اطلب استشارة خبير»
+  leader: 'القائد',                 // صاحب المبادرة في شاشات الفريق والتصدير
 };
+
+// أسماء حالات وثيقة المبادرة: المصدر الواحد بصيغة المؤنث (تتبع «الوثيقة»)، يقرؤه جدول المراحل (capstone-stage.js)
+// وSTATUS_TITLES في capstone.js وأعمدة الإدارة وتصديرها. صيغة محايدة بضمير الغائب تصلح للمشارك والفريق والتصدير معًا
+// (DOC_STATUS_AR أدناه شيء آخر: سطر حالة الملف المطبوع)
+export const DOC_STATE_AR = Object.freeze({
+  draft: 'مسودة', submitted: 'قيد المراجعة', returned: 'مطلوب تحسينها', resubmitting: 'إعادة تقديم', accepted: 'مقيَّمة', approved: 'معتمدة',
+});
+
+// «ماذا تعني هذه الحالات؟» للمشارك: سطر واحد لكل إجراء بمن يبدؤه وأثره وموعده (تقرير خبراء الوثيقة، P6)
+export const DOC_ACTIONS_GLOSSARY_AR = Object.freeze({
+  title: 'ماذا تعني هذه الحالات؟',
+  items: Object.freeze([
+    ['returned', 'إعادة للتحسين', `يعيدها ${TERMS.yourAdvisor} بملاحظاته، فتعدّل الفصول ثم تعيد تقديمها قبل موعدها، وتُحتسب درجتها بعد ${TERMS.resubmit}.`],
+    ['change', 'طلب تعديل', `يطلب ${TERMS.yourAdvisor} تعديل فصول محددة قبل موعد يذكره، وما سواها يبقى مقفلًا.`],
+    ['resubmit', TERMS.resubmit, 'تطلبها أنت بعد التقييم لتحسّن درجتك، في جولات محدودة قبل موعدها.'],
+    ['withdraw', 'السحب', `تسحب وثيقتك للتعديل ما دامت المراجعة لم تبدأ، ثم تقدّمها من جديد.`],
+    ['update', 'اقتراح تحديث', 'بعد الاعتماد تقترح تحديث فصول الجوهر، وتبقى المعتمدة منشورة ودرجتها كما هي.'],
+    ['appeal', 'التظلم', 'على الدرجة بعد القرار، في مهلته، ويُنظر فيه بلا أثر على حقك في إعادة التقديم.'],
+  ]),
+});
 
 // مفردات رحلة الوثيقة للمشارك من مصدر واحد: الفعل، وعناوين «ما بقي»، وسطر التقدم، ووسم الفصل التام غير المُنهى.
 // حارسها leaders-app/src/doc-single-source.test.js يمنع نسخها أو عودة «الإرسال» و«التسليم» لهذا الفعل.
@@ -222,7 +254,9 @@ export const DOC_TERMS_AR = Object.freeze({
   skip: 'تخطَّ الآن',                              // الانتقال بلا إنهاء: سهم ثانوي لا زر رئيس
   next: 'التالي',
   submitNow: 'قدّم الوثيقة',                      // الإجراء الرئيس حين تجهز الوثيقة
-  continue: 'تابع', start: 'ابدأ', openNote: 'افتح ملاحظة خبيرك',
+  continue: 'تابع', start: 'ابدأ', openNote: `افتح ملاحظة ${TERMS.yourAdvisor}`,
+  readByAdvisor: `قرأه ${TERMS.yourAdvisor}`,       // فصل قُرئ بعد آخر تعديل ولا ملاحظة مفتوحة
+  advisorNote: `ملاحظة من ${TERMS.yourAdvisor}`,
   written: 'مكتوب',                               // الملخص التنفيذي على الخط: لا «إنهاء» له، فيُكتب أو لا
 });
 
@@ -643,7 +677,7 @@ export const DOC_SUMMARY_AR = 'الخلاصة التنفيذية';
 export const DOC_CHARTER_NOTE_AR = 'خلاصة القرار في صفحة: ما نبدأ به، وبكم، ومن يرعاه. به يُؤذن بالبدء.';
 // صفحة القرار في النسخة المؤسسية (المرحلة 26): العنوان والوصف والخانات وسطر الخيارات والموعد
 export const DOC_DECISION_AR = Object.freeze({
-  eyebrow: 'Decision Summary',
+  eyebrow: 'ملخص القرار',          // عربية: لغة واحدة لكل عنصر فوق العنوان العربي (المرحلة 4)
   title: 'القرار المعروض عليكم',
   lead: 'ما نطلبه، ولماذا، وبأي كلفة. التفصيل في الأبواب التالية.',
   decision: 'القرار',
@@ -656,6 +690,8 @@ export const DOC_DECISION_AR = Object.freeze({
   funding: 'مصدر التمويل',
   noDecision: 'كلفة عدم القرار',
   choices: ['اعتماد', 'اعتماد بشروط', 'إرجاع'],
+  signature: 'التوقيع والاسم',
+  date: 'التاريخ',
   response: 'الاستجابة',
 });
 // وسم المبلغ بعد الاحتياطي في كل موضع من النسخة المؤسسية؛ الرقم الأساس في باب الخطة وحده
@@ -937,3 +973,10 @@ export const DOC_RETURNED_AR = `أُعيدت لتحسينها، وتُحتسب �
 
 // صيغة النسبة الواحدة للمشارك: عدد صحيح وعلامة ٪
 export const fmtPct = (n) => (n == null || Number.isNaN(Number(n)) ? '' : `${Math.round(Number(n))}٪`);
+// صيغة العدد والمبلغ الواحدة (NUM-1): فواصل الآلاف وأرقام لاتينية بمحلية التواريخ نفسها. model-review.js يعيد تصديرها
+const NUM_FMT = new Intl.NumberFormat('ar-SA-u-nu-latn', { maximumFractionDigits: 2 });
+export function fmtNum(v) {
+  if (v === null || v === undefined || v === '') return '';
+  const raw = typeof v === 'number' ? v : Number(String(v).replace(/[,\s٬]/g, '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))));
+  return Number.isFinite(raw) ? NUM_FMT.format(raw) : String(v);
+}

@@ -10,6 +10,7 @@ import { askConfirm } from '../ConfirmDialog.jsx';
 import { drafts, useUnsavedGuard } from '../unsaved.js';
 import ChooseExpert from './ChooseExpert.jsx';
 import { CHECKPOINT_STATUS_AR } from '../../../supabase/functions/leaders-api/tracking.js';
+import { PRACTICE_AR, PRACTICE_MAX } from '../../../supabase/functions/leaders-api/doc-loop.js';
 import { DEMO_FOR_SHOW_AR, DEMO_TRACKING_NOTE_AR } from '../../../supabase/functions/leaders-api/demo-stage.js';
 
 const HEALTH_CHIP = { green: 'ok', amber: 'warn', red: 'bad', stale: 'warn', pending: '', closed: 'ok' };
@@ -22,7 +23,7 @@ function draftFrom(t, current) {
   return {
     milestones: Object.fromEntries(s.milestones.map((m) => [m.key, { status: src.milestones?.[m.key]?.status || m.status || '', date: src.milestones?.[m.key]?.date || m.actual || '', note: src.milestones?.[m.key]?.note || '' }])),
     benefits: Object.fromEntries(s.benefits.map((b) => [b.key, { value: src.benefits?.[b.key]?.value ?? '', note: src.benefits?.[b.key]?.note || '', evidence: src.benefits?.[b.key]?.evidence || '' }])),
-    narrative: src.narrative || '', blockers: src.blockers || '', support: src.support || '',
+    narrative: src.narrative || '', blockers: src.blockers || '', support: src.support || '', practice: src.practice || '',
   };
 }
 
@@ -151,6 +152,9 @@ export default function Tracking({ owner = '' }) {
 
           <label className="field"><span>{cp ? 'ما الذي تغيّر فعلًا في الجهة، وما دليله' : 'ما جرى هذا الشهر'}</span>
             <textarea className="input" rows={4} maxLength={2000} value={v.narrative} onChange={(e) => setV({ ...v, narrative: e.target.value })} /></label>
+          {/* ممارسة خطة التطوير في نقطتي المراجعة وحدهما (المرحلة 5): يصل خطة القائد بالمتابعة، واختياري */}
+          {cp && <label className="field" data-testid="practice"><span>{PRACTICE_AR.label}</span><small className="muted">{PRACTICE_AR.hint}</small>
+            <textarea className="input" rows={2} maxLength={PRACTICE_MAX} value={v.practice || ''} onChange={(e) => setV({ ...v, practice: e.target.value })} /></label>}
           <div className="tr-two">
             <label className="field"><span>ما يعيقك</span><textarea className="input" rows={2} maxLength={1000} value={v.blockers} onChange={(e) => setV({ ...v, blockers: e.target.value })} /></label>
             <label className="field"><span>ما تحتاجه من صاحب القرار أو مستشارك</span><textarea className="input" rows={2} maxLength={1000} value={v.support} onChange={(e) => setV({ ...v, support: e.target.value })} /></label>
@@ -168,7 +172,7 @@ export default function Tracking({ owner = '' }) {
           <summary>سجل التحديثات ({t.updates.length})</summary>
           <ul>{t.updates.map((u) => (
             <li key={u.id}><b>{monthName(u.period)}</b>{u.checkpoint_title && <span className="chip gold">{u.checkpoint_title}</span>}{u.verify && <small> · {u.verify.title}</small>}
-              {u.narrative && <p>{u.narrative}</p>}</li>
+              {u.narrative && <p>{u.narrative}</p>}{u.practice && <p><b className="small">{PRACTICE_AR.title}:</b> {u.practice}</p>}</li>
           ))}</ul>
         </details>
       )}

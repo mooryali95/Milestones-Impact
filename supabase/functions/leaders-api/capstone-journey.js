@@ -2,14 +2,15 @@
 // مسيرة وثيقة المبادرة (الوثيقة الحية، المرحلة الأولى، قرار المالك 2026-12-03): منطق خالص بلا قاعدة
 // ════════════════════════════════════════════════════════════════
 // المسيرة تُبنى عند العرض من مصدرين قائمين، ولا يُخزَّن منها شيء:
-//   النسخ المسماة (capstone_versions): خط الأساس، والتسليم، والتسليم بعد التعديل، والاعتماد، والتحديث.
+//   النسخ المسماة (capstone_versions): خط الأساس، والتقديم، وإعادة التقديم، والاعتماد، والتحديث.
 //   القرارات (capstone_assessments): الإعادة والقبول وقرار التظلم وقرار التحديث وتقييم خط الأساس، كل منها على النسخة التي قُيّمت.
-// القرار لا ينسخ الوثيقة: الوثيقة مقفلة عند المراجعة، فالقرار محطة على نسخة التسليم نفسها.
+// القرار لا ينسخ الوثيقة: الوثيقة مقفلة عند المراجعة، فالقرار محطة على نسخة التقديم نفسها.
 // المشارك يرى التواريخ وأسماء المحطات وحدها: لا أرقام نسخ، ولا رأي آلي، ولا رأي ثانٍ، ولا درجات. ونموه بأسماء المستويات وحدها
 // وخلاصته بعدد الأبعاد في كل اتجاه، بلا نسب (تقرير النمو، المرحلة الرابعة).
 // المستشار المسند والإدارة يرون الأرقام والوسوم ويقارنون أي نسختين.
 import { chapterDiff } from './capstone-versions.js';
-import { RUBRIC_SCALE } from './labels.js';
+import { RUBRIC_SCALE, TERMS } from './labels.js';
+import { dateAr } from './capstone.js';
 
 export const BASELINE_ORIGINS = Object.freeze(['auto', 'reset', 'rebuilt']);
 export const BASELINE_REASON_MIN = 10;
@@ -22,11 +23,15 @@ export const JOURNEY_AR = Object.freeze({
   note: 'محطات وثيقتك بتواريخها، من خط الأساس عند اعتماد بطاقتك إلى اليوم.',
   staffNote: 'النسخ المسماة عند المحطات وحدها، وكل قرار على النسخة التي قُيّمت. قارن أي نسختين.',
   empty: 'لا محطات بعد. تبدأ المسيرة حين تُعتمد بطاقة مبادرتك.',
-  growth: 'نموك منذ خط الأساس',
-  growthNote: 'مستواك في كل بُعد عند خط الأساس، ومستواك في آخر تقييم لوثيقتك.',
-  // تقرير النمو (المرحلة الرابعة): بأسماء المستويات وحدها، بلا نسب ولا درجات
-  growthCols: Object.freeze(['البُعد', 'عند خط الأساس', 'الآن', 'الاتجاه']),
-  growthEmpty: 'يظهر نموك هنا بعد اعتماد وثيقتك.',
+  // «تطور وثيقتك» (تقرير خبراء الوثيقة، المرحلة 5، القيمة المنهجية 3): يُقاس من أول تقديم لا من خط الأساس المجمّد والفصول فارغة،
+  // فلا يكون السهم الصاعد مضمونًا. خط الأساس ونموه باقيان للفريق (staffGrowth) كما كانا
+  growth: 'تطور وثيقتك',
+  growthNote: 'من أول تقديم لوثيقتك إلى آخر قرار عليها.',
+  // بأسماء المستويات وحدها، بلا نسب ولا درجات
+  growthCols: Object.freeze(['البُعد', 'عند أول تقييم', 'الآن', 'الاتجاه']),
+  growthEmpty: 'يظهر تطور وثيقتك هنا بعد اعتمادها.',
+  // للفريق: النمو من خط الأساس كما كان (المرحلة الرابعة)
+  staffGrowth: 'النمو منذ خط الأساس',
   compare: 'قارن نسختين',
   from: 'من',
   to: 'إلى',
@@ -47,19 +52,19 @@ export const JOURNEY_AR = Object.freeze({
 // أسماء المحطات: للنسخ بنوعها، وللقرارات بقرارها
 export const MILESTONE_AR = Object.freeze({
   baseline: 'خط الأساس',
-  submit: 'التسليم',
-  resubmit: 'التسليم بعد التعديل',
+  submit: TERMS.submit,
+  resubmit: TERMS.resubmit,
   approve: 'الاعتماد',
   update: 'تحديث معتمد',
   update_kept: 'مقترح تحديث لم يُعتمد',
-  return: 'أُعيدت بملاحظات',
-  accept: 'قُبلت بالمعيار',
+  return: 'أُعيدت للتحسين',
+  accept: 'قُيّمت بالمعيار',
   rescore: 'قرار التظلم: أُعيد التقييم',
   uphold: 'قرار التظلم: بقي التقييم',
   update_accept: 'قُبل التحديث',
   update_keep: 'أُبقيت المعتمدة',
   baseline_assess: 'قُيّم خط الأساس',
-  // طلب التعديل بنطاق وموعد (المرحلة الثانية): القرار، ثم التسليم الذي يغلقه
+  // طلب التعديل بنطاق وموعد (المرحلة الثانية): القرار، ثم التقديم الذي يغلقه
   request: 'طُلب تعديل',
   request_closed: 'إغلاق طلب التعديل',
   // الرأي الآلي المقترح (المرحلة الثالثة): محطة للفريق وحده بلا مستوياته، ولا يراه المشارك (HUMAN أدناه)
@@ -87,7 +92,7 @@ export function currentBaseline(versions) {
   return (versions || []).filter((v) => v.kind === 'baseline').sort((a, b) => b.version - a.version)[0] || null;
 }
 
-/** اسم محطة النسخة: التسليم الأول «التسليم»، وما بعده «التسليم بعد التعديل»، والمقترح المرفوض باسمه */
+/** اسم محطة النسخة: التقديم الأول «التقديم»، وما بعده «إعادة التقديم» (TERMS)، والمقترح المرفوض باسمه */
 function versionKey(v, firstSubmit, closing) {
   if (v.kind === 'submit' && closing?.has(v.id)) return 'request_closed';
   if (v.kind === 'submit') return v.id === firstSubmit ? 'submit' : 'resubmit';
@@ -97,7 +102,7 @@ function versionKey(v, firstSubmit, closing) {
 
 /**
  * المسيرة بترتيب زمني. audience: participant يرى التاريخ واسم المحطة وحدهما، وstaff يرى معهما المعرّف والرقم والوسم والدرجة.
- * requests: طلبات التعديل، ونسخة التسليم التي أغلقت طلبًا محطتها «إغلاق طلب التعديل» (المرحلة الثانية)
+ * requests: طلبات التعديل، ونسخة التقديم التي أغلقت طلبًا محطتها «إغلاق طلب التعديل» (المرحلة الثانية)
  * @param {{ versions: any[], assessments: any[], requests?: any[] }} src @param {'participant'|'staff'} audience
  */
 export function journeyItems({ versions = [], assessments = [], requests = [] }, audience = 'participant') {
@@ -148,10 +153,11 @@ export function baselineAssessment(assessments, base) {
  * المشارك: الاسمان والاتجاه وحدها. الفريق: ومعها الرقمان وعلامة اختلاف المعيار.
  * @param {{ versions: any[], assessments: any[] }} src @param {'participant'|'staff'} audience
  */
-export function growthView({ versions = [], assessments = [] }, audience = 'participant') {
-  const base = currentBaseline(versions);
-  const from = baselineAssessment(assessments, base), to = latestScored(assessments);
-  if (!from || !to) return null;
+export function growthView({ versions = [], assessments = [] }, audience = 'participant', anchor = 'baseline') {
+  const to = latestScored(assessments);
+  const from = anchor === 'first_submit' ? firstSubmitAssessment(versions, assessments) : baselineAssessment(assessments, currentBaseline(versions));
+  // من أول تقديم: حكم واحد فقط لا «تطور» فيه، فلا جدول اتجاهات
+  if (!from || !to || (anchor === 'first_submit' && from.id === to.id)) return null;
   const titles = new Map([...(from.rubric || []), ...(to.rubric || [])].map((r) => [r.key, r.title]));
   const keys = (to.rubric?.length ? to.rubric.map((r) => r.key) : Object.keys(to.scores)).filter((k) => from.scores?.[k] && to.scores?.[k]);
   if (!keys.length) return null;
@@ -163,6 +169,46 @@ export function growthView({ versions = [], assessments = [] }, audience = 'part
   const summary = { up: dims.filter((d) => d.trend === 'up').length, same: dims.filter((d) => d.trend === 'same').length, down: dims.filter((d) => d.trend === 'down').length };
   return { dims, summary, summary_ar: growthSummaryAr(summary, audience), ...(audience === 'staff' ? { same_standard: from.rubric_fingerprint === to.rubric_fingerprint, from_at: from.created_at, to_at: to.created_at } : {}) };
 }
+// أول تقييم بالمعيار على وثيقة قُدّمت: أقدم حكم بشري يحمل درجات على نسخة لا تسبق أول تقديم (ومنه تقييم خط أساس جُمّد
+// عند أول تقديم لمن لم تُعتمد بطاقته قبله). نافذة خمس دقائق لخط الأساس المعاد بناؤه لحظة التقديم نفسه
+const FIRST_SUBMIT_SLACK_MS = 5 * 60 * 1000;
+/** @param {any[]} versions @param {any[]} assessments */
+export function firstSubmitAssessment(versions, assessments) {
+  const first = [...(versions || [])].filter((v) => v.kind === 'submit').sort((a, b) => a.version - b.version)[0];
+  if (!first) return null;
+  const since = time(first.created_at) - FIRST_SUBMIT_SLACK_MS;
+  const at = new Map((versions || []).map((v) => [v.id, time(v.created_at)]));
+  return [...(assessments || [])].filter((a) => HUMAN.has(a.kind) && (SCORED.has(a.decision) || a.decision === 'baseline') && a.scores && Object.keys(a.scores).length
+    && (at.get(a.version_id) ?? 0) >= since)
+    // الحكم على أقدم نسخة أولًا (خط أساس معاد بناؤه من أول تقديم قُيّم لاحقًا يسبق قبولًا على إعادة التقديم)، ثم الأقدم حكمًا
+    .sort((a, b) => (at.get(a.version_id) ?? 0) - (at.get(b.version_id) ?? 0) || time(a.created_at) - time(b.created_at))[0] || null;
+}
+
+/**
+ * تطور الوثيقة من أول تقديم (المرحلة 5): التواريخ، وجولات التحسين، وعدد الفصول التي تغيّرت بين أول تقديم وآخر نسخة،
+ * ومعها اتجاه المستويات إن وُجد حكمان. للمشارك بلا أرقام نسخ ولا درجات. null قبل أي تقديم.
+ * changed: عدد فصول chapterDiff بين لقطتي أول تقديم وآخر نسخة (يحسبه الخادم من اللقطتين)، null إن تعذّر
+ * @param {{ versions: any[], assessments: any[], changed?: number|null, approvedAt?: string|null }} src
+ */
+export function evolutionView({ versions = [], assessments = [], changed = null, approvedAt = null }) {
+  const subs = [...(versions || [])].filter((v) => v.kind === 'submit').sort((a, b) => a.version - b.version);
+  if (!subs.length) return null;
+  const rounds = subs.length - 1;
+  const first_at = subs[0].created_at || null;
+  const levels = growthView({ versions, assessments }, 'participant', 'first_submit');
+  return { first_at, approved_at: approvedAt || null, rounds, changed: Number.isFinite(changed) ? changed : null, levels, line_ar: evolutionLineAr({ first_at, rounds, changed, approvedAt }) };
+}
+/** سطر التطور: «قدّمتها أول مرة في …، ثم حسّنتها مرة واحدة، وتغيّر فيها فصلان، واعتُمدت في …» */
+export function evolutionLineAr({ first_at, rounds = 0, changed = null, approvedAt = null }) {
+  if (!first_at) return '';
+  const parts = [`قدّمتها أول مرة في ${dayAr(first_at)}`];
+  parts.push(rounds > 0 ? `ثم حسّنتها ${rounds === 1 ? 'مرة واحدة' : rounds === 2 ? 'مرتين' : rounds <= 10 ? `${rounds} مرات` : `${rounds} مرة`}` : 'ولم تُعد للتحسين');
+  if (Number.isFinite(changed) && changed > 0) parts.push(`وتغيّر فيها ${changed === 1 ? 'فصل واحد' : changed === 2 ? 'فصلان' : changed <= 10 ? `${changed} فصول` : `${changed} فصلًا`}`);
+  if (approvedAt) parts.push(`واعتُمدت في ${dayAr(approvedAt)}`);
+  return `${parts.join('، ')}.`;
+}
+const dayAr = (v) => dateAr(String(v || '').slice(0, 10));
+
 export const TREND_AR = Object.freeze({ up: 'تقدّم', same: 'ثبت', down: 'تراجع' });
 
 /** عدد الأبعاد بالعربية: بُعد واحد، بُعدين، 3 أبعاد، 11 بُعدًا @param {number} n */

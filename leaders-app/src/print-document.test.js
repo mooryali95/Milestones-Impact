@@ -120,7 +120,7 @@ describe('الهوية والطباعة', () => {
     expect(html).toContain('<base href="https://leaders.sunkvalue.com/">');
     expect(r.body).toContain('class="in-dec"');
     expect(text(r.body)).toContain('القرار المعروض عليكم');
-    expect(text(r.body)).toContain('اعتماد · اعتماد بشروط · إرجاع');
+    expect(text(r.body)).toMatch(/اعتماد اعتماد بشروط إرجاع/); // مربعات اختيار وسطر توقيع (المرحلة 4)
     expect(r.body).toContain('.in-sec .tbl { font-size: 9pt; }');
   });
   it('هوية الدفعة: تنظيف ما يُحفظ ورفض غير الصالح', () => {

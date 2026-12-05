@@ -35,8 +35,9 @@ describe('أسماء المستويات والسلّم', () => {
     expect(RUBRIC_SCALE.levels.map((l) => l.pct)).toEqual([0, 40, 75, 100]);
   });
   it('مراجع الوثيقة في البوابة واللوحة يرى سلّمها المشتق', () => {
-    expect(read('leaders-app/src/screens/CapstoneReview.jsx')).toMatch(/docScaleAr\(\)/);
-    expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/docScaleAr\(\)/);
+    // البوابة واللوحة بمكوّن قرار واحد (المرحلة 3 من تقرير خبراء الوثيقة)
+    expect(read('shared/ui/DecisionForm.jsx')).toMatch(/docScaleAr\(\)/);
+    for (const f of ['leaders-app/src/screens/CapstoneReview.jsx', 'admin-app/src/screens/Capstones.jsx']) expect(read(f)).toMatch(/<DecisionForm role=/);
   });
 });
 

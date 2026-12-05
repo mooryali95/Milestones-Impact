@@ -10,12 +10,14 @@ const hex = (name) => brand.match(new RegExp(`--${name}:\\s*(#[0-9A-Fa-f]{6})`))
 const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
-describe('الخط: 14 للنص الجاري و13 للتسميات وسطر 1.6', () => {
+// المرحلة 4 من تقرير خبراء الوثيقة: المقاسات رموز من scale-tokens.css، والتسمية رُفعت إلى حد 14 (--fs-sm)
+describe('الخط: 14 للنص الجاري وللتسميات وسطر 1.6', () => {
   it('body', () => {
     const b = css.slice(css.indexOf('body {\n  background'));
-    expect(b.slice(0, 200)).toMatch(/font-size: 14px;\s*\n\s*line-height: 1\.6;/);
+    expect(b.slice(0, 200)).toMatch(/font-size: var\(--fs-sm\);\s*\n\s*line-height: 1\.6;/);
+    expect(read('shared/css/scale-tokens.css')).toMatch(/--fs-sm: 14px;/);
   });
-  it('تسمية الحقل 13', () => expect(rule(css, '.field > span')).toMatch(/font-size: 13px/));
+  it('تسمية الحقل 14', () => expect(rule(css, '.field > span')).toMatch(/font-size: var\(--fs-sm\)/));
 });
 
 describe('الأهداف: 24 حدًا أدنى و44 للأساسي', () => {
@@ -34,7 +36,7 @@ describe('الأهداف: 24 حدًا أدنى و44 للأساسي', () => {
 
 describe('التركيز: حلقة واحدة بتباين 3:1', () => {
   it('الحلقة العامة باقية بلونٍ يبلغ 3:1 على الخلفية والأبيض', () => {
-    expect(css).toMatch(/\n:focus-visible \{ outline: 2px solid var\(--gold\); outline-offset: 2px; border-radius: 4px; \}/);
+    expect(css).toMatch(/\n:focus-visible \{ outline: 2px solid var\(--gold\); outline-offset: 2px; border-radius: var\(--r-sm\); \}/);
     expect(ratio(hex('brand-gold-mid'), hex('brand-bg'))).toBeGreaterThanOrEqual(3);
     expect(ratio(hex('brand-gold-mid'), hex('brand-white'))).toBeGreaterThanOrEqual(3);
   });

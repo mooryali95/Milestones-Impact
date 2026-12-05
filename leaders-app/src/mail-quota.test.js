@@ -141,10 +141,12 @@ describe('العداد الموحد في الدوال الأربع', () => {
     const idx = read('supabase/functions/leaders-api/index.ts');
     expect(idx).toMatch(/'cron\.expert-offers': async \(b\) => \{\s*if \(!secretEquals\(b\.secret, CONFIG\.cronSecret\)\) throw[\s\S]*await drainMailQueue\(40, hold, rewrite\)[\s\S]*await E\.sweepOffers\(b\)[\s\S]*await Y\.payReminders\(\)[\s\S]*await FB\.sweep\(\)/);
     const core = read('supabase/functions/leaders-api/core.ts');
-    // المطالبة بالرسالة قبل الإرسال (sent_at بشرط الانتظار)، وتعذّر الإرسال يعيدها إلى الانتظار
-    expect(core).toMatch(/update\(\{ sent_at: new Date\(\)\.toISOString\(\) \}\)\.eq\('id', id\)\.is\('sent_at', null\)\.is\('gave_up_at', null\)/);
-    expect(core).toMatch(/if \(!\(await claimQueued\(m\.id\)\)\) continue;[\s\S]*sendCounted\(db, m\.to_email/);
-    expect(core).toMatch(/if \(r\.reason === 'mail_cap' \|\| r\.reason === 'mail_share'\) \{ await releaseQueued\(m\.id\); break; \}/);
+    // المطالبة بالرسالة قبل الإرسال علامة مؤقتة بشرط الانتظار (لا sent_at، فلا تبدو مرسلة إن انقطعت التشغيلة)، وتُستعاد بعد مهلتها،
+    // وsent_at بعد تأكيد المزوّد وحده، وتعذّر الإرسال يعيدها إلى الانتظار. السلوك نفسه في mail_queue_test.ts
+    expect(core).toMatch(/update\(\{ last_error: `\$\{claimMark\(now\)\}[^)]*\}\)\.eq\('id', id\)\.is\('sent_at', null\)\.is\('gave_up_at', null\)/);
+    expect(core).not.toMatch(/update\(\{ sent_at: new Date\(\)\.toISOString\(\) \}\)\.eq\('id', id\)\.is\('sent_at', null\)\.is\('gave_up_at', null\)/);
+    expect(core).toMatch(/if \(!\(await claimQueued\(m\.id, m\.last_error\)\)\) continue;[\s\S]*sendCounted\(db, m\.to_email[\s\S]*if \(r\.ok\) \{ await markQueuedSent\(m\.id, prev\); sent\+\+; continue; \}/);
+    expect(core).toMatch(/if \(r\.reason === 'mail_cap' \|\| r\.reason === 'mail_share'\) \{ await releaseQueued\(m\.id, \{ last_error: prev \}\); break; \}/);
   });
   it('دعوة المقيّم تحمل معرّفه فتُحسب نسب الاستجابة، ولا عنوان كامل في السجل', () => {
     expect(read('supabase/functions/leaders-api/impact.ts')).toMatch(/\{ category: 'request', ref: `rater:\$\{saved\.id\}` \}/);

@@ -19,7 +19,7 @@
 //             tracking.get · tracking.save (متابعة تنفيذ المبادرة وأثرها بعد اعتمادها)
 //   للمنسق:   coord.me · coord.dashboard · coord.capstone · coord.logout (والدخول: coord.auth-start · coord.auth-verify)
 //   للإدارة:  admin.* بتوكن جلسة لوحة الإدارة نفسها (admin-api)
-import { alertOps, carryoverAlert, clientIp, CONFIG, db, drainMailQueue, Fail, must, preflight, reply, secretEquals, stuckQueueAlert, unsubscribeRequest } from './core.ts';
+import { alertOps, carryoverAlert, clientIp, CONFIG, db, drainMailQueue, Fail, must, preflight, reply, requireConsent, secretEquals, stuckQueueAlert, unsubscribeRequest } from './core.ts';
 import { slackHello } from '../_shared/slack.ts';
 import { CONSENT_GATED, consentState, CONTACT_EMAIL } from './labels.js';
 import { approvalOf, inProgram, journeyApproved } from './logic.js';
@@ -649,7 +649,12 @@ const QUEUE_READS = new Set(['xp.dashboard', 'xp.queue', 'xp.participants', 'xp.
   'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.capstone-journey', 'xp.assessment-answers', 'xp.overview', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.model-read']);
 export const isQueueRead = (action: string) => QUEUE_READS.has(action);
 const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);
+// صندوق الخبير من XP_NO_JOURNEY: لخبير الرحلة بعد موافقة D18 (requireConsent)، لأن رسائل عمله عن مشاركين بأسمائهم
+const XP_INBOX = new Set(['xp.messages', 'xp.messages-read']);
 
+// أفعال المنسق قبل الموافقة (D18): عرضها وقبولها، والخروج والتبديل، وتفضيلات بريده واستبيان السهولة. لا بيانات مشاركين فيها،
+// وcoord.me لا يُلحق اللوحة قبل الموافقة. ما عداها (وكل فعل جديد) يُرفض حتى يوافق (requireConsent)
+const COORD_NO_CONSENT = new Set(['coord.me', 'coord.consent', 'coord.logout', 'coord.switch', 'coord.mail-prefs', 'coord.sus-state', 'coord.sus-submit']);
 const coordinator: Record<string, (c: any, b: Body, sessionId: string, ctx: any) => Promise<unknown>> = {
   // with_dashboard: لوحة الجهة في رحلة واحدة (البند 8.1): الهوية والموافقة واللوحة واستبيان السهولة معًا، بدل ثلاثة
   // طلبات متتالية. لا لوحة قبل الموافقة، ولكل جزء نتيجته كما لو طُلب وحده
@@ -1114,6 +1119,7 @@ async function handle(req: Request): Promise<Response> {
     }
     if (coordinator[action]) {
       const { coordinator: c, sessionId } = await C.fromToken(b.token);
+      if (!COORD_NO_CONSENT.has(action)) await requireConsent('coordinator', c.id);
       return await once('coordinator', c.id, () => coordinator[action](c, b, sessionId, ctx));
     }
     if (expert[action]) {
@@ -1124,6 +1130,10 @@ async function handle(req: Request): Promise<Response> {
       // خدمة الرحلة وحدها تفتح أفعال الرحلة (journeyApproved): عضو اللجنة بلا دور يدخل لوحته وكتابه ولا يصل مشاركًا
       // ولا دفعة ولا قاعة ولو بقي له تكليف قديم. والكتاب بعد تعهد السرية
       if (E.portalWorking(e) && !journeyApproved(e) && !XP_NO_JOURNEY.has(action)) throw new Fail('هذا لخدمة الرحلة، ولوحتك للكتاب الأم', 403, 'journey');
+      // D18 على الخادم: أفعال الرحلة (بيانات المشاركين) بعد الموافقة، وما لا يمس الرحلة (ومنه اللوحة والموافقة) يمر قبلها.
+      // إلا صندوق خبير الرحلة: رسائل عمله تحمل أسماء المشاركين، فبعد الموافقة. وعدّ غير المقروء وحده يمر، ومن لا يُطلب منه D18
+      // (عضو اللجنة بلا دور) يبقى صندوقه كما كان
+      if (!XP_NO_JOURNEY.has(action) || (XP_INBOX.has(action) && journeyApproved(e))) await requireConsent('expert', e.id);
       if (action.startsWith('xp.book')) await E.requirePledge(e);
       // مفاتيح الميزات: القاعة و360 المخفيان عن الخبير يُرفضان، وقراءتهما تُجاب بلا شيء
       const soft = await FT.gate(action);

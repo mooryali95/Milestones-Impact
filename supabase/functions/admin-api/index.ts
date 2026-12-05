@@ -14,6 +14,7 @@ import { contactForRole } from "../_shared/contact-mask.js";
 import { issueTimes, slideExpiry } from "../_shared/admin-session.js";
 import { STEP_UP_ACTIONS, stepUp, writeAccess } from "./step_up.ts";
 import { claimTotpStep, consumeEmailOtp, reserveAttempt, resetTotpStep } from "./login_guard.ts";
+import { ecoWriteBlock, isFresh, NEED_ELEVATE, NEED_SECOND, STALE } from "./write_gate.ts";
 
 // admin-api: دخول لوحة الإدارة وكل عملياتها.
 // النشر: supabase functions deploy admin-api
@@ -39,8 +40,7 @@ const ORIGINS = (Deno.env.get("ADMIN_ORIGINS") ||
 const OTP_COOLDOWN_MS = 60 * 1000;
 const OTP_TTL_MS = 10 * 60 * 1000;
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
-// العمليات الحساسة (مفاتيح المرور ووضع المفتاح وحده) تتطلب دخولًا حديثًا.
-const FRESH_MS = 10 * 60 * 1000;
+// العمليات الحساسة (مفاتيح المرور ووضع المفتاح وحده وتعديل المستخدمين وكتابات المنظومة) تتطلب دخولًا حديثًا: FRESH_MS في write_gate.ts.
 
 const ROLES = ["super_admin", "admin", "viewer"];
 // المراقب يقرأ فقط؛ هذه الإجراءات تكتب.
@@ -518,12 +518,15 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
     }
     // كتابات هذه الدالة بعامل ثانٍ، كحارس الكتابة في leaders-api (requireWrite): جلسة رمز البريد للقراءة
     if (WRITE_ACTIONS.includes(action) && !hasSecondFactor(session.method)) {
-      return json({ success: false, code: "reauth_second_factor", message: "هذه العملية تتطلب تأكيدًا بمفتاح مرور أو تطبيق مصادقة: اضغط «فعّل الكتابة» أعلى اللوحة" }, 403);
+      return json(NEED_ELEVATE, 403);
     }
+    // كتابات المنظومة (وصل المنتجات وقرار الترقية ومنح الأدوات وسحبها) بعامل ثانٍ ودخول حديث، والقائمة في write_gate.ts مصدرها
+    // الواحد؛ القراءة بصلاحية ECO وحدها كما هي (عيب التدقيق 2)
+    const ecoBlocked = ecoWriteBlock(action, session);
+    if (ecoBlocked) return json(ecoBlocked, 403);
 
     // ══ حراس أمان الحساب: حداثة الدخول، ومفتاح المرور ══
-    const fresh = Date.now() - session.authAt < FRESH_MS;
-    const STALE = { success: false, code: "reauth", message: "لحمايتك، سجّل خروجك وادخل مجددًا ثم أعد المحاولة خلال 10 دقائق" };
+    const fresh = isFresh(session.authAt);
     const NEED_PASSKEY = { success: false, code: "reauth_passkey", message: "هذه العملية تتطلب دخولًا بمفتاح مرور مسجّل، سجّل خروجك وادخل به" };
     const myPasskeys = async () => {
       const { data } = await sb.from("admin_passkeys")
@@ -549,9 +552,8 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       const { data: owners } = await sb.from("admin_users").select("email").eq("is_owner", true).eq("is_active", true);
       for (const o of owners || []) if (String(o.email).toLowerCase() !== adminEmail.toLowerCase()) await securityMail(String(o.email), title, rows);
     };
-    // تعديل المستخدمين وكتابات هذه الدالة بعامل ثانٍ وجلسة حديثة، كحارس الكتابة في leaders-api: جلسة رمز بريد مسروق لا
-    // تضيف حسابًا جديدًا تدخل به، ولا ترفع دورًا، ولا تعيد وصول أحد
-    const NEED_SECOND = { success: false, code: "reauth_second_factor", message: "هذه العملية تتطلب دخولًا بمفتاح مرور أو تطبيق مصادقة، سجّل خروجك وادخل بأحدهما" };
+    // تعديل المستخدمين وكتابات هذه الدالة بعامل ثانٍ وجلسة حديثة (NEED_SECOND وSTALE في write_gate.ts)، كحارس الكتابة في
+    // leaders-api: جلسة رمز بريد مسروق لا تضيف حسابًا جديدًا تدخل به، ولا ترفع دورًا، ولا تعيد وصول أحد
 
     // ══ TOTP self-management — always operates on the session's OWN user ══
     // تغيير TOTP المفعّل أو تعطيله يتطلب رمزه الحالي، فلا تكفي جلسة مسروقة لإزالته.

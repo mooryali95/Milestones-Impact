@@ -17,4 +17,4 @@ exception when duplicate_object then null; end $$;
 create index if not exists capstones_reviewer_expert_id_idx
   on leaders.capstones (reviewer_expert_id) where reviewer_expert_id is not null;
 
-insert into leaders.schema_migrations (name) values ('20261204170000_capstone_reviewer_override') on conflict do nothing;
+insert into leaders.schema_migrations (name) values ('20261205130000_capstone_reviewer_override') on conflict do nothing;

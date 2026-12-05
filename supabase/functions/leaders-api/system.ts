@@ -27,6 +27,7 @@ import { CLIENT_EVENTS_RETENTION_DAYS } from './client-events.ts';
 import { sessionCols } from './workshop-optional.ts';
 import { PLATFORM_CRON_JOB, platformChecks, platformLevel } from './platform-health.js';
 import { MODEL_DIGEST_ACTION } from './model-digest.ts';
+import { DIGEST_ACTION } from './digest.ts';
 import { codeState } from './sponsor-codes.js';
 
 // ── تنظيف دوري (مع التذكير الأسبوعي) ──
@@ -111,7 +112,7 @@ export async function health() {
 // (platform-health.js يحكم ويكتب العلاج). لا قيمة سر في الرد: بريد التنبيه مضبوط أم لا فقط
 export async function platformHealth(now = Date.now()) {
   const missingFn = (e: any) => !!e && ['PGRST202', '42883'].includes(String(e.code));
-  const [mig, cron, digest, sponsors] = await Promise.all([
+  const [mig, cron, digest, ran, sponsors] = await Promise.all([
     missingMigrations().then((m) => ({ ledger: m.ledger, missing: m.pending.filter((x) => x.gate !== 'deferred').map((x) => x.name) }), () => null),
     db.rpc('cron_job_status', { p_name: PLATFORM_CRON_JOB }).then((r: any) => {
       if (r.error) { if (!missingFn(r.error)) console.error('cron_job_status:', r.error.message); return { readable: false }; }
@@ -120,9 +121,13 @@ export async function platformHealth(now = Date.now()) {
     }, () => ({ readable: false })),
     db.from('audit_log').select('created_at').eq('action', MODEL_DIGEST_ACTION).order('created_at', { ascending: false }).limit(1)
       .then((r: any) => (r.error ? { readable: false } : { readable: true, last: r.data?.[0]?.created_at ?? null }), () => ({ readable: false })),
+    // أثر تكتبه الدالة نفسها في آخر تشغيلها الساعي (الملخص اليومي وملخص النماذج، مرة في اليوم): دليل أنها أتمّته،
+    // لا أن الطلب وُضع فقط كما يقول cron.job_run_details (platform-health.js CRON_PROOF_HOURS)
+    db.from('audit_log').select('created_at').in('action', [MODEL_DIGEST_ACTION, DIGEST_ACTION]).order('created_at', { ascending: false }).limit(1)
+      .then((r: any) => (r.error ? { readable: false } : { readable: true, last: r.data?.[0]?.created_at ?? null }), () => ({ readable: false })),
     sponsorGaps(now),
   ]);
-  const checks = platformChecks({ migrations: mig, alertEmail: !!CONFIG.alertEmail, cron, digest, sponsors }, now);
+  const checks = platformChecks({ migrations: mig, alertEmail: !!CONFIG.alertEmail, cron, digest, ran, sponsors }, now);
   return { success: true, level: platformLevel(checks), checks };
 }
 // الجهات النشطة بلا رمز رعاية فعّال الآن (codeState، كما يحكم الاستهلاك)

@@ -170,10 +170,11 @@ describe('SSPDF: المنظومة من داخل الأداة', () => {
     expect(toolNote({ open: false, gate: 'subscription' })).toBe('بعضوية المصفوفة');
     expect(toolNote({ open: false, gate: 'program' })).toBe('يُفتح لك عند اعتماد مسارك');
   });
-  it('الخادم: الدعوة لصاحب حساب القادة وحده، والانضمام من الأداة يُرفض لغيره', () => {
+  it('الخادم: الدعوة لكل صاحب جلسة موثقة في الأداة ليس عضوًا بعد، بلا شرط حساب في القادة (قرار المالك 2026-12-05)', () => {
     const eco = readFileSync(join(process.cwd(), 'supabase/functions/leaders-api/eco.ts'), 'utf8');
-    expect(eco).toContain("invite: s?.member !== true && acct.known");
-    expect(eco).toContain("if (!acct.known) throw new Fail('المنظومة لأصحاب حساب القادة', 403, 'eco_unknown');");
+    expect(eco).toContain("invite: s?.member !== true, apps:");
+    expect(eco).not.toContain('eco_unknown');
+    expect(eco).toContain("if (error || !u?.id || !u.email || !u.email_confirmed_at) return null;");
     const app = readFileSync(join(process.cwd(), 'SSPDF/src/App.jsx'), 'utf8');
     expect(app).toContain('<EcoHub client={supabase} active={authState === "ready"} />');
     const css = readFileSync(join(process.cwd(), 'SSPDF/src/index.css'), 'utf8');

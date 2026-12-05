@@ -127,7 +127,8 @@ function Grants() {
     call('eco-grants').then((r) => { if (r.success && r.ready) setD(r); });
     call('eco-apps').then((r) => { if (r.success && r.ready) setApps(grantable(r.apps)); });
   }, []);
-  if (!d) return null;
+  // لا أداة تُمنح ولا منحة قائمة (الأدوات كلها مفتوحة لكل عضو): لا قسم
+  if (!d || (d.grants.length === 0 && apps.length === 0)) return null;
   const send = async (action, body) => {
     setBusy(true); setErr('');
     const r = await call(action, body);

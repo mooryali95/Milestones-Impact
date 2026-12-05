@@ -13,7 +13,8 @@ import { POLL_FAIL_LIMIT } from '../../leaders-app/src/hallPoll.js';
 
 const STEPS = ['enter', 'train', 'split', 'round', 'reveal'];
 export const HALL_UI_ADMIN = { card: 'la-card', row: 'la-row', muted: 'la-muted', chip: 'la-chip', link: 'la-link', btn: 'btn-sm primary', ghost: 'btn-sm ghost', fields: 'la-adj-row', ok: 'ok' };
-export const HALL_UI_APP = { card: 'card stack', row: 'row', muted: 'muted small', chip: 'chip', link: 'link small', btn: 'btn sm', ghost: 'btn ghost sm', fields: 'row', ok: 'gold' };
+// أصناف تطبيق القادة في ملف صغير (hall-ui.js) فيستوردها من يحمّل المكوّن كسولًا دون حمله
+export { HALL_UI_APP } from './hall-ui.js';
 
 export default function HallControl({ cohortId, call, canWrite = true, toast = () => {}, prompt, confirm, ui = HALL_UI_ADMIN }) {
   const [v, setV] = useState(null);

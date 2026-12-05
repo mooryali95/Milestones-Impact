@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // القراءة من العداد الموحد leaders.mail_events (D15) وطابور leaders.mail_queue. السجل بلا عناوين ولا متون:
 // البحث بعنوان يمر ببصمته (addressHash)، والمتن يُقرأ من الطابور وحده (ما حُجب فانتظر).
-import { alertOps, all, audit, claimQueued, CONFIG, db, Fail, hash, must, queueMailKey, randomCode, randomToken, releaseQueued } from './core.ts';
+import { alertOps, all, audit, claimQueued, CONFIG, db, Fail, hash, markQueuedSent, must, queueLastError, queueMailKey, randomCode, randomToken, releaseQueued } from './core.ts';
 import { isEmail } from './logic.js';
 import { heldMail, mailRewrite } from './features.ts';
 import { requireSuper, requireWrite } from './admin.ts';
@@ -91,7 +91,7 @@ export async function center(a: Admin) {
     by_kind: tally(sentDay, 'kind'), by_source: tally(sentDay, 'source'),
     blocked_24h: day.filter((e: any) => e.status === 'blocked').length, failed_24h: day.filter((e: any) => e.status === 'failed').length,
     series: dailySeries(recent, 14),
-    queue: (queue as any[]).map((m) => ({ ...m, to_email: writer ? m.to_email : null, state: m.gave_up_at ? (m.last_error === 'cancelled' ? 'cancelled' : m.last_error === 'stale' ? 'stale' : 'gave_up') : 'waiting',
+    queue: (queue as any[]).map((m) => ({ ...m, last_error: queueLastError(m.last_error), to_email: writer ? m.to_email : null, state: m.gave_up_at ? (m.last_error === 'cancelled' ? 'cancelled' : m.last_error === 'stale' ? 'stale' : 'gave_up') : 'waiting',
       ...(m.gave_up_at ? {} : hold.has(m.id) ? { held: true } : { eta: eta[m.id]?.at ?? null, eta_expires: !!eta[m.id]?.expires }) })),
     lost, provider, retention_days: RETENTION_DAYS, traceable: recent.length === 0 || recent.some((e: any) => 'to_hash' in e),
     // سلاك أو الرابط، أيهما يكفي (readiness.js)
@@ -154,13 +154,15 @@ export async function queueSend(a: Admin, b: Body) {
   // المطالبة بها قبل الإرسال: التفريغ الساعي قد يكون يرسلها الآن من دفعة قرأها، فلا تخرج مرتين.
   // المتروكة («فات أوانه» أو بعد المحاولات) تُعاد إلى الانتظار أولًا بشرط أنها لم تُرسل، ثم يُطالب بها
   if (m.gave_up_at) await db.from('mail_queue').update({ gave_up_at: null, last_error: null }).eq('id', m.id).is('sent_at', null);
-  if (!(await claimQueued(m.id))) throw new Fail('أُرسلت من قبل أو يرسلها الطابور الآن', 409, 'done');
+  // sent_at بعد تأكيد المزوّد وحده (markQueuedSent)، والمطالبة علامة مؤقتة تحمل سبب التعذّر السابق (claimQueued في core.ts)
+  if (!(await claimQueued(m.id, m.gave_up_at ? null : m.last_error))) throw new Fail('أُرسلت من قبل أو يرسلها الطابور الآن', 409, 'done');
   // قرار صريح من المدير: يتجاوز حصة الإشعارات ويبقى تحت السقف الكلي
   const r = await sendCounted(db, m.to_email, m.subject, m.html, { kind: m.kind === 'notify' ? 'notify' : 'bulk', source: 'leaders-api', ref: m.ref, mailType: m.mail_type ?? mailTypeOf({ kind: m.kind, ref: m.ref, subject: m.subject }), cap: CONFIG.mailDailyCap, key: CONFIG.resendKey, from: CONFIG.mailFrom, force: true, alert: alertOps, idempotencyKey: queueMailKey({ id: m.id, html: m.stored_html }, m.html), ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments } : {}), ...(m.headers && typeof m.headers === 'object' ? { headers: m.headers } : {}) });
   if (!r.ok) {
-    await releaseQueued(m.id, m.gave_up_at ? { gave_up_at: m.gave_up_at, last_error: m.last_error } : {});
+    await releaseQueued(m.id, m.gave_up_at ? { gave_up_at: m.gave_up_at, last_error: m.last_error } : { last_error: queueLastError(m.last_error) });
     throw new Fail(r.reason === 'mail_cap' ? 'السقف اليومي ممتلئ: انسخ نص الرسالة وأرسلها بنفسك، أو انتظر تحرر الحصة' : 'تعذّر الإرسال الآن', r.reason === 'mail_cap' ? 429 : 502, r.reason);
   }
+  await markQueuedSent(m.id, m.gave_up_at ? null : m.last_error);
   await audit('admin', a.email, 'mail.queue-send', 'mail_queue', m.id, null, { subject: m.subject });
   return { success: true };
 }

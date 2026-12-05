@@ -39,6 +39,7 @@ export function installFake(tables: Record<string, Row[]>, opts: FakeOpts = {}) 
         });
         return { data: single ? out[0] : out, error: null };
       }
+      // created_at بساعة الاختبار (Date.now) كما يختمه now() في القاعدة، لا بساعة الجدار: الملف الذي يثبّت Date.now يقارن به
       if (op.kind === 'insert' || op.kind === 'upsert') {
         writes.push({ table, kind: op.kind, value: op.value });
         const added = (Array.isArray(op.value) ? op.value : [op.value]).map((v: Row) => ({ id: crypto.randomUUID(), created_at: new Date(Date.now()).toISOString(), ...structuredClone(v) }));

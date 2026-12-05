@@ -8,6 +8,7 @@ import OtherDoors from '../Doors.jsx';
 import AccountSwitch from '../AccountSwitch.jsx';
 import JourneyMap from '../../../shared/ui/JourneyMap.jsx';
 import { coordCall, coordSession, setCoordExpired } from '../api.js';
+import { ORG_VALUE_AR, orgValueLineAr } from '../../../supabase/functions/leaders-api/doc-loop.js';
 import { askSignOut } from '../SignOutDialog.jsx';
 import { HeaderActions } from '../TopBar.jsx';
 import { filterRows, sortRows, stageOf, stageOptions, isStale, NOT_STARTED, PRE_BASELINE, STALE, STALE_DAYS } from '../coord.js';
@@ -18,7 +19,7 @@ import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
 
-import { countAr, CONTACT_EMAIL, fmtPct, FUNNEL, DIM_AR, expertRoleAr, STAFF_MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, CONTACT_EMAIL, fmtNum, fmtPct, FUNNEL, DIM_AR, expertRoleAr, STAFF_MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import { readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import MessageCenter from './MessageCenter.jsx';
 import ParticipantsDownload from '../ParticipantsDownload.jsx';
@@ -125,10 +126,10 @@ function Bars({ obj, label = (k) => k, total }) {
 
 // أثر الجهة: القياس المبدئي مقابل البعدي كما يحسبه الخادم، دون أي حساب هنا
 
-// محفظة مبادرات الدفعة: مشاريع تخرج مشاركي الجهة. الوثيقة كاملة بعد اعتمادها
+// سجل مبادرات الدفعة: مشاريع تخرج مشاركي الجهة. الوثيقة كاملة بعد اعتمادها
 const SCOPE_AR = { project: 'مشروع', program: 'برنامج', portfolio: 'محفظة' };
 const HEALTH_CHIP = { green: 'ok', amber: 'warn', red: 'bad', stale: 'warn', pending: '', closed: 'ok' };
-const pctOf = (v) => (v == null ? '·' : `${v}%`);
+const pctOf = (v) => (v == null ? '·' : fmtPct(v));
 function Initiatives({ list, outcomes, perms = {} }) {
   const [msg, setMsg] = useState('');
   const [done, setDone] = useState('');
@@ -169,8 +170,8 @@ function Initiatives({ list, outcomes, perms = {} }) {
   const readable = (x) => !!x.participant_id && (x.status === 'approved' || perms.initiatives === true);
   return (
     <section className="card op-table" aria-labelledby="op-init-h">
-      <h3 id="op-init-h" tabIndex={-1}>محفظة مبادرات الجهة</h3>
-      <p className="small muted">مبادرات مشاركيك: مشاريع حقيقية في جهتك{perms.initiatives ? '، بكل حالاتها لتتابع أين وصل كل مشارك' : ''}. {approved.length} معتمدة{cost ? ` بتكلفة تقديرية ${Math.round(cost).toLocaleString('en-US')} ريال` : ''}.</p>
+      <h3 id="op-init-h" tabIndex={-1}>سجل مبادرات الجهة</h3>
+      <p className="small muted">مبادرات مشاركيك: مبادرات حقيقية في جهتك{perms.initiatives ? '، بكل حالاتها لتتابع أين وصل كل مشارك' : ''}. {approved.length} معتمدة{cost ? ` بتكلفة تقديرية ${fmtNum(Math.round(cost))} ريال` : ''}.</p>
       {outcomes?.approved > 0 && (
         <div className="tr-kpis">
           <div><b>{outcomes.reporting}</b><small>من {outcomes.approved} تتابع تنفيذها</small></div>
@@ -179,12 +180,21 @@ function Initiatives({ list, outcomes, perms = {} }) {
           <div><b>{outcomes.verified}</b><small>مراجعة أثر أكّدها الرعاة</small></div>
         </div>
       )}
+      {/* قيمة الجهة بعملة صاحب القرار (تقرير خبراء الوثيقة، المرحلة 5): تقدير متحفظ مما أكّده الرعاة وحده، وحالات النجاح */}
+      {orgValueLineAr(outcomes) && <p className="small" data-testid="org-value"><b>{ORG_VALUE_AR.title}:</b> {orgValueLineAr(outcomes)} <span className="muted">{ORG_VALUE_AR.note}</span></p>}
+      {outcomes?.success_cases?.length > 0 && (
+        <details data-testid="org-success">
+          <summary className="small">{ORG_VALUE_AR.success} ({outcomes.success_cases.length})</summary>
+          <p className="small muted">{ORG_VALUE_AR.successNote}</p>
+          <ol className="small">{outcomes.success_cases.map((x, i) => <li key={i}>{x.title || 'مبادرة'}{x.realization != null ? ` · تحقق المنافع ${pctOf(x.realization)}` : ''}{x.value != null ? ` · ${fmtNum(x.value)} ريال` : ''}</li>)}</ol>
+        </details>
+      )}
       {(!perms.initiatives || !perms.export) && <p className="small muted op-grant">{!perms.export ? 'تحميل وثائق المبادرات يتيحه فريق البرنامج عند الحاجة.' : 'وثائق المبادرات قبل اعتمادها يتيحها فريق البرنامج عند الحاجة.'}</p>}
       {msg && <div className="alert err" role="alert" ref={(n) => n?.scrollIntoView?.({ block: 'nearest' })}>{msg}</div>}
       {done && <div className="alert ok">{done}</div>}
       {/* على الجوال بطاقة لكل مبادرة بنمط قائمة المشاركين نفسه (org-8): كان الجدول يُمرَّر أفقيًا وزر الوثيقة خارج الشاشة */}
       <div className="op-scroll"><table className="op-people">
-        <caption className="sr-only">محفظة مبادرات الجهة</caption>
+        <caption className="sr-only">سجل مبادرات الجهة</caption>
         <thead><tr><th scope="col">المبادرة</th><th scope="col">القائد</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col">التنفيذ</th><th scope="col">تحقق المنافع</th><th scope="col">التكلفة</th><th scope="col">الوثيقة</th></tr></thead>
         <tbody>{list.map((x) => (
           <tr key={x.participant_id || x.initiative}>
@@ -193,7 +203,7 @@ function Initiatives({ list, outcomes, perms = {} }) {
             <td data-label="الحالة">{x.stage ? <span className={`chip ${x.stage.tone}`} data-testid="org-stage">{x.stage.label}</span> : x.status_title}{x.stage?.appeal_label ? <> <span className="chip warn">{x.stage.appeal_label}</span></> : null}{readinessShown(x.status) && x.readiness != null ? ` · ${fmtPct(x.readiness)}` : ''}</td>
             <td data-label="التنفيذ">{x.tracking ? <span className={`chip ${HEALTH_CHIP[x.tracking.health] || ''}`}>{x.tracking.health_title}</span> : '·'}</td>
             <td data-label="تحقق المنافع">{x.tracking ? pctOf(x.tracking.benefits.realization) : '·'}</td>
-            <td data-label="التكلفة">{x.cost != null ? Math.round(x.cost).toLocaleString('en-US') : '·'}</td>
+            <td data-label="التكلفة">{x.cost != null ? fmtNum(Math.round(x.cost)) : '·'}</td>
             <td className="op-wide op-acts" data-label="الوثيقة">{readable(x) ? <div className="op-act-row">
               <button type="button" className="btn ghost sm" aria-label={`الوثيقة: ${x.initiative}`} onClick={() => open(x)}>الوثيقة</button>
               {perms.export && <button type="button" className="btn sm" disabled={!!busy} data-testid="org-pdf" aria-label={`${x.stage?.download || 'تحميل'}: ${x.initiative}`} onClick={() => download(x)}>{busy === `${x.participant_id}:pdf` ? 'لحظة…' : (x.stage?.download || 'تحميل')}</button>}
@@ -327,7 +337,7 @@ function Feedback360Card({ f }) {
   return (
     <section className="card op-impact" aria-labelledby="op-f360">
       <h3 id="op-f360">تقييم 360 للتطوير</h3>
-      <p className="small muted">تقارير مكتملة: {f.reports} · استجابة المقيّمين: {f.response_pct == null ? '—' : `${f.response_pct}%`} ({f.submitted} من {f.invited})</p>
+      <p className="small muted">تقارير مكتملة: {f.reports} · استجابة المقيّمين: {f.response_pct == null ? '—' : fmtPct(f.response_pct)} ({f.submitted} من {f.invited})</p>
       {f.dims ? (
         <div className="op-scroll"><table>
           <caption className="sr-only">متوسط تقييم 360 في الجهة لكل إطار: تقدير المشاركين لأنفسهم وتقدير مقيّميهم</caption>
@@ -461,7 +471,7 @@ function Dashboard({ me, onLogout }) {
       <SusCard call={coordCall} stateAction="coord.sus-state" submitAction="coord.sus-submit" initial={me.preload?.sus} />
 
       <div className="op-kpis">
-        {[['انضموا هذا الأسبوع', kpis.joined_week ?? 0], ['نشطون هذا الأسبوع', kpis.active_week ?? 0], ['اعتُمد مسارهم', kpis.approved ?? 0], ['أنهوا البرنامج', kpis.completed ?? 0], ['متوسط الإنجاز', `${kpis.avg_progress ?? 0}%`]]
+        {[['انضموا هذا الأسبوع', kpis.joined_week ?? 0], ['نشطون هذا الأسبوع', kpis.active_week ?? 0], ['اعتُمد مسارهم', kpis.approved ?? 0], ['أنهوا البرنامج', kpis.completed ?? 0], ['متوسط الإنجاز', fmtPct(kpis.avg_progress ?? 0)]]
           .map(([l, n]) => <div key={l} className="card op-kpi"><b>{n}</b><span className="small muted">{l}</span></div>)}
       </div>
 
@@ -489,7 +499,7 @@ function Dashboard({ me, onLogout }) {
           </div>}
           {d.initiatives?.length > 0 && <div className="op-dl-group">
             <h4>وثائق المبادرات</h4>
-            <p className="small muted">وثيقة كل مبادرة تُحمَّل من صفها في «محفظة مبادرات الجهة» بوسم حالتها.</p>
+            <p className="small muted">وثيقة كل مبادرة تُحمَّل من صفها في «سجل مبادرات الجهة» بوسم حالتها.</p>
             <div className="op-dl-btns"><button type="button" className="btn ghost sm" data-testid="org-dl-initiatives" onClick={() => goTo('op-init-h')}>اذهب إلى وثائق المبادرات</button></div>
           </div>}
           {perms.list !== false && d.initiatives?.length > 0 && d.export_cohorts?.length > 0 && <OrgExport cohorts={d.export_cohorts} perms={perms} />}
@@ -531,7 +541,7 @@ function Dashboard({ me, onLogout }) {
               {perms.scores && <td data-label="المسار">{p.track_title || <span className="muted">·</span>}{p.track && !p.approved && <small className="muted"> (مبدئي)</small>}</td>}
               <td data-label="المرحلة"><span className="chip">{stageOf(p)}</span>
                 {p.tracks?.length > 0 && <small className="muted op-lane"><br />ومسار مستمر: {p.tracks.join('، ')}</small>}</td>
-              <td data-label="الإنجاز"><span><span className="op-prog"><i style={{ width: `${p.progress ?? 0}%` }} /></span> {p.progress ?? 0}%</span>
+              <td data-label="الإنجاز"><span><span className="op-prog"><i style={{ width: `${p.progress ?? 0}%` }} /></span> {fmtPct(p.progress ?? 0)}</span>
                 {p.pass_tally && <small className="muted op-pass"><br />شروط الشهادة {p.pass_tally}</small>}</td>
               {perms.activity && <td data-label="آخر دخول">{fmt(p.last_login_at)}</td>}
               {perms.contact && <td className="ltr op-wide" data-label="التواصل"><small>{p.email}<br />{p.phone}</small></td>}

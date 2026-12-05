@@ -135,13 +135,9 @@ export function readingByModel(items, noAdvisor = new Set()) {
   return list;
 }
 
-// NUM-1: الأرقام والمبالغ بفواصل الآلاف وبأرقام لاتينية، المحلية نفسها في التواريخ (ar-SA-u-nu-latn)
-const NUM_FMT = new Intl.NumberFormat('ar-SA-u-nu-latn', { maximumFractionDigits: 2 });
-export function fmtNum(v) {
-  if (v === null || v === undefined || v === '') return '';
-  const raw = typeof v === 'number' ? v : Number(String(v).replace(/[,\s٬]/g, '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))));
-  return Number.isFinite(raw) ? NUM_FMT.format(raw) : String(v);
-}
+// NUM-1: صيغة الأرقام والمبالغ الواحدة في labels.js، وتُعاد من هنا لمستهلكيها القدامى
+import { fmtNum } from './labels.js';
+export { fmtNum };
 
 // H8: جدول نموذج (type: 'table') للقارئ بأعمدته من تعريف الحقل، لا عبارة «جدول (4 صفوف)».
 // الأعمدة الظاهرة cols_view وعناوينها col_labels كما يراها المشارك (Models.jsx)، والصفوف الفارغة كلها تُسقط،

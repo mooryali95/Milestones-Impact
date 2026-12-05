@@ -253,6 +253,12 @@
     "20261204140000_leaders_merge_living_tables": "7eaf3de1f9aa3b5d0a0beabaa1912c5316eaa46a99cea64987efcefdc06589e7",
     "20261204150000_capstone_approval_provenance": "c5468ed7475c4c97e6068528847e1073ff71545c0f6983f631e62e07cd486bfb",
     "20261204150100_leaders_merge_capstone_versions": "e0a7bc45d67857cfe1cba0cf893b247b4bde35fe84c76db344cfcf651fa0abb2",
-    "20261204150200_leaders_settle_payment": "1f610003f0ed89c883ae746221d3e2ea3beaf9bd68919e862f3edf517ac55e4a"
+    "20261204150200_leaders_settle_payment": "1f610003f0ed89c883ae746221d3e2ea3beaf9bd68919e862f3edf517ac55e4a",
+    "20261204160000_leaders_decision_queue": "8762514a12c456251dd42e293d2d159e8d9fcbb88f672d2bd9e096960d019fcb",
+    "20261204160100_leaders_mail_type": "0d8c2b21e1ff126bc7b7183d4633a8a7f385b5c0f6b3c6d3eb3b7f801ccace74",
+    "20261205100000_ecosystem_open_identity": "2f5d7dd33b16e40e0331d2be8812f375b39d53cffba9ca550d92ae35230b44c0",
+    "20261205110000_planner_save_trigger_fix": "815dbe12a19bdfbae7af4e784b7a69854f0129272eb808bf0edde5e256e06a5d",
+    "20261205110100_revoke_excess_grants": "8e01272c66660885474fa5b223d3e3bcef33e5e0eaf44a6aac816d10c6a17d1e",
+    "20261205120000_leaders_checkpoint_practice": "27f2178bcd3bda81e69b9db19ebe6c4d6ccf8d827a6b58efb702e6091391351e"
   }
 }

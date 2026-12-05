@@ -118,7 +118,7 @@ test('org-8: جدول المبادرات بطاقات على الجوال، بل
   await mock(page, { 'coord.me': ME, 'coord.dashboard': dashboard([]) });
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
   await page.goto(APP + 'org');
-  const sec = page.locator('section', { has: page.getByRole('heading', { name: 'محفظة مبادرات الجهة' }) });
+  const sec = page.locator('section', { has: page.getByRole('heading', { name: 'سجل مبادرات الجهة' }) });
   const scroll = sec.locator('.op-scroll');
   await scroll.scrollIntoViewIfNeeded();
   const { sw, cw } = await scroll.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
@@ -231,7 +231,7 @@ test('التنزيل والتقارير: أزرار بحسب الصلاحية، 
   const dl = page.getByTestId('org-downloads');
   for (const n of ['تنزيل البيانات', 'تصدير Excel', 'تقرير الجهة']) await expect(dl.getByRole('button', { name: n })).toBeVisible();
   await dl.getByTestId('org-dl-initiatives').click();
-  await expect(page.getByRole('heading', { name: 'محفظة مبادرات الجهة' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'سجل مبادرات الجهة' })).toBeFocused();
   const pdf = page.getByTestId('org-pdf');
   await expect(pdf).toHaveText('تحميل PDF');
   await expect(pdf).toBeInViewport();

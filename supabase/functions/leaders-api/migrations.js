@@ -255,7 +255,11 @@ export const MIGRATIONS = [
   '20261204150200_leaders_settle_payment',
   '20261204160000_leaders_decision_queue',
   '20261204160100_leaders_mail_type',
-  '20261204170000_capstone_reviewer_override',
+  '20261205100000_ecosystem_open_identity',
+  '20261205110000_planner_save_trigger_fix',
+  '20261205110100_revoke_excess_grants',
+  '20261205120000_leaders_checkpoint_practice',
+  '20261205130000_capstone_reviewer_override',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -421,5 +425,7 @@ export const MIGRATION_GATES = {
   '20261204150200_leaders_settle_payment': ["tolerant", "قبله تسوّي payments.ts settleAtomic بمسار مشروط في الشفرة (PGRST202)، فلا يتوقف الدفع"],
   '20261204160000_leaders_decision_queue': ["tolerant", "الدوال تتسامح مع غيابه: تعذّر قراءة عمود delivery يقرأ muted وحده بالقيم الافتراضية، وتعذّر إدراج"],
   '20261204160100_leaders_mail_type': ["tolerant", "الدوال تتسامح مع غيابه: تعذّر إدراج سطر السجل بعمود النوع يعيده بلاه وبعمودي مركز البريد كما كانا،"],
-  '20261204170000_capstone_reviewer_override': ["tolerant", "عمود جديد اختياري. القراءة (initiativeReviewerOf) تعامل غيابه قبل الترحيل كـ«لا إسناد» (missingColumn)، فيبقى المراجع الافتراضي"],
+  '20261205100000_ecosystem_open_identity': ["tolerant", "لا شفرة تعتمد على القيمة: قبله يبقى المخطِّط وSSPDF لمن اعتُمد مساره أو مُنح، وحساب المخطِّط الجديد ينتظر الاعتماد، كما كان"],
+  '20261205120000_leaders_checkpoint_practice': ["tolerant", "الدوال تتسامح مع غيابه: tracking.ts يقرأ المتابعة بلا العمود إن غاب (missingColumn)، ويعيد كتابة المراجعة بلاه"],
+  '20261205130000_capstone_reviewer_override': ["tolerant", "عمود جديد اختياري. القراءة (initiativeReviewerOf) تعامل غيابه قبل الترحيل كـ«لا إسناد» (missingColumn)، فيبقى المراجع الافتراضي"],
 };

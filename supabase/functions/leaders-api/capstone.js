@@ -13,7 +13,7 @@
 // بلا قاعدة بيانات ولا Deno، فيُختبر في vitest ويستورده الخادم والتطبيقان.
 import { cleanInitiativeTypes, INITIATIVE_TYPE_KEYS } from './initiative-type.js';
 import { CARD_WITH_DOCUMENT, DIMENSIONS, fieldsFor, keptModel, overallLevel, latinDigits, missingFields, modelsFor, workMinutes } from './logic.js';
-import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL, RUBRIC_SCALE } from './labels.js';
+import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL, DOC_STATE_AR, RUBRIC_SCALE } from './labels.js';
 import { RATER_FLAG_AR, raterVerification } from './domains.js';
 import { isRequiredChapter } from './chapter-state.js';
 import { APPEAL_DAYS_DEFAULT, DOC_THRESHOLD_DEFAULT, RESUBMIT_DAYS_DEFAULT } from './pass.js';
@@ -21,11 +21,12 @@ import { APPEAL_DAYS_DEFAULT, DOC_THRESHOLD_DEFAULT, RESUBMIT_DAYS_DEFAULT } fro
 export const CHARTER_KEY = 'initiative-charter';
 export const SCOPE_TITLES = { project: 'مشروع', program: 'برنامج', portfolio: 'محفظة' };
 export const SCOPE_LEAD = { project: 'قيادة مشروع', program: 'إدارة برنامج', portfolio: 'إدارة محفظة' };
-export const STATUS_TITLES = {
-  draft: 'قيد البناء', submitted: 'بانتظار مراجعة المستشار', returned: 'أُعيد للتحسين',
-  accepted: 'مقيَّمة', approved: 'معتمد',
-};
-// ما تقوله الإدارة: المخاطَب هو المستشار نفسه
+// أسماء الحالات بمفاتيح الصف: مشتقة من DOC_STATE_AR (المصدر الواحد مع جدول المراحل)، فلا اسمان للحالة الواحدة
+// ولا صيغة مذكر (المرحلة 4 من تقرير خبراء الوثيقة). المفاتيح باقية لمستهلكيها (التصدير وأعمدة الإدارة والعروض)
+export const STATUS_TITLES = Object.freeze({
+  draft: DOC_STATE_AR.draft, submitted: DOC_STATE_AR.submitted, returned: DOC_STATE_AR.returned,
+  accepted: DOC_STATE_AR.accepted, approved: DOC_STATE_AR.approved,
+});
 // حالة تأييد الراعي (تصور المرحلة 2، 2.2): «منتهٍ» مشتقة لا مخزنة، دعوة بانتظار الرد انقضت مهلتها (sponsor_expires_at)،
 // بقاعدة واحدة يقرؤها الرابط وملف الوثيقة وقائمة الإدارة. لا راعٍ مدعو: null
 /** @param {{ sponsor_status?: string | null, sponsor_expires_at?: string | null } | null | undefined} c */
@@ -53,7 +54,8 @@ export const SPONSOR_LINK_EXPIRED_AR = `انتهت صلاحية الرابط. أ
 export const ADVISOR_APPROVAL_AR = 'قرار 2026-12-02: الاعتماد للمستشار';
 // رابط راعٍ قديم يُفتح بعد اعتماد المبادرة
 export const SPONSOR_LINK_APPROVED_AR = 'اعتُمدت المبادرة، شكرًا لك';
-export const STATUS_TITLES_ADMIN = { ...STATUS_TITLES, submitted: 'بانتظار مراجعتك', accepted: 'مقيَّمة' };
+// صيغة الفريق والتصدير: محايدة بضمير الغائب، فهي الأسماء نفسها (لا «بانتظار مراجعتك» في جدول يقرؤه مدير برنامج أو جهة)
+export const STATUS_TITLES_ADMIN = STATUS_TITLES;
 // الوثيقة لا تُسلَّم قبل اكتمال فصولها وبلوغ الجاهزية هذا الحد
 // نقاط اعتماد الوثيقة: تُمنح مرة عند الاعتماد، وتعرضها الواجهة من هنا
 export const APPROVAL_POINTS = 100;
@@ -84,7 +86,7 @@ export const canWithdraw = (c, sections = [], config = null) => c?.status === 's
 // وpost_approval_edits ما يُفتح بعد الاعتماد: off لا شيء، وclosing_only الفصول الختامية وحدها، وrevision_request معها «اقترح تحديثًا»
 // لفصول الجوهر، وmax_post_approval_revisions عدد تحديثات الجوهر المقبولة. الافتراض سلوك المراحل 1 إلى 4 نفسه
 // وinitiative_types أنواع المبادرة المتاحة في البرنامج (م6): تغيّر الأمثلة وحدها، والافتراض الثلاثة، و«أخرى» متاح دائمًا
-/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, sponsor_endorsement: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number, initiative_types: string[], rubric: RubricCriterion[]|null, doc_threshold: number, resubmit_days: number, appeal_days: number, show_final_before_submit: boolean, change_requests: boolean, ai_suggest: boolean, second_opinion: boolean, sla_reviewer_days: number, sla_participant_days: number, sla_sponsor_days: number }} CapstoneConfig */
+/** @typedef {{ ready_min: number, max_revisions: number, sponsor_required: boolean, sponsor_endorsement: boolean, blocking: string[], withdraw_before_review: boolean, post_approval_edits: string, max_post_approval_revisions: number, initiative_types: string[], rubric: RubricCriterion[]|null, doc_threshold: number, resubmit_days: number, appeal_days: number, show_final_before_submit: boolean, change_requests: boolean, ai_suggest: boolean, second_opinion: boolean, sla_reviewer_days: number, sla_participant_days: number, sla_sponsor_days: number, self_assessment: boolean, review_days_announced: number }} CapstoneConfig */
 /** @typedef {{ key: string, title: string, dimension: string|null, anchors: string[] }} RubricCriterion */
 export const POST_APPROVAL_EDITS = Object.freeze(['off', 'closing_only', 'revision_request']);
 export const CAPSTONE_DEFAULTS = Object.freeze({ ready_min: READY_MIN, max_revisions: MAX_REVISIONS, sponsor_required: false, sponsor_endorsement: false, blocking: Object.freeze(['raci-a', 'cost-envelope', 'benefit-owner', 'risk-owner']),
@@ -105,7 +107,12 @@ export const CAPSTONE_DEFAULTS = Object.freeze({ ready_min: READY_MIN, max_revis
   // (capstone-settings.ts save وcapstone-ai.js aiGate). لا يراه المشارك ولا يدخل الدرجة
   ai_suggest: false,
   // الرأي الثاني عند الاستثناء (الوثيقة الحية، المرحلة الرابعة): مطفأ افتراضيًا، فالقبول يعتمد كما كان
-  second_opinion: false });
+  second_opinion: false,
+  // الحلقة المنهجية (تقرير خبراء الوثيقة، المرحلة 5، doc-loop.js): بيانات جديدة خلف إعداد مطفأ افتراضيًا.
+  // التقييم الذاتي الاختياري قبل التقديم، ومدة المراجعة المعلنة للمشارك بأيام العمل (0 = لا تُعلن، ومهلة المراجع الداخلية لا تُعلن)
+  self_assessment: false, review_days_announced: 0 });
+// سقف مدة المراجعة المعلنة بأيام العمل
+export const REVIEW_DAYS_MAX = 30;
 // الفحوص التي يجوز للبرنامج جعلها مانعة (قائمة مسموحة): ما يجعل المبادرة غير قابلة للتنفيذ أو القياس
 export const BLOCKABLE_CHECKS = Object.freeze({ 'raci-a': 'محاسب واحد لكل بند', 'cost-envelope': 'التكلفة ضمن الموازنة المتاحة', 'benefit-owner': 'لكل منفعة مالك', 'risk-owner': 'لكل خطر عالٍ مالك' });
 const intIn = (/** @type {unknown} */ v, /** @type {number} */ d, /** @type {number} */ lo, /** @type {number} */ hi) => {
@@ -140,6 +147,8 @@ export function capstoneConfig(raw) {
     change_requests: typeof r.change_requests === 'boolean' ? r.change_requests : D.change_requests,
     ai_suggest: typeof r.ai_suggest === 'boolean' ? r.ai_suggest : D.ai_suggest,
     second_opinion: typeof r.second_opinion === 'boolean' ? r.second_opinion : D.second_opinion,
+    self_assessment: typeof r.self_assessment === 'boolean' ? r.self_assessment : D.self_assessment,
+    review_days_announced: intIn(r.review_days_announced, D.review_days_announced, 0, REVIEW_DAYS_MAX),
   };
 }
 /** ما يُحفظ: ما يختلف عن الافتراض وحده، فتغيير الافتراض لاحقًا يصل كل برنامج لم يخصصه @param {unknown} raw */
@@ -164,6 +173,8 @@ export function capstoneSettingsDiff(raw) {
   if (c.change_requests !== D.change_requests) out.change_requests = c.change_requests;
   if (c.ai_suggest !== D.ai_suggest) out.ai_suggest = c.ai_suggest;
   if (c.second_opinion !== D.second_opinion) out.second_opinion = c.second_opinion;
+  if (c.self_assessment !== D.self_assessment) out.self_assessment = c.self_assessment;
+  if (c.review_days_announced !== D.review_days_announced) out.review_days_announced = c.review_days_announced;
   return out;
 }
 export const SPONSOR_REQUIRED_AR = 'يشترط برنامجك راعيًا للمبادرة: اكتب بريد الراعي في بطاقة المبادرة';
@@ -212,7 +223,10 @@ export const RUBRIC = [
   { key: 'leadership', dimension: 'leadership', title: 'النضج القيادي',
     anchors: ['وصف للعمل لا للقائد', 'تأمل عام', 'تأمل صادق بأمثلة وخطة تطوير مرتبطة', 'قصة تحول بدليل: ما تغيّر فيه هو، وما تغيّر بسببه'],
     levels: {
-      beginner: ['وصف للعمل لا للقائد', 'تأمل عام', 'تأمل صادق بأمثلة وخطة تطوير بسلوك أسبوعي', 'قصة تحول بدليل: ما تغيّر فيك، وما تغيّر في فريقك بسببك'],
+      // التأسيسي (تقرير خبراء الوثيقة، المرحلة 5، اعتمده المالك 2026-12-05): المستويان 3 و4 على ما تُظهره خطة التطوير قبل التنفيذ
+      // (سلوك أسبوعي، ومصدر ملاحظات، ومن يبنيه ليقود بعده)، فلا يُطلب في التقديم الأول ما لا يُكتب إلا بعد التنفيذ.
+      // «قصة التحول» فصل ختامي بعد الاعتماد (capstone-annexes.js) لا يغيّر الدرجة
+      beginner: ['وصف للعمل لا للقائد', 'تأمل عام', 'تأمل صادق بأمثلة، وخطة تطوير بسلوك أسبوعي لأضعف جدارتين', 'خطة تطوير تُرى في العمل: سلوك أسبوعي لأضعف جدارتين، ومن يعطيك ملاحظات صادقة ومتى، ومن تبنيه ليقود بعدك وأي قرار تتركه له'],
       advanced: ['وصف للعمل لا للقائد', 'تأمل عام', 'قصة تحول بدليل وخطة تطوير مرتبطة', 'قصة تحول بدليل، ومن بنيته قائدًا في فريقك يقود بعدك'],
     } },
 ];
@@ -282,7 +296,7 @@ export const docScaleAr = () => `نسب مستويات الوثيقة: ${DOC_SCA
 // سؤال التأكيد لكل قرار، وسطور الملخص تحته: الدرجات لكل بُعد ومجموعها من 100 بمعادلة rubricScore نفسها، وما يصل المشارك.
 // القرار لا يُختار سلفًا في أي من الشاشتين، فالمراجع يختاره صراحة ثم يرى ملخصه قبل الإرسال
 export const DECISION_ASK_AR = Object.freeze({
-  return: 'تُعاد الوثيقة للمشارك ليحسّنها، وهذا التحسين الوحيد المتاح له. متابعة؟',
+  return: 'تُعاد الوثيقة للمشارك ليحسّنها بملاحظاتك، وتُحسب من جولات التحسين المتاحة له. متابعة؟',
   returnExceptional: 'إعادة استثنائية بعد استنفاد التحسين المتاح، ويُسجَّل سببها في سجل التدقيق. متابعة؟',
   returnSponsor: 'تُعاد الوثيقة للمشارك بعد ملاحظات الراعي، ولا تُحسب من التحسين المتاح. متابعة؟',
   accept: 'تُعتمد الوثيقة بقبولك ودرجتها: تُمنح نقاط الاعتماد ويُبلَّغ المشارك. والوثيقة دون العتبة في الصيغة المركّبة تبقى «مقيَّمة» حتى تنقضي مهلة إعادة التقديم ثم تُعتمد. متابعة؟',
@@ -873,7 +887,7 @@ export function cardGate(status, gate = null) {
   const free = gate === CARD_WITH_DOCUMENT;
   if (status === 'reviewed') return { state: 'approved', ok: true, reason: null };
   if (status === 'submitted') return free ? { state: 'waiting', ok: true, reason: null } : { state: 'waiting', ok: false, reason: 'بطاقة المبادرة بانتظار اعتماد المستشار. تُقدَّم الوثيقة بعد اعتمادها.' };
-  if (status === 'returned') return { state: 'returned', ok: false, reason: 'أُعيدت بطاقة المبادرة بملاحظات. عدّلها وسلّمها ليُعتمد اختيارها.' };
+  if (status === 'returned') return { state: 'returned', ok: false, reason: 'أُعيدت بطاقة المبادرة بملاحظات. عدّلها وقدّمها ليُعتمد اختيارها.' };
   return { state: 'none', ok: false, reason: free ? 'قدّم بطاقة المبادرة قبل تقديم الوثيقة.' : 'قدّم بطاقة المبادرة ليعتمد المستشار اختيارها قبل تقديم الوثيقة.' };
 }
 // هل تمر بوابة البطاقة لتقديم الوثيقة؟ يقرؤها العميل من حمولة الخادم (card.ok من cardGate)، فلا يعيد القاعدة.
@@ -929,7 +943,7 @@ export const cardReadLineAr = (gate, who) => (gate === 'approval'
   : gate === CARD_WITH_DOCUMENT ? `يراجع ${who} بطاقتك وأنت تتابع بقية الفصول، وتقديم وثيقتك لا ينتظر اعتمادها.`
     : `يراجع ${who} بطاقتك وأنت تتابع بقية الفصول، وتُقدَّم الوثيقة بعد اعتمادها.`);
 // سطر البريد الواحد عند إعادة البطاقة لمن انطلق بعد تسليمها
-export const CARD_RETURNED_MAIL_AR = 'أُعيدت بطاقة مبادرتك بملاحظات. رحلتك مستمرة؛ راجع بطاقتك وما يرتبط بها من فصول، ثم سلّمها من جديد.';
+export const CARD_RETURNED_MAIL_AR = 'أُعيدت بطاقة مبادرتك بملاحظات. رحلتك مستمرة؛ راجع بطاقتك وما يرتبط بها من فصول، ثم قدّمها من جديد.';
 /**
  * الفصول المتأثرة بإعادة البطاقة: ما يُربط فيها حقل باسم المبادرة أو هدفها (charterBinds عبر bind في الحقول)
  * @param {{ key: string, title?: string, fields?: any[] }[]} chapters فصول الوثيقة بحقولها
@@ -1227,15 +1241,15 @@ export function fieldKeyChange({ before, after, modelKey, models, answered, drop
 // ومنذ متى وما المتاح، ولا تعيد حساب قاعدة. القرارات نفسها تبقى في مواضعها (capstone.ts adminReview، admin.ts cardAction)
 export const DECISION_WAITING_AR = Object.freeze({ participant: 'المشارك', reviewer: 'المراجع', sponsor: 'الراعي', admin: 'الإدارة', none: 'لا أحد' });
 export const DECISION_STAGE_AR = Object.freeze({
-  draft: 'الوثيقة قيد البناء ولم تُرسل للمراجعة، فلا قبول ولا إعادة للوثيقة قبل أن يرسلها المشارك.',
-  submitted: 'أرسل المشارك الوثيقة، وهي بانتظار القرار: قبول بالمعيار أو إعادة للتحسين.',
-  returned: 'أُعيدت الوثيقة للتحسين، والفعل الآن عند المشارك حتى يعيد إرسالها.',
+  draft: 'الوثيقة مسودة لم تُقدَّم بعد، فلا تقييم ولا إعادة لها قبل أن يقدّمها المشارك.',
+  submitted: 'قدّم المشارك الوثيقة، وهي بانتظار القرار: تقييم بالمعيار أو إعادة للتحسين.',
+  returned: 'أُعيدت الوثيقة للتحسين، والفعل الآن عند المشارك حتى يعيد تقديمها.',
   accepted: 'قُيّمت الوثيقة، وتُعتمد بدرجتها حين تنقضي مهلة إعادة التقديم، أو بزر «اعتماد المقبولة المعلقة» إن كانت تنتظر راعيًا.',
   approved: 'اعتُمدت الوثيقة نهائيًا، ولا تراجع عن الاعتماد.',
 });
 // ما لا يُتاح ولماذا، سطر ثابت يقرؤه الأدمن بدل غياب الزر
 export const DECISION_NOTES_AR = Object.freeze({
-  living: 'فصول الوثيقة لا تُقبل ولا تُعاد منفردة (الوثيقة الحية): ملاحظتك على الفصل المسلَّم لا تقفله، والإعادة للوثيقة كاملة بعد إرسالها.',
+  living: 'فصول الوثيقة لا تُقبل ولا تُعاد منفردة (الوثيقة الحية): ملاحظتك على الفصل المسلَّم لا تقفله، والإعادة للوثيقة كاملة بعد تقديمها.',
   unsent_chapter: 'الفصل الذي لم يسلّمه المشارك بعد لا تُكتب عليه ملاحظة حتى يسلّمه.',
   no_withdraw: 'الوثيقة المرسلة لا ترجعها الإدارة إلى مسودة؛ يسحبها المشارك قبل بدء المراجعة إن شاء.',
   final: 'لا تراجع عن القبول ولا عن الاعتماد بعد تنفيذهما.',

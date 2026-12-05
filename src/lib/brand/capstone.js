@@ -26,6 +26,11 @@ export const paras = (t) => stripBidi(t || '').split(/\n+/).map((x) => x.trim())
 
 // ── رسوم الوثيقة ──
 export const STYLE = `<style>
+/* خط المتن نسخي والعناوين كوفي (قرار المالك 2026-12-05، المرحلة 4 من تقرير خبراء الوثيقة): الكوفي خط عرض يتعب في 19 صفحة،
+   والنسخ للقراءة الطويلة. أميري المستضاف ذاتيًا بمدى العربية وحده، فالأرقام واللاتيني تبقى بـNoto Sans. embedAssets يضمّنه في ملف الخادم */
+@font-face { font-family: 'MI Naskh'; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/Amiri-400-arabic.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200E, U+2010-2011, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: 'MI Naskh'; font-style: normal; font-weight: 700; font-display: swap; src: url(/fonts/Amiri-700-arabic.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200E, U+2010-2011, U+FB50-FDFF, U+FE70-FEFC; }
+.cp-p, .points li, .callout p, .cp-f li, .cp-charter td, .cp-gloss td, .tbl td, .cp-launch li, .cp-case p, .in-lead, .in-card p, .in-lean p, .in-grid p { font-family: 'MI Naskh', "Noto Sans", "Noto Kufi Arabic", serif; }
 .cp-p { margin: 0 0 2mm; font-size: ${TS.body}pt; line-height: ${TS.workLeading}; color: #2C4148; }
 .cp-f { margin: 0 0 4mm; break-inside: avoid; }
 .cp-f ul:not([class]) { list-style: none; margin: 0; padding: 0; }
@@ -647,7 +652,9 @@ export function capstoneReport(input, { appendix = true, annex = false, final = 
   body += tocBlock(pages, front);
   // نسخة الإرسال: لا صفحة مفروضة لهذه الأبواب، بل حاجز لين (cp-keep) قبل كل منها
   // الحاجز أول ما في القسم (كما in-keep في النسخة المؤسسية)، لا قبله: فلا يتداخل هامشه السالب مع هامش القسم ومرساته
-  const softly = (h) => (send && h ? h.replace(/^<span class="cp-anchor cp-np"/, '<span class="cp-anchor"').replace(/<section class="sec[^"]*">/, '$&<i class="cp-keep" aria-hidden="true"></i>') : h);
+  // ملف العمل والكاملة أيضًا (المرحلة 4 من تقرير خبراء الوثيقة: لا صفحات نصف فارغة): يكمل الباب في الصفحة نفسها إن بقي منها
+  // نحو ثلثها، وإلا بدأ صفحة جديدة. الفهرس وأول الفصول واللوحات المرئية والملاحق الطويلة تبقى من أعلى الصفحة
+  const softly = (h) => (h ? h.replace(/^<span class="cp-anchor cp-np"/, '<span class="cp-anchor"').replace(/<section class="sec[^"]*">/, '$&<i class="cp-keep" aria-hidden="true"></i>') : h);
   body += softly(charter) + softly(bcase) + softly(launch);
 
   // الفصول بصفحات العرض: للتأسيسي يُجمع الفصلان القصيران في صفحة (displayPages)، والبيانات والجاهزية كما هي
@@ -695,8 +702,8 @@ export function capstoneReport(input, { appendix = true, annex = false, final = 
   body += closureBlock(doc);
   // سجل البوابات أثر تدقيق داخلي: في ملف العمل والنسخة الكاملة، ولا يخرج في نسخة الإرسال
   if (!example && allow('decisions')) body += decisionsBlock(doc.decisions);
-  body += glossaryBlock(doc);
-  body += gapsHtml;
+  body += softly(glossaryBlock(doc));
+  body += softly(gapsHtml);
   if (annex) body += levelAnnex(doc) || levelAnnexEmpty();
 
   return {

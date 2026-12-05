@@ -28,19 +28,23 @@ import { readWithRetry, transientFail, triageBoard, waitAgeAr, waitingAction } f
 import ExpertApply from './ExpertApply.jsx';
 import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
 import OtherDoors, { DoorButtons, doorsFromCode } from '../Doors.jsx';
-import ExpertFile from './ExpertFile.jsx';
+// الملف وصفحة القرار شاشتان مستقلتان تُحمَّلان عند فتحهما (تقسيم حزمة الخبير، تقرير خبراء الوثيقة المرحلة 3)
+const ExpertFile = lazyRetry(() => import('./ExpertFile.jsx'));
+const ExpertDecision = lazyRetry(() => import('./ExpertDecision.jsx'));
 import { SessionForm } from './ContactActions.jsx';
 import { CONTACT_AR } from '../../../supabase/functions/leaders-api/contact.js';
-import { parseXpRoute, replaceXpQuery, xpPath } from '../xp-route.js';
+import { parseXpRoute, replaceXpQuery, xpDecidePath, xpPath } from '../xp-route.js';
 import Advisor360 from './Advisor360.jsx';
 import SupervisorOverview from './SupervisorOverview.jsx';
 import ResidueFlag from '../ResidueFlag.jsx';
 import { xpActionAnchor } from './xp-anchors.js';
 import { flagsOf } from '../features.js';
-import HallControl, { HALL_UI_APP } from '../../../shared/hall/HallControl.jsx';
-import PresenterQr from '../../../shared/ui/PresenterQr.jsx';
-import AttendanceSheet from '../../../shared/ui/AttendanceSheet.jsx';
-import GroupSessionSheet from '../../../shared/ui/GroupSessionSheet.jsx';
+import { HALL_UI_APP } from '../../../shared/hall/hall-ui.js';
+// القاعة والرمز وورقتا الحضور والجلسة الجماعية لا يحتاجها كل خبير ولا كل زيارة: تُحمَّل عند ظهورها (تقسيم حزمة الخبير)
+const HallControl = lazyRetry(() => import('../../../shared/hall/HallControl.jsx'));
+const PresenterQr = lazyRetry(() => import('../../../shared/ui/PresenterQr.jsx'));
+const AttendanceSheet = lazyRetry(() => import('../../../shared/ui/AttendanceSheet.jsx'));
+const GroupSessionSheet = lazyRetry(() => import('../../../shared/ui/GroupSessionSheet.jsx'));
 import { COMMITTEE_AR } from '../../../supabase/functions/leaders-api/committees.js';
 import { hashRef } from '../../../shared/master-book/reader.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
@@ -272,7 +276,7 @@ function TriageBoard({ queue, onOpen, onAnchor }) {
 }
 
 // rev: عداد مراجعة اللوحة؛ كل كتابة في أي قسم تزيده (onChanged) فتعيد الأقسام الشقيقة جلب حالها
-function AdvisorReviews({ initial, rev = 0, onChanged }) {
+function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null }) {
   const [d, setD] = useState(initial ?? null);
   const [open, setOpen] = useState(null);
   const [f, setF] = useState({ rating: 0, feedback: '', keep: false });
@@ -371,8 +375,10 @@ function AdvisorReviews({ initial, rev = 0, onChanged }) {
       {caps.length > 0 && <div className="stack" style={{ gap: 6 }}><b className="small">وثائق مبادرات بانتظار مراجعتك</b>{caps.map((c) => (
         <div key={c.participant_id} className="xpp-torate">
           <div className="row between"><span><b>{c.participants?.full_name}</b> · وثيقة المبادرة <small className="muted">{fmt(c.submitted_at)}{c.revisions ? ` · بعد تحسين ${c.revisions}` : ''}</small> {refBadge(c)}</span>
-            <span className="row"><button type="button" className="link small" onClick={async () => { const m = await openInitiative(c.participant_id); if (m) say(m, true); }}>اقرأ ↗</button>
-              {open !== `cap:${c.participant_id}` && <button className="btn ghost sm" onClick={() => setOpen(`cap:${c.participant_id}`)}>اقبل أو أعد</button>}</span></div>
+            {/* صفحة القرار (المرحلة 3): الوثيقة والمعيار والقرار جنبًا إلى جنب. النافذة والقرار في البطاقة يبقيان خيارًا ثانويًا */}
+            <span className="row">{onDecide && <button type="button" className="btn sm" onClick={() => onDecide(c.participant_id)} data-testid="xp-open-decide">راجع وقرر</button>}
+              <button type="button" className="link small" onClick={async () => { const m = await openInitiative(c.participant_id); if (m) say(m, true); }}>اقرأ ↗</button>
+              {open !== `cap:${c.participant_id}` && <button className={onDecide ? 'link small' : 'btn ghost sm'} onClick={() => setOpen(`cap:${c.participant_id}`)}>{onDecide ? 'قرار سريع هنا' : 'راجع وقرر'}</button>}</span></div>
           {open === `cap:${c.participant_id}` && <CapstoneReviewForm pid={c.participant_id} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); say(m); changed(); }} />}
           {/* مسيرة الوثيقة بجانب القرار (المرحلة الأولى): خط الأساس مقابل المرسلة، مطوية حتى تُطلب */}
           {open === `cap:${c.participant_id}` && <DocJourney pid={c.participant_id} />}
@@ -582,7 +588,7 @@ function ExpertHall({ cohorts }) {
       <div className="row between"><h2 className="as-h3" id="xp-hall">القاعة الحية</h2>
         <select className="input" aria-label="الدفعة" value={cid} onChange={(e) => setCid(e.target.value)}>{cohorts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
       <Notice note={note} onClose={() => say(null)} />
-      <HallControl cohortId={cid} call={call} toast={say} confirm={askConfirm} ui={HALL_UI_APP} />
+      <React.Suspense fallback={null}><HallControl cohortId={cid} call={call} toast={say} confirm={askConfirm} ui={HALL_UI_APP} /></React.Suspense>
     </section>
   );
 }
@@ -620,10 +626,10 @@ function ExpertAttendance({ initial }) {
           </div>
         </article>
       ))}</div>
-      {qr && <PresenterQr loadQr={loadQr} loadPeople={loadPeople} onClose={() => setQr(null)} whenText={(x) => (x.starts_at ? when(x.starts_at) : '')}
-        onManual={d.sessions.find((s) => s.id === qr)?.sheet ? () => { setSheet(d.sessions.find((s) => s.id === qr)); setQr(null); } : null} />}
-      {sheet && <AttendanceSheet sessionId={sheet.id} load={loadSheet} save={saveSheet} role="trainer" title={sheet.title}
-        sub={[sheet.cohort, when(sheet.starts_at)].filter(Boolean).join(' · ')} onClose={() => setSheet(null)} />}
+      {qr && <React.Suspense fallback={null}><PresenterQr loadQr={loadQr} loadPeople={loadPeople} onClose={() => setQr(null)} whenText={(x) => (x.starts_at ? when(x.starts_at) : '')}
+        onManual={d.sessions.find((s) => s.id === qr)?.sheet ? () => { setSheet(d.sessions.find((s) => s.id === qr)); setQr(null); } : null} /></React.Suspense>}
+      {sheet && <React.Suspense fallback={null}><AttendanceSheet sessionId={sheet.id} load={loadSheet} save={saveSheet} role="trainer" title={sheet.title}
+        sub={[sheet.cohort, when(sheet.starts_at)].filter(Boolean).join(' · ')} onClose={() => setSheet(null)} /></React.Suspense>}
     </section>
   );
 }
@@ -654,8 +660,8 @@ function ExpertGroups({ groups, onChanged }) {
           </div>
         </article>
       ))}</div>
-      {sheet && <GroupSessionSheet load={load} save={save} role="expert" title={sheet.title}
-        sub={[sheet.cohort, when(sheet.starts_at), groupWhereAr(sheet)].filter(Boolean).join(' · ')} onClose={(changed) => { setSheet(null); if (changed) onChanged?.(); }} />}
+      {sheet && <React.Suspense fallback={null}><GroupSessionSheet load={load} save={save} role="expert" title={sheet.title}
+        sub={[sheet.cohort, when(sheet.starts_at), groupWhereAr(sheet)].filter(Boolean).join(' · ')} onClose={(changed) => { setSheet(null); if (changed) onChanged?.(); }} /></React.Suspense>}
     </section>
   );
 }
@@ -770,18 +776,24 @@ function FirstSteps({ e }) {
 function Dashboard({ onOut }) {
   // الشاشة من العنوان (xp-route.js): /x/p/<مشارك> يفتح ملفه مباشرة، وزر الرجوع يعود إلى اللوحة بتصفيتها وموضعها
   const [view, setView] = useState(() => parseXpRoute(location.pathname, location.search).file);
+  // صفحة قرار الوثيقة (/x/c/<مشارك>): رابط البريد يفتحها مباشرة، وزر الرجوع يعود إلى اللوحة كما يعود من الملف
+  const [decide, setDecide] = useState(() => parseXpRoute(location.pathname, location.search).decide);
   const [scrollBack, setScrollBack] = useState(null);
   // بعد قبول طلب الخدمة (H11): خطوة «اقترح جلسة» للمشارك نفسه بدل نهاية مسدودة
   const [schedule, setSchedule] = useState(null);
   useEffect(() => {
     const on = () => {
-      const file = parseXpRoute(location.pathname, location.search).file;
+      const { file, decide: dc } = parseXpRoute(location.pathname, location.search);
       setView((cur) => {
-        if (cur && !file) setScrollBack(history.state?.xpScroll ?? 0);
+        if (cur && !file && !dc) setScrollBack(history.state?.xpScroll ?? 0);
         return file;
       });
-      // إلى ملف (بزر التقدم): يبدأ من أعلاه لا من عمق اللوحة
-      if (file) { try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ } }
+      setDecide((cur) => {
+        if (cur && !dc && !file) setScrollBack(history.state?.xpScroll ?? 0);
+        return dc;
+      });
+      // إلى ملف أو صفحة قرار (بزر التقدم): يبدأ من أعلاه لا من عمق اللوحة
+      if (file || dc) { try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ } }
     };
     window.addEventListener('popstate', on);
     // الموضع تعيده اللوحة نفسها بعد استقرار أقسامها، فلا يسابقها استرجاع المتصفح
@@ -790,7 +802,7 @@ function Dashboard({ onOut }) {
     return () => { window.removeEventListener('popstate', on); try { if (prev) history.scrollRestoration = prev; } catch { /* لا شيء */ } };
   }, []);
   useEffect(() => {
-    if (view || scrollBack == null) return undefined;
+    if (view || decide || scrollBack == null) return undefined;
     // الأقسام تُعاد جلبًا بعد الرجوع فيقصر طول الصفحة أولًا: يُعاد الموضع حتى يبلغه الطول أو تمضي ثانيتان
     const y = scrollBack;
     const start = Date.now();
@@ -804,7 +816,7 @@ function Dashboard({ onOut }) {
     const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(go) : null;
     if (raf == null) t = setTimeout(go, 0);
     return () => { if (raf != null) cancelAnimationFrame(raf); clearTimeout(t); };
-  }, [view, scrollBack]);
+  }, [view, decide, scrollBack]);
   // null: لم يختر بعد، فعضو اللجنة بلا دور يدخل القارئ مباشرة ومن جمع الخدمتين يرى لوحته
   const [book, setBook] = useState(null);
   // رابط باب من الكتاب (‎#ch=…‎): يفتح القارئ على الباب لمن له وصول إلى الكتاب، والقارئ نفسه يتحقق أن الباب متاح له
@@ -860,16 +872,46 @@ function Dashboard({ onOut }) {
     setView(null);
     try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ }
   };
+  // صفحة القرار: من اللوحة مدخل تاريخ جديد يحفظ الموضع، ومن صفحة قرار إلى التالية استبدال فلا يتراكم الرجوع
+  const openDecide = (id, m = null) => {
+    setD((x) => (x ? { ...x, preload: undefined } : x));
+    try {
+      if (decide) history.replaceState({ ...(history.state || {}), xpDecide: id }, '', xpDecidePath(id) + location.search);
+      else {
+        history.replaceState({ ...(history.state || {}), xpScroll: window.scrollY || 0 }, '');
+        history.pushState({ xpDecide: id, xpFromList: true }, '', xpDecidePath(id) + location.search);
+      }
+    } catch { /* عنوان بلا تغيير */ }
+    setView(null);
+    setDecide(id);
+    if (m) say(m);
+    try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ }
+  };
+  const closeDecide = (m = null) => {
+    if (m) say(m);
+    if (history.state?.xpFromList) { history.back(); return; }
+    try { history.replaceState(null, '', xpPath(null) + location.search); } catch { /* عنوان بلا تغيير */ }
+    setDecide(null);
+    try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ }
+  };
   // العودة من الملف (بالزر أو بزر المتصفح) تعيد اللوحة الخفيفة: الأقسام يُعاد تركيبها بلا نسخة مجمّعة فتطلب حالها مرة، فلا يُزاد rev فيُطلب مرتين
-  const prevView = React.useRef(view);
-  useEffect(() => { if (prevView.current && !view) load(true); prevView.current = view; }, [view]);
+  const prevView = React.useRef(view || decide);
+  useEffect(() => { const now = view || decide; if (prevView.current && !now) load(true); prevView.current = now; }, [view, decide]);
   if (!d) return <DashboardSkeleton />;
   if (!d.success) return <div className="page narrow"><div className="alert err" role="alert">{d.message}{canRetry(d) && <> <button type="button" className="btn ghost sm" onClick={() => { setD(null); load(); }}>أعد المحاولة</button></>}</div></div>;
   // بعد الموافقة أو التعهد تُعاد اللوحة كاملة من xp.dashboard (التكليفات وبطاقة الكتاب والأقسام المجمّعة)، لا ردّ الفعل وحده
   if (d.consent_needed) return <PortalConsent role="expert" onAccept={async () => { const r = await xpCall('xp.consent'); if (r.success) await load(); return r; }} />;
   if (d.onboarding) return <Onboarding expert={{ ...d.expert, switch_to: d.switch_to }} reviewer={!!d.content_only} onOut={onOut} reload={() => { setD(null); load(); }} />;
   // ما كُتب في الملف (اعتماد معلم، تقييم ختامي، مراجعة) يظهر بعد العودة بالأثر أعلاه
-  if (view) return <ExpertFile id={view} onBack={closeFile} onChanged={() => setRev((n) => n + 1)} />;
+  if (view) return <React.Suspense fallback={<DashboardSkeleton />}><ExpertFile id={view} onBack={closeFile} onChanged={() => setRev((n) => n + 1)} /></React.Suspense>;
+  if (decide) {
+    return (
+      <React.Suspense fallback={<DashboardSkeleton />}>
+        {note && <div className="page"><Notice note={note} onClose={() => say(null)} /></div>}
+        <ExpertDecision pid={decide} onBack={closeDecide} onOpen={openDecide} onFile={(id) => { setDecide(null); openFile(id); }} />
+      </React.Suspense>
+    );
+  }
   if (msgs) return <MessageCenter call={xpCall} actions={XP_MESSAGES} text={STAFF_MESSAGES_TEXT.expert} backLabel="رجوع إلى لوحتك" onUnread={setUnread}
     actionAnchor={xpActionAnchor} onAction={(anchor) => { setGoTo(anchor); setMsgs(false); replaceXpQuery({ tab: null, prefs: null }); refresh(); }}
     onBack={() => { setMsgs(false); replaceXpQuery({ tab: null, prefs: null }); refresh(); }} />;
@@ -966,7 +1008,7 @@ function Dashboard({ onOut }) {
       )}
 
       {/* المرحلة 2 (تصور سهولة الاستخدام): «مطلوب منك الآن» ثم الطلبات ثم «راجع»، والأرقام والكتاب بعد العمل */}
-      <AdvisorReviews initial={pre.reviews} rev={rev} onChanged={refresh} />
+      <AdvisorReviews initial={pre.reviews} rev={rev} onChanged={refresh} onDecide={openDecide} />
       {/* طلبات الرأي الثاني المسندة إليه (الوثيقة الحية، المرحلة الرابعة): مستقلة عن مشاركيه، ولا تظهر إلا حين تُسند */}
       <SecondOpinionInbox initial={pre.second} rev={rev} />
       <PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} />
