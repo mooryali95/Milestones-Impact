@@ -62,7 +62,15 @@ Deno.test('التقديم الأول بلا نسخ قبله: خط الأساس �
 Deno.test('تعذّر التجميد قبل الترحيل لا يرمي، وإعادة التحديد ترمي لأنها قرار مكتوب', async () => {
   world(SUBMITS(), {}, (table, op) => (table === 'capstone_versions' && op.kind === 'insert' ? { code: '23514', message: 'kind check' } : null));
   assertEquals(await X.freezeBaseline(P, { origin: 'auto', by: 'a@x.sa' }), null);
-  await assertRejects(() => X.adminBaselineReset(admin, { participant_id: P, reason: 'تغيّر نطاق المبادرة جذريًا', from: V1 }), Error, 'خط الأساس');
+  await assertRejects(() => X.freezeBaseline(P, { origin: 'reset', by: 'a@x.sa', reason: 'تغيّر نطاق المبادرة جذريًا', snap: snap('أ') }), Error, 'خط الأساس');
+});
+
+Deno.test('إعادة تحديد خط الأساس قبل وجوده مرفوضة 409، ولا تُنشأ نسخة ولا يُسجَّل حدث', async () => {
+  const t = world(SUBMITS());
+  const e: any = await assertRejects(() => X.adminBaselineReset(admin, { participant_id: P, reason: 'تغيّر نطاق المبادرة جذريًا', from: V1 }), Error, J.JOURNEY_AR.resetBlocked);
+  assertEquals([e.status, e.code], [409, 'no_baseline']);
+  assertEquals(baselines(t).length, 0);
+  assert(!t.audit_log.some((x) => x.action === 'capstone.baseline-reset'));
 });
 
 Deno.test('إعادة تحديد خط الأساس: سبب إلزامي، ونسخة جديدة، والقديم مؤرشف لا يُحذف، والمقارنة الافتراضية من الجديد', async () => {

@@ -47,6 +47,9 @@ test('المسار في رأس المبادرة: كل خطوة بتاريخها 
   await expect(page.getByTestId('cap-ready')).toHaveAttribute('title', 'نسبة اكتمال الفصول المطلوبة. التقديم يتطلب 85٪');
   const partial = page.getByTestId('final-partial');
   await expect(partial).toHaveText('جزئي');
+  // التقييم الختامي مضغوط (قرار المالك 2026-12-06): شريط بأوزان البيانات، والشرح والسطر الجزئي خلف «كيف يُحسب؟»
+  await expect(page.getByTestId('final-bar')).toBeVisible();
+  await page.getByTestId('final-how').locator('summary').click();
   await expect(page.getByTestId('final-partial-note')).toContainText('القياس النهائي');
 });
 
