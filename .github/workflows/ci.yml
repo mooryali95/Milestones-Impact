@@ -96,7 +96,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.checks == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # 25 لا 15 (2026-12-06): الحزمة كبرت فبلغت مهمة main نفسها 15 دقيقة فأُلغيت؛ لا إسقاط لاختبار
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/node-deps

@@ -43,10 +43,12 @@ jobs:
         if: steps.gate.outputs.skip != 'true'
         with:
           node-version: '20'
+      # اللقطة تحمل منح anon وauthenticated وservice_role الفعلية وحالة المحفزات (introspect.sql، الأقسام 8-12)، مطبَّعةً
+      # مما تضيفه Supabase وحدها (أدوارها الداخلية، MAINTAIN، المنحة الصريحة مقابل الموروثة من PUBLIC)؛ فرق المنح هنا انحراف حقيقي
       - name: Live schema equals the committed snapshot
         if: steps.gate.outputs.skip != 'true'
         run: node scripts/db/snapshot.mjs --check
-      # بالقراءة وحدها: RLS والمنح المباشرة على القاعدة الحية، وفيها منح Supabase الافتراضية التي لا تحملها اللقطة
+      # بالقراءة وحدها: RLS والمنح المباشرة على القاعدة الحية بقواعد rls-audit (ومنها المخططات المكشوفة خارج leaders وpublic)
       - name: Live RLS and direct grants audit
         if: steps.gate.outputs.skip != 'true' && !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success'
         run: node scripts/db/rls-audit.mjs

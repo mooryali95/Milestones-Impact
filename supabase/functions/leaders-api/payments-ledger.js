@@ -169,3 +169,13 @@ export const ecoPct = (v) => { const n = Math.round(Number(v)); return Number.is
 export const ECO_DISCOUNT_ORIGINS = ['planner', 'sspdf', 'matrix'];
 /** السعر بعد الخصم بالوحدة الصغرى، ولا ينزل عن أدنى ما تقبله بوابة الدفع (min) */
 export const ecoDiscounted = (cents, pct, min = 100) => { const p = ecoPct(pct); return p ? Math.max(min, Math.round(Number(cents) * (100 - p) / 100)) : Number(cents); };
+
+// حقل السعر في لوحة الإعداد (دولار نصًا) إلى سنتات، أو null لما ليس سعرًا. الفارغ وغير الرقمي والسالب null فلا يُرسل
+// صفرًا صامتًا (كان Number('') صفرًا). منزلتان عشريتان على الأكثر، والأرقام العربية والفاصلة العشرية تُقبل، والصفر المكتوب صفر مقصود
+export function priceInputCents(text) {
+  const t = String(text ?? '').trim().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[٫,](?=\d{1,2}$)/, '.');
+  const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(t);
+  if (!m) return null;
+  const n = Number(m[1]) * 100 + Number((m[2] || '').padEnd(2, '0'));
+  return Number.isSafeInteger(n) ? n : null;
+}

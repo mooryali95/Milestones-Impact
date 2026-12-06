@@ -5,7 +5,8 @@
 // الربط وحدها (ترحيل 20261201510000). الاستحقاق لا يُخزَّن: يُشتق من حالته في البرنامج وقت السؤال.
 // قبل الترحيل لا توجد الدوال: ready:false فلا يظهر معيّن البوابة لأحد ولا يفشل شيء. والحساب التجريبي خارج المنظومة.
 import { audit, db, Fail, hash, randomToken } from './core.ts';
-import { approvalOf, inProgram } from './logic.js';
+import { approvalOf, inProgram, normalizeEmail } from './logic.js';
+import { participantByEmail } from './account-emails.ts';
 import { listed } from './counting.ts';
 import { ecoEntitled, ecoHopOpen, ecoLinks, ecoTicketKey, ecoToolApps, ECO_CHALLENGE_RE, ECO_TICKET_RE, ECO_TOKEN_RE, ECO_VERIFIER_RE } from './eco.js';
 import { SITES } from '../_shared/sites.js';
@@ -183,12 +184,13 @@ async function toolUser(b: Body): Promise<{ email: string; id: string } | null> 
   const { data, error } = await (db as any).auth.getUser(tok);
   const u = data?.user;
   if (error || !u?.id || !u.email || !u.email_confirmed_at) return null;
-  return { email: String(u.email).trim().toLowerCase(), id: String(u.id) };
+  return { email: normalizeEmail(u.email), id: String(u.id) };
 }
-// حساب القادة بالبريد نفسه: هل له حساب أصلًا، وهل اعتُمد مساره (الاستحقاق)
+// حساب القادة بالبريد نفسه: هل له حساب أصلًا، وهل اعتُمد مساره (الاستحقاق). بالمساعد الواحد كالدخول: البريد مطبَّع،
+// والبريد البديل يدل على حسابه (account-emails.ts)
 async function toolAccount(email: string): Promise<{ known: boolean; eligible: boolean }> {
-  const { data } = await listed(db.from('participants').select('id, status').eq('email', email)).limit(1);
-  return data?.[0] ? { known: true, eligible: await eligibleNow(data[0]) } : { known: false, eligible: false };
+  const p = await participantByEmail(email, 'id, status', listed);
+  return p ? { known: true, eligible: await eligibleNow(p) } : { known: false, eligible: false };
 }
 const NO_TOOL = { success: true, ready: false, member: false };
 // invite: ليس عضوًا بعد، فتُعرض عليه المنظومة من داخل الأداة. الهوية مفتوحة (قرار المالك 2026-12-05، يعكس قرار 2026-12-02):
