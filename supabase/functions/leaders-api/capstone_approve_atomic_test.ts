@@ -166,3 +166,20 @@ Deno.test('DB-N04: لقطة باقية لا تُبقى عند اعتماد جد�
   assertEquals(t.points_ledger.length, 1);
   assertEquals(t.capstone_versions.length, 1);
 });
+
+// خط أساس المنافع (قرار المالك 2026-12-06، المرحلة 1): يُثبَّت مع لقطة الاعتماد في الكتابة نفسها، وقبل الترحيل يمضي الاعتماد بلاه
+Deno.test('خط أساس المنافع: يُكتب مع لقطة الاعتماد', async () => {
+  const t = world();
+  await quiet(() => X.settleHeldAccepted());
+  const c = t.capstones[0];
+  assertEquals(c.status, 'approved');
+  assertEquals([c.benefit_plan?.v, c.benefit_plan?.origin, Array.isArray(c.benefit_plan?.benefits)], [1, 'approval', true]);
+  assertEquals(Date.parse(c.benefit_plan.pinned_at), Date.parse(c.approved_at));
+});
+
+Deno.test('خط أساس المنافع: قبل الترحيل (العمود غائب) يكتمل الاعتماد بلاه', async () => {
+  const t = world((tb, op) => (tb === 'capstones' && op.kind === 'update' && op.value && 'benefit_plan' in op.value ? { code: 'PGRST204', message: "Could not find the 'benefit_plan' column" } : null));
+  await quiet(() => X.settleHeldAccepted());
+  const c = t.capstones[0];
+  assertEquals([c.status, !!c.snapshot, c.benefit_plan ?? null, t.points_ledger.length, t.capstone_versions.length], ['approved', true, null, 1, 1]);
+});

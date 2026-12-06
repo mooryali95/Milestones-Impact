@@ -11,8 +11,8 @@ import { simulated } from './counting.ts';
 import { missingColumn } from './missing-column.ts';
 import { isEmail, linkAfterDecisionOk, LINK_CLOSED_AR, normalizeEmail } from './logic.js';
 import {
-  CHECKPOINTS, cleanUpdate, HEALTH, latestState, M_STATUS, periodOf, portfolioOutcomes, saveTarget, trackingPlan, trackingSummary,
-  UPDATE_POINTS, VERIFIED_POINTS, VERIFY, verifyOf,
+  BENEFIT_PLAN_V, benefitPlanDiff, benefitsFromVersion, benefitsOf, CHECKPOINTS, cleanUpdate, HEALTH, latestState, M_STATUS, periodOf, portfolioOutcomes, saveTarget, trackingPlan, trackingSummary,
+  pinBenefitPlan, UPDATE_POINTS, VERIFIED_POINTS, VERIFY, verifyOf,
 } from './tracking.js';
 
 type Body = Record<string, any>;
@@ -251,4 +251,31 @@ export async function reminders() {
     sent += 1;
   }
   return { sent };
+}
+
+// ── تعبئة خط أساس المنافع للمبادرات المعتمدة قبل التثبيت (scripts/backfill-benefit-plan.ts) ──
+// المصدر: صفوف سجل المنافع من نسخة الاعتماد الأولى (approve) بأعمدة اللقطة الحالية، origin = approval.
+// إن تعذّرت (لا نسخة، أو جدول غائب، أو أعمدة لا تتسع) فمن اللقطة الحالية، origin = rebuilt.
+// dry: يعدّ ويطبع الفرق بين المعتمد الأول واللقطة الحالية (ما سيتغير على الشاشة بعد التبديل) ولا يكتب.
+// آمن التكرار: لا يمس صفًا له خطة، والكتابة مشروطة بأن العمود ما زال فارغًا
+export async function pinBenefitPlans({ dry = true, limit = 500, log = (_: string) => {} } = {}) {
+  const rows = must(await db.from('capstones').select('participant_id, approved_at, snapshot').eq('status', 'approved').not('snapshot', 'is', null).is('benefit_plan', null).limit(limit)) as any[] ?? [];
+  let pinned = 0, rebuilt = 0, changed = 0;
+  for (const c of rows) {
+    const { data: v } = await db.from('capstone_versions').select('snapshot, created_at').eq('participant_id', c.participant_id).eq('kind', 'approve').order('version', { ascending: true }).limit(1).maybeSingle();
+    const first = v ? benefitsFromVersion(c.snapshot, (v as any).snapshot) : null;
+    const plan = first
+      ? { v: BENEFIT_PLAN_V, origin: 'approval', pinned_at: c.approved_at, benefits: first }
+      : pinBenefitPlan(c.snapshot, c.approved_at, 'rebuilt');
+    const diff = benefitPlanDiff(benefitsOf(c.snapshot), plan.benefits);
+    if (!first) rebuilt += 1;
+    if (diff.length) { changed += 1; log(`${c.participant_id}: ${diff.length} منفعة تختلف بين اللقطة الحالية والمعتمد الأول ${JSON.stringify(diff)}`); }
+    if (dry) continue;
+    const hit = must(await db.from('capstones').update({ benefit_plan: plan }).eq('participant_id', c.participant_id).eq('status', 'approved').is('benefit_plan', null).select('participant_id')) as any[] | null;
+    if (hit?.length) {
+      pinned += 1;
+      await audit('system', null, 'capstone.benefits-pinned', 'capstones', c.participant_id, null, { origin: plan.origin, benefits: plan.benefits.length, changed: diff.length });
+    }
+  }
+  return { candidates: rows.length, pinned, rebuilt, changed, dry };
 }
