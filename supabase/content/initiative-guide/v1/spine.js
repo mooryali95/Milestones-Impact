@@ -139,10 +139,8 @@ export const recentChanges = (sections, n = 4) => (sections || []).filter((s) =>
  */
 export const newInLevel = (sections, seen) => (seen ? (sections || []).filter((s) => !seen.includes(s.key) && !s.updated_at).map((s) => s.key) : []);
 
-/** الفحص يخص أي فصل؟ من خريطة الفحوص (stuck.js CHECK_CHAPTERS) */
-export function checksOn(checks, key, map) {
-  return (checks || []).filter((x) => !x.ok && (map[x.key] || []).includes(key));
-}
+// ملاحظات التحسين على الفصول من مصدرها الواحد (chapter-checks.js)، وحدة خفيفة بلا محتوى الخريطة ولا أنماط، فيقرؤها الفصل وحده دون أن يجرّ الخريطة
+export { chapterCheckGroups, chapterChecks, checkDetailAr, checkOtherChapters, checksOn } from './chapter-checks.js';
 
 /** زمن الوثيقة بالساعات من دقائقها (docMinutes في الخادم)، بالتقريب نفسه الذي يقول به الخط «نحو N ساعات» */
 export const docHoursAr = (minutes) => hoursAr(Math.max(1, Math.round(minutes / 60)));

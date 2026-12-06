@@ -28,6 +28,7 @@ import { hintForType } from '../../../supabase/functions/leaders-api/initiative-
 import { pastDueFields } from '../../../supabase/functions/leaders-api/learning-agreement.js';
 import { preSubmitHints } from '../presubmit.js';
 import { finishAr } from '../../../supabase/functions/leaders-api/doc-summary.js';
+import ChapterChecks from './ChapterChecks.jsx';
 import { errorItems, isDestructive, saveStateOf, UNDO_MS } from '../form-ux.js';
 
 // «بوابتان، والباقي ملاحظات» (قرار المالك 2026-11-23): التسليم يُحتسب فورًا، والبطاقة وحدها تنتظر الاعتماد.
@@ -662,6 +663,8 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
           <small className="muted">لا تقفل الفصل: عدّل ما تراه، وتُغلق الملاحظة حين تعدّل بعدها.</small>
         </div>
       )}
+      {/* ملاحظات التحسين التي تعدّها شارة هذا الفصل في الخط، بعينها (chapterChecks): من chapter.checks إن مرّرها الأب ({ active, waiting })، وإلا من فحوص الخط وفصوله نفسها. ChapterChecks.jsx بلا أنماط فلا يجرّ الخط إلى كتاب القائد */}
+      {chapter && nav?.props?.sections && <ChapterChecks sections={nav.props.sections} checks={nav.props.checks} current={nav.props.current} items={chapter.checks || null} onOpen={nav.props.onOpen || null} />}
       {/* outside: خارج ما طُلب تعديله في الوثيقة المعادة (طلب التعديل، الوثيقة الحية المرحلة الثانية)، والنص من الخادم */}
       {d.capstone && capLocked && <p className="alert info small" data-testid={d.capstone.outside ? 'chapter-outside' : undefined}>{d.capstone.outside ? d.capstone.outside_ar : chapterLockedAr(d.capstone.status)}</p>}
       {d.capstone && !capLocked && !chapter && !d.capstone.updating && <p className="alert info small">هذا فصل في وثيقة مبادرتك. ما تكتبه هنا يظهر في الوثيقة كما هو.</p>}
