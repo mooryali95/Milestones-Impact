@@ -610,7 +610,7 @@ export function canSign(policy, role, { votes = [], largeAdjust = false, reviewe
   return { allowed, source: policy?.source || 'default', state, decided_as };
 }
 
-// «من قيّم» لسجل القرار: من رفع الختامي أو عدّله، ومقرر الوثيقة (approved_by في capstones) حين يكون بريدًا.
+// «من قيّم» لسجل القرار: من رفع الختامي أو عدّله، ومقيّم الوثيقة (reviewed_by في capstones، PRD-N18) حين يكون بريدًا.
 // للتسجيل وحده (self_approved)؛ منع الصوت يبقى بـvoteBlock وfinalEditors كما هما
 /** @param {any} record @param {string | null} [docDecider] @returns {string[]} */
 export function decisionEvaluators(record, docDecider = null) {
