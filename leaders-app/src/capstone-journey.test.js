@@ -68,7 +68,7 @@ describe('الربط في الخادم والواجهات', () => {
   it('التجميد عند اعتماد البطاقة من المسارين، وإعادة البناء قبل التسليم الأول، والقرار لا يُربط بالخط', () => {
     expect(read('supabase/functions/leaders-api/admin.ts')).toMatch(/if \(gate && status === 'reviewed'\) await import\('\.\/capstone\.ts'\)\.then\(\(X\) => X\.freezeBaseline\(s\.participant_id, \{ origin: 'auto'/);
     expect(cap).toMatch(/if \(settled\) await freezeBaseline\(participantId, \{ origin: 'auto'/);
-    expect(cap).toMatch(/await freezeBaseline\(p\.id, \{ origin: 'rebuilt', by: 'system', fallback: subSnap \}\);\n\s+const subVersion = await recordVersion\(p\.id, 'submit', subSnap/);
+    expect(cap).toMatch(/await freezeBaseline\(p\.id, \{ origin: 'rebuilt', freshOrigin: 'auto', by: 'system', fallback: subSnap \}\);\n\s+const subVersion = await recordVersion\(p\.id, 'submit', subSnap/);
     expect(cap).toMatch(/select\('id'\)\.eq\('participant_id', p\.id\)\.neq\('kind', 'baseline'\)/);
     expect(cap).toMatch(/select\('version, kind, snapshot, created_at'\)\.eq\('participant_id', participantId\)\.neq\('kind', 'baseline'\)/);
   });
@@ -96,8 +96,8 @@ describe('الترحيل', () => {
     expect(SQL.split('\n').slice(0, 6).join('\n')).toMatch(/^-- deploy-gate: tolerant/m);
     expect(SQL).toContain(`insert into leaders.schema_migrations (name) values ('${NAME}')`);
     expect(SQL).toContain(`kind in (${VERSION_KINDS.map((k) => `'${k}'`).join(', ')})`);
-    expect(SQL).toContain(`decision in (${ASSESSMENT_DECISIONS.filter((k) => !['request', 'suggest', 'opinion', 'final_keep', 'final_adjust'].includes(k)).map((k) => `'${k}'`).join(', ')})`);
-    expect(PREV).toContain(`kind in (${ASSESSMENT_KINDS.map((k) => `'${k}'`).join(', ')})`);
+    expect(SQL).toContain(`decision in (${ASSESSMENT_DECISIONS.filter((k) => !['request', 'suggest', 'opinion', 'final_keep', 'final_adjust', 'panel_close', 'override', 'panel_summary'].includes(k)).map((k) => `'${k}'`).join(', ')})`);
+    expect(PREV).toContain(`kind in (${ASSESSMENT_KINDS.filter((k) => k !== 'panel').map((k) => `'${k}'`).join(', ')})`);
     expect(SQL).toMatch(/^-- restore: delete from leaders\.capstone_versions v using leaders\.backup_20261203_capstone_baseline/m);
     const code = SQL.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
     expect(code).not.toMatch(/\b(drop table|delete from|truncate|update leaders\.)/i);

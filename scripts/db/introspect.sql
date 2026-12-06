@@ -1,6 +1,18 @@
 -- يولّد بنية leaders وpublic من فهارس النظام: جداول وتسلسلات وقيود وفهارس وسياسات ودوال ومحفزات.
 -- يشغّله scripts/db/snapshot.mjs ويكتب الناتج في supabase/schema/baseline.sql. قراءة فقط.
--- الترتيب حتمي (المفتاح الثالث فريد لكل سطر) حتى تتطابق اللقطة من أي مصدر؛ و« NOT VALID» يُحذف من القيود لأن البناء المحلي لا يحفظه.
+-- الترتيب حتمي (المفتاح الثالث فريد لكل سطر، وبترتيب "C" فلا يتبع لغة القاعدة) حتى تتطابق اللقطة من أي مصدر؛
+-- و« NOT VALID» يُحذف من القيود لأن البناء المحلي لا يحفظه.
+--
+-- الصلاحيات (الأقسام 8 إلى 11) وحالة المحفزات (12): كل كائن كتلة تسحب كل شيء ثم تمنح ما هو قائم فعلًا، فإعادة تشغيل
+-- اللقطة تعيد الحالة نفسها (نقطة ثابتة)، ويظهر أي انحراف في المنح بين الحية واللقطة كتلة مسماة في فحص schema-check.yml.
+-- تطبيع ما تضيفه Supabase من عندها، فلا يختلف الحي عن المحلي (PGlite) بسببه وحده:
+--   - الأدوار المقروءة anon وauthenticated وservice_role (ومعها PUBLIC) وحدها؛ منح Supabase لأدوارها الداخلية
+--     (postgres وsupabase_admin وauthenticator وdashboard_user وغيرها) خارج اللقطة.
+--   - الصلاحية الفعلية (has_*_privilege) لا نص ACL: منحة صريحة لـ anon من صلاحيات Supabase الافتراضية تساوي
+--     صلاحيته الموروثة من PUBLIC (افتراض Postgres للدوال) في البناء المحلي.
+--   - MAINTAIN خارج اللقطة: تضيفها «grant all» في Postgres 17 وحده، وPGlite والحية قد يختلفان في الإصدار.
+--   - الصلاحيات الافتراضية (pg_default_acl) للدور postgres (منفذ الترحيلات) في leaders وpublic وحدها؛ ما لـ supabase_admin خارجها.
+-- المحفز المفعّل (الأصل) لا كتلة له؛ المعطّل أو replica أو always يُكتب صراحةً.
 with t as (
   select c.oid, n.nspname s, c.relname r, c.relrowsecurity rls
   from pg_class c join pg_namespace n on n.oid=c.relnamespace
@@ -17,7 +29,8 @@ cols as (
 cons as (
   select t.oid, string_agg(format(E',\n  constraint %I %s', co.conname, replace(pg_get_constraintdef(co.oid), ' NOT VALID', '')), '' order by co.contype, co.conname) body
   from t join pg_constraint co on co.conrelid=t.oid and co.contype in ('p','u','c','x') group by t.oid
-)
+),
+u as (
 select 0 ord, schemaname s, sequencename r, format('create sequence if not exists %I.%I as %s;', schemaname, sequencename, data_type) ddl
   from pg_sequences q where schemaname in ('leaders','public')
   and not exists (select 1 from pg_depend d join pg_class sc on sc.oid=d.objid where sc.relname=q.sequencename and d.deptype='i')
@@ -55,14 +68,68 @@ select 7, n.nspname, c.relname || '.' || t.tgname, replace(pg_get_triggerdef(t.o
   from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
   where not t.tgisinternal and n.nspname in ('leaders','public') and c.relname !~ 'backup'
 union all
--- صلاحية EXECUTE على دوال SECURITY DEFINER: تُسحب من الجميع ثم تُمنح لمن يملكها فعلًا، فتحمل اللقطة حالة المنح
--- كما هي ولا يظن فحص RLS (rls-audit.mjs --from-migrations) أن PUBLIC يملكها بالافتراض
+-- صلاحية EXECUTE على كل دالة: تُسحب من الجميع ثم تُمنح لمن يملكها فعلًا. PUBLIC تُكتب صراحةً إن ملكتها (افتراض Postgres
+-- للدوال)، فلا يُسحب من أدوار Supabase الداخلية ما تعتمد عليه، ولا يظن فحص RLS (rls-audit.mjs --from-migrations) أن
+-- PUBLIC يملك دالة SECURITY DEFINER سُحبت منه
 select 8, n.nspname, p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
   format('revoke all on function %I.%I(%s) from public, anon, authenticated, service_role;', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid))
-  || coalesce((select format(E'\ngrant execute on function %I.%I(%s) to %s;', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), string_agg(r.rolname, ', ' order by r.rolname))
-       from pg_roles r where r.rolname in ('anon','authenticated','service_role') and has_function_privilege(r.oid, p.oid, 'EXECUTE')
+  || coalesce((select format(E'\ngrant execute on function %I.%I(%s) to %s;', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), string_agg(g.role, ', ' order by g.k))
+       from (select 0 k, 'public' role where exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0 and a.privilege_type = 'EXECUTE')
+             union all
+             select 1, r.rolname from pg_roles r where r.rolname in ('anon','authenticated','service_role') and has_function_privilege(r.oid, p.oid, 'EXECUTE')) g
        having count(*) > 0), '')
   from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-  where n.nspname in ('leaders','public') and p.prokind='f' and p.prosecdef
+  where n.nspname in ('leaders','public') and p.prokind='f'
   and not exists (select 1 from pg_depend d where d.objid=p.oid and d.deptype='e')
-order by 1, 2, 3
+union all
+-- صلاحيات الجداول لكل دور (بلا MAINTAIN)، ثم صلاحيات الأعمدة الصريحة (مثل grant update (col)). سحب الجدول يسحب أعمدته معه
+select 9, s, r,
+  format('revoke all on table %I.%I from public, anon, authenticated, service_role;', s, r)
+  || coalesce((select string_agg(format(E'\ngrant %s on table %I.%I to %s;', g.privs, s, r, g.role), '' order by g.role)
+       from (select rl.rolname role, string_agg(lower(pr.p), ', ' order by pr.k) privs
+             from pg_roles rl cross join unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) with ordinality pr(p, k)
+             where rl.rolname in ('anon','authenticated','service_role') and has_table_privilege(rl.oid, t.oid, pr.p)
+             group by rl.rolname) g), '')
+  || coalesce((select string_agg(format(E'\ngrant %s (%s) on table %I.%I to %s;', lower(c.priv), c.cols, s, r, c.role), '' order by c.role, c.priv)
+       from (select case when a.grantee = 0 then 'public' else rl.rolname end role, a.privilege_type priv,
+               string_agg(format('%I', at.attname), ', ' order by at.attnum) cols
+             from pg_attribute at cross join lateral aclexplode(at.attacl) a
+             left join pg_roles rl on rl.oid = a.grantee
+             where at.attrelid = t.oid and at.attnum > 0 and not at.attisdropped and at.attacl is not null
+               and (a.grantee = 0 or rl.rolname in ('anon','authenticated','service_role'))
+             group by 1, 2) c), '')
+  from t
+union all
+select 10, n.nspname, c.relname,
+  format('revoke all on sequence %I.%I from public, anon, authenticated, service_role;', n.nspname, c.relname)
+  || coalesce((select string_agg(format(E'\ngrant %s on sequence %I.%I to %s;', g.privs, n.nspname, c.relname, g.role), '' order by g.role)
+       from (select rl.rolname role, string_agg(lower(pr.p), ', ' order by pr.k) privs
+             from pg_roles rl cross join unnest(array['USAGE','SELECT','UPDATE']) with ordinality pr(p, k)
+             where rl.rolname in ('anon','authenticated','service_role') and has_sequence_privilege(rl.oid, c.oid, pr.p)
+             group by rl.rolname) g), '')
+  from pg_class c join pg_namespace n on n.oid=c.relnamespace
+  where c.relkind='S' and n.nspname in ('leaders','public') and c.relname !~ 'backup'
+  and not exists (select 1 from pg_depend d where d.objid=c.oid and d.deptype='e')
+union all
+-- الصلاحيات الافتراضية لما يُنشأ لاحقًا: تحملها اللقطة فيلقى ترحيل جديد في البناء المحلي ما يلقاه في الحية
+select 11, n.nspname, o.kw,
+  format('alter default privileges for role postgres in schema %I revoke all on %s from public, anon, authenticated, service_role;', n.nspname, o.kw)
+  || coalesce((select string_agg(format(E'\nalter default privileges for role postgres in schema %I grant %s on %s to %s;', n.nspname, g.privs, o.kw, g.role), '' order by g.role)
+       from (select case when a.grantee = 0 then 'public' else rl.rolname end role,
+               string_agg(lower(a.privilege_type), ', ' order by array_position(array['USAGE','SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','EXECUTE'], a.privilege_type::text)) privs
+             from pg_default_acl d join pg_roles ow on ow.oid = d.defaclrole and ow.rolname = 'postgres'
+             cross join lateral aclexplode(d.defaclacl) a
+             left join pg_roles rl on rl.oid = a.grantee
+             where d.defaclnamespace = n.oid and d.defaclobjtype = o.code and a.privilege_type <> 'MAINTAIN'
+               and (a.grantee = 0 or rl.rolname in ('anon','authenticated','service_role'))
+             group by 1) g), '')
+  from pg_namespace n cross join (values ('r'::"char", 'tables'), ('S'::"char", 'sequences'), ('f'::"char", 'functions')) o(code, kw)
+  where n.nspname in ('leaders','public')
+union all
+select 12, n.nspname, c.relname || '.' || tg.tgname,
+  format('alter table %I.%I %s trigger %I;', n.nspname, c.relname,
+    case tg.tgenabled when 'D' then 'disable' when 'R' then 'enable replica' when 'A' then 'enable always' end, tg.tgname)
+  from pg_trigger tg join pg_class c on c.oid=tg.tgrelid join pg_namespace n on n.oid=c.relnamespace
+  where not tg.tgisinternal and tg.tgenabled <> 'O' and n.nspname in ('leaders','public') and c.relname !~ 'backup'
+)
+select ord, s, r, ddl from u order by ord, s::text collate "C", r::text collate "C"

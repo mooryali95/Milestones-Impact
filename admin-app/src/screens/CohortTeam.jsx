@@ -11,9 +11,11 @@ import { Empty, Spinner, useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { EXPERT_ROLE_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { canApproveDeputy, canChangeRole, coverageBadge, coverageNotes, deputyState, enableBlockedAr, journeyApproved, leadChangeAr, loadText, OVER_AR, expertsAr, peopleAr, periodAr, MIN_EVALUATIONS_MAX, minEvaluationsAr, policyChoice, policyExtras, policyStatusAr, POLICY_OPTIONS, SEPARATION_OPTIONS, rankForAdd, reachText, roleAr, rolesAr, scopeText, statusChip, TEAM_ROLE_AR, teamNotice, teamRoleText, teamRoleTone } from '../team.js';
 import { GroupsPanel } from './Groups.jsx';
+import CohortPanel from './CohortPanel.jsx';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 
-const TABS = [['team', 'الفريق'], ['groups', 'المجموعات ونمط العمل']];
+// لجنة التحكيم (التصور 2026-12-06، المرحلة الثانية): تبويب ثالث، وكل ما فيه خلف تفعيلها في الدفعة
+const TABS = [['team', 'الفريق'], ['groups', 'المجموعات ونمط العمل'], ['panel', 'لجنة التحكيم']];
 
 // نص تأكيد استبدال النائب: من الواجهة لا من رسالة الخادم (التي تطلب خفضه أولًا وتناقض زر الاستبدال)
 function deputyReplaceAr(rows, current) {
@@ -385,7 +387,7 @@ export default function CohortTeam({ cohort, canWrite = true, initialTab = 'team
   useEscape(close);
   const tabs = useRef([]);
   const keyNav = (e, i) => {
-    // الأسهم بين التبويبين (اتجاه من اليمين لليسار: السهم الأيسر للتالي)
+    // الأسهم بين التبويبات (اتجاه من اليمين لليسار: السهم الأيسر للتالي)
     const step = e.key === 'ArrowLeft' ? 1 : e.key === 'ArrowRight' ? -1 : 0;
     if (!step) return;
     e.preventDefault();
@@ -406,6 +408,7 @@ export default function CohortTeam({ cohort, canWrite = true, initialTab = 'team
         <div role="tabpanel" id={`ct-panel-${tab}`} aria-labelledby={`ct-tab-${tab}`} className="stack">
           {tab === 'team'
             ? <TeamTab cohortId={cohort.id} canWrite={canWrite} onChanged={onChanged} initialAdding={initialAdding} />
+            : tab === 'panel' ? <CohortPanel cohort={cohort} canWrite={canWrite} onChanged={onChanged} />
             : <GroupsPanel cohort={cohort} canWrite={canWrite} onDirty={setDirty} onChanged={onChanged} onFail={() => onClose(changed.current)} />}
         </div>
         <div className="la-row"><button className="btn-sm ghost" onClick={close}>إغلاق</button></div>

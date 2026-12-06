@@ -8,7 +8,7 @@ import { date, dateTime, L } from '../leaders.js';
 import { Empty, NoMatch, Spinner, useUI } from '../ui.jsx';
 import ExportButton from '../ExportButton.jsx';
 import PaymentFile, { PAY_ST } from './PaymentFile.jsx';
-import { creemOrderUrl, isAbandoned, NOTIFY, overpaidOf } from '../../../supabase/functions/leaders-api/payments-ledger.js';
+import { creemOrderUrl, isAbandoned, NOTIFY, overpaidOf, priceInputCents } from '../../../supabase/functions/leaders-api/payments-ledger.js';
 import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { PRODUCT_WARN } from '../../../supabase/functions/_shared/creem-product.js';
 import { applyFilters, presetCounts, sortRows } from '../filters.js';
@@ -30,6 +30,7 @@ function Sparkbars({ daily }) {
 
 // ما يقوله Creem عن المنتج (آخر فحص في creem_check): الفوترة والعملة والضريبة والوضع، وتحذيرات صريحة.
 // سعر المنتج في Creem معلومة فقط: السعر المعتمد هو سعر الإعداد (custom_price)
+const PRICE_MSG = 'اكتب السعر رقمًا بالدولار، مثل 99 أو 99.50';
 const MODE_AR = { test: 'اختبار', live: 'حي' };
 const unreachable = (c) => c?.state === 'unreachable';
 function CreemLine({ c, id }) {
@@ -60,6 +61,8 @@ function SettingsCard({ d, canWrite, reload }) {
   const [notify, setNotify] = useState(() => ({ ...(s.notify || {}) }));
   const [busy, setBusy] = useState(false);
   const [check, setCheck] = useState(s.creem_check || null);
+  // حقل سعر فارغ أو غير رقمي لا يُرسل صفرًا صامتًا: يُوقف الحفظ برسالة عند الحقل (priceInputCents المصدر الواحد للتحويل)
+  const [bad, setBad] = useState({});
   const anyUnreachable = (c) => unreachable(c?.assessment) || unreachable(c?.program);
   const verify = async () => {
     setBusy(true);
@@ -69,10 +72,14 @@ function SettingsCard({ d, canWrite, reload }) {
     toast(r.success ? (anyUnreachable(r.creem_check) ? 'تعذّر التحقق من Creem الآن' : 'تحققنا من Creem') : r.message);
   };
   const save = async (enabled) => {
+    const cents = { assessment: priceInputCents(v.assessment), program: priceInputCents(v.program) };
+    const wrong = { assessment: cents.assessment == null, program: cents.program == null };
+    setBad(wrong);
+    if (wrong.assessment || wrong.program) { toast(PRICE_MSG); return; }
     if (enabled && !s.enabled && !(await confirm('تفعيل الدفع يجعل القياس والبرنامج مدفوعين لكل مشارك جديد غير مرعي من جهة. المشاركون الحاليون معفون. تفعّل؟'))) return;
     setBusy(true);
     const r = await L('admin.payment-settings', { enabled, assessment_product: v.assessment_product, program_product: v.program_product,
-      assessment_cents: Math.round(Number(v.assessment) * 100), program_cents: Math.round(Number(v.program) * 100), notify,
+      assessment_cents: cents.assessment, program_cents: cents.program, notify,
       ...(s.eco_discount_pct == null ? {} : { eco_discount_pct: Math.round(Number(v.eco)) }) });
     setBusy(false);
     if (r.success && r.creem_check) setCheck(r.creem_check);
@@ -95,10 +102,10 @@ function SettingsCard({ d, canWrite, reload }) {
       <p className="la-muted small">رابط الإشعارات في Creem: <code dir="ltr">{h.webhook_url}</code></p>
       <div className="pay-form">
         <label>معرّف منتج القياس<input dir="ltr" value={v.assessment_product} disabled={!canWrite} onChange={(e) => setV({ ...v, assessment_product: e.target.value })} /></label>
-        <label>سعر القياس (USD)<input dir="ltr" inputMode="decimal" value={v.assessment} disabled={!canWrite} onChange={(e) => setV({ ...v, assessment: e.target.value })} /></label>
+        <label>سعر القياس (USD)<input dir="ltr" inputMode="decimal" value={v.assessment} disabled={!canWrite} aria-invalid={bad.assessment || undefined} onChange={(e) => setV({ ...v, assessment: e.target.value })} />{bad.assessment && <small className="la-err" role="alert" data-price-error="assessment">{PRICE_MSG}</small>}</label>
         <div className="pay-creem-cell" data-product="assessment"><CreemLine c={check?.assessment} id={s.assessment_product} /></div>
         <label>معرّف منتج البرنامج<input dir="ltr" value={v.program_product} disabled={!canWrite} onChange={(e) => setV({ ...v, program_product: e.target.value })} /></label>
-        <label>سعر البرنامج (USD)<input dir="ltr" inputMode="decimal" value={v.program} disabled={!canWrite} onChange={(e) => setV({ ...v, program: e.target.value })} /></label>
+        <label>سعر البرنامج (USD)<input dir="ltr" inputMode="decimal" value={v.program} disabled={!canWrite} aria-invalid={bad.program || undefined} onChange={(e) => setV({ ...v, program: e.target.value })} />{bad.program && <small className="la-err" role="alert" data-price-error="program">{PRICE_MSG}</small>}</label>
         <div className="pay-creem-cell" data-product="program"><CreemLine c={check?.program} id={s.program_product} /></div>
       </div>
       {s.eco_discount_pct != null && (

@@ -30,6 +30,7 @@ import { docFingerprint, freezeIssued, issuedFingerprint, rejectionStats, verify
 import { docFormFor } from './doc-form.js';
 import { adminChoice, docOptionsView, effectiveQr, qrExportReason, withAdminQr, withOwnerQr } from './doc-options.js';
 import { missingColumn, missingTable } from './missing-column.ts';
+import { panelCurrent, participantPanelView, participantSafe, staffSafe } from './panel.js';
 import { chapterTally } from './doc-summary.js';
 import { cohortIdentity } from './cohort-identity.js';
 import { capstoneStage, initiativeStageKey, INITIATIVE_STAGE_LABEL, stageCtxOf } from './capstone-stage.js';
@@ -291,7 +292,21 @@ export async function get(p: any) {
     pass: passView(c, d.cfg, formula, false, frozen),
     // المبادرات المحلولة كما يضبطها المالك (examplesFor): أي القطاعات تُعرض، والوثيقة الكاملة أم لا
     examples,
+    // لجنة التحكيم (المرحلة الرابعة): حالة واحدة بلا هوية محكّم ولا عدد (participantPanelView)؛ null بلا لجنة فلا يتغير شيء
+    panel: await participantPanelFor(p.id),
   };
+}
+
+/** حالة اللجنة لنسخة المشارك الأخيرة المسندة. قبل الترحيل أو تعذّر القراءة: null (العرض القائم) */
+export async function participantPanelFor(participantId: string) {
+  try {
+    const { data: asg, error } = await db.from('panel_assignments').select('version_id, status, created_at').eq('participant_id', participantId).order('created_at', { ascending: false });
+    if (error || !asg?.length) return null;
+    const v = (asg as any[])[0].version_id;
+    const r: any = await db.from('capstone_assessments').select('kind, decision, score, note, meta, version_id, created_at').eq('version_id', v).eq('kind', 'panel');
+    if (r.error) return null;
+    return participantPanelView(r.data || [], (asg as any[]).some((a) => a.version_id === v && a.status !== 'released'));
+  } catch { return null; }
 }
 
 export async function saveSummary(p: any, b: Body) {
@@ -406,17 +421,20 @@ async function standardOf(p: any, rubricDef: any = undefined): Promise<Standard>
 }
 // المعيار المطبَّق للمشارك اليوم: للرأي الآلي (capstone-ai.ts) بالمصدر نفسه الذي يُحفظ به قرار الخبير
 export const assessmentStandardOf = (p: any) => standardOf(p);
-export async function recordAssessment(p: any, a: { kind: string; decision: string; scores?: any; notes?: any; note?: string | null; score?: number | null; by: string | null; as: string | null; standard?: Standard | null; rubricDef?: any; aiReview?: any }) {
+export async function recordAssessment(p: any, a: { kind: string; decision: string; scores?: any; notes?: any; note?: string | null; score?: number | null; by: string | null; as: string | null; standard?: Standard | null; rubricDef?: any; aiReview?: any; versionId?: string | null; meta?: any }) {
   try {
     const std = a.standard || await standardOf(p, a.rubricDef);
-    // خط الأساس ليس ما قُيّم في قرار المراجعة: آخر نسخة غيره (المرحلة الأولى)
-    const { data: last } = await db.from('capstone_versions').select('id').eq('participant_id', p.id).neq('kind', 'baseline').order('version', { ascending: false }).limit(1);
-    const row = assessmentRow({ participantId: p.id, versionId: ((last as any[]) || [])[0]?.id || null, kind: a.kind, decision: a.decision, scores: a.scores, notes: a.notes,
-      note: a.note ?? null, score: a.score ?? null, rubric: std.rubric, weighted: std.weighted, scale: DOC_SCALE_ID, by: a.by, as: a.as, aiReview: a.aiReview || null });
+    // خط الأساس ليس ما قُيّم في قرار المراجعة: آخر نسخة غيره (المرحلة الأولى). ونتيجة اللجنة على النسخة التي أُسندت (panel.ts closeItem)
+    const { data: last } = a.versionId ? { data: [{ id: a.versionId }] } : await db.from('capstone_versions').select('id').eq('participant_id', p.id).neq('kind', 'baseline').order('version', { ascending: false }).limit(1);
+    const versionId = ((last as any[]) || [])[0]?.id || null;
+    const row = assessmentRow({ participantId: p.id, versionId, kind: a.kind, decision: a.decision, scores: a.scores, notes: a.notes,
+      note: a.note ?? null, score: a.score ?? null, rubric: std.rubric, weighted: std.weighted, scale: DOC_SCALE_ID, by: a.by, as: a.as, aiReview: a.aiReview || null, meta: a.meta || null });
     let { error } = await db.from('capstone_assessments').insert(row);
     // عمود ai_review قبل ترحيله (20261204120000): يُحفظ القرار بلاه، فلا يضيع صف الخبير
     if (error && missingColumn(error) && 'ai_review' in row) { const { ai_review: _r, ...rest } = row as any; ({ error } = await db.from('capstone_assessments').insert(rest)); }
     if (error) console.error('capstone assessment:', error.message || error);
+    // لجنة التحكيم (20261206100000): تقييم خبير له إسناد مفتوح على النسخة نفسها يُربط به. لا إسناد (اللجنة مطفأة): لا شيء
+    else if (a.kind === 'expert' && a.by && versionId && a.scores && Object.keys(a.scores).length) await (await import('./panel.ts')).linkSubmission(p.id, versionId, a.by);
   } catch (e) {
     console.error('capstone assessment:', e);
   }
@@ -450,9 +468,11 @@ async function versionsOf(participantId: string): Promise<any[] | null> {
   console.error('capstone versions:', r.error?.message || r.error);
   return null;
 }
+const ASSESSMENT_COLS = 'id, version_id, kind, decision, scores, score, rubric, rubric_fingerprint, author, author_role, created_at';
 async function assessmentsOf(participantId: string): Promise<any[] | null> {
-  const r: any = await db.from('capstone_assessments').select('id, version_id, kind, decision, scores, score, rubric, rubric_fingerprint, author, author_role, created_at')
-    .eq('participant_id', participantId).order('created_at');
+  let r: any = await db.from('capstone_assessments').select(`${ASSESSMENT_COLS}, meta`).eq('participant_id', participantId).order('created_at');
+  // عمود meta قبل ترحيل اللجنة (20261206100000): يُقرأ بلاه كما كان
+  if (r.error && missingColumn(r.error)) r = await db.from('capstone_assessments').select(ASSESSMENT_COLS).eq('participant_id', participantId).order('created_at');
   if (!r.error) return (r.data || []) as any[];
   if (missingTable(r.error)) return [];
   console.error('capstone assessments:', r.error?.message || r.error);
@@ -471,34 +491,87 @@ const firstRow = (data: any) => (Array.isArray(data) ? data[0] : data) || null;
  * وإلا fallback (لقطة التسليم الأول)، وإلا النص الحي اليوم. reset بلقطة snap صريحة ويرمي عند التعذّر (قرار مكتوب ينتظر نتيجته)،
  * وغيره متسامح يُسجَّل ولا يرمي
  */
-export async function freezeBaseline(participantId: string, o: { origin: 'auto' | 'rebuilt' | 'reset'; by: string | null; reason?: string | null; snap?: any; fallback?: any }): Promise<any | null> {
+export async function freezeBaseline(participantId: string, o: { origin: 'auto' | 'rebuilt' | 'reset'; by: string | null; reason?: string | null; snap?: any; fallback?: any; freshOrigin?: 'auto'; storedOnly?: boolean }): Promise<any | null> {
   const strict = o.origin === 'reset';
   try {
     const vs = await versionsOf(participantId);
     if (vs === null) { if (strict) throw new Fail('تعذّر قراءة نسخ الوثيقة الآن، حاول بعد قليل', 503, 'busy'); return null; }
     if (!strict && vs.some((v) => v.kind === 'baseline')) return null;
-    let snap = o.snap ?? null, at: string | null = null, reason = o.reason ?? null;
+    let snap = o.snap ?? null, at: string | null = null, reason = o.reason ?? null, origin = o.origin;
     if (!snap) {
       const oldest = vs.find((v) => v.kind !== 'baseline' && v.outcome !== 'kept');
       if (oldest) {
         const { data } = await db.from('capstone_versions').select('snapshot').eq('id', oldest.id).maybeSingle();
         snap = (data as any)?.snapshot || null; at = oldest.created_at || null;
         reason = reason ?? 'من أقدم نسخة محفوظة';
-      } else snap = o.fallback ?? await liveSnapshot(participantId);
+      } else if (o.fallback) {
+        // لا نسخة قبله: الخط هو هذا الفعل نفسه لا إعادة بناء، فيُوسم بأصله الطازج إن طُلب (أول تسليم: auto)
+        snap = o.fallback; origin = o.freshOrigin ?? origin;
+      } else if (!o.storedOnly) snap = await liveSnapshot(participantId);
     }
     if (!snap) return null;
     const version = vs.reduce((m, v) => Math.max(m, Number(v.version) || 0), 0) + 1;
     const res: any = await db.from('capstone_versions').insert({
-      participant_id: participantId, version, kind: 'baseline', origin: o.origin, snapshot: snap, fingerprint: versionFingerprint(snap),
+      participant_id: participantId, version, kind: 'baseline', origin, snapshot: snap, fingerprint: versionFingerprint(snap),
       created_by: o.by, reason, ...(at ? { created_at: at } : {}),
     }).select('id, version, kind, origin, reason, created_at');
-    if (res.error) { if (strict) throw new Fail('تعذّر حفظ خط الأساس الآن، حاول بعد قليل', 503, 'busy'); console.error('capstone baseline:', res.error.message || res.error); return null; }
+    if (res.error) {
+      if (strict) throw new Fail('تعذّر حفظ خط الأساس الآن، حاول بعد قليل', 503, 'busy');
+      // 23505: سباق تجميدين، والفهرس الفريد أبقى خطًا واحدًا. ليس عطلًا
+      if (res.error.code !== '23505') console.error('capstone baseline:', res.error.message || res.error);
+      return null;
+    }
     return firstRow(res.data);
   } catch (e) {
     if (strict) throw e;
     console.error('capstone baseline:', e);
     return null;
   }
+}
+
+/**
+ * شبكة الأمان والتعبئة الأولى لخط الأساس التلقائي (قرار المالك 2026-12-06). لكل مشارك له تسليم محفوظ ولا خط له: يُجمَّد
+ * «معاد بناؤه» من أقدم نسخة محفوظة بتاريخها الأصلي (freezeBaseline، المنطق في مكان واحد). لا يُجمَّد النص الحي اليوم أبدًا:
+ * ليس أول فعل، فمن لا نسخة له يُعدّ ويُترك. محدود بدفعة لكل تشغيل، وآمن التكرار (الفهرس الفريد ومرة واحدة).
+ * dry: يعدّ ولا يكتب. يُستدعى من مسح الساعة (index.ts) ومن scripts/backfill-baselines.ts
+ */
+export const BASELINE_PAGE = 1000;
+export async function ensureBaselines(o: { dry?: boolean; limit?: number; rotate?: number; log?: (s: string) => void } = {}) {
+  const limit = Math.max(1, Math.min(500, o.limit ?? 50));
+  // صفحات مرتبة: PostgREST يقطع الاستجابة عند حدّه (نحو 1000 صف)، فقراءة واحدة تُسقط مشاركين اعتباطًا
+  const withBase = new Set<string>(), withSubmit = new Set<string>();
+  for (let from = 0; ; from += BASELINE_PAGE) {
+    const r: any = await db.from('capstone_versions').select('id, participant_id, kind').in('kind', ['submit', 'baseline'])
+      .order('id', { ascending: true }).range(from, from + BASELINE_PAGE - 1);
+    if (r.error) {
+      if (missingTable(r.error) || missingColumn(r.error)) return { skipped: 'no_table' };
+      throw new Error(r.error.message || String(r.error));
+    }
+    for (const v of r.data || []) (v.kind === 'baseline' ? withBase : withSubmit).add(v.participant_id);
+    if ((r.data || []).length < BASELINE_PAGE) break;
+  }
+  const candidates = [...withSubmit].filter((id) => !withBase.has(id)).sort();
+  // ترتيب ثابت ونقطة بدء تدور مع الساعة: من تعذّر تجميده لا يحتل الدفعة كل مرة فيُحرم من بعده
+  const start = candidates.length > limit ? ((o.rotate ?? Math.floor(Date.now() / 3_600_000)) * limit) % candidates.length : 0;
+  const batch = [...candidates.slice(start), ...candidates.slice(0, start)].slice(0, limit);
+  const out = { candidates: candidates.length, frozen: 0, skipped_no_version: 0, races: 0, dry: !!o.dry, sources: [] as any[] };
+  for (const id of batch) {
+    if (o.dry) {
+      const vs = await versionsOf(id);
+      const oldest = vs?.find((v) => v.kind !== 'baseline' && v.outcome !== 'kept');
+      if (!oldest) out.skipped_no_version++;
+      else out.sources.push({ participant_id: id, from_version: oldest.version, at: oldest.created_at });
+      continue;
+    }
+    const b = await freezeBaseline(id, { origin: 'rebuilt', by: 'system', reason: 'تعبئة تلقائية من أقدم نسخة محفوظة', storedOnly: true });
+    if (b) { out.frozen++; out.sources.push({ participant_id: id, version: b.version, at: b.created_at }); o.log?.(`${id}: v${b.version} ${b.created_at}`); }
+    else {
+      const vs = await versionsOf(id);
+      if (vs?.some((v) => v.kind === 'baseline')) out.races++; else out.skipped_no_version++;
+    }
+  }
+  if (out.frozen) await audit('system', 'system', 'capstone.baselines-ensured', 'capstone_versions', null, null, { frozen: out.frozen, candidates: out.candidates, skipped_no_version: out.skipped_no_version }).catch((e) => console.error('ensureBaselines audit:', e));
+  return out;
 }
 
 /** المسيرة: للمشارك التواريخ وأسماء المحطات ونموه بعد الاعتماد، وللفريق معها الأرقام والوسوم وخيارات المقارنة وخط الأساس.
@@ -518,12 +591,12 @@ export async function docJourneyFor(participantId: string, audience: 'participan
         approved ? evolutionFor(participantId, src, (c as any)?.approved_at || null) : null,
         leaderGrowthFor(participantId),
       ]);
-      return { items: journeyItems(src, 'participant'), growth: evolution, growth_later: !approved && submitted, leader };
+      return { items: journeyItems({ ...src, assessments: participantSafe(src.assessments) }, 'participant'), growth: evolution, growth_later: !approved && submitted, leader };
     }
     const base = currentBaseline(vs);
     const assessed = base ? as.filter((a) => a.decision === 'baseline' && a.version_id === base.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0] || null : null;
     return {
-      items: journeyItems(src, 'staff'), growth: growthView(src, 'staff'), options: compareOptions(vs, true), pair: defaultPair(vs),
+      items: journeyItems({ ...src, assessments: staffSafe(src.assessments) }, 'staff'), growth: growthView({ ...src, assessments: staffSafe(src.assessments) }, 'staff'), options: compareOptions(vs, true), pair: defaultPair(vs),
       baseline: base ? { id: base.id, origin: base.origin || null, reason: base.reason || null, at: base.created_at || null, by: base.created_by || null, scores: assessed?.scores || null, assessed_at: assessed?.created_at || null } : null,
     };
   } catch (e) {
@@ -582,6 +655,15 @@ export async function compareFor(participantId: string, fromId: unknown = null, 
  * القائم (renderInitiative ثم downloadBest)، وتذكرة مولّد PDF مربوطة ببصمة هذه الوثيقة. لا رقم نسخة يصل المشارك منها.
  * التقييم المطبوع معها آخر تقييم بشري بدرجات على النسخة نفسها، بمعياره يومها
  */
+// تقييمات النسخة للعرض: نتيجة اللجنة وتجاوزها أولًا (panelCurrent)، ثم القائم. قبل ترحيل اللجنة: بلا meta كما كان
+async function versionReviews(versionId: string): Promise<any[]> {
+  const q = (cols: string, kinds: string[]) => db.from('capstone_assessments').select(cols).eq('version_id', versionId).in('kind', kinds).order('created_at', { ascending: false }).limit(10);
+  try {
+    let r: any = await q('kind, decision, scores, notes, note, score, meta, author_role, created_at', ['expert', 'appeal', 'panel']);
+    if (r.error && missingColumn(r.error)) r = await q('kind, scores, notes, note, score, created_at', ['expert', 'appeal']);
+    return r.error ? [] : (r.data || []) as any[];
+  } catch { return []; }
+}
 export async function versionDocFor(participantId: string, versionId: unknown, sub: string) {
   const p = await participantRow(participantId);
   const vs = await versionsOf(p.id);
@@ -591,12 +673,11 @@ export async function versionDocFor(participantId: string, versionId: unknown, s
   const [{ data: v }, live, ar] = await Promise.all([
     db.from('capstone_versions').select('id, version, kind, snapshot, fingerprint, created_at').eq('id', meta.id).maybeSingle(),
     docFor(p, 'admin'),
-    db.from('capstone_assessments').select('kind, scores, notes, note, score, created_at').eq('version_id', meta.id).in('kind', ['expert', 'appeal']).order('created_at', { ascending: false }).limit(10)
-      .then((r: any) => (r.error ? [] : (r.data || []) as any[]), () => []),
+    versionReviews(meta.id),
   ]);
   if (!(v as any)?.snapshot) throw new Fail('النسخة غير موجودة لهذا المشارك', 404, 'version');
   const label = compareOptions(vs).find((x) => x.id === meta.id)?.label || '';
-  const doc = versionDoc(live, v as any, { label, review: ar.find((x: any) => x.scores && Object.keys(x.scores).length) || null });
+  const doc = versionDoc(live, v as any, { label, review: panelCurrent(ar) || ar.find((x: any) => x.kind !== 'panel' && x.author_role !== 'panel' && x.scores && Object.keys(x.scores).length) || null });
   return { success: true, doc, pdf: await docTicket(sub, doc) };
 }
 export async function adminSavedDoc(a: Admin, b: Body) {
@@ -894,9 +975,10 @@ export async function submit(p: any, b: Body = {}) {
   await mergeReview(p.id, (o) => ({ ...withoutSelf(o), ...(self ? { self: { scores: self, at: now } } : {}), attest: { at: now }, ...(o.review?.resubmission?.used && !o.review.resubmission.submitted_at && status === 'returned' ? { review: { ...o.review, resubmission: { ...o.review.resubmission, submitted_at: now } } } : {}) })).catch((e) => console.error('capstone submit review merge:', e));
   // شكل الوثيقة نفسه الذي تُجمَّد به لقطة الاعتماد (docOf)، فيُقارن الإرسال بالمعتمد بلا فروق عرض
   const subSnap = versionSnapshot(await docOf(p, 'participant', { ...d, capstone: { ...(d.capstone || {}), status: 'submitted' } }).catch(() => sectionsFromBuild(d, d.capstone?.summary_ar || '')));
-  // خط الأساس لمن لم يُجمَّد له عند اعتماد بطاقته (سبق الترحيل، أو دفعة تُعتمد فيها البطاقة مع الوثيقة): «معاد بناؤه» من أقدم نسخة
-  // محفوظة، وهي هذا التسليم إن لم تسبقه نسخة. مرة واحدة، ومتسامح لا يُفشل التقديم (المرحلة الأولى)
-  await freezeBaseline(p.id, { origin: 'rebuilt', by: 'system', fallback: subSnap });
+  // خط الأساس تلقائي عند أول تسليم (قرار المالك 2026-12-06): لا يتوقف على إدارة. إن لم تسبقه نسخة فهو هذا التسليم نفسه (auto)،
+  // وإلا «معاد بناؤه» من أقدم نسخة محفوظة بتاريخها (rebuilt، أصل صادق للمدقق). مرة واحدة، ومتسامح لا يُفشل التقديم؛
+  // وما تعذّر هنا يسده ensureBaselines في الساعة التالية. المسودات لا تُجمّد شيئًا: الجزء ليس خط أساس
+  await freezeBaseline(p.id, { origin: 'rebuilt', freshOrigin: 'auto', by: 'system', fallback: subSnap });
   const subVersion = await recordVersion(p.id, 'submit', subSnap, p.email);
   // التسليم بعد طلب تعديل يغلقه بنسخته (المرحلة الثانية)، فتظهر في المسيرة «إغلاق طلب التعديل»
   if (status === 'returned') await closeChangeRequest(p.id, subVersion, p.email);

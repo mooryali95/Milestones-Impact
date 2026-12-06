@@ -5,7 +5,8 @@
 // ثانٍ. فوقه شريط بالمرحلة الحالية وخطوتها التالية ونسبتها، ومنه «نقل إلى مرحلة…»، و«أكمل هذه المرحلة» في سطر المرحلة الحالية. المعلم في مرحلته
 // شريحة بموعده، وأفعاله في قائمة «⋯» المرحلة؛ وما لا مرحلة له في «معالم عامة» آخر الخط. البند يحمل مصدر اكتماله
 // (completionSource): التلقائي لا يُعتمد بزر، ويُتجاوز يدويًا بسبب مكتوب من «⋯». عرض لما يرسله admin.participant.
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { journeyPanelLine } from '../../../supabase/functions/leaders-api/panel-admin.js';
 import { dateOnly, L, REQ } from '../leaders.js';
 import { useEscape, useGuardedClose, useUI } from '../ui.jsx';
 import { MoreMenu } from './PersonShell.jsx';
@@ -200,6 +201,17 @@ export function MoveDialog({ p, journey, onClose, onMoved }) {
   );
 }
 
+/** لجنة التحكيم في الرحلة (المرحلة الرابعة): سطر واحد للإدارة، ولا شيء بلا لجنة على مبادرته */
+export function PanelLine({ id }) {
+  const [line, setLine] = useState(null);
+  useEffect(() => {
+    let live = true;
+    if (id) L('admin.panel-item', { participant_id: id }).then((r) => { if (live) setLine(r?.success ? journeyPanelLine(r.panel) : null); }).catch(() => {});
+    return () => { live = false; };
+  }, [id]);
+  return line ? <p className="la-muted small" data-testid="pj-panel-line">{line}</p> : null;
+}
+
 export default function PersonJourney({ r, canWrite, onDone, onReview, onStage, onEvidence }) {
   const p = r.participant;
   const journey = r.journey || [];
@@ -236,6 +248,7 @@ export default function PersonJourney({ r, canWrite, onDone, onReview, onStage, 
           <h3 id="pf-journey-h">الرحلة</h3>
           <p>{cur.stage ? <>المرحلة الحالية: <b>{cur.stages.map((s) => s.title_ar).join(' و')}</b></> : journey.length ? <b>أنهى الرحلة</b> : 'لا رحلة بعد. الخطوة التالية: أن يُعتمد مساره فتُبنى رحلته من برنامج دفعته.'}</p>
           {next && <p className="la-muted small">الخطوة التالية: {next.title_ar}</p>}
+          <PanelLine id={p?.id} />
         </div>
         <div className="pj-head-n">
           <span className="pj-pct" role="progressbar" aria-label="تقدمه في الرحلة" aria-valuemin={0} aria-valuemax={100} aria-valuenow={r.progress || 0}><i style={{ inlineSize: `${r.progress || 0}%` }} /></span>

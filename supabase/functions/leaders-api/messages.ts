@@ -80,6 +80,20 @@ export async function markRead(x: P, b: Body = {}) {
   return { success: true };
 }
 
+// «تم» من مركز الإشعارات (لجنة التحكيم، المرحلة الثالثة): يغلق عناصر «ينتظرك» بأعينها لصاحبها (resolved_at) ويعلّمها مقروءة.
+// للخبير والمنسق وحدهما (لا «ينتظرك» للمشارك). العنصر الذي يُنجز في موضعه يُغلق هناك كما كان (resolveNotes)
+export async function markDone(x: P, b: Body = {}) {
+  const o = ownerOf(x);
+  if (o.kind === 'participant') throw new Fail('اختيار غير صالح', 400, 'bad_request');
+  const ids = Array.isArray(b.ids) ? b.ids.map(String).slice(0, LIMIT) : [];
+  if (!ids.length) throw new Fail('لا شيء لتعليمه', 400, 'bad_request');
+  const at = new Date().toISOString();
+  const { error } = await db.from('participant_notifications').update({ resolved_at: at }).eq(colOf(o), o.id).in('id', ids).is('resolved_at', null);
+  if (error) throw new Fail('تعذّر الحفظ، حاول بعد قليل', 503, 'messages_unavailable');
+  await db.from('participant_notifications').update({ read_at: at }).eq(colOf(o), o.id).in('id', ids).is('read_at', null);
+  return { success: true, resolved_at: at };
+}
+
 // muted: الفئات المكتومة كاملة. المقفل لا يُكتم أبدًا (cleanMuted يُسقط ما ليس قابلًا للكتم لجمهور صاحبه)
 // delivery (للخبير وحده): طريقة وصول ما ينتظر قراره وساعات الهدوء والملخص (decision-queue.js cleanDelivery)، معها أو بلا muted
 export async function savePrefs(x: P, b: Body = {}) {

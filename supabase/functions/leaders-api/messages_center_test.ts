@@ -178,7 +178,7 @@ Deno.test('مركز الخبير وتفضيلات المنسق (المرحلة 1
     const me = MS.expertOwner({ id: XID });
     const l: any = await MS.list(me);
     assertEquals([l.items.map((i: Row) => i.id), l.unread], [['x1'], 1]);
-    assertEquals(l.categories.map((c: Row) => [c.key, c.locked]), [['expert_work', true], ['expert_digest', false]]);
+    assertEquals(l.categories.map((c: Row) => [c.key, c.locked]), [['expert_work', true], ['panel', true], ['expert_digest', false]]);
     await MS.markRead(me, { all: true });
     assertEquals(t.participant_notifications.filter((n) => n.read_at).map((n) => n.id), ['x1']);
     const s: any = await MS.savePrefs(me, { muted: ['expert_work', 'expert_digest', 'journey'] });

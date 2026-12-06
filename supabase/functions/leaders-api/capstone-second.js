@@ -105,10 +105,12 @@ export function borderline(score, threshold, margin = SECOND_BORDER) {
 
 /**
  * محفزات الرأي الثاني بترتيبها الثابت. aiReview: مراجعة القرار مقابل الرأي الآلي (capstone-ai.js aiReview) أو null.
- * @param {{ aiReview?: any, score?: unknown, threshold?: unknown, appealOpen?: boolean }} x
+ * @param {{ aiReview?: any, score?: unknown, threshold?: unknown, appealOpen?: boolean, spread?: unknown, spreadThreshold?: unknown }} x
  */
-export function secondTriggers({ aiReview = null, score = null, threshold = null, appealOpen = false } = {}) {
-  const on = { ai_gap: aiReview?.second_opinion === true, borderline: borderline(score, threshold), appeal: !!appealOpen };
+export function secondTriggers({ aiReview = null, score = null, threshold = null, appealOpen = false, spread = null, spreadThreshold = null } = {}) {
+  // لجنة التحكيم: التباين العالي بين المحكّمين علامة حافة كذلك (panel.js highSpread)، ولا يوقف شيئًا
+  const wide = finite(spread) && finite(spreadThreshold) && Number(spread) > Number(spreadThreshold);
+  const on = { ai_gap: aiReview?.second_opinion === true, borderline: borderline(score, threshold) || wide, appeal: !!appealOpen };
   return SECOND_TRIGGERS.filter((k) => on[k]);
 }
 
@@ -189,7 +191,7 @@ export function calibrationOf(rows, { programOf = () => null, nameOf = () => nul
   for (const r of [...(rows || [])].sort((x, y) => time(x) - time(y))) {
     if (!r?.version_id || !r.scores || typeof r.scores !== 'object') continue;
     const v = byVersion.get(r.version_id) || { participant: r.participant_id, first: null, ai: null, second: null };
-    if (r.kind === 'expert' && FIRST_DECISIONS.has(r.decision) && !v.first) v.first = r;
+    if (r.kind === 'expert' && r.author_role !== 'panel' && FIRST_DECISIONS.has(r.decision) && !v.first) v.first = r;
     else if (r.kind === 'ai') v.ai = v.ai || r;
     else if (r.kind === 'second' && r.decision === 'opinion') v.second = r;
     byVersion.set(r.version_id, v);

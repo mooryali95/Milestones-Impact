@@ -808,12 +808,46 @@ export async function reviews(b: Body = {}) {
   return { success: true, submitted: await readableReqTitles(rows as any[]), pending_approval: waiting || [] };
 }
 
+// لجنة التحكيم في الصندوق: غياب جداولها قبل الترحيل قائمة فارغة لا مصدر متعذّر. بنود النتيجة الثلاثة (عالق، مؤقت دون المطلوب،
+// بلا ملخص) من قراءة واحدة لصفوف الإغلاق، والتصنيف في panel-admin.js (panelInboxSrc)
+const panelTolerant = (r: any) => (r?.error && (missingTable(r.error) || r.error.code === '42703' || r.error.code === 'PGRST204') ? { data: [], error: null } : r);
+const panelSince = () => new Date(Date.now() - 30 * 86400000).toISOString();
+async function panelInboxOf(members: any[], overdue: any[], closes: any[], name: (r: any) => string) {
+  const { panelInboxSrc } = await import('./panel-admin.js');
+  const pids = [...new Set(closes.map((c) => c.participant_id))];
+  const eids = [...new Set([...members, ...overdue].map((r) => r.expert_id).filter(Boolean))];
+  const cids = [...new Set(members.map((m) => m.cohort_id))];
+  const [caps, exs, cos, pan, acc]: any[] = await Promise.all([
+    pids.length ? db.from('capstones').select('participant_id, status').in('participant_id', pids) : { data: [] },
+    // journey-guard: أسماء المحكّمين للعرض في صندوق الإدارة وحده، لا اختيار ولا صلاحية
+    eids.length ? db.from('experts').select('id, full_name').in('id', eids) : { data: [] },
+    cids.length ? db.from('cohorts').select('id, name').in('id', cids) : { data: [] },
+    // المقاعد الشاغرة لدفعات المتطوعين: مقدمة قائمة الانتظار تتقدم الصندوق (الترقية عند شغور مقعد)
+    cids.length ? db.from('cohort_panels').select('cohort_id, enabled, seats').in('cohort_id', cids).then(panelTolerant) : { data: [] },
+    cids.length ? db.from('panel_members').select('cohort_id, status').in('cohort_id', cids).eq('status', 'accepted').then(panelTolerant) : { data: [] },
+  ]);
+  const { effectiveSettings } = await import('./panel.js');
+  const seatsLeft: Record<string, number> = {};
+  for (const p of (pan.data || []) as any[]) {
+    const s = effectiveSettings(p);
+    if (s.enabled) seatsLeft[p.cohort_id] = Math.max(0, s.seats - ((acc.data || []) as any[]).filter((m) => m.cohort_id === p.cohort_id).length);
+  }
+  const names: Record<string, string> = {};
+  for (const r of [...overdue, ...closes]) names[r.participant_id] = name(r);
+  return panelInboxSrc({
+    members, assignments: overdue, closes, names, now: Date.now(), seatsLeft,
+    capstones: Object.fromEntries(((caps.data || []) as any[]).map((c) => [c.participant_id, c.status])),
+    experts: Object.fromEntries(((exs.data || []) as any[]).map((e) => [e.id, e])),
+    cohorts: Object.fromEntries(((cos.data || []) as any[]).map((c) => [c.id, c.name])),
+  });
+}
+
 // ── صندوق «ينتظرني»: كل ما ينتظر قرار الإدارة من جداوله، في قائمة واحدة بعمره (inbox.js) ──
 // قراءات متوازية، وتعذّر مصدر واحد لا يُسقط الصندوق: يظهر الباقي ويُسمّى المتعذّر في skipped.
 export async function inbox(_b: Body = {}) {
   const P = 'participants!inner(full_name, is_demo)';
   // حد القراءة لكل نوع: النوع الذي يبلغه عدده «على الأقل» (capped)
-  const LIMIT = { approval: 200, requirement: 200, model: 200, model_gate: 200, capstone: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, erasure: 100, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100 };
+  const LIMIT = { approval: 200, requirement: 200, model: 200, model_gate: 200, capstone: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, erasure: 100, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100, panel_volunteers_pending: 100, panel_overdue: 1000, panel_stuck: 200 };
   const q = {
     approval: listed(db.from('participants').select('id, full_name, organization_name, updated_at').eq('status', 'pending_approval')).order('updated_at', { ascending: true }).limit(LIMIT.approval),
     requirement: listed(db.from('participant_requirements').select(`participant_id, requirement_id, completed_at, ${P}, stage_requirements(title_ar, program_id)`).eq('status', 'submitted'), 'participants').limit(LIMIT.requirement),
@@ -832,6 +866,11 @@ export async function inbox(_b: Body = {}) {
     coaching_group_confirm: groupInboxRows().then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
     // مقيّم ينتظر تأكيدًا ولا مؤكِّد له، أو تجاوز مهلة مؤكِّده (adminAwaitingRaters مصدر طابوره في «قياس الأثر»)
     rater_confirm: adminAwaitingRaters(LIMIT.rater_confirm).then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
+    // لجنة التحكيم (التصور 2026-12-06، المرحلة الثانية). قبل ترحيلها (20261206100000) قوائم فارغة لا «متعذّرة»
+    panel_volunteers_pending: db.from('panel_members').select('cohort_id, expert_id, status, created_at').eq('status', 'volunteered').limit(LIMIT.panel_volunteers_pending).then(panelTolerant),
+    // إسنادات موعدها بعد ما قبل 30 يومًا بكل حالاتها (القائم منها يمنع عدّ البند عالقًا): المتأخر القائم، وما أُعيد بلا محكّم قائم والمهلة الإضافية جارية (panelInboxSrc)
+    panel_overdue: listed(db.from('panel_assignments').select(`id, participant_id, version_id, expert_id, status, release_reason, settings_snapshot, due_date, ${P}`).gte('due_date', new Date(Date.now() - 30 * 864e5).toISOString()), 'participants').limit(LIMIT.panel_overdue).then(panelTolerant),
+    panel_stuck: listed(db.from('capstone_assessments').select(`participant_id, version_id, decision, score, meta, created_at, ${P}`).eq('kind', 'panel').in('decision', ['panel_close', 'panel_summary']).gte('created_at', panelSince()), 'participants').limit(LIMIT.panel_stuck).then(panelTolerant),
   };
   const keys = Object.keys(q) as (keyof typeof q)[];
   const res = await Promise.all(keys.map((k) => q[k]));
@@ -862,6 +901,7 @@ export async function inbox(_b: Body = {}) {
     coaching_group_confirm: rows.coaching_group_confirm,
     rater_confirm: rows.rater_confirm.map((r) => ({ id: r.id, participant_id: r.participant_id, title: r.participant || '', sub: `${r.relation_ar || 'مقيّم'}: ${r.no_confirmer ? 'لا مؤكِّد له' : 'تجاوز مهلة التأكيد'}`, at: r.invited_at })),
     coaching_confirm: rows.coaching_confirm.filter((r) => !r.group_id).map((r) => ({ id: r.id, participant_id: r.participant_id, title: name(r), sub: 'حضر أم لم يحضر؟', at: r.ends_at || r.starts_at })),
+    ...(await panelInboxOf(rows.panel_volunteers_pending, rows.panel_overdue, rows.panel_stuck, name)),
   };
   return { success: true, ...inboxOf(src), skipped, capped };
 }

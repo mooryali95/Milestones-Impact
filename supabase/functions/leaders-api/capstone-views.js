@@ -6,6 +6,7 @@
 import { INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL } from './capstone-stage.js';
 import { countAr, NO_REVIEWER_VIEW, REVIEWER_STATE_AR } from './labels.js';
 import { capstoneConfig, STATUS_TITLES_ADMIN } from './capstone.js';
+import { PANEL_ITEM_STATES } from './panel-admin.js';
 
 export const SPONSOR_EXPIRED_AR = 'انتهت مهلة الراعي';
 export const OVER_SLA_AR = 'تجاوز المهلة';
@@ -208,3 +209,9 @@ export const CAP_PRESETS = [
 ];
 CAP_PRESETS.splice(CAP_PRESETS.findIndex((p) => p.key === 'accepted') + 1, 0, EXPIRED_PRESET);
 CAP_PRESETS.splice(CAP_PRESETS.findIndex((p) => p.key === 'submitted') + 1, 0, NO_REVIEWER_PRESET);
+
+// لجنة التحكيم (التصور 2026-12-06، المرحلة الثانية): عرض «اللجنة» يظهر وحده حين تكون في النطاق دفعة لجنتها مفعّلة
+// (Capstones.jsx ← PanelBar). ليس في CAP_VIEWS فلا يتغير شريط العروض ولا عداداته لمن لا لجنة عنده
+export const PANEL_PRESET = Object.freeze({ key: 'panel', label: 'لجنة التحكيم', kind: 'panel', states: PANEL_ITEM_STATES });
+/** هل اللجنة في نطاق العرض؟ دفعة واحدة مصفّاة ولجنتها مفعّلة @param {string|null|undefined} cohort @param {any} panel */
+export const panelInScope = (cohort, panel) => !!cohort && panel?.success === true && panel.settings?.enabled === true;

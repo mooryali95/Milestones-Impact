@@ -36,9 +36,10 @@ async function rowsOf(participantId: string): Promise<Row[] | null> {
 /** المراجع الأول: آخر قبول خبير على الوثيقة، وهو ما يُقارن به الرأي الثاني ويُعدَّل */
 async function firstOf(participantId: string): Promise<Row | null> {
   const r: any = await db.from('capstone_assessments').select('id, version_id, scores, notes, note, score, rubric, author, author_role, ai_review, created_at')
-    .eq('participant_id', participantId).eq('kind', 'expert').eq('decision', 'accept').order('created_at', { ascending: false }).limit(1);
+    .eq('participant_id', participantId).eq('kind', 'expert').eq('decision', 'accept').order('created_at', { ascending: false }).limit(20);
   if (r.error) { if (!missingTable(r.error)) console.error('capstone second first:', r.error.message || r.error); return null; }
-  return ((r.data || []) as Row[])[0] || null;
+  // تقييم محكّم اللجنة الفرد (author_role panel) ليس المراجع الأول
+  return ((r.data || []) as Row[]).find((x) => x.author_role !== 'panel') || null;
 }
 async function assessmentById(id: string | null): Promise<Row | null> {
   if (!id) return null;
@@ -84,6 +85,11 @@ export async function candidatesFor(p: any, firstEmail: string | null): Promise<
     console.error('capstone second candidates:', (e as Error)?.message || e);
     return { list: [], team_unreadable: true };
   }
+  // محكّمو اللجنة على وثيقته لا يكتبون رأيها الثاني (التصور 2026-12-06). قبل ترحيل اللجنة: لا أحد
+  try {
+    const pa: any = await db.from('panel_assignments').select('expert_id').eq('participant_id', p.id).neq('status', 'released');
+    if (!pa.error) for (const r of (pa.data || []) as Row[]) if (r.expert_id) out.add(r.expert_id);
+  } catch { /* لا لجنة */ }
   const first = String(firstEmail || '').toLowerCase();
   return { list: ((data || []) as Row[]).filter((e) => journeyApproved(e) && !out.has(e.id) && String(e.email || '').toLowerCase() !== first), team_unreadable: false };
 }

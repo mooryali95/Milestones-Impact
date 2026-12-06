@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gateDone, impactOpen } from './gates.js';
+import { gateDone, impactNeedsBaseline, impactOpen } from './gates.js';
 import { buildJourney } from '../../supabase/functions/leaders-api/logic.js';
 
 // برنامج يضع في مرحلة الملف متطلبًا إلزاميًا يدويًا غير بيانات الملف (كما في الإنتاج)
@@ -33,5 +33,10 @@ describe('قسم «أثري» يتبع مرحلة القياس البعدي لا
   it('بلا مرحلة تحمل E-POST لا يُقفل (كما يحكم الخادم)', () => {
     expect(impactOpen({ journey: [{ key: 'support', status: 'locked', items: [] }] })).toBe(true);
     expect(impactOpen(null)).toBe(true);
+  });
+  it('بلا قياس مبدئي مُرسل يُقفل ولو فُتحت المرحلة (كما يرفض الخادم no_baseline)', () => {
+    expect(impactOpen({ ...withPost('open'), baseline_submitted_at: null })).toBe(false);
+    expect(impactNeedsBaseline({ ...withPost('open'), baseline_submitted_at: null })).toBe(true);
+    expect(impactOpen({ ...withPost('open'), baseline_submitted_at: '2026-10-01T00:00:00Z' })).toBe(true);
   });
 });
