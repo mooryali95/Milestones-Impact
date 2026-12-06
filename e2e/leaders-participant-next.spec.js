@@ -28,7 +28,7 @@ test('الرئيسية: زر أساسي واحد فوق الطية، ورقم ا
   const go = bar.getByRole('button');
   await expect(go).toHaveText(/^ابدأ «/);
   await expect(go).toBeInViewport();
-  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await expect.poll(async () => await page.evaluate(() => scrollY)).toBe(0);
   // الأزرار الأساسية (غير الثانوية) الظاهرة في الشاشة الأولى: زر الشريط وحده
   const primaries = await page.locator('main .btn:not(.ghost):not(.sm):visible').evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).length);
   expect(primaries).toBe(1);
@@ -39,7 +39,7 @@ test('الرئيسية: زر أساسي واحد فوق الطية، ورقم ا
   // الحلقة «إنجاز رحلتك» من journeyProgress في الخادم (me.progress)
   const ring = page.locator('.hero .ring[role="progressbar"]');
   await expect(ring).toHaveAttribute('aria-label', 'إنجاز رحلتك');
-  expect(Number(await ring.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(0);
+  await expect.poll(async () => Number(await ring.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(0);
   // ورقمها هو رقم «ملخصك» نفسه من الخادم (توحيد التقدم): لا رقم ثانٍ من عدّ المراحل
   await expect(page.getByTestId('summary-card')).toContainText(`إنجاز رحلتك ${await ring.getAttribute('aria-valuenow')}٪`);
   expect(pct).toBeGreaterThan(0);

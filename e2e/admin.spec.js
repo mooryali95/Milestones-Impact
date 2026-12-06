@@ -31,7 +31,7 @@ test('قيم طلب التواصل تُعرض نصًا ولا تُنفَّذ', a
   await page.goto(`${BASE}#/contacts`);
   await expect(page.getByText(evil).first()).toBeVisible();
   await page.getByText(evil).first().click();
-  expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
+  await expect.poll(async () => await page.evaluate(() => window.__pwned)).toBeUndefined();
 });
 
 test('حساب المالك مقفل في جدول المستخدمين', async ({ page }) => {

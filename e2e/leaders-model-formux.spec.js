@@ -71,7 +71,7 @@ for (const width of [390, 1280]) {
         await expect(page.locator('.model-hero p')).toHaveText(model.summary_ar);
         // المعيار 7: بعد التمرير إلى رأس الورقة يظهر أول حقل ضمن الشاشة الأولى
         await page.locator('.ws-head').evaluate((h) => h.scrollIntoView({ block: 'start' }));
-        expect(await page.evaluate(() => { const r = document.querySelector('.mf').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })).toBe(true);
+        await expect.poll(async () => await page.evaluate(() => { const r = document.querySelector('.mf').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })).toBe(true);
         // الترويسة نص العنوان المعرَّف حرفيًا، بلا نص مسرد
         const f0 = model.fields[0];
         const heads = (f0.cols_view || f0.columns.map((_, i) => i)).map((ci) => f0.col_labels?.[ci] || f0.columns[ci]);
@@ -82,7 +82,7 @@ for (const width of [390, 1280]) {
         // الطيّة مسماة بعنوان الحقل، ومحتواها مخفي حتى يُطلب
         const g = page.locator('.mf details.mf-guide').first();
         if (await g.count()) {
-          expect(await g.locator('summary').textContent()).toContain(f0.label);
+          await expect.poll(async () => await g.locator('summary').textContent()).toContain(f0.label);
           await expect(g.getByText('تجنّب:')).toBeHidden();
         }
         // أهداف اللمس وأسماؤها
@@ -101,7 +101,7 @@ for (const width of [390, 1280]) {
         await add.click();
         await expect.poll(() => page.evaluate((n) => !!document.activeElement?.closest(`.mtable tbody tr:nth-child(${n})`), before + 1)).toBe(true);
         // الورقة قبل الجانب في DOM
-        expect(await page.evaluate(() => { const a = document.querySelector('.model-guide'); return !a || !!(document.querySelector('.mf').compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING); })).toBe(true);
+        await expect.poll(async () => await page.evaluate(() => { const a = document.querySelector('.model-guide'); return !a || !!(document.querySelector('.mf').compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING); })).toBe(true);
         await page.screenshot({ path: test.info().outputPath(`after-${name}-${width}.png`), fullPage: true });
         // axe على الصفحة كاملة (الشارة وغلاف الجدول معها): لا مخالفة serious أو critical
         await page.addScriptTag({ path: AXE });
@@ -165,7 +165,7 @@ test('ملخص الأخطاء: الإنهاء بنقص يُظهر الملخص �
   await expect(box.getByTestId('field-error')).toBeVisible();
   const ta = box.locator('textarea');
   await expect(ta).toHaveAttribute('aria-invalid', 'true');
-  expect(await ta.getAttribute('aria-describedby')).toContain(await box.getByTestId('field-error').getAttribute('id'));
+  await expect.poll(async () => await ta.getAttribute('aria-describedby')).toContain(await box.getByTestId('field-error').getAttribute('id'));
   await sum.getByRole('link', { name: 'أي حل اخترت، ولماذا؟' }).click();
   await expect(ta).toBeFocused();
   expect(saves.filter((x) => x === true)).toEqual([]);
@@ -189,7 +189,7 @@ test('التراجع: حذف صف يُظهر «تم الحذف» و«تراجع�
   await expect(page.getByRole('button', { name: 'أضف صفًا إلى: ما الحلول الممكنة؟' })).toBeFocused();
   const toast = page.getByTestId('undo-toast');
   await expect(toast).toContainText('تم الحذف');
-  expect(await toast.evaluate((t) => t.parentElement.getAttribute('aria-live'))).toBe('polite');
+  await expect.poll(async () => await toast.evaluate((t) => t.parentElement.getAttribute('aria-live'))).toBe('polite');
   // في متناول لوحة المفاتيح
   const undo = toast.getByRole('button', { name: 'تراجع' });
   await undo.focus();
@@ -238,7 +238,7 @@ for (const width of [390, 1280]) {
     await page.locator('.ws-head').evaluate((h) => h.scrollIntoView({ block: 'start' }));
     expect(await inView()).toBe(true);
     await expect(bar.locator('.btn.gold')).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     // التركيز على حقل في أسفل الشاشة لا يقع تحت الشريط
     const ta = page.locator('.mf').filter({ hasText: 'أي حل اخترت' }).locator('textarea');
     await page.locator('.ws-head').evaluate((h) => h.scrollIntoView({ block: 'start' }));

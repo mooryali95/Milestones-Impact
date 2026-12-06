@@ -42,7 +42,7 @@ for (const size of [{ width: 375, height: 812 }, { width: 1280, height: 900 }]) 
     await expect(wm).toHaveCSS('pointer-events', 'none');
     await expect(wm).toHaveCSS('opacity', '0.09');
     expect(decodeURIComponent(await wm.evaluate((el) => el.style.backgroundImage))).toContain('width="520" height="220"');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     if (SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${SHOTS}/p20-expert-shelf-${size.width}.png` }); }
   });
 }

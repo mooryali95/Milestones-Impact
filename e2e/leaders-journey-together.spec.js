@@ -51,7 +51,7 @@ for (const [name, viewport] of [['الهاتف', { width: 390, height: 844 }], [
     await expect(g.locator('#stage-training .stage-top')).toHaveAttribute('aria-expanded', 'true');
     await expect(g.locator('#stage-ojt_coaching .stage-top')).toHaveAttribute('aria-expanded', 'true');
     await expect(g.locator('#stage-support')).toHaveCount(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     // النقطتان على خط الرحلة نفسه الذي تقف عليه المراحل خارج الكتلة
     const dotX = (sel) => page.locator(`${sel} > .dot`).evaluate((d) => Math.round(d.getBoundingClientRect().left + d.getBoundingClientRect().width / 2));
     const outside = await page.locator('#stage-profile').count() && await page.locator('#stage-profile').isVisible() ? await dotX('#stage-profile') : null;

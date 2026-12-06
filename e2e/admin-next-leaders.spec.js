@@ -66,7 +66,7 @@ test('قائمة المشاركين: شريط الفلترة الموحّد، و
   await page.getByRole('combobox', { name: 'الحالات' }).selectOption('enrolled');
   await expect(rows).toHaveCount(1);
   await expect(page.getByText('الحالات: في البرنامج')).toBeVisible();
-  expect(page.url()).toContain('status=enrolled');
+  await expect.poll(() => page.url()).toContain('status=enrolled');
   await page.reload();
   await page.getByRole('button', { name: 'تطبيق القادة' }).click().catch(() => {});
   await expect(page.getByRole('combobox', { name: 'الحالات' })).toHaveValue('enrolled');
@@ -167,7 +167,7 @@ test('الجهات: البطاقات ولوحة الجهة ورابط الحمل
   await page.getByLabel('اسم الحملة').fill('whatsapp');
   await page.getByRole('button', { name: 'نسخ رابط الحملة' }).click();
   await expect(page.getByRole('status')).toHaveText('نُسخ رابط الحملة');
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://leaders.sunkvalue.com/j/wt01/whatsapp');
+  await expect.poll(async () => await page.evaluate(() => navigator.clipboard.readText())).toBe('https://leaders.sunkvalue.com/j/wt01/whatsapp');
 
   await page.getByRole('button', { name: 'تحرير', exact: true }).first().click();
   const form = page.getByRole('dialog', { name: /وزارة التجربة/ });

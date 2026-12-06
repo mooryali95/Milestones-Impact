@@ -118,7 +118,7 @@ test('من يفتح الرابط: الوثيقة بتصميمها داخل ال�
   await reader(page, srv);
   await expect(page.getByRole('heading', { name: 'موعد أول أقرب', level: 1 })).toBeVisible();
   await expect(page.getByText('شاركك سارة الأحمد')).toBeVisible();
-  expect(page.url()).not.toContain(T);
+  await expect.poll(() => page.url()).not.toContain(T);
   const frame = page.frameLocator('iframe.si-frame');
   await expect(frame.getByText('ميثاق المبادرة').first()).toBeVisible();
   await expect(frame.getByText(/نسخة شاركها سارة الأحمد برابط خاص/)).toBeVisible();

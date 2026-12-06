@@ -117,7 +117,7 @@ test('فُعّلت الكتابة من نافذة أخرى: «أكّد الآن�
   await expect(banner(page)).toHaveCount(0);
   await expect(addSession(page)).toBeVisible();
   expect(adminCalls.some((c) => c.action === 'step-up-verify')).toBe(false);
-  expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('mi_admin_v3') || '{}').user?.method)).toBe('passkey');
+  await expect.poll(async () => await page.evaluate(() => JSON.parse(sessionStorage.getItem('mi_admin_v3') || '{}').user?.method)).toBe('passkey');
 });
 
 for (const [from, to, writes] of [['email', 'totp', true], ['passkey', 'email', false]]) {

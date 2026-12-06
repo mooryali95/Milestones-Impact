@@ -43,11 +43,11 @@ test('من القائمة: «3 من 12» وسياقها في الرابط، وJ/
   const { calls } = await boot(page);
   await page.locator('tr[data-row="p03"]').click();
   await expect(at(page)).toContainText('3 من 12');
-  expect(page.url()).toContain('#/leaders/capstones/p03?ctx=');
-  expect(decodeURIComponent(page.url())).toContain('view=submitted');
+  await expect.poll(() => page.url()).toContain('#/leaders/capstones/p03?ctx=');
+  await expect.poll(() => decodeURIComponent(page.url())).toContain('view=submitted');
   await page.keyboard.press('j');
   await expect(at(page)).toContainText('4 من 12');
-  expect(page.url()).toContain('/p04?ctx=');
+  await expect.poll(() => page.url()).toContain('/p04?ctx=');
   await page.keyboard.press('k');
   await expect(at(page)).toContainText('3 من 12');
   expect(calls.filter((c) => c.action === 'admin.capstones' && c.ids).length).toBe(1);

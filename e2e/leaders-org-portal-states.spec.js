@@ -47,7 +47,7 @@ test('org-3: تعطل الخادم عند الفتح يعرض الخطأ بمر�
   await page.goto(APP + 'org');
   await expect(page.getByRole('alert')).toContainText('ab12cd34');
   await expect(page.getByRole('heading', { name: 'دخول منسق الجهة' })).toHaveCount(0);
-  expect(await page.evaluate((k) => localStorage.getItem(k), SESSION)).toBeTruthy();
+  await expect.poll(async () => await page.evaluate((k) => localStorage.getItem(k), SESSION)).toBeTruthy();
   down = false;
   await page.getByRole('button', { name: 'حاول مرة أخرى' }).click();
   await expect(page.getByRole('heading', { name: 'وزارة التجربة' })).toBeVisible();

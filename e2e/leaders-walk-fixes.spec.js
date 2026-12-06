@@ -76,7 +76,7 @@ test('2: شريط «تحديث جديد متاح» ثابت تحت التروي�
   await open(page, { replies: (b) => (b.action === 'requirement.update' ? { success: false, code: 'update_required', message: 'حدّث الصفحة للمتابعة' } : undefined) });
   const item = page.locator('.item', { hasText: 'عرّف فريقك بالبرنامج' });
   await item.scrollIntoViewIfNeeded();
-  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(600);
+  await expect.poll(async () => await page.evaluate(() => scrollY)).toBeGreaterThan(600);
   // الدوال سبقت الواجهة (البناء نفسه على الموقع): لا شريط، والرسالة باقية بزرها، و«حدّث» لا يعيد تحميلًا لا يغيّر شيئًا
   await item.getByRole('button', { name: 'أنجزته' }).click();
   const refusal = page.getByTestId('update-refusal');
@@ -114,7 +114,7 @@ test('2: شريط «أنت دون اتصال» ثابت تحت الترويسة 
   const bar = page.locator('.offline-bar');
   await expect(bar).toBeVisible();
   await page.locator('.item', { hasText: 'عرّف فريقك بالبرنامج' }).scrollIntoViewIfNeeded();
-  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(600);
+  await expect.poll(async () => await page.evaluate(() => scrollY)).toBeGreaterThan(600);
   const [b, top] = await Promise.all([rect(bar), rect(page.locator('.topbar'))]);
   expect(Math.abs(b.top - top.bottom)).toBeLessThanOrEqual(1);
   await expect(bar).toBeInViewport();
@@ -205,7 +205,7 @@ test('5: بطاقة الخبير المرشح: الاسم ثم المسمى ثم
   // الزر بعرض البطاقة لا في وسط السطر
   expect(btn.width).toBeGreaterThan(box.width - 40);
   // ولا يلتصق الاسم بالمسمى في نص البطاقة
-  expect(await card.innerText()).toMatch(/د\. ريم الشهري\s*\n+\s*خبيرة إدارة مشاريع صحية/);
+  await expect.poll(async () => await card.innerText()).toMatch(/د\. ريم الشهري\s*\n+\s*خبيرة إدارة مشاريع صحية/);
 });
 
 test('6: عدد المراحل واحد: مجموع عناوين الأطوار يساوي «أنجزت 3 من 8 مراحل» في الرأس', async ({ page }) => {
@@ -250,7 +250,7 @@ test('8: الاستبانة: سؤال النص مربوط بحقله، والن�
   }
   const [stars, box] = await Promise.all([rect(li.locator('.rx-stars')), rect(li.locator('.survey'))]);
   expect(stars.width).toBeLessThanOrEqual(box.width + 1);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await li.getByRole('radio', { name: '4 من 5' }).click();
   await expect(li.getByRole('radio', { name: '4 من 5' })).toHaveAttribute('aria-checked', 'true');
 });

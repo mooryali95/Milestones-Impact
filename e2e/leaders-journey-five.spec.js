@@ -112,7 +112,7 @@ for (const width of WIDTHS) {
         // المراحل أولًا ثم الأقسام الثانوية مطوية: ترتيب العرض هو ترتيب المستند
         expect(await order('#stage-training')).toBeLessThan(await order('[data-fold="milestones"]'));
         expect(await order('#stage-training')).toBeLessThan(await order('[data-fold="guidance"]'));
-        expect(await page.evaluate(() => [...document.querySelectorAll('.j-main > *')].findIndex((e) => e.matches('.section-title')))).toBe(0);
+        await expect.poll(async () => await page.evaluate(() => [...document.querySelectorAll('.j-main > *')].findIndex((e) => e.matches('.section-title')))).toBe(0);
         // طور القبول المنجز سطر واحد يُفتح، وفيه مراحله المنجزة سطرًا لكل منها
         const admission = page.locator('[data-fold="phase-admission"]');
         await expect(admission).not.toHaveAttribute('open', '');
@@ -144,7 +144,7 @@ for (const width of WIDTHS) {
         // «مجموعتك» و«مستشارك» بطاقة واحدة، والأيقونة بجانب النص
         expect((await rect(page.locator('.j-people'))).height).toBeLessThan(140);
         // لا تمرير أفقي
-        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+        await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
       } else {
         // على الحاسب الترتيب كما كان، والأقسام مطوية بسطر طي بعدّاده (قرار المالك 2026-11-30)، ووصف المرحلة ظاهر
         expect(await order('[data-fold="milestones"]')).toBeLessThan(await order('#stage-training'));
@@ -230,7 +230,7 @@ for (const width of WIDTHS) {
         if (kind !== 'pass') await expect(box.getByRole('link', { name: 'mi@sunkvalue.com' })).toBeVisible();
         await expect(box.getByTestId('final-no-detail')).toHaveCount(0);
         await noDash(box);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+        await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
         await shot(page, `final-${kind}-${width}`, { fullPage: true });
       });
     }

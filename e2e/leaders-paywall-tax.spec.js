@@ -40,7 +40,7 @@ for (const width of [390, 1440]) {
           await expect(page.locator('.pay-price [data-price-was]')).toHaveCount(0);
           await expect(page.locator('.pay-price [data-eco-discount]')).toHaveCount(0);
         }
-        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
         if (SHOTS) await page.locator('.pay-card').screenshot({ path: `${SHOTS}/c1-paywall-${discount ? 'discount' : 'plain'}-${width}.png` });
       });
     }
@@ -57,7 +57,7 @@ for (const width of [390, 1440]) {
         if (text) await expect(line).toHaveText(text); else await expect(line).toHaveCount(0);
         // الجملة العامة باقية في كل حال
         await expect(page.getByText('ضريبة القيمة المضافة')).toBeVisible();
-        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
         if (SHOTS) await page.locator('.pay-card').screenshot({ path: `${SHOTS}/p3-paywall-${tax || 'unknown'}-${width}.png` });
       });
     }

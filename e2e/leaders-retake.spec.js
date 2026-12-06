@@ -35,7 +35,7 @@ test('طلب إعادة قائم: بطاقة تنبيه فوق مقدمة الق
   await expect(page.getByRole('button', { name: 'ابدأ' })).toBeVisible();
   // 390: البطاقة لا تسبب تمريرًا أفقيًا
   await page.setViewportSize({ width: 390, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
 test('بلا طلب إعادة: لا بطاقة', async ({ page }) => {

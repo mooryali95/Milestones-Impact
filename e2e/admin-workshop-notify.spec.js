@@ -135,7 +135,7 @@ for (const width of [1440, 390]) {
     expect(saves(calls).at(-1)).toMatchObject({ preview: true, row: { id: 'w2' } });
     expect(state.sessions.find((s) => s.id === 'w2').starts_at).toBe('2026-11-23T06:00:00Z');
     await expect(box.getByRole('checkbox', { name: /أبلغ المدعوين بسحب الموعد/ })).toBeChecked();
-    expect(DASH.test(await box.innerText())).toBe(false);
+    await expect.poll(async () => DASH.test(await box.innerText())).toBe(false);
     expect(await inView(page, box)).toBe(true);
     expect(await noOverflow(page)).toBe(true);
     await shot(page, 'undate-confirm');
@@ -172,7 +172,7 @@ for (const width of [1440, 390]) {
     await expect(lines.nth(1)).toContainText('30 نوفمبر');
     await expect(lines.nth(1)).toContainText('البريد يقول إنه هو الملغى.');
     await expect(box.getByRole('checkbox', { name: /أبلغ المدعوين بالإلغاء/ })).toBeChecked();
-    expect(DASH.test(await box.innerText())).toBe(false);
+    await expect.poll(async () => DASH.test(await box.innerText())).toBe(false);
     expect(await inView(page, box)).toBe(true);
     expect(await noOverflow(page)).toBe(true);
     await shot(page, 'cancel-stale-confirm');

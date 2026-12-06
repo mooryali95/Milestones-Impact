@@ -86,7 +86,7 @@ test.describe('الهاتف 390×844', () => {
     await expect(page.locator('table.cps-table tr[data-row=p1]')).toBeVisible();
     await expect(page.getByTestId('cap-cards')).toHaveCount(0);
     await expect(page.getByTestId('cap-cards-sort')).toHaveCount(0);
-    expect(await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBeNull();
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBeNull();
   });
 
   test('قائمة «الأقسام» المفتوحة طبقة فوق المحتوى لا تدفعه', async ({ page }) => {
@@ -139,7 +139,7 @@ test.describe('الهاتف 390×844', () => {
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
     await page.reload();
     await expect(page.locator('#loginEmail')).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBeNull();
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBeNull();
     const hasPk = await page.locator('.passkey-login-btn').count();
     if (hasPk) {
       const pk = (await page.locator('.passkey-login-btn').boundingBox()).y;
@@ -150,7 +150,7 @@ test.describe('الهاتف 390×844', () => {
     await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBe('on');
     await expect(page.locator('#loginEmail')).toBeVisible();
     // لا تركيز تلقائي على البريد على الهاتف، فلا تغطي لوحة المفاتيح الشاشة
-    expect(await page.evaluate(() => document.activeElement?.id || '')).not.toBe('loginEmail');
+    await expect.poll(async () => await page.evaluate(() => document.activeElement?.id || '')).not.toBe('loginEmail');
     if (hasPk) {
       const pk = (await page.locator('.passkey-login-btn').boundingBox()).y;
       expect(pk).toBeLessThan((await page.locator('#loginEmail').boundingBox()).y);

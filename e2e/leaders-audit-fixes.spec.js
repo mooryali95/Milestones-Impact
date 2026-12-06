@@ -50,5 +50,5 @@ test('رمز الحضور الممسوح قبل الدخول يُحفظ لما �
   await page.goto(`${APP}?checkin=abc123`);
   await expect(page.getByText('نسجّل حضورك بعده مباشرة')).toBeVisible();
   await expect(page).toHaveURL(APP);
-  expect(JSON.parse(await page.evaluate(() => localStorage.getItem('mi_checkin'))).t).toBe('abc123');
+  await expect.poll(async () => JSON.parse(await page.evaluate(() => localStorage.getItem('mi_checkin'))).t).toBe('abc123');
 });

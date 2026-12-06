@@ -248,9 +248,9 @@ test('التصدير بالزر الموحد يخرج الصفوف المفلت�
   await sara.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#\/leaders\/participants\/p-sara$/);
-  expect(await page.evaluate(() => sessionStorage.getItem('mi_admin_pf_tab'))).toBe('journey');
+  await expect.poll(async () => await page.evaluate(() => sessionStorage.getItem('mi_admin_pf_tab'))).toBe('journey');
   // ترتيب القائمة المفلترة محفوظ لـ«السابق والتالي» في الملف
-  expect(await page.evaluate(() => Object.values({ ...sessionStorage }).some((v) => v.includes('p-sara') && v.includes('p-osama') && v.includes('p-reem')))).toBe(true);
+  await expect.poll(async () => await page.evaluate(() => Object.values({ ...sessionStorage }).some((v) => v.includes('p-sara') && v.includes('p-osama') && v.includes('p-reem')))).toBe(true);
   // الرجوع يعيد التبويب بفلتره
   await page.goBack();
   await expect(page.getByRole('tab', { name: 'المتابعة' })).toHaveAttribute('aria-selected', 'true');

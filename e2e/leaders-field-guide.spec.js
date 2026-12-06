@@ -76,7 +76,7 @@ test('المتقدم: تحدٍّ لا شرح، والمثال مطوي يُطل�
   await expect(page.getByText('اختبر جوابك:').first()).toBeVisible();
   await expect(page.getByText('المطلوب:')).toHaveCount(0);
   await expect(page.getByText('مثال من الصحة:').first()).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
 
 test('المالك حجب مثال الصحة: يرى المشارك أقرب مثال مفتوح، وحجب العرض بجانب الحقل يخفي المثال ويبقي الدليل', async ({ page }) => {

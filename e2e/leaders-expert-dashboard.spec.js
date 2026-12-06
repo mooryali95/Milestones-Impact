@@ -123,15 +123,15 @@ test('رابط الدعوة ببريد مرمّز فيه نقطة يُدخل ا�
   const calls = await invited(page, { success: true, token: XP_TOKEN, expert: { full_name: 'د. سارة الحربي' } });
   await expect(page.getByRole('heading', { name: 'أهلًا د. سارة الحربي' })).toBeVisible();
   expect(calls.find((c) => c.action === 'xp.auth-verify')).toMatchObject({ email: 'sara.harbi@example.org', code: INVITE_CODE });
-  expect(page.url()).toBe(PORTAL);
-  expect(await page.evaluate(() => localStorage.getItem('mi_leaders_expert_session'))).toBe(XP_TOKEN);
+  await expect.poll(() => page.url()).toBe(PORTAL);
+  await expect.poll(async () => await page.evaluate(() => localStorage.getItem('mi_leaders_expert_session'))).toBe(XP_TOKEN);
 });
 
 test('رابط دعوة مستعمل أو حلّ محله أحدث: رسالة الرابط لا «رمز غير صحيح»، والبريد معبّأ لطلب رمز', async ({ page }) => {
   await invited(page, { success: false, code: 'code', message: 'الرمز غير صحيح' });
   await expect(page.getByRole('alert')).toHaveText('رابط الدعوة استُخدم أو انتهى. ادخل ببريدك، ونرسل لك رمزًا.');
   await expect(page.getByLabel('البريد الإلكتروني')).toHaveValue('sara.harbi@example.org');
-  expect(page.url()).toBe(PORTAL);
+  await expect.poll(() => page.url()).toBe(PORTAL);
 });
 
 test('رابط دعوة تالف لا يُرسل للتحقق: رسالة واضحة ويُمسح من الشريط', async ({ page }) => {
@@ -140,7 +140,7 @@ test('رابط دعوة تالف لا يُرسل للتحقق: رسالة واض
   await page.goto(`${PORTAL}#invite=sara.harbi%40example.org.short`);
   await expect(page.getByRole('alert')).toHaveText('رابط الدعوة غير مكتمل. ادخل ببريدك، ونرسل لك رمزًا.');
   expect(calls.filter((c) => c.action === 'xp.auth-verify')).toHaveLength(0);
-  expect(page.url()).toBe(PORTAL);
+  await expect.poll(() => page.url()).toBe(PORTAL);
 });
 
 // المرحلة 2 من تصور سهولة الاستخدام: «مطلوب منك الآن» ثم «راجع» قبل الأرقام، ولا طلب تعديل بملاحظة فارغة

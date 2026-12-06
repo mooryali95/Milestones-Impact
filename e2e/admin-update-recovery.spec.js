@@ -35,6 +35,6 @@ test('اللوحة: ملف قسم حذفه النشر يعود إلى القسم
   await expect(nav.getByRole('button', { name: /الجهات/ })).toHaveAttribute('aria-current', 'page');
   await expect.poll(() => state.docs).toBe(opened + 1);
   expect(state.blocked).toBeGreaterThanOrEqual(1);
-  expect(new URL(page.url()).hash).toBe('#/leaders/orgs');
+  await expect.poll(() => new URL(page.url()).hash).toBe('#/leaders/orgs');
   await expect(page.getByText(/تعذّر عرض|صدر تحديث/)).toHaveCount(0);
 });

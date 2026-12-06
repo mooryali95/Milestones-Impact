@@ -78,7 +78,7 @@ test('القادة: تحديث منشور يُظهر الشريط عند الت�
   expect(state.versionHits).toBe(1);
   await expect(bar).toHaveText('تحديث جديد متاححدّث');
   await expect(bar.getByRole('button', { name: 'حدّث' })).toBeVisible();
-  expect(await bar.textContent()).not.toMatch(/\d|NEWbuild/);
+  await expect.poll(async () => await bar.textContent()).not.toMatch(/\d|NEWbuild/);
   expect(state.docs).toBe(1);
   await shot(page, 'update-bar-leaders', 1440, 900);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -88,7 +88,7 @@ test('القادة: تحديث منشور يُظهر الشريط عند الت�
   await nav.getByRole('button', { name: 'ملفي' }).click();
   await expect.poll(() => state.docs).toBe(2);
   await expect(page.locator('nav.nav-tabs').getByRole('button', { name: 'ملفي' })).toHaveAttribute('aria-current', 'page');
-  expect(new URL(page.url()).searchParams.has('tab')).toBe(false);
+  await expect.poll(() => new URL(page.url()).searchParams.has('tab')).toBe(false);
   await expect(page.getByRole('heading', { name: 'تعذّر عرض الصفحة' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -163,7 +163,7 @@ test('اللوحة: الشريط بعد النشر، وأول تنقل بين ا
   await shot(page, 'update-bar-admin', 1440, 900);
   await nav.getByRole('button', { name: /الجهات/ }).click();
   await expect.poll(() => state.docs).toBe(opened + 1);
-  expect(new URL(page.url()).hash).toBe('#/leaders/orgs');
+  await expect.poll(() => new URL(page.url()).hash).toBe('#/leaders/orgs');
   await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' }).getByRole('button', { name: /الجهات/ })).toHaveAttribute('aria-current', 'page');
 });
 

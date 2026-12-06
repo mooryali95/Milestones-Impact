@@ -119,7 +119,7 @@ test('/verify بلا رابط كامل: شاشة الدخول بلا رسالة 
   await expect(page.getByLabel('البريد الإلكتروني')).toBeVisible();
   await expect(page.locator('.alert.err')).toHaveCount(0);
   expect(actions).not.toContain('auth.verify');
-  expect(new URL(page.url()).pathname).toBe('/');
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/');
 });
 
 test('التحقق البشري: فشل التحميل غير فشل التحقق، وزر يعيد المحاولة', async ({ page }) => {

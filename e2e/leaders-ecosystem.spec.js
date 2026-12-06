@@ -75,19 +75,19 @@ test('من لم ينضم: يُسأل ويؤكد ما يُربط، ثم المش�
   await expect(tools.nth(3)).toHaveAttribute('aria-disabled', 'true');
   await expect(tools.nth(3)).toHaveClass(/is-quiet/);
   for (const i of [0, 1, 2, 3]) expect((await tools.nth(i).boundingBox()).height).toBeGreaterThanOrEqual(44);
-  expect(await page.evaluate(() => document.getElementById('root').inert)).toBe(true);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  await expect.poll(async () => await page.evaluate(() => document.getElementById('root').inert)).toBe(true);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   if (SHOT) await page.screenshot({ path: `${SHOT}/eco-hub.png`, fullPage: false });
   // تبديل الوضع يُحفظ على الجهاز
   await hub(page).getByRole('button', { name: 'الوضع الداكن' }).click();
   await expect(page.locator('.eco-root')).toHaveAttribute('data-theme', 'dark');
-  expect(await page.evaluate(() => localStorage.getItem('mi_eco_theme'))).toBe('dark');
+  await expect.poll(async () => await page.evaluate(() => localStorage.getItem('mi_eco_theme'))).toBe('dark');
   await page.waitForTimeout(1100);
   if (SHOT) await page.screenshot({ path: `${SHOT}/eco-hub-dark.png` });
   await hub(page).getByRole('button', { name: 'عودة إلى القادة' }).click();
   await expect(page.locator('.eco-root')).toHaveCount(0, { timeout: 8000 });
   await expect(page.getByRole('heading', { name: 'مراحل الرحلة' })).toBeVisible();
-  expect(await page.evaluate(() => [document.getElementById('root').inert, document.body.style.overflow])).toEqual([false, '']);
+  await expect.poll(async () => await page.evaluate(() => [document.getElementById('root').inert, document.body.style.overflow])).toEqual([false, '']);
   await expect(door(page)).toBeFocused();
 });
 
@@ -160,7 +160,7 @@ test('مشهد الدخول: كامل في أول مرة ثم مضغوط، وEsc
   // أول مرة: المشهد كاملًا، ويُتخطى بEscape إلى صفحة المنظومة
   await door(page).click();
   await expect(page.locator('.eco-intro')).toHaveCount(1);
-  expect(await page.evaluate(() => localStorage.getItem('mi_eco_scene_seen'))).toBe('1');
+  await expect.poll(async () => await page.evaluate(() => localStorage.getItem('mi_eco_scene_seen'))).toBe('1');
   await page.keyboard.press('Escape');
   await expect(page.locator('.eco-intro')).toHaveCount(0, { timeout: 1500 });
   await expect(hub(page).getByRole('heading', { level: 1 })).toBeVisible();

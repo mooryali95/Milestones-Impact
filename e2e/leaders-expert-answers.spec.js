@@ -59,7 +59,7 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1200, height: 900 } }
     // الإطار باسمه العربي وحده في لوحة الإجابات المشتركة (لا Milestone ولا Impact)
     const dimSel = d.locator('select').filter({ has: page.locator('option', { hasText: 'كل الأبعاد' }) });
     await expect(dimSel.locator('option')).toContainText(['كل الأبعاد', 'إدارة المشروعات', 'تحويل المشروع إلى أثر']);
-    expect(await dimSel.locator('option').allTextContents()).not.toContain('Milestone');
+    await expect.poll(async () => await dimSel.locator('option').allTextContents()).not.toContain('Milestone');
     expect(await d.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     // Tab يدور داخلها
     for (let i = 0; i < 25; i += 1) {
