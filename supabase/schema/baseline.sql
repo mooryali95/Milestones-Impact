@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261206100000_leaders_judging_panel
+-- as-of migration: 20261206110000_leaders_participant_email_normalized
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -2228,6 +2228,7 @@ create table if not exists leaders.participants (
   constraint participants_demo_identity CHECK (((NOT is_demo) OR (lower(email) = (('demo'::text || COALESCE(('-'::text || (demo_cohort_id)::text), ''::text)) || '@demo.milestone-impact.org'::text)))),
   constraint participants_demo_no_org CHECK ((NOT (is_demo AND (organization_id IS NOT NULL)))),
   constraint participants_email_check CHECK ((char_length(email) <= 254)),
+  constraint participants_email_normalized CHECK ((email = lower(btrim(email)))),
   constraint participants_employer_name_len CHECK (((employer_name IS NULL) OR (char_length(employer_name) <= 200))),
   constraint participants_full_name_check CHECK ((char_length(full_name) <= 120)),
   constraint participants_job_title_check CHECK ((char_length(job_title) <= 120)),
@@ -8816,6 +8817,8 @@ grant select, insert, update, delete, truncate, references, trigger on table lea
 revoke all on table leaders.cohort_groups from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.cohort_groups to service_role;
 
+revoke all on table leaders.cohort_panels from public, anon, authenticated, service_role;
+
 revoke all on table leaders.cohort_placements from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.cohort_placements to service_role;
 
@@ -8995,6 +8998,10 @@ grant select, insert, update, delete, truncate, references, trigger on table lea
 
 revoke all on table leaders.organizations from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.organizations to service_role;
+
+revoke all on table leaders.panel_assignments from public, anon, authenticated, service_role;
+
+revoke all on table leaders.panel_members from public, anon, authenticated, service_role;
 
 revoke all on table leaders.participant_emails from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_emails to service_role;
