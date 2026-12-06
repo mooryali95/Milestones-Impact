@@ -138,3 +138,66 @@ Deno.test('قبل الترحيل: المسيرة تُقرأ بلا وسم، وب
   assertEquals(j.pair, { from: V1, to: V2 });
   assertEquals(j.baseline, null);
 });
+
+// ── خط الأساس التلقائي (قرار المالك 2026-12-06) ──
+Deno.test('أول تسليم بلا نسخة قبله: الخط هو التسليم نفسه بأصل auto، وتسليم ثانٍ لا يضيف خطًا', async () => {
+  const t = world([]);
+  const b = await X.freezeBaseline(P, { origin: 'rebuilt', freshOrigin: 'auto', by: 'system', fallback: snap('أول') });
+  assertEquals([b?.origin, baselines(t)[0].snapshot], ['auto', snap('أول')]);
+  await X.recordVersion(P, 'submit', snap('أول'), 'p1@example.sa');
+  assertEquals(await X.freezeBaseline(P, { origin: 'rebuilt', freshOrigin: 'auto', by: 'system', fallback: snap('ثانٍ') }), null);
+  assertEquals(baselines(t).length, 1);
+});
+
+Deno.test('أول تسليم بعد نسخ سابقة: «معاد بناؤه» من أقدمها بتاريخها، لا auto', async () => {
+  const t = world(SUBMITS());
+  const b = await X.freezeBaseline(P, { origin: 'rebuilt', freshOrigin: 'auto', by: 'system', fallback: snap('جديد') });
+  assertEquals([b?.origin, baselines(t)[0].snapshot, baselines(t)[0].created_at], ['rebuilt', snap('أ'), '2026-10-05T00:00:00Z']);
+});
+
+Deno.test('سباق تجميدين (23505): خط واحد ولا يرمي', async () => {
+  world(SUBMITS(), {}, (table, op) => (table === 'capstone_versions' && op.kind === 'insert' ? { code: '23505', message: 'duplicate' } : null));
+  assertEquals(await X.freezeBaseline(P, { origin: 'rebuilt', by: 'system' }), null);
+});
+
+Deno.test('ensureBaselines: التجربة لا تكتب، والتشغيل يجمّد من أقدم نسخة مرة واحدة، ويتخطى من لا تسليم له', async () => {
+  const t = world(SUBMITS());
+  const d: any = await X.ensureBaselines({ dry: true });
+  assertEquals([d.candidates, d.frozen, baselines(t).length, d.sources[0].from_version], [1, 0, 0, 1]);
+  const r: any = await X.ensureBaselines();
+  assertEquals([r.frozen, baselines(t)[0].origin, baselines(t)[0].created_at], [1, 'rebuilt', '2026-10-05T00:00:00Z']);
+  assert(t.audit_log.some((x) => x.action === 'capstone.baselines-ensured'));
+  const again: any = await X.ensureBaselines();
+  assertEquals([again.candidates, again.frozen, baselines(t).length], [0, 0, 1]);
+  // مسودة بلا تسليم: لا مرشح، ولا يُجمَّد نص حي
+  const t2 = world([]);
+  assertEquals(((await X.ensureBaselines()) as any).candidates, 0);
+  assertEquals(baselines(t2).length, 0);
+});
+
+Deno.test('ensureBaselines: يقرأ بصفحات فلا يُسقط من بعد حد الاستجابة، وتدور الدفعة فلا يحتلها من تعذّر تجميده', async () => {
+  const ids = Array.from({ length: 5 }, (_, i) => U(990100 + i));
+  const rows = Array.from({ length: X.BASELINE_PAGE + 3 }, (_, i) => ({ id: U(991000 + i), participant_id: ids[i % 5], version: i + 1, kind: 'submit', snapshot: snap('س'), created_at: '2026-10-05T00:00:00Z' }));
+  // آخر صف بعد الصفحة الأولى لمشارك سادس: لا يُرى إلا بالقراءة التالية
+  const late = U(990199);
+  rows.push({ id: U(999999), participant_id: late, version: 1, kind: 'submit', snapshot: snap('م'), created_at: '2026-10-05T00:00:00Z' });
+  world(rows);
+  const d: any = await X.ensureBaselines({ dry: true, limit: 500 });
+  assertEquals(d.candidates, 6);
+  assert(d.sources.some((s: Row) => s.participant_id === late));
+  // دفعة 2 بدوران مختلف: مجموعتان مختلفتان، فلا يُحرم من بعد الأوائل
+  const a: any = await X.ensureBaselines({ dry: true, limit: 2, rotate: 0 });
+  const b: any = await X.ensureBaselines({ dry: true, limit: 2, rotate: 1 });
+  assertEquals(a.sources.map((s: Row) => s.participant_id).some((id: string) => b.sources.map((s: Row) => s.participant_id).includes(id)), false);
+});
+
+Deno.test('النمو بلا تقييم للخط: يُرسى على أول حكم بشري على أول تسليم بالمعيار نفسه، وإلا لا نمو', () => {
+  const versions = [{ id: 'b', version: 1, kind: 'baseline', origin: 'auto', created_at: '2026-10-05T00:00:00Z' },
+    { id: 's1', version: 2, kind: 'submit', created_at: '2026-10-05T00:00:00Z' }, { id: 's2', version: 3, kind: 'submit', created_at: '2026-11-01T00:00:00Z' }];
+  const a1 = { id: 'a1', kind: 'expert', decision: 'accept', version_id: 's1', scores: ALL(1), rubric_fingerprint: 'R', created_at: '2026-10-06T00:00:00Z' };
+  const a2 = { id: 'a2', kind: 'expert', decision: 'rescore', version_id: 's2', scores: ALL(3), rubric_fingerprint: 'R', created_at: '2026-11-02T00:00:00Z' };
+  const g: any = J.growthView({ versions, assessments: [a1, a2] }, 'staff');
+  assertEquals([g.dims[0].from_n, g.dims[0].to_n, g.same_standard], [1, 3, true]);
+  assertEquals(J.growthView({ versions, assessments: [a1, { ...a2, rubric_fingerprint: 'R2' }] }, 'staff'), null);
+  assertEquals(J.growthView({ versions, assessments: [a1] }, 'staff'), null);
+});

@@ -27,7 +27,10 @@ export const hasAccess = (me, item) => !me?.access || !!me.access[item];
 
 // قسم «أثري» يُفتح حين تُفتح المرحلة التي فيها القياس البعدي (E-POST)، بالحكم نفسه الذي
 // يطبقه الخادم في requirePostOpen: الأثر طور لا مرحلة، فلا يُبحث عن مرحلة باسمه
+// وخط الأساس أول فعل: بلا قياس مبدئي مُرسل يرفض الخادم البعدي (no_baseline)، فيُقفل هنا بسببه لا بخطأ 403
+export const impactNeedsBaseline = (me) => !!me && 'baseline_submitted_at' in me && !me.baseline_submitted_at;
 export function impactOpen(me) {
+  if (impactNeedsBaseline(me)) return false;
   const stage = (me?.journey || []).find((s) => (s.items || []).some((i) => i.code === 'E-POST'));
   return !stage || stage.status !== 'locked';
 }
