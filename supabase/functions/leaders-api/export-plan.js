@@ -78,7 +78,7 @@ export function splitEligible(rows = [], format = 'approved') {
   return { ok, skipped: skipped.map((r) => ({ participant_id: r.participant_id, full_name: r.full_name, reason: 'not_approved' })) };
 }
 
-const fileSafe = (v, max = 80) => String(v ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/[\s_]+/g, ' ').trim().slice(0, max);
+export const fileSafe = (v, max = 80) => String(v ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/[\s_]+/g, ' ').trim().slice(0, max);
 export const extOf = (format) => EXT[exportFormat(format)];
 
 /** اسم ملف المبادرة: الإطار (الدفعة أو الجهة)_رقم الوثيقة_الاسم_الصيغة[_بطاقة].الامتداد، والشرطة السفلية فاصل لا يرد في الأجزاء */

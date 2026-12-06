@@ -1,0 +1,89 @@
+// @vitest-environment jsdom
+// «تنزيل الوثائق (ZIP)» من القائمة (تصور ZIP 2026-12-06، المرحلة 2): النطاق والتأكيد وسطر التدقيق والتشغيل
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+let reply = {};
+const calls = [];
+vi.mock('./leaders.js', async (orig) => ({
+  ...(await orig()),
+  date: (x) => String(x || ''),
+  L: vi.fn((action, body) => { calls.push([action, body]); return Promise.resolve(typeof reply[action] === 'function' ? reply[action](body) : reply[action] ?? { success: true }); }),
+}));
+const asked = [];
+vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: () => {}, confirm: (m, o) => { asked.push([m, o]); return Promise.resolve(true); }, prompt: () => Promise.resolve('') }) }));
+const ran = [];
+vi.mock('../../src/lib/brand/unified-export.js', () => ({ runBundle: vi.fn(async (o) => { ran.push(o); for (const r of o.rows) await o.fetchDoc(r); return { saved: ['A.zip'], failed: [{ participant_id: o.rows[0].participant_id, full_name: o.rows[0].full_name, message: 'تعذّر' }], cancelled: false, files: o.rows.length - 1 }; }) }));
+const { default: Capstones } = await import('./screens/Capstones.jsx');
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+let host, root;
+const flush = async () => { for (let i = 0; i < 10; i += 1) await act(async () => { await Promise.resolve(); }); };
+const STAGES = { not_started: 0, card: 0, chapters: 0, submitted: 0, returned: 0, accepted: 120, sponsor: 0, approved: 0 };
+const page = () => ({
+  success: true, total: 120, page: 1, per: 50, counts: { stages: STAGES, flags: {} }, facets: { orgs: [], cohorts: [], reviewers: [] },
+  rows: [1, 2, 3].map((n) => ({ participant_id: `p${n}`, full_name: `قائد ${n}`, status: 'accepted', initiative_stage: 'accepted', initiative: `مبادرة ${n}` })),
+});
+
+beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); localStorage.clear(); sessionStorage.clear(); window.location.hash = '#/leaders/capstones?view=accepted'; calls.length = 0; asked.length = 0; });
+afterEach(() => { act(() => root.unmount()); host.remove(); reply = {}; });
+
+
+const bundleRows = (ids) => ids.map((id, i) => ({ participant_id: id, full_name: `قائد ${id}`, organization: 'جهة', status: i === 0 ? 'accepted' : 'approved', doc_status: i === 0 ? 'preview' : 'approved' }));
+const btn = () => host.querySelector('[data-testid="docs-bundle"]');
+const q = (id) => document.querySelector(`[data-testid="${id}"]`);
+
+describe('حزمة الوثائق', () => {
+  it('بلا تحديد: «وثائق كل النتائج (120)»، والعدد بالفلاتر ثم التأكيد بالمستثنى، ثم سطر تدقيق واحد والوثائق', async () => {
+    ran.length = 0;
+    reply['admin.capstones'] = page;
+    reply['admin.docs-bundle'] = (b) => ({ success: true, rows: bundleRows(['p1', 'p2', 'p3']), total: 3, truncated: false, cap: 2000 });
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    expect(btn().textContent).toBe('وثائق كل النتائج (120)');
+    await act(async () => btn().click());
+    await act(async () => q('docs-bundle-count').click());
+    await flush();
+    const dry = calls.filter(([a]) => a === 'admin.docs-bundle');
+    expect(dry[0][1]).toMatchObject({ dry: true, filters: { stage: 'accepted' }, template: { format: 'approved', layout: 'org' } });
+    expect(dry[0][1].ids).toBeUndefined();
+    expect(q('docs-bundle-confirm').textContent).toContain('سيُنزَّل 2 وثيقة، ويُستثنى 1 غير معتمدة');
+    await act(async () => q('docs-bundle-go').click());
+    await flush();
+    const real = calls.filter(([a]) => a === 'admin.docs-bundle');
+    expect(real).toHaveLength(2);
+    expect(real[1][1].dry).toBe(false);
+    expect(ran[0].rows.map((r) => r.participant_id)).toEqual(['p2', 'p3']);
+    expect(calls.filter(([a]) => a === 'admin.doc-export').map(([, b]) => b.participant_id)).toEqual(['p2', 'p3']);
+    expect(q('docs-bundle-failed').textContent).toContain('قائد p2');
+    await act(async () => q('docs-bundle-retry').click());
+    await flush();
+    expect(ran[1].rows.map((r) => r.participant_id)).toEqual(['p2']);
+    expect(calls.filter(([a]) => a === 'admin.docs-bundle')).toHaveLength(2);
+  });
+
+  it('صفان محددان: «وثائق المحدد (2)» والطلب بمعرّفاتهما', async () => {
+    reply['admin.capstones'] = page;
+    reply['admin.docs-bundle'] = (b) => ({ success: true, rows: bundleRows(b.ids), total: b.ids.length, truncated: false, cap: 2000 });
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    const picks = host.querySelectorAll('[data-testid="bulk-pick"]');
+    await act(async () => { picks[0].click(); });
+    await act(async () => { picks[1].click(); });
+    expect(btn().textContent).toBe('وثائق المحدد (2)');
+    await act(async () => btn().click());
+    await act(async () => q('docs-bundle-count').click());
+    await flush();
+    expect(calls.find(([a]) => a === 'admin.docs-bundle')[1]).toMatchObject({ ids: ['p1', 'p2'], dry: true });
+  });
+
+  it('القارئ لا يرى نسخة المالك ولا Word', async () => {
+    reply['admin.capstones'] = page;
+    await act(async () => root.render(<Capstones canWrite={false} onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    await act(async () => btn().click());
+    expect(q('docs-bundle-format').textContent).not.toContain('Word');
+    expect(q('docs-bundle-format').textContent).not.toContain('نسخة المالك');
+  });
+});
