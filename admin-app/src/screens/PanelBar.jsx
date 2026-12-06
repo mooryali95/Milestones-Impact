@@ -2,7 +2,8 @@
 // شريط لجنة التحكيم في قائمة المبادرات (التصور 2026-12-06، المرحلة الثانية)
 // ════════════════════════════════════════════════════════════════
 // يظهر وحده حين تُصفّى القائمة بدفعة لجنتها مفعّلة (panelInScope)، فلا يتغير شيء لمن لا لجنة عنده: سطر الحالة وعدّ البنود بحالتها،
-// و«أسند المحددة للجنة» أو «وزّع كل الدفعة» بمعاينة أولًا ثم تطبيق (admin.panel-assign، نافذة التحديد نفسها في القائمة).
+// و«أسند المحددة للجنة» أو «وزّع كل الدفعة» بمعاينة أولًا ثم تطبيق (admin.panel-assign، نافذة التحديد نفسها في القائمة)،
+// و«ألغِ إسناد المحددة» بعدّ ما يُعاد أولًا (admin.panel-unassign): القائم يعود إلى المجمع، وما سُلّم يبقى.
 import React, { useEffect, useState } from 'react';
 import { L } from '../leaders.js';
 import { useUI } from '../ui.jsx';
@@ -29,6 +30,20 @@ export default function PanelBar({ cohortId, sel, canWrite, onDone }) {
     if (!r.success) return toast(r.message);
     setPlan(r);
   };
+  const unassign = async () => {
+    setBusy(true);
+    const r = await L('admin.panel-unassign', { cohort_id: cohortId, participant_ids: ids, dry_run: true });
+    setBusy(false);
+    if (!r.success) return toast(r.message);
+    if (!r.open) return toast('لا إسناد قائم على المحددة');
+    if (!(await confirm(`يعود ${r.open} إسنادًا قائمًا على ${r.items} مبادرة إلى المجمع، وما سُلّم يبقى. متابعة؟`, { ok: 'ألغِ الإسناد' }))) return;
+    setBusy(true);
+    const w = await L('admin.panel-unassign', { cohort_id: cohortId, participant_ids: ids, dry_run: false });
+    setBusy(false);
+    if (!w.success) return toast(w.message);
+    toast(`أُعيد ${w.released} إسنادًا إلى المجمع`);
+    setPlan(null); await load(); onDone?.();
+  };
   const apply = async () => {
     if (!(await confirm(`يُسند ${plan.plan.length} تحكيمًا كما في المعاينة. متابعة؟`, { ok: 'أسند' }))) return;
     setBusy(true);
@@ -46,6 +61,7 @@ export default function PanelBar({ cohortId, sel, canWrite, onDone }) {
         <div className="la-row">
           <button type="button" className="btn-sm" disabled={busy || d.accepted < 1} data-testid="panel-bar-preview" onClick={preview}>
             {ids?.length ? `أسند المحددة (${ids.length}) للجنة — معاينة` : 'وزّع وثائق الدفعة على اللجنة — معاينة'}</button>
+          {ids?.length > 0 && <button type="button" className="btn-sm ghost" disabled={busy} data-testid="panel-bar-unassign" onClick={unassign}>ألغِ إسناد المحددة ({ids.length})</button>}
         </div>
       )}
       {plan && (

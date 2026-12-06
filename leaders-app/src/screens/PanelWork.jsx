@@ -13,13 +13,15 @@ import { PanelJudgeForm, PanelSummaryForm } from './CapstoneReview.jsx';
 const F = PANEL_AR.filters;
 
 function CallCard({ c, brief, onOp, busy }) {
-  const [open, setOpen] = useState(false);
+  // الموجز مفتوح لمن ينتظر إقراره: التسليم محجوب في الخادم حتى يُقر (xp.panel-submit ← brief_ack)
+  const [open, setOpen] = useState(!!c.can?.ack);
   return (
     <div className="xpp-torate stack" style={{ gap: 6 }} data-testid="panel-call">
       <div className="row between wrap">
         <span><b>{PANEL_AR.callTitle(c.cohort)}</b> <small className="muted">· {c.status ? PANEL_AR.member[c.status] : PANEL_AR.callState[c.state]}{c.waiting ? ` · ${PANEL_AR.waiting}` : ''}</small></span>
       </div>
       <p className="small muted">{c.line}</p>
+      {c.can?.ack && <p className="small" role="status" data-testid="panel-brief-needed"><b>{PANEL_AR.briefNeeded}</b></p>}
       <div className="row wrap">
         {['volunteer', 'accept_invite', 'withdraw', 'decline'].filter((k) => c.can[k]).map((k) => (
           <button key={k} type="button" className={`btn sm${k === 'withdraw' || k === 'decline' ? ' ghost' : ''}`} disabled={busy} onClick={() => onOp(c.cohort_id, k)}>{PANEL_AR.ops[k]}</button>

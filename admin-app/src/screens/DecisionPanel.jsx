@@ -98,7 +98,7 @@ export function PanelBlock({ id, canWrite, onReload }) {
   const res = p.result;
   return (
     <div className="dec-card" data-testid="dec-panel" data-state={p.state || ''}>
-      <p><b>لجنة التحكيم:</b> {PANEL_STATE_AR[p.state] || '—'}</p>
+      <p><b>لجنة التحكيم:</b> {p.unassigned ? 'لم يُسند إلى محكّم بعد' : PANEL_STATE_AR[p.state] || '—'}</p>
       <ul className="small">{p.judges.map((j) => (
         <li key={j.id} data-testid="dec-panel-judge">{j.name}: أُسند {date(j.assigned_at)} · {j.opened_at ? `فُتح ${date(j.opened_at)}` : 'لم يُفتح'}
           {j.submitted_at ? ` · سلّم ${date(j.submitted_at)} · ${j.score ?? '—'}` : j.status === 'released' ? ' · أُعيد للمجمع' : j.late ? ' · متأخر' : ` · يستحق ${date(j.due_date)}`}
@@ -115,16 +115,18 @@ export function PanelBlock({ id, canWrite, onReload }) {
           {p.enabled && p.pool?.length > 0 && !res && (
             <div className="la-row">
               <select className="la-input" aria-label="أسند إلى محكّم" value={pick} onChange={(e) => setPick(e.target.value)}>
-                <option value="">أسند إلى محكّم آخر…</option>
+                <option value="">{p.unassigned ? 'أسند إلى محكّم…' : 'أسند إلى محكّم آخر…'}</option>
                 {p.pool.map((e) => <option key={e.id} value={e.id}>{e.full_name}{e.advisor ? ' (المرشد: يلزم سبب)' : ''}</option>)}
               </select>
               <button type="button" className="btn-sm ghost" disabled={!pick || !!busy}
                 onClick={() => act('assign', 'admin.panel-assign', { cohort_id: p.cohort_id, mode: 'manual', participant_id: id, expert_id: pick, dry_run: false, ...(p.pool.find((e) => e.id === pick)?.advisor ? { allow_advisor: true, reason: reason.trim() } : {}) }, 'يُسند التحكيم إلى المحكّم المختار. متابعة؟', 'أُسند')}>أسند</button>
             </div>
           )}
-          <label>السبب (عشرة أحرف على الأقل، للإغلاق والتجاوز)
+          {(!p.unassigned || p.pool?.find((e) => e.id === pick)?.advisor) && (
+          <label>{p.unassigned ? 'سبب إسناد المرشد (عشرة أحرف على الأقل)' : 'السبب (عشرة أحرف على الأقل، للإغلاق والتجاوز)'}
             <textarea className="la-input" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
-          </label>
+          </label>)}
+          {!p.unassigned && <>
           <div className="la-row">
             {!res && <button type="button" className="btn-sm" disabled={short || !!busy}
               onClick={() => act('close', 'admin.panel-close', { participant_id: id, reason: reason.trim() }, 'تُغلق اللجنة الآن وتُجمَّع النتيجة مما سُلّم، ويعود المفتوح إلى المجمع. متابعة؟', 'أُغلقت النتيجة')}>أغلق الآن</button>}
@@ -132,6 +134,7 @@ export function PanelBlock({ id, canWrite, onReload }) {
             <button type="button" className="btn-sm ghost" disabled={short || score === '' || !!busy}
               onClick={() => act('override', 'admin.panel-close', { participant_id: id, reason: reason.trim(), override: Number(score) }, 'تُسجَّل درجة الإدارة بديلًا عن نتيجة اللجنة، ولا تدخل المتوسط. متابعة؟', 'سُجّل التجاوز')}>تجاوز</button>
           </div>
+          </>}
         </div>
       )}
     </div>
