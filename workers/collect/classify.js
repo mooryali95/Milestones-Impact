@@ -6,30 +6,14 @@
 // القوائم مصدر واحد هنا بتاريخ مراجعة؛ تغييرها يرفع RULE_VERSION فيُعرف ما صُنّف بأي قواعد. المراجعة شهرية.
 // الحد المعلن: وكيل يشغّل متصفحًا حقيقيًا أو بوت متقن يقلّد الإنسان لا يُكشف بيقين، فالفئة تقدير معلن الثقة.
 
-export const RULE_VERSION = '2026-11-29.2';
+export const RULE_VERSION = '2026-12-06.1';
 
-// وكلاء الذكاء الاصطناعي المعلنون (Google-Extended وApplebot-Extended رمزا robots.txt لا يظهران في UA، فليسا هنا): [نمط، الاسم، النوع] — training تدريب، search فهرسة للبحث والإجابة، user وكيل نيابة عن مستخدم
-export const AI_AGENTS = Object.freeze([
-  [/GPTBot/i, 'GPTBot', 'training'],
-  [/ChatGPT-User/i, 'ChatGPT-User', 'user'],
-  [/OAI-SearchBot/i, 'OAI-SearchBot', 'search'],
-  [/ClaudeBot/i, 'ClaudeBot', 'training'],
-  [/Claude-User/i, 'Claude-User', 'user'],
-  [/Claude-SearchBot/i, 'Claude-SearchBot', 'search'],
-  [/anthropic-ai/i, 'anthropic-ai', 'training'],
-  [/PerplexityBot/i, 'PerplexityBot', 'search'],
-  [/Perplexity-User/i, 'Perplexity-User', 'user'],
-  [/Google-CloudVertexBot/i, 'Google-CloudVertexBot', 'user'],
-  [/CCBot/i, 'CCBot', 'training'],
-  [/Bytespider/i, 'Bytespider', 'training'],
-  [/meta-externalagent/i, 'meta-externalagent', 'training'],
-  [/meta-externalfetcher/i, 'meta-externalfetcher', 'user'],
-  [/MistralAI-User/i, 'MistralAI-User', 'user'],
-  [/cohere-ai/i, 'cohere-ai', 'training'],
-  [/DuckAssistBot/i, 'DuckAssistBot', 'search'],
-  [/YouBot/i, 'YouBot', 'search'],
-  [/Amazonbot/i, 'Amazonbot', 'search'],
-]);
+// وكلاء الذكاء الاصطناعي المعلنون وسياسة robots لكل منهم: مولّدان من shared/ai-crawlers.json (المصدر الواحد مع robots.txt)
+// في ai-agents.js بـ python3 shared/build-css.py. Amazonbot تدريب (لا بحث)، وDiffbot تدريب (2026-12-06.1).
+import { AI_AGENTS, ROBOTS_POLICY } from './ai-agents.js';
+export { AI_AGENTS, ROBOTS_POLICY };
+/** سياسة robots.txt للاسم: allow أو disallow أو null لاسم خارج القائمة */
+export const robotsPolicy = (name) => ROBOTS_POLICY[name] || null;
 
 // البوتات المعلنة (محركات البحث ومعاينات الروابط وأدوات المراقبة): [نمط، الاسم]. معاينة واتساب UA يبدأ بـ WhatsApp/ بلا Mozilla،
 // أما متصفح واتساب المدمج فـ UA متصفح حقيقي فيه WhatsApp داخله، فلا يلتقطه هذا النمط
@@ -198,6 +182,19 @@ export function dwellBucket(ms) {
 // ── التحقق من الحمولة: قائمة مغلقة للمواقع والأحداث، وأطوال محدودة. ما لا يطابق يُرفض بسبب مسمى ──
 export const SITES = Object.freeze(['mi-home', 'mi-matrix', 'mi-leaders']);
 export const EVENTS = Object.freeze(['view', 'engage', 'cta_click', 'pricing_view', 'signup_start', 'signup_done', 'contact']);
+// المسار بلا استعلام. والوسم يُحذف إلا مسار شاشة تطبيق الصفحة الواحدة ('#/tools' في مصفوفة التأثير، كما يرسله miTrackView
+// وكما في صفوف المسار القديم)، فيبقى مقيدًا بطوله ومنقّى من غير حروف المسار؛ وأي وسم آخر ('#frag') يُقطع
+const FRAG_BAD = /[^\p{L}\p{N}\-._~/%:@!$&()*+,;=]/gu;
+export function cleanPath(path) {
+  const s = String(path || '');
+  const i = s.indexOf('#');
+  const main = (i < 0 ? s : s.slice(0, i)).split('?')[0] || '/';
+  const frag = i < 0 ? '' : s.slice(i + 1).split('?')[0];
+  if (!frag.startsWith('/')) return main;
+  const f = frag.replace(FRAG_BAD, '').slice(0, 200);
+  return `${main}#${f}`;
+}
+
 export function validate(p) {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return { reason: 'bad_json' };
   const site = String(p.site || '');
@@ -216,7 +213,7 @@ export function validate(p) {
   const lang = p.lang == null ? null : clip(p.lang, 35).replace(/[^A-Za-z0-9-]/g, '') || null;
   return {
     ok: {
-      site, event, path: path.split('#')[0].split('?')[0] || '/', visit_id: visit,
+      site, event, path: cleanPath(path), visit_id: visit,
       title: p.title == null ? null : clip(p.title, 200), referrer, lang,
       vw: Math.max(0, Math.min(10000, Number(p.vw) || 0)),
       webdriver: p.wd === true, noLanguages: p.nl === true, interacted: p.ia === true,

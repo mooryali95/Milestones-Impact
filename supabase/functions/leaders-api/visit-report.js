@@ -4,9 +4,14 @@
 // قرار المالك «العمود الأوسط» 2026-11-29. admin.visits (system.ts) يتحقق هنا من كل مرشح بقائمة مغلقة أو نمط، فلا يصل
 // analytics_report إلا ما يُعرف، ثم يدمج كل خلية أقل من K_MIN زيارات في «أخرى» قبل أن تغادر الخادم، فلا يُستنتج فرد من تقاطع المرشحات.
 
+import { SITES as SITE_URLS } from '../_shared/sites.js';
+
 export const K_MIN = 5;
 export const OTHER = '__other__';
 export const VISIT_SITES = Object.freeze(['mi-home', 'mi-matrix', 'mi-leaders']);
+// عنوان كل موقع مقيس من مصدر العناوين الواحد (_shared/sites.js). المضيفات نفسها في HOSTS بالسكربت وفي routes وALLOWED_ORIGINS
+// للجامع، ويحرس تطابقها tests/home/site-collect.test.js
+export const VISIT_SITE_URLS = Object.freeze({ 'mi-home': SITE_URLS.mi, 'mi-matrix': SITE_URLS.matrix, 'mi-leaders': SITE_URLS.leaders });
 export const VISIT_CLASSES = Object.freeze(['human', 'verified_bot', 'declared_bot', 'ai_agent', 'suspected_bot', 'unknown']);
 // الافتراضي: بشري أو غير مصنف. صفوف المسار القديم كلها unknown، فمرشح human وحده يصفّر اللوحة قبل تفعيل الجامع وفي النافذة الانتقالية
 export const LIKELY_HUMAN = 'likely_human';
@@ -17,6 +22,9 @@ export const MAX_DAYS = 395; // 13 شهرًا: مدة الخام
 const DAY = 864e5;
 const RIYADH = 3 * 3600e3;
 
+const low = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : v);
+const UTM_RE = /^[\p{L}\p{N}._ -]{1,100}$/u;
+const PATH_RE = (n) => new RegExp(`^\\/(?:[^\\s%]|%[0-9A-Fa-f]{2}){0,${n}}$`, 'u');
 const pick = (v, list) => (typeof v === 'string' && list.includes(v) ? v : null);
 const pat = (v, re, n = 100) => (typeof v === 'string' && v.length <= n && re.test(v) ? v : null);
 
@@ -33,9 +41,14 @@ export function visitFilters(b = {}, now = Date.now()) {
   let days = Math.min(MAX_DAYS, Math.max(1, Math.round(Number(b.days) || 30)));
   let to = end, from = end - days * DAY;
   const dOk = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
-  if (dOk(b.from) && dOk(b.to) && b.from <= b.to) {
-    const f = Date.parse(`${b.from}T00:00:00Z`) - RIYADH, t = Date.parse(`${b.to}T00:00:00Z`) - RIYADH + DAY;
-    if (f >= end - MAX_DAYS * DAY && t <= end) { from = f; to = t; days = Math.round((t - f) / DAY); }
+  // المدى المخصص المرفوض (خارج MAX_DAYS أو بعد اليوم أو مقلوب) يُعاد في dropped باسم range، فلا يُعنون بما لم يُطبق
+  let rangeRefused = false;
+  if (b.from || b.to) {
+    rangeRefused = true;
+    if (dOk(b.from) && dOk(b.to) && b.from <= b.to) {
+      const f = Date.parse(`${b.from}T00:00:00Z`) - RIYADH, t = Date.parse(`${b.to}T00:00:00Z`) - RIYADH + DAY;
+      if (f >= end - MAX_DAYS * DAY && t <= end) { from = f; to = t; days = Math.round((t - f) / DAY); rangeRefused = false; }
+    }
   }
   const cls = b.class === 'all' ? null : (pick(b.class, VISIT_CLASSES) || LIKELY_HUMAN);
   const conf = Number(b.min_conf);
@@ -44,11 +57,13 @@ export function visitFilters(b = {}, now = Date.now()) {
     class: cls,
     min_conf: Number.isInteger(conf) && conf > 0 && conf <= 100 ? conf : null,
     channel: pick(b.channel, VISIT_CHANNELS),
-    source: pat(typeof b.source === 'string' ? b.source.toLowerCase() : b.source, /^[a-z0-9._-]{1,100}$/),
-    medium: pat(b.medium, /^[a-z0-9._ -]{1,100}$/),
-    campaign: pat(b.campaign, /^[a-z0-9._ -]{1,100}$/),
-    path: pat(b.path, /^\/[^\s%]{0,200}$/, 200),
-    landing: pat(b.landing, /^\/[^\s%]{0,500}$/, 500),
+    // المصدر والوسيط والحملة بأحرف صغيرة كما يخزنها الجامع (cleanUtm)، فالمرشح بالأحرف الكبيرة أو بالعربية يطابق ما خُزن
+    source: pat(low(b.source), /^[\p{L}\p{N}._-]{1,100}(?::\d{1,5})?$/u, 106),
+    medium: pat(low(b.medium), UTM_RE),
+    campaign: pat(low(b.campaign), UTM_RE),
+    // المسار بحروفه كما خُزن: عربي، ومُرمَّز بالنسبة (%D8%A7)، ومسار شاشة '#/' في المصفوفة؛ والنسبة المنفردة مرفوضة
+    path: pat(b.path, PATH_RE(200), 200),
+    landing: pat(b.landing, PATH_RE(500), 500),
     device: pick(b.device, VISIT_DEVICES),
     browser: pat(b.browser, /^[A-Za-z][A-Za-z ]{1,39}$/, 40),
     os: pat(b.os, /^[A-Za-z][A-Za-z]{1,19}$/, 20),
@@ -57,10 +72,19 @@ export function visitFilters(b = {}, now = Date.now()) {
     lang: pat(b.lang, /^[a-z]{2,3}$/, 3),
     event: pick(b.event, VISIT_EVENTS),
   };
-  // بادئة المسار حرفية: تُهرَّب _ و\ في SQL (analytics_report)، فلا تُحذف هنا ولا يتغير معناها
+  // بادئة المسار: تُهرَّب _ و\ في SQL (analytics_report)، و% لا تُهرَّب بعد، فالمسار المرمّز بالنسبة مطابقته تقريبية
+  // (تقولها رقيقته) حتى يهرّبها ترحيل المتابعة المؤجل
   const filters = Object.fromEntries(Object.entries(f).filter(([, v]) => v != null));
+  // ما طُلب ولم يُقبل يُعاد مسمًّى، فلا تبدو اللوحة مرشحة بما لم يُطبق (الرقيقة تقول «تعذّر تطبيق مرشح»)
+  const dropped = Object.keys(f).filter((k) => {
+    const raw = b[k];
+    if (raw == null || raw === '') return false;
+    if (k === 'class') return raw !== 'all' && f.class !== raw;
+    return f[k] == null;
+  }).map((k) => ({ key: k, value: String(b[k]).slice(0, 120) }));
+  if (rangeRefused) dropped.push({ key: 'range', value: `${String(b.from ?? '').slice(0, 10)} إلى ${String(b.to ?? '').slice(0, 10)}` });
   const elapsed = Math.max(0, Math.min(now, to) - from);
-  return { days, from: new Date(from).toISOString(), to: new Date(to).toISOString(), prevFrom: new Date(from - (to - from)).toISOString(), prevTo: new Date(from - (to - from) + elapsed).toISOString(), filters };
+  return { days, from: new Date(from).toISOString(), to: new Date(to).toISOString(), prevFrom: new Date(from - (to - from)).toISOString(), prevTo: new Date(from - (to - from) + elapsed).toISOString(), filters, dropped };
 }
 
 /**
@@ -104,6 +128,21 @@ export function kDaily(rows, key = 'visits', k = K_MIN, cols = ['visits', 'views
 /** يخفي الأعداد الأقل من k في صفوف الفئات (بلا دمج: الفئات قائمة مغلقة معروفة) */
 const kCells = (rows, key = 'visits', k = K_MIN) => (rows || []).map((r) => (Number(r[key] || 0) > 0 && Number(r[key]) < k ? { ...r, [key]: null, views: null, avg_conf: null, small: true } : r));
 
+/**
+ * زيارات الفترة السابقة لكل قيمة في القنوات والمصادر والحملات والهبوط والصفحات: ما بلغ k وحده، فالمخفي في الفترة السابقة
+ * لا مقارنة له (ولا يُستنتج من غيابه أنه صفر)، والمخفي في الجارية لا يعرض العميل تغيرًا له. الصفحة بمفتاح site\u0000path.
+ */
+export function prevBy(prev = {}, k = K_MIN) {
+  const map = (rows, key = (r) => r.label) => Object.fromEntries((rows || []).filter((r) => Number(r.visits || 0) >= k && key(r) != null && key(r) !== OTHER).map((r) => [key(r), Number(r.visits)]));
+  const dims = {};
+  for (const r of prev.dims || []) (dims[r.dim] ||= []).push({ label: r.label ?? '', visits: Number(r.visits || 0) });
+  if (!prev.dims && !prev.pages && !prev.landing) return null;
+  return {
+    channel: map(dims.channel), source: map(dims.source), campaign: map(dims.campaign),
+    landing: map(prev.landing), pages: map(prev.pages, (r) => `${r.site}\u0000${r.path}`),
+  };
+}
+
 /** التقرير كما يغادر الخادم: الجداول بعد k، والأبعاد مجمعة بالبعد، والمقارنة بالفترة السابقة */
 export function shapeReport(cur = {}, prev = {}, meta = {}) {
   const dims = {};
@@ -114,7 +153,7 @@ export function shapeReport(cur = {}, prev = {}, meta = {}) {
   const pages = kMerge((cur.pages || []).map((p) => ({ ...p, label: `${p.site}\u0000${p.path}` }))).map((p) => (p.label === OTHER ? p : { site: p.site, path: p.path, views: p.views, visits: p.visits }));
   return {
     success: true, ...meta, k: K_MIN,
-    totals, prev: kTotals(prev.totals || {}),
+    totals, prev: kTotals(prev.totals || {}), prev_by: prevBy(prev), prev_daily: kDaily(prev.daily),
     daily: kDaily(cur.daily),
     pages,
     landing: kMerge(cur.landing),

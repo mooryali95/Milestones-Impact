@@ -118,8 +118,9 @@ describe('الواجهة: حالة الرابط والمقارنة والتصد�
   });
   it('التصدير تجميعي بلا visit_id ولا تجزئة', () => {
     const rows = reportRows({ totals: { visits: 9, views: 12 }, daily: [{ day: '2026-11-29', visits: 9, views: 12 }], dims: { source: [{ label: 'google.com', visits: 9 }] }, pages: [], classes: [{ label: 'human', visits: 9, views: 12 }] });
-    expect(rows[0]).toEqual({ section: 'الإجمالي', dim: '', label: 'الزيارات والمشاهدات', visits: 9, views: 12 });
-    expect(rows.map((r) => r.section)).toEqual(['الإجمالي', 'يوميًا', 'الجمهور والاكتساب', 'الفئات']);
+    expect(rows[0]).toEqual({ section: 'الإجمالي', dim: '', label: 'الزيارات والمشاهدات', visits: 9, views: 12, prev: '' });
+    // بترتيب التبويبات: الإجمالي وعمق التصفح، ثم الأيام والفئات، ثم الاكتساب (المرحلة 2)
+    expect(rows.map((r) => r.section)).toEqual(['الإجمالي', 'الإجمالي', 'يوميًا', 'من الزائر', 'الاكتساب']);
     // الخلية المخفية «أقل من 5» لا صفر، والفترة السابقة صف، والمرشحات مكتوبة في العنوان الفرعي والفئة الافتراضية صراحة
     const r2 = reportRows({ totals: { visits: null, small: true }, prev: { visits: 9, views: 9 }, dims: {} });
     expect(r2[0].visits).toBe('أقل من 5');
@@ -154,5 +155,39 @@ describe('الصفحة والسياسة', () => {
   it('لوحة الإدارة لا تُقاس، وتطبيق القادة يُقاس', () => {
     expect(read('admin-app/index.html')).not.toContain('analytics.js');
     expect(read('leaders-app/index.html')).toContain('data-site="mi-leaders" data-spa');
+  });
+});
+
+describe('المرحلة 2: مرشحات صادقة ونافذة المقارنة والسابقة بالبعد', () => {
+  it('المسار العربي والمرمَّز بالنسبة ومسار الشاشة #/ مقبولة، والنسبة المنفردة مرفوضة', () => {
+    expect(visitFilters({ path: '/برامج' }, NOW).filters.path).toBe('/برامج');
+    expect(visitFilters({ path: '/%D8%A8%D8%B1' }, NOW).filters.path).toBe('/%D8%A8%D8%B1');
+    expect(visitFilters({ landing: '/#/tools' }, NOW).filters.landing).toBe('/#/tools');
+    expect(visitFilters({ path: '/a%zz' }, NOW).filters.path).toBeUndefined();
+  });
+  it('الحملة بالعربية أو بالأحرف الكبيرة تُقبل بأحرف صغيرة كما يخزنها الجامع، والمصدر بمنفذ', () => {
+    const f = visitFilters({ campaign: 'Ramadan-2027', medium: 'رسائل', source: 'LocalHost:8080' }, NOW).filters;
+    expect(f).toMatchObject({ campaign: 'ramadan-2027', medium: 'رسائل', source: 'localhost:8080' });
+    expect(visitFilters({ campaign: 'حملة رمضان' }, NOW).filters.campaign).toBe('حملة رمضان');
+  });
+  it('المرشح المرفوض يُعاد مسمًّى في dropped ولا يُطبق', () => {
+    const q = visitFilters({ country: 'sa', path: '/ok', class: 'bogus', site: '' }, NOW);
+    expect(q.filters.country).toBeUndefined();
+    expect(q.dropped).toEqual([{ key: 'class', value: 'bogus' }, { key: 'country', value: 'sa' }]);
+    expect(visitFilters({ class: 'all' }, NOW).dropped).toEqual([]);
+  });
+  it('prev_by: السابقة لكل قناة ومصدر وحملة وهبوط وصفحة، وما دون k في السابقة بلا مقارنة', () => {
+    const out = shapeReport({ totals: { visits: 50 } }, {
+      totals: { visits: 40 },
+      dims: [{ dim: 'channel', label: 'search', visits: 20 }, { dim: 'channel', label: 'ai', visits: 3 }, { dim: 'campaign', label: 'c1', visits: 6 }, { dim: 'source', label: 'google.com', visits: 9 }],
+      landing: [{ label: '/', visits: 12 }, { label: '/x', visits: 2 }],
+      pages: [{ site: 'mi-home', path: '/', visits: 30, views: 40 }, { site: 'mi-home', path: '/y', visits: 4, views: 4 }],
+    }, { prevFrom: 'a', prevTo: 'b' });
+    expect(out.prev_by).toEqual({
+      channel: { search: 20 }, source: { 'google.com': 9 }, campaign: { c1: 6 },
+      landing: { '/': 12 }, pages: { 'mi-home\u0000/': 30 },
+    });
+    expect(out).toMatchObject({ prevFrom: 'a', prevTo: 'b' });
+    expect(shapeReport({ totals: { visits: 5 } }, { totals: { visits: 5 } }).prev_by).toBeNull();
   });
 });
