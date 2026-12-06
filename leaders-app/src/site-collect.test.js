@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
-import { buildRow, classify, cleanUtm, dailyVisitor, deviceClass, dwellBucket, inAppOf, netType, parseBrowser, parseOs, rateKey, riyadhDay, RULE_VERSION, validate } from '../../workers/collect/classify.js';
+import { buildRow, classify, netKey, cleanUtm, dailyVisitor, deviceClass, dwellBucket, inAppOf, netType, parseBrowser, parseOs, rateKey, riyadhDay, RULE_VERSION, validate } from '../../workers/collect/classify.js';
 import { REJ_MAX_KEYS, handle, kvSalt, rejections, saltCache } from '../../workers/collect/index.js';
 
 const root = join(__dirname, '../..');
@@ -391,5 +391,30 @@ describe('ترحيل 20261130100000_site_analytics_edge', () => {
     await db.exec("insert into public.page_views (site, path, visit_id, source) values ('mi-home', '/', 'edge1', 'edge')");
     const ids = (await db.query("select visit_id from public.page_views where visit_id in ('drop', 'edge1')")).rows.map((x) => x.visit_id);
     expect(ids).toEqual(['edge1']);
+  });
+});
+
+describe('T-18: مفتاح الحد للشبكة', () => {
+  it('IPv6 بالبادئة /64: تبديل العنوان داخلها لا يغيّر المفتاح', async () => {
+    expect(netKey('2001:db8:1:2:aaaa::1')).toBe('2001:db8:1:2::/64');
+    expect(netKey('2001:0db8:0001:0002:ffff:ffff:ffff:ffff')).toBe('2001:db8:1:2::/64');
+    expect(netKey('2001:db8::5')).toBe('2001:db8:0:0::/64');
+    expect(await rateKey('2001:db8:1:2::a', 's')).toBe(await rateKey('2001:db8:1:2:9:8:7:6', 's'));
+    expect(await rateKey('2001:db8:1:2::a', 's')).not.toBe(await rateKey('2001:db8:1:3::a', 's'));
+  });
+  it('IPv4 بعنوانه، والمعيّن في IPv6 كعنوانه', async () => {
+    expect(netKey('198.51.100.9')).toBe('198.51.100.9');
+    expect(netKey('::ffff:198.51.100.9')).toBe('198.51.100.9');
+    expect(await rateKey('198.51.100.9', 's')).not.toBe(await rateKey('198.51.100.10', 's'));
+  });
+});
+
+describe('T-18: سقف عام لصفوف الحافة', () => {
+  const sql = read('supabase/migrations/20261206150000_site_analytics_edge_cap.sql');
+  it('الحارس لا يستثني صفوف edge بلا سقف، ويعدّ المرفوض', () => {
+    expect(sql).not.toMatch(/if new\.source = 'edge' then return new; end if;/);
+    expect(sql).toMatch(/nm > 1000 or nd > 60000/);
+    expect(sql).toMatch(/analytics_reject\('over_cap'/);
+    expect(sql).toMatch(/'over_cap'\)\)/);
   });
 });

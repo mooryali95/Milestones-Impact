@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261206140000_leaders_capstone_benefit_plan
+-- as-of migration: 20261206150000_site_analytics_edge_cap
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -2958,7 +2958,7 @@ create table if not exists public.analytics_rejections (
   site text default ''::text not null,
   n integer default 0 not null,
   constraint analytics_rejections_n_check CHECK ((n >= 0)),
-  constraint analytics_rejections_reason_check CHECK ((reason = ANY (ARRAY['bad_origin'::text, 'rate_limited'::text, 'too_large'::text, 'bad_json'::text, 'bad_site'::text, 'bad_event'::text, 'bad_path'::text, 'bad_visit'::text, 'db_error'::text]))),
+  constraint analytics_rejections_reason_check CHECK ((reason = ANY (ARRAY['bad_origin'::text, 'rate_limited'::text, 'too_large'::text, 'bad_json'::text, 'bad_site'::text, 'bad_event'::text, 'bad_path'::text, 'bad_visit'::text, 'db_error'::text, 'over_cap'::text]))),
   constraint analytics_rejections_site_check CHECK ((char_length(site) <= 40)),
   constraint analytics_rejections_pkey PRIMARY KEY (minute, reason, site)
 );
@@ -3177,6 +3177,14 @@ create table if not exists public.page_views (
   constraint page_views_edge_chk CHECK (((event = ANY (ARRAY['view'::text, 'engage'::text, 'cta_click'::text, 'pricing_view'::text, 'signup_start'::text, 'signup_done'::text, 'contact'::text])) AND (source = ANY (ARRAY['legacy'::text, 'edge'::text])) AND (traffic_class = ANY (ARRAY['human'::text, 'verified_bot'::text, 'declared_bot'::text, 'ai_agent'::text, 'suspected_bot'::text, 'unknown'::text])) AND ((ai_kind IS NULL) OR (ai_kind = ANY (ARRAY['training'::text, 'search'::text, 'user'::text]))) AND ((net_type IS NULL) OR (net_type = ANY (ARRAY['residential'::text, 'datacenter'::text, 'unknown'::text]))) AND ((device_class IS NULL) OR (device_class = ANY (ARRAY['mobile'::text, 'tablet'::text, 'desktop'::text, 'tv'::text, 'bot'::text]))) AND ((country IS NULL) OR (country ~ '^[A-Z]{2}$'::text)) AND ((visitor_day IS NULL) OR (visitor_day ~ '^[0-9a-f]{16}$'::text)) AND ((confidence IS NULL) OR ((confidence >= 0) AND (confidence <= 100))) AND ((click_id_kind IS NULL) OR (click_id_kind = ANY (ARRAY['gclid'::text, 'fbclid'::text, 'ttclid'::text, 'li_fat_id'::text, 'msclkid'::text, 'twclid'::text]))) AND ((dwell_bucket IS NULL) OR (dwell_bucket = ANY (ARRAY['lt2s'::text, '2-10s'::text, '10-30s'::text, '30s-2m'::text, '2-10m'::text, 'gt10m'::text]))) AND (COALESCE(char_length(browser), 0) <= 40) AND (COALESCE(char_length(os), 0) <= 20) AND (COALESCE(char_length(inapp), 0) <= 20) AND (COALESCE(char_length(bot_name), 0) <= 60) AND (COALESCE(char_length(rule_version), 0) <= 20) AND (COALESCE(array_length(reasons, 1), 0) <= 12) AND (COALESCE(char_length(utm_source), 0) <= 100) AND (COALESCE(char_length(utm_medium), 0) <= 100) AND (COALESCE(char_length(utm_campaign), 0) <= 100) AND (COALESCE(char_length(utm_content), 0) <= 100) AND (COALESCE(char_length(utm_term), 0) <= 100))),
   constraint page_views_len_chk CHECK (((COALESCE(char_length(device), 0) <= 20) AND (COALESCE(char_length(lang), 0) <= 35))),
   constraint page_views_pkey PRIMARY KEY (id)
+);
+
+create table if not exists public.page_views_edge_budget (
+  bucket text not null,
+  n integer default 0 not null,
+  constraint page_views_edge_budget_bucket_check CHECK ((char_length(bucket) <= 20)),
+  constraint page_views_edge_budget_n_check CHECK ((n >= 0)),
+  constraint page_views_edge_budget_pkey PRIMARY KEY (bucket)
 );
 
 create table if not exists public.planner_heartbeat (
@@ -5189,6 +5197,8 @@ alter table public.email_otps enable row level security;
 alter table public.mail_log enable row level security;
 
 alter table public.page_views enable row level security;
+
+alter table public.page_views_edge_budget enable row level security;
 
 alter table public.planner_heartbeat enable row level security;
 
@@ -7827,8 +7837,26 @@ CREATE OR REPLACE FUNCTION public.page_views_guard()
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
+declare
+  m text; d text; nm int; nd int;
 begin
-  if new.source = 'edge' then return new; end if;
+  if new.source = 'edge' then
+    m := 'm' || to_char(date_trunc('minute', now()) at time zone 'UTC', 'YYYYMMDDHH24MI');
+    d := 'd' || to_char((now() at time zone 'Asia/Riyadh')::date, 'YYYYMMDD');
+    insert into public.page_views_edge_budget as b (bucket, n) values (m, 1)
+      on conflict (bucket) do update set n = b.n + 1 returning b.n into nm;
+    insert into public.page_views_edge_budget as b (bucket, n) values (d, 1)
+      on conflict (bucket) do update set n = b.n + 1 returning b.n into nd;
+    if nm = 1 then
+      delete from public.page_views_edge_budget where bucket < 'm' || to_char(date_trunc('minute', now() - interval '1 hour') at time zone 'UTC', 'YYYYMMDDHH24MI') and bucket like 'm%';
+      delete from public.page_views_edge_budget where bucket like 'd%' and bucket < 'd' || to_char((now() at time zone 'Asia/Riyadh')::date - 2, 'YYYYMMDD');
+    end if;
+    if nm > 1000 or nd > 60000 then
+      perform public.analytics_reject('over_cap', new.site, 1);
+      return null;
+    end if;
+    return new;
+  end if;
   if (select count(*) from public.page_views where created_at > now() - interval '1 minute' and source = 'legacy') >= 600 then
     return null;
   end if;
@@ -9226,6 +9254,9 @@ grant select, insert, update, delete, truncate, references, trigger on table pub
 revoke all on table public.page_views from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table public.page_views to service_role;
 grant insert (site, path, title, referrer, visit_id, device, lang) on table public.page_views to anon;
+
+revoke all on table public.page_views_edge_budget from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.page_views_edge_budget to service_role;
 
 revoke all on table public.planner_heartbeat from public, anon, authenticated, service_role;
 grant select, insert, update, delete on table public.planner_heartbeat to anon;

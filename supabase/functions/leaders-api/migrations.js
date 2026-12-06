@@ -269,6 +269,7 @@ export const MIGRATIONS = [
   '20261206110000_leaders_participant_email_normalized',
   '20261206130000_ecosystem_ticket_owner',
   '20261206140000_leaders_capstone_benefit_plan',
+  '20261206150000_site_analytics_edge_cap',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -445,4 +446,5 @@ export const MIGRATION_GATES = {
   '20261206110000_leaders_participant_email_normalized': ["tolerant", "لا شفرة تعتمد عليه: كل كاتب للبريد يطبّعه قبله (normalizeEmail)، والقراءة بالقيمة المطبَّعة كما كانت"],
   '20261206130000_ecosystem_ticket_owner': ["tolerant", "leaders-api (eco.ts · whose) يتحمل غياب الدالة: الجواب «غير معروف» فتبقى الجلسة القائمة كما كانت"],
   '20261206140000_leaders_capstone_benefit_plan': ["tolerant", "عمود جديد اختياري. completeApproval يكتبه مع اللقطة، وإن غاب (قبل الترحيل) أعاد الكتابة بدونه (missingColumn)، ولا قارئ له قبل المرحلة 2"],
+  '20261206150000_site_analytics_edge_cap': ["tolerant", "حارس قاعدة وجدول عدّاد جديد؛ العامل لا يتغير عقده (الصف المرفوض يُسقط بصمت كما في الحارس القديم)"],
 };
