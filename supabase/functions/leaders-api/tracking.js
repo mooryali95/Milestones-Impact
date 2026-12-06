@@ -45,7 +45,8 @@ function tableOf(snapshot, sectionKey, fieldKey) {
 
 // ── الخطة: من الوثيقة المعتمدة وحدها ──
 // المعالم من سجل المعالم، وإن غاب فمن الجدول الزمني. المفاتيح بترتيب الصفوف
-// في اللقطة، واللقطة لا تتغير، فتبقى ثابتة طوال المتابعة.
+// في اللقطة. اللقطة تتغير بقبول تحديث للوثيقة، فلا تثبت المفاتيح إلا ما لم يُحذف صف أو يُدرج قبله؛
+// خط أساس المنافع المعتمد يُحفظ لذلك مستقلًا في capstones.benefit_plan.
 // approvedAt: مرساة الأسابيع حين تخلو البطاقة من تاريخ البدء (الخطة تبدأ يوم اعتمادها). التواريخ المكتوبة تُقرأ كما هي.
 export function trackingPlan(snapshot, approvedAt = null) {
   const anchor = parseDate(snapshot?.meta?.start || '') ?? (approvedAt ? parseDate(String(approvedAt).slice(0, 10)) : null);
