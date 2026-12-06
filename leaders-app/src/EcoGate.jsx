@@ -178,6 +178,8 @@ function Hub({ me, eco, theme, shown, door, onMode, onBack, onLeft, brandRef, ba
         <h2 className="eco-sec eco-rv">أدواتك</h2>
         <div className="eco-panel eco-rv">
           <div className="eco-head"><span lang="en" dir="ltr">Milestone Impact</span></div>
+          {/* من أنا: بريد الحساب الداخل، فلا يعبر أحد إلى أداة وهو يظن نفسه في حساب آخر */}
+          {me.participant.email && <p className="eco-who">داخل بحساب <bdi dir="ltr">{me.participant.email}</bdi></p>}
           <div className="eco-list" role="menu" aria-label="منظومة Milestone Impact" onKeyDown={move}>
             {rows.map((t) => {
               const act = !t.here && t.open;

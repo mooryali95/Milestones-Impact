@@ -27,11 +27,11 @@ const ME = { participant: { full_name: 'سارة الأحمد' } };
 // Web Animations غائبة عن jsdom: بديل يسجل كل حركة بمددها، وينتهي فورًا إلا ما أُمسك
 let anims, reduced, root, doorBtn, closed, states;
 const tick = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
-async function open(eco = MEMBER) {
+async function open(eco = MEMBER, me = ME) {
   const { default: EcoGate } = await import('./EcoGate.jsx');
   const host = document.createElement('div'); document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => { root.render(<EcoGate me={ME} eco={eco} door={() => doorBtn.firstElementChild} onState={(s) => states.push(s)} onClose={() => { closed += 1; }} />); });
+  await act(async () => { root.render(<EcoGate me={me} eco={eco} door={() => doorBtn.firstElementChild} onState={(s) => states.push(s)} onClose={() => { closed += 1; }} />); });
 }
 const $ = (q) => document.querySelector(q);
 const $$ = (q) => [...document.querySelectorAll(q)];
@@ -98,10 +98,19 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
     // الاسم اللاتيني وحده معزول الاتجاه
     expect($$('.eco-panel bdi').map((b) => [b.textContent, b.getAttribute('lang')])).toEqual([['SSPDF', 'en']]);
     expect($('.eco-panel .eco-head').textContent).toBe('Milestone Impact');
+    // «من أنا»: بلا بريد لا سطر
+    expect($('.eco-panel .eco-who')).toBeNull();
     // ما للقادة وحده باقٍ: البطاقة والأعداد والخروج
     expect($$('.eco-ledger li b').map((b) => b.textContent)).toEqual(['2', '4', '5']);
     expect($('.eco-pass').textContent).toContain('سارة الأحمد');
     expect($$('.eco-foot button').map((b) => b.textContent)).toEqual(['الخروج من المنظومة']);
+  });
+  it('«من أنا»: سطر تحت رأس اللوحة ببريد الحساب الداخل، معزول الاتجاه', async () => {
+    await open(MEMBER, { participant: { full_name: 'سارة الأحمد', email: 'sara@example.com' } });
+    const who = $('.eco-panel .eco-who');
+    expect(who.previousElementSibling.className).toBe('eco-head');
+    expect(who.textContent).toBe('داخل بحساب sara@example.com');
+    expect([who.hasAttribute('title'), who.querySelector('bdi').getAttribute('dir'), who.querySelector('bdi').textContent]).toEqual([false, 'ltr', 'sara@example.com']);
   });
   it('الأسهم وHome وEnd بين الصفوف التي تُضغط وحدها، وتدور عند الطرفين', async () => {
     await open();
