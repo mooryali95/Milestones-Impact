@@ -420,7 +420,7 @@ export async function recordAssessment(p: any, a: { kind: string; decision: stri
     if (error && missingColumn(error) && 'ai_review' in row) { const { ai_review: _r, ...rest } = row as any; ({ error } = await db.from('capstone_assessments').insert(rest)); }
     if (error) console.error('capstone assessment:', error.message || error);
     // لجنة التحكيم (20261206100000): تقييم خبير له إسناد مفتوح على النسخة نفسها يُربط به. لا إسناد (اللجنة مطفأة): لا شيء
-    else if (a.kind === 'expert' && a.by && versionId) await (await import('./panel.ts')).linkSubmission(p.id, versionId, a.by);
+    else if (a.kind === 'expert' && a.by && versionId && a.scores && Object.keys(a.scores).length) await (await import('./panel.ts')).linkSubmission(p.id, versionId, a.by);
   } catch (e) {
     console.error('capstone assessment:', e);
   }

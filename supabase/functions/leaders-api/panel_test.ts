@@ -186,3 +186,26 @@ Deno.test('السُّلّم: الإطفاء وصفر أعضاء', () => {
   assertEquals(panelStep({ assignments: [{ ...asg('1'), status: 'released' }] }, T0, off).action, 'none');
   assertEquals(panelStep({ assignments: [asg('1')], closed: true }, T0, ON).action, 'none');
 });
+
+Deno.test('مراجعة P1: المشارك يرى النتيجة المنشورة بلا تفاصيلها، ولا يرى المؤقتة قبل مهلتها', () => {
+  const now = Date.parse('2026-12-10T00:00:00Z');
+  const pub = { kind: 'panel', decision: 'panel_close', scores: { a: 3 }, author: 'x@y', created_at: '2026-12-01', meta: { n: 2, spread: 5, provisional_until: null } };
+  const out = participantSafe([pub, { kind: 'expert', author_role: 'panel', scores: { a: 4 } }], now);
+  assertEquals(out.length, 1);
+  assertEquals(out[0].meta, undefined);
+  assertEquals(out[0].author, undefined);
+  const prov = { ...pub, meta: { provisional_until: '2026-12-11T00:00:00Z' } };
+  assertEquals(participantSafe([prov], now).length, 0);
+  assertEquals(participantSafe([prov], Date.parse('2026-12-12T00:00:00Z')).length, 1);
+});
+
+Deno.test('مراجعة P1: قرار خبير بلا درجات لا يدخل التجميع ولا العدد', () => {
+  const rubric = [{ key: 'a', weight: 1 }];
+  const agg = aggregate([
+    { kind: 'expert', assignment_id: '1', scores: { a: 4 }, score: 100, created_at: '1' },
+    { kind: 'expert', assignment_id: '2', scores: null, created_at: '1' },
+  ], rubric, { per_initiative: 2 });
+  assertEquals(agg.n, 1);
+  assertEquals(agg.score, 100);
+  assertEquals(agg.confidence, 'quorum');
+});

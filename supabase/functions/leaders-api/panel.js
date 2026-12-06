@@ -128,7 +128,8 @@ export function balance(items, members, ctx) {
 export function aggregate(rows, rubric, o = {}) {
   const latest = new Map();
   for (const r of rows || []) {
-    if (r?.kind !== 'expert' || !r.assignment_id) continue;
+    // قرار بلا درجات (إعادة أو طلب تعديل) ليس حكمًا يدخل المتوسط ولا العدد
+    if (r?.kind !== 'expert' || !r.assignment_id || !r.scores || !Object.keys(r.scores).length) continue;
     const prev = latest.get(r.assignment_id);
     if (!prev || String(r.created_at || '') >= String(prev.created_at || '')) latest.set(r.assignment_id, r);
   }
@@ -231,7 +232,12 @@ export function panelCurrent(rows, now = Date.now()) {
 }
 
 /** ما يُحجب عن المشارك: صفوف المحكّمين ونتيجة اللجنة بتفاصيلها (يرى النتيجة والملخص وحدهما من مسارها) @param {any[]} rows */
-export const participantSafe = (rows) => (rows || []).filter((r) => r?.kind !== 'panel' && r?.author_role !== PANEL_ROLE);
+export function participantSafe(rows, now = Date.now()) {
+  // النتيجة المنشورة (أو تجاوزها) تبقى بلا تفاصيل اللجنة (meta)، وما سواها من صفوف اللجنة والمحكّمين يُحجب
+  const pub = panelCurrent(rows, now);
+  return (rows || []).filter((r) => r === pub || (r?.kind !== 'panel' && r?.author_role !== PANEL_ROLE))
+    .map((r) => (r === pub ? (({ meta: _m, author: _a, ...rest }) => rest)(r) : r));
+}
 
 const MEMBER_RANK = { declined: 0, invited: 1, volunteered: 2, accepted: 3 };
 /** عند دمج عضويتين متصادمتين تبقى الحالة الأكثر تقدمًا @param {string} a @param {string} b */
