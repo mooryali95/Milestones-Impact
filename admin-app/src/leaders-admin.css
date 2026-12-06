@@ -719,6 +719,14 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .cps-lvl { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-inline-start: 6px; vertical-align: middle; }
 .cps-lvl .la-chip { font-size: .7rem; padding: 0 6px; }
 .cps-lvl .cps-crit-line { flex-basis: 100%; font-size: .72rem; line-height: 1.5; }
+.xsp-unit > .cps-crit-line { display: block; }
+.xsp-row > summary, .cps-dl > summary { cursor: pointer; }
+.cps-dl > summary { list-style: none; }
+.cps-next { background: var(--sand-light); }
+.cps-final-bar { display: flex; block-size: .6em; overflow: hidden; }
+.cps-final-bar > span { background: var(--st-ok); }
+.cps-final-bar > span.off { background: var(--line); }
+.cps-final-bar > span + span { border-inline-start: thin solid var(--brand-white); }
 .cps-checks li.no { color: var(--st-bad); }
 .cps-checks li.ok { color: var(--st-ok); }
 .cps-big { font-size: 2.2rem; font-weight: 700; margin: 6px 0; }

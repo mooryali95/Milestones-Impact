@@ -719,6 +719,10 @@ export async function adminBaselineReset(a: Admin, b: Body) {
   const p = await participantRow(b.participant_id);
   const reason = String(b.reason || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
   if (reason.length < BASELINE_REASON_MIN) throw new Fail(JOURNEY_AR.resetReason, 400, 'reason');
+  // لا إعادة تحديد قبل وجود خط أساس (قرار المالك 2026-12-06): التجميد الأول طبيعي عند اعتماد البطاقة أو أول تسليم، فلا يسبقه قرار يدوي
+  const vs = await versionsOf(p.id);
+  if (vs === null) throw new Fail('تعذّر قراءة نسخ الوثيقة الآن، حاول بعد قليل', 503, 'busy');
+  if (!vs.some((v: any) => v.kind === 'baseline')) throw new Fail(JOURNEY_AR.resetBlocked, 409, 'no_baseline');
   const from = String(b.from || LIVE);
   let snap: any;
   if (from === LIVE) snap = await liveSnapshot(p.id);
