@@ -9,7 +9,7 @@ import Ico from '../Ico.jsx';
 import FirstOpen from '../FirstOpen.jsx';
 import { guideNarrow, initiativeGuide } from '../initiative-guide.js';
 import { call } from '../api.js';
-import { DIMENSIONS, dimOf, DOC_RETURNED_AR, fmtPct, levelOf, PROGRESS_TERMS_AR } from '../labels.js';
+import { DIMENSIONS, dimOf, DOC_RETURNED_AR, fmtPct, levelOf, PANEL_PARTICIPANT_AR, PROGRESS_TERMS_AR } from '../labels.js';
 import { ModelView } from './Models.jsx';
 import ChapterNav from '../ChapterNav.jsx';
 import Tracking from './Tracking.jsx';
@@ -595,6 +595,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         </div>
       )}
       {d.self_gap && <SelfGap gap={d.self_gap} />}
+      {d.panel && <PanelResult panel={d.panel} />}
       {d.pass && <PassCard pass={d.pass} score={c.score ?? c.review?.score ?? null} busy={busy} onResubmit={resubmit} appealText={appealText} setAppealText={setAppealText} askAppeal={askAppeal} setAskAppeal={setAskAppeal} onAppeal={sendAppeal} />}
       {/* مهلة واحدة دائمًا (capstoneStage): إعادة التقديم إن وُجدت، وإلا مهلة التقييم الختامي */}
       {stage ? (stage.returned && stage.deadline && <p className="small" data-testid="resubmit-until">{stage.line}{d.resubmit_until && stage.deadline === d.resubmit_until ? ' وإلا حُسبت درجتها صفرًا.' : ''}</p>)
@@ -904,6 +905,19 @@ function SelfGap({ gap }) {
 }
 
 // درجة الوثيقة وحقوق ما بعد التقييم (المرحلة هـ): السطر المستقل، وإعادة التقديم الواحدة، والتظلم. كلها من الخادم
+/** لجنة التحكيم للمشارك: «قيد تحكيم اللجنة»، أو الدرجة المجمّعة وخلاصة الرئيس (أو سطر النتيجة العام). بلا هوية محكّم ولا عدد */
+export function PanelResult({ panel }) {
+  if (!panel) return null;
+  if (panel.state === 'pending') return <p className="small" data-testid="panel-pending">{PANEL_PARTICIPANT_AR.pending}</p>;
+  if (panel.state !== 'closed') return null;
+  return (
+    <div className="card" data-testid="panel-result">
+      {panel.score != null ? <p className="cp-score"><b>{PANEL_PARTICIPANT_AR.score(panel.score)}</b></p> : <p>{PANEL_PARTICIPANT_AR.closed}</p>}
+      {panel.summary ? <p className="small"><b>{PANEL_PARTICIPANT_AR.summary}:</b> {panel.summary}</p> : <p className="small muted">{PANEL_PARTICIPANT_AR.closed}</p>}
+    </div>
+  );
+}
+
 function PassCard({ pass, score = null, busy, onResubmit, appealText, setAppealText, askAppeal, setAskAppeal, onAppeal }) {
   const { score_line: line, resubmit, appeal_rights: ar, appeal } = pass;
   if (!line && !resubmit?.allowed && !ar?.allowed && !appeal) return null;

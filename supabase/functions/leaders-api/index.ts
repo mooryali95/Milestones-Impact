@@ -99,6 +99,7 @@ import { bookAccess } from './master-book.js';
 import * as IK from './idempotency.ts';
 import * as CE from './client-events.ts';
 import * as SC from './sponsor-codes.ts';
+import * as PJ from './panel-judge.ts';
 import * as AE from './account-emails.ts';
 import * as CI from './cohort-intake.ts';
 import * as PP from './public-profile.ts';
@@ -199,6 +200,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
       impact_pause_mark: await FB.markImpactPause().catch((e) => ({ error: String(e?.message || e) })),
       // وثيقة مبادرة مرسلة لم تُقيَّم عند انتهاء الدفعة: تنبيه واحد للمستشار وفريق البرنامج (capstone.ts endPendingAlerts)
       capstone_end_pending: await X.endPendingAlerts().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
+      // لجنة التحكيم: سُلّم عدم التوقف لكل مبادرة مسندة، وتنظيف العضويات المرفوضة (panel.ts tick). بلا جداول: تخطٍّ
+      judging_panel: await (await import('./panel.ts')).tick().catch((e) => ({ error: String(e?.message || e) })),
       // البريد المجمّع لما ينتظر القرار (decision-queue.ts، المرحلة أ): بعد ما يولّده المسح من عناصر «ينتظرك» في الساعة نفسها
       decision_queue: await (await import('./decision-queue.ts')).decisionSweep().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
       // طلبات الحذف: تذكير المالك قبل 10 أيام وقبل 3 ويوم المهلة ثم يوميًا بعد التأخر (erasure.ts remindSweep)
@@ -539,19 +542,31 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
     if (b.lite === true) return d;
     // تقييم 360 (feedback360.ts): قوائم بانتظار اعتماد المستشار ودوراته، في الرحلة نفسها
     // وجلسات دفعاته التي يعرض رمز حضورها (W2)، وطلبات الرأي الثاني المسندة إليه (الوثيقة الحية، المرحلة الرابعة)
-    const [reviews, participants, peers, sus, f360, workshops, second] = await Promise.all([
+    // لجنة التحكيم (PanelWork): الدعوة وبنود المحكّم في الرحلة نفسها، فلا طلب ثانٍ عند فتح اللوحة
+    const [reviews, participants, peers, sus, f360, workshops, second, panelCalls, panelItems] = await Promise.all([
       settle('xp.reviews', V2.reviews(e)), settle('xp.participants', FL.participants(e)),
       settle('xp.peer-list', PR.expertList(e)), settle('xp.sus-state', SU.state('expert', e)), settle('xp.f360', FT.gate('xp.f360').then((soft) => soft || FB.advisorList(e))),
       settle('xp.workshops', V.expertWorkshops(e)), settle('xp.second-opinions', SO.xpSecondInbox(e)),
+      settle('xp.panel-calls', PJ.xpPanelCalls(e)), settle('xp.panel-items', PJ.xpPanelItems(e, { sort: 'due', page: 1 })),
     ]);
     // صندوق الخبير الموحد (expertQueue): رأس اللوحة يقرأ عداده من قائمة «مشاركوك» نفسها، فلا يختلف رقمان
     const queue = (participants as any)?.success ? (participants as any).queue : null;
-    return { ...d, queue, preload: { reviews, participants, peers, sus, f360, workshops, second } };
+    return { ...d, queue, preload: { reviews, participants, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems } };
   },
   'xp.consent': (e) => E.portalConsent(e),
   // مركز رسائل الخبير وتفضيلات بريده (messages.ts، 20261129130000): صاحبه من جلسته وحدها
   'xp.messages': (e, b) => MS.list(MS.expertOwner(e), b),
   'xp.messages-read': (e, b) => MS.markRead(MS.expertOwner(e), b),
+  'xp.messages-done': (e, b) => MS.markDone(MS.expertOwner(e), b),
+  // لجنة التحكيم، المرحلة الثالثة (panel-judge.ts): الدعوة والعضوية والموجز، وبنود المحكّم وتسليمه وإعادته، وملخص الرئيس
+  'xp.panel-calls': (e) => PJ.xpPanelCalls(e),
+  'xp.panel-volunteer': (e, b) => PJ.xpPanelVolunteer(e, b),
+  'xp.panel-brief-ack': (e, b) => PJ.xpPanelBriefAck(e, b),
+  'xp.panel-items': (e, b) => PJ.xpPanelItems(e, b),
+  'xp.panel-open': (e, b) => PJ.xpPanelOpen(e, b),
+  'xp.panel-submit': (e, b) => PJ.xpPanelSubmit(e, b),
+  'xp.panel-release': (e, b) => PJ.xpPanelRelease(e, b),
+  'xp.panel-summary': (e, b) => PJ.xpPanelSummary(e, b),
   // الشارة وحدها عند عودة التركيز إلى اللوحة (لا Realtime: الجداول مغلقة على service_role بقصد)
   'xp.messages-unread': async (e) => ({ success: true, unread: await MS.unreadCount(MS.expertOwner(e)) }),
   'xp.mail-prefs': (e, b) => MS.savePrefs(MS.expertOwner(e), b),
@@ -649,11 +664,11 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
 // أفعال اللوحة التي لا تمس الرحلة: لعضو اللجنة بلا دور، ولكل خبير
 // أفعال تقرأ ولا تكتب ما يحسبه صندوق الخبير: لا تفرغ ذاكرته. ما عداها (وكل فعل جديد) يفرغها احتياطًا
 const QUEUE_READS = new Set(['xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
-  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.capstone-journey', 'xp.assessment-answers', 'xp.overview', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.model-read']);
+  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.capstone-journey', 'xp.assessment-answers', 'xp.overview', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.panel-calls', 'xp.panel-items', 'xp.model-read']);
 export const isQueueRead = (action: string) => QUEUE_READS.has(action);
-const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);
+const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-done', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);
 // صندوق الخبير من XP_NO_JOURNEY: لخبير الرحلة بعد موافقة D18 (requireConsent)، لأن رسائل عمله عن مشاركين بأسمائهم
-const XP_INBOX = new Set(['xp.messages', 'xp.messages-read']);
+const XP_INBOX = new Set(['xp.messages', 'xp.messages-read', 'xp.messages-done']);
 
 // أفعال المنسق قبل الموافقة (D18): عرضها وقبولها، والخروج والتبديل، وتفضيلات بريده واستبيان السهولة. لا بيانات مشاركين فيها،
 // وcoord.me لا يُلحق اللوحة قبل الموافقة. ما عداها (وكل فعل جديد) يُرفض حتى يوافق (requireConsent)
@@ -1006,6 +1021,16 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.capstone-second-cancel': (a, b) => A.writer(a, SO.adminSecondCancel, b),
   'admin.capstone-second-decide': (a, b) => A.writer(a, X.adminSecondDecide, b),
   'admin.capstone-calibration': (a, b) => SO.adminCalibration(a, b),
+  // لجنة التحكيم (التصور 2026-12-06، المرحلة الثانية): لوحة الدفعة ولوحة القرار، والكتابة للمدير ذي الكتابة وحده
+  'admin.panel-get': async (_a, b) => (await import('./panel-admin.ts')).adminPanelGet(b),
+  'admin.panel-item': async (_a, b) => (await import('./panel-admin.ts')).adminPanelItem(b),
+  'admin.panel-set': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelSet, b),
+  'admin.panel-call': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelCall, b),
+  'admin.panel-member': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelMember, b),
+  'admin.panel-assign': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelAssign, b),
+  'admin.panel-release': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelRelease, b),
+  'admin.panel-close': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelClose, b),
+  'admin.panel-export': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelExport, b),
   'admin.capstone-saved-doc': (a, b) => X.adminSavedDoc(a, b),
   // تحميل الوثيقة النهائية PDF (المرحلة 21): الوثيقة وتذكرة مربوطة ببصمتها، ويُسجَّل admin.docExport. قراءة، فلكل مدير
   'admin.doc-export': (a, b) => X.adminDocExport(a, b),

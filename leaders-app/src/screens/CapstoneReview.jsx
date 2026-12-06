@@ -20,6 +20,7 @@ import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
 import { FIELD_DIFF_AR } from '../../../supabase/functions/leaders-api/word-diff.js';
 import { SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
 import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
+import { PANEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
 
 // ملاحق ما بعد الاعتماد للمستشار المسند (تصور تعديل الوثيقة، المرحلة 3): الخادم يرسلها له وحده، ولا تحتاج قرارًا
 export function AnnexTimeline({ pid }) {
@@ -347,6 +348,107 @@ export function SecondOpinionForm({ id, onDone, onClose }) {
         <button type="button" className="btn sm" disabled={!!busy || rubric.some((r) => !scores[r.key])} onClick={send} data-testid="second-send">{busy ? 'لحظة…' : SECOND_AR.send}</button>
         <button type="button" className="link small" onClick={onClose}>إلغاء</button>
       </div>
+    </div>
+  );
+}
+
+// ── نمط اللجنة (لجنة التحكيم، المرحلة الثالثة): تقييم المحكّم المستقل لبند مسند إليه ──
+// يقر بعدم التضارب أولًا ثم تُفتح الوثيقة (xp.panel-open يسجل الإقرار وأول فتح). الحمولة لا تحمل شيئًا من زملائه: لا درجاتهم
+// ولا المتوسط ولا التباين ولا مسودة الرئيس، وتقييمه هو وحده إن سلّم من قبل (للتعديل قبل الإغلاق). التسليم xp.panel-submit،
+// لا يمر بقرار الوثيقة ولا يغيّر حالتها. الإعادة (لا أستطيع/تضارب) xp.panel-release
+export function PanelJudgeForm({ item, onDone, onClose }) {
+  const [coi, setCoi] = useState(!!item.no_conflict);
+  const [d, setD] = useState(null);
+  const [scores, setScores] = useState({});
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const open = async () => {
+    setBusy('open'); setErr('');
+    const r = await xpCall('xp.panel-open', { id: item.id, no_conflict: true }).catch((e) => ({ success: false, message: e.message }));
+    setBusy('');
+    if (!r.success) return setErr(r.message);
+    setD(r);
+    if (r.mine) { setScores(r.mine.scores || {}); setNote(r.mine.note || ''); }
+  };
+  useEffect(() => { if (item.no_conflict) open(); }, [item.id]);
+  const read = async () => {
+    const win = window.open('', '_blank');
+    if (!win) return setErr(POPUP_BLOCKED);
+    const { openCapstoneDoc } = await import('./Capstone.jsx');
+    await openCapstoneDoc(d.doc, win, { keepReadiness: true, kind: 'reader', pdf: d.pdf });
+  };
+  const send = async () => {
+    setBusy('send'); setErr('');
+    const r = await xpCall('xp.panel-submit', { id: item.id, scores, note }).catch((e) => ({ success: false, message: e.message }));
+    setBusy('');
+    if (!r.success) return setErr(r.message);
+    onDone?.(r.message || PANEL_AR.sent);
+  };
+  const giveBack = async (reason) => {
+    if (!(await askConfirm(PANEL_AR.releaseLead, { title: PANEL_AR.release[reason], ok: PANEL_AR.release[reason] }))) return;
+    setBusy('release'); setErr('');
+    const r = await xpCall('xp.panel-release', { id: item.id, reason }).catch((e) => ({ success: false, message: e.message }));
+    setBusy('');
+    if (!r.success) return setErr(r.message);
+    onDone?.('');
+  };
+  const rubric = d?.rubric || [];
+  if (!d) {
+    return (
+      <div className="stack" style={{ gap: 8 }} data-testid="panel-coi">
+        <p className="small muted">{PANEL_AR.independent}</p>
+        <label className="row small"><input type="checkbox" checked={coi} onChange={(e) => setCoi(e.target.checked)} /> {PANEL_AR.coi}</label>
+        {err && <p className="alert err small" role="alert">{err}</p>}
+        <div className="row wrap">
+          <button type="button" className="btn sm" disabled={!coi || !!busy} onClick={open}>{busy === 'open' ? 'لحظة…' : PANEL_AR.open}</button>
+          <span className="small muted">{PANEL_AR.releaseLead}</span>
+          <button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => giveBack('conflict')}>{PANEL_AR.release.conflict}</button>
+          <button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => giveBack('cannot')}>{PANEL_AR.release.cannot}</button>
+          <button type="button" className="link small" onClick={onClose}>إلغاء</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="stack" style={{ gap: 8 }} aria-label={PANEL_AR.title} data-testid="panel-judge-form">
+      <p className="small muted">{PANEL_AR.independent}</p>
+      <div className="row"><button type="button" className="link small" onClick={read}>اقرأ الوثيقة ↗</button>{d.due_date && <small className="muted">{SECOND_AR.due} {dateAr(String(d.due_date).slice(0, 10))}</small>}</div>
+      <ol className="dz-crits" data-testid="panel-rubric">{rubric.map((r) => (
+        <li key={r.key} className="dz-crit"><b>{r.title}</b>
+          <RubricLevels r={r} value={scores[r.key] || null} disabled={!!busy} onPick={(n) => setScores({ ...scores, [r.key]: n })} /></li>
+      ))}</ol>
+      <label className="small stack" style={{ gap: 2 }}>{PANEL_AR.noteLabel}
+        <textarea className="input" rows={2} maxLength={3000} value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      {err && <p className="alert err small" role="alert">{err}</p>}
+      <div className="row wrap">
+        <button type="button" className="btn sm" disabled={!!busy || !rubric.length || rubric.some((r) => !scores[r.key])} onClick={send} data-testid="panel-send">{busy === 'send' ? 'لحظة…' : PANEL_AR.submit}</button>
+        {d.state !== 'submitted' && <button type="button" className="btn ghost sm" disabled={!!busy} onClick={() => giveBack('cannot')}>{PANEL_AR.release.cannot}</button>}
+        <button type="button" className="link small" onClick={onClose}>إغلاق</button>
+      </div>
+    </div>
+  );
+}
+
+// ملخص اللجنة من رئيسها بعد الإغلاق (xp.panel-summary): النص الوحيد الذي يصل المشارك، بلا أسماء ولا درجات أفراد
+export function PanelSummaryForm({ versionId, onDone }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const save = async () => {
+    setBusy(true); setErr('');
+    const r = await xpCall('xp.panel-summary', { version_id: versionId, text }).catch((e) => ({ success: false, message: e.message }));
+    setBusy(false);
+    if (!r.success) return setErr(r.message);
+    onDone?.(r.message || PANEL_AR.summarySaved);
+  };
+  return (
+    <div className="stack" style={{ gap: 6 }} data-testid="panel-summary-form">
+      <p className="small muted">{PANEL_AR.summaryLead}</p>
+      <textarea className="input" rows={3} maxLength={1500} value={text} onChange={(e) => setText(e.target.value)} aria-label={PANEL_AR.summary} />
+      {err && <p className="alert err small" role="alert">{err}</p>}
+      <div className="row"><button type="button" className="btn sm" disabled={busy || text.trim().length < 20} onClick={save}>{busy ? 'لحظة…' : PANEL_AR.summarySave}</button></div>
     </div>
   );
 }
