@@ -14,6 +14,7 @@ import { OBS_KIND_AR, OBS_SOURCE_AR } from '../../../supabase/functions/leaders-
 // تسميات الحالات من مصادرها الوحيدة: جلسات التوجيه من labels.js، ووثيقة المبادرة من capstone.js، ودورة 360 من feedback360.js
 import { COACH_STATUS_ADMIN as SESSION_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { CHARTER_KEY, chapterState, STATUS_TITLES_ADMIN as CAP_AR, READY_MIN } from '../../../supabase/functions/leaders-api/capstone.js';
+import { frameCriteria } from '../../../supabase/functions/leaders-api/detail-view.js';
 import { CHAPTER_STATUS_AR, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
 import { TIMELINE_TYPE_AR, TIMELINE_TYPES } from '../../../supabase/functions/leaders-api/observations.js';
 import { CYCLE_STATUS_AR as F360_AR } from '../../../supabase/functions/leaders-api/feedback360.js';
@@ -153,6 +154,8 @@ export function InitiativePanel({ participantId, canWrite = false, onChanged }) 
         {c.revisions > 0 && <span className="la-chip">أُعيدت {c.revisions} مرة</span>}
       </div>
       {c.review_note && <p className="la-muted small">آخر ملاحظة: {c.review_note}</p>}
+      {/* معيار الإطار مرة واحدة فوق الفصول لا تحت كل فصل (detail-view.js frameCriteria، قرار المالك 2026-12-06)، والتلميح على شارة المستوى باقٍ */}
+      {frameCriteria(d.sections).map((t) => <small key={t} className="la-muted cps-crit-line" style={{ display: 'block' }} data-testid="frame-criteria">{t}</small>)}
       <ol className="pf-chapters">{(d.sections || []).map((x) => {
         const st = chapterState(x);
         return (
