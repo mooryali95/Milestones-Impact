@@ -36,6 +36,8 @@ const bundleRows = (ids) => ids.map((id, i) => ({ participant_id: id, full_name:
 const btn = () => host.querySelector('[data-testid="docs-bundle"]');
 const q = (id) => document.querySelector(`[data-testid="${id}"]`);
 
+beforeEach(() => { reply['admin.docs-template-save'] = (b) => ({ success: true, template: b.template, hash: 'h', approved: { by: 'w@example.sa', at: '2026-12-06' } }); });
+
 describe('حزمة الوثائق', () => {
   it('بلا تحديد: «وثائق كل النتائج (120)»، والعدد بالفلاتر ثم التأكيد بالمستثنى، ثم سطر تدقيق واحد والوثائق', async () => {
     ran.length = 0;
@@ -50,6 +52,12 @@ describe('حزمة الوثائق', () => {
     expect(dry[0][1]).toMatchObject({ dry: true, filters: { stage: 'accepted' }, template: { format: 'approved', layout: 'org' } });
     expect(dry[0][1].ids).toBeUndefined();
     expect(q('docs-bundle-confirm').textContent).toContain('سيُنزَّل 2 وثيقة، ويُستثنى 1 غير معتمدة');
+    // الكاتب يعتمد النموذج قبل التنزيل (المرحلة 5)
+    expect(q('docs-bundle-go').disabled).toBe(true);
+    await act(async () => q('docs-bundle-approve').click());
+    await flush();
+    expect(calls.find(([a]) => a === 'admin.docs-template-save')[1].template).toMatchObject({ format: 'approved', layout: 'org', toc: true, omit: [] });
+    expect(q('docs-bundle-template').textContent).toContain('اعتمده w@example.sa');
     await act(async () => q('docs-bundle-go').click());
     await flush();
     const real = calls.filter(([a]) => a === 'admin.docs-bundle');
@@ -122,5 +130,39 @@ describe('المعاينة الحية (المرحلة 3)', () => {
     await flush();
     expect(document.querySelector('.db-frame').getAttribute('srcdoc')).toContain(':Plan');
     expect(drawn.at(-1)[1].options).toMatchObject({ omit: ['Plan'], toc: true });
+  });
+});
+
+describe('النموذج المعتمد (المرحلة 5)', () => {
+  const stored = { format: 'preview', content: 'document', annexes: [], layout: 'flat', toc: false, omit: ['Glossary'] };
+  it('الإعدادات تبدأ من المعتمد ومن اعتمده ومتى، وأي تغيير بعده يطلب اعتمادًا جديدًا', async () => {
+    reply['admin.capstones'] = page;
+    reply['admin.docs-template'] = { success: true, template: stored, hash: 'h', approved: { by: 'boss@example.sa', at: '2026-12-01' } };
+    reply['admin.docs-bundle'] = () => ({ success: true, rows: bundleRows(['p1', 'p2']), total: 2, truncated: false, cap: 2000 });
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    await act(async () => btn().click());
+    await flush();
+    expect(q('docs-bundle-template').textContent).toBe('النموذج المعتمد: اعتمده boss@example.sa في 2026-12-01');
+    expect([...q('docs-bundle-layout').querySelectorAll('input')][0].checked).toBe(true);
+    expect(q('docs-bundle-go').disabled).toBe(false);
+    expect(q('docs-bundle-stale')).toBeNull();
+    await act(async () => [...q('docs-bundle-layout').querySelectorAll('input')][1].click());
+    expect(q('docs-bundle-stale').textContent).toContain('اعتمد النموذج من جديد');
+    expect(q('docs-bundle-go').disabled).toBe(true);
+  });
+
+  it('القارئ يرى المعتمد ولا يعدّله ولا يعتمد، وينزّل به بلا إرسال نموذج', async () => {
+    reply['admin.capstones'] = page;
+    reply['admin.docs-template'] = { success: true, template: stored, hash: 'h', approved: { by: 'boss@example.sa', at: '2026-12-01' } };
+    reply['admin.docs-bundle'] = () => ({ success: true, rows: bundleRows(['p1', 'p2']), total: 2, truncated: false, cap: 2000 });
+    await act(async () => root.render(<Capstones canWrite={false} onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    await act(async () => btn().click());
+    await flush();
+    expect(q('docs-bundle-approve')).toBeNull();
+    expect(document.querySelector('.db-edit').disabled).toBe(true);
+    expect(q('docs-bundle-template').textContent).toContain('يعتمده المدير ذو الكتابة');
+    expect(calls.find(([a]) => a === 'admin.docs-bundle')[1].template).toBeUndefined();
   });
 });

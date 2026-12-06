@@ -5,10 +5,10 @@
 // export-plan.js والتنظيم والتقسيم من docs-bundle.js (مصدر واحد مع الخادم)، والتشغيل runBundle بملف لكل مبادرة من
 // admin.doc-export وfinalDocument نفسيهما. تأكيد العدد قبل البدء، وتقدم وإيقاف، وقائمة ما تعذّر وإعادة المحاولة له وحده.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { L } from './leaders.js';
+import { date, L } from './leaders.js';
 import { useEscape } from './ui.jsx';
 import { allowedFormats, ANNEX_PICK_AR, CONTENT_AR, docOptionsFor, EXPORT_ANNEXES, EXPORT_CONTENTS, FORMAT_AR, FORMAT_HINT_AR, splitEligible } from '../../supabase/functions/leaders-api/export-plan.js';
-import { BUNDLE_AR, BUNDLE_LAYOUTS, BUNDLE_PART, bundleScope, chunks, cleanTemplate, DEFAULT_TEMPLATE, DOC_CHAPTER_AR, DOC_OMITTABLE, LAYOUT_AR, viewOptions } from '../../supabase/functions/leaders-api/docs-bundle.js';
+import { BUNDLE_AR, BUNDLE_LAYOUTS, BUNDLE_PART, bundleScope, chunks, cleanTemplate, DEFAULT_TEMPLATE, DOC_CHAPTER_AR, DOC_OMITTABLE, LAYOUT_AR, sameTemplate, viewOptions } from '../../supabase/functions/leaders-api/docs-bundle.js';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -36,7 +36,8 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
   const ac = useRef(null);
   useEscape(() => { if (!run?.busy) onClose(); });
   const scope = bundleScope({ selectedIds, selectedAll, filters });
-  const body = (extra) => ({ filters: scope.filters, ...(scope.manual ? { ids: scope.ids } : {}), template: t, ...extra });
+  // غير الكاتب لا يرسل نموذجًا: الخادم يطبق المعتمد (أو الافتراض)
+  const body = (extra) => ({ filters: scope.filters, ...(scope.manual ? { ids: scope.ids } : {}), ...(canWrite ? { template: t } : {}), ...extra });
   const split = plan?.rows ? splitEligible(plan.rows, t.format) : null;
 
   const count = async () => {
@@ -46,8 +47,29 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
       setPlan(r.success ? r : { error: r.message || 'تعذّر حساب العدد' });
     } catch (e) { setPlan({ error: e?.message || 'تعذّر حساب العدد' }); }
   };
+  // النموذج المعتمد (المرحلة 5): يُحمَّل عند الفتح فتبدأ الإعدادات منه. الكاتب يعدّل ويعتمد قبل التنزيل، وغيره يرى المعتمد ويستعمله
+  const [tpl, setTpl] = useState({ loading: true });
+  const [saving, setSaving] = useState(false);
+  const loadTemplate = async () => {
+    try {
+      const r = await L('admin.docs-template', {});
+      if (!r?.success) return setTpl({ error: r?.message || 'تعذّر تحميل النموذج المعتمد' });
+      setTpl(r);
+      if (r.template) setT({ ...r.template });
+    } catch (e) { setTpl({ error: e?.message || 'تعذّر تحميل النموذج المعتمد' }); }
+  };
+  const approve = async () => {
+    setSaving(true);
+    try {
+      const r = await L('admin.docs-template-save', { template: t });
+      if (r?.success) setTpl(r); else setTpl((x) => ({ ...x, saveError: r?.message || 'تعذّر الاعتماد' }));
+    } catch (e) { setTpl((x) => ({ ...x, saveError: e?.message || 'تعذّر الاعتماد' })); } finally { setSaving(false); }
+  };
   // العدد والصفوف عند الفتح (بلا تدقيق)، ومنها عينة المعاينة
-  useEffect(() => { count(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadTemplate(); count(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const approvedOk = !!tpl.template && sameTemplate(t, tpl.template);
+  // الكاتب ينزّل بالمعتمد وحده؛ وغيره بالمعتمد أو بالافتراض إن لم يُعتمد نموذج بعد
+  const ready = !tpl.loading && !tpl.error && (canWrite ? approvedOk : true);
   const options = docOptionsFor({ content: t.content, annexes: t.annexes, format: t.format, who });
   const go = async (only = null) => {
     let rows = only;
@@ -103,6 +125,8 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
           <div className="db-cols">
             <div className="db-settings">
               <p className="la-muted">النطاق: {scope.manual ? `المحدد (${scope.ids.length})` : 'كل نتائج الفلاتر الحالية'}</p>
+              <p className="la-muted" data-testid="docs-bundle-template">{tpl.loading ? 'يُحمَّل النموذج المعتمد…' : tpl.error ? tpl.error : tpl.approved ? BUNDLE_AR.approvedBy(tpl.approved.by, date(tpl.approved.at)) : BUNDLE_AR.noTemplate}{!canWrite ? ` · ${BUNDLE_AR.readOnly}` : ''}</p>
+              <fieldset className="db-edit" disabled={!canWrite || tpl.loading}>
               <fieldset className="la-row" data-testid="docs-bundle-content"><legend className="la-muted">المحتوى</legend>
                 {EXPORT_CONTENTS.map((k) => radio('db-content', k, t.content, (v) => set({ content: v }), CONTENT_AR[k]))}
               </fieldset>
@@ -132,6 +156,9 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
               <fieldset className="la-row" data-testid="docs-bundle-layout"><legend className="la-muted">التنظيم</legend>
                 {BUNDLE_LAYOUTS.map((k) => radio('db-layout', k, t.layout, (v) => set({ layout: v }), LAYOUT_AR[k]))}
               </fieldset>
+              </fieldset>
+              {canWrite && !tpl.loading && !approvedOk && <p className="la-err" role="status" data-testid="docs-bundle-stale">{tpl.template ? BUNDLE_AR.changed : 'اعتمد النموذج أولًا، فيُطبَّق على كل تنزيل'}</p>}
+              {tpl.saveError && <div className="la-err">{tpl.saveError}</div>}
               {plan?.error && <div className="la-err">{plan.error}</div>}
               {split && (
                 <div data-testid="docs-bundle-confirm" role="status">
@@ -145,7 +172,8 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
               <p className="la-muted">كل {BUNDLE_PART} وثيقة في جزء مستقل، وفي كل جزء فهرس بالملفات وحالتها.</p>
               <div className="la-row">
                 {plan?.error && <button type="button" className="btn-sm ghost" onClick={count}>أعد المحاولة</button>}
-                <button type="button" className="btn-sm primary" data-testid="docs-bundle-go" disabled={!split?.ok.length || (t.content === 'annexes' && !t.annexes.length)} onClick={() => go()}>{split ? `تنزيل ${split.ok.length} وثيقة` : 'لحظة…'}</button>
+                {canWrite && <button type="button" className={`btn-sm ${approvedOk ? 'ghost' : 'primary'}`} data-testid="docs-bundle-approve" disabled={saving || tpl.loading || approvedOk || (t.content === 'annexes' && !t.annexes.length)} onClick={approve}>{saving ? 'يُعتمد…' : approvedOk ? 'النموذج معتمد' : 'اعتماد النموذج'}</button>}
+                <button type="button" className="btn-sm primary" data-testid="docs-bundle-go" disabled={!ready || !split?.ok.length || (t.content === 'annexes' && !t.annexes.length)} onClick={() => go()}>{split ? `تنزيل ${split.ok.length} وثيقة` : 'لحظة…'}</button>
                 <button type="button" className="btn-sm ghost" onClick={onClose}>إغلاق</button>
               </div>
             </div>

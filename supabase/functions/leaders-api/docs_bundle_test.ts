@@ -91,3 +91,23 @@ Deno.test('Word ونسخة المالك للكاتب وحده', async () => {
   const ok: any = await DB.adminDocsBundle(W, { dry: true, template: { format: 'owner' } });
   assert(ok.success);
 });
+
+Deno.test('النموذج المعتمد: يُحفظ مفاتيح وحدها بمن ومتى، وتُطبَّق الحزمة به، وطلب بإعدادات أخرى يُرد', async () => {
+  const { tables } = world(10);
+  assertEquals((await DB.adminDocsTemplate() as any).template, null);
+  const s: any = await DB.adminDocsTemplateSave(W, { template: { format: 'preview', layout: 'flat', omit: ['Plan', 'Approval'], secret: 'x', approved_by: 'evil' } });
+  assertEquals(s.template, { content: 'document', annexes: [], format: 'preview', layout: 'flat', toc: true, omit: ['Plan'] });
+  const row = tables.app_settings.find((x) => x.key === 'doc_export_template')!;
+  assertEquals(row.value, s.template);
+  assertEquals(row.updated_by, W.email);
+  const g: any = await DB.adminDocsTemplate();
+  assertEquals(g.approved.by, W.email);
+  assertEquals(g.hash, templateHash(s.template));
+  assertEquals(tables.audit_log.filter((x) => x.action === 'admin.docs-template').length, 1);
+  // بلا نموذج في الطلب (القارئ): المعتمد نفسه
+  const r: any = await DB.adminDocsBundle(R, { dry: true });
+  assertEquals(r.template.format, 'preview');
+  // بالمعتمد نفسه: يمر، وبغيره: 409
+  assert((await DB.adminDocsBundle(W, { dry: true, template: { format: 'preview', layout: 'flat', omit: ['Plan'] } }) as any).success);
+  await assertRejects(() => DB.adminDocsBundle(W, { dry: true, template: { format: 'approved' } }));
+});

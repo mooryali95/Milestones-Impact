@@ -27,7 +27,7 @@ export const LEADERS_READS = new Set([
 
 // أفعال الإدارة في leaders-api للقراءة وحدها: تُفتح لكل أدوار اللوحة بما فيها «عرض فقط» (المصدر الذي كان في
 // authz-actions.test.js، ويحرس هناك أن كل فعل إدارة غيرها يفحص صلاحية الكتابة)
-export const LEADERS_ADMIN_READS = new Set(['panel-get', 'panel-item', 'health', 'participant-emails', 'platform-health', 'inbox', 'today', 'insight', 'changes', 'mail-gallery', 'mail-journey', 'visits', 'trends', 'item-analysis', 'overview', 'participants', 'employer-gaps', 'participant', 'participant-timeline', 'peer', 'reviews',
+export const LEADERS_ADMIN_READS = new Set(['panel-get', 'panel-item', 'docs-template', 'health', 'participant-emails', 'platform-health', 'inbox', 'today', 'insight', 'changes', 'mail-gallery', 'mail-journey', 'visits', 'trends', 'item-analysis', 'overview', 'participants', 'employer-gaps', 'participant', 'participant-timeline', 'peer', 'reviews',
   'participant-impact', 'sus', 'erasures', 'erasure-get', 'catalog', 'nudge-preview', 'nudge-ledger', 'nudge-report', 'track', 'orgs', 'org', 'sponsor-codes', 'org-intake', 'org-impact', 'org-finance', 'coordinator', 'coordinator-preview', 'org-journey', 'cohort-journey', 'book-preview',
   'submissions', 'submission', 'lab', 'lab-preview', 'lab-cards', 'certificates', 'certificate', 'public-profiles', 'cert-preview', 'cert-settings', 'activities', 'workshop-qr', 'workshop-attendance', 'cohort-workshops', 'days-grid', 'coaching-groups', 'coaching-group-preview', 'coaching-group-candidates', 'impact', 'raters-awaiting',
   'curriculum', 'programs', 'payments', 'payment', 'sponsor-requests', 'experts', 'expert', 'expert-match', 'expert-requests', 'expert-reassign-options', 'program', 'capstone-settings', 'cohort-pass', 'program-compare', 'milestones', 'cohort-definition',
@@ -73,6 +73,8 @@ export const LEADERS_ADMIN_LOGGED_READS = new Set([
   'doc-export',
   // خطة تصدير مبادرات الدفعة (cohort-export.ts): صفوف المعتمد بلا بيانات تواصل، وكل طلب سطر cohort_export. لكل أدوار اللوحة
   'cohort-export',
+  // حزمة وثائق المبادرات من القائمة (docs-bundle.ts): النطاق وسطر admin.docs-bundle واحد لكل حزمة. لكل أدوار اللوحة
+  'docs-bundle',
   // تنزيل كل نتائج قائمة المبادرات (initiative-list.ts، المرحلة 1أ): التواصل لا يصل «عرض فقط»، وكل طلب سطر capstones.export
   'capstones-export',
   // تنزيل بيانات المشاركين بالمجموعات (participants-export.ts): كل طلب سطر participants_export. لكل أدوار اللوحة، والتواصل يُحجب عن «عرض فقط»

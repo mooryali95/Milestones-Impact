@@ -1039,6 +1039,9 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.doc-export': (a, b) => X.adminDocExport(a, b),
   // حزمة الوثائق من القائمة (تصور ZIP 2026-12-06): النطاق بالفلاتر أو المحدد، وسطر admin.docs-bundle واحد. قراءة، فلكل مدير
   'admin.docs-bundle': async (a, b) => (await import('./docs-bundle.ts')).adminDocsBundle(a, b),
+  // النموذج المعتمد للحزمة (المرحلة 5): القراءة لكل مدير، والاعتماد للكاتب
+  'admin.docs-template': async () => (await import('./docs-bundle.ts')).adminDocsTemplate(),
+  'admin.docs-template-save': async (a, b) => A.writer(a, (await import('./docs-bundle.ts')).adminDocsTemplateSave, b),
   // تصدير مبادرات الدفعة (المرحلة 1): ملخص المعتمد بلا بيانات تواصل، وسطر cohort_export لكل طلب
   'admin.cohort-export': (a, b) => CX.adminExport(a, b),
   // تنزيل بيانات المشاركين بالمجموعات (تصور 2026-12-01): لكل أدوار اللوحة، والتواصل لا يصل «عرض فقط»، وسطر participants_export
