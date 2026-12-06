@@ -5,7 +5,8 @@
 -- الترحيلات اللاحقة تغيّره هنا أيضًا بالترتيب. المحتوى الطويل (الكتيب، نصوص المسارات) ليس هنا لأنه
 -- خارج المسارات الذهبية. لا يُشغَّل على الإنتاج؛ يستدعيه scripts/integration/apply-migrations.sh فقط.
 
--- صلاحيات مخطط leaders (server/leaders.sql): اللقطة لا تحمل الصلاحيات (introspect.sql يستبطن البنية لا ACL)،
+-- صلاحيات مخطط leaders (server/leaders.sql): اللقطة تحمل منح الكائنات منذ 2026-12-06 (introspect.sql، الأقسام 8-11) لا منح المخطط،
+-- ونسخها الأقدم (PRODUCTION_SCHEMA=1 يأخذ نسخة git المطابقة للإنتاج) لا تحمل شيئًا، فتبقى هذه هنا؛
 -- والوصول عبر service_role وحده؛ والافتراضية تغطي ما تنشئه الترحيلات بعد هذا الملف بالدور نفسه (postgres)
 revoke all on schema leaders from public, anon, authenticated;
 grant usage on schema leaders to service_role;
