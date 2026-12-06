@@ -504,19 +504,25 @@ function policyExtras(raw) {
   if (Number.isInteger(n) && n > 0 && n <= MIN_EVALUATIONS_MAX) out.min_evaluations = n;
   return out;
 }
-/** @param {{ program?: any, cohort?: any, quorum?: number, blocked?: string[] }} [x]
+// المرحلة 2هـ: سياسة فريق = مصدرها الدفعة أو استثناء المبادرة (capstones.approval_policy_override)؛ يُحكم فيهما بالقواعد نفسها
+export const TEAM_POLICY_SOURCES = Object.freeze(['cohort', 'initiative']);
+/** @param {any} policy */
+export const isTeamPolicy = (policy) => TEAM_POLICY_SOURCES.includes(policy?.source);
+/** @param {{ program?: any, cohort?: any, initiative?: any, quorum?: number, blocked?: string[] }} [x]
  * @returns {{ source: string, final_eval: any, signers?: string, quorum?: number, blocked?: string[], separation?: string, min_evaluations?: number }} */
-export function resolvePolicy({ program = null, cohort = null, quorum = 1, blocked = [] } = {}) {
+export function resolvePolicy({ program = null, cohort = null, initiative = null, quorum = 1, blocked = [] } = {}) {
   const raw = program?.final_eval;
   const has = raw && typeof raw === 'object' && Object.keys(raw).length > 0;
   const final_eval = finalConfig(has ? raw : null);
-  const cp = cohortPolicyOf(cohort?.approval_policy);
+  // استثناء المبادرة يغلب الدفعة (2هـ)، بالمفاتيح والقيد نفسيهما
+  const ip = cohortPolicyOf(initiative?.approval_policy_override);
+  const cp = ip || cohortPolicyOf(cohort?.approval_policy);
   if (cp) {
     const q = Math.max(1, Math.floor(Number(quorum) || 1));
     // blocked: مقاعد الفريق التي عدّل شاغلها التقييم فمنعه voteBlock من توقيعه؛ صوت المدير يقوم مقامها فلا ينغلق الاعتماد
     const seats = q >= 2 ? ['lead', 'deputy'] : ['lead'];
     const b = [...new Set((Array.isArray(blocked) ? blocked : []).filter((x) => seats.includes(x)))];
-    return { source: 'cohort', signers: cp.signers, quorum: q, ...(b.length ? { blocked: b } : {}), ...policyExtras(cp), final_eval };
+    return { source: ip ? 'initiative' : 'cohort', signers: cp.signers, quorum: q, ...(b.length ? { blocked: b } : {}), ...policyExtras(cp), final_eval };
   }
   return { source: has ? 'program' : 'default', final_eval };
 }
@@ -525,12 +531,18 @@ export function resolvePolicy({ program = null, cohort = null, quorum = 1, block
 /** @param {any} snapshot @param {any} program */
 export function frozenPolicy(snapshot, program) {
   const fp = snapshot?.policy;
-  if (fp && fp.source === 'cohort' && POLICY_SIGNERS.includes(fp.signers)) return resolvePolicy({ program, cohort: { approval_policy: { signers: fp.signers, ...policyExtras(fp) } }, quorum: fp.quorum, blocked: fp.blocked });
+  if (fp && TEAM_POLICY_SOURCES.includes(fp.source) && POLICY_SIGNERS.includes(fp.signers)) return teamPolicy(program, fp.source, fp, fp.quorum, fp.blocked);
   return resolvePolicy({ program });
+}
+// سياسة فريق بمصدرها وقيمها كما هي (من لقطة، أو بإضافة مقاعد محجوبة)، فلا يتحول استثناء المبادرة إلى دفعة
+/** @param {any} program @param {string} source @param {any} values @param {number} [quorum] @param {string[]} [blocked] */
+export function teamPolicy(program, source, values, quorum, blocked) {
+  const pol = { approval_policy: { signers: values?.signers, ...policyExtras(values) } };
+  return resolvePolicy({ program, ...(source === 'initiative' ? { initiative: { approval_policy_override: pol.approval_policy } } : { cohort: pol }), quorum, blocked });
 }
 // ما يُحفظ في اللقطة: المصدر والقيمة والنصاب، بلا أسماء
 /** @param {any} policy */
-export const policySnapshot = (policy) => (policy?.source === 'cohort' ? { source: 'cohort', signers: policy.signers, quorum: policy.quorum, ...(policy.blocked?.length ? { blocked: policy.blocked } : {}), ...policyExtras(policy) } : { source: policy?.source || 'default' });
+export const policySnapshot = (policy) => (isTeamPolicy(policy) ? { source: policy.source, signers: policy.signers, quorum: policy.quorum, ...(policy.blocked?.length ? { blocked: policy.blocked } : {}), ...policyExtras(policy) } : { source: policy?.source || 'default' });
 // مقاعد الفريق المحجوبة عند الرفع: شاغل المقعد ممن عدّل التقييم (finalEditors) والتعديل قائم، فلا يوقّع (voteBlock)
 /** @param {any} record @param {{ lead?: string | null, deputy?: string[] }} holders @returns {string[]} */
 export function blockedSeats(record, holders) {
@@ -546,7 +558,7 @@ export function blockedSeats(record, holders) {
 }
 // اسم الطريقة في سجل القرار (حده 40 حرفًا): مصدر الدفعة بقيمتها، وإلا طريقة البرنامج كما كانت
 /** @param {any} policy */
-export const policyMethod = (policy) => (policy?.source === 'cohort' ? `cohort:${policy.signers}` : policy?.final_eval?.approval || finalConfig(null).approval);
+export const policyMethod = (policy) => (isTeamPolicy(policy) ? `${policy.source}:${policy.signers}` : policy?.final_eval?.approval || finalConfig(null).approval);
 
 // سبب المدير حين يعتمد خارج سياسة الدفعة (قرار 8): حد أدنى لطوله، ورسالة رفضه
 export const ADMIN_REASON_MIN = 10;
@@ -590,7 +602,7 @@ const DECIDED_AS_OF = Object.freeze({ lead: 'lead', deputy_approved: 'deputy', a
 /** @param {any} policy @param {string | null | undefined} role @param {{ votes?: any[], largeAdjust?: boolean, reviewerKey?: boolean }} [ctx] */
 export function canSign(policy, role, { votes = [], largeAdjust = false, reviewerKey = false } = {}) {
   let allowed = SIGNER_ROLES.includes(role) || (role === 'reviewer' && reviewerKey === true);
-  const cohort = policy?.source === 'cohort';
+  const cohort = isTeamPolicy(policy);
   if (cohort && policy.signers === 'lead' && role !== 'lead' && role !== 'admin') allowed = false;
   const state = cohort ? cohortApprovalState(votes, policy, largeAdjust) : approvalState(votes, policy?.final_eval ?? null, { largeAdjust });
   // decided_as: القيمة التي تُسجَّل لهذا الدور، من مفردات قيد القاعدة وحدها (null لمن لا يوقّع)
@@ -612,7 +624,7 @@ export function decisionEvaluators(record, docDecider = null) {
 export const SEPARATION_BLOCKED_AR = 'الفصل مفعّل في هذه الدفعة: من قيّم لا يكون المعتمِد الوحيد. يعتمده عضو آخر في الفريق لم يقيّم';
 /** @param {any} policy @param {string} email @param {any[]} votes بعد الصوت @param {{ done?: boolean }} state بعد الصوت @param {string[]} evaluators */
 export function separationBlock(policy, email, votes, state, evaluators) {
-  if (policy?.source !== 'cohort' || policy.separation !== 'block' || !state?.done) return null;
+  if (!isTeamPolicy(policy) || policy.separation !== 'block' || !state?.done) return null;
   const ev = (evaluators || []).map((x) => String(x).toLowerCase());
   if (!ev.includes(String(email || '').toLowerCase())) return null;
   const independent = (votes || []).some((v) => v.vote === 'approve' && !ev.includes(String(v.by || '').toLowerCase()));
@@ -623,7 +635,7 @@ export function separationBlock(policy, email, votes, state, evaluators) {
 export const SEPARATION_NO_SIGNER_AR = 'الفصل مفعّل في هذه الدفعة، ولم يبق في الفريق من يعتمد هذا التقييم غير من قيّمه. يرفعه أو يقيّمه عضو غير الموقّع الآخر، أو يغيّر المدير سياسة الدفعة';
 /** @param {any} policy @param {{ lead?: string | null, deputy?: string[] } | null} holders @param {string[]} evaluators @returns {string | null} */
 export function separationNoSigner(policy, holders, evaluators) {
-  if (policy?.source !== 'cohort' || policy.separation !== 'block' || !holders?.lead) return null;
+  if (!isTeamPolicy(policy) || policy.separation !== 'block' || !holders?.lead) return null;
   const ev = (evaluators || []).map((x) => String(x).toLowerCase());
   const team = [holders.lead, ...(policy.signers === 'lead' ? [] : (holders.deputy || []))].map((x) => String(x || '').toLowerCase()).filter(Boolean);
   return team.some((e) => !ev.includes(e)) ? null : SEPARATION_NO_SIGNER_AR;
@@ -632,7 +644,7 @@ export function separationNoSigner(policy, holders, evaluators) {
 export const SELF_APPROVE_CONFIRM_AR = 'أنت من قيّم وتعتمد بنفسك. يُسجَّل ذلك في سجل القرار. أتؤكد الاعتماد؟';
 /** @param {any} policy @param {string} email @param {string[]} evaluators @param {boolean} confirmed @returns {string | null} */
 export function selfApproveConfirm(policy, email, evaluators, confirmed) {
-  if (confirmed || policy?.source !== 'cohort' || policy.separation === 'block') return null;
+  if (confirmed || !isTeamPolicy(policy) || policy.separation === 'block') return null;
   const ev = (evaluators || []).map((x) => String(x).toLowerCase());
   return ev.includes(String(email || '').toLowerCase()) ? SELF_APPROVE_CONFIRM_AR : null;
 }
@@ -640,7 +652,7 @@ export function selfApproveConfirm(policy, email, evaluators, confirmed) {
 // في «من قيّم» (decisionEvaluators: مقرر الوثيقة ومن رفع الختامي أو عدّله). يُفحص عند الرفع، لأن من قيّم لا يتغير بعده
 /** @param {any} policy @param {string[]} evaluators @returns {string | null} */
 export function minEvaluationsBlock(policy, evaluators) {
-  const need = policy?.source === 'cohort' ? Number(policy.min_evaluations || 0) : 0;
+  const need = isTeamPolicy(policy) ? Number(policy.min_evaluations || 0) : 0;
   const have = new Set((evaluators || []).map((x) => String(x).toLowerCase())).size;
   if (!need || have >= need) return null;
   return `يلزم في هذه الدفعة ${need} تقييمات مستقلة على الأقل قبل رفع التقييم الختامي، والموجود ${have}. يقيّمه عضو آخر في الفريق ثم يُرفع`;

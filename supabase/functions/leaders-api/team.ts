@@ -672,7 +672,7 @@ async function approvalView(c: any) {
 }
 
 // عدد المخوّلين بالتوقيع من الفريق: القائد، ومعه النواب المعتمدون إلا في «المسؤول وحده». المدير خارج السياسة لا يُعدّ (قرار 8)
-async function teamSigners(c: any, signers: string) {
+export async function teamSigners(c: any, signers: string) {
   const lead = c.advisor_expert_id ? 1 : 0;
   if (signers === 'lead') return lead;
   const r: any = await db.from('cohort_experts').select('expert_id, deputy_approved_at').eq('cohort_id', c.id).eq('team_role', 'deputy');
