@@ -115,5 +115,12 @@ describe('المعاينة الحية (المرحلة 3)', () => {
     await flush();
     expect(q('docs-bundle-sample').textContent).toContain('عينة 2 من 3: قائد p2');
     expect(calls.filter(([a]) => a === 'admin.doc-export').map(([, b]) => b.participant_id)).toEqual(['p2', 'p1']);
+    // بند عرض (المرحلة 4): إخفاء «الخطة والموارد» يصل الرسم
+    const plan = [...q('docs-bundle-view').querySelectorAll('label')].find((l) => l.textContent.includes('الخطة والموارد')).querySelector('input');
+    await act(async () => plan.click());
+    await wait(350);
+    await flush();
+    expect(document.querySelector('.db-frame').getAttribute('srcdoc')).toContain(':Plan');
+    expect(drawn.at(-1)[1].options).toMatchObject({ omit: ['Plan'], toc: true });
   });
 });

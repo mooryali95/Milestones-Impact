@@ -8,7 +8,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { L } from './leaders.js';
 import { useEscape } from './ui.jsx';
 import { allowedFormats, ANNEX_PICK_AR, CONTENT_AR, docOptionsFor, EXPORT_ANNEXES, EXPORT_CONTENTS, FORMAT_AR, FORMAT_HINT_AR, splitEligible } from '../../supabase/functions/leaders-api/export-plan.js';
-import { BUNDLE_AR, BUNDLE_LAYOUTS, BUNDLE_PART, bundleScope, chunks, cleanTemplate, DEFAULT_TEMPLATE, LAYOUT_AR, viewOptions } from '../../supabase/functions/leaders-api/docs-bundle.js';
+import { BUNDLE_AR, BUNDLE_LAYOUTS, BUNDLE_PART, bundleScope, chunks, cleanTemplate, DEFAULT_TEMPLATE, DOC_CHAPTER_AR, DOC_OMITTABLE, LAYOUT_AR, viewOptions } from '../../supabase/functions/leaders-api/docs-bundle.js';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -110,6 +110,14 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
                 <fieldset className="la-row"><legend className="la-muted">الملاحق</legend>
                   {EXPORT_ANNEXES.map((k) => (
                     <label key={k} className="la-check"><input type="checkbox" checked={t.annexes.includes(k)} onChange={(e) => set({ annexes: e.target.checked ? [...t.annexes, k] : t.annexes.filter((x) => x !== k) })} /> {ANNEX_PICK_AR[k]}</label>
+                  ))}
+                </fieldset>
+              )}
+              {t.content !== 'card' && (
+                <fieldset className="la-row" data-testid="docs-bundle-view"><legend className="la-muted">بنود العرض <small>(ما يظهر من الوثيقة، والترتيب ثابت)</small></legend>
+                  <label className="la-check"><input type="checkbox" checked={t.toc} onChange={(e) => set({ toc: e.target.checked })} /> الفهرس</label>
+                  {DOC_OMITTABLE.map((k) => (
+                    <label key={k} className="la-check"><input type="checkbox" checked={!t.omit.includes(k)} onChange={(e) => set({ omit: e.target.checked ? t.omit.filter((x) => x !== k) : [...t.omit, k] })} /> {DOC_CHAPTER_AR[k]}</label>
                   ))}
                 </fieldset>
               )}
