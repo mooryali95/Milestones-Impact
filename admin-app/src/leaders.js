@@ -26,7 +26,7 @@ export const CHANGES_PENDING = new Set([
   // تأكيد المقيّم أو رفضه يغيّر بند «مقيّم ينتظر التأكيد»
   'admin.rater-confirm',
   // لجنة التحكيم: قبول المتطوع والإسناد والإعادة والإغلاق تغيّر بنودها في الصندوق (المعاينة dry_run لا تغيّر)
-  'admin.panel-member', 'admin.panel-assign', 'admin.panel-release', 'admin.panel-close',
+  'admin.panel-member', 'admin.panel-assign', 'admin.panel-release', 'admin.panel-unassign', 'admin.panel-close',
 ]);
 export const changesPending = (action, body = {}) => CHANGES_PENDING.has(action) && !body?.dry_run;
 

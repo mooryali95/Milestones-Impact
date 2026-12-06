@@ -114,6 +114,8 @@ export const MAIL_TYPES = Object.freeze([
     { category: 'expert_work', dq: 'f360', match: [{ note: 'f360:' }], gallery: ['f360-list'] }),
   T('rater-confirm', 'expert', 'impact', 'grouped', 'مقيّم بانتظار التأكيد', 'حين يضيف المشارك مقيّمًا يحتاج تأكيد مستشاره.',
     { category: 'expert_work', dq: 'rater', match: [{ note: 'rater-confirm:' }] }),
+  T('panel-assigned', 'expert', 'capstone', 'grouped', 'تحكيم مبادرة في لجنة التحكيم', 'حين تُسند إليه مبادرة للتحكيم. يجتمع ما أُسند في بريد واحد مرة في اليوم.',
+    { category: 'expert_work', dq: 'panel', match: [{ note: 'panel:a:' }] }),
   T('expert-offer', 'expert', 'qualification', 'instant', 'عرض خدمة على الخبير', 'حين يُعرض عليه طلب خدمة، وتذكيره قبل انتهاء مهلته. يبقى فوريًا لأن مهلته ساعات ورابطه لمرة واحدة.',
     { category: 'expert_work', match: [{ note: 'offer:' }] }),
 

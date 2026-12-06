@@ -1031,6 +1031,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.panel-member': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelMember, b),
   'admin.panel-assign': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelAssign, b),
   'admin.panel-release': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelRelease, b),
+  'admin.panel-unassign': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelUnassign, b),
   'admin.panel-close': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelClose, b),
   'admin.panel-export': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelExport, b),
   'admin.capstone-saved-doc': (a, b) => X.adminSavedDoc(a, b),
