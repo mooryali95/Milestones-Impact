@@ -100,12 +100,17 @@ export function exportLabel({ label, all, filtered, selected = 0 }) {
 // fetchAll: قائمة على الخادم بصفحات، فالصفوف المحمَّلة صفحة واحدة. زر ثانٍ «تنزيل كل النتائج (n)» يجلب النتائج كلها بالفلاتر نفسها
 // من الخادم (يُسجَّل هناك) ثم يفتح النافذة نفسها عليها. fetchAll: () => Promise<rows[] | { message }>، وfetchAllN العدد الكلي
 export const FETCH_ALL_AR = (n) => `تنزيل كل النتائج (${n})`;
-export default function ExportButton({ scope, meta, columns, contact = true, all, filtered = all, selected = [], noun = 'سجل', className = 'refresh-btn', label = 'تصدير Excel', isTest = null, withTest = false, fetchAll = null, fetchAllN = 0, allLabel }) {
+export const FETCH_PICKED_AR = (n) => `تصدير كل النتائج المحددة (${n})`;
+export default function ExportButton({ scope, meta, columns, contact = true, all, filtered = all, selected = [], noun = 'سجل', className = 'refresh-btn', label = 'تصدير Excel', isTest = null, withTest = false, fetchAll = null, fetchAllN = 0, allLabel, selectedAll = false }) {
   const [open, setOpen] = useState(false);
   const [fetched, setFetched] = useState(null);
   const [busy, setBusy] = useState(false);
   const ui = useUI();
-  const { text, empty } = exportLabel({ label, all: all.length, filtered: filtered.length, selected: selected.length });
+  // selectedAll: «تحديد كل نتائج الفلتر» في قائمة على الخادم، فالمحدد كل النتائج: الزر يجلبها من الخادم (fetchAll) لا الصفحة
+  const allPicked = selectedAll && fetchAll && fetchAllN > 0;
+  const lab = exportLabel({ label, all: all.length, filtered: filtered.length, selected: selected.length });
+  // «تحديد كل النتائج»: الزر الواحد «تصدير كل النتائج المحددة (N)» يجلبها، ولا يُعرض زر «تنزيل كل النتائج» بجانبه لأنه الفعل نفسه
+  const { text, empty } = allPicked ? { text: FETCH_PICKED_AR(fetchAllN), empty: false } : lab;
   const getAll = async () => {
     if (busy || !fetchAllN) return;
     setBusy(true);
@@ -117,11 +122,11 @@ export default function ExportButton({ scope, meta, columns, contact = true, all
   // عند الصفر (المرحلة 15): الزر يبقى مكانه وفي ترتيب Tab بـaria-disabled، وسببه في title ونص sr-only، ولا يُعرض «(0)»
   return (
     <>
-      <button className={className} type="button" aria-disabled={empty ? 'true' : undefined} title={empty ? EXPORT_EMPTY : undefined} onClick={() => { if (!empty) setOpen(true); }}>
+      <button className={className} type="button" aria-disabled={empty ? 'true' : undefined} title={empty ? EXPORT_EMPTY : undefined} onClick={() => { if (allPicked) getAll(); else if (!empty) setOpen(true); }}>
         {text}{empty && <span className="sr-only">: {EXPORT_EMPTY}</span>}
       </button>
       {open && <ExportDialog scope={scope} meta={meta} columns={columns} contact={contact} sets={{ selected, filtered, all }} noun={noun} allLabel={allLabel} isTest={isTest} withTest={withTest} onClose={() => setOpen(false)} />}
-      {fetchAll && (
+      {fetchAll && !allPicked && (
         <button className={className} type="button" data-testid="export-all" aria-disabled={!fetchAllN || busy ? 'true' : undefined} aria-busy={busy || undefined} onClick={getAll}>{busy ? 'لحظة…' : FETCH_ALL_AR(fetchAllN)}</button>
       )}
       {fetched && <ExportDialog scope={scope} meta={meta} columns={columns} contact={contact} sets={{ selected: [], filtered: fetched, all: fetched }} noun={noun} onClose={() => setFetched(null)} />}

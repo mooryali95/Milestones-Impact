@@ -320,3 +320,14 @@ export async function filteredItems(scope: ListScope, filters: Body = {}) {
 // أفعال الخبير (xp.capstones وxp.capstones-export): نطاقه من جلسته (e.id) وحده
 export async function xpList(e: { id: string }, b: Body) { return await listInitiatives({ kind: 'xp', expertId: e.id }, b); }
 export async function xpExport(e: { id: string; email: string }, b: Body) { return await exportInitiatives({ kind: 'xp', expert: { id: e.id, email: e.email } }, b); }
+
+/** حزمة الوثائق من القائمة (docs-bundle.ts): صفوف النتائج بالفلاتر نفسها وقاعدة القائمة نفسها، مع عنوان المبادرة واسم الدفعة. للإدارة وحدها */
+export async function bundleItems(filters: Body = {}) {
+  const q = listQuery(filters, await readinessBackfilled());
+  const { hits } = await filtered({ kind: 'admin' }, q, false);
+  const titles = await titlesFor(hits.map((r) => r.participant_id));
+  const cname = new Map<string, string | null>(hits.filter((r) => r.cohort?.id).map((r) => [r.cohort.id, r.cohort.name || null]));
+  const missing = [...new Set(hits.map((r) => r.cohort_id).filter((id) => id && !cname.has(id)))];
+  if (missing.length) { const { data: cs } = await db.from('cohorts').select('id, name').in('id', missing); for (const c of (cs || []) as Row[]) cname.set(c.id, c.name || null); }
+  return { filters: sanitizeFilters(q), hits, titles, cohortName: (id: string | null) => (id ? cname.get(id) ?? null : null) };
+}
