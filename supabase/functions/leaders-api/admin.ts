@@ -817,16 +817,25 @@ async function panelInboxOf(members: any[], overdue: any[], closes: any[], name:
   const pids = [...new Set(closes.map((c) => c.participant_id))];
   const eids = [...new Set([...members, ...overdue].map((r) => r.expert_id).filter(Boolean))];
   const cids = [...new Set(members.map((m) => m.cohort_id))];
-  const [caps, exs, cos]: any[] = await Promise.all([
+  const [caps, exs, cos, pan, acc]: any[] = await Promise.all([
     pids.length ? db.from('capstones').select('participant_id, status').in('participant_id', pids) : { data: [] },
     // journey-guard: أسماء المحكّمين للعرض في صندوق الإدارة وحده، لا اختيار ولا صلاحية
     eids.length ? db.from('experts').select('id, full_name').in('id', eids) : { data: [] },
     cids.length ? db.from('cohorts').select('id, name').in('id', cids) : { data: [] },
+    // المقاعد الشاغرة لدفعات المتطوعين: مقدمة قائمة الانتظار تتقدم الصندوق (الترقية عند شغور مقعد)
+    cids.length ? db.from('cohort_panels').select('cohort_id, enabled, seats').in('cohort_id', cids).then(panelTolerant) : { data: [] },
+    cids.length ? db.from('panel_members').select('cohort_id, status').in('cohort_id', cids).eq('status', 'accepted').then(panelTolerant) : { data: [] },
   ]);
+  const { effectiveSettings } = await import('./panel.js');
+  const seatsLeft: Record<string, number> = {};
+  for (const p of (pan.data || []) as any[]) {
+    const s = effectiveSettings(p);
+    if (s.enabled) seatsLeft[p.cohort_id] = Math.max(0, s.seats - ((acc.data || []) as any[]).filter((m) => m.cohort_id === p.cohort_id).length);
+  }
   const names: Record<string, string> = {};
   for (const r of [...overdue, ...closes]) names[r.participant_id] = name(r);
   return panelInboxSrc({
-    members, assignments: overdue, closes, names, now: Date.now(),
+    members, assignments: overdue, closes, names, now: Date.now(), seatsLeft,
     capstones: Object.fromEntries(((caps.data || []) as any[]).map((c) => [c.participant_id, c.status])),
     experts: Object.fromEntries(((exs.data || []) as any[]).map((e) => [e.id, e])),
     cohorts: Object.fromEntries(((cos.data || []) as any[]).map((c) => [c.id, c.name])),

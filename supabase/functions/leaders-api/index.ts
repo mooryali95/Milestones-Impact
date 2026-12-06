@@ -199,6 +199,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
       // بداية إخفاء مقيّمي الأثر مع 360: علامة واحدة في أول تشغيل بعد النشر (feedback360.ts impactPausedSince)
       impact_pause_mark: await FB.markImpactPause().catch((e) => ({ error: String(e?.message || e) })),
       // وثيقة مبادرة مرسلة لم تُقيَّم عند انتهاء الدفعة: تنبيه واحد للمستشار وفريق البرنامج (capstone.ts endPendingAlerts)
+      // خط الأساس التلقائي: من سلّم ولا خط له (تعذّر التجميد عند التسليم، أو سبق الميزة) يُجمَّد من أقدم نسخة محفوظة، 50 في التشغيل
+      capstone_baselines: await X.ensureBaselines({ limit: 50 }).catch((e) => ({ error: String(e?.message || e) })),
       capstone_end_pending: await X.endPendingAlerts().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
       // لجنة التحكيم: سُلّم عدم التوقف لكل مبادرة مسندة، وتنظيف العضويات المرفوضة (panel.ts tick). بلا جداول: تخطٍّ
       judging_panel: await (await import('./panel.ts')).tick().catch((e) => ({ error: String(e?.message || e) })),
@@ -1029,6 +1031,7 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.panel-member': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelMember, b),
   'admin.panel-assign': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelAssign, b),
   'admin.panel-release': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelRelease, b),
+  'admin.panel-unassign': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelUnassign, b),
   'admin.panel-close': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelClose, b),
   'admin.panel-export': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelExport, b),
   'admin.capstone-saved-doc': (a, b) => X.adminSavedDoc(a, b),

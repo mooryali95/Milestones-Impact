@@ -361,13 +361,15 @@ export async function evalStart(a: Admin, b: Body = {}) {
   const key = await AIX.key().catch(() => '');
   if (!key) throw new Fail(AI_AR.noKey, 409, 'no_key');
   const n = evalSample(b.sample);
-  const r: any = await db.from('capstone_assessments').select('id, version_id, scores, rubric, created_at').in('kind', ['expert', 'appeal']).in('decision', EVAL_SOURCES)
+  const r: any = await db.from('capstone_assessments').select('id, version_id, scores, rubric, created_at, author_role').in('kind', ['expert', 'appeal']).in('decision', EVAL_SOURCES)
     .not('version_id', 'is', null).order('created_at', { ascending: false }).limit(500);
   if (r.error) throw new Fail('تعذّر قراءة التقييمات السابقة الآن، حاول بعد قليل', 503, 'busy');
   const seen = new Set<string>();
   const picked: Row[] = [];
   for (const x of (r.data || []) as Row[]) {
     const rub = (x.rubric || []) as Row[];
+    // تقييمات محكّمي اللجنة (author_role = panel) خارج العينة: درجة مستقلة لا قرار مقرّر، فلا تُقارن بالرأي الآلي
+    if (x.author_role === 'panel') continue;
     if (seen.has(x.version_id) || !rub.length || rub.some((c) => !x.scores?.[c.key] || (c.anchors || []).filter(Boolean).length < 4)) continue;
     seen.add(x.version_id);
     picked.push(x);

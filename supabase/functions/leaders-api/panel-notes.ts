@@ -10,7 +10,9 @@ import { noteOf } from './panel-judge.js';
 const nowIso = () => new Date().toISOString();
 
 /** يكتب أو يحدّث عنصر المرجع. due: مهلة «ينتظرك» للأحداث المطلوبة. الحدث غير المطلوب يغلق العنصر (resolved_at) */
-export async function panelNote(expertId: string | null | undefined, ref: string, kind: string, x: { name?: string; due?: string | null } = {}) {
+// hold: عنصر «ينتظرك» يدخل البريد المجمّع (mail_held_at، يرسله decisionSweep مرة في اليوم لعناصر اللجنة) بدل بريد لكل إسناد.
+// قبل ترحيل العمود يُكتب بلاه، فيبقى في المنصة وحدها كما كان
+export async function panelNote(expertId: string | null | undefined, ref: string, kind: string, x: { name?: string; due?: string | null; hold?: boolean } = {}) {
   if (!expertId) return false;
   const t = noteOf(kind, x);
   if (!t) return false;
@@ -31,7 +33,9 @@ export async function panelNote(expertId: string | null | undefined, ref: string
       if (e2) console.error('panel note update:', e2.message || e2);
       return !e2;
     }
-    const { error: e3 } = await db.from('participant_notifications').insert({ expert_id: expertId, category: 'panel', ref, emailed: false, ...row });
+    const base: Record<string, unknown> = { expert_id: expertId, category: 'panel', ref, emailed: false, ...row };
+    let { error: e3 } = await db.from('participant_notifications').insert(x.hold && t.action ? { ...base, mail_held_at: nowIso() } : base);
+    if (e3 && x.hold && t.action) ({ error: e3 } = await db.from('participant_notifications').insert(base));
     if (e3) console.error('panel note insert:', e3.message || e3);
     return !e3;
   } catch (e) {

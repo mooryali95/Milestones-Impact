@@ -140,6 +140,33 @@ Deno.test('حفظ الإعداد: مع التفعيل يُرفض ما دون 100
   });
 });
 
+// سعر فارغ أو غير رقمي أو سالب كان يُحفظ صفرًا صامتًا والدفع مطفأ (Number('') و Number(null) صفر). الآن 400 pay_price
+// والإعداد كما هو؛ والصفر المقصود رقمًا يبقى مقبولًا والدفع مطفأ (المجانية هي الدفع المطفأ)، وغياب الحقل لا يمسه
+Deno.test('حفظ الإعداد: السعر الفارغ أو غير الرقمي أو السالب يُرفض 400 ولا يُحفظ صفرًا، والصفر المقصود والغياب كما كانا', async () => {
+  const base = { enabled: false, assessment_product: 'prod_a', program_product: 'prod_p' };
+  await withCreem(ok, async () => {
+    for (const k of ['assessment_cents', 'program_cents']) {
+      for (const bad of [null, '', '  ', 'abc', -100, -1, true, [], {}, Number.NaN, Infinity]) {
+        const t = world({ enabled: false });
+        const restore = install(t);
+        try {
+          const e: any = await assertRejects(() => adminSettings(ADMIN, { ...base, assessment_cents: 150, program_cents: 9900, [k]: bad }));
+          assertEquals([e.status, e.code], [400, 'pay_price'], `${k}=${JSON.stringify(bad)}`);
+          assertEquals([t.payment_settings[0].assessment_cents, t.payment_settings[0].program_cents], [150, 9900], `${k}=${JSON.stringify(bad)}`);
+        } finally { restore(); }
+      }
+    }
+    const t = world({ enabled: false });
+    const restore = install(t);
+    try {
+      await adminSettings(ADMIN, { ...base, assessment_cents: 0, program_cents: '2500' });
+      assertEquals([t.payment_settings[0].assessment_cents, t.payment_settings[0].program_cents], [0, 2500]);
+      await adminSettings(ADMIN, { ...base });
+      assertEquals([t.payment_settings[0].assessment_cents, t.payment_settings[0].program_cents], [0, 2500]);
+    } finally { restore(); }
+  });
+});
+
 // ── خصم القادم من أداة (ج1، قرار المالك 2026-12-05) ──
 const { access } = await import('./payments.ts');
 // منشأ العضوية من eco_origin: يُركَّب فوق القاعدة المحاكاة

@@ -7,18 +7,18 @@
 import { audit, db, Fail } from './core.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
 import {
-  aggregate, assignDue, closeMeta, resolveChair, effectiveSettings, itemDue, MEMBER_STATUSES, panelStep, PANEL_ROLE, RELEASE_REASONS, settingsSnapshot,
+  waitlistFront, aggregate, assignDue, closeMeta, resolveChair, effectiveSettings, itemDue, MEMBER_STATUSES, panelStep, PANEL_ROLE, RELEASE_REASONS, settingsSnapshot,
 } from './panel.js';
 
 type Actor = 'admin' | 'system' | 'expert';
 const absent = (e: any) => missingTable(e) || missingColumn(e);
 const nowIso = (now: Date | string | number = Date.now()) => new Date(now).toISOString();
 // إشعار المحكّم في مركزه (المرحلة الثالثة، panel-notes.ts): عنصر واحد لكل مرجع يُحدَّث في مكانه، وتعذّره لا يُفشل الفعل
-async function note(expertId: string | null | undefined, ref: string, kind: string, x: { name?: string; participantId?: string; due?: string | null } = {}) {
+async function note(expertId: string | null | undefined, ref: string, kind: string, x: { name?: string; participantId?: string; due?: string | null; hold?: boolean } = {}) {
   try {
     const N = await import('./panel-notes.ts');
-    await N.panelNote(expertId, ref, kind, { name: x.name ?? await N.nameOf(x.participantId), due: x.due ?? null });
-  } catch (e) { console.error('panel note:', (e as Error)?.message || e); }
+    return await N.panelNote(expertId, ref, kind, { name: x.name ?? await N.nameOf(x.participantId), due: x.due ?? null, hold: x.hold === true });
+  } catch (e) { console.error('panel note:', (e as Error)?.message || e); return false; }
 }
 const refItem = (id: string) => `panel:a:${id}`;
 
@@ -44,6 +44,11 @@ export async function upsertPanel(actor: string | null, cohortId: string, patch:
   await audit(actorType as any, actor, 'panel.settings', 'cohort_panels', cohortId, before || null, row);
   const after = effectiveSettings({ ...(before || {}), ...row });
   if ((before as any)?.enabled && !after.enabled) await sweepCohort(cohortId, Date.now());
+  // رفع المقاعد (أو تفعيل لجنة لها متطوعون) يشغر مقاعد: تُرقّى مقدمة قائمة الانتظار
+  else if (after.enabled && ('seats' in patch || 'enabled' in patch)) {
+    const was = effectiveSettings(before);
+    if (!was.enabled || after.seats > was.seats) await promoteWaitlist(actor, cohortId, actorType);
+  }
   return after;
 }
 
@@ -69,7 +74,32 @@ export async function setMemberStatus(actor: string | null, actorType: Actor, co
     const { data: open } = await db.from('panel_assignments').select('id').eq('cohort_id', cohortId).eq('expert_id', expertId).eq('status', 'assigned');
     for (const a of (open || []) as any[]) await release(actor, actorType, a.id, 'removed');
   }
+  // خروج مقبول (رفض أو إزالة أو اعتذار) يشغر مقعدًا: تُرقّى مقدمة قائمة الانتظار
+  if ((before as any)?.status === 'accepted' && status !== 'accepted') await promoteWaitlist(actor, cohortId, actorType);
   return row;
+}
+
+/**
+ * الترقية من قائمة الانتظار عند شغور مقعد (قرار المالك: القبول للإدارة وحدها). مقدمة القائمة بعدد المقاعد الشاغرة يصلها
+ * عنصر «شغر مقعد» على مرجع عضويتها، وتتقدم في صندوق الإدارة (panelInboxSrc: promoted). لا تُغيَّر حالة أحد.
+ * محروسة: اللجنة المطفأة لا شيء، وتكرار الحدث لا يكرر الإشعار ولا التدقيق (panelNote لا يغيّر العنصر نفسه مرتين). يعيد عدد من رُقّي
+ */
+export async function promoteWaitlist(actor: string | null, cohortId: string, actorType: Actor = 'system') {
+  try {
+    const settings = await getPanel(cohortId);
+    if (!settings.enabled) return 0;
+    const front = waitlistFront(settings, await listMembers(cohortId));
+    let n = 0;
+    for (const id of front) {
+      if (!(await note(id, `panel:m:${cohortId}`, 'seat_open', { name: '' }))) continue;
+      n++;
+      await audit(actorType as any, actor, 'panel.promote', 'panel_members', `${cohortId}:${id}`, { status: 'volunteered', waiting: true }, { status: 'volunteered', waiting: false });
+    }
+    return n;
+  } catch (e) {
+    console.error('panel promote:', (e as Error)?.message || e);
+    return 0;
+  }
 }
 
 /** إسناد نسخة إلى محكّم، بلقطة الإعدادات وقت الإسناد. موعد إعادة الإسناد اليدوية لا يتجاوز «الاستحقاق + المهلة الإضافية» */
@@ -86,8 +116,9 @@ export async function assign(actor: string | null, a: { participantId: string; v
   if (error) throw new Fail(error.code === '23505' ? 'المحكّم مسند إلى هذه النسخة أصلًا' : 'تعذّر الإسناد، حاول بعد قليل', error.code === '23505' ? 409 : 503, error.code === '23505' ? 'duplicate' : 'busy');
   await audit('admin', actor, 'panel.assign', 'panel_assignments', a.versionId, null, row);
   const id = ((Array.isArray(ins) ? ins[0] : ins) as any)?.id;
-  if (id) await note(a.expertId, refItem(id), 'assigned', { participantId: a.participantId, due: row.due_date });
-  return row;
+  // بريد الإسناد مجمّع لكل محكّم مرة في اليوم (طابور القرار، decision-queue.js: النوع panel)، لا بريد لكل إسناد
+  if (id) await note(a.expertId, refItem(id), 'assigned', { participantId: a.participantId, due: row.due_date, hold: true });
+  return { ...row, id: id || null };
 }
 
 /** إعادة الإسناد إلى المجمع، محروسة بحالة assigned فلا تمس ما سُلّم. يعيد true إن تغيّر الصف */
@@ -111,19 +142,27 @@ export async function markOpened(id: string, expertId: string) {
 
 /** يربط تقييم الخبير بإسناده المفتوح على النسخة نفسها (من recordAssessment). لا إسناد: لا شيء. أي خطأ لا يُفشل القرار */
 // journey-guard: هوية صاحب تقييم كُتب فعلًا بعد بوابة القرار، تُقرأ لربطه بإسناده وحده، لا اختيار ولا صلاحية
-export async function linkSubmission(participantId: string, versionId: string | null, email: string | null) {
+// exact: تسليم اللجنة (xp.panel-submit) يمرر الإسناد والصف الذي كتبه للتو، فيُربط بمعرّفيهما في كتابة واحدة محروسة بالحالة،
+// لا بقراءة «أحدث صف للكاتب» التي قد تلتقط صفًا آخر إن تزامن تسليمان. وما بقي يتيمًا (تعذّر الربط بعد الكتابة) تصلحه النبضة
+export async function linkSubmission(participantId: string, versionId: string | null, email: string | null, exact: { assignmentId: string; assessmentId: string } | null = null) {
   if (!versionId || !email) return null;
   try {
     const { data: ex } = await db.from('experts').select('id').eq('email', String(email).toLowerCase()).maybeSingle();
     if (!(ex as any)?.id) return null;
-    const r: any = await db.from('panel_assignments').select('id').eq('version_id', versionId).eq('expert_id', (ex as any).id).in('status', ['assigned', 'submitted']);
+    let q = db.from('panel_assignments').select('id').eq('version_id', versionId).eq('expert_id', (ex as any).id).in('status', ['assigned', 'submitted']);
+    if (exact) q = q.eq('id', exact.assignmentId);
+    const r: any = await q;
     if (r.error || !(r.data || []).length) return null;
-    const { data: rows } = await db.from('capstone_assessments').select('id').eq('version_id', versionId).eq('kind', 'expert').eq('author', email)
-      .order('created_at', { ascending: false }).limit(1);
-    const aid = ((rows || []) as any[])[0]?.id || null;
+    let aid: string | null = exact?.assessmentId || null;
+    if (!exact) {
+      const { data: rows } = await db.from('capstone_assessments').select('id').eq('version_id', versionId).eq('kind', 'expert').eq('author', email)
+        .order('created_at', { ascending: false }).limit(1);
+      aid = ((rows || []) as any[])[0]?.id || null;
+    }
     const id = r.data[0].id;
-    // الأحدث يغلب قبل الإغلاق: الإسناد المسلَّم يُربط بالتقييم الجديد
-    await db.from('panel_assignments').update({ status: 'submitted', assessment_id: aid, updated_at: nowIso() }).eq('id', id).in('status', ['assigned', 'submitted']);
+    // الأحدث يغلب قبل الإغلاق: الإسناد المسلَّم يُربط بالتقييم الجديد. الكتابة محروسة بالحالة، وتعذّرها يُعاد null فلا يُدّعى ربط لم يقع
+    const up: any = await db.from('panel_assignments').update({ status: 'submitted', assessment_id: aid, updated_at: nowIso() }).eq('id', id).in('status', ['assigned', 'submitted']).select('id');
+    if (up.error || !(up.data || []).length) return null;
     await audit('expert', email, 'panel.submit', 'panel_assignments', id, null, { version_id: versionId, assessment_id: aid, participant_id: participantId });
     await note((ex as any).id, refItem(id), 'submitted', { participantId });
     await stepVersion(versionId, Date.now());
@@ -206,8 +245,44 @@ export async function cleanupMembers(now: number = Date.now()) {
 }
 
 /** النبضة كل ساعة (cron.expert-offers): السُّلّم لكل نسخة فيها إسناد قائم أو مسلَّم لم يُغلق. لا جداول بعد: تخطٍّ */
+/**
+ * إصلاح اليتيم: تقييم لجنة كُتب (صف expert بصفة panel) ولم يُربط بإسناده القائم (انقطع التسليم بين الكتابة والربط).
+ * يُربط بإسناد كاتبه على النسخة نفسها إن كان بعد الإسناد، بمعرّفيه، ثم يمضي السُّلّم كما لو سُلّم للتو. يعيد عدد ما رُبط
+ */
+export async function reconcileOrphans(assigned: any[]) {
+  const open = (assigned || []).filter((a) => a.status === 'assigned' && !a.assessment_id);
+  if (!open.length) return 0;
+  const versions = [...new Set(open.map((a) => a.version_id))];
+  const r: any = await db.from('capstone_assessments').select('id, version_id, author, author_role, created_at').in('version_id', versions).eq('kind', 'expert');
+  if (r.error) return 0;
+  const rowsP = ((r.data || []) as any[]).filter((x) => x.author_role === PANEL_ROLE);
+  if (!rowsP.length) return 0;
+  // journey-guard: عناوين أصحاب إسنادات قائمة لمطابقة تقييمهم المكتوب فعلًا بإسناده، لا اختيار ولا صلاحية
+  const ex: any = await db.from('experts').select('id, email').in('id', [...new Set(open.map((a) => a.expert_id))]);
+  const mail = new Map(((ex.data || []) as any[]).map((e) => [e.id, String(e.email || '').toLowerCase()]));
+  let n = 0;
+  for (const a of open) {
+    const em = mail.get(a.expert_id);
+    const hit = rowsP.filter((x) => x.version_id === a.version_id && String(x.author || '').toLowerCase() === em && String(x.created_at || '') >= String(a.created_at || ''))
+      .sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))[0];
+    if (!hit || !em) continue;
+    if (await linkSubmission(a.participant_id, a.version_id, em, { assignmentId: a.id, assessmentId: hit.id })) {
+      n++;
+      await audit('system', null, 'panel.reconcile', 'panel_assignments', a.id, null, { assessment_id: hit.id });
+    }
+  }
+  return n;
+}
+
 export async function tick(now: number = Date.now()) {
   const since = new Date(now - 120 * 86400000).toISOString();
+  // اليتيم أولًا، فيدخل السُّلّم مسلَّمًا لا متأخرًا
+  let healed = 0;
+  try {
+    const o: any = await db.from('panel_assignments').select('*').eq('status', 'assigned').gte('created_at', since);
+    if (o.error) { if (absent(o.error)) return { skipped: true }; throw o.error; }
+    healed = await reconcileOrphans(o.data || []);
+  } catch (e) { console.error('panel reconcile:', (e as Error)?.message || e); }
   const r: any = await db.from('panel_assignments').select('*').in('status', ['assigned', 'submitted']).gte('created_at', since);
   if (r.error) { if (absent(r.error)) return { skipped: true }; throw r.error; }
   const live = (r.data || []) as any[];
@@ -229,5 +304,5 @@ export async function tick(now: number = Date.now()) {
       counts.error = (counts.error || 0) + 1;
     }
   }
-  return { versions: open.length, ...counts, cleaned: await cleanupMembers(now) };
+  return { versions: open.length, ...counts, ...(healed ? { healed } : {}), cleaned: await cleanupMembers(now) };
 }
