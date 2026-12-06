@@ -491,34 +491,78 @@ const firstRow = (data: any) => (Array.isArray(data) ? data[0] : data) || null;
  * وإلا fallback (لقطة التسليم الأول)، وإلا النص الحي اليوم. reset بلقطة snap صريحة ويرمي عند التعذّر (قرار مكتوب ينتظر نتيجته)،
  * وغيره متسامح يُسجَّل ولا يرمي
  */
-export async function freezeBaseline(participantId: string, o: { origin: 'auto' | 'rebuilt' | 'reset'; by: string | null; reason?: string | null; snap?: any; fallback?: any }): Promise<any | null> {
+export async function freezeBaseline(participantId: string, o: { origin: 'auto' | 'rebuilt' | 'reset'; by: string | null; reason?: string | null; snap?: any; fallback?: any; freshOrigin?: 'auto'; storedOnly?: boolean }): Promise<any | null> {
   const strict = o.origin === 'reset';
   try {
     const vs = await versionsOf(participantId);
     if (vs === null) { if (strict) throw new Fail('تعذّر قراءة نسخ الوثيقة الآن، حاول بعد قليل', 503, 'busy'); return null; }
     if (!strict && vs.some((v) => v.kind === 'baseline')) return null;
-    let snap = o.snap ?? null, at: string | null = null, reason = o.reason ?? null;
+    let snap = o.snap ?? null, at: string | null = null, reason = o.reason ?? null, origin = o.origin;
     if (!snap) {
       const oldest = vs.find((v) => v.kind !== 'baseline' && v.outcome !== 'kept');
       if (oldest) {
         const { data } = await db.from('capstone_versions').select('snapshot').eq('id', oldest.id).maybeSingle();
         snap = (data as any)?.snapshot || null; at = oldest.created_at || null;
         reason = reason ?? 'من أقدم نسخة محفوظة';
-      } else snap = o.fallback ?? await liveSnapshot(participantId);
+      } else if (o.fallback) {
+        // لا نسخة قبله: الخط هو هذا الفعل نفسه لا إعادة بناء، فيُوسم بأصله الطازج إن طُلب (أول تسليم: auto)
+        snap = o.fallback; origin = o.freshOrigin ?? origin;
+      } else if (!o.storedOnly) snap = await liveSnapshot(participantId);
     }
     if (!snap) return null;
     const version = vs.reduce((m, v) => Math.max(m, Number(v.version) || 0), 0) + 1;
     const res: any = await db.from('capstone_versions').insert({
-      participant_id: participantId, version, kind: 'baseline', origin: o.origin, snapshot: snap, fingerprint: versionFingerprint(snap),
+      participant_id: participantId, version, kind: 'baseline', origin, snapshot: snap, fingerprint: versionFingerprint(snap),
       created_by: o.by, reason, ...(at ? { created_at: at } : {}),
     }).select('id, version, kind, origin, reason, created_at');
-    if (res.error) { if (strict) throw new Fail('تعذّر حفظ خط الأساس الآن، حاول بعد قليل', 503, 'busy'); console.error('capstone baseline:', res.error.message || res.error); return null; }
+    if (res.error) {
+      if (strict) throw new Fail('تعذّر حفظ خط الأساس الآن، حاول بعد قليل', 503, 'busy');
+      // 23505: سباق تجميدين، والفهرس الفريد أبقى خطًا واحدًا. ليس عطلًا
+      if (res.error.code !== '23505') console.error('capstone baseline:', res.error.message || res.error);
+      return null;
+    }
     return firstRow(res.data);
   } catch (e) {
     if (strict) throw e;
     console.error('capstone baseline:', e);
     return null;
   }
+}
+
+/**
+ * شبكة الأمان والتعبئة الأولى لخط الأساس التلقائي (قرار المالك 2026-12-06). لكل مشارك له تسليم محفوظ ولا خط له: يُجمَّد
+ * «معاد بناؤه» من أقدم نسخة محفوظة بتاريخها الأصلي (freezeBaseline، المنطق في مكان واحد). لا يُجمَّد النص الحي اليوم أبدًا:
+ * ليس أول فعل، فمن لا نسخة له يُعدّ ويُترك. محدود بدفعة لكل تشغيل، وآمن التكرار (الفهرس الفريد ومرة واحدة).
+ * dry: يعدّ ولا يكتب. يُستدعى من مسح الساعة (index.ts) ومن scripts/backfill-baselines.ts
+ */
+export async function ensureBaselines(o: { dry?: boolean; limit?: number; log?: (s: string) => void } = {}) {
+  const limit = Math.max(1, Math.min(500, o.limit ?? 50));
+  const r: any = await db.from('capstone_versions').select('participant_id, kind').in('kind', ['submit', 'baseline']);
+  if (r.error) {
+    if (missingTable(r.error) || missingColumn(r.error)) return { skipped: 'no_table' };
+    throw new Error(r.error.message || String(r.error));
+  }
+  const withBase = new Set<string>(), withSubmit = new Set<string>();
+  for (const v of r.data || []) (v.kind === 'baseline' ? withBase : withSubmit).add(v.participant_id);
+  const candidates = [...withSubmit].filter((id) => !withBase.has(id));
+  const out = { candidates: candidates.length, frozen: 0, skipped_no_version: 0, races: 0, dry: !!o.dry, sources: [] as any[] };
+  for (const id of candidates.slice(0, limit)) {
+    if (o.dry) {
+      const vs = await versionsOf(id);
+      const oldest = vs?.find((v) => v.kind !== 'baseline' && v.outcome !== 'kept');
+      if (!oldest) out.skipped_no_version++;
+      else out.sources.push({ participant_id: id, from_version: oldest.version, at: oldest.created_at });
+      continue;
+    }
+    const b = await freezeBaseline(id, { origin: 'rebuilt', by: 'system', reason: 'تعبئة تلقائية من أقدم نسخة محفوظة', storedOnly: true });
+    if (b) { out.frozen++; out.sources.push({ participant_id: id, version: b.version, at: b.created_at }); o.log?.(`${id}: v${b.version} ${b.created_at}`); }
+    else {
+      const vs = await versionsOf(id);
+      if (vs?.some((v) => v.kind === 'baseline')) out.races++; else out.skipped_no_version++;
+    }
+  }
+  if (out.frozen) await audit('system', 'system', 'capstone.baselines-ensured', 'capstone_versions', null, null, { frozen: out.frozen, candidates: out.candidates, skipped_no_version: out.skipped_no_version }).catch((e) => console.error('ensureBaselines audit:', e));
+  return out;
 }
 
 /** المسيرة: للمشارك التواريخ وأسماء المحطات ونموه بعد الاعتماد، وللفريق معها الأرقام والوسوم وخيارات المقارنة وخط الأساس.
@@ -922,9 +966,10 @@ export async function submit(p: any, b: Body = {}) {
   await mergeReview(p.id, (o) => ({ ...withoutSelf(o), ...(self ? { self: { scores: self, at: now } } : {}), attest: { at: now }, ...(o.review?.resubmission?.used && !o.review.resubmission.submitted_at && status === 'returned' ? { review: { ...o.review, resubmission: { ...o.review.resubmission, submitted_at: now } } } : {}) })).catch((e) => console.error('capstone submit review merge:', e));
   // شكل الوثيقة نفسه الذي تُجمَّد به لقطة الاعتماد (docOf)، فيُقارن الإرسال بالمعتمد بلا فروق عرض
   const subSnap = versionSnapshot(await docOf(p, 'participant', { ...d, capstone: { ...(d.capstone || {}), status: 'submitted' } }).catch(() => sectionsFromBuild(d, d.capstone?.summary_ar || '')));
-  // خط الأساس لمن لم يُجمَّد له عند اعتماد بطاقته (سبق الترحيل، أو دفعة تُعتمد فيها البطاقة مع الوثيقة): «معاد بناؤه» من أقدم نسخة
-  // محفوظة، وهي هذا التسليم إن لم تسبقه نسخة. مرة واحدة، ومتسامح لا يُفشل التقديم (المرحلة الأولى)
-  await freezeBaseline(p.id, { origin: 'rebuilt', by: 'system', fallback: subSnap });
+  // خط الأساس تلقائي عند أول تسليم (قرار المالك 2026-12-06): لا يتوقف على إدارة. إن لم تسبقه نسخة فهو هذا التسليم نفسه (auto)،
+  // وإلا «معاد بناؤه» من أقدم نسخة محفوظة بتاريخها (rebuilt، أصل صادق للمدقق). مرة واحدة، ومتسامح لا يُفشل التقديم؛
+  // وما تعذّر هنا يسده ensureBaselines في الساعة التالية. المسودات لا تُجمّد شيئًا: الجزء ليس خط أساس
+  await freezeBaseline(p.id, { origin: 'rebuilt', freshOrigin: 'auto', by: 'system', fallback: subSnap });
   const subVersion = await recordVersion(p.id, 'submit', subSnap, p.email);
   // التسليم بعد طلب تعديل يغلقه بنسخته (المرحلة الثانية)، فتظهر في المسيرة «إغلاق طلب التعديل»
   if (status === 'returned') await closeChangeRequest(p.id, subVersion, p.email);
