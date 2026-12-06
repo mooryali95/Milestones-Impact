@@ -62,8 +62,14 @@ export function trackingPlan(snapshot, approvedAt = null) {
       owner: reg === t ? t.cell(r, t.col('صاحب')) || null : null,
     };
   }) : [];
+  const benefits = benefitsOf(snapshot);
+  return { start: snapshot?.meta?.start || null, end: snapshot?.meta?.end || null, milestones, benefits };
+}
+
+// المنافع من سجل المنافع في اللقطة: المصدر الواحد لتحليل الجدول، تستعمله الخطة والتثبيت عند الاعتماد والتعبئة
+export function benefitsOf(snapshot) {
   const b = tableOf(snapshot, 'benefits-register', 'benefits');
-  const benefits = b ? b.rows.map((r, i) => {
+  return b ? b.rows.map((r, i) => {
     const baseline = b.cell(r, b.col('خط الاساس')), target = b.cell(r, b.col('المستهدف'));
     return {
       key: `b${i}`, title: b.cell(r, 0), indicator: b.cell(r, b.col('المؤشر')) || null,
@@ -71,7 +77,38 @@ export function trackingPlan(snapshot, approvedAt = null) {
       numeric: parseNumber(baseline) != null && parseNumber(target) != null && parseNumber(baseline) !== parseNumber(target),
     };
   }) : [];
-  return { start: snapshot?.meta?.start || null, end: snapshot?.meta?.end || null, milestones, benefits };
+}
+
+// ── خط أساس المنافع المثبت عند الاعتماد (قرار المالك 2026-12-06) ──
+// يُكتب مرة واحدة مع لقطة الاعتماد في capstones.benefit_plan، ولا يمسه قبول تحديث لاحق.
+// origin: approval (من لقطة الاعتماد) | rebuilt (من اللقطة الحالية حين تعذّر المعتمد الأول في التعبئة)
+export const BENEFIT_PLAN_V = 1;
+export function pinBenefitPlan(snapshot, at, origin = 'approval') {
+  return { v: BENEFIT_PLAN_V, origin, pinned_at: at || null, benefits: benefitsOf(snapshot) };
+}
+
+// نسخة الاعتماد المحفوظة (versionSnapshot) تحمل قيم الجداول بلا تعريف أعمدتها، فتُقرأ صفوف سجل المنافع منها
+// بأعمدة اللقطة الحالية للقالب نفسه. null إن غاب الجدول من أيهما أو اختلف عدد الأعمدة، فلا يُخمَّن ترتيب
+export function benefitsFromVersion(current, version) {
+  const sec = (s) => (s?.sections || []).find((x) => x.key === 'benefits-register');
+  const fld = (s) => (sec(s)?.fields || []).find((x) => x.key === 'benefits');
+  const cur = fld(current), old = fld(version);
+  if (!cur || cur.type !== 'table' || !old || !Array.isArray(old.value)) return null;
+  const width = (cur.columns || []).length;
+  if (!width || old.value.some((r) => Array.isArray(r) && r.length > width)) return null;
+  return benefitsOf({ sections: [{ key: 'benefits-register', fields: [{ ...cur, value: old.value }] }] });
+}
+
+// الفرق بين خطتين للمنافع (للتعبئة: ما سيتغير على الشاشة إن ثُبّت المعتمد الأول بدل اللقطة الحالية)
+export function benefitPlanDiff(from, to) {
+  const a = from || [], b = to || [];
+  const out = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    const x = a[i] || null, y = b[i] || null;
+    if (!x || !y) { out.push({ key: (x || y).key, title: (x || y).title, change: x ? 'removed' : 'added' }); continue; }
+    if (x.title !== y.title || x.baseline !== y.baseline || x.target !== y.target) out.push({ key: x.key, title: y.title, change: 'changed', baseline: [x.baseline, y.baseline], target: [x.target, y.target] });
+  }
+  return out;
 }
 
 // نسبة تحقق المنفعة: 0 عند خط الأساس، و1 عند المستهدف، وتصلح للمؤشر الذي

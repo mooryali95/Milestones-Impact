@@ -47,7 +47,7 @@ import { assessmentRow } from './capstone-assessments.js';
 import { BASELINE_REASON_MIN, compareOptions, compareView, currentBaseline, defaultPair, evolutionView, growthView, journeyItems, JOURNEY_AR, LIVE } from './capstone-journey.js';
 import { cleanSelfScores, leaderGrowthAr, selfGapView } from './doc-loop.js';
 import { annexTimeline } from './capstone-annexes.js';
-import { CHECKPOINTS } from './tracking.js';
+import { CHECKPOINTS, pinBenefitPlan } from './tracking.js';
 import { chapterDiff } from './capstone-versions.js';
 import { cleanReason, cohortEnded, coreBase, coreEditable, coreUpdateState, CORE_UPDATE_AR, decisionError, earlierVerify, participantView, pendingOf, pendingSent, restorePlan } from './capstone-core-update.js';
 import { orgShared } from './org-share.js';
@@ -2097,7 +2097,12 @@ async function completeApproval(p: any, by: string, approvedAt: string) {
   const snapshot = await docFor(p, 'admin');
   // الإصدار: المحتوى النظيف للوثيقة المؤسسية وبصمتها يُجمَّدان مع شعار الجهة ولونها (meta.org)، فلا يغيّرها تعديل لاحق ولا تحسين لقواعد الجودة
   (snapshot as any).issued = freezeIssued(snapshot);
-  const snap = must(await db.from('capstones').update({ snapshot }).eq('participant_id', p.id).eq('status', 'approved').eq('approved_at', approvedAt).is('snapshot', null).select('participant_id')) as any[] | null;
+  // خط أساس المنافع يُثبَّت في الكتابة نفسها وبالشرط نفسه (قرار المالك 2026-12-06)، فلا يُكتب مرتين ولا يسبق اللقطة.
+  // قبل ترحيل 20261206140000 لا عمود، فتُعاد الكتابة بلاه (missingColumn) ويبقى الاعتماد كما كان
+  const pinWrite = (v: Record<string, unknown>) => db.from('capstones').update(v).eq('participant_id', p.id).eq('status', 'approved').eq('approved_at', approvedAt).is('snapshot', null).select('participant_id');
+  let pinned: any = await pinWrite({ snapshot, benefit_plan: pinBenefitPlan(snapshot, approvedAt) });
+  if (pinned.error && missingColumn(pinned.error)) pinned = await pinWrite({ snapshot });
+  const snap = must(pinned) as any[] | null;
   if (!snap?.length) {
     // سبقنا مُكمِل آخر (المجدول أثناء اعتماد حي). الوقت يُقارن قيمةً لا نصًّا (القاعدة تعيده بـ +00:00 والشفرة بـ Z): إن كان الصف ما زال معتمدًا بوقتنا وله لقطة فالاعتماد اكتمل، فلا رمي ولا رد
     const { data: now } = await db.from('capstones').select('status, approved_at, snapshot').eq('participant_id', p.id).maybeSingle();

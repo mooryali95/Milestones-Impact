@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261206130000_ecosystem_ticket_owner
+-- as-of migration: 20261206140000_leaders_capstone_benefit_plan
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -548,6 +548,7 @@ create table if not exists leaders.capstones (
   approved_role text,
   approval_method text,
   approval_policy_override jsonb,
+  benefit_plan jsonb,
   constraint capstones_approval_method_check CHECK (((approval_method IS NULL) OR (approval_method = ANY (ARRAY['single'::text, 'bulk'::text, 'auto'::text, 'sponsor'::text])))),
   constraint capstones_approval_policy_override_check CHECK (((approval_policy_override IS NULL) OR ((jsonb_typeof(approval_policy_override) = 'object'::text) AND ((approval_policy_override ->> 'signers'::text) = ANY (ARRAY['any'::text, 'lead'::text, 'all'::text])) AND ((approval_policy_override - ARRAY['signers'::text, 'min_evaluations'::text, 'separation'::text]) = '{}'::jsonb) AND ((NOT (approval_policy_override ? 'min_evaluations'::text)) OR ((approval_policy_override -> 'min_evaluations'::text) = ANY (ARRAY['0'::jsonb, '1'::jsonb, '2'::jsonb, '3'::jsonb, '4'::jsonb, '5'::jsonb]))) AND ((NOT (approval_policy_override ? 'separation'::text)) OR ((approval_policy_override ->> 'separation'::text) = ANY (ARRAY['warn'::text, 'block'::text])))))),
   constraint capstones_approved_role_check CHECK (((approved_role IS NULL) OR (approved_role = ANY (ARRAY['admin'::text, 'advisor'::text, 'supervisor'::text, 'sponsor'::text, 'system'::text, 'deputy'::text])))),
