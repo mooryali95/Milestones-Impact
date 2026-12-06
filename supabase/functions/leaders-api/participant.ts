@@ -1130,6 +1130,8 @@ export async function requirePostOpen(p: any) {
   if (!st.profile?.approved) throw new Fail('يُفتح القياس البعدي بعد اعتماد مسارك', 403, 'locked');
   const stage = st.journey.find((s: any) => s.items.some((i: any) => i.code === 'E-POST'));
   if (stage && stage.status === 'locked') throw new Fail('يُفتح القياس البعدي حين تصل إلى مرحلة التقييم', 403, 'locked');
+  // خط الأساس أول فعل: لا قياس بعدي بلا قياس مبدئي مُرسل، وإلا خرج بعديٌّ يتيم لا يُقارن بشيء (postInstrumentFor يقع على list[0])
+  if (!(await lastBaseline(p.id))) throw new Fail('أكمل القياس المبدئي أولًا، فهو خط الأساس الذي يُقارن به البعدي', 403, 'no_baseline');
 }
 
 async function openAssessment(p: any, id: string) {
