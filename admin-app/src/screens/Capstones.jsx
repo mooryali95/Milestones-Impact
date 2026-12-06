@@ -1230,6 +1230,11 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   const toggle = (pid) => setSel((s) => ({ all: false, ids: s.ids.includes(pid) ? s.ids.filter((x) => x !== pid) : [...s.ids, pid] }));
   const pageIds = rows.map((x) => x.participant_id);
   const pageAll = pageIds.length > 0 && pageIds.every((x) => sel.all || sel.ids.includes(x));
+  // التحديد يصل التصدير (تصور ZIP 2026-12-06، المرحلة 1): صفوف المحدد من كل الصفحات التي مرّ بها المدير (ذاكرة الصفوف المحمَّلة)،
+  // و«تحديد كل نتائج الفلتر» يجلب النتائج كلها من الخادم بالفلاتر نفسها (fetchAll) لا الصفحة الظاهرة
+  const seenRows = useRef(new Map());
+  for (const r of rows) seenRows.current.set(r.participant_id, r);
+  const selectedRows = sel.all ? [] : sel.ids.map((x) => seenRows.current.get(x)).filter(Boolean);
   const bulkFilters = (() => { const { page, per, ...rest } = JSON.parse(body); return rest; })(); // eslint-disable-line no-unused-vars
   const goCap = useCallback((x) => { capNavFocus = true; onOpen(x, ctxQuery); }, [ctxQuery, onOpen]);
   if (capId) return <><p className="sr-only" aria-live="polite" role="status">{said}</p><Detail key={capId} id={capId} canWrite={canWrite} onBack={() => onOpen(null)} onPerson={onPerson} ctxKey={ctxKey} onGo={goCap} onAnnounce={setSaid} /></>;
@@ -1250,7 +1255,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       {list?.success && <FilterBar scope="capstones" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={presets} counts={counts} collapseZero auto={picked}
         shown={server ? list.total : rows.length} total={server ? counts.all : all.length} noun="وثيقة" placeholder="ابحث بالمبادرة أو القائد أو الجهة"
         actions={<ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} contact={canWrite} all={server ? rows : all} filtered={rows} noun="وثيقة" allLabel={server ? 'هذه الصفحة' : undefined}
-          label={server ? 'تصدير هذه الصفحة' : 'تصدير Excel'} fetchAll={server ? fetchAll : null} fetchAllN={server ? total : 0} />} />}
+          label={server ? 'تصدير هذه الصفحة' : 'تصدير Excel'} fetchAll={server ? fetchAll : null} fetchAllN={server ? total : 0} selected={selectedRows} selectedAll={server && sel.all} />} />}
       {server && <StageBoard stages={list.counts.stages} current={viewQuery(f.view).stage} onPick={(k) => setF({ view: k })} />}
       {server && (
         <label className="la-row cps-group-pick">تجميع حسب{' '}
