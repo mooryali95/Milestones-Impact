@@ -13,10 +13,13 @@
 //       بعد البناء وقبل الإيداع، في كل طلب يعيد بناء leaders/ أو admin/ (ومن يُدمج ثانيًا يعيده بعد دمج main).
 //   node scripts/ops/retain-assets.mjs check [--ref=origin/release]
 //       الفحص في CI: كل ملف يقدّمه الإصدار المرقّى موجود في الناتج الجديد (إلا ما انقضت مدته)، والمجلد يطابق قائمته.
+//       الغائب من الإصدار المرقّى (drift) خطأ افتراضًا؛ وبـ RETAIN_DRIFT=warn تحذير، ويُكتب drift=true في GITHUB_OUTPUT
+//       (وظيفة web على main، ووظيفة refresh-retained التي تحدّث المجلد بـ scripts/ops/release-refresh.mjs، ثم يفحص deploy
+//       فحصًا صارمًا). اتساق المجلد خطأ دائمًا.
 //   node scripts/ops/retain-assets.mjs size     حجم المجلد لكل تطبيق
 // بلا فرع release (أول نشر، أو تعذّر جلبه) يكتفي الفحص بتحذير، ويرفض التحديث.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { builtListFile } from '../../shared/build/release-files.mjs';
@@ -172,8 +175,20 @@ export function update({ ref, today }) {
   return report;
 }
 
+/**
+ * الحكم، دالة خالصة: problems (اتساق المجلد وقائمته والناتج) خطأ دائمًا، وdrift (ما يقدّمه الإصدار المرقّى وغاب عن الناتج)
+ * خطأ إلا بالوضع warn. يعيد { ok, errors, warnings }
+ */
+export function verdict({ problems = [], drift = [] }, mode = 'error') {
+  const warn = mode === 'warn';
+  const errors = warn ? [...problems] : [...problems, ...drift];
+  const warnings = warn ? [...drift] : [];
+  return { ok: errors.length === 0, errors, warnings };
+}
+
 export function check({ ref, today }) {
   const problems = [];
+  const drift = [];
   const notes = [];
   for (const { out } of APPS) {
     const sd = storeDir(out);
@@ -186,16 +201,16 @@ export function check({ ref, today }) {
   fetchRelease(ref);
   if (!refExists(ref)) {
     notes.push(`${ref} غير موجود: لا إصدار مرقّى يُقارن به (أول نشر، أو تعذّر الجلب)`);
-    return { problems, notes };
+    return { problems, drift, notes };
   }
   for (const { app, out } of APPS) {
     const live = refFiles(ref, `${out}/assets`);
     const liveRetained = refJson(ref, `releases/${out}/retained.json`);
     const next = listDir(join(ROOT, out, 'assets'));
     const missing = missingFromNext({ live, liveRetained, next, fixed: fixedOf(app), today });
-    for (const n of missing) problems.push(`${out}/assets/${n}: يقدّمه الإصدار المرقّى (${ref}) وغاب عن الناتج الجديد`);
+    for (const n of missing) drift.push(`${out}/assets/${n}: يقدّمه الإصدار المرقّى (${ref}) وغاب عن الناتج الجديد`);
   }
-  return { problems, notes };
+  return { problems, drift, notes };
 }
 
 export function size() {
@@ -216,14 +231,19 @@ if (isMain) {
     } else if (o.cmd === 'size') {
       for (const s of size()) console.log(`releases/${s.out}/assets: ${s.files} ملفًا، ${(s.bytes / 1024 / 1024).toFixed(2)} ميجابايت`);
     } else {
-      const { problems, notes } = check(o);
-      for (const n of notes) console.log(`::warning::${n}`);
-      if (problems.length) {
-        for (const p of problems) console.log(`::error::${p}`);
-        console.log('ملفات الإصدار السابق ستغيب عن تبويب مفتوح قبل النشر (ش2). شغّل: node scripts/ops/retain-assets.mjs update بعد البناء، ثم أودع releases/ وleaders/ وadmin/ (RUNBOOK §2).');
+      const res = check(o);
+      const v = verdict(res, process.env.RETAIN_DRIFT === 'warn' ? 'warn' : 'error');
+      for (const n of res.notes) console.log(`::warning::${n}`);
+      for (const w of v.warnings) console.log(`::warning::${w}`);
+      // وظيفة refresh-retained تقرأ drift=true فتحدّث؛ وظيفة web تكتبه ولا تقرؤه
+      if (v.warnings.length && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'drift=true\n');
+      if (v.warnings.length) console.log('RETAIN_DRIFT=warn: الإصدار المرقّى تغيّر بعد فحص الطلب. وظيفة refresh-retained تحدّث المجلد من release وتعيد البناء، ووظيفة deploy تتحقق منه وتفحص فحصًا صارمًا (scripts/ops/release-refresh.mjs).');
+      if (!v.ok) {
+        for (const p of v.errors) console.log(`::error::${p}`);
+        console.log('ملفات الإصدار السابق ستغيب عن تبويب مفتوح قبل النشر (ش2). شغّل: node scripts/ops/retain-assets.mjs update بعد البناء، ثم أودع releases/ وleaders/ وadmin/ (RUNBOOK §1).');
         process.exit(1);
       }
-      console.log('ملفات الإصدار المرقّى كلها في الناتج الجديد، والمجلد يطابق قائمته.');
+      if (!v.warnings.length) console.log('ملفات الإصدار المرقّى كلها في الناتج الجديد، والمجلد يطابق قائمته.');
     }
   } catch (e) {
     console.error(`::error::${e.message}`);

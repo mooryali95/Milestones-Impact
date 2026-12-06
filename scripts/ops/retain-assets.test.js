@@ -174,7 +174,7 @@ describe('ملفات السير', () => {
     const at = (re) => d.findIndex((r) => re.test(r));
     expect(at(/retain-assets\.mjs check/)).toBeGreaterThan(-1);
     expect(at(/retain-assets\.mjs check/)).toBeLessThan(at(/supabase functions deploy/));
-    expect(at(/verify-live\.mjs --wait=900/)).toBe(at(/git push --force origin "\$GITHUB_SHA:refs\/heads\/release"/) + 1);
+    expect(at(/verify-live\.mjs --wait=900/)).toBe(at(/git push --force origin "\$TARGET:refs\/heads\/release"/) + 1);
     expect(ci.jobs.deploy['timeout-minutes']).toBeGreaterThanOrEqual(50);
   });
   it('سير التراجع الموحد يتحقق من الواجهة المنشورة بشجرة الهدف', () => {

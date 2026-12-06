@@ -30,6 +30,19 @@ pgtool() {
 }
 j() { node -e "const m=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')); const v=($2); console.log(typeof v==='object'?JSON.stringify(v):v)" "$1"; }
 
+# ── حارس القاعدة الهدف (T-09): الاستعادة تكتب في DRILL_DB_URL، فلا تُوجَّه أبدًا إلى Supabase ─────────
+# يُفحص قبل أي قراءة أو فك تشفير: مضيف Supabase (supabase.co وsupabase.com والمجمّع pooler) مرفوض دائمًا،
+# وأي مضيف غير محلي (localhost و127.0.0.1 و::1) يحتاج DRILL_ALLOW_REMOTE=1 صريحًا لخادم مؤقت معروف
+if [ -n "${DRILL_DB_URL:-}" ]; then
+  drill_host="$(node -e "try { const u = new URL(process.argv[1]); console.log(u.hostname.replace(/^\[|\]$/g, '').toLowerCase()) } catch { console.log('') }" "$DRILL_DB_URL")"
+  [ -n "$drill_host" ] || fail "DRILL_DB_URL ليس رابط اتصال صالحًا (postgresql://...)"
+  case "$drill_host" in
+    *supabase.co|*supabase.com|*pooler*) fail "DRILL_DB_URL يشير إلى Supabase ($drill_host): التمرين على قاعدة مؤقتة وحدها، لا على الإنتاج" ;;
+    localhost|127.0.0.1|::1) ;;
+    *) [ "${DRILL_ALLOW_REMOTE:-0}" = 1 ] || fail "DRILL_DB_URL على مضيف غير محلي ($drill_host): اضبط DRILL_ALLOW_REMOTE=1 إن كان خادمًا مؤقتًا معروفًا" ;;
+  esac
+fi
+
 # ── البيان والملفات ──
 SRC="${1:-}"
 if [ -n "$SRC" ]; then
