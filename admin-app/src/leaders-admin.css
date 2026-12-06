@@ -724,7 +724,7 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .cps-dl > summary { list-style: none; }
 .cps-next { background: var(--sand-light); }
 .cps-final-bar { display: flex; block-size: .6em; overflow: hidden; }
-.cps-final-bar > span { background: var(--st-ok); }
+.cps-final-bar > span { background: var(--st-ok-fill); }
 .cps-final-bar > span.off { background: var(--line); }
 .cps-final-bar > span + span { border-inline-start: thin solid var(--brand-white); }
 .cps-checks li.no { color: var(--st-bad); }
