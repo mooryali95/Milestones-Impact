@@ -58,9 +58,13 @@ export function bundleScope({ selectedIds = [], selectedAll = false, filters = {
 }
 
 /** مسار الملف داخل الحزمة بالتنظيم المختار */
+// جزء مسار آمن داخل الحزمة: لا «.» ولا «..» ولا نقاط في الطرفين، فلا يخرج ملف عن مجلد الحزمة عند فكها
+const segment = (v, max, fallback) => (fileSafe(v, max) || '').replace(/^[.\s]+|[.\s]+$/g, '') || fallback;
+
 export function bundlePath(row = {}, name = '', layout = 'org') {
-  const org = fileSafe(row.organization, 60) || 'بلا جهة';
-  const cohort = fileSafe(row.cohort, 60) || 'بلا دفعة';
+  const org = segment(row.organization, 60, 'بلا جهة');
+  const cohort = segment(row.cohort, 60, 'بلا دفعة');
+  name = String(name).replace(/[\\/\u0000-\u001f]/g, ' ').replace(/^[.\s]+/, '').trim() || 'وثيقة';
   if (layout === 'org') return `${org}/${name}`;
   if (layout === 'org_cohort') return `${org}/${cohort}/${name}`;
   return name;
