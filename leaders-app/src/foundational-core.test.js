@@ -147,7 +147,8 @@ describe('سقف الوقت: التأسيسي الجديد 120 دقيقة أو �
   it('النواة ستة فصول مطلوبة، والبقية تعمّق أو مؤجلة', () => {
     const counted = capstoneModels(after, BEGINNER, 'project').filter((m) => !closingState(m.key, 'beginner', END, NOW).deferred)
       .filter((m) => modelFields(m, BEGINNER, 'project', null, null, NEW).some((f) => f.required !== false)).map((m) => m.key);
-    expect(counted).toEqual(['initiative-charter', 'options-analysis', 'milestone-register', 'cost-plan', 'raid', 'theory-of-change', 'benefits-register']);
+    // بترتيب الوثيقة بوحدات العدسة (doc-order.js، قرار المالك 2026-12-06): البطاقة، لماذا هذا الحل، كيف تعرف أنك نجحت، الخطة، من معك
+    expect(counted).toEqual(['initiative-charter', 'options-analysis', 'theory-of-change', 'benefits-register', 'milestone-register', 'cost-plan', 'raid']);
     // الفصل السادس «القياس والمنافع وسلسلة التغيير» فصلان في الشفرة (نظرية التغيير وسجل المنافع)، يجمعهما العرض
   });
   it('التأسيسي الجديد يملأ النواة وحدها فيبلغ الجاهزية ويُسمح له بالإرسال', () => {

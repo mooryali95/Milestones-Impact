@@ -255,7 +255,7 @@ export async function get(p: any) {
     doc_form: docFormFor({ levels: d.levels, priority: d.priority || null }),
     // «جديد في مستواك» من القاعدة (participant_new_items، track-history.ts): الفصل الجديد، والحقول الجديدة في فصل قائم
     sections: d.sections.map(sectionView).map((x: any) => ({ ...x, new: (fresh.chapter || []).includes(x.key), new_fields: (fresh.field || []).filter((k: string) => k.startsWith(`${x.key}.`)).map((k: string) => k.slice(x.key.length + 1)),
-      ...(openReq && x.key !== CHARTER_KEY && !chapterOpen(openReq, x.key) ? { outside: true } : {}) })),
+      ...outsideOf(openReq, x.key) })),
     change_request: openReq ? changeRequestView(openReq, reqChapters, todayUtc(), 'participant') : null,
     ...(openReq && !chapterOpen(openReq, SUMMARY_CHAPTER.key) ? { summary_outside: true } : {}),
     checks: d.checks, readiness: d.readiness, ready_min: d.cfg.ready_min,
@@ -1666,12 +1666,16 @@ export async function coordDocExport(c: any, b: Body) {
   return { success: true, doc: document, fingerprint: fp, clean, stage: capstoneStage({ status: (row as any)?.status || status }, stageCtxOf(row)), pdf: await pdfTicket(`coord-${c.id || c.organization_id}`, fp).catch(() => null) };
 }
 
+// الفصل خارج طلب التعديل المفتوح (يُقفل للمشارك): المصدر الواحد لعلم outside في حمولة المشارك وحمولة الخبير
+const outsideOf = (openReq: any, key: string) => (openReq && key !== CHARTER_KEY && !chapterOpen(openReq, key) ? { outside: true } : {});
+
 export async function adminGet(b: Body, a: Admin | null = null) {
   const p = await participantRow(b.participant_id);
   const r = await recordAndBuild(p, 'admin');
   const document = r.doc;
   const state = r.d || await build(p);
   const c = state.capstone;
+  const adminReq = c?.status === 'returned' ? await openChangeRequestOf(p.id) : null;
   const doc = await withTracking({ ...document, review_levels: levelsView(state, !r.d) }, p.id);
   const core = c?.status === 'approved' ? await coreUpdateFor(p.id) : null;
   const path = await pathFor(p, c, (state as any).charterSub || null, state.readiness, state.cfg);
@@ -1682,7 +1686,8 @@ export async function adminGet(b: Body, a: Admin | null = null) {
     // أساس طلب التحديث (إجابات المعتمدة) لا يُرسل: يكفي الفرق في core_update
     capstone: c ? { ...c, sponsor_token_hash: undefined, snapshot: undefined, pending_update: undefined, sponsor_state: sponsorState(c) } : { status: 'draft' },
     // الحالة والجاهزية بالقاعدة نفسها التي تقرأ بها قائمة الوثائق (capstoneState)
-    sections: state.sections.map(sectionView), checks: state.checks, readiness: capstoneState(c, state.readiness).readiness ?? 0,
+    // الفصل خارج طلب التعديل المفتوح بالقاعدة نفسها التي يُعرض بها للمشارك (outsideOf)، فلا يرى الخبير شارة فحص على فصل لا يكتبه المشارك
+    sections: state.sections.map(sectionView).map((x: any) => ({ ...x, ...outsideOf(adminReq, x.key) })), checks: state.checks, readiness: capstoneState(c, state.readiness).readiness ?? 0,
     priority: state.weighted, max_revisions: state.cfg?.max_revisions ?? MAX_REVISIONS,
     // نوع الإعادة المتاحة الآن (returnKind): counted أو sponsor_round، وexhausted تعرض الإعادة الاستثنائية بسبب مكتوب
     // تعذّر قراءة السجل لا يُفترض معه الاستنفاد: return_kind فارغ ومعه return_kind_unknown، والخادم يحسم عند الإعادة
