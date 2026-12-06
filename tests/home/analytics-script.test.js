@@ -19,7 +19,7 @@ function run({ collect = '', dnt = null, gpc = false, status = 204, search = '',
   Object.defineProperty(navigator, 'doNotTrack', { value: dnt, configurable: true });
   Object.defineProperty(navigator, 'globalPrivacyControl', { value: gpc, configurable: true });
   history.replaceState(null, '', `/pricing.html${search}`);
-  const code = SRC.replace("collect: '',", `collect: '${collect}',`);
+  const code = SRC.replace(/collect: '[^']*',/, `collect: '${collect}',`);
   // data-spa: لا إرسال تلقائي، والاختبار ينادي miTrackView
   document.body.innerHTML = script;
   new Function(code)(); // eslint-disable-line no-new-func

@@ -103,10 +103,19 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Health check
         if: steps.gate.outputs.skip != 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           # المسارات على mi وleaders وmatrix (wrangler.toml)؛ والنشر الأول يحتاج دقيقة أو أكثر حتى ينتشر المسار
           for i in $(seq 1 18); do
-            if curl -fsS https://mi.sunkvalue.com/_mi/c/health | grep -q '"ok":true'; then echo "### collector healthy" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+            code=$(curl -s -o "$RUNNER_TEMP/h.json" -w '%{http_code}' https://mi.sunkvalue.com/_mi/c/health || true)
+            if grep -q '"ok":true' "$RUNNER_TEMP/h.json" 2>/dev/null; then echo "### collector healthy" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+            # 403 من حماية المنطقة لخوادم GitHub (مراكز بيانات) لا من الجامع: يُتحقق من المسارات الثلاثة بواجهة Cloudflare بدلًا من الطلب
+            if [ "$code" = "403" ]; then
+              zone=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/zones?name=sunkvalue.com" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(JSON.parse(s).result[0].id)}catch{}})')
+              n=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/zones/$zone/workers/routes" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const r=JSON.parse(s).result||[];process.stdout.write(String(r.filter(x=>x.script==="mi-collect"&&/^(mi|leaders|matrix)\.sunkvalue\.com\/_mi\/c\*$/.test(x.pattern)).length))}catch{process.stdout.write("0")}})')
+              if [ "$n" = "3" ]; then echo "::warning::حماية المنطقة ترد 403 على خوادم GitHub؛ المسارات الثلاثة مربوطة بـ mi-collect"; echo "### collector routes bound (runner blocked by zone security)" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+            fi
             sleep 10
           done
           echo "::error::/_mi/c/health لم يرد {\"ok\":true}"; exit 1
