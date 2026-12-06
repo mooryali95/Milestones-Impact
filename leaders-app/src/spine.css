@@ -44,6 +44,13 @@
 .ch-where { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 6px 0 10px; }
 .ch-where small { color: var(--gold-text); font-weight: 700; }
 .ch-note { border-inline-start: 4px solid var(--gold); }
+.ch-checks { border-inline-start: var(--doc2-r) solid var(--warn, var(--gold)); display: grid; gap: var(--doc2-s0); }
+.ch-checks ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--doc2-s0); }
+.ch-checks li { display: grid; line-height: 1.7; }
+.ch-checks-t { font-weight: 700; }
+.ch-checks-req { color: var(--bad); }
+.ch-checks-go { display: flex; flex-wrap: wrap; gap: 0 var(--doc2-s1); }
+.ch-checks-wait { color: var(--muted); }
 .ch-finish { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: flex-end; }
 .ch-layout { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 18px; align-items: start; }
 .ch-layout.focus { grid-template-columns: minmax(0, 1fr); }
@@ -65,6 +72,10 @@
   .sp-bar-l { font-size: var(--fs-sm); color: var(--muted); }
   .cp-live > .sp, .ch-layout > .sp { display: none; position: fixed; top: 0; bottom: 0; right: 0; width: min(88vw, 360px); max-height: none; z-index: 61; border-radius: 0; overflow: auto; }
   .cp-live > .sp.open, .ch-layout > .sp.open { display: block; }
+  /* اللوحة ضيقة (360 بكسل على الأكثر): الشارة تحت حالة الفصل لا عمودًا ثالثًا يعصر العنوان كلمةً في كل سطر، والنقطة بطول العقدة ولو اجتمعت شارتان */
+  .sp-node { grid-template-columns: auto minmax(0, 1fr); }
+  .sp-node .chip { grid-column: 2; justify-self: start; }
+  .sp-node .sp-dot { grid-row: 1 / span 4; }
 }
 
 /* مسرد الإطار بعمق مستوى المشارك فيه (بطاقة المسار) */

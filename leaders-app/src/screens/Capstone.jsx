@@ -36,7 +36,7 @@ import SummaryChapter from './SummaryChapter.jsx';
 import { trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
 import { beforeSubmit, continueAr, docProgress, docRoleAr, docScoreAr, DOC_READY_AR, progressAr, READINESS_NOT_QUALITY_AR, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import { sponsorStepOn } from '../../../supabase/functions/leaders-api/capstone-stage.js';
-import { afterOf, chapterState, LENS, readinessQuestions, recentChanges, unitsFor, whereOf } from '../../../supabase/content/initiative-guide/v1/spine.js';
+import { afterOf, chapterCheckGroups, chapterState, checkDetailAr, LENS, readinessQuestions, recentChanges, unitsFor, whereOf } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import SharePanel, { ShareCard, Toggle } from './Share.jsx';
 import { DOC_QR_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import Visuals, { VisualsCard } from './Visuals.jsx';
@@ -275,6 +275,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   // حفظ الفصل المفتوح قبل الانتقال منه (ModelView يملؤه)، فلا يضيع تعديل ولا يسبق load() الحفظ
   const leaveRef = useRef(null);
   const go = (x) => { setOpen(x); load(); window.scrollTo({ top: 0 }); };
+  // الفحوص المعروضة بكثافة الصفحة (manifestOf density.checks): المصدر الواحد لقائمة «ما بقي» وشارات الخط وما يظهر داخل الفصل،
+  // فلا تعدّ شارة في الخط فحصًا لا تذكره القائمة ولا يجده المشارك في فصله
+  const shownChecks = d?.success ? (manifestOf(d).density.checks === 'blocking' ? d.checks.filter((x) => x.blocking) : d.checks) : [];
   // «أنهيت ← التالي»: الفصل التالي غير المنتهي، و«أنهيت الوحدة» حين يكون آخر فصل في وحدته
   const chapterCtx = (id) => {
     const next = afterOf(d.sections, id);
@@ -285,7 +288,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       // معيار الوثيقة داخل الفصل (المرحلة 2): أبعاد إطار الفصل بمرساة أعلى مستوى، مما يرسله الخادم في الفصل (sectionView.criteria)
       criteria: d.sections.find((x) => x.id === id)?.criteria || [], topLevel: d.rubric_levels?.[RUBRIC_MAX - 1] || '',
       // الفصل الختامي المؤجل للتأسيسي: مقفل حتى آخر أسبوعين من برنامجه، أو حتى اعتماد الوثيقة بلا نهاية معروفة (closingState في capstone.js)
-      deferred: d.sections.find((x) => x.id === id)?.deferred ? d.sections.find((x) => x.id === id) : null };
+      deferred: d.sections.find((x) => x.id === id)?.deferred ? d.sections.find((x) => x.id === id) : null,
+      // ملاحظات التحسين داخل الفصل: ما تعدّه شارته في الخط بعينه، من الفحوص المعروضة نفسها (chapter-checks.js)
+      checks: chapterCheckGroups(shownChecks, d.sections.find((x) => x.id === id), d.sections) };
   };
   const leaveOpen = () => (leaveRef.current ? leaveRef.current() : true);
   const backFromChapter = () => { setOpen(null); load(); window.scrollTo({ top: 0 }); };
@@ -301,7 +306,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         <SummaryChapter key="summary" initial={summary} editable={st === 'draft' || st === 'returned'} locked={summaryLocked} leaveRef={leaveRef}
           hint={manifestOf(d).density.summary === 'auto' && !d.capstone.summary ? 'اقترحناه لك من بطاقة مبادرتك. عدّله إن شئت، ويُحفظ تلقائيًا أثناء الكتابة.' : 'رسالتك إلى صاحب القرار في فقرة أو فقرتين: المشكلة، والحل، والقيمة، وما تطلبه.'}
           onBack={() => leaveThen(backFromChapter)}
-          nav={<Spine sections={d.sections} checks={d.checks} card={d.card} status={st} sponsor={sponsorStepOn(d)} current="summary" fresh={fresh} summary={summaryNode} onOpen={(x) => leaveThen(() => go(x))} onHandbook={onHandbook} />} />
+          nav={<Spine sections={d.sections} checks={shownChecks} card={d.card} status={st} sponsor={sponsorStepOn(d)} current="summary" fresh={fresh} summary={summaryNode} onOpen={(x) => leaveThen(() => go(x))} onHandbook={onHandbook} />} />
       </div>
     );
   }
@@ -311,7 +316,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       <div className="page">
         <AssistantContext.Provider value={assistant}>
         <ModelView key={open} id={open} name={me.participant.full_name} owner={me.participant.id} backLabel="وثيقة مبادرتك" onBack={() => leaveThen(backFromChapter)} onPoints={() => {}}
-          nav={d?.success ? <Spine sections={d.sections} checks={d.checks} card={d.card} status={d.capstone.status} sponsor={sponsorStepOn(d)} current={open} fresh={fresh} summary={summaryNode} onOpen={(x) => leaveThen(() => go(x))} onHandbook={onHandbook} /> : null}
+          nav={d?.success ? <Spine sections={d.sections} checks={shownChecks} card={d.card} status={d.capstone.status} sponsor={sponsorStepOn(d)} current={open} fresh={fresh} summary={summaryNode} onOpen={(x) => leaveThen(() => go(x))} onHandbook={onHandbook} /> : null}
           chapter={d?.success ? { ...chapterCtx(open), compactNav: <ChapterNav compact sections={d.sections} current={open} done={chapterState(cur) === 'done'} onBeforeLeave={leaveOpen} onGo={go} onBack={backFromChapter} /> } : null} leaveRef={leaveRef} />
         {/* السابق والتالي بترتيب الفصول، أيًا كانت حال التقديم. الانتقال ينتظر حفظ الفصل صريحًا، وفشله يبقيه مكانه */}
         {d?.success && <ChapterNav sections={d.sections} current={open} done={chapterState(cur) === 'done'} onBeforeLeave={leaveOpen} onGo={go} onBack={backFromChapter} />}
@@ -356,9 +361,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const den = manifestOf(d).density;
   // أسئلة صاحب القرار بمستواك في الأثر من بطاقة المسار (slices.json)، متسقة مع أسئلة الجاهزية الثلاثة
   const caseQ = manifestOf(d).card?.support.case.questions || {};
-  const shownChecks = den.checks === 'blocking' ? d.checks.filter((x) => x.blocking) : d.checks;
   const checksTitle = den.checks === 'blocking' ? `ما يلزم ${DOC_TERMS_AR.before}` : DOC_TERMS_AR.checks;
-  const checksHint = den.checks === 'blocking' ? 'هذه وحدها تمنع تقديم الوثيقة، وكل منها يظهر أيضًا على فصله في الخط.' : 'يفحص النظام اتساق الفصول كلما فتحت الصفحة، وكل فحص مفتوح يظهر على فصله في الخط.';
+  const checksHint = den.checks === 'blocking' ? 'هذه وحدها تمنع تقديم الوثيقة، وكل منها يظهر داخل فصله حين تفتحه.' : 'يفحص النظام اتساق الفصول كلما فتحت الصفحة، وكل فحص مفتوح يظهر داخل فصله حين تفتحه.';
   const failingShown = shownChecks.filter((x) => !x.ok).length;
   // قائمة الفحوص الواحدة: في ذيل «ما بقي على وثيقتك» قبل التقديم، وبطاقة بعده
   const checksList = (
@@ -366,7 +370,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       {shownChecks.map((x) => {
         const ch = !x.ok && editable ? d.sections.find((sec) => (CHECK_CHAPTERS[x.key] || []).includes(sec.key)) : null;
         return (
-          <li key={x.key} className={x.ok ? 'ok' : 'no'}><b><Annotated text={x.title} />{x.blocking && <span className="chip bad"> إلزامي</span>}</b>{x.blocking && !x.ok && <small>لا تُقدَّم الوثيقة قبله.</small>}{x.detail && <small>{isoLtr(x.detail)}</small>}
+          <li key={x.key} className={x.ok ? 'ok' : 'no'}><b><Annotated text={x.title} />{x.blocking && <span className="chip bad"> إلزامي</span>}</b>{x.blocking && !x.ok && <small>لا تُقدَّم الوثيقة قبله.</small>}{checkDetailAr(x.detail) && <small>{isoLtr(checkDetailAr(x.detail))}</small>}
             {ch && <button type="button" className="link small" onClick={() => setAsk({ chapterTitle: ch.title, detail: x.title, dimension: ch.dimension })}>اسأل خبيرًا</button>}
           </li>
         );
@@ -661,7 +665,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         </div>
       )}
       <div className="cp-live">
-        <Spine sections={d.sections} checks={d.checks} card={d.card} status={c.status} sponsor={hasSponsor} fresh={fresh} summary={summaryNode} action={stickyAct} onOpen={openSection} onHandbook={onHandbook} />
+        <Spine sections={d.sections} checks={shownChecks} card={d.card} status={c.status} sponsor={hasSponsor} fresh={fresh} summary={summaryNode} action={stickyAct} onOpen={openSection} onHandbook={onHandbook} />
 
         <aside className="cp-side cp-live-main">
           {/* «ما بقي على وثيقتك» (المرحلة 2): القائمة الواحدة، ورأسها سبب المنع من الخادم أو «جاهزة للتقديم» */}

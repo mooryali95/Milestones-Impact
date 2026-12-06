@@ -43,7 +43,7 @@ import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, isFiltered, presetCounts, sortRows } from '../filters.js';
 import { HEALTH_CHIP, TrackingPanel } from './Outcomes.jsx';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
-import { changedSinceRead, chapterState, checksOn, closingLine, closingTitle, hasOpenNote, STATE_AR, unitsFor } from '../../../supabase/content/initiative-guide/v1/spine.js';
+import { changedSinceRead, chapterChecks, chapterState, closingLine, closingTitle, hasOpenNote, STATE_AR, unitsFor } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
@@ -85,7 +85,8 @@ export function ExpertSpine({ sections, checks, canWrite, onSaved }) {
           {u.line && <small className="la-muted">{u.line}</small>}
           <ol className="cps-secs" style={{ listStyle: 'none', paddingInlineStart: 0 }}>{u.items.map((x) => {
             const st = chapterState(x);
-            const warn = checksOn(checks, x.key, CHECK_CHAPTERS);
+            // ما تعدّه شارة الفصل عند المشارك بعينه (chapter-checks.js chapterChecks): فصل لم يبدأ أو خارج الكتابة بلا شارة
+            const warn = chapterChecks(checks, x, sections, CHECK_CHAPTERS);
             return (
               <li key={x.id} className={st === 'done' ? 'ok' : ''} data-chapter={x.key} data-state={st} data-standing={x.standing || undefined}>
                 <span>{x.n ? `${x.n}. ` : ''}{x.title}<ChapterLevel s={x} />{changedSinceRead(x) && <span className="la-chip warn"> جديد</span>}{warn.length > 0 && <span className="la-chip bad" title={warn.map((w) => w.title).join('، ')}> فحص</span>}</span>
