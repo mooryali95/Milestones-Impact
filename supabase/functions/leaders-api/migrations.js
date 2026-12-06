@@ -264,6 +264,7 @@ export const MIGRATIONS = [
   '20261205170000_leaders_cohort_approval_policy',
   '20261205180000_ecosystem_origin_discount',
   '20261205190000_planner_transfer_origin_fix',
+  '20261205200000_leaders_initiative_approval_override',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -435,4 +436,5 @@ export const MIGRATION_GATES = {
   '20261205150000_leaders_certificate_decision_log': ["tolerant", "جدول جديد فارغ، والكتابة متسامحة (final.ts logDecision): قبله يمضي الاعتماد والإعادة وإعادة الفتح كما كانت بلا سطر"],
   '20261205170000_leaders_cohort_approval_policy': ["tolerant", "الدفعة تُقرأ كاملة (select *)، فقبله لا سياسة لأي دفعة ولا إلزام: كلها ترث من البرنامج كما كانت، ومسار الحفظ يرد migration_pending"],
   '20261205180000_ecosystem_origin_discount': ["tolerant", "leaders-api (payments.ts) يتحمل غياب العمود والدالة: بلا خصم، والسعر سعر الإعداد كما كان"],
+  '20261205200000_leaders_initiative_approval_override': ["tolerant", "الوثيقة تُقرأ بأعمدة مسماة بلا الجديد، والاستثناء يُقرأ في استعلام مستقل متسامح (missingColumn): قبله لا استثناء لأي مبادرة فتحكمها الدفعة أو البرنامج كما كانت، ومسار الحفظ يرد migration_pending"],
 };

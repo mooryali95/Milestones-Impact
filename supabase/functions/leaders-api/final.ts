@@ -5,12 +5,13 @@ import { alertOps, audit, db, Fail, finalDecisionMail, FINAL_MAIL_SUBJECT, must,
 import { certificateNotice, onFinalApproved, suspendForReopen } from './certificates.ts';
 import { capstoneSettingsOf, runningCohort } from './programs.ts';
 import { cohortDays, passFormulaOf, trainingFacts } from './pass.js';
-import { separationNoSigner, minEvaluationsBlock, selfApproveConfirm, separationBlock, ADMIN_REASON_AR, ADMIN_REASON_MIN, blockedSeats, canSign, cleanAdjust, cohortPolicyOf, decisionEvaluators, frozenPolicy, policyMethod, policySnapshot, resolvePolicy, cleanFinalConfig, computeFinal, finalComponents, finalConfig, finalEditors, statusAfterFinal, statusAfterReopen, todayUtc, voteBlock } from './final.js';
+import { separationNoSigner, minEvaluationsBlock, selfApproveConfirm, separationBlock, ADMIN_REASON_AR, ADMIN_REASON_MIN, blockedSeats, canSign, cleanAdjust, cohortPolicyOf, POLICY_SIGNERS, POLICY_SEPARATION, MIN_EVALUATIONS_MAX, decisionEvaluators, frozenPolicy, isTeamPolicy, teamPolicy, policyMethod, policySnapshot, resolvePolicy, cleanFinalConfig, computeFinal, finalComponents, finalConfig, finalEditors, statusAfterFinal, statusAfterReopen, todayUtc, voteBlock } from './final.js';
 import { DEFAULT_MODEL, journeyApproved } from './logic.js';
 import { mePayload } from './participant.ts';
 import { compareFor } from './impact.ts';
 import type { Actor } from './admin.ts';
 import { simulated } from './counting.ts';
+import { missingColumn } from './missing-column.ts';
 import { STALE_DECISION_AR } from './capstone.ts';
 import { missingTable } from './missing-column.ts';
 
@@ -65,15 +66,25 @@ const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/.test(String(v || ''));
 // ── سياسة الاعتماد في الدفعة (تصور قرار الشهادة، المرحلة 2ج) ──
 export const POLICY_REQUIRED_AR = 'لم تُحدَّد بعد في هذه الدفعة من يعتمد قرار الشهادة. يحددها المدير من «الفريق» في الدفعة، ثم يُرفع التقييم';
 export const LEAD_ONLY_AR = 'الاعتماد في هذه الدفعة للمسؤول وحده';
+export const LEAD_ONLY_INITIATIVE_AR = 'الاعتماد في هذه المبادرة للمسؤول وحده';
+// استثناء المبادرة (2هـ): يُقرأ في استعلام مستقل، وقبل الترحيل 20261205200000 (عمود غائب) أو بلا وثيقة فلا استثناء
+export async function initiativeOverrideFor(participantId: string): Promise<{ ready: boolean; row: any }> {
+  const r: any = await db.from('capstones').select('approval_policy_override').eq('participant_id', participantId).maybeSingle();
+  if (r.error) { if (missingColumn(r.error)) return { ready: false, row: null }; throw new Fail('تعذّر قراءة سياسة المبادرة الآن، حاول بعد قليل', 503, 'busy'); }
+  return { ready: true, row: r.data || null };
+}
 const policyOf = (record: any, program: any) => frozenPolicy(record?.snapshot, program);
 // سياسة دفعة المشارك ونصابها من فريقها: القائد، والنائب المعتمد حين يُفتح الفريق ويقرّر على مستوى الدفعة (roleFor).
 // pending: دفعة جديدة لم يختر لها المدير (قرار 2)؛ القائمة قبل الترحيل والمفتوحة لا تُلزم. قبل الترحيل لا عمود فيرث الجميع
-export async function cohortPolicyFor(p: any): Promise<{ cohort: any; quorum: number; pending: boolean; holders: { lead: string | null; deputy: string[] } }> {
+export async function cohortPolicyFor(p: any): Promise<{ cohort: any; initiative: any; quorum: number; pending: boolean; holders: { lead: string | null; deputy: string[] } }> {
   const { advisorDetail, teamOpen } = await import('./advisor.ts');
   const d = await advisorDetail(p);
   const c: any = d.cohort;
-  if (!c || c.is_default) return { cohort: null, quorum: 1, pending: false, holders: { lead: null, deputy: [] } };
-  const chosen = cohortPolicyOf(c.approval_policy);
+  // 2هـ: استثناء المبادرة يغلب الدفعة ويُغني عن إلزام الاختيار فيها
+  const io = (await initiativeOverrideFor(p.id)).row;
+  const initiative = cohortPolicyOf(io?.approval_policy_override) ? io : null;
+  if (!c || c.is_default) return { cohort: null, initiative, quorum: 1, pending: false, holders: { lead: null, deputy: [] } };
+  const chosen = cohortPolicyOf(initiative?.approval_policy_override) || cohortPolicyOf(c.approval_policy);
   let quorum = 1;
   const holders = { lead: d.via === 'cohort' && d.expert?.id === c.advisor_expert_id ? (d.expert?.email || null) : null, deputy: [] as string[] };
   if (chosen && teamOpen(c) && d.via === 'cohort' && d.expert?.id === c.advisor_expert_id) {
@@ -85,7 +96,7 @@ export async function cohortPolicyFor(p: any): Promise<{ cohort: any; quorum: nu
       holders.deputy = ex.map((x: any) => x.email).filter(Boolean);
     }
   }
-  return { cohort: c, quorum, pending: c.approval_policy_pending === true && !chosen, holders };
+  return { cohort: c, initiative, quorum, pending: c.approval_policy_pending === true && !chosen, holders };
 }
 const mean = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x is number => x != null && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
@@ -153,8 +164,8 @@ export async function get(b: Body, a?: { email: string }) {
     // الحال بالسياسة المثبّتة في اللقطة (2ج)؛ بلا لقطة سياسة فهي approvalState بإعداد البرنامج كما كانت
     approval: canSign(policyOf(record, program), 'lead', { votes: record?.votes || [], largeAdjust: !!live.large_adjust }).state,
     // قرار 8: بسياسة الدفعة يعتمد المدير خارجها بسبب مكتوب، فتطلبه شاشته
-    admin_reason: policyOf(record, program).source === 'cohort',
-    vote_block: a && record?.status === 'pending' ? voteBlock(a.email, record, program.final_eval, { team: policyOf(record, program).source === 'cohort' }) : null,
+    admin_reason: isTeamPolicy(policyOf(record, program)),
+    vote_block: a && record?.status === 'pending' ? voteBlock(a.email, record, program.final_eval, { team: isTeamPolicy(policyOf(record, program)) }) : null,
     // من رفع التقييم أو عدّله يسحبه مسودة (save يقبل المعلّق ويُسقط الأصوات)، فلا يبقى بلا إجراء حين يمنعه
     // ضابط الأعين الأربع من التصويت (التدقيق 2026-11-11)
     can_withdraw: !!a && record?.status === 'pending' && finalEditors(record).includes(String(a.email || '').toLowerCase()),
@@ -188,7 +199,7 @@ export async function save(a: Actor, b: Body) {
   if (submit && !live.decision) throw new Fail(`لا يُقترح قرار والتغطية ${live.coverage}٪ دون الحد ${live.config.min_coverage}٪. اكتمل: ${live.missing.join('، ') || '—'}، أو حدد القرار بنفسك بتعليل`);
   let snapshot: any = live;
   if (submit) {
-    const policy = resolvePolicy({ program, cohort: cp!.cohort, quorum: cp!.quorum, blocked: blockedSeats({ submitted_by: a.email, adjust }, cp!.holders) });
+    const policy = resolvePolicy({ program, cohort: cp!.cohort, initiative: cp!.initiative, quorum: cp!.quorum, blocked: blockedSeats({ submitted_by: a.email, adjust }, cp!.holders) });
     // 2د: الحد الأدنى للتقييمات المستقلة من «من قيّم» كما سيكون بعد الرفع (مقرر الوثيقة، ومن عدّل، والرافع)
     const short = minEvaluationsBlock(policy, decisionEvaluators({ submitted_by: a.email, adjust }, docDecider));
     if (short) throw new Fail(short, 409, 'min_evaluations');
@@ -234,19 +245,19 @@ export async function vote(a: Actor, b: Body) {
   // السياسة المثبّتة عند الرفع (2ج)، لا سياسة الدفعة الحالية: تغييرها بعد الرفع لا يغيّر هذا التقييم
   const frozen = policyOf(record, program);
   // المقاعد المحجوبة: المثبّتة في اللقطة، ومعها ما يُحجب الآن بمنع من عدّل (finalEditors)، فلا يعلق التقييم إن غابت من اللقطة
-  const live = frozen.source === 'cohort' ? blockedSeats(record, (await cohortPolicyFor(p)).holders) : [];
-  const policy = live.length ? resolvePolicy({ program, cohort: { approval_policy: { signers: frozen.signers, separation: frozen.separation, min_evaluations: frozen.min_evaluations } }, quorum: frozen.quorum, blocked: [...(frozen.blocked || []), ...live] }) : frozen;
-  if (!canSign(policy, role).allowed) throw new Fail(policy.source === 'cohort' && policy.signers === 'lead' ? LEAD_ONLY_AR : 'الاعتماد لقائد الفريق أو نائبه المعتمد', 403, 'not_decider');
+  const live = isTeamPolicy(frozen) ? blockedSeats(record, (await cohortPolicyFor(p)).holders) : [];
+  const policy = live.length ? teamPolicy(program, frozen.source, frozen, frozen.quorum, [...(frozen.blocked || []), ...live]) : frozen;
+  if (!canSign(policy, role).allowed) throw new Fail(isTeamPolicy(policy) && policy.signers === 'lead' ? (policy.source === 'initiative' ? LEAD_ONLY_INITIATIVE_AR : LEAD_ONLY_AR) : 'الاعتماد لقائد الفريق أو نائبه المعتمد', 403, 'not_decider');
   // المنع نفسه للقائد والنائب المعتمد (قائمة committee ومن عدّل لا يعتمد): النائب يقرّر مكان القائد لا بصلاحية أوسع.
   // بسياسة الدفعة يحل الفريق محل قائمة committee (قرار 7)
-  const block = voteBlock(a.email, record, program.final_eval, { team: policy.source === 'cohort' });
+  const block = voteBlock(a.email, record, program.final_eval, { team: isTeamPolicy(policy) });
   if (block) throw new Fail(block, 403, 'vote_blocked');
   const v = b.vote === 'approve' ? 'approve' : b.vote === 'return' ? 'return' : null;
   if (!v) throw new Fail('اختر: اعتماد أو إعادة');
   const note = String(b.note || '').trim().slice(0, 1000);
   if (v === 'return' && note.length < 10) throw new Fail('اكتب سبب الإعادة');
   // قرار 8: بسياسة الدفعة يعتمد المدير خارجها، فموافقته لا تُقبل بلا سبب مكتوب. سياسة البرنامج كما كانت
-  if (v === 'approve' && policy.source === 'cohort' && canSign(policy, role).decided_as === 'admin' && note.length < ADMIN_REASON_MIN) throw new Fail(ADMIN_REASON_AR, 400, 'admin_reason_required');
+  if (v === 'approve' && isTeamPolicy(policy) && canSign(policy, role).decided_as === 'admin' && note.length < ADMIN_REASON_MIN) throw new Fail(ADMIN_REASON_AR, 400, 'admin_reason_required');
   // as: مقعد الموقّع (lead/deputy/admin/member) يُحفظ مع الصوت، فتعدّ «الجميع» المقاعد لا الموافقات
   const seat = canSign(policy, role).decided_as || 'admin';
   // البريد بحروف صغيرة في المقارنة والتخزين، فلا يُحسب صوت الشخص نفسه مرتين باختلاف حالة الأحرف
@@ -349,4 +360,96 @@ export async function passPreview(p: any) {
     combined: { score: v2.score, suggested: v2.suggested, reasons: v2.pass?.reasons || [], document_line: v2.pass?.document_line || null },
     changed: v1.suggested !== v2.suggested,
   };
+}
+
+// ── استثناء المبادرة من سياسة الاعتماد (تصور قرار الشهادة، المرحلة 2هـ، القسم د) ──
+// من ملف المشارك في اللوحة: «سياسة خاصة بهذه المبادرة» بحقول سياسة الدفعة نفسها، وسبب مكتوب إلزامي، ويُسجَّل في التدقيق.
+// يُثبَّت بعد أول توقيع: أي صوت (اعتماد أو إعادة) سُجّل على تقييم ختامي للمشارك، قائمًا في votes أو في سجل القرار بعد إعادة فتح.
+// التقييم المرفوع قبل ذلك تحكمه سياسته المثبّتة في لقطته (frozenPolicy)، فالاستثناء يسري على ما يُرفع بعده
+export const OVERRIDE_REASON_MIN = 5;
+export const OVERRIDE_REASON_MAX = 500;
+export const OVERRIDE_FROZEN_AR = 'لا تُغيَّر سياسة هذه المبادرة بعد أول توقيع على تقييمها الختامي';
+export const OVERRIDE_NO_DOC_AR = 'لا وثيقة مبادرة لهذا المشارك بعد، فلا تُحدَّد لها سياسة خاصة';
+const SOURCE_AR: Record<string, string> = { initiative: 'المبادرة', cohort: 'الدفعة', program: 'البرنامج', default: 'البرنامج' };
+
+async function overrideFrozen(pid: string): Promise<boolean> {
+  const fe = must(await db.from('final_evaluations').select('status, votes').eq('participant_id', pid)) as any[] | null;
+  if ((fe || []).some((r) => (Array.isArray(r.votes) && r.votes.length > 0) || r.status === 'approved' || r.status === 'returned')) return true;
+  // بعد إعادة الفتح تُفرَّغ الأصوات، والقرار السابق باقٍ في سجل القرار (متسامح قبل ترحيله)
+  const lg: any = await db.from('certificate_decision_log').select('id').eq('participant_id', pid).in('kind', ['approve', 'return']).limit(1);
+  if (!lg.error && (lg.data || []).length > 0) return true;
+  // الصوت الجزئي (نصاب لم يكتمل) لا يكتب سجل قرار، وسحب التقييم أو تعديله يفرّغ votes؛ سطر التدقيق لكل صوت باقٍ فهو الأثر الدائم
+  const au: any = await db.from('audit_log').select('id').eq('entity', 'participants').eq('entity_id', pid).in('action', ['final.approve', 'final.return']).limit(1);
+  if (au.error) throw new Fail('تعذّر التحقق من توقيعات المبادرة الآن، حاول بعد قليل', 503, 'busy');
+  return (au.data || []).length > 0;
+}
+
+// السبب يُحفظ في التدقيق وحده: آخر سطر initiative.approval-policy للمشارك
+async function overrideReason(pid: string): Promise<string | null> {
+  const r: any = await db.from('audit_log').select('after, created_at').eq('entity', 'participants').eq('entity_id', pid).eq('action', 'initiative.approval-policy').order('created_at', { ascending: false }).limit(1);
+  if (r.error) return null;
+  return r.data?.[0]?.after?.reason || null;
+}
+
+async function overrideContext(pid: string) {
+  if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
+  const p = must(await db.from('participants').select('*').eq('id', pid).maybeSingle());
+  if (!p) throw new Fail('المشارك غير موجود', 404);
+  noDemo(p);
+  const { advisorDetail } = await import('./advisor.ts');
+  const c: any = (await advisorDetail(p)).cohort;
+  const programId = c?.program_id || null;
+  const prog: any = programId ? await db.from('programs').select('final_eval').eq('id', programId).maybeSingle() : { data: null };
+  const program = { final_eval: prog?.data?.final_eval || null };
+  const io = await initiativeOverrideFor(pid);
+  return { p, cohort: c && !c.is_default ? c : null, program, io };
+}
+
+// admin.initiative-approval-policy: العرض (بلا signers) أو الحفظ (signers = any|lead|all، أو inherit لإزالة الاستثناء) بسبب إلزامي
+export async function initiativePolicyGet(b: Body) {
+  const pid = String(b.participant_id || '');
+  const { cohort, program, io } = await overrideContext(pid);
+  const override = io.ready ? cohortPolicyOf(io.row?.approval_policy_override) : null;
+  const eff = resolvePolicy({ program, cohort, initiative: override ? io.row : null });
+  return {
+    success: true, ready: io.ready, has_doc: !!io.row, override, reason: override ? await overrideReason(pid) : null,
+    frozen: io.ready ? await overrideFrozen(pid) : false,
+    cohort_policy: cohort ? cohortPolicyOf(cohort.approval_policy) : null,
+    program_method: finalConfig(program.final_eval).approval,
+    effective: { source: eff.source, source_ar: SOURCE_AR[eff.source] || 'البرنامج', ...(isTeamPolicy(eff) ? { signers: eff.signers, ...(eff.separation ? { separation: eff.separation } : {}), ...(eff.min_evaluations ? { min_evaluations: eff.min_evaluations } : {}) } : {}) },
+  };
+}
+
+export async function initiativePolicySave(a: { email: string }, b: Body) {
+  const pid = String(b.participant_id || '');
+  if (b.signers == null) return initiativePolicyGet(b);
+  const want = String(b.signers || '');
+  if (want !== 'inherit' && !POLICY_SIGNERS.includes(want)) throw new Fail('اختر من يعتمد قرار الشهادة في هذه المبادرة');
+  const reason = String(b.reason || '').trim();
+  if (reason.length < OVERRIDE_REASON_MIN) throw new Fail('اكتب سبب السياسة الخاصة بهذه المبادرة', 400, 'reason_required');
+  if (reason.length > OVERRIDE_REASON_MAX) throw new Fail(`السبب ${OVERRIDE_REASON_MAX} حرف على الأكثر`, 400, 'reason_too_long');
+  const sep = b.separation == null || b.separation === '' ? 'warn' : String(b.separation);
+  if (!POLICY_SEPARATION.includes(sep)) throw new Fail('اختر الفصل: تنبيه أو منع', 400, 'bad_separation');
+  const min = b.min_evaluations == null || b.min_evaluations === '' ? 0 : Number(b.min_evaluations);
+  if (!Number.isInteger(min) || min < 0 || min > MIN_EVALUATIONS_MAX) throw new Fail(`الحد الأدنى للتقييمات عدد من 0 إلى ${MIN_EVALUATIONS_MAX}`, 400, 'bad_min_evaluations');
+  const { cohort, io } = await overrideContext(pid);
+  if (!io.ready) throw new Fail('ميزة سياسة المبادرة تنتظر تحديث قاعدة البيانات', 409, 'migration_pending');
+  if (!io.row) throw new Fail(OVERRIDE_NO_DOC_AR, 409, 'no_capstone');
+  if (await overrideFrozen(pid)) throw new Fail(OVERRIDE_FROZEN_AR, 409, 'override_frozen');
+  const next = want === 'inherit' ? null : cohortPolicyOf({ signers: want, separation: sep, min_evaluations: min });
+  // «المنع» يحتاج مخوّلَين من فريق الدفعة على الأقل (القسم ج)، وإلا لم يبق من يعتمد غير من قيّم
+  if (next?.separation === 'block') {
+    const { teamSigners } = await import('./team.ts');
+    const n = cohort ? await teamSigners(cohort, want) : 0;
+    if (n < 2) throw new Fail('المنع يحتاج مخوّلَين على الأقل بالاعتماد في فريق الدفعة (القائد ونائبًا معتمدًا، وبقاعدة غير «المسؤول وحده»)', 409, 'separation_single_signer');
+    if ((next.min_evaluations || 0) >= n) throw new Fail(`المنع مع حد أدنى ${next.min_evaluations} تقييمات يجعل كل المخوّلين بالاعتماد (${n}) مقيّمين، فلا يبقى من يعتمد. اخفض الحد أو اختر التنبيه`, 409, 'separation_min_conflict');
+  }
+  const prev = cohortPolicyOf(io.row.approval_policy_override);
+  const prevReason = prev ? await overrideReason(pid) : null;
+  if (JSON.stringify(prev) === JSON.stringify(next) && (!next || prevReason === reason)) return { success: true, unchanged: true, override: next };
+  const r: any = await db.from('capstones').update({ approval_policy_override: next }).eq('participant_id', pid).select('participant_id');
+  if (r.error) { if (missingColumn(r.error)) throw new Fail('ميزة سياسة المبادرة تنتظر تحديث قاعدة البيانات', 409, 'migration_pending'); throw new Fail('تعذّر حفظ السياسة', 503, 'busy'); }
+  if (!(r.data || []).length) throw new Fail(OVERRIDE_NO_DOC_AR, 409, 'no_capstone');
+  await audit('admin', a.email, 'initiative.approval-policy', 'participants', pid, { approval_policy_override: prev, reason: prevReason }, { approval_policy_override: next, reason });
+  return { success: true, override: next };
 }

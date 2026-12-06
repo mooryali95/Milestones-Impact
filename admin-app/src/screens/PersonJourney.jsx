@@ -12,6 +12,7 @@ import { MoreMenu } from './PersonShell.jsx';
 import { ActivitySummary } from './Activities.jsx';
 import { ContinuousCard, MILESTONE_CHIP, milestoneDueAr, ParticipantMilestones, useMilestoneActions } from './Milestones.jsx';
 import { FinalEvalCard } from './FinalEval.jsx';
+import { InitiativePolicyCard } from './InitiativePolicy.jsx';
 import { STAGE_STATUS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { stageCount, stageStateAr, stageStateOf } from '../../../supabase/functions/leaders-api/stage-state.js';
 import { completionSource } from '../../../supabase/functions/leaders-api/logic.js';
@@ -286,6 +287,7 @@ export default function PersonJourney({ r, canWrite, onDone, onReview, onStage, 
       <ContinuousCard c={r.continuous} />
       <PassCard c={r.pass_checklist} />
       <FinalEvalCard participantId={p.id} canWrite={canWrite} />
+      <InitiativePolicyCard participantId={p.id} canWrite={canWrite} />
       {ms.form}
       {moving && <MoveDialog p={p} journey={journey} onClose={() => setMoving(false)} onMoved={() => { setMoving(false); onDone(); }} />}
     </>

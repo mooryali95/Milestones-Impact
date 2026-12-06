@@ -160,3 +160,22 @@ export function policyStatusAr(ap) {
   const o = POLICY_OPTIONS.find(([k]) => k === ap.policy.signers);
   return `مُعدَّل لهذه الدفعة: ${o ? o[1] : ap.policy.signers}.`;
 }
+
+// ── استثناء المبادرة (المرحلة 2هـ): سياسة خاصة بمبادرة واحدة تغلب الدفعة، بسبب مكتوب، وتُثبَّت بعد أول توقيع ──
+export const INITIATIVE_REASON_MIN = 5;
+const SIGNERS_AR = Object.fromEntries(POLICY_OPTIONS.filter(([k]) => k !== 'program').map(([k, t]) => [k, t]));
+// سطر المصدر الفعلي: من أين تأتي السياسة التي تحكم هذه المبادرة الآن (مبادرة/دفعة/برنامج)
+export function initiativePolicyAr(v) {
+  const e = v?.effective;
+  if (!e) return '';
+  const what = e.signers ? SIGNERS_AR[e.signers] || e.signers : PROGRAM_METHOD_AR[v.program_method] || v.program_method || '';
+  const extra = [e.separation === 'block' ? 'الفصل: منع' : '', e.min_evaluations ? `الحد الأدنى للتقييمات ${e.min_evaluations}` : ''].filter(Boolean).join('، ');
+  return `المطبّق الآن من ${e.source_ar || 'البرنامج'}${what ? `: ${what}` : ''}${extra ? ` (${extra})` : ''}.`;
+}
+// لماذا لا يُعدَّل الاستثناء من الواجهة الآن، أو '' إن جاز
+export function initiativeLockAr(v) {
+  if (!v?.ready) return 'تنتظر هذه الميزة تحديث قاعدة البيانات.';
+  if (!v.has_doc) return 'لا وثيقة مبادرة لهذا المشارك بعد.';
+  if (v.frozen) return 'ثُبّتت بعد أول توقيع على التقييم الختامي، فلا تُغيَّر.';
+  return '';
+}
