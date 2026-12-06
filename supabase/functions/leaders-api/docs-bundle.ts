@@ -8,7 +8,7 @@ import { audit, db, Fail, must } from './core.ts';
 import { bundleItems } from './initiative-list.ts';
 import { BUNDLE_AR, BUNDLE_CAP, bundleAudit, cleanTemplate, docStatusOf, sameTemplate, TEMPLATE_KEY, templateHash } from './docs-bundle.js';
 import { canUseFormat, EXPORT_GUARD_AR } from './export-plan.js';
-import type { Admin } from './admin.ts';
+import { canWrite, type Admin } from './admin.ts';
 
 type Body = Record<string, any>;
 type Row = Record<string, any>;
@@ -40,7 +40,8 @@ export async function adminDocsBundle(a: Admin, b: Body = {}, cap = BUNDLE_CAP) 
   // بعد الاعتماد: الحزمة بالنموذج المعتمد وحده، وطلب بإعدادات أخرى يُرد فيُعتمد من جديد أولًا
   const stored = await storedTemplate();
   if (stored && b.template != null && !sameTemplate(stored.template, b.template)) throw new Fail(BUNDLE_AR.changed, 409, 'template_changed');
-  const t = stored ? stored.template : cleanTemplate(b.template);
+  // بلا نموذج معتمد: الكاتب يرسل إعداداته، وغيره بالافتراض وحده (لا نموذج من قارئ)
+  const t = stored ? stored.template : cleanTemplate(canWrite(a) ? b.template : undefined);
   if (!canUseFormat({ kind: 'admin', role: a.role, owner: a.owner === true }, t.format)) throw new Fail(EXPORT_GUARD_AR.forbidden, 403, 'export_forbidden');
   const filters = b.filters && typeof b.filters === 'object' ? b.filters : {};
   const { filters: clean, hits, titles, cohortName } = await bundleItems(filters);
@@ -55,6 +56,6 @@ export async function adminDocsBundle(a: Admin, b: Body = {}, cap = BUNDLE_CAP) 
     cohort: cohortName(r.cohort_id || r.cohort?.id || null), initiative: titles.get(r.participant_id) ?? null,
     status: r.status || 'draft', doc_status: docStatusOf(r.status), approved_at: r.approved_at || null,
   }));
-  if (b.dry !== true) await audit('admin', a.email, 'admin.docs-bundle', 'capstones', null, null, bundleAudit({ filters: clean, count: rows.length, template: t, manual, truncated }));
+  if (b.dry !== true) await audit('admin', a.email, 'admin.docs-bundle', 'capstones', null, null, bundleAudit({ filters: clean, count: rows.length, template: t, manual, truncated, retry: b.retry === true }));
   return { success: true, rows, total: pick.length, truncated, cap, template: t };
 }

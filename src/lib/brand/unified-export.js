@@ -147,15 +147,17 @@ export async function runExport({ rows, fetchDoc, format, content, options, fram
  */
 export async function runBundle({ rows, fetchDoc, format, content, options, layout = 'org', date = '', signal, onProgress = () => {}, save = saveBytes, make = fileFor, partSize }) {
   const B = await import('../../../supabase/functions/leaders-api/docs-bundle.js');
-  const parts = B.chunks(rows, partSize || B.BUNDLE_PART);
+  const parts = B.chunks(rows, partSize || B.partSizeFor(format));
   const base = bundleFileName({ format, date });
   const failed = [], saved = [];
   let done = 0, files = 0;
   const statusAr = (r) => `${DOC_EXPORT_STATUS_AR[r.doc_status === 'preview' ? 'preview' : 'approved']} · ${FORMAT_AR[exportFormat(format)]}`;
+  let start = 0;
   for (let p = 0; p < parts.length; p++) {
     const entries = [], items = [];
     for (const r of parts[p]) {
-      if (signal?.aborted) return { saved, failed, cancelled: true, files };
+      // الإيقاف: ما حُفظ من أجزاء كاملة يبقى، وكل ما لم يُحفظ (ومنه ما جُهّز من الجزء الجاري) في pending لمتابعته
+      if (signal?.aborted) return { saved, failed: failed.filter((f) => !rows.slice(start).some((x) => x.participant_id === f.participant_id)), cancelled: true, files, pending: rows.slice(start), lost: entries.length };
       onProgress({ done, total: rows.length, name: r.full_name || '', part: p + 1, parts: parts.length });
       try {
         const x = await fetchDoc(r);
@@ -169,6 +171,7 @@ export async function runBundle({ rows, fetchDoc, format, content, options, layo
       }
       done += 1;
     }
+    start += parts[p].length;
     if (!entries.length) continue;
     const names = uniqueNames(entries.map((e) => e.file));
     const { zipParts, manifestCsv } = await import('./cohort-export.js');
@@ -179,5 +182,5 @@ export async function runBundle({ rows, fetchDoc, format, content, options, layo
     saved.push(save(zipParts(entries.map((e, i) => ({ bytes: e.bytes, file: names[i] })), { manifest }), B.partName(base, p, parts.length), 'application/zip'));
   }
   onProgress({ done: rows.length, total: rows.length, name: '', part: parts.length, parts: parts.length });
-  return { saved, failed, cancelled: false, files };
+  return { saved, failed, cancelled: false, files, pending: [], lost: 0 };
 }

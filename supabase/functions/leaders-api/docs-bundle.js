@@ -4,11 +4,14 @@
 // النطاق ما يراه المدير الآن: التحديد إن وُجد، وإلا الفلاتر نفسها. ملف لكل مبادرة من finalDocument نفسه (unified-export.js)،
 // مجلدات بالجهة (اختياريًا ثم الدفعة)، وفهرس، وتقسيم معلن كل BUNDLE_PART وثيقة. النموذج المعتمد واحد عام في
 // app_settings (المفتاح TEMPLATE_KEY): مفاتيح الإعدادات وحدها ومن اعتمده ومتى، بلا أي محتوى.
-import { EXPORT_ANNEXES, EXPORT_FORMATS, exportContent, exportFormat, fileSafe } from './export-plan.js';
+import { DOC_CHAPTER_AR, DOC_OMITTABLE, EXPORT_ANNEXES, EXPORT_FORMATS, exportContent, exportFormat, fileSafe } from './export-plan.js';
 
 export const TEMPLATE_KEY = 'doc_export_template';
 // zipSync يبني الحزمة كلها في الذاكرة، فالحد معلن والزائد أجزاء متتالية
 export const BUNDLE_PART = 300;
+// وثائق PDF أثقل بكثير من Word، فجزؤها أصغر حتى لا تتضخم الذاكرة (البايتات ونسخة zipSync معًا)
+export const BUNDLE_PART_PDF = 100;
+export const partSizeFor = (format) => (exportFormat(format) === 'word' ? BUNDLE_PART : BUNDLE_PART_PDF);
 // سقف الحزمة الواحدة من الخادم (كسقف تنزيل القائمة EXPORT_CAP)
 export const BUNDLE_CAP = 2000;
 export const BUNDLE_LAYOUTS = Object.freeze(['flat', 'org', 'org_cohort']);
@@ -16,13 +19,8 @@ export const LAYOUT_AR = Object.freeze({ flat: 'كل الملفات في مجل�
 // الصيغ التي تُحزم وثائق (Excel ملخص صفوف له زره)
 export const BUNDLE_FORMATS = Object.freeze(EXPORT_FORMATS.filter((f) => f !== 'excel'));
 
-// فصول الوثيقة التي يجوز إخفاؤها (مفاتيح institutionalReport الإنجليزية نفسها). نظرة عامة والبطاقة والاعتماد هوية الوثيقة فلا تُخفى،
-// والترتيب جزء من المنهج فلا يُعاد
-export const DOC_OMITTABLE = Object.freeze(['Why', 'Value', 'Plan', 'Commercial', 'Governance & risks', 'Impact', 'Glossary', 'First 90 days']);
-export const DOC_CHAPTER_AR = Object.freeze({
-  Why: 'لماذا هذه المبادرة', Value: 'القيمة والقياس', Plan: 'الخطة والموارد', Commercial: 'الشراء والتعاقد',
-  'Governance & risks': 'الحوكمة والمخاطر', Impact: 'الأثر والاستدامة', Glossary: 'مصطلحات الوثيقة', 'First 90 days': 'خطة أول 90 يومًا',
-});
+// فصول الوثيقة التي يجوز إخفاؤها في export-plan.js (يقرؤها الراسم institutional.js منه دون اعتماد على الحزمة)
+export { DOC_CHAPTER_AR, DOC_OMITTABLE };
 
 export const DEFAULT_TEMPLATE = Object.freeze({ content: 'document', annexes: [], format: 'approved', layout: 'org', toc: true, omit: [] });
 
@@ -81,18 +79,33 @@ export const partName = (base, i, n) => (n > 1 ? base.replace(/\.zip$/, `_part-$
 export const docStatusOf = (status) => (status === 'approved' ? 'approved' : 'preview');
 
 /** سطر التدقيق admin.docs-bundle: الفلاتر المنقّحة والعدد والصيغة وبصمة النموذج وهل التحديد يدوي. بلا أسماء ولا معرّفات */
-export function bundleAudit({ filters = {}, count = 0, template = {}, manual = false, truncated = false } = {}) {
+export function bundleAudit({ filters = {}, count = 0, template = {}, manual = false, truncated = false, retry = false } = {}) {
   const t = cleanTemplate(template);
-  return { filters, count, format: t.format, content: t.content, layout: t.layout, template: templateHash(t), manual: !!manual, ...(truncated ? { truncated: true } : {}) };
+  return { filters, count, format: t.format, content: t.content, layout: t.layout, template: templateHash(t), manual: !!manual, ...(truncated ? { truncated: true } : {}), ...(retry ? { retry: true } : {}) };
 }
 
 export const BUNDLE_AR = Object.freeze({
   button: (n, picked) => (picked ? `وثائق المحدد (${n})` : `وثائق كل النتائج (${n})`),
   title: 'تنزيل الوثائق (ZIP)',
-  confirm: (ok, skipped, parts) => `سيُنزَّل ${ok} وثيقة${skipped ? `، ويُستثنى ${skipped} غير معتمدة` : ''}${parts > 1 ? ` في ${parts} أجزاء (كل جزء ${BUNDLE_PART} وثيقة على الأكثر)` : ' في ملف ZIP واحد'} مع فهرس.`,
+  label: (picked) => (picked ? 'وثائق المحدد' : 'وثائق كل النتائج'),
+  // عند الصفر (قاعدة المرحلة 15 كزر Excel): لا «(0)»، والسبب في title ونص sr-only
+  empty: 'لا نتائج لتنزيل وثائقها',
+  confirm: (ok, skipped, parts, size = BUNDLE_PART) => `سيُنزَّل ${ok} وثيقة${skipped ? `، ويُستثنى ${skipped} غير معتمدة` : ''}${parts > 1 ? ` في ${parts} أجزاء (كل جزء ${size} وثيقة على الأكثر)` : ' في ملف ZIP واحد'} مع فهرس.`,
+  outside: (n) => `${n} من المحدد لم تعد في النتائج الحالية فلن تُنزَّل`,
+  cancelled: (parts, pending) => `أُوقف التنزيل. ${parts ? `حُفظ ${parts > 1 ? `${parts} أجزاء` : 'جزء واحد'} كامل` : 'لم يُحفظ جزء'}، وبقي ${pending} وثيقة لم تُنزَّل (ومنها ما جُهّز من الجزء الجاري فلم يُحفظ).`,
+  formatBlocked: 'النموذج المعتمد بصيغة لا تتيحها صلاحيتك؛ يعدّله المدير ذو الكتابة',
   capped: (cap, total) => `الحزمة تضم أول ${cap} من ${total}؛ ضيّق الفلاتر لتنزيل الباقي`,
   approvedBy: (by, at) => `النموذج المعتمد: اعتمده ${by || 'مدير'} في ${at || ''}`,
   noTemplate: 'لا نموذج معتمد بعد؛ الإعدادات الافتراضية',
   changed: 'غيّرت الإعدادات بعد الاعتماد؛ اعتمد النموذج من جديد قبل التنزيل',
   readOnly: 'النموذج يعتمده المدير ذو الكتابة، ويُطبَّق على كل تنزيل',
 });
+
+/** هل يخالف طلب وثيقة من الحزمة (admin.doc-export مع bundle) النموذج المعتمد؟ الصيغة والمحتوى والملاحق من الخادم.
+ *  بنود العرض (الفهرس والفصول المخفية) والتنظيم تُرسم في المتصفح فتبقى على الواجهة */
+export function bundleMismatch(template, b = {}) {
+  const t = cleanTemplate(template);
+  if (exportFormat(b.format) !== t.format || exportContent(b.content) !== t.content) return true;
+  const o = b.options && typeof b.options === 'object' ? b.options : {};
+  return EXPORT_ANNEXES.some((k) => (o[k] === true) !== t.annexes.includes(k));
+}

@@ -1683,6 +1683,15 @@ export async function adminDocExport(a: Admin, b: Body) {
   // التصدير الموحد (قرار المالك 2026-11-30): الصيغة تُحسم هنا (نسخة المالك وWord للمدير ذي الكتابة والمالك، والمعتمدة للمعتمدة وحدها)
   const g = docExportGuard({ kind: 'admin', role: a.role, owner: a.owner === true }, b, status);
   if (g.error) throw new Fail((EXPORT_GUARD_AR as Record<string, string>)[g.error], g.error === 'forbidden' ? 403 : 409, `export_${g.error}`);
+  // معاينة حزمة الوثائق: الوثيقة نفسها التي يعرضها admin.capstone بلا سطر تدقيق، فلا تبدو المعاينة تنزيلًا، ولا تذكرة PDF
+  if (b.preview === true) return { success: true, doc: document, fingerprint: fp, stage, clean, pdf: null, preview: true };
+  // وثيقة من الحزمة: الصيغة والمحتوى والملاحق من النموذج المعتمد في الخادم، لا من الواجهة وحدها
+  if (b.bundle === true) {
+    const { storedTemplate } = await import('./docs-bundle.ts');
+    const { BUNDLE_AR, bundleMismatch } = await import('./docs-bundle.js');
+    const s = await storedTemplate();
+    if (s && bundleMismatch(s.template, b)) throw new Fail(BUNDLE_AR.changed, 409, 'template_changed');
+  }
   await audit('admin', a.email, 'admin.docExport', 'capstones', p.id, null, {
     preset, options, fingerprint: fp, status, copy: clean ? 'clean' : 'stamped', ...(g.format ? { format: g.format, scope: exportScope(b.scope), content: exportContent(b.content) } : {}),
   });

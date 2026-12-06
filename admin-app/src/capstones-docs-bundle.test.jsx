@@ -42,7 +42,7 @@ describe('حزمة الوثائق', () => {
   it('بلا تحديد: «وثائق كل النتائج (120)»، والعدد بالفلاتر ثم التأكيد بالمستثنى، ثم سطر تدقيق واحد والوثائق', async () => {
     ran.length = 0;
     reply['admin.capstones'] = page;
-    reply['admin.docs-bundle'] = (b) => ({ success: true, rows: bundleRows(['p1', 'p2', 'p3']), total: 3, truncated: false, cap: 2000 });
+    reply['admin.docs-bundle'] = (b) => ({ success: true, rows: bundleRows(['p1', 'p2', 'p3']).filter((r) => !b.ids || b.ids.includes(r.participant_id)), total: 3, truncated: false, cap: 2000 });
     await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
     await flush();
     expect(btn().textContent).toBe('وثائق كل النتائج (120)');
@@ -51,6 +51,7 @@ describe('حزمة الوثائق', () => {
     const dry = calls.filter(([a]) => a === 'admin.docs-bundle');
     expect(dry[0][1]).toMatchObject({ dry: true, filters: { stage: 'accepted' }, template: { format: 'approved', layout: 'org' } });
     expect(dry[0][1].ids).toBeUndefined();
+    expect(q('docs-bundle-outside')).toBeNull();
     expect(q('docs-bundle-confirm').textContent).toContain('سيُنزَّل 2 وثيقة، ويُستثنى 1 غير معتمدة');
     // الكاتب يعتمد النموذج قبل التنزيل (المرحلة 5)
     expect(q('docs-bundle-go').disabled).toBe(true);
@@ -69,7 +70,12 @@ describe('حزمة الوثائق', () => {
     await act(async () => q('docs-bundle-retry').click());
     await flush();
     expect(ran[1].rows.map((r) => r.participant_id)).toEqual(['p2']);
-    expect(calls.filter(([a]) => a === 'admin.docs-bundle')).toHaveLength(2);
+    // الإعادة سطر تدقيق مثله بمعرّفاتها وعلامة retry
+    const again = calls.filter(([a]) => a === 'admin.docs-bundle');
+    expect(again).toHaveLength(3);
+    expect(again[2][1]).toMatchObject({ dry: false, retry: true, ids: ['p2'] });
+    // كل وثيقة من الحزمة تُعلَّم bundle فيطابقها الخادم بالنموذج المعتمد
+    expect(calls.filter(([a]) => a === 'admin.doc-export').every(([, b]) => b.bundle === true)).toBe(true);
   });
 
   it('صفان محددان: «وثائق المحدد (2)» والطلب بمعرّفاتهما', async () => {
@@ -84,6 +90,50 @@ describe('حزمة الوثائق', () => {
     await act(async () => btn().click());
     await flush();
     expect(calls.find(([a]) => a === 'admin.docs-bundle')[1]).toMatchObject({ ids: ['p1', 'p2'], dry: true });
+  });
+
+  it('عند الصفر: بلا «(0)»، والسبب في title وsr-only، ولا يفتح', async () => {
+    reply['admin.capstones'] = () => ({ ...page(), total: 0, rows: [] });
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    expect(btn().textContent).toBe('وثائق كل النتائج: لا نتائج لتنزيل وثائقها');
+    expect(btn().textContent).not.toContain('(0)');
+    expect(btn().getAttribute('title')).toBe('لا نتائج لتنزيل وثائقها');
+    expect(btn().getAttribute('aria-disabled')).toBe('true');
+    await act(async () => btn().click());
+    expect(q('docs-bundle-dialog')).toBeNull();
+  });
+
+  it('محدد خرج من النتائج: يُقال كم منه لن يُنزَّل', async () => {
+    reply['admin.capstones'] = page;
+    reply['admin.docs-bundle'] = (b) => ({ success: true, rows: bundleRows([b.ids[0]]), total: 1, truncated: false, cap: 2000 });
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    const picks = host.querySelectorAll('[data-testid="bulk-pick"]');
+    await act(async () => { picks[0].click(); });
+    await act(async () => { picks[1].click(); });
+    await act(async () => btn().click());
+    await flush();
+    expect(q('docs-bundle-outside').textContent).toBe('1 من المحدد لم تعد في النتائج الحالية فلن تُنزَّل');
+  });
+
+  it('الإيقاف: يُقال ما حُفظ وما بقي، و«متابعة ما لم يُنزَّل» بسطر retry', async () => {
+    const U = await import('../../src/lib/brand/unified-export.js');
+    U.runBundle.mockImplementationOnce(async (o) => ({ saved: ['A_part-1-of-3.zip'], failed: [], cancelled: true, files: 100, pending: o.rows.slice(1), lost: 0 }));
+    reply['admin.capstones'] = page;
+    reply['admin.docs-template'] = { success: true, template: { format: 'preview' }, hash: 'h', approved: { by: 'w', at: 'x' } };
+    reply['admin.docs-bundle'] = () => ({ success: true, rows: bundleRows(['p1', 'p2', 'p3']), total: 3, truncated: false, cap: 2000 });
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    await act(async () => btn().click());
+    await flush();
+    await act(async () => q('docs-bundle-go').click());
+    await flush();
+    expect(q('docs-bundle-report').textContent).toContain('حُفظ جزء واحد كامل، وبقي 2 وثيقة لم تُنزَّل');
+    expect(q('docs-bundle-retry').textContent).toBe('متابعة ما لم يُنزَّل');
+    await act(async () => q('docs-bundle-retry').click());
+    await flush();
+    expect(calls.filter(([a]) => a === 'admin.docs-bundle').at(-1)[1]).toMatchObject({ retry: true, ids: ['p2', 'p3'] });
   });
 
   it('القارئ لا يرى نسخة المالك ولا Word', async () => {
@@ -123,6 +173,8 @@ describe('المعاينة الحية (المرحلة 3)', () => {
     await flush();
     expect(q('docs-bundle-sample').textContent).toContain('عينة 2 من 3: قائد p2');
     expect(calls.filter(([a]) => a === 'admin.doc-export').map(([, b]) => b.participant_id)).toEqual(['p2', 'p1']);
+    // المعاينة لا تكتب سطر تنزيل: preview في كل طلب
+    expect(calls.filter(([a]) => a === 'admin.doc-export').every(([, b]) => b.preview === true)).toBe(true);
     // بند عرض (المرحلة 4): إخفاء «الخطة والموارد» يصل الرسم
     const plan = [...q('docs-bundle-view').querySelectorAll('label')].find((l) => l.textContent.includes('الخطة والموارد')).querySelector('input');
     await act(async () => plan.click());
@@ -164,5 +216,21 @@ describe('النموذج المعتمد (المرحلة 5)', () => {
     expect(document.querySelector('.db-edit').disabled).toBe(true);
     expect(q('docs-bundle-template').textContent).toContain('يعتمده المدير ذو الكتابة');
     expect(calls.find(([a]) => a === 'admin.docs-bundle')[1].template).toBeUndefined();
+  });
+
+  it('القارئ ونموذج معتمد بصيغة لا يملكها: لا تُستبدل الصيغة ولا معاينة ولا تنزيل، والسبب ظاهر', async () => {
+    reply['admin.capstones'] = page;
+    reply['admin.docs-template'] = { success: true, template: { ...stored, format: 'word' }, hash: 'h', approved: { by: 'boss@example.sa', at: '2026-12-01' } };
+    reply['admin.docs-bundle'] = () => ({ success: true, rows: bundleRows(['p1', 'p2']), total: 2, truncated: false, cap: 2000 });
+    await act(async () => root.render(<Capstones canWrite={false} onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    await act(async () => btn().click());
+    await flush();
+    await wait(350);
+    await flush();
+    expect(q('docs-bundle-format-blocked').textContent).toContain('بصيغة لا تتيحها صلاحيتك');
+    expect(q('docs-bundle-go').disabled).toBe(true);
+    expect(q('docs-bundle-sample').textContent).toBe('لا عينة بعد');
+    expect(calls.some(([a]) => a === 'admin.doc-export')).toBe(false);
   });
 });

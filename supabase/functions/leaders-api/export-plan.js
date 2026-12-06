@@ -11,6 +11,14 @@ export const EXPORT_CONTENTS = Object.freeze(['card', 'document', 'annexes']);
 export const EXPORT_FORMATS = Object.freeze(['approved', 'preview', 'owner', 'word', 'excel']);
 // الصيغ النظيفة القابلة للتعديل أو الخالية من الختم: للمدير ذي الكتابة والمالك وحدهما
 export const PRIVILEGED_FORMATS = Object.freeze(['owner', 'word']);
+// فصول الوثيقة التي يجوز إخفاؤها (مفاتيح institutionalReport الإنجليزية نفسها). نظرة عامة والبطاقة والاعتماد هوية الوثيقة فلا تُخفى،
+// والترتيب جزء من المنهج فلا يُعاد
+export const DOC_OMITTABLE = Object.freeze(['Why', 'Value', 'Plan', 'Commercial', 'Governance & risks', 'Impact', 'Glossary', 'First 90 days']);
+export const DOC_CHAPTER_AR = Object.freeze({
+  Why: 'لماذا هذه المبادرة', Value: 'القيمة والقياس', Plan: 'الخطة والموارد', Commercial: 'الشراء والتعاقد',
+  'Governance & risks': 'الحوكمة والمخاطر', Impact: 'الأثر والاستدامة', Glossary: 'مصطلحات الوثيقة', 'First 90 days': 'خطة أول 90 يومًا',
+});
+
 export const EXPORT_ANNEXES = Object.freeze(['decision', 'annex', 'appendix']);
 
 export const SCOPE_AR = Object.freeze({ initiative: 'مبادرة واحدة', cohort: 'الدفعة', organization: 'الجهة بكل دفعاتها' });

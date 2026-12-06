@@ -22,7 +22,7 @@ import { dateAr, parseNumber, RISK_HIGH, RISK_MID } from '../../../supabase/func
 import { costBarsSvg, ganttLegend, ganttSvg, scheduleModel } from './visuals.js';
 import { SITES } from '../../../supabase/functions/_shared/sites.js';
 import { caseQuestions, doorQuestion } from './decision-questions.js';
-import { DOC_OMITTABLE } from '../../../supabase/functions/leaders-api/docs-bundle.js';
+import { DOC_OMITTABLE } from '../../../supabase/functions/leaders-api/export-plan.js';
 
 const TZ = 'Asia/Riyadh';
 export const isoDay = (d) => { const t = new Date(d); return Number.isNaN(t.getTime()) ? '' : new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(t); };

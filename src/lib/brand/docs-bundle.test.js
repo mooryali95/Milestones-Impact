@@ -1,7 +1,7 @@
 // حزمة الوثائق من القائمة (تصور ZIP 2026-12-06): النطاق والأسماء والمجلدات والتقسيم والنموذج، وrunBundle بأجزائه وفهرسه
 import { describe, expect, it } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
-import { BUNDLE_AR, BUNDLE_PART, bundleAudit, bundlePath, bundleScope, chunks, cleanTemplate, DEFAULT_TEMPLATE, docStatusOf, partName, sameTemplate, templateHash } from '../../../supabase/functions/leaders-api/docs-bundle.js';
+import { BUNDLE_AR, BUNDLE_PART, BUNDLE_PART_PDF, bundleAudit, bundleMismatch, partSizeFor, bundlePath, bundleScope, chunks, cleanTemplate, DEFAULT_TEMPLATE, docStatusOf, partName, sameTemplate, templateHash } from '../../../supabase/functions/leaders-api/docs-bundle.js';
 import { runBundle } from './unified-export.js';
 
 describe('النطاق', () => {
@@ -69,9 +69,47 @@ describe('runBundle', () => {
     expect(Object.keys(first).sort()).toEqual(['بيان.csv', 'جهة أ/قائد 0.pdf', 'جهة أ/قائد 2.pdf'].sort());
     expect(strFromU8(first['بيان.csv'])).toContain('تعذّر: لا وثيقة');
   });
+  it('الإيقاف وسط جزء: الأجزاء الكاملة تبقى، وما لم يُحفظ (ومنه ما جُهّز من الجزء الجاري) في pending', async () => {
+    const ac = new AbortController();
+    const saved = [];
+    let n = 0;
+    const r = await runBundle({
+      rows, format: 'approved', content: 'document', options: {}, partSize: 2, make, signal: ac.signal,
+      fetchDoc: async (row) => { n += 1; if (n === 3) ac.abort(); return row.participant_id === 'p2' ? { success: false, message: 'x' } : { success: true }; },
+      save: (bytes, name) => { saved.push(name); return name; },
+    });
+    expect(r.cancelled).toBe(true);
+    expect(r.saved).toHaveLength(1);
+    expect(r.files).toBe(2);
+    expect(r.pending.map((x) => x.participant_id)).toEqual(['p2', 'p3', 'p4']);
+    expect(r.lost).toBe(0);
+    // المتعذر في الجزء الجاري لا يُعد مرتين: هو في pending
+    expect(r.failed).toEqual([]);
+  });
   it('الإيقاف يعيد cancelled بلا ملف جديد', async () => {
     const ac = new AbortController(); ac.abort();
     const r = await runBundle({ rows, format: 'preview', content: 'document', options: {}, signal: ac.signal, make, fetchDoc: async () => ({ success: true }), save: () => 'x' });
     expect(r).toMatchObject({ cancelled: true, saved: [] });
+  });
+});
+
+describe('تقسيم بحسب الصيغة ومطابقة النموذج في الخادم', () => {
+  it('PDF أجزاء أصغر من Word', () => {
+    expect(partSizeFor('word')).toBe(BUNDLE_PART);
+    expect(partSizeFor('approved')).toBe(BUNDLE_PART_PDF);
+    expect(partSizeFor('owner')).toBe(BUNDLE_PART_PDF);
+    expect(BUNDLE_PART_PDF).toBeLessThan(BUNDLE_PART);
+    expect(BUNDLE_AR.confirm(250, 0, 3, 100)).toContain('كل جزء 100 وثيقة');
+  });
+  it('bundleMismatch: الصيغة والمحتوى والملاحق كما في المعتمد', () => {
+    const t = { format: 'preview', content: 'annexes', annexes: ['decision'] };
+    expect(bundleMismatch(t, { format: 'preview', content: 'annexes', options: { decision: true, qr: false } })).toBe(false);
+    expect(bundleMismatch(t, { format: 'approved', content: 'annexes', options: { decision: true } })).toBe(true);
+    expect(bundleMismatch(t, { format: 'preview', content: 'document', options: {} })).toBe(true);
+    expect(bundleMismatch(t, { format: 'preview', content: 'annexes', options: { decision: true, annex: true } })).toBe(true);
+  });
+  it('bundleAudit يعلّم الإعادة', () => {
+    expect(bundleAudit({ count: 1, retry: true }).retry).toBe(true);
+    expect(bundleAudit({ count: 1 }).retry).toBeUndefined();
   });
 });

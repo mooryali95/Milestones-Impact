@@ -49,8 +49,10 @@ describe('التحديد يصل زر Excel', () => {
     await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
     await flush();
     await act(async () => host.querySelector('[data-testid="bulk-select-all"]').click());
-    const btn = [...host.querySelectorAll('button')].find((b) => b.textContent.startsWith('تصدير هذه الصفحة'));
-    expect(btn.textContent).toBe('تصدير هذه الصفحة (120 محدد)');
+    const btn = [...host.querySelectorAll('button')].find((b) => b.textContent.startsWith('تصدير كل النتائج المحددة'));
+    expect(btn.textContent).toBe('تصدير كل النتائج المحددة (120)');
+    // لا زرين للفعل نفسه: «تنزيل كل النتائج» يختفي ما دامت كل النتائج محددة
+    expect(host.querySelector('[data-testid="export-all"]')).toBeNull();
     await act(async () => btn.click());
     await flush();
     const ex = calls.find(([a]) => a === 'admin.capstones-export');

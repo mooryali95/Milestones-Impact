@@ -84,12 +84,27 @@ Deno.test('السقف: truncated والعدد الكلي', async () => {
   assert(r.total > 5);
 });
 
-Deno.test('Word ونسخة المالك للكاتب وحده', async () => {
+Deno.test('Word ونسخة المالك للكاتب وحده: نموذج القارئ لا يُقبل، ونموذج معتمد بصيغة مميزة يُرد على القارئ', async () => {
   const { tables } = world(10);
-  await assertRejects(() => DB.adminDocsBundle(R, { template: { format: 'word' } }));
-  assertEquals(lines(tables).length, 0);
+  // بلا نموذج معتمد: ما يرسله القارئ يُهمل، فالحزمة بالافتراض
+  const r: any = await DB.adminDocsBundle(R, { dry: true, template: { format: 'word', layout: 'flat' } });
+  assertEquals(r.template.format, 'approved');
+  assertEquals(r.template.layout, 'org');
   const ok: any = await DB.adminDocsBundle(W, { dry: true, template: { format: 'owner' } });
   assert(ok.success);
+  await DB.adminDocsTemplateSave(W, { template: { format: 'word' } });
+  await assertRejects(() => DB.adminDocsBundle(R, {}));
+  assertEquals(lines(tables).length, 0);
+});
+
+Deno.test('الإعادة والمتابعة سطر تدقيق مثله بعلامة retry', async () => {
+  const { tables } = world(30);
+  const all: any = await DB.adminDocsBundle(W, { dry: true, filters: { stage: 'approved' } });
+  await DB.adminDocsBundle(W, { ids: [all.rows[0].participant_id], filters: { stage: 'approved' }, retry: true });
+  const l = lines(tables);
+  assertEquals(l.length, 1);
+  assertEquals(l[0].after.retry, true);
+  assertEquals(l[0].after.count, 1);
 });
 
 Deno.test('النموذج المعتمد: يُحفظ مفاتيح وحدها بمن ومتى، وتُطبَّق الحزمة به، وطلب بإعدادات أخرى يُرد', async () => {

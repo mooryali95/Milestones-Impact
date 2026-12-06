@@ -8,18 +8,20 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { date, L } from './leaders.js';
 import { useEscape } from './ui.jsx';
 import { allowedFormats, ANNEX_PICK_AR, CONTENT_AR, docOptionsFor, EXPORT_ANNEXES, EXPORT_CONTENTS, FORMAT_AR, FORMAT_HINT_AR, splitEligible } from '../../supabase/functions/leaders-api/export-plan.js';
-import { BUNDLE_AR, BUNDLE_LAYOUTS, BUNDLE_PART, bundleScope, chunks, cleanTemplate, DEFAULT_TEMPLATE, DOC_CHAPTER_AR, DOC_OMITTABLE, LAYOUT_AR, sameTemplate, viewOptions } from '../../supabase/functions/leaders-api/docs-bundle.js';
+import { BUNDLE_AR, BUNDLE_LAYOUTS, bundleScope, chunks, cleanTemplate, DEFAULT_TEMPLATE, DOC_CHAPTER_AR, DOC_OMITTABLE, LAYOUT_AR, partSizeFor, sameTemplate, viewOptions } from '../../supabase/functions/leaders-api/docs-bundle.js';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
-/** الزر بجانب زر Excel: «وثائق المحدد (k)» أو «وثائق كل النتائج (N)» */
+/** الزر بجانب زر Excel: «وثائق المحدد (k)» أو «وثائق كل النتائج (N)». عند الصفر كزر Excel (المرحلة 15): بلا «(0)»، والسبب في title وsr-only */
 export function DocsBundleButton({ filters, selectedIds = [], selectedAll = false, total = 0, canWrite = false, className = 'refresh-btn' }) {
   const [open, setOpen] = useState(false);
   const picked = !selectedAll && selectedIds.length > 0;
   const n = picked ? selectedIds.length : total;
   return (
     <>
-      <button className={className} type="button" data-testid="docs-bundle" aria-disabled={!n ? 'true' : undefined} onClick={() => { if (n) setOpen(true); }}>{BUNDLE_AR.button(n, picked)}</button>
+      <button className={className} type="button" data-testid="docs-bundle" aria-disabled={!n ? 'true' : undefined} title={!n ? BUNDLE_AR.empty : undefined} onClick={() => { if (n) setOpen(true); }}>
+        {n ? BUNDLE_AR.button(n, picked) : BUNDLE_AR.label(picked)}{!n && <span className="sr-only">: {BUNDLE_AR.empty}</span>}
+      </button>
       {open && <DocsBundle filters={filters} selectedIds={selectedIds} selectedAll={selectedAll} canWrite={canWrite} onClose={() => setOpen(false)} />}
     </>
   );
@@ -29,7 +31,9 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
   const who = useMemo(() => ({ kind: 'admin', role: canWrite ? 'admin' : 'viewer' }), [canWrite]);
   const formats = allowedFormats(who).filter((f) => f !== 'excel');
   const [t0, setT] = useState(() => ({ ...DEFAULT_TEMPLATE }));
-  const t = cleanTemplate({ ...t0, format: formats.includes(t0.format) ? t0.format : formats[0] });
+  // الصيغة كما في النموذج: لا تُستبدل بغيرها، فإن لم تتحها الصلاحية (نموذج اعتمده كاتب بصيغة مميزة) فلا معاينة ولا تنزيل
+  const t = cleanTemplate(t0);
+  const formatOk = formats.includes(t.format);
   const set = (patch) => setT((x) => ({ ...x, ...patch }));
   const [plan, setPlan] = useState(null); // { rows, total, truncated, cap } بعد طلب العدد
   const [run, setRun] = useState(null);
@@ -69,24 +73,24 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
   useEffect(() => { loadTemplate(); count(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const approvedOk = !!tpl.template && sameTemplate(t, tpl.template);
   // الكاتب ينزّل بالمعتمد وحده؛ وغيره بالمعتمد أو بالافتراض إن لم يُعتمد نموذج بعد
-  const ready = !tpl.loading && !tpl.error && (canWrite ? approvedOk : true);
+  const ready = !tpl.loading && !tpl.error && formatOk && (canWrite ? approvedOk : true);
+  const outside = scope.manual && plan?.rows ? scope.ids.length - plan.total : 0;
+  const size = partSizeFor(t.format);
   const options = docOptionsFor({ content: t.content, annexes: t.annexes, format: t.format, who });
   const go = async (only = null) => {
-    let rows = only;
-    if (!rows) {
-      // سطر التدقيق الواحد بالنطاق المؤكد نفسه، ثم الوثائق
-      const r = await L('admin.docs-bundle', body({ dry: false }));
-      if (!r.success) return setPlan({ error: r.message || 'تعذّر بدء التنزيل' });
-      rows = splitEligible(r.rows, t.format).ok;
-    }
+    // سطر التدقيق بالنطاق المؤكد نفسه، ثم الوثائق. الإعادة والمتابعة سطر مثله بمعرّفاتها وعلامة retry
+    let r;
+    try { r = await L('admin.docs-bundle', body(only ? { dry: false, ids: only.map((x) => x.participant_id), retry: true } : { dry: false })); } catch (e) { r = { message: e?.message }; }
+    if (!r?.success) { setRun(null); return setPlan((x) => ({ ...x, error: r?.message || 'تعذّر بدء التنزيل' })); }
+    const rows = splitEligible(r.rows, t.format).ok;
     ac.current = new AbortController();
-    setRun({ busy: true, p: { done: 0, total: rows.length, name: '', part: 1, parts: chunks(rows).length } });
+    setRun({ busy: true, p: { done: 0, total: rows.length, name: '', part: 1, parts: chunks(rows, size).length } });
     const U = await import('../../src/lib/brand/unified-export.js');
     const preset = options.annex || options.decision || options.appendix ? 'full' : 'send';
     const report = await U.runBundle({
       rows, format: t.format, content: t.content, options: { ...options, ...viewOptions(t) }, layout: t.layout, date: todayIso(), signal: ac.current.signal,
       onProgress: (p) => setRun((x) => ({ ...x, p })),
-      fetchDoc: (r) => L('admin.doc-export', { participant_id: r.participant_id, preset, options, format: t.format, scope: 'initiative', content: t.content }),
+      fetchDoc: (x) => L('admin.doc-export', { participant_id: x.participant_id, preset, options, format: t.format, scope: 'initiative', content: t.content, bundle: true }),
     });
     setRun({ report, rows });
   };
@@ -100,7 +104,7 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
         <h3>{BUNDLE_AR.title}</h3>
         {run?.report ? (
           <div data-testid="docs-bundle-report">
-            <p>{run.report.cancelled ? 'أُوقف التنزيل.' : run.report.saved.length ? `نُزّل ${run.report.files} وثيقة في ${run.report.saved.length > 1 ? `${run.report.saved.length} أجزاء` : `«${run.report.saved[0]}»`}.` : 'لم يُنزّل ملف.'}</p>
+            <p>{run.report.cancelled ? BUNDLE_AR.cancelled(run.report.saved.length, run.report.pending?.length || 0) : run.report.saved.length ? `نُزّل ${run.report.files} وثيقة في ${run.report.saved.length > 1 ? `${run.report.saved.length} أجزاء` : `«${run.report.saved[0]}»`}.` : 'لم يُنزّل ملف.'}</p>
             {run.report.failed.length > 0 && (
               <>
                 <p className="la-err">تعذّر {run.report.failed.length}، وهي في الفهرس بسببها:</p>
@@ -108,8 +112,8 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
               </>
             )}
             <div className="la-row">
-              {run.report.failed.length > 0 && !run.report.cancelled && (
-                <button type="button" className="btn-sm primary" data-testid="docs-bundle-retry" onClick={() => go(run.rows.filter((r) => run.report.failed.some((f) => f.participant_id === r.participant_id)))}>إعادة المحاولة للمتعذرة</button>
+              {(run.report.failed.length > 0 || run.report.pending?.length > 0) && (
+                <button type="button" className="btn-sm primary" data-testid="docs-bundle-retry" onClick={() => go([...(run.report.pending || []), ...run.rows.filter((r) => run.report.failed.some((f) => f.participant_id === r.participant_id))])}>{run.report.cancelled ? 'متابعة ما لم يُنزَّل' : 'إعادة المحاولة للمتعذرة'}</button>
               )}
               <button type="button" className="btn-sm ghost" onClick={() => setRun(null)}>رجوع</button>
               <button type="button" className="btn-sm ghost" onClick={onClose}>إغلاق</button>
@@ -157,19 +161,21 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
                 {BUNDLE_LAYOUTS.map((k) => radio('db-layout', k, t.layout, (v) => set({ layout: v }), LAYOUT_AR[k]))}
               </fieldset>
               </fieldset>
+              {!formatOk && !tpl.loading && <p className="la-err" role="status" data-testid="docs-bundle-format-blocked">{BUNDLE_AR.formatBlocked}</p>}
               {canWrite && !tpl.loading && !approvedOk && <p className="la-err" role="status" data-testid="docs-bundle-stale">{tpl.template ? BUNDLE_AR.changed : 'اعتمد النموذج أولًا، فيُطبَّق على كل تنزيل'}</p>}
               {tpl.saveError && <div className="la-err">{tpl.saveError}</div>}
               {plan?.error && <div className="la-err">{plan.error}</div>}
               {split && (
                 <div data-testid="docs-bundle-confirm" role="status">
-                  <p>{BUNDLE_AR.confirm(split.ok.length, split.skipped.length, chunks(split.ok).length)}</p>
+                  <p>{BUNDLE_AR.confirm(split.ok.length, split.skipped.length, chunks(split.ok, size).length, size)}</p>
+                  {outside > 0 && <p className="la-err" data-testid="docs-bundle-outside">{BUNDLE_AR.outside(outside)}</p>}
                   {plan.truncated && <p className="la-err">{BUNDLE_AR.capped(plan.cap, plan.total)}</p>}
                   {split.skipped.length > 0 && (
                     <details><summary className="la-muted">المستثنون ({split.skipped.length})</summary><ul>{split.skipped.map((x) => <li key={x.participant_id}>{x.full_name || '·'}</li>)}</ul></details>
                   )}
                 </div>
               )}
-              <p className="la-muted">كل {BUNDLE_PART} وثيقة في جزء مستقل، وفي كل جزء فهرس بالملفات وحالتها.</p>
+              <p className="la-muted">كل {size} وثيقة في جزء مستقل، وفي كل جزء فهرس بالملفات وحالتها.</p>
               <div className="la-row">
                 {plan?.error && <button type="button" className="btn-sm ghost" onClick={count}>أعد المحاولة</button>}
                 {canWrite && <button type="button" className={`btn-sm ${approvedOk ? 'ghost' : 'primary'}`} data-testid="docs-bundle-approve" disabled={saving || tpl.loading || approvedOk || (t.content === 'annexes' && !t.annexes.length)} onClick={approve}>{saving ? 'يُعتمد…' : approvedOk ? 'النموذج معتمد' : 'اعتماد النموذج'}</button>}
@@ -177,7 +183,7 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
                 <button type="button" className="btn-sm ghost" onClick={onClose}>إغلاق</button>
               </div>
             </div>
-            <Preview rows={split?.ok.length ? split.ok : plan?.rows || []} t={t} options={options} />
+            <Preview rows={!formatOk ? [] : split?.ok.length ? split.ok : plan?.rows || []} t={t} options={options} />
           </div>
         )}
       </div>
@@ -202,7 +208,7 @@ function Preview({ rows, t, options }) {
       try {
         let x = docs.current.get(row.participant_id);
         if (!x) {
-          x = await L('admin.doc-export', { participant_id: row.participant_id, preset: 'send', options: {} });
+          x = await L('admin.doc-export', { participant_id: row.participant_id, preset: 'send', options: {}, preview: true });
           if (!x?.success) throw new Error(x?.message || 'تعذّر جلب الوثيقة');
           docs.current.set(row.participant_id, x);
         }
