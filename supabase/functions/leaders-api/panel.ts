@@ -1,0 +1,207 @@
+// ════════════════════════════════════════════════════════════════
+// لجنة التحكيم الديناميكية (التصور المعتمد 2026-12-06، المرحلة الأولى: النواة): القراءة والكتابة
+// ════════════════════════════════════════════════════════════════
+// المنطق الخالص في panel.js. هنا القراءة والكتابة بتسامح: غياب الجداول قبل الترحيل (20261206100000) يُعامل لجنة مطفأة،
+// فلا يتغير شيء من مسار المقرّر الواحد القائم. الانتقالات تحرسها شروطها (update … where status='assigned')،
+// والتجميع مرة واحدة يحرسه فهرس فريد جزئي. كل فعل للإدارة أو الخبير يُكتب في audit_log.
+import { audit, db, Fail } from './core.ts';
+import { missingColumn, missingTable } from './missing-column.ts';
+import {
+  aggregate, assignDue, closeMeta, effectiveSettings, itemDue, MEMBER_STATUSES, panelStep, PANEL_ROLE, RELEASE_REASONS, settingsSnapshot,
+} from './panel.js';
+
+type Actor = 'admin' | 'system' | 'expert';
+const absent = (e: any) => missingTable(e) || missingColumn(e);
+const nowIso = (now: Date | string | number = Date.now()) => new Date(now).toISOString();
+
+/** إعدادات لجنة الدفعة الفعلية. غياب الصف أو الجدول: مطفأة */
+export async function getPanel(cohortId: string | null | undefined) {
+  if (!cohortId) return effectiveSettings(null);
+  const r: any = await db.from('cohort_panels').select('*').eq('cohort_id', cohortId).maybeSingle();
+  if (r.error) { if (!absent(r.error)) console.error('panel settings:', r.error.message || r.error); return effectiveSettings(null); }
+  return effectiveSettings(r.data || null);
+}
+
+const EDITABLE = ['enabled', 'seats', 'per_initiative', 'review_days', 'call_closes_at', 'call_closed', 'call_announced_at', 'chair_expert_id', 'brief_note'] as const;
+/** حفظ إعدادات اللجنة (الإدارة). الإطفاء يطبّق السُّلّم فورًا: يُلغى المفتوح، ويُجمَّع ما سُلّم */
+export async function upsertPanel(actor: string | null, cohortId: string, patch: Record<string, unknown>, actorType: Actor = 'admin') {
+  if (!cohortId) throw new Fail('الدفعة مطلوبة', 400, 'cohort');
+  const { data: read, error } = await db.from('cohort_panels').select('*').eq('cohort_id', cohortId).maybeSingle();
+  if (error) throw new Fail('لجنة التحكيم غير متاحة بعد', 503, 'panel_unavailable');
+  const before = read ? { ...(read as any) } : null;
+  const row: Record<string, unknown> = { cohort_id: cohortId, updated_by: actor, updated_at: nowIso() };
+  for (const k of EDITABLE) if (k in patch) row[k] = patch[k];
+  const { error: e2 } = await db.from('cohort_panels').upsert(row, { onConflict: 'cohort_id' });
+  if (e2) throw new Fail('تعذّر حفظ إعدادات اللجنة، حاول بعد قليل', 503, 'busy');
+  await audit(actorType as any, actor, 'panel.settings', 'cohort_panels', cohortId, before || null, row);
+  const after = effectiveSettings({ ...(before || {}), ...row });
+  if ((before as any)?.enabled && !after.enabled) await sweepCohort(cohortId, Date.now());
+  return after;
+}
+
+export async function listMembers(cohortId: string): Promise<any[]> {
+  const r: any = await db.from('panel_members').select('*').eq('cohort_id', cohortId);
+  if (r.error) { if (!absent(r.error)) console.error('panel members:', r.error.message || r.error); return []; }
+  return r.data || [];
+}
+
+/** حالة العضوية. الرفض يعيد إسنادات الخبير المفتوحة في الدفعة إلى المجمع (removed)، وما سلّمه يبقى */
+export async function setMemberStatus(actor: string | null, actorType: Actor, cohortId: string, expertId: string, status: string, o: { briefAck?: boolean } = {}) {
+  if (!MEMBER_STATUSES.includes(status)) throw new Fail('حالة غير معروفة', 400, 'status');
+  const { data: read } = await db.from('panel_members').select('*').eq('cohort_id', cohortId).eq('expert_id', expertId).maybeSingle();
+  const before = read ? { ...(read as any) } : null;
+  const row: Record<string, unknown> = { cohort_id: cohortId, expert_id: expertId, status, decided_by: actor, decided_at: nowIso() };
+  if (o.briefAck && !(before as any)?.brief_ack_at) row.brief_ack_at = nowIso();
+  const { error } = await db.from('panel_members').upsert(row, { onConflict: 'cohort_id,expert_id' });
+  if (error) throw new Fail('تعذّر حفظ العضوية، حاول بعد قليل', 503, 'busy');
+  await audit(actorType as any, actor, 'panel.member', 'panel_members', `${cohortId}:${expertId}`, before || null, row);
+  if (status === 'declined') {
+    const { data: open } = await db.from('panel_assignments').select('id').eq('cohort_id', cohortId).eq('expert_id', expertId).eq('status', 'assigned');
+    for (const a of (open || []) as any[]) await release(actor, actorType, a.id, 'removed');
+  }
+  return row;
+}
+
+/** إسناد نسخة إلى محكّم، بلقطة الإعدادات وقت الإسناد. موعد إعادة الإسناد اليدوية لا يتجاوز «الاستحقاق + المهلة الإضافية» */
+export async function assign(actor: string | null, a: { participantId: string; versionId: string; cohortId: string; expertId: string; rubricFingerprint?: string | null }, now: Date | string | number = Date.now()) {
+  const settings = await getPanel(a.cohortId);
+  const { data: prior } = await db.from('panel_assignments').select('due_date, settings_snapshot').eq('version_id', a.versionId);
+  const base = itemDue((prior || []) as any[]);
+  const cap = Number.isFinite(base) ? base + Number(((prior as any[])[0]?.settings_snapshot?.grace_days ?? settings.grace_days)) * 86400000 : NaN;
+  const row = {
+    participant_id: a.participantId, version_id: a.versionId, cohort_id: a.cohortId, expert_id: a.expertId, status: 'assigned',
+    due_date: assignDue(settings, now, cap), settings_snapshot: settingsSnapshot(settings), rubric_fingerprint: a.rubricFingerprint || null, assigned_by: actor,
+  };
+  const { error } = await db.from('panel_assignments').insert(row);
+  if (error) throw new Fail(error.code === '23505' ? 'المحكّم مسند إلى هذه النسخة أصلًا' : 'تعذّر الإسناد، حاول بعد قليل', error.code === '23505' ? 409 : 503, error.code === '23505' ? 'duplicate' : 'busy');
+  await audit('admin', actor, 'panel.assign', 'panel_assignments', a.versionId, null, row);
+  return row;
+}
+
+/** إعادة الإسناد إلى المجمع، محروسة بحالة assigned فلا تمس ما سُلّم. يعيد true إن تغيّر الصف */
+export async function release(actor: string | null, actorType: Actor, id: string, reason: string) {
+  if (!RELEASE_REASONS.includes(reason)) throw new Fail('سبب غير معروف', 400, 'reason');
+  const { data, error } = await db.from('panel_assignments').update({ status: 'released', release_reason: reason, updated_at: nowIso() })
+    .eq('id', id).eq('status', 'assigned').select('id, version_id, expert_id');
+  if (error) { if (!absent(error)) console.error('panel release:', error.message || error); return false; }
+  const hit = ((data || []) as any[])[0];
+  if (!hit) return false;
+  await audit(actorType as any, actor, 'panel.release', 'panel_assignments', id, { status: 'assigned' }, { status: 'released', reason, version_id: hit.version_id, expert_id: hit.expert_id });
+  return true;
+}
+
+/** أول فتح وحده (لا آخر ظهور): idempotent */
+export async function markOpened(id: string, expertId: string) {
+  const { error } = await db.from('panel_assignments').update({ opened_at: nowIso() }).eq('id', id).eq('expert_id', expertId).is('opened_at', null);
+  if (error && !absent(error)) console.error('panel opened:', error.message || error);
+}
+
+/** يربط تقييم الخبير بإسناده المفتوح على النسخة نفسها (من recordAssessment). لا إسناد: لا شيء. أي خطأ لا يُفشل القرار */
+// journey-guard: هوية صاحب تقييم كُتب فعلًا بعد بوابة القرار، تُقرأ لربطه بإسناده وحده، لا اختيار ولا صلاحية
+export async function linkSubmission(participantId: string, versionId: string | null, email: string | null) {
+  if (!versionId || !email) return null;
+  try {
+    const { data: ex } = await db.from('experts').select('id').eq('email', String(email).toLowerCase()).maybeSingle();
+    if (!(ex as any)?.id) return null;
+    const r: any = await db.from('panel_assignments').select('id').eq('version_id', versionId).eq('expert_id', (ex as any).id).in('status', ['assigned', 'submitted']);
+    if (r.error || !(r.data || []).length) return null;
+    const { data: rows } = await db.from('capstone_assessments').select('id').eq('version_id', versionId).eq('kind', 'expert').eq('author', email)
+      .order('created_at', { ascending: false }).limit(1);
+    const aid = ((rows || []) as any[])[0]?.id || null;
+    const id = r.data[0].id;
+    // الأحدث يغلب قبل الإغلاق: الإسناد المسلَّم يُربط بالتقييم الجديد
+    await db.from('panel_assignments').update({ status: 'submitted', assessment_id: aid, updated_at: nowIso() }).eq('id', id).in('status', ['assigned', 'submitted']);
+    await audit('expert', email, 'panel.submit', 'panel_assignments', id, null, { version_id: versionId, assessment_id: aid, participant_id: participantId });
+    await stepVersion(versionId, Date.now());
+    return id;
+  } catch (e) {
+    console.error('panel link:', (e as Error)?.message || e);
+    return null;
+  }
+}
+
+async function closedVersions(versionIds: string[]): Promise<Set<string>> {
+  if (!versionIds.length) return new Set();
+  const r: any = await db.from('capstone_assessments').select('version_id').in('version_id', versionIds).eq('kind', 'panel').eq('decision', 'panel_close');
+  return new Set(((r.data || []) as any[]).map((x) => x.version_id));
+}
+
+/** الإغلاق والتجميع مرة واحدة (الفهرس الفريد). provisional: أقل من المطلوب، يُنشر للمشارك بعد 72 ساعة ما لم تتدخل الإدارة */
+export async function closeItem(versionId: string, reason: string, by: string | null = null, now: Date | string | number = Date.now(), provisional?: boolean) {
+  if ((await closedVersions([versionId])).has(versionId)) return { closed: false, already: true };
+  const { data: as } = await db.from('panel_assignments').select('*').eq('version_id', versionId);
+  const list = (as || []) as any[];
+  if (!list.length) return { closed: false };
+  const ids = list.map((a) => a.assessment_id).filter(Boolean);
+  const { data: rows } = ids.length ? await db.from('capstone_assessments').select('id, kind, scores, score, rubric, created_at').in('id', ids) : { data: [] };
+  const byId = new Map(((rows || []) as any[]).map((r) => [r.id, r]));
+  const linked = list.filter((a) => a.status === 'submitted' && byId.has(a.assessment_id)).map((a) => ({ ...byId.get(a.assessment_id), assignment_id: a.id }));
+  const per = Number(list[0]?.settings_snapshot?.per_initiative) || 2;
+  const agg = aggregate(linked, (linked[0] as any)?.rubric || [], { n_assigned: list.filter((a) => a.status !== 'released' || a.assessment_id).length, per_initiative: per, reason });
+  if (!agg.n) return { closed: false, n: 0 };
+  const prov = provisional ?? agg.n < per;
+  const { data: p } = await db.from('participants').select('*').eq('id', list[0].participant_id).maybeSingle();
+  if (!p) return { closed: false };
+  const { recordAssessment } = await import('./capstone.ts');
+  await recordAssessment(p, { kind: 'panel', decision: 'panel_close', scores: agg.per_criterion, score: agg.score, by, as: PANEL_ROLE, versionId, meta: closeMeta(agg, now, prov) });
+  // ما بقي مفتوحًا بعد الإغلاق يعود إلى المجمع، وما يصل بعده يُسجَّل ولا يُعاد التجميع إلا بإعادة فتح الإدارة
+  for (const a of list.filter((x) => x.status === 'assigned')) await release(by, by ? 'admin' : 'system', a.id, reason === 'panel_off' ? 'panel_off' : 'expired');
+  await audit(by ? 'admin' : 'system', by, 'panel.close', 'capstone_versions', versionId, null, { ...agg, provisional: prov });
+  return { closed: true, ...agg, provisional: prov };
+}
+
+// خطوة السُّلّم لنسخة واحدة وتنفيذها
+async function stepVersion(versionId: string, now: number, list?: any[], settings?: any, closed?: Set<string>) {
+  const as = list || (((await db.from('panel_assignments').select('*').eq('version_id', versionId)).data || []) as any[]);
+  if (!as.length) return 'none';
+  const s = settings || await getPanel(as[0].cohort_id);
+  const isClosed = (closed || await closedVersions([versionId])).has(versionId);
+  const st = panelStep({ assignments: as, closed: isClosed }, now, s);
+  if (st.action === 'close' || st.action === 'close_provisional') await closeItem(versionId, st.reason, null, now, st.action === 'close_provisional');
+  else if (st.action === 'release_expired' || st.action === 'route_single') {
+    for (const id of st.ids || []) await release(null, 'system', id, st.reason === 'panel_off' ? 'panel_off' : 'expired');
+    if (st.action === 'route_single') await audit('system', null, 'panel.route-single', 'capstone_versions', versionId, null, { reason: st.reason });
+  }
+  return st.action;
+}
+
+async function sweepCohort(cohortId: string, now: number) {
+  const { data } = await db.from('panel_assignments').select('version_id').eq('cohort_id', cohortId).eq('status', 'assigned');
+  for (const v of new Set(((data || []) as any[]).map((x) => x.version_id))) await stepVersion(v as string, now);
+}
+
+// احتفاظ: العضويات المرفوضة تُنظَّف بعد 90 يومًا من قرارها (لا مهمة تنظيف عامة في المنظومة)
+export const PANEL_DECLINED_KEEP_DAYS = 90;
+export async function cleanupMembers(now: number = Date.now()) {
+  const cut = new Date(now - PANEL_DECLINED_KEEP_DAYS * 86400000).toISOString();
+  const r: any = await db.from('panel_members').delete().eq('status', 'declined').lt('decided_at', cut).select('cohort_id');
+  if (r.error) { if (!absent(r.error)) console.error('panel cleanup:', r.error.message || r.error); return 0; }
+  return (r.data || []).length;
+}
+
+/** النبضة كل ساعة (cron.expert-offers): السُّلّم لكل نسخة فيها إسناد قائم أو مسلَّم لم يُغلق. لا جداول بعد: تخطٍّ */
+export async function tick(now: number = Date.now()) {
+  const since = new Date(now - 120 * 86400000).toISOString();
+  const r: any = await db.from('panel_assignments').select('*').in('status', ['assigned', 'submitted']).gte('created_at', since);
+  if (r.error) { if (absent(r.error)) return { skipped: true }; throw r.error; }
+  const live = (r.data || []) as any[];
+  const versions = [...new Set(live.map((a) => a.version_id))] as string[];
+  const closed = await closedVersions(versions);
+  const open = versions.filter((v) => !closed.has(v));
+  const all: any[] = open.length ? ((await db.from('panel_assignments').select('*').in('version_id', open)).data || []) : [];
+  const counts: Record<string, number> = {};
+  const settingsBy = new Map<string, any>();
+  for (const v of open) {
+    const as = all.filter((a) => a.version_id === v);
+    const cid = as[0]?.cohort_id || '';
+    if (!settingsBy.has(cid)) settingsBy.set(cid, await getPanel(cid));
+    try {
+      const act = await stepVersion(v, now, as, settingsBy.get(cid), closed);
+      counts[act] = (counts[act] || 0) + 1;
+    } catch (e) {
+      console.error('panel tick:', v, (e as Error)?.message || e);
+      counts.error = (counts.error || 0) + 1;
+    }
+  }
+  return { versions: open.length, ...counts, cleaned: await cleanupMembers(now) };
+}

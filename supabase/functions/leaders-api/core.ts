@@ -185,7 +185,7 @@ export async function allFor(ids: string[] | null, make: () => any, col = 'parti
 
 // السجل ليس اختياريًا: إن تعذّر إدراج الأثر فشلت العملية برمز audit_failed ويُبلَّغ المالك فورًا،
 // بدل أن يضيع الأثر بصمت (الملحق 4، R6). من يعدّ الأثر ثانويًا يلتقط الخطأ صراحةً (award، alertOps).
-export async function audit(actorType: 'admin' | 'participant' | 'system' | 'coordinator', actor: string | null, action: string,
+export async function audit(actorType: 'admin' | 'participant' | 'system' | 'coordinator' | 'expert', actor: string | null, action: string,
   entity: string, entityId: string | null, before: unknown = null, after: unknown = null) {
   const { error } = await db.from('audit_log').insert({ actor_type: actorType, actor, action, entity, entity_id: entityId, before, after });
   if (error) {
@@ -195,7 +195,7 @@ export async function audit(actorType: 'admin' | 'participant' | 'system' | 'coo
 }
 
 // عدة سطور في إدراج واحد (ورقة الحضور الجماعية: سطر لكل مشارك بطلب واحد)، بقاعدة audit نفسها: تعذّره يرمي فلا تُعد العملية مسجلة
-export type AuditRow = { actorType: 'admin' | 'participant' | 'system' | 'coordinator'; actor: string | null; action: string; entity: string; entityId: string | null; before?: unknown; after?: unknown };
+export type AuditRow = { actorType: 'admin' | 'participant' | 'system' | 'coordinator' | 'expert'; actor: string | null; action: string; entity: string; entityId: string | null; before?: unknown; after?: unknown };
 // من قرر فعلًا في كل كيان (قرار المالك 2026-11-30، بلا عمود جديد): آخر سطر تدقيق من actions لكل معرّف،
 // وصفته من after.as (advisor | supervisor | admin) ولسطر أقدم منها من نوع الفاعل. تعذّر القراءة يعيد ما جُمع
 export async function decidersOf(actions: string[], ids: string[]): Promise<Record<string, string>> {

@@ -84,6 +84,11 @@ export async function candidatesFor(p: any, firstEmail: string | null): Promise<
     console.error('capstone second candidates:', (e as Error)?.message || e);
     return { list: [], team_unreadable: true };
   }
+  // محكّمو اللجنة على وثيقته لا يكتبون رأيها الثاني (التصور 2026-12-06). قبل ترحيل اللجنة: لا أحد
+  try {
+    const pa: any = await db.from('panel_assignments').select('expert_id').eq('participant_id', p.id).neq('status', 'released');
+    if (!pa.error) for (const r of (pa.data || []) as Row[]) if (r.expert_id) out.add(r.expert_id);
+  } catch { /* لا لجنة */ }
   const first = String(firstEmail || '').toLowerCase();
   return { list: ((data || []) as Row[]).filter((e) => journeyApproved(e) && !out.has(e.id) && String(e.email || '').toLowerCase() !== first), team_unreadable: false };
 }

@@ -105,10 +105,12 @@ export function borderline(score, threshold, margin = SECOND_BORDER) {
 
 /**
  * محفزات الرأي الثاني بترتيبها الثابت. aiReview: مراجعة القرار مقابل الرأي الآلي (capstone-ai.js aiReview) أو null.
- * @param {{ aiReview?: any, score?: unknown, threshold?: unknown, appealOpen?: boolean }} x
+ * @param {{ aiReview?: any, score?: unknown, threshold?: unknown, appealOpen?: boolean, spread?: unknown, spreadThreshold?: unknown }} x
  */
-export function secondTriggers({ aiReview = null, score = null, threshold = null, appealOpen = false } = {}) {
-  const on = { ai_gap: aiReview?.second_opinion === true, borderline: borderline(score, threshold), appeal: !!appealOpen };
+export function secondTriggers({ aiReview = null, score = null, threshold = null, appealOpen = false, spread = null, spreadThreshold = null } = {}) {
+  // لجنة التحكيم: التباين العالي بين المحكّمين علامة حافة كذلك (panel.js highSpread)، ولا يوقف شيئًا
+  const wide = finite(spread) && finite(spreadThreshold) && Number(spread) > Number(spreadThreshold);
+  const on = { ai_gap: aiReview?.second_opinion === true, borderline: borderline(score, threshold) || wide, appeal: !!appealOpen };
   return SECOND_TRIGGERS.filter((k) => on[k]);
 }
 

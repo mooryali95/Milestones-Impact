@@ -30,6 +30,7 @@ import { docFingerprint, freezeIssued, issuedFingerprint, rejectionStats, verify
 import { docFormFor } from './doc-form.js';
 import { adminChoice, docOptionsView, effectiveQr, qrExportReason, withAdminQr, withOwnerQr } from './doc-options.js';
 import { missingColumn, missingTable } from './missing-column.ts';
+import { panelCurrent, participantSafe } from './panel.js';
 import { chapterTally } from './doc-summary.js';
 import { cohortIdentity } from './cohort-identity.js';
 import { capstoneStage, initiativeStageKey, INITIATIVE_STAGE_LABEL, stageCtxOf } from './capstone-stage.js';
@@ -406,17 +407,20 @@ async function standardOf(p: any, rubricDef: any = undefined): Promise<Standard>
 }
 // المعيار المطبَّق للمشارك اليوم: للرأي الآلي (capstone-ai.ts) بالمصدر نفسه الذي يُحفظ به قرار الخبير
 export const assessmentStandardOf = (p: any) => standardOf(p);
-export async function recordAssessment(p: any, a: { kind: string; decision: string; scores?: any; notes?: any; note?: string | null; score?: number | null; by: string | null; as: string | null; standard?: Standard | null; rubricDef?: any; aiReview?: any }) {
+export async function recordAssessment(p: any, a: { kind: string; decision: string; scores?: any; notes?: any; note?: string | null; score?: number | null; by: string | null; as: string | null; standard?: Standard | null; rubricDef?: any; aiReview?: any; versionId?: string | null; meta?: any }) {
   try {
     const std = a.standard || await standardOf(p, a.rubricDef);
-    // خط الأساس ليس ما قُيّم في قرار المراجعة: آخر نسخة غيره (المرحلة الأولى)
-    const { data: last } = await db.from('capstone_versions').select('id').eq('participant_id', p.id).neq('kind', 'baseline').order('version', { ascending: false }).limit(1);
-    const row = assessmentRow({ participantId: p.id, versionId: ((last as any[]) || [])[0]?.id || null, kind: a.kind, decision: a.decision, scores: a.scores, notes: a.notes,
-      note: a.note ?? null, score: a.score ?? null, rubric: std.rubric, weighted: std.weighted, scale: DOC_SCALE_ID, by: a.by, as: a.as, aiReview: a.aiReview || null });
+    // خط الأساس ليس ما قُيّم في قرار المراجعة: آخر نسخة غيره (المرحلة الأولى). ونتيجة اللجنة على النسخة التي أُسندت (panel.ts closeItem)
+    const { data: last } = a.versionId ? { data: [{ id: a.versionId }] } : await db.from('capstone_versions').select('id').eq('participant_id', p.id).neq('kind', 'baseline').order('version', { ascending: false }).limit(1);
+    const versionId = ((last as any[]) || [])[0]?.id || null;
+    const row = assessmentRow({ participantId: p.id, versionId, kind: a.kind, decision: a.decision, scores: a.scores, notes: a.notes,
+      note: a.note ?? null, score: a.score ?? null, rubric: std.rubric, weighted: std.weighted, scale: DOC_SCALE_ID, by: a.by, as: a.as, aiReview: a.aiReview || null, meta: a.meta || null });
     let { error } = await db.from('capstone_assessments').insert(row);
     // عمود ai_review قبل ترحيله (20261204120000): يُحفظ القرار بلاه، فلا يضيع صف الخبير
     if (error && missingColumn(error) && 'ai_review' in row) { const { ai_review: _r, ...rest } = row as any; ({ error } = await db.from('capstone_assessments').insert(rest)); }
     if (error) console.error('capstone assessment:', error.message || error);
+    // لجنة التحكيم (20261206100000): تقييم خبير له إسناد مفتوح على النسخة نفسها يُربط به. لا إسناد (اللجنة مطفأة): لا شيء
+    else if (a.kind === 'expert' && a.by && versionId) await (await import('./panel.ts')).linkSubmission(p.id, versionId, a.by);
   } catch (e) {
     console.error('capstone assessment:', e);
   }
@@ -450,9 +454,11 @@ async function versionsOf(participantId: string): Promise<any[] | null> {
   console.error('capstone versions:', r.error?.message || r.error);
   return null;
 }
+const ASSESSMENT_COLS = 'id, version_id, kind, decision, scores, score, rubric, rubric_fingerprint, author, author_role, created_at';
 async function assessmentsOf(participantId: string): Promise<any[] | null> {
-  const r: any = await db.from('capstone_assessments').select('id, version_id, kind, decision, scores, score, rubric, rubric_fingerprint, author, author_role, created_at')
-    .eq('participant_id', participantId).order('created_at');
+  let r: any = await db.from('capstone_assessments').select(`${ASSESSMENT_COLS}, meta`).eq('participant_id', participantId).order('created_at');
+  // عمود meta قبل ترحيل اللجنة (20261206100000): يُقرأ بلاه كما كان
+  if (r.error && missingColumn(r.error)) r = await db.from('capstone_assessments').select(ASSESSMENT_COLS).eq('participant_id', participantId).order('created_at');
   if (!r.error) return (r.data || []) as any[];
   if (missingTable(r.error)) return [];
   console.error('capstone assessments:', r.error?.message || r.error);
@@ -518,7 +524,7 @@ export async function docJourneyFor(participantId: string, audience: 'participan
         approved ? evolutionFor(participantId, src, (c as any)?.approved_at || null) : null,
         leaderGrowthFor(participantId),
       ]);
-      return { items: journeyItems(src, 'participant'), growth: evolution, growth_later: !approved && submitted, leader };
+      return { items: journeyItems({ ...src, assessments: participantSafe(src.assessments) }, 'participant'), growth: evolution, growth_later: !approved && submitted, leader };
     }
     const base = currentBaseline(vs);
     const assessed = base ? as.filter((a) => a.decision === 'baseline' && a.version_id === base.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0] || null : null;
@@ -582,6 +588,15 @@ export async function compareFor(participantId: string, fromId: unknown = null, 
  * القائم (renderInitiative ثم downloadBest)، وتذكرة مولّد PDF مربوطة ببصمة هذه الوثيقة. لا رقم نسخة يصل المشارك منها.
  * التقييم المطبوع معها آخر تقييم بشري بدرجات على النسخة نفسها، بمعياره يومها
  */
+// تقييمات النسخة للعرض: نتيجة اللجنة وتجاوزها أولًا (panelCurrent)، ثم القائم. قبل ترحيل اللجنة: بلا meta كما كان
+async function versionReviews(versionId: string): Promise<any[]> {
+  const q = (cols: string, kinds: string[]) => db.from('capstone_assessments').select(cols).eq('version_id', versionId).in('kind', kinds).order('created_at', { ascending: false }).limit(10);
+  try {
+    let r: any = await q('kind, decision, scores, notes, note, score, meta, created_at', ['expert', 'appeal', 'panel']);
+    if (r.error && missingColumn(r.error)) r = await q('kind, scores, notes, note, score, created_at', ['expert', 'appeal']);
+    return r.error ? [] : (r.data || []) as any[];
+  } catch { return []; }
+}
 export async function versionDocFor(participantId: string, versionId: unknown, sub: string) {
   const p = await participantRow(participantId);
   const vs = await versionsOf(p.id);
@@ -591,12 +606,11 @@ export async function versionDocFor(participantId: string, versionId: unknown, s
   const [{ data: v }, live, ar] = await Promise.all([
     db.from('capstone_versions').select('id, version, kind, snapshot, fingerprint, created_at').eq('id', meta.id).maybeSingle(),
     docFor(p, 'admin'),
-    db.from('capstone_assessments').select('kind, scores, notes, note, score, created_at').eq('version_id', meta.id).in('kind', ['expert', 'appeal']).order('created_at', { ascending: false }).limit(10)
-      .then((r: any) => (r.error ? [] : (r.data || []) as any[]), () => []),
+    versionReviews(meta.id),
   ]);
   if (!(v as any)?.snapshot) throw new Fail('النسخة غير موجودة لهذا المشارك', 404, 'version');
   const label = compareOptions(vs).find((x) => x.id === meta.id)?.label || '';
-  const doc = versionDoc(live, v as any, { label, review: ar.find((x: any) => x.scores && Object.keys(x.scores).length) || null });
+  const doc = versionDoc(live, v as any, { label, review: panelCurrent(ar) || ar.find((x: any) => x.kind !== 'panel' && x.scores && Object.keys(x.scores).length) || null });
   return { success: true, doc, pdf: await docTicket(sub, doc) };
 }
 export async function adminSavedDoc(a: Admin, b: Body) {
