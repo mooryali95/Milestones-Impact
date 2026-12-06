@@ -176,3 +176,14 @@ export function panelInboxSrc(x) {
 export const panelExportRows = (rows) => (rows || []).map((r) => ({
   participant: r.participant || '', expert: r.expert || '', status: r.status || '', assigned_at: r.assigned_at || null, opened_at: r.opened_at || null, due_date: r.due_date || null, score: r.score ?? null,
 }));
+
+/** سطر واحد في رحلة المشارك للإدارة (المرحلة الرابعة): الحالة والتسليم والدرجة المنشورة وأسماء المحكّمين (للإدارة وحدها) @param {any} p كتلة admin.panel-item */
+export function journeyPanelLine(p) {
+  if (!p) return null;
+  const live = (p.judges || []).filter((j) => j.status !== 'released');
+  const parts = [`لجنة التحكيم: ${PANEL_STATE_AR[p.state] || p.state || '—'}`, `سلّم ${live.filter((j) => j.status === 'submitted').length} من ${live.length}`];
+  const score = p.override?.score ?? p.result?.score;
+  if (score != null) parts.push(`الدرجة ${score}${p.override ? ' (تجاوز الإدارة)' : p.result && !p.result.published ? ' (مؤقتة)' : ''}`);
+  if (live.length) parts.push(`المحكّمون: ${live.map((j) => j.name).join('، ')}`);
+  return parts.join(' · ');
+}

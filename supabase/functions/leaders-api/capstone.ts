@@ -30,7 +30,7 @@ import { docFingerprint, freezeIssued, issuedFingerprint, rejectionStats, verify
 import { docFormFor } from './doc-form.js';
 import { adminChoice, docOptionsView, effectiveQr, qrExportReason, withAdminQr, withOwnerQr } from './doc-options.js';
 import { missingColumn, missingTable } from './missing-column.ts';
-import { panelCurrent, participantSafe } from './panel.js';
+import { panelCurrent, participantPanelView, participantSafe, staffSafe } from './panel.js';
 import { chapterTally } from './doc-summary.js';
 import { cohortIdentity } from './cohort-identity.js';
 import { capstoneStage, initiativeStageKey, INITIATIVE_STAGE_LABEL, stageCtxOf } from './capstone-stage.js';
@@ -292,7 +292,21 @@ export async function get(p: any) {
     pass: passView(c, d.cfg, formula, false, frozen),
     // المبادرات المحلولة كما يضبطها المالك (examplesFor): أي القطاعات تُعرض، والوثيقة الكاملة أم لا
     examples,
+    // لجنة التحكيم (المرحلة الرابعة): حالة واحدة بلا هوية محكّم ولا عدد (participantPanelView)؛ null بلا لجنة فلا يتغير شيء
+    panel: await participantPanelFor(p.id),
   };
+}
+
+/** حالة اللجنة لنسخة المشارك الأخيرة المسندة. قبل الترحيل أو تعذّر القراءة: null (العرض القائم) */
+export async function participantPanelFor(participantId: string) {
+  try {
+    const { data: asg, error } = await db.from('panel_assignments').select('version_id, status, created_at').eq('participant_id', participantId).order('created_at', { ascending: false });
+    if (error || !asg?.length) return null;
+    const v = (asg as any[])[0].version_id;
+    const r: any = await db.from('capstone_assessments').select('kind, decision, score, note, meta, version_id, created_at').eq('version_id', v).eq('kind', 'panel');
+    if (r.error) return null;
+    return participantPanelView(r.data || [], (asg as any[]).some((a) => a.version_id === v && a.status !== 'released'));
+  } catch { return null; }
 }
 
 export async function saveSummary(p: any, b: Body) {
@@ -529,7 +543,7 @@ export async function docJourneyFor(participantId: string, audience: 'participan
     const base = currentBaseline(vs);
     const assessed = base ? as.filter((a) => a.decision === 'baseline' && a.version_id === base.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0] || null : null;
     return {
-      items: journeyItems(src, 'staff'), growth: growthView(src, 'staff'), options: compareOptions(vs, true), pair: defaultPair(vs),
+      items: journeyItems({ ...src, assessments: staffSafe(src.assessments) }, 'staff'), growth: growthView({ ...src, assessments: staffSafe(src.assessments) }, 'staff'), options: compareOptions(vs, true), pair: defaultPair(vs),
       baseline: base ? { id: base.id, origin: base.origin || null, reason: base.reason || null, at: base.created_at || null, by: base.created_by || null, scores: assessed?.scores || null, assessed_at: assessed?.created_at || null } : null,
     };
   } catch (e) {

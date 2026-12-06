@@ -242,6 +242,29 @@ export function participantSafe(rows, now = Date.now()) {
     .map((r) => (r === pub || r === sum ? (({ meta: _m, author: _a, ...rest }) => rest)(r) : r));
 }
 
+/**
+ * ما يراه المشارك في صفحة مبادرته (المرحلة الرابعة): حالة واحدة بلا هوية محكّم ولا عددهم ولا تفاصيل التجميع.
+ * pending: أُسندت نسخته الأخيرة للجنة ولا نتيجة منشورة بعد (المؤقتة محجوبة حتى مهلتها). closed: الدرجة وملخص الرئيس إن وُجد.
+ * نتيجة بلا درجة (أُحيلت إلى المقرر الواحد): null فيبقى العرض القائم. @param {any[]} rows صفوف نسخة الإسناد @param {boolean} assigned @param {Date|string|number} [now]
+ */
+export function participantPanelView(rows, assigned, now = Date.now()) {
+  const safe = participantSafe(rows || [], now).filter((r) => r?.kind === 'panel');
+  const pub = safe.find((r) => r.decision === 'override' || r.decision === 'panel_close') || null;
+  if (pub) {
+    if (pub.score == null) return null;
+    const sum = safe.find((r) => r.decision === 'panel_summary');
+    return { state: 'closed', score: Number(pub.score), summary: (sum && typeof sum.note === 'string' && sum.note.trim()) || null };
+  }
+  const closedRouted = (rows || []).some((r) => r?.kind === 'panel' && r.decision === 'panel_close' && r.score == null);
+  return assigned && !closedRouted ? { state: 'pending' } : null;
+}
+
+/** مسيرة الوثيقة للفريق (المنسق والمرشد): لا هوية محكّم. تُحجب صفوف المحكّمين الأفراد، ويُنزع الكاتب وتفاصيل التجميع من صفوف اللجنة @param {any[]} rows */
+export function staffSafe(rows) {
+  return (rows || []).filter((r) => r?.author_role !== PANEL_ROLE)
+    .map((r) => (r?.kind === 'panel' ? (({ meta: _m, author: _a, ...rest }) => rest)(r) : r));
+}
+
 const MEMBER_RANK = { declined: 0, invited: 1, volunteered: 2, accepted: 3 };
 /** عند دمج عضويتين متصادمتين تبقى الحالة الأكثر تقدمًا @param {string} a @param {string} b */
 export const mergeMemberStatus = (a, b) => ((MEMBER_RANK[/** @type {keyof typeof MEMBER_RANK} */ (b)] ?? -1) > (MEMBER_RANK[/** @type {keyof typeof MEMBER_RANK} */ (a)] ?? -1) ? b : a);
