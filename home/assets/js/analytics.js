@@ -33,6 +33,10 @@
    الأشخاص حقاً، ومن يسمّي الرقم «أشخاصاً» يعِد بما لا يملك — فاللوحة
    تسمّيه «زيارات» وتكتب تحته ما يعنيه.
 
+   ══ ما يُستثنى ══
+   مضيف غير مقيس (HOSTS: لوحة الإدارة وlocalhost والمعاينات وCI)، وDNT وGPC، والمالك بعد ?mi_ignore=1 (علم في localStorage
+   لهذا الموقع وحده، و?mi_ignore=0 يزيله).
+
    ══ لا يُبطئ الصفحة ولا يكسرها ══
    • defer ثم requestIdleCallback: لا يزاحم التصيير
    • fetch بـ keepalive: يكمل الإرسال ولو غادر المستخدم الصفحة.
@@ -51,6 +55,22 @@
     // مسار الجامع من نفس الأصل؛ فارغ = المسار القديم. يُضبط بعد نشر workers/collect (README العامل، الخطوة 4)
     collect: '',
   };
+
+  // ── المضيفات المقيسة وحدها: المصدر الواحد للمواقع (يحرس تطابقه مع الجامع والتقرير tests/home/site-collect.test.js) ──
+  // ما سواها (لوحة الإدارة، localhost، معاينات *.pages.dev، CI) لا يُرسل منه شيء. والاختبار وحده يتجاوزه صراحة
+  // بـ window.__MI_ANALYTICS_TEST__ = true، ولا يضبطه شيء في الإنتاج.
+  var HOSTS = {"mi.sunkvalue.com": "mi-home", "leaders.sunkvalue.com": "mi-leaders", "matrix.sunkvalue.com": "mi-matrix"};
+  try {
+    if (!HOSTS.hasOwnProperty(location.hostname) && window.__MI_ANALYTICS_TEST__ !== true) return;
+  } catch (e) { return; }
+
+  // ── استثناء المالك نفسه: ?mi_ignore=1 يضبط علمًا محليًا في هذا المتصفح لهذا الموقع، و?mi_ignore=0 يزيله. لا كوكي ──
+  try {
+    var ig = new URLSearchParams(location.search || '').get('mi_ignore');
+    if (ig === '1') localStorage.setItem('mi_ignore', '1');
+    else if (ig === '0') localStorage.removeItem('mi_ignore');
+    if (localStorage.getItem('mi_ignore') === '1') return;
+  } catch (e) { /* تخزين محجوب: يُقاس كالمعتاد */ }
 
   // ── احترام رغبة المستخدم في عدم التتبّع ──
   // ليس مطلوباً قانوناً في كل مكان، لكن من يعلن رفضه صراحةً يُحترَم.
@@ -171,18 +191,23 @@
     };
   }
 
-  // ── التفاعل: مدة بقاء الصفحة الظاهرة، وهل نقر الزائر أو كتب أو مرّر. حدث واحد لكل صفحة عند إخفائها ──
-  var shownAt = Date.now(), visibleMs = 0, interacted = false, engagedSent = false, curPath = null;
+  // ── التفاعل: مدة بقاء الصفحة الظاهرة مجموعةً عبر كل فترات ظهورها، وهل نقر الزائر أو كتب أو مرّر بعد عرضها.
+  // حدث engage واحد لكل مشاهدة، عند أول إخفاء للصفحة (visibilitychange) أو pagehide أو تبدّل الشاشة في تطبيق الصفحة الواحدة،
+  // أيها أسبق، لأن analytics_report يعدّ كل صف engage (count(*) في dwell) فلا يصح تحديث ثانٍ للمشاهدة نفسها.
+  // الإرسال عند أول إخفاء لأن الجوال كثيرًا ما يُغلق تبويبًا في الخلفية بلا pagehide، فيبقى حدث خروجه ولا تميل النسبة إلى الحاسوب.
+  // الحد المعلن: ما يُقضى في الصفحة بعد العودة إليها لا يُضاف، فمدة البقاء مدة أول ظهور متصل.
+  var shownAt = 0, visibleMs = 0, interacted = false, engagedSent = false, curPath = null;
   function mark() { interacted = true; }
+  // بلا once: كل مشاهدة في تطبيق الصفحة الواحدة تحتاج المستمع نفسه، والمستمع رخيص (يضبط علمًا)
   ['pointerdown', 'keydown', 'scroll'].forEach(function (ev) {
-    try { window.addEventListener(ev, mark, { passive: true, once: true }); } catch (e) { /* لا شيء */ }
+    try { window.addEventListener(ev, mark, { passive: true }); } catch (e) { /* لا شيء */ }
   });
+  function pause() { if (shownAt) { visibleMs += Date.now() - shownAt; shownAt = 0; } }
   function engage() {
     try {
       if (engagedSent || legacyOnly || !curPath) return;
       engagedSent = true;
-      if (shownAt) visibleMs += Date.now() - shownAt;
-      shownAt = 0;
+      pause();
       var p = base(curPath);
       p.event = 'engage'; p.dwell = visibleMs; p.ia = interacted;
       post(p);
@@ -191,7 +216,7 @@
   try {
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden') engage();
-      else if (!shownAt) shownAt = Date.now();
+      else if (!shownAt && !engagedSent && curPath) shownAt = Date.now();
     });
     window.addEventListener('pagehide', engage);
   } catch (e) { /* لا شيء */ }
@@ -200,8 +225,10 @@
     try {
       var path = pathOverride || (location.pathname || '/');
       // تبدّل الشاشة في تطبيق الصفحة الواحدة: تفاعل الشاشة السابقة ثم عدّ جديد
-      if (curPath && curPath !== path) engage();
-      curPath = path; engagedSent = false; visibleMs = 0; shownAt = Date.now(); interacted = false;
+      // التفاعل قبل أول مشاهدة (قبل أن يرسلها requestIdleCallback) يبقى لها، وبعدها يبدأ كل مشاهدة من جديد
+      if (curPath && curPath !== path) { engage(); interacted = false; }
+      curPath = path; engagedSent = false; visibleMs = 0;
+      shownAt = document.visibilityState === 'hidden' ? 0 : Date.now();
       var p = base(path);
       p.event = 'view';
       var u = utm();
@@ -225,8 +252,8 @@
   // requestIdleCallback يمرّر IdleDeadline للمُنادى، وهو ليس مساراً —
   // فنلفّه بدالّة لئلا يصير كائن المهلة قيمةً لـ path.
   function schedule() {
-    if (window.requestIdleCallback) requestIdleCallback(function () { send(); }, { timeout: 3000 });
-    else setTimeout(function () { send(); }, 800);
+    if (window.requestIdleCallback) requestIdleCallback(function () { send(fixed || undefined); }, { timeout: 3000 });
+    else setTimeout(function () { send(fixed || undefined); }, 800);
   }
 
   // ── تطبيقات الصفحة الواحدة ──
@@ -257,12 +284,22 @@
     } catch (e) { return false; }
   }
 
+  // مسار ثابت معلن بـ data-path (صفحة 404 تُعدّ '/404' لا بالرابط المكسور الذي طُلب)
+  function fixedPath() {
+    try {
+      var el = document.currentScript || document.querySelector('script[data-site]');
+      var v = el && el.getAttribute('data-path');
+      return v && v.charAt(0) === '/' ? v.slice(0, 200) : null;
+    } catch (e) { return null; }
+  }
+
   // يُقرأ الآن لا داخل المستمع: document.currentScript يفقد قيمته لاحقاً.
   var spa = isSpa();
+  var fixed = fixedPath();
 
   function onReady() {
     if (spa) return;              // التطبيق يبلّغ عن نفسه
-    lastPath = location.pathname;
+    lastPath = fixed || location.pathname;
     schedule();
   }
 

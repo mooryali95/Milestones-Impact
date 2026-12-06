@@ -178,9 +178,10 @@ export async function visits(b: Record<string, any> = {}) {
   const q = visitFilters(b);
   const [cur, prev] = await Promise.all([
     publicDb.rpc('analytics_report', { p_from: q.from, p_to: q.to, p_f: q.filters, p_totals_only: false }),
-    publicDb.rpc('analytics_report', { p_from: q.prevFrom, p_to: q.prevTo, p_f: q.filters, p_totals_only: true }),
+    // السابقة بالأبعاد كاملة (لا الإجمالي وحده): عمود التغير ▲▼ في القنوات والمصادر والحملات والهبوط والصفحات (prev_by)
+    publicDb.rpc('analytics_report', { p_from: q.prevFrom, p_to: q.prevTo, p_f: q.filters, p_totals_only: false }),
   ]);
-  if (!cur.error) return shapeReport(cur.data || {}, prev.error ? {} : (prev.data || {}), { days: q.days, from: q.from, to: q.to, filters: q.filters, site: q.filters.site || null, v: 2 });
+  if (!cur.error) return shapeReport(cur.data || {}, prev.error ? {} : (prev.data || {}), { days: q.days, from: q.from, to: q.to, prevFrom: q.prevFrom, prevTo: q.prevTo, filters: q.filters, dropped: q.dropped, site: q.filters.site || null, v: 2 });
   if (!/analytics_report|function .* does not exist|PGRST202/i.test(`${cur.error.message} ${(cur.error as any).code || ''}`)) {
     console.error('analytics_report:', cur.error.message);
     return { success: false, code: 'db_error', message: 'تعذّرت قراءة الزيارات الآن، حاول بعد قليل' };

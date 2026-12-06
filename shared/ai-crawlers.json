@@ -1,0 +1,30 @@
+{
+  "_comment": "المصدر الواحد لزواحف الذكاء الاصطناعي ووكلائه: يولّد منه shared/build-css.py ملف workers/collect/ai-agents.js (للمصنف) وكتلة robots.txt في home وleaders-app/public وpublic. ua نمط تعبير نمطي لـ User-Agent، وtoken_only رمز robots لا يظهر في UA. kind: search فهرسة للبحث والإجابة، user وكيل نيابة عن مستخدم، training تدريب. robots: allow أو disallow. known_bot: بوت بحث عام مصنفه KNOWN_BOTS لا AI_AGENTS، وهنا لسياسة robots وحدها. أي تغيير يرفع RULE_VERSION في classify.js. المراجعة شهرية.",
+  "reviewed": "2026-12-06",
+  "content_signal": "search=yes, ai-input=yes, ai-train=no",
+  "rows": [
+    { "token": "OAI-SearchBot", "ua": "OAI-SearchBot", "kind": "search", "robots": "allow" },
+    { "token": "ChatGPT-User", "ua": "ChatGPT-User", "kind": "user", "robots": "allow" },
+    { "token": "PerplexityBot", "ua": "PerplexityBot", "kind": "search", "robots": "allow" },
+    { "token": "Perplexity-User", "ua": "Perplexity-User", "kind": "user", "robots": "allow" },
+    { "token": "Claude-User", "ua": "Claude-User", "kind": "user", "robots": "allow" },
+    { "token": "Claude-SearchBot", "ua": "Claude-SearchBot", "kind": "search", "robots": "allow" },
+    { "token": "Googlebot", "ua": "Googlebot", "kind": "search", "robots": "allow", "known_bot": true },
+    { "token": "Google-CloudVertexBot", "ua": "Google-CloudVertexBot", "kind": "user", "robots": "allow" },
+    { "token": "meta-externalfetcher", "ua": "meta-externalfetcher", "kind": "user", "robots": "allow" },
+    { "token": "MistralAI-User", "ua": "MistralAI-User", "kind": "user", "robots": "allow" },
+    { "token": "DuckAssistBot", "ua": "DuckAssistBot", "kind": "search", "robots": "allow" },
+    { "token": "YouBot", "ua": "YouBot", "kind": "search", "robots": "allow" },
+    { "token": "GPTBot", "ua": "GPTBot", "kind": "training", "robots": "disallow" },
+    { "token": "ClaudeBot", "ua": "ClaudeBot", "kind": "training", "robots": "disallow" },
+    { "token": "anthropic-ai", "ua": "anthropic-ai", "kind": "training", "robots": "disallow" },
+    { "token": "CCBot", "ua": "CCBot", "kind": "training", "robots": "disallow" },
+    { "token": "Google-Extended", "token_only": true, "kind": "training", "robots": "disallow" },
+    { "token": "Applebot-Extended", "token_only": true, "kind": "training", "robots": "disallow" },
+    { "token": "Bytespider", "ua": "Bytespider", "kind": "training", "robots": "disallow" },
+    { "token": "meta-externalagent", "ua": "meta-externalagent", "kind": "training", "robots": "disallow" },
+    { "token": "Amazonbot", "ua": "Amazonbot", "kind": "training", "robots": "disallow" },
+    { "token": "cohere-ai", "ua": "cohere-ai", "kind": "training", "robots": "disallow" },
+    { "token": "Diffbot", "ua": "Diffbot", "kind": "training", "robots": "disallow" }
+  ]
+}

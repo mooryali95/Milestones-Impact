@@ -6,6 +6,8 @@ const MATRIX = 'http://localhost:4302';
 const VIEWS = /supabase\.co\/rest\/v1\/page_views/;
 
 async function captureViews(page) {
+  // localhost خارج المضيفات المقيسة (HOSTS في analytics.js): الاختبار وحده يتجاوز الحارس صراحة
+  await page.addInitScript(() => { window.__MI_ANALYTICS_TEST__ = true; });
   const sent = [];
   await page.route(VIEWS, (r) => { sent.push(JSON.parse(r.request().postData() || '{}')); r.fulfill({ status: 201, body: '' }); });
   await page.route(/supabase\.co\/(rest|functions)\/v1\/(?!page_views)/, (r) =>
@@ -45,4 +47,12 @@ test('المصفوفة تعدّ الشاشة الأولى مرّة واحدة ل
   await expect.poll(() => sent.length).toBe(1);
   await page.waitForTimeout(1200);
   expect(sent.map((v) => [v.site, v.path])).toEqual([['mi-matrix', '/']]);
+});
+
+test('بلا تجاوز الاختبار: مضيف غير مقيس لا يرسل شيئًا', async ({ page }) => {
+  const sent = [];
+  await page.route(VIEWS, (r) => { sent.push(1); r.fulfill({ status: 201, body: '' }); });
+  await page.goto(HOME + '/');
+  await page.waitForTimeout(1500);
+  expect(sent).toEqual([]);
 });

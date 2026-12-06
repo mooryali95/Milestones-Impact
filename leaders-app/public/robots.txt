@@ -3,3 +3,74 @@
 # إن حُجب الزحف، فتبقى الروابط المنشورة خارج المنصة مفهرسة بلا محتوى. الصفحة العامة: mi.sunkvalue.com/leaders/
 User-agent: *
 Disallow:
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+
+# ── زواحف الذكاء الاصطناعي: مولّدة من shared/ai-crawlers.json بـ shared/build-css.py، فلا تُحرَّر هنا ──
+User-agent: OAI-SearchBot
+Disallow:
+
+User-agent: ChatGPT-User
+Disallow:
+
+User-agent: PerplexityBot
+Disallow:
+
+User-agent: Perplexity-User
+Disallow:
+
+User-agent: Claude-User
+Disallow:
+
+User-agent: Claude-SearchBot
+Disallow:
+
+User-agent: Googlebot
+Disallow:
+
+User-agent: Google-CloudVertexBot
+Disallow:
+
+User-agent: meta-externalfetcher
+Disallow:
+
+User-agent: MistralAI-User
+Disallow:
+
+User-agent: DuckAssistBot
+Disallow:
+
+User-agent: YouBot
+Disallow:
+
+User-agent: GPTBot
+Disallow: /
+
+User-agent: ClaudeBot
+Disallow: /
+
+User-agent: anthropic-ai
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+User-agent: Google-Extended
+Disallow: /
+
+User-agent: Applebot-Extended
+Disallow: /
+
+User-agent: Bytespider
+Disallow: /
+
+User-agent: meta-externalagent
+Disallow: /
+
+User-agent: Amazonbot
+Disallow: /
+
+User-agent: cohere-ai
+Disallow: /
+
+User-agent: Diffbot
+Disallow: /

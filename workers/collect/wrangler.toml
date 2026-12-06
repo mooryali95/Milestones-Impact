@@ -3,18 +3,18 @@ name = "mi-collect"
 main = "index.js"
 compatibility_date = "2025-09-01"
 
-# مسار من نفس الأصل على كل موقع، فلا يتسع connect-src في أي CSP. مسار العامل على النطاق يسبق Pages للمسار نفسه.
-# عدّل المضيفات إن اختلفت أسماء مشاريع Pages على النطاق (مصفوفة التأثير خاصة).
+# مسار من نفس الأصل على كل موقع مقيس، فلا يتسع connect-src في أي CSP. مسار العامل على النطاق يسبق Pages للمسار نفسه.
+# المضيفات الثلاثة نفسها في HOSTS بـ shared/js/analytics.js وVISIT_SITE_URLS بـ visit-report.js وSITES في classify.js،
+# ويحرس تطابقها tests/home/site-collect.test.js. الجذر sunkvalue.com موقع Next.js مستقل غير مقيس هنا، فلا مسار له.
 routes = [
-  { pattern = "sunkvalue.com/_mi/c*", zone_name = "sunkvalue.com" },
-  { pattern = "www.sunkvalue.com/_mi/c*", zone_name = "sunkvalue.com" },
+  { pattern = "mi.sunkvalue.com/_mi/c*", zone_name = "sunkvalue.com" },
   { pattern = "leaders.sunkvalue.com/_mi/c*", zone_name = "sunkvalue.com" },
   { pattern = "matrix.sunkvalue.com/_mi/c*", zone_name = "sunkvalue.com" },
 ]
 
 [vars]
 SUPABASE_URL = "https://eormhcupwgwpllhrfxxg.supabase.co"
-ALLOWED_ORIGINS = "https://sunkvalue.com,https://www.sunkvalue.com,https://leaders.sunkvalue.com,https://matrix.sunkvalue.com"
+ALLOWED_ORIGINS = "https://mi.sunkvalue.com,https://leaders.sunkvalue.com,https://matrix.sunkvalue.com"
 # السر SUPABASE_SERVICE_ROLE_KEY يُضبط في Cloudflare لا هنا: npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 
 # حد كل مصدر (Workers Rate Limiting): 300 طلب في الدقيقة (CGNAT الجوال يجمع مستخدمين كثيرين في عنوان واحد) لكل بصمة عنوان لحظية، وما زاد 429 ويُعدّ في analytics_rejections.
