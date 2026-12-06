@@ -15,6 +15,6 @@ npm ci && npm run leaders:build && npm run admin:build
 node scripts/ops/retain-assets.mjs update
 ```
 
-الأمر الثاني يقرأ ما بناه المصدر من قائمة يكتبها البناء خارج الناتج (`node_modules/.cache/mi-release-files/`)، فيرفض إن لم يُبنَ التطبيقان أو تغيّر الناتج بعد البناء. ومن يُدمج ثانيًا يعيد الأمرين بعد دمج `main` في فرعه: الإصدار المرقّى قد تغيّر. الفحص `node scripts/ops/retain-assets.mjs check` في CI (وظيفة web، ثم وظيفة deploy قبل أي نشر) يرفض ناتجًا يُسقط ملفًا يقدّمه الإصدار المرقّى. وتعارض `retained.json` بين طلبين يُحل بإعادة الأمرين، لا باليد.
+الأمر الثاني يقرأ ما بناه المصدر من قائمة يكتبها البناء خارج الناتج (`node_modules/.cache/mi-release-files/`)، فيرفض إن لم يُبنَ التطبيقان أو تغيّر الناتج بعد البناء. ومن يُدمج ثانيًا يعيد الأمرين بعد دمج `main` في فرعه: الإصدار المرقّى قد تغيّر. الفحص `node scripts/ops/retain-assets.mjs check` في CI (وظيفة web، ثم وظيفة deploy قبل أي نشر) يرفض ناتجًا يُسقط ملفًا يقدّمه الإصدار المرقّى. وتعارض `retained.json` بين طلبين يُحل بإعادة الأمرين، لا باليد. وعلى main تعيد وظيفة `refresh-retained` الأمرين بنفسها حين يتغير الإصدار المرقّى بعد الدمج، وتتحقق وظيفة `deploy` من الناتج وتدفعه وتنشره (`scripts/ops/release-refresh.mjs`، RUNBOOK §1).
 
 `node scripts/ops/retain-assets.mjs size` يطبع حجم المجلد.
