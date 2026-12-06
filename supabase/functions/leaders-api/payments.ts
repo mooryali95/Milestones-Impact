@@ -558,13 +558,21 @@ export async function adminSettings(a: Admin, b: Body) {
     const saved = await storeCheck(cur.creem_check, check);
     return { success: true, settings: saved || { ...cur, creem_check: check }, creem_check: check };
   }
-  const cents = (v: any, d: number) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v)) : d);
+  // السعر بالسنتات: غيابه من الطلب يُبقي المحفوظ، وما سوى رقم منتهٍ غير سالب (أو نص رقمي) يُرفض 400 لا يُحفظ صفرًا.
+  // كان Number('') وNumber(null) وNumber([]) صفرًا فيُحفظ السعر صفرًا صامتًا والدفع مطفأ، والسالب يُتجاهل بلا خطأ.
+  // الصفر المقصود رقمًا يبقى مقبولًا والدفع مطفأ (المجانية تمثيلها الدفع المطفأ)، وحد Creem يُفحص مع التفعيل أدناه
+  const cents = (v: any, d: number, label: string) => {
+    if (v === undefined) return d;
+    const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v.trim()) : Number.NaN;
+    if (!Number.isFinite(n) || n < 0) throw new Fail(`سعر ${label} يجب أن يكون رقمًا غير سالب`, 400, 'pay_price');
+    return Math.round(n);
+  };
   const s: any = await settings();
   const patch = {
     enabled: b.enabled === true,
     assessment_product: String(b.assessment_product ?? s.assessment_product ?? '').trim() || null,
     program_product: String(b.program_product ?? s.program_product ?? '').trim() || null,
-    assessment_cents: cents(b.assessment_cents, s.assessment_cents), program_cents: cents(b.program_cents, s.program_cents),
+    assessment_cents: cents(b.assessment_cents, s.assessment_cents, ITEM_AR.assessment), program_cents: cents(b.program_cents, s.program_cents, ITEM_AR.program),
     updated_by: a.email, updated_at: new Date().toISOString(),
   };
   if (patch.enabled && (!apiKey() || !hookSecret() || !patch.assessment_product || !patch.program_product)) {
