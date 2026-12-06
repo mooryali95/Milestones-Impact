@@ -1008,6 +1008,16 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   'admin.capstone-second-cancel': (a, b) => A.writer(a, SO.adminSecondCancel, b),
   'admin.capstone-second-decide': (a, b) => A.writer(a, X.adminSecondDecide, b),
   'admin.capstone-calibration': (a, b) => SO.adminCalibration(a, b),
+  // لجنة التحكيم (التصور 2026-12-06، المرحلة الثانية): لوحة الدفعة ولوحة القرار، والكتابة للمدير ذي الكتابة وحده
+  'admin.panel-get': async (_a, b) => (await import('./panel-admin.ts')).adminPanelGet(b),
+  'admin.panel-item': async (_a, b) => (await import('./panel-admin.ts')).adminPanelItem(b),
+  'admin.panel-set': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelSet, b),
+  'admin.panel-call': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelCall, b),
+  'admin.panel-member': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelMember, b),
+  'admin.panel-assign': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelAssign, b),
+  'admin.panel-release': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelRelease, b),
+  'admin.panel-close': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelClose, b),
+  'admin.panel-export': async (a, b) => A.writer(a, (await import('./panel-admin.ts')).adminPanelExport, b),
   'admin.capstone-saved-doc': (a, b) => X.adminSavedDoc(a, b),
   // تحميل الوثيقة النهائية PDF (المرحلة 21): الوثيقة وتذكرة مربوطة ببصمتها، ويُسجَّل admin.docExport. قراءة، فلكل مدير
   'admin.doc-export': (a, b) => X.adminDocExport(a, b),

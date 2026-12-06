@@ -66,7 +66,9 @@ describe('صندوق «ينتظرني»', () => {
     // الجلسة الجماعية تُقرأ من وحدتها (coaching-groups.ts: inboxRows) لأنها قراءتان بفحص جاهزية الترحيل
     // بطاقة المبادرة (model_gate) تُشتق من قراءة النماذج نفسها بقاعدة «للقراءة» (readingList)، فلا قراءة ثانية لها
     expect(body).toContain('rows.model_gate = split.gates;');
-    for (const k of Object.keys(INBOX_KINDS).filter((x) => x !== 'model_gate')) expect(body, k).toMatch(new RegExp(`\\b${k}: (?:(?:listed\\()?db\\.from\\(|groupInboxRows\\(|adminAwaitingRaters\\()`));
+    // نتيجة اللجنة المؤقتة وبلا ملخص (panel_below_quorum وpanel_no_summary) تُشتقان من قراءة الإغلاق نفسها (panel_stuck) في panelInboxSrc
+    expect(body).toContain('panelInboxOf(rows.panel_volunteers_pending, rows.panel_overdue, rows.panel_stuck, name)');
+    for (const k of Object.keys(INBOX_KINDS).filter((x) => !['model_gate', 'panel_below_quorum', 'panel_no_summary'].includes(x))) expect(body, k).toMatch(new RegExp(`\\b${k}: (?:(?:listed\\()?db\\.from\\(|groupInboxRows\\(|adminAwaitingRaters\\()`));
     expect(body).toContain('if (res[i].error) skipped.push(k);');
   });
 });

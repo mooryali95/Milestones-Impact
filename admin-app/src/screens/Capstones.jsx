@@ -30,6 +30,7 @@ import DecisionPanel from './DecisionPanel.jsx';
 import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
 import InitiativeStepper from '../InitiativeStepper.jsx';
 import BulkBar from '../BulkBar.jsx';
+import PanelBar from './PanelBar.jsx';
 import { countAr, fmtPct, METRIC_TIP_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
 import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
@@ -1224,6 +1225,8 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
         </div>
       )}
       {/* «أسند مراجعًا» مخفي حتى يحدد المالك معناه: adminAssign يفتح طلب مستشار ولا يغيّر مراجع المبادرة (advisorOf)، والخادم يقبله */}
+      {/* لجنة التحكيم: يظهر وحده حين تُصفّى القائمة بدفعة لجنتها مفعّلة */}
+      {server && f.cohort && <PanelBar cohortId={f.cohort} sel={sel} canWrite={canWrite} onDone={load} />}
       {picking && <BulkBar actions={['remind', 'approve']} sel={sel} total={total} filters={bulkFilters} reviewers={facets.reviewers || []} canWrite={canWrite} onClear={() => setSel({ all: false, ids: [] })} onDone={() => { setSel({ all: false, ids: [] }); load(); }} />}
       {!list ? <Spinner /> : !list.success ? <div className="la-err">{list.message}</div> : !rows.length ? <Empty compact {...capEmpty(f, server ? counts.all : all.length)} /> : phoneUi ? (<>
         <label className="cps-cards-sort">ترتيب
