@@ -40,7 +40,9 @@ describe('بوابة النشر', () => {
     // القرار في release-gate (تلي الفحوص)، والنشر في deploy بعدها وحدها
     const gate = ci.slice(ci.indexOf('\n  release-gate:'), ci.indexOf('\n  deploy:'));
     expect(gate).toMatch(/needs: \[changes, checks, web\]/);
-    expect(deploy).toMatch(/needs: \[release-gate\]/);
+    // ش2: refresh-retained (بلا أسرار) بين البوابة والنشر، والنشر بعد نجاحها
+    expect(deploy).toMatch(/needs: \[release-gate, refresh-retained\]/);
+    expect(deploy).toMatch(/needs\.refresh-retained\.result == 'success'/);
     expect(deploy).toMatch(/needs\.release-gate\.outputs\.run == 'true'/);
     // لا نشر إن فشلت وظيفة فحص أو أُلغيت؛ التخطي (لا تغيير أو شجرة مفحوصة في الطلب) وحده مقبول
     expect(gate).toMatch(/needs\.checks\.result == 'success' \|\| needs\.checks\.result == 'skipped'/);

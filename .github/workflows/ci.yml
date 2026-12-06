@@ -221,9 +221,13 @@ jobs:
         run: git add -N admin && git diff --exit-code --stat -- admin
 
       # ش2 (تصور تحديث المنصة، المرحلة 5 البند 6): تبويب فُتح قبل النشر يجد ملفات إصداره. كل ملف يقدّمه الإصدار المرقّى
-      # (فرع release) موجود في الناتج الجديد، إلا ما مضى عليه 14 يومًا في releases/، والمجلد يطابق قائمته الصريحة
+      # (فرع release) موجود في الناتج الجديد، إلا ما مضى عليه 14 يومًا في releases/، والمجلد يطابق قائمته الصريحة.
+      # على main (دفع أو تشغيل يدوي) الحكم لوظيفتي refresh-retained وdeploy بعد تحديث المجلد من release، فلا يوقف هنا ما تصلحانه.
+      # اتساق المجلد وقائمته خطأ في كل حال، وطلب الدمج صارم كما كان
       - name: Previous release files are kept
         if: needs.changes.outputs.leaders == 'true' || needs.changes.outputs.admin == 'true'
+        env:
+          RETAIN_DRIFT: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'warn' || 'error' }}
         run: node scripts/ops/retain-assets.mjs check
 
       # متصفح Playwright من الذاكرة بإصداره؛ مكتبات النظام وحدها عند الإصابة
@@ -369,10 +373,48 @@ jobs:
           # أطول من أي تجميد متوقع، فلا ينتهي الأثر قبل أن تُفتح النافذة
           retention-days: 30
 
-  deploy:
+  # ش2 (RUNBOOK §1): إن رُقّي إصدار بعد فحص طلب الدمج (طلبان متوازيان) غاب عن ناتج main بعض ما يقدّمه. هنا يُعاد بناء main
+  # من مصدره ويُتحقق أنه يطابق المودع، ثم يُحدَّث releases/ من release ويُعاد البناء ويُفحص صارمًا، ويُسلَّم إيداعه حزمةً لـ deploy.
+  # وظيفة منفصلة بقراءة وحدها وبلا بيئة ولا أسرار: npm ci والبناء شفرة اعتماديات، فلا تُشغَّل حيث سر الإنتاج وصلاحية الدفع
+  refresh-retained:
     needs: [release-gate]
-    # !cancelled: الوظائف قبل البوابة قد تُتخطى (شجرة مفحوصة، أو الجدولة)، والتخطي يسري إلى ما بعدها بلا هذا الشرط
     if: ${{ !cancelled() && needs.release-gate.result == 'success' && needs.release-gate.outputs.run == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      stale: ${{ steps.probe.outputs.drift }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # الغائب من الإصدار المرقّى تحذير هنا ويكتب drift=true؛ اتساق المجلد خطأ يوقف النشر كما كان
+      - name: Previous release files are kept
+        id: probe
+        env:
+          RETAIN_DRIFT: warn
+        run: node scripts/ops/retain-assets.mjs check
+      - uses: ./.github/actions/node-deps
+        if: steps.probe.outputs.drift == 'true'
+      - name: Rebuild main with the previous release files
+        if: steps.probe.outputs.drift == 'true'
+        run: node scripts/ops/release-refresh.mjs prepare "$GITHUB_SHA" "$RUNNER_TEMP/refresh.bundle"
+      - uses: actions/upload-artifact@v7
+        if: steps.probe.outputs.drift == 'true'
+        with:
+          name: release-refresh-${{ github.sha }}
+          path: ${{ runner.temp }}/refresh.bundle
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  deploy:
+    needs: [release-gate, refresh-retained]
+    # !cancelled: الوظائف قبل البوابة قد تُتخطى (شجرة مفحوصة، أو الجدولة)، والتخطي يسري إلى ما بعدها بلا هذا الشرط
+    if: ${{ !cancelled() && needs.release-gate.result == 'success' && needs.release-gate.outputs.run == 'true' && needs.refresh-retained.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     # بيئة supabase: فرعها main وحده بلا مراجعين، وفيها SUPABASE_ACCESS_TOKEN، فلا يقرؤه سير من فرع غير مدموج (RUNBOOK.md §5)
@@ -407,8 +449,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ops/deferred-deploy.mjs clear "$GITHUB_SHA"
-      # ش2 قبل أي نشر: إصدار رُقّي بعد أن فُحص طلب الدمج (طلبان متوازيان) قد لا تكون ملفاته في هذا الناتج، فلا نشر ولا ترقية
-      # حتى يُعاد تحديث releases/ (RUNBOOK §2). قبل الدوال، فلا يبقى نشر دوال بلا ترقية واجهة
+      # ش2 قبل أي نشر. إن حدّثت refresh-retained ملفات الإصدار السابق: يُتحقق من إيداعها هنا بلا ثقة بها (أب واحد هو
+      # GITHUB_SHA، وكل مسار نسخة بالبايت من release)، بلا node_modules ولا بناء، ثم يُدفع إلى main ويُنشر هو، فيبقى
+      # main = الإنتاج (RUNBOOK §1). ثم الفحص الصارم على الشجرة التي ستُرقّى. قبل الدوال، فلا يبقى نشر دوال بلا ترقية واجهة
+      - uses: actions/download-artifact@v7
+        if: needs.refresh-retained.outputs.stale == 'true'
+        with:
+          name: release-refresh-${{ github.sha }}
+          path: ${{ runner.temp }}/refresh
+      - name: Refresh the previous release files on main
+        id: refresh
+        if: needs.refresh-retained.outputs.stale == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ops/release-refresh.mjs apply "$GITHUB_SHA" "$RUNNER_TEMP/refresh/refresh.bundle"
       - name: Previous release files are kept
         run: node scripts/ops/retain-assets.mjs check
       # الدوال تُنشر حين تغيّرت منذ آخر إيداع وصل الإنتاج (فرع release)، لا منذ الدفعة السابقة وحدها
@@ -545,8 +599,11 @@ jobs:
             # agent-chat بمسباره ping: يقرأ مخزنه في القاعدة ولا يستدعي النموذج ولا يكلف شيئًا (handler.ts)
             ping agent-chat ping
           done
+      # الهدف M′ إن حدّثت الخطوة السابقة ملفات الإصدار السابق (ابن GITHUB_SHA على main)، وإلا GITHUB_SHA
       - name: Promote to release (Cloudflare Pages production branch)
-        run: git push --force origin "$GITHUB_SHA:refs/heads/release"
+        env:
+          TARGET: ${{ steps.refresh.outputs.sha || github.sha }}
+        run: git push --force origin "$TARGET:refs/heads/release"
       # ش8: الإنتاج يقدّم version.json بالبصمة الجديدة خلال 15 دقيقة، وكل ملف JS وCSS (الأقسام الكسولة وملفات الإصدارات
       # السابقة) يُخدم بنوعه. pages.dev بديلًا حين يحجب جدار الحماية المشغّل (كما في probe.yml). الفشل: تنبيه وتعليمات التراجع
       - name: Production serves the new release

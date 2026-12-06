@@ -181,8 +181,11 @@ describe('ملفات السير تطابق القواعد', () => {
     expect(runOf(ci, 'release-gate', 'Deploy now or defer')).not.toMatch(/\|\| echo 0|gh api/);
     expect(gate.steps.find((s) => s.uses === 'actions/upload-artifact@v7').with.name).toBe('deploy-deferred-${{ github.sha }}');
     const dep = ci.jobs.deploy;
-    expect(dep.needs).toEqual(['release-gate']);
-    expect(dep.if).toMatch(/!cancelled\(\) && needs\.release-gate\.result == 'success' && needs\.release-gate\.outputs\.run == 'true'/);
+    // refresh-retained (ش2) بلا أسرار ولا صلاحية كتابة، بشرط البوابة نفسه؛ والنشر لا يجري إلا بنجاحها
+    expect(dep.needs).toEqual(['release-gate', 'refresh-retained']);
+    expect(dep.if).toMatch(/!cancelled\(\) && needs\.release-gate\.result == 'success' && needs\.release-gate\.outputs\.run == 'true' && needs\.refresh-retained\.result == 'success'/);
+    expect(ci.jobs['refresh-retained'].needs).toEqual(['release-gate']);
+    expect(ci.jobs['refresh-retained'].if).toBe("${{ !cancelled() && needs.release-gate.result == 'success' && needs.release-gate.outputs.run == 'true' }}");
     expect(dep.concurrency.group).toBe('deploy-production');
     expect(manual.jobs.deploy.concurrency.group).toBe('deploy-production');
     // أول ما يفعله النشر بعد حارس الاتجاه: يستهلك آثار التأجيل كلها، بلا || true. الحارس قبله فلا يمحو تشغيل قديم مرفوض أثر نشر أحدث مؤجل
