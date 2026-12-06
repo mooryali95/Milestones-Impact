@@ -24,7 +24,7 @@ function clock() {
     tick(ms) { t += ms; for (const [i, x] of [...q]) if (x.at <= t && q.delete(i)) x.fn(); }, pending: () => q.size };
 }
 // state/ticket/join: جسم الرد، أو رقم حالة HTTP، أو دالة ترمي. تُبدَّل أثناء الاختبار.
-function env({ uid = 'u1' } = {}) {
+function env({ uid = 'u1', email = 'Sara@Example.com' } = {}) {
   const win = new JSDOM('<!doctype html><html dir="rtl"><body><div id="host"></div><button id="other">x</button></body></html>', { url: 'https://sspdf.example/' }).window;
   const doc = win.document;
   const c = clock();
@@ -33,7 +33,7 @@ function env({ uid = 'u1' } = {}) {
   win.open = (u) => { e.opened.push(u); try { e.intentAtOpen = JSON.parse(win.localStorage.getItem('eco.intent')); } catch { e.intentAtOpen = null; } return tab; };
   // النبض بعد فتح الوجهة يُمسك باليد
   e.pulse = async () => {};
-  e.client = { auth: { getSession: async () => ({ data: { session: { access_token: 'tok', user: { id: uid } } } }) } };
+  e.client = { auth: { getSession: async () => ({ data: { session: { access_token: 'tok', user: { id: uid, email } } } }) } };
   e.opts = { url: 'https://proj.supabase.co', key: 'ANON', sleep: async () => {}, pulse: (ms) => e.pulse(ms), setTimer: c.setTimer, clearTimer: c.clearTimer,
     fetchImpl: async (_u, o) => {
       const action = JSON.parse(o.body).action; e.asked.push(action);
@@ -113,6 +113,21 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     // في الشبكة الاسم تحت معيّنه في وسط الخانة: الكتلة لا تثبّت يسارًا ولا يمينًا
     expect(read('SSPDF/src/index.css')).toMatch(/\.eco-panel \.eco-row-text\{[^}]*align-items:center;[^}]*text-align:center/);
     expect(read('SSPDF/src/index.css')).not.toMatch(/\.eco-panel[^{]*\{[^}]*text-align:(left|right)/);
+  });
+
+  it('«من أنا»: سطر تحت رأس اللوحة ببريد الجلسة نفسها، معزول الاتجاه، ولا سطر بلا بريد', async () => {
+    const e = env();
+    await e.mount().ready; e.door().click();
+    const who = e.panel().querySelector('.eco-who');
+    expect(who.previousElementSibling.className).toBe('eco-head');
+    expect(who.textContent).toBe('داخل بحساب sara@example.com');
+    expect([who.hasAttribute('title'), who.querySelector('bdi').getAttribute('dir')]).toEqual([false, 'ltr']);
+    expect(read('SSPDF/src/index.css')).toMatch(/\.eco-panel \.eco-who\{[^}]*overflow-wrap:anywhere/);
+    _resetEcoHub();
+    const b = env({ email: undefined });
+    b.client = { auth: { getSession: async () => ({ data: { session: { access_token: 'tok', user: { id: 'u1' } } } }) } };
+    await b.mount().ready; b.door().click();
+    expect(b.panel().querySelector('.eco-who')).toBe(null);
   });
 
   it('الفتح ينقل التركيز إلى أول صف يُضغط، والأسهم تنتقل بين ما يُضغط وحده وتدور', async () => {
@@ -391,7 +406,7 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     for (const x of all) { expect(src).toContain('"' + x + '"'); expect(x.replace('Milestone Impact', '')).not.toMatch(/[—–-]/); }
     expect(ECO_TEXT).toEqual({ label: 'منظومة Milestone Impact', here: 'أنت هنا',
       pitch: 'حسابك واحد في أدوات Milestone Impact كلها. ادخل المنظومة لتنتقل بينها بلا تسجيل دخول جديد.',
-      join: 'ادخل المنظومة', joining: 'جارٍ الدخول', joinFail: 'تعذّر الدخول إلى المنظومة الآن، حاول بعد قليل', crossing: 'جارٍ العبور' });
+      join: 'ادخل المنظومة', joining: 'جارٍ الدخول', joinFail: 'تعذّر الدخول إلى المنظومة الآن، حاول بعد قليل', crossing: 'جارٍ العبور', who: 'داخل بحساب' });
     const planner = join(process.cwd(), '../planner/src/ui/eco.js');
     if (existsSync(planner)) { const other = readFileSync(planner, 'utf8'); for (const x of all) expect(other).toContain("'" + x + "'"); }
   });
