@@ -541,7 +541,7 @@ function Participant() {
   useEffect(() => {
     if (booting || !ecoFromPending()) return;
     askEcoFrom(!!me).then((r) => { if (r?.conflict) setEcoFrom(r.conflict); else if (r?.prefill) setEcoMail(r.prefill); });
-  }, [booting]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [booting]);
   const isDemo = !!me?.participant?.is_demo;
   useEffect(() => {
     setEco(null); setEcoOpen(false);
