@@ -113,3 +113,17 @@ describe('تقسيم بحسب الصيغة ومطابقة النموذج في ا
     expect(bundleAudit({ count: 1 }).retry).toBeUndefined();
   });
 });
+
+describe('bundlePath: لا يخرج ملف عن مجلد الحزمة (T-05)', () => {
+  it('«..» و«.» في اسم الجهة أو الدفعة لا يصيران أجزاء مسار', () => {
+    for (const bad of ['..', '.', '../..', ' .. ', '...']) {
+      const p = bundlePath({ organization: bad, cohort: bad }, 'ملف_1.docx', 'org_cohort');
+      expect(p.split('/').some((s) => s === '..' || s === '.' || s === '')).toBe(false);
+      expect(p).toBe('بلا جهة/بلا دفعة/ملف_1.docx');
+    }
+  });
+  it('اسم الملف لا يحمل فاصل مسار ولا يبدأ بنقطة، والشرطة السفلية تبقى', () => {
+    expect(bundlePath({ organization: 'جهة' }, '../x_y.docx', 'org')).toBe('جهة/x_y.docx');
+    expect(bundlePath({}, 'أ_ب_ج.pdf', 'flat')).toBe('أ_ب_ج.pdf');
+  });
+});
