@@ -5,6 +5,7 @@ Build Script — Milestone Impact
 2) يزامن ملفات JS المشتركة (shared/js) إلى مجلد كل صفحة
 الاستخدام: python3 shared/build-css.py
 """
+import json
 import os, hashlib, shutil
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -75,6 +76,67 @@ def build_react_tokens():
         f.write(css)
     print('   \u21b3 react: src/styles/tokens.css (%d \u0633\u0637\u0631)' % len(css.splitlines()))
 
+
+AI_CRAWLERS = os.path.join(ROOT, 'shared', 'ai-crawlers.json')
+# robots.txt لكل موقع مقيس: رأس ثابت وقواعد * ثم كتلة الزواحف من ai-crawlers.json (المصدر الواحد مع المصنف)
+ROBOTS = {
+    os.path.join('home', 'robots.txt'): {
+        'head': ['# الموقع الرئيسي: مفتوح للفهرسة. زواحف التدريب محجوبة، وزواحف البحث والإجابة ووكلاء المستخدم مسموحة.'],
+        'star': ['Allow: /'],
+        'tail': ['Sitemap: https://mi.sunkvalue.com/sitemap.xml'],
+    },
+    os.path.join('leaders-app', 'public', 'robots.txt'): {
+        'head': ['# منصة القادة: صفحاتها خلف الدخول أو خاصة بأصحابها (روابط الشهادات المنشورة)، فلا تُفهرس.',
+                 '# الزحف مسموح عمدًا: كل استجابة تحمل X-Robots-Tag: noindex (_headers)، والمحرك لا يرى هذه الترويسة',
+                 '# إن حُجب الزحف، فتبقى الروابط المنشورة خارج المنصة مفهرسة بلا محتوى. الصفحة العامة: mi.sunkvalue.com/leaders/'],
+        'star': ['Disallow:'],
+        'tail': [],
+    },
+    'public/robots.txt': {
+        'head': ['# مصفوفة التأثير: الزحف مسموح، وزواحف التدريب محجوبة. الفهرسة نفسها (X-Robots-Tag) قرار للمالك لم يُتخذ بعد.'],
+        'star': ['Allow: /'],
+        'tail': [],
+    },
+}
+
+def load_ai_crawlers():
+    with open(AI_CRAWLERS, encoding='utf-8') as f:
+        return json.load(f)
+
+def build_ai_agents():
+    """workers/collect/ai-agents.js: AI_AGENTS للمصنف وسياسة robots لكل اسم، من ai-crawlers.json"""
+    data = load_ai_crawlers()
+    rows = [r for r in data['rows'] if r.get('ua') and not r.get('known_bot')]
+    lines = ['// ══ Auto-generated from shared/ai-crawlers.json by shared/build-css.py — edit the source there, not this copy. ══',
+             '// وكلاء الذكاء الاصطناعي المعلنون في UA: [نمط، الاسم، النوع]. الرموز التي لا تظهر في UA (Google-Extended وApplebot-Extended) في robots وحده',
+             'export const AI_AGENTS = Object.freeze([']
+    for r in rows:
+        lines.append("  [/%s/i, %s, %s]," % (r['ua'].replace('/', '\\/'), json.dumps(r['token']), json.dumps(r['kind'])))
+    lines.append(']);')
+    lines.append('// سياسة robots.txt لكل رمز (allow أو disallow)، فيظهر في تبويب البوتات «محجوب في robots» ومن زحف رغم الحجب')
+    lines.append('export const ROBOTS_POLICY = Object.freeze({')
+    for r in data['rows']:
+        lines.append('  %s: %s,' % (json.dumps(r['token']), json.dumps(r['robots'])))
+    lines.append('});')
+    out = os.path.join(ROOT, 'workers', 'collect', 'ai-agents.js')
+    with open(out, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(lines) + '\n')
+    print('   \u21b3 ai-agents: workers/collect/ai-agents.js')
+
+def build_robots():
+    data = load_ai_crawlers()
+    for rel, t in ROBOTS.items():
+        out = t['head'] + ['User-agent: *'] + t['star'] + ['Content-Signal: ' + data['content_signal'], '',
+               '# ── زواحف الذكاء الاصطناعي: مولّدة من shared/ai-crawlers.json بـ shared/build-css.py، فلا تُحرَّر هنا ──']
+        # المسموح له يأخذ قواعد * نفسها لا «Allow: /»: الزاحف المسمّى يتجاهل مجموعة *، فأي حجب يُضاف إليها لاحقًا يسري عليه أيضًا
+        for r in data['rows']:
+            out += ['User-agent: ' + r['token']] + (t['star'] if r['robots'] == 'allow' else ['Disallow: /']) + ['']
+        out += t['tail']
+        while out and out[-1] == '':
+            out.pop()
+        with open(os.path.join(ROOT, rel), 'w', encoding='utf-8') as f:
+            f.write('\n'.join(out) + '\n')
+        print('   \u21b3 robots: ' + rel)
 
 def sync_js(page_name, config):
     """ينسخ ملفات JS المشتركة إلى مجلد الصفحة مع ترويسة تشير للمصدر."""
@@ -228,6 +290,8 @@ def build(page_name, config):
 
 if __name__ == '__main__':
     build_react_tokens()
+    build_ai_agents()
+    build_robots()
     sync_js_to_react()
     sync_brand_to_react()
     for name, config in PAGES.items():
