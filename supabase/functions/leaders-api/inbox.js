@@ -33,6 +33,13 @@ export const INBOX_KINDS = {
   coaching_group_confirm: { label: 'جلسة جماعية تنتظر تأكيد الحضور', tab: 'activities', sla: 2, query: 'sub=groups' },
   // مقيّم بلا مؤكِّد (لا مستشار ولا منسق) أو تجاوز مهلة مؤكِّده: يُؤكَّد من طابور «قياس الأثر» (adminAwaitingRaters)
   rater_confirm: { label: 'مقيّم ينتظر التأكيد', tab: 'impact', sla: 2, query: 'view=raters' },
+  // لجنة التحكيم (التصور 2026-12-06، المرحلة الثانية): ما ينتظر الإدارة فيها. قبل الترحيل أو بلا لجنة مفعّلة: لا بنود.
+  // المتطوع يُقبل من «لجنة التحكيم» في نافذة الدفعة؛ عدّاده على «المبادرات» مع بقية بنود اللجنة. والباقي عن مبادرة فوجهته صفحتها
+  panel_volunteers_pending: { label: 'متطوع للجنة التحكيم ينتظر القبول', tab: 'capstones', sla: 3, query: 'view=submitted' },
+  panel_overdue: { label: 'تحكيم متأخر عن موعده', tab: 'capstones', sla: 0 },
+  panel_stuck: { label: 'نتيجة لجنة لم يُقرَّر بعدها', tab: 'capstones', sla: 2 },
+  panel_below_quorum: { label: 'نتيجة لجنة مؤقتة دون المطلوب', tab: 'capstones', sla: 3 },
+  panel_no_summary: { label: 'نتيجة لجنة بلا ملخص', tab: 'capstones', sla: 2 },
 };
 const DAY = 864e5;
 // late: تجاوز مهلة نوعه. soon: للنوع الذي له مهلة نظامية (urgency) وحده

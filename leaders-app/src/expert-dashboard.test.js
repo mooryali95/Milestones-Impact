@@ -22,7 +22,7 @@ describe('لوحة الخبير في رحلة واحدة (6.2)', () => {
     // وجلسات دفعاته التي يعرض رمز حضورها (W2) بالفعل نفسه الذي يُطلب وحده
     expect(dash).toContain("settle('xp.workshops', V.expertWorkshops(e))");
     expect(index).toContain("'xp.workshops': (e) => V.expertWorkshops(e),");
-    expect(dash).toContain('return { ...d, queue, preload: { reviews, participants, peers, sus, f360, workshops, second } };');
+    expect(dash).toContain('return { ...d, queue, preload: { reviews, participants, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems } };');
     expect(dash).toContain("settle('xp.second-opinions', SO.xpSecondInbox(e))");
     expect(index).toContain("'xp.second-opinions': (e) => SO.xpSecondInbox(e),");
   });

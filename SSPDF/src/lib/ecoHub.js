@@ -12,17 +12,19 @@ const BACKOFF = [300, 900];
 const RETRY_ON = [500, 502, 503];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// يعيد { res, failed, uid }: failed حين لم يُجب الخادم جوابًا يُعتمد (انقطاع، مهلة، عطل 5xx، رد غير مقروء)،
+// mail بريد صاحب الجلسة من الجلسة نفسها (لا من الخادم)، يُعرض في اللوحة «داخل بحساب» ولا يُخزَّن.
+// يعيد { res, failed, uid, mail }: failed حين لم يُجب الخادم جوابًا يُعتمد (انقطاع، مهلة، عطل 5xx، رد غير مقروء)،
 // لا حين غابت الجلسة أو الإعداد. uid صاحب الجلسة، يُعرف به آخر حال صالح له وحده.
 async function ask(client, action, extra, { fetchImpl = (...a) => fetch(...a), sleep = wait, timeoutMs = TIMEOUT,
   url = import.meta.env?.VITE_SUPABASE_URL, key = import.meta.env?.VITE_SUPABASE_ANON_KEY } = {}, tries = 1) {
-  if (!client || !url || !key) return { res: null, failed: false, uid: null };
-  let uid = null;
+  if (!client || !url || !key) return { res: null, failed: false, uid: null, mail: "" };
+  let uid = null, mail = "";
   try {
     const { data } = await client.auth.getSession();
     const token = data?.session?.access_token;
-    if (!token) return { res: null, failed: false, uid };
+    if (!token) return { res: null, failed: false, uid, mail };
     uid = data.session.user?.id || null;
+    mail = String(data.session.user?.email || "").trim().toLowerCase();
     for (let i = 0; ; i += 1) {
       const last = i >= tries - 1;
       try {
@@ -31,11 +33,11 @@ async function ask(client, action, extra, { fetchImpl = (...a) => fetch(...a), s
           headers: { "Content-Type": "application/json", apikey: key, Authorization: "Bearer " + key },
           body: JSON.stringify({ action, from: FROM, access_token: token, ...extra }), credentials: "omit", cache: "no-store",
         }, timeoutMs);
-        if (last || !RETRY_ON.includes(r.status)) return { res: r.body, failed: !r.body || typeof r.body !== "object" || r.status >= 500, uid };
+        if (last || !RETRY_ON.includes(r.status)) return { res: r.body, failed: !r.body || typeof r.body !== "object" || r.status >= 500, uid, mail };
       } catch (e) { if (last) throw e; }
       await sleep(BACKOFF[Math.min(i, BACKOFF.length - 1)]);
     }
-  } catch { return { res: null, failed: true, uid }; }
+  } catch { return { res: null, failed: true, uid, mail }; }
 }
 const post = async (...a) => (await ask(...a)).res;
 
@@ -132,6 +134,7 @@ export const ECO_TEXT = {
   joining: "جارٍ الدخول",
   joinFail: "تعذّر الدخول إلى المنظومة الآن، حاول بعد قليل",
   crossing: "جارٍ العبور",
+  who: "داخل بحساب",
 };
 
 // اللوحة شبكة من معيّنات الأدوات (قرار المالك 2026-12-03): عمودان حتى أربع أدوات وثلاثة من خمس، والحال بالشكل: المفتوحة معيّن
@@ -235,6 +238,14 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
     brand.setAttribute("lang", "en"); brand.setAttribute("dir", "ltr");
     head.appendChild(brand);
     panel.appendChild(head);
+    // من أنا: بريد الحساب الداخل في هذه الأداة، فلا يعبر أحد وهو يظن نفسه في حساب آخر
+    if (mail) {
+      const who = el(doc, "p", "eco-who", ECO_TEXT.who + " ");
+      const at = el(doc, "bdi", null, mail);
+      at.setAttribute("dir", "ltr");
+      who.appendChild(at);
+      panel.appendChild(who);
+    }
     const list = el(doc, "div", "eco-list");
     list.setAttribute("role", "menu"); list.setAttribute("aria-label", ECO_TEXT.label);
     if (!eco.member) {
@@ -327,14 +338,14 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
     for (const n of [btn, panel, live]) if (n) n.remove();
     btn = null; panel = null; live = null; eco = null;
   };
-  let uid = null;
+  let uid = null, mail = "";
   const remember = () => { if (uid) _last = { uid, eco }; };
   // تعذّر السؤال يُسأل بعده مرة حين يعود الاتصال أو تعود الصفحة إلى الواجهة
   const again = () => { if (retry && !gone && doc.visibilityState !== "hidden") { retry = false; refresh(); } };
   async function refresh() {
-    const { res: s, failed, uid: who } = await ask(client, "eco.tool.state", {}, opts, 2);
+    const { res: s, failed, uid: who, mail: at } = await ask(client, "eco.tool.state", {}, opts, 2);
     if (gone) return false;
-    if (who) uid = who;
+    if (who) { uid = who; mail = at || ""; }
     // تعذّر السؤال ليس جوابًا: يبقى المعيّن كما كان، ومن ظهر له من قبل في هذه الجلسة يبقى له بآخر حال صالح.
     // ولا يزال إلا بجواب ناجح يقول ألّا يظهر.
     if (failed) {
