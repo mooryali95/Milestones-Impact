@@ -49,7 +49,7 @@ const ALL2 = { source: 'cohort', signers: 'all', quorum: 2 };
 
 // PRD-N01: القائد قبل الوثيقة ورفع الختامي بلا تعديل، ثم يعتمده بنفسه
 const selfEval = (w: ReturnType<typeof world>) => {
-  w.tables.capstones.push({ participant_id: P1, score: 80, status: 'approved', approved_by: 'e10@example.test' });
+  w.tables.capstones.push({ participant_id: P1, score: 80, status: 'approved', reviewed_by: 'e10@example.test', approved_by: 'e10@example.test' });
   w.tables.final_evaluations[0].submitted_by = 'e10@example.test';
 };
 const ANY_BLOCK = { source: 'cohort', signers: 'any', quorum: 2, separation: 'block' };
@@ -174,3 +174,21 @@ Deno.test('2د: block بلا موقّع فريق مستقل يُرفض عند ا
   assertEquals(FJ.separationNoSigner(FJ.resolvePolicy({}), holders, ['l@x.y', 'd@x.y']), null);
   assertEquals(FJ.separationNoSigner(pol('block'), { lead: null, deputy: [] }, ['a@x.y']), null);
 });
+
+// PRD-N18: مقيّم الوثيقة من reviewed_by (من قيّمها) لا من approved_by. تأييد الراعي والاعتماد الآلي كانا يُسقطان المسؤول من المقيّمين،
+// ومدير اعتمد وثيقة قيّمها غيره كان يُعدّ مقيّمًا فيُحجب عن اعتماد الختامي. النائب رفع الختامي في الحالات الثلاث
+for (const [name, approvedBy, who, want] of [
+  ['تأييد الراعي: المسؤول قيّم ثم يعتمد وحده فيُحجب', 'sponsor:s@example.test', 'lead', '403:separation_blocked'],
+  ['الاعتماد الآلي: المسؤول قيّم ثم يعتمد وحده فيُحجب', 'system', 'lead', '403:separation_blocked'],
+  ['مدير اعتمد وثيقة قيّمها المسؤول: يعتمد المدير الختامي', 'admin@example.test', 'admin', 'ok'],
+] as const) {
+  Deno.test(`PRD-N18 في block: ${name}`, async () => {
+    const w = world({ policy: ANY_BLOCK });
+    w.tables.capstones.push({ participant_id: P1, score: 80, status: 'approved', reviewed_by: 'e10@example.test', approved_by: approvedBy });
+    w.tables.final_evaluations[0].submitted_by = 'e11@example.test';
+    const q = who === 'admin' ? withNet(() => F.vote(ADMIN, { participant_id: P1, vote: 'approve', note: 'اعتماد طارئ بسبب مكتوب كافٍ' })) : vote(w, LEAD);
+    const real = console.error; console.error = () => {};
+    try { assertEquals(await codeOf(q), want); } finally { console.error = real; }
+    assertEquals(w.tables.final_evaluations[0].status, want === 'ok' ? 'approved' : 'pending');
+  });
+}
