@@ -22,7 +22,7 @@
    "bridges": 0,
    "terms": 10,
    "hb_hash": "98343930",
-   "doc_hash": "55d5dbc6"
+   "doc_hash": "110ee114"
   },
   {
    "key": "M1I1L2",
@@ -45,7 +45,7 @@
    "bridges": 1,
    "terms": 12,
    "hb_hash": "d388f62b",
-   "doc_hash": "a848b1d6"
+   "doc_hash": "35ef6e06"
   },
   {
    "key": "M1I1L3",
@@ -68,7 +68,7 @@
    "bridges": 3,
    "terms": 13,
    "hb_hash": "49ccced8",
-   "doc_hash": "1ae6c0eb"
+   "doc_hash": "f68cf23d"
   },
   {
    "key": "M1I2L1",
@@ -91,7 +91,7 @@
    "bridges": 2,
    "terms": 11,
    "hb_hash": "f342af7a",
-   "doc_hash": "03dd1da8"
+   "doc_hash": "afeffb71"
   },
   {
    "key": "M1I2L2",
@@ -114,7 +114,7 @@
    "bridges": 3,
    "terms": 13,
    "hb_hash": "46e3f4e0",
-   "doc_hash": "ce1c73db"
+   "doc_hash": "8d84bfbe"
   },
   {
    "key": "M1I2L3",
@@ -160,7 +160,7 @@
    "bridges": 4,
    "terms": 13,
    "hb_hash": "814da29e",
-   "doc_hash": "f7c46e28"
+   "doc_hash": "aa3ee3c6"
   },
   {
    "key": "M1I3L2",
@@ -183,7 +183,7 @@
    "bridges": 5,
    "terms": 15,
    "hb_hash": "b9290ee2",
-   "doc_hash": "52e118cc"
+   "doc_hash": "5b881987"
   },
   {
    "key": "M1I3L3",
@@ -229,7 +229,7 @@
    "bridges": 2,
    "terms": 11,
    "hb_hash": "1b834eac",
-   "doc_hash": "d2a6e9e2"
+   "doc_hash": "6cf91cbc"
   },
   {
    "key": "M2I1L2",
@@ -252,7 +252,7 @@
    "bridges": 3,
    "terms": 13,
    "hb_hash": "529a2c63",
-   "doc_hash": "bba5ad3a"
+   "doc_hash": "c98465f3"
   },
   {
    "key": "M2I1L3",
@@ -275,7 +275,7 @@
    "bridges": 5,
    "terms": 14,
    "hb_hash": "39e09c6d",
-   "doc_hash": "6cc99fde"
+   "doc_hash": "88f7b4fe"
   },
   {
    "key": "M2I2L1",
@@ -298,7 +298,7 @@
    "bridges": 4,
    "terms": 12,
    "hb_hash": "9d6e9717",
-   "doc_hash": "ae996381"
+   "doc_hash": "50fc088e"
   },
   {
    "key": "M2I2L2",
@@ -321,7 +321,7 @@
    "bridges": 5,
    "terms": 14,
    "hb_hash": "f286d42c",
-   "doc_hash": "34d6a7a5"
+   "doc_hash": "d24a8d46"
   },
   {
    "key": "M2I2L3",
@@ -344,7 +344,7 @@
    "bridges": 7,
    "terms": 15,
    "hb_hash": "79c20440",
-   "doc_hash": "e43cc1e6"
+   "doc_hash": "4507c210"
   },
   {
    "key": "M2I3L1",
@@ -367,7 +367,7 @@
    "bridges": 6,
    "terms": 14,
    "hb_hash": "f77ce2b6",
-   "doc_hash": "65305e27"
+   "doc_hash": "0a376fef"
   },
   {
    "key": "M2I3L2",
@@ -390,7 +390,7 @@
    "bridges": 7,
    "terms": 16,
    "hb_hash": "e5cb5017",
-   "doc_hash": "a992d426"
+   "doc_hash": "7c834e2c"
   },
   {
    "key": "M2I3L3",
@@ -413,7 +413,7 @@
    "bridges": 9,
    "terms": 17,
    "hb_hash": "145e345d",
-   "doc_hash": "02e18d24"
+   "doc_hash": "78d260cc"
   },
   {
    "key": "M3I1L1",
@@ -436,7 +436,7 @@
    "bridges": 5,
    "terms": 12,
    "hb_hash": "234e7acf",
-   "doc_hash": "25c9d916"
+   "doc_hash": "04561a5c"
   },
   {
    "key": "M3I1L2",
@@ -459,7 +459,7 @@
    "bridges": 6,
    "terms": 14,
    "hb_hash": "db307811",
-   "doc_hash": "1cc0811b"
+   "doc_hash": "d682e6d1"
   },
   {
    "key": "M3I1L3",
@@ -482,7 +482,7 @@
    "bridges": 8,
    "terms": 15,
    "hb_hash": "027a7e7b",
-   "doc_hash": "f5633b3d"
+   "doc_hash": "bafed811"
   },
   {
    "key": "M3I2L1",
@@ -505,7 +505,7 @@
    "bridges": 7,
    "terms": 13,
    "hb_hash": "7c912a7e",
-   "doc_hash": "3eade1c0"
+   "doc_hash": "361f4070"
   },
   {
    "key": "M3I2L2",
@@ -528,7 +528,7 @@
    "bridges": 8,
    "terms": 15,
    "hb_hash": "773f9a50",
-   "doc_hash": "a7c0bc85"
+   "doc_hash": "b339c87a"
   },
   {
    "key": "M3I2L3",
@@ -574,7 +574,7 @@
    "bridges": 9,
    "terms": 15,
    "hb_hash": "fc798b8e",
-   "doc_hash": "0d1f3d2f"
+   "doc_hash": "d92efb22"
   },
   {
    "key": "M3I3L2",
@@ -597,7 +597,7 @@
    "bridges": 10,
    "terms": 17,
    "hb_hash": "7230ed0a",
-   "doc_hash": "73b8a2ea"
+   "doc_hash": "d6903766"
   },
   {
    "key": "M3I3L3",

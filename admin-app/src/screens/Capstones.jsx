@@ -43,9 +43,14 @@ import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, isFiltered, presetCounts, sortRows } from '../filters.js';
 import { HEALTH_CHIP, TrackingPanel } from './Outcomes.jsx';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
+<<<<<<< HEAD
 import { changedSinceRead, chapterState, checksOn, closingLine, closingTitle, hasOpenNote, STATE_AR, unitsFor } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import { DECISION_WAITING_AR, isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
 import { canResetBaseline, chapterCheck, chapterSummaryAr, FINAL_VIEW_AR, finalCompact, frameCriteria, journeyEmptyAr, nextStepAr } from '../../../supabase/functions/leaders-api/detail-view.js';
+=======
+import { changedSinceRead, chapterChecks, chapterState, closingLine, closingTitle, hasOpenNote, STATE_AR, unitsFor } from '../../../supabase/content/initiative-guide/v1/spine.js';
+import { isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
+>>>>>>> origin/main
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { BASELINE_REASON_MIN, JOURNEY_AR, LIVE, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
@@ -90,8 +95,14 @@ export function ExpertSpine({ sections, checks, canWrite, onSaved }) {
           {/* معيار الإطار مرة واحدة في رأس الوحدة لا تحت كل فصل (قرار المالك 2026-12-06)، والتلميح على شارة المستوى باقٍ */}
           {frameCriteria(u.items).map((t) => <small key={t} className="la-muted cps-crit-line" data-testid="frame-criteria">{t}</small>)}
           <ol className="cps-secs" style={{ listStyle: 'none', paddingInlineStart: 0 }}>{u.items.map((x) => {
+<<<<<<< HEAD
             const { state: st, check } = rowOf(x);
             // صف واحد لكل فصل، وتفاصيله (الحقول الناقصة والملاحظة) خلف الفتح؛ يُفتح وحده حين فيه جديد أو ملاحظة أو تحرير
+=======
+            const st = chapterState(x);
+            // ما تعدّه شارة الفصل عند المشارك بعينه (chapter-checks.js chapterChecks): فصل لم يبدأ أو خارج الكتابة بلا شارة
+            const warn = chapterChecks(checks, x, sections, CHECK_CHAPTERS);
+>>>>>>> origin/main
             return (
               <li key={x.id} className={st === 'done' ? 'ok' : ''} data-chapter={x.key} data-state={st} data-standing={x.standing || undefined}>
                 <details className="xsp-row" open={edit === x.id || changedSinceRead(x) || hasOpenNote(x) || undefined}>
