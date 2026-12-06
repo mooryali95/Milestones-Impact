@@ -149,16 +149,25 @@ export function itemView(x) {
 
 /**
  * بنود صندوق الإدارة من بيانات اللجنة (inbox.js): متطوعون ينتظرون، إسناد متأخر، بند عالق، نتيجة دون المطلوب، بلا ملخص.
- * @param {{ members: any[], assignments: any[], closes: any[], capstones: Record<string, string>, names: Record<string, string>, experts: Record<string, any>, cohorts: Record<string, string>, now: number }} x
+ * @param {{ members: any[], assignments: any[], closes: any[], capstones: Record<string, string>, names: Record<string, string>, experts: Record<string, any>, cohorts: Record<string, string>, now: number, seatsLeft?: Record<string, number> }} x
  */
 export function panelInboxSrc(x) {
   const { members, assignments, closes, capstones, names, experts, cohorts, now } = x;
   const since = now - INBOX_WINDOW_DAYS * DAY;
   const out = { panel_volunteers_pending: /** @type {any[]} */ ([]), panel_overdue: /** @type {any[]} */ ([]), panel_stuck: /** @type {any[]} */ ([]), panel_below_quorum: /** @type {any[]} */ ([]), panel_no_summary: /** @type {any[]} */ ([]) };
-  for (const m of members || []) {
-    if (m.status !== 'volunteered') continue;
-    out.panel_volunteers_pending.push({ id: `${m.cohort_id}:${m.expert_id}`, title: experts[m.expert_id]?.full_name || '', sub: cohorts[m.cohort_id] || '', at: m.created_at });
+  // الترقية من قائمة الانتظار: مقدمتها بعدد المقاعد الشاغرة في دفعتها (x.seatsLeft) تتقدم البنود بسطر «شغر مقعد»
+  const vols = (members || []).filter((m) => m.status === 'volunteered')
+    .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.expert_id).localeCompare(String(b.expert_id)));
+  const used = /** @type {Record<string, number>} */ ({});
+  const promoted = [], rest = [];
+  for (const m of vols) {
+    const left = Number(x.seatsLeft?.[m.cohort_id] ?? 0);
+    const front = (used[m.cohort_id] || 0) < left;
+    if (front) used[m.cohort_id] = (used[m.cohort_id] || 0) + 1;
+    const item = { id: `${m.cohort_id}:${m.expert_id}`, title: experts[m.expert_id]?.full_name || '', sub: front ? `${cohorts[m.cohort_id] || ''} · شغر مقعد: اقبله أو ارفضه`.replace(/^ · /, '') : cohorts[m.cohort_id] || '', at: m.created_at, ...(front ? { promoted: true } : {}) };
+    (front ? promoted : rest).push(item);
   }
+  out.panel_volunteers_pending.push(...promoted, ...rest);
   // البند بلا محكّم قائم (أُعيد بانقضاء الموعد أو اعتذار) والمهلة الإضافية قائمة: يُنبَّه به فيُعاد إسناده (التصور هـ.3 وهـ.5)
   const closedV = new Set((closes || []).filter((c) => c.decision === 'panel_close').map((c) => c.version_id));
   const liveV = new Set((assignments || []).filter((a) => a.status !== 'released').map((a) => a.version_id));

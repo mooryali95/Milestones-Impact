@@ -55,10 +55,13 @@ jobs:
         working-directory: workers/collect
         run: |
           set -euo pipefail
-          W="npx --yes wrangler@4.152.0"
-          find_id() { $W kv namespace list 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=JSON.parse(s.slice(s.indexOf("[")));const n=a.find(x=>x.title==="SALTS"||x.title==="mi-collect-SALTS");process.stdout.write(n?n.id:"")})'; }
-          id=$(find_id || true)
-          if [ -z "$id" ]; then $W kv namespace create SALTS > /dev/null; id=$(find_id); fi
+          # واجهة Cloudflare مباشرة لا مخرجات wrangler النصية، فيظهر سبب الرفض إن وقع (رسالة الواجهة لا تحمل الرمز)
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces"
+          cf() { curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' "$@"; }
+          pick='let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{console.error("رد غير متوقع من Cloudflare");process.exit(1)}if(!j.success){console.error("::error::Cloudflare KV: "+JSON.stringify(j.errors));process.exit(1)}const r=Array.isArray(j.result)?j.result.find(x=>x.title==="SALTS"||x.title==="mi-collect-SALTS"):j.result;process.stdout.write(r&&r.id?r.id:"")})'
+          [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] || { echo "::error::CLOUDFLARE_ACCOUNT_ID غير مضبوط في بيئة collect-deploy"; exit 1; }
+          id=$(cf "$API?per_page=100" | node -e "$pick")
+          if [ -z "$id" ]; then id=$(cf -X POST "$API" --data '{"title":"mi-collect-SALTS"}' | node -e "$pick"); fi
           [[ "$id" =~ ^[0-9a-f]{32}$ ]] || { echo "::error::لم يُعرف معرّف KV SALTS"; exit 1; }
           grep -q '^\[\[kv_namespaces\]\]' wrangler.toml || printf '\n[[kv_namespaces]]\nbinding = "SALTS"\nid = "%s"\n' "$id" >> wrangler.toml
           echo "KV SALTS bound"

@@ -95,6 +95,14 @@ export async function xpPanelBriefAck(e: any, b: Body) {
   return { success: true };
 }
 
+// أقر المحكّم بموجز الدفعة؟ عضوية بلا طابع: لا. تعذّر القراءة أو غياب العمود قبل الترحيل: لا يُحجب التسليم
+async function briefAcked(e: any, cohortId: string | null): Promise<boolean> {
+  if (!cohortId) return true;
+  const r: any = await db.from('panel_members').select('brief_ack_at').eq('cohort_id', cohortId).eq('expert_id', e.id).maybeSingle();
+  if (r.error) { if (!absent(r.error)) console.error('panel brief read:', r.error.message || r.error); return true; }
+  return !r.data || !!r.data.brief_ack_at;
+}
+
 async function mine(e: any, id: unknown): Promise<Row> {
   if (!isUuid(id)) throw new Fail('البند مطلوب', 400, 'id');
   const r: any = await db.from('panel_assignments').select('*').eq('id', String(id)).maybeSingle();
@@ -188,6 +196,8 @@ export async function xpPanelSubmit(e: any, b: Body) {
   const a = await mine(e, b.id);
   if (a.status === 'released') throw new Fail(PANEL_AR.notOpen, 409, 'released');
   if (!a.no_conflict_at) throw new Fail(PANEL_AR.coiNeeded, 409, 'coi');
+  // إقرار الموجز يسبق التسليم (التصور: «طابع زمني واحد»). مسار اللجنة وحده: المراجعة العادية لا تمر من هنا
+  if (!(await briefAcked(e, a.cohort_id))) throw new Fail(PANEL_AR.briefNeeded, 409, 'brief_ack');
   const { closed } = await closedSet([a.version_id]);
   if (closed.has(a.version_id)) throw new Fail(PANEL_AR.notOpen, 409, 'closed');
   const { reviewRubricFor } = await import('./capstone.ts');
@@ -199,9 +209,11 @@ export async function xpPanelSubmit(e: any, b: Body) {
   const score = aggregate([{ kind: 'expert', assignment_id: a.id, scores }], rubric).score;
   const row = assessmentRow({ participantId: a.participant_id, versionId: a.version_id, kind: 'expert', decision: 'accept', scores, notes: clean.notes,
     note: String(b.note || '').trim().slice(0, 3000) || null, score, rubric, scale: DOC_SCALE_ID, by: email(e), as: PANEL_ROLE });
-  const ins: any = await db.from('capstone_assessments').insert(row);
+  const ins: any = await db.from('capstone_assessments').insert(row).select('id');
   if (ins.error) throw new Fail('تعذّر حفظ تقييمك الآن، حاول بعد قليل', 503, 'busy');
-  const linked = await PN.linkSubmission(a.participant_id, a.version_id, email(e));
+  // الربط بمعرّفي الإسناد والصف المكتوب للتو (لا «أحدث صف للكاتب»)، وتعذّره بعد الكتابة تصلحه النبضة (reconcileOrphans)
+  const aid = ((Array.isArray(ins.data) ? ins.data[0] : ins.data) as any)?.id || null;
+  const linked = await PN.linkSubmission(a.participant_id, a.version_id, email(e), aid ? { assignmentId: a.id, assessmentId: aid } : null);
   if (!linked) throw new Fail(PANEL_AR.notOpen, 409, 'stale');
   return { success: true, message: PANEL_AR.sent };
 }
