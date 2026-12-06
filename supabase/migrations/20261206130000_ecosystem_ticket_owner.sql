@@ -22,4 +22,4 @@ comment on function public.eco_ticket_owner(text, text) is 'بريد صاحب ت
 revoke all on function public.eco_ticket_owner(text, text) from public, anon, authenticated;
 grant execute on function public.eco_ticket_owner(text, text) to service_role;
 
-insert into leaders.schema_migrations (name) values ('20261206110000_ecosystem_ticket_owner') on conflict do nothing;
+insert into leaders.schema_migrations (name) values ('20261206130000_ecosystem_ticket_owner') on conflict do nothing;
