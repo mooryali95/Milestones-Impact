@@ -263,6 +263,8 @@
     "20261205130000_leaders_cohort_team_roles": "9d2bdf624de7404b1892595d5d4c012b11b66cdea9b4a14c917a531633a8a0da",
     "20261205150000_leaders_certificate_decision_log": "ffb665aec05577fec0e7394e59a5bcb2142ec65cf94faf94cbcd3394bee5639f",
     "20261205170000_leaders_cohort_approval_policy": "1982e3f389bed4bd4bbfffb091426120a6319118a9dd6c02197c28928774e7b4",
-    "20261205180000_ecosystem_origin_discount": "462d9454aaba9c0593b8933aa319cf3fe542f44c324496baafbab5cb84254d8c"
+    "20261205180000_ecosystem_origin_discount": "462d9454aaba9c0593b8933aa319cf3fe542f44c324496baafbab5cb84254d8c",
+    "20261205190000_planner_transfer_origin_fix": "45afaaa6a7ce161eb941ca0fdbdf63232660203640c81f16c26325d2b30edf9a",
+    "20261205200000_leaders_initiative_approval_override": "7bdfc8280c1c23455bfec16e919e1fc12d31b5406ce33081ea7a6d904668c503"
   }
 }
