@@ -14,7 +14,9 @@ vi.mock('./leaders.js', async (orig) => ({
 const asked = [];
 vi.mock('./ui.jsx', async (orig) => ({ ...(await orig()), useUI: () => ({ toast: () => {}, confirm: (m, o) => { asked.push([m, o]); return Promise.resolve(true); }, prompt: () => Promise.resolve('') }) }));
 const ran = [];
-vi.mock('../../src/lib/brand/unified-export.js', () => ({ runBundle: vi.fn(async (o) => { ran.push(o); for (const r of o.rows) await o.fetchDoc(r); return { saved: ['A.zip'], failed: [{ participant_id: o.rows[0].participant_id, full_name: o.rows[0].full_name, message: 'تعذّر' }], cancelled: false, files: o.rows.length - 1 }; }) }));
+const drawn = [];
+vi.mock('../../src/lib/brand/doc.js', () => ({ documentHtml: (meta, body) => `<html>${meta.title}|${body}</html>` }));
+vi.mock('../../src/lib/brand/unified-export.js', () => ({ documentFor: vi.fn(async (x, row, o) => { drawn.push([row.participant_id, o]); return { meta: { title: row.full_name }, body: `${o.format}:${o.content}:${(o.options.omit || []).join('+')}` }; }), runBundle: vi.fn(async (o) => { ran.push(o); for (const r of o.rows) await o.fetchDoc(r); return { saved: ['A.zip'], failed: [{ participant_id: o.rows[0].participant_id, full_name: o.rows[0].full_name, message: 'تعذّر' }], cancelled: false, files: o.rows.length - 1 }; }) }));
 const { default: Capstones } = await import('./screens/Capstones.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -43,7 +45,6 @@ describe('حزمة الوثائق', () => {
     await flush();
     expect(btn().textContent).toBe('وثائق كل النتائج (120)');
     await act(async () => btn().click());
-    await act(async () => q('docs-bundle-count').click());
     await flush();
     const dry = calls.filter(([a]) => a === 'admin.docs-bundle');
     expect(dry[0][1]).toMatchObject({ dry: true, filters: { stage: 'accepted' }, template: { format: 'approved', layout: 'org' } });
@@ -73,7 +74,6 @@ describe('حزمة الوثائق', () => {
     await act(async () => { picks[1].click(); });
     expect(btn().textContent).toBe('وثائق المحدد (2)');
     await act(async () => btn().click());
-    await act(async () => q('docs-bundle-count').click());
     await flush();
     expect(calls.find(([a]) => a === 'admin.docs-bundle')[1]).toMatchObject({ ids: ['p1', 'p2'], dry: true });
   });
@@ -85,5 +85,35 @@ describe('حزمة الوثائق', () => {
     await act(async () => btn().click());
     expect(q('docs-bundle-format').textContent).not.toContain('Word');
     expect(q('docs-bundle-format').textContent).not.toContain('نسخة المالك');
+  });
+});
+
+const wait = (ms) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+describe('المعاينة الحية (المرحلة 3)', () => {
+  it('وثيقة حقيقية من المجموعة نفسها، تُجلب مرة وتُعاد بعد 300ms من التغيير، والتالي ينقل العينة', async () => {
+    drawn.length = 0;
+    reply['admin.capstones'] = page;
+    reply['admin.docs-bundle'] = () => ({ success: true, rows: bundleRows(['p1', 'p2', 'p3']), total: 3, truncated: false, cap: 2000 });
+    reply['admin.doc-export'] = { success: true, doc: { meta: {} } };
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    await act(async () => btn().click());
+    await flush();
+    await wait(350);
+    await flush();
+    expect(q('docs-bundle-sample').textContent).toContain('عينة 1 من 2: قائد p2');
+    expect(document.querySelector('.db-frame').getAttribute('srcdoc')).toContain('approved:document');
+    const fmt = [...q('docs-bundle-format').querySelectorAll('input')][1];
+    await act(async () => fmt.click());
+    await wait(350);
+    await flush();
+    expect(document.querySelector('.db-frame').getAttribute('srcdoc')).toContain('preview:document');
+    expect(q('docs-bundle-sample').textContent).toContain('عينة 1 من 3');
+    const next = [...q('docs-bundle-preview').querySelectorAll('button')].find((b) => b.textContent === 'التالي');
+    await act(async () => next.click());
+    await wait(350);
+    await flush();
+    expect(q('docs-bundle-sample').textContent).toContain('عينة 2 من 3: قائد p2');
+    expect(calls.filter(([a]) => a === 'admin.doc-export').map(([, b]) => b.participant_id)).toEqual(['p2', 'p1']);
   });
 });

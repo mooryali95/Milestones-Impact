@@ -2165,3 +2165,9 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .mj-lane.expert { border-inline-start-color: var(--petrol-soft-edge); }
 .mj-lane ul { margin: var(--mj-1h) 0 0; padding-inline-start: var(--mj-4); display: grid; gap: var(--mj-1); }
 @media (max-width: 760px) { .mj-intro .pay-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mj-grid { grid-template-columns: 1fr; } .mj-frame { height: 520px; } }
+/* حزمة الوثائق (تصور ZIP 2026-12-06): نافذة من عمودين، الإعدادات ثم المعاينة الحية. نافذة جديدة لا تمس شاشة قائمة */
+.db-form { width: min(1200px, 96vw); max-width: none; }
+.db-cols { display: grid; grid-template-columns: minmax(18rem, 1fr) 1.4fr; gap: 1rem; align-items: start; }
+.db-preview { display: grid; gap: .5rem; min-width: 0; }
+.db-sample { flex-wrap: wrap; align-items: center; }
+.db-frame { width: 100%; height: 70vh; border: 1px solid var(--line, #ddd); border-radius: 8px; background: #fff; }

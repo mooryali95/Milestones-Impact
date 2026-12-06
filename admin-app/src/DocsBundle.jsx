@@ -4,11 +4,11 @@
 // النطاق ما يراه المدير: المحدد، وإلا كل نتائج الفلاتر (من الخادم بالفلاتر نفسها، admin.docs-bundle). المحتوى والصيغة من
 // export-plan.js والتنظيم والتقسيم من docs-bundle.js (مصدر واحد مع الخادم)، والتشغيل runBundle بملف لكل مبادرة من
 // admin.doc-export وfinalDocument نفسيهما. تأكيد العدد قبل البدء، وتقدم وإيقاف، وقائمة ما تعذّر وإعادة المحاولة له وحده.
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { L } from './leaders.js';
 import { useEscape } from './ui.jsx';
 import { allowedFormats, ANNEX_PICK_AR, CONTENT_AR, docOptionsFor, EXPORT_ANNEXES, EXPORT_CONTENTS, FORMAT_AR, FORMAT_HINT_AR, splitEligible } from '../../supabase/functions/leaders-api/export-plan.js';
-import { BUNDLE_AR, BUNDLE_LAYOUTS, BUNDLE_PART, bundleScope, chunks, cleanTemplate, DEFAULT_TEMPLATE, LAYOUT_AR } from '../../supabase/functions/leaders-api/docs-bundle.js';
+import { BUNDLE_AR, BUNDLE_LAYOUTS, BUNDLE_PART, bundleScope, chunks, cleanTemplate, DEFAULT_TEMPLATE, LAYOUT_AR, viewOptions } from '../../supabase/functions/leaders-api/docs-bundle.js';
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
@@ -46,6 +46,9 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
       setPlan(r.success ? r : { error: r.message || 'تعذّر حساب العدد' });
     } catch (e) { setPlan({ error: e?.message || 'تعذّر حساب العدد' }); }
   };
+  // العدد والصفوف عند الفتح (بلا تدقيق)، ومنها عينة المعاينة
+  useEffect(() => { count(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const options = docOptionsFor({ content: t.content, annexes: t.annexes, format: t.format, who });
   const go = async (only = null) => {
     let rows = only;
     if (!rows) {
@@ -57,10 +60,9 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
     ac.current = new AbortController();
     setRun({ busy: true, p: { done: 0, total: rows.length, name: '', part: 1, parts: chunks(rows).length } });
     const U = await import('../../src/lib/brand/unified-export.js');
-    const options = docOptionsFor({ content: t.content, annexes: t.annexes, format: t.format, who });
     const preset = options.annex || options.decision || options.appendix ? 'full' : 'send';
     const report = await U.runBundle({
-      rows, format: t.format, content: t.content, options, layout: t.layout, date: todayIso(), signal: ac.current.signal,
+      rows, format: t.format, content: t.content, options: { ...options, ...viewOptions(t) }, layout: t.layout, date: todayIso(), signal: ac.current.signal,
       onProgress: (p) => setRun((x) => ({ ...x, p })),
       fetchDoc: (r) => L('admin.doc-export', { participant_id: r.participant_id, preset, options, format: t.format, scope: 'initiative', content: t.content }),
     });
@@ -70,7 +72,6 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
   const radio = (name, val, cur, onPick, label) => (
     <label className="la-check ux-opt" key={val}><input type="radio" name={name} checked={cur === val} onChange={() => onPick(val)} /> <span>{label}</span></label>
   );
-  const stale = () => setPlan(null);
   return (
     <div className="mid-ov" onMouseDown={(e) => e.target === e.currentTarget && !run?.busy && onClose()}>
       <div className="la-form mi-form cv-form ux-form db-form" role="dialog" aria-modal="true" aria-label={BUNDLE_AR.title} data-testid="docs-bundle-dialog">
@@ -115,7 +116,7 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
               <fieldset className="la-row ux-formats" data-testid="docs-bundle-format"><legend className="la-muted">الصيغة</legend>
                 {formats.map((k) => (
                   <label key={k} className={`la-card ux-format${t.format === k ? ' on' : ''}`}>
-                    <input type="radio" name="db-format" checked={t.format === k} onChange={() => { set({ format: k }); stale(); }} />
+                    <input type="radio" name="db-format" checked={t.format === k} onChange={() => set({ format: k })} />
                     <b>{FORMAT_AR[k]}</b><small className="la-muted">{FORMAT_HINT_AR[k]}</small>
                   </label>
                 ))}
@@ -135,15 +136,56 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
               )}
               <p className="la-muted">كل {BUNDLE_PART} وثيقة في جزء مستقل، وفي كل جزء فهرس بالملفات وحالتها.</p>
               <div className="la-row">
-                {!split
-                  ? <button type="button" className="btn-sm primary" data-testid="docs-bundle-count" disabled={plan?.busy || (t.content === 'annexes' && !t.annexes.length)} onClick={count}>{plan?.busy ? 'لحظة…' : 'احسب العدد'}</button>
-                  : <button type="button" className="btn-sm primary" data-testid="docs-bundle-go" disabled={!split.ok.length || (t.content === 'annexes' && !t.annexes.length)} onClick={() => go()}>تنزيل {split.ok.length} وثيقة</button>}
+                {plan?.error && <button type="button" className="btn-sm ghost" onClick={count}>أعد المحاولة</button>}
+                <button type="button" className="btn-sm primary" data-testid="docs-bundle-go" disabled={!split?.ok.length || (t.content === 'annexes' && !t.annexes.length)} onClick={() => go()}>{split ? `تنزيل ${split.ok.length} وثيقة` : 'لحظة…'}</button>
                 <button type="button" className="btn-sm ghost" onClick={onClose}>إغلاق</button>
               </div>
             </div>
+            <Preview rows={split?.ok.length ? split.ok : plan?.rows || []} t={t} options={options} />
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+// المعاينة الحية (المرحلة 3): وثيقة حقيقية لمبادرة من المجموعة نفسها، بالصيغة والمحتوى والبنود المختارة، من documentFor
+// (finalDocument) وdocumentHtml نفسيهما، بعد 300ms من آخر تغيير. الوثيقة تُجلب مرة لكل مبادرة (admin.doc-export) وتُرسم بعدها محليًا
+export const PREVIEW_DELAY = 300;
+function Preview({ rows, t, options }) {
+  const [i, setI] = useState(0);
+  const [view, setView] = useState(null);
+  const docs = useRef(new Map());
+  const n = rows.length;
+  const row = n ? rows[((i % n) + n) % n] : null;
+  const key = JSON.stringify([row?.participant_id, t, options]);
+  useEffect(() => {
+    if (!row) return undefined;
+    let live = true;
+    const h = setTimeout(async () => {
+      try {
+        let x = docs.current.get(row.participant_id);
+        if (!x) {
+          x = await L('admin.doc-export', { participant_id: row.participant_id, preset: 'send', options: {} });
+          if (!x?.success) throw new Error(x?.message || 'تعذّر جلب الوثيقة');
+          docs.current.set(row.participant_id, x);
+        }
+        const [{ documentFor }, { documentHtml }] = await Promise.all([import('../../src/lib/brand/unified-export.js'), import('../../src/lib/brand/doc.js')]);
+        const d = await documentFor(x, row, { format: t.format, content: t.content, options: { ...options, ...viewOptions(t) } });
+        if (live) setView({ html: documentHtml(d.meta, d.body, { embed: true }) });
+      } catch (e) { if (live) setView({ error: e?.message || 'تعذّرت المعاينة' }); }
+    }, PREVIEW_DELAY);
+    return () => { live = false; clearTimeout(h); };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="db-preview" data-testid="docs-bundle-preview">
+      <div className="la-row db-sample">
+        <button type="button" className="btn-sm ghost" disabled={n < 2} onClick={() => setI((x) => x - 1)}>السابق</button>
+        <span className="la-muted" data-testid="docs-bundle-sample">{row ? `عينة ${((i % n) + n) % n + 1} من ${n}: ${row.full_name || '·'}${row.initiative ? ` · ${row.initiative}` : ''}` : 'لا عينة بعد'}</span>
+        <button type="button" className="btn-sm ghost" disabled={n < 2} onClick={() => setI((x) => x + 1)}>التالي</button>
+        <button type="button" className="btn-sm ghost" disabled={n < 2} onClick={() => setI(Math.floor(Math.random() * n))}>عشوائي</button>
+      </div>
+      {view?.error ? <div className="la-err">{view.error}</div> : view?.html ? <iframe className="db-frame" title="معاينة الوثيقة" srcDoc={view.html} sandbox="allow-same-origin" /> : row ? <p className="la-muted">تُجهز المعاينة…</p> : null}
     </div>
   );
 }
