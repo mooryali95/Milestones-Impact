@@ -75,7 +75,7 @@ describe('الجامع غير مفعّل', () => {
   it('النظرة العامة: الزوار الفريدون ومعدل التفاعل «يبدأ مع تفعيل الجامع»', async () => {
     await open('', OFF());
     const cards = [...host.querySelectorAll('.stat-card[data-pending]')].map((c) => c.querySelector('.stat-label').textContent);
-    expect(cards).toEqual(['زوار فريدون يوميًا', 'معدل التفاعل']);
+    expect(cards).toEqual(['متوسط الزوار الفريدين يوميًا', 'معدل التفاعل']);
     expect(host.textContent).not.toMatch(/معدل التفاعل—/);
     // الجملة بحجم السطر الفرعي لا بحجم الرقم الكبير، وبلا تكرار في البطاقة
     for (const c of host.querySelectorAll('.stat-card[data-pending]')) {
@@ -99,7 +99,7 @@ describe('الجامع غير مفعّل', () => {
     expect(host.querySelector('[data-testid="vs-class-pending"]')?.textContent).toBe(V.CLASS_PENDING_NOTE);
   });
   it('التصدير قبل الجامع بلا أبعاد الجامع وحده، وبعده كما هو', () => {
-    const dimsOf = (rows) => new Set(rows.filter((r) => r.section === 'الجمهور والاكتساب').map((r) => r.dim));
+    const dimsOf = (rows) => new Set(rows.filter((r) => r.section === 'الجمهور' || r.section === 'الاكتساب').map((r) => r.dim));
     const off = dimsOf(V.reportRows(OFF(), false)), on = dimsOf(V.reportRows(ON()));
     for (const k of ['browser', 'os', 'country']) { expect(off.has(V.DIM_AR[k])).toBe(false); expect(on.has(V.DIM_AR[k])).toBe(true); }
     expect(off.has(V.DIM_AR.device)).toBe(true);
@@ -116,7 +116,8 @@ describe('الجامع غير مفعّل', () => {
   it('الجمهور: المتصفح والنظام والمدمج والدولة بلا «غير معروف 100%»، والجهاز واللغة كما هما', async () => {
     const t = await open('audience', OFF());
     expect(t.split(V.PENDING_AR).length - 1).toBe(4);
-    expect(t).not.toContain('غير معروف');
+    // داخل اللوحة: «مباشر أو غير معروف» اسم قناة في المرشحات الإضافية فوقها لا صف جمهور
+    expect(host.querySelector('[role="tabpanel"]').textContent).not.toContain('غير معروف');
     expect(t).toContain('جوال');
   });
   it('المحتوى: مدة البقاء والتحويلات، وصفحات الهبوط بلا «تفاعل 0%»', async () => {

@@ -168,7 +168,19 @@ describe('حراس المصدر: لا ترجع ثغرات ل1', () => {
   it('التطبيقان لا يُفهرسان: robots.txt وX-Robots-Tag في المصدر وفي البناء (R14)', () => {
     const leadersRobots = read('leaders-app/public/robots.txt');
     expect(leadersRobots).toMatch(/^User-agent: \*\nDisallow:\n?$/m);
-    expect(leadersRobots).not.toMatch(/^Disallow: \/$/m);   // الزحف مسموح ليرى المحرك noindex
+    // الزحف مسموح ليرى المحرك noindex: مجموعة * بلا حجب. وزواحف التدريب وحدها محجوبة بمجموعاتها (shared/ai-crawlers.json)
+    const star = leadersRobots.split(/\n\s*\n/).find((g) => /^User-agent: \*$/m.test(g));
+    expect(star).not.toMatch(/^Disallow: \/$/m);
+    // كل مجموعة مسماة إما قواعد * نفسها (فلا يفلت زاحف مسموح من حجب يُضاف إلى * لاحقًا) أو حجب تام لزاحف تدريب معلن
+    const starRules = star.split('\n').filter((l) => /^(Allow|Disallow):/.test(l)).join('\n');
+    const training = new Set(JSON.parse(read('shared/ai-crawlers.json')).rows.filter((r) => r.robots === 'disallow').map((r) => r.token));
+    for (const g of leadersRobots.split(/\n\s*\n/)) {
+      const ua = g.match(/^User-agent: (\S+)$/m)?.[1];
+      if (!ua || ua === '*') continue;
+      const rules = g.split('\n').filter((l) => /^(Allow|Disallow):/.test(l)).join('\n');
+      if (training.has(ua)) expect(rules, ua).toBe('Disallow: /');
+      else expect(rules, ua).toBe(starRules);
+    }
     expect(read('admin-app/public/robots.txt')).toMatch(/^User-agent: \*\nDisallow: \/$/m);
     for (const app of ['leaders-app', 'admin-app']) expect(read(`${app}/public/_headers`), app).toMatch(/^\/\*\n {2}X-Robots-Tag: noindex, nofollow$/m);
     for (const out of ['leaders', 'admin']) {

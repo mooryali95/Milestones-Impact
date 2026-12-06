@@ -30,12 +30,34 @@
 1. مؤتمت في `deploy-collect.yml` (بيئة `collect-deploy` تحمل `SUPABASE_SERVICE_ROLE_KEY` وحده، من main): ينشئ KV `SALTS` إن لم يوجد ويربطه وقت التشغيل، ويضع السر
    `SUPABASE_SERVICE_ROLE_KEY` من سر تلك البيئة، و`RATE_PEPPER` من سر بالاسم نفسه إن ضُبط وإلا يولّده مرة واحدة ولا يمسه بعدها،
    كلاهما من stdin بلا طباعة، ثم ينشر ويتحقق من `/_mi/c/health`. يدويًا: الأوامر نفسها بـ `npx wrangler secret put` و`kv namespace create`.
-2. تأكد من مضيفات `routes` و`ALLOWED_ORIGINS` في `wrangler.toml` (مضيف مصفوفة التأثير خاصة)، ثم `npx wrangler deploy`
+2. المضيفات المقيسة ثلاثة: `mi.sunkvalue.com` (mi-home) و`leaders.sunkvalue.com` (mi-leaders) و`matrix.sunkvalue.com` (mi-matrix)، وهي نفسها في `routes` و`ALLOWED_ORIGINS`
+   وفي `HOSTS` بالسكربت و`VISIT_SITE_URLS` بالتقرير (يحرس تطابقها `tests/home/site-collect.test.js`). الجذر `sunkvalue.com` موقع مستقل غير مقيس، ثم `npx wrangler deploy`
    أو شغّل سير `deploy-collect.yml`. الرمز `CLOUDFLARE_API_TOKEN` يحتاج Workers Scripts:Edit وWorkers Routes:Edit على المنطقة، وWorkers KV Storage:Edit للأتمتة.
-3. التحقق: `curl https://sunkvalue.com/_mi/c/health` (أو `GET /_mi/c`) يرد `{"ok":true}`. المسارات `/_mi/c*` فيمر الفرعي بالعامل.
+3. التحقق: `curl https://mi.sunkvalue.com/_mi/c/health` (والمثل على leaders وmatrix) (أو `GET /_mi/c`) يرد `{"ok":true}`. المسارات `/_mi/c*` فيمر الفرعي بالعامل.
    **لا تفعّل Workers Logs ولا Logpush ولا observability لهذا العامل ولا لطلبات المنطقة على `/_mi/c*`:** سجلات الطلبات تحمل
    `cf-connecting-ip`، وتفعيلها يخالف «لا يُخزن أبدًا».
 4. فعّل الإرسال: `collect: '/_mi/c'` في `shared/js/analytics.js` ثم `python3 shared/build-css.py` وأعد بناء `leaders/`.
    قبل ذلك يبقى السكربت على المسار القديم (إدراج anon المباشر). وإن رد الجامع بغير 2xx أو 429 يرجع السكربت إلى المسار القديم.
 5. بعد أسبوع من التفعيل (انتهاء النسخ المخزنة من السكربت): ترحيل لاحق منفصل يسحب إدراج anon من `page_views`
    (`docs/` أو وصف الترحيل 20261130100000 يذكره)، وليس ضمن هذا العمل.
+
+## أحداث السكربت (المرحلة 2، 2026-12-06)
+- السكربت لا يرسل إلا من المضيفات المقيسة الثلاثة (`HOSTS` في `shared/js/analytics.js`)؛ لوحة الإدارة وlocalhost ومعاينات Pages وCI لا ترسل شيئًا.
+- المالك يستثني متصفحه بفتح أي صفحة بـ `?mi_ignore=1` (علم في localStorage لهذا الموقع وحده، بلا كوكي)، و`?mi_ignore=0` يعيده. يُكرر لكل موقع.
+- `engage` حدث واحد لكل مشاهدة عند `pagehide` أو تبدل الشاشة في تطبيق الصفحة الواحدة، ومدته مجموع فترات ظهور الصفحة كلها.
+  لا تحديث ثانٍ للمشاهدة نفسها لأن `analytics_report` يعدّ كل صف engage في توزيع المدة. الحد المعلن: جوال يُغلق التبويب في الخلفية بلا
+  `pagehide` يفقد حدث خروجه، فمعدل التفاعل من الزيارات التي وصل حدثها وحدها.
+- مسار شاشة المصفوفة `/#/tools` يبقى عبر العامل (`cleanPath`)، وأي وسم آخر يُقطع.
+- أحداث التحويل من قائمة مغلقة: `cta_click` و`signup_start` و`contact` و`pricing_view` في `home/assets/program/js/typeform.js`، و`signup_done` في دخول تطبيق القادة.
+- زواحف الذكاء الاصطناعي وسياسة robots من `shared/ai-crawlers.json` وحده: يولّد منه `python3 shared/build-css.py` ملف `ai-agents.js` وكتلة robots.txt في المواقع الثلاثة.
+
+## ما لا تتضمنه اللوحة عمدًا
+الحد الأدنى في الخصوصية قرار دائم، فهذه خارج النطاق ولا تُضاف بلا قرار صريح من المالك:
+- إعادة تشغيل الجلسات وخرائط الحرارة.
+- مسارات المستخدم وملفات الزوار.
+- المدينة أو المنطقة (الدولة وحدها).
+- استعلامات المُحيل الخام (الأصل والمسار وحدهما).
+- تخزين IP أو UA أو ASN.
+- الربط عبر الأيام (ملح يومي يُتلف).
+- مديرو الوسوم من طرف ثالث.
+- أداة تحليلات ثانية تعمل بالتوازي.

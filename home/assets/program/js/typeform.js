@@ -91,6 +91,22 @@
   window.MIContact = { send: postContact, loadTurnstile, fnUrl, fnHeaders };
 
   // ──────────────────────────────────────────────
+  // 📈 أحداث التحويل في قياس الزيارات (analytics.js، قائمة مغلقة بلا أي بيانات من النموذج)
+  // ──────────────────────────────────────────────
+  // نقطة واحدة لكل حدث في الموقع الرئيسي: cta_click نقر زر دعوة أو رابط التسجيل في منصة القادة، signup_start فتح النموذج،
+  // contact إرسال النموذج بنجاح، pricing_view تحميل صفحة الأسعار. غياب السكربت (مضيف غير مقيس، DNT) لا يغير شيئًا.
+  const track = (name) => { try { if (typeof window.miTrackEvent === 'function') window.miTrackEvent(name); } catch (e) { /* لا شيء */ } };
+  document.addEventListener('click', (e) => {
+    const el = e.target && e.target.closest && e.target.closest('[onclick*="openTypeform"], a[href*="leaders.sunkvalue.com"], [data-cta]');
+    if (el) track('cta_click');
+  }, { capture: true, passive: true });
+  if (/\/pricing(\.html)?$/.test(location.pathname)) {
+    // analytics.js يُحمَّل defer كهذا الملف، فيُنادى بعد تحميل الصفحة حين تكون الدالة معرّفة
+    if (document.readyState === 'complete') track('pricing_view');
+    else window.addEventListener('load', () => track('pricing_view'), { once: true });
+  }
+
+  // ──────────────────────────────────────────────
   // 🎯 DOM References
   // ──────────────────────────────────────────────
   const tfModal    = document.getElementById('tfModal');
@@ -148,6 +164,7 @@
   // ──────────────────────────────────────────────
   window.openTypeform = function(presetInterest) {
     opener = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+    track('signup_start');
     tfModal.classList.add('open');
     document.body.style.overflow = 'hidden';
     currentStep = 0;
@@ -377,6 +394,7 @@
     };
 
     await postContact(payload, { captcha: formData.captcha });
+    track('contact');
     formData.captcha = '';
     return true;
   }

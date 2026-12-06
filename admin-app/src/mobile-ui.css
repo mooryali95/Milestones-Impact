@@ -318,4 +318,14 @@
     :root[data-mobile-ui="on"] .dash-body .today-pulse-wrap { background-color: var(--adm-dk-surface); background-image: linear-gradient(to left, var(--adm-dk-surface) 30%, rgba(var(--rgb-brand-graphite), 0)), linear-gradient(to right, var(--adm-dk-surface) 30%, rgba(var(--rgb-brand-graphite), 0)), radial-gradient(farthest-side at 0 50%, rgba(var(--rgb-brand-mist), .16), rgba(var(--rgb-brand-mist), 0)), radial-gradient(farthest-side at 100% 50%, rgba(var(--rgb-brand-mist), .16), rgba(var(--rgb-brand-mist), 0)); }
   }
   /* </phone-dark> */
+
+  /* زيارات الموقع (المرحلة 2، 2026-12-06): الصفوف تلتف بلا تمرير أفقي، والتبويبات شريط واحد يتمرر ويستقر النشط، والمرشحات
+     مطوية خلف «المرشحات (n)» بسطر ملخص ثابت، وأول بطاقة بعرض العمودين حين عدد البطاقات فردي، وأعمدة جدول البوتات بعد الثالث تُطوى */
+  :root[data-mobile-ui="on"] .vs-list li { flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; gap: var(--adm-gap-s); }
+  :root[data-mobile-ui="on"] .vs-tabs { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  :root[data-mobile-ui="on"] .vs-tabs > button { flex: 0 0 auto; scroll-snap-align: center; min-height: var(--adm-tap); }
+  :root[data-mobile-ui="on"] .vs-phone-filters { position: sticky; top: 0; z-index: 2; background: var(--brand-white); padding-block: var(--adm-gap-s); inline-size: 100%; }
+  :root[data-mobile-ui="on"] .vs-phone-sheet { flex-basis: 100%; flex-direction: column; align-items: stretch; }
+  :root[data-mobile-ui="on"] .vs-stats .stat-card:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+  :root[data-mobile-ui="on"] .vs-bots th:nth-child(n+4), :root[data-mobile-ui="on"] .vs-bots td:nth-child(n+4) { display: none; }
 }
