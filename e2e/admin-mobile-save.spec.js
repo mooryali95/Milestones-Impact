@@ -248,8 +248,8 @@ test.describe('هاتف 390×844: الكثافة', () => {
   test('نموذج الجهة يبدأ بالأساسيات والنادرة مطوية بملخصها', async ({ page }) => {
     await openOrg(page, { flag: true });
     const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
-    const heads = await f.locator('.of-body > .of-sec h4').allTextContents();
-    expect(heads.slice(0, 3)).toEqual(['بيانات الجهة', 'منسق الجهة', 'الدعوة والانتساب']);
+    // allTextContents لا ينتظر: قبل أن يرسم النموذج تعود قائمة فارغة، فالقراءة بالاستطلاع
+    await expect.poll(async () => (await f.locator('.of-body > .of-sec h4').allTextContents()).slice(0, 3)).toEqual(['بيانات الجهة', 'منسق الجهة', 'الدعوة والانتساب']);
     const contract = f.locator('.of-fold', { hasText: 'العقد والقيمة' });
     await expect(contract).not.toHaveAttribute('open', '');
     await expect(contract.locator(':scope > summary')).toContainText('السعر المعلن');
@@ -270,7 +270,7 @@ test.describe('حاسب 1440×900: الكثافة', () => {
     await expect(page.locator('.ctx-more')).toHaveCount(0);
     await expect(page.locator('.la-org-edit')).toHaveCount(0);
     await expect(f.locator('.of-fold')).toHaveCount(0);
-    expect((await f.locator('.of-body > .of-sec h4').allTextContents()).slice(0, 2)).toEqual(['بيانات الجهة', 'الهوية']);
+    await expect.poll(async () => (await f.locator('.of-body > .of-sec h4').allTextContents()).slice(0, 2)).toEqual(['بيانات الجهة', 'الهوية']);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/p5-orgform-1440x900.png` });
   });
 });
@@ -322,7 +322,7 @@ test.describe('هاتف 390×844 بلا علم: الواجهة القديمة', 
     expect(await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBeNull();
     const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
     await expect(f).toBeVisible();
-    expect((await f.locator('.of-body > .of-sec h4').allTextContents()).slice(0, 2)).toEqual(['بيانات الجهة', 'الهوية']);
+    await expect.poll(async () => (await f.locator('.of-body > .of-sec h4').allTextContents()).slice(0, 2)).toEqual(['بيانات الجهة', 'الهوية']);
     await expect(f.locator('.of-fold')).toHaveCount(0);
     await expect(f.getByText('بداية العقد')).toBeVisible();
     // الرجوع كما كان بلا علم: فتح النافذة لا يضيف قيدًا في سجل المتصفح
