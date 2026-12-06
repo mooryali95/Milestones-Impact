@@ -37,3 +37,8 @@ export function ecoToolApps(apps, found, links, from, eligible, granted) {
     return { key: a.key, name: a.name, about: a.about, url: a.url, latin: a.latin === true, gate: a.gate, open, cross: open && a.sso === true && a.gate !== 'home' };
   });
 }
+
+// إثبات هوية القادم من أداة إلى القادة (المرحلة 3 من علاج التباس الهوية، قرار المالك 2026-12-06): نص معتم قصير العمر
+// يصدره الخادم لصاحب جلسة الأداة ويحمله رابط القادة بعد #. للمقارنة وتعبئة حقل البريد وحدهما: لا يُدخل أحدًا ولا يُخزَّن.
+export const ECO_PROOF_RE = /^[A-Za-z0-9_-]{40,600}$/;
+export const ECO_PROOF_TTL_MS = 10 * 60 * 1000;

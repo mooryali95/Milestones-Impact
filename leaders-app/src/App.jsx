@@ -12,7 +12,7 @@ import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react
 import { OPEN_BOOK } from './guide-reply.js';
 import Ico from './Ico.jsx';
 import { flagsOf, shownView } from './features.js';
-import { bootPreload, call, session, setExpiredHandler } from './api.js';
+import { bootPreload, call, session, setExpiredHandler, signOut } from './api.js';
 import { askSignOut } from './SignOutDialog.jsx';
 import { clearHallPending } from './hall-pending.js';
 import { onEcoNotice, takeEcoNotice } from './eco-ask.js';
@@ -64,6 +64,8 @@ const Katon = lazyView(() => import('./screens/Katon.jsx'));
 const HallScreen = lazyView(() => import('./screens/Hall.jsx'));
 import TopBar from './TopBar.jsx';
 import LiveTour, { captureDemoLink, DemoConflict, demoPending, dropDemoLink, tourMode } from './LiveTour.jsx';
+import { EcoFromConflict } from './LiveTour.jsx';
+import { askEcoFrom, ECO_FROM_TEXT, ecoFromPending } from './eco-from.js';
 import { captureTryLink, TRY_GONE, TryLinkAsk, TryLinkGone } from './TryLink.jsx';
 import DemoBar from './DemoBar.jsx';
 const Legal = lazyView(() => import('./screens/Legal.jsx'));
@@ -533,6 +535,13 @@ function Participant() {
   }, []);
   useEffect(() => { if (!ecoNote) return undefined; const t = setTimeout(() => setEcoNote(''), 4000); return () => clearTimeout(t); }, [ecoNote]);
   const ecoDoor = useRef(null);
+  // القادم من أداة بإثبات هويته (eco-from.js): يُسأل مرة بعد الإقلاع. حساب غير الداخل: يُعرض الخيار. بلا جلسة: يُعبأ حقل البريد
+  const [ecoFrom, setEcoFrom] = useState(null);
+  const [ecoMail, setEcoMail] = useState('');
+  useEffect(() => {
+    if (booting || !ecoFromPending()) return;
+    askEcoFrom(!!me).then((r) => { if (r?.conflict) setEcoFrom(r.conflict); else if (r?.prefill) setEcoMail(r.prefill); });
+  }, [booting]);
   const isDemo = !!me?.participant?.is_demo;
   useEffect(() => {
     setEco(null); setEcoOpen(false);
@@ -601,6 +610,16 @@ function Participant() {
     bootPreload.set(null);
   };
   resetUserRef.current = resetUser;
+  // «أكمل بحساب المصدر»: خروج من هذا الحساب هنا، ثم دخول القادة المعتاد وبريد المصدر معبأ. لا دخول بالإثبات نفسه
+  const ecoSwitch = async () => {
+    const email = ecoFrom;
+    setEcoFrom(null);
+    await signOut('participant');
+    try { localStorage.removeItem(LOGO_KEY); } catch { /* لا شيء محفوظ */ }
+    clearHallPending();
+    resetUser();
+    setEcoMail(email || '');
+  };
   const logout = async () => {
     if (!(await askSignOut('participant'))) return;
     try { localStorage.removeItem(LOGO_KEY); } catch { /* لا شيء محفوظ */ }
@@ -670,7 +689,7 @@ function Participant() {
     </div>
   );
   else if (!me && scanning) screen = <div className="center-load"><div className="spinner" aria-label="جارٍ حفظ المسح" /></div>;
-  else if (!me) screen = <SignIn onSignedIn={accept} initialError={verifyError || signInNote(checkin)} />;
+  else if (!me) screen = <SignIn onSignedIn={accept} initialError={verifyError || signInNote(checkin)} initialEmail={ecoMail} />;
   // D18: من لم يوافق قط يوافق مرة، ومن وافق قبل آخر نسخة جوهرية يرى ما تغيّر ويوافق أو يؤجل (الحالة من الخادم)
   else if (consentNeed === 'first' && !me.participant.is_demo) screen = <Consent consent={me.participant.consent} onAccepted={accept} />;
   // الحضور قبل تجديد الموافقة القابل للتأجيل (W1): من في القاعة يُسجَّل أولًا، ويرى التجديد بعده
@@ -742,6 +761,7 @@ function Participant() {
       </main>
       <footer className={`foot${navItems.length ? ' with-tabbar' : ''}`}>© Milestone Impact <LegalLink /></footer>
       {!booting && tourMode(me, demo) === 'conflict' && <DemoConflict onSignOut={logout} onDismiss={() => { dropDemoLink(); setDemo(false); }} />}
+      {!booting && me && ecoFrom && tourMode(me, demo) !== 'conflict' && <EcoFromConflict text={ECO_FROM_TEXT} mine={me.participant.email} email={ecoFrom} onStay={() => setEcoFrom(null)} onSwitch={ecoSwitch} />}
       {!booting && tourMode(me, demo) === 'tour' && <LiveTour me={me} onAccept={(r) => { accept(r); setDemo(true); }} onGo={go} />}
       {navItems.length > 0 && <Nav className="tabbar" items={navItems} view={navView} onGo={onNav} />}
     </>

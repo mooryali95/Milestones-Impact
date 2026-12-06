@@ -29,9 +29,11 @@ const ConsentNote = ({ action }) => (
 // تحويل «إتمام التسجيل» في قياس الزيارات: نداء واحد، وغياب السكربت (اختبار، أو حجب) لا يكسر شيئًا
 const trackSignupDone = () => { try { window.miTrackEvent?.('signup_done'); } catch { /* القياس لا يُسقط الدخول */ } };
 
-export default function SignIn({ onSignedIn, initialError, pendingLink }) {
+export default function SignIn({ onSignedIn, initialError, pendingLink, initialEmail }) {
   const [step, setStep] = useState(pendingLink?.needsName ? 'name' : 'email');   // email | code | name | google
-  const [email, setEmail] = useState(pendingLink?.email || '');
+  const [email, setEmail] = useState(pendingLink?.email || initialEmail || '');
+  // بريد القادم من أداة (eco-from.js) قد يصل بعد الرسم: يُعبأ به الحقل ما دام فارغًا ولم يبدأ صاحبه خطوة
+  useEffect(() => { if (initialEmail) setEmail((v) => v || initialEmail); }, [initialEmail]);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [sponsor, setSponsor] = useState('');

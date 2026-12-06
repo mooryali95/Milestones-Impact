@@ -4,11 +4,11 @@
 // الانضمام باختيار صاحب الحساب، والبريد من جلسته لا من المتصفح. لا يُنسخ من بياناته شيء: دوال public.eco_* تكتب معرّفات
 // الربط وحدها (ترحيل 20261201510000). الاستحقاق لا يُخزَّن: يُشتق من حالته في البرنامج وقت السؤال.
 // قبل الترحيل لا توجد الدوال: ready:false فلا يظهر معيّن البوابة لأحد ولا يفشل شيء. والحساب التجريبي خارج المنظومة.
-import { audit, db, Fail, hash, randomToken } from './core.ts';
+import { audit, CONFIG, db, Fail, hash, randomToken } from './core.ts';
 import { approvalOf, inProgram, normalizeEmail } from './logic.js';
 import { participantByEmail } from './account-emails.ts';
 import { listed } from './counting.ts';
-import { ecoEntitled, ecoHopOpen, ecoLinks, ecoTicketKey, ecoToolApps, ECO_CHALLENGE_RE, ECO_TICKET_RE, ECO_TOKEN_RE, ECO_VERIFIER_RE } from './eco.js';
+import { ecoEntitled, ecoHopOpen, ecoLinks, ecoTicketKey, ecoToolApps, ECO_CHALLENGE_RE, ECO_PROOF_RE, ECO_PROOF_TTL_MS, ECO_TICKET_RE, ECO_TOKEN_RE, ECO_VERIFIER_RE } from './eco.js';
 import { SITES } from '../_shared/sites.js';
 
 type Body = Record<string, any>;
@@ -223,7 +223,9 @@ export async function toolState(b: Body) {
   if (!u) return NO_TOOL;
   const { data, error } = await pub().rpc('eco_member_state', { p_email: u.email });
   if (error) return NO_TOOL;
-  return toolShape(data, String(b.from), await toolAccount(u.email), await grantsOf(u.email));
+  // proof: إثبات هوية صاحب الجلسة لرابط القادة (sealProof). إن تعذّر صنعه لا يأتي، والرابط يبقى عاديًا كما كان
+  const proof = await sealProof(u.email, String(b.from)).catch(() => null);
+  return { ...toolShape(data, String(b.from), await toolAccount(u.email), await grantsOf(u.email)), ...(proof ? { proof } : {}) };
 }
 
 export async function toolJoin(b: Body) {
@@ -244,4 +246,46 @@ export async function toolTicket(b: Body, hop: Set<string> = ECO_HOP) {
   const from = String(b.from), app = String(b.app || '');
   if (!ECO_REDEEM[app] || app === from) throw new Fail('أداة غير معروفة', 400, 'invalid');
   return issueTicket(u.email, app, b, async () => (await toolAccount(u.email)).eligible, ['system', u.email], { app, from }, hop);
+}
+
+// ── القادة وجهة (المرحلة 3 من علاج التباس الهوية، قرار المالك 2026-12-06) ──
+// القادة لا يُدخل بتذكرة من أداة أبدًا. الأداة تحمل إلى رابطه إثباتًا معتمًا (AES-GCM بمفتاح مشتق من ملح الخادم) فيه بريد
+// صاحب جلستها ووقت انتهائه (عشر دقائق) واسم الأداة. لا يُخزَّن ولا يُحرق: لا يفتح شيئًا، فإعادته لا تضر.
+// يُقرأ بطريقين: بلا جلسة (from) يُعاد البريد لحامله ليُعبأ به حقل الدخول المعتاد، وبجلسة مشارك (fromMe) يُقارن بحسابه.
+// أي نقص (شكل، انتهاء، عبث، مفتاح) جوابه واحد: known:false، فيبقى القادة كما هو بلا كلمة.
+const b64u = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (t: string) => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+async function proofKey(): Promise<CryptoKey> {
+  const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('eco-proof:' + CONFIG.pepper));
+  return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+export async function sealProof(email: string, from: string, now = Date.now()): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const body = new TextEncoder().encode(JSON.stringify({ e: email, f: from, x: now + ECO_PROOF_TTL_MS }));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await proofKey(), body));
+  const out = new Uint8Array(iv.length + ct.length);
+  out.set(iv); out.set(ct, iv.length);
+  return b64u(out);
+}
+export async function openProof(token: unknown, now = Date.now()): Promise<{ email: string; from: string } | null> {
+  if (typeof token !== 'string' || !ECO_PROOF_RE.test(token)) return null;
+  try {
+    const all = unb64u(token);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, await proofKey(), all.slice(12));
+    const v = JSON.parse(new TextDecoder().decode(plain));
+    if (typeof v?.e !== 'string' || !v.e || typeof v.f !== 'string' || !ECO_REDEEM[v.f] || typeof v.x !== 'number' || v.x <= now || v.x > now + ECO_PROOF_TTL_MS) return null;
+    return { email: normalizeEmail(v.e), from: v.f };
+  } catch { return null; }
+}
+export async function from(b: Body) {
+  const pr = await openProof(b.proof);
+  return pr ? { success: true, known: true, email: pr.email, from: pr.from } : UNKNOWN;
+}
+// same: الإثبات لحساب المشارك الداخل نفسه (ببريده أو ببريده البديل). وإن اختلفا يُعاد بريد الإثبات لحامله ليُعرض عليه الخيار
+export async function fromMe(p: any, b: Body) {
+  const pr = await openProof(b.proof);
+  if (!pr) return UNKNOWN;
+  if (p?.email && normalizeEmail(p.email) === pr.email) return { success: true, known: true, same: true };
+  const other = p?.is_demo ? null : await participantByEmail(pr.email, 'id, status', listed);
+  return other && String(other.id) === String(p?.id) ? { success: true, known: true, same: true } : { success: true, known: true, same: false, email: pr.email, from: pr.from };
 }

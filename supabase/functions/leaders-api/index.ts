@@ -119,6 +119,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
   // لمن التذكرة؟ تسأله الوجهة بتذكرتها وجلستها القائمة، ولا تُحرق التذكرة (eco.ts · whose)
   'eco.whose': (b) => ECO.whose(b),
   'eco.origin': (b) => ECO.origin(b),
+  // القادم من أداة إلى القادة: إثبات هوية معتم للمقارنة وتعبئة البريد وحدهما، لا دخول به (eco.ts · from)
+  'eco.from': (b) => ECO.from(b),
   // من داخل أداة: الإثبات جلسة دخولها نفسها، يتحقق منها الخادم (eco.ts · toolUser)
   'eco.tool.state': (b) => ECO.toolState(b),
   'eco.tool.join': (b) => ECO.toolJoin(b),
@@ -245,7 +247,7 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
 // ما لا يحتاج حقًا: الحساب والملف والدفع نفسه. القياس المبدئي بحقه، وكل ما سواه بحق البرنامج
 const PAY_FREE = new Set(['me', 'org.logo', 'me.sponsor-code', 'org.visibility', 'logout', 'sessions.list', 'sessions.revoke', 'profile.save', 'profile.confirm-name',
   'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'me.erase-request', 'upload.url', 'cv.attach', 'passkey.register-options', 'passkey.register-verify', 'passkey.list', 'passkey.remove', 'passkey.dismiss', 'pay.access', 'pay.checkout', 'sponsor.request', 'sponsor.cancel', 'me.switch',
-  'sus.state', 'sus.submit', 'eco.state', 'eco.join', 'eco.leave', 'eco.ticket', 'public.state', 'public.set', 'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'demo.set-level', 'ratings.pending', 'consent.accept', 'org.share-consent',
+  'sus.state', 'sus.submit', 'eco.state', 'eco.join', 'eco.leave', 'eco.ticket', 'eco.from.me', 'public.state', 'public.set', 'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'demo.set-level', 'ratings.pending', 'consent.accept', 'org.share-consent',
   // الحضور في القاعة لا تمنعه بوابة الدفع (W1): من حضر حضر، وحقه في البرنامج يُسوّى في مكانه. وworkshop.scan مفتوح أصلًا
   'workshop.checkin']);
 // حساب العرض لا يُرسل بريدًا لأحد ولا يشغل خبيرًا حقيقيًا ولا يفتح دفعًا: هذه الإجراءات له مغلقة
@@ -255,7 +257,7 @@ const DEMO_BLOCKED = new Set(['guide.ask', 'experts.choose', 'rater.invite', 'f3
   'hall.join', 'hall.hand', 'hall.pick', 'upload.url', 'cv.attach', 'passkey.register-options', 'passkey.register-verify', 'passkey.remove', 'me.switch', 'me.erase-request',
   'workshop.join', 'me.sponsor-code', 'f360.start', 'capstone.share-create', 'public.set', 'eco.join', 'eco.leave', 'eco.ticket', 'agreement.invite']);
 // وما سواه مفتوح لحساب العرض بقرار لا بسهو: كل فعل في DEMO_BLOCKED أو هنا (program_gate_test.ts)
-const DEMO_OPEN = new Set(['track.seen', 'guide.state', 'guide.clear', 'guide.confirm', 'me', 'sus.state', 'sus.submit', 'eco.state', 'org.logo', 'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'pay.access', 'sponsor.cancel', 'org.visibility',
+const DEMO_OPEN = new Set(['track.seen', 'guide.state', 'guide.clear', 'guide.confirm', 'me', 'sus.state', 'sus.submit', 'eco.state', 'eco.from.me', 'org.logo', 'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'pay.access', 'sponsor.cancel', 'org.visibility',
   'consent.accept', 'org.share-consent', 'ratings.pending', 'experts.suggest', 'ratings.submit', 'katon.mine', 'katon.answer', 'hall.state', 'peer.list', 'peer.ask',
   'peer.answer', 'peer.close', 'demo.fill-profile', 'demo.fill-assessment', 'demo.skip-stage', 'demo.open-all', 'demo.certificate-preview', 'demo.restart', 'demo.set-level', 'logout', 'sessions.list', 'sessions.revoke', 'profile.save', 'profile.confirm-name',
   'assessment.get', 'assessment.answer', 'assessment.submit', 'requirement.update', 'passkey.list', 'passkey.dismiss', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.preview',
@@ -273,7 +275,7 @@ const GATE_ACCOUNT = new Set(['me', 'org.logo', 'logout', 'sessions.list', 'sess
   'me.privacy', 'me.notice-ack', 'me.nudge-seen', 'me.messages', 'me.messages-read', 'me.mail-prefs', 'me.export', 'me.erase-request', 'passkey.register-options', 'passkey.register-verify', 'passkey.list', 'passkey.remove', 'passkey.dismiss',
   'consent.accept', 'org.share-consent', 'org.visibility', 'me.switch', 'pay.access', 'sponsor.cancel', 'sus.state', 'sus.submit',
   // المنظومة للحساب: يدخلها ويخرج منها متى شاء، واستحقاق أدواتها يُشتق من حالته في البرنامج (eco.ts)
-  'eco.state', 'eco.join', 'eco.leave', 'eco.ticket',
+  'eco.state', 'eco.join', 'eco.leave', 'eco.ticket', 'eco.from.me',
   // صفحة القائد للحساب: يوقفها المنسحب متى شاء، وفتحها مشروط باعتماد الوثيقة داخل set
   'public.state', 'public.set']);
 // داخل البرنامج قبل الاعتماد وبعده: الملف والقياس المبدئي والدفع والرعاية، ودعوة المدير للتقدير القبلي (impact)،
@@ -360,6 +362,7 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   'eco.join': (p, b) => ECO.join(p, b),
   'eco.leave': (p) => ECO.leave(p),
   'eco.ticket': (p, b) => ECO.ticket(p, b),
+  'eco.from.me': (p, b) => ECO.fromMe(p, b),
   'org.logo': (p) => P.orgLogo(p),
   'me.sponsor-code': (p, b, _s, ctx) => P.sponsorCode(p, b, ctx),
   'me.privacy': (p) => PV.state(p),

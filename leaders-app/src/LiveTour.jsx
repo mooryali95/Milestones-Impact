@@ -61,6 +61,22 @@ export function DemoConflict({ onSignOut, onDismiss }) {
   );
 }
 
+// القادم من أداة بحساب غير الحساب الداخل هنا (eco-from.js): بالقالب نفسه، والبقاء هو الزر الأول والافتراضي
+export function EcoFromConflict({ text, mine, email, onStay, onSwitch }) {
+  return (
+    <aside className="tour" role="region" aria-label={text.title}>
+      <div className="tour-body">
+        <h2>{text.title}</h2>
+        <p>{text.here} <bdi dir="ltr">{mine}</bdi>، {text.there} <bdi dir="ltr">{email}</bdi>. {text.hint}</p>
+      </div>
+      <div className="tour-actions">
+        <button type="button" className="btn" onClick={onStay}>{text.stay}</button>
+        <button type="button" className="btn ghost" onClick={onSwitch}>{text.go}</button>
+      </div>
+    </aside>
+  );
+}
+
 // يُعلم الشاشات المفتوحة بأن بيانات الجولة تغيّرت (مثل طلب أقران جديد) لتعيد التحميل
 export const TOUR_REFRESH = 'mi-tour-refresh';
 
