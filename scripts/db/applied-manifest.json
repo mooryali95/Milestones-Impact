@@ -267,6 +267,7 @@
     "20261205190000_planner_transfer_origin_fix": "45afaaa6a7ce161eb941ca0fdbdf63232660203640c81f16c26325d2b30edf9a",
     "20261205200000_leaders_initiative_approval_override": "7bdfc8280c1c23455bfec16e919e1fc12d31b5406ce33081ea7a6d904668c503",
     "20261206100000_leaders_judging_panel": "ec204ab0d31b0a85bd27497cf51e037313fb2a76caa57eb6ff1ac596dadbdbd3",
-    "20261206110000_leaders_participant_email_normalized": "cf4c0142857cea87d9d8092bb22a0d48fa3d6dc05ff84c0860cf6c373b436240"
+    "20261206110000_leaders_participant_email_normalized": "cf4c0142857cea87d9d8092bb22a0d48fa3d6dc05ff84c0860cf6c373b436240",
+    "20261206130000_ecosystem_ticket_owner": "ecbf81bb0e5e6fec9afd25f40ce2d7afa955c30b3da0933bdb47cd0dc5855bbf"
   }
 }
