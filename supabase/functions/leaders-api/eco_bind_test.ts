@@ -354,3 +354,40 @@ Deno.test('eco.whose: المربوطة تُسأل بسرها وحده، ووجه
     assertEquals(await ECO.whose({ app: 'sspdf', ticket: t.ticket, access_token: OTHER }, OPEN), UNKNOWN);
   } finally { restore(); }
 });
+
+// ── القادة وجهة (المرحلة 3 من علاج التباس الهوية): إثبات معتم للمقارنة وتعبئة البريد وحدهما ──
+Deno.test('eco.from: الإثبات معتم لا يُقرأ منه البريد، ويُفتح في مهلته وحدها، وأي عبث جوابه واحد', async () => {
+  const { ECO_PROOF_RE, ECO_PROOF_TTL_MS } = await import('./eco.js');
+  const now = Date.now();
+  const pr = await ECO.sealProof('a@x.sa', 'sspdf', now);
+  assert(ECO_PROOF_RE.test(pr));
+  assert(!pr.includes('a@x') && !atob(pr.replace(/-/g, '+').replace(/_/g, '/')).includes('a@x.sa'), 'البريد لا يظهر في الإثبات');
+  assert(pr !== await ECO.sealProof('a@x.sa', 'sspdf', now), 'كل إثبات فريد');
+  assertEquals(await ECO.openProof(pr, now + 1000), { email: 'a@x.sa', from: 'sspdf' });
+  assertEquals(await ECO.from({ proof: pr }), { success: true, known: true, email: 'a@x.sa', from: 'sspdf' });
+  assertEquals(await ECO.openProof(pr, now + ECO_PROOF_TTL_MS + 1), null);
+  const bent = pr.slice(0, -2) + (pr.endsWith('AA') ? 'BB' : 'AA');
+  for (const bad of [bent, pr.slice(4), '', 'x', null, undefined, 7, pr + '=']) assertEquals(await ECO.from({ proof: bad }), UNKNOWN);
+  // أداة غير معروفة أو القادة نفسه مصدرًا: لا يُفتح
+  assertEquals(await ECO.openProof(await ECO.sealProof('a@x.sa', 'leaders', now), now), null);
+  assertEquals(await ECO.openProof(await ECO.sealProof('a@x.sa', 'nope', now), now), null);
+});
+
+Deno.test('eco.from.me: الحساب نفسه same بلا بريد في الرد، ولغيره يُعاد بريد الإثبات، والفاسد جوابه واحد', opts, async () => {
+  const restore = install();
+  try {
+    const pr = await ECO.sealProof('a@x.sa', 'planner');
+    assertEquals(await ECO.fromMe({ id: 'p1', email: 'A@X.sa' }, { proof: pr }), { success: true, known: true, same: true });
+    assertEquals(await ECO.fromMe({ id: 'demo', email: 'b@x.sa', is_demo: true }, { proof: pr }), { success: true, known: true, same: false, email: 'a@x.sa', from: 'planner' });
+    assertEquals(await ECO.fromMe({ id: 'p1', email: 'a@x.sa' }, { proof: 'x' }), UNKNOWN);
+  } finally { restore(); }
+});
+
+Deno.test('eco.tool.state: يحمل إثبات صاحب الجلسة لرابط القادة، وبلا جلسة لا إثبات', opts, async () => {
+  const restore = install();
+  try {
+    const s: any = await ECO.toolState({ from: 'sspdf', access_token: TOKEN });
+    assertEquals(await ECO.openProof(s.proof), { email: 'a@x.sa', from: 'sspdf' });
+    assertEquals('proof' in (await ECO.toolState({ from: 'sspdf', access_token: 'x' }) as any), false);
+  } finally { restore(); }
+});

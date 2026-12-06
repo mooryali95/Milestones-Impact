@@ -46,6 +46,14 @@ export const hubVisible = (s) => !!s && s.success === true && s.ready === true &
 
 // الحال تُعاد مرة. الانضمام بمهلة وبلا إعادة.
 export const hubState = (client, opts) => post(client, "eco.tool.state", {}, opts, 2);
+
+// رابط القادة يحمل إثبات هوية صاحب الجلسة بعد # (المرحلة 3 من علاج التباس الهوية): نص معتم يصدره الخادم مع الحال (proof)،
+// يقارن به القادة حسابه الداخل ويعبئ به حقل دخوله، ولا يُدخل أحدًا. لمصدر الهوية وحده (gate: home)، وبلا إثبات الرابط كما كان.
+// عمره عشر دقائق في الخادم، فيُجدَّد عند فتح اللوحة إن مضى عليه ECO_PROOF_FRESH_MS.
+export const ECO_PROOF_RE = /^[A-Za-z0-9_-]{40,600}$/;
+export const ECO_PROOF_FRESH_MS = 5 * 60 * 1000;
+export const homeHref = (a, proof) => (a && a.gate === "home" && typeof proof === "string" && ECO_PROOF_RE.test(proof) && /^https:\/\/[^/#?\s]+/.test(String(a.url || ""))
+  ? String(a.url).replace(/#.*$/, "") + "#eco-from=" + proof : a?.url);
 export const hubJoin = (client, opts) => post(client, "eco.tool.join", {}, opts);
 
 // العبور (المرحلة 5أ): يُفتح التبويب في لحظة الضغط نفسها على الوجهة مباشرة بطلب عبور «#eco-go=<هذه الأداة>» وبلا تذكرة.
@@ -217,7 +225,7 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
     text.appendChild(el(doc, "small", "eco-sub", state));
     b.appendChild(text);
     if (act && !a.cross) {
-      b.setAttribute("href", a.url); b.setAttribute("target", "_blank"); b.setAttribute("rel", "noopener noreferrer");
+      b.setAttribute("href", homeHref(a, eco?.proof)); b.setAttribute("target", "_blank"); b.setAttribute("rel", "noopener noreferrer");
       b.addEventListener("click", () => close(false));
     } else if (act) {
       b.type = "button";
@@ -289,7 +297,18 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
     } catch { /* بيئة بلا قياس */ }
   };
   const onSize = () => { if (shown()) place(); };
+  // إثبات رابط القادة يُجدَّد في الخلفية عند الفتح إن قدُم، ويُبدَّل عنوان الصف في مكانه بلا إعادة رسم
+  const freshen = async () => {
+    const now = Date.now();
+    if (!eco?.proof || now - proofAt < ECO_PROOF_FRESH_MS) return;
+    proofAt = now;
+    const s = await hubState(client, opts);
+    if (gone || !eco || !hubVisible(s) || !s.proof) return;
+    eco.proof = s.proof;
+    for (const a of eco.apps || []) if (a.gate === "home") panel?.querySelector('a.eco-row[data-key="' + a.key + '"]')?.setAttribute("href", homeHref(a, s.proof));
+  };
   const open = () => {
+    freshen();
     settle(); render();
     panel.classList.add("show"); btn.setAttribute("aria-expanded", "true");
     place(true);
@@ -338,7 +357,7 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
     for (const n of [btn, panel, live]) if (n) n.remove();
     btn = null; panel = null; live = null; eco = null;
   };
-  let uid = null, mail = "";
+  let uid = null, mail = "", proofAt = 0;
   const remember = () => { if (uid) _last = { uid, eco }; };
   // تعذّر السؤال يُسأل بعده مرة حين يعود الاتصال أو تعود الصفحة إلى الواجهة
   const again = () => { if (retry && !gone && doc.visibilityState !== "hidden") { retry = false; refresh(); } };
@@ -354,7 +373,7 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
       return !!btn;
     }
     if (!hubVisible(s)) { if (uid && _last?.uid === uid) _last = null; hide(); return false; }
-    eco = s; remember(); show();
+    eco = s; proofAt = Date.now(); remember(); show();
     return true;
   }
   win?.addEventListener?.("online", again); doc.addEventListener("visibilitychange", again);

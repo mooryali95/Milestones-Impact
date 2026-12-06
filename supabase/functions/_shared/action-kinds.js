@@ -12,11 +12,11 @@
 // ما يسجّل اطلاعًا (قراءة الكتاب، فتح ملف مشارك، شهادة التحقق) ليس هنا، فإعادته تكرر سجله
 export const LEADERS_READS = new Set([
   // مفتوحة (بلا جلسة)
-  'system.ping', 'org.info', 'eco.tool.state', 'eco.origin', 'eco.whose', 'rater.get', 'sponsor.get', 'outcome.get', 'agreement.get', 'offer.get',
+  'system.ping', 'org.info', 'eco.tool.state', 'eco.origin', 'eco.whose', 'eco.from', 'rater.get', 'sponsor.get', 'outcome.get', 'agreement.get', 'offer.get',
   // تذكرة PDF: تُصدر توقيعًا مؤقتًا ولا تكتب شيئًا (الجلسة تُفحص داخلها)
   'pdf.ticket',
   // المشارك. me يحمل الرئيسية كلها في الإقلاع (with_home)، وهو الطلب الذي صُمم له هذا كله
-  'me', 'sus.state', 'org.logo', 'me.privacy', 'guide.state', 'pay.access', 'org.visibility', 'ratings.pending', 'katon.mine',
+  'me', 'sus.state', 'eco.from.me', 'org.logo', 'me.privacy', 'guide.state', 'pay.access', 'org.visibility', 'ratings.pending', 'katon.mine',
   'hall.state', 'peer.list', 'sessions.list', 'passkey.list', 'handbook.toc', 'models.list', 'models.get', 'lab.list', 'achievements',
   'impact.mine', 'f360.mine', 'capstone.get', 'capstone.shares', 'capstone.doc', 'capstone.journey', 'tracking.get',
   // الخبير
