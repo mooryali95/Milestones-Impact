@@ -10,11 +10,11 @@ const ECO = await import('./eco.ts');
 const { ecoHopOpen } = await import('./eco.js');
 
 type Row = Record<string, any>;
-const mem: { tickets: Map<string, Row>; apps: Record<string, Row>; appsError: Row | null; gate: string; granted: string[] | null } = { tickets: new Map(), apps: {}, appsError: null, gate: 'free', granted: null };
+const mem: { tickets: Map<string, Row>; apps: Record<string, Row>; appsError: Row | null; gate: string; granted: string[] | null; owner: boolean } = { tickets: new Map(), apps: {}, appsError: null, gate: 'free', granted: null, owner: true };
 
 // التذاكر ببصمتها كما تحفظها eco_ticket_issue، وتُحرق عند أول استبدال كما تفعل eco_ticket_redeem
 function install() {
-  mem.tickets.clear(); mem.appsError = null; mem.gate = 'free'; mem.granted = null;
+  mem.tickets.clear(); mem.appsError = null; mem.gate = 'free'; mem.granted = null; mem.owner = true;
   mem.apps = { leaders: { url: 'https://leaders.example', connected: true }, planner: { url: 'https://planner.example', connected: true }, sspdf: { url: 'https://sspdf.example', connected: true } };
   const rpc = (name: string, a: Row) => {
     if (name === 'eco_member_state') return Promise.resolve({ data: { member: true, apps: ['planner', 'sspdf'].map((key) => ({ key, gate: mem.gate, ...(mem.gate === 'free' ? {} : { sso: true }) })) }, error: null });
@@ -27,6 +27,8 @@ function install() {
       mem.tickets.delete(a.p_hash);
       return Promise.resolve({ data: { ok: true, email: t.email, entitled: true }, error: null });
     }
+    // لمن التذكرة: تقرأ ولا تحرق. قبل ترحيلها (owner: false) لا توجد الدالة فيعود خطأ
+    if (name === 'eco_ticket_owner' && mem.owner) { const t = mem.tickets.get(a.p_hash); return Promise.resolve({ data: t && t.app === a.p_app ? t.email : null, error: null }); }
     if (name === 'eco_join') return Promise.resolve({ data: { member: true, apps: ['planner', 'sspdf'].map((key) => ({ key, gate: mem.gate, sso: true })) }, error: null });
     if (name === 'eco_auth_account' || name === 'eco_planner_account') return Promise.resolve({ data: 'exists', error: null });
     return Promise.resolve({ data: null, error: { message: 'unknown rpc ' + name } });
@@ -47,7 +49,7 @@ function install() {
   };
   const real = { from: (db as any).from, schema: (db as any).schema, rpc: (db as any).rpc, auth: (db as any).auth };
   Object.assign(db as any, { from, rpc, schema: () => ({ from, rpc }),
-    auth: { getUser: (tok: string) => Promise.resolve(tok.startsWith('good') ? { data: { user: { id: 'u1', email: 'A@x.sa', email_confirmed_at: 'now' } }, error: null } : { data: null, error: { message: 'bad' } }),
+    auth: { getUser: (tok: string) => Promise.resolve(tok.startsWith('good') ? { data: { user: tok.startsWith('goodother') ? { id: 'u2', email: 'B@x.sa', email_confirmed_at: 'now' } : { id: 'u1', email: 'A@x.sa', email_confirmed_at: 'now' } }, error: null } : { data: null, error: { message: 'bad' } }),
       admin: { generateLink: ({ email }: Row) => Promise.resolve({ data: { properties: { hashed_token: 'TH:' + email } }, error: null }), createUser: () => Promise.resolve({ error: null }) } } });
   return () => { Object.assign(db as any, real); };
 }
@@ -312,5 +314,43 @@ Deno.test('الهوية المفتوحة: صاحب جلسة في أداة بلا
     let code = '';
     try { await ECO.toolJoin({ from: 'planner', access_token: 'bad' }); } catch (e: any) { code = e.code; }
     assertEquals(code, 'eco_auth');
+  } finally { restore(); }
+});
+
+// ── لمن هذه التذكرة؟ (علاج التباس الهوية، قرار المالك 2026-12-06) ──
+const OTHER = 'goodotheraaa.bbbbbbbbbbbb.cccccccccccc';
+const UNKNOWN = { success: true, known: false };
+
+Deno.test('eco.whose: التذكرة للحساب الداخل نفسه same، ولغيره يُعاد بريد صاحبها، ولا تُحرق في الحالين', opts, async () => {
+  const restore = install();
+  try {
+    const t = await mint({});
+    assertEquals(await ECO.whose({ app: 'sspdf', ticket: t.ticket, access_token: TOKEN }), { success: true, known: true, same: true });
+    assertEquals(await ECO.whose({ app: 'sspdf', ticket: t.ticket, access_token: OTHER }), { success: true, known: true, same: false, email: 'a@x.sa' });
+    // السؤال لم يحرقها: تُستبدل بعده مرة واحدة، ثم لا يُعرف عنها شيء
+    assertEquals(await ECO.redeem({ app: 'sspdf', ticket: t.ticket }), { success: true, ok: true, token_hash: 'TH:a@x.sa' });
+    assertEquals(await ECO.whose({ app: 'sspdf', ticket: t.ticket, access_token: OTHER }), UNKNOWN);
+  } finally { restore(); }
+});
+
+Deno.test('eco.whose: بلا جلسة أو بتذكرة فاسدة أو لأداة أخرى أو قبل الترحيل جوابه واحد، ولا بريد فيه', opts, async () => {
+  const restore = install();
+  try {
+    const t = await mint({});
+    for (const b of [{ app: 'sspdf', ticket: t.ticket }, { app: 'sspdf', ticket: t.ticket, access_token: 'bad' }, { app: 'sspdf', ticket: 'x', access_token: OTHER },
+      { app: 'planner', ticket: t.ticket, access_token: OTHER }, { app: 'leaders', ticket: t.ticket, access_token: OTHER }, { app: 'sspdf', ticket: t.ticket, access_token: OTHER, verifier: 7 }])
+      assertEquals(await ECO.whose(b), UNKNOWN);
+    mem.owner = false;
+    assertEquals(await ECO.whose({ app: 'sspdf', ticket: t.ticket, access_token: OTHER }), UNKNOWN);
+  } finally { restore(); }
+});
+
+Deno.test('eco.whose: المربوطة تُسأل بسرها وحده، ووجهة فُتح عبورها لا تُسأل عن غير المربوطة', opts, async () => {
+  const restore = install();
+  try {
+    const t = await mint({ challenge: await challengeOf(V) }, OPEN);
+    assertEquals(await ECO.whose({ app: 'sspdf', ticket: t.ticket, access_token: OTHER, verifier: V }, OPEN), { success: true, known: true, same: false, email: 'a@x.sa' });
+    assertEquals(await ECO.whose({ app: 'sspdf', ticket: t.ticket, access_token: OTHER, verifier: 'w'.repeat(43) }, OPEN), UNKNOWN);
+    assertEquals(await ECO.whose({ app: 'sspdf', ticket: t.ticket, access_token: OTHER }, OPEN), UNKNOWN);
   } finally { restore(); }
 });

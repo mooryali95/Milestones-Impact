@@ -116,6 +116,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
   // استبدال تذكرة العبور تطلبه الأداة المقصودة بلا جلسة: التذكرة نفسها الإثبات (eco.ts)
   'eco.redeem': (b) => ECO.redeem(b),
   // عنوان أداة من سجل المنظومة، تسأله الوجهة لتعيد متصفحها إلى المصدر بطلب العبور (eco.ts · origin)
+  // لمن التذكرة؟ تسأله الوجهة بتذكرتها وجلستها القائمة، ولا تُحرق التذكرة (eco.ts · whose)
+  'eco.whose': (b) => ECO.whose(b),
   'eco.origin': (b) => ECO.origin(b),
   // من داخل أداة: الإثبات جلسة دخولها نفسها، يتحقق منها الخادم (eco.ts · toolUser)
   'eco.tool.state': (b) => ECO.toolState(b),

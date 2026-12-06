@@ -102,7 +102,8 @@ describe('SSPDF: سطر العبور الهادئ', () => {
   it('التطبيق: السطر الهادئ لتعذّر العبور وحده، وبقية تنبيهاته كما هي', () => {
     const app = read('SSPDF/src/App.jsx');
     expect(app).toContain('import { showEcoNotice } from "./lib/ecoNotice";');
-    expect(app.match(/showEcoNotice\(/g).length).toBe(1);
+    // سطران: تعذّر الإصدار عند المصدر، وتذكرة لم تعد صالحة بعد اختيار الإكمال بحساب المصدر
+    expect(app.match(/showEcoNotice\(/g).length).toBe(2);
     expect(app.match(/\balert\(/g).length).toBe(3);
     const lib = read('SSPDF/src/lib/ecoNotice.js');
     expect(lib).not.toMatch(/innerHTML|\.focus\(/);

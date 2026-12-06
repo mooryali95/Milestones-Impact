@@ -2,7 +2,7 @@
 // دالة المشروع نفسه، وأي فشل لا يرمي ولا يدخل. الاختبار هنا لأن مجلد SSPDF بلا مشغّل اختبارات.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { webcrypto } from 'node:crypto';
-import { ECO_HOP_FAIL, ECO_INTENT_KEY, ECO_INTENT_TTL, ECO_PKCE_KEY, ECO_PKCE_TTL, _resetEcoHop, clearEcoVerifier, consumeEcoHop, consumeEcoSso, ecoChallenge, ecoLinger, ecoOutcome, ecoRedeeming,
+import { ECO_HOP_FAIL, ECO_SWITCH_FAIL, ecoChoice, resolveEcoChoice, ECO_INTENT_KEY, ECO_INTENT_TTL, ECO_PKCE_KEY, ECO_PKCE_TTL, _resetEcoHop, clearEcoVerifier, consumeEcoHop, consumeEcoSso, ecoChallenge, ecoLinger, ecoOutcome, ecoRedeeming,
   newEcoVerifier, saveEcoVerifier, saveEcoIntent, stashEcoHop, stashEcoTicket, takeEcoHop, takeEcoIntent, takeEcoNotice, takeEcoTicket, takeEcoVerifier } from '../../SSPDF/src/lib/ecoSso.js';
 
 const T = 'A'.repeat(43);
@@ -52,11 +52,25 @@ describe('SSPDF: الدخول من المنظومة', () => {
     expect(await consumeEcoSso(e.client, e.opts)).toBe(false);
     expect([e.log.replaced.length, e.log.fetched.length]).toEqual([0, 0]);
   });
-  it('الجلسة القائمة تغلب: تُمسح التذكرة ولا تُستبدل ولا يتغير الداخل', async () => {
-    const e = env('#p=1&eco=' + T, { session: { user: { id: 'u1' } } });
+  it('الجلسة القائمة: تُمسح التذكرة ولا تُستبدل، ويُسأل الخادم لمن هي بالتذكرة والجلسة، والحساب نفسه يبقى بلا خيار', async () => {
+    const e = env('#p=1&eco=' + T, { session: { access_token: 'tok.en.jwt', user: { id: 'u1', email: 'A@x.sa' } }, redeem: { success: true, known: true, same: true } });
     expect(await consumeEcoSso(e.client, e.opts)).toBe(false);
     expect(e.log.replaced).toEqual(['/#p=1']);
-    expect([e.log.fetched.length, e.log.verified.length]).toEqual([0, 0]);
+    expect(e.log.fetched.map((f) => f.body)).toEqual([{ action: 'eco.whose', app: 'sspdf', ticket: T, access_token: 'tok.en.jwt' }]);
+    expect([e.log.fetched[0].hashAtFetch, e.log.fetched[0].o.credentials, e.log.verified.length, ecoOutcome(), ecoChoice()]).toEqual(['#p=1', 'omit', 0, 'kept', null]);
+  });
+  it('الجلسة القائمة: السؤال الذي لم يُجب أو أجيب بغير اختلاف صريح يبقي الحساب كما هو بلا خيار', async () => {
+    const session = { access_token: 'tok.en.jwt', user: { id: 'u1', email: 'a@x.sa' } };
+    for (const redeem of [{ success: true, known: false }, { success: false }, { success: true, known: true, same: false }, { success: true, known: true, same: false, email: 'A@X.sa' }, { success: true, known: true, same: 'no', email: 'b@x.sa' }]) {
+      _resetEcoHop();
+      const e = env('#eco=' + T, { session, redeem });
+      expect(await consumeEcoSso(e.client, e.opts)).toBe(false);
+      expect([ecoOutcome(), ecoChoice(), e.log.verified.length], JSON.stringify(redeem)).toEqual(['kept', null, 0]);
+    }
+    _resetEcoHop();
+    const e = env('#eco=' + T, { session });
+    expect(await consumeEcoSso(e.client, { ...e.opts, fetchImpl: async () => { throw new TypeError('x'); } })).toBe(false);
+    expect([ecoOutcome(), ecoChoice()]).toEqual(['kept', null]);
   });
   it('الالتقاط قبل أول رسم: تُمسح التذكرة فورًا وتُستهلك المحفوظة مرة واحدة', async () => {
     const e = env('#p=1&eco=' + T);
@@ -78,7 +92,7 @@ describe('SSPDF: الدخول من المنظومة', () => {
     const e = env('#eco=' + T, { session: { user: { id: 'u1' } } });
     stashEcoTicket(e.opts.win);
     expect(await consumeEcoSso(e.client, { ...e.opts, stashed: true })).toBe(false);
-    expect([e.log.replaced.length, e.log.fetched.length]).toEqual([1, 0]);
+    expect([e.log.replaced.length, e.log.fetched.map((f) => f.body.action), e.log.verified.length]).toEqual([1, ['eco.whose'], 0]);
   });
   it('الاستبدال بمهلة وبلا إعادة محاولة: الخطأ والمهلة يُرسلان مرة واحدة', async () => {
     for (const status of [500, 503]) {
@@ -95,6 +109,72 @@ describe('SSPDF: الدخول من المنظومة', () => {
     expect(n).toBe(1);
     expect(signal.aborted).toBe(true);
     expect(e.log.verified).toEqual([]);
+  });
+});
+
+// ── حسابان مختلفان عند الوصول (قرار المالك 2026-12-06) ──
+describe('SSPDF: تذكرة لحساب آخر والأداة مفتوحة بحساب', () => {
+  beforeEach(() => _resetEcoHop());
+  const session = { access_token: 'tok.en.jwt', user: { id: 'u1', email: 'Mine@x.sa' } };
+  // replies: رد كل فعل. يسجل الخروج والدخول بترتيبهما
+  function two({ replies = {}, verify } = {}) {
+    const e = env('#eco=' + T, { session, verify });
+    e.log.order = [];
+    e.client.auth.signOut = async (a) => { e.log.order.push(['signOut', a]); return { error: null }; };
+    const v = e.client.auth.verifyOtp;
+    e.client.auth.verifyOtp = async (a) => { e.log.order.push(['verifyOtp', a.token_hash]); return v(a); };
+    e.opts.fetchImpl = async (_u, o) => { const body = JSON.parse(o.body); e.log.fetched.push({ body }); e.log.order.push([body.action]);
+      const r = replies[body.action] ?? (body.action === 'eco.whose' ? { success: true, known: true, same: false, email: 'Other@x.sa' } : { success: true, ok: true, token_hash: 'TH' });
+      if (r instanceof Error) throw r;
+      return { status: 200, json: async () => r }; };
+    return e;
+  }
+  it('الخيار يُعلَّق بالحسابين ولا يُستبدل شيء ولا يخرج أحد', async () => {
+    const e = two();
+    expect(await consumeEcoSso(e.client, e.opts)).toBe(false);
+    expect([ecoOutcome(), ecoChoice(), e.log.order]).toEqual(['choice', { email: 'other@x.sa', mine: 'mine@x.sa' }, [['eco.whose']]]);
+  });
+  it('البقاء: لا طلب ولا خروج، والخيار يزول', async () => {
+    const e = two();
+    await consumeEcoSso(e.client, e.opts);
+    expect(await resolveEcoChoice(e.client, 'stay', e.opts)).toBe('kept');
+    expect([ecoOutcome(), ecoChoice(), e.log.order.length]).toEqual(['kept', null, 1]);
+    // ولا خيار بعده: نداء ثانٍ لا يفعل شيئًا
+    expect(await resolveEcoChoice(e.client, 'switch', e.opts)).toBe('kept');
+    expect(e.log.order.length).toBe(1);
+  });
+  it('الإكمال بحساب المصدر: تُستبدل التذكرة أولًا، ثم خروج محلي، ثم دخول بها مرة واحدة', async () => {
+    const e = two();
+    await consumeEcoSso(e.client, e.opts);
+    expect(await resolveEcoChoice(e.client, 'switch', e.opts)).toBe('ok');
+    expect(e.log.order).toEqual([['eco.whose'], ['eco.redeem'], ['signOut', { scope: 'local' }], ['verifyOtp', 'TH']]);
+    expect(e.log.fetched[1].body).toEqual({ action: 'eco.redeem', app: 'sspdf', ticket: T });
+    expect([ecoOutcome(), ecoChoice(), ecoRedeeming()]).toEqual(['ok', null, false]);
+  });
+  it('تذكرة لم تعد صالحة: يبقى في حسابه ولا يخرج، والجملة بلا شرطة', async () => {
+    for (const bad of [{ success: true, ok: false }, new TypeError('x')]) {
+      _resetEcoHop();
+      const e = two({ replies: { 'eco.redeem': bad } });
+      await consumeEcoSso(e.client, e.opts);
+      expect(await resolveEcoChoice(e.client, 'switch', e.opts)).toBe('stale');
+      expect([e.log.order.map((o) => o[0]), ecoOutcome(), ecoRedeeming()]).toEqual([['eco.whose', 'eco.redeem'], 'kept', false]);
+    }
+    expect(ECO_SWITCH_FAIL).not.toMatch(/[—–-]/);
+  });
+  it('خرج ولم يدخل: الحال failed لتُعرض شاشة الدخول بسطرها', async () => {
+    const e = two({ verify: { data: null, error: { message: 'x' } } });
+    await consumeEcoSso(e.client, e.opts);
+    expect(await resolveEcoChoice(e.client, 'switch', e.opts)).toBe('out');
+    expect([ecoOutcome(), ecoRedeeming()]).toEqual(['failed', false]);
+  });
+  it('المربوطة: السؤال والاستبدال بسرها نفسه', async () => {
+    const e = two();
+    const store = new Map();
+    e.opts.win.sessionStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } };
+    saveEcoVerifier(e.opts.win, 'v'.repeat(43), 'planner', Date.now());
+    await consumeEcoSso(e.client, e.opts);
+    await resolveEcoChoice(e.client, 'switch', e.opts);
+    expect(e.log.fetched.map((f) => [f.body.action, f.body.verifier])).toEqual([['eco.whose', 'v'.repeat(43)], ['eco.redeem', 'v'.repeat(43)]]);
   });
 });
 
@@ -170,10 +250,14 @@ describe('SSPDF: العبور الذي تبدؤه الوجهة (5أ)', () => {
     expect([slept > 0, ecoRedeeming(), ecoOutcome(), e.store.has(ECO_PKCE_KEY)]).toEqual([true, false, 'failed', false]);
   });
 
-  it('الوجهة: جلسة قائمة تغلب، فلا سر ولا سؤال ولا توجيه', async () => {
-    const e = hop('#eco-go=planner', { session: SESSION });
-    expect(await consumeEcoHop(e.client, e.opts)).toBe('kept');
-    expect([e.log.replaced, e.log.fetched.length, e.log.went.length, e.store.size, ecoRedeeming(), ecoOutcome()]).toEqual([['/'], 0, 0, 0, false, 'kept']);
+  it('الوجهة بجلسة قائمة تكمل الدورة ليُسأل لمن التذكرة، وأي تعذّر يبقيها في حسابها بلا سطر', async () => {
+    const e = hop('#eco-go=planner', { session: SESSION, replies: { 'eco.origin': { success: true, url: 'https://planner.example/' } } });
+    expect(await consumeEcoHop(e.client, e.opts)).toBe('left');
+    expect([e.log.fetched.map((f) => f.body.action), e.log.went.length, e.store.has(ECO_PKCE_KEY)]).toEqual([['eco.origin'], 1, true]);
+    _resetEcoHop();
+    const f = hop('#eco-go=planner', { session: SESSION, replies: { 'eco.origin': { success: true, url: null } } });
+    expect(await consumeEcoHop(f.client, f.opts)).toBe('kept');
+    expect([f.log.went.length, f.store.size, ecoRedeeming(), ecoOutcome()]).toEqual([0, 0, false, 'kept']);
   });
 
   it('الوجهة: أي تعذّر (بلا تشفير، بلا عنوان، عنوان غير https أو هذه الأداة نفسها، انقطاع، مهلة، تخزين محجوب) يمحو السر ويعرض الدخول بسطره', async () => {
@@ -358,7 +442,8 @@ describe('SSPDF: العبور الذي تبدؤه الوجهة (5أ)', () => {
     const kept = hop('#eco=' + T, { session: SESSION });
     saveEcoVerifier(kept.win, V, 'planner', Date.now());
     expect(await consumeEcoSso(kept.client, kept.opts)).toBe(false);
-    expect([kept.log.fetched.length, kept.store.size]).toEqual([0, 0]);
+    // الجلسة القائمة تحذف السر ولا تستبدل: سؤالها «لمن التذكرة» يحمل السر، ولا يتبعه استبدال
+    expect([kept.log.fetched.map((f) => [f.body.action, f.body.verifier]), kept.store.size, kept.log.verified?.length ?? 0]).toEqual([[['eco.whose', V]], 0, 0]);
     // القراءة تحذف، والحذف لا يرمي على تخزين محجوب
     const t = hop('');
     saveEcoVerifier(t.win, V, 'planner', 5);

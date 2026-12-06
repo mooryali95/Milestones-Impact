@@ -14,6 +14,10 @@
 //      عنوان المصدر من الخادم (eco.origin)، لا من الرابط.
 //   ج) المصدر بجلسته يطلب تذكرة مربوطة بالبصمة، ويوجّه المتصفح إلى عنوان الوجهة الذي يعيده الخادم على «#eco=<تذكرة>».
 //   د) الوجهة تستبدل التذكرة ومعها السر، مرة واحدة.
+// حسابان مختلفان عند الوصول (قرار المالك 2026-12-06): من وصل بتذكرة وهنا جلسة قائمة لا يُدخَل ولا يُهمَل بصمت.
+//   تُسأل دالة المشروع (eco.whose) بالتذكرة وجلسة هذه الأداة: هل التذكرة للحساب الداخل نفسه؟ ولا تُحرق التذكرة.
+//   الحساب نفسه: يكمل كما هو. حساب آخر: يُعرض الخيار (lib/ecoChoice.js): البقاء في الحساب الحالي، أو الإكمال بحساب المصدر.
+//   البريد لا يمر في رابط: يعيده الخادم لحامل التذكرة وحده. وأي تعذّر في السؤال يبقي الجلسة القائمة كما كانت.
 // البروتوكول والأسماء هي نفسها في المخطِّط (src/ui/sso.js هناك).
 const TICKET_RE = /^[A-Za-z0-9_-]{43}$/;
 
@@ -179,7 +183,7 @@ export function stashEcoHop(win = window) {
 
 // حال العبور لمن يرسم (App.jsx)، ولا يغيّر ما يعيده consumeEcoSso:
 // ecoRedeeming: الاستبدال جارٍ الآن، فلا تُعرض شاشة الدخول على جلسة لم تصل بعد.
-// ecoOutcome: none بلا تذكرة · ok دخل بها · kept جلسة قائمة غلبت · failed تذكرة لم تُدخل.
+// ecoOutcome: none بلا تذكرة · ok دخل بها · kept جلسة قائمة بقيت · choice جلسة قائمة وتذكرة لحساب آخر (ecoChoice) · failed تذكرة لم تُدخل.
 let _redeeming = false;
 let _outcome = "none";
 export const ecoRedeeming = () => _redeeming;
@@ -188,7 +192,7 @@ const settle = (outcome, entered = false) => { _outcome = outcome; return entere
 
 // يعيد true إن دخل. client: عميل Supabase (أو null حين يعمل التطبيق محليًا بلا قاعدة)
 // stashed: تُستعمل التذكرة المحفوظة من stashEcoTicket بدل قراءة العنوان.
-// الجلسة القائمة تغلب: من كان داخلًا يبقى داخلًا ولا تُستبدل التذكرة، فلا يُدخله رابط من غيره في حساب آخر.
+// من كان داخلًا لا تُستبدل تذكرته هنا: يُسأل الخادم لمن هي، فإن كانت لحسابه بقي، وإن كانت لغيره عُلّق الخيار له (ecoChoice).
 // الاستبدال بمهلة وبلا إعادة محاولة، لأنه يحرق التذكرة.
 export async function consumeEcoSso(client, { win = window, fetchImpl = (...a) => fetch(...a), stashed = false, timeoutMs = REDEEM_TIMEOUT,
   url = import.meta.env?.VITE_SUPABASE_URL, key = import.meta.env?.VITE_SUPABASE_ANON_KEY } = {}) {
@@ -202,13 +206,52 @@ export async function consumeEcoSso(client, { win = window, fetchImpl = (...a) =
   _redeeming = true;
   try {
     const cur = await client.auth.getSession();
-    if (cur?.data?.session) return settle("kept");
+    if (cur?.data?.session) return settle(await ecoWhose(cur.data.session, { ticket, verifier, fetchImpl, url, key }) ? "choice" : "kept");
     // بلا سر محفوظ تُستبدل كما كانت (تذاكر القادة غير مربوطة بعد)
     const { body: res } = await ecoPost(fetchImpl, url, key, { action: "eco.redeem", app: ECO_APP, ticket, ...(verifier ? { verifier } : {}) }, timeoutMs);
     if (!res || !res.ok || !res.token_hash) return settle("failed");
     const { data, error } = await client.auth.verifyOtp({ token_hash: res.token_hash, type: "magiclink" });
     return !error && !!data?.session ? settle("ok", true) : settle("failed");
   } catch { return settle("failed"); } finally { _redeeming = false; }
+}
+
+// ---------- حسابان مختلفان عند الوصول ----------
+// الخيار المعلّق: التذكرة وسرها يبقيان هنا في الذاكرة وحدها إلى أن يختار صاحب المتصفح، مرة واحدة
+let _choice = null;
+const WHOSE_TIMEOUT = 4000;
+const lower = (v) => String(v || "").trim().toLowerCase();
+export const ECO_SWITCH_FAIL = "انتهت مهلة العبور، أعد العبور من الأداة التي جئت منها";
+// يعيد { email, mine } إن كان خيار معلّق: حساب التذكرة وحساب هذه الأداة. أو null
+export const ecoChoice = () => (_choice ? { email: _choice.email, mine: _choice.mine } : null);
+// يسأل الخادم ويحفظ الخيار إن كانت التذكرة لحساب آخر. يعيد true عندها وحدها، ولا يرمي
+async function ecoWhose(session, { ticket, verifier, fetchImpl, url, key }) {
+  try {
+    const { body: res } = await ecoPost(fetchImpl, url, key, { action: "eco.whose", app: ECO_APP, ticket, access_token: session.access_token, ...(verifier ? { verifier } : {}) }, WHOSE_TIMEOUT);
+    const email = res && res.success === true && res.known === true && res.same === false ? lower(res.email) : "";
+    if (!email || email === lower(session.user?.email)) return false;
+    _choice = { ticket, verifier, email, mine: lower(session.user?.email) };
+    return true;
+  } catch { return false; }
+}
+// pick: "switch" يكمل بحساب التذكرة، وغيره يبقي الحساب الحالي. يعيد:
+//   kept بقي كما هو · ok دخل بحساب التذكرة · stale التذكرة لم تعد صالحة فبقي في حسابه · out خرج ولم يدخل (شاشة الدخول).
+// التذكرة تُستبدل أولًا وهو داخل: إن لم تصلح لا يخرج من حسابه. ولا إعادة محاولة لأنها تحرق التذكرة.
+export async function resolveEcoChoice(client, pick, { fetchImpl = (...a) => fetch(...a), timeoutMs = REDEEM_TIMEOUT,
+  url = import.meta.env?.VITE_SUPABASE_URL, key = import.meta.env?.VITE_SUPABASE_ANON_KEY } = {}) {
+  const c = _choice;
+  _choice = null;
+  if (!c || pick !== "switch" || !client || !url || !key) return settle("kept", "kept");
+  _redeeming = true;
+  try {
+    let res = null;
+    try { ({ body: res } = await ecoPost(fetchImpl, url, key, { action: "eco.redeem", app: ECO_APP, ticket: c.ticket, ...(c.verifier ? { verifier: c.verifier } : {}) }, timeoutMs)); } catch { res = null; }
+    if (!res || !res.ok || !res.token_hash) return settle("kept", "stale");
+    try {
+      await client.auth.signOut({ scope: "local" });
+      const { data, error } = await client.auth.verifyOtp({ token_hash: res.token_hash, type: "magiclink" });
+      return !error && !!data?.session ? settle("ok", "ok") : settle("failed", "out");
+    } catch { return settle("failed", "out"); }
+  } finally { _redeeming = false; }
 }
 
 // ---------- طلب العبور عند الإقلاع (المرحلة 5أ) ----------
@@ -237,12 +280,14 @@ export async function consumeEcoHop(client, { win = window, fetchImpl = (...a) =
   _redeeming = true;
   try {
     if (hop.go) {
-      // الوجهة: من كان داخلًا يبقى داخلًا ولا عبور
-      const failed = () => { clearEcoVerifier(win); return settle("failed", "failed"); };
+      // الوجهة: تولّد سرها وتعيد المتصفح إلى المصدر بطلب العبور
+      // من كان داخلًا يكمل الدورة أيضًا ليُسأل الخادم لمن التذكرة (ecoWhose)، وأي تعذّر يبقيه في حسابه بلا سطر
+      let inside = false;
+      const failed = () => { clearEcoVerifier(win); return inside ? settle("kept", "kept") : settle("failed", "failed"); };
       if (!client || !url || !key) return failed();
       try {
         const cur = await client.auth.getSession();
-        if (cur?.data?.session) return settle("kept", "kept");
+        inside = !!cur?.data?.session;
         const verifier = newEcoVerifier(cryptoImpl);
         const challenge = await ecoChallenge(verifier, cryptoImpl);
         if (!CHALLENGE_RE.test(challenge)) return failed();
@@ -289,4 +334,4 @@ export async function ecoLinger({ win = window, sleep = (t) => new Promise((r) =
 }
 
 // للاختبار
-export const _resetEcoHop = () => { _hop = null; _hopped = false; _leftAs = null; _redeeming = false; _outcome = "none"; _notice = null; };
+export const _resetEcoHop = () => { _hop = null; _hopped = false; _leftAs = null; _redeeming = false; _outcome = "none"; _notice = null; _choice = null; };

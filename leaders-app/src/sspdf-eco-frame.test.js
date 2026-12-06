@@ -309,7 +309,7 @@ describe('SSPDF: حال العبور لمن يرسم', () => {
     // الإطار يبقى في كل محطة: لا ينفتح قبل أن يستقر العبور، والمغادر لا يرى شاشة الدخول إلا إن بقيت الصفحة بعد المهلة
     expect(app).toContain('if (authState === "checking" || !ecoSettled) return;');
     // وسطر تعذّر الإصدار عند المصدر يُقال بعد زوال الإطار: سطر شاشة الدخول، أو السطر الهادئ لمن هو داخل (sspdf-eco-notice.test.js)
-    expect(app).toContain('releaseEcoArrival({ after: () => { const m = takeEcoNotice(); if (!m) return; if (ready) showEcoNotice(m); else setAuthError(m); } });');
+    expect(app).toContain('releaseEcoArrival({ after: () => {\n      const m = takeEcoNotice();\n      if (m) { if (ready) showEcoNotice(m); else setAuthError(m); }');
     expect(app).toContain('consumeEcoHop(supabase, { stashed: true }).catch(() => "none").then((hop) => (hop === "left" ? ecoLinger() : null))');
     expect(app).toContain('.finally(() => setEcoSettled(true));');
     // المعيّن ينبض بفئة is-crossing، والنص في منطقة حالة مخفية وحدها (lib/ecoHub.js يبنيهما، واختبارهما في sspdf-eco-panel.test.js)

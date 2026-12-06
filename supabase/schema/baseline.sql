@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261206100000_leaders_judging_panel
+-- as-of migration: 20261206110000_ecosystem_ticket_owner
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -7703,6 +7703,19 @@ end
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.eco_ticket_owner(p_hash text, p_app text)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  select m.email from public.eco_tickets t
+  join public.eco_members m on m.id = t.member_id and m.left_at is null
+  where t.ticket_hash = p_hash and t.app = p_app and t.used_at is null and t.expires_at > now()
+    and exists (select 1 from public.eco_apps a where a.key = t.app and a.connected and a.sso);
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.eco_ticket_redeem(p_hash text, p_app text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -8448,6 +8461,9 @@ revoke all on function public.eco_sspdf_project_limit() from public, anon, authe
 
 revoke all on function public.eco_ticket_issue(p_email text, p_app text, p_hash text, p_entitled boolean) from public, anon, authenticated, service_role;
 grant execute on function public.eco_ticket_issue(p_email text, p_app text, p_hash text, p_entitled boolean) to service_role;
+
+revoke all on function public.eco_ticket_owner(p_hash text, p_app text) from public, anon, authenticated, service_role;
+grant execute on function public.eco_ticket_owner(p_hash text, p_app text) to service_role;
 
 revoke all on function public.eco_ticket_redeem(p_hash text, p_app text) from public, anon, authenticated, service_role;
 grant execute on function public.eco_ticket_redeem(p_hash text, p_app text) to service_role;
