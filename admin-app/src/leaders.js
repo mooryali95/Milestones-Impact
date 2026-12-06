@@ -25,6 +25,8 @@ export const CHANGES_PENDING = new Set([
   'admin.coaching-group-mark', 'admin.coaching-group-cancel', 'admin.coaching-group-remove',
   // تأكيد المقيّم أو رفضه يغيّر بند «مقيّم ينتظر التأكيد»
   'admin.rater-confirm',
+  // لجنة التحكيم: قبول المتطوع والإسناد والإعادة والإغلاق تغيّر بنودها في الصندوق (المعاينة dry_run لا تغيّر)
+  'admin.panel-member', 'admin.panel-assign', 'admin.panel-release', 'admin.panel-close',
 ]);
 export const changesPending = (action, body = {}) => CHANGES_PENDING.has(action) && !body?.dry_run;
 

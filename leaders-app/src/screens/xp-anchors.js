@@ -7,5 +7,7 @@ export const XP_ACTION_ANCHORS = Object.freeze({
   model: 'xp-reviews',
   capstone: 'xp-reviews',
   'rater-confirm': 'xp-mine',
+  // لجنة التحكيم (المرحلة الثالثة): البند والملخص والعضوية panel:a|s|m:…
+  panel: 'xp-panel',
 });
 export const xpActionAnchor = (ref) => (ref ? XP_ACTION_ANCHORS[String(ref).split(':')[0]] || null : null);
