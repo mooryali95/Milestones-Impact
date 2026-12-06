@@ -14,8 +14,8 @@ import { dateOnly, riyadhWhen, weekDay } from '../dates.js';
 import { Empty, LoadError } from '../ui.jsx';
 import ExportButton from '../ExportButton.jsx';
 import {
-  AI_KIND_AR, CLASS_AR, CLASS_OPTIONS, DIM_AR, DIRECT, DWELL_ORDER, OTHER, OTHER_AR, SITES, URL_KEYS, UTM_PRESETS, VISIT_DAYS, VISIT_TABS,
-  DEFAULT_CLASS_AR, SMALL_AR, activeFilters, cellText, daysLabel, delta, deltaNeutral, deltaText, engageRate, filtersText, fillDays, filterable, labelOf, mergePages, mergeRefs, pct, pickDays, pickSite, pickTab,
+  AI_KIND_AR, CLASS_AR, DIM_AR, DIRECT, DWELL_ORDER, OTHER, OTHER_AR, SITES, URL_KEYS, UTM_PRESETS, VISIT_DAYS, VISIT_TABS,
+  CLASS_PENDING_NOTE, COLLECTOR_HOW_AR, COLLECTOR_OFF_AR, DEFAULT_OFF_NOTE, classPending, visitsCardAr, EDGE_ONLY_DIMS, PENDING_AR, SMALL_AR, activeFilters, classOptions, collectorOn, defaultClassAr, cellText, daysLabel, delta, deltaNeutral, deltaText, engageRate, filtersText, fillDays, filterable, labelOf, mergePages, mergeRefs, pct, pickDays, pickSite, pickTab,
   rangeLabel, REPORT_COLS, reportRows, requestOf, siteName, utmUrl,
 } from '../visits.js';
 import TableWrap from '../TableWrap.jsx';
@@ -45,6 +45,8 @@ export default function Visits() {
     return () => { live = false; };
   }, [key, tick]); // eslint-disable-line
   const v2 = d?.success && d.v === 2;
+  // حالة الجامع من التقرير وحده (edge_since)، وتمر إلى كل تبويب فلا يحسبها أحد بطريقته
+  const on = v2 && collectorOn(d);
   const pickF = useCallback((k, v) => set({ [k]: v }), [set]);
   // تبويب البوتات يعرض كل الفئات، فرقيقة الفئة لا تظهر فيه كأنها مطبقة
   const chips = activeFilters(f).filter(([k]) => !(k === 'class' && (f.class === '' || tab === 'bots')));
@@ -64,11 +66,11 @@ export default function Visits() {
             </select>
             {v2 && (
               <select className="filter-select" aria-label="الفئة" value={f.class || ''} onChange={(e) => set({ class: e.target.value })}>
-                {CLASS_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                {classOptions(on).map(([k, l, off]) => <option key={k} value={k} disabled={!!off}>{l}</option>)}
               </select>
             )}
-            {v2 && <ExportButton scope="visits" className="btn-sm ghost" meta={{ kind: 'VIS', title: 'زيارات الموقع', subtitle: `${rangeLabel(days, site)} · ${filtersText(f)} · تجميعي بلا معرّفات، والخلايا الأقل من 5 مخفية`, sheet: 'الزيارات', file: 'Visits' }}
-              columns={REPORT_COLS} all={reportRows(d)} noun="صف" />}
+            {v2 && <ExportButton scope="visits" className="btn-sm ghost" meta={{ kind: 'VIS', title: 'زيارات الموقع', subtitle: `${rangeLabel(days, site)} · ${filtersText(f, on)} · تجميعي بلا معرّفات، والخلايا الأقل من 5 مخفية`, sheet: 'الزيارات', file: 'Visits' }}
+              columns={REPORT_COLS} all={reportRows(d, on)} noun="صف" />}
           </div>
         </div>
         {v2 && chips.length > 0 && (
@@ -77,11 +79,13 @@ export default function Visits() {
             <button type="button" className="btn-sm ghost" onClick={clear}>مسح المرشحات</button>
           </div>
         )}
+        {v2 && !on && !f.class && tab !== 'bots' && <p className="la-muted vs-note" data-testid="vs-off-note">{DEFAULT_OFF_NOTE}</p>}
+        {v2 && classPending(f.class, on) && tab !== 'bots' && <p className="la-muted vs-note" data-testid="vs-class-pending">{CLASS_PENDING_NOTE}</p>}
         {v2 && <Tabs tab={tab} set={(t) => set({ tab: t === 'overview' ? '' : t })} />}
         {!d ? <VisitsSkeleton />
           : !d.success ? <LoadError message={d.message} onRetry={retry} />
             : <div className={busy ? 'vs-stale' : ''} role={v2 ? 'tabpanel' : undefined} id={v2 ? `vs-panel-${tab}` : undefined} aria-labelledby={v2 ? `vs-tab-${tab}` : undefined}>
-              {v2 ? <Panel tab={tab} d={d} f={f} pick={pickF} site={site} /> : <LegacyReport d={d} days={days} site={site} />}
+              {v2 ? <Panel tab={tab} d={d} f={f} pick={pickF} site={site} on={on} /> : <LegacyReport d={d} days={days} site={site} />}
             </div>}
       </section>
       <p className="la-muted vs-trend-link">اتجاه البرنامج (التسجيل والقياس والاعتماد والنشاط أسبوعًا بأسبوع) في <a className="la-link" href={TREND_HREF}>النظرة العامة ←</a></p>
@@ -109,17 +113,28 @@ function Tabs({ tab, set }) {
   );
 }
 
-function Panel({ tab, d, f, pick, site }) {
-  if (tab === 'acquisition') return <Acquisition d={d} pick={pick} />;
-  if (tab === 'content') return <Content d={d} pick={pick} site={site} />;
-  if (tab === 'audience') return <Audience d={d} f={f} pick={pick} />;
-  if (tab === 'bots') return <Bots d={d} pick={pick} />;
-  if (tab === 'security') return <Security d={d} />;
-  return <Overview d={d} f={f} pick={pick} />;
+function Panel({ tab, d, f, pick, site, on }) {
+  if (tab === 'acquisition') return <Acquisition d={d} pick={pick} on={on} />;
+  if (tab === 'content') return <Content d={d} pick={pick} site={site} on={on} />;
+  if (tab === 'audience') return <Audience d={d} f={f} pick={pick} on={on} />;
+  if (tab === 'bots') return <Bots d={d} pick={pick} on={on} />;
+  if (tab === 'security') return <Security d={d} on={on} />;
+  return <Overview d={d} f={f} pick={pick} on={on} />;
 }
 
 // small: الخادم أخفى الرقم لأنه أقل من 5 (عتبة k)، فلا رقم ولا مقارنة
-function Stat({ label, value, cur, prev, sub, small = false, text }) {
+// pending: الحقل لا مصدر له قبل تفعيل الجامع، فلا صفر ولا «—» ولا مقارنة
+function Stat({ label, value, cur, prev, sub, small = false, text, pending = false }) {
+  if (pending) {
+    return (
+      <div className="stat-card" data-pending="1">
+        <div className="stat-label">{label}</div>
+        {/* بحجم السطر الفرعي لا بحجم الرقم الكبير، فلا تطول البطاقة عن جاراتها */}
+        <div className="stat-sub" data-pending-value="1">{PENDING_AR}</div>
+        {sub && <div className="stat-sub">{sub}</div>}
+      </div>
+    );
+  }
   const dl = cur == null || prev == null || small ? null : delta(cur, prev);
   const tone = dl && dl.diff && !deltaNeutral(dl) ? (dl.diff > 0 ? ' vs-up' : ' vs-down') : '';
   return (
@@ -132,7 +147,7 @@ function Stat({ label, value, cur, prev, sub, small = false, text }) {
 }
 const ratio = (a, b) => (Number(b) > 0 ? Number(a || 0) / Number(b) : null);
 
-function Overview({ d, f, pick }) {
+function Overview({ d, f, pick, on }) {
   // المدى days يومًا آخرها اليوم الجاري (visitFilters)، وfillDays تعد من 0 إلى n فتُعطى days - 1
   const daily = fillDays(d.daily, Math.max(0, (d.days || 30) - 1));
   const t = d.totals || {}, p = d.prev || {};
@@ -140,20 +155,20 @@ function Overview({ d, f, pick }) {
   const visits = Number(t.visits || 0), views = Number(t.views || 0);
   const er = engageRate(t), per = engageRate(p);
   const depth = ratio(views, visits), pDepth = ratio(p.views, p.visits);
-  const cls = f.class === 'all' ? 'كل الفئات' : f.class ? CLASS_AR[f.class] : DEFAULT_CLASS_AR;
+  const cls = f.class === 'all' ? 'كل الفئات' : f.class ? CLASS_AR[f.class] : defaultClassAr(on);
   const classTotal = sum(d.classes || [], 'visits');
   const unknownOnly = !visits && (d.classes || []).some((c) => c.label === 'unknown' && c.visits > 0) && !f.class;
   return (
     <>
       <div className="stats-grid vs-stats">
-        <Stat label={`الزيارات (${cls})`} value={visits} cur={visits} prev={pSmall ? null : p.visits} small={small} />
+        <Stat label={visitsCardAr(cls, on, !f.class)} value={visits} cur={visits} prev={pSmall ? null : p.visits} small={small} />
         <Stat label="مشاهدات الصفحات" value={views} cur={views} prev={pSmall ? null : p.views} small={small} />
         <Stat label="صفحات لكل زيارة" value={depth == null ? '0' : depth.toFixed(1)} small={small} sub="عمق التصفح"
           cur={depth == null || pDepth == null || pSmall ? null : Math.round(depth * 10)} prev={pDepth == null ? null : Math.round(pDepth * 10)}
           text={(x) => (x.diff ? `${x.diff > 0 ? '+' : '−'}${(Math.abs(x.diff) / 10).toFixed(1)} عن الفترة السابقة` : 'مثل الفترة السابقة')} />
         <Stat label="زوار فريدون يوميًا" value={Number(t.visitors || 0)} cur={Number(t.visitors || 0)} prev={pSmall ? null : p.visitors} small={small}
-          sub={d.edge_since ? 'منذ تفعيل الجامع وحده' : 'تبدأ مع تفعيل الجامع'} />
-        <Stat label="معدل التفاعل" value={er == null ? '—' : `${er}%`} small={small} sub="من الزيارات التي وصل حدث خروجها"
+          pending={!on} sub={on ? 'منذ تفعيل الجامع وحده' : undefined} />
+        <Stat label="معدل التفاعل" value={er == null ? '—' : `${er}%`} small={small} pending={!on} sub="من الزيارات التي وصل حدث خروجها"
           cur={er == null || per == null || pSmall ? null : er} prev={per}
           text={(x) => (x.diff ? `${x.diff > 0 ? '+' : '−'}${Math.abs(x.diff)} نقطة عن الفترة السابقة` : 'مثل الفترة السابقة')} />
       </div>
@@ -164,7 +179,7 @@ function Overview({ d, f, pick }) {
         <h3>الزيارات يومًا بيوم</h3>
         {daily.some((x) => x.visits) ? <DailyChart daily={daily} /> : <Empty compact title="لا زيارات في هذه المدة" hint="جرّب مدة أطول أو مرشحات أقل." />}
         {d.edge_since ? <p className="la-muted vs-note">التصنيف والزوار الفريدون يبدآن من {dateOnly(String(d.edge_since).slice(0, 10))}؛ ما قبله «غير مصنف» ومعدود في الافتراضي.</p>
-          : <p className="la-muted vs-note">لم يُفعَّل الجامع بعد: الزيارات كلها «غير مصنفة» ومعدودة في الافتراضي.</p>}
+          : f.class ? <p className="la-muted vs-note">لم يُفعَّل الجامع بعد: الزيارات كلها «غير مصنفة» ومعدودة في الافتراضي.</p> : null}
         <p className="la-muted vs-note">المقارنة بالمدة نفسها من الفترة السابقة حتى الساعة نفسها، والأيام الأقل من 5 زيارات تظهر صفرًا.</p>
       </section>
       <div className="la-grid2">
@@ -182,34 +197,34 @@ function Overview({ d, f, pick }) {
   );
 }
 
-function Acquisition({ d, pick }) {
+function Acquisition({ d, pick, on }) {
   const total = Number(d.totals?.visits || 0);
   return (
     <>
       <div className="la-grid2">
         <section className="la-card"><DimList title="القنوات" dim="channel" rows={d.dims?.channel} pick={pick} total={total} /></section>
         <section className="la-card"><DimList title="المصادر" dim="source" rows={d.dims?.source} pick={pick} total={total} ltr /></section>
-        <section className="la-card"><DimList title="الحملات" dim="campaign" rows={d.dims?.campaign} pick={pick} total={total} ltr empty="لا حملات موسومة في هذه المدة" /></section>
-        <section className="la-card"><DimList title="الوسيط" dim="medium" rows={d.dims?.medium} pick={pick} total={total} ltr empty="لا وسيط موسوم في هذه المدة" /></section>
+        <section className="la-card"><DimList title="الحملات" dim="campaign" rows={d.dims?.campaign} pick={pick} total={total} ltr empty="لا حملات موسومة في هذه المدة" pending={!on} /></section>
+        <section className="la-card"><DimList title="الوسيط" dim="medium" rows={d.dims?.medium} pick={pick} total={total} ltr empty="لا وسيط موسوم في هذه المدة" pending={!on} /></section>
       </div>
-      <section className="la-card"><Landing rows={d.landing} pick={pick} total={total} /></section>
-      <UtmBuilder />
+      <section className="la-card"><Landing rows={d.landing} pick={pick} total={total} on={on} /></section>
+      <UtmBuilder on={on} />
     </>
   );
 }
 
-function Content({ d, pick, site }) {
+function Content({ d, pick, site, on }) {
   const dwell = DWELL_ORDER.map((k) => (d.dwell || []).find((x) => x.label === k)).filter(Boolean);
   return (
     <>
       <PagesV2 pages={d.pages || []} site={site} pick={pick} total={Number(d.totals?.visits || 0)} />
       <div className="la-grid2">
-        <section className="la-card"><Landing rows={d.landing} pick={pick} total={Number(d.totals?.visits || 0)} /></section>
+        <section className="la-card"><Landing rows={d.landing} pick={pick} total={Number(d.totals?.visits || 0)} on={on} /></section>
         <section className="la-card">
           <h3>مدة البقاء</h3>
-          {!dwell.length ? <p className="la-muted">لا أحداث خروج في هذه المدة.</p> : <DimRows dim="dwell" rows={dwell} total={sum(dwell, 'visits')} />}
+          {!on ? <p className="la-muted">{PENDING_AR}</p> : !dwell.length ? <p className="la-muted">لا أحداث خروج في هذه المدة.</p> : <DimRows dim="dwell" rows={dwell} total={sum(dwell, 'visits')} />}
           <h3>التحويلات</h3>
-          {!(d.events || []).length ? <p className="la-muted">لا تحويلات مسماة في هذه المدة.</p>
+          {!on ? <p className="la-muted">{PENDING_AR}</p> : !(d.events || []).length ? <p className="la-muted">لا تحويلات مسماة في هذه المدة.</p>
             : <DimRows dim="event" rows={d.events.map((e) => ({ ...e, extra: `${e.n} مرة` }))} total={sum(d.events, 'visits')} pick={(v) => pick('event', v)} />}
         </section>
       </div>
@@ -217,7 +232,7 @@ function Content({ d, pick, site }) {
   );
 }
 
-function Audience({ d, f, pick }) {
+function Audience({ d, f, pick, on }) {
   const dims = ['device', 'browser', 'os', 'inapp', 'country', 'lang'];
   const total = Number(d.totals?.visits || 0);
   // «بوت» قيمة جهاز لا تقع إلا مع فئات البوت، فلا تظهر في جمهور الفئة الافتراضية أو البشرية
@@ -225,19 +240,22 @@ function Audience({ d, f, pick }) {
   const rowsOf = (k) => (k === 'device' && human ? (d.dims?.device || []).filter((x) => x.label !== 'bot') : d.dims?.[k]);
   return (
     <div className="la-grid2">
-      {dims.map((k) => <section key={k} className="la-card"><DimList title={DIM_AR[k]} dim={k} rows={rowsOf(k)} pick={pick} total={k === 'inapp' ? undefined : total} ltr={k === 'browser' || k === 'os' || k === 'inapp'} empty={k === 'inapp' ? 'لا متصفحات مدمجة في هذه المدة' : undefined} /></section>)}
+      {dims.map((k) => <section key={k} className="la-card"><DimList title={DIM_AR[k]} dim={k} rows={rowsOf(k)} pick={pick} total={k === 'inapp' ? undefined : total} ltr={k === 'browser' || k === 'os' || k === 'inapp'} empty={k === 'inapp' ? 'لا متصفحات مدمجة في هذه المدة' : undefined} pending={!on && EDGE_ONLY_DIMS.includes(k)} /></section>)}
     </div>
   );
 }
 
-function Bots({ d, pick }) {
+function Bots({ d, pick, on }) {
   const bots = d.bots || [];
+  // قبل الجامع لا مصنِّف أصلًا: «لا بوتات» هنا ادعاء كاذب، فالحالة تُقال كما هي
+  const off = <p className="la-muted">{COLLECTOR_OFF_AR}.</p>;
   return (
     <>
       <p className="la-muted vs-note">يعرض كل الفئات للموقع والمدة، بصرف النظر عن مرشح الفئة. {LIMITS_LINE}</p>
       <section className="la-card">
         <h3>البوتات والوكلاء بالاسم</h3>
-        {!bots.length ? <Empty compact title="لا بوتات ولا وكلاء مصنفون في هذه المدة" /> : (
+        {!on ? <Empty compact title={COLLECTOR_OFF_AR} hint={COLLECTOR_HOW_AR} />
+          : !bots.length ? <Empty compact title="لا بوتات ولا وكلاء مصنفون في هذه المدة" /> : (
           <TableWrap><table className="la-table" tabIndex={0} aria-label="البوتات والوكلاء">
             <thead><tr><th scope="col">الاسم</th><th scope="col">الفئة</th><th scope="col">النوع</th><th scope="col">الزيارات</th><th scope="col">المشاهدات</th><th scope="col">صفحات</th></tr></thead>
             <tbody>{bots.map((b) => (
@@ -252,31 +270,31 @@ function Bots({ d, pick }) {
       </section>
       <div className="la-grid2">
         <section className="la-card"><h3>ما زحفته البوتات المعلنة والوكلاء</h3>
-          {!(d.bot_pages || []).length ? <p className="la-muted">لا صفحات في هذه المدة.</p> : <DimRows dim="" rows={d.bot_pages.map((x) => ({ ...x, visits: x.views }))} total={sum(d.bot_pages, 'views')} ltr />}
+          {!on ? off : !(d.bot_pages || []).length ? <p className="la-muted">لا صفحات في هذه المدة.</p> : <DimRows dim="" rows={d.bot_pages.map((x) => ({ ...x, visits: x.views }))} total={sum(d.bot_pages, 'views')} ltr />}
         </section>
         <section className="la-card"><h3>أسباب الاشتباه</h3>
-          {!(d.reasons || []).length ? <p className="la-muted">لا زيارات مشتبهة في هذه المدة.</p> : <DimRows dim="reason" rows={d.reasons} total={sum(d.reasons, 'visits')} />}
+          {!on ? off : !(d.reasons || []).length ? <p className="la-muted">لا زيارات مشتبهة في هذه المدة.</p> : <DimRows dim="reason" rows={d.reasons} total={sum(d.reasons, 'visits')} />}
         </section>
       </div>
     </>
   );
 }
 
-function Security({ d }) {
+function Security({ d, on }) {
   const rej = d.rejections || [];
   const dc = (d.datacenter || []).filter((x) => x.small || x.known > 0);
   const dcAll = sum(dc, 'dc'), known = sum(dc, 'known');
   return (
     <>
       <div className="stats-grid vs-stats">
-        <Stat label="طلبات مرفوضة" value={sum(rej, 'n')} sub="عند الجامع، بلا هوية" />
-        <Stat label="أعلى دقيقة" value={Math.max(0, ...(d.rejections_daily || []).map((x) => Number(x.peak_minute || 0)))} sub="مرفوض في دقيقة واحدة" />
-        <Stat label="من مراكز البيانات" value={known ? `${pct(dcAll, known)}%` : '—'} sub="من الزيارات معروفة الشبكة" />
+        <Stat label="طلبات مرفوضة" value={sum(rej, 'n')} sub="عند الجامع، بلا هوية" pending={!on} />
+        <Stat label="أعلى دقيقة" value={Math.max(0, ...(d.rejections_daily || []).map((x) => Number(x.peak_minute || 0)))} sub="مرفوض في دقيقة واحدة" pending={!on} />
+        <Stat label="من مراكز البيانات" value={known ? `${pct(dcAll, known)}%` : '—'} sub="من الزيارات معروفة الشبكة" pending={!on} />
         <Stat label="ساعات شاذة" value={(d.anomalies || []).length} sub="زيارات أعلى كثيرًا من المعتاد" />
       </div>
       <div className="la-grid2">
         <section className="la-card"><h3>المرفوض بالسبب</h3>
-          {!rej.length ? <p className="la-muted">لا مرفوض في هذه المدة.</p> : <DimRows dim="reject" rows={rej.map((r) => ({ label: r.label, visits: Number(r.n), extra: r.last ? `آخره ${dateOnly(String(r.last).slice(0, 10))}` : '' }))} total={sum(rej, 'n')} />}
+          {!on ? <p className="la-muted">{PENDING_AR}</p> : !rej.length ? <p className="la-muted">لا مرفوض في هذه المدة.</p> : <DimRows dim="reject" rows={rej.map((r) => ({ label: r.label, visits: Number(r.n), extra: r.last ? `آخره ${dateOnly(String(r.last).slice(0, 10))}` : '' }))} total={sum(rej, 'n')} />}
         </section>
         <section className="la-card"><h3>الساعات الشاذة</h3>
           {!(d.anomalies || []).length ? <p className="la-muted">لا ساعات بزيارات أعلى كثيرًا من المعتاد في آخر 4 أسابيع.</p> : (
@@ -285,7 +303,7 @@ function Security({ d }) {
         </section>
       </div>
       <section className="la-card"><h3>مراكز البيانات يومًا بيوم</h3>
-        {!dc.length ? <p className="la-muted">لا بيانات شبكة في هذه المدة (تبدأ مع الجامع).</p> : (
+        {!on ? <p className="la-muted">{PENDING_AR}</p> : !dc.length ? <p className="la-muted">لا بيانات شبكة في هذه المدة (تبدأ مع الجامع).</p> : (
           <TableWrap><table className="la-table" tabIndex={0} aria-label="مراكز البيانات يومًا بيوم">
             <thead><tr><th scope="col">اليوم</th><th scope="col">من مراكز البيانات</th><th scope="col">النسبة</th></tr></thead>
             <tbody>{[...dc].reverse().map((x) => <tr key={x.day}><td>{dateOnly(String(x.day).slice(0, 10))}</td><td className="tnum">{cellText(x.dc, x.small)}</td><td className="tnum"><bdi dir="ltr">{x.small ? '—' : `${pct(x.dc, x.known)}%`}</bdi></td></tr>)}</tbody>
@@ -316,7 +334,8 @@ function DimRows({ dim, rows, total, pick, ltr = false }) {
 }
 
 // المقام إجمالي الزيارات (total) لا مجموع الصفوف الظاهرة، فلا تبدو قناة 100% وهي جزء؛ وبلا total مجموع الصفوف
-function DimList({ title, dim, rows, pick, ltr = false, empty, total: t0 }) {
+// pending: البعد لا مصدر له قبل تفعيل الجامع، فلا «غير معروف 100%» ولا «لا بيانات»
+function DimList({ title, dim, rows, pick, ltr = false, empty, total: t0, pending = false }) {
   const [all, setAll] = useState(false);
   const list = rows || [];
   const total = Number(t0) > 0 ? Number(t0) : sum(list, 'visits');
@@ -324,7 +343,7 @@ function DimList({ title, dim, rows, pick, ltr = false, empty, total: t0 }) {
   return (
     <>
       <h3>{title}</h3>
-      {!list.length ? <p className="la-muted">{empty || 'لا بيانات في هذه المدة.'}</p> : (
+      {pending ? <p className="la-muted">{PENDING_AR}</p> : !list.length ? <p className="la-muted">{empty || 'لا بيانات في هذه المدة.'}</p> : (
         <>
           <DimRows dim={dim} rows={shown} total={total} ltr={ltr} pick={filterable(dim, 'x') ? (v) => pick(dim, v) : null} />
           {list.length > TOP && <button type="button" className="btn-sm ghost" aria-expanded={all} onClick={() => setAll(!all)}>{all ? `أفضل ${TOP}` : `عرض الكل (${list.length})`}</button>}
@@ -334,14 +353,14 @@ function DimList({ title, dim, rows, pick, ltr = false, empty, total: t0 }) {
   );
 }
 
-function Landing({ rows, pick, total: t0 }) {
+function Landing({ rows, pick, total: t0, on = true }) {
   const list = rows || [];
   const total = Number(t0) > 0 ? Number(t0) : sum(list, 'visits');
   return (
     <>
       <h3>صفحات الهبوط</h3>
       {!list.length ? <p className="la-muted">لا صفحات هبوط في هذه المدة.</p>
-        : <DimRows dim="" rows={list.slice(0, TOP).map((x) => ({ ...x, extra: x.engaged != null && x.label !== OTHER ? `تفاعل ${pct(x.engaged, x.visits)}%` : '' }))} total={total} ltr pick={(v) => pick('landing', v)} />}
+        : <DimRows dim="" rows={list.slice(0, TOP).map((x) => ({ ...x, extra: on && x.engaged != null && x.label !== OTHER ? `تفاعل ${pct(x.engaged, x.visits)}%` : '' }))} total={total} ltr pick={(v) => pick('landing', v)} />}
     </>
   );
 }
@@ -372,7 +391,7 @@ function PagesV2({ pages, site, pick, total: t0 }) {
 }
 
 // منشئ روابط UTM: واتساب ولينكدإن والبريد لا ترسل مُحيلًا، فالرابط الموسوم وحده يفصلها عن «المباشر»
-function UtmBuilder() {
+function UtmBuilder({ on = true }) {
   const [v, setV] = useState({ base: 'https://sunkvalue.com/', source: 'whatsapp', medium: 'social', campaign: '', content: '' });
   const [copied, setCopied] = useState(false);
   const url = utmUrl(v.base, v);
@@ -383,6 +402,7 @@ function UtmBuilder() {
     <section className="la-card vs-utm" aria-labelledby="vs-utm-t">
       <h3 id="vs-utm-t">منشئ روابط الحملات (UTM)</h3>
       <p className="la-muted vs-note">واتساب ولينكدإن والبريد لا ترسل مصدرها، فتظهر «مباشرًا». شارك الرابط الموسوم لتظهر حملتك باسمها.</p>
+      {!on && <p className="la-muted vs-note" data-testid="vs-utm-off">الحملات تُسجَّل بأسمائها حين يُفعَّل الجامع، فشارك الروابط الموسومة من الآن.</p>}
       <div className="la-row vs-utm-presets" role="group" aria-label="قوالب جاهزة">
         {UTM_PRESETS.map(([s, m, l]) => <button key={s} type="button" className={`btn-sm ghost${v.source === s ? ' on' : ''}`} onClick={() => setV({ ...v, source: s, medium: m })}>{l}</button>)}
       </div>

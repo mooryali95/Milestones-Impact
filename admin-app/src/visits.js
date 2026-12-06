@@ -155,6 +155,31 @@ export const CLASS_AR = { human: 'بشري', verified_bot: 'بوت متحقق م
 // الافتراضي (القيمة الفارغة) بشري أو غير مصنف: صفوف ما قبل الجامع غير مصنفة، فلا تصفر اللوحة
 export const DEFAULT_CLASS_AR = 'بشري أو غير مصنف';
 export const CLASS_OPTIONS = [['', DEFAULT_CLASS_AR], ['all', 'كل الفئات'], ...VISIT_CLASSES.map((c) => [c, CLASS_AR[c]])];
+
+// ── صدق الشاشة (المرحلة 1 من تصور البوت والإنسان 2026-12-06): حالة الجامع مصدرها واحد، edge_since في التقرير.
+// null: لا صف من جامع الحافة قط، فكل الزيارات غير مصنفة ولا مصدر للمتصفح والنظام والدولة والمدة والتحويلات والمرفوض.
+// القيمة الخادمية للمرشح الافتراضي (likely_human) لا تتغير، فالتصدير والروابط كما هي؛ التسمية وحدها تتبع الحالة.
+/** هل الجامع مفعّل: في التقرير صف واحد على الأقل من جامع الحافة */
+export const collectorOn = (d) => !!d?.edge_since;
+export const PENDING_AR = 'يبدأ مع تفعيل الجامع';
+export const COLLECTOR_OFF_AR = 'جامع التصنيف غير مفعّل بعد، فلا تصنيف للبوتات';
+export const COLLECTOR_HOW_AR = 'يبدأ التصنيف حين يُنشر الجامع ويُربط بالمواقع؛ وما قبله يبقى غير مصنف.';
+export const DEFAULT_CLASS_OFF_AR = 'كل الزيارات (غير مصنفة)';
+export const DEFAULT_OFF_NOTE = 'التصنيف لا يعمل قبل تفعيل الجامع، فالعرض الافتراضي يشمل كل الزيارات بلا فصل للبوتات.';
+/** تسمية الفئة الافتراضية بحسب حالة الجامع: لا تدعي «بشري» وليس شيء مصنفًا */
+export const defaultClassAr = (on) => (on ? DEFAULT_CLASS_AR : DEFAULT_CLASS_OFF_AR);
+// قبل الجامع لا يقع في الفئات إلا «غير مصنف»، فالفئات الأخرى لا بيانات لها حتى يُفعَّل
+export const CLASS_OFF_OK = ['', 'all', 'unknown'];
+/** هل فئة مختارة لا يمكن أن تحمل بيانات قبل الجامع */
+export const classPending = (cls, on) => !on && !!cls && !CLASS_OFF_OK.includes(cls);
+export const CLASS_PENDING_NOTE = 'هذه الفئة يبدأ عدّها مع تفعيل الجامع، فلا زيارات فيها قبله.';
+/** بطاقة الزيارات في النظرة العامة: قبل الجامع بلا أقواس متداخلة */
+export const visitsCardAr = (cls, on, isDefault) => (!on && isDefault ? 'الزيارات (غير مصنفة)' : `الزيارات (${cls})`);
+/** خيارات مرشح الفئة بحسب حالة الجامع: [قيمة، تسمية، معطّل]، والقيم نفسها في الحالتين */
+export const classOptions = (on) => (on ? CLASS_OPTIONS
+  : [['', DEFAULT_CLASS_OFF_AR], ...CLASS_OPTIONS.slice(1).map(([k, l]) => [k, l, classPending(k, false)])]);
+// أبعاد لا مصدر لها إلا الجامع: المسار القديم يتركها فارغة فتظهر «غير معروف 100%» لو عُرضت
+export const EDGE_ONLY_DIMS = ['browser', 'os', 'inapp', 'country', 'campaign', 'medium'];
 export const CHANNEL_AR = { direct: 'مباشر أو غير معروف', search: 'بحث', social: 'اجتماعي', email: 'بريد', ai: 'مساعدات الذكاء الاصطناعي', paid: 'مدفوع', referral: 'إحالة', internal: 'بين مواقعنا', other: 'حملة أخرى' };
 export const DEVICE_AR = { mobile: 'جوال', tablet: 'لوحي', desktop: 'حاسب', tv: 'تلفاز', bot: 'بوت' };
 export const AI_KIND_AR = { training: 'تدريب', search: 'بحث وإجابة', user: 'نيابة عن مستخدم' };
@@ -205,9 +230,9 @@ export function requestOf(f = {}) {
   return out;
 }
 /** نص المرشحات كاملًا للعنوان الفرعي للتصدير، والفئة الافتراضية مكتوبة صراحة */
-export const filtersText = (f = {}) => {
+export const filtersText = (f = {}, on = true) => {
   const list = activeFilters(f).map(([, t]) => t);
-  if (!requestOf(f).class) list.unshift(`${FILTER_AR.class}: ${DEFAULT_CLASS_AR}`);
+  if (!requestOf(f).class) list.unshift(`${FILTER_AR.class}: ${defaultClassAr(on)}`);
   return list.join(' · ');
 };
 /** رقائق المرشحات المفعلة: [مفتاح، نص] */
@@ -227,7 +252,7 @@ export const engageRate = (t = {}) => (Number(t.engage_known) > 0 ? Math.round((
 
 /** صفوف التصدير التجميعي من التقرير: قسم، بعد، قيمة، زيارات، مشاهدات. بلا visit_id ولا تجزئة، والخلايا الصغيرة مدموجة من الخادم.
  * التصدير بالزر الموحد (Excel)، فاللوحة لا تعرف صيغة تصدير أخرى (exports.test.js) */
-export function reportRows(d) {
+export function reportRows(d, on = true) {
   const rows = [];
   const num = (v) => (v == null ? SMALL_AR : Number(v || 0));
   const add = (section, dim, label, visits, views = '') => rows.push({ section, dim, label: String(label ?? ''), visits: num(visits), views: views === '' ? '' : num(views) });
@@ -235,7 +260,8 @@ export function reportRows(d) {
   add('الإجمالي', '', 'الزيارات والمشاهدات', t.visits, t.views);
   if (d?.prev) add('الفترة السابقة', '', 'الزيارات والمشاهدات', d.prev.visits, d.prev.views);
   for (const x of d?.daily || []) add('يوميًا', 'اليوم', String(x.day).slice(0, 10), x.visits, x.views);
-  for (const [dim, list] of Object.entries(d?.dims || {})) for (const x of list) add('الجمهور والاكتساب', DIM_AR[dim] || dim, labelOf(dim, x.label), x.visits);
+  // قبل الجامع أبعاد الجامع وحده فارغة القيمة، فلا تُصدَّر «غير معروف» بكل الزيارات
+  for (const [dim, list] of Object.entries(d?.dims || {})) if (on || !EDGE_ONLY_DIMS.includes(dim)) for (const x of list) add('الجمهور والاكتساب', DIM_AR[dim] || dim, labelOf(dim, x.label), x.visits);
   for (const p of d?.pages || []) add('الصفحات', p.label === OTHER ? '' : siteName(p.site), p.label === OTHER ? OTHER_AR : p.path, p.visits, p.views);
   for (const x of d?.landing || []) add('صفحات الهبوط', '', labelOf('', x.label), x.visits);
   for (const x of d?.classes || []) add('الفئات', '', labelOf('class', x.label), x.visits, x.views);
