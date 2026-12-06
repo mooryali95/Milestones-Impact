@@ -4,7 +4,7 @@
 // لا يظهر شيء لمن لا دعوة له ولا بنود (اللجنة مطفأة: لا تغيير في اللوحة). البيانات من xp.panel-calls وxp.panel-items
 // (panel-judge.ts)، والترشيح والترتيب والصفحات في الخادم. تقييم البند بنمط اللجنة في CapstoneReview (PanelJudgeForm):
 // إقرار عدم التضارب أولًا، ولا يرى المحكّم شيئًا من زملائه. النصوص من PANEL_AR في labels.js.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { xpCall } from '../api.js';
 import { PANEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
@@ -38,18 +38,22 @@ function CallCard({ c, brief, onOp, busy }) {
   );
 }
 
-export default function PanelWork({ rev = 0, onChanged }) {
-  const [calls, setCalls] = useState(null);
-  const [brief, setBrief] = useState(null);
-  const [d, setD] = useState(null);
+// initial: من طلب اللوحة المجمّع (preload.panel_calls وpanel_items)، فلا طلب ثانٍ عند التحميل الأول
+export default function PanelWork({ rev = 0, onChanged, initialCalls, initialItems }) {
+  const preCalls = initialCalls?.success ? initialCalls : null;
+  const preItems = initialItems?.success ? initialItems : null;
+  const [calls, setCalls] = useState(preCalls ? preCalls.calls || [] : null);
+  const [brief, setBrief] = useState(preCalls?.brief || null);
+  const [d, setD] = useState(preItems);
   const [f, setF] = useState({ cohort: '', org: '', status: '', due: '', sort: 'due', page: 1 });
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const loadCalls = useCallback(() => xpCall('xp.panel-calls').then((r) => { setCalls(r?.success ? r.calls || [] : []); if (r?.brief) setBrief(r.brief); }, () => setCalls([])), []);
   const loadItems = useCallback((q) => xpCall('xp.panel-items', q).then((r) => setD(r?.success ? r : null), () => setD(null)), []);
-  useEffect(() => { loadCalls(); }, [rev]);
-  useEffect(() => { loadItems(f); }, [f, rev]);
+  const first = useRef(true);
+  useEffect(() => { if (first.current && preCalls) return; loadCalls(); }, [rev]);
+  useEffect(() => { if (first.current && preItems) { first.current = false; return; } first.current = false; loadItems(f); }, [f, rev]);
   const refresh = () => { loadCalls(); loadItems(f); onChanged?.(); };
   const op = async (cohortId, k) => {
     setBusy(true); setMsg(null);

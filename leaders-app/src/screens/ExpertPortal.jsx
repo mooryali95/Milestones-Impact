@@ -1052,7 +1052,7 @@ function Dashboard({ onOut }) {
       {/* طلبات الرأي الثاني المسندة إليه (الوثيقة الحية، المرحلة الرابعة): مستقلة عن مشاركيه، ولا تظهر إلا حين تُسند */}
       <SecondOpinionInbox initial={pre.second} rev={rev} />
       {/* «تحكيمي» (لجنة التحكيم، المرحلة الثالثة): لا يظهر إلا لمن له دعوة أو بنود، فاللجنة المطفأة لا تغيّر اللوحة */}
-      <div id="xp-panel"><PanelWork rev={rev} onChanged={() => load(true)} /></div>
+      <div id="xp-panel"><PanelWork rev={rev} onChanged={() => load(true)} initialCalls={pre.panel_calls || (d.preload ? { success: true, calls: [] } : undefined)} initialItems={pre.panel_items || (d.preload ? { success: true, total: 0 } : undefined)} /></div>
       <PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} />
 
       <MyAssignments list={d.assignments} />
