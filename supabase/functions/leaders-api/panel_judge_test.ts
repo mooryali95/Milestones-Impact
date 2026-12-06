@@ -144,6 +144,11 @@ Deno.test('دورة المحكّم: تطوع، إسناد بإشعار واحد�
   await assertRejects(() => JT.xpPanelSummary(ex(E1, 1), { version_id: V1, text: 'ملخص اللجنة للمشارك بما يكفي من الطول' }));
   const a2 = t.panel_assignments.find((a) => a.expert_id === E2)!;
   a2.no_conflict_at = new Date().toISOString();
+  // إقرار الموجز يسبق التسليم: E2 لم يقر بعد فيُرفض تسليمه بسببه، ولا يُكتب صف
+  const rows0 = t.capstone_assessments.length;
+  const e = await assertRejects(() => JT.xpPanelSubmit(ex(E2, 2), { id: a2.id, scores: ALL(4) })) as any;
+  assertEquals([e.code, t.capstone_assessments.length], ['brief_ack', rows0]);
+  await JT.xpPanelBriefAck(ex(E2, 2), { cohort_id: C });
   await quiet(() => JT.xpPanelSubmit(ex(E2, 2), { id: a2.id, scores: ALL(4) }));
   assertEquals(t.capstone_assessments.filter((x) => x.kind === 'panel' && x.decision === 'panel_close').length, 1);
   assertEquals(t.capstones, before);

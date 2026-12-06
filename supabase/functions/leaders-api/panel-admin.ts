@@ -7,7 +7,7 @@
 import { audit, db, Fail, mailButton, notify } from './core.ts';
 import { bdi, esc, mailHello, mailShell, mailText } from '../_shared/mail.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
-import { balance, effectiveSettings, expectedLoad, PANEL_ROLE } from './panel.js';
+import { balance, effectiveSettings, expectedLoad, judgeLoad, PANEL_ROLE } from './panel.js';
 import { callAllowed, samePlan, itemView, panelExportRows, panelView, PANEL_MEMBER_ACTIONS, REASON_MIN, statusLine } from './panel-admin.js';
 import { BULK_IDS_MAX } from './capstone-bulk.js';
 import * as PN from './panel.ts';
@@ -214,12 +214,12 @@ export async function adminPanelAssign(a: Admin, b: Body) {
   const members = await PN.listMembers(c.id);
   const existing = await cohortAssignments(c.id);
   const live = existing.filter((x) => x.status !== 'released');
-  const load: Record<string, number> = {};
-  for (const x of live.filter((y) => y.status === 'assigned')) load[x.expert_id] = (load[x.expert_id] || 0) + 1;
+  // الحمل كل ما بين يدي المحكّم غير المُعاد (مسند فُتح أو لم يُفتح، ومسلَّم)، والطاقة على بنود الدفعة كلها لا الباقية وحدها
+  const load = judgeLoad(live);
   const ids = Array.isArray(b.participant_ids) ? b.participant_ids.filter(isUuid).slice(0, BULK_IDS_MAX).map(String) : b.participant_id ? [String(b.participant_id)] : null;
   const docs: Row[] = (await assignableItems(c, ids)).map((it: Row) => ({ ...it, assigned: live.filter((x) => x.version_id === it.version_id).map((x) => x.expert_id) }));
   const accepted = members.filter((m) => m.status === 'accepted').length;
-  const capacity = expectedLoad(docs.length, settings.per_initiative, accepted);
+  const capacity = expectedLoad(new Set([...live.map((x) => x.version_id), ...docs.map((d) => d.version_id)]).size, settings.per_initiative, accepted);
   let plan: { version_id: string; expert_id: string }[];
   if (b.mode === 'manual') {
     const expertId = String(b.expert_id || '');
@@ -256,6 +256,22 @@ export async function adminPanelRelease(a: Admin, b: Body) {
   return { success: true };
 }
 
+/**
+ * admin.panel-unassign {cohort_id, participant_ids, dry_run}: إلغاء الإسناد الجماعي من شريط اللجنة في قائمة المبادرات.
+ * يعيد إلى المجمع كل إسناد قائم (assigned) للمحددة في الدفعة، وما سُلّم يبقى. المعاينة أولًا (الافتراضي) بعدد ما يُعاد
+ */
+export async function adminPanelUnassign(a: Admin, b: Body) {
+  const c = await cohortRow(b.cohort_id);
+  const ids = Array.isArray(b.participant_ids) ? [...new Set(b.participant_ids.filter(isUuid).map(String))].slice(0, BULK_IDS_MAX) : [];
+  if (!ids.length) throw new Fail('حدّد المبادرات أولًا', 400, 'ids');
+  const open = (await cohortAssignments(c.id)).filter((x) => x.status === 'assigned' && ids.includes(x.participant_id));
+  if ((b.dry_run ?? b.dryRun) !== false) return { success: true, dryRun: true, open: open.length, items: new Set(open.map((x) => x.participant_id)).size };
+  let released = 0;
+  for (const x of open) if (await PN.release(a.email, 'admin', x.id, 'admin')) released++;
+  await audit('admin', a.email, 'panel.unassign-bulk', 'cohort_panels', c.id, null, { participants: ids.length, released });
+  return { success: true, dryRun: false, released };
+}
+
 async function latestPanelVersion(participantId: string): Promise<{ version_id: string | null; list: Row[] }> {
   const r: any = await db.from('panel_assignments').select('*').eq('participant_id', participantId).order('created_at', { ascending: false });
   if (r.error) { if (absent(r.error)) return { version_id: null, list: [] }; throw new Fail('تعذّر قراءة اللجنة الآن', 503, 'busy'); }
@@ -289,11 +305,34 @@ export async function adminPanelClose(a: Admin, b: Body) {
   return { success: true, ...r };
 }
 
+// وثيقة بانتظار المراجعة في دفعة لجنتها مفعّلة ولم يُسند منها شيء بعد: كتلة بلا محكّمين وفيها الإسناد اليدوي وحده.
+// خارج ذلك (لا دفعة، أو اللجنة مطفأة، أو ليست قابلة للإسناد): null فلا تظهر الكتلة كما كان
+async function unassignedItem(participantId: string) {
+  try {
+    const en: any = await db.from('enrollments').select('cohort_id, status').eq('participant_id', participantId);
+    for (const cid of [...new Set(rows(en).filter((x) => x.status !== 'withdrawn').map((x) => x.cohort_id))] as string[]) {
+      const settings = await PN.getPanel(cid);
+      if (!settings.enabled) continue;
+      const { data: c } = await db.from('cohorts').select('id, name, advisor_expert_id').eq('id', cid).maybeSingle();
+      if (!c) continue;
+      const it = (await assignableItems(c as Row, [participantId]))[0];
+      if (!it) continue;
+      const members = await PN.listMembers(cid);
+      const { eligibleJudges } = await import('./panel.js');
+      const ok = eligibleJudges(it as any, members, { allowAdvisor: true });
+      const experts = await expertsBy(ok);
+      return { version_id: it.version_id, cohort_id: cid, enabled: true, unassigned: true, state: null, judges: [], result: null, override: null, preview: null,
+        pool: ok.map((id) => ({ id, full_name: experts[id]?.full_name || '', advisor: id === it.advisor_expert_id })) };
+    }
+  } catch (e) { console.error('panel unassigned item:', (e as Error)?.message || e); }
+  return null;
+}
+
 /** admin.panel-item: كتلة «اللجنة» في لوحة القرار. لا لجنة على المبادرة: { panel: null } فلا تظهر الكتلة */
 export async function adminPanelItem(b: Body) {
   if (!isUuid(b.participant_id)) throw new Fail('بيانات ناقصة');
   const { version_id: v, list } = await latestPanelVersion(String(b.participant_id));
-  if (!v) return { success: true, panel: null };
+  if (!v) return { success: true, panel: await unassignedItem(String(b.participant_id)) };
   const r: any = await db.from('capstone_assessments').select('id, kind, decision, scores, score, note, rubric, meta, author, created_at').eq('version_id', v).in('kind', ['expert', 'panel']);
   const all = rows(r);
   const experts = await expertsBy(list.map((x) => x.expert_id));

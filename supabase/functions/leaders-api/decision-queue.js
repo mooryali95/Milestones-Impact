@@ -86,6 +86,8 @@ export const DQ_KINDS = Object.freeze({
   peer: { prefix: 'peer:', label: 'طلبات التوجيه' },
   f360: { prefix: 'f360:', label: 'قوائم المقيّمين' },
   rater: { prefix: 'rater-confirm:', label: 'تأكيد المقيّمين' },
+  // إسناد لجنة التحكيم (panel-notes.ts hold): يُمسك دائمًا، ويخرج وحده مرة في اليوم (planSend)
+  panel: { prefix: 'panel:a:', label: 'مبادرات للتحكيم' },
 });
 export const DQ_KIND_KEYS = Object.freeze(Object.keys(DQ_KINDS));
 export const kindOfRef = (ref) => DQ_KIND_KEYS.find((k) => String(ref || '').startsWith(DQ_KINDS[k].prefix)) || null;
@@ -129,6 +131,11 @@ export function planSend({ now, delivery, settings, pending = [], sent = [], for
   }
   if (sentToday >= s.daily_cap) return { send: false, reason: 'cap' };
   if (force) return { send: true, reason: 'reassign' };
+  // إسنادات اللجنة وحدها: بريد واحد في اليوم لكل محكّم (بعد الثامنة صباحًا)، ومعها غيرها تخرج بنافذة غيرها
+  if (pending.every((i) => kindOfRef(i.ref) === 'panel')) {
+    if (sentToday >= 1) return { send: false, reason: 'panel_daily' };
+    return hour >= DQ_DAILY_HOUR ? { send: true, reason: 'panel_daily' } : { send: false, reason: 'daily_wait' };
+  }
   const card = pending.some((i) => isCardRef(i.ref));
   const win = (card ? s.card_window_hours : s.window_hours) * 36e5;
   const oldest = Math.min(...pending.map((i) => Date.parse(i.created_at)));
