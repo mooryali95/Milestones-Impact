@@ -267,6 +267,7 @@ export const MIGRATIONS = [
   '20261205200000_leaders_initiative_approval_override',
   '20261206100000_leaders_judging_panel',
   '20261206110000_leaders_participant_email_normalized',
+  '20261206130000_ecosystem_ticket_owner',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -441,4 +442,5 @@ export const MIGRATION_GATES = {
   '20261205200000_leaders_initiative_approval_override': ["tolerant", "الوثيقة تُقرأ بأعمدة مسماة بلا الجديد، والاستثناء يُقرأ في استعلام مستقل متسامح (missingColumn): قبله لا استثناء لأي مبادرة فتحكمها الدفعة أو البرنامج كما كانت، ومسار الحفظ يرد migration_pending"],
   '20261206100000_leaders_judging_panel': ["tolerant", "الجداول الثلاثة جديدة وغياب صف الدفعة في cohort_panels يعني اللجنة مطفأة، والدوال (panel.ts) تقرأ بتسامح:"],
   '20261206110000_leaders_participant_email_normalized': ["tolerant", "لا شفرة تعتمد عليه: كل كاتب للبريد يطبّعه قبله (normalizeEmail)، والقراءة بالقيمة المطبَّعة كما كانت"],
+  '20261206130000_ecosystem_ticket_owner': ["tolerant", "leaders-api (eco.ts · whose) يتحمل غياب الدالة: الجواب «غير معروف» فتبقى الجلسة القائمة كما كانت"],
 };

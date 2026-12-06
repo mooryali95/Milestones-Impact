@@ -159,6 +159,26 @@ export async function redeem(b: Body, hop: Set<string> = ECO_HOP) {
   return { success: true, ok: true, token_hash };
 }
 
+// لمن هذه التذكرة؟ (علاج التباس الهوية، قرار المالك 2026-12-06، ترحيل 20261206130000)
+// تسأله الوجهة حين تصلها تذكرة وفيها جلسة قائمة: التذكرة والجلسة معًا الإثبات، ولا تُحرق التذكرة.
+// same: التذكرة للحساب الداخل نفسه. وإن اختلفا يُعاد بريد صاحب التذكرة لحاملها وحده (وهو قادر على الدخول بها أصلًا)
+// ليُعرض عليه الخيار. أي نقص (شكل، جلسة، تذكرة منتهية، دالة غائبة قبل الترحيل) جوابه واحد: known:false، فتبقى الجلسة القائمة.
+const UNKNOWN = { success: true, known: false };
+export async function whose(b: Body, hop: Set<string> = ECO_HOP) {
+  const raw = String(b.ticket || ''), app = String(b.app || '');
+  if (!ECO_TICKET_RE.test(raw) || !ECO_REDEEM[app]) return UNKNOWN;
+  const hasV = b.verifier !== undefined && b.verifier !== null;
+  if (hasV && (typeof b.verifier !== 'string' || !ECO_VERIFIER_RE.test(b.verifier))) return UNKNOWN;
+  if (!hasV && ecoHopOpen(hop, app)) return UNKNOWN;
+  const u = await toolUser({ from: app, access_token: b.access_token });
+  if (!u) return UNKNOWN;
+  const key = ecoTicketKey(raw, hasV ? await challengeFrom(b.verifier) : null);
+  const { data, error } = await pub().rpc('eco_ticket_owner', { p_hash: await hash(key), p_app: app });
+  const owner = !error && typeof data === 'string' ? data.trim().toLowerCase() : '';
+  if (!owner) return UNKNOWN;
+  return owner === u.email ? { success: true, known: true, same: true } : { success: true, known: true, same: false, email: owner };
+}
+
 // عنوان أداة من سجل المنظومة (المرحلة 5أ): تسأله الوجهة بلا جلسة لتعيد متصفحها إلى المصدر بطلب العبور، فلا يؤخذ العنوان
 // من الرابط. للأدوات التي تصدر التذاكر أو تستبدلها وحدها، وغير الموصولة وغير المعروفة null. لا بيانات شخصية هنا.
 // المصدر سجل المنظومة نفسه (eco_apps) الذي يأتي منه عنوان التذكرة، وإن تعذّرت قراءته فعنوان الأداة الثابت (_shared/sites.js).

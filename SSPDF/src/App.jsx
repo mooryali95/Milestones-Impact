@@ -1,7 +1,8 @@
 import { useState, useMemo, useEffect } from "react";
 import { repo } from "./lib/repository";
 import { supabase } from "./lib/supabaseClient";
-import { consumeEcoHop, consumeEcoSso, ecoLinger, ecoOutcome, ecoRedeeming, takeEcoNotice } from "./lib/ecoSso";
+import { consumeEcoHop, consumeEcoSso, ECO_SWITCH_FAIL, ecoChoice, ecoLinger, ecoOutcome, ecoRedeeming, resolveEcoChoice, takeEcoNotice } from "./lib/ecoSso";
+import { showEcoChoice } from "./lib/ecoChoice";
 import { showEcoNotice } from "./lib/ecoNotice";
 import { releaseEcoArrival } from "./lib/ecoFrame";
 import { isProjectLimit, offerUpgrade } from "./lib/ecoQuota";
@@ -228,7 +229,18 @@ export default function App() {
   useEffect(() => {
     if (authState === "checking" || !ecoSettled) return;
     const ready = authState === "ready";
-    releaseEcoArrival({ after: () => { const m = takeEcoNotice(); if (!m) return; if (ready) showEcoNotice(m); else setAuthError(m); } });
+    releaseEcoArrival({ after: () => {
+      const m = takeEcoNotice();
+      if (m) { if (ready) showEcoNotice(m); else setAuthError(m); }
+      // وصل بتذكرة وهنا حساب آخر: يُسأل بعد زوال الإطار. البقاء يبقيه كما هو، والإكمال يدخله بحساب التذكرة ثم تُحمَّل الصفحة به
+      const two = ready ? ecoChoice() : null;
+      if (!two) return;
+      showEcoChoice(two).then((pick) => resolveEcoChoice(supabase, pick)).then((r) => {
+        if (r === "ok") window.location.reload();
+        else if (r === "stale") showEcoNotice(ECO_SWITCH_FAIL);
+        else if (r === "out") { setAuthUser(null); setAuthError("تعذّر الدخول من المنظومة، ادخل بالرمز"); setAuthState("login"); }
+      }).catch(() => {});
+    } });
   }, [authState, ecoSettled]);
 
   useEffect(() => {

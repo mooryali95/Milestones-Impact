@@ -12,7 +12,7 @@
 // ما يسجّل اطلاعًا (قراءة الكتاب، فتح ملف مشارك، شهادة التحقق) ليس هنا، فإعادته تكرر سجله
 export const LEADERS_READS = new Set([
   // مفتوحة (بلا جلسة)
-  'system.ping', 'org.info', 'eco.tool.state', 'eco.origin', 'rater.get', 'sponsor.get', 'outcome.get', 'agreement.get', 'offer.get',
+  'system.ping', 'org.info', 'eco.tool.state', 'eco.origin', 'eco.whose', 'rater.get', 'sponsor.get', 'outcome.get', 'agreement.get', 'offer.get',
   // تذكرة PDF: تُصدر توقيعًا مؤقتًا ولا تكتب شيئًا (الجلسة تُفحص داخلها)
   'pdf.ticket',
   // المشارك. me يحمل الرئيسية كلها في الإقلاع (with_home)، وهو الطلب الذي صُمم له هذا كله
