@@ -63,13 +63,15 @@ export function inboxOf(src, now = Date.now()) {
         // participant_id: صاحب البند إن كان عن مشارك، يعدّ به نبض الدفعات في «مكتب اليوم» ما ينتظر من أعضاء كل دفعة
         kind, kind_ar: def.label, id: r.id, participant_id: r.participant_id || null, title: r.title || '', sub: r.sub || '', at: r.at || null, days,
         ...toneOf(def, r.at, days, now),
+        // promoted: متطوع رُقّي من قائمة الانتظار لشغور مقعد، يتقدم الصندوق كله حتى يُقرَّر فيه (panelInboxSrc)
+        ...(r.promoted ? { top: true } : {}),
         // الوجهة: عرض نوعها المصفّى إن كان له عرض، وإلا ملف المشارك حين يكون البند عن مشارك، وإلا تبويب نوعه بمعرّفه إن كان له صفحة
         to: def.query ? { tab: def.tab, id: null, query: def.query }
           : r.participant_id ? { tab: 'participants', id: r.participant_id } : { tab: def.tab, id: ['capstones', 'experts'].includes(def.tab) ? r.id : null },
       });
     }
   }
-  items.sort((x, y) => String(x.at || '9').localeCompare(String(y.at || '9')));
+  items.sort((x, y) => Number(!!y.top) - Number(!!x.top) || String(x.at || '9').localeCompare(String(y.at || '9')));
   const counts = Object.fromEntries(Object.keys(INBOX_KINDS).map((k) => [k, items.filter((i) => i.kind === k).length]));
   return { items, counts, by_tab: byTabOf(items), total: items.length, late: items.filter((i) => i.late).length, soon: items.filter((i) => i.soon).length };
 }

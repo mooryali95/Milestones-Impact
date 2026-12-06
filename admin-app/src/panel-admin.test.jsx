@@ -45,6 +45,19 @@ describe('عرض اللجنة في قائمة المبادرات', () => {
     expect(host.querySelector('[data-testid="panel-bar"]').textContent).toContain('متأخر: 2');
     expect(host.querySelector('[data-testid="panel-bar-preview"]').textContent).toContain('المحددة (1)');
   });
+  it('إلغاء إسناد المحددة: معاينة بالعدد ثم تطبيق، ولا زر بلا تحديد', async () => {
+    reply.current = { success: true, settings: { enabled: true }, line: 'مفعّلة', states: {}, accepted: 2, open: 2, items: 1, released: 2 };
+    await act(async () => root.render(<PanelBar cohortId="c3" sel={{ all: false, ids: ['p1'] }} canWrite />));
+    await flush();
+    calls.length = 0;
+    await act(async () => host.querySelector('[data-testid="panel-bar-unassign"]').click());
+    await flush(); await flush();
+    expect(calls.filter((c) => c[0] === 'admin.panel-unassign').map((c) => c[1].dry_run)).toEqual([true, false]);
+    expect(calls[0][1].participant_ids).toEqual(['p1']);
+    await act(async () => root.render(<PanelBar cohortId="c4" sel={{ all: true }} canWrite />));
+    await flush();
+    expect(host.querySelector('[data-testid="panel-bar-unassign"]')).toBeNull();
+  });
 });
 
 describe('كتلة اللجنة في لوحة القرار', () => {
@@ -67,6 +80,16 @@ describe('كتلة اللجنة في لوحة القرار', () => {
     expect(judges[1]).toContain('لم يُفتح');
     expect(judges[1]).toContain('أُعيد للمجمع');
     expect(host.querySelector('[data-testid="dec-panel-result"]').textContent).toContain('مؤقتة حتى d9');
+  });
+  it('بند بلا إسناد: الإسناد اليدوي وحده، بلا إغلاق ولا تجاوز', async () => {
+    reply.current = { success: true, panel: { unassigned: true, state: null, enabled: true, cohort_id: 'c1', judges: [], result: null, override: null, preview: null,
+      pool: [{ id: 'e1', full_name: 'محكّم 1', advisor: false }] } };
+    await act(async () => root.render(<PanelBlock id="p1" canWrite />));
+    await flush();
+    expect(host.textContent).toContain('لم يُسند إلى محكّم بعد');
+    expect(host.querySelector('select[aria-label="أسند إلى محكّم"]')).not.toBeNull();
+    expect(host.textContent).not.toContain('أغلق الآن');
+    expect(host.querySelector('input[aria-label="درجة التجاوز"]')).toBeNull();
   });
 });
 

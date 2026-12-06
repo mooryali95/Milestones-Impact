@@ -50,6 +50,24 @@ const accepted = (/** @type {any[]} */ members) => (members || []).filter((m) =>
 /** المقاعد الباقية @param {any} settings @param {any[]} members */
 export const seatsLeft = (settings, members) => Math.max(0, num(settings?.seats, PANEL_DEFAULTS.seats) - accepted(members).length);
 
+/** قائمة الانتظار بترتيب التطوع (الأقدم أولًا) @param {any[]} members */
+export const waitlist = (members) => (members || []).filter((m) => m.status === 'volunteered')
+  .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.expert_id).localeCompare(String(b.expert_id)));
+/** مقدمة قائمة الانتظار: المتطوعون الأقدم بعدد المقاعد الشاغرة، وهم من يُرقَّون إلى قبول الإدارة عند شغور مقعد
+ * @param {any} settings @param {any[]} members @returns {string[]} */
+export const waitlistFront = (settings, members) => waitlist(members).slice(0, seatsLeft(settings, members)).map((m) => m.expert_id);
+
+/**
+ * حمل المحكّم: كل ما بين يديه من عمل غير مُعاد، أي المسند (فُتح أو لم يُفتح) والمسلَّم، لا المسند غير المفتوح وحده.
+ * به يُوزَّع بالأقل حملًا، وبه تُقاس العدالة في لوحة الدفعة. @param {any[]} assignments @returns {Record<string, number>}
+ */
+export function judgeLoad(assignments) {
+  /** @type {Record<string, number>} */
+  const out = {};
+  for (const a of assignments || []) if (a?.expert_id && a.status !== 'released') out[a.expert_id] = (out[a.expert_id] || 0) + 1;
+  return out;
+}
+
 /** حالة الدعوة عند القراءة: open | full | closed @param {any} settings @param {any[]} members @param {Date|string|number} now */
 export function callState(settings, members, now) {
   const s = effectiveSettings(settings);
