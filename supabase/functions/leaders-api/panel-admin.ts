@@ -291,10 +291,17 @@ export async function adminPanelItem(b: Body) {
   const members = await PN.listMembers(list[0].cohort_id);
   const pool = members.filter((m) => m.status === 'accepted' && !list.some((x) => x.expert_id === m.expert_id && x.status !== 'released'));
   const poolExperts = await expertsBy(pool.map((m) => m.expert_id));
+  // مرشد المبادرة مستبعد افتراضيًا (قرار المالك): يُعلَّم في المجمع فلا يُسند إلا بتجاوز بسبب (allow_advisor)
+  let advisor: string | null = null;
+  try {
+    // counting-exempt: معرّف المشارك لقراءة مرشده، لا عدّ
+    const { data: p } = await db.from('participants').select('*').eq('id', String(b.participant_id)).maybeSingle();
+    if (p) advisor = (await (await import('./advisor.ts')).advisorDetail(p as any)).expert?.id || null;
+  } catch { advisor = null; }
   return {
     success: true,
     panel: { version_id: v, cohort_id: list[0].cohort_id, enabled: settings.enabled, ...itemView({ assignments: list, rows: all, experts, rubric, now: Date.now() }),
-      pool: Object.values(poolExperts).map((e) => ({ id: e.id, full_name: e.full_name })) },
+      pool: Object.values(poolExperts).map((e) => ({ id: e.id, full_name: e.full_name, advisor: e.id === advisor })) },
   };
 }
 

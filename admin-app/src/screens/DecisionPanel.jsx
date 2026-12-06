@@ -116,10 +116,10 @@ export function PanelBlock({ id, canWrite, onReload }) {
             <div className="la-row">
               <select className="la-input" aria-label="أسند إلى محكّم" value={pick} onChange={(e) => setPick(e.target.value)}>
                 <option value="">أسند إلى محكّم آخر…</option>
-                {p.pool.map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
+                {p.pool.map((e) => <option key={e.id} value={e.id}>{e.full_name}{e.advisor ? ' (المرشد: يلزم سبب)' : ''}</option>)}
               </select>
               <button type="button" className="btn-sm ghost" disabled={!pick || !!busy}
-                onClick={() => act('assign', 'admin.panel-assign', { cohort_id: p.cohort_id, mode: 'manual', participant_id: id, expert_id: pick, dry_run: false }, 'يُسند التحكيم إلى المحكّم المختار. متابعة؟', 'أُسند')}>أسند</button>
+                onClick={() => act('assign', 'admin.panel-assign', { cohort_id: p.cohort_id, mode: 'manual', participant_id: id, expert_id: pick, dry_run: false, ...(p.pool.find((e) => e.id === pick)?.advisor ? { allow_advisor: true, reason: reason.trim() } : {}) }, 'يُسند التحكيم إلى المحكّم المختار. متابعة؟', 'أُسند')}>أسند</button>
             </div>
           )}
           <label>السبب (عشرة أحرف على الأقل، للإغلاق والتجاوز)
