@@ -328,4 +328,10 @@
   :root[data-mobile-ui="on"] .vs-phone-sheet { flex-basis: 100%; flex-direction: column; align-items: stretch; }
   :root[data-mobile-ui="on"] .vs-stats .stat-card:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
   :root[data-mobile-ui="on"] .vs-bots th:nth-child(n+4), :root[data-mobile-ui="on"] .vs-bots td:nth-child(n+4) { display: none; }
+
+  /* حزمة الوثائق على الهاتف: الإعدادات ثم المعاينة تحتها بعرض الشاشة */
+  :root[data-mobile-ui="on"] .db-form { width: 100%; }
+  :root[data-mobile-ui="on"] .db-cols { grid-template-columns: 1fr; }
+  :root[data-mobile-ui="on"] .db-frame { height: 60vh; }
+  :root[data-mobile-ui="on"] .db-sample > button { min-height: var(--adm-tap); }
 }

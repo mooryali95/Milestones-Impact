@@ -22,6 +22,7 @@ import { dateAr, parseNumber, RISK_HIGH, RISK_MID } from '../../../supabase/func
 import { costBarsSvg, ganttLegend, ganttSvg, scheduleModel } from './visuals.js';
 import { SITES } from '../../../supabase/functions/_shared/sites.js';
 import { caseQuestions, doorQuestion } from './decision-questions.js';
+import { DOC_OMITTABLE } from '../../../supabase/functions/leaders-api/export-plan.js';
 
 const TZ = 'Asia/Riyadh';
 export const isoDay = (d) => { const t = new Date(d); return Number.isNaN(t.getTime()) ? '' : new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(t); };
@@ -351,7 +352,8 @@ function institutionalBody(input, options, opt, send) {
   const durationHtml = durationText && raw(esc(durationText));
   const funding = val(doc, 'cost-plan', 'funding');
   const parts = [];
-  const add = (en, ar, body, note) => { if (body && body.replace(/<[^>]+>/g, '').trim()) parts.push([en, ar, body, note]); };
+  const view = docView(options);
+  const add = (en, ar, body, note) => { if (!view.omit.includes(en) && body && body.replace(/<[^>]+>/g, '').trim()) parts.push([en, ar, body, note]); };
   const lean = form.key === 'card', full = form.key === 'case';
   const limits = (FORMS[form.key] || FORMS.charter).limits;
   const benefits = benefitsOf(doc, limits.benefits);
@@ -562,11 +564,11 @@ function institutionalBody(input, options, opt, send) {
     if (send && note && (isAsk || /[؟?]/.test(note))) note = null;
     return `<section class="in-sec${np ? ' np' : ''}" id="${doorId(en)}">${flow ? `<i class="in-keep${soft ? ' wide' : ''}" aria-hidden="true"></i>` : ''}<header class="in-open"><span class="n">${doorNo(en, i)}</span><div>${send ? '' : `<span class="eyebrow">${esc(en)}</span>`}<h2>${esc(ar)}</h2>${note ? `<p${isAsk ? ' class="ask"' : ''}>${esc(note)}</p>` : ''}</div></header>${b}</section>`;
   };
-  const toc = lean ? '' : `<nav class="in-toc" aria-labelledby="in-toc-h"><span id="in-toc-h">${esc(DOC_DOORS_AR.toc)}</span><ol>${parts.map(([en, ar], i) => `<li><a href="#${doorId(en)}">${doorNo(en, i)} ${esc(ar)}</a><span class="cp-pgno" data-ref="#${doorId(en)}"></span></li>`).join('')}</ol></nav>`;
+  const toc = lean || !view.toc ? '' : `<nav class="in-toc" aria-labelledby="in-toc-h"><span id="in-toc-h">${esc(DOC_DOORS_AR.toc)}</span><ol>${parts.map(([en, ar], i) => `<li><a href="#${doorId(en)}">${doorNo(en, i)} ${esc(ar)}</a><span class="cp-pgno" data-ref="#${doorId(en)}"></span></li>`).join('')}</ol></nav>`;
   const { brand } = identityOf(m);
   const decisionPage = opt.decision && decision.replace(/<[^>]+>/g, '').trim() ? `<section class="in-dec"><header class="in-open"><span class="n">◆</span><div><span class="eyebrow">${esc(DOC_DECISION_AR.eyebrow)}</span><h2>${esc(DOC_DECISION_AR.title)}</h2><p>${esc(DOC_DECISION_AR.lead)}</p></div></header>${decision}${toc}</section>` : '';
   // نسخة الإرسال بلا صفحة القرار: صفحة «المحتويات» مستقلة بعد الغلاف، تفتحها التوصية بصيغة مؤسسية
-  const contents = send && !lean && !decisionPage ? `<section class="in-sec in-contents" id="in-contents"><header class="in-open"><span class="n">◆</span><div><h2>${esc(DOC_TEXT.toc.title)}</h2></div></header><p class="in-lead">${esc(DOC_TEXT.send.recommend(m.initiative, m.sponsor ? String(m.sponsor).split(/[:：]/)[0].trim() : null))}</p><ol class="in-contents-list">${parts.map(([en, ar], i) => `<li><a href="#${doorId(en)}"><span class="n">${doorNo(en, i)}</span>${esc(ar)}</a><span class="cp-pgno" data-ref="#${doorId(en)}"></span></li>`).join('')}</ol></section>` : '';
+  const contents = send && !lean && !decisionPage && view.toc ? `<section class="in-sec in-contents" id="in-contents"><header class="in-open"><span class="n">◆</span><div><h2>${esc(DOC_TEXT.toc.title)}</h2></div></header><p class="in-lead">${esc(DOC_TEXT.send.recommend(m.initiative, m.sponsor ? String(m.sponsor).split(/[:：]/)[0].trim() : null))}</p><ol class="in-contents-list">${parts.map(([en, ar], i) => `<li><a href="#${doorId(en)}"><span class="n">${doorNo(en, i)}</span>${esc(ar)}</a><span class="cp-pgno" data-ref="#${doorId(en)}"></span></li>`).join('')}</ol></section>` : '';
   const inner = (decisionPage || contents) + parts.map(opener).join('') + (opt.annex ? levelAnnex(input) || levelAnnexEmpty() : '');
   const body = (send ? nowrapNumbers : (x) => x)(STYLE + IN_STYLE + VERIFY_STYLE + (lean ? LEAN_STYLE : DEC_VALUE_STYLE) + `<style>:root { --acc: ${BODY_ACCENT}; --acc-text: ${accentText(BODY_ACCENT)}; }</style>` + (lean ? `<div class="in-lean-doc">${inner}</div>` : inner));
   // بلا اسم للمبادرة: العنوان اسم الوثيقة وحده، فلا يتكرر في العنوان الفرعي
@@ -622,6 +624,13 @@ export const EXPORT_PRESETS = Object.freeze({
   full: Object.freeze({ annex: true, decision: true, appendix: true, qr: true }),
 });
 export const DOC_OPTION_KEYS = ['annex', 'decision', 'appendix', 'qr'];
+// بنود العرض (تصور ZIP 2026-12-06، المرحلة 4) بجانب مفاتيح الخيارات: toc الفهرس (المحتويات وفهرس صفحة القرار)، وomit فصول تُخفى
+// من DOC_OMITTABLE وحدها (نظرة عامة والبطاقة والاعتماد هوية الوثيقة فلا تُخفى، والترتيب لا يتغير). ما لا يُمرَّر: الوثيقة كاملة كما كانت
+export const DOC_VIEW_KEYS = ['toc', 'omit'];
+export function docView(options = {}) {
+  const o = options && typeof options === 'object' ? options : {};
+  return { toc: o.toc !== false, omit: Array.isArray(o.omit) ? DOC_OMITTABLE.filter((k) => o.omit.includes(k)) : [] };
+}
 /** الخيارات بعد دمجها بإعداد النوع: قيم منطقية وحدها، وما سواها يُهمل */
 export function docOptions(options = {}, kind = 'working') {
   const base = DOC_PRESETS[kind] || DOC_PRESETS.working;
@@ -654,7 +663,7 @@ export function finalDocument(doc, options = EXPORT_PRESETS.send) {
   const src = withoutReadiness(doc);
   const opt = docOptions(options, 'institutional');
   const send = !opt.appendix;
-  const inst = institutionalReport(src, { ...opt, send });
+  const inst = institutionalReport(src, { ...opt, ...docView(options), send });
   const out = inst.blocked ? capstoneReport(src, { ...opt, final: true }) : inst;
   // تصور الوثائق 2026-11-29 (نقض قرار «الغلاف وحده» باعتماد المالك): الحالة بثلاث طبقات من labels.js. نسخة الإرسال غير المعتمدة
   // بختم أعلى الغلاف بلون الهوية الداكن، وسطر حالة في تذييل كل صفحة، وعلامة «للاطلاع» خفيفة بلا غلاف (meta.watermark مستقلًا عن live،
