@@ -413,7 +413,8 @@ describe('T-18: سقف عام لصفوف الحافة', () => {
   const sql = read('supabase/migrations/20261206150000_site_analytics_edge_cap.sql');
   it('الحارس لا يستثني صفوف edge بلا سقف، ويعدّ المرفوض', () => {
     expect(sql).not.toMatch(/if new\.source = 'edge' then return new; end if;/);
-    expect(sql).toMatch(/nm > 1000 or nd > 60000/);
+    expect(sql).toMatch(/nm > 1000/);
+    expect(sql).toMatch(/where b\.n < 60000/);
     expect(sql).toMatch(/analytics_reject\('over_cap'/);
     expect(sql).toMatch(/'over_cap'\)\)/);
   });

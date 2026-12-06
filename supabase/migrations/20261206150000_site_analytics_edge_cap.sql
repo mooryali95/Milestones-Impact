@@ -28,13 +28,18 @@ begin
     d := 'd' || to_char((now() at time zone 'Asia/Riyadh')::date, 'YYYYMMDD');
     insert into public.page_views_edge_budget as b (bucket, n) values (m, 1)
       on conflict (bucket) do update set n = b.n + 1 returning b.n into nm;
-    insert into public.page_views_edge_budget as b (bucket, n) values (d, 1)
-      on conflict (bucket) do update set n = b.n + 1 returning b.n into nd;
     if nm = 1 then
-      delete from public.page_views_edge_budget where bucket < 'm' || to_char(date_trunc('minute', now() - interval '1 hour') at time zone 'UTC', 'YYYYMMDDHH24MI') and bucket like 'm%';
+      delete from public.page_views_edge_budget where bucket like 'm%' and bucket < 'm' || to_char(date_trunc('minute', now() - interval '1 hour') at time zone 'UTC', 'YYYYMMDDHH24MI');
       delete from public.page_views_edge_budget where bucket like 'd%' and bucket < 'd' || to_char((now() at time zone 'Asia/Riyadh')::date - 2, 'YYYYMMDD');
     end if;
-    if nm > 1000 or nd > 60000 then
+    -- سقف الدقيقة أولًا (يعدّ المحاولات)، وعدّاد اليوم لا يزيد إلا للصف المقبول: إغراق دقيقة لا يغلق اليوم
+    if nm > 1000 then
+      perform public.analytics_reject('over_cap', new.site, 1);
+      return null;
+    end if;
+    insert into public.page_views_edge_budget as b (bucket, n) values (d, 1)
+      on conflict (bucket) do update set n = b.n + 1 where b.n < 60000 returning b.n into nd;
+    if nd is null then
       perform public.analytics_reject('over_cap', new.site, 1);
       return null;
     end if;
