@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.gate.outputs.skip != 'true'
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Unit check before deploy
         if: steps.gate.outputs.skip != 'true'
         run: node --check workers/pdf-render/index.js && (cd workers/pdf-render && npm install --no-audit --no-fund)
