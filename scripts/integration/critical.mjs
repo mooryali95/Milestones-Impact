@@ -139,7 +139,8 @@ try {
   ok(sql(`select count(*) from leaders.certificates where participant_id = ${q(pid)} or serial = ${q(serial)}`) === '0', 'الشهادة حُذفت معه');
   ok(sql(`select count(*) from leaders.certificate_decision_log where participant_id = ${q(pid)}`) === '0', 'سجل قرار الشهادة مُحي معه');
   ok(sql(`select count(*) from leaders.points_ledger where participant_id = ${q(pid)}`) === '0', 'نقاطه حُذفت معه');
-  ok(sql(`select count(*) from leaders.panel_assignments where participant_id = ${q(pid)}`) === '0', 'إسنادات لجنة التحكيم مُحيت معه');
+  // يعمل على لقطة الإنتاج قبل ترحيل اللجنة أيضًا (فحص production-schema): يُتخطى إن غاب الجدول
+  if (sql(`select to_regclass('leaders.panel_assignments') is not null`) === 't') ok(sql(`select count(*) from leaders.panel_assignments where participant_id = ${q(pid)}`) === '0', 'إسنادات لجنة التحكيم مُحيت معه');
   ok(sql(`select status from leaders.erasure_requests where id = ${q(requestId)}`) === 'done', 'الطلب أُغلق منفَّذًا', sql(`select status from leaders.erasure_requests where id = ${q(requestId)}`));
   const after = await send('cert.verify', { serial }, null, ORIGIN);
   ok(after.success === true && after.found === false, 'التحقق بعد المحو: الرقم غير موجود', short(after));
