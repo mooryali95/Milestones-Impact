@@ -98,8 +98,9 @@ jobs:
       - name: Health check
         if: steps.gate.outputs.skip != 'true'
         run: |
-          for i in 1 2 3 4 5 6; do
-            if curl -fsS https://sunkvalue.com/_mi/c/health | grep -q '"ok":true'; then echo "### collector healthy" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          # المسارات على mi وleaders وmatrix (wrangler.toml)؛ والنشر الأول يحتاج دقيقة أو أكثر حتى ينتشر المسار
+          for i in $(seq 1 18); do
+            if curl -fsS https://mi.sunkvalue.com/_mi/c/health | grep -q '"ok":true'; then echo "### collector healthy" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
             sleep 10
           done
           echo "::error::/_mi/c/health لم يرد {\"ok\":true}"; exit 1
