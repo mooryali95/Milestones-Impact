@@ -41,7 +41,13 @@ export function itemState(assignments, panelRows, now) {
   const as = assignments || [];
   if (!as.length) return null;
   const open = as.filter((a) => a.status === 'assigned');
-  if (!open.length && !as.some((a) => a.status === 'submitted')) return 'routed';
+  if (!open.length && !as.some((a) => a.status === 'submitted')) {
+    // أُعيد كل محكّم (فات الموعد أو اعتذر) والمهلة الإضافية قائمة: متأخر ينتظر إعادة الإسناد، لا «عاد إلى المقرّر الواحد»
+    const stalled = as.some((a) => ['expired', 'cannot', 'conflict'].includes(a.release_reason));
+    const due = Math.min(...as.map((a) => ms(a.due_date)).filter(Number.isFinite));
+    const grace = Number(as[0]?.settings_snapshot?.grace_days ?? 2) * DAY;
+    return stalled && Number.isFinite(due) && now < due + grace ? 'late' : 'routed';
+  }
   return open.some((a) => ms(a.due_date) <= now) ? 'late' : 'open';
 }
 
@@ -153,7 +159,19 @@ export function panelInboxSrc(x) {
     if (m.status !== 'volunteered') continue;
     out.panel_volunteers_pending.push({ id: `${m.cohort_id}:${m.expert_id}`, title: experts[m.expert_id]?.full_name || '', sub: cohorts[m.cohort_id] || '', at: m.created_at });
   }
+  // البند بلا محكّم قائم (أُعيد بانقضاء الموعد أو اعتذار) والمهلة الإضافية قائمة: يُنبَّه به فيُعاد إسناده (التصور هـ.3 وهـ.5)
+  const closedV = new Set((closes || []).filter((c) => c.decision === 'panel_close').map((c) => c.version_id));
+  const liveV = new Set((assignments || []).filter((a) => a.status !== 'released').map((a) => a.version_id));
+  const seen = new Set();
   for (const a of assignments || []) {
+    if (a.status === 'released') {
+      if (!['expired', 'cannot', 'conflict'].includes(a.release_reason) || closedV.has(a.version_id) || liveV.has(a.version_id) || seen.has(a.version_id)) continue;
+      const grace = Number(a.settings_snapshot?.grace_days ?? 2) * DAY;
+      if (!(now < ms(a.due_date) + grace)) continue;
+      seen.add(a.version_id);
+      out.panel_stuck.push({ id: a.participant_id, participant_id: a.participant_id, title: names[a.participant_id] || '', sub: 'لا محكّم قائم عليها: أعد إسنادها قبل انقضاء المهلة الإضافية', at: a.due_date });
+      continue;
+    }
     if (a.status !== 'assigned' || !(ms(a.due_date) <= now)) continue;
     out.panel_overdue.push({ id: a.participant_id, participant_id: a.participant_id, title: names[a.participant_id] || '', sub: `المحكّم: ${experts[a.expert_id]?.full_name || '—'}`, at: a.due_date });
   }
@@ -186,4 +204,11 @@ export function journeyPanelLine(p) {
   if (score != null) parts.push(`الدرجة ${score}${p.override ? ' (تجاوز الإدارة)' : p.result && !p.result.published ? ' (مؤقتة)' : ''}`);
   if (live.length) parts.push(`المحكّمون: ${live.map((j) => j.name).join('، ')}`);
   return parts.join(' · ');
+}
+
+/** مطابقة خطة المعاينة بالخطة المحسوبة عند التطبيق (الترتيب لا يهم) @param {any[]} a @param {{ version_id: string, expert_id: string }[]} b */
+export function samePlan(a, b) {
+  const key = (/** @type {any} */ x) => `${x?.version_id}:${x?.expert_id}`;
+  const A = new Set((a || []).map(key));
+  return A.size === (b || []).length && (b || []).every((x) => A.has(key(x)));
 }

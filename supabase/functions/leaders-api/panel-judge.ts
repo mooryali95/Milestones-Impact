@@ -233,7 +233,7 @@ export async function xpPanelSummary(e: any, b: Body) {
   const ins: any = await db.from('capstone_assessments').insert(row);
   if (ins.error) throw new Fail('تعذّر حفظ الملخص الآن، حاول بعد قليل', 503, 'busy');
   await audit('expert', email(e), 'panel.summary', 'capstone_versions', versionId, null, { length: t.text!.length });
-  const { panelNote } = await import('./panel-notes.ts');
-  await panelNote(e.id, panelRef.summary(versionId), 'closed', { name: '' });
+  const { panelNote, nameOf } = await import('./panel-notes.ts');
+  await panelNote(e.id, panelRef.summary(versionId), 'summary_done', { name: await nameOf(a.participant_id) });
   return { success: true, message: PANEL_AR.summarySaved };
 }

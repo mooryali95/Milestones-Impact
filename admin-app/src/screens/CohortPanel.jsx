@@ -72,7 +72,7 @@ export default function CohortPanel({ cohort, canWrite = true, onChanged = () =>
   };
   const apply = async () => {
     if (!(await confirm(`يُسند ${plan.plan.length} تحكيمًا كما في المعاينة، ويصل كل محكّم ما أُسند إليه. متابعة؟`, { ok: 'وزّع' }))) return;
-    const r = await run('apply', 'admin.panel-assign', { mode: 'auto', dry_run: false }, null);
+    const r = await run('apply', 'admin.panel-assign', { mode: 'auto', dry_run: false, expect_plan: plan.plan.map((p) => ({ version_id: p.version_id, expert_id: p.expert_id })) }, null);
     if (r) { toast(`أُسند ${r.assigned}${r.failed?.length ? `، وتعذّر ${r.failed.length}` : ''}`); setPlan(null); }
   };
   const [ex, setEx] = useState(null);

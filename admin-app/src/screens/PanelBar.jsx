@@ -16,6 +16,9 @@ export default function PanelBar({ cohortId, sel, canWrite, onDone }) {
   const [busy, setBusy] = useState(false);
   const load = async () => setD(await L('admin.panel-get', { cohort_id: cohortId }));
   useEffect(() => { setD(null); setPlan(null); if (cohortId) load(); }, [cohortId]);
+  // تغيّر التحديد يُبطل المعاينة: لا يُطبَّق إلا ما عوين
+  const selKey = sel?.all ? '*' : (sel?.ids || []).join(',');
+  useEffect(() => { setPlan(null); }, [selKey]);
   if (!panelInScope(cohortId, d)) return null;
   const ids = sel?.all ? null : sel?.ids || [];
   const body = { cohort_id: cohortId, mode: 'auto', ...(ids?.length ? { participant_ids: ids } : {}) };
@@ -29,9 +32,9 @@ export default function PanelBar({ cohortId, sel, canWrite, onDone }) {
   const apply = async () => {
     if (!(await confirm(`يُسند ${plan.plan.length} تحكيمًا كما في المعاينة. متابعة؟`, { ok: 'أسند' }))) return;
     setBusy(true);
-    const r = await L('admin.panel-assign', { ...body, dry_run: false });
+    const r = await L('admin.panel-assign', { ...body, dry_run: false, expect_plan: plan.plan.map((p) => ({ version_id: p.version_id, expert_id: p.expert_id })) });
     setBusy(false);
-    if (!r.success) return toast(r.message);
+    if (!r.success) { if (r.code === 'plan_changed') setPlan(null); return toast(r.message); }
     toast(`أُسند ${r.assigned}${r.failed?.length ? `، وتعذّر ${r.failed.length}` : ''}`);
     setPlan(null); await load(); onDone?.();
   };

@@ -160,6 +160,8 @@ export async function closeItem(versionId: string, reason: string, by: string | 
   await recordAssessment(p, { kind: 'panel', decision: 'panel_close', scores: agg.per_criterion, score: agg.score, by, as: PANEL_ROLE, versionId, meta: closeMeta(agg, now, prov) });
   // ما بقي مفتوحًا بعد الإغلاق يعود إلى المجمع، وما يصل بعده يُسجَّل ولا يُعاد التجميع إلا بإعادة فتح الإدارة
   for (const a of list.filter((x) => x.status === 'assigned')) await release(by, by ? 'admin' : 'system', a.id, reason === 'panel_off' ? 'panel_off' : 'expired');
+  // من سلّم يُبلَّغ بالإغلاق في عنصر إسناده نفسه
+  for (const a of list.filter((x) => x.status === 'submitted')) await note(a.expert_id, refItem(a.id), 'closed', { participantId: a.participant_id });
   await audit(by ? 'admin' : 'system', by, 'panel.close', 'capstone_versions', versionId, null, { ...agg, provisional: prov });
   // رئيس اللجنة: مطلوب ملخصه في عنصر النسخة (يُغلق حين يحفظه، panel-judge.ts)
   try {

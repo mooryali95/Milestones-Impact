@@ -1068,6 +1068,8 @@ export const PANEL_AR = Object.freeze({
     released: { title: (/** @type {string} */ n) => `أُعيد بند مبادرة ${n}`.trim(), body: () => 'لم يعد البند مسندًا إليك.' },
     closed: { title: (/** @type {string} */ n) => `أُغلق تحكيم مبادرة ${n}`.trim(), body: () => 'أُغلق التحكيم على هذه المبادرة.' },
     summary: { title: (/** @type {string} */ n) => `مطلوب ملخص اللجنة: مبادرة ${n}`.trim(), body: () => 'أُغلق التحكيم. اكتب ملخص اللجنة للمشارك من «تحكيمي».' },
+    summary_done: { title: (/** @type {string} */ n) => `كتبت ملخص اللجنة: مبادرة ${n}`.trim(), body: () => 'حُفظ ملخص اللجنة للمشارك.' },
+    call: { title: (/** @type {string} */ n) => `فُتحت دعوة لجنة التحكيم ${n}`.trim(), body: () => 'تطوّع من «تحكيمي» في لوحتك ما بقيت مقاعد.' },
   }),
 });
 

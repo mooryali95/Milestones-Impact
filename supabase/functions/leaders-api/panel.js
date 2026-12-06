@@ -224,11 +224,10 @@ export function panelCurrent(rows, now = Date.now()) {
   const by = (/** @type {string} */ d) => list.filter((r) => r.decision === d).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))[0] || null;
   const o = by('override');
   if (o) return o;
-  const c = by('panel_close');
-  if (!c) return null;
-  const until = ms(c.meta?.provisional_until);
-  if (Number.isFinite(until) && ms(now) < until) return null;
-  return c;
+  // أحدث نتيجة منشورة لا أحدث إغلاق: نتيجة مؤقتة لنسخة أحدث لا تُخفي المنشورة قبلها خلال مهلتها
+  const t = ms(now);
+  return list.filter((r) => r.decision === 'panel_close').sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+    .find((c) => { const until = ms(c.meta?.provisional_until); return !(Number.isFinite(until) && t < until); }) || null;
 }
 
 /** ما يُحجب عن المشارك: صفوف المحكّمين ونتيجة اللجنة بتفاصيلها (يرى النتيجة والملخص وحدهما من مسارها) @param {any[]} rows */

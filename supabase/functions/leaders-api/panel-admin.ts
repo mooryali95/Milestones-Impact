@@ -8,7 +8,7 @@ import { audit, db, Fail, mailButton, notify } from './core.ts';
 import { bdi, esc, mailHello, mailShell, mailText } from '../_shared/mail.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
 import { balance, effectiveSettings, expectedLoad, PANEL_ROLE } from './panel.js';
-import { callAllowed, itemView, panelExportRows, panelView, PANEL_MEMBER_ACTIONS, REASON_MIN, statusLine } from './panel-admin.js';
+import { callAllowed, samePlan, itemView, panelExportRows, panelView, PANEL_MEMBER_ACTIONS, REASON_MIN, statusLine } from './panel-admin.js';
 import { BULK_IDS_MAX } from './capstone-bulk.js';
 import * as PN from './panel.ts';
 import type { Admin } from './admin.ts';
@@ -104,13 +104,15 @@ export async function adminPanelCall(a: Admin, b: Body) {
   const c = await cohortRow(b.cohort_id);
   const settings = await PN.getPanel(c.id);
   if (!settings.enabled) throw new Fail('فعّل اللجنة قبل إعلان الدعوة', 409, 'disabled');
+  // دعوة أغلقتها الإدارة يدويًا لا يعيد الإعلان فتحها خفية: تُفتح صراحة أولًا
+  if (settings.call_closed) throw new Fail('الدعوة مغلقة: افتحها أولًا ثم أعلنها', 409, 'call_closed');
   if (!callAllowed(settings, Date.now())) return { success: true, sent: 0, already: true };
   const members = await PN.listMembers(c.id);
   const decided = new Set(members.map((m) => m.expert_id));
   const ids = [...await poolOf(c)].filter((id) => !decided.has(id));
   const experts = await expertsBy(ids);
   const now = new Date().toISOString();
-  await PN.upsertPanel(a.email, c.id, { call_announced_at: now, call_closed: false });
+  await PN.upsertPanel(a.email, c.id, { call_announced_at: now });
   const pids = await cohortParticipants(c.id);
   const subs: any = pids.length ? await db.from('capstones').select('participant_id').in('participant_id', pids).in('status', ['submitted', 'accepted', 'approved']) : { data: [] };
   const load = expectedLoad(rows(subs).length, settings.per_initiative, Math.max(settings.seats, 1));
@@ -124,6 +126,9 @@ export async function adminPanelCall(a: Admin, b: Body) {
         category: 'expert_work', recipient: { kind: 'expert', id: e.id }, ref: `panel-call:${c.id}` });
       sent++;
     } catch (err) { console.error('panel call:', (err as Error)?.message || err); }
+    // عنصر في مركز رسائل الخبير (الفئة panel) بجانب البريد، على مرجع عضويته فيحلّ محله أي حدث عضوية لاحق
+    const { panelNote } = await import('./panel-notes.ts');
+    await panelNote(e.id, `panel:m:${c.id}`, 'call', { name: `«${c.name}»` });
   }
   await audit('admin', a.email, 'panel.call', 'cohort_panels', c.id, null, { sent, line });
   return { success: true, sent };
@@ -176,12 +181,16 @@ async function assignableItems(c: Row, only: string[] | null) {
   ]);
   const latest = new Map<string, Row>();
   for (const v of rows(vs)) { const p = latest.get(v.participant_id); if (!p || Number(v.version) > Number(p.version)) latest.set(v.participant_id, v); }
+  // نسخة أُغلقت نتيجتها لا تُسند من جديد (إسناد لا يُحسم أبدًا: النبضة تتخطاها والتسليم مرفوض)
+  const vids = [...latest.values()].map((v) => v.id);
+  const cl: any = vids.length ? await db.from('capstone_assessments').select('version_id').in('version_id', vids).eq('kind', 'panel').eq('decision', 'panel_close') : { data: [] };
+  const closedV = new Set(rows(cl).map((x) => x.version_id));
   const pmap = new Map(rows(ps).map((p) => [p.id, p]));
   const out: Row[] = [];
   for (const pid of subm) {
     const v = latest.get(pid);
     const p = pmap.get(pid);
-    if (!v || !p) continue;
+    if (!v || !p || closedV.has(v.id)) continue;
     // مرشد المبادرة (مستشار مجموعته أو الدفعة)؛ تعذّر قراءته: مستشار الدفعة، فلا يُسند المرشد خطأً
     let advisor: string | null = null;
     try { advisor = (await (await import('./advisor.ts')).advisorDetail(p as any)).expert?.id || null; } catch { advisor = null; }
@@ -225,6 +234,8 @@ export async function adminPanelAssign(a: Admin, b: Body) {
   const preview = plan.map((p) => ({ ...p, participant_id: byV.get(p.version_id)?.participant_id, participant: byV.get(p.version_id)?.name || '', expert: experts[p.expert_id]?.full_name || '' }));
   const short = docs.filter((it) => it.assigned.length + plan.filter((p) => p.version_id === it.version_id).length < settings.per_initiative).length;
   if ((b.dry_run ?? b.dryRun) !== false) return { success: true, dryRun: true, plan: preview, docs: docs.length, short, capacity };
+  // التطبيق ينفّذ الخطة المعاينة بعينها: تغيّرت البيانات بعد المعاينة فتُرفض وتُعاد المعاينة، لا تُطبَّق خطة أخرى خفية
+  if (Array.isArray(b.expect_plan) && !samePlan(b.expect_plan, plan)) throw new Fail('تغيّرت الخطة منذ المعاينة؛ راجع المعاينة الجديدة ثم طبّقها', 409, 'plan_changed');
   let done = 0;
   const failed: string[] = [];
   for (const p of preview) {
@@ -298,6 +309,11 @@ export async function adminPanelItem(b: Body) {
     const { data: p } = await db.from('participants').select('*').eq('id', String(b.participant_id)).maybeSingle();
     if (p) advisor = (await (await import('./advisor.ts')).advisorDetail(p as any)).expert?.id || null;
   } catch { advisor = null; }
+  // كالمجمع في الإسناد (assignableItems): تعذّر قراءة المرشد يعود إلى مستشار الدفعة، فيُعلَّم ولا يُرفض الإسناد بلا تفسير
+  if (!advisor) {
+    const co: any = await db.from('cohorts').select('advisor_expert_id').eq('id', list[0].cohort_id).maybeSingle();
+    advisor = co?.data?.advisor_expert_id || null;
+  }
   return {
     success: true,
     panel: { version_id: v, cohort_id: list[0].cohort_id, enabled: settings.enabled, ...itemView({ assignments: list, rows: all, experts, rubric, now: Date.now() }),

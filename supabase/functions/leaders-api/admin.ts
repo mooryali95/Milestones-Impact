@@ -838,7 +838,7 @@ async function panelInboxOf(members: any[], overdue: any[], closes: any[], name:
 export async function inbox(_b: Body = {}) {
   const P = 'participants!inner(full_name, is_demo)';
   // حد القراءة لكل نوع: النوع الذي يبلغه عدده «على الأقل» (capped)
-  const LIMIT = { approval: 200, requirement: 200, model: 200, model_gate: 200, capstone: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, erasure: 100, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100, panel_volunteers_pending: 100, panel_overdue: 100, panel_stuck: 200 };
+  const LIMIT = { approval: 200, requirement: 200, model: 200, model_gate: 200, capstone: 200, expert_application: 100, expert_unmatched: 100, expert_unoffered: 100, sponsor: 100, erasure: 100, coaching_confirm: 100, coaching_group_confirm: 100, rater_confirm: 100, panel_volunteers_pending: 100, panel_overdue: 1000, panel_stuck: 200 };
   const q = {
     approval: listed(db.from('participants').select('id, full_name, organization_name, updated_at').eq('status', 'pending_approval')).order('updated_at', { ascending: true }).limit(LIMIT.approval),
     requirement: listed(db.from('participant_requirements').select(`participant_id, requirement_id, completed_at, ${P}, stage_requirements(title_ar, program_id)`).eq('status', 'submitted'), 'participants').limit(LIMIT.requirement),
@@ -859,7 +859,8 @@ export async function inbox(_b: Body = {}) {
     rater_confirm: adminAwaitingRaters(LIMIT.rater_confirm).then((data) => ({ data, error: null }), (error) => ({ data: null, error })),
     // لجنة التحكيم (التصور 2026-12-06، المرحلة الثانية). قبل ترحيلها (20261206100000) قوائم فارغة لا «متعذّرة»
     panel_volunteers_pending: db.from('panel_members').select('cohort_id, expert_id, status, created_at').eq('status', 'volunteered').limit(LIMIT.panel_volunteers_pending).then(panelTolerant),
-    panel_overdue: listed(db.from('panel_assignments').select(`id, participant_id, expert_id, status, due_date, ${P}`).eq('status', 'assigned').lt('due_date', new Date().toISOString()), 'participants').limit(LIMIT.panel_overdue).then(panelTolerant),
+    // إسنادات موعدها بعد ما قبل 30 يومًا بكل حالاتها (القائم منها يمنع عدّ البند عالقًا): المتأخر القائم، وما أُعيد بلا محكّم قائم والمهلة الإضافية جارية (panelInboxSrc)
+    panel_overdue: listed(db.from('panel_assignments').select(`id, participant_id, version_id, expert_id, status, release_reason, settings_snapshot, due_date, ${P}`).gte('due_date', new Date(Date.now() - 30 * 864e5).toISOString()), 'participants').limit(LIMIT.panel_overdue).then(panelTolerant),
     panel_stuck: listed(db.from('capstone_assessments').select(`participant_id, version_id, decision, score, meta, created_at, ${P}`).eq('kind', 'panel').in('decision', ['panel_close', 'panel_summary']).gte('created_at', panelSince()), 'participants').limit(LIMIT.panel_stuck).then(panelTolerant),
   };
   const keys = Object.keys(q) as (keyof typeof q)[];
