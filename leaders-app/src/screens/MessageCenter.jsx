@@ -65,6 +65,8 @@ const when = (iso) => new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-la
  *   inbox?: boolean, text?: Partial<typeof MESSAGES_TEXT>, onBack?: () => void, backLabel?: string, onUnread?: (n: number) => void, focus?: string,
  *   actionAnchor?: (ref: string) => string | null, onAction?: (anchor: string) => void }} props
  * actionAnchor: موضع إنجاز عنصر «ينتظرك» بمرجعه (قسم في لوحة صاحبه)، وonAction يفتحه فيها بلا إعادة تحميل
+ * actions.done (الخبير، لجنة التحكيم المرحلة الثالثة): مركز الإشعارات بثلاثة أوجه (ينتظرك/الكل/المنجز)، وفعل مباشر لكل عنصر،
+ * و«تم» يغلقه (resolved_at). بلاه (المشارك) يبقى المركز كما كان
  */
 export default function MessageCenter({ call, actions, inbox = true, text, onBack, backLabel = 'رجوع', onUnread, focus: initialFocus, actionAnchor, onAction }) {
   const T = { ...MESSAGES_TEXT, ...(text || {}) };
@@ -73,6 +75,7 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
   const [busy, setBusy] = useState(false);
   const [note, say] = useNotice();
   const prefsRef = useRef(null);
+  const [view, setView] = useState('action');
   const [focus] = useState(() => { if (initialFocus != null) return initialFocus; try { return new URLSearchParams(location.search).get('prefs') || ''; } catch { return ''; } });
 
   const load = useCallback(async () => {
@@ -120,6 +123,17 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
   // «ينتظرك»: ما له مهلة ولم يُغلق بعد، الأقرب مهلةً أولًا (المرحلة 2ج)
   const waiting = (d?.items || []).filter((i) => i.action_until && !i.resolved_at).sort((a, b) => String(a.action_until).localeCompare(String(b.action_until)));
   const due = (iso) => (Date.parse(iso) < Date.now() ? T.overdue : `${T.until} ${when(iso)}`);
+  const centre = inbox && !!actions.done;
+  // «تم»: يُغلق فورًا ويعود إن رفضه الخادم
+  const markDone = async (id) => {
+    const before = d.items;
+    const at = new Date().toISOString();
+    setD((x) => ({ ...x, items: x.items.map((i) => (i.id === id ? { ...i, resolved_at: at, read_at: i.read_at || at } : i)) }));
+    const r = await call(actions.done, { ids: [id] });
+    if (!r.success) { setD((x) => ({ ...x, items: before })); say(r.message, true); }
+  };
+  const doneItems = (d?.items || []).filter((i) => i.resolved_at);
+  const viewItems = view === 'action' ? waiting : view === 'done' ? doneItems : d?.items || [];
 
   if (err && !d) return <div className="page narrow stack"><h1>{T.title}</h1><ErrorBox message={err} onRetry={load} /></div>;
   if (!d) return (
@@ -150,7 +164,47 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
           <button type="button" className="link small" onClick={() => { const h = document.getElementById('msgs-h'); h?.scrollIntoView({ block: 'start' }); h?.focus(); }}>{DG.more}</button>
         </section>
       )}
-      {inbox && waiting.length > 0 && (
+      {centre && (
+        <section className="card stack msgs-centre" aria-labelledby="msgs-h" data-testid="notify-centre">
+          <div className="row between wrap">
+            <h2 id="msgs-h" tabIndex={-1}>{T.tab}{d.unread > 0 && <span className="la-chip" style={{ marginInlineStart: 8 }}>{d.unread} {T.unread}</span>}</h2>
+            {d.unread > 0 && <button type="button" className="link small" onClick={() => read(null)}>{T.markAll}</button>}
+          </div>
+          <div className="row wrap msgs-views" role="tablist" aria-label={T.tab}>
+            {['action', 'all', 'done'].map((k) => (
+              <button key={k} type="button" role="tab" aria-selected={view === k} className={`btn sm${view === k ? '' : ' ghost'}`} onClick={() => setView(k)}>
+                {T.views[k]}{k === 'action' && waiting.length > 0 && <span className="la-chip" style={{ marginInlineStart: 6 }}>{waiting.length}</span>}
+              </button>
+            ))}
+          </div>
+          {viewItems.length === 0 ? <Empty title={view === 'action' ? T.actionEmpty : view === 'done' ? T.doneEmpty : T.empty} /> : (
+            <ul className="msgs-list" role="list">
+              {viewItems.map((m) => {
+                const anchor = actionAnchor?.(m.ref);
+                const pending = m.action_until && !m.resolved_at;
+                return (
+                  <li key={m.id} className={`msgs-item${m.read_at ? '' : ' unread'}`} data-testid="notify-item">
+                    <div className="row between wrap">
+                      <span className="grow">{!m.read_at && <span className="sr-only">{T.unread}: </span>}<b>{m.title}</b>
+                        <span className="small muted"> · {MAIL_CATEGORIES[m.category]?.label || ''} · {when(m.created_at)}{m.resolved_at ? ` · ${T.resolved}` : ''}</span></span>
+                      {pending && <span className={`small${Date.parse(m.action_until) < Date.now() ? ' bad' : ' muted'}`}>{due(m.action_until)}</span>}
+                    </div>
+                    {m.excerpt && <p className="small" style={{ whiteSpace: 'pre-line' }}>{m.excerpt}</p>}
+                    {pending && (
+                      <div className="row">
+                        {anchor && T.waitingGo && <a className="btn sm" href={`${location.pathname}#${anchor}`} onClick={(e) => { if (!m.read_at) read([m.id]); if (onAction) { e.preventDefault(); onAction(anchor); } }}>{T.waitingGo}</a>}
+                        <button type="button" className="btn ghost sm" onClick={() => markDone(m.id)}>{T.markDone}</button>
+                      </div>
+                    )}
+                    {!pending && !m.read_at && <button type="button" className="link small" onClick={() => read([m.id])}>{T.markRead}</button>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
+      {inbox && !centre && waiting.length > 0 && (
         <section className="card stack msgs-waiting" aria-labelledby="msgs-wait-h">
           <h2 id="msgs-wait-h">{T.waiting} <span className="la-chip">{waiting.length}</span></h2>
           <p className="small muted">{T.waitingLead}</p>
@@ -169,7 +223,7 @@ export default function MessageCenter({ call, actions, inbox = true, text, onBac
           </ul>
         </section>
       )}
-      {inbox && (
+      {inbox && !centre && (
       <section className="card stack" aria-labelledby="msgs-h">
         <div className="row between">
           <h2 id="msgs-h" tabIndex={-1}>{T.tab}{d.unread > 0 && <span className="la-chip" style={{ marginInlineStart: 8 }}>{d.unread} {T.unread}</span>}</h2>

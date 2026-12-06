@@ -1,0 +1,75 @@
+// مركز الإشعارات المطوَّر للخبير (لجنة التحكيم، المرحلة الثالثة): ثلاثة أوجه (ينتظرك/الكل/المنجز)، وفعل مباشر، و«تم» يغلق العنصر.
+// بلا actions.done (المشارك) يبقى المركز كما كان. و«تحكيمي» لا يظهر لمن لا دعوة له ولا بنود.
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import MessageCenter from './screens/MessageCenter.jsx';
+import { MESSAGES_TEXT, PANEL_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { xpActionAnchor } from './screens/xp-anchors.js';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+let root, host;
+afterEach(() => { act(() => root?.unmount()); host?.remove(); });
+const mount = async (ui) => { host = document.createElement('div'); document.body.append(host); root = createRoot(host); await act(async () => root.render(ui)); return host; };
+const future = new Date(Date.now() + 3 * 864e5).toISOString();
+const ITEMS = [
+  { id: 'n1', category: 'panel', title: 'أُسند إليك تحكيم مبادرة سارة', excerpt: 'قيّمها', ref: 'panel:a:1', action_until: future, resolved_at: null, read_at: null, emailed: false, created_at: '2026-12-05T00:00:00Z' },
+  { id: 'n2', category: 'panel', title: 'سلّمت تحكيم مبادرة هند', excerpt: '', ref: 'panel:a:2', action_until: null, resolved_at: '2026-12-04T00:00:00Z', read_at: '2026-12-04T00:00:00Z', emailed: false, created_at: '2026-12-04T00:00:00Z' },
+];
+const fake = (over = {}) => vi.fn(async (action) => {
+  if (action === 'xp.messages') return { success: true, items: ITEMS.map((i) => ({ ...i })), unread: 1, muted: [], categories: [], ...over };
+  return { success: true };
+});
+const ACT = { list: 'xp.messages', read: 'xp.messages-read', prefs: 'xp.mail-prefs', done: 'xp.messages-done' };
+
+describe('مركز الإشعارات', () => {
+  it('ينتظرك افتراضيًا بفعل مباشر و«تم»، والمنجز والكل وجهان', async () => {
+    const call = fake();
+    const h = await mount(<MessageCenter call={call} actions={ACT} actionAnchor={xpActionAnchor} onAction={() => {}} />);
+    expect(h.querySelector('[data-testid="notify-centre"]')).toBeTruthy();
+    expect(h.querySelectorAll('[data-testid="notify-item"]').length).toBe(1);
+    expect(h.textContent).toContain('أُسند إليك تحكيم مبادرة سارة');
+    const done = [...h.querySelectorAll('button')].find((b) => b.textContent === MESSAGES_TEXT.markDone);
+    await act(async () => done.click());
+    expect(call).toHaveBeenCalledWith('xp.messages-done', { ids: ['n1'] });
+    expect(h.textContent).toContain(MESSAGES_TEXT.actionEmpty);
+    const tab = (k) => [...h.querySelectorAll('[role="tab"]')].find((b) => b.textContent.startsWith(MESSAGES_TEXT.views[k]));
+    await act(async () => tab('done').click());
+    expect(h.querySelectorAll('[data-testid="notify-item"]').length).toBe(2);
+    await act(async () => tab('all').click());
+    expect(h.querySelectorAll('[data-testid="notify-item"]').length).toBe(2);
+  });
+  it('«تم» المرفوض يعيد العنصر', async () => {
+    const call = vi.fn(async (a) => (a === 'xp.messages' ? { success: true, items: ITEMS.map((i) => ({ ...i })), unread: 1, muted: [], categories: [] } : { success: false, message: 'تعذّر' }));
+    const h = await mount(<MessageCenter call={call} actions={ACT} />);
+    const done = [...h.querySelectorAll('button')].find((b) => b.textContent === MESSAGES_TEXT.markDone);
+    await act(async () => done.click());
+    expect(h.querySelectorAll('[data-testid="notify-item"]').length).toBe(1);
+  });
+  it('بلا actions.done يبقى المركز كما كان', async () => {
+    const h = await mount(<MessageCenter call={fake()} actions={{ list: 'xp.messages', read: 'xp.messages-read', prefs: 'xp.mail-prefs' }} />);
+    expect(h.querySelector('[data-testid="notify-centre"]')).toBeNull();
+    expect(h.querySelectorAll('[role="tab"]').length).toBe(0);
+  });
+  it('مرجع اللجنة يفتح «تحكيمي» في اللوحة', () => {
+    expect([xpActionAnchor('panel:a:1'), xpActionAnchor('panel:s:v'), xpActionAnchor('panel:m:c')]).toEqual(['xp-panel', 'xp-panel', 'xp-panel']);
+  });
+});
+
+describe('«تحكيمي» ونمط اللجنة', () => {
+  const src = (p) => readFileSync(join(__dirname, p), 'utf8');
+  it('القسم في لوحة الخبير، والإجراءات من xp.panel-*، ولا يقرأ من الزملاء شيئًا', () => {
+    expect(src('screens/ExpertPortal.jsx')).toMatch(/<div id="xp-panel"><PanelWork/);
+    const pw = src('screens/PanelWork.jsx');
+    for (const a of ['xp.panel-calls', 'xp.panel-items', 'xp.panel-volunteer', 'xp.panel-brief-ack']) expect(pw).toContain(a);
+    const cr = src('screens/CapstoneReview.jsx');
+    const form = cr.slice(cr.indexOf('export function PanelJudgeForm'), cr.indexOf('export function PanelSummaryForm'));
+    for (const a of ['xp.panel-open', 'xp.panel-submit', 'xp.panel-release']) expect(form).toContain(a);
+    // لا يمر بقرار الوثيقة، ولا يقرأ متوسطًا ولا تباينًا
+    expect(form).not.toMatch(/xp\.capstone-review|spread|aggregate|per_criterion/);
+    expect(form).toMatch(/no_conflict: true/);
+    expect(PANEL_AR.brief.lines.length).toBe(8);
+  });
+});

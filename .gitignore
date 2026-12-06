@@ -44,3 +44,4 @@ supabase/functions/agent-chat/evals/last-run-*.json
 /.deno-cov/
 e2e-reports/
 /.vision.md
+deno.log

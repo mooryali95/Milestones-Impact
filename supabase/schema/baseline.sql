@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261205200000_leaders_initiative_approval_override
+-- as-of migration: 20261206100000_leaders_judging_panel
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -207,7 +207,7 @@ create table if not exists leaders.audit_log (
   before jsonb,
   after jsonb,
   created_at timestamp with time zone default now() not null,
-  constraint audit_log_actor_type_check CHECK ((actor_type = ANY (ARRAY['admin'::text, 'participant'::text, 'system'::text, 'coordinator'::text]))),
+  constraint audit_log_actor_type_check CHECK ((actor_type = ANY (ARRAY['admin'::text, 'participant'::text, 'system'::text, 'coordinator'::text, 'expert'::text]))),
   constraint audit_log_pkey PRIMARY KEY (id)
 );
 
@@ -346,11 +346,13 @@ create table if not exists leaders.capstone_assessments (
   detail jsonb,
   model text,
   ai_review jsonb,
+  meta jsonb,
   constraint capstone_assessments_ai_review_check CHECK (((ai_review IS NULL) OR (jsonb_typeof(ai_review) = 'object'::text))),
   constraint capstone_assessments_ai_suggest_only CHECK ((((kind = 'ai'::text) = (decision = 'suggest'::text)) AND ((kind <> 'ai'::text) OR (score IS NULL)))),
-  constraint capstone_assessments_decision_check CHECK ((decision = ANY (ARRAY['accept'::text, 'return'::text, 'rescore'::text, 'uphold'::text, 'update_accept'::text, 'update_keep'::text, 'baseline'::text, 'request'::text, 'suggest'::text, 'opinion'::text, 'final_keep'::text, 'final_adjust'::text]))),
+  constraint capstone_assessments_decision_check CHECK ((decision = ANY (ARRAY['accept'::text, 'return'::text, 'rescore'::text, 'uphold'::text, 'update_accept'::text, 'update_keep'::text, 'baseline'::text, 'request'::text, 'suggest'::text, 'opinion'::text, 'final_keep'::text, 'final_adjust'::text, 'panel_close'::text, 'override'::text, 'panel_summary'::text]))),
   constraint capstone_assessments_detail_check CHECK (((detail IS NULL) OR (jsonb_typeof(detail) = 'object'::text))),
-  constraint capstone_assessments_kind_check CHECK ((kind = ANY (ARRAY['expert'::text, 'ai'::text, 'second'::text, 'appeal'::text]))),
+  constraint capstone_assessments_kind_check CHECK ((kind = ANY (ARRAY['expert'::text, 'ai'::text, 'second'::text, 'appeal'::text, 'panel'::text]))),
+  constraint capstone_assessments_meta_check CHECK (((meta IS NULL) OR (jsonb_typeof(meta) = 'object'::text))),
   constraint capstone_assessments_model_check CHECK (((model IS NULL) OR (char_length(model) <= 80))),
   constraint capstone_assessments_note_check CHECK (((note IS NULL) OR (char_length(note) <= 3000))),
   constraint capstone_assessments_notes_check CHECK (((notes IS NULL) OR (jsonb_typeof(notes) = 'object'::text))),
@@ -751,6 +753,30 @@ create table if not exists leaders.cohort_groups (
   advisor_expert_id uuid,
   constraint cohort_groups_name_check CHECK (((char_length(name) >= 1) AND (char_length(name) <= 80))),
   constraint cohort_groups_pkey PRIMARY KEY (id)
+);
+
+create table if not exists leaders.cohort_panels (
+  cohort_id uuid not null,
+  enabled boolean default false not null,
+  seats smallint default 3 not null,
+  per_initiative smallint default 2 not null,
+  review_days integer default 7 not null,
+  grace_days integer default 2 not null,
+  spread_threshold numeric(4,1) default 20 not null,
+  call_closes_at timestamp with time zone,
+  call_closed boolean default false not null,
+  call_announced_at timestamp with time zone,
+  chair_expert_id uuid,
+  brief_note text,
+  updated_by text,
+  updated_at timestamp with time zone default now() not null,
+  constraint cohort_panels_brief_note_check CHECK (((brief_note IS NULL) OR (char_length(brief_note) <= 2000))),
+  constraint cohort_panels_grace_days_check CHECK (((grace_days >= 0) AND (grace_days <= 30))),
+  constraint cohort_panels_per_initiative_check CHECK (((per_initiative >= 1) AND (per_initiative <= 6))),
+  constraint cohort_panels_review_days_check CHECK (((review_days >= 1) AND (review_days <= 60))),
+  constraint cohort_panels_seats_check CHECK (((seats >= 1) AND (seats <= 6))),
+  constraint cohort_panels_spread_threshold_check CHECK (((spread_threshold >= (0)::numeric) AND (spread_threshold <= (100)::numeric))),
+  constraint cohort_panels_pkey PRIMARY KEY (cohort_id)
 );
 
 create table if not exists leaders.cohort_placements (
@@ -1959,6 +1985,41 @@ create table if not exists leaders.organizations (
   constraint organizations_short_name_check CHECK (((short_name IS NULL) OR (char_length(short_name) <= 40))),
   constraint organizations_status_check CHECK ((status = ANY (ARRAY['active'::text, 'inactive'::text]))),
   constraint organizations_pkey PRIMARY KEY (id)
+);
+
+create table if not exists leaders.panel_assignments (
+  id uuid default gen_random_uuid() not null,
+  participant_id uuid not null,
+  version_id uuid not null,
+  cohort_id uuid,
+  expert_id uuid,
+  status text default 'assigned'::text not null,
+  release_reason text,
+  due_date timestamp with time zone not null,
+  assessment_id uuid,
+  opened_at timestamp with time zone,
+  no_conflict_at timestamp with time zone,
+  settings_snapshot jsonb not null,
+  rubric_fingerprint text,
+  assigned_by text,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  constraint panel_assignments_release_reason_check CHECK (((release_reason IS NULL) OR (release_reason = ANY (ARRAY['cannot'::text, 'conflict'::text, 'admin'::text, 'expired'::text, 'panel_off'::text, 'removed'::text])))),
+  constraint panel_assignments_settings_snapshot_check CHECK ((jsonb_typeof(settings_snapshot) = 'object'::text)),
+  constraint panel_assignments_status_check CHECK ((status = ANY (ARRAY['assigned'::text, 'submitted'::text, 'released'::text]))),
+  constraint panel_assignments_pkey PRIMARY KEY (id)
+);
+
+create table if not exists leaders.panel_members (
+  cohort_id uuid not null,
+  expert_id uuid not null,
+  status text not null,
+  brief_ack_at timestamp with time zone,
+  decided_by text,
+  decided_at timestamp with time zone,
+  created_at timestamp with time zone default now() not null,
+  constraint panel_members_status_check CHECK ((status = ANY (ARRAY['invited'::text, 'volunteered'::text, 'accepted'::text, 'declined'::text]))),
+  constraint panel_members_pkey PRIMARY KEY (cohort_id, expert_id)
 );
 
 create table if not exists leaders.participant_emails (
@@ -3531,6 +3592,14 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.cohort_panels add constraint cohort_panels_chair_expert_id_fkey FOREIGN KEY (chair_expert_id) REFERENCES leaders.experts(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.cohort_panels add constraint cohort_panels_cohort_id_fkey FOREIGN KEY (cohort_id) REFERENCES leaders.cohorts(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.cohort_placements add constraint cohort_placements_cohort_id_fkey FOREIGN KEY (cohort_id) REFERENCES leaders.cohorts(id) ON DELETE SET NULL;
 exception when duplicate_object then null; end $$;
 
@@ -3856,6 +3925,34 @@ exception when duplicate_object then null; end $$;
 
 do $$ begin
   alter table leaders.organizations add constraint organizations_default_advisor_expert_id_fkey FOREIGN KEY (default_advisor_expert_id) REFERENCES leaders.experts(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.panel_assignments add constraint panel_assignments_assessment_id_fkey FOREIGN KEY (assessment_id) REFERENCES leaders.capstone_assessments(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.panel_assignments add constraint panel_assignments_cohort_id_fkey FOREIGN KEY (cohort_id) REFERENCES leaders.cohorts(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.panel_assignments add constraint panel_assignments_expert_id_fkey FOREIGN KEY (expert_id) REFERENCES leaders.experts(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.panel_assignments add constraint panel_assignments_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.panel_assignments add constraint panel_assignments_version_id_fkey FOREIGN KEY (version_id) REFERENCES leaders.capstone_versions(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.panel_members add constraint panel_members_cohort_id_fkey FOREIGN KEY (cohort_id) REFERENCES leaders.cohorts(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.panel_members add constraint panel_members_expert_id_fkey FOREIGN KEY (expert_id) REFERENCES leaders.experts(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
 do $$ begin
@@ -4316,6 +4413,8 @@ CREATE INDEX IF NOT EXISTS capstone_ai_evals_created_idx ON leaders.capstone_ai_
 
 CREATE UNIQUE INDEX IF NOT EXISTS capstone_assessments_one_ai ON leaders.capstone_assessments USING btree (version_id) WHERE (kind = 'ai'::text);
 
+CREATE UNIQUE INDEX IF NOT EXISTS capstone_assessments_panel_close_once ON leaders.capstone_assessments USING btree (version_id) WHERE ((kind = 'panel'::text) AND (decision = 'panel_close'::text));
+
 CREATE INDEX IF NOT EXISTS capstone_assessments_participant_idx ON leaders.capstone_assessments USING btree (participant_id, created_at);
 
 CREATE INDEX IF NOT EXISTS capstone_assessments_version_idx ON leaders.capstone_assessments USING btree (version_id);
@@ -4537,6 +4636,18 @@ CREATE INDEX IF NOT EXISTS organizations_domains_gin ON leaders.organizations US
 CREATE UNIQUE INDEX IF NOT EXISTS organizations_invite_uniq ON leaders.organizations USING btree (lower(invite_code)) WHERE (invite_code IS NOT NULL);
 
 CREATE UNIQUE INDEX IF NOT EXISTS organizations_name_uniq ON leaders.organizations USING btree (lower(name));
+
+CREATE INDEX IF NOT EXISTS panel_assignments_due_idx ON leaders.panel_assignments USING btree (due_date) WHERE (status = 'assigned'::text);
+
+CREATE INDEX IF NOT EXISTS panel_assignments_expert_idx ON leaders.panel_assignments USING btree (expert_id, status);
+
+CREATE UNIQUE INDEX IF NOT EXISTS panel_assignments_one_live ON leaders.panel_assignments USING btree (version_id, expert_id) WHERE (status = ANY (ARRAY['assigned'::text, 'submitted'::text]));
+
+CREATE INDEX IF NOT EXISTS panel_assignments_participant_idx ON leaders.panel_assignments USING btree (participant_id);
+
+CREATE INDEX IF NOT EXISTS panel_assignments_version_idx ON leaders.panel_assignments USING btree (version_id);
+
+CREATE INDEX IF NOT EXISTS panel_members_expert_idx ON leaders.panel_members USING btree (expert_id);
 
 CREATE UNIQUE INDEX IF NOT EXISTS participant_emails_email_uniq ON leaders.participant_emails USING btree (lower(email));
 
@@ -4815,6 +4926,8 @@ alter table leaders.cohort_group_members enable row level security;
 
 alter table leaders.cohort_groups enable row level security;
 
+alter table leaders.cohort_panels enable row level security;
+
 alter table leaders.cohort_placements enable row level security;
 
 alter table leaders.cohort_roles enable row level security;
@@ -4934,6 +5047,10 @@ alter table leaders.ops_status enable row level security;
 alter table leaders.org_coordinators enable row level security;
 
 alter table leaders.organizations enable row level security;
+
+alter table leaders.panel_assignments enable row level security;
+
+alter table leaders.panel_members enable row level security;
 
 alter table leaders.participant_emails enable row level security;
 

@@ -11,6 +11,7 @@
 import { chapterDiff } from './capstone-versions.js';
 import { RUBRIC_SCALE, TERMS } from './labels.js';
 import { dateAr } from './capstone.js';
+import { panelCurrent } from './panel.js';
 
 export const BASELINE_ORIGINS = Object.freeze(['auto', 'reset', 'rebuilt']);
 export const BASELINE_REASON_MIN = 10;
@@ -138,7 +139,11 @@ export function journeyItems({ versions = [], assessments = [], requests = [] },
 
 /** آخر تقييم بشري يحمل درجات (الحكم الحالي في السجل) @param {any[]} assessments */
 export function latestScored(assessments) {
-  return [...(assessments || [])].filter((a) => HUMAN.has(a.kind) && SCORED.has(a.decision) && a.scores && Object.keys(a.scores).length)
+  // لجنة التحكيم: تجاوز الإدارة ثم نتيجة اللجنة المنشورة تغلبان (panel.js panelCurrent)، وبلا صفوف لجنة لا يتغير شيء
+  const panel = panelCurrent(assessments);
+  if (panel?.scores && Object.keys(panel.scores).length) return panel;
+  // تقييم المحكّم الفرد (author_role panel) ليس حكم الوثيقة: لا يُقرأ درجةً حالية (المرحلة الثالثة)
+  return [...(assessments || [])].filter((a) => HUMAN.has(a.kind) && a.author_role !== 'panel' && SCORED.has(a.decision) && a.scores && Object.keys(a.scores).length)
     .sort((a, b) => time(b.created_at) - time(a.created_at))[0] || null;
 }
 /** آخر تقييم لخط الأساس الحالي @param {any[]} assessments @param {any} base */
