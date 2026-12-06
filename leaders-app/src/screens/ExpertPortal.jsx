@@ -20,6 +20,7 @@ import { captchaGate } from '../captcha.js';
 import { Notice, POPUP_BLOCKED, Skel, useNotice } from '../ui.jsx';
 import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, ORPHAN_REASON, PORTAL_ROLE_AR, REFERRED_AR, RETURN_COUNT_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import MessageCenter from './MessageCenter.jsx';
+import PanelWork from './PanelWork.jsx';
 import { assignmentScopeAr, codeDigits, MIN_RATINGS, cohortPeriodAr, readExpertInvite } from '../../../supabase/functions/leaders-api/logic.js';
 import { chapterNoteOnly, isGateModel, readAllConfirm, readCapAr, readingByModel, readingList } from '../../../supabase/functions/leaders-api/model-review.js';
 import { AnswerVal } from './ModelAnswers.jsx';
@@ -56,7 +57,7 @@ import { hasBulk, roleBadgeAr, showReviews, teamCapNote, teamCounts } from '../x
 
 // الكتاب الأم لأعضاء لجنتي المحتوى والقياس: القارئ المشترك مع اللوحة، يُحمَّل عند فتحه فقط
 // ملف الكتاب الأم بعد نشر أحدث: محاولة ثانية ثم إعادة تحميل واحدة (shared/ui/lazy-retry.js)
-const XP_MESSAGES = { list: 'xp.messages', read: 'xp.messages-read', prefs: 'xp.mail-prefs' };
+const XP_MESSAGES = { list: 'xp.messages', read: 'xp.messages-read', prefs: 'xp.mail-prefs', done: 'xp.messages-done' };
 const MasterBook = lazyRetry(() => import('../../../shared/master-book/MasterBook.jsx'));
 const BOOK_API = {
   get: () => xpCall('xp.book'),
@@ -1050,6 +1051,8 @@ function Dashboard({ onOut }) {
       <AdvisorReviews initial={pre.reviews} rev={rev} onChanged={refresh} onDecide={openDecide} onFile={openFile} />
       {/* طلبات الرأي الثاني المسندة إليه (الوثيقة الحية، المرحلة الرابعة): مستقلة عن مشاركيه، ولا تظهر إلا حين تُسند */}
       <SecondOpinionInbox initial={pre.second} rev={rev} />
+      {/* «تحكيمي» (لجنة التحكيم، المرحلة الثالثة): لا يظهر إلا لمن له دعوة أو بنود، فاللجنة المطفأة لا تغيّر اللوحة */}
+      <div id="xp-panel"><PanelWork rev={rev} onChanged={() => load(true)} /></div>
       <PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} />
 
       <MyAssignments list={d.assignments} />

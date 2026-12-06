@@ -99,6 +99,7 @@ import { bookAccess } from './master-book.js';
 import * as IK from './idempotency.ts';
 import * as CE from './client-events.ts';
 import * as SC from './sponsor-codes.ts';
+import * as PJ from './panel-judge.ts';
 import * as AE from './account-emails.ts';
 import * as CI from './cohort-intake.ts';
 import * as PP from './public-profile.ts';
@@ -554,6 +555,16 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   // مركز رسائل الخبير وتفضيلات بريده (messages.ts، 20261129130000): صاحبه من جلسته وحدها
   'xp.messages': (e, b) => MS.list(MS.expertOwner(e), b),
   'xp.messages-read': (e, b) => MS.markRead(MS.expertOwner(e), b),
+  'xp.messages-done': (e, b) => MS.markDone(MS.expertOwner(e), b),
+  // لجنة التحكيم، المرحلة الثالثة (panel-judge.ts): الدعوة والعضوية والموجز، وبنود المحكّم وتسليمه وإعادته، وملخص الرئيس
+  'xp.panel-calls': (e) => PJ.xpPanelCalls(e),
+  'xp.panel-volunteer': (e, b) => PJ.xpPanelVolunteer(e, b),
+  'xp.panel-brief-ack': (e, b) => PJ.xpPanelBriefAck(e, b),
+  'xp.panel-items': (e, b) => PJ.xpPanelItems(e, b),
+  'xp.panel-open': (e, b) => PJ.xpPanelOpen(e, b),
+  'xp.panel-submit': (e, b) => PJ.xpPanelSubmit(e, b),
+  'xp.panel-release': (e, b) => PJ.xpPanelRelease(e, b),
+  'xp.panel-summary': (e, b) => PJ.xpPanelSummary(e, b),
   // الشارة وحدها عند عودة التركيز إلى اللوحة (لا Realtime: الجداول مغلقة على service_role بقصد)
   'xp.messages-unread': async (e) => ({ success: true, unread: await MS.unreadCount(MS.expertOwner(e)) }),
   'xp.mail-prefs': (e, b) => MS.savePrefs(MS.expertOwner(e), b),
@@ -651,11 +662,11 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
 // أفعال اللوحة التي لا تمس الرحلة: لعضو اللجنة بلا دور، ولكل خبير
 // أفعال تقرأ ولا تكتب ما يحسبه صندوق الخبير: لا تفرغ ذاكرته. ما عداها (وكل فعل جديد) يفرغها احتياطًا
 const QUEUE_READS = new Set(['xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
-  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.capstone-journey', 'xp.assessment-answers', 'xp.overview', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.model-read']);
+  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.capstone-journey', 'xp.assessment-answers', 'xp.overview', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.panel-calls', 'xp.panel-items', 'xp.model-read']);
 export const isQueueRead = (action: string) => QUEUE_READS.has(action);
-const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);
+const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-done', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);
 // صندوق الخبير من XP_NO_JOURNEY: لخبير الرحلة بعد موافقة D18 (requireConsent)، لأن رسائل عمله عن مشاركين بأسمائهم
-const XP_INBOX = new Set(['xp.messages', 'xp.messages-read']);
+const XP_INBOX = new Set(['xp.messages', 'xp.messages-read', 'xp.messages-done']);
 
 // أفعال المنسق قبل الموافقة (D18): عرضها وقبولها، والخروج والتبديل، وتفضيلات بريده واستبيان السهولة. لا بيانات مشاركين فيها،
 // وcoord.me لا يُلحق اللوحة قبل الموافقة. ما عداها (وكل فعل جديد) يُرفض حتى يوافق (requireConsent)

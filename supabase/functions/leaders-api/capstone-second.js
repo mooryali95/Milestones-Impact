@@ -191,7 +191,7 @@ export function calibrationOf(rows, { programOf = () => null, nameOf = () => nul
   for (const r of [...(rows || [])].sort((x, y) => time(x) - time(y))) {
     if (!r?.version_id || !r.scores || typeof r.scores !== 'object') continue;
     const v = byVersion.get(r.version_id) || { participant: r.participant_id, first: null, ai: null, second: null };
-    if (r.kind === 'expert' && FIRST_DECISIONS.has(r.decision) && !v.first) v.first = r;
+    if (r.kind === 'expert' && r.author_role !== 'panel' && FIRST_DECISIONS.has(r.decision) && !v.first) v.first = r;
     else if (r.kind === 'ai') v.ai = v.ai || r;
     else if (r.kind === 'second' && r.decision === 'opinion') v.second = r;
     byVersion.set(r.version_id, v);

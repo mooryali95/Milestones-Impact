@@ -68,13 +68,14 @@ create index if not exists panel_assignments_version_idx on leaders.panel_assign
 create index if not exists panel_assignments_participant_idx on leaders.panel_assignments (participant_id);
 create index if not exists panel_assignments_due_idx on leaders.panel_assignments (due_date) where status = 'assigned';
 
--- سجل التقييمات: نتيجة اللجنة صف panel بقرار panel_close، وتجاوز الإدارة صف panel بقرار override، لا يدخل في المتوسط
+-- سجل التقييمات: نتيجة اللجنة صف panel بقرار panel_close، وتجاوز الإدارة صف panel بقرار override، لا يدخل في المتوسط،
+-- وملخص رئيس اللجنة للمشارك صف panel بقرار panel_summary (الأحدث يغلب، فالسجل يبقى إضافة وحدها)
 alter table leaders.capstone_assessments drop constraint if exists capstone_assessments_kind_check;
 alter table leaders.capstone_assessments add constraint capstone_assessments_kind_check
   check (kind in ('expert', 'ai', 'second', 'appeal', 'panel'));
 alter table leaders.capstone_assessments drop constraint if exists capstone_assessments_decision_check;
 alter table leaders.capstone_assessments add constraint capstone_assessments_decision_check
-  check (decision in ('accept', 'return', 'rescore', 'uphold', 'update_accept', 'update_keep', 'baseline', 'request', 'suggest', 'opinion', 'final_keep', 'final_adjust', 'panel_close', 'override'));
+  check (decision in ('accept', 'return', 'rescore', 'uphold', 'update_accept', 'update_keep', 'baseline', 'request', 'suggest', 'opinion', 'final_keep', 'final_adjust', 'panel_close', 'override', 'panel_summary'));
 -- محفز الإضافة وحدها (capstone_assessments_append_only) يقبل الإدراج كما هو، فالعمود الجديد يُكتب مع الصف ولا يُعدَّل بعده
 alter table leaders.capstone_assessments add column if not exists meta jsonb check (meta is null or jsonb_typeof(meta) = 'object');
 -- التجميع مرة واحدة لكل نسخة

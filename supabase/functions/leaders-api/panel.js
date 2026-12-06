@@ -235,8 +235,11 @@ export function panelCurrent(rows, now = Date.now()) {
 export function participantSafe(rows, now = Date.now()) {
   // النتيجة المنشورة (أو تجاوزها) تبقى بلا تفاصيل اللجنة (meta)، وما سواها من صفوف اللجنة والمحكّمين يُحجب
   const pub = panelCurrent(rows, now);
-  return (rows || []).filter((r) => r === pub || (r?.kind !== 'panel' && r?.author_role !== PANEL_ROLE))
-    .map((r) => (r === pub ? (({ meta: _m, author: _a, ...rest }) => rest)(r) : r));
+  // ملخص الرئيس (المرحلة الثالثة): الأحدث وحده، ومع نتيجة منشورة وحدها، بلا كاتبه
+  const sum = pub ? (rows || []).filter((r) => r?.kind === 'panel' && r.decision === 'panel_summary' && (!pub.version_id || r.version_id === pub.version_id))
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))[0] || null : null;
+  return (rows || []).filter((r) => r === pub || r === sum || (r?.kind !== 'panel' && r?.author_role !== PANEL_ROLE))
+    .map((r) => (r === pub || r === sum ? (({ meta: _m, author: _a, ...rest }) => rest)(r) : r));
 }
 
 const MEMBER_RANK = { declined: 0, invited: 1, volunteered: 2, accepted: 3 };

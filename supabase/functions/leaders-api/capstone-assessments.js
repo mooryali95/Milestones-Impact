@@ -15,7 +15,7 @@ export const ASSESSMENT_KINDS = Object.freeze(['expert', 'ai', 'second', 'appeal
 // baseline: تقييم خط الأساس بالمعيار نفسه (المرحلة الأولى، الترحيل 20261204100100)، ومنه يُقاس النمو.
 // request: طلب تعديل بنطاق وموعد (المرحلة الثانية، الترحيل 20261204100200). suggest: الرأي الآلي المقترح (المرحلة الثالثة، الترحيل 20261204120000).
 // opinion: الرأي الثاني لخبير آخر، وfinal_keep وfinal_adjust: قرار الإدارة النهائي بعده (المرحلة الرابعة، الترحيل 20261204120100)
-export const ASSESSMENT_DECISIONS = Object.freeze(['accept', 'return', 'rescore', 'uphold', 'update_accept', 'update_keep', 'baseline', 'request', 'suggest', 'opinion', 'final_keep', 'final_adjust', 'panel_close', 'override']);
+export const ASSESSMENT_DECISIONS = Object.freeze(['accept', 'return', 'rescore', 'uphold', 'update_accept', 'update_keep', 'baseline', 'request', 'suggest', 'opinion', 'final_keep', 'final_adjust', 'panel_close', 'override', 'panel_summary']);
 
 /** المعيار المطبَّق كما يُحفظ: لكل بُعد مفتاحه وعنوانه وإطاره ومراسيه (بمستوى المشارك) ووزنه يوم القرار.
  * @param {any[]} rubric من rubricFor @param {string|null} weighted إطار الأولوية (rubricPriority)، وزنه 2 */
@@ -57,7 +57,7 @@ export function assessmentRow(a) {
   if (!ASSESSMENT_DECISIONS.includes(a.decision)) throw new Error(`قرار غير معروف: ${a.decision}`);
   if ((a.kind === 'ai') !== (a.decision === 'suggest')) throw new Error('الرأي الآلي قراره suggest وحده');
   if ((a.kind === 'second') !== (a.decision === 'opinion')) throw new Error('الرأي الثاني قراره opinion وحده');
-  if ((a.kind === 'panel') !== (a.decision === 'panel_close' || a.decision === 'override')) throw new Error('نتيجة اللجنة قرارها panel_close أو override وحدهما');
+  if ((a.kind === 'panel') !== (a.decision === 'panel_close' || a.decision === 'override' || a.decision === 'panel_summary')) throw new Error('نتيجة اللجنة قرارها panel_close أو override أو panel_summary وحدها');
   const applied = appliedRubric(a.rubric, a.weighted || null);
   // الرأي الآلي بلا درجة كلية أبدًا، ولو أُعطيت
   const score = a.kind === 'ai' || a.score == null || !Number.isFinite(Number(a.score)) ? null : Math.round(Number(a.score) * 10) / 10;

@@ -349,7 +349,7 @@ create table if not exists leaders.capstone_assessments (
   meta jsonb,
   constraint capstone_assessments_ai_review_check CHECK (((ai_review IS NULL) OR (jsonb_typeof(ai_review) = 'object'::text))),
   constraint capstone_assessments_ai_suggest_only CHECK ((((kind = 'ai'::text) = (decision = 'suggest'::text)) AND ((kind <> 'ai'::text) OR (score IS NULL)))),
-  constraint capstone_assessments_decision_check CHECK ((decision = ANY (ARRAY['accept'::text, 'return'::text, 'rescore'::text, 'uphold'::text, 'update_accept'::text, 'update_keep'::text, 'baseline'::text, 'request'::text, 'suggest'::text, 'opinion'::text, 'final_keep'::text, 'final_adjust'::text, 'panel_close'::text, 'override'::text]))),
+  constraint capstone_assessments_decision_check CHECK ((decision = ANY (ARRAY['accept'::text, 'return'::text, 'rescore'::text, 'uphold'::text, 'update_accept'::text, 'update_keep'::text, 'baseline'::text, 'request'::text, 'suggest'::text, 'opinion'::text, 'final_keep'::text, 'final_adjust'::text, 'panel_close'::text, 'override'::text, 'panel_summary'::text]))),
   constraint capstone_assessments_detail_check CHECK (((detail IS NULL) OR (jsonb_typeof(detail) = 'object'::text))),
   constraint capstone_assessments_kind_check CHECK ((kind = ANY (ARRAY['expert'::text, 'ai'::text, 'second'::text, 'appeal'::text, 'panel'::text]))),
   constraint capstone_assessments_meta_check CHECK (((meta IS NULL) OR (jsonb_typeof(meta) = 'object'::text))),

@@ -860,7 +860,7 @@ export async function inbox(_b: Body = {}) {
     // لجنة التحكيم (التصور 2026-12-06، المرحلة الثانية). قبل ترحيلها (20261206100000) قوائم فارغة لا «متعذّرة»
     panel_volunteers_pending: db.from('panel_members').select('cohort_id, expert_id, status, created_at').eq('status', 'volunteered').limit(LIMIT.panel_volunteers_pending).then(panelTolerant),
     panel_overdue: listed(db.from('panel_assignments').select(`id, participant_id, expert_id, status, due_date, ${P}`).eq('status', 'assigned').lt('due_date', new Date().toISOString()), 'participants').limit(LIMIT.panel_overdue).then(panelTolerant),
-    panel_stuck: listed(db.from('capstone_assessments').select(`participant_id, version_id, score, meta, created_at, ${P}`).eq('kind', 'panel').eq('decision', 'panel_close').gte('created_at', panelSince()), 'participants').limit(LIMIT.panel_stuck).then(panelTolerant),
+    panel_stuck: listed(db.from('capstone_assessments').select(`participant_id, version_id, decision, score, meta, created_at, ${P}`).eq('kind', 'panel').in('decision', ['panel_close', 'panel_summary']).gte('created_at', panelSince()), 'participants').limit(LIMIT.panel_stuck).then(panelTolerant),
   };
   const keys = Object.keys(q) as (keyof typeof q)[];
   const res = await Promise.all(keys.map((k) => q[k]));

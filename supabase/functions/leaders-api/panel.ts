@@ -7,12 +7,20 @@
 import { audit, db, Fail } from './core.ts';
 import { missingColumn, missingTable } from './missing-column.ts';
 import {
-  aggregate, assignDue, closeMeta, effectiveSettings, itemDue, MEMBER_STATUSES, panelStep, PANEL_ROLE, RELEASE_REASONS, settingsSnapshot,
+  aggregate, assignDue, closeMeta, resolveChair, effectiveSettings, itemDue, MEMBER_STATUSES, panelStep, PANEL_ROLE, RELEASE_REASONS, settingsSnapshot,
 } from './panel.js';
 
 type Actor = 'admin' | 'system' | 'expert';
 const absent = (e: any) => missingTable(e) || missingColumn(e);
 const nowIso = (now: Date | string | number = Date.now()) => new Date(now).toISOString();
+// إشعار المحكّم في مركزه (المرحلة الثالثة، panel-notes.ts): عنصر واحد لكل مرجع يُحدَّث في مكانه، وتعذّره لا يُفشل الفعل
+async function note(expertId: string | null | undefined, ref: string, kind: string, x: { name?: string; participantId?: string; due?: string | null } = {}) {
+  try {
+    const N = await import('./panel-notes.ts');
+    await N.panelNote(expertId, ref, kind, { name: x.name ?? await N.nameOf(x.participantId), due: x.due ?? null });
+  } catch (e) { console.error('panel note:', (e as Error)?.message || e); }
+}
+const refItem = (id: string) => `panel:a:${id}`;
 
 /** إعدادات لجنة الدفعة الفعلية. غياب الصف أو الجدول: مطفأة */
 export async function getPanel(cohortId: string | null | undefined) {
@@ -55,6 +63,8 @@ export async function setMemberStatus(actor: string | null, actorType: Actor, co
   const { error } = await db.from('panel_members').upsert(row, { onConflict: 'cohort_id,expert_id' });
   if (error) throw new Fail('تعذّر حفظ العضوية، حاول بعد قليل', 503, 'busy');
   await audit(actorType as any, actor, 'panel.member', 'panel_members', `${cohortId}:${expertId}`, before || null, row);
+  // الترشيح والقبول والرفض يصل المحكّم في عنصر عضويته الواحد. تطوعه هو لا يحتاج إشعارًا
+  if (status !== 'volunteered' && (status !== (before as any)?.status)) await note(expertId, `panel:m:${cohortId}`, status, { name: '' });
   if (status === 'declined') {
     const { data: open } = await db.from('panel_assignments').select('id').eq('cohort_id', cohortId).eq('expert_id', expertId).eq('status', 'assigned');
     for (const a of (open || []) as any[]) await release(actor, actorType, a.id, 'removed');
@@ -72,9 +82,11 @@ export async function assign(actor: string | null, a: { participantId: string; v
     participant_id: a.participantId, version_id: a.versionId, cohort_id: a.cohortId, expert_id: a.expertId, status: 'assigned',
     due_date: assignDue(settings, now, cap), settings_snapshot: settingsSnapshot(settings), rubric_fingerprint: a.rubricFingerprint || null, assigned_by: actor,
   };
-  const { error } = await db.from('panel_assignments').insert(row);
+  const { data: ins, error } = await db.from('panel_assignments').insert(row).select('id');
   if (error) throw new Fail(error.code === '23505' ? 'المحكّم مسند إلى هذه النسخة أصلًا' : 'تعذّر الإسناد، حاول بعد قليل', error.code === '23505' ? 409 : 503, error.code === '23505' ? 'duplicate' : 'busy');
   await audit('admin', actor, 'panel.assign', 'panel_assignments', a.versionId, null, row);
+  const id = ((Array.isArray(ins) ? ins[0] : ins) as any)?.id;
+  if (id) await note(a.expertId, refItem(id), 'assigned', { participantId: a.participantId, due: row.due_date });
   return row;
 }
 
@@ -82,11 +94,12 @@ export async function assign(actor: string | null, a: { participantId: string; v
 export async function release(actor: string | null, actorType: Actor, id: string, reason: string) {
   if (!RELEASE_REASONS.includes(reason)) throw new Fail('سبب غير معروف', 400, 'reason');
   const { data, error } = await db.from('panel_assignments').update({ status: 'released', release_reason: reason, updated_at: nowIso() })
-    .eq('id', id).eq('status', 'assigned').select('id, version_id, expert_id');
+    .eq('id', id).eq('status', 'assigned').select('id, version_id, expert_id, participant_id');
   if (error) { if (!absent(error)) console.error('panel release:', error.message || error); return false; }
   const hit = ((data || []) as any[])[0];
   if (!hit) return false;
   await audit(actorType as any, actor, 'panel.release', 'panel_assignments', id, { status: 'assigned' }, { status: 'released', reason, version_id: hit.version_id, expert_id: hit.expert_id });
+  await note(hit.expert_id, refItem(id), 'released', { participantId: hit.participant_id });
   return true;
 }
 
@@ -112,6 +125,7 @@ export async function linkSubmission(participantId: string, versionId: string | 
     // الأحدث يغلب قبل الإغلاق: الإسناد المسلَّم يُربط بالتقييم الجديد
     await db.from('panel_assignments').update({ status: 'submitted', assessment_id: aid, updated_at: nowIso() }).eq('id', id).in('status', ['assigned', 'submitted']);
     await audit('expert', email, 'panel.submit', 'panel_assignments', id, null, { version_id: versionId, assessment_id: aid, participant_id: participantId });
+    await note((ex as any).id, refItem(id), 'submitted', { participantId });
     await stepVersion(versionId, Date.now());
     return id;
   } catch (e) {
@@ -147,6 +161,15 @@ export async function closeItem(versionId: string, reason: string, by: string | 
   // ما بقي مفتوحًا بعد الإغلاق يعود إلى المجمع، وما يصل بعده يُسجَّل ولا يُعاد التجميع إلا بإعادة فتح الإدارة
   for (const a of list.filter((x) => x.status === 'assigned')) await release(by, by ? 'admin' : 'system', a.id, reason === 'panel_off' ? 'panel_off' : 'expired');
   await audit(by ? 'admin' : 'system', by, 'panel.close', 'capstone_versions', versionId, null, { ...agg, provisional: prov });
+  // رئيس اللجنة: مطلوب ملخصه في عنصر النسخة (يُغلق حين يحفظه، panel-judge.ts)
+  try {
+    const cid = list[0].cohort_id;
+    if (cid) {
+      const [settings, members, co] = await Promise.all([getPanel(cid), listMembers(cid), db.from('cohorts').select('id, advisor_expert_id').eq('id', cid).maybeSingle()]);
+      const chair = resolveChair(settings, members, (co as any).data || null);
+      if (chair) await note(chair, `panel:s:${versionId}`, 'summary', { participantId: list[0].participant_id, due: new Date(new Date(now).getTime() + Number(settings.grace_days || 2) * 864e5).toISOString() });
+    }
+  } catch (e) { console.error('panel chair note:', (e as Error)?.message || e); }
   return { closed: true, ...agg, provisional: prov };
 }
 
@@ -157,6 +180,7 @@ async function stepVersion(versionId: string, now: number, list?: any[], setting
   const s = settings || await getPanel(as[0].cohort_id);
   const isClosed = (closed || await closedVersions([versionId])).has(versionId);
   const st = panelStep({ assignments: as, closed: isClosed }, now, s);
+  if (st.action === 'remind') for (const a of as.filter((x: any) => (st.ids || []).includes(x.id))) await note(a.expert_id, refItem(a.id), 'due_soon', { participantId: a.participant_id, due: a.due_date });
   if (st.action === 'close' || st.action === 'close_provisional') await closeItem(versionId, st.reason, null, now, st.action === 'close_provisional');
   else if (st.action === 'release_expired' || st.action === 'route_single') {
     for (const id of st.ids || []) await release(null, 'system', id, st.reason === 'panel_off' ? 'panel_off' : 'expired');

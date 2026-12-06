@@ -157,14 +157,17 @@ export function panelInboxSrc(x) {
     if (a.status !== 'assigned' || !(ms(a.due_date) <= now)) continue;
     out.panel_overdue.push({ id: a.participant_id, participant_id: a.participant_id, title: names[a.participant_id] || '', sub: `المحكّم: ${experts[a.expert_id]?.full_name || '—'}`, at: a.due_date });
   }
+  // ملخص الرئيس صف panel_summary مستقل (المرحلة الثالثة) يُقرأ مع صفوف الإغلاق، ولا يُعد إغلاقًا
+  const summarized = new Set((closes || []).filter((c) => c.decision === 'panel_summary').map((c) => c.version_id));
   for (const c of closes || []) {
+    if (c.decision === 'panel_summary') continue;
     if (!(ms(c.created_at) >= since)) continue;
     const base = { id: c.participant_id, participant_id: c.participant_id, title: names[c.participant_id] || '' };
     // أُغلقت النتيجة ولم يتحرك القرار بعدها: الوثيقة ما زالت بانتظار المراجعة
     if (capstones[c.participant_id] === 'submitted') out.panel_stuck.push({ ...base, sub: `نتيجة اللجنة ${c.score ?? '—'} ولم يُقرَّر بعد`, at: c.created_at });
     const until = ms(c.meta?.provisional_until);
     if (Number.isFinite(until) && now < until) out.panel_below_quorum.push({ ...base, sub: `تُنشر تلقائيًا ${new Date(until).toISOString().slice(0, 10)} ما لم تتدخل`, at: c.created_at });
-    if (!c.meta?.summary && now - ms(c.created_at) >= NO_SUMMARY_AFTER_DAYS * DAY) out.panel_no_summary.push({ ...base, sub: 'لم يُكتب ملخص اللجنة', at: c.created_at });
+    if (!c.meta?.summary && !summarized.has(c.version_id) && now - ms(c.created_at) >= NO_SUMMARY_AFTER_DAYS * DAY) out.panel_no_summary.push({ ...base, sub: 'لم يُكتب ملخص اللجنة', at: c.created_at });
   }
   return out;
 }
