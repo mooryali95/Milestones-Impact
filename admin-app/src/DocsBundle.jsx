@@ -70,7 +70,7 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
     } catch (e) { setTpl((x) => ({ ...x, saveError: e?.message || 'تعذّر الاعتماد' })); } finally { setSaving(false); }
   };
   // العدد والصفوف عند الفتح (بلا تدقيق)، ومنها عينة المعاينة
-  useEffect(() => { loadTemplate(); count(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadTemplate(); count(); }, []);
   const approvedOk = !!tpl.template && sameTemplate(t, tpl.template);
   // الكاتب ينزّل بالمعتمد وحده؛ وغيره بالمعتمد أو بالافتراض إن لم يُعتمد نموذج بعد
   const ready = !tpl.loading && !tpl.error && formatOk && (canWrite ? approvedOk : true);
@@ -218,7 +218,7 @@ function Preview({ rows, t, options }) {
       } catch (e) { if (live) setView({ error: e?.message || 'تعذّرت المعاينة' }); }
     }, PREVIEW_DELAY);
     return () => { live = false; clearTimeout(h); };
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key]);
   return (
     <div className="db-preview" data-testid="docs-bundle-preview">
       <div className="la-row db-sample">
