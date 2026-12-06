@@ -106,7 +106,7 @@ async function sources(p: any, forceFormula: 1 | 2 | null = null) {
   const programId = state.program.id;
   const [prog, cap, post, rec, cmp] = await Promise.all([
     db.from('programs').select('id, name, final_eval').eq('id', programId).single(),
-    db.from('capstones').select('score, status, approved_by').eq('participant_id', p.id).maybeSingle(),
+    db.from('capstones').select('score, status, reviewed_by').eq('participant_id', p.id).maybeSingle(),
     db.from('assessments').select('id, submitted_at, instruments!inner(kind), assessment_results(composite_pct, knowledge_pct, skill_pct)')
       .eq('participant_id', p.id).eq('status', 'submitted').eq('instruments.kind', 'post').order('submitted_at', { ascending: false }).limit(1),
     db.from('final_evaluations').select('*').eq('participant_id', p.id).eq('program_id', programId).maybeSingle(),
@@ -148,7 +148,8 @@ async function sources(p: any, forceFormula: 1 | 2 | null = null) {
       document: { enabled: docEnabled, status: (cap.data as any)?.status || null, score: (cap.data as any)?.score ?? null, threshold: cfgDoc?.doc_threshold ?? null },
     };
   }
-  return { program: must(prog) as any, components, record: rec.data || null, docDecider: (cap.data as any)?.approved_by || null, ctx: { ended, ends: ends || null, today, config: (prog.data as any)?.final_eval || null, ...(pass ? { pass } : {}) } };
+  return { program: must(prog) as any, components, record: rec.data || null, // مقيّم الوثيقة من قيّمها فعلًا (reviewed_by، PRD-N18)، لا من اعتمدها: approved_by يكون «sponsor:…» أو «system» أو مديرًا لم يقيّم
+    docDecider: (cap.data as any)?.reviewed_by || null, ctx: { ended, ends: ends || null, today, config: (prog.data as any)?.final_eval || null, ...(pass ? { pass } : {}) } };
 }
 
 // بعد الرفع تُعرض لقطة الحساب كما رُفعت (بإصدار معادلتها)، لا حسابًا حيًا بإعداد قد تغيّر
