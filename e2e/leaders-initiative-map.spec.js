@@ -12,6 +12,12 @@ const SECTIONS = [
   S('m4', 'raid', 'سجل المخاطر والافتراضات والاعتماديات', 'milestone'),
 ];
 
+// فحص على فصل لم يبدأ (سجل المنافع، جدوله فارغ) وفحص على فصل بدأه (المبرر والبدائل): تقرير المالك 2026-12-06
+const CHECKS = [
+  { key: 'benefit-owner', ok: false, title: 'لكل منفعة رقم اليوم ومستهدف', detail: 'لم تُدخل منافع في سجل المنافع بعد.' },
+  { key: 'do-nothing', ok: false, title: 'البدائل تشمل خيار عدم التدخل للمقارنة', detail: 'أضف بديل «عدم التدخل» أو «الوضع الحالي»، فهو خط المقارنة لكل بديل آخر.' },
+];
+
 function server({ saveFail = false, initiative = 'موعد أول أقرب', chapters = [{ id: 'hb-ch4', dimension: 'milestone', chapter_key: 'ch4', title: 'إعادة تعريف المعلم', done: null }] } = {}) {
   const calls = [];
   const model = (id) => {
@@ -33,7 +39,7 @@ function server({ saveFail = false, initiative = 'موعد أول أقرب', cha
       case 'capstone.get': return {
         success: true, initiative, scope: 'project', scope_title: 'مشروع', level: 'beginner', track: null,
         capstone: { status: 'draft', status_title: 'قيد البناء', summary: '' },
-        sections: SECTIONS, checks: [{ key: 'benefit-owner', ok: false, title: 'كل منفعة لها مالك' }], readiness: 20, ready_min: 80,
+        sections: SECTIONS, checks: CHECKS, readiness: 20, ready_min: 80,
         card: { state: 'approved', sla: 'يومي عمل' }, can_submit: false, blocker: 'فصول لم تكتمل', rubric: [], examples: { doc: false },
       };
       case 'models.get': return { success: true, model: model(b.id), submission: { status: 'draft', answers: {} }, initiative, imports: {}, capstone: { status: 'draft', locked: false } };
@@ -77,7 +83,10 @@ test('من سمّى مبادرته: البطاقة مطوية، وخط الوث�
   await expect(sp.locator('.sp-node[data-chapter="summary"]')).toHaveCount(1);
   await expect(sp.locator('[data-chapter="options-analysis"]')).toHaveAttribute('data-state', 'writing');
   await expect(sp.locator('[data-chapter="benefits-register"]')).toHaveAttribute('data-state', 'empty');
-  await expect(sp.locator('[data-chapter="benefits-register"] .sp-check')).toBeVisible();
+  // شارة الملاحظة حيث يُعمل بها وحدها: على الفصل الذي بدأه، لا على فصل لم يبدأ (حالته «لم يبدأ» تقول ما بقي)
+  await expect(sp.locator('[data-chapter="options-analysis"] .sp-check')).toBeVisible();
+  await expect(sp.locator('[data-chapter="benefits-register"] .sp-check')).toHaveCount(0);
+  await expect(sp.locator('[data-state="empty"] .sp-check')).toHaveCount(0);
   await expect(sp.locator('[data-gate="card"]')).toContainText('تم');
   await expect(sp.locator('[data-gate="submit"]')).toBeVisible();
 });
@@ -88,9 +97,19 @@ test('داخل الفصل: الخط نفسه بالفصل الحالي، و«ا�
   const sp = page.getByRole('complementary', { name: 'خط الوثيقة' });
   await expect(page.locator('[data-chapter-where]')).toContainText('الفصل 2 من 4 · لماذا هذه المبادرة؟');
   await expect(sp.locator('[aria-current="step"]')).toContainText('المبرر والبدائل');
+  // ما تعدّه الشارة يظهر داخل الفصل بعينه: عنوانه وما يُفعل به
+  const notes = page.locator('[data-chapter-checks]');
+  await expect(notes).toHaveAttribute('data-chapter-checks', '1');
+  await expect(notes).toContainText('ملاحظة للتحسين في هذا الفصل');
+  await expect(notes).toContainText('البدائل تشمل خيار عدم التدخل للمقارنة');
+  await expect(notes).toContainText('أضف بديل «عدم التدخل»');
   await sp.getByRole('button', { name: /سجل المنافع/ }).click();
   await expect(page.getByRole('heading', { name: 'سجل المنافع' })).toBeVisible();
   await expect(page.locator('[data-chapter-where]')).toContainText('الفصل 3 من 4 · ما القيمة وكيف تُقاس؟');
+  // فصل لم يبدأ: لا شارة على الخط ولا ملاحظة نشطة فيه، وفحصه ظاهر داخله منتظرًا بدء الكتابة (يقفز إليه بند «ما بقي»)
+  await expect(page.locator('[data-chapter-checks]')).toHaveCount(0);
+  await expect(page.locator('[data-chapter-waiting]')).toHaveAttribute('data-chapter-waiting', '1');
+  await expect(page.locator('[data-checks-waiting] [data-check="benefit-owner"]')).toContainText('يُحتسب حين تكتب في هذا الفصل.');
   // ترويسة الجدول نص خام بلا تعريف مسرد (formux م6): لا تنكسر ولا يتلوث اسم العمود
   await expect(page.locator('thead .term')).toHaveCount(0);
   await expect(page.locator('thead th').filter({ hasText: /^خط الأساس$/ }).first()).toBeAttached();
@@ -138,6 +157,19 @@ test.describe('السابق والتالي على iPhone 14', () => {
     expect(bar.y + bar.height <= h.y || h.y + h.height <= bar.y).toBe(true);
     for (let k = 0; k < 3; k++) await nav.getByTestId('ch-next').click();
     await expect(nav.getByTestId('ch-next')).toContainText('العودة إلى الوثيقة');
+  });
+  // تقرير المالك 2026-12-06: الشارة تحت حالة الفصل في اللوحة الضيقة، فلا تعصر العنوان كلمةً في كل سطر
+  test('شارة الملاحظة تحت حالة الفصل في لوحة الفصول، والعنوان بعرض السطر', async ({ page }) => {
+    await open(page, server());
+    await page.getByRole('button', { name: /الفصول/ }).first().click();
+    const node = page.getByRole('complementary', { name: 'خط الوثيقة' }).locator('[data-chapter="options-analysis"]');
+    const t = await node.locator('.sp-t').boundingBox();
+    const st = await node.locator('.sp-st').boundingBox();
+    const chip = await node.locator('.sp-check').boundingBox();
+    expect(chip.y).toBeGreaterThanOrEqual(st.y + st.height - 1);
+    // سطر واحد للعنوان «2. المبرر والبدائل»
+    const lh = parseFloat(await node.locator('.sp-t').evaluate((e) => getComputedStyle(e).lineHeight)) || 24;
+    expect(t.height).toBeLessThan(lh * 1.5);
   });
   // الانتقال ينتظر حفظًا صريحًا لما كُتب، ولا يُحمَّل الفصل التالي قبل رد الحفظ
   test('ما كُتب يُحفظ قبل الانتقال إلى الفصل التالي', async ({ page }) => {
