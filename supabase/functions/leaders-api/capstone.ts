@@ -535,18 +535,27 @@ export async function freezeBaseline(participantId: string, o: { origin: 'auto' 
  * ليس أول فعل، فمن لا نسخة له يُعدّ ويُترك. محدود بدفعة لكل تشغيل، وآمن التكرار (الفهرس الفريد ومرة واحدة).
  * dry: يعدّ ولا يكتب. يُستدعى من مسح الساعة (index.ts) ومن scripts/backfill-baselines.ts
  */
-export async function ensureBaselines(o: { dry?: boolean; limit?: number; log?: (s: string) => void } = {}) {
+export const BASELINE_PAGE = 1000;
+export async function ensureBaselines(o: { dry?: boolean; limit?: number; rotate?: number; log?: (s: string) => void } = {}) {
   const limit = Math.max(1, Math.min(500, o.limit ?? 50));
-  const r: any = await db.from('capstone_versions').select('participant_id, kind').in('kind', ['submit', 'baseline']);
-  if (r.error) {
-    if (missingTable(r.error) || missingColumn(r.error)) return { skipped: 'no_table' };
-    throw new Error(r.error.message || String(r.error));
-  }
+  // صفحات مرتبة: PostgREST يقطع الاستجابة عند حدّه (نحو 1000 صف)، فقراءة واحدة تُسقط مشاركين اعتباطًا
   const withBase = new Set<string>(), withSubmit = new Set<string>();
-  for (const v of r.data || []) (v.kind === 'baseline' ? withBase : withSubmit).add(v.participant_id);
-  const candidates = [...withSubmit].filter((id) => !withBase.has(id));
+  for (let from = 0; ; from += BASELINE_PAGE) {
+    const r: any = await db.from('capstone_versions').select('id, participant_id, kind').in('kind', ['submit', 'baseline'])
+      .order('id', { ascending: true }).range(from, from + BASELINE_PAGE - 1);
+    if (r.error) {
+      if (missingTable(r.error) || missingColumn(r.error)) return { skipped: 'no_table' };
+      throw new Error(r.error.message || String(r.error));
+    }
+    for (const v of r.data || []) (v.kind === 'baseline' ? withBase : withSubmit).add(v.participant_id);
+    if ((r.data || []).length < BASELINE_PAGE) break;
+  }
+  const candidates = [...withSubmit].filter((id) => !withBase.has(id)).sort();
+  // ترتيب ثابت ونقطة بدء تدور مع الساعة: من تعذّر تجميده لا يحتل الدفعة كل مرة فيُحرم من بعده
+  const start = candidates.length > limit ? ((o.rotate ?? Math.floor(Date.now() / 3_600_000)) * limit) % candidates.length : 0;
+  const batch = [...candidates.slice(start), ...candidates.slice(0, start)].slice(0, limit);
   const out = { candidates: candidates.length, frozen: 0, skipped_no_version: 0, races: 0, dry: !!o.dry, sources: [] as any[] };
-  for (const id of candidates.slice(0, limit)) {
+  for (const id of batch) {
     if (o.dry) {
       const vs = await versionsOf(id);
       const oldest = vs?.find((v) => v.kind !== 'baseline' && v.outcome !== 'kept');

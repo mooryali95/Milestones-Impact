@@ -14,8 +14,10 @@ if (!dry && !args.has('--confirm')) {
 }
 const X = await import('../supabase/functions/leaders-api/capstone.ts');
 try {
-  const r = await X.ensureBaselines({ dry, limit: 500, log: (s: string) => console.log(s) });
+  const r: any = await X.ensureBaselines({ dry, limit: 500, rotate: 0, log: (s: string) => console.log(s) });
   console.log(JSON.stringify(r, null, 2));
+  // الدفعة 500: إن بقي مرشحون فأعد التشغيل حتى يصير العدد صفرًا (آمن التكرار)
+  if (!dry && r.candidates > r.frozen) console.log(`بقي ${r.candidates - r.frozen} مرشحًا: أعد التشغيل بـ --confirm حتى يصير العدد صفرًا`);
   Deno.exit(0);
 } catch (e) {
   console.error('فشلت التعبئة:', (e as Error)?.message || e);

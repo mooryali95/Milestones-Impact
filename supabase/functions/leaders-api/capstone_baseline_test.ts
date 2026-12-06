@@ -175,6 +175,22 @@ Deno.test('ensureBaselines: التجربة لا تكتب، والتشغيل يج
   assertEquals(baselines(t2).length, 0);
 });
 
+Deno.test('ensureBaselines: يقرأ بصفحات فلا يُسقط من بعد حد الاستجابة، وتدور الدفعة فلا يحتلها من تعذّر تجميده', async () => {
+  const ids = Array.from({ length: 5 }, (_, i) => U(990100 + i));
+  const rows = Array.from({ length: X.BASELINE_PAGE + 3 }, (_, i) => ({ id: U(991000 + i), participant_id: ids[i % 5], version: i + 1, kind: 'submit', snapshot: snap('س'), created_at: '2026-10-05T00:00:00Z' }));
+  // آخر صف بعد الصفحة الأولى لمشارك سادس: لا يُرى إلا بالقراءة التالية
+  const late = U(990199);
+  rows.push({ id: U(999999), participant_id: late, version: 1, kind: 'submit', snapshot: snap('م'), created_at: '2026-10-05T00:00:00Z' });
+  world(rows);
+  const d: any = await X.ensureBaselines({ dry: true, limit: 500 });
+  assertEquals(d.candidates, 6);
+  assert(d.sources.some((s: Row) => s.participant_id === late));
+  // دفعة 2 بدوران مختلف: مجموعتان مختلفتان، فلا يُحرم من بعد الأوائل
+  const a: any = await X.ensureBaselines({ dry: true, limit: 2, rotate: 0 });
+  const b: any = await X.ensureBaselines({ dry: true, limit: 2, rotate: 1 });
+  assertEquals(a.sources.map((s: Row) => s.participant_id).some((id: string) => b.sources.map((s: Row) => s.participant_id).includes(id)), false);
+});
+
 Deno.test('النمو بلا تقييم للخط: يُرسى على أول حكم بشري على أول تسليم بالمعيار نفسه، وإلا لا نمو', () => {
   const versions = [{ id: 'b', version: 1, kind: 'baseline', origin: 'auto', created_at: '2026-10-05T00:00:00Z' },
     { id: 's1', version: 2, kind: 'submit', created_at: '2026-10-05T00:00:00Z' }, { id: 's2', version: 3, kind: 'submit', created_at: '2026-11-01T00:00:00Z' }];
