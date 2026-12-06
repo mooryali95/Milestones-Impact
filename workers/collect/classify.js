@@ -265,6 +265,19 @@ export const riyadhDay = (t = Date.now()) => new Date(t + 3 * 3600e3).toISOStrin
  * مفتاح حد المعدل لكل مصدر: بصمة لحظية مملحة من العنوان بلا تخزين (Workers Rate Limiting يعدّ في الذاكرة على الحافة).
  * الملح ملح اليوم أو سر العامل، فلا يُعكس المفتاح بتجربة كل عناوين IPv4 كما تُعكس تجزئة بلا ملح.
  */
+// مفتاح الحد للشبكة لا للعنوان: IPv6 ببادئته /64 (الجهاز الواحد يبدّل عنوانه داخلها بحرية)، وIPv4 بعنوانه
+export function netKey(ip = '') {
+  ip = String(ip || '').trim().toLowerCase();
+  if (!ip.includes(':')) return ip;
+  ip = ip.split('%')[0];
+  if (/\d+\.\d+\.\d+\.\d+$/.test(ip)) return ip.replace(/^.*:/, ''); // ::ffff:a.b.c.d
+  const [head, tail = null] = ip.split('::');
+  const h = head ? head.split(':') : [];
+  const t = tail == null ? [] : tail ? tail.split(':') : [];
+  const full = tail == null ? h : [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
+  return full.slice(0, 4).map((x) => (x || '0').replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
+
 export async function rateKey(ip, salt = '') {
-  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`rl|${salt}|${ip || ''}`))).slice(0, 24);
+  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`rl|${salt}|${netKey(ip)}`))).slice(0, 24);
 }
