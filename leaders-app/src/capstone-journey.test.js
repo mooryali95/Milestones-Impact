@@ -68,7 +68,7 @@ describe('الربط في الخادم والواجهات', () => {
   it('التجميد عند اعتماد البطاقة من المسارين، وإعادة البناء قبل التسليم الأول، والقرار لا يُربط بالخط', () => {
     expect(read('supabase/functions/leaders-api/admin.ts')).toMatch(/if \(gate && status === 'reviewed'\) await import\('\.\/capstone\.ts'\)\.then\(\(X\) => X\.freezeBaseline\(s\.participant_id, \{ origin: 'auto'/);
     expect(cap).toMatch(/if \(settled\) await freezeBaseline\(participantId, \{ origin: 'auto'/);
-    expect(cap).toMatch(/await freezeBaseline\(p\.id, \{ origin: 'rebuilt', by: 'system', fallback: subSnap \}\);\n\s+const subVersion = await recordVersion\(p\.id, 'submit', subSnap/);
+    expect(cap).toMatch(/await freezeBaseline\(p\.id, \{ origin: 'rebuilt', freshOrigin: 'auto', by: 'system', fallback: subSnap \}\);\n\s+const subVersion = await recordVersion\(p\.id, 'submit', subSnap/);
     expect(cap).toMatch(/select\('id'\)\.eq\('participant_id', p\.id\)\.neq\('kind', 'baseline'\)/);
     expect(cap).toMatch(/select\('version, kind, snapshot, created_at'\)\.eq\('participant_id', participantId\)\.neq\('kind', 'baseline'\)/);
   });

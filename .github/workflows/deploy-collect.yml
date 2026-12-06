@@ -78,7 +78,10 @@ jobs:
           # لا يُعدّ الفشل «لا أسرار» إلا إن كان العامل غير موجود؛ أي فشل آخر يوقف الخطوة كي لا يُعاد توليد RATE_PEPPER.
           if existing=$($W secret list --format json 2>"$RUNNER_TEMP/sl.err"); then :
           elif grep -qiE 'not found|does not exist|10007' "$RUNNER_TEMP/sl.err"; then existing='[]'
-          else echo "::error::تعذّرت قراءة أسرار العامل؛ أُوقفت الخطوة دون مساس بـ RATE_PEPPER"; exit 1; fi
+            # أول نشر: لا عامل بعد، فيُنشر قبل الأسرار كي تجد wrangler secret put عاملًا تضعها عليه (الأسرار تسري فورًا بنسخة جديدة)
+            $W deploy > /dev/null
+          # غير ذلك: سبب الرفض ظاهر (رسالة wrangler لا تحمل الرمز)، كي لا يتوقف السير بلا تفسير
+          else grep -viE 'token|bearer|authorization' "$RUNNER_TEMP/sl.err" | tail -15 | sed 's/^/  /'; echo "::error::تعذّرت قراءة أسرار العامل؛ أُوقفت الخطوة دون مساس بـ RATE_PEPPER"; exit 1; fi
           printf '%s' "$SERVICE_KEY" | $W secret put SUPABASE_SERVICE_ROLE_KEY > /dev/null
           if [ -n "$PEPPER" ]; then
             printf '%s' "$PEPPER" | $W secret put RATE_PEPPER > /dev/null
