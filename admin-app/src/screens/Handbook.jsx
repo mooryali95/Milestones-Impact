@@ -426,7 +426,7 @@ function ModelEditor({ m, dim, catalog, canWrite, onClose }) {
             <label className="me-check"><input type="checkbox" checked={v.active} onChange={(e) => setV({ ...v, active: e.target.checked })} /> ظاهر للمشاركين</label>
           </div>
           <div className="me-cap">
-            <label>ترتيبه فصلًا في وثيقة المبادرة<input type="number" min="1" max="999" placeholder="فارغ: ليس فصلًا" value={v.capstone_sort} onChange={set('capstone_sort')} /></label>
+            <label>ترتيبه فصلًا في وثيقة المبادرة داخل وحدته<input type="number" min="1" max="999" placeholder="فارغ: ليس فصلًا" value={v.capstone_sort} onChange={set('capstone_sort')} /></label>
             <div className="me-scopes" role="group" aria-label="نطاقات العمل التي يظهر لها"><small>يظهر لنطاق</small>
               {SCOPE_VIEW.map(([k, l]) => <label key={k}><input type="checkbox" checked={!v.scopes.length || v.scopes.includes(k)}
                 onChange={() => setV({ ...v, scopes: toggle(v.scopes, k) })} /> {l}</label>)}</div>

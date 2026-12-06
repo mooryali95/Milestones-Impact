@@ -43,8 +43,9 @@ import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { applyFilters, isFiltered, presetCounts, sortRows } from '../filters.js';
 import { HEALTH_CHIP, TrackingPanel } from './Outcomes.jsx';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
-import { changedSinceRead, chapterState, checksOn, closingLine, closingTitle, hasOpenNote, STATE_AR, unitsFor } from '../../../supabase/content/initiative-guide/v1/spine.js';
-import { isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
+import { changedSinceRead, chapterChecks, chapterState, closingLine, closingTitle, hasOpenNote, STATE_AR, unitsFor } from '../../../supabase/content/initiative-guide/v1/spine.js';
+import { DECISION_WAITING_AR, isClosingSection } from '../../../supabase/functions/leaders-api/capstone.js';
+import { canResetBaseline, chapterCheck, chapterSummaryAr, FINAL_VIEW_AR, finalCompact, frameCriteria, journeyEmptyAr, nextStepAr } from '../../../supabase/functions/leaders-api/detail-view.js';
 import { CHANGE_STATE_AR, valueText } from '../../../supabase/functions/leaders-api/capstone-versions.js';
 import { ANNEX_AR, ANNEX_KIND_AR } from '../../../supabase/functions/leaders-api/capstone-annexes.js';
 import { BASELINE_REASON_MIN, JOURNEY_AR, LIVE, ORIGIN_AR, TREND_AR } from '../../../supabase/functions/leaders-api/capstone-journey.js';
@@ -62,6 +63,8 @@ export function ExpertSpine({ sections, checks, canWrite, onSaved }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const fresh = sections.filter(changedSinceRead).length;
+  // قواعد العرض من المصدر الواحد (detail-view.js): شارة الفحص باسم الفحص الفاشل ولا تظهر على فصل لم يبدأ، وخلاصة القائمة فوقها
+  const rowOf = (x) => { const state = chapterState(x); const warn = chapterChecks(checks, x, sections, CHECK_CHAPTERS); return { state, optional: x.optional, check: chapterCheck(warn, state) }; };
   const save = async (x) => {
     setBusy(true);
     const r = await L('admin.review-submission', { id: x.sub_id, status: 'reviewed', feedback: text });
@@ -72,6 +75,7 @@ export function ExpertSpine({ sections, checks, canWrite, onSaved }) {
   };
   return (
     <div className="xsp" data-expert-spine>
+      <p className="xsp-sum" data-testid="chapters-summary"><b>{chapterSummaryAr((sections || []).filter((x) => !isClosingSection(x)).map(rowOf))}</b></p>
       <p className="la-muted">{fresh ? `${fresh} من الفصول تغيّرت منذ قراءتك الأخيرة.` : 'لا جديد منذ قراءتك الأخيرة.'} ملاحظتك على الفصل لا تقفله، ويرى المشارك «{DOC_TERMS_AR.readByAdvisor}» حين تقرؤه.</p>
       {(() => {
         // الفصلان الختاميان مجموعة منفصلة في آخر الخط، بلا ترقيم، كما يراها المشارك
@@ -83,13 +87,17 @@ export function ExpertSpine({ sections, checks, canWrite, onSaved }) {
         <div key={u.key} className="xsp-unit" data-unit={u.key} data-closing-group={u.closing || undefined}>
           {(u.items.length > 1 || u.closing) && <b className="xsp-unit-t">{u.title}</b>}
           {u.line && <small className="la-muted">{u.line}</small>}
+          {/* معيار الإطار مرة واحدة في رأس الوحدة لا تحت كل فصل (قرار المالك 2026-12-06)، والتلميح على شارة المستوى باقٍ */}
+          {frameCriteria(u.items).map((t) => <small key={t} className="la-muted cps-crit-line" data-testid="frame-criteria">{t}</small>)}
           <ol className="cps-secs" style={{ listStyle: 'none', paddingInlineStart: 0 }}>{u.items.map((x) => {
-            const st = chapterState(x);
-            const warn = checksOn(checks, x.key, CHECK_CHAPTERS);
+            const { state: st, check } = rowOf(x);
+            // صف واحد لكل فصل، وتفاصيله (الحقول الناقصة والملاحظة) خلف الفتح؛ يُفتح وحده حين فيه جديد أو ملاحظة أو تحرير
             return (
               <li key={x.id} className={st === 'done' ? 'ok' : ''} data-chapter={x.key} data-state={st} data-standing={x.standing || undefined}>
-                <span>{x.n ? `${x.n}. ` : ''}{x.title}<ChapterLevel s={x} />{changedSinceRead(x) && <span className="la-chip warn"> جديد</span>}{warn.length > 0 && <span className="la-chip bad" title={warn.map((w) => w.title).join('، ')}> فحص</span>}</span>
-                <small>{x.optional ? 'اختياري' : STATE_AR[st]}{!x.complete && !x.optional && !isClosingSection(x) ? ` · ${x.missing} حقول ناقصة` : ''}</small>
+                <details className="xsp-row" open={edit === x.id || changedSinceRead(x) || hasOpenNote(x) || undefined}>
+                <summary><span>{x.n ? `${x.n}. ` : ''}{x.title}<ChapterLevel s={x} />{changedSinceRead(x) && <span className="la-chip warn"> جديد</span>}{check && <span className="la-chip bad" title={check.title} data-testid="chapter-check"> {check.label}</span>}</span>
+                <small> · {x.optional ? 'اختياري' : STATE_AR[st]}</small></summary>
+                {!x.complete && !x.optional && !isClosingSection(x) && <small>{x.missing} حقول ناقصة</small>}
                 {hasOpenNote(x) && edit !== x.id && <small className="xsp-note">ملاحظتك: {x.note}</small>}
                 {canWrite && x.sub_id && x.status && x.status !== 'draft' && edit !== x.id && <button type="button" className="la-link" onClick={() => { setEdit(x.id); setText(x.note || ''); }}>{x.note ? 'عدّل الملاحظة' : 'ملاحظة أو قرأته'}</button>}
                 {edit === x.id && (
@@ -98,6 +106,7 @@ export function ExpertSpine({ sections, checks, canWrite, onSaved }) {
                     <div className="la-row"><button type="button" className="btn-sm" disabled={busy} onClick={() => save(x)}>{text.trim() ? 'احفظ الملاحظة' : 'قرأته'}</button><button type="button" className="btn-sm ghost" onClick={() => setEdit(null)}>إلغاء</button></div>
                   </div>
                 )}
+                </details>
               </li>
             );
           })}</ol>
@@ -222,7 +231,6 @@ export function ChapterLevel({ s }) {
       {LEVEL_AR[s.level] && <span className="la-chip" title={crit ? `معيار المستوى (الدرجة العليا)\n${crit}` : undefined}>{LEVEL_AR[s.level]}</span>}
       <StatusChip status={s.standing} labels={CHAPTER_STANDING_AR} tones={CHAPTER_STANDING_TONE} />
       {s.kept_fields > 0 && <span className="la-chip warn">{s.kept_fields === 1 ? 'حقل باقٍ مما كتبه' : `${s.kept_fields} حقول باقية مما كتبه`}</span>}
-      {crit && <small className="la-muted cps-crit-line">{(s.criteria || []).map((r) => r.anchor).join(' · ')}</small>}
     </span>
   );
 }
@@ -558,9 +566,10 @@ export function DocJourney({ id, canWrite }) {
   return (
     <details className="la-card" data-testid="doc-journey-admin" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary><h3 style={{ display: 'inline' }}>{JOURNEY_AR.staffTitle}</h3></summary>
-      <p className="la-muted">{JOURNEY_AR.staffNote}</p>
       {!d && busy === 'load' && <Spinner />}
-      {j && (!j.items.length ? <p className="la-muted">{JOURNEY_AR.empty}</p> : (
+      {/* المسيرة الفارغة سطر واحد (detail-view.js journeyEmptyAr)، وإلا سطر التعريف ثم المحطات */}
+      {journeyEmptyAr(j, JOURNEY_AR) ? <p className="la-muted" data-testid="journey-empty">{journeyEmptyAr(j, JOURNEY_AR)}</p> : <p className="la-muted">{JOURNEY_AR.staffNote}</p>}
+      {j && (!j.items.length ? (j.baseline ? <p className="la-muted">{JOURNEY_AR.empty}</p> : null) : (
         <ol data-testid="journey-items">{j.items.map((x, i) => (
           <li key={x.id || i}><b>{date(x.at)}</b> {x.label}{x.version ? <span className="la-muted"> · النسخة {x.version}</span> : null}
             {x.tags?.map((t) => <span key={t} className="la-chip"> {t}</span>)}
@@ -569,7 +578,7 @@ export function DocJourney({ id, canWrite }) {
             {x.version_item && <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={() => versionDoc(x.id)} data-testid="journey-version-doc">{busy === `doc:${x.id}` ? 'لحظة…' : 'ملف النسخة'}</button>}</li>
         ))}</ol>
       ))}
-      {j && !j.baseline && <p className="la-muted">{JOURNEY_AR.baselineMissing}</p>}
+      {j && !j.baseline && j.items.length > 0 && <p className="la-muted">{JOURNEY_AR.baselineMissing}</p>}
       {j?.baseline && <p className="la-muted" data-testid="journey-baseline">خط الأساس الحالي: {ORIGIN_AR[j.baseline.origin] || ''} · {date(j.baseline.at)}{j.baseline.assessed_at ? ` · ${JOURNEY_AR.baselineAssessed} ${date(j.baseline.assessed_at)}` : ''}</p>}
       {j?.growth && (<>
         <h4>النمو منذ خط الأساس</h4>
@@ -601,7 +610,11 @@ export function DocJourney({ id, canWrite }) {
           </div>
         )}
       </>)}
-      {canWrite && j?.baseline && rubric.length > 0 && (
+      {/* أدوات خط الأساس مطوية، ولا تظهر قبل وجوده: الإعادة قبل اعتماد البطاقة ممنوعة والخادم يرفضها 409 (قرار المالك 2026-12-06) */}
+      {canWrite && canResetBaseline(j) && (
+      <details data-testid="baseline-tools">
+        <summary>{JOURNEY_AR.tools} ▾</summary>
+      {rubric.length > 0 && (
         <fieldset data-testid="baseline-assess-admin">
           <legend>{JOURNEY_AR.baselineAssess}</legend>
           {rubric.map((r) => (
@@ -612,14 +625,14 @@ export function DocJourney({ id, canWrite }) {
           <button className="btn-sm primary" disabled={!!busy || rubric.some((r) => !scores[r.key])} onClick={() => act('admin.capstone-baseline-assess', { scores }, JOURNEY_AR.baselineAssessed)}>{busy === 'admin.capstone-baseline-assess' ? 'لحظة…' : 'احفظ تقييم خط الأساس'}</button>
         </fieldset>
       )}
-      {canWrite && j && (
-        <fieldset data-testid="baseline-reset">
+      <fieldset data-testid="baseline-reset">
           <legend>{JOURNEY_AR.reset}</legend>
           <p className="la-muted">{JOURNEY_AR.resetNote}</p>
           <label>المصدر <select className="la-input" value={reset.from} onChange={(e) => setReset({ ...reset, from: e.target.value })}>{(j.options || []).map((o) => <option key={o.id} value={o.id}>{o.label}{o.version ? ` (${o.version})` : ''}{o.at ? ` · ${date(o.at)}` : ''}</option>)}{!(j.options || []).some((o) => o.id === LIVE) && <option value={LIVE}>{JOURNEY_AR.live}</option>}</select></label>
           <label>{JOURNEY_AR.resetReason}<input className="la-input" maxLength={2000} value={reset.reason} onChange={(e) => setReset({ ...reset, reason: e.target.value })} /></label>
           <button className="btn-sm ghost" disabled={!!busy || reset.reason.trim().length < BASELINE_REASON_MIN} onClick={() => act('admin.capstone-baseline-reset', reset, 'حُدّد خط أساس جديد، وبقي السابق مؤرشفًا.')}>{busy === 'admin.capstone-baseline-reset' ? 'لحظة…' : JOURNEY_AR.reset}</button>
-        </fieldset>
+      </fieldset>
+      </details>
       )}
     </details>
   );
@@ -715,10 +728,14 @@ export function capPos(q, id) {
 export function seedPos(q, id, ctxKey) {
   return q && q.ctx === ctxKey && !q.stale ? capPos(q, id) : null;
 }
+// بلا سياق في الرابط (?ctx= فارغ، كرابط منسوخ): آخر طابور محفوظ للجلسة إن كانت المبادرة فيه وغير متقادم، فلا يتعطل التنقل
+export function fallbackPos(q, id) {
+  return q && !q.stale ? capPos(q, id) : null;
+}
 export function useCapQueue(id, ctxKey) {
-  const [st, setSt] = useState(() => ({ pos: ctxKey == null ? null : seedPos(readQueue(CAP_Q), id, ctxKey), left: null, loading: ctxKey != null }));
+  const [st, setSt] = useState(() => ({ pos: ctxKey == null ? fallbackPos(readQueue(CAP_Q), id) : seedPos(readQueue(CAP_Q), id, ctxKey), left: null, loading: ctxKey != null }));
   const run = useCallback(async ({ force = false, decided = false } = {}) => {
-    if (ctxKey == null) { setSt({ pos: null, left: null, loading: false }); return; }
+    if (ctxKey == null) { setSt({ pos: fallbackPos(readQueue(CAP_Q), id), left: null, loading: false }); return; }
     const old = readQueue(CAP_Q);
     const mine = old && old.ctx === ctxKey ? old : null;
     let q = mine;
@@ -793,12 +810,20 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
           </div>
         </div>
         <div className="la-row">
-          <FinalDocExport participantId={id} approved={c.status === 'approved'} qr={d.qr_state} />
-          <InitiativeExport id={id} d={d} canWrite={canWrite} />
-          <button className="btn-sm ghost" onClick={() => openDoc(d.doc, toast, 'working', null, undefined, d.pdf)}>ملف العمل الكامل</button>
-          <button className="btn-sm ghost" onClick={() => openDoc(d.doc, toast, 'institutional', setBlocked, undefined, d.pdf)}>الوثيقة المؤسسية</button>
+          {/* أدوات التنزيل الأربع في قائمة واحدة «تنزيل ▾»، كلها باقية كما هي */}
+          <details className="cps-dl" data-testid="cps-download">
+            <summary className="btn-sm">تنزيل ▾</summary>
+            <div className="la-row cps-dl-menu">
+              <FinalDocExport participantId={id} approved={c.status === 'approved'} qr={d.qr_state} />
+              <InitiativeExport id={id} d={d} canWrite={canWrite} />
+              <button className="btn-sm ghost" onClick={() => openDoc(d.doc, toast, 'working', null, undefined, d.pdf)}>ملف العمل الكامل</button>
+              <button className="btn-sm ghost" onClick={() => openDoc(d.doc, toast, 'institutional', setBlocked, undefined, d.pdf)}>الوثيقة المؤسسية</button>
+            </div>
+          </details>
           <button className="btn-sm ghost" onClick={() => onPerson(id)}>ملف المشارك</button>
         </div>
+        {/* الخطوة التالية من حالة القرار نفسها (decision_state)، لا قاعدة ثانية */}
+        {nextStepAr(d.decision_state, DECISION_WAITING_AR) && <p className="cps-next" role="status" data-testid="cps-next">الخطوة التالية: {nextStepAr(d.decision_state, DECISION_WAITING_AR)}</p>}
       </section>
       {Array.isArray(d.path) && d.path.length > 0 && (
         <section className="la-card cps-path" aria-labelledby="cps-path-h">
@@ -823,8 +848,6 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
       {!d.decision_state && c.status === 'submitted' && <VersionChanges changes={d.changes} />}
       {!d.decision_state && c.status === 'submitted' && <Review d={d} canWrite={canWrite} hasNext={!!queue.pos?.next} onSaved={(r, andNext) => { setD({ ...r, participant_id: id }); decided(andNext); }} onFailed={load} />}
       {c.status === 'returned' && <OpenChangeRequest r={d.change_request?.open} />}
-      {/* مسيرة الوثيقة وخط أساسها (الوثيقة الحية، المرحلة الأولى): بعد لوحة القرار، مطوية حتى تُفتح */}
-      <DocJourney key={id} id={id} canWrite={canWrite} />
 
       {/* حقول قريبة جدًا من المثال المحلول: تنبيه للمستشار لا يمنع (مرافق بناء المبادرة 4ب، example-check.js) */}
       {(() => {
@@ -849,19 +872,38 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
         <section className="la-card">
           {/* D05: مصدر واحد هو التقييم الختامي (معادلة البرنامج نفسها)، لا نتيجة موازية */}
           <h3>التقييم الختامي {lead?.partial && <span className="la-chip warn cps-partial" title={lead.partial_note || undefined} data-testid="final-partial">{METRIC_TIP_AR.partial}</span>}</h3>
-          <p className="la-muted small">{METRIC_TIP_AR.final}</p>
-          {lead?.partial && lead.partial_note && <p className="la-muted small" role="note" data-testid="final-partial-note">{lead.partial_note}</p>}
-          {d.final_hidden ? <p className="la-muted" data-testid="final-hidden">{METRIC_TIP_AR.hidden}</p> : <>
-          <p className="la-muted">{lead?.frozen ? 'اللقطة المرفوعة للاعتماد' : 'الحساب الحي بمعادلة البرنامج'}{lead?.config_version != null ? ` · الإصدار ${lead.config_version}` : ''}. منه قرار الشهادة.</p>
-          <p className="cps-big">{lead?.score ?? <Missing reason={CAP_MISSING.lead} />}<small> من 100</small></p>
-          <TableWrap><table className="la-table"><tbody>
-            {(lead?.components || []).map((x) => <tr key={x.key}><td>{x.label}</td><td>{fmtPct(x.weight)}</td><td>{x.value ?? 'لم يُقس'}</td></tr>)}
-          </tbody></table></TableWrap></>}
+          {/* مضغوط (قرار المالك 2026-12-06، detail-view.js finalCompact): سطر واحد قبل أي قياس، وإلا شريط بأوزان البيانات، والشرح خلف «كيف يُحسب؟» */}
+          {(() => {
+            const fv = finalCompact(lead, d.final_hidden);
+            if (fv.mode === 'hidden') return <p className="la-muted" data-testid="final-hidden">{METRIC_TIP_AR.hidden}</p>;
+            if (fv.mode === 'missing') return <p className="la-muted" data-testid="final-missing"><Missing reason={CAP_MISSING.lead} /></p>;
+            const how = (
+              <details data-testid="final-how"><summary>{FINAL_VIEW_AR.how}</summary>
+                <p className="la-muted small">{METRIC_TIP_AR.final}</p>
+                {lead?.partial && lead.partial_note && <p className="la-muted small" role="note" data-testid="final-partial-note">{lead.partial_note}</p>}
+                <p className="la-muted small">{lead?.frozen ? 'اللقطة المرفوعة للاعتماد' : 'الحساب الحي بمعادلة البرنامج'}{lead?.config_version != null ? ` · الإصدار ${lead.config_version}` : ''}. منه قرار الشهادة.</p>
+                <TableWrap><table className="la-table"><tbody>
+                  {fv.segments.map((x) => <tr key={x.key}><td>{x.label}</td><td>{fmtPct(x.weight)}</td><td>{x.value ?? FINAL_VIEW_AR.unmeasured}</td></tr>)}
+                </tbody></table></TableWrap>
+              </details>
+            );
+            if (fv.mode === 'pending') return <><p className="la-muted" data-testid="final-pending">{FINAL_VIEW_AR.pending}</p>{how}</>;
+            return <>
+              <p className="cps-big">{lead?.score ?? <Missing reason={CAP_MISSING.lead} />}<small> من 100</small></p>
+              <div className="cps-final-bar" role="img" data-testid="final-bar" aria-label={fv.segments.map((x) => `${x.label} ${fmtPct(x.weight)}: ${x.value ?? FINAL_VIEW_AR.unmeasured}`).join('، ')}>
+                {fv.segments.map((x) => <span key={x.key} className={x.measured ? 'ok' : 'off'} style={{ flexBasis: `${x.share}%` }} title={`${x.label} · ${fmtPct(x.weight)} · ${x.value ?? FINAL_VIEW_AR.unmeasured}`} />)}
+              </div>
+              {how}
+            </>;
+          })()}
           {c.review_note && <><h3>خلاصتك</h3><p>{c.review_note}</p></>}
           {c.sponsor_note && <><h3>ملاحظة الراعي</h3><p>{c.sponsor_note}</p></>}
           {c.sponsor_waived && <p className="la-muted">اعتُمدت دون تأييد الراعي: {c.sponsor_waived}</p>}
         </section>
       </div>
+
+      {/* مسيرة الوثيقة وخط أساسها (الوثيقة الحية، المرحلة الأولى): أداة سجل، تحت العمودين ومطوية حتى تُفتح */}
+      <DocJourney key={id} id={id} canWrite={canWrite} />
 
       {d.pass && <PassPanel d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => setD({ ...r, participant_id: id })} />}
       {d.second && <SecondOpinionPanel key={id} d={{ ...d, participant_id: id }} canWrite={canWrite} onSaved={(r) => { setD({ ...r, participant_id: id }); decided(); }} />}

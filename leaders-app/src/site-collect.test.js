@@ -207,7 +207,9 @@ describe('حد المعدل والمرفوض', () => {
     expect((await handle(new Request('https://sunkvalue.com/_mi/c', { method: 'PUT' }), env())).status).toBe(405);
     // GET على المسار نفسه صحة العامل (المسارات /_mi/c* في wrangler.toml فيمر /health أيضًا)
     expect((await handle(new Request('https://sunkvalue.com/_mi/c/health'), env())).status).toBe(200);
-    expect(read('workers/collect/wrangler.toml')).toMatch(/pattern = "sunkvalue\.com\/_mi\/c\*"/);
+    // المضيفات المقيسة وحدها (mi وleaders وmatrix)، بلا الجذر: يحرس تطابقها كاملًا tests/home/site-collect.test.js
+    expect(read('workers/collect/wrangler.toml')).toMatch(/pattern = "mi\.sunkvalue\.com\/_mi\/c\*"/);
+    expect(read('workers/collect/wrangler.toml')).not.toMatch(/pattern = "sunkvalue\.com\//);
     // جسم chunked بلا content-length يُقطع عند الحد
     const big = new ReadableStream({ start(c) { for (let i = 0; i < 10; i++) c.enqueue(new TextEncoder().encode('x'.repeat(1000))); c.close(); } });
     expect((await handle(new Request('https://sunkvalue.com/_mi/c', { method: 'POST', body: big, duplex: 'half', headers: { origin: 'https://sunkvalue.com' } }), env())).status).toBe(413);

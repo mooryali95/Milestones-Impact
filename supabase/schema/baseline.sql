@@ -2228,6 +2228,7 @@ create table if not exists leaders.participants (
   constraint participants_demo_identity CHECK (((NOT is_demo) OR (lower(email) = (('demo'::text || COALESCE(('-'::text || (demo_cohort_id)::text), ''::text)) || '@demo.milestone-impact.org'::text)))),
   constraint participants_demo_no_org CHECK ((NOT (is_demo AND (organization_id IS NOT NULL)))),
   constraint participants_email_check CHECK ((char_length(email) <= 254)),
+  constraint participants_email_normalized CHECK ((email = lower(btrim(email)))),
   constraint participants_employer_name_len CHECK (((employer_name IS NULL) OR (char_length(employer_name) <= 200))),
   constraint participants_full_name_check CHECK ((char_length(full_name) <= 120)),
   constraint participants_job_title_check CHECK ((char_length(job_title) <= 120)),
@@ -8346,6 +8347,27 @@ CREATE OR REPLACE TRIGGER trg_planner_projects_touch BEFORE UPDATE ON public.pla
 
 CREATE OR REPLACE TRIGGER trg_planner_resources_touch BEFORE UPDATE ON public.planner_resources FOR EACH ROW EXECUTE FUNCTION planner_touch_updated_at();
 
+revoke all on function leaders.agent_admin_conversations(p_from timestamp with time zone, p_to timestamp with time zone, p_limit integer, p_offset integer, p_who text) from public, anon, authenticated, service_role;
+grant execute on function leaders.agent_admin_conversations(p_from timestamp with time zone, p_to timestamp with time zone, p_limit integer, p_offset integer, p_who text) to service_role;
+
+revoke all on function leaders.agent_admin_counts(p_since timestamp with time zone) from public, anon, authenticated, service_role;
+grant execute on function leaders.agent_admin_counts(p_since timestamp with time zone) to service_role;
+
+revoke all on function leaders.agent_admin_usage(p_since timestamp with time zone) from public, anon, authenticated, service_role;
+grant execute on function leaders.agent_admin_usage(p_since timestamp with time zone) to service_role;
+
+revoke all on function leaders.agent_claim_message(p_id uuid, p_max integer, p_at timestamp with time zone) from public, anon, authenticated, service_role;
+grant execute on function leaders.agent_claim_message(p_id uuid, p_max integer, p_at timestamp with time zone) to service_role;
+
+revoke all on function leaders.agent_eval_add_cost(p_id uuid, p_delta bigint) from public, anon, authenticated, service_role;
+grant execute on function leaders.agent_eval_add_cost(p_id uuid, p_delta bigint) to service_role;
+
+revoke all on function leaders.agent_eval_lease(p_id uuid, p_seconds integer) from public, anon, authenticated, service_role;
+grant execute on function leaders.agent_eval_lease(p_id uuid, p_seconds integer) to service_role;
+
+revoke all on function leaders.agent_ip_calls(p_ip inet, p_since timestamp with time zone) from public, anon, authenticated, service_role;
+grant execute on function leaders.agent_ip_calls(p_ip inet, p_since timestamp with time zone) to service_role;
+
 revoke all on function leaders.agent_key_clear(p_by text) from public, anon, authenticated, service_role;
 grant execute on function leaders.agent_key_clear(p_by text) to service_role;
 
@@ -8355,20 +8377,191 @@ grant execute on function leaders.agent_key_set(p_key text, p_by text) to servic
 revoke all on function leaders.agent_key_status(p_ok boolean, p_error text, p_source text) from public, anon, authenticated, service_role;
 grant execute on function leaders.agent_key_status(p_ok boolean, p_error text, p_source text) to service_role;
 
+revoke all on function leaders.agent_purge_expired() from public, anon, authenticated, service_role;
+grant execute on function leaders.agent_purge_expired() to service_role;
+
 revoke all on function leaders.agent_runtime() from public, anon, authenticated, service_role;
 grant execute on function leaders.agent_runtime() to service_role;
+
+revoke all on function leaders.agent_spend_alert(p_day date, p_level integer) from public, anon, authenticated, service_role;
+grant execute on function leaders.agent_spend_alert(p_day date, p_level integer) to service_role;
+
+revoke all on function leaders.agent_spend_reserve(p_day date, p_micros bigint, p_cap bigint) from public, anon, authenticated, service_role;
+grant execute on function leaders.agent_spend_reserve(p_day date, p_micros bigint, p_cap bigint) to service_role;
+
+revoke all on function leaders.agent_spend_settle(p_day date, p_delta bigint) from public, anon, authenticated, service_role;
+grant execute on function leaders.agent_spend_settle(p_day date, p_delta bigint) to service_role;
+
+revoke all on function leaders.apply_stage_move(p_participant uuid, p_program uuid, p_clears text[], p_writes jsonb, p_note text, p_by text) from public, anon, authenticated, service_role;
+grant execute on function leaders.apply_stage_move(p_participant uuid, p_program uuid, p_clears text[], p_writes jsonb, p_note text, p_by text) to service_role;
+
+revoke all on function leaders.audit_append_only() from public, anon, authenticated, service_role;
+grant execute on function leaders.audit_append_only() to public, anon, authenticated, service_role;
+
+revoke all on function leaders.audit_no_truncate() from public, anon, authenticated, service_role;
+grant execute on function leaders.audit_no_truncate() to public, anon, authenticated, service_role;
+
+revoke all on function leaders.book_proposals_save(p_module uuid, p_author_ref text, p_author_name text, p_rows jsonb, p_now timestamp with time zone) from public, anon, authenticated, service_role;
+grant execute on function leaders.book_proposals_save(p_module uuid, p_author_ref text, p_author_name text, p_rows jsonb, p_now timestamp with time zone) to service_role;
+
+revoke all on function leaders.capstone_assessments_append_only() from public, anon, authenticated, service_role;
+grant execute on function leaders.capstone_assessments_append_only() to public, anon, authenticated, service_role;
+
+revoke all on function leaders.capstone_change_requests_guard() from public, anon, authenticated, service_role;
+grant execute on function leaders.capstone_change_requests_guard() to public, anon, authenticated, service_role;
+
+revoke all on function leaders.certificate_decision_log_append_only() from public, anon, authenticated, service_role;
+grant execute on function leaders.certificate_decision_log_append_only() to public, anon, authenticated, service_role;
+
+revoke all on function leaders.cohort_release_pinned() from public, anon, authenticated, service_role;
+
+revoke all on function leaders.cohort_version_pinned() from public, anon, authenticated, service_role;
+grant execute on function leaders.cohort_version_pinned() to public, anon, authenticated, service_role;
+
+revoke all on function leaders.cohorts_org_default_advisor() from public, anon, authenticated, service_role;
+
+revoke all on function leaders.consent_events_frozen() from public, anon, authenticated, service_role;
+
+revoke all on function leaders.content_ledger_frozen() from public, anon, authenticated, service_role;
+
+revoke all on function leaders.content_provenance() from public, anon, authenticated, service_role;
+grant execute on function leaders.content_provenance() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.cron_job_status(p_name text) from public, anon, authenticated, service_role;
 grant execute on function leaders.cron_job_status(p_name text) to service_role;
 
+revoke all on function leaders.email_owner_guard() from public, anon, authenticated, service_role;
+grant execute on function leaders.email_owner_guard() to service_role;
+
+revoke all on function leaders.ensure_intake_cohort(p_org uuid) from public, anon, authenticated, service_role;
+grant execute on function leaders.ensure_intake_cohort(p_org uuid) to service_role;
+
+revoke all on function leaders.ensure_platform_cohort() from public, anon, authenticated, service_role;
+grant execute on function leaders.ensure_platform_cohort() to service_role;
+
 revoke all on function leaders.erasure_purge(p_participant uuid, p_request uuid, p_by text, p_email_hash text) from public, anon, authenticated, service_role;
 grant execute on function leaders.erasure_purge(p_participant uuid, p_request uuid, p_by text, p_email_hash text) to service_role;
+
+revoke all on function leaders.guidance_claim(p_participant uuid, p_body text, p_context text, p_chapter text, p_day_start timestamp with time zone, p_month_start timestamp with time zone, p_daily integer, p_monthly integer) from public, anon, authenticated, service_role;
+grant execute on function leaders.guidance_claim(p_participant uuid, p_body text, p_context text, p_chapter text, p_day_start timestamp with time zone, p_month_start timestamp with time zone, p_daily integer, p_monthly integer) to service_role;
+
+revoke all on function leaders.guidance_conversations(p_since timestamp with time zone, p_limit integer) from public, anon, authenticated, service_role;
+grant execute on function leaders.guidance_conversations(p_since timestamp with time zone, p_limit integer) to service_role;
+
+revoke all on function leaders.guidance_counts(p_participant uuid, p_since timestamp with time zone) from public, anon, authenticated, service_role;
+grant execute on function leaders.guidance_counts(p_participant uuid, p_since timestamp with time zone) to service_role;
+
+revoke all on function leaders.guidance_eval_lease(p_id uuid, p_seconds integer) from public, anon, authenticated, service_role;
+grant execute on function leaders.guidance_eval_lease(p_id uuid, p_seconds integer) to service_role;
+
+revoke all on function leaders.guidance_eval_sets_guard() from public, anon, authenticated, service_role;
+
+revoke all on function leaders.guidance_purge_expired() from public, anon, authenticated, service_role;
+grant execute on function leaders.guidance_purge_expired() to service_role;
+
+revoke all on function leaders.guidance_report(p_since timestamp with time zone) from public, anon, authenticated, service_role;
+grant execute on function leaders.guidance_report(p_since timestamp with time zone) to service_role;
+
+revoke all on function leaders.guidance_spend_reserve(p_day date, p_micros bigint, p_cap bigint) from public, anon, authenticated, service_role;
+grant execute on function leaders.guidance_spend_reserve(p_day date, p_micros bigint, p_cap bigint) to service_role;
+
+revoke all on function leaders.guidance_spend_settle(p_day date, p_delta bigint) from public, anon, authenticated, service_role;
+grant execute on function leaders.guidance_spend_settle(p_day date, p_delta bigint) to service_role;
+
+revoke all on function leaders.handbook_quiz_locked() from public, anon, authenticated, service_role;
 
 revoke all on function leaders.instrument_reliability(p_instrument uuid) from public, anon, authenticated, service_role;
 grant execute on function leaders.instrument_reliability(p_instrument uuid) to service_role;
 
+revoke all on function leaders.lab_spec_locked() from public, anon, authenticated, service_role;
+
+revoke all on function leaders.merge_epoch(t text) from public, anon, authenticated, service_role;
+grant execute on function leaders.merge_epoch(t text) to service_role;
+
+revoke all on function leaders.merge_fingerprint(p_mid uuid) from public, anon, authenticated, service_role;
+grant execute on function leaders.merge_fingerprint(p_mid uuid) to service_role;
+
+revoke all on function leaders.merge_note_set(p_mid uuid, p_rel regclass, p_col text, p_row jsonb, p_new jsonb) from public, anon, authenticated, service_role;
+grant execute on function leaders.merge_note_set(p_mid uuid, p_rel regclass, p_col text, p_row jsonb, p_new jsonb) to service_role;
+
+revoke all on function leaders.merge_participants(p_keep uuid, p_dup uuid, p_actor text, p_actor_type text, p_source text) from public, anon, authenticated, service_role;
+grant execute on function leaders.merge_participants(p_keep uuid, p_dup uuid, p_actor text, p_actor_type text, p_source text) to service_role;
+
+revoke all on function leaders.merge_pk(p_rel regclass, p_row jsonb) from public, anon, authenticated, service_role;
+grant execute on function leaders.merge_pk(p_rel regclass, p_row jsonb) to service_role;
+
+revoke all on function leaders.merge_preview(p_keep uuid, p_dup uuid) from public, anon, authenticated, service_role;
+grant execute on function leaders.merge_preview(p_keep uuid, p_dup uuid) to service_role;
+
+revoke all on function leaders.merge_qname(p_rel regclass) from public, anon, authenticated, service_role;
+grant execute on function leaders.merge_qname(p_rel regclass) to service_role;
+
+revoke all on function leaders.merge_rank(p_tbl text, r jsonb) from public, anon, authenticated, service_role;
+grant execute on function leaders.merge_rank(p_tbl text, r jsonb) to service_role;
+
+revoke all on function leaders.merge_rehome(p_mid uuid, p_rel regclass, p_from jsonb, p_to jsonb, p_depth integer) from public, anon, authenticated, service_role;
+grant execute on function leaders.merge_rehome(p_mid uuid, p_rel regclass, p_from jsonb, p_to jsonb, p_depth integer) to service_role;
+
+revoke all on function leaders.merge_resolve(p_mid uuid, p_rel regclass, p_col text, p_ctid tid, p_row jsonb, p_new jsonb, p_depth integer) from public, anon, authenticated, service_role;
+grant execute on function leaders.merge_resolve(p_mid uuid, p_rel regclass, p_col text, p_ctid tid, p_row jsonb, p_new jsonb, p_depth integer) to service_role;
+
+revoke all on function leaders.merge_summary(p_mid uuid) from public, anon, authenticated, service_role;
+grant execute on function leaders.merge_summary(p_mid uuid) to service_role;
+
+revoke all on function leaders.ops_status_keep_latest() from public, anon, authenticated, service_role;
+
+revoke all on function leaders.participant_email_make_primary(p_participant uuid, p_email text) from public, anon, authenticated, service_role;
+grant execute on function leaders.participant_email_make_primary(p_participant uuid, p_email text) to service_role;
+
+revoke all on function leaders.participant_merge_erase() from public, anon, authenticated, service_role;
+grant execute on function leaders.participant_merge_erase() to service_role;
+
+revoke all on function leaders.pin_sponsor_seat(p_participant uuid, p_org uuid, p_program_value integer, p_currency text, p_note text) from public, anon, authenticated, service_role;
+grant execute on function leaders.pin_sponsor_seat(p_participant uuid, p_org uuid, p_program_value integer, p_currency text, p_note text) to service_role;
+
+revoke all on function leaders.place_participant(p_participant uuid, p_source text, p_wanted uuid, p_actor text) from public, anon, authenticated, service_role;
+grant execute on function leaders.place_participant(p_participant uuid, p_source text, p_wanted uuid, p_actor text) to service_role;
+
+revoke all on function leaders.program_version_frozen() from public, anon, authenticated, service_role;
+grant execute on function leaders.program_version_frozen() to public, anon, authenticated, service_role;
+
+revoke all on function leaders.redeem_and_link_sponsor_code(p_code text, p_participant uuid, p_now timestamp with time zone) from public, anon, authenticated, service_role;
+grant execute on function leaders.redeem_and_link_sponsor_code(p_code text, p_participant uuid, p_now timestamp with time zone) to service_role;
+
+revoke all on function leaders.redeem_sponsor_code(p_code text, p_participant uuid, p_now timestamp with time zone) from public, anon, authenticated, service_role;
+grant execute on function leaders.redeem_sponsor_code(p_code text, p_participant uuid, p_now timestamp with time zone) to service_role;
+
+revoke all on function leaders.settle_payment(p_id uuid, p_patch jsonb) from public, anon, authenticated, service_role;
+grant execute on function leaders.settle_payment(p_id uuid, p_patch jsonb) to service_role;
+
+revoke all on function leaders.sync_org_name_to_participants() from public, anon, authenticated, service_role;
+grant execute on function leaders.sync_org_name_to_participants() to public, anon, authenticated, service_role;
+
+revoke all on function leaders.sync_participant_org_name() from public, anon, authenticated, service_role;
+grant execute on function leaders.sync_participant_org_name() to public, anon, authenticated, service_role;
+
+revoke all on function leaders.touch_updated_at() from public, anon, authenticated, service_role;
+
+revoke all on function leaders.transfer_participant(p_participant uuid, p_actor text, p_org uuid, p_set_org boolean, p_cohort uuid) from public, anon, authenticated, service_role;
+grant execute on function leaders.transfer_participant(p_participant uuid, p_actor text, p_org uuid, p_set_org boolean, p_cohort uuid) to service_role;
+
+revoke all on function leaders.unmerge_participants(p_merge uuid, p_actor_type text, p_actor text) from public, anon, authenticated, service_role;
+grant execute on function leaders.unmerge_participants(p_merge uuid, p_actor_type text, p_actor text) to service_role;
+
+revoke all on function leaders.workshop_days_apply(p_cohort uuid, p_requirement uuid, p_group uuid, p_ops jsonb) from public, anon, authenticated, service_role;
+grant execute on function leaders.workshop_days_apply(p_cohort uuid, p_requirement uuid, p_group uuid, p_ops jsonb) to service_role;
+
 revoke all on function public.admin_login_attempt(p_email text, p_ip text, p_max_ip integer, p_max_all integer, p_window_s integer) from public, anon, authenticated, service_role;
 grant execute on function public.admin_login_attempt(p_email text, p_ip text, p_max_ip integer, p_max_all integer, p_window_s integer) to service_role;
+
+revoke all on function public.admin_owner_guard() from public, anon, authenticated, service_role;
+grant execute on function public.admin_owner_guard() to service_role;
+
+revoke all on function public.admin_step_up_consume(p_session_hash text, p_admin uuid, p_purpose text) from public, anon, authenticated, service_role;
+grant execute on function public.admin_step_up_consume(p_session_hash text, p_admin uuid, p_purpose text) to service_role;
+
+revoke all on function public.analytics_channel(p_referrer text, p_source text, p_medium text, p_click text) from public, anon, authenticated, service_role;
+grant execute on function public.analytics_channel(p_referrer text, p_source text, p_medium text, p_click text) to anon, authenticated, service_role;
 
 revoke all on function public.analytics_daily(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) from public, anon, authenticated, service_role;
 grant execute on function public.analytics_daily(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) to service_role;
@@ -8441,6 +8634,9 @@ grant execute on function public.eco_origin(p_email text) to service_role;
 revoke all on function public.eco_planner_account(p_email text, p_entitled boolean) from public, anon, authenticated, service_role;
 grant execute on function public.eco_planner_account(p_email text, p_entitled boolean) to service_role;
 
+revoke all on function public.eco_planner_origin_guard() from public, anon, authenticated, service_role;
+grant execute on function public.eco_planner_origin_guard() to service_role;
+
 revoke all on function public.eco_planner_project_limit() from public, anon, authenticated, service_role;
 
 revoke all on function public.eco_planner_trial_approve() from public, anon, authenticated, service_role;
@@ -8488,6 +8684,9 @@ grant execute on function public.planner_can_read_project(pid text, uid uuid) to
 revoke all on function public.planner_check_otp_rate(check_email text) from public, anon, authenticated, service_role;
 grant execute on function public.planner_check_otp_rate(check_email text) to service_role;
 
+revoke all on function public.planner_guard_owner() from public, anon, authenticated, service_role;
+grant execute on function public.planner_guard_owner() to public, anon, authenticated, service_role;
+
 revoke all on function public.planner_handle_new_user() from public, anon, authenticated, service_role;
 grant execute on function public.planner_handle_new_user() to service_role;
 
@@ -8529,6 +8728,652 @@ grant execute on function public.planner_touch_updated_at() to service_role;
 
 revoke all on function public.planner_transfer_ownership(pid text, new_owner uuid) from public, anon, authenticated, service_role;
 grant execute on function public.planner_transfer_ownership(pid text, new_owner uuid) to authenticated, service_role;
+
+revoke all on table leaders.admin_cohort_visits from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.admin_cohort_visits to service_role;
+
+revoke all on table leaders.agent_eval_results from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.agent_eval_results to service_role;
+
+revoke all on table leaders.agent_eval_runs from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.agent_eval_runs to service_role;
+
+revoke all on table leaders.agent_settings from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.agent_settings to service_role;
+
+revoke all on table leaders.agent_spend_daily from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.agent_spend_daily to service_role;
+
+revoke all on table leaders.app_settings from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.app_settings to service_role;
+
+revoke all on table leaders.assessment_answers from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.assessment_answers to service_role;
+
+revoke all on table leaders.assessment_results from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.assessment_results to service_role;
+
+revoke all on table leaders.assessments from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.assessments to service_role;
+
+revoke all on table leaders.audit_log from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.audit_log to service_role;
+
+revoke all on table leaders.auth_sessions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.auth_sessions to service_role;
+
+revoke all on table leaders.book_comments from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.book_comments to service_role;
+
+revoke all on table leaders.book_proposals from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.book_proposals to service_role;
+
+revoke all on table leaders.capstone_ai_eval_items from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.capstone_ai_eval_items to service_role;
+
+revoke all on table leaders.capstone_ai_evals from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.capstone_ai_evals to service_role;
+
+revoke all on table leaders.capstone_assessments from public, anon, authenticated, service_role;
+grant select, insert, delete on table leaders.capstone_assessments to service_role;
+grant update (participant_id) on table leaders.capstone_assessments to service_role;
+
+revoke all on table leaders.capstone_change_requests from public, anon, authenticated, service_role;
+grant select, insert, update, delete on table leaders.capstone_change_requests to service_role;
+
+revoke all on table leaders.capstone_resets from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.capstone_resets to service_role;
+
+revoke all on table leaders.capstone_second_opinions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.capstone_second_opinions to service_role;
+
+revoke all on table leaders.capstone_share_notes from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.capstone_share_notes to service_role;
+
+revoke all on table leaders.capstone_shares from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.capstone_shares to service_role;
+
+revoke all on table leaders.capstone_updates from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.capstone_updates to service_role;
+
+revoke all on table leaders.capstone_versions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.capstone_versions to service_role;
+
+revoke all on table leaders.capstones from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.capstones to service_role;
+
+revoke all on table leaders.certificate_checks from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.certificate_checks to service_role;
+
+revoke all on table leaders.certificate_decision_log from public, anon, authenticated, service_role;
+grant select, insert, delete on table leaders.certificate_decision_log to service_role;
+grant update (participant_id) on table leaders.certificate_decision_log to service_role;
+
+revoke all on table leaders.certificate_settings from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.certificate_settings to service_role;
+
+revoke all on table leaders.certificates from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.certificates to service_role;
+
+revoke all on table leaders.client_events from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.client_events to service_role;
+
+revoke all on table leaders.coaching_groups from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.coaching_groups to service_role;
+
+revoke all on table leaders.coaching_sessions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.coaching_sessions to service_role;
+
+revoke all on table leaders.cohort_experts from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.cohort_experts to service_role;
+
+revoke all on table leaders.cohort_group_members from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.cohort_group_members to service_role;
+
+revoke all on table leaders.cohort_groups from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.cohort_groups to service_role;
+
+revoke all on table leaders.cohort_panels from public, anon, authenticated, service_role;
+
+revoke all on table leaders.cohort_placements from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.cohort_placements to service_role;
+
+revoke all on table leaders.cohort_roles from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.cohort_roles to service_role;
+
+revoke all on table leaders.cohort_snapshots from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.cohort_snapshots to service_role;
+
+revoke all on table leaders.cohorts from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.cohorts to service_role;
+
+revoke all on table leaders.consent_events from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.consent_events to service_role;
+
+revoke all on table leaders.content_items from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.content_items to service_role;
+
+revoke all on table leaders.content_patches from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.content_patches to service_role;
+
+revoke all on table leaders.content_progress from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.content_progress to service_role;
+
+revoke all on table leaders.content_releases from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.content_releases to service_role;
+
+revoke all on table leaders.conversation_messages from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.conversation_messages to service_role;
+
+revoke all on table leaders.conversations from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.conversations to service_role;
+
+revoke all on table leaders.coordinator_challenges from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.coordinator_challenges to service_role;
+
+revoke all on table leaders.coordinator_sessions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.coordinator_sessions to service_role;
+
+revoke all on table leaders.demo_links from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.demo_links to service_role;
+
+revoke all on table leaders.dimensions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.dimensions to service_role;
+
+revoke all on table leaders.document_checks from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.document_checks to service_role;
+
+revoke all on table leaders.email_challenges from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.email_challenges to service_role;
+
+revoke all on table leaders.enrollments from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.enrollments to service_role;
+
+revoke all on table leaders.entitlements from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.entitlements to service_role;
+
+revoke all on table leaders.erasure_requests from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.erasure_requests to service_role;
+
+revoke all on table leaders.expert_challenges from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.expert_challenges to service_role;
+
+revoke all on table leaders.expert_ratings from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.expert_ratings to service_role;
+
+revoke all on table leaders.expert_requests from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.expert_requests to service_role;
+
+revoke all on table leaders.expert_sessions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.expert_sessions to service_role;
+
+revoke all on table leaders.experts from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.experts to service_role;
+
+revoke all on table leaders.feedback_cycles from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.feedback_cycles to service_role;
+
+revoke all on table leaders.final_evaluations from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.final_evaluations to service_role;
+
+revoke all on table leaders.grid_cells from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.grid_cells to service_role;
+
+revoke all on table leaders.guidance_eval_results from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.guidance_eval_results to service_role;
+
+revoke all on table leaders.guidance_eval_runs from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.guidance_eval_runs to service_role;
+
+revoke all on table leaders.guidance_eval_sets from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.guidance_eval_sets to service_role;
+
+revoke all on table leaders.guidance_messages from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.guidance_messages to service_role;
+
+revoke all on table leaders.guidance_spend_daily from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.guidance_spend_daily to service_role;
+
+revoke all on table leaders.guidance_transcript_grants from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.guidance_transcript_grants to service_role;
+
+revoke all on table leaders.guide_answer_versions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.guide_answer_versions to service_role;
+
+revoke all on table leaders.guide_answers from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.guide_answers to service_role;
+
+revoke all on table leaders.hall_presence from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.hall_presence to service_role;
+
+revoke all on table leaders.hall_sessions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.hall_sessions to service_role;
+
+revoke all on table leaders.handbook_exports from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.handbook_exports to service_role;
+
+revoke all on table leaders.handbook_modules from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.handbook_modules to service_role;
+
+revoke all on table leaders.handbook_progress from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.handbook_progress to service_role;
+
+revoke all on table leaders.handbook_views from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.handbook_views to service_role;
+
+revoke all on table leaders.idempotency_keys from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.idempotency_keys to service_role;
+
+revoke all on table leaders.instruments from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.instruments to service_role;
+
+revoke all on table leaders.journey_stages from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.journey_stages to service_role;
+
+revoke all on table leaders.katon_answers from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.katon_answers to service_role;
+
+revoke all on table leaders.katon_sentences from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.katon_sentences to service_role;
+
+revoke all on table leaders.katon_topics from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.katon_topics to service_role;
+
+revoke all on table leaders.lab_attempts from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.lab_attempts to service_role;
+
+revoke all on table leaders.lab_grants from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.lab_grants to service_role;
+
+revoke all on table leaders.lab_items from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.lab_items to service_role;
+
+revoke all on table leaders.learning_models from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.learning_models to service_role;
+
+revoke all on table leaders.levels from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.levels to service_role;
+
+revoke all on table leaders.mail_events from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.mail_events to service_role;
+
+revoke all on table leaders.mail_queue from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.mail_queue to service_role;
+
+revoke all on table leaders.model_submissions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.model_submissions to service_role;
+
+revoke all on table leaders.nudges from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.nudges to service_role;
+
+revoke all on table leaders.ops_status from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.ops_status to service_role;
+
+revoke all on table leaders.org_coordinators from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.org_coordinators to service_role;
+
+revoke all on table leaders.organizations from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.organizations to service_role;
+
+revoke all on table leaders.panel_assignments from public, anon, authenticated, service_role;
+
+revoke all on table leaders.panel_members from public, anon, authenticated, service_role;
+
+revoke all on table leaders.participant_emails from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_emails to service_role;
+
+revoke all on table leaders.participant_mail_prefs from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_mail_prefs to service_role;
+
+revoke all on table leaders.participant_merge_rows from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_merge_rows to service_role;
+
+revoke all on table leaders.participant_merges from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_merges to service_role;
+
+revoke all on table leaders.participant_milestones from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_milestones to service_role;
+
+revoke all on table leaders.participant_new_items from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_new_items to service_role;
+
+revoke all on table leaders.participant_notifications from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_notifications to service_role;
+
+revoke all on table leaders.participant_observations from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_observations to service_role;
+
+revoke all on table leaders.participant_requirements from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_requirements to service_role;
+
+revoke all on table leaders.participant_stage_overrides from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_stage_overrides to service_role;
+
+revoke all on table leaders.participant_track_history from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_track_history to service_role;
+
+revoke all on table leaders.participants from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.participants to service_role;
+
+revoke all on table leaders.passkeys from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.passkeys to service_role;
+
+revoke all on table leaders.payment_events from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.payment_events to service_role;
+
+revoke all on table leaders.payment_settings from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.payment_settings to service_role;
+
+revoke all on table leaders.payments from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.payments to service_role;
+
+revoke all on table leaders.peer_answers from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.peer_answers to service_role;
+
+revoke all on table leaders.peer_requests from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.peer_requests to service_role;
+
+revoke all on table leaders.placement_model from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.placement_model to service_role;
+
+revoke all on table leaders.placements from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.placements to service_role;
+
+revoke all on table leaders.points_ledger from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.points_ledger to service_role;
+
+revoke all on table leaders.program_milestones from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.program_milestones to service_role;
+
+revoke all on table leaders.program_versions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.program_versions to service_role;
+
+revoke all on table leaders.programs from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.programs to service_role;
+
+revoke all on table leaders.public_profile_checks from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.public_profile_checks to service_role;
+
+revoke all on table leaders.public_profiles from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.public_profiles to service_role;
+
+revoke all on table leaders.questions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.questions to service_role;
+
+revoke all on table leaders.raters from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.raters to service_role;
+
+revoke all on table leaders.reading_progress from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.reading_progress to service_role;
+
+revoke all on table leaders.reports from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.reports to service_role;
+
+revoke all on table leaders.schema_migrations from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.schema_migrations to service_role;
+
+revoke all on table leaders.service_unlocks from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.service_unlocks to service_role;
+
+revoke all on table leaders.slack_threads from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.slack_threads to service_role;
+
+revoke all on table leaders.sponsor_code_uses from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.sponsor_code_uses to service_role;
+
+revoke all on table leaders.sponsor_codes from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.sponsor_codes to service_role;
+
+revoke all on table leaders.sponsor_requests from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.sponsor_requests to service_role;
+
+revoke all on table leaders.stage_requirements from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.stage_requirements to service_role;
+
+revoke all on table leaders.sus_responses from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.sus_responses to service_role;
+
+revoke all on table leaders.track_profiles from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.track_profiles to service_role;
+
+revoke all on table leaders.tracks from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.tracks to service_role;
+
+revoke all on table leaders.video_progress from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.video_progress to service_role;
+
+revoke all on table leaders.webauthn_challenges from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.webauthn_challenges to service_role;
+
+revoke all on table leaders.workshop_attendance from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.workshop_attendance to service_role;
+
+revoke all on table leaders.workshop_commitments from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.workshop_commitments to service_role;
+
+revoke all on table leaders.workshop_scan_receipts from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.workshop_scan_receipts to service_role;
+
+revoke all on table leaders.workshop_sessions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.workshop_sessions to service_role;
+
+revoke all on table public.admin_audit_log from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.admin_audit_log to service_role;
+
+revoke all on table public.admin_passkeys from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.admin_passkeys to service_role;
+
+revoke all on table public.admin_role_permissions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.admin_role_permissions to service_role;
+
+revoke all on table public.admin_roles from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.admin_roles to service_role;
+
+revoke all on table public.admin_step_ups from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.admin_step_ups to service_role;
+
+revoke all on table public.admin_users from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.admin_users to service_role;
+
+revoke all on table public.analytics_rejections from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.analytics_rejections to service_role;
+
+revoke all on table public.analytics_rollup from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.analytics_rollup to service_role;
+
+revoke all on table public.analytics_salts from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.analytics_salts to service_role;
+
+revoke all on table public.api_sessions from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.api_sessions to service_role;
+
+revoke all on table public.app_content from public, anon, authenticated, service_role;
+grant select on table public.app_content to anon;
+grant select, insert, update, delete on table public.app_content to authenticated;
+grant select, insert, update, delete, truncate, references, trigger on table public.app_content to service_role;
+
+revoke all on table public.contact_requests from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.contact_requests to service_role;
+
+revoke all on table public.eco_apps from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.eco_apps to service_role;
+
+revoke all on table public.eco_grants from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.eco_grants to service_role;
+
+revoke all on table public.eco_links from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.eco_links to service_role;
+
+revoke all on table public.eco_members from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.eco_members to service_role;
+
+revoke all on table public.eco_quotas from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.eco_quotas to service_role;
+
+revoke all on table public.eco_tickets from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.eco_tickets to service_role;
+
+revoke all on table public.eco_upgrade_requests from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.eco_upgrade_requests to service_role;
+
+revoke all on table public.email_otps from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.email_otps to service_role;
+
+revoke all on table public.mail_log from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.mail_log to service_role;
+
+revoke all on table public.page_views from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.page_views to service_role;
+grant insert (site, path, title, referrer, visit_id, device, lang) on table public.page_views to anon;
+
+revoke all on table public.planner_heartbeat from public, anon, authenticated, service_role;
+grant select, insert, update, delete on table public.planner_heartbeat to anon;
+grant select, insert, update, delete on table public.planner_heartbeat to authenticated;
+grant select, insert, update, delete, truncate, references, trigger on table public.planner_heartbeat to service_role;
+
+revoke all on table public.planner_links from public, anon, authenticated, service_role;
+grant select, insert, update, delete on table public.planner_links to anon;
+grant select, insert, update, delete on table public.planner_links to authenticated;
+grant select, insert, update, delete, truncate, references, trigger on table public.planner_links to service_role;
+
+revoke all on table public.planner_login_otps from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.planner_login_otps to service_role;
+
+revoke all on table public.planner_master_links from public, anon, authenticated, service_role;
+grant select, insert, update, delete on table public.planner_master_links to anon;
+grant select, insert, update, delete on table public.planner_master_links to authenticated;
+grant select, insert, update, delete, truncate, references, trigger on table public.planner_master_links to service_role;
+
+revoke all on table public.planner_otp_attempts from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.planner_otp_attempts to service_role;
+
+revoke all on table public.planner_plan_summaries from public, anon, authenticated, service_role;
+grant select, insert, update, delete on table public.planner_plan_summaries to anon;
+grant select, insert, update, delete on table public.planner_plan_summaries to authenticated;
+grant select, insert, update, delete, truncate, references, trigger on table public.planner_plan_summaries to service_role;
+
+revoke all on table public.planner_profiles from public, anon, authenticated, service_role;
+grant select, insert, update, delete on table public.planner_profiles to anon;
+grant select, insert, update, delete on table public.planner_profiles to authenticated;
+grant select, insert, update, delete, truncate, references, trigger on table public.planner_profiles to service_role;
+
+revoke all on table public.planner_project_shares from public, anon, authenticated, service_role;
+grant select, insert, update, delete on table public.planner_project_shares to anon;
+grant select, insert, update, delete on table public.planner_project_shares to authenticated;
+grant select, insert, update, delete, truncate, references, trigger on table public.planner_project_shares to service_role;
+
+revoke all on table public.planner_projects from public, anon, authenticated, service_role;
+grant select, insert, update, delete on table public.planner_projects to anon;
+grant select, insert, update, delete on table public.planner_projects to authenticated;
+grant select, insert, update, delete, truncate, references, trigger on table public.planner_projects to service_role;
+
+revoke all on table public.planner_resources from public, anon, authenticated, service_role;
+grant select, insert, update, delete on table public.planner_resources to anon;
+grant select, insert, update, delete on table public.planner_resources to authenticated;
+grant select, insert, update, delete, truncate, references, trigger on table public.planner_resources to service_role;
+
+revoke all on table public.process_details from public, anon, authenticated, service_role;
+grant select on table public.process_details to anon;
+grant select, insert, update, delete on table public.process_details to authenticated;
+grant select, insert, update, delete, truncate, references, trigger on table public.process_details to service_role;
+
+revoke all on table public.registrations from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.registrations to service_role;
+
+revoke all on table public.reports from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.reports to service_role;
+
+revoke all on table public.totp_attempts from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.totp_attempts to service_role;
+
+revoke all on table public.user_passkeys from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.user_passkeys to service_role;
+
+revoke all on table public.webauthn_challenges from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.webauthn_challenges to service_role;
+
+revoke all on sequence leaders.audit_log_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence leaders.audit_log_id_seq to service_role;
+
+revoke all on sequence leaders.certificate_checks_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence leaders.certificate_checks_id_seq to service_role;
+
+revoke all on sequence leaders.client_events_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence leaders.client_events_id_seq to service_role;
+
+revoke all on sequence leaders.consent_events_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence leaders.consent_events_id_seq to service_role;
+
+revoke all on sequence leaders.content_patches_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence leaders.content_patches_id_seq to service_role;
+
+revoke all on sequence leaders.conversation_messages_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence leaders.conversation_messages_id_seq to service_role;
+
+revoke all on sequence leaders.document_checks_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence leaders.document_checks_id_seq to service_role;
+
+revoke all on sequence leaders.guidance_messages_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence leaders.guidance_messages_id_seq to service_role;
+
+revoke all on sequence leaders.guide_answer_versions_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence leaders.guide_answer_versions_id_seq to service_role;
+
+revoke all on sequence leaders.guide_answers_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence leaders.guide_answers_id_seq to service_role;
+
+revoke all on sequence leaders.handbook_exports_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence leaders.handbook_exports_id_seq to service_role;
+
+revoke all on sequence leaders.handbook_views_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence leaders.handbook_views_id_seq to service_role;
+
+revoke all on sequence leaders.mail_events_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence leaders.mail_events_id_seq to service_role;
+
+revoke all on sequence leaders.participant_merge_rows_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence leaders.participant_merge_rows_id_seq to service_role;
+
+revoke all on sequence leaders.public_profile_checks_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence leaders.public_profile_checks_id_seq to service_role;
+
+revoke all on sequence public.admin_audit_log_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence public.admin_audit_log_id_seq to service_role;
+
+revoke all on sequence public.admin_role_permissions_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence public.admin_role_permissions_id_seq to service_role;
+
+revoke all on sequence public.email_otps_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence public.email_otps_id_seq to service_role;
+
+revoke all on sequence public.mail_log_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence public.mail_log_id_seq to service_role;
+
+revoke all on sequence public.page_views_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence public.page_views_id_seq to service_role;
+
+revoke all on sequence public.process_details_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence public.process_details_id_seq to service_role;
+
+revoke all on sequence public.reports_id_seq from public, anon, authenticated, service_role;
+grant usage, select, update on sequence public.reports_id_seq to service_role;
+
+alter default privileges for role postgres in schema leaders revoke all on functions from public, anon, authenticated, service_role;
+
+alter default privileges for role postgres in schema leaders revoke all on sequences from public, anon, authenticated, service_role;
+alter default privileges for role postgres in schema leaders grant usage, select, update on sequences to service_role;
+
+alter default privileges for role postgres in schema leaders revoke all on tables from public, anon, authenticated, service_role;
+alter default privileges for role postgres in schema leaders grant select, insert, update, delete, truncate, references, trigger on tables to service_role;
+
+alter default privileges for role postgres in schema public revoke all on functions from public, anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant execute on functions to service_role;
+
+alter default privileges for role postgres in schema public revoke all on sequences from public, anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant usage, select, update on sequences to service_role;
+
+alter default privileges for role postgres in schema public revoke all on tables from public, anon, authenticated, service_role;
+alter default privileges for role postgres in schema public grant select, insert, update, delete, truncate, references, trigger on tables to service_role;
 
 -- ── بيانات مرجعية ──
 insert into leaders.dimensions (key, title_ar, title_en, sort) values

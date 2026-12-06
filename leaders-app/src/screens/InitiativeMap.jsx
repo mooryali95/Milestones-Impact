@@ -14,7 +14,7 @@ import { isClosingSection, isRequiredChapter } from '../../../supabase/functions
 import { chapterPosition, chapterStateAr, continueAr, docProgress, positionAr, progressAr } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import { DOC_TERMS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { STAGE_STEPS } from '../../../supabase/functions/leaders-api/capstone-stage.js';
-import { changedSinceRead, chapterState, checksOn, readByExpert, spineSummary, closingLine, closingTitle, STATE_AR, STATE_ORDER, unitsFor, unitState } from '../../../supabase/content/initiative-guide/v1/spine.js';
+import { changedSinceRead, chapterChecks, chapterState, readByExpert, spineSummary, closingLine, closingTitle, STATE_AR, STATE_ORDER, unitsFor, unitState } from '../../../supabase/content/initiative-guide/v1/spine.js';
 
 // حالة الفصل بلون واحد في الشريط والقائمة: مكتمل، أو قيد العمل، أو معاد، أو لم يبدأ
 // optional: فصل لا حقل مطلوبًا فيه للمشارك (لا يُحسب في الجاهزية)، فلا يقال عنه «مكتمل»
@@ -133,7 +133,7 @@ export function Spine({ sections, checks = [], card = null, status = 'draft', sp
         <ol>
           {u.items.map((x) => {
             const cs = chapterState(x);
-            const warn = checksOn(checks, x.key, checkMap);
+            const warn = chapterChecks(checks, x, sections, checkMap);
             const isNew = expert ? changedSinceRead(x) : fresh.includes(x.key);
             return (
               <li key={x.id}>

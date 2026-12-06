@@ -54,7 +54,7 @@ const ExpertOffer = lazyView(() => import('./screens/ExpertOffer.jsx'));
 const ExpertPortal = lazyView(() => import('./screens/ExpertPortal.jsx'));
 import AccountSwitch from './AccountSwitch.jsx';
 import Paywall, { AwaitingApproval, seatHold, SponsorshipPending } from './screens/Paywall.jsx';
-import { gateDone, hasAccess, impactOpen } from './gates.js';
+import { gateDone, hasAccess, impactNeedsBaseline, impactOpen } from './gates.js';
 import { labKey } from './lab-key.js';
 import { clearAttribution } from './attribution.js';
 import { UNEXPECTED_ERROR } from '../../supabase/functions/leaders-api/labels.js';
@@ -628,7 +628,7 @@ function Participant() {
     ft.katon && { key: 'katon', label: 'كاتون', ...(!approved && { locked: 'يُفتح بعد اعتماد مسارك' }) },
     ft.hall && { key: 'hall', label: 'القاعة', ...(!approved && { locked: 'يُفتح بعد اعتماد مسارك' }) },
     hasLab && { key: 'lab', label: 'المختبر' },
-    { key: 'impact', label: 'أثري', ...(!(approved && impactOpen(me)) && { locked: 'يُفتح مع القياس البعدي في طور الأثر' }) },
+    { key: 'impact', label: 'أثري', ...(!(approved && impactOpen(me)) && (approved && impactNeedsBaseline(me) ? { locked: 'أكمل القياس المبدئي أولًا، فهو خط الأساس' } : { locked: 'يُفتح مع القياس البعدي في طور الأثر' })) },
     { key: 'profile', label: 'ملفي' },
   ].filter(Boolean)) : [];
   const navView = view === 'lab' && !hasLab ? 'home' : shownView(view, ft);

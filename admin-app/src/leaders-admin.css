@@ -719,6 +719,14 @@ button.la-chip { border: 0; font-family: inherit; line-height: inherit; cursor: 
 .cps-lvl { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-inline-start: 6px; vertical-align: middle; }
 .cps-lvl .la-chip { font-size: .7rem; padding: 0 6px; }
 .cps-lvl .cps-crit-line { flex-basis: 100%; font-size: .72rem; line-height: 1.5; }
+.xsp-unit > .cps-crit-line { display: block; }
+.xsp-row > summary, .cps-dl > summary { cursor: pointer; }
+.cps-dl > summary { list-style: none; }
+.cps-next { background: var(--sand-light); }
+.cps-final-bar { display: flex; block-size: .6em; overflow: hidden; }
+.cps-final-bar > span { background: var(--st-ok-fill); }
+.cps-final-bar > span.off { background: var(--line); }
+.cps-final-bar > span + span { border-inline-start: thin solid var(--brand-white); }
 .cps-checks li.no { color: var(--st-bad); }
 .cps-checks li.ok { color: var(--st-ok); }
 .cps-big { font-size: 2.2rem; font-weight: 700; margin: 6px 0; }
@@ -1889,6 +1897,29 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .vs-utm-field input { width: 100%; min-width: 0; }
 .vs-utm-url { overflow-wrap: anywhere; flex: 1 1 260px; }
 .vs-utm-presets .on { background: var(--petrol-s-fill); color: var(--ui-on-fill); }
+/* زيارات الموقع، المرحلة 2 (2026-12-06): رقائق المرشحات الموحدة (flt-chip) وباهتها خارج نطاق التبويب، والمرشحات الإضافية المطوية،
+   وسطر المقارنة والسؤال، والتغير ▲▼، والأيام المخفية في الرسم بمفتاحها، وخطوات التسجيل. المسافات من .la-row القائمة */
+@media (min-width: 901px) { .stats-grid.vs-stats { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } }
+.vs-report { --vs-fs-s: .84rem; --vs-fs-xs: .76rem; --vs-sp-xs: 2px; --vs-sp-s: 6px; --vs-sp-m: 10px; }
+.vs-chip-off { opacity: .55; }
+.vs-chip-bad { color: var(--st-bad); }
+.vs-compare, .vs-question, .vs-busy { margin: 0; font-size: var(--vs-fs-s); }
+.vs-compare { margin-block-start: var(--vs-sp-xs); }
+.vs-question { margin-block-start: var(--vs-sp-s); }
+.vs-more { margin-block-end: var(--vs-sp-m); }
+.vs-more summary { cursor: pointer; font-size: var(--vs-fs-s); color: var(--ink-mid); }
+.vs-extra-f { display: inline-flex; flex-direction: column; font-size: var(--vs-fs-xs); color: var(--ink-mid); }
+.vs-dates { align-items: center; }
+.vs-stat-note, .vs-change, .vs-legend { font-size: var(--vs-fs-xs); }
+.vs-change { white-space: nowrap; }
+.vs-change.vs-up { color: var(--st-ok); }
+.vs-change.vs-down { color: var(--st-bad); }
+.vs-sort { font-weight: inherit; }
+.vs-warn { color: var(--st-bad); }
+.vs-bar-small { fill: var(--line); }
+.vs-legend { display: flex; align-items: center; gap: var(--vs-sp-s); margin-block-start: var(--vs-sp-s); }
+.vs-swatch { display: inline-block; inline-size: 12px; block-size: 6px; background: var(--line); }
+.vs-steps { margin-block-start: var(--vs-sp-s); }
 /* معاينة محرر النموذج بحسب المستوى والنطاق (م4) */
 .me-pv { display: flex; flex-wrap: wrap; align-items: center; }
 .me-pv small { flex-basis: 100%; }

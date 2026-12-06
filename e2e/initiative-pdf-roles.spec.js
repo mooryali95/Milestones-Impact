@@ -165,12 +165,15 @@ async function admin(page, doc) {
 
 test('الإدارة: ملف العمل الكامل والوثيقة المؤسسية من صفحة المراجعة', async ({ page }) => {
   await admin(page, FULL);
+  // أدوات التنزيل في قائمة واحدة «تنزيل ▾» في رأس الصفحة
+  await page.getByTestId('cps-download').locator('summary').click();
   await check(await fromWindow(page, () => page.getByRole('button', { name: 'ملف العمل الكامل' }).click()), 'admin-working', { kind: 'working', min: 12, max: 40 });
   await check(await fromWindow(page, () => page.getByRole('button', { name: 'الوثيقة المؤسسية' }).click()), 'admin-institutional', { kind: 'institutional', min: 6, max: 30 });
 });
 
 test('الإدارة: الوثيقة المؤسسية محجوبة بقائمة ما ينقص حين لم تكتمل', async ({ page }) => {
   await admin(page, PARTIAL);
+  await page.getByTestId('cps-download').locator('summary').click();
   await page.getByRole('button', { name: 'الوثيقة المؤسسية' }).click();
   await expect(page.getByText('لا تُصدر الوثيقة المؤسسية بعد: تنقصها إجابات عن')).toBeVisible();
 });

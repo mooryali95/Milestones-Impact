@@ -9,6 +9,7 @@ import { dateAr } from '../../../functions/leaders-api/capstone.js';
 import { chapterState, hasOpenNote, isClosingSection, isRequiredChapter } from '../../../functions/leaders-api/chapter-state.js';
 import { chapterPosition, docProgress, ofChaptersAr, positionAr } from '../../../functions/leaders-api/doc-summary.js';
 import { DOC_TERMS_AR } from '../../../functions/leaders-api/labels.js';
+import { docUnits } from '../../../functions/leaders-api/doc-order.js';
 
 export { chapterHours };
 
@@ -37,25 +38,18 @@ export const splitClosing = (sections) => ({ core: (sections || []).filter((s) =
 /**
  * وحدات العرض بالمسار: فصل كل إطار يُجمَّع بوحدات مستوى المشارك في إطاره (section.level من الخادم)، لا بمستوى ملخص.
  * وحدة تضم فصولًا من مستويات مختلفة تنقسم، فلا يُعرض فصل احترافي في وحدة تأسيسية. فصل بلا وحدة يصير وحدة وحده.
+ * التجميع من المصدر الواحد للترتيب (doc-order.js docUnits) الذي يرتب به الخادم فصول الوثيقة، فتأتي فصول كل وحدة متتالية
+ * وأرقامها متصاعدة على الخط كما في «الفصل N من M» والسابق والتالي (قرار المالك 2026-12-06). الختامي لا يُجمَّع مع غيره.
  * يعيد [{ key, title, level, items: [section], phase }]
  */
 export function unitsFor(sections, fallbackLevel = 'advanced') {
-  // الترقيم لفصول الوثيقة الأساسية وحدها؛ الختامي بلا رقم
+  // الترقيم لفصول الوثيقة الأساسية وحدها بترتيبها (chapterPosition)؛ الختامي بلا رقم
   let k = 0;
   const list = (sections || []).map((s) => ({ ...s, n: isClosingSection(s) ? null : ++k }));
-  const lv = (s) => s.level || fallbackLevel;
-  const defOf = (s) => (LENS.units?.[lv(s)] || null)?.find((u) => u.chapters.includes(s.key)) || null;
-  const out = [];
-  const seen = new Set();
-  for (const s of list) {
-    if (seen.has(s.id)) continue;
-    const d = defOf(s);
-    const items = d ? list.filter((x) => !seen.has(x.id) && lv(x) === lv(s) && defOf(x)?.key === d.key) : [s];
-    items.forEach((x) => seen.add(x.id));
+  return docUnits(list, { key: (s) => s.key, level: (s) => s.level, closing: isClosingSection, fallbackLevel }).map(({ def: d, level, items }) => {
     const solo = items.length === 1 && (!d || d.chapters.length > 1);
-    out.push({ key: d && !solo ? `${lv(s)}:${d.key}` : s.key, title: d && !solo ? d.title : s.title, level: lv(s), items, phase: phaseOf(items[0].key)?.title || '' });
-  }
-  return out;
+    return { key: d && !solo ? `${level}:${d.key}` : items[0].key, title: d && !solo ? d.title : items[0].title, level, items, phase: phaseOf(items[0].key)?.title || '' };
+  });
 }
 
 /** أسئلة الجاهزية الثلاثة (للكثافة readiness): كل سؤال منتهٍ حين ينتهي فصل من فصوله في الوثيقة */
@@ -139,10 +133,8 @@ export const recentChanges = (sections, n = 4) => (sections || []).filter((s) =>
  */
 export const newInLevel = (sections, seen) => (seen ? (sections || []).filter((s) => !seen.includes(s.key) && !s.updated_at).map((s) => s.key) : []);
 
-/** الفحص يخص أي فصل؟ من خريطة الفحوص (stuck.js CHECK_CHAPTERS) */
-export function checksOn(checks, key, map) {
-  return (checks || []).filter((x) => !x.ok && (map[x.key] || []).includes(key));
-}
+// ملاحظات التحسين على الفصول من مصدرها الواحد (chapter-checks.js)، وحدة خفيفة بلا محتوى الخريطة ولا أنماط، فيقرؤها الفصل وحده دون أن يجرّ الخريطة
+export { chapterCheckGroups, chapterChecks, checkDetailAr, checkOtherChapters, checksOn } from './chapter-checks.js';
 
 /** زمن الوثيقة بالساعات من دقائقها (docMinutes في الخادم)، بالتقريب نفسه الذي يقول به الخط «نحو N ساعات» */
 export const docHoursAr = (minutes) => hoursAr(Math.max(1, Math.round(minutes / 60)));

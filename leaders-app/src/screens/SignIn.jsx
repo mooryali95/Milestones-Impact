@@ -26,6 +26,9 @@ const ConsentNote = ({ action }) => (
   </p>
 );
 
+// تحويل «إتمام التسجيل» في قياس الزيارات: نداء واحد، وغياب السكربت (اختبار، أو حجب) لا يكسر شيئًا
+const trackSignupDone = () => { try { window.miTrackEvent?.('signup_done'); } catch { /* القياس لا يُسقط الدخول */ } };
+
 export default function SignIn({ onSignedIn, initialError, pendingLink }) {
   const [step, setStep] = useState(pendingLink?.needsName ? 'name' : 'email');   // email | code | name | google
   const [email, setEmail] = useState(pendingLink?.email || '');
@@ -84,6 +87,8 @@ export default function SignIn({ onSignedIn, initialError, pendingLink }) {
       setRoles({ list: res.roles, go: () => { setRoles(null); verify(pr, { ...extra, confirm_new: true }); } });
       return;
     }
+    // حساب جديد أُنشئ للتو: حدث التحويل signup_done في قياس الزيارات (بلا أي هوية؛ analytics.js يتجاهله خارج المضيفات المقيسة)
+    if (res.success && extra.confirm_new) trackSignupDone();
     if (res.success) return onSignedIn(res);
     setEntering(null);
     if (res.code === 'needs_name') { setProof(pr); setStep('name'); return; }
@@ -136,6 +141,7 @@ export default function SignIn({ onSignedIn, initialError, pendingLink }) {
       else setStep('google');
       return;
     }
+    if (res.success && confirm) trackSignupDone();
     if (res.success) return onSignedIn(res);
     setEntering(null); setError(res.message);
   };

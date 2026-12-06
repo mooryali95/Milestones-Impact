@@ -44,9 +44,11 @@ export const JOURNEY_AR = Object.freeze({
   current: 'الحالي',
   baselineAssess: 'قيّم خط الأساس بالمعيار نفسه',
   baselineAssessed: 'قُيّم خط الأساس',
-  baselineMissing: 'لا خط أساس بعد: يُجمَّد عند اعتماد البطاقة، أو عند أول تسليم لمن سبق ذلك.',
+  baselineMissing: 'لا خط أساس بعد: يُثبَّت تلقائيًا عند أول تسليم.',
   reset: 'أعد تحديد خط الأساس',
   resetNote: 'ينشئ خط أساس جديدًا من النسخة المختارة أو من النص الحالي، ويبقى القديم مؤرشفًا. السبب إلزامي.',
+  resetBlocked: 'لا يُعاد تحديد خط الأساس قبل وجوده: يُجمَّد تلقائيًا عند اعتماد البطاقة أو عند أول تسليم.',
+  tools: 'أدوات خط الأساس',
   resetReason: `اكتب سبب إعادة التحديد (${BASELINE_REASON_MIN} أحرف على الأقل)`,
 });
 
@@ -75,7 +77,7 @@ export const MILESTONE_AR = Object.freeze({
   final_keep: 'ثُبّت التقييم',
   final_adjust: 'عُدّل التقييم',
 });
-export const ORIGIN_AR = Object.freeze({ auto: 'عند اعتماد البطاقة', reset: 'أعادت الإدارة تحديده', rebuilt: 'معاد بناؤه' });
+export const ORIGIN_AR = Object.freeze({ auto: 'تلقائي', reset: 'أعادت الإدارة تحديده', rebuilt: 'معاد بناؤه' });
 
 const LEVELS = RUBRIC_SCALE.levels.map((l) => l.ar);
 const levelAr = (n) => LEVELS[Math.round(Number(n)) - 1] || null;
@@ -160,9 +162,16 @@ export function baselineAssessment(assessments, base) {
  */
 export function growthView({ versions = [], assessments = [] }, audience = 'participant', anchor = 'baseline') {
   const to = latestScored(assessments);
-  const from = anchor === 'first_submit' ? firstSubmitAssessment(versions, assessments) : baselineAssessment(assessments, currentBaseline(versions));
+  // خط الأساس تلقائي (أول تسليم)، وتقييمه بيد الفريق اختياري: بلا تقييم له يُرسى النمو على أول حكم على أول تسليم،
+  // بشرط المعيار نفسه (بصمته) ونوع المقيّم نفسه (بشري، firstSubmitAssessment)، وإلا لا نمو بدل مقارنة غير صالحة
+  let from = anchor === 'first_submit' ? firstSubmitAssessment(versions, assessments) : baselineAssessment(assessments, currentBaseline(versions));
+  let fellBack = false;
+  if (!from && anchor === 'baseline') {
+    const f = firstSubmitAssessment(versions, assessments);
+    if (f && to && f.rubric_fingerprint && f.rubric_fingerprint === to.rubric_fingerprint) { from = f; fellBack = true; }
+  }
   // من أول تقديم: حكم واحد فقط لا «تطور» فيه، فلا جدول اتجاهات
-  if (!from || !to || (anchor === 'first_submit' && from.id === to.id)) return null;
+  if (!from || !to || ((anchor === 'first_submit' || fellBack) && from.id === to.id)) return null;
   const titles = new Map([...(from.rubric || []), ...(to.rubric || [])].map((r) => [r.key, r.title]));
   const keys = (to.rubric?.length ? to.rubric.map((r) => r.key) : Object.keys(to.scores)).filter((k) => from.scores?.[k] && to.scores?.[k]);
   if (!keys.length) return null;

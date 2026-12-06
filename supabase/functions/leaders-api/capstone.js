@@ -16,6 +16,7 @@ import { CARD_WITH_DOCUMENT, DIMENSIONS, fieldsFor, keptModel, overallLevel, lat
 import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL, DOC_STATE_AR, RUBRIC_SCALE } from './labels.js';
 import { RATER_FLAG_AR, raterVerification } from './domains.js';
 import { isRequiredChapter } from './chapter-state.js';
+import { docOrder } from './doc-order.js';
 import { APPEAL_DAYS_DEFAULT, DOC_THRESHOLD_DEFAULT, RESUBMIT_DAYS_DEFAULT } from './pass.js';
 
 export const CHARTER_KEY = 'initiative-charter';
@@ -353,9 +354,13 @@ export function cleanRubric(scores, notes, def = null) {
 // نماذج الوثيقة كما تخص المشارك: نماذج capstone_sort المتاحة بمستواه ونطاقه.
 // kept (answeredModels): فصول كتب فيها قبل أن يُرفع مستواها، تبقى في وثيقته (قاعدة «لا فقد»)
 /** @param {any[]} models @param {any} levels @param {any} scope @param {Set<string> | null} [kept] */
+// الترتيب: capstone_sort ثم وحدات مستوى المشارك في كل إطار (doc-order.js docOrder، قرار المالك 2026-12-06)، والختاميان آخرها،
+// فيصل d.sections مرتبًا كما يجمعه الخط، وتتفق الأرقام والشريط والسابق والتالي والتصدير. ترتيب لا بيانات: لا ترحيل ولا مفاتيح جديدة
 export function capstoneModels(models, levels, scope, kept = null) {
-  return modelsFor((models || []).filter((m) => m.capstone_sort != null), levels, scope, kept)
-    .sort((a, b) => a.capstone_sort - b.capstone_sort).map((m) => beginnerTitle(m, levels?.[m.dimension]));
+  const sorted = modelsFor((models || []).filter((m) => m.capstone_sort != null), levels, scope, kept)
+    .sort((a, b) => a.capstone_sort - b.capstone_sort);
+  return docOrder(sorted, { key: (m) => m.key, level: (m) => levels?.[m.dimension], closing: (m) => isClosing(m.key, levels?.[m.dimension]) })
+    .map((m) => beginnerTitle(m, levels?.[m.dimension]));
 }
 /** عنوان الفصل بلغة التأسيسي (BEGINNER_CHAPTER_TITLES)، والنموذج كما هو لغيره */
 export const beginnerTitle = (/** @type {any} */ m, /** @type {string | null | undefined} */ level) => (level === 'beginner' && BEGINNER_CHAPTER_TITLES[m?.key] ? { ...m, title_ar: BEGINNER_CHAPTER_TITLES[m.key] } : m);

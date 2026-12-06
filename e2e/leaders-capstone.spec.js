@@ -251,6 +251,8 @@ test('الإدارة: مسيرة الوثيقة تُفتح عند الطلب، �
   await j.getByTestId('journey-compare').getByLabel('من').selectOption('v1');
   await j.getByTestId('journey-compare').getByRole('button', { name: 'قارن' }).click();
   await expect.poll(() => calls.at(-1)).toMatchObject({ action: 'admin.capstone-journey', from: 'v1', to: 'v2' });
+  // أدوات خط الأساس مطوية تحت «أدوات خط الأساس ▾» حين يوجد الخط (قرار المالك 2026-12-06)
+  await j.getByTestId('baseline-tools').locator('summary').click();
   // تقييم خط الأساس بأسماء المستويات نفسها، منفصل عن نموذج القرار
   await expect(j.getByTestId('baseline-assess-admin').getByRole('radiogroup', { name: `خط الأساس: ${RUBRIC[0]}` })).toContainText('دون المطلوب');
   const reset = j.getByTestId('baseline-reset');
@@ -258,6 +260,23 @@ test('الإدارة: مسيرة الوثيقة تُفتح عند الطلب، �
   await reset.getByRole('textbox').fill('تغيّر نطاق المبادرة جذريًا');
   await reset.getByRole('button', { name: 'أعد تحديد خط الأساس' }).click();
   await expect.poll(() => calls.at(-1)).toMatchObject({ action: 'admin.capstone-baseline-reset', from: 'live', reason: 'تغيّر نطاق المبادرة جذريًا' });
+});
+
+// لا إعادة تحديد لخط الأساس قبل وجوده (قرار المالك 2026-12-06): لا أدوات ولا نموذج، والمسيرة الفارغة سطر واحد
+test('الإدارة: بلا خط أساس لا يظهر نموذج إعادة تحديده، والمسيرة الفارغة سطر واحد', async ({ page }) => {
+  const srv = reviewServer({ sponsorEmail: null, review: () => ({ success: true }) });
+  const route = srv.route;
+  srv.route = async (r) => {
+    const b = JSON.parse(r.request().postData() || '{}');
+    if (b.action === 'admin.capstone-journey') return r.fulfill({ json: { success: true, journey: { items: [], options: [], growth: null, baseline: null }, compare: null, rubric: [] } });
+    return route(r);
+  };
+  await openReview(page, srv);
+  const j = page.getByTestId('doc-journey-admin');
+  await j.locator('summary').first().click();
+  await expect(j.getByTestId('journey-empty')).toContainText('لا خط أساس بعد');
+  await expect(j.getByTestId('baseline-tools')).toHaveCount(0);
+  await expect(j.getByTestId('baseline-reset')).toHaveCount(0);
 });
 
 // الوثيقة الحية، المرحلة الثانية: طلب التعديل قرار ثالث في لوحة القرار حين يفعّله البرنامج، بنطاق وفصول وموعد
@@ -407,7 +426,10 @@ test('المستشار: يرى مستوى الوثيقة وموقع كل فصل 
   await expect(row('initiative-charter')).toContainText('مطلوب لمستواه');
   await expect(row('wbs')).toContainText('باقٍ مما كتبه قبل رفع مستواه');
   await expect(row('benefits-register')).toContainText('اختياري لمستواه');
-  await expect(row('benefits-register')).toContainText('منافع مميزة عن المخرجات');
+  // معيار الإطار مرة واحدة في رأس الوحدة لا تحت كل فصل (قرار المالك 2026-12-06)، والتلميح على شارة المستوى باقٍ
+  await expect(page.getByTestId('frame-criteria').first()).toContainText('منافع مميزة عن المخرجات');
+  await expect(row('benefits-register')).not.toContainText('منافع مميزة عن المخرجات');
+  await expect(row('benefits-register').locator('.cps-lvl .la-chip').first()).toHaveAttribute('title', /منافع مميزة عن المخرجات/);
   await expect(row('wbs').locator('.la-chip').first()).toHaveText('تأسيسي');
 });
 

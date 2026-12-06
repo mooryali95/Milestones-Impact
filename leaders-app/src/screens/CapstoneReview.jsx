@@ -21,6 +21,7 @@ import { FIELD_DIFF_AR } from '../../../supabase/functions/leaders-api/word-diff
 import { SECOND_AR } from '../../../supabase/functions/leaders-api/capstone-second.js';
 import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
 import { PANEL_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { canResetBaseline, journeyEmptyAr } from '../../../supabase/functions/leaders-api/detail-view.js';
 
 // ملاحق ما بعد الاعتماد للمستشار المسند (تصور تعديل الوثيقة، المرحلة 3): الخادم يرسلها له وحده، ولا تحتاج قرارًا
 export function AnnexTimeline({ pid }) {
@@ -84,11 +85,12 @@ export function DocJourney({ pid }) {
   return (
     <details className="stack" style={{ gap: 6 }} data-testid="doc-journey" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary><b>{JOURNEY_AR.staffTitle}</b></summary>
-      <p className="small muted">{JOURNEY_AR.staffNote}</p>
+      {/* المسيرة الفارغة سطر واحد من المصدر نفسه الذي تقرؤه الإدارة (detail-view.js journeyEmptyAr) */}
+      {journeyEmptyAr(j, JOURNEY_AR) ? <p className="small muted" data-testid="journey-empty">{journeyEmptyAr(j, JOURNEY_AR)}</p> : <p className="small muted">{JOURNEY_AR.staffNote}</p>}
       {msg?.err && <p className="alert err small" role="alert">{msg.err}</p>}
       {msg?.ok && <p className="alert ok small" role="status">{msg.ok}</p>}
       {busy === 'load' && !d && <p className="small muted">لحظة…</p>}
-      {j && (!j.items.length ? <p className="small muted">{JOURNEY_AR.empty}</p> : (
+      {j && (!j.items.length ? (j.baseline ? <p className="small muted">{JOURNEY_AR.empty}</p> : null) : (
         <ol className="small" data-testid="journey-items">{j.items.map((x, i) => (
           <li key={x.id || i}><b>{dateAr(String(x.at || '').slice(0, 10))}</b> · {x.label}{x.version ? <small className="muted"> (النسخة {x.version})</small> : null}
             {x.tags?.map((t) => <span key={t} className="chip"> {t}</span>)}
@@ -96,7 +98,6 @@ export function DocJourney({ pid }) {
             {x.version_item && <button type="button" className="link small" disabled={!!busy} onClick={() => versionDoc(x.id)} data-testid="journey-version-doc"> {busy === `doc:${x.id}` ? 'لحظة…' : 'ملف النسخة ↗'}</button>}</li>
         ))}</ol>
       ))}
-      {j && !j.baseline && <p className="small muted">{JOURNEY_AR.baselineMissing}</p>}
       {j?.baseline && <p className="small muted" data-testid="journey-baseline">خط الأساس: {ORIGIN_AR[j.baseline.origin] || ''} · {dateAr(j.baseline.at)}{j.baseline.reason ? ` · ${j.baseline.reason}` : ''}{j.baseline.assessed_at ? ` · ${JOURNEY_AR.baselineAssessed} ${dateAr(j.baseline.assessed_at)}` : ''}</p>}
       {j?.growth && (
         <div className="stack" style={{ gap: 2 }} data-testid="journey-growth">
@@ -117,7 +118,10 @@ export function DocJourney({ pid }) {
           {d.compare && <CompareChapters c={d.compare} />}
         </div>
       )}
-      {j?.baseline && rubric.length > 0 && (
+      {/* أدوات خط الأساس مطوية ولا تظهر قبل وجوده (قرار المالك 2026-12-06)، كما في الإدارة؛ والخبير يقيّم فقط ولا يعيد التحديد */}
+      {canResetBaseline(j) && rubric.length > 0 && (
+        <details data-testid="baseline-tools">
+        <summary className="small">{JOURNEY_AR.tools} ▾</summary>
         <div className="stack" style={{ gap: 4 }} data-testid="baseline-assess">
           <b className="small">{JOURNEY_AR.baselineAssess}</b>
           <ul className="ca-list">{rubric.map((r) => (
@@ -128,6 +132,7 @@ export function DocJourney({ pid }) {
           ))}</ul>
           <button type="button" className="btn sm" disabled={!!busy || rubric.some((r) => !scores[r.key])} onClick={assess}>{busy === 'assess' ? 'لحظة…' : 'احفظ تقييم خط الأساس'}</button>
         </div>
+        </details>
       )}
     </details>
   );

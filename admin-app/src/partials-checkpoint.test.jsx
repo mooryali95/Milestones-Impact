@@ -58,7 +58,7 @@ describe('الكتاب الأم: رد ناجح ناقص الحقول', () => {
 describe('الزيارات: هيكل التحميل الأول', () => {
   it('بطاقات بهيكل التقرير لا Spinner، ويعلن التحميل مرة واحدة', async () => {
     await mount(<VisitsSkeleton />);
-    expect(host.querySelectorAll('.stat-card')).toHaveLength(4);
+    expect(host.querySelectorAll('.stat-card')).toHaveLength(5);
     expect(host.querySelector('.vs-chart-card')).not.toBeNull();
     expect(host.querySelectorAll('.sr-only')).toHaveLength(1);
     expect(src('screens/Visits.jsx')).not.toMatch(/<Spinner/);
