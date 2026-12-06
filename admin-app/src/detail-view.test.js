@@ -29,6 +29,9 @@ describe('قواعد عرض صفحة المبادرة من مصدر واحد (de
     const comps = [{ key: 'a', label: 'أ', weight: 40, value: null }, { key: 'b', label: 'ب', weight: 60, value: null }];
     expect(finalCompact({ score: null, components: comps })).toEqual(expect.objectContaining({ mode: 'pending' }));
     expect(finalCompact(null, true).mode).toBe('hidden');
+    expect(finalCompact(null).mode).toBe('missing');
+    const z = finalCompact({ score: 40, components: [{ key: 'a', weight: 0, value: 1 }, { key: 'b', weight: 0, value: null }] });
+    expect(z.segments.map((x) => x.share)).toEqual([50, 50]);
     const v = finalCompact({ score: 70, components: [{ ...comps[0], value: 80 }, comps[1]] });
     expect(v.mode).toBe('bar');
     expect(v.segments.map((x) => [x.share, x.measured])).toEqual([[40, true], [60, false]]);

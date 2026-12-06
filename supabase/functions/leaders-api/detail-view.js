@@ -49,15 +49,18 @@ export const FINAL_VIEW_AR = Object.freeze({ pending: 'يُحسب بعد الت�
 /**
  * التقييم الختامي المضغوط (قرار المالك 2026-12-06): حين لا يُقاس شيء بعد فسطر واحد «يُحسب بعد التقديم»،
  * وحين يُقاس فشريط بمقاطع المكوّنات بأوزانها من البيانات (لا أوزان مكتوبة هنا)، والشرح خلف «كيف يُحسب؟».
- * @returns {{ mode: 'hidden'|'pending'|'bar', segments: { key: string, label: string, weight: number, value: number|null, measured: boolean, share: number }[] }}
+ * @returns {{ mode: 'hidden'|'missing'|'pending'|'bar', segments: { key: string, label: string, weight: number, value: number|null, measured: boolean, share: number }[] }}
  */
 export function finalCompact(lead, hidden = false) {
-  if (hidden || !lead) return { mode: hidden ? 'hidden' : 'pending', segments: [] };
+  if (hidden) return { mode: 'hidden', segments: [] };
+  // لا بيانات تقييم أصلًا (قراءة فاشلة أو غائبة): تنبيه البيانات الناقصة لا «يُحسب بعد التقديم» المضلل
+  if (!lead) return { mode: 'missing', segments: [] };
   const comps = (lead.components || []).filter(Boolean);
   const total = comps.reduce((a, x) => a + (Number(x.weight) || 0), 0);
   const segments = comps.map((x) => ({
     key: x.key, label: x.label || '', weight: Number(x.weight) || 0, value: x.value ?? null, measured: x.value != null,
-    share: total > 0 ? (Number(x.weight) || 0) / total * 100 : 0,
+    // أوزان كلها صفر: حصص متساوية كي لا يُرسم شريط فارغ
+    share: total > 0 ? (Number(x.weight) || 0) / total * 100 : (comps.length ? 100 / comps.length : 0),
   }));
   const measured = segments.some((s) => s.measured) || lead.score != null;
   return { mode: measured ? 'bar' : 'pending', segments };

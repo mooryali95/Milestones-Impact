@@ -625,15 +625,13 @@ export function DocJourney({ id, canWrite }) {
           <button className="btn-sm primary" disabled={!!busy || rubric.some((r) => !scores[r.key])} onClick={() => act('admin.capstone-baseline-assess', { scores }, JOURNEY_AR.baselineAssessed)}>{busy === 'admin.capstone-baseline-assess' ? 'لحظة…' : 'احفظ تقييم خط الأساس'}</button>
         </fieldset>
       )}
-      {(
-        <fieldset data-testid="baseline-reset">
+      <fieldset data-testid="baseline-reset">
           <legend>{JOURNEY_AR.reset}</legend>
           <p className="la-muted">{JOURNEY_AR.resetNote}</p>
           <label>المصدر <select className="la-input" value={reset.from} onChange={(e) => setReset({ ...reset, from: e.target.value })}>{(j.options || []).map((o) => <option key={o.id} value={o.id}>{o.label}{o.version ? ` (${o.version})` : ''}{o.at ? ` · ${date(o.at)}` : ''}</option>)}{!(j.options || []).some((o) => o.id === LIVE) && <option value={LIVE}>{JOURNEY_AR.live}</option>}</select></label>
           <label>{JOURNEY_AR.resetReason}<input className="la-input" maxLength={2000} value={reset.reason} onChange={(e) => setReset({ ...reset, reason: e.target.value })} /></label>
           <button className="btn-sm ghost" disabled={!!busy || reset.reason.trim().length < BASELINE_REASON_MIN} onClick={() => act('admin.capstone-baseline-reset', reset, 'حُدّد خط أساس جديد، وبقي السابق مؤرشفًا.')}>{busy === 'admin.capstone-baseline-reset' ? 'لحظة…' : JOURNEY_AR.reset}</button>
-        </fieldset>
-      )}
+      </fieldset>
       </details>
       )}
     </details>
@@ -878,6 +876,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
           {(() => {
             const fv = finalCompact(lead, d.final_hidden);
             if (fv.mode === 'hidden') return <p className="la-muted" data-testid="final-hidden">{METRIC_TIP_AR.hidden}</p>;
+            if (fv.mode === 'missing') return <p className="la-muted" data-testid="final-missing"><Missing reason={CAP_MISSING.lead} /></p>;
             const how = (
               <details data-testid="final-how"><summary>{FINAL_VIEW_AR.how}</summary>
                 <p className="la-muted small">{METRIC_TIP_AR.final}</p>
