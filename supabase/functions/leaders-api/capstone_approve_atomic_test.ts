@@ -152,3 +152,17 @@ Deno.test('سبقه المجدول إلى إكمال الاعتماد نفسه: 
   assertEquals(await quiet(() => X.approveAccepted(p, { email: 'admin@example.sa', role: 'admin' })), 'done');
   assertEquals([t.capstones[0].status, t.capstones[0].snapshot?.issued, t.points_ledger.length], ['approved', 'by-repair', 1]);
 });
+
+// DB-N04 (تحكيم ب3 #722، edge-stale-snapshot): صف «مقيَّمة» عليه لقطة باقية من اعتماد سابق. قبل الإصلاح اعتُمد بلقطته القديمة بلا نقاط ولا نسخة؛
+// بعده تُصفَّر اللقطة مع كتابة الحالة فتُكتب لقطة جديدة وتُمنح النقاط وتُحفظ النسخة
+Deno.test('DB-N04: لقطة باقية لا تُبقى عند اعتماد جديد', async () => {
+  const OLD = { marker: 'لقطة قديمة من اعتماد سابق', issued: { fingerprint: 'OLD' } };
+  const t = world(null, { snapshot: OLD });
+  await quiet(() => X.settleHeldAccepted());
+  const c = t.capstones[0];
+  assertEquals(c.status, 'approved');
+  assertEquals(c.snapshot?.marker, undefined);
+  assertEquals(!!c.snapshot?.issued && c.snapshot.issued.fingerprint !== 'OLD', true);
+  assertEquals(t.points_ledger.length, 1);
+  assertEquals(t.capstone_versions.length, 1);
+});

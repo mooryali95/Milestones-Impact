@@ -2069,7 +2069,8 @@ async function approve(p: any, by: string, waived: string | null = null, as?: st
   // ما يُرد إليه الصف إن تعذّر إكمال الاعتماد (DB-N03): قيمة الإعفاء قبل الكتابة
   const { data: prior } = await db.from('capstones').select('sponsor_waived').eq('participant_id', p.id).maybeSingle();
   const write = (v: Record<string, unknown>) => db.from('capstones').update(v).eq('participant_id', p.id).eq('status', 'accepted').select('participant_id');
-  const res: any = await write({ ...base, approved_role: role, approval_method: method });
+  // اللقطة تُصفَّر مع الحالة (DB-N04): لقطة باقية من اعتماد سابق كانت تُبقى بصمت، فيُعتمد الصف بلقطة قديمة بلا نقاط ولا نسخة
+  const res: any = await write({ ...base, approved_role: role, approval_method: method, snapshot: null });
   const hit = must(res) as any[] | null;
   if (!hit?.length) return { skipped: 'stale' };
   // الاعتماد ذري (تصور قرار الشهادة، المرحلة 1، DB-N03): الحالة واللقطة والنقاط معًا أو لا شيء. أي تعذّر بعد كتابة الحالة
@@ -2462,7 +2463,10 @@ export async function sponsorSubmit(b: Body) {
   } else if (b.decision === 'decline') {
     if (!note) throw new Fail('اكتب للمشارك ما الذي يعدّله');
     // ملاحظة الراعي تعيد الوثيقة لصاحبها، ولا تُحسب من التحسين المتاح بعد المستشار
-    must(await db.from('capstones').update({ status: 'returned', sponsor_status: 'declined', sponsor_note: note, sponsor_at: now, updated_at: now }).eq('participant_id', p.id));
+    // بشرط الحالة (DB-N04): رفض كُتب بلا شرط بعد اعتماد متزامن كان يعيد وثيقة معتمدة ويترك لقطتها عليها
+    const hit = must(await db.from('capstones').update({ status: 'returned', sponsor_status: 'declined', sponsor_note: note, sponsor_at: now, updated_at: now })
+      .eq('participant_id', p.id).eq('status', 'accepted').select('participant_id')) as any[] | null;
+    if (!hit?.length) throw new Fail('سُجّل قرار في هذه المبادرة من قبل، شكرًا لك', 409, 'done');
     mailLater(sendMail(p.email, 'ملاحظات راعي مبادرتك', reviewMail(p.full_name, 'وثيقة مبادرتك (من الراعي)', true, note), [], { category: 'journey', topic: 'capstone-notes' }), 'capstone mail');
   } else throw new Fail('قرار غير صالح');
   await audit('system', c.sponsor_email, `capstone.sponsor-${b.decision}`, 'capstones', p.id, null, b.decision === 'endorse' ? { method: 'sponsor', role: 'sponsor' } : {});
