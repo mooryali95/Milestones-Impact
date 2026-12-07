@@ -12,3 +12,5 @@ alter table leaders.certificate_decision_log add column if not exists pass_floor
 
 comment on column leaders.certificate_decision_log.pass_floor is
   'P-04: هل كانت قاعدة حد المعيار (لا اجتياز بالوثيقة مع معيار في المستوى 1) مفعّلة للدفعة يوم القرار؛ null قبل P-04';
+
+insert into leaders.schema_migrations (name) values ('20261207120000_leaders_certificate_decision_pass_floor') on conflict do nothing;
