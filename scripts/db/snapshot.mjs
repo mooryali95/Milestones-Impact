@@ -5,6 +5,8 @@
 //                                                                             المودعة + الترحيلات الأحدث من نقطتها
 //   node scripts/db/snapshot.mjs --from-migrations --check                   يفشل إن لم تكن المودعة = مودعة + ترحيلاتها
 //   node scripts/db/snapshot.mjs --from-migrations --fold <اسم>[,<اسم>]     يطوي في اللقطة ترحيلًا عند نقطتها أو قبلها لم يدخلها
+//   node scripts/db/snapshot.mjs --from-migrations --apply <ملف>[,<ملف>]    يطوي في اللقطة حالة في الحية لم يُنشئها ترحيل هنا
+//                                                                             (منتج آخر في المشروع نفسه)، بنصها من سجل الفحص الليلي
 //
 // اللقطة تحمل في ترويستها آخر ترحيل دخل فيها (as-of)، فالبناء المحلي يطبّق ما بعده فقط.
 // الحية هي الحقيقة؛ الفحص المحلي يضمن أن اللقطة والترحيلات في المستودع متسقان، والفحص
@@ -18,7 +20,14 @@ const args = process.argv.slice(2);
 const flag = (k) => args.includes(k);
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 // المصدران (الحية، والبناء المحلي في PGlite من اللقطة والترحيلات الأحدث من نقطتها) في local-db.mjs
-const localQuery = () => buildLocal({ after: opt('--after'), fold: (opt('--fold') || '').split(',').filter(Boolean), liveDefaults: true });
+const list = (k) => (opt(k) || '').split(',').filter(Boolean);
+// --fold و--apply يغيّران ما يُبنى، فهما للتوليد المحلي وحده: مع --check يقارنان المودع بحالة لا يحملها
+// المودع ولا الترحيلات فيخفيان انحرافًا، ودون --from-migrations يُهملان بصمت
+if ((flag('--fold') || flag('--apply')) && (flag('--check') || !flag('--from-migrations'))) {
+  console.error('--fold و--apply للتوليد وحده: مع --from-migrations ودون --check');
+  process.exit(2);
+}
+const localQuery = () => buildLocal({ after: opt('--after'), fold: list('--fold'), apply: list('--apply') });
 
 // ── التوليد ──
 const REFERENCE = ['dimensions', 'levels'];   // بيانات مرجعية صغيرة تشير إليها قيود الجداول

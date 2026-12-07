@@ -16,22 +16,18 @@ export const PRELUDE = `create role anon; create role authenticated; create role
   create function auth.role() returns text language sql as 'select null::text';
   create function auth.jwt() returns jsonb language sql as 'select null::jsonb';`;
 
-// الافتراض العام المستنتج في الحية: الدالة التي ينشئها ترحيل لا يملكها PUBLIC. فحص schema-check الليلي (47817028005) وجد كل
-// كتلة دالة في اللقطة تمنح PUBLIC مختلفة عن الحية (عشر دوال محفزات في leaders لم يسحبها أي ترحيل، وplanner_guard_owner)،
-// وPUBLIC يُقرأ من نص ACL نفسه في introspect.sql. استنتاج لا قراءة مباشرة (pg_default_acl العام خارج القسم 11)، فيطبقه
-// توليد اللقطة وحده (snapshot.mjs) لتطابق الحية. أما rls-audit.mjs وdefiner-privileges.mjs بـ --from-migrations فيبقيان على
-// افتراض Postgres الأسوأ (EXECUTE لـ PUBLIC)، فدالة SECURITY DEFINER جديدة بلا سحب صريح تُكشف في CI ولو خاب الاستنتاج.
-export const LIVE_FUNCTION_DEFAULTS = 'alter default privileges for role postgres revoke execute on functions from public;';
-
 // يعيد دالة استعلام q(sql) => rows، ومعها q.asOf آخر ترحيل طُبّق.
 // fold: ترحيلات عند نقطة اللقطة أو قبلها لم تدخلها (دُمجت برقم أقدم من نقطة لقطة سبقتها)، تُطبَّق على اللقطة أولًا فتُطوى فيها.
 // يحرس غيابها scripts/ops/baseline-folds-applied.test.js، والطي: node scripts/db/snapshot.mjs --from-migrations --fold <الاسم>
-// liveDefaults: يطبّق LIVE_FUNCTION_DEFAULTS (توليد اللقطة وحده)؛ بدونه يبقى افتراض Postgres الأسوأ لفحوص الأمان.
-export async function localQuery({ after, fold = [], liveDefaults = false } = {}) {
+// apply: ملفات SQL لحالة في الحية لم يُنشئها ترحيل في هذا المستودع (منتج آخر في المشروع نفسه، كمنح المخطط)، تُطبَّق على
+// اللقطة قبل الطي والترحيلات فتدخلها وتبقى فيها نقطةً ثابتة. الترحيل بعدها يغلبها.
+// الدوال تبقى على افتراض Postgres (EXECUTE لـ PUBLIC ما لم يُسحب صراحةً) في كل بناء، وهو ما في الحية: الصلاحيات الافتراضية
+// لمخطط بعينه (القسم 11 في introspect.sql) تضيف ولا تسحب ما لـ PUBLIC عمومًا. استنتاج سابق بعكس ذلك (LIVE_FUNCTION_DEFAULTS،
+// #782) نزع PUBLIC من اثنتي عشرة دالة تملكه في الحية (فحص schema-check الليلي 47918764214) فأُزيل.
+export async function localQuery({ after, fold = [], apply = [] } = {}) {
   const { PGlite } = await import('@electric-sql/pglite');
   const db = new PGlite();
   await db.exec(PRELUDE);
-  if (liveDefaults) await db.exec(LIVE_FUNCTION_DEFAULTS);
   const base = committed();
   await db.exec(base);
   const asOf = after || base.match(AS_OF_RE)?.[1];
@@ -40,6 +36,10 @@ export async function localQuery({ after, fold = [], liveDefaults = false } = {}
   for (const n of fold) {
     if (!all.includes(n)) throw new Error(`--fold ${n}: لا ترحيل بهذا الاسم`);
     if (n > asOf) throw new Error(`--fold ${n}: بعد نقطة اللقطة (${asOf})، فيطبّقه البناء المحلي بلا طي`);
+  }
+  for (const f of apply) {
+    try { await db.exec(readFileSync(f, 'utf8')); }
+    catch (e) { throw new Error(`--apply ${f}: ${e.message}`); }
   }
   const pending = [...fold, ...all.filter((n) => n > asOf)];
   // ترحيلات بيانات محضة تُتخطى في البناء المحلي: القائمة في data-only.mjs (مشتركة مع سير التكامل)
