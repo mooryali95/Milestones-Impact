@@ -119,3 +119,14 @@ jobs:
             sleep 10
           done
           echo "::error::/_mi/c/health لم يرد {\"ok\":true}"; exit 1
+      # نبضة بعد الصحة (scripts/ops/collect-smoke.mjs): صف حقيقي يصل page_views خلال 3 دقائق، وإلا يفشل السير بلا تراجع.
+      # 403 من الطريقين «غير متحقق» تحذيرًا لا نجاحًا. السجل حالات وأعداد وحدها، والمفتاح مقنّع ولا يُطبع
+      - name: Smoke pulse (row reaches page_views)
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          WORKERS_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          set -eu
+          [ -n "$SERVICE_KEY" ] && echo "::add-mask::$SERVICE_KEY"
+          node scripts/ops/collect-smoke.mjs

@@ -1269,6 +1269,8 @@ export const ALERT_COOLDOWN_MS: Record<string, number> = {
   mail_cap: 6 * 36e5, mail_quota_70: 6 * 36e5, mail_rejected: 36e5, mail_counter_unavailable: 36e5, mail_queue_stuck: 0, alert_test: 60e3,
   // سطر الترحيل اليومي (carryoverAlert): مرة في اليوم، فمهلته أقل من يوم بقليل
   mail_queue_carryover: 20 * 36e5,
+  // سقف جامع الزيارات (edge-cap.ts): مرة في يوم الرياض لكل نوع، والمفتاح بالتاريخ فيتجدد في اليوم التالي
+  edge_cap: 24 * 36e5, edge_cap_day: 24 * 36e5,
   // إخفاق الفتح عند أجهزة كثيرة (client-events.ts bootAlert): الفعل مفتوح بلا جلسة، فساعة تحد ما قد يصل من تنبيه مصطنع
   client_boot_failures: 36e5,
   // تذكير طلب الحذف بلا تهدئة: المرحلة تُحجز في الصف قبل التنبيه (erasure.ts remindSweep) فلا يتكرر، والتهدئة كانت
@@ -1280,7 +1282,7 @@ export const ALERT_COOLDOWN_MS: Record<string, number> = {
   agent_spend_80: 0, agent_spend_cap: 0, agent_eval_stale: 0, agent_model_unknown: 0, agent_ledger_error: 0, agent_model_config: 0,
 };
 export const alertCooldown = (kind: string) => ALERT_COOLDOWN_MS[kind] ?? ALERT_WINDOW_MS;
-const SPAN_AR: Record<number, string> = { 60e3: 'دقيقة', 600e3: 'عشر دقائق', 36e5: 'ساعة', 216e5: 'ست ساعات', 72e6: 'عشرين ساعة' };
+const SPAN_AR: Record<number, string> = { 60e3: 'دقيقة', 600e3: 'عشر دقائق', 36e5: 'ساعة', 216e5: 'ست ساعات', 72e6: 'عشرين ساعة', 864e5: 'يوم' };
 export function alertMail(kind: string, detail: Record<string, unknown>, windowMs = ALERT_WINDOW_MS) {
   const rows = Object.entries(detail).map(([k, v]) => [k, String(v ?? '')] as [string, string]);
   // fn: الدالة التي رفعت التنبيه إن لم تكن leaders-api (agent-chat مثلًا)

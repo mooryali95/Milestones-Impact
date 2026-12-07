@@ -418,6 +418,13 @@ describe('سيرا نشر الجامع وجولة الإنتاج', () => {
     expect(sec.run).not.toMatch(/echo "\$(SERVICE_KEY|PEPPER|gen)"/);
     expect(sec.run.indexOf('grep -q \'"RATE_PEPPER"\'')).toBeLessThan(sec.run.indexOf('openssl rand'));
     expect(steps.find((s) => s.name === 'Health check').run).toMatch(/_mi\/c\/health/);
+    // نبضة بعد الصحة: صف حقيقي في page_views بمفتاح الخدمة الموجود، بلا SUPABASE_DB_URL ولا set -x
+    expect(at('Smoke pulse')).toBeGreaterThan(at('Health check'));
+    const smoke = steps.find((s) => s.name?.startsWith('Smoke pulse'));
+    expect(smoke.run).toMatch(/node scripts\/ops\/collect-smoke\.mjs/);
+    expect(smoke.run).toMatch(/add-mask::\$SERVICE_KEY/);
+    expect(smoke.run).not.toMatch(/set -x|SUPABASE_DB_URL/);
+    expect(smoke.env.WORKERS_URL).toMatch(/steps\.deploy\.outputs\.url/);
   });
   it('prod-tour على بيئة prod-tour لا backup', () => {
     expect(wf('prod-tour.yml').jobs.tour.environment).toBe('prod-tour');
