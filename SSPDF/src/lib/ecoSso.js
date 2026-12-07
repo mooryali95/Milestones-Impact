@@ -220,7 +220,7 @@ export async function consumeEcoSso(client, { win = window, fetchImpl = (...a) =
 let _choice = null;
 const WHOSE_TIMEOUT = 4000;
 const lower = (v) => String(v || "").trim().toLowerCase();
-export const ECO_SWITCH_FAIL = "انتهت مهلة العبور، أعد العبور من الأداة التي جئت منها";
+export const ECO_SWITCH_FAIL = "انتهت مهلة العبور، أعد العبور من المنصة التي جئت منها";
 // يعيد { email, mine } إن كان خيار معلّق: حساب التذكرة وحساب هذه الأداة. أو null
 export const ecoChoice = () => (_choice ? { email: _choice.email, mine: _choice.mine } : null);
 // يسأل الخادم ويحفظ الخيار إن كانت التذكرة لحساب آخر. يعيد true عندها وحدها، ولا يرمي

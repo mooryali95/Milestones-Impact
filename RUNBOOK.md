@@ -39,6 +39,7 @@
     - **تنبيه:** سير النشر الموحد (`deploy-leaders-api.yml`، مباشرة أو من سير الترحيلات) لا يفحص الملفات ولا يحدّثها بعد. فلا تنشر به رأس main ما دام آخر تشغيل CI على main يُظهر تحذير «RETAIN_DRIFT=warn» في خطوة «Previous release files are kept» ولم ينشره deploy؛ انشر بإعادة تشغيل CI على main (`workflow_dispatch`) فيحدّثه. إضافة الخطوتين إليه متابعة مقترحة.
   - **التوافق (ش4):** حذف فعل أو حقل يعتمد عليه إصدار سابق بعد مدة الاحتفاظ يمر بإصدارين في `supabase/functions/_shared/client-compat.js`: الأول يرفع `CLIENT_LEVEL` وحده، والثاني بعد أن يقدّم الموقعان الأول (خطوة «Production serves the new release» خضراء) يرفع `MIN_CLIENT_LEVEL` إليه ومعه الحذف. لا يُرفعان معًا: الدوال تُنشر قبل Pages، فيرد الخادم الجديد على أحدث واجهة حية نفسها. بعد الثاني يرد leaders-api على الواجهات الأقدم `update_required` (426)، ويظهر لها الشريط نفسه إن كان على الموقع إصدار أحدث فعلًا (`version.json`).
   - **بعد الترقية (ش8):** خطوة «Production serves the new release» تنتظر حتى 15 دقيقة أن يقدّم الموقعان `version.json` بالبصمة الجديدة، ثم تطلب كل ملف JS وCSS (ومنها ملفات الإصدارات السابقة) وتتحقق من نوعه، وتنتقل إلى `pages.dev` إن حجب جدار الحماية المشغّل. إن احمرّت: بناء Cloudflare Pages فشل أو قدّم غير المتوقع، والتراجع في §2.
+  - **الموقع الأم في الفحص نفسه (2026-12-07):** `verify-live.mjs` ينتظر كذلك أن يخدم `mi.sunkvalue.com` ملفات `home/` النصية بمحتواها المودع وصفحاته بنصها (بعد نزع ما تحقنه Cloudflare: وسوم script وحماية البريد)، فلا يمر بناء `mi-home` متأخر أو صفحة جديدة غائبة. إن احمرّ على صفحة سليمة بعد تغيير في إعدادات Cloudflare للنطاق فالعلاج في `pageText` لا في إطفاء الفحص؛ ولتجاوزه مرة: `--site=leaders,admin`.
 - **ترحيلات SQL يدوية**: تُطبَّق قبل نشر الدالة التي تحتاجها، بموافقة المالك الصريحة التي تسمّي الترحيل. الطريقة المعتمدة: سير `migrate.yml` (Actions ← Apply migrations ← Run workflow) بأسماء الترحيلات بالترتيب؛ يطبّقها `scripts/db/apply-migration.mjs` بالسر نفسه، ويتخطى المسجّل سلفًا، ويوقف السلسلة عند أول فشل مُظهرًا خطأ القاعدة. والبديل اليدوي أدناه. **السجل أولًا:** كل ترحيل منذ `20261105100000` يسجّل نفسه في `leaders.schema_migrations`، فعلى قاعدة بلا سجل يُطبَّق `20261105110000` (الذي ينشئه) قبل أي منها، ثم الباقي بترتيب أسمائه (هكذا طُبّقت الثمانية على الإنتاج في 2026-11-04). ترحيلات القياس v5 بترتيبها: `20261105150000_leaders_v5_1_pre_activation` (إصلاحات ما قبل التفعيل: الأطوال، استبدال فقرات المسميات، الزمن) ثم `20261107190000_leaders_v5_2_balance` (طبقة الموازنة، D03) ثم `20261102100100_leaders_activate_v5` بقرار؛ التفعيل يرفض قبل الأولين، وكل منهما يرفض إن بدأ أحد قياسًا على v5. التفعيل أقدم من السجل فلا يسجّل نفسه، فيُسجَّل بعده بـ `insert into leaders.schema_migrations (name) values ('20261102100100_leaders_activate_v5') on conflict do nothing;` (أُضيف سطره يدويًا على الإنتاج في 9 نوفمبر 2026، وهكذا يسجّله سير التكامل بعد تطبيقه). سجل ما طُبّق في جدول `leaders.schema_migrations` (منذ `20261105110000`): كل ترحيل جديد ينتهي بسطر يسجّل اسمه فيه، وفحص الصحة في النظرة العامة يقارن السجل بمجلد الترحيلات فيعرض ما لم يُطبَّق بعد. لقطة البنية `supabase/schema/baseline.sql` تُبنى من الترحيلات (`node scripts/db/snapshot.mjs --from-migrations`) وتُفحص في CI، وتُقارن بالقاعدة الحية ليليًا (`schema-check.yml`):
 
 ```bash
@@ -261,6 +262,7 @@ npx wrangler r2 bucket lock add mi-backups --name archive-365d --prefix archive/
 | `LEADERS_SLACK_BOT_TOKEN`، `LEADERS_SLACK_CHANNEL`، `LEADERS_ALERT_WEBHOOK` (اختيارية، والأولان موصى بهما) | Supabase ← Secrets | قناة التنبيه غير البريد (§3)؛ سلاك أو الرابط أيهما يكفي في حالة النظام وبوابات المراحل |
 | `CLOUDFLARE_API_TOKEN` (و`CLOUDFLARE_ACCOUNT_ID` اختياري، والبديل `R2_ACCOUNT_ID`) | GitHub ← Secrets | نشر مراقب حداثة النسخ `mi-backup-monitor` بـ`deploy-backup-monitor.yml` (§4)؛ بلاه يتخطى السير بتحذير ولا يُنشر المراقب |
 | `SLACK_BOT_TOKEN`، `SLACK_CHANNEL` (موصى بهما)، `RESEND_API_KEY`، `ALERT_TO` (اختياريان) | Cloudflare ← Workers & Pages ← `mi-backup-monitor` ← Settings ← Variables and Secrets (نوع Secret، لا GitHub) | تنبيه تأخر النسخ في `#mi-ops` (قيمتا سلاك هما `LEADERS_SLACK_*` نفسيهما) و/أو بالبريد؛ بلاها يبقى `/health` للمراقب الخارجي وحده |
+| `admin_totp_key` (يولَّد داخل القاعدة، لا يُنسخ ولا يُعرض) | Supabase ← Vault، يُنشئه ترحيل `20261207100100_admin_totp_secret_vault` | مفتاح تشفير أسرار تطبيق المصادقة للإدارة (`admin_users.totp_secret_enc`). **لا يُحذف ولا يُغيَّر يدويًا**: فقده يعطّل تطبيق المصادقة لكل مدير (§8، «تعذر التحقق من تطبيق المصادقة») |
 | `ANTHROPIC_API_KEY` (احتياط حين لا مفتاح في اللوحة)، `LEADERS_AGENT_MODEL`، `LEADERS_AGENT_DAILY_CAP_CENTS`، `LEADERS_AGENT_ENABLED` (مفتاح طوارئ) | Supabase ← Secrets | المساعد الآلي في الموقع (§7)؛ المفتاح الأساسي يُدار من الشاشة في Vault |
 
 «الأسرار الناقصة» تظهر في لوحة الإدارة ← النظرة العامة.
@@ -338,7 +340,7 @@ insert into public.admin_audit_log (user_id, user_email, action, meta)
 select id, email, 'break-glass', jsonb_build_object('via', 'supabase-sql-editor', 'reason', '<السبب باختصار>', 'at', now())
 from public.admin_users where email = lower('<بريد المالك>') and is_owner;
 -- ما تفعله «إعادة الوصول» لغير المالك حرفيًا: لا وضع مفتاح وحده، ولا تطبيق مصادقة، ولا مفاتيح قديمة
-update public.admin_users set passkey_only = false, totp_enabled = false, totp_secret = null
+update public.admin_users set passkey_only = false, totp_enabled = false, totp_secret = null, totp_secret_enc = null
 where email = lower('<بريد المالك>') and is_owner;
 delete from public.admin_passkeys
 where admin_id = (select id from public.admin_users where email = lower('<بريد المالك>') and is_owner);
@@ -363,6 +365,17 @@ order by created_at;
    المتوقع بالترتيب: `break-glass`، ثم `login` بالطريقة `email`، ثم تسجيل مفتاح المرور، ثم `login` بـ`passkey`، ثم تسجيل تطبيق المصادقة إن ضُبط. أضف صفًا في HANDOFF: التاريخ، والسبب، ومن نفّذ، ونتيجة هذا الاستعلام. وراجع في `admin_audit_log` ما جرى على الحساب منذ فقد الجهاز، فإن ظهر دخول لا تعرفه فهو حادث يُعالج بـ `docs/ops/خطة-الاستجابة-للحوادث-v1.md`.
 
 **ما لا يُفعل:** لا يُنشأ حساب مالك جديد بديلًا (يضاعف أسطح الهجوم ويكسر سجل الملكية)، ولا يُعطَّل `is_owner` لحساب ثم يُعاد، ولا يُضبط `totp_secret` بقيمة من خارج التطبيق، ولا يُستعمل مفتاح الخدمة من جهاز أو سكربت لهذا الغرض. وإن تعذّر الدخول إلى Supabase نفسه فالطريق دعم Supabase باستعادة الحساب، لا أي مسار في هذا المستودع.
+
+**«تعذر التحقق من تطبيق المصادقة الآن» (`totp_unavailable`):** أسرار تطبيق المصادقة مشفرة في القاعدة منذ ترحيل `20261207100100_admin_totp_secret_vault` (العمود `totp_secret_enc`، بمفتاح `admin_totp_key` في Vault، §5)، ولا تفكها إلا `public.totp_secret_get` لدور الخدمة. إن تعذر فك سر (حُذف المفتاح من Vault أو تغيّر، أو عُطّل Vault) ترد `admin-api` هذه الرسالة بعد رمز بريد صحيح، ولا تُدخل برمز البريد وحده. التشخيص من SQL Editor، بلا عرض أي سر:
+
+```sql
+select (select count(*) from vault.secrets where name = 'admin_totp_key') as key_rows,
+       count(*) filter (where totp_secret_enc is not null) as encrypted,
+       count(*) filter (where totp_secret is not null) as plain
+from public.admin_users where totp_enabled;
+```
+
+   (أ) `key_rows = 1`: الخلل عابر (Vault أو القاعدة)، أعد المحاولة بعد دقائق، والدخول بمفتاح المرور يعمل في الأثناء لأنه لا يمر بالسر. (ب) `key_rows = 0` والمشفر أكثر من صفر: المفتاح فُقد ولا تُفك أسراره أبدًا، **فلا يُنشأ مفتاح جديد بالاسم نفسه يدويًا**. المالك: الدخول بمفتاح المرور إن كان له، وإلا إجراء كسر الزجاج أعلاه (يمسح `totp_secret_enc`). وكل مدير آخر: «إعادة الوصول» من «المستخدمون» (تمسحه أيضًا). ثم يضبط كل منهم تطبيق المصادقة من جديد، فيُنشأ مفتاح جديد تلقائيًا عند أول ضبط ويُشفَّر به. (ج) إن كان Vault أو pgcrypto غير مفعّل يوم الترحيل فلا شيء شُفّر وتبقى الأسرار نصًا وتعمل؛ بعد تفعيله: `select public.totp_secrets_encrypt();` يشفّر القائم (يعيد العدد، ولا يفرغ نصًا إلا بعد فك سره ومطابقته)، ويُعاد بأمان. **ترتيب التطبيق:** الترحيل متسامح (`deploy-gate: tolerant`)، فيُطبَّق بعد أن يصير نشر `admin-api` الذي يقرأ عبر `totp_store.ts` حيًا، لا قبله: الدالة القديمة تقرأ النص وحده. الترحيل ينتهي بـ `notify pgrst, 'reload schema'`، وإن تأخرت ذاكرة مخطط PostgREST فـ`admin-api` الجديدة ترى المشفر بلا دالة فترد `totp_unavailable` ولا تُدخل برمز البريد وحده؛ العلاج `notify pgrst, 'reload schema';` من SQL Editor. وإن رد التعطيل أو «إعادة الوصول» «تعذر مسح سر...» فقد تم التعطيل، ويُعاد الإجراء نفسه (إعادة الوصول من المالك) ليمسح السر.
 
 **مدير غير مالك فقد وسيلته:** لا يحتاج هذا الإجراء: يضغط «فقدت مفتاح المرور أو تطبيق المصادقة؟» في شاشة الدخول (`recovery-request`)، فيُبلَّغ المالك، ويعيد وصوله من «المستخدمون» ← «إعادة الوصول» بجلسة عامل ثانٍ، فتُحذف مفاتيحه وتسقط جلساته ويدخل برمز البريد ثم يضبط وسيلة جديدة.
 

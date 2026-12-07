@@ -123,6 +123,13 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     expect(who.textContent).toBe('داخل بحساب sara@example.com');
     expect([who.hasAttribute('title'), who.querySelector('bdi').getAttribute('dir')]).toEqual([false, 'ltr']);
     expect(read('SSPDF/src/index.css')).toMatch(/\.eco-panel \.eco-who\{[^}]*overflow-wrap:anywhere/);
+    // «كل المنصات» (المرحلة د2): رابط عادي أسفل اللوحة إلى صفحة المنصات، خارج قائمة العبور
+    const more = e.panel().querySelector('a.eco-all');
+    expect(more.textContent).toBe(ECO_TEXT.all);
+    expect(more.getAttribute('href')).toBe('https://mi.sunkvalue.com/platforms/');
+    expect(more.getAttribute('target')).toBe('_blank');
+    expect(more.closest('[role="menu"]')).toBe(null);
+    expect(e.panel().lastElementChild).toBe(more);
     _resetEcoHub();
     const b = env({ email: undefined });
     b.client = { auth: { getSession: async () => ({ data: { session: { access_token: 'tok', user: { id: 'u1' } } } }) } };
@@ -405,8 +412,8 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     for (const gone of ['يُفتح بحسابك مباشرة', 'يُفتح بدخوله المعتاد', 'باشتراك', 'تعذّر العبور الآن، حاول بعد قليل']) expect(src).not.toContain(gone);
     for (const x of all) { expect(src).toContain('"' + x + '"'); expect(x.replace('Milestone Impact', '')).not.toMatch(/[—–-]/); }
     expect(ECO_TEXT).toEqual({ label: 'منظومة Milestone Impact', here: 'أنت هنا',
-      pitch: 'حسابك واحد في أدوات Milestone Impact كلها. ادخل المنظومة لتنتقل بينها بلا تسجيل دخول جديد.',
-      join: 'ادخل المنظومة', joining: 'جارٍ الدخول', joinFail: 'تعذّر الدخول إلى المنظومة الآن، حاول بعد قليل', crossing: 'جارٍ العبور', who: 'داخل بحساب' });
+      pitch: 'حسابك واحد في منصات Milestone Impact كلها. ادخل المنظومة لتنتقل بينها بلا تسجيل دخول جديد.',
+      join: 'ادخل المنظومة', joining: 'جارٍ الدخول', joinFail: 'تعذّر الدخول إلى المنظومة الآن، حاول بعد قليل', crossing: 'جارٍ العبور', who: 'داخل بحساب', all: 'كل المنصات' });
     const planner = join(process.cwd(), '../planner/src/ui/eco.js');
     if (existsSync(planner)) { const other = readFileSync(planner, 'utf8'); for (const x of all) expect(other).toContain("'" + x + "'"); }
   });
