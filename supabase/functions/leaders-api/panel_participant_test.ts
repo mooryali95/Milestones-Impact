@@ -42,6 +42,6 @@ Deno.test('staff journey: no judge identities', () => {
 
 Deno.test('admin journey line: names for admin, counts and published score', () => {
   const line = journeyPanelLine({ state: 'closed', judges: [{ name: 'أ', status: 'submitted' }, { name: 'ب', status: 'submitted' }, { name: 'ج', status: 'released' }], result: { score: 82, published: true }, override: null });
-  assertEquals(line, 'لجنة التحكيم: أُغلقت النتيجة · سلّم 2 من 2 · الدرجة 82 · المحكّمون: أ، ب');
+  assertEquals(line, 'لجنة التحكيم: أُغلقت النتيجة · سلّم 2 من 2 · الدرجة 82 استشارية · المحكّمون: أ، ب');
   assertEquals(journeyPanelLine(null), null);
 });

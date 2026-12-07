@@ -7,6 +7,7 @@
 -- صفًّا صفًّا: يرفض المحفّز الحذف المباشر لصف kind = 'panel'. ويمر الحذف المتسلسل من participants أو capstone_versions
 -- (ON DELETE CASCADE في baseline.sql:3485 و3489)، فيبقى حذف المشارك ومسح البيانات والعرض التجريبي كما كانت:
 -- المتسلسل ينفّذه محفّز المرجعية (RI)، فيصل هذا المحفّز بعمق أكبر من 1. آمن لإعادة التشغيل.
+-- للعلم: كل حذف من داخل محفّز آخر يمر كذلك (العمق أكبر من 1)، وحذف نسخة يحذف صفوف لجنتها بالتسلسل؛ لا شفرة قائمة تفعل أيًّا منهما.
 
 create or replace function leaders.capstone_assessments_panel_guard() returns trigger
 language plpgsql set search_path = '' as $$

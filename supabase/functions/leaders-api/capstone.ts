@@ -42,7 +42,7 @@ import { trackingFor, trackingOf } from './tracking.ts';
 import { get as finalGet } from './final.ts';
 import { profileFor } from './profiles.ts';
 import { counted, listed, simulated } from './counting.ts';
-import { changesView, sectionsFromBuild, versionDoc, versionFingerprint, versionSnapshot } from './capstone-versions.js';
+import { changesView, printedReview, sectionsFromBuild, versionDoc, versionFingerprint, versionSnapshot } from './capstone-versions.js';
 import { assessmentRow } from './capstone-assessments.js';
 import { BASELINE_REASON_MIN, compareOptions, compareView, currentBaseline, defaultPair, evolutionView, growthView, journeyItems, JOURNEY_AR, LIVE } from './capstone-journey.js';
 import { cleanSelfScores, leaderGrowthAr, selfGapView } from './doc-loop.js';
@@ -677,7 +677,7 @@ export async function versionDocFor(participantId: string, versionId: unknown, s
   ]);
   if (!(v as any)?.snapshot) throw new Fail('النسخة غير موجودة لهذا المشارك', 404, 'version');
   const label = compareOptions(vs).find((x) => x.id === meta.id)?.label || '';
-  const doc = versionDoc(live, v as any, { label, review: ar.find((x: any) => x.kind !== 'panel' && x.author_role !== 'panel' && x.scores && Object.keys(x.scores).length) || null });
+  const doc = versionDoc(live, v as any, { label, review: printedReview(ar) });
   return { success: true, doc, pdf: await docTicket(sub, doc) };
 }
 export async function adminSavedDoc(a: Admin, b: Body) {

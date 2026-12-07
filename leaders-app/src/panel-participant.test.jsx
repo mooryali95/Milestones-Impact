@@ -15,6 +15,15 @@ describe('PanelResult', () => {
     expect(h).toContain('مبادرة متينة');
     expect(h).not.toMatch(/محكّم|رئيس/);
   });
+  it('closed: advisory tag and line (T-04)', () => {
+    const h = renderToStaticMarkup(<PanelResult panel={{ state: 'closed', advisory: true, score: 82, summary: null }} />);
+    expect(h).toContain('data-testid="panel-advisory"');
+    expect(h).toContain('استشارية');
+    expect(h).toContain('تقييم اللجنة استشاري، والقرار في وثيقتك يصدره فريق البرنامج.');
+  });
+  it('pending: no advisory tag', () => {
+    expect(renderToStaticMarkup(<PanelResult panel={{ state: 'pending' }} />)).not.toContain('panel-advisory');
+  });
   it('nothing without a panel', () => {
     expect(renderToStaticMarkup(<PanelResult panel={null} />)).toBe('');
   });

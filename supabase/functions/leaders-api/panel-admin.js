@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // حالة البند في اللجنة، ورقابة «من قيّم ومن فتح ماذا» (opened_at أول فتح وحده، لا آخر ظهور ولا تدفق مشاهدات)، وعدالة الحمل،
 // وبنود صندوق «ينتظرني» للإدارة، وتصدير CSV. المصدر الواحد للخادم (panel-admin.ts) ولوحة الإدارة (CohortPanel.jsx وDecisionPanel).
+import { PANEL_ADVISORY_AR } from './labels.js';
 import { aggregate, callState, expectedLoad, panelCurrent, resolveChair, seatsLeft, settingsWarnings } from './panel.js';
 
 const HOUR = 3600000;
@@ -210,7 +211,7 @@ export function journeyPanelLine(p) {
   const live = (p.judges || []).filter((j) => j.status !== 'released');
   const parts = [`لجنة التحكيم: ${PANEL_STATE_AR[p.state] || p.state || '—'}`, `سلّم ${live.filter((j) => j.status === 'submitted').length} من ${live.length}`];
   const score = p.override?.score ?? p.result?.score;
-  if (score != null) parts.push(`الدرجة ${score}${p.override ? ' (تجاوز الإدارة)' : p.result && !p.result.published ? ' (مؤقتة)' : ''}`);
+  if (score != null) parts.push(`الدرجة ${score} ${PANEL_ADVISORY_AR.tag}${p.override ? ' (تجاوز الإدارة)' : p.result && !p.result.published ? ' (مؤقتة)' : ''}`);
   if (live.length) parts.push(`المحكّمون: ${live.map((j) => j.name).join('، ')}`);
   return parts.join(' · ');
 }
