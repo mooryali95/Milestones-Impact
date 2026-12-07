@@ -105,6 +105,12 @@ jobs:
       # حجر الاختبار المتذبذب بقرار المالك وأجل ≤ 14 يومًا (OPS-06): إدخال ناقص أو منتهي الأجل يحمّر الفحص
       - name: Quarantine entries are owner-approved and unexpired
         run: node scripts/ops/quarantine-guard.mjs
+      # T-31: لا يُسجَّل ترحيل مطبقًا في الطلب نفسه الذي يضيفه (scripts/db/manifest-guard.mjs). على طلب الدمج وحده مقارنًا بقاعدته
+      - name: No migration is recorded in the PR that adds it
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          node scripts/db/manifest-guard.mjs --base=FETCH_HEAD
       # يمسك المراجع غير المعرّفة — أخطاء تشغيلية لا يكشفها البناء.
       # النسخ المولّدة من shared/ (ومنها analytics.js في public/) يجب أن تطابق مصدرها — وإلا نُشرت نسخةٌ قديمة دون أن يلحظ أحد.
       - name: Generated files are in sync
@@ -510,10 +516,14 @@ jobs:
       - name: Pending migrations block deploy
         if: env.SUPABASE_ACCESS_TOKEN != ''
         run: node scripts/ops/pending-migrations.mjs
-      # السجل المودع scripts/db/applied-manifest.json يسجل كل ترحيل في المستودع مطبقًا، فلا يفترق المستودع عن السجل بصمت.
-      # ترحيل طُبّق ولم يُسجل: node scripts/db/applied-manifest.mjs --add <الاسم> في طلب دمج. قراءة فقط، بلا أسرار.
-      - name: Every repo migration is recorded as applied
+      # السجل المودع scripts/db/applied-manifest.json: الحاجب غير المسجل يُسقط النشر، والموسوم (tolerant أو deferred) يمر بتنبيه
+      # (T-31: قبله سقط نشر كل دمج يحمل ترحيلًا متسامحًا حتى يُدمج طلب تسجيل). القائمة كلها بصنفها تُطبع دائمًا. قراءة فقط، بلا أسرار.
+      - name: Every blocking repo migration is recorded as applied
         run: node scripts/db/unrecorded-migrations.mjs
+      # T-31: الترحيلات المعلقة (مطبّق غير مسجل، متسامح غير مطبّق، مؤجل) في ملخص كل تشغيل نشر، فلا تُنسى. تنبيه لا فشل
+      - name: Pending migrations list (record and apply reminders)
+        if: ${{ !cancelled() && env.SUPABASE_ACCESS_TOKEN != '' }}
+        run: node scripts/ops/migration-watch.mjs --report
       # ترحيل حاجب جديد منذ release طُبّق للتو: الكود القديم قد لا يعمل عليه، فلا تراجع آلي (ق5)
       - name: Is an automatic rollback safe?
         id: guard

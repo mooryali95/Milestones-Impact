@@ -73,6 +73,10 @@ jobs:
       - name: Check the live schedule and ledger (read only)
         if: env.MODE == 'check'
         run: node scripts/db/apply-migration.mjs --check
+      # T-31: القائمة كلها بصنفها: مطبّق غير مسجل، متسامح أو مؤجل غير مطبّق، حاجب غير مطبّق
+      - name: Pending migrations list (read only)
+        if: ${{ !cancelled() && env.MODE == 'check' }}
+        run: node scripts/ops/migration-watch.mjs --report
       # أسماء أسرار الدوال فقط (لا قيم)، ويفشل إن غاب سرّ يحتاجه الدخول بالرمز؛ يعمل ولو فشلت الخطوة السابقة
       - name: Function secrets the sign-in needs (names only)
         if: ${{ !cancelled() && env.MODE == 'check' }}
@@ -184,7 +188,8 @@ jobs:
           done
       - name: Apply in order
         run: node scripts/db/apply-migration.mjs $MIGRATIONS
-      # السير بصلاحية قراءة وحدها ولا يدفع إلى main، فيحسب السجل المحدث ويطلب إيداعه: بوابة النشر في ci.yml تقف حتى يُدمج
+      # السير بصلاحية قراءة وحدها ولا يدفع إلى main، فيحسب السجل المحدث ويطلب إيداعه. بوابة النشر في ci.yml تقف على الحاجب
+      # غير المسجل حتى يُدمج؛ والموسوم يمر بتنبيه (T-31)، ويُسجَّل في طلب الشفرة اللاحق أو طلب صغير، ويذكّر به migration-watch.mjs
       - name: Record the applied migrations (reminder)
         run: |
           node scripts/db/applied-manifest.mjs --add $MIGRATIONS
