@@ -181,7 +181,7 @@ test.describe('هاتف 390×844: الرجوع يغلق الورقة', () => {
     const before = page.url();
     await page.goBack();
     await expect(f).toBeHidden();
-    expect(page.url()).toBe(before);
+    await expect.poll(() => page.url()).toBe(before);
     await expect(page.locator('.la-org').first()).toBeVisible();
   });
   test('الرجوع مع تعديل يسأل، والإلغاء يبقي النموذج، والتأكيد يغلقه', async ({ page }) => {
@@ -291,7 +291,7 @@ test.describe('هاتف 390×844: التنقل', () => {
     await toggle.click();
     await expect(nav).toBeVisible();
     const groups = nav.locator('.la-tab-group');
-    expect(await groups.count()).toBeGreaterThan(1);
+    await expect.poll(async () => await groups.count()).toBeGreaterThan(1);
     const nb = await nav.boundingBox();
     expect(nb.x + nb.width).toBeLessThanOrEqual(390);
     expect(await nav.evaluate((n) => n.scrollWidth <= n.clientWidth + 1)).toBe(true);
@@ -299,7 +299,7 @@ test.describe('هاتف 390×844: التنقل', () => {
     await nav.getByRole('button', { name: 'المشاركون' }).click();
     await expect(nav).toBeHidden();
     await expect(toggle).toContainText('المشاركون');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   });
 });
 
@@ -319,7 +319,7 @@ test.describe('هاتف 390×844 بلا علم: الواجهة القديمة', 
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test('لا زر «كل السياقات» ولا «الأقسام» ولا «تحرير» ظاهر، والنموذج بترتيبه بلا طي', async ({ page }) => {
     await openOrg(page);
-    expect(await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBeNull();
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBeNull();
     const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
     await expect(f).toBeVisible();
     await expect.poll(async () => (await f.locator('.of-body > .of-sec h4').allTextContents()).slice(0, 2)).toEqual(['بيانات الجهة', 'الهوية']);
@@ -333,14 +333,14 @@ test.describe('هاتف 390×844 بلا علم: الواجهة القديمة', 
     await expect(page.locator('.la-nav-toggle')).toHaveCount(0);
     await expect(page.locator('.la-org-edit')).toHaveCount(0);
     await expect(page.getByRole('navigation', { name: 'أقسام تطبيق القادة' })).toBeVisible();
-    expect(await page.locator('.ctx-bar .ctx-tab:visible').count()).toBe(7);
+    await expect.poll(async () => await page.locator('.ctx-bar .ctx-tab:visible').count()).toBe(7);
     // تباين التلميح القديم باقٍ بلا علم
     const [light, base] = await page.evaluate(() => { const cs = getComputedStyle(document.body); return [cs.getPropertyValue('--ink-light').trim(), cs.getPropertyValue('--brand-muted-light').trim()]; });
     expect(light).toBe(base);
   });
   test('الإعدادات نافذة عائمة كما كانت، لا ورقة بملء الشاشة', async ({ page }) => {
     const d = await openSettings(page);
-    expect(await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBeNull();
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBeNull();
     const box = await d.boundingBox();
     expect(box.width).toBeLessThan(390);
     expect(box.height).toBeLessThan(844);

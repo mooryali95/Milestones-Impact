@@ -75,7 +75,7 @@ test('على الجوال نسخة الهاتف، وبعد تقاعد البطا
   await expect(link).toHaveAttribute('href', '/media/initiative-guide-mobile-v1.pdf');
   // هدف لمس كامل، ولا تمرير أفقي
   expect(Math.round((await link.boundingBox()).height)).toBeGreaterThanOrEqual(44);   // التقريب: دخول الصفحة المتحرك يعطي كسرًا مثل 43.99999
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
 test('مستوى غير التأسيسي في أي إطار لا يرى الرابط', async ({ page }) => {

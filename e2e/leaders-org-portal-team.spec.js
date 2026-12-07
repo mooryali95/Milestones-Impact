@@ -41,7 +41,7 @@ for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 90
     await expect(sec).toContainText('منى ح.، سعد ك.');
     await expect(sec).toContainText('للتواصل مع الفريق: إدارة البرنامج.');
     await expect(sec).not.toContainText('@');
-    expect(await sec.locator('a[href^="mailto:"], a[href^="tel:"]').count()).toBe(0);
+    await expect.poll(async () => await sec.locator('a[href^="mailto:"], a[href^="tel:"]').count()).toBe(0);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(1);
   });

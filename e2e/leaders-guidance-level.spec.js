@@ -77,7 +77,7 @@ test('التأسيسي بسبب البُعد: سطر التفسير مرة، و�
   await expect(why).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'مختصر', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('method-ref')).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('mi_leaders_guidance'))).toBe('brief');
+  await expect.poll(async () => await page.evaluate(() => localStorage.getItem('mi_leaders_guidance'))).toBe('brief');
   await page.getByRole('button', { name: 'كامل', exact: true }).click();
   await expect(page.getByTestId('method-ref')).toHaveCount(0);
   await page.reload();

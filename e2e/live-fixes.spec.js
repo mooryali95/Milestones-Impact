@@ -78,7 +78,7 @@ test('رابط بريد الأمان /?tab=profile يفتح الملف مباش�
   await page.goto(`${APP}?tab=profile`);
   await expect(page.getByRole('heading', { name: 'ملفي الشخصي' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'الدخول بالبصمة', level: 2 })).toBeVisible();
-  expect(new URL(page.url()).search).toBe('');
+  await expect.poll(() => new URL(page.url()).search).toBe('');
 });
 
 test('رأس خطوات البداية: مدة القياس من مرحلته في الرحلة، والعدّاد واحد', async ({ page }) => {

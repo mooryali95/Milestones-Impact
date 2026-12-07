@@ -152,5 +152,5 @@ test('الخروج يمسح الجلسة', async ({ page }) => {
   await signIn(page);
   await page.getByRole('button', { name: 'خروج' }).click();
   await expect(page.getByLabel('البريد الإلكتروني')).toBeVisible();
-  expect(await page.evaluate(() => sessionStorage.getItem('mi_admin_v3'))).toBeNull();
+  await expect.poll(async () => await page.evaluate(() => sessionStorage.getItem('mi_admin_v3'))).toBeNull();
 });

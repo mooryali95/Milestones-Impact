@@ -110,7 +110,7 @@ test('مسح رمز الحضور يسجل الحضور', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'سُجل حضورك' })).toBeVisible();
   await expect(page.getByText('اليوم الثاني: Impact', { exact: false })).toBeVisible();
   expect(calls.find((c) => c.action === 'workshop.checkin').t).toBe('abc.123.def');
-  expect(new URL(page.url()).search).toBe('');
+  await expect.poll(() => new URL(page.url()).search).toBe('');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/checkin-mobile.png` });
   await page.getByRole('button', { name: '→ رحلتي' }).click();
   await expect(page.getByText('مراحل الرحلة')).toBeVisible();

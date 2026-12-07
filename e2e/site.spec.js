@@ -212,7 +212,7 @@ test('الخطوط مستضافة ذاتيًا: لا طلبات إلى Google Fo
   page.on('request', (r) => { if (/fonts\.(googleapis|gstatic)\.com/.test(r.url())) external.push(r.url()); });
   for (const path of ['/', '/governance/']) {
     await page.goto(BASE + path, { waitUntil: 'networkidle' });
-    expect(await page.evaluate(() => document.fonts.check('700 16px "Noto Kufi Arabic"', 'مرحبا'))).toBe(true);
+    await expect.poll(async () => await page.evaluate(() => document.fonts.check('700 16px "Noto Kufi Arabic"', 'مرحبا'))).toBe(true);
   }
   expect(external).toEqual([]);
 });
@@ -324,14 +324,14 @@ test('درج الجوال: مغلقًا خارج ترتيب Tab، ومفتوحً
   await expect(drawer).toHaveAttribute('aria-hidden', 'true');
   await burger.focus();
   await page.keyboard.press('Tab');
-  expect(await page.evaluate(() => !!document.activeElement?.closest('#mobileDrawer'))).toBe(false);
+  await expect.poll(async () => await page.evaluate(() => !!document.activeElement?.closest('#mobileDrawer'))).toBe(false);
 
   await burger.click();
   await expect(burger).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('#drawerCloseBtn')).toBeFocused();
   for (let i = 0; i < 12; i++) {
     await page.keyboard.press('Tab');
-    expect(await page.evaluate(() => !!document.activeElement?.closest('#mobileDrawer'))).toBe(true);
+    await expect.poll(async () => await page.evaluate(() => !!document.activeElement?.closest('#mobileDrawer'))).toBe(true);
   }
   await page.keyboard.press('Escape');
   await expect(burger).toHaveAttribute('aria-expanded', 'false');

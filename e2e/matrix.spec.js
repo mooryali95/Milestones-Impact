@@ -151,7 +151,7 @@ test('تحديد موعد عملية بلوحة المفاتيح وحدها: م�
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  expect(await page.evaluate(() => document.activeElement.getAttribute('role'))).toBe('dialog');
+  await expect.poll(async () => await page.evaluate(() => document.activeElement.getAttribute('role'))).toBe('dialog');
 
   await tabUntil((f) => f.type === 'date');
   await page.locator(':focus').fill('2099-03-15');
@@ -195,7 +195,7 @@ test('الرابط المشترَك إلى تبويب يُفتح عليه، وا
   await expect(page.locator('.tab.on')).toHaveText('الجدول');
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/schedule');
   // مدخلان فقط: الصفحة السابقة والرابط — لا مدخل زائد لتبويبٍ لم يُزَر
-  expect(await page.evaluate(() => history.length)).toBe(2);
+  await expect.poll(async () => await page.evaluate(() => history.length)).toBe(2);
 
   await page.goBack();
   await expect(page).toHaveURL('about:blank');

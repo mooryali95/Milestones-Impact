@@ -117,7 +117,7 @@ test('المقيّم على الجوال: الدليل والنموذج بلوح
   await page.getByRole('radio', { name: 'شهريًا' }).focus();
   await page.keyboard.press('Space');
   await expect(page.getByRole('radio', { name: 'شهريًا' })).toHaveAttribute('aria-checked', 'true');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
 
 test('الإدارة: تقرير الأثر قبل وبعد', async ({ page }) => {

@@ -169,5 +169,5 @@ test('أعمدة المشاركين: الجهة والمسار تختفيان د
   const cell = table(page).locator('tbody tr').first().locator('td[data-label="الجهة"]');
   await expect(cell).toBeVisible();
   await expect(name).not.toHaveCSS('position', 'sticky');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });

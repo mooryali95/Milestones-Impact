@@ -62,7 +62,7 @@ test('البوابة تفشل 10 ثوانٍ عند الفتح ثم تعود: ل�
   await journeyShown(page);
   expect(state.failed).toBeGreaterThan(1);
   expect(Date.now() - t0).toBeGreaterThanOrEqual(10_000);
-  expect(await page.evaluate(() => window.__seen)).toEqual({ error: false, reconnect: false });
+  await expect.poll(async () => await page.evaluate(() => window.__seen)).toEqual({ error: false, reconnect: false });
   await expect(page.getByText('تعذّر الاتصال')).toHaveCount(0);
   expect(await token(page)).toBe(TOKEN);
 });

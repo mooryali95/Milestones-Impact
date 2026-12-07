@@ -79,7 +79,7 @@ test('القادة: إن بقي 404 بعد إعادة التحميل التلق�
   await alert.getByRole('button', { name: 'تحديث كامل' }).click();
   await expect(page.getByText('رقمنة خدمات المستفيدين').first()).toBeVisible();
   expect(state.healed).toBe(true);
-  expect(new URL(page.url()).searchParams.has('mi_fresh')).toBe(true);
+  await expect.poll(() => new URL(page.url()).searchParams.has('mi_fresh')).toBe(true);
   await expect(nav.getByRole('button', { name: 'مبادرتي' })).toHaveAttribute('aria-current', 'page');
   // حدث القياس من الصفحة السابقة يُرسل بعد الفتح، بفعل يسمّي القسم
   await expect.poll(() => state.events.filter((e) => e.kind === 'chunk').map((e) => e.act), { timeout: 8000 }).toContain('lazy.capstone');

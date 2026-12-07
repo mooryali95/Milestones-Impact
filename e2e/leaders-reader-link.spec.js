@@ -50,8 +50,8 @@ for (const width of [390, 1440]) {
     // النسخ: الرابط الكامل للباب، ويقول السطر إنه لمن له وصول وحده
     await page.getByRole('button', { name: 'انسخ رابط الباب' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'نُسخ رابط الباب' })).toContainText('يفتحه من له وصول إلى الكتاب وحده');
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${PORTAL}#ch=milestone.ka2`);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    await expect.poll(async () => await page.evaluate(() => navigator.clipboard.readText())).toBe(`${PORTAL}#ch=milestone.ka2`);
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await shot(page, 'reader-link');
     // التالي يكتب الباب الجديد في العنوان، والرجوع يعيد السابق، والتقدم يعيد التالي
     await page.getByRole('navigation', { name: 'التنقل بين الأبواب' }).getByRole('button', { name: /التالي/ }).click();
@@ -114,7 +114,7 @@ test('اللوحة: ‎#/leaders/book?ch=…‎ يفتح الباب، والنس
   await page.reload();
   await expect(title(page)).toHaveText('تمهيد الأثر');
   await page.getByRole('button', { name: 'انسخ رابط الباب' }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${ADMIN}#/leaders/book?ch=impact.kb1`);
+  await expect.poll(async () => await page.evaluate(() => navigator.clipboard.readText())).toBe(`${ADMIN}#/leaders/book?ch=impact.kb1`);
   await page.getByRole('navigation', { name: 'التنقل بين الأبواب' }).getByRole('button', { name: /السابق/ }).click();
   await expect(title(page)).toHaveText('خاتمة المعالم');
   expect(await hashOf(page)).toBe('#/leaders/book?ch=milestone.ka2');
@@ -136,6 +136,6 @@ test('منطقة إعلان النسخ ثابتة قبل الضغط، وإن ت�
   const st = page.locator('p.mb-copied[role="status"]');
   await expect(st).toContainText('انسخ الرابط:');
   await expect(st.locator('bdi[dir="ltr"]')).toHaveText(`${PORTAL}#ch=milestone.ka2`);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await shot(page, 'reader-link-fallback');
 });

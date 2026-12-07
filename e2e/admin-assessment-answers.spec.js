@@ -52,7 +52,7 @@ test('إجابات القياس (الحاسوب): تُحمَّل عند الطل
   await expect(d).toBeVisible();
   await expect(d).toBeFocused();
   expect(calls.filter((c) => c.action === 'admin.assessment-answers')).toEqual([{ action: 'admin.assessment-answers', token: 't', participant_id: participant.id }]);
-  expect(page.url()).toContain('answers=all');
+  await expect.poll(() => page.url()).toContain('answers=all');
   // الرأس: القياس والمدة التقديرية وحدودها
   await expect(d.getByLabel('القياس')).toHaveValue('a1');
   await expect(d).toContainText('الأزمنة تقديرية من وقت حفظ كل إجابة، ولا تدخل في احتساب المستوى.');
@@ -92,7 +92,7 @@ test('إجابات القياس (الحاسوب): تُحمَّل عند الطل
   await page.keyboard.press('Escape');
   await expect(d).toHaveCount(0);
   await expect(opener).toBeFocused();
-  expect(page.url()).not.toContain('answers=');
+  await expect.poll(() => page.url()).not.toContain('answers=');
 });
 
 test('إجابات القياس بلوحة المفاتيح: Tab يدور داخل اللوحة، واختيار القياس البعدي يطلبه بمعرّفه', async ({ page }) => {
@@ -116,7 +116,7 @@ test('«عرض إجابات هذا البُعد» يفتحها على البُع
   await page.locator('#lc-det-impact').getByRole('button', { name: 'عرض إجابات هذا البُعد ←' }).click();
   await expect(dialog(page).getByLabel('البُعد')).toHaveValue('impact');
   await expect(dialog(page).getByRole('button', { name: /إدارة المشروعات ·/ })).toHaveCount(0);
-  expect(page.url()).toContain('answers=impact');
+  await expect.poll(() => page.url()).toContain('answers=impact');
   // رابط منسوخ يفتح اللوحة على البُعد نفسه
   await page.reload();
   await expect(dialog(page)).toBeVisible();

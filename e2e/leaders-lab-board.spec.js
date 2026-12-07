@@ -72,7 +72,7 @@ test('التأسيسي على جوال 390px: صف التكامل محلول، �
   await expect(planScope).toHaveAccessibleName(/1 من 4/);
   await expect(tray(page).getByRole('button')).toHaveCount(41);
   // لا تمرير أفقي للصفحة على الجوال، والصينية الثابتة فوق شريط التنقل السفلي لا تحته
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   const trayBox = await page.locator('.lb-trayzone').boundingBox();
   const barBox = await page.locator('.tabbar').boundingBox();
   expect(trayBox.y + trayBox.height).toBeLessThanOrEqual(barBox.y + 1);
