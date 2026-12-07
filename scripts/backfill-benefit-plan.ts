@@ -20,10 +20,10 @@ if (!dry && !args.has('--confirm')) {
   Deno.exit(2);
 }
 const LIMIT = 500;
-const T = await import('../supabase/functions/leaders-api/tracking.ts');
 if (quiet) {
-  const { quietReport } = await import('./backfill-benefit-plan-output.js');
   try {
+    const T = await import('../supabase/functions/leaders-api/tracking.ts');
+    const { quietReport } = await import('./backfill-benefit-plan-output.js');
     const r: any = await T.pinBenefitPlans({ dry: true, limit: LIMIT });
     for (const line of quietReport(r, LIMIT)) console.log(line);
     Deno.exit(0);
@@ -32,6 +32,7 @@ if (quiet) {
     Deno.exit(1);
   }
 }
+const T = await import('../supabase/functions/leaders-api/tracking.ts');
 try {
   const r: any = await T.pinBenefitPlans({ dry, limit: LIMIT, log: (s: string) => console.log(s) });
   console.log(JSON.stringify(r, null, 2));

@@ -36,5 +36,5 @@ jobs:
           DENO_NO_PACKAGE_JSON: '1'
         run: |
           set -o pipefail
-          deno run --allow-env --allow-net --allow-read ../../scripts/backfill-benefit-plan.ts --dry-run --quiet | tee out.txt
+          deno run --lock=deno.lock --frozen --node-modules-dir=none --allow-env --allow-net --allow-read ../../scripts/backfill-benefit-plan.ts --dry-run --quiet | tee out.txt
           grep '^الفئات:' out.txt >> "$GITHUB_STEP_SUMMARY"

@@ -43,6 +43,7 @@ describe('سير العدّ اليدوي', () => {
     expect(src).not.toContain('${{ inputs.');
     expect(cmd).toContain('backfill-benefit-plan.ts --dry-run --quiet');
     expect(cmd).not.toContain('|| true');
+    expect(cmd).toContain('deno run --lock=deno.lock --frozen --node-modules-dir=none ');
   });
   it('بيئة prod-tour وصلاحية قراءة ومن main وحده', () => {
     expect(job.environment).toBe('prod-tour');
@@ -59,8 +60,14 @@ describe('--quiet مقصور على --dry-run', () => {
   it.skipIf(!has)('يرفض --quiet مع --confirm أو بدون --dry-run', () => {
     for (const a of [['--quiet', '--confirm'], ['--quiet'], ['--dry-run', '--quiet', '--confirm']]) {
       const r = run(...a);
-      expect(r.status).not.toBe(0);
+      expect(r.status).toBe(2);
       expect(r.stderr).toContain('--quiet');
     }
+  });
+  it.skipIf(!has)('فشل التحميل في --quiet يطبع «فشلت التعبئة» وحدها بلا أثر خطأ', () => {
+    const r = run('--dry-run', '--quiet');
+    expect(r.status).toBe(1);
+    expect(r.stderr.trim()).toBe('فشلت التعبئة');
+    expect(r.stdout.trim()).toBe('');
   });
 });
