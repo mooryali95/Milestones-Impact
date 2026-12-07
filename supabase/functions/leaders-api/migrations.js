@@ -273,6 +273,7 @@ export const MIGRATIONS = [
   '20261207100000_site_analytics_crawl_daily',
   '20261207100100_admin_totp_secret_vault',
   '20261207110000_leaders_panel_rows_append_only',
+  '20261207120000_leaders_certificate_decision_pass_floor',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -453,4 +454,5 @@ export const MIGRATION_GATES = {
   '20261207100000_site_analytics_crawl_daily': ["tolerant", "جدول ودالتان جديدتان لا يقرؤهما الكود القائم؛ admin.visits يتجاهل غياب analytics_crawl_report (crawl: null)، وسير crawl-daily يفشل وحده بلا أثر حتى يُطبق"],
   '20261207100100_admin_totp_secret_vault': ["tolerant", "admin-api يقرأ سر تطبيق المصادقة ويكتبه عبر totp_secret_get وtotp_secret_set، وإن لم توجدا"],
   '20261207110000_leaders_panel_rows_append_only': ["tolerant", "الدالة لا تحذف صف لجنة أبدًا (حذفها الوحيد صف رأي ثانٍ في capstone-second.ts:286)، فتعمل قبل الترحيل وبعده"],
+  '20261207120000_leaders_certificate_decision_pass_floor': ["tolerant", "لا شفرة تقرأ العمود ولا تكتبه في هذا الطلب؛ وطلب الشفرة اللاحق (P-04) يكتبه متحملًا غيابه (إعادة الإدراج بدونه)"],
 };
