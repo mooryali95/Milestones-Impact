@@ -133,6 +133,24 @@ create table if not exists leaders.agent_spend_daily (
   constraint agent_spend_daily_pkey PRIMARY KEY (day)
 );
 
+create table if not exists leaders.agreement_confirmations (
+  participant_id uuid not null,
+  submission_id uuid not null,
+  manager_name text,
+  manager_email text,
+  token_hash text,
+  sent_count smallint default 0 not null,
+  sent_at timestamp with time zone,
+  expires_at timestamp with time zone,
+  confirmed_at timestamp with time zone,
+  created_at timestamp with time zone default now() not null,
+  constraint agreement_confirmations_manager_email_check CHECK (((manager_email IS NULL) OR (char_length(manager_email) <= 254))),
+  constraint agreement_confirmations_manager_name_check CHECK (((manager_name IS NULL) OR (char_length(manager_name) <= 120))),
+  constraint agreement_confirmations_sent_count_check CHECK (((sent_count >= 0) AND (sent_count <= 2))),
+  constraint agreement_confirmations_pkey PRIMARY KEY (participant_id),
+  constraint agreement_confirmations_token_hash_key UNIQUE (token_hash)
+);
+
 create table if not exists leaders.app_settings (
   key text not null,
   value jsonb default '{}'::jsonb not null,
@@ -3422,6 +3440,14 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.agreement_confirmations add constraint agreement_confirmations_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  alter table leaders.agreement_confirmations add constraint agreement_confirmations_submission_id_fkey FOREIGN KEY (submission_id) REFERENCES leaders.model_submissions(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.assessment_answers add constraint assessment_answers_assessment_id_fkey FOREIGN KEY (assessment_id) REFERENCES leaders.assessments(id) ON DELETE CASCADE;
 exception when duplicate_object then null; end $$;
 
@@ -4901,6 +4927,8 @@ alter table leaders.agent_eval_runs enable row level security;
 alter table leaders.agent_settings enable row level security;
 
 alter table leaders.agent_spend_daily enable row level security;
+
+alter table leaders.agreement_confirmations enable row level security;
 
 alter table leaders.app_settings enable row level security;
 
@@ -8659,30 +8687,23 @@ revoke all on function leaders.apply_stage_move(p_participant uuid, p_program uu
 grant execute on function leaders.apply_stage_move(p_participant uuid, p_program uuid, p_clears text[], p_writes jsonb, p_note text, p_by text) to service_role;
 
 revoke all on function leaders.audit_append_only() from public, anon, authenticated, service_role;
-grant execute on function leaders.audit_append_only() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.audit_no_truncate() from public, anon, authenticated, service_role;
-grant execute on function leaders.audit_no_truncate() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.book_proposals_save(p_module uuid, p_author_ref text, p_author_name text, p_rows jsonb, p_now timestamp with time zone) from public, anon, authenticated, service_role;
 grant execute on function leaders.book_proposals_save(p_module uuid, p_author_ref text, p_author_name text, p_rows jsonb, p_now timestamp with time zone) to service_role;
 
 revoke all on function leaders.capstone_assessments_append_only() from public, anon, authenticated, service_role;
-grant execute on function leaders.capstone_assessments_append_only() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.capstone_assessments_panel_guard() from public, anon, authenticated, service_role;
-grant execute on function leaders.capstone_assessments_panel_guard() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.capstone_change_requests_guard() from public, anon, authenticated, service_role;
-grant execute on function leaders.capstone_change_requests_guard() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.certificate_decision_log_append_only() from public, anon, authenticated, service_role;
-grant execute on function leaders.certificate_decision_log_append_only() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.cohort_release_pinned() from public, anon, authenticated, service_role;
 
 revoke all on function leaders.cohort_version_pinned() from public, anon, authenticated, service_role;
-grant execute on function leaders.cohort_version_pinned() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.cohorts_org_default_advisor() from public, anon, authenticated, service_role;
 
@@ -8691,7 +8712,6 @@ revoke all on function leaders.consent_events_frozen() from public, anon, authen
 revoke all on function leaders.content_ledger_frozen() from public, anon, authenticated, service_role;
 
 revoke all on function leaders.content_provenance() from public, anon, authenticated, service_role;
-grant execute on function leaders.content_provenance() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.cron_job_status(p_name text) from public, anon, authenticated, service_role;
 grant execute on function leaders.cron_job_status(p_name text) to service_role;
@@ -8789,7 +8809,6 @@ revoke all on function leaders.place_participant(p_participant uuid, p_source te
 grant execute on function leaders.place_participant(p_participant uuid, p_source text, p_wanted uuid, p_actor text) to service_role;
 
 revoke all on function leaders.program_version_frozen() from public, anon, authenticated, service_role;
-grant execute on function leaders.program_version_frozen() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.redeem_and_link_sponsor_code(p_code text, p_participant uuid, p_now timestamp with time zone) from public, anon, authenticated, service_role;
 grant execute on function leaders.redeem_and_link_sponsor_code(p_code text, p_participant uuid, p_now timestamp with time zone) to service_role;
@@ -8801,10 +8820,8 @@ revoke all on function leaders.settle_payment(p_id uuid, p_patch jsonb) from pub
 grant execute on function leaders.settle_payment(p_id uuid, p_patch jsonb) to service_role;
 
 revoke all on function leaders.sync_org_name_to_participants() from public, anon, authenticated, service_role;
-grant execute on function leaders.sync_org_name_to_participants() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.sync_participant_org_name() from public, anon, authenticated, service_role;
-grant execute on function leaders.sync_participant_org_name() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.touch_updated_at() from public, anon, authenticated, service_role;
 
@@ -8827,7 +8844,7 @@ revoke all on function public.admin_step_up_consume(p_session_hash text, p_admin
 grant execute on function public.admin_step_up_consume(p_session_hash text, p_admin uuid, p_purpose text) to service_role;
 
 revoke all on function public.analytics_channel(p_referrer text, p_source text, p_medium text, p_click text) from public, anon, authenticated, service_role;
-grant execute on function public.analytics_channel(p_referrer text, p_source text, p_medium text, p_click text) to anon, authenticated, service_role;
+grant execute on function public.analytics_channel(p_referrer text, p_source text, p_medium text, p_click text) to service_role;
 
 revoke all on function public.analytics_crawl_put(p_day date, p_rows jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.analytics_crawl_put(p_day date, p_rows jsonb) to service_role;
@@ -8860,6 +8877,7 @@ revoke all on function public.analytics_sources(p_from timestamp with time zone,
 grant execute on function public.analytics_sources(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) to service_role;
 
 revoke all on function public.contact_requests_guard() from public, anon, authenticated, service_role;
+grant execute on function public.contact_requests_guard() to service_role;
 
 revoke all on function public.eco_admin_overview() from public, anon, authenticated, service_role;
 grant execute on function public.eco_admin_overview() to service_role;
@@ -8910,8 +8928,10 @@ revoke all on function public.eco_planner_origin_guard() from public, anon, auth
 grant execute on function public.eco_planner_origin_guard() to service_role;
 
 revoke all on function public.eco_planner_project_limit() from public, anon, authenticated, service_role;
+grant execute on function public.eco_planner_project_limit() to service_role;
 
 revoke all on function public.eco_planner_trial_approve() from public, anon, authenticated, service_role;
+grant execute on function public.eco_planner_trial_approve() to service_role;
 
 revoke all on function public.eco_project_limit(p_email text, p_app text) from public, anon, authenticated, service_role;
 grant execute on function public.eco_project_limit(p_email text, p_app text) to service_role;
@@ -8926,6 +8946,7 @@ revoke all on function public.eco_request_upgrade(p_app text) from public, anon,
 grant execute on function public.eco_request_upgrade(p_app text) to authenticated, service_role;
 
 revoke all on function public.eco_sspdf_project_limit() from public, anon, authenticated, service_role;
+grant execute on function public.eco_sspdf_project_limit() to service_role;
 
 revoke all on function public.eco_ticket_issue(p_email text, p_app text, p_hash text, p_entitled boolean) from public, anon, authenticated, service_role;
 grant execute on function public.eco_ticket_issue(p_email text, p_app text, p_hash text, p_entitled boolean) to service_role;
@@ -8943,12 +8964,16 @@ revoke all on function public.eco_upgrades_admin() from public, anon, authentica
 grant execute on function public.eco_upgrades_admin() to service_role;
 
 revoke all on function public.get_my_admin_role() from public, anon, authenticated, service_role;
+grant execute on function public.get_my_admin_role() to service_role;
 
 revoke all on function public.has_permission(p_system text, p_permission text) from public, anon, authenticated, service_role;
+grant execute on function public.has_permission(p_system text, p_permission text) to service_role;
 
 revoke all on function public.page_views_channel() from public, anon, authenticated, service_role;
+grant execute on function public.page_views_channel() to service_role;
 
 revoke all on function public.page_views_guard() from public, anon, authenticated, service_role;
+grant execute on function public.page_views_guard() to service_role;
 
 revoke all on function public.planner_can_read_project(pid text, uid uuid) from public, anon, authenticated, service_role;
 grant execute on function public.planner_can_read_project(pid text, uid uuid) to authenticated, service_role;
@@ -8957,7 +8982,7 @@ revoke all on function public.planner_check_otp_rate(check_email text) from publ
 grant execute on function public.planner_check_otp_rate(check_email text) to service_role;
 
 revoke all on function public.planner_guard_owner() from public, anon, authenticated, service_role;
-grant execute on function public.planner_guard_owner() to public, anon, authenticated, service_role;
+grant execute on function public.planner_guard_owner() to anon, authenticated, service_role;
 
 revoke all on function public.planner_handle_new_user() from public, anon, authenticated, service_role;
 grant execute on function public.planner_handle_new_user() to service_role;
@@ -8981,7 +9006,7 @@ revoke all on function public.planner_log_otp_attempt(log_email text, was_succes
 grant execute on function public.planner_log_otp_attempt(log_email text, was_success boolean) to service_role;
 
 revoke all on function public.planner_lookup_user_by_email(lookup_email text) from public, anon, authenticated, service_role;
-grant execute on function public.planner_lookup_user_by_email(lookup_email text) to authenticated;
+grant execute on function public.planner_lookup_user_by_email(lookup_email text) to authenticated, service_role;
 
 revoke all on function public.planner_notify_workbench() from public, anon, authenticated, service_role;
 grant execute on function public.planner_notify_workbench() to service_role;
@@ -9029,6 +9054,9 @@ grant select, insert, update, delete, truncate, references, trigger on table lea
 
 revoke all on table leaders.agent_spend_daily from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.agent_spend_daily to service_role;
+
+revoke all on table leaders.agreement_confirmations from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.agreement_confirmations to service_role;
 
 revoke all on table leaders.app_settings from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.app_settings to service_role;
@@ -9120,6 +9148,7 @@ revoke all on table leaders.cohort_groups from public, anon, authenticated, serv
 grant select, insert, update, delete, truncate, references, trigger on table leaders.cohort_groups to service_role;
 
 revoke all on table leaders.cohort_panels from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.cohort_panels to service_role;
 
 revoke all on table leaders.cohort_placements from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.cohort_placements to service_role;
@@ -9302,8 +9331,10 @@ revoke all on table leaders.organizations from public, anon, authenticated, serv
 grant select, insert, update, delete, truncate, references, trigger on table leaders.organizations to service_role;
 
 revoke all on table leaders.panel_assignments from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.panel_assignments to service_role;
 
 revoke all on table leaders.panel_members from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table leaders.panel_members to service_role;
 
 revoke all on table leaders.participant_emails from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.participant_emails to service_role;

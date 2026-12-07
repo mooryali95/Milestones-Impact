@@ -17,10 +17,21 @@ describe('مقارن اللقطة (OPS-04)', () => {
     const txt = formatDiff(d);
     expect(txt).toContain('revoke all on function public.f()');
     expect(txt).toContain('في الحية وحدها');
+    // سطر المنحة نفسه في السجل، لا اسم الكتلة وحده، فتُعتمد قيمة الحية دون تشغيل بالرمز
+    expect(txt).toContain('grant execute on function public.f() to anon, authenticated, service_role;');
+    expect(txt).toContain('grant execute on function public.f() to service_role;');
   });
   it('جدول أُضيف يدويًا في الحية يظهر وحده', () => {
     const d = diffSnapshots(base, `${base}\ncreate table if not exists public.manual (id int);\n`);
     expect(d.onlyCommitted).toEqual([]);
     expect(d.onlyLive[0]).toContain('public.manual');
+  });
+  it('جسم دالة غيّر في الحية لا يُطبع في السجل العلني: أول سطر وحده', () => {
+    const fnA = "CREATE OR REPLACE FUNCTION public.hook()\n RETURNS void\n LANGUAGE sql\nAS $function$ select 1 $function$;";
+    const fnB = "CREATE OR REPLACE FUNCTION public.hook()\n RETURNS void\n LANGUAGE sql\nAS $function$ select net.http_post('https://x', headers => '{\"Authorization\": \"Bearer SECRET123\"}') $function$;";
+    const txt = formatDiff(diffSnapshots(`${base}\n${fnA}\n`, `${base}\n${fnB}\n`));
+    expect(txt).toContain('CREATE OR REPLACE FUNCTION public.hook()');
+    expect(txt).not.toContain('SECRET123');
+    expect(txt).not.toContain('RETURNS void');
   });
 });
