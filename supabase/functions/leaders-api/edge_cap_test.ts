@@ -66,7 +66,7 @@ Deno.test('edge_cap: over_cap في الساعة الأخيرة ينبّه مرة
       assertEquals(w.alerts, ['edge_cap:2031-01-01']);
       const rej = w.reads.find((x) => x.table === 'analytics_rejections')!.ops;
       assertEquals(has(rej, 'eq', 'reason', 'over_cap'), true);
-      assertEquals(arg(rej, 'gte', 1), new Date(at('2031-01-01') - 36e5).toISOString());
+      assertEquals(arg(rej, 'gte', 1), new Date(at('2031-01-01') - 65 * 6e4).toISOString());
       // لا بريد مشارك في أي حمولة
       assertEquals(JSON.stringify(calls).includes('@example.org'), false);
     });
@@ -132,4 +132,15 @@ Deno.test('تعذّر القراءة لا يرمي من المسح ولا ينب
 Deno.test('المسح الساعي يستدعي edgeCapAlert بحارسه', async () => {
   const src = await Deno.readTextFile(new URL('./index.ts', import.meta.url));
   assertEquals(/edge_cap: await \(await import\('\.\/edge-cap\.ts'\)\)\.edgeCapAlert\(\)\.catch\(/.test(src), true);
+});
+
+Deno.test('edge_cap: رفض كُتب في دقيقة المسح السابق بعد قراءته لا يسقط بين مسحين (نافذة من رأس الدقيقة)', async () => {
+  const w = world({ overCap: [] });
+  try {
+    // مسح عند 10:17:02 ثم صفوف رفض في الدقيقة 10:17، والمسح التالي عند 11:17:02 يجب أن يقرأ صف 10:17:00
+    const now = Date.parse('2026-01-09T11:17:02Z');
+    await withFetch(async () => { await edgeCapAlert(now); });
+    const gte = w.reads.find((r) => r.table === 'analytics_rejections')!.ops.find((o) => o.k === 'gte')!.args[1] as string;
+    assertEquals(Date.parse(gte) <= Date.parse('2026-01-09T10:17:00Z'), true, `نافذة الساعة تبدأ ${gte}`);
+  } finally { w.restore(); }
 });
