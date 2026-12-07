@@ -17,6 +17,8 @@ const T = await import('../supabase/functions/leaders-api/tracking.ts');
 try {
   const r: any = await T.pinBenefitPlans({ dry, limit: 500, log: (s: string) => console.log(s) });
   console.log(JSON.stringify(r, null, 2));
+  console.log(`الفئات: مطابقة ${r.kinds.match} · قيم وحدها ${r.kinds.values} (منها ${r.valuesConfirmed} أكّد راعيها مراجعة بعد التحديث) · بنية ${r.kinds.structure} · تعذرت قراءتها ${r.failed}`);
+  if (r.failed) console.log(`${r.failed} مبادرة لم يُثبّت لها شيء لعطل في القراءة: أعد التشغيل بعد زواله`);
   if (!dry && r.candidates > r.pinned) console.log(`بقي ${r.candidates - r.pinned} مرشحًا: أعد التشغيل بـ --confirm حتى يصير العدد صفرًا`);
   Deno.exit(0);
 } catch (e) {

@@ -258,18 +258,36 @@ export async function reminders() {
 // إن تعذّرت (لا نسخة، أو جدول غائب، أو أعمدة لا تتسع) فمن اللقطة الحالية، origin = rebuilt.
 // dry: يعدّ ويطبع الفرق بين المعتمد الأول واللقطة الحالية (ما سيتغير على الشاشة بعد التبديل) ولا يكتب.
 // آمن التكرار: لا يمس صفًا له خطة، والكتابة مشروطة بأن العمود ما زال فارغًا
+// الفئات (تقرير التجربة، قرار اللجنة 2026-12-06): match لا فرق، values خط الأساس أو المستهدف وحده،
+// structure منفعة أضيفت أو حُذفت أو تغير اسمها. وللقيم: كم مبادرة أكّد راعيها مراجعة بعد أول تحديث مقبول،
+// أي أكّد أرقامًا قيست على القيم الجديدة. عطل أي قراءة يوقف المبادرة ويعدّها في failed، ولا يُثبّت لها شيء.
+export function benefitDiffKind(from: any[], to: any[]): 'match' | 'values' | 'structure' {
+  if (!benefitPlanDiff(from, to).length) return 'match';
+  return from.length === to.length && from.every((x, i) => x.title === to[i].title) ? 'values' : 'structure';
+}
+
 export async function pinBenefitPlans({ dry = true, limit = 500, log = (_: string) => {} } = {}) {
   const rows = must(await db.from('capstones').select('participant_id, approved_at, snapshot').eq('status', 'approved').not('snapshot', 'is', null).is('benefit_plan', null).limit(limit)) as any[] ?? [];
-  let pinned = 0, rebuilt = 0, changed = 0;
+  let pinned = 0, rebuilt = 0, changed = 0, failed = 0, valuesConfirmed = 0;
+  const kinds = { match: 0, values: 0, structure: 0 };
   for (const c of rows) {
-    const { data: v } = await db.from('capstone_versions').select('snapshot, created_at').eq('participant_id', c.participant_id).eq('kind', 'approve').order('version', { ascending: true }).limit(1).maybeSingle();
+    const { data: v, error } = await db.from('capstone_versions').select('snapshot, created_at').eq('participant_id', c.participant_id).eq('kind', 'approve').order('version', { ascending: true }).limit(1).maybeSingle();
+    if (error) { failed += 1; log(`${c.participant_id}: تعذرت قراءة نسخة الاعتماد، لم يُثبّت شيء (${error.message})`); continue; }
     const first = v ? benefitsFromVersion(c.snapshot, (v as any).snapshot) : null;
     const plan = first
       ? { v: BENEFIT_PLAN_V, origin: 'approval', pinned_at: c.approved_at, benefits: first }
       : pinBenefitPlan(c.snapshot, c.approved_at, 'rebuilt');
-    const diff = benefitPlanDiff(benefitsOf(c.snapshot), plan.benefits);
+    const now = benefitsOf(c.snapshot);
+    const diff = benefitPlanDiff(now, plan.benefits);
+    const kind = benefitDiffKind(now, plan.benefits);
+    if (kind === 'values') {
+      const n = await confirmedAfterUpdate(c.participant_id);
+      if (n == null) { failed += 1; log(`${c.participant_id}: تعذرت قراءة التحديثات أو المراجعات، لم يُثبّت شيء`); continue; }
+      if (n > 0) valuesConfirmed += 1;
+    }
+    kinds[kind] += 1;
     if (!first) rebuilt += 1;
-    if (diff.length) { changed += 1; log(`${c.participant_id}: ${diff.length} منفعة تختلف بين اللقطة الحالية والمعتمد الأول ${JSON.stringify(diff)}`); }
+    if (diff.length) { changed += 1; log(`${c.participant_id}: [${kind}] ${diff.length} منفعة تختلف بين اللقطة الحالية والمعتمد الأول ${JSON.stringify(diff)}`); }
     if (dry) continue;
     const hit = must(await db.from('capstones').update({ benefit_plan: plan }).eq('participant_id', c.participant_id).eq('status', 'approved').is('benefit_plan', null).select('participant_id')) as any[] | null;
     if (hit?.length) {
@@ -277,5 +295,14 @@ export async function pinBenefitPlans({ dry = true, limit = 500, log = (_: strin
       await audit('system', null, 'capstone.benefits-pinned', 'capstones', c.participant_id, null, { origin: plan.origin, benefits: plan.benefits.length, changed: diff.length });
     }
   }
-  return { candidates: rows.length, pinned, rebuilt, changed, dry };
+  return { candidates: rows.length, pinned, rebuilt, changed, failed, kinds, valuesConfirmed, dry };
+}
+
+// عدد مراجعات الأثر التي أكّدها الراعي بعد أول تحديث مقبول للوثيقة (null عند عطل القراءة)
+async function confirmedAfterUpdate(participantId: string): Promise<number | null> {
+  const u = await db.from('capstone_versions').select('created_at').eq('participant_id', participantId).eq('kind', 'update').is('outcome', null).order('version', { ascending: true }).limit(1).maybeSingle();
+  if (u.error) return null;
+  if (!u.data) return 0;
+  const r = await db.from('capstone_updates').select('id').eq('participant_id', participantId).eq('verify_status', 'confirmed').gt('verify_at', (u.data as any).created_at);
+  return r.error ? null : (r.data || []).length;
 }
