@@ -7,11 +7,15 @@
 //    ويتحقق أنه 200 بنوع JavaScript أو CSS، لا صفحة HTML.
 // 3) وينظر في ملف غائب: 404 لا صفحة التطبيق (المرحلة 1 البند 2). تحذير لا فشل، حتى يُتحقق منه على رابط معاينة.
 // جدار الحماية يحجب مشغّلات GitHub أحيانًا (403 مع server: cloudflare): يُفحص النشر نفسه على pages.dev كما في probe.yml.
+// 4) الموقع الأم (home/) ثابت بلا version.json: يُنتظر حتى تُخدم ملفاته النصية (CSS وJS وXML وTXT) بمحتواها المودع حرفًا،
+//    وكل صفحة HTML فيه 200. أُضيف في 2026-12-07 بعد أن تأخر بناء mi-home ربع ساعة عن الترقية ولم يره فحص (صفحة جديدة بقيت 404).
+//    والصفحات تُقارن بعد نزع وسوم script من الطرفين: Cloudflare تحقن نصًا برمجيًا فيها على النطاق.
 // عند الفشل: الوظيفة تحمرّ برسالة تراجع الواجهة (RUNBOOK §2). الدوال نُشرت ودُخّنت قبلها، فالفشل هنا في الواجهة وحدها.
 //
 //   node scripts/ops/verify-live.mjs [--wait=900] [--site=leaders,admin] [--tree=<مجلد>]
 //   --tree: شجرة الإيداع المرقّى إن لم تكن المجلد الحالي (سير التراجع الموحد). شجرة أقدم من هذه المرحلة بلا version.json
 //   لا تُفحص (تحذير)، فالتراجع إليها لا يحمرّ وهو سليم.
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +25,9 @@ export const SITES = {
   leaders: { out: 'leaders', origin: 'https://leaders.sunkvalue.com', fallback: 'https://mi-leaders.pages.dev' },
   admin: { out: 'admin', origin: 'https://admin.sunkvalue.com', fallback: 'https://mi-admin.pages.dev' },
 };
+// الموقع الأم: مجلده يُنشر كما هو. اسم مشروعه على pages.dev من تعليق Cloudflare على طلبات الدمج (mi-home.pages.dev موقع شركة أخرى)
+export const HOME = { out: 'home', origin: 'https://mi.sunkvalue.com', fallback: 'https://mi-home-eft.pages.dev' };
+export const HOME_EXACT = /\.(?:css|m?js|xml|txt|webmanifest)$/;
 const UA = 'MilestoneImpactProbe/1.0 (+https://mi.sunkvalue.com)';
 export const JS_CSS = /\.(?:m?js|css)$/;
 const TYPE_OF = { js: /^(?:application|text)\/(?:x-)?javascript\b/i, css: /^text\/css\b/i };
@@ -101,6 +108,64 @@ export async function missingIs404(site, { fetchImpl = fetch, state = {}, rand =
   } catch (e) { return `تعذّر فحص الملف الغائب: ${e?.message || e}`; }
 }
 
+/** الصفحة بلا وسوم script ولا عناوين بريد ولا فراغ بين الوسوم: ما يبقى هو ما كتبناه نحن */
+export const pageText = (html) => String(html)
+  .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+  // حماية البريد في Cloudflare تبدّل كل عنوان بريد ورابطه برمز يتغير مع كل طلب: يُسوّى الطرفان إلى علامة واحدة
+  .replace(/<a\b[^>]*href="(?:mailto:|\/cdn-cgi\/l\/email-protection)[^"]*"[^>]*>[\s\S]*?<\/a>/gi, '@')
+  .replace(/<(span|a)\b[^>]*class="__cf_email__"[^>]*>[\s\S]*?<\/\1>/gi, '@')
+  .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '@')
+  .replace(/\s+/g, ' ').replace(/> </g, '><').trim();
+const shaOf = (x) => createHash('sha256').update(x).digest('hex');
+
+/** ملفات الموقع الأم المودعة: exact تُقارن حرفًا (المسار وبصمته)، وpages بعنوانها العام وبصمة نصها */
+export function homeFiles(dir) {
+  const exact = [], pages = [];
+  const walk = (rel) => {
+    for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+      const p = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(p);
+      else if (p === 'robots.txt') continue;   // Cloudflare تضيف إليه على النطاق
+      else if (HOME_EXACT.test(e.name)) exact.push({ path: `/${p}`, sha: shaOf(readFileSync(join(dir, p))) });
+      else if (/\.html$/.test(e.name) && e.name !== '404.html') pages.push({ path: `/${p}`.replace(/\/index\.html$/, '/'), sha: shaOf(pageText(readFileSync(join(dir, p), 'utf8'))) });
+    }
+  };
+  walk('');
+  return { exact: exact.sort((a, b) => a.path.localeCompare(b.path)), pages: pages.sort((a, b) => a.path.localeCompare(b.path)) };
+}
+
+/** جولة واحدة على الموقع الأم: يعيد قائمة ما لم يطابق بعد */
+export async function checkHome(site, files, { fetchImpl = fetch, state = {}, parallel = 6 } = {}) {
+  const problems = [];
+  const queue = [...files.exact.map((f) => ({ ...f, exact: true })), ...files.pages];
+  const worker = async () => {
+    for (let f = queue.shift(); f; f = queue.shift()) {
+      try {
+        const { r } = await fetchSite(site, f.path, { fetchImpl, state });
+        if (r.status !== 200) { problems.push(`${f.path}: HTTP ${r.status}`); await r.arrayBuffer?.().catch(() => {}); continue; }
+        const body = Buffer.from(await r.arrayBuffer());
+        if (f.exact) { if (shaOf(body) !== f.sha) problems.push(`${f.path}: محتواه غير المودع`); }
+        else if (!/^text\/html\b/i.test(r.headers?.get?.('content-type') || '')) problems.push(`${f.path}: ليس صفحة HTML`);
+        else if (shaOf(pageText(body.toString('utf8'))) !== f.sha) problems.push(`${f.path}: محتواها غير المودع`);
+      } catch (e) { problems.push(`${f.path}: ${e?.message || e}`); }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(parallel, queue.length || 1) }, worker));
+  return problems.sort();
+}
+
+/** ينتظر حتى يطابق الموقع الأم المودع. يعيد { ok, problems, base } */
+export async function waitForHome(site, files, { fetchImpl = fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now(), waitMs = 900_000, everyMs = 30_000, state = {} } = {}) {
+  const t0 = now();
+  for (;;) {
+    const problems = await checkHome(site, files, { fetchImpl, state });
+    const base = state.useFallback ? site.fallback : site.origin;
+    if (!problems.length) return { ok: true, problems, base };
+    if (now() - t0 + everyMs > waitMs) return { ok: false, problems, base };
+    await sleep(everyMs);
+  }
+}
+
 function expectedOf(tree, out) {
   const f = join(tree, out, 'version.json');
   if (!existsSync(f)) return null;
@@ -112,11 +177,21 @@ async function main() {
   const argv = process.argv.slice(2);
   const opt = (k, d) => argv.find((a) => a.startsWith(`--${k}=`))?.split('=')[1] ?? d;
   const waitMs = Number(opt('wait', '900')) * 1000;
-  const sites = opt('site', 'leaders,admin').split(',').map((s) => s.trim()).filter(Boolean);
+  const sites = opt('site', 'leaders,admin,home').split(',').map((s) => s.trim()).filter(Boolean);
   const treeArg = opt('tree', null);
   const tree = treeArg || ROOT;
   let failed = false;
   for (const key of sites) {
+    if (key === 'home') {
+      if (!existsSync(join(tree, HOME.out))) { console.log('::warning::home: شجرة الهدف بلا مجلد الموقع الأم، فلا تحقق منه'); continue; }
+      const files = homeFiles(join(tree, HOME.out)), state = {};
+      console.log(`home: ينتظر ${files.exact.length} ملفًا بمحتواه و${files.pages.length} صفحة`);
+      const w = await waitForHome(HOME, files, { waitMs, state });
+      if (state.useFallback) console.log(`::warning::home: ${HOME.origin} حُجب بـ403 من Cloudflare لعنوان المشغّل (ليس تعطلًا)؛ فُحص النشر على ${w.base}`);
+      if (w.ok) console.log(`home: الموقع الأم يطابق المودع من ${w.base}`);
+      else { for (const p of w.problems) console.log(`::error::home: ${p}`); console.log(`::error::home: لم يقدّم الموقع الأم الإصدار الجديد خلال ${waitMs / 60000} دقيقة. هل تأخر أو فشل بناء mi-home في Cloudflare Pages؟`); failed = true; }
+      continue;
+    }
     const site = SITES[key];
     if (!site) throw new Error(`موقع غير معروف: ${key}`);
     const state = {};

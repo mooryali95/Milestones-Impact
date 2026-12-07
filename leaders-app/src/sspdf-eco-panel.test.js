@@ -412,7 +412,7 @@ describe('SSPDF: المعيّن واللوحة بالمواصفة الواحدة
     for (const gone of ['يُفتح بحسابك مباشرة', 'يُفتح بدخوله المعتاد', 'باشتراك', 'تعذّر العبور الآن، حاول بعد قليل']) expect(src).not.toContain(gone);
     for (const x of all) { expect(src).toContain('"' + x + '"'); expect(x.replace('Milestone Impact', '')).not.toMatch(/[—–-]/); }
     expect(ECO_TEXT).toEqual({ label: 'منظومة Milestone Impact', here: 'أنت هنا',
-      pitch: 'حسابك واحد في أدوات Milestone Impact كلها. ادخل المنظومة لتنتقل بينها بلا تسجيل دخول جديد.',
+      pitch: 'حسابك واحد في منصات Milestone Impact كلها. ادخل المنظومة لتنتقل بينها بلا تسجيل دخول جديد.',
       join: 'ادخل المنظومة', joining: 'جارٍ الدخول', joinFail: 'تعذّر الدخول إلى المنظومة الآن، حاول بعد قليل', crossing: 'جارٍ العبور', who: 'داخل بحساب', all: 'كل المنصات' });
     const planner = join(process.cwd(), '../planner/src/ui/eco.js');
     if (existsSync(planner)) { const other = readFileSync(planner, 'utf8'); for (const x of all) expect(other).toContain("'" + x + "'"); }
