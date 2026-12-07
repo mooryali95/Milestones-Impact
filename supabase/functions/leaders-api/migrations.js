@@ -274,6 +274,7 @@ export const MIGRATIONS = [
   '20261207100100_admin_totp_secret_vault',
   '20261207110000_leaders_panel_rows_append_only',
   '20261207120000_leaders_certificate_decision_pass_floor',
+  '20261207130000_leaders_capstone_second_opinion_floor_trigger',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -455,4 +456,5 @@ export const MIGRATION_GATES = {
   '20261207100100_admin_totp_secret_vault': ["tolerant", "admin-api يقرأ سر تطبيق المصادقة ويكتبه عبر totp_secret_get وtotp_secret_set، وإن لم توجدا"],
   '20261207110000_leaders_panel_rows_append_only': ["tolerant", "الدالة لا تحذف صف لجنة أبدًا (حذفها الوحيد صف رأي ثانٍ في capstone-second.ts:286)، فتعمل قبل الترحيل وبعده"],
   '20261207120000_leaders_certificate_decision_pass_floor': ["tolerant", "لا شفرة تقرأ العمود ولا تكتبه في هذا الطلب؛ وطلب الشفرة اللاحق (P-04) يكتبه متحملًا غيابه (إعادة الإدراج بدونه)"],
+  '20261207130000_leaders_capstone_second_opinion_floor_trigger': ["tolerant", "الشفرة تتحمل القيد القديم: إدراج طلب الرأي الثاني المرفوض بـ23514 لـfloor يُعاد بلا floor (capstone-second-floor.js insertSecondRequest)، والعلامة في doc_options لا يمسها القيد، والقاعدة مطفأة بلا تاريخ تفعيل"],
 };

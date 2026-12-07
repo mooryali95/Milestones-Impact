@@ -3,8 +3,8 @@
 // ════════════════════════════════════════════════════════════════
 // { formula: 1|2 (اختيار صريح؛ غيابه = بتاريخ البدء passFormulaOf)، doc_threshold، rubric (تخصيص الدفعة فوق البرنامج)،
 //   opted_in_by، opted_in_at (من نقل دفعة جارية إلى الصيغة المركّبة ومتى، بعد معاينة) }. منطق خالص.
-import { cleanRubricDef } from './capstone.js';
-import { passFormulaOf, PASS_FORMULA } from './pass.js';
+import { capstoneConfig, cleanRubricDef, rubricOf } from './capstone.js';
+import { passFloorOf, passFormulaOf, PASS_FORMULA } from './pass.js';
 
 /** ما تخصصه الدفعة من إعداد الوثيقة: يُدمج فوق إعداد البرنامج في capstoneSettingsOf */
 export function cohortCapstoneOverride(cohort) {
@@ -43,4 +43,12 @@ export function cleanCohortPass(raw, cohort, { by = null, now = new Date().toISO
   const rubric = cleanRubricDef(r.rubric);
   if (rubric) out.rubric = rubric;
   return out;
+}
+
+/** الإعداد الساري للوثيقة من المخزن (نسخة الدفعة أو البرنامج) وتخصيص الدفعة فوقه، ومعه حد المعيار (P-04): نفاذه في الدفعة
+ * (passFloorOf) والمعايير النافذة، لحقوق إعادة التقديم (pass.js reviewRights) ومحفز floor من المصدر نفسه. يقرؤه programs.ts capstoneSettingsFrom
+ * @param {any} cohort @param {any} stored capstone_settings المخزنة أو null @param {string|null} [from] للاختبار وحده */
+export function capstoneSettingsFor(cohort, stored, from) {
+  const cfg = capstoneConfig({ ...(stored || {}), ...cohortCapstoneOverride(cohort) });
+  return { ...cfg, pass_floor: from === undefined ? passFloorOf(cohort) : passFloorOf(cohort, from), floor_rubric: rubricOf(cfg.rubric) };
 }

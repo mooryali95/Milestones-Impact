@@ -16,6 +16,7 @@ import { cleanRubric, DOC_SCALE_ID } from './capstone.js';
 import { journeyApproved } from './logic.js';
 import { todayUtc } from './final.js';
 import { addDays } from './capstone-change-request.js';
+import { insertSecondRequest } from './capstone-second-floor.js';
 import { calibrationOf, comparisonOf, SECOND_AR, SECOND_DUE_DAYS, SECOND_TRIGGERS, secondTriggers, TRIGGER_AR } from './capstone-second.js';
 import { capstoneSettingsOf, cohortsMany, defaultProgramId } from './programs.ts';
 import type { Admin } from './admin.ts';
@@ -118,9 +119,12 @@ export async function secondPanelFor(p: any, c: any, cfg: any) {
     // العلامة المعلقة تُبقي وثيقة مقبولة وحدها؛ على غيرها (معتمدة أو معادة) أثر قديم لا يُقرر فيه
     const pending = mark?.status === 'pending' && c?.status === 'accepted';
     const scored = ['accepted', 'approved'].includes(String(c?.status || ''));
-    const triggers = ordered([...(pending ? mark.triggers || [] : []), ...(on && appealOpen && scored ? ['appeal'] : [])]);
+    const triggers = ordered([...(pending || floorMark ? mark.triggers || [] : []), ...(on && appealOpen && scored ? ['appeal'] : [])]);
     // المعلقة تُقرر ويُطلب لها رأي ولو أُطفئ المفتاح بعدها، فلا تبقى معلقة؛ والتظلم يؤهل والمفتاح مفعّل وحده
-    const eligible = pending || (on && appealOpen && scored);
+    // محفز حد المعيار (P-04، م8) ملزم حيث القاعدة نافذة ولو أُطفئ المفتاح: العلامة المعلقة تؤهل أصلًا، ويُكتب صراحة.
+    // وعلامة floor بعد إعادة تقييم وثيقة معتمدة (قبول تحديث جوهري) تؤهل الإسناد وحده، فالقرار للوثيقة المقبولة وحدها
+    const floorMark = mark?.status === 'pending' && (mark.triggers || []).includes('floor') && scored;
+    const eligible = pending || floorMark || (on && appealOpen && scored);
     const live = (rows || []).find((r) => LIVE_STATUSES.includes(r.status)) || null;
     const last = (rows || [])[0] || null;
     const first = await firstOf(p.id);
@@ -138,7 +142,7 @@ export async function secondPanelFor(p: any, c: any, cfg: any) {
       compare: comparisonOf(first?.rubric || [], { first: first?.scores || null, ai: ai?.scores || null, second: opinion?.scores || null }),
       decided: mark?.status === 'decided' ? { outcome: mark.outcome || null, at: mark.decided_at || null, by: mark.decided_by || null, note: mark.note || null } : null,
       can_request: eligible && !live && rows !== null,
-      can_decide: eligible,
+      can_decide: pending || (on && appealOpen && scored),
       experts: candidates.map((e) => ({ id: e.id, name: e.full_name })),
       ...(pick.team_unreadable ? { team_unreadable: true } : eligible && !live && rows !== null && !candidates.length ? { no_candidates: true } : {}),
       due_default: addDays(todayUtc(), SECOND_DUE_DAYS),
@@ -182,11 +186,12 @@ export async function adminSecondRequest(a: Admin, b: Body) {
   const today = todayUtc();
   const due = /^\d{4}-\d{2}-\d{2}$/.test(String(b.due_date || '')) && String(b.due_date) > today && String(b.due_date) <= addDays(today, 30) ? String(b.due_date) : addDays(today, SECOND_DUE_DAYS);
   const triggers = panel.triggers.map((t: any) => t.key);
-  const ins: any = await db.from('capstone_second_opinions').insert({
+  // متحمل لقيد المحفزات القديم (قبل ترحيل 20261207130000): floor يسقط من الصف وحده، وإن كان وحده لا يُسند (notReady)
+  const ins: any = await insertSecondRequest((row) => db.from('capstone_second_opinions').insert(row).select('id') as any, {
     participant_id: p.id, version_id: first?.version_id || null, first_id: first?.id || null, triggers, expert_id: ex.id, status: 'open', due_date: due, requested_by: a.email,
-  }).select('id');
+  });
   if (ins.error) {
-    if (missingTable(ins.error)) throw notReady();
+    if (missingTable(ins.error) || ins.error.code === 'floor_pending') throw notReady();
     if (ins.error.code === '23505') throw new Fail(SECOND_AR.open, 409, 'open');
     throw busy();
   }

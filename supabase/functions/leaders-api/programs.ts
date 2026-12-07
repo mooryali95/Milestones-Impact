@@ -12,9 +12,8 @@ import { rubricVerdict } from './continuous.js';
 import { all, allFor, audit, db, Fail, must } from './core.ts';
 import { baselineMinutes } from './assessment-time.ts';
 import { journeyApproved, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, defaultWorkMode, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
-import { capstoneConfig, capstoneSettingsDiff, CHARTER_KEY, programEnd, READY_MIN, rubricOf } from './capstone.js';
-import { passFloorOf } from './pass.js';
-import { cohortCapstoneOverride } from './pass-settings.js';
+import { capstoneConfig, capstoneSettingsDiff, CHARTER_KEY, programEnd, READY_MIN } from './capstone.js';
+import { capstoneSettingsFor, cohortCapstoneOverride } from './pass-settings.js';
 import { planUpgradeBlock } from './cohort-plan.js';
 import { cohortSetup, sessionsFor, setupMissing, undatedFor } from './cohort-setup.js';
 import type { Actor, Admin } from './admin.ts';
@@ -493,10 +492,8 @@ export async function capstoneSettingsOf(p: { id?: string | null; organization_i
 // القاعدة الواحدة للإعداد الساري: نسخة الدفعة المجمدة إن وُجدت، وإلا البرنامج الحي، وتخصيص الدفعة (المرحلة هـ،
 // cohorts.delivery.pass: المعيار والعتبة) فوقه، وما لم تخصصه يبقى للبرنامج. يقرؤها الفرد (capstoneSettingsRead) والدفعة (capstoneSettingsMany)
 function capstoneSettingsFrom(cohort: any, version: any | null, program: any | null) {
-  const over = cohortCapstoneOverride(cohort);
-  const cfg = capstoneConfig({ ...((version ? version.data?.capstone_settings : program?.capstone_settings) || {}), ...over });
-  // حد المعيار (P-04): نفاذه في الدفعة والمعايير النافذة، لحقوق إعادة التقديم (pass.js reviewRights) من المصدر نفسه
-  return { ...cfg, pass_floor: passFloorOf(cohort), floor_rubric: rubricOf(cfg.rubric) };
+  // حد المعيار (P-04) يحمله الإعداد نفسه (pass_floor وfloor_rubric): pass-settings.js capstoneSettingsFor
+  return capstoneSettingsFor(cohort, (version ? version.data?.capstone_settings : program?.capstone_settings) || null);
 }
 
 async function capstoneSettingsRead(p: { id?: string | null; organization_id?: string | null }) {
