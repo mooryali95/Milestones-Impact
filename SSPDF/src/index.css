@@ -22,6 +22,8 @@
 .eco-panel .eco-head{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 16px;font-size:10px;font-weight:500;line-height:1;letter-spacing:.28em;text-transform:uppercase;color:var(--eco-mute)}
 .eco-panel .eco-head::before,.eco-panel .eco-head::after{content:"";width:28px;height:1px;background:color-mix(in srgb,var(--eco-copper) 22%,transparent)}
 .eco-panel .eco-who{margin:-8px 0 12px;padding:0 4px;text-align:center;font-size:11px;line-height:1.4;color:var(--eco-mute);overflow-wrap:anywhere}
+.eco-panel .eco-all{display:block;margin:12px 0 0;padding:6px 4px;text-align:center;font-size:12px;line-height:1.4;color:var(--eco-mute);text-decoration:underline;text-underline-offset:3px}
+.eco-panel .eco-all:hover,.eco-panel .eco-all:focus-visible{color:var(--eco-soft)}
 .eco-panel .eco-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0}
 .eco-panel .eco-list[data-cols="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
 .eco-panel .eco-row{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:128px;min-height:44px;margin:0;padding:0 4px;border:0;border-radius:16px;background:none;color:inherit;font:inherit;text-align:center;text-decoration:none;cursor:pointer;transition:background-color .2s}
