@@ -44,4 +44,14 @@ describe('صفحة المنصات في الموقع الأم', () => {
     expect(() => JSON.parse(page.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])).not.toThrow();
     expect(readFileSync('home/sitemap.xml', 'utf8')).toContain(`<loc>${PLATFORMS_URL}</loc>`);
   });
+
+  it('الروابط إليها عنوانها واحد: اللوحات الثلاث وترويسة الموقع الأم', () => {
+    expect(readFileSync('SSPDF/src/lib/ecoHub.js', 'utf8')).toContain(`ECO_ALL_URL = "${PLATFORMS_URL}"`);
+    expect(readFileSync('leaders-app/src/EcoGate.jsx', 'utf8')).toContain('href={`${SITES.mi}/platforms/`}');
+    for (const f of ['home/index.html', 'home/pricing.html', 'home/privacy.html', 'home/terms.html', 'home/refund.html', 'home/leaders/index.html', 'home/projects/index.html', PLATFORMS_PATH]) {
+      const html = readFileSync(f, 'utf8');
+      expect(html, f).toContain('<a href="/platforms/" class="header__nav-link">المنصات</a>');
+      expect(html, f).toContain('<a href="/platforms/" class="mobile-drawer__link">المنصات</a>');
+    }
+  });
 });
