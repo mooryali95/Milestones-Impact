@@ -52,7 +52,7 @@ import { chapterDiff } from './capstone-versions.js';
 import { cleanReason, cohortEnded, coreBase, coreEditable, coreUpdateState, CORE_UPDATE_AR, decisionError, earlierVerify, participantView, pendingOf, pendingSent, restorePlan } from './capstone-core-update.js';
 import { orgShared } from './org-share.js';
 import { SECOND_AR, SECOND_NOTE_MIN } from './capstone-second.js';
-import { acceptSecond, regradeSecond } from './capstone-second-floor.js';
+import { acceptSecond, regradePatch, sponsorAcceptStep } from './capstone-second-floor.js';
 
 type Body = Record<string, any>;
 
@@ -937,13 +937,11 @@ export async function coreUpdateDecide(a: { email: string | null; id?: string | 
   const prevVersion = Number((c as any).snapshot?.meta?.version) || 1;
   snapshot.meta = { ...(snapshot.meta || {}), version: prevVersion + 1 };
   snapshot.issued = freezeIssued(snapshot);
-  // حد المعيار (P-04، م8): الدرجة الجديدة الراسبة بالحد وحده تُعلَّم للإدارة (floor) في الكتابة نفسها، من capstone-second-floor.js regradeSecond وحدها
-  const floorMark = regrade ? regradeSecond({ cfg: regradeCfg, score: graded.score, scores: graded.scores, at: now }) : null;
-  const opts0 = (c as any).doc_options || {};
-  const floorPatch = floorMark ? { doc_options: { ...opts0, review: { ...(opts0.review || {}), second: floorMark } } } : {};
-  const done = must(await db.from('capstones').update({ ...graded, ...floorPatch, snapshot, pending_update: null, updated_at: now }).eq('participant_id', p.id).not('pending_update', 'is', null).select('participant_id'));
+  // حد المعيار (P-04، م8): الدرجة الجديدة الراسبة بالحد وحده تُعلَّم للإدارة (floor)، وبلاها تُطوى علامة معلقة، في الكتابة نفسها (regradePatch)
+  const fl = regradePatch({ regrade, cfg: regradeCfg, graded, opts: (c as any).doc_options, at: now });
+  const done = must(await db.from('capstones').update({ ...graded, ...fl.patch, snapshot, pending_update: null, updated_at: now }).eq('participant_id', p.id).not('pending_update', 'is', null).select('participant_id'));
   if (!(done as any[])?.length) throw new Fail(CORE_UPDATE_AR.none, 409, 'none');
-  if (floorMark) await audit(actor, a.email, 'capstone.second-eligible', 'capstones', p.id, null, { triggers: floorMark.triggers, score: graded.score, via: 'update' });
+  if (fl.opened) await audit(actor, a.email, 'capstone.second-eligible', 'capstones', p.id, null, { triggers: fl.mark.triggers, score: graded.score, via: 'update' });
   await resolveNotes(capstoneNoteRef(p.id));
   await recordVersion(p.id, 'update', versionSnapshot(snapshot), a.email, issuedFingerprint(snapshot), pending.reason || null);
   // بلا إعادة تقييم لا درجات في الصف: الدرجة المعتمدة باقية كما هي، والصف يسجل القرار وحده
@@ -2261,6 +2259,13 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   const prevReview = (c as any)?.doc_options?.review || {};
   const plan = acceptSecond({ cfg: acceptCfg, endorse, aiReview: aiReviewed, score, scores: rubric.scores, prev: prevReview.second || null, at: now });
   const triggers = plan.triggers;
+  // مسار تأييد الراعي (sponsorAcceptStep): العلامة المعلقة السابقة تُطوى، وfloor يُبقي. الكتابة قبل التنازل أو الدعوة
+  let sp: ReturnType<typeof sponsorAcceptStep> = null;
+  const sponsorStepWrite = async (x: NonNullable<typeof sp>) => {
+    if (x.settle) await import('./capstone-second.ts').then((S) => S.settleSecondRows(p.id, null, a.email)).catch(() => null);
+    must(await db.from('capstones').update({ doc_options: x.doc_options }).eq('participant_id', p.id));
+    return x;
+  };
   const hit = must(await db.from('capstones').update({
     status: 'accepted', scores: rubric.scores, notes: rubric.notes, review_note: note, score, reviewed_by: a.email, reviewed_at: now, updated_at: now,
   }).eq('participant_id', p.id).eq('status', 'submitted').select('participant_id')) as any[] | null;
@@ -2268,7 +2273,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   await resolveNotes(capstoneNoteRef(p.id));
   // المعيار المطبَّق يُحفظ مع الدرجة: مراسي كل بعد بمستوى المشارك في إطاره يوم التقييم، ووزن إطار الأولوية.
   // فالدرجة تُقرأ لاحقًا بمعيارها ولو تغيّر مستواه بعدها (تحليل نماذج القياس §4.6)
-  await audit(actor, a.email, 'capstone.accept', 'capstones', p.id, null, { score, as: by, method: 'single', role: by, standard: { levels, weighted: rubricPriority(levels, priority) } });
+  await audit(actor, a.email, 'capstone.accept', 'capstones', p.id, null, { score, min_level: plan.min_level, as: by, method: 'single', role: by, standard: { levels, weighted: rubricPriority(levels, priority) } });
   // سجل التقييمات قبل الاعتماد: الصف يُربط بنسخة الإرسال التي قُيّمت، لا بنسخة الاعتماد التي تليه
   await recordAssessment(p, { kind: 'expert', decision: 'accept', scores: rubric.scores, notes: rubric.notes, note, score, by: a.email, as: by,
     standard: { rubric: rubricFor(levels, rubricDef), weighted: rubricPriority(levels, priority) }, aiReview: aiReviewed });
@@ -2292,12 +2297,8 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
       must(await db.from('capstones').update({ doc_options: { ...opts, review: { ...review, held_at: now } } }).eq('participant_id', p.id));
       if (triggers.length) await audit(actor, a.email, 'capstone.second-eligible', 'capstones', p.id, null, { triggers, score });
     }
-  } else if (plan.floor) {
-    // مسار تأييد الراعي غير مستثنى من محفز floor: العلامة تُبقي الوثيقة مقبولة حتى تقرر الإدارة، فلا يُعتمد بالتنازل ولا يُدعى الراعي الآن.
-    // بعد القرار تُعتمد بلوحة الراعي القائمة (اعتماد دون تأييد أو دعوة)
-    const opts = (c as any)?.doc_options || {};
-    if (plan.prevPending) await import('./capstone-second.ts').then((S) => S.settleSecondRows(p.id, null, a.email)).catch(() => null);
-    must(await db.from('capstones').update({ doc_options: { ...opts, review: { ...prevReview, second: plan.mark, held_at: now } } }).eq('participant_id', p.id));
+  } else if ((sp = sponsorAcceptStep(plan, prevReview, (c as any)?.doc_options, now)) && (await sponsorStepWrite(sp)).hold) {
+    // مسار تأييد الراعي: floor يُبقي الوثيقة حتى تقرر الإدارة، فلا تنازل ولا دعوة الآن
     await audit(actor, a.email, 'capstone.second-eligible', 'capstones', p.id, null, { triggers, score });
   } else if (waive) { if ((await approve(p, a.email, waive, by, { method: 'single', role: by })).skipped) throw staleFail(); }
   else {

@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { floorOnlyFail, passOutcome, PASS_FLOOR_FROM, reviewRights } from '../../supabase/functions/leaders-api/pass.js';
 import { capstoneSettingsFor } from '../../supabase/functions/leaders-api/pass-settings.js';
 import { SECOND_TRIGGERS, secondTriggers, TRIGGER_AR } from '../../supabase/functions/leaders-api/capstone-second.js';
-import { acceptSecond, insertSecondRequest, regradeSecond } from '../../supabase/functions/leaders-api/capstone-second-floor.js';
+import { acceptSecond, insertSecondRequest, regradePatch, regradeSecond, sponsorAcceptStep } from '../../supabase/functions/leaders-api/capstone-second-floor.js';
 import { MIGRATION_GATES, MIGRATIONS } from '../../supabase/functions/leaders-api/migrations.js';
 
 const root = join(__dirname, '../..');
@@ -183,5 +183,34 @@ describe('الترحيل', () => {
     const code = SQL.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
     expect(code).not.toMatch(/\b(drop table|delete from|truncate|update leaders\.)/i);
     expect(code.trim().split('\n').pop()).toBe(`insert into leaders.schema_migrations (name) values ('${NAME}') on conflict do nothing;`);
+  });
+});
+
+describe('الربط بعلم نافذ (منطق خالص، لا مفتاح في الإنتاج)', () => {
+  const PREV = { status: 'pending', triggers: ['floor'], at: '2026-12-01' };
+  it('regradeSecond: درجة لا ترسب بالحد تطوي علامة معلقة، فلا تبقى بلا مخرج', () => {
+    expect(regradeSecond({ cfg: cfg(), score: 80, scores: CLEAR, prev: PREV, at: AT }).status).toBe('superseded');
+    expect(regradeSecond({ cfg: cfg(), score: 80, scores: HIT, prev: PREV, at: AT })).toEqual({ status: 'pending', triggers: ['floor'], at: AT });
+  });
+  it('regradePatch: الرسوب بالحد يكتب العلامة في doc_options ويفتحها، وبلا إعادة تقييم لا شيء', () => {
+    const opts = { review: { appeal: null }, other: 1 };
+    const x = regradePatch({ regrade: true, cfg: cfg(), graded: { score: 80, scores: HIT }, opts, at: AT });
+    expect(x.opened).toBe(true);
+    expect(x.patch).toEqual({ doc_options: { other: 1, review: { appeal: null, second: { status: 'pending', triggers: ['floor'], at: AT } } } });
+    expect(regradePatch({ regrade: false, cfg: cfg(), graded: { score: 80, scores: HIT }, opts, at: AT }).patch).toEqual({});
+    expect(regradePatch({ regrade: true, cfg: cfg({ pass_floor: false }), graded: { score: 80, scores: HIT }, opts, at: AT }).patch).toEqual({});
+  });
+  it('sponsorAcceptStep: floor يُبقي (hold) ويكتب العلامة وheld_at، والسابقة المعلقة تُطوى بلا إبقاء، وغير ذلك null', () => {
+    const plan = acceptSecond({ cfg: cfg(), endorse: true, score: 80, scores: HIT, at: AT });
+    const sp = sponsorAcceptStep(plan, {}, { x: 1 }, AT);
+    expect(sp.hold).toBe(true);
+    expect(sp.doc_options).toEqual({ x: 1, review: { second: { status: 'pending', triggers: ['floor'], at: AT }, held_at: AT } });
+    const fold = sponsorAcceptStep(acceptSecond({ cfg: cfg(), endorse: true, score: 80, scores: CLEAR, prev: PREV, at: AT }), { second: PREV }, {}, AT);
+    expect([fold.hold, fold.settle, fold.doc_options.review.second.status]).toEqual([false, true, 'superseded']);
+    expect(sponsorAcceptStep(acceptSecond({ cfg: cfg(), endorse: true, score: 80, scores: CLEAR, at: AT }), {}, {}, AT)).toBe(null);
+  });
+  it('acceptSecond يعيد min_level من الدرجات نفسها', () => {
+    expect(acceptSecond({ cfg: cfg({ pass_floor: false }), score: 80, scores: HIT, at: AT }).min_level).toBe(1);
+    expect(acceptSecond({ cfg: cfg({ pass_floor: false }), score: 80, scores: null, at: AT }).min_level).toBe(null);
   });
 });
