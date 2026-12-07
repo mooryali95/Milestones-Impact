@@ -51,7 +51,7 @@ export function summarize(people = [], sspdf = null) {
   return { total: people.length, per, many, members, entitled, projects: Number(sspdf?.projects) || 0 };
 }
 
-export const VIEWS = [['all', 'الكل'], ['members', 'أعضاء المنظومة'], ['many', 'في أكثر من أداة'], ['entitled', 'مستحقون']];
+export const VIEWS = [['all', 'الكل'], ['members', 'أعضاء المنظومة'], ['many', 'في أكثر من منصة'], ['entitled', 'مستحقون']];
 export function filterPeople(people = [], { q = '', app = '', view = 'all' } = {}) {
   const needle = String(q).trim().toLowerCase();
   return people.filter((p) => {

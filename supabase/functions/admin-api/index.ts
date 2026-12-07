@@ -944,7 +944,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254 || !/^[a-z][a-z0-9_]{1,30}$/.test(app)) return json({ success: false, message: "طلب غير صحيح" }, 400);
       if (action === "eco-grant-set") {
         const { data, error } = await sb.rpc("eco_grant_set", { p_email: email, p_app: app, p_by: adminEmail, p_expires: null });
-        if (error) return json({ success: false, message: "تعذّر المنح. الأداة لا تُمنح أو ليست موصولة" }, 400);
+        if (error) return json({ success: false, message: "تعذّر المنح. المنصة لا تُمنح أو ليست موصولة" }, 400);
         await audit("eco-grant-set", { email, app });
         return json({ success: true, ready: true, grants: data || [], can_manage: true });
       }
