@@ -3,6 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // حالة البند في اللجنة، ورقابة «من قيّم ومن فتح ماذا» (opened_at أول فتح وحده، لا آخر ظهور ولا تدفق مشاهدات)، وعدالة الحمل،
 // وبنود صندوق «ينتظرني» للإدارة، وتصدير CSV. المصدر الواحد للخادم (panel-admin.ts) ولوحة الإدارة (CohortPanel.jsx وDecisionPanel).
+import { PANEL_ADVISORY_AR } from './labels.js';
 import { aggregate, callState, expectedLoad, panelCurrent, resolveChair, seatsLeft, settingsWarnings } from './panel.js';
 
 const HOUR = 3600000;
@@ -141,8 +142,8 @@ export function itemView(x) {
   const preview = aggregate(linked, rubric || [], { n_assigned: (assignments || []).filter((a) => a.status !== 'released' || a.assessment_id).length, per_initiative: per });
   return {
     state: itemState(assignments, rows, now), judges,
-    result: close ? { score: close.score, ...(close.meta || {}), at: close.created_at, published: !!panelCurrent([close], now) } : null,
-    override: override ? { score: override.score, reason: override.meta?.reason || override.note || null, by: override.author || null, at: override.created_at } : null,
+    result: close ? { advisory: true, score: close.score, ...(close.meta || {}), at: close.created_at, published: !!panelCurrent([close], now) } : null,
+    override: override ? { advisory: true, score: override.score, reason: override.meta?.reason || override.note || null, by: override.author || null, at: override.created_at } : null,
     preview: close ? null : preview,
   };
 }
@@ -210,7 +211,7 @@ export function journeyPanelLine(p) {
   const live = (p.judges || []).filter((j) => j.status !== 'released');
   const parts = [`لجنة التحكيم: ${PANEL_STATE_AR[p.state] || p.state || '—'}`, `سلّم ${live.filter((j) => j.status === 'submitted').length} من ${live.length}`];
   const score = p.override?.score ?? p.result?.score;
-  if (score != null) parts.push(`الدرجة ${score}${p.override ? ' (تجاوز الإدارة)' : p.result && !p.result.published ? ' (مؤقتة)' : ''}`);
+  if (score != null) parts.push(`الدرجة ${score} ${PANEL_ADVISORY_AR.tag}${p.override ? ' (تجاوز الإدارة)' : p.result && !p.result.published ? ' (مؤقتة)' : ''}`);
   if (live.length) parts.push(`المحكّمون: ${live.map((j) => j.name).join('، ')}`);
   return parts.join(' · ');
 }

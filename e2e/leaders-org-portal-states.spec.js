@@ -51,7 +51,7 @@ test('org-3: تعطل الخادم عند الفتح يعرض الخطأ بمر�
   down = false;
   await page.getByRole('button', { name: 'حاول مرة أخرى' }).click();
   await expect(page.getByRole('heading', { name: 'وزارة التجربة' })).toBeVisible();
-  expect(sent.filter((x) => x.action === 'coord.me').length).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => sent.filter((x) => x.action === 'coord.me').length).toBeGreaterThanOrEqual(2);
 });
 
 test('org-4: رابط بريد مستعمل وفي المتصفح جلسة نافذة: تُفتح اللوحة', async ({ page }) => {
@@ -87,7 +87,7 @@ test('org-5: قرار المقيّم لا يعيد اللوحة، ورسالة �
   await box.getByRole('button', { name: 'أكّد وأرسل الدعوة' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'أُرسلت الدعوة إلى منى.' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'وزارة التجربة' })).toBeVisible();
-  expect(sent.filter((x) => x.action === 'coord.dashboard')).toHaveLength(1);
+  await expect.poll(() => sent.filter((x) => x.action === 'coord.dashboard').length).toBe(1);
 });
 
 test('org-2 وorg-7: «يحتاج تدخلك» يعرضهم بنقرة في القائمة، والمرشّح يطابق عمود المرحلة', async ({ page }) => {

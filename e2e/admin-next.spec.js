@@ -107,7 +107,7 @@ test('طلبات التواصل: الأسهم تنقل بين الطلبات د�
   await page.keyboard.press('k');
   await expect(page.getByRole('complementary', { name: /متواصل 1/ })).toBeVisible();
   await page.waitForTimeout(300);
-  expect(calls.filter((c) => c.action === 'update-contact')).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => c.action === 'update-contact').length).toBe(0);
 });
 
 test('فشل تغيير الحالة يعيدها كما كانت', async ({ page }) => {

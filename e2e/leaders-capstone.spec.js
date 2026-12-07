@@ -492,7 +492,7 @@ test('المستشار: خطأ القبول يعيد تحميل الوثيقة،
   await expect(page.getByText('بلغت الرسائل حدها اليومي، وتصل بعد ساعات')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'تأييد الراعي' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'إعادة للتحسين' })).toHaveCount(0);
-  expect(srv.calls.filter((c) => c.action === 'admin.capstone').length).toBe(2);
+  await expect.poll(() => srv.calls.filter((c) => c.action === 'admin.capstone').length).toBe(2);
 });
 
 test('الراعي: يقرأ ملخص المبادرة من رابطه ويؤيدها، والطلب بتعديل يلزمه ملاحظة', async ({ page }) => {

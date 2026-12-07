@@ -76,17 +76,17 @@ test('الفتح لا يعلّم مقروءًا فورًا، و«غير مقرو
   const pane = page.getByRole('complementary', { name: /ريم السالم/ });
   await expect(pane.locator('.ct-msg')).toContainText('https://example.com');
   await expect(pane.locator('.ct-msg a')).toHaveCount(0);   // الرسالة نص لا روابط
-  expect(calls.filter((c) => c.action === 'update-contact')).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => c.action === 'update-contact').length).toBe(0);
   await expect.poll(() => calls.filter((c) => c.action === 'update-contact').map((c) => c.fields.status)).toEqual(['read']);
   await pane.getByRole('button', { name: 'علّمه غير مقروء' }).click();
   await expect.poll(() => calls.filter((c) => c.action === 'update-contact').map((c) => c.fields.status)).toEqual(['read', 'new']);
   await page.waitForTimeout(1800);
-  expect(calls.filter((c) => c.action === 'update-contact')).toHaveLength(2);   // لا يعيده المؤقت مقروءًا
+  await expect.poll(() => calls.filter((c) => c.action === 'update-contact').length).toBe(2);   // لا يعيده المؤقت مقروءًا
   await expect(pane.getByRole('button', { name: 'نسخ البريد' })).toBeVisible();
   await page.evaluate(() => { window.open = () => null; });
   await pane.getByRole('button', { name: /إرسال رد بالبريد/ }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'إلغاء' }).click();
-  expect(calls.filter((c) => c.fields?.status === 'replied')).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => c.fields?.status === 'replied').length).toBe(0);
   await shot(page, 'pane');
   await page.keyboard.press('Escape');
   await expect(page.locator('aside.ct-pane')).toHaveCount(0);

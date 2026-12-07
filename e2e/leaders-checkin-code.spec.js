@@ -175,7 +175,7 @@ test('بوابة الخبير: شاشة جلسة لم يُفتح رمزها تن
   // الأرقام تُنطق رقمًا رقمًا، ولا اسم على الحاوية العامة
   await expect(screen.locator('bdi.pq-digits')).toHaveAttribute('aria-label', '4 8 2 9 1 3');
   await expect(screen.locator('.pq-code')).not.toHaveAttribute('aria-label', /.*/);
-  expect(calls.filter((c) => c.action === 'xp.workshop-qr').length).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => calls.filter((c) => c.action === 'xp.workshop-qr').length).toBeGreaterThanOrEqual(2);
 });
 
 // الرمز نفسه أمام الكاميرا لا يُرسل مرتين: الرفض النهائي يوقف المسح ويطفئ الكاميرا ويقول السبب وحده، والرمز المنتهي ينتظر

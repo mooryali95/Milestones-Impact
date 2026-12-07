@@ -1,0 +1,1 @@
+import"./index-D3LpWr0Z.js";const s=600,t=Object.freeze({upcoming:"لم يحن موعدها",due:"حان موعدها",missed:"فاتت",submitted:"أُرسلت",verified:"أكّدها الراعي",disputed:"اعترض الراعي"});export{t as C,s as P};

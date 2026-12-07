@@ -368,7 +368,7 @@ test('قبل ترحيل الميزة: النافذة والقسم يقولان �
   await form.getByRole('button', { name: 'إغلاق' }).click();
   await page.evaluate(() => { window.location.hash = '#/leaders/activities?sub=groups'; });
   await expect(page.getByTestId('group-sessions').getByTestId('gs-not-ready')).toBeVisible();
-  expect(calls.filter((c) => /coaching-group-(save|mark|cancel|remove)/.test(c.action))).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => /coaching-group-(save|mark|cancel|remove)/.test(c.action)).length).toBe(0);
 });
 
 test('من يقرأ فقط: لا زر «جلسة مع مستشار»، وورقة الجلسة للقراءة', async ({ page }) => {

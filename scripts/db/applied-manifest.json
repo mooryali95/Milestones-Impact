@@ -270,6 +270,10 @@
     "20261206110000_leaders_participant_email_normalized": "cf4c0142857cea87d9d8092bb22a0d48fa3d6dc05ff84c0860cf6c373b436240",
     "20261206130000_ecosystem_ticket_owner": "ecbf81bb0e5e6fec9afd25f40ce2d7afa955c30b3da0933bdb47cd0dc5855bbf",
     "20261206140000_leaders_capstone_benefit_plan": "0912e77ca6c18dbb07a2cf52a8f66125e8d828f9068f60210b7b50c65ba0989f",
-    "20261206150000_site_analytics_edge_cap": "dc9dbf3bd551910e4d267d6faa0280b4e9322e24e867ef5edbf6ecb4e40e4680"
+    "20261206150000_site_analytics_edge_cap": "dc9dbf3bd551910e4d267d6faa0280b4e9322e24e867ef5edbf6ecb4e40e4680",
+    "20261207100000_site_analytics_crawl_daily": "df66de46f896dcdcd50ea0f7e29f71c7b1ba8092af29a7ec2e53ec457952b1fa",
+    "20261207100100_admin_totp_secret_vault": "dcb63ad3f26b9929eb64629894ef3c3378f107463f419c1b2c0fe57db6669e87",
+    "20261207110000_leaders_panel_rows_append_only": "f8240a8b8df7cf2826a71f7bc10fa6307f294db80c91ff93e57aa120137a728e",
+    "20261207120000_leaders_certificate_decision_pass_floor": "952691e71c521f133583599b616c49956e40ee10cdbf020ebb2f9a60ce3c8e91"
   }
 }

@@ -9,7 +9,7 @@ import React, { useEffect, useState } from 'react';
 import { L, date } from '../leaders.js';
 import { useUI } from '../ui.jsx';
 import { DECISION_NOTES_AR, DECISION_WAITING_AR } from '../../../supabase/functions/leaders-api/capstone.js';
-import { decidedByAr, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
+import { decidedByAr, PANEL_ADVISORY_AR, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
 import { CLOSE_REASON_AR, CONFIDENCE_AR, PANEL_STATE_AR } from '../../../supabase/functions/leaders-api/panel-admin.js';
 
 export const REASON_MIN = 10;
@@ -107,9 +107,10 @@ export function PanelBlock({ id, canWrite, onReload }) {
             onClick={() => act(`rel:${j.id}`, 'admin.panel-release', { id: j.id }, `يعود إسناد ${j.name} إلى المجمع. متابعة؟`, 'أُعيد الإسناد للمجمع')}>أعد للمجمع</button>}
         </li>
       ))}</ul>
-      {res ? <p className="small" data-testid="dec-panel-result">النتيجة {res.score ?? '—'} · {res.n}/{res.n_assigned} · التباين {res.spread} · الثقة {CONFIDENCE_AR[res.confidence] || res.confidence} · {CLOSE_REASON_AR[res.reason] || res.reason || ''}{res.published ? '' : ` · مؤقتة حتى ${date(res.provisional_until)}`}</p>
+      {res ? <p className="small" data-testid="dec-panel-result"><span className="chip" data-testid="dec-panel-advisory">{PANEL_ADVISORY_AR.tag}</span> النتيجة {res.score ?? '—'} · {res.n}/{res.n_assigned} · التباين {res.spread} · الثقة {CONFIDENCE_AR[res.confidence] || res.confidence} · {CLOSE_REASON_AR[res.reason] || res.reason || ''}{res.published ? '' : ` · مؤقتة حتى ${date(res.provisional_until)}`}</p>
         : p.preview?.n ? <p className="la-muted small">معاينة التجميع الآن: {p.preview.score} من {p.preview.n} تقييم</p> : null}
-      {p.override && <p className="small" data-testid="dec-panel-override">تجاوز الإدارة: {p.override.score} · {p.override.reason}</p>}
+      {p.override && <p className="small" data-testid="dec-panel-override"><span className="chip">{PANEL_ADVISORY_AR.tag}</span> تجاوز الإدارة: {p.override.score} · {p.override.reason}</p>}
+      {(res || p.override) && <p className="la-muted small" data-testid="dec-panel-advisory-note">{PANEL_ADVISORY_AR.admin}</p>}
       {canWrite && (
         <div className="dec-act" data-qbusy={busy ? '' : undefined}>
           {p.enabled && p.pool?.length > 0 && !res && (

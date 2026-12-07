@@ -238,7 +238,7 @@ test('الدفعة المفتوحة: بلا تواريخ مطلقة، والخر
   await expect(panel.locator('.cj-hero')).toContainText('دفعة مفتوحة: المدد نسبية من دخول كل مشارك، ولا تواريخ مطلقة.');
   await expect(panel.locator('.jt-today')).toHaveCount(0);
   await expect(panel.getByRole('article', { name: 'التدريب' })).toContainText('بلا تواريخ');
-  expect(calls.filter((c) => c.action === 'admin.cohort-journey')).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-journey').length).toBe(0);
   await panel.getByRole('button', { name: 'اعرض خريطة الرحلة' }).click();
   await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-journey').length).toBe(1);
 });
@@ -269,7 +269,7 @@ test('فشل القراءة يُقال صراحة: المعالم وأعداد �
   await msAlert.getByRole('button', { name: 'أعد المحاولة' }).click();
   await expect(panel.locator('.cj-kpis')).toContainText('3 معالم');
   await expect(panel.getByRole('alert')).toHaveCount(0);
-  expect(calls.filter((c) => c.action === 'admin.milestones')).toHaveLength(2);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.milestones').length).toBe(2);
 });
 
 // ══ R2a: تعديل مدة مرحلة لهذه الدفعة، بمعاينة حية ونافذة أثر من الخادم ثم حفظ وتراجع ══
@@ -294,7 +294,7 @@ for (const width of [1440, 390]) {
     // المعاينة الحية قبل الحفظ: نافذة التدريب الجديدة شاملة، والدعم بعد أطول المجموعة (التوجيه 28 يومًا) كما هو
     await expect(training.locator('.cj-window')).toContainText('5 نوفمبر إلى 25 نوفمبر');
     await expect(panel.locator('.cj-savebar')).toContainText('تعديل واحد غير محفوظ');
-    expect(calls.filter((c) => c.action === 'admin.cohort-plan')).toHaveLength(0);
+    await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-plan').length).toBe(0);
     // التوجيه أطول من التدريب: نزيده أسبوعًا فيُزاح الدعم وتتأخر نهاية الرحلة
     const ojt = panel.getByRole('article', { name: 'التوجيه على رأس العمل' }).getByRole('group', { name: 'مدة التوجيه على رأس العمل' });
     await ojt.getByRole('button', { name: 'زد مدة التوجيه على رأس العمل' }).click();
@@ -352,7 +352,7 @@ test('العداد بالأيام، و«ارجع لمدة البرنامج»، �
   await panel.locator('.cj-savebar').getByRole('button', { name: 'ألغِ' }).click();
   await expect(panel.getByRole('article', { name: 'التدريب' }).locator('.cj-window')).toContainText('5 نوفمبر إلى 18 نوفمبر');
   await expect(panel.locator('.cj-plan')).toHaveCount(0);
-  expect(calls.filter((c) => c.action === 'admin.cohort-plan')).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-plan').length).toBe(0);
 });
 
 test('الدفعة المفتوحة غير المثبتة: لا تحرير، والسبب مكتوب (القرار 21)', async ({ page }) => {
@@ -450,7 +450,7 @@ for (const width of [1440, 390]) {
     await expect(panel.getByRole('article', { name: 'التقرير النهائي' }).locator('.cj-window')).toContainText('3 ديسمبر إلى 9 ديسمبر');
     await expect(panel.locator('section.jt')).not.toContainText('الدعم والتمكين');
     await expect(panel.locator('.cj-savebar')).toContainText('تعديل واحد غير محفوظ');
-    expect(calls.filter((c) => c.action === 'admin.cohort-plan')).toHaveLength(0);
+    await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-plan').length).toBe(0);
     expect(await noOverflow(page)).toBe(true);
     if (R2B) {
       await support.scrollIntoViewIfNeeded();
@@ -545,7 +545,7 @@ for (const width of [1440, 390]) {
     await expect(lane).toContainText('تُفتح مع «التدريب»، ومخطط بعد سبعة أيام من بدايتها');
     await expect(lane).not.toContainText('تبدأ مع «التدريب» بعد');
     await expect(panel.locator('.cj-savebar')).toContainText('تعديل واحد غير محفوظ');
-    expect(calls.filter((c) => c.action === 'admin.cohort-plan')).toHaveLength(0);
+    await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-plan').length).toBe(0);
     expect(await noOverflow(page)).toBe(true);
     if (R3A) {
       await card.scrollIntoViewIfNeeded();
@@ -601,5 +601,5 @@ test('«لا شيء» يخرج المرحلة من مجموعتها، و«ارج
   await off.blur();
   await expect(off).toHaveValue('14');
   await expect(par.getByRole('button', { name: 'زد إزاحة الاستشارة' })).toBeDisabled();
-  expect(calls.filter((c) => c.action === 'admin.cohort-plan')).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-plan').length).toBe(0);
 });

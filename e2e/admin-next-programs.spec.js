@@ -219,7 +219,7 @@ test('ملف الدفعة: خريطة الرحلة نفسها التي في صف
   const calls = await setup(page);
   await page.getByRole('button', { name: 'سفراء 2026', exact: true }).click();
   // الخريطة في تبويب «الرحلة» لا في «الملف»، فلا تُحسب قبل فتحه
-  expect(calls.filter((c) => c.action === 'admin.cohort-journey')).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-journey').length).toBe(0);
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   const card = page.locator('.cohort-page');
   const map = card.getByRole('region', { name: 'خريطة الرحلة', exact: true });
@@ -247,7 +247,7 @@ test('ملف الدفعة: خريطة الرحلة نفسها التي في صف
   await page.getByRole('tab', { name: 'الرحلة' }).click();
   const open = page.locator('.cohort-page').getByRole('region', { name: 'خريطة الرحلة', exact: true });
   await expect(open).toContainText('الدفعة المفتوحة تضم كل من ليس في دفعة');
-  expect(calls.filter((c) => c.action === 'admin.cohort-journey').length).toBe(before);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-journey').length).toBe(before);
   await open.getByRole('button', { name: 'اعرض خريطة الرحلة' }).click();
   await expect(open).toContainText('لا مراحل معرّفة لبرنامج هذه الدفعة بعد');
   expect(calls.filter((c) => c.action === 'admin.cohort-journey').at(-1)).toMatchObject({ cohort_id: 'c0' });

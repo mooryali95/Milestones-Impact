@@ -54,6 +54,8 @@ const leaders = async (page, tab) => {
   await page.getByRole('button', { name: 'تطبيق القادة' }).click();
   const btn = page.locator('.la-tabs').getByRole('button', { name: tab });
   // أقسام «الإعداد» في مجموعة مطوية افتراضيًا (تدقيق اللوحة، المرحلة 2): تُفتح مجموعتها أولًا
+  // ينتظر رسم التبويبات أولًا: إما التبويب ظاهر أو زر مجموعته، فلا يُقرأ الشرط قبل الرسم
+  await expect(btn.or(page.getByRole('button', { name: 'مجموعة الإعداد' })).first()).toBeVisible();
   if (!(await btn.isVisible())) await page.getByRole('button', { name: 'مجموعة الإعداد' }).click();
   await btn.click();
 };
@@ -242,7 +244,7 @@ test('النموذج التعليمي الجديد: نقرتان على «حفظ
   await ed.getByLabel('اسم النموذج').fill('خريطة أصحاب المصلحة');
   await ed.getByRole('button', { name: 'حفظ النموذج' }).dblclick();
   await expect(ed).toBeHidden();
-  expect(calls.filter((c) => c.action === 'admin.save')).toHaveLength(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.save').length).toBe(1);
 });
 
 test('التقييم بالسلّم الرباعي: الجدول يعرض اسم الدرجة لا نجومًا خمسًا، والتنبيه لا يذكر خامسة', async ({ page }) => {

@@ -42,7 +42,7 @@ import { trackingFor, trackingOf } from './tracking.ts';
 import { get as finalGet } from './final.ts';
 import { profileFor } from './profiles.ts';
 import { counted, listed, simulated } from './counting.ts';
-import { changesView, sectionsFromBuild, versionDoc, versionFingerprint, versionSnapshot } from './capstone-versions.js';
+import { changesView, printedReview, sectionsFromBuild, versionDoc, versionFingerprint, versionSnapshot } from './capstone-versions.js';
 import { assessmentRow } from './capstone-assessments.js';
 import { BASELINE_REASON_MIN, compareOptions, compareView, currentBaseline, defaultPair, evolutionView, growthView, journeyItems, JOURNEY_AR, LIVE } from './capstone-journey.js';
 import { cleanSelfScores, leaderGrowthAr, selfGapView } from './doc-loop.js';
@@ -655,11 +655,11 @@ export async function compareFor(participantId: string, fromId: unknown = null, 
  * القائم (renderInitiative ثم downloadBest)، وتذكرة مولّد PDF مربوطة ببصمة هذه الوثيقة. لا رقم نسخة يصل المشارك منها.
  * التقييم المطبوع معها آخر تقييم بشري بدرجات على النسخة نفسها، بمعياره يومها
  */
-// تقييمات النسخة للعرض: نتيجة اللجنة وتجاوزها أولًا (panelCurrent)، ثم القائم. قبل ترحيل اللجنة: بلا meta كما كان
+// تقييمات النسخة للعرض. المطبوع تقييم القرار الرسمي وحده (T-04): لا نتيجة لجنة ولا تجاوزها، وبلا قرار لا تقييم
 async function versionReviews(versionId: string): Promise<any[]> {
   const q = (cols: string, kinds: string[]) => db.from('capstone_assessments').select(cols).eq('version_id', versionId).in('kind', kinds).order('created_at', { ascending: false }).limit(10);
   try {
-    let r: any = await q('kind, decision, scores, notes, note, score, meta, author_role, created_at', ['expert', 'appeal', 'panel']);
+    let r: any = await q('kind, decision, scores, notes, note, score, meta, author_role, created_at', ['expert', 'appeal']);
     if (r.error && missingColumn(r.error)) r = await q('kind, scores, notes, note, score, created_at', ['expert', 'appeal']);
     return r.error ? [] : (r.data || []) as any[];
   } catch { return []; }
@@ -677,7 +677,7 @@ export async function versionDocFor(participantId: string, versionId: unknown, s
   ]);
   if (!(v as any)?.snapshot) throw new Fail('النسخة غير موجودة لهذا المشارك', 404, 'version');
   const label = compareOptions(vs).find((x) => x.id === meta.id)?.label || '';
-  const doc = versionDoc(live, v as any, { label, review: panelCurrent(ar) || ar.find((x: any) => x.kind !== 'panel' && x.author_role !== 'panel' && x.scores && Object.keys(x.scores).length) || null });
+  const doc = versionDoc(live, v as any, { label, review: printedReview(ar) });
   return { success: true, doc, pdf: await docTicket(sub, doc) };
 }
 export async function adminSavedDoc(a: Admin, b: Body) {
@@ -2274,7 +2274,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     const mark = secondOn || prevPending ? nextMark(prevReview.second || null, triggers, now) : prevReview.second || null;
     const review = mark ? { ...prevReview, second: mark } : prevReview;
     if (prevPending) await import('./capstone-second.ts').then((S) => S.settleSecondRows(p.id, null, a.email)).catch(() => null);
-    const held = holdBeforeApproval({ ...c, status: 'accepted', score, reviewed_at: now }, review, acceptCfg, todayUtc(), ctx.formula, ctx.frozen);
+    const held = holdBeforeApproval({ ...c, status: 'accepted', score, scores: rubric.scores, reviewed_at: now }, review, acceptCfg, todayUtc(), ctx.formula, ctx.frozen);
     // العلامة المطوية تُحفظ قبل الاعتماد الفوري أيضًا، فلا تبقى «معلقة» على وثيقة معتمدة
     if (!held && mark !== (prevReview.second || null)) await mergeReview(p.id, (o) => ({ ...o, review: { ...(o.review || {}), second: mark } }));
     if (!held && (await approve(p, a.email, ADVISOR_APPROVAL_AR, by, { method: 'single', role: by })).skipped) throw staleFail();
@@ -2304,7 +2304,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
 // onlyHeld: ما أبقاه مسار القبول وحده (doc_options.review.held_at)، أيًّا كان sponsor_status (رفض راعٍ قديم لا يعلّقها)
 export const heldByAccept = (c: any) => !!c?.doc_options?.review?.held_at;
 // أعمدة الوثيقة التي يلزمها الحكم والاعتماد وحدها، بلا اللقطة ولا المحتوى (المرحلة 5). المشارك كاملًا: approve() يبني منه اللقطة
-export const PENDING_ACCEPTED_COLS = 'participant_id, status, score, reviewed_at, reviewed_by, sponsor_status, sponsor_waived, doc_options, participants!inner(*)';
+export const PENDING_ACCEPTED_COLS = 'participant_id, status, score, scores, reviewed_at, reviewed_by, sponsor_status, sponsor_waived, doc_options, participants!inner(*)';
 const PENDING_PAGE = 1000;
 // المقبولة كلها بصفحات من 1000 حتى تنفد (لا قص صامت)، والإعداد والصيغة والتجميد بقراءات معدودة للجميع لا لكل صف
 // (capstoneSettingsMany يحفظ الإعداد لكل نسخة برنامج محلولة، وcohortsMany للصيغة، وfinal_evaluations بالمعرّفات).
@@ -2357,7 +2357,7 @@ export async function adminApprovePending(a: Admin, b: Body) {
     // تعذّر وثيقة واحدة لا يوقف البقية: تُذكر في قائمة التعذر بسببها (المرحلة 5)
     try {
       // شرط الحالة والسبب: لا يُعتمد ما تغيّر بين العدّ والتنفيذ (تظلم أو إعادة تقديم فُتحا بينهما)
-      const { data: cur } = await db.from('capstones').select('status, score, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle();
+      const { data: cur } = await db.from('capstones').select('status, score, scores, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle();
       if ((cur as any)?.status !== 'accepted') continue;
       const nowWhy = holdReason(cur, (cur as any).doc_options?.review, cfg, todayUtc(), ctx.formula, ctx.frozen);
       if (nowWhy !== null && !(nowWhy === 'appeal_window' && b.include_appeal_window === true)) continue;
@@ -2723,7 +2723,7 @@ export async function adminSecondDecide(a: Admin, b: Body) {
 // يعتمد المقبولة بعد القرار ما لم يبقَ سبب إبقاء آخر (إعادة التقديم أو نافذة التظلم): تلك يعتمدها المجدول حين تنقضي. يعيد هل اعتُمدت
 async function releaseIfClear(p: any, cfg: any, by: string) {
   if (cfg.sponsor_endorsement === true) return false;
-  const { data: cur } = await db.from('capstones').select('status, score, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle();
+  const { data: cur } = await db.from('capstones').select('status, score, scores, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle();
   if ((cur as any)?.status !== 'accepted') return false;
   const ctx = await rightsCtx(p);
   if (holdReason(cur, (cur as any).doc_options?.review, cfg, todayUtc(), ctx.formula, ctx.frozen) !== null) return false;

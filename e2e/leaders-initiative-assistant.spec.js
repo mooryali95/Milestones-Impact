@@ -114,7 +114,7 @@ test('جواب البطاقة والنموذج مطفأ: «لا، أريد تط�
   await expect(dlg.locator('[data-guide-source]')).toHaveText('من كتابك: باب «المعالم»، قسم «الهدف الأعلى».');
   await dlg.getByRole('button', { name: 'لا، أريد تطبيقًا على حالتي' }).click();
   await expect(dlg.getByText(/سألت المساعد الذكي: «في فصل/).or(dlg.locator('textarea').filter({ hasText: 'سألت المساعد الذكي' })).first()).toBeVisible();
-  expect(s.calls.filter((c) => c.action === 'guide.ask')).toHaveLength(1);
+  await expect.poll(() => s.calls.filter((c) => c.action === 'guide.ask').length).toBe(1);
   expect(s.calls.some((c) => c.action === 'guide.confirm' && c.message_id === 4)).toBe(true);
   // في المحادثة رد سابق له زره؛ المقصود زر جواب البطاقة نفسه، وزر واحد له
   const answer = dlg.getByRole('listitem').filter({ has: page.locator('[data-guide-source]') });

@@ -148,15 +148,17 @@ test('اتجاه البرنامج في النظرة العامة: رابط من 
   // لا يُطلب اتجاه البرنامج في صفحة الزيارات
   await expect(page.getByRole('heading', { name: 'اتجاه البرنامج' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /النظرة العامة/ })).toHaveAttribute('href', '#/leaders/overview?trend=1');
+  // تحميل واحد للنظرة العامة: الانتقال بالمقطع (#) وحده يركّب البطاقة ويطلب الاتجاه ثم تعيد إعادة التحميل الطلب، فيكون العدد 1 أو 2.
+  // الخروج إلى صفحة فارغة أولًا يجعل الانتقال تحميلًا كاملًا واحدًا، والجلسة في sessionStorage باقية
+  await page.goto('about:blank');
   await page.goto(BASE + '#/leaders/overview?trend=1');
-  await page.reload();
   const card = page.locator('#program-trend');
   await expect(card.locator('.stat-card').first()).toContainText('6');
   await expect(card.locator('.stat-card').first()).toContainText('6، زيادة 2 (50%) عن الأسبوع السابق (4)');
   await expect(card.locator('.stat-card').nth(1)).toContainText('مثل الأسبوع السابق');
   await expect(card.locator('.stat-card').nth(2)).toContainText('نقص 1');
   await expect(card.getByRole('table').locator('tbody tr').first()).toContainText('25 أكتوبر 2026');
-  expect(calls.filter((c) => c.action === 'admin.trends')).toHaveLength(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.trends').length).toBe(1);
 });
 
 test('اتجاه البرنامج: لا يُطلب حتى يُفتح، والفشل حالة خطأ بزر إعادة لا اختفاء', async ({ page }) => {
@@ -167,7 +169,7 @@ test('اتجاه البرنامج: لا يُطلب حتى يُفتح، والف�
   await page.goto(BASE + '#/leaders/overview');
   await page.reload();
   await expect(page.locator('#program-trend')).toBeVisible();
-  expect(calls.filter((c) => c.action === 'admin.trends')).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.trends').length).toBe(0);
   await page.getByRole('button', { name: 'اعرض أسبوعًا بأسبوع' }).click();
   await expect(page.locator('#program-trend').getByRole('alert')).toContainText('تعطل مؤقت');
   await page.locator('#program-trend').getByRole('button', { name: 'حاول مرة أخرى' }).click();

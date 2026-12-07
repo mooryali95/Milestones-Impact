@@ -270,7 +270,7 @@ export function participantPanelView(rows, assigned, now = Date.now()) {
   if (pub) {
     if (pub.score == null) return null;
     const sum = safe.find((r) => r.decision === 'panel_summary');
-    return { state: 'closed', score: Number(pub.score), summary: (sum && typeof sum.note === 'string' && sum.note.trim()) || null };
+    return { state: 'closed', advisory: true, score: Number(pub.score), summary: (sum && typeof sum.note === 'string' && sum.note.trim()) || null };
   }
   const closedRouted = (rows || []).some((r) => r?.kind === 'panel' && r.decision === 'panel_close' && r.score == null);
   return assigned && !closedRouted ? { state: 'pending' } : null;

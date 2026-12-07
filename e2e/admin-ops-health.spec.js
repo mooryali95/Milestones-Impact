@@ -70,7 +70,7 @@ test('أخضر: البطاقة أعلى مركز البريد بالكلمة و�
   await expect(card(page).locator('.ops-meter')).not.toHaveClass(/near|full/);
   // في مركز البريد وحده، لا في «نظرة عامة» (المصدر الواحد)
   await expect(page.locator('#ops-health')).toHaveCount(1);
-  expect(calls.filter((c) => c.action === 'admin.ops-health').length).toBe(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.ops-health').length).toBe(1);
 });
 
 test('كهرماني: اقتراب السقف وخطأ سلاك برمزه وإرشاد عربي لإصلاحه، بلا شريط', async ({ page }) => {
@@ -129,7 +129,7 @@ test('التنبيه التجريبي للمدير الأعلى: يستدعي ad
   const calls = await setup(page, { state: 'green' });
   await card(page).getByRole('button', { name: 'أرسل تنبيهًا تجريبيًا' }).click();
   await expect(card(page).getByRole('status').filter({ hasText: 'وصل التنبيه' })).toContainText('وصل التنبيه التجريبي عبر: رابط التنبيه');
-  expect(calls.filter((c) => c.action === 'admin.alert-test').length).toBe(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.alert-test').length).toBe(1);
 });
 
 test('بعد التنبيه التجريبي تتحدث الأرقام وحدها: البريد فورًا، وحالة سلاك بعد ثوانٍ', async ({ page }) => {

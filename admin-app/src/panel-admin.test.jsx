@@ -80,6 +80,18 @@ describe('كتلة اللجنة في لوحة القرار', () => {
     expect(judges[1]).toContain('لم يُفتح');
     expect(judges[1]).toContain('أُعيد للمجمع');
     expect(host.querySelector('[data-testid="dec-panel-result"]').textContent).toContain('مؤقتة حتى d9');
+    // T-04: الوسم الاستشاري على النتيجة، والسطر الذي يذكّر أن القرار في مراجعة الوثيقة
+    expect(host.querySelector('[data-testid="dec-panel-advisory"]').textContent).toBe('استشارية');
+    expect(host.querySelector('[data-testid="dec-panel-advisory-note"]').textContent).toContain('القرار في مراجعة الوثيقة');
+  });
+  it('التجاوز موسوم استشاريًّا كذلك (T-04)', async () => {
+    reply.current = { success: true, panel: { state: 'closed', enabled: true, pool: [], judges: [],
+      result: null, override: { score: 60, reason: 'سبب التجاوز' } } };
+    await act(async () => root.render(<PanelBlock id="p1" canWrite={false} />));
+    await flush();
+    expect(host.querySelector('[data-testid="dec-panel-override"]').textContent).toContain('استشارية');
+    expect(host.querySelector('[data-testid="dec-panel-advisory"]')).toBeNull();
+    expect(host.querySelector('[data-testid="dec-panel-advisory-note"]')).not.toBeNull();
   });
   it('بند بلا إسناد: الإسناد اليدوي وحده، بلا إغلاق ولا تجاوز', async () => {
     reply.current = { success: true, panel: { unassigned: true, state: null, enabled: true, cohort_id: 'c1', judges: [], result: null, override: null, preview: null,

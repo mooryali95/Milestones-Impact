@@ -4,6 +4,7 @@
 //   node scripts/db/snapshot.mjs --from-migrations                           يبني اللقطة محليًا (PGlite): اللقطة
 //                                                                             المودعة + الترحيلات الأحدث من نقطتها
 //   node scripts/db/snapshot.mjs --from-migrations --check                   يفشل إن لم تكن المودعة = مودعة + ترحيلاتها
+//   node scripts/db/snapshot.mjs --from-migrations --fold <اسم>[,<اسم>]     يطوي في اللقطة ترحيلًا عند نقطتها أو قبلها لم يدخلها
 //
 // اللقطة تحمل في ترويستها آخر ترحيل دخل فيها (as-of)، فالبناء المحلي يطبّق ما بعده فقط.
 // الحية هي الحقيقة؛ الفحص المحلي يضمن أن اللقطة والترحيلات في المستودع متسقان، والفحص
@@ -17,7 +18,7 @@ const args = process.argv.slice(2);
 const flag = (k) => args.includes(k);
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 // المصدران (الحية، والبناء المحلي في PGlite من اللقطة والترحيلات الأحدث من نقطتها) في local-db.mjs
-const localQuery = () => buildLocal({ after: opt('--after') });
+const localQuery = () => buildLocal({ after: opt('--after'), fold: (opt('--fold') || '').split(',').filter(Boolean), liveDefaults: true });
 
 // ── التوليد ──
 const REFERENCE = ['dimensions', 'levels'];   // بيانات مرجعية صغيرة تشير إليها قيود الجداول
