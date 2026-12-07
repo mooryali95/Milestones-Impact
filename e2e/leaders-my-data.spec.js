@@ -69,7 +69,7 @@ test('المشارك ينزّل نسخة بياناته، ويطلب الحذف 
   await expect(ask).toContainText('يبقى حسابك وبياناتك كما هي');
   await ask.getByRole('button', { name: 'تراجع' }).click();
   await expect(card).toContainText('طلب حذف قائم');
-  expect(sent.filter((b) => b.action === 'me.erase-request' && b.cancel)).toHaveLength(0);
+  await expect.poll(() => sent.filter((b) => b.action === 'me.erase-request' && b.cancel).length).toBe(0);
   await card.getByRole('button', { name: 'اسحب الطلب وأبقِ حسابي' }).click();
   await card.getByRole('button', { name: 'نعم، اسحب الطلب' }).click();
   await expect(card).toContainText('سحبنا طلب الحذف');

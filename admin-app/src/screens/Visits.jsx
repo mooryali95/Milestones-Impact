@@ -39,7 +39,12 @@ export const LIMITS_LINE = 'التصنيف تقديري: بعض البرامج �
 export const HINT_LINE = 'انقر أي قناة أو مصدر أو صفحة لترشيح اللوحة بها';
 export const NO_DATA = 'لا بيانات';
 export const NA = 'غير متاح';
-export const BOTS_JS_LINE = 'يظهر هنا ما ينفذ JavaScript وحده؛ أغلب زواحف الذكاء الاصطناعي لا تنفذه وتُرى في سجلات حافة Cloudflare.';
+export const BOTS_JS_LINE = 'الجداول الأولى لما ينفذ JavaScript وحده؛ أغلب زواحف الذكاء الاصطناعي لا تنفذه، وتُعدّ يوميًا من سجل Cloudflare في القسم الأخير.';
+// قناة الزحف اليومية (البوتات المرحلة 3): طلبات خادم من سجل Cloudflare، منفصلة عن زيارات JavaScript ولا تُجمع معها
+export const CRAWL_TITLE = 'ما زحفته البوتات (من سجل Cloudflare اليومي)';
+export const CRAWL_NOTE = 'عدّ يومي من الخادم لطلبات الصفحات وملفات robots.txt وllms.txt وsitemap.xml، يشمل الزواحف التي لا تنفذ JavaScript. طلبات لا زيارات، وتقدير Cloudflare بالعينة، فلا تُجمع مع الأرقام أعلاه. يُحدَّث مرة كل يوم عن الأمس.';
+export const CRAWL_OFF_AR = 'لم تبدأ قناة الزحف اليومية بعد';
+export const CRAWL_ERR_AR = 'تعذرت قراءة قناة الزحف الآن';
 export const NO_EVENTS_AR = 'لا تحويلات في هذه المدة';
 export const ROBOTS_BLOCKED_AR = 'محجوب في robots';
 // المرشحات الإضافية: ما له قائمة مغلقة يُختار منها، وأبعاد التقرير الجاري من قيمه نفسها
@@ -477,7 +482,51 @@ function Bots({ d, f, set, pick, on }) {
           {!on ? off : !(d.reasons || []).length ? <p className="la-muted">لا زيارات مشتبهة في هذه المدة.</p> : <DimRows dim="reason" rows={d.reasons} total={sum(d.reasons, 'visits')} />}
         </section>
       </div>
+      <Crawl c={d.crawl} />
     </>
+  );
+}
+
+// قناة الزحف اليومية: مصدرها analytics_crawl_daily وحده (سير crawl-daily)، فلا تقيدها حالة الجامع ولا مرشحات الجمهور
+function Crawl({ c }) {
+  const bots = c?.bots || [];
+  const pages = (c?.pages || []).filter((x) => x.label !== OTHER || !x.small);
+  const ignored = bots.filter((b) => b.label !== OTHER && robotsOf(b.label) === 'disallow' && Number(b.page_requests || 0) > 0);
+  const nameOf = (b) => (b.label === OTHER ? OTHER_AR : <bdi dir="ltr">{b.label === b.class ? 'بلا اسم معلن' : b.label}</bdi>);
+  return (
+    <section className="la-card" data-testid="vs-crawl">
+      <h3>{CRAWL_TITLE}</h3>
+      <p className="la-muted vs-note">{CRAWL_NOTE}{c?.last ? ` آخر يوم مسجل ${dateOnly(String(c.last).slice(0, 10))}.` : ''}</p>
+      {c?.error ? <Empty compact title={CRAWL_ERR_AR} hint="بقية التقرير سليم؛ أعد المحاولة بعد قليل." />
+        : !c || !c.since ? <Empty compact title={CRAWL_OFF_AR} hint="يبدأ بعد تطبيق ترحيل قناة الزحف وأول تشغيل لسير Daily crawl counts." />
+        : !bots.length ? <p className="la-muted">لا طلبات بوتات مسجلة في هذه المدة.</p> : (
+        <>
+          {ignored.length > 0 && <p className="vs-note vs-warn" role="note">طلب صفحات رغم حجبه في <bdi dir="ltr">robots.txt</bdi>: {ignored.map((b) => b.label).join('، ')}</p>}
+          <TableWrap><table className="la-table vs-bots" tabIndex={0} aria-label={CRAWL_TITLE}>
+            <thead><tr><th scope="col">الاسم</th><th scope="col">الفئة</th><th scope="col">النوع</th><th scope="col">سياسة الزحف</th><th scope="col">الطلبات</th><th scope="col">صفحات</th><th scope="col">أيام</th></tr></thead>
+            <tbody>{bots.map((b) => {
+              const pol = b.label === OTHER ? null : robotsOf(b.label);
+              return (
+                <tr key={`${b.class}-${b.label}-${b.cf_category || ''}`}>
+                  <td>{nameOf(b)}</td>
+                  {/* نص لا زر: مرشح الجمهور لا يقيد هذا القسم (analytics_crawl_report بالموقع والمدة وحدهما) */}
+                  <td>{CLASS_AR[b.class] || ''}</td>
+                  <td>{AI_KIND_AR[b.ai_kind] || ''}</td>
+                  <td>{pol === 'disallow' ? ROBOTS_BLOCKED_AR : pol === 'allow' ? 'مسموح' : ''}</td>
+                  <td className="tnum">{cellText(b.requests, b.small)}</td><td className="tnum">{b.paths ?? ''}</td><td className="tnum">{b.days ?? ''}</td>
+                </tr>
+              );
+            })}</tbody>
+          </table></TableWrap>
+          {pages.length > 0 && (
+            <>
+              <h4>أكثر ما طُلب من البوتات المعلنة والوكلاء</h4>
+              <DimRows dim="" rows={pages.map((x) => ({ ...x, visits: x.requests }))} total={sum(pages, 'requests')} ltr />
+            </>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 

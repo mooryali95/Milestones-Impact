@@ -254,7 +254,7 @@ test('رأس القسم وصف المؤشرات: حال المساعدَين م�
   const access = page.getByRole('tabpanel', { name: 'الإتاحة' }).getByRole('group', { name: 'مؤشرات الإتاحة' });
   await expect(access).toContainText('حال التوجيهمغلق');
   await expect(sec(page, 'الدفعات التجريبية').getByRole('switch', { name: 'دفعة سفراء' })).toBeEnabled();
-  expect(calls.filter((c) => c.action === 'admin.guide-dashboard').length).toBe(before);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.guide-dashboard').length).toBe(before);
 });
 
 test('تفعيل دفعة تجريبية في «الإتاحة» يقرأ لوحة التوجيه من جديد: الرأس والمؤشرات وما يمنع الفتح على الحال الجديدة', async ({ page }) => {
@@ -305,7 +305,7 @@ test('الدقة: المسودة تُغلق البوابة، والتشغيل ب
   await expect(ev).toContainText('40 حالة · مسودة بانتظار اعتمادك');
   await ev.getByRole('button', { name: 'شغّل التقييم' }).click();
   await expect(ev.getByRole('row', { name: /ناجح/ })).toContainText('40/40');
-  expect(calls.filter((c) => c.action === 'admin.guide-eval-step').length).toBe(2);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.guide-eval-step').length).toBe(2);
   await ev.getByRole('button', { name: 'النتائج' }).click();
   await expect(ev.getByLabel('نتائج التشغيل')).toContainText('ما الفرق بين المعلم وبوابة المرحلة؟');
 });
@@ -377,7 +377,7 @@ test('التشغيل التشخيصي: «أعد الحالات الفاشلة ف
   await expect(row).toContainText('2/3');
   // الشرط الثاني يبقى على التشغيل الكامل
   await expect(ev.getByRole('list', { name: 'شرطا فتح البوابة' })).toContainText('37/40');
-  expect(calls.filter((c) => c.action === 'admin.guide-eval-start')).toHaveLength(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.guide-eval-start').length).toBe(1);
 });
 
 test('حقول الحالة: السياق والإطار والباب والمستوى، ولا يُرسل إلا ما تغيّر', async ({ page }) => {

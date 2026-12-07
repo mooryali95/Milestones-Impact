@@ -37,6 +37,8 @@ export type StepUpDeps = {
   verifyAuth: (o: any) => Promise<{ verified: boolean; authenticationInfo: { newCounter: number } }>;
   // الخطوة الزمنية للرمز إن طابق (نافذة ±1)، وإلا null
   matchTotp: (secret: string, code: string) => Promise<bigint | null>;
+  // السر المقروء من القاعدة (totp_store.ts، مشفر منذ 20261207100100). بلاه يُقرأ العمود النصي كما كان
+  totpSecret?: (userId: string, plain: string | null) => Promise<{ state: 'none' } | { state: 'ok'; secret: string } | { state: 'error' }>;
   // حجز المحاولة ذريًا قبل الفحص، وحجز خطوة الرمز على admin_users.totp_last_step (login_guard.ts)
   reserveAttempt: (sb: SB, email: string, ip: string) => Promise<{ ok: false } | { ok: true; done: (success: boolean) => Promise<void> }>;
   claimTotpStep: (sb: SB, userId: string, step: bigint) => Promise<boolean>;
@@ -143,10 +145,14 @@ export async function stepUp(action: string, body: Record<string, unknown>, sess
   if (action === 'step-up-totp') {
     if (session.passkeyOnly) return out({ success: false, code: 'reauth_passkey', message: 'حسابك بمفتاح المرور وحده، أكّد بالبصمة' }, 403);
     const { data: us } = await sb.from('admin_users').select('totp_enabled, totp_secret').eq('id', session.userId).limit(1);
-    if (!us?.[0]?.totp_enabled || !us[0].totp_secret) return out({ success: false, code: 'no_totp', message: 'تطبيق المصادقة غير مفعّل على حسابك' }, 409);
+    const plain = (us?.[0]?.totp_secret as string | null) ?? null;
+    const material = !us?.[0]?.totp_enabled ? { state: 'none' as const }
+      : d.totpSecret ? await d.totpSecret(session.userId, plain) : plain ? { state: 'ok' as const, secret: plain } : { state: 'none' as const };
+    if (material.state === 'error') return out({ success: false, code: 'totp_unavailable', message: 'تعذر التحقق من تطبيق المصادقة الآن، أكّد بمفتاح المرور' }, 503);
+    if (material.state !== 'ok') return out({ success: false, code: 'no_totp', message: 'تطبيق المصادقة غير مفعّل على حسابك' }, 409);
     const attempt = await d.reserveAttempt(sb, session.email, d.ip);
     if (!attempt.ok) return out({ success: false, code: 'rate', message: 'تجاوزت عدد المحاولات، انتظر 15 دقيقة' }, 429);
-    const step = await d.matchTotp(String(us[0].totp_secret), String(body.code || ''));
+    const step = await d.matchTotp(material.secret, String(body.code || ''));
     if (step !== null) {
       // حجز الخطوة ذري قبل أي منح، للغرضين معًا: صف علامة في webauthn_challenges (challenge فريد) مستهلك ومنتهٍ عند
       // كتابته فلا يأخذه takeChallenge أبدًا، ولا يشبه تحدي WebAuthn حقيقيًا (لا «:» في base64url). طلبان معًا بالرمز

@@ -20,15 +20,36 @@ export const PLATFORMS_TEXT = {
   word: 'منصات', brand: 'Milestone Impact',
   bridgeTitle: 'العبور بين المنصات',
   eyebrow: 'منظومة واحدة · منصات متكاملة',
-  lead: 'برنامج القادة وأدوات القرار والتخطيط ومصفوفة التأثير. كل منصة تعمل وحدها، وتتكامل مع أخواتها لمن أراد.',
+  lead: 'برنامج القادة، ومنصتا القرار والتخطيط، ومصفوفة التأثير. كل منصة تعمل وحدها، وتتكامل مع أخواتها لمن أراد.',
   description: 'منصات Milestone Impact في مكان واحد: برنامج القادة، والمخطِّط لجدولة المشروعات، وSSPDF لقرار محفظة الخدمات، ومصفوفة التأثير. تعريف بكل منصة وباب إليها.',
   open: 'افتح',
+  lookTitle: 'نظرة على كل منصة',
+  shotNote: 'اللقطات ببيانات نموذجية.',
   bridge: 'من دخل أي منصة يجد معيّن المنظومة بجوار حسابه، ومنه يعبر إلى أخواتها.',
 };
 // وسم كل منصة بحسب بوابتها في سجل المنظومة. بلا أرقام: السعر شأن كل منصة ومصدره صفحتها
 export const GATE_LABEL = { home: 'برنامج تطوير القادة', free: 'مجانية', program: 'ضمن البرنامج', subscription: 'باشتراك' };
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// لقطة كل منصة (المرحلة د3): home/assets/platforms/<key>.webp بقياس 1440×900 من الواجهة الحقيقية ببيانات نموذجية.
+// منصة بلا لقطة هنا تبقى ببطاقتها وحدها، فإضافة منصة إلى السجل لا تكسر الصفحة
+export const SHOTS = ['leaders', 'planner', 'sspdf', 'matrix'];
+export const SHOT_SIZE = { w: 1440, h: 900 };
+const STYLE = `  <style>
+    .pf-look{margin-top:56px}
+    .pf-look__title{font-size:24px;font-weight:700;color:var(--petrol-deepest);margin:0 0 6px}
+    .pf-look__note{font-size:14px;color:var(--ink-mid);margin:0 0 28px}
+    .pf-shot{margin:0 0 44px}
+    .pf-shot__frame{display:block;border:1px solid var(--line-gold);background:#fff;box-shadow:0 18px 44px rgba(11,39,47,.12)}
+    .pf-shot__frame img{display:block;width:100%;height:auto}
+    .pf-shot figcaption{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin-top:14px}
+    .pf-shot__name{font-size:18px;font-weight:700;color:var(--petrol-deepest)}
+    .pf-shot__about{flex:1 1 280px;font-size:15px;line-height:1.8;color:var(--petrol-deep)}
+    .pf-shot__go{font-size:14px;font-weight:700;color:var(--gold-text);text-decoration:underline;text-underline-offset:3px}
+    .pf-shot__go:hover,.pf-shot__go:focus-visible{color:var(--petrol-deepest)}
+  </style>
+`;
+
 export const platforms = () => ECO_TOOLS.map((t) => ({ ...t, url: t.url || SITES[t.key], label: GATE_LABEL[t.gate] }));
 
 function card(t) {
@@ -41,6 +62,18 @@ function card(t) {
         <p class="plan__desc">${esc(t.about)}</p>
         <a href="${esc(t.url)}" class="plan__cta" data-platform="${t.key}">${esc(PLATFORMS_TEXT.open)} ${name}</a>
       </article>`;
+}
+
+function shot(t) {
+  const name = t.latin ? `<bdi dir="ltr" lang="en">${esc(t.name)}</bdi>` : esc(t.name);
+  return `      <figure class="pf-shot" id="look-${t.key}">
+        <a class="pf-shot__frame" href="${esc(t.url)}" tabindex="-1" aria-hidden="true"><img src="/assets/platforms/${t.key}.webp" alt="" width="${SHOT_SIZE.w}" height="${SHOT_SIZE.h}" loading="lazy" decoding="async" /></a>
+        <figcaption>
+          <span class="pf-shot__name">${name}</span>
+          <span class="pf-shot__about">${esc(t.about)}</span>
+          <a class="pf-shot__go" href="${esc(t.url)}" aria-label="${esc(PLATFORMS_TEXT.open)} ${esc(t.name)}">${esc(PLATFORMS_TEXT.open)}</a>
+        </figcaption>
+      </figure>`;
 }
 
 export function mainOf(list = platforms()) {
@@ -59,7 +92,12 @@ export function mainOf(list = platforms()) {
     <div class="plans">
 ${list.map(card).join('\n\n')}
     </div>
-    <aside class="doc-note" aria-labelledby="pf-bridge">
+${list.some((t) => SHOTS.includes(t.key)) ? `    <div class="pf-look" role="region" aria-labelledby="pf-look">
+      <h2 class="pf-look__title" id="pf-look">${esc(T.lookTitle)}</h2>
+      <p class="pf-look__note">${esc(T.shotNote)}</p>
+${list.filter((t) => SHOTS.includes(t.key)).map(shot).join('\n')}
+    </div>
+` : ''}    <aside class="doc-note" aria-labelledby="pf-bridge">
       <h2 class="doc-note__title" id="pf-bridge">${esc(T.bridgeTitle)}</h2>
       <p class="plan__desc">${esc(T.bridge)}</p>
     </aside>
@@ -84,6 +122,8 @@ export function build(shell = readFileSync(join(root, 'home/privacy.html'), 'utf
     .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, `<script type="application/ld+json">\n${ld}\n  </script>`)
     .replace(/<body data-product="[^"]*">/, '<body data-product="MI-PLATFORMS">')
     .replace(/<!--[^>]*META & SEO[^>]*-->/, `<!-- ${T.title}: يولّده scripts/site/build-platforms.mjs، لا يُحرَّر باليد -->`);
+  if (!head.includes('</head>')) throw new Error('هيكل الصفحة تغيّر: لا </head>');
+  head = head.replace('</head>', `${STYLE}</head>`);
   return head + mainOf() + shell.slice(b + '</main>'.length);
 }
 

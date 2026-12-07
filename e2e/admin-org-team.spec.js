@@ -216,7 +216,7 @@ test('جاهزية الجهة في رأس صفحتها: ما ينقص بجملة
   await expect(card.locator('li.no', { hasText: 'العقد والمقاعد' })).toContainText('عدد المقاعد');
   await expect(card.locator('li.ok', { hasText: 'رابط التسجيل' })).toHaveCount(1);
   // الرحلة تُقرأ مرة واحدة لقسمها وللجاهزية معًا
-  expect(calls.filter((c) => c.action === 'admin.org-journey')).toHaveLength(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.org-journey').length).toBe(1);
   await card.locator('li', { hasText: 'الدفعة' }).getByRole('button', { name: 'افتح ملف الدفعة' }).click();
   await expect(page).toHaveURL(/#\/leaders\/programs\/c1$/);
 });

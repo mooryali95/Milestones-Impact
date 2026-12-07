@@ -176,12 +176,18 @@ async function readiness() {
 // والجداول تُدمج فيها الخلايا الأقل من 5 زيارات قبل أن تغادر الخادم (shapeReport). قبل ترحيل 20261130100000 المسار السابق كما كان.
 export async function visits(b: Record<string, any> = {}) {
   const q = visitFilters(b);
-  const [cur, prev] = await Promise.all([
+  const [cur, prev, crawl] = await Promise.all([
     publicDb.rpc('analytics_report', { p_from: q.from, p_to: q.to, p_f: q.filters, p_totals_only: false }),
     // السابقة بالأبعاد كاملة (لا الإجمالي وحده): عمود التغير ▲▼ في القنوات والمصادر والحملات والهبوط والصفحات (prev_by)
     publicDb.rpc('analytics_report', { p_from: q.prevFrom, p_to: q.prevTo, p_f: q.filters, p_totals_only: false }),
+    // قناة الزحف اليومية من سجل Cloudflare (ترحيل 20261207100000): للموقع والمدة وحدهما، وغيابها لا يوقف التقرير (crawl: null)
+    publicDb.rpc('analytics_crawl_report', { p_from: q.from, p_to: q.to, p_site: q.filters.site || null }),
   ]);
-  if (!cur.error) return shapeReport(cur.data || {}, prev.error ? {} : (prev.data || {}), { days: q.days, from: q.from, to: q.to, prevFrom: q.prevFrom, prevTo: q.prevTo, filters: q.filters, dropped: q.dropped, site: q.filters.site || null, v: 2 });
+  // الدالة غائبة (الترحيل لم يُطبق): null فتقول الشاشة «لم تبدأ». وأي خطأ آخر (مهلة، صلاحية): { error: true } فلا يُعرض عطل كأنه لم يبدأ
+  const crawlMissing = !!crawl.error && /PGRST202|42883|Could not find the function|function .*analytics_crawl_report.* does not exist/i.test(`${crawl.error.message} ${(crawl.error as any).code || ''}`);
+  if (crawl.error && !crawlMissing) console.error('analytics_crawl_report:', crawl.error.message);
+  const crawlData = !crawl.error ? crawl.data : crawlMissing ? null : { error: true };
+  if (!cur.error) return shapeReport(cur.data || {}, prev.error ? {} : (prev.data || {}), { days: q.days, from: q.from, to: q.to, prevFrom: q.prevFrom, prevTo: q.prevTo, filters: q.filters, dropped: q.dropped, site: q.filters.site || null, v: 2, crawl: crawlData });
   if (!/analytics_report|function .* does not exist|PGRST202/i.test(`${cur.error.message} ${(cur.error as any).code || ''}`)) {
     console.error('analytics_report:', cur.error.message);
     return { success: false, code: 'db_error', message: 'تعذّرت قراءة الزيارات الآن، حاول بعد قليل' };

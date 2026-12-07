@@ -173,7 +173,7 @@ test('المعالج: الأسئلة والأيام من مولد الأيام �
   await dlg.getByRole('button', { name: '3 أشهر' }).click();
   await expect(dlg.getByTestId('gen-create')).toBeEnabled();
   // المعاينة وحدها: لا حفظ
-  expect(calls.filter((c) => (c.action === 'admin.cohort-plan' && c.save === true) || (c.action === 'admin.days-generate' && c.preview !== true))).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => (c.action === 'admin.cohort-plan' && c.save === true) || (c.action === 'admin.days-generate' && c.preview !== true)).length).toBe(0);
   expect(calls.days.sessions).toHaveLength(0);
   await dlg.getByRole('button', { name: 'إلغاء' }).click();
   await expect(dlg).toBeHidden();
@@ -224,6 +224,6 @@ test('الدفعة الجارية: «أعد توزيع ما لم يبدأ» لا
   expect(g1).toHaveLength(6);
   for (const s of g1.filter((x) => x.id !== 'p1')) expect(Date.parse(s.starts_at)).toBeGreaterThan(NOW);
   const saveAt = calls.findIndex((c) => c.action === 'admin.cohort-plan' && c.save === true);
-  expect(calls.filter((c) => c.action === 'admin.cohort-plan' && c.save === true)).toHaveLength(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-plan' && c.save === true).length).toBe(1);
   expect(saveAt).toBeLessThan(calls.findIndex((c) => c.action === 'admin.days-generate' && c.preview !== true));
 });

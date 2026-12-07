@@ -208,7 +208,7 @@ for (const width of [1440, 390]) {
     await shot(page, 'editor-advanced', ed);
     await ed.getByRole('button', { name: 'حفظ', exact: true }).click();
     await expect(ed.getByRole('alert')).toHaveText('اختر مستوى المحتوى للدفعة المتجانسة');
-    expect(calls.filter((c) => c.action === 'admin.cohort-save')).toHaveLength(0);
+    await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-save').length).toBe(0);
     await ed.getByLabel('مستوى المحتوى للدفعة').selectOption('intermediate');
     expect(await noOverflow(page)).toBe(true);
     await ed.getByRole('button', { name: 'حفظ', exact: true }).click();
