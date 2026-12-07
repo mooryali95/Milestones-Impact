@@ -76,13 +76,13 @@ test('اختصارات لوحة المفاتيح تتنقل، ولا تعمل د
   await heading(page, 'خالد العمر');
   await page.keyboard.press('ArrowRight');
   await heading(page, 'سارة الأحمد');
-  // داخل حقل: السهم يحرك المؤشر فقط
-  const field = page.locator('.pf-main input, .pf-main textarea').first();
-  if (await field.count()) {
-    await field.focus();
-    await page.keyboard.press('ArrowLeft');
-    await heading(page, 'سارة الأحمد');
-  }
+  // داخل حقل: السهم يحرك المؤشر فقط. الملف لا حقل فيه الآن، فيُضاف حقل اختبار داخل .pf-main ليُختبر الحارس فعلًا لا يُتخطى بصمت
+  await page.locator('.pf-main').first().evaluate((m) => { const t = document.createElement('textarea'); t.dataset.e2eField = '1'; m.prepend(t); });
+  const field = page.locator('.pf-main textarea[data-e2e-field]');
+  await expect(field).toBeVisible();
+  await field.focus();
+  await page.keyboard.press('ArrowLeft');
+  await heading(page, 'سارة الأحمد');
 });
 
 test('«اعتمد وانتقل للتالي» يعتمد ثم يفتح التالي، ويختفي في آخر القائمة', async ({ page }) => {

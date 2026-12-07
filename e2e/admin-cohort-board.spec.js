@@ -129,7 +129,8 @@ for (const width of [390, 1440]) {
     await page.addStyleTag({ content: 'header, .topbar, .app-header, .cj-savebar { position: static !important; }' });
     await shot(page, panel.getByRole('region', { name: 'الخط الزمني للدفعة' }), `board-${width}`);
     const axis = panel.getByTestId('cj-axis');
-    if (await axis.count()) await shot(page, axis, `timeline-${width}`);
+    await expect(axis).toBeVisible();
+    await shot(page, axis, `timeline-${width}`);
     await panel.getByRole('button', { name: 'عدّل المدد' }).click();
     await shot(page, panel.getByRole('article', { name: 'التدريب', exact: true }), `card-${width}`);
     await shot(page, panel.getByRole('article', { name: 'التقييم والقياس' }), `card-with-${width}`);
@@ -164,7 +165,7 @@ for (const width of [1440, 768]) {
     });
     const three = m.slots.find((x) => x.stages.length === 3);
     expect(three.stages.map((s) => s.key)).toEqual(['training', 'reading', 'ojt']);
-    expect(m.slots.filter((x) => x.stages.length === 2)).toHaveLength(1);
+    await expect.poll(() => m.slots.filter((x) => x.stages.length === 2).length).toBe(1);
     for (const slot of m.slots) {
       for (const s of slot.stages) {
         expect(s.box.w, `عرض ${s.key}`).toBeGreaterThanOrEqual(COL_MIN - 1);

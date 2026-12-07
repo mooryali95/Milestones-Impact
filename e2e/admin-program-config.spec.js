@@ -131,7 +131,7 @@ test.describe('معيار التسكين أثناء دفعة جارية (admin-p
     await page.getByRole('button', { name: 'حفظ المعيار' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'مقفل أثناءها إلا للمدير الأعلى' })).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    expect(calls.filter((c) => c.action === 'admin.save')).toHaveLength(1);
+    await expect.poll(() => calls.filter((c) => c.action === 'admin.save').length).toBe(1);
   });
 });
 

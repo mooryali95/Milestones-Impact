@@ -205,14 +205,14 @@ test('admin-core-10: الدور المرفوض لا يبقى ظاهرًا، وا
   await page.getByRole('switch', { name: 'تفعيل مدير' }).click();
   await expect(page.getByRole('alertdialog')).toContainText('تعطيل حساب مدير');
   await page.getByRole('alertdialog').getByRole('button', { name: 'إلغاء' }).click();
-  expect(calls.filter((c) => c.action === 'update-user' && c.field === 'is_active')).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => c.action === 'update-user' && c.field === 'is_active').length).toBe(0);
 });
 
 test('admin-core-12: ملف المشارك يطلب حقوقه وطلبات خبرائه وحده، والقائمة تطلب طلبات الحذف مرة واحدة', async ({ page }) => {
   const calls = await setup(page, '#/leaders/participants');
   await expect(page.locator('.data-table tbody tr')).toHaveCount(2);
   await page.waitForTimeout(300);
-  expect(calls.filter((c) => c.action === 'admin.erasures')).toHaveLength(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.erasures').length).toBe(1);
   await page.getByText('سارة الأحمد').first().click();
   await expect(page.getByRole('heading', { name: 'سارة الأحمد' })).toBeVisible();
   // كل تبويب يطلب ما يخصه حين يُفتح: الدفع في «الملف»، وطلبات الخبراء في «المبادرة»

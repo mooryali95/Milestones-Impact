@@ -293,14 +293,14 @@ test.describe('المرحلة 3', () => {
     await expect(page.locator('.pf-head h3').first()).toHaveText('مشارك رقم 31');
     await page.keyboard.press('KeyK');
     await expect(page.locator('.pf-head h3').first()).toHaveText('مشارك رقم 30');
-    // داخل حقل نص: J حرف لا تنقل
-    const field = page.locator('.pf-main textarea, .pf-main input[type="text"], .pf-main input:not([type])').first();
-    if (await field.count()) {
-      await field.focus();
-      await page.keyboard.press('KeyJ');
-      await expect(page.locator('.pf-head h3').first()).toHaveText('مشارك رقم 30');
-      await field.blur();
-    }
+    // داخل حقل نص: J حرف لا تنقل. الملف لا حقل فيه الآن، فيُضاف حقل اختبار داخل .pf-main ليُختبر الحارس فعلًا لا يُتخطى بصمت
+    await page.locator('.pf-main').first().evaluate((m) => { const t = document.createElement('textarea'); t.dataset.e2eField = '1'; m.prepend(t); });
+    const field = page.locator('.pf-main textarea[data-e2e-field]');
+    await expect(field).toBeVisible();
+    await field.focus();
+    await page.keyboard.press('KeyJ');
+    await expect(page.locator('.pf-head h3').first()).toHaveText('مشارك رقم 30');
+    await field.blur();
     await page.goBack();
     await page.goBack();
     await page.goBack();

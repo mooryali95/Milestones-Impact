@@ -32,7 +32,7 @@ test('المشارك يرى شعار جهته بجانب Milestone، ويُجل�
   await expect(page.locator('.topbar')).toHaveCSS('border-bottom-color', 'rgb(122, 62, 157)');
   await page.reload();
   await expect(mark).toBeVisible();
-  expect(calls.filter((a) => a === 'org.logo')).toHaveLength(1);
+  await expect.poll(() => calls.filter((a) => a === 'org.logo').length).toBe(1);
 });
 
 test('جهة بلا شعار: يظهر اسمها المختصر', async ({ page }) => {

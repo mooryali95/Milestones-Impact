@@ -44,7 +44,8 @@ async function openOrg(page, { flag = false } = {}) {
   // في طبقة الهاتف «تحرير» زر ظاهر في بطاقة الجهة (المرحلة 5)، وخارجها في «إجراءات ▾» كما كان
   const direct = page.locator('.la-org').getByRole('button', { name: /^تحرير جهة/ });
   await page.locator('.la-org').first().waitFor();
-  if (await direct.count()) await direct.first().click();
+  // طبقة الهاتف = العلم مع عرض الهاتف (PHONE_MQ: 640 فأقل)؛ يُختار الفرع من الإعداد لا من قراءة لحظية
+  if (flag && page.viewportSize().width <= 640) { await expect(direct.first()).toBeVisible(); await direct.first().click(); }
   else {
     await page.locator('.la-org').getByRole('button', { name: /^إجراءات: جهة/ }).first().click();
     await page.getByRole('menuitem', { name: 'تحرير' }).click();
@@ -179,6 +180,7 @@ test.describe('هاتف 390×844: الرجوع يغلق الورقة', () => {
     const f = page.getByRole('dialog', { name: /وزارة التجربة/ });
     await expect(f).toBeVisible();
     const before = page.url();
+    await expect.poll(() => sheetMark(page)).not.toBeNull();
     await page.goBack();
     await expect(f).toBeHidden();
     await expect.poll(() => page.url()).toBe(before);
@@ -190,18 +192,21 @@ test.describe('هاتف 390×844: الرجوع يغلق الورقة', () => {
     await f.getByRole('textbox', { name: 'اسم الجهة *' }).fill('اسم معدل');
     const unload = await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
     expect(unload).toBe(true);
+    await expect.poll(() => sheetMark(page)).not.toBeNull();
     await page.goBack();
     await expect(page.getByText('لديك تعديلات لم تُحفظ. إغلاق دون حفظ؟')).toBeVisible();
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/p4-back-confirm-390x844.png` });
     await page.getByRole('button', { name: 'إلغاء' }).last().click();
     await expect(f).toBeVisible();
     await expect(f.getByRole('textbox', { name: 'اسم الجهة *' })).toHaveValue('اسم معدل');
+    await expect.poll(() => sheetMark(page)).not.toBeNull();
     await page.goBack();
     await page.getByRole('button', { name: 'إغلاق دون حفظ' }).click();
     await expect(f).toBeHidden();
   });
   test('الرجوع يغلق ورقة الإعدادات', async ({ page }) => {
     const d = await openSettings(page, { flag: true });
+    await expect.poll(() => sheetMark(page)).not.toBeNull();
     await page.goBack();
     await expect(d).toBeHidden();
     await expect(page.locator('.dash-settings-btn')).toBeVisible();

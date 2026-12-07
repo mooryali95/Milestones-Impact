@@ -192,7 +192,7 @@ test('المتوسط: «افحص لوحتي» مرتين بعدد الخطأ ل�
   await check.click();
   await expect(check).toHaveText('افحص لوحتي (المتبقي 0)');
   await expect(check).toBeDisabled();
-  expect(calls.filter((c) => c.action === 'lab.check')).toHaveLength(2);
+  await expect.poll(() => calls.filter((c) => c.action === 'lab.check').length).toBe(2);
 });
 
 test('الحفظ التلقائي بعد السكون، والاستئناف من المسودة بعد إعادة الفتح', async ({ page }) => {

@@ -41,7 +41,7 @@ test('اعتُمد التقييم بنجاح والاسم غير مؤكد: «ه�
   await expect(box.getByText('Sarah Alahmad')).toBeVisible();
   await box.getByRole('button', { name: 'الاسم صحيح، أكّده' }).click();
   await expect(page.getByRole('heading', { name: 'مبارك، صدرت شهادتك' })).toBeVisible();
-  expect(calls.filter((c) => c.action === 'profile.confirm-name')).toHaveLength(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'profile.confirm-name').length).toBe(1);
 });
 
 test('اسم لا يصلح للشهادة: الخادم يرفض التأكيد برسالته', async ({ page }) => {

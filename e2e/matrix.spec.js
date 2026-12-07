@@ -254,7 +254,7 @@ test('زرّ إعادة الإرسال ينتظر المهلة ولا يبعث �
   await expect(resend).toBeDisabled();
   await expect(resend).toHaveText(/بعد \d+ ثانية/);
   for (let i = 0; i < 10; i++) await resend.click({ force: true });
-  expect(calls.filter((c) => c.action === 'register-send')).toHaveLength(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'register-send').length).toBe(1);
 
   // وبعد المهلة يعود الزرّ ويُرسل مرّة واحدة، ثم تبدأ مهلةٌ جديدة
   await page.clock.fastForward(61_000);

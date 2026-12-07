@@ -116,7 +116,7 @@ test('الكتاب: فشل تحميل باب لا يُبقي نص الباب ا�
   failC4 = false;
   await alert.getByRole('button', { name: 'حاول مرة أخرى' }).click();
   await expect(page.getByRole('img', { name: 'سلسلة القيمة الخماسية' })).toBeVisible();
-  expect(calls.filter((c) => c.action === 'handbook.chapter' && c.id === 'c4')).toHaveLength(2);
+  await expect.poll(() => calls.filter((c) => c.action === 'handbook.chapter' && c.id === 'c4').length).toBe(2);
 });
 
 // نص الباب لا يوضع في DOM قبل قرار المالك 9 (أدوات عرض القارئ و«حفظ الصفحة» تعد المخفي بـsr-only ظاهرًا)؛
