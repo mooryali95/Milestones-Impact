@@ -474,4 +474,28 @@ describe('نبضة ما بعد نشر الجامع', async () => {
     const fallback = fake((u) => (u === PROD_ENDPOINT ? 403 : 204), () => [{ visit_id: 'smoke-9-1' }]);
     expect((await runSmoke(opts, { fetch: fallback.f, wait: async () => {}, now: () => 0 })).outcome).toBe('ok');
   });
+  it('تعذّر قراءة page_views (401/403/شبكة/غير JSON) نتيجة unreadable بحالتها، لا «لم يصل الصف»', async () => {
+    for (const [resp, st] of [[() => new Response('{}', { status: 401 }), 401], [() => new Response('{}', { status: 403 }), 403], [() => { throw new Error('net'); }, 0], [() => new Response('<html>', { status: 200 }), -1]]) {
+      let t = 0;
+      const f = async (url) => (String(url).endsWith('/_mi/c') ? new Response(null, { status: 204 }) : resp());
+      const r = await runSmoke(opts, { fetch: f, wait: async (ms) => { t += ms; }, now: () => t });
+      expect(r.outcome).toBe('unreadable');
+      expect(r.lines).toContain(`read page_views: unavailable, status ${st}`);
+      expect(r.lines.join('\n')).not.toMatch(/row in page_views: no/);
+    }
+  });
+  it('403 مع WORKERS_URL مفقود أو غير صالح: التخطي مذكور في السطور والنتيجة، وأصل workers.dev بشرطة أو مسار يُقبل', async () => {
+    for (const [w, why] of [['', 'WORKERS_URL missing'], ['http://x.workers.dev', 'WORKERS_URL not a https workers.dev URL'], ['https://evil.example', 'WORKERS_URL not a https workers.dev URL']]) {
+      const k = fake(() => 403, () => []);
+      const r = await runSmoke({ ...opts, workersUrl: w }, { fetch: k.f, wait: async () => {}, now: () => 0 });
+      expect(r.outcome).toBe('unverified');
+      expect(r.retrySkipped).toBe(why);
+      expect(r.lines).toContain(`pulse workers.dev: skipped (${why})`);
+      expect(k.seen).toHaveLength(1);
+    }
+    const slash = fake((u) => (u === PROD_ENDPOINT ? 403 : 204), () => [{ visit_id: 'smoke-9-1' }]);
+    const r = await runSmoke({ ...opts, workersUrl: 'https://mi-collect.acct.workers.dev/' }, { fetch: slash.f, wait: async () => {}, now: () => 0 });
+    expect(r.outcome).toBe('ok');
+    expect(slash.seen[1].url).toBe('https://mi-collect.acct.workers.dev/_mi/c');
+  });
 });

@@ -39,19 +39,20 @@ const hooks = (calls: { url: string; body: any }[]) => calls.filter((c) => c.url
 // قاعدة مزيفة: over_cap للساعة، وعداد اليوم، وسجل التنبيهات للتهدئة بين النسخ
 function world({ overCap = [] as number[], dayN = 0 as number | null, fail = false } = {}) {
   const alerts: string[] = [];
+  const stamps: number[] = [];
   const reads: { table: string; ops: Op[] }[] = [];
   const restore = install((t, ops) => {
     if (fail && (t === 'analytics_rejections' || t === 'page_views_edge_budget')) throw new Error('boom');
     if (t === 'analytics_rejections') { reads.push({ table: t, ops }); return { data: overCap.map((n) => ({ n })), error: null }; }
     if (t === 'page_views_edge_budget') { reads.push({ table: t, ops }); return { data: dayN == null ? null : { n: dayN }, error: null }; }
-    if (t === 'audit_log' && has(ops, 'insert')) { const r = arg(ops, 'insert', 0) as any; if (r?.action === 'system.alert') alerts.push(r.entity_id); return { error: null }; }
-    if (t === 'audit_log' && has(ops, 'eq', 'action', 'system.alert')) { const k = ops.filter((o) => o.k === 'eq')[1]?.args[1] as string; return { count: alerts.filter((a) => a === k).length, error: null }; }
+    if (t === 'audit_log' && has(ops, 'insert')) { const r = arg(ops, 'insert', 0) as any; if (r?.action === 'system.alert') { alerts.push(r.entity_id); stamps.push(Date.now()); } return { error: null }; }
+    if (t === 'audit_log' && has(ops, 'eq', 'action', 'system.alert')) { const k = ops.filter((o) => o.k === 'eq')[1]?.args[1] as string; const since = Date.parse(String(arg(ops, 'gte', 1))); return { count: alerts.filter((a, i) => a === k && stamps[i] >= since).length, error: null }; }
     return { data: [], count: 0, error: null };
   });
   return { alerts, reads, restore };
 }
 // كل اختبار بيوم مختلف، فلا تتسرب تهدئة الذاكرة بينها
-const at = (d: string, h = 12) => Date.parse(`${d}T${String(h - 3).padStart(2, '0')}:00:00Z`);
+const at = (d: string, h = 12) => Date.parse(`${d}T00:00:00Z`) + (h - 3) * 36e5;
 
 Deno.test('edge_cap: over_cap في الساعة الأخيرة ينبّه مرة بأعداد وحدها، بمفتاح يوم الرياض', async () => {
   const w = world({ overCap: [3, 4] });
@@ -72,19 +73,27 @@ Deno.test('edge_cap: over_cap في الساعة الأخيرة ينبّه مرة
   } finally { w.restore(); }
 });
 
-Deno.test('edge_cap: تكرار اليوم نفسه لا ينبّه ثانية، والصفر لا ينبّه', async () => {
+Deno.test('edge_cap: تكرار اليوم نفسه بعد 5 ساعات (أبعد من المهلة الافتراضية) لا ينبّه ثانية، واليوم التالي ينبّه، والصفر لا ينبّه', async () => {
+  // الساعة مزيفة وسجل التنبيهات يحترم created_at >= since، فلا تخفي التكرار مهلة الذاكرة القصيرة
+  const realNow = Date.now;
+  let clock = 0;
+  Date.now = () => clock;
   const w = world({ overCap: [1] });
+  const tick = (t: number) => { clock = t; return t; };
   try {
     await withFetch(async (calls) => {
-      assertEquals((await edgeCapAlert(at('2031-01-02', 10))).minute_alert, true);
-      assertEquals((await edgeCapAlert(at('2031-01-02', 15))).minute_alert, false);
-      assertEquals(hooks(calls).length, 1);
+      assertEquals((await edgeCapAlert(tick(at('2031-01-02', 10)))).minute_alert, true);
+      assertEquals((await edgeCapAlert(tick(at('2031-01-02', 15)))).minute_alert, false);
+      assertEquals((await edgeCapAlert(tick(at('2031-01-02', 23)))).minute_alert, false);
+      assertEquals((await edgeCapAlert(tick(at('2031-01-03', 1)))).minute_alert, true);
+      assertEquals(hooks(calls).length, 2);
+      assertEquals(w.alerts, ['edge_cap:2031-01-02', 'edge_cap:2031-01-03']);
     });
-  } finally { w.restore(); }
+  } finally { w.restore(); Date.now = realNow; }
   const z = world({ overCap: [0], dayN: 100 });
   try {
     await withFetch(async (calls) => {
-      assertEquals(await edgeCapAlert(at('2031-01-03')), { over_cap_hour: 0, day_count: 100, minute_alert: false, day_alert: false });
+      assertEquals(await edgeCapAlert(at('2031-01-13')), { over_cap_hour: 0, day_count: 100, minute_alert: false, day_alert: false });
       assertEquals(hooks(calls).length, 0);
     });
   } finally { z.restore(); }
