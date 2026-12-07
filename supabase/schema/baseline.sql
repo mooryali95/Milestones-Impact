@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261206150000_site_analytics_edge_cap
+-- as-of migration: 20261207100000_site_analytics_crawl_daily
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -2952,6 +2952,29 @@ create table if not exists public.admin_users (
   constraint admin_users_email_key UNIQUE (email)
 );
 
+create table if not exists public.analytics_crawl_daily (
+  day date not null,
+  site text not null,
+  path text not null,
+  traffic_class text not null,
+  bot_name text default ''::text not null,
+  ai_kind text default ''::text not null,
+  robots text default ''::text not null,
+  cf_category text default ''::text not null,
+  requests integer not null,
+  rule_version text not null,
+  constraint analytics_crawl_daily_ai_kind_check CHECK ((ai_kind = ANY (ARRAY[''::text, 'search'::text, 'user'::text, 'training'::text]))),
+  constraint analytics_crawl_daily_bot_name_check CHECK ((char_length(bot_name) <= 40)),
+  constraint analytics_crawl_daily_cf_category_check CHECK ((char_length(cf_category) <= 40)),
+  constraint analytics_crawl_daily_path_check CHECK (((path = '*'::text) OR ((path ~ '^/'::text) AND (char_length(path) <= 120)))),
+  constraint analytics_crawl_daily_requests_check CHECK ((requests > 0)),
+  constraint analytics_crawl_daily_robots_check CHECK ((robots = ANY (ARRAY[''::text, 'allow'::text, 'disallow'::text]))),
+  constraint analytics_crawl_daily_rule_version_check CHECK ((char_length(rule_version) <= 20)),
+  constraint analytics_crawl_daily_site_check CHECK ((site = ANY (ARRAY['mi-home'::text, 'mi-matrix'::text, 'mi-leaders'::text]))),
+  constraint analytics_crawl_daily_traffic_class_check CHECK ((traffic_class = ANY (ARRAY['ai_agent'::text, 'verified_bot'::text, 'declared_bot'::text, 'suspected_bot'::text]))),
+  constraint analytics_crawl_daily_pkey PRIMARY KEY (day, site, path, traffic_class, bot_name, cf_category)
+);
+
 create table if not exists public.analytics_rejections (
   minute timestamp with time zone not null,
   reason text not null,
@@ -5166,6 +5189,8 @@ alter table public.admin_step_ups enable row level security;
 
 alter table public.admin_users enable row level security;
 
+alter table public.analytics_crawl_daily enable row level security;
+
 alter table public.analytics_rejections enable row level security;
 
 alter table public.analytics_rollup enable row level security;
@@ -6872,6 +6897,61 @@ AS $function$
     when src <> '' then 'other'
     else 'direct'
   end from x;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.analytics_crawl_put(p_day date, p_rows jsonb)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare n int;
+begin
+  if p_day is null or p_day >= (now() at time zone 'Asia/Riyadh')::date or p_day < (now() at time zone 'Asia/Riyadh')::date - 32 then
+    raise exception 'analytics_crawl_put: day out of range' using errcode = '22023';
+  end if;
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 3000 then
+    raise exception 'analytics_crawl_put: rows must be an array of at most 3000' using errcode = '22023';
+  end if;
+  delete from public.analytics_crawl_daily where day = p_day;
+  insert into public.analytics_crawl_daily (day, site, path, traffic_class, bot_name, ai_kind, robots, cf_category, requests, rule_version)
+  select p_day, r->>'site', r->>'path', r->>'traffic_class', coalesce(r->>'bot_name', ''), coalesce(r->>'ai_kind', ''),
+         coalesce(r->>'robots', ''), coalesce(r->>'cf_category', ''), (r->>'requests')::int, r->>'rule_version'
+  from jsonb_array_elements(p_rows) r;
+  get diagnostics n = row_count;
+  return n;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.analytics_crawl_report(p_from timestamp with time zone, p_to timestamp with time zone, p_site text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with s as (
+    select * from public.analytics_crawl_daily
+    where day >= (p_from at time zone 'Asia/Riyadh')::date and day < (p_to at time zone 'Asia/Riyadh')::date
+      and (p_site is null or site = p_site)
+  )
+  select jsonb_build_object(
+    'bots', (select coalesce(jsonb_agg(x), '[]') from (
+        select traffic_class as class, bot_name as label, cf_category, max(ai_kind) as ai_kind, max(robots) as robots,
+               sum(requests)::bigint as requests, count(distinct path) filter (where path <> '*') as paths, count(distinct day) as days,
+               -- طلبات غير ملفات السياسة: بوت محجوب في robots.txt يجلب robots.txt نفسه مشروعًا، وما سواه زحف رغم الحجب
+               coalesce(sum(requests) filter (where path not in ('/robots.txt', '/llms.txt', '/sitemap.xml')), 0)::bigint as page_requests
+        from s group by 1, 2, 3 order by 6 desc limit 60) x),
+    'pages', (select coalesce(jsonb_agg(x), '[]') from (
+        select path as label, sum(requests)::bigint as requests from s
+        where traffic_class in ('ai_agent', 'verified_bot', 'declared_bot') and path <> '*'
+        group by 1 order by 2 desc limit 30) x),
+    'daily', (select coalesce(jsonb_agg(x order by x.day), '[]') from (
+        select day, sum(requests)::bigint as requests, sum(requests) filter (where traffic_class = 'ai_agent')::bigint as ai
+        from s group by 1) x),
+    'since', (select min(day) from public.analytics_crawl_daily where p_site is null or site = p_site),
+    'last', (select max(day) from public.analytics_crawl_daily where p_site is null or site = p_site)
+  );
 $function$
 ;
 
@@ -8597,6 +8677,12 @@ grant execute on function public.admin_step_up_consume(p_session_hash text, p_ad
 revoke all on function public.analytics_channel(p_referrer text, p_source text, p_medium text, p_click text) from public, anon, authenticated, service_role;
 grant execute on function public.analytics_channel(p_referrer text, p_source text, p_medium text, p_click text) to anon, authenticated, service_role;
 
+revoke all on function public.analytics_crawl_put(p_day date, p_rows jsonb) from public, anon, authenticated, service_role;
+grant execute on function public.analytics_crawl_put(p_day date, p_rows jsonb) to service_role;
+
+revoke all on function public.analytics_crawl_report(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) from public, anon, authenticated, service_role;
+grant execute on function public.analytics_crawl_report(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) to service_role;
+
 revoke all on function public.analytics_daily(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) from public, anon, authenticated, service_role;
 grant execute on function public.analytics_daily(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) to service_role;
 
@@ -9208,6 +9294,9 @@ grant select, insert, update, delete, truncate, references, trigger on table pub
 
 revoke all on table public.admin_users from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table public.admin_users to service_role;
+
+revoke all on table public.analytics_crawl_daily from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.analytics_crawl_daily to service_role;
 
 revoke all on table public.analytics_rejections from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table public.analytics_rejections to service_role;
