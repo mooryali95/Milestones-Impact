@@ -108,9 +108,7 @@ jobs:
       # T-31: لا يُسجَّل ترحيل مطبقًا في الطلب نفسه الذي يضيفه (scripts/db/manifest-guard.mjs). على طلب الدمج وحده مقارنًا بقاعدته
       - name: No migration is recorded in the PR that adds it
         if: github.event_name == 'pull_request'
-        run: |
-          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-          node scripts/db/manifest-guard.mjs --base=FETCH_HEAD
+        run: node scripts/db/manifest-guard.mjs
       # يمسك المراجع غير المعرّفة — أخطاء تشغيلية لا يكشفها البناء.
       # النسخ المولّدة من shared/ (ومنها analytics.js في public/) يجب أن تطابق مصدرها — وإلا نُشرت نسخةٌ قديمة دون أن يلحظ أحد.
       - name: Generated files are in sync
