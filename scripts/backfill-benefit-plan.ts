@@ -5,17 +5,35 @@
 // التشغيل (بأسرار البيئة المستهدفة، لا تُكتب في الأمر ولا في المستودع):
 //   cd supabase/functions && DENO_NO_PACKAGE_JSON=1 deno run --allow-env --allow-net --allow-read ../../scripts/backfill-benefit-plan.ts --dry-run
 //   cd supabase/functions && DENO_NO_PACKAGE_JSON=1 deno run --allow-env --allow-net --allow-read ../../scripts/backfill-benefit-plan.ts --confirm
+// --quiet (مع --dry-run وحده): أعداد وحدها بلا معرّفات ولا عناوين ولا قيم ولا نص خطأ، لسجل السير اليدوي backfill-benefit-plan-dry-run.yml.
 // يلزم: SUPABASE_URL وSUPABASE_SERVICE_ROLE_KEY وLEADERS_TOKEN_PEPPER.
 // ════════════════════════════════════════════════════════════════
 const args = new Set(Deno.args);
 const dry = args.has('--dry-run');
+const quiet = args.has('--quiet');
+if (quiet && (!dry || args.has('--confirm'))) {
+  console.error('--quiet مع --dry-run وحده، لا مع --confirm');
+  Deno.exit(2);
+}
 if (!dry && !args.has('--confirm')) {
   console.error('استعمل --dry-run للعدّ وعرض الفرق، أو --confirm للتثبيت الفعلي');
   Deno.exit(2);
 }
+const LIMIT = 500;
 const T = await import('../supabase/functions/leaders-api/tracking.ts');
+if (quiet) {
+  const { quietReport } = await import('./backfill-benefit-plan-output.js');
+  try {
+    const r: any = await T.pinBenefitPlans({ dry: true, limit: LIMIT });
+    for (const line of quietReport(r, LIMIT)) console.log(line);
+    Deno.exit(0);
+  } catch {
+    console.error('فشلت التعبئة');
+    Deno.exit(1);
+  }
+}
 try {
-  const r: any = await T.pinBenefitPlans({ dry, limit: 500, log: (s: string) => console.log(s) });
+  const r: any = await T.pinBenefitPlans({ dry, limit: LIMIT, log: (s: string) => console.log(s) });
   console.log(JSON.stringify(r, null, 2));
   console.log(`الفئات: مطابقة ${r.kinds.match} · قيم وحدها ${r.kinds.values} (منها ${r.valuesConfirmed} أكّد راعيها مراجعة بعد التحديث) · بنية ${r.kinds.structure} · تعذرت قراءتها ${r.failed}`);
   if (r.failed) console.log(`${r.failed} مبادرة لم يُثبّت لها شيء لعطل في القراءة: أعد التشغيل بعد زواله`);
