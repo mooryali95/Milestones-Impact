@@ -52,6 +52,11 @@ jobs:
       - name: Live RLS and direct grants audit
         if: steps.gate.outputs.skip != 'true' && !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success'
         run: node scripts/db/rls-audit.mjs
+      # T-31: مطبّق حيًا غير مسجل أكثر من 72 ساعة، أو tolerant غير مطبّق أكثر من 7 أيام، يُفشل الفحص. والقائمة تظهر أيضًا في
+      # ملخص كل تشغيل نشر (ci.yml)، لأن الليلي وحده قد يكون أحمر لسبب آخر فلا يُرى
+      - name: No migration left unrecorded or unapplied too long
+        if: steps.gate.outputs.skip != 'true' && !cancelled() && steps.checkout.outcome == 'success' && steps.node.outcome == 'success'
+        run: node scripts/ops/migration-watch.mjs
 
   content:
     name: Content drift (live measured content equals the repository)
