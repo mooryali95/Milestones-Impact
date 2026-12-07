@@ -120,7 +120,8 @@ export async function secondPanelFor(p: any, c: any, cfg: any) {
     const scored = ['accepted', 'approved'].includes(String(c?.status || ''));
     const triggers = ordered([...(pending ? mark.triggers || [] : []), ...(on && appealOpen && scored ? ['appeal'] : [])]);
     // المعلقة تُقرر ويُطلب لها رأي ولو أُطفئ المفتاح بعدها، فلا تبقى معلقة؛ والتظلم يؤهل والمفتاح مفعّل وحده
-    const eligible = pending || (on && appealOpen && scored);
+    // محفز حد المعيار (P-04، م8) ملزم حيث القاعدة نافذة ولو أُطفئ المفتاح: العلامة المعلقة تؤهل أصلًا، ويُكتب صراحة
+    const eligible = pending || (pending && (mark.triggers || []).includes('floor')) || (on && appealOpen && scored);
     const live = (rows || []).find((r) => LIVE_STATUSES.includes(r.status)) || null;
     const last = (rows || [])[0] || null;
     const first = await firstOf(p.id);
