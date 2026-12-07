@@ -13,11 +13,11 @@
 // بلا قاعدة بيانات ولا Deno، فيُختبر في vitest ويستورده الخادم والتطبيقان.
 import { cleanInitiativeTypes, INITIATIVE_TYPE_KEYS } from './initiative-type.js';
 import { CARD_WITH_DOCUMENT, DIMENSIONS, fieldsFor, keptModel, overallLevel, latinDigits, missingFields, modelsFor, workMinutes } from './logic.js';
-import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL, DOC_STATE_AR, RUBRIC_SCALE } from './labels.js';
+import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LOCKED_APPROVAL_AR, CONTACT_EMAIL, DOC_STATE_AR, PASS_FLOOR_DECIDER_AR, RUBRIC_SCALE } from './labels.js';
 import { RATER_FLAG_AR, raterVerification } from './domains.js';
 import { isRequiredChapter } from './chapter-state.js';
 import { docOrder } from './doc-order.js';
-import { APPEAL_DAYS_DEFAULT, DOC_THRESHOLD_DEFAULT, RESUBMIT_DAYS_DEFAULT } from './pass.js';
+import { APPEAL_DAYS_DEFAULT, DOC_THRESHOLD_DEFAULT, minLevelOf, RESUBMIT_DAYS_DEFAULT } from './pass.js';
 
 export const CHARTER_KEY = 'initiative-charter';
 export const SCOPE_TITLES = { project: 'مشروع', program: 'برنامج', portfolio: 'محفظة' };
@@ -285,6 +285,12 @@ export function rubricScore(scores, priority = null, def = null) {
   return Math.round((got / max) * 1000) / 10;
 }
 
+// حد المعيار (P-04): أدنى مستوى في القرار الرسمي من capstones.scores (المكتوب مع capstones.score في التحديث نفسه)، بالمعيار النافذ.
+// null بالشرط نفسه الذي تعيد به rubricScore القيمة null (مفتاح ناقص أو خارج المدى)، فلا حكم بالحد بلا مستويات كاملة.
+// floor: المعايير بالمستوى الأول بمفاتيحها وعناوينها، لسبب الرسوب الذي يراه المشارك
+/** @param {any} scores @param {any} [def] @returns {{ min_level: number|null, floor: { key: string, title: string }[] }} */
+export const rubricMinLevel = (scores, def = null) => minLevelOf(scores, rubricOf(def));
+
 // نسبة كل مستوى في درجة الوثيقة من المعادلة نفسها (rubricScore): بُعد واحد بمستوى n يساوي n من RUBRIC_MAX، أي 25 و50 و75 و100.
 // المعادلة هي المصدر الواحد (قرار المالك 2026-12-03)، والسلّم المعروض للوثيقة مشتق منها فلا يفترقان. الدرجات المسجلة لا يُعاد حسابها
 export const docLevelPct = (/** @type {number} */ n) => Math.round((n / RUBRIC_MAX) * 1000) / 10;
@@ -319,15 +325,17 @@ const DECISION_NOTE_AR = Object.freeze({
   expert: { sent: 'ملاحظتك تصل المشارك.', none: 'لم تكتب ملاحظة للمشارك.' },
 });
 /** سطور ملخص القرار: «الدرجات: 4 من 4 أبعاد (…)، ومجموعها 72 من 100»، ثم ما يصل المشارك. بلا معيار (الإعادة في بوابة الخبير) لا سطر درجات
- * @param {{ rubric?: any[]|null, scores?: any, note?: string, priority?: string|null, by?: 'admin'|'expert' }} o
+ * floor: حد المعيار نافذ في دفعة المشارك (pass.js passFloorOf)، فيُنبَّه المقرِّر قبل الإرسال إن كان في قراره معيار بالمستوى الأول. لا يمنع الحفظ
+ * @param {{ rubric?: any[]|null, scores?: any, note?: string, priority?: string|null, by?: 'admin'|'expert', floor?: boolean }} o
  * @returns {(string|{ text: string, tone: 'warn' })[]} */
-export function decisionSummaryAr({ rubric = null, scores = {}, note = '', priority = null, by = 'admin' }) {
+export function decisionSummaryAr({ rubric = null, scores = {}, note = '', priority = null, by = 'admin', floor = false }) {
   const lines = [];
   const def = Array.isArray(rubric) ? rubric : [];
   if (def.length) {
     const given = def.filter((r) => scores?.[r.key]);
     const total = given.length === def.length ? rubricScore(scores, priority, def) : null;
     lines.push(`الدرجات: ${given.length} من ${def.length} أبعاد${given.length ? ` (${given.map((r) => `${r.title} ${scores[r.key]}`).join('، ')})` : ''}${total != null ? `، ومجموعها ${Math.round(total)} من 100` : ''}`);
+    if (floor && def.some((r) => Math.round(Number(scores?.[r.key])) === 1)) lines.push({ text: PASS_FLOOR_DECIDER_AR, tone: 'warn' });
   }
   const t = DECISION_NOTE_AR[by] || DECISION_NOTE_AR.admin;
   lines.push(String(note || '').trim() ? t.sent : { text: t.none, tone: 'warn' });

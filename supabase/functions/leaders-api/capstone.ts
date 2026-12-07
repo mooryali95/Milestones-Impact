@@ -2274,7 +2274,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     const mark = secondOn || prevPending ? nextMark(prevReview.second || null, triggers, now) : prevReview.second || null;
     const review = mark ? { ...prevReview, second: mark } : prevReview;
     if (prevPending) await import('./capstone-second.ts').then((S) => S.settleSecondRows(p.id, null, a.email)).catch(() => null);
-    const held = holdBeforeApproval({ ...c, status: 'accepted', score, reviewed_at: now }, review, acceptCfg, todayUtc(), ctx.formula, ctx.frozen);
+    const held = holdBeforeApproval({ ...c, status: 'accepted', score, scores: rubric.scores, reviewed_at: now }, review, acceptCfg, todayUtc(), ctx.formula, ctx.frozen);
     // العلامة المطوية تُحفظ قبل الاعتماد الفوري أيضًا، فلا تبقى «معلقة» على وثيقة معتمدة
     if (!held && mark !== (prevReview.second || null)) await mergeReview(p.id, (o) => ({ ...o, review: { ...(o.review || {}), second: mark } }));
     if (!held && (await approve(p, a.email, ADVISOR_APPROVAL_AR, by, { method: 'single', role: by })).skipped) throw staleFail();
@@ -2304,7 +2304,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
 // onlyHeld: ما أبقاه مسار القبول وحده (doc_options.review.held_at)، أيًّا كان sponsor_status (رفض راعٍ قديم لا يعلّقها)
 export const heldByAccept = (c: any) => !!c?.doc_options?.review?.held_at;
 // أعمدة الوثيقة التي يلزمها الحكم والاعتماد وحدها، بلا اللقطة ولا المحتوى (المرحلة 5). المشارك كاملًا: approve() يبني منه اللقطة
-export const PENDING_ACCEPTED_COLS = 'participant_id, status, score, reviewed_at, reviewed_by, sponsor_status, sponsor_waived, doc_options, participants!inner(*)';
+export const PENDING_ACCEPTED_COLS = 'participant_id, status, score, scores, reviewed_at, reviewed_by, sponsor_status, sponsor_waived, doc_options, participants!inner(*)';
 const PENDING_PAGE = 1000;
 // المقبولة كلها بصفحات من 1000 حتى تنفد (لا قص صامت)، والإعداد والصيغة والتجميد بقراءات معدودة للجميع لا لكل صف
 // (capstoneSettingsMany يحفظ الإعداد لكل نسخة برنامج محلولة، وcohortsMany للصيغة، وfinal_evaluations بالمعرّفات).
@@ -2357,7 +2357,7 @@ export async function adminApprovePending(a: Admin, b: Body) {
     // تعذّر وثيقة واحدة لا يوقف البقية: تُذكر في قائمة التعذر بسببها (المرحلة 5)
     try {
       // شرط الحالة والسبب: لا يُعتمد ما تغيّر بين العدّ والتنفيذ (تظلم أو إعادة تقديم فُتحا بينهما)
-      const { data: cur } = await db.from('capstones').select('status, score, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle();
+      const { data: cur } = await db.from('capstones').select('status, score, scores, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle();
       if ((cur as any)?.status !== 'accepted') continue;
       const nowWhy = holdReason(cur, (cur as any).doc_options?.review, cfg, todayUtc(), ctx.formula, ctx.frozen);
       if (nowWhy !== null && !(nowWhy === 'appeal_window' && b.include_appeal_window === true)) continue;
@@ -2723,7 +2723,7 @@ export async function adminSecondDecide(a: Admin, b: Body) {
 // يعتمد المقبولة بعد القرار ما لم يبقَ سبب إبقاء آخر (إعادة التقديم أو نافذة التظلم): تلك يعتمدها المجدول حين تنقضي. يعيد هل اعتُمدت
 async function releaseIfClear(p: any, cfg: any, by: string) {
   if (cfg.sponsor_endorsement === true) return false;
-  const { data: cur } = await db.from('capstones').select('status, score, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle();
+  const { data: cur } = await db.from('capstones').select('status, score, scores, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle();
   if ((cur as any)?.status !== 'accepted') return false;
   const ctx = await rightsCtx(p);
   if (holdReason(cur, (cur as any).doc_options?.review, cfg, todayUtc(), ctx.formula, ctx.frozen) !== null) return false;

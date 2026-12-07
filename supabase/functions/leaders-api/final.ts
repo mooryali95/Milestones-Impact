@@ -4,7 +4,9 @@
 import { alertOps, audit, db, Fail, finalDecisionMail, FINAL_MAIL_SUBJECT, finalSignMail, must, mailLater, sendMail } from './core.ts';
 import { certificateNotice, onFinalApproved, suspendForReopen } from './certificates.ts';
 import { capstoneSettingsOf, runningCohort } from './programs.ts';
-import { cohortDays, passFormulaOf, trainingFacts } from './pass.js';
+import { cohortDays, passFloorOf, passFormulaOf, trainingFacts } from './pass.js';
+import { rubricMinLevel } from './capstone.js';
+import { insertDecisionRow } from './decision-log.js';
 import { separationNoSigner, signNotices, signerMissingAr, seatTiming, remindableSeats, ABSENT_HOURS_DEFAULT, minEvaluationsBlock, selfApproveConfirm, separationBlock, ADMIN_REASON_AR, ADMIN_REASON_MIN, blockedSeats, canSign, cleanAdjust, cohortPolicyOf, POLICY_SIGNERS, POLICY_SEPARATION, MIN_EVALUATIONS_MAX, decisionEvaluators, frozenPolicy, isTeamPolicy, teamPolicy, policyMethod, policySnapshot, resolvePolicy, cleanFinalConfig, computeFinal, finalComponents, finalConfig, finalEditors, statusAfterFinal, statusAfterReopen, todayUtc, voteBlock } from './final.js';
 import { DEFAULT_MODEL, journeyApproved } from './logic.js';
 import { mePayload } from './participant.ts';
@@ -46,6 +48,8 @@ export function decisionRow(kind: 'approve' | 'return' | 'reopen', record: any, 
     formula_version: snap.config_version ?? null,
     pass_formula: snap.pass?.formula ?? null,
     threshold: snap.pass?.document?.threshold ?? null,
+    // حد المعيار (P-04) كما كان يوم القرار، من اللقطة المجمّدة: null في الصيغة 1 أو لقطة سبقت القاعدة
+    pass_floor: typeof snap.pass?.floor === 'boolean' ? snap.pass.floor : null,
     evaluated_by: record.submitted_by ? String(record.submitted_by).toLowerCase() : null,
     approved_by: kind === 'approve' ? approvers : [],
     self_approved: kind === 'approve' ? approvers.some((e) => editors.includes(e)) : false,
@@ -54,7 +58,7 @@ export function decisionRow(kind: 'approve' | 'return' | 'reopen', record: any, 
   };
 }
 async function logDecision(row: Record<string, unknown>) {
-  const { error } = await db.from('certificate_decision_log').insert(row);
+  const { error } = await insertDecisionRow((r) => db.from('certificate_decision_log').insert(r) as any, row);
   if (!error) return true;
   if (missingTable(error)) { console.error('final: certificate_decision_log missing (migration pending)'); return false; }
   console.error('final: decision log', error);
@@ -100,13 +104,22 @@ export async function cohortPolicyFor(p: any): Promise<{ cohort: any; initiative
 }
 const mean = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x is number => x != null && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 
+// (أ) حد المعيار مع درجة قائمة بلا مستويات كاملة (صف قديم بمعيار مخصص عُدِّلت مفاتيحه): لا يُحكم بالحد، ويُنبَّه الفريق مرة لكل مشارك
+const floorNullSeen = new Set<string>();
+export function floorNullAlert(pid: string, score: unknown, minLevel: number | null) {
+  if (minLevel != null || score == null || floorNullSeen.has(pid)) return;
+  floorNullSeen.add(pid);
+  console.error('pass floor: min_level null with score');
+  alertOps('pass_floor_null', { participant: pid }).catch(() => {});
+}
+
 // المصادر الأربعة من جداولها، وإعداد برنامج المشارك، وسياق الحساب (هل انتهت الدفعة؟)
 async function sources(p: any, forceFormula: 1 | 2 | null = null) {
   const state: any = await mePayload(p, 'admin', { checklist: false });
   const programId = state.program.id;
   const [prog, cap, post, rec, cmp] = await Promise.all([
     db.from('programs').select('id, name, final_eval').eq('id', programId).single(),
-    db.from('capstones').select('score, status, reviewed_by').eq('participant_id', p.id).maybeSingle(),
+    db.from('capstones').select('score, scores, status, reviewed_by').eq('participant_id', p.id).maybeSingle(),
     db.from('assessments').select('id, submitted_at, instruments!inner(kind), assessment_results(composite_pct, knowledge_pct, skill_pct)')
       .eq('participant_id', p.id).eq('status', 'submitted').eq('instruments.kind', 'post').order('submitted_at', { ascending: false }).limit(1),
     db.from('final_evaluations').select('*').eq('participant_id', p.id).eq('program_id', programId).maybeSingle(),
@@ -143,9 +156,14 @@ async function sources(p: any, forceFormula: 1 | 2 | null = null) {
     const cfgDoc: any = await capstoneSettingsOf(p).catch(() => null);
     const journey: any[] = Array.isArray(state.journey) ? state.journey : [];
     const docEnabled = journey.some((s: any) => (s?.items || []).some((r: any) => r?.kind === 'capstone'));
+    // حد المعيار (P-04): من صف الوثيقة نفسه الذي تُقرأ منه الدرجة (القرار الرسمي)، لا من اللجنة ولا من التجاوز (T-04)
+    const floor = passFloorOf(cohort);
+    const lv = floor ? rubricMinLevel((cap.data as any)?.scores, cfgDoc?.rubric ?? null) : { min_level: null, floor: [] };
+    if (floor) floorNullAlert(p.id, (cap.data as any)?.score, lv.min_level);
     pass = {
       formula, days: cohortDays(cohort), training: trainingFacts(journey),
-      document: { enabled: docEnabled, status: (cap.data as any)?.status || null, score: (cap.data as any)?.score ?? null, threshold: cfgDoc?.doc_threshold ?? null },
+      document: { enabled: docEnabled, status: (cap.data as any)?.status || null, score: (cap.data as any)?.score ?? null, threshold: cfgDoc?.doc_threshold ?? null,
+        floor, min_level: lv.min_level, floor_titles: lv.floor.map((x) => x.title) },
     };
   }
   return { program: must(prog) as any, components, record: rec.data || null, // مقيّم الوثيقة من قيّمها فعلًا (reviewed_by، PRD-N18)، لا من اعتمدها: approved_by يكون «sponsor:…» أو «system» أو مديرًا لم يقيّم
