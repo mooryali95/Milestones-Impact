@@ -142,7 +142,7 @@ test('التفعيل معطل حتى ينجح التقييم: ثلاث دفعا�
   await sec(page, 'التقييم').getByRole('button', { name: 'شغّل التقييم الآن' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'شغّل' }).click();
   await expect(sec(page, 'التقييم').getByRole('button', { name: /ناجح/ })).toBeVisible();
-  expect(calls.filter((c) => c.action === 'admin.agent-eval-step').length).toBe(3);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.agent-eval-step').length).toBe(3);
   await expect(sw).toBeEnabled();
   await expect(status).toContainText('آخر تقييم ناجح لهذا الإعداد: أسئلة الجودة 90٪ واختبار الحماية 100٪');
   await sw.click();

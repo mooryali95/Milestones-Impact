@@ -298,7 +298,7 @@ for (const width of WIDTHS) {
       await page.keyboard.press('Escape');
       await expect(dlg).toHaveCount(0);
       await expect(replace).toBeFocused();
-      expect(state.calls.filter((c) => c.action === 'requirement.update').length).toBe(before);
+      await expect.poll(() => state.calls.filter((c) => c.action === 'requirement.update').length).toBe(before);
       await expect(waiting.getByTestId('up-file')).toContainText('تقرير الملاحظة.docx');
       // التأكيد ثم اختيار الملف: يحل الجديد مكان القديم ويبقى البند بانتظار المراجعة
       await replace.click();

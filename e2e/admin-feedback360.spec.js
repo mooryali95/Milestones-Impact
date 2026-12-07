@@ -62,5 +62,5 @@ test('تقييم 360: الدورات بالأعداد، وتقرير فرد عن
   await expect(d).toContainText('لا تقرير لهذه الموجة');
   await page.keyboard.press('Escape');
   await expect(d).toHaveCount(0);
-  expect(calls.filter((c) => c.action === 'admin.f360-report')).toHaveLength(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.f360-report').length).toBe(1);
 });

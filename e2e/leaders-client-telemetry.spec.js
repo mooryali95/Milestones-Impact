@@ -100,9 +100,9 @@ test('خطأ صفحة يُحفظ منقّى ويُرسل، والخروج يمس
   await page.evaluate(() => { setTimeout(() => { throw new Error('boom for sara@x.sa code 123456'); }, 0); });
   await expect.poll(() => state.events.filter((e) => e.kind === 'error').map((e) => e.message), { timeout: 15_000 }).toEqual(['boom for [email] code #']);
   await page.getByRole('button', { name: 'خروج' }).click();
-  const confirm = page.getByRole('dialog').getByRole('button', { name: /خروج|اخرج/ }).first();
-  if (await confirm.isVisible().catch(() => false)) await confirm.click();
   await expect(page.locator('input[type="email"]')).toBeVisible({ timeout: 15_000 });
+  // الخروج مباشر بلا نافذة تأكيد: يُوكَّد بعد استقرار شاشة الدخول، فلا يمر قبل أن تتاح للنافذة فرصة الظهور
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(await stored(page, 'mi_leaders_last_journey')).toBeNull();
   expect(await stored(page, 'mi_leaders_session')).toBeNull();
 });

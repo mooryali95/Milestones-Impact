@@ -101,7 +101,7 @@ test('فتح ملف مشارك ثم الرجوع: الأقسام تطلب حال
   await page.getByRole('button', { name: '→ مشاركوك' }).click();
   await expect(page.getByRole('heading', { name: 'أهلًا د. سارة الحربي' })).toBeVisible();
   await expect.poll(() => calls.filter((c) => c.action === 'xp.participants').length).toBe(1);
-  expect(calls.filter((c) => c.action === 'xp.reviews')).toHaveLength(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'xp.reviews').length).toBe(1);
 });
 
 // رابط الدعوة كما يبنيه الخادم نفسه (expertInviteHash): البريد مرمّز (%40) وقبل «@» نقطة. كانت البوابة لا تقرؤه فتعرض دخولًا عاديًا
@@ -139,7 +139,7 @@ test('رابط دعوة تالف لا يُرسل للتحقق: رسالة واض
   await page.route(/functions\/v1\/leaders-api/, async (route) => { calls.push(JSON.parse(route.request().postData() || '{}')); await route.fulfill({ json: { success: true } }); });
   await page.goto(`${PORTAL}#invite=sara.harbi%40example.org.short`);
   await expect(page.getByRole('alert')).toHaveText('رابط الدعوة غير مكتمل. ادخل ببريدك، ونرسل لك رمزًا.');
-  expect(calls.filter((c) => c.action === 'xp.auth-verify')).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => c.action === 'xp.auth-verify').length).toBe(0);
   await expect.poll(() => page.url()).toBe(PORTAL);
 });
 
@@ -159,10 +159,10 @@ test('ترتيب العمل: «راجع» قبل الأرقام، ولا يُر�
   await review.getByRole('textbox').fill('   ');
   await expect(ret).toBeDisabled();
   await ret.click({ force: true });
-  expect(calls.filter((c) => c.action === 'xp.review')).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => c.action === 'xp.review').length).toBe(0);
   await review.getByRole('textbox').fill('أضف مؤشرًا قابلًا للقياس');
   await expect(ret).toBeEnabled();
   await ret.click();
   await expect.poll(() => calls.find((c) => c.action === 'xp.review')).toMatchObject({ status: 'returned', feedback: 'أضف مؤشرًا قابلًا للقياس' });
-  expect(calls.filter((c) => c.action === 'xp.review' && !String(c.feedback || '').trim())).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => c.action === 'xp.review' && !String(c.feedback || '').trim()).length).toBe(0);
 });
