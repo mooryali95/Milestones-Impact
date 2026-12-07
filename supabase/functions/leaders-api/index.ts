@@ -211,6 +211,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
       // البريد المجمّع لما ينتظر القرار (decision-queue.ts، المرحلة أ): بعد ما يولّده المسح من عناصر «ينتظرك» في الساعة نفسها
       decision_queue: await (await import('./decision-queue.ts')).decisionSweep().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
       // طلبات الحذف: تذكير المالك قبل 10 أيام وقبل 3 ويوم المهلة ثم يوميًا بعد التأخر (erasure.ts remindSweep)
+      // سقف جامع الزيارات (T-27): تنبيه الدقيقة وتنبيه اليوم، أعداد وحدها (edge-cap.ts)
+      edge_cap: await (await import('./edge-cap.ts')).edgeCapAlert().catch((e) => ({ error: String(e?.message || e) })),
       erasure_reminders: await ER.remindSweep().catch((e) => ({ reminded: 0, error: String(e?.message || e) })) };
     return {
       ...sweeps, mail_queue,

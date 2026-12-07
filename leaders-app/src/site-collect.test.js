@@ -419,3 +419,59 @@ describe('T-18: سقف عام لصفوف الحافة', () => {
     expect(sql).toMatch(/'over_cap'\)\)/);
   });
 });
+
+// نبضة ما بعد النشر (scripts/ops/collect-smoke.mjs): تمر بمسار التحقق والتصنيف الحقيقي، وتُخزن غير بشرية فلا تدخل العدّ
+describe('نبضة ما بعد نشر الجامع', async () => {
+  const { smokePulse, runSmoke, SMOKE_PATH, PROD_ENDPOINT } = await import('../../scripts/ops/collect-smoke.mjs');
+  it('الحمولة والرؤوس تمر validate وhandle، والصف suspected_bot بمسار /_mi/smoke فيُستبعد من likely_human', async () => {
+    const p = smokePulse('12345678', 2);
+    expect(p.visit_id).toBe('smoke-12345678-2');
+    expect(validate(p.body).ok).toMatchObject({ site: 'mi-home', event: 'view', path: SMOKE_PATH, visit_id: p.visit_id });
+    const calls = [];
+    globalThis.fetch = async (url, init) => { calls.push({ url: String(url), body: init?.body }); return new Response(JSON.stringify([{ day: riyadhDay(), salt: 'c'.repeat(64) }]), { status: 200 }); };
+    const waits = [];
+    // كما يرسلها node fetch من خادم GitHub: بلا Origin، وشبكة مركز بيانات
+    const r = new Request('https://mi.sunkvalue.com/_mi/c', { method: 'POST', body: JSON.stringify(p.body), headers: { ...p.headers, 'cf-connecting-ip': '20.1.2.3' } });
+    Object.defineProperty(r, 'cf', { value: { asn: 8075, asOrganization: 'Microsoft Azure' } });
+    expect((await handle(r, env(), { waitUntil: (x) => waits.push(x) })).status).toBe(204);
+    await Promise.all(waits);
+    const ins = calls.filter((c) => c.url.endsWith('/rest/v1/page_views')).map((c) => JSON.parse(c.body));
+    expect(ins).toHaveLength(1);
+    expect(ins[0]).toMatchObject({ source: 'edge', site: 'mi-home', path: SMOKE_PATH, visit_id: p.visit_id, traffic_class: 'suspected_bot' });
+    expect(ins[0].reasons).toEqual(expect.arrayContaining(['ua_automation', 'no_origin']));
+    expect(['human', 'unknown']).not.toContain(ins[0].traffic_class);
+    // ومن شبكة سكنية أيضًا لا يصير بشريًا
+    expect(classify({ ua: p.headers['User-Agent'], net: 'residential', noOrigin: true }).traffic_class).toBe('suspected_bot');
+  });
+  const fake = (pulse, rows) => {
+    const seen = [];
+    const f = async (url, init) => {
+      seen.push({ url: String(url), method: init?.method || 'GET' });
+      if (String(url).endsWith('/_mi/c')) return new Response(null, { status: pulse(String(url)) });
+      if (String(url).includes('/page_views')) return new Response(JSON.stringify(rows()), { status: 200 });
+      return new Response(JSON.stringify([{ reason: 'over_cap', n: 2 }]), { status: 200 });
+    };
+    return { f, seen };
+  };
+  const opts = { supabaseUrl: 'https://db.test', serviceKey: 'svc-secret', runId: '9', attempt: '1', workersUrl: 'https://mi-collect.acct.workers.dev', timeoutMs: 30_000, everyMs: 10_000 };
+  it('يصل الصف: ok، والسطور أعداد وحالات بلا مفتاح', async () => {
+    let n = 0; let t = 0;
+    const { f } = fake(() => 204, () => (++n >= 3 ? [{ visit_id: 'smoke-9-1' }] : []));
+    const r = await runSmoke(opts, { fetch: f, wait: async (ms) => { t += ms; }, now: () => t });
+    expect(r.outcome).toBe('ok');
+    expect(r.lines).toContain('rejections since t0: db_error=0 over_cap=2');
+    expect(r.lines.join('\n')).not.toMatch(/svc-secret/);
+  });
+  it('لا يصل الصف خلال المهلة: failed', async () => {
+    let t = 0;
+    const { f } = fake(() => 204, () => []);
+    expect((await runSmoke(opts, { fetch: f, wait: async (ms) => { t += ms; }, now: () => t })).outcome).toBe('failed');
+  });
+  it('403 من النطاق يُعاد على workers.dev، و403 من الطريقين «غير متحقق» لا نجاح', async () => {
+    const both = fake(() => 403, () => [{ visit_id: 'x' }]);
+    expect((await runSmoke(opts, { fetch: both.f, wait: async () => {}, now: () => 0 })).outcome).toBe('unverified');
+    expect(both.seen.map((s) => s.url)).toEqual([PROD_ENDPOINT, 'https://mi-collect.acct.workers.dev/_mi/c']);
+    const fallback = fake((u) => (u === PROD_ENDPOINT ? 403 : 204), () => [{ visit_id: 'smoke-9-1' }]);
+    expect((await runSmoke(opts, { fetch: fallback.f, wait: async () => {}, now: () => 0 })).outcome).toBe('ok');
+  });
+});
