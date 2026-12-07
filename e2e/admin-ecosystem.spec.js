@@ -28,13 +28,15 @@ async function open(page, reply) {
 const fact = (page, label) => page.locator('.eco-facts li', { hasText: label }).locator('b');
 
 test('المنظومة آخر تبويب، وتعرض الأشخاص وأين هم ومن أين أتوا', async ({ page }) => {
-  await open(page, { success: true, ready: true, people: PEOPLE, sspdf: { projects: 2, members: 2, linked: 1 } });
+  await open(page, { success: true, ready: true, people: PEOPLE, sspdf: { projects: 2, members: 2, linked: 1 }, crossings: { planner: { issued: 4, done: 3 } } });
+  // عدادات العبور: ما اكتمل من ما صدر لكل منصة، بلا هوية
+  await expect(page.getByRole('region', { name: 'العبور بين المنصات' }).locator('li')).toHaveText(['3 / 4المخطِّط: اكتمل من صدر، ولم يكتمل 1']);
   await expect(page.locator('.ctx-bar .ctx-tab').last()).toHaveText(/المنظومة/);
   await expect(page.locator('.ctx-tab[data-ctx="ecosystem"]')).toHaveAttribute('aria-current', 'page');
-  await expect(fact(page, 'أشخاص في الأدوات')).toHaveText('3');
-  await expect(fact(page, 'في أكثر من أداة')).toHaveText('2');
+  await expect(fact(page, 'أشخاص في المنصات')).toHaveText('3');
+  await expect(fact(page, 'في أكثر من منصة')).toHaveText('2');
   await expect(fact(page, 'أعضاء المنظومة')).toHaveText('1');
-  await expect(fact(page, 'مستحقون للأدوات')).toHaveText('2');
+  await expect(fact(page, 'مستحقون للمنصات')).toHaveText('2');
   const sara = page.getByRole('row', { name: /سارة أحمد/ });
   await expect(sara).toContainText('في البرنامج');
   await expect(sara).toContainText('القادة · دخل بنفسه');
@@ -57,9 +59,9 @@ test('التصفية بالعرض والبحث والأداة، ومسحها ح�
   await expect(rows).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'أعضاء المنظومة' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'الكل' }).click();
-  await page.getByLabel('الأداة').selectOption('planner');
+  await page.getByLabel('المنصة').selectOption('planner');
   await expect(rows).toHaveCount(1);
-  await page.getByLabel('الأداة').selectOption('');
+  await page.getByLabel('المنصة').selectOption('');
   await page.getByLabel('بحث بالاسم أو البريد').fill('lina');
   await expect(rows).toHaveCount(1);
   await page.getByLabel('بحث بالاسم أو البريد').fill('لا أحد بهذا الاسم');
@@ -70,7 +72,7 @@ test('التصفية بالعرض والبحث والأداة، ومسحها ح�
 test('قبل ترحيل المنظومة: تنبيه واضح ولا صفوف', async ({ page }) => {
   await open(page, { success: true, ready: false, people: [], sspdf: null });
   await expect(page.getByRole('status').filter({ hasText: 'لم تُحدَّث بعد' })).toBeVisible();
-  await expect(fact(page, 'أشخاص في الأدوات')).toHaveText('0');
+  await expect(fact(page, 'أشخاص في المنصات')).toHaveText('0');
 });
 
 test('بلا صلاحية: رسالة الرفض وزر إعادة المحاولة', async ({ page }) => {
@@ -210,10 +212,10 @@ test('منح الأدوات: يُمنح حساب أداةً موصولة يُع�
   await page.evaluate(() => { sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'super_admin' }, ts: Date.now() })); });
   await page.goto(BASE + '#/ecosystem');
   await page.reload();
-  const box = page.getByRole('region', { name: 'منح الأدوات' });
+  const box = page.getByRole('region', { name: 'منح المنصات' });
   await expect(box.locator('li')).toHaveCount(1);
   // الأدوات التي تُمنح: الموصولة التي يُعبر إليها بتذكرة وحدها
-  await expect(box.getByLabel('الأداة').locator('option')).toHaveText(['المخطِّط']);
+  await expect(box.getByLabel('المنصة').locator('option')).toHaveText(['المخطِّط']);
   const grant = box.getByRole('button', { name: 'امنح' });
   await expect(grant).toBeDisabled();
   await box.getByLabel('بريد الحساب').fill(' Sara@X.sa ');
@@ -231,5 +233,5 @@ test('منح الأدوات: يُمنح حساب أداةً موصولة يُع�
   ready = false;
   await page.reload();
   await expect(page.getByRole('region', { name: 'المنصات' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'منح الأدوات' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'منح المنصات' })).toHaveCount(0);
 });

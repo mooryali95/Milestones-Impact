@@ -10,6 +10,9 @@
 // 4) الموقع الأم (home/) ثابت بلا version.json: يُنتظر حتى تُخدم ملفاته النصية (CSS وJS وXML وTXT) بمحتواها المودع حرفًا،
 //    وكل صفحة HTML فيه 200. أُضيف في 2026-12-07 بعد أن تأخر بناء mi-home ربع ساعة عن الترقية ولم يره فحص (صفحة جديدة بقيت 404).
 //    والصفحات تُقارن بعد نزع وسوم script من الطرفين: Cloudflare تحقن نصًا برمجيًا فيها على النطاق.
+// 5) المنصات التي تبنيها Cloudflare من مصدرها أو من مستودع آخر (SSPDF والمخطِّط والمصفوفة) لا بصمة لها هنا: يُفحص اتساقها،
+//    أي أن كل ملف JS وCSS تشير إليه صفحتها الحية يُخدم 200 بنوعه. تُطلب بالاسم (--site=sspdf,planner,matrix) من المسبار الدوري
+//    (probe.yml) لا من وظيفة النشر، فنشرها لا يمر بها. ملف سليم بعلامة استعلام وفاسد بدونها نسخة عالقة في الحافة: تحذير لا فشل.
 // عند الفشل: الوظيفة تحمرّ برسالة تراجع الواجهة (RUNBOOK §2). الدوال نُشرت ودُخّنت قبلها، فالفشل هنا في الواجهة وحدها.
 //
 //   node scripts/ops/verify-live.mjs [--wait=900] [--site=leaders,admin] [--tree=<مجلد>]
@@ -28,6 +31,11 @@ export const SITES = {
 // الموقع الأم: مجلده يُنشر كما هو. اسم مشروعه على pages.dev من تعليق Cloudflare على طلبات الدمج (mi-home.pages.dev موقع شركة أخرى)
 export const HOME = { out: 'home', origin: 'https://mi.sunkvalue.com', fallback: 'https://mi-home-eft.pages.dev' };
 export const HOME_EXACT = /\.(?:css|m?js|xml|txt|webmanifest)$/;
+export const SHELLS = {
+  sspdf: { origin: 'https://sspdf.sunkvalue.com', fallback: 'https://milestones-impact.pages.dev' },
+  planner: { origin: 'https://planner.sunkvalue.com' },
+  matrix: { origin: 'https://matrix.sunkvalue.com' },
+};
 const UA = 'MilestoneImpactProbe/1.0 (+https://mi.sunkvalue.com)';
 export const JS_CSS = /\.(?:m?js|css)$/;
 const TYPE_OF = { js: /^(?:application|text)\/(?:x-)?javascript\b/i, css: /^text\/css\b/i };
@@ -166,6 +174,44 @@ export async function waitForHome(site, files, { fetchImpl = fetch, sleep = (ms)
   }
 }
 
+/** ملفات JS وCSS التي تشير إليها الصفحة من موقعها نفسه (لا مواقع أخرى ولا ما تحقنه Cloudflare) */
+export function shellRefs(html) {
+  const out = new Set();
+  for (const m of String(html).matchAll(/<(?:script\b[^>]*\bsrc|link\b[^>]*\bhref)="([^"]+)"/gi)) {
+    const u = m[1];
+    if (/^(?:[a-z]+:)?\/\//i.test(u) || u.startsWith('/cdn-cgi/') || !JS_CSS.test(u.split(/[?#]/)[0])) continue;
+    out.add(u.startsWith('/') ? u : `/${u.replace(/^\.\//, '')}`);
+  }
+  return [...out].sort();
+}
+
+/** اتساق منصة حية: صفحتها 200 وكل ما تشير إليه يُخدم بنوعه. يعيد { problems, warnings, count } */
+export async function checkShell(site, { fetchImpl = fetch, rand = () => Math.random().toString(36).slice(2, 10) } = {}) {
+  const problems = [], warnings = [];
+  const opts = { headers: { 'user-agent': UA }, redirect: 'follow', cache: 'no-store' };
+  let base = site.origin, r = await fetchImpl(`${base}/?t=${rand()}`, opts);
+  if (blocked(r)) {
+    if (!site.fallback) return { problems, warnings: [`${site.origin} حُجب بـ403 من Cloudflare لعنوان المشغّل ولا بديل له؛ لم يُفحص`], count: 0 };
+    base = site.fallback; r = await fetchImpl(`${base}/?t=${rand()}`, opts);
+    warnings.push(`${site.origin} حُجب بـ403 من Cloudflare لعنوان المشغّل (ليس تعطلًا)؛ فُحص ${base}`);
+  }
+  if (r.status !== 200) return { problems: [`/: HTTP ${r.status}`], warnings, count: 0 };
+  const refs = shellRefs(await r.text());
+  if (!refs.length) problems.push('/: الصفحة لا تشير إلى أي ملف JS أو CSS');
+  const bad = (name, res) => (res.status !== 200 ? `HTTP ${res.status}` : typeOk(name, res.headers?.get?.('content-type')) ? null : `نوعه ${res.headers?.get?.('content-type') || 'بلا نوع'}`);
+  for (const ref of refs) {
+    const name = ref.split(/[?#]/)[0];
+    try {
+      const a = await fetchImpl(`${base}${ref}`, opts); const why = bad(name, a); await a.arrayBuffer?.().catch(() => {});
+      if (!why) continue;
+      const b = await fetchImpl(`${base}${ref}${ref.includes('?') ? '&' : '?'}probe=${rand()}`, opts); const still = bad(name, b); await b.arrayBuffer?.().catch(() => {});
+      if (still) problems.push(`${ref}: ${still}`);
+      else warnings.push(`${ref}: ${why} من ذاكرة الحافة والملف نفسه سليم؛ نظّف عنوانه من Cloudflare (Caching ثم Purge)`);
+    } catch (e) { problems.push(`${ref}: ${e?.message || e}`); }
+  }
+  return { problems: problems.sort(), warnings, count: refs.length };
+}
+
 function expectedOf(tree, out) {
   const f = join(tree, out, 'version.json');
   if (!existsSync(f)) return null;
@@ -190,6 +236,14 @@ async function main() {
       if (state.useFallback) console.log(`::warning::home: ${HOME.origin} حُجب بـ403 من Cloudflare لعنوان المشغّل (ليس تعطلًا)؛ فُحص النشر على ${w.base}`);
       if (w.ok) console.log(`home: الموقع الأم يطابق المودع من ${w.base}`);
       else { for (const p of w.problems) console.log(`::error::home: ${p}`); console.log(`::error::home: لم يقدّم الموقع الأم الإصدار الجديد خلال ${waitMs / 60000} دقيقة. هل تأخر أو فشل بناء mi-home في Cloudflare Pages؟`); failed = true; }
+      continue;
+    }
+    if (SHELLS[key]) {
+      const c = await checkShell(SHELLS[key]);
+      for (const w of c.warnings) console.log(`::warning::${key}: ${w}`);
+      for (const p of c.problems) console.log(`::error::${key}: ${p}`);
+      if (c.problems.length) failed = true;
+      else console.log(`${key}: الصفحة الحية و${c.count} ملف تشير إليه تُخدم بنوعها`);
       continue;
     }
     const site = SITES[key];

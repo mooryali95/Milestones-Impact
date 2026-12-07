@@ -231,3 +231,44 @@ describe('verify-live: الموقع الأم', async () => {
     expect(never.problems.length).toBe(3);
   });
 });
+
+// اتساق المنصات التي لا تمر بوظيفة النشر (2026-12-07): الصفحة الحية وما تشير إليه، ونسخة الحافة العالقة تحذير لا فشل
+describe('verify-live: اتساق SSPDF والمخطِّط والمصفوفة', async () => {
+  const { checkShell, shellRefs, SHELLS } = await import('./verify-live.mjs');
+  const res = (status, body = '', type = 'text/html; charset=utf-8', server = '') => ({ status, ok: status === 200, headers: { get: (k) => (k === 'content-type' ? type : k === 'server' ? server : '') }, text: async () => body, arrayBuffer: async () => new ArrayBuffer(0) });
+  const PAGE = '<script src="/eco-arrive.js"></script><script type="module" crossorigin src="/assets/index-A.js"></script><link rel="stylesheet" href="assets/index-B.css"><script src="https://static.cloudflareinsights.com/b.js"></script><script src="/cdn-cgi/x.js"></script><link rel="icon" href="/favicon.svg">';
+  const js = res(200, '', 'application/javascript'), css = res(200, '', 'text/css; charset=utf-8');
+  const site = (over) => async (u) => { const p = new URL(u); const k = p.pathname + (p.searchParams.has('probe') ? '?probe' : ''); if (over[k]) return over[k]; return p.pathname === '/' ? res(200, PAGE) : p.pathname.endsWith('.css') ? css : js; };
+
+  it('يأخذ ملفات الموقع نفسه وحدها: لا مواقع أخرى ولا ما تحقنه Cloudflare ولا غير JS وCSS', () => {
+    expect(shellRefs(PAGE)).toEqual(['/assets/index-A.js', '/assets/index-B.css', '/eco-arrive.js']);
+  });
+
+  it('السليم يمر، والملف الغائب حقًا (صفحة التطبيق تحت اسمه) يُسمّى', async () => {
+    expect(await checkShell(SHELLS.sspdf, { fetchImpl: site({}) })).toEqual({ problems: [], warnings: [], count: 3 });
+    const gone = { '/assets/index-A.js': res(200, PAGE), '/assets/index-A.js?probe': res(404) };
+    expect((await checkShell(SHELLS.sspdf, { fetchImpl: site(gone) })).problems).toEqual(['/assets/index-A.js: HTTP 404']);
+  });
+
+  it('نسخة عالقة في الحافة والملف نفسه سليم: تحذير لا فشل', async () => {
+    const c = await checkShell(SHELLS.sspdf, { fetchImpl: site({ '/assets/index-A.js': res(200, PAGE) }) });
+    expect(c.problems).toEqual([]);
+    expect(c.warnings).toHaveLength(1);
+    expect(c.warnings[0]).toContain('/assets/index-A.js');
+  });
+
+  it('حجب المشغّل: يُفحص البديل إن وُجد، وبلا بديل تحذير لا تعطل', async () => {
+    const wall = res(403, '', 'text/html', 'cloudflare');
+    const viaFallback = async (u) => (u.startsWith(SHELLS.sspdf.origin) ? wall : site({})(u));
+    const a = await checkShell(SHELLS.sspdf, { fetchImpl: viaFallback });
+    expect(a.problems).toEqual([]); expect(a.count).toBe(3); expect(a.warnings).toHaveLength(1);
+    const b = await checkShell(SHELLS.planner, { fetchImpl: async () => wall });
+    expect(b.problems).toEqual([]); expect(b.count).toBe(0); expect(b.warnings).toHaveLength(1);
+  });
+
+  it('المسبار الدوري يشغّله للمنصات الثلاث، والملف الغائب في SSPDF له صفحة 404 في مجلده', async () => {
+    const { readFileSync, existsSync } = await import('node:fs');
+    expect(readFileSync('.github/workflows/probe.yml', 'utf8')).toContain('node scripts/ops/verify-live.mjs --site=sspdf,planner,matrix');
+    expect(existsSync('SSPDF/public/assets/404.html')).toBe(true);
+  });
+});
