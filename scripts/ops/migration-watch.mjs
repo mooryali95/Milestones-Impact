@@ -60,14 +60,28 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const TOKEN = process.env.SUPABASE_ACCESS_TOKEN;
   const REF = process.env.SUPABASE_PROJECT_REF || 'eormhcupwgwpllhrfxxg';
   if (!TOKEN) { console.error('SUPABASE_ACCESS_TOKEN مطلوب للقراءة من سجل الإنتاج'); process.exit(REPORT ? 0 : 2); }
-  const r = await fetch(`https://api.supabase.com/v1/projects/${REF}/database/query`, {
-    method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query: 'select name, applied_at from leaders.schema_migrations order by name' }),
-  });
-  if (!r.ok) { console.error(`تعذرت قراءة السجل: ${r.status} ${(await r.text()).slice(0, 400)}`); process.exit(REPORT ? 0 : 1); }
+  // قراءة السجل الحي: في --report (خطوة النشر) أي تعذر قراءة أو تحليل تنبيه برمز 0، فلا يوقف النشر؛
+  // وفي الفحص الليلي (بلا --report) يبقى فشلًا.
+  const fail = (msg) => {
+    console.error(msg);
+    if (REPORT) { console.log(`::warning::${msg}`); process.exit(0); }
+    process.exit(1);
+  };
+  let live;
+  try {
+    const r = await fetch(`https://api.supabase.com/v1/projects/${REF}/database/query`, {
+      method: 'POST', headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'select name, applied_at from leaders.schema_migrations order by name' }),
+    });
+    if (!r.ok) fail(`تعذرت قراءة السجل: ${r.status} ${(await r.text()).slice(0, 400)}`);
+    live = await r.json();
+    if (!Array.isArray(live)) fail('تعذر تحليل سجل الإنتاج: الرد ليس قائمة');
+  } catch (e) {
+    fail(`تعذرت قراءة سجل الإنتاج: ${e?.message || e}`);
+  }
   const names = readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).map((f) => f.slice(0, -4)).sort();
   const repo = names.map((n) => ({ name: n, gate: gateOf(readFileSync(`${MIGRATIONS}/${n}.sql`, 'utf8'), n).gate }));
-  const rows = watch({ repo, recorded: Object.keys(readManifest().migrations), live: await r.json(), now: Date.now() });
+  const rows = watch({ repo, recorded: Object.keys(readManifest().migrations), live, now: Date.now() });
   const late = rows.filter((x) => x.late);
   for (const x of rows) console.log(lineOf(x));
   console.log(rows.length ? `قائمة الترحيلات المعلقة: ${rows.length}، منها ${late.length} متأخر` : 'لا ترحيل معلق: كل مطبّق مسجل، وكل ترحيل مطبّق');

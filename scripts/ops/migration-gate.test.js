@@ -98,3 +98,28 @@ describe('قائمة المعلق (المرحلة 2)', () => {
   });
   it('تاريخ الاسم', () => expect(nameTime('20991201000100_x')).toBe(Date.UTC(2099, 11, 1, 0, 1, 0)));
 });
+
+// ب3 م1: تعذر قراءة السجل الحي في --report (خطوة النشر) تنبيه برمز 0، وفي الليلي فشل
+import { spawnSync } from 'node:child_process';
+const WATCH = new URL('./migration-watch.mjs', import.meta.url).pathname;
+const stub = (body) => `data:text/javascript,${encodeURIComponent(`globalThis.fetch = async () => { ${body} };`)}`;
+const runWatch = (fetchBody, report) => spawnSync(process.execPath,
+  ['--import', stub(fetchBody), WATCH, ...(report ? ['--report'] : [])],
+  { env: { ...process.env, SUPABASE_ACCESS_TOKEN: 'x', GITHUB_STEP_SUMMARY: '' }, encoding: 'utf8' });
+
+describe('migration-watch: تعذر قراءة السجل الحي', () => {
+  const NET = "throw new Error('network down');";
+  const BADJSON = "return new Response('<html>', { status: 200 });";
+  it('خطأ شبكة: --report تنبيه برمز 0، والليلي رمز 1', () => {
+    const rep = runWatch(NET, true);
+    expect(rep.status).toBe(0);
+    expect(rep.stdout).toContain('::warning::');
+    expect(runWatch(NET, false).status).toBe(1);
+  });
+  it('رد 200 بجسم ليس JSON: --report تنبيه برمز 0، والليلي رمز 1', () => {
+    const rep = runWatch(BADJSON, true);
+    expect(rep.status).toBe(0);
+    expect(rep.stdout).toContain('::warning::');
+    expect(runWatch(BADJSON, false).status).toBe(1);
+  });
+});
