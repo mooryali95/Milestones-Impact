@@ -34,4 +34,11 @@ describe('مقارن اللقطة (OPS-04)', () => {
     expect(txt).not.toContain('SECRET123');
     expect(txt).not.toContain('RETURNS void');
   });
+  it('كتلة منح جدول بصلاحية عمود تُطبع بأسطرها كلها (planner_projects في الفحص الليلي 47918764214)', () => {
+    const t = (to) => `revoke all on table public.p from public, anon, authenticated, service_role;\n${to}`;
+    const txt = formatDiff(diffSnapshots(`${base}\n${t('grant select, update on table public.p to authenticated;')}\n`,
+      `${base}\n${t('grant select on table public.p to authenticated;\ngrant update (id, name) on table public.p to authenticated;')}\n`));
+    expect(txt).toContain('grant update (id, name) on table public.p to authenticated;');
+    expect(txt).toContain('grant select, update on table public.p to authenticated;');
+  });
 });

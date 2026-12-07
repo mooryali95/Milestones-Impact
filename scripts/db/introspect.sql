@@ -12,6 +12,9 @@
 --     صلاحيته الموروثة من PUBLIC (افتراض Postgres للدوال) في البناء المحلي.
 --   - MAINTAIN خارج اللقطة: تضيفها «grant all» في Postgres 17 وحده، وPGlite والحية قد يختلفان في الإصدار.
 --   - الصلاحيات الافتراضية (pg_default_acl) للدور postgres (منفذ الترحيلات) في leaders وpublic وحدها؛ ما لـ supabase_admin خارجها.
+--   - ترتيب قانوني ثابت للمستفيدين في كل منحة (public ثم anon ثم authenticated ثم service_role) وللصلاحيات، لا ترتيب
+--     معرّفات الأدوار (oid): authenticated أُنشئ قبل anon في الحية وبعده في البناء المحلي، فاختلفت كتل لا تختلف إلا ترتيبًا
+--     (فحص schema-check الليلي 47918764214).
 -- المحفز المفعّل (الأصل) لا كتلة له؛ المعطّل أو replica أو always يُكتب صراحةً.
 with t as (
   select c.oid, n.nspname s, c.relname r, c.relrowsecurity rls
@@ -73,7 +76,7 @@ union all
 -- PUBLIC يملك دالة SECURITY DEFINER سُحبت منه
 select 8, n.nspname, p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
   format('revoke all on function %I.%I(%s) from public, anon, authenticated, service_role;', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid))
-  || coalesce((select format(E'\ngrant execute on function %I.%I(%s) to %s;', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), string_agg(g.role, ', ' order by g.k))
+  || coalesce((select format(E'\ngrant execute on function %I.%I(%s) to %s;', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid), string_agg(g.role, ', ' order by array_position(array['public','anon','authenticated','service_role'], g.role::text)))
        from (select 0 k, 'public' role where exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0 and a.privilege_type = 'EXECUTE')
              union all
              select 1, r.rolname from pg_roles r where r.rolname in ('anon','authenticated','service_role') and has_function_privilege(r.oid, p.oid, 'EXECUTE')) g
@@ -85,12 +88,13 @@ union all
 -- صلاحيات الجداول لكل دور (بلا MAINTAIN)، ثم صلاحيات الأعمدة الصريحة (مثل grant update (col)). سحب الجدول يسحب أعمدته معه
 select 9, s, r,
   format('revoke all on table %I.%I from public, anon, authenticated, service_role;', s, r)
-  || coalesce((select string_agg(format(E'\ngrant %s on table %I.%I to %s;', g.privs, s, r, g.role), '' order by g.role)
+  || coalesce((select string_agg(format(E'\ngrant %s on table %I.%I to %s;', g.privs, s, r, g.role), '' order by array_position(array['public','anon','authenticated','service_role'], g.role::text))
        from (select rl.rolname role, string_agg(lower(pr.p), ', ' order by pr.k) privs
              from pg_roles rl cross join unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) with ordinality pr(p, k)
              where rl.rolname in ('anon','authenticated','service_role') and has_table_privilege(rl.oid, t.oid, pr.p)
              group by rl.rolname) g), '')
-  || coalesce((select string_agg(format(E'\ngrant %s (%s) on table %I.%I to %s;', lower(c.priv), c.cols, s, r, c.role), '' order by c.role, c.priv)
+  || coalesce((select string_agg(format(E'\ngrant %s (%s) on table %I.%I to %s;', lower(c.priv), c.cols, s, r, c.role), ''
+         order by array_position(array['public','anon','authenticated','service_role'], c.role::text), array_position(array['SELECT','INSERT','UPDATE','REFERENCES'], c.priv::text))
        from (select case when a.grantee = 0 then 'public' else rl.rolname end role, a.privilege_type priv,
                string_agg(format('%I', at.attname), ', ' order by at.attnum) cols
              from pg_attribute at cross join lateral aclexplode(at.attacl) a
@@ -102,7 +106,7 @@ select 9, s, r,
 union all
 select 10, n.nspname, c.relname,
   format('revoke all on sequence %I.%I from public, anon, authenticated, service_role;', n.nspname, c.relname)
-  || coalesce((select string_agg(format(E'\ngrant %s on sequence %I.%I to %s;', g.privs, n.nspname, c.relname, g.role), '' order by g.role)
+  || coalesce((select string_agg(format(E'\ngrant %s on sequence %I.%I to %s;', g.privs, n.nspname, c.relname, g.role), '' order by array_position(array['public','anon','authenticated','service_role'], g.role::text))
        from (select rl.rolname role, string_agg(lower(pr.p), ', ' order by pr.k) privs
              from pg_roles rl cross join unnest(array['USAGE','SELECT','UPDATE']) with ordinality pr(p, k)
              where rl.rolname in ('anon','authenticated','service_role') and has_sequence_privilege(rl.oid, c.oid, pr.p)
@@ -114,7 +118,7 @@ union all
 -- الصلاحيات الافتراضية لما يُنشأ لاحقًا: تحملها اللقطة فيلقى ترحيل جديد في البناء المحلي ما يلقاه في الحية
 select 11, n.nspname, o.kw,
   format('alter default privileges for role postgres in schema %I revoke all on %s from public, anon, authenticated, service_role;', n.nspname, o.kw)
-  || coalesce((select string_agg(format(E'\nalter default privileges for role postgres in schema %I grant %s on %s to %s;', n.nspname, g.privs, o.kw, g.role), '' order by g.role)
+  || coalesce((select string_agg(format(E'\nalter default privileges for role postgres in schema %I grant %s on %s to %s;', n.nspname, g.privs, o.kw, g.role), '' order by array_position(array['public','anon','authenticated','service_role'], g.role::text))
        from (select case when a.grantee = 0 then 'public' else rl.rolname end role,
                string_agg(lower(a.privilege_type), ', ' order by array_position(array['USAGE','SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER','EXECUTE'], a.privilege_type::text)) privs
              from pg_default_acl d join pg_roles ow on ow.oid = d.defaclrole and ow.rolname = 'postgres'
