@@ -12,6 +12,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { call } from './api.js';
 import { ECO_EXIT_MS, diamond, foundApps, glyphPaths, hubRows, ledger, markSceneSeen, saveTheme, savedTheme, sceneScale, sceneSeen, toolName, toolsOf } from './eco.js';
 import { ECO_CROSSING, ecoCross } from './eco-cross.js';
+import { SITES } from '../../supabase/functions/_shared/sites.js';
 import rawLogo from './milestone-impact-inverted.svg?raw';
 
 // الشعار من ملفه: الكلمة بلون النص، والمعيّن بذهب الهوية، ليتحرك كل منهما وحده
@@ -193,6 +194,7 @@ function Hub({ me, eco, theme, shown, door, onMode, onBack, onLeft, brandRef, ba
               return <a key={t.key} role="menuitem" className={cls} data-key={t.key} aria-label={label} href={t.url} target="_blank" rel="noopener noreferrer">{inner}</a>;
             })}
           </div>
+          <a className="eco-all" href={`${SITES.mi}/platforms/`} target="_blank" rel="noopener noreferrer">كل المنصات</a>
           {crossErr && <p className="eco-err" role="alert">{crossErr}</p>}
         </div>
         <span className="sr-only" role="status">{crossing ? ECO_CROSSING : ''}</span>

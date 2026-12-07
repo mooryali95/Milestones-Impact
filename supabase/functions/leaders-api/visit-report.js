@@ -169,6 +169,24 @@ export function shapeReport(cur = {}, prev = {}, meta = {}) {
     datacenter: kDaily(cur.datacenter, 'known', K_MIN, ['dc', 'known']),
     anomalies: cur.anomalies || [],
     edge_since: cur.edge_since || null,
+    crawl: shapeCrawl(meta.crawl),
+  };
+}
+
+/**
+ * قناة الزحف اليومية (analytics_crawl_report، ترحيل 20261207100000): طلبات خادم مجمعة من سجل Cloudflare، منفصلة عن زيارات
+ * JavaScript ولا تُجمع معها. null حين لم يُطبق الترحيل، و{ error: true } حين تعذرت القراءة، فتقول الشاشة كلًّا بحاله ولا تعرض صفرًا كاذبًا.
+ * الأسماء والمسارات الأقل من k طلبات تُدمج في «أخرى» كجداول البوتات.
+ */
+export function shapeCrawl(c) {
+  if (!c || typeof c !== 'object') return null;
+  if (c.error) return { error: true };
+  return {
+    bots: kMerge((c.bots || []).map((b) => ({ ...b, label: b.label || b.cf_category || b.class })), 'requests'),
+    pages: kMerge(c.pages, 'requests'),
+    daily: (c.daily || []).map((x) => ({ day: x.day, requests: Number(x.requests || 0), ai: Number(x.ai || 0) })),
+    since: c.since || null,
+    last: c.last || null,
   };
 }
 

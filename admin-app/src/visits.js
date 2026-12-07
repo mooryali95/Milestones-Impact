@@ -302,6 +302,9 @@ export function reportRows(d, on = true) {
     for (const x of d?.datacenter || []) add('مراكز البيانات يوميًا', 'اليوم', String(x.day).slice(0, 10), x.small ? null : x.dc, x.small ? null : x.known);
   }
   for (const x of d?.anomalies || []) add('الساعات الشاذة', `المعتاد ${x.median}`, String(x.hour), x.visits);
+  // قناة الزحف اليومية: طلبات خادم من سجل Cloudflare لا زيارات، في عمود الزيارات ببعدها «طلبات» فلا تختلط بها
+  for (const x of d?.crawl?.bots || []) add('ما زحفته البوتات من سجل Cloudflare', `طلبات، ${labelOf('class', x.class)}`, x.label === OTHER ? OTHER_AR : x.label === x.class ? 'بلا اسم معلن' : x.label, x.small ? null : x.requests);
+  for (const x of d?.crawl?.pages || []) add('ما زحفته البوتات من سجل Cloudflare', 'طلبات، الصفحة', x.label === OTHER ? OTHER_AR : x.label, x.small ? null : x.requests);
   return rows;
 }
 export const REPORT_COLS = [
