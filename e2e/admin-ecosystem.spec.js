@@ -115,7 +115,7 @@ test('تبويبا المخطِّط وSSPDF: أعداد وحالات من بيا
   await expect(projects).toContainText('قيد التقييم');
   await expect(projects).toContainText('عضو واحد');
   expect(asked).toEqual(['planner', 'sspdf']);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 
 test('المنصات: سجل المنتجات، وفصل منصة بتأكيد ثم وصلها، ومصدر الهوية بلا زر فصل', async ({ page }) => {
@@ -182,7 +182,7 @@ test('طلبات الترقية: المعلّق بحده المقترح، وال
   await sara.getByRole('button', { name: 'امنح' }).click();
   await expect(sara.locator('.la-chip')).toHaveText('مُنح');
   expect(sent).toEqual([['11111111-1111-4111-8111-111111111111', 12]]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 
 test('منح الأدوات: يُمنح حساب أداةً موصولة يُعبر إليها، ويُسحب بتأكيد، وقبل الترحيل لا يظهر القسم', async ({ page }) => {
@@ -227,7 +227,7 @@ test('منح الأدوات: يُمنح حساب أداةً موصولة يُع�
   await omar.getByRole('button', { name: 'اسحب', exact: true }).click();
   await expect(box.locator('li')).toHaveCount(1);
   expect(sent).toEqual([['set', 'sara@x.sa', 'planner'], ['revoke', 'omar@x.sa', 'planner']]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   ready = false;
   await page.reload();
   await expect(page.getByRole('region', { name: 'المنصات' })).toBeVisible();

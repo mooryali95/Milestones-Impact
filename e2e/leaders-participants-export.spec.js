@@ -81,6 +81,6 @@ test('شاشة 390: لوحة التنزيل داخل العرض، وخيارات
   expect(box.x + box.width).toBeLessThanOrEqual(390);
   const opt = await form.locator('.pdl-opt').first().boundingBox();
   expect(opt.height).toBeGreaterThanOrEqual(44);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: 'test-results/leaders-participants-export-390.png' });
 });

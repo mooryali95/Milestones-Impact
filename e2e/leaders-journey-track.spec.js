@@ -63,7 +63,7 @@ for (const [name, viewport] of [['الهاتف', { width: 390, height: 844 }], [
     // ليس في كتلة «تسير معًا» ولا يُعد في الطور: التأهيل 1 من 1
     await expect(page.getByTestId('together')).toHaveCount(0);
     await expect(page.locator('#stage-report')).toContainText('التوجيه على رأس العمل');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     if (SHOTS && viewport.width === 390) {
       await t.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 84));
       await page.screenshot({ path: `${SHOTS}/participant-journey-track-390.png` });

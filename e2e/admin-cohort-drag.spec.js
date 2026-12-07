@@ -313,7 +313,7 @@ test('390: لا مقابض سحب، والعدادات وحدها', async ({ pag
     const n = await panel.locator(sel).evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden').length);
     expect(n).toBe(0);
   }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
 
 test('القراءة فقط: لا سحب ولو فُتح وضع التحرير', async ({ page }) => {

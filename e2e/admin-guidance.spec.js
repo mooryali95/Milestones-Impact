@@ -281,7 +281,7 @@ test('الضيق 390 بكسل: لا تمرير أفقي في التبويبات 
     await page.getByRole('tab', { name: tab }).click();
     if (region) await expect(sec(page, region)).toBeVisible();
     else await expect(page.getByText(SITE_DESC)).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     const box = await page.getByRole('tablist', { name: 'أقسام المساعد الذكي' }).boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);

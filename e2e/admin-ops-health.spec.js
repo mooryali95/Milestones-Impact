@@ -202,7 +202,7 @@ test('الطي: أي حال غير سليمة تفتح البطاقة مهما �
   await setup(page, { state: 'amber', pref: 'open' });
   await card(page).getByRole('button', { name: 'صحة البريد والتنبيه' }).click();
   await expect(page.locator('#ops-body')).toBeHidden();
-  expect(await page.evaluate(() => localStorage.getItem('mi_admin_ops_card'))).toBe('open');
+  await expect.poll(async () => await page.evaluate(() => localStorage.getItem('mi_admin_ops_card'))).toBe('open');
 });
 
 test('رموز مصفوفة التأثير المحجوبة: كهرماني بسطرها بلا شريط، وسلاك وحده قناة تنبيه', async ({ page }) => {
@@ -283,6 +283,6 @@ test('عطل المحكّمين: «اضبطه الآن» إلى الإعداد �
   await expect(un).toContainText('بلا دفعة: 3');
   await expect(un.getByRole('link', { name: 'بلا دفعة: 3' })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 800 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await card(page).screenshot({ path: 'test-results/ops-coverage-390.png' });
 });

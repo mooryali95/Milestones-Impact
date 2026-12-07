@@ -70,7 +70,7 @@ for (const vp of [{ name: 'الحاسوب', size: { width: 1280, height: 900 } }
     await card(page).getByRole('button', { name: 'المزيد' }).click();
     await expect(page.getByText('ملخص المسار الطويل')).toBeVisible();
     // لا تمرير أفقي في الصفحة
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   });
 }
 

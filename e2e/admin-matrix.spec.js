@@ -59,7 +59,7 @@ test('مصفوفة التأثير في اللوحة: نظرة عامة، وال�
   await expect(page.locator('.mx-table tbody tr')).toHaveCount(1);
   await page.locator('.mx-table tbody tr').first().click();
   await expect(page.getByRole('heading', { name: 'هيئة التطوير' })).toBeVisible();
-  expect(page.url()).toContain('#/matrix/regs/1');
+  await expect.poll(() => page.url()).toContain('#/matrix/regs/1');
   await page.getByRole('button', { name: 'التحليل' }).click();
   await expect(page.locator('.la-card').last()).toContainText('الجاهزية');
   await page.getByRole('button', { name: 'اقبل إعادة الفتح' }).click();

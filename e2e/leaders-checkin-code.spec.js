@@ -88,7 +88,7 @@ for (const width of [390, 1440]) test(`الأرقام الستة: الخاطئة
   await expect(input).toHaveAttribute('dir', 'ltr');
   await expect(input).toHaveValue('482 913');
   await expect(sheet.getByText('اطلب من المدرب تسجيل حضورك', { exact: false })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   if (SHOTS) { await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished))); await page.screenshot({ path: `${SHOTS}/w2-participant-code-${width}.png` }); }
   await sheet.getByRole('button', { name: 'سجّل', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'سُجّل حضورك في «اليوم الثالث»' })).toBeVisible();
@@ -278,7 +278,7 @@ test('بوابة الخبير: المكلف يعرض الرمز والأرقام
   await expect(screen.getByText('فهد الشمري')).toHaveCount(0);
   expect(calls.filter((c) => c.action === 'xp.workshop-qr').map((c) => c.id)).toContain(SID);
   expect(calls.filter((c) => c.action === 'xp.workshop-attendance').map((c) => c.id)).toContain(SID);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/w2-expert-qr-390.png` });
   await page.keyboard.press('Escape');
   await expect(screen).toHaveCount(0);

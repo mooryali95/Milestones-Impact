@@ -95,7 +95,7 @@ test('الجوال: خط زمني رأسي بلا تمرير أفقي', async ({
   await expect(page.locator('section.jm')).toBeVisible();
   const ys = await page.locator('.jm-node').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
   expect(ys.every((y, i) => i === 0 || y > ys[i - 1])).toBe(true);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
 test('بلا خريطة من الخادم: أعمدة القمع كما كانت', async ({ page }) => {
@@ -119,6 +119,6 @@ for (const width of [1280, 390]) {
     await expect(off.getByRole('note', { name: 'الاستشارة: موقوفة لهذه الدفعة' })).toBeVisible();
     await expect(page.locator('.jm-phase.jm-qualification .jm-phase-head small')).toContainText('(1 موقوفة)');
     await expect(page.locator('.jm table.sr-only')).toContainText('الاستشارة (موقوفة لهذه الدفعة)');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }

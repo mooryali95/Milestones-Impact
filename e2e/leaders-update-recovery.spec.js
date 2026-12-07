@@ -63,7 +63,7 @@ for (const body of ['404', 'html']) {
     expect(state.docs).toBe(2);
     expect(state.blocked).toBeGreaterThanOrEqual(1);
     // tab قُرئ وحُذف من العنوان، ولا شاشة خطأ للتطبيق ولا للقسم
-    expect(new URL(page.url()).searchParams.has('tab')).toBe(false);
+    await expect.poll(() => new URL(page.url()).searchParams.has('tab')).toBe(false);
     await expect(page.getByRole('heading', { name: 'تعذّر عرض الصفحة' })).toHaveCount(0);
     await expect(page.getByText('صدر تحديث للمنصة')).toHaveCount(0);
     expect(errors).toEqual([]);

@@ -72,6 +72,6 @@ test('«تراجع» وEscape لا يُخرجان: الجلستان باقيتا
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.waitForTimeout(300);
   expect(calls.filter((c) => c.action.endsWith('logout'))).toEqual([]);
-  expect(await page.evaluate(() => [localStorage.getItem('mi_leaders_coord_session'), localStorage.getItem('mi_leaders_session')])).toEqual(['c'.repeat(40), 'p'.repeat(40)]);
+  await expect.poll(async () => await page.evaluate(() => [localStorage.getItem('mi_leaders_coord_session'), localStorage.getItem('mi_leaders_session')])).toEqual(['c'.repeat(40), 'p'.repeat(40)]);
   await expect(page.getByText('من 50 مقعدًا')).toBeVisible();
 });

@@ -79,7 +79,7 @@ test('الخبير: شاشة العرض آمنة قبل الكشف، وإعاد�
   await expect(region.locator('.hall-screen')).not.toContainText('✓ 17');
   await expect(region).toContainText('لك وحدك قبل الكشف: أجاب 33 من 50 · صحيحة 17 · خاطئة 16');
   // القاعة قبل قائمة المشاركين في الصفحة
-  expect(await page.evaluate(() => document.querySelector('#xp-hall').getBoundingClientRect().top < document.querySelector('.xpp-cols').getBoundingClientRect().top)).toBe(true);
+  await expect.poll(async () => await page.evaluate(() => document.querySelector('#xp-hall').getBoundingClientRect().top < document.querySelector('.xpp-cols').getBoundingClientRect().top)).toBe(true);
 
   // إعادة التقسيم: رفض التأكيد لا يرسل شيئًا، وقبوله يرسل
   // التأكيد لوح التطبيق لا نافذة المتصفح (تصور سهولة الاستخدام 0أ)، وزره يحمل الفعل
@@ -155,12 +155,12 @@ test('المشارك: مؤقت الجولة يعدّ من وقت الخادم، 
   const receipt = page.locator('.hall-receipt');
   await expect(receipt).toContainText('محفوظة على جهازك');
   // المعلقة تحت مفتاح صاحبها وحده (hall-pending.js)، لا المفتاح القديم المشترك
-  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('mi_leaders_hall_pending')))).toEqual([expect.stringMatching(/^mi_leaders_hall_pending:.+/)]);
+  await expect.poll(async () => await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('mi_leaders_hall_pending')))).toEqual([expect.stringMatching(/^mi_leaders_hall_pending:.+/)]);
   // يعود الخادم: التحديث التالي يعيد الإرسال بلا ضغطة من المشارك
   fail = false;
   await expect(receipt).toContainText('استُلمت إجابتك', { timeout: 15_000 });
   expect(sent.at(-1)).toMatchObject({ sentence_id: 'k1', verdict: 'false', confidence: 2 });
-  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('mi_leaders_hall_pending')))).toEqual([]);
+  await expect.poll(async () => await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('mi_leaders_hall_pending')))).toEqual([]);
 });
 
 test('المشارك: بطاقة «جلستك» في رحلته بموعدها ومكانها، وفي نافذتها تفتح القاعة، وملف التقويم يُنزَّل', async ({ page }) => {
@@ -299,6 +299,6 @@ test('الخبير: سؤال دوري متزامن مع الإغلاق لا يع
   // الرد القديم وصل بعد الإغلاق
   await expect.poll(() => staleServed, { timeout: 5000 }).toBeGreaterThan(0);
   await page.waitForTimeout(500);
-  expect(await page.evaluate(() => window.__reopened)).toBe(false);
+  await expect.poll(async () => await page.evaluate(() => window.__reopened)).toBe(false);
   await expect(region).toContainText('لا قاعة مفتوحة لهذه الدفعة');
 });

@@ -125,7 +125,7 @@ test.describe('المرحلة 3', () => {
     await expect(page.getByRole('heading', { name: 'جاهزية الجهة' })).toBeHidden();
     await page.keyboard.press('End');
     await expect(tabs.getByRole('tab', { name: 'المشاركون' })).toHaveAttribute('aria-selected', 'true');
-    expect(await page.evaluate(() => location.hash)).toBe('#/leaders/orgs/o1?tab=members');
+    await expect.poll(async () => await page.evaluate(() => location.hash)).toBe('#/leaders/orgs/o1?tab=members');
     await expect(page.locator('#org-members')).toContainText('سارة الأحمد');
     await expect(page.locator('#org-tracks')).toBeVisible();
     await expect(page.locator('#org-sources')).toContainText('مصادر الانضمام');
@@ -231,7 +231,7 @@ test.describe('المرحلة 3', () => {
     await expect(page.getByRole('dialog', { name: 'نسخة PDF' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'نسخة PDF' })).toHaveCount(0);
-    expect(await page.evaluate(() => location.hash)).toBe('#/leaders/book');
+    await expect.poll(async () => await page.evaluate(() => location.hash)).toBe('#/leaders/book');
     await page.getByRole('button', { name: 'ملء الشاشة' }).click();
     await page.getByRole('button', { name: 'رجوع إلى لوحة الإدارة' }).click();
     await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/leaders/handbook');
@@ -255,7 +255,7 @@ test.describe('المرحلة 3', () => {
     const before = await page.locator('tr[data-event]').count();
     await sec.click();
     await expect(sec).toHaveAttribute('aria-expanded', 'false');
-    expect(await page.locator('tr[data-event]').count()).toBeLessThan(before);
+    await expect.poll(async () => await page.locator('tr[data-event]').count()).toBeLessThan(before);
     await sec.click();
     await expect(page.locator('tr[data-event]')).toHaveCount(before);
     // الرابط المباشر، والأسهم بين التبويبين

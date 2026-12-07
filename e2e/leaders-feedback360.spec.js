@@ -74,7 +74,7 @@ test('المشارك على الجوال: يبدأ 360 ويقدّر نفسه ب�
   await page.keyboard.press('Enter');
   await expect(page.getByText('أرسلت القائمة، وهي بانتظار اعتماد مستشارك.')).toBeVisible();
   expect(calls.filter((c) => c.action === 'f360.nominate').map((c) => c.relation)).toEqual(['manager', 'peer', 'peer', 'report']);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
 
 test('المشارك بعد فتح النافذة: أعداد لكل مجموعة لا أسماء', async ({ page }) => {
@@ -204,7 +204,7 @@ test('المشارك بعد التسليم: يقرأ تقريره على الج�
   await expect(rep.getByRole('region', { name: 'نقطة عمياء محتملة' })).toContainText('يرفع المخاطر مبكرًا');
   await expect(rep.getByRole('region', { name: 'ما قالوه' })).toContainText('«يلخص المواقف حين يحتد النقاش»');
   // الجدول يمرّر داخل إطاره، والصفحة لا تمرّر أفقيًا
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await page.getByLabel('السلوك 1').fill('أشارك نتائج القياس مع الفريق شهريًا');
   await page.getByRole('button', { name: 'احفظ خطتي' }).click();
   await expect(page.getByText('حُفظت خطتك.')).toBeVisible();

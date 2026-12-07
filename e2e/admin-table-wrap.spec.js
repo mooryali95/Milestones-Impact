@@ -47,7 +47,7 @@ test.describe('الحاسوب 1440×900', () => {
     const before = await shot();
     // نزع الحاوية وإبقاء الجدول في مكانه كما كان قبلها
     await page.evaluate(() => document.querySelectorAll('.la-tscroll').forEach((w) => w.replaceWith(...w.childNodes)));
-    expect(await page.locator('.la-tscroll').count()).toBe(0);
+    await expect.poll(async () => await page.locator('.la-tscroll').count()).toBe(0);
     expect((await shot()).equals(before)).toBe(true);
   });
 });
@@ -63,9 +63,9 @@ test.describe('الهاتف بطبقة الهاتف', () => {
       return { wrap: cs.display, ox: cs.overflowX, table: getComputedStyle(t).display, scrolls: w.scrollWidth > w.clientWidth, fits: w.getBoundingClientRect().width <= document.documentElement.clientWidth + 1 };
     });
     expect(m).toEqual({ wrap: 'block', ox: 'auto', table: 'table', scrolls: true, fits: true });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     // ولا جدول في اللوحة يُحوَّل إلى display: block في هذه الطبقة (سوى جداول البطاقات .la-cards بتخطيطها المقصود)
-    expect(await page.evaluate(() => [...document.querySelectorAll('.dash-body table:not(.la-matrix, .la-cards)')].filter((t) => getComputedStyle(t).display === 'block').length)).toBe(0);
+    await expect.poll(async () => await page.evaluate(() => [...document.querySelectorAll('.dash-body table:not(.la-matrix, .la-cards)')].filter((t) => getComputedStyle(t).display === 'block').length)).toBe(0);
     await expect(page.getByRole('table').first()).toBeVisible();
   });
 });

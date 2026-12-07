@@ -64,7 +64,7 @@ for (const [name, viewport] of [['الهاتف', { width: 390, height: 844 }], [
     await shelf.locator('#stage-consulting .stage-top').click();
     await expect(shelf.getByRole('button', { name: 'احجز موعدًا' })).toBeVisible();
     await expect(shelf.getByTestId('sessions-max')).toHaveText('حجزت 1 من جلستين متاحتين لك.');
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     if (SHOTS && viewport.width === 390) {
       await shelf.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 84));
       await page.screenshot({ path: `${SHOTS}/participant-services-390.png` });

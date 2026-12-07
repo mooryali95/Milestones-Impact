@@ -32,7 +32,7 @@ async function expectUsable(page, menu) {
   expect(box.y + box.height).toBeLessThanOrEqual(vp.height + 0.5);
   expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 0.5);
   const items = menu.getByRole('menuitem');
-  expect(await items.count()).toBeGreaterThan(0);
+  await expect.poll(async () => await items.count()).toBeGreaterThan(0);
   const hit = await items.first().evaluate((el) => { const r = el.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return el === at || el.contains(at); });
   expect(hit).toBe(true);
   await expect(items.first()).toBeFocused();

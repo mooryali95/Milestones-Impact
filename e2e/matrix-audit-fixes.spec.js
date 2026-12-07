@@ -143,7 +143,7 @@ test('على الهاتف يُمرَّر جدول النموذج النهائي 
     return { scroller: true, inside: a.left >= b.left - 1 && a.right <= b.right + 1, onScreen: a.left >= 0 && a.right <= innerWidth };
   });
   expect(r).toEqual({ scroller: true, inside: true, onScreen: true });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expect.poll(async () => await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test('الإشعار الطويل يلتف داخل الشاشة ولا يفيض عنها', async ({ page }) => {

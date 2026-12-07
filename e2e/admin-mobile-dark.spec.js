@@ -42,7 +42,7 @@ test.describe('الهاتف مع العلم وتفضيل الداكن', () => {
 
   test('اللوحة الداكنة على الصفحة والترويسة، والتلميح 4.5:1 فوق كل سطح يقع عليه', async ({ page }) => {
     await open(page, 'contacts', true);
-    expect(await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBe('on');
+    await expect.poll(async () => await page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBe('on');
     const s = await page.evaluate(() => {
       const cs = (el) => getComputedStyle(el);
       const b = cs(document.body);

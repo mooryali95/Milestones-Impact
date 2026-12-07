@@ -53,7 +53,7 @@ for (const width of [390, 1440]) {
     await expect(page.getByText('حفظنا مسحك لـ«اليوم الثالث»', { exact: false })).toBeVisible();
     await expect(page.getByText('دون مسح الرمز مرة أخرى', { exact: false })).toBeVisible();
     // الرمز لا يبقى في الرابط، والإيصال وحده في الجهاز
-    expect(new URL(page.url()).search).toBe('');
+    await expect.poll(() => new URL(page.url()).search).toBe('');
     expect(calls.filter((c) => c.action === 'workshop.scan').map((c) => [c.t, c.token ?? null])).toEqual([['0b7b6c9e-2f3a-4d0e-9a51-1d2b3c4d5e6f.123.abcdefabcdefabcdefab', null]]);
     const kept = JSON.parse(await page.evaluate(() => localStorage.getItem('mi_checkin')));
     expect([kept.r, kept.t]).toEqual([RECEIPT, undefined]);
@@ -64,7 +64,7 @@ for (const width of [390, 1440]) {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/w1-checkin-done-${width}.png` });
     await page.getByRole('button', { name: '→ رحلتي' }).click();
     await expect(page.getByText('مراحل الرحلة')).toBeVisible();
-    expect(await page.evaluate(() => localStorage.getItem('mi_checkin'))).toBeNull();
+    await expect.poll(async () => await page.evaluate(() => localStorage.getItem('mi_checkin'))).toBeNull();
   });
 }
 
@@ -73,7 +73,7 @@ test('رفض لحظة المسح: الرمز المنتهي يُقال سببه 
   await signedOut(page, { 'workshop.scan': { success: false, code: 'qr_expired', message: 'انتهت صلاحية الرمز، امسح الرمز المعروض الآن' } });
   await page.goto(`${APP}?checkin=0b7b6c9e-2f3a-4d0e-9a51-1d2b3c4d5e6f.1.abcdefabcdefabcdefab`);
   await expect(page.getByText('انتهت صلاحية الرمز، امسح الرمز المعروض الآن. ادخل لمتابعة رحلتك.', { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('mi_checkin'))).toBeNull();
+  await expect.poll(async () => await page.evaluate(() => localStorage.getItem('mi_checkin'))).toBeNull();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/w1-scan-expired-390.png` });
 });
 
@@ -103,7 +103,7 @@ test('بعد الدخول: إيصال لجلسة دفعة أخرى أو منته
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/w1-checkin-other-cohort-390.png` });
   await page.getByRole('button', { name: '→ رحلتي' }).click();
   await expect(page.getByText('مراحل الرحلة')).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('mi_checkin'))).toBeNull();
+  await expect.poll(async () => await page.evaluate(() => localStorage.getItem('mi_checkin'))).toBeNull();
   // إيصال منتهٍ محفوظ من تبويب سابق ما زال صالحًا في الجهاز ورده الخادم منتهيًا
   await page.evaluate((r) => localStorage.setItem('mi_checkin', JSON.stringify({ r, exp: new Date(Date.now() + 6e4).toISOString(), title: 'اليوم الثالث', at: Date.now() })), RECEIPT);
   await page.reload();
@@ -130,12 +130,12 @@ test('بعد الدخول: إخفاق مؤقت يبقي الإيصال في ال
   // يخرج إلى رحلته والإيصال باقٍ، ففتح التطبيق ثانية يسجّل به
   await page.getByRole('button', { name: '→ رحلتي' }).click();
   await expect(page.getByText('مراحل الرحلة')).toBeVisible();
-  expect(JSON.parse(await page.evaluate(() => localStorage.getItem('mi_checkin'))).r).toBe(RECEIPT);
+  await expect.poll(async () => JSON.parse(await page.evaluate(() => localStorage.getItem('mi_checkin'))).r).toBe(RECEIPT);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'سُجل حضورك' })).toBeVisible();
   expect(calls.filter((c) => c.action === 'workshop.checkin').map((c) => c.r)).toEqual([RECEIPT, RECEIPT, RECEIPT]);
   await page.getByRole('button', { name: '→ رحلتي' }).click();
-  expect(await page.evaluate(() => localStorage.getItem('mi_checkin'))).toBeNull();
+  await expect.poll(async () => await page.evaluate(() => localStorage.getItem('mi_checkin'))).toBeNull();
 });
 
 test('المسح وهو داخل يسجّل بالرمز نفسه، ولا يطلب إيصالًا', async ({ page }) => {
