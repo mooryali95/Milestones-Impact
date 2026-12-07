@@ -16,16 +16,32 @@ export const PRELUDE = `create role anon; create role authenticated; create role
   create function auth.role() returns text language sql as 'select null::text';
   create function auth.jwt() returns jsonb language sql as 'select null::jsonb';`;
 
-// يعيد دالة استعلام q(sql) => rows، ومعها q.asOf آخر ترحيل طُبّق
-export async function localQuery({ after } = {}) {
+// الافتراض العام المستنتج في الحية: الدالة التي ينشئها ترحيل لا يملكها PUBLIC. فحص schema-check الليلي (47817028005) وجد كل
+// كتلة دالة في اللقطة تمنح PUBLIC مختلفة عن الحية (عشر دوال محفزات في leaders لم يسحبها أي ترحيل، وplanner_guard_owner)،
+// وPUBLIC يُقرأ من نص ACL نفسه في introspect.sql. استنتاج لا قراءة مباشرة (pg_default_acl العام خارج القسم 11)، فيطبقه
+// توليد اللقطة وحده (snapshot.mjs) لتطابق الحية. أما rls-audit.mjs وdefiner-privileges.mjs بـ --from-migrations فيبقيان على
+// افتراض Postgres الأسوأ (EXECUTE لـ PUBLIC)، فدالة SECURITY DEFINER جديدة بلا سحب صريح تُكشف في CI ولو خاب الاستنتاج.
+export const LIVE_FUNCTION_DEFAULTS = 'alter default privileges for role postgres revoke execute on functions from public;';
+
+// يعيد دالة استعلام q(sql) => rows، ومعها q.asOf آخر ترحيل طُبّق.
+// fold: ترحيلات عند نقطة اللقطة أو قبلها لم تدخلها (دُمجت برقم أقدم من نقطة لقطة سبقتها)، تُطبَّق على اللقطة أولًا فتُطوى فيها.
+// يحرس غيابها scripts/ops/baseline-folds-applied.test.js، والطي: node scripts/db/snapshot.mjs --from-migrations --fold <الاسم>
+// liveDefaults: يطبّق LIVE_FUNCTION_DEFAULTS (توليد اللقطة وحده)؛ بدونه يبقى افتراض Postgres الأسوأ لفحوص الأمان.
+export async function localQuery({ after, fold = [], liveDefaults = false } = {}) {
   const { PGlite } = await import('@electric-sql/pglite');
   const db = new PGlite();
   await db.exec(PRELUDE);
+  if (liveDefaults) await db.exec(LIVE_FUNCTION_DEFAULTS);
   const base = committed();
   await db.exec(base);
   const asOf = after || base.match(AS_OF_RE)?.[1];
   if (!asOf) throw new Error('اللقطة المودعة بلا سطر as-of؛ مرّر --after <اسم آخر ترحيل فيها>');
-  const pending = migrationNames().filter((n) => n > asOf);
+  const all = migrationNames();
+  for (const n of fold) {
+    if (!all.includes(n)) throw new Error(`--fold ${n}: لا ترحيل بهذا الاسم`);
+    if (n > asOf) throw new Error(`--fold ${n}: بعد نقطة اللقطة (${asOf})، فيطبّقه البناء المحلي بلا طي`);
+  }
+  const pending = [...fold, ...all.filter((n) => n > asOf)];
   // ترحيلات بيانات محضة تُتخطى في البناء المحلي: القائمة في data-only.mjs (مشتركة مع سير التكامل)
   for (const n of pending) {
     if (DATA_ONLY.has(n)) continue;
@@ -36,7 +52,8 @@ export async function localQuery({ after } = {}) {
   }
   console.error(`بناء محلي: اللقطة (${asOf}) + ${pending.length} ترحيلًا`);
   const q = async (sql) => (await db.query(sql)).rows;
-  q.asOf = pending.length ? pending[pending.length - 1] : asOf;
+  // الطي لا يحرك النقطة: هي آخر ترحيل بعدها، أو هي نفسها
+  q.asOf = pending.length > fold.length ? pending[pending.length - 1] : asOf;
   return q;
 }
 

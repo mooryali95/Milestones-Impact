@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
-import { PRELUDE } from '../db/local-db.mjs';
+import { LIVE_FUNCTION_DEFAULTS, PRELUDE } from '../db/local-db.mjs';
 import { diffSnapshots } from '../db/snapshot-diff.mjs';
 
 const INTROSPECT = readFileSync(join(__dirname, '../db/introspect.sql'), 'utf8');
@@ -13,7 +13,8 @@ const BASELINE = readFileSync(join(__dirname, '../../supabase/schema/baseline.sq
 const HEAD = 'set check_function_bodies = off;\ncreate schema if not exists leaders;\n\n';
 
 const snap = async (db) => (await db.query(INTROSPECT)).rows.map((r) => r.ddl).join('\n\n');
-const fresh = async (sql) => { const db = new PGlite(); await db.exec(PRELUDE); await db.exec(sql); return db; };
+// كما يبني snapshot.mjs اللقطة: PRELUDE والافتراض العام المستنتج في الحية
+const fresh = async (sql) => { const db = new PGlite(); await db.exec(PRELUDE); await db.exec(LIVE_FUNCTION_DEFAULTS); await db.exec(sql); return db; };
 
 const SCHEMA = `create schema leaders;
   create table leaders.items (id bigint generated always as identity primary key, owner_id uuid, note text);
@@ -22,6 +23,8 @@ const SCHEMA = `create schema leaders;
   create function leaders.touch() returns trigger language plpgsql as $$ begin return new; end $$;
   create function leaders.secret() returns int language sql security definer set search_path = '' as 'select 1';
   create function public.plain(x int) returns int language sql as 'select x';
+  grant execute on function public.plain(int) to public;
+  create function public.fresh_fn() returns int language sql as 'select 1';
   create trigger items_touch before update on leaders.items for each row execute function leaders.touch();
   create trigger log_touch before update on leaders.log for each row execute function leaders.touch();
   alter table leaders.log disable trigger log_touch;
@@ -53,8 +56,10 @@ describe('لقطة البنية: الصلاحيات وحالة المحفزات'
     expect(blockOf(out, 'revoke all on function leaders.secret() ')).toBe(
       'revoke all on function leaders.secret() from public, anon, authenticated, service_role;\n'
       + 'grant execute on function leaders.secret() to service_role;');
-    // PUBLIC تُكتب صراحةً حين تملك (افتراض Postgres للدوال)
+    // PUBLIC تُكتب صراحةً حين تملك
     expect(blockOf(out, 'revoke all on function public.plain(')).toContain('to public, anon, authenticated, service_role;');
+    // والدالة الجديدة بلا منحة صريحة لا يملكها PUBLIC، كما في الحية (LIVE_FUNCTION_DEFAULTS)
+    expect(blockOf(out, 'revoke all on function public.fresh_fn(')).toBe('revoke all on function public.fresh_fn() from public, anon, authenticated, service_role;');
     expect(blockOf(out, 'alter default privileges for role postgres in schema leaders revoke all on tables ')).toContain(
       'grant select, insert, update, delete, truncate, references, trigger on tables to service_role;');
     expect(blockOf(out, 'alter default privileges for role postgres in schema leaders revoke all on sequences ')).toContain(
@@ -103,10 +108,10 @@ describe('لقطة البنية: الصلاحيات وحالة المحفزات'
     expect(BASELINE).not.toMatch(/^grant [^\n]* on table leaders\.[^\n]* to anon;$/m);
   });
 
-  // الحية: دالة leaders أنشأها ترحيل (لا server/*.sql الذي سبق الترحيلات وألغى منح دواله كلها) تبقى بافتراض Postgres العام
-  // (EXECUTE لـ PUBLIC)، لأن «alter default privileges in schema leaders revoke ... from public» لا يلغي الافتراض العام،
-  // ما لم يلغها ترحيل باسمها. فاللقطة يجب أن تقول ذلك وإلا أحمرّ الفحص الليلي على الحية بلا انحراف حقيقي.
-  it('دالة leaders من ترحيل بلا إلغاء صريح تبقى ممنوحة لـ PUBLIC في اللقطة كما في الحية', () => {
+  // الحية: دالة leaders أنشأها ترحيل بلا سحب باسمها لا يملكها PUBLIC ولا أحد. كانت اللقطة تفترض العكس (افتراض Postgres العام)
+  // فاحمرّ فحص schema-check الليلي (47817028005) على كل دالة منها، فالافتراض العام في الحية يسحب EXECUTE من PUBLIC لما ينشئه
+  // postgres، ويحاكيه LIVE_FUNCTION_DEFAULTS في local-db.mjs لتوليد اللقطة وحده.
+  it('دالة leaders من ترحيل بلا سحب صريح بلا منحة في اللقطة كما في الحية', () => {
     const root = join(__dirname, '../..');
     const read = (dir) => readdirSync(join(root, dir)).filter((f) => f.endsWith('.sql')).map((f) => readFileSync(join(root, dir, f), 'utf8')).join('\n');
     const server = read('server');
@@ -122,7 +127,7 @@ describe('لقطة البنية: الصلاحيات وحالة المحفزات'
         && !new RegExp(`'${n}\\(`).test(dynamic);
     });
     expect(expected).toEqual(expect.arrayContaining(['audit_append_only', 'certificate_decision_log_append_only']));
-    const wrong = expected.filter((n) => !new RegExp(`^grant execute on function leaders\\.${n}\\(\\) to public, anon, authenticated, service_role;$`, 'm').test(BASELINE));
+    const wrong = expected.filter((n) => blockOf(BASELINE, `revoke all on function leaders.${n}() `) !== `revoke all on function leaders.${n}() from public, anon, authenticated, service_role;`);
     expect(wrong).toEqual([]);
   });
 });
