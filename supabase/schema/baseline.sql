@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261207100100_admin_totp_secret_vault
+-- as-of migration: 20261207110000_leaders_panel_rows_append_only
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -5582,6 +5582,19 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION leaders.capstone_assessments_panel_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+begin
+  if old.kind = 'panel' and pg_trigger_depth() <= 1 then
+    raise exception 'صفوف لجنة التحكيم لا تُحذف' using errcode = '42501';
+  end if;
+  return old;
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION leaders.capstone_change_requests_guard()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -8491,6 +8504,8 @@ CREATE OR REPLACE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON leaders.audit
 
 CREATE OR REPLACE TRIGGER capstone_assessments_append_only BEFORE UPDATE ON leaders.capstone_assessments FOR EACH ROW EXECUTE FUNCTION leaders.capstone_assessments_append_only();
 
+CREATE OR REPLACE TRIGGER capstone_assessments_panel_append_only BEFORE DELETE ON leaders.capstone_assessments FOR EACH ROW EXECUTE FUNCTION leaders.capstone_assessments_panel_guard();
+
 CREATE OR REPLACE TRIGGER capstone_change_requests_guard BEFORE UPDATE ON leaders.capstone_change_requests FOR EACH ROW EXECUTE FUNCTION leaders.capstone_change_requests_guard();
 
 CREATE OR REPLACE TRIGGER certificate_decision_log_append_only BEFORE UPDATE ON leaders.certificate_decision_log FOR EACH ROW EXECUTE FUNCTION leaders.certificate_decision_log_append_only();
@@ -8654,6 +8669,9 @@ grant execute on function leaders.book_proposals_save(p_module uuid, p_author_re
 
 revoke all on function leaders.capstone_assessments_append_only() from public, anon, authenticated, service_role;
 grant execute on function leaders.capstone_assessments_append_only() to public, anon, authenticated, service_role;
+
+revoke all on function leaders.capstone_assessments_panel_guard() from public, anon, authenticated, service_role;
+grant execute on function leaders.capstone_assessments_panel_guard() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.capstone_change_requests_guard() from public, anon, authenticated, service_role;
 grant execute on function leaders.capstone_change_requests_guard() to public, anon, authenticated, service_role;

@@ -11,7 +11,6 @@
 import { chapterDiff } from './capstone-versions.js';
 import { RUBRIC_SCALE, TERMS } from './labels.js';
 import { dateAr } from './capstone.js';
-import { panelCurrent } from './panel.js';
 
 export const BASELINE_ORIGINS = Object.freeze(['auto', 'reset', 'rebuilt']);
 export const BASELINE_REASON_MIN = 10;
@@ -139,13 +138,11 @@ export function journeyItems({ versions = [], assessments = [], requests = [] },
   return items.sort(byTime).map(({ order: _o, ...x }) => x);
 }
 
-/** آخر تقييم بشري يحمل درجات (الحكم الحالي في السجل) @param {any[]} assessments */
+/** آخر قرار بشري رسمي يحمل درجات (الحكم الحالي في السجل) @param {any[]} assessments */
 export function latestScored(assessments) {
-  // لجنة التحكيم: تجاوز الإدارة ثم نتيجة اللجنة المنشورة تغلبان (panel.js panelCurrent)، وبلا صفوف لجنة لا يتغير شيء
-  const panel = panelCurrent(assessments);
-  if (panel?.scores && Object.keys(panel.scores).length) return panel;
-  // تقييم المحكّم الفرد (author_role panel) ليس حكم الوثيقة: لا يُقرأ درجةً حالية (المرحلة الثالثة)
-  return [...(assessments || [])].filter((a) => HUMAN.has(a.kind) && a.author_role !== 'panel' && SCORED.has(a.decision) && a.scores && Object.keys(a.scores).length)
+  // T-04 (ت2 وت7): الحكم من مسار القرار وحده. صفوف اللجنة (نتيجتها وتجاوزها وملخصها) استشارية لا تُقرأ حكمًا،
+  // ولا تقييم المحكّم الفرد (author_role panel)، فلا تتقدم نتيجة اللجنة على قرار لاحق ولا تحل محل قرار غائب
+  return [...(assessments || [])].filter((a) => HUMAN.has(a.kind) && a.kind !== 'panel' && a.author_role !== 'panel' && SCORED.has(a.decision) && a.scores && Object.keys(a.scores).length)
     .sort((a, b) => time(b.created_at) - time(a.created_at))[0] || null;
 }
 /** آخر تقييم لخط الأساس الحالي @param {any[]} assessments @param {any} base */

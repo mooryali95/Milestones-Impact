@@ -122,3 +122,6 @@ export function versionDoc(live, v, { label, review = null }) {
     rubric: live?.rubric || [],
   };
 }
+
+/** التقييم المطبوع مع نسخة الوثيقة (T-04): تقييم القرار الرسمي وحده بدرجاته. لا نتيجة لجنة ولا تجاوزها، وبلا قرار لا تقييم @param {any[]} rows */
+export const printedReview = (rows) => (rows || []).find((x) => x && x.kind !== 'panel' && x.author_role !== 'panel' && x.scores && Object.keys(x.scores).length) || null;
