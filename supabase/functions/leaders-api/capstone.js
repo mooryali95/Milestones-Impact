@@ -17,7 +17,7 @@ import { APPROVAL_SLA_AR, BEGINNER_CHAPTER_TITLES, CLOSING_LOCKED_AR, CLOSING_LO
 import { RATER_FLAG_AR, raterVerification } from './domains.js';
 import { isRequiredChapter } from './chapter-state.js';
 import { docOrder } from './doc-order.js';
-import { APPEAL_DAYS_DEFAULT, DOC_THRESHOLD_DEFAULT, RESUBMIT_DAYS_DEFAULT } from './pass.js';
+import { APPEAL_DAYS_DEFAULT, DOC_THRESHOLD_DEFAULT, minLevelOf, RESUBMIT_DAYS_DEFAULT } from './pass.js';
 
 export const CHARTER_KEY = 'initiative-charter';
 export const SCOPE_TITLES = { project: 'مشروع', program: 'برنامج', portfolio: 'محفظة' };
@@ -289,17 +289,7 @@ export function rubricScore(scores, priority = null, def = null) {
 // null بالشرط نفسه الذي تعيد به rubricScore القيمة null (مفتاح ناقص أو خارج المدى)، فلا حكم بالحد بلا مستويات كاملة.
 // floor: المعايير بالمستوى الأول بمفاتيحها وعناوينها، لسبب الرسوب الذي يراه المشارك
 /** @param {any} scores @param {any} [def] @returns {{ min_level: number|null, floor: { key: string, title: string }[] }} */
-export function rubricMinLevel(scores, def = null) {
-  let min = RUBRIC_MAX;
-  const floor = [];
-  for (const r of rubricOf(def)) {
-    const s = Math.round(Number(scores?.[r.key]));
-    if (!(s >= 1 && s <= RUBRIC_MAX)) return { min_level: null, floor: [] };
-    if (s < min) min = s;
-    if (s === 1) floor.push({ key: r.key, title: r.title });
-  }
-  return { min_level: min, floor };
-}
+export const rubricMinLevel = (scores, def = null) => minLevelOf(scores, rubricOf(def));
 
 // نسبة كل مستوى في درجة الوثيقة من المعادلة نفسها (rubricScore): بُعد واحد بمستوى n يساوي n من RUBRIC_MAX، أي 25 و50 و75 و100.
 // المعادلة هي المصدر الواحد (قرار المالك 2026-12-03)، والسلّم المعروض للوثيقة مشتق منها فلا يفترقان. الدرجات المسجلة لا يُعاد حسابها

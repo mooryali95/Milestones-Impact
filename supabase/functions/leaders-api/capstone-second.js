@@ -16,8 +16,7 @@ import { RUBRIC_SCALE } from './labels.js';
 const LEVEL_NAMES = RUBRIC_SCALE.levels.map((l) => l.ar);
 const levelAr = (/** @type {unknown} */ n) => LEVEL_NAMES[Math.round(Number(n)) - 1] || null;
 
-// floor (P-04، م8): الرسوب بحد المعيار وحده يُعرض على الرأي الثاني حيث القاعدة نافذة، ولو كان مفتاح الرأي الثاني مطفأً
-export const SECOND_TRIGGERS = Object.freeze(['ai_gap', 'borderline', 'appeal', 'floor']);
+export const SECOND_TRIGGERS = Object.freeze(['ai_gap', 'borderline', 'appeal']);
 export const SECOND_STATUSES = Object.freeze(['open', 'submitted', 'decided', 'cancelled']);
 export const SECOND_OUTCOMES = Object.freeze(['keep', 'adjust']);
 // حافة العتبة بالدرجات فوقها: من العتبة إلى ما دون العتبة وخمس
@@ -33,7 +32,6 @@ export const TRIGGER_AR = Object.freeze({
   ai_gap: 'اختلف الخبير والرأي الآلي بمستويين أو أكثر',
   borderline: 'الدرجة على حافة العتبة',
   appeal: 'تظلم مفتوح',
-  floor: 'الدرجة تبلغ العتبة، ومعيار بالمستوى الأول',
 });
 
 export const SECOND_AR = Object.freeze({
@@ -107,13 +105,12 @@ export function borderline(score, threshold, margin = SECOND_BORDER) {
 
 /**
  * محفزات الرأي الثاني بترتيبها الثابت. aiReview: مراجعة القرار مقابل الرأي الآلي (capstone-ai.js aiReview) أو null.
- * floorOnly: الرسوب بحد المعيار وحده (العلم نافذ، والدرجة تبلغ العتبة، وأدنى مستوى 1)، يحسبه المستدعي
- * @param {{ aiReview?: any, score?: unknown, threshold?: unknown, appealOpen?: boolean, spread?: unknown, spreadThreshold?: unknown, floorOnly?: boolean }} x
+ * @param {{ aiReview?: any, score?: unknown, threshold?: unknown, appealOpen?: boolean, spread?: unknown, spreadThreshold?: unknown }} x
  */
-export function secondTriggers({ aiReview = null, score = null, threshold = null, appealOpen = false, spread = null, spreadThreshold = null, floorOnly = false } = {}) {
+export function secondTriggers({ aiReview = null, score = null, threshold = null, appealOpen = false, spread = null, spreadThreshold = null } = {}) {
   // لجنة التحكيم: التباين العالي بين المحكّمين علامة حافة كذلك (panel.js highSpread)، ولا يوقف شيئًا
   const wide = finite(spread) && finite(spreadThreshold) && Number(spread) > Number(spreadThreshold);
-  const on = { ai_gap: aiReview?.second_opinion === true, borderline: borderline(score, threshold) || wide, appeal: !!appealOpen, floor: !!floorOnly };
+  const on = { ai_gap: aiReview?.second_opinion === true, borderline: borderline(score, threshold) || wide, appeal: !!appealOpen };
   return SECOND_TRIGGERS.filter((k) => on[k]);
 }
 

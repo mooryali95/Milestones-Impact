@@ -10,7 +10,8 @@ const missingColumn = (/** @type {any} */ e) => !!e && (e.code === '42703' || e.
 export async function insertDecisionRow(insert, row) {
   const first = await insert(row);
   if (!first?.error) return { error: null, dropped: [] };
-  if (!(missingColumn(first.error) && Object.hasOwn(row, 'pass_floor'))) return { error: first.error, dropped: [] };
+  // عمود غائب غير pass_floor لا يُعاد له ولا يُسجَّل كأنه هو: يُرد كما كان
+  if (!(missingColumn(first.error) && Object.hasOwn(row, 'pass_floor') && /pass_floor/.test(String(first.error.message || '')))) return { error: first.error, dropped: [] };
   console.error('final: certificate_decision_log.pass_floor missing (migration pending), logged without it');
   const { pass_floor: _f, ...rest } = row;
   const again = await insert(rest);

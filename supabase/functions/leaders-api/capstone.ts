@@ -21,7 +21,7 @@ import { trackManifest } from './track-manifest.js';
 import { unseenNew } from './track-history.ts';
 import {
   APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, cardWaitLineAr, cardPendingNote, CARD_PENDING_MAIL_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, READY_MIN, returnKind,
-  capstoneDone, capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, AUTHENTICITY_AR, rubricFor, DOC_SCALE_ID, rubricMinLevel, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, ADVISOR_APPROVAL_AR, SPONSOR_LINK_APPROVED_AR, sponsorReminderDue, sponsorState, sponsorWarnings, SLA_MAX_DAYS } from './capstone.js';
+  capstoneDone, capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, AUTHENTICITY_AR, rubricFor, DOC_SCALE_ID, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, ADVISOR_APPROVAL_AR, SPONSOR_LINK_APPROVED_AR, sponsorReminderDue, sponsorState, sponsorWarnings, SLA_MAX_DAYS } from './capstone.js';
 import { docExportGuard, EXPORT_GUARD_AR, exportContent, exportScope } from './export-plan.js';
 import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_TERMS_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
@@ -34,7 +34,7 @@ import { panelCurrent, participantPanelView, participantSafe, staffSafe } from '
 import { chapterTally } from './doc-summary.js';
 import { cohortIdentity } from './cohort-identity.js';
 import { capstoneStage, initiativeStageKey, INITIATIVE_STAGE_LABEL, stageCtxOf } from './capstone-stage.js';
-import { APPEAL_REASON_MIN, DOC_THRESHOLD_DEFAULT, docScoreLineAr, holdBeforeApproval, holdReason, passFloorOf, passFormulaOf, reviewRights } from './pass.js';
+import { APPEAL_REASON_MIN, docScoreLineAr, holdBeforeApproval, holdReason, passFormulaOf, reviewRights } from './pass.js';
 import { employerOf } from './countries.js';
 import { docTicket, pdfTicket } from './pdf-ticket.ts';
 import type { Admin } from './admin.ts';
@@ -2250,9 +2250,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
   // الرأي الثاني عند الاستثناء (المرحلة الرابعة): محفزا القبول (اختلاف الرأي الآلي بمستويين فأكثر، والدرجة على حافة العتبة) يُبقيان
   // الاعتماد حتى تقرر الإدارة، في برنامج فعّله وخارج مسار تأييد الراعي. المحفز لا يقرر شيئًا ولا يغيّر الدرجة
   const secondOn = acceptCfg.second_opinion === true && !endorse;
-  // حد المعيار (P-04، م8): الرسوب بالحد وحده محفز يعمل حيث القاعدة نافذة ولو كان المفتاح مطفأً. ظهور للمدير لا إسناد آلي
-  const floorOnly = await floorOnlyOf(p, rubric.scores, rubricDef, score, acceptCfg.doc_threshold);
-  const triggers = secondOn ? secondTriggers({ aiReview: aiReviewed, score, threshold: acceptCfg.doc_threshold, floorOnly }) : floorOnly ? secondTriggers({ floorOnly }) : [];
+  const triggers = secondOn ? secondTriggers({ aiReview: aiReviewed, score, threshold: acceptCfg.doc_threshold }) : [];
   const hit = must(await db.from('capstones').update({
     status: 'accepted', scores: rubric.scores, notes: rubric.notes, review_note: note, score, reviewed_by: a.email, reviewed_at: now, updated_at: now,
   }).eq('participant_id', p.id).eq('status', 'submitted').select('participant_id')) as any[] | null;
@@ -2273,10 +2271,10 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
     // علامة الرأي الثاني: محفزات هذا القبول تفتح دورة جديدة، وبلاها تُطوى علامة معلقة قديمة فلا تُبقي ما قُبل من جديد
     // والقبول الجديد دورة جديدة ولو أُطفئ المفتاح بعد علامة سابقة: المعلقة تُطوى (nextMark بلا محفزات)
     const prevPending = prevReview.second?.status === 'pending';
-    const mark = secondOn || prevPending || floorOnly ? nextMark(prevReview.second || null, triggers, now) : prevReview.second || null;
+    const mark = secondOn || prevPending ? nextMark(prevReview.second || null, triggers, now) : prevReview.second || null;
     const review = mark ? { ...prevReview, second: mark } : prevReview;
     if (prevPending) await import('./capstone-second.ts').then((S) => S.settleSecondRows(p.id, null, a.email)).catch(() => null);
-    const held = holdBeforeApproval({ ...c, status: 'accepted', score, reviewed_at: now }, review, acceptCfg, todayUtc(), ctx.formula, ctx.frozen);
+    const held = holdBeforeApproval({ ...c, status: 'accepted', score, scores: rubric.scores, reviewed_at: now }, review, acceptCfg, todayUtc(), ctx.formula, ctx.frozen);
     // العلامة المطوية تُحفظ قبل الاعتماد الفوري أيضًا، فلا تبقى «معلقة» على وثيقة معتمدة
     if (!held && mark !== (prevReview.second || null)) await mergeReview(p.id, (o) => ({ ...o, review: { ...(o.review || {}), second: mark } }));
     if (!held && (await approve(p, a.email, ADVISOR_APPROVAL_AR, by, { method: 'single', role: by })).skipped) throw staleFail();
@@ -2306,7 +2304,7 @@ export async function adminReview(a: Admin, b: Body, actor: 'admin' | 'system' =
 // onlyHeld: ما أبقاه مسار القبول وحده (doc_options.review.held_at)، أيًّا كان sponsor_status (رفض راعٍ قديم لا يعلّقها)
 export const heldByAccept = (c: any) => !!c?.doc_options?.review?.held_at;
 // أعمدة الوثيقة التي يلزمها الحكم والاعتماد وحدها، بلا اللقطة ولا المحتوى (المرحلة 5). المشارك كاملًا: approve() يبني منه اللقطة
-export const PENDING_ACCEPTED_COLS = 'participant_id, status, score, reviewed_at, reviewed_by, sponsor_status, sponsor_waived, doc_options, participants!inner(*)';
+export const PENDING_ACCEPTED_COLS = 'participant_id, status, score, scores, reviewed_at, reviewed_by, sponsor_status, sponsor_waived, doc_options, participants!inner(*)';
 const PENDING_PAGE = 1000;
 // المقبولة كلها بصفحات من 1000 حتى تنفد (لا قص صامت)، والإعداد والصيغة والتجميد بقراءات معدودة للجميع لا لكل صف
 // (capstoneSettingsMany يحفظ الإعداد لكل نسخة برنامج محلولة، وcohortsMany للصيغة، وfinal_evaluations بالمعرّفات).
@@ -2359,7 +2357,7 @@ export async function adminApprovePending(a: Admin, b: Body) {
     // تعذّر وثيقة واحدة لا يوقف البقية: تُذكر في قائمة التعذر بسببها (المرحلة 5)
     try {
       // شرط الحالة والسبب: لا يُعتمد ما تغيّر بين العدّ والتنفيذ (تظلم أو إعادة تقديم فُتحا بينهما)
-      const { data: cur } = await db.from('capstones').select('status, score, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle();
+      const { data: cur } = await db.from('capstones').select('status, score, scores, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle();
       if ((cur as any)?.status !== 'accepted') continue;
       const nowWhy = holdReason(cur, (cur as any).doc_options?.review, cfg, todayUtc(), ctx.formula, ctx.frozen);
       if (nowWhy !== null && !(nowWhy === 'appeal_window' && b.include_appeal_window === true)) continue;
@@ -2537,12 +2535,6 @@ async function finalFrozenOf(participantId: string) {
   const { data, error } = await db.from('final_evaluations').select('status').eq('participant_id', participantId).in('status', ['pending', 'approved']).limit(1);
   if (error) { console.error('final frozen:', error); return true; }
   return !!(data as any[])?.length;
-}
-// الرسوب بحد المعيار وحده (P-04): العلم نافذ في الدفعة، والدرجة تبلغ العتبة، وأدنى مستوى في القرار 1
-async function floorOnlyOf(p: any, scores: any, def: any, score: number | null, threshold: unknown) {
-  if (score == null || !(score >= Number(threshold ?? DOC_THRESHOLD_DEFAULT))) return false;
-  const co: any = await cohortOf(p).catch(() => ({ cohort: null }));
-  return passFloorOf(co?.cohort) && rubricMinLevel(scores, def).min_level === 1;
 }
 // صيغة الاجتياز والتجميد معًا لحقوق المشارك (reviewRights)
 async function rightsCtx(p: any) {
@@ -2731,7 +2723,7 @@ export async function adminSecondDecide(a: Admin, b: Body) {
 // يعتمد المقبولة بعد القرار ما لم يبقَ سبب إبقاء آخر (إعادة التقديم أو نافذة التظلم): تلك يعتمدها المجدول حين تنقضي. يعيد هل اعتُمدت
 async function releaseIfClear(p: any, cfg: any, by: string) {
   if (cfg.sponsor_endorsement === true) return false;
-  const { data: cur } = await db.from('capstones').select('status, score, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle();
+  const { data: cur } = await db.from('capstones').select('status, score, scores, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle();
   if ((cur as any)?.status !== 'accepted') return false;
   const ctx = await rightsCtx(p);
   if (holdReason(cur, (cur as any).doc_options?.review, cfg, todayUtc(), ctx.formula, ctx.frozen) !== null) return false;

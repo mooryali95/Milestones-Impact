@@ -2,9 +2,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { passChecklist, passFloorOf, passOutcome, PASS_FLOOR_EARLIEST, PASS_FLOOR_FROM } from '../../supabase/functions/leaders-api/pass.js';
+import { holdReason, passChecklist, passFloorOf, passOutcome, PASS_FLOOR_EARLIEST, PASS_FLOOR_FROM, reviewRights } from '../../supabase/functions/leaders-api/pass.js';
 import { decisionSummaryAr, RUBRIC, rubricMinLevel, rubricScore } from '../../supabase/functions/leaders-api/capstone.js';
-import { secondTriggers, SECOND_TRIGGERS, TRIGGER_AR } from '../../supabase/functions/leaders-api/capstone-second.js';
+import { SECOND_TRIGGERS } from '../../supabase/functions/leaders-api/capstone-second.js';
 import { insertDecisionRow } from '../../supabase/functions/leaders-api/decision-log.js';
 import { PASS_FLOOR_AR, PASS_FLOOR_DECIDER_AR, PASS_FLOOR_RULE_AR } from '../../supabase/functions/leaders-api/labels.js';
 
@@ -113,22 +113,6 @@ describe('(و) تنبيه المقرِّر قبل الإرسال', () => {
   });
 });
 
-describe('م8: محفز floor للرأي الثاني', () => {
-  it('مفتاح رابع بنصه، ويُحسب من floorOnly وحده', () => {
-    expect(SECOND_TRIGGERS).toEqual(['ai_gap', 'borderline', 'appeal', 'floor']);
-    expect(TRIGGER_AR.floor).toBe('الدرجة تبلغ العتبة، ومعيار بالمستوى الأول');
-    expect(secondTriggers({ floorOnly: true })).toEqual(['floor']);
-    expect(secondTriggers({ score: 90, threshold: 60 })).toEqual([]);
-  });
-  it('القبول يحسبه ويكتب العلامة ولو كان المفتاح مطفأً، والمشارك لا يرى أن رأيًا ثانيًا طُلب', () => {
-    const src = api('capstone.ts');
-    expect(src).toMatch(/floorOnly \? secondTriggers\(\{ floorOnly \}\)/);
-    expect(src).toMatch(/secondOn \|\| prevPending \|\| floorOnly \? nextMark/);
-    expect(PASS_FLOOR_AR(['x'])).not.toMatch(/رأي/);
-    expect(PASS_FLOOR_RULE_AR).not.toMatch(/رأي/);
-  });
-});
-
 describe('سجل القرار: pass_floor متحمّل لغياب العمود', () => {
   const row = { participant_id: 'p', kind: 'approve', pass_floor: true };
   it('بعد الترحيل: إدراج واحد يحمل pass_floor', async () => {
@@ -150,6 +134,11 @@ describe('سجل القرار: pass_floor متحمّل لغياب العمود',
     }
     spy.mockRestore();
   });
+  it('عمود غائب غير pass_floor: يُرد بلا إعادة ولا سطر مضلل', async () => {
+    const insert = vi.fn(async () => ({ error: { code: '42703', message: 'column "decided_as" does not exist' } }));
+    expect((await insertDecisionRow(insert, row)).dropped).toEqual([]);
+    expect(insert).toHaveBeenCalledTimes(1);
+  });
   it('أي خطأ آخر يُرد بلا إعادة', async () => {
     const insert = vi.fn(async () => ({ error: { code: '23505', message: 'dup' } }));
     expect((await insertDecisionRow(insert, row)).error).toEqual({ code: '23505', message: 'dup' });
@@ -163,5 +152,52 @@ describe('سجل القرار: pass_floor متحمّل لغياب العمود',
   });
   it('T-04: min_level من capstones.scores لا من capstone_assessments', () => {
     for (const f of ['final.ts', 'participant.ts']) expect(api(f)).toMatch(/rubricMinLevel\(\(?cap(\.data as any\))?\??\.scores/);
+  });
+});
+
+describe('م1: محفز الرأي الثاني ليس في هذا الطلب', () => {
+  it('لا floor في المحفزات ولا شرط حد خارج pass.js', () => {
+    expect(SECOND_TRIGGERS).toEqual(['ai_gap', 'borderline', 'appeal']);
+    for (const f of ['capstone.ts', 'capstone-second.ts', 'capstone-second.js', 'final.ts', 'participant.ts', 'programs.ts']) {
+      expect(api(f)).not.toMatch(/min_level\s*===\s*1|floorOnly/);
+    }
+  });
+});
+
+describe('م2: إعادة التقديم تتبع «لم تجتز» من passOutcome', () => {
+  const today = '2026-12-10';
+  const cap = (score, scores = { a: 4, b: 4, c: 3, d: 4 }) => ({ status: 'accepted', score, scores, reviewed_at: '2026-12-09' });
+  const cfg = (floor) => ({ doc_threshold: 60, pass_floor: floor, floor_rubric: CUSTOM });
+  it('راسب بالحد وحده (85، معيار بالمستوى 1): يحق له إعادة التقديم، والإبقاء resubmit', () => {
+    const c = cap(85, { a: 4, b: 4, c: 1, d: 4 });
+    const r = reviewRights(c, {}, cfg(true), today, 2, false);
+    expect(r.below).toBe(true);
+    expect(r.resubmit.allowed).toBe(true);
+    expect(holdReason(c, {}, cfg(true), today, 2, false)).toBe('resubmit');
+  });
+  it('اجتياز عادي: لا إعادة تقديم، والعلم مطفأ لا أثر للحد', () => {
+    expect(reviewRights(cap(85), {}, cfg(true), today, 2, false).resubmit.allowed).toBe(false);
+    expect(reviewRights(cap(85, { a: 4, b: 4, c: 1, d: 4 }), {}, cfg(false), today, 2, false).resubmit.allowed).toBe(false);
+  });
+});
+
+describe('T-34 (تغيير يسري اليوم): الدرجة المقرّبة في الحكم والحقوق والإبقاء معًا', () => {
+  const today = '2026-12-10';
+  const c = (score) => ({ status: 'accepted', score, reviewed_at: '2026-12-09' });
+  const cfg = { doc_threshold: 60 };
+  for (const [score, passed] of [[59.4, false], [59.5, true], [59.6, true], [60, true]]) {
+    it(`${score}: ${passed ? 'تجتاز ولا إعادة ولا إبقاء resubmit' : 'لا تجتاز وإعادة التقديم متاحة'}`, () => {
+      const o = passOutcome({ formula: 2, training: trained, days: 60, document: { enabled: true, status: 'accepted', score, threshold: 60 } });
+      expect(o.passed).toBe(passed);
+      const r = reviewRights(c(score), {}, cfg, today, 2, false);
+      expect(r.below).toBe(!passed);
+      expect(r.resubmit.allowed).toBe(!passed);
+      expect(holdReason(c(score), {}, cfg, today, 2, false)).toBe(passed ? 'appeal_window' : 'resubmit');
+    });
+  }
+  it('المجمّد لا يتغير: لا حقوق ولا إبقاء بعد التجميد، والمعتمدة لا إبقاء لها', () => {
+    expect(reviewRights(c(59.6), {}, cfg, today, 2, true).resubmit.allowed).toBe(false);
+    expect(holdReason(c(59.6), {}, cfg, today, 2, true)).toBe(null);
+    expect(holdReason({ ...c(59.6), status: 'approved' }, {}, cfg, today, 2, false)).toBe(null);
   });
 });

@@ -69,6 +69,31 @@ export function passFloorOf(cohort, from = PASS_FLOOR_FROM) {
   return !!f && !!s && s >= f && s >= PASS_FLOOR_EARLIEST;
 }
 
+/** أدنى مستوى في درجات معايير بقائمة معايير نافذة (منطق خالص، capstone.js rubricMinLevel تمرر إليه rubricOf(def)).
+ * null بلا معايير أو بمفتاح ناقص أو خارج 1..4 @param {any} scores @param {{ key: string, title: string }[]} criteria
+ * @returns {{ min_level: number|null, floor: { key: string, title: string }[] }} */
+export function minLevelOf(scores, criteria) {
+  const list = Array.isArray(criteria) ? criteria : [];
+  if (!list.length) return { min_level: null, floor: [] };
+  let min = 4;
+  const floor = [];
+  for (const r of list) {
+    const s = Math.round(Number(scores?.[r.key]));
+    if (!(s >= 1 && s <= 4)) return { min_level: null, floor: [] };
+    if (s < min) min = s;
+    if (s === 1) floor.push({ key: r.key, title: r.title });
+  }
+  return { min_level: min, floor };
+}
+
+/** «الوثيقة اجتازت»: المصدر الواحد لـpassOutcome وreviewRights. الدرجة مقرّبة إلى عدد صحيح قبل المقارنة بالعتبة (T-34)،
+ * وحد المعيار حين يكون نافذًا (floor) وأدنى مستوى 1 @param {{ score?: unknown, threshold: number, floor?: boolean, min_level?: unknown }} x */
+export function docPasses({ score = null, threshold, floor = false, min_level = null }) {
+  const s = score == null || score === '' || !Number.isFinite(Number(score)) ? null : Math.round(Number(score));
+  const floorHit = floor === true && s != null && s >= threshold && num(min_level) === 1;
+  return { score: s, ok: s != null && s >= threshold && !floorHit, floor_hit: floorHit };
+}
+
 /** مدة الدفعة بالأيام شاملة يومي البدء والنهاية، أو null بلا تاريخين */
 export function cohortDays(cohort) {
   const s = dayOf(cohort?.starts_on), e = dayOf(cohort?.ends_on);
@@ -116,11 +141,9 @@ export function passOutcome(facts = {}) {
   else reasons.push(tr.total ? `لم يتم أيام التدريب (${tr.count || 0} من ${tr.total})` : 'لم يتم أيام التدريب');
   const threshold = Number.isFinite(num(doc.threshold)) ? Math.max(0, Math.min(100, Math.round(num(doc.threshold)))) : DOC_THRESHOLD_DEFAULT;
   const scored = ['accepted', 'approved'].includes(String(doc.status || '')) && doc.score != null && Number.isFinite(Number(doc.score));
-  const score = scored ? Math.round(Number(doc.score)) : null;
   const floor = basis === 'document' && doc.floor === true;
-  const minLevel = num(doc.min_level);
-  const floorHit = floor && score != null && score >= threshold && minLevel === 1;
-  const docOk = score != null && score >= threshold && !floorHit;
+  const dp = docPasses({ score: scored ? doc.score : null, threshold, floor, min_level: doc.min_level });
+  const score = dp.score, floorHit = dp.floor_hit, docOk = dp.ok;
   let second;
   if (basis === 'document') {
     second = docOk;
@@ -188,7 +211,10 @@ export function reviewRights(cap, review, cfg, today = new Date().toISOString().
   const r = review && typeof review === 'object' ? review : {};
   const scored = ['accepted', 'approved'].includes(String(cap?.status || '')) && cap?.score != null;
   const threshold = Number.isFinite(num(cfg?.doc_threshold)) ? num(cfg.doc_threshold) : DOC_THRESHOLD_DEFAULT;
-  const below = scored && Number(cap.score) < threshold;
+  // «دون العتبة» = الوثيقة لم تجتز بتعريف passOutcome نفسه (docPasses): الدرجة المقرّبة (T-34)، وحد المعيار (P-04) حين يكون نافذًا
+  // في إعداد الدفعة (cfg.pass_floor وcfg.floor_rubric من programs.ts capstoneSettingsFrom). فالراسب بالحد وحده يحق له إعادة التقديم
+  const floorOn = cfg?.pass_floor === true;
+  const below = scored && !docPasses({ score: cap.score, threshold, floor: floorOn, min_level: floorOn ? minLevelOf(cap?.scores, cfg?.floor_rubric).min_level : null }).ok;
   const resubUntil = scored && cap?.reviewed_at ? plusDays(cap.reviewed_at, Number(cfg?.resubmit_days ?? RESUBMIT_DAYS_DEFAULT)) : null;
   const appealUntil = scored && cap?.reviewed_at ? plusDays(cap.reviewed_at, Number(cfg?.appeal_days ?? APPEAL_DAYS_DEFAULT)) : null;
   const usedResub = !!r.resubmission?.used;
