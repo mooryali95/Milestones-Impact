@@ -1,0 +1,65 @@
+name: Daily crawl counts
+
+# قناة الزحف اليومية (البوتات المرحلة 3، اعتماد المالك 2026-12-07): مجاميع أمس (يوم الرياض) من GraphQL Analytics في Cloudflare
+# للمواقع الثلاثة المقيسة، مصنفة بقواعد الجامع نفسها، إلى public.analytics_crawl_daily (ترحيل 20261207100000) بـ
+# scripts/ops/crawl-daily.mjs. قراءة وحدها من Cloudflare، ولا IP ولا UA يُكتبان. البيئة collect-deploy (مقصورة على main):
+# CLOUDFLARE_API_TOKEN بصلاحية قراءة التحليلات (Account Analytics Read، أو Zone Analytics Read مع CLOUDFLARE_ZONE_ID)،
+# وSUPABASE_SERVICE_ROLE_KEY. بلا الرمز يتخطى بتحذير. والتشغيل اليدوي يقبل يومًا (احتفاظ Cloudflare 32 يومًا) لملء ما فات.
+
+on:
+  schedule:
+    - cron: '19 1 * * *'   # 04:19 الرياض، بعد اكتمال يوم الرياض وقبل مهام الاحتفاظ
+  workflow_dispatch:
+    inputs:
+      day:
+        description: 'يوم الرياض YYYY-MM-DD (فارغ = أمس)'
+        required: false
+        default: ''
+
+concurrency:
+  group: crawl-daily
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: collect-deploy
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || secrets.R2_ACCOUNT_ID }}
+      CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+      SUPABASE_URL: https://eormhcupwgwpllhrfxxg.supabase.co
+    steps:
+      - name: Skip without a Cloudflare token
+        id: gate
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN is not set; daily crawl counts were NOT collected."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: From main only
+        if: steps.gate.outputs.skip != 'true'
+        run: '[ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::قناة الزحف من main وحده"; exit 2; }'
+      - uses: actions/checkout@v7
+        if: steps.gate.outputs.skip != 'true'
+      - uses: actions/setup-node@v7
+        if: steps.gate.outputs.skip != 'true'
+        with:
+          node-version: '22'
+      - name: Collect yesterday's crawl counts
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DAY: ${{ inputs.day }}
+        run: |
+          set -euo pipefail
+          if [ -n "${DAY:-}" ]; then
+            [[ "$DAY" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "::error::اليوم بصيغة YYYY-MM-DD"; exit 2; }
+            node scripts/ops/crawl-daily.mjs "$DAY"
+          else
+            node scripts/ops/crawl-daily.mjs
+          fi
