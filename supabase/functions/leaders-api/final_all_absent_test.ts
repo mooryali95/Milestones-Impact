@@ -21,16 +21,17 @@ Deno.test('المهلة بالساعات: 168 ناقص ثانية ليس غائ�
 });
 Deno.test('canSign بالتوقيت: الغائب يملؤه المدير بسبب filled، وغير الغائب لا، ولا توقيت = لا غياب', () => {
   const s = snap({ lead: iso(T0), deputy: iso(T0) });
-  const at = (t: number) => canSign(ALL2, 'admin', { votes: [dep, admin], timing: seatTiming(s, t) }).state;
+  const lateAdmin = { ...admin, at: iso(T0 + 169 * H) };
+  const at = (t: number) => canSign(ALL2, 'admin', { votes: [dep, lateAdmin], timing: seatTiming(s, t) }).state;
   assertEquals(at(T0 + 167 * H).done, false);
   const st: any = at(T0 + 170 * H);
-  assertEquals([st.done, st.filled], [true, [{ seat: 'lead', reason: 'absent', hours: 170 }]]);
+  assertEquals([st.done, st.filled], [true, [{ seat: 'lead', reason: 'absent', hours: 170, by: 'a@x.test', at: iso(T0 + 169 * H) }]]);
   assertEquals(canSign(ALL2, 'admin', { votes: [dep, admin] }).state.done, false);
   // المحجوب كما كان، وسببه blocked
   const b: any = canSign({ ...ALL2, blocked: ['lead'] }, 'admin', { votes: [dep, admin] }).state;
-  assertEquals([b.done, b.filled], [true, [{ seat: 'lead', reason: 'blocked' }]]);
+  assertEquals([b.done, b.filled], [true, [{ seat: 'lead', reason: 'blocked', by: 'a@x.test', at: null }]]);
   // إعادة: لا يكتمل ولو غاب المقعد
-  assertEquals(canSign(ALL2, 'admin', { votes: [dep, admin, { by: 'l@x.test', vote: 'return', as: 'lead' }], timing: seatTiming(s, T0 + 999 * H) }).state.done, false);
+  assertEquals(canSign(ALL2, 'admin', { votes: [dep, lateAdmin, { by: 'l@x.test', vote: 'return', as: 'lead' }], timing: seatTiming(s, T0 + 999 * H) }).state.done, false);
 });
 Deno.test('signNotices: كل مقعد مطلوب غير محجوب ببريد صالح؛ الناقص يُسمّى؛ غير «الجميع» وبلا قائد لا إشعار', () => {
   const holders = { lead: 'L@x.test', deputy: ['d1@x.test', 'bad', 'd1@x.test'] };
@@ -53,4 +54,18 @@ Deno.test('دليل القوالب: final-sign مرة واحدة، والمطا�
   assertEquals(MAIL_TYPES.filter((t) => t.key === 'final-sign').length, 1);
   assertEquals(mailTypeOf({ kind: 'notify', category: 'expert_work', ref: 'final-sign:p:2026' }), 'final-sign');
   assertEquals(mailTypeOf({ kind: 'notify', category: 'expert_work', ref: 'final-sign-reminder:p:2026:lead' }), 'final-sign');
+});
+
+// ب3 م1: صوت مدير مبكر لا يملأ مقعدًا غاب بعده؛ إعادة تصويته بعد المهلة تكمل
+Deno.test('صوت المدير قبل اكتمال مهلة المقعد لا يملؤه، وبعدها يملؤه', () => {
+  const s = snap({ lead: iso(T0), deputy: iso(T0) });
+  const early = { ...admin, at: iso(T0 + 24 * H) };
+  const st: any = canSign(ALL2, 'admin', { votes: [early, { ...dep, at: iso(T0 + 169 * H) }], timing: seatTiming(s, T0 + 169 * H) }).state;
+  assertEquals([st.done, st.filled], [false, undefined]);
+  const again = { ...admin, at: iso(T0 + 170 * H) };
+  const st2: any = canSign(ALL2, 'admin', { votes: [{ ...dep, at: iso(T0 + 169 * H) }, again], timing: seatTiming(s, T0 + 170 * H) }).state;
+  assertEquals([st2.done, st2.filled?.[0]?.by, st2.filled?.[0]?.at], [true, 'a@x.test', iso(T0 + 170 * H)]);
+  // عند الحد بالضبط يملأ
+  const edge: any = canSign(ALL2, 'admin', { votes: [dep, { ...admin, at: iso(T0 + 168 * H) }], timing: seatTiming(s, T0 + 168 * H) }).state;
+  assertEquals(edge.done, true);
 });

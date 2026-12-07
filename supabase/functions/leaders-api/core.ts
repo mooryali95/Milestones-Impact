@@ -728,7 +728,7 @@ export function finalSignMail(name: string, seat: string, { reminder = false, ho
   const role = seat === 'deputy' ? 'نائبًا معتمدًا' : 'قائدًا للفريق';
   const days = Math.max(1, Math.round(hoursLeft / 24));
   const body = reminder
-    ? `ما زال التقييم الختامي لـ ${bdi(name)} ينتظر توقيعك ${role}. إن لم يصل صوتك خلال ${days === 1 ? 'يوم' : `${days} أيام`} يجوز للمدير أن يوقّع مكان مقعدك بسبب مكتوب.`
+    ? `ما زال التقييم الختامي لـ ${bdi(name)} ينتظر توقيعك ${role}. إن لم يصل صوتك خلال ${days === 1 ? 'يوم' : days === 2 ? 'يومين' : `${days} أيام`} يجوز للمدير أن يوقّع مكان مقعدك بسبب مكتوب.`
     : `رُفع التقييم الختامي لـ ${bdi(name)}، وهو ينتظر توقيعك ${role}. الاعتماد في هذه الدفعة للجميع، فإن لم يصل صوتك خلال سبعة أيام يجوز للمدير أن يوقّع مكان مقعدك بسبب مكتوب.`;
   return { subject, html: shell('experts', subject, mailText(body) + mailButton(`${SITES.admin}/#/leaders/participants/${encodeURIComponent(participantId)}`, 'افتح التقييم'), subject) };
 }

@@ -643,18 +643,29 @@ function cohortApprovalState(votes, policy, largeAdjust, timing = null) {
     const signed = new Set((votes || []).filter((v) => v.vote === 'approve').map((v) => v.as));
     // المقعد المحجوب بمنع من عدّل (blocked، مثبّت عند الرفع) يملؤه صوت مدير، لكل مقعد محجوب صوت مدير مستقل
     // P-05: ويملأ صوت المدير المسبَّب (vote يرفض موافقته بلا سبب) المقعد الغائب كذلك، ولا يكمل «الجميع» بغير ذلك
-    let admins = (votes || []).filter((v) => v.vote === 'approve' && v.as === 'admin').length;
-    /** @type {{ seat: string, reason: string, hours?: number }[]} */
-    const filled = [];
-    const seatsOk = seats.every((s) => {
-      if (signed.has(s)) return true;
-      if (admins <= 0) return false;
-      if ((policy.blocked || []).includes(s)) { admins--; filled.push({ seat: s, reason: 'blocked' }); return true; }
+    // ب3 م1: صوت المدير يملأ المقعد الغائب فقط إن كان وقت الصوت (at) عند اكتمال مهلة ذلك المقعد أو بعدها، فالملء فعل مقصود
+    // بعد ثبوت الغياب لا أثر جانبي لموافقة مبكرة. ب3 م2: filled تحمل صاحب الصوت ووقته لسطر التدقيق
+    const pool = (votes || []).filter((v) => v.vote === 'approve' && v.as === 'admin')
+      .map((v) => ({ by: v.by ?? null, at: v.at ?? null, t: Date.parse(v.at) }))
+      .sort((x, y) => (Number.isFinite(x.t) ? x.t : Infinity) - (Number.isFinite(y.t) ? y.t : Infinity));
+    const take = (/** @type {(x: any) => boolean} */ ok) => { const i = pool.findIndex(ok); return i < 0 ? null : pool.splice(i, 1)[0]; };
+    const open = seats.filter((s) => !signed.has(s));
+    /** @type {Record<string, { seat: string, reason: string, hours?: number, by?: string | null, at?: string | null }>} */
+    const fill = {};
+    // الغائب أولًا (أشد شرطًا)، بالأبعد مهلةً، ويأخذ أبكر صوت مؤهل؛ ثم المحجوب بأي صوت باقٍ
+    const deadline = (/** @type {string} */ s) => (timing?.notified?.[s] ?? Infinity) + (timing?.absent_hours ?? 0) * 36e5;
+    for (const s of open.filter((s) => !(policy.blocked || []).includes(s)).sort((x, y) => deadline(y) - deadline(x))) {
       const h = absentHours(s, timing);
-      if (h == null) return false;
-      admins--; filled.push({ seat: s, reason: 'absent', hours: h });
-      return true;
-    });
+      if (h == null) continue;
+      const v = take((x) => Number.isFinite(x.t) && x.t >= deadline(s));
+      if (v) fill[s] = { seat: s, reason: 'absent', hours: h, by: v.by, at: v.at };
+    }
+    for (const s of open.filter((s) => (policy.blocked || []).includes(s))) {
+      const v = take(() => true);
+      if (v) fill[s] = { seat: s, reason: 'blocked', by: v.by, at: v.at };
+    }
+    const filled = open.filter((s) => fill[s]).map((s) => fill[s]);
+    const seatsOk = open.every((s) => fill[s]);
     const need = Math.max(policy.quorum, floor);
     return { done: seatsOk && yes >= floor && no === 0, returned: no >= 1, need, yes, no, large_adjust: largeAdjust, ...(filled.length ? { filled } : {}) };
   }

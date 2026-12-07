@@ -291,6 +291,17 @@ Deno.test('P-05 غائب: القائد أُشعر قبل 168 ساعة ولم ي�
   assertEquals(await adminVote('الفريق كله غائب'), 'ok');
   assertEquals(w2.tables.final_evaluations[0].status, 'pending');
 });
+// ب3 م2: سطر final.seat_absent يحمل المدير الذي ملأ صوته المقعد ووقت صوته، لا آخر مصوّت
+Deno.test('P-05 سطر الغياب باسم المدير صاحب الصوت حين يكتمل الاعتماد بصوت النائب بعده', async () => {
+  const w = world({ policy: { ...ALL2, notified: { lead: notifiedAt(170 * H), deputy: notifiedAt(170 * H) }, absent_hours: 168 } });
+  assertEquals(await adminVote('القائد غائب منذ أسبوع'), 'ok');
+  assertEquals(w.tables.final_evaluations[0].status, 'pending');
+  assertEquals(await codeOf(vote(w, DEP)), 'ok');
+  assertEquals(w.tables.final_evaluations[0].status, 'approved');
+  const a: any = w.tables.audit_log.find((r) => r.action === 'final.seat_absent');
+  const adminAt = (w.tables.final_evaluations[0].votes || []).find((v: any) => v.as === 'admin')?.at;
+  assertEquals([a?.actor, a?.after?.seat, a?.after?.by, a?.after?.voted_at], [ADMIN.email, 'lead', ADMIN.email, adminAt]);
+});
 Deno.test('P-05 لقطة قديمة بلا notified: لا يُطبَّق الغياب مهما طال الانتظار', async () => {
   const w = world({ policy: ALL2 });
   w.tables.final_evaluations[0].submitted_at = notifiedAt(1000 * H);

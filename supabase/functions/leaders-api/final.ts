@@ -292,7 +292,7 @@ export async function vote(a: Actor, b: Body) {
   if (!hit?.length) throw finalStale();
   if (logRow) await logDecision(logRow);
   // P-05: مقعد غائب ملأه صوت المدير: سطر تدقيق بالمقعد وساعات الغياب، بمعرّف المشارك وحده
-  if (patch.status === 'approved') for (const f of (st as any).filled || []) if (f.reason === 'absent') await audit(a.actor || 'admin', a.email, 'final.seat_absent', 'participants', pid, null, { seat: f.seat, hours: f.hours });
+  if (patch.status === 'approved') for (const f of (st as any).filled || []) if (f.reason === 'absent') await audit('admin', f.by || a.email, 'final.seat_absent', 'participants', pid, null, { seat: f.seat, hours: f.hours, by: f.by || null, voted_at: f.at || null });
   await audit(a.actor || 'admin', a.email, `final.${v}`, 'participants', pid, null, { note: note || null, status: patch.status || 'pending' });
   // D05: الاعتماد وحده يصدر الشهادة (اجتاز أو اجتاز بملاحظات)، أو يلغي المعلّقة، ثم بريد القرار بخطوته التالية
   if (patch.status === 'approved') {
@@ -467,7 +467,7 @@ export async function initiativePolicySave(a: { email: string }, b: Body) {
 }
 
 // ── P-05: إشعار الموقّعين وتذكيرهم ──
-const signRef = (pid: string, submittedAt: string, reminder: boolean, seat?: string) =>
+export const signRef = (pid: string, submittedAt: string, reminder: boolean, seat?: string) =>
   reminder ? `final-sign-reminder:${pid}:${submittedAt}:${seat}` : `final-sign:${pid}:${submittedAt}`;
 function sendSignNotices(p: any, seats: { seat: string; emails: string[] }[], submittedAt: string, reminder: boolean, hoursLeft = 0) {
   for (const { seat, emails } of seats) for (const to of emails) {
@@ -480,30 +480,47 @@ function sendSignNotices(p: any, seats: { seat: string; emails: string[] }[], su
 // التكرار يُمنع بمرجع البريد في سجله وطابوره. القائمة تُحسب من حاملي المقاعد الآن (cohortPolicyFor) لا من اللقطة
 export async function finalSignReminders(now = Date.now()) {
   const rows = (must(await db.from('final_evaluations').select('participant_id, program_id, status, votes, snapshot, submitted_at').eq('status', 'pending')) as any[] | null) || [];
+  return await runSignReminders(rows, {
+    participant: async (id) => must(await db.from('participants').select('*').eq('id', id).maybeSingle()),
+    holders: async (p) => (await cohortPolicyFor(p)).holders,
+    seen: (ref) => mailRefSeen(ref),
+    send: (p, seat, emails, submittedAt, hoursLeft) => sendSignNotices(p, [{ seat, emails }], submittedAt, true, hoursLeft),
+  }, now);
+}
+type ReminderDeps = {
+  participant: (id: string) => Promise<any>;
+  holders: (p: any) => Promise<any>;
+  seen: (ref: string) => Promise<boolean>;
+  send: (p: any, seat: string, emails: string[], submittedAt: string, hoursLeft: number) => void;
+};
+// قلب المجدول بتبعيات محقونة (للاختبار): مقعد يحين تذكيره، لا للتجريبي، ولا بمرجع سبق، ولا بلا بريد
+export async function runSignReminders(rows: any[], deps: ReminderDeps, now = Date.now()) {
   let sent = 0;
   for (const r of rows) {
     const due = r.submitted_at ? remindableSeats(r, now) : [];
     if (!due.length) continue;
-    const p = must(await db.from('participants').select('*').eq('id', r.participant_id).maybeSingle());
+    const p = await deps.participant(r.participant_id);
     if (!p || p.is_demo) continue;
-    const holders = (await cohortPolicyFor(p)).holders;
+    const holders = await deps.holders(p);
     for (const d of due) {
-      const ref = signRef(p.id, r.submitted_at, true, d.seat);
-      if (await mailRefSeen(ref)) continue;
+      if (await deps.seen(signRef(p.id, r.submitted_at, true, d.seat))) continue;
       const emails = signNotices({ source: 'cohort', signers: 'all', quorum: d.seat === 'deputy' ? 2 : 1 }, holders).seats.find((x) => x.seat === d.seat)?.emails || [];
       if (!emails.length) continue;
-      sendSignNotices(p, [{ seat: d.seat, emails }], r.submitted_at, true, d.hoursLeft);
+      deps.send(p, d.seat, emails, r.submitted_at, d.hoursLeft);
       sent++;
     }
   }
   return { sent };
 }
 // هل خرج بريد بهذا المرجع أو ينتظر في الطابور. تعذّر القراءة = «خرج»، فلا يفيض التذكير
-async function mailRefSeen(ref: string) {
+export async function mailRefSeen(ref: string, client: any = db) {
   const [ev, q] = await Promise.all([
-    db.from('mail_events').select('id', { count: 'exact', head: true }).eq('ref', ref),
-    db.from('mail_queue').select('id', { count: 'exact', head: true }).eq('ref', ref).is('gave_up_at', null),
+    client.from('mail_events').select('id', { count: 'exact', head: true }).eq('ref', ref),
+    client.from('mail_queue').select('id', { count: 'exact', head: true }).eq('ref', ref).is('gave_up_at', null),
   ]);
-  if (ev.error || q.error) return true;
+  if (ev.error || q.error) {
+    await alertOps('final_sign_mail_log', { message: String((ev.error || q.error)?.message || 'read error').slice(0, 200) }, { key: 'final-sign-mail-log' }).catch(() => {});
+    return true;
+  }
   return ((ev.count ?? 0) + (q.count ?? 0)) > 0;
 }
