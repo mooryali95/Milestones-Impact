@@ -64,10 +64,10 @@ function Ask({ eco, onJoined, onCancel }) {
       <div ref={box} className="eco-ask" role="dialog" aria-modal="true" aria-labelledby="eco-ask-title" aria-describedby="eco-ask-desc">
         <span className="eco-eyebrow"><span className="eco-dia" aria-hidden="true" /><span className="eco-en" lang="en">Milestone Impact</span></span>
         <h2 id="eco-ask-title">ادخل المنظومة</h2>
-        <p id="eco-ask-desc">ملف واحد يجمع أدوات Milestone Impact. بياناتك تبقى في تطبيقاتها، وتخرج من المنظومة متى شئت.</p>
+        <p id="eco-ask-desc">ملف واحد يجمع منصات Milestone Impact. بياناتك تبقى في تطبيقاتها، وتخرج من المنظومة متى شئت.</p>
         {found.length > 0 && (
           <fieldset className="eco-ask-found">
-            <legend>لك حساب بالبريد نفسه في هذه الأدوات. اربط ما تريده بملفك:</legend>
+            <legend>لك حساب بالبريد نفسه في هذه المنصات. اربط ما تريده بملفك:</legend>
             {found.map((k) => (
               <label key={k}><input type="checkbox" checked={pick.has(k)} disabled={busy} onChange={() => toggle(k)} /><span>{toolName(k, eco)}</span></label>
             ))}
@@ -157,12 +157,12 @@ function Hub({ me, eco, theme, shown, door, onMode, onBack, onLeft, brandRef, ba
           <div className="eco-rv">
             <span className="eco-eyebrow"><span className="eco-dia" aria-hidden="true" /><span className="eco-en" lang="en">Milestone Impact</span></span>
             <h1>أهلًا بك في المنظومة</h1>
-            <p className="eco-lead">ملف واحد يجمع ما تعمل عليه في أدوات Milestone Impact. بياناتك تبقى في تطبيقاتها، وهنا تراها معًا.</p>
+            <p className="eco-lead">ملف واحد يجمع ما تعمل عليه في منصات Milestone Impact. بياناتك تبقى في تطبيقاتها، وهنا تراها معًا.</p>
             {/* العدّاد لا يُعرض (قرار المالك 2026-12-03): أرقامه باقية للقارئ الآلي وحده، فعدد المرتبط بالملف لا يقوله سطر آخر */}
             <ul className="eco-ledger sr-only" aria-label="ملفك في المنظومة">
               <li><b>{led.linked}</b><span>مرتبطة بملفك</span></li>
               <li><b>{led.open}</b><span>مفتوحة لك</span></li>
-              <li><b>{led.total}</b><span>أدوات المنظومة</span></li>
+              <li><b>{led.total}</b><span>منصات المنظومة</span></li>
             </ul>
           </div>
           <div className="eco-pass eco-rv" aria-label="بطاقة عضوية المنظومة">
@@ -176,7 +176,7 @@ function Hub({ me, eco, theme, shown, door, onMode, onBack, onLeft, brandRef, ba
             </div>
           </div>
         </div>
-        <h2 className="eco-sec eco-rv">أدواتك</h2>
+        <h2 className="eco-sec eco-rv">منصاتك</h2>
         <div className="eco-panel eco-rv">
           <div className="eco-head"><span lang="en" dir="ltr">Milestone Impact</span></div>
           {/* من أنا: بريد الحساب الداخل، فلا يعبر أحد إلى أداة وهو يظن نفسه في حساب آخر */}
@@ -199,7 +199,7 @@ function Hub({ me, eco, theme, shown, door, onMode, onBack, onLeft, brandRef, ba
         </div>
         <span className="sr-only" role="status">{crossing ? ECO_CROSSING : ''}</span>
         <div className="eco-foot">
-          <span>بياناتك في كل أداة تبقى فيها، والمنظومة تربط بينها فقط.</span>
+          <span>بياناتك في كل منصة تبقى فيها، والمنظومة تربط بينها فقط.</span>
           {!leaving ? <button type="button" className="eco-link" onClick={() => setLeaving(true)}>الخروج من المنظومة</button>
             : <><span role="status">تُفك الروابط وتبقى حساباتك وبياناتك كما هي.</span>
               <button type="button" className="eco-plain" disabled={busy} onClick={leave}>{busy ? 'جارٍ الخروج…' : 'اخرج من المنظومة'}</button>

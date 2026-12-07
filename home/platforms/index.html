@@ -93,6 +93,19 @@
 
   <!-- Main Stylesheet -->
   <link rel="stylesheet" href="/assets/program/css/main.css?v=50c9e15c" />
+  <style>
+    .pf-look{margin-top:56px}
+    .pf-look__title{font-size:24px;font-weight:700;color:var(--petrol-deepest);margin:0 0 6px}
+    .pf-look__note{font-size:14px;color:var(--ink-mid);margin:0 0 28px}
+    .pf-shot{margin:0 0 44px}
+    .pf-shot__frame{display:block;border:1px solid var(--line-gold);background:#fff;box-shadow:0 18px 44px rgba(11,39,47,.12)}
+    .pf-shot__frame img{display:block;width:100%;height:auto}
+    .pf-shot figcaption{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin-top:14px}
+    .pf-shot__name{font-size:18px;font-weight:700;color:var(--petrol-deepest)}
+    .pf-shot__about{flex:1 1 280px;font-size:15px;line-height:1.8;color:var(--petrol-deep)}
+    .pf-shot__go{font-size:14px;font-weight:700;color:var(--gold-text);text-decoration:underline;text-underline-offset:3px}
+    .pf-shot__go:hover,.pf-shot__go:focus-visible{color:var(--petrol-deepest)}
+  </style>
 </head>
 <body data-product="MI-PLATFORMS">
 
@@ -146,7 +159,7 @@
       <span class="doc-hero__eyebrow">منظومة واحدة · منصات متكاملة</span>
       <h1 class="doc-hero__title" id="doc-title">منصات<br><span dir="ltr" lang="en">Milestone Impact</span></h1>
       <div class="doc-hero__divider" aria-hidden="true"><span></span><i></i><span></span></div>
-      <p class="doc-hero__lead">برنامج القادة وأدوات القرار والتخطيط ومصفوفة التأثير. كل منصة تعمل وحدها، وتتكامل مع أخواتها لمن أراد.</p>
+      <p class="doc-hero__lead">برنامج القادة، ومنصتا القرار والتخطيط، ومصفوفة التأثير. كل منصة تعمل وحدها، وتتكامل مع أخواتها لمن أراد.</p>
     </div>
   </section>
 
@@ -183,6 +196,42 @@
         <p class="plan__desc">من الهوية الحالية إلى الهوية الاعتبارية الجديدة، في أربع مراحل.</p>
         <a href="https://matrix.sunkvalue.com" class="plan__cta" data-platform="matrix">افتح مصفوفة التأثير</a>
       </article>
+    </div>
+    <div class="pf-look" role="region" aria-labelledby="pf-look">
+      <h2 class="pf-look__title" id="pf-look">نظرة على كل منصة</h2>
+      <p class="pf-look__note">اللقطات ببيانات نموذجية.</p>
+      <figure class="pf-shot" id="look-leaders">
+        <a class="pf-shot__frame" href="https://leaders.sunkvalue.com" tabindex="-1" aria-hidden="true"><img src="/assets/platforms/leaders.webp" alt="" width="1440" height="900" loading="lazy" decoding="async" /></a>
+        <figcaption>
+          <span class="pf-shot__name">القادة</span>
+          <span class="pf-shot__about">برنامجك ومبادرتك وشهادتك.</span>
+          <a class="pf-shot__go" href="https://leaders.sunkvalue.com" aria-label="افتح القادة">افتح</a>
+        </figcaption>
+      </figure>
+      <figure class="pf-shot" id="look-planner">
+        <a class="pf-shot__frame" href="https://planner.sunkvalue.com" tabindex="-1" aria-hidden="true"><img src="/assets/platforms/planner.webp" alt="" width="1440" height="900" loading="lazy" decoding="async" /></a>
+        <figcaption>
+          <span class="pf-shot__name">المخطِّط</span>
+          <span class="pf-shot__about">جدولة المشروع والمسار الحرج والموارد.</span>
+          <a class="pf-shot__go" href="https://planner.sunkvalue.com" aria-label="افتح المخطِّط">افتح</a>
+        </figcaption>
+      </figure>
+      <figure class="pf-shot" id="look-sspdf">
+        <a class="pf-shot__frame" href="https://sspdf.sunkvalue.com" tabindex="-1" aria-hidden="true"><img src="/assets/platforms/sspdf.webp" alt="" width="1440" height="900" loading="lazy" decoding="async" /></a>
+        <figcaption>
+          <span class="pf-shot__name"><bdi dir="ltr" lang="en">SSPDF</bdi></span>
+          <span class="pf-shot__about">قرار محفظة الخدمات بالمعايير والمخاطر.</span>
+          <a class="pf-shot__go" href="https://sspdf.sunkvalue.com" aria-label="افتح SSPDF">افتح</a>
+        </figcaption>
+      </figure>
+      <figure class="pf-shot" id="look-matrix">
+        <a class="pf-shot__frame" href="https://matrix.sunkvalue.com" tabindex="-1" aria-hidden="true"><img src="/assets/platforms/matrix.webp" alt="" width="1440" height="900" loading="lazy" decoding="async" /></a>
+        <figcaption>
+          <span class="pf-shot__name">مصفوفة التأثير</span>
+          <span class="pf-shot__about">من الهوية الحالية إلى الهوية الاعتبارية الجديدة، في أربع مراحل.</span>
+          <a class="pf-shot__go" href="https://matrix.sunkvalue.com" aria-label="افتح مصفوفة التأثير">افتح</a>
+        </figcaption>
+      </figure>
     </div>
     <aside class="doc-note" aria-labelledby="pf-bridge">
       <h2 class="doc-note__title" id="pf-bridge">العبور بين المنصات</h2>

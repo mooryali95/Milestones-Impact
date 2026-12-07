@@ -137,7 +137,7 @@ export const ECO_EXIT_MS = 160; // خروج اللوحة: خفوت وإزاحة 
 export const ECO_TEXT = {
   label: "منظومة Milestone Impact",
   here: ECO_NOTE.here,
-  pitch: "حسابك واحد في أدوات Milestone Impact كلها. ادخل المنظومة لتنتقل بينها بلا تسجيل دخول جديد.",
+  pitch: "حسابك واحد في منصات Milestone Impact كلها. ادخل المنظومة لتنتقل بينها بلا تسجيل دخول جديد.",
   join: "ادخل المنظومة",
   joining: "جارٍ الدخول",
   joinFail: "تعذّر الدخول إلى المنظومة الآن، حاول بعد قليل",
