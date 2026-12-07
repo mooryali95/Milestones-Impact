@@ -63,7 +63,7 @@ Deno.test('ملخص الأسبوع: من رسائل المنصة وحدها في
 const UNTAGGED: Record<string, number> = {
   'activities.ts': 5, 'admin.ts': 3, 'capstone.ts': 10, 'capstone-second.ts': 1, 'certificates.ts': 2, 'coaching-groups.ts': 2, 'cohort-pulse.ts': 1,
   'contact.ts': 2, 'coordinator.ts': 2, 'decision-queue.ts': 2, 'digest.ts': 1, 'doors.ts': 1, 'entitlements.ts': 1, 'erasure.ts': 1, 'experts.ts': 8,
-  'feedback360.ts': 6, 'final.ts': 1, 'impact.ts': 4, 'model-digest.ts': 3, 'notify.ts': 1, 'participant.ts': 1, 'passkeys.ts': 1,
+  'feedback360.ts': 6, 'final.ts': 2, 'impact.ts': 4, 'model-digest.ts': 3, 'notify.ts': 1, 'participant.ts': 1, 'passkeys.ts': 1,
   'payments.ts': 4, 'peer.ts': 2, 'privacy.ts': 1, 'system.ts': 2, 'team.ts': 2, 'tracking.ts': 3,
 };
 Deno.test('لا بريد جديد بلا موضوع: كل إرسال بلا topic مسجل ومراجَع', async () => {

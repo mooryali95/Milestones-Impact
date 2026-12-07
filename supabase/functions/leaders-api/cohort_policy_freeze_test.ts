@@ -3,7 +3,7 @@
 // والنصاب من فريق الدفعة، والدفعة الجديدة لا يُرفع فيها تقييم قبل الاختيار، ومسار الإدارة يحفظ بتدقيق
 import './_test_env.ts';
 import { assertEquals } from 'jsr:@std/assert@1.0.19';
-import { installFake, withNet } from './_fake_db.ts';
+import { installFake, resendCalls, withNet } from './_fake_db.ts';
 const FL = await import('./file.ts');
 const F = await import('./final.ts');
 const TM = await import('./team.ts');
@@ -147,7 +147,12 @@ Deno.test('الرفع يثبّت السياسة الفعلية في اللقطة
   w.tables.capstones = [{ participant_id: P1, status: 'approved', score: 80 }];
   w.tables.assessments = [{ id: U(55), participant_id: P1, status: 'submitted', submitted_at: '2026-11-01T00:00:00Z' }];
   assertEquals(await codeOf(withNet(() => F.save(ADMIN, { participant_id: P1, submit: true, adjust: { decision: { value: 'pass', reason: 'سبب كاف للقرار هنا' } } }))), 'ok');
-  assertEquals(w.tables.final_evaluations[0].snapshot.policy, ALL2);
+  // P-05: ومعها وقت إشعار كل مقعد مطلوب (وقت الرفع نفسه) والمهلة المجمّدة
+  const { notified, absent_hours, ...pol } = w.tables.final_evaluations[0].snapshot.policy;
+  assertEquals(pol, ALL2);
+  assertEquals(Object.keys(notified).sort(), ['deputy', 'lead']);
+  assertEquals(notified.lead, w.tables.final_evaluations[0].submitted_at);
+  assertEquals(absent_hours, 168);
   w.tables.cohorts[0].approval_policy = { signers: 'any' };
   assertEquals(await codeOf(vote(w, LEAD)), 'ok');
   assertEquals(w.tables.final_evaluations[0].status, 'pending');
@@ -257,4 +262,76 @@ Deno.test('تعديل كبير، «أي عضو» بنصاب 1 والقائد ع�
   assertEquals(await adminVote(), '400:admin_reason_required');
   assertEquals(await adminVote(REASON), 'ok');
   assertEquals(w.tables.final_evaluations[0].status, 'approved');
+});
+
+// ── P-05 (ت3): «الجميع» يكتمل بالمقاعد وحدها؛ صوت المدير يملأ محجوبًا أو غائبًا (مُشعَر ومرّت مهلته) ──
+const H = 36e5;
+const notifiedAt = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
+Deno.test('P-05 ارتداد: «الجميع» بلا محجوب ولا غائب، وموافقة مدير مسبَّبة، لا يكتمل (حارس على adminOutside)', async () => {
+  const w = world({ policy: ALL2 });
+  assertEquals(await codeOf(vote(w, DEP)), 'ok');
+  assertEquals(await adminVote(REASON), 'ok');
+  assertEquals(w.tables.final_evaluations[0].status, 'pending');
+  // ولا مع إشعار لم تمر مهلته
+  const w2 = world({ policy: { ...ALL2, notified: { lead: notifiedAt(100 * H), deputy: notifiedAt(100 * H) }, absent_hours: 168 } });
+  assertEquals(await codeOf(vote(w2, DEP)), 'ok');
+  assertEquals(await adminVote(REASON), 'ok');
+  assertEquals(w2.tables.final_evaluations[0].status, 'pending');
+});
+Deno.test('P-05 غائب: القائد أُشعر قبل 168 ساعة ولم يصوّت، فالنائب والمدير يكملان، وسطر تدقيق final.seat_absent', async () => {
+  const w = world({ policy: { ...ALL2, notified: { lead: notifiedAt(169 * H), deputy: notifiedAt(169 * H) }, absent_hours: 168 } });
+  assertEquals(await codeOf(vote(w, DEP)), 'ok');
+  assertEquals(w.tables.final_evaluations[0].status, 'pending');
+  assertEquals(await adminVote('القائد غائب منذ أسبوع'), 'ok');
+  assertEquals(w.tables.final_evaluations[0].status, 'approved');
+  const a = w.tables.audit_log.find((r) => r.action === 'final.seat_absent');
+  assertEquals([a?.new_values?.seat ?? a?.after?.seat ?? (a && JSON.stringify(a).includes('"lead"'))].some(Boolean), true);
+  // مقعدان غائبان: صوت مدير واحد لا يكفي
+  const w2 = world({ policy: { ...ALL2, notified: { lead: notifiedAt(200 * H), deputy: notifiedAt(200 * H) }, absent_hours: 168 } });
+  assertEquals(await adminVote('الفريق كله غائب'), 'ok');
+  assertEquals(w2.tables.final_evaluations[0].status, 'pending');
+});
+Deno.test('P-05 لقطة قديمة بلا notified: لا يُطبَّق الغياب مهما طال الانتظار', async () => {
+  const w = world({ policy: ALL2 });
+  w.tables.final_evaluations[0].submitted_at = notifiedAt(1000 * H);
+  assertEquals(await codeOf(vote(w, DEP)), 'ok');
+  assertEquals(await adminVote(REASON), 'ok');
+  assertEquals(w.tables.final_evaluations[0].status, 'pending');
+});
+Deno.test('P-05 الرفع: إشعار لكل مقعد مطلوب، و notified بوقت الرفع في الكتابة نفسها؛ مقعد بلا بريد صالح يرفض الرفع', async () => {
+  const w = world({ cohortPolicy: { signers: 'all' }, cfg: { weights: { continuous: 0, milestones: 0, project: 50, post: 50 } } });
+  w.tables.final_evaluations = [];
+  w.tables.capstones = [{ participant_id: P1, status: 'approved', score: 80 }];
+  w.tables.assessments = [{ id: U(55), participant_id: P1, status: 'submitted', submitted_at: '2026-11-01T00:00:00Z' }];
+  const body = { participant_id: P1, submit: true, adjust: { decision: { value: 'pass', reason: 'سبب كاف للقرار هنا' } } };
+  // القائد ببريد غير صالح: لا يُرفع، ويُسمّى المقعد
+  w.ex(LEAD).email = 'not-an-email';
+  let msg = '';
+  try { await withNet(() => F.save(ADMIN, body)); } catch (e) { msg = (e as Error).message; }
+  assertEquals(msg.includes('قائد الفريق'), true);
+  assertEquals(await codeOf(withNet(() => F.save(ADMIN, body))), '409:signer_email_missing');
+  assertEquals(w.tables.final_evaluations.length, 0);
+  w.ex(LEAD).email = 'e10@example.test';
+  const { mailsIdle, CONFIG } = await import('./core.ts');
+  const saved = { resendKey: CONFIG.resendKey, mailDailyCap: CONFIG.mailDailyCap };
+  Object.assign(CONFIG, { resendKey: 're_test', mailDailyCap: 100 });
+  try {
+    const to = await withNet(async (calls) => { await F.save(ADMIN, body); await mailsIdle(); return resendCalls(calls).map((c) => [c.body?.to].flat()[0]); });
+    assertEquals(to.sort(), ['e10@example.test', 'e11@example.test']);
+  } finally { Object.assign(CONFIG, saved); }
+  const pol = w.tables.final_evaluations[0].snapshot.policy;
+  assertEquals([pol.notified.lead, pol.notified.deputy], [w.tables.final_evaluations[0].submitted_at, w.tables.final_evaluations[0].submitted_at]);
+});
+
+Deno.test('P-05 فشل إرسال الإشعار تنبيه تشغيلي بمعرّف المشارك وحده، والرفع قائم', async () => {
+  const w = world({ cohortPolicy: { signers: 'all' }, cfg: { weights: { continuous: 0, milestones: 0, project: 50, post: 50 } } });
+  w.tables.final_evaluations = [];
+  w.tables.capstones = [{ participant_id: P1, status: 'approved', score: 80 }];
+  w.tables.assessments = [{ id: U(55), participant_id: P1, status: 'submitted', submitted_at: '2026-11-01T00:00:00Z' }];
+  const { mailsIdle } = await import('./core.ts');
+  await withNet(async () => { await F.save(ADMIN, { participant_id: P1, submit: true, adjust: { decision: { value: 'pass', reason: 'سبب كاف للقرار هنا' } } }); await mailsIdle(); });
+  assertEquals(w.tables.final_evaluations[0].status, 'pending');
+  const al = w.tables.audit_log.filter((r) => r.action === 'system.alert' && String(r.entity_id).startsWith('final_sign_mail'));
+  assertEquals(al.length, 2);
+  assertEquals(Object.keys(al[0].after).sort(), ['message', 'participant', 'reminder', 'seat']);
 });

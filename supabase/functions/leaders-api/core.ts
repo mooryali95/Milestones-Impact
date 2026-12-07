@@ -722,6 +722,16 @@ export const FINAL_MAIL_SUBJECT: Record<string, string> = {
   pass: 'اجتزت برنامج القادة', pass_notes: 'اجتزت برنامج القادة بملاحظات', extend: 'تقييمك الختامي: خطوتك التالية', fail: 'نتيجة تقييمك الختامي',
 };
 // held: لم تصدر الشهادة مع الاعتماد (الإصدار التلقائي متوقف أو تعذّر)، فلا يَعِد البريد بها
+// P-05: إشعار الموقّع المطلوب عند رفع التقييم الختامي، وتذكيره الواحد قبل المهلة. اسم المشارك ورابط اللوحة وحدهما، بلا درجات
+export function finalSignMail(name: string, seat: string, { reminder = false, hoursLeft = 0, participantId = '' }: { reminder?: boolean; hoursLeft?: number; participantId?: string } = {}) {
+  const subject = reminder ? 'تذكير: تقييم ختامي ينتظر توقيعك' : 'تقييم ختامي ينتظر توقيعك';
+  const role = seat === 'deputy' ? 'نائبًا معتمدًا' : 'قائدًا للفريق';
+  const days = Math.max(1, Math.round(hoursLeft / 24));
+  const body = reminder
+    ? `ما زال التقييم الختامي لـ ${bdi(name)} ينتظر توقيعك ${role}. إن لم يصل صوتك خلال ${days === 1 ? 'يوم' : `${days} أيام`} يجوز للمدير أن يوقّع مكان مقعدك بسبب مكتوب.`
+    : `رُفع التقييم الختامي لـ ${bdi(name)}، وهو ينتظر توقيعك ${role}. الاعتماد في هذه الدفعة للجميع، فإن لم يصل صوتك خلال سبعة أيام يجوز للمدير أن يوقّع مكان مقعدك بسبب مكتوب.`;
+  return { subject, html: shell('experts', subject, mailText(body) + mailButton(`${SITES.admin}/#/leaders/participants/${encodeURIComponent(participantId)}`, 'افتح التقييم'), subject) };
+}
 export function finalDecisionMail(name: string, decision: string, notes: string | null, { held = false }: { held?: boolean } = {}) {
   const notYet = 'لم تصدر شهادة الإتمام بنجاح بعد، ولك أن تسأل عنها بالرد على هذه الرسالة.';
   const next: Record<string, string> = {

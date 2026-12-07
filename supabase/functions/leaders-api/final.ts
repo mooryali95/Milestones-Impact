@@ -1,11 +1,11 @@
 // ════════════════════════════════════════════════════════════════
 // التقييم الختامي على الخادم: يجمع المصادر، ويحفظ التعديل والقرار، ويدير الاعتماد
 // ════════════════════════════════════════════════════════════════
-import { alertOps, audit, db, Fail, finalDecisionMail, FINAL_MAIL_SUBJECT, must, mailLater, sendMail } from './core.ts';
+import { alertOps, audit, db, Fail, finalDecisionMail, FINAL_MAIL_SUBJECT, finalSignMail, must, mailLater, sendMail } from './core.ts';
 import { certificateNotice, onFinalApproved, suspendForReopen } from './certificates.ts';
 import { capstoneSettingsOf, runningCohort } from './programs.ts';
 import { cohortDays, passFormulaOf, trainingFacts } from './pass.js';
-import { separationNoSigner, minEvaluationsBlock, selfApproveConfirm, separationBlock, ADMIN_REASON_AR, ADMIN_REASON_MIN, blockedSeats, canSign, cleanAdjust, cohortPolicyOf, POLICY_SIGNERS, POLICY_SEPARATION, MIN_EVALUATIONS_MAX, decisionEvaluators, frozenPolicy, isTeamPolicy, teamPolicy, policyMethod, policySnapshot, resolvePolicy, cleanFinalConfig, computeFinal, finalComponents, finalConfig, finalEditors, statusAfterFinal, statusAfterReopen, todayUtc, voteBlock } from './final.js';
+import { separationNoSigner, signNotices, signerMissingAr, seatTiming, remindableSeats, ABSENT_HOURS_DEFAULT, minEvaluationsBlock, selfApproveConfirm, separationBlock, ADMIN_REASON_AR, ADMIN_REASON_MIN, blockedSeats, canSign, cleanAdjust, cohortPolicyOf, POLICY_SIGNERS, POLICY_SEPARATION, MIN_EVALUATIONS_MAX, decisionEvaluators, frozenPolicy, isTeamPolicy, teamPolicy, policyMethod, policySnapshot, resolvePolicy, cleanFinalConfig, computeFinal, finalComponents, finalConfig, finalEditors, statusAfterFinal, statusAfterReopen, todayUtc, voteBlock } from './final.js';
 import { DEFAULT_MODEL, journeyApproved } from './logic.js';
 import { mePayload } from './participant.ts';
 import { compareFor } from './impact.ts';
@@ -163,7 +163,7 @@ export async function get(b: Body, a?: { email: string }) {
     success: true, program: { id: program.id, name: program.name }, live, record, frozen,
     current_version: finalConfig(program.final_eval).version,
     // الحال بالسياسة المثبّتة في اللقطة (2ج)؛ بلا لقطة سياسة فهي approvalState بإعداد البرنامج كما كانت
-    approval: canSign(policyOf(record, program), 'lead', { votes: record?.votes || [], largeAdjust: !!live.large_adjust }).state,
+    approval: canSign(policyOf(record, program), 'lead', { votes: record?.votes || [], largeAdjust: !!live.large_adjust, timing: seatTiming(record?.snapshot) }).state,
     // قرار 8: بسياسة الدفعة يعتمد المدير خارجها بسبب مكتوب، فتطلبه شاشته
     admin_reason: isTeamPolicy(policyOf(record, program)),
     vote_block: a && record?.status === 'pending' ? voteBlock(a.email, record, program.final_eval, { team: isTeamPolicy(policyOf(record, program)) }) : null,
@@ -199,6 +199,8 @@ export async function save(a: Actor, b: Body) {
   if (submit && live.blockers?.length) throw new Fail(`لا يُرفع التقييم الختامي بأدلة غير كافية: ${live.blockers.join('؛ ')}. الدرجة الحالية ${live.score ?? '—'}٪، والحد الأدنى إن احتُسب الغائب صفرًا ${live.floor_score ?? '—'}٪`, 409, 'evidence_insufficient');
   if (submit && !live.decision) throw new Fail(`لا يُقترح قرار والتغطية ${live.coverage}٪ دون الحد ${live.config.min_coverage}٪. اكتمل: ${live.missing.join('، ') || '—'}، أو حدد القرار بنفسك بتعليل`);
   let snapshot: any = live;
+  const now = new Date().toISOString();
+  let notice: { seats: { seat: string; emails: string[] }[]; missing: string[] } = { seats: [], missing: [] };
   if (submit) {
     const policy = resolvePolicy({ program, cohort: cp!.cohort, initiative: cp!.initiative, quorum: cp!.quorum, blocked: blockedSeats({ submitted_by: a.email, adjust }, cp!.holders) });
     // 2د: الحد الأدنى للتقييمات المستقلة من «من قيّم» كما سيكون بعد الرفع (مقرر الوثيقة، ومن عدّل، والرافع)
@@ -207,9 +209,13 @@ export async function save(a: Actor, b: Body) {
     const lone = separationNoSigner(policy, cp!.holders, decisionEvaluators({ submitted_by: a.email, adjust }, docDecider));
     if (lone) throw new Fail(lone, 409, 'separation_no_independent_signer');
     // السياسة كلها (ومعها الفصل والحد الأدنى) تُثبَّت في اللقطة، فلا يمس تغييرها بعد الرفع هذا التقييم
-    snapshot = { ...live, policy: policySnapshot(policy) };
+    // P-05: المستلمون يُحسبون قبل الكتابة، ووقت إشعارهم (وقت الرفع) والمهلة يُكتبان في كتابة الرفع نفسها، فلا كتابة
+    // في اللقطة المجمّدة بعدها. مقعد مطلوب بلا بريد صالح لا يُشعَر فلا يُملأ بالغياب أبدًا: يُرفض الرفع ويُسمّى المقعد
+    notice = signNotices(policy, cp!.holders);
+    if (notice.missing.length) throw new Fail(signerMissingAr(notice.missing), 409, 'signer_email_missing');
+    const timing = notice.seats.length ? { notified: Object.fromEntries(notice.seats.map((x) => [x.seat, now])), absent_hours: ABSENT_HOURS_DEFAULT } : {};
+    snapshot = { ...live, policy: { ...policySnapshot(policy), ...timing } };
   }
-  const now = new Date().toISOString();
   const row: Record<string, any> = {
     participant_id: p.id, program_id: program.id, adjust, updated_at: now,
     score: live.score, decision: live.decision,
@@ -227,6 +233,9 @@ export async function save(a: Actor, b: Body) {
     must(ins);
   }
   await audit(a.actor || 'admin', a.email, submit ? 'final.submit' : record?.status === 'pending' ? 'final.withdraw' : 'final.save', 'participants', p.id, null, { score: live.score, decision: live.decision, adjust, config_version: live.config_version, large_adjust: live.large_adjust });
+  // بعد الكتابة الناجحة: إشعار واحد لكل موقّع مطلوب، مرة لكل رفع (المرجع بوقت الرفع، فإعادة الرفع إشعار جديد وعدّ من الصفر).
+  // الإرسال في الخلفية، وفشله تنبيه تشغيلي بمعرّف المشارك وحده
+  if (submit) sendSignNotices(p, notice.seats, now, false);
   return { success: true, live, status: row.status };
 }
 
@@ -265,7 +274,7 @@ export async function vote(a: Actor, b: Body) {
   const me = String(a.email || '').toLowerCase();
   const votes = [...(record.votes || []).filter((x: any) => String(x.by || '').toLowerCase() !== me), { by: me, vote: v, as: seat, note: note || null, at: new Date().toISOString() }];
   // الحال من canSign نفسه (في مصدر البرنامج هي approvalState حرفيًا)، وdecided_as منه: lead أو deputy أو admin
-  const sign = canSign(policy, role, { votes, largeAdjust: !!record.snapshot?.large_adjust });
+  const sign = canSign(policy, role, { votes, largeAdjust: !!record.snapshot?.large_adjust, timing: seatTiming(record.snapshot) });
   const st = sign.state;
   // 2د (PRD-N01): بالفصل المثبّت block، صوت من قيّم لا يكمل وحده اعتمادًا ليس فيه موافق مستقل
   const sep = v === 'approve' ? separationBlock(policy, me, votes, st, decisionEvaluators(record, docDecider)) : null;
@@ -282,6 +291,8 @@ export async function vote(a: Actor, b: Body) {
     .eq('status', 'pending').eq('updated_at', record.updated_at).select('participant_id')) as any[] | null;
   if (!hit?.length) throw finalStale();
   if (logRow) await logDecision(logRow);
+  // P-05: مقعد غائب ملأه صوت المدير: سطر تدقيق بالمقعد وساعات الغياب، بمعرّف المشارك وحده
+  if (patch.status === 'approved') for (const f of (st as any).filled || []) if (f.reason === 'absent') await audit(a.actor || 'admin', a.email, 'final.seat_absent', 'participants', pid, null, { seat: f.seat, hours: f.hours });
   await audit(a.actor || 'admin', a.email, `final.${v}`, 'participants', pid, null, { note: note || null, status: patch.status || 'pending' });
   // D05: الاعتماد وحده يصدر الشهادة (اجتاز أو اجتاز بملاحظات)، أو يلغي المعلّقة، ثم بريد القرار بخطوته التالية
   if (patch.status === 'approved') {
@@ -453,4 +464,46 @@ export async function initiativePolicySave(a: { email: string }, b: Body) {
   if (!(r.data || []).length) throw new Fail(OVERRIDE_NO_DOC_AR, 409, 'no_capstone');
   await audit('admin', a.email, 'initiative.approval-policy', 'participants', pid, { approval_policy_override: prev, reason: prevReason }, { approval_policy_override: next, reason });
   return { success: true, override: next };
+}
+
+// ── P-05: إشعار الموقّعين وتذكيرهم ──
+const signRef = (pid: string, submittedAt: string, reminder: boolean, seat?: string) =>
+  reminder ? `final-sign-reminder:${pid}:${submittedAt}:${seat}` : `final-sign:${pid}:${submittedAt}`;
+function sendSignNotices(p: any, seats: { seat: string; emails: string[] }[], submittedAt: string, reminder: boolean, hoursLeft = 0) {
+  for (const { seat, emails } of seats) for (const to of emails) {
+    const m = finalSignMail(p.full_name, seat, { reminder, hoursLeft, participantId: p.id });
+    mailLater(sendMail(to, m.subject, m.html, [], { category: 'expert_work', ref: signRef(p.id, submittedAt, reminder, seat) })
+      .catch(async (e) => { await alertOps('final_sign_mail', { participant: p.id, seat, reminder, message: String((e as Error)?.message || e).slice(0, 200) }, { key: `${p.id}:${submittedAt}:${seat}:${reminder ? 'r' : 'n'}` }).catch(() => {}); }), 'final sign mail');
+  }
+}
+// المجدول الساعي: تذكير واحد لكل مقعد لكل رفع. لا كتابة في اللقطة المجمّدة (ولا في updated_at، فلا يُسقط تصويتًا متزامنًا):
+// التكرار يُمنع بمرجع البريد في سجله وطابوره. القائمة تُحسب من حاملي المقاعد الآن (cohortPolicyFor) لا من اللقطة
+export async function finalSignReminders(now = Date.now()) {
+  const rows = (must(await db.from('final_evaluations').select('participant_id, program_id, status, votes, snapshot, submitted_at').eq('status', 'pending')) as any[] | null) || [];
+  let sent = 0;
+  for (const r of rows) {
+    const due = r.submitted_at ? remindableSeats(r, now) : [];
+    if (!due.length) continue;
+    const p = must(await db.from('participants').select('*').eq('id', r.participant_id).maybeSingle());
+    if (!p || p.is_demo) continue;
+    const holders = (await cohortPolicyFor(p)).holders;
+    for (const d of due) {
+      const ref = signRef(p.id, r.submitted_at, true, d.seat);
+      if (await mailRefSeen(ref)) continue;
+      const emails = signNotices({ source: 'cohort', signers: 'all', quorum: d.seat === 'deputy' ? 2 : 1 }, holders).seats.find((x) => x.seat === d.seat)?.emails || [];
+      if (!emails.length) continue;
+      sendSignNotices(p, [{ seat: d.seat, emails }], r.submitted_at, true, d.hoursLeft);
+      sent++;
+    }
+  }
+  return { sent };
+}
+// هل خرج بريد بهذا المرجع أو ينتظر في الطابور. تعذّر القراءة = «خرج»، فلا يفيض التذكير
+async function mailRefSeen(ref: string) {
+  const [ev, q] = await Promise.all([
+    db.from('mail_events').select('id', { count: 'exact', head: true }).eq('ref', ref),
+    db.from('mail_queue').select('id', { count: 'exact', head: true }).eq('ref', ref).is('gave_up_at', null),
+  ]);
+  if (ev.error || q.error) return true;
+  return ((ev.count ?? 0) + (q.count ?? 0)) > 0;
 }

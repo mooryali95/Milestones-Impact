@@ -563,8 +563,68 @@ export const policyMethod = (policy) => (isTeamPolicy(policy) ? `${policy.source
 // سبب المدير حين يعتمد خارج سياسة الدفعة (قرار 8): حد أدنى لطوله، ورسالة رفضه
 export const ADMIN_REASON_MIN = 10;
 export const ADMIN_REASON_AR = 'اكتب سبب اعتماد المدير خارج سياسة الدفعة';
+// P-05 (ت3، قرار اللجنة): في «الجميع» يملأ صوت المدير المسبَّب مقعدًا محجوبًا أو غائبًا وحده. الغائب: صاحب المقعد أُشعر
+// عند الرفع (policy.notified في اللقطة المجمّدة) ولم يصوّت حتى مرّ absent_hours ساعة كاملة من الإشعار. اللقطة بلا notified
+// (رُفعت قبله، أو بلا مستلم) لا غياب فيها، ومخرجها سحب وإعادة رفع. المهلة بالساعات في UTC لا بأيام التقويم
+export const ABSENT_HOURS_DEFAULT = 168;
+export const ABSENT_HOURS_MIN = 72;
+export const ABSENT_HOURS_MAX = 720;
+// التذكير الواحد قبل انتهاء المهلة بيومين
+export const SIGN_REMINDER_LEAD_HOURS = 48;
+const TEAM_SEATS = Object.freeze(['lead', 'deputy']);
+// توقيت المقاعد من لقطة التقييم كما رُفع: وقت الإشعار لكل مقعد، والمهلة المجمّدة، والآن (معامل، فتبقى الحسبة نقية)
+/** @param {any} snapshot @param {number} [now] */
+export function seatTiming(snapshot, now = Date.now()) {
+  const p = snapshot?.policy || {};
+  const n = p.notified && typeof p.notified === 'object' ? p.notified : {};
+  /** @type {Record<string, number>} */
+  const notified = {};
+  for (const s of TEAM_SEATS) { const t = typeof n[s] === 'string' ? Date.parse(n[s]) : NaN; if (Number.isFinite(t)) notified[s] = t; }
+  const h = Number(p.absent_hours);
+  return { notified, absent_hours: Number.isInteger(h) && h >= ABSENT_HOURS_MIN && h <= ABSENT_HOURS_MAX ? h : ABSENT_HOURS_DEFAULT, now: Number(now) };
+}
+// ساعات غياب المقعد إن بلغ المهلة، وإلا null (لا إشعار مثبّت، أو لم تمر المهلة كاملة)
+/** @param {string} seat @param {{ notified: Record<string, number>, absent_hours: number, now: number } | null | undefined} timing */
+export function absentHours(seat, timing) {
+  const t = timing?.notified?.[seat];
+  if (t == null || !Number.isFinite(timing?.now)) return null;
+  const ms = timing.now - t;
+  return ms >= timing.absent_hours * 36e5 ? Math.floor(ms / 36e5) : null;
+}
+const SIGN_EMAIL_RX = /^[^\s@:]+@[^\s@]+\.[^\s@]+$/;
+export const SEAT_AR = Object.freeze({ lead: 'قائد الفريق', deputy: 'النائب المعتمد' });
+// من يُشعَر عند الرفع: في «الجميع» كل مقعد مطلوب غير محجوب، ببريد صالح. holders بلا قائد = مسار غير مسار الفريق
+// (كما في separationNoSigner)، فلا إشعار ولا حكم. missing: مقعد مطلوب بلا بريد صالح، فيُرفض الرفع (لا يُملأ بالغياب أبدًا فيعلق)
+/** @param {any} policy @param {{ lead?: string | null, deputy?: string[] } | null} holders @returns {{ seats: { seat: string, emails: string[] }[], missing: string[] }} */
+export function signNotices(policy, holders) {
+  if (!isTeamPolicy(policy) || policy.signers !== 'all' || !holders?.lead) return { seats: [], missing: [] };
+  const req = (policy.quorum >= 2 ? TEAM_SEATS : ['lead']).filter((s) => !(policy.blocked || []).includes(s));
+  const ok = (/** @type {any} */ e) => SIGN_EMAIL_RX.test(String(e || '').trim());
+  const seats = [], missing = [];
+  for (const s of req) {
+    const emails = [...new Set((s === 'lead' ? [holders.lead] : (holders.deputy || [])).filter(ok).map((e) => String(e).trim().toLowerCase()))];
+    if (emails.length) seats.push({ seat: s, emails }); else missing.push(s);
+  }
+  return { seats, missing };
+}
+/** @param {string[]} missing */
+export const signerMissingAr = (missing) => `لا يُرفع التقييم: ${missing.map((s) => SEAT_AR[/** @type {keyof typeof SEAT_AR} */ (s)] || s).join(' و')} في هذه الدفعة بلا بريد صالح يصله به إشعار التوقيع. يصحح المدير بريده في ملف الخبير ثم يُرفع التقييم`;
+// المقاعد التي يحين تذكيرها: مُشعَرة، لم يصوّت صاحبها، ولم تبلغ المهلة، وبقي عليها SIGN_REMINDER_LEAD_HOURS أو أقل
+/** @param {any} record @param {number} now @returns {{ seat: string, hoursLeft: number }[]} */
+export function remindableSeats(record, now) {
+  if (!record || record.status !== 'pending') return [];
+  const t = seatTiming(record.snapshot, now);
+  const signed = new Set((record.votes || []).filter((/** @type {any} */ v) => v.vote === 'approve').map((/** @type {any} */ v) => v.as));
+  const out = [];
+  for (const [seat, at] of Object.entries(t.notified)) {
+    if (signed.has(seat) || absentHours(seat, t) != null) continue;
+    const left = (at + t.absent_hours * 36e5 - now) / 36e5;
+    if (left <= SIGN_REMINDER_LEAD_HOURS) out.push({ seat, hoursLeft: Math.max(1, Math.ceil(left)) });
+  }
+  return out;
+}
 // حال الاعتماد بسياسة الدفعة. أرضية التعديل الكبير (توقيعان) فوق أي سياسة، والتوقيع الثاني للمدير في الفريق الفردي
-function cohortApprovalState(votes, policy, largeAdjust) {
+function cohortApprovalState(votes, policy, largeAdjust, timing = null) {
   const yes = (votes || []).filter((v) => v.vote === 'approve').length;
   const no = (votes || []).filter((v) => v.vote === 'return').length;
   const floor = largeAdjust ? 2 : 1;
@@ -582,12 +642,21 @@ function cohortApprovalState(votes, policy, largeAdjust) {
     const seats = policy.quorum >= 2 ? ['lead', 'deputy'] : ['lead'];
     const signed = new Set((votes || []).filter((v) => v.vote === 'approve').map((v) => v.as));
     // المقعد المحجوب بمنع من عدّل (blocked، مثبّت عند الرفع) يملؤه صوت مدير، لكل مقعد محجوب صوت مدير مستقل
+    // P-05: ويملأ صوت المدير المسبَّب (vote يرفض موافقته بلا سبب) المقعد الغائب كذلك، ولا يكمل «الجميع» بغير ذلك
     let admins = (votes || []).filter((v) => v.vote === 'approve' && v.as === 'admin').length;
-    const seatsOk = seats.every((s) => signed.has(s) || ((policy.blocked || []).includes(s) && admins-- > 0));
-    // قرار 8: المدير يوقّع خارج سياسة الدفعة بسبب مكتوب (vote يرفض موافقته بلا سبب)، فلا يبقى التقييم معلّقًا إن حُجب مقعد
-    const adminOutside = adminReason;
+    /** @type {{ seat: string, reason: string, hours?: number }[]} */
+    const filled = [];
+    const seatsOk = seats.every((s) => {
+      if (signed.has(s)) return true;
+      if (admins <= 0) return false;
+      if ((policy.blocked || []).includes(s)) { admins--; filled.push({ seat: s, reason: 'blocked' }); return true; }
+      const h = absentHours(s, timing);
+      if (h == null) return false;
+      admins--; filled.push({ seat: s, reason: 'absent', hours: h });
+      return true;
+    });
     const need = Math.max(policy.quorum, floor);
-    return { done: (seatsOk || adminOutside) && yes >= floor && no === 0, returned: no >= 1, need, yes, no, large_adjust: largeAdjust };
+    return { done: seatsOk && yes >= floor && no === 0, returned: no >= 1, need, yes, no, large_adjust: largeAdjust, ...(filled.length ? { filled } : {}) };
   }
   return { done: yes >= floor, returned: no >= 1 && yes === 0, need: floor, yes, no, large_adjust: largeAdjust };
 }
@@ -599,12 +668,12 @@ export const DECIDED_AS_VALUES = Object.freeze(['admin', 'advisor', 'lead', 'dep
 const DECIDED_AS_OF = Object.freeze({ lead: 'lead', deputy_approved: 'deputy', admin: 'admin', reviewer: 'member' });
 // هل يوقّع هذا الدور، وما حال الاعتماد بعد الأصوات. في مصدر program/default الحال هي approvalState حرفيًا.
 // في مصدر cohort: «المسؤول وحده» لا يقبل غير القائد (والمدير خارج السياسة، قرار 8)
-/** @param {any} policy @param {string | null | undefined} role @param {{ votes?: any[], largeAdjust?: boolean, reviewerKey?: boolean }} [ctx] */
-export function canSign(policy, role, { votes = [], largeAdjust = false, reviewerKey = false } = {}) {
+/** @param {any} policy @param {string | null | undefined} role @param {{ votes?: any[], largeAdjust?: boolean, reviewerKey?: boolean, timing?: any }} [ctx] */
+export function canSign(policy, role, { votes = [], largeAdjust = false, reviewerKey = false, timing = null } = {}) {
   let allowed = SIGNER_ROLES.includes(role) || (role === 'reviewer' && reviewerKey === true);
   const cohort = isTeamPolicy(policy);
   if (cohort && policy.signers === 'lead' && role !== 'lead' && role !== 'admin') allowed = false;
-  const state = cohort ? cohortApprovalState(votes, policy, largeAdjust) : approvalState(votes, policy?.final_eval ?? null, { largeAdjust });
+  const state = cohort ? cohortApprovalState(votes, policy, largeAdjust, timing) : approvalState(votes, policy?.final_eval ?? null, { largeAdjust });
   // decided_as: القيمة التي تُسجَّل لهذا الدور، من مفردات قيد القاعدة وحدها (null لمن لا يوقّع)
   const decided_as = allowed ? DECIDED_AS_OF[/** @type {keyof typeof DECIDED_AS_OF} */ (role)] : null;
   return { allowed, source: policy?.source || 'default', state, decided_as };

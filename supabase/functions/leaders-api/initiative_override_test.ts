@@ -82,7 +82,9 @@ Deno.test('الرفع يثبّت الاستثناء في اللقطة (source in
   const cp: any = await withNet(() => F.cohortPolicyFor({ id: P1, organization_id: null, is_demo: false }));
   assertEquals([cp.pending, cp.quorum], [false, 2]);
   assertEquals(await codeOf(withNet(() => F.save(ADMIN, { participant_id: P1, submit: true, adjust: { decision: { value: 'pass', reason: 'سبب كاف للقرار هنا' } } }))), 'ok');
-  assertEquals(w.tables.final_evaluations[0].snapshot.policy, { source: 'initiative', signers: 'all', quorum: 2 });
+  const { notified, absent_hours, ...pol } = w.tables.final_evaluations[0].snapshot.policy;
+  assertEquals(pol, { source: 'initiative', signers: 'all', quorum: 2 });
+  assertEquals([Object.keys(notified).length, absent_hours], [2, 168]);
   // تغيير الاستثناء بعد الرفع لا يغيّر التقييم المرفوع
   w.tables.capstones[0].approval_policy_override = { signers: 'any' };
   assertEquals(await codeOf(vote(w, LEAD)), 'ok');

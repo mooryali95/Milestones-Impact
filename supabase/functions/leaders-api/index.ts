@@ -192,6 +192,8 @@ const open: Record<string, (b: Body, ctx: any) => Promise<unknown>> = {
     // كل خطوة بحارسها: خطوة ترمي لا توقف ما بعدها (الملخص اليومي آخرها، فلا يتأخر ساعة بعطل في غيره)
     const sweeps = { ...(await E.sweepOffers(b).catch((e) => ({ offers_error: String(e?.message || e) }))),
       session_reminders: await V.sessionReminders().catch((e) => ({ error: String(e?.message || e) })), workshop_reminders: await V.workshopReminders().catch((e) => ({ error: String(e?.message || e) })),
+      // P-05: تذكير الموقّع الواحد قبل انقضاء مهلة غيابه بيومين (ساعيًا، فلا يفوت حده)
+      final_sign_reminders: await (await import('./final.ts')).finalSignReminders().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
       pay_reminders: await Y.payReminders().catch((e) => ({ sent: 0, error: String(e?.message || e) })),
       pay_expired: await Y.expireAbandoned().catch((e) => ({ expired: 0, error: String(e?.message || e) })),
       // تقييم 360: التذكير في أيامه المضبوطة، والإغلاق عند انقضاء النافذة وإبلاغ المستشار
