@@ -151,7 +151,7 @@ test('إلغاء حساب المنسق لا يُعلن إلا بعد أن يؤك
   await f.getByRole('button', { name: 'حفظ التعديلات' }).click();
   await expect(page.getByRole('status')).toHaveText('تم الحفظ، وأُلغي حساب المنسق');
   await expect(f).toBeHidden();
-  expect(calls.filter((c) => c.action === 'admin.coordinator-remove')).toHaveLength(2);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.coordinator-remove').length).toBe(2);
 });
 
 test('لوحة المنسق في الجهة: الصلاحيات والإيقاف والمعاينة', async ({ page }) => {

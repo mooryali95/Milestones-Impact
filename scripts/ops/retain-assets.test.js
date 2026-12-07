@@ -193,3 +193,41 @@ describe('ملفات السير', () => {
     expect(ownAssetsOf({ 'index.html': {}, 'version.json': {}, 'assets/index-B.js': {}, 'assets/Lab-A.js': {}, 'assets/x/y.js': {} })).toEqual(['Lab-A.js', 'index-B.js']);
   });
 });
+
+// الموقع الأم في فحص ما بعد الترقية (2026-12-07): ملفاته النصية حرفًا وصفحاته 200، فلا يمر بناء متأخر أو صفحة جديدة غائبة
+describe('verify-live: الموقع الأم', async () => {
+  const { checkHome, homeFiles, pageText, waitForHome, HOME } = await import('./verify-live.mjs');
+  const { createHash } = await import('node:crypto');
+  const sha = (t) => createHash('sha256').update(t).digest('hex');
+  const res = (status, body = '', type = 'text/html; charset=utf-8') => ({ status, ok: status === 200, headers: { get: (k) => (k === 'content-type' ? type : '') }, arrayBuffer: async () => new TextEncoder().encode(body).buffer });
+  const files = { exact: [{ path: '/a.css', sha: sha('x{}') }], pages: [{ path: '/', sha: sha(pageText('<html><p>a</p></html>')) }, { path: '/platforms/', sha: sha(pageText('<html><p>a</p></html>')) }] };
+  const PAGE = '<html><p>a</p><script>injected()</script>\n</html>';   // ما تحقنه Cloudflare لا يُعدّ اختلافًا
+
+  it('المجلد المودع: الصفحات بعناوينها العامة، وrobots.txt و404.html خارج المقارنة', () => {
+    const f = homeFiles('home');
+    const paths = f.pages.map((x) => x.path);
+    expect(paths).toContain('/');
+    expect(paths).toContain('/platforms/');
+    expect(paths).not.toContain('/404.html');
+    expect(f.exact.map((x) => x.path)).toContain('/sitemap.xml');
+    expect(f.exact.map((x) => x.path)).not.toContain('/robots.txt');
+    expect(f.exact.every((x) => /^[0-9a-f]{64}$/.test(x.sha))).toBe(true);
+  });
+
+  it('صفحة جديدة ما زالت 404 أو ملف بمحتوى الإصدار السابق: مشكلة تُسمّى', async () => {
+    const old = async (u) => (u.endsWith('/a.css') ? res(200, 'old{}', 'text/css') : u.endsWith('/platforms/') ? res(404) : res(200, PAGE));
+    expect(await checkHome(HOME, files, { fetchImpl: old })).toEqual(['/a.css: محتواه غير المودع', '/platforms/: HTTP 404']);
+    const stale = async (u) => (u.endsWith('/a.css') ? res(200, 'x{}', 'text/css') : res(200, '<html><p>b</p></html>'));
+    expect(await checkHome(HOME, files, { fetchImpl: stale })).toEqual(['/: محتواها غير المودع', '/platforms/: محتواها غير المودع']);
+  });
+
+  it('ينتظر حتى يصل البناء ثم ينجح، ويحمرّ إن انقضت المهلة', async () => {
+    let n = 0, t = 0;
+    const late = async (u) => (++n <= 3 ? res(404) : u.endsWith('/a.css') ? res(200, 'x{}', 'text/css') : res(200, PAGE));
+    const clock = { now: () => t, sleep: async (ms) => { t += ms; } };
+    expect((await waitForHome(HOME, files, { fetchImpl: late, ...clock, waitMs: 120_000 })).ok).toBe(true);
+    const never = await waitForHome(HOME, files, { fetchImpl: async () => res(404), ...clock, waitMs: 60_000 });
+    expect(never.ok).toBe(false);
+    expect(never.problems.length).toBe(3);
+  });
+});

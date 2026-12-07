@@ -99,6 +99,25 @@ Deno.test('step-up-totp: صف مربوط بهاش الجلسة صالح 5 دقا
   assert(tables.admin_audit_log.some((x) => x.meta.why === 'replay'));
 });
 
+Deno.test('step-up-totp بسر مشفر (totpSecret، ترحيل 20261207100100): السر المفكوك يُطابَق، وتعذر الفك يرد totp_unavailable لا no_totp', async () => {
+  const PLAIN = 'JBSWY3DPEHPK3PXP';
+  const enc = setup({ tables: { admin_users: [{ id: ADMIN, totp_enabled: true, totp_secret: null }] } });
+  const seen: string[] = [];
+  enc.d.matchTotp = async (s, code) => { seen.push(s); return code === '123456' ? 1000n : null; };
+  enc.d.totpSecret = async (uid, plain) => (uid === ADMIN && plain === null ? { state: 'ok', secret: PLAIN } : { state: 'none' });
+  assertEquals((await stepUp('step-up-totp', { purpose: 'agent_key', code: '123456' }, SESSION, enc.d)).status, 200);
+  assertEquals(seen, [PLAIN]);
+  const broken = setup({ tables: { admin_users: [{ id: ADMIN, totp_enabled: true, totp_secret: null }] } });
+  broken.d.totpSecret = async () => ({ state: 'error' });
+  const r = await stepUp('step-up-totp', { purpose: 'agent_key', code: '123456' }, SESSION, broken.d);
+  assertEquals([r.status, r.body.code], [503, 'totp_unavailable']);
+  assertEquals(broken.tables.admin_step_ups.length, 0);
+  // التطبيق المعطّل لا يُقرأ سره
+  const off = setup({ tables: { admin_users: [{ id: ADMIN, totp_enabled: false, totp_secret: null }] } });
+  off.d.totpSecret = async () => { throw new Error('لا يُستدعى'); };
+  assertEquals((await stepUp('step-up-totp', { purpose: 'agent_key', code: '123456' }, SESSION, off.d)).body.code, 'no_totp');
+});
+
 Deno.test('step-up-verify: مفتاح مدير آخر مرفوض، والتحدي لهذا المدير وحده، والنجاح يكتب صف passkey', async () => {
   const { tables, d } = setup();
   const opts = await stepUp('step-up-options', { purpose: 'agent_key' }, SESSION, d);

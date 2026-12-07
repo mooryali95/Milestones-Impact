@@ -124,7 +124,7 @@ test('رفض النقل يبقي الدفعة بلا حفظ ويقول لماذ�
   await form.getByRole('button', { name: 'حفظ', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: /إلغاء|تراجع/ }).click();
   await expect(form.getByRole('alert')).toContainText('لم يُؤكَّد نقل المشاركين');
-  expect(calls.filter((c) => c.action === 'admin.cohort-save').length).toBe(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-save').length).toBe(1);
 });
 
 test('إخفاء كاسر محفوظ قبل فتح النموذج لا يُنبَّه إليه بمنع الحفظ، وكسر جديد يُنبَّه إليه', async ({ page }) => {

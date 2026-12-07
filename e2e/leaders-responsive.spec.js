@@ -29,7 +29,8 @@ for (const [name, viewport, touch] of DEVICES) {
       const sizes = await navItems().evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return Math.round(Math.min(r.height, r.width)); }));
       expect(Math.min(...sizes), `أصغر هدف تنقل: ${sizes}`).toBeGreaterThanOrEqual(44);
       const who = page.locator('.topbar .who');
-      if (await who.count()) { const b = await who.first().boundingBox(); expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(44); }
+      await expect(who.first()).toBeVisible();
+      const b = await who.first().boundingBox(); expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(44);
     }
 
     await page.locator('[data-tour="nav-handbook"]').filter({ visible: true }).first().click();

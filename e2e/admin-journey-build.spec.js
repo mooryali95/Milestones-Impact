@@ -117,7 +117,7 @@ test('لوحة المفاتيح: «⋯» يفتح بالإدخال، والأس�
   expect(mv).toHaveLength(1);
   expect(mv[0]).toMatchObject({ id: 'r3', program_id: 'pa', stage_key: 'ojt', position: 1, expect_stage: 'training', expect_sort: 2, target_ids: ['r4'] });
   // المرحلتان وحدهما تُحدَّثان، بلا إعادة تحميل الكتالوج
-  expect(calls.filter((c) => c.action === 'admin.catalog')).toHaveLength(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.catalog').length).toBe(1);
   await expect(page.getByTestId('j-said')).toHaveText('نُقل إلى الموضع 1 في مرحلة التطبيق');
   await expect(page.locator('.la-stage-ed', { hasText: 'التطبيق' }).locator('#jreq-r3')).toBeVisible();
 });

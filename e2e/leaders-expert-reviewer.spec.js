@@ -101,7 +101,7 @@ test('من جمع الخدمتين: بعد التعهد يقرأ الكتاب، 
   await page.getByRole('button', { name: 'رجوع' }).first().click();
   await expect(page.getByText('جلساتك القادمة')).toBeVisible();
   await expect(page.locator('.xpp-book')).toBeVisible();
-  expect(calls.filter((a) => a === 'xp.dashboard').length).toBe(2);
+  await expect.poll(() => calls.filter((a) => a === 'xp.dashboard').length).toBe(2);
 });
 
 test('معتمد بلا خدمة: سطر يدله على الإدارة، بلا كتاب ولا أقسام الرحلة', async ({ page }) => {

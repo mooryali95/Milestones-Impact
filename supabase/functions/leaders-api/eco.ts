@@ -72,8 +72,8 @@ export async function leave(p: any) {
 // التذكرة عشوائية (32 بايت) عمرها 60 ثانية ولمرة واحدة، ولأداة بعينها. تُحفظ بصمتها وحدها، ونصها يذهب إلى صاحب الجلسة
 // ليحمله في جزء الرابط بعد # فلا يصل خادمًا ولا سجلًا. الاستحقاق يُحسب هنا من حالته في البرنامج وبوابة الأداة، لا من الطلب.
 const TICKET_FAIL: Record<string, [string, number]> = {
-  not_member: ['ادخل المنظومة أولًا', 403], disconnected: ['هذه الأداة غير موصولة بالمنظومة الآن', 409], no_sso: ['تُفتح هذه الأداة بدخولها المعتاد', 409],
-  not_entitled: ['هذه الأداة ليست مفتوحة لك بعد', 403], rate: ['محاولات كثيرة. انتظر قليلًا ثم حاول', 429],
+  not_member: ['ادخل المنظومة أولًا', 403], disconnected: ['هذه المنصة غير موصولة بالمنظومة الآن', 409], no_sso: ['تُفتح هذه الأداة بدخولها المعتاد', 409],
+  not_entitled: ['هذه المنصة ليست مفتوحة لك بعد', 403], rate: ['محاولات كثيرة. انتظر قليلًا ثم حاول', 429],
 };
 
 // تعذّر العبور يُكتب سطرًا في سجل الدالة بلا هوية (المرحلة 7، قرار المالك 2026-12-03): الخطوة والأداة والسبب وحدها.
@@ -117,11 +117,11 @@ async function issue(email: string, app: string, b: Body, eligible: () => Promis
 }
 
 export async function ticket(p: any, b: Body, hop: Set<string> = ECO_HOP) {
-  if (p?.is_demo || !p?.email) throw new Fail('الحساب التجريبي لا يعبر إلى الأدوات', 400, 'demo');
+  if (p?.is_demo || !p?.email) throw new Fail('الحساب التجريبي لا يعبر إلى المنصات', 400, 'demo');
   // شرط الانضمام نفسه (join): بريد موثق. تعديل البريد من الإدارة يصفّر توثيقه، فلا يعبر به أحد إلى أداة قبل أن يوثقه صاحبه
-  if (!p.email_verified_at) throw new Fail('وثّق بريدك أولًا ثم اعبر إلى الأداة', 403, 'unverified');
+  if (!p.email_verified_at) throw new Fail('وثّق بريدك أولًا ثم اعبر إلى المنصة', 403, 'unverified');
   const app = String(b.app || '');
-  if (!/^[a-z][a-z0-9_]{1,30}$/.test(app) || app === 'leaders') throw new Fail('أداة غير معروفة', 400, 'invalid');
+  if (!/^[a-z][a-z0-9_]{1,30}$/.test(app) || app === 'leaders') throw new Fail('منصة غير معروفة', 400, 'invalid');
   return issueTicket(p.email, app, b, () => eligibleNow(p), ['participant', p.id], { app }, hop);
 }
 
@@ -244,7 +244,7 @@ export async function toolTicket(b: Body, hop: Set<string> = ECO_HOP) {
   const u = await toolUser(b);
   if (!u) throw new Fail('سجّل الدخول أولًا', 401, 'eco_auth');
   const from = String(b.from), app = String(b.app || '');
-  if (!ECO_REDEEM[app] || app === from) throw new Fail('أداة غير معروفة', 400, 'invalid');
+  if (!ECO_REDEEM[app] || app === from) throw new Fail('منصة غير معروفة', 400, 'invalid');
   return issueTicket(u.email, app, b, async () => (await toolAccount(u.email)).eligible, ['system', u.email], { app, from }, hop);
 }
 

@@ -140,7 +140,7 @@ test('المرحلة 18 و22: Alt مع السهم على صف النشاط في 
   await page.getByRole('button', { name: 'إجراءات نشاط «خطة التطوير»' }).focus();
   await page.keyboard.press('Alt+ArrowDown');
   await expect.poll(() => calls.filter((c) => c.action === 'admin.requirement-move')).toHaveLength(1);
-  expect(calls.filter((c) => c.action === 'admin.reorder')).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.reorder').length).toBe(0);
   expect(calls.find((c) => c.action === 'admin.requirement-move')).toMatchObject({ id: 'r1', stage_key: 's1', position: 2 });
 });
 

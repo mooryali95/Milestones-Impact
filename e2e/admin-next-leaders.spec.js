@@ -376,7 +376,7 @@ test('الإجراءات الجماعية: تغيير الحالة بسبب مك
   await ask.getByRole('textbox').fill('مخالفة ميثاق البرنامج بعد تنبيهين مكتوبين');
   await ask.getByRole('button', { name: 'تأكيد' }).click();
   await expect.poll(() => calls.find((c) => c.action === 'admin.status')).toMatchObject({ participant_ids: ['p1', 'p2'], status: 'suspended', reason: 'مخالفة ميثاق البرنامج بعد تنبيهين مكتوبين' });
-  expect(calls.filter((c) => c.action === 'admin.status')).toHaveLength(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.status').length).toBe(1);
   // القائمة تُعاد بعد التغيير ويُلغى التحديد: ننتظر ذلك قبل تحديد جديد
   await expect(page.getByText('غُيّرت حالة 2')).toBeVisible();
   await expect(page.getByLabel('تحديد Omar Ali')).not.toBeChecked();

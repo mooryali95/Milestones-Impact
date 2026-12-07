@@ -135,7 +135,7 @@ test('الأرقام الأربعة من الصندوق والنظرة العا�
   await expect.poll(() => calls.filter((c) => c.action === 'admin.today').length).toBe(1);
   // ولا يتبعه طلب ثانٍ: المكتب يطلبه مرة واحدة حين يُفتح
   await page.waitForTimeout(800);
-  expect(calls.filter((c) => c.action === 'admin.today').length).toBe(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.today').length).toBe(1);
   const list = page.locator('.inbox .inbox-list li');
   await expect(list).toHaveCount(3);
   await n('late').click();
@@ -237,7 +237,7 @@ test('3ب: المصدر المتعذر سطر خافت بأسمائه وما ل�
   await page.evaluate(() => window.dispatchEvent(new Event('mi:pending')));
   await expect.poll(() => calls.filter((c) => c.action === 'admin.today').length).toBe(2);
   await page.waitForTimeout(800);
-  expect(calls.filter((c) => c.action === 'admin.today').length).toBe(2);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.today').length).toBe(2);
 });
 
 test('3ب: admin.today متعذر كله: سطر خافت يقول إنه لم يُقرأ، والمكتب قائم', async ({ page }) => {

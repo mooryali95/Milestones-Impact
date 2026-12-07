@@ -81,10 +81,9 @@ for (const width of [390, 1280]) {
         expect(labels).toEqual(heads);
         // الطيّة مسماة بعنوان الحقل، ومحتواها مخفي حتى يُطلب
         const g = page.locator('.mf details.mf-guide').first();
-        if (await g.count()) {
-          await expect.poll(async () => await g.locator('summary').textContent()).toContain(f0.label);
-          await expect(g.getByText('تجنّب:')).toBeHidden();
-        }
+        await expect(g).toBeAttached();
+        await expect.poll(async () => await g.locator('summary').textContent()).toContain(f0.label);
+        await expect(g.getByText('تجنّب:')).toBeHidden();
         // أهداف اللمس وأسماؤها
         const add = page.getByRole('button', { name: `أضف صفًا إلى: ${f0.label}` });
         const del = page.getByRole('button', { name: 'احذف الصف 2' }).first();

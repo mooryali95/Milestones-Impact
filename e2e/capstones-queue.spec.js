@@ -50,7 +50,7 @@ test('من القائمة: «3 من 12» وسياقها في الرابط، وJ/
   await expect.poll(() => page.url()).toContain('/p04?ctx=');
   await page.keyboard.press('k');
   await expect(at(page)).toContainText('3 من 12');
-  expect(calls.filter((c) => c.action === 'admin.capstones' && c.ids).length).toBe(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.capstones' && c.ids).length).toBe(1);
   await page.getByRole('button', { name: '→ القائمة' }).click();
   await expect(page.locator('tr[data-row="p03"]')).toBeVisible();
 });

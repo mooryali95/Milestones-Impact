@@ -485,10 +485,8 @@ for (const width of [1440, 390]) {
     if (SHOTS) { await next.evaluate((el) => el.scrollIntoView({ block: 'center' })); await app.screenshot({ path: `${SHOTS}/participant-next-session-${width}.png` }); }
     // وفي قائمة جلسات النشاط داخل مرحلته
     const list = app.locator('.act-session', { hasText: 'ورشة التفاوض' });
-    if (await list.count()) {
-      await expect(list.first()).toContainText('مع د. منى القحطاني');
-      if (SHOTS) { await list.first().evaluate((el) => el.scrollIntoView({ block: 'center' })); await app.screenshot({ path: `${SHOTS}/participant-stage-sessions-${width}.png` }); }
-    }
+    await expect(list.first()).toContainText('مع د. منى القحطاني');
+    if (SHOTS) { await list.first().evaluate((el) => el.scrollIntoView({ block: 'center' })); await app.screenshot({ path: `${SHOTS}/participant-stage-sessions-${width}.png` }); }
     await ctx.close();
   });
 }

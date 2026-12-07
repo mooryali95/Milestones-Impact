@@ -21,7 +21,7 @@ describe('SSPDF: خيار الحسابين', () => {
     const box = e.doc.querySelector('.eco-choice .eco-choice-box');
     expect([box.getAttribute('role'), box.getAttribute('aria-modal'), box.getAttribute('aria-labelledby'), box.getAttribute('aria-describedby')]).toEqual(['alertdialog', 'true', 'ecoChoiceTitle', 'ecoChoiceBody']);
     expect(e.doc.getElementById('ecoChoiceTitle').textContent).toBe('حسابان مختلفان');
-    expect([...e.doc.querySelectorAll('#ecoChoiceBody p')].map((n) => n.textContent)).toEqual(['هذه الأداة مفتوحة بحساب mine@x.sa', 'وجئت من المنظومة بحساب other@x.sa']);
+    expect([...e.doc.querySelectorAll('#ecoChoiceBody p')].map((n) => n.textContent)).toEqual(['هذه المنصة مفتوحة بحساب mine@x.sa', 'وجئت من المنظومة بحساب other@x.sa']);
     expect([...box.querySelectorAll('bdi')].map((b) => b.getAttribute('dir'))).toEqual(['ltr', 'ltr']);
     expect([...box.querySelectorAll('button')].map((b) => [b.type, b.textContent])).toEqual([['button', 'ابقَ في الحساب الحالي'], ['button', 'أكمل بحساب المصدر']]);
     expect(e.doc.activeElement.className).toBe('eco-choice-stay');

@@ -151,7 +151,7 @@ test('التبويب الثالث: صف لكل عضو بمرحلته وسبب ت
   await expect(box).not.toContainText('+966551112233');
   await shot(page, 'roster-1440');
   // قراءة واحدة بالإجراء القائم، ولا كتابة
-  expect(calls.filter((c) => c.action === 'admin.cohort-journey').length).toBe(1);
+  await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-journey').length).toBe(1);
   expect(calls.map((c) => c.action).filter((a) => !['admin.orgs', 'admin.participants', 'admin.programs', 'admin.cohort-journey', 'admin.pending', 'admin.features', 'admin.me', 'admin.inbox', 'admin.today'].includes(a) && /save|update|status|enroll|nudge|approve|delete/.test(a))).toEqual([]);
   // التحديث يفتح على التبويب نفسه
   await page.reload();

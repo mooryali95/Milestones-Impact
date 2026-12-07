@@ -320,7 +320,8 @@ test('القراءة فقط: لا سحب ولو فُتح وضع التحرير',
   await setup(page, 1440, 'viewer');
   const panel = await openJourney(page);
   const btn = panel.getByRole('button', { name: 'عدّل المدد' });
-  if (await btn.count()) await btn.click();
+  await expect(btn).toBeVisible();
+  await btn.click();
   await expect(panel.locator('.jt-grip')).toHaveCount(0);
   await expect(panel.locator('.jt-edge')).toHaveCount(0);
 });
