@@ -137,13 +137,16 @@ export const ECO_EXIT_MS = 160; // خروج اللوحة: خفوت وإزاحة 
 export const ECO_TEXT = {
   label: "منظومة Milestone Impact",
   here: ECO_NOTE.here,
-  pitch: "حسابك واحد في أدوات Milestone Impact كلها. ادخل المنظومة لتنتقل بينها بلا تسجيل دخول جديد.",
+  pitch: "حسابك واحد في منصات Milestone Impact كلها. ادخل المنظومة لتنتقل بينها بلا تسجيل دخول جديد.",
   join: "ادخل المنظومة",
   joining: "جارٍ الدخول",
   joinFail: "تعذّر الدخول إلى المنظومة الآن، حاول بعد قليل",
   crossing: "جارٍ العبور",
   who: "داخل بحساب",
+  all: "كل المنصات",
 };
+// صفحة المنصات العامة في الموقع الأم (المرحلة د): رابط عادي أسفل اللوحة، خارج قائمة العبور
+export const ECO_ALL_URL = "https://mi.sunkvalue.com/platforms/";
 
 // اللوحة شبكة من معيّنات الأدوات (قرار المالك 2026-12-03): عمودان حتى أربع أدوات وثلاثة من خمس، والحال بالشكل: المفتوحة معيّن
 // ممتلئ بلا سطر، والحالية بحافة مضيئة و«أنت هنا»، وغير المفتوحة معيّن مفرّغ وتحته جملة حالها. الجمل من ECO_NOTE وحده،
@@ -279,6 +282,10 @@ export function mountEcoHub(host, client, { setTimer = (f, ms) => setTimeout(f, 
     if (all.length >= ECO_WIDE_FROM) list.dataset.cols = "3";
     all.forEach((a, i) => list.appendChild(rowOf(a, i)));
     panel.appendChild(list);
+    const more = el(doc, "a", "eco-all", ECO_TEXT.all);
+    more.setAttribute("href", ECO_ALL_URL); more.setAttribute("target", "_blank"); more.setAttribute("rel", "noopener noreferrer");
+    more.addEventListener("click", () => close(false));
+    panel.appendChild(more);
   };
   // اللوحة تبقى كلها داخل الشاشة بهامش 16 من كل جهة، كما يفعل المخطِّط (place في src/ui/eco.js هناك): تُقاس بعد ظهورها
   // وتُزاح أفقيًّا بقدر ما خرج منها وحده. في الشاشة الواسعة لا إزاحة، فتبقى عند حافة المعيّن كما كانت.

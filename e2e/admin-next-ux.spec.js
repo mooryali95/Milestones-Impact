@@ -81,8 +81,8 @@ test('العدّاد يحمرّ حين يتأخر بند عن مهلته، و«9
   await expect(ctx).toHaveAttribute('aria-label', '127 أو أكثر بانتظارك');
   // طلب واحد لـ admin.inbox يرسم الصندوق والعدّادات معًا، ولا طلب لمصادر العدّ القديمة
   await expect(page.locator('#inbox-h')).toBeVisible();
-  expect(calls.filter((a) => a === 'admin.inbox')).toHaveLength(1);
-  expect(calls.filter((a) => a === 'admin.submissions' || a === 'admin.capstones')).toHaveLength(0);
+  await expect.poll(() => calls.filter((a) => a === 'admin.inbox').length).toBe(1);
+  await expect.poll(() => calls.filter((a) => a === 'admin.submissions' || a === 'admin.capstones').length).toBe(0);
 });
 
 test('عدّاد أحمر بوصف مسموع لما تأخر عن مهلته', async ({ page }) => {

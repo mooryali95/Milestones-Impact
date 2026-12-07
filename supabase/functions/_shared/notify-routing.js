@@ -117,6 +117,8 @@ export const EVENTS = [
   ev('mail_quota_70', 'ops', 'important', 'تجاوز البريد 70% من حصة اليوم'),
   ev('mail_queue_stuck', 'ops', 'important', 'رسائل عالقة في طابور البريد'),
   ev('mail_queue_carryover', 'ops', 'important', 'رسائل مرحلة إلى الغد بالحصة'),
+  ev('edge_cap', 'ops', 'important', 'جامع الزيارات أسقط زيارات فوق سقف الدقيقة'),
+  ev('edge_cap_day', 'ops', 'important', 'جامع الزيارات بلغ سقف اليوم'),
   ev('booking_not_eligible', 'ops', 'important', 'حجز من غير مؤهل', { digest: true, screen: '#/leaders/overview' }),
   ev('seat_check_unavailable', 'ops', 'important', 'تعذر فحص المقاعد'),
   ev('leaders-hooks', 'ops', 'important', 'خطأ في خطاف الحجوزات'),

@@ -177,7 +177,8 @@ for (const width of [390, 1440]) {
       await pop.reload();
       await expect(bar).toBeVisible();
       const hide = tour.getByRole('button', { name: 'إخفاء' });
-      if (await hide.count()) await hide.click();
+      await expect(hide).toBeVisible();
+      await hide.click();
       await expect(bar.getByTestId('demo-badge')).toHaveText('حساب تجريبي');
       await expect(bar.getByTestId('demo-cohort')).toHaveText(`دفعة «${COHORT_NAME}»`);
       await expect(bar).toContainText('ما تفعله هنا لا يُحسب.');
@@ -299,7 +300,7 @@ for (const width of [390, 1440]) {
       await openCohortPage(page, C1, 'viewer');
       await expect(page.getByText('كل ما يخص الدفعة')).toBeVisible();
       await expect(page.getByTestId('cohort-demo')).toHaveCount(0);
-      expect(be.s.calls.filter((c) => c.action === 'admin.demo-cohort').length).toBe(before);
+      await expect.poll(() => be.s.calls.filter((c) => c.action === 'admin.demo-cohort').length).toBe(before);
     });
   });
 }

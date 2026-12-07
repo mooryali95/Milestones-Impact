@@ -233,7 +233,7 @@ test('القياس البعدي: إلغاء المقيّم بتأكيد، وال
   await expect(ask).toContainText('يتوقف الرابط');
   await page.keyboard.press('Escape');
   await expect(ask).toHaveCount(0);
-  expect(calls.filter((c) => c.action === 'rater.revoke')).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => c.action === 'rater.revoke').length).toBe(0);
   await list.locator('li', { hasText: 'خالد' }).getByRole('button', { name: 'إلغاء' }).click();
   await ask.getByRole('button', { name: 'ألغِ الدعوة' }).click();
   await expect(list.locator('li', { hasText: 'خالد' })).toHaveCount(0);
@@ -259,7 +259,7 @@ test('طلب التوجيه لا يُغلق بلا تأكيد', async ({ page })
   const ask = page.getByRole('alertdialog');
   await expect(ask).toContainText('لا يُعاد فتحه');
   await ask.getByRole('button', { name: 'تراجع' }).click();
-  expect(calls.filter((c) => c.action === 'peer.close')).toHaveLength(0);
+  await expect.poll(() => calls.filter((c) => c.action === 'peer.close').length).toBe(0);
   await close.click();
   await ask.getByRole('button', { name: 'أغلق الطلب' }).click();
   await expect.poll(() => calls.filter((c) => c.action === 'peer.close').length).toBe(1);

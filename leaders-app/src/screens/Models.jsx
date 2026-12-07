@@ -439,6 +439,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
   const answersRef = useRef({});
   const baseRef = useRef(null);
   const autoRef = useRef(false);
+  const submittingRef = useRef(false);
   const backupKey = owner ? `model:${owner}:${id}` : null;
   const modelIdRef = useRef(null);
   const [saver] = useState(() => createAutosave({
@@ -595,11 +596,14 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
       if (h.length) { setHints(h); return; }
     }
     setHints(null);
+    // حارس فوري: busy حالة لا تمنع نقرة ثانية قبل إعادة الرسم، فيُرسل التقديم مرتين
+    if (submit && submittingRef.current) return;
+    if (submit) submittingRef.current = true;
     setBusy(submit ? 'submit' : 'save'); setMsg(null);
     // «احفظ الآن» بمسار الحفظ التلقائي نفسه (طلب واحد في الطريق، أحدث نسخة). والتقديم ينتظر الحفظ الجاري ويوقف الجدولة
     // حتى يرد، فلا يصل حفظ مسودة أقدم بعده
     let r;
-    if (submit) r = await saver.exclusive(() => call('models.save', { id: m.id, answers: answersRef.current, submit: true }));
+    if (submit) { try { r = await saver.exclusive(() => call('models.save', { id: m.id, answers: answersRef.current, submit: true })); } finally { submittingRef.current = false; } }
     else r = (await saver.flush({ force: true })) ? { success: true } : (saver.lastError() || { success: false });
     setBusy('');
     if (!r.success) return setMsg({ err: r.message || 'تعذّر الحفظ، حاول مرة أخرى' });
