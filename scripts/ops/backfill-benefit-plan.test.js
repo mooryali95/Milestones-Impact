@@ -64,6 +64,14 @@ describe('--quiet مقصور على --dry-run', () => {
       expect(r.stderr).toContain('--quiet');
     }
   });
+  // يبلغ قراءة القاعدة ويُفشلها (عنوان لا يرد بأسرار وهمية): must() في core.ts يطبع كائن الخطأ قبل الرمي، فلا يُطبع منه شيء
+  it.skipIf(!has)('فشل قراءة القاعدة في --quiet يطبع «فشلت التعبئة» وحدها', () => {
+    const r = spawnSync(deno, ['run', '--allow-env', '--allow-read', '--allow-net', '../../scripts/backfill-benefit-plan.ts', '--dry-run', '--quiet'],
+      { cwd: join(root, 'supabase/functions'), env: { ...process.env, DENO_NO_PACKAGE_JSON: '1', SUPABASE_URL: 'http://127.0.0.1:9', SUPABASE_SERVICE_ROLE_KEY: 'dummy-key', LEADERS_TOKEN_PEPPER: 'dummy-pepper' }, encoding: 'utf8', timeout: 60000 });
+    expect(r.status).toBe(1);
+    expect(r.stderr.trim()).toBe('فشلت التعبئة');
+    expect(r.stdout.trim()).toBe('');
+  });
   it.skipIf(!has)('فشل التحميل في --quiet يطبع «فشلت التعبئة» وحدها بلا أثر خطأ', () => {
     const r = run('--dry-run', '--quiet');
     expect(r.status).toBe(1);

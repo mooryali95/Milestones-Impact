@@ -21,14 +21,19 @@ if (!dry && !args.has('--confirm')) {
 }
 const LIMIT = 500;
 if (quiet) {
+  // السجل علني: يُكتم كل ما يطبعه ما يُحمَّل بعدها (must() في core.ts يطبع كائن خطأ القاعدة قبل الرمي)،
+  // ولا يُطبع إلا بالمرجعين المحفوظين هنا
+  const out = console.log.bind(console), err = console.error.bind(console);
+  const mute = () => {};
+  Object.assign(console, { log: mute, info: mute, warn: mute, error: mute, debug: mute, trace: mute });
   try {
     const T = await import('../supabase/functions/leaders-api/tracking.ts');
     const { quietReport } = await import('./backfill-benefit-plan-output.js');
     const r: any = await T.pinBenefitPlans({ dry: true, limit: LIMIT });
-    for (const line of quietReport(r, LIMIT)) console.log(line);
+    for (const line of quietReport(r, LIMIT)) out(line);
     Deno.exit(0);
   } catch {
-    console.error('فشلت التعبئة');
+    err('فشلت التعبئة');
     Deno.exit(1);
   }
 }
