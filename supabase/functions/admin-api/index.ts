@@ -868,7 +868,22 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       const { data, error } = await sb.rpc("eco_admin_overview");
       if (error) return json({ success: true, ready: false, people: [], sspdf: null });
       await audit("eco-overview");
-      return json({ success: true, ready: true, people: data?.people || [], sspdf: data?.sspdf || null });
+      // عدادات العبور (السبرنت 1، F1): من سطور سجل التدقيق القائمة (eco.ticket وeco.redeem) في آخر 30 يومًا، أعداد لكل منصة وحدها.
+      // لا بريد ولا معرّف يخرج من هنا. تعذّر القراءة يعيد null فلا يظهر القسم، ولا يتعطل التبويب
+      let crossings: Record<string, { issued: number; done: number }> | null = null;
+      const since = new Date(Date.now() - 30 * 864e5).toISOString();
+      const { data: hops, error: he } = await sb.schema("leaders").from("audit_log").select("action, app:after->>app")
+        .in("action", ["eco.ticket", "eco.redeem"]).gte("created_at", since).limit(10000);
+      if (!he) {
+        crossings = {};
+        for (const h of (hops || []) as any[]) {
+          const k = String(h.app || "");
+          if (!/^[a-z]{2,20}$/.test(k)) continue;
+          const c = (crossings[k] ||= { issued: 0, done: 0 });
+          if (h.action === "eco.ticket") c.issued += 1; else c.done += 1;
+        }
+      }
+      return json({ success: true, ready: true, people: data?.people || [], sspdf: data?.sspdf || null, crossings });
     }
     // سجل منتجات المنظومة ووصل كل منها أو فصله (ترحيل 20261201520000). القراءة بـECO:read، والتغيير بـECO:manage (المدير العام يملكهما).
     // الفصل يوقف ظهور المنتج وعبوره ولا يحذف حسابًا ولا رابطًا، ومصدر الهوية لا يُفصل. كل تغيير في سجل التدقيق

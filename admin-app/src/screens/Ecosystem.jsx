@@ -8,7 +8,7 @@ import { PageHeader } from '../PageHeader.jsx';
 import { call } from '../api.js';
 import { dateOnly } from '../dates.js';
 import { Empty, LoadError, NoMatch, SkeletonRows } from '../ui.jsx';
-import { APPS, APP_AR, GATE_AR, GRANT_SOURCE_AR, REQ_STATUS_AR, VIA_AR, VIEWS, canDisconnect, eligible, emailOk, filterPeople, grantable, isMember, linksAr, origin, pendingOf, presence, suggestLimit, summarize, usageAr } from '../ecosystem.js';
+import { APPS, APP_AR, GATE_AR, GRANT_SOURCE_AR, REQ_STATUS_AR, VIA_AR, VIEWS, canDisconnect, crossingRows, eligible, emailOk, filterPeople, grantable, isMember, linksAr, origin, pendingOf, presence, suggestLimit, summarize, usageAr } from '../ecosystem.js';
 import '../ecosystem.css';
 
 const COLS = 7;
@@ -199,6 +199,7 @@ export default function Ecosystem() {
   const sum = useMemo(() => summarize(people, d?.sspdf), [people, d]);
   const rows = useMemo(() => filterPeople(people, { q, app, view }), [people, q, app, view]);
   const filtered = !!(q || app || view !== 'all');
+  const hops = useMemo(() => crossingRows(d?.crossings), [d]);
 
   return (
     <div className="dash-body">
@@ -215,6 +216,15 @@ export default function Ecosystem() {
           <Fact n={sum.entitled} label="مستحقون للمنصات" />
         </ul>
       </section>
+
+      {hops && (
+        <section className="eco-list" aria-label="العبور بين المنصات">
+          <h2 className="eco-h">العبور في آخر 30 يومًا</h2>
+          {hops.length
+            ? <ul className="eco-facts">{hops.map((h) => <Fact key={h.key} n={`${h.done} / ${h.issued}`} label={`${h.label}: اكتمل من صدر${h.open ? `، ولم يكتمل ${h.open}` : ''}`} />)}</ul>
+            : <p className="la-muted">لا عبور بعد.</p>}
+        </section>
+      )}
 
       <Upgrades />
       <Grants />

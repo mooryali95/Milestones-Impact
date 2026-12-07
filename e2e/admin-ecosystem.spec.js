@@ -28,7 +28,9 @@ async function open(page, reply) {
 const fact = (page, label) => page.locator('.eco-facts li', { hasText: label }).locator('b');
 
 test('المنظومة آخر تبويب، وتعرض الأشخاص وأين هم ومن أين أتوا', async ({ page }) => {
-  await open(page, { success: true, ready: true, people: PEOPLE, sspdf: { projects: 2, members: 2, linked: 1 } });
+  await open(page, { success: true, ready: true, people: PEOPLE, sspdf: { projects: 2, members: 2, linked: 1 }, crossings: { planner: { issued: 4, done: 3 } } });
+  // عدادات العبور: ما اكتمل من ما صدر لكل منصة، بلا هوية
+  await expect(page.getByRole('region', { name: 'العبور بين المنصات' }).locator('li')).toHaveText(['3 / 4المخطِّط: اكتمل من صدر، ولم يكتمل 1']);
   await expect(page.locator('.ctx-bar .ctx-tab').last()).toHaveText(/المنظومة/);
   await expect(page.locator('.ctx-tab[data-ctx="ecosystem"]')).toHaveAttribute('aria-current', 'page');
   await expect(fact(page, 'أشخاص في المنصات')).toHaveText('3');

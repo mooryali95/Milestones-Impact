@@ -96,3 +96,18 @@ describe('منح الأدوات', () => {
     for (const bad of ['', 'a@x', 'a b@x.sa', '@x.sa', null]) expect(emailOk(bad)).toBe(false);
   });
 });
+
+describe('عدادات العبور', async () => {
+  const { crossingRows } = await import('./ecosystem.js');
+  it('لكل منصة ما صدر وما اكتمل وما لم يكتمل، بترتيب المنصات، وغير المعروف يُهمل', () => {
+    expect(crossingRows({ sspdf: { issued: 3, done: 2 }, planner: { issued: 5, done: 5 }, zzz: { issued: 9, done: 9 } })).toEqual([
+      { key: 'planner', label: 'المخطِّط', issued: 5, done: 5, open: 0 },
+      { key: 'sspdf', label: 'SSPDF', issued: 3, done: 2, open: 1 },
+    ]);
+  });
+  it('المكتمل لا يزيد على الصادر، وبلا بيانات لا قسم، وبلا عبور قائمة فارغة', () => {
+    expect(crossingRows({ planner: { issued: 1, done: 4 } })[0]).toMatchObject({ done: 1, open: 0 });
+    expect(crossingRows(null)).toBe(null);
+    expect(crossingRows({})).toEqual([]);
+  });
+});
