@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261207120000_leaders_certificate_decision_pass_floor
+-- as-of migration: 20261207130000_leaders_capstone_second_opinion_floor_trigger
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -435,7 +435,7 @@ create table if not exists leaders.capstone_second_opinions (
   closed_at timestamp with time zone,
   constraint capstone_second_opinions_outcome_check CHECK (((outcome IS NULL) OR (outcome = ANY (ARRAY['keep'::text, 'adjust'::text])))),
   constraint capstone_second_opinions_status_check CHECK ((status = ANY (ARRAY['open'::text, 'submitted'::text, 'decided'::text, 'cancelled'::text]))),
-  constraint capstone_second_opinions_triggers_check CHECK (((cardinality(triggers) >= 1) AND (triggers <@ ARRAY['ai_gap'::text, 'borderline'::text, 'appeal'::text]))),
+  constraint capstone_second_opinions_triggers_check CHECK (((cardinality(triggers) >= 1) AND (triggers <@ ARRAY['ai_gap'::text, 'borderline'::text, 'appeal'::text, 'floor'::text]))),
   constraint capstone_second_opinions_pkey PRIMARY KEY (id)
 );
 

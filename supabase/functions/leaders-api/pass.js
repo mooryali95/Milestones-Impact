@@ -94,6 +94,15 @@ export function docPasses({ score = null, threshold, floor = false, min_level = 
   return { score: s, ok: s != null && s >= threshold && !floorHit, floor_hit: floorHit };
 }
 
+/** الرسوب بحد المعيار وحده (P-04، م8): محفز floor للرأي الثاني. من docPasses وminLevelOf نفسيهما، فالدرجة مقرّبة (T-34)
+ * والعتبة كما في passOutcome، فلا يُعرَّف الحد في موضع ثانٍ. floor: الحد نافذ في إعداد الدفعة (cfg.pass_floor)
+ * @param {{ score?: unknown, threshold?: unknown, floor?: boolean, scores?: any, criteria?: { key: string, title: string }[] }} x */
+export function floorOnlyFail({ score = null, threshold = null, floor = false, scores = null, criteria = [] } = {}) {
+  if (floor !== true) return false;
+  const t = Number.isFinite(num(threshold)) ? Math.max(0, Math.min(100, Math.round(num(threshold)))) : DOC_THRESHOLD_DEFAULT;
+  return docPasses({ score, threshold: t, floor: true, min_level: minLevelOf(scores, criteria).min_level }).floor_hit;
+}
+
 /** مدة الدفعة بالأيام شاملة يومي البدء والنهاية، أو null بلا تاريخين */
 export function cohortDays(cohort) {
   const s = dayOf(cohort?.starts_on), e = dayOf(cohort?.ends_on);

@@ -155,11 +155,11 @@ describe('سجل القرار: pass_floor متحمّل لغياب العمود',
   });
 });
 
-describe('م1: محفز الرأي الثاني ليس في هذا الطلب', () => {
-  it('لا floor في المحفزات ولا شرط حد خارج pass.js', () => {
-    expect(SECOND_TRIGGERS).toEqual(['ai_gap', 'borderline', 'appeal']);
-    for (const f of ['capstone.ts', 'capstone-second.ts', 'capstone-second.js', 'final.ts', 'participant.ts', 'programs.ts']) {
-      expect(api(f)).not.toMatch(/min_level\s*===\s*1|floorOnly/);
+describe('م1: محفز floor من pass.js وحدها', () => {
+  it('floor في المحفزات، ولا شرط حد مكرر خارج pass.js (سلوكه في pass-floor-trigger.test.js)', () => {
+    expect(SECOND_TRIGGERS).toContain('floor');
+    for (const f of ['capstone.ts', 'capstone-second.ts', 'capstone-second.js', 'capstone-second-floor.js', 'final.ts', 'participant.ts', 'programs.ts', 'pass-settings.js']) {
+      expect(api(f)).not.toMatch(/min_level\s*===\s*1|min_level\s*==\s*1|floor_hit\s*=/);
     }
   });
 });
