@@ -119,11 +119,11 @@ export async function secondPanelFor(p: any, c: any, cfg: any) {
     // العلامة المعلقة تُبقي وثيقة مقبولة وحدها؛ على غيرها (معتمدة أو معادة) أثر قديم لا يُقرر فيه
     const pending = mark?.status === 'pending' && c?.status === 'accepted';
     const scored = ['accepted', 'approved'].includes(String(c?.status || ''));
+    const floorMark = mark?.status === 'pending' && (mark.triggers || []).includes('floor') && scored;
     const triggers = ordered([...(pending || floorMark ? mark.triggers || [] : []), ...(on && appealOpen && scored ? ['appeal'] : [])]);
     // المعلقة تُقرر ويُطلب لها رأي ولو أُطفئ المفتاح بعدها، فلا تبقى معلقة؛ والتظلم يؤهل والمفتاح مفعّل وحده
     // محفز حد المعيار (P-04، م8) ملزم حيث القاعدة نافذة ولو أُطفئ المفتاح: العلامة المعلقة تؤهل أصلًا، ويُكتب صراحة.
     // وعلامة floor بعد إعادة تقييم وثيقة معتمدة (قبول تحديث جوهري) تؤهل الإسناد وحده، فالقرار للوثيقة المقبولة وحدها
-    const floorMark = mark?.status === 'pending' && (mark.triggers || []).includes('floor') && scored;
     const eligible = pending || floorMark || (on && appealOpen && scored);
     const live = (rows || []).find((r) => LIVE_STATUSES.includes(r.status)) || null;
     const last = (rows || [])[0] || null;
