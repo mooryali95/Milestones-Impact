@@ -272,6 +272,7 @@ export const MIGRATIONS = [
   '20261206150000_site_analytics_edge_cap',
   '20261207100000_site_analytics_crawl_daily',
   '20261207100100_admin_totp_secret_vault',
+  '20261207110000_leaders_panel_rows_append_only',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -451,4 +452,5 @@ export const MIGRATION_GATES = {
   '20261206150000_site_analytics_edge_cap': ["tolerant", "حارس قاعدة وجدول عدّاد جديد؛ العامل لا يتغير عقده (الصف المرفوض يُسقط بصمت كما في الحارس القديم)"],
   '20261207100000_site_analytics_crawl_daily': ["tolerant", "جدول ودالتان جديدتان لا يقرؤهما الكود القائم؛ admin.visits يتجاهل غياب analytics_crawl_report (crawl: null)، وسير crawl-daily يفشل وحده بلا أثر حتى يُطبق"],
   '20261207100100_admin_totp_secret_vault': ["tolerant", "admin-api يقرأ سر تطبيق المصادقة ويكتبه عبر totp_secret_get وtotp_secret_set، وإن لم توجدا"],
+  '20261207110000_leaders_panel_rows_append_only': ["tolerant", "الدالة لا تحذف صف لجنة أبدًا (حذفها الوحيد صف رأي ثانٍ في capstone-second.ts:286)، فتعمل قبل الترحيل وبعده"],
 };

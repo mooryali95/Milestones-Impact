@@ -22,14 +22,14 @@ Deno.test('participant: provisional hidden until 72h, then score + summary only'
   const rows = [judge('e1', 80), judge('e2', 84), close(82, new Date(now + 10 * H).toISOString()), summary];
   assertEquals(participantPanelView(rows, true, now), { state: 'pending' });
   const v = participantPanelView(rows, true, now + 11 * H);
-  assertEquals(v, { state: 'closed', score: 82, summary: 'مبادرة متينة' });
+  assertEquals(v, { state: 'closed', advisory: true, score: 82, summary: 'مبادرة متينة' });
   assert(!LEAK.test(JSON.stringify(v)));
 });
 
 Deno.test('participant: override wins; routed close (no score) falls back to existing view', () => {
   const o = { id: 'o', kind: 'panel', decision: 'override', author: 'admin@x.sa', version_id: V, score: 70, meta: { reason: 'سبب طويل كاف' }, created_at: '2026-12-04T00:00:00Z' };
   const v = participantPanelView([judge('e1', 80), close(82, null), o], true);
-  assertEquals(v, { state: 'closed', score: 70, summary: null });
+  assertEquals(v, { state: 'closed', advisory: true, score: 70, summary: null });
   assertEquals(participantPanelView([close(null, null)], true), null);
 });
 

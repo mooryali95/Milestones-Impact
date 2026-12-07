@@ -141,8 +141,8 @@ export function itemView(x) {
   const preview = aggregate(linked, rubric || [], { n_assigned: (assignments || []).filter((a) => a.status !== 'released' || a.assessment_id).length, per_initiative: per });
   return {
     state: itemState(assignments, rows, now), judges,
-    result: close ? { score: close.score, ...(close.meta || {}), at: close.created_at, published: !!panelCurrent([close], now) } : null,
-    override: override ? { score: override.score, reason: override.meta?.reason || override.note || null, by: override.author || null, at: override.created_at } : null,
+    result: close ? { advisory: true, score: close.score, ...(close.meta || {}), at: close.created_at, published: !!panelCurrent([close], now) } : null,
+    override: override ? { advisory: true, score: override.score, reason: override.meta?.reason || override.note || null, by: override.author || null, at: override.created_at } : null,
     preview: close ? null : preview,
   };
 }
