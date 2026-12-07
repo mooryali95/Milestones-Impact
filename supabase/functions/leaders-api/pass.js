@@ -12,7 +12,7 @@
 // (تقييم مرفوع أو معتمد بلقطته) لا يُعاد حسابها أبدًا.
 
 import { countedItems } from './optional.js';
-import { DOC_RETURNED_AR, fmtPct, PROGRESS_TERMS_AR, TERMS } from './labels.js';
+import { DOC_RETURNED_AR, fmtPct, PASS_FLOOR_AR, PASS_FLOOR_RULE_AR, PROGRESS_TERMS_AR, TERMS } from './labels.js';
 
 // قرارا الاجتياز في التقييم الختامي: المصدر الواحد للقائمة (final.js يعيد تصديرها)
 export const PASSING = Object.freeze(['pass', 'pass_notes']);
@@ -53,6 +53,47 @@ export function passFormulaOf(cohort) {
   return !cohort?.is_default && s && s >= PASS_V2_FROM ? PASS_FORMULA.combined : PASS_FORMULA.legacy;
 }
 
+// ── حد المعيار (P-04): لا اجتياز بالوثيقة مع مستوى 1 من 4 في أي معيار من القرار الرسمي ──
+// علم داخل الصيغة المركّبة للدفعات اللاحقة وحدها. يُشحن مطفأً: تاريخ التفعيل محجوز للمالك، فلا تلتقطه أي دفعة ما بقي null.
+// الحد ثابت عند المستوى الأول (قرار منهجي لا إعداد)
+/** @type {string|null} */
+export const PASS_FLOOR_FROM = null;
+// (د) حارس التفعيل: لا يلتقط أي تاريخ دفعةً بدأت قبل دمج القاعدة، ولو ضُبط PASS_FLOOR_FROM قبله
+export const PASS_FLOOR_EARLIEST = '2026-12-08';
+/** هل حد المعيار نافذ في دفعة. الإطفاء الصريح (delivery.pass.floor = false) يغلب، والتفعيل بالتاريخ وحده
+ * @param {any} cohort @param {string|null} [from] للاختبار وحده؛ الافتراض PASS_FLOOR_FROM */
+export function passFloorOf(cohort, from = PASS_FLOOR_FROM) {
+  if (!cohort || cohort.is_default || passFormulaOf(cohort) !== PASS_FORMULA.combined) return false;
+  if (cohort?.delivery?.pass?.floor === false) return false;
+  const f = dayOf(from), s = dayOf(cohort.starts_on);
+  return !!f && !!s && s >= f && s >= PASS_FLOOR_EARLIEST;
+}
+
+/** أدنى مستوى في درجات معايير بقائمة معايير نافذة (منطق خالص، capstone.js rubricMinLevel تمرر إليه rubricOf(def)).
+ * null بلا معايير أو بمفتاح ناقص أو خارج 1..4 @param {any} scores @param {{ key: string, title: string }[]} criteria
+ * @returns {{ min_level: number|null, floor: { key: string, title: string }[] }} */
+export function minLevelOf(scores, criteria) {
+  const list = Array.isArray(criteria) ? criteria : [];
+  if (!list.length) return { min_level: null, floor: [] };
+  let min = 4;
+  const floor = [];
+  for (const r of list) {
+    const s = Math.round(Number(scores?.[r.key]));
+    if (!(s >= 1 && s <= 4)) return { min_level: null, floor: [] };
+    if (s < min) min = s;
+    if (s === 1) floor.push({ key: r.key, title: r.title });
+  }
+  return { min_level: min, floor };
+}
+
+/** «الوثيقة اجتازت»: المصدر الواحد لـpassOutcome وreviewRights. الدرجة مقرّبة إلى عدد صحيح قبل المقارنة بالعتبة (T-34)،
+ * وحد المعيار حين يكون نافذًا (floor) وأدنى مستوى 1 @param {{ score?: unknown, threshold: number, floor?: boolean, min_level?: unknown }} x */
+export function docPasses({ score = null, threshold, floor = false, min_level = null }) {
+  const s = score == null || score === '' || !Number.isFinite(Number(score)) ? null : Math.round(Number(score));
+  const floorHit = floor === true && s != null && s >= threshold && num(min_level) === 1;
+  return { score: s, ok: s != null && s >= threshold && !floorHit, floor_hit: floorHit };
+}
+
 /** مدة الدفعة بالأيام شاملة يومي البدء والنهاية، أو null بلا تاريخين */
 export function cohortDays(cohort) {
   const s = dayOf(cohort?.starts_on), e = dayOf(cohort?.ends_on);
@@ -80,8 +121,10 @@ export function trainingFacts(journey) {
 
 /**
  * نتيجة الاجتياز: التعريف الواحد. لا يكتب شيئًا.
- * facts: { formula, training: { completed, count?, total? }, document: { enabled, status, score, threshold }, final: صف التقييم أو { decision, status }, days }
- * @returns {{ passed: boolean, formula: number, basis: 'final'|'document'|'final_alt', reasons: string[], document: { score: number|null, threshold: number, ok: boolean }|null }}
+ * facts: { formula, training: { completed, count?, total? }, document: { enabled, status, score, threshold, floor?, min_level?, floor_titles? }, final: صف التقييم أو { decision, status }, days }
+ * document.floor: حد المعيار نافذ (passFloorOf)، وmin_level وfloor_titles من capstones.scores بالقرار الرسمي (capstone.js rubricMinLevel).
+ * الحد في أساس «الوثيقة» وحده: الصيغة 1 وfinal_alt مستثناتان لأن الوثيقة فيهما ليست أساس الاجتياز. وmin_level = null لا يُحكم فيه بالحد
+ * @returns {{ passed: boolean, formula: number, basis: 'final'|'document'|'final_alt', reasons: string[], floor?: boolean, document: { score: number|null, threshold: number, ok: boolean, floor_hit?: boolean }|null }}
  */
 export function passOutcome(facts = {}) {
   const formula = facts.formula === PASS_FORMULA.combined ? PASS_FORMULA.combined : PASS_FORMULA.legacy;
@@ -98,17 +141,19 @@ export function passOutcome(facts = {}) {
   else reasons.push(tr.total ? `لم يتم أيام التدريب (${tr.count || 0} من ${tr.total})` : 'لم يتم أيام التدريب');
   const threshold = Number.isFinite(num(doc.threshold)) ? Math.max(0, Math.min(100, Math.round(num(doc.threshold)))) : DOC_THRESHOLD_DEFAULT;
   const scored = ['accepted', 'approved'].includes(String(doc.status || '')) && doc.score != null && Number.isFinite(Number(doc.score));
-  const score = scored ? Math.round(Number(doc.score)) : null;
-  const docOk = score != null && score >= threshold;
+  const floor = basis === 'document' && doc.floor === true;
+  const dp = docPasses({ score: scored ? doc.score : null, threshold, floor, min_level: doc.min_level });
+  const score = dp.score, floorHit = dp.floor_hit, docOk = dp.ok;
   let second;
   if (basis === 'document') {
     second = docOk;
-    reasons.push(score == null ? 'لم تُسجَّل درجة الوثيقة بعد' : `${docScoreLineAr(score)} ${docOk ? 'تبلغ' : 'دون'} عتبة ${threshold}`);
+    reasons.push(score == null ? 'لم تُسجَّل درجة الوثيقة بعد' : `${docScoreLineAr(score)} ${score >= threshold ? 'تبلغ' : 'دون'} عتبة ${threshold}`);
+    if (floorHit) reasons.push(PASS_FLOOR_AR(Array.isArray(doc.floor_titles) ? doc.floor_titles : []));
   } else {
     second = finOk;
     reasons.push(`${basis === 'final_alt' ? 'الدفعة أقصر من ثلاثة أسابيع أو بلا وثيقة، فيحل التقييم الختامي محلها: ' : ''}${finOk ? 'اعتُمد التقييم الختامي بقرار اجتياز' : 'لم يُعتمد تقييم ختامي بقرار اجتياز'}`);
   }
-  return { passed: !!tr.completed && second, formula, basis, reasons, document: basis === 'document' ? { score, threshold, ok: docOk } : null };
+  return { passed: !!tr.completed && second, formula, basis, reasons, floor, document: basis === 'document' ? { score, threshold, ok: docOk, floor_hit: floorHit } : null };
 }
 
 /** أوزان المنصة بلا الوثيقة: إعادة تطبيع نسبية للباقي إلى 100 بالبواقي الكبرى، فلا يتغير ترتيب المكوّنات */
@@ -166,7 +211,10 @@ export function reviewRights(cap, review, cfg, today = new Date().toISOString().
   const r = review && typeof review === 'object' ? review : {};
   const scored = ['accepted', 'approved'].includes(String(cap?.status || '')) && cap?.score != null;
   const threshold = Number.isFinite(num(cfg?.doc_threshold)) ? num(cfg.doc_threshold) : DOC_THRESHOLD_DEFAULT;
-  const below = scored && Number(cap.score) < threshold;
+  // «دون العتبة» = الوثيقة لم تجتز بتعريف passOutcome نفسه (docPasses): الدرجة المقرّبة (T-34)، وحد المعيار (P-04) حين يكون نافذًا
+  // في إعداد الدفعة (cfg.pass_floor وcfg.floor_rubric من programs.ts capstoneSettingsFrom). فالراسب بالحد وحده يحق له إعادة التقديم
+  const floorOn = cfg?.pass_floor === true;
+  const below = scored && !docPasses({ score: cap.score, threshold, floor: floorOn, min_level: floorOn ? minLevelOf(cap?.scores, cfg?.floor_rubric).min_level : null }).ok;
   const resubUntil = scored && cap?.reviewed_at ? plusDays(cap.reviewed_at, Number(cfg?.resubmit_days ?? RESUBMIT_DAYS_DEFAULT)) : null;
   const appealUntil = scored && cap?.reviewed_at ? plusDays(cap.reviewed_at, Number(cfg?.appeal_days ?? APPEAL_DAYS_DEFAULT)) : null;
   const usedResub = !!r.resubmission?.used;
@@ -235,6 +283,9 @@ export function passChecklist(facts = {}) {
       if (st === 'returned') dn = DOC_RETURNED_AR;
       const rights = reviewRights(facts.cap || null, facts.review, { ...(facts.docCfg || {}), doc_threshold: d.threshold }, facts.today || new Date().toISOString().slice(0, 10), formula, !!facts.finalFrozen);
       const extra = [];
+      // (ب) القاعدة تُعرف قبل التقديم، وسبب الرسوب بها بعنوان المعيار
+      if (out.document?.floor_hit) extra.push(PASS_FLOOR_AR(Array.isArray(facts.document?.floor_titles) ? facts.document.floor_titles : []));
+      else if (out.floor) extra.push(PASS_FLOOR_RULE_AR);
       if (rights.resubmit.allowed) extra.push(`يحق لك ${TERMS.resubmit} مرة واحدة حتى ${rights.resubmit.until}`);
       if (rights.appeal.allowed) extra.push(`يحق لك الاعتراض حتى ${rights.appeal.until}`);
       items.push({ key: 'document', label: `${PROGRESS_TERMS_AR.score} ${d.threshold} فأكثر`, done: d.ok, note: [dn, ...extra].join('. ') });

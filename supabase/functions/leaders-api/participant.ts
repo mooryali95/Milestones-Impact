@@ -28,7 +28,7 @@ import {
 import { guidanceAi, guidanceFor } from './guidance.ts';
 import { coreEditable, pendingOf } from './capstone-core-update.js';
 import { CHANGE_REQUEST_AR, chapterOpen } from './capstone-change-request.js';
-import { beginnerTitle, bindAnswers, cardGate, charterBinds, CHARTER_KEY, CLOSING_AFTER, CLOSING_CHAPTERS, closingEditable, closingLock, docMinutes, importRows, trackProject } from './capstone.js';
+import { beginnerTitle, bindAnswers, cardGate, charterBinds, CHARTER_KEY, CLOSING_AFTER, CLOSING_CHAPTERS, closingEditable, closingLock, docMinutes, importRows, rubricMinLevel, trackProject } from './capstone.js';
 import { cardOnJourney, trackManifest, withBridges } from './track-manifest.js';
 import { qualityBlockers } from './submit-quality.js';
 import { trackHistory, unseenNew } from './track-history.ts';
@@ -60,7 +60,7 @@ import { features } from './features.ts';
 import { stageWindows, personalCohort, trackWindows } from './stage-windows.js';
 import { AGREEMENT_KEY, agreementIntroAr, pastDueFields, RATER_SHARE_AR } from './learning-agreement.js';
 import { FINAL_COMPONENT_AR, finalBreakdown } from './final.js';
-import { cohortDays, configForFormula, passChecklist, passFormulaOf, passTallyAr, trainingFacts } from './pass.js';
+import { cohortDays, configForFormula, passChecklist, passFloorOf, passFormulaOf, passTallyAr, trainingFacts } from './pass.js';
 import { canReplaceFile, fileAnswers, REPLACE_REFUSED_AR } from './upload-file.js';
 import { privateFile } from './guards.js';
 import { stampSubmitted } from './cohort-times.ts';
@@ -740,7 +740,7 @@ async function passChecklistOf(p: any, def: any, journey: any[], fe: any, fc: an
   const formula = passFormulaOf(def.cohort);
   const docEnabled = journey.some((s: any) => (s?.items || []).some((r: any) => r?.kind === 'capstone'));
   const [cap, docCfg]: [any, any] = pre ? [docEnabled ? pre.cap ?? null : null, formula === 2 && docEnabled ? pre.docCfg ?? null : null] : await Promise.all([
-    docEnabled ? db.from('capstones').select('status, score, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle().then((r: any) => r.data || null) : Promise.resolve(null),
+    docEnabled ? db.from('capstones').select('status, score, scores, reviewed_at, doc_options').eq('participant_id', p.id).maybeSingle().then((r: any) => r.data || null) : Promise.resolve(null),
     formula === 2 && docEnabled ? capstoneSettingsOf(p).catch(() => null) : Promise.resolve(null),
   ]);
   const frozen = !!fe && ['pending', 'approved'].includes(fe.status) && !!fe.snapshot;
@@ -751,9 +751,14 @@ async function passChecklistOf(p: any, def: any, journey: any[], fe: any, fc: an
     const value = s ? s.value : key === 'continuous' ? (continuous?.index ?? null) : null;
     return { key, label: (FINAL_COMPONENT_AR as Record<string, string>)[key] || key, weight: Number(w) || 0, value };
   });
+  // حد المعيار (P-04): من صف الوثيقة نفسه (القرار الرسمي) بالمعيار النافذ، خلف علم الدفعة
+  const floor = passFloorOf(def.cohort);
+  const lv = floor ? rubricMinLevel(cap?.scores, docCfg?.rubric ?? null) : { min_level: null, floor: [] as { title: string }[] };
+  if (floor && cap?.score != null && lv.min_level == null) console.error('pass floor: min_level null with score');
   return passChecklist({
     formula, days: cohortDays(def.cohort), training: trainingFacts(journey),
-    document: { enabled: docEnabled, status: cap?.status || null, score: cap?.score ?? null, threshold: docCfg?.doc_threshold ?? null },
+    document: { enabled: docEnabled, status: cap?.status || null, score: cap?.score ?? null, threshold: docCfg?.doc_threshold ?? null,
+      floor, min_level: lv.min_level, floor_titles: lv.floor.map((x) => x.title) },
     final: fe, components, pass_cut: fc?.thresholds?.pass ?? null,
     cap, review: cap?.doc_options?.review, docCfg, today: new Date().toISOString().slice(0, 10), finalFrozen: frozen,
   });
@@ -1833,7 +1838,7 @@ export async function passTallyMany(rows: any[], journeys: Record<string, any>):
   const pids = [...new Set(ps.map((r: any) => journeys[r.id].def.program_id).filter(Boolean))];
   const needCfg = ps.filter((r: any) => passFormulaOf(journeys[r.id].def.cohort) === 2);
   const [caps, progs, cfgs]: [any[], any[], Map<string, any>] = await Promise.all([
-    allFor(ids, () => db.from('capstones').select('participant_id, status, score, reviewed_at, doc_options').order('participant_id')),
+    allFor(ids, () => db.from('capstones').select('participant_id, status, score, scores, reviewed_at, doc_options').order('participant_id')),
     pids.length ? db.from('programs').select('id, final_eval').in('id', pids).then((r: any) => r.data || []) : Promise.resolve([]),
     needCfg.length ? capstoneSettingsMany(needCfg).catch(() => new Map()) : Promise.resolve(new Map()),
   ]);
