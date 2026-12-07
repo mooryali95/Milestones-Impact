@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261207100000_site_analytics_crawl_daily
+-- as-of migration: 20261207100100_admin_totp_secret_vault
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -2948,6 +2948,7 @@ create table if not exists public.admin_users (
   is_owner boolean default false not null,
   passkey_only boolean default false not null,
   totp_last_step bigint,
+  totp_secret_enc bytea,
   constraint admin_users_pkey PRIMARY KEY (id),
   constraint admin_users_email_key UNIQUE (email)
 );
@@ -8216,6 +8217,139 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.totp_encrypt(p_secret text)
+ RETURNS bytea
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare k text := public.totp_key(); e bytea;
+begin
+  if k is null or p_secret is null then return null; end if;
+  begin
+    e := extensions.pgp_sym_encrypt(p_secret, k, 'cipher-algo=aes256');
+    if extensions.pgp_sym_decrypt(e, k) is distinct from p_secret then return null; end if;
+    return e;
+  exception when others then
+    return null;
+  end;
+end; $function$
+;
+
+CREATE OR REPLACE FUNCTION public.totp_key()
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare k text;
+begin
+  if to_regclass('vault.decrypted_secrets') is null then return null; end if;
+  begin
+    execute 'select d.decrypted_secret from vault.decrypted_secrets d where d.name = $1 limit 1' into k using 'admin_totp_key';
+  exception when insufficient_privilege then
+    return null;
+  end;
+  return nullif(k, '');
+end; $function$
+;
+
+CREATE OR REPLACE FUNCTION public.totp_key_ensure()
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if public.totp_key() is not null then return true; end if;
+  if to_regclass('vault.secrets') is null
+    or not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'vault' and p.proname = 'create_secret')
+    or to_regprocedure('extensions.gen_random_bytes(integer)') is null then
+    return false;
+  end if;
+  begin
+    execute 'select vault.create_secret(encode(extensions.gen_random_bytes(32), ''base64''), $1, $2)'
+      using 'admin_totp_key', 'مفتاح تشفير أسرار تطبيق المصادقة للإدارة (admin_users.totp_secret_enc). لا يُحذف ولا يُدوَّر يدويًا';
+  exception
+    when unique_violation then null; -- أنشأه استدعاء متزامن
+    when insufficient_privilege then return false; -- لا صلاحية على Vault: يبقى النص يعمل
+  end;
+  return public.totp_key() is not null;
+end; $function$
+;
+
+CREATE OR REPLACE FUNCTION public.totp_secret_get(p_admin_id uuid)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare e bytea; p text; k text; s text;
+begin
+  select u.totp_secret_enc, u.totp_secret into e, p from public.admin_users u where u.id = p_admin_id;
+  if e is null then return p; end if;
+  k := public.totp_key();
+  if k is null then raise exception 'totp_decrypt_failed'; end if;
+  begin
+    s := extensions.pgp_sym_decrypt(e, k);
+  exception when others then
+    raise exception 'totp_decrypt_failed';
+  end;
+  return s;
+end; $function$
+;
+
+CREATE OR REPLACE FUNCTION public.totp_secret_set(p_admin_id uuid, p_secret text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare e bytea;
+begin
+  if p_secret is null then
+    update public.admin_users u set totp_secret = null, totp_secret_enc = null where u.id = p_admin_id;
+    return case when found then 'cleared' else 'missing' end;
+  end if;
+  if p_secret !~ '^[A-Z2-7]{16,128}$' then raise exception 'invalid_secret' using errcode = '22023'; end if;
+  -- المفتاح يُنشأ إن غاب (Vault فُعّل بعد الترحيل، أو فُقد المفتاح فأُعيد ضبط الأسرار)، ولا يُستبدل مفتاح قائم
+  perform public.totp_key_ensure();
+  e := public.totp_encrypt(p_secret);
+  if e is null then
+    raise notice 'totp_encryption_unavailable';
+    update public.admin_users u set totp_secret = p_secret, totp_secret_enc = null where u.id = p_admin_id;
+    return case when found then 'plain' else 'missing' end;
+  end if;
+  update public.admin_users u set totp_secret_enc = e, totp_secret = null where u.id = p_admin_id;
+  return case when found then 'encrypted' else 'missing' end;
+end; $function$
+;
+
+CREATE OR REPLACE FUNCTION public.totp_secrets_encrypt()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare r record; e bytea; n integer := 0;
+begin
+  if not public.totp_key_ensure() then
+    raise notice 'totp_encryption_unavailable: Vault أو pgcrypto غير متاح، تبقى الأسرار نصًا وتعمل كما كانت';
+    return 0;
+  end if;
+  for r in select u.id, u.totp_secret from public.admin_users u where u.totp_secret is not null and u.totp_secret_enc is null for update loop
+    e := public.totp_encrypt(r.totp_secret);
+    if e is null then
+      raise notice 'totp_encrypt_skipped: %', r.id;
+      continue;
+    end if;
+    update public.admin_users u set totp_secret_enc = e, totp_secret = null where u.id = r.id and u.totp_secret = r.totp_secret;
+    n := n + 1;
+  end loop;
+  return n;
+end; $function$
+;
+
 do $$ begin
   create policy "Allow read all" on public.app_content as PERMISSIVE for SELECT to public using (true);
 exception when duplicate_object then null; end $$;
@@ -8848,6 +8982,20 @@ grant execute on function public.planner_touch_updated_at() to service_role;
 
 revoke all on function public.planner_transfer_ownership(pid text, new_owner uuid) from public, anon, authenticated, service_role;
 grant execute on function public.planner_transfer_ownership(pid text, new_owner uuid) to authenticated, service_role;
+
+revoke all on function public.totp_encrypt(p_secret text) from public, anon, authenticated, service_role;
+
+revoke all on function public.totp_key() from public, anon, authenticated, service_role;
+
+revoke all on function public.totp_key_ensure() from public, anon, authenticated, service_role;
+
+revoke all on function public.totp_secret_get(p_admin_id uuid) from public, anon, authenticated, service_role;
+grant execute on function public.totp_secret_get(p_admin_id uuid) to service_role;
+
+revoke all on function public.totp_secret_set(p_admin_id uuid, p_secret text) from public, anon, authenticated, service_role;
+grant execute on function public.totp_secret_set(p_admin_id uuid, p_secret text) to service_role;
+
+revoke all on function public.totp_secrets_encrypt() from public, anon, authenticated, service_role;
 
 revoke all on table leaders.admin_cohort_visits from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.admin_cohort_visits to service_role;
