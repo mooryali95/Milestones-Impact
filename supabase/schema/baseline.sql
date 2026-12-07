@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261206150000_site_analytics_edge_cap
+-- as-of migration: 20261207100100_admin_totp_secret_vault
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -2948,8 +2948,32 @@ create table if not exists public.admin_users (
   is_owner boolean default false not null,
   passkey_only boolean default false not null,
   totp_last_step bigint,
+  totp_secret_enc bytea,
   constraint admin_users_pkey PRIMARY KEY (id),
   constraint admin_users_email_key UNIQUE (email)
+);
+
+create table if not exists public.analytics_crawl_daily (
+  day date not null,
+  site text not null,
+  path text not null,
+  traffic_class text not null,
+  bot_name text default ''::text not null,
+  ai_kind text default ''::text not null,
+  robots text default ''::text not null,
+  cf_category text default ''::text not null,
+  requests integer not null,
+  rule_version text not null,
+  constraint analytics_crawl_daily_ai_kind_check CHECK ((ai_kind = ANY (ARRAY[''::text, 'search'::text, 'user'::text, 'training'::text]))),
+  constraint analytics_crawl_daily_bot_name_check CHECK ((char_length(bot_name) <= 40)),
+  constraint analytics_crawl_daily_cf_category_check CHECK ((char_length(cf_category) <= 40)),
+  constraint analytics_crawl_daily_path_check CHECK (((path = '*'::text) OR ((path ~ '^/'::text) AND (char_length(path) <= 120)))),
+  constraint analytics_crawl_daily_requests_check CHECK ((requests > 0)),
+  constraint analytics_crawl_daily_robots_check CHECK ((robots = ANY (ARRAY[''::text, 'allow'::text, 'disallow'::text]))),
+  constraint analytics_crawl_daily_rule_version_check CHECK ((char_length(rule_version) <= 20)),
+  constraint analytics_crawl_daily_site_check CHECK ((site = ANY (ARRAY['mi-home'::text, 'mi-matrix'::text, 'mi-leaders'::text]))),
+  constraint analytics_crawl_daily_traffic_class_check CHECK ((traffic_class = ANY (ARRAY['ai_agent'::text, 'verified_bot'::text, 'declared_bot'::text, 'suspected_bot'::text]))),
+  constraint analytics_crawl_daily_pkey PRIMARY KEY (day, site, path, traffic_class, bot_name, cf_category)
 );
 
 create table if not exists public.analytics_rejections (
@@ -5166,6 +5190,8 @@ alter table public.admin_step_ups enable row level security;
 
 alter table public.admin_users enable row level security;
 
+alter table public.analytics_crawl_daily enable row level security;
+
 alter table public.analytics_rejections enable row level security;
 
 alter table public.analytics_rollup enable row level security;
@@ -6875,6 +6901,61 @@ AS $function$
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.analytics_crawl_put(p_day date, p_rows jsonb)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare n int;
+begin
+  if p_day is null or p_day >= (now() at time zone 'Asia/Riyadh')::date or p_day < (now() at time zone 'Asia/Riyadh')::date - 32 then
+    raise exception 'analytics_crawl_put: day out of range' using errcode = '22023';
+  end if;
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) > 3000 then
+    raise exception 'analytics_crawl_put: rows must be an array of at most 3000' using errcode = '22023';
+  end if;
+  delete from public.analytics_crawl_daily where day = p_day;
+  insert into public.analytics_crawl_daily (day, site, path, traffic_class, bot_name, ai_kind, robots, cf_category, requests, rule_version)
+  select p_day, r->>'site', r->>'path', r->>'traffic_class', coalesce(r->>'bot_name', ''), coalesce(r->>'ai_kind', ''),
+         coalesce(r->>'robots', ''), coalesce(r->>'cf_category', ''), (r->>'requests')::int, r->>'rule_version'
+  from jsonb_array_elements(p_rows) r;
+  get diagnostics n = row_count;
+  return n;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.analytics_crawl_report(p_from timestamp with time zone, p_to timestamp with time zone, p_site text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with s as (
+    select * from public.analytics_crawl_daily
+    where day >= (p_from at time zone 'Asia/Riyadh')::date and day < (p_to at time zone 'Asia/Riyadh')::date
+      and (p_site is null or site = p_site)
+  )
+  select jsonb_build_object(
+    'bots', (select coalesce(jsonb_agg(x), '[]') from (
+        select traffic_class as class, bot_name as label, cf_category, max(ai_kind) as ai_kind, max(robots) as robots,
+               sum(requests)::bigint as requests, count(distinct path) filter (where path <> '*') as paths, count(distinct day) as days,
+               -- طلبات غير ملفات السياسة: بوت محجوب في robots.txt يجلب robots.txt نفسه مشروعًا، وما سواه زحف رغم الحجب
+               coalesce(sum(requests) filter (where path not in ('/robots.txt', '/llms.txt', '/sitemap.xml')), 0)::bigint as page_requests
+        from s group by 1, 2, 3 order by 6 desc limit 60) x),
+    'pages', (select coalesce(jsonb_agg(x), '[]') from (
+        select path as label, sum(requests)::bigint as requests from s
+        where traffic_class in ('ai_agent', 'verified_bot', 'declared_bot') and path <> '*'
+        group by 1 order by 2 desc limit 30) x),
+    'daily', (select coalesce(jsonb_agg(x order by x.day), '[]') from (
+        select day, sum(requests)::bigint as requests, sum(requests) filter (where traffic_class = 'ai_agent')::bigint as ai
+        from s group by 1) x),
+    'since', (select min(day) from public.analytics_crawl_daily where p_site is null or site = p_site),
+    'last', (select max(day) from public.analytics_crawl_daily where p_site is null or site = p_site)
+  );
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.analytics_daily(p_from timestamp with time zone, p_to timestamp with time zone, p_site text DEFAULT NULL::text)
  RETURNS TABLE(day date, views bigint, visits bigint)
  LANGUAGE sql
@@ -8136,6 +8217,139 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION public.totp_encrypt(p_secret text)
+ RETURNS bytea
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare k text := public.totp_key(); e bytea;
+begin
+  if k is null or p_secret is null then return null; end if;
+  begin
+    e := extensions.pgp_sym_encrypt(p_secret, k, 'cipher-algo=aes256');
+    if extensions.pgp_sym_decrypt(e, k) is distinct from p_secret then return null; end if;
+    return e;
+  exception when others then
+    return null;
+  end;
+end; $function$
+;
+
+CREATE OR REPLACE FUNCTION public.totp_key()
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare k text;
+begin
+  if to_regclass('vault.decrypted_secrets') is null then return null; end if;
+  begin
+    execute 'select d.decrypted_secret from vault.decrypted_secrets d where d.name = $1 limit 1' into k using 'admin_totp_key';
+  exception when insufficient_privilege then
+    return null;
+  end;
+  return nullif(k, '');
+end; $function$
+;
+
+CREATE OR REPLACE FUNCTION public.totp_key_ensure()
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  if public.totp_key() is not null then return true; end if;
+  if to_regclass('vault.secrets') is null
+    or not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'vault' and p.proname = 'create_secret')
+    or to_regprocedure('extensions.gen_random_bytes(integer)') is null then
+    return false;
+  end if;
+  begin
+    execute 'select vault.create_secret(encode(extensions.gen_random_bytes(32), ''base64''), $1, $2)'
+      using 'admin_totp_key', 'مفتاح تشفير أسرار تطبيق المصادقة للإدارة (admin_users.totp_secret_enc). لا يُحذف ولا يُدوَّر يدويًا';
+  exception
+    when unique_violation then null; -- أنشأه استدعاء متزامن
+    when insufficient_privilege then return false; -- لا صلاحية على Vault: يبقى النص يعمل
+  end;
+  return public.totp_key() is not null;
+end; $function$
+;
+
+CREATE OR REPLACE FUNCTION public.totp_secret_get(p_admin_id uuid)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare e bytea; p text; k text; s text;
+begin
+  select u.totp_secret_enc, u.totp_secret into e, p from public.admin_users u where u.id = p_admin_id;
+  if e is null then return p; end if;
+  k := public.totp_key();
+  if k is null then raise exception 'totp_decrypt_failed'; end if;
+  begin
+    s := extensions.pgp_sym_decrypt(e, k);
+  exception when others then
+    raise exception 'totp_decrypt_failed';
+  end;
+  return s;
+end; $function$
+;
+
+CREATE OR REPLACE FUNCTION public.totp_secret_set(p_admin_id uuid, p_secret text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare e bytea;
+begin
+  if p_secret is null then
+    update public.admin_users u set totp_secret = null, totp_secret_enc = null where u.id = p_admin_id;
+    return case when found then 'cleared' else 'missing' end;
+  end if;
+  if p_secret !~ '^[A-Z2-7]{16,128}$' then raise exception 'invalid_secret' using errcode = '22023'; end if;
+  -- المفتاح يُنشأ إن غاب (Vault فُعّل بعد الترحيل، أو فُقد المفتاح فأُعيد ضبط الأسرار)، ولا يُستبدل مفتاح قائم
+  perform public.totp_key_ensure();
+  e := public.totp_encrypt(p_secret);
+  if e is null then
+    raise notice 'totp_encryption_unavailable';
+    update public.admin_users u set totp_secret = p_secret, totp_secret_enc = null where u.id = p_admin_id;
+    return case when found then 'plain' else 'missing' end;
+  end if;
+  update public.admin_users u set totp_secret_enc = e, totp_secret = null where u.id = p_admin_id;
+  return case when found then 'encrypted' else 'missing' end;
+end; $function$
+;
+
+CREATE OR REPLACE FUNCTION public.totp_secrets_encrypt()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare r record; e bytea; n integer := 0;
+begin
+  if not public.totp_key_ensure() then
+    raise notice 'totp_encryption_unavailable: Vault أو pgcrypto غير متاح، تبقى الأسرار نصًا وتعمل كما كانت';
+    return 0;
+  end if;
+  for r in select u.id, u.totp_secret from public.admin_users u where u.totp_secret is not null and u.totp_secret_enc is null for update loop
+    e := public.totp_encrypt(r.totp_secret);
+    if e is null then
+      raise notice 'totp_encrypt_skipped: %', r.id;
+      continue;
+    end if;
+    update public.admin_users u set totp_secret_enc = e, totp_secret = null where u.id = r.id and u.totp_secret = r.totp_secret;
+    n := n + 1;
+  end loop;
+  return n;
+end; $function$
+;
+
 do $$ begin
   create policy "Allow read all" on public.app_content as PERMISSIVE for SELECT to public using (true);
 exception when duplicate_object then null; end $$;
@@ -8597,6 +8811,12 @@ grant execute on function public.admin_step_up_consume(p_session_hash text, p_ad
 revoke all on function public.analytics_channel(p_referrer text, p_source text, p_medium text, p_click text) from public, anon, authenticated, service_role;
 grant execute on function public.analytics_channel(p_referrer text, p_source text, p_medium text, p_click text) to anon, authenticated, service_role;
 
+revoke all on function public.analytics_crawl_put(p_day date, p_rows jsonb) from public, anon, authenticated, service_role;
+grant execute on function public.analytics_crawl_put(p_day date, p_rows jsonb) to service_role;
+
+revoke all on function public.analytics_crawl_report(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) from public, anon, authenticated, service_role;
+grant execute on function public.analytics_crawl_report(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) to service_role;
+
 revoke all on function public.analytics_daily(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) from public, anon, authenticated, service_role;
 grant execute on function public.analytics_daily(p_from timestamp with time zone, p_to timestamp with time zone, p_site text) to service_role;
 
@@ -8762,6 +8982,20 @@ grant execute on function public.planner_touch_updated_at() to service_role;
 
 revoke all on function public.planner_transfer_ownership(pid text, new_owner uuid) from public, anon, authenticated, service_role;
 grant execute on function public.planner_transfer_ownership(pid text, new_owner uuid) to authenticated, service_role;
+
+revoke all on function public.totp_encrypt(p_secret text) from public, anon, authenticated, service_role;
+
+revoke all on function public.totp_key() from public, anon, authenticated, service_role;
+
+revoke all on function public.totp_key_ensure() from public, anon, authenticated, service_role;
+
+revoke all on function public.totp_secret_get(p_admin_id uuid) from public, anon, authenticated, service_role;
+grant execute on function public.totp_secret_get(p_admin_id uuid) to service_role;
+
+revoke all on function public.totp_secret_set(p_admin_id uuid, p_secret text) from public, anon, authenticated, service_role;
+grant execute on function public.totp_secret_set(p_admin_id uuid, p_secret text) to service_role;
+
+revoke all on function public.totp_secrets_encrypt() from public, anon, authenticated, service_role;
 
 revoke all on table leaders.admin_cohort_visits from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table leaders.admin_cohort_visits to service_role;
@@ -9208,6 +9442,9 @@ grant select, insert, update, delete, truncate, references, trigger on table pub
 
 revoke all on table public.admin_users from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table public.admin_users to service_role;
+
+revoke all on table public.analytics_crawl_daily from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.analytics_crawl_daily to service_role;
 
 revoke all on table public.analytics_rejections from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table public.analytics_rejections to service_role;

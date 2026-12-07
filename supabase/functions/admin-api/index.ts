@@ -15,6 +15,7 @@ import { issueTimes, slideExpiry } from "../_shared/admin-session.js";
 import { STEP_UP_ACTIONS, stepUp, writeAccess } from "./step_up.ts";
 import { claimTotpStep, consumeEmailOtp, reserveAttempt, resetTotpStep } from "./login_guard.ts";
 import { verifyLoginFactors } from "./login_factors.ts";
+import { readTotpSecret, TOTP_UNAVAILABLE, writeTotpSecret } from "./totp_store.ts";
 import { ecoWriteBlock, isFresh, NEED_ELEVATE, NEED_SECOND, STALE } from "./write_gate.ts";
 
 // admin-api: دخول لوحة الإدارة وكل عملياتها.
@@ -420,9 +421,16 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
 
       const { data: admins } = await sb.from("admin_users")
         .select("id, name, role_id, is_active, totp_secret, totp_enabled, is_owner, passkey_only").eq("email", email).limit(1);
-      const user = admins?.[0];
+      const row = admins?.[0];
+      // السر من القاعدة مفكوكًا (totp_store.ts، مشفر منذ 20261207100100)، والعمود النصي احتياط ما قبل الترحيل
+      const material = row?.totp_enabled ? await readTotpSecret(sb, String(row.id), row.totp_secret) : null;
+      const user = row && {
+        ...row,
+        totp_secret: material?.state === "ok" ? material.secret : null,
+        totp_error: material?.state === "error",
+      };
 
-      const { verified, method, needTotp } = await verifyLoginFactors(user, { code, totp: String(body.totp || "") }, {
+      const { verified, method, needTotp, totpUnavailable } = await verifyLoginFactors(user, { code, totp: String(body.totp || "") }, {
         findEmailOtp: async (c) => {
           const { data: otps } = await sb.from("email_otps").select("id")
             .eq("email", email).eq("otp_code", await otpHash(email, c)).eq("verified", false).gte("expires_at", new Date().toISOString())
@@ -434,10 +442,11 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
         useTotp: (uid, secret, c) => useTotp(sb, uid, secret, c),
       });
       // رمز البريد الصحيح بانتظار رمز التطبيق ليس محاولة خاطئة؛ والخطأ في رمز التطبيق بعده يُعد كأي رمز خاطئ
-      await attempt.done((verified || !!needTotp) && !!user);
+      await attempt.done((verified || !!needTotp || !!totpUnavailable) && !!user);
       if (needTotp) return json({ success: false, code: "need_totp", message: "أدخل الرمز من تطبيق المصادقة لإكمال الدخول" });
+      if (totpUnavailable) return json(TOTP_UNAVAILABLE, 503);
       if (!verified || !user) return json({ success: false, message: BAD_CODE_MSG });
-      return json({ success: true, ...(await issueSession(sb, user, email, method, clientCtx(req))) });
+      return json({ success: true, ...(await issueSession(sb, row, email, method, clientCtx(req))) });
     }
 
     // ══ passkey-login: بلا بريد، المتصفح يعرض مفاتيح sunkvalue.com المحفوظة ══
@@ -496,6 +505,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       }, {
         sb, sessionHash: await sha256hex(tok), ip: clientCtx(req).ip, rpId: RP_ID, origins: ORIGINS,
         genOptions: generateAuthenticationOptions, verifyAuth: verifyAuthenticationResponse, matchTotp: (sec, code) => totpMatch(sec, code),
+        totpSecret: (uid, plainSecret) => readTotpSecret(sb, uid, plainSecret),
         reserveAttempt, claimTotpStep, saveChallenge, takeChallenge, challengeFlood, challengeOf, fromBytea,
       });
       // تفعيل الكتابة في جلسة المالك كدخوله: يصله بريد أمني
@@ -566,19 +576,26 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       if (enabled && action !== "setup-totp") {
         const attempt = await reserveAttempt(sb, adminEmail, clientCtx(req).ip);
         if (!attempt.ok) return json(RATE_MSG, 429);
-        const ok = await useTotp(sb, String(session.userId), String(us?.[0]?.totp_secret || ""), String(body.code || ""));
+        const material = await readTotpSecret(sb, String(session.userId), us?.[0]?.totp_secret);
+        if (material.state === "error") { await attempt.done(true); return json(TOTP_UNAVAILABLE, 503); }
+        const ok = material.state === "ok" && await useTotp(sb, String(session.userId), material.secret, String(body.code || ""));
         await attempt.done(ok);
         if (!ok) return json({ success: false, message: "أدخل الرمز الحالي من تطبيق المصادقة" }, 403);
       }
       if (action === "disable-totp") {
         await sb.from("admin_users").update({ totp_secret: null, totp_enabled: false }).eq("id", session.userId);
+        // التعطيل تم قبل المسح؛ إن تعذر مسح السر المحفوظ يُقال صراحة ولا يُدّعى النجاح، والمسح يُعاد بإعادة الوصول من المالك
+        const cleared = await writeTotpSecret(sb, String(session.userId), null);
         await resetTotpStep(sb, String(session.userId));
         await audit("disable-totp");
         await notifyAccountAndOwners("عُطّل تطبيق المصادقة على حساب إدارة");
+        if (!cleared) return json({ success: false, message: "عُطّل تطبيق المصادقة وتعذر مسح سره المحفوظ، أبلغ مالك اللوحة لإعادة الوصول" }, 500);
         return json({ success: true, message: "تم تعطيل TOTP" });
       }
       const secret = genSecret();
-      await sb.from("admin_users").update({ totp_secret: secret, totp_enabled: false }).eq("id", session.userId);
+      // يُحفظ مشفرًا (totp_store.ts) قبل أي تغيير، فإن تعذر لم يتغير شيء ولا يُسلَّم السر
+      if (!(await writeTotpSecret(sb, String(session.userId), secret))) return json({ success: false, message: "تعذر حفظ الإعداد، أعد المحاولة" }, 500);
+      await sb.from("admin_users").update({ totp_enabled: false }).eq("id", session.userId);
       await resetTotpStep(sb, String(session.userId));
       await audit(action);
       return json({ success: true, secret, uri: totpUri(secret, adminEmail) });
@@ -598,9 +615,10 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
       if (!attempt.ok) return json(RATE_MSG, 429);
       const { data: us } = await sb.from("admin_users").select("totp_secret, totp_enabled").eq("id", session.userId).limit(1);
       if (us?.[0]?.totp_enabled) return json({ success: false, message: "TOTP مفعّل بالفعل" });
-      const secret = us?.[0]?.totp_secret as string | undefined;
-      if (!secret) return json({ success: false, message: "ابدأ الإعداد أولاً" });
-      const ok = await useTotp(sb, String(session.userId), secret, code);
+      const material = await readTotpSecret(sb, String(session.userId), us?.[0]?.totp_secret);
+      if (material.state === "error") { await attempt.done(true); return json(TOTP_UNAVAILABLE, 503); }
+      if (material.state !== "ok") return json({ success: false, message: "ابدأ الإعداد أولاً" });
+      const ok = await useTotp(sb, String(session.userId), material.secret, code);
       await attempt.done(ok);
       if (!ok) return json({ success: false, message: "الرمز غير صحيح، تأكد من الوقت وأعد المحاولة" });
       await sb.from("admin_users").update({ totp_enabled: true }).eq("id", session.userId);
@@ -1009,6 +1027,7 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
         // يُحذف معه كل مفتاح مرور قديم (الجهاز المفقود)، فيصير الحساب بلا عامل ثانٍ ويسجّل صاحبه أول عامل برمز البريد،
         // ويُبلَّغ المالكون بتسجيله
         await sb.from("admin_users").update({ passkey_only: false, totp_enabled: false, totp_secret: null }).eq("id", tid);
+        const cleared = await writeTotpSecret(sb, tid, null);
         await resetTotpStep(sb, String(tid));
         await sb.from("admin_passkeys").delete().eq("admin_id", tid);
         await revokeSessions(sb, tid);
@@ -1016,6 +1035,8 @@ ${mailNote("إن لم تطلب هذا، أبلغ المالك فورًا.")}`, {
         await sendEmail(t[0].email, `أُعيد وصولك إلى لوحة الإدارة — ${APP}`, mailShell("أُعيد وصولك إلى لوحة الإدارة", `
 ${mailText(`أهلًا ${bdi(t[0].name)}، أعاد مالك اللوحة وصولك. ادخل الآن برمز يصل إلى بريدك، ثم اضبط مفتاح مرور أو تطبيق مصادقة جديدًا من الإعدادات.`)}
 ${mailButton(SITES.admin, "الدخول إلى اللوحة")}`, { family: "access", preheader: "ادخل برمز البريد ثم اضبط وسيلتك الجديدة" }));
+        // كل ما سبق تم؛ إن تعذر مسح السر المحفوظ يُقال صراحة، وإعادة الوصول تُعاد بأمان فتمسحه
+        if (!cleared) return json({ success: false, message: "أُعيد الوصول وتعذر مسح سر تطبيق المصادقة القديم، أعد المحاولة" }, 500);
         return json({ success: true });
       }
       if (!["role_id", "is_active"].includes(field)) return json({ success: false, message: "حقل غير مسموح" }, 400);
