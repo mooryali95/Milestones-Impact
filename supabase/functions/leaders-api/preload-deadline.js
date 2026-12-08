@@ -1,7 +1,8 @@
 // مهلة كل قسم في طلب اللوحة المجمّع (xp.dashboard): القسم الذي يتأخر لا يحجب الرد، بل يُرجأ فيطلبه قسمه وحده
 // من الواجهة (اللوحة الخفيفة تفعل ذلك أصلًا). ويُسجَّل القسم البطيء باسمه وزمنه، فيُعرف أي قسم ثقل.
 
-export const PRELOAD_DEADLINE_MS = 4_000;
+// 1.5 ث: اللوحة تصل سريعًا بما جهز، والقسم الأبطأ يطلب نفسه بعدها (كانت 4 ث فبقي الانتظار طويلًا)
+export const PRELOAD_DEADLINE_MS = 1_500;
 export const PRELOAD_SLOW_MS = 1_000;
 export const DEFERRED = Object.freeze({ deferred: true });
 

@@ -53,3 +53,11 @@ describe('الربط', () => {
     expect(src).not.toMatch(/d\.preload \? \{ success: true/);
   });
 });
+
+describe('مهلة الأقسام قصيرة', () => {
+  it('PRELOAD_DEADLINE_MS = 1.5 ث فلا يطول انتظار اللوحة', async () => {
+    const { PRELOAD_DEADLINE_MS, PRELOAD_SLOW_MS } = await import('../../supabase/functions/leaders-api/preload-deadline.js');
+    expect(PRELOAD_DEADLINE_MS).toBe(1_500);
+    expect(PRELOAD_SLOW_MS).toBeLessThan(PRELOAD_DEADLINE_MS);
+  });
+});
