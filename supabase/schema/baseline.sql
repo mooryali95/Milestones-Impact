@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261207130000_leaders_capstone_second_opinion_floor_trigger
+-- as-of migration: 20261208100000_ecosystem_plan_links
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -3123,6 +3123,15 @@ create table if not exists public.eco_members (
   constraint eco_members_email_key UNIQUE (email)
 );
 
+create table if not exists public.eco_plan_links (
+  participant_id uuid not null,
+  project_id text not null,
+  created_at timestamp with time zone default now() not null,
+  constraint eco_plan_links_project_chk CHECK (((length(project_id) >= 1) AND (length(project_id) <= 100))),
+  constraint eco_plan_links_pkey PRIMARY KEY (participant_id),
+  constraint eco_plan_links_project_key UNIQUE (project_id)
+);
+
 create table if not exists public.eco_quotas (
   email text not null,
   app text not null,
@@ -4369,6 +4378,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table public.eco_plan_links add constraint eco_plan_links_participant_id_fkey FOREIGN KEY (participant_id) REFERENCES leaders.participants(id) ON DELETE CASCADE;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table public.eco_quotas add constraint eco_quotas_app_fkey FOREIGN KEY (app) REFERENCES eco_apps(key);
 exception when duplicate_object then null; end $$;
 
@@ -5240,6 +5253,8 @@ alter table public.eco_grants enable row level security;
 alter table public.eco_links enable row level security;
 
 alter table public.eco_members enable row level security;
+
+alter table public.eco_plan_links enable row level security;
 
 alter table public.eco_quotas enable row level security;
 
@@ -9538,6 +9553,9 @@ grant select, insert, update, delete, truncate, references, trigger on table pub
 
 revoke all on table public.eco_members from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table public.eco_members to service_role;
+
+revoke all on table public.eco_plan_links from public, anon, authenticated, service_role;
+grant select, insert, update, delete, truncate, references, trigger on table public.eco_plan_links to service_role;
 
 revoke all on table public.eco_quotas from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table public.eco_quotas to service_role;

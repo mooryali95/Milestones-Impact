@@ -1,0 +1,36 @@
+// «حوّل مبادرتك إلى خطة» (المنظومة، الاستمرارية 1، اعتماد المالك 2026-12-08): البذرة التي يبني منها المخطِّط الخطة.
+// محض: يأخذ بطاقة المبادرة وجدول أنشطتها كما كُتبا ويعيد أقل ما تقوم به خطة أولى: العنوان والتاريخان والأنشطة واعتمادها.
+// لا بريد راعٍ ولا درجات ولا نص وثيقة. الأنشطة تُقرأ بقارئ الجدول الواحد (schedule.js · activitiesOf)، لا بقارئ ثانٍ.
+import { activitiesOf } from './schedule.js';
+import { parseDate, parseWhen } from './capstone.js';
+
+export const PLAN_SEED_VERSION = 1;
+export const PLAN_MAX_TASKS = 300;
+export const PLAN_TEXT_MAX = 200;
+export const PLAN_PROJECT_RE = /^[A-Za-z0-9_-]{1,100}$/;
+
+const iso = (ts) => (ts == null ? null : new Date(ts).toISOString().slice(0, 10));
+const dayOf = (now) => { const d = new Date(now); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); };
+
+/**
+ * البذرة أو null إن لم يكن للمبادرة عنوان أو نشاط واحد مسمى.
+ * الأنشطة المكتوبة بالأسابيع تُحسب من تاريخ البدء في البطاقة، وبلا تاريخ بدء من يوم الطلب (النسخة لحظة الضغط).
+ * الاعتماد على رمز ليس في الجدول يُسقط: الخطة لا تحمل رابطًا إلى ما ليس فيها.
+ */
+export function planSeed(charter, columns, rows, now = Date.now()) {
+  const title = String(charter?.title || '').trim().slice(0, PLAN_TEXT_MAX);
+  const anchor = parseDate(charter?.start || '') ?? dayOf(now);
+  const acts = activitiesOf(columns, rows, { anchor }).filter((a) => a.name).slice(0, PLAN_MAX_TASKS);
+  if (!title || !acts.length) return null;
+  const codes = new Set(acts.map((a) => a.code));
+  return {
+    v: PLAN_SEED_VERSION, title, start: iso(anchor), end: iso(parseWhen(charter?.end, { anchor, edge: 'end' })),
+    tasks: acts.map((a) => ({
+      code: a.code, name: a.name.slice(0, PLAN_TEXT_MAX), start: iso(a.start), end: iso(a.end),
+      deps: a.deps.filter((d) => d.code !== a.code && codes.has(d.code)).map((d) => ({ code: d.code, type: d.type, lag: d.lag })),
+    })),
+  };
+}
+
+/** حال الزر في القادة: can حين المفتاح مفتوح والوثيقة معتمدة ولها بذرة ولا خطة قائمة، وlinked حين أُنشئت خطتها */
+export const planState = (open, approved, seed, linked) => ({ success: true, ready: open === true, can: open === true && approved === true && !!seed && !linked, linked: open === true && !!linked });
