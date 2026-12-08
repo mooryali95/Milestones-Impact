@@ -15,8 +15,9 @@ const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}
 const P = U(980001), C = U(980010), V1 = U(980020), PR = U(980030), E1 = U(980040), E2 = U(980041), E3 = U(980042);
 const ALL = (n: number) => Object.fromEntries(RUBRIC.map((r: Row) => [r.key, n]));
 const expert = (id: string, email: string) => ({ id, email, full_name: email, status: 'active', roles: ['advisor'] });
-const T0 = Date.parse('2026-12-01T00:00:00Z');
+// الأساس نسبي لليوم: الربط عند التسليم يخطو بالساعة الحقيقية، فأساس ثابت يجعل المهلة منقضية بعد تاريخه ويُفشل الاختبار (حدث 2026-12-08)
 const D = 86400000;
+const T0 = Math.floor(Date.now() / D) * D - D;
 const asg = (id: string, e: string) => ({
   id, participant_id: P, version_id: V1, cohort_id: C, expert_id: e, status: 'assigned', due_date: new Date(T0 + 7 * D).toISOString(),
   settings_snapshot: { per_initiative: 2, review_days: 7, grace_days: 2 }, created_at: new Date(T0).toISOString(),
