@@ -25,7 +25,7 @@ import { assignmentScopeAr, codeDigits, MIN_RATINGS, cohortPeriodAr, readExpertI
 import { chapterNoteOnly, isGateModel, readAllConfirm, readCapAr, readingByModel, readingList } from '../../../supabase/functions/leaders-api/model-review.js';
 import { AnswerVal } from './ModelAnswers.jsx';
 import { queueCutAr, ROSTER_MAX, rosterLineAr } from '../../../supabase/functions/leaders-api/peer.js';
-import { readWithRetry, transientFail, triageBoard, waitAgeAr, waitingAction } from '../xp-triage.js';
+import { readFullThenLite, readWithRetry, transientFail, triageBoard, waitAgeAr, waitingAction } from '../xp-triage.js';
 import ExpertApply from './ExpertApply.jsx';
 import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
 import OtherDoors, { DoorButtons, doorsFromCode } from '../Doors.jsx';
@@ -776,6 +776,8 @@ function BookCard({ label = 'للجنتي المحتوى والقياس', onOpen
 }
 
 // هيكل اللوحة أثناء التحميل بدل دائرة في صفحة فارغة: يرى الخبير شكل ما سيأتي (البند 6.2)
+// مهلة اللوحة الكاملة: محاولة واحدة، فمن ثقلت لوحته يراها خفيفة بعد ثوانٍ لا بعد أربعين
+export const FULL_NET = Object.freeze({ timeout: 9_000, budget: 0 });
 function DashboardSkeleton() {
   return (
     <div className="page wide xpp" aria-busy="true" aria-label="جارٍ تحميل لوحتك">
@@ -889,7 +891,9 @@ function Dashboard({ onOut }) {
   const [note, say] = useNotice();   // رسالة خطأ لا تُعرض بعلامة النجاح
   // التحميل الأول يجمع أقسام اللوحة في رحلة واحدة (preload)، وإعادة التحميل بعد إجراء خفيفة (lite) فكل قسم يحدّث نفسه
   // الخفيفة بلا صندوق (queue): يبقى عداده السابق حتى تعيده قائمة «مشاركوك» (onQueue)
-  const load = (lite = false) => readWithRetry(() => xpCall('xp.dashboard', lite ? { lite: true } : {})).then((r) => { if (!r.success && r.code === 'session') onOut(); else setD((x) => (lite && r.success && x?.queue && !r.queue ? { ...r, queue: x.queue } : r)); });
+  // الأولى كاملة بمحاولة واحدة قصيرة (FULL_NET)، وتعذّرها يُسقطها إلى الخفيفة؛ وبعد إجراء أو رجوع فالخفيفة مباشرة
+  const load = (lite = false) => (lite ? readWithRetry(() => xpCall('xp.dashboard', { lite: true }))
+    : readFullThenLite(() => xpCall('xp.dashboard', {}, { net: FULL_NET }), () => xpCall('xp.dashboard', { lite: true }))).then((r) => { if (!r.success && r.code === 'session') onOut(); else setD((x) => (lite && r.success && x?.queue && !r.queue ? { ...r, queue: x.queue } : r)); });
   useEffect(() => { load(); }, []);
   // التحديث بعد الحفظ: عداد مراجعة يُمرَّر لكل قسم ويدخل تبعياته، فكل كتابة تعيد اللوحة والأقسام الشقيقة معًا
   const [rev, setRev] = useState(0);
