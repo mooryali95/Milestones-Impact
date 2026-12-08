@@ -114,7 +114,7 @@ export function build(shell = readFileSync(join(root, 'home/privacy.html'), 'utf
     isPartOf: { '@type': 'WebSite', name: 'Milestone Impact', url: SITES.mi },
     hasPart: platforms().map((t) => ({ '@type': 'WebApplication', name: t.name, url: t.url, description: t.about })) }, null, 2).replace(/^/gm, '  ');
   let head = shell.slice(0, a)
-    .split(`${SITES.mi}/privacy.html`).join(PLATFORMS_URL)
+    .split(`${SITES.mi}/privacy`).join(PLATFORMS_URL)
     .replace(/<title>[^<]*<\/title>/, `<title>${esc(full)}</title>`)
     .replace(/(<meta (?:name|property)="(?:og:|twitter:)?title" content=")[^"]*"/g, `$1${esc(full)}"`)
     .replace(/(<meta (?:name|property)="(?:og:|twitter:)?description" content=")[^"]*"/g, `$1${esc(T.description)}"`)

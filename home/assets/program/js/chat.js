@@ -114,7 +114,7 @@
     el('header', { class: 'mi-chat__head' },
       el('div', { class: 'mi-chat__brand' }, mark('mi-chat-mark mi-chat-mark--head'), el('div', {}, el('h2', { class: 'mi-chat__title', id: titleId, text: T.title }), el('p', { class: 'mi-chat__sub', text: T.sub }))),
       closeBtn),
-    el('p', { class: 'mi-chat__notice' }, document.createTextNode(T.notice), el('a', { href: '/privacy.html', text: T.privacy })),
+    el('p', { class: 'mi-chat__notice' }, document.createTextNode(T.notice), el('a', { href: '/privacy', text: T.privacy })),
     log, captcha, actions, form);
 
   // ── نموذج التحويل ──

@@ -15,8 +15,8 @@ export const CONTACT = { email: CONTACT_EMAIL };
 
 // وثائق منتج المصفوفة النظامية على الموقع الأم (لبرنامج القادة وثائقه المستقلة في /legal هناك)
 export const LEGAL = {
-  privacy: `${SITES.mi}/privacy.html`,
-  terms: `${SITES.mi}/terms.html`,
+  privacy: `${SITES.mi}/privacy`,
+  terms: `${SITES.mi}/terms`,
 };
 
 export const BRAND = {

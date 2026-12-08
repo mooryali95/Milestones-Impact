@@ -95,7 +95,7 @@ ROBOTS = {
     'public/robots.txt': {
         'head': ['# مصفوفة التأثير: الزحف مسموح، وزواحف التدريب محجوبة. الفهرسة نفسها (X-Robots-Tag) قرار للمالك لم يُتخذ بعد.'],
         'star': ['Allow: /'],
-        'tail': [],
+        'tail': ['Sitemap: https://matrix.sunkvalue.com/sitemap.xml'],
     },
 }
 
