@@ -34,3 +34,11 @@ export function planSeed(charter, columns, rows, now = Date.now()) {
 
 /** حال الزر في القادة: can حين المفتاح مفتوح والوثيقة معتمدة ولها بذرة ولا خطة قائمة، وlinked حين أُنشئت خطتها */
 export const planState = (open, approved, seed, linked) => ({ success: true, ready: open === true, can: open === true && approved === true && !!seed && !linked, linked: open === true && !!linked });
+
+/** قائمة السماح قبل الفتح العام: بُرُد مفصولة بفاصلة أو فراغ، من متغير بيئة سري على الخادم (لا تدخل المستودع). عشرون على الأكثر */
+export const PLAN_ALLOW_MAX = 20;
+export const planAllow = (raw) => [...new Set(String(raw || '').toLowerCase().split(/[\s,]+/).filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 254))].slice(0, PLAN_ALLOW_MAX);
+/** هل يعمل شيء أصلًا: المفتاح مفتوح أو في القائمة أحد. مغلقًا وبقائمة فارغة لا تُقرأ جلسة ولا وثيقة */
+export const planGate = (open, raw) => open === true || planAllow(raw).length > 0;
+/** هل الميزة لصاحب هذا البريد: المفتاح مفتوح للجميع، أو بريده في القائمة */
+export const planOpenFor = (open, raw, email) => open === true || (typeof email === 'string' && !!email && planAllow(raw).includes(email.trim().toLowerCase()));
