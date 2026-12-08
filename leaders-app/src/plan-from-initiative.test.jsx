@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import PlanFromInitiative, { PLAN_AR, plannerTool } from './screens/PlanFromInitiative.jsx';
+import PlanFromInitiative, { linkedLine, PLAN_AR, plannerTool } from './screens/PlanFromInitiative.jsx';
 import { ECO_PLAN_MARK, ecoCross } from './eco-cross.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -34,7 +34,7 @@ describe('أداة المخطِّط من حال المنظومة', () => {
 
 describe('الزر', () => {
   it('لا يُرسم بلا إذن الخادم، ولا يُسأل عن المنظومة قبله', async () => {
-    for (const s of [undefined, { success: true, ready: false, can: false }, { success: true, ready: true, can: false, linked: true }, { success: false }]) {
+    for (const s of [undefined, { success: true, ready: false, can: false }, { success: true, ready: true, can: false, linked: false }, { success: false, linked: true }]) {
       const ask = asker({ 'eco.plan.state': s, 'eco.state': MEMBER });
       await mount({ ask });
       expect(host.innerHTML).toBe('');
@@ -60,6 +60,29 @@ describe('الزر', () => {
     expect(host.querySelector('[role="alert"]')).toBeNull();
     await click(button()); await tick();
     expect(host.querySelector('[role="alert"]').textContent).toBe('لم يكتمل');
+  });
+});
+
+describe('الخطة القائمة وتقدمها (م3)', () => {
+  it('السطر: بالتقدم السليم وحده، وإلا الجملة العامة', () => {
+    expect(linkedLine({ pct: 42, health: 'at_risk', as_of: '2026-12-08' })).toBe('خطة مبادرتك في المخطِّط: 42% · معرّضة للتأخر');
+    expect(linkedLine({ pct: 0, health: 'on_track' })).toContain('0% · على المسار');
+    expect(linkedLine({ pct: 100, health: 'late' })).toContain('100% · متأخرة');
+    for (const p of [null, undefined, {}, { pct: 101, health: 'late' }, { pct: -1, health: 'late' }, { pct: 4.5, health: 'late' }, { pct: 5, health: 'toString' }, { pct: '5', health: 'late' }]) expect(linkedLine(p)).toBe(PLAN_AR.linked);
+  });
+  it('يُعرض لصاحب الخطة مع «افتح خطتك»، والعبور عادي بلا إشارة', async () => {
+    const ask = asker({ 'eco.plan.state': { success: true, ready: true, can: false, linked: true, progress: { pct: 30, health: 'on_track', as_of: '2026-12-08' } }, 'eco.state': MEMBER });
+    const cross = vi.fn().mockResolvedValue({ ok: true });
+    await mount({ ask, cross });
+    expect(host.querySelector('[data-testid="plan-progress"]').textContent).toBe('خطة مبادرتك في المخطِّط: 30% · على المسار');
+    expect(button().textContent).toBe(PLAN_AR.open);
+    await click(button()); await tick();
+    expect(cross.mock.calls[0][1]).toEqual({});
+  });
+  it('بلا ملخص منشور: الجملة العامة والرابط', async () => {
+    const ask = asker({ 'eco.plan.state': { success: true, ready: true, can: false, linked: true, progress: null }, 'eco.state': MEMBER });
+    await mount({ ask });
+    expect(host.querySelector('[data-testid="plan-progress"]').textContent).toBe(PLAN_AR.linked);
   });
 });
 

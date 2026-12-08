@@ -10,7 +10,7 @@ import { participantByEmail } from './account-emails.ts';
 import { listed } from './counting.ts';
 import { CHARTER_KEY } from './capstone.js';
 import { toolUser } from './eco.ts';
-import { PLAN_PROJECT_RE, planGate, planOpenFor, planSeed, planState } from './eco-plan.js';
+import { PLAN_PROJECT_RE, planGate, planOpenFor, planProgress, planSeed, planState } from './eco-plan.js';
 
 type Body = Record<string, any>;
 export const ECO_PLAN = { open: false };
@@ -48,12 +48,21 @@ async function linkOf(participantId: string): Promise<string | null> {
   return null;
 }
 
-// من القادة بجلسة المشارك: هل يظهر الزر
+// تقدم الخطة المرتبطة (م3): من الملخص المنشور وحده، لصاحب المبادرة نفسه. جدول غائب أو ملخص لم يُنشر بعد: null
+async function progressOf(projectId: string) {
+  try {
+    const { data, error } = await pub().from('planner_plan_summaries').select('summary').eq('project_id', projectId).maybeSingle();
+    return error ? null : planProgress((data as any)?.summary);
+  } catch { return null; }
+}
+
+// من القادة بجلسة المشارك: هل يظهر الزر، وإن كانت الخطة قائمة فتقدمها
 export async function state(p: any, sw: Sw = ECO_PLAN) {
   if (!gate(sw) || p?.is_demo || !p?.id || !openFor(sw, p.email)) return NOT_READY;
   try {
     const [{ approved, seed }, linked] = await Promise.all([seedOf(p.id), linkOf(p.id)]);
-    return planState(true, approved, seed, linked);
+    const st = planState(true, approved, seed, linked);
+    return linked ? { ...st, progress: await progressOf(linked) } : st;
   } catch { return NOT_READY; }
 }
 
