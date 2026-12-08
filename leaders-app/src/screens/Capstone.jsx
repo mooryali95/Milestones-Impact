@@ -38,6 +38,7 @@ import { beforeSubmit, continueAr, docProgress, docRoleAr, docScoreAr, DOC_READY
 import { sponsorStepOn } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { afterOf, chapterCheckGroups, chapterState, checkDetailAr, LENS, readinessQuestions, recentChanges, unitsFor, whereOf } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import SharePanel, { ShareCard, Toggle } from './Share.jsx';
+import PlanFromInitiative from './PlanFromInitiative.jsx';
 import { DOC_QR_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import Visuals, { VisualsCard } from './Visuals.jsx';
 import { Annotated, TermLevels } from '../Term.jsx';
@@ -610,6 +611,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           {c.sponsor?.status === 'endorsed' && <p>أيّدها راعيها{c.sponsor.name ? ` ${c.sponsor.name}` : ''}{c.sponsor.note ? `: «${c.sponsor.note}»` : '.'}</p>}
           {c.review?.note && <p className="muted">{c.review.note}</p>}
           {d.qr_state && <QrOption state={d.qr_state} onSaved={(qr_state) => setD((x) => ({ ...x, qr_state }))} />}
+          <PlanFromInitiative />
         </div>
       )}
       {/* نتيجة اللجنة استشارية (T-04): تحت القرار ودرجته، بوسمها، ولا تُقرأ اجتيازًا */}
