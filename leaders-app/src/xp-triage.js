@@ -16,6 +16,13 @@ export async function readWithRetry(call) {
   return transientFail(r) ? call() : r;
 }
 
+// اللوحة الكاملة تجمع أقسامها في رحلة واحدة؛ إن تعذّرت لثقلها (مهلة أو عامل أُنهي فبدا انقطاعًا) فالخفيفة بدلها،
+// وكل قسم يحمّل نفسه بعدها بقراءته وإعادته، فلا يحجب قسمٌ ثقيل اللوحة كلها
+export async function readFullThenLite(full, lite) {
+  const r = await full();
+  return transientFail(r) ? readWithRetry(lite) : r;
+}
+
 /** أيام الانتظار منذ since، أو null إن لم يُعرف */
 export function waitDays(since, now = Date.now()) {
   const t = Date.parse(since || '');

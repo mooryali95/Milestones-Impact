@@ -119,8 +119,8 @@ export const xpSession = {
   set(t) { try { localStorage.setItem(XP_KEY, t); } catch { /* وضع خاص */ } },
   clear() { try { localStorage.removeItem(XP_KEY); } catch { /* وضع خاص */ } },
 };
-export async function xpCall(action, body = {}) {
-  const res = await send(action, xpSession.get(), body);
+export async function xpCall(action, body = {}, opts = null) {
+  const res = await send(action, xpSession.get(), body, opts);
   if (!res.success && (res.code === 'session' || res.code === 'suspended')) xpSession.clear();
   return res;
 }
