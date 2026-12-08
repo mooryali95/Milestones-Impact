@@ -69,10 +69,14 @@ export function takeEcoIntent(win, app, now = Date.now()) {
   } catch { return false; }
 }
 
-export async function ecoCross(tool, { win = window, pulse = wait, ...opts } = {}) {
+// mark: إشارة ثابتة من هذا الملف وحده تُلحق بجزء الرابط بعد # (ECO_PLAN_MARK)، فتعرف الوجهة لماذا عُبر إليها. لا تحمل بيانًا
+export const ECO_PLAN_MARK = 'eco-plan=1';
+const MARKS = [ECO_PLAN_MARK];
+export async function ecoCross(tool, { win = window, pulse = wait, mark, ...opts } = {}) {
+  const tail = MARKS.includes(mark) ? `&${mark}` : '';
   const dest = ecoDirect(tool);
   if (dest && saveEcoIntent(win, tool.key)) {
-    const go = `${dest}#eco-go=${ECO_FROM}`;
+    const go = `${dest}#eco-go=${ECO_FROM}${tail}`;
     const direct = win.open(go, '_blank');
     if (direct) { try { direct.opener = null; } catch { /* متصفح يمنعها */ } } else win.location.assign(go);
     await pulse(ECO_CROSS_PULSE);
@@ -85,7 +89,7 @@ export async function ecoCross(tool, { win = window, pulse = wait, ...opts } = {
     try { tab?.close(); } catch { /* تبويب محجوب */ }
     return { ok: false, message: why || ECO_CROSS_FAIL };
   }
-  const to = `${String(r.url || tool.url).replace(/\/+$/, '')}/#eco=${r.ticket}`;
+  const to = `${String(r.url || tool.url).replace(/\/+$/, '')}/#eco=${r.ticket}${tail}`;
   if (tab) { try { tab.opener = null; } catch { /* يكفي التوجيه */ } tab.location.replace(to); } else win.location.assign(to);
   return { ok: true };
 }
