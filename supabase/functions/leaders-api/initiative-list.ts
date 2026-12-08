@@ -28,7 +28,7 @@ export const IDS_CAP = 5000;
 // تكتبه scripts/backfill-readiness.ts). قبلها يُتجاهل الفلتر ويُرتَّب بالتسليم، والرد يقول ready_enabled:false فيُخفى في الشاشة
 
 const P_COLS = 'id, full_name, organization_id, organization_name, work_scope, is_demo, is_test';
-const C_COLS = 'participant_id, status, readiness, revisions, submitted_at, reviewed_at, reviewed_by, score, sponsor_status, sponsor_invited_at, sponsor_expires_at, approved_at, approved_by, updated_at, doc_options';
+const C_COLS = 'participant_id, status, readiness, revisions, submitted_at, reviewed_at, reviewed_by, score, sponsor_status, sponsor_invited_at, sponsor_expires_at, approved_at, approved_by, updated_at, doc_options, scores';
 const charterQ = (cols = 'id, participant_id, learning_models!inner(key)') => db.from('model_submissions').select(cols).eq('learning_models.key', CHARTER_KEY);
 
 /** الجسم ← استعلام نظيف: view وstatus القديمان يُترجمان إلى stage وflag، وما سوى المفاتيح المعروفة يُترك */

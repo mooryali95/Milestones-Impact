@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261207120000_leaders_certificate_decision_pass_floor
+-- as-of migration: 20261207130000_leaders_capstone_second_opinion_floor_trigger
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -435,7 +435,7 @@ create table if not exists leaders.capstone_second_opinions (
   closed_at timestamp with time zone,
   constraint capstone_second_opinions_outcome_check CHECK (((outcome IS NULL) OR (outcome = ANY (ARRAY['keep'::text, 'adjust'::text])))),
   constraint capstone_second_opinions_status_check CHECK ((status = ANY (ARRAY['open'::text, 'submitted'::text, 'decided'::text, 'cancelled'::text]))),
-  constraint capstone_second_opinions_triggers_check CHECK (((cardinality(triggers) >= 1) AND (triggers <@ ARRAY['ai_gap'::text, 'borderline'::text, 'appeal'::text]))),
+  constraint capstone_second_opinions_triggers_check CHECK (((cardinality(triggers) >= 1) AND (triggers <@ ARRAY['ai_gap'::text, 'borderline'::text, 'appeal'::text, 'floor'::text]))),
   constraint capstone_second_opinions_pkey PRIMARY KEY (id)
 );
 
@@ -8688,23 +8688,30 @@ revoke all on function leaders.apply_stage_move(p_participant uuid, p_program uu
 grant execute on function leaders.apply_stage_move(p_participant uuid, p_program uuid, p_clears text[], p_writes jsonb, p_note text, p_by text) to service_role;
 
 revoke all on function leaders.audit_append_only() from public, anon, authenticated, service_role;
+grant execute on function leaders.audit_append_only() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.audit_no_truncate() from public, anon, authenticated, service_role;
+grant execute on function leaders.audit_no_truncate() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.book_proposals_save(p_module uuid, p_author_ref text, p_author_name text, p_rows jsonb, p_now timestamp with time zone) from public, anon, authenticated, service_role;
 grant execute on function leaders.book_proposals_save(p_module uuid, p_author_ref text, p_author_name text, p_rows jsonb, p_now timestamp with time zone) to service_role;
 
 revoke all on function leaders.capstone_assessments_append_only() from public, anon, authenticated, service_role;
+grant execute on function leaders.capstone_assessments_append_only() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.capstone_assessments_panel_guard() from public, anon, authenticated, service_role;
+grant execute on function leaders.capstone_assessments_panel_guard() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.capstone_change_requests_guard() from public, anon, authenticated, service_role;
+grant execute on function leaders.capstone_change_requests_guard() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.certificate_decision_log_append_only() from public, anon, authenticated, service_role;
+grant execute on function leaders.certificate_decision_log_append_only() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.cohort_release_pinned() from public, anon, authenticated, service_role;
 
 revoke all on function leaders.cohort_version_pinned() from public, anon, authenticated, service_role;
+grant execute on function leaders.cohort_version_pinned() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.cohorts_org_default_advisor() from public, anon, authenticated, service_role;
 
@@ -8713,6 +8720,7 @@ revoke all on function leaders.consent_events_frozen() from public, anon, authen
 revoke all on function leaders.content_ledger_frozen() from public, anon, authenticated, service_role;
 
 revoke all on function leaders.content_provenance() from public, anon, authenticated, service_role;
+grant execute on function leaders.content_provenance() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.cron_job_status(p_name text) from public, anon, authenticated, service_role;
 grant execute on function leaders.cron_job_status(p_name text) to service_role;
@@ -8810,6 +8818,7 @@ revoke all on function leaders.place_participant(p_participant uuid, p_source te
 grant execute on function leaders.place_participant(p_participant uuid, p_source text, p_wanted uuid, p_actor text) to service_role;
 
 revoke all on function leaders.program_version_frozen() from public, anon, authenticated, service_role;
+grant execute on function leaders.program_version_frozen() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.redeem_and_link_sponsor_code(p_code text, p_participant uuid, p_now timestamp with time zone) from public, anon, authenticated, service_role;
 grant execute on function leaders.redeem_and_link_sponsor_code(p_code text, p_participant uuid, p_now timestamp with time zone) to service_role;
@@ -8821,8 +8830,10 @@ revoke all on function leaders.settle_payment(p_id uuid, p_patch jsonb) from pub
 grant execute on function leaders.settle_payment(p_id uuid, p_patch jsonb) to service_role;
 
 revoke all on function leaders.sync_org_name_to_participants() from public, anon, authenticated, service_role;
+grant execute on function leaders.sync_org_name_to_participants() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.sync_participant_org_name() from public, anon, authenticated, service_role;
+grant execute on function leaders.sync_participant_org_name() to public, anon, authenticated, service_role;
 
 revoke all on function leaders.touch_updated_at() from public, anon, authenticated, service_role;
 
@@ -8983,7 +8994,7 @@ revoke all on function public.planner_check_otp_rate(check_email text) from publ
 grant execute on function public.planner_check_otp_rate(check_email text) to service_role;
 
 revoke all on function public.planner_guard_owner() from public, anon, authenticated, service_role;
-grant execute on function public.planner_guard_owner() to anon, authenticated, service_role;
+grant execute on function public.planner_guard_owner() to public, anon, authenticated, service_role;
 
 revoke all on function public.planner_handle_new_user() from public, anon, authenticated, service_role;
 grant execute on function public.planner_handle_new_user() to service_role;
@@ -9588,8 +9599,9 @@ grant select, insert, update, delete, truncate, references, trigger on table pub
 
 revoke all on table public.planner_projects from public, anon, authenticated, service_role;
 grant select, insert, update, delete on table public.planner_projects to anon;
-grant select, insert, update, delete on table public.planner_projects to authenticated;
+grant select, insert, delete on table public.planner_projects to authenticated;
 grant select, insert, update, delete, truncate, references, trigger on table public.planner_projects to service_role;
+grant update (id, name, data, updated, origin) on table public.planner_projects to authenticated;
 
 revoke all on table public.planner_resources from public, anon, authenticated, service_role;
 grant select, insert, update, delete on table public.planner_resources to anon;

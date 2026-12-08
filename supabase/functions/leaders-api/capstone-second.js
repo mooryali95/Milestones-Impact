@@ -2,8 +2,8 @@
 // الرأي الثاني وتقرير المعايرة (الوثيقة الحية، المرحلة الرابعة، قرار المالك 2026-12-04): منطق خالص بلا قاعدة
 // ════════════════════════════════════════════════════════════════
 // التصحيح المزدوج عند الاستثناء وحده، لا في كل وثيقة:
-//   • المحفزات ثلاثة: اختلاف الخبير والرأي الآلي بمستويين أو أكثر في بعد (ai_review.second_opinion)، ودرجة على حافة العتبة
-//     (من العتبة إلى ما دون العتبة وخمس درجات)، وتظلم مفتوح.
+//   • المحفزات: اختلاف الخبير والرأي الآلي بمستويين أو أكثر في بعد (ai_review.second_opinion)، ودرجة على حافة العتبة
+//     (من العتبة إلى ما دون العتبة وخمس درجات)، وتظلم مفتوح، والرسوب بحد المعيار وحده (floor، P-04 م8) حيث القاعدة نافذة.
 //   • المحفز لا يقرر شيئًا: يجعل الوثيقة مؤهلة، ويُبقي اعتمادها حتى تقرر الإدارة. الإدارة تسند رأيًا ثانيًا إلى خبير آخر غير
 //     المراجع الأول، أو تقرر دونه. والخبير الثاني يقيّم مستقلًا: لا يرى تقييم الأول ولا الرأي الآلي.
 //   • الرأي الثاني صف في سجل التقييمات بنوع second وقرار opinion، على النسخة نفسها التي قُيّمت، ولا يغيّر الدرجة.
@@ -16,7 +16,9 @@ import { RUBRIC_SCALE } from './labels.js';
 const LEVEL_NAMES = RUBRIC_SCALE.levels.map((l) => l.ar);
 const levelAr = (/** @type {unknown} */ n) => LEVEL_NAMES[Math.round(Number(n)) - 1] || null;
 
-export const SECOND_TRIGGERS = Object.freeze(['ai_gap', 'borderline', 'appeal']);
+// floor (P-04، م8): الرسوب بحد المعيار وحده يُعرض على الرأي الثاني حيث القاعدة نافذة، ولو كان مفتاح الرأي الثاني مطفأً.
+// الترحيل 20261207130000 يوسّع قيد capstone_second_opinions.triggers له، والإدراج يتحمل القيد القديم (capstone-second-floor.js insertSecondRequest)
+export const SECOND_TRIGGERS = Object.freeze(['ai_gap', 'borderline', 'appeal', 'floor']);
 export const SECOND_STATUSES = Object.freeze(['open', 'submitted', 'decided', 'cancelled']);
 export const SECOND_OUTCOMES = Object.freeze(['keep', 'adjust']);
 // حافة العتبة بالدرجات فوقها: من العتبة إلى ما دون العتبة وخمس
@@ -32,6 +34,7 @@ export const TRIGGER_AR = Object.freeze({
   ai_gap: 'اختلف الخبير والرأي الآلي بمستويين أو أكثر',
   borderline: 'الدرجة على حافة العتبة',
   appeal: 'تظلم مفتوح',
+  floor: 'الدرجة تبلغ العتبة، ومعيار بالمستوى الأول',
 });
 
 export const SECOND_AR = Object.freeze({
@@ -105,12 +108,13 @@ export function borderline(score, threshold, margin = SECOND_BORDER) {
 
 /**
  * محفزات الرأي الثاني بترتيبها الثابت. aiReview: مراجعة القرار مقابل الرأي الآلي (capstone-ai.js aiReview) أو null.
- * @param {{ aiReview?: any, score?: unknown, threshold?: unknown, appealOpen?: boolean, spread?: unknown, spreadThreshold?: unknown }} x
+ * floorOnly: الرسوب بحد المعيار وحده، من pass.js floorOnlyFail وحدها (capstone-second-floor.js acceptSecond)
+ * @param {{ aiReview?: any, score?: unknown, threshold?: unknown, appealOpen?: boolean, spread?: unknown, spreadThreshold?: unknown, floorOnly?: boolean }} x
  */
-export function secondTriggers({ aiReview = null, score = null, threshold = null, appealOpen = false, spread = null, spreadThreshold = null } = {}) {
+export function secondTriggers({ aiReview = null, score = null, threshold = null, appealOpen = false, spread = null, spreadThreshold = null, floorOnly = false } = {}) {
   // لجنة التحكيم: التباين العالي بين المحكّمين علامة حافة كذلك (panel.js highSpread)، ولا يوقف شيئًا
   const wide = finite(spread) && finite(spreadThreshold) && Number(spread) > Number(spreadThreshold);
-  const on = { ai_gap: aiReview?.second_opinion === true, borderline: borderline(score, threshold) || wide, appeal: !!appealOpen };
+  const on = { ai_gap: aiReview?.second_opinion === true, borderline: borderline(score, threshold) || wide, appeal: !!appealOpen, floor: floorOnly === true };
   return SECOND_TRIGGERS.filter((k) => on[k]);
 }
 
