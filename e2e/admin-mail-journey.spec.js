@@ -51,11 +51,11 @@ test('رحلة البريد: بطاقة لكل نوع بمتى ولمن وطبق
   // ما حُجب يُقال على بطاقته، وغير المصنّف في الملخص
   await expect(page.locator('[data-type="payment"]').getByText('1 لم يخرج')).toBeVisible();
   await expect(page.locator('.mj-kpis')).toContainText('5أُرسل في آخر 7 أيام');
-  // المعدود يطابق عدده: 8 أنواع، 1 نوع، 1 رسالة، و44 نوعًا
+  // المعدود يطابق عدده: 8 أنواع، 1 نوع، 1 رسالة، و45 نوعًا
   await expect(page.locator('.mj-kpis')).toContainText('8أنواع في طابور القرار');
   await expect(page.locator('.mj-kpis')).toContainText('1نوع لا يُرسل الآن');
   await expect(page.locator('.mj-kpis')).toContainText('1رسالة بلا نوع');
-  await expect(page.locator('.mj-intro h3 small')).toHaveText(/44 نوعًا/);
+  await expect(page.locator('.mj-intro h3 small')).toHaveText(/45 نوعًا/);
   // مرشح الجمهور
   await page.getByRole('group', { name: 'الجمهور' }).getByRole('button', { name: 'الخبير' }).click();
   await expect(page.locator('[data-type="payment"]')).toHaveCount(0);

@@ -131,6 +131,8 @@ export const MAIL_TYPES = Object.freeze([
       gallery: ['workshop-invite-to-trainer', 'workshop-change-trainer', 'workshop-undate-trainer', 'workshop-release-trainer', 'workshop-cancel-trainer', 'workshop-restore-trainer', 'group-session-expert'] }),
   T('expert-network', 'expert', null, 'instant', 'شبكة الخبراء والتكليف', 'دعوته إلى الشبكة أو مراجعة الكتاب الأم، واعتماده، وتكليفه في فريق دفعة.',
     { category: 'expert_work', match: [{ category: 'expert_work', ref: 'cohort:' }, { category: 'expert_work', ref: 'org:' }, { category: 'expert_work', subject: /شبكة|الكتاب الأم|انضمامك/ }], gallery: ['team-assigned'] }),
+  T('final-sign', 'expert', 'closing', 'instant', 'تقييم ختامي ينتظر توقيعك', 'حين يُرفع تقييم ختامي بسياسة «الجميع»: إشعار لكل موقّع مطلوب، وتذكير واحد قبل انقضاء مهلة الغياب بيومين. فوري لأن المهلة تُعدّ من الإشعار.',
+    { category: 'expert_work', match: [{ ref: 'final-sign' }] }),
   T('expert-work-other', 'expert', 'qualification', 'instant', 'عمل الخبير الآخر', 'ما سوى ذلك من عمله: اتصال فوري من مشارك، وطلب رأي ثانٍ.',
     { category: 'expert_work', match: [{ category: 'expert_work' }] }),
 
