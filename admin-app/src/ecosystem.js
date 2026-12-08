@@ -51,7 +51,17 @@ export function summarize(people = [], sspdf = null) {
   return { total: people.length, per, many, members, entitled, projects: Number(sspdf?.projects) || 0 };
 }
 
-export const VIEWS = [['all', 'الكل'], ['members', 'أعضاء المنظومة'], ['many', 'في أكثر من أداة'], ['entitled', 'مستحقون']];
+// عدادات العبور في آخر 30 يومًا (admin-api: eco-overview، الحقل crossings): لكل منصة ما صدر من تذاكر وما اكتمل دخولًا.
+// «لم يكتمل» فرقهما: تذكرة صدرت ولم تُستبدل. ما رُفض قبل الإصدار لا يُعد هنا (سطره في سجل الدالة بلا هوية). null: لا قسم
+export function crossingRows(crossings) {
+  if (!crossings || typeof crossings !== 'object') return null;
+  return APPS.filter(([k]) => crossings[k]).map(([k, label]) => {
+    const issued = Number(crossings[k].issued) || 0, done = Math.min(issued, Number(crossings[k].done) || 0);
+    return { key: k, label, issued, done, open: issued - done };
+  });
+}
+
+export const VIEWS = [['all', 'الكل'], ['members', 'أعضاء المنظومة'], ['many', 'في أكثر من منصة'], ['entitled', 'مستحقون']];
 export function filterPeople(people = [], { q = '', app = '', view = 'all' } = {}) {
   const needle = String(q).trim().toLowerCase();
   return people.filter((p) => {

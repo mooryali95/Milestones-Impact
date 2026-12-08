@@ -8,11 +8,11 @@ import { PageHeader } from '../PageHeader.jsx';
 import { call } from '../api.js';
 import { dateOnly } from '../dates.js';
 import { Empty, LoadError, NoMatch, SkeletonRows } from '../ui.jsx';
-import { APPS, APP_AR, GATE_AR, GRANT_SOURCE_AR, REQ_STATUS_AR, VIA_AR, VIEWS, canDisconnect, eligible, emailOk, filterPeople, grantable, isMember, linksAr, origin, pendingOf, presence, suggestLimit, summarize, usageAr } from '../ecosystem.js';
+import { APPS, APP_AR, GATE_AR, GRANT_SOURCE_AR, REQ_STATUS_AR, VIA_AR, VIEWS, canDisconnect, crossingRows, eligible, emailOk, filterPeople, grantable, isMember, linksAr, origin, pendingOf, presence, suggestLimit, summarize, usageAr } from '../ecosystem.js';
 import '../ecosystem.css';
 
 const COLS = 7;
-const DESC = 'كل من له حساب في إحدى الأدوات: أين هو، ومن أين أتى، وهل انضم إلى المنظومة. تُقرأ من بيانات كل أداة مباشرة.';
+const DESC = 'كل من له حساب في إحدى المنصات: أين هو، ومن أين أتى، وهل انضم إلى المنظومة. تُقرأ من بيانات كل منصة مباشرة.';
 
 function Fact({ n, label }) {
   return <li><b className="tnum">{n}</b><span>{label}</span></li>;
@@ -137,12 +137,12 @@ function Grants() {
   };
   const pick = app || apps[0]?.key || '';
   return (
-    <section className="eco-list" aria-label="منح الأدوات">
-      <h2 className="eco-h">منح الأدوات</h2>
+    <section className="eco-list" aria-label="منح المنصات">
+      <h2 className="eco-h">منح المنصات</h2>
       {d.can_manage && apps.length > 0 && (
         <form className="eco-app-ask" onSubmit={(e) => { e.preventDefault(); if (emailOk(email) && pick) send('eco-grant-set', { email: email.trim().toLowerCase(), app: pick }); }}>
           <input className="search-input" type="email" dir="ltr" aria-label="بريد الحساب" placeholder="بريد الحساب" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <label className="eco-app">الأداة
+          <label className="eco-app">المنصة
             <select value={pick} onChange={(e) => setApp(e.target.value)}>
               {apps.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}
             </select>
@@ -164,7 +164,7 @@ function Grants() {
                 {d.can_manage && ask !== id && <button type="button" className="btn-sm ghost eco-app-act" onClick={() => { setErr(''); setAsk(id); }}>اسحبها</button>}
                 {ask === id && (
                   <div className="eco-app-ask" role="group" aria-label={`تأكيد سحب منحة ${g.email}`}>
-                    <span>تُغلق الأداة لهذا الحساب إن لم يستحقها بالبرنامج. حسابه ومشاريعه فيها تبقى كما هي.</span>
+                    <span>تُغلق المنصة لهذا الحساب إن لم يستحقها بالبرنامج. حسابه ومشاريعه فيها تبقى كما هي.</span>
                     <button type="button" className="btn-sm primary" disabled={busy} onClick={() => send('eco-grant-revoke', { email: g.email, app: g.app })}>{busy ? 'جارٍ…' : 'اسحب'}</button>
                     <button type="button" className="btn-sm ghost" disabled={busy} onClick={() => setAsk('')}>تراجع</button>
                   </div>
@@ -199,6 +199,7 @@ export default function Ecosystem() {
   const sum = useMemo(() => summarize(people, d?.sspdf), [people, d]);
   const rows = useMemo(() => filterPeople(people, { q, app, view }), [people, q, app, view]);
   const filtered = !!(q || app || view !== 'all');
+  const hops = useMemo(() => crossingRows(d?.crossings), [d]);
 
   return (
     <div className="dash-body">
@@ -208,13 +209,22 @@ export default function Ecosystem() {
 
       <section aria-label="ملخص المنظومة" aria-busy={busy}>
         <ul className="eco-facts">
-          <Fact n={sum.total} label="أشخاص في الأدوات" />
+          <Fact n={sum.total} label="أشخاص في المنصات" />
           {APPS.map(([k, l]) => <Fact key={k} n={sum.per[k]} label={l} />)}
-          <Fact n={sum.many} label="في أكثر من أداة" />
+          <Fact n={sum.many} label="في أكثر من منصة" />
           <Fact n={sum.members} label="أعضاء المنظومة" />
-          <Fact n={sum.entitled} label="مستحقون للأدوات" />
+          <Fact n={sum.entitled} label="مستحقون للمنصات" />
         </ul>
       </section>
+
+      {hops && (
+        <section className="eco-list" aria-label="العبور بين المنصات">
+          <h2 className="eco-h">العبور في آخر 30 يومًا</h2>
+          {hops.length
+            ? <ul className="eco-facts">{hops.map((h) => <Fact key={h.key} n={`${h.done} / ${h.issued}`} label={`${h.label}: اكتمل من صدر${h.open ? `، ولم يكتمل ${h.open}` : ''}`} />)}</ul>
+            : <p className="la-muted">لا عبور بعد.</p>}
+        </section>
+      )}
 
       <Upgrades />
       <Grants />
@@ -226,9 +236,9 @@ export default function Ecosystem() {
           <div className="eco-views" role="group" aria-label="العرض">
             {VIEWS.map(([k, l]) => <button key={k} type="button" className={`la-chip${view === k ? ' on' : ''}`} aria-pressed={view === k} onClick={() => setView(k)}>{l}</button>)}
           </div>
-          <label className="eco-app">الأداة
+          <label className="eco-app">المنصة
             <select value={app} onChange={(e) => setApp(e.target.value)}>
-              <option value="">كل الأدوات</option>
+              <option value="">كل المنصات</option>
               {APPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
           </label>
@@ -256,7 +266,7 @@ export default function Ecosystem() {
         </div>
         {d && !busy && !rows.length && (filtered
           ? <NoMatch what="أشخاص" />
-          : <Empty title="لا أحد في الأدوات بعد" hint="يظهر هنا كل من يسجّل في إحدى الأدوات." />)}
+          : <Empty title="لا أحد في المنصات بعد" hint="يظهر هنا كل من يسجّل في إحدى المنصات." />)}
       </section>
     </div>
   );

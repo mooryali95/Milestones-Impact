@@ -110,7 +110,7 @@ function SettingsCard({ d, canWrite, reload }) {
       </div>
       {s.eco_discount_pct != null && (
         <div className="pay-form" data-eco-discount>
-          <label>خصم القادم من أداة على البرنامج (%)<input dir="ltr" inputMode="numeric" value={v.eco} disabled={!canWrite} onChange={(e) => setV({ ...v, eco: e.target.value })} /></label>
+          <label>خصم القادم من منصة على البرنامج (%)<input dir="ltr" inputMode="numeric" value={v.eco} disabled={!canWrite} onChange={(e) => setV({ ...v, eco: e.target.value })} /></label>
           <p className="la-muted small">لمن دخل المنظومة أول مرة من المخطِّط أو <bdi>SSPDF</bdi> أو المصفوفة. صفر يطفئ الخصم، والقياس خارجه.</p>
         </div>
       )}

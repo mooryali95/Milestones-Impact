@@ -198,7 +198,7 @@ export async function origin(b: Body, hop: Set<string> = ECO_HOP) {
 // الأداة لا تحمل جلسة القادة: إثباتها جلسة الدخول نفسها التي يحملها متصفحها (Supabase Auth)، يتحقق منها الخادم ويأخذ البريد منها
 // لا من الطلب. البريد غير الموثق لا يعبر. الاستحقاق يُحسب هنا كما يُحسب من القادة: من حساب المشارك بالبريد نفسه إن وُجد.
 // العبور إلى القادة نفسه لا يدخل هنا: يظهر رابطًا عاديًا ويُفتح بدخوله المعتاد.
-async function toolUser(b: Body): Promise<{ email: string; id: string } | null> {
+export async function toolUser(b: Body): Promise<{ email: string; id: string } | null> {
   const from = String(b.from || ''), tok = String(b.access_token || '');
   if (!ECO_REDEEM[from] || !ECO_TOKEN_RE.test(tok)) return null;
   const { data, error } = await (db as any).auth.getUser(tok);

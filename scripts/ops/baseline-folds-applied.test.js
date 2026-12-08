@@ -3,7 +3,9 @@
 // البناء المحلي (snapshot.mjs --from-migrations) يطبّق ما بعد سطر as-of وحده، فالترحيل الذي يُدمج برقم أقدم من نقطة
 // لقطة سبقته لا يدخلها أبدًا، ويحمرّ الفحص الليلي بالحية وحدها (leaders.agreement_confirmations من 20261203120100، أحمر
 // منذ 2026-11-27 حتى 2026-12-07). الإصلاح: node scripts/db/snapshot.mjs --from-migrations --fold <الاسم>.
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AS_OF_RE, localQuery, migrationNames } from '../db/local-db.mjs';
@@ -102,4 +104,31 @@ describe('اللقطة تحمل كل ترحيل مطبّق عند نقطتها �
     expect(q.asOf).toBe(all.filter((n) => n > asOf).at(-1) || asOf);
     expect((await q(`select to_regclass('leaders.agreement_confirmations') is not null as ok`))[0].ok).toBe(true);
   }, 60000);
+
+  // حالة في الحية لم يُنشئها ترحيل هنا (منح المخطط لعمود في planner_projects، فحص schema-check الليلي 47918764214)
+  // تدخل اللقطة بـ snapshot.mjs --from-migrations --apply <ملف>، قبل الطي والترحيلات، ولا تحرك النقطة
+  it('apply يطبّق حالة الحية على اللقطة قبل الترحيلات، ويرفض ملفًا لا يُنفَّذ', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'apply-'));
+    const ok = join(dir, 'live.sql');
+    writeFileSync(ok, 'revoke update on table public.planner_projects from authenticated;\ngrant update (name) on table public.planner_projects to authenticated;');
+    const q = await localQuery({ apply: [ok] });
+    expect(q.asOf).toBe(migrationNames().filter((n) => n > asOf).at(-1) || asOf);
+    const [r] = await q(`select has_table_privilege('authenticated', 'public.planner_projects', 'UPDATE') t,
+      has_column_privilege('authenticated', 'public.planner_projects', 'name', 'UPDATE') c,
+      has_column_privilege('authenticated', 'public.planner_projects', 'owner', 'UPDATE') o`);
+    expect(r).toEqual({ t: false, c: true, o: false });
+    const bad = join(dir, 'bad.sql');
+    writeFileSync(bad, 'grant update (nope) on table public.planner_projects to authenticated;');
+    await expect(localQuery({ apply: [bad] })).rejects.toThrow(/--apply/);
+  }, 60000);
+
+  // الطي والتطبيق للتوليد وحده: مع --check يخفيان انحرافًا، ودون --from-migrations يُهملان بصمت
+  it('snapshot.mjs يرفض --fold و--apply مع --check أو دون --from-migrations', () => {
+    const run = (...a) => spawnSync(process.execPath, [join(ROOT, 'scripts/db/snapshot.mjs'), ...a], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, SUPABASE_ACCESS_TOKEN: '' } });
+    for (const a of [['--from-migrations', '--check', '--apply', 'x.sql'], ['--from-migrations', '--check', '--fold', 'x'], ['--apply', 'x.sql'], ['--check', '--fold', 'x']]) {
+      const r = run(...a);
+      expect(r.status, a.join(' ')).toBe(2);
+      expect(r.stderr).toMatch(/للتوليد وحده/);
+    }
+  });
 });

@@ -79,3 +79,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ops/nightly-watch.mjs
+      # المنصات التي لا تمر بوظيفة النشر (SSPDF والمخطِّط والمصفوفة): صفحتها الحية وكل ملف JS وCSS تشير إليه يُخدم بنوعه.
+      # أُضيف في 2026-12-07 بعد أن خُزّنت صفحة HTML تحت اسم حزمة SSPDF في الحافة ولم يرها فحص
+      - name: Platforms serve what their pages reference
+        if: always()
+        run: node scripts/ops/verify-live.mjs --site=sspdf,planner,matrix
