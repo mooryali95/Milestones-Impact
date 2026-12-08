@@ -968,6 +968,8 @@ function Dashboard({ onOut }) {
   if (d.content_only || d.no_service) return <ReviewerHome d={d} onOut={onOut} openBook={() => setBook(true)} />;
   const e = d.expert;
   const pre = d.preload || {};
+  // القسم المرجأ من الخادم (preload.deferred، مهلة القسم) يطلب نفسه كما في اللوحة الخفيفة، فلا يُفترض فارغًا
+  const bundled = (k) => !!d.preload && !(pre.deferred || []).includes(k);
   const roles = (e.roles || []).map((r) => EXPERT_ROLE_AR[r]?.[0]).filter(Boolean);
   const isNew = !d.requests.length && !d.sessions.length && !(d.groups || []).length && !d.stats.participants && !(d.advisor_cohorts || []).length
     && !(Array.isArray(d.assignments) && d.assignments.some((a) => a.status !== 'closed'));
@@ -1056,7 +1058,7 @@ function Dashboard({ onOut }) {
       {/* طلبات الرأي الثاني المسندة إليه (الوثيقة الحية، المرحلة الرابعة): مستقلة عن مشاركيه، ولا تظهر إلا حين تُسند */}
       <SecondOpinionInbox initial={pre.second} rev={rev} />
       {/* «تحكيمي» (لجنة التحكيم، المرحلة الثالثة): لا يظهر إلا لمن له دعوة أو بنود، فاللجنة المطفأة لا تغيّر اللوحة */}
-      <div id="xp-panel"><PanelWork rev={rev} onChanged={() => load(true)} initialCalls={pre.panel_calls || (d.preload ? { success: true, calls: [] } : undefined)} initialItems={pre.panel_items || (d.preload ? { success: true, total: 0 } : undefined)} /></div>
+      <div id="xp-panel"><PanelWork rev={rev} onChanged={() => load(true)} initialCalls={pre.panel_calls || (bundled('panel_calls') ? { success: true, calls: [] } : undefined)} initialItems={pre.panel_items || (bundled('panel_items') ? { success: true, total: 0 } : undefined)} /></div>
       <PeerQueue initial={pre.peers} rev={rev} onChanged={refresh} />
 
       <MyAssignments list={d.assignments} />
@@ -1067,7 +1069,7 @@ function Dashboard({ onOut }) {
       {/* مفتاح القاعة من لوحة الخبير (features): مخفية فلا بطاقة لها */}
       {flagsOf(d).hall && <ExpertHall cohorts={d.advisor_cohorts || []} />}
       {/* يوم الجلسة: رمز الحضور للقاعة قبل بقية العمل، لمن كُلّف بدفعتها (W2) */}
-      <ExpertAttendance initial={d.preload ? pre.workshops ?? null : undefined} />
+      <ExpertAttendance initial={bundled('workshops') ? pre.workshops ?? null : undefined} />
       <ExpertGroups groups={d.groups} onChanged={() => refresh()} />
 
       {/* العمل المعلّق قبل القائمة: ما ينتظر تقييم الخبير وتأكيده أول ما يراه، لا بعد خمسين مشاركًا */}
@@ -1088,7 +1090,7 @@ function Dashboard({ onOut }) {
       {d.book_access && <BookCard onOpen={() => setBook(true)} />}
 
       <div className="xpp-cols">
-        <MyParticipants onOpen={openFile} initial={pre.participants} f360={d.preload ? pre.f360 ?? null : undefined} show360={flagsOf(d).f360} rev={rev} onQueue={(q) => setD((x) => (x ? { ...x, queue: q } : x))} />
+        <MyParticipants onOpen={openFile} initial={pre.participants} f360={bundled('f360') ? pre.f360 ?? null : undefined} show360={flagsOf(d).f360} rev={rev} onQueue={(q) => setD((x) => (x ? { ...x, queue: q } : x))} />
         <section className="card stack">
           <h2 className="as-h3">جلساتك القادمة</h2>
           {upcoming.length ? upcoming.map((s) => (

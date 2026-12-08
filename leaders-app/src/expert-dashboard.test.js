@@ -11,19 +11,20 @@ describe('لوحة الخبير في رحلة واحدة (6.2)', () => {
   const index = read('supabase/functions/leaders-api/index.ts');
   const dash = index.slice(index.indexOf("'xp.dashboard': async"), index.indexOf("'xp.consent'"));
   it('الملخص يجمع الأقسام الأربعة بالأفعال نفسها التي تُطلب وحدها', () => {
-    for (const [action, fn] of [['xp.reviews', 'V2.reviews(e)'], ['xp.participants', 'FL.participants(e)'], ['xp.peer-list', 'PR.expertList(e)'], ['xp.sus-state', "SU.state('expert', e)"]]) {
-      expect(dash, action).toContain(`settle('${action}', ${fn})`);
+    // كل قسم بمهلته (preload-deadline.js W): الاسم في preload، ثم الفعل نفسه الذي يُطلب وحده
+    for (const [key, action, fn] of [['reviews', 'xp.reviews', 'V2.reviews(e)'], ['participants', 'xp.participants', 'FL.participants(e)'], ['peers', 'xp.peer-list', 'PR.expertList(e)'], ['sus', 'xp.sus-state', "SU.state('expert', e)"]]) {
+      expect(dash, action).toContain(`W('${key}', '${action}', ${fn})`);
       expect(index, action).toContain(`'${action}': (e) => ${fn},`);
     }
     // تقييم 360 (feedback360.ts) في الرحلة نفسها
     // 360 المخفي يُجاب بالحارس نفسه الذي يجيب xp.f360 وحده (features.js)
-    expect(dash).toContain("settle('xp.f360', FT.gate('xp.f360').then((soft) => soft || FB.advisorList(e)))");
+    expect(dash).toContain("W('f360', 'xp.f360', FT.gate('xp.f360').then((soft) => soft || FB.advisorList(e)))");
     expect(index).toContain("'xp.f360': (e) => FB.advisorList(e),");
     // وجلسات دفعاته التي يعرض رمز حضورها (W2) بالفعل نفسه الذي يُطلب وحده
-    expect(dash).toContain("settle('xp.workshops', V.expertWorkshops(e))");
+    expect(dash).toContain("W('workshops', 'xp.workshops', V.expertWorkshops(e))");
     expect(index).toContain("'xp.workshops': (e) => V.expertWorkshops(e),");
-    expect(dash).toContain('return { ...d, queue, preload: { reviews, participants, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems } };');
-    expect(dash).toContain("settle('xp.second-opinions', SO.xpSecondInbox(e))");
+    expect(dash).toContain('return { ...d, queue, preload: preloadOf({ reviews, participants, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems }) };');
+    expect(dash).toContain("W('second', 'xp.second-opinions', SO.xpSecondInbox(e))");
     expect(index).toContain("'xp.second-opinions': (e) => SO.xpSecondInbox(e),");
   });
   it('لا تجميع قبل الموافقة أو الاعتماد، ولا في إعادة التحميل الخفيفة', () => {

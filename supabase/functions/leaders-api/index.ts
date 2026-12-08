@@ -19,6 +19,7 @@
 //             tracking.get · tracking.save (متابعة تنفيذ المبادرة وأثرها بعد اعتمادها)
 //   للمنسق:   coord.me · coord.dashboard · coord.capstone · coord.logout (والدخول: coord.auth-start · coord.auth-verify)
 //   للإدارة:  admin.* بتوكن جلسة لوحة الإدارة نفسها (admin-api)
+import { preloadOf, withDeadline } from './preload-deadline.js';
 import { alertOps, carryoverAlert, clientIp, CONFIG, db, drainMailQueue, Fail, must, preflight, reply, requireConsent, secretEquals, stuckQueueAlert, unsubscribeRequest } from './core.ts';
 import { slackHello } from '../_shared/slack.ts';
 import { CONSENT_GATED, consentState, CONTACT_EMAIL } from './labels.js';
@@ -559,15 +560,17 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
     // تقييم 360 (feedback360.ts): قوائم بانتظار اعتماد المستشار ودوراته، في الرحلة نفسها
     // وجلسات دفعاته التي يعرض رمز حضورها (W2)، وطلبات الرأي الثاني المسندة إليه (الوثيقة الحية، المرحلة الرابعة)
     // لجنة التحكيم (PanelWork): الدعوة وبنود المحكّم في الرحلة نفسها، فلا طلب ثانٍ عند فتح اللوحة
+    // كل قسم بمهلته (preload-deadline.js): المتأخر يُرجأ فيطلبه قسمه وحده، ويُسجَّل البطيء باسمه
+    const W = (name: string, action: string, p: Promise<unknown>) => withDeadline(name, settle(action, p));
     const [reviews, participants, peers, sus, f360, workshops, second, panelCalls, panelItems] = await Promise.all([
-      settle('xp.reviews', V2.reviews(e)), settle('xp.participants', FL.participants(e)),
-      settle('xp.peer-list', PR.expertList(e)), settle('xp.sus-state', SU.state('expert', e)), settle('xp.f360', FT.gate('xp.f360').then((soft) => soft || FB.advisorList(e))),
-      settle('xp.workshops', V.expertWorkshops(e)), settle('xp.second-opinions', SO.xpSecondInbox(e)),
-      settle('xp.panel-calls', PJ.xpPanelCalls(e)), settle('xp.panel-items', PJ.xpPanelItems(e, { sort: 'due', page: 1 })),
+      W('reviews', 'xp.reviews', V2.reviews(e)), W('participants', 'xp.participants', FL.participants(e)),
+      W('peers', 'xp.peer-list', PR.expertList(e)), W('sus', 'xp.sus-state', SU.state('expert', e)), W('f360', 'xp.f360', FT.gate('xp.f360').then((soft) => soft || FB.advisorList(e))),
+      W('workshops', 'xp.workshops', V.expertWorkshops(e)), W('second', 'xp.second-opinions', SO.xpSecondInbox(e)),
+      W('panel_calls', 'xp.panel-calls', PJ.xpPanelCalls(e)), W('panel_items', 'xp.panel-items', PJ.xpPanelItems(e, { sort: 'due', page: 1 })),
     ]);
     // صندوق الخبير الموحد (expertQueue): رأس اللوحة يقرأ عداده من قائمة «مشاركوك» نفسها، فلا يختلف رقمان
     const queue = (participants as any)?.success ? (participants as any).queue : null;
-    return { ...d, queue, preload: { reviews, participants, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems } };
+    return { ...d, queue, preload: preloadOf({ reviews, participants, peers, sus, f360, workshops, second, panel_calls: panelCalls, panel_items: panelItems }) };
   },
   'xp.consent': (e) => E.portalConsent(e),
   // مركز رسائل الخبير وتفضيلات بريده (messages.ts، 20261129130000): صاحبه من جلسته وحدها
