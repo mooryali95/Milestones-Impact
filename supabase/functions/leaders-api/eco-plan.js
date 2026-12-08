@@ -42,3 +42,14 @@ export const planAllow = (raw) => [...new Set(String(raw || '').toLowerCase().sp
 export const planGate = (open, raw) => open === true || planAllow(raw).length > 0;
 /** هل الميزة لصاحب هذا البريد: المفتاح مفتوح للجميع، أو بريده في القائمة */
 export const planOpenFor = (open, raw, email) => open === true || (typeof email === 'string' && !!email && planAllow(raw).includes(email.trim().toLowerCase()));
+
+/** التقدم العائد إلى القادة (م3): نسبة وحال الصحة وتاريخ القراءة وحدها، من الملخص الذي ينشره المخطِّط عند كل حفظ.
+ *  لا اسم ولا مراحل ولا معالم ولا بنود. ملخص فاسد أو غائب: null */
+export const PLAN_HEALTH = ['on_track', 'at_risk', 'late'];
+export function planProgress(summary) {
+  if (!summary || typeof summary !== 'object') return null;
+  const pct = Number(summary.pct);
+  if (!Number.isFinite(pct) || !PLAN_HEALTH.includes(summary.health)) return null;
+  const asOf = typeof summary.asOf === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(summary.asOf) ? summary.asOf : null;
+  return { pct: Math.max(0, Math.min(100, Math.round(pct))), health: summary.health, as_of: asOf };
+}

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
-import { PLAN_ALLOW_MAX, PLAN_MAX_TASKS, PLAN_PROJECT_RE, planAllow, planGate, planOpenFor, planSeed, planState } from '../../supabase/functions/leaders-api/eco-plan.js';
+import { PLAN_ALLOW_MAX, PLAN_HEALTH, PLAN_MAX_TASKS, PLAN_PROJECT_RE, planAllow, planGate, planOpenFor, planProgress, planSeed, planState } from '../../supabase/functions/leaders-api/eco-plan.js';
 
 const api = (f) => readFileSync(join(__dirname, '../../supabase/functions/leaders-api', f), 'utf8');
 const COLS = ['الرمز', 'النشاط', 'البداية', 'النهاية', 'يعتمد على'];
@@ -77,6 +77,17 @@ describe('عقد الخادم', () => {
     expect(planOpenFor(false, 'a@x.io', ' A@X.io ')).toBe(true);
     for (const e of ['b@x.io', '', null, undefined, 7]) expect(planOpenFor(false, 'a@x.io', e)).toBe(false);
     expect(planOpenFor(true, '', null)).toBe(true);
+  });
+  it('التقدم (م3): نسبة وحال وتاريخ وحدها، والفاسد null، ولا يُقرأ إلا لخطة مرتبطة', () => {
+    const full = { v: 1, planId: 'p', name: 'سر', start: '2026-01-01', finish: '2026-03-01', pct: 41.6, health: 'at_risk', phases: [{ name: 'x' }], milestones: [{ name: 'y' }], taskCount: 9, asOf: '2026-12-08' };
+    expect(planProgress(full)).toEqual({ pct: 42, health: 'at_risk', as_of: '2026-12-08' });
+    expect(planProgress({ pct: 250, health: 'late', asOf: 'x' })).toEqual({ pct: 100, health: 'late', as_of: null });
+    expect(planProgress({ pct: -3, health: 'on_track' })).toEqual({ pct: 0, health: 'on_track', as_of: null });
+    for (const v of [null, undefined, 'x', {}, { pct: 'a', health: 'late' }, { pct: 5, health: 'great' }, { pct: 5 }]) expect(planProgress(v)).toBeNull();
+    expect(PLAN_HEALTH).toEqual(['on_track', 'at_risk', 'late']);
+    expect(ts).toContain("select('summary').eq('project_id', projectId)");
+    expect(ts).toContain('return linked ? { ...st, progress: await progressOf(linked) } : st;');
+    expect(ts.match(/planner_plan_summaries/g).length).toBe(1);
   });
   it('الهوية من جلسة المخطِّط لا من الطلب، والخطة تُربط لمالكها وحده', () => {
     expect(ts).toContain('const u = await toolUser(b);');
