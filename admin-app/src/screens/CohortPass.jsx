@@ -10,6 +10,14 @@ import { RUBRIC_LEVEL_NAMES_AR } from '../../../supabase/functions/leaders-api/c
 const FORMULA_AR = { 1: 'القائمة: قرار التقييم الختامي، والوثيقة مكوّن موزون فيه', 2: 'المركّبة: إتمام التدريب ودرجة وثيقة تبلغ العتبة' };
 const DECISION_AR = { pass: 'اجتاز', pass_notes: 'اجتاز بملاحظات', extend: 'يُمدَّد', fail: 'لم يجتز' };
 const EMPTY_RUBRIC = [0, 1, 2, 3].map((i) => ({ key: `c${i + 1}`, title: '', dimension: null, anchors: ['', '', '', ''] }));
+// حد المعيار (P-04 ش4): الحال من الخادم (pass.js passFloorState)، والإعفاء false وحدها عبر admin.cohort-pass-save
+export const FLOOR_STATE_AR = {
+  on: 'نافذ: لا تجتاز وثيقة فيها معيار بالمستوى الأول ولو بلغت العتبة',
+  waived: 'هذه الدفعة معفاة منه بقرار الإدارة',
+  not_activated: 'لم يُفعَّل بعد',
+  before: 'لا ينطبق: الدفعة بدأت قبل تفعيله',
+  not_combined: 'لا ينطبق إلا على الصيغة المركّبة',
+};
 const dec = (x) => (x ? DECISION_AR[x] || x : '—');
 
 export default function CohortPass({ cohortId, canWrite }) {
@@ -21,7 +29,7 @@ export default function CohortPass({ cohortId, canWrite }) {
     // قبل نشر الخادم الجديد أو ردٍّ بلا صيغة: لا تُعرض اللوحة، ولا يتعطل المحرر
     if (!r?.success || r.formula == null) { if (r && !r.success && r.message) toast(r.message); setD(false); return; }
     const st = r.settings || {};
-    setD(r); setF({ formula: st.formula ?? '', doc_threshold: st.doc_threshold ?? '', rubric: st.rubric || null });
+    setD(r); setF({ formula: st.formula ?? '', doc_threshold: st.doc_threshold ?? '', rubric: st.rubric || null, floor: st.floor === false ? false : true });
   });
   useEffect(() => { load(false); }, [cohortId]);
   if (d === false) return null;
@@ -48,6 +56,19 @@ export default function CohortPass({ cohortId, canWrite }) {
         <label className="ce-field">عتبة الوثيقة لهذه الدفعة
           <input type="number" min="0" max="100" placeholder={`البرنامج: ${d.program_threshold}`} value={f.doc_threshold} onChange={(e) => setF({ ...f, doc_threshold: e.target.value })} /></label>
       </fieldset>
+      {d.floor && (
+        <div data-testid="pass-floor">
+          <p className="la-muted">حد المعيار: {FLOOR_STATE_AR[d.floor.state] || '—'}</p>
+          {d.floor.eligible && (
+            <label className="la-row">
+              <input type="checkbox" className="sd-switch" role="switch" checked={f.floor === false} disabled={!canWrite || !!busy || d.floor.locked}
+                onChange={(e) => setF({ ...f, floor: e.target.checked ? false : true })} data-testid="pass-floor-waive" />
+              إعفاء هذه الدفعة من حد المعيار
+              {d.floor.locked && <small className="la-muted"> · صدرت قرارات في الدفعة، فلا يتغير</small>}
+            </label>
+          )}
+        </div>
+      )}
       <details><summary>معيار خاص بالدفعة (اختياري)</summary>
         <RubricEditor value={f.rubric} base={EMPTY_RUBRIC} limits={{ min: 4, max: 6 }} levels={RUBRIC_LEVEL_NAMES_AR} onChange={(rubric) => setF({ ...f, rubric })} />
       </details>

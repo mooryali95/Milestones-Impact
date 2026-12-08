@@ -8,7 +8,7 @@ import { audit, db, Fail, must } from './core.ts';
 import { BLOCKABLE_CHECKS, CAPSTONE_DEFAULTS, capstoneConfig, capstoneSettingsDiff, cleanRubricDef, DOC_TARGET_MINUTES, docMinutes, docOverTarget, RUBRIC, RUBRIC_LEVEL_NAMES_AR, RUBRIC_MAX_CRITERIA, RUBRIC_MIN_CRITERIA } from './capstone.js';
 import { cleanCohortPass } from './pass-settings.js';
 import { AI_AR } from './capstone-ai.js';
-import { cohortDays, passBasis, passFormulaOf, PASS_V2_FROM, SHORT_COHORT_DAYS, weightsPreview } from './pass.js';
+import { cohortDays, passBasis, passFloorState, passFormulaOf, PASS_V2_FROM, SHORT_COHORT_DAYS, weightsPreview } from './pass.js';
 import { passPreview } from './final.ts';
 import { finalConfig } from './final.js';
 import { config as finalConfigSave } from './final.ts';
@@ -100,6 +100,14 @@ async function cohortRow(id: unknown) {
   if (!c) throw new Fail('الدفعة غير موجودة', 404);
   return c;
 }
+// قفل إعفاء حد المعيار (P-04 ش4): أي تقييم ختامي مجمَّد (مرفوع أو معتمد) لعضو في الدفعة يحمل حكم الحد، فلا يتغير بأثر رجعي
+async function floorLockedOf(cohortId: string) {
+  const enr = (must(await db.from('enrollments').select('participant_id').eq('cohort_id', cohortId)) || []) as any[];
+  const ids = enr.map((e) => e.participant_id).filter(Boolean);
+  if (!ids.length) return false;
+  const fe = (must(await db.from('final_evaluations').select('participant_id').in('participant_id', ids).in('status', ['pending', 'approved']).limit(1)) || []) as any[];
+  return fe.length > 0;
+}
 const startedOf = (c: any) => !!c.starts_on && String(c.starts_on).slice(0, 10) <= new Date().toISOString().slice(0, 10);
 
 /** الحال والمعاينة: الصيغة النافذة وأساسها، وفرق الأوزان، ولكل مشارك نتيجته المقترحة بالصيغتين (المجمَّد يبقى كما هو) */
@@ -114,6 +122,7 @@ export async function cohortPassGet(b: Body) {
     basis: passBasis({ formula: 2, days }), days, short_days: SHORT_COHORT_DAYS,
     settings: c.delivery?.pass || {}, program_threshold: capstoneConfig(pr?.capstone_settings).doc_threshold,
     weights_preview: weightsPreview(finalConfig(pr?.final_eval).weights),
+    floor: { ...passFloorState(c), locked: await floorLockedOf(c.id) },
   };
   if (b.preview === true) {
     const enr = (must(await db.from('enrollments').select('participant_id, status').eq('cohort_id', c.id)) || []) as any[];
@@ -134,7 +143,7 @@ export async function cohortPassGet(b: Body) {
 export async function cohortPassSave(a: Actor, b: Body) {
   const c = await cohortRow(b.cohort_id);
   let pass: any;
-  try { pass = cleanCohortPass(b.pass, c, { by: a.email, started: startedOf(c), confirm: b.confirm === true }); }
+  try { pass = cleanCohortPass(b.pass, c, { by: a.email, started: startedOf(c), confirm: b.confirm === true, floorLocked: await floorLockedOf(c.id) }); }
   catch (e) { throw new Fail((e as Error).message, 400, 'cohort_pass'); }
   const delivery = { ...(c.delivery || {}), pass };
   if (!Object.keys(pass).length) delete delivery.pass;

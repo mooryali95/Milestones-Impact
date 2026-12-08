@@ -69,6 +69,20 @@ export function passFloorOf(cohort, from = PASS_FLOOR_FROM) {
   return !!f && !!s && s >= f && s >= PASS_FLOOR_EARLIEST;
 }
 
+/** حال حد المعيار لدفعة كما تعرضه الإدارة (ربط الواجهة، P-04 ش4)، من شروط passFloorOf نفسها فلا تُعرَّف في موضع ثانٍ.
+ * state: on نافذ · waived أعفتها الإدارة · not_activated لم يُحدَّد تاريخ التفعيل · before بدأت قبل التفعيل · not_combined ليست على المركّبة
+ * eligible: تنفذ فيها القاعدة لولا الإعفاء، فلا يُعرض مفتاح الإعفاء إلا حينها
+ * @param {any} cohort @param {string|null} [from] @returns {{ state: string, eligible: boolean, from: string|null }} */
+export function passFloorState(cohort, from = PASS_FLOOR_FROM) {
+  const f = dayOf(from) || null;
+  const waived = cohort?.delivery?.pass?.floor === false;
+  const base = cohort ? { ...cohort, delivery: { ...(cohort.delivery || {}), pass: { ...(cohort.delivery?.pass || {}), floor: undefined } } } : cohort;
+  const eligible = passFloorOf(base, from);
+  if (!cohort || cohort.is_default || passFormulaOf(cohort) !== PASS_FORMULA.combined) return { state: 'not_combined', eligible: false, from: f };
+  if (eligible) return { state: waived ? 'waived' : 'on', eligible: true, from: f };
+  return { state: f ? 'before' : 'not_activated', eligible: false, from: f };
+}
+
 /** أدنى مستوى في درجات معايير بقائمة معايير نافذة (منطق خالص، capstone.js rubricMinLevel تمرر إليه rubricOf(def)).
  * null بلا معايير أو بمفتاح ناقص أو خارج 1..4 @param {any} scores @param {{ key: string, title: string }[]} criteria
  * @returns {{ min_level: number|null, floor: { key: string, title: string }[] }} */

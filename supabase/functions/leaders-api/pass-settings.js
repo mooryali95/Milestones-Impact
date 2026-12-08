@@ -19,9 +19,10 @@ export function cohortCapstoneOverride(cohort) {
 /**
  * إعداد الاجتياز للدفعة كما يُحفظ. cohort: الصف الحالي، started: هل بدأت (جارية). يرمي برسالة عربية.
  * نقل دفعة جارية إلى المركّبة يلزمه تأكيد بعد معاينة (confirm)، ويُسجَّل من نقلها ومتى
- * @param {any} raw @param {any} cohort @param {{ by?: string|null, now?: string, started?: boolean, confirm?: boolean }} [opts]
+ * floorLocked: صدر قرار مجمَّد في الدفعة، فلا يتغير إعفاء حد المعيار (P-04 ش4)
+ * @param {any} raw @param {any} cohort @param {{ by?: string|null, now?: string, started?: boolean, confirm?: boolean, floorLocked?: boolean }} [opts]
  */
-export function cleanCohortPass(raw, cohort, { by = null, now = new Date().toISOString(), started = false, confirm = false } = {}) {
+export function cleanCohortPass(raw, cohort, { by = null, now = new Date().toISOString(), started = false, confirm = false, floorLocked = false } = {}) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const prev = cohort?.delivery?.pass && typeof cohort.delivery.pass === 'object' ? cohort.delivery.pass : {};
   /** @type {Record<string, any>} */ const out = {};
@@ -42,6 +43,12 @@ export function cleanCohortPass(raw, cohort, { by = null, now = new Date().toISO
   }
   const rubric = cleanRubricDef(r.rubric);
   if (rubric) out.rubric = rubric;
+  // إعفاء الدفعة من حد المعيار (P-04 ش4): false وحدها تُخزَّن، وغياب الحقل يُبقي ما كان، ويُقفل بعد أول قرار مجمَّد
+  const prevWaived = prev.floor === false;
+  const waived = r.floor === undefined ? prevWaived : r.floor === false;
+  if (r.floor !== undefined && r.floor !== true && r.floor !== false) throw new Error('إعفاء حد المعيار نعم أو لا');
+  if (waived !== prevWaived && floorLocked) throw new Error('صدرت قرارات في الدفعة، فلا يتغير إعفاء حد المعيار');
+  if (waived) out.floor = false;
   return out;
 }
 
