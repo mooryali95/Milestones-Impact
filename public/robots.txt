@@ -72,3 +72,5 @@ Disallow: /
 
 User-agent: Diffbot
 Disallow: /
+
+Sitemap: https://matrix.sunkvalue.com/sitemap.xml
