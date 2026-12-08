@@ -3,16 +3,21 @@
 // - المخطِّط، بجلسة دخوله (toolUser)، يطلب البذرة (toolPlanSeed): الخادم يحسبها لحظتها من الوثيقة المعتمدة لصاحب البريد نفسه.
 // - المخطِّط يبني الخطة بمحركه ثم يسجّل رقمها (toolPlanLink): يُتحقق أن الخطة له، وصف واحد لكل مبادرة.
 // - لا مزامنة بعد ذلك. والخطة تُحسب ضمن حد مشاريعه كغيرها (تُنشأ بجلسته هو، بوسم native).
-// ECO_PLAN مغلق حتى تُبنى جهة المخطِّط ويجربها المالك: مغلقًا كل جواب «غير جاهز» ولا تُقرأ وثيقة.
+// ECO_PLAN مغلق حتى يجربها المالك: مغلقًا كل جواب «غير جاهز» ولا تُقرأ وثيقة.
+// قبل الفتح العام قائمة سماح (ECO_PLAN_ALLOW، متغير بيئة سري): الميزة لأصحاب بُرُدها وحدهم، وغيرهم يرى الجواب المغلق نفسه.
 import { audit, db, Fail } from './core.ts';
 import { participantByEmail } from './account-emails.ts';
 import { listed } from './counting.ts';
 import { CHARTER_KEY } from './capstone.js';
 import { toolUser } from './eco.ts';
-import { PLAN_PROJECT_RE, planSeed, planState } from './eco-plan.js';
+import { PLAN_PROJECT_RE, planGate, planOpenFor, planSeed, planState } from './eco-plan.js';
 
 type Body = Record<string, any>;
 export const ECO_PLAN = { open: false };
+type Sw = { open: boolean; allow?: string };
+const allowOf = (sw: Sw) => (sw.allow !== undefined ? sw.allow : (Deno.env.get('ECO_PLAN_ALLOW') || ''));
+const gate = (sw: Sw) => planGate(sw.open, allowOf(sw));
+const openFor = (sw: Sw, email: unknown) => planOpenFor(sw.open, allowOf(sw), email);
 const pub = () => (db as any).schema('public');
 const SCHEDULE_KEY = 'schedule';
 const NOT_READY = { success: true, ready: false, can: false, linked: false };
@@ -44,8 +49,8 @@ async function linkOf(participantId: string): Promise<string | null> {
 }
 
 // من القادة بجلسة المشارك: هل يظهر الزر
-export async function state(p: any, sw = ECO_PLAN) {
-  if (!sw.open || p?.is_demo || !p?.id) return NOT_READY;
+export async function state(p: any, sw: Sw = ECO_PLAN) {
+  if (!gate(sw) || p?.is_demo || !p?.id || !openFor(sw, p.email)) return NOT_READY;
   try {
     const [{ approved, seed }, linked] = await Promise.all([seedOf(p.id), linkOf(p.id)]);
     return planState(true, approved, seed, linked);
@@ -53,9 +58,11 @@ export async function state(p: any, sw = ECO_PLAN) {
 }
 
 // من المخطِّط بجلسة دخوله: البذرة لصاحب البريد نفسه. أي نقص جوابه واحد (ready:false) فلا يُعرف منه هل له حساب في القادة
-export async function toolSeed(b: Body, sw = ECO_PLAN) {
-  if (!sw.open || String(b.from || '') !== 'planner') return NOT_READY;
+export async function toolSeed(b: Body, sw: Sw = ECO_PLAN) {
+  if (!gate(sw) || String(b.from || '') !== 'planner') return NOT_READY;
   const u = await toolUser(b);
+  // بقائمة السماح: من ليس فيها، داخلًا كان أو لا، يرى الجواب المغلق نفسه
+  if (!openFor(sw, u?.email)) return NOT_READY;
   if (!u) throw new Fail('سجّل الدخول أولًا', 401, 'eco_auth');
   try {
     const p = await participantByEmail(u.email, 'id, status', listed);
@@ -67,9 +74,10 @@ export async function toolSeed(b: Body, sw = ECO_PLAN) {
 }
 
 // من المخطِّط بعد بناء الخطة: تسجيل رقمها. الخطة يجب أن تكون لصاحب الجلسة، ومبادرته معتمدة، ولا رابط قائم
-export async function toolLink(b: Body, sw = ECO_PLAN) {
-  if (!sw.open || String(b.from || '') !== 'planner') throw new Fail('غير متاح الآن', 400, 'eco_plan_closed');
+export async function toolLink(b: Body, sw: Sw = ECO_PLAN) {
+  if (!gate(sw) || String(b.from || '') !== 'planner') throw new Fail('غير متاح الآن', 400, 'eco_plan_closed');
   const u = await toolUser(b);
+  if (!openFor(sw, u?.email)) throw new Fail('غير متاح الآن', 400, 'eco_plan_closed');
   if (!u) throw new Fail('سجّل الدخول أولًا', 401, 'eco_auth');
   const project = String(b.project_id || '');
   if (!PLAN_PROJECT_RE.test(project)) throw new Fail('طلب غير صالح', 400, 'invalid');

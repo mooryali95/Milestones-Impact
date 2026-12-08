@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
-import { PLAN_MAX_TASKS, PLAN_PROJECT_RE, planSeed, planState } from '../../supabase/functions/leaders-api/eco-plan.js';
+import { PLAN_ALLOW_MAX, PLAN_MAX_TASKS, PLAN_PROJECT_RE, planAllow, planGate, planOpenFor, planSeed, planState } from '../../supabase/functions/leaders-api/eco-plan.js';
 
 const api = (f) => readFileSync(join(__dirname, '../../supabase/functions/leaders-api', f), 'utf8');
 const COLS = ['الرمز', 'النشاط', 'البداية', 'النهاية', 'يعتمد على'];
@@ -60,8 +60,23 @@ describe('عقد الخادم', () => {
     expect(ts).toContain('export const ECO_PLAN = { open: false };');
     for (const fn of ['state', 'toolSeed', 'toolLink']) {
       const body = ts.slice(ts.indexOf(`export async function ${fn}(`));
-      expect(body.slice(0, body.indexOf('\n}'))).toMatch(/^[^\n]*\n\s*if \(!sw\.open/);
+      expect(body.slice(0, body.indexOf('\n}'))).toMatch(/^[^\n]*\n\s*if \(!gate\(sw\)/);
+      expect(body.slice(0, body.indexOf('\n}'))).toContain('openFor(sw, ');
     }
+  });
+  it('قائمة السماح: من متغير بيئة وحده، ولا بريد في الشفرة', () => {
+    expect(ts).toContain("Deno.env.get('ECO_PLAN_ALLOW')");
+    expect(ts + api('eco-plan.js')).not.toMatch(/['"`][^'"`\s@]+@[^'"`\s@]+\.[a-z]{2,}['"`]/i);
+  });
+  it('planAllow وplanGate وplanOpenFor', () => {
+    expect(planAllow(' A@x.io, b@y.io\nA@X.IO bad @no x@y ')).toEqual(['a@x.io', 'b@y.io']);
+    expect(planAllow(Array.from({ length: 30 }, (_, i) => `u${i}@x.io`).join(',')).length).toBe(PLAN_ALLOW_MAX);
+    for (const v of [undefined, null, '', ' , ']) { expect(planAllow(v)).toEqual([]); expect(planGate(false, v)).toBe(false); expect(planOpenFor(false, v, 'a@x.io')).toBe(false); }
+    expect(planGate(true, '')).toBe(true);
+    expect(planGate(false, 'a@x.io')).toBe(true);
+    expect(planOpenFor(false, 'a@x.io', ' A@X.io ')).toBe(true);
+    for (const e of ['b@x.io', '', null, undefined, 7]) expect(planOpenFor(false, 'a@x.io', e)).toBe(false);
+    expect(planOpenFor(true, '', null)).toBe(true);
   });
   it('الهوية من جلسة المخطِّط لا من الطلب، والخطة تُربط لمالكها وحده', () => {
     expect(ts).toContain('const u = await toolUser(b);');
