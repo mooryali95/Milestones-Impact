@@ -105,7 +105,6 @@ async function floorLockedOf(cohortId: string) {
   const enr = (must(await db.from('enrollments').select('participant_id').eq('cohort_id', cohortId)) || []) as any[];
   const ids = enr.map((e) => e.participant_id).filter(Boolean);
   if (!ids.length) return false;
-  // counting-exempt: وجود صف مجمَّد واحد يكفي للقفل، لا عدّ يُعرض
   const fe = (must(await db.from('final_evaluations').select('participant_id').in('participant_id', ids).in('status', ['pending', 'approved']).limit(1)) || []) as any[];
   return fe.length > 0;
 }
