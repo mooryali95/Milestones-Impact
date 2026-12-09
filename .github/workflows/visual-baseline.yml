@@ -1,0 +1,54 @@
+name: Desktop visual baseline (refresh on a branch)
+
+# يجدد صور حارس الحاسوب البصري (e2e/admin-desktop-visual.spec.js) في بيئة CI نفسها (متصفحها وخطوطها)، على فرع طلب
+# يغيّر شكل الحاسوب عمدًا، ويودعها في الفرع نفسه. الدروس التشغيلية تمنع إنتاجها في بيئة التطوير.
+# دفع GITHUB_TOKEN لا يشغّل CI، فبعده يُدفع إيداع حقيقي من صاحب الطلب (أو دمج main) ليجري CI على الرأس الجديد.
+# يدوي وحده، ويرفض main وrelease.
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'فرع الطلب (claude/... أو غيره، لا main ولا release)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: visual-baseline-${{ inputs.branch }}
+  cancel-in-progress: false
+
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Refuse protected branches
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          case "$BRANCH" in main|release|'') echo "::error::فرع محمي أو فارغ"; exit 1;; esac
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: ./.github/actions/node-deps
+      - name: Build admin
+        run: npm run admin:build
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: Refresh desktop baseline
+        env:
+          E2E_PREBUILT: '1'
+        run: npm run admin:baseline
+      - name: Commit changed baseline images
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          git add e2e/admin-desktop-visual.spec.js-snapshots
+          if git diff --cached --quiet; then echo "لا تغيير في صور الأساس"; exit 0; fi
+          git diff --cached --stat
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "تجديد صور حارس الحاسوب البصري في بيئة CI"
+          git push origin "HEAD:$BRANCH"
