@@ -13,6 +13,11 @@ import FilterBar, { SortTh, useFilters } from '../FilterBar.jsx';
 import { PRODUCT_WARN } from '../../../supabase/functions/_shared/creem-product.js';
 import { applyFilters, presetCounts, sortRows } from '../filters.js';
 import TableWrap from '../TableWrap.jsx';
+import { readQuery } from '../route.js';
+
+// فتح التبويب برابط (#/leaders/payments?tab=requests&org=…): زر «راجع طلبات الرعاية» في صفحة الجهة
+const PAY_TABS = ['payments', 'requests', 'entitlements', 'sponsors', 'settings'];
+export const payStart = (q = readQuery()) => { const u = new URLSearchParams(q); const t = u.get('tab'); return { tab: PAY_TABS.includes(t) ? t : 'payments', org: u.get('org') || '' }; };
 
 const money = (c, cur = 'USD') => `${cur === 'USD' ? '$' : ''}${((c || 0) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}${cur === 'USD' ? '' : ` ${cur}`}`;
 const ITEM = { assessment: 'القياس المبدئي', program: 'إكمال البرنامج' };
@@ -182,7 +187,8 @@ const ENT_COLS = [
 export default function Payments({ canWrite, onPerson, payId = null, onOpen = () => {} }) {
   const { toast, confirm } = useUI();
   const [d, setD] = useState(null);
-  const [tab, setTab] = useState('payments');
+  const [start] = useState(() => payStart());
+  const [tab, setTab] = useState(start.tab);
   // شريطان (العمليات والاستحقاقات) داخل تبويبات الشاشة، فلا يكتبان في العنوان. العمليات تبدأ بالإنتاج
   const [f, setF, clearF, replaceF] = useFilters(['q', 'view', 'status', 'mode', 'item', 'sort'], {}, { scope: 'payments', defaults: { mode: 'live' }, url: false });
   const [ef, setEf, clearEf, replaceEf] = useFilters(['q', 'item', 'source', 'state', 'sort'], {}, { scope: 'entitlements', url: false });
@@ -308,7 +314,7 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
         </section>
       )}
 
-      {tab === 'requests' && <SponsorRequests canWrite={canWrite} onPerson={onPerson} onChange={load} />}
+      {tab === 'requests' && <SponsorRequests canWrite={canWrite} onPerson={onPerson} onChange={load} startOrg={start.org} />}
       {tab === 'settings' && <SettingsCard d={d} canWrite={canWrite} reload={load} />}
     </div>
   );
@@ -349,9 +355,17 @@ export function ApproveHeld({ x, onSubmit, onCancel }) {
 }
 
 const REQ_ST = { pending: ['قيد المراجعة', 'warn'], approved: ['رُبط بجهته', 'ok'], rejected: ['مرفوض', 'bad'], cancelled: ['ألغاه المشارك', ''] };
-function SponsorRequests({ canWrite, onPerson, onChange }) {
+// جهة الطلب: جهة المقعد أو العقد المطلوب، أو جهة المشارك المرتبط بها
+/** جهة الفلتر غير نشطة (لا تأتي في d.orgs): اسمها من الطلبات إن وُجد، فيظهر الفلتر الفعلي ويمكن مسحه */
+export const inactiveOrgName = (requests, id) => {
+  const r = (requests || []).find((x) => reqOrgOf(x) === id && (x.organization_name || x.participants?.organization_name));
+  return `${r ? (r.organization_name || r.participants.organization_name) : 'جهة غير نشطة'} (غير نشطة)`;
+};
+export const reqOrgOf = (x) => x.organization_id || x.participants?.organization_id || null;
+export function SponsorRequests({ canWrite, onPerson, onChange, startOrg = '' }) {
   const { toast, confirm } = useUI();
   const [d, setD] = useState(null);
+  const [org, setOrg] = useState(startOrg);
   const [pick, setPick] = useState({});
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState(null);
@@ -359,7 +373,7 @@ function SponsorRequests({ canWrite, onPerson, onChange }) {
   useEffect(() => { load(); }, [load]);
   if (!d) return <Spinner />;
   if (!d.success) return <p className="la-err">{d.message}</p>;
-  const list = d.requests.filter((x) => all || x.status === 'pending');
+  const list = d.requests.filter((x) => (all || x.status === 'pending') && (!org || reqOrgOf(x) === org));
   const decide = async (x, approve, given) => {
     const held = x.kind === 'seats' || x.kind === 'contract';
     const orgId = held ? x.organization_id : pick[x.id] || x.suggestions[0]?.id;
@@ -382,7 +396,14 @@ function SponsorRequests({ canWrite, onPerson, onChange }) {
   return (
     <section className="la-card">
       <div className="la-row between"><p className="la-muted small">لا يرى المشارك قائمة الجهات: الاقتراحات أدناه لك وحدك، مرتبة بقرب الاسم ونطاق بريده.</p>
-        <label className="small"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> اعرض المنتهية</label></div>
+        <span className="la-row">
+          <select aria-label="الجهة" value={org} onChange={(e) => setOrg(e.target.value)}>
+            <option value="">كل الجهات</option>
+            {d.orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            {org && !d.orgs.some((o) => o.id === org) && <option value={org}>{inactiveOrgName(d.requests, org)}</option>}
+          </select>
+          <label className="small"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> اعرض المنتهية</label>
+        </span></div>
       {list.length ? (
         <TableWrap><table className="la-table">
           <thead><tr><th>المشارك</th><th>الجهة كما كتبها</th><th>أقرب الجهات المسجلة</th><th>الحالة</th><th /></tr></thead>

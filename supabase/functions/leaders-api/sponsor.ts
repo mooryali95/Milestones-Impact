@@ -84,7 +84,7 @@ export function exceptionFor(kind: string | null | undefined, o: { seats?: numbe
 
 export async function adminList() {
   const [{ data: reqs }, { data: orgs }, used] = await Promise.all([
-    db.from('sponsor_requests').select('*, participants(full_name, email, organization_name)').order('created_at', { ascending: false }).limit(500),
+    db.from('sponsor_requests').select('*, participants(full_name, email, organization_name, organization_id)').order('created_at', { ascending: false }).limit(500),
     db.from('organizations').select('id, name, short_name, domains, status, seats, contract_starts, contract_ends').eq('status', 'active'),
     seatsUsedByOrg().catch((e) => { console.error('sponsor requests seats', e); return {} as Record<string, number>; }),
   ]);
