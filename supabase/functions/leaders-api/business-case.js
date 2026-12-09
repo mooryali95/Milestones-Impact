@@ -82,18 +82,26 @@ export function benefitsOf(doc, limit = 5) {
 // المدة كما تُقرأ: «من … إلى …»، أو «حتى الأسبوع 12» بلا تاريخ بدء (الزمن النسبي، تاريخ البدء اختياري)
 export const durationAr = (start, end) => (start && end ? `${ltr(start)} إلى ${ltr(end)}` : end ? `حتى ${ltr(end)}` : start ? `من ${ltr(start)}` : null);
 
-// ملخص مقترح من البطاقة وحدها (كثافة summary: auto): فقرة تُقترح ويعدّلها المشارك إن شاء، ولا تُحفظ حتى يحفظها هو.
+// ملخص مقترح من البطاقة وحدها (كثافة summary: auto): فقرة نثرية متصلة تُقترح ويعدّلها المشارك إن شاء، ولا تُحفظ حتى يحفظها هو.
+// بلا بادئات «المشكلة:» «الهدف:»، وتُنزع من القيم بادئات الاكتشاف القديمة («المستفيدون أو المتأثرون:» «حجمها:» …)
+// فلا تظهر عناوين متداخلة في وثيقة. لا يمس ما حفظه المشارك: ناتجه مسودة أو بديل عرض وحده.
 // a: إجابات بطاقة المبادرة. null حين لا مشكلة ولا هدف
+export const CARD_LABEL_PREFIXES = Object.freeze(['المستفيدون أو المتأثرون', 'المستفيدون', 'المستفيد', 'حجمها', 'حجم المشكلة', 'المؤشر', 'القرار المطلوب', 'المشكلة', 'الفرصة', 'الهدف', 'الخطوة الأولى']);
+const LABEL_AT = new RegExp(`(^|[.؟!،]\\s*)(?:${CARD_LABEL_PREFIXES.join('|')})\\s*[:：]\\s*`, 'gu');
+/** القيمة بلا بادئة عنوان في أولها ولا في أول أي جملة فيها */
+export const stripCardLabels = (t) => String(t ?? '').replace(LABEL_AT, '$1').trim();
 export function summaryFromCard(a) {
-  const v = (k) => String(a?.[k] ?? '').trim().replace(/[.،\s]+$/, '');
+  const v = (k) => stripCardLabels(a?.[k]).replace(/[.،\s]+$/, '');
   if (!v('problem') && !v('objective')) return null;
-  return [
-    v('title') && `مبادرة «${v('title')}»${v('host') ? ` في ${v('host')}` : ''}.`,
-    v('problem') && `المشكلة: ${v('problem')}.`,
-    v('beneficiaries') && `المستفيدون: ${v('beneficiaries')}.`,
-    v('objective') && `الهدف: ${v('objective')}.`,
-    v('first_step') && `الخطوة الأولى: ${v('first_step')}.`,
-  ].filter(Boolean).join(' ');
+  const lead = v('title') ? `مبادرة «${v('title')}»${v('host') ? ` في ${v('host')}` : ''}` : 'المبادرة';
+  const acts = [v('beneficiaries') && `تستهدف ${v('beneficiaries')}`, v('objective') && `تسعى إلى ${v('objective')}`].filter(Boolean);
+  const out = [];
+  if (v('problem')) {
+    out.push(`${v('problem')}، وهذا ما تعالجه ${lead}.`);
+    if (acts.length) out.push(`و${acts.join('، و')}.`);
+  } else out.push(`${acts.map((x, i) => (i ? `و${x}` : x.replace(' ', ` ${lead} `))).join('، ')}.`);
+  if (v('first_step')) out.push(`وأول خطوة فيها ${v('first_step')}.`);
+  return out.join(' ');
 }
 
 export function charterData(doc) {

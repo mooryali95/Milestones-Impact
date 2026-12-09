@@ -227,16 +227,21 @@ export function discoveryRank(filled, checks) {
 /**
  * مسودة البطاقة من الاكتشاف. لا تكتب فوق ما كتبه المشارك في بطاقته من قبل: تملأ الفارغ وحده
  * @param {string} level @param {{ idea: string, title?: string, answers: Record<string, string> }} input @param {Record<string, any>} [existing]
+ * @param {Array<{key: string}>} [fields] حقول البطاقة؛ إن عُرفت وخلت من beneficiaries بقي المستفيدون في المشكلة جملة، فلا تضيع الإجابة
  */
-export function charterFromDiscovery(level, { idea, title, answers }, existing = {}) {
+export function charterFromDiscovery(level, { idea, title, answers }, existing = {}, fields) {
   const a = Object.fromEntries(Object.entries(answers || {}).map(([k, v]) => [k, String(v || '').trim()]));
   const sentence = (t) => (t && !/[.؟!]$/.test(t) ? `${t}.` : t);
+  const hasBen = !Array.isArray(fields) || fields.some((f) => f?.key === 'beneficiaries');
+  // المشكلة نثر بلا عناوين («المستفيدون أو المتأثرون:» «حجمها:» تسربت إلى الملخص والوثيقة): المستفيدون إلى حقلهم في البطاقة
+  // (beneficiaries)، والحجم والمؤشر والقرار لا حقل لها في البطاقة فتبقى في المشكلة جملًا متصلة بلا بادئة عنوان
   const problem = level === 'advanced'
-    ? [sentence(String(idea || '').trim()), a.metric && sentence(`المؤشر: ${a.metric}`), a.decision && sentence(`القرار المطلوب: ${a.decision}`)]
-    : [sentence(String(idea || '').trim()), a.who && sentence(`المستفيدون أو المتأثرون: ${a.who}`), a.size && sentence(`حجمها: ${a.size}`)];
+    ? [sentence(String(idea || '').trim()), a.metric && sentence(`والمؤشر الذي سيتحرك ${a.metric}`), a.decision && sentence(`والقرار المطلوب ${a.decision}`)]
+    : [sentence(String(idea || '').trim()), !hasBen && a.who && sentence(`ويتأثر بها ${a.who}`), a.size && sentence(`ويُعرف حجمها من ${a.size}`)];
   const draft = {
     title: String(title || idea || '').trim().slice(0, 120),
     problem: problem.filter(Boolean).join(' '),
+    beneficiaries: level === 'advanced' || !hasBen ? '' : a.who || '',
     objective: a.goal || '',
     first_step: a.first || '',
   };

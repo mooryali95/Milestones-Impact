@@ -22,7 +22,12 @@ export const REASONS = Object.freeze({
   zero: 'القيمة صفر',
   bad_subject: 'الخانة الأولى في الصف (موضوعه) لا تصلح',
   rows_invalid: 'صفوف لا تصلح للعرض',
+  template_echo: 'فيه تعليمات قالب أو عنوان بلا مضمون: احذفها واكتب المضمون',
 });
+
+// أسباب تُعلَّم «يحتاج مراجعة» ولا تُسقط القيمة من أي وثيقة (لا يُحكم بها على المضمون، ولا تمنع التسليم)
+export const SOFT_REASONS = Object.freeze(new Set(['template_echo']));
+const hard = (why) => why !== null && !SOFT_REASONS.has(why);
 
 const DIACRITICS = /[ً-ْٰـ]/g;
 const squash = (v) => latinDigits(String(v ?? '')).replace(DIACRITICS, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').trim();
@@ -175,6 +180,29 @@ export function fieldKind(field) {
   return 'text';
 }
 
+// ── صدى القالب: تعليمات ملصوقة من نموذج أو مساعد («(ملاحظة: ضع اسم الجهة…)»، «اتركه فارغًا إذا…»)، أو سطر عنوان بلا مضمون («الهدف:»).
+// متحفظ: الجملة فيها نقطتان ومضمون بعدهما («الهدف: رفع الرضا إلى 80%») تمر. الأنماط على النص بعد squash (ا بدل أ إ آ، ي بدل ى)
+const TEMPLATE_PHRASES = [
+  /\(\s*ملاحظه\s*[:：]/,
+  /\(\s*او\s+اتركه/,
+  /اتركه[اـ]*\s+فارغ/,
+  /اكتب\s+هنا/,
+  /\([^()]*ضع\s+اسم[^()]*\)/,
+  // اختيار بشرطة مائلة بين كلمتين داخل قوسين: «(مستقلة/ريادية)»
+  /\(\s*[ء-ي]{2,}(?:\s*\/\s*[ء-ي]{2,})+\s*\)/,
+];
+// سطر هو عنوان وحده: كلمة إلى ثلاث كلمات تنتهي بنقطتين ولا شيء بعدها، ولا يليه مضمون (آخر سطر، أو يليه عنوان آخر بلا مضمون)
+const LABEL_ONLY_LINE = /^\s*[-–•*]?\s*[ء-يa-z][ء-يa-z0-9 ]{0,40}?\s*[:：]\s*$/i;
+/** هل في النص تعليمات قالب أو سطر عنوان بلا مضمون */
+export function isTemplateEcho(v) {
+  const s = squash(v);
+  if (!s) return false;
+  if (TEMPLATE_PHRASES.some((re) => re.test(s))) return true;
+  const lines = s.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const labelOnly = (l) => !!l && LABEL_ONLY_LINE.test(l) && l.split(/\s+/).length <= 3;
+  return lines.some((l, i) => labelOnly(l) && (i === lines.length - 1 || labelOnly(lines[i + 1])));
+}
+
 /**
  * سبب رفض قيمة واحدة، أو null إن كانت صالحة.
  * @param field الحقل أو نوعه: 'date' | 'money' (لا صفر) | 'amount' (خلية مبلغ: الصفر مقبول، عينيّ أو مجاني) | 'number' | 'text' | 'textarea' | 'select'
@@ -193,11 +221,13 @@ export function reasonOf(field, value) {
   }
   if (!/[ء-يa-z]/i.test(squash(s)) && dateLike(s) && !validDate(s) && !validNumber(s)) return 'bad_date';
   if (isGibberish(s)) return 'gibberish';
+  // too_short قبل صدى القالب: سبب صلب لا يُليَّن بأن النص القصير عنوان بلا مضمون
   if (k === 'textarea' && !meaningful(s, TEXTAREA_MIN)) return 'too_short';
+  if (isTemplateEcho(s)) return 'template_echo';
   return null;
 }
 
-export const validValue = (field, value) => reasonOf(field, value) === null;
+export const validValue = (field, value) => !hard(reasonOf(field, value));
 
 /**
  * صفوف الجدول الصالحة للعرض.
@@ -213,10 +243,10 @@ export function cleanRows(table, { strict = false } = {}) {
   for (const r of Array.isArray(table?.value ?? table?.rows) ? (table.value ?? table.rows) : []) {
     if (!Array.isArray(r) || !r.some((c) => String(c ?? '').trim())) continue;
     const why = r.map((c, i) => reasonOf(kinds[i] || 'text', c));
-    const good = why.filter((x) => x === null).length;
-    if (why[0] === null || (!strict && good >= 2)) {
+    const good = why.filter((x) => !hard(x)).length;
+    if (!hard(why[0]) || (!strict && good >= 2)) {
       why.forEach((x, i) => { if (x && x !== 'empty') cellIssues.push([rows.length, i, x]); });
-      rows.push(r.map((c, i) => (why[i] === null ? c : '')));
+      rows.push(r.map((c, i) => (!hard(why[i]) ? c : '')));
     } else {
       droppedRows.push({ row: r, reason: why[0] && why[0] !== 'empty' && good ? 'bad_subject' : why.find((x) => x && x !== 'empty') || 'bad_subject' });
       why.filter((x) => x && x !== 'empty').forEach((x) => reasons.add(x));
@@ -251,6 +281,8 @@ export function cleanDoc(doc, { strict = false, keep = false } = {}) {
         return { ...f, value: kept, clean: c.rows, rowIssues: c.droppedRows.map((d) => ({ row: kept.indexOf(d.row), reason: d.reason })), cellIssues: c.cellIssues };
       }
       const why = reasonOf(f, f.value);
+      // سبب لين: يبقى الحقل في الوثيقتين، ويُعلَّم في ملف العمل ويُذكر في الملحق
+      if (why && !hard(why)) { gap(why, f.value); return keep ? { ...f, issue: why, clean: f.value } : f; }
       if (why) {
         if (why !== 'empty') gap(why, f.value); else gap('empty');
         return keep && why !== 'empty' ? { ...f, issue: why, clean: null } : { ...f, value: null };
@@ -265,13 +297,13 @@ export function cleanDoc(doc, { strict = false, keep = false } = {}) {
   });
   // الحقل الصالح من البطاقة (ما يقرؤه الغلاف والميثاق): القيمة النظيفة لا الأصلية في ملف العمل
   const charter = sections.find((s) => s.key === 'initiative-charter');
-  const cv = (k) => { const f = (charter?.fields || []).find((x) => x.key === k); return f ? (f.issue ? null : f.clean !== undefined && f.type !== 'table' ? f.clean : f.value) ?? null : null; };
+  const cv = (k) => { const f = (charter?.fields || []).find((x) => x.key === k); return f ? (f.issue && hard(f.issue) ? null : f.clean !== undefined && f.type !== 'table' ? f.clean : f.value) ?? null : null; };
   const meta = doc.meta ? { ...doc.meta } : doc.meta;
   if (meta && charter) {
     meta.start = cv('start'); meta.end = cv('end'); meta.sponsor = cv('sponsor');
-    meta.host = cv('host') ?? (reasonOf('text', meta.host) ? null : meta.host);
-    meta.context = cv('context') ?? (reasonOf('text', meta.context) ? null : meta.context);
-    if (meta.initiative && reasonOf('text', meta.initiative)) meta.initiative = null;
+    meta.host = cv('host') ?? (hard(reasonOf('text', meta.host)) ? null : meta.host);
+    meta.context = cv('context') ?? (hard(reasonOf('text', meta.context)) ? null : meta.context);
+    if (meta.initiative && hard(reasonOf('text', meta.initiative))) meta.initiative = null;
   }
   // التكلفة تُعاد من الصفوف الصالحة فتتسق المؤشرات مع الجدول المعروض (costSummary نفسها في الخادم)
   let cost = doc.cost;
@@ -281,7 +313,7 @@ export function cleanDoc(doc, { strict = false, keep = false } = {}) {
     cost = items ? costSummary(model, costAnswers.answers) || doc.cost : doc.cost;
   }
   const sumWhy = reasonOf('textarea', doc.summary);
-  const summary = sumWhy ? '' : doc.summary;
+  const summary = hard(sumWhy) ? '' : doc.summary;
   if (doc.summary && sumWhy) gaps.unshift({ chapter: 'الملخص التنفيذي', chapter_key: 'summary', field: DOC_SUMMARY_AR, field_key: 'summary', reason: sumWhy, reason_ar: REASONS[sumWhy], value: quote(doc.summary) });
   return { doc: { ...doc, meta, summary, sections, cost }, gaps };
 }
