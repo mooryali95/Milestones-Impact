@@ -7,20 +7,20 @@
 |---|---|
 | `identity/rules.md` | قواعد الهوية كاملة |
 | `tokens/brand.json` | التوكنز: الألوان، الخطوط، المسافات، المقاسات الدنيا (المصدر الواحد للقيم) |
-| `tokens/brand.css` | متغيرات CSS بالبادئة `--brand-` مطابقة لـ brand.json |
+| `tokens/brand.css` | متغيرات الأنماط بالبادئة `--brand-` مطابقة لـ`brand.json` |
 | `master-logo/` | إشارة إلى الشعار الأم في `home/assets/brand/` (ملفات `01_LOGO` يضيفها المالك) |
-| `sub-brands/pm-leaders/` | علامة PM Leaders: `svg/` `png/` `icon/` |
-| `sub-brands/impact-matrix/` | علامة Impact Matrix: `svg/` `png/` `icon/` |
-| `sub-brands/usage-rules.*` | دليل استخدام العلامتين (PDF، PNG، HTML) |
-| `fonts/` | Noto Kufi Arabic وInter مع رخصة OFL |
+| `sub-brands/pm-leaders/` | العلامة الفرعية `pm-leaders`: `svg/` `png/` `icon/` |
+| `sub-brands/impact-matrix/` | العلامة الفرعية `impact-matrix`: `svg/` `png/` `icon/` |
+| `sub-brands/usage-rules.*` | دليل استخدام العلامتين (`pdf` و`png` و`html`) |
+| `fonts/` | خطا `Noto Kufi Arabic` و`Inter` مع رخصة `OFL` |
 | `CHANGELOG.md` | النسخ والقرارات المعلقة |
 
 ## أي ملف أستخدم؟
-- **الويب:** SVG من `svg/`، والمتغيرات من `tokens/brand.css`.
-- **الطباعة:** SVG دائمًا، ولا PNG أبدًا.
+- **الويب:** الملفات المتجهة من `svg/`، والمتغيرات من `tokens/brand.css`.
+- **الطباعة:** الملفات المتجهة دائمًا، ولا الصور النقطية أبدًا.
 - **أيقونة التطبيق:** `icon/app-icon-1024.png` و`app-icon-512.png`.
 - **أيقونة المتصفح:** `icon/favicon.svg` مع `favicon-32.png` و`favicon-16.png`.
-- **عروض ومستندات نقطية:** PNG من `png/`.
+- **عروض ومستندات نقطية:** الصور من `png/`.
 
 ## قواعد سريعة
 - اللوحة وحدها، والذهبي 5% كحد أقصى وتمييزًا لا خلفية.
@@ -32,17 +32,18 @@
 `<العلامة>-<التخطيط>-<النسق>.<الامتداد>`
 - التخطيط: `horizontal` · `vertical` · `symbol`
 - النسق: `dark` · `ink` · `light` · `sand` · `mono-black` · `mono-white`
+- **النسق `sand` مؤقت** حتى يعتمد المالك تعريف اللون الرملي (انظر `CHANGELOG.md`).
 
 ## إضافة علامة فرعية جديدة (قواعد العائلة)
 1. ترث اللوحة والخطوط والمعيَّن من الهوية الأم بلا لون أو خط جديد.
 2. تتميز برمزها وحده (ترتيب المعيَّنات أو موضع الذهبي)، والذهبي لا يتجاوز 5%.
-3. نص مخطوط في SVG (بلا `<text>`)، وبألوان اللوحة وحدها.
-4. الطقم كاملًا: 3 تخطيطات × 6 أنساق بصيغتي SVG وPNG، وأيقونات `icon/`.
+3. نص مخطوط في الملفات المتجهة (بلا `<text>`)، وبألوان اللوحة وحدها، بلا تدرج ولا مرشح.
+4. الطقم كاملًا: 3 تخطيطات × 6 أنساق بالصيغتين `svg` و`png`، وأيقونات `icon/`.
 5. مجلد `sub-brands/<الاسم>/`، وإضافة الاسم إلى `tests/brand/brand.test.js`، وإدخال في `CHANGELOG.md`.
 
 ## النسخ
 ترقيم دلالي: تغيير قاعدة أو لون = نسخة رئيسية، وإضافة علامة أو أصل = نسخة فرعية. كل تغيير يُسجل في `CHANGELOG.md`.
-اختبار `tests/brand/brand.test.js` يتحقق من وجود الملفات، وخلو SVG من النص، وألوان اللوحة، وتطابق CSS مع JSON.
+اختبار `tests/brand/brand.test.js` يتحقق من وجود الملفات، وخلو الملفات المتجهة من النص والتدرج والمرشحات، وألوان اللوحة، وتطابق `brand.css` مع `brand.json`، وغياب الاسم المتقاعد.
 
 ---
 
@@ -63,7 +64,7 @@ Web: SVG + `brand.css`. Print: SVG only, never PNG. App icon: `icon/app-icon-102
 Palette only; gold max 5% and never a background. Diamond = decision point, never rotated or redrawn. Radius 2px, no heavy display weights, never letter-space Arabic. Clear space = diamond height; min width 120px / 25mm.
 
 ## Naming
-`<brand>-<layout>-<variant>.<ext>`; layouts `horizontal|vertical|symbol`; variants `dark|ink|light|sand|mono-black|mono-white`.
+`<brand>-<layout>-<variant>.<ext>`; layouts `horizontal|vertical|symbol`; variants `dark|ink|light|sand|mono-black|mono-white`. `sand` is provisional until the owner defines the Sand colour.
 
 ## Adding a sub-brand
 Inherit palette, fonts and diamond; differ only by the symbol; outlined SVG with palette colours; full set (3 layouts x 6 variants, SVG+PNG, icons); add to the test and CHANGELOG.

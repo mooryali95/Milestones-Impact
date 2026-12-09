@@ -39,6 +39,26 @@ describe('brand/ identity folder', () => {
     expect(svg).not.toMatch(/<text[\s>]/i);
     const hexes = svg.match(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi) || [];
     for (const h of hexes) expect(palette.has(h.toUpperCase())).toBe(true);
+    // الممنوعات: تدرج ومرشحات (ظل/توهج/ضبابية).
+    expect(svg).not.toMatch(/<(linearGradient|radialGradient|filter|mask)[\s>]/i);
+    // كل قيمة لون (سمة أو داخل style) سداسية من اللوحة أو none، لا rgb()/hsl()/اسم لون/url().
+    const values = [
+      ...[...svg.matchAll(/\b(?:fill|stroke|stop-color|color)\s*=\s*"([^"]*)"/gi)].map((m) => m[1]),
+      ...[...svg.matchAll(/(?:^|[;{\s"])(?:fill|stroke|stop-color|color)\s*:\s*([^;}"]+)/gi)].map((m) => m[1]),
+    ];
+    for (const raw of values) {
+      const v = raw.trim();
+      expect(v === 'none' || palette.has(v.toUpperCase()), `${v} in ${file}`).toBe(true);
+    }
+  });
+
+  it('no brand file carries the retired Arabic name (except rules.md, which forbids it)', () => {
+    const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
+    const retired = Buffer.from('معلم الأثر', 'utf8');
+    const offenders = walk(ROOT)
+      .filter((f) => !f.endsWith(join('identity', 'rules.md')))
+      .filter((f) => readFileSync(f).includes(retired));
+    expect(offenders).toEqual([]);
   });
 
   it('brand.css mirrors brand.json exactly', () => {
