@@ -852,6 +852,8 @@ async function openSession(e: any, ctx: Ctx & { ua?: string | null }, method: st
   return token;
 }
 
+export const SEEN_EVERY_MS = 5 * 60_000;
+const seenAt = new Map<string, number>();
 // journey-guard: جلسة البوابة للخدمتين
 export async function expertFromToken(token: unknown) {
   if (typeof token !== 'string' || token.length < 20) throw new Fail('الجلسة منتهية، سجّل الدخول من جديد', 401, 'session');
@@ -859,7 +861,13 @@ export async function expertFromToken(token: unknown) {
   if (!s || s.revoked_at || new Date(s.expires_at) < new Date()) throw new Fail('الجلسة منتهية، سجّل الدخول من جديد', 401, 'session');
   const { data: e } = await db.from('experts').select('*').eq('id', s.expert_id).maybeSingle();
   if (!portalOk(e)) throw new Fail('ملفك غير فعّال، تواصل مع الإدارة', 403, 'suspended');
-  db.from('expert_sessions').update({ last_seen_at: new Date().toISOString() }).eq('id', s.id).then(() => {});
+  // «آخر ظهور» مرة كل خمس دقائق للجلسة على الأكثر، لا كتابة مع كل طلب
+  const t = Date.now();
+  if ((seenAt.get(s.id) || 0) < t - SEEN_EVERY_MS) {
+    if (seenAt.size > 5000) seenAt.clear();
+    seenAt.set(s.id, t);
+    db.from('expert_sessions').update({ last_seen_at: new Date(t).toISOString() }).eq('id', s.id).then(() => {});
+  }
   return { expert: e, sessionId: s.id as string };
 }
 export async function portalLogout(sessionId: string) {
