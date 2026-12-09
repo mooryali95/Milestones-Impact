@@ -22,7 +22,7 @@ import { MAIL_GUARD_ACTIONS, planCutoffFor, planGuard } from './cohort-plan.js';
 import { DIM_AR, doerAr, doerKind, isAdvisorKind, expertRoleAr, RUBRIC_SCALE } from './labels.js';
 import { bulkReadIds, chapterNoteOnly, isGateModel, readingCounts, readingList } from './model-review.js';
 import { hostOf, INVITE_CODE_RE, INVITE_CODE_RULE_AR, orgDomainIssue } from './domains.js';
-import { ITEMS, pinSponsorFor, programPaymentDue, recordOrgDecisions } from './entitlements.ts';
+import { ITEMS, pinSponsorFor, programPaymentDue, recordOrgDecisions, seatsUsed } from './entitlements.ts';
 import { checkImport, importCounts, importLimitIssue } from './import.js';
 import { adminPhoneTaken, assertPhoneFree, isPhoneConflict, lookalikeNote, nameLookalikes, phoneConflictFail, phoneOwner } from './phone-guard.ts';
 import { nameKey, phoneKey, phoneTakenAdminAr } from './phone-key.js';
@@ -52,7 +52,8 @@ import { renderJourneyText } from './journey.js';
 import { waitingCounts, whereNow } from './now.js';
 import { MOVE_REASON_MIN, planMove } from './stage-move.js';
 import { BULK_APPROVE_MAX, mailForecast, notesFor, pickSample, planUniform, splitForApproval } from './approval.js';
-import { counted, listed, orgVisible } from './counting.ts';
+import { counted, isOrgVisible, listed, orgVisible } from './counting.ts';
+import { breakdownsFor, loadSponsorRows } from './org-sponsor.ts';
 import { inboxRows as groupInboxRows } from './coaching-groups.ts';
 import { adminAwaitingRaters } from './impact.ts';
 
@@ -142,7 +143,9 @@ const listFilter = (q: any, org: unknown) => scopeOrg(listed(q), org);   // قا
 export async function orgs() {
   const [{ data: list }, { data: ps }, { data: coords }, { data: ents }] = await Promise.all([
     db.from('organizations').select('*').order('created_at'),
-    all((f, t) => forStats(db.from('participants').select('id, status, organization_id, organization_name, last_login_at')).order('id').range(f, t)).then((data) => ({ data })),
+    // أرقام بطاقة الجهة بقاعدة الجهة نفسها (orgVisible، كصفحتها): الحساب المدموج في غيره لا يُعدّ مرتين
+    all((f, t) => forStats(db.from('participants').select('id, status, organization_id, organization_name, last_login_at, created_at, merged_into')).order('id').range(f, t))
+      .then((data) => ({ data: data.filter((p: any) => isOrgVisible(p)) })),
     db.from('org_coordinators').select('id, organization_id, email, status, expires_at, invited_at, last_login_at'),
     // المقاعد المستهلكة: من له إعفاء حي من الجهة، كما يعدّها seatsUsed (entitlements.ts) وحارس المقاعد
     db.from('entitlements').select('participant_id, organization_id').eq('source', 'sponsor').is('revoked_at', null).limit(20000),
@@ -160,11 +163,19 @@ export async function orgs() {
   const setups = await orgCohortSetups((list || []).filter((o: any) => o.status === 'active').map((o: any) => o.id)).catch(() => null);
   // setups_failed: تعذّر قراءتها يُقال لمن يبني عليها حكمًا (تنبيه الجاهزية في مكتب اليوم) فلا يقرأ غيابها «مكتملة»
   const active = (list || []).some((o: any) => o.status === 'active');
+  // سجل رعاية كل جهة (org-sponsor.js): المصدر الواحد لسطر «سجّل» وحال العقد و«ينتظرك» في البطاقة. تعذّره لا يُفشل القائمة
+  const members = (ps || []).filter((p: any) => p.organization_id);
+  const approvals: Record<string, number> = {};
+  for (const p of members) if (p.status === 'pending_approval') approvals[p.organization_id] = (approvals[p.organization_id] || 0) + 1;
+  const seatsMap = ents ? Object.fromEntries(Object.entries(seated).map(([k, v]) => [k, v.size])) : null;
+  const sponsor = await loadSponsorRows(null, null).then((d) => breakdownsFor(list || [], members, d, seatsMap, approvals))
+    .catch((e) => { console.error('org sponsor breakdown', e); return null; });
   return {
     success: true, setups_failed: active && !setups,
     orgs: (list || []).map((o: any) => ({ ...o, stats: stats((ps || []).filter((p: any) => p.organization_id === o.id)),
       access: orgAccessState(o, (coords || []).filter((c: any) => c.organization_id === o.id)),
       seats_used: ents ? (seated[o.id]?.size || 0) : null,
+      ...(sponsor?.[o.id] ? { sponsor: sponsor[o.id].summary } : {}),
       ...(setups && o.id in setups ? { cohort_setup: setups[o.id] || { cohort: null, setup: [], setup_missing: 0 } } : {}) })),
     unassigned: { ...stats(unassigned), typed: Object.entries(typed).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([name, n]) => ({ name, n })) },
   };
@@ -202,7 +213,17 @@ export async function org(b: Body) {
     if (p.campaign) byCampaign[p.campaign] = (byCampaign[p.campaign] || 0) + 1;
     if (p.referrer_host) bySite[p.referrer_host] = (bySite[p.referrer_host] || 0) + 1;
   }
-  return { success: true, org: o, participants, funnel: funnel(participants), by_track: byTrack, by_via: byVia, by_campaign: byCampaign, by_site: bySite };
+  const fn = funnel(participants);
+  // سجل رعاية الجهة (org-sponsor.js) من مشاركيها المرئيين أنفسهم: ملخصه يطابق بطاقتها، وصفوفه تبويب «سجل الرعاية»
+  let sponsor = null;
+  if (id !== 'none') {
+    try {
+      const ids = participants.map((p: any) => p.id);
+      const [data, used] = await Promise.all([loadSponsorRows(ids, [id]), seatsUsed(id).catch(() => null)]);
+      sponsor = breakdownsFor([o], participants.map((p: any) => ({ ...p, organization_id: id })), data, used == null ? null : { [id]: used }, { [id]: fn.pending_approval })[id];
+    } catch (e) { console.error('org sponsor breakdown', e); }
+  }
+  return { success: true, org: o, participants, funnel: fn, by_track: byTrack, by_via: byVia, by_campaign: byCampaign, by_site: bySite, sponsor };
 }
 
 // من تنقل دفعتَه الجهةُ الجديدة: إلحاقه القائم في دفعة جهة غير الهدف (لا الدفعة العامة)، والدفعات قبله وبعده للسؤال

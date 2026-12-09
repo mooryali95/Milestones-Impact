@@ -24,6 +24,7 @@ import { orgReadiness, readinessSummary, seatsUsedOf, seatsView } from '../org-h
 import { navigate, readQuery, writeQuery } from '../route.js';
 import { MENU_TEXT, MoreMenu } from './PersonShell.jsx';
 import { usePhoneUi } from '../mobile-ui.js';
+import { CATEGORY_AR, contractNote, exceptionAr, orgAlert, registerChips, registerParts, requestsHref, rowStatusAr, seatsClosed, waitingOf } from '../org-sponsor-view.js';
 
 
 // القمع بمقام صريح (المرحلة 10): كل مرحلة «من المسجلين»، والمقام مكتوب في النص لا مضمر في طول الشريط
@@ -39,17 +40,32 @@ export function Funnel({ f, big }) {
 // المقاعد المستهلكة من seats_used (seatsView)، لا من عدد المسجلين
 function Seats({ org, members }) {
   const v = seatsView(org, members);
+  // العقد غير سارٍ (سجل الرعاية): يُقال حاله، والمقاعد الباقية لا تُعرض متاحة
+  const note = contractNote(org?.sponsor);
   return (
     <div className="la-seats">
       {org?.seats
         ? <div className="la-row between"><span>{v.label}</span><Meter value={seatsUsedOf(org, members)} max={org.seats} unit="مقعدًا" label="المقاعد المشغولة" /></div>
         : <div className="la-row between"><span>{v.label}</span><b>{v.value}{v.hint ? <small> · {v.hint}</small> : null}</b></div>}
+      {note && <small className="la-chip warn org-contract-note">{note}{org?.seats && seatsClosed(org.sponsor) ? ' · لا مقاعد متاحة' : ''}</small>}
     </div>
   );
 }
 
+// سطر «سجّل» تحت القمع: كيف يجتمع عدد المسجلين، وكل جزء يفتح تبويب «سجل الرعاية» مصفّى بفئته
+export function RegisterLine({ o }) {
+  const r = registerParts(o);
+  if (!r || !r.parts.length) return null;
+  return (
+    <p className="la-muted small org-register-line">{r.total} مسجلًا: {r.parts.map((x, i) => (
+      <React.Fragment key={x.key}>{i ? ' · ' : ''}<a className="la-link" href={x.href}>{x.n} {x.label}</a></React.Fragment>
+    ))}</p>
+  );
+}
+
 const ORG_PRESETS = [
-  { key: 'waiting', label: 'لديها ما ينتظر اعتمادك', test: (o) => o.stats.pending_approval > 0 },
+  { key: 'waiting', label: 'لديها ما ينتظر اعتمادك', test: (o) => waitingOf(o).n > 0 },
+  { key: 'sponsor-pending', label: 'لديها رعاية معلّقة', test: (o) => waitingOf(o).sponsorship > 0 },
   { key: 'quiet', label: 'بلا نشاط هذا الأسبوع', test: (o) => o.stats.total > 0 && !o.stats.active_week },
   { key: 'full', label: 'اكتملت مقاعدها', test: (o) => o.seats && seatsUsedOf(o, o.stats.total) >= o.seats },
   { key: 'empty', label: 'بلا مشاركين', test: (o) => !o.stats.total },
@@ -83,7 +99,7 @@ function AccessLine({ o, canWrite, onEdit, toast }) {
 }
 
 // الجهات بطاقات لا جدول، فالترتيب من قائمة في الشريط
-const ORG_SORTS = { name: (o) => o.name, total: (o) => o.stats?.total || 0, pending: (o) => o.stats?.pending_approval || 0, active: (o) => o.stats?.active_week || 0 };
+const ORG_SORTS = { name: (o) => o.name, total: (o) => o.stats?.total || 0, pending: (o) => waitingOf(o).n, active: (o) => o.stats?.active_week || 0 };
 
 // شريط مهمة واحد (المرحلة 10) بدل بطاقة الإحصاء والبطاقة الوهمية: «بدون جهة» ليست جهة بل عمل ينتظر.
 // يختفي عند الصفر، ومن لا يملك canWrite يرى العدد وحده. الربط بالمسار القائم (assignOrgGuarded) مع confirm يسمي الجهة.
@@ -187,9 +203,10 @@ function OrgCards({ data, canWrite, onOpen, onEdit, onAdd, reload }) {
             {domainsOf(o).length > 0 && <div className="la-domains">{domainsOf(o).map((d) => <span key={d} dir="ltr">{d}</span>)}</div>}
             <Seats org={o} members={o.stats.total} />
             <Funnel f={o.stats} />
+            <RegisterLine o={o} />
             <AccessLine o={o} canWrite={canWrite} onEdit={onEdit} toast={toast} />
             <div className="la-org-foot">
-              {o.stats.pending_approval ? <span className="la-chip warn">{o.stats.pending_approval} بانتظار اعتمادك</span> : <span className="la-chip ok">لا شيء ينتظرك</span>}
+              {waitingOf(o).n ? <span className="la-chip warn">{waitingOf(o).text}</span> : <span className="la-chip ok">لا شيء ينتظرك</span>}
               <span className="la-muted">{o.stats.active_week} نشط هذا الأسبوع</span>
             </div>
             <div className="la-row la-org-acts">
@@ -269,6 +286,7 @@ export const ORG_TABS = [
   ['codes', 'رموز الرعاية'],
   ['finance', 'المالية'],
   ['members', 'المشاركون'],
+  ['sponsor', 'سجل الرعاية'],
 ];
 const ORG_TAB_KEY = 'mi_admin_org_tab';
 const tabFromUrl = () => new URLSearchParams(readQuery()).get('tab');
@@ -298,6 +316,69 @@ function OrgTabs({ tab, setTab }) {
     </div>
   );
 }
+// شريط تنبيه رأس الجهة (سجل الرعاية): العقد غير سارٍ أو المقاعد ممتلئة أو رعاية معلّقة، وزر طلبات الرعاية مصفّاة بالجهة
+export function OrgAlert({ o, s }) {
+  const a = orgAlert(s);
+  if (!a) return null;
+  return (
+    <div className="la-row between la-task org-alert" role="status">
+      <b>{a.text}</b>
+      {a.requests && <a className="btn-sm primary" href={requestsHref(o.id)}>راجع طلبات الرعاية</a>}
+    </div>
+  );
+}
+
+// تبويب «سجل الرعاية»: ملخص بأرقام البطاقة نفسها (الخادم الواحد)، وجدول بالحالة ونوع الاستثناء ومن قرره وسببه
+const REG_SORTS = { name: (r) => r.full_name, joined: (r) => r.created_at, status: (r) => rowStatusAr(r), kind: (r) => r.exception_kind || '', by: (r) => r.approved_by || '', at: (r) => r.decided_at || '' };
+export const REGISTER_COLS = [
+  { key: 'name', label: 'الاسم', width: 26, get: (r) => r.full_name },
+  { key: 'joined', label: 'تاريخ التسجيل', width: 16, get: (r) => date(r.created_at) },
+  { key: 'status', label: 'الحالة', width: 20, get: (r) => rowStatusAr(r) },
+  { key: 'kind', label: 'نوع الاستثناء', width: 22, get: (r) => exceptionAr(r) },
+  { key: 'by', label: 'اعتمده', width: 24, get: (r) => r.approved_by || '' },
+  { key: 'reason', label: 'السبب', width: 30, get: (r) => r.reason || '' },
+  { key: 'at', label: 'تاريخ القرار', width: 16, get: (r) => date(r.decided_at) },
+];
+const catFromUrl = () => new URLSearchParams(readQuery()).get('cat') || '';
+export function SponsorRegister({ o, d, onPerson }) {
+  const [f, setF, clearF, replaceF] = useFilters(['q', 'cat', 'sort'], catFromUrl() ? { cat: catFromUrl() } : {}, { url: false });
+  const all = d?.rows || [];
+  const fields = useMemo(() => [
+    { key: 'cat', label: 'الحالات', aria: 'الحالة', get: (r) => r.category, options: Object.entries(CATEGORY_AR) },
+  ], []);
+  const rows = useMemo(() => sortRows(applyFilters(all, { fields, text: (r) => [r.full_name, r.approved_by, r.reason].join(' ') }, f), REG_SORTS, f.sort), [all, f, fields]);
+  if (!d) return <section className="la-card"><p className="la-muted">تعذّر قراءة سجل الرعاية الآن.</p></section>;
+  const s = d.summary;
+  return (
+    <section className="la-card" id="org-sponsor-register">
+      <div className="la-row between">
+        <h3>سجل الرعاية <small className="la-muted">{s.total} مسجلًا</small></h3>
+        <ExportButton scope="org-sponsor" className="btn-sm ghost" meta={{ kind: 'ORG', title: `سجل رعاية ${o.name}`, subtitle: 'برنامج القادة', for: o.name, sheet: 'سجل الرعاية', file: 'Sponsorship', code: o.invite_code }}
+          columns={REGISTER_COLS} all={all} filtered={rows} noun="مشارك" />
+      </div>
+      <div className="la-pills org-register-chips">{registerChips(s).map((c) => <span key={c.key} className="la-chip">{c.label}</span>)}</div>
+      <FilterBar scope="org-sponsor" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} shown={rows.length} total={all.length} noun="مشارك" placeholder="بحث بالاسم أو من اعتمد أو السبب…" />
+      <div className="table-wrap"><table className="data-table">
+        <thead><tr>
+          <SortTh k="name" state={f} set={setF}>الاسم</SortTh><SortTh k="joined" state={f} set={setF}>تاريخ التسجيل</SortTh><SortTh k="status" state={f} set={setF}>الحالة</SortTh>
+          <SortTh k="kind" state={f} set={setF}>نوع الاستثناء</SortTh><SortTh k="by" state={f} set={setF}>اعتمده</SortTh><th>السبب</th><SortTh k="at" state={f} set={setF}>تاريخ القرار</SortTh>
+        </tr></thead>
+        <tbody>{rows.length ? rows.map((r) => (
+          <tr key={r.id}>
+            <td><button className="la-link" onClick={() => onPerson(r.id)}><b>{r.full_name}</b></button></td>
+            <td>{date(r.created_at)}</td>
+            <td>{rowStatusAr(r)}</td>
+            <td>{r.exception_kind ? <>{exceptionAr(r).replace(' (محسوب)', '')}{r.derived && <> <span className="la-chip" title="ثُبّت قبل وسم الاستثناء، فنوعه محسوب من تاريخه ومدة العقد">محسوب</span></>}</> : <span className="la-muted">·</span>}</td>
+            <td dir="auto">{r.approved_by || ''}</td>
+            <td>{r.reason || ''}</td>
+            <td>{date(r.decided_at)}</td>
+          </tr>
+        )) : <tr><td colSpan={7}>{all.length ? <NoMatch what="مشاركين" /> : <Empty compact title="لا مشاركين في هذه الجهة بعد" />}</td></tr>}</tbody>
+      </table></div>
+    </section>
+  );
+}
+
 const MEMBER_SORTS = { name: (p) => p.full_name, title: (p) => p.job_title, track: (p) => p.track, status: (p) => STATUS[p.status] || p.status, seen: (p) => p.last_login_at, joined: (p) => p.created_at };
 
 function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
@@ -406,9 +487,10 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
             </span>
           </div>
         )}
+        <OrgAlert o={o} s={d.sponsor?.summary} />
         <div className="la-org-hero-grid">
           <div><Seats org={{ ...o, seats_used: orgs.find((x) => x.id === o.id)?.seats_used ?? null }} members={all.length} /><div className="la-org-kpis">
-            <span><b>{fn.pending_approval}</b>{STATUS.pending_approval}</span><span><b>{fn.approved}</b>اعتُمد مسارهم</span>
+            <span><b>{fn.pending_approval}</b>مسارات بانتظار الاعتماد</span><span><b>{fn.approved}</b>اعتُمد مسارهم</span>
             <span><b>{fn.completed}</b>أنهوا</span><span><b>{fn.withdrawn}</b>منسحب أو موقوف</span></div></div>
           <div><Funnel f={fn} big /></div>
         </div>
@@ -425,6 +507,7 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
       {!isNone && tab === 'journey' && <div role="tabpanel" id="org-panel-journey" aria-labelledby="org-tab-journey"><div id="org-journey"><OrgJourney key={`journey-${o.id}`} orgId={o.id} canWrite={canWrite} data={journey} /></div></div>}
       {!isNone && tab === 'team' && <div role="tabpanel" id="org-panel-team" aria-labelledby="org-tab-team"><div id="org-team"><OrgTeam key={`team-${o.id}`} orgId={o.id} canWrite={canWrite} /></div></div>}
       {!isNone && tab === 'codes' && <div role="tabpanel" id="org-panel-codes" aria-labelledby="org-tab-codes"><div id="org-sponsor-codes"><SponsorCodes key={`codes-${o.id}`} org={o} canWrite={canWrite} /></div></div>}
+      {!isNone && tab === 'sponsor' && <div role="tabpanel" id="org-panel-sponsor" aria-labelledby="org-tab-sponsor"><SponsorRegister o={o} d={d.sponsor} onPerson={onPerson} /></div>}
       {!isNone && tab === 'finance' && <div role="tabpanel" id="org-panel-finance" aria-labelledby="org-tab-finance"><div id="org-finance"><OrgFinance id={o.id} onPerson={onPerson} /></div></div>}
 
       {(isNone || tab === 'members') && <div role={isNone ? undefined : 'tabpanel'} id="org-panel-members" aria-labelledby={isNone ? undefined : 'org-tab-members'} className="stack">

@@ -109,10 +109,10 @@ test.describe('المرحلة 3', () => {
   // الناتج القديم قبل التغيير، لأن تلك الشجرة لا تحمل سلوك المرحلة 3 فتأكيداته عليها تفشل بطبيعتها.
   test.skip(!!SHOTS && SHOT_TAG === 'before', 'لقطات الناتج القديم وحدها');
 
-  test('صفحة الجهة: ستة تبويبات تبدأ بالجاهزية، والأسهم تتنقل، والتبويب في الرابط والجلسة، وكل قسم قائم يُبلغ', async ({ page }) => {
+  test('صفحة الجهة: سبعة تبويبات تبدأ بالجاهزية، والأسهم تتنقل، والتبويب في الرابط والجلسة، وكل قسم قائم يُبلغ', async ({ page }) => {
     await setup(page, '#/leaders/orgs/o1');
     const tabs = page.getByRole('tablist', { name: 'أقسام صفحة الجهة' });
-    await expect(tabs.getByRole('tab')).toHaveText(['الجاهزية', 'الرحلة', 'الفريق', 'رموز الرعاية', 'المالية', 'المشاركون']);
+    await expect(tabs.getByRole('tab')).toHaveText(['الجاهزية', 'الرحلة', 'الفريق', 'رموز الرعاية', 'المالية', 'المشاركون', 'سجل الرعاية']);
     await expect(tabs.getByRole('tab', { name: 'الجاهزية' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('heading', { name: 'جاهزية الجهة' })).toBeVisible();
     await expect(page.locator('#org-coordinator')).toBeVisible();
@@ -124,8 +124,9 @@ test.describe('المرحلة 3', () => {
     await expect(page.locator('#org-journey')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'جاهزية الجهة' })).toBeHidden();
     await page.keyboard.press('End');
-    await expect(tabs.getByRole('tab', { name: 'المشاركون' })).toHaveAttribute('aria-selected', 'true');
-    await expect.poll(async () => await page.evaluate(() => location.hash)).toBe('#/leaders/orgs/o1?tab=members');
+    await expect(tabs.getByRole('tab', { name: 'سجل الرعاية' })).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(async () => await page.evaluate(() => location.hash)).toBe('#/leaders/orgs/o1?tab=sponsor');
+    await tabs.getByRole('tab', { name: 'المشاركون' }).click();
     await expect(page.locator('#org-members')).toContainText('سارة الأحمد');
     await expect(page.locator('#org-tracks')).toBeVisible();
     await expect(page.locator('#org-sources')).toContainText('مصادر الانضمام');
