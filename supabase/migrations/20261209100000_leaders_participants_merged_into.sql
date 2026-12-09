@@ -217,6 +217,9 @@ begin
   return jsonb_build_object('skipped', skipped, 'skipped_rows', skips);
 end $f$;
 
+-- create or replace بلا set يمسح search_path الذي ثبّته ترحيل سابق، فيُعاد (الصلاحيات تبقى)
+alter function leaders.unmerge_participants(uuid, text, text) set search_path = leaders, public;
+
 -- التعبئة: من يُعلَّم ومن مصدره، محفوظًا قبل الكتابة (القيمة قبلها null لعمود جديد). سجل الدمج أولًا ثم سجل التدقيق
 create table if not exists leaders.backup_20261209_merged_into as
 select distinct on (id) id, merged_into, src from (
