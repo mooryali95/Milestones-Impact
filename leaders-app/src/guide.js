@@ -231,12 +231,15 @@ export function discoveryRank(filled, checks) {
 export function charterFromDiscovery(level, { idea, title, answers }, existing = {}) {
   const a = Object.fromEntries(Object.entries(answers || {}).map(([k, v]) => [k, String(v || '').trim()]));
   const sentence = (t) => (t && !/[.؟!]$/.test(t) ? `${t}.` : t);
+  // المشكلة نثر بلا عناوين («المستفيدون أو المتأثرون:» «حجمها:» تسربت إلى الملخص والوثيقة): المستفيدون إلى حقلهم في البطاقة
+  // (beneficiaries)، والحجم والمؤشر والقرار لا حقل لها في البطاقة فتبقى في المشكلة جملًا متصلة بلا بادئة عنوان
   const problem = level === 'advanced'
-    ? [sentence(String(idea || '').trim()), a.metric && sentence(`المؤشر: ${a.metric}`), a.decision && sentence(`القرار المطلوب: ${a.decision}`)]
-    : [sentence(String(idea || '').trim()), a.who && sentence(`المستفيدون أو المتأثرون: ${a.who}`), a.size && sentence(`حجمها: ${a.size}`)];
+    ? [sentence(String(idea || '').trim()), a.metric && sentence(`والمؤشر الذي سيتحرك ${a.metric}`), a.decision && sentence(`والقرار المطلوب ${a.decision}`)]
+    : [sentence(String(idea || '').trim()), a.size && sentence(`ويُعرف حجمها من ${a.size}`)];
   const draft = {
     title: String(title || idea || '').trim().slice(0, 120),
     problem: problem.filter(Boolean).join(' '),
+    beneficiaries: level === 'advanced' ? '' : a.who || '',
     objective: a.goal || '',
     first_step: a.first || '',
   };

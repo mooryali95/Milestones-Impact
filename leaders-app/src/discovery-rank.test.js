@@ -16,10 +16,12 @@ describe('مفاضلة الأفكار', () => {
 });
 
 describe('سؤال المستفيدين', () => {
-  it('لا يفترض ضررًا، ويُنسخ إلى البطاقة بالصيغة نفسها', () => {
+  // كان يُنسخ داخل المشكلة بعنوان «المستفيدون أو المتأثرون:»؛ صار يُكتب في حقل المستفيدين بالبطاقة كما كتبه المشارك
+  it('لا يفترض ضررًا، ويُنسخ إلى حقل المستفيدين في البطاقة', () => {
     for (const lv of ['beginner', 'intermediate']) expect(discoveryQuestions(lv).map((q) => q.label).join(' ')).not.toMatch(/يتضرر/);
     const c = charterFromDiscovery('beginner', { idea: 'مركز تدريب', answers: { who: '300 أسرة' } });
-    expect(c.problem).toContain('المستفيدون أو المتأثرون: 300 أسرة');
+    expect(c.beneficiaries).toBe('300 أسرة');
+    expect(c.problem).not.toMatch(/المستفيدون/);
     expect(c.problem).not.toMatch(/يتضرر/);
   });
 });
