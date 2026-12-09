@@ -675,8 +675,8 @@ export function finalDocument(doc, options = EXPORT_PRESETS.send) {
   const preview = send && !approved && (out.meta.stamp === DOC_SEND_STAMP_AR || !inst.blocked);
   const at = fmt(src?.meta?.generated_at || new Date());
   const meta = preview
-    ? { ...out.meta, stamp: DOC_SEND_STAMP_AR, live: false, coverStamp: true, stampSub: `${DOC_SEND_SUB_AR} · ${at}`, watermark: DOC_SEND_WATERMARK_AR, statusLine: docStatusLineAr('send', out.meta.id) }
-    : approved ? { ...out.meta, statusLine: docStatusLineAr('approved', out.meta.id) } : out.meta;
+    ? { ...out.meta, stamp: DOC_SEND_STAMP_AR, live: false, seal: false, coverStamp: true, stampSub: `${DOC_SEND_SUB_AR} · ${at}`, watermark: DOC_SEND_WATERMARK_AR, statusLine: docStatusLineAr('send', out.meta.id) }
+    : approved ? { ...out.meta, statusLine: docStatusLineAr('approved', out.meta.id) } : { ...out.meta, seal: false };
   return { ...out, meta, kind: inst.blocked ? 'working' : 'institutional' };
 }
 
