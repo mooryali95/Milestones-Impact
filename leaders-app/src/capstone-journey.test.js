@@ -82,7 +82,7 @@ describe('الربط في الخادم والواجهات', () => {
   it('لا شاشة جديدة: قسم في صفحة المبادرة، وفي ملف المشارك وصندوق المراجعة بالبوابة، وبطاقة في صفحة الوثيقة', () => {
     expect(read('admin-app/src/screens/Capstones.jsx')).toMatch(/<DocJourney key=\{id\} id=\{id\} canWrite=\{canWrite\} \/>/);
     expect(read('leaders-app/src/screens/ExpertFile.jsx')).toMatch(/<DocJourney pid=\{p\.id\} \/>/);
-    expect(read('leaders-app/src/screens/ExpertPortal.jsx')).toMatch(/<DocJourney pid=\{c\.participant_id\} \/>/);
+    expect(read('leaders-app/src/screens/ExpertPortal.jsx')).toMatch(/<DocJourney pid=\{r\.pid\} \/>/);
     const part = read('leaders-app/src/screens/Capstone.jsx');
     expect(part).toMatch(/<DocJourneyCard \/>/);
     // المشارك لا يرى أرقام نسخ ولا وسومًا ولا درجات في مسيرته

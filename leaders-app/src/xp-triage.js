@@ -3,8 +3,10 @@
 //   ينتظرني       بنود الصندوق المحسوبة (بلا حساب الاختبار)، الأقدم أولًا بعمر انتظارها (since)
 //   عالقون        من سكن بلا تقدم سبعة أيام فأكثر (queue.idle، idleDaysOf)
 //   متأخرون فعليًا من تجاوز معلمٌ له موعده النسبي (queue.stuck، delayOf)
-// الإجراء لكل بطاقة: «قيّم» لما يُقيَّم في اللوحة نفسها، و«ردّ» لعرض الخدمة، و«افتح الملف» لغيرهما، و«ذكّر» للمرشد وحده
+// الإجراء لكل بطاقة: «راجع» لما يُراجع في اللوحة نفسها (على صف المشارك)، و«ردّ» لعرض الخدمة، و«افتح الملف» لغيرهما، و«ذكّر» للمرشد وحده
 // (xp.nudge يقبل من يرشدهم فقط، nudges.ts assignedMentees)
+
+import { XP_QUEUE_AR } from '../../supabase/functions/leaders-api/labels.js';
 
 const DAY = 864e5;
 
@@ -39,10 +41,12 @@ export function waitAgeAr(days) {
   return `منذ ${days} يومًا`;
 }
 
-/** إجراء بطاقة «ينتظرني» بنوعها: review يُقيَّم في قسم «للقراءة»، offer في «طلبات بانتظار ردك»، وغيرهما في ملف المشارك */
+/** إجراء بطاقة «ينتظرني» بنوعها: التسليم والوثيقة في قسم «راجع» على صف المشارك نفسه (row) لا رأس القسم، والعرض في
+ *  «طلبات بانتظار ردك»، وغيرهما في ملف المشارك. النص «راجع» من labels.js (XP_QUEUE_AR): البند يجمع البطاقة وما للقراءة،
+ *  فلا يُقال «قيّم» لما هو ملاحظة (تصور لوحة الخبير، المرحلة 1، العلة 9) */
 export function waitingAction(item) {
   if (item.type === 'offer') return { kind: 'anchor', anchor: 'xp-offers', label: 'ردّ' };
-  if (item.type === 'model' || item.type === 'capstone') return { kind: 'anchor', anchor: 'xp-reviews', label: 'قيّم' };
+  if (item.type === 'model' || item.type === 'capstone') return { kind: 'anchor', anchor: 'xp-reviews', label: XP_QUEUE_AR.review, row: item.participant_id ? { pid: item.participant_id, type: item.type } : null };
   if (item.type === 'peer') return { kind: 'anchor', anchor: 'xp-peer', label: 'أكّد' };
   return { kind: 'file', label: 'افتح الملف' };
 }

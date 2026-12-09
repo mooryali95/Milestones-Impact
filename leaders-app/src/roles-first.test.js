@@ -18,18 +18,23 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
 const tok = (name) => st.match(new RegExp(`--${name}:\\s*(#[0-9A-Fa-f]{6})`))[1];
 
 describe('بوابة الخبير: المطلوب أولًا', () => {
-  const body = xp.slice(xp.lastIndexOf('<div className="page wide xpp">'));
+  const body = xp.slice(xp.lastIndexOf('<div className="page wide xpp" style='));
   it('«مطلوب منك الآن» و«راجع» عنوانا القسمين', () => {
     expect(xp).toContain('id="xp-triage">مطلوب منك الآن</h2>');
-    expect(xp).toMatch(/id="xp-reviews">راجع /);
-    expect(xp).toContain('<SectionRetry title="راجع"');
+    // النص من labels.js (XP_QUEUE_AR.section = «راجع»، تصور لوحة الخبير المرحلة 1)
+    expect(xp).toContain('id="xp-reviews">{XP_QUEUE_AR.section} ');
+    expect(xp).toContain('<SectionRetry title={XP_QUEUE_AR.section}');
   });
-  it('الترتيب: الفرز ثم الطلبات ثم «راجع»، والأرقام وبطاقة الكتاب بعدها', () => {
+  it('الترتيب: «يومك» ثم الفرز ثم الطلبات ثم «راجع» ثم المرجع، والأرقام والشهادة والكتاب في قائمة الحساب', () => {
     const at = (s) => { const i = body.indexOf(s); expect(i, s).toBeGreaterThan(-1); return i; };
+    expect(at('<TodayTiles')).toBeLessThan(at('<TriageBoard'));
     expect(at('<TriageBoard')).toBeLessThan(at('offered.length > 0'));
     expect(at('offered.length > 0')).toBeLessThan(at('<AdvisorReviews'));
-    expect(at('<AdvisorReviews')).toBeLessThan(at('className="xpp-kpis"'));
-    expect(at('<AdvisorReviews')).toBeLessThan(at('<BookCard'));
+    expect(at('<AdvisorReviews')).toBeLessThan(at('className="xpp-refs"'));
+    // المرحلة 2 من تصور لوحة الخبير: الأرقام والشهادة والكتاب في قائمة الحساب بالترويسة لا في جسم اللوحة
+    const menu = body.slice(at('<AccountMenu'), at('</AccountMenu>'));
+    for (const s of ['{kpis}', 'onClick={certificate}', 'XP_ACCOUNT_AR.book']) expect(menu, s).toContain(s);
+    expect(xp).toContain('<div className="xpp-kpis">');
   });
 });
 

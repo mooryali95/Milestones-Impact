@@ -55,6 +55,8 @@ test('الرأس: أسماء الأدوار لا عددها، وتسمية عر�
   await expect(page.getByText('مستشارة · مستشار، موجّه')).toBeVisible();
   await expect(page.getByText('بوابة الخبراء')).toBeVisible();
   await expect(page.getByText('EXPERT PORTAL')).toHaveCount(0);
+  // المرحلة 2 من تصور لوحة الخبير: الشهادة والأرقام والكتاب في قائمة «حسابي» بالترويسة
+  await page.getByTestId('xp-account').locator('summary').click();
   const cert = page.getByRole('button', { name: 'شهادة ساعات الخبرة' });
   await expect(cert).toBeDisabled();
   await expect(cert).toHaveAccessibleDescription('تُتاح بعد أول جلسة منعقدة');
@@ -64,11 +66,20 @@ test('الرأس: أسماء الأدوار لا عددها، وتسمية عر�
     const box = await page.getByRole('button', { name }).boundingBox();
     expect(box.height, name).toBeGreaterThanOrEqual(44);
   }
+  expect((await page.getByTestId('xp-account').locator('summary').boundingBox()).height).toBeGreaterThanOrEqual(44);
+  // المظهر في القائمة نفسها: ثلاثة خيارات، والفاتح افتراضي بلا تعتيم قسري
+  const theme = page.getByRole('radiogroup', { name: 'المظهر' });
+  await expect(theme.getByRole('radio')).toHaveText([/فاتح/, /داكن/, /حسب الجهاز/]);
+  await expect(theme.getByRole('radio', { name: /فاتح/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'only light');
 });
 
 test('شهادة الساعات تُتاح بعد أول جلسة منعقدة', async ({ page }) => {
   await mount(page, { ...base, stats: { ...base.stats, hours: 3, attended: 2 } });
   await page.goto(PORTAL);
+  // المرحلة 2 من تصور لوحة الخبير: الشهادة والأرقام والكتاب في قائمة «حسابي» بالترويسة
+  await page.getByTestId('xp-account').locator('summary').click();
   await expect(page.getByRole('button', { name: 'شهادة ساعات الخبرة' })).toBeEnabled();
 });
 
@@ -144,12 +155,12 @@ test('رابط دعوة تالف لا يُرسل للتحقق: رسالة واض
 });
 
 // المرحلة 2 من تصور سهولة الاستخدام: «مطلوب منك الآن» ثم «راجع» قبل الأرقام، ولا طلب تعديل بملاحظة فارغة
-test('ترتيب العمل: «راجع» قبل الأرقام، ولا يُرسل طلب تعديل بملاحظة فارغة أو مسافات', async ({ page }) => {
+test('ترتيب العمل: «راجع» قبل المرجع، ولا يُرسل طلب تعديل بملاحظة فارغة أو مسافات', async ({ page }) => {
   const calls = await mount(page, base);
   await page.goto(PORTAL);
   const review = page.getByRole('region', { name: /^راجع/ });
   await expect(review).toBeVisible();
-  const [rb, kb] = [await review.boundingBox(), await page.locator('.xpp-kpis').boundingBox()];
+  const [rb, kb] = [await review.boundingBox(), await page.locator('.xpp-refs').boundingBox()];
   expect(rb.y).toBeLessThan(kb.y);
   await review.getByRole('button', { name: 'اقرأ' }).click();
   const ret = review.getByRole('button', { name: 'يحتاج تعديلًا' });
@@ -166,3 +177,58 @@ test('ترتيب العمل: «راجع» قبل الأرقام، ولا يُر�
   await expect.poll(() => calls.find((c) => c.action === 'xp.review')).toMatchObject({ status: 'returned', feedback: 'أضف مؤشرًا قابلًا للقياس' });
   await expect.poll(() => calls.filter((c) => c.action === 'xp.review' && !String(c.feedback || '').trim()).length).toBe(0);
 });
+
+// تصور لوحة الخبير، المرحلة 2: رأس «يومك» بمربعاته وجملته، والمرجع المطوي بحالته في العنوان، والمظهر بما يختاره المستخدم
+test('«يومك»: جملة اليوم ومربعات تقفز إلى أقسامها، والمرجع المطوي يُحفظ في العنوان ويعود بعد التحديث', async ({ page }) => {
+  await mount(page, base);
+  await page.goto(PORTAL);
+  const tiles = page.getByRole('navigation', { name: 'يومك' });
+  await expect(tiles).toBeVisible();
+  await expect(tiles.locator('[data-tile="reading"]')).toContainText('1');
+  await expect(page.getByTestId('xp-today-line')).toHaveText('لا قرار يحبس أحدًا الآن. ما بقي للقراءة والرد لا يستعجلك.');
+  await tiles.locator('[data-tile="reading"]').click();
+  await expect(page.locator('#xp-reading')).toBeFocused();
+  // «مشاركوك» مفتوح افتراضيًا، والجلسات مطوية حتى تُطلب
+  await expect(page.getByRole('region', { name: /مشاركوك/ })).toBeVisible();
+  await expect(page.getByText('لا جلسات قادمة.')).toBeHidden();
+  await page.locator('[data-xp-ref="sessions"] > summary').click();
+  await expect(page.getByText('لا جلسات قادمة.')).toBeVisible();
+  await expect(page).toHaveURL(/[?&]ref=mine%2Csessions|[?&]ref=mine,sessions/);
+  await page.reload();
+  await expect(page.getByText('لا جلسات قادمة.')).toBeVisible();
+});
+
+for (const width of [320, 1280]) {
+  test(`المظهر الداكن بما يختاره المستخدم (${width}px): يُحفظ، ويُطبَّق قبل أول رسم بعد التحديث، ولا تمرير أفقي`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await mount(page, base);
+    await page.goto(PORTAL);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.getByTestId('xp-account').locator('summary').click();
+    const theme = page.getByRole('radiogroup', { name: 'المظهر' });
+    // مفاتيح الأسهم: محطة Tab واحدة، والسهم ينقل الاختيار (RTL: الأيسر هو التالي)
+    await theme.getByRole('radio', { name: /فاتح/ }).focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(theme.getByRole('radio', { name: /داكن/ })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'dark');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('mi_leaders_xp_theme'))).toBe('dark');
+    // بعد التحديث: سكربت الإقلاع يضع الداكن قبل تحميل التطبيق، فلا وميض فاتح
+    await page.reload({ waitUntil: 'commit' });
+    await page.waitForSelector('html[data-theme="dark"]', { state: 'attached', timeout: 5000 });
+    await expect(page.getByRole('heading', { name: 'أهلًا د. سارة الحربي' })).toBeVisible();
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(6, 19, 24)');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    // «حسب الجهاز» يتبع إعداد الجهاز
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.getByTestId('xp-account').locator('summary').click();
+    await page.getByRole('radio', { name: /حسب الجهاز/ }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    // Escape يغلق القائمة ويعيد التركيز إلى زرها
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('xp-account')).not.toHaveAttribute('open', '');
+  });
+}

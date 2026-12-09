@@ -10,6 +10,7 @@ import React, { useEffect, useState } from 'react';
 import { call } from '../api.js';
 import { CONTACT_EMAIL } from '../../../supabase/functions/leaders-api/labels.js';
 import { yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { initialsOf } from '../initials.js';
 
 // مهلة الرد بالأيام (يومان لا «48 ساعة»): لا يُعرض للمشارك ما يشبه ساعات الخبير أو كلفته، والمهلة ليست منهما
 export const replyWithin = (h) => {
@@ -17,8 +18,8 @@ export const replyWithin = (h) => {
   if (!Number.isInteger(d)) return `${h} ساعة`;
   return d === 1 ? 'يوم' : d === 2 ? 'يومين' : d <= 10 ? `${d} أيام` : `${d} يومًا`;
 };
-// الحرفان الأولان من الاسم بعد اللقب (م/د/أ) للصورة الرمزية: لا صور للخبراء في الملف بعد
-export const initialsOf = (name = '') => String(name).replace(/^(م|د|أ|أ\.د)\.?\s+/, '').trim().split(/\s+/).filter((w) => !['بن', 'بنت', 'ابن', 'آل', 'ال'].includes(w)).slice(0, 2).map((w) => w.replace(/^ال/, '')[0] || '').join(' ');
+// الحرفان الأولان من الاسم للصورة الرمزية: من initials.js (مصدر واحد مع طابور قرارات الخبير)
+export { initialsOf };
 
 export default function ChooseExpert({ context = 'program', note: presetNote = '', dimension: presetDim = '', role: presetRole = 'coach', title = 'اطلب استشارة', open: startOpen = false }) {
   const [d, setD] = useState(null);

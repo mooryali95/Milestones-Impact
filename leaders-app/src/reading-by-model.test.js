@@ -20,9 +20,34 @@ describe('readingByModel', () => {
   });
 });
 
+describe('readingList oldest (بوابة الخبير): ترتيب واحد، الأطول انتظارًا أولًا', () => {
+  const items = [sub('1', 'p1', 'a', '2026-11-03'), sub('2', 'p2', 'a', '2026-11-01'), sub('3', 'p1', 'b', '2026-11-02'), sub('5', 'p3', 'initiative-charter', '2026-11-04'), sub('6', 'p4', 'initiative-charter', '2026-10-30')];
+  it('groups by their oldest waiting item, items and gates ascending', () => {
+    const { groups, gates } = readingList(items, undefined, 'oldest');
+    expect(groups.map((g) => g.id)).toEqual(['p2', 'p1']);
+    expect(groups[1].items.map((x) => x.id)).toEqual(['3', '1']);
+    expect(groups[1].first).toBe('2026-11-02');
+    expect(groups[1].last).toBe('2026-11-03');
+    expect(gates.map((x) => x.id)).toEqual(['6', '5']);
+  });
+  it('the default (admin handbook) stays newest first', () => {
+    expect(readingList(items).groups.map((g) => g.id)).toEqual(['p1', 'p2']);
+  });
+});
+
 describe('readCapAr', () => {
   it('is null when all shown', () => { expect(readCapAr(5, 5)).toBe(null); expect(readCapAr(5, undefined)).toBe(null); });
-  it('says shown of total', () => { expect(readCapAr(200, 1234)).toContain('يظهر 200 من 1,234'); });
+  it('says shown of total, oldest first, honestly per list (تصور لوحة الخبير، العلة 2)', () => {
+    const read = readCapAr(200, 1234);
+    expect(read).toContain('يظهر أقدم 200 من 1,234 تسليمًا');
+    expect(read).toBe(readCapAr(200, 1234, 'read'));
+    // القراءة تخرج بالقراءة، والبطاقة لا تخرج إلا بقرار: «حين تقرأ ما فوقه» كان خاطئًا للبطاقات
+    expect(read).not.toContain('حين تقرأ ما فوقه');
+    const gates = readCapAr(200, 1234, 'gates');
+    expect(gates).toContain('بطاقات أحدث');
+    expect(gates).toContain('قررت');
+    expect(gates).not.toBe(read);
+  });
 });
 
 describe('fmtNum', () => {

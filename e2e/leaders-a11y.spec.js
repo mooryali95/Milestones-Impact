@@ -80,6 +80,8 @@ test('color-scheme فاتح وtheme-color لون الهوية كما كان', as
     theme: document.querySelector('meta[name="theme-color"]')?.content,
     scheme: document.querySelector('meta[name="color-scheme"]')?.content,
   }));
-  expect(r.scheme).toBe('light');
+  // الفاتح «only light» لا «light» (تغيير معتمد في لوحة الخبير، SCHEME في xp-theme.js): فاتح كما كان، ويمنع المتصفح
+  // (Samsung Internet وChrome Auto Dark) من تعتيم الهوية قسرًا. الداكن باختيار المستخدم وحده
+  expect(r.scheme).toBe('only light');
   expect(r.theme.toUpperCase()).toBe('#0B272F');
 });

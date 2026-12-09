@@ -83,6 +83,8 @@ test('مشاركو الخبير وملف المشارك: المطلوب الآن
   // التأخير يُعرض على المعلم العالق وحده (المرحلة 1: «عالق N يومًا» بدل عدّ المعالم المتأخرة)
   await expect(mine).toContainText('عالق 4 أيام');
   // القاعة من البوابة لدفعات المستشار
+  // المرحلة 2 من تصور لوحة الخبير: القاعة والحضور مقطع مطوي في المرجع يُفتح بطلبه
+  await page.locator('[data-xp-ref="hall"] > summary').click();
   await expect(page.getByRole('region', { name: 'القاعة الحية' })).toContainText('لا قاعة مفتوحة لهذه الدفعة');
   await mine.getByRole('button', { name: 'افتح الملف' }).click();
 
@@ -206,6 +208,8 @@ test('رفض الخادم في لوحة الخبير: طابور الأقران 
   await expect(qErr).toBeInViewport();
   await noSuccessWith(page, 'تعذّر الحفظ');
 
+  // المرحلة 2 من تصور لوحة الخبير: القاعة والحضور مقطع مطوي في المرجع يُفتح بطلبه
+  await page.locator('[data-xp-ref="hall"] > summary').click();
   const hall = page.getByRole('region', { name: 'القاعة الحية' });
   await hall.getByRole('button', { name: 'افتح القاعة' }).click();
   await expect(hall.getByRole('alert')).toContainText('لا تملك فتح قاعة لهذه الدفعة');
@@ -227,7 +231,7 @@ async function confirmSheet(page, { open, verb, text, action, calls }) {
   return calls.find((c) => c.action === action);
 }
 
-test('لوحة الخبير: «ذكّر» العالق و«قرأتها كلها» بلوح تأكيد يحمل الفعل', async ({ page }) => {
+test('لوحة الخبير: «ذكّر» العالق و«علّمها كلها مقروءة» بلوح تأكيد يحمل الفعل', async ({ page }) => {
   const sub = (id, at) => ({ id, status: 'submitted', participant_id: 'p1', submitted_at: at, participants: { full_name: 'سارة الأحمد', organization_name: 'جهة الاختبار' }, learning_models: { key: 'stakeholders', title_ar: 'خريطة أصحاب المصلحة' } });
   const s = server({ queue: { total: 1, items: [], idle: [{ participant_id: 'p1', name: 'سارة الأحمد', mentor: true, days: 9 }], stuck: [] }, reviewItems: [sub('r1', '2026-11-02T10:00:00Z'), sub('r2', '2026-11-01T10:00:00Z')] });
   await page.route(/functions\/v1\/leaders-api/, s.route);
@@ -238,7 +242,7 @@ test('لوحة الخبير: «ذكّر» العالق و«قرأتها كلها
     open: () => idle.getByRole('button', { name: 'ذكّر' }).click() });
   expect(nudge.participant_ids).toEqual(['p1']);
   const bulk = await confirmSheet(page, { calls: s.calls, action: 'xp.review-bulk', verb: 'علّمها مقروءة', text: 'ستُعلِّم تسليمين من سارة الأحمد مقروءًا',
-    open: () => page.getByRole('button', { name: 'قرأتها كلها' }).click() });
+    open: () => page.getByRole('button', { name: /علّمها كلها مقروءة/ }).click() });
   expect(bulk.participant_id).toBe('p1');
 });
 

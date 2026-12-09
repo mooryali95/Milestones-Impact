@@ -78,8 +78,8 @@ test('الخبير: شاشة العرض آمنة قبل الكشف، وإعاد�
   await expect(region.locator('.hall-screen [aria-label*="حكمه"]')).toHaveCount(0);
   await expect(region.locator('.hall-screen')).not.toContainText('✓ 17');
   await expect(region).toContainText('لك وحدك قبل الكشف: أجاب 33 من 50 · صحيحة 17 · خاطئة 16');
-  // القاعة قبل قائمة المشاركين في الصفحة
-  await expect.poll(async () => await page.evaluate(() => document.querySelector('#xp-hall').getBoundingClientRect().top < document.querySelector('.xpp-cols').getBoundingClientRect().top)).toBe(true);
+  // القاعة قبل قائمة المشاركين في الصفحة: يوم القاعة تتقدم «القاعة والحضور» على «مشاركوك» في المرجع (المرحلة 2 نقلت «مشاركوك» من .xpp-cols إلى مقطعه)
+  await expect.poll(async () => await page.evaluate(() => document.querySelector('#xp-hall').getBoundingClientRect().top < document.querySelector('#xp-mine').getBoundingClientRect().top)).toBe(true);
 
   // إعادة التقسيم: رفض التأكيد لا يرسل شيئًا، وقبوله يرسل
   // التأكيد لوح التطبيق لا نافذة المتصفح (تصور سهولة الاستخدام 0أ)، وزره يحمل الفعل
