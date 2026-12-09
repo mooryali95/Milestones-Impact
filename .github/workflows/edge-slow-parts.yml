@@ -1,0 +1,39 @@
+name: Edge slow parts
+
+# قراءة يدوية للأقسام البطيئة في leaders-api (اعتماد المالك 2026-12-09): أسطر البطء التي يكتبها الخادم وحدها، مجمّعة
+# بالاسم والأرقام في ملخص التشغيل بـ scripts/ops/edge-slow-parts.mjs. بلا رسالة خام ولا بيانات مشارك. يدوي وحده بلا جدولة،
+# وفي بيئة supabase (مقصورة على main) حيث SUPABASE_ACCESS_TOKEN.
+
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: 'المدة بالساعات (1 إلى 168)'
+        required: false
+        default: '24'
+
+permissions:
+  contents: read
+
+jobs:
+  slow-parts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: supabase
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: eormhcupwgwpllhrfxxg
+    steps:
+      - name: From main only
+        run: '[ "$GITHUB_REF" = "refs/heads/main" ] || { echo "::error::من main وحده"; exit 2; }'
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Aggregate slow lines
+        env:
+          HOURS: ${{ inputs.hours }}
+        run: |
+          set -euo pipefail
+          [[ "${HOURS:-24}" =~ ^[0-9]{1,3}$ ]] || { echo "::error::المدة رقم ساعات"; exit 2; }
+          node scripts/ops/edge-slow-parts.mjs "${HOURS:-24}" | tee -a "$GITHUB_STEP_SUMMARY"
