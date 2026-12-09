@@ -160,6 +160,18 @@ textarea.input { min-height: 96px; resize: vertical; }
 .auth-wrap { min-height: calc(100vh - 54px); display: grid; place-items: center; padding: 32px 16px; }
 .auth { width: 100%; max-width: 440px; }
 .auth h1 { font-size: var(--fs-h2); margin-bottom: 6px; }
+/* علامة البرنامج الفرعية (BrandMark.jsx): ملف الهوية الرسمي بألوانه، والسمة تختار نسقه، ومسافتها الآمنة هامشها */
+.pm-logo { display: block; }
+.pm-logo svg { display: block; height: 100%; width: auto; max-width: 100%; }
+.pm-logo-on-dark { display: none !important; }
+:root[data-theme="dark"] .pm-logo-on-light { display: none !important; }
+:root[data-theme="dark"] .pm-logo-on-dark { display: block !important; }
+.signin-brand { height: 44px; margin-bottom: 18px; }
+.signin-brand > span { height: 100%; }
+/* «من Milestone Impact»: توقيع العلامة الأم صغيرًا أسفل البطاقة */
+/* رمز العلامة قبل اسم اللوحة في الترويسة */
+.topbar .tag { display: inline-flex; align-items: center; gap: 8px; }
+.topbar .pm-symbol svg { display: block; height: 22px; width: auto; }
 .divider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--fs-sm); }
 .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 

@@ -1,6 +1,12 @@
 # مجلد الهوية — Milestone Impact
 
-مرجع واحد قابل لإعادة الاستخدام لهوية Milestone Impact وعلاماتها الفرعية. لا يمسه أي تطبيق ولا يدخل في البناء.
+مرجع واحد قابل لإعادة الاستخدام لهوية Milestone Impact وعلاماتها الفرعية.
+
+## من يستعمله
+- **تطبيق القادة** (`leaders-app/src/BrandMark.jsx`) يستورد ملفات `sub-brands/pm-leaders/svg/` مباشرة عند البناء، بلا نسخ: الشعار الأفقي في شاشة الدخول والرمز في الترويسة.
+- أيقونات `leaders-app/public/` ملفات لا بد أن تكون في `public/`، فهي مولدة من هنا لا مرسومة يدويًا. عند تغيير الأيقونة يُعاد توليدها:
+  `convert icon/app-icon-1024.png -resize 180x180 -strip apple-touch-icon.png` (و`192` و`512`؛ و`icon-maskable-512.png` نسخة `512` لأن الرمز داخل المنطقة الآمنة 80%).
+  `favicon.svg` هناك هو المعيَّن الذهبي وحده من `svg/pm-leaders-symbol-*.svg` (تبسيط معتمد من المالك لمقاس 16 بكسل).
 
 ## المحتوى
 | المسار | ما فيه |
@@ -49,7 +55,7 @@
 
 # Brand folder — English
 
-A single reusable reference for the Milestone Impact identity and its sub-brands. No app imports it and it is not part of any build.
+A single reusable reference for the Milestone Impact identity and its sub-brands. The leaders app imports `sub-brands/pm-leaders/svg/` directly at build time (`leaders-app/src/BrandMark.jsx`); its `public/` icons are generated from `sub-brands/pm-leaders/icon/` (see the Arabic section for the commands; the favicon is the single gold diamond, owner-approved for 16px).
 
 ## Contents
 - `identity/rules.md` — full rules. `tokens/brand.json` — single source of values; `tokens/brand.css` — `--brand-*` variables mirroring it.

@@ -3,6 +3,7 @@
 // ترسلها إلى آخر الترويسة بـ HeaderActions، فيجد كل دور «خروج» في الموضع نفسه.
 import React, { createContext, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { PmLeadersSymbol } from './BrandMark.jsx';
 
 const Slot = createContext(null);
 
@@ -21,7 +22,8 @@ export default function TopBar({ logo, tag, items = null, end = null, style, chi
       <header className="topbar" style={style}>
         <div className="topbar-in">
           {logo}
-          {tag && <span className="tag">{tag}</span>}
+          {/* رمز العلامة الفرعية (المعيَّنات الثلاثة) قبل اسم اللوحة، زخرفيًا */}
+          {tag && <span className="tag"><PmLeadersSymbol />{tag}</span>}
           {items}
           <span className="spacer" />
           <span className="topbar-end" ref={setEl}>{end}</span>
