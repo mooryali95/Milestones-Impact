@@ -28,7 +28,14 @@ begin
   select id, status into o from leaders.organizations where id = p_org for update;
   if not found or o.status <> 'active' then return 'inactive'; end if;
   if exists (select 1 from leaders.participants where id = p_participant and status in ('withdrawn', 'suspended')) then return 'out'; end if;
-  if exists (select 1 from leaders.entitlements where participant_id = p_participant and organization_id = p_org and source = 'sponsor' and revoked_at is null) then return 'exists'; end if;
+  -- إعفاء حي نصفه (بند واحد): يُكمَل البند الغائب كما في pin_sponsor_seat، فلا يبقى المشارك مغطى نصف تغطية
+  if exists (select 1 from leaders.entitlements where participant_id = p_participant and organization_id = p_org and source = 'sponsor' and revoked_at is null) then
+    insert into leaders.entitlements (participant_id, item, source, organization_id, granted_by, note, value_cents, currency, exception_kind, exception_reason, exception_by)
+      select p_participant, i, 'sponsor', p_org, 'sponsor', p_note, case when i = 'program' then p_program_value else 0 end, p_currency, p_kind, left(p_reason, 300), p_by
+        from unnest(array['assessment', 'program']) as i
+    on conflict do nothing;
+    return 'exists';
+  end if;
   insert into leaders.entitlements (participant_id, item, source, organization_id, granted_by, note, value_cents, currency, exception_kind, exception_reason, exception_by)
     select p_participant, i, 'sponsor', p_org, 'sponsor', p_note, case when i = 'program' then p_program_value else 0 end, p_currency, p_kind, left(p_reason, 300), p_by
       from unnest(array['assessment', 'program']) as i

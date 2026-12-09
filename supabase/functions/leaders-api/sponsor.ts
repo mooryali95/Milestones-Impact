@@ -23,7 +23,8 @@ export async function pinSponsorException(p: { id: string }, org: { id: string; 
     p_participant: p.id, p_org: org.id, p_program_value: value, p_currency: s.currency || 'USD', p_note: org.name, p_kind: kind, p_reason: reason.slice(0, 300), p_by: by,
   });
   if (error) {
-    if (['PGRST202', '42883'].includes(String((error as any).code))) return 'missing';
+    // 42703: الأعمدة غائبة والدالة قائمة (ترحيل مطبق جزئيًا)، فهو غياب الترحيل كذلك
+    if (['PGRST202', '42883', '42703'].includes(String((error as any).code))) return 'missing';
     console.error('pin sponsor exception', error.code, error.message);
     throw new Fail('تعذّر تثبيت إعفاء الراعي', 503, 'seat_check_unavailable');
   }
@@ -77,7 +78,7 @@ export function exceptionFor(kind: string | null | undefined, o: { seats?: numbe
   if (!o || (kind !== 'seats' && kind !== 'contract')) return null;
   if (o.contract_starts && today < o.contract_starts) return 'before';
   if (o.contract_ends && today > o.contract_ends) return 'after';
-  if (kind === 'seats' && o.seats != null && used >= o.seats) return 'over_seats';
+  if (o.seats != null && used >= o.seats) return 'over_seats';
   return null;
 }
 
@@ -127,8 +128,10 @@ export async function adminDecide(a: Admin, b: Body) {
     const why = String(b.reason || '').trim();
     const cap = org.seats as number | null;
     if (exKind && why.length < 5) throw new Fail('اكتب سبب القبول الاستثنائي (خمسة أحرف فأكثر)', 400, 'exception_reason');
-    if (r.kind === 'seats') {
-      if (why.length < 5) throw new Fail('اكتب سبب إضافة المقعد إلى العقد', 400, 'seat_reason');
+    // طلب العقد كطلب المقعد حين يُقبل: مقاعد ممتلئة يُضاف لها مقعد بسبب مكتوب، ولو خارج المدة، فلا تتجاوز الجهة مقاعدها بلا وسم ولا تدقيق
+    const seatFull = held && cap != null && (await needsSeat(p.id, org.id)) && (await seatsUsed(org.id)) >= cap;
+    if (r.kind === 'seats' || seatFull) {
+      if (why.length < 5) throw new Fail(r.kind === 'seats' ? 'اكتب سبب إضافة المقعد إلى العقد' : 'اكتب سبب القبول الاستثنائي (خمسة أحرف فأكثر)', 400, r.kind === 'seats' ? 'seat_reason' : 'exception_reason');
       // المقعد يُضاف حين لا يتسع العقد له وحده: لا لمن له إعفاء حي منها أو حقه حي من غيرها، ولا حين تحرر مقعد يأخذه
       if (cap != null && (await needsSeat(p.id, org.id))) {
         const used = await seatsUsed(org.id);
@@ -158,7 +161,18 @@ export async function adminDecide(a: Admin, b: Body) {
         viaException = true;
       }
     }
-    must(await db.from('participants').update({ organization_id: org.id, org_via: p.organization_id ? undefined : 'admin' }).eq('id', p.id));
+    try {
+      must(await db.from('participants').update({ organization_id: org.id, org_via: p.organization_id ? undefined : 'admin' }).eq('id', p.id));
+    } catch (e) {
+      // تعذّر الربط بعد تثبيت الاستثناء: يُسحب الإعفاء المثبت للتو ويُرد المقعد، فلا إعفاء حي لمشارك غير مربوط بالجهة
+      if (viaException) {
+        const { error: undo } = await db.from('entitlements').update({ revoked_at: new Date().toISOString(), revoked_by: 'exception-rollback' })
+          .eq('participant_id', p.id).eq('organization_id', org.id).eq('source', 'sponsor').eq('exception_kind', exKind as string).is('revoked_at', null);
+        if (undo) console.error('exception rollback', undo.code, undo.message);
+      }
+      await rollback();
+      throw e;
+    }
     // القبول فعل صريح: يتخطى سحبًا سابقًا أو رفضًا لهذه الجهة إلى فحص المقاعد والعقد (P1-06). ومن حقه في البندين حي من
     // غيرها (دفع أو منحة) يُربط بها ولا يأخذ مقعدًا. وفوق المقاعد بلا الترحيل: المسار المعتاد كما كان (المقعد أُضيف)
     if (!viaException && !(await pinSponsorFor(p.id)) && !(await coveredElsewhere(p.id, org.id))) {

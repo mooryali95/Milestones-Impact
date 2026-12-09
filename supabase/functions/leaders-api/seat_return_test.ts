@@ -513,6 +513,17 @@ Deno.test('قبول استثنائي فوق المقاعد: مقعد يُضاف 
   } finally { f.restore(); }
 });
 
+Deno.test('طلب عقد خارج المدة والمقاعد ممتلئة: يُضاف مقعد بتدقيقه ويُوسم بنوع المدة، فلا تتجاوز الجهة مقاعدها', async () => {
+  const f = install(world([person(69), person(70)], sponsorRows(70)));
+  Object.assign(f.tables.organizations[0], { seats: 1, contract_ends: '2026-01-31' });
+  try {
+    f.tables.sponsor_requests.push(claim('sr-cfull', 69, { request: { kind: 'contract' } }));
+    await adminDecide(ADMIN, { id: 'sr-cfull', approve: true, reason: 'تمديد شفهي بانتظار العقد' });
+    assertEquals([f.tables.organizations[0].seats, tags(f.tables, 69)], [2, ['after', 'after']]);
+    assertEquals((f.tables.audit_log || []).filter((x) => x.action === 'sponsor.seat-added').length, 1);
+  } finally { f.restore(); }
+});
+
 Deno.test('القبول داخل المدة وفي العقد متسع: المسار المعتاد بلا وسم ولا سبب', async () => {
   const f = install(world([person(65)]));
   try {
