@@ -315,25 +315,59 @@ export default function Payments({ canWrite, onPerson, payId = null, onOpen = ()
 }
 
 // طلبات الرعاية: من كتب اسم جهة دون رمز. الاقتراحات للإدارة وحدها، والقرار يصل المشارك ببريد
+// سبب انتظار طلب المقعد أو العقد، كما يحكمه القبول في الخادم (sponsor.ts exceptionFor): القبول هنا استثناء لهذا المشارك وحده،
+// يُثبَّت إعفاؤه موسومًا ولا تتغير تواريخ العقد. بلا استثناء: داخل المدة وفي العقد متسع
+export function heldWhy(x) {
+  const c = x.contract || {};
+  if (x.exception === 'after') return { chip: 'خارج مدة العقد', label: `قبول استثنائي: العقد منتهٍ منذ ${c.ends ? date(c.ends) : '—'}، يُثبَّت إعفاؤه ويُوسَم خارج المدة، ولا تتغير مدة العقد لغيره` };
+  if (x.exception === 'before') return { chip: 'العقد لم يبدأ', label: `قبول استثنائي: العقد يبدأ في ${c.starts ? date(c.starts) : '—'}، يُثبَّت إعفاؤه ويُوسَم خارج المدة، ولا تتغير مدة العقد لغيره` };
+  if (x.exception === 'over_seats') return { chip: 'اكتملت مقاعد العقد', label: `قبول استثنائي: مقاعد العقد ممتلئة (${c.used ?? '—'} من ${c.seats ?? '—'})، يُضاف له مقعد ويُوسَم فوق المقاعد` };
+  if (x.kind === 'seats') return { chip: 'تحرر مقعد', label: 'سبب قبول المقعد (يُحفظ في السجل)' };
+  return x.kind === 'contract' ? { chip: 'العقد ساري الآن', label: '' } : null;
+}
+
+// نموذج القبول لطلب المقعد أو العقد: السبب مطلوب (خمسة أحرف فأكثر) حين يكون القبول استثناءً أو مقعدًا
+export function ApproveHeld({ x, onSubmit, onCancel }) {
+  const w = heldWhy(x) || { label: '' };
+  const [why, setWhy] = useState('');
+  const [busy, setBusy] = useState(false);
+  const need = !!w.label;
+  const ok = !need || why.trim().length >= 5;
+  return (
+    <form className="la-stack" onSubmit={async (e) => { e.preventDefault(); if (!ok || busy) return; setBusy(true); try { await onSubmit(why.trim()); } finally { setBusy(false); } }}>
+      {need ? (
+        <label className="small">{w.label}
+          <textarea rows={2} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="سبب القبول (مطلوب)" aria-label="سبب القبول" />
+        </label>
+      ) : <p className="small">العقد ساري الآن وفيه متسع: يُقبل قبولًا معتادًا.</p>}
+      <div className="la-row">
+        <button type="submit" className="btn-sm primary" disabled={!ok || busy}>{x.exception ? 'اقبل استثناءً' : 'اقبل وأعفِ'}</button>
+        <button type="button" className="btn-sm ghost" onClick={onCancel}>إلغاء</button>
+      </div>
+    </form>
+  );
+}
+
 const REQ_ST = { pending: ['قيد المراجعة', 'warn'], approved: ['رُبط بجهته', 'ok'], rejected: ['مرفوض', 'bad'], cancelled: ['ألغاه المشارك', ''] };
 function SponsorRequests({ canWrite, onPerson, onChange }) {
   const { toast, confirm } = useUI();
   const [d, setD] = useState(null);
   const [pick, setPick] = useState({});
   const [all, setAll] = useState(false);
+  const [open, setOpen] = useState(null);
   const load = useCallback(async () => setD(await L('admin.sponsor-requests')), []);
   useEffect(() => { load(); }, [load]);
   if (!d) return <Spinner />;
   if (!d.success) return <p className="la-err">{d.message}</p>;
   const list = d.requests.filter((x) => all || x.status === 'pending');
-  const decide = async (x, approve) => {
+  const decide = async (x, approve, given) => {
     const held = x.kind === 'seats' || x.kind === 'contract';
     const orgId = held ? x.organization_id : pick[x.id] || x.suggestions[0]?.id;
     let reason = '';
-    if (approve && x.kind === 'seats') {
-      // D20: القبول مقعد يُضاف إلى عقد الجهة، بتعليل مكتوب يُحفظ في السجل
-      reason = window.prompt(`اكتملت مقاعد «${x.typed_name}». سبب إضافة مقعد إلى العقد لـ ${x.participants?.full_name}:`) ?? null;
-      if (reason === null) return;
+    if (approve && held) {
+      // طلب المقعد أو العقد: القبول من نموذجه (ApproveHeld) بسببه المكتوب، استثناءً لهذا المشارك وحده إن كان خارج المدة أو فوق المقاعد
+      if (given === undefined) { setOpen(x.id); return; }
+      reason = given;
     } else if (approve) {
       const org = d.orgs.find((o) => o.id === orgId);
       if (!org || !(await confirm(`ربط ${x.participants?.full_name} برعاية «${org.name}» وإعفاؤه من الرسوم؟`))) return;
@@ -342,8 +376,8 @@ function SponsorRequests({ canWrite, onPerson, onChange }) {
       if (reason === null) return;
     }
     const r = await L('admin.sponsor-decide', { id: x.id, approve, organization_id: orgId, reason });
-    toast(r.success ? (approve ? 'رُبط بجهته وأُعفي' : 'رُفض الطلب') : r.message);
-    if (r.success) { load(); onChange?.(); }
+    toast(r.success ? (approve ? (x.exception ? 'قُبل استثناءً وأُعفي' : 'رُبط بجهته وأُعفي') : 'رُفض الطلب') : r.message);
+    if (r.success) { setOpen(null); load(); onChange?.(); }
   };
   return (
     <section className="la-card">
@@ -356,7 +390,7 @@ function SponsorRequests({ canWrite, onPerson, onChange }) {
             <tr key={x.id}>
               <td><button className="la-link" onClick={() => onPerson?.(x.participant_id)}>{x.participants?.full_name}</button><br /><small className="la-muted" dir="ltr">{x.participants?.email}</small></td>
               <td><b>{x.typed_name}</b>{x.contact_email && <><br /><small className="la-muted" dir="ltr">منسق: {x.contact_email}</small></>}<br /><small className="la-muted">{when(x.created_at)}</small></td>
-              <td>{x.kind === 'seats' || x.kind === 'contract' ? <span className="la-chip warn">{x.kind === 'seats' ? 'اكتملت مقاعد العقد' : 'خارج مدة العقد'}</span> : x.status === 'pending' ? (
+              <td>{x.kind === 'seats' || x.kind === 'contract' ? <span className="la-chip warn">{x.status === 'pending' ? (heldWhy(x)?.chip || '') : x.kind === 'seats' ? 'اكتملت مقاعد العقد' : 'خارج مدة العقد'}</span> : x.status === 'pending' ? (
                 <select value={pick[x.id] || x.suggestions[0]?.id || ''} disabled={!canWrite} onChange={(e) => setPick({ ...pick, [x.id]: e.target.value })}>
                   <option value="">اختر جهة…</option>
                   {x.suggestions.length > 0 && <optgroup label="الأقرب">{x.suggestions.map((g) => <option key={g.id} value={g.id}>{g.name} · {Math.round(g.score * 100)}%</option>)}</optgroup>}
@@ -364,9 +398,11 @@ function SponsorRequests({ canWrite, onPerson, onChange }) {
                 </select>
               ) : x.reason || ''}</td>
               <td><span className={`la-chip ${REQ_ST[x.status]?.[1] || ''}`}>{REQ_ST[x.status]?.[0]}</span></td>
-              <td>{x.status === 'pending' && canWrite && <div className="la-row">
-                <button className="btn-sm primary" onClick={() => decide(x, true)}>{x.kind === 'seats' ? 'أضف مقعدًا وأعفِ' : x.kind === 'contract' ? 'اعتمد بعد تعديل العقد' : 'اربط وأعفِ'}</button>
-                <button className="btn-sm ghost" onClick={() => decide(x, false)}>{x.kind === 'seats' || x.kind === 'contract' ? 'دفع فردي' : 'ارفض'}</button></div>}</td>
+              <td>{x.status === 'pending' && canWrite && (open === x.id
+                ? <ApproveHeld x={x} onSubmit={(why) => decide(x, true, why)} onCancel={() => setOpen(null)} />
+                : <div className="la-row">
+                  <button className="btn-sm primary" onClick={() => decide(x, true)}>{x.exception ? 'قبول استثنائي' : x.kind === 'seats' || x.kind === 'contract' ? 'اقبل وأعفِ' : 'اربط وأعفِ'}</button>
+                  <button className="btn-sm ghost" onClick={() => decide(x, false)}>{x.kind === 'seats' || x.kind === 'contract' ? 'دفع فردي' : 'ارفض'}</button></div>)}</td>
             </tr>
           ))}</tbody>
         </table></TableWrap>
