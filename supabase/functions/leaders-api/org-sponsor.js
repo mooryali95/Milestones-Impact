@@ -26,10 +26,18 @@ export const CATEGORY_AR = {
 };
 export const EXCEPTION_AR = { after: 'بعد نهاية العقد', before: 'قبل بدء العقد', over_seats: 'فوق المقاعد' };
 
-const day = (v) => (v ? String(v).slice(0, 10) : null);
+// يوم المنصة (الرياض UTC+3): تواريخ العقد يدخلها المالك بالتوقيت المحلي، فاليوم ويوم الإعفاء يُحسبان به
+const RIYADH = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit' });
+export const localDay = (v = new Date()) => {
+  if (!v) return null;
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  const d = v instanceof Date ? v : new Date(v);
+  return Number.isNaN(d.getTime()) ? (typeof v === 'string' ? v.slice(0, 10) : null) : RIYADH.format(d);
+};
+const day = (v) => (v ? localDay(v) : null);
 
 /** حال العقد اليوم: in_term داخل المدة، before لم يبدأ، ended انتهى، none بلا تواريخ (مفتوح) */
-export function contractState(o, today = new Date().toISOString().slice(0, 10)) {
+export function contractState(o, today = localDay()) {
   const starts = o?.contract_starts || null, ends = o?.contract_ends || null;
   if (starts && today < starts) return { state: 'before', starts, ends };
   if (ends && today > ends) return { state: 'ended', starts, ends };
@@ -54,7 +62,7 @@ const latest = (rows, k = 'created_at') => [...rows].sort((a, b) => String(b[k] 
  * reqs: طلبات الرعاية لهؤلاء أو بهذه الجهة { participant_id, organization_id, status, kind, decided_by, decided_at, reason, created_at }
  * @param {{ org: any, members?: any[], ents?: any[], reqs?: any[], seatsUsed?: number | null, pendingApprovals?: number, today?: string }} p
  */
-export function orgSponsorBreakdown({ org, members = [], ents = [], reqs = [], seatsUsed = null, pendingApprovals = 0, today = new Date().toISOString().slice(0, 10) }) {
+export function orgSponsorBreakdown({ org, members = [], ents = [], reqs = [], seatsUsed = null, pendingApprovals = 0, today = localDay() }) {
   const ids = new Set(members.map((m) => m.id));
   /** @type {Map<string, any[]>} */
   const entsBy = new Map();
@@ -99,7 +107,9 @@ export function orgSponsorBreakdown({ org, members = [], ents = [], reqs = [], s
   const exN = (k) => rows.filter((r) => r.category === 'exception' && r.exception_kind === k).length;
   const ex = { after: exN('after'), before: exN('before'), over_seats: exN('over_seats') };
   // الطلبات المعلقة للجهة: أعضاؤها، ومن طلب مقعدها أو عقدها ولم يُربط بعد، مشاركون مميزون
+  // members: أعضاء الجهة ذوو طلب معلق (ومنهم من له مقعد أو غطاء فلا يقعون في فئة pending)، unlinked: غير المرتبطين بها
   const pendingIds = new Set(reqs.filter((r) => r.status === 'pending' && (ids.has(r.participant_id) || r.organization_id === org.id)).map((r) => r.participant_id));
+  const pendingMembers = [...pendingIds].filter((id) => ids.has(id)).length;
   const c = contractState(org, today);
   const summary = {
     total: rows.length,
@@ -111,7 +121,7 @@ export function orgSponsorBreakdown({ org, members = [], ents = [], reqs = [], s
     rejected_or_revoked: n('rejected'),
     other: n('other'),
     contract: { ...c, seats: org.seats ?? null, seats_used: seatsUsed },
-    pending: { approvals: pendingApprovals || 0, sponsorship: pendingIds.size },
+    pending: { approvals: pendingApprovals || 0, sponsorship: pendingIds.size, members: pendingMembers, unlinked: pendingIds.size - pendingMembers },
   };
   return { summary, rows };
 }

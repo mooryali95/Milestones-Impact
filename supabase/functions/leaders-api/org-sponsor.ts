@@ -38,15 +38,23 @@ type Member = { id: string; organization_id?: string | null; full_name?: string;
 export function breakdownsFor(orgs: any[], members: Member[], data: { ents: any[]; reqs: any[] }, seats: Record<string, number> | null, approvals: Record<string, number> = {}) {
   const byOrg = new Map<string, Member[]>();
   for (const m of members) if (m.organization_id) (byOrg.get(m.organization_id) || byOrg.set(m.organization_id, []).get(m.organization_id)!).push(m);
-  const ids = new Set(members.map((m) => m.id));
-  const ents = data.ents.filter((e) => ids.has(e.participant_id));
+  // فهرسة مرة واحدة: الإعفاءات والطلبات بالمشارك، والطلبات المرتبطة بالجهة بمعرّفها، فلا تُمسح المصفوفات لكل جهة
+  const group = (rows: any[], k: string) => {
+    const m = new Map<string, any[]>();
+    for (const r of rows) if (r[k]) (m.get(r[k]) || m.set(r[k], []).get(r[k])!).push(r);
+    return m;
+  };
+  const entsBy = group(data.ents, 'participant_id');
+  const reqsBy = group(data.reqs, 'participant_id');
+  const reqsByOrg = group(data.reqs, 'organization_id');
   const out: Record<string, ReturnType<typeof orgSponsorBreakdown>> = {};
   for (const o of orgs) {
     const mine = byOrg.get(o.id) || [];
-    const mineIds = new Set(mine.map((m) => m.id));
+    const reqs = new Set<any>(reqsByOrg.get(o.id) || []);
+    const ents: any[] = [];
+    for (const m of mine) { ents.push(...(entsBy.get(m.id) || [])); for (const r of reqsBy.get(m.id) || []) reqs.add(r); }
     out[o.id] = orgSponsorBreakdown({
-      org: o, members: mine, ents: ents.filter((e) => mineIds.has(e.participant_id)),
-      reqs: data.reqs.filter((r) => mineIds.has(r.participant_id) || r.organization_id === o.id),
+      org: o, members: mine, ents, reqs: [...reqs],
       seatsUsed: seats ? (seats[o.id] || 0) : null, pendingApprovals: approvals[o.id] || 0,
     });
   }

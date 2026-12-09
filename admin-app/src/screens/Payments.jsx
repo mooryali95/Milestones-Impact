@@ -356,6 +356,11 @@ export function ApproveHeld({ x, onSubmit, onCancel }) {
 
 const REQ_ST = { pending: ['قيد المراجعة', 'warn'], approved: ['رُبط بجهته', 'ok'], rejected: ['مرفوض', 'bad'], cancelled: ['ألغاه المشارك', ''] };
 // جهة الطلب: جهة المقعد أو العقد المطلوب، أو جهة المشارك المرتبط بها
+/** جهة الفلتر غير نشطة (لا تأتي في d.orgs): اسمها من الطلبات إن وُجد، فيظهر الفلتر الفعلي ويمكن مسحه */
+export const inactiveOrgName = (requests, id) => {
+  const r = (requests || []).find((x) => reqOrgOf(x) === id && (x.organization_name || x.participants?.organization_name));
+  return `${r ? (r.organization_name || r.participants.organization_name) : 'جهة غير نشطة'} (غير نشطة)`;
+};
 export const reqOrgOf = (x) => x.organization_id || x.participants?.organization_id || null;
 export function SponsorRequests({ canWrite, onPerson, onChange, startOrg = '' }) {
   const { toast, confirm } = useUI();
@@ -395,6 +400,7 @@ export function SponsorRequests({ canWrite, onPerson, onChange, startOrg = '' })
           <select aria-label="الجهة" value={org} onChange={(e) => setOrg(e.target.value)}>
             <option value="">كل الجهات</option>
             {d.orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            {org && !d.orgs.some((o) => o.id === org) && <option value={org}>{inactiveOrgName(d.requests, org)}</option>}
           </select>
           <label className="small"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> اعرض المنتهية</label>
         </span></div>

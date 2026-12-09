@@ -25,18 +25,26 @@ export function contractNote(s) {
 }
 const SHORT = { ended: 'انتهى العقد', before: 'لم يبدأ العقد' };
 
+/** عدد طلبات الرعاية المعلقة (طلبات، لا فئة السجل): يفصل غير المرتبطين بالجهة فلا يُخلط بـ«رعاية معلّقة» في سطر «سجّل» */
+export function pendingReqText(p) {
+  const total = p?.sponsorship || 0;
+  const unlinked = p?.unlinked || 0;
+  return `طلبات رعاية معلّقة: ${total}${unlinked ? ` (منها ${unlinked} غير مرتبط بالجهة)` : ''}`;
+}
+
 /** «ينتظرك»: مسارات بانتظار الاعتماد ورعاية معلّقة معًا، وسبب الرعاية المعلقة إن كان العقد غير سارٍ أو المقاعد ممتلئة */
 export function waitingOf(o) {
   const s = o?.sponsor;
   const approvals = s ? s.pending.approvals : (o?.stats?.pending_approval || 0);
   const sponsorship = s?.pending.sponsorship || 0;
+  const unlinked = s?.pending.unlinked || 0;
   const parts = [];
   if (approvals) parts.push(`مسارات بانتظار اعتمادك: ${approvals}`);
   if (sponsorship) {
     const why = SHORT[s.contract?.state] || (seatsFullOf(s.contract) ? 'اكتملت المقاعد' : '');
-    parts.push(`رعاية معلّقة: ${sponsorship}${why ? ` · ${why}` : ''}`);
+    parts.push(`${pendingReqText(s.pending)}${why ? ` · ${why}` : ''}`);
   }
-  return { n: approvals + sponsorship, approvals, sponsorship, text: parts.join(' · ') };
+  return { n: approvals + sponsorship, approvals, sponsorship, unlinked, text: parts.join(' · ') };
 }
 
 /** أجزاء سطر «سجّل»: «48 مسجلًا: 44 بمقعد · 1 رعاية معلّقة · 3 مغطّون بغير الجهة»، كل جزء برابط تبويب السجل مصفّى بفئته */
@@ -61,7 +69,7 @@ export function orgAlert(s) {
   const note = contractNote(s);
   if (note) lines.push(note);
   if (seatsFullOf(s.contract)) lines.push(`المقاعد ممتلئة (${s.contract.seats_used} من ${s.contract.seats})`);
-  if (s.pending.sponsorship) lines.push(`طلبات رعاية معلّقة: ${s.pending.sponsorship}`);
+  if (s.pending.sponsorship) lines.push(pendingReqText(s.pending));
   return lines.length ? { text: lines.join(' · '), requests: s.pending.sponsorship > 0 } : null;
 }
 

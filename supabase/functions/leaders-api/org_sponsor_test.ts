@@ -1,7 +1,7 @@
 // سجل رعاية الجهة (org-sponsor.js): كل فئة، والوسم المحسوب لما ثُبّت قبل المرحلة 1، والمدموج خارج العد، والمجموع يجتمع
 import './_test_env.ts';
 import { assertEquals } from 'jsr:@std/assert@1.0.19';
-import { breakdownAddsUp, contractState, derivedKind, orgSponsorBreakdown } from './org-sponsor.js';
+import { breakdownAddsUp, contractState, derivedKind, localDay, orgSponsorBreakdown } from './org-sponsor.js';
 import { isOrgVisible } from './counting.ts';
 const { breakdownsFor } = await import('./org-sponsor.ts');
 
@@ -37,7 +37,7 @@ Deno.test('org sponsor: كل فئة في مكانها والمجموع يجتم�
   assertEquals(breakdownAddsUp(s), true);
   assertEquals(s.contract, { state: 'ended', starts: '2026-01-01', ends: '2026-11-30', seats: 60, seats_used: 5 });
   // الطلب المعلق لغير العضو (طلب مقعد الجهة) يُعدّ في «ينتظرك» لا في المسجلين
-  assertEquals(s.pending, { approvals: 2, sponsorship: 2 });
+  assertEquals(s.pending, { approvals: 2, sponsorship: 2, members: 1, unlinked: 1 });
 });
 
 Deno.test('org sponsor: ما ثُبّت قبل المرحلة 1 بلا وسم يُحسب من التاريخ ويُعلَّم derived', () => {
@@ -47,7 +47,7 @@ Deno.test('org sponsor: ما ثُبّت قبل المرحلة 1 بلا وسم ي
   const after = rows.find((r: any) => r.id === 'after') as any;
   assertEquals([after.derived, after.approved_by, after.reason], [false, 'a@x', 'موافقة المدير']);
   assertEquals(summary.derived, 1);
-  assertEquals(derivedKind('2025-12-31T23:00:00Z', org), 'before');
+  assertEquals(derivedKind('2025-12-31T20:00:00Z', org), 'before');
   assertEquals(derivedKind('2026-11-30T10:00:00Z', org), null);
 });
 
@@ -71,4 +71,31 @@ Deno.test('org sponsor: المدموج خارج العد، وقراءة الجه
   assertEquals(out.o2.summary.other, 1);
   assertEquals(out.o2.summary.contract.seats_used, 0);
   assertEquals(breakdownAddsUp(out.o1.summary) && breakdownAddsUp(out.o2.summary), true);
+});
+
+Deno.test('org sponsor: طلبات معلقة من غير المرتبطين ومن عضو بمقعد تُفصل عن فئة «رعاية معلّقة»', () => {
+  const members = [{ id: 'a' }, { id: 'b' }];
+  const ents = both('a', { ...sp, created_at: '2026-02-01T10:00:00Z' });
+  const reqs = ['a', 'b', 'x'].map((p) => ({ participant_id: p, organization_id: 'o1', status: 'pending', created_at: '2026-12-01' }));
+  const { summary } = orgSponsorBreakdown({ org, members, ents, reqs, today });
+  assertEquals(summary.pending_sponsorship, 1);
+  assertEquals(summary.pending, { approvals: 0, sponsorship: 3, members: 2, unlinked: 1 });
+  assertEquals(breakdownAddsUp(summary), true);
+});
+
+Deno.test('org sponsor: حد اليوم بتوقيت الرياض', () => {
+  assertEquals(derivedKind('2025-12-31T21:30:00Z', org), null);
+  assertEquals(derivedKind('2025-12-31T20:30:00Z', org), 'before');
+  assertEquals(contractState(org, localDay(new Date('2026-11-30T21:30:00Z'))).state, 'ended');
+  assertEquals(contractState(org, localDay(new Date('2026-11-30T20:30:00Z'))).state, 'in_term');
+});
+
+Deno.test('org sponsor: breakdownsFor يفهرس مرة ويطابق الحساب المنفرد', () => {
+  const o2 = { ...org, id: 'o2' };
+  const members = [{ id: 'a', organization_id: 'o1' }, { id: 'b', organization_id: 'o2' }];
+  const data = { ents: both('a', { ...sp, created_at: '2026-02-01T10:00:00Z' }), reqs: [{ participant_id: 'z', organization_id: 'o2', status: 'pending', created_at: '2026-12-01' }] };
+  const out = breakdownsFor([org, o2], members as any, data, { o1: 1 });
+  assertEquals(out.o1.summary.seat_inside, 1);
+  assertEquals(out.o2.summary.pending, { approvals: 0, sponsorship: 1, members: 0, unlinked: 1 });
+  assertEquals(out.o2.summary.other, 1);
 });

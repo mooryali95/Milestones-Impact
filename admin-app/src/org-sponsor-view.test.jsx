@@ -5,9 +5,9 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { UIProvider } from './ui.jsx';
 import { OrgAlert, RegisterLine, REGISTER_COLS, SponsorRegister, ORG_TABS } from './screens/Orgs.jsx';
-import { breakdownAddsUp, contractNote, orgAlert, registerChips, registerParts, seatsClosed, waitingOf } from './org-sponsor-view.js';
+import { breakdownAddsUp, contractNote, orgAlert, pendingReqText, registerChips, registerParts, seatsClosed, waitingOf } from './org-sponsor-view.js';
 import { orgSponsorBreakdown } from '../../supabase/functions/leaders-api/org-sponsor.js';
-import { payStart, reqOrgOf } from './screens/Payments.jsx';
+import { inactiveOrgName, payStart, reqOrgOf } from './screens/Payments.jsx';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let host, root;
@@ -28,7 +28,7 @@ describe('بطاقة الجهة', () => {
   it('«ينتظرك» يعدّ الرعاية المعلقة بسببها بدل «لا شيء ينتظرك»', () => {
     const w = waitingOf(org);
     expect(w.n).toBe(1);
-    expect(w.text).toBe('رعاية معلّقة: 1 · انتهى العقد');
+    expect(w.text).toBe('طلبات رعاية معلّقة: 1 · انتهى العقد');
     expect(waitingOf({ ...org, sponsor: { ...summary, pending: { approvals: 2, sponsorship: 0 } } }).text).toBe('مسارات بانتظار اعتمادك: 2');
   });
   it('حال العقد غير الساري يُقال ولا تُعرض المقاعد الباقية متاحة', () => {
@@ -89,5 +89,23 @@ describe('طلبات الرعاية بالجهة', () => {
     expect(payStart('tab=requests&org=o1')).toEqual({ tab: 'requests', org: 'o1' });
     expect(payStart('tab=nope')).toEqual({ tab: 'payments', org: '' });
     expect(reqOrgOf({ organization_id: null, participants: { organization_id: 'o2' } })).toBe('o2');
+  });
+});
+
+describe('طلبات الرعاية المعلقة مقابل فئة السجل', () => {
+  const org = { id: 'o1', seats: 2, contract_starts: '2026-01-01', contract_ends: '2026-11-30' };
+  const both = (pid) => ['assessment', 'program'].map((item) => ({ participant_id: pid, item, source: 'sponsor', organization_id: 'o1', revoked_at: null, created_at: '2026-02-01T10:00:00Z' }));
+  const reqs = ['a', 'b', 'x'].map((p) => ({ participant_id: p, organization_id: 'o1', status: 'pending', created_at: '2026-12-01' }));
+  const { summary } = orgSponsorBreakdown({ org, members: [{ id: 'a' }, { id: 'b' }], ents: both('a'), reqs, seatsUsed: 1, today: '2026-12-09' });
+  const o = { id: 'o1', sponsor: summary };
+  it('الشارة والتنبيه يسميان الطلبات ويفصلان غير المرتبطين، والسطر يعد الفئة', () => {
+    expect(pendingReqText(summary.pending)).toBe('طلبات رعاية معلّقة: 3 (منها 1 غير مرتبط بالجهة)');
+    expect(waitingOf(o).text).toContain('طلبات رعاية معلّقة: 3 (منها 1 غير مرتبط بالجهة) · انتهى العقد');
+    expect(orgAlert(summary).text).toContain('طلبات رعاية معلّقة: 3 (منها 1 غير مرتبط بالجهة)');
+    expect(registerParts(o).parts.find((p) => p.key === 'pending').n).toBe(1);
+  });
+  it('جهة غير نشطة في فلتر الطلبات تظهر باسمها', () => {
+    expect(inactiveOrgName([{ organization_id: 'o9', participants: { organization_name: 'سفراء' } }], 'o9')).toBe('سفراء (غير نشطة)');
+    expect(inactiveOrgName([], 'o9')).toBe('جهة غير نشطة (غير نشطة)');
   });
 });
