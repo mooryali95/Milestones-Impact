@@ -17,7 +17,7 @@ import { baselineProgress, lastActiveFor } from './admin.ts';
 import { onboardingOf, STUCK_STEPS } from './onboarding.js';
 import { adminReport as impactReport, awaitingFor, confirmRater } from './impact.ts';
 import { orgRaterView } from './manager-rating.js';
-import { orgList as initiativesFor } from './capstone.ts';
+import { orgInitiativeStats, orgList as initiativesFor } from './capstone.ts';
 import { portfolioOutcomes } from './tracking.js';
 import { coordTeam } from './team.ts';
 import { orgFeedback } from './feedback360.ts';
@@ -312,6 +312,9 @@ export async function dashboard(c: any) {
     c.id ? audit('coordinator', c.email, 'coordinator.view', 'org_coordinators', c.id) : Promise.resolve(),
   ]);
   r.raters_pending = raters;
+  // إحصائيات المبادرات (قرار المالك 2026-12-09): أرقام مجمّعة بإذن initiative_stats الفردي، تحت مفتاح رؤية المبادرات نفسه، ولو بلا «القائمة»
+  const stats = await initiativeStatsFor(c, vis);
+  if (stats) r.initiative_stats = stats;
   // تقييم 360: أعداد ونسبة استجابة، ومتوسط كل إطار فوق حد الجهة وحده (orgTotals)، لمن يرى الدرجات. لا صف فردي أبدًا
   // و360 المخفي (feedback360.enabled) لا يصل المنسق: null فتخفي البطاقة نفسها. يُضاف إلى مفتاح الرؤية ولا يحل محله،
   // والمفاتيح الثلاثة في الحمولة لتقرأها الواجهة (المرحلة P3)
@@ -319,6 +322,15 @@ export async function dashboard(c: any) {
   r.features = flags;
   r.feedback360 = coordFeedbackShown(coordPermissions(c.permissions).scores, { coord_f360: vis.coord_f360 }, flags) ? await orgFeedback((r.participants || []).map((p: any) => p.id)).catch(() => null) : null;
   return r;
+}
+
+/** إحصائيات مبادرات الجهة للمشرف (orgInitiativeStats): بشرط مفتاح الرؤية coord_initiatives وإذن initiative_stats معًا، وإلا null.
+ *  المصدر الواحد للوحة الجهة (dashboard) ومعاينة الإدارة (adminPreview). تعذّرها لا يُسقط اللوحة */
+export async function initiativeStatsFor(c: any, vis: Record<string, any> | null = null) {
+  if (!c?.organization_id || !coordPermissions(c.permissions, c.template).initiative_stats) return null;
+  const v = vis || await visibilityOfOrg(c.organization_id);
+  if (!v.coord_initiatives) return null;
+  return await orgInitiativeStats(c.organization_id).catch((e) => { console.error('initiative stats:', (e as Error)?.message || e); return null; });
 }
 
 // ── 4. تحكم المدير ──
@@ -385,6 +397,8 @@ export async function adminSave(a: Admin, b: Body) {
     weekly_report: b.weekly_report !== false, updated_at: new Date().toISOString(),
   };
   const emailChanged = !before || before.email !== email;
+  // الإذنان الفرديان قبل الحفظ، يُقرآن قبل الكتابة فلا يقرأ سطر التدقيق الصف بعد تحديثه
+  const had = coordPermissions(before?.permissions);
   let saved;
   if (before) {
     saved = must(await db.from('org_coordinators').update({ ...row, ...(emailChanged ? { status: 'invited', last_login_at: null } : {}) })
@@ -398,7 +412,9 @@ export async function adminSave(a: Admin, b: Body) {
   if (first?.id === saved.id) await db.from('organizations').update({ contact_name: row.full_name, contact_email: email, contact_phone: phone }).eq('id', orgId);
   await audit('admin', a.email, before ? 'coordinator.update' : 'coordinator.create', 'org_coordinators', saved.id, before, saved);
   // منح اطلاع المبادرات أو سحبه سطر مستقل للإدارة وحدها (قرار المالك 2026-12-02)
-  if (!!coordPermissions(before?.permissions).initiatives !== !!permissions.initiatives) await audit('admin', a.email, 'coordinator.initiatives', 'org_coordinators', saved.id, null, { granted: !!permissions.initiatives });
+  if (!!had.initiatives !== !!permissions.initiatives) await audit('admin', a.email, 'coordinator.initiatives', 'org_coordinators', saved.id, null, { granted: !!permissions.initiatives });
+  // وكذلك منح إحصائيات المبادرات أو سحبها (قرار المالك 2026-12-09). مجمّعة بلا بيانات فردية، فلا تُبلَّغ للمشارك (notifyNewAccess)
+  if (!!had.initiative_stats !== !!permissions.initiative_stats) await audit('admin', a.email, 'coordinator.initiative_stats', 'org_coordinators', saved.id, null, { granted: !!permissions.initiative_stats });
   await notifyNewAccess(orgId, o.name, seenBefore);
   let invited = false;
   if (emailChanged && saved.status !== 'suspended' && b.send_invite !== false) invited = await sendInvite(saved, o.name);
@@ -479,7 +495,9 @@ export async function adminRemove(a: Admin, b: Body) {
 export async function adminPreview(_a: Admin, b: Body) {
   const c = await coordinatorOf(String(b.organization_id || ''), b.id);
   if (!c) throw new Fail('لا يوجد مطّلع بهذا التحديد في الجهة', 404);
-  return dashboardFor(c);
+  // وسطر إحصائيات المبادرات حين يكون مفعّلًا، فيرى المدير ما سيراه المشرف (initiativeStatsFor نفسها)
+  const [d, stats]: any[] = await Promise.all([dashboardFor(c), initiativeStatsFor(c)]);
+  return stats ? { ...d, initiative_stats: stats } : d;
 }
 
 // ── خريطة رحلة الجهة للإدارة، وجاهزية دفعتها ──

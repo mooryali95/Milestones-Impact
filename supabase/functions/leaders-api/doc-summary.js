@@ -23,6 +23,32 @@ export function docProgress(sections) {
   };
 }
 
+// ── اكتمال الوثيقة (قرار المالك 2026-12-09): المحور الثالث بجانب جاهزية التقديم وحالة المراجعة، ولا يُدمج معهما ──
+// المقام: الفصول المطلوبة (isRequiredChapter)، ومعها الفصلان الختاميان (isClosingSection) متى فُتحا (لا deferred) أو اعتُمدت
+// الوثيقة. البسط: المكتمل الحقول (complete). بلا فحوص اتساق، فمعناه حرفيًا «كم من بنودها كُتب». 100 = كل المطلوب والختامي مكتمل
+/** @param {any[]} sections فصول sectionView @param {{ status?: string | null }} [opts] حالة الوثيقة
+ *  @returns {{ done: number, total: number, pct: number, closing_left: number }} */
+export function docCompleteness(sections, { status = null } = {}) {
+  const list = sections || [];
+  const approved = String(status || '') === 'approved';
+  const req = list.filter(isRequiredChapter);
+  const closing = list.filter((s) => isClosingSection(s) && (approved || !s.deferred));
+  const counted = [...req, ...closing];
+  const done = counted.filter((s) => s.complete).length;
+  const total = counted.length;
+  return { done, total, pct: total ? Math.round((done / total) * 100) : 0, closing_left: closing.filter((s) => !s.complete).length };
+}
+/** «مكتملة»: معتمدة واكتملت كل بنودها. التعريف الواحد لعمود «أتمّ» وإحصاء الجهة وشارة «مكتملة»
+ *  @param {string | null | undefined} status @param {{ done: number, total: number } | null | undefined} c من docCompleteness */
+export const fullyComplete = (status, c) => String(status || '') === 'approved' && !!c && c.total > 0 && c.done === c.total;
+/** «اكتمال وثيقتك 8 من 10»، ومعه ما بقي من الختاميين @param {{ done: number, total: number, closing_left?: number } | null} c */
+export function completenessAr(c) {
+  if (!c?.total) return '';
+  const head = `اكتمال وثيقتك ${c.done} من ${c.total}`;
+  const n = c.closing_left || 0;
+  return n ? `${head} · ${n === 1 ? 'بقي فصل ختامي واحد' : n === 2 ? 'بقي الفصلان الختاميان' : `بقي ${n} فصول ختامية`}` : head;
+}
+
 /** الفصول المطلوبة والمنتهي منها @param {any[]} sections فصول sectionView */
 export function chapterTally(sections) {
   const { done, total } = docProgress(sections);

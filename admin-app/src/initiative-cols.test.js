@@ -1,13 +1,14 @@
 // أعمدة المبادرة (قرار المالك 2026-12-02): قاعدة «أتمّ» الواحدة، وحضور الأعمدة في قائمة الجهة وتنزيل المشاركين
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { capstoneDone } from '../../supabase/functions/leaders-api/capstone.js';
+import { capstoneSubmitted } from '../../supabase/functions/leaders-api/capstone.js';
 import { exportColumns, exportPolicy, exportRows, pickGroups } from '../../supabase/functions/leaders-api/participants-export.js';
 
-describe('capstoneDone', () => {
+// «قُدّمت» (capstoneSubmitted) فُصلت عن «أتمّ» بقرار المالك 2026-12-09، وبقيت بقاعدتها نفسها
+describe('capstoneSubmitted', () => {
   it('المسودة والمعادة وما لم يبدأ: لا، وما قُدّم فما بعده: نعم', () => {
-    for (const s of [null, undefined, '', 'draft', 'returned']) expect(capstoneDone(s)).toBe(false);
-    for (const s of ['submitted', 'accepted', 'approved']) expect(capstoneDone(s)).toBe(true);
+    for (const s of [null, undefined, '', 'draft', 'returned']) expect(capstoneSubmitted(s)).toBe(false);
+    for (const s of ['submitted', 'accepted', 'approved']) expect(capstoneSubmitted(s)).toBe(true);
   });
 });
 
