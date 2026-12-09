@@ -4,7 +4,7 @@
 import './_test_env.ts';
 import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
 import { installFake } from './_fake_db.ts';
-const { hash } = await import('./core.ts');
+const { hash, resetConsentSeen } = await import('./core.ts');
 
 let handler: (req: Request) => Promise<Response> = () => Promise.reject(new Error('no handler'));
 (Deno as any).serve = (h: any) => { handler = h; return { finished: Promise.resolve(), shutdown: () => Promise.resolve(), ref() {}, unref() {} }; };
@@ -19,6 +19,7 @@ const CTOKEN = 'coord-token-consent-0123456789';
 const XTOKEN = 'xp-token-consent-0123456789';
 
 async function world(opts: { consent?: Row[]; fail?: boolean; roles?: string[] } = {}) {
+  resetConsentSeen();
   const tables: Record<string, Row[]> = {
     organizations: [{ id: ORG, name: 'جهة الاختبار', status: 'active' }],
     org_coordinators: [{ id: COORD, email: 'coord@org.test', full_name: 'منسق', organization_id: ORG, status: 'active', permissions: { list: true }, organizations: { id: ORG, name: 'جهة الاختبار', status: 'active' } }],
@@ -121,4 +122,24 @@ Deno.test('تعذّر قراءة الموافقة: يُرفض فعل البيا�
     const x = await call(XTOKEN, 'xp.participants');
     assertEquals([x.status, x.body.code], [503, 'consent_unavailable']);
   } finally { f.restore(); }
+});
+
+Deno.test('الموافقة المقبولة تُحفظ في العامل فلا يُعاد قراءتها، والرفض لا يُحفظ', async () => {
+  const f = await world();
+  try {
+    assertEquals((await call(XTOKEN, 'xp.participants')).body.code, 'consent_needed');
+    assertEquals((await call(XTOKEN, 'xp.participants')).body.code, 'consent_needed');
+  } finally { f.restore(); }
+  const g = await world({ consent: [{ id: 'c1', subject: 'expert', subject_id: XP, kind: 'accept', version: '9999-12-31' }] });
+  try {
+    assertEquals((await call(XTOKEN, 'xp.participants')).status, 200);
+  } finally { g.restore(); }
+  // العالم التالي بلا موافقة ولا قراءة ممكنة: المحفوظ في العامل يمر (الموافقة لا تُسحب)
+  const h = await installFake({ experts: [{ id: XP, email: 'xp@x.test', full_name: 'خبير', status: 'active', roles: ['coach'], committees: [] }],
+    expert_sessions: [{ id: 'xs1', expert_id: XP, token_hash: await hash(XTOKEN), revoked_at: null, expires_at: iso(864e5) }], consent_events: [] },
+  { fail: (t: string, op: any) => (t === 'consent_events' && op.kind === 'select' ? { message: 'down' } : null) });
+  try {
+    const code = (await call(XTOKEN, 'xp.participants')).body.code;
+    assert(code !== 'consent_unavailable' && code !== 'consent_needed', String(code));
+  } finally { h.restore(); }
 });
