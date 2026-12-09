@@ -1,0 +1,76 @@
+# مجلد الهوية — Milestone Impact
+
+مرجع واحد قابل لإعادة الاستخدام لهوية Milestone Impact وعلاماتها الفرعية. لا يمسه أي تطبيق ولا يدخل في البناء.
+
+## المحتوى
+| المسار | ما فيه |
+|---|---|
+| `identity/rules.md` | قواعد الهوية كاملة |
+| `tokens/brand.json` | التوكنز: الألوان، الخطوط، المسافات، المقاسات الدنيا (المصدر الواحد للقيم) |
+| `tokens/brand.css` | متغيرات الأنماط بالبادئة `--brand-` مطابقة لـ`brand.json` |
+| `master-logo/` | إشارة إلى الشعار الأم في `home/assets/brand/` (ملفات `01_LOGO` يضيفها المالك) |
+| `sub-brands/pm-leaders/` | العلامة الفرعية `pm-leaders`: `svg/` `png/` `icon/` |
+| `sub-brands/impact-matrix/` | العلامة الفرعية `impact-matrix`: `svg/` `png/` `icon/` |
+| `sub-brands/usage-rules.*` | دليل استخدام العلامتين (`pdf` و`png` و`html`) |
+| `fonts/` | خطا `Noto Kufi Arabic` و`Inter` مع رخصة `OFL` |
+| `CHANGELOG.md` | النسخ والقرارات المعلقة |
+
+## أي ملف أستخدم؟
+- **الويب:** الملفات المتجهة من `svg/`، والمتغيرات من `tokens/brand.css`.
+- **الطباعة:** الملفات المتجهة دائمًا، ولا الصور النقطية أبدًا.
+- **أيقونة التطبيق:** `icon/app-icon-1024.png` و`app-icon-512.png`.
+- **أيقونة المتصفح:** `icon/favicon.svg` مع `favicon-32.png` و`favicon-16.png`.
+- **عروض ومستندات نقطية:** الصور من `png/`.
+
+## قواعد سريعة
+- اللوحة وحدها، والذهبي 5% كحد أقصى وتمييزًا لا خلفية.
+- المعيَّن = نقطة قرار. لا تدوير ولا تشويه ولا إعادة رسم.
+- نصف القطر 2px، ولا أوزان ثقيلة في العناوين، ولا تباعد حروف في العربية.
+- مسافة آمنة بارتفاع المعيَّن، وأصغر عرض 120px / 25mm.
+
+## تسمية الملفات
+`<العلامة>-<التخطيط>-<النسق>.<الامتداد>`
+- التخطيط: `horizontal` · `vertical` · `symbol`
+- النسق: `dark` · `ink` · `light` · `sand` · `mono-black` · `mono-white`
+- **النسق `sand` مؤقت** حتى يعتمد المالك تعريف اللون الرملي (انظر `CHANGELOG.md`).
+
+## إضافة علامة فرعية جديدة (قواعد العائلة)
+1. ترث اللوحة والخطوط والمعيَّن من الهوية الأم بلا لون أو خط جديد.
+2. تتميز برمزها وحده (ترتيب المعيَّنات أو موضع الذهبي)، والذهبي لا يتجاوز 5%.
+3. نص مخطوط في الملفات المتجهة (بلا `<text>`)، وبألوان اللوحة وحدها، بلا تدرج ولا مرشح.
+4. الطقم كاملًا: 3 تخطيطات × 6 أنساق بالصيغتين `svg` و`png`، وأيقونات `icon/`.
+5. مجلد `sub-brands/<الاسم>/`، وإضافة الاسم إلى `tests/brand/brand.test.js`، وإدخال في `CHANGELOG.md`.
+
+## النسخ
+ترقيم دلالي: تغيير قاعدة أو لون = نسخة رئيسية، وإضافة علامة أو أصل = نسخة فرعية. كل تغيير يُسجل في `CHANGELOG.md`.
+اختبار `tests/brand/brand.test.js` يتحقق من وجود الملفات، وخلو الملفات المتجهة من النص والتدرج والمرشحات، وألوان اللوحة، وتطابق `brand.css` مع `brand.json`، وغياب الاسم المتقاعد.
+
+---
+
+# Brand folder — English
+
+A single reusable reference for the Milestone Impact identity and its sub-brands. No app imports it and it is not part of any build.
+
+## Contents
+- `identity/rules.md` — full rules. `tokens/brand.json` — single source of values; `tokens/brand.css` — `--brand-*` variables mirroring it.
+- `master-logo/` — points to the master logo in `home/assets/brand/`; the full `01_LOGO` package is to be added by the owner.
+- `sub-brands/pm-leaders/`, `sub-brands/impact-matrix/` — `svg/`, `png/`, `icon/`. `sub-brands/usage-rules.{pdf,png,html}` — usage guide.
+- `fonts/` — Noto Kufi Arabic and Inter (SIL OFL 1.1, licence files included). `CHANGELOG.md`.
+
+## Which file
+Web: SVG + `brand.css`. Print: SVG only, never PNG. App icon: `icon/app-icon-1024.png` / `-512.png`. Browser: `icon/favicon.svg` + 32/16 PNG. Raster docs: `png/`.
+
+## Quick rules
+Palette only; gold max 5% and never a background. Diamond = decision point, never rotated or redrawn. Radius 2px, no heavy display weights, never letter-space Arabic. Clear space = diamond height; min width 120px / 25mm.
+
+## Naming
+`<brand>-<layout>-<variant>.<ext>`; layouts `horizontal|vertical|symbol`; variants `dark|ink|light|sand|mono-black|mono-white`. `sand` is provisional until the owner defines the Sand colour.
+
+## Adding a sub-brand
+Inherit palette, fonts and diamond; differ only by the symbol; outlined SVG with palette colours; full set (3 layouts x 6 variants, SVG+PNG, icons); add to the test and CHANGELOG.
+
+## Versioning
+Semantic: rule/colour change = major, new sub-brand or asset = minor. Record every change in CHANGELOG.md.
+
+## Note on existing tokens
+The apps use `shared/css/mi-tokens.css` (`--mi-*`). It is not duplicated or changed here; its values differ from the master palette in places (listed in CHANGELOG as pending).
