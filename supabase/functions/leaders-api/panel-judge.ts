@@ -55,15 +55,15 @@ export async function xpPanelCalls(e: any) {
   if (r.error) { if (absent(r.error)) return { success: true, calls: [] }; throw busy(); }
   const settingsBy = new Map(rows(r).map((x) => [x.cohort_id, x]));
   const now = Date.now();
-  const calls = [];
-  for (const c of cohorts) {
+  // الدفعات معًا لا واحدة بعد أخرى (أداء لوحة الخبير)، والترتيب كما هو
+  const calls = (await Promise.all(cohorts.map(async (c) => {
     const s = settingsBy.get(c.id);
-    if (!s) continue;
+    if (!s) return null;
     const members = await PN.listMembers(c.id);
     const mine = members.find((m) => m.expert_id === e.id);
-    if (!s.enabled && !mine) continue;
-    calls.push(callCard(s, members, { id: c.id, name: c.name }, await initiativesIn(c.id), e.id, now));
-  }
+    if (!s.enabled && !mine) return null;
+    return callCard(s, members, { id: c.id, name: c.name }, await initiativesIn(c.id), e.id, now);
+  }))).filter(Boolean);
   return { success: true, calls, brief: PANEL_AR.brief.lines };
 }
 
@@ -130,10 +130,11 @@ export async function xpPanelItems(e: any, b: Body = {}) {
   const cohortsMine = await myCohorts(e);
   // رئاسة اللجنة: يُحسب لكل دفعة عند القراءة (resolveChair) ولا يُخزَّن
   const chairOf = new Set<string>();
-  for (const c of cohortsMine) {
+  // الدفعات معًا لا واحدة بعد أخرى (أداء لوحة الخبير)
+  await Promise.all(cohortsMine.map(async (c) => {
     const [s, m] = await Promise.all([PN.getPanel(c.id), PN.listMembers(c.id)]);
     if (m.length && resolveChair(s, m, c) === e.id) chairOf.add(c.id);
-  }
+  }));
   // ما أُغلق في دفعات رئاسته (ولو لم يُسند إليه) ينتظر ملخصه
   const chairVersions: Row[] = chairOf.size ? rows(await db.from('panel_assignments').select('participant_id, version_id, cohort_id').in('cohort_id', [...chairOf])) : [];
   const versions = [...new Set([...as.map((a) => a.version_id), ...chairVersions.map((a) => a.version_id)])] as string[];

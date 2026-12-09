@@ -190,7 +190,7 @@ describe('المرحلة 2: الدورة والمجموعات', async () => {
   it('المستشار الفعلي وحده يعتمد القائمة، واعتماده تأكيد D19 لكل بريد', () => {
     expect(srv).toMatch(/async function requireEffectiveAdvisor[\s\S]{0,400}const adv = p \? await advisorOf\(p as any\) : null;\s*if \(!p \|\| adv\?\.id !== e\.id\) throw new Fail\('أنت لست مستشار هذا المشارك', 403/);
     expect(srv).toMatch(/verification: 'confirmed', verified_by: who/);
-    expect(srv).toMatch(/if \(\(await advisorOf\(c\.participants\)\)\?\.id !== e\.id\) continue;/);
+    expect(srv).toMatch(/if \(\(await advisorOf\(c\.participants\)\)\?\.id !== e\.id\) return null;/);
   });
   it('المشارك يرى قائمته قبل الفتح وأعدادًا بعده', () => {
     expect(srv).toMatch(/const before = \['nominating', 'approval'\]\.includes\(c\.status\);[\s\S]{0,400}nominees: before \?/);

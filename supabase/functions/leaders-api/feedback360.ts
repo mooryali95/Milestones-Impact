@@ -209,23 +209,23 @@ export async function advisorList(e: any) {
   const { data, error } = await db.from('feedback_cycles').select('*, participants(id, full_name, email, organization_id, is_demo)')
     .in('participant_id', ids).in('status', ['approval', 'open', 'closed', 'released']).order('submitted_at');
   if (error) { if (missingTable(error)) return { success: true, approvals: [], reports: [] }; throw error; }
-  const approvals: any[] = [];
-  const reports: any[] = [];
-  for (const c of data || []) {
+  // الدورات معًا لا واحدة بعد أخرى (أداء لوحة الخبير)، والترتيب كما هو (submitted_at)
+  const built = await Promise.all((data || []).map(async (c: any) => {
     // المستشار الفعلي وحده يرى دورة المشارك (خبير المجموعة يغلب مستشار الدفعة)
-    if ((await advisorOf(c.participants))?.id !== e.id) continue;
+    if ((await advisorOf(c.participants))?.id !== e.id) return null;
     const raters = await cycleRaters(c.id);
     const base = { id: c.id, wave: c.wave, status: c.status, participant: c.participants?.full_name || null, participant_id: c.participant_id };
     if (c.status === 'approval') {
-      approvals.push({ ...base, submitted_at: c.submitted_at, self_done: !!c.self_submitted_at,
+      return { kind: 'approval', row: { ...base, submitted_at: c.submitted_at, self_done: !!c.self_submitted_at,
         nominees: raters.map((r) => ({ id: r.id, email: r.email, full_name: r.full_name, relation: r.relation, relation_ar: RELATION_AR[r.relation] || r.relation,
-          flags_ar: (r.verification_flags || []).map((f: string) => (RATER_FLAG_AR as Record<string, string>)[f] || f) })) });
-    } else {
-      // جلسات المشارك مع هذا المستشار: يختار منها جلسة الاستلام عند التسليم
-      const { data: sessions } = await db.from('coaching_sessions').select('id, starts_at, status').eq('participant_id', c.participant_id).eq('expert_id', e.id).order('starts_at', { ascending: false }).limit(10);
-      reports.push({ ...base, closes_at: c.closes_at, closed_at: c.closed_at, released_at: c.released_at, counts: groupCounts(raters), sessions: sessions || [] });
+          flags_ar: (r.verification_flags || []).map((f: string) => (RATER_FLAG_AR as Record<string, string>)[f] || f) })) } };
     }
-  }
+    // جلسات المشارك مع هذا المستشار: يختار منها جلسة الاستلام عند التسليم
+    const { data: sessions } = await db.from('coaching_sessions').select('id, starts_at, status').eq('participant_id', c.participant_id).eq('expert_id', e.id).order('starts_at', { ascending: false }).limit(10);
+    return { kind: 'report', row: { ...base, closes_at: c.closes_at, closed_at: c.closed_at, released_at: c.released_at, counts: groupCounts(raters), sessions: sessions || [] } };
+  }));
+  const approvals = built.filter((x) => x?.kind === 'approval').map((x) => x!.row);
+  const reports = built.filter((x) => x?.kind === 'report').map((x) => x!.row);
   return { success: true, approvals, reports };
 }
 
