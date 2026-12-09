@@ -1,16 +1,34 @@
 // التصدير الموحد (قرار المالك 2026-11-30): النطاق والصلاحية وأسماء الملفات، وطبقة الصيغة، وWord من الوثيقة نفسها
 import { describe, expect, it } from 'vitest';
-import { allowedFormats, bundleFileName, downloadName, canUseFormat, docOptionsFor, exportFileName, resolveScope, splitEligible, uniqueNames } from '../../../supabase/functions/leaders-api/export-plan.js';
+import { allowedFormats, bundleFileName, downloadName, canUseFormat, docOptionsFor, docExportGuard, exportCountAr, exportFileName, resolveScope, skipGroups, splitEligible, uniqueNames } from '../../../supabase/functions/leaders-api/export-plan.js';
+import { documentHtml } from './doc.js';
 import { cardBody, docxBytes, htmlBlocks, metaFor, runExport } from './unified-export.js';
 import { DOC_OWNER_FOOTER_AR, DOC_SEND_WATERMARK_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { flipPlan } from '../../../shared/ui/keep-in-view.js';
 
 describe('الصلاحية', () => {
   it('نسخة المالك وWord للمدير ذي الكتابة والمالك وحدهما', () => {
-    expect(allowedFormats({ kind: 'admin', role: 'admin' })).toEqual(['approved', 'preview', 'owner', 'word', 'excel']);
+    expect(allowedFormats({ kind: 'admin', role: 'admin' })).toEqual(['approved', 'preview', 'owner', 'bare', 'word', 'excel']);
     expect(allowedFormats({ kind: 'admin', role: 'viewer' })).toEqual(['approved', 'preview', 'excel']);
     expect(canUseFormat({ kind: 'admin', role: 'viewer', owner: true }, 'owner')).toBe(true);
     expect(canUseFormat({ kind: 'coordinator', orgId: 'o1' }, 'word')).toBe(false);
+  });
+  it('النسخة بلا علامات كنسخة المالك: للمدير ذي الكتابة والمالك، ولكل الحالات', () => {
+    expect(canUseFormat({ kind: 'admin', role: 'viewer', owner: true }, 'bare')).toBe(true);
+    expect(canUseFormat({ kind: 'admin', role: 'viewer' }, 'bare')).toBe(false);
+    expect(canUseFormat({ kind: 'coordinator', orgId: 'o1' }, 'bare')).toBe(false);
+    expect(docExportGuard({ kind: 'admin', role: 'admin' }, { format: 'bare' }, 'draft')).toEqual({ format: 'bare' });
+    expect(docOptionsFor({ format: 'bare' }).qr).toBe(false);
+  });
+});
+
+describe('سطر العد', () => {
+  it('يدخل X من N، ويُستثنى Y بأسبابه مجمّعة بالترتيب', () => {
+    const sk = [{ reason: 'test' }, ...Array.from({ length: 15 }, () => ({ reason: 'no_card' })), { reason: 'no_doc' }];
+    expect(skipGroups(sk)).toEqual([['no_card', 15], ['no_doc', 1], ['test', 1]]);
+    expect(exportCountAr(32, sk)).toBe('يدخل 32 من 49 في ملف ZIP واحد بملف بيان، ويُستثنى 17: 15 بلا بطاقة بعد، و1 بطاقة بلا وثيقة بعد، و1 حساب اختبار.');
+    expect(exportCountAr(1, [])).toBe('يدخل 1 من 1.');
+    expect(exportCountAr(0, [{ reason: null }])).toBe('يدخل 0 من 1، ويُستثنى 1: 1 لا تدخل.');
   });
 });
 
@@ -40,6 +58,9 @@ describe('أسماء الملفات', () => {
     expect(exportFileName({ frame: 'دفعة/نوفمبر', ref: 'MI-CP-1', name: 'سارة', format: 'word' })).toBe('دفعة نوفمبر_MI-CP-1_سارة_قابل للتحرير.docx');
     expect(exportFileName({ frame: '', ref: '', name: 'أحمد', format: 'approved', content: 'card' })).toMatch(/^أحمد_.+_بطاقة\.pdf$/);
     expect(bundleFileName({ format: 'owner', date: '2026-11-30' })).toBe('Milestone-Impact_Initiatives_Owner-Copy_2026-11-30.zip');
+    expect(bundleFileName({ format: 'bare', date: '2026-11-30' })).toBe('Milestone-Impact_Initiatives_Bare_2026-11-30.zip');
+    expect(exportFileName({ frame: 'ج', ref: 'R', name: 'سارة', format: 'bare' })).toBe('ج_R_سارة_بلا علامات.pdf');
+    expect(downloadName({ ref: 'R', format: 'bare' })).toBe('Milestone-Impact_R_Bare.pdf');
     expect(downloadName({ ref: 'MI-CP 7/أ', format: 'word', content: 'card' })).toBe('Milestone-Impact_MI-CP-7_Editable_Card.docx');
     expect(uniqueNames(['a.pdf', 'a.pdf', 'a.pdf'])).toEqual(['a.pdf', 'a (2).pdf', 'a (3).pdf']);
   });
@@ -51,6 +72,13 @@ describe('طبقة الصيغة', () => {
     const o = metaFor({ id: 'X', stamp: 's', watermark: 'w', live: true, coverStamp: true }, 'owner');
     expect(o).toMatchObject({ stamp: null, watermark: null, live: false, coverStamp: false, statusLine: DOC_OWNER_FOOTER_AR });
     expect(metaFor({ id: 'X' }, 'approved')).toEqual({ id: 'X' });
+  });
+  it('النسخة بلا علامات: نسخة المالك بلا سطر حالة ولا تذييل ولا ضبط ولا خاتمة ولا حقوق، وعلم chrome:false', () => {
+    const m = { id: 'X', title: 'ع', stamp: 's', watermark: 'w', live: true, coverStamp: true, statusLine: 'س', footer: 'F', control: 'C', controlDate: 'd', coverMark: '<i>q</i>', closing: 'خ', confidential: 'سري', rights: 'ح' };
+    const b = metaFor(m, 'bare');
+    expect(b).toMatchObject({ id: 'X', title: 'ع', stamp: null, watermark: null, live: false, coverStamp: false, statusLine: null, footer: '', control: null, controlDate: null, closing: '', confidential: '', rights: '', chrome: false });
+    expect(b.coverMark).toBeUndefined();
+    expect(metaFor(m, 'owner').chrome).toBeUndefined();
   });
   it('البطاقة بلا بيانات تواصل ومهربة', () => {
     const h = cardBody({ initiative: '<b>م</b>', full_name: 'سارة', email: 's@x' }, { meta: { ref: 'R1' } });
@@ -66,6 +94,12 @@ describe('Word', () => {
       { type: 'heading', level: 2, text: 'الفصل' }, { type: 'para', text: 'نص أول' }, { type: 'para', text: 'بند', bullet: true },
       { type: 'table', rows: [[{ text: 'أ', head: true }, { text: '1', head: false }]] },
     ]);
+  });
+  it('meta النسخة بلا علامات لا تضع تذييلًا في docx', async () => {
+    const { unzipSync } = await import('fflate');
+    const parts = (b) => Object.keys(unzipSync(b)).filter((k) => /footer/.test(k));
+    expect(parts(await docxBytes(metaFor({ title: 'و' }, 'bare'), '<p>ف</p>'))).toEqual([]);
+    expect(parts(await docxBytes(metaFor({ title: 'و' }, 'owner'), '<p>ف</p>')).length).toBeGreaterThan(0);
   });
   it('ملف docx صالح (ZIP) بنص عربي RTL', async () => {
     const bytes = await docxBytes({ title: 'وثيقة', statusLine: DOC_OWNER_FOOTER_AR }, '<h1>عنوان</h1><p>فقرة</p><table><tr><td>خلية</td></tr></table>');
@@ -97,5 +131,74 @@ describe('القائمة داخل الشاشة', () => {
     expect(flipPlan({ top: 100, bottom: 300 }, 90, 800)).toEqual({ up: false, max: null });
     expect(flipPlan({ top: 700, bottom: 900 }, 690, 800)).toEqual({ up: true, max: null });
     expect(flipPlan({ top: 150, bottom: 950 }, 140, 800)).toEqual({ up: false, max: 642 });
+  });
+});
+
+describe('documentHtml بلا علامات (chrome:false)', () => {
+  const meta = { id: 'MI-CP-1', title: 'رقمنة الأرشيف', subtitle: 'وثيقة', eyebrow: 'برنامج القادة', statusLine: 'س', footer: 'F-REF', control: 'CTL-1', controlDate: '2026-12-01', pageAr: true,
+    brand: { name: 'جمعية سفراء', color: '#1f4e79' }, closing: 'خاتمة', rights: 'ح', confidential: 'سري', kindLabel: 'Capstone' };
+  const body = '<section class="sec"><header><h2>الفصل</h2></header><p>نص الوثيقة</p></section>';
+  it('بلا هوامش الصفحات ولا خاتمة ولا ختم ولا حقوق ولا رقم مرجعي ولا علامة المنصة، والعنوان والمحتوى باقيان', () => {
+    for (const opts of [{}, { pdf: true }, { print: true }]) {
+      const h = documentHtml(metaFor(meta, 'bare'), body, opts);
+      expect(h).not.toMatch(/@(bottom|top)-(left|right|center)\s*\{\s*content:\s*"/);
+      expect(h).not.toContain('counter(page)');
+      expect(h).not.toContain('class="rights"');
+      expect(h).not.toContain('<div class="close">');
+      expect(h).not.toContain('class="seal"');
+      expect(h).not.toContain('Milestone Impact');
+      expect(h).not.toContain('MI-CP-1');
+      expect(h).not.toContain('CTL-1');
+      expect(h).not.toContain('id="pdf-head"');
+      expect(h).not.toContain('class="by"');
+      expect(h).toContain('<title>رقمنة الأرشيف</title>');
+      expect(h).toContain('<h1>رقمنة الأرشيف</h1>');
+      expect(h).toContain('نص الوثيقة');
+      expect(h).toContain('جمعية سفراء');
+    }
+  });
+  it('بلا العلم تبقى الوثيقة كما هي: الهوامش والخاتمة والحقوق والمرجع', () => {
+    const h = documentHtml(metaFor(meta, 'owner'), body, { pdf: true });
+    expect(h).toContain('@bottom-right { content: "F-REF"');
+    expect(h).toContain('counter(page)');
+    expect(h).toContain('class="rights"');
+    expect(h).toContain('<div class="close">');
+    expect(h).toContain('id="pdf-head"');
+    expect(h).toContain('<title>رقمنة الأرشيف · Milestone Impact</title>');
+    expect(documentHtml({ ...meta, chrome: true }, body)).toBe(documentHtml(meta, body));
+  });
+});
+
+describe('النسخة بلا علامات على وثيقة حقيقية (صفحة الاعتماد والبطاقة، لا الهوامش وحدها)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { documentFor } = await import('./unified-export.js');
+  const { finalDocument } = await import('./institutional.js');
+  const FULL = JSON.parse(readFileSync('e2e/initiative-doc-fixture.json', 'utf8'));
+  const text = (h) => h.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ');
+  const doc = (status, cut = false) => {
+    const d = structuredClone(FULL); d.meta.status = status;
+    if (cut) d.sections = d.sections.filter((s) => !['benefits-register', 'cost-plan'].includes(s.key));
+    return d;
+  };
+  for (const [label, d] of [['معتمدة', doc('approved')], ['غير معتمدة', doc('draft')], ['ملف العمل (غير مكتملة)', doc('draft', true)]]) {
+    it(`${label}: لا رقم وثيقة ولا بصمة ولا علامة المنصة ولا رمز تحقق في أي محتوى`, async () => {
+      for (const content of ['document', 'card']) {
+        const x = await documentFor({ doc: d }, { initiative: 'م', full_name: 'س' }, { format: 'bare', content, options: docOptionsFor({ format: 'bare', content }) });
+        const h = documentHtml(x.meta, x.body, { pdf: true });
+        const t = text(h);
+        expect(t.includes(d.meta.ref), content).toBe(false);
+        expect(/Milestone|MILESTONE/.test(t), content).toBe(false);
+        expect(h.includes('class="by"'), content).toBe(false);
+        expect(h.includes('data-verify='), content).toBe(false);
+        expect(h.includes('<p class="in-fp">'), content).toBe(false);
+      }
+    });
+  }
+  it('بلا العلم تبقى الوثيقة كما هي (نسخة المالك برقمها وصفحة اعتمادها)', async () => {
+    const d = doc('approved');
+    expect(finalDocument(d, { qr: false, bare: false })).toEqual(finalDocument(d, { qr: false }));
+    const x = await documentFor({ doc: d }, { initiative: 'م' }, { format: 'owner', content: 'document', options: docOptionsFor({ format: 'owner' }) });
+    expect(x.body).toContain(d.meta.ref);
+    expect(x.body).toContain('<p class="in-fp">');
   });
 });

@@ -9,7 +9,7 @@
 // المصدر واحد: وثيقة الخادم (capstone.doc أو لقطة الاعتماد)؛ ملف العمل الكامل من المصدر نفسه في capstone.js capstoneReport.
 // المسودة الحية تُعلَّم بتاريخ بنائها وبصمتها، والمعتمدة بتاريخ اعتمادها وبصمتها المجمّدة ورابط تحققها.
 import { footerLine, qrSvg, verifyMark, verifyUrl, VERIFY_STYLE } from './verify-mark.js';
-import { contrastRatio, controlStrip, C, esc, lockup, isRaw, kpis, raw, section, LIVE_RING, structuralAccent, SOFT_KEEP_MM, TYPE_SCALE as TS } from './doc.js';
+import { bareLockup, contrastRatio, controlStrip, C, esc, lockup, isRaw, kpis, raw, section, LIVE_RING, structuralAccent, SOFT_KEEP_MM, TYPE_SCALE as TS } from './doc.js';
 // تاريخ ISO لشريط الضبط (YYYY-MM-DD)، وفارغ لتاريخ غير صالح فلا يُكتب في الشريط
 import { cleanDoc, docFingerprint, fingerprint, institutionalGate } from '../../../supabase/functions/leaders-api/doc-quality.js';
 import { benefitsOf, charterData, durationAr, launchPlan } from '../../../supabase/functions/leaders-api/business-case.js';
@@ -534,6 +534,8 @@ function institutionalBody(input, options, opt, send) {
   // المرحلة 32: الرمز بالبصمة المجمّدة وحدها؛ المعتمدة بلا issued بلا رمز ولا رابط وبسطر «التحقق غير متاح لهذه النسخة»
   const mark = verifyMark(input, { qr: opt.qr, appUrl: m.app_url });
   const url = mark?.url || null;
+  // النسخة بلا علامات: الاعتماد بتوقيعاته وحدها، بلا علامة المنصة ولا رقم الوثيقة ولا البصمة ولا رمز التحقق
+  const bare = options?.bare === true;
   // المعتمدة تطبع البصمة المجمّدة وحدها (مصدر الرمز نفسه)؛ بلا مجمّدة لا بصمة مطبوعة تُكتب باليد فلا تُطابَق
   const shownFp = approved ? mark?.fingerprint || null : fp;
   // نسخة الإرسال غير المعتمدة: سطر عنوان وخانات توقيع فارغة (الاسم والتوقيع والتاريخ) بدل نصوص حالة العمل
@@ -543,11 +545,11 @@ function institutionalBody(input, options, opt, send) {
     ? [['المستشار', approved || doc.review ? signs[0][1] : null, null], ['الراعي', sp?.status === 'endorsed' || sp?.waived ? signs[1][1] : null, signs[1][2]], [S.authority, null, null]]
       .map(([k, v, d]) => (v ? `<div><span>${esc(k)}</span><b>${esc(v)}</b>${d ? `<small>${esc(d)}</small>` : ''}</div>` : blank(k))).join('')
     : signs.map(([k, v, d]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b>${d ? `<small>${esc(d)}</small>` : ''}</div>`).join('');
-  add('Approval', 'الاعتماد', `<div class="in-approve${send && !approved ? ' send' : ''}"><div class="in-lock">${lockup(identityOf(m).brand)}</div>${approved ? `<span class="st">${esc(DOC_APPROVED_AR)} · ${esc(fmt(m.approved_at) || '')}</span>` : send ? `<h3 class="in-approve-h">${esc(S.approveTitle)}</h3>` : `<span class="st live">${esc(DOC_LIVE_AR)} · بُنيت ${esc(built)}</span>`}
+  add('Approval', 'الاعتماد', `<div class="in-approve${send && !approved ? ' send' : ''}"><div class="in-lock">${bare ? bareLockup(identityOf(m).brand) : lockup(identityOf(m).brand)}</div>${approved ? `<span class="st">${esc(DOC_APPROVED_AR)} · ${esc(fmt(m.approved_at) || '')}</span>` : send ? `<h3 class="in-approve-h">${esc(S.approveTitle)}</h3>` : `<span class="st live">${esc(DOC_LIVE_AR)} · بُنيت ${esc(built)}</span>`}
     <div class="in-sign">${signHtml}</div>
-    <p class="in-fp"><span>${send ? esc(DOC_TEXT.send.docNo) : 'DOCUMENT'} <b>${send ? `<bdi dir="ltr">${esc(`${m.ref || 'MI-CP'}`)}</bdi>` : esc(`${m.ref || 'MI-CP'}-V${m.version || 1}`)}</b></span>${shownFp ? `<span>${send ? esc(DOC_TEXT.send.fingerprint) : 'FINGERPRINT'} <b>${send ? `<bdi dir="ltr">${esc(shownFp)}</bdi>` : esc(shownFp)}</b></span>` : ''}</p>
-    ${mark ? mark.html : send ? '' : `<div class="in-verify"><p>${esc(DOC_VERIFY_AR.draft)}</p>${LIVE_RING()}</div>`}</div>`,
-  url ? DOC_VERIFY_AR.lead : null);
+    ${bare ? '' : `<p class="in-fp"><span>${send ? esc(DOC_TEXT.send.docNo) : 'DOCUMENT'} <b>${send ? `<bdi dir="ltr">${esc(`${m.ref || 'MI-CP'}`)}</bdi>` : esc(`${m.ref || 'MI-CP'}-V${m.version || 1}`)}</b></span>${shownFp ? `<span>${send ? esc(DOC_TEXT.send.fingerprint) : 'FINGERPRINT'} <b>${send ? `<bdi dir="ltr">${esc(shownFp)}</bdi>` : esc(shownFp)}</b></span>` : ''}</p>
+    ${mark ? mark.html : send ? '' : `<div class="in-verify"><p>${esc(DOC_VERIFY_AR.draft)}</p>${LIVE_RING()}</div>`}`}</div>`,
+  url && !bare ? DOC_VERIFY_AR.lead : null);
 
   // المرحلة 29: كل باب في حالة العمل يبدأ صفحة جديدة؛ الميثاق انسياب متصل بحاجز 60 مم؛ ولكل باب مرساة لفهرس سطر القرار
   const doorId = (en) => `in-${String(en).toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '')}`;
@@ -629,7 +631,8 @@ export const DOC_OPTION_KEYS = ['annex', 'decision', 'appendix', 'qr'];
 export const DOC_VIEW_KEYS = ['toc', 'omit'];
 export function docView(options = {}) {
   const o = options && typeof options === 'object' ? options : {};
-  return { toc: o.toc !== false, omit: Array.isArray(o.omit) ? DOC_OMITTABLE.filter((k) => o.omit.includes(k)) : [] };
+  // bare: النسخة بلا علامات (unified-export.js documentFor): صفحة الاعتماد بلا علامة المنصة ولا رقم الوثيقة ولا البصمة ولا رمز التحقق
+  return { toc: o.toc !== false, omit: Array.isArray(o.omit) ? DOC_OMITTABLE.filter((k) => o.omit.includes(k)) : [], ...(o.bare === true ? { bare: true } : {}) };
 }
 /** الخيارات بعد دمجها بإعداد النوع: قيم منطقية وحدها، وما سواها يُهمل */
 export function docOptions(options = {}, kind = 'working') {
@@ -664,7 +667,7 @@ export function finalDocument(doc, options = EXPORT_PRESETS.send) {
   const opt = docOptions(options, 'institutional');
   const send = !opt.appendix;
   const inst = institutionalReport(src, { ...opt, ...docView(options), send });
-  const out = inst.blocked ? capstoneReport(src, { ...opt, final: true }) : inst;
+  const out = inst.blocked ? capstoneReport(src, { ...opt, final: true, ...(docView(options).bare ? { bare: true } : {}) }) : inst;
   // تصور الوثائق 2026-11-29 (نقض قرار «الغلاف وحده» باعتماد المالك): الحالة بثلاث طبقات من labels.js. نسخة الإرسال غير المعتمدة
   // بختم أعلى الغلاف بلون الهوية الداكن، وسطر حالة في تذييل كل صفحة، وعلامة «للاطلاع» خفيفة بلا غلاف (meta.watermark مستقلًا عن live،
   // فلا تعود ترويسة المسودة). المعتمدة بسطر «معتمدة · رقمها» ورمز التحقق وحدها. الحية (الكاملة) كما هي بعلامتها وترويستها
