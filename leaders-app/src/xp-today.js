@@ -60,3 +60,14 @@ export function sessionLive(s, now = Date.now()) {
   if (Number.isFinite(start) && Math.abs(start - now) < LIVE_WINDOW) return true;
   return Number.isFinite(start) && Number.isFinite(end) && start <= now && end + LIVE_WINDOW > now;
 }
+
+// «جلساتك» عمل لا مرجع حين يكون فيها ما ينتظر الخبير الآن: جلسة فردية أو جماعية في نافذة اليوم (sessionLive)، أو جماعية
+// انتهت ولم يُسجَّل حضورها (awaiting من الخادم). حينها يُفتح مقطع «جلساتك» المطوي وحده ما لم يختر الخبير مقاطعه
+export function sessionsActionable({ sessions = [], groups = [] } = {}, now = Date.now()) {
+  const live = (s) => sessionLive({ starts_at: s.starts_at, ends_at: s.ends_at }, now);
+  if ((Array.isArray(groups) ? groups : []).some((g) => g.awaiting || live(g))) return true;
+  return (Array.isArray(sessions) ? sessions : []).some((s) => s.status === 'booked' && live(s));
+}
+
+// القاعة الحية مفتوحة لدفعته (رد xp.hall بجلسة قائمة): عمل الساعة، فيُفتح مقطع «القاعة والحضور» كما في يوم الجلسة
+export const hallActive = (r) => !!(r?.success && r.session);

@@ -58,7 +58,7 @@ import { decisionQueue, filterQueue, morePage, nextCard, QUEUE_KINDS, QUEUE_PAGE
 import { radioKeys, rovingTab } from '../radio-keys.js';
 import { initialsOf } from '../initials.js';
 import { THEME_PREFS, useThemePref } from '../xp-theme.js';
-import { repliesAnchor, reviewTally, sessionLive, todayLine } from '../xp-today.js';
+import { hallActive, repliesAnchor, reviewTally, sessionLive, sessionsActionable, todayLine } from '../xp-today.js';
 
 // الكتاب الأم لأعضاء لجنتي المحتوى والقياس: القارئ المشترك مع اللوحة، يُحمَّل عند فتحه فقط
 // ملف الكتاب الأم بعد نشر أحدث: محاولة ثانية ثم إعادة تحميل واحدة (shared/ui/lazy-retry.js)
@@ -827,11 +827,14 @@ function MyAssignments({ list }) {
 }
 
 // القاعة من البوابة (المرحلة 9): دفعات المستشار وحدها، بالمكوّن المشترك مع اللوحة
-function ExpertHall({ cohorts }) {
+// onLive: قاعة قائمة لدفعته (hallActive في xp-today.js)، فتفتح اللوحة مقطع «القاعة والحضور» المطوي، كما يفعل يوم الجلسة
+function ExpertHall({ cohorts, onLive = null }) {
   const [cid, setCid] = useState(cohorts[0]?.id || '');
   // ما تقوله القاعة (toast(نص، خطأ؟)) يُعرض في بطاقتها. بلا reveal: السؤال الدوري قد يبلّغ إخفاقًا والخبير في قسم آخر
   const [note, say] = useNotice();
-  const call = useCallback((key, body) => xpCall(HALL_ACTION[key], body), []);
+  const live = React.useRef(onLive);
+  live.current = onLive;
+  const call = useCallback((key, body) => xpCall(HALL_ACTION[key], body).then((r) => { if (key === 'state' && hallActive(r)) live.current?.(); return r; }), []);
   if (!cohorts.length) return null;
   return (
     <section className="card stack" aria-labelledby="xp-hall">
@@ -1208,7 +1211,12 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
   const [refs, setRefs] = useState(() => refOpen(parseXpRoute(location.pathname, location.search).ref));
   // يوم جلسة: «القاعة والحضور» يُفتح وحده ما لم يختر الخبير مقاطعه بنفسه (?ref= في العنوان أو طيّ/فتح في هذه الزيارة)
   const refsChosen = React.useRef(parseXpRoute(location.pathname, location.search).ref != null);
-  const hallLive = useCallback(() => { if (!refsChosen.current) setRefs((cur) => (cur.has('hall') ? cur : new Set([...cur, 'hall']))); }, []);
+  // وكذلك «جلساتك» حين فيها ما ينتظره الآن (sessionsActionable)، والقاعة حين تقوم لدفعته (hallActive). الفتح الآلي لا يُكتب في العنوان
+  const autoOpen = useCallback((k) => { if (!refsChosen.current) setRefs((cur) => (cur.has(k) ? cur : new Set([...cur, k]))); }, []);
+  // ويوم الجلسة أو قيام القاعة تتقدم «القاعة والحضور» على «مشاركوك» في ترتيب الصفحة (عمل الساعة أولًا)، بترتيب المصدر لا بالـCSS
+  const [hallNow, setHallNow] = useState(false);
+  const hallLive = useCallback(() => { setHallNow(true); autoOpen('hall'); }, [autoOpen]);
+  useEffect(() => { if (d?.success && sessionsActionable({ sessions: d.sessions, groups: d.groups })) autoOpen('sessions'); }, [d, autoOpen]);
   const toggleRef = (k, o) => {
     if (refs.has(k) === o) return;
     refsChosen.current = true;
@@ -1448,11 +1456,20 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
           العالقين والمتأخرين، والمقطع الفارغ لا يظهر. الأرقام والشهادة والكتاب في قائمة الحساب */}
       <section className="xpp-refs" aria-labelledby="xp-refs">
         <div className="xpp-refs-head"><h2 className="as-h3" id="xp-refs">{XP_REF_AR.label}</h2><p className="small muted">{XP_REF_AR.hint}</p></div>
-        <RefSection k="mine" open={refs.has('mine')} onToggle={toggleRef}>
+        {/* القاعة والحضور: يوم الجلسة يُفتح بضغطة من الجوال، ورمز الحضور لمن كُلّف بدفعتها (W2). مفتاح القاعة (features): مخفية فلا بطاقة لها.
+            ويوم الجلسة أو قيام القاعة تتقدم على «مشاركوك» بترتيب المصدر (لا CSS order، فترتيب القراءة يطابق المرئي). المفاتيح ثابتة:
+            التقديم نقلٌ لا إعادة تركيب، فلا تفقد القاعة حالها ولا تعيد طلبها */}
+        {((hall, rest) => (hallNow ? [hall, ...rest] : [...rest, hall]))(
+        <RefSection k="hall" open={refs.has('hall')} onToggle={toggleRef} key="hall">
+          {flagsOf(d).hall && <ExpertHall cohorts={d.advisor_cohorts || []} onLive={hallLive} />}
+          <ExpertAttendance initial={bundled('workshops') ? pre.workshops ?? null : undefined} onLive={hallLive} />
+        </RefSection>,
+        [
+        <RefSection k="mine" open={refs.has('mine')} onToggle={toggleRef} key="mine">
           <FollowUp queue={d.queue} onOpen={openFile} />
           <MyParticipants onOpen={openFile} initial={pre.participants} f360={bundled('f360') ? pre.f360 ?? null : undefined} show360={flagsOf(d).f360} rev={rev} onQueue={(q) => setD((x) => (x ? { ...x, queue: q } : x))} />
-        </RefSection>
-        <RefSection k="sessions" open={refs.has('sessions')} onToggle={toggleRef}>
+        </RefSection>,
+        <RefSection k="sessions" open={refs.has('sessions')} onToggle={toggleRef} key="sessions">
           <section className="card stack" aria-labelledby="xp-sessions">
             <h2 className="as-h3" id="xp-sessions">جلساتك القادمة</h2>
             {upcoming.length ? upcoming.map((x) => (
@@ -1460,12 +1477,8 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
             )) : <p className="muted small">لا جلسات قادمة.</p>}
           </section>
           <ExpertGroups groups={d.groups} onChanged={() => refresh()} />
-        </RefSection>
-        {/* القاعة والحضور: يوم الجلسة يُفتح بضغطة من الجوال، ورمز الحضور لمن كُلّف بدفعتها (W2). مفتاح القاعة (features): مخفية فلا بطاقة لها */}
-        <RefSection k="hall" open={refs.has('hall')} onToggle={toggleRef}>
-          {flagsOf(d).hall && <ExpertHall cohorts={d.advisor_cohorts || []} />}
-          <ExpertAttendance initial={bundled('workshops') ? pre.workshops ?? null : undefined} onLive={hallLive} />
-        </RefSection>
+        </RefSection>,
+        ])}
         {/* «نظرة المشرف» (قرار المالك 2026-11-30): المشرف العام يرى الكل، والخبير نطاقه وحده */}
         <RefSection k="supervisor" open={refs.has('supervisor')} onToggle={toggleRef}>
           <SupervisorOverview supervisor={!!pre.reviews?.supervisor} say={say} />

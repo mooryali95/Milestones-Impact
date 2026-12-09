@@ -2536,7 +2536,7 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
 .xpp-theme [role="radio"]:focus-visible { outline: var(--xq-hair) solid var(--gold); outline-offset: var(--xq-hair); }
 
 /* ── المرجع: مقاطع مطوية أسفل الصفحة، والمقطع الفارغ لا يظهر ── */
-.xpp-refs { display: grid; gap: var(--xq-2); margin-top: var(--xq-6); }
+.xpp-refs { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--xq-2); margin-top: var(--xq-6); }
 .xpp-refs-head { display: grid; gap: var(--xq-1); padding-bottom: var(--xq-2); border-bottom: 1px solid var(--line); }
 .xpp-ref:has(> .xpp-ref-body:empty) { display: none; }
 .xpp-ref > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--xq-3); min-height: 52px; padding-inline: var(--xq-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); font-size: var(--fs-md); font-weight: 600; cursor: pointer; }
@@ -2545,7 +2545,7 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
 .xpp-ref[open] > summary { border-color: rgba(var(--rgb-brand-gold), .45); }
 .xpp-ref[open] > summary::after { transform: rotate(-135deg); }
 .xpp-ref > summary:focus-visible { outline: var(--xq-hair) solid var(--gold); outline-offset: var(--xq-hair); }
-.xpp-ref-body { display: grid; gap: var(--xq-4); padding-top: var(--xq-3); }
+.xpp-ref-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--xq-4); padding-top: var(--xq-3); }
 .xpp-ref-body > .card + .card { margin-top: 0; }
 @media (max-width: 620px) {
   .xpp-tiles { gap: 0; }

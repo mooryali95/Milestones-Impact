@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { INBOX_KINDS } from '../../supabase/functions/leaders-api/inbox.js';
 import { XP_ACCOUNT_AR, XP_QUEUE_AR, XP_REF_AR, XP_TODAY_AR } from '../../supabase/functions/leaders-api/labels.js';
-import { repliesAnchor, reviewTally, sessionLive, todayLine } from './xp-today.js';
+import { hallActive, repliesAnchor, reviewTally, sessionLive, sessionsActionable, todayLine } from './xp-today.js';
 import { mergeXpSearch, parseXpRoute, refOpen, refParam, XP_REF_OPEN, XP_REFS } from './xp-route.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -150,5 +150,41 @@ describe('sessionLive: يوم الجلسة يفتح «القاعة والحضو�
     const src = read('./screens/ExpertPortal.jsx');
     expect(src).toContain('onLive={hallLive}');
     expect(src).toMatch(/refsChosen\.current = true/);
+  });
+});
+
+// ما فيه عمل الآن لا يبقى مطويًا في المرجع: «جلساتك» حين تنتظر جلسة حضورها أو تحل في نافذة اليوم، و«القاعة» حين تقوم لدفعته
+describe('sessionsActionable وhallActive: يُفتح المقطع المطوي حين فيه ما ينتظر الخبير', () => {
+  const now = Date.parse('2026-12-09T10:00:00Z');
+  const at = (h) => new Date(now + h * 36e5).toISOString();
+  it('جماعية تنتظر تأكيد الحضور ولو انتهت أمس، أو جلسة في نافذة اليوم: نعم', () => {
+    expect(sessionsActionable({ groups: [{ starts_at: at(-26), ends_at: at(-24.5), ended: true, awaiting: true }] }, now)).toBe(true);
+    expect(sessionsActionable({ groups: [{ starts_at: at(3), ends_at: at(4) }] }, now)).toBe(true);
+    expect(sessionsActionable({ sessions: [{ status: 'booked', starts_at: at(2), ends_at: at(3) }] }, now)).toBe(true);
+  });
+  it('بعيدة بلا ما ينتظر، أو فردية ملغاة، أو لا شيء: لا', () => {
+    expect(sessionsActionable({ groups: [{ starts_at: at(48), ends_at: at(49.5), awaiting: false }] }, now)).toBe(false);
+    expect(sessionsActionable({ sessions: [{ status: 'cancelled', starts_at: at(2), ends_at: at(3) }] }, now)).toBe(false);
+    expect(sessionsActionable({ sessions: [{ status: 'booked', starts_at: at(72), ends_at: at(73) }] }, now)).toBe(false);
+    expect(sessionsActionable({ sessions: null, groups: undefined }, now)).toBe(false);
+    expect(sessionsActionable(undefined, now)).toBe(false);
+  });
+  it('القاعة: جلسة قائمة في رد ناجح وحده', () => {
+    expect(hallActive({ success: true, session: { id: 's1' } })).toBe(true);
+    expect(hallActive({ success: true, session: null })).toBe(false);
+    expect(hallActive({ success: false })).toBe(false);
+    expect(hallActive(null)).toBe(false);
+  });
+  it('اللوحة تفتح «جلساتك» و«القاعة» آليًا ما لم يختر الخبير، وتقدّم القاعة يومها بمفاتيح ثابتة', () => {
+    const src = read('./screens/ExpertPortal.jsx');
+    expect(src).toContain("sessionsActionable({ sessions: d.sessions, groups: d.groups })) autoOpen('sessions')");
+    expect(src).toContain("if (!refsChosen.current) setRefs(");
+    expect(src).toContain('<ExpertHall cohorts={d.advisor_cohorts || []} onLive={hallLive} />');
+    expect(src).toContain('(hallNow ? [hall, ...rest] : [...rest, hall])');
+  });
+  it('المرجع لا يتجاوز عرض الشاشة عند التكبير: مسار الشبكة minmax(0, 1fr)', () => {
+    const css = read('./styles.css');
+    expect(css).toMatch(/\.xpp-refs \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+    expect(css).toMatch(/\.xpp-ref-body \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
   });
 });
