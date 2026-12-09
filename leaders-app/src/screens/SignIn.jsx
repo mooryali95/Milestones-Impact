@@ -14,6 +14,8 @@ import RoleChoice from '../RoleChoice.jsx';
 import OtherDoors from '../Doors.jsx';
 import GoogleButton, { firstNameOf } from '../GoogleButton.jsx';
 import logo from '../milestone-impact-inverted.svg';
+import masterLogo from '../milestone-impact.svg';
+import { PmLeadersLogo } from '../BrandMark.jsx';
 import IntroVideo from '../IntroVideo.jsx';
 import { LEGAL_PATH } from '../../../supabase/functions/leaders-api/labels.js';
 import { codeDigits } from '../../../supabase/functions/leaders-api/logic.js';
@@ -194,7 +196,8 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
         {step === 'email' && (
           <form className="stack" data-tour="doors" onSubmit={start}>
             <div>
-              <p className="eyebrow">برنامج إدارة المشروعات للقادة</p>
+              {/* شعار البرنامج مكان سطره المكتوب، واسمه الكامل نصه البديل لقارئ الشاشة */}
+              <PmLeadersLogo className="signin-brand" label="برنامج إدارة المشروعات للقادة" />
               <h1>ابدأ رحلتك القيادية</h1>
               <p className="muted">ادخل بحسابك في Google بضغطة، أو ببريدك ونرسل لك رمزًا. لا كلمات مرور.</p>
               <IntroVideo />
@@ -277,6 +280,8 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
         {captchaBox}
         </>}
         {!roles && step === 'email' && <OtherDoors here="participant" />}
+        {/* العلامة الأم توقيعًا صغيرًا أسفل البطاقة: البرنامج من Milestone Impact */}
+        {!roles && step === 'email' && <p className="signin-by"><span>من</span><img className="pm-logo-on-light" src={masterLogo} alt="Milestone Impact" /><img className="pm-logo-on-dark" src={logo} alt="Milestone Impact" /></p>}
       </div>
     </div>
   );
