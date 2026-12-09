@@ -5,7 +5,8 @@
 import { pathToFileURL } from 'node:url';
 
 export const LINE = /leaders-api (slow-part|deferred-part|slow) ([a-z0-9_.:-]+) >?(\d+)ms/i;
-export const SQL = "select timestamp, event_message from function_logs where regexp_contains(event_message, r'leaders-api (slow-part|deferred-part|slow) ') order by timestamp desc limit 1000";
+// واجهة السجلات الموحدة (ClickHouse): جدول logs واحد بعمود source؛ logs.all أزيلت وترد 410
+export const SQL = "select timestamp, event_message from logs where source = 'function_logs' and match(event_message, 'leaders-api (slow-part|deferred-part|slow) ') order by timestamp desc limit 1000";
 export const MAX_HOURS = 168;
 
 /** يحوّل سطرًا إلى {kind, name, ms} أو null لما لا يطابق */
@@ -52,7 +53,7 @@ export function windows(hours, now) {
 export async function fetchMessages({ token, ref, hours, now = Date.now(), fetchImpl = fetch }) {
   const all = [];
   for (const [start, end] of windows(hours, now)) {
-    const u = new URL(`https://api.supabase.com/v1/projects/${ref}/analytics/endpoints/logs.all`);
+    const u = new URL(`https://api.supabase.com/v1/projects/${ref}/analytics/endpoints/logs`);
     u.searchParams.set('sql', SQL);
     u.searchParams.set('iso_timestamp_start', start);
     u.searchParams.set('iso_timestamp_end', end);
