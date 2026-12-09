@@ -40,7 +40,8 @@ describe('edge-slow-parts', () => {
     const got = await fetchMessages({ token: 't', ref: 'r', hours: 24, now: 0, fetchImpl: f });
     expect(got).toEqual(['leaders-api slow x 1ms']);
     const [u, o] = f.mock.calls[0];
-    expect(String(u)).toContain('/v1/projects/r/analytics/endpoints/logs.all');
+    expect(u.pathname).toBe('/v1/projects/r/analytics/endpoints/logs');
+    expect(SQL).toContain("from logs where source = 'function_logs'");
     expect(u.searchParams.get('sql')).toBe(SQL);
     expect(o.headers.Authorization).toBe('Bearer t');
     await expect(fetchMessages({ token: 't', ref: 'r', hours: 1, fetchImpl: async () => ({ ok: false, status: 401 }) })).rejects.toThrow('logs 401');
