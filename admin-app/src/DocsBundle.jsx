@@ -77,22 +77,53 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
   const outside = scope.manual && plan?.rows ? scope.ids.length - plan.total : 0;
   const size = partSizeFor(t.format);
   const options = docOptionsFor({ content: t.content, annexes: t.annexes, format: t.format, who });
+  // السبب الوحيد لتعطيل التنزيل أن النموذج لم يُعتمد أو تغيّر بعده: الزر يبقى قابلًا للتركيز (aria-disabled) ويشرح سببه وينقل إلى «اعتماد النموذج»
+  const annexMissing = t.content === 'annexes' && !t.annexes.length;
+  const onlyApproval = canWrite && !approvedOk && !tpl.loading && !tpl.error && formatOk && !!split?.ok.length && !annexMissing && !run?.busy;
+  const goDisabled = !ready || !split?.ok.length || annexMissing || !!run?.busy;
+  const [why, setWhy] = useState('');
+  useEffect(() => { if (!onlyApproval) setWhy(''); }, [onlyApproval]);
+  const approveRef = useRef(null);
+  const blockedClick = () => {
+    setWhy(tpl.template ? 'اعتمد النموذج أولًا؛ غيّرت الإعدادات بعد الاعتماد' : 'اعتمد النموذج أولًا قبل التنزيل');
+    approveRef.current?.focus();
+  };
   const go = async (only = null) => {
-    // سطر التدقيق بالنطاق المؤكد نفسه، ثم الوثائق. الإعادة والمتابعة سطر مثله بمعرّفاتها وعلامة retry
-    let r;
-    try { r = await L('admin.docs-bundle', body(only ? { dry: false, ids: only.map((x) => x.participant_id), retry: true } : { dry: false })); } catch (e) { r = { message: e?.message }; }
-    if (!r?.success) { setRun(null); return setPlan((x) => ({ ...x, error: r?.message || 'تعذّر بدء التنزيل' })); }
-    const rows = splitEligible(r.rows, t.format).ok;
-    ac.current = new AbortController();
-    setRun({ busy: true, p: { done: 0, total: rows.length, name: '', part: 1, parts: chunks(rows, size).length } });
-    const U = await import('../../src/lib/brand/unified-export.js');
-    const preset = options.annex || options.decision || options.appendix ? 'full' : 'send';
-    const report = await U.runBundle({
-      rows, format: t.format, content: t.content, options: { ...options, ...viewOptions(t) }, layout: t.layout, date: todayIso(), signal: ac.current.signal,
-      onProgress: (p) => setRun((x) => ({ ...x, p })),
-      fetchDoc: (x) => L('admin.doc-export', { participant_id: x.participant_id, preset, options, format: t.format, scope: 'initiative', content: t.content, bundle: true }),
-    });
-    setRun({ report, rows });
+    if (run?.busy) return;
+    // تغذية فورية قبل انتظار الخادم: «يُجهَّز التنزيل…» وإيقاف يلغي طلب البدء، ولا نقر مزدوج
+    const start = new AbortController();
+    ac.current = start;
+    setRun({ busy: true, phase: 'prep' });
+    setPlan((x) => (x?.error ? { ...x, error: null } : x));
+    try {
+      // سطر التدقيق بالنطاق المؤكد نفسه، ثم الوثائق. الإعادة والمتابعة سطر مثله بمعرّفاتها وعلامة retry
+      let r;
+      try { r = await L('admin.docs-bundle', body(only ? { dry: false, ids: only.map((x) => x.participant_id), retry: true } : { dry: false })); } catch (e) { r = { message: e?.message }; }
+      // L لا يقبل إشارة إلغاء، فبعد الإيقاف يُتجاهل الرد
+      if (start.signal.aborted) return;
+      if (!r?.success) { setRun(null); return setPlan((x) => ({ ...x, error: r?.message || 'تعذّر بدء التنزيل' })); }
+      const rows = splitEligible(r.rows, t.format).ok;
+      setRun({ busy: true, phase: 'run', p: { done: 0, total: rows.length, name: '', part: 1, parts: chunks(rows, size).length } });
+      const U = await import('../../src/lib/brand/unified-export.js');
+      const preset = options.annex || options.decision || options.appendix ? 'full' : 'send';
+      const report = await U.runBundle({
+        rows, format: t.format, content: t.content, options: { ...options, ...viewOptions(t) }, layout: t.layout, date: todayIso(), signal: start.signal,
+        onProgress: (p) => setRun((x) => ({ ...x, phase: 'run', p })),
+        fetchDoc: (x) => L('admin.doc-export', { participant_id: x.participant_id, preset, options, format: t.format, scope: 'initiative', content: t.content, bundle: true }),
+      });
+      setRun({ report, rows });
+    } catch (e) {
+      setRun(null);
+      setPlan((x) => ({ ...x, error: e?.message ? `تعذّر التنزيل: ${e.message}` : 'تعذّر التنزيل' }));
+    } finally {
+      // لا يبقى الحوار مشغولًا بعد أي خطأ، فيغلقه Escape والخلفية
+      if (ac.current === start) setRun((x) => (x?.busy ? null : x));
+    }
+  };
+  const stop = () => {
+    const prep = run?.phase === 'prep';
+    ac.current?.abort();
+    if (prep) setRun(null);
   };
 
   const radio = (name, val, cur, onPick, label) => (
@@ -121,9 +152,18 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
           </div>
         ) : run?.busy ? (
           <div role="status" aria-live="polite" data-testid="docs-bundle-progress">
-            <p>يُجهز الملف <b>{Math.min(run.p.done + 1, run.p.total)}</b> من <b>{run.p.total}</b>{run.p.parts > 1 ? <> · الجزء {run.p.part} من {run.p.parts}</> : null}{run.p.name ? <>: {run.p.name}</> : null}</p>
-            <progress max={run.p.total || 1} value={run.p.done} />
-            <div className="la-row"><button type="button" className="btn-sm ghost" onClick={() => ac.current?.abort()}>إيقاف</button></div>
+            {run.phase === 'prep' || !run.p ? (
+              <>
+                <p data-testid="docs-bundle-prep">يُجهَّز التنزيل…</p>
+                <progress />
+              </>
+            ) : (
+              <>
+                <p>يُجهز الملف <b>{Math.min(run.p.done + 1, run.p.total)}</b> من <b>{run.p.total}</b>{run.p.parts > 1 ? <> · الجزء {run.p.part} من {run.p.parts}</> : null}{run.p.name ? <>: {run.p.name}</> : null}</p>
+                <progress max={run.p.total || 1} value={run.p.done} />
+              </>
+            )}
+            <div className="la-row"><button type="button" className="btn-sm ghost" data-testid="docs-bundle-stop" onClick={stop}>إيقاف</button></div>
           </div>
         ) : (
           <div className="db-cols">
@@ -175,11 +215,14 @@ export default function DocsBundle({ filters = {}, selectedIds = [], selectedAll
                   )}
                 </div>
               )}
+              {onlyApproval && why && <p className="la-err" id="docs-bundle-why" data-testid="docs-bundle-why">{why}</p>}
               <p className="la-muted">كل {size} وثيقة في جزء مستقل، وفي كل جزء فهرس بالملفات وحالتها.</p>
               <div className="la-row">
                 {plan?.error && <button type="button" className="btn-sm ghost" onClick={count}>أعد المحاولة</button>}
-                {canWrite && <button type="button" className={`btn-sm ${approvedOk ? 'ghost' : 'primary'}`} data-testid="docs-bundle-approve" disabled={saving || tpl.loading || approvedOk || (t.content === 'annexes' && !t.annexes.length)} onClick={approve}>{saving ? 'يُعتمد…' : approvedOk ? 'النموذج معتمد' : 'اعتماد النموذج'}</button>}
-                <button type="button" className="btn-sm primary" data-testid="docs-bundle-go" disabled={!ready || !split?.ok.length || (t.content === 'annexes' && !t.annexes.length)} onClick={() => go()}>{split ? `تنزيل ${split.ok.length} وثيقة` : 'لحظة…'}</button>
+                {canWrite && <button type="button" className={`btn-sm ${approvedOk ? 'ghost' : 'primary'}`} data-testid="docs-bundle-approve" ref={approveRef} disabled={saving || tpl.loading || approvedOk || (t.content === 'annexes' && !t.annexes.length)} onClick={approve}>{saving ? 'يُعتمد…' : approvedOk ? 'النموذج معتمد' : 'اعتماد النموذج'}</button>}
+                <button type="button" className="btn-sm primary" data-testid="docs-bundle-go"
+                  disabled={goDisabled && !onlyApproval} aria-disabled={onlyApproval ? 'true' : undefined} aria-describedby={onlyApproval && why ? 'docs-bundle-why' : undefined}
+                  onClick={() => (onlyApproval ? blockedClick() : !goDisabled && go())}>{split ? `تنزيل ${split.ok.length} وثيقة` : 'لحظة…'}</button>
                 <button type="button" className="btn-sm ghost" onClick={onClose}>إغلاق</button>
               </div>
             </div>
