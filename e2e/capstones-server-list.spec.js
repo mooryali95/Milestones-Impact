@@ -76,7 +76,7 @@ test('الجاهزية (المرحلة 1ب): مخفية قبل التعبئة، 
   await expect(page.locator('tr[data-row="p1"]')).toBeVisible();
   await page.locator('.flt-more').first().click().catch(() => {});
   await expect(page.getByLabel('الجاهزية', { exact: true })).toHaveCount(0);
-  await expect(page.locator('th', { hasText: 'الجاهزية' }).getByRole('button')).toHaveCount(0);
+  await expect(page.locator('th', { hasText: 'جاهزية التقديم' }).getByRole('button')).toHaveCount(0);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
   calls = await setup(page, '#/leaders/capstones?view=approved&ready=80p&sort=-ready', { ready_enabled: true });
   await expect(page.locator('tr[data-row="p1"]')).toBeVisible();

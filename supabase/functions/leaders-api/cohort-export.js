@@ -21,7 +21,8 @@ export const COHORT_EXPORT_COLUMNS = [
   { key: 'organization', label: 'الجهة' },
   { key: 'initiative', label: 'عنوان المبادرة' },
   { key: 'sponsor', label: 'الراعي' },
-  { key: 'readiness', label: 'الجاهزية %' },
+  // جاهزية التقديم (نصفها فحوص اتساق، قرار المالك 2026-12-09): ليست نسبة اكتمال
+  { key: 'readiness', label: 'جاهزية التقديم %' },
   { key: 'pass_tally', label: 'شروط الشهادة' },
   { key: 'score', label: 'الدرجة' },
   { key: 'approved_at', label: 'تاريخ الاعتماد' },

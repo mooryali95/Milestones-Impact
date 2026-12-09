@@ -9,9 +9,10 @@
 import { all, allFor, audit, db, decidersFrom, decidersOf, Fail, must } from './core.ts';
 import { listed } from './counting.ts';
 import { capstoneState, CHARTER_KEY, LIVE_READINESS, norm, sponsorState } from './capstone.js';
-import { initiativeStageKey } from './capstone-stage.js';
+import { cardStateKey, initiativeStageKey } from './capstone-stage.js';
+import { fullyComplete } from './doc-summary.js';
 import { defaultSort, facetCounts, GROUP_KEYS, groupKeyOf, groupsOf, LIST_KEYS, orderByGroup, predicates, SLA_PARTY, sortInitiatives, viewQuery, waitedDays, waitingFor, waitingSince } from './capstone-views.js';
-import { adminStagesOf, CAPSTONE_LIST_CAP, CAPSTONE_MAIL_SKIPPED, DECISION_ACTIONS, liveFor, readinessBackfilled, refreshReadinessForLater, sponsorCfgFor } from './capstone.ts';
+import { adminStagesOf, CAPSTONE_LIST_CAP, CAPSTONE_MAIL_SKIPPED, DECISION_ACTIONS, docFactsFor, readinessBackfilled, refreshReadinessForLater, sponsorCfgFor } from './capstone.ts';
 import { trackingFor } from './tracking.ts';
 import { canWrite, contactFor, type Admin } from './admin.ts';
 
@@ -29,7 +30,8 @@ export const IDS_CAP = 5000;
 
 const P_COLS = 'id, full_name, organization_id, organization_name, work_scope, is_demo, is_test';
 const C_COLS = 'participant_id, status, readiness, revisions, submitted_at, reviewed_at, reviewed_by, score, sponsor_status, sponsor_invited_at, sponsor_expires_at, approved_at, approved_by, updated_at, doc_options, scores';
-const charterQ = (cols = 'id, participant_id, learning_models!inner(key)') => db.from('model_submissions').select(cols).eq('learning_models.key', CHARTER_KEY);
+// status: حالة تسليم البطاقة، منها حالة البطاقة في مرحلة «البطاقة» (cardStateKey، قرار المالك 2026-12-09) بلا قراءة ثانية
+const charterQ = (cols = 'id, participant_id, status, learning_models!inner(key)') => db.from('model_submissions').select(cols).eq('learning_models.key', CHARTER_KEY);
 
 /** الجسم ← استعلام نظيف: view وstatus القديمان يُترجمان إلى stage وflag، وما سوى المفاتيح المعروفة يُترك */
 export function listQuery(b: Body = {}, readyOn = false) {
@@ -72,6 +74,7 @@ async function computed(scope: ListScope, legacy: boolean) {
   const { people, caps, cards, own: ownIds, memberships } = await baseSet(scope);
   const cap = new Map(caps.map((c: Row) => [c.participant_id, c]));
   const card = new Set(cards.map((c: Row) => c.participant_id));
+  const cardStatus = new Map(cards.map((c: Row) => [c.participant_id, c.status ?? null]));
   const base = (people as Row[]).filter((p) => !legacy || cap.has(p.id) || card.has(p.id));
   // المراجع والدفعة من resolveAdvisors (pickCohort نفسها)، بقراءات معدودة للجميع. تعذّره: المراجع مجهول ولا خيارات له
   const { resolveAdvisors } = await import('./advisor.ts');
@@ -112,6 +115,7 @@ async function computed(scope: ListScope, legacy: boolean) {
       participant_id: p.id, participants: p, cap: c, has_card: card.has(p.id),
       full_name: p.full_name || null, organization: p.organization_name || null, org_id: p.organization_id || null, scope: p.work_scope || null,
       cohort_id: a?.cohort_id || null, cohort: a ? a.cohort ?? null : undefined, initiative_stage: stage,
+      card_state: stage === 'card' ? cardStateKey(cardStatus.get(p.id) ?? null) : null,
       reviewer: state ? { state, name: expert?.full_name || null } : null, reviewer_id: expert?.id || null,
       status: c ? c.status : card.has(p.id) ? 'draft' : null,
       readiness: c?.readiness ?? null, revisions: c?.revisions ?? 0, submitted_at: c?.submitted_at || null, reviewed_at: c?.reviewed_at || null,
@@ -182,7 +186,8 @@ async function auditLinesFor(ids: string[]): Promise<any[]> {
   }
 }
 
-export async function enrichPage(page: Row[], { titles = null, adminStage = true }: { titles?: Map<string, string | null> | null; adminStage?: boolean } = {}) {
+// completeness=false: بلا بناء للاكتمال (الوضع القديم بسقف 300 لمن لا يعرض العمود)، فلا يُبنى إلا ما قيد البناء كما كان
+export async function enrichPage(page: Row[], { titles = null, adminStage = true, completeness = true }: { titles?: Map<string, string | null> | null; adminStage?: boolean; completeness?: boolean } = {}) {
   if (!page.length) return [];
   const ids = page.map((r) => r.participant_id);
   const title = titles || await titlesFor(ids);
@@ -193,11 +198,13 @@ export async function enrichPage(page: Row[], { titles = null, adminStage = true
   const lastActor: Record<string, { at: string; email: string }> = {};
   // صفوف المشاركين كاملة للصفحة مرة واحدة: الجاهزية الحية وحالة الإدارة تقرآنها معًا (المرحلة 3)
   const scored = caps.filter((c) => ['accepted', 'approved'].includes(String(c.status)) && c.score != null);
-  const needPeople = adminStage && scored.length || page.some((r) => (r.cap ? LIVE_READINESS.includes(r.cap.status) : r.has_card));
+  // الاكتمال (docCompleteness، قرار المالك 2026-12-09) لكل صف له وثيقة أو بطاقة في الصفحة، ببناء واحد مع الجاهزية الحية
+  const docIds = completeness ? page.filter((r) => r.cap || r.has_card).map((r) => r.participant_id) : [];
+  const needPeople = adminStage && scored.length || docIds.length > 0 || page.some((r) => (r.cap ? LIVE_READINESS.includes(r.cap.status) : r.has_card));
   // counting-exempt: معرّفات صفوف الصفحة نفسها، والقراءة لحساب حالها لا للعد
   const people = needPeople ? ((must(await db.from('participants').select('*').in('id', ids)) ?? []) as Row[]) : [];
   const cohorts = new Map(page.filter((r) => r.cohort !== undefined).map((r) => [r.participant_id, r.cohort]));
-  const [tr, decided, live, stages] = await Promise.all([
+  const [tr, decided, facts, stages] = await Promise.all([
     approvedIds.length ? db.from('capstones').select('participant_id, status, approved_at, snapshot').in('participant_id', approvedIds).then((r) => trackingFor((must(r) ?? []) as any[])) : Promise.resolve({} as Record<string, any>),
     // من قرر وتعذّر الإشعار من سجل التدقيق باستعلام واحد للصفحة (audit_log_entity_action_idx)، بقاعدة decidersFrom نفسها
     // بصفحات حتى تنفد (حد PostgREST 1000 صف)، فلا يُقطع تاريخ صفحة طويلة بصمت
@@ -210,9 +217,10 @@ export async function enrichPage(page: Row[], { titles = null, adminStage = true
       for (const x of lines) if (!lastActor[x.entity_id] || String(x.created_at || '') >= lastActor[x.entity_id].at) lastActor[x.entity_id] = { at: String(x.created_at || ''), email: String(x.actor || '').replace(/^expert:/, '').toLowerCase() };
       return decidersFrom(lines);
     }, () => ({} as Record<string, string>)),
-    liveFor(caps, page.filter((r) => !r.cap && r.has_card).map((r) => r.participant_id), people),
+    docFactsFor(caps, page.filter((r) => !r.cap && r.has_card).map((r) => r.participant_id), people, docIds),
     adminStage ? adminStagesOf(scored, { people, cohorts }).catch(() => ({} as Record<string, string>)) : Promise.resolve({} as Record<string, string>),
   ]);
+  const live = facts.live;
   // الفرق بين الحي والمحفوظ لما قيد البناء: القراءة لا تكتب، وتُرسل الفرق إلى نقطة التحديث الواحدة بعد الرد، وتعرض الحي
   const drift = page.filter((r) => r.cap && LIVE_READINESS.includes(r.cap.status) && live[r.participant_id] != null
     && Math.round(Number(live[r.participant_id])) !== (r.cap.readiness == null ? null : Math.round(Number(r.cap.readiness)))).map((r) => r.participant_id);
@@ -245,6 +253,8 @@ export async function enrichPage(page: Row[], { titles = null, adminStage = true
       submitted_at: r.submitted_at, reviewed_at: r.reviewed_at, score: r.score, sponsor_status: r.sponsor_status, sponsor_state: r.sponsor_state, approved_at: r.approved_at,
       tracking: tr[pid] || null,
       initiative_stage: r.initiative_stage, stage_label: stages[pid] || null, org_id: r.org_id, cohort_id: r.cohort_id,
+      // المحاور الثلاثة منفصلة (قرار المالك 2026-12-09): حالة البطاقة في «البطاقة»، والاكتمال، و«مكتملة» بعد «معتمدة»
+      card_state: r.card_state ?? null, completeness: facts.complete[pid] ?? null, fully_complete: fullyComplete(r.status, facts.complete[pid] ?? null),
       decided: r.decided, waiting_since: r.waiting_since, waited_days: r.waited_days, waiting: r.waiting ?? null,
       ...('my_role' in r ? { my_role: r.my_role, can_decide: r.can_decide, ...('deputy_waits' in r ? { deputy_waits: r.deputy_waits } : {}) } : {}),
       ...('deputy_waits' in r ? { deputy_waits: r.deputy_waits } : {}),
@@ -265,7 +275,7 @@ export async function listInitiatives(scope: ListScope, b: Body = {}) {
   const hits = by ? orderByGroup(sorted, by, groups!) : sorted;
   if (legacy) {
     const page = hits.slice(0, CAPSTONE_LIST_CAP);
-    const out = await enrichPage(page, { titles, adminStage: false });
+    const out = await enrichPage(page, { titles, adminStage: false, completeness: false });
     return { success: true, cap: CAPSTONE_LIST_CAP, truncated: hits.length > page.length, total: hits.length, capstones: out, rows: out, page: 1, per: CAPSTONE_LIST_CAP, counts, ready_enabled: readyOn };
   }
   const per = Math.min(PER_MAX, Math.max(1, Math.floor(Number(b.per)) || PER_DEFAULT));

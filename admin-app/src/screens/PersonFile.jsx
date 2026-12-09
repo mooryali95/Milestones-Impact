@@ -4,7 +4,8 @@
 // كله من admin.participant (file.ts): الأعلام والخط الزمني مشتقان على الخادم (observations.js)، والملاحظات من
 // participant_observations وحده. الواجهة تعرض ولا تحسب.
 import InitiativeStepper from '../InitiativeStepper.jsx';
-import { METRIC_TIP_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { COMPLETENESS_AR, FULLY_COMPLETE_AR, METRIC_TIP_AR, READINESS_AR, READINESS_AT_SUBMIT_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { docCompleteness, fullyComplete, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import React, { useCallback, useEffect, useState } from 'react';
 import { date, dateOnly, L } from '../leaders.js';
 import { ChapterLevel, FinalDocExport, openDoc } from './Capstones.jsx';
@@ -137,7 +138,7 @@ export function InitiativePanel({ participantId, canWrite = false, onChanged }) 
       <div className="la-row between">
         <h3 id="pf-cap-h">{d.doc?.meta?.initiative || 'مبادرة بلا اسم بعد'}</h3>
         <span className="la-row">
-          <FinalDocExport participantId={participantId} approved={c.status === 'approved'} qr={d.qr_state} />
+          <FinalDocExport participantId={participantId} approved={c.status === 'approved'} qr={d.qr_state} canWrite={canWrite} />
           <button type="button" className="btn-sm ghost" onClick={() => openDoc(d.doc, toast, 'working', null, undefined, d.pdf)}>اقرأ الوثيقة كما هي الآن</button>
         </span>
       </div>
@@ -150,7 +151,9 @@ export function InitiativePanel({ participantId, canWrite = false, onChanged }) 
         <span className="la-chip">الوثيقة: {CAP_AR[c.status] || CAP_AR.draft}</span>
         <DocLevelMeter level={d.doc?.review_levels?.level} />
         <span className="la-chip">البطاقة: {card ? CHAPTER_STATUS_AR[chapterState(card)] : 'ليست من فصوله'}</span>
-        <span className={`la-chip ${d.readiness >= (d.ready_min ?? READY_MIN) ? 'ok' : ''}`} title={METRIC_TIP_AR.readiness(d.ready_min ?? READY_MIN)}>الجاهزية {d.readiness ?? 0}%</span>
+        {/* جاهزية التقديم: بعد القرار قيمتها «عند التقديم» (readinessShown)، والاكتمال محور منفصل (قرار المالك 2026-12-09) */}
+        <span className={`la-chip ${d.readiness >= (d.ready_min ?? READY_MIN) ? 'ok' : ''}`} title={METRIC_TIP_AR.readiness(d.ready_min ?? READY_MIN)}>{READINESS_AR} {d.readiness ?? 0}%{!readinessShown(c.status) && <small> {READINESS_AT_SUBMIT_AR}</small>}</span>
+        {(() => { const comp = docCompleteness(d.sections, { status: c.status }); return comp.total > 0 && <span className="la-chip" title={METRIC_TIP_AR.completeness}>{COMPLETENESS_AR} {comp.done} من {comp.total}{fullyComplete(c.status, comp) ? ` · ${FULLY_COMPLETE_AR}` : ''}</span>; })()}
         {c.revisions > 0 && <span className="la-chip">أُعيدت {c.revisions} مرة</span>}
       </div>
       {c.review_note && <p className="la-muted small">آخر ملاحظة: {c.review_note}</p>}
