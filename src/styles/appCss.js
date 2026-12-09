@@ -93,6 +93,9 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
 }
 .nav-brand { display: flex; align-items: center; gap: 0.45rem; flex-shrink: 0; min-width: 0; }
 .nav-logo { width: 28px; height: 28px; border-radius: 50%; background: rgba(255,255,255,0.12); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+/* رمز «مصفوفة التأثير» (shared/brand/ImpactMatrixMark.jsx): بلا دائرة خلفية، فالمعيَّن لا يُحاط ولا يُدوَّر */
+.nav-logo-mx { background: none; border-radius: 0; }
+.nav-logo-mx .mx-symbol, .nav-logo-mx svg { display: block; width: 100%; height: 100%; }
 .nav-user { font-size: 0.8rem; font-weight: 700; color: rgba(255,255,255,0.9); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90px; }
 .nav-center { flex: 1; display: flex; justify-content: center; }
 .nav-right { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }

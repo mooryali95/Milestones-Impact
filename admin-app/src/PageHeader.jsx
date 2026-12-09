@@ -21,7 +21,8 @@ const here = () => (typeof location === 'undefined' ? '' : location.href);
 let lastHref = here();
 export function __resetPageHeaderFocus() { lastHref = here(); }
 
-export function PageHeader({ title, eyebrow, desc, actions, status, domain }) {
+// mark: رمز علامة فرعية صغير قبل العنوان (زخرفي aria-hidden)، ولا يدخل عنوان المستند
+export function PageHeader({ title, eyebrow, desc, actions, status, domain, mark }) {
   const h1 = useRef(null);
   useEffect(() => {
     const h = here();
@@ -38,7 +39,7 @@ export function PageHeader({ title, eyebrow, desc, actions, status, domain }) {
     <header className="page-header">
       <div className="page-header-left">
         {eyebrow && <div className="page-eyebrow">{eyebrow}</div>}
-        <h1 className="page-title" tabIndex={-1} ref={h1}>{title}</h1>
+        <h1 className="page-title" tabIndex={-1} ref={h1}>{mark}{title}</h1>
         {desc && <div className="page-title-ar" title={typeof desc === 'string' ? desc : undefined}>{desc}</div>}
       </div>
       {status && <span className="la-chip page-status">{status}</span>}

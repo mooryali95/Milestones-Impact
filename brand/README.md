@@ -4,6 +4,7 @@
 
 ## من يستعمله
 - **تطبيق القادة** (`leaders-app/src/BrandMark.jsx`) يستورد ملفات `sub-brands/pm-leaders/svg/` مباشرة عند البناء، بلا نسخ: الشعار الأفقي في شاشة الدخول والرمز في الترويسة.
+- **منصة مصفوفة التأثير** ولوحة الإدارة (`shared/brand/ImpactMatrixMark.jsx`) تستوردان ملفات `sub-brands/impact-matrix/svg/` بالطريقة نفسها، وأيقونات `public/` في جذر المستودع مولدة من `sub-brands/impact-matrix/icon/`.
 - أيقونات `leaders-app/public/` ملفات لا بد أن تكون في `public/`، فهي مولدة من هنا لا مرسومة يدويًا. عند تغيير الأيقونة يُعاد توليدها:
   `convert icon/app-icon-1024.png -resize 180x180 -strip apple-touch-icon.png` (و`192` و`512`؛ و`icon-maskable-512.png` نسخة `512` لأن الرمز داخل المنطقة الآمنة 80%).
   `favicon.svg` هناك هو المعيَّن الذهبي وحده من `svg/pm-leaders-symbol-*.svg` (تبسيط معتمد من المالك لمقاس 16 بكسل).
@@ -55,7 +56,7 @@
 
 # Brand folder — English
 
-A single reusable reference for the Milestone Impact identity and its sub-brands. The leaders app imports `sub-brands/pm-leaders/svg/` directly at build time (`leaders-app/src/BrandMark.jsx`); its `public/` icons are generated from `sub-brands/pm-leaders/icon/` (see the Arabic section for the commands; the favicon is the single gold diamond, owner-approved for 16px).
+A single reusable reference for the Milestone Impact identity and its sub-brands. The leaders app imports `sub-brands/pm-leaders/svg/` directly at build time (`leaders-app/src/BrandMark.jsx`); its `public/` icons are generated from `sub-brands/pm-leaders/icon/` (see the Arabic section for the commands; the favicon is the single gold diamond, owner-approved for 16px). The Impact Matrix app and the admin matrix section import `sub-brands/impact-matrix/svg/` the same way (`shared/brand/ImpactMatrixMark.jsx`); the root `public/` icons are generated from `sub-brands/impact-matrix/icon/`.
 
 ## Contents
 - `identity/rules.md` — full rules. `tokens/brand.json` — single source of values; `tokens/brand.css` — `--brand-*` variables mirroring it.

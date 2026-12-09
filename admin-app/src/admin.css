@@ -530,6 +530,9 @@ a { text-decoration: none; color: inherit; }
   line-height: 1.2;
   white-space: nowrap;
 }
+/* رمز العلامة الفرعية قبل العنوان (مصفوفة التأثير): صغير بقدر سطر العنوان، من brand/ بألوانه */
+.page-title:has(.mx-symbol) { display: inline-flex; align-items: center; gap: 8px; }
+.page-title .mx-symbol svg { display: block; width: 20px; height: 20px; }
 .page-title-ar {
   font-size: 0.78rem;
   color: var(--ink-muted);
