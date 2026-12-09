@@ -22,7 +22,7 @@ import { unseenNew } from './track-history.ts';
 import {
   APPROVAL_POINTS, bindAnswers, canWithdraw, charterBinds, canSubmit, submitTasks, closingAr, closingExcluded, closingLock, closingOpened, closingState, cardGate, cardBoundChapters, cardWaitLineAr, cardPendingNote, CARD_PENDING_MAIL_AR, capstoneChecks, capstoneModels, CHARTER_KEY, cardTeamActionOpen, cleanRubric, decisionState, costSummary, docLevelsFor, MAX_REVISIONS, READY_MIN, returnKind,
   capstoneDone, capstoneListRows, capstoneState, chapterLevel, levelsView, dateAr, withoutReviewLevels, CHAPTER_STANDING_AR, chapterFlags, CLOSING_CHAPTERS, isClosingChapter, displayJoins, LIVE_READINESS, modelFields, readiness, RUBRIC, AUTHENTICITY_AR, rubricFor, DOC_SCALE_ID, rubricScore, RUBRIC_LEVEL_NAMES_AR, SCOPE_TITLES, sectionState, STATUS_TITLES, trackProject, sponsorEmailFrom, SPONSOR_LINK_EXPIRED_AR, ADVISOR_APPROVAL_AR, SPONSOR_LINK_APPROVED_AR, sponsorReminderDue, sponsorState, sponsorWarnings, SLA_MAX_DAYS } from './capstone.js';
-import { docExportGuard, EXPORT_GUARD_AR, exportContent, exportScope } from './export-plan.js';
+import { CLEAN_FORMATS, docExportGuard, EXPORT_GUARD_AR, exportContent, exportScope } from './export-plan.js';
 import { APPROVAL_SLA_AR, CAPSTONE_WITHDRAW_AR, DECIDER_AR, DOC_TERMS_AR, DOC_VERIFY_AR, doerAr, doerKind } from './labels.js';
 import { GATE_ACTIONS, gateDecisions } from './closure.js';
 import { APPROVAL_ROLES, capstonePath, finalScoreView, PATH_ACTIONS, returnsLeft } from './capstone-path.js';
@@ -1697,8 +1697,10 @@ export async function adminDocExport(a: Admin, b: Body) {
     const s = await storedTemplate();
     if (s && bundleMismatch(s.template, b)) throw new Fail(BUNDLE_AR.changed, 409, 'template_changed');
   }
+  // النسخة في السطر: نظيفة بالعلم القائم (قائمة الصف) أو بصيغة نظيفة (نسخة المالك والنسخة بلا علامات)، وإلا مختومة
+  const copy = clean || CLEAN_FORMATS.includes(g.format as string) ? 'clean' : 'stamped';
   await audit('admin', a.email, 'admin.docExport', 'capstones', p.id, null, {
-    preset, options, fingerprint: fp, status, copy: clean ? 'clean' : 'stamped', ...(g.format ? { format: g.format, scope: exportScope(b.scope), content: exportContent(b.content) } : {}),
+    preset, options, fingerprint: fp, status, copy, ...(g.format ? { format: g.format, scope: exportScope(b.scope), content: exportContent(b.content) } : {}),
   });
   return { success: true, doc: document, fingerprint: fp, stage, clean, pdf: await pdfTicket(`admin-${a.id || 'owner'}`, fp).catch(() => null) };
 }
