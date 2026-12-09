@@ -64,7 +64,8 @@ import { MIN_COHORT } from '../../supabase/functions/leaders-api/logic.js';
 it('لوحة الجهة: المبادرات المعتمدة وحدها، ولا مقارنة أثر دون الحد الأدنى', () => {
   const src = readFileSync(join(__dirname, '../../supabase/functions/leaders-api/coordinator.ts'), 'utf8');
   // الأجزاء متوازية (8.1): المبادرات تُجلب مع الملخص، والمعتمدة وحدها تُعرض
-  expect(src).toContain('Promise.all([dashboardFor(c), impactFor(c), vis.coord_initiatives ? initiativesFor(c.organization_id) : Promise.resolve([])])');
+  expect(src).toContain('Promise.all([dashboardFor(c), impactFor(c), orgInitiativesFor(c, vis)])');
+  expect(src).toContain('const inits = ini.list;');
   // وبإذن «المبادرات» الفردي كل الحالات (قرار المالك 2026-12-02)، والأثر من المعتمدة وحدها
   expect(src).toContain('const allStates = coordSeesAllStates(coordPermissions(c.permissions, c.template));');
   expect(src).toMatch(/r\.initiatives = inits\.filter\(\(x: any\) => allStates \|\| x\.status === 'approved'\)/);
