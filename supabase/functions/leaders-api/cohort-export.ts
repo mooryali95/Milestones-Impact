@@ -10,7 +10,7 @@ import { requireVisible, visibilityOfOrg } from './visibility.ts';
 import { coordPermissions, coordSeesAllStates } from './logic.js';
 import { exportCounts, exportInclude, exportRows, skippedRows, volumesOf, withoutContact } from './cohort-export.js';
 import { exportContent, exportFormat, resolveScope, splitEligible } from './export-plan.js';
-import { listed } from './counting.ts';
+import { isMerged, isOrgVisible, listed } from './counting.ts';
 import type { Admin } from './admin.ts';
 import { orgShared } from './org-share.js';
 import { passTallyAr } from './pass.js';
@@ -52,7 +52,7 @@ function skippedAll(who: Actor, data: any, orgId: string | null, rows: any[], te
 async function load(ids: string[], _include = 'approved') {
   if (!ids.length) return { people: [], capstones: [], charters: [] };
   const [people, capstones, charters] = await Promise.all([
-    // counting-exempt: معرّفات أعضاء الدفعة من cohortMemberIds (listed) فالعد مطبق قبلها
+    // counting-exempt: معرّفات أعضاء الدفعة من cohortMemberIds أو orgMembers (isOrgVisible) فالعد مطبق قبلها
     allFor(ids, () => db.from('participants').select('id, full_name, organization_id, organization_name, org_share_consented_at').order('id'), 'id'),
     // كل الحالات عمدًا ولو كان include=approved: العد المسبق (counts) وقائمة skipped يحتاجان غير المعتمدة، والترشيح بالقائمة البيضاء في exportRows
     allFor(ids, () => db.from('capstones').select('participant_id, status, readiness, score, approved_at, sponsor_name').order('participant_id')),
@@ -65,10 +65,12 @@ async function load(ids: string[], _include = 'approved') {
 async function orgMembers(orgId: string) {
   const { data: org } = await db.from('organizations').select('id, name').eq('id', orgId).maybeSingle();
   if (!org) return null;
-  const people = await all((f: number, t: number) => listed(db.from('participants').select('id, is_test, full_name').eq('organization_id', orgId)).order('id').range(f, t));
-  // حسابات الاختبار تُسمّى في الاستثناء (testsSkipped) ولا تدخل، فيطابق مجتمع التصدير قائمة المبادرات التي تعرضها
-  const tests = people.filter((p: any) => p.is_test).map((p: any) => ({ id: p.id as string, full_name: p.full_name || null, organization_id: orgId }));
-  return { org, ids: people.filter((p: any) => !p.is_test).map((p: any) => p.id as string), tests };
+  const people = await all((f: number, t: number) => listed(db.from('participants').select('id, is_test, full_name, merged_into').eq('organization_id', orgId)).order('id').range(f, t));
+  // الأعضاء بقاعدة الجهة (isOrgVisible): لا اختبار ولا حساب مدموج في غيره، فلا يُعدّ الشخص مرتين ولا تظهر وثيقة مكرره ثانية
+  // حسابات الاختبار تُسمّى في الاستثناء (testsSkipped) ولا تدخل، فيطابق مجتمع التصدير قائمة المبادرات التي تعرضها.
+  // والمدموجة عدد بلا أسماء (merged)
+  const tests = people.filter((p: any) => p.is_test && !isMerged(p)).map((p: any) => ({ id: p.id as string, full_name: p.full_name || null, organization_id: orgId }));
+  return { org, ids: people.filter((p: any) => isOrgVisible(p)).map((p: any) => p.id as string), tests, merged: people.filter((p: any) => isMerged(p)).length };
 }
 
 // المنسق كالمصدّر الموحد (participants-export.js): المستوى وحده بصلاحية المستويات وموافقة المشارك، ولا درجة رقمية أبدًا. والمدير كما هو
@@ -88,13 +90,13 @@ const tallies = (deps: any, data: any, orgId: string | null) => {
 // سطر cohort_export لأنه لا تصدير. الصفوف والسطر بطلب التصدير نفسه عند ضغط «تصدير». العد من exportRows وexportCounts نفسيهما
 // ومع format (نافذة التصدير الموحدة) تُطبق أهلية الصيغة هنا (splitEligible نفسها في الواجهة)، فيُعدّ غير المعتمد مستثنى بسببه
 // في الصيغة المعتمدة. ومع content يُعدّ مجتمع ذلك المحتوى
-function countOnly(who: Actor, b: Body, data: any, orgId: string | null, include: string, head: Record<string, unknown>, tests: any[] = []) {
+function countOnly(who: Actor, b: Body, data: any, orgId: string | null, include: string, head: Record<string, unknown>, tests: any[] = [], merged = 0) {
   const content = contentOf(b);
   const all = exportRows({ ...data, orgId, include, pass: {}, content });
   const fmt = b.format != null && exportFormat(b.format) !== 'excel' ? splitEligible(all, exportFormat(b.format)) : { ok: all, skipped: [] };
   const skipped = skippedAll(who, data, orgId, all, tests);
   const list = [...skipped, ...skippedFor(who, fmt.skipped)];
-  return { success: true, ...head, include, content, count_only: true, skipped: list, counts: exportCounts(fmt.ok, list) };
+  return { success: true, ...head, include, content, count_only: true, skipped: list, counts: { ...exportCounts(fmt.ok, list), merged } };
 }
 
 const DEPS = { members: cohortMemberIds, orgMembers, load, audit, passTallies };
@@ -108,7 +110,7 @@ export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
   const orgId = who.kind === 'coordinator' ? String(who.orgId) : null;
   const include = includeFor(who, b);
   const data = await deps.load(m.ids, include);
-  if (b.count_only === true) return countOnly(who, b, data, orgId, include, { cohort: { id: m.cohort.id, name: m.cohort.name || null } }, m.tests);
+  if (b.count_only === true) return countOnly(who, b, data, orgId, include, { cohort: { id: m.cohort.id, name: m.cohort.name || null } }, m.tests, m.merged || 0);
   const content = contentOf(b);
   // D18 كما في orgDoc: الجاهزية والدرجة للمنسق بصلاحية المستويات وموافقة المشارك معًا، والمدير يراها دائمًا
   const consented = new Set((data.people || []).filter((p: any) => orgShared(p)).map((p: any) => p.id));
@@ -117,7 +119,7 @@ export async function cohortExport(who: Actor, b: Body, deps: any = DEPS) {
     coordCells(who, consented, r));
   const volumes = volumesOf(rows);
   const skipped = skippedAll(who, data, orgId, rows, m.tests);
-  const counts = exportCounts(rows, skipped);
+  const counts = { ...exportCounts(rows, skipped), merged: m.merged || 0 };
   await deps.audit(who.kind, who.actor, 'cohort_export', 'cohorts', m.cohort.id, null, {
     count: rows.length, scope: orgId ? 'organization' : 'cohort', organization_id: orgId, volumes: volumes.length, version: 'institutional', include,
     approved: counts.approved, preview: counts.preview, ...(b.format != null ? { format: exportFormat(b.format) } : {}), ...(b.content != null ? { content } : {}),
@@ -148,14 +150,14 @@ async function orgExport(who: Actor, b: Body, deps: any) {
   if (!m) throw new Fail('الجهة غير موجودة', 404);
   const include = includeFor(who, b);
   const data = await deps.load(m.ids, include);
-  if (b.count_only === true) return countOnly(who, b, data, s.id, include, { cohort: null, organization: { id: m.org.id, name: m.org.name || null } }, m.tests);
+  if (b.count_only === true) return countOnly(who, b, data, s.id, include, { cohort: null, organization: { id: m.org.id, name: m.org.name || null } }, m.tests, m.merged || 0);
   const content = contentOf(b);
   const consented = new Set((data.people || []).filter((p: any) => orgShared(p)).map((p: any) => p.id));
   const rows = withoutContact(exportRows({ ...data, orgId: s.id, include, content, pass: await tallies(deps, data, s.id) })).map((r: any) =>
     coordCells(who, consented, r));
   const volumes = volumesOf(rows);
   const skipped = skippedAll(who, data, s.id, rows, m.tests);
-  const counts = exportCounts(rows, skipped);
+  const counts = { ...exportCounts(rows, skipped), merged: m.merged || 0 };
   await deps.audit(who.kind, who.actor, 'cohort_export', 'organizations', s.id, null, {
     count: rows.length, scope: 'organization', organization_id: s.id, volumes: volumes.length, version: 'institutional', include,
     approved: counts.approved, preview: counts.preview, ...(b.format != null ? { format: exportFormat(b.format) } : {}), ...(b.content != null ? { content } : {}),

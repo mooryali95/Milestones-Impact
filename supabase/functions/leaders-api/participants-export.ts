@@ -7,7 +7,7 @@
 // لا يُخزَّن الملف على الخادم: الرد صفوف، والمتصفح يبني الملف.
 import { all, allFor, audit, db, Fail } from './core.ts';
 import { cohortMemberIds } from './programs.ts';
-import { isListed, listed } from './counting.ts';
+import { isListed, isMerged, listed } from './counting.ts';
 import { coordPermissions, pickCohort } from './logic.js';
 import { stageNow } from './journey-map.js';
 import { advisorSeesInitiatives, attendanceOf, deniedAll, statusOverMessage, exportColumns, exportFormatOf, exportPolicy, exportRows, needs, pickGroups, PEXPORT_STATUS_CONCURRENCY, PEXPORT_STATUS_MAX, readScope } from './participants-export.js';
@@ -16,7 +16,7 @@ import type { Admin } from './admin.ts';
 type Body = Record<string, any>;
 export type Who = { kind: 'admin' | 'coordinator' | 'advisor'; actor: string | null; role?: string; perms?: any; orgId?: string | null; expertId?: string | null; initiatives?: boolean; initiativeCohorts?: Set<string> };
 
-const COLS = 'id, full_name, job_title, email, phone, organization_id, organization_name, status, last_login_at, created_at, org_share_consented_at, is_test, is_demo';
+const COLS = 'id, full_name, job_title, email, phone, organization_id, organization_name, status, last_login_at, created_at, org_share_consented_at, is_test, is_demo, merged_into';
 
 // المشاركون المرشحون: listed (لا حساب عرض أبدًا)، بالمعرّفات أو بالجهة أو الكل
 async function people({ ids, orgId }: { ids: string[] | null; orgId: string | null }) {
@@ -172,7 +172,10 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   let ps: any[] = await deps.people({ ids: r.ids, orgId: r.orgId });
   // حساب الاختبار خارج إلا باختيار المدير الصريح، وحساب العرض خارج دائمًا (listed في القراءة، وهنا احتياطًا)
   const withTest = who.kind === 'admin' && b.with_test === true;
-  ps = ps.filter((p: any) => isListed(p) && (withTest || !p.is_test) && (!r.orgId || p.organization_id === r.orgId))
+  // والحساب المدموج في غيره (merged_into) خارج نطاق الجهة ولغير المدير (قاعدة الجهة isOrgVisible): الشخص صف واحد في تنزيل جهته.
+  // والدفعة تُحصر قبل هنا بأعضائها (cohortMemberIds) فلا مدموج فيها. وقائمة المدير الكاملة تبقيه كما في القوائم التشغيلية
+  const noMerged = who.kind !== 'admin' || !!r.orgId;
+  ps = ps.filter((p: any) => isListed(p) && (withTest || !p.is_test) && !(noMerged && isMerged(p)) && (!r.orgId || p.organization_id === r.orgId))
     .sort((a: any, c: any) => String(a.full_name || '').localeCompare(String(c.full_name || ''), 'ar'));
   // الحالة تقرأ رحلة كل مشارك: سقف للنطاق كما في رحلة الدفعة (adminCohortJourney)
   const over = (groups.includes('status') || groups.includes('initiative')) && ps.length > PEXPORT_STATUS_MAX;

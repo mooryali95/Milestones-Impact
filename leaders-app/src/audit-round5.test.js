@@ -42,7 +42,9 @@ describe('5.1 حساب الاختبار is_test: خارج الإحصاءات و�
     // القاعدة في counting.ts (تصور الحساب التجريبي 2026-11-19)، وforStats اسمها القديم في admin.ts
     expect(read('supabase/functions/leaders-api/counting.ts')).toContain("export const counted = (q: any, col = '') => q.eq(at(col, 'is_demo'), false).eq(at(col, 'is_test'), false);");
     expect(a).toContain('export const forStats = (q: any) => counted(q);');
-    expect(a).toContain('const orgFilter = (q: any, org: unknown) => scopeOrg(forStats(q), org);');
+    // orgVisible = counted (forStats) بلا الحساب المدموج (merged_into)، فالاختبار يبقى خارج الإحصاءات كما كان
+    expect(a).toContain('const orgFilter = (q: any, org: unknown) => scopeOrg(orgVisible(q), org);');
+    expect(a).toContain('export const forStats = (q: any) => counted(q);');
     // النظرة العامة وصفحة الجهة (ولوحة منسقها عبر orgPayload) بـ orgFilter، وقائمة المشاركين بـ listFilter
     expect(a.slice(a.indexOf('export async function overview'), a.indexOf('export async function overview') + 200)).toContain('orgFilter(');
     expect(a.slice(a.indexOf('export async function org('), a.indexOf('export async function org(') + 400)).toContain('orgFilter(');
