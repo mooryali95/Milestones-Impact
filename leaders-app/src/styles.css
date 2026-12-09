@@ -169,8 +169,6 @@ textarea.input { min-height: 96px; resize: vertical; }
 .signin-brand { height: 44px; margin-bottom: 18px; }
 .signin-brand > span { height: 100%; }
 /* «من Milestone Impact»: توقيع العلامة الأم صغيرًا أسفل البطاقة */
-.signin-by { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: var(--fs-sm); margin-top: 4px; }
-.signin-by img { height: 22px; width: auto; display: block; }
 /* رمز العلامة قبل اسم اللوحة في الترويسة */
 .topbar .tag { display: inline-flex; align-items: center; gap: 8px; }
 .topbar .pm-symbol svg { display: block; height: 22px; width: auto; }

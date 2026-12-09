@@ -14,7 +14,6 @@ import RoleChoice from '../RoleChoice.jsx';
 import OtherDoors from '../Doors.jsx';
 import GoogleButton, { firstNameOf } from '../GoogleButton.jsx';
 import logo from '../milestone-impact-inverted.svg';
-import masterLogo from '../milestone-impact.svg';
 import { PmLeadersLogo } from '../BrandMark.jsx';
 import IntroVideo from '../IntroVideo.jsx';
 import { LEGAL_PATH } from '../../../supabase/functions/leaders-api/labels.js';
@@ -281,7 +280,6 @@ export default function SignIn({ onSignedIn, initialError, pendingLink, initialE
         </>}
         {!roles && step === 'email' && <OtherDoors here="participant" />}
         {/* العلامة الأم توقيعًا صغيرًا أسفل البطاقة: البرنامج من Milestone Impact */}
-        {!roles && step === 'email' && <p className="signin-by"><span>من</span><img className="pm-logo-on-light" src={masterLogo} alt="Milestone Impact" /><img className="pm-logo-on-dark" src={logo} alt="Milestone Impact" /></p>}
       </div>
     </div>
   );
