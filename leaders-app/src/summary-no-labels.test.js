@@ -85,3 +85,18 @@ describe('ترتيب الأسباب', () => {
     expect(reasonOf('textarea', 'الهدف:')).toBe('too_short');
   });
 });
+
+describe('charterFromDiscovery: بطاقة بلا حقل beneficiaries', () => {
+  it('يبقى المستفيدون في المشكلة جملة بلا عنوان، ولا يُكتب حقل غير موجود', async () => {
+    const { charterFromDiscovery } = await import('./guide.js');
+    const out = charterFromDiscovery('beginner', { idea: 'فكرة', answers: { who: 'ألف موظف', size: 'سجل الطلبات' } }, {}, [{ key: 'title' }, { key: 'problem' }]);
+    expect(out.problem).toBe('فكرة. ويتأثر بها ألف موظف. ويُعرف حجمها من سجل الطلبات.');
+    expect(out.beneficiaries).toBeUndefined();
+    expect(out.problem).not.toMatch(/المستفيدون|حجمها:/);
+  });
+  it('ومع حقل beneficiaries يذهب إليه', async () => {
+    const { charterFromDiscovery } = await import('./guide.js');
+    const out = charterFromDiscovery('beginner', { idea: 'فكرة', answers: { who: 'ألف موظف' } }, {}, [{ key: 'problem' }, { key: 'beneficiaries' }]);
+    expect([out.problem, out.beneficiaries]).toEqual(['فكرة.', 'ألف موظف']);
+  });
+});
