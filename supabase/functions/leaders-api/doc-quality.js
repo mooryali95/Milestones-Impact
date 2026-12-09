@@ -221,8 +221,9 @@ export function reasonOf(field, value) {
   }
   if (!/[ء-يa-z]/i.test(squash(s)) && dateLike(s) && !validDate(s) && !validNumber(s)) return 'bad_date';
   if (isGibberish(s)) return 'gibberish';
-  if (isTemplateEcho(s)) return 'template_echo';
+  // too_short قبل صدى القالب: سبب صلب لا يُليَّن بأن النص القصير عنوان بلا مضمون
   if (k === 'textarea' && !meaningful(s, TEXTAREA_MIN)) return 'too_short';
+  if (isTemplateEcho(s)) return 'template_echo';
   return null;
 }
 

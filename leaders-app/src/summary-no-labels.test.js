@@ -79,3 +79,9 @@ describe('template_echo', () => {
     expect(c.doc.sections[0].fields[0].value).toEqual([['استبانة', real2]]);
   });
 });
+
+describe('ترتيب الأسباب', () => {
+  it('نص قصير هو عنوان وحده يبقى too_short (صلبًا) لا template_echo', () => {
+    expect(reasonOf('textarea', 'الهدف:')).toBe('too_short');
+  });
+});
