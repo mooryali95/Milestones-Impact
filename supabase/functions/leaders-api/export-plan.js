@@ -144,7 +144,7 @@ export function uniqueNames(names = []) {
 }
 
 export const EXPORT_GUARD_AR = Object.freeze({
-  forbidden: 'هذه الصيغة للمدير والمالك وحدهما',
+  forbidden: 'هذه النسخة للمدير والمالك وحدهما',
   not_approved: 'الصيغة المعتمدة للوثائق المعتمدة وحدها',
   bad_format: 'هذه الصيغة لا تُطلب لوثيقة واحدة',
   missing: 'حدد نطاق التصدير',
@@ -154,6 +154,9 @@ export const EXPORT_GUARD_AR = Object.freeze({
  * ومعه تُحسم الصلاحية والأهلية هنا ويُكتب format في سطر التدقيق. يعيد { format } أو { error, format }
  */
 export function docExportGuard(who, b = {}, status = 'draft') {
+  // النسخة النظيفة بالعلم القائم (clean: true، قائمة الصف ولوح الوثيقة النهائية) بصلاحية نسخة المالك نفسها للإدارة
+  // (قرار المالك 2026-12-09): المدير القارئ لا ينزّلها بلا format كما لا ينزّل نسخة المالك. المنسق يحكمه إذن clean_download
+  if (b.clean === true && who?.kind === 'admin' && !isPrivileged(who)) return { error: 'forbidden', format: b.format == null ? null : exportFormat(b.format) };
   if (b.format == null) return { format: null };
   const format = exportFormat(b.format);
   if (format === 'excel' || !EXPORT_FORMATS.includes(b.format)) return { error: 'bad_format', format };

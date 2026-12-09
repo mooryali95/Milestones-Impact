@@ -15,7 +15,8 @@ import { CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, decidedByAr, D
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
 import { CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, GROUP_AR, GROUP_KEYS, NO_REVIEWER_PRESET, OVER_SLA_AR, READY_AR, viewCounts, viewQuery, WAITED_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import StageBoard from './StageBoard.jsx';
-import { INITIATIVE_STAGE_LABEL } from '../../../supabase/functions/leaders-api/capstone-stage.js';
+import { INITIATIVE_STAGE_LABEL, initiativeStageLabel } from '../../../supabase/functions/leaders-api/capstone-stage.js';
+import { docCompleteness, fullyComplete, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 // حالة الفصل في صفحة الوثيقة بصيغة الفريق المحايدة (المرحلة 4 من تقرير خبراء الوثيقة): لا «رحلتك» بلسان المشارك في شاشة
 // الإدارة. التقديم محتسب للقائد، والإعادة بفعل الفصل المذكر نفسه (يحتاج تعديلًا) لا اسم حالة الوثيقة المؤنث
 export const SECTION_STATUS_AR = { ...SUBMISSION_STATUS_ADMIN, submitted: SUBMISSION_STATUS_STAFF_AR.submitted, reviewed: SUBMISSION_STATUS.reviewed };
@@ -32,7 +33,7 @@ import QueueNav, { useQueueKeys } from '../QueueNav.jsx';
 import InitiativeStepper from '../InitiativeStepper.jsx';
 import BulkBar from '../BulkBar.jsx';
 import PanelBar from './PanelBar.jsx';
-import { countAr, fmtPct, METRIC_TIP_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { COMPLETENESS_AR, countAr, fmtPct, FULLY_COMPLETE_AR, METRIC_TIP_AR, READINESS_AR, READINESS_AT_SUBMIT_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { DECISION_FORM_AR } from '../../../supabase/functions/leaders-api/decision-form.js';
 import FieldDiff from '../../../shared/ui/FieldDiff.jsx';
 import { FIELD_DIFF_AR } from '../../../supabase/functions/leaders-api/word-diff.js';
@@ -147,7 +148,8 @@ export async function openDoc(doc, toast, kind = 'working', onBlocked = null, op
 const EXPORT_SWITCHES = [['decision', 'صفحة القرار'], ['annex', 'ملحق المراجع'], ['appendix', 'ملحق ما ينقص'], ['qr', 'رمز التحقق']];
 // qr: حالة الرمز من الخادم (qrStateFor): { qr, available, reason }. المفتاح يُفعَّل للمعتمدة ذات البصمة المجمّدة غير المحجوبة وحدها،
 // وسبب تعطيله سطر ظاهر تحته قبل التحميل (DOC_QR_EXPORT_AR)، لا تلميح title
-export function FinalDocExport({ participantId, approved = false, qr = null }) {
+// canWrite: النسخة النظيفة بصلاحية نسخة المالك (قرار المالك 2026-12-09): المدير القارئ لا يرى مفتاحها، والخادم يرفضها له (docExportGuard)
+export function FinalDocExport({ participantId, approved = false, qr = null, canWrite = false }) {
   const available = approved && !!qr?.available;
   const canQr = available && qr?.qr !== false;
   const reason = qr?.reason || (!approved ? 'draft' : !available ? 'unissued' : canQr ? null : 'withheld');
@@ -180,10 +182,11 @@ export function FinalDocExport({ participantId, approved = false, qr = null }) {
     const win = ios ? window.open('', '_blank') : null;
     setBusy('لحظة…');
     try {
-      const r = await L('admin.doc-export', { participant_id: participantId, preset, options, clean });
+      const r = await L('admin.doc-export', { participant_id: participantId, preset, options, clean: canWrite && clean });
       if (!r.success) { win?.close(); setBusy(''); return toast(r.message); }
       const [{ finalDocument }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
-      const out = stampByStage(finalDocument(r.doc, clean ? { ...options, qr: false } : options), r.stage, { clean });
+      const asClean = canWrite && clean;
+      const out = stampByStage(finalDocument(r.doc, asClean ? { ...options, qr: false } : options), r.stage, { clean: asClean });
       const how = await downloadBest(out.meta, out.body, { server: r.pdf, onProgress: setBusy, win });
       setOpen(false);
       toast(downloadDoneAr(how, !!r.pdf, ios));
@@ -209,7 +212,7 @@ export function FinalDocExport({ participantId, approved = false, qr = null }) {
               <label key={k} className="row"><input type="checkbox" role="switch" aria-describedby={k === 'qr' && reason ? `cps-qr-why-${participantId}` : undefined} disabled={!options || (k === 'qr' && !canQr)} checked={k === 'qr' ? canQr && !!options?.qr : !!options?.[k]} onChange={(e) => setOpts((o) => ({ ...(o || {}), [k]: e.target.checked }))} /> {t}</label>
             ))}
           </div>
-          <label className="row"><input type="checkbox" role="switch" checked={clean} onChange={(e) => setClean(e.target.checked)} data-testid="cps-clean" /> نسخة نظيفة بلا ختم ولا رمز تحقق</label>
+          {canWrite && <label className="row"><input type="checkbox" role="switch" checked={clean} onChange={(e) => setClean(e.target.checked)} data-testid="cps-clean" /> نسخة نظيفة بلا ختم ولا رمز تحقق</label>}
           {options && reason && <p className="la-muted small" id={`cps-qr-why-${participantId}`}>{DOC_QR_EXPORT_AR[reason]}</p>}
           {options && <p className="la-muted small" aria-live="polite">{mod.exportSummary(options, { approved, available })}</p>}
           <div className="la-row">
@@ -785,6 +788,8 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
   const m = d.doc.meta;
   const c = d.capstone;
   const lead = d.leader;
+  // الاكتمال (docCompleteness) من فصول الوثيقة نفسها التي يعرضها الخط، و«مكتملة» للمعتمدة المكتملة (قرار المالك 2026-12-09)
+  const comp = docCompleteness(d.sections, { status: c?.status });
   return (
     <div className="cps">
       <QueueNav pos={queue.pos} onBack={onBack} onNav={go} allLabel={ctxKey == null ? '→ كل المبادرات' : '→ القائمة'} aria="التنقل بين مبادرات القائمة"
@@ -804,7 +809,10 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
           <h2 ref={headRef} tabIndex={-1}>{m.initiative || <Untitled name={m.participant?.name} />}</h2>
           <div className="la-row">
             <CapChip status={c.status} />
-            <span className="la-chip" title={METRIC_TIP_AR.readiness(d.ready_min)} data-testid="cap-ready">الجاهزية {fmtPct(d.readiness)}</span>
+            {c.status === 'approved' && fullyComplete(c.status, comp) && <span className="la-chip ok" data-testid="cap-complete">{FULLY_COMPLETE_AR}</span>}
+            {/* جاهزية التقديم بوابة ما قبل القرار: بعده قيمتها المحفوظة «عند التقديم» لا رقم حي (readinessShown، كالجهة والمشارك) */}
+            <span className="la-chip" title={METRIC_TIP_AR.readiness(d.ready_min)} data-testid="cap-ready">{READINESS_AR} {fmtPct(d.readiness)}{!readinessShown(c.status) && <small> {READINESS_AT_SUBMIT_AR}</small>}</span>
+            {comp.total > 0 && <span className="la-chip" title={METRIC_TIP_AR.completeness} data-testid="cap-completeness">{COMPLETENESS_AR} {comp.done} من {comp.total}</span>}
             {c.revisions > 0 && <span className="la-chip">تحسين {c.revisions}</span>}
             {d.returns_left && <span className="la-chip" data-testid="cap-returns-left">{returnsLeftAr(d.returns_left)}</span>}
             {c.score != null && <span className="la-chip ok">المعيار {c.score} من 100</span>}
@@ -815,7 +823,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
           <details className="cps-dl" data-testid="cps-download">
             <summary className="btn-sm">تنزيل ▾</summary>
             <div className="la-row cps-dl-menu">
-              <FinalDocExport participantId={id} approved={c.status === 'approved'} qr={d.qr_state} />
+              <FinalDocExport participantId={id} approved={c.status === 'approved'} qr={d.qr_state} canWrite={canWrite} />
               <InitiativeExport id={id} d={d} canWrite={canWrite} />
               <button className="btn-sm ghost" onClick={() => openDoc(d.doc, toast, 'working', null, undefined, d.pdf)}>ملف العمل الكامل</button>
               <button className="btn-sm ghost" onClick={() => openDoc(d.doc, toast, 'institutional', setBlocked, undefined, d.pdf)}>الوثيقة المؤسسية</button>
@@ -931,12 +939,15 @@ export function capEmpty(state, total) {
 const CAP_COLS = [
   { key: 'name', label: 'المبادرة', width: 34, get: (x) => x.initiative }, { key: 'lead', label: 'القائد', width: 26, get: (x) => x.full_name },
   { key: 'org', label: 'الجهة', width: 24, get: (x) => x.organization }, { key: 'scope', label: 'النوع', width: 10, get: (x) => SCOPE[x.scope] },
-  { key: 'status', label: 'الحالة', width: 18, get: (x) => STATUS[x.status] }, { key: 'sponsor', label: 'الراعي', width: 16, get: (x) => SPONSOR[x.sponsor_state] },
+  { key: 'status', label: 'الحالة', width: 18, get: (x) => STATUS[x.status] }, { key: 'complete', label: FULLY_COMPLETE_AR, width: 10, get: (x) => (x.status === 'approved' ? (x.fully_complete ? 'نعم' : 'لا') : '') },
+  { key: 'sponsor', label: 'الراعي', width: 16, get: (x) => SPONSOR[x.sponsor_state] },
   { key: 'reviewer', label: 'المقرِّر', width: 22, get: (x) => reviewerAr(x.reviewer) },
   { key: 'decided', label: 'من قرر', width: 18, get: (x) => (x.decided_by ? decidedByAr(x.decided_by, { returned: x.status === 'returned', obj: 'ها' }) : '') },
-  { key: 'ready', label: 'الجاهزية %', width: 12, get: (x) => x.readiness }, { key: 'score', label: 'المعيار', width: 10, get: (x) => x.score },
+  // جاهزية التقديم (بعد القرار قيمتها عند التقديم) والاكتمال محوران منفصلان (قرار المالك 2026-12-09)
+  { key: 'ready', label: `${READINESS_AR} %`, width: 14, get: (x) => x.readiness }, { key: 'completeness', label: `${COMPLETENESS_AR} %`, width: 10, get: (x) => x.completeness?.pct ?? null },
+  { key: 'score', label: 'المعيار', width: 10, get: (x) => x.score },
   { key: 'health', label: 'صحة التنفيذ', width: 16, get: (x) => x.tracking?.health_title }, { key: 'at', label: 'قُدّمت', width: 16, get: (x) => date(x.submitted_at) },
-  { key: 'stage', label: 'المرحلة', width: 16, get: (x) => INITIATIVE_STAGE_LABEL[x.initiative_stage] || '' }, { key: 'waited', label: 'ينتظر (يوم)', width: 10, get: (x) => x.waited_days },
+  { key: 'stage', label: 'المرحلة', width: 22, get: (x) => initiativeStageLabel(x.initiative_stage, x.card_state) }, { key: 'waited', label: 'ينتظر (يوم)', width: 10, get: (x) => x.waited_days },
   { key: 'waiting', label: 'ينتظر', width: 22, get: (x) => (x.waiting ? `${waitingAr(x.waiting)}${x.waiting.over ? ` (${OVER_SLA_AR})` : ''}` : '') },
   { key: 'decider', label: 'قرره', width: 24, get: (x) => deciderAr(x) },
   // البريد من تنزيل الخادم للإدارة الكاتبة وحدها (contactFor)، ولا يُختار افتراضيًا
@@ -949,7 +960,8 @@ const CAP_TABLE = [
   { key: 'org', label: 'الجهة', sort: true, cell: (x) => x.organization || <Missing reason={CAP_MISSING.org} /> },
   { key: 'scope', label: 'النوع', sort: true, fold: true, get: (x) => SCOPE[x.scope], cell: (x) => SCOPE[x.scope] || <Missing reason={CAP_MISSING.scope} /> },
   { key: 'status', label: 'الحالة', sort: true, cell: (x) => (<>
-    {['not_started', 'card'].includes(x.initiative_stage) ? <span className="la-muted" data-stage={x.initiative_stage}>{INITIATIVE_STAGE_LABEL[x.initiative_stage]}</span> : <CapChip status={x.status} />}
+    {['not_started', 'card'].includes(x.initiative_stage) ? <span className="la-muted" data-stage={x.initiative_stage} data-card={x.card_state || undefined}>{initiativeStageLabel(x.initiative_stage, x.card_state)}</span> : <CapChip status={x.status} />}
+    {x.status === 'approved' && x.fully_complete && <> <span className="la-chip ok" data-testid="cap-row-complete">{FULLY_COMPLETE_AR}</span></>}
     {x.sponsor_state && x.status === 'accepted' ? (x.sponsor_state === 'expired' ? <> <SponsorChip state={x.sponsor_state} /></> : <small className="la-muted"> {SPONSOR[x.sponsor_state]}</small>) : null}
     {x.tracking && <> <HealthChip t={x.tracking} /></>}
     {x.mail_skipped && <> <span className="la-chip bad" data-testid="cap-mail-skipped" title="تعذّر إرسال إشعار التقديم إلى مراجع">لم يصل الإشعار</span></>}
@@ -959,7 +971,10 @@ const CAP_TABLE = [
   // «قرره» (قرار المالك 2026-11-30، والاسم في المرحلة 4): آخر قبول أو إعادة بصفة فاعله، «الإدارة» صراحة حين قررت،
   // و«المستشار: فلان» باسمه من الخادم (decider_name)
   { key: 'decided', label: 'قرره', sort: true, fold: true, get: (x) => deciderAr(x), cell: (x) => deciderAr(x) || <span className="la-muted">لم يُقرر بعد</span> },
-  { key: 'ready', label: 'الجاهزية', sort: true, cell: (x) => (x.readiness != null ? fmtPct(x.readiness) : <Missing reason={CAP_MISSING.ready} />) },
+  // جاهزية التقديم: بعد القرار (مقيَّمة أو معتمدة) قيمتها المحفوظة «عند التقديم» لا رقم حي (readinessShown)
+  { key: 'ready', label: READINESS_AR, sort: true, cell: (x) => (x.readiness != null ? <>{fmtPct(x.readiness)}{!readinessShown(x.status) && <small className="la-muted" data-testid="cap-ready-at"> {READINESS_AT_SUBMIT_AR}</small>}</> : <Missing reason={CAP_MISSING.ready} />) },
+  // الاكتمال (docCompleteness): ما كُتب من بنود الوثيقة، ومعه الختاميان متى فُتحا أو اعتُمدت
+  { key: 'completeness', label: COMPLETENESS_AR, fold: true, get: (x) => x.completeness?.total || null, cell: (x) => (x.completeness?.total ? <span title={METRIC_TIP_AR.completeness}>{x.completeness.done} من {x.completeness.total}</span> : '') },
   { key: 'score', label: 'المعيار', sort: true, ssort: 'score', fold: true, get: (x) => x.score, cell: (x) => x.score ?? <Missing reason={CAP_MISSING.score} /> },
   { key: 'at', label: 'سُلّمت', sort: true, ssort: 'at', fold: true, get: (x) => x.submitted_at, cell: (x) => (x.submitted_at ? date(x.submitted_at) : <Missing reason={CAP_MISSING.at} />) },
   // منذ متى ينتظر بحسب المرحلة (waitingSince في capstone-views.js)، من الخادم وحده
@@ -970,20 +985,24 @@ const CAP_TABLE = [
   // العرض والتحميل من الصف (قرار المالك 2026-12-02): أي وثيقة بأي حالة، والتحميل بقائمة خيارات (وسم الحالة أو نظيفة، مؤسسية أو ملف العمل) ومسجل admin.docExport
   { key: 'doc', label: 'الوثيقة', cell: (x) => <RowDoc id={x.participant_id} name={x.initiative || x.full_name || ''} status={x.status} /> },
 ];
+// صلاحية الكتابة لخلايا الجدول (النسخة النظيفة في قائمة الصف بصلاحية نسخة المالك، قرار المالك 2026-12-09)
+export const CapWriteCtx = React.createContext(false);
 // خيارات «تحميل» في الصف (قرار المالك 2026-12-02): الإدارة ترى كل الحالات وتحمّل بوسم الحالة (للاطلاع) أو نسخة نظيفة بلا وسم ولا رمز،
 // من الوثيقة المؤسسية أو ملف العمل الكامل. كلها من admin.doc-export نفسه (التدقيق والحالة والتذكرة)، والفرق في القالب والغلاف وحدهما
 export const ROW_DL_KINDS = [
   { kind: 'institutional', label: 'الوثيقة المؤسسية', hint: 'نسخة الإرسال بلا ملاحق', preset: 'send', options: { annex: false, decision: false, appendix: false, qr: false } },
   { kind: 'working', label: 'ملف العمل الكامل', hint: 'بالملاحق وما ينقص', preset: 'full', options: { annex: true, decision: true, appendix: true, qr: false } },
 ];
-export const rowDlCopies = (status) => [
+// canWrite: النسخة النظيفة للمدير ذي الكتابة والمالك وحدهما، كنسخة المالك (docExportGuard يرفضها للقارئ في الخادم)
+export const rowDlCopies = (status, canWrite = true) => [
   status === 'approved'
     ? { clean: false, label: 'النسخة المعتمدة', sub: 'بختم الاعتماد' }
     : { clean: false, label: 'بوسم الحالة (للاطلاع)', sub: `يظهر عليها: ${STATUS[status] || STATUS.draft}` },
-  { clean: true, label: 'نسخة نظيفة بلا وسم', sub: 'بلا ختم ولا علامة ولا رمز تحقق' },
+  ...(canWrite ? [{ clean: true, label: 'نسخة نظيفة بلا وسم', sub: 'بلا ختم ولا علامة ولا رمز تحقق' }] : []),
 ];
 function RowDoc({ id, name, status }) {
   const { toast } = useUI();
+  const canWrite = React.useContext(CapWriteCtx);
   const [busy, setBusy] = useState('');
   const [open, setOpen] = useState(false);
   const wrap = useRef(null);
@@ -1038,7 +1057,7 @@ function RowDoc({ id, name, status }) {
     e.preventDefault();
     items[(to + items.length) % items.length].focus();
   };
-  const copies = rowDlCopies(status);
+  const copies = rowDlCopies(status, canWrite);
   // الجوال: لوح سفلي بستارة في body، فلا يقصّه الجدول المتمرر ولا عمود الوثيقة اللاصق
   const sheet = open && typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches;
   const list = open && (
@@ -1248,7 +1267,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
     onOpen(pid, qs);
   };
   return (
-    <section className="la-card">
+    <CapWriteCtx.Provider value={!!canWrite}><section className="la-card">
       <h3>وثائق المبادرات</h3>
       <p className="la-muted">فصول كل وثيقة نماذج تعليمية يقرؤها المستشار ويكتب ملاحظاته عليها في «كتاب القائد». هنا قرار الوثيقة كاملة: إعادة للتحسين مرة، أو قبول بالمعيار فتُعتمد.</p>
       {canWrite && list?.success && <ApprovePending onDone={load} />}
@@ -1258,7 +1277,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
         actions={<><ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} contact={canWrite} all={server ? rows : all} filtered={rows} noun="وثيقة" allLabel={server ? 'هذه الصفحة' : undefined}
           label={server ? 'تصدير هذه الصفحة' : 'تصدير Excel'} fetchAll={server ? fetchAll : null} fetchAllN={server ? total : 0} selected={selectedRows} selectedAll={server && sel.all} />
           {server && <DocsBundleButton filters={bulkFilters} selectedIds={sel.all ? [] : sel.ids} selectedAll={sel.all} total={total} canWrite={canWrite} />}</>} />}
-      {server && <StageBoard stages={list.counts.stages} current={viewQuery(f.view).stage} onPick={(k) => setF({ view: k })} />}
+      {server && <StageBoard stages={list.counts.stages} cards={list.counts.cards} current={viewQuery(f.view).stage} onPick={(k) => setF({ view: k })} />}
       {server && (
         <label className="la-row cps-group-pick">تجميع حسب{' '}
           <select value={GROUP_KEYS.includes(f.group) ? f.group : ''} onChange={(e) => setF({ group: e.target.value })} data-testid="cap-group">
@@ -1304,7 +1323,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
       )}
       {server && <Pager page={list.page || 1} pages={pages} busy={busy} onPage={(n) => setF({ page: String(n) })} />}
       <Rejected />
-    </section>
+    </section></CapWriteCtx.Provider>
   );
 }
 

@@ -1065,22 +1065,25 @@ export function coordPermissions(p, template) {
     team: 'team' in x ? x.team === true : template !== 'hr',
     // اطلاع المسؤول على مبادرات جهته بكل حالاتها (قرار المالك 2026-12-02): إذن فردي من الإدارة، مطفأ للحسابات القائمة.
     // clean_download: تحميل الوثيقة بلا وسم حالتها، بإذن الإدارة وحده
-    initiatives: x.initiatives === true, clean_download: x.clean_download === true };
+    initiatives: x.initiatives === true, clean_download: x.clean_download === true,
+    // initiative_stats: إحصائيات مبادرات الجهة مجمّعة بلا أسماء (قرار المالك 2026-12-09)، إذن فردي مطفأ للحسابات القائمة
+    initiative_stats: x.initiative_stats === true };
 }
 /** مصدر واحد: يرى المسؤول وثائق جهته غير المعتمدة ويحمّلها بإذني «القائمة» و«المبادرات» معًا (اللوحة والعرض والتحميل) */
 export const coordSeesAllStates = (perms) => !!(perms && perms.list && perms.initiatives);
 // قوالب المطّلعين: نقطة بداية تُضبط بعدها كل صلاحية وحدها (القالب «مخصّص» حين تختلف عنه)
 export const COORD_TEMPLATES = {
   executive: { list: false, scores: false, contact: false, activity: false, export: false, team: true },
-  program: { list: true, scores: false, contact: false, activity: true, export: true, team: true, initiatives: true },
+  program: { list: true, scores: false, contact: false, activity: true, export: true, team: true, initiatives: true, initiative_stats: true },
   hr: { list: true, scores: false, contact: true, activity: false, export: true, team: false },
 };
 export function templateOf(perms) {
   const p = coordPermissions(perms);
   // حساب قائم قبل صلاحية الفريق لا يصير «مخصّصًا» لغيابها: افتراضها يتبع قالبه
   const saved = (k) => !!perms && typeof perms === 'object' && k in perms;
-  // وكذلك صلاحية المبادرات بعد إضافتها: غير المحفوظة لا تجعل الحساب القائم «مخصّصًا». والصلاحية خارج القالب مطفأة فيه
-  return Object.keys(COORD_TEMPLATES).find((k) => Object.entries({ initiatives: false, clean_download: false, ...COORD_TEMPLATES[k] }).every(([x, v]) => ((x === 'team' || x === 'initiatives') && !saved(x)) || p[x] === v)) || 'custom';
+  // وكذلك صلاحيتا المبادرات وإحصائياتها بعد إضافتهما: غير المحفوظة لا تجعل الحساب القائم «مخصّصًا». والصلاحية خارج القالب مطفأة فيه
+  const late = ['team', 'initiatives', 'initiative_stats'];
+  return Object.keys(COORD_TEMPLATES).find((k) => Object.entries({ initiatives: false, clean_download: false, initiative_stats: false, ...COORD_TEMPLATES[k] }).every(([x, v]) => (late.includes(x) && !saved(x)) || p[x] === v)) || 'custom';
 }
 // المطّلع نافذ ما لم يُوقف أو تنتهِ مدته أو تتوقف جهته
 export const viewerActive = (c, now = Date.now()) => !!c && c.status !== 'suspended' && (!c.expires_at || Date.parse(c.expires_at) > now)

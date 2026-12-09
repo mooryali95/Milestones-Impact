@@ -433,10 +433,10 @@ export async function participants(b: Body, a: Admin | null = null) {
   }
   const fetched = (must(await q) ?? []) as any[];
   let rows = fetched;
-  // مرحلة المبادرة لكل مشارك (initiativeStageKey عبر initiativeStatusFor، المصدر نفسه لقائمة المبادرات)، بلا بناء حي: المفتاح لا يحتاج الجاهزية.
+  // مرحلة المبادرة لكل مشارك (initiativeStageKey عبر initiativeStatusFor، المصدر نفسه لقائمة المبادرات)، بلا بناء حي ولا بناء للاكتمال: المفتاح لا يحتاجهما.
   // b.stage يصفّي بها (تصور صفحة المبادرات، المرحلة 1أ)
   const { initiativeStatusFor } = await import('./capstone.ts');
-  const init = await initiativeStatusFor(rows.map((r) => r.id), { live: false }).catch(() => ({} as Record<string, { stage: string }>));
+  const init = await initiativeStatusFor(rows.map((r) => r.id), { live: false, completeness: false }).catch(() => ({} as Record<string, { stage: string }>));
   if (b.stage) rows = rows.filter((r) => init[r.id]?.stage === String(b.stage));
   // أسماء المسارات المعروضة (displayTitles، المصدر نفسه الذي تقرؤه لوحة الجهة) لتسمية المسار في القائمة بدل رمزه (المرحلة 9)؛ تعذّرها لا يُسقط القائمة
   const [progress, active, shownTitles] = await Promise.all([baselineProgress(rows.map((r) => r.id)), lastActiveFor(rows), displayTitles().catch(() => ({} as Record<string, { ar: string | null }>))]);
