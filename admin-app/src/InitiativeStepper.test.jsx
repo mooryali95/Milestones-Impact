@@ -44,7 +44,7 @@ describe('InitiativeStepper', () => {
 });
 
 describe('التلميحات والإعداد', () => {
-  it('تلميح الجاهزية بحد البرنامج', () => expect(METRIC_TIP_AR.readiness(85)).toBe('نسبة اكتمال الفصول المطلوبة. التقديم يتطلب 85٪'));
+  it('تلميح الجاهزية بحد البرنامج', () => expect(METRIC_TIP_AR.readiness(85)).toBe('جاهزية التقديم: نصفها اكتمال الفصول المطلوبة ونصفها فحوص الاتساق. التقديم يتطلب 85٪'));
   it('الإعداد مفتوح افتراضيًا، والمفتاح في شاشة إعداد الوثيقة', () => {
     expect(capstoneConfig(null).show_final_before_submit).toBe(true);
     const src = readFileSync('admin-app/src/screens/CapstoneSettings.jsx', 'utf8');

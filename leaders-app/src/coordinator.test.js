@@ -12,8 +12,8 @@ describe('coordPermissions', () => {
   it('الافتراضي: بلا درجات ولا تواصل ولا نشاط، والتصدير مسموح', () => {
     // team («فريق البرنامج»): افتراضها مفعّلة إلا لقالب الموارد البشرية (coord-team.test.js)
     // initiatives وclean_download (قرار المالك 2026-12-02): إذنان فرديان مطفآن ما لم تمنحهما الإدارة صراحة
-    expect(coordPermissions(null)).toEqual({ list: true, scores: false, contact: false, activity: false, export: true, team: true, initiatives: false, clean_download: false });
-    expect(coordPermissions({ scores: 'yes', activity: 1, export: false, initiatives: 1 })).toEqual({ list: true, scores: false, contact: false, activity: false, export: false, team: true, initiatives: false, clean_download: false });
+    expect(coordPermissions(null)).toEqual({ list: true, scores: false, contact: false, activity: false, export: true, team: true, initiatives: false, clean_download: false, initiative_stats: false });
+    expect(coordPermissions({ scores: 'yes', activity: 1, export: false, initiatives: 1 })).toEqual({ list: true, scores: false, contact: false, activity: false, export: false, team: true, initiatives: false, clean_download: false, initiative_stats: false });
     expect(coordPermissions({ initiatives: true, clean_download: true })).toMatchObject({ initiatives: true, clean_download: true });
   });
 });

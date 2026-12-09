@@ -4,8 +4,8 @@
 // دالة واحدة يقرؤها الخادم (capstone.ts) والواجهة (Capstone.jsx ولوحة الجهة ولوحة الإدارة) وملف PDF (ختم الحالة واسم الملف):
 // الشارة ولونها، والمرحلة في الشريط، والسطر الشارح بمهلة واحدة، وختم الملف. لا يُكتب نص حالة في مكان آخر.
 // المراحل ثلاث بعد قرار المالك 2026-12-02: بناء الفصول، ثم مراجعة المستشار، ثم الاعتماد. الراعي لا يؤيد.
-import { dateAr, sponsorState } from './capstone.js';
-import { DOC_STATE_AR } from './labels.js';
+import { cardGate, dateAr, sponsorState } from './capstone.js';
+import { CARD_STATE_AR, DOC_STATE_AR } from './labels.js';
 
 /** مراحل الشريط: البناء ثم المراجعة ثم الاعتماد */
 export const STAGE_STEPS = Object.freeze([['build', 'بناء الفصول'], ['review', 'مراجعة المستشار'], ['approved', 'الاعتماد']]);
@@ -113,4 +113,29 @@ export function initiativeStageKey(row, cfg = null) {
     return cfg?.sponsor_endorsement === true && (s === 'pending' || s === 'expired') ? 'sponsor' : 'accepted';
   }
   return key;
+}
+
+// ── حالة البطاقة داخل مرحلة «البطاقة» (قرار المالك 2026-12-09): مسودة، أو بانتظار الخبير، أو اعتمدها الخبير ──
+// من cardGate نفسها (حالة تسليم نموذج البطاقة)، فلا قاعدة ثانية. المعادة بملاحظات مسودة يعدّلها المشارك. عدد «البطاقة» الكلي لا يتغير
+export const CARD_STATE_KEYS = Object.freeze(['draft', 'waiting', 'approved']);
+export const CARD_STATE_LABEL = CARD_STATE_AR;
+/** @param {string | null | undefined} status حالة تسليم نموذج البطاقة (model_submissions.status) @returns {'draft'|'waiting'|'approved'} */
+export function cardStateKey(status) {
+  const s = cardGate(status).state;
+  return s === 'approved' ? 'approved' : s === 'waiting' ? 'waiting' : 'draft';
+}
+/** وسم المرحلة مع حالة البطاقة: «البطاقة: بانتظار الخبير»، وما سوى «البطاقة» بوسمه وحده
+ * @param {string} key مفتاح المرحلة @param {string | null} [cardState] حالة البطاقة (CARD_STATE_KEYS) */
+export const initiativeStageLabel = (key, cardState = null) => {
+  const base = INITIATIVE_STAGE_LABEL[key] || '';
+  return key === 'card' && cardState && CARD_STATE_AR[cardState] ? `${base}: ${CARD_STATE_AR[cardState]}` : base;
+};
+/** صفوف شريط المراحل بالأعداد لإحصاء الجهة ومعاينة الإدارة (orgInitiativeStats): { key, label, n, sub } بترتيب الرحلة،
+ *  وsub تفصيل «البطاقة» بحالتها («مسودة 3 · بانتظار الخبير 2»). الأعداد من الخادم وحده */
+/** @param {Record<string, number>} [byStage] @param {Record<string, number>} [cardStates] */
+export function stageCountRows(byStage = {}, cardStates = {}) {
+  return INITIATIVE_STAGE_KEYS.map((k) => ({
+    key: k, label: INITIATIVE_STAGE_LABEL[k], n: Number(byStage?.[k]) || 0,
+    sub: k === 'card' ? CARD_STATE_KEYS.filter((c) => Number(cardStates?.[c]) > 0).map((c) => `${CARD_STATE_AR[c]} ${cardStates[c]}`).join(' · ') : '',
+  }));
 }

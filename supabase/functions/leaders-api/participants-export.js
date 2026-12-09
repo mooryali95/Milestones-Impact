@@ -125,6 +125,7 @@ export function exportColumns(groups, { levelOnly = false, activity = true } = {
     add('status', 'status', 'حالة الحساب', 18); add('status', 'stage', 'المرحلة الحالية', 28); add('status', 'progress', 'الإنجاز %', 10); add('status', 'pass', 'شروط الشهادة', 14); add('status', 'attendance', 'الحضور (أيام)', 14);
     if (activity) add('status', 'seen', 'آخر نشاط', 16);
   }
+  // «أتمّ» المعتمدة المكتملة بكل بنودها و«نسبة الإكمال» الاكتمال لا الجاهزية (initiativeStatusFor، قرار المالك 2026-12-09)
   if (has('initiative')) { add('initiative', 'initiative', 'اسم المبادرة', 30); add('initiative', 'doc_stage', 'حالة الوثيقة', 16); add('initiative', 'doc_done', 'أتمّ', 8); add('initiative', 'completion', 'نسبة الإكمال', 12); }
   return cols;
 }

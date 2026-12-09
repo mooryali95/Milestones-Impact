@@ -55,7 +55,7 @@ describe('وثائق المبادرات على الهاتف', () => {
     expect(c.querySelector('[data-testid=row-view]')).not.toBeNull();
     expect(c.querySelector('[data-testid=row-pdf]')).not.toBeNull();
     // أزواج العنوان والقيمة من عناوين الأعمدة نفسها
-    expect([...c.querySelectorAll('.cps-card-facts dt')].map((d) => d.textContent)).toEqual(expect.arrayContaining(['الجاهزية', 'ينتظر']));
+    expect([...c.querySelectorAll('.cps-card-facts dt')].map((d) => d.textContent)).toEqual(expect.arrayContaining(['جاهزية التقديم', 'ينتظر']));
     await act(async () => { c.click(); });
     expect(opened[0]).toBe('p1');
     // زر «عرض» داخل البطاقة لا يفتح المبادرة (stopPropagation في RowDoc)
