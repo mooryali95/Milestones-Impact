@@ -118,7 +118,8 @@ export async function resolveAdvisors(ps: { id: string; organization_id?: string
 // المجهول (تعذّر قراءة المجموعات) يغيب عن الخريطة فلا يُحسب في أي منها
 export async function fallbackCoverage() {
   const people = await all((f, t) => listed(db.from('participants').select('id, organization_id, is_demo')).order('id').range(f, t), 'تعذّر قراءة المشاركين الآن، حاول بعد قليل');
-  const map = people.length ? await resolveAdvisors(people) : new Map();
+  // المنصة كلها: الإلحاقات والمجموعات تُقرأ كاملة بصفحات (whole) بدل دفعات متتالية من 150 معرّفًا لكل المشاركين؛ النتيجة نفسها
+  const map = people.length ? await resolveAdvisors(people, { whole: true }) : new Map();
   const covered: string[] = [], nobody: string[] = [];
   const byCohort = new Map<string, number>();
   // دفعة بلا محكّم كاملةً: فيها مشاركون، ولا أحد منهم له محكّم صريح (كلهم على المشرف العام أو بلا أحد). لعدّاد صفحة الصحة
@@ -240,21 +241,25 @@ export async function reviews(e: any) {
   // H12/NEW-2: كان سقف المئتين صامتًا ويشمل المقروء والمعاد، فيُنقص ما ينتظر القراءة دون أن يُقال. الآن المنتظر وحده
   // (submitted) بعدد إجمالي دقيق، و«آخر ما قُرئ» قراءة مستقلة صغيرة؛ وإن قُطعت القائمة قالت الواجهة «يظهر X من N» (readCapAr)
   const sel = 'id, status, submitted_at, reviewed_at, reviewed_by, rating, feedback_ar, answers, participant_id, participants(full_name, organization_name), learning_models(key, title_ar, fields, capstone_sort)';
-  const [pend, recent] = await Promise.all([
+  // القراءات المستقلة معًا لا واحدة بعد أخرى (أداء لوحة الخبير)، وكلها تعتمد على ids وحدها. الخطأ نفسه أيًا فشل
+  const busy = () => new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
+  const [pend, recent, caps, flagsR, teamIds, fbId] = await Promise.all([
     db.from('model_submissions').select(sel, { count: 'exact' })
       .in('participant_id', ids).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(READ_CAP),
     db.from('model_submissions').select(sel)
       .in('participant_id', ids).in('status', ['reviewed', 'returned']).order('reviewed_at', { ascending: false, nullsFirst: false }).limit(8),
+    // وثيقة المبادرة المسلّمة بوابة في «للقراءة» (R2، القسم 11): كانت خارج الطابور، فلا تصل المستشار إلا ببريد قد يسقط
+    db.from('capstones').select('participant_id, status, submitted_at, revisions, participants(full_name, organization_name)', { count: 'exact' })
+      .in('participant_id', ids).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(READ_CAP),
+    // الأقدم تسليمًا أولًا فيبقى الأطول انتظارًا تحت السقف. والعددان من الأرقام (isCounted، C4): حساب الاختبار يُعرض ولا يُعدّ،
+    // فيطابق «للقراءة» بندي model وcapstone في صندوق الخبير (expertQueue)
+    listed(db.from('participants').select('id, is_test').in('id', ids)),
+    // ما أسنده الفريق إليه (review_owner = team، cardAction) خرج من قائمة المستشار. قراءة مستقلة: غياب العمود قبل الترحيل لا إسناد
+    teamOwnedIds(ids),
+    fallbackAdvisorId(),
   ]);
-  if (pend.error || recent.error) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
-  // وثيقة المبادرة المسلّمة بوابة في «للقراءة» (R2، القسم 11): كانت خارج الطابور، فلا تصل المستشار إلا ببريد قد يسقط
-  const caps = await db.from('capstones').select('participant_id, status, submitted_at, revisions, participants(full_name, organization_name)', { count: 'exact' })
-    .in('participant_id', ids).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(READ_CAP);
-  if (caps.error) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
-  // الأقدم تسليمًا أولًا فيبقى الأطول انتظارًا تحت السقف. والعددان من الأرقام (isCounted، C4): حساب الاختبار يُعرض ولا يُعدّ،
-  // فيطابق «للقراءة» بندي model وcapstone في صندوق الخبير (expertQueue)
-  const { data: flags, error: fErr } = await listed(db.from('participants').select('id, is_test').in('id', ids));
-  if (fErr) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
+  if (pend.error || recent.error || caps.error || (flagsR as any).error) throw busy();
+  const flags = (flagsR as any).data;
   const testIds = new Set((flags || []).filter((p: any) => !isCounted(p)).map((p: any) => p.id));
   const cnt = async (table: string, n: number | null) => {
     if (!testIds.size) return n;
@@ -263,13 +268,11 @@ export async function reviews(e: any) {
     return n == null ? null : Math.max(0, n - (count || 0));
   };
   let [pendCounted, capsCounted] = await Promise.all([cnt('model_submissions', pend.count), cnt('capstones', caps.count)]);
-  // ما أسنده الفريق إليه (review_owner = team، cardAction) خرج من قائمة المستشار. قراءة مستقلة: غياب العمود قبل الترحيل لا إسناد
-  const teamIds = await teamOwnedIds(ids);
   const pendMine = (pend.data || []).filter((x: any) => !teamIds.has(x.id));
   const dropped = (pend.data || []).length - pendMine.length;
   if (dropped) { pend.count = pend.count == null ? null : Math.max(0, pend.count - dropped); pendCounted = pendCounted == null ? null : Math.max(0, pendCounted - dropped); }
   // بوابة المشرف العام (م3): كل منتظر يحمل سبب إحالته إن وصله بالمستوى الثالث، ومن يحكّمه صراحة بلا وسم
-  const supervisor = (await fallbackAdvisorId()) === e.id;
+  const supervisor = fbId === e.id;
   const ref = supervisor ? await referralsFor([...new Set([...pendMine, ...(caps.data || [])].map((x: any) => x.participant_id))]) : new Map();
   const tag = (x: any) => (ref.has(x.participant_id) ? { ...x, referred: ref.get(x.participant_id) } : x);
   const items = [...pendMine.map(tag), ...(recent.data || [])];
