@@ -295,7 +295,7 @@ for (const [w, h] of [[360, 640], [390, 844], [1280, 720]]) {
     await page.waitForTimeout(1200);
     const r = await page.evaluate(() => {
       const box = (s) => document.querySelector(s).getBoundingClientRect();
-      return { nav: box('.lp-topnav').bottom, eyebrow: box('.lp-eyebrow').top,
+      return { nav: box('.lp-topnav').bottom, eyebrow: box('.lp-hero-logo').top,
         admin: box('.lp-btn-admin').bottom, hint: box('.lp-scroll-hint').top };
     });
     expect(r.eyebrow).toBeGreaterThanOrEqual(r.nav);
