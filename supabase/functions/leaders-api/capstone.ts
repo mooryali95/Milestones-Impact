@@ -1562,7 +1562,10 @@ async function completenessOf(p: any): Promise<Completeness | null> {
 async function factsOf(p: any, wantR: boolean, wantC: boolean): Promise<{ readiness: number | null; completeness: Completeness | null }> {
   if (wantR && wantC && !completenessBuild && !readinessHooked) {
     const d = await build(p).catch(() => null);
-    return { readiness: d?.readiness == null ? null : Math.round(Number(d.readiness)), completeness: d ? completenessOfBuilt(d) : null };
+    // تعذّر حساب الاكتمال من وثيقة بُنيت: null لهذا الصف وحده، لا رفض يُسقط الدفعة كلها (التنزيل والقائمة)
+    let c: Completeness | null = null;
+    try { c = d ? completenessOfBuilt(d) : null; } catch (e) { console.error('completeness:', (e as Error)?.message || e); c = null; }
+    return { readiness: d?.readiness == null ? null : Math.round(Number(d.readiness)), completeness: c };
   }
   const [r, c] = await Promise.all([wantR ? readinessOf(p) : Promise.resolve(null), wantC ? completenessOf(p) : Promise.resolve(null)]);
   return { readiness: r, completeness: c };
@@ -1582,14 +1585,21 @@ async function liveFacts(ids: string[], known: any[] | null = null, completeIds:
   const missing = all.filter((id) => !have.has(id));
   // counting-exempt: ids من صفوف الوثائق المقروءة نفسها، والقراءة لحساب الحالة لا للعد
   for (let i = 0; i < missing.length; i += 200) people.push(...((must(await db.from('participants').select('*').in('id', missing.slice(i, i + 200))) ?? []) as any[]));
-  for (let i = 0; i < people.length; i += 6) {
-    await Promise.all(people.slice(i, i + 6).map(async (p) => {
-      const f = await factsOf(p, needR.has(p.id), needC.has(p.id));
-      if (needR.has(p.id)) live[p.id] = f.readiness;
-      if (needC.has(p.id)) complete[p.id] = f.completeness;
-    }));
-  }
+  // طابور بسقف FACTS_CONCURRENCY بناءً متزامنًا (لا دفعات تنتظر أبطأها)، وتعذّر بناء صف: null له وحده
+  await eachLimit(people, FACTS_CONCURRENCY, async (p) => {
+    const f = await factsOf(p, needR.has(p.id), needC.has(p.id)).catch((e) => { console.error('doc facts:', (e as Error)?.message || e); return { readiness: null, completeness: null }; });
+    if (needR.has(p.id)) live[p.id] = f.readiness;
+    if (needC.has(p.id)) complete[p.id] = f.completeness;
+  });
   return { live, complete };
+}
+// سقف البناء المتزامن للوثائق في الطلب الواحد (القائمة والتنزيلات ولوحة الجهة)
+export const FACTS_CONCURRENCY = 6;
+/** fn لكل عنصر بما لا يزيد على limit متزامنًا، بطابور يأخذ التالي حين يفرغ مكان. يرفض برفض fn كـPromise.all */
+export async function eachLimit<T>(items: T[], limit: number, fn: (x: T, i: number) => Promise<unknown>): Promise<void> {
+  let next = 0;
+  const worker = async () => { while (next < items.length) { const i = next++; await fn(items[i], i); } };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), items.length) }, worker));
 }
 
 // ── الجاهزية المحفوظة (تصور صفحة المبادرات، المرحلة 1ب) ──
@@ -2561,7 +2571,9 @@ export async function sponsorSubmit(b: Body) {
 
 // ── الجهة: محفظة مبادرات الدفعة ──
 // المنسق يرى عناوين مبادرات جهته وحالتها، والوثيقة كاملة بعد اعتمادها فقط
-export async function orgList(orgId: string) {
+// pre: أعمدة المبادرة المحسوبة سلفًا لمشاركي الجهة (orgInitiativeStatuses) إن حسبها المستدعي، فلا تُبنى الوثائق المعتمدة مرتين
+// في الطلب الواحد (لوحة الجهة: السجل والإحصاء معًا). ما نقص منها يُحسب هنا بالقاعدة نفسها
+export async function orgList(orgId: string, pre: Record<string, InitiativeCols> | null = null) {
   const people = must(await listed(db.from('participants').select('id, full_name, work_scope').eq('organization_id', orgId))) as any[] ?? [];
   const ids = people.map((x) => x.id);
   if (!ids.length) return [];
@@ -2576,7 +2588,9 @@ export async function orgList(orgId: string) {
   const tr = await trackingFor(caps.data || []);
   // المرحلة من initiativeStageKey عبر initiativeStatusFor، المصدر نفسه لقائمة الإدارة وإحصاء الجهة (قرار المالك 2026-12-09):
   // كانت من capstoneStage وحدها، فيظهر صاحب البطاقة بلا صف «مسودة» للجهة و«البطاقة» للإدارة. واللون والتظلم من capstoneStage كما كانا
-  const st = await initiativeStatusFor(people.filter((x) => ch[x.id]?.title).map((x) => x.id), { live: false });
+  const need = people.filter((x) => ch[x.id]?.title).map((x) => x.id);
+  const missing = pre ? need.filter((id) => !(id in pre)) : need;
+  const st = { ...(pre || {}), ...(missing.length ? await initiativeStatusFor(missing, { live: false }) : {}) };
   return people.filter((x) => ch[x.id]?.title).map((x) => {
     const c = cap[x.id];
     const approved = c?.status === 'approved';
@@ -2600,9 +2614,15 @@ export async function orgList(orgId: string) {
 // ── إحصائيات مبادرات الجهة لمشرفها (قرار المالك 2026-12-09، إذن initiative_stats) ──
 // أرقام مجمّعة وحدها: لا أسماء ولا عناوين ولا محتوى ولا درجات. المجتمع مشاركو الجهة المعدودون (listed)، والمرحلة والاكتمال من
 // initiativeStatusFor نفسها التي تقرؤها قائمة الإدارة وسجل الجهة (live:false: الجاهزية المحفوظة، والاكتمال للمعتمدة وحدها)
-export async function orgInitiativeStats(orgId: string) {
+export async function orgInitiativeStats(orgId: string, pre: { total: number; st: Record<string, InitiativeCols> } | null = null) {
+  const o = pre || await orgInitiativeStatuses(orgId);
+  return initiativeStatsOf(o.st, o.total);
+}
+/** أعمدة المبادرة (initiativeStatusFor، live:false) لكل مشاركي الجهة المعدودين (listed) مرة واحدة: يتقاسمها الإحصاء (orgInitiativeStats)
+ *  وسجل الجهة (orgList) في الطلب الواحد، فلا تُبنى وثيقة معتمدة مرتين. الحساب لكل مشارك مستقل عن غيره، فالنتيجة نفسها */
+export async function orgInitiativeStatuses(orgId: string): Promise<{ total: number; st: Record<string, InitiativeCols> }> {
   const people = (must(await listed(db.from('participants').select('id').eq('organization_id', orgId))) ?? []) as any[];
-  return initiativeStatsOf(await initiativeStatusFor(people.map((x) => x.id), { live: false }), people.length);
+  return { total: people.length, st: await initiativeStatusFor(people.map((x) => x.id), { live: false }) };
 }
 /** التجميع وحده (صرف بلا قراءة): by_stage بمفاتيح INITIATIVE_STAGE_KEYS، وcard_states لمرحلة «البطاقة»، والمعتمدة والمكتملة
  *  (fullyComplete، التعريف الواحد)، ونطاقات جاهزية التقديم (READY_BANDS) لمن لم يقدّم بعد (مسودة أو معادة). النطاقات والمتوسط يُكتمان دون MIN_COHORT */
