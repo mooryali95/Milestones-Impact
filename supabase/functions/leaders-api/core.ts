@@ -250,8 +250,16 @@ export async function consentNeeded(subject: ConsentSubject, subjectId: string) 
 }
 // بوابة D18 على الخادم (المصدر الواحد لرفضها): كانت الواجهة وحدها تحجب بيانات المشاركين عمن لم يوافق، والخادم يجيبه
 // إن طلبها مباشرة. يرفض بـconsent_needed فيعود العميل إلى سطر الموافقة نفسه، وتعذّر القراءة يرمي من consentNeeded
+// الموافقة لا تُسحب، فنتيجة «وافق» وحدها تُحفظ في العامل بمفتاح النسخة الجوهرية (أداء كل طلب)؛ «مطلوبة» والخطأ لا يُحفظان
+const consentSeen = new Set<string>();
+/** للاختبارات: عالم جديد بالمعرّفات نفسها لا يرث موافقة عالم سابق */
+export function resetConsentSeen() { consentSeen.clear(); }
 export async function requireConsent(subject: ConsentSubject, subjectId: string) {
+  const k = `${subject}:${subjectId}:${POLICY_MATERIAL_VERSION}`;
+  if (consentSeen.has(k)) return;
   if (await consentNeeded(subject, subjectId)) throw new Fail('وافق على سياسة الخصوصية والشروط أولًا، فحدّث الصفحة لتظهر لك الموافقة', 403, 'consent_needed', { consent_needed: true });
+  if (consentSeen.size > 5000) consentSeen.clear();
+  consentSeen.add(k);
 }
 
 // ── البريد ──

@@ -42,12 +42,19 @@ export const exportInclude = (v) => (COHORT_EXPORT_INCLUDE.includes(v) ? v : 'ap
 export const docState = (status) => (status === 'approved' ? 'approved' : 'preview');
 const byName = (a, b) => String(a.full_name || '').localeCompare(String(b.full_name || ''), 'ar');
 
+// المحتوى «بطاقة المبادرة وحدها» يدخل فيه مع include='all' كل من له تسليم بطاقة ولو لم يبدأ الوثيقة (مرحلة «البطاقة» في
+// initiativeStageKey: لا صف capstones مع تسليم بطاقة)، فيطابق المجتمع قائمة المبادرات. الوثيقة والملاحق تبقى لمن له صف capstones
+const cardOnly = (content) => content === 'card';
+
 /** صفوف الملخص: المعتمد وحده من أعضاء الدفعة (أو الكل مع include='all')، ومع orgId صفوف تلك الجهة وحدها، مرتبة بالاسم */
-export function exportRows({ people = [], capstones = [], charters = [], orgId = null, include = 'approved', pass = {} } = {}) {
+export function exportRows({ people = [], capstones = [], charters = [], orgId = null, include = 'approved', pass = {}, content = 'document' } = {}) {
   const byP = new Map(people.map((p) => [p.id, p]));
   const title = new Map(charters.map((c) => [c.participant_id, text(c.answers?.title)]));
   const all = exportInclude(include) === 'all';
-  return capstones
+  const has = new Set(capstones.map((c) => c.participant_id));
+  // صاحب البطاقة بلا صف capstones: صف بحالة غير معتمدة (status فارغ)، فيُعامل في الصيغ كغير المعتمدة
+  const cards = all && cardOnly(content) ? [...new Set(charters.map((c) => c.participant_id))].filter((id) => !has.has(id)).map((id) => ({ participant_id: id, status: null })) : [];
+  return [...capstones, ...cards]
     .filter((c) => (all || c.status === 'approved') && byP.has(c.participant_id))
     .filter((c) => !orgId || byP.get(c.participant_id).organization_id === orgId)
     .map((c) => {
@@ -63,13 +70,17 @@ export function exportRows({ people = [], capstones = [], charters = [], orgId =
     .sort((a, b) => (a.doc_status === b.doc_status ? byName(a, b) : a.doc_status === 'approved' ? -1 : 1));
 }
 
-/** أعضاء النطاق الذين لا وثيقة لهم بعد (يُستثنون ويُسمَّون في العد المسبق)، أو غير المعتمدين حين يقتصر التصدير على المعتمدة */
-export function skippedRows({ people = [], capstones = [], orgId = null } = {}, rows = []) {
+/**
+ * أعضاء النطاق الذين لا يدخلون التصدير (يُستثنون ويُسمَّون في العد المسبق) بسببهم (SKIP_REASONS في export-plan.js):
+ * no_card لم يبدأ البطاقة، no_doc له بطاقة بلا وثيقة والمحتوى وثيقة، not_approved غير معتمدة حين يقتصر التصدير على المعتمدة
+ */
+export function skippedRows({ people = [], capstones = [], charters = [], orgId = null } = {}, rows = []) {
   const inRows = new Set(rows.map((r) => r.participant_id));
-  const has = new Map(capstones.map((c) => [c.participant_id, c.status]));
+  const has = new Set(capstones.map((c) => c.participant_id));
+  const card = new Set(charters.map((c) => c.participant_id));
   return people
     .filter((p) => (!orgId || p.organization_id === orgId) && !inRows.has(p.id))
-    .map((p) => ({ participant_id: p.id, full_name: text(p.full_name), reason: has.has(p.id) ? 'not_approved' : 'no_doc' }))
+    .map((p) => ({ participant_id: p.id, full_name: text(p.full_name), reason: has.has(p.id) ? 'not_approved' : card.has(p.id) ? 'no_doc' : 'no_card' }))
     .sort(byName);
 }
 

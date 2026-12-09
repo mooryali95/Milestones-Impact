@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // الوثيقة من الخادم (admin.doc-export أو coord.doc-export) ثم finalDocument وحده، والصيغة طبقة على meta لا محتوى جديد:
 //  approved: كما هي برمز التحقق. preview: ختم «للاطلاع» وعلامته في كل حالة وبلا رمز. owner: نظيفة بلا ختم ولا علامة وتذييلها
-//  «للاستخدام الداخلي». word: ملف docx من HTML الوثيقة نفسها (عناوين وفقرات وجداول وقوائم RTL) بمكتبة docx المثبتة.
+//  «للاستخدام الداخلي». bare: المحتوى وحده بلا تذييل ولا ختم ولا علامة ولا رقم مرجعي (chrome:false في documentHtml وpdf.js). word: ملف docx من HTML الوثيقة نفسها (عناوين وفقرات وجداول وقوائم RTL) بمكتبة docx المثبتة.
 // المبادرة الواحدة ملف واحد، وما زاد ملف ZIP واحد بأسماء منتظمة وملف بيان. المنطق الصرف (الصلاحية والأسماء) في export-plan.js
 import { DOC_OWNER_FOOTER_AR, DOC_SEND_STAMP_AR, DOC_SEND_SUB_AR, DOC_SEND_WATERMARK_AR, DOC_EXPORT_STATUS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { bundleFileName, downloadName, exportFileName, exportFormat, FORMAT_AR, uniqueNames } from '../../../supabase/functions/leaders-api/export-plan.js';
@@ -13,17 +13,20 @@ import { esc } from './doc.js';
 export function metaFor(meta = {}, format = 'approved') {
   const f = exportFormat(format);
   if (f === 'preview') return { ...meta, live: false, stamp: DOC_SEND_STAMP_AR, coverStamp: true, stampSub: DOC_SEND_SUB_AR, watermark: DOC_SEND_WATERMARK_AR, statusLine: [DOC_SEND_STAMP_AR, meta.id].filter(Boolean).join(' · ') };
-  if (f === 'owner' || f === 'word') return { ...meta, live: false, stamp: null, coverStamp: false, stampSub: null, watermark: null, statusLine: DOC_OWNER_FOOTER_AR };
+  const clean = { ...meta, live: false, stamp: null, coverStamp: false, stampSub: null, watermark: null };
+  if (f === 'owner' || f === 'word') return { ...clean, statusLine: DOC_OWNER_FOOTER_AR };
+  // النسخة بلا علامات (طلب المالك 2026-12-09): نسخة المالك بلا سطر حالة ولا تذييل مرجعي ولا شريط ضبط ولا رمز ولا خاتمة ولا حقوق
+  if (f === 'bare') return { ...clean, statusLine: null, footer: '', control: null, controlDate: null, coverMark: undefined, closing: '', confidential: '', rights: '', chrome: false };
   return meta;
 }
 
 /** بطاقة المبادرة وحدها: صفحة واحدة من حقول الصف والوثيقة القائمة، بلا بيانات تواصل */
-export function cardBody(row = {}, doc = {}) {
+export function cardBody(row = {}, doc = {}, { bare = false } = {}) {
   const m = doc?.meta || {};
   const fields = [
     ['المبادرة', row.initiative || m.initiative], ['المشارك', row.full_name || m.participant?.name], ['الجهة', row.organization || m.org?.name],
     ['الراعي', row.sponsor], ['النطاق', m.scope_title], ['المسار', m.track?.title],
-    ['الحالة', DOC_EXPORT_STATUS_AR[row.doc_status === 'preview' ? 'preview' : 'approved']], ['تاريخ الاعتماد', row.approved_at], ['رقم الوثيقة', m.ref || m.id],
+    ['الحالة', DOC_EXPORT_STATUS_AR[row.doc_status === 'preview' ? 'preview' : 'approved']], ['تاريخ الاعتماد', row.approved_at], ['رقم الوثيقة', bare ? null : m.ref || m.id],
   ].filter(([, v]) => v != null && String(v).trim() !== '');
   return `<section class="mi-card" dir="rtl"><h1>${esc(row.initiative || m.initiative || 'مبادرة')}</h1><table>${fields.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table></section>`;
 }
@@ -31,9 +34,11 @@ export function cardBody(row = {}, doc = {}) {
 /** الوثيقة بالصيغة والمحتوى: { meta, body } من finalDocument نفسه، أو بطاقة */
 export async function documentFor(x, row, { format, content, options }) {
   const { finalDocument } = await import('./institutional.js');
-  const out = finalDocument(x.doc, options);
+  // النسخة بلا علامات: صفحة الاعتماد وبطاقة المبادرة بلا رقم الوثيقة وبصمتها وعلامة المنصة أيضًا، لا الهوامش وحدها
+  const bare = exportFormat(format) === 'bare';
+  const out = finalDocument(x.doc, bare ? { ...options, bare: true } : options);
   const meta = metaFor(out.meta, format);
-  if (content === 'card') return { meta: { ...meta, title: row?.initiative || meta.title }, body: cardBody(row, x.doc) };
+  if (content === 'card') return { meta: { ...meta, title: row?.initiative || meta.title }, body: cardBody(row, x.doc, { bare }) };
   return { meta, body: out.body };
 }
 

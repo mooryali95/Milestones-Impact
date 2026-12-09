@@ -14,6 +14,14 @@ const rows = [
   { participant_id: 'p2', full_name: 'سارة', organization: 'جمعية سفراء', initiative: 'تسريع الخدمة', doc_status: 'preview' },
 ];
 
+// العد المسبق كالخادم (count_only): الصيغة المعتمدة تستثني غير المعتمدة، وعضو بلا بطاقة وحساب اختبار مستثنيان بسببهما
+const countOnly = (b) => {
+  const ok = b.format === 'approved' ? rows.filter((r) => r.doc_status === 'approved') : rows;
+  const skipped = [{ participant_id: 'p3', full_name: 'منى', reason: 'no_card' }, { participant_id: 't', full_name: 'اختبار', reason: 'test' },
+    ...rows.filter((r) => !ok.includes(r)).map((r) => ({ participant_id: r.participant_id, full_name: r.full_name, reason: 'not_approved' }))];
+  return { success: true, count_only: true, counts: { approved: ok.filter((r) => r.doc_status === 'approved').length, preview: ok.filter((r) => r.doc_status !== 'approved').length, skipped: skipped.length }, skipped };
+};
+
 async function setup(page, role = 'admin') {
   const calls = [];
   await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
@@ -24,7 +32,7 @@ async function setup(page, role = 'admin') {
       'admin.orgs': { success: true, orgs: [], unassigned: {} },
       'admin.participants': { success: true, participants: [] },
       'admin.programs': { success: true, programs, cohorts, organizations },
-      'admin.cohort-export': { success: true, cohort: b.scope === 'organization' ? null : { id: 'c1', name: 'سفراء 2026' }, rows, volumes: [] },
+      'admin.cohort-export': b.count_only ? countOnly(b) : { success: true, cohort: b.scope === 'organization' ? null : { id: 'c1', name: 'سفراء 2026' }, rows, volumes: [] },
       'admin.doc-export': { success: true, doc: { meta: { ref: `MI-${b.participant_id}`, status: b.participant_id === 'p1' ? 'approved' : 'submitted' }, sections: [] }, pdf: null },
     };
     await route.fulfill({ json: replies[b.action] ?? { success: false, message: 'غير متوقع' } });
@@ -45,10 +53,13 @@ test('زر ظاهر في صف الدفعة، وWord للمدير: ZIP واحد �
   const calls = await setup(page);
   const dlg = await openUx(page);
   await expect(dlg.getByTestId('unified-export-format')).toContainText('نسخة المالك');
-  await expect(dlg.getByTestId('unified-export-count')).toContainText(/يدخل\s*1/);
+  await expect(dlg.getByTestId('unified-export-format')).toContainText('نسخة بلا علامات');
+  await expect(dlg.getByTestId('unified-export-count')).toHaveText('يدخل 1 من 4، ويُستثنى 3: 1 بلا بطاقة بعد، و1 غير معتمدة، و1 حساب اختبار.');
+  // الفتح عد مسبق وحده: لا طلب صفوف ولا سطر تصدير قبل «تصدير»
+  expect(calls.filter((c) => c.action === 'admin.cohort-export').every((c) => c.count_only === true)).toBe(true);
   await dlg.getByText('Word قابل للتحرير').click();
   await dlg.getByText('بطاقة المبادرة وحدها').click();
-  await expect(dlg.getByTestId('unified-export-count')).toContainText(/يدخل\s*2/);
+  await expect(dlg.getByTestId('unified-export-count')).toContainText(/يدخل\s*2 من 4/);
   const [file] = await Promise.all([page.waitForEvent('download'), dlg.getByRole('button', { name: 'تصدير', exact: true }).click()]);
   expect(file.suggestedFilename()).toMatch(/^Milestone-Impact_Initiatives_Editable_\d{4}-\d{2}-\d{2}\.zip$/);
   const names = Object.keys(unzipSync(new Uint8Array(readFileSync(await file.path()))));
@@ -64,6 +75,7 @@ test('«عرض فقط»: بلا نسخة المالك ولا Word، والجهة
   const dlg = await openUx(page);
   await expect(dlg.getByTestId('unified-export-format')).not.toContainText('نسخة المالك');
   await expect(dlg.getByTestId('unified-export-format')).not.toContainText('Word');
+  await expect(dlg.getByTestId('unified-export-format')).not.toContainText('نسخة بلا علامات');
   await dlg.getByText(/الجهة بكل دفعاتها/).click();
   await expect.poll(() => calls.filter((c) => c.action === 'admin.cohort-export' && c.scope === 'organization').map((c) => c.organization_id)).toEqual(['o1']);
   await dlg.getByRole('button', { name: 'إغلاق' }).click();

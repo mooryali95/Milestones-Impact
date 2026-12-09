@@ -151,6 +151,12 @@ function coBrand(b, id, kindLabel, ctl, refLabel) {
   return `${lockup(b)}${program}${ref}`;
 }
 
+// غلاف النسخة بلا علامات وصفحة اعتمادها: شعار الجهة أو اسمها وحده، بلا «بإعداد» وعلامة المنصة وبلا رقم مرجعي
+export function bareLockup(b) {
+  const logo = safeLogo(b.logo);
+  return `<div class="top">${logo ? orgLogoHtml(logo, { escape: esc, alt: b.name || '', base: 'org plate', light: b.logoLight ?? null }) : `<div class="org"><span class="nm">${esc(b.name || 'مبادرة مجتمعية')}</span></div>`}</div>`;
+}
+
 // العلامة المشتركة (الغلاف وصفحة الاعتماد): شعار الجهة بفئة أبعاده، فاصل ذهبي بارتفاعه، ثم «بإعداد» فوق علامة المنصة.
 // الفئة والفاتح وسقف الحدة من logo.js (orgLogoHtml): من قياس الصورة المحمّلة إن سبق (primeLogos في writeDocument)، وإلا من الترويسة وSVG
 export function lockup(b) {
@@ -186,19 +192,22 @@ export function documentHtml(meta, body, opts = {}) {
   const rows = (meta.rows || []).slice(0, meta.brand ? (meta.control ? 3 : 6) : 4);
   const conf = meta.confidential || 'سري: مخصص للجهة المعنية فقط';
   const wm = watermarkOf(meta);
+  // meta.chrome === false (النسخة بلا علامات، unified-export.js): المحتوى وحده، بلا هوامش الصفحات (أرقام ومرجع وترويسة وسطر حالة)
+  // ولا رقم مرجعي ولا علامة المنصة على الغلاف ولا خاتمة ولا ختم ولا حقوق ولا ترويسة PDF. وبلا العلم يبقى الناتج كما هو حرفيًا
+  const bare = meta.chrome === false;
   // opts.print: الوثيقة نفسها لمولّد PDF على الخادم (workers/pdf-render): بلا شريط، وbase لخطوط المنصة وصورها
   return refreshLogos(`<!doctype html><html lang="ar" dir="rtl"${opts.pdf ? ' class="pdf"' : opts.embed ? ' class="embed"' : opts.print ? ' class="print"' : ''}><head><meta charset="utf-8">
 <meta name="color-scheme" content="light"><meta name="darkreader-lock">
 ${opts.base ? `<base href="${esc(opts.base)}">` : ''}
-<title>${esc(meta.title)} · Milestone Impact</title>
+<title>${esc(meta.title)}${bare ? '' : ' · Milestone Impact'}</title>
 ${meta.selfFonts ? '<link rel="stylesheet" href="/fonts/fonts.css">' : `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@300;400;500;600&family=Noto+Sans:wght@300;400;600&display=swap" rel="stylesheet">`}
 <style>
-@page { size: A4; margin: ${PAGE_MM.top}mm ${PAGE_MM.side}mm ${PAGE_MM.bottom}mm;
+@page { size: A4; margin: ${PAGE_MM.top}mm ${PAGE_MM.side}mm ${PAGE_MM.bottom}mm;${bare ? ' }' : `
   ${meta.brand ? `@bottom-right { content: "${cssStr(meta.footer || id)}"; font: 400 ${T.footer}pt "Noto Sans", sans-serif; letter-spacing: .08em; color: ${T.footerColor}; }` : `@bottom-right { content: "MILESTONE IMPACT  ·  DECISIONS  ·  DIRECTION  ·  IMPACT"; font: 400 ${T.footer}pt "Noto Sans", sans-serif; letter-spacing: .25em; color: ${T.footerColor}; }`}
   ${meta.brand ? `@top-right { ${isLiveDoc(meta) ? `content: "${cssStr(DOC_LIVE_HEAD_AR)}";` : `content: "${cssStr(meta.title)}"; content: string(chapter);`} font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; color: ${T.footerColor}; } @top-left { content: "${cssStr(meta.brand.name || 'مبادرة مجتمعية')}"; font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; color: ${T.footerColor}; }` : ''}
   ${meta.statusLine ? `@bottom-center { content: "${cssStr(meta.statusLine)}"; font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; color: ${T.footerColor}; }` : ''}
-  @bottom-left { ${meta.pageAr ? `content: "صفحة " counter(page) " من " counter(pages); font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; letter-spacing: 0;` : `content: "PAGE " counter(page) " OF " counter(pages); font: 400 ${T.footer}pt "Noto Sans", sans-serif; letter-spacing: .2em;`} color: ${T.footerColor}; } }
+  @bottom-left { ${meta.pageAr ? `content: "صفحة " counter(page) " من " counter(pages); font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; letter-spacing: 0;` : `content: "PAGE " counter(page) " OF " counter(pages); font: 400 ${T.footer}pt "Noto Sans", sans-serif; letter-spacing: .2em;`} color: ${T.footerColor}; } }`}
 /* الترويسة باسم الباب الحالي (string set) */
 body { string-set: chapter "${cssStr(meta.title)}"; }
 .sec > header h2, .in-open h2 { string-set: chapter content(text); }
@@ -366,16 +375,16 @@ html.pdf .mast.co .accent { bottom: 0; }
 <article class="sheet">
   <header class="mast${meta.brand ? ' co' : ''}">
     ${meta.coverStamp && meta.stamp ? `<span class="stamp ink" role="note">${esc(meta.stamp)}${meta.stampSub ? `<small>${esc(meta.stampSub)}</small>` : ''}</span>` : meta.stamp && !(meta.brand && meta.control) ? `<span class="stamp">${esc(meta.stamp)}</span>` : ''}
-    ${meta.brand ? coBrand(meta.brand, id, meta.kindLabel, meta.control, meta.refLabel) : `<div class="top"><div class="logo">${LOGO}</div><div class="ref">Document<b>${esc(id)}</b>${esc(meta.kindLabel || '')}</div></div>`}
+    ${bare ? (meta.brand ? bareLockup(meta.brand) : '') : meta.brand ? coBrand(meta.brand, id, meta.kindLabel, meta.control, meta.refLabel) : `<div class="top"><div class="logo">${LOGO}</div><div class="ref">Document<b>${esc(id)}</b>${esc(meta.kindLabel || '')}</div></div>`}
     ${accent ? `<i class="accent${accent.guard ? ' guard' : ''}" style="background:${accent.color}"></i>` : ''}
-    <span class="eyebrow">${esc(meta.eyebrow || 'Milestone Impact · Report')}</span>
+    ${bare && !meta.eyebrow ? '' : `<span class="eyebrow">${esc(meta.eyebrow || 'Milestone Impact · Report')}</span>`}
     <h1>${esc(meta.title)}</h1>${meta.brand ? '<i class="rule" aria-hidden="true"></i>' : ''}
     ${meta.subtitle ? `<p class="sub">${esc(meta.subtitle)}</p>` : ''}
     ${rows.length ? `<div class="meta"${meta.brand ? ` style="--n:${rows.length}"` : ''}>${rows.map(([l, v]) => `<div><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
     ${meta.brand && meta.control ? `<div class="ctlrow"><bdi class="ctl" dir="ltr"${meta.controlLabel ? ` role="note" aria-label="${esc(meta.controlLabel)}"` : ''}>${esc(meta.control)}</bdi>${meta.controlDate ? `<span class="ctl-dt">${esc(meta.controlDate)}</span>` : ''}${meta.stamp && !meta.coverStamp ? `<span class="stamp">${esc(meta.stamp)}</span>` : ''}</div>` : ''}
     ${meta.brand && meta.coverMark ? meta.coverMark : ''}
   </header>
-  ${body}
+  ${body}${bare ? '' : `
   <div class="close">
     <p class="thesis">من النية… إلى الأثر</p>
     <p>${esc(meta.closing || 'أُعدّت هذه الوثيقة آليًا من بيانات المنصة لحظة إصدارها، وتعكس الحالة في ذلك التاريخ.').replace(/[A-Z0-9]{4}(?:-[A-Z0-9]{4})+/g, (f) => `<bdi dir="ltr" style="white-space:nowrap;unicode-bidi:isolate">${f}</bdi>`)}</p>
@@ -385,10 +394,10 @@ html.pdf .mast.co .accent { bottom: 0; }
     <b>جميع الحقوق محفوظة <bdi dir="ltr">© ${year} Milestone Impact</bdi>.</b>
     ${esc(meta.rights || REPORT_RIGHTS_AR).replace('Milestone Impact', '<bdi dir="ltr">Milestone Impact</bdi>')} ${esc(conf.replace(/\.$/, ''))}.
     <span class="rt-meta"><bdi dir="ltr">${esc(id)}</bdi> · <bdi>${esc(today())}</bdi></span>
-  </footer>
+  </footer>`}
 </article>
 ${wm && !opts.pdf ? `<div class="wm" aria-hidden="true"><span>${esc(wm.text)}</span></div>` : ''}
-${opts.pdf ? runningHead(meta) : ''}
+${opts.pdf && !bare ? runningHead(meta) : ''}
 </body></html>`);
 }
 

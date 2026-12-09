@@ -607,7 +607,7 @@ function summaryBlock(doc, { example, approved, send, glance, funding }) {
 // qr: رمز التحقق في المعتمدة (المرحلة 32)، بالبصمة المجمّدة وحدها كما في المؤسسية
 // send: نسخة الإرسال (final بلا ملحق ما ينقص): وثيقة خارجية لا تحمل أدوات العمل (صندوق المسودة، الفحوص الآلية، سجل البوابات،
 // علامات «يحتاج مراجعة»)، وأقسامها من قائمة السماح SEND_SECTIONS وحدها، وختم واحد على الغلاف DOC_SEND_STAMP_AR
-export function capstoneReport(input, { appendix = true, annex = false, final = false, qr = true } = {}) {
+export function capstoneReport(input, { appendix = true, annex = false, final = false, qr = true, bare = false } = {}) {
   const send = final && !appendix;
   const allow = (k) => !send || SEND_SECTIONS.includes(k);
   // ملف العمل الكامل: المشتق (الغلاف والميثاق وحالة العمل والمؤشرات) من القيم الصالحة، والفصول بكل ما كُتب
@@ -695,7 +695,7 @@ export function capstoneReport(input, { appendix = true, annex = false, final = 
         sp?.status === 'endorsed' ? raw(`<b>الراعي${sp.name ? `، ${esc(sp.name)}` : ''}:</b> أيّد المبادرة في ${esc(fmt(sp.at))}${sp.note ? `، وكتب: «${esc(sp.note)}»` : ''}.`)
           : raw('<b>الراعي:</b> اعتُمدت بقرار فريق البرنامج دون تأييد الراعي.'),
       ], '')}
-      ${mark ? VERIFY_STYLE + mark.html : ''}`);
+      ${mark && !bare ? VERIFY_STYLE + mark.html : ''}`);
   }
 
   if (approved && doc.tracking?.summary) body += trackingBlock(doc.tracking);

@@ -425,7 +425,8 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
         if (gap.zone) drawOrnament(ctx, gap.zone, scale);
         fills.push({ page: k + 1, gap: Number(gap.ratio.toFixed(3)), ornament: Boolean(gap.zone) });
         // الغلاف بلا رقم صفحة ولا مرجع تذييل
-        if (k > 0) footer(ctx, k + 1, plan.length, scale, line, meta.statusLine || '');
+        // والنسخة بلا علامات (meta.chrome === false) بلا تذييل أصلًا، وترويستها غائبة لأن documentHtml لا يكتب #pdf-head
+        if (k > 0 && meta.chrome !== false) footer(ctx, k + 1, plan.length, scale, line, meta.statusLine || '');
         if (k > 0) pdf.addPage('a4');
         // JPEG بجودة 0.8: نص حاد بمقياس 3، والملف بحجم يُرسل بالبريد
         pdf.addImage(page.toDataURL('image/jpeg', 0.8), 'JPEG', 0, 0, 595.28, 841.89, undefined, 'FAST');
