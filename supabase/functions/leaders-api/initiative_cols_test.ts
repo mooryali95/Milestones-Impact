@@ -4,7 +4,7 @@ import './_test_env.ts';
 import { assertEquals, assertRejects } from 'jsr:@std/assert@1.0.19';
 import { installFake } from './_fake_db.ts';
 const { participantsExport } = await import('./participants-export.ts');
-const { initiativeStatusFor } = await import('./capstone.ts');
+const { initiativeStatusFor, _completenessBuilder } = await import('./capstone.ts');
 const { exportPolicy } = await import('./participants-export.js');
 
 const O1 = '11111111-1111-1111-1111-111111111111';
@@ -46,20 +46,26 @@ Deno.test('الإدارة تصلها المبادرة ولا تُختار افت
   assertEquals(r.groups.includes('initiative'), false);
 });
 
-Deno.test('initiativeStatusFor: الاسم من البطاقة، والحالة من capstoneStage، وأتمّ، والنسبة المحفوظة لما سُلّم، ولم يبدأ لمن لا بطاقة له', async () => {
+Deno.test('initiativeStatusFor: الاسم من البطاقة، والحالة من capstoneStage، و«أتمّ» المعتمدة المكتملة، والنسبة من الاكتمال، ولم يبدأ لمن لا بطاقة له', async () => {
   installFake({
     capstones: [{ participant_id: 'p1', status: 'approved', readiness: 96.6, doc_options: {} }, { participant_id: 'p3', status: 'submitted', readiness: 80 }],
     model_submissions: [{ participant_id: 'p1', answers: { title: ' مبادرة أ ' }, learning_models: { key: 'initiative-charter' } }],
+    participants: [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }],
   }, { embed: (t, row) => (t === 'model_submissions' ? row : null) });
-  const x = await initiativeStatusFor(['p1', 'p2', 'p3']);
-  assertEquals(x.p2, { initiative: null, doc_stage: 'لم يبدأ', doc_done: false, completion: 0, stage: 'not_started' });
-  // مفتاح المرحلة (initiativeStageKey) مع الحالة نفسها: إضافة لا تغيّر أعمدة التنزيل
-  assertEquals([x.p1.stage, x.p3.stage], ['approved', 'submitted']);
-  assertEquals(x.p3.doc_done, true);
-  assertEquals(x.p3.completion, 80);
-  assertEquals(x.p1.initiative, 'مبادرة أ');
-  assertEquals(x.p1.doc_stage, 'معتمدة');
-  assertEquals(x.p1.completion, 97);
+  // الاكتمال من البناء (docCompleteness، قرار المالك 2026-12-09): المعتمدة مكتملة، والمقدَّمة ناقصة الختاميين
+  _completenessBuilder(async (p: any) => (p.id === 'p1' ? { done: 9, total: 9, pct: 100, closing_left: 0 } : { done: 7, total: 9, pct: 78, closing_left: 2 }));
+  try {
+    const x = await initiativeStatusFor(['p1', 'p2', 'p3']);
+    assertEquals(x.p2, { initiative: null, doc_stage: 'لم يبدأ', doc_done: false, completion: 0, stage: 'not_started', readiness: null, doc_submitted: false, completeness: null, fully_complete: false, card_state: null });
+    // مفتاح المرحلة (initiativeStageKey) مع الحالة نفسها: إضافة لا تغيّر أعمدة التنزيل
+    assertEquals([x.p1.stage, x.p3.stage], ['approved', 'submitted']);
+    // «أتمّ» كانت «قُدّمت»: صارت المعتمدة المكتملة، و«قُدّمت» حقل منفصل
+    assertEquals([x.p3.doc_done, x.p3.doc_submitted], [false, true]);
+    assertEquals([x.p3.completion, x.p3.readiness], [78, 80]);
+    assertEquals(x.p1.initiative, 'مبادرة أ');
+    assertEquals(x.p1.doc_stage, 'معتمدة');
+    assertEquals([x.p1.doc_done, x.p1.completion, x.p1.readiness], [true, 100, 97]);
+  } finally { _completenessBuilder(null); }
 });
 
 Deno.test('initiativeStatusFor للإدارة: المقيَّمة دون العتبة في مهلة إعادة التقديم تأخذ حالة stageFor لا الحالة المجردة', async () => {
@@ -68,11 +74,16 @@ Deno.test('initiativeStatusFor للإدارة: المقيَّمة دون الع�
     capstones: [{ participant_id: 'p9', status: 'accepted', score: 40, reviewed_at: today, readiness: 90, doc_options: {} }],
     model_submissions: [], participants: [{ id: 'p9', full_name: 'ط' }], final_evaluations: [],
   }, { embed: (t, row) => (t === 'model_submissions' ? row : null) });
-  const plain = await initiativeStatusFor(['p9']);
-  const adm = await initiativeStatusFor(['p9'], { admin: true, live: false });
-  assertEquals(typeof adm.p9.doc_stage, 'string');
-  assertEquals(adm.p9.completion, 90);
-  assertEquals(plain.p9.doc_done, adm.p9.doc_done);
+  _completenessBuilder(async () => ({ done: 8, total: 8, pct: 100, closing_left: 0 }));
+  try {
+    const plain = await initiativeStatusFor(['p9']);
+    const adm = await initiativeStatusFor(['p9'], { admin: true, live: false });
+    assertEquals(typeof adm.p9.doc_stage, 'string');
+    // بلا بناء حي: الجاهزية المحفوظة، والاكتمال للمعتمدة وحدها (المقيَّمة null)
+    assertEquals([adm.p9.readiness, adm.p9.completion], [90, null]);
+    assertEquals(plain.p9.completion, 100);
+    assertEquals(plain.p9.doc_done, adm.p9.doc_done);
+  } finally { _completenessBuilder(null); }
 });
 
 // إذن «المبادرات» لمستشار الدفعة (قرار المالك 2026-12-02): مفتاح رؤية الدفعة adv_initiatives، مغلق افتراضيًا

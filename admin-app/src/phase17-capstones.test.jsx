@@ -49,7 +49,7 @@ describe('جدول المبادرات', () => {
     await mount(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />);
     expect(host.querySelector('.flt-auto').textContent).toContain('«مسودة»');
     expect(host.querySelectorAll('.cps-table tbody tr')).toHaveLength(2);
-    expect(heads()).toEqual(['المبادرة', 'القائد', 'الجهة', 'الحالة', 'الجاهزية', 'الوثيقة']);
+    expect(heads()).toEqual(['المبادرة', 'القائد', 'الجهة', 'الحالة', 'جاهزية التقديم', 'الوثيقة']);
     expect(host.querySelector('.flt-zero-more')).not.toBeNull();
   });
   it('NO_TITLE خافتًا مع اسم المشارك، وMissing بسببه بدل «·» و«بلا اسم»', async () => {
@@ -65,7 +65,7 @@ describe('جدول المبادرات', () => {
     reply['admin.capstones'] = { success: true, capstones: [SUBMITTED, ...DRAFTS] };
     const onOpen = vi.fn();
     await mount(<Capstones canWrite onOpen={onOpen} onPerson={() => {}} />);
-    expect(heads()).toEqual(['المبادرة', 'القائد', 'الجهة', 'النوع', 'الحالة', 'الجاهزية', 'المعيار', 'سُلّمت', 'الوثيقة']);
+    expect(heads()).toEqual(['المبادرة', 'القائد', 'الجهة', 'النوع', 'الحالة', 'جاهزية التقديم', 'المعيار', 'سُلّمت', 'الوثيقة']);
     const tr = host.querySelector('tr[data-row="p3"]');
     expect(tr.className).toContain('la-click');
     expect(tr.getAttribute('tabindex')).toBe('0');

@@ -34,7 +34,7 @@ import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/d
 import { continueOf, Meaning, Spine } from './InitiativeMap.jsx';
 import SummaryChapter from './SummaryChapter.jsx';
 import { trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
-import { beforeSubmit, continueAr, docProgress, docRoleAr, docScoreAr, DOC_READY_AR, progressAr, READINESS_NOT_QUALITY_AR, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
+import { beforeSubmit, completenessAr, continueAr, docCompleteness, docProgress, docRoleAr, docScoreAr, DOC_READY_AR, progressAr, READINESS_NOT_QUALITY_AR, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import { sponsorStepOn } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { afterOf, chapterCheckGroups, chapterState, checkDetailAr, LENS, readinessQuestions, recentChanges, unitsFor, whereOf } from '../../../supabase/content/initiative-guide/v1/spine.js';
 import SharePanel, { ShareCard, Toggle } from './Share.jsx';
@@ -354,6 +354,8 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   const step = !hasSponsor && stage ? stage.step : c.status === 'returned' ? 0 : Math.max(0, flow.findIndex(([k]) => k === (!hasSponsor && c.status === 'accepted' ? 'submitted' : c.status)));
   // نموذج التقدم الواحد (doc-summary.js docProgress): المقام والمنتهي و«مكتمل، لم تُنهه»، فلا يقول الرأس رقمًا والخط غيره
   const progress = docProgress(d.sections);
+  // اكتمال الوثيقة (قرار المالك 2026-12-09): بعد القرار، أو حين يدخل الختاميان المقام، يقول ما كُتب من بنودها كلها
+  const completeness = docCompleteness(d.sections, { status: c.status });
   // «قبل التقديم» (توحيد التقدم، المرحلة 4): ما بقي بأسمائه بقاعدة الخادم، والجاهزية رقم ثانوي لا يقيس الجودة
   // و«بقي» يعد الفصول المفتوحة وحدها: في طلب تعديل بفصول محددة لا يُطلب ما خارجه (openSecs)
   const before = beforeSubmit({ ...d, sections: openSecs });
@@ -522,6 +524,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
           </p>
           {/* الرقم الرئيس الواحد (المرحلة 2): الفصول الأساسية المنجزة من نموذج التقدم الواحد، والجاهزية ثانوية في الحلقة */}
           {progress.total > 0 && <p className="cp-progress" data-testid="cp-progress"><b>{progressAr(progress)}</b><span className="bar" aria-hidden="true"><i style={{ '--p': progress.done / progress.total }} /></span></p>}
+          {completeness.total > 0 && (!readinessShown(c.status) || completeness.total > progress.total) && <p className="small cp-completeness" data-testid="cp-completeness">{completenessAr(completeness)}</p>}
           {lensLine(d.sections) && <p className="small muted cp-lensline" data-lens-line>{lensLine(d.sections)}</p>}
           <ol className="cp-flow">
             {steps.map(([k, t], i) => {

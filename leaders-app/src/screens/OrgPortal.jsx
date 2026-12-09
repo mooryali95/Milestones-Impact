@@ -19,7 +19,9 @@ import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
 
-import { countAr, CONTACT_EMAIL, fmtNum, fmtPct, FUNNEL, DIM_AR, expertRoleAr, STAFF_MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
+import { countAr, CONTACT_EMAIL, fmtNum, fmtPct, FULLY_COMPLETE_AR, FUNNEL, DIM_AR, expertRoleAr, INITIATIVE_STATS_AR, STAFF_MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
+import { stageCountRows } from '../../../supabase/functions/leaders-api/capstone-stage.js';
+import { READY_AR } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import { readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import MessageCenter from './MessageCenter.jsx';
 import ParticipantsDownload from '../ParticipantsDownload.jsx';
@@ -130,6 +132,37 @@ function Bars({ obj, label = (k) => k, total }) {
 const SCOPE_AR = { project: 'مشروع', program: 'برنامج', portfolio: 'محفظة' };
 const HEALTH_CHIP = { green: 'ok', amber: 'warn', red: 'bad', stale: 'warn', pending: '', closed: 'ok' };
 const pctOf = (v) => (v == null ? '·' : fmtPct(v));
+// إحصائيات المبادرات (قرار المالك 2026-12-09، إذن initiative_stats): أرقام مجمّعة من الخادم وحده (orgInitiativeStats)، بلا أسماء ولا محتوى،
+// وتظهر ولو بلا «القائمة». المراحل بأعدادها وتفصيل «البطاقة»، و«معتمدة» مقابل «مكتملة بكل بنودها»، ونطاقات جاهزية التقديم لمن لم يقدّم
+export function InitiativeStats({ s }) {
+  if (!s) return null;
+  const rows = stageCountRows(s.by_stage, s.card_states);
+  const max = Math.max(1, ...rows.map((r) => r.n));
+  return (
+    <section className="card" aria-labelledby="op-stats-h" data-testid="org-initiative-stats">
+      <h3 id="op-stats-h" tabIndex={-1}>{INITIATIVE_STATS_AR.title}</h3>
+      <p className="small muted">{INITIATIVE_STATS_AR.note}</p>
+      <div className="tr-kpis">
+        <div><b>{s.total}</b><small>{INITIATIVE_STATS_AR.total}</small></div>
+        <div><b>{s.approved}</b><small>{INITIATIVE_STATS_AR.approved}</small></div>
+        <div data-testid="org-stats-complete"><b>{s.complete}</b><small>{INITIATIVE_STATS_AR.complete}</small></div>
+      </div>
+      <ol className="small op-stats-stages" aria-label="المراحل">
+        {rows.map((r) => (
+          <li key={r.key} data-stage={r.key}>
+            <span>{r.label} <b>{r.n}</b>{r.sub ? <small className="muted"> ({r.sub})</small> : null}</span>
+            <span className="bar" aria-hidden="true"><i style={{ width: `${Math.round((r.n / max) * 100)}%` }} /></span>
+          </li>
+        ))}
+      </ol>
+      {s.ready_bands && <p className="small"><b>{INITIATIVE_STATS_AR.bands}:</b> {Object.entries(READY_AR).map(([k, l]) => `${l}: ${s.ready_bands[k] ?? 0}`).join(' · ')}
+        {s.avg_readiness != null ? ` · ${INITIATIVE_STATS_AR.avg} ${fmtPct(s.avg_readiness)}` : null}</p>}
+      {/* دون الحد تُكتم النطاقات والمتوسط معًا في الخادم (initiativeStatsOf)، ويبقى سطر يقول ذلك */}
+      {!s.ready_bands && s.avg_suppressed && <p className="small muted" data-testid="org-stats-suppressed"><b>{INITIATIVE_STATS_AR.bands}:</b> {INITIATIVE_STATS_AR.suppressed(s.min_cohort || 5)}</p>}
+    </section>
+  );
+}
+
 function Initiatives({ list, outcomes, perms = {} }) {
   const [msg, setMsg] = useState('');
   const [done, setDone] = useState('');
@@ -200,7 +233,7 @@ function Initiatives({ list, outcomes, perms = {} }) {
           <tr key={x.participant_id || x.initiative}>
             <td className="op-name"><b>{x.initiative}</b>{x.objective && <small className="muted" style={{ display: "block" }}>{x.objective}</small>}</td>
             <td data-label="القائد">{x.full_name || <span className="muted">·</span>}</td><td data-label="النوع">{SCOPE_AR[x.scope] || '·'}</td>
-            <td data-label="الحالة">{x.stage ? <span className={`chip ${x.stage.tone}`} data-testid="org-stage">{x.stage.label}</span> : x.status_title}{x.stage?.appeal_label ? <> <span className="chip warn">{x.stage.appeal_label}</span></> : null}{readinessShown(x.status) && x.readiness != null ? ` · ${fmtPct(x.readiness)}` : ''}</td>
+            <td data-label="الحالة">{x.stage ? <span className={`chip ${x.stage.tone}`} data-testid="org-stage">{x.stage.label}</span> : x.status_title}{x.stage?.appeal_label ? <> <span className="chip warn">{x.stage.appeal_label}</span></> : null}{x.fully_complete ? <> <span className="chip ok" data-testid="org-complete">{FULLY_COMPLETE_AR}</span></> : null}{readinessShown(x.status) && x.readiness != null ? ` · ${fmtPct(x.readiness)}` : ''}</td>
             <td data-label="التنفيذ">{x.tracking ? <span className={`chip ${HEALTH_CHIP[x.tracking.health] || ''}`}>{x.tracking.health_title}</span> : '·'}</td>
             <td data-label="تحقق المنافع">{x.tracking ? pctOf(x.tracking.benefits.realization) : '·'}</td>
             <td data-label="التكلفة">{x.cost != null ? fmtNum(Math.round(x.cost)) : '·'}</td>
@@ -484,6 +517,7 @@ function Dashboard({ me, onLogout }) {
       {/* تصور تنظيم لوحة الجهة 2026-12-02: تنقل بين الأقسام، ثم التنزيل والتقارير في مكان واحد، ثم المبادرات والمشاركون، ثم المؤشرات */}
       <nav className="op-nav" aria-label="أقسام اللوحة">
         {perms.list !== false && <button type="button" className="btn ghost sm" onClick={() => goTo('op-people-h')}>المشاركون</button>}
+        {d.initiative_stats && <button type="button" className="btn ghost sm" onClick={() => goTo('op-stats-h')}>{INITIATIVE_STATS_AR.title}</button>}
         {d.initiatives?.length > 0 && <button type="button" className="btn ghost sm" onClick={() => goTo('op-init-h')}>المبادرات</button>}
         <button type="button" className="btn ghost sm" onClick={() => goTo('op-dl-h')}>التنزيل والتقارير</button>
         <button type="button" className="btn ghost sm" onClick={() => goTo('op-ind-h')}>المؤشرات</button>
@@ -512,6 +546,7 @@ function Dashboard({ me, onLogout }) {
         </>}
       </section>
 
+      <InitiativeStats s={d.initiative_stats} />
       <Initiatives list={d.initiatives || []} outcomes={d.outcomes} perms={perms} />
 
       {perms.list === false ? <section className="card"><h3>المشاركون</h3><p className="muted">صلاحيتك أرقام مجمّعة عن مشاركي جهتك، بلا أسماء ولا صفوف فردية.</p></section> : <section className="card op-table">

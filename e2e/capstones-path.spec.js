@@ -44,7 +44,7 @@ test('المسار في رأس المبادرة: كل خطوة بتاريخها 
   await expect(st.locator('[data-step="approved"]')).toContainText('اعتُمدت ضمن دفعة');
   await expect(st.locator('[data-step="approved"]')).toContainText('boss@mi.sa');
   await expect(page.getByTestId('cap-returns-left')).toHaveText('الإعادة المتاحة: 1 من 2');
-  await expect(page.getByTestId('cap-ready')).toHaveAttribute('title', 'نسبة اكتمال الفصول المطلوبة. التقديم يتطلب 85٪');
+  await expect(page.getByTestId('cap-ready')).toHaveAttribute('title', 'جاهزية التقديم: نصفها اكتمال الفصول المطلوبة ونصفها فحوص الاتساق. التقديم يتطلب 85٪');
   const partial = page.getByTestId('final-partial');
   await expect(partial).toHaveText('جزئي');
   // التقييم الختامي مضغوط (قرار المالك 2026-12-06): شريط بأوزان البيانات، والشرح والسطر الجزئي خلف «كيف يُحسب؟»

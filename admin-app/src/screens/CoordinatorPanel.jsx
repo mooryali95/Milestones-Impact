@@ -4,7 +4,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { date, L, STATUS } from '../leaders.js';
 import { Spinner, useEscape, useUI } from '../ui.jsx';
-import { VIEWER_PERM_AR, VIEWER_TEMPLATE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { COORD_PERM_AR, INITIATIVE_STATS_AR, VIEWER_PERM_AR, VIEWER_TEMPLATE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { stageCountRows } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { COORD_TEMPLATES } from '../../../supabase/functions/leaders-api/logic.js';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
 
@@ -14,10 +15,12 @@ const PERMS = [...Object.entries(VIEWER_PERM_AR).map(([k, [l, h]]) => [k, l, h])
   ['team', 'فريق البرنامج', 'أسماء المستشار والخبراء وأدوارهم ومجموعاتهم، بلا وسائل تواصل'],
   // قرار المالك 2026-12-02: اطلاع المسؤول على مبادرات جهته بكل حالاتها، والتحميل بلا وسم. إذنان فرديان من الإدارة
   ['initiatives', 'المبادرات بكل حالاتها', 'وثيقة كل مشارك وحالتها ليتابع أين وصل، والتحميل بصلاحية التصدير'],
-  ['clean_download', 'تحميل بلا وسم', 'تحميل الوثيقة دون وسم حالتها، مع صلاحية التصدير']];
+  ['clean_download', 'تحميل بلا وسم', 'تحميل الوثيقة دون وسم حالتها، مع صلاحية التصدير'],
+  // قرار المالك 2026-12-09: إحصائيات مجمّعة بلا أسماء، فلا تُذكر للمشارك (COORD_PERM_AR لا VIEWER_PERM_AR)
+  ...Object.entries(COORD_PERM_AR).map(([k, [l, h]]) => [k, l, h])];
 const TEMPLATE_HINT = {
   executive: 'أرقام مجمّعة ومحفظة المبادرات المعتمدة، بلا أسماء مشاركين، وفريق البرنامج',
-  program: 'قائمة المشاركين وتقدّمهم ونشاطهم، والمبادرات بكل حالاتها، وفريق البرنامج',
+  program: 'قائمة المشاركين وتقدّمهم ونشاطهم، والمبادرات بكل حالاتها وإحصائياتها، وفريق البرنامج',
   hr: 'قائمة المشاركين والتواصل معهم',
 };
 const dayInput = (iso) => (iso ? String(iso).slice(0, 10) : '');
@@ -27,6 +30,17 @@ const ACT = {
   'coordinator.login': 'دخل', 'coordinator.view': 'فتح لوحة الجهة', 'coordinator.weekly-report': 'أُرسل الملخص الأسبوعي',
 };
 const ua = (s) => (/iPhone|iPad/.test(s) ? 'iPhone/iPad' : /Android/.test(s) ? 'Android' : /Mac/.test(s) ? 'Mac' : /Windows/.test(s) ? 'Windows' : 'متصفح');
+
+// إحصائيات المبادرات في المعاينة: المراحل بأعدادها، والمعتمدة مقابل المكتملة، ونطاقات جاهزية التقديم
+export function StatsLine({ s }) {
+  const stages = stageCountRows(s.by_stage, s.card_states).filter((r) => r.n > 0);
+  return (
+    <div className="cp-preview-stats" data-testid="cp-preview-stats"><h4>{INITIATIVE_STATS_AR.title}</h4>
+      <p className="la-muted small">{stages.map((r) => `${r.label} ${r.n}${r.sub ? ` (${r.sub})` : ''}`).join(' · ') || '·'}</p>
+      <p className="la-muted small">{INITIATIVE_STATS_AR.approved} {s.approved} · {INITIATIVE_STATS_AR.complete} {s.complete}</p>
+    </div>
+  );
+}
 
 function Preview({ orgId, id, onClose }) {
   const [d, setD] = useState(null);
@@ -55,6 +69,8 @@ function Preview({ orgId, id, onClose }) {
                   {d.program_team.map((t) => <p key={t.cohort.name} className="la-muted small">{t.cohort.name}: {[t.advisor?.full_name, ...t.team.map((x) => x.full_name)].filter(Boolean).join('، ') || 'لا فريق بعد'} · بلا وسائل تواصل</p>)}</div>
               )}
               {d.permissions.team === false && <p className="la-muted">بلا صلاحية «فريق البرنامج»: لا يرى أسماء المستشار والخبراء.</p>}
+              {/* سطر إحصائيات المبادرات كما يراه المشرف (initiativeStatsFor نفسها في الخادم)، حين يكون الإذن مفعّلًا */}
+              {d.initiative_stats && <StatsLine s={d.initiative_stats} />}
             </>
           )}
         </div>

@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // بعدان للتصفية (تصور صفحة المبادرات، المرحلة 1أ): stage مفتاح واحد من مراحل المبادرة (capstone-stage.js)، وflag أعلام
 // متداخلة ليست مراحل. قيم status وview القديمة تُترجم إليهما، فيبقى كل رابط محفوظ صالحًا
-import { INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL } from './capstone-stage.js';
+import { CARD_STATE_KEYS, INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL } from './capstone-stage.js';
 import { countAr, NO_REVIEWER_VIEW, REVIEWER_STATE_AR } from './labels.js';
 import { capstoneConfig, STATUS_TITLES_ADMIN } from './capstone.js';
 import { PANEL_ITEM_STATES } from './panel-admin.js';
@@ -178,14 +178,19 @@ export function predicates(q, { match = null } = {}) {
 export const passes = (preds, x, skip = '') => Object.entries(preds).every(([k, f]) => k === skip || f(x));
 
 /** العدادات الوجهية: المراحل بكل شرط إلا المرحلة، والأعلام بكل شرط إلا العلم */
+// cards: تفصيل «البطاقة» بحالة البطاقة (card_state من cardStateKey، قرار المالك 2026-12-09) بشرط المرحلة نفسه، ومجموعه عدد «البطاقة»
 export function facetCounts(rows, preds) {
   const stages = Object.fromEntries(INITIATIVE_STAGE_KEYS.map((k) => [k, 0]));
   const flags = Object.fromEntries(CAP_FLAGS.map((f) => [f.key, 0]));
+  const cards = Object.fromEntries(CARD_STATE_KEYS.map((k) => [k, 0]));
   for (const x of rows) {
-    if (passes(preds, x, 'stage') && x.initiative_stage in stages) stages[x.initiative_stage] += 1;
+    if (passes(preds, x, 'stage') && x.initiative_stage in stages) {
+      stages[x.initiative_stage] += 1;
+      if (x.initiative_stage === 'card' && x.card_state in cards) cards[x.card_state] += 1;
+    }
     if (passes(preds, x, 'flag')) for (const f of CAP_FLAGS) if (f.test(x)) flags[f.key] += 1;
   }
-  return { stages, flags };
+  return { stages, flags, cards };
 }
 
 /** عدادات شريط العروض من عدادات الخادم: المراحل والأعلام بمفاتيحها، و«الكل» مجموع المراحل */

@@ -15,7 +15,7 @@ import { keepSpot, takeSpot } from '../review-queue.js';
 import { OrgSelect } from './Participants.jsx';
 import OrgForm from './OrgForm.jsx';
 import UnifiedExport from '../UnifiedExport.jsx';
-import { participantsAr, trackName } from '../../../supabase/functions/leaders-api/labels.js';
+import { DOC_SUBMITTED_AR, participantsAr, trackName } from '../../../supabase/functions/leaders-api/labels.js';
 import CoordinatorPanel from './CoordinatorPanel.jsx';
 import OrgTeam from './OrgTeam.jsx';
 import OrgJourney from './OrgJourney.jsx';
@@ -348,9 +348,11 @@ function OrgView({ id, orgs, canWrite, onBack, onPerson, onEdit }) {
     { key: 'phone', label: 'الجوال', width: 16, get: (p) => p.phone, sensitive: true, contact: true }, { key: 'title', label: 'المسمى', width: 22, get: (p) => p.job_title },
     { key: 'status', label: 'الحالة', width: 18, get: (p) => STATUS[p.status] || p.status }, { key: 'track_title', label: 'المسار', width: 28, get: (p) => trackName(p.track, tt) },
     { key: 'track', label: 'رمز المسار', width: 10, get: (p) => p.track }, { key: 'approved', label: 'معتمد', width: 8, get: (p) => (p.approved ? 'نعم' : 'لا') },
-    // أعمدة المبادرة من الخادم (initiativeStatusFor، قرار المالك 2026-12-02)
+    // أعمدة المبادرة من الخادم (initiativeStatusFor، قرار المالك 2026-12-02 ثم 2026-12-09): «أتمّ» المعتمدة المكتملة بكل بنودها،
+    // و«نسبة الإكمال» الاكتمال لا الجاهزية (يُحسب بلا بناء حي للمعتمدة وحدها، وما سواها فارغ)، و«قُدّمت» منفصلة
     { key: 'initiative', label: 'اسم المبادرة', width: 30, get: (p) => p.initiative }, { key: 'doc_stage', label: 'حالة الوثيقة', width: 16, get: (p) => p.doc_stage },
-    { key: 'doc_done', label: 'أتمّ', width: 8, get: (p) => (p.doc_done ? 'نعم' : 'لا') }, { key: 'completion', label: 'نسبة الإكمال', width: 12, get: (p) => p.completion ?? 0 },
+    { key: 'doc_submitted', label: DOC_SUBMITTED_AR, width: 8, get: (p) => (p.doc_submitted ? 'نعم' : 'لا') },
+    { key: 'doc_done', label: 'أتمّ', width: 8, get: (p) => (p.doc_done ? 'نعم' : 'لا') }, { key: 'completion', label: 'نسبة الإكمال', width: 12, get: (p) => p.completion ?? null },
     { key: 'seen', label: 'آخر دخول', width: 16, get: (p) => date(p.last_login_at) }, { key: 'joined', label: 'التسجيل', width: 16, get: (p) => date(p.created_at) },
     { key: 'via', label: 'طريقة الانتساب', width: 16, get: (p) => VIA[p.org_via || 'none'] }, { key: 'campaign', label: 'الحملة', width: 14, get: (p) => p.campaign },
     { key: 'referrer', label: 'الموقع المُحيل', width: 22, get: (p) => p.referrer_host },
