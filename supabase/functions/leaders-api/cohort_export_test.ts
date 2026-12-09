@@ -99,7 +99,8 @@ Deno.test('فلتر الحالة: الافتراضي المعتمدة، وall ا
   const all: any = await cohortExport({ kind: 'admin', actor: 'm' }, { cohort_id: C1, include: 'all' }, mixed(log));
   assertEquals(all.rows.map((r: any) => [r.participant_id, r.doc_status, r.approved_at]), [['p1', 'approved', '2026-11-20'], ['p2', 'preview', null], ['p4', 'preview', null]]);
   assertEquals(all.counts, { approved: 1, preview: 2, skipped: 1 });
-  assertEquals(all.skipped, [{ participant_id: 'p3', full_name: 'بدر', reason: 'no_doc' }]);
+  // بلا بطاقة ولا وثيقة: no_card (لم يبدأ)، لا no_doc
+  assertEquals(all.skipped, [{ participant_id: 'p3', full_name: 'بدر', reason: 'no_card' }]);
   assertEquals(log[1][6].include, 'all');
   assertEquals([log[1][6].approved, log[1][6].preview], [1, 2]);
   const bad: any = await cohortExport({ kind: 'admin', actor: 'm' }, { cohort_id: C1, include: 'drafts; drop' }, mixed(log));
@@ -175,6 +176,76 @@ Deno.test('حارس الوثيقة الواحدة: نسخة المالك وWord 
   assertEquals(docExportGuard({ kind: 'coordinator', orgId: 'o1' }, { format: 'approved' }, 'submitted').error, 'not_approved');
   assertEquals(docExportGuard({ kind: 'coordinator', orgId: 'o1' }, { format: 'preview' }, 'submitted'), { format: 'preview' });
   assertEquals(docExportGuard({ kind: 'admin', role: 'admin' }, { format: 'excel' }, 'approved').error, 'bad_format');
+});
+
+// النسخة بلا علامات (طلب المالك 2026-12-09): صلاحية نسخة المالك نفسها وأهليتها
+Deno.test('حارس الوثيقة الواحدة: النسخة بلا علامات للمالك والمدير ذي الكتابة وحدهما ولكل الحالات', async () => {
+  const { docExportGuard } = await import('./export-plan.js');
+  assertEquals(docExportGuard({ kind: 'admin', role: 'viewer' }, { format: 'bare' }, 'approved').error, 'forbidden');
+  assertEquals(docExportGuard({ kind: 'coordinator', orgId: 'o1' }, { format: 'bare' }, 'approved').error, 'forbidden');
+  assertEquals(docExportGuard({ kind: 'admin', role: 'viewer', owner: true }, { format: 'bare' }, 'draft'), { format: 'bare' });
+  assertEquals(docExportGuard({ kind: 'admin', role: 'admin' }, { format: 'bare' }, 'submitted'), { format: 'bare' });
+  assertEquals(docExportGuard({ kind: 'admin', role: 'super_admin' }, { format: 'bare' }, 'approved'), { format: 'bare' });
+});
+
+// مجتمع التصدير يطابق قائمة المبادرات (خلل «يدخل 5» والمبادرات 27، 2026-12-09): البطاقة لكل من له بطاقة ولو بلا صف capstones،
+// والوثيقة لمن له صف، والمستثنون بأسبابهم، وحسابات الاختبار تُسمّى في الاستثناء
+function stages(log: any[]) {
+  return {
+    ...deps(log),
+    orgMembers: async (id: string) => (id === O1 ? { org: { id: O1, name: 'سفراء' }, ids: ['a', 'c', 'n'], tests: [{ id: 't', full_name: 'اختبار', organization_id: O1 }] } : null),
+    load: async () => ({
+      people: [
+        { id: 'a', full_name: 'أمل', organization_id: O1 }, { id: 'c', full_name: 'بشير', organization_id: O1 }, { id: 'n', full_name: 'جود', organization_id: O1 },
+      ],
+      capstones: [{ participant_id: 'a', status: 'approved', approved_at: '2026-11-20' }],
+      // c له بطاقة بلا صف capstones (مرحلة «البطاقة»)، وn لم يبدأ
+      charters: [{ participant_id: 'a', answers: { title: 'م أ' } }, { participant_id: 'c', answers: { title: 'م ب' } }],
+    }),
+  };
+}
+const ORG = { scope: 'organization', organization_id: O1, include: 'all' };
+
+Deno.test('البطاقة: صاحب البطاقة بلا صف capstones يدخل، ومن لم يبدأ no_card، وحساب الاختبار test', async () => {
+  const log: any[] = [];
+  const r: any = await cohortExport({ kind: 'admin', actor: 'm' }, { ...ORG, content: 'card' }, stages(log));
+  assertEquals(r.rows.map((x: any) => [x.participant_id, x.doc_status, x.initiative]), [['a', 'approved', 'م أ'], ['c', 'preview', 'م ب']]);
+  assertEquals(r.skipped.map((x: any) => [x.participant_id, x.reason]), [['n', 'no_card'], ['t', 'test']]);
+  assertEquals(r.counts, { approved: 1, preview: 1, skipped: 2 });
+  assertEquals(log[0][6].content, 'card');
+});
+
+Deno.test('الوثيقة: صاحب البطاقة بلا صف يُستثنى no_doc، والملاحق كذلك', async () => {
+  for (const content of ['document', 'annexes']) {
+    const r: any = await cohortExport({ kind: 'admin', actor: 'm' }, { ...ORG, content }, stages([]));
+    assertEquals(r.rows.map((x: any) => x.participant_id), ['a']);
+    assertEquals(r.skipped.map((x: any) => [x.participant_id, x.reason]), [['c', 'no_doc'], ['n', 'no_card'], ['t', 'test']]);
+  }
+  // بلا content كما كان: الوثيقة
+  const legacy: any = await cohortExport({ kind: 'admin', actor: 'm' }, ORG, stages([]));
+  assertEquals(legacy.rows.map((x: any) => x.participant_id), ['a']);
+});
+
+Deno.test('العد المسبق بالمحتوى والصيغة: بلا سطر cohort_export، والمعتمدة تستثني غير المعتمدة not_approved', async () => {
+  const log: any[] = [];
+  const card: any = await cohortExport({ kind: 'admin', actor: 'm' }, { ...ORG, content: 'card', format: 'bare', count_only: true }, stages(log));
+  assertEquals(card.rows, undefined);
+  assertEquals(card.counts, { approved: 1, preview: 1, skipped: 2 });
+  const approved: any = await cohortExport({ kind: 'admin', actor: 'm' }, { ...ORG, content: 'card', format: 'approved', count_only: true }, stages(log));
+  assertEquals(approved.counts, { approved: 1, preview: 0, skipped: 3 });
+  assertEquals(approved.skipped.map((x: any) => [x.participant_id, x.reason]), [['n', 'no_card'], ['t', 'test'], ['c', 'not_approved']]);
+  const doc: any = await cohortExport({ kind: 'admin', actor: 'm' }, { ...ORG, content: 'document', format: 'owner', count_only: true }, stages(log));
+  assertEquals(doc.counts, { approved: 1, preview: 0, skipped: 3 });
+  assertEquals(log.length, 0);
+});
+
+Deno.test('المنسق: حسابات الاختبار لا تُذكر له، والأسباب كما كانت بصلاحيته', async () => {
+  const who = { kind: 'coordinator' as const, actor: 'c', orgId: O1, allStates: true };
+  const r: any = await cohortExport(who, { scope: 'organization', include: 'all', content: 'card' }, stages([]));
+  assertEquals(r.skipped.map((x: any) => [x.participant_id, x.reason]), [['n', 'no_card']]);
+  const narrow: any = await cohortExport({ ...who, allStates: false }, { scope: 'organization', include: 'all', content: 'card' }, stages([]));
+  assertEquals(narrow.rows.map((x: any) => x.participant_id), ['a']);
+  assertEquals(narrow.skipped.map((x: any) => x.reason), [null, null]);
 });
 
 // الحارس على الحساب نفسه (coord.cohort-export): الصفوف بأسماء المشاركين، فالقائمة والتصدير شرطان قبل قراءة أي شيء

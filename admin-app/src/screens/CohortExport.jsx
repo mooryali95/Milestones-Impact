@@ -14,6 +14,7 @@ import { L } from '../leaders.js';
 import { Spinner, useEscape } from '../ui.jsx';
 import { ExportDialog } from '../ExportButton.jsx';
 import { sheetColumns, volumesOf } from '../../../supabase/functions/leaders-api/cohort-export.js';
+import { SKIP_REASON_AR } from '../../../supabase/functions/leaders-api/export-plan.js';
 
 /** يبني مجلدًا واحدًا بالتشغيل المشترك (src/lib/brand/cohort-export.js buildVolume) من admin.doc-export */
 async function buildVolume(args) {
@@ -74,8 +75,6 @@ function BookRunner({ cohort, rows, volumes, zip, onDone }) {
   );
 }
 
-const SKIP_AR = { no_doc: 'بلا وثيقة', not_approved: 'غير معتمدة' };
-
 export default function CohortExport({ cohort, onClose }) {
   const [d, setD] = useState(null);
   const [sheet, setSheet] = useState(false);
@@ -119,7 +118,7 @@ export default function CohortExport({ cohort, onClose }) {
             ) : <p className="la-muted" data-testid="cohort-export-empty">{include === 'all' ? 'لا وثيقة في هذه الدفعة بعد.' : 'لا مبادرة معتمدة في هذه الدفعة بعد.'}</p>}
             {skipped.length > 0 && !book && (
               <details data-testid="cohort-export-skipped"><summary className="la-muted">المستثنون ({skipped.length})</summary>
-                <ul>{skipped.map((x) => <li key={x.participant_id}>{x.full_name || '·'}: {SKIP_AR[x.reason] || x.reason}</li>)}</ul>
+                <ul>{skipped.map((x) => <li key={x.participant_id}>{x.full_name || '·'}: {SKIP_REASON_AR[x.reason] || x.reason}</li>)}</ul>
               </details>
             )}
             {all.length > 0 && !book && (

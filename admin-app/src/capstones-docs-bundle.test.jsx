@@ -143,6 +143,15 @@ describe('حزمة الوثائق', () => {
     await act(async () => btn().click());
     expect(q('docs-bundle-format').textContent).not.toContain('Word');
     expect(q('docs-bundle-format').textContent).not.toContain('نسخة المالك');
+    expect(q('docs-bundle-format').textContent).not.toContain('نسخة بلا علامات');
+  });
+
+  it('النسخة بلا علامات للمدير ذي الكتابة وحده', async () => {
+    reply['admin.capstones'] = page;
+    await act(async () => root.render(<Capstones canWrite onOpen={() => {}} onPerson={() => {}} />));
+    await flush();
+    await act(async () => btn().click());
+    expect(q('docs-bundle-format').textContent).toContain('نسخة بلا علامات');
   });
 });
 
