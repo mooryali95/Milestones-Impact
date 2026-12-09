@@ -45,7 +45,11 @@ export async function localQuery({ after, fold = [], apply = [] } = {}) {
   // ترحيلات بيانات محضة تُتخطى في البناء المحلي: القائمة في data-only.mjs (مشتركة مع سير التكامل)
   for (const n of pending) {
     if (DATA_ONLY.has(n)) continue;
-    try { await db.exec(readFileSync(new URL(`${n}.sql`, MIGRATIONS), 'utf8')); }
+    // ترحيل «-- migrate: no-transaction» يُطبَّق في الإنتاج خارج معاملة لفهارسه المتزامنة؛ exec في PGlite يلف النص كله
+    // في معاملة ضمنية، فتُزال كلمة concurrently محليًا وحده (الفهرس الناتج هو نفسه، والقاعدة المحلية بلا تزامن)
+    const raw = readFileSync(new URL(`${n}.sql`, MIGRATIONS), 'utf8');
+    const sql = /^--\s*migrate:\s*no-transaction\b/m.test(raw) ? raw.replace(/\b(index|reindex[^;]*?)\s+concurrently\b/gi, '$1') : raw;
+    try { await db.exec(sql); }
     catch (e) { throw new Error(`فشل تطبيق ${n} محليًا: ${e.message}`); }
     // كل ترحيل يُطبَّق في الإنتاج بجلسة مستقلة؛ دواله المؤقتة (pg_temp) لا تبقى للتالي
     await db.exec('discard temp').catch(() => {});

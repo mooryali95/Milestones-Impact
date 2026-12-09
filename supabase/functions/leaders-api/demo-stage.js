@@ -80,7 +80,9 @@ export const DEMO_ROW_LATE = Object.freeze(['employer_name', 'country']);
 export const DEMO_ROW_KEEP = Object.freeze(['id', 'email', 'is_demo', 'is_test', 'source', 'created_at', 'updated_at', 'last_login_at', 'email_verified_at',
   'organization_id', 'org_via', 'person_id', 'contact_request_id', 'campaign', 'referrer_host',
   // دفعة حساب الدفعة التجريبي (المرحلة 2): «أعد من البداية» يبقيه حساب دفعته
-  'demo_cohort_id']);
+  'demo_cohort_id',
+  // علامة الدمج (20261209100000): التجريبي لا يُدمج (merge_demo)، فلا تُكتب في الإعادة فتعمل قبل الترحيل وبعده
+  'merged_into']);
 /** جداول تبقى صفوف الحساب فيها عند «أعد من البداية»: جلساته وحدها */
 export const DEMO_RESTART_KEEP = Object.freeze(['auth_sessions']);
 /** جداول يشير عمود آخر فيها إلى المشارك (لا participant_id) */

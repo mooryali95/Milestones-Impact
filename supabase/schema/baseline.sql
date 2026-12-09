@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261208100000_ecosystem_plan_links
+-- as-of migration: 20261209100100_leaders_participants_merged_into_idx
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -2241,6 +2241,7 @@ create table if not exists leaders.participants (
   no_manager_at timestamp with time zone,
   employer_name text,
   country text,
+  merged_into uuid,
   constraint participants_bio_check CHECK ((char_length(bio) <= 2000)),
   constraint participants_campaign_check CHECK (((campaign IS NULL) OR (campaign ~ '^[a-z0-9_-]{1,40}$'::text))),
   constraint participants_country_iso2 CHECK (((country IS NULL) OR (country ~ '^[A-Z]{2}$'::text))),
@@ -4110,6 +4111,10 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
+  alter table leaders.participants add constraint participants_merged_into_fkey FOREIGN KEY (merged_into) REFERENCES leaders.participants(id) ON DELETE SET NULL;
+exception when duplicate_object then null; end $$;
+
+do $$ begin
   alter table leaders.participants add constraint participants_organization_id_fkey FOREIGN KEY (organization_id) REFERENCES leaders.organizations(id) ON DELETE SET NULL;
 exception when duplicate_object then null; end $$;
 
@@ -4758,6 +4763,8 @@ CREATE INDEX IF NOT EXISTS participant_requirements_status_idx ON leaders.partic
 CREATE INDEX IF NOT EXISTS participant_track_history_by_participant ON leaders.participant_track_history USING btree (participant_id, created_at DESC);
 
 CREATE UNIQUE INDEX IF NOT EXISTS participants_email_uniq ON leaders.participants USING btree (lower(email));
+
+CREATE INDEX IF NOT EXISTS participants_merged_into_idx ON leaders.participants USING btree (merged_into) WHERE (merged_into IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS participants_org_idx ON leaders.participants USING btree (organization_id);
 
@@ -6147,7 +6154,8 @@ begin
   -- أ) البريد والحال: بريد المكرر يصير بديلًا للباقي، وصفه يُوقف بعنوان مقفل
   perform leaders.merge_note_set(mid, 'leaders.participants', 'email', to_jsonb(d), to_jsonb('merged-' || p_dup || '@merged.invalid'));
   perform leaders.merge_note_set(mid, 'leaders.participants', 'status', to_jsonb(d), to_jsonb('suspended'::text));
-  update leaders.participants set email = 'merged-' || p_dup || '@merged.invalid', status = 'suspended', updated_at = now() where id = p_dup;
+  perform leaders.merge_note_set(mid, 'leaders.participants', 'merged_into', to_jsonb(d), to_jsonb(p_keep));
+  update leaders.participants set email = 'merged-' || p_dup || '@merged.invalid', status = 'suspended', merged_into = p_keep, updated_at = now() where id = p_dup;
   insert into leaders.participant_emails (participant_id, email, verified_at, source)
   values (p_keep, lower(d.email), d.email_verified_at, p_source) returning to_jsonb(participant_emails.*) into kv;
   insert into leaders.participant_merge_rows (merge_id, kind, tbl, col, ref)
@@ -6806,6 +6814,8 @@ begin
       execute format('delete from %s t where to_jsonb(t) @> $1', r.tbl) using r.ref -> 'pk';
     end if;
   end loop;
+  -- علامة الدمج تُمسح صراحة (دمج قبل 20261209100000 لا سطر لها في سجل الدمج)
+  update leaders.participants set merged_into = null where id = m.merged_id and merged_into = m.kept_id;
   update leaders.participant_merges set restored_at = now() where id = p_merge;
   insert into leaders.audit_log (actor_type, actor, action, entity, entity_id, before, after)
   values (p_actor_type, p_actor, 'participant.unmerged', 'participants', m.merged_id::text, null,

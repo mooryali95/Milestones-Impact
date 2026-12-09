@@ -13,7 +13,8 @@ const F = await import('./final.ts');
 const X = await import('./capstone.ts');
 const T = await import('./tracking.ts');
 const A = await import('./admin.ts');
-const { counted, isCounted, isListed, listed, simulated } = await import('./counting.ts');
+const { counted, isCounted, isListed, isMerged, isOrgVisible, listed, simulated } = await import('./counting.ts');
+const P = await import('./programs.ts');
 
 type Row = Record<string, any>;
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -241,5 +242,23 @@ Deno.test('النظرة العامة وأعداد المسارات: مصفوفة
     assertEquals(o.top_tracks.map((t: any) => t.n), [1]);
     assertEquals(o.instruments.map((x: any) => x.n), [1]);
     assertEquals([o.book.readers, o.book.submitted], [1, 1]);
+  } finally { f.restore(); }
+});
+
+// الحساب المدموج في غيره (merged_into، 2026-12-09): في القوائم التشغيلية (listed) كما هو، وخارج قاعدة الجهة (isOrgVisible)
+Deno.test('قاعدة الجهة: المدموج خارجها وفي القوائم، والمنسحب فعلًا كما هو', async () => {
+  const keep = U(21), dup = U(22), gone = U(23), COH = U(30);
+  assertEquals([isOrgVisible({}), isOrgVisible({ merged_into: keep }), isOrgVisible({ is_test: true }), isListed({ merged_into: keep }), isMerged({ merged_into: keep })], [true, false, false, true, true]);
+  const ps = [person(keep, { organization_id: U(31) }), person(dup, { organization_id: U(31), status: 'withdrawn', merged_into: keep }), person(gone, { organization_id: U(31), status: 'withdrawn' }), person(TEST, { organization_id: U(31) })];
+  const f = fake({
+    participants: ps,
+    cohorts: [{ id: COH, name: 'د', status: 'running', is_default: false, organization_id: U(31), starts_on: '2026-10-01', created_at: '2026-09-01T00:00:00Z' }],
+    enrollments: ps.map((p) => ({ participant_id: p.id, cohort_id: COH, status: 'active', created_at: now })),
+  });
+  try {
+    const m: any = await P.cohortMemberIds(COH);
+    assertEquals(new Set(m.ids), new Set([keep, gone]));
+    assertEquals(m.merged, 1);
+    assertEquals(m.tests.map((t: any) => t.id), [TEST]);
   } finally { f.restore(); }
 });

@@ -15,7 +15,7 @@ import { assert, assertEquals } from 'jsr:@std/assert@1.0.19';
 
 const DIR = new URL('./', import.meta.url);
 export const TABLES = ['participants', 'assessments', 'workshop_attendance', 'certificates'];
-const PREDICATE = /\b(counted|listed|forStats|orgFilter|listFilter)\(/;
+const PREDICATE = /\b(counted|listed|orgVisible|forStats|orgFilter|listFilter)\(/;
 const WRITE = /\.(insert|update|upsert|delete)\(/;
 const KEYED = /\.eq\('(id|email|participant_id|serial)',/;
 const FLAG = /\.eq\('(?:[a-z_]+\.)?is_demo',/;

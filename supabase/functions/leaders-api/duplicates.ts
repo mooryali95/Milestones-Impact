@@ -104,6 +104,8 @@ export async function mergeDuplicate(a: Admin, b: Body) {
       left[p.table] = p.kept;
     }
     await changeStatus(a, { participant_id: o.id, status: 'withdrawn', reason: `دمج مكرر: ${reason}` }, { notify: false, seatReturn });
+    // المدموج في غيره يُعلَّم بالباقي (merged_into، ترحيل 20261209100000): يبقى في القوائم التشغيلية بشارته، ويخرج من أرقام الجهة وتصديرها
+    must(await db.from('participants').update({ merged_into: k.id }).eq('id', o.id));
   } catch (e) {
     // دمج لم يكتمل: يُسجَّل ما نُقل فيظهر في السجل، وإعادة المحاولة آمنة (يُنقل ما بقي وحده)
     await audit('admin', a.email, 'participant.merge-failed', 'participants', o.id, null, { keep: k.id, reason, moved, error: String((e as any)?.message || e).slice(0, 300) }).catch((x: unknown) => console.error('merge-failed audit:', x));

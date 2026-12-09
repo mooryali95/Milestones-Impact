@@ -27,7 +27,7 @@ export default function Discovery({ level, charterId, onDone, onSkip }) {
     setBusy(true); setErr('');
     const cur = await call('models.get', { id: charterId });
     if (!cur.success) { setBusy(false); setErr(cur.message); return; }
-    const answersOut = charterFromDiscovery(level, { idea: ideas[pick], title, answers }, cur.submission?.answers || {});
+    const answersOut = charterFromDiscovery(level, { idea: ideas[pick], title, answers }, cur.submission?.answers || {}, cur.model?.fields);
     const r = await call('models.save', { id: charterId, answers: answersOut, submit: false });
     setBusy(false);
     if (!r.success) { setErr(r.message); return; }

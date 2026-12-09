@@ -23,7 +23,7 @@ import { features } from './features.ts';
 import { featureHiddenCodes, featureHiddenFor } from './features.js';
 import { managerPreAllowed } from './manager-rating.js';
 import { isRunning, LIVE } from './cohort-running.js';
-import { listed } from './counting.ts';
+import { isMerged, isOrgVisible, listed } from './counting.ts';
 import { demoCohortOf, refuseDemo, removeCohortDemo } from './demo-cohort.ts';
 import { eachWorkshop } from './optional.js';
 import { sessionCols } from './workshop-optional.ts';
@@ -194,7 +194,7 @@ export async function cohortMemberIds(cohortId: string) {
   const [cohorts, enr, people] = await Promise.all([
     db.from('cohorts').select(COHORT_COLS).then((r: any) => must(r) as any[]),
     all((f, t) => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id').order('cohort_id').range(f, t)),
-    all((f, t) => listed(db.from('participants').select('id, organization_id, is_test, full_name')).order('id').range(f, t)),
+    all((f, t) => listed(db.from('participants').select('id, organization_id, is_test, full_name, merged_into')).order('id').range(f, t)),
   ]);
   const list = cohorts || [];
   const cohort = list.find((c: any) => c.id === cohortId) || null;
@@ -202,13 +202,15 @@ export async function cohortMemberIds(cohortId: string) {
   const byP = new Map<string, any[]>();
   for (const e of enr) { if (!byP.has(e.participant_id)) byP.set(e.participant_id, []); byP.get(e.participant_id)!.push(e); }
   const inCohort = people.filter((p: any) => pickCohort({ enrollments: byP.get(p.id) || [], cohorts: list, organizationId: p.organization_id || null }).cohort?.id === cohortId);
-  const ids = inCohort.filter((p: any) => !p.is_test).map((p: any) => p.id as string);
+  // الأعضاء بقاعدة الجهة (isOrgVisible): لا اختبار ولا حساب مدموج في غيره (merged_into)، والمدموجة عدد بلا أسماء
+  const ids = inCohort.filter((p: any) => isOrgVisible(p)).map((p: any) => p.id as string);
+  const merged = inCohort.filter((p: any) => isMerged(p)).length;
   // حسابات الاختبار في الدفعة: لا تُعدّ عضوًا، وتُسمّى في استثناء التصدير (cohort-export.ts) فيطابق مجتمعه قائمة المبادرات
-  const tests = inCohort.filter((p: any) => p.is_test).map((p: any) => ({ id: p.id as string, full_name: p.full_name || null, organization_id: p.organization_id || null }));
+  const tests = inCohort.filter((p: any) => p.is_test && !isMerged(p)).map((p: any) => ({ id: p.id as string, full_name: p.full_name || null, organization_id: p.organization_id || null }));
   // متى أُلحق كل عضو بهذه الدفعة (صف إلحاقه إن وُجد): لسطر «انضموا للدفعة» في «منذ آخر زيارة». من دخلها بجهته بلا إلحاق لا صف له
   const joined: Record<string, string> = {};
   for (const id of ids) { const e = (byP.get(id) || []).find((x: any) => x.cohort_id === cohortId); if (e?.created_at) joined[id] = e.created_at; }
-  return { cohort, ids, joined, tests };
+  return { cohort, ids, joined, tests, merged };
 }
 
 // عدد أعضاء كل دفعة فعلًا، من قراءة واحدة لكل مصدر ثم pickCohort في الذاكرة
