@@ -1136,7 +1136,7 @@ export const SLOW_XP_MS = 1500;
 export function withTiming(res: Response, action: string, tAuth: number, tRun: number, now = performance.now()) {
   const auth = Math.max(0, tRun - tAuth), run = Math.max(0, now - tRun);
   try { res.headers.set('server-timing', `auth;dur=${auth.toFixed(1)}, run;dur=${run.toFixed(1)};desc="${action}"`); } catch { /* ترويسات غير قابلة للتعديل */ }
-  if (auth + run >= SLOW_XP_MS) console.warn(`leaders-api slow ${action} ${Math.round(auth + run)}ms`);
+  if (auth + run >= SLOW_XP_MS) console.warn(`leaders-api slow ${action} ${Math.round(auth + run)}ms auth=${Math.round(auth)} run=${Math.round(run)}`);
   return res;
 }
 export function advertiseBuild(res: Response) {

@@ -18,3 +18,14 @@ describe('الأقسام الثقيلة متوازية', () => {
     expect(s).not.toMatch(/for \(const c of data \|\| \[\]\) \{\n\s+\/\/ المستشار الفعلي/);
   });
 });
+
+describe('المراجعات وتغطية المشرف', () => {
+  const s = fn('advisor.ts');
+  it('fallbackCoverage تقرأ المنصة كاملة بصفحات لا بدفعات متتالية', () => {
+    expect(s).toMatch(/await resolveAdvisors\(people, \{ whole: true \}\)/);
+  });
+  it('reviews تجمع قراءاتها المستقلة في Promise.all واحدة', () => {
+    expect(s).toMatch(/const \[pend, recent, caps, flagsR, teamIds, fbId\] = await Promise\.all\(\[/);
+    expect(s).toMatch(/const supervisor = fbId === e\.id;/);
+  });
+});
