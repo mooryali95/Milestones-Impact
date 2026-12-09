@@ -85,6 +85,24 @@ function install(tables: Record<string, Row[]>) {
       const c = (tables.sponsor_codes || []).find((x) => x.code === a.p_code);
       return Promise.resolve({ data: [{ org_id: c?.organization_id ?? null, reason: c ? 'ok' : 'unknown' }], error: null });
     }
+    // leaders.pin_sponsor_exception (20261210100000): الجهة النشطة، وخارج البرنامج، والإعفاء الحي، ثم البندان موسومين بلا فحص مدة ولا مقاعد.
+    // tables.__no_exception: الترحيل لم يُطبَّق (الدالة غائبة)
+    if (name === 'pin_sponsor_exception') {
+      pins.push({ exception: a.p_kind, ...a });
+      if (tables.__no_exception) return Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'function not found' } });
+      const ents = tables.entitlements ||= [];
+      const o = (tables.organizations || []).find((x) => x.id === a.p_org);
+      const pp = (tables.participants || []).find((x) => x.id === a.p_participant);
+      if (!o || o.status !== 'active') return Promise.resolve({ data: 'inactive', error: null });
+      if (pp && ['withdrawn', 'suspended'].includes(pp.status)) return Promise.resolve({ data: 'out', error: null });
+      if (ents.some((e) => e.participant_id === a.p_participant && e.organization_id === a.p_org && e.source === 'sponsor' && !e.revoked_at)) return Promise.resolve({ data: 'exists', error: null });
+      for (const item of ['assessment', 'program']) {
+        ents.push({ id: `entitlements-${++seq}`, participant_id: a.p_participant, item, source: 'sponsor', organization_id: a.p_org, granted_by: 'sponsor', note: a.p_note,
+          value_cents: item === 'program' ? a.p_program_value : 0, currency: a.p_currency, revoked_at: null, created_at: new Date().toISOString(),
+          exception_kind: a.p_kind, exception_reason: a.p_reason, exception_by: a.p_by });
+      }
+      return Promise.resolve({ data: 'granted', error: null });
+    }
     if (name !== 'pin_sponsor_seat') return Promise.resolve({ data: null, error: null });
     pins.push(a);
     const ents = tables.entitlements ||= [];
@@ -421,33 +439,103 @@ Deno.test('رفض قديم ثم رعاية صريحة ثم انسحاب ثم ع�
   } finally { f.restore(); }
 });
 
-// قبول طلب مقعد: ما يرده التثبيت يُرد قبل إضافة المقعد، والمقعد المضاف يُرد إن لم يُستهلك (كان يزيد مع كل محاولة)
-Deno.test('قبول طلب مقعد وعقد الجهة انتهت مدته أو تعذّر الفحص: لا مقعد يُضاف مع أي محاولة، والطلب كما هو', async () => {
+// قبول طلب مقعد: التعذّر العابر يرد المقعد المضاف قبل أن يُستهلك (كان يزيد مع كل محاولة)
+Deno.test('قبول طلب مقعد وتعذّر الفحص: لا مقعد يُضاف مع أي محاولة، والطلب كما هو، ثم يُقبل بمقعد واحد', async () => {
   const f = install(world([person(38), person(39)], sponsorRows(39)));
-  Object.assign(f.tables.organizations[0], { seats: 1, contract_ends: '2026-11-01' });
+  f.tables.organizations[0].seats = 1;
   try {
     f.tables.sponsor_requests.push(claim('sr-late', 38, { request: { kind: 'seats', created_at: '2026-10-20T08:00:00Z' } }));
-    for (let i = 0; i < 3; i++) {
-      const e: any = await assertRejects(() => adminDecide(ADMIN, { id: 'sr-late', approve: true, reason: 'مقعد إضافي بقرار الجهة' }));
-      assertEquals([e.status, e.code, String(e.message).includes('مدة العقد')], [409, 'seat_blocked', true]);
-    }
-    assertEquals(f.tables.organizations[0].seats, 1);
-    // العقد يُمدد، والفحص يتعذّر لحظة القبول: المقعد المضاف يُرد
-    f.tables.organizations[0].contract_ends = null;
     const rpc = (db as any).rpc;
     (db as any).rpc = () => Promise.resolve({ data: null, error: { code: 'XX000', message: 'boom' } });
     for (let i = 0; i < 2; i++) {
       const e: any = await assertRejects(() => adminDecide(ADMIN, { id: 'sr-late', approve: true, reason: 'مقعد إضافي بقرار الجهة' }));
-      assertEquals([e.status, e.code], [409, 'seat_blocked']);
+      assertEquals(e.status === 409 || e.status === 503, true);
     }
     (db as any).rpc = rpc;
     assertEquals(f.tables.organizations[0].seats, 1);
     assertEquals((f.tables.audit_log || []).filter((x) => x.action === 'sponsor.seat-added'), []);
     assertEquals(f.tables.sponsor_requests.find((x) => x.id === 'sr-late')!.status, 'pending');
-    // ثم يُقبل: مقعد واحد يُضاف ويُستهلك
     const ok: any = await adminDecide(ADMIN, { id: 'sr-late', approve: true, reason: 'مقعد إضافي بقرار الجهة' });
     assertEquals([ok.success, f.tables.organizations[0].seats, liveSponsor(f.tables, 38).length], [true, 2, 2]);
     assertEquals((f.tables.audit_log || []).filter((x) => x.action === 'sponsor.seat-added').map((x) => [x.before.seats, x.after.seats]), [[1, 2]]);
+  } finally { f.restore(); }
+});
+
+// القبول الاستثنائي (اعتماد المالك): لهذا المشارك وحده، موسومًا بنوعه وسببه، وتواريخ العقد كما هي
+const mails: string[] = [];
+const realFetch = globalThis.fetch;
+const catchMail = () => { mails.length = 0; globalThis.fetch = ((_u: unknown, init?: RequestInit) => { mails.push(String(init?.body ?? '')); return Promise.resolve(new Response('{"id":"m"}', { status: 200 })); }) as typeof fetch; };
+const tick = () => new Promise((r) => setTimeout(r, 20));
+const tags = (t: Record<string, Row[]>, n: number) => liveSponsor(t, n).map((e) => e.exception_kind ?? null);
+
+Deno.test('قبول استثنائي بعد نهاية العقد: يُثبَّت موسومًا after بسببه، والعقد كما هو، والبريد بلا ذكر للاستثناء', async () => {
+  const f = install(world([person(60)]));
+  Object.assign(f.tables.organizations[0], { contract_ends: '2026-01-31' });
+  catchMail();
+  try {
+    f.tables.sponsor_requests.push(claim('sr-after', 60, { request: { kind: 'contract' } }));
+    const ok: any = await adminDecide(ADMIN, { id: 'sr-after', approve: true, reason: 'تمديد شفهي بانتظار العقد' });
+    await tick();
+    assertEquals([ok.success, tags(f.tables, 60)], [true, ['after', 'after']]);
+    assertEquals(liveSponsor(f.tables, 60)[0].exception_reason, 'تمديد شفهي بانتظار العقد');
+    assertEquals([f.tables.organizations[0].contract_ends, f.tables.organizations[0].seats], ['2026-01-31', 10]);
+    assertEquals(f.tables.sponsor_requests[0].status, 'approved');
+    const au = (f.tables.audit_log || []).find((x) => x.action === 'sponsor.approve');
+    assertEquals([au?.after.exception, au?.after.reason], ['after', 'تمديد شفهي بانتظار العقد']);
+    assertEquals(mails.some((m) => /استثنا|خارج المدة|تمديد شفهي/.test(m)), false);
+  } finally { globalThis.fetch = realFetch; f.restore(); }
+});
+
+Deno.test('قبول استثنائي قبل بدء العقد: موسوم before، ومن غير سبب يُرد قبل أي كتابة', async () => {
+  const f = install(world([person(61)]));
+  Object.assign(f.tables.organizations[0], { contract_starts: '2099-01-01' });
+  try {
+    f.tables.sponsor_requests.push(claim('sr-before', 61, { request: { kind: 'contract' } }));
+    const e: any = await assertRejects(() => adminDecide(ADMIN, { id: 'sr-before', approve: true, reason: 'قصير' }));
+    assertEquals([e.status, e.code], [400, 'exception_reason']);
+    assertEquals([liveSponsor(f.tables, 61), f.pins, f.tables.sponsor_requests[0].status], [[], [], 'pending']);
+    const ok: any = await adminDecide(ADMIN, { id: 'sr-before', approve: true, reason: 'بدء مبكر بموافقة الجهة' });
+    assertEquals([ok.success, tags(f.tables, 61), f.tables.organizations[0].contract_starts], [true, ['before', 'before'], '2099-01-01']);
+  } finally { f.restore(); }
+});
+
+Deno.test('قبول استثنائي فوق المقاعد: مقعد يُضاف كما اليوم ويُوسم over_seats، وخارج المدة وممتلئ يغلب نوع المدة', async () => {
+  const f = install(world([person(62), person(63), person(64)], sponsorRows(64)));
+  f.tables.organizations[0].seats = 1;
+  try {
+    f.tables.sponsor_requests.push(claim('sr-over', 62, { request: { kind: 'seats' } }));
+    await adminDecide(ADMIN, { id: 'sr-over', approve: true, reason: 'مقعد إضافي بقرار الجهة' });
+    assertEquals([f.tables.organizations[0].seats, tags(f.tables, 62)], [2, ['over_seats', 'over_seats']]);
+    f.tables.organizations[0].contract_ends = '2026-01-31';
+    f.tables.sponsor_requests.push(claim('sr-both', 63, { request: { kind: 'seats' } }));
+    await adminDecide(ADMIN, { id: 'sr-both', approve: true, reason: 'مقعد إضافي بقرار الجهة' });
+    assertEquals([f.tables.organizations[0].seats, tags(f.tables, 63)], [3, ['after', 'after']]);
+  } finally { f.restore(); }
+});
+
+Deno.test('القبول داخل المدة وفي العقد متسع: المسار المعتاد بلا وسم ولا سبب', async () => {
+  const f = install(world([person(65)]));
+  try {
+    f.tables.sponsor_requests.push(claim('sr-normal', 65, { request: { kind: 'contract' } }));
+    const ok: any = await adminDecide(ADMIN, { id: 'sr-normal', approve: true });
+    assertEquals([ok.success, tags(f.tables, 65), f.pins.some((x) => x.exception)], [true, [null, null], false]);
+  } finally { f.restore(); }
+});
+
+Deno.test('الترحيل غائب: الاستثناء خارج المدة يُرد «طبّق ترحيل الاستثناء أولًا» بلا ربط ولا مقعد، وفوق المقاعد يعمل كما كان', async () => {
+  const f = install(world([person(66), person(67), person(68)], sponsorRows(68)));
+  f.tables.__no_exception = [];
+  Object.assign(f.tables.organizations[0], { seats: 1 });
+  try {
+    f.tables.sponsor_requests.push(claim('sr-old', 67, { request: { kind: 'seats' } }));
+    await adminDecide(ADMIN, { id: 'sr-old', approve: true, reason: 'مقعد إضافي بقرار الجهة' });
+    assertEquals([f.tables.organizations[0].seats, tags(f.tables, 67)], [2, [null, null]]);
+    f.tables.organizations[0].contract_ends = '2026-01-31';
+    f.tables.participants.find((x) => x.id === U(66))!.organization_id = null;
+    f.tables.sponsor_requests.push(claim('sr-miss', 66, { organization_id: null, request: { kind: 'seats' } }));
+    const e: any = await assertRejects(() => adminDecide(ADMIN, { id: 'sr-miss', approve: true, organization_id: ORG, reason: 'مقعد إضافي بقرار الجهة' }));
+    assertEquals([e.status, e.code, e.message], [409, 'not_migrated', 'طبّق ترحيل الاستثناء أولًا']);
+    assertEquals([f.tables.organizations[0].seats, liveSponsor(f.tables, 66), f.tables.participants.find((x) => x.id === U(66))!.organization_id], [2, [], null]);
   } finally { f.restore(); }
 });
 

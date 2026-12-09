@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261209100100_leaders_participants_merged_into_idx
+-- as-of migration: 20261210100000_leaders_sponsor_exception
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -1164,6 +1164,10 @@ create table if not exists leaders.entitlements (
   organization_id uuid,
   value_cents integer,
   currency text,
+  exception_kind text,
+  exception_reason text,
+  exception_by text,
+  constraint entitlements_exception_kind_check CHECK (((exception_kind IS NULL) OR (exception_kind = ANY (ARRAY['after'::text, 'before'::text, 'over_seats'::text])))),
   constraint entitlements_item_check CHECK ((item = ANY (ARRAY['assessment'::text, 'program'::text]))),
   constraint entitlements_source_check CHECK ((source = ANY (ARRAY['paid'::text, 'admin'::text, 'grandfathered'::text, 'sponsor'::text]))),
   constraint entitlements_pkey PRIMARY KEY (id)
@@ -6493,6 +6497,27 @@ begin
 end $function$
 ;
 
+CREATE OR REPLACE FUNCTION leaders.pin_sponsor_exception(p_participant uuid, p_org uuid, p_program_value integer, p_currency text, p_note text, p_kind text, p_reason text, p_by text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SET search_path TO 'leaders'
+AS $function$
+declare
+  o record;
+begin
+  if p_kind is null or p_kind not in ('after', 'before', 'over_seats') then raise exception 'exception_kind: نوع الاستثناء غير معروف'; end if;
+  select id, status into o from leaders.organizations where id = p_org for update;
+  if not found or o.status <> 'active' then return 'inactive'; end if;
+  if exists (select 1 from leaders.participants where id = p_participant and status in ('withdrawn', 'suspended')) then return 'out'; end if;
+  if exists (select 1 from leaders.entitlements where participant_id = p_participant and organization_id = p_org and source = 'sponsor' and revoked_at is null) then return 'exists'; end if;
+  insert into leaders.entitlements (participant_id, item, source, organization_id, granted_by, note, value_cents, currency, exception_kind, exception_reason, exception_by)
+    select p_participant, i, 'sponsor', p_org, 'sponsor', p_note, case when i = 'program' then p_program_value else 0 end, p_currency, p_kind, left(p_reason, 300), p_by
+      from unnest(array['assessment', 'program']) as i
+  on conflict do nothing;
+  return 'granted';
+end $function$
+;
+
 CREATE OR REPLACE FUNCTION leaders.pin_sponsor_seat(p_participant uuid, p_org uuid, p_program_value integer, p_currency text, p_note text)
  RETURNS text
  LANGUAGE plpgsql
@@ -8835,6 +8860,9 @@ grant execute on function leaders.participant_email_make_primary(p_participant u
 
 revoke all on function leaders.participant_merge_erase() from public, anon, authenticated, service_role;
 grant execute on function leaders.participant_merge_erase() to service_role;
+
+revoke all on function leaders.pin_sponsor_exception(p_participant uuid, p_org uuid, p_program_value integer, p_currency text, p_note text, p_kind text, p_reason text, p_by text) from public, anon, authenticated, service_role;
+grant execute on function leaders.pin_sponsor_exception(p_participant uuid, p_org uuid, p_program_value integer, p_currency text, p_note text, p_kind text, p_reason text, p_by text) to service_role;
 
 revoke all on function leaders.pin_sponsor_seat(p_participant uuid, p_org uuid, p_program_value integer, p_currency text, p_note text) from public, anon, authenticated, service_role;
 grant execute on function leaders.pin_sponsor_seat(p_participant uuid, p_org uuid, p_program_value integer, p_currency text, p_note text) to service_role;
