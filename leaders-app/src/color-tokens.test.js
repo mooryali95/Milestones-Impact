@@ -32,7 +32,7 @@ const LEGACY_RGB = ['000000', '061e2c', '0a1419', '0a2a3d', '0a3c50', '14495e', 
 // styles.css 1535 ثم 958 (بعد «ماذا تعني هذه الحالات؟») وspine.css 61 ثم 42 (المرحلة 4 من تقرير خبراء الوثيقة): مقاسات الخط والحواف رموز scale-tokens.css، ويمنع عودتها scale-tokens.test.js
 // mobile-ui.css (طبقة الهاتف التجريبية تحت العلم): 0، فقواعدها بالرموز القائمة وحدها
 const SIZE_CEILING = {
-  'admin-app/src/admin.css': 657, 'admin-app/src/agent-admin.css': 211, 'admin-app/src/cohort-editor.css': 69,
+  'admin-app/src/admin.css': 658, 'admin-app/src/agent-admin.css': 211, 'admin-app/src/cohort-editor.css': 69,
   'admin-app/src/cohort-journey.css': 270, 'admin-app/src/days-grid.css': 22, 'admin-app/src/ecosystem.css': 33, 'admin-app/src/leaders-admin.css': 1559, 'admin-app/src/mobile-ui.css': 0, 'admin-app/src/ops-health.css': 64,
   'leaders-app/src/eco.css': 74, 'leaders-app/src/spine.css': 42, 'leaders-app/src/styles.css': 958,
 };

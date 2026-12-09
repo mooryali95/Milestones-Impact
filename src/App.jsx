@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import Landing from './Landing';
-import MILogo from './MILogo';
+import { ImpactMatrixSymbol } from '../shared/brand/ImpactMatrixMark.jsx';
 import Icon from './components/Icon';
 import Footer from './components/Footer';
 import ProcessModal from './components/ProcessModal';
@@ -595,7 +595,8 @@ export default function App() {
       {/* ══ Nav ══ */}
       <nav className="nav">
         <div className="nav-brand">
-          <div className="nav-logo"><MILogo size={15} color="#fff"/></div>
+          {/* رمز «مصفوفة التأثير» الرسمي من brand/ بجوار اسم المستخدم، زخرفيًا */}
+          <div className="nav-logo nav-logo-mx"><ImpactMatrixSymbol onDark /></div>
           <span className="nav-user">{user.name}</span>
         </div>
         <div className="nav-center">

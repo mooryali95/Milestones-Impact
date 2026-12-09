@@ -1,5 +1,5 @@
 import React from "react";
-import Wordmark from "./components/Wordmark";
+import { ImpactMatrixLogo } from "../shared/brand/ImpactMatrixMark.jsx";
 import MILogo from "./MILogo";
 import { SITES } from '../supabase/functions/_shared/sites.js';
 import { LEGAL } from './config/constants';
@@ -23,12 +23,10 @@ export default function Landing({ onRegister, onResume, onAdmin, OPERATIONS }) {
 .lp-hero-grid{position:absolute;inset:0;z-index:1;opacity:.06;background-image:linear-gradient(rgba(169,122,46,.8) 1px,transparent 1px),linear-gradient(90deg,rgba(169,122,46,.8) 1px,transparent 1px);background-size:60px 60px;}
 .lp-hero-glow{position:absolute;width:600px;height:600px;border-radius:50%;background:none;top:50%;left:50%;transform:translate(-50%,-55%);z-index:1;pointer-events:none;}
 .lp-hero-content{position:relative;z-index:2;text-align:center;max-width:780px;}
-.lp-eyebrow{font-size:.68rem;letter-spacing:4px;text-transform:uppercase;color:#C79A4B;margin-bottom:2rem;font-weight:600;display:flex;align-items:center;justify-content:center;gap:.8rem;}
-.lp-eyebrow::before,.lp-eyebrow::after{content:'';display:block;width:40px;height:1px;background:#C79A4B;opacity:.6;}
-.lp-hero-logo{margin-bottom:1.8rem;animation:lp-float 6s ease-in-out infinite;}
-@keyframes lp-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.lp-hero-logo{margin-bottom:1.8rem;display:flex;justify-content:center;}
+.lp-hero-logo .mx-logo{display:block;width:min(380px,100%);}
+.lp-hero-logo .mx-logo svg{display:block;width:100%;height:auto;}
 .lp-hero-title{font-family:var(--font-ar);font-size:clamp(2.8rem,7vw,5rem);font-weight:700;line-height:1.1;margin-bottom:.6rem;background:#E8E2D9;-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
-.lp-hero-en{font-family:var(--font-ar);font-weight:200;font-size:clamp(1rem,2.5vw,1.5rem);letter-spacing:6px;color:#6B9DAD;margin-bottom:1.4rem;}
 .lp-hero-sub{font-size:clamp(.9rem,2vw,1.1rem);color:rgba(232,226,217,.55);line-height:1.8;max-width:520px;margin:0 auto 2.8rem;font-weight:300;}
 .lp-hero-line{width:1px;height:50px;background:#C79A4B;margin:0 auto 2.8rem;}
 .lp-hero-actions{display:flex;gap:1rem;justify-content:center;flex-wrap:wrap;}
@@ -120,10 +118,9 @@ export default function Landing({ onRegister, onResume, onAdmin, OPERATIONS }) {
         <div className="lp-hero-grid"/>
         <div className="lp-hero-glow"/>
         <div className="lp-hero-content">
-          <div className="lp-eyebrow lp-a1">مصفوفة التأثير</div>
-          <div className="lp-hero-logo lp-a2"><Wordmark width={280} variant="inverted" /></div>
+          {/* شعار «مصفوفة التأثير» الأفقي الرسمي من brand/، ويحمل «by Milestone Impact» في داخله فلا يُكرر تحته */}
+          <div className="lp-hero-logo lp-a2"><ImpactMatrixLogo /></div>
           <h1 className="lp-hero-title lp-a3">هندسة القيمة</h1>
-          <div className="lp-hero-en lp-a3">MILESTONE IMPACT</div>
           <p className="lp-hero-sub lp-a4">نموذج تحوّلي من ست عشرة عملية استراتيجية،<br/>يعمل على القيمة الكامنة في الإنسان، ويرسم لها مسارًا واضحًا نحو أثر يمكن قياسه</p>
           <div className="lp-hero-line lp-a4"/>
           <div className="lp-hero-actions lp-a5">
