@@ -11,6 +11,7 @@ import { capstoneEmbedHtml } from '../capstone-render.js';
 import { CapstoneReviewForm, DocJourney, openInitiative, VersionChanges } from './CapstoneReview.jsx';
 import { arrowStep, nextInQueue } from '../../../supabase/functions/leaders-api/decision-form.js';
 import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
+import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
 
 export const DECIDE_TABS = Object.freeze([['doc', 'الوثيقة'], ['changes', 'ما تغيّر'], ['decide', 'القرار']]);
 export const DECIDE_AR = Object.freeze({
@@ -24,7 +25,27 @@ export const DECIDE_AR = Object.freeze({
   noChanges: 'لا نسخة سابقة تُقارن بها، فهذا أول تقديم لها.',
   loading: 'لحظة…',
   rendering: 'تُجهَّز الوثيقة…',
+  download: 'تحميل PDF',
+  clean: 'تحميل نسخة نظيفة',
 });
+
+// تحميل الخبير (وثيقة المبادرة، المرحلة 4، 2026-12-09): الوثيقة النهائية موسومة بحالتها، وبلا وسم بإذن المدير وحده.
+// الخادم (xp.capstone-doc-export) يفحص الإذن ويسجل كل طلب ويربط تذكرة المولّد بنوع النسخة
+export async function expertDownload(pid, clean = false) {
+  const ios = isIOS();
+  const win = ios ? window.open('', '_blank') : null;
+  try {
+    const r = await xpCall('xp.capstone-doc-export', { participant_id: pid, clean });
+    if (!r?.success) { win?.close(); return { err: r?.message || 'تعذّر التحميل' }; }
+    const [{ finalDocument, EXPORT_PRESETS }, { downloadBest }, { stampByStage }] = await Promise.all([import('../../../src/lib/brand/institutional.js'), import('../../../src/lib/brand/pdf.js'), import('../../../src/lib/brand/stage-stamp.js')]);
+    const out = stampByStage(finalDocument(r.doc, clean ? { ...EXPORT_PRESETS.send, qr: false } : EXPORT_PRESETS.send), r.stage, { clean });
+    const how = await downloadBest(out.meta, out.body, { server: r.pdf, win });
+    return { ok: downloadDoneAr(how, !!r.pdf, ios) };
+  } catch (e) {
+    win?.close();
+    return { err: downloadErrorAr(e) };
+  }
+}
 
 // عرض الجوال (تبويبات) بالحد نفسه الذي في CSS (.xd-tabs عند 900px وما دونها): دلالة التبويب لا تُعلن في الحاسوب حيث لا تبويب
 const NARROW_Q = '(max-width: 900px)';
@@ -48,7 +69,9 @@ export default function ExpertDecision({ pid, onBack, onOpen, onFile }) {
   const [queue, setQueue] = useState([]);
   const [tab, setTab] = useState('doc');
   const [msg, setMsg] = useState('');
+  const [dl, setDl] = useState({ busy: '', note: '' });
   const narrow = useNarrow();
+  const download = async (clean) => { setDl({ busy: clean ? 'clean' : 'pdf', note: '' }); const x = await expertDownload(pid, clean); setDl({ busy: '', note: x.ok || '' }); if (x.err) setMsg(x.err); };
   // تبويب واحد في ترتيب التنقل (roving tabindex)، والأسهم باتجاه الصفحة تنقل وتختار
   const tabKeys = (e) => {
     const step = arrowStep(e.key, (() => { try { return getComputedStyle(e.currentTarget).direction !== 'ltr'; } catch { return true; } })());
@@ -102,11 +125,14 @@ export default function ExpertDecision({ pid, onBack, onOpen, onFile }) {
         </div>
         <span className="row">
           <button type="button" className="link small" onClick={async () => { const m = await openInitiative(pid); if (m) setMsg(m); }}>{DECIDE_AR.popup}</button>
+          {r?.success && <button type="button" className="link small" disabled={!!dl.busy} onClick={() => download(false)} data-testid="xd-download">{dl.busy === 'pdf' ? DECIDE_AR.loading : DECIDE_AR.download}</button>}
+          {r?.success && r.clean_download && <button type="button" className="link small" disabled={!!dl.busy} onClick={() => download(true)} data-testid="xd-download-clean">{dl.busy === 'clean' ? DECIDE_AR.loading : DECIDE_AR.clean}</button>}
           {onFile && <button type="button" className="link small" onClick={() => onFile(pid)}>{DECIDE_AR.file}</button>}
           {next && <button type="button" className="btn ghost sm" onClick={() => onOpen(next)} data-testid="xd-next" title="الوثيقة التالية (])">{DECIDE_AR.next}</button>}
         </span>
       </header>
       {msg && <p className="alert err small" role="alert">{msg}</p>}
+      {dl.note && <p className="alert ok small" role="status" data-testid="xd-download-done">{dl.note}</p>}
       {/* تبويبات الجوال: الوثيقة، وما تغيّر، والقرار. في الحاسوب تظهر الأقسام الثلاثة معًا فلا تُرسم */}
       <div className="xd-tabs" role="tablist" aria-label="أقسام صفحة القرار" onKeyDown={tabKeys}>
         {DECIDE_TABS.map(([k, l]) => <button key={k} type="button" role="tab" id={`xd-tab-${k}`} aria-selected={tab === k} aria-controls={`xd-pane-${k}`} tabIndex={tab === k ? 0 : -1} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}

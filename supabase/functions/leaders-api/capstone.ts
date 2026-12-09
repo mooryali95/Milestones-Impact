@@ -1273,7 +1273,7 @@ export async function doc(p: any) {
   // تذكرة مولّد PDF على الخادم (workers/pdf-render) إن ضُبط؛ وإلا يبني المتصفح الملف كما كان (pdf.js)
   // مسار المشارك بلا ملحق المراجع صراحة (withoutReviewLevels، المرحلة 21)، والتذكرة مربوطة ببصمة هذه الوثيقة نفسها
   const document = withoutReviewLevels(await withTracking(await recordFor(p, 'participant'), p.id));
-  return { success: true, doc: document, pdf: await pdfTicket(p.id, docFingerprint(document)).catch(() => null) };
+  return { success: true, doc: document, pdf: await pdfTicket(p.id, docFingerprint(document), (document as any)?.meta?.status === 'approved').catch(() => null) };
 }
 
 // ── قرار رمز التحقق (المرحلة 33): capstones.doc_options { owner: { qr }, admin: { qr, by, at, reason } } ──
@@ -1769,7 +1769,7 @@ export async function adminDocExport(a: Admin, b: Body) {
   await audit('admin', a.email, 'admin.docExport', 'capstones', p.id, null, {
     preset, options, fingerprint: fp, status, copy, ...(g.format ? { format: g.format, scope: exportScope(b.scope), content: exportContent(b.content) } : {}),
   });
-  return { success: true, doc: document, fingerprint: fp, stage, clean, pdf: await pdfTicket(`admin-${a.id || 'owner'}`, fp).catch(() => null) };
+  return { success: true, doc: document, fingerprint: fp, stage, clean, pdf: await pdfTicket(`admin-${a.id || 'owner'}`, fp, copy === 'clean' || status === 'approved').catch(() => null) };
 }
 
 // تصور الوثائق 2026-11-29 (قرار المالك): منسق الجهة يصدّر وثائق مشاركي جهته بكل حالاتها للمتابعة والتقارير، المعتمدة وغير
@@ -1804,7 +1804,7 @@ export async function coordDocExport(c: any, b: Body) {
     preset: 'send', fingerprint: fp, status, organization_id: c.organization_id, copy: clean ? 'clean' : 'stamped', ...(g.format ? { format: g.format, scope: exportScope(b.scope), content: exportContent(b.content) } : {}),
   });
   const { data: row } = await db.from('capstones').select('status, doc_options').eq('participant_id', p.id).maybeSingle();
-  return { success: true, doc: document, fingerprint: fp, clean, stage: capstoneStage({ status: (row as any)?.status || status }, stageCtxOf(row)), pdf: await pdfTicket(`coord-${c.id || c.organization_id}`, fp).catch(() => null) };
+  return { success: true, doc: document, fingerprint: fp, clean, stage: capstoneStage({ status: (row as any)?.status || status }, stageCtxOf(row)), pdf: await pdfTicket(`coord-${c.id || c.organization_id}`, fp, clean || status === 'approved').catch(() => null) };
 }
 
 // الفصل خارج طلب التعديل المفتوح (يُقفل للمشارك): المصدر الواحد لعلم outside في حمولة المشارك وحمولة الخبير

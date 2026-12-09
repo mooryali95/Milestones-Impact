@@ -7,7 +7,7 @@
 // الحماية: تذكرة HMAC من leaders-api (supabase/functions/_shared/pdf-ticket.js)، وسكربت الصفحة معطّل، والشبكة محصورة في أصل
 // التطبيق (الخطوط والصور) وصور data:، وحد للحجم. بلا العامل أو عند تعذّره يبني المتصفح الملف (src/lib/brand/pdf.js).
 import puppeteer from '@cloudflare/puppeteer';
-import { fingerprintAllowed, ticketClaims } from '../../supabase/functions/_shared/pdf-ticket.js';
+import { fingerprintAllowed, stampAllowed, ticketClaims } from '../../supabase/functions/_shared/pdf-ticket.js';
 import { allowedRequest, appOrigins, limitKey, PDF_OPTIONS } from './policy.js';
 
 const MAX_HTML = 6 * 1024 * 1024;
@@ -43,6 +43,8 @@ export default {
     // ربط التذكرة ببصمة الوثيقة (المرحلة 21): HTML يدّعي بصمةً لا يُطبع إلا بتذكرة صدرت لتلك البصمة نفسها من وثيقة الخادم.
     // الرفض هنا يرجع بالتطبيق إلى بناء المتصفح (downloadBest)، فلا يصير العامل مصنعًا لوثيقة «معتمدة» مختلقة
     if (!fingerprintAllowed(html, claims.fp)) return json(403, { success: false, code: 'fingerprint' }, h);
+    // الوسم في الخادم (وثيقة المبادرة، المرحلة 4): وثيقة مبادرة بلا ختم حالتها لا تُطبع إلا بتذكرة نسخة نظيفة مأذونة أو معتمدة
+    if (!stampAllowed(html, sub)) return json(403, { success: false, code: 'stamp' }, h);
     // أصول التطبيقات كلها (القادة والإدارة، المرحلة 3ب): documentHtml يبني base من location.origin لمن طلب الوثيقة
     const origins = appOrigins(env);
     const browser = await puppeteer.launch(env.BROWSER);
