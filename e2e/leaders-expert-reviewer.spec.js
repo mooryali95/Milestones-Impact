@@ -77,30 +77,36 @@ test('عضو اللجنة المدعو يستكمل الاسم والنبذة و
   await expect(page.getByText('الإطار الذي تراجعه *')).toBeVisible();
 });
 
-test('من جمع الخدمتين: لوحة الرحلة كما هي، والكتاب من بطاقته بعد تعهد يمكن تأجيله', async ({ page }) => {
+test('من جمع الخدمتين: لوحة الرحلة كما هي، والكتاب من قائمة الحساب بعد تعهد يمكن تأجيله', async ({ page }) => {
   const both = { success: true, consent_needed: false, switch_to: [], book_access: true, pledge_needed: true, pledge: PLEDGE,
     expert: { ...reviewer, roles: ['coach'] }, stats: { hours: 0, participants: 0, attended: 0, upcoming: 0, no_show: 0 }, rating: { count: 0, min: 5 }, requests: [], sessions: [], criteria: {}, advisor_cohorts: [] };
   await mount(page, both);
   await page.goto(PORTAL);
+  // المرحلة 2 من تصور لوحة الخبير: الجلسات مقطع مطوي في المرجع، والكتاب في قائمة «حسابي»
+  await page.locator('[data-xp-ref="sessions"] > summary').click();
   await expect(page.getByText('جلساتك القادمة')).toBeVisible();
-  await page.locator('.xpp-book').click();
+  await page.getByTestId('xp-account').locator('summary').click();
+  await page.getByRole('button', { name: 'الكتاب الأم' }).click();
   await expect(page.getByRole('heading', { name: 'تعهد السرية' })).toBeVisible();
   await page.getByRole('button', { name: 'ليس الآن' }).click();
   await expect(page.getByText('جلساتك القادمة')).toBeVisible();
 });
 
-test('من جمع الخدمتين: بعد التعهد يقرأ الكتاب، ويرجع إلى لوحته ببطاقة الكتاب كما هي', async ({ page }) => {
+test('من جمع الخدمتين: بعد التعهد يقرأ الكتاب، ويرجع إلى لوحته ومدخل الكتاب في قائمة الحساب', async ({ page }) => {
   const both = { success: true, consent_needed: false, switch_to: [], book_access: true, pledge_needed: true, pledge: PLEDGE, assignments: [],
     expert: { ...reviewer, roles: ['coach'] }, stats: { hours: 0, participants: 0, attended: 0, upcoming: 0, no_show: 0 }, rating: { count: 0, min: 5 }, requests: [], sessions: [], criteria: {}, advisor_cohorts: [] };
   const calls = await mount(page, both);
   await page.goto(PORTAL);
-  await page.locator('.xpp-book').click();
+  // المرحلة 2 من تصور لوحة الخبير: الجلسات مقطع مطوي في المرجع، والكتاب في قائمة «حسابي»
+  await page.locator('[data-xp-ref="sessions"] > summary').click();
+  await page.getByTestId('xp-account').locator('summary').click();
+  await page.getByRole('button', { name: 'الكتاب الأم' }).click();
   await page.getByLabel('قرأت التعهد وألتزم به').check();
   await page.getByRole('button', { name: 'أتعهد وأفتح الكتاب' }).click();
   await expect(page.getByText('تقرأ بصفتك:')).toBeVisible();
   await page.getByRole('button', { name: 'رجوع' }).first().click();
   await expect(page.getByText('جلساتك القادمة')).toBeVisible();
-  await expect(page.locator('.xpp-book')).toBeVisible();
+  await expect(page.locator('.xpp-book-link')).toHaveCount(1);
   await expect.poll(() => calls.filter((a) => a === 'xp.dashboard').length).toBe(2);
 });
 

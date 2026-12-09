@@ -7,6 +7,7 @@
 //   ?read=model              «للقراءة» حسب النموذج (H12)، وغيابه «حسب المشارك»
 //   ?col=waiting|idle|late   عمود لوحة الفرز معروض كله
 //   ?q=<بحث>&needs=1         بحث «مشاركوك» وتصفية «بانتظارك»
+//   ?ref=mine,hall | ?ref=-  مقاطع المرجع المفتوحة (تصور لوحة الخبير، المرحلة 2)، و«-» كلها مطوية، وغيابه الافتراضي (XP_REF_OPEN)
 // بقية معاملات العنوان (tab=messages وprefs من ذيل البريد) تبقى كما هي. المسار المجهول تحت /x يقع على اللوحة.
 // العنوان مصدر الحالة عند الإقلاع والرجوع، والواجهة تكتبه بـreplaceState عند تغيّر التصفية وبـpushState عند فتح ملف.
 
@@ -14,9 +15,12 @@ import { decisionPath } from '../../supabase/functions/leaders-api/decision-form
 
 export const XP_BASE = '/x';
 export const XP_COLS = ['waiting', 'idle', 'late'];
+// مقاطع المرجع بترتيبها، وما يُفتح منها افتراضيًا: «مشاركوك» وفيه متابعة العالقين والمتأخرين، والباقي مطوي حتى يُطلب
+export const XP_REFS = Object.freeze(['mine', 'sessions', 'hall', 'supervisor', 'more']);
+export const XP_REF_OPEN = Object.freeze(['mine']);
 const ID_RE = /^[A-Za-z0-9-]{1,64}$/;
 
-/** @returns {{ file: string|null, decide: string|null, read: 'model'|null, col: string|null, q: string, needs: boolean }} */
+/** @returns {{ file: string|null, decide: string|null, read: 'model'|null, col: string|null, q: string, needs: boolean, ref: string[]|null }} */
 export function parseXpRoute(pathname = '/x', search = '') {
   const m = /^\/x\/([pc])\/([^/]+)\/?$/.exec(pathname || '');
   let file = null, decide = null;
@@ -30,6 +34,7 @@ export function parseXpRoute(pathname = '/x', search = '') {
     col: XP_COLS.includes(col) ? col : null,
     q: (s.get('q') || '').slice(0, 80),
     needs: s.get('needs') === '1',
+    ref: s.has('ref') ? (s.get('ref') || '').split(',').filter((k) => XP_REFS.includes(k)) : null,
   };
 }
 
@@ -55,4 +60,13 @@ export function replaceXpQuery(patch) {
     const url = location.pathname + mergeXpSearch(location.search, patch) + location.hash;
     history.replaceState(history.state, '', url);
   } catch { /* عنوان بلا تغيير */ }
+}
+
+/** المقاطع المفتوحة من العنوان (null: الافتراضي) */
+export const refOpen = (ref) => new Set(ref ?? XP_REF_OPEN);
+/** قيمة ?ref= لمجموعة مفتوحة: تُحذف إن طابقت الافتراضي، و«-» إن طُويت كلها، وإلا بترتيب المقاطع */
+export function refParam(open) {
+  const list = XP_REFS.filter((k) => open.has(k));
+  if (list.length === XP_REF_OPEN.length && XP_REF_OPEN.every((k) => open.has(k))) return null;
+  return list.length ? list.join(',') : '-';
 }

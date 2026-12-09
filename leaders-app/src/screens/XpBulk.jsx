@@ -6,6 +6,8 @@ import { xpCall } from '../api.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { BULK_ACTION_AR, BULK_DONE_AR, BULK_SKIP_AR, bulkConfirmAr, runBulk } from '../../../supabase/functions/leaders-api/capstone-bulk.js';
 import { roleBadgeAr, rowDecides } from '../xp-team.js';
+import { XP_QUEUE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { radioKeys, rovingTab } from '../radio-keys.js';
 
 const TABS = [
   { key: 'accepted', label: 'مقبولة بانتظار الاعتماد', action: 'approve' },
@@ -26,10 +28,12 @@ export default function XpBulk({ onChanged }) {
   useEffect(() => { if (!open) return; setD(null); setSel([]); setResult(null); load(); }, [tab, open]);
   const rows = d?.success ? d.rows || [] : [];
   const counts = d?.counts?.stages || {};
-  if (!open) return <button type="button" className="link small" data-testid="xp-bulk-open" onClick={() => setOpen(true)}>إجراءات جماعية على مبادرات مشاركيك</button>;
+  if (!open) return <button type="button" className="link small" data-testid="xp-bulk-open" onClick={() => setOpen(true)}>{XP_QUEUE_AR.bulk}</button>;
   if (d && !d.success) return <p className="small muted" role="status">{d.message || 'تعذّر تحميل المبادرات الآن'}</p>;
   if (!d) return <p className="small muted" role="status">لحظة…</p>;
   const action = TABS.find((t) => t.key === tab).action;
+  const tabKeys = TABS.map((t) => t.key);
+  const onTabKey = radioKeys(tabKeys, tab, setTab);
   const go = async (ids) => {
     const body = { op: action, ids };
     setBusy(true); setNote(null); setResult(null);
@@ -56,7 +60,7 @@ export default function XpBulk({ onChanged }) {
     <div className="stack" style={{ gap: 6 }} data-testid="xp-bulk">
       <div className="row between"><b className="small">إجراءات على مبادرات مشاركيك</b><button type="button" className="link small" onClick={() => setOpen(false)}>إغلاق</button></div>
       <div className="seg-opts" role="radiogroup" aria-label="المبادرات">
-        {TABS.map((t) => <button key={t.key} type="button" role="radio" aria-checked={tab === t.key} className={tab === t.key ? 'on' : ''} onClick={() => setTab(t.key)}>{t.label}{counts[t.key] ? ` · ${counts[t.key]}` : ''}</button>)}
+        {TABS.map((t) => <button key={t.key} type="button" role="radio" aria-checked={tab === t.key} tabIndex={rovingTab(tabKeys, tab, t.key)} className={tab === t.key ? 'on' : ''} onClick={() => setTab(t.key)} onKeyDown={onTabKey}>{t.label}{counts[t.key] ? ` · ${counts[t.key]}` : ''}</button>)}
       </div>
       {note && <p className="small muted" role="status">{note}</p>}
       {rows.length > 0 && (

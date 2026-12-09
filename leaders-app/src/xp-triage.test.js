@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { triageBoard, waitAgeAr, waitDays, waitingAction } from './xp-triage.js';
+import { XP_QUEUE_AR } from '../../supabase/functions/leaders-api/labels.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 const now = Date.parse('2026-11-29T12:00:00Z');
@@ -28,9 +29,11 @@ describe('triageBoard', () => {
     expect(waitDays(null)).toBeNull();
     expect([0, 1, 2, 5, 12].map(waitAgeAr)).toEqual(['اليوم', 'منذ يوم', 'منذ يومين', 'منذ 5 أيام', 'منذ 12 يومًا']);
   });
-  it('إجراء كل بطاقة بنوعها', () => {
-    expect(waitingAction({ type: 'model' }).label).toBe('قيّم');
-    expect(waitingAction({ type: 'capstone' }).label).toBe('قيّم');
+  it('إجراء كل بطاقة بنوعها: «راجع» من labels.js، وإلى صف المشارك نفسه (تصور لوحة الخبير، العلة 9)', () => {
+    expect(waitingAction({ type: 'model' }).label).toBe(XP_QUEUE_AR.review);
+    expect(waitingAction({ type: 'capstone' }).label).toBe('راجع');
+    expect(waitingAction({ type: 'capstone', participant_id: 'p1' }).row).toEqual({ pid: 'p1', type: 'capstone' });
+    expect(waitingAction({ type: 'model' }).row).toBeNull();
     expect(waitingAction({ type: 'capstone' }).anchor).toBe('xp-reviews');
     expect(waitingAction({ type: 'offer' }).anchor).toBe('xp-offers');
     expect(waitingAction({ type: 'gate' })).toEqual({ kind: 'file', label: 'افتح الملف' });
@@ -40,17 +43,21 @@ describe('triageBoard', () => {
 describe('بوابة الخبير: الفرز وR7 وH9', () => {
   const src = read('./screens/ExpertPortal.jsx');
   it('لوحة الفرز بأعمدتها الثلاثة و«ذكّر» للمرشد وحده', () => {
-    for (const t of ["'ينتظرني'", "'عالقون'", "'متأخرون فعليًا'"]) expect(src).toContain(t);
+    // المرحلة 2 من تصور لوحة الخبير: «ينتظرني» في «مطلوب منك الآن»، و«عالقون» و«متأخرون فعليًا» في متابعة «مشاركوك»
+    for (const t of ['title="ينتظرني"', 'title="عالقون"', 'title="متأخرون فعليًا"']) expect(src).toContain(t);
+    expect(src.indexOf('<FollowUp queue={d.queue}')).toBeGreaterThan(src.indexOf('<RefSection k="mine"'));
     expect(src).toContain("x.mentor && ");
     expect(src).toContain("xpCall('xp.nudge'");
   });
   it('R7: كل قسم يتعذر جلبه يعيد المحاولة وحده', () => {
-    expect(src).toContain('<SectionRetry title="راجع"');
+    expect(src).toContain('<SectionRetry title={XP_QUEUE_AR.section}');
+    expect(XP_QUEUE_AR.section).toBe('راجع');
     expect(src).toContain('<SectionRetry title="طلبات الأقران"');
     expect(src).toContain('<RetryLine res={d} onRetry={load} />');
   });
   it('H9: سبب تعطيل «يحتاج تعديلًا» ظاهر ومربوط، ونص الحقل بلا تناقض', () => {
-    expect(src).toContain('<DisabledWhy why={f.feedback.trim() ? null : RETURN_NEEDS_NOTE_AR}');
+    expect(src).toContain('const why = f.feedback.trim() ? null : RETURN_NEEDS_NOTE_AR;');
+    expect(src).toContain('<DisabledWhy why={why} text={RETURN_NEEDS_NOTE_AR}');
     expect(src).not.toContain('اختيارية للقراءة، ولازمة');
   });
 });

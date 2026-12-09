@@ -115,11 +115,11 @@ test('سفراء: مشارك تأسيسي من التسكين إلى الشها�
   await expect(p.getByRole('button', { name: 'قدّم الوثيقة إلى المستشار' })).toBeDisabled();
   await expect(p.locator('body')).not.toContainText(/بلا محكّم|لا محكّم|لا مشرف|محال/);
 
-  // 2. البطاقة: المشرف العام يراها «محال إليك» ويعتمدها
+  // 2. البطاقة: المشرف العام يراها «وصلك: …» في طابور «قرارات تنتظرك»، ويفتحها في لوحة القرار المركزة ويعتمدها
   const S = await supervisor(browser, srv);
   const x = S.page;
-  await expect(x.getByTestId('xp-referred').first()).toContainText('محال إليك');
-  await x.getByRole('button', { name: 'اعتمد أو أعد' }).click();
+  await expect(x.getByTestId('xp-referred').first()).toContainText('وصلك');
+  await x.getByTestId('xp-q-review').first().click();
   await x.getByRole('radiogroup', { name: 'التقدير' }).getByRole('radio').last().click();
   await x.getByRole('button', { name: 'اعتمد', exact: true }).click();
   await expect(x.getByText('اعتُمدت البطاقة.')).toBeVisible();
@@ -148,9 +148,9 @@ test('سفراء: مشارك تأسيسي من التسكين إلى الشها�
 
   // 5. قرار المراجع: المشرف العام يقبل الوثيقة بالمعيار
   await x.reload();
-  await expect(x.getByText('وثائق مبادرات بانتظار مراجعتك')).toBeVisible();
-  // صفحة القرار (المرحلة 3 من تقرير خبراء الوثيقة): الوثيقة والمعيار والقرار في صفحة واحدة برابطها
-  await x.getByRole('button', { name: 'راجع وقرر' }).click();
+  await expect(x.getByTestId('xp-open-decide')).toBeVisible();
+  // صفحة القرار (المرحلة 3 من تقرير خبراء الوثيقة): الوثيقة والمعيار والقرار في صفحة واحدة برابطها. «راجع» في صف الوثيقة يفتحها
+  await x.getByTestId('xp-open-decide').click();
   await expect(x).toHaveURL(/\/x\/c\/p-saf/);
   await expect(x.getByTestId('expert-decision')).toBeVisible();
   // لا قرار مختار سلفًا: المراجع يختار القبول صراحة، ثم يرى الملخص قبل الإرسال

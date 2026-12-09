@@ -16,7 +16,8 @@ describe('وسوم اللون في index.html', () => {
   it('تطبيق المشارك: فاتح، وtheme-color وملف التطبيق لون الهوية (brand-graphite)', () => {
     const html = read('../../leaders-app/index.html');
     const manifest = JSON.parse(read('../../leaders-app/public/manifest.webmanifest'));
-    expect(meta(html, 'color-scheme')).toBe('light');
+    // «only light»: يمنع تعتيم المتصفح القسري (Samsung Internet وChrome Auto Dark). الداكن خيار صريح في لوحة الخبير (xp-theme.js)
+    expect(meta(html, 'color-scheme')).toBe('only light');
     expect(meta(html, 'theme-color').toUpperCase()).toBe(token('brand-graphite'));
     expect(manifest.theme_color.toUpperCase()).toBe(token('brand-graphite'));
   });

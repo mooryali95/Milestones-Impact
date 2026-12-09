@@ -62,21 +62,32 @@ export function digestGroups(rows, reviewers) {
     .map(({ people, ...g }) => ({ ...g, participants: [...people.values()].sort((a, b) => b.last.localeCompare(a.last)).map(({ last: _l, ...p }) => p) }));
 }
 
-// قائمة «للقراءة»: ما سُلّم ولم يُقرأ، مجمّعًا بالمشارك والأحدث أولًا. البطاقة تُستثنى لأنها قرار يُعتمد واحدًا واحدًا (gates)
+// قائمة «للقراءة»: ما سُلّم ولم يُقرأ، مجمّعًا بالمشارك. البطاقة تُستثنى لأنها قرار يُعتمد واحدًا واحدًا (gates)
 // items: تسليمات القائمة كما يعيدها الخادم (participants وlearning_models مضمّنة). noAdvisor: Set معرّفات المشاركين بلا مستشار
-export function readingList(items, noAdvisor = new Set()) {
+// order: 'newest' (الافتراضي، كتيب الإدارة) الأحدث أولًا، أو 'oldest' (بوابة الخبير، تصور لوحة الخبير المرحلة 1) ترتيب واحد
+// للقسم كله: الأطول انتظارًا أولًا، مجموعاتٍ (بأقدم ما ينتظر فيها) وتسليماتٍ وبطاقاتٍ، كما يرتّب الخادم ما تحت السقف
+export function readingList(items, noAdvisor = new Set(), order = 'newest') {
   const groups = new Map();
   const gates = [];
   for (const x of items || []) {
     if (x.status !== 'submitted') continue;
     if (isGateModel(x.learning_models?.key)) { gates.push(x); continue; }
-    if (!groups.has(x.participant_id)) groups.set(x.participant_id, { id: x.participant_id, name: x.participants?.full_name || '', org: x.participants?.organization_name || '', items: [], last: '', team: noAdvisor.has(x.participant_id) });
+    if (!groups.has(x.participant_id)) groups.set(x.participant_id, { id: x.participant_id, name: x.participants?.full_name || '', org: x.participants?.organization_name || '', items: [], last: '', first: '', team: noAdvisor.has(x.participant_id) });
     const g = groups.get(x.participant_id);
     g.items.push(x);
-    if (String(x.submitted_at || '') > g.last) g.last = String(x.submitted_at || '');
+    const at = String(x.submitted_at || '');
+    if (at > g.last) g.last = at;
+    if (at && (!g.first || at < g.first)) g.first = at;
+  }
+  const at = (x) => String(x.submitted_at || '');
+  if (order === 'oldest') {
+    const list = [...groups.values()].sort((a, b) => a.first.localeCompare(b.first));
+    for (const g of list) g.items.sort((a, b) => at(a).localeCompare(at(b)));
+    gates.sort((a, b) => at(a).localeCompare(at(b)));
+    return { groups: list, gates };
   }
   const list = [...groups.values()].sort((a, b) => b.last.localeCompare(a.last));
-  for (const g of list) g.items.sort((a, b) => String(b.submitted_at || '').localeCompare(String(a.submitted_at || '')));
+  for (const g of list) g.items.sort((a, b) => at(b).localeCompare(at(a)));
   return { groups: list, gates };
 }
 
@@ -106,10 +117,15 @@ export function readAllConfirm(g) {
 
 // H12/NEW-2: سقف قائمة القراءة في الخادم (advisor.ts reviews)، يُقال حين يُبلغ ولا يُقطع صامتًا
 export const READ_CAP = 200;
-// سطر القطع: null إن ظهر الكل؛ total من عدد الخادم الدقيق (pending_total)
-export function readCapAr(shown, total) {
+// سطر القطع: null إن ظهر الكل؛ total من عدد الخادم الدقيق (pending_total). السقف واحد للبطاقات وما للقراءة معًا، والخادم يأخذ
+// الأقدم أولًا، فالسطر صادق لكل قائمة (تصور لوحة الخبير، المرحلة 1): القراءة تخرج بالقراءة، والبطاقة لا تخرج إلا بقرار.
+// list: 'read' (قسم «للقراءة») أو 'gates' (طابور القرارات)
+export function readCapAr(shown, total, list = 'read') {
   if (!Number.isFinite(total) || !Number.isFinite(shown) || total <= shown) return null;
-  return `يظهر ${fmtNum(shown)} من ${fmtNum(total)}، الأحدث بعدها يظهر حين تقرأ ما فوقه.`;
+  const head = `يظهر أقدم ${fmtNum(shown)} من ${fmtNum(total)} تسليمًا بانتظارك، بين البطاقات وما للقراءة.`;
+  return list === 'gates'
+    ? `${head} قد تأتي بطاقات أحدث بعدها، وتظهر كلما قررت أو قرأت مما هنا.`
+    : `${head} ما بعدها يظهر كلما قرأت أو قررت مما هنا.`;
 }
 
 // «حسب النموذج» (H12): تسليمات النموذج الواحد من كل الدفعة متتالية، والمعيار ثابت بجانبها، و«التالي» ينتقل بينها.

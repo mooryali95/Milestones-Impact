@@ -37,6 +37,8 @@ for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 90
   test(`«تكليفاتي» في بوابة الخبير (${vp.name}): الجهة والدفعة وما يحمله والمدة والأعداد، والمغلقة لا تُعرض`, async ({ page }) => {
     await page.setViewportSize(vp.size);
     await portal(page, dashboard);
+    // المرحلة 2 من تصور لوحة الخبير: التكليفات مقطع مطوي في المرجع يُفتح بطلبه
+    await page.locator('[data-xp-ref="more"] > summary').click();
     const sec = page.getByRole('region', { name: /تكليفاتي/ });
     await expect(sec).toBeVisible();
     await expect(sec.getByRole('heading')).toContainText('· 3');
@@ -63,6 +65,8 @@ for (const vp of [{ name: 'سطح المكتب', size: { width: 1280, height: 90
 test('تعذّر قراءة التكليفات يُقال في بطاقتها ولا يُسقط اللوحة', async ({ page }) => {
   await portal(page, { ...dashboard, assignments: { success: false, message: 'تعذّر قراءة التكليفات الآن، حاول بعد قليل' } });
   await expect(page.getByRole('heading', { name: 'أهلًا أ. خالد ن.' })).toBeVisible();
+  // المرحلة 2 من تصور لوحة الخبير: التكليفات مقطع مطوي في المرجع يُفتح بطلبه
+  await page.locator('[data-xp-ref="more"] > summary').click();
   await expect(page.getByRole('alert').filter({ hasText: 'تعذّر قراءة التكليفات الآن' })).toBeVisible();
 });
 

@@ -1,0 +1,62 @@
+// رأس «يومك» في لوحة الخبير (تصور لوحة الخبير، المرحلة 2): منطق خالص بلا واجهة ولا خادم.
+// أربعة مربعات عمل (قرارات حابسة ومتأخرها، وللقراءة، وردود، ومواعيد) وجملة واحدة تلخص اليوم.
+// • القرارات والمتأخر من الطابور نفسه (decisionQueue في xp-queue.js، والمهلة من INBOX_KINDS): المصدر الواحد، لا عتبات هنا.
+// • «للقراءة» من readingList نفسها التي يعرضها القسم. الأعداد أعداد ما حُمِّل (سقف الخادم يقوله سطر القطع في القسم).
+import { readingList } from '../../supabase/functions/leaders-api/model-review.js';
+import { XP_QUEUE_AR, XP_TODAY_AR } from '../../supabase/functions/leaders-api/labels.js';
+import { decisionQueue } from './xp-queue.js';
+import { showReviews } from './xp-team.js';
+import { waitAgeAr } from './xp-triage.js';
+
+/**
+ * عدّ «راجع» من حمولة xp.reviews كما يعرضها القسم: { decisions, late, oldest, reading }، وnull ما دامت لم تصل أو تعذّرت.
+ * @param {any} d حمولة xp.reviews
+ * @param {{ finals?: boolean }} [o] finals: التقييمات الختامية نائبًا داخل الطابور (حين تُفتح ملفات المشاركين)
+ */
+export function reviewTally(d, { finals = true } = {}, now = Date.now()) {
+  if (!d?.success) return null;
+  if (!showReviews(d)) return { decisions: 0, late: 0, oldest: null, reading: 0 };
+  const fin = finals ? d.team_finals || [] : [];
+  if (!d.advisor) {
+    const mine = (d.team_items || []).filter((c) => c.can_decide).length;
+    const q = decisionQueue({ finals: fin }, now);
+    return { decisions: q.length + mine, late: 0, oldest: null, reading: 0 };
+  }
+  const { groups, gates } = readingList(d.items || [], undefined, 'oldest');
+  const q = decisionQueue({ gates, caps: d.capstones || [], finals: fin }, now);
+  const late = q.filter((r) => r.age.late > 0);
+  return {
+    decisions: q.length,
+    late: late.length,
+    oldest: late.length ? Math.max(...late.map((r) => r.age.days || 0)) : null,
+    reading: groups.reduce((n, g) => n + g.items.length, 0),
+  };
+}
+
+/** جملة اليوم: المتأخر أولًا بعدده وعمر أقدمه، ثم ما ينتظر، ثم ما لا يستعجل، ثم «أنجزت» */
+export function todayLine({ decisions = null, late = 0, oldest = null, reading = 0, replies = 0 } = {}) {
+  if (decisions == null) return { text: XP_TODAY_AR.unknown, done: false, tone: '' };
+  if (late > 0) return { text: XP_TODAY_AR.lateLine(late, oldest != null ? waitAgeAr(oldest) : ''), done: false, tone: 'bad' };
+  if (decisions > 0) return { text: XP_TODAY_AR.dueLine(decisions), done: false, tone: '' };
+  if (reading + replies > 0) return { text: XP_TODAY_AR.lightLine, done: false, tone: '' };
+  return { text: XP_QUEUE_AR.allDone, done: true, tone: 'ok' };
+}
+
+/** أين يقفز مربع «ردود»: أول قسم فيه رد منتظر بترتيب الصفحة */
+export function repliesAnchor({ offers = 0, peers = 0, rate = 0 } = {}) {
+  if (offers) return 'xp-offers';
+  if (peers) return 'xp-peer';
+  if (rate) return 'xp-rate';
+  return null;
+}
+
+// يوم جلسة حضورية: رمزها مفتوح، أو تبدأ خلال اثنتي عشرة ساعة أو بدأت قبلها، أو انتهت منذ أقل منها. حينها يُفتح مقطع
+// «القاعة والحضور» المطوي في المرجع وحده (ما لم يختر الخبير مقاطعه)، فلا يبحث المدرب عن الرمز والورقة في قاعة الجلسة
+const LIVE_WINDOW = 12 * 36e5;
+export function sessionLive(s, now = Date.now()) {
+  if (!s) return false;
+  if (s.open) return true;
+  const start = Date.parse(s.starts_at), end = Date.parse(s.ends_at);
+  if (Number.isFinite(start) && Math.abs(start - now) < LIVE_WINDOW) return true;
+  return Number.isFinite(start) && Number.isFinite(end) && start <= now && end + LIVE_WINDOW > now;
+}

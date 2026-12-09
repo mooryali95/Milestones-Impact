@@ -49,8 +49,8 @@ describe('«مبادرات فريقي»', () => {
   it('عضو الاطلاع وحده لا لوحة إجراءات جماعية له', () => {
     expect(hasBulk({ success: true, advisor: false, to_read: 3, to_decide: 0 })).toBe(false);
   });
-  it('الفرز: بند الوثيقة «قيّم» (عناصر الاطلاع خارج الصندوق)', () => {
-    expect(waitingAction({ type: 'capstone' }).label).toBe('قيّم');
+  it('الفرز: بند الوثيقة «راجع» (عناصر الاطلاع خارج الصندوق)', () => {
+    expect(waitingAction({ type: 'capstone' }).label).toBe('راجع');
   });
 });
 
