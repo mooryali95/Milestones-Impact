@@ -17,7 +17,7 @@ import { baselineProgress, lastActiveFor } from './admin.ts';
 import { onboardingOf, STUCK_STEPS } from './onboarding.js';
 import { adminReport as impactReport, awaitingFor, confirmRater } from './impact.ts';
 import { orgRaterView } from './manager-rating.js';
-import { orgInitiativeStats, orgList as initiativesFor } from './capstone.ts';
+import { orgInitiativeStats, orgInitiativeStatuses, orgList as initiativesFor } from './capstone.ts';
 import { portfolioOutcomes } from './tracking.js';
 import { coordTeam } from './team.ts';
 import { orgFeedback } from './feedback360.ts';
@@ -295,7 +295,8 @@ export async function dashboard(c: any) {
   const list = coordPermissions(c.permissions).list;
   // مفاتيح الرؤية (visibility.js) فوق صلاحيات الحساب الفردية: قسم محجوب عن الجهة لا يُقرأ أصلًا
   const vis = await visibilityOfOrg(c.organization_id);
-  const [r, impact, inits]: any[] = await Promise.all([dashboardFor(c), impactFor(c), vis.coord_initiatives ? initiativesFor(c.organization_id) : Promise.resolve([])]);
+  const [r, impact, ini]: any[] = await Promise.all([dashboardFor(c), impactFor(c), orgInitiativesFor(c, vis)]);
+  const inits = ini.list;
   r.impact = impact;
   // محفظة مبادرات الدفعة: المعتمدة وحدها، فالمسودة عمل المشارك قبل أن يكتمل
   // والأسماء فيها لمن يرى قائمة المشاركين فقط
@@ -313,8 +314,7 @@ export async function dashboard(c: any) {
   ]);
   r.raters_pending = raters;
   // إحصائيات المبادرات (قرار المالك 2026-12-09): أرقام مجمّعة بإذن initiative_stats الفردي، تحت مفتاح رؤية المبادرات نفسه، ولو بلا «القائمة»
-  const stats = await initiativeStatsFor(c, vis);
-  if (stats) r.initiative_stats = stats;
+  if (ini.stats) r.initiative_stats = ini.stats;
   // تقييم 360: أعداد ونسبة استجابة، ومتوسط كل إطار فوق حد الجهة وحده (orgTotals)، لمن يرى الدرجات. لا صف فردي أبدًا
   // و360 المخفي (feedback360.enabled) لا يصل المنسق: null فتخفي البطاقة نفسها. يُضاف إلى مفتاح الرؤية ولا يحل محله،
   // والمفاتيح الثلاثة في الحمولة لتقرأها الواجهة (المرحلة P3)
@@ -326,11 +326,26 @@ export async function dashboard(c: any) {
 
 /** إحصائيات مبادرات الجهة للمشرف (orgInitiativeStats): بشرط مفتاح الرؤية coord_initiatives وإذن initiative_stats معًا، وإلا null.
  *  المصدر الواحد للوحة الجهة (dashboard) ومعاينة الإدارة (adminPreview). تعذّرها لا يُسقط اللوحة */
-export async function initiativeStatsFor(c: any, vis: Record<string, any> | null = null) {
+// pre: أعمدة المبادرة المحسوبة سلفًا في الطلب نفسه (orgInitiativeStatuses في dashboard)، وإلا تُحسب هنا
+export async function initiativeStatsFor(c: any, vis: Record<string, any> | null = null, pre: { total: number; st: Record<string, any> } | null = null) {
   if (!c?.organization_id || !coordPermissions(c.permissions, c.template).initiative_stats) return null;
   const v = vis || await visibilityOfOrg(c.organization_id);
   if (!v.coord_initiatives) return null;
-  return await orgInitiativeStats(c.organization_id).catch((e) => { console.error('initiative stats:', (e as Error)?.message || e); return null; });
+  return await orgInitiativeStats(c.organization_id, pre).catch((e) => { console.error('initiative stats:', (e as Error)?.message || e); return null; });
+}
+// شرط الإحصاء نفسه (initiativeStatsFor) بلا قراءة: إذن initiative_stats ومفتاح الرؤية coord_initiatives
+function statsWanted(c: any, vis: Record<string, any>) {
+  return !!(c?.organization_id && coordPermissions(c.permissions, c.template).initiative_stats && vis.coord_initiatives);
+}
+/** سجل مبادرات الجهة (orgList) وإحصاؤها (initiativeStatsFor) للوحة معًا: أعمدة المبادرة تُحسب مرة لمشاركي الجهة ويتقاسمانها،
+ *  فلا تُبنى وثيقة معتمدة مرتين في فتح اللوحة. بلا مفتاح الرؤية: سجل فارغ ولا إحصاء. تعذّر الحساب المشترك: السجل يحسب ما يحتاجه
+ *  بنفسه كما كان، والإحصاء null كما كان (تعذّره لا يُسقط اللوحة) */
+export async function orgInitiativesFor(c: any, vis: Record<string, any>): Promise<{ list: any[]; stats: any | null }> {
+  if (!vis.coord_initiatives) return { list: [], stats: null };
+  if (!statsWanted(c, vis)) return { list: await initiativesFor(c.organization_id), stats: null };
+  const shared = await orgInitiativeStatuses(c.organization_id).catch((e) => { console.error('initiative stats:', (e as Error)?.message || e); return null; });
+  const list = await initiativesFor(c.organization_id, shared?.st ?? null);
+  return { list, stats: shared ? await initiativeStatsFor(c, vis, shared) : null };
 }
 
 // ── 4. تحكم المدير ──
