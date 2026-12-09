@@ -95,10 +95,10 @@ Deno.test('فلتر الحالة: الافتراضي المعتمدة، وall ا
   const log: any[] = [];
   const a: any = await cohortExport({ kind: 'admin', actor: 'm' }, { cohort_id: C1 }, mixed(log));
   assertEquals(a.rows.map((r: any) => r.participant_id), ['p1']);
-  assertEquals(a.counts, { approved: 1, preview: 0, skipped: 3 });
+  assertEquals(a.counts, { approved: 1, preview: 0, skipped: 3, merged: 0 });
   const all: any = await cohortExport({ kind: 'admin', actor: 'm' }, { cohort_id: C1, include: 'all' }, mixed(log));
   assertEquals(all.rows.map((r: any) => [r.participant_id, r.doc_status, r.approved_at]), [['p1', 'approved', '2026-11-20'], ['p2', 'preview', null], ['p4', 'preview', null]]);
-  assertEquals(all.counts, { approved: 1, preview: 2, skipped: 1 });
+  assertEquals(all.counts, { approved: 1, preview: 2, skipped: 1, merged: 0 });
   // بلا بطاقة ولا وثيقة: no_card (لم يبدأ)، لا no_doc
   assertEquals(all.skipped, [{ participant_id: 'p3', full_name: 'بدر', reason: 'no_card' }]);
   assertEquals(log[1][6].include, 'all');
@@ -123,7 +123,7 @@ Deno.test('المنسق بلا إذن المبادرات: المعتمدة وح�
   const r: any = await cohortExport({ kind: 'coordinator', actor: 'c', orgId: 'o1' }, { cohort_id: C1, include: 'all' }, mixed(log));
   assertEquals(r.include, 'approved');
   assertEquals(r.rows.map((x: any) => [x.participant_id, x.doc_status]), [['p1', 'approved']]);
-  assertEquals(r.counts, { approved: 1, preview: 0, skipped: 2 });
+  assertEquals(r.counts, { approved: 1, preview: 0, skipped: 2, merged: 0 });
   assertEquals(r.skipped.map((x: any) => x.reason), [null, null]);
   assertEquals(log[0][6].include, 'approved');
 });
@@ -211,7 +211,7 @@ Deno.test('البطاقة: صاحب البطاقة بلا صف capstones يدخ�
   const r: any = await cohortExport({ kind: 'admin', actor: 'm' }, { ...ORG, content: 'card' }, stages(log));
   assertEquals(r.rows.map((x: any) => [x.participant_id, x.doc_status, x.initiative]), [['a', 'approved', 'م أ'], ['c', 'preview', 'م ب']]);
   assertEquals(r.skipped.map((x: any) => [x.participant_id, x.reason]), [['n', 'no_card'], ['t', 'test']]);
-  assertEquals(r.counts, { approved: 1, preview: 1, skipped: 2 });
+  assertEquals(r.counts, { approved: 1, preview: 1, skipped: 2, merged: 0 });
   assertEquals(log[0][6].content, 'card');
 });
 
@@ -230,12 +230,12 @@ Deno.test('العد المسبق بالمحتوى والصيغة: بلا سطر 
   const log: any[] = [];
   const card: any = await cohortExport({ kind: 'admin', actor: 'm' }, { ...ORG, content: 'card', format: 'bare', count_only: true }, stages(log));
   assertEquals(card.rows, undefined);
-  assertEquals(card.counts, { approved: 1, preview: 1, skipped: 2 });
+  assertEquals(card.counts, { approved: 1, preview: 1, skipped: 2, merged: 0 });
   const approved: any = await cohortExport({ kind: 'admin', actor: 'm' }, { ...ORG, content: 'card', format: 'approved', count_only: true }, stages(log));
-  assertEquals(approved.counts, { approved: 1, preview: 0, skipped: 3 });
+  assertEquals(approved.counts, { approved: 1, preview: 0, skipped: 3, merged: 0 });
   assertEquals(approved.skipped.map((x: any) => [x.participant_id, x.reason]), [['n', 'no_card'], ['t', 'test'], ['c', 'not_approved']]);
   const doc: any = await cohortExport({ kind: 'admin', actor: 'm' }, { ...ORG, content: 'document', format: 'owner', count_only: true }, stages(log));
-  assertEquals(doc.counts, { approved: 1, preview: 0, skipped: 3 });
+  assertEquals(doc.counts, { approved: 1, preview: 0, skipped: 3, merged: 0 });
   assertEquals(log.length, 0);
 });
 
@@ -269,7 +269,7 @@ Deno.test('العد المسبق: بلا صفوف ولا سطر cohort_export، 
   assertEquals(pre.success, true);
   assertEquals(pre.count_only, true);
   assertEquals(pre.rows, undefined);
-  assertEquals(pre.counts, { approved: 1, preview: 0, skipped: 0 });
+  assertEquals(pre.counts, { approved: 1, preview: 0, skipped: 0, merged: 0 });
   assertEquals(pre.cohort, { id: C1, name: 'دفعة نوفمبر' });
   assertEquals(log.length, 0);
   assertEquals(tallied, 0);
@@ -277,4 +277,21 @@ Deno.test('العد المسبق: بلا صفوف ولا سطر cohort_export، 
   assertEquals(full.rows.length, pre.counts.approved + pre.counts.preview);
   assertEquals(log.length, 1);
   assertEquals(log[0][2], 'cohort_export');
+});
+
+// الحساب المدموج في غيره (merged_into، 2026-12-09): خارج مجتمع الجهة والدفعة، وعدد بلا أسماء في العد المسبق والتصدير
+Deno.test('المدموج: عدد merged بلا اسم في الاستثناء، ولا صف له', async () => {
+  const merged = (log: any[]) => {
+    const d = stages(log);
+    return { ...d, orgMembers: async (id: string) => ({ ...(await d.orgMembers(id))!, merged: 2 }) };
+  };
+  const pre: any = await cohortExport({ kind: 'admin', actor: 'm' }, { ...ORG, content: 'card', count_only: true }, merged([]));
+  assertEquals(pre.counts.merged, 2);
+  assertEquals(pre.skipped.some((x: any) => x.reason === 'merged'), false);
+  const log: any[] = [];
+  const r: any = await cohortExport({ kind: 'admin', actor: 'm' }, { ...ORG, content: 'card' }, merged(log));
+  assertEquals(r.counts, { approved: 1, preview: 1, skipped: 2, merged: 2 });
+  // بلا merged من المصدر: صفر
+  const none: any = await cohortExport({ kind: 'admin', actor: 'm' }, { ...ORG, content: 'card', count_only: true }, stages([]));
+  assertEquals(none.counts.merged, 0);
 });

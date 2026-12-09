@@ -99,11 +99,13 @@ export function skipGroups(skipped = []) {
   for (const x of skipped) { const k = SKIP_REASONS.includes(x?.reason) ? x.reason : 'other'; n.set(k, (n.get(k) || 0) + 1); }
   return [...SKIP_REASONS, 'other'].filter((k) => n.has(k)).map((k) => [k, n.get(k)]);
 }
-/** سطر العد في نافذة التصدير: «يدخل X من N في ملف ZIP واحد بملف بيان، ويُستثنى Y: 15 بلا بطاقة بعد، و1 حساب اختبار.» */
-export function exportCountAr(ok = 0, skipped = []) {
+/** سطر العد في نافذة التصدير: «يدخل X من N في ملف ZIP واحد بملف بيان، ويُستثنى Y: 15 بلا بطاقة بعد، و1 حساب اختبار.»
+ *  merged: الحسابات المدموجة في غيرها (merged_into)، عدد بلا أسماء خارج N، ويُذكر إن كان أكثر من صفر وحده */
+export function exportCountAr(ok = 0, skipped = [], merged = 0) {
   const head = `يدخل ${ok} من ${ok + skipped.length}${ok > 1 ? ' في ملف ZIP واحد بملف بيان' : ''}`;
-  if (!skipped.length) return `${head}.`;
-  return `${head}، ويُستثنى ${skipped.length}: ${skipGroups(skipped).map(([k, c]) => `${c} ${SKIP_REASON_AR[k]}`).join('، و')}.`;
+  const m = merged > 0 ? `، واستُبعد ${merged} حسابًا مدموجًا` : '';
+  if (!skipped.length) return `${head}${m}.`;
+  return `${head}، ويُستثنى ${skipped.length}: ${skipGroups(skipped).map(([k, c]) => `${c} ${SKIP_REASON_AR[k]}`).join('، و')}${m}.`;
 }
 
 export const fileSafe = (v, max = 80) => String(v ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/[\s_]+/g, ' ').trim().slice(0, max);

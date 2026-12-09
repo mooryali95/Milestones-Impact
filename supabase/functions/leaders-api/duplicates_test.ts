@@ -63,6 +63,7 @@ Deno.test('دفعة مختلفة لا توسم', async () => {
 
 Deno.test('الدمج: نسخة احتياطية أولًا، نقل ما ليس للباقي وحده، أرشفة بلا إشعار، تدقيق للإدارة، ولا حذف', async () => {
   const w = world();
+  (w.tables as any).organizations = [{ id: ORG, name: 'سفراء' }];
   const f = installFake(w.tables);
   try {
     await assertRejects(() => D.mergeDuplicate(ADMIN, { keep_id: w.a.id, other_id: w.b.id, reason: '' }));
@@ -80,6 +81,11 @@ Deno.test('الدمج: نسخة احتياطية أولًا، نقل ما ليس
     assertEquals(hp.find((x) => x.module_id === M2)!.participant_id, w.a.id);
     assertEquals(w.tables.participant_requirements[0].participant_id, w.a.id);
     assertEquals(w.tables.participants.find((p) => p.id === w.b.id)!.status, 'withdrawn');
+    // يُعلَّم بالباقي (merged_into): يبقى في قائمة المدير التشغيلية، ويخرج من صفحة الجهة وأرقامها
+    assertEquals(w.tables.participants.find((p) => p.id === w.b.id)!.merged_into, w.a.id);
+    assertEquals(w.tables.participants.find((p) => p.id === w.a.id)!.merged_into ?? null, null);
+    const orgIds = ((await A.org({ id: ORG })) as any).participants.map((p: any) => p.id);
+    assert(orgIds.includes(w.a.id) && !orgIds.includes(w.b.id), 'المدموج خارج صفحة الجهة');
     const log = w.tables.audit_log;
     const backup = log.find((x) => x.action === 'participant.merge-backup')!;
     assert(log.indexOf(backup) === 0, 'النسخة الاحتياطية أول سطر');

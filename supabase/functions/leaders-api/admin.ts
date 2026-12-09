@@ -52,7 +52,7 @@ import { renderJourneyText } from './journey.js';
 import { waitingCounts, whereNow } from './now.js';
 import { MOVE_REASON_MIN, planMove } from './stage-move.js';
 import { BULK_APPROVE_MAX, mailForecast, notesFor, pickSample, planUniform, splitForApproval } from './approval.js';
-import { counted, listed } from './counting.ts';
+import { counted, listed, orgVisible } from './counting.ts';
 import { inboxRows as groupInboxRows } from './coaching-groups.ts';
 import { adminAwaitingRaters } from './impact.ts';
 
@@ -135,7 +135,8 @@ function funnel(rows: any[]) {
 // col يسمح بالتصفية على جدول مضمَّن (participants.organization_id مع participants!inner)
 export const scopeOrg = (q: any, org: unknown, col = 'organization_id') => (org === 'none' ? q.is(col, null) : org ? q.eq(col, String(org)) : q);
 export const forStats = (q: any) => counted(q);
-const orgFilter = (q: any, org: unknown) => scopeOrg(forStats(q), org);   // الإحصاءات وصفحة الجهة ولوحة منسقها
+// الجهة ومنسقها بقاعدة الجهة (orgVisible): forStats بلا الحساب المدموج في غيره، فلا يُعدّ الشخص مرتين في صفحة جهته ولوحتها
+const orgFilter = (q: any, org: unknown) => scopeOrg(orgVisible(q), org);   // الإحصاءات وصفحة الجهة ولوحة منسقها
 const listFilter = (q: any, org: unknown) => scopeOrg(listed(q), org);   // قائمة المشاركين
 
 export async function orgs() {
@@ -418,7 +419,7 @@ export const capInfo = (rows: any[], limit = LIST_LIMIT) => (rows.length >= limi
 export async function participants(b: Body, a: Admin | null = null) {
   // counting-exempt: قائمة المشاركين تُصفّى في السطر الذي يلي الاستعلام بـlistFilter (listed وفلتر الجهة)
   let q = db.from('participants')
-    .select('id, full_name, email, phone, job_title, organization_id, organization_name, years_experience, status, created_at, last_login_at, is_test, placements(dimension, level, approved_at)')
+    .select('id, full_name, email, phone, job_title, organization_id, organization_name, years_experience, status, created_at, last_login_at, is_test, merged_into, placements(dimension, level, approved_at)')
     .order('created_at', { ascending: false }).limit(LIST_LIMIT);
   q = listFilter(q, b.org);
   if (b.status) q = q.eq('status', String(b.status));

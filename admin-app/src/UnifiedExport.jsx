@@ -139,7 +139,7 @@ export default function UnifiedExport({ targets, start, canWrite = false, onClos
             </fieldset>
             {!d ? <Spinner /> : !d.success ? <div className="la-err">{d.message}</div> : (
               <p data-testid="unified-export-count">
-                {format === 'excel' ? <>صفوف الملخص <b>{ok}</b>.</> : exportCountAr(ok, skipped)}
+                {format === 'excel' ? <>صفوف الملخص <b>{ok}</b>.</> : exportCountAr(ok, skipped, d.counts?.merged || 0)}
               </p>
             )}
             {skipped.length > 0 && format !== 'excel' && (
