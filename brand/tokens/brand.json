@@ -1,0 +1,55 @@
+{
+  "$schema-note": "Milestone Impact brand tokens v1.0 (2026-12-09). Source: master identity skill (milestone-impact-brand). brand.css mirrors this file; tests/brand/brand.test.js enforces it.",
+  "version": "1.0.0",
+  "color": {
+    "graphite": { "value": "#0B272F", "name": "Deep Teal Graphite", "role": "primary ground" },
+    "gold": { "value": "#A97A2E", "name": "Executive Gold", "role": "accent, max 5% of area, never a full panel" },
+    "gold-light": { "value": "#D9A85A", "name": "Gold Light", "role": "secondary accent, Arabic wordmark" },
+    "mist": { "value": "#F7F8F6", "name": "Mist", "role": "text on dark, light ground" },
+    "mist-print": { "value": "#F4F1EC", "name": "Mist (print)", "role": "light ground in print" },
+    "ink": { "value": "#07131A", "name": "Ink", "role": "deepest ground" },
+    "slate": { "value": "#2C4148", "name": "Slate", "role": "cards and surfaces" },
+    "muted": { "value": "#9AA9AD", "name": "Muted", "role": "labels and captions" }
+  },
+  "cmyk": {
+    "graphite": "88 60 50 60",
+    "gold": "30 50 100 15",
+    "mist": "4 3 6 0",
+    "ink": "90 70 60 75"
+  },
+  "ratio": { "ground": "75%", "neutral": "20%", "gold": "5%" },
+  "variants": ["dark", "ink", "light", "sand", "mono-black", "mono-white"],
+  "font": {
+    "latin": { "value": "Inter, \"Noto Sans\", system-ui, sans-serif", "weights": "250-400" },
+    "arabic": { "value": "\"Noto Kufi Arabic\", system-ui, sans-serif", "displayWeight": 200 },
+    "logo": { "value": "Ara Hamah 1982", "note": "vector outlines only, never typed or redrawn" }
+  },
+  "type": {
+    "display-size": "clamp(46px, 8.2vw, 128px)",
+    "display-tracking": "-0.025em",
+    "label-size": "11px",
+    "label-tracking": "0.30em",
+    "line-height": "1.65",
+    "arabic-tracking": "0"
+  },
+  "geometry": {
+    "radius": "2px",
+    "hairline": "1px",
+    "grid-columns": "12",
+    "max-width": "1240px",
+    "gutter-mobile": "24px",
+    "gutter-desktop": "48px",
+    "pattern-opacity-min": "0.04",
+    "pattern-opacity-max": "0.08"
+  },
+  "logo": {
+    "clear-space": "height of the diamond on every side",
+    "min-width-screen": "120px",
+    "min-width-print": "25mm"
+  },
+  "motion": {
+    "easing": "cubic-bezier(0.22, 1, 0.36, 1)",
+    "duration-min": "900ms",
+    "duration-max": "2400ms"
+  }
+}

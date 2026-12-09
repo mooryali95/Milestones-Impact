@@ -33,6 +33,8 @@ export default defineConfig({
     include: ['src/**/*.test.{js,jsx}', 'leaders-app/src/**/*.test.{js,jsx}', 'admin-app/src/**/*.test.{js,jsx}',
       // اختبارات سكربتات الموقع الثابت home/: خارج home/ لأن المجلد يُنشر كما هو
       'tests/home/**/*.test.js',
+      // حارس مجلد الهوية brand/ (الملفات، والـSVG، وتطابق brand.css مع brand.json)
+      'tests/brand/**/*.test.js',
       // منطق سكربتات التشغيل النقي (الدخان ش6، ونافذة النشر ش13، وحراس التراجع والفحوص الليلية)
       'scripts/ops/**/*.test.js'],
   },

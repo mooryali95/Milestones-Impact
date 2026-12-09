@@ -1,0 +1,38 @@
+/* Milestone Impact brand tokens v1.0 — mirrors brand.json (tests/brand/brand.test.js keeps them equal).
+   Prefix --brand- so it never collides with the apps' existing --mi-* tokens (shared/css/mi-tokens.css). */
+:root {
+  --brand-color-graphite: #0B272F;
+  --brand-color-gold: #A97A2E;
+  --brand-color-gold-light: #D9A85A;
+  --brand-color-mist: #F7F8F6;
+  --brand-color-mist-print: #F4F1EC;
+  --brand-color-ink: #07131A;
+  --brand-color-slate: #2C4148;
+  --brand-color-muted: #9AA9AD;
+
+  --brand-font-latin: Inter, "Noto Sans", system-ui, sans-serif;
+  --brand-font-arabic: "Noto Kufi Arabic", system-ui, sans-serif;
+
+  --brand-type-display-size: clamp(46px, 8.2vw, 128px);
+  --brand-type-display-tracking: -0.025em;
+  --brand-type-label-size: 11px;
+  --brand-type-label-tracking: 0.30em;
+  --brand-type-line-height: 1.65;
+  --brand-type-arabic-tracking: 0;
+
+  --brand-geometry-radius: 2px;
+  --brand-geometry-hairline: 1px;
+  --brand-geometry-grid-columns: 12;
+  --brand-geometry-max-width: 1240px;
+  --brand-geometry-gutter-mobile: 24px;
+  --brand-geometry-gutter-desktop: 48px;
+  --brand-geometry-pattern-opacity-min: 0.04;
+  --brand-geometry-pattern-opacity-max: 0.08;
+
+  --brand-logo-min-width-screen: 120px;
+  --brand-logo-min-width-print: 25mm;
+
+  --brand-motion-easing: cubic-bezier(0.22, 1, 0.36, 1);
+  --brand-motion-duration-min: 900ms;
+  --brand-motion-duration-max: 2400ms;
+}
