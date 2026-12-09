@@ -108,6 +108,8 @@ for (const [label, size] of SIZES) {
     test('الخبير والميزات ظاهرة: القاعة و360 في بوابته', async ({ page }) => {
       await expert(page, ON);
       await page.goto(`${APP}x`);
+      // القاعة بلا جلسة نشطة في «المرجع» المطوي (تصور لوحة الخبير المعتمد 2026-12-09)، وتُفتح وحدها حين تنشط؛ فالميزة ظاهرة بقسمها
+      await page.locator('details[data-xp-ref="hall"] > summary').click();
       await expect(page.getByRole('region', { name: 'القاعة الحية' })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'تقييم 360 لمشاركيك' })).toBeVisible();
     });
