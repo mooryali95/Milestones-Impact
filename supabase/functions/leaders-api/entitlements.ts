@@ -145,6 +145,9 @@ export async function pinSponsor(p: { id: string; status?: string | null }, org:
   throw new Fail('تعذّر تثبيت إعفاء الراعي', 503, 'seat_check_unavailable');
 }
 
+// قبول استثنائي من الإدارة لهذا المشارك وحده خارج مدة العقد أو فوق مقاعده (sponsor.ts pinSponsorException، leaders.pin_sponsor_exception)
+export type ExceptionKind = 'after' | 'before' | 'over_seats';
+
 // «رعاية بانتظار الاعتماد» (D20): طلب للإدارة بنوعه، وإخطار المنسق والإدارة فورًا. المشارك لا يرى بوابة دفع،
 // ولا يُفقد ملفه ولا قياسه، والقرار خلال يومي عمل: مقعد يُضاف إلى العقد بتعليل، أو دفع فردي.
 async function holdSponsorship(participantId: string, org: { id: string; name: string }, why: PinResult) {
@@ -163,7 +166,7 @@ async function holdSponsorship(participantId: string, org: { id: string; name: s
 }
 
 // تنبيه الاستهلاك عند 80% و100% من المقاعد، مرة لكل حد (D20)
-async function seatAlerts(org: { id: string; name: string }) {
+export async function seatAlerts(org: { id: string; name: string }) {
   const { data: o } = await db.from('organizations').select('seats').eq('id', org.id).maybeSingle();
   if (!o?.seats) return;
   const used = await seatsUsed(org.id);

@@ -86,9 +86,9 @@ describe('الخادم والواجهة', () => {
     expect(pay).toMatch(/must\(await lastReq\('typed_name, status, reason, kind'\)\)/);
     expect(pay).not.toMatch(/lastReq\('typed_name, status, reason'\)/);
   });
-  it('قبول الإدارة لطلب المقاعد مقعد يُضاف بتعليل وتدقيق، وللعقد يعدّل التاريخان أولًا', () => {
+  it('قبول الإدارة لطلب المقاعد أو العقد الممتلئ مقعد يُضاف بتعليل وتدقيق', () => {
     const sp = read('supabase/functions/leaders-api/sponsor.ts');
-    expect(sp).toMatch(/if \(r\.kind === 'seats'\) \{[\s\S]*seat_reason[\s\S]*\.eq\('seats', org\.seats\)[\s\S]*'sponsor\.seat-added'/);
+    expect(sp).toMatch(/if \(r\.kind === 'seats' \|\| seatFull\) \{[\s\S]*seat_reason[\s\S]*\.eq\('seats', org\.seats\)[\s\S]*'sponsor\.seat-added'/);
     expect(sp).toContain('مدة العقد لا تشمل اليوم');
   });
   it('الانسحاب قبل أول باب يرد المقعد', () => {

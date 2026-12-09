@@ -279,6 +279,7 @@ export const MIGRATIONS = [
   '20261209100000_leaders_participants_merged_into',
   '20261209100100_leaders_participants_merged_into_idx',
   '20261209120000_leaders_experts_clean_download',
+  '20261210100000_leaders_sponsor_exception',
 ];
 // وسم بوابة النشر لما يحمله في سطوره الأولى، بملاحظته (gateOf في scripts/ops/pending-migrations.mjs). ما ليس هنا حاجب
 export const MIGRATION_GATES = {
@@ -463,4 +464,5 @@ export const MIGRATION_GATES = {
   '20261207130000_leaders_capstone_second_opinion_floor_trigger': ["tolerant", "الشفرة تتحمل القيد القديم: إدراج طلب الرأي الثاني المرفوض بـ23514 لـfloor يُعاد بلا floor (capstone-second-floor.js insertSecondRequest)، والعلامة في doc_options لا يمسها القيد، والقاعدة مطفأة بلا تاريخ تفعيل"],
   '20261208100000_ecosystem_plan_links': ["tolerant", "leaders-api (eco-plan.ts) يتحمل غياب الجدول: الحال «غير جاهز» فلا يظهر الزر ولا تُسلَّم بذرة، والمفتاح ECO_PLAN مغلق"],
   '20261209100100_leaders_participants_merged_into_idx': ["tolerant", "فهرس قراءة وحده على العمود الجديد، والقراءات تعمل قبله كما بعده بلا فرق إلا في الزمن"],
+  '20261210100000_leaders_sponsor_exception': ["tolerant", "الشفرة لا تقرأ الأعمدة الجديدة، والقبول الاستثنائي وحده يستدعي الدالة الجديدة ويرد «طبّق ترحيل الاستثناء أولًا» إن غابت، وما سواه كما هو"],
 };
