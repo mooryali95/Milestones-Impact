@@ -53,8 +53,9 @@ describe('حزمة الوثائق', () => {
     expect(dry[0][1].ids).toBeUndefined();
     expect(q('docs-bundle-outside')).toBeNull();
     expect(q('docs-bundle-confirm').textContent).toContain('سيُنزَّل 2 وثيقة، ويُستثنى 1 غير معتمدة');
-    // الكاتب يعتمد النموذج قبل التنزيل (المرحلة 5)
-    expect(q('docs-bundle-go').disabled).toBe(true);
+    // الكاتب يعتمد النموذج قبل التنزيل (المرحلة 5): الزر قابل للتركيز ومعطل بـaria-disabled
+    expect(q('docs-bundle-go').disabled).toBe(false);
+    expect(q('docs-bundle-go').getAttribute('aria-disabled')).toBe('true');
     await act(async () => q('docs-bundle-approve').click());
     await flush();
     expect(calls.find(([a]) => a === 'admin.docs-template-save')[1].template).toMatchObject({ format: 'approved', layout: 'org', toc: true, omit: [] });
@@ -210,7 +211,7 @@ describe('النموذج المعتمد (المرحلة 5)', () => {
     expect(q('docs-bundle-stale')).toBeNull();
     await act(async () => [...q('docs-bundle-layout').querySelectorAll('input')][1].click());
     expect(q('docs-bundle-stale').textContent).toContain('اعتمد النموذج من جديد');
-    expect(q('docs-bundle-go').disabled).toBe(true);
+    expect(q('docs-bundle-go').getAttribute('aria-disabled')).toBe('true');
   });
 
   it('القارئ يرى المعتمد ولا يعدّله ولا يعتمد، وينزّل به بلا إرسال نموذج', async () => {

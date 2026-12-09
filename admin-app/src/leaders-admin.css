@@ -2172,3 +2172,7 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .db-sample { flex-wrap: wrap; align-items: center; }
 .db-frame { width: 100%; height: 70vh; border: 1px solid var(--line); border-radius: var(--rd-s2); background: var(--brand-white); }
 .db-edit { border: 0; padding: 0; margin: 0; min-width: 0; }
+/* أزرار حوار حزمة الوثائق المعطلة ظاهرة التعطيل، داخل الحوار وحده (لا تمس أنماط الأزرار العامة) */
+.db-form .btn-sm:disabled, .db-form .btn-sm[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.db-form .btn-sm.primary:disabled:hover, .db-form .btn-sm.primary[aria-disabled="true"]:hover { background: var(--petrol-fill); }
+.db-form .btn-sm.ghost:disabled:hover, .db-form .btn-sm.ghost[aria-disabled="true"]:hover { border-color: var(--ink-faint); color: var(--ink-mid); }
