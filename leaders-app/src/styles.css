@@ -90,6 +90,9 @@ a.topbar-home:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .topbar-end { display: flex; align-items: center; gap: inherit; min-width: 0; flex-wrap: wrap; }
 .topbar-end:empty { display: none; }
 .topbar { border-bottom: 3px solid var(--org, transparent); }
+/* لمعة المعيّن (::after) تمتد بنصف قطرها خارج حافة الشاشة أثناء حركتها فتظهر تمريرة أفقية عابرة (حارس التجاوب، آيباد أفقي):
+   القص الأفقي وحده، فلا تُقص القوائم المنسدلة رأسيًا */
+.topbar { overflow-x: clip; }
 .org-mark {
   display: inline-flex; align-items: center; height: 34px; padding: 3px 10px; border-radius: var(--r-md);
   background: var(--brand-white); color: var(--org, var(--graphite)); font-size: var(--fs-sm); max-width: 160px;
