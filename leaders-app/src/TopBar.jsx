@@ -1,11 +1,45 @@
 // ترويسة واحدة لكل الأدوار (المرحلة 3 من تصور سهولة الاستخدام)، بنسق «العلامة المؤيَّدة»: رمز العلامة الفرعية واسم اللوحة
 // أولًا، ثم ما يمرره صاحبها (التنقل والوارد وملفي)، ثم أفعال الحساب، ثم فاصل رفيع وشعار المنظومة الأم صغيرًا في آخرها. الشاشة التي تملك أفعال حسابها (لوحة الخبير والجهة)
 // ترسلها إلى آخر الترويسة بـ HeaderActions، فيجد كل دور «خروج» في الموضع نفسه.
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PmLeadersSymbol } from './BrandMark.jsx';
 
 const Slot = createContext(null);
+const Who = createContext(null);
+
+// قائمة الحساب على الهاتف والتابلت (حتى 1023 بكسل): زر واحد في آخر الترويسة يفتح لوحًا فيه الاسم والدور،
+// وتبديل الحساب، والرسائل، والمنظومة الأم، والخصوصية والشروط، و«خروج». اللوح هو خانة الأفعال نفسها (topbar-end)
+// فيصلها ما ترسله كل بوابة بـ HeaderActions دون تعديلها، وترتيب العناصر فيه بالأنماط. الحاسوب لا يتغير شيء فيه.
+export const PHONE_MENU_QUERY = '(max-width: 1023px)';
+export const MENU_LABEL = 'قائمة الحساب';
+export const MASTER_ROW = 'Milestone Impact ← المنظومة الأم';
+
+function usePhone() {
+  const get = () => typeof matchMedia === 'function' && matchMedia(PHONE_MENU_QUERY).matches;
+  const [on, setOn] = useState(get);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return undefined;
+    const m = matchMedia(PHONE_MENU_QUERY);
+    const f = () => setOn(m.matches);
+    m.addEventListener?.('change', f);
+    return () => m.removeEventListener?.('change', f);
+  }, []);
+  return on;
+}
+
+// الحرف الأول من الاسم في الزر، وإلا رمز الحساب
+export function menuInitial(name) {
+  const t = String(name || '').trim();
+  return t ? t[0] : '';
+}
+
+// اسم صاحب الحساب لرأس القائمة من داخل البوابة (الخبير والجهة)؛ لا يُرسم شيئًا بنفسه
+export function HeaderIdentity({ name }) {
+  const set = useContext(Who);
+  useEffect(() => { if (set) set(name || null); return () => set && set(null); }, [set, name]);
+  return null;
+}
 
 export function HeaderActions({ children }) {
   const el = useContext(Slot);
@@ -17,11 +51,37 @@ export function HeaderActions({ children }) {
 // children: ما بعد الترويسة مما قد يرسل أفعالًا إليها، ويُمرَّر في slot ما يُعرض داخلها قبل الفاصل
 // tag: اسم اللوحة بجوار رمز العلامة الفرعية؛ tagHref/onTagClick تجعله رابط «بيت» اللوحة (tagLabel اسمه المقروء)
 // logo: ما يلي الاسم في البداية (شعار الجهة مثلًا). master: شعار المنظومة الأم في آخر الترويسة بعد فاصل رفيع
-export default function TopBar({ logo = null, tag, tagHref, onTagClick, tagLabel, items = null, end = null, master = null, style, children }) {
+// menuName/menuRole: رأس قائمة الهاتف (الدور افتراضًا اسم اللوحة). masterHref: رابط المنظومة الأم في القائمة (بلا رابط لا صف له،
+// كصفحات الرمز التي لا مخرج منها). legalHref: صفحة الخصوصية والشروط
+export default function TopBar({ logo = null, tag, tagHref, onTagClick, tagLabel, items = null, end = null, master = null, style, children,
+  menuName = null, menuRole = null, masterHref = null, legalHref = null }) {
   const [el, setEl] = useState(undefined);
+  const [who, setWho] = useState(null);
+  const [open, setOpen] = useState(false);
+  const phone = usePhone();
+  const btn = useRef(null);
+  const sheet = useRef(null);
+  const name = menuName || who;
+  const close = useCallback((refocus) => { setOpen(false); if (refocus) btn.current?.focus(); }, []);
+  useEffect(() => { if (!phone) setOpen(false); }, [phone]);
+  useEffect(() => {
+    if (!open) return undefined;
+    const down = (e) => { if (!sheet.current?.contains(e.target) && !btn.current?.contains(e.target)) close(false); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(true); } };
+    document.addEventListener('pointerdown', down);
+    document.addEventListener('keydown', key);
+    sheet.current?.querySelector('a[href], button:not([disabled])')?.focus();
+    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key); };
+  }, [open, close]);
+  // الضغط على فعل داخل اللوح يغلقه، إلا ما يفتح قائمته الخاصة (تبديل الحساب، وحساب الخبير)
+  const onSheetClick = (e) => {
+    const t = e.target.closest?.('a, button');
+    if (t && !t.matches('[aria-haspopup], [aria-expanded], summary')) setOpen(false);
+  };
+  const menu = phone ? { role: 'menu', 'aria-label': MENU_LABEL, id: 'topbar-menu' } : {};
   return (
-    <Slot.Provider value={el}>
-      <header className="topbar" style={style}>
+    <Slot.Provider value={el}><Who.Provider value={setWho}>
+      <header className={`topbar${open ? ' menu-open' : ''}`} style={style}>
         <div className="topbar-in">
           {/* رمز العلامة الفرعية (المعيَّنات الثلاثة) قبل اسم اللوحة، زخرفيًا. على الهاتف والتابلت يبقى الرمز ويُطوى الاسم */}
           {tag && (tagHref
@@ -30,11 +90,24 @@ export default function TopBar({ logo = null, tag, tagHref, onTagClick, tagLabel
           {logo}
           {items}
           <span className="spacer" />
-          <span className="topbar-end" ref={setEl}>{end}</span>
+          <span className="topbar-end" ref={(n) => { setEl(n); sheet.current = n; }} {...menu} onClick={phone ? onSheetClick : undefined}>
+            {/* صفوف القائمة لا تُرسم إلا على الهاتف والتابلت، فالحاسوب كما كان تمامًا */}
+            {phone && <span className="pm-head">
+              {name && <strong className="pm-name">{name}</strong>}
+              <span className="pm-role">{menuRole || tag}</span>
+            </span>}
+            {end}
+            {phone && masterHref && <a className="pm-row pm-master" href={masterHref} target="_blank" rel="noopener" role="menuitem">{MASTER_ROW}</a>}
+            {phone && legalHref && <a className="pm-row pm-legal" href={legalHref} role="menuitem">الخصوصية والشروط</a>}
+          </span>
           {master && <span className="topbar-master"><span className="topbar-sep" aria-hidden="true" />{master}</span>}
+          {phone && <button type="button" ref={btn} className="pm-btn" aria-label={MENU_LABEL} aria-haspopup="menu" aria-expanded={open}
+            aria-controls="topbar-menu" onClick={() => setOpen((v) => !v)}>
+            <span className="avatar" aria-hidden="true">{menuInitial(name) || '☰'}</span>
+          </button>}
         </div>
       </header>
       {children}
-    </Slot.Provider>
+    </Who.Provider></Slot.Provider>
   );
 }

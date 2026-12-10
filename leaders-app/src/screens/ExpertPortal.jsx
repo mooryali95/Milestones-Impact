@@ -13,7 +13,7 @@ import AccountSwitch from '../AccountSwitch.jsx';
 import { xpCall, xpSession } from '../api.js';
 import { askConfirm } from '../ConfirmDialog.jsx';
 import { askSignOut } from '../SignOutDialog.jsx';
-import { HeaderActions } from '../TopBar.jsx';
+import { HeaderActions, HeaderIdentity } from '../TopBar.jsx';
 import GoogleButton from '../GoogleButton.jsx';
 import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
@@ -967,6 +967,7 @@ function ReviewerHome({ d, onOut, openBook }) {
           <p className="muted">{[e.title, committeesText(e.committees)].filter(Boolean).join(' · ')}</p>
         </div>
         <HeaderActions>
+          <HeaderIdentity name={e.full_name} />
           <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
           <button className="link small logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
         </HeaderActions>
@@ -1390,6 +1391,7 @@ function Dashboard({ onOut, theme = 'light', onTheme = () => {} }) {
             {!d.stats.hours && <small id="xp-cert-hint" className="xpp-acct-why">{XP_ACCOUNT_AR.certWhy}</small>}
             {d.book_access && <button type="button" className="xpp-acct-item xpp-book-link" onClick={() => setBook(true)}>{XP_ACCOUNT_AR.book}<span aria-hidden="true">←</span></button>}
           </AccountMenu>
+          <HeaderIdentity name={e.full_name} />
           <AccountSwitch here="expert" doors={d.switch_to} doSwitch={(to) => xpCall('xp.switch', { to })} />
           <button className="link small logout" onClick={async () => { if (await askSignOut('expert')) onOut(); }}>خروج</button>
         </HeaderActions>
