@@ -188,6 +188,11 @@ export async function adminSave(a: Admin, b: Body, opts: { assignment?: Assignme
         if (up.error) committees_ready = false; else saved = up.data;
       }
     }
+    // إذن «تحميل بلا وسم» (وثيقة المبادرة، المرحلة 4): تحديث مستقل، فلا يفشل الحفظ قبل تطبيق ترحيله
+    if ('clean_download' in b && (b.clean_download === true) !== (before.clean_download === true)) {
+      const up = await db.from('experts').update({ clean_download: b.clean_download === true }).eq('id', before.id).select('*').single();
+      if (!up.error) saved = up.data;
+    }
     await audit('admin', a.email, 'expert.update', 'experts', saved.id, before, saved);
     return { success: true, expert: saved, committees_ready };
   }

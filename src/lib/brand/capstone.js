@@ -581,7 +581,10 @@ function summaryBlock(doc, { example, approved, send, glance, funding }) {
   const period = d0 || d1 ? `${d0 ? `<bdi class="num">${esc(d0)}</bdi>` : ''}${d0 && d1 ? ' إلى ' : d1 ? 'حتى ' : ''}${d1 ? `<bdi class="num">${esc(d1)}</bdi>` : ''}` : '';
   const periodTxt = d0 && d1 ? `من ${d0} إلى ${d1}` : '';
   // المشكلة في الملخص جملة واحدة، ونصها كاملًا في بابها
-  const problem1 = x.problem ? (String(x.problem).match(/^[\s\S]*?[.؟!](?=\s|$)/)?.[0] || x.problem).trim() : null;
+  // الجملة الأولى لا تنتهي عند حرف منفرد («متخصص ف.») ولا قبل عشرين حرفًا؛ وإن حوتها الخلاصة فلا تتكرر في بندها (2026-12-09)
+  const problem1 = x.problem ? (String(x.problem).match(/^[\s\S]{20,}?(?<!(?:^|\s)\S)[.؟!](?=\s|$)/u)?.[0] || x.problem).trim() : null;
+  const inSummary = (t) => Boolean(t && x.summary && x.summary.replace(/[.،\s]+/g, '').includes(t.replace(/[.،\s]+/g, '').slice(0, 60)));
+  const problemRow = inSummary(problem1) ? null : problem1;
   // الراعي في الملخص بصفته وحدها (ما قبل النقطتين)، ووصف مسؤوليته في باب الحوكمة
   const sponsor1 = x.sponsor ? `${String(x.sponsor).split(/[:：]/)[0].trim().replace(/[.،\s]+$/, '')}.` : null;
   const amount = x.cost && x.cost.kind !== 'envelope' ? money(x.cost.value) : null;
@@ -591,7 +594,7 @@ function summaryBlock(doc, { example, approved, send, glance, funding }) {
   const row = (label, html, ch) => (html ? raw(`<b>${esc(label)}:</b> ${html}`) : ch ? (pend(ch) && raw(`<b>${esc(label)}:</b> ${pend(ch).html}`)) : null);
   const items = [
     rec && raw(`<b>${esc(S.recommend)}:</b> ${esc(rec)}`),
-    row(S.problem, problem1 && esc(problem1), 'ميثاق المبادرة'),
+    inSummary(problem1) ? null : row(S.problem, problemRow && esc(problemRow), 'ميثاق المبادرة'),
     row(S.value, x.benefits.length && esc(x.benefits.map((b) => `${b.title}${b.target ? ` (المستهدف ${b.target})` : ''}`).join('؛ ')), 'سجل المنافع'),
     row(costLbl || S.cost, x.cost && `${esc(money(x.cost.value))}${x.cost.contingency && x.cost.kind === 'withContingency' ? ` مع احتياطي ${esc(x.cost.contingency)}%` : ''}${funding ? `، من ${esc(funding)}` : ''}`, 'خطة التكلفة'),
     row(S.period, period, 'الجدول الزمني'),

@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261210100000_leaders_sponsor_exception
+-- as-of migration: 20261210110000_leaders_experts_clean_download
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -1296,6 +1296,7 @@ create table if not exists leaders.experts (
   updated_at timestamp with time zone default now() not null,
   last_login_at timestamp with time zone,
   committees text[] default '{}'::text[] not null,
+  clean_download boolean default false not null,
   constraint experts_admin_note_check CHECK (((admin_note IS NULL) OR (char_length(admin_note) <= 2000))),
   constraint experts_bio_check CHECK (((bio IS NULL) OR (char_length(bio) <= 3000))),
   constraint experts_committees_chk CHECK ((committees <@ ARRAY['content'::text, 'measurement'::text])),

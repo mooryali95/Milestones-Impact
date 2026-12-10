@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { allowedFormats, bundleFileName, downloadName, canUseFormat, docOptionsFor, docExportGuard, exportCountAr, exportFileName, resolveScope, skipGroups, splitEligible, uniqueNames } from '../../../supabase/functions/leaders-api/export-plan.js';
 import { documentHtml } from './doc.js';
 import { cardBody, docxBytes, htmlBlocks, metaFor, runExport } from './unified-export.js';
-import { DOC_OWNER_FOOTER_AR, DOC_SEND_WATERMARK_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { DOC_OWNER_FOOTER_AR, DOC_CLEAN_LINE_AR, DOC_SEND_WATERMARK_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { flipPlan } from '../../../shared/ui/keep-in-view.js';
 
 describe('الصلاحية', () => {
@@ -74,7 +74,8 @@ describe('طبقة الصيغة', () => {
   it('للاطلاع بعلامة، ونسخة المالك نظيفة بتذييل الاستخدام الداخلي', () => {
     expect(metaFor({ id: 'X' }, 'preview').watermark).toBe(DOC_SEND_WATERMARK_AR);
     const o = metaFor({ id: 'X', stamp: 's', watermark: 'w', live: true, coverStamp: true }, 'owner');
-    expect(o).toMatchObject({ stamp: null, watermark: null, live: false, coverStamp: false, statusLine: DOC_OWNER_FOOTER_AR });
+    expect(o).toMatchObject({ stamp: null, watermark: null, live: false, seal: false, coverStamp: false });
+    expect(o.statusLine.startsWith(DOC_CLEAN_LINE_AR)).toBe(true);
     expect(metaFor({ id: 'X' }, 'approved')).toEqual({ id: 'X' });
   });
   it('النسخة بلا علامات: نسخة المالك بلا سطر حالة ولا تذييل ولا ضبط ولا خاتمة ولا حقوق، وعلم chrome:false', () => {
