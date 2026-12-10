@@ -11,7 +11,9 @@ for (const path of ['/expert', '/legal', '/v']) {
     await page.goto(APP + path);
     const bar = page.getByRole('banner');
     await expect(bar.getByRole('link', { name: 'الرئيسية', exact: false }).last()).toHaveAttribute('href', '/');
-    await expect(bar.getByRole('link', { name: /Milestone Impact/ })).toHaveAttribute('href', '/');
+    // العلامة المؤيَّدة: رمز اللوحة واسمها رابط الرئيسية، وشعار المنظومة الأم آخر الشريط إلى الموقع الأم في تبويب جديد
+    await expect(bar.locator('a.topbar-home')).toHaveAttribute('href', '/');
+    await expect(bar.getByRole('link', { name: /Milestone Impact — المنظومة الأم/ })).toHaveAttribute('target', '_blank');
   });
 }
 
@@ -21,7 +23,7 @@ for (const [path, home] of [['/x', '/x'], ['/org', '/org']]) {
     await mock(page);
     await page.goto(APP + path);
     const bar = page.getByRole('banner');
-    await expect(bar.getByRole('link', { name: /Milestone Impact/ })).toHaveAttribute('href', home);
+    await expect(bar.locator('a.topbar-home')).toHaveAttribute('href', home);
     await expect(bar.locator('a[href="/"]')).toHaveCount(0);
   });
 }

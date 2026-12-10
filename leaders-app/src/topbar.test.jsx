@@ -21,14 +21,24 @@ async function render(el) {
 
 describe('TopBar', () => {
   afterEach(() => { document.body.innerHTML = ''; });
-  it('الشعار ثم الاسم ثم الأفعال في آخر الترويسة', async () => {
-    const h = await render(<TopBar logo={<a href="/" className="topbar-logo">ش</a>} tag="لوحة الخبير" end={<button>خروج</button>} />);
+  it('العلامة المؤيَّدة: الرمز والاسم أولًا، ثم الأفعال، ثم فاصل وشعار المنظومة الأم آخرًا', async () => {
+    const h = await render(<TopBar tag="لوحة الخبير" tagHref="/" end={<button>خروج</button>} master={<a href="https://x" className="topbar-mi">ش</a>} />);
     const inner = h.querySelector('header.topbar > .topbar-in');
     const kids = [...inner.children];
-    expect(kids[0].className).toBe('topbar-logo');
-    expect(inner.querySelector('.tag').textContent).toBe('لوحة الخبير');
-    expect(kids.at(-1).className).toBe('topbar-end');
-    expect(kids.at(-1).textContent).toBe('خروج');
+    expect(kids[0].matches('a.tag.topbar-home')).toBe(true);
+    expect(kids[0].querySelector('.pm-symbol')).not.toBeNull();
+    expect(kids[0].querySelector('.tag-text').textContent).toBe('لوحة الخبير');
+    expect(kids.at(-2).className).toBe('topbar-end');
+    expect(kids.at(-2).textContent).toBe('خروج');
+    expect(kids.at(-1).className).toBe('topbar-master');
+    expect(kids.at(-1).querySelector('.topbar-sep').getAttribute('aria-hidden')).toBe('true');
+    expect(kids.at(-1).lastElementChild.className).toBe('topbar-mi');
+  });
+  it('بلا رابط: الاسم نص، وبلا master لا فاصل', async () => {
+    const h = await render(<TopBar tag="لوحة الجهة" end={<button>خروج</button>} />);
+    expect(h.querySelector('span.tag .tag-text').textContent).toBe('لوحة الجهة');
+    expect(h.querySelector('.topbar-master')).toBeNull();
+    expect([...h.querySelector('.topbar-in').children].at(-1).className).toBe('topbar-end');
   });
   it('HeaderActions من داخل الصفحة تظهر في آخر الترويسة لا في مكانها', async () => {
     const h = await render(<TopBar logo={<span />} tag="لوحة الجهة"><main><p>محتوى</p><HeaderActions><button>خروج</button></HeaderActions></main></TopBar>);
@@ -46,6 +56,16 @@ describe('ترويسة واحدة لكل الأدوار', () => {
     const app = code('App.jsx');
     expect(app).not.toMatch(/<header className="topbar"/);
     expect(app.match(/<TopBar\b/g) || []).toHaveLength(2);
+  });
+  it('شعار المنظومة الأم في الترويستين رابط الموقع الأم في تبويب جديد، بلمعة لا تعمل مع تقليل الحركة', () => {
+    const app = code('App.jsx'), brand = code('BrandMark.jsx'), css = code('styles.css');
+    expect(app).toContain('<MasterLink src={logo} href={SITE_URL} />');
+    // صفحات الرمز (لا بيت لها ولا رجوع) تُبقي الشعار صورة بلا رابط
+    expect(app).toContain('<MasterLink src={logo} href={home || back ? SITE_URL : null} />');
+    expect(brand).toContain('target="_blank" rel="noopener" aria-label={MASTER_LABEL}');
+    expect(brand).toContain("'Milestone Impact — المنظومة الأم (يفتح في تبويب جديد)'");
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.topbar-mi::after/);
+    expect(css).not.toMatch(/mi-glint[^;]*infinite/);
   });
   it('خروج الخبير والجهة في الترويسة لا في بطاقة الترحيب', () => {
     for (const f of ['screens/ExpertPortal.jsx', 'screens/OrgPortal.jsx']) {
