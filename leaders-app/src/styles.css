@@ -66,8 +66,24 @@ p { margin: 0; }
 }
 .topbar img { height: 30px; width: auto; display: block; }
 .topbar .tag {
-  font-size: var(--fs-sm); color: var(--copper); border-inline-start: 1px solid rgba(var(--rgb-brand-mist), .2);
-  padding-inline-start: 12px; letter-spacing: .02em;
+  font-size: var(--fs-sm); color: var(--copper); letter-spacing: .02em; flex: none;
+}
+a.topbar-home { text-decoration: none; min-height: 44px; border-radius: var(--r-sm); }
+a.topbar-home:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* العلامة المؤيَّدة: فاصل رفيع ثم شعار المنظومة الأم صغيرًا في آخر الترويسة (TopBar.jsx · master) */
+.topbar-master { display: inline-flex; align-items: center; gap: inherit; flex: none; }
+.topbar-sep { width: 1px; height: 22px; background: rgba(var(--rgb-brand-mist), .2); }
+.topbar .topbar-mi { position: relative; }
+.topbar .topbar-mi img { height: 22px; }
+/* لمعة المعيّن: مركزه 152 من 3200 أفقيًا و655 من 1454 رأسيًا في الصورة. مرة عند التحميل وعند التحويم أو التركيز، بلا تكرار */
+@media (prefers-reduced-motion: no-preference) {
+  .topbar-mi::after {
+    content: ""; position: absolute; left: 4.76%; top: 45.05%; width: 16px; height: 16px; translate: -50% -50%; border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(var(--rgb-brand-paper), .95), rgba(var(--rgb-brand-gold), .55) 45%, rgba(var(--rgb-brand-gold), 0));
+    opacity: 0; scale: .3; pointer-events: none;
+  }
+  .topbar-mi.is-glint::after { animation: mi-glint 800ms var(--ease-soft) both; }
+  @keyframes mi-glint { 0% { opacity: 0; scale: .3; } 45% { opacity: .9; scale: 1; } 100% { opacity: 0; scale: .6; } }
 }
 .topbar .spacer { flex: 1; }
 /* آخر الترويسة (TopBar.jsx): أفعال الحساب لكل دور في الموضع نفسه */
@@ -1194,7 +1210,12 @@ html:has(.ws-bar) { scroll-padding-bottom: calc(var(--ws-bar-h, 120px) + 16px); 
 
 /* تابلت: تبويبات بلا اسم الجهة الطويل، والأيقونة مع النص */
 @media (max-width: 1023px) {
-  .topbar .tag, .who-name { display: none; }
+  .topbar .tag-text, .who-name { display: none; }
+  /* لا شعار للمنظومة الأم في الشريط على الهاتف والتابلت؛ يبقى معيّن بوابة المنظومة وحده إن كان */
+  .topbar .topbar-mi, .topbar .topbar-sep { display: none; }
+  .topbar-master:not(:has(.eco-door)) { display: none; }
+  .topbar-master .topbar-brand .eco-door { position: relative; left: auto; top: auto; translate: none; }
+  .topbar-master .topbar-brand .eco-door i { background: var(--gold-deep, var(--gold)); }
   .nav-item { padding: 8px 10px; }
 }
 

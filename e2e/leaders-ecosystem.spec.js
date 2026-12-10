@@ -37,12 +37,20 @@ const MEMBER = { success: true, ready: true, member: true, joined_at: '2026-11-2
 const door = (page) => page.getByRole('button', { name: 'منظومة Milestone Impact', exact: true });
 const hub = (page) => page.getByRole('region', { name: 'منظومة Milestone Impact' });
 
-test('من لم ينضم: يُسأل ويؤكد ما يُربط، ثم المشهد فصفحة المنظومة، والعودة تعيد التطبيق', async ({ page }) => {
-  const calls = await open(page, NEW);
-  // المعيّن فوق معيّن الشعار نفسه، وباقي الشعار رابط الرحلة كما كان
-  const d = await door(page).boundingBox(), logo = await page.locator('.topbar-logo img').boundingBox();
+test('الحاسوب: المعيّن فوق معيّن شعار المنظومة الأم نفسه في آخر الترويسة، وباقي الشعار رابط الموقع الأم', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, MEMBER);
+  const d = await door(page).boundingBox(), logo = await page.locator('.topbar-mi img').boundingBox();
   expect(Math.abs(d.x + d.width / 2 - (logo.x + logo.width * 0.0476))).toBeLessThan(1.5);
   expect(Math.abs(d.y + d.height / 2 - (logo.y + logo.height * 0.4505))).toBeLessThan(1.5);
+  await expect(page.locator('a.topbar-mi')).toHaveAttribute('target', '_blank');
+});
+
+test('من لم ينضم: يُسأل ويؤكد ما يُربط، ثم المشهد فصفحة المنظومة، والعودة تعيد التطبيق', async ({ page }) => {
+  const calls = await open(page, NEW);
+  // على الهاتف لا شعار للمنظومة الأم في الشريط (العلامة المؤيَّدة)، ويبقى المعيّن وحده بوابة المنظومة في آخره
+  await expect(page.locator('.topbar-mi')).toBeHidden();
+  const d = await door(page).boundingBox();
   // هدف اللمس 44، بلا كلمة حول المعيّن
   expect(d.width).toBeGreaterThanOrEqual(44); expect(d.height).toBeGreaterThanOrEqual(44);
   await door(page).click();
@@ -120,10 +128,10 @@ test('الخروج من المنظومة بتأكيد، ويعود التطبي�
   await expect(page.locator('.eco-root')).toHaveCount(0);
 });
 
-test('قبل ترحيل المنظومة لا يظهر المعيّن، والشعار كما كان', async ({ page }) => {
+test('قبل ترحيل المنظومة لا يظهر المعيّن، ورمز رحلة القادة باقٍ في الشريط', async ({ page }) => {
   await open(page, { success: true, ready: false, member: false });
   await expect(door(page)).toHaveCount(0);
-  await expect(page.locator('.topbar-logo')).toBeVisible();
+  await expect(page.locator('.topbar-home .pm-symbol')).toBeVisible();
 });
 
 test('العبور: الأداة التي تستقبل التذكرة تُفتح بها في جزء الرابط بعد #، والأدوات من سجل الخادم', async ({ page, context }) => {

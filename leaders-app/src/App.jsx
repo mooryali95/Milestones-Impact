@@ -18,6 +18,7 @@ import { clearHallPending } from './hall-pending.js';
 import { onEcoNotice, takeEcoNotice } from './eco-ask.js';
 import { ecoGlint, ecoPhase } from './eco-frame.js';
 import logo from './milestone-impact-inverted.svg';
+import { MasterLink } from './BrandMark.jsx';
 import './eco.css';
 import { SITES } from '../../supabase/functions/_shared/sites.js';
 import SignIn from './screens/SignIn.jsx';
@@ -235,9 +236,10 @@ function Shell({ tag, back = true, home = null, children }) {
     <>
       <a className="skip-link" href="#main">تخطَّ إلى المحتوى</a>
       {/* ترويسة الأدوار كلها (TopBar.jsx): أفعال حساب الخبير والجهة تصل آخرها من شاشتها بـ HeaderActions */}
+      {/* العلامة المؤيَّدة: رمز اللوحة واسمها أولًا وهما بيتها، وشعار المنظومة الأم في آخر الترويسة إلى الموقع الأم */}
       <TopBar tag={tag} end={back && <BackLink ownHome={!!home} />}
-        logo={home ? <a className="topbar-logo" href={home} aria-label={`Milestone Impact: ${tag}`}><img src={logo} alt="" /></a>
-          : back ? <a className="topbar-logo" href="/" aria-label="Milestone Impact: الرئيسية"><img src={logo} alt="" /></a> : <img src={logo} alt="Milestone Impact" />}>
+        tagHref={home || (back ? '/' : undefined)} tagLabel={home ? tag : `${tag}: الرئيسية`}
+        master={<span className="topbar-brand"><MasterLink src={logo} href={home || back ? SITE_URL : null} /></span>}>
         {/* البوابات المستقلة (الخبير والجهة والمقيّم...) قسم واحد: خطؤها لا يُسقط الترويسة ولا التذييل */}
         <main id="main" tabIndex={-1}><SectionBoundary key={tag} onHome={home ? () => { location.href = home; } : null} homeLabel="الرئيسية">{children}</SectionBoundary></main>
         <footer className="foot">© Milestone Impact. جميع الحقوق محفوظة. <LegalLink /></footer>
@@ -718,16 +720,14 @@ function Participant() {
     <>
       <a className="skip-link" href="#main">تخطَّ إلى المحتوى</a>
       <TopBar style={me?.org?.color ? { '--org': me.org.color } : undefined} tag="رحلة القادة"
-        logo={<>
-          {/* الشعار بيت صاحبه: المسجّل يعود إلى رحلته، والزائر إلى الموقع العام */}
-          <span className="topbar-brand">
-            {me ? <a className="topbar-logo" href="/" aria-label="Milestone Impact: رحلتي" onClick={(e) => { e.preventDefault(); go('home'); }}><img src={logo} alt="" /></a>
-              : <a className="topbar-logo" href={SITE_URL} aria-label="Milestone Impact: الموقع الرئيسي"><img src={logo} alt="" /></a>}
-            {/* معيّن الشعار بوابة المنظومة: زر فوق المعيّن نفسه، وباقي الشعار يعيد إلى الرحلة كما كان */}
-            {me && eco && <button type="button" className="eco-door" ref={ecoDoorRef} aria-label="منظومة Milestone Impact" aria-haspopup="dialog" onClick={() => setEcoOpen(true)}><i aria-hidden="true" /></button>}
-          </span>
-          {me?.org && <OrgMark org={me.org} />}
-        </>}
+        // العلامة المؤيَّدة: رمز رحلة القادة واسمها بيت المسجّل يعيده إلى رحلته، وشعار المنظومة الأم في آخر الترويسة
+        tagHref={me ? '/' : undefined} tagLabel="رحلة القادة: رحلتي" onTagClick={me ? (e) => { e.preventDefault(); go('home'); } : undefined}
+        logo={me?.org && <OrgMark org={me.org} />}
+        master={<span className="topbar-brand">
+          <MasterLink src={logo} href={SITE_URL} />
+          {/* معيّن الشعار بوابة المنظومة: زر فوق المعيّن نفسه، وباقي الشعار رابط الموقع الأم */}
+          {me && eco && <button type="button" className="eco-door" ref={ecoDoorRef} aria-label="منظومة Milestone Impact" aria-haspopup="dialog" onClick={() => setEcoOpen(true)}><i aria-hidden="true" /></button>}
+        </span>}
         items={navItems.length > 0 && <Nav className="nav-tabs" items={navItems} view={navView} onGo={onNav} />}
         end={<>
           {install && <button className="link small install" onClick={doInstall}>ثبّت التطبيق</button>}
