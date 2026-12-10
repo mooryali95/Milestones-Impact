@@ -71,6 +71,8 @@ test('الهاتف: القائمة تفتح وتغلق بالنقر خارجها
   await expect(menu.getByRole('menuitem', { name: 'الخصوصية والشروط' })).toBeVisible();
   await expect(menu.locator('.logout')).toBeVisible();
   await expect(menu.locator('.msgs-btn')).toBeVisible();
+  // باب «ملفي» يبقى في القائمة على كل عرض حتى 1023 (التبويبات السفلية تختفي فوق 759)
+  await expect(menu.locator('.who .who-menu')).toBeVisible();
   const heights = await menu.locator(':scope > *:visible').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
   expect(Math.min(...heights), `ارتفاعات الصفوف: ${heights}`).toBeGreaterThanOrEqual(44);
   expect(await overflow(page)).toBeLessThanOrEqual(1);
