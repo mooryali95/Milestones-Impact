@@ -1,6 +1,7 @@
 import React from "react";
-import { ImpactMatrixLogo } from "../shared/brand/ImpactMatrixMark.jsx";
-import MILogo from "./MILogo";
+import { ImpactMatrixLogo, ImpactMatrixSymbol } from "../shared/brand/ImpactMatrixMark.jsx";
+import { MasterLink } from "../shared/brand/MasterLink.jsx";
+import masterLogo from "./assets/brand/milestone-impact-inverted.svg";
 import { SITES } from '../supabase/functions/_shared/sites.js';
 import { LEGAL } from './config/constants';
 
@@ -13,8 +14,18 @@ export default function Landing({ onRegister, onResume, onAdmin, OPERATIONS }) {
 /* ══ TOP NAV — رابط العودة للبراند الأم ══ */
 .lp-topnav{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;align-items:center;justify-content:space-between;padding:0.9rem 1.6rem;background:rgba(13,13,15,.85);}
 .lp-topnav-brand{white-space:nowrap;display:flex;align-items:center;gap:.55rem;text-decoration:none;color:rgba(232,226,217,.85);font-family:var(--font-ar);font-size:.95rem;transition:color .3s;}
-.lp-topnav-brand:hover{color:#C8A45C;}
+.lp-topnav-brand .mx-symbol{display:block;width:24px;height:24px;flex:none;}
+.lp-topnav-brand .mx-symbol svg{display:block;width:100%;height:100%;}
 .lp-topnav-links{display:flex;align-items:center;gap:.6rem;}
+/* العلامة المؤيَّدة: فاصل رفيع ثم شعار المنظومة الأم صغيرًا في آخر الشريط (shared/brand/MasterLink.jsx)، ولا يظهر دون الحاسوب */
+.lp-topnav-master{display:inline-flex;align-items:center;gap:.6rem;flex:none;}
+.lp-topnav-sep{width:1px;height:22px;background:rgba(232,226,217,.2);}
+.lp-topnav-master .topbar-mi{display:inline-flex;}
+.lp-topnav-master .topbar-mi img{display:block;height:22px;width:auto;}
+@media(max-width:1023px){.lp-topnav-master{display:none;}}
+/* الهاتف الضيق: الرمز والاسم والزران في سطر واحد بلا تلاصق ولا خروج عن الحافة */
+.lp-topnav{gap:.75rem;}
+@media(max-width:420px){.lp-topnav{padding-inline:1rem;gap:.5rem;}.lp-topnav-links{gap:.4rem;}.lp-topnav-home{padding:.45rem .6rem;}}
 .lp-topnav-home{display:flex;align-items:center;gap:.45rem;text-decoration:none;padding:.45rem 1rem;border:1px solid rgba(107,157,173,.4);border-radius: 2px;color:#6B9DAD;font-family:var(--font-ar);font-size:.78rem;font-weight:500;letter-spacing:.5px;white-space:nowrap;transition:all .3s;}
 .lp-topnav-home:hover{border-color:#2A6478;background:rgba(20,73,94,.1);color:#8BBCC8;}
 .lp-hero{padding-top:5rem;}
@@ -102,13 +113,15 @@ export default function Landing({ onRegister, onResume, onAdmin, OPERATIONS }) {
 
       {/* ══ TOP NAV — العودة للبراند الأم ══ */}
       <nav className="lp-topnav">
-        <a className="lp-topnav-brand" href={SITES.mi}>
-          <MILogo size={24} color="#C4A24E"/>
-          <span>Milestone Impact</span>
-        </a>
+        {/* العلامة الفرعية أولًا: رمز «مصفوفة التأثير» واسمها، والصفحة نفسها بيتها فلا رابط */}
+        <span className="lp-topnav-brand">
+          <ImpactMatrixSymbol onDark />
+          <span>مصفوفة التأثير</span>
+        </span>
         <div className="lp-topnav-links">
           <a className="lp-topnav-home" href={SITES.leaders}>للقادة ←</a>
           <a className="lp-topnav-home" href={SITES.mi}>المنظومة الأم ←</a>
+          <span className="lp-topnav-master"><span className="lp-topnav-sep" aria-hidden="true" /><MasterLink src={masterLogo} href={SITES.mi} /></span>
         </div>
       </nav>
 

@@ -96,6 +96,15 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
 /* رمز «مصفوفة التأثير» (shared/brand/ImpactMatrixMark.jsx): بلا دائرة خلفية، فالمعيَّن لا يُحاط ولا يُدوَّر */
 .nav-logo-mx { background: none; border-radius: 0; }
 .nav-logo-mx .mx-symbol, .nav-logo-mx svg { display: block; width: 100%; height: 100%; }
+/* زر البيت: رمز العلامة الفرعية واسمها بلا مظهر زر */
+.nav-home { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.nav-name { font-family: var(--font-ar); font-size: 0.85rem; font-weight: 700; color: rgba(255,255,255,0.9); white-space: nowrap; }
+/* العلامة المؤيَّدة: فاصل رفيع ثم شعار المنظومة الأم صغيرًا في آخر الشريط (shared/brand/MasterLink.jsx) */
+.nav-master { display: inline-flex; align-items: center; gap: inherit; flex: none; }
+.nav-sep { width: 1px; height: 22px; background: rgba(255,255,255,0.2); }
+.nav-master .topbar-mi { display: inline-flex; }
+.nav-master .topbar-mi img { display: block; height: 22px; width: auto; }
+@media (max-width: 1023px) { .nav-name, .nav-master { display: none; } }
 .nav-user { font-size: 0.8rem; font-weight: 700; color: rgba(255,255,255,0.9); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90px; }
 .nav-center { flex: 1; display: flex; justify-content: center; }
 .nav-right { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }

@@ -75,23 +75,13 @@ a.topbar-home:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .topbar-sep { width: 1px; height: 22px; background: rgba(var(--rgb-brand-mist), .2); }
 .topbar .topbar-mi { position: relative; }
 .topbar .topbar-mi img { height: 22px; }
-/* لمعة المعيّن: مركزه 152 من 3200 أفقيًا و655 من 1454 رأسيًا في الصورة. مرة عند التحميل وعند التحويم أو التركيز، بلا تكرار */
-@media (prefers-reduced-motion: no-preference) {
-  .topbar-mi::after {
-    content: ""; position: absolute; left: 4.76%; top: 45.05%; width: 16px; height: 16px; translate: -50% -50%; border-radius: 50%;
-    background: radial-gradient(closest-side, rgba(var(--rgb-brand-paper), .95), rgba(var(--rgb-brand-gold), .55) 45%, rgba(var(--rgb-brand-gold), 0));
-    opacity: 0; scale: .3; pointer-events: none;
-  }
-  .topbar-mi.is-glint::after { animation: mi-glint 800ms var(--ease-soft) both; }
-  @keyframes mi-glint { 0% { opacity: 0; scale: .3; } 45% { opacity: .9; scale: 1; } 100% { opacity: 0; scale: .6; } }
-}
+/* لمعة المعيّن في shared/css/master-glint.css (مشتركة مع تطبيق المصفوفة) */
 .topbar .spacer { flex: 1; }
 /* آخر الترويسة (TopBar.jsx): أفعال الحساب لكل دور في الموضع نفسه */
 .topbar-end { display: flex; align-items: center; gap: inherit; min-width: 0; flex-wrap: wrap; }
 .topbar-end:empty { display: none; }
 .topbar { border-bottom: 3px solid var(--org, transparent); }
-/* لمعة المعيّن (::after) تمتد بنصف قطرها خارج حافة الشاشة أثناء حركتها فتظهر تمريرة أفقية عابرة (حارس التجاوب، آيباد أفقي):
-   القص الأفقي وحده، فلا تُقص القوائم المنسدلة رأسيًا */
+/* لمعة معيّن الشعار الأم تكبر لحظة التحميل عند حافة الشاشة: يُقص الأفقي وحده فلا يظهر تمرير أفقي، والقوائم المنسدلة رأسية لا تتأثر */
 .topbar { overflow-x: clip; }
 .org-mark {
   display: inline-flex; align-items: center; height: 34px; padding: 3px 10px; border-radius: var(--r-md);
