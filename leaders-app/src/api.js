@@ -74,7 +74,17 @@ export async function send(action, token, body = {}, opts = null) {
 export async function call(action, body = {}, opts = null) {
   const res = await send(action, session.get(), body, opts);
   if (!res.success && res.code === 'session') { session.clear(); onExpired(res); }
+  if (watchers.has(action)) for (const fn of watchers.get(action)) { try { fn(res); } catch { /* المراقب لا يعطل الطلب */ } }
   return res;
+}
+
+// مراقبة رد إجراء بعينه في الذاكرة (المدخل «استشارة»: شارته من ردود peer.list وexperts.suggest التي تجلبها الشاشات نفسها،
+// فلا يعيد طلب ما جُلب للتو). لا يُخزَّن شيء ولا يغادر الصفحة. تعيد دالة إلغاء المراقبة
+const watchers = new Map();
+export function watchCall(action, fn) {
+  if (!watchers.has(action)) watchers.set(action, new Set());
+  watchers.get(action).add(fn);
+  return () => { watchers.get(action)?.delete(fn); };
 }
 
 // رفع ملف إلى المخزن الخاص برابط موقّع تصدره الدالة

@@ -18,6 +18,7 @@ import { countAr, TERMS } from '../../../supabase/functions/leaders-api/labels.j
 import { Models, Wins } from './Models.jsx';
 import { ChapterLab } from './Lab.jsx';
 import { GuidanceButton } from './Guidance.jsx';
+import { useConsultSpot } from '../consult.js';
 import { COVER_CSS, coverHtml, readingBlocks as parse, writeBook } from '../../../src/lib/brand/book.js';
 
 import logoDark from '../milestone-impact.svg';
@@ -582,6 +583,11 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
       document.body.classList.remove('protected');
     };
   }, []);
+
+  // «استشارة» (ConsultLauncher): الباب المفتوح سياق شريحة «عن:»، يراه المشارك في نص طلبه ويعدّله، ولا يُرسل منه شيء
+  const spotCh = tab === 'read' ? data?.chapter : null;
+  useConsultSpot(spotCh?.title ? { view: 'handbook', kind: 'chapter', id: spotCh.id, title: spotCh.title, dimension: spotCh.dimension,
+    n: (toc?.chapters || []).filter((x) => x.dimension === spotCh.dimension).findIndex((x) => x.id === spotCh.id) + 1 || undefined } : null);
 
   if (error && !toc) {
     return <div className="page narrow"><div className="alert err">{error}</div><div className="row" style={{ marginTop: 14 }}><button className="btn sm" onClick={retry}>حاول مرة أخرى</button><button className="btn ghost sm" onClick={onBack}>→ رحلتي</button></div></div>;
