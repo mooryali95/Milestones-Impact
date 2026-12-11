@@ -111,7 +111,10 @@ export function implausibleDateFields(fields, answers) {
     const v = a[f?.key];
     const bad = f?.type === 'table'
       ? (Array.isArray(v) ? v : []).some((r) => (Array.isArray(r) ? r : []).some(hasImplausibleDate))
-      : f?.type === 'date' && String(v ?? '').trim() ? hasImplausibleDate(v) || !/^\d{4}-\d{1,2}-\d{1,2}$/.test(String(v).trim()) : false;
+      : f?.type === 'date' && String(v ?? '').trim() ? hasImplausibleDate(v) || !/^\d{4}-\d{1,2}-\d{1,2}$/.test(String(v).trim())
+      // الحقل النصي القصير الذي يُكتب فيه تاريخ (تاريخا البدء والانتهاء في بطاقة المبادرة نصيان بصيغة مكتوبة في دليلهما):
+      // يُفحص ما كُتب فيه تاريخًا وحده، والنص الطويل لا يُمس لأنه قد يذكر تاريخًا قديمًا عن قصد
+      : f?.type === 'text' ? hasImplausibleDate(v) : false;
     if (bad) out.push(f.label || f.key);
   }
   return out;

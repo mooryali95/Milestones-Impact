@@ -12,7 +12,14 @@ Deno.test('hasImplausibleDate', () => {
 
 Deno.test('implausibleDateFields: حقل التاريخ وخلية الجدول', () => {
   const fields = [{ key: 'd', type: 'date', label: 'موعد' }, { key: 't', type: 'table', label: 'المخرجات' }, { key: 'x', type: 'text', label: 'نص' }];
-  assertEquals(implausibleDateFields(fields, { d: '0208-01-01', t: [['تقرير', '2026-06-01']], x: '0208-01-01' }), ['موعد']);
+  assertEquals(implausibleDateFields(fields, { d: '0208-01-01', t: [['تقرير', '2026-06-01']], x: '0208-01-01' }), ['موعد', 'نص']);
   assertEquals(implausibleDateFields(fields, { d: '2026-01-01', t: [['تقرير', '0208-06-01']] }), ['المخرجات']);
   assertEquals(implausibleDateFields(fields, { d: '', t: [] }), []);
+});
+
+Deno.test('implausibleDateFields: الحقل النصي القصير (تاريخ البدء في البطاقة) يُفحص، والنص الطويل لا', () => {
+  const fields = [{ key: 'start', type: 'text', label: 'تاريخ البدء' }, { key: 'why', type: 'textarea', label: 'المبرر' }];
+  assertEquals(implausibleDateFields(fields, { start: '0208-03-15', why: 'منذ 1990-01-01' }), ['تاريخ البدء']);
+  assertEquals(implausibleDateFields(fields, { start: '2026-03-15' }), []);
+  assertEquals(implausibleDateFields(fields, { start: 'الأسبوع الثالث' }), []);
 });
