@@ -598,3 +598,34 @@ Deno.test('استحقاق رسم البرنامج كما يحكم access(): ال
     assertEquals(await due(47), [false, 'sponsor']);
   } finally { f.restore(); }
 });
+
+// قراران متزامنان على طلب واحد: الإغلاق مشروط ببقائه قيد المراجعة، فيمضي أحدهما ويُرد الآخر already_decided بلا كتابة
+Deno.test('قبول ورفض متزامنان لطلب واحد: يمضي أحدهما وحده', async () => {
+  const f = install(world([person(11)]));
+  try {
+    await assignOrg(ADMIN, { participant_ids: [U(11)] });
+    f.tables.sponsor_requests.push(claim('sr-race', 11, { organization_id: null, request: { kind: 'claim' } }));
+    const rs = await Promise.allSettled([
+      adminDecide(ADMIN, { id: 'sr-race', approve: true, organization_id: ORG }),
+      adminDecide(ADMIN, { id: 'sr-race', approve: false, reason: 'لا' }),
+    ]);
+    assertEquals(rs.filter((x) => x.status === 'fulfilled').length, 1);
+    const lost: any = rs.find((x) => x.status === 'rejected');
+    assertEquals([lost.reason.status, lost.reason.code], [409, 'already_decided']);
+    const st = f.tables.sponsor_requests.find((x) => x.id === 'sr-race')!.status;
+    assertEquals(st, rs[0].status === 'fulfilled' ? 'approved' : 'rejected');
+    assertEquals((f.tables.audit_log || []).filter((x) => /^sponsor\.(approve|reject)$/.test(x.action)).length, 1);
+  } finally { f.restore(); }
+});
+
+Deno.test('قبول يتعذّر بعد حجز القرار يعيد الطلب قيد المراجعة', async () => {
+  const f = install(world([person(13), person(14)], [...sponsorRows(14)]));
+  f.tables.organizations[0].seats = 0;
+  try {
+    f.tables.sponsor_requests.push(claim('sr-over', 13, { request: { kind: 'seats' } }));
+    const e: any = await assertRejects(() => adminDecide(ADMIN, { id: 'sr-over', approve: true, reason: 'مقعد إضافي بقرار الجهة' }));
+    assertEquals(e.code, 'seats_over');
+    const r = f.tables.sponsor_requests.find((x) => x.id === 'sr-over')!;
+    assertEquals([r.status, r.decided_by ?? null], ['pending', null]);
+  } finally { f.restore(); }
+});

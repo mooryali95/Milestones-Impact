@@ -42,7 +42,7 @@ import type { Admin } from './admin.ts';
 import { trackingFor, trackingOf } from './tracking.ts';
 import { get as finalGet } from './final.ts';
 import { profileFor } from './profiles.ts';
-import { counted, listed, simulated } from './counting.ts';
+import { counted, orgVisible, simulated } from './counting.ts';
 import { changesView, printedReview, sectionsFromBuild, versionDoc, versionFingerprint, versionSnapshot } from './capstone-versions.js';
 import { assessmentRow } from './capstone-assessments.js';
 import { BASELINE_REASON_MIN, compareOptions, compareView, currentBaseline, defaultPair, evolutionView, growthView, journeyItems, JOURNEY_AR, LIVE } from './capstone-journey.js';
@@ -2574,7 +2574,7 @@ export async function sponsorSubmit(b: Body) {
 // pre: أعمدة المبادرة المحسوبة سلفًا لمشاركي الجهة (orgInitiativeStatuses) إن حسبها المستدعي، فلا تُبنى الوثائق المعتمدة مرتين
 // في الطلب الواحد (لوحة الجهة: السجل والإحصاء معًا). ما نقص منها يُحسب هنا بالقاعدة نفسها
 export async function orgList(orgId: string, pre: Record<string, InitiativeCols> | null = null) {
-  const people = must(await listed(db.from('participants').select('id, full_name, work_scope').eq('organization_id', orgId))) as any[] ?? [];
+  const people = must(await orgVisible(db.from('participants').select('id, full_name, work_scope').eq('organization_id', orgId))) as any[] ?? [];
   const ids = people.map((x) => x.id);
   if (!ids.length) return [];
   const [caps, charters, costs] = await Promise.all([
@@ -2621,7 +2621,7 @@ export async function orgInitiativeStats(orgId: string, pre: { total: number; st
 /** أعمدة المبادرة (initiativeStatusFor، live:false) لكل مشاركي الجهة المعدودين (listed) مرة واحدة: يتقاسمها الإحصاء (orgInitiativeStats)
  *  وسجل الجهة (orgList) في الطلب الواحد، فلا تُبنى وثيقة معتمدة مرتين. الحساب لكل مشارك مستقل عن غيره، فالنتيجة نفسها */
 export async function orgInitiativeStatuses(orgId: string): Promise<{ total: number; st: Record<string, InitiativeCols> }> {
-  const people = (must(await listed(db.from('participants').select('id').eq('organization_id', orgId))) ?? []) as any[];
+  const people = (must(await orgVisible(db.from('participants').select('id').eq('organization_id', orgId))) ?? []) as any[];
   return { total: people.length, st: await initiativeStatusFor(people.map((x) => x.id), { live: false }) };
 }
 /** التجميع وحده (صرف بلا قراءة): by_stage بمفاتيح INITIATIVE_STAGE_KEYS، وcard_states لمرحلة «البطاقة»، والمعتمدة والمكتملة

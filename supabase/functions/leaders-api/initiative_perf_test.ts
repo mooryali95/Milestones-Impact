@@ -19,7 +19,7 @@ const full = { done: 6, total: 6, pct: 100, closing_left: 0 }, part = { done: 4,
 function org(fail?: (table: string, op: { kind: string; cols?: string }) => { message: string } | null) {
   const ids = ['a1', 'a2', 'a3', 's1', 'c1', 'n1'];
   installFake({
-    participants: ids.map((id) => ({ id, full_name: id, organization_id: ORG, is_demo: false })),
+    participants: ids.map((id) => ({ id, full_name: id, organization_id: ORG, is_demo: false, is_test: false })),
     capstones: [
       { participant_id: 'a1', status: 'approved', readiness: 90, doc_options: {} },
       { participant_id: 'a2', status: 'approved', readiness: 95, doc_options: {} },

@@ -103,6 +103,12 @@ export async function adminList() {
   };
 }
 
+// إغلاق الطلب مشروط ببقائه قيد المراجعة (status='pending')، فإن سبق إليه قرار آخر يُرد بلا كتابة
+async function claimPending(id: string, patch: Record<string, unknown>) {
+  const rows = must(await db.from('sponsor_requests').update(patch).eq('id', id).eq('status', 'pending').select('id')) as any[] | null;
+  if (!rows?.length) throw new Fail('سبق إلى الطلب قرار آخر، فلم يعد قيد المراجعة', 409, 'already_decided');
+}
+
 export async function adminDecide(a: Admin, b: Body) {
   requireWrite(a);
   const r = must(await db.from('sponsor_requests').select('*, participants(id, full_name, email, organization_id, status)').eq('id', String(b.id || '')).maybeSingle()) as any;
@@ -115,6 +121,9 @@ export async function adminDecide(a: Admin, b: Body) {
     if (p.organization_id && p.organization_id !== org.id) throw new Fail('المشارك مرتبط بجهة أخرى؛ غيّرها من ملفه', 409);
     // خارج البرنامج (inProgram) لا تُثبَّت رعايته: يُرد قبل أي كتابة، فلا مقعد يُضاف ولا ربط (P1-06)
     if (!inProgram(p.status)) throw new Fail('المشارك خارج البرنامج (منسحب أو موقوف)، فلا تُثبَّت رعايته. أعده إلى البرنامج من ملفه ثم اعتمد الطلب', 409, 'out_of_program');
+    // القرار يُحجز أولًا بشرط أن الطلب ما زال قيد المراجعة: قراران متزامنان لا يكتبان معًا، وأي تعذّر بعده يعيده قيد المراجعة
+    await claimPending(r.id, { status: 'approved', organization_id: org.id, decided_by: a.email, decided_at: now });
+    try {
     const contractMsg = 'مدة العقد لا تشمل اليوم. عدّل تاريخي العقد في ملف الجهة ثم اعتمد';
     // طلب مقعد أو عقد خارج مدة العقد أو فوق مقاعده: القبول استثناء صريح لهذا المشارك وحده بسبب مكتوب، وتواريخ العقد كما هي
     // (اعتماد المالك). ومدة العقد بتاريخ القاعدة نفسه (current_date بتوقيت UTC)
@@ -180,16 +189,20 @@ export async function adminDecide(a: Admin, b: Body) {
       throw new Fail(r.kind === 'contract' ? contractMsg : 'تعذّر تثبيت الرعاية، راجع مقاعد الجهة وحالتها', 409, 'seat_blocked');
     }   // الإعفاء يُثبَّت لحظة القبول
     if (added) await audit('admin', a.email, 'sponsor.seat-added', 'organizations', org.id, { seats: cap }, { seats: (cap as number) + 1, participant: p.id, reason: why.slice(0, 300) });
-    await db.from('sponsor_requests').update({ status: 'approved', organization_id: org.id, decided_by: a.email, decided_at: now }).eq('id', r.id);
     // قرار صريح في سجله (ORG_DECISIONS): بعده لا يقف التثبيت الآلي عند سحب أو رفض قبله في هذه الجهة
     await audit('admin', a.email, 'sponsor.approve', 'participants', p.id, null, { org: org.id, typed: r.typed_name, ...(why ? { reason: why.slice(0, 300) } : {}), ...(viaException ? { exception: exKind } : {}) });
+    } catch (e) {
+      const { error: back } = await db.from('sponsor_requests').update({ status: 'pending', organization_id: r.organization_id, decided_by: null, decided_at: null }).eq('id', r.id).eq('status', 'approved').eq('decided_at', now);
+      if (back) console.error('sponsor claim undo', back.code, back.message);
+      throw e;
+    }
     mailLater(sendMail(p.email, `تأكدت رعايتك من ${org.name}`, shell(`أهلًا ${firstName(p.full_name)}`,
       mailText(`تأكدنا من ترشيحك للبرنامج برعاية ${bdi(org.name)}. رسوم القياس والبرنامج مغطاة من جهتك، وما دفعته من قبل لا يُطلب منك بعده شيء.`)
       + mailButton(CONFIG.appUrl, 'تابع رحلتك')), [], { category: 'essential', topic: 'sponsor-approved' }), 'sponsor mail');
     return { success: true };
   }
   const reason = b.reason ? String(b.reason).trim().slice(0, 300) : null;
-  await db.from('sponsor_requests').update({ status: 'rejected', decided_by: a.email, decided_at: now, reason }).eq('id', r.id);
+  await claimPending(r.id, { status: 'rejected', decided_by: a.email, decided_at: now, reason });
   await audit('admin', a.email, 'sponsor.reject', 'participants', p.id, null, { typed: r.typed_name, reason });
   mailLater(sendMail(p.email, 'بخصوص طلب الرعاية', shell(`أهلًا ${firstName(p.full_name)}`,
     mailText(`لم نتمكن من تأكيد رعاية «${bdi(r.typed_name)}» لك${reason ? `: ${bdi(reason)}` : ''}. يمكنك متابعة البرنامج مشاركًا فرديًا، أو طلب رمز الجهة من منسقها.`)
