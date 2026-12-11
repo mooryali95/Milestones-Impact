@@ -7,7 +7,7 @@ const people = [
   { id: 'p1', full_name: 'سارة الأحمد', email: 's@x.com', job_title: 'مديرة', organization_id: 'o1', status: 'pending_approval', placements: pl('beginner', 'beginner', 'intermediate', false), created_at: '2026-10-01' },
   { id: 'p2', full_name: 'Omar Ali', email: 'o@x.com', job_title: 'مهندس', organization_id: null, organization_name: 'شركة', status: 'enrolled', placements: pl('advanced', 'advanced', 'advanced'), created_at: '2026-10-02' },
 ];
-const orgs = [{ id: 'o1', name: 'وزارة التجربة', short_name: 'وت', color: '#12414E', invite_code: 'wt01', seats: 10, status: 'active', domains: ['wt.gov.sa'], stats: { total: 1, registered: 1, profiled: 1, assessed: 1, approved: 0, completed: 0, pending_approval: 1, active_week: 1 } }];
+const orgs = [{ id: 'o1', name: 'وزارة التجربة', short_name: 'وت', color: '#2C4148', invite_code: 'wt01', seats: 10, status: 'active', domains: ['wt.gov.sa'], stats: { total: 1, registered: 1, profiled: 1, assessed: 1, approved: 0, completed: 0, pending_approval: 1, active_week: 1 } }];
 const person = {
   success: true, participant: { ...people[0], phone: '0500', last_login_at: '2026-10-20' }, progress: 20, history: [],
   profile: { approved: false, dimensions: [{ dimension: 'milestone', level: 'beginner' }, { dimension: 'impact', level: 'beginner' }, { dimension: 'leadership', level: 'intermediate' }] },

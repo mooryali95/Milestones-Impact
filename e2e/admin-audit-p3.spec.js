@@ -8,7 +8,7 @@ const SHOTS = process.env.SHOTS_DIR || '';
 const SHOT_TAG = process.env.SHOT_TAG || 'after';
 const id = (n) => `00000000-0000-4000-8000-0000000000${n}`;
 
-const org = { id: 'o1', name: 'هيئة المثال', short_name: 'هم', sector: 'حكومي', color: '#12414E', invite_code: 'mithal', status: 'active', domains: [], seats: 20, seats_used: 2,
+const org = { id: 'o1', name: 'هيئة المثال', short_name: 'هم', sector: 'حكومي', color: '#2C4148', invite_code: 'mithal', status: 'active', domains: [], seats: 20, seats_used: 2,
   stats: { total: 2, registered: 2, pending_approval: 1, active_week: 1 }, access: { state: 'active' } };
 const members = [
   { id: 'p1', full_name: 'سارة الأحمد', email: 's@x.com', job_title: 'مديرة', status: 'pending_approval', track: 'M2I2L2', created_at: '2026-10-01', last_login_at: '2026-11-01' },

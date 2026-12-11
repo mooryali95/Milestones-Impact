@@ -58,9 +58,9 @@ test.describe('الهاتف مع العلم وتفضيل الداكن', () => {
       const hints = [...document.querySelectorAll('.dash-body *')].filter((e) => e.childElementCount === 0 && e.textContent.trim() && cs(e).color === cs(probe).color).slice(0, 40).map((e) => [cs(e).color, under(e)]);
       return { bodyBg: b.backgroundColor, bodyFg: b.color, scheme: b.colorScheme, header: cs(document.querySelector('.dash-header')).backgroundColor, hint: [cs(probe).color, under(probe)], hints };
     });
-    expect(s.bodyBg).toBe('rgb(6, 19, 24)');
+    expect(s.bodyBg).toBe('rgb(7, 19, 26)');
     expect(s.scheme).toBe('dark');
-    expect(s.header).toBe('rgb(18, 65, 78)');
+    expect(s.header).toBe('rgb(44, 65, 72)');
     expect(contrast(s.bodyFg, s.bodyBg)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(...s.hint)).toBeGreaterThanOrEqual(4.5);
     for (const [fg, bg] of s.hints) expect(contrast(fg, bg), `${fg} على ${bg}`).toBeGreaterThanOrEqual(4.5);
