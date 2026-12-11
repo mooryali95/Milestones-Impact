@@ -237,7 +237,7 @@ function Shell({ tag, back = true, home = null, children }) {
       <a className="skip-link" href="#main">تخطَّ إلى المحتوى</a>
       {/* ترويسة الأدوار كلها (TopBar.jsx): أفعال حساب الخبير والجهة تصل آخرها من شاشتها بـ HeaderActions */}
       {/* العلامة المؤيَّدة: رمز اللوحة واسمها أولًا وهما بيتها، وشعار المنظومة الأم في آخر الترويسة إلى الموقع الأم */}
-      <TopBar tag={tag} end={back && <BackLink ownHome={!!home} />}
+      <TopBar tag={tag} end={back && <BackLink ownHome={!!home} />} masterHref={SITE_URL} legalHref={LEGAL_PATH.index}
         tagHref={home || (back ? '/' : undefined)} tagLabel={home ? tag : `${tag}: الرئيسية`}
         master={<span className="topbar-brand"><MasterLink src={logo} href={home || back ? SITE_URL : null} /></span>}>
         {/* البوابات المستقلة (الخبير والجهة والمقيّم...) قسم واحد: خطؤها لا يُسقط الترويسة ولا التذييل */}
@@ -720,6 +720,7 @@ function Participant() {
     <>
       <a className="skip-link" href="#main">تخطَّ إلى المحتوى</a>
       <TopBar style={me?.org?.color ? { '--org': me.org.color } : undefined} tag="رحلة القادة"
+        menuName={me?.participant?.full_name} menuRole={me ? 'مشارك' : undefined} masterHref={SITE_URL} legalHref={LEGAL_PATH.index}
         // العلامة المؤيَّدة: رمز رحلة القادة واسمها بيت المسجّل يعيده إلى رحلته، وشعار المنظومة الأم في آخر الترويسة
         tagHref={me ? '/' : undefined} tagLabel="رحلة القادة: رحلتي" onTagClick={me ? (e) => { e.preventDefault(); go('home'); } : undefined}
         logo={me?.org && <OrgMark org={me.org} />}
@@ -742,6 +743,8 @@ function Participant() {
             <button className="who" title="ملفي وأجهزتي" aria-label={`ملفي: ${me.participant.full_name}`} onClick={() => go('profile')}>
               <span className="avatar" aria-hidden="true">{initials(me.participant.full_name)}</span>
               <span className="who-name">{me.participant.full_name}</span>
+              {/* صف «ملفي» في قائمة الهاتف وحدها؛ مخفي على الحاسوب */}
+              <span className="who-menu" aria-hidden="true">ملفي وأجهزتي</span>
             </button>
           )}
           {!me && !booting && <SiteBackLink />}

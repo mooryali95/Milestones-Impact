@@ -1,5 +1,6 @@
 // تكبير 200% على الجوال (عرض 195 بكسل CSS): لا تمرير أفقي في الرحلة ولوحة الخبير، و«خروج» داخل الشاشة. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openAccountMenu } from './support/phone-menu.js';
 
 const APP = 'http://localhost:4304/';
 test.use({ viewport: { width: 195, height: 422 } });
@@ -22,6 +23,7 @@ const noHScroll = (page) => expect.poll(() => page.evaluate(() => document.docum
 
 test('رحلة المشارك: لا تمرير أفقي، و«خروج» ظاهر داخل الشاشة', async ({ page }) => {
   await open(page, '', { me: ME });
+  await openAccountMenu(page);
   const out = page.getByRole('button', { name: 'خروج' });
   await expect(out).toBeVisible();
   await noHScroll(page);

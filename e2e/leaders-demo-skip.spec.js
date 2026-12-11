@@ -2,6 +2,7 @@
 // و«افتح كل المراحل»، ووسم «تم تخطيها للعرض»، ومعاينة الشهادة بعلامة «نموذج للعرض»، على 390 و1440، من لوحة الإدارة
 // وبرابط تجربة. الخادم محاكاة تحفظ ما تُخطي وما فُتح. DEMO_SHOTS: مجلد تُحفظ فيه لقطات الشاشات (للتسليم لا للاختبار).
 import { test, expect } from '@playwright/test';
+import { openAccountMenu } from './support/phone-menu.js';
 
 const APP = 'http://localhost:4304/';
 const ADMIN = 'http://localhost:4303/';
@@ -170,6 +171,7 @@ for (const width of [390, 1440]) {
       await page.evaluate(() => window.scrollTo(0, 0));
 
       // الشارة في شاشتين أخريين: الملف، والمبادرة (أو أي قسم آخر من التنقل)
+      await openAccountMenu(page);
       await page.getByRole('button', { name: /ملفي: مشارك تجريبي/ }).click();
       await expect(page.getByRole('heading', { name: /ملف|بيانات/ }).first()).toBeVisible();
       await expect(bar).toBeVisible();
@@ -237,7 +239,9 @@ for (const width of [390, 1440]) {
       await expect(bar.getByTestId('demo-current')).toHaveText('المرحلة الحالية: الملف الشخصي');
       await expect(bar.getByTestId('demo-restart-ask')).toHaveCount(0);
       await expect(bar.getByTestId('demo-badge')).toHaveText('حساب تجريبي');
+      await openAccountMenu(page);
       await expect(page.getByRole('button', { name: /ملفي: مشارك تجريبي/ })).toBeVisible();
+      if (width < 1024) await page.keyboard.press('Escape');   // يغلق قائمة الحساب على الهاتف
       await expect.poll(() => srv.s.calls.filter((c) => c.action === 'demo.restart').length).toBe(1);
       expect(srv.s.calls.filter((c) => c.action === 'logout')).toEqual([]);
       await shot(page, `restart-done-${width}`);

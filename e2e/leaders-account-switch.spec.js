@@ -2,6 +2,7 @@
 // الداكنة (.hero overflow: hidden) وتتمدد نحو حافة الشاشة، وكانت زخرفة البطاقة تغطي «خبير ⇄» و«خروج» فلا يستجيبان.
 // الآن: لوح من أسفل الشاشة على الجوال، وقائمة في جسم الصفحة على الحاسوب، وكل خيار ظاهر كاملًا ويستجيب. الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openAccountMenu } from './support/phone-menu.js';
 
 const APP = 'http://localhost:4304';
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
@@ -55,6 +56,7 @@ for (const [portal, here, target, action] of [['/org', 'منسق جهة', 'لو�
     test.use(PHONE);
     test(`«${here} ⇄» يفتح لوحًا من أسفل الشاشة بخيارات كاملة، ويبدّل`, async ({ page }) => {
       const calls = await mount(page, portal);
+      await openAccountMenu(page);
       await page.getByRole('button', { name: new RegExp(here) }).click();
       const sheet = page.getByRole('dialog', { name: 'بدّل الحساب' });
       await expect(sheet).toBeVisible();
@@ -70,6 +72,7 @@ for (const [portal, here, target, action] of [['/org', 'منسق جهة', 'لو�
       await expect(sheet).toHaveCount(0);
       await expect(page.getByRole('button', { name: new RegExp(here) })).toBeFocused();
       // ثم التبديل فعلًا
+      await openAccountMenu(page);
       await page.getByRole('button', { name: new RegExp(here) }).click();
       await page.getByRole('dialog').getByRole('button', { name: target }).click();
       await expect.poll(() => calls.filter((c) => c.action === action).map((c) => c.to)).toEqual([portal === '/org' ? 'expert' : 'org']);
@@ -100,6 +103,7 @@ test('زخرفة البطاقة الداكنة لا تلتقط اللمس: «خ�
   for (const vp of [PHONE.viewport, DESKTOP.viewport]) {
     await page.setViewportSize(vp);
     await mount(page, '/x');
+    await openAccountMenu(page);
     // المرحلة 3: «خروج» في آخر الترويسة الموحدة لكل الأدوار (TopBar.jsx) لا في البطاقة الداكنة
     const out = page.locator('header.topbar').getByRole('button', { name: 'خروج' });
     const r = await out.boundingBox();

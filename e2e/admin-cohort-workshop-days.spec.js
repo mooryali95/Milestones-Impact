@@ -5,6 +5,7 @@
 // SHOTS_DIR: مجلد لقطات البطاقة بأيامها (1440 و390) ونموذج اليوم (1440) والخط بغير الإلزامية (1440).
 import { test, expect } from '@playwright/test';
 import { workshopStatus } from '../supabase/functions/leaders-api/logic.js';
+import { openAccountMenu } from './support/phone-menu.js';
 
 const ADMIN = 'http://localhost:4303/';
 const APP = 'http://localhost:4304/';
@@ -308,6 +309,8 @@ test('المشارك يرى اليوم المضاف من البطاقة في ر�
   const before = reads;
   await app.reload();
   await expect.poll(() => reads).toBeGreaterThan(before);
+  // على الهاتف «ملفي» داخل قائمة الحساب (TopBar.jsx): تُفتح أولًا ثم يُتحقق منه كما كان
+  await openAccountMenu(app);
   await expect(app.getByRole('button', { name: 'ملفي: سارة الأحمد' })).toBeVisible();
   await expect(app.locator('.j-session')).toHaveCount(0);
   await ctx.close();
