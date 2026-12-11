@@ -91,3 +91,14 @@ Deno.test('تسكين القاعة: غير العضو يُرد بـ409 قبل أ
   assertEquals(writes, []);
   assertEquals([tables.hall_sessions[0].leader_id, tables.hall_sessions[0].persona_id], [null, null]);
 });
+
+Deno.test('تسكين القاعة: إلغاء الشخصية عمّن خرج من الدفعة يمر وحده، ويُرد إن صحبه فريق أو قيادة', async () => {
+  seed();
+  tables.hall_sessions[0].persona_id = OUT;
+  await assign(A, { session_id: S, participant_id: OUT, persona: false }).catch(() => {});
+  assertEquals(tables.hall_sessions[0].persona_id, null);
+  writes.length = 0;
+  const err = await assertRejects(() => assign(A, { session_id: S, participant_id: OUT, persona: false, team: 'lead' }));
+  assertEquals((err as any).status, 409);
+  assertEquals(writes, []);
+});
