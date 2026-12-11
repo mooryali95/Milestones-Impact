@@ -31,3 +31,10 @@ Deno.test('implausibleDateFields: خلية جدول نصها غير تاريخي
   const fields = [{ key: 't', type: 'table', label: 'المخرجات' }];
   assertEquals(implausibleDateFields(fields, { t: [['تقرير 1-2-3', 'الأسبوع 5-3-26']] }), []);
 });
+
+Deno.test('implausibleDateFields: نص غير تاريخي بشرطات في حقل نصي لا يُرفض، و0208 يُرفض في الأنواع الثلاثة', () => {
+  const text = [{ key: 'ref', type: 'text', label: 'المرجع' }];
+  for (const v of ['PRJ-12-3-4', '10-15-20', 'الإصدار 2-1-1', '15-03-26']) assertEquals(implausibleDateFields(text, { ref: v }), [], v);
+  const all = [{ key: 'd', type: 'date', label: 'تاريخ' }, { key: 's', type: 'text', label: 'نص' }, { key: 't', type: 'table', label: 'جدول' }];
+  assertEquals(implausibleDateFields(all, { d: '0208-01-01', s: '0208-01-01', t: [['0208-01-01']] }), ['تاريخ', 'نص', 'جدول']);
+});
