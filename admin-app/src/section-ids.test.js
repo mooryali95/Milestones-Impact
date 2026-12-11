@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { anatomyRefs, check, currentHeadings, LOCK, moduleJs, OUT, readLock, REG, sync, withGates } from '../../scripts/handbook/sections.mjs';
+import { anatomyRefs, check, currentHeadings, LOCK, moduleJs, OUT, readLock, readModuleLevels, REG, sync, withGates } from '../../scripts/handbook/sections.mjs';
+import { loadChapters } from '../../scripts/handbook/content.mjs';
 import { headingsOf } from '../../supabase/functions/leaders-api/master-book.js';
 import { handbookRef, handbookRefFor, sectionById, sectionIdOf, sectionVisible } from '../../supabase/functions/leaders-api/section-refs.js';
 
@@ -83,5 +84,19 @@ describe('من يرى القسم: بيان الحجب المولّد', () => {
     expect(handbookRefFor(h, 'beginner', lv('beginner'))).toBeNull();
     expect(handbookRefFor(h, 'intermediate', lv('intermediate'))).toMatchObject({ section_id: 'M-CH5-01', dimension: 'milestone', chapter_key: 'ch5' });
     expect(handbookRefFor({ section_id: 'M-CH4-06' }, 'beginner', lv('beginner'))).toBeNull();
+  });
+});
+
+describe('حراس بيان الحجب: لا ينحرف بصمت', () => {
+  it('كتلة when= (جسر بين الأطر) لا يعالجها gateOf بعد: يفشل هذا الاختبار إن وقع عنوان قسم داخلها، فيُوسَّع gateOf قبل الدمج', () => {
+    const inWhen = currentHeadings().filter((h) => /(^|\s)when=/.test(h.tier || ''));
+    expect(inWhen.map((h) => `${h.dim}/${h.chapter} «${h.key}»`)).toEqual([]);
+  });
+  it('مستوى الباب في module-levels.json يطابق ترويسة الباب إن حملتها، فإصدار كتاب يغيّر المستوى لا يمر دون تحديث الملف', () => {
+    const levels = readModuleLevels();
+    for (const c of loadChapters()) {
+      if (c.min_level) expect(levels[`${c.dimension}/${c.chapter_key}`] || 'beginner', `${c.dimension}/${c.chapter_key}`).toBe(c.min_level);
+    }
+    for (const k of Object.keys(levels)) expect(loadChapters().some((c) => `${c.dimension}/${c.chapter_key}` === k), k).toBe(true);
   });
 });
