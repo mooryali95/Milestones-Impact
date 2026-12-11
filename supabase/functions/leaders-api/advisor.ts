@@ -244,12 +244,13 @@ export async function reviews(e: any) {
   const sel = 'id, status, submitted_at, reviewed_at, reviewed_by, rating, feedback_ar, answers, participant_id, participants(full_name, organization_name), learning_models(key, title_ar, fields, capstone_sort)';
   // القراءات المستقلة معًا لا واحدة بعد أخرى (أداء لوحة الخبير)، وكلها تعتمد على ids وحدها. الخطأ نفسه أيًا فشل
   const busy = () => new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
-  const [pend0, gates, recent, caps, flagsR, teamIds, fbId] = await Promise.all([
+  // بطاقة المبادرة بوابة توقف المشارك حتى تُعتمد، فلا تشارك مواد القراءة سقفها: كانت تُجلب في الطابور نفسه بالأقدم أولًا
+  // وسقف READ_CAP، فإذا زاد المسلَّم على السقف سقطت أحدث البطاقات من القائمة صامتة (ملاحظة المالك 2026-12-11، البند 1).
+  // تبدأ مع القراءات أدناه لا بعدها، وتُنتظر بعدها
+  const gatesP = gateCards(ids, sel);
+  const [pend, recent, caps, flagsR, teamIds, fbId] = await Promise.all([
     db.from('model_submissions').select(sel, { count: 'exact' })
       .in('participant_id', ids).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(READ_CAP),
-    // بطاقة المبادرة بوابة توقف المشارك حتى تُعتمد، فلا تشارك مواد القراءة سقفها: كانت تُجلب في الطابور نفسه بالأقدم أولًا
-    // وسقف READ_CAP، فإذا زاد المسلَّم على السقف سقطت أحدث البطاقات من القائمة صامتة (ملاحظة المالك 2026-12-11، البند 1)
-    gateCards(ids, sel),
     db.from('model_submissions').select(sel)
       .in('participant_id', ids).in('status', ['reviewed', 'returned']).order('reviewed_at', { ascending: false, nullsFirst: false }).limit(8),
     // وثيقة المبادرة المسلّمة بوابة في «للقراءة» (R2، القسم 11): كانت خارج الطابور، فلا تصل المستشار إلا ببريد قد يسقط
@@ -262,9 +263,10 @@ export async function reviews(e: any) {
     teamOwnedIds(ids),
     fallbackAdvisorId(),
   ]);
-  if (pend0.error || gates.error || recent.error || caps.error || (flagsR as any).error) throw busy();
+  const gates = await gatesP;
+  if (pend.error || gates.error || recent.error || caps.error || (flagsR as any).error) throw busy();
   // المنتظر = ما تحت السقف وكل البطاقات المنتظرة، بلا تكرار. العدد الإجمالي من استعلام الطابور (يشمل البطاقات) كما كان
-  const pend: any = { ...pend0, data: withGates(pend0.data || [], gates.data || []) };
+  (pend as any).data = withGates(pend.data || [], gates.data || []);
   const flags = (flagsR as any).data;
   const testIds = new Set((flags || []).filter((p: any) => !isCounted(p)).map((p: any) => p.id));
   const cnt = async (table: string, n: number | null) => {
