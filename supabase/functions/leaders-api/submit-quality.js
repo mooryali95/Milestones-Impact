@@ -94,12 +94,13 @@ export function qualityBlockers(fields, answers) {
 // النص الحر في الخلية (مثل «الربع الثاني») لا يُمس: الفحص لما كُتب تاريخًا وحده
 export const DATE_YEAR_MIN = 2000;
 export const DATE_YEAR_MAX = 2100;
-const ISO_DATE = /(^|[^\d])(\d{1,4})-(\d{1,2})-(\d{1,2})(?!\d)/g;
+// السنة أربعة أرقام بالضبط: ما سواها (مثل «5-3-26» أو «1-2-3» أو رقم مرجع) ليس تاريخًا بهذه الصيغة فلا يُفحص ولا يُرفض
+const ISO_DATE = /(^|[^\d])(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/g;
 /** @param {string} s @returns {boolean} في النص تاريخ بصيغة التاريخ سنته أو شهره أو يومه لا يُعقل */
 export function hasImplausibleDate(s) {
   for (const m of String(s ?? '').matchAll(ISO_DATE)) {
     const y = Number(m[2]), mo = Number(m[3]), d = Number(m[4]);
-    if (m[2].length !== 4 || y < DATE_YEAR_MIN || y > DATE_YEAR_MAX || mo < 1 || mo > 12 || d < 1 || d > 31) return true;
+    if (y < DATE_YEAR_MIN || y > DATE_YEAR_MAX || mo < 1 || mo > 12 || d < 1 || d > 31) return true;
   }
   return false;
 }

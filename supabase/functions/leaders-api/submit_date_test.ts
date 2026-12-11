@@ -23,3 +23,11 @@ Deno.test('implausibleDateFields: الحقل النصي القصير (تاريخ
   assertEquals(implausibleDateFields(fields, { start: '2026-03-15' }), []);
   assertEquals(implausibleDateFields(fields, { start: 'الأسبوع الثالث' }), []);
 });
+
+Deno.test('hasImplausibleDate: ما ليس تاريخًا رباعي السنة لا يُرفض (أرقام مراجع ونطاقات)', () => {
+  for (const s of ['5-3-26', '1-2-3', 'المرحلة 2-1-4', 'من 3 إلى 5', '12-2026', 'رقم 123-45-6']) assertEquals(hasImplausibleDate(s), false, s);
+});
+Deno.test('implausibleDateFields: خلية جدول نصها غير تاريخي لا تُرفض', () => {
+  const fields = [{ key: 't', type: 'table', label: 'المخرجات' }];
+  assertEquals(implausibleDateFields(fields, { t: [['تقرير 1-2-3', 'الأسبوع 5-3-26']] }), []);
+});
