@@ -201,7 +201,7 @@ describe('فاحص الترحيلات (البند 5)', () => {
     expect(stale).toEqual([]);
     // القديم يخالف أحيانًا (تقرير --all) ولا يُفشل
     expect(lint('20261116150000_leaders_mail_queue_expiry', read('supabase/migrations/20261116150000_leaders_mail_queue_expiry.sql')).length).toBeGreaterThan(0);
-  });
+  }, 60_000); // يقرأ كل الترحيلات ويحلّلها: تحت حمل CI تجاوز مهلة 20 ثانية الافتراضية (#830)
   it('الاستثناء باسم الترحيل وقواعده وسببه، والقديم الزائد يُفشل', () => {
     const res = new Map([['a', [{ rule: 'set-not-null', line: 1, message: 'm' }]]]);
     expect(judge(res, { migrations: { a: { rules: ['set-not-null'], reason: 'جدول صغير بعشرة صفوف ثابتة' } } })).toMatchObject({ failures: [], stale: [] });
