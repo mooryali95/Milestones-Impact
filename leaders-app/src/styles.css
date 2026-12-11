@@ -450,6 +450,10 @@ textarea.input { min-height: 96px; resize: vertical; }
 .hb-sheet { position: relative; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); background: var(--brand-white); max-width: 780px; transition: filter var(--dur-fast); }
 .hb-sheet canvas { display: block; }
 .hb-sheet.loading { opacity: .5; }
+/* علامة القسم المحال إليه من وثيقة المبادرة أو المساعد (المرحلة 1ب): شريط ذهبي على حافة القسم يخفت بعد ثوانٍ */
+.hb-seek-mark { position: absolute; inset-inline-start: 6px; width: 4px; height: 44px; background: var(--gold); pointer-events: none; animation: hb-seek-fade 4s ease-out forwards; }
+@keyframes hb-seek-fade { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .hb-seek-mark { animation: none; opacity: .8; } }
 .hb-sheet.shield canvas { filter: blur(18px); }
 .hb-cover { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(var(--rgb-brand-graphite), .55); color: var(--brand-white); font-weight: 600; }
 body.protected { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

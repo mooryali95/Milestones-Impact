@@ -31,7 +31,7 @@ import { RubricLevels } from '../../../shared/ui/RubricLevels.jsx';
 import { exampleDoc, examplesFor } from '../guide.js';
 import { isoLtr, POPUP_BLOCKED } from '../ui.jsx';
 import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
-import { continueOf, Meaning, Spine } from './InitiativeMap.jsx';
+import { bookRef, continueOf, Meaning, Spine } from './InitiativeMap.jsx';
 import SummaryChapter from './SummaryChapter.jsx';
 import { trackManifest } from '../../../supabase/functions/leaders-api/track-manifest.js';
 import { beforeSubmit, completenessAr, continueAr, docCompleteness, docProgress, docRoleAr, docScoreAr, DOC_READY_AR, progressAr, READINESS_NOT_QUALITY_AR, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
@@ -300,7 +300,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       // الفصل الختامي المؤجل للتأسيسي: مقفل حتى آخر أسبوعين من برنامجه، أو حتى اعتماد الوثيقة بلا نهاية معروفة (closingState في capstone.js)
       deferred: d.sections.find((x) => x.id === id)?.deferred ? d.sections.find((x) => x.id === id) : null,
       // ملاحظات التحسين داخل الفصل: ما تعدّه شارته في الخط بعينه، من الفحوص المعروضة نفسها (chapter-checks.js)
-      checks: chapterCheckGroups(shownChecks, d.sections.find((x) => x.id === id), d.sections) };
+      checks: chapterCheckGroups(shownChecks, d.sections.find((x) => x.id === id), d.sections),
+      // إحالة الفصل إلى الكتاب في رأسه (المرحلة 1ب): بمستوى المشارك، أو المثال المحلول حيث لا قسم يكفي (المرحلة 1أ)
+      book: chapterBookNode(d.sections.find((x) => x.id === id)) };
   };
   const leaveOpen = () => (leaveRef.current ? leaveRef.current() : true);
   const backFromChapter = () => { setOpen(null); load(); window.scrollTo({ top: 0 }); };
@@ -311,7 +313,14 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   // يُعرض المثال المحلول الأقرب لقطاعه، ما لم يحجبه المالك أو كثافة الصفحة (كمثال بطاقة التعثر)
   const bookEx = d?.success && manifestOf(d).density.examples !== 'adjacent' && d.examples?.doc !== false
     ? examplesFor(me?.participant?.sector, d.examples?.sectors ?? null, d.examples?.context ?? null)[0] || null : null;
-  const bookProps = d?.success ? { levels: bookLevels(d), scope: d.scope || null, onExample: bookEx ? () => openCapstoneDoc(exampleDoc(bookEx)) : null } : {};
+  // زر الإحالة في رأس الفصل، على الحاسوب والهاتف، لا في لوحة الفصول المطوية على الهاتف (تصور تنضيج الكتاب v3، المرحلة 1ب)
+  const chapterBookNode = (sec) => {
+    if (!sec || !d?.success) return null;
+    const ref = onHandbook ? bookRef(sec, bookLevels(d), d.scope || null) : null;
+    if (ref) return <button type="button" className="btn ghost sm ch-book" data-book-ref={ref.section_id} onClick={() => leaveThen(() => onHandbook(ref))}>اقرأ في الكتاب: {ref.look_for}</button>;
+    if (bookEx) return <button type="button" className="btn ghost sm ch-book" data-book-ref="example" onClick={() => openCapstoneDoc(exampleDoc(bookEx))}>أرني مثالًا محلولًا لهذا الفصل</button>;
+    return null;
+  };
   // حالة الملخص على الخط: مكتوب أو لم يبدأ، ومقفل خارج طلب التعديل
   const summaryNode = d?.success ? { state: summaryLocked ? 'locked' : d.capstone.summary ? 'done' : 'empty' } : null;
   if (open === 'summary' && d?.success) {
@@ -321,7 +330,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         <SummaryChapter key="summary" initial={summary} editable={st === 'draft' || st === 'returned'} locked={summaryLocked} leaveRef={leaveRef}
           hint={manifestOf(d).density.summary === 'auto' && !d.capstone.summary ? 'اقترحناه لك من بطاقة مبادرتك. عدّله إن شئت، ويُحفظ تلقائيًا أثناء الكتابة.' : 'رسالتك إلى صاحب القرار في فقرة أو فقرتين: المشكلة، والحل، والقيمة، وما تطلبه.'}
           onBack={() => leaveThen(backFromChapter)}
-          nav={<Spine sections={d.sections} checks={shownChecks} card={d.card} status={st} sponsor={sponsorStepOn(d)} current="summary" fresh={fresh} summary={summaryNode} onOpen={(x) => leaveThen(() => go(x))} onHandbook={onHandbook} {...bookProps} />} />
+          nav={<Spine sections={d.sections} checks={shownChecks} card={d.card} status={st} sponsor={sponsorStepOn(d)} current="summary" fresh={fresh} summary={summaryNode} onOpen={(x) => leaveThen(() => go(x))} onHandbook={onHandbook} />} />
       </div>
     );
   }
@@ -331,7 +340,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       <div className="page">
         <AssistantContext.Provider value={assistant}>
         <ModelView key={open} id={open} name={me.participant.full_name} owner={me.participant.id} backLabel="وثيقة مبادرتك" onBack={() => leaveThen(backFromChapter)} onPoints={() => {}}
-          nav={d?.success ? <Spine sections={d.sections} checks={shownChecks} card={d.card} status={d.capstone.status} sponsor={sponsorStepOn(d)} current={open} fresh={fresh} summary={summaryNode} onOpen={(x) => leaveThen(() => go(x))} onHandbook={onHandbook} {...bookProps} /> : null}
+          nav={d?.success ? <Spine sections={d.sections} checks={shownChecks} card={d.card} status={d.capstone.status} sponsor={sponsorStepOn(d)} current={open} fresh={fresh} summary={summaryNode} onOpen={(x) => leaveThen(() => go(x))} onHandbook={onHandbook} /> : null}
           chapter={d?.success ? { ...chapterCtx(open), compactNav: <ChapterNav compact sections={d.sections} current={open} done={chapterState(cur) === 'done'} onBeforeLeave={leaveOpen} onGo={go} onBack={backFromChapter} /> } : null} leaveRef={leaveRef} />
         {/* السابق والتالي بترتيب الفصول، أيًا كانت حال التقديم. الانتقال ينتظر حفظ الفصل صريحًا، وفشله يبقيه مكانه */}
         {d?.success && <ChapterNav sections={d.sections} current={open} done={chapterState(cur) === 'done'} onBeforeLeave={leaveOpen} onGo={go} onBack={backFromChapter} />}
@@ -685,7 +694,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         </div>
       )}
       <div className="cp-live">
-        <Spine sections={d.sections} checks={shownChecks} card={d.card} status={c.status} sponsor={hasSponsor} fresh={fresh} summary={summaryNode} action={stickyAct} onOpen={openSection} onHandbook={onHandbook} {...bookProps} />
+        <Spine sections={d.sections} checks={shownChecks} card={d.card} status={c.status} sponsor={hasSponsor} fresh={fresh} summary={summaryNode} action={stickyAct} onOpen={openSection} onHandbook={onHandbook} />
 
         <aside className="cp-side cp-live-main">
           {/* «ما بقي على وثيقتك» (المرحلة 2): القائمة الواحدة، ورأسها سبب المنع من الخادم أو «جاهزة للتقديم» */}
