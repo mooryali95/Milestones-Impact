@@ -1,0 +1,18 @@
+// البند 3 (2026-12-11): تاريخ لا يُعقل لا يُسلَّم، في حقل تاريخ أو خلية جدول، والنص الحر لا يُمس
+import { assertEquals } from 'jsr:@std/assert@1.0.19';
+import { hasImplausibleDate, implausibleDateFields } from './submit-quality.js';
+
+Deno.test('hasImplausibleDate', () => {
+  assertEquals(hasImplausibleDate('0208-05-01'), true);
+  assertEquals(hasImplausibleDate('2026-13-01'), true);
+  assertEquals(hasImplausibleDate('2026-05-01'), false);
+  assertEquals(hasImplausibleDate('الربع الثاني 2026'), false);
+  assertEquals(hasImplausibleDate('من 2026-01-10 إلى 3026-02-01'), true);
+});
+
+Deno.test('implausibleDateFields: حقل التاريخ وخلية الجدول', () => {
+  const fields = [{ key: 'd', type: 'date', label: 'موعد' }, { key: 't', type: 'table', label: 'المخرجات' }, { key: 'x', type: 'text', label: 'نص' }];
+  assertEquals(implausibleDateFields(fields, { d: '0208-01-01', t: [['تقرير', '2026-06-01']], x: '0208-01-01' }), ['موعد']);
+  assertEquals(implausibleDateFields(fields, { d: '2026-01-01', t: [['تقرير', '0208-06-01']] }), ['المخرجات']);
+  assertEquals(implausibleDateFields(fields, { d: '', t: [] }), []);
+});

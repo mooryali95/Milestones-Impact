@@ -30,7 +30,7 @@ import { coreEditable, pendingOf } from './capstone-core-update.js';
 import { CHANGE_REQUEST_AR, chapterOpen } from './capstone-change-request.js';
 import { beginnerTitle, bindAnswers, cardGate, charterBinds, CHARTER_KEY, CLOSING_AFTER, CLOSING_CHAPTERS, closingEditable, closingLock, docMinutes, importRows, rubricMinLevel, trackProject } from './capstone.js';
 import { cardOnJourney, trackManifest, withBridges } from './track-manifest.js';
-import { qualityBlockers } from './submit-quality.js';
+import { qualityBlockers, implausibleDateFields } from './submit-quality.js';
 import { trackHistory, unseenNew } from './track-history.ts';
 import { profileFor } from './profiles.ts';
 import { evidenceFor, participantItem } from './activities.ts';
@@ -1798,6 +1798,9 @@ export async function modelSave(p: any, b: Body) {
     // بوابة الجودة (H7، submit-quality.js): ما يقوم مقام الفراغ والعبث لا يكمل حقلًا إلزاميًا
     const weak = qualityBlockers(m.fields, answers);
     if (weak.length) throw new Fail(`راجع قبل التسليم: ${weak.join('؛ ')}`, 400, 'low_quality');
+    // تاريخ لا يُعقل (سنة 0208 مثلًا) لا يُسلَّم، في حقل التاريخ أو في خلية جدول (البند 3، 2026-12-11)
+    const badDates = implausibleDateFields(m.fields, answers);
+    if (badDates.length) throw new Fail(`راجع التاريخ قبل التسليم: ${badDates.join('، ')}`, 400, 'bad_date');
     // موعد يُطلب قادمًا (future، موعد مراجعة اتفاق التعلم): لا يُسلَّم بموعد مضى. الأسبوع يُقرأ من بداية الدفعة إن عُرفت
     const past = m.fields.some((f: any) => f?.future === true) ? pastDueFields(m.fields, answers, Date.now(), await cohortStartOf(p)) : [];
     if (past.length) throw new Fail(`اختر موعدًا بعد اليوم: ${past.join('، ')}`, 400, 'past_date');
