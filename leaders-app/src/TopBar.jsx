@@ -66,8 +66,10 @@ export default function TopBar({ logo = null, tag, tagHref, onTagClick, tagLabel
   useEffect(() => { if (!phone) setOpen(false); }, [phone]);
   useEffect(() => {
     if (!open) return undefined;
-    const down = (e) => { if (!sheet.current?.contains(e.target) && !btn.current?.contains(e.target)) close(false); };
-    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(true); } };
+    // لوح فوقها فتحه أحد أفعالها (لوح تبديل الحساب في بوابة خارج الترويسة) يبقيها مفتوحة، فيعود التركيز إلى زره عند إغلاقه
+    const layer = (t) => !!t?.closest?.('[role="dialog"], [aria-modal="true"]');
+    const down = (e) => { if (!sheet.current?.contains(e.target) && !btn.current?.contains(e.target) && !layer(e.target)) close(false); };
+    const key = (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !layer(e.target)) { e.preventDefault(); close(true); } };
     document.addEventListener('pointerdown', down);
     document.addEventListener('keydown', key);
     sheet.current?.querySelector('a[href], button:not([disabled])')?.focus();

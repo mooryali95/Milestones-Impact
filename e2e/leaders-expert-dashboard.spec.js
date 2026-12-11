@@ -2,6 +2,7 @@
 // وشهادة الساعات بعد أول جلسة، و«لم يكتمل» للتقييم الغائب، وخطوات البداية للخبير الجديد، ومنطقة إعلان لقارئ الشاشة.
 // الخلفية مُحاكاة.
 import { test, expect } from '@playwright/test';
+import { openAccountMenu } from './support/phone-menu.js';
 import { expertInviteHash } from '../supabase/functions/leaders-api/logic.js';
 
 const PORTAL = 'http://localhost:4304/x';
@@ -204,6 +205,7 @@ for (const width of [320, 1280]) {
     await mount(page, base);
     await page.goto(PORTAL);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await openAccountMenu(page);
     await page.getByTestId('xp-account').locator('summary').click();
     const theme = page.getByRole('radiogroup', { name: 'المظهر' });
     // مفاتيح الأسهم: محطة Tab واحدة، والسهم ينقل الاختيار (RTL: الأيسر هو التالي)
@@ -222,6 +224,7 @@ for (const width of [320, 1280]) {
     expect(overflow).toBeLessThanOrEqual(0);
     // «حسب الجهاز» يتبع إعداد الجهاز
     await page.emulateMedia({ colorScheme: 'light' });
+    await openAccountMenu(page);
     await page.getByTestId('xp-account').locator('summary').click();
     await page.getByRole('radio', { name: /حسب الجهاز/ }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
