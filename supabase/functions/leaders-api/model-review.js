@@ -72,7 +72,7 @@ export function readingList(items, noAdvisor = new Set(), order = 'newest') {
   for (const x of items || []) {
     if (x.status !== 'submitted') continue;
     if (isGateModel(x.learning_models?.key)) { gates.push(x); continue; }
-    if (!groups.has(x.participant_id)) groups.set(x.participant_id, { id: x.participant_id, name: x.participants?.full_name || '', org: x.participants?.organization_name || '', items: [], last: '', first: '', team: noAdvisor.has(x.participant_id) });
+    if (!groups.has(x.participant_id)) groups.set(x.participant_id, { id: x.participant_id, name: x.participants?.full_name || '', org: x.participants?.organization_name || '', test: !!x.participants?.is_test, items: [], last: '', first: '', team: noAdvisor.has(x.participant_id) });
     const g = groups.get(x.participant_id);
     g.items.push(x);
     const at = String(x.submitted_at || '');

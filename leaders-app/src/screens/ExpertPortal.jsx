@@ -448,7 +448,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
   const teamList = (d.team_items || []).length > 0 && (
     <ul className="xpp-q" data-testid="xp-team-items">{capNote && <li><small className="muted" data-testid="xp-team-cap">{capNote}</small></li>}{d.team_items.map((c) => (
       <li key={`t:${c.participant_id}`} className="xpp-ritem">
-        <div className="xpp-ritem-head"><span><b><bdi>{c.participants?.full_name}</bdi></b> · {XP_QUEUE_AR.kindLong.doc} <small className="muted">{fmt(c.submitted_at)}</small> <span className="chip">{c.can_decide ? roleBadgeAr({ my_role: 'deputy_approved' }) : XP_QUEUE_AR.view}</span></span>
+        <div className="xpp-ritem-head"><span><b><bdi>{c.participants?.full_name}</bdi>{c.participants?.is_test && <span className="chip"> حساب اختبار</span>}</b> · {XP_QUEUE_AR.kindLong.doc} <small className="muted">{fmt(c.submitted_at)}</small> <span className="chip">{c.can_decide ? roleBadgeAr({ my_role: 'deputy_approved' }) : XP_QUEUE_AR.view}</span></span>
           {open !== `team:${c.participant_id}` && <button type="button" className={`btn sm${c.can_decide ? ' gold' : ' ghost'}`} onClick={() => setOpen(`team:${c.participant_id}`)}>{c.can_decide ? XP_QUEUE_AR.review : XP_QUEUE_AR.view}</button>}</div>
         {open === `team:${c.participant_id}` && <CapstoneReviewForm teamOnly pid={c.participant_id} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); say(m); changed(); }} />}
       </li>
@@ -528,7 +528,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
     const why = f.feedback.trim() ? null : RETURN_NEEDS_NOTE_AR;
     return (
       <div key={x.id} className="xpp-ritem" data-xp-item={x.id}>
-        <div className="xpp-ritem-head"><span>{inModel ? <b><bdi>{x.participants?.full_name}</bdi></b> : <b>{x.learning_models?.title_ar}</b>} <small className="muted">{fmt(x.submitted_at)}</small> <RefBadge x={x} /></span>
+        <div className="xpp-ritem-head"><span>{inModel ? <b><bdi>{x.participants?.full_name}</bdi>{x.participants?.is_test && <span className="chip"> حساب اختبار</span>}</b> : <b>{x.learning_models?.title_ar}</b>} <small className="muted">{fmt(x.submitted_at)}</small> <RefBadge x={x} /></span>
           {open !== x.id && <button type="button" className="btn ghost sm" onClick={() => openItem(x)}>{XP_QUEUE_AR.read}</button>}</div>
         {open === x.id && (
           <div className="stack" style={{ gap: 8 }}>
@@ -634,7 +634,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
               ? <div key={g.id} className="row between xpp-gone" data-testid="read-done"><b><bdi>{g.name}</bdi></b><span className="chip ok">{XP_QUEUE_AR.done}</span></div>
               : <details key={g.id} className="xpp-group" data-xp-group={g.id} open={groupsOpen[g.id] ?? gi === 0} onToggle={(e) => { const o = e.currentTarget.open; setGroupsOpen((m) => (m[g.id] === o ? m : { ...m, [g.id]: o })); }}>
                 <summary><span className="sh-avatar" aria-hidden="true">{initialsOf(g.name)}</span>
-                  <span className="xpp-qmain"><b className="xpp-qname"><bdi>{g.name}</bdi></b><span className="xpp-qsub">{[g.org, `${XP_QUEUE_AR.lastAt} ${fmt(g.last)}`].filter(Boolean).join(' · ')}</span></span>
+                  <span className="xpp-qmain"><b className="xpp-qname"><bdi>{g.name}</bdi>{g.test && <span className="chip"> حساب اختبار</span>}</b><span className="xpp-qsub">{[g.org, `${XP_QUEUE_AR.lastAt} ${fmt(g.last)}`].filter(Boolean).join(' · ')}</span></span>
                   <span className="xpp-count quiet"><bdi>{g.items.length}</bdi></span></summary>
                 <div className="xpp-group-body">
                   <div className="xpp-group-acts"><button type="button" className="link small" disabled={busy || !!readDone} onClick={() => readAll(g)}>{XP_QUEUE_AR.readAll(g.items.length)}</button></div>
