@@ -133,3 +133,63 @@ Deno.test('الدمج لا يرد مقعد من فتح بابًا في الحس�
     } finally { f.restore(); }
   }
 });
+
+Deno.test('دمج تعثّر بعد الأرشفة وقبل الوسم: إعادة المحاولة تُكمله، ومؤرشف بلا دمج سابق يُرد', async () => {
+  const w = world();
+  (w.tables as any).organizations = [{ id: ORG, name: 'سفراء' }];
+  const f = installFake(w.tables);
+  try {
+    await D.mergeDuplicate(ADMIN, { keep_id: w.a.id, other_id: w.b.id, reason: 'سجّل مرتين ببريدين' });
+    const b = w.tables.participants.find((p) => p.id === w.b.id)!;
+    b.merged_into = null; // كأن كتابة الوسم تعذّرت
+    const r: any = await D.mergeDuplicate(ADMIN, { keep_id: w.a.id, other_id: w.b.id, reason: 'إعادة المحاولة' });
+    assertEquals(r.success, true);
+    assertEquals(b.merged_into, w.a.id);
+    // وسم قائم: لا إعادة
+    assertEquals((await assertRejects(() => D.mergeDuplicate(ADMIN, { keep_id: w.a.id, other_id: w.b.id, reason: 'مرة ثالثة' })) as any).code, 'already_archived');
+    // منسحب فعلًا بلا نسخة دمج: لا يُدمج
+    w.c.full_name = w.a.full_name; w.c.status = 'withdrawn';
+    assertEquals((await assertRejects(() => D.mergeDuplicate(ADMIN, { keep_id: w.a.id, other_id: w.c.id, reason: 'سجّل مرتين' })) as any).code, 'already_archived');
+  } finally { f.restore(); }
+});
+
+Deno.test('إحياء حساب مدموج يرفع الوسم بسطر تدقيق فيعود إلى أرقام الجهة', async () => {
+  const w = world();
+  (w.tables as any).organizations = [{ id: ORG, name: 'سفراء' }];
+  const f = installFake(w.tables);
+  try {
+    await D.mergeDuplicate(ADMIN, { keep_id: w.a.id, other_id: w.b.id, reason: 'سجّل مرتين ببريدين' });
+    await A.setStatus(ADMIN, { participant_id: w.b.id, status: 'registered' });
+    assertEquals(w.tables.participants.find((p) => p.id === w.b.id)!.merged_into, null);
+    const line = w.tables.audit_log.find((x) => x.action === 'participant.unmerge')!;
+    assertEquals([line.entity_id, line.before.merged_into], [w.b.id, w.a.id]);
+    const orgIds = ((await A.org({ id: ORG })) as any).participants.map((p: any) => p.id);
+    assert(orgIds.includes(w.b.id));
+  } finally { f.restore(); }
+});
+
+Deno.test('محفظة الجهة وأعمدة مبادراتها بقاعدة الجهة: المدموج خارجها', async () => {
+  const w = world();
+  (w.tables as any).organizations = [{ id: ORG, name: 'سفراء' }];
+  for (const t of ['capstones', 'capstone_charters', 'capstone_costs', 'capstone_versions', 'capstone_reviews']) (w.tables as any)[t] ||= [];
+  const f = installFake(w.tables);
+  try {
+    await D.mergeDuplicate(ADMIN, { keep_id: w.a.id, other_id: w.b.id, reason: 'سجّل مرتين ببريدين' });
+    const C = await import('./capstone.ts');
+    const { db } = await import('./core.ts');
+    // ما تقرؤه المحفظة من المبادرات لمن: معرّفات مشاركي الجهة بعد قاعدتها
+    let asked: string[] = [];
+    const from = db.from.bind(db);
+    (db as any).from = (t: string) => {
+      const q: any = from(t);
+      if (t !== 'capstones') return q;
+      const sel = q.select.bind(q);
+      q.select = (...a: any[]) => { const r = sel(...a); const inn = r.in.bind(r); r.in = (c: string, v: string[]) => { asked = v; return inn(c, v); }; return r; };
+      return q;
+    };
+    try { await C.orgList(ORG); } finally { (db as any).from = from; }
+    assert(!asked.includes(w.b.id) && asked.includes(w.a.id), JSON.stringify(asked));
+    const st: any = await C.orgInitiativeStatuses(ORG);
+    assertEquals(st.total, 2); // a وc، لا المدموج
+  } finally { f.restore(); }
+});
