@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 
 const APP = 'http://localhost:4304/';
-const S = (id, key, title, dimension, extra = {}) => ({ id, key, title, icon: '◆', dimension, complete: false, missing: 2, status: null, ...extra });
+const S = (id, key, title, dimension, extra = {}) => ({ id, key, title, icon: '◆', dimension, level: 'beginner', complete: false, missing: 2, status: null, ...extra });
 const SECTIONS = [
   S('m1', 'initiative-charter', 'بطاقة المبادرة', 'milestone', { complete: true, missing: 0, status: 'draft' }),
   S('m2', 'options-analysis', 'المبرر والبدائل', 'impact', { status: 'draft' }),

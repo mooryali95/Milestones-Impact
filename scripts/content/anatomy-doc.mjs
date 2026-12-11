@@ -1,7 +1,7 @@
 // يولّد مرجع الخبير من المصدر الواحد anatomy.json: node scripts/content/anatomy-doc.mjs
 // المرجع للقراءة والمراجعة لا للتحرير: التعديل في anatomy.json ثم يُعاد التوليد، ويحرس اختبار تطابقهما.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { handbookRef } from '../../supabase/functions/leaders-api/section-refs.js';
+import { sectionById } from '../../supabase/functions/leaders-api/section-refs.js';
 
 export const OUT = 'docs/content/2026-11-15-مرجع-معنى-المبادرة-وخريطة-الوثيقة-v1.md';
 const A = JSON.parse(readFileSync('supabase/content/initiative-guide/v1/anatomy.json', 'utf8'));
@@ -9,9 +9,23 @@ const TITLES = Object.fromEntries(JSON.parse(readFileSync('supabase/content/init
 TITLES['portfolio-review'] ??= 'مراجعة المحفظة';
 const DIM = { milestone: 'إطار المعالم', impact: 'إطار الأثر', leadership: 'إطار القيادة' };
 const cell = (t) => String(t ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+const LV = [['beginner', 'التأسيسي'], ['intermediate', 'المتوسط'], ['advanced', 'الاحترافي']];
+// الإحالة بحسب المستوى (handbook.levels): لكل مستوى قسمه، و«المثال المحلول» حيث لا قسم يكفي بعد. المستويات المتشابهة تُجمع
+function bookCell(h) {
+  if (!h) return '·';
+  const one = (id) => { const s = id && sectionById(id); return s ? `${DIM[s.dim]} · ${s.chapter} · «${s.key}»` : 'لا قسم يكفي بعد (يُعرض المثال المحلول في الفصل)'; };
+  if (h.section_id) return one(h.section_id);
+  const parts = [];
+  for (const [k, ar] of LV) {
+    const v = one(h.levels?.[k]);
+    const last = parts.at(-1);
+    if (last && last.v === v) last.who.push(ar); else parts.push({ v, who: [ar] });
+  }
+  return parts.length === 1 ? parts[0].v : parts.map((x) => `${x.who.join(' و')}: ${x.v}`).join('؛ ');
+}
 
 export function render() {
-  const m = { ...A.meaning, handbook: handbookRef(A.meaning.handbook) };
+  const m = A.meaning;
   const out = [];
   out.push('# مرجع معنى المبادرة وخريطة وثيقتها ومسرد مصطلحاتها (v1)', '');
   out.push('> **مولَّد، لا يُحرَّر يدويًا.** المصدر الواحد `supabase/content/initiative-guide/v1/anatomy.json`. أي تعديل يُكتب هناك ثم يُعاد التوليد بالأمر `node scripts/content/anatomy-doc.mjs`.', '');
@@ -32,7 +46,7 @@ export function render() {
   out.push('', '### ما ليست المبادرة', '');
   for (const n of m.not) out.push(`- **${n.title}:** ${n.is}`);
   out.push('', `### مكوناتها`, '', m.components, '');
-  out.push(`**في الكتيب:** ${DIM[m.handbook.dimension]}، الباب ${m.handbook.chapter_key}، قسم «${m.handbook.look_for}».`, '');
+  out.push(`**في الكتيب:** ${bookCell(m.handbook)}.`, '');
   out.push('---', '', '## 2. خريطة الوثيقة: المراحل وفصولها', '');
   out.push('ترتيب الفصول في الوثيقة يأتي من الخادم. هذه المراحل تجمعها بالسؤال الذي تجيب عنه.', '');
   A.phases.forEach((p, i) => {
@@ -40,9 +54,9 @@ export function render() {
     out.push('| الفصل | المفتاح | لماذا هو | يغذي | في الكتيب |', '|---|---|---|---|---|');
     for (const k of p.chapters) {
       const c0 = A.chapters[k] || {};
-      const c = { ...c0, handbook: c0.handbook ? handbookRef(c0.handbook) : null };
+      const c = c0;
       const feeds = (c.feeds || []).map((f) => A.feeds[f]).join('، ') || '·';
-      const h = c.handbook ? `${DIM[c.handbook.dimension]} · ${c.handbook.chapter_key} · «${c.handbook.look_for}»` : '·';
+      const h = bookCell(c.handbook);
       out.push(`| ${cell(TITLES[k] || k)} | \`${k}\` | ${cell(c.why)} | ${cell(feeds)} | ${cell(h)} |`);
     }
     out.push('');
