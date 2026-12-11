@@ -12,7 +12,8 @@ import { NOT_DECIDER_AR } from './labels.js';
 import { fallbackAdvisorId, fallbackExpert } from './fallback-advisor.ts';
 import { missingColumn } from './missing-column.ts';
 import { isCounted, listed } from './counting.ts';
-import { isGateModel, READ_CAP } from './model-review.js';
+import { isGateModel, READ_CAP, withGates } from './model-review.js';
+import { CHARTER_KEY } from './capstone.js';
 
 type Body = Record<string, any>;
 
@@ -243,6 +244,10 @@ export async function reviews(e: any) {
   const sel = 'id, status, submitted_at, reviewed_at, reviewed_by, rating, feedback_ar, answers, participant_id, participants(full_name, organization_name), learning_models(key, title_ar, fields, capstone_sort)';
   // القراءات المستقلة معًا لا واحدة بعد أخرى (أداء لوحة الخبير)، وكلها تعتمد على ids وحدها. الخطأ نفسه أيًا فشل
   const busy = () => new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
+  // بطاقة المبادرة بوابة توقف المشارك حتى تُعتمد، فلا تشارك مواد القراءة سقفها: كانت تُجلب في الطابور نفسه بالأقدم أولًا
+  // وسقف READ_CAP، فإذا زاد المسلَّم على السقف سقطت أحدث البطاقات من القائمة صامتة (ملاحظة المالك 2026-12-11، البند 1).
+  // تبدأ مع القراءات أدناه لا بعدها، وتُنتظر بعدها
+  const gatesP = gateCards(ids, sel);
   const [pend, recent, caps, flagsR, teamIds, fbId] = await Promise.all([
     db.from('model_submissions').select(sel, { count: 'exact' })
       .in('participant_id', ids).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(READ_CAP),
@@ -258,7 +263,10 @@ export async function reviews(e: any) {
     teamOwnedIds(ids),
     fallbackAdvisorId(),
   ]);
-  if (pend.error || recent.error || caps.error || (flagsR as any).error) throw busy();
+  const gates = await gatesP;
+  if (pend.error || gates.error || recent.error || caps.error || (flagsR as any).error) throw busy();
+  // المنتظر = ما تحت السقف وكل البطاقات المنتظرة، بلا تكرار. العدد الإجمالي من استعلام الطابور (يشمل البطاقات) كما كان
+  (pend as any).data = withGates(pend.data || [], gates.data || []);
   const flags = (flagsR as any).data;
   const testIds = new Set((flags || []).filter((p: any) => !isCounted(p)).map((p: any) => p.id));
   const cnt = async (table: string, n: number | null) => {
@@ -284,6 +292,17 @@ export async function reviews(e: any) {
     pending_counted: pendCounted ?? (pend.count ?? shown), capstones_counted: capsCounted ?? (caps.count ?? capsShown) };
 }
 
+// بطاقات المبادرة المسلَّمة لمشاركين معروفين، كلها بلا سقف القراءة (أعداد البطاقات بعدد المشاركين لا بعدد التسليمات).
+// معرّفات نموذج البطاقة أولًا ثم التسليمات بها، فلا يعتمد على فلتر الجدول المضمَّن
+async function gateCards(ids: string[], sel: string): Promise<{ data: any[] | null; error: any }> {
+  const m = await db.from('learning_models').select('id').eq('key', CHARTER_KEY);
+  if (m.error) return { data: null, error: m.error };
+  const mids = (m.data || []).map((x: any) => x.id);
+  if (!mids.length) return { data: [], error: null };
+  const rows = await allFor(ids, () => db.from('model_submissions').select(sel).in('model_id', mids).eq('status', 'submitted').order('id')).then(
+    (data: any[]) => ({ data, error: null }), (error: any) => ({ data: null, error }));
+  return rows;
+}
 async function teamOwnedIds(ids: string[]): Promise<Set<string>> {
   const { data, error } = await db.from('model_submissions').select('id').in('participant_id', ids).eq('status', 'submitted').eq('review_owner', 'team');
   if (error && !missingColumn(error)) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');

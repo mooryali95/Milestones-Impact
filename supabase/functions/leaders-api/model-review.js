@@ -160,3 +160,12 @@ export function readerTable(field, value, kindOf = () => 'text') {
   const rows = value.map((r) => view.map((ci) => cell(r, ci))).filter((r) => r.some(Boolean));
   return { head: view.map((ci) => field.col_labels?.[ci] || cols[ci]), rows };
 }
+
+// بطاقة المبادرة لا تسقط تحت سقف القراءة (ملاحظة المالك 2026-12-11، البند 1): الطابور يُقطع عند READ_CAP بالأقدم أولًا،
+// والبطاقات المنتظرة تُجلب وحدها (advisor.ts gateCards) وتُدمج هنا بلا تكرار، والأقدم تسليمًا أولًا كما يرتب الطابور
+/** @param {any[]} pending @param {any[]} gates @returns {any[]} */
+export function withGates(pending, gates) {
+  const seen = new Set((pending || []).map((x) => x.id));
+  const out = [...(pending || []), ...(gates || []).filter((x) => !seen.has(x.id))];
+  return out.sort((a, b) => String(a.submitted_at || '').localeCompare(String(b.submitted_at || '')));
+}
