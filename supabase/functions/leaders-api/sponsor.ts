@@ -33,6 +33,27 @@ export async function pinSponsorException(p: { id: string }, org: { id: string; 
   return r;
 }
 
+// القبول الاستثنائي في معاملة واحدة (leaders.approve_sponsor_exception، ترحيل 20261211100000): قفل الجهة، وفحص المقاعد بقاعدة
+// seatsUsed تحت القفل، وحجز الطلب إن بقي قيد المراجعة، وتثبيت البندين موسومين، أو لا شيء. 'missing': الدالة غائبة فيعود المستدعي
+// إلى المسار السابق (حجز الطلب ثم pinSponsorException)
+export type ApproveExceptionResult = PinResult | 'already_decided' | 'missing';
+export async function approveSponsorException(requestId: string, p: { id: string }, org: { id: string; name: string; contract_cents?: number | null }, kind: ExceptionKind, reason: string, by: string, decidedAt: string): Promise<ApproveExceptionResult> {
+  const s: any = await settings();
+  const value = org.contract_cents ?? (s.assessment_cents + s.program_cents);
+  const { data, error } = await db.rpc('approve_sponsor_exception', {
+    p_request: requestId, p_participant: p.id, p_org: org.id, p_program_value: value, p_currency: s.currency || 'USD', p_note: org.name, p_kind: kind,
+    p_reason: reason.slice(0, 300), p_by: by, p_decided_at: decidedAt,
+  });
+  if (error) {
+    if (['PGRST202', '42883', '42703'].includes(String((error as any).code))) return 'missing';
+    console.error('approve sponsor exception', error.code, error.message);
+    throw new Fail('تعذّر تثبيت إعفاء الراعي', 503, 'seat_check_unavailable');
+  }
+  const r = String(data) as ApproveExceptionResult;
+  if (r === 'granted') await seatAlerts(org).catch((e) => console.error('seat alerts', e));
+  return r;
+}
+
 type Body = Record<string, any>;
 type Admin = import('./admin.ts').Admin;
 const shell = (t: string, b: string) => mailShell(t, b);
@@ -121,8 +142,10 @@ export async function adminDecide(a: Admin, b: Body) {
     if (p.organization_id && p.organization_id !== org.id) throw new Fail('المشارك مرتبط بجهة أخرى؛ غيّرها من ملفه', 409);
     // خارج البرنامج (inProgram) لا تُثبَّت رعايته: يُرد قبل أي كتابة، فلا مقعد يُضاف ولا ربط (P1-06)
     if (!inProgram(p.status)) throw new Fail('المشارك خارج البرنامج (منسحب أو موقوف)، فلا تُثبَّت رعايته. أعده إلى البرنامج من ملفه ثم اعتمد الطلب', 409, 'out_of_program');
-    // القرار يُحجز أولًا بشرط أن الطلب ما زال قيد المراجعة: قراران متزامنان لا يكتبان معًا، وأي تعذّر بعده يعيده قيد المراجعة
-    await claimPending(r.id, { status: 'approved', organization_id: org.id, decided_by: a.email, decided_at: now });
+    // القرار يُحجز بشرط أن الطلب ما زال قيد المراجعة: قراران متزامنان لا يكتبان معًا، وأي تعذّر بعده يعيده قيد المراجعة.
+    // القبول الاستثنائي يحجزه في معاملة التثبيت نفسها (approveSponsorException)، وما سواه يحجزه قبل الربط
+    let claimed = false;
+    const claim = async () => { await claimPending(r.id, { status: 'approved', organization_id: org.id, decided_by: a.email, decided_at: now }); claimed = true; };
     try {
     const contractMsg = 'مدة العقد لا تشمل اليوم. عدّل تاريخي العقد في ملف الجهة ثم اعتمد';
     // طلب مقعد أو عقد خارج مدة العقد أو فوق مقاعده: القبول استثناء صريح لهذا المشارك وحده بسبب مكتوب، وتواريخ العقد كما هي
@@ -162,14 +185,21 @@ export async function adminDecide(a: Admin, b: Body) {
     // الاستثناء يُثبَّت قبل الربط: ترحيل غائب لا يترك مشاركًا مربوطًا بلا إعفاء. ومن حقه حي من غيرها (دفع أو منحة) لا استثناء له
     let viaException = false;
     if (exKind && !(await coveredElsewhere(p.id, org.id))) {
-      let res: PinResult | 'missing';
-      try { res = await pinSponsorException(p, org, exKind, why, a.email); } catch (e) { await rollback(); throw e; }
+      let res: ApproveExceptionResult;
+      try {
+        res = await approveSponsorException(r.id, p, org, exKind, why, a.email, now);
+        if (res === 'missing') { await claim(); res = await pinSponsorException(p, org, exKind, why, a.email); }
+        else if (tookSeat(res as PinResult)) claimed = true;
+      } catch (e) { await rollback(); throw e; }
+      if (res === 'already_decided') { await rollback(); throw new Fail('سبق إلى الطلب قرار آخر، فلم يعد قيد المراجعة', 409, 'already_decided'); }
+      if (res === 'full') { await rollback(); throw new Fail('امتلأت مقاعد الجهة للتو، فلا مقعد لهذا القبول. راجع مقاعدها ثم اعتمد', 409, 'seat_full'); }
       if (res === 'missing' && exKind !== 'over_seats') { await rollback(); throw new Fail('طبّق ترحيل الاستثناء أولًا', 409, 'not_migrated'); }
       if (res !== 'missing') {
-        if (!tookSeat(res)) { await rollback(); throw new Fail('تعذّر تثبيت الرعاية، راجع مقاعد الجهة وحالتها', 409, 'seat_blocked'); }
+        if (!tookSeat(res as PinResult)) { await rollback(); throw new Fail('تعذّر تثبيت الرعاية، راجع مقاعد الجهة وحالتها', 409, 'seat_blocked'); }
         viaException = true;
       }
     }
+    if (!claimed) { try { await claim(); } catch (e) { await rollback(); throw e; } }
     try {
       must(await db.from('participants').update({ organization_id: org.id, org_via: p.organization_id ? undefined : 'admin' }).eq('id', p.id));
     } catch (e) {
@@ -192,6 +222,7 @@ export async function adminDecide(a: Admin, b: Body) {
     // قرار صريح في سجله (ORG_DECISIONS): بعده لا يقف التثبيت الآلي عند سحب أو رفض قبله في هذه الجهة
     await audit('admin', a.email, 'sponsor.approve', 'participants', p.id, null, { org: org.id, typed: r.typed_name, ...(why ? { reason: why.slice(0, 300) } : {}), ...(viaException ? { exception: exKind } : {}) });
     } catch (e) {
+      if (!claimed) throw e;
       const { error: back } = await db.from('sponsor_requests').update({ status: 'pending', organization_id: r.organization_id, decided_by: null, decided_at: null }).eq('id', r.id).eq('status', 'approved').eq('decided_at', now);
       if (back) console.error('sponsor claim undo', back.code, back.message);
       throw e;
