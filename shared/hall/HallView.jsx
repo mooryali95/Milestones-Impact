@@ -6,7 +6,7 @@
 // يرسم ما يصله فقط (view من hallView)؛ لا يقرر من يرى ماذا.
 import React, { useMemo, useState } from 'react';
 
-export const TEAM_COLOR = { support: '#5fa8a0', lead: '#c79a4b', guide: '#7d93d6', eval: '#c9786b', persona: '#b48ad1' };
+export const TEAM_COLOR = { support: '#5fa8a0', lead: '#d9a85a', guide: '#7d93d6', eval: '#c9786b', persona: '#b48ad1' };
 const TEAM_AR = { support: 'فريق الدعم', lead: 'فريق القيادة', guide: 'فريق التوجيه', eval: 'فريق التقييم', persona: 'الشخصية الافتراضية' };
 const LVL_AR = { beginner: 'تأسيسي', intermediate: 'متوسط', advanced: 'احترافي' };
 // الحكم (✓/✕ بدرجة ثقة 1..3) ووسوم الموقف بلا نقاط (CBM الثلاثي، المرحلة ط)
@@ -140,7 +140,7 @@ export default function HallView({ view, me = null, onPerson, compact = false, t
         <defs>
           <linearGradient id="hvFloor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1b3640" /><stop offset="1" stopColor="#10232a" /></linearGradient>
           <linearGradient id="hvScreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#22414b" /><stop offset="1" stopColor="#162c34" /></linearGradient>
-          <radialGradient id="hvSpot" cx="50%" cy="0%" r="70%"><stop offset="0" stopColor="#c79a4b" stopOpacity=".16" /><stop offset="1" stopColor="#c79a4b" stopOpacity="0" /></radialGradient>
+          <radialGradient id="hvSpot" cx="50%" cy="0%" r="70%"><stop offset="0" stopColor="#d9a85a" stopOpacity=".16" /><stop offset="1" stopColor="#d9a85a" stopOpacity="0" /></radialGradient>
           <radialGradient id="hvBg" cx="50%" cy="0%" r="120%"><stop offset="0" stopColor="#1d3a45" /><stop offset=".55" stopColor="#13262f" /><stop offset="1" stopColor="#0d1b22" /></radialGradient>
         </defs>
         <rect width="1600" height="900" fill="url(#hvBg)" />
@@ -149,8 +149,8 @@ export default function HallView({ view, me = null, onPerson, compact = false, t
         <polygon points="250,250 1350,250 1560,880 40,880" fill="url(#hvSpot)" />
 
         <g opacity={view?.session?.mode === 'self' ? 0.4 : 1}>
-          <rect x="330" y="20" width="940" height="212" rx="14" fill="url(#hvScreen)" stroke="#c79a4b" strokeOpacity=".55" />
-          <text x="1240" y="54" textAnchor="start" direction="rtl" fill="#c79a4b" fontSize="22">
+          <rect x="330" y="20" width="940" height="212" rx="14" fill="url(#hvScreen)" stroke="#d9a85a" strokeOpacity=".55" />
+          <text x="1240" y="54" textAnchor="start" direction="rtl" fill="#d9a85a" fontSize="22">
             {view?.topic?.title_ar ? `${view.topic.title_ar}${s && atTables ? ` · الجولة ${view.session.round} · ${Q_AR[s.question] || ''}` : ''}` : 'القاعة'}
           </text>
           {timer && atTables && <text x="362" y="56" textAnchor="start" direction="ltr" fill="#f3ead9" fontSize="28" fontWeight="700" aria-hidden="true">{timer}</text>}
@@ -223,7 +223,7 @@ export default function HallView({ view, me = null, onPerson, compact = false, t
               {p.leader && atTables && <text y={-r - 8} textAnchor="middle" fontSize={Math.round(20 * k)} fill="#e6c78d">♔</text>}
               {p.hand && <text x={-r + 2} y={-r + 4} textAnchor="middle" fontSize={Math.round(18 * k)}>✋</text>}
               {(p.choice || p.answered) && atTables && (
-                <g><circle cx={r - 2} cy={-r + 2} r={Math.max(7, 11 * k)} fill="#0d1b22" stroke="#c79a4b" />
+                <g><circle cx={r - 2} cy={-r + 2} r={Math.max(7, 11 * k)} fill="#0d1b22" stroke="#d9a85a" />
                   <text x={r - 2} y={-r + 2 + 5 * k} textAnchor="middle" fontSize={Math.max(9, Math.round(13 * k))} fill="#e6c78d">{p.choice ? GLYPH[p.choice] : '•'}</text></g>
               )}
               {p.points != null && <text y={r + 16} textAnchor="middle" fontSize="13" fontWeight="600" fill={p.points < 0 ? '#d9705f' : '#6fbf8c'}>{p.points > 0 ? '+' : ''}{p.points}</text>}

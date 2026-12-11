@@ -48,7 +48,7 @@
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(6,19,24,0.12);
+  box-shadow: 0 8px 24px rgba(7,19,26,0.12);
   overflow: hidden;
   font-family: var(--font-ar);
   /* الفتح: من ركن الزر، تكبير من 0.96 مع ظهور تدريجي (220ms)؛ الإغلاق 160ms */

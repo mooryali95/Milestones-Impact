@@ -117,7 +117,7 @@ test('الإصدار التلقائي: الوصف يقول إن التوقف ي�
 
 test('شهادة الجهة: يُحفظ التخصيص وحده، والفارغ يُورث من العام', async ({ page }) => {
   const calls = [];
-  const org = { id: 'o1', name: 'هيئة التطوير', color: '#12414E', invite_code: 'hd01', status: 'active', domains: [], cert: { hours: 30 },
+  const org = { id: 'o1', name: 'هيئة التطوير', color: '#2C4148', invite_code: 'hd01', status: 'active', domains: [], cert: { hours: 30 },
     stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } };
   await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
   await page.route(/functions\/v1\/leaders-api/, async (route) => {
