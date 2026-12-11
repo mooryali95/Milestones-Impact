@@ -167,8 +167,8 @@ describe('العبور: التبويب والإطار', () => {
     expect(ECO_CROSSING).toBe(ECO_TEXT.crossing);
     expect(ECO_CROSS_FAIL).toBe('لم يكتمل العبور، أعد المحاولة بعد لحظة');
     expect(ECO_CROSS_FAIL).not.toMatch(/[-‐-―−]/);
-    // لونا الإطار لونا الهوية نفسها
-    expect([BRAND.ink.toUpperCase(), BRAND.copper.toUpperCase()]).toEqual(['#061318', '#C79A4B']);
+    // الإطار يطابق إطار أدوات SSPDF حرفًا بحرف (ألوانه السابقة) حتى تتوحد هناك؛ والهوية هنا على ألوانها الرسمية
+    expect([BRAND.ink.toUpperCase(), BRAND.copper.toUpperCase()]).toEqual(['#07131A', '#D9A85A']);
     expect(ECO_FRAME_CSS).toContain('background:#061318');
     expect(ECO_FRAME_CSS).toContain('background:#C79A4B');
   });

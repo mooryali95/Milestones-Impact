@@ -6,7 +6,7 @@ const AXE = require.resolve('axe-core/axe.min.js');
 const BASE = 'http://localhost:4303/';
 const ago = (m) => new Date(Date.now() - m * 60e3).toISOString();
 
-const org = { id: 'o1', name: 'هيئة المثال', short_name: 'هم', color: '#12414E', status: 'active', seats: 20, seats_used: 2 };
+const org = { id: 'o1', name: 'هيئة المثال', short_name: 'هم', color: '#2C4148', status: 'active', seats: 20, seats_used: 2 };
 const people = Array.from({ length: 6 }, (_, i) => ({
   id: `p${i + 1}`, full_name: `مشارك رقم ${i + 1}`, email: `participant.number${i + 1}@example-organization.com`, organization_id: 'o1', organization_name: 'هيئة المثال',
   job_title: i % 2 ? 'مدير إدارة التخطيط الاستراتيجي' : null, status: i % 3 ? 'enrolled' : 'pending_approval', track: i % 2 ? 'M2I2L2' : null,

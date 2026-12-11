@@ -201,8 +201,8 @@ describe('لوحة الأدوات في صفحة المنظومة: مواصفة �
   });
   it('الأنماط: ألوان الأدوات ومقاساتها، وهدف اللمس 44، وضغطة الصف، وثبات وهج العبور، وثلاثة أنفاس ثم سكون', () => {
     const css = src('leaders-app/src/eco.css'), brand = src('shared/css/brand.css');
-    expect(brand).toContain('--brand-ink: #061318;');
-    expect(brand).toContain('--brand-copper: #C79A4B;');
+    expect(brand).toContain('--brand-ink: #07131A;');
+    expect(brand).toContain('--brand-copper: #D9A85A;');
     expect(css).toContain('.eco-panel { --eco-petrol: var(--brand-ink); --eco-copper: var(--brand-copper);');
     // شبكة المعيّنات (قرار المالك 2026-12-03): عمودان على الهاتف وأربعة على الواسعة، والخانة 128 بحافة 16 وهدف لمس 44
     expect(css).toContain('.eco-panel .eco-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }');

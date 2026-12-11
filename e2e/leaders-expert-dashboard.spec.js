@@ -219,7 +219,7 @@ for (const width of [320, 1280]) {
     await page.reload({ waitUntil: 'commit' });
     await page.waitForSelector('html[data-theme="dark"]', { state: 'attached', timeout: 5000 });
     await expect(page.getByRole('heading', { name: 'أهلًا د. سارة الحربي' })).toBeVisible();
-    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(6, 19, 24)');
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(7, 19, 26)');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     // «حسب الجهاز» يتبع إعداد الجهاز
