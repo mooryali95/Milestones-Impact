@@ -241,7 +241,7 @@ export async function reviews(e: any) {
   // المستشار لا يرى ما ينتظر تقييمه. المعيار من labels.js (RUBRIC_SCALE) لا من القاعدة. وخطأ القراءة يُقال ولا يُبتلع.
   // H12/NEW-2: كان سقف المئتين صامتًا ويشمل المقروء والمعاد، فيُنقص ما ينتظر القراءة دون أن يُقال. الآن المنتظر وحده
   // (submitted) بعدد إجمالي دقيق، و«آخر ما قُرئ» قراءة مستقلة صغيرة؛ وإن قُطعت القائمة قالت الواجهة «يظهر X من N» (readCapAr)
-  const sel = 'id, status, submitted_at, reviewed_at, reviewed_by, rating, feedback_ar, answers, participant_id, participants(full_name, organization_name), learning_models(key, title_ar, fields, capstone_sort)';
+  const sel = 'id, status, submitted_at, reviewed_at, reviewed_by, rating, feedback_ar, answers, participant_id, participants(full_name, organization_name, is_test), learning_models(key, title_ar, fields, capstone_sort)';
   // القراءات المستقلة معًا لا واحدة بعد أخرى (أداء لوحة الخبير)، وكلها تعتمد على ids وحدها. الخطأ نفسه أيًا فشل
   const busy = () => new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
   // بطاقة المبادرة بوابة توقف المشارك حتى تُعتمد، فلا تشارك مواد القراءة سقفها: كانت تُجلب في الطابور نفسه بالأقدم أولًا
@@ -254,7 +254,7 @@ export async function reviews(e: any) {
     db.from('model_submissions').select(sel)
       .in('participant_id', ids).in('status', ['reviewed', 'returned']).order('reviewed_at', { ascending: false, nullsFirst: false }).limit(8),
     // وثيقة المبادرة المسلّمة بوابة في «للقراءة» (R2، القسم 11): كانت خارج الطابور، فلا تصل المستشار إلا ببريد قد يسقط
-    db.from('capstones').select('participant_id, status, submitted_at, revisions, participants(full_name, organization_name)', { count: 'exact' })
+    db.from('capstones').select('participant_id, status, submitted_at, revisions, participants(full_name, organization_name, is_test)', { count: 'exact' })
       .in('participant_id', ids).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(READ_CAP),
     // الأقدم تسليمًا أولًا فيبقى الأطول انتظارًا تحت السقف. والعددان من الأرقام (isCounted، C4): حساب الاختبار يُعرض ولا يُعدّ،
     // فيطابق «للقراءة» بندي model وcapstone في صندوق الخبير (expertQueue)
