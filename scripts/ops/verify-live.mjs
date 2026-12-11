@@ -142,6 +142,58 @@ export function homeFiles(dir) {
   return { exact: exact.sort((a, b) => a.path.localeCompare(b.path)), pages: pages.sort((a, b) => a.path.localeCompare(b.path)) };
 }
 
+/** روابط CSS/JS المحلية في صفحات الموقع الأم المودعة: المسار ← استعلامات النسخة التي تطلبه بها الصفحات ('' بلا نسخة) */
+export function homeRefs(dir) {
+  const refs = new Map();
+  const walk = (rel) => {
+    for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+      const p = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) { walk(p); continue; }
+      if (!/\.html$/.test(e.name)) continue;
+      const html = readFileSync(join(dir, p), 'utf8');
+      for (const m of html.matchAll(/(?:href|src)="(\/[^"?#]+\.(?:css|m?js))(\?[^"#]*)?"/g)) {
+        if (!refs.has(m[1])) refs.set(m[1], new Set());
+        refs.get(m[1]).add(m[2] || '');
+      }
+    }
+  };
+  walk('');
+  return refs;
+}
+
+/** مسارات home/_headers التي تحمل immutable (أنماطها كما كُتبت: /assets/x/* أو مسار تام) */
+export function immutableRules(headersText) {
+  const out = [];
+  let path = null;
+  for (const line of String(headersText).split('\n')) {
+    if (/^\S/.test(line) && !line.startsWith('#')) path = line.trim();
+    else if (path && /immutable/i.test(line)) out.push(path);
+  }
+  const toRe = (g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$');
+  return out.map((g) => ({ glob: g, re: toRe(g) }));
+}
+
+/** ملف CSS/JS تربطه صفحة بلا رقم نسخة وهو تحت immutable: ذاكرة Cloudflare والمتصفح تبقيه قديمًا سنة بعد أي تعديل */
+export function unversionedImmutable(refs, rules) {
+  const problems = [];
+  for (const [path, qs] of refs) {
+    const rule = rules.find((r) => r.re.test(path));
+    if (rule && qs.has('')) problems.push(`${path}: تربطه صفحة بلا رقم نسخة وهو تحت ${rule.glob} (immutable)`);
+  }
+  return problems.sort();
+}
+
+/** ملفات exact تُطلب بالرابط الذي تطلبه به الصفحات: كل نسخة مربوطة، والمسار المجرد إن رُبط بلا نسخة أو لم يُربط */
+export function withVersions(files, refs) {
+  const exact = [];
+  for (const f of files.exact) {
+    const qs = refs.get(f.path);
+    if (!qs || !qs.size) { exact.push(f); continue; }
+    for (const q of [...qs].sort()) exact.push({ ...f, path: f.path + q });
+  }
+  return { ...files, exact };
+}
+
 /** جولة واحدة على الموقع الأم: يعيد قائمة ما لم يطابق بعد */
 export async function checkHome(site, files, { fetchImpl = fetch, state = {}, parallel = 6 } = {}) {
   const problems = [];
@@ -230,7 +282,12 @@ async function main() {
   for (const key of sites) {
     if (key === 'home') {
       if (!existsSync(join(tree, HOME.out))) { console.log('::warning::home: شجرة الهدف بلا مجلد الموقع الأم، فلا تحقق منه'); continue; }
-      const files = homeFiles(join(tree, HOME.out)), state = {};
+      const refs = homeRefs(join(tree, HOME.out));
+      const stale = unversionedImmutable(refs, immutableRules(readFileSync(join(tree, HOME.out, '_headers'), 'utf8')));
+      for (const p of stale) console.log(`::error::home: ${p}`);
+      if (stale.length) failed = true;
+      // الصفحات تطلب ملفاتها برقم نسخة؛ الرابط المجرد قد تخدمه ذاكرة immutable بنسخة سابقة وهو ليس ما يراه الزائر
+      const files = withVersions(homeFiles(join(tree, HOME.out)), refs), state = {};
       console.log(`home: ينتظر ${files.exact.length} ملفًا بمحتواه و${files.pages.length} صفحة`);
       const w = await waitForHome(HOME, files, { waitMs, state });
       if (state.useFallback) console.log(`::warning::home: ${HOME.origin} حُجب بـ403 من Cloudflare لعنوان المشغّل (ليس تعطلًا)؛ فُحص النشر على ${w.base}`);
