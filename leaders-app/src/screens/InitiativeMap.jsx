@@ -116,11 +116,9 @@ function ClosingGroup({ items, current, busy, onOpen }) {
 
 // summary: الملخص التنفيذي فصلًا على خط المشارك ({ state: 'done' | 'empty' | 'locked' })، يفتحه onOpen('summary'). خط الخبير بلا هذا
 // action: الإجراء الرئيس اللاصق على الهاتف (صفحة الوثيقة وحدها)، بجوار شريط الفصول في رأس الشاشة
-export function Spine({ sections, checks = [], card = null, status = 'draft', sponsor = false, current = null, busy = false, onOpen, onHandbook = null, onExample = null, levels = null, scope = null, expert = false, fresh = [], lensLine = null, checkMap = CHECK_CHAPTERS, summary = null, action = null }) {
+export function Spine({ sections, checks = [], card = null, status = 'draft', sponsor = false, current = null, busy = false, onOpen, onHandbook = null, expert = false, fresh = [], lensLine = null, checkMap = CHECK_CHAPTERS, summary = null, action = null }) {
   const [sheet, setSheet] = useState(false);
   const sum = spineSummary(sections);
-  const cur = current ? sections.find((x) => x.id === current) || null : null;
-  const curBook = cur ? bookRef(cur, levels, scope) : null;
   const pct = sum.total ? Math.round((sum.done / sum.total) * 100) : 0;
   // طلب تعديل بفصول محددة: «التالي» من الفصول المفتوحة وحدها، وما خارجها يُقرأ ويُوسم مقفلًا
   const next = continueOf(sections);
@@ -189,13 +187,7 @@ export function Spine({ sections, checks = [], card = null, status = 'draft', sp
       </div>
       <ol className="sp-list">{rows}</ol>
       <div className="im-legend small muted">{STATE_ORDER.map((k) => <span key={k}><i className={`sp-dot ${k}`} />{STATE_AR[k]}</span>)}</div>
-      {/* إحالة الفصل بمستوى المشارك، وحيث لا قسم في كتابه يكفي الفصل يُعرض المثال المحلول بدل باب لا يجيب */}
-      {onHandbook && cur && curBook && (
-        <button type="button" className="btn ghost sm" data-book-ref={curBook.section_id} onClick={() => onHandbook(curBook)}>اقرأ في الكتاب: {curBook.look_for}</button>
-      )}
-      {cur && !curBook && onExample && (
-        <button type="button" className="btn ghost sm" data-book-ref="example" onClick={() => onExample(cur)}>أرني مثالًا محلولًا لهذا الفصل</button>
-      )}
+      {/* إحالة الفصل إلى الكتاب انتقلت إلى رأس الفصل نفسه (Capstone.jsx chapterBookNode، المرحلة 1ب)، فتُرى على الهاتف دون فتح لوحة الفصول */}
     </>
   );
   // سطر واحد على الهاتف: موضع الفصل وزر الفصول، والسطر الطويل في اللوحة نفسها. الموضع والعدّ من نموذج التقدم الواحد (doc-summary.js)

@@ -128,6 +128,8 @@ function render(canvas, chapter, watermark, cssWidth, meta, logo) {
     quote: { size: 18 * k, weight: 400, lh: 34 * k, before: 22, after: 18, color: COLORS.quote, family: DISPLAY },
   };
   const firstP = blocks.findIndex((b) => b.type === 'p');
+  // مواضع العناوين في الصفحة (بكسل CSS من رأس اللوحة): بها تهبط الإحالة على القسم نفسه لا على رأس الباب
+  const heads = [];
 
   const pass = (draw) => {
     ctx.direction = 'rtl';
@@ -176,6 +178,7 @@ function render(canvas, chapter, watermark, cssWidth, meta, logo) {
       const { lines, font } = layoutLines(ctx, tokens(b.text), w, s.size, s.weight, s.family);
       y += s.before;
       const top = y;
+      if (!draw && (b.type === 'h2' || b.type === 'h3')) heads.push({ text: String(b.text || '').replace(/\*\*/g, '').trim(), top });
       if (b.type === 'h2' && draw) {
         ctx.save(); ctx.translate(right - 4, y + s.lh - 9); ctx.rotate(Math.PI / 4); ctx.fillStyle = COLORS.gold; ctx.fillRect(-4, -4, 8, 8); ctx.restore();
       }
@@ -263,6 +266,20 @@ function render(canvas, chapter, watermark, cssWidth, meta, logo) {
     for (let x = -cssWidth; x < cssWidth * 2; x += 380) ctx.fillText(stamp, x + ((y / 150) % 2) * 190, y);
   }
   ctx.restore();
+  return heads;
+}
+
+/**
+ * موضع القسم المطلوب في الصفحة، أو null. المفتاح عنوان القسم كما في سجل الهويات، وقد يحمل وسم المستوى أو رقم التكرار
+ * («تركيزك في هذا الإطار · للتأسيسي فقط»، «… (2)») فيُطابق أصله إن لم يطابق بنصه
+ * @param {{ text: string, top: number }[]} heads @param {string | null | undefined} key
+ */
+export function sectionTop(heads, key) {
+  const k = String(key || '').trim();
+  if (!k) return null;
+  const base = k.replace(/\s+\(\d+\)$/, '').replace(/\s+·\s+.*$/, '').trim();
+  const hit = heads.find((h) => h.text === k) || heads.find((h) => h.text === base);
+  return hit ? hit.top : null;
 }
 
 const COVER = 'cover';   // الغلاف أول صفحة في القارئ، ويُفتح أولًا لمن لم يقرأ بعد
@@ -459,6 +476,10 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
   const [reading, setReading] = useState(null);
   const [attempt, setAttempt] = useState(0);   // «حاول مرة أخرى» بعد فشل تحميل باب: يعيد الطلب ولو لم يتغير الباب
   const [seek, setSeek] = useState(null);       // الإحالة الواردة من وثيقة المبادرة، ومعها هل الباب في كتاب المشارك
+  const seekRef = useRef(null);                 // الإحالة نفسها للرسم: الهبوط على قسمها بعد رسم الباب
+  seekRef.current = seek;
+  const [mark, setMark] = useState(null);       // علامة القسم المحال إليه في الصفحة: موضعها، وتختفي بعد قليل
+  useEffect(() => { setMark(null); }, [current]);
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   // التمرير إلى رأس الباب بعد رسمه لا قبله: اللوحة تكبر عند الرسم (بعد تحميل الخطوط)، والتمرير قبله كان ينتهي
@@ -527,13 +548,22 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
     const list = toc?.chapters || [];
     const i = list.findIndex((c) => c.id === data.chapter.id);
     const inPart = list.filter((x) => x.dimension === data.chapter.dimension).findIndex((x) => x.id === data.chapter.id) + 1;
-    render(canvasRef.current, data.chapter, data.watermark, Math.min(wrapRef.current.clientWidth, 820), {
+    const heads = render(canvasRef.current, data.chapter, data.watermark, Math.min(wrapRef.current.clientWidth, 820), {
       name: toc?.name || me.participant.full_name, part: `${PART[data.chapter.dimension]} · ${dimOf(data.chapter.dimension).title}`,
       partEn: PART_EN[data.chapter.dimension], no: pad(inPart || 1), word: WORDS[(inPart || 1) - 1] || String(inPart), folio: `${i + 1} / ${list.length}`,
     }, logo);
     if (scrollFor.current === data.chapter.id) {
       scrollFor.current = null;
-      canvasRef.current?.closest('.book-page')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // الإحالة إلى قسم بعينه تهبط عليه وتعلّمه (تصور تنضيج الكتاب v3، المرحلة 1ب)، وإلا فرأس الباب كما كان
+      const top = seekRef.current?.found && seekRef.current.title === data.chapter.title ? sectionTop(heads || [], seekRef.current.look_for) : null;
+      if (top != null && canvasRef.current) {
+        const y = canvasRef.current.getBoundingClientRect().top + window.scrollY + top - 96;
+        window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+        setMark({ top, at: Date.now() });
+      } else {
+        setMark(null);
+        canvasRef.current?.closest('.book-page')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     }
   }, [data, toc, me]);
 
@@ -717,6 +747,7 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
               {/* اللوحة صورة لا يقرؤها قارئ الشاشة؛ وصفها يدله على النسخة الشخصية القائمة (نص مسجل بعلامة مائية)، ولا نص للباب في DOM
                   حتى يحسم المالك القرار 9 (وضع قراءة نصي بطلب مسجل، ux-05) */}
               <canvas ref={canvasRef} role="img" aria-label={data?.chapter.title || 'صفحة الكتاب'} aria-describedby="hb-text-note" />
+              {mark && <span key={mark.at} className="hb-seek-mark" style={{ top: `${mark.top}px` }} data-seek-mark aria-hidden="true" />}
               <p id="hb-text-note" className="sr-only">صفحة الباب مرسومة صورةً لا يقرؤها قارئ الشاشة. لقراءة نصه افتح «نسخة PDF شخصية» أعلى الكتاب، ففيها أبوابك كلها نصًا في نافذة جديدة.</p>
               {shield && <div className="hb-cover">عد إلى الصفحة لمتابعة القراءة</div>}
             </div>
