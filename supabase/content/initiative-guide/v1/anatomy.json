@@ -5,7 +5,8 @@
     "approved_by_owner": "2026-11-15",
     "expert_review": null,
     "reference": "docs/content/2026-11-15-مرجع-معنى-المبادرة-وخريطة-الوثيقة-v1.md (يُولَّد من هذا الملف: node scripts/content/anatomy-doc.mjs)",
-    "note": "مصدر واحد لمعنى المبادرة وخريطة فصولها ومسرد مصطلحاتها وإحالاتها إلى الكتاب. يقرؤه تطبيق المشارك وقالب الوثيقة، ويُولَّد منه مرجع الخبير."
+    "note": "مصدر واحد لمعنى المبادرة وخريطة فصولها ومسرد مصطلحاتها وإحالاتها إلى الكتاب. يقرؤه تطبيق المشارك وقالب الوثيقة، ويُولَّد منه مرجع الخبير.",
+    "handbook_refs": "الإحالة إلى الكتاب بحسب مستوى المشارك في إطار الفصل (levels). null: لا قسم في الكتاب يكفي هذا الفصل في هذا المستوى بعد، فيُعرض المثال المحلول بدل باب لا يجيب. وكل هوية يجب أن تظهر لذلك المستوى (اختبار التركيبات الـ27). التصور: docs/content/2026-12-11-تحليل-تغطية-الكتاب-لوثيقة-المبادرة-وتصور-تنضيجه-v3.md (اعتمده المالك 2026-12-11)"
   },
   "meaning": {
     "title": "ما المبادرة؟",
@@ -58,7 +59,11 @@
     ],
     "components": "كل مبادرة تجيب عن خمسة أسئلة يطرحها صاحب القرار قبل أن يموّل: لماذا هي؟ وهل هي أفضل حل؟ وهل يمكن شراء ما تحتاجه؟ وهل تكفيها الموازنة؟ وهل يمكن تنفيذها وقياسها؟ وفصول وثيقتك تجيب عن هذه الأسئلة، ومنها يُولَّد الميثاق ومسوّغات المبادرة.",
     "handbook": {
-      "section_id": "M-CH5-01"
+      "levels": {
+        "beginner": null,
+        "intermediate": "M-CH5-01",
+        "advanced": "M-CH5-01"
+      }
     },
     "owner_rule": "المبادرة ملك قائدها، والجهة سياق مساعد: تستضيفها أو تموّلها أو تستفيد منها، ولا يُفترض وجودها."
   },
@@ -135,7 +140,11 @@
         "closure"
       ],
       "handbook": {
-        "section_id": "M-CH3-03"
+        "levels": {
+          "beginner": null,
+          "intermediate": null,
+          "advanced": null
+        }
       }
     },
     "options-analysis": {
@@ -144,7 +153,11 @@
         "case"
       ],
       "handbook": {
-        "section_id": "M-CH3-02"
+        "levels": {
+          "beginner": null,
+          "intermediate": null,
+          "advanced": null
+        }
       }
     },
     "theory-of-change": {
@@ -153,7 +166,11 @@
         "case"
       ],
       "handbook": {
-        "section_id": "M-CH2-03"
+        "levels": {
+          "beginner": "I-CH2-01",
+          "intermediate": "I-LABS-03",
+          "advanced": "I-LABS-03"
+        }
       }
     },
     "portfolio-review": {
@@ -162,7 +179,11 @@
         "case"
       ],
       "handbook": {
-        "section_id": "M-CH5-03"
+        "levels": {
+          "beginner": null,
+          "intermediate": null,
+          "advanced": "M-CH5-03"
+        }
       }
     },
     "benefits-register": {
@@ -173,7 +194,11 @@
         "closure"
       ],
       "handbook": {
-        "section_id": "I-CH4-03"
+        "levels": {
+          "beginner": "I-CH4-03",
+          "intermediate": "I-CH4-03",
+          "advanced": "I-CH4-03"
+        }
       }
     },
     "evidence-plan": {
@@ -183,7 +208,11 @@
         "launch"
       ],
       "handbook": {
-        "section_id": "I-CH4-07"
+        "levels": {
+          "beginner": "I-CH4-03",
+          "intermediate": "I-CH2-03",
+          "advanced": "I-CH4-07"
+        }
       }
     },
     "wbs": {
@@ -192,7 +221,11 @@
         "case"
       ],
       "handbook": {
-        "section_id": "M-CH4-05"
+        "levels": {
+          "beginner": null,
+          "intermediate": null,
+          "advanced": null
+        }
       }
     },
     "milestone-register": {
@@ -203,7 +236,11 @@
         "closure"
       ],
       "handbook": {
-        "section_id": "M-CH4-03"
+        "levels": {
+          "beginner": "M-CH4-01",
+          "intermediate": "M-CH4-01",
+          "advanced": "M-CH4-01"
+        }
       }
     },
     "schedule": {
@@ -213,7 +250,11 @@
         "launch"
       ],
       "handbook": {
-        "section_id": "M-CH4-05"
+        "levels": {
+          "beginner": "M-CH4-05",
+          "intermediate": "M-CH4-05",
+          "advanced": "M-CH4-05"
+        }
       }
     },
     "cost-plan": {
@@ -223,7 +264,11 @@
         "case"
       ],
       "handbook": {
-        "section_id": "M-CH4-06"
+        "levels": {
+          "beginner": null,
+          "intermediate": null,
+          "advanced": null
+        }
       }
     },
     "procurement": {
@@ -232,14 +277,22 @@
         "case"
       ],
       "handbook": {
-        "section_id": "M-CH2-05"
+        "levels": {
+          "beginner": null,
+          "intermediate": null,
+          "advanced": null
+        }
       }
     },
     "stakeholder-map": {
       "why": "من يؤثر في المبادرة ومن تؤثر فيه، وكيف تتعامل مع كل منهم.",
       "feeds": [],
       "handbook": {
-        "section_id": "L-CH4-06"
+        "levels": {
+          "beginner": "L-LABS-02",
+          "intermediate": "L-CH5-02",
+          "advanced": "L-CH5-02"
+        }
       }
     },
     "governance": {
@@ -248,7 +301,11 @@
         "case"
       ],
       "handbook": {
-        "section_id": "L-CH4-08"
+        "levels": {
+          "beginner": null,
+          "intermediate": "L-CH4-08",
+          "advanced": "L-CH4-08"
+        }
       }
     },
     "raid": {
@@ -259,14 +316,22 @@
         "launch"
       ],
       "handbook": {
-        "section_id": "M-CH4-05"
+        "levels": {
+          "beginner": "M-CH4-05",
+          "intermediate": "M-CH4-05",
+          "advanced": "M-CH4-05"
+        }
       }
     },
     "stage-gate": {
       "why": "ورقة القرار عند البوابة: هل ما زال مبرر المبادرة قائمًا، ونستمر أم نعدّل أم نوقف؟",
       "feeds": [],
       "handbook": {
-        "section_id": "M-CH3-02"
+        "levels": {
+          "beginner": null,
+          "intermediate": "M-LABS-03",
+          "advanced": "M-LABS-03"
+        }
       }
     },
     "change-sustain": {
@@ -275,7 +340,11 @@
         "closure"
       ],
       "handbook": {
-        "section_id": "L-CH3-02"
+        "levels": {
+          "beginner": "L-CH3-02",
+          "intermediate": "L-CH3-02",
+          "advanced": "L-CH3-02"
+        }
       }
     },
     "impact-report": {
@@ -284,7 +353,11 @@
         "closure"
       ],
       "handbook": {
-        "section_id": "I-CH3-01"
+        "levels": {
+          "beginner": "I-CH2-03",
+          "intermediate": "I-CH2-03",
+          "advanced": "I-LABS-04"
+        }
       }
     },
     "transformation-story": {
@@ -293,14 +366,22 @@
         "closure"
       ],
       "handbook": {
-        "section_id": "L-CH2-04"
+        "levels": {
+          "beginner": null,
+          "intermediate": null,
+          "advanced": null
+        }
       }
     },
     "development-plan": {
       "why": "الجدارات التي تطورها بسلوك أسبوعي ومؤشر تقدم.",
       "feeds": [],
       "handbook": {
-        "section_id": "L-CH4-03"
+        "levels": {
+          "beginner": null,
+          "intermediate": "L-LABS-03",
+          "advanced": "L-LABS-03"
+        }
       }
     },
     "value-for-money": {
@@ -309,7 +390,11 @@
         "case"
       ],
       "handbook": {
-        "section_id": "M-CH3-02"
+        "levels": {
+          "beginner": null,
+          "intermediate": null,
+          "advanced": null
+        }
       }
     }
   },

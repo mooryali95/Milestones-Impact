@@ -1,0 +1,11 @@
+{
+  "about": "مستوى كل باب (min_level) كما في الإنتاج: أدنى مستوى في إطاره يرى الباب. الأبواب غير المذكورة تأسيسية. المصدر: إنشاء الأبواب في server/leaders-002-assessment.sql، ولا ترحيل في المستودع يغيّر مستوى باب بعده. يُصالَح مع الإنتاج بـ scripts/content/export-live.mjs. هذا الملف للقراءة: يقرؤه sections.mjs ليعرف أي قسم يراه أي مستوى، ولا يكتب مستوى الباب في القاعدة.",
+  "levels": {
+    "milestone/ch5": "intermediate",
+    "milestone/ch6": "advanced",
+    "impact/ch5": "intermediate",
+    "impact/ch6": "advanced",
+    "leadership/ch5": "intermediate",
+    "leadership/ch6": "advanced"
+  }
+}

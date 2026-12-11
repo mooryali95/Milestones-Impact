@@ -65,6 +65,15 @@ export function lensLine(sections) {
   return `فصول كل إطار بعمق مستواك فيه: ${ds.map((x) => `${x.short} ${levelOf(by[x.key]).title}`).join('، ')}. لذلك يأتي بعضها مجمّعًا في وحدات وبعضها فصلًا فصلًا.`;
 }
 
+// مستوى المشارك في كل إطار لإحالة الكتاب: من بيان المسار، وإلا من مستوى إطار كل فصل كما يرسله الخادم (sections[].level)
+export function bookLevels(d) {
+  const m = manifestOf(d).levels;
+  if (m) return m;
+  const by = {};
+  for (const s of d?.sections || []) if (s.level && s.dimension) by[s.dimension] = s.level;
+  return Object.keys(by).length ? by : null;
+}
+
 // بيان المسار الواحد (track-manifest.js): الكثافة لا تُحسب من المستويات هنا. بلا مسار بعد: كثافة المتوسط
 const manifestOf = (r) => trackManifest(r?.track_key, r?.profile?.dimension);
 
@@ -298,6 +307,11 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
   // كل مخرج من الفصل (رابط الرجوع، وخط الوثيقة) يمر بحفظه الصريح كالسابق والتالي: ينتظره ثم ينتقل ويعيد التحميل بعده،
   // وفشله يبقي الفصل مفتوحًا وخطأ الحفظ ظاهرًا، فلا يضيع ما كُتب ولا تُعرض الوثيقة بحال قديمة
   const leaveThen = async (to) => { if ((await leaveOpen()) !== false) to(); };
+  // إحالة الفصل إلى الكتاب بمستوى المشارك ونطاقه (تصور تنضيج الكتاب v3، المرحلة 1أ): حيث لا قسم في كتابه يكفي الفصل
+  // يُعرض المثال المحلول الأقرب لقطاعه، ما لم يحجبه المالك أو كثافة الصفحة (كمثال بطاقة التعثر)
+  const bookEx = d?.success && manifestOf(d).density.examples !== 'adjacent' && d.examples?.doc !== false
+    ? examplesFor(me?.participant?.sector, d.examples?.sectors ?? null, d.examples?.context ?? null)[0] || null : null;
+  const bookProps = d?.success ? { levels: bookLevels(d), scope: d.scope || null, onExample: bookEx ? () => openCapstoneDoc(exampleDoc(bookEx)) : null } : {};
   // حالة الملخص على الخط: مكتوب أو لم يبدأ، ومقفل خارج طلب التعديل
   const summaryNode = d?.success ? { state: summaryLocked ? 'locked' : d.capstone.summary ? 'done' : 'empty' } : null;
   if (open === 'summary' && d?.success) {
@@ -307,7 +321,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         <SummaryChapter key="summary" initial={summary} editable={st === 'draft' || st === 'returned'} locked={summaryLocked} leaveRef={leaveRef}
           hint={manifestOf(d).density.summary === 'auto' && !d.capstone.summary ? 'اقترحناه لك من بطاقة مبادرتك. عدّله إن شئت، ويُحفظ تلقائيًا أثناء الكتابة.' : 'رسالتك إلى صاحب القرار في فقرة أو فقرتين: المشكلة، والحل، والقيمة، وما تطلبه.'}
           onBack={() => leaveThen(backFromChapter)}
-          nav={<Spine sections={d.sections} checks={shownChecks} card={d.card} status={st} sponsor={sponsorStepOn(d)} current="summary" fresh={fresh} summary={summaryNode} onOpen={(x) => leaveThen(() => go(x))} onHandbook={onHandbook} />} />
+          nav={<Spine sections={d.sections} checks={shownChecks} card={d.card} status={st} sponsor={sponsorStepOn(d)} current="summary" fresh={fresh} summary={summaryNode} onOpen={(x) => leaveThen(() => go(x))} onHandbook={onHandbook} {...bookProps} />} />
       </div>
     );
   }
@@ -317,7 +331,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       <div className="page">
         <AssistantContext.Provider value={assistant}>
         <ModelView key={open} id={open} name={me.participant.full_name} owner={me.participant.id} backLabel="وثيقة مبادرتك" onBack={() => leaveThen(backFromChapter)} onPoints={() => {}}
-          nav={d?.success ? <Spine sections={d.sections} checks={shownChecks} card={d.card} status={d.capstone.status} sponsor={sponsorStepOn(d)} current={open} fresh={fresh} summary={summaryNode} onOpen={(x) => leaveThen(() => go(x))} onHandbook={onHandbook} /> : null}
+          nav={d?.success ? <Spine sections={d.sections} checks={shownChecks} card={d.card} status={d.capstone.status} sponsor={sponsorStepOn(d)} current={open} fresh={fresh} summary={summaryNode} onOpen={(x) => leaveThen(() => go(x))} onHandbook={onHandbook} {...bookProps} /> : null}
           chapter={d?.success ? { ...chapterCtx(open), compactNav: <ChapterNav compact sections={d.sections} current={open} done={chapterState(cur) === 'done'} onBeforeLeave={leaveOpen} onGo={go} onBack={backFromChapter} /> } : null} leaveRef={leaveRef} />
         {/* السابق والتالي بترتيب الفصول، أيًا كانت حال التقديم. الانتقال ينتظر حفظ الفصل صريحًا، وفشله يبقيه مكانه */}
         {d?.success && <ChapterNav sections={d.sections} current={open} done={chapterState(cur) === 'done'} onBeforeLeave={leaveOpen} onGo={go} onBack={backFromChapter} />}
@@ -648,7 +662,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         : <div className="alert info cp-alert">قيّم {doerAr(c.review?.by)} وثيقتك، وأُرسل طلب التأييد إلى راعيها{c.sponsor?.name ? ` ${c.sponsor.name}` : ''}. تُعتمد حين يؤيدها.</div>)}
 
       {/* ما المبادرة؟ مفتوحة لمن لم يسمّ مبادرته بعد، ومطوية بعدها (anatomy.json). بعد التقديم تنتقل مطوية إلى المراجع أسفل الصفحة */}
-      {editable && <Meaning scope={d.scope} open={!d.initiative} onHandbook={onHandbook} />}
+      {editable && <Meaning scope={d.scope} open={!d.initiative} onHandbook={onHandbook} levels={bookLevels(d)} />}
 
       {/* اكتشاف المبادرة (4ج): قبل البطاقة وحدها، حين لا اسم للمبادرة ولم تُسلَّم البطاقة بعد. ناتجه مسودة البطاقة نفسها */}
       {(() => {
@@ -671,7 +685,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
         </div>
       )}
       <div className="cp-live">
-        <Spine sections={d.sections} checks={shownChecks} card={d.card} status={c.status} sponsor={hasSponsor} fresh={fresh} summary={summaryNode} action={stickyAct} onOpen={openSection} onHandbook={onHandbook} />
+        <Spine sections={d.sections} checks={shownChecks} card={d.card} status={c.status} sponsor={hasSponsor} fresh={fresh} summary={summaryNode} action={stickyAct} onOpen={openSection} onHandbook={onHandbook} {...bookProps} />
 
         <aside className="cp-side cp-live-main">
           {/* «ما بقي على وثيقتك» (المرحلة 2): القائمة الواحدة، ورأسها سبب المنع من الخادم أو «جاهزة للتقديم» */}
@@ -807,7 +821,7 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
             ))}</div>
           </details>
           {/* بعد التقديم: «ما المبادرة؟» مرجع مطوي هنا، لا بطاقة في أعلى الصفحة */}
-          {!editable && <Meaning scope={d.scope} open={false} onHandbook={onHandbook} />}
+          {!editable && <Meaning scope={d.scope} open={false} onHandbook={onHandbook} levels={bookLevels(d)} />}
         </aside>
       </div>
       <p className="row"><button className="link small" onClick={onBack}>→ رحلتي</button></p>

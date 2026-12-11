@@ -21,3 +21,38 @@ export function handbookRef(h) {
   const s = BY_ID[h.section_id];
   return s && !s.retired ? { section_id: s.id, dimension: s.dim, chapter_key: s.chapter, look_for: s.key } : null;
 }
+
+// ════════════════════════════════════════════════════════════════
+// الإحالة بحسب المستوى (تصور تنضيج الكتاب v3، المرحلة 1أ، اعتمده المالك 2026-12-11)
+// ════════════════════════════════════════════════════════════════
+// الكتاب يُرشَّح بمستوى المشارك في إطار الباب ونطاقه (filterHandbookMd)، فقسم محال إليه قد يغيب عن نسخته. الوحدة المولّدة تحمل
+// لكل قسم من يراه (seen وscope)، فلا تُعرض إحالة إلى قسم غائب أبدًا.
+const LEVELS = ['beginner', 'intermediate', 'advanced'];
+const SCOPE_RANK = { project: 0, program: 1, portfolio: 2 };
+
+/**
+ * هل القسم ظاهر في نسخة المشارك من الكتاب؟
+ * @param {string} id @param {Record<string, string> | null | undefined} levels مستوى المشارك في كل إطار @param {string | null} [scope]
+ */
+export function sectionVisible(id, levels, scope = null) {
+  const s = BY_ID[id];
+  if (!s || s.retired) return false;
+  const lv = levels?.[s.dim];
+  if (!LEVELS.includes(lv)) return false;
+  if (s.seen && !s.seen.includes(lv)) return false;
+  if (s.scope && (SCOPE_RANK[scope] ?? 0) < SCOPE_RANK[s.scope]) return false;
+  return true;
+}
+
+/**
+ * إحالة فصل في وثيقة المبادرة بحسب المستوى. h إما { section_id } (هوية واحدة لكل المستويات) أو { levels: { beginner, intermediate, advanced } }
+ * يُقرأ منها بمستوى المشارك في إطار الفصل (level). يعيد الإحالة بصيغة القارئ إن كان القسم ظاهرًا في نسخته، وإلا null
+ * (والواجهة تعرض حينها المثال المحلول بدل باب يُطلب فيه قسم غائب أو لا يكفي)
+ * @param {{ section_id?: string, levels?: Record<string, string | null> } | null | undefined} h
+ * @param {string | null | undefined} level مستوى المشارك في إطار الفصل
+ * @param {Record<string, string> | null | undefined} levels مستوى المشارك في كل إطار @param {string | null} [scope]
+ */
+export function handbookRefFor(h, level, levels, scope = null) {
+  const id = h?.section_id || h?.levels?.[level] || null;
+  return id && sectionVisible(id, levels, scope) ? handbookRef({ section_id: id }) : null;
+}
