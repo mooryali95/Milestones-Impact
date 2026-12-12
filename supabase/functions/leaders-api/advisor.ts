@@ -12,7 +12,8 @@ import { NOT_DECIDER_AR } from './labels.js';
 import { fallbackAdvisorId, fallbackExpert } from './fallback-advisor.ts';
 import { missingColumn } from './missing-column.ts';
 import { isCounted, listed } from './counting.ts';
-import { isGateModel, READ_CAP, withGates } from './model-review.js';
+import { isGateModel, READ_CAP } from './model-review.js';
+import { lateCutoff, mergeQueuePage, QUEUE_SLA, queueOrder, XP_QUEUE_FETCH, XP_QUEUE_MAX_OFFSET } from './queue-order.js';
 import { CHARTER_KEY } from './capstone.js';
 
 type Body = Record<string, any>;
@@ -229,80 +230,173 @@ async function groupScoped(expertId: string, cohortIds: string[], myCohorts: str
   return advisedParticipantIds(expertId, cohortIds, links.map((l: any) => ({ participant_id: l.participant_id, advisor_expert_id: groups.get(l.group_id) || null })), approved);
 }
 
-export async function reviews(e: any) {
+// قائمة «راجع» في بوابة الخبير (تصور لوحة الخبير، المرحلة 3: الخادم):
+// 1. سقفان منفصلان: طابور القرارات (بطاقة المبادرة ووثيقتها) صفحات بترتيب الطابور وعدد إجمالي دقيق لكل نوع (gates_total،
+//    capstones_total)، وما للقراءة بسقفه READ_CAP وحده (read_total). البطاقة المنتظرة لا تسقط تحت سقف القراءة أبدًا: إما في
+//    الصفحة المحمّلة، أو بعدها بعدد صادق يُطلب بـ«اعرض المزيد» (offset).
+// 2. الترتيب order: late (الافتراضي) أو due أو oldest، بالمقارن نفسه في الواجهة (queue-order.js)، والصفحة offset/limit.
+// 3. دفعة كل مشارك في الصفحة (cohort_id، وcohorts بأسمائها) للتجميع والتصفية، وis_test في كل صف: حساب الاختبار يُعرض بشارته
+//    ولا يُعدّ، وكل عدد يُرجَع بأصله (total) وبما يُعدّ (counted) فيتفق رأس القسم وسطر القطع.
+// 4. ما أسنده الفريق لنفسه (review_owner = team، cardAction) يخرج داخل الاستعلام نفسه قبل السقف والعدّ، لا بعدهما.
+// 5. الوثائق جزء من صفحات الطابور بعددها الدقيق، فلا قطع صامت عند المئتين.
+// 7. قائمة خفيفة: بلا answers ولا learning_models.fields؛ تُجلب عند فتح التسليم وحده (reviewItem، xp.review-item).
+// part = 'queue': صفحة الطابور وأعداده وحدها (لـ«اعرض المزيد» وتغيير الترتيب)، بلا القراءة ولا الفريق.
+export const REVIEW_LIST_SEL = 'id, status, submitted_at, reviewed_at, reviewed_by, rating, feedback_ar, participant_id, participants(full_name, organization_name, is_test), learning_models(key, title_ar, capstone_sort)';
+const REVIEW_CAP_SEL = 'participant_id, status, submitted_at, revisions, participants(full_name, organization_name, is_test)';
+const REVIEWS_BUSY = 'تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل';
+// حد صفوف الرد الواحد في PostgREST (max_rows في supabase/config.toml)
+const PG_MAX_ROWS = 1000;
+const intIn = (v: unknown, lo: number, hi: number, dflt: number) => { const n = Math.floor(Number(v)); return v == null || v === '' || !Number.isFinite(n) ? dflt : Math.min(hi, Math.max(lo, n)); };
+
+export async function reviews(e: any, b: Body = {}) {
   // خدمة الرحلة وحدها: الإسناد القديم في cohorts لا يفتح تسليمات المشاركين لمن رُفعت عنه
   if (!journeyApproved(e)) return { success: true, items: [], advisor: false };
   const ids = await myParticipantIds(e.id);
   // عضو فريق بلا مشاركين يقرّر لهم: «للاطلاع» وحده
   if (!ids.length) return { success: true, items: [], advisor: false, ...(await toReadCount(e, [])) };
+  const order = queueOrder(b?.order);
+  const offset = intIn(b?.offset, 0, XP_QUEUE_MAX_OFFSET, 0);
+  const limit = intIn(b?.limit, 1, XP_QUEUE_FETCH, XP_QUEUE_FETCH);
+  const queueOnly = b?.part === 'queue';
   // للاطلاع وللقرار بالتوازي مع قراءات الطابور، لا بعدها (لا يرمي: تعذّره null)
-  const team = toReadCount(e, ids);
-  // كان الاستعلام يطلب learning_models.rubric، وهو عمود لا وجود له، فيفشل ويُبتلع خطؤه وتظهر القائمة فارغة دائمًا:
-  // المستشار لا يرى ما ينتظر تقييمه. المعيار من labels.js (RUBRIC_SCALE) لا من القاعدة. وخطأ القراءة يُقال ولا يُبتلع.
-  // H12/NEW-2: كان سقف المئتين صامتًا ويشمل المقروء والمعاد، فيُنقص ما ينتظر القراءة دون أن يُقال. الآن المنتظر وحده
-  // (submitted) بعدد إجمالي دقيق، و«آخر ما قُرئ» قراءة مستقلة صغيرة؛ وإن قُطعت القائمة قالت الواجهة «يظهر X من N» (readCapAr)
-  const sel = 'id, status, submitted_at, reviewed_at, reviewed_by, rating, feedback_ar, answers, participant_id, participants(full_name, organization_name, is_test), learning_models(key, title_ar, fields, capstone_sort)';
-  // القراءات المستقلة معًا لا واحدة بعد أخرى (أداء لوحة الخبير)، وكلها تعتمد على ids وحدها. الخطأ نفسه أيًا فشل
-  const busy = () => new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
-  // بطاقة المبادرة بوابة توقف المشارك حتى تُعتمد، فلا تشارك مواد القراءة سقفها: كانت تُجلب في الطابور نفسه بالأقدم أولًا
-  // وسقف READ_CAP، فإذا زاد المسلَّم على السقف سقطت أحدث البطاقات من القائمة صامتة (ملاحظة المالك 2026-12-11، البند 1).
-  // تبدأ مع القراءات أدناه لا بعدها، وتُنتظر بعدها
-  const gatesP = gateCards(ids, sel);
-  const [pend, recent, caps, flagsR, teamIds, fbId] = await Promise.all([
-    db.from('model_submissions').select(sel, { count: 'exact' })
-      .in('participant_id', ids).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(READ_CAP),
-    db.from('model_submissions').select(sel)
-      .in('participant_id', ids).in('status', ['reviewed', 'returned']).order('reviewed_at', { ascending: false, nullsFirst: false }).limit(8),
-    // وثيقة المبادرة المسلّمة بوابة في «للقراءة» (R2، القسم 11): كانت خارج الطابور، فلا تصل المستشار إلا ببريد قد يسقط
-    db.from('capstones').select('participant_id, status, submitted_at, revisions, participants(full_name, organization_name, is_test)', { count: 'exact' })
-      .in('participant_id', ids).eq('status', 'submitted').order('submitted_at', { ascending: true }).limit(READ_CAP),
-    // الأقدم تسليمًا أولًا فيبقى الأطول انتظارًا تحت السقف. والعددان من الأرقام (isCounted، C4): حساب الاختبار يُعرض ولا يُعدّ،
-    // فيطابق «للقراءة» بندي model وcapstone في صندوق الخبير (expertQueue)
+  const team = queueOnly ? null : toReadCount(e, ids);
+  const busy = () => new Fail(REVIEWS_BUSY, 503, 'busy');
+  const now = Date.now();
+  // معرّفات نموذج البطاقة، ووسم الاختبار لمشاركيه (isCounted، C4)، والمشرف العام، معًا
+  const [gm, flagsR, fbId] = await Promise.all([
+    db.from('learning_models').select('id').eq('key', CHARTER_KEY),
     listed(db.from('participants').select('id, is_test').in('id', ids)),
-    // ما أسنده الفريق إليه (review_owner = team، cardAction) خرج من قائمة المستشار. قراءة مستقلة: غياب العمود قبل الترحيل لا إسناد
-    teamOwnedIds(ids),
     fallbackAdvisorId(),
   ]);
-  const gates = await gatesP;
-  if (pend.error || gates.error || recent.error || caps.error || (flagsR as any).error) throw busy();
-  // المنتظر = ما تحت السقف وكل البطاقات المنتظرة، بلا تكرار. العدد الإجمالي من استعلام الطابور (يشمل البطاقات) كما كان
-  (pend as any).data = withGates(pend.data || [], gates.data || []);
-  const flags = (flagsR as any).data;
-  const testIds = new Set((flags || []).filter((p: any) => !isCounted(p)).map((p: any) => p.id));
-  const cnt = async (table: string, n: number | null) => {
-    if (!testIds.size) return n;
-    const { count, error } = await db.from(table).select('participant_id', { count: 'exact', head: true }).in('participant_id', [...testIds]).eq('status', 'submitted');
-    if (error) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
-    return n == null ? null : Math.max(0, n - (count || 0));
-  };
-  let [pendCounted, capsCounted] = await Promise.all([cnt('model_submissions', pend.count), cnt('capstones', caps.count)]);
-  const pendMine = (pend.data || []).filter((x: any) => !teamIds.has(x.id));
-  const dropped = (pend.data || []).length - pendMine.length;
-  if (dropped) { pend.count = pend.count == null ? null : Math.max(0, pend.count - dropped); pendCounted = pendCounted == null ? null : Math.max(0, pendCounted - dropped); }
+  if (gm.error || (flagsR as any).error) throw busy();
+  const mids = ((gm.data || []) as any[]).map((x) => x.id);
+  const testIds = (((flagsR as any).data || []) as any[]).filter((p) => !isCounted(p)).map((p) => p.id);
+  const q = await reviewReads({ ids, mids, testIds, order, offset, limit, now, queueOnly }, true).catch((err) => { throw err instanceof Fail ? err : busy(); });
   // بوابة المشرف العام (م3): كل منتظر يحمل سبب إحالته إن وصله بالمستوى الثالث، ومن يحكّمه صراحة بلا وسم
   const supervisor = fbId === e.id;
-  const ref = supervisor ? await referralsFor([...new Set([...pendMine, ...(caps.data || [])].map((x: any) => x.participant_id))]) : new Map();
-  const tag = (x: any) => (ref.has(x.participant_id) ? { ...x, referred: ref.get(x.participant_id) } : x);
-  const items = [...pendMine.map(tag), ...(recent.data || [])];
-  const shown = pendMine.length;
-  const capsShown = (caps.data || []).length;
-  const { to_read, to_decide, team_items, team_finals, team_error } = await team;
-  return { success: true, advisor: true, supervisor, items, capstones: (caps.data || []).map(tag), to_read, to_decide, team_items, team_finals, ...(team_error ? { team_error } : {}),
-    pending_total: pend.count ?? shown, pending_shown: shown, capstones_total: caps.count ?? capsShown,
-    pending_counted: pendCounted ?? (pend.count ?? shown), capstones_counted: capsCounted ?? (caps.count ?? capsShown) };
+  const waiting = [...q.gates, ...q.read, ...q.docs];
+  const pids = [...new Set(waiting.map((x: any) => x.participant_id))];
+  const [ref, coh] = await Promise.all([supervisor ? referralsFor(pids) : Promise.resolve(new Map<string, string>()), cohortsOfPeople(pids)]);
+  const tag = (x: any) => ({ ...x, cohort_id: coh.of.get(x.participant_id) ?? null, ...(ref.has(x.participant_id) ? { referred: ref.get(x.participant_id) } : {}) });
+  const gates = q.gates.map(tag), docs = q.docs.map(tag);
+  const shown = q.picked;
+  const queue = {
+    queue_order: order, queue_offset: offset, queue_shown: shown, queue_total: q.gate.total + q.doc.total,
+    queue_counted: q.gate.counted + q.doc.counted, queue_next: offset + shown < q.gate.total + q.doc.total ? offset + shown : null,
+    gates_total: q.gate.total, gates_counted: q.gate.counted, gates_late: q.gate.late, gates_late_counted: q.gate.lateCounted,
+    capstones_total: q.doc.total, capstones_counted: q.doc.counted, capstones_late: q.doc.late, capstones_late_counted: q.doc.lateCounted,
+    cohorts: coh.list,
+  };
+  if (queueOnly) return { success: true, advisor: true, supervisor, part: 'queue', items: gates, capstones: docs, ...queue };
+  const read = q.read.map(tag);
+  const { to_read, to_decide, team_items, team_finals, team_error } = await team!;
+  return { success: true, advisor: true, supervisor, items: [...read, ...gates, ...q.recent], capstones: docs, to_read, to_decide, team_items, team_finals, ...(team_error ? { team_error } : {}),
+    ...queue, read_total: q.readTotal, read_shown: read.length, read_counted: q.readCounted,
+    // الأسماء القديمة لمستهلكيها (البطاقات وما للقراءة معًا)، من الأعداد نفسها
+    pending_total: q.gate.total + q.readTotal, pending_shown: gates.length + read.length, pending_counted: q.gate.counted + q.readCounted };
 }
 
-// بطاقات المبادرة المسلَّمة لمشاركين معروفين، كلها بلا سقف القراءة (أعداد البطاقات بعدد المشاركين لا بعدد التسليمات).
-// معرّفات نموذج البطاقة أولًا ثم التسليمات بها، فلا يعتمد على فلتر الجدول المضمَّن
-async function gateCards(ids: string[], sel: string): Promise<{ data: any[] | null; error: any }> {
-  const m = await db.from('learning_models').select('id').eq('key', CHARTER_KEY);
-  if (m.error) return { data: null, error: m.error };
-  const mids = (m.data || []).map((x: any) => x.id);
-  if (!mids.length) return { data: [], error: null };
-  const rows = await allFor(ids, () => db.from('model_submissions').select(sel).in('model_id', mids).eq('status', 'submitted').order('id')).then(
-    (data: any[]) => ({ data, error: null }), (error: any) => ({ data: null, error }));
-  return rows;
+type ReviewReadsIn = { ids: string[]; mids: string[]; testIds: string[]; order: string; offset: number; limit: number; now: number; queueOnly: boolean };
+// القراءات كلها معًا. owner: مرشح ما أسنده الفريق لنفسه داخل الاستعلام؛ قبل ترحيل review_owner يُعاد بلا مرشح (لا إسناد قبله)
+async function reviewReads(x: ReviewReadsIn, owner: boolean): Promise<any> {
+  const { ids, mids, testIds, now } = x;
+  const mine = (q: any) => (owner ? q.or('review_owner.is.null,review_owner.not.eq.team') : q);
+  const subs = (cols: string, opt?: any) => mine(db.from('model_submissions').select(cols, opt).in('participant_id', ids).eq('status', 'submitted'));
+  // القسم: نوع واحد ومتأخره أو غير متأخره، بالأقدم تسليمًا أولًا (queue-order.js). submitted_at يُختم مع كل تسليم
+  const bucket = (q: any, sla: number, late: boolean) => (late ? q.lte('submitted_at', lateCutoff(sla, now)) : q.gt('submitted_at', lateCutoff(sla, now)));
+  const gateQ = (cols: string, opt: any, late: boolean) => bucket(subs(cols, opt).in('model_id', mids), QUEUE_SLA.gate as number, late);
+  const docQ = (cols: string, opt: any, late: boolean) => bucket(db.from('capstones').select(cols, opt).in('participant_id', ids).eq('status', 'submitted'), QUEUE_SLA.doc as number, late);
+  const n = x.offset + x.limit;
+  const none = Promise.resolve({ data: [], count: 0, error: null });
+  const head = { count: 'exact', head: true };
+  const tests = (q: any) => q.in('participant_id', testIds);
+  // PostgREST يقطع كل رد عند max_rows (1000، config.toml) صامتًا: صفحة بعد الإزاحة 900 كانت تُقرأ من أول ألف وحدها فيسقط ما بعدها
+  // أو يُكرَّر. القسم يُقرأ بنطاقات ألفية حتى offset+limit، والعدّ من أول نطاق
+  const ranged = async (mk: () => any): Promise<any> => {
+    const out: any[] = [];
+    let count: number | null = null;
+    for (let from = 0; from < n; from += PG_MAX_ROWS) {
+      const want = Math.min(PG_MAX_ROWS, n - from);
+      const r = await mk().range(from, from + want - 1);
+      if (r.error) return r;
+      if (count == null) count = r.count ?? null;
+      out.push(...(r.data || []));
+      if ((r.data || []).length < want) break;
+    }
+    return { data: out, count, error: null };
+  };
+  const gatePage = (late: boolean) => (mids.length ? ranged(() => gateQ(REVIEW_LIST_SEL, { count: 'exact' }, late).order('submitted_at', { ascending: true }).order('id')) : none);
+  const docPage = (late: boolean) => ranged(() => docQ(REVIEW_CAP_SEL, { count: 'exact' }, late).order('submitted_at', { ascending: true }).order('participant_id'));
+  const gateTest = (late: boolean) => (mids.length && testIds.length ? tests(gateQ('id', head, late)) : none);
+  const docTest = (late: boolean) => (testIds.length ? tests(docQ('participant_id', head, late)) : none);
+  const nonGate = (q: any) => (mids.length ? q.not('model_id', 'in', `(${mids.join(',')})`) : q);
+  const rs = await Promise.all([
+    gatePage(false), gatePage(true), docPage(false), docPage(true),
+    gateTest(false), gateTest(true), docTest(false), docTest(true),
+    // ما للقراءة: المسلَّم غير البطاقة، الأقدم أولًا بسقفه وحده، وعدده الدقيق. و«آخر ما قُرئ» قراءة صغيرة مستقلة
+    x.queueOnly ? none : nonGate(subs(REVIEW_LIST_SEL, { count: 'exact' })).order('submitted_at', { ascending: true }).limit(READ_CAP),
+    x.queueOnly || !testIds.length ? none : tests(nonGate(subs('id', head))),
+    x.queueOnly ? none : mine(db.from('model_submissions').select(REVIEW_LIST_SEL).in('participant_id', ids).in('status', ['reviewed', 'returned'])).order('reviewed_at', { ascending: false, nullsFirst: false }).limit(8),
+  ]) as any[];
+  const bad = rs.find((r) => r?.error);
+  if (bad) {
+    if (owner && missingColumn(bad.error)) return reviewReads(x, false);
+    throw new Fail(REVIEWS_BUSY, 503, 'busy');
+  }
+  const [gF, gL, dF, dL, tGF, tGL, tDF, tDL, rd, tRd, recent] = rs;
+  const c = (r: any) => r.count ?? (r.data || []).length;
+  const sums = (f: any, l: any, tf: any, tl: any) => ({ total: c(f) + c(l), late: c(l), counted: Math.max(0, c(f) + c(l) - c(tf) - c(tl)), lateCounted: Math.max(0, c(l) - c(tl)) });
+  const rows = (kind: string, list: any[], key: (r: any) => string) => ({ kind, rows: list.map((r) => ({ key: `${kind}:${key(r)}`, at: r.submitted_at || null, name: r.participants?.full_name || '', src: r })) });
+  const picked = mergeQueuePage([
+    rows('gate', [...(gF.data || []), ...(gL.data || [])], (r) => r.id),
+    rows('doc', [...(dF.data || []), ...(dL.data || [])], (r) => r.participant_id),
+  ], { order: x.order, offset: x.offset, limit: x.limit, now });
+  return {
+    gate: sums(gF, gL, tGF, tGL), doc: sums(dF, dL, tDF, tDL), picked: picked.length,
+    gates: picked.filter((r) => r.kind === 'gate').map((r) => r.src), docs: picked.filter((r) => r.kind === 'doc').map((r) => r.src),
+    read: rd.data || [], readTotal: c(rd), readCounted: Math.max(0, c(rd) - c(tRd)), recent: recent.data || [],
+  };
 }
+
+// دفعة كل مشارك في الصفحة (pickCohort، المصدر نفسه لـcohortOf): الإلحاق الصريح القائم، وإلا المفتوحة احتياطًا. للتجميع والعرض
+// وحدهما، فتعذّرها لا يُسقط القائمة: يغيب التجميع ويبقى كل شيء آخر
+async function cohortsOfPeople(pids: string[]): Promise<{ of: Map<string, string | null>; list: { id: string; name: string }[] }> {
+  const of = new Map<string, string | null>();
+  if (!pids.length) return { of, list: [] };
+  try {
+    const [cohorts, enr] = await Promise.all([
+      all((f, t) => db.from('cohorts').select('id, name, is_default').order('id').range(f, t)),
+      allFor(pids, () => db.from('enrollments').select('participant_id, cohort_id, status, created_at').order('participant_id')),
+    ]);
+    const byP = new Map<string, any[]>();
+    for (const r of enr as any[]) (byP.get(r.participant_id) || byP.set(r.participant_id, []).get(r.participant_id)!).push(r);
+    const used = new Map<string, string>();
+    for (const pid of pids) {
+      const c = pickCohort({ enrollments: byP.get(pid) || [], cohorts: cohorts as any[] }).cohort;
+      of.set(pid, c?.id || null);
+      if (c) used.set(c.id, c.name || '');
+    }
+    return { of, list: [...used].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ar')) };
+  } catch (err) {
+    console.error('xp reviews cohorts:', (err as Error)?.message || err);
+    return { of: new Map(), list: [] };
+  }
+}
+
+// قراءة تسليم واحد عند فتحه (المرحلة 3، البند 7): إجاباته وأسئلة نموذجه، بتفويض التقييم نفسه (review): المقرِّر الفعلي للمشارك
+// (advisorOf)، وما أسنده الفريق لنفسه ليس له. قراءة فقط
+export async function reviewItem(e: any, b: Body) {
+  const id = String(b?.id || '');
+  if (!id) throw new Fail('حدّد التسليم');
+  const { data: s, error } = await db.from('model_submissions').select('id, participant_id, answers, learning_models(fields), participants(id, organization_id, is_demo)').eq('id', id).maybeSingle();
+  if (error) throw new Fail(REVIEWS_BUSY, 503, 'busy');
+  if (!s) throw new Fail('التسليم غير موجود', 404);
+  if ((await teamOwnedIds([(s as any).participant_id])).has((s as any).id)) throw new Fail('أُسندت مراجعة هذه البطاقة إلى الفريق', 403);
+  const adv = await advisorOf((s as any).participants);
+  if (adv?.id !== e.id) throw new Fail('هذا التسليم ليس من دفعتك', 403);
+  return { success: true, item: { id: (s as any).id, answers: (s as any).answers || {}, fields: (s as any).learning_models?.fields || [] } };
+}
+
 async function teamOwnedIds(ids: string[]): Promise<Set<string>> {
   const { data, error } = await db.from('model_submissions').select('id').in('participant_id', ids).eq('status', 'submitted').eq('review_owner', 'team');
   if (error && !missingColumn(error)) throw new Fail('تعذّر قراءة ما ينتظر تقييمك الآن، حاول بعد قليل', 503, 'busy');
@@ -319,13 +413,19 @@ export async function review(e: any, b: Body) {
   return out;
 }
 
-// «قرأتها كلها»: التفويض نفسه في التقييم الواحد، مستشار المشارك الفعلي وحده
+// «قرأتها كلها»: التفويض نفسه في التقييم الواحد، مستشار المشارك الفعلي وحده.
+// المرحلة 3، البند 6: يُعلَّم ما عُرض على الخبير وحده (ids)، لا كل المسلَّم للمشارك؛ فالتأكيد الذي رآه بعدد المعروض صادق ولو
+// قُطعت القائمة أو وصل تسليم جديد بعد تحميلها. والسجل يحمل ما طُلب وما عُلِّم (reviewBulkBy)
+export const BULK_IDS_MAX = 500;
 export async function reviewBulk(e: any, b: Body) {
   const { data: p } = await db.from('participants').select('id, organization_id, is_demo').eq('id', String(b.participant_id || '')).maybeSingle();
   if (!p) throw new Fail('المشارك غير موجود', 404);
   const adv = await advisorOf(p as any);
   if (adv?.id !== e.id) throw new Fail('هذا المشارك ليس من دفعتك', 403);
-  return reviewBulkBy(e.email, 'system', (p as any).id);
+  const ids = Array.isArray(b.ids) ? [...new Set(b.ids.map((x: unknown) => String(x || '')).filter(Boolean))] as string[] : [];
+  if (!ids.length) throw new Fail('حدّد ما يُعلَّم مقروءًا', 400, 'ids_required');
+  if (ids.length > BULK_IDS_MAX) throw new Fail('عدد أكبر مما يُعلَّم مرة واحدة', 400);
+  return reviewBulkBy(e.email, 'system', (p as any).id, ids);
 }
 
 // مراجعة وثيقة المبادرة من بوابة الخبير (R2، القسم 11): بوابة القرار الواحدة (decisionGate): المقرِّر الفعلي للمشارك (advisorOf:

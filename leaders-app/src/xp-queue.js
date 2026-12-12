@@ -5,15 +5,18 @@
 // • نبرة حبة العمر مشتقة من مهلة النوع: «خطر» بعد تجاوزها (القاعدة نفسها في inbox.js وsupervisor-view.js: الأيام > المهلة)،
 //   و«تحذير» إذا مضى نصفها، فلا عتبات ثابتة.
 // • الترتيب قاعدة overviewOf: المتأخر أولًا بأيام تأخره، ثم الأقرب إلى مهلته، ثم الأقدم.
-import { INBOX_KINDS } from '../../supabase/functions/leaders-api/inbox.js';
+// • المرحلة 3 (الخادم): الترتيب ومهلته من queue-order.js الذي يقطع به الخادم صفحاته، فما تعرضه الشاشة هو ترتيب الخادم نفسه،
+//   و«اعرض المزيد» يكمل من الخادم بعد المحمّل (mergeQueueMore)، والأعداد من إجماليات الخادم الدقيقة لا من المحمّل.
+import { isGateModel } from '../../supabase/functions/leaders-api/model-review.js';
 import { overdueAr, waitingAr } from '../../supabase/functions/leaders-api/supervisor-view.js';
+import { compareQueue, QUEUE_ORDERS, QUEUE_SLA, queueAge } from '../../supabase/functions/leaders-api/queue-order.js';
 import { waitDays } from './xp-triage.js';
 
 // صفوف الدفعة الواحدة في الطابور، ثم «اعرض المزيد»
 export const QUEUE_PAGE = 25;
 export const QUEUE_KINDS = ['gate', 'doc', 'final'];
-// مهلة كل نوع بالأيام من INBOX_KINDS، وnull لما لا مهلة له هناك
-export const QUEUE_SLA = Object.freeze({ gate: INBOX_KINDS.model_gate.sla, doc: INBOX_KINDS.capstone.sla, final: null });
+// مهلة كل نوع بالأيام من INBOX_KINDS (عبر queue-order.js)، وnull لما لا مهلة له هناك
+export { QUEUE_ORDERS, QUEUE_SLA };
 
 /** عمر الانتظار ونبرته من تاريخ التسليم ومهلة النوع */
 export function ageOf(at, sla, now = Date.now()) {
@@ -28,36 +31,87 @@ export function ageOf(at, sla, now = Date.now()) {
   };
 }
 
+// test: حساب اختبار يُعرض بشارته ولا يُعدّ (C4)، وcohort: دفعته من الخادم للتجميع والتصفية
 const row = (kind, x, id, now, extra = {}) => ({
   key: `${kind}:${id}`, kind, id, pid: x.participant_id,
-  name: x.participants?.full_name || '', org: x.participants?.organization_name || '',
+  name: x.participants?.full_name || '', org: x.participants?.organization_name || '', test: !!x.participants?.is_test, cohort: x.cohort_id || null,
   at: x.submitted_at || null, referred: x.referred || null, age: ageOf(x.submitted_at, QUEUE_SLA[kind], now), src: x, ...extra,
 });
 
-/** ترتيب الطابور: المتأخر أولًا بأيام تأخره، ثم الأقرب إلى مهلته (ما لا مهلة له بعده)، ثم الأقدم، ثم الاسم */
-export function sortQueue(rows) {
-  const left = (r) => (r.age.left == null ? Infinity : r.age.left);
-  return [...rows].sort((a, b) => (b.age.late > 0) - (a.age.late > 0) || b.age.late - a.age.late || left(a) - left(b)
-    || (b.age.days ?? -1) - (a.age.days ?? -1) || String(a.name).localeCompare(String(b.name), 'ar'));
+/** ترتيب الطابور (queue-order.js، مقارن الخادم نفسه): late المتأخر أولًا ثم الأقرب إلى مهلته ثم الأقدم (الافتراضي)،
+ *  وdue ما لم يتأخر بعد بالأقرب إلى مهلته ثم المتأخر، وoldest الأقدم تسليمًا */
+export function sortQueue(rows, order = 'late') {
+  return [...rows].sort(compareQueue(order));
 }
 
 /**
  * الطابور من حمولة xp.reviews كما هي: البطاقات (gates من readingList)، والوثائق (capstones)، والتقييمات الختامية نائبًا (team_finals).
  * @param {{ gates?: any[], caps?: any[], finals?: any[] }} src
  */
-export function decisionQueue({ gates = [], caps = [], finals = [] } = {}, now = Date.now()) {
+export function decisionQueue({ gates = [], caps = [], finals = [] } = {}, now = Date.now(), order = 'late') {
   return sortQueue([
     ...gates.map((x) => row('gate', x, x.id, now)),
     ...caps.map((x) => row('doc', x, x.participant_id, now, { revisions: x.revisions || 0 })),
     ...finals.map((x) => row('final', x, x.participant_id, now)),
-  ]);
+  ], order);
 }
 
-/** البحث بالاسم أو الجهة، وشرائح النوع و«المحال إليّ» و«متأخر» */
-export function filterQueue(rows, { q = '', kind = '', ref = false, late = false } = {}) {
+/** البحث بالاسم أو الجهة، وشرائح النوع والدفعة و«المحال إليّ» و«متأخر» */
+export function filterQueue(rows, { q = '', kind = '', ref = false, late = false, cohort = '' } = {}) {
   const term = String(q || '').trim().toLowerCase();
-  return rows.filter((r) => (!kind || r.kind === kind) && (!ref || !!r.referred) && (!late || r.age.late > 0)
+  return rows.filter((r) => (!kind || r.kind === kind) && (!cohort || r.cohort === cohort) && (!ref || !!r.referred) && (!late || r.age.late > 0)
     && (!term || String(r.name).toLowerCase().includes(term) || String(r.org).toLowerCase().includes(term)));
+}
+
+/**
+ * الإجمالي الصادق لما يطابق الشرائح من أعداد الخادم (المرحلة 3)، أو null إن لم يُعرف (بحث بالاسم أو دفعة أو «المحال إليّ»:
+ * لا عدد لها في الخادم، فيُقال المحمّل وحده). الأعداد بأصلها (مع حساب الاختبار) لأن الصفوف المعروضة تشمله بشارته.
+ * finals: التقييمات الختامية نائبًا، محمّلة كلها.
+ */
+export function queueTotalFor(d, { q = '', kind = '', ref = false, late = false, cohort = '' } = {}, finals = 0) {
+  if (!d || !Number.isFinite(d.gates_total) || !Number.isFinite(d.capstones_total) || String(q || '').trim() || ref || cohort) return null;
+  const g = late ? d.gates_late : d.gates_total;
+  const c = late ? d.capstones_late : d.capstones_total;
+  if (!Number.isFinite(g) || !Number.isFinite(c)) return null;
+  const f = late ? 0 : finals;
+  return kind === 'gate' ? g : kind === 'doc' ? c : kind === 'final' ? f : g + c + f;
+}
+
+/** إزاحة الصفحة التالية في الخادم: ما حُمِّل وما زال منتظرًا (المقضيّ خرج من طابور الخادم أيضًا) */
+export function queueLoaded(d) {
+  const gates = (d?.items || []).filter((x) => x.status === 'submitted' && isGateModel(x.learning_models?.key)).length;
+  return gates + (d?.capstones || []).length;
+}
+
+// تداخل الصفحة التالية مع آخر المحمّل: ما قضى فيه غير الخبير (الفريق أو المشرف أو نافذة أخرى) يخرج من طابور الخادم فتتقدم
+// الإزاحة على ما لم يُحمَّل بعد، فيسقط بند صامتًا. يُطلب من قبل آخر المحمّل بهذا القدر، والدمج يزيل المكرر (mergeQueueMore)
+export const QUEUE_OVERLAP = 10;
+
+/** إزاحة طلب الصفحة التالية من الخادم: المحمّل المنتظر ناقص التداخل */
+export const queueNextOffset = (d) => Math.max(0, queueLoaded(d) - QUEUE_OVERLAP);
+
+/** هل في الخادم بعد المحمّل؟ */
+export const queueHasMore = (d) => !!d && Number.isFinite(d.queue_total) && queueLoaded(d) < d.queue_total;
+
+/**
+ * دمج صفحة طابور من الخادم (xp.reviews part = 'queue') في الحمولة: البطاقات والوثائق بلا تكرار، والأعداد والدفعات من الأحدث.
+ * replace: صفحة أولى بترتيب جديد تحل محل الطابور المحمّل (القراءة و«آخر ما قُرئ» باقيان كما هما)
+ */
+export function mergeQueueMore(d, page, { replace = false } = {}) {
+  if (!d || !page?.success) return d;
+  const isQueueGate = (x) => x.status === 'submitted' && isGateModel(x.learning_models?.key);
+  const keep = replace ? (d.items || []).filter((x) => !isQueueGate(x)) : (d.items || []);
+  const seen = new Set(keep.map((x) => x.id));
+  const caps = replace ? [] : (d.capstones || []);
+  const capSeen = new Set(caps.map((x) => x.participant_id));
+  const cohorts = new Map([...(d.cohorts || []), ...(page.cohorts || [])].map((c) => [c.id, c]));
+  const { success: _s, advisor: _a, supervisor: _v, part: _p, items: newItems = [], capstones: newCaps = [], cohorts: _c, ...totals } = page;
+  return {
+    ...d, ...totals,
+    items: [...keep, ...newItems.filter((x) => !seen.has(x.id))],
+    capstones: [...caps, ...newCaps.filter((x) => !capSeen.has(x.participant_id))],
+    cohorts: [...cohorts.values()],
+  };
 }
 
 /** «التالي» بعد قرار في بطاقة: البطاقة التالية في الطابور كما يراه الخبير، ثم ما قبلها إن كانت الأخيرة */
@@ -76,17 +130,52 @@ export const morePage = (shown, total) => ({ page: Math.min(QUEUE_PAGE, Math.max
  * @param {any} d حمولة xp.reviews
  */
 export function settleItem(d, id, patch = {}, now = new Date()) {
+  return settleMany(d, [id], patch, now);
+}
+
+// الأعداد بعد إخراج تسليمات منتظرة محليًا: الإجمالي بأصله، وما يُعدّ لغير حساب الاختبار، والمتأخر لما تجاوز مهلته
+function settledCounts(d, gone, now) {
+  const dec = (n, k) => (Number.isFinite(n) ? Math.max(0, n - k) : n);
+  const cards = gone.filter((x) => isGateModel(x.learning_models?.key));
+  const reads = gone.filter((x) => !isGateModel(x.learning_models?.key));
+  const live = (list) => list.filter((x) => !x.participants?.is_test).length;
+  const late = (list) => list.filter((x) => queueAge(x.submitted_at, QUEUE_SLA.gate, now).late > 0);
+  return {
+    pending_total: dec(d.pending_total, gone.length), pending_shown: dec(d.pending_shown, gone.length), pending_counted: dec(d.pending_counted, live(gone)),
+    gates_total: dec(d.gates_total, cards.length), gates_counted: dec(d.gates_counted, live(cards)),
+    gates_late: dec(d.gates_late, late(cards).length), gates_late_counted: dec(d.gates_late_counted, live(late(cards))),
+    queue_total: dec(d.queue_total, cards.length), queue_counted: dec(d.queue_counted, live(cards)),
+    read_total: dec(d.read_total, reads.length), read_shown: dec(d.read_shown, reads.length), read_counted: dec(d.read_counted, live(reads)),
+  };
+}
+
+/** الإخراج المحلي لعدة تسليمات معًا (قرار واحد أو «قرأتها كلها» بمعرّفات المعروض)، بالقاعدة نفسها */
+export function settleMany(d, ids, patch = {}, now = new Date()) {
   if (!d?.items) return d;
-  const was = d.items.find((x) => x.id === id);
-  if (!was || was.status !== 'submitted') return d;
-  const dec = (n) => (Number.isFinite(n) ? Math.max(0, n - 1) : n);
-  const done = { ...was, ...patch, reviewed_at: now.toISOString() };
+  const want = new Set(ids || []);
+  const gone = d.items.filter((x) => want.has(x.id) && x.status === 'submitted');
+  if (!gone.length) return d;
+  const goneIds = new Set(gone.map((x) => x.id));
+  const done = gone.map((x) => ({ ...x, ...patch, reviewed_at: now.toISOString() }));
+  const nowMs = now.getTime();
   return {
     ...d,
     // المقضيّ أول «آخر ما قُرئ»: الأحدث قرارًا أولًا كما يرتّبه الخادم
-    items: [...d.items.filter((x) => x.id !== id && x.status === 'submitted'), done, ...d.items.filter((x) => x.id !== id && x.status !== 'submitted')],
-    pending_total: dec(d.pending_total), pending_shown: dec(d.pending_shown), pending_counted: dec(d.pending_counted),
+    items: [...d.items.filter((x) => !goneIds.has(x.id) && x.status === 'submitted'), ...done, ...d.items.filter((x) => !goneIds.has(x.id) && x.status !== 'submitted')],
+    ...Object.fromEntries(Object.entries(settledCounts(d, gone, nowMs)).filter(([k]) => k in d)),
   };
+}
+
+/** إخراج وثيقة قُضي فيها (اعتماد أو إعادة) من الطابور محليًا بعد نجاح القرار، بلا إعادة جلب القائمة كلها */
+export function settleDoc(d, pid, now = Date.now()) {
+  const was = (d?.capstones || []).find((x) => x.participant_id === pid);
+  if (!was) return d;
+  const dec = (n, k = 1) => (Number.isFinite(n) ? Math.max(0, n - k) : n);
+  const live = was.participants?.is_test ? 0 : 1;
+  const late = queueAge(was.submitted_at, QUEUE_SLA.doc, now).late > 0 ? 1 : 0;
+  const patch = { capstones_total: dec(d.capstones_total), capstones_counted: dec(d.capstones_counted, live), capstones_late: dec(d.capstones_late, late),
+    capstones_late_counted: dec(d.capstones_late_counted, late && live), queue_total: dec(d.queue_total), queue_counted: dec(d.queue_counted, live) };
+  return { ...d, capstones: d.capstones.filter((x) => x.participant_id !== pid), ...Object.fromEntries(Object.entries(patch).filter(([k]) => k in d)) };
 }
 
 // البحث والشرائح تظهر متى زاد الطابور عن شاشة واحدة تقريبًا: دونها ضجيج بلا فائدة
