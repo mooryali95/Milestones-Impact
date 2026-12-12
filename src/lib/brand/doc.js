@@ -89,7 +89,8 @@ export const SEAL = (label = 'MILESTONE IMPACT') => `<svg class="seal" width="12
 // ── مكونات المحتوى ──
 // القسم القصير لا ينقسم بين صفحتين فلا يبقى عنوانه وحيدًا أسفل الصفحة؛ والجدول الطويل (أكثر من 15 صفًا) ينقسم بصفوفه
 // والنص الطويل (نحو نصف صفحة فأكثر) لا يُعلَّم قصيرًا، فلا يمحو break-inside: avoid كل مواضع الكسر في مساحة كبيرة
-const short = (body) => (body.match(/<tr/g) || []).length <= 16 && String(body).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').length < 1400;
+// القسم القصير لا ينقسم. الحد بنسبة ارتفاع المتن في الصفحة العرضية (154 مم من 251)، فلا تقفز أقسام كبيرة وتترك أسفل الصفحة فارغًا
+const short = (body) => (body.match(/<tr/g) || []).length <= 9 && String(body).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').length < 800;
 export const section = (en, ar, body, note) => `<section class="sec${short(body) ? ' keep' : ''}">
   <header><span class="eyebrow">${esc(en)}</span><h2>${esc(ar)}</h2>${note ? `<p class="note">${esc(note)}</p>` : ''}</header>
   ${body}
@@ -110,7 +111,8 @@ export const bars = (rows, total, { ltr = false } = {}) => (rows.length ? `<div 
 }).join('')}</div>` : '<p class="muted">لا بيانات بعد.</p>');
 
 // ضبط الفراغات (2026-11-27): يكمل الباب في الصفحة نفسها إن بقي منها هذا القدر على الأقل (نحو ثلث مساحة المتن). مصدر واحد للحالة والنسخة المؤسسية
-export const SOFT_KEEP_MM = 85;
+// ثلث ارتفاع المتن: الباب الذي يبدأ تحته ينتقل إلى الصفحة التالية، وما فوقه يبدأ في مكانه (مقاس التسليم 2026-12-12)
+export const SOFT_KEEP_MM = Math.round((PAGE_MM.h - PAGE_MM.top - PAGE_MM.bottom) / 3);
 // كلمة مفردة في خلية (شهري، ربعي، عالٍ...) لا تنكسر بين سطرين (قرار المالك 2026-11-27)
 export const oneWord = (v) => !isRaw(v) && /^\S{1,16}$/.test(String(v ?? '').trim());
 // جدول: cols [{ label, align?, ltr?, width? }]، rows مصفوفة قيم (نص أو { html })

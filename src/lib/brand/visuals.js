@@ -96,8 +96,11 @@ export function ganttSvg(m, { today = Date.now(), width = 1000, compact = false,
   if (today != null && today >= min && today <= max) {
     g += `<line x1="${X(today).toFixed(1)}" y1="${top - 6}" x2="${X(today).toFixed(1)}" y2="${H - 14}" stroke="${VC.gold}" stroke-width="1.5" stroke-dasharray="4 3"/><text x="${X(today).toFixed(1)}" y="${H - 2}" font-size="11" fill="${VC.gold}" text-anchor="middle">اليوم</text>`;
   }
-  // العلاقات: من مرساة السابق إلى مرساة اللاحق، بزوايا قائمة وسهم
+  // العلاقات (إصلاح الجانت 2026-12-12): وصلات بزوايا قائمة تسير في الممر بين الصفوف ولا تعبر شريطًا، والزمن من اليمين إلى اليسار.
+  // تخرج من مرساة السابق خطوة G إلى الخارج، وتدخل اللاحق من جهة مرساته بقطعة أخيرة لا تقل عن G + HEAD فيلامس رأس السهم حافة
+  // الشريط تمامًا. إن ضاق المكان (بداية في اليوم التالي أو تداخل) فمسار S عبر الممر بين الصفين. تحت الأشرطة، بهالة بلون الورق
   const anchor = (a, side) => (side === 's' ? X(a.start) : X(a.end + DAY));
+  const G = 7, HEAD = 7;
   let arrows = '';
   for (const a of acts) {
     for (const d of a.deps) {
@@ -105,15 +108,33 @@ export function ganttSvg(m, { today = Date.now(), width = 1000, compact = false,
       const p = acts[at[d.code]];
       const from = d.type === 'SS' || d.type === 'SF' ? 's' : 'e';
       const to = d.type === 'FF' || d.type === 'SF' ? 'e' : 's';
-      const ax = anchor(p, from), ay = Y(at[p.code]) + rowH / 2, bx = anchor(a, to), by = Y(at[a.code]) + rowH / 2;
-      const out = from === 's' ? 8 : -8, inn = to === 's' ? 8 : -8;
+      const pi = at[p.code], ai = at[a.code];
+      const ax = anchor(p, from), ay = Y(pi) + rowH / 2, bx = anchor(a, to), by = Y(ai) + rowH / 2;
+      // البداية حافة الشريط اليمنى والنهاية اليسرى: الخروج والدخول من جهة المرساة نفسها
+      const outS = from === 's' ? 1 : -1, inS = to === 's' ? 1 : -1;
+      const xo = ax + outS * G, xa = bx + inS * (G + HEAD);
+      const gutter = by > ay ? Y(ai) : Y(ai) + rowH;
+      const straight = (xo - bx) * inS >= G + HEAD;
+      // المتجاوران والمتداخلان: خط على شكل L ينزل من حافة شريط السابق السفلية (أو العليا) عند نقطة الدخول، ثم يدخل اللاحق أفقيًا
+      const pl = X(p.end + DAY), pr = X(p.start), edge = by > ay ? ay + rowH * 0.28 : ay - rowH * 0.28;
+      const drop = !straight && xa >= Math.min(pl, pr) + 2 && xa <= Math.max(pl, pr) - 2;
+      const pts = straight
+        ? [[ax, ay], [xo, ay], [xo, by], [bx, by]]
+        : drop ? [[xa, edge], [xa, by], [bx, by]]
+          : [[ax, ay], [xo, ay], [xo, gutter], [xa, gutter], [xa, by], [bx, by]];
+      const path = pts.map(([x, y], k) => `${k ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
       const crit = an.nodes[a.code]?.critical && an.nodes[p.code]?.critical;
-      const col = crit ? VC.crit : VC.muted;
-      const path = `M${ax.toFixed(1)} ${ay.toFixed(1)} H${(ax + out).toFixed(1)} V${(by - (by > ay ? 6 : -6)).toFixed(1)} H${(bx + inn).toFixed(1)} V${by.toFixed(1)} H${(bx + (inn > 0 ? 2 : -2)).toFixed(1)}`;
-      arrows += `<g><title>${esc(`${a.code}: ${depAr(d)}`)}</title><path d="${path}" fill="none" stroke="${col}" stroke-width="${crit ? 1.6 : 1.1}" marker-end="url(#ar-${crit ? 'c' : 'n'})" opacity=".85"/>`
-        + (d.type !== 'FS' || d.lag ? `<text x="${(bx + inn * 2.2).toFixed(1)}" y="${(by - 7).toFixed(1)}" font-size="10" fill="${col}" text-anchor="middle" direction="ltr">${esc(`${d.type}${d.lag ? (d.lag > 0 ? `+${d.lag}` : d.lag) : ''}`)}</text>` : '') + '</g>';
+      const col = crit ? VC.crit : VC.ink;
+      const lagTxt = d.type !== 'FS' || d.lag ? `${d.type}${d.lag ? (d.lag > 0 ? `+${d.lag}` : d.lag) : ''}` : '';
+      const ly = (ay + (straight || drop ? by : gutter)) / 2;
+      arrows += `<g data-link="${esc(`${p.code}>${a.code}`)}"><title>${esc(`${a.code}: ${depAr(d)}`)}</title>`
+        + `<path d="${path}" fill="none" stroke="#FFFFFF" stroke-width="${crit ? 4 : 3.4}" stroke-linejoin="round" opacity=".9"/>`
+        + `<path d="${path}" fill="none" stroke="${col}" stroke-width="${crit ? 1.6 : 1.1}" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ar-${crit ? 'c' : 'n'})" opacity="${crit ? 1 : 0.6}"/>`
+        + (lagTxt ? `<text x="${(xo + outS * 3).toFixed(1)}" y="${ly.toFixed(1)}" font-size="9.5" fill="${col}" text-anchor="${outS > 0 ? 'start' : 'end'}" direction="ltr">${esc(lagTxt)}</text>` : '') + '</g>';
     }
   }
+  // الوصلات تحت الأشرطة: تُرسم قبلها فلا تقطع شريطًا
+  g += arrows;
   // الأشرطة والمعالم
   rows.forEach((r, i) => {
     const y = Y(i);
@@ -142,8 +163,8 @@ export function ganttSvg(m, { today = Date.now(), width = 1000, compact = false,
   const clipId = `gl-${W}-${H}`;
   const clip = labels ? `<clipPath id="${clipId}"><rect x="${lx0}" y="0" width="${label}" height="${H}"/></clipPath>` : '';
   const labelLayer = labels ? `<g clip-path="url(#${clipId})" data-label-col="1">${lab}</g><line x1="${lx0}" y1="${top - 8}" x2="${lx0}" y2="${H - 14}" stroke="${VC.line}" stroke-width="1"/>` : '';
-  const defs = `<defs>${clip}${['n', 'c'].map((k) => `<marker id="ar-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" fill="${k === 'c' ? VC.crit : VC.muted}"/></marker>`).join('')}</defs>`;
-  const svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="مخطط جانت: ${acts.length} نشاطًا و${ms.length} معلمًا" ${FONT} class="mi-viz">${defs}${g}${arrows}${labelLayer}</svg>`;
+  const defs = `<defs>${clip}${['n', 'c'].map((k) => `<marker id="ar-${k}" viewBox="0 0 10 10" refX="10" refY="5" markerUnits="userSpaceOnUse" markerWidth="${k === 'c' ? 8 : 7}" markerHeight="${k === 'c' ? 8 : 7}" orient="auto"><path d="M0 1 L10 5 L0 9 L2.5 5 z" fill="${k === 'c' ? VC.crit : VC.ink}"/></marker>`).join('')}</defs>`;
+  const svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="مخطط جانت: ${acts.length} نشاطًا و${ms.length} معلمًا" ${FONT} class="mi-viz">${defs}${g}${labelLayer}</svg>`;
   // صفوف التسمية لعمود HTML ثابت على الشاشة الضيقة: بالترتيب والارتفاع نفسيهما
   const rowsOut = rows.map((r) => (r.kind === 'act' ? { code: r.a.code, name: r.a.name, crit: !!an.nodes[r.a.code]?.critical } : { code: '◆', name: r.x.title, ms: true }));
   return { svg, missing, stats: ganttStats(m), rows: rowsOut, rowH, top, height: H, width: W };
