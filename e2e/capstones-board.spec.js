@@ -66,3 +66,28 @@ test('«ينتظر» بطرفه وأحمر حين يتجاوز المهلة، و
   await expect(page.locator('tr[data-row="p3"] td[data-col="decided"]')).toHaveText('المستشار: منى القحطاني');
   await expect(page.locator('.flt-preset', { hasText: 'تجاوز المهلة' })).toBeVisible();
 });
+
+// تصور البطاقة والوثيقة، المرحلة 3: تفصيل «البطاقة» أزرار تصفّي بالمرحلة وحالة البطاقة، والعرض الجاهز في الشريط
+test('تفصيل «البطاقة» قابل للنقر: الحالة في الرابط وتصل الخادم، و«بطاقة معتمدة ولم تُقدَّم الوثيقة» في الشريط', async ({ page }) => {
+  const calls = [];
+  const counts = { stages: { ...STAGES, card: 3 }, flags: { no_reviewer: 0, sponsor_expired: 0, over_sla: 1, card_ready: 2 }, cards: { draft: 1, waiting: 0, returned: 0, approved: 2 } };
+  await page.route(/functions\/v1\/admin-api/, (r) => r.fulfill({ json: { success: true, contacts: [] } }));
+  await page.route(/functions\/v1\/leaders-api/, async (route) => {
+    const b = JSON.parse(route.request().postData() || '{}');
+    calls.push(b);
+    await route.fulfill({ json: b.action === 'admin.capstones' ? { ...reply(b), counts } : { success: true } });
+  });
+  await page.goto(ADMIN);
+  await page.evaluate(() => {
+    sessionStorage.setItem('mi_admin_v3', JSON.stringify({ token: 't', user: { name: 'مدير', email: 'a@x', role_id: 'admin' }, ts: Date.now() }));
+    window.location.hash = '#/leaders/capstones?view=all';
+  });
+  await page.reload();
+  const group = page.getByTestId('stage-board').getByRole('group');
+  await expect(group.locator('button')).toHaveCount(2);
+  await group.locator('[data-card="approved"]').click();
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('card=approved');
+  await expect.poll(() => lists(calls).at(-1)).toMatchObject({ stage: 'card', card: 'approved' });
+  await expect(group.locator('[data-card="approved"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.flt-preset', { hasText: 'بطاقة معتمدة ولم تُقدَّم الوثيقة' })).toBeVisible();
+});

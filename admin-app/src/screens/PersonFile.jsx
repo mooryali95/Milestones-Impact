@@ -16,7 +16,8 @@ import { OBS_KIND_AR, OBS_SOURCE_AR } from '../../../supabase/functions/leaders-
 import { COACH_STATUS_ADMIN as SESSION_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { CHARTER_KEY, chapterState, STATUS_TITLES_ADMIN as CAP_AR, READY_MIN } from '../../../supabase/functions/leaders-api/capstone.js';
 import { frameCriteria } from '../../../supabase/functions/leaders-api/detail-view.js';
-import { CHAPTER_STATUS_AR, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
+import { CARD_STATE_AR, CHAPTER_STATUS_AR, SUBMISSION_STATUS_ADMIN } from '../../../supabase/functions/leaders-api/labels.js';
+import { cardStateKey, initiativeTracks } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { TIMELINE_TYPE_AR, TIMELINE_TYPES } from '../../../supabase/functions/leaders-api/observations.js';
 import { CYCLE_STATUS_AR as F360_AR } from '../../../supabase/functions/leaders-api/feedback360.js';
 
@@ -132,6 +133,7 @@ export function InitiativePanel({ participantId, canWrite = false, onChanged }) 
   }
   const c = d.capstone || {};
   const card = (d.sections || []).find((x) => x.key === CHARTER_KEY);
+  const cardKey = card ? cardStateKey(card.status) : null;
   const notes = c.notes || {};
   return (
     <section className="la-card pf-cap" aria-labelledby="pf-cap-h">
@@ -144,13 +146,14 @@ export function InitiativePanel({ participantId, canWrite = false, onChanged }) 
       </div>
       {/* صفحة المراجعة متاحة دائمًا: تُبنى من حالته الآن ولو لم يُنشأ له صف (admin.capstone لا يكتب عند القراءة) */}
       <div className="la-row between pf-cap-path">
-        {Array.isArray(d.path) && d.path.length > 0 ? <InitiativeStepper path={d.path} compact /> : <span />}
+        {Array.isArray(d.path) && d.path.length > 0 ? <InitiativeStepper path={d.path} compact tracks={initiativeTracks({ card: card ? { status: card.status } : null, doc: c })} /> : <span />}
         <a className="btn-sm ghost" href={`#/leaders/capstones/${encodeURIComponent(participantId)}`} data-testid="pf-open-initiative">صفحة المراجعة</a>
       </div>
       <div className="pf-cap-kpis">
         <span className="la-chip">الوثيقة: {CAP_AR[c.status] || CAP_AR.draft}</span>
         <DocLevelMeter level={d.doc?.review_levels?.level} />
-        <span className="la-chip">البطاقة: {card ? CHAPTER_STATUS_AR[chapterState(card)] : 'ليست من فصوله'}</span>
+        {/* حالة البطاقة من cardGate نفسها (cardStateKey) لا من حال الفصل العام: المعتمدة «معتمدة» لا «مقروء» */}
+        <span className={`la-chip ${cardKey === 'approved' ? 'ok' : cardKey === 'returned' ? 'warn' : ''}`} data-testid="pf-card-state">البطاقة: {cardKey ? CARD_STATE_AR[cardKey] : 'ليست من فصوله'}</span>
         {/* جاهزية التقديم: بعد القرار قيمتها «عند التقديم» (readinessShown)، والاكتمال محور منفصل (قرار المالك 2026-12-09) */}
         <span className={`la-chip ${d.readiness >= (d.ready_min ?? READY_MIN) ? 'ok' : ''}`} title={METRIC_TIP_AR.readiness(d.ready_min ?? READY_MIN)}>{READINESS_AR} {d.readiness ?? 0}%{!readinessShown(c.status) && <small> {READINESS_AT_SUBMIT_AR}</small>}</span>
         {(() => { const comp = docCompleteness(d.sections, { status: c.status }); return comp.total > 0 && <span className="la-chip" title={METRIC_TIP_AR.completeness}>{COMPLETENESS_AR} {comp.done} من {comp.total}{fullyComplete(c.status, comp) ? ` · ${FULLY_COMPLETE_AR}` : ''}</span>; })()}

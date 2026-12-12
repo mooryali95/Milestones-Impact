@@ -32,6 +32,9 @@ import Profile from './screens/Profile.jsx';
 import MyData from './screens/MyData.jsx';
 import Assessment from './screens/Assessment.jsx';
 import Journey from './screens/Journey.jsx';
+// «استشارة»: المدخل الواحد للعون في كل شاشة من رحلة المشارك المعتمد (ConsultLauncher.jsx، تصور 2026-12-10 م1)
+import ConsultLauncher from './screens/ConsultLauncher.jsx';
+import { consultShown } from './consult.js';
 const Handbook = lazyView(() => import('./screens/Handbook.jsx'));
 // المنظومة: تُحمَّل عند أول ضغطة على معيّن الشعار (EcoGate.jsx)
 const EcoGate = lazyView(() => import('./EcoGate.jsx'));
@@ -716,6 +719,11 @@ function Participant() {
   else if (ft.f360 && view === 'f360' && me.profile?.approved) screen = <Feedback360 onBack={() => go('profile')} />;
   else screen = <Journey me={me} onUpdate={accept} onEditProfile={() => go('profile')} onHandbook={() => go('handbook')} onImpact={() => go('impact')} onCapstone={(t) => (t?.model_key ? openBook({ model_key: t.model_key }) : go('capstone'))} onHall={ft.hall ? () => go('hall') : undefined} lab={lab?.items} onLab={() => openLab()} onLabItem={(labId) => openLab(labId)} />;
 
+  // المدخل لا يظهر قبل الدخول ولا فوق ما يحجب الرحلة: الموافقة الأولى أو تجديدها، الترحيب، الحضور، روابط التجربة
+  const consultOn = !booting && !tryAsk && !(tryGone && !me) && consultShown(me, {
+    inJourney: !!inJourney,
+    blocked: (consentNeed === 'first' && !me?.participant?.is_demo) || (consentNeed === 'renew' && !me?.participant?.is_demo && !consentLater) || onb?.key === 'welcome',
+  });
   return (
     <>
       <a className="skip-link" href="#main">تخطَّ إلى المحتوى</a>
@@ -756,7 +764,7 @@ function Participant() {
       {me?.participant?.is_demo && <DemoBar me={me} shared={demoShared} onUpdate={accept} onRestart={() => go('home')} />}
       {ecoNote && <div className="toast" role="status">{ecoNote}</div>}
       {!online && !reconnectShown && <div className="offline-bar" role="status">أنت دون اتصال. تحتاج اتصالًا لعرض رحلتك وحفظ ما تكتبه.</div>}
-      <main id="main" tabIndex={-1} className={navItems.length ? 'with-tabbar' : undefined}>
+      <main id="main" tabIndex={-1} className={[navItems.length && 'with-tabbar', consultOn && 'with-consult'].filter(Boolean).join(' ') || undefined}>
         {me && !me.participant.is_demo && <PolicyBanner consent={me.participant.consent} deferred={consentLater} onAccepted={(r) => { setConsentLater(false); accept(r); }} />}
         {/* حاجز لكل قسم يُصفَّر بمفتاحه: خطأ في رسم «كتابي» مثلًا لا يُسقط الترويسة والتنقل، والانتقال إلى قسم آخر يعيده سليمًا */}
         {/* وانتظار ملف القسم الكسول داخله (Suspense): الترويسة والتنقل باقيان أثناء التحميل، وفشل الملف يقع على حاجز القسم لا على التطبيق كله */}
@@ -767,6 +775,7 @@ function Participant() {
       {!booting && me && ecoFrom && tourMode(me, demo) !== 'conflict' && <EcoFromConflict text={ECO_FROM_TEXT} mine={me.participant.email} email={ecoFrom} onStay={() => setEcoFrom(null)} onSwitch={ecoSwitch} />}
       {!booting && tourMode(me, demo) === 'tour' && <LiveTour me={me} onAccept={(r) => { accept(r); setDemo(true); }} onGo={go} />}
       {navItems.length > 0 && <Nav className="tabbar" items={navItems} view={navView} onGo={onNav} />}
+      {consultOn && <ConsultLauncher key={me.participant.id} me={me} view={navView} onHandbook={() => go('handbook')} />}
     </>
   );
 }

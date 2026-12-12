@@ -19,7 +19,7 @@ import { autoNudgeCounts, recentlyNudged, weeklyNudges } from './nudges.ts';
 import { weeklyCandidates, WEEKLY_OUT_STATUSES, WEEKLY_SEND_MAX } from './nudge.js';
 import { cutoffFrom, lateNoticeAllowed, MILESTONE_GRACE_DAYS, withApprovalBlocks } from './milestones.js';
 import { MAIL_GUARD_ACTIONS, planCutoffFor, planGuard } from './cohort-plan.js';
-import { DIM_AR, doerAr, doerKind, isAdvisorKind, expertRoleAr, RUBRIC_SCALE } from './labels.js';
+import { CARD_MAIL_AR, CARD_ON_BEHALF_AR, DIM_AR, doerAr, doerKind, isAdvisorKind, expertRoleAr, RUBRIC_SCALE } from './labels.js';
 import { bulkReadIds, chapterNoteOnly, isGateModel, readingCounts, readingList } from './model-review.js';
 import { hostOf, INVITE_CODE_RE, INVITE_CODE_RULE_AR, orgDomainIssue } from './domains.js';
 import { ITEMS, pinSponsorFor, programPaymentDue, recordOrgDecisions, seatsUsed, seatsUsedByOrg } from './entitlements.ts';
@@ -1684,6 +1684,8 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
       { onConflict: 'participant_id,source,ref_id' });
   }
   await audit(actor, reviewer, 'submission.review', 'model_submissions', s.id, null, { status, rating, bonus, scale: RUBRIC_SCALE.version, as: doerKind(as) });
+  // اعتمدت الإدارة البطاقة نيابةً عن المستشار (تصور البطاقة والوثيقة، المرحلة 4): سطر في صندوقه بلا بريد، فلا يعرف ذلك من اختفائها وحده
+  if (gate && status === 'reviewed' && doerKind(as) === 'admin') await cardOnBehalfNote(s.participant_id, s.id);
   if (keep !== null) await audit(actor, reviewer, 'submission.return-count', 'model_submissions', s.id, null, { keep_counted: keep });
   // الإعادة الثانية فما بعدها للنموذج نفسه: تُعدّ من سجل التدقيق (ملاحظة الإعادة تُكتب فوق سابقتها)، وتُكتب في الملف
   if (status === 'returned') {
@@ -1699,10 +1701,28 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
     const light = gate ? undefined : { who: isAdvisorKind(doerKind(as)) ? 'مستشارك' : doerAr(as) };
     // البطاقة المعادة في دفعة تنطلق بعد التسليم (cardGateOf: كل قيمة غير approval): سطر واحد أن الرحلة مستمرة و«راجع بطاقتك»، لا بريد آخر
     const line = gate && status === 'returned' && cardGateOf((await cohortOf({ id: s.participant_id }).catch(() => ({ cohort: null })) as any).cohort) !== 'approval' ? CARD_RETURNED_MAIL_AR : null;
-    mailLater(sendMail(who.email, status === 'returned' ? (gate ? 'ملاحظة على نموذجك' : 'اقتراح تعديل على نموذجك') : (gate ? 'اعتُمد نموذجك' : 'ملاحظة على نموذجك'),
-      reviewMail(who.full_name, title, status === 'returned', feedback, light, line, as), [], { category: 'journey', topic: status === 'returned' || feedback ? 'model-returned' : 'model-approved' }), 'admin mail');
+    // البطاقة باسمها المؤنث «بطاقة مبادرتك» (CARD_MAIL_AR)، و«نموذج» للمكتبة وحدها (المسرد، TERMS.model)
+    mailLater(sendMail(who.email, status === 'returned' ? (gate ? CARD_MAIL_AR.returnedSubject : 'اقتراح تعديل على نموذجك') : (gate ? CARD_MAIL_AR.approvedSubject : 'ملاحظة على نموذجك'),
+      reviewMail(who.full_name, title, status === 'returned', feedback, light, line, as, gate), [], { category: 'journey', topic: status === 'returned' || feedback ? 'model-returned' : 'model-approved' }), 'admin mail');
   }
   return { success: true };
+}
+
+// إشعار المستشار في صندوقه (notify بلا بريد، فئة expert_work) حين تعتمد الإدارة بطاقة مشاركه. المرجع تسليم البطاقة، فلا يتكرر
+// لإعادة النداء نفسه. متسامح: تعذّر معرفة المستشار أو الكتابة لا يرد الاعتماد. لا مستشار (فريق البرنامج) ولا عرض: لا شيء
+export async function cardOnBehalfNote(participantId: string, submissionId: string) {
+  try {
+    const { data: p } = await db.from('participants').select('id, full_name, organization_id, is_demo').eq('id', participantId).maybeSingle();
+    if (!p || (p as any).is_demo) return false;
+    const { advisorOf } = await import('./advisor.ts');
+    const adv = await advisorOf(p as any);
+    if (!adv?.id) return false;
+    const [{ notify }, { esc }] = await Promise.all([import('./core.ts'), import('../_shared/mail.ts')]);
+    const name = (p as any).full_name || null;
+    await notify({ subject: CARD_ON_BEHALF_AR.subject(name), html: `<p>${esc(CARD_ON_BEHALF_AR.body(name))}</p>`, category: 'expert_work',
+      ref: `card-on-behalf:${submissionId}`, recipient: { kind: 'expert', id: adv.id }, about: participantId, mail: false });
+    return true;
+  } catch (e) { console.error('card on-behalf note:', (e as Error)?.message || e); return false; }
 }
 
 // إجراء الفريق على بطاقة بانتظار المراجعة: «اعتمد نيابةً» متاح للإدارة في أي وقت (قرار المالك 2026-11-30، لا مهلة يومين)

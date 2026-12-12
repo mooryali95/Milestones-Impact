@@ -5,16 +5,32 @@ import { date } from './leaders.js';
 
 const STATE_AR = { done: 'تمت', current: 'الآن', todo: 'لم تبدأ' };
 
+/** المساران «البطاقة ← الوثيقة» من initiativeTracks (capstone-stage.js) نفسها التي يقرؤها المشارك: سطر واحد فوق الخطوات
+ * @param {{ tracks?: { key: string, title: string, label: string, done: boolean, current: boolean }[] | null }} props */
+export function TrackStrip({ tracks }) {
+  if (!Array.isArray(tracks) || !tracks.length) return null;
+  return (
+    <ol className="ist-tracks" aria-label="مسارا المبادرة" data-testid="initiative-tracks">
+      {tracks.map((t) => (
+        <li key={t.key} className={`ist-track${t.done ? ' ist-done' : t.current ? ' ist-current' : ''}`} data-track={t.key} data-current={t.current || undefined}>
+          <b>{t.title}</b>: {t.label}{t.done ? <span aria-hidden="true"> ✓</span> : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function stepLine(s) {
   const who = [s.by_role, s.by].filter(Boolean).join(': ');
   return [s.at ? date(s.at) : null, who || null, s.method_ar ? `اعتُمدت ${s.method_ar}` : null, s.note || null].filter(Boolean).join(' · ');
 }
 
-export default function InitiativeStepper({ path, compact = false }) {
+export default function InitiativeStepper({ path, compact = false, tracks = null }) {
   if (!Array.isArray(path) || !path.length) return null;
   const cur = path.find((s) => s.state === 'current');
   if (compact) {
-    return (
+    return (<div className="ist-wrap">
+      <TrackStrip tracks={tracks} />
       <ol className="ist ist-compact" aria-label={`مسار المبادرة${cur ? `، الخطوة الحالية: ${cur.label}` : '، اكتمل'}`} data-testid="initiative-stepper-compact">
         {path.map((s) => (
           <li key={s.key} className={`ist-step ist-${s.state}`} title={[`${s.label}: ${STATE_AR[s.state]}`, stepLine(s)].filter(Boolean).join(' · ')}
@@ -26,9 +42,10 @@ export default function InitiativeStepper({ path, compact = false }) {
           </li>
         ))}
       </ol>
-    );
+    </div>);
   }
-  return (
+  return (<div className="ist-wrap">
+    <TrackStrip tracks={tracks} />
     <ol className="ist" aria-label="مسار المبادرة" data-testid="initiative-stepper">
       {path.map((s, i) => (
         <li key={s.key} className={`ist-step ist-${s.state}`} aria-current={s.state === 'current' ? 'step' : undefined} data-step={s.key}>
@@ -44,5 +61,5 @@ export default function InitiativeStepper({ path, compact = false }) {
         </li>
       ))}
     </ol>
-  );
+  </div>);
 }

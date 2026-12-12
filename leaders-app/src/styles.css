@@ -1319,6 +1319,10 @@ html:has(.ws-bar) { scroll-padding-bottom: calc(var(--ws-bar-h, 120px) + 16px); 
 .cp-flow li span { width: 22px; height: 22px; border-radius: var(--r-round); display: grid; place-items: center; font-size: var(--fs-sm); border: 1px solid rgba(var(--rgb-brand-copper), .5); }
 .cp-flow li.now { color: var(--brand-white); } .cp-flow li.now span { background: var(--copper); color: var(--ink); border-color: var(--copper); }
 .cp-flow li.past span { background: rgba(var(--rgb-brand-copper), .25); color: var(--brand-white); }
+/* المساران «البطاقة ← الوثيقة» فوق مراحل الوثيقة (initiativeTracks، تصور البطاقة والوثيقة 2026-12-12) */
+.cp-tracks { --ct-1: 4px; --ct-3: 12px; --ct-top: 14px; list-style: none; display: flex; flex-wrap: wrap; gap: var(--ct-1) var(--ct-3); margin: var(--ct-top) 0 0; padding: 0; font-size: var(--fs-sm); color: rgba(var(--rgb-brand-mist), .82); }
+.cp-tracks li + li::before { content: '←'; margin-inline-end: var(--ct-3); }
+.cp-tracks li.now b, .cp-tracks li.past b { color: var(--brand-white); }
 /* «ماذا تعني هذه الحالات؟» تحت شريط المراحل في الواجهة الداكنة (المرحلة 4): مطوية، سطر لكل إجراء */
 .cp-glossary { margin-top: 12px; color: rgba(var(--rgb-brand-mist), .86); font-size: var(--fs-sm); }
 .cp-glossary > summary { cursor: pointer; color: var(--copper); font-weight: 600; min-height: 24px; }
@@ -2155,6 +2159,162 @@ main p.small, main p.muted { max-inline-size: 62ch; }
   .gd-drawer .gd-drawer-body { max-height: 88dvh; height: auto; }
 }
 
+/* ══ «استشارة» (ConsultLauncher.jsx، تصور 2026-12-10 م1): المدخل الواحد للعون في كل شاشة من رحلة المشارك ══
+   لسان عمودي على حافة طرف السطر في الحاسوب (يسار الشاشة في RTL)، وحبة عائمة فوق شريط التنقل في الهاتف، ويفتحان
+   درج .gd-drawer نفسه. المسافات رموز --cs-* معرّفة هنا مرة، والخط والزوايا والألوان والمدد من رموز الهوية وحدها */
+.cs-tab, .cs-fab, .cs-drawer, main.with-consult, main.with-consult + .foot { --cs-1: 4px; --cs-2: 8px; --cs-3: 12px; --cs-4: 16px; --cs-5: 20px; --cs-6: 24px; --cs-gutter: 56px; --cs-room: calc(140px + env(safe-area-inset-bottom)); }
+.cs-tab {
+  position: fixed; inset-inline-end: 0; top: 50%; translate: 0 -50%; z-index: 25; width: 52px;
+  display: flex; flex-direction: column; align-items: center; gap: var(--cs-3); padding: var(--cs-6) 0 var(--cs-5);
+  border: 0; border-radius: 0; border-start-start-radius: var(--r-lg); border-end-start-radius: var(--r-lg); cursor: pointer; font-family: var(--font); background: var(--brand-graphite); color: var(--brand-white);
+  box-shadow: 6px 10px 28px -8px rgba(var(--rgb-brand-ink), .45), 0 0 0 1px rgba(var(--rgb-brand-copper), .25);
+  transition: background var(--dur-fast) var(--ease-out), width var(--dur-fast) var(--ease-out);
+}
+.cs-tab::before { content: ""; position: absolute; inset-inline-start: 0; top: 14px; bottom: 14px; width: 2px; background: linear-gradient(180deg, transparent, var(--copper), transparent); }
+.cs-tab:hover { background: var(--brand-slate); width: 56px; }
+.cs-tab:focus-visible, .cs-fab:focus-visible { outline: 2px solid var(--copper); outline-offset: 3px; }
+.cs-tab-label { writing-mode: vertical-rl; font-size: var(--fs-md); font-weight: 600; line-height: 1; }
+.cs-ic { color: var(--copper); flex: none; }
+.cs-tab .cs-ic { margin-top: var(--cs-1); }
+.cs-dot { position: absolute; width: 11px; height: 11px; border-radius: var(--r-round); background: var(--brand-gold-light); box-shadow: 0 0 0 2.5px var(--brand-graphite); }
+.cs-tab .cs-dot { top: 14px; inset-inline-start: var(--cs-3); }
+.cs-fab { display: none; }
+/* الحاسوب الضيق: محتوى الصفحة يفسح للسان فلا يغطي طرف السطر */
+@media (min-width: 760px) and (max-width: 1359px) { main.with-consult { padding-inline-end: var(--cs-gutter); } }
+
+.gd-drawer.cs-drawer { margin: 0; margin-inline-start: auto; width: min(432px, 100vw); height: 100%; max-height: 100dvh; background: var(--bg); overflow: hidden;
+  border-inline-start: 1px solid rgba(var(--rgb-brand-copper), .35); box-shadow: 24px 0 60px -12px rgba(var(--rgb-brand-ink), .45); }
+.cs-drawer::backdrop { background: rgba(var(--rgb-brand-ink), .42); backdrop-filter: blur(1.5px); }
+.cs-panel { display: flex; flex-direction: column; height: 100%; }
+.cs-head { position: relative; overflow: hidden; flex: none; padding: var(--cs-6) var(--cs-6) var(--cs-5); background: var(--brand-graphite); color: var(--brand-mist); }
+.cs-head::after { content: ""; position: absolute; inset: auto 0 0 0; height: 2px; background: linear-gradient(90deg, transparent, var(--copper) 30%, var(--brand-gold) 70%, transparent); }
+.cs-pat { position: absolute; inset-inline-end: -30px; top: -40px; width: 200px; height: 200px; color: var(--copper); opacity: .1; pointer-events: none; }
+.cs-handle { display: none; }
+.cs-top { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--cs-3); }
+.cs-eyebrow { font-size: var(--fs-sm); font-weight: 600; color: var(--copper); }
+.cs-back { display: inline-flex; align-items: center; gap: var(--cs-1); min-height: 40px; padding: 0; border: 0; background: none; color: var(--copper); font: inherit; cursor: pointer; }
+.cs-x { width: 40px; height: 40px; display: grid; place-items: center; flex: none; border-radius: var(--r-round); border: 1px solid rgba(var(--rgb-brand-mist), .22); background: none; color: var(--brand-mist); cursor: pointer; transition: background var(--dur-fast) var(--ease-out); }
+.cs-x:hover { background: rgba(var(--rgb-brand-mist), .08); }
+.cs-head :focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }
+.cs-title { position: relative; margin: var(--cs-1) 0 var(--cs-3); font: 700 var(--fs-h1)/1.35 "Amiri", "Noto Kufi Arabic", serif; color: var(--brand-white); }
+.cs-ctx { position: relative; display: grid; justify-items: start; gap: var(--cs-2); }
+.cs-chip { display: inline-flex; align-items: center; gap: var(--cs-2); max-width: 100%; padding: var(--cs-1) var(--cs-3); padding-inline-start: var(--cs-1); border-radius: var(--r-pill);
+  background: rgba(var(--rgb-brand-copper), .14); border: 1px solid rgba(var(--rgb-brand-copper), .4); color: var(--brand-gold-pale); font-size: var(--fs-sm); line-height: 1.6; }
+.cs-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-pin { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: var(--r-round); background: var(--copper); color: var(--brand-ink); }
+.cs-change { position: relative; flex: none; padding: 0; padding-inline-start: var(--cs-2); border: 0; border-inline-start: 1px solid rgba(var(--rgb-brand-mist), .22); background: none; color: rgba(var(--rgb-brand-mist), .72); font: inherit; cursor: pointer; }
+.cs-change::after { content: ""; position: absolute; inset: -12px -8px; }
+.cs-change:hover { color: var(--brand-white); }
+.cs-choices { display: flex; flex-wrap: wrap; gap: var(--cs-2); }
+.cs-choices button { min-height: 40px; padding: 0 var(--cs-3); border-radius: var(--r-pill); border: 1px solid rgba(var(--rgb-brand-mist), .3); background: none; color: var(--brand-mist); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.cs-choices button[aria-pressed="true"] { background: var(--copper); border-color: var(--copper); color: var(--brand-ink); font-weight: 600; }
+
+.cs-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--cs-5); padding: var(--cs-5) var(--cs-6); }
+.cs-sec { margin: 0 0 var(--cs-3); font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
+.cs-sec-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--cs-3); }
+.cs-all { padding: 0; border: 0; background: none; color: var(--gold-text); font: inherit; font-size: var(--fs-sm); cursor: pointer; min-height: 32px; }
+.cs-all:hover { text-decoration: underline; }
+.cs-first { margin: 0; padding: var(--cs-3) var(--cs-4); border-inline-start: 3px solid var(--gold); background: var(--sand); font-size: var(--fs-sm); line-height: 1.9; }
+.cs-start { display: grid; gap: var(--cs-2); justify-items: start; padding: var(--cs-3) var(--cs-4); border: 1px solid var(--line); background: var(--surface); }
+.cs-start p { margin: 0; font-size: var(--fs-sm); line-height: 1.9; }
+.cs-paths, .cs-thread { list-style: none; margin: 0; padding: 0; }
+.cs-paths { display: grid; gap: var(--cs-3); }
+.cs-path {
+  position: relative; width: 100%; min-height: 76px; display: grid; grid-template-columns: 46px 1fr; align-items: center; gap: var(--cs-4); padding: var(--cs-3) var(--cs-4);
+  text-align: start; font: inherit; color: var(--fg); cursor: pointer; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md);
+  box-shadow: 0 1px 2px rgba(var(--rgb-brand-graphite), .05), 0 8px 20px -14px rgba(var(--rgb-brand-graphite), .25);
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), translate var(--dur-fast) var(--ease-out);
+}
+.cs-path:hover { border-color: rgba(var(--rgb-brand-gold), .45); translate: 0 -1px; }
+.cs-path:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.cs-path.best { border-color: rgba(var(--rgb-brand-gold), .55); box-shadow: 0 0 0 3px rgba(var(--rgb-brand-copper), .12), 0 10px 24px -14px rgba(var(--rgb-brand-graphite), .3); }
+.cs-path[aria-disabled="true"] { cursor: default; opacity: .72; translate: none; }
+.cs-pi { width: 46px; height: 46px; display: grid; place-items: center; border-radius: var(--r-md); background: var(--mist); color: var(--graphite); }
+.cs-path.best .cs-pi { background: var(--brand-graphite); color: var(--copper); }
+.cs-pt { display: grid; min-width: 0; }
+.cs-pt b { font-size: var(--fs-md); font-weight: 600; line-height: 1.6; }
+.cs-pt small { font-size: var(--fs-sm); color: var(--muted); line-height: 1.6; }
+.cs-meta { display: flex; align-items: center; gap: var(--cs-2); margin-top: var(--cs-1); font-size: var(--fs-sm); color: var(--muted); }
+.cs-meta i { width: 5px; height: 5px; flex: none; border-radius: var(--r-round); background: var(--copper); }
+/* الوسم في زاوية البطاقة لا في عمود، فيتسع السطر لوصف الطريق */
+.cs-path .cs-tag { position: absolute; top: 14px; inset-inline-end: 14px; }
+.cs-pt b { --cs-tagroom: 96px; padding-inline-end: var(--cs-tagroom); }
+.cs-tag { padding: 0 var(--cs-3); border-radius: var(--r-pill); background: var(--sand); color: var(--gold-text); font-size: var(--fs-sm); font-weight: 600; line-height: 1.9; white-space: nowrap; }
+.cs-tag.ok { background: rgba(var(--rgb-st-ok), .12); color: var(--ok); }
+.cs-thread { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.cs-thread li + li { border-top: 1px solid var(--line); }
+.cs-item { position: relative; width: 100%; display: grid; grid-template-columns: 36px 1fr auto; align-items: start; gap: var(--cs-3); padding: var(--cs-3) var(--cs-4);
+  text-align: start; font: inherit; color: var(--fg); background: none; border: 0; cursor: pointer; transition: background var(--dur-fast) var(--ease-out); }
+.cs-item:hover { background: rgba(var(--rgb-brand-graphite), .03); }
+.cs-item:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.cs-item.fresh { background: linear-gradient(to left, color-mix(in srgb, var(--brand-sand) 70%, transparent), transparent); }
+.cs-item.fresh::before { content: ""; position: absolute; inset-inline-start: 0; top: var(--cs-3); bottom: var(--cs-3); width: 3px; background: var(--gold); }
+.cs-av { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r-round); font-size: var(--fs-sm); font-weight: 700; background: var(--mist); color: var(--slate); }
+.cs-av.expert { background: var(--brand-graphite); color: var(--copper); }
+.cs-av.peer { background: var(--sand); color: var(--gold-text); }
+.cs-it { display: grid; min-width: 0; }
+.cs-it b { font-size: var(--fs-md); font-weight: 600; line-height: 1.7; }
+.cs-new, .cs-st { display: inline-block; margin-inline-start: var(--cs-2); padding: 0 var(--cs-2); border-radius: var(--r-pill); font-size: var(--fs-sm); font-weight: 600; line-height: 1.6; vertical-align: 1px; }
+.cs-new { background: var(--gold); color: var(--brand-white); }
+.cs-st { background: var(--mist); color: var(--slate); font-weight: 500; }
+.cs-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--muted); line-height: 1.8; }
+.cs-time { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+.cs-none { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+.cs-fail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cs-2); padding: var(--cs-3) var(--cs-4); border: 1px solid rgba(var(--rgb-st-bad), .3); background: rgba(var(--rgb-st-bad), .05); font-size: var(--fs-sm); }
+.cs-inner { display: grid; gap: var(--cs-4); }
+.cs-inner > .card, .cs-inner > section { box-shadow: none; border: 1px solid var(--line); margin-top: 0; }
+.cs-foot { flex: none; display: flex; align-items: center; gap: var(--cs-2); padding: var(--cs-4) var(--cs-6); border-top: 1px solid var(--line); background: var(--bg); font-size: var(--fs-sm); color: var(--muted); }
+.cs-foot svg { flex: none; color: var(--gold); }
+@media (pointer: coarse) { .cs-x { width: 44px; height: 44px; } .cs-choices button, .cs-back { min-height: 44px; } }
+
+/* الهاتف: حبة عائمة فوق شريط التنقل تصغر إلى دائرة عند التمرير، وترتفع فوق شريط الحفظ، وتختفي والكتابة جارية؛ والدرج ورقة سفلية بمقبض */
+@media (max-width: 759px) {
+  .cs-tab { display: none; }
+  .cs-fab {
+    display: inline-flex; align-items: center; gap: var(--cs-2); position: fixed; z-index: 29; inset-inline-end: max(16px, env(safe-area-inset-left));
+    bottom: calc(var(--tabbar-h, calc(72px + env(safe-area-inset-bottom))) + 14px); height: 52px; min-width: 52px; padding: 0 var(--cs-5); padding-inline-end: var(--cs-4);
+    border: 0; border-radius: var(--r-pill); cursor: pointer; font: 600 var(--fs-md)/1 var(--font); background: var(--brand-graphite); color: var(--brand-white);
+    box-shadow: 0 14px 30px -10px rgba(var(--rgb-brand-ink), .6), 0 0 0 1px rgba(var(--rgb-brand-copper), .45), inset 0 1px 0 rgba(var(--rgb-brand-white), .06);
+    transition: padding var(--dur-base) var(--ease-out), gap var(--dur-base) var(--ease-out), bottom var(--dur-base) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+  }
+  .cs-fab-label { max-width: 8em; overflow: hidden; white-space: nowrap; transition: max-width var(--dur-base) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
+  .cs-fab .cs-dot { top: 2px; inset-inline-end: 4px; }
+  .cs-fab.is-mini { padding: 0; gap: 0; justify-content: center; }
+  .cs-fab.is-mini .cs-fab-label { max-width: 0; opacity: 0; }
+  html:has(main .ws-bar) .cs-fab { bottom: calc(var(--tabbar-h, 72px) + var(--ws-bar-h, 120px) + 12px); }
+  /* شريط «خطوتك التالية» في «رحلتي» ثابت فوق شريط التنقل وزره بعرض الشاشة: الحبة فوقه لا عليه */
+  html:has(main.with-tabbar .next-bar) .cs-fab { bottom: calc(var(--tabbar-h, calc(72px + env(safe-area-inset-bottom))) + var(--next-bar-h) + var(--cs-3)); }
+  html:has(main :is(input, textarea, select, [contenteditable="true"]):focus) .cs-fab { opacity: 0; pointer-events: none; }
+  main.with-consult.with-tabbar { padding-bottom: var(--cs-room); }
+  /* التذييل بعد المحتوى: رابط «الخصوصية والشروط» آخر الصفحة لا تغطيه الحبة */
+  main.with-consult + .foot.with-tabbar { padding-bottom: calc(var(--cs-room) + var(--cs-4)); }
+  html:has(main.with-tabbar .next-bar) main.with-consult + .foot.with-tabbar { padding-bottom: calc(var(--cs-room) + var(--next-bar-h) + var(--cs-4)); }
+  html:has(main .ws-bar) main.with-consult + .foot.with-tabbar { --cs-ws: var(--ws-bar-h, 120px); padding-bottom: calc(var(--cs-room) + var(--cs-ws) + var(--cs-4)); }
+  .gd-drawer.cs-drawer { margin: auto 0 0; width: 100vw; height: 86dvh; max-height: 86dvh; border-inline-start: 0; border-top: 1px solid rgba(var(--rgb-brand-copper), .35);
+    border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: 0 -20px 50px -10px rgba(var(--rgb-brand-ink), .5); }
+  .cs-head { padding: var(--cs-2) var(--cs-5) var(--cs-4); }
+  .cs-handle { display: block; position: relative; width: 42px; height: 5px; margin: 0 auto var(--cs-3); border-radius: var(--r-pill); background: rgba(var(--rgb-brand-mist), .35); touch-action: none; cursor: grab; }
+  .cs-handle::after { content: ""; position: absolute; inset: -16px -40px; }
+  .cs-title { font-size: var(--fs-h2); margin-bottom: var(--cs-3); }
+  .cs-body { gap: var(--cs-5); padding: var(--cs-4); }
+  .cs-path { grid-template-columns: 44px 1fr; gap: var(--cs-3); padding: var(--cs-3) var(--cs-4); }
+  .cs-pi { width: 44px; height: 44px; }
+  .cs-thread li:not(:first-child) { display: none; }
+  .cs-foot { padding: var(--cs-3) var(--cs-4) max(var(--cs-5), env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cs-drawer[open] { animation: cs-in-side var(--dur-base) var(--ease-out) backwards; }
+  .cs-drawer[open]::backdrop { animation: mi-backdrop-in var(--dur-fast) var(--ease-soft) backwards; }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 759px) { .cs-drawer[open] { animation-name: cs-in-sheet; } }
+@media (prefers-reduced-motion: reduce) { .cs-tab, .cs-fab, .cs-fab-label, .cs-path, .cs-item { transition: none; } }
+@keyframes cs-in-side { from { opacity: 0; transform: translateX(-28px); } }
+@keyframes cs-in-sheet { from { opacity: .6; transform: translateY(40px); } }
+/* المدخل لا يظهر في البوابات ذات المظهر الداكن، وإن ظهر يومًا فسطوحه من الرموز الدلالية ويبقى مقروءًا */
+:root[data-theme="dark"] .cs-pi, :root[data-theme="dark"] .cs-st, :root[data-theme="dark"] .cs-av { background: rgba(var(--rgb-brand-mist), .08); color: var(--fg); }
+:root[data-theme="dark"] .cs-first, :root[data-theme="dark"] .cs-tag { background: rgba(var(--rgb-brand-copper), .14); color: var(--fg); }
+:root[data-theme="dark"] .cs-item.fresh { background: rgba(var(--rgb-brand-copper), .1); }
+
 /* خدمات متاحة لك (T2): رف منفصل عن تسلسل المراحل، بإطار منقط */
 .svc-shelf { border: 2px dotted rgba(var(--rgb-brand-gold-mid), .45); }
 .svc-shelf .svc-item + .svc-item { border-top: 1px dashed rgba(var(--rgb-brand-gold-mid), .3); padding-top: 10px; }
@@ -2613,6 +2773,9 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
 .chip.xpp-age.warn { background: var(--st-warn-bg); color: var(--st-warn-text); box-shadow: none; }
 .chip.xpp-age.bad { background: var(--st-bad-bg); color: var(--bad); box-shadow: none; }
 .chip.xpp-kind { background: rgba(var(--rgb-brand-gold), .12); color: var(--gold-text); }
+/* شارة الوثيقة بلون البناء غير شارة البطاقة (الاختيار، الذهبي أعلاه)، والتقييم الختامي محايد (تصور البطاقة والوثيقة، المرحلة 4) */
+.chip.xpp-kind.k-doc { background: var(--st-info-bg); color: var(--st-info); }
+.chip.xpp-kind.k-final { background: rgba(var(--rgb-brand-slate), .12); color: var(--fg); }
 .xpp-qact { display: flex; align-items: center; gap: var(--xq-1); }
 .xpp-qact .btn, .xpp-focus-acts .btn, .xpp-group-acts button.link, .btn.xpp-more-btn { min-height: 44px; }
 .xpp-more { position: relative; }
@@ -2686,6 +2849,9 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
 :root[data-theme="dark"] .xpp-tiles.is-stuck { box-shadow: inset 0 0 0 1px var(--line), var(--shadow); }
 :root[data-theme="dark"] .chip.gold { color: var(--brand-gold-deep); }
 :root[data-theme="dark"] .chip.dark { box-shadow: inset 0 0 0 1px var(--line); }
+/* الداكن: --st-info-dark على خلفية مائلة للفاتح تبلغ 4.3:1 وحدها، فخلفية الوثيقة من الأردوازي الغامق (≥ 4.5:1 للنص الصغير) */
+:root[data-theme="dark"] .chip.xpp-kind.k-final { background: rgba(var(--rgb-brand-mist), .1); }
+:root[data-theme="dark"] .chip.xpp-kind.k-doc { background: rgba(var(--rgb-brand-slate), .6); color: var(--st-info-dark); }
 :root[data-theme="dark"] .xpp-offer { background: rgba(var(--rgb-brand-copper), .08); }
 :root[data-theme="dark"] .xpp-q .sh-avatar, :root[data-theme="dark"] .xpp-group .sh-avatar { background: var(--brand-ink); }
 :root[data-theme="dark"] :focus-visible { outline-color: var(--brand-copper); }
