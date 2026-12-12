@@ -70,7 +70,7 @@ test('N1: بقي المصير مجهولًا بعد التحقق: رسالة ص�
   await page.getByTestId('confirm-dialog').getByRole('button', { name: 'أعدها بملاحظتك' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'لم نتأكد بعد من حفظ قرارك' })).toBeVisible();
   await expect(page.getByTestId('decision-send')).toBeEnabled();
-  expect(s.calls.filter((c) => c.action === 'xp.capstone-review')).toHaveLength(2);
+  await expect.poll(() => s.calls.filter((c) => c.action === 'xp.capstone-review').length).toBe(2);
 });
 
 test('N2: «مشاركوك» تبقى بآخر قراءة وسطر «تعذّر التحديث» وزر إعادة حين يتعذّر التحديث بعد الرجوع من ملف', async ({ page }) => {
