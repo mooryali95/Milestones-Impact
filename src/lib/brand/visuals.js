@@ -96,11 +96,8 @@ export function ganttSvg(m, { today = Date.now(), width = 1000, compact = false,
   if (today != null && today >= min && today <= max) {
     g += `<line x1="${X(today).toFixed(1)}" y1="${top - 6}" x2="${X(today).toFixed(1)}" y2="${H - 14}" stroke="${VC.gold}" stroke-width="1.5" stroke-dasharray="4 3"/><text x="${X(today).toFixed(1)}" y="${H - 2}" font-size="11" fill="${VC.gold}" text-anchor="middle">اليوم</text>`;
   }
-  // العلاقات (إصلاح الجانت 2026-12-12): وصلات بزوايا قائمة تسير في الممر بين الصفوف ولا تعبر شريطًا، والزمن من اليمين إلى اليسار.
-  // تخرج من مرساة السابق خطوة G إلى الخارج، وتدخل اللاحق من جهة مرساته بقطعة أخيرة لا تقل عن G + HEAD فيلامس رأس السهم حافة
-  // الشريط تمامًا. إن ضاق المكان (بداية في اليوم التالي أو تداخل) فمسار S عبر الممر بين الصفين. تحت الأشرطة، بهالة بلون الورق
+  // العلاقات (إصلاح الجانت 2026-12-12): الزمن من اليمين إلى اليسار، والوصلات تحت الأشرطة بهالة بلون الورق
   const anchor = (a, side) => (side === 's' ? X(a.start) : X(a.end + DAY));
-  const G = 7, HEAD = 7;
   let arrows = '';
   for (const a of acts) {
     for (const d of a.deps) {
@@ -110,27 +107,25 @@ export function ganttSvg(m, { today = Date.now(), width = 1000, compact = false,
       const to = d.type === 'FF' || d.type === 'SF' ? 'e' : 's';
       const pi = at[p.code], ai = at[a.code];
       const ax = anchor(p, from), ay = Y(pi) + rowH / 2, bx = anchor(a, to), by = Y(ai) + rowH / 2;
-      // البداية حافة الشريط اليمنى والنهاية اليسرى: الخروج والدخول من جهة المرساة نفسها
-      const outS = from === 's' ? 1 : -1, inS = to === 's' ? 1 : -1;
-      const xo = ax + outS * G, xa = bx + inS * (G + HEAD);
-      const gutter = by > ay ? Y(ai) : Y(ai) + rowH;
-      const straight = (xo - bx) * inS >= G + HEAD;
-      // المتجاوران والمتداخلان: خط على شكل L ينزل من حافة شريط السابق السفلية (أو العليا) عند نقطة الدخول، ثم يدخل اللاحق أفقيًا
-      const pl = X(p.end + DAY), pr = X(p.start), edge = by > ay ? ay + rowH * 0.28 : ay - rowH * 0.28;
-      const drop = !straight && xa >= Math.min(pl, pr) + 2 && xa <= Math.max(pl, pr) - 2;
-      const pts = straight
-        ? [[ax, ay], [xo, ay], [xo, by], [bx, by]]
-        : drop ? [[xa, edge], [xa, by], [bx, by]]
-          : [[ax, ay], [xo, ay], [xo, gutter], [xa, gutter], [xa, by], [bx, by]];
+      // نمط برامج الجدولة (2026-12-12): الوصلة تسير أفقيًا في صف السابق من مرساته، ثم تنزل رأسيًا وتدخل حافة شريط اللاحق العليا
+      // (أو السفلى إن كان فوقه) عند ركن مرساته، فرأس السهم عموديّ على الشريط ولا تمر قطعة أفقية فوق شريط آخر. إن وقعت نقطة الدخول
+      // فوق شريط السابق نفسه (تداخل أو بداية متقاربة) فخط رأسي وحده من حافة السابق إلى حافة اللاحق
+      const half = rowH * 0.28;
+      const down = by > ay;
+      const tx = to === 's' ? bx - 5 : bx + 5;
+      const ty = down ? by - half : by + half;
+      const pl = X(p.end + DAY), pr = X(p.start);
+      const over = tx >= Math.min(pl, pr) + 1 && tx <= Math.max(pl, pr) - 1;
+      const pts = over ? [[tx, down ? ay + half : ay - half], [tx, ty]] : [[ax, ay], [tx, ay], [tx, ty]];
       const path = pts.map(([x, y], k) => `${k ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
       const crit = an.nodes[a.code]?.critical && an.nodes[p.code]?.critical;
       const col = crit ? VC.crit : VC.ink;
       const lagTxt = d.type !== 'FS' || d.lag ? `${d.type}${d.lag ? (d.lag > 0 ? `+${d.lag}` : d.lag) : ''}` : '';
-      const ly = (ay + (straight || drop ? by : gutter)) / 2;
+      const ly = over ? (ay + by) / 2 : ay - 4;
       arrows += `<g data-link="${esc(`${p.code}>${a.code}`)}"><title>${esc(`${a.code}: ${depAr(d)}`)}</title>`
         + `<path d="${path}" fill="none" stroke="#FFFFFF" stroke-width="${crit ? 4 : 3.4}" stroke-linejoin="round" opacity=".9"/>`
         + `<path d="${path}" fill="none" stroke="${col}" stroke-width="${crit ? 1.6 : 1.1}" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#ar-${crit ? 'c' : 'n'})" opacity="${crit ? 1 : 0.6}"/>`
-        + (lagTxt ? `<text x="${(xo + outS * 3).toFixed(1)}" y="${ly.toFixed(1)}" font-size="9.5" fill="${col}" text-anchor="${outS > 0 ? 'start' : 'end'}" direction="ltr">${esc(lagTxt)}</text>` : '') + '</g>';
+        + (lagTxt ? `<text x="${(over ? tx + 4 : (ax + tx) / 2).toFixed(1)}" y="${ly.toFixed(1)}" font-size="9.5" fill="${col}" text-anchor="${over ? 'start' : 'middle'}" direction="ltr">${esc(lagTxt)}</text>` : '') + '</g>';
     }
   }
   // الوصلات تحت الأشرطة: تُرسم قبلها فلا تقطع شريطًا
@@ -151,7 +146,7 @@ export function ganttSvg(m, { today = Date.now(), width = 1000, compact = false,
         + `<rect x="${x1.toFixed(1)}" y="${y + rowH * 0.22}" width="${Math.max(3, x2 - x1).toFixed(1)}" height="${rowH * 0.56}" rx="3" fill="${crit ? VC.crit : VC.ink}" opacity="${crit ? 1 : 0.72}"/>`
         + (n && !crit && slack > 0 ? `<line x1="${x1.toFixed(1)}" y1="${y + rowH / 2}" x2="${(x1 - (slack * DAY / span) * chart).toFixed(1)}" y2="${y + rowH / 2}" stroke="${VC.muted}" stroke-width="1.2" stroke-dasharray="2 3"/>` : '')
         + '</g>'
-        + riskMark(m.risks?.[a.code], x1, y, rowH);
+        + riskMark(m.risks?.[a.code], x2, y, rowH);
     } else {
       const x = X(r.x.at);
       const tip = [r.x.title, whenAr(r.x.at), r.x.decision && `القرار: ${r.x.decision}`, r.x.owner && `صاحب القرار: ${r.x.owner}`].filter(Boolean).join('\n');
@@ -175,7 +170,8 @@ function riskMark(list, x, y, rowH) {
   if (!list?.length) return '';
   const top = Math.max(...list.map((r) => r.score));
   const c = top >= RISK_HIGH ? VC.crit : top >= RISK_MID ? VC.gold : VC.muted;
-  const cx = x - 10, cy = y + rowH / 2;
+  // بجانب بداية الشريط (يمينه في الاتجاه العربي): نهايته مخرج الوصلات، فلا يجلس المثلث على خط
+  const cx = x + 11, cy = y + rowH / 2;
   return `<g data-chapter="raid" style="cursor:pointer"><title>${esc(list.map((r) => `${r.code} · ${r.title} (${r.score})${r.owner ? `، المالك: ${r.owner}` : ''}`).join('\n'))}</title>`
     + `<path d="M${cx} ${cy - 8} L${cx + 8} ${cy + 6} L${cx - 8} ${cy + 6} Z" fill="${c}" stroke="${VC.paper}" stroke-width="1"/><text x="${cx}" y="${cy + 4}" font-size="9" fill="${VC.paper}" text-anchor="middle">!</text></g>`;
 }

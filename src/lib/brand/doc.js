@@ -230,7 +230,7 @@ ${meta.selfFonts ? '<link rel="stylesheet" href="/fonts/fonts.css">' : `<link re
 <style>
 @page { size: ${PAGE_MM.w}mm ${PAGE_MM.h}mm; margin: ${PAGE_MM.top}mm ${PAGE_MM.side}mm ${PAGE_MM.bottom}mm;${bare ? ' }' : `
   ${meta.brand ? `@bottom-right { content: "${cssStr(meta.footer || id)}"; font: 400 ${T.footer}pt "Noto Sans", sans-serif; letter-spacing: .08em; color: ${T.footerColor}; }` : `@bottom-right { content: "MILESTONE IMPACT  ·  DECISIONS  ·  DIRECTION  ·  IMPACT"; font: 400 ${T.footer}pt "Noto Sans", sans-serif; letter-spacing: .25em; color: ${T.footerColor}; }`}
-  ${meta.brand ? `@top-right { ${isLiveDoc(meta) ? `content: ${marginMark(LEADERS, 8)} "   ${cssStr(DOC_LIVE_HEAD_AR)}";` : `content: ${marginMark(LEADERS, 8)} "   ${cssStr(meta.title)}"; content: ${marginMark(LEADERS, 8)} "   " string(chapter);`} font: 400 8pt "Noto Kufi Arabic", sans-serif; color: rgba(11,39,47,.7); vertical-align: middle; border-bottom: 0.25pt solid rgba(217,168,90,.6); } @top-left { content: ${marginMark(LOGO, 4.5)}; vertical-align: middle; border-bottom: 0.25pt solid rgba(217,168,90,.6); }` : ''}
+  ${meta.brand ? `@top-right { content: ${marginMark(LEADERS, 7.5)}; vertical-align: middle; border-bottom: 0.25pt solid rgba(217,168,90,.6); } @top-center { ${isLiveDoc(meta) ? `content: "${cssStr(DOC_LIVE_HEAD_AR)}";` : `content: "${cssStr(meta.title)}"; content: string(chapter);`} vertical-align: middle; text-align: center; font: 500 8pt "Noto Kufi Arabic", sans-serif; color: rgba(11,39,47,.72); border-bottom: 0.25pt solid rgba(217,168,90,.6); } @top-left { content: ${marginMark(LOGO, 4.5)}; vertical-align: middle; border-bottom: 0.25pt solid rgba(217,168,90,.6); }` : ''}
   ${meta.statusLine ? `@bottom-center { content: "${cssStr(meta.statusLine)}"; font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; color: ${T.footerColor}; }` : ''}
   @bottom-left { ${meta.pageAr ? `content: "صفحة " counter(page) " من " counter(pages); font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; letter-spacing: 0;` : `content: "PAGE " counter(page) " OF " counter(pages); font: 400 ${T.footer}pt "Noto Sans", sans-serif; letter-spacing: .2em;`} color: ${T.footerColor}; } }`}
 /* الترويسة باسم الباب الحالي (string set) */
@@ -425,7 +425,7 @@ html.pdf .back { min-height: ${mmPx(PAGE_MM.h - PAGE_MM.top - PAGE_MM.bottom)}px
 .mast.co .mi-bg svg path { fill: ${C.graphite} !important; }
 .mast.co > *:not(.mi-bg):not(.stamp):not(.accent) { position: relative; z-index: 1; }
 .mast.co .eyebrow, .mast.co h1, .mast.co .sub { text-align: center; margin-inline: auto; }
-.mast.co h1 { font-size: 40pt; line-height: 1.35; font-weight: 600; max-width: 170mm; }
+.mast.co h1 { font-size: 40pt; line-height: 1.35; font-weight: 700; max-width: 170mm; }
 .mast.co h1.long { font-size: 34pt; }
 .mast.co .rule { width: 24mm; margin: 5mm auto 4mm; }
 /* شعار الجهة (قرار المالك 2026-12-12): إن وُجد يرافق شعار Milestone عند أقصى اليسار، في وسط الغلاف رأسيًا، على رقعة بخط شعري
@@ -478,10 +478,12 @@ ${opts.pdf && !bare ? runningHead(meta) : ''}
 }
 
 // شعار في هامش الصفحة المطبوعة (@page): صورة data بأبعاد مم صريحة، لأن صناديق الهامش لا تقبل تحجيمًا بـ CSS
-function marginMark(svg, hmm) {
-  const vb = svg.match(/viewBox="[\d.\s-]*?([\d.]+)\s+([\d.]+)"/);
-  const w = vb ? (hmm * Number(vb[1])) / Number(vb[2]) : hmm * 3;
-  const sized = svg.replace(/^<svg\b([^>]*)>/, (m, a) => `<svg${a.replace(/\s(width|height)="[^"]*"/g, '')} width="${w.toFixed(1)}mm" height="${hmm}mm">`);
+// lift: مساحة شفافة أسفل الشعار بنسبة ارتفاعه، فيقع خط أساس النص المجاور على مركزه البصري لا على حافته السفلى
+function marginMark(svg, hmm, lift = 0) {
+  const vb = svg.match(/viewBox="([\d.-]+)\s+([\d.-]+)\s+([\d.]+)\s+([\d.]+)"/);
+  const vw = vb ? Number(vb[3]) : 3, vh = vb ? Number(vb[4]) : 1;
+  const w = (hmm * vw) / vh, H = hmm * (1 + lift);
+  const sized = svg.replace(/^<svg\b([^>]*)>/, (m, a) => `<svg${a.replace(/\s(width|height|viewBox)="[^"]*"/g, '')} viewBox="${vb ? `${vb[1]} ${vb[2]}` : '0 0'} ${vw} ${(vh * (1 + lift)).toFixed(2)}" width="${w.toFixed(1)}mm" height="${H.toFixed(2)}mm">`);
   return `url("data:image/svg+xml;utf8,${encodeURIComponent(sized)}")`;
 }
 
@@ -502,9 +504,8 @@ function backCover(meta, id, year, conf) {
       ${hasSeal(meta) ? `<div class="bk-seal">${SEAL()}</div>` : ''}
     </div>
     <footer class="bk-rights">
-      <b>جميع الحقوق محفوظة <bdi dir="ltr">© ${year} Milestone Impact</bdi>.</b>
-      ${esc(meta.rights || REPORT_RIGHTS_AR).replace('Milestone Impact', '<bdi dir="ltr">Milestone Impact</bdi>')} ${esc(conf.replace(/\.$/, ''))}.
-      <span class="rt-meta"><bdi dir="ltr">${esc(id)}</bdi> · <bdi>${esc(today())}</bdi></span>
+      <b><bdi dir="ltr">© ${year} Milestone Impact</bdi> · جميع الحقوق محفوظة</b>
+      <span class="rt-meta">${esc(conf.replace(/\.$/, '').split(/[،,]/)[0])} · <bdi dir="ltr">${esc(id)}</bdi> · <bdi>${esc(today())}</bdi></span>
     </footer>
   </section>`;
 }

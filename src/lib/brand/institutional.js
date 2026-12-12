@@ -41,6 +41,12 @@ body { font-weight: 400; }
 .in-sec:first-child { margin-top: 0; }
 .in-sec p, .in-sec li { orphans: 3; widows: 3; }
 .in-sec.np { break-before: page; }
+/* كل باب يبدأ صفحة جديدة (قرار المالك 2026-12-12)، بافتتاحية ثابتة الموضع أعلى الصفحة: رقم كبير بلون الهوية وعنوان عريض */
+.in-sec { break-before: page; margin-top: 0 !important; }
+.in-sec > .in-keep { display: none; }
+.in-sec > .in-open { margin-top: 0; padding-top: 6mm; }
+.in-sec > .in-open .n { font-size: 36pt; }
+.in-sec > .in-open h2 { font-size: 22pt; font-weight: 700; }
 .in-open { display: grid; grid-template-columns: 20mm 1fr; align-items: end; gap: 4mm; padding-bottom: 4mm; margin: 0 0 6mm; border-top: 0.6mm solid #0B272F; padding-top: 5mm; border-bottom: 1px solid var(--acc); break-after: avoid; break-inside: avoid; }
 .in-open + * { break-before: avoid; }
 .in-open .n { font: 400 ${TS.display}pt/0.9 "Noto Sans", sans-serif; color: var(--acc); letter-spacing: -.02em; padding-inline-end: 3mm; border-inline-end: 0.4mm solid var(--acc); }
