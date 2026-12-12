@@ -23,7 +23,8 @@ describe('لوحة الجهة', () => {
     expect(stageOf({ stage: null, status: 'withdrawn' })).toBe(PARTICIPANT_STATUS.withdrawn);
     const o = read('leaders-app/src/screens/OrgPortal.jsx');
     expect(o).toContain('<td data-label="المرحلة"><span className="chip">{stageOf(p)}</span>');
-    expect(o).toContain("...(perms.scores ? [p.track_title || ''] : []), stageOf(p), p.progress,");
+    // وملف Excel من التنزيل الموحد: مرحلته من stageNow نفسها في الخادم (participants-export.ts)
+    expect(read('supabase/functions/leaders-api/participants-export.ts')).toContain('stageNow');
     expect(o).not.toContain('p.stage ||');
   });
   it('org-1 المنسحب والموقوف بلا مرحلة جارية، فتظهر حالتهما في اللوحة وExcel كما في التقرير المطبوع', () => {
