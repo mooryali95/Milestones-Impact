@@ -24,7 +24,8 @@
    لحظة الطلب ليصنف الزيارة (بشري، بوت معلن، وكيل ذكاء اصطناعي، مشتبه) ولا يخزن منهما شيئًا. ويُرسل معه هنا:
    UTM وعلم وجود معرّف النقر (بلا قيمته)، وعرض النافذة، وعلمان منطقيان (navigator.webdriver وغياب navigator.languages)،
    وحدث تفاعل واحد عند مغادرة الصفحة بمدة البقاء وهل تفاعل الزائر. لا hardwareConcurrency ولا plugins ولا حركة فأرة.
-   وإن لم يُضبط، أو رد الجامع بغير 2xx أو 429، يرجع إلى المسار القديم (إدراج مباشر بالأعمدة السبعة).
+   ولا مسار غيره: أُغلق الإدراج المباشر القديم في page_views (ترحيل 20261212150000)، فإن لم يُضبط الجامع أو فشل
+   رده أو انقطعت الشبكة سقط الحدث صامتًا. القياس لا يكسر الصفحة ولا يرجع إلى طريق آخر.
    ويُحترم Do Not Track وGlobal Privacy Control: لا يُرسل شيء.
 
    وأثره أن ما يُعدّ *زيارات* لا *أشخاص*: من يفتح الموقع من الجوال ثم
@@ -39,8 +40,7 @@
    ══ لا يُبطئ الصفحة ولا يكسرها ══
    • defer ثم requestIdleCallback: لا يزاحم التصيير
    • fetch بـ keepalive: يكمل الإرسال ولو غادر المستخدم الصفحة.
-     (sendBeacon للمسار القديم لا يصلح: لا يقبل ترويسات مخصّصة، وSupabase
-     يطلب apikey. وللجامع يصلح لحدث الخروج لأنه نص بسيط من نفس الأصل.)
+     وsendBeacon لحدث الخروج لأنه نص بسيط من نفس الأصل.
    • كل شيء داخل try: سقوطُ القياس لا يُسقط الصفحة
    ════════════════════════════════════════════════════════════════════ */
 
@@ -48,12 +48,10 @@
   'use strict';
 
   var CONFIG = {
-    url: 'https://eormhcupwgwpllhrfxxg.supabase.co',
-    key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVvcm1oY3Vwd2d3cGxsaHJmeHhnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA3OTY2OTksImV4cCI6MjA4NjM3MjY5OX0.xbZtLH9R9mE3ogfNToojrtzQUK799y5rZrj29ggB1f0',
-    table: 'page_views',
-    // مسار الجامع من نفس الأصل؛ فارغ = المسار القديم. يُضبط بعد نشر workers/collect (README العامل، الخطوة 4)
+    // مسار الجامع من نفس الأصل (workers/collect)، وهو الطريق الوحيد. فارغ = لا يُرسل شيء
     collect: '/_mi/c',
   };
+  if (!CONFIG.collect) return;
 
   // ── المضيفات المقيسة وحدها: المصدر الواحد للمواقع (يحرس تطابقه مع الجامع والتقرير tests/home/site-collect.test.js) ──
   // ما سواها (لوحة الإدارة، localhost، معاينات *.pages.dev، CI) لا يُرسل منه شيء. والاختبار وحده يتجاوزه صراحة
@@ -106,15 +104,6 @@
     }
   }
 
-  function deviceClass() {
-    try {
-      var w = window.innerWidth || screen.width || 0;
-      if (w && w < 640) return 'mobile';
-      if (w && w < 1024) return 'tablet';
-      return 'desktop';
-    } catch (e) { return null; }
-  }
-
   // المُحيل بلا معاملات استعلام: قد تحمل رموزاً أو معرّفات شخصية.
   function cleanReferrer() {
     try {
@@ -140,24 +129,8 @@
     } catch (e) { return null; }
   }
 
-  var legacyOnly = !CONFIG.collect;
-
-  function legacy(payload) {
-    if (payload.event && payload.event !== 'view') return;   // المسار القديم يعرف المشاهدة وحدها
-    var body = {
-      site: payload.site, path: payload.path, title: payload.title, referrer: payload.referrer,
-      visit_id: payload.visit_id, device: deviceClass(), lang: payload.lang,
-    };
-    if (!window.fetch) return;
-    fetch(CONFIG.url + '/rest/v1/' + CONFIG.table, {
-      method: 'POST', keepalive: true, body: JSON.stringify(body),
-      headers: { 'Content-Type': 'application/json', 'apikey': CONFIG.key, 'Authorization': 'Bearer ' + CONFIG.key, 'Prefer': 'return=minimal' },
-    }).catch(function () { /* القياس يسقط صامتاً ولا يُسقط الصفحة */ });
-  }
-
   function post(payload) {
     try {
-      if (legacyOnly) return legacy(payload);
       var body = JSON.stringify(payload);
       // text/plain طلب بسيط بلا ترويسات مخصّصة، فلا طلب تمهيدي. الخروج بـ sendBeacon لأنه يكمل بعد إغلاق الصفحة
       if (payload.event === 'engage' && navigator.sendBeacon) {
@@ -165,12 +138,9 @@
         return;
       }
       if (!window.fetch) return;
+      // أي فشل (حد المعدل، رفض، خطأ شبكة) يسقط صامتًا: لا طريق آخر يُرجع إليه
       fetch(CONFIG.collect, { method: 'POST', keepalive: true, body: body, headers: { 'Content-Type': 'text/plain' }, credentials: 'omit' })
-        .then(function (r) {
-          // 429 حد المعدل: لا رجوع (وإلا صار الرجوع ثغرة تتجاوز الحد). غيره من الفشل: الجامع غير منشور هنا بعد
-          if (!r.ok && r.status !== 429) { legacyOnly = true; legacy(payload); }
-        })
-        .catch(function () { legacyOnly = true; legacy(payload); });
+        .catch(function () { /* القياس يسقط صامتاً ولا يُسقط الصفحة */ });
     } catch (e) { /* لا شيء */ }
   }
 
@@ -204,7 +174,7 @@
   function pause() { if (shownAt) { visibleMs += Date.now() - shownAt; shownAt = 0; } }
   function engage() {
     try {
-      if (engagedSent || legacyOnly || !curPath) return;
+      if (engagedSent || !curPath) return;
       engagedSent = true;
       pause();
       var p = base(curPath);
@@ -240,7 +210,7 @@
   var EVENTS = ['cta_click', 'pricing_view', 'signup_start', 'signup_done', 'contact'];
   window.miTrackEvent = function (name) {
     try {
-      if (EVENTS.indexOf(name) < 0 || legacyOnly) return;
+      if (EVENTS.indexOf(name) < 0) return;
       var p = base(curPath || location.pathname || '/');
       p.event = name;
       post(p);

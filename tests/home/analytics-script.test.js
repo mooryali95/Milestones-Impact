@@ -1,5 +1,6 @@
-// سكربت القياس (shared/js/analytics.js) بعد قرار «العمود الأوسط» 2026-11-29: احترام DNT وGPC، والمسار القديم حين لا يُضبط
-// الجامع، والجامع مع UTM وعلمي webdriver/languages ثم الرجوع إلى القديم إن رد بغير 2xx أو 429، والنسخ مطابقة للمصدر.
+// سكربت القياس (shared/js/analytics.js) بعد قرار «العمود الأوسط» 2026-11-29: احترام DNT وGPC، والجامع طريق وحيد مع UTM
+// وعلمي webdriver/languages، ولا طلب إلى /rest/v1/page_views أبدًا (أُغلق إدراج anon بترحيل 20261212150000): بلا جامع لا شيء،
+// وفشل الجامع (400/404/429/503/شبكة) يسقط صامتًا، والنسخ مطابقة للمصدر.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,14 +9,18 @@ const root = join(__dirname, '../..');
 const SRC = readFileSync(join(root, 'shared/js/analytics.js'), 'utf8');
 const HEADER = '// ══ Auto-generated from shared/js — edit the source there, not this copy. ══\n';
 
-function run({ collect = '', dnt = null, gpc = false, status = 204, search = '', test = true, script = '<script data-site="mi-home" data-spa></script>' } = {}) {
+function run({ collect = '', fail = false, dnt = null, gpc = false, status = 204, search = '', test = true, script = '<script data-site="mi-home" data-spa></script>' } = {}) {
   // نسخ السكربت من تشغيلات سابقة تبقى مستمعاتها على window: pagehide واحد يُفرغ ما عندها فتسكت بعده (miTrackView لم يعد لها)
   window.dispatchEvent(new Event('pagehide'));
   const calls = [];
   // المضيف في jsdom localhost، وهو خارج المضيفات المقيسة: الاختبار وحده يتجاوز الحارس صراحة
   if (test) window.__MI_ANALYTICS_TEST__ = true; else delete window.__MI_ANALYTICS_TEST__;
   navigator.sendBeacon = vi.fn((url, blob) => { calls.push({ url: String(url), beacon: blob }); return true; });
-  window.fetch = vi.fn(async (url, init) => { calls.push({ url: String(url), body: JSON.parse(init.body), headers: init.headers }); return { ok: status < 300, status }; });
+  window.fetch = vi.fn(async (url, init) => {
+    calls.push({ url: String(url), body: JSON.parse(init.body), headers: init.headers });
+    if (fail) throw new TypeError('Failed to fetch');
+    return { ok: status < 300, status };
+  });
   Object.defineProperty(navigator, 'doNotTrack', { value: dnt, configurable: true });
   Object.defineProperty(navigator, 'globalPrivacyControl', { value: gpc, configurable: true });
   history.replaceState(null, '', `/pricing.html${search}`);
@@ -26,6 +31,7 @@ function run({ collect = '', dnt = null, gpc = false, status = 204, search = '',
   return calls;
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
+const noRest = (c) => expect(c.filter((x) => /\/rest\/v1\/|page_views|supabase\.co/.test(x.url))).toEqual([]);
 
 afterEach(() => { delete window.miTrackView; delete window.miTrackEvent; sessionStorage.clear(); localStorage.clear(); vi.useRealTimers(); });
 // مستمعو نسخ السكربت من اختبارات سابقة يبقون على window، فيُعتد بأحداث زيارة هذا التشغيل وحدها
@@ -41,13 +47,15 @@ describe('analytics.js', () => {
     expect(window.miTrackView).toBeUndefined();
     expect(c).toHaveLength(0);
   });
-  it('بلا عنوان الجامع: المسار القديم بالأعمدة السبعة وحدها', async () => {
+  it('بلا عنوان الجامع: لا شيء يُرسل ولا دالة تُعرَّف (لا طريق قديم)', async () => {
     const c = run({ search: '?utm_source=WA' });
-    window.miTrackView('/pricing.html');
+    expect(window.miTrackView).toBeUndefined();
+    expect(window.miTrackEvent).toBeUndefined();
     await flush();
-    expect(c).toHaveLength(1);
-    expect(c[0].url).toMatch(/\/rest\/v1\/page_views$/);
-    expect(Object.keys(c[0].body).sort()).toEqual(['device', 'lang', 'path', 'referrer', 'site', 'title', 'visit_id']);
+    expect(c).toHaveLength(0);
+  });
+  it('السكربت لا يحمل المفتاح العام ولا عنوان REST ولا اسم الجدول', () => {
+    expect(SRC).not.toMatch(/\/rest\/v1|supabase\.co|apikey|eyJhbGci|page_views'|legacy/);
   });
   it('مع الجامع: UTM وعلم معرّف النقر بلا قيمته وعلما الآلية، نصًا بسيطًا بلا مفتاح', async () => {
     const c = run({ collect: '/_mi/c', search: '?utm_source=whatsapp&utm_campaign=c1&gclid=SECRET' });
@@ -61,15 +69,20 @@ describe('analytics.js', () => {
     expect(JSON.stringify(c[0].body)).not.toContain('SECRET');
     expect(c[0].body).not.toHaveProperty('hardwareConcurrency');
   });
-  it('الجامع غير منشور (404): رجوع إلى القديم، و429 لا يرجع', async () => {
-    let c = run({ collect: '/_mi/c', status: 404 });
-    window.miTrackView('/a');
-    await flush(); await flush();
-    expect(c.map((x) => x.url)).toEqual(['/_mi/c', expect.stringMatching(/page_views$/)]);
-    c = run({ collect: '/_mi/c', status: 429 });
-    window.miTrackView('/b');
-    await flush(); await flush();
-    expect(c).toHaveLength(1);
+  it('فشل الجامع (400/404/429/503/خطأ شبكة): يسقط صامتًا بلا أي طلب إلى page_views، ويبقى الجامع للحدث التالي', async () => {
+    for (const opt of [{ status: 400 }, { status: 404 }, { status: 429 }, { status: 503 }, { fail: true }]) {
+      const c = run({ collect: '/_mi/c', ...opt });
+      window.miTrackView('/a');
+      await flush(); await flush();
+      window.miTrackView('/b');
+      window.miTrackEvent('cta_click');
+      window.dispatchEvent(new Event('pagehide'));
+      await flush(); await flush();
+      noRest(c);
+      const mineFetch = c.filter((x) => !x.beacon);
+      expect(mineFetch.map((x) => x.url), JSON.stringify(opt)).toEqual(['/_mi/c', '/_mi/c', '/_mi/c']);
+      expect((await mine(c)).length, JSON.stringify(opt)).toBeGreaterThan(0);
+    }
   });
   it('النسخ الأربع مولّدة من المصدر نفسه', () => {
     for (const p of ['public/analytics.js', 'leaders-app/public/analytics.js', 'home/assets/js/analytics.js', 'home/assets/program/js/analytics.js']) {
