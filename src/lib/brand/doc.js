@@ -10,17 +10,22 @@ import { pdfServer } from './pdf-source.js';
 import { orgLogoHtml, refreshLogos, primeLogos, logosPending, logoInfo, logoIsLight } from './logo.js';
 import { DOC_LIVE_HEAD_AR, DOC_WATERMARK_AR, DOC_SEND_WATERMARK_AR, DOC_STAMP_INK, REPORT_RIGHTS_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import LOGO_SRC from '../../assets/brand/milestone-impact.svg?raw';
+import LEADERS_SRC from '../../../brand/sub-brands/pm-leaders/svg/pm-leaders-horizontal-light.svg?raw';
 
 // الشعار من الملف الأصلي كما هو، دون إعلان XML لأنه يُضمَّن داخل HTML
 const LOGO = LOGO_SRC.replace(/<\?xml[^>]*>\s*/, '');
+// هوية القادة (قرار المالك 2026-12-12): رمز «إدارة المشروعات للقادة» أولًا وشعار المنظومة الأم Milestone آخرًا (العلامة المؤيَّدة)،
+// كما في ترويسة التطبيق (BrandMark.jsx). تُنزع خلفية الملف ليجلس على الورق
+export const LEADERS = LEADERS_SRC.replace(/<\?xml[^>]*>\s*/, '').replace(/^(<svg\b[^>]*>)<rect\b[^>]*\/>/, '$1');
 
 export const C = {
-  graphite: '#0B272F', gold: '#A97A2E', goldText: '#8A6424', goldLight: '#D9A85A', mist: '#F7F8F6',
+  graphite: '#0B272F', gold: '#94702E', goldText: '#8A6424', goldLight: '#D9A85A', mist: '#F7F8F6',
   paper: '#FFFFFF', slate: '#2C4148', muted: '#5F7176', line: '#DCE2E1', faint: '#EEF1F0',
 };
 
 // ── الصفحة (المرحلة 27): مصدر واحد لهوامش A4 يحكم @page في الطباعة ومولّد الخادم، ويشتق منه pdf.js (PAGE) هوامش ملفه المرسوم ──
-export const PAGE_MM = Object.freeze({ w: 210, h: 297, top: 22, side: 20, bottom: 24 });
+// مقاس التسليم 25 × 20.05 سم عرضيًا (قرار المالك 2026-12-12) لكل مخرجات المنصة. الهامش الجانبي أوسع فيبقى السطر بطول القراءة المريح
+export const PAGE_MM = Object.freeze({ w: 250, h: 200.5, top: 18, side: 30, bottom: 18 });
 /** مم إلى بكسل بدقة 96 (A4 = 794×1123) */
 export const mmPx = (mm) => Math.round((mm * 96) / 25.4);
 // السلم الطباعي للصفحات الداخلية: لا وزن دون 400 في الطباعة
@@ -165,7 +170,7 @@ export function lockup(b) {
   const logo = safeLogo(b.logo);
   const org = logo ? orgLogoHtml(logo, { escape: esc, alt: b.name || '', base: 'org plate', light: b.logoLight ?? null })
     : `<div class="org"><span class="nm">${esc(b.name || 'مبادرة مجتمعية')}</span></div>`;
-  return `<div class="top">${org}<i class="dv"></i><div class="by"><span>بإعداد</span>${LOGO}</div></div>`;
+  return `<div class="top"><div class="ld">${LEADERS}</div>${org}<i class="dv"></i><div class="by"><span>بإعداد</span>${LOGO}</div></div>`;
 }
 
 // ── المرحلة 25: خط لون الجهة أسفل الغلاف (1.6 مم موحدًا). يمر بـ structuralAccent، وإن لم يجتزه يُرسم بلون الجهة الخام
@@ -205,7 +210,7 @@ ${opts.base ? `<base href="${esc(opts.base)}">` : ''}
 ${meta.selfFonts ? '<link rel="stylesheet" href="/fonts/fonts.css">' : `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@300;400;500;600&family=Noto+Sans:wght@300;400;600&display=swap" rel="stylesheet">`}
 <style>
-@page { size: A4; margin: ${PAGE_MM.top}mm ${PAGE_MM.side}mm ${PAGE_MM.bottom}mm;${bare ? ' }' : `
+@page { size: ${PAGE_MM.w}mm ${PAGE_MM.h}mm; margin: ${PAGE_MM.top}mm ${PAGE_MM.side}mm ${PAGE_MM.bottom}mm;${bare ? ' }' : `
   ${meta.brand ? `@bottom-right { content: "${cssStr(meta.footer || id)}"; font: 400 ${T.footer}pt "Noto Sans", sans-serif; letter-spacing: .08em; color: ${T.footerColor}; }` : `@bottom-right { content: "MILESTONE IMPACT  ·  DECISIONS  ·  DIRECTION  ·  IMPACT"; font: 400 ${T.footer}pt "Noto Sans", sans-serif; letter-spacing: .25em; color: ${T.footerColor}; }`}
   ${meta.brand ? `@top-right { ${isLiveDoc(meta) ? `content: "${cssStr(DOC_LIVE_HEAD_AR)}";` : `content: "${cssStr(meta.title)}"; content: string(chapter);`} font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; color: ${T.footerColor}; } @top-left { content: "${cssStr(meta.brand.name || 'مبادرة مجتمعية')}"; font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; color: ${T.footerColor}; }` : ''}
   ${meta.statusLine ? `@bottom-center { content: "${cssStr(meta.statusLine)}"; font: 400 ${T.footer}pt "Noto Kufi Arabic", sans-serif; color: ${T.footerColor}; }` : ''}
@@ -217,7 +222,7 @@ ${meta.brand ? '' : `/* المرحلة 5: لا تذييل على الصفحة ا
 @page :first { @bottom-right { content: none; } @bottom-left { content: none; } }`}
 ${meta.brand ? `/* الغلاف صفحة كاملة بلا هامش ولا ترويسة (الطباعة ومولّد الخادم)، والمحتوى يبدأ الصفحة الثانية */
 @page :first { margin: 0; @top-right { content: none; } @top-left { content: none; } @bottom-right { content: none; } @bottom-left { content: none; } }
-@media print { html:not(.pdf) .mast.co { height: 296.5mm; overflow: hidden; display: flex; flex-direction: column; padding: 18mm 18mm 16mm; break-after: page; margin: 0; }
+@media print { html:not(.pdf) .mast.co { height: ${PAGE_MM.h - 0.5}mm; overflow: hidden; display: flex; flex-direction: column; padding: 12mm 22mm 10mm; break-after: page; margin: 0; }
   html:not(.pdf) .mast.co .eyebrow { margin-top: auto; } html:not(.pdf) .mast.co .meta { margin-top: auto; }
   html:not(.pdf) .mast.co .accent { bottom: 0; } }` : ''}
 ${wm ? `/* العلامة المائية: عنصر ثابت يتكرر في كل صفحة مطبوعة، ولا يُرسم في ملف pdf.js لأنه يضيفها طبقة بـ jsPDF */
@@ -225,19 +230,19 @@ ${wm ? `/* العلامة المائية: عنصر ثابت يتكرر في كل
 @media print { html:not(.pdf) .wm { display: flex; position: fixed; inset: 0; align-items: center; justify-content: center; pointer-events: none; z-index: 9; }
   html:not(.pdf) .wm span { transform: rotate(-${wm.angle}deg); font: 500 ${wm.size}pt "Noto Kufi Arabic", sans-serif; color: ${wm.color}; opacity: ${wm.opacity}; white-space: nowrap; } }` : ''}
 /* ختم الغلاف لنسخة الإرسال غير المعتمدة: إطار مزدوج رفيع بلون الهوية الداكن، زوايا قائمة بلا ميل، أعلى الغلاف موضع رمز التحقق في المعتمدة */
-.mast > .stamp.ink { position: absolute; top: 8mm; inset-inline-start: 18mm; inset-inline-end: auto; border: 0.6mm double ${DOC_STAMP_INK}; border-radius: 0; color: ${DOC_STAMP_INK}; padding: 1.5mm 4mm; text-align: center; font-size: ${TS.h3}pt; font-weight: 600; line-height: 1.5; z-index: 2; }
+.mast > .stamp.ink { position: absolute; top: 8mm; inset-inline-start: auto; inset-inline-end: 22mm; border: 0.6mm double ${DOC_STAMP_INK}; border-radius: 0; color: ${DOC_STAMP_INK}; padding: 1.5mm 4mm; text-align: center; font-size: ${TS.h3}pt; font-weight: 600; line-height: 1.5; z-index: 2; }
 .mast > .stamp.ink small { display: block; font-size: ${TS.small}pt; font-weight: 400; }
 * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 /* الوثيقة فاتحة فقط (المرحلة 22): الإعلان في الجذر والرأس، ووسم قفل Dark Reader لأن الإعلان وحده لا يوقف الإضافة */
 :root { color-scheme: light; }
 html { background: ${C.faint}; background-color: ${C.faint}; }
 body { margin: 0; font-family: "Noto Kufi Arabic", "Noto Sans", system-ui, sans-serif; font-weight: 400; color: ${C.graphite}; font-size: ${T.body}pt; line-height: ${T.leading}; }
-.sheet { max-width: 210mm; margin: 0 auto; background: ${C.paper}; background-color: ${C.paper}; padding: 0 0 14mm; }
+.sheet { max-width: ${PAGE_MM.w}mm; margin: 0 auto; background: ${C.paper}; background-color: ${C.paper}; padding: 0 0 14mm; }
 @media screen { .sheet { margin: 12mm auto; box-shadow: 0 0 0 1px ${C.line}; } .sheet > *:not(.mast) { padding-inline: ${PAGE_MM.side}mm; } }
 html.pdf .sheet > *:not(.mast) { padding-inline: ${PAGE_MM.side}mm; }
 @media print { html { background: none; } .sheet { max-width: none; padding: 0; } .toolbar { display: none !important; } }
 html.pdf { background: ${C.paper}; } html.pdf .toolbar { display: none !important; }
-html.pdf .sheet { margin: 0; box-shadow: none; max-width: 210mm; width: 210mm; padding-bottom: 0; }
+html.pdf .sheet { margin: 0; box-shadow: none; max-width: ${PAGE_MM.w}mm; width: ${PAGE_MM.w}mm; padding-bottom: 0; }
 html.print { background: ${C.paper}; } html.print .toolbar { display: none !important; }
 html.embed { background: transparent; } html.embed .toolbar { display: none !important; }
 html.embed .sheet { margin: 0 auto; box-shadow: 0 0 0 1px ${C.line}; }
@@ -368,7 +373,12 @@ html.pdf .rights { margin-top: 4mm; }
 .close .mi-mark svg { height: 9mm; width: auto; display: block; }
 /* ملف PDF: الغلاف صفحة كاملة وحده (إلى حافة الورقة بلا تذييل، المرحلة 5: FIRST_H = PAGE.h في pdf.js)، والعنوان في ثلثه الأوسط،
    وبيانات الوثيقة وخط لون الجهة في أسفله؛ فتبدأ «نظرة عامة» كاملة في الصفحة الثانية ولا تنقسم مع الغلاف */
-html.pdf .mast.co { min-height: ${mmPx(PAGE_MM.h)}px; display: flex; flex-direction: column; padding: 16mm 18mm 14mm; break-inside: avoid; break-after: page; }
+/* الغلاف العرضي: صفحة واحدة بارتفاع الورقة، هوامشه أضيق رأسيًا، والعنوان بعرض أوسع */
+.top .ld svg { height: 11mm; width: auto; display: block; }
+.top .ld { margin-inline-end: 6mm; padding-inline-end: 6mm; border-inline-end: 1px solid ${C.line}; }
+html.pdf .mast.co h1 { max-width: 190mm; }
+html.pdf .mast.co .meta { margin-top: 6mm; }
+html.pdf .mast.co { height: ${mmPx(PAGE_MM.h)}px; overflow: hidden; min-height: ${mmPx(PAGE_MM.h)}px; display: flex; flex-direction: column; padding: 12mm 22mm 10mm; break-inside: avoid; break-after: page; }
 html.pdf .mast.co .eyebrow { margin-top: auto; }
 html.pdf .mast.co .meta { margin-top: auto; }
 html.pdf .mast.co .accent { bottom: 0; }
@@ -413,10 +423,10 @@ function runningHead(meta) {
   // الشعار الفاتح على رقعة جرافيتية كما في الغلاف، فلا يضيع على أبيض الترويسة
   const light = logo && (logoInfo(logo)?.light ?? logoIsLight(logo));
   const org = b ? (logo ? `<span class="ph-logo${light ? ' light' : ''}"><img src="${esc(logo)}" alt=""></span>` : `<b>${esc(b.name || 'مبادرة مجتمعية')}</b>`) : '';
-  return `<div id="pdf-head" style="position:absolute;top:0;left:0;width:794px;height:${mmPx(PAGE_MM.top)}px;background:#fff;direction:rtl;display:flex;align-items:center;gap:10px;padding:14px ${mmPx(PAGE_MM.side)}px 0;font:400 ${TYPE_SCALE.footer}pt 'Noto Kufi Arabic',sans-serif;color:${C.muted}">
-<span class="ph-org" style="display:flex;align-items:center;gap:8px;max-width:45%;white-space:nowrap;overflow:hidden">${org ? `<span style="display:flex;align-items:center;height:6mm">${org}</span>` : ''}</span><span style="display:flex;align-items:center;direction:ltr;margin-right:auto" class="ph-mi">${LOGO}</span>
+  return `<div id="pdf-head" style="position:absolute;top:0;left:0;width:${mmPx(PAGE_MM.w)}px;height:${mmPx(PAGE_MM.top)}px;background:#fff;direction:rtl;display:flex;align-items:center;gap:10px;padding:14px ${mmPx(PAGE_MM.side)}px 0;font:400 ${TYPE_SCALE.footer}pt 'Noto Kufi Arabic',sans-serif;color:${C.muted}">
+<span class="ph-org" style="display:flex;align-items:center;gap:8px;max-width:45%;white-space:nowrap;overflow:hidden">${org ? `<span style="display:flex;align-items:center;height:6mm">${org}</span>` : ''}</span><span class="ph-ld" style="display:flex;align-items:center;order:-1">${LEADERS}</span><span style="display:flex;align-items:center;direction:ltr;margin-right:auto" class="ph-mi">${LOGO}</span>
 <i style="position:absolute;bottom:12px;left:${mmPx(PAGE_MM.side)}px;right:${mmPx(PAGE_MM.side)}px;height:1px;background:${color};opacity:.7"></i>
-</div><style>#pdf-head .ph-org img{height:6mm;max-width:40mm;object-fit:contain;display:block}#pdf-head .ph-logo{display:flex;align-items:center}#pdf-head .ph-logo.light{background:${C.graphite};padding:1mm 1.5mm}#pdf-head b{font-weight:400;color:${C.graphite}}#pdf-head .ph-mi svg{height:4mm;width:auto;display:block}</style>`;
+</div><style>#pdf-head .ph-org img{height:6mm;max-width:40mm;object-fit:contain;display:block}#pdf-head .ph-logo{display:flex;align-items:center}#pdf-head .ph-logo.light{background:${C.graphite};padding:1mm 1.5mm}#pdf-head b{font-weight:400;color:${C.graphite}}#pdf-head .ph-mi svg{height:4mm;width:auto;display:block}#pdf-head .ph-ld svg{height:5.5mm;width:auto;display:block}</style>`;
 }
 
 // يفتح الوثيقة في نافذة مستقلة بشريط «طباعة أو حفظ PDF». يعيد false إن حُجبت النافذة.

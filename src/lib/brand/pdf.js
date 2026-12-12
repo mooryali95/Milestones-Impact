@@ -299,7 +299,9 @@ function drawOrnament(ctx, zone, scale) {
 
 // المرحلة 28: العلامة المائية للحية طبقةٌ بـ jsPDF فوق كل صفحة (الغلاف معها)، بشفافية GState لا بلون مخفف في الصورة.
 // النص العربي يُشكَّل في لوحة (jsPDF لا يصل الحروف العربية) ويُضاف صورة شفافة، والزاوية والحجم واللون من WATERMARK في doc.js
-const A4 = { w: 595.28, h: 841.89 };
+// صفحة الملف بالنقاط من PAGE_MM (مقاس التسليم 25 × 20.05)
+const PT_MM = 72 / 25.4;
+const SHEET = { w: +(PAGE_MM.w * PT_MM).toFixed(2), h: +(PAGE_MM.h * PT_MM).toFixed(2) };
 // اللوحة تُنشأ من مستند الإطار الذي حُمّلت فيه خطوط الوثيقة، وننتظر الخط بوزنه وحجمه قبل الرسم فلا يقع على الخط البديل
 export async function watermarkCanvas(scale = 2, doc = document, W = WATERMARK) {
   const font = `500 ${ptPx(W.size) * scale}px "Noto Kufi Arabic"`;
@@ -324,7 +326,7 @@ export function stampWatermark(pdf, png, W = WATERMARK) {
     pdf.setPage(i);
     pdf.saveGraphicsState();
     pdf.setGState(new pdf.GState({ opacity: W.opacity }));
-    pdf.addImage(png, 'PNG', 0, 0, A4.w, A4.h, 'mi-watermark', 'FAST');
+    pdf.addImage(png, 'PNG', 0, 0, SHEET.w, SHEET.h, 'mi-watermark', 'FAST');
     pdf.restoreGraphicsState();
   }
   return n;
@@ -437,13 +439,13 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
     }
     const theads = new Map();
     const fills = [];
-    const pdf = new jsPDF({ unit: 'pt', format: 'a4', compress: true });
+    const pdf = new jsPDF({ unit: 'pt', format: [SHEET.w, SHEET.h], orientation: SHEET.w > SHEET.h ? 'landscape' : 'portrait', compress: true });
     pdf.setProperties({ title: meta.title || 'وثيقة', subject: [meta.subtitle, SCANNED_NOTE_AR].filter(Boolean).join(' · '), keywords: 'scanned-copy', creator: 'Milestone Impact', author: 'Milestone Impact' });
     // التذييل بالرقم المرجعي للوثيقة، ومعه عنوان الباب لكل صفحة
     // والبصمة المجمّدة معه للمعتمدة (meta.footer، المرحلة 32)
     const line = meta.footer || meta.id;
     const heads = [...doc.querySelectorAll('.sec > header h2, .in-open h2')].map((h) => ({ y: h.getBoundingClientRect().top - base, text: h.textContent.trim() }));
-    const PT = 595.28 / PAGE.w;
+    const PT = SHEET.w / PAGE.w;
     await loadChromeFonts(doc, scale, `${heads.map((h) => h.text).join(' ')} ${DOC_LIVE_HEAD_AR} ${meta.statusLine || ''} صفحة ١ من ٢ ${SCANNED_NOTE_AR}`);
     for (const ch of chunks) {
       onProgress(`صفحة ${ch.to + 1} من ${plan.length}…`);
@@ -482,9 +484,9 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
         // الغلاف بلا رقم صفحة ولا مرجع تذييل
         // والنسخة بلا علامات (meta.chrome === false) بلا تذييل أصلًا، وترويستها غائبة لأن documentHtml لا يكتب #pdf-head
         if (k > 0 && meta.chrome !== false) footer(ctx, k + 1, plan.length, scale, line, meta.statusLine || '');
-        if (k > 0) pdf.addPage('a4');
+        if (k > 0) pdf.addPage([SHEET.w, SHEET.h], SHEET.w > SHEET.h ? 'landscape' : 'portrait');
         // JPEG بجودة 0.8: نص حاد بمقياس 3، والملف بحجم يُرسل بالبريد
-        pdf.addImage(page.toDataURL('image/jpeg', 0.8), 'JPEG', 0, 0, 595.28, 841.89, undefined, 'FAST');
+        pdf.addImage(page.toDataURL('image/jpeg', 0.8), 'JPEG', 0, 0, SHEET.w, SHEET.h, undefined, 'FAST');
       }
     }
     const wm = watermarkOf(meta);
