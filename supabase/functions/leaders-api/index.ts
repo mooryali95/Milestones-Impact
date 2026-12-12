@@ -48,6 +48,7 @@ import { DEMO_NOT_REAL_AR } from './demo-stage.js';
 import * as S from './system.ts';
 import * as L from './lab.ts';
 import * as X from './capstone.ts';
+import * as CRO from './card-reopen.ts';
 import * as CBK from './capstone-bulk.ts';
 import * as IL from './initiative-list.ts';
 import * as T from './tracking.ts';
@@ -273,7 +274,7 @@ const DEMO_OPEN = new Set(['track.seen', 'guide.state', 'guide.clear', 'guide.co
   'assessment.get', 'assessment.answer', 'assessment.submit', 'requirement.update', 'passkey.list', 'passkey.dismiss', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.preview',
   'handbook.export', 'tools.get', 'tools.index', 'models.list', 'models.get', 'models.save', 'lab.list', 'lab.start', 'lab.answer', 'lab.draft', 'lab.hint', 'lab.check', 'achievements', 'certificate',
   'handbook.ping', 'video.ping', 'content.ping', 'content.open', 'workshop.checkin', 'impact.mine', 'impact.no-manager', 'rater.revoke', 'f360.mine', 'f360.self', 'f360.remove', 'f360.report',
-  'f360.plan', 'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.resubmit', 'capstone.appeal', 'capstone.update-request', 'capstone.update-send', 'capstone.doc', 'capstone.options', 'capstone.journey', 'tracking.get', 'tracking.save',
+  'f360.plan', 'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.resubmit', 'capstone.appeal', 'capstone.update-request', 'capstone.update-send', 'card.reopen-get', 'card.reopen-request', 'card.reopen-cancel', 'capstone.doc', 'capstone.options', 'capstone.journey', 'tracking.get', 'tracking.save',
   'capstone.shares', 'capstone.share-update', 'capstone.share-revoke', 'capstone.note-mark',
   'commitment.mine', 'commitment.save', 'commitment.review', 'commitment.to-initiative', 'public.state']);
 
@@ -304,7 +305,7 @@ const GATE_PROGRAM = new Set(['track.seen', 'guide.state', 'guide.ask', 'guide.c
   'peer.list', 'peer.ask', 'peer.answer', 'peer.close', 'handbook.toc', 'handbook.chapter', 'handbook.complete', 'handbook.export', 'handbook.ping', 'tools.get', 'tools.index',
   'models.list', 'models.get', 'models.save', 'agreement.invite', 'achievements', 'content.ping', 'content.open',
   'f360.mine', 'f360.start', 'f360.self', 'f360.nominate', 'f360.remove', 'f360.submit', 'f360.report', 'f360.plan',
-  'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.resubmit', 'capstone.appeal', 'capstone.update-request', 'capstone.update-send', 'capstone.doc', 'capstone.options', 'capstone.journey', 'tracking.get', 'tracking.save',
+  'capstone.get', 'capstone.summary', 'capstone.submit', 'capstone.withdraw', 'capstone.resubmit', 'capstone.appeal', 'capstone.update-request', 'capstone.update-send', 'card.reopen-get', 'card.reopen-request', 'card.reopen-cancel', 'capstone.doc', 'capstone.options', 'capstone.journey', 'tracking.get', 'tracking.save',
   'capstone.shares', 'capstone.share-create', 'capstone.share-update', 'capstone.share-revoke', 'capstone.note-mark',
   // نقرة الالتزام المنجز إلى وثيقة المبادرة تحفظ فصلها بحراس models.save نفسها
   'commitment.to-initiative']);
@@ -508,6 +509,10 @@ const participant: Record<string, (p: any, b: Body, sessionId: string, ctx: any)
   'capstone.update-request': (p, b) => X.requestCoreUpdate(p, b),
   // «أرسل التحديث للمراجعة»: يقفل الفصول ويضع الطلب أمام المستشار بإشعار واحد
   'capstone.update-send': (p) => X.sendCoreUpdate(p),
+  // طلب تعديل البطاقة المعتمدة (طلبات إعادة الفتح، المرحلة ب): حالته، وطلبه بسبب، وسحبه قبل القرار
+  'card.reopen-get': (p) => CRO.reopenGet(p),
+  'card.reopen-request': (p, b) => CRO.reopenRequest(p, b),
+  'card.reopen-cancel': (p) => CRO.reopenCancel(p),
   'capstone.doc': (p) => X.doc(p),
   // مسيرة الوثيقة (الوثيقة الحية، المرحلة الأولى): التواريخ وأسماء المحطات، والنمو بأسماء المستويات بعد الاعتماد
   'capstone.journey': (p) => X.journey(p),
@@ -618,6 +623,9 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   'xp.capstone-review': (e, b) => V2.capstoneReview(e, b),
   // قرار المستشار في طلب تحديث الجوهر بعد الاعتماد (المرحلة 4): اعتماد التحديث أو إبقاء المعتمدة
   'xp.capstone-update': (e, b) => V2.capstoneCoreUpdate(e, b),
+  // طلب تعديل البطاقة المعتمدة: عرضه وقراره لمن يحكم المبادرة (decisionGate)
+  'xp.card-reopen-view': (e, b) => V2.cardReopenView(e, b),
+  'xp.card-reopen': (e, b) => V2.cardReopen(e, b),
   // «نظرة المشرف» (supervisor.ts): المشرف العام يرى الكل ويتصرف بصفته، والخبير العادي نطاقه وحده بالإجراءات القائمة
   'xp.overview': (e, b) => SV.overview(e, b),
   'xp.overview-act': (e, b) => SV.overviewAct(e, b),
@@ -1080,6 +1088,9 @@ const admin: Record<string, (a: A.Admin, b: Body, ctx?: any) => Promise<unknown>
   // الإجراءات الجماعية (المرحلة 5): تذكير وإسناد مراجع واعتماد المقبولة، بمعاينة ثم دفعات من 50 وسطر تدقيق لكل بند
   'admin.capstones-bulk': (a, b) => A.writer(a, CBK.adminBulk, b),
   'admin.capstone-update': (a, b) => A.writer(a, X.adminCoreUpdate, b),
+  // طلب تعديل البطاقة المعتمدة: الإدارة ترى وتتجاوز قرار الخبير بسبب مكتوب
+  'admin.card-request': (_a, b) => CRO.reopenForDecider(String(b.participant_id || '')),
+  'admin.card-reopen': (a, b) => A.writer(a, (x, y) => CRO.reopenDecide({ email: x.email }, y, 'admin'), b),
   // قرار الأدمن في رمز التحقق (المرحلة 33): يتبع صاحبها أو إظهار أو منع، بصلاحية الكتابة
   'admin.capstone-options': (a, b) => A.writer(a, X.adminOptions, b),
   'admin.outcomes': (_a, b) => T.adminOutcomes(b),

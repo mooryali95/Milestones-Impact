@@ -1643,10 +1643,16 @@ export async function reviewSubmission(a: Admin, b: Body) {
 // «بوابتان، والباقي ملاحظات» (قرار المالك 2026-11-23): في النموذج العادي reviewed «ملاحظة» (قُرئ، بتقدير ونقاط اختيارية)،
 // وreturned «يحتاج تعديلًا» يفتحه للمشارك ولا يحبس رحلته (logic.js modelStatus). بطاقة المبادرة وحدها اعتماد أو إعادة كما كانت
 // as: صفة من قرر (advisor | supervisor | admin) تُكتب في التدقيق، ومنها نص المشارك وعمود «من قرر» (decidersOf)
-export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'system', b: Body, as: string = actor === 'admin' ? 'admin' : 'advisor') {
+export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'system', b: Body, as: string = actor === 'admin' ? 'admin' : 'advisor', opts: { reopen?: boolean } = {}) {
   // «الوثيقة الحية» (قرار المالك 2026-11-25): فصل وثيقة المبادرة غير البطاقة لا يُعاد وحده، ملاحظة الخبير عليه لا تقفله.
   // الإعادة تبقى للبطاقة (بوابة) وللوثيقة كاملة (capstone.ts)، وللنموذج خارج الوثيقة كما كان
-  const { data: cur } = b.status === 'returned' ? await db.from('model_submissions').select('participant_id, learning_models(key, capstone_sort)').eq('id', String(b.id)).maybeSingle() : { data: null };
+  const { data: cur } = b.status === 'returned' ? await db.from('model_submissions').select('participant_id, status, learning_models(key, capstone_sort)').eq('id', String(b.id)).maybeSingle() : { data: null };
+  // البطاقة المعتمدة لا تُعاد إعادة مباشرة (طلبات إعادة الفتح، المرحلة ب): تُفتح بطلب تعديل يقرّره من يحكم مبادرته (card-reopen.ts)،
+  // وهو وحده يمر بإذن reopen. الإذن معامل في الخادم لا حقل في جسم الطلب، فلا يصل إليه نداء من العميل
+  if (cur && !opts.reopen && (cur as any).status === 'reviewed' && isGateModel((cur as any).learning_models?.key)) {
+    const { CARD_REOPEN_AR } = await import('./card-reopen.js');
+    throw new Fail(CARD_REOPEN_AR.required, 409, 'card_reopen_required');
+  }
   const chapterNote = !!cur && chapterNoteOnly((cur as any).learning_models);
   // البطاقة لا تُعاد وحدها والوثيقة مقفلة (تصلها مسلَّمة غير معتمدة في دفعة with_document، cardGate في capstone.js):
   // فصول الوثيقة مقفلة حينها فلا يستطيع المشارك تعديل بطاقته، والإعادة للوثيقة كاملة (capstone.ts adminReview). الاعتماد متاح كما هو.
@@ -1654,6 +1660,11 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
   if (cur && isGateModel((cur as any).learning_models?.key) && (cur as any).participant_id) {
     const { data: doc } = await db.from('capstones').select('status').eq('participant_id', (cur as any).participant_id).maybeSingle();
     if (CAPSTONE_LOCKED.includes((doc as any)?.status)) throw new Fail(cardReturnLockedAr((doc as any).status), 409, 'capstone_locked');
+  }
+  // إذن الفتح لبطاقة معتمدة فعلًا: قرار ثانٍ متزامن يجدها معادة فلا يعيدها مرة أخرى ولا يرسل بريدًا ثانيًا
+  if (opts.reopen && (!cur || (cur as any).status !== 'reviewed')) {
+    const { CARD_REOPEN_AR } = await import('./card-reopen.js');
+    throw new Fail(CARD_REOPEN_AR.not_approved, 409, 'not_approved');
   }
   const status = b.status === 'returned' && !chapterNote ? 'returned' : 'reviewed';
   // D08: السلّم الرباعي الواحد (labels.js)
@@ -2373,8 +2384,8 @@ export async function reminders(b: Record<string, any>) {
 // التنفيذ، وسجل التقييمات، ونسخ الوثيقة. النقاط المكتسبة ونماذج المكتبة غير الفصول وبقية الرحلة لا تُمس، والرحلة تُحسب من جديد بلا بطاقة
 // سجل التقييمات (20261204100000) قبل النسخ لأنه يشير إليها، وقبل ترحيله يُعد فارغًا (جدول لم يُرحَّل بعد)
 // طلبات التعديل (المرحلة الثانية) تُؤرشف قبل النسخ التي تشير إليها، ومتسامحة قبل ترحيلها كسجل التقييمات
-export const CAPSTONE_RESET_PARTS = ['capstone_share_notes', 'capstone_shares', 'capstone_updates', 'capstone_assessments', 'capstone_change_requests', 'capstone_versions'] as const;
-const RESET_TOLERANT = new Set<string>(['capstone_assessments', 'capstone_change_requests']);
+export const CAPSTONE_RESET_PARTS = ['card_reopen_requests', 'capstone_share_notes', 'capstone_shares', 'capstone_updates', 'capstone_assessments', 'capstone_change_requests', 'capstone_versions'] as const;
+const RESET_TOLERANT = new Set<string>(['capstone_assessments', 'capstone_change_requests', 'card_reopen_requests']);
 export async function resetInitiative(a: Admin, b: Body) {
   if (!isUuid(b.participant_id)) throw new Fail('المشارك غير موجود', 404);
   const p = must(await db.from('participants').select('id, full_name').eq('id', b.participant_id).maybeSingle()) as any;
