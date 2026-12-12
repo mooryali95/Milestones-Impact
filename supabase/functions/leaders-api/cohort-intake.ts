@@ -1,7 +1,8 @@
 // ════════════════════════════════════════════════════════════════
 // الدفعة هي الوحدة الوحيدة (ترحيل 20261128160000): الإلحاق الآلي، ودفعة استقبال الجهة، وأداة إلحاق من لا دفعة له
 // ════════════════════════════════════════════════════════════════
-// الإلحاق ذري في القاعدة (place_participant): يقفل صف المشارك ثم صف الدفعة، فلا يُلحق أحد بدفعتين، ومن له دفعة لا يُنقل آليًا،
+// الإلحاق ذري في القاعدة (place_participant): يقفل صف المشارك ثم صف الدفعة، فلا يُلحق أحد بدفعتين، ومن له دفعة لا يُنقل آليًا
+// إلا من في المنصة العامة يربط جهته برمز أو رابط (المصدر code أو link): يُنقل إلى دفعة جهته إن كان فيها متسع (moved، 20261212160000)،
 // والسعة تُحترم مع التزامن. الدفعة الممتلئة أو المغلقة تُبقي المشارك في المنصة العامة (الدفعة المفتوحة is_default) وتظهره في
 // قائمة انتظار جهته. لا يرى المشارك خطأً أبدًا: تعذّر الإلحاق يُسجَّل ولا يمنع تسجيلًا ولا ربطًا. لا بريد ترحيب (قرار المالك لاحقًا).
 // قبل الترحيل: الدالة غائبة فيُقرأ «لا إلحاق» ويبقى كل شيء كما كان.
@@ -17,7 +18,7 @@ const missingFn = (e: any) => !!e && ['PGRST202', '42883'].includes(String(e.cod
 const isUuid = (v: unknown) => /^[0-9a-f-]{36}$/.test(String(v || ''));
 const NOT_MIGRATED = () => new Fail('دفعات الاستقبال غير مفعّلة بعد: يلزم تطبيق ترحيل القاعدة', 409, 'not_migrated');
 
-/** الإلحاق الذري. يعيد { cohort_id, outcome } (placed | overflow | already | demo | none)، أو null قبل الترحيل */
+/** الإلحاق الذري. يعيد { cohort_id, outcome } (placed | moved | overflow | already | demo | none)، أو null قبل الترحيل */
 export async function placeParticipant(participantId: string, source: Source, wanted: string | null = null, actor: string | null = null) {
   const { data, error } = await db.rpc('place_participant', { p_participant: participantId, p_source: source, p_wanted: wanted, p_actor: actor });
   if (error) { if (missingFn(error)) return null; throw error; }
