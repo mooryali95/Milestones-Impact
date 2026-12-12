@@ -23,9 +23,11 @@ describe('هياكل التحميل في بوابة الخبير', () => {
 
 describe('قراءات «مشاركوك» مجمّعة (R8)', () => {
   const src = read('../../supabase/functions/leaders-api/file.ts');
-  const loop = src.slice(src.indexOf('chunk.map(async (p: any)'), src.indexOf('items.push(...got);'));
-  it('لا استعلام لكل مشارك داخل الحلقة غير قراءة الرحلة (mePayload)', () => {
-    expect(loop).toContain('mePayload(p,');
+  const loop = src.slice(src.indexOf('  const row = async (p: any) => {'), src.indexOf('await eachLimit(ps || [], FACTS_CONCURRENCY'));
+  it('لا استعلام لكل مشارك داخل الحلقة غير قراءة الرحلة (rosterPayload، N2)', () => {
+    expect(loop.length).toBeGreaterThan(100);
+    expect(loop).toContain('rosterPayload(p, defs)');
+    expect(loop).not.toContain('mePayload(');
     expect(loop).not.toMatch(/db\.from\(/);
     expect(loop).not.toMatch(/visibilityOfParticipant/);
   });

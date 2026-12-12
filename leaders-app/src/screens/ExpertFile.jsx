@@ -25,12 +25,12 @@ import { DIM_AR, LEVEL_AR, METRIC_TIP_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rub
 import { planBasisAr, stageLineAr } from '../../../supabase/functions/leaders-api/stage-state.js';
 import { FINAL_APPROVAL_AR, FINAL_DECISION_AR, FINAL_STATUS_AR, finalApproveConfirm, finalWaitingAr, MILESTONE_STATUS_AR, finalFlowAr, NOTES_REQUIRED, scoreRangeError, SUPERVISION_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { RUBRIC_NA, RUBRIC_NA_AR, rubricScaleAr, rubricScoresAr } from '../../../supabase/functions/leaders-api/labels.js';
-import { cardApprovedAr, cardStateLineAr, cohortAr, countAr, daysObjAr, lastDaysAr, timesObjAr, yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { cardApprovedAr, cardStateLineAr, cohortAr, countAr, peerPendingAr, daysObjAr, lastDaysAr, timesObjAr, yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 const MS_CHIP = { done: 'ok', late: 'bad', due_soon: 'gold', on_time: '', unscheduled: '', not_open: '', awaiting_reviewer: 'gold' };
 const DEC_CHIP = { pass: 'ok', pass_notes: 'ok', extend: 'warn', fail: 'bad' };
-const day = (d) => (d ? new Date(d.length === 10 ? `${d}T00:00:00Z` : d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric', timeZone: d.length === 10 ? 'UTC' : undefined }) : '');
-const when = (d) => (d ? new Date(d).toLocaleString('ar-SA-u-ca-gregory-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }) : '');
+const day = (d) => (d ? new Date(d.length === 10 ? `${d}T00:00:00Z` : d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric', timeZone: d.length === 10 ? 'UTC' : 'Asia/Riyadh' }) : '');
+const when = (d) => (d ? new Date(d).toLocaleString('ar-SA-u-ca-gregory-nu-latn', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Riyadh' }) : '');
 const SESSION_AR = { booked: 'محجوزة', requested: 'اتصال فوري', attended: 'انعقدت', no_show: 'لم يحضر', cancelled: 'أُلغيت' };
 
 // اعتماد المعلم وتقييمه بالمعيار الوصفي (المعيار نفسه في اللوحة). كل البنود إلزامية، وما دون «متقن» يحتاج تعديلًا
@@ -322,7 +322,7 @@ function PeerPending({ peer, advisor, reload }) {
   if (!peer?.requests?.length) return null;
   return (
     <section className="card stack" aria-label="طلبات التوجيه">
-      <h3>طلبات توجيهه <small className="muted">· {peer.requests.length}</small>{peer.pending_answers.length > 0 && <span className="chip warn"> {peer.pending_answers.length} إجابة بانتظار تأكيدك</span>}</h3>
+      <h3>طلبات توجيهه <small className="muted">· {peer.requests.length}</small>{peer.pending_answers.length > 0 && <span className="chip warn"> {peerPendingAr(peer.pending_answers.length)}</span>}</h3>
       <Notice note={result} onClose={() => say(null)} reveal />
       <ul className="xf-peer">{peer.requests.map((r) => (
         <li key={r.id}><div><b>{r.source_ar}</b> ← {r.target_team_ar} · «{r.text}» <span className={`chip ${r.status === 'confirmed' ? 'ok' : r.status === 'answered' ? 'warn' : ''}`}>{r.status_ar}</span></div>
