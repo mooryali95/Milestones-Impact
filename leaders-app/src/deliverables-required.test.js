@@ -1,6 +1,6 @@
 // جدول المخرجات إلزامي للتأسيسي بصيغة مخففة (20261212110000_leaders_deliverables_required، الخيار ب، قرار المالك 2026-12-12)
 // كل ترحيلات المستودع تُعاد على البنية المرجعية (PGlite) كما في foundational-core.test.js، ثم يُطبَّق الترحيل مرة ثانية.
-// الحراس: التأسيسي الجديد لا يسلّم البطاقة بجدول فارغ، وعموداه «ما الذي ستسلّمه» و«متى» بصفين، ووقت التأسيسي ≤ 120،
+// الحراس: التأسيسي الجديد لا يسلّم البطاقة بجدول فارغ، وعموداه «ما الذي ستسلّمه» و«متى» بصف واحد على الأقل، ووقت التأسيسي ≤ 120،
 // والمتوسط والمتقدم لا يتغير لهما الجدول، والترحيل لا يغيّر شيئًا إذا أعيد.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -50,7 +50,7 @@ describe('جدول المخرجات للتأسيسي', () => {
     const f = deliv(after, BEGINNER);
     expect(f.required).not.toBe(false);
     expect(f.deepen).toBeFalsy();
-    expect(f.min_rows).toBe(2);
+    expect(f.min_rows).toBe(1);
   });
   it('عمودان للتأسيسي: «ما الذي ستسلّمه» و«متى»', () => {
     const f = deliv(after, BEGINNER);
