@@ -21,6 +21,9 @@ export function reportFileName(kind, who, now = new Date()) {
   return [clean(kind), clean(who), ymd].filter(Boolean).join('-');
 }
 
+// هوية القادة لتقارير البرنامج وحدها (الجهة والأثر)؛ تقارير المصفوفة وSSPDF تبقى بهوية Milestone. الجهة إن وُجدت ترافق الشعار
+export const leadersBrand = (org) => ({ name: org?.name || null, logo: org?.logo || null, color: org?.color || null, program: 'برنامج القادة', programLogo: null });
+
 export function orgReport(d, audience = 'admin') {
   const o = d.org;
   const ps = d.participants || [];
@@ -72,7 +75,9 @@ export function orgReport(d, audience = 'admin') {
 
   return {
     meta: {
-      kind: 'ORG', kindLabel: 'Organization Report', eyebrow: 'Leaders Program · Organization Report',
+      kind: 'ORG', kindLabel: 'تقرير الجهة', eyebrow: 'برنامج القادة · تقرير الجهة',
+      // هوية القادة بمقاس التسليم (المرحلة 1 من تعميم المقاس، 2026-12-12): غلاف وترويسة وغلاف ختامي كوثيقة المبادرة
+      brand: leadersBrand(o), refLabel: 'رقم التقرير',
       title: `تقرير ${o.name}`, subtitle: 'برنامج القادة من Milestone Impact',
       // اسم الملف يُظهر زر «تحميل PDF» في الشريط: من الخادم حين تتاح تذكرة، وإلا في المتصفح (المرحلة 3أ)
       pdfName: reportFileName('تقرير', o.name),
@@ -231,7 +236,8 @@ export function impactReport(r, { org = null, audience = 'admin', names = audien
 
   return {
     meta: {
-      kind: 'IMP', kindLabel: 'Impact Report', eyebrow: 'Leaders Program · Impact Report',
+      kind: 'IMP', kindLabel: 'تقرير الأثر', eyebrow: 'برنامج القادة · تقرير الأثر',
+      brand: leadersBrand(org ? { name: org } : null), refLabel: 'رقم التقرير',
       title: org ? `تقرير أثر ${org}` : 'تقرير أثر برنامج القادة', subtitle: 'القياس المبدئي مقابل القياس البعدي',
       pdfName: reportFileName('تقرير-أثر', org || 'برنامج-القادة'),
       rows: [['النطاق', org || 'كل الجهات'], ['المقارنات', `${c.paired ?? 0} مشارك`], ['تاريخ الإصدار', today()], ['الجمهور', audience === 'admin' ? 'إدارة البرنامج' : 'منسق الجهة']],

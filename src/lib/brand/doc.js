@@ -240,6 +240,8 @@ ${meta.brand ? '' : `/* المرحلة 5: لا تذييل على الصفحة ا
 @page :first { @bottom-right { content: none; } @bottom-left { content: none; } }`}
 ${meta.brand ? `/* الغلاف صفحة كاملة بلا هامش ولا ترويسة (الطباعة ومولّد الخادم)، والمحتوى يبدأ الصفحة الثانية */
 @page :first { margin: 0; @top-right { content: none; } @top-left { content: none; } @bottom-right { content: none; } @bottom-left { content: none; } }
+/* هوية القادة عربية أولًا: لا وسم لاتيني فوق عناوين الأقسام (تقارير البرنامج) */
+.sec > header .eyebrow { display: none; }
 @media print { html:not(.pdf) .mast.co { height: ${PAGE_MM.h - 0.5}mm; overflow: hidden; display: flex; flex-direction: column; padding: 12mm 22mm 10mm; break-after: page; margin: 0; }
   html:not(.pdf) .mast.co .eyebrow { margin-top: auto; } html:not(.pdf) .mast.co .meta { margin-top: auto; }
   html:not(.pdf) .mast.co .accent { bottom: 0; } }` : ''}
