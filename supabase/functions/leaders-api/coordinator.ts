@@ -705,6 +705,7 @@ export function participantJourneyView(p: any, j: any) {
     key: s.key, title: s.title_ar || s.title || '', status: s.status || null, lane: s.lane || null,
     done: Number(s.done) || 0, total: Number(s.total) || 0,
     window: s.window ? { from: s.window.from ?? null, to: s.window.to ?? null } : null,
+    // optional-exempt: عرض وسم «اختياري» من حقل الرحلة المحسوب في buildJourney (itemOptional)، لا عدّ ولا نسبة
     items: (s.items || []).map((r: any) => ({ title: r.title_ar || r.title || '', status: r.status || null, required: !!r.required, completed_at: r.completed_at || null })),
   }));
   const ms = j?.milestone_summary || null;
