@@ -446,18 +446,9 @@ function Dashboard({ me, onLogout }) {
   const tracks = perms.scores ? Object.entries(d.by_track || {}).sort((a, b) => b[1] - a[1]) : [];
   const titleOf = (k) => d.track_titles?.[k] || d.participants.find((p) => p.track === k)?.track_title || 'مسار';
   const trackBars = tracks.reduce((o, [k, n]) => { const t = titleOf(k); o[t] = (o[t] || 0) + n; return o; }, {});
-  // محرك الوثائق وExcel يُحمَّلان عند الطلب فقط
-  const exportXlsx = async () => {
-    const { exportWorkbook } = await import('../../../src/lib/brand/xlsx.js');
-    const head = [['الاسم', 26], ['المسمى', 22], ...(perms.scores ? [['المسار', 28]] : []), ['المرحلة', 18], ['الإنجاز %', 11], ['شروط الشهادة', 14], ...(perms.activity ? [['آخر دخول', 16]] : []), ['التسجيل', 16],
-      ...(perms.contact ? [['البريد', 30], ['الجوال', 16]] : []), ...(perms.scores ? DIMS.map(([, en]) => [en, 12]) : [])];
-    exportWorkbook(
-      { kind: 'ORG', title: `مشاركو ${org.name}`, subtitle: 'برنامج القادة', for: org.name, sheet: 'المشاركون', file: 'Organization' },
-      head.map(([label, width]) => ({ label, width })),
-      rows.map((p) => [p.full_name, p.job_title, ...(perms.scores ? [p.track_title || ''] : []), stageOf(p), p.progress, p.pass_tally || '', ...(perms.activity ? [fmt(p.last_login_at)] : []), fmt(p.created_at),
-        ...(perms.contact ? [p.email, p.phone] : []), ...(perms.scores ? DIMS.map(([k]) => lvl(p.levels?.[k])) : [])]),
-    );
-  };
+  // مجموعات التنزيل لصلاحيات الحساب، كما يحصرها الخادم (exportPolicy): والمبادرة لمن يرى كل حالاتها (coordSeesAllStates)
+  const exportGroups = ['identity', ...(perms.contact ? ['contact'] : []), ...(perms.scores ? ['levels'] : []), 'status', ...(coordSeesAllStates(perms) ? ['initiative'] : [])];
+  // محرك الوثائق يُحمَّل عند الطلب فقط. وExcel كله من التنزيل الموحد (ParticipantsDownload) بتصفية الشاشة، فلا مصدّر ثانٍ
   const printReport = async () => {
     const win = window.open('', '_blank');   // تُفتح قبل التحميل حتى لا يحجبها المتصفح
     const [{ writeDocument }, { orgReport }] = await Promise.all([import('../../../src/lib/brand/doc.js'), import('../../../src/lib/brand/reports.js')]);
@@ -538,9 +529,8 @@ function Dashboard({ me, onLogout }) {
             <div className="op-dl-btns">
             {/* التنزيل الموحد (تصور 2026-12-01، المرحلة 3): جهته وحدها، والتواصل والمستوى بصلاحيتيهما، بلا درجات ولا نهائية. الخادم يحصر ويسجل */}
               <ParticipantsDownload call={(b) => coordCall('coord.participants-export', b)} title={`مشاركو ${org.name}`} file="Organization"
-              groups={['identity', ...(perms.contact ? ['contact'] : []), ...(perms.scores ? ['levels'] : []), 'status']}
-              cohorts={(d.export_cohorts || []).map((c) => ({ id: c.cohort_id, name: c.name }))} who={{ kind: 'coordinator', perms }} scopeAll={`${org.name} كاملة`} label="تنزيل البيانات (Excel أو CSV)" className="btn sm" />
-              <button type="button" className="btn ghost sm" onClick={exportXlsx}>تصدير Excel</button>
+              groups={exportGroups}
+              cohorts={(d.export_cohorts || []).map((c) => ({ id: c.cohort_id, name: c.name }))} who={{ kind: 'coordinator', perms }} scopeAll={`${org.name} كاملة`} shown={{ ids: rows.map((p) => p.id), total: d.participants.length }} label="تنزيل البيانات (Excel أو CSV)" className="btn sm" />
               <button type="button" className="btn ghost sm" onClick={printReport}>تقرير الجهة</button>
             </div>
           </div>}

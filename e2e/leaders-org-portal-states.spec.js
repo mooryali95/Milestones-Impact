@@ -229,7 +229,7 @@ test('التنزيل والتقارير: أزرار بحسب الصلاحية، 
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [SESSION, 'c'.repeat(40)]);
   await page.goto(APP + 'org');
   const dl = page.getByTestId('org-downloads');
-  for (const n of ['تنزيل البيانات', 'تصدير Excel', 'تقرير الجهة']) await expect(dl.getByRole('button', { name: n })).toBeVisible();
+  for (const n of ['تنزيل البيانات', 'تقرير الجهة']) await expect(dl.getByRole('button', { name: n })).toBeVisible();
   await dl.getByTestId('org-dl-initiatives').click();
   await expect(page.getByRole('heading', { name: 'سجل مبادرات الجهة' })).toBeFocused();
   const pdf = page.getByTestId('org-pdf');
