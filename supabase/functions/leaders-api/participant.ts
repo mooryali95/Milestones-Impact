@@ -1447,6 +1447,8 @@ export async function handbookToc(p: any) {
     points: { total: pts.total, rank: pts.rank },
     name: p.full_name,
     card: card ? { type: card.handbook.type, order: card.handbook.order, deepened: card.handbook.deepened, frameworks: card.handbook.frameworks } : null,
+    // ملحق الأدوات للدفعات المفعّل لها (تصور استقبال الأدوات v2، T4): أسماؤها وأجزاؤها بلا متن، ويُفتح كل منها بـ tools.get
+    tool_pages: await import('./tools.ts').then((m) => m.bookTools(p, levels, false)).catch(() => []),
   };
 }
 
@@ -1512,6 +1514,8 @@ export async function handbookExport(p: any, ctx: Ctx) {
       ref, issued_at: now.toISOString(), name: p.full_name, email: p.email, code: trackKey(levels),
       chapters: chapters.map((m: any) => ({ id: m.id, dimension: m.dimension, title: m.title_ar, md: filterHandbookMd(withBridges(m), levels[m.dimension], p.work_scope, levels), reflection: m.reflection_ar || '' })),
       tools: modelsFor(models.data || [], levels, p.work_scope, answeredModels(answered || [])).map((m: any) => ({ dimension: m.dimension, title: m.title_ar, summary: m.summary_ar || '', when: m.when_ar || '', steps: m.steps_ar || '', source: m.source_ar || '' })),
+      // ملحق الأدوات منفصلًا عن «عدّة القائد» (قرار المالك 2026-12-12): للدفعات المفعّل لها وحدها، ومتنه مرشّح بمستواه
+      tool_pages: await import('./tools.ts').then((m) => m.bookTools(p, levels, true)).catch(() => []),
     },
   };
 }

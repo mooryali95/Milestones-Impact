@@ -48,3 +48,21 @@ Deno.test('إظهار العلم يُرفض بلا أداة منشورة، وي�
     assertEquals(await codeOf(() => TL.requireToolsPublished()), null);
   } finally { f.restore(); }
 });
+
+Deno.test('ملحق الأدوات في الكتاب: فارغ والعلم مطفأ، وفارغ بلا par_tools_book، ولا متن في الفهرس', async () => {
+  resetSettingsCache();
+  const pub = page({ version: 1, published: true, body: '## أ {#what}\nسر' });
+  const lv = { milestone: 'beginner', impact: 'beginner', leadership: 'beginner' };
+  let f = installFake({ participants: [P], tool_pages: [pub], app_settings: [] });
+  try { assertEquals(await TL.bookTools(P, lv, true), []); } finally { f.restore(); }
+  resetSettingsCache();
+  f = installFake({ participants: [P], tool_pages: [pub], app_settings: [{ key: 'features', value: { tools: true } }] });
+  try { assertEquals(await TL.bookTools(P, lv, true), []); } finally { f.restore(); }
+  resetSettingsCache();
+  f = installFake({ participants: [P], tool_pages: [pub], app_settings: [{ key: 'features', value: { tools: true } }, { key: 'visibility', value: { par_tools_book: true } }] });
+  try {
+    assertEquals(await TL.bookTools(P, lv, false), [{ id: 'M-T-charter', title: 'أ', chapters: [] }]);
+    const full = await TL.bookTools(P, lv, true) as Row[];
+    assertEquals([full.length, full[0].id, /سر/.test(full[0].md)], [1, 'M-T-charter', true]);
+  } finally { f.restore(); resetSettingsCache(); }
+});

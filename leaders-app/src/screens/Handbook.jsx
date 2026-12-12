@@ -23,6 +23,7 @@ import { COVER_CSS, coverHtml, readingBlocks as parse, writeBook } from '../../.
 
 import logoDark from '../milestone-impact.svg';
 import ToolReader from './ToolReader.jsx';
+import { prepareToolMd } from '../tool-reader.js';
 
 // خط القراءة نسخي كتب، والعناوين أميري، واللاتيني Cormorant
 const FONT = '"Noto Naskh Arabic", "Amiri", "Noto Kufi Arabic", serif';
@@ -526,6 +527,7 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   const [toast, setToast] = useState('');
   const [reading, setReading] = useState(null);
   const [attempt, setAttempt] = useState(0);   // «حاول مرة أخرى» بعد فشل تحميل باب: يعيد الطلب ولو لم يتغير الباب
+  const [toolOpen, setToolOpen] = useState(null); // أداة من ملحق الأدوات مفتوحة في القارئ (T4)
   const [seek, setSeek] = useState(null);       // الإحالة الواردة من وثيقة المبادرة، ومعها هل الباب في كتاب المشارك
   const seekRef = useRef(null);                 // الإحالة نفسها للرسم: الهبوط على قسمها بعد رسم الباب
   seekRef.current = seek;
@@ -632,6 +634,8 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
   useConsultSpot(spotCh?.title ? { view: 'handbook', kind: 'chapter', id: spotCh.id, title: spotCh.title, dimension: spotCh.dimension,
     n: (toc?.chapters || []).filter((x) => x.dimension === spotCh.dimension).findIndex((x) => x.id === spotCh.id) + 1 || undefined } : null);
 
+  // أداة من ملحق الأدوات: صفحتها بحماية الكتاب نفسها، و«عد» إلى الكتاب
+  if (toolOpen) return <ToolReader me={me} target={{ tool_id: toolOpen, via: 'book', anchor: 'what' }} onReturn={() => setToolOpen(null)} />;
   if (error && !toc) {
     return <div className="page narrow"><div className="alert err">{error}</div><div className="row" style={{ marginTop: 14 }}><button className="btn sm" onClick={retry}>حاول مرة أخرى</button><button className="btn ghost sm" onClick={onBack}>→ رحلتي</button></div></div>;
   }
@@ -658,7 +662,9 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
     const win = window.open('', '_blank');
     const r = await call('handbook.export');
     if (!r.success) { win?.close(); return setToast(r.message); }
-    if (!writeBook(win, r.book, parts)) setToast(POPUP_BLOCKED);
+    // ملحق الأدوات: مراسيه ووسوم أرقامه وإحالاته تُهيأ للطباعة كما للوحة (tool-reader.js)
+    const book = { ...r.book, tool_pages: (r.book.tool_pages || []).map((t) => ({ ...t, md: prepareToolMd(t.md).md })) };
+    if (!writeBook(win, book, parts)) setToast(POPUP_BLOCKED);
   };
 
   return (
@@ -733,6 +739,21 @@ function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, 
                 </div>
               );
             })}
+            {/* ملحق الأدوات (تصور استقبال الأدوات v2، T4): للدفعات المفعّل لها par_tools_book وحدها، والخادم يرسله فارغًا لغيرها */}
+            {(toc.tool_pages || []).length > 0 && (
+              <div className="toc-part" data-tools-appendix>
+                <div className="toc-part-head">
+                  <span className="toc-roman">◆</span>
+                  <div><small>ملحق</small><b>ملحق الأدوات</b></div>
+                  <span className="toc-part-n">{toc.tool_pages.length}</span>
+                </div>
+                {toc.tool_pages.map((t, i) => (
+                  <button key={t.id} className="toc-ch" data-tool-page={t.id} onClick={() => setToolOpen(t.id)}>
+                    <span className="toc-num">{pad(i + 1)}</span><span className="toc-t">{t.title}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </nav>
 
           <div className="book-reader" ref={wrapRef}>
