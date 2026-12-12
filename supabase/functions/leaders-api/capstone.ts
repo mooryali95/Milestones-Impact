@@ -45,7 +45,7 @@ import { profileFor } from './profiles.ts';
 import { counted, orgVisible, simulated } from './counting.ts';
 import { changesView, printedReview, sectionsFromBuild, versionDoc, versionFingerprint, versionSnapshot } from './capstone-versions.js';
 import { assessmentRow } from './capstone-assessments.js';
-import { BASELINE_REASON_MIN, compareOptions, compareView, currentBaseline, defaultPair, evolutionView, growthView, journeyItems, JOURNEY_AR, LIVE } from './capstone-journey.js';
+import { BASELINE_REASON_MIN, CARD_AUDIT_ACTIONS, cardItems, mergeJourney, revisionsSinceBaseline, compareOptions, compareView, currentBaseline, defaultPair, evolutionView, growthView, journeyItems, JOURNEY_AR, LIVE } from './capstone-journey.js';
 import { cleanSelfScores, leaderGrowthAr, selfGapView } from './doc-loop.js';
 import { annexTimeline } from './capstone-annexes.js';
 import { CHECKPOINTS, pinBenefitPlan } from './tracking.js';
@@ -709,9 +709,25 @@ export async function assessBaseline(participantId: unknown, b: Body, who: { ema
 }
 
 // للإدارة: المسيرة والمقارنة (افتراضيًا خط الأساس مقابل الأحدث، أو الطرفان المختاران). تعذّر المقارنة الافتراضية لا يحجب المسيرة
+// أحداث البطاقة في مسيرة الفريق (رؤية المبادرة، المرحلة 1): صف البطاقة وقيود تدقيقه، قراءة وحدها. تعذّرها: المسيرة بلا البطاقة لا خطأ
+async function cardJourneyFor(participantId: string) {
+  try {
+    const { data: card } = await db.from('model_submissions').select('id, status, submitted_at, reviewed_at, learning_models!inner(key)')
+      .eq('participant_id', participantId).eq('learning_models.key', 'initiative-charter').maybeSingle();
+    if (!card) return [];
+    const { data: rows } = await db.from('audit_log').select('action, actor_type, actor, after, created_at')
+      .eq('entity', 'model_submissions').eq('entity_id', String((card as any).id)).in('action', [...CARD_AUDIT_ACTIONS]).order('created_at').limit(200);
+    return cardItems(card as any, (rows || []) as any[]);
+  } catch (e) {
+    console.error('card journey:', (e as Error)?.message || e);
+    return [];
+  }
+}
 export async function adminJourney(b: Body) {
   const p = await participantRow(b.participant_id);
-  return { success: true, journey: await docJourneyFor(p.id, 'staff'), compare: await compareFor(p.id, b.from || null, b.to || null).catch((e) => { if (b.from && b.to) throw e; console.error('capstone compare:', e); return null; }), rubric: await reviewRubricFor(p.id).catch(() => null) };
+  const [doc, cards, vs] = await Promise.all([docJourneyFor(p.id, 'staff'), cardJourneyFor(p.id), versionsOf(p.id)]);
+  const journey = doc ? { ...doc, items: mergeJourney(doc.items, cards), revisions: vs ? revisionsSinceBaseline(vs) : null } : cards.length ? { items: mergeJourney([], cards), revisions: null } : doc;
+  return { success: true, journey, compare: await compareFor(p.id, b.from || null, b.to || null).catch((e) => { if (b.from && b.to) throw e; console.error('capstone compare:', e); return null; }), rubric: await reviewRubricFor(p.id).catch(() => null) };
 }
 export async function adminBaselineAssess(a: Admin, b: Body) {
   return assessBaseline(b.participant_id, b, { email: a.email, actor: 'admin', as: 'admin' });
