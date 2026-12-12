@@ -4,6 +4,7 @@
 import React, { useEffect, useId, useState } from 'react';
 import { CSV_HINT, downloadExport, fetchExport, groupLabel, PEXPORT_GROUPS, pickedByDefault, withheldLine } from '../../supabase/functions/leaders-api/participants-export.js';
 import { ORG_SHARE_CONSENT_REQUIRED } from '../../supabase/functions/leaders-api/org-share.js';
+import { countAr } from '../../supabase/functions/leaders-api/labels.js';
 
 // who: { kind, perms } لسطر ما لا يشمله الدور. scopeAll: اسم النطاق كاملًا («هيئة أ كاملة» أو «دفعاتك»)
 export default function ParticipantsDownload({ call, groups: allowed, cohorts = [], who = null, scopeAll = '', title, file = 'Participants', label = 'تنزيل البيانات', className = 'btn ghost sm', style }) {
@@ -85,7 +86,7 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
           {/* سطر الموافقة حين تُشترط وحدها (ORG_SHARE_CONSENT_REQUIRED، قرار المالك 2026-12-02 ألا تُشترط): الملف يطابق الشاشة */}
           <p className="small muted">{ORG_SHARE_CONSENT_REQUIRED ? 'ما لم يوافق صاحبه على اطلاع جهته يظهر «غير متاح». ' : ''}كل تنزيل يُسجَّل.</p>
           {!picked.length && <p className="small muted" role="status">اختر مجموعة واحدة على الأقل</p>}
-          <p className="small pdl-preview" aria-live="polite" data-testid="pdl-preview">{preview ? preview.over ? `سيُنزَّل ${preview.count} مشارك على ${Math.ceil(preview.count / preview.limit)} أجزاء في ملف واحد` : `سيُنزَّل ${preview.count} مشارك` : ''}</p>
+          <p className="small pdl-preview" aria-live="polite" data-testid="pdl-preview">{preview ? preview.over ? `سيُنزَّل ${preview.count} مشارك على ${countAr(Math.ceil(preview.count / preview.limit), 'جزء واحد', 'جزأين', 'أجزاء', 'جزءًا')} في ملف واحد` : `سيُنزَّل ${preview.count} مشارك` : ''}</p>
           {msg && <p className="small" role="status">{msg}</p>}
           <div className="row">
             <button className="btn sm" type="submit" disabled={busy || !picked.length}>{busy ? 'جارٍ التنزيل…' : 'نزّل'}</button>

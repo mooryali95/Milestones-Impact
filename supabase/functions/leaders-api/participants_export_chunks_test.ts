@@ -29,13 +29,24 @@ Deno.test('المعاينة فوق الحد تعيد المعرّفات بترت
   assertEquals(log, []);
 });
 
-Deno.test('الجزء يُحصر بالجهة ويُسجَّل برقمه، والرقم غير الصالح لا يُسجَّل', async () => {
+Deno.test('الجزء يضيّق نطاق الجهة ولا يوسّعه ويُسجَّل بهدف الجهة ورقمه، والرقم غير الصالح لا يُسجَّل', async () => {
   const log: any[] = [];
   const ids = [U(1), U(2), U(999999)];
-  const r: any = await coordParticipantsExport(coord, { scope: 'filtered', ids, groups: ['identity', 'status'], part: '2/3' }, deps(log));
+  const r: any = await coordParticipantsExport(coord, { groups: ['identity', 'status'], chunk_ids: ids, part: '2/3' }, deps(log));
   assertEquals(r.rows.length, 2);
   assertEquals(log[0][6].part, '2/3');
   assertEquals(log[0][6].rows, 2);
-  await coordParticipantsExport(coord, { scope: 'filtered', ids, groups: ['identity'], part: 'x; drop' }, deps(log));
+  assertEquals([log[0][3], log[0][4]], ['organizations', ORG]);
+  await coordParticipantsExport(coord, { groups: ['identity'], chunk_ids: ids, part: 'x; drop' }, deps(log));
   assert(!('part' in log[1][6]));
+});
+
+Deno.test('الجزء لا يُخرج من نطاق الدفعة: المعرّف من خارجها يُسقط والهدف الدفعة نفسها', async () => {
+  const log: any[] = [];
+  const C = '66666666-6666-4666-8666-666666666666';
+  const d = { ...deps(log), members: async (id: string) => (id === C ? { cohort: { id: C, organization_id: ORG }, ids: [U(1), U(2)] } : null),
+    people: async ({ ids }: any) => people.filter((p) => !ids || ids.includes(p.id)) };
+  const r: any = await coordParticipantsExport(coord, { scope: 'cohort', cohort_id: C, groups: ['identity', 'status'], chunk_ids: [U(1), U(3)], part: '1/2' }, d);
+  assertEquals(r.rows.length, 1);
+  assertEquals([log[0][3], log[0][4]], ['cohorts', C]);
 });

@@ -201,8 +201,9 @@ export function readScope(b) {
 }
 
 // ── التنزيل على أجزاء (تصور صفحة مشرف الجهة، المرحلة 1، قرار المالك 2026-12-12) ──
-// الحالة والمبادرة تقرأ رحلة كل مشارك فحدها PEXPORT_STATUS_MAX للطلب الواحد. النطاق الأكبر يُطلب أجزاءً بالمعرّفات التي أعادتها
-// المعاينة (scope: filtered)، والخادم يحصر كل جزء بالصلاحية والجهة كما يحصر الطلب الواحد ويسجّله برقم جزئه، ثم يُجمع ملفًا واحدًا
+// الحالة والمبادرة تقرأ رحلة كل مشارك فحدها PEXPORT_STATUS_MAX للطلب الواحد. النطاق الأكبر يُطلب أجزاءً بالنطاق نفسه (الجهة أو الدفعة)
+// ومعه chunk_ids من معرّفات المعاينة: الجزء يضيّق ما حصره الخادم بالصلاحية ولا يوسّعه، فتبقى منح المبادرة وهدف التدقيق كما في الطلب
+// الواحد، ويُسجَّل كل جزء برقمه، ثم يُجمع ملفًا واحدًا
 export const PEXPORT_CHUNK = PEXPORT_STATUS_MAX;
 /** @param {any[]} ids @param {number} [size] */
 export const exportChunks = (ids, size = PEXPORT_CHUNK) => {
@@ -210,6 +211,11 @@ export const exportChunks = (ids, size = PEXPORT_CHUNK) => {
   for (let i = 0; i < (ids || []).length; i += size) out.push(ids.slice(i, i + size));
   return out;
 };
+/** معرّفات الجزء من الجسم: نص uuid وحده، بحد الجزء، أو null بلا تضييق @param {any} b */
+export function chunkIdsOf(b) {
+  if (!Array.isArray(b?.chunk_ids)) return null;
+  return new Set(b.chunk_ids.map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, PEXPORT_CHUNK));
+}
 /** أجزاء ← نتيجة واحدة: الأعمدة والمجموعات وما حُجب من الجزء الأول، والصفوف بترتيبها. فشل أي جزء: فشل التنزيل كله
  * @param {any[]} parts */
 export function mergeExportParts(parts) {
@@ -218,17 +224,23 @@ export function mergeExportParts(parts) {
   const [first] = parts;
   return { ...first, rows: parts.flatMap((r) => r.rows || []) };
 }
-/** يطلب التنزيل كاملًا: طلب واحد حين يتسع، وأجزاء متتالية حين تقول المعاينة إنه فوق الحد
- * @param {(b: any) => Promise<any>} call @param {any} body @param {{ ids?: string[]|null, over?: boolean }} preview @param {(i: number, n: number) => void} [onPart] */
+/** يطلب التنزيل كاملًا: طلب واحد حين يتسع، وأجزاء متتالية حين تقول المعاينة إنه فوق الحد. بلا معاينة بعد (لم تصل أو فشلت)
+ * يطلبها أولًا، فلا يُرسل طلب واحد يرفضه الخادم لحجمه
+ * @param {(b: any) => Promise<any>} call @param {any} body @param {{ ids?: string[]|null, over?: boolean } | null} preview @param {(i: number, n: number) => void} [onPart] */
 export async function fetchExport(call, body, preview, onPart = () => {}) {
-  const ids = preview?.over && Array.isArray(preview.ids) ? preview.ids : null;
+  let pre = preview;
+  if (!pre) {
+    const { format: _f, scope_name: _n, ...ask } = body;
+    pre = await call({ ...ask, preview: true });
+    if (!pre?.success) return pre || { success: false };
+  }
+  const ids = pre?.over && Array.isArray(pre.ids) ? pre.ids : null;
   if (!ids) return call(body);
   const chunks = exportChunks(ids);
   const parts = [];
   for (let i = 0; i < chunks.length; i++) {
     onPart(i + 1, chunks.length);
-    const { cohort_id: _c, ...rest } = body;
-    const r = await call({ ...rest, scope: 'filtered', ids: chunks[i], part: `${i + 1}/${chunks.length}` });
+    const r = await call({ ...body, chunk_ids: chunks[i], part: `${i + 1}/${chunks.length}` });
     parts.push(r);
     if (!r?.success) break;
   }

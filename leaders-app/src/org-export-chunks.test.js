@@ -20,23 +20,35 @@ describe('الأجزاء', () => {
     expect(mergeExportParts([{ success: true, rows: [] }, { success: false, message: 'x' }])).toEqual({ success: false, message: 'x' });
   });
 
-  it('طلب واحد حين يتسع، وأجزاء متتالية بمعرّفات المعاينة حين يتجاوز، ويتوقف عند أول فشل', async () => {
+  it('طلب واحد حين يتسع، وأجزاء متتالية بالنطاق نفسه ومعرّفات المعاينة حين يتجاوز، ويتوقف عند أول فشل', async () => {
     const sent = [];
-    const call = async (b) => { sent.push(b); return { success: true, columns: ['c'], rows: (b.ids || ['one']).map((x) => [x]) }; };
-    const one = await fetchExport(call, { scope: 'cohort', cohort_id: U(9), groups: ['status'] }, { over: false });
+    const call = async (b) => { sent.push(b); return { success: true, columns: ['c'], rows: (b.chunk_ids || ['one']).map((x) => [x]) }; };
+    const one = await fetchExport(call, { scope: 'cohort', cohort_id: U(9), groups: ['status'] }, { success: true, over: false });
     expect(sent).toHaveLength(1);
     expect(one.rows).toEqual([['one']]);
     sent.length = 0;
     const ids = Array.from({ length: PEXPORT_CHUNK + 3 }, (_, i) => U(i));
     const parts = [];
-    const r = await fetchExport(call, { scope: 'cohort', cohort_id: U(9), groups: ['status'], scope_name: 'دفعة' }, { over: true, ids }, (i, n) => parts.push(`${i}/${n}`));
+    const r = await fetchExport(call, { scope: 'cohort', cohort_id: U(9), groups: ['status'], scope_name: 'دفعة' }, { success: true, over: true, ids }, (i, n) => parts.push(`${i}/${n}`));
     expect(parts).toEqual(['1/2', '2/2']);
-    expect(sent.map((b) => [b.scope, b.ids.length, b.part, b.cohort_id, b.scope_name])).toEqual([['filtered', PEXPORT_CHUNK, '1/2', undefined, 'دفعة'], ['filtered', 3, '2/2', undefined, 'دفعة']]);
+    // النطاق الأصلي (الدفعة) باقٍ في كل جزء: منح المبادرة وهدف التدقيق كما في الطلب الواحد
+    expect(sent.map((b) => [b.scope, b.cohort_id, b.chunk_ids.length, b.part, b.scope_name])).toEqual([['cohort', U(9), PEXPORT_CHUNK, '1/2', 'دفعة'], ['cohort', U(9), 3, '2/2', 'دفعة']]);
     expect(r.rows.map(([x]) => x)).toEqual(ids);
     let n = 0;
     const flaky = async () => (++n === 1 ? { success: false, message: 'تعذّر' } : { success: true, rows: [] });
-    expect(await fetchExport(flaky, {}, { over: true, ids })).toEqual({ success: false, message: 'تعذّر' });
+    expect(await fetchExport(flaky, {}, { success: true, over: true, ids })).toEqual({ success: false, message: 'تعذّر' });
     expect(n).toBe(1);
+  });
+
+  it('بلا معاينة بعد يطلبها أولًا ثم يقسّم، فلا يُرسل طلب واحد يرفضه الخادم لحجمه', async () => {
+    const ids = Array.from({ length: PEXPORT_CHUNK + 1 }, (_, i) => U(i));
+    const sent = [];
+    const call = async (b) => { sent.push(b); return b.preview ? { success: true, preview: true, over: true, ids } : { success: true, rows: b.chunk_ids.map((x) => [x]) }; };
+    const r = await fetchExport(call, { scope: 'cohort', cohort_id: U(9), groups: ['status'], format: 'xlsx', scope_name: 'دفعة' }, null);
+    expect(sent[0]).toEqual({ scope: 'cohort', cohort_id: U(9), groups: ['status'], preview: true });
+    expect(sent.slice(1).map((b) => b.part)).toEqual(['1/2', '2/2']);
+    expect(r.rows).toHaveLength(ids.length);
+    expect(await fetchExport(async () => ({ success: false, message: 'لا' }), {}, null)).toEqual({ success: false, message: 'لا' });
   });
 });
 

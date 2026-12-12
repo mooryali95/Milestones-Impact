@@ -10,7 +10,7 @@ import { cohortMemberIds } from './programs.ts';
 import { isListed, isMerged, listed } from './counting.ts';
 import { coordPermissions, pickCohort } from './logic.js';
 import { stageNow } from './journey-map.js';
-import { advisorSeesInitiatives, attendanceOf, deniedAll, statusOverMessage, exportColumns, exportFormatOf, exportPolicy, exportRows, needs, pickGroups, PEXPORT_STATUS_CONCURRENCY, PEXPORT_STATUS_MAX, readScope } from './participants-export.js';
+import { advisorSeesInitiatives, attendanceOf, chunkIdsOf, deniedAll, statusOverMessage, exportColumns, exportFormatOf, exportPolicy, exportRows, needs, pickGroups, PEXPORT_STATUS_CONCURRENCY, PEXPORT_STATUS_MAX, readScope } from './participants-export.js';
 import type { Admin } from './admin.ts';
 
 type Body = Record<string, any>;
@@ -177,6 +177,9 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   const noMerged = who.kind !== 'admin' || !!r.orgId;
   ps = ps.filter((p: any) => isListed(p) && (withTest || !p.is_test) && !(noMerged && isMerged(p)) && (!r.orgId || p.organization_id === r.orgId))
     .sort((a: any, c: any) => String(a.full_name || '').localeCompare(String(c.full_name || ''), 'ar'));
+  // جزء من تنزيل على أجزاء (fetchExport): يضيّق النطاق المحصور أعلاه بمعرّفاته ولا يوسّعه، والمعاينة للنطاق كله
+  const chunk = b.preview === true ? null : chunkIdsOf(b);
+  if (chunk) ps = ps.filter((p: any) => chunk.has(p.id));
   // الحالة تقرأ رحلة كل مشارك: سقف للنطاق كما في رحلة الدفعة (adminCohortJourney)
   const over = (groups.includes('status') || groups.includes('initiative')) && ps.length > PEXPORT_STATUS_MAX;
   // المعاينة: عدد الصفوف وحده بلا قراءة مصادر ولا تسجيل
