@@ -10,8 +10,9 @@ import { cohortMemberIds } from './programs.ts';
 import { isListed, isMerged, listed } from './counting.ts';
 import { coordPermissions, pickCohort } from './logic.js';
 import { stageNow } from './journey-map.js';
-import { advisorSeesInitiatives, attendanceOf, deniedAll, statusOverMessage, exportColumns, exportFormatOf, exportPolicy, exportRows, needs, pickGroups, PEXPORT_STATUS_CONCURRENCY, PEXPORT_STATUS_MAX, readScope } from './participants-export.js';
+import { advisorSeesInitiatives, attendanceOf, chunkIdsOf, onlyIdsOf, deniedAll, statusOverMessage, exportColumns, exportFormatOf, exportPolicy, exportRows, needs, pickGroups, PEXPORT_STATUS_CONCURRENCY, PEXPORT_STATUS_MAX, readScope } from './participants-export.js';
 import type { Admin } from './admin.ts';
+import { displayTitles } from './profiles.ts';
 
 type Body = Record<string, any>;
 export type Who = { kind: 'admin' | 'coordinator' | 'advisor'; actor: string | null; role?: string; perms?: any; orgId?: string | null; expertId?: string | null; initiatives?: boolean; initiativeCohorts?: Set<string> };
@@ -38,7 +39,7 @@ const advisorCohorts = (expertId: string) => import('./advisor.ts').then((m) => 
 async function load(ps: any[], groups: string[], admin = false) {
   const ids = ps.map((p) => p.id);
   const n = needs(groups);
-  const out: any = { placements: [], baseline: {}, compare: {}, finals: {}, capstones: {}, journeys: {}, attendance: {}, active: {}, cohortOf: {}, initiatives: {} };
+  const out: any = { placements: [], baseline: {}, compare: {}, finals: {}, capstones: {}, journeys: {}, attendance: {}, active: {}, cohortOf: {}, initiatives: {}, trackTitles: {} };
   if (!ids.length) return out;
   const [cohorts, enr] = await Promise.all([
     db.from('cohorts').select('id, name, status, is_default, organization_id, starts_on, created_at').then((r: any) => (r.data || []) as any[]),
@@ -48,6 +49,7 @@ async function load(ps: any[], groups: string[], admin = false) {
   for (const e of enr as any[]) { if (!enrBy.has(e.participant_id)) enrBy.set(e.participant_id, []); enrBy.get(e.participant_id)!.push(e); }
   for (const p of ps) out.cohortOf[p.id] = pickCohort({ enrollments: enrBy.get(p.id) || [], cohorts, organizationId: p.organization_id || null } as any).cohort?.name || null;
   const jobs: Promise<unknown>[] = [];
+  if (n.levels) jobs.push(displayTitles().then((t) => { out.trackTitles = Object.fromEntries(Object.entries(t).map(([k, v]) => [k, v?.ar || null])); }).catch(() => {}));
   if (n.levels) jobs.push(allFor(ids, () => db.from('placements').select('participant_id, dimension, level, approved_at').order('participant_id').order('dimension')).then((x) => { out.placements = x; }));
   if (n.baseline) jobs.push((async () => {
     // counting-exempt: آخر قياس قبلي لمعرّفات مصفاة بـlisted أعلاه
@@ -177,10 +179,17 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   const noMerged = who.kind !== 'admin' || !!r.orgId;
   ps = ps.filter((p: any) => isListed(p) && (withTest || !p.is_test) && !(noMerged && isMerged(p)) && (!r.orgId || p.organization_id === r.orgId))
     .sort((a: any, c: any) => String(a.full_name || '').localeCompare(String(c.full_name || ''), 'ar'));
+  // جزء من تنزيل على أجزاء (fetchExport): يضيّق النطاق المحصور أعلاه بمعرّفاته ولا يوسّعه، والمعاينة للنطاق كله
+  // «المعروضون على الشاشة» (only_ids): يضيّق في المعاينة والتنزيل معًا، فالعدد والأجزاء للمعروضين وحدهم
+  const only = onlyIdsOf(b);
+  if (only) ps = ps.filter((p: any) => only.has(p.id));
+  const chunk = b.preview === true ? null : chunkIdsOf(b);
+  if (chunk) ps = ps.filter((p: any) => chunk.has(p.id));
   // الحالة تقرأ رحلة كل مشارك: سقف للنطاق كما في رحلة الدفعة (adminCohortJourney)
   const over = (groups.includes('status') || groups.includes('initiative')) && ps.length > PEXPORT_STATUS_MAX;
   // المعاينة: عدد الصفوف وحده بلا قراءة مصادر ولا تسجيل
-  if (b.preview === true) return { success: true, preview: true, count: ps.length, groups, over, limit: PEXPORT_STATUS_MAX };
+  // وفوق الحد تعيد المعرّفات بترتيب الملف ليُطلب النطاق على أجزاء (fetchExport): هم من يحق له تنزيلهم أصلًا، بلا بيانات سواهم
+  if (b.preview === true) return { success: true, preview: true, count: ps.length, groups, over, limit: PEXPORT_STATUS_MAX, ...(over ? { ids: ps.map((p: any) => p.id) } : {}) };
   if (over) throw new Fail(statusOverMessage(), 413, 'too_many');
   const columns = exportColumns(groups, policy);
   const data = await deps.load(ps, groups, who.kind === 'admin');
@@ -193,7 +202,9 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   const format = exportFormatOf(b.format);
   // actor_type مقيد في القاعدة بـadmin|participant|system|coordinator: المستشار يُسجَّل system ببريده ودوره في التفاصيل (كما experts.ts)
   await deps.audit(auditActor(who.kind), who.actor, 'participants_export', r.target[0], r.target[1], null, {
-    as: who.kind, scope: readScope(b).scope, organization_id: r.orgId, groups, rows: rows.length, contact, format, ...(withTest ? { with_test: true } : {}),
+    as: who.kind, scope: readScope(b).scope, organization_id: r.orgId, groups, rows: rows.length, contact, format, ...(only ? { filtered: true } : {}), ...(withTest ? { with_test: true } : {}),
+    // جزء من تنزيل على أجزاء («2/3»)، نص للعرض في السجل وحده
+    ...(typeof b.part === 'string' && /^\d{1,3}\/\d{1,3}$/.test(b.part) ? { part: b.part } : {}),
     // اسم النطاق كما رآه صاحب التنزيل (الجهة أو الدفعة أو المحدد)، نص للعرض في السجل وحده لا يُبنى عليه حصر
     ...(typeof b.scope_name === 'string' && b.scope_name.trim() ? { scope_name: b.scope_name.trim().slice(0, 120) } : {}),
   });
