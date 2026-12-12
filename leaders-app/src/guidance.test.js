@@ -53,6 +53,10 @@ describe('درج «التوجيه والإرشاد»', () => {
     expect(pendingPeers(null)).toBe(0);
     expect(pendingPeers({ success: false })).toBe(0);
   });
+  it('العدّاد لا يعد طلب زميل أجاب عنه المشارك أو لا يحق له جوابه (can_answer: false من peer.list)', async () => {
+    const { pendingPeers } = await import('./screens/Guidance.jsx');
+    expect(pendingPeers({ success: true, items: [{ mine: false, status: 'open', can_answer: true }, { mine: false, status: 'open', can_answer: false }, { mine: true, status: 'answered', can_answer: false }] })).toBe(2);
+  });
   it('ورقة سفلية تحت 600px، والتركيز وEsc من <dialog> الأصلي', () => {
     const css = read('leaders-app/src/styles.css');
     expect(css).toMatch(/@media \(max-width: 600px\) \{\s*\.gd-drawer \{ margin: auto 0 0;/);

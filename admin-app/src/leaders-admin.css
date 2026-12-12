@@ -1933,7 +1933,7 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 
 /* ═══ إعادة تصميم فاخرة هادئة (2026-11-30): البرامج والدفعات، ونافذتا «وثيقة المبادرة» و«رؤية دفعة» ═══ */
 /* سلم المقاسات لهذه الشاشات رموزًا في مكان واحد (سقف المقاسات الحرفية في color-tokens.test.js) */
-.sd-dialog, .prog-page, .cohort-demo, .ist, .cps-path, .cps-board { --rd-1: 2px; --rd-1h: 3px; --rd-fs-l: .9rem; --rd-fs-l2: .92rem; --rd-fs-l3: .95rem; --rd-fs-m: .86rem; --rd-fs-m2: .88rem; --rd-fs-s: .78rem; --rd-fs-s2: .8rem; --rd-fs-xl: 1.08rem; --rd-fs-xl2: 1.12rem; --rd-fs-xs: .74rem; --rd-pill: 99px; --rd-s1: 4px; --rd-s1h: 6px; --rd-s2: 8px; --rd-s2h: 10px; --rd-s3: 12px; --rd-s3h: 14px; --rd-s4: 16px; --rd-s5: 20px; --rd-s6: 24px; --rd-s7: 28px; }
+.sd-dialog, .prog-page, .cohort-demo, .ist, .ist-wrap, .cps-path, .cps-board { --rd-1: 2px; --rd-1h: 3px; --rd-fs-l: .9rem; --rd-fs-l2: .92rem; --rd-fs-l3: .95rem; --rd-fs-m: .86rem; --rd-fs-m2: .88rem; --rd-fs-s: .78rem; --rd-fs-s2: .8rem; --rd-fs-xl: 1.08rem; --rd-fs-xl2: 1.12rem; --rd-fs-xs: .74rem; --rd-pill: 99px; --rd-s1: 4px; --rd-s1h: 6px; --rd-s2: 8px; --rd-s2h: 10px; --rd-s3: 12px; --rd-s3h: 14px; --rd-s4: 16px; --rd-s5: 20px; --rd-s6: 24px; --rd-s7: 28px; }
 /* نافذة الإعداد: رأس وتذييل ثابتان، والمحتوى وحده يتمرر بينهما (sd-dialog مشترك بين النافذتين) */
 .mi-form.sd-dialog { max-inline-size: 720px; inline-size: 100%; max-height: 90vh; max-height: 90dvh; display: flex; flex-direction: column; gap: 0; padding: 0; overflow: hidden; }
 .sd-dialog .sd-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--rd-s3); padding: var(--rd-s5) var(--rd-s6) var(--rd-s3h); border-block-end: 1px solid var(--line-strong); background: var(--off-white, var(--brand-white)); box-shadow: inset 0 -2px 0 var(--line-gold); }
@@ -2113,6 +2113,11 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .ist-compact .ist-step { padding: var(--rd-s1) var(--rd-s1h); gap: var(--rd-s1); align-items: center; font-size: var(--rd-fs-s2); }
 .ist-compact .ist-dot { width: 10px; height: 10px; }
 .cps-path { margin-top: var(--rd-s2); }
+/* المساران «البطاقة ← الوثيقة» فوق الخطوات (initiativeTracks في capstone-stage.js، تصور البطاقة والوثيقة 2026-12-12) */
+.ist-wrap { min-width: 0; display: flex; flex-direction: column; gap: var(--rd-s1); }
+.ist-tracks { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--rd-s1) var(--rd-s2); font-size: var(--rd-fs-s2); color: var(--ink-mid); }
+.ist-track + .ist-track::before { content: '←'; margin-inline-end: var(--rd-s2); color: var(--ink-light); }
+.ist-track.ist-current b { color: var(--ink); }
 .cps-partial { cursor: help; }
 @media (max-width: 640px) { .ist { grid-auto-flow: row; } .ist-compact { grid-auto-flow: column; } }
 /* «مراحل المبادرات» (المرحلة 4): عدّ كل مرحلة، والنقر يصفّي القائمة بها */
@@ -2121,6 +2126,10 @@ details.how-it-works[open] > summary { margin-bottom: 12px; }
 .cps-board ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--rd-s1h); }
 .cps-board-step { display: inline-flex; gap: var(--rd-s1h); align-items: baseline; padding: var(--rd-s1h) var(--rd-s2); border: 1px solid var(--line-strong); border-radius: var(--rd-s2); background: var(--brand-white); cursor: pointer; font: inherit; }
 .cps-board-step.on { border-color: currentColor; font-weight: 600; }
+/* تفصيل «البطاقة» قابل للنقر (تصور البطاقة والوثيقة، المرحلة 3): كل حالة زر يصفّي القائمة بها */
+.cps-board-cards { display: inline-flex; flex-wrap: wrap; gap: var(--rd-s1); margin-inline-start: var(--rd-s1); vertical-align: middle; }
+.cps-board-card { padding: var(--rd-s1) var(--rd-s1h); border: 1px solid var(--line); border-radius: var(--rd-pill); background: var(--brand-white); color: var(--ink-mid); cursor: pointer; font: inherit; font-size: var(--rd-fs-s); }
+.cps-board-card.on { border-color: currentColor; color: var(--ink); font-weight: 600; }
 .cps-group-row th { background: var(--sand-light); font-weight: 600; text-align: start; }
 .cps-over { color: var(--st-bad); font-weight: 600; }
 
