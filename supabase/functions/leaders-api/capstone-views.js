@@ -5,7 +5,7 @@
 // متداخلة ليست مراحل. قيم status وview القديمة تُترجم إليهما، فيبقى كل رابط محفوظ صالحًا
 import { CARD_STATE_KEYS, INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL } from './capstone-stage.js';
 import { countAr, NO_REVIEWER_VIEW, REVIEWER_STATE_AR } from './labels.js';
-import { capstoneConfig, STATUS_TITLES_ADMIN } from './capstone.js';
+import { capstoneConfig, STALE_CARD_WORKING_DAYS, STATUS_TITLES_ADMIN, workingDaysSince } from './capstone.js';
 import { PANEL_ITEM_STATES } from './panel-admin.js';
 
 export const SPONSOR_EXPIRED_AR = 'انتهت مهلة الراعي';
@@ -54,8 +54,11 @@ export function inReadyBand(readiness, band) {
   return n >= b[0] && n <= b[1];
 }
 
-// منذ متى ينتظر الصف، بحسب مرحلته (البطاقة والفصول ولم يبدأ: لا عمود بداية موثوقًا)
-export function waitingSince(stage, c) {
+// منذ متى ينتظر الصف، بحسب مرحلته. البطاقة من تسليمها (submitted_at) حين تنتظر المراجع، ومن قرار إعادتها (reviewed_at)
+// حين تنتظر المشارك (رؤية المبادرة، المرحلة 1، قرار المالك 2026-12-12). الفصول ولم يبدأ: لا عمود بداية موثوقًا
+/** @param {string} stage @param {any} c @param {any} [card] */
+export function waitingSince(stage, c, card = null) {
+  if (stage === 'card') return card?.status === 'submitted' ? card.submitted_at || null : card?.status === 'returned' ? card.reviewed_at || null : null;
   if (!c) return null;
   if (stage === 'submitted') return c.submitted_at || null;
   if (stage === 'returned' || stage === 'accepted') return c.reviewed_at || null;
@@ -75,13 +78,26 @@ export const SLA_PARTY = Object.freeze({ submitted: 'reviewer', returned: 'parti
 /** @type {Readonly<Record<string, 'sla_reviewer_days'|'sla_participant_days'|'sla_sponsor_days'>>} */
 export const SLA_KEY = Object.freeze({ reviewer: 'sla_reviewer_days', participant: 'sla_participant_days', sponsor: 'sla_sponsor_days' });
 /** @type {Readonly<Record<string, string>>} */
-export const SLA_PARTY_AR = Object.freeze({ reviewer: 'المراجع', participant: 'المشارك', sponsor: 'الراعي' });
+export const SLA_PARTY_AR = Object.freeze({ reviewer: 'المراجع', participant: 'المشارك', sponsor: 'الراعي', team: 'فريق البرنامج' });
 /** cfg: إعداد البرنامج (يُنظَّف هنا) @param {string} stage @param {number|null|undefined} days @param {unknown} cfg @returns {{ party: string, days: number, limit: number, over: boolean } | null} */
 export function waitingFor(stage, days, cfg) {
   const party = SLA_PARTY[stage];
   if (!party || days == null) return null;
   const limit = capstoneConfig(cfg)[SLA_KEY[party]];
   return { party, days, limit, over: days > limit };
+}
+/** من تنتظره البطاقة ومنذ كم يومًا: المراجع بمهلة يومي عمل (STALE_CARD_WORKING_DAYS، حد staleCards نفسه وتقاس بأيام العمل)،
+ * والمشارك بعد إعادتها بمهلة المشارك في برنامجه. البطاقة المسندة إلى الفريق تنتظر الفريق بالمهلة نفسها
+ * @param {{ status?: string|null, submitted_at?: string|null, reviewed_at?: string|null, review_owner?: string|null } | null} card
+ * @param {number|null|undefined} days @param {unknown} cfg @param {number} [now] */
+export function cardWaitingFor(card, days, cfg, now = Date.now()) {
+  if (!card || days == null) return null;
+  if (card.status === 'submitted') {
+    const party = card.review_owner === 'team' ? 'team' : 'reviewer';
+    return { party, days, limit: STALE_CARD_WORKING_DAYS, over: workingDaysSince(card.submitted_at, now) > STALE_CARD_WORKING_DAYS, working: true };
+  }
+  if (card.status === 'returned') return waitingFor('returned', days, cfg);
+  return null;
 }
 /** «المراجع منذ 9 أيام» @param {{ party: string, days: number } | null | undefined} w */
 export function waitingAr(w) {
