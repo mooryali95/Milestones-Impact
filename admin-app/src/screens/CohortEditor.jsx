@@ -23,6 +23,15 @@ export function CohortField({ f, v, set, error = '', className = '', short = '',
   const id = `f-${f.name}`;
   const help = typeof f.help === 'function' ? f.help(v) : f.help;
   const label = short ? <span><span className="sr-only">{f.label.slice(0, f.label.length - short.length)}</span>{short}</span> : <span>{f.label}</span>;
+  // نص للقراءة (سعة دفعة الجهة): لا حقل إدخال، والقيمة تُعدَّل من مصدرها
+  if (f.type === 'static') {
+    return (
+      <div className={className} id={id}>
+        <span>{f.label}</span>
+        <p className="la-muted">{typeof f.text === 'function' ? f.text(v) : f.text}</p>
+      </div>
+    );
+  }
   if (f.type === 'check') {
     return (
       <label htmlFor={id} className={`la-check ${className}`}>
@@ -179,7 +188,7 @@ export default function CohortEditor({ cohort = {}, data, canWrite = true, onClo
   const deliveryPills = !deliveryN ? [] : customized ? [{ text: `${customized === 1 ? 'نشاط واحد مخصص' : `${customized} أنشطة مخصصة`}`, tone: 'info' }] : [{ text: 'كما في البرنامج', tone: '' }];
   const version = prog?.versions?.find((x) => x.id === v.program_version_id);
   const advSummary = [version ? `مثبتة على النسخة ${version.number}` : own && versionEmpty !== VERSION_ON_SAVE ? 'غير مثبتة' : 'تُثبَّت على أحدث نسخة عند الحفظ', LEVEL_MODE_AR[v.level_mode] || '', PROJECT_MODE_AR[v.project_mode] || '',
-    v.organization_id && v.capacity_on && v.capacity ? `سعة تشغيلية ${v.capacity}` : ''].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(' · ');
   const advPills = errs.content_level ? [{ text: 'ينقصه مستوى المحتوى', tone: 'bad', icon: '✕' }] : [];
   const op = !isDefault && v.organization_id ? suggest(v.organization_id) : null;
   // نسخة الدفعة تتغير بهذا الحفظ (برنامج آخر أو نسخة أخرى): يُقال صراحة من أي نسخة، لا بتغير السطر وحده
@@ -294,7 +303,7 @@ export default function CohortEditor({ cohort = {}, data, canWrite = true, onClo
           <Section k="advanced" title={COHORT_SECTIONS[3].title} open={open.advanced} onToggle={() => setOpen((o) => ({ ...o, advanced: !o.advanced }))} pills={advPills} summary={advSummary}>
             <div className="ce-grid">
               {bySection('advanced').map((f) => (
-                <CohortField key={`${f.name}-${f.label}`} f={f} v={v} set={set} disabled={!canWrite} error={errOf(f.name)} className={`ce-field ce-${f.name}${['notes_ar', 'capacity_on'].includes(f.name) ? ' wide' : ''}`} />
+                <CohortField key={`${f.name}-${f.label}`} f={f} v={v} set={set} disabled={!canWrite} error={errOf(f.name)} className={`ce-field ce-${f.name}${['notes_ar'].includes(f.name) ? ' wide' : ''}`} />
               ))}
             </div>
           </Section>

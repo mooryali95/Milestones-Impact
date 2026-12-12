@@ -102,7 +102,8 @@ describe('اعتماد المستوى لا يرجع المشارك عن مرحل
     const admin = readFileSync(join(__dirname, '../..', 'supabase/functions/leaders-api/admin.ts'), 'utf8');
     expect(admin).toContain('const to = statusAfterApprove(p.status);');
     expect(admin).not.toContain("update({ status: 'placed' }).eq('id', id)");
-    expect(admin).toMatch(/from\('entitlements'\)\.select\('participant_id, organization_id'\)\.eq\('source', 'sponsor'\)\.is\('revoked_at', null\)/);
+    // المقاعد بالتعريف الواحد (seatsUsedByOrg = leaders.org_seats_used، قرار المالك 2026-12-12)
+    expect(admin).toMatch(/seatsUsedByOrg\(\)/);
   });
 });
 

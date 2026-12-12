@@ -3,6 +3,8 @@
 // ════════════════════════════════════════════════════════════════
 // المنسق يرى جهته فقط: الجهة تُشتق من جلسته على الخادم ولا تُقبل من
 // الطلب أبدًا، والحقول تمر عبر coordParticipant حسب صلاحياته.
+import { seatsUsed as seatsUsedOf } from './entitlements.ts';
+import { withBatchedReads } from './batch-reads.ts';
 import { journeyFor, passTallyMany } from './participant.ts';
 import { cohortMemberIds, journeyDefinition, orgCohortSetups } from './programs.ts';
 import { journeyMap, mapLanes, orgMapCohorts, rosterAgrees, stageNow } from './journey-map.js';
@@ -160,7 +162,8 @@ export async function dashboardFor(c: any) {
   const nowBy: Record<string, any> = {};
   const journeys: Record<string, any> = {};
   const queue = [...(rows as any[])];
-  await Promise.all(Array.from({ length: 8 }, async () => {
+  // القراءات مجمّعة لكل أعضاء الجهة (batch-reads.ts): عدد الاستعلامات بأشكال القراءة لا بعدد المشاركين
+  await withBatchedReads(ids, () => Promise.all(Array.from({ length: 8 }, async () => {
     for (let r = queue.shift(); r; r = queue.shift()) {
       // بلا المجموعة والتقييم المستمر (org-15): لا يُستعملان هنا، والرحلة والتقدم والمعالم منها بلا فرق
       const j: any = await journeyFor(r, { lite: true });
@@ -173,7 +176,7 @@ export async function dashboardFor(c: any) {
       nowBy[r.id] = now;
       stageBy[r.id] = now.stage;
     }
-  }));
+  })));
   // شروط الشهادة من القائمة نفسها التي يراها المشارك، بقراءات مجمّعة لا لكل صف. وفيها حكم مشتق من درجة الوثيقة،
   // فتُحسب لمن تخرج مستوياته وحده (صلاحية المستويات، D18)، وتعذّرها لا يُسقط اللوحة
   const passBy: Record<string, string | null> = perms.scores
@@ -198,15 +201,15 @@ export async function dashboardFor(c: any) {
   // استهلاك مقاعد العقد (D20): من ثبتت رعايته، ومن ينتظر قرار الرعاية لامتلائها أو لخروجه عن مدة العقد
   // وحساب الاختبار (is_test) خارجها كما هو خارج بقية أرقام اللوحة (forStats): كانت الترويسة تقول «1 من 50 مقعدًا»
   // وخريطة الرحلة والمؤشرات صفر لأن الحساب الوحيد حساب اختبار (بلاغ المالك 2026-11-11). عدده يعود للبوابة لتذكره بصدق
-  const [{ data: seated }, { data: pending }, { data: tests }] = await Promise.all([
-    db.from('entitlements').select('participant_id').eq('organization_id', c.organization_id).eq('source', 'sponsor').is('revoked_at', null),
+  // المقاعد المشغولة بالتعريف الواحد (seatsUsed = leaders.org_seats_used، بلا حساب الاختبار فيه): الرقم نفسه في بطاقة الجهة عند الإدارة
+  const [seatsUsed, { data: pending }, { data: tests }] = await Promise.all([
+    seatsUsedOf(c.organization_id),
     db.from('sponsor_requests').select('participant_id').eq('organization_id', c.organization_id).eq('status', 'pending').in('kind', ['seats', 'contract']).then((r: any) => (r.error ? { data: [] } : r)),
     // counting-exempt: عدّ حسابات الاختبار نفسها لتذكرها البوابة بصدق، وحساب العرض بلا جهة أبدًا (participants_demo_no_org)
     db.from('participants').select('id').eq('organization_id', c.organization_id).eq('is_test', true),
   ]);
   const testIds = new Set((tests || []).map((t: any) => t.id));
   const counted = (list: any[] | null) => new Set((list || []).map((e: any) => e.participant_id).filter((id: string) => !testIds.has(id))).size;
-  const seatsUsed = counted(seated);
   const waiting = counted(pending);
   // خريطة الرحلة (قرار المالك 2026-11-11): مراحل برنامج دفعة الجهة، ومن يقف عند كل منها من الرحلات المحسوبة أعلاه نفسها.
   // الأسماء لصلاحية «القائمة»، وما ينقص كل شخص لصلاحية «النشاط»، وإلا أسباب مجمّعة بلا أسماء
@@ -562,9 +565,9 @@ export async function cohortRoster(cohortId: string, { max = COHORT_JOURNEY_MAX,
   ]);
   const journeys: Record<string, any> = {};
   const queue = [...(rows as any[])];
-  await Promise.all(Array.from({ length: 8 }, async () => {
+  await withBatchedReads(m.ids, () => Promise.all(Array.from({ length: 8 }, async () => {
     for (let r = queue.shift(); r; r = queue.shift()) journeys[r.id] = await journeyFor(r, { lite: true });
-  }));
+  })));
   // «منذ آخر زيارة» (المرحلة 3): تواريخ الدفعة كلها من جداولها بقراءة واحدة لكل جدول (cohort-times.ts)، تُعلَّم بها بنود كل
   // رحلة في مكانها، فيحمل صف العضو لحظاته من الحلقة نفسها. تعذّرها لا يُسقط الجدول: تبقى اللحظات من صف البند وحده
   const facts = Object.fromEntries((rows as any[]).map((r) => {

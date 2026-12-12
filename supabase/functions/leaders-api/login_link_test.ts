@@ -197,3 +197,16 @@ Deno.test('X5 الحكم نفسه برمز يكتبه: sponsorCode يرد 409 sp
     assertEquals([e.status, e.code, row(f, 44).organization_id], [409, 'sponsor_decided', null]);
   } finally { f.restore(); }
 });
+
+Deno.test('X6 من في المنصة العامة يدخل برابط الجهة: يُطلب إلحاقه بالمصدر link فتنقله place_participant إلى دفعة جهته (20261212160000)', async () => {
+  const f = install(world([person(45, { organization_id: null })]));
+  f.tables.organizations[0].invite_code = 'jiha-2026';
+  const calls: Row[] = [];
+  const inner = (db as any).rpc;
+  (db as any).rpc = (name: string, a: any) => { if (name === 'place_participant') calls.push(a); return inner(name, a); };
+  try {
+    const r = await loginWithLink(f, 45);
+    assertEquals(r.success, true);
+    assertEquals(calls.map((a) => [a.p_participant, a.p_source]), [[U(45), 'link']]);
+  } finally { f.restore(); }
+});

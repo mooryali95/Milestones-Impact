@@ -5,6 +5,7 @@
 // كل مشارك، وتُثبَّت قيمة لاحقة إن تغيّر السعر بينهما. الآن كل مسار ربط (تسجيل برمز أو نطاق،
 // رمز يكتبه المشارك، ربط آلي بالنطاق، نقل من الإدارة، قبول طلب رعاية) يثبّت فورًا، وaccess()
 // يبقى احتياطًا لمن رُبط قبل هذا التغيير. وحدة مستقلة حتى لا تدور الاستيرادات (admin ↔ payments).
+import { missingFunction } from './rpc-missing.ts';
 import { alertOps, all, audit, CONFIG, db, Fail, must, sendMail } from './core.ts';
 import { bdi, mailButton, mailShell, mailText } from '../_shared/mail.ts';
 import { SITES } from '../_shared/sites.js';
@@ -84,8 +85,11 @@ async function seatStopped(p: { id: string; status?: string | null }, orgId: str
   return auto ? await sponsorDecision(p.id, orgId) : null;
 }
 
-// المقاعد المستهلكة من عقد الجهة: من له إعفاء حي منها (كما تعدّها leaders.pin_sponsor_seat)، مشاركون مميزون لكل جهة.
-// قاعدة العد الواحدة: تعدّ بها الجهة الواحدة (seatsUsed) والجهات كلها بقراءة واحدة (seatsUsedByOrg)
+// المقعد الواحد (قرار المالك 2026-12-12): من يشغل مقعدًا في الجهة تعريف واحد في القاعدة (leaders.org_seat_holders): مشارك مميز،
+// لا تجريبي ولا اختبار ولا مدموج، له إعفاء راعٍ حي منها أو إلحاق غير منسحب في دفعة لها غير مغلقة. يعدّ به الإلحاقُ والتثبيت
+// والقبول الاستثنائي في القاعدة، والخادم هنا (seatsUsed وseatsUsedByOrg وholdsSeat)، فلا تختلف بطاقة الجهة ورأسها ولوحة منسقها.
+// الإعفاء بندان (assessment وprogram)، فعدّ صفوفه يضاعف الأشخاص: يُعدّ الأشخاص دائمًا.
+// قبل ترحيل 20261212160000 (الدالة غائبة) يعود العدّ إلى القاعدة السابقة: مشاركون مميزون بإعفاء حي (countSeats)
 export function countSeats(ents: { participant_id: string; organization_id: string | null }[]) {
   const by: Record<string, Set<string>> = {};
   for (const e of ents || []) if (e.organization_id) (by[e.organization_id] ||= new Set()).add(e.participant_id);
@@ -93,13 +97,34 @@ export function countSeats(ents: { participant_id: string; organization_id: stri
 }
 // بصفحات مرتبة: القراءة الواحدة تقف عند max_rows (1000) بلا خطأ فيخرج المستهلك أقل من حقيقته
 const liveSponsor = () => db.from('entitlements').select('participant_id, organization_id').eq('source', 'sponsor').is('revoked_at', null);
-export async function seatsUsed(orgId: string) {
+// نداء دالة المقعد الواحد: غيابها (قبل الترحيل، missingFunction) يعيد null فيُعدّ بالقاعدة السابقة؛ وأي خطأ آخر يُرمى.
+// والفارغ بلا خطأ (عميل بلا الدالة) يُعامل غيابًا، فالدالة القائمة تعيد عددًا أو صفوفًا أو منطقيًا دائمًا
+async function seatRpc(name: string, args: Record<string, unknown> = {}): Promise<any | null> {
+  const { data, error } = await db.rpc(name, args);
+  if (error) {
+    if (missingFunction(error)) return null;
+    console.error('seat rpc', name, error.message || error);
+    throw new Fail('تعذّر عدّ مقاعد الجهة الآن، أعد المحاولة بعد قليل', 503, 'seats_unavailable');
+  }
+  return data == null ? null : { data };
+}
+export async function seatsUsedByOrg(): Promise<Record<string, number>> {
+  const r = await seatRpc('org_seats_used_all');
+  if (r) return Object.fromEntries((r.data || []).filter((x: any) => x.used > 0).map((x: any) => [x.organization_id, Number(x.used)]));
+  return countSeats(await all((f, t) => liveSponsor().order('id').range(f, t)));
+}
+export async function seatsUsed(orgId: string): Promise<number> {
+  const r = await seatRpc('org_seats_used', { p_org: orgId });
+  if (r) return Number(r.data) || 0;
   const ents = await all((f, t) => liveSponsor().eq('organization_id', orgId).order('id').range(f, t));
   return countSeats(ents)[orgId] || 0;
 }
-// لكل الجهات بقراءة واحدة مقسمة صفحات؛ الجهة بلا إعفاء حي غائبة فتُقرأ صفرًا
-export async function seatsUsedByOrg() {
-  return countSeats(await all((f, t) => liveSponsor().order('id').range(f, t)));
+// هل يشغل مقعدًا في الجهة سلفًا (فلا يحتاج مقعدًا جديدًا ولو امتلأت)؟ قبل الترحيل: إعفاء حي منها
+export async function holdsSeat(participantId: string, orgId: string): Promise<boolean> {
+  const r = await seatRpc('holds_seat', { p_org: orgId, p_participant: participantId });
+  if (r) return r.data === true;
+  const { data: own } = await liveSponsor().eq('organization_id', orgId).eq('participant_id', participantId).limit(1);
+  return !!own?.length;
 }
 // هل يحتاج تثبيته مقعدًا؟ لا لمن له إعفاء حي منها (exists) ولا لمن حقه في البندين حي من غيرها (covered)
 async function heldItems(participantId: string, orgId: string): Promise<PinResult | null> {
