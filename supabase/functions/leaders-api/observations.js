@@ -71,7 +71,7 @@ export const AUDIT_AR = {
   'cohort.enroll': 'سُجّل في دفعة', 'cohort.place-failed': 'تعذّر إلحاقه بدفعة تلقائيًا', 'hall.assign': 'وُزّع على طاولة في القاعة', 'admin.file-open': 'فُتحت سيرته الذاتية', 'admin.answers-view': 'فُتحت إجابات قياسه',
   // التحديث بعد الاعتماد («اقترح تحديثًا») والتظلم وإعادة التقديم وخط الأساس والرأي الثاني (المرحلة أ من طلبات إعادة الفتح، قرار المالك 2026-12-12)
   'capstone.update-request': 'طلب تحديث وثيقته المعتمدة', 'capstone.update-send': 'أرسل تحديث وثيقته للقرار', 'capstone.update-accept': 'قُبل تحديث وثيقته فصدرت نسخة جديدة', 'capstone.update-keep': 'أُبقيت وثيقته المعتمدة كما هي',
-  'capstone.appeal': 'تظلّم من تقييم وثيقته', 'capstone.appeal-decide': 'فُصل في تظلّمه', 'capstone.resubmit': 'أعاد تقديم وثيقته بعد تقييمها',
+  'capstone.appeal': 'تظلّم من تقييم وثيقته', 'capstone.appeal-decide': 'فُصل في تظلّمه', 'capstone.resubmit': 'أعاد فتح وثيقته لإعادة تقديمها بعد تقييمها',
   'capstone.baseline-reset': 'أُعيد ضبط خط أساس مبادرته', 'capstone.baseline-assess': 'قُيّم خط أساس مبادرته',
   'capstone.second-request': 'طُلب رأي ثانٍ في وثيقته', 'capstone.second-opinion': 'قُدّم رأي ثانٍ في وثيقته', 'capstone.second-decide': 'فُصل في الرأي الثاني', 'capstone.second-cancel': 'أُلغي طلب الرأي الثاني',
   'card.approve-on-behalf': 'اعتُمدت بطاقة مبادرته نيابة عن المراجع', 'card.reassign': 'أُسندت بطاقة مبادرته إلى فريق البرنامج', 'submission.review': 'رُوجع نموذج له',
