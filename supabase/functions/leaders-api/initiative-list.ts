@@ -11,7 +11,7 @@ import { listed } from './counting.ts';
 import { capstoneState, CHARTER_KEY, LIVE_READINESS, norm, sponsorState } from './capstone.js';
 import { cardStateKey, initiativeStageKey } from './capstone-stage.js';
 import { fullyComplete } from './doc-summary.js';
-import { defaultSort, facetCounts, GROUP_KEYS, groupKeyOf, groupsOf, LIST_KEYS, orderByGroup, predicates, SLA_PARTY, sortInitiatives, viewQuery, waitedDays, waitingFor, waitingSince } from './capstone-views.js';
+import { defaultSort, facetCounts, GROUP_KEYS, groupKeyOf, groupsOf, LIST_KEYS, orderByGroup, predicates, SLA_PARTY, sortInitiatives, viewQuery, waitedDays, waitingFor, waitingSince, cardWaitingFor } from './capstone-views.js';
 import { adminStagesOf, CAPSTONE_LIST_CAP, CAPSTONE_MAIL_SKIPPED, DECISION_ACTIONS, docFactsFor, readinessBackfilled, refreshReadinessForLater, sponsorCfgFor } from './capstone.ts';
 import { trackingFor } from './tracking.ts';
 import { canWrite, contactFor, type Admin } from './admin.ts';
@@ -31,7 +31,7 @@ export const IDS_CAP = 5000;
 const P_COLS = 'id, full_name, organization_id, organization_name, work_scope, is_demo, is_test';
 const C_COLS = 'participant_id, status, readiness, revisions, submitted_at, reviewed_at, reviewed_by, score, sponsor_status, sponsor_invited_at, sponsor_expires_at, approved_at, approved_by, updated_at, doc_options, scores';
 // status: حالة تسليم البطاقة، منها حالة البطاقة في مرحلة «البطاقة» (cardStateKey، قرار المالك 2026-12-09) بلا قراءة ثانية
-const charterQ = (cols = 'id, participant_id, status, learning_models!inner(key)') => db.from('model_submissions').select(cols).eq('learning_models.key', CHARTER_KEY);
+const charterQ = (cols = 'id, participant_id, status, submitted_at, reviewed_at, review_owner, learning_models!inner(key)') => db.from('model_submissions').select(cols).eq('learning_models.key', CHARTER_KEY);
 
 /** الجسم ← استعلام نظيف: view وstatus القديمان يُترجمان إلى stage وflag، وما سوى المفاتيح المعروفة يُترك */
 export function listQuery(b: Body = {}, readyOn = false) {
@@ -75,6 +75,7 @@ async function computed(scope: ListScope, legacy: boolean) {
   const cap = new Map(caps.map((c: Row) => [c.participant_id, c]));
   const card = new Set(cards.map((c: Row) => c.participant_id));
   const cardStatus = new Map(cards.map((c: Row) => [c.participant_id, c.status ?? null]));
+  const cardRow = new Map(cards.map((c: Row) => [c.participant_id, c]));
   const base = (people as Row[]).filter((p) => !legacy || cap.has(p.id) || card.has(p.id));
   // المراجع والدفعة من resolveAdvisors (pickCohort نفسها)، بقراءات معدودة للجميع. تعذّره: المراجع مجهول ولا خيارات له
   const { resolveAdvisors } = await import('./advisor.ts');
@@ -109,7 +110,8 @@ async function computed(scope: ListScope, legacy: boolean) {
     // حساب الاختبار بلا مراجع لا يُعدّ «بلا مراجع»: يُعرض مجهولًا كما في قاعدة العد
     const raw = adv ? reviewerState(expert) : null;
     const state = raw === 'none' && p.is_test ? null : raw;
-    const since = waitingSince(stage, c);
+    const cardOf = stage === 'card' ? cardRow.get(p.id) || null : null;
+    const since = waitingSince(stage, c, cardOf);
     const waited = waitedDays(since, now);
     return {
       participant_id: p.id, participants: p, cap: c, has_card: card.has(p.id),
@@ -121,7 +123,7 @@ async function computed(scope: ListScope, legacy: boolean) {
       readiness: c?.readiness ?? null, revisions: c?.revisions ?? 0, submitted_at: c?.submitted_at || null, reviewed_at: c?.reviewed_at || null,
       score: c?.score ?? null, sponsor_status: c?.sponsor_status || null, sponsor_state: c ? sponsorState(c) : null, approved_at: c?.approved_at || null,
       decided: !!c?.reviewed_by, decided_by: null as string | null,
-      waiting_since: since, waited_days: waited, waiting: SLA_PARTY[stage] ? waitingFor(stage, waited, cfg) : null,
+      waiting_since: since, waited_days: waited, waiting: stage === 'card' ? cardWaitingFor(cardOf, waited, cfg, now) : SLA_PARTY[stage] ? waitingFor(stage, waited, cfg) : null,
       ...(roles ? { my_role: roles.get(p.id)?.role ?? null, can_decide: canDecide(roles.get(p.id)?.role ?? null),
         // النائب غير المعتمد: «بانتظار الاعتماد» حيث يقرّر النائب لو اعتُمد (مشارك على مستوى الدفعة) وحده، كـnotDeciderAr
         ...(roles.get(p.id)?.role === 'deputy' ? { deputy_waits: roles.get(p.id)?.via === 'cohort' } : {}) } : {}),
