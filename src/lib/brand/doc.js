@@ -397,18 +397,19 @@ html.pdf .rights { margin-top: 4mm; }
 .back { page: back; break-before: page; break-inside: avoid; position: relative; overflow: hidden; background: ${C.graphite}; background-color: ${C.graphite}; color: ${C.mist}; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 18mm 30mm 14mm; min-height: ${PAGE_MM.h - 0.5}mm; height: ${PAGE_MM.h - 0.5}mm; }
 html.pdf .back { min-height: ${mmPx(PAGE_MM.h - PAGE_MM.top - PAGE_MM.bottom)}px; height: ${mmPx(PAGE_MM.h - PAGE_MM.top - PAGE_MM.bottom)}px; padding: 6mm 30mm 4mm; }
 @media screen { html:not(.pdf) .back { height: auto; min-height: 150mm; margin-top: 12mm; } }
-.back .bk-bg { position: absolute; right: -62mm; top: 50%; transform: translateY(-55%) scaleX(-1); width: 135mm; opacity: .06; pointer-events: none; }
+.back .bk-bg { position: absolute; right: -55mm; top: 50%; transform: translateY(-50%); width: 140mm; opacity: .07; pointer-events: none; }
 .back .bk-bg svg { width: 100%; height: auto; display: block; }
 .back .bk-bg svg path { fill: ${C.goldLight} !important; }
 .back > *:not(.bk-bg) { position: relative; z-index: 1; }
-.back .bk-mid { margin-top: auto; max-width: 150mm; }
+.back .bk-mid { margin-top: auto; max-width: 160mm; display: flex; flex-direction: column; align-items: center; }
 .back .bk-thesis { margin: 0; font-size: 26pt; font-weight: 500; line-height: 1.4; color: ${C.mist}; }
 .back .bk-rule { display: block; width: 24mm; height: .5mm; background: ${C.goldLight}; margin: 5mm auto; }
 .back .bk-text { margin: 0; font-family: 'MI Naskh', "Noto Kufi Arabic", serif; font-size: 11pt; line-height: 1.8; color: rgba(247,248,246,.8); }
 .back .bk-seal { margin-top: 6mm; display: flex; justify-content: center; }
 .back .bk-seal svg { width: 26mm !important; height: 26mm !important; }
-.back .bk-marks { margin-top: auto; display: flex; align-items: center; gap: 7mm; direction: rtl; }
-.back .bk-ld svg { height: 9mm; width: auto; display: block; }
+.back .bk-mid + .bk-rights { margin-top: auto; }
+.back .bk-ld { display: flex; justify-content: center; margin-bottom: 9mm; }
+.back .bk-ld svg { height: 20mm; width: auto; display: block; }
 .back .bk-mi { padding-inline-start: 7mm; border-inline-start: 0.25pt solid rgba(217,168,90,.55); }
 .back .bk-mi svg { height: 7mm; width: auto; display: block; }
 .back .bk-rights { margin-top: 6mm; font-size: 7pt; line-height: 1.7; color: rgba(247,248,246,.75); max-width: 190mm; }
@@ -427,10 +428,13 @@ html.pdf .back { min-height: ${mmPx(PAGE_MM.h - PAGE_MM.top - PAGE_MM.bottom)}px
 .mast.co h1 { font-size: 40pt; line-height: 1.35; font-weight: 600; max-width: 170mm; }
 .mast.co h1.long { font-size: 34pt; }
 .mast.co .rule { width: 24mm; margin: 5mm auto 4mm; }
-.mast.co .cv-org { display: flex; justify-content: flex-start; margin-top: auto; }
-.mast.co .cv-org .org.plate { padding: 2.5mm 3.5mm; }
-.mast.co .cv-org img { max-height: 8mm !important; height: 8mm !important; }
-.mast.co .cv-org + .meta { margin-top: 4mm !important; }
+/* شعار الجهة (قرار المالك 2026-12-12): إن وُجد يرافق شعار Milestone عند أقصى اليسار، في وسط الغلاف رأسيًا، على رقعة بخط شعري
+   وفاصل ذهبي، فيقرأ الشعاران معًا. والعنوان يضيق إلى 150 مم فلا يلامسه */
+.mast.co .cv-org { position: absolute !important; left: 16mm; top: 50%; transform: translateY(-50%); z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 3mm; }
+.mast.co .cv-org::after { content: ""; display: block; width: 10mm; height: .35mm; background: ${C.gold}; }
+.mast.co .cv-org .org.plate { padding: 3mm 4mm; border: 0.25pt solid ${C.line}; background: rgba(255,255,255,.85); }
+.mast.co .cv-org img { height: auto !important; max-height: 15mm !important; max-width: 40mm !important; width: auto !important; object-fit: contain; }
+.mast.co:has(.cv-org) h1 { max-width: 150mm; }
 /* الغلاف العرضي: صفحة واحدة بارتفاع الورقة، هوامشه أضيق رأسيًا، والعنوان بعرض أوسع */
 .top .ld svg { height: 11mm; width: auto; display: block; }
 .top .ld { margin-inline-end: 6mm; padding-inline-end: 6mm; border-inline-end: 1px solid ${C.line}; }
@@ -491,12 +495,12 @@ function backCover(meta, id, year, conf) {
   <section class="back" data-back>
     <div class="bk-bg" aria-hidden="true">${LOGO_INV}</div>
     <div class="bk-mid">
+      <div class="bk-ld">${LEADERS_DARK}</div>
       <p class="bk-thesis">من النية… إلى الأثر</p>
       <i class="bk-rule" aria-hidden="true"></i>
       <p class="bk-text">${closing}</p>
       ${hasSeal(meta) ? `<div class="bk-seal">${SEAL()}</div>` : ''}
     </div>
-    <div class="bk-marks"><span class="bk-ld">${LEADERS_DARK}</span><span class="bk-mi">${LOGO_INV}</span></div>
     <footer class="bk-rights">
       <b>جميع الحقوق محفوظة <bdi dir="ltr">© ${year} Milestone Impact</bdi>.</b>
       ${esc(meta.rights || REPORT_RIGHTS_AR).replace('Milestone Impact', '<bdi dir="ltr">Milestone Impact</bdi>')} ${esc(conf.replace(/\.$/, ''))}.
