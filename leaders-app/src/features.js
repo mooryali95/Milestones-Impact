@@ -6,13 +6,13 @@
 // الخادم هو الحارس (features.js على الخادم)، وهنا الإخفاء وحده: لا عنصر تنقل ولا بطاقة ولا خطوة جولة ولا رابط يقود إلى ميزة مخفية.
 import { FEATURE_OFF_CODE } from '../../supabase/functions/leaders-api/features.js';
 
-/** @typedef {{ hall: boolean, katon: boolean, f360: boolean }} Flags */
+/** @typedef {{ hall: boolean, katon: boolean, f360: boolean, tools: boolean }} Flags */
 
 /** المفاتيح من حمولة فيها features (me أو لوحة الخبير أو حمولة المنسق)
  * @returns {Flags} */
 export function flagsOf(payload) {
   const f = payload?.features;
-  return { hall: f?.hall === true, katon: f?.katon === true, f360: f?.f360 === true };
+  return { hall: f?.hall === true, katon: f?.katon === true, f360: f?.f360 === true, tools: f?.tools === true };
 }
 
 // الشاشات التي تحكمها ميزة: الشاشة المخفية تقع على الرحلة، ورابط /?tab=hall كذلك
