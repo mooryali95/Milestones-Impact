@@ -244,8 +244,42 @@ export const COMPLETENESS_AR = 'الاكتمال';
 export const FULLY_COMPLETE_AR = 'مكتملة';
 /** «قُدّمت»: التقديم فما بعده (capstoneSubmitted في capstone.js)، منفصلة عن «أتمّ» */
 export const DOC_SUBMITTED_AR = 'قُدّمت';
-// حالة بطاقة المبادرة في مرحلة «البطاقة» (cardStateKey في capstone-stage.js من cardGate): المعادة بملاحظات تُعد مسودة يعدّلها المشارك
-export const CARD_STATE_AR = Object.freeze({ draft: 'مسودة', waiting: 'بانتظار الخبير', approved: 'اعتمدها الخبير' });
+// حالة بطاقة المبادرة (cardStateKey في capstone-stage.js من cardGate): اسم واحد لكل حالة في كل الشاشات والتصدير
+// (تصور البطاقة والوثيقة، اعتمده المالك 2026-12-12). «البطاقة» لاختيار المبادرة واعتمادها، و«الوثيقة» لبنائها وتقييمها،
+// ومن يعتمدها «المستشار» لا «الخبير» (الخبير للاستشارة وحدها، TERMS.expert)
+export const CARD_STATE_AR = Object.freeze({ draft: 'مسودة', waiting: 'بانتظار الاعتماد', returned: 'معادة', approved: 'معتمدة' });
+// بريد قرار البطاقة للمشارك (reviewMail في core.ts، ويقرؤه admin.ts للعنوان): البطاقة مؤنثة، و«نموذج» محجوزة للمكتبة
+export const CARD_MAIL_AR = Object.freeze({
+  approvedSubject: 'اعتُمدت بطاقة مبادرتك',
+  returnedSubject: 'ملاحظة على بطاقة مبادرتك',
+  next: 'الخطوة التالية: ابدأ فصول وثيقة مبادرتك.',
+  button: 'افتح مبادرتي',
+});
+// قائمة المبادرات للإدارة والخبير (capstone-views.js، المرحلة 3 من التصور نفسه): فلتر حالة البطاقة، والعرض الجاهز
+// لمن اعتُمدت بطاقته ولم يقدّم وثيقته بعد (مرحلتا «البطاقة» و«الفصول»)، وعمود «بطاقة المبادرة» في التنزيلات
+export const CARD_FILTER_AR = Object.freeze({
+  field: 'حالات البطاقة',
+  aria: 'حالة البطاقة',
+  ready: 'بطاقة معتمدة ولم تُقدَّم الوثيقة',
+  column: TERMS.card,
+});
+// ما يراه الخبير من البطاقة (المرحلة 4 من التصور نفسه): سطر «معتمدة في التاريخ من الصفة» في صفحة القرار وملف المشارك
+// (من خطوة البطاقة في capstonePath)، وإشعار في صندوقه بلا بريد حين تعتمدها الإدارة نيابةً عنه
+/** @param {{ date?: string, role?: string|null }} [x] date منسق من الواجهة، وrole صفة من اعتمدها (PATH_ROLE_AR) */
+export const cardApprovedAr = ({ date = '', role = null } = {}) => `${TERMS.card} معتمدة${date ? ` في ${date}` : ''}${role ? ` من ${role}` : ''}`;
+/** حالة البطاقة لما لم يُعتمد: «بطاقة المبادرة: بانتظار الاعتماد» @param {string} state مفتاح من CARD_STATE_AR */
+export const cardStateLineAr = (state) => (CARD_STATE_AR[state] ? `${TERMS.card}: ${CARD_STATE_AR[state]}` : '');
+export const CARD_ON_BEHALF_AR = Object.freeze({
+  subject: (name) => `اعتمدت الإدارة ${TERMS.card} لـ${name || 'مشاركك'}`,
+  body: (name) => `اعتمدت الإدارة ${TERMS.card} لـ${name || 'مشاركك'} نيابةً عنك، فلم تعد بين قراراتك. الخطوة التالية للمشارك بناء فصول وثيقته.`,
+});
+// لافتة المشارك بعد اعتماد البطاقة والوثيقة لم تُكتب بعد (Capstone.jsx، المرحلة 2 من التصور نفسه)
+export const CARD_NEXT_AR = Object.freeze({
+  title: 'بطاقتك معتمدة، ابدأ وثيقتك',
+  line: 'اختيار مبادرتك معتمد. ابنِ فصول الوثيقة بالترتيب، وتحفظ متى شئت.',
+  next: 'الفصل التالي',
+  start: 'ابدأ',
+});
 
 // «ماذا تعني هذه الحالات؟» للمشارك: سطر واحد لكل إجراء بمن يبدؤه وأثره وموعده (تقرير خبراء الوثيقة، P6)
 export const DOC_ACTIONS_GLOSSARY_AR = Object.freeze({
@@ -580,6 +614,8 @@ export const XP_QUEUE_AR = Object.freeze({
   kinds: 'نوع القرار',
   kind: { gate: 'بطاقة', doc: 'وثيقة', final: 'تقييم ختامي' },
   kindLong: { gate: 'بطاقة المبادرة', doc: 'وثيقة المبادرة', final: 'التقييم الختامي' },
+  // معنى كل نوع في تلميح شارته (تصور البطاقة والوثيقة، المرحلة 4): البطاقة للاختيار والوثيقة للبناء، وشارتاهما بلونين
+  kindHint: { gate: 'اختيار المبادرة واعتمادها', doc: 'بناء المبادرة وتقييمها', final: 'القرار الختامي على المشارك' },
   all: 'الكل',
   late: 'متأخر',
   search: 'ابحث بالاسم أو الجهة',

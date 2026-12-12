@@ -25,7 +25,7 @@ import { DIM_AR, LEVEL_AR, METRIC_TIP_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rub
 import { planBasisAr, stageLineAr } from '../../../supabase/functions/leaders-api/stage-state.js';
 import { FINAL_APPROVAL_AR, FINAL_DECISION_AR, FINAL_STATUS_AR, finalApproveConfirm, finalWaitingAr, MILESTONE_STATUS_AR, finalFlowAr, NOTES_REQUIRED, scoreRangeError, SUPERVISION_AR } from '../../../supabase/functions/leaders-api/logic.js';
 import { RUBRIC_NA, RUBRIC_NA_AR, rubricScaleAr, rubricScoresAr } from '../../../supabase/functions/leaders-api/labels.js';
-import { cohortAr, countAr, daysObjAr, lastDaysAr, timesObjAr, yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
+import { cardApprovedAr, cardStateLineAr, cohortAr, countAr, daysObjAr, lastDaysAr, timesObjAr, yearsExpAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 const MS_CHIP = { done: 'ok', late: 'bad', due_soon: 'gold', on_time: '', unscheduled: '', not_open: '', awaiting_reviewer: 'gold' };
 const DEC_CHIP = { pass: 'ok', pass_notes: 'ok', extend: 'warn', fail: 'bad' };
@@ -509,6 +509,8 @@ export default function ExpertFile({ id, onBack, onChanged }) {
           <h3>أين هو</h3>
           <p className="small">التقدم <b>{d.progress}٪</b>{now.label ? <> · {now.together ? now.label : <>المرحلة الحالية: <b>{now.stage}</b></>}</> : ''}</p>
           <JourneyShape shape={shape} />
+          {/* حالة بطاقة المبادرة للمستشار (تصور البطاقة والوثيقة، المرحلة 4): معتمدة في تاريخها ومن اعتمدها بصفته، وإلا حالتها */}
+          {d.card && <p className="small" data-testid="xf-card-state" data-card={d.card.state}>{d.card.state === 'approved' ? cardApprovedAr({ date: day(d.card.at), role: d.card.by_role }) : cardStateLineAr(d.card.state)}</p>}
           {planBasisAr(d.program?.version) && <p className="small muted">{planBasisAr(d.program?.version)}</p>}
           {d.milestones?.length > 0 && (
             <>

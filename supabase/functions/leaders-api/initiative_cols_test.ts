@@ -9,7 +9,7 @@ const { exportPolicy } = await import('./participants-export.js');
 
 const O1 = '11111111-1111-1111-1111-111111111111';
 const PEOPLE = [{ id: 'p1', full_name: 'أ', organization_id: O1, org_share_consented_at: '2026-11-01' }, { id: 'p2', full_name: 'ب', organization_id: O1 }];
-const INI = { p1: { initiative: 'مبادرة أ', doc_stage: 'معتمدة', doc_done: true, completion: 100 }, p2: { initiative: null, doc_stage: 'لم يبدأ', doc_done: false, completion: 0 } };
+const INI = { p1: { initiative: 'مبادرة أ', doc_stage: 'معتمدة', card_state: 'approved', doc_done: true, completion: 100 }, p2: { initiative: null, doc_stage: 'لم يبدأ', doc_done: false, completion: 0 } };
 const deps = (seen: string[][]) => ({
   members: async () => null, advisorCohorts: async () => [{ id: 'c1' }],
   people: async () => PEOPLE,
@@ -31,8 +31,9 @@ Deno.test('مشرف الجهة بلا إذن المبادرات: لا مجموع
 
 Deno.test('مشرف الجهة بإذن المبادرات: الأعمدة الأربعة بقيمها', async () => {
   const r: any = await participantsExport(coord({ list: true, export: true, initiatives: true }), { scope: 'all', groups: ['identity', 'initiative'] }, deps([]));
-  assertEquals(keys(r).slice(-4), ['initiative', 'doc_stage', 'doc_done', 'completion']);
-  assertEquals(r.rows.map((x: any[]) => x.slice(-4)), [['مبادرة أ', 'معتمدة', 'نعم', 100], [null, 'لم يبدأ', 'لا', 0]]);
+  // «بطاقة المبادرة» عمود منفصل بعد «حالة الوثيقة» (تصور البطاقة والوثيقة، المرحلة 3)
+  assertEquals(keys(r).slice(-5), ['initiative', 'doc_stage', 'card_state', 'doc_done', 'completion']);
+  assertEquals(r.rows.map((x: any[]) => x.slice(-5)), [['مبادرة أ', 'معتمدة', 'معتمدة', 'نعم', 100], [null, 'لم يبدأ', null, 'لا', 0]]);
 });
 
 Deno.test('الإدارة تصلها المبادرة ولا تُختار افتراضيًا، ومستشار الدفعة لا يصله بلا إذن تمنحه الإدارة', async () => {
@@ -101,9 +102,9 @@ Deno.test('مستشار الدفعة بإذن المبادرات: الأعمدة
     cohortVis: async (id: string) => ({ adv_initiatives: id === K1 }),
   };
   const r: any = await participantsExport(adv as any, { groups: ['identity', 'initiative'] }, d);
-  assertEquals(keys(r).slice(-4), ['initiative', 'doc_stage', 'doc_done', 'completion']);
+  assertEquals(keys(r).slice(-5), ['initiative', 'doc_stage', 'card_state', 'doc_done', 'completion']);
   assertEquals(r.withheld, []);
-  assertEquals(r.rows.map((x: any[]) => x.slice(-4)), [['مبادرة أ', 'معتمدة', 'نعم', 100], [null, null, null, null]]);
+  assertEquals(r.rows.map((x: any[]) => x.slice(-5)), [['مبادرة أ', 'معتمدة', 'معتمدة', 'نعم', 100], [null, null, null, null, null]]);
   // دفعة غير ممنوحة وحدها: لا مجموعة، وطلبها وحدها 403
   const r2: any = await participantsExport(adv as any, { scope: 'cohort', cohort_id: K2, groups: ['identity', 'initiative'] }, d);
   assertEquals(r2.withheld, ['initiative']);

@@ -1319,6 +1319,10 @@ html:has(.ws-bar) { scroll-padding-bottom: calc(var(--ws-bar-h, 120px) + 16px); 
 .cp-flow li span { width: 22px; height: 22px; border-radius: var(--r-round); display: grid; place-items: center; font-size: var(--fs-sm); border: 1px solid rgba(var(--rgb-brand-copper), .5); }
 .cp-flow li.now { color: var(--brand-white); } .cp-flow li.now span { background: var(--copper); color: var(--ink); border-color: var(--copper); }
 .cp-flow li.past span { background: rgba(var(--rgb-brand-copper), .25); color: var(--brand-white); }
+/* المساران «البطاقة ← الوثيقة» فوق مراحل الوثيقة (initiativeTracks، تصور البطاقة والوثيقة 2026-12-12) */
+.cp-tracks { --ct-1: 4px; --ct-3: 12px; --ct-top: 14px; list-style: none; display: flex; flex-wrap: wrap; gap: var(--ct-1) var(--ct-3); margin: var(--ct-top) 0 0; padding: 0; font-size: var(--fs-sm); color: rgba(var(--rgb-brand-mist), .82); }
+.cp-tracks li + li::before { content: '←'; margin-inline-end: var(--ct-3); }
+.cp-tracks li.now b, .cp-tracks li.past b { color: var(--brand-white); }
 /* «ماذا تعني هذه الحالات؟» تحت شريط المراحل في الواجهة الداكنة (المرحلة 4): مطوية، سطر لكل إجراء */
 .cp-glossary { margin-top: 12px; color: rgba(var(--rgb-brand-mist), .86); font-size: var(--fs-sm); }
 .cp-glossary > summary { cursor: pointer; color: var(--copper); font-weight: 600; min-height: 24px; }
@@ -2769,6 +2773,9 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
 .chip.xpp-age.warn { background: var(--st-warn-bg); color: var(--st-warn-text); box-shadow: none; }
 .chip.xpp-age.bad { background: var(--st-bad-bg); color: var(--bad); box-shadow: none; }
 .chip.xpp-kind { background: rgba(var(--rgb-brand-gold), .12); color: var(--gold-text); }
+/* شارة الوثيقة بلون البناء غير شارة البطاقة (الاختيار، الذهبي أعلاه)، والتقييم الختامي محايد (تصور البطاقة والوثيقة، المرحلة 4) */
+.chip.xpp-kind.k-doc { background: var(--st-info-bg); color: var(--st-info); }
+.chip.xpp-kind.k-final { background: rgba(var(--rgb-brand-slate), .12); color: var(--fg); }
 .xpp-qact { display: flex; align-items: center; gap: var(--xq-1); }
 .xpp-qact .btn, .xpp-focus-acts .btn, .xpp-group-acts button.link, .btn.xpp-more-btn { min-height: 44px; }
 .xpp-more { position: relative; }
@@ -2842,6 +2849,9 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
 :root[data-theme="dark"] .xpp-tiles.is-stuck { box-shadow: inset 0 0 0 1px var(--line), var(--shadow); }
 :root[data-theme="dark"] .chip.gold { color: var(--brand-gold-deep); }
 :root[data-theme="dark"] .chip.dark { box-shadow: inset 0 0 0 1px var(--line); }
+/* الداكن: --st-info-dark على خلفية مائلة للفاتح تبلغ 4.3:1 وحدها، فخلفية الوثيقة من الأردوازي الغامق (≥ 4.5:1 للنص الصغير) */
+:root[data-theme="dark"] .chip.xpp-kind.k-final { background: rgba(var(--rgb-brand-mist), .1); }
+:root[data-theme="dark"] .chip.xpp-kind.k-doc { background: rgba(var(--rgb-brand-slate), .6); color: var(--st-info-dark); }
 :root[data-theme="dark"] .xpp-offer { background: rgba(var(--rgb-brand-copper), .08); }
 :root[data-theme="dark"] .xpp-q .sh-avatar, :root[data-theme="dark"] .xpp-group .sh-avatar { background: var(--brand-ink); }
 :root[data-theme="dark"] :focus-visible { outline-color: var(--brand-copper); }

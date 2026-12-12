@@ -53,9 +53,9 @@ describe('المحاور الثلاثة في قائمة المبادرات', () 
     expect(row('p1').querySelector('[data-testid=cap-row-complete]').textContent).toBe('مكتملة');
     expect(row('p2').querySelector('[data-testid=cap-row-complete]')).toBeNull();
     expect(row('p1').querySelector('[data-col=completeness]').textContent).toBe('10 من 10');
-    expect(row('p2').querySelector('[data-stage=card]').textContent).toBe('البطاقة: بانتظار الخبير');
+    expect(row('p2').querySelector('[data-stage=card]').textContent).toBe('البطاقة: بانتظار الاعتماد');
     // شريط المراحل: عدد «البطاقة» كما هو، وتفصيله تحته
-    expect(host.querySelector('[data-testid=stage-card-states]').textContent).toBe('(بانتظار الخبير 1)');
+    expect(host.querySelector('[data-testid=stage-card-states]').textContent).toBe('بانتظار الاعتماد 1');
   });
 
   it('النسخة النظيفة في قائمة الصف: للكاتب، ولا تظهر للمدير القارئ', async () => {
@@ -78,7 +78,7 @@ describe('المحاور الثلاثة في قائمة المبادرات', () 
 describe('تفصيل «البطاقة» وإحصائيات المبادرات في المعاينة', () => {
   it('شريط المراحل بلا تفصيل حين لا يرسله الخادم', () => {
     expect(cardBreakdownAr(null)).toBe('');
-    expect(cardBreakdownAr({ draft: 2, waiting: 0, approved: 1 })).toBe('مسودة 2 · اعتمدها الخبير 1');
+    expect(cardBreakdownAr({ draft: 2, waiting: 0, approved: 1 })).toBe('مسودة 2 · معتمدة 1');
     const el = document.createElement('div'); document.body.append(el);
     const r = createRoot(el);
     act(() => r.render(<StageBoard stages={STAGES} current="" onPick={() => {}} />));
@@ -89,7 +89,7 @@ describe('تفصيل «البطاقة» وإحصائيات المبادرات ف
     const el = document.createElement('div'); document.body.append(el);
     const r = createRoot(el);
     act(() => r.render(<StatsLine s={{ by_stage: { card: 2, approved: 3 }, card_states: { waiting: 2 }, approved: 3, complete: 1 }} />));
-    expect(el.textContent).toContain('البطاقة 2 (بانتظار الخبير 2)');
+    expect(el.textContent).toContain('البطاقة 2 (بانتظار الاعتماد 2)');
     expect(el.textContent).toContain('معتمدة 3 · مكتملة بكل بنودها 1');
     act(() => r.unmount()); el.remove();
   });

@@ -74,7 +74,6 @@ async function computed(scope: ListScope, legacy: boolean) {
   const { people, caps, cards, own: ownIds, memberships } = await baseSet(scope);
   const cap = new Map(caps.map((c: Row) => [c.participant_id, c]));
   const card = new Set(cards.map((c: Row) => c.participant_id));
-  const cardStatus = new Map(cards.map((c: Row) => [c.participant_id, c.status ?? null]));
   const cardRow = new Map(cards.map((c: Row) => [c.participant_id, c]));
   const base = (people as Row[]).filter((p) => !legacy || cap.has(p.id) || card.has(p.id));
   // المراجع والدفعة من resolveAdvisors (pickCohort نفسها)، بقراءات معدودة للجميع. تعذّره: المراجع مجهول ولا خيارات له
@@ -117,7 +116,8 @@ async function computed(scope: ListScope, legacy: boolean) {
       participant_id: p.id, participants: p, cap: c, has_card: card.has(p.id),
       full_name: p.full_name || null, organization: p.organization_name || null, org_id: p.organization_id || null, scope: p.work_scope || null,
       cohort_id: a?.cohort_id || null, cohort: a ? a.cohort ?? null : undefined, initiative_stage: stage,
-      card_state: stage === 'card' ? cardStateKey(cardStatus.get(p.id) ?? null) : null,
+      // حالة البطاقة لكل من له بطاقة في أي مرحلة (المرحلة 3): للفلتر والعرض الجاهز. تفصيل «البطاقة» يعدّها في مرحلتها وحدها
+      card_state: card.has(p.id) ? cardStateKey(cardRow.get(p.id)?.status ?? null) : null,
       reviewer: state ? { state, name: expert?.full_name || null } : null, reviewer_id: expert?.id || null,
       status: c ? c.status : card.has(p.id) ? 'draft' : null,
       readiness: c?.readiness ?? null, revisions: c?.revisions ?? 0, submitted_at: c?.submitted_at || null, reviewed_at: c?.reviewed_at || null,
@@ -270,7 +270,7 @@ export async function listInitiatives(scope: ListScope, b: Body = {}) {
   const readyOn = await readinessBackfilled();
   const q = listQuery(scope.kind === 'admin' ? b : { ...b, org: undefined }, readyOn);
   const { rows, hits: sorted, preds, titles, reviewersOk } = await filtered(scope, q, legacy);
-  const counts = facetCounts(rows, preds);
+  const counts = facetCounts(rows, preds, q);
   // التجميع (المرحلة 4): المجموعات من المجموعة المفلترة كلها بعدّها، والصفوف بالمجموعة ثم بالترتيب. المراجع لا يُجمع إن تعذّر
   const by = !legacy && GROUP_KEYS.includes(q.group) && (q.group !== 'reviewer' || reviewersOk) ? q.group : '';
   const groups = by ? groupsOf(sorted, by) : null;
