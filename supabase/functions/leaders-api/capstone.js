@@ -916,7 +916,9 @@ export const CARD_WAIT_LINE_AR = `تابع رحلتك وفصول وثيقتك، 
 /** @param {string | null | undefined} gate إعداد الدفعة */
 export const cardWaitLineAr = (gate) => (gate === CARD_WITH_DOCUMENT ? `${CARD_WAIT_LINE_AR}، وتقديم وثيقتك لا ينتظر اعتمادها` : CARD_WAIT_LINE_AR);
 /** @param {string | null | undefined} gate إعداد الدفعة */
-export const cardWaitTitleAr = (gate) => (gate === CARD_WITH_DOCUMENT ? 'بطاقة مبادرتك عند المراجعة' : 'بطاقة مبادرتك بانتظار الاعتماد');
+// provisional صراحةً: تمضي الرحلة والمستشار يراجع (قرار المالك 2026-12-12). approval وغياب الإعداد (null = اشتراط الاعتماد، cardOf في capstone.ts) كما كانا
+export const CARD_WAIT_PROVISIONAL_TITLE_AR = 'سُلّمت بطاقتك، والمستشار يراجعها';
+export const cardWaitTitleAr = (gate) => (gate === CARD_WITH_DOCUMENT ? 'بطاقة مبادرتك عند المراجعة' : gate === 'provisional' ? CARD_WAIT_PROVISIONAL_TITLE_AR : 'بطاقة مبادرتك بانتظار الاعتماد');
 // ما يقرؤه المراجع حين تصله الوثيقة والبطاقة لم تُراجَع (شاشة المراجعة وبريد التقديم): مصدر واحد
 export const CARD_PENDING_REVIEWER_AR = 'بطاقة المبادرة لم تُراجَع بعد، وقُدّمت الوثيقة معها. راجع البطاقة مع الوثيقة، وإن احتاج اختيار المبادرة تعديلًا فأعد الوثيقة كاملة بملاحظتك.';
 export const CARD_PENDING_MAIL_AR = 'بطاقة المبادرة لم تُراجَع بعد، فراجعها مع الوثيقة.';

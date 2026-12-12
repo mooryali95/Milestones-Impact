@@ -112,7 +112,8 @@ async function participant(page, gate) {
 test('المشارك في دفعة provisional سلّم بطاقته: سطر الانتظار الواحد، والرحلة تمضي', async ({ page }) => {
   await participant(page, 'provisional');
   const banner = page.locator('[data-card-gate="waiting"]');
-  await expect(banner).toContainText('بطاقة مبادرتك بانتظار الاعتماد');
+  await expect(banner).toContainText('سُلّمت بطاقتك، والمستشار يراجعها');
+  await expect(banner).not.toContainText('بانتظار الاعتماد');
   await expect(banner.locator('p')).toHaveText(`${CARD_WAIT_LINE_AR}.`);
   await expect(banner).not.toContainText('الاعتماد عادةً');
   await expect(banner).not.toContainText('تُقدَّم الوثيقة بعد اعتماد البطاقة');
@@ -127,4 +128,5 @@ test('المقابل: دفعة approval تعرض «الاعتماد عادةً �
   const banner = page.locator('[data-card-gate="waiting"]');
   await expect(banner.locator('p')).toHaveText(`الاعتماد عادةً خلال ${APPROVAL_SLA_AR}. تابع بقية الفصول في الأثناء، وتُقدَّم الوثيقة بعد اعتماد البطاقة.`);
   await expect(banner).not.toContainText(CARD_WAIT_LINE_AR);
+  await expect(banner).toContainText('بطاقة مبادرتك بانتظار الاعتماد');
 });
