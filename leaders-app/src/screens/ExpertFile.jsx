@@ -19,6 +19,7 @@ import PassChecklist, { checkMeta } from './PassChecklist.jsx';
 import { ModelAnswers } from './ModelAnswers.jsx';
 import ContactActions from './ContactActions.jsx';
 import { AnnexTimeline, CapstoneReviewForm, CoreUpdateReview, DocJourney, openInitiative } from './CapstoneReview.jsx';
+import CardReopenReview from './CardReopenReview.jsx';
 import { ErrorBox, Notice, Skel, useNotice } from '../ui.jsx';
 import { journeyBlocks, stageNow } from '../../../supabase/functions/leaders-api/journey-map.js';
 import { DIM_AR, LEVEL_AR, METRIC_TIP_AR, MILESTONE_RUBRIC, RUBRIC_LEVEL_AR, rubricLevelAr } from '../../../supabase/functions/leaders-api/labels.js';
@@ -438,6 +439,7 @@ export default function ExpertFile({ id, onBack, onChanged }) {
       </section>
       {/* تحديث الوثيقة المعتمدة لمن يقرّرها بفريق الدفعة (المرحلة أ من إعادة الفتح): الخادم لا يرسل الحالة إلا له */}
       {d.capstone?.status === 'approved' && <section className="card stack"><CoreUpdateReview pid={p.id} /></section>}
+      {d.card_reopen_pending && <CardReopenReview pid={p.id} onDone={changed} />}
       {/* المحرَّر بحق الخادم can.final_edit وحده: بلا مفتاح adv_final_edit يصل الملخص فيُعرض للقراءة */}
       {d.final_decider && <FinalEval pid={p.id} f={d.final} advisor={!!d.can?.final_edit} reload={changed} />}
     </div>
@@ -477,6 +479,8 @@ export default function ExpertFile({ id, onBack, onChanged }) {
           </div>
         )}
         {/* طلب التحديث وملاحق ما بعد الاعتماد (المرحلتان 3 و4): للمراجع الفعلي وحده (advisorOf)، والخادم يحسم من يراهما */}
+        {/* طلب تعديل البطاقة المعتمدة (المرحلة ب): الخادم يرسل العلم لمن يقرّر المبادرة وحده */}
+        {d.card_reopen_pending && <CardReopenReview pid={p.id} onDone={changed} />}
         {d.capstone?.status === 'approved' && <CoreUpdateReview pid={p.id} />}
         {d.capstone?.status === 'approved' && <AnnexTimeline pid={p.id} />}
         {/* مسيرة الوثيقة (الوثيقة الحية، المرحلة الأولى): لمستشار الدفعة، تُفتح عند الطلب، والخادم يحسم من يراها */}
