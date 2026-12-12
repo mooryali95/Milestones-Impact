@@ -150,9 +150,11 @@ export async function orgTeam(b: Body) {
   const org = (await db.from('organizations').select('*').eq('id', b.organization_id).maybeSingle()).data as any;
   const experts = must(await db.from('experts').select(EXPERT_COLS), msg) as any[];
   const fb = await fallbackAdvisorId().catch(() => null);
-  // من يصلح محكّمًا للجهة: خبراء الرحلة المعتمدون، والمشرف العام منهم (م4)، ولو لم تكن للجهة دفعة بعد (يُحفظ افتراضيًا لدفعاتها)
+  // من يصلح مستشارًا افتراضيًا للجهة: خبراء الرحلة المعتمدون، والمشرف العام منهم (م4)، ولو لم تكن للجهة دفعة بعد (يُحفظ افتراضيًا لدفعاتها)
   const pickable = (experts || []).filter(journeyApproved).map((e: any) => ({ id: e.id, full_name: e.full_name, roles: e.roles || [] }));
-  if (!cohorts?.length) return { success: true, cohorts: [], default_advisor_id: org?.default_advisor_expert_id || null, experts: pickable };
+  const dfltOf = (e: any) => (e ? { id: e.id, full_name: e.full_name, status: e.status } : null);
+  const dfltId = org?.default_advisor_expert_id || null;
+  if (!cohorts?.length) return { success: true, cohorts: [], default_advisor_id: dfltId, default_advisor: dfltOf(dfltId ? (experts || []).find((e: any) => e.id === dfltId) : null), experts: pickable };
   const byId = new Map((experts || []).map((e: any) => [e.id, e]));
   const approved = (experts || []).filter(journeyApproved).map((e: any) => e.id);
   const out = [];
@@ -169,9 +171,8 @@ export async function orgTeam(b: Body) {
       coverage: teamCoverage(c, st.members, st.groups, approved, fb),
     });
   }
-  const dflt = org?.default_advisor_expert_id ? byId.get(org.default_advisor_expert_id) : null;
   return { success: true, cohorts: out, fallback: fallbackView(fb, byId, approved),
-    default_advisor: dflt ? { id: dflt.id, full_name: dflt.full_name, status: dflt.status } : null,
+    default_advisor_id: dfltId, default_advisor: dfltOf(dfltId ? byId.get(dfltId) : null),
     experts: pickable };
 }
 
@@ -347,57 +348,82 @@ async function losingAdvisor(c: any, id: string, groupsToo = true) {
   return { count, fallback: fbOk };
 }
 
-// ── الإدارة: «تعيين محكّم للجهة» (الميزة 2، المرحلة 3): يكتب المستشار على دفعات الجهة غير المغلقة، ويحفظه محكّمًا
-// افتراضيًا للجهة تأخذه دفعاتها المستقبلية (ترحيل 20261130150000). معاينة أولًا (preview)، وتأكيد إن كان سيُستبدل محكّم
-// قائم. آمن عند التكرار: الدفعة التي محكّمها هو نفسه لا تُكتب ولا تُسجَّل. سجل تدقيق لكل دفعة تغيّرت، وبريد تكليف واحد
-// journey-guard: المعيَّن يمر بـjourneyApproved قبل أي كتابة، والقراءة الثانية أسماء المحكّمين الحاليين للمعاينة وحدها
-export async function orgAssign(a: Admin, b: Body) {
-  if (!isUuid(b.organization_id)) throw new Fail('الجهة غير معروفة', 400);
-  if (!isUuid(b.expert_id)) throw new Fail('اختر الخبير');
-  const msg = 'تعذّر قراءة دفعات الجهة الآن، حاول بعد قليل';
-  const org = must(await db.from('organizations').select('*').eq('id', b.organization_id).maybeSingle(), msg) as any;
-  if (!org) throw new Fail('الجهة غير موجودة', 404);
-  const e = must(await db.from('experts').select(EXPERT_COLS + ', email').eq('id', b.expert_id).maybeSingle()) as any;
+// ── الإدارة: «المستشار الافتراضي للجهة» (الخيار أ باعتماد المالك 2026-12-12) ──
+// قيمة أولى لدفعات الجهة لا مصدر ثانٍ: المصدر cohorts.advisor_expert_id، والسلسلة بعده كما هي (مستشار الدفعة ثم المشرف العام).
+// ضبطه يُحفظ في organizations.default_advisor_expert_id، ويُكتب على دفعات الجهة غير المغلقة التي ليس لها مستشار وحدها،
+// فلا يُستبدل مستشار عيّنه المدير لدفعة. تأخذه دفعاتها الجديدة عند إنشائها (cohortSave). تفريغه يمسح الافتراضي ولا يمس الدفعات.
+// معاينة أولًا (preview): لكل دفعة set (تأخذه) أو keep (لها مستشارها). آمن عند التكرار، وسجل تدقيق لكل دفعة ولتغيير الافتراضي
+
+// الخبير الذي يصلح مستشارًا افتراضيًا: القاعدة نفسها التي تبني بها orgTeam قائمة الاختيار (journeyApproved)
+export async function pickableAdvisor(id: unknown) {
+  if (!isUuid(id)) throw new Fail('اختر الخبير');
+  const e = must(await db.from('experts').select(EXPERT_COLS + ', email').eq('id', id).maybeSingle()) as any;
   if (!e) throw new Fail('الخبير غير موجود', 404);
   if (!journeyApproved(e)) throw new Fail(`${e.full_name} لم يُعتمد في الرحلة بعد. اعتمد ملفه من «الخبراء» أولًا`);
-  const info = await fallbackInfo(e.id);
+  return e;
+}
+
+// خطة الضبط على دفعات الجهة غير المغلقة، بلا كتابة
+// journey-guard: المعيَّن مرّ بـpickableAdvisor (journeyApproved) قبلها، والقراءة هنا أسماء المستشارين الحاليين للمعاينة وحدها
+async function orgDefaultPlan(org: any, e: any | null) {
+  const msg = 'تعذّر قراءة دفعات الجهة الآن، حاول بعد قليل';
   const cohorts = (must(await db.from('cohorts').select('*').eq('organization_id', org.id).neq('status', 'closed'), msg) as any[]) || [];
   const curIds = [...new Set(cohorts.map((c) => c.advisor_expert_id).filter(Boolean))] as string[];
   const names = curIds.length ? new Map(((must(await db.from('experts').select('id, full_name').in('id', curIds)) as any[]) || []).map((x) => [x.id, x.full_name])) : new Map();
-  const plan = cohorts.map((c) => ({ id: c.id, name: c.name, current: c.advisor_expert_id ? { id: c.advisor_expert_id, full_name: names.get(c.advisor_expert_id) || null } : null,
-    change: c.advisor_expert_id === e.id ? 'same' : c.advisor_expert_id ? 'replace' : 'set' }));
-  const replaces = plan.filter((x) => x.change === 'replace').length;
-  const defaultChange = (org.default_advisor_expert_id || null) !== e.id;
-  if (b.preview === true || (replaces && b.confirm !== true)) {
-    return { success: true, preview: true, needs_confirm: replaces > 0, plan, default_change: defaultChange, expert: { id: e.id, full_name: e.full_name }, ...(info ? { info } : {}) };
-  }
+  const plan = cohorts.filter((c) => !c.is_default).map((c) => ({ id: c.id, name: c.name, current: c.advisor_expert_id ? { id: c.advisor_expert_id, full_name: names.get(c.advisor_expert_id) || null } : null,
+    change: e && !c.advisor_expert_id ? 'set' : 'keep' }));
+  return { cohorts, plan, default_change: (org.default_advisor_expert_id || null) !== (e?.id || null) };
+}
+
+// التطبيق: يكتب على الدفعات التي بلا مستشار وحدها ثم يحفظ الافتراضي. يستعمله orgAssign وحفظ الجهة (admin.save)
+export async function applyOrgDefault(a: Admin, org: any, e: any | null) {
+  const { cohorts, plan, default_change } = await orgDefaultPlan(org, e);
   const now = new Date().toISOString();
   const changed: string[] = [];
-  for (const x of plan) {
-    if (x.change === 'same') continue;
-    const prev = { ...cohorts.find((c) => c.id === x.id) };
-    await onLeadChange(a, prev, e.id);
-    must(await db.from('cohorts').update({ advisor_expert_id: e.id, updated_at: now }).eq('id', x.id), 'تعذّر تعيين المحكّم');
-    must(await db.from('cohort_experts').upsert({ cohort_id: x.id, expert_id: e.id, added_by: a.email }, { onConflict: 'cohort_id,expert_id', ignoreDuplicates: true }), 'تعذّر الإضافة إلى الفريق');
-    await audit('admin', a.email, 'team.org-advisor', 'cohorts', x.id, { advisor_expert_id: x.current?.id || null }, { advisor_expert_id: e.id, organization_id: org.id });
-    changed.push(x.id);
+  if (e) {
+    for (const x of plan) {
+      if (x.change !== 'set') continue;
+      const prev = { ...cohorts.find((c) => c.id === x.id) };
+      await onLeadChange(a, prev, e.id);
+      // الشرط في الكتابة نفسها: دفعة عُيّن لها مستشار بين القراءة والكتابة لا يُستبدل مستشارها
+      const up = must(await db.from('cohorts').update({ advisor_expert_id: e.id, updated_at: now }).eq('id', x.id).is('advisor_expert_id', null).select('id'), 'تعذّر تعيين المستشار') as any[];
+      if (!up?.length) continue;
+      must(await db.from('cohort_experts').upsert({ cohort_id: x.id, expert_id: e.id, added_by: a.email }, { onConflict: 'cohort_id,expert_id', ignoreDuplicates: true }), 'تعذّر الإضافة إلى الفريق');
+      await audit('admin', a.email, 'team.org-advisor', 'cohorts', x.id, { advisor_expert_id: null }, { advisor_expert_id: e.id, organization_id: org.id });
+      changed.push(x.id);
+    }
+    for (const id of changed) await renotifyAfterAssign(id, e.id);
   }
-  for (const id of changed) await renotifyAfterAssign(id, e.id);
-  let saved_default = !defaultChange;
-  if (defaultChange) {
+  if (default_change) {
+    const was = org.default_advisor_expert_id || null;
     const { setOrgDefaultAdvisor } = await import('./fallback-advisor.ts');
-    const up = await setOrgDefaultAdvisor(org.id, e.id);
-    if (up.error) console.error('org default advisor (قبل ترحيل 20261130150000؟)', up.error);
-    else { saved_default = true; await audit('admin', a.email, 'org.default-advisor', 'organizations', org.id, { default_advisor_expert_id: org.default_advisor_expert_id || null }, { default_advisor_expert_id: e.id }); }
+    must(await setOrgDefaultAdvisor(org.id, e?.id || null), 'تعذّر حفظ المستشار الافتراضي للجهة');
+    await audit('admin', a.email, 'org.default-advisor', 'organizations', org.id, { default_advisor_expert_id: was }, { default_advisor_expert_id: e?.id || null });
   }
   let notified: boolean | null = null;
-  if (changed.length) {
+  if (e && changed.length) {
     const first = cohorts.find((c) => c.id === changed[0]);
     const m = await mailOf(first, (e.roles || [])[0] || 'advisor', { advisor: true, groups: [] });
-    notified = await sendMail(e.email, `كُلّفت محكّمًا لدفعات ${org.name}`, teamAssignedMail(firstName(e.full_name), m), [], { category: 'expert_work', ref: `org:${org.id}`, recipient: { kind: 'expert', id: e.id } })
+    notified = await sendMail(e.email, `كُلّفت مستشارًا لدفعات ${org.name}`, teamAssignedMail(firstName(e.full_name), m), [], { category: 'expert_work', ref: `org:${org.id}`, recipient: { kind: 'expert', id: e.id } })
       .then(() => true, (err) => { console.error('org assign mail', err); return false; });
   }
-  return { success: true, preview: false, changed: changed.length, unchanged: plan.length - changed.length, saved_default, notified, ...(info ? { info } : {}) };
+  return { changed: changed.length, kept: plan.length - changed.length, default_change, notified };
+}
+
+export async function orgAssign(a: Admin, b: Body) {
+  if (!isUuid(b.organization_id)) throw new Fail('الجهة غير معروفة', 400);
+  const clear = b.expert_id == null || b.expert_id === '';
+  const msg = 'تعذّر قراءة دفعات الجهة الآن، حاول بعد قليل';
+  const org = must(await db.from('organizations').select('*').eq('id', b.organization_id).maybeSingle(), msg) as any;
+  if (!org) throw new Fail('الجهة غير موجودة', 404);
+  const e = clear ? null : await pickableAdvisor(b.expert_id);
+  const info = e ? await fallbackInfo(e.id) : '';
+  if (b.preview === true) {
+    const { plan, default_change } = await orgDefaultPlan(org, e);
+    return { success: true, preview: true, plan, default_change, expert: e ? { id: e.id, full_name: e.full_name } : null, ...(info ? { info } : {}) };
+  }
+  const r = await applyOrgDefault(a, org, e);
+  return { success: true, preview: false, changed: r.changed, unchanged: r.kept, cleared: clear, saved_default: true, notified: r.notified, ...(info ? { info } : {}) };
 }
 
 // ── منسق الجهة: «فريق البرنامج» لدفعات جهته غير المغلقة (قرار المالك 2026-11-11) ──

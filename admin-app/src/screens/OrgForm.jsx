@@ -13,6 +13,7 @@ import { CertOverride, Field } from '../cert.jsx';
 import { orgProgram, orgProgramLine } from '../../../supabase/functions/leaders-api/logic.js';
 import '../cohort-editor.css';
 import EmailInput from '../../../shared/ui/EmailInput.jsx';
+import { advisorChoices, ORG_DEFAULT_ADVISOR_AR, ORG_DEFAULT_ADVISOR_HELP_AR, ORG_DEFAULT_ADVISOR_NONE_AR, orgDefaultGains, orgDefaultResultAr } from '../team.js';
 
 export const SWATCHES = ['#12414E', '#0B272F', '#A97A2E', '#2E7D5B', '#1F5FA8', '#7A3E9D', '#A8322D', '#B26B00', '#4A6A72', '#00897B'];
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -207,6 +208,7 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
     color: org?.color || SWATCHES[0], seats: org?.seats ?? '', contract: org?.contract_cents != null ? String(org.contract_cents / 100) : '', show_value: org?.show_value !== false,
     contract_starts: org?.contract_starts || '', contract_ends: org?.contract_ends || '', invite_code: org?.invite_code || '', domains: domainsOf(org), notes: org?.notes || '',
     companion_allowed: org?.companion_allowed !== false, coord_nudges: org?.coord_nudges !== false,
+    default_advisor_expert_id: org?.default_advisor_expert_id || '',
   }), [org]);
   const initialCoord = useMemo(() => ({
     enabled: !!coordinator, email: coordinator?.email || org?.contact_email || '', full_name: coordinator?.full_name || org?.contact_name || '',
@@ -248,6 +250,12 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
       }
     });
   }, [org?.id]);
+  // المستشار الافتراضي للجهة: خبراء الرحلة المعتمدون (advisorChoices)، والمحفوظ يبقى في القائمة ولو لم يعد يخدم ليظهر كما هو
+  const [experts, setExperts] = useState([]);
+  useEffect(() => { L('admin.experts').then((r) => r?.success && setExperts(r.experts || [])); }, []);
+  const advisors = advisorChoices(experts);
+  const savedAdvisor = initial.default_advisor_expert_id && !advisors.some((x) => x.id === initial.default_advisor_expert_id)
+    ? (experts.find((x) => x.id === initial.default_advisor_expert_id) || { id: initial.default_advisor_expert_id, full_name: 'المستشار المحفوظ' }) : null;
   const [showNotes, setShowNotes] = useState(!!initial.notes);
   const [globalCert, setGlobalCert] = useState(null);
   useEffect(() => { L('admin.cert-settings').then((r) => r.success && setGlobalCert(r.settings)); }, []);
@@ -288,6 +296,13 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
     if (Object.keys(validateOrg(next, coord, org?.invite_code || '')).length) { setAttempt((n) => n + 1); return; }
     // بريد منسق بلا حساب: لا تصله دعوة ولا رابط التسجيل، فيُنبَّه الحافظ قبل الحفظ إن كان البريد جديدًا
     if (contactOnly && (!org || coord.email.trim().toLowerCase() !== (org.contact_email || '')) && !(await confirm(`لن يصل إلى ${coord.email.trim()} أي بريد: يُحفظ جهة اتصال فقط، بلا دعوة ولا رابط تسجيل للموظفين. الحفظ هكذا؟`, { ok: 'احفظ بلا دعوة' }))) return;
+    // ضبط مستشار افتراضي لجهة قائمة يُكتب على دفعاتها المفتوحة التي بلا مستشار: يُقال قبل الحفظ ما سيتغير
+    const advisorChanged = next.default_advisor_expert_id !== (org?.default_advisor_expert_id || '');
+    const gains = advisorChanged && next.default_advisor_expert_id ? orgDefaultGains(orgCohorts) : [];
+    if (org && gains.length) {
+      const who = advisors.find((x) => x.id === next.default_advisor_expert_id)?.full_name || 'المستشار';
+      if (!(await confirm(`سيُكتب ${who} مستشارًا على ${gains.length === 1 ? 'دفعة واحدة' : `${gains.length} دفعات`} ليس لها مستشار: ${gains.map((c) => c.name).join('، ')}. لا يُستبدل مستشار عيّنته لدفعة. المتابعة؟`, { ok: 'احفظ' }))) return;
+    }
     setBusy(true); setServerErr('');
     const known = org?.id || made.id;
     const row = {
@@ -299,12 +314,13 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
       ...(next.invite_code || !known ? { invite_code: next.invite_code.trim().toLowerCase() || null } : {}),
       ...(companionKnown(org, companionReady) ? { companion_allowed: next.companion_allowed } : {}),
       ...(coordNudgesKnown(org) ? { coord_nudges: next.coord_nudges } : {}),
+      ...(advisorChanged ? { default_advisor_expert_id: next.default_advisor_expert_id || null } : {}),
     };
     const r = await L('admin.save', { entity: 'organizations', row: { ...(known ? { id: known } : {}), ...row } });
     if (!r.success) { setBusy(false); return setServerErr(r.message || 'تعذّر الحفظ'); }
     const orgId = known || r.row?.id || r.id;
     if (!org && orgId && orgId !== made.id) setMade((m) => ({ ...m, id: orgId }));
-    let note = 'تم الحفظ';
+    let note = ['تم الحفظ', orgDefaultResultAr(r.default_advisor)].filter(Boolean).join('، ');
     if (!org && orgId && plan.cohort && plan.program_id && !made.cohort) {
       const c = await L('admin.cohort-save', { name: `دفعة ${row.name}`, organization_id: orgId, program_id: plan.program_id, status: 'open', ...(plan.starts_on ? { starts_on: plan.starts_on } : {}) });
       if (!c.success) { setBusy(false); return setServerErr(`حُفظت الجهة، لكن دفعتها لم تُنشأ: ${c.message}. صحّح وأعد الحفظ فتُكمل الجهة نفسها، أو أنشئها من صفحة الجهة.`); }
@@ -401,6 +417,19 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
             )}
           </section>
   );
+  // المستشار الافتراضي للجهة قسم وحده: «البرنامج والدفعة» لجهة قائمة للقراءة، وهذا يُحرَّر من النموذج في الإنشاء والتحرير
+  const secAdvisor = (
+          <section className="of-sec">
+            <h4>المستشار</h4>
+            <Field label={ORG_DEFAULT_ADVISOR_AR} hint={ORG_DEFAULT_ADVISOR_HELP_AR} wide>
+              <select aria-label={ORG_DEFAULT_ADVISOR_AR} data-org-default-advisor value={v.default_advisor_expert_id} onChange={(e) => setV({ ...v, default_advisor_expert_id: e.target.value })}>
+                <option value="">{ORG_DEFAULT_ADVISOR_NONE_AR}</option>
+                {savedAdvisor && <option value={savedAdvisor.id}>{savedAdvisor.full_name} (لا يخدم في الرحلة الآن)</option>}
+                {advisors.map((x) => <option key={x.id} value={x.id}>{x.full_name}</option>)}
+              </select>
+            </Field>
+          </section>
+  );
   const secIdentity = (
           <Fold fold={phoneUi} title="الهوية" summary={identitySummary} force={foldErr('color')}>
             <Field group label="لون الجهة" error={err('color')} wide>
@@ -482,8 +511,8 @@ export default function OrgForm({ org, coordinator, onClose, companionReady = fa
           </section>
 
           {phoneUi
-            ? <>{secCoord}{secInvite}{secProgram}{secIdentity}{secContract}{secCompanion}{secNudges}{secCert}</>
-            : <>{secIdentity}{secNudges}{secCompanion}{secCert}{secProgram}{secContract}{secInvite}{secCoord}</>}
+            ? <>{secCoord}{secInvite}{secProgram}{secAdvisor}{secIdentity}{secContract}{secCompanion}{secNudges}{secCert}</>
+            : <>{secIdentity}{secNudges}{secCompanion}{secCert}{secProgram}{secAdvisor}{secContract}{secInvite}{secCoord}</>}
 
           <section className="of-sec">
             {showNotes ? (

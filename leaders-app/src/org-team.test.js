@@ -133,3 +133,28 @@ describe('تعيين المراجع يُبلغه بما ينتظره من كل �
     expect(src).toMatch(/renotifyOrphans\(\{ cohortId, expertId \}\)/);
   });
 });
+
+import { advisorChoices, newCohortAdvisorAr, ORG_DEFAULT_ADVISOR_HELP_AR, orgDefaultGains, orgDefaultResultAr } from '../../admin-app/src/team.js';
+describe('المستشار الافتراضي للجهة (الخيار أ، 2026-12-12)', () => {
+  const src = readTeam('supabase/functions/leaders-api/team.ts', 'utf8');
+  it('الخادم يكتب على الدفعة التي بلا مستشار وحدها، بشرط في الكتابة نفسها، ولا يستبدل مستشارًا قائمًا', () => {
+    expect(src).toMatch(/change: e && !c\.advisor_expert_id \? 'set' : 'keep'/);
+    expect(src).toMatch(/\.is\('advisor_expert_id', null\)/);
+    expect(src).not.toMatch(/'replace'/);
+  });
+  it('القائمة خبراء الرحلة المعتمدون وحدهم', () => {
+    expect(advisorChoices([{ id: 'a', full_name: 'أ', status: 'active', roles: ['advisor'] }, { id: 'b', full_name: 'ب', status: 'invited', roles: ['advisor'] }, { id: 'c', full_name: 'ج', status: 'active', roles: [] }]))
+      .toEqual([{ id: 'a', full_name: 'أ' }]);
+  });
+  it('ما يأخذه: الدفعات غير المغلقة بلا مستشار، لا المفتوحة العامة ولا المغلقة ولا التي لها مستشار', () => {
+    const gains = orgDefaultGains([{ id: 1, status: 'open' }, { id: 2, status: 'running', advisor_expert_id: 'x' }, { id: 3, status: 'closed' }, { id: 4, status: 'open', is_default: true }]);
+    expect(gains.map((c) => c.id)).toEqual([1]);
+    expect(orgDefaultResultAr({ changed: 2 })).toBe('وكُتب المستشار على 2 دفعات ليس لها مستشار');
+    expect(orgDefaultResultAr({ changed: 0 })).toBe('');
+  });
+  it('نص المساعدة كما اعتمده المالك، وسطر معالج الدفعة الجديدة باسم المستشار', () => {
+    expect(ORG_DEFAULT_ADVISOR_HELP_AR).toBe('تأخذه دفعات الجهة الجديدة تلقائيًا، ويُكتب على دفعاتها المفتوحة التي ليس لها مستشار. لا يُستبدل مستشار عيّنته لدفعة.');
+    expect(newCohortAdvisorAr({ default_advisor: { id: 'a', full_name: 'سارة' } })).toContain('سارة');
+    expect(newCohortAdvisorAr({ default_advisor: null })).toBe('');
+  });
+});

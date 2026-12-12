@@ -1800,6 +1800,7 @@ async function placementRunningLock(a: Admin, b: Body): Promise<string | null> {
 
 export async function save(a: Admin, b: Body) {
   requireWrite(a);
+  let orgDefault: { e: any | null } | null = null;
   const e = ENTITIES[b.entity];
   if (!e) throw new Fail('نوع غير معروف');
   const row: Body = {};
@@ -1899,6 +1900,15 @@ export async function save(a: Admin, b: Body) {
       if (!INVITE_CODE_RE.test(code)) throw new Fail(`رمز الدعوة: ${INVITE_CODE_RULE_AR}. اتركه فارغًا ليُولَّد رمز عشوائي`);
       row.invite_code = code;
     }
+    // المستشار الافتراضي للجهة (الخيار أ، 2026-12-12): ليس من حقول الحفظ العامة، يُتحقق منه قبل الكتابة ويُطبَّق بعدها
+    // بالدالة نفسها التي يطبّقه بها «الفريق والمجموعات» (applyOrgDefault): دفعاتها المفتوحة بلا مستشار وحدها
+    if (b.row && 'default_advisor_expert_id' in b.row) {
+      const want = b.row.default_advisor_expert_id || null;
+      if ((want || null) !== (current?.default_advisor_expert_id || null)) {
+        const { pickableAdvisor } = await import('./team.ts');
+        orgDefault = { e: want ? await pickableAdvisor(want) : null };
+      }
+    }
     if (isNew && !String(row.name || '').trim()) throw new Fail('اسم الجهة مطلوب');
     // الشعار صورة مضمّنة وحدها، وSVG يُعقَّم (المرحلة 21): لا رابط خارجي يجلبه قارئ الوثيقة أو مولّد PDF
     if ('logo' in row && row.logo && String(row.logo) !== String(current?.logo || '')) {
@@ -1995,6 +2005,11 @@ export async function save(a: Admin, b: Body) {
   const before = current ? Object.fromEntries(Object.keys(row).filter((k) => JSON.stringify(row[k] ?? null) !== JSON.stringify(current![k] ?? null)).map((k) => [k, current![k] ?? null])) : null;
   await audit('admin', a.email, `${b.entity}.save`, b.entity, e.key.map((k) => saved[k]).join(':'), before, row);
   if (runningReason) await audit('admin', a.email, 'placement_model.running-change', 'placement_model', '1', before, { reason: runningReason });
+  if (orgDefault) {
+    const { applyOrgDefault } = await import('./team.ts');
+    const r = await applyOrgDefault(a, { ...(current || {}), ...saved, default_advisor_expert_id: current?.default_advisor_expert_id || null }, orgDefault.e);
+    return { success: true, row: { ...saved, default_advisor_expert_id: orgDefault.e?.id || null }, default_advisor: { changed: r.changed, kept: r.kept } };
+  }
   return { success: true, row: saved };
 }
 
