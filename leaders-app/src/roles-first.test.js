@@ -45,9 +45,9 @@ describe('لوحة الجهة: ما ينتظر المنسق أولًا', () => {
     const more = op.slice(at, op.indexOf('</details>', at));
     expect(more).toContain('<summary');
     for (const s of ["goTo('op-dl-h')", "goTo('op-people-h')", 'setPrefs(true)']) expect(more, s).toContain(s);
-    // Excel وتقرير الجهة انتقلا إلى «التنزيل والتقارير» (تنظيم 2026-12-02) ولم يُحذفا
+    // تقرير الجهة والتنزيل الموحد في «التنزيل والتقارير» (تنظيم 2026-12-02)، وExcel المحلي اندمج في الموحد (قرار المالك 2026-12-12)
     const dl = op.slice(op.indexOf('data-testid="org-downloads"'));
-    for (const s of ['exportXlsx', 'printReport', '<ParticipantsDownload']) expect(dl, s).toContain(s);
+    for (const s of ['printReport', '<ParticipantsDownload']) expect(dl, s).toContain(s);
   });
   it('ما ينتظر المنسق قبل الأرقام والخرائط', () => {
     const body = op.slice(op.indexOf('<div className="page op"'));
