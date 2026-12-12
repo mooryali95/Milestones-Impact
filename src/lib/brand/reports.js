@@ -80,7 +80,7 @@ export function orgReport(d, audience = 'admin') {
     meta: {
       kind: 'ORG', kindLabel: 'تقرير الجهة', eyebrow: 'برنامج القادة · تقرير الجهة',
       // هوية القادة بمقاس التسليم (المرحلة 1 من تعميم المقاس، 2026-12-12): غلاف وترويسة وغلاف ختامي كوثيقة المبادرة
-      brand: leadersBrand(o), refLabel: 'رقم التقرير',
+      brand: leadersBrand(o), refLabel: 'رقم التقرير', pageAr: true,
       title: `تقرير ${o.name}`, subtitle: 'برنامج القادة من Milestone Impact',
       // اسم الملف يُظهر زر «تحميل PDF» في الشريط: من الخادم حين تتاح تذكرة، وإلا في المتصفح (المرحلة 3أ)
       pdfName: reportFileName('تقرير', o.name),
@@ -240,7 +240,7 @@ export function impactReport(r, { org = null, audience = 'admin', names = audien
   return {
     meta: {
       kind: 'IMP', kindLabel: 'تقرير الأثر', eyebrow: 'برنامج القادة · تقرير الأثر',
-      brand: leadersBrand(org ? { name: org } : null), refLabel: 'رقم التقرير',
+      brand: leadersBrand(org ? { name: org } : null), refLabel: 'رقم التقرير', pageAr: true,
       title: org ? `تقرير أثر ${org}` : 'تقرير أثر برنامج القادة', subtitle: 'القياس المبدئي مقابل القياس البعدي',
       pdfName: reportFileName('تقرير-أثر', org || 'برنامج-القادة'),
       rows: [['النطاق', org || 'كل الجهات'], ['المقارنات', `${c.paired ?? 0} مشارك`], ['تاريخ الإصدار', today()], ['الجمهور', audience === 'admin' ? 'إدارة البرنامج' : 'منسق الجهة']],

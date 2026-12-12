@@ -152,3 +152,34 @@ describe('تغطية الخطوط', () => {
     for (const x of [impactReport(r), orgReport(d, 'admin')]) expect(outside(documentHtml(x.meta, x.body))).toEqual([]);
   });
 });
+
+// المرحلة 1 من تعميم مقاس التسليم (قرار المالك 2026-12-12): تقريرا البرنامج بهوية القادة، ومنتجا المصفوفة وSSPDF بهوية Milestone
+describe('هوية التقارير', () => {
+  const dim = { n: 1, pre: 40, post: 60, diff: 20, verdicts: {} };
+  const imp = impactReport({ counts: {}, cohort: { milestone: dim }, transfer: [], participants: [] });
+  const org = orgReport(d, 'admin');
+  it('تقرير الجهة وتقرير الأثر بهوية القادة: غلاف وترويسة وغلاف ختامي وترقيم عربي وتسمية عربية', () => {
+    for (const r of [org, imp]) {
+      expect(r.meta.brand.program).toBe('برنامج القادة');
+      expect(r.meta.pageAr).toBe(true);
+      expect(r.meta.kindLabel).not.toMatch(/[A-Za-z]/);
+      const h = documentHtml(r.meta, r.body, { print: true });
+      expect(h).toContain('class="mast co"');
+      expect(h).toContain('data-back');
+      expect(h).toContain('content: "صفحة "');
+      expect(h).toContain('.chain .node .e { display: none; }');
+    }
+    // الجهة ترافق الشعار باسمها وشعارها إن وُجد
+    expect(orgReport({ ...d, org: { ...d.org, logo: 'https://x.test/l.png' } }).meta.brand).toMatchObject({ name: 'وزارة <التجربة>', logo: 'https://x.test/l.png' });
+    expect(impactReport({ counts: {}, cohort: {}, transfer: [], participants: [] }, { org: 'جهة' }).meta.brand.name).toBe('جهة');
+  });
+  it('تقارير المصفوفة وSSPDF تبقى بهوية Milestone وحدها', () => {
+    const rs = [planReport({ name: 'ع' }, []), analysisReport({ name: 'ع' }, { pattern: { nameAr: 'تكاملي', desc: 'و' }, totalBooked: 1, totalProcesses: 2, trackCoverage: { covered: 1, total: 2 }, phaseCoverage: { covered: 1, total: 2 }, furthestPhase: 1, readinessAr: 'متوسطة', weightBalance: { pct: 50 }, trackDist: [], timeline: [], depGaps: [], recommendations: [] }), decisionReport('م', [])];
+    for (const r of rs) {
+      expect(r.meta.brand).toBeFalsy();
+      const h = documentHtml(r.meta, r.body, { print: true });
+      expect(h).not.toContain('class="mast co"');
+      expect(h).toContain('MILESTONE IMPACT');
+    }
+  });
+});
