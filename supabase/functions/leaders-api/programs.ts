@@ -11,7 +11,7 @@ import { approvalBlock, OVERRIDE_MIN } from './milestones.js';
 import { rubricVerdict } from './continuous.js';
 import { all, allFor, audit, db, Fail, must } from './core.ts';
 import { baselineMinutes } from './assessment-time.ts';
-import { journeyApproved, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, defaultWorkMode, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
+import { journeyApproved, canAdvise, cleanSupervision, cleanRubricScores, autoGroups, cohortsAfter, hideBreaksMessage, hideBreaksStage, enrollImpact, moveConfirmText, moveImpact, newlyBroken, programLockedText, cleanGroupSettings, cleanTeamIds, cleanStageModes, defaultWorkMode, contentLevels, cleanDelivery, cleanDueOverride, cleanMilestone, approvalOf, cohortDefinition, cohortDefinitionView, orgCohort, orgProgram, pickCohort, programDiff, programSnapshot, removedRequirementIds, renderJourney, restorePlan, stageRulesIssues, BLOCKING_RULES, postInTrack, POST_IN_TRACK_AR, postInService, POST_IN_SERVICE_AR, upgradePlan } from './logic.js';
 import { capstoneConfig, capstoneSettingsDiff, CHARTER_KEY, programEnd, READY_MIN } from './capstone.js';
 import { capstoneSettingsFor, cohortCapstoneOverride } from './pass-settings.js';
 import { planUpgradeBlock } from './cohort-plan.js';
@@ -306,7 +306,7 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
     db.from('program_versions').select('id, program_id, number, label, created_by, created_at').order('number', { ascending: false }),
     db.from('cohorts').select(COHORT_COLS).order('created_at', { ascending: false }),
     db.from('enrollments').select('participant_id, cohort_id, status, created_at'),
-    db.from('organizations').select('id, name, short_name, delivery_default, invite_code, status, seats, contract_starts, contract_ends').order('name'),
+    db.from('organizations').select('id, name, short_name, delivery_default, invite_code, status, seats, contract_starts, contract_ends, default_advisor_expert_id').order('name'),
     db.from('stage_requirements').select('program_id, kind, active'),
   ]);
   // فريق خبراء كل دفعة (الترحيل 20261110190000 مطبّق على الإنتاج منذ 2026-11-10)
@@ -326,7 +326,8 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
   // لملف الدفعة: من ينتظر الاعتماد فيها، وجلساتها القادمة، واسم مستشارها، من قراءة واحدة لكل مصدر
   // العدد يستبعد حساب الاختبار كما في صفحة الجهة والنظرة العامة (forStats)، والقائمة تعرضه بشارته
   const pending = memberCounts(people, enr.data || [], cohorts.data || [], (p) => p.status === 'pending_approval' && !p.is_test);
-  const advIds = [...new Set((cohorts.data || []).map((c: any) => c.advisor_expert_id).filter(Boolean))] as string[];
+  // ومعهم المستشار الافتراضي لكل جهة: اسمه وهل يخدم، لسطر «تأخذه الدفعة الجديدة» في معالج الدفعة
+  const advIds = [...new Set([...(cohorts.data || []).map((c: any) => c.advisor_expert_id), ...(orgs.data || []).map((o: any) => o.default_advisor_expert_id)].filter(Boolean))] as string[];
   const [sess, advs] = await Promise.all([
     // الجلسات الفعّالة الحديثة والقادمة، وبلا دفعة كذلك (تعمّ الدفعات)، ثم sessionsFor لكل دفعة: القاعدة الواحدة
     db.from('workshop_sessions').select(await sessionCols('cohort_id, active, starts_at, ends_at')).eq('active', true).or(`starts_at.is.null,starts_at.gte.${new Date(Date.now() - 60 * 864e5).toISOString()}`).limit(5000),
@@ -336,6 +337,8 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
   const advisorName = new Map((advs.data || []).map((x: any) => [x.id, x.full_name]));
   // جاهزية «المستشار الأساسي» في ملف الدفعة (cohort-hub.js): يُحتسب من يخدم في الرحلة وحده
   const advisorServing = new Set((advs.data || []).filter(journeyApproved).map((x: any) => x.id));
+  // المستشار الافتراضي للجهة يُعرض موروثًا لمن يحمل دور «مستشار» وحده (canAdvise)، كما يرثه cohortSave
+  const advisorCanAdvise = new Set((advs.data || []).filter(canAdvise).map((x: any) => x.id));
   const seated = await seatsUsedByOrg().catch(() => null);
   // اتفاق التعلم (المرحلة 3): من سلّمه ومن أكّده مديره لكل دفعة، بقاعدة الأعضاء نفسها وبلا حساب الاختبار. أعداد بلا نص،
   // وتعذّر القراءة يترك الحقلين فارغين فلا يظهر رقم خاطئ
@@ -372,7 +375,8 @@ export async function list(_b: Body = {}, opt: { desk?: boolean } = {}) {
     // يدخلها أعضاؤها الجدد الآن (pickCohort). تعذّر عد المقاعد يترك seats_used فارغًا فلا يُعرض رقم خاطئ
     organizations: (orgs.data || []).map((o: any) => {
       const auto = orgCohort(cohorts.data || [], o.id);
-      return { ...o, seats_used: seated ? seated[o.id] || 0 : null, auto_cohort: auto.cohort ? { id: auto.cohort.id, name: auto.cohort.name, via: auto.via } : null };
+      const dflt = o.default_advisor_expert_id && advisorCanAdvise.has(o.default_advisor_expert_id) ? { id: o.default_advisor_expert_id, full_name: advisorName.get(o.default_advisor_expert_id) || null } : null;
+      return { ...o, default_advisor: dflt, seats_used: seated ? seated[o.id] || 0 : null, auto_cohort: auto.cohort ? { id: auto.cohort.id, name: auto.cohort.name, via: auto.via } : null };
     }),
     // هل فريق خبراء الدفعة جاهز (الدالة منشورة والجدول مطبّق)؟ اللوحة لا تعرض حقله قبل ذلك حتى لا يُحفظ فريق يُتجاهل
     // team_ready باقٍ للوحة المنشورة التي تُظهر حقل الفريق به؛ الجدول مطبّق فهو صحيح دائمًا
@@ -775,6 +779,17 @@ export async function cohortSave(a: Admin, b: Body) {
     }
     row.advisor_expert_id = b.advisor_expert_id || null;
   }
+  // دفعة جديدة لجهة بلا مستشار مختار: تأخذ المستشار الافتراضي للجهة إن كان يخدم في الرحلة الآن (قيمة أولى وحدها،
+  // والمصدر بعدها cohorts.advisor_expert_id). تعذّر القراءة لا يوقف الإنشاء: تبقى بلا مستشار كما كانت
+  let inherited: string | null = null;
+  if (!prev && row.organization_id && !b.advisor_expert_id) {
+    const { data: o } = await db.from('organizations').select('default_advisor_expert_id').eq('id', row.organization_id).maybeSingle();
+    const id = (o as any)?.default_advisor_expert_id || null;
+    if (id) {
+      const { data: e } = await db.from('experts').select('id, status, roles').eq('id', id).maybeSingle();
+      if (canAdvise(e)) { row.advisor_expert_id = id; inherited = id; }
+    }
+  }
   // نمط الإشراف في طلبات الأقران (المرحلة 8): الأقران ويؤكّد الخبير، أو الخبير وحده، أو معًا
   if ('supervision' in b) row.supervision = cleanSupervision(b.supervision);
   // محور الدفعة (focus.js): مفتاح «ركّز على المبادرة». الإلغاء يعيد الرحلة كما كانت، فالإنجاز في صفوفه لا يُمس
@@ -926,6 +941,10 @@ export async function cohortSave(a: Admin, b: Body) {
     if (dep && !team.includes(dep.expert_id)) keptDeputy = dep.expert_id;
     teamAudit = { before, after: (await teamSnapshot(saved.id)) || [] };
   }
+  if (inherited) {
+    must(await db.from('cohort_experts').upsert({ cohort_id: saved.id, expert_id: inherited, added_by: a.email }, { onConflict: 'cohort_id,expert_id', ignoreDuplicates: true }), 'تعذّر الإضافة إلى الفريق');
+    await audit('admin', a.email, 'cohort.org-default-advisor', 'cohorts', saved.id, null, { advisor_expert_id: inherited, organization_id: row.organization_id });
+  }
   await audit('admin', a.email, prev ? 'cohort.save' : 'cohort.create', 'cohorts', saved.id, teamAudit ? { team: teamAudit.before } : null, team ? { ...row, team_expert_ids: team, team: teamAudit?.after || [] } : row);
   // إغلاق الدفعة يحذف حسابها التجريبي ويلغي روابط تجربته (القرار 10 في تصور الحساب التجريبي). الدفعة حُفظت مغلقة قبله:
   // تعذّر الحذف لا يرد الحفظ، ويُعلن في الرد وفي السجل، والحساب الباقي لا يُفتح لدفعة مغلقة ويُحذف بإعادة ضبطه
@@ -939,7 +958,7 @@ export async function cohortSave(a: Admin, b: Body) {
   }
   // مستشار جديد للدفعة: كل وثيقة مقدَّمة صار لها مراجع يصله بريدها مرة (renotifyOrphans)، وتعذّره لا يرد الحفظ
   const renotified = row.advisor_expert_id && row.advisor_expert_id !== prev?.advisor_expert_id ? await renotify(saved.id, row.advisor_expert_id) : null;
-  return { success: true, cohort: { ...saved, team_expert_ids: team ?? undefined }, ...(keptDeputy ? { kept_deputy: keptDeputy } : {}), ...(renotified?.sent ? { renotified } : {}), ...(fbInfo ? { info: fbInfo } : {}), ...(demo && ('failed' in demo || demo.removed || demo.links) ? { demo_closed: demo } : {}),
+  return { success: true, cohort: { ...saved, team_expert_ids: team ?? undefined }, ...(keptDeputy ? { kept_deputy: keptDeputy } : {}), ...(renotified?.sent ? { renotified } : {}), ...(fbInfo ? { info: fbInfo } : {}), ...(inherited ? { inherited_advisor: inherited } : {}), ...(demo && ('failed' in demo || demo.removed || demo.links) ? { demo_closed: demo } : {}),
     ...(versionCreated ? { version_created: { id: versionCreated.id, number: versionCreated.number, label: versionCreated.label } } : {}) };
 }
 

@@ -220,3 +220,46 @@ test('جاهزية الجهة في رأس صفحتها: ما ينقص بجملة
   await card.locator('li', { hasText: 'الدفعة' }).getByRole('button', { name: 'افتح ملف الدفعة' }).click();
   await expect(page).toHaveURL(/#\/leaders\/programs\/c1$/);
 });
+
+// المستشار الافتراضي للجهة (الخيار أ، 2026-12-12): المعاينة تقول لكل دفعة «تأخذه» أو «تبقى على مستشارها»، ولا يُستبدل مستشار قائم،
+// والتفريغ متاح، و«الحالي» ظاهر. ونموذج الجهة يرسل الاختيار في حفظ الجهة نفسه
+const pick = { id: 'e3', full_name: fahd.full_name, roles: ['specialist'] };
+test('المستشار الافتراضي للجهة: معاينة set/keep ثم التأكيد بلا استبدال، والتفريغ', async ({ page }) => {
+  const calls = await setup(page, {
+    'admin.org-team': { ...orgTeam, default_advisor: { id: 'adv', full_name: adv.full_name, status: 'active' }, experts: [{ id: 'adv', full_name: adv.full_name, roles: ['advisor'] }, pick] },
+    'admin.org-assign': { success: true, preview: true, default_change: true, expert: { id: 'e3', full_name: fahd.full_name },
+      plan: [{ id: 'c1', name: cohort.name, change: 'keep', current: { id: 'adv', full_name: adv.full_name } }, { id: 'c2', name: 'دفعة ثانية', change: 'set', current: null }] },
+  });
+  const box = page.locator('[data-org-assign]');
+  await expect(box.getByText('المستشار الافتراضي للجهة', { exact: true })).toBeVisible();
+  await expect(box).toContainText(`الحالي: ${adv.full_name}`);
+  await expect(box).toContainText('لا يُستبدل مستشار عيّنته لدفعة');
+  const sel = box.getByLabel('المستشار الافتراضي للجهة');
+  await sel.selectOption('e3');
+  await box.getByRole('button', { name: 'اعرض ما سيتغير' }).click();
+  await expect(box).toContainText(`${cohort.name}: تبقى على مستشارها (${adv.full_name})`);
+  await expect(box).toContainText('دفعة ثانية: تأخذه (ليس لها مستشار)');
+  expect(sent(calls, 'admin.org-assign')).toMatchObject({ organization_id: 'o1', expert_id: 'e3', preview: true });
+  await box.getByRole('button', { name: 'تأكيد' }).click();
+  await expect.poll(() => sent(calls, 'admin.org-assign')?.confirm).toBe(true);
+  // التفريغ: «بلا مستشار افتراضي» يرسل expert_id فارغًا
+  await sel.selectOption('');
+  await box.getByRole('button', { name: 'اعرض ما سيتغير' }).click();
+  await expect.poll(() => sent(calls, 'admin.org-assign')).toMatchObject({ expert_id: null, preview: true });
+});
+
+test('نموذج الجهة: قائمة «المستشار الافتراضي للجهة» تُرسل اختيارها في حفظ الجهة', async ({ page }) => {
+  const calls = await setup(page, {
+    'admin.experts': { success: true, experts: [adv, fahd, nora] },
+    'admin.programs': { success: true, programs: [], cohorts: [] },
+    'admin.save': { success: true, row: { ...org, default_advisor_expert_id: 'adv' }, default_advisor: { changed: 0, kept: 0 } },
+  }, null);
+  await page.getByRole('button', { name: 'تحرير', exact: true }).first().click();
+  const sel = page.getByLabel('المستشار الافتراضي للجهة');
+  // من يحمل دور «مستشار» وحده (canAdvise، قرار المالك 2026-12-12): المتخصص المعتمد بلا الدور خارج القائمة
+  await expect(sel.locator('option')).toHaveText(['بلا مستشار افتراضي', adv.full_name]);
+  await expect(page.getByText('تأخذه دفعات الجهة الجديدة تلقائيًا، ويُكتب على دفعاتها المفتوحة التي ليس لها مستشار. لا يُستبدل مستشار عيّنته لدفعة.')).toBeVisible();
+  await sel.selectOption('adv');
+  await page.getByRole('button', { name: 'حفظ التعديلات' }).click();
+  await expect.poll(() => sent(calls, 'admin.save')?.row?.default_advisor_expert_id).toBe('adv');
+});

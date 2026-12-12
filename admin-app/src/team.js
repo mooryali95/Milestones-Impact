@@ -3,7 +3,7 @@
 // ════════════════════════════════════════════════════════════════
 // يقرؤها تبويب «الفريق» في الدفعة، وقسم الفريق في صفحة الجهة، و«تكليفاته» في ملف الخبير، فلا يُكتب السطر نفسه ثلاث مرات.
 import { countAr, EXPERT_STATUS, expertRoleAr, TEAM_ROLE_AR } from '../../supabase/functions/leaders-api/labels.js';
-import { assignmentScopeAr, cohortPeriodAr, EXPERT_APPROVED, journeyApproved } from '../../supabase/functions/leaders-api/logic.js';
+import { assignmentScopeAr, cohortPeriodAr, EXPERT_APPROVED, journeyApproved, canAdvise } from '../../supabase/functions/leaders-api/logic.js';
 
 export const roleAr = expertRoleAr;
 export const rolesAr = (rs) => (rs || []).map(roleAr).join('، ');
@@ -179,3 +179,17 @@ export function initiativeLockAr(v) {
   if (v.frozen) return 'ثُبّتت بعد أول توقيع على التقييم الختامي، فلا تُغيَّر.';
   return '';
 }
+
+// ── المستشار الافتراضي للجهة (الخيار أ، 2026-12-12): نص واحد للنموذجين وقاعدة واحدة لما يتغير ──
+export const ORG_DEFAULT_ADVISOR_AR = 'المستشار الافتراضي للجهة';
+export const ORG_DEFAULT_ADVISOR_NONE_AR = 'بلا مستشار افتراضي';
+export const ORG_DEFAULT_ADVISOR_HELP_AR = 'تأخذه دفعات الجهة الجديدة تلقائيًا، ويُكتب على دفعاتها المفتوحة التي ليس لها مستشار. لا يُستبدل مستشار عيّنته لدفعة.';
+/** خبراء الرحلة المعتمدون، القاعدة نفسها التي تبني بها admin.org-team قائمة الاختيار */
+export const advisorChoices = (experts) => (experts || []).filter(canAdvise).map((e) => ({ id: e.id, full_name: e.full_name }));
+/** دفعات الجهة التي تأخذ المستشار الافتراضي إن ضُبط: غير المغلقة بلا مستشار، كما في applyOrgDefault على الخادم */
+export const orgDefaultGains = (cohorts) => (cohorts || []).filter((c) => !c.is_default && c.status !== 'closed' && !c.advisor_expert_id);
+/** سطر نتيجة الضبط بعد الحفظ */
+export const orgDefaultResultAr = (r) => (r?.changed ? `وكُتب المستشار على ${r.changed === 1 ? 'دفعة واحدة' : `${r.changed} دفعات`} ليس لها مستشار` : '');
+/** سطر معالج الدفعة الجديدة لجهة لها مستشار افتراضي يخدم في الرحلة (admin.programs: organizations[].default_advisor) */
+export const newCohortAdvisorAr = (org) => (org?.default_advisor?.full_name
+  ? `يُعيَّن ${org.default_advisor.full_name}، ${ORG_DEFAULT_ADVISOR_AR}، مستشارًا لهذه الدفعة عند إنشائها، ويُغيَّر بعدها من «الفريق والمجموعات».` : '');
