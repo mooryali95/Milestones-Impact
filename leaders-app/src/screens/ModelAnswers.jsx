@@ -2,17 +2,24 @@
 // قارئ إجابات النموذج المسلّم: مصدر واحد لـ«للقراءة» في البوابة ولملف المشارك (M4)
 // ════════════════════════════════════════════════════════════════
 // الحقول بتعريفها من النموذج، والجدول جدول بأعمدته (readerTable، H8) والمبالغ بفواصل (fmtNum). لا قص صامت:
-// النص الطويل يظهر كاملًا، وما لا إجابة له «·».
+// النص الطويل يظهر كاملًا، وما لا إجابة له «·»، إلا الحقل الاختياري فيُقال إنه اختياري لم يُكتب، فلا يبدو للخبير
+// نقصًا (البند 2 من ملاحظات المالك على لوحة الخبير، 2026-12-11).
 import React from 'react';
 import { readerTable } from '../../../supabase/functions/leaders-api/model-review.js';
 import { columnKind } from '../../../supabase/functions/leaders-api/doc-quality.js';
 
 const showVal = (v) => (Array.isArray(v) ? `جدول (${v.length} صفوف)` : v && typeof v === 'object' ? Object.values(v).filter(Boolean).join(' · ') : String(v ?? ''));
 
+// اختياري في تعريفه (required: false)، أو «تعمّق إن شئت» للتأسيسي (deepen_after). المطلوب لا يصل فارغًا إلا إن أُضيف بعد
+// التسليم، فيبقى «·» محايدًا
+export const OPTIONAL_EMPTY_AR = 'اختياري، لم يُكتب';
+export const isOptionalField = (f) => !!f && (f.required === false || typeof f.deepen_after === 'string');
+const empty = (field) => (isOptionalField(field) ? <span className="muted">{OPTIONAL_EMPTY_AR}</span> : '·');
+
 export function AnswerVal({ field, value }) {
   const t = readerTable(field, value, columnKind);
-  if (!t) return showVal(value) || '·';
-  if (!t.rows.length) return '·';
+  if (!t) return showVal(value) || empty(field);
+  if (!t.rows.length) return empty(field);
   return (
     <div className="mtable-wrap"><table className="mtable">
       <thead><tr><th>#</th>{t.head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>

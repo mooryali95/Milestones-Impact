@@ -36,6 +36,8 @@ export default defineConfig({
       // حارس مجلد الهوية brand/ (الملفات، والـSVG، وتطابق brand.css مع brand.json)
       'tests/brand/**/*.test.js',
       // منطق سكربتات التشغيل النقي (الدخان ش6، ونافذة النشر ش13، وحراس التراجع والفحوص الليلية)
-      'scripts/ops/**/*.test.js'],
+      'scripts/ops/**/*.test.js',
+      // قواعد فحص صفحات الأدوات وحارس علنيتها (تصور استقبال الأدوات v2، T1)
+      'scripts/tools/**/*.test.js'],
   },
 });
