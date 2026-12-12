@@ -43,6 +43,8 @@ import PlanFromInitiative from './PlanFromInitiative.jsx';
 import { DOC_QR_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import Visuals, { VisualsCard } from './Visuals.jsx';
 import { Annotated, TermLevels } from '../Term.jsx';
+import { flagsOf } from '../features.js';
+import { toolForChapter } from '../tool-reader.js';
 
 
 // من قرر بالدور وحده (doerAr): «فريق البرنامج» حين قررت الإدارة. والانتظار محايد لا يسمي من ينتظر (قرار المالك 2026-11-30)
@@ -278,6 +280,10 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     setFresh((f) => (f.length ? f : freshOf(r.sections)));
   });
   useEffect(() => { load(); call('capstone.shares').then(setShares).catch(() => {}); }, []);
+  // فهرس صفحات الأدوات بلا متن (tools.index، تصور استقبال الأدوات v2، T3): حين تُظهَر الميزة يظهر في دليل الحقل زر الأداة التي تخدم الفصل
+  const [tools, setTools] = useState([]);
+  const toolsOn = flagsOf(me).tools;
+  useEffect(() => { if (toolsOn && onHandbook) call('tools.index').then((r) => setTools(r?.success ? r.tools || [] : [])).catch(() => {}); }, [toolsOn, !!onHandbook]);
   // العودة من الكتاب تفتح الفصل الذي خرج منه المشارك
   useEffect(() => { if (reopen && d?.success) { setOpen(reopen); onReopened(); } }, [reopen, d]);
   // «استشارة» (ConsultLauncher): الفصل المفتوح سياق شريحة «عن:»، يراه المشارك في نص طلبه ويعدّله، ولا يُرسل منه شيء
@@ -306,7 +312,9 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
       // ملاحظات التحسين داخل الفصل: ما تعدّه شارته في الخط بعينه، من الفحوص المعروضة نفسها (chapter-checks.js)
       checks: chapterCheckGroups(shownChecks, d.sections.find((x) => x.id === id), d.sections),
       // إحالة الفصل إلى الكتاب في رأسه (المرحلة 1ب): بمستوى المشارك، أو المثال المحلول حيث لا قسم يكفي (المرحلة 1أ)
-      book: chapterBookNode(d.sections.find((x) => x.id === id)) };
+      book: chapterBookNode(d.sections.find((x) => x.id === id)),
+      // صفحة الأداة التي تخدم الفصل، تُفتح من دليل الحقل على بندها (T3)
+      tool: chapterTool(d.sections.find((x) => x.id === id)) };
   };
   const leaveOpen = () => (leaveRef.current ? leaveRef.current() : true);
   const backFromChapter = () => { setOpen(null); load(); window.scrollTo({ top: 0 }); };
@@ -324,6 +332,10 @@ export default function Capstone({ me, onEditProfile, onBack, onHandbook = null,
     if (ref) return <button type="button" className="btn ghost sm ch-book" data-book-ref={ref.section_id} onClick={() => leaveThen(() => onHandbook(ref))}>اقرأ في الكتاب: {ref.look_for}</button>;
     if (bookEx) return <button type="button" className="btn ghost sm ch-book" data-book-ref="example" onClick={() => openCapstoneDoc(exampleDoc(bookEx))}>أرني مثالًا محلولًا لهذا الفصل</button>;
     return null;
+  };
+  const chapterTool = (sec) => {
+    const t = sec && onHandbook ? toolForChapter(tools, sec.key) : null;
+    return t ? { id: t.id, title: t.title, open: (anchor = 'how') => leaveThen(() => onHandbook({ tool_id: t.id, anchor, from: sec.title, chapter_id: sec.id })) } : null;
   };
   // حالة الملخص على الخط: مكتوب أو لم يبدأ، ومقفل خارج طلب التعديل
   const summaryNode = d?.success ? { state: summaryLocked ? 'locked' : d.capstone.summary ? 'done' : 'empty' } : null;

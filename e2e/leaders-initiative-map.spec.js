@@ -18,7 +18,7 @@ const CHECKS = [
   { key: 'do-nothing', ok: false, title: 'البدائل تشمل خيار عدم التدخل للمقارنة', detail: 'أضف بديل «عدم التدخل» أو «الوضع الحالي»، فهو خط المقارنة لكل بديل آخر.' },
 ];
 
-function server({ saveFail = false, initiative = 'موعد أول أقرب', chapters = [{ id: 'hb-ch4', dimension: 'milestone', chapter_key: 'ch4', title: 'إعادة تعريف المعلم', done: null }] } = {}) {
+function server({ saveFail = false, tools = false, initiative = 'موعد أول أقرب', chapters = [{ id: 'hb-ch4', dimension: 'milestone', chapter_key: 'ch4', title: 'إعادة تعريف المعلم', done: null }] } = {}) {
   const calls = [];
   const model = (id) => {
     const s = SECTIONS.find((x) => x.id === id);
@@ -31,6 +31,7 @@ function server({ saveFail = false, initiative = 'موعد أول أقرب', cha
     profile: { full_name: 'سارة الأحمد', approved: true, level: 'beginner', track: { title: 'مسار التنفيذ المؤثر' }, work_scope: 'project' },
     journey: [['profile', 'الملف الشخصي', 'admission', 'done'], ['assessment', 'تحديد المستوى', 'admission', 'done'], ['training', 'التدريب', 'qualification', 'active']]
       .map(([key, title_ar, phase, status]) => ({ key, title_ar, phase, status, items: [], done: 0, total: 0 })), progress: 80, passkeys: 1, prompt_passkey: false,
+    ...(tools ? { features: { tools: true } } : {}),
   };
   const reply = (b) => {
     calls.push(b);
@@ -47,6 +48,10 @@ function server({ saveFail = false, initiative = 'موعد أول أقرب', cha
       case 'handbook.toc': return { success: true, name: 'سارة الأحمد', code: 'M1I1L1', chapters, points: { total: 0, rank: { title: 'مستكشف', next: null } }, models: { total: 4, submitted: 0 } };
       case 'handbook.chapter': return { success: true, reading: null, chapter: { id: b.id, dimension: 'milestone', title: 'إعادة تعريف المعلم', md: '## أساسيات الضبط حول المعلم\nنص.' }, quiz: [], reflection: '', done: null, watermark: 'x' };
       case 'handbook.ping': return { success: true, reading: null };
+      // صفحات الأدوات (T3): الفهرس بلا متن، والأداة مرشّحة بعلامتها المائية. متن طويل فيهبط القارئ على «كيف تبنيها» لا على رأسها
+      case 'tools.index': return { success: true, tools: tools ? [{ id: 'M-T-risks', title: 'سجل المخاطر', chapters: ['raid'] }] : [] };
+      case 'tools.get': return { success: true, watermark: 'سارة الأحمد · sara@x.sa', tool: { id: b.tool_id, version: 1, title: 'سجل المخاطر', dimension: 'milestone', chapters: ['raid'],
+        md: ['## ما هي {#what}', ...Array(30).fill('نص تجريبي يملأ الصفحة.'), '## كيف تبنيها {#how}', 'خطوة تجريبية [[sec:M-CH4-01]] برقم {=9:copied}.', '## أخطاء شائعة {#mistakes}', 'خطأ.'].join('\n') } };
       case 'certificate': return { success: true, certificate: null };
       default: return { success: true };
     }
@@ -139,6 +144,35 @@ test('باب ليس في كتاب المشارك: تقول الإحالة ذلك
   await expect(page.locator('[data-seek="missing"]')).toContainText('ليس في كتابك في مستواك الحالي');
 });
 
+// صفحات الأدوات (تصور استقبال الأدوات v2، T3): زر في دليل الحقل يفتح الأداة على «كيف تبنيها»، و«عد» إلى الفصل نفسه
+async function openToolLink(page) {
+  await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
+  const guide = page.locator('details.mf-guide').filter({ has: page.locator('[data-tool-open]') }).first();
+  await guide.locator('summary').click();
+  await guide.locator('[data-tool-open="M-T-risks"]').click();
+}
+test('صفحة الأداة من دليل الحقل: تهبط على بندها وتعلّمه، و«عد» يعيد إلى الفصل', async ({ page }) => {
+  const srv = server({ tools: true });
+  await open(page, srv);
+  await openToolLink(page);
+  await expect(page.locator('[data-tool-reader="M-T-risks"]')).toBeVisible();
+  await expect(page.locator('[data-seek="tool"]')).toContainText('أداة: سجل المخاطر');
+  await expect(page.locator('[data-seek-mark]')).toBeAttached();
+  expect(srv.calls.some((c) => c.action === 'tools.get' && c.tool_id === 'M-T-risks' && c.via === 'field')).toBe(true);
+  // لا نص للأداة في الصفحة: اللوحة وحدها
+  await expect(page.getByText('خطوة تجريبية')).toHaveCount(0);
+  await page.locator('[data-seek="tool"]').getByRole('button', { name: /عد إلى «سجل المخاطر/ }).click();
+  await expect(page.getByRole('heading', { name: 'سجل المخاطر والافتراضات والاعتماديات' })).toBeVisible();
+});
+test('والميزة مطفأة: لا زر أداة ولا طلب للفهرس', async ({ page }) => {
+  const srv = server();
+  await open(page, srv);
+  await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
+  await expect(page.getByRole('heading', { name: 'سجل المخاطر والافتراضات والاعتماديات' })).toBeVisible();
+  await expect(page.locator('[data-tool-open]')).toHaveCount(0);
+  expect(srv.calls.some((c) => c.action === 'tools.index')).toBe(false);
+});
+
 // شكوى المالك 2026-11-30: «السابق والتالي» واضحان في كل فصل على الهاتف، وبطاقة خط الوثيقة سطر واحد لا يغطي عنوان الفصل
 test.describe('السابق والتالي على iPhone 14', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
@@ -168,6 +202,26 @@ test.describe('السابق والتالي على iPhone 14', () => {
     await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
     await expect(page.locator('#sp-panel.open')).toHaveCount(0);
     await expect(page.locator('[data-chapter-book]').getByRole('button', { name: /اقرأ في الكتاب/ })).toBeVisible();
+  });
+  // فجوة تحكيم المرحلة 1ب: الهبوط نفسه على الهاتف، للباب وللأداة. العلامة داخل الشاشة بعد الهبوط
+  const inView = async (page) => {
+    const m = page.locator('[data-seek-mark]');
+    await expect(m).toBeAttached();
+    await expect.poll(async () => { const b = await m.boundingBox(); return !!b && b.y >= 0 && b.y < 844; }, { timeout: 5000 }).toBe(true);
+  };
+  test('الهبوط على القسم المحال إليه على الهاتف: العلامة في الشاشة', async ({ page }) => {
+    await open(page, server());
+    await page.getByRole('button', { name: /الفصول/ }).first().click();
+    await page.getByRole('complementary', { name: 'خط الوثيقة' }).getByRole('button', { name: /سجل المخاطر/ }).first().click();
+    await page.locator('[data-chapter-book]').getByRole('button', { name: /اقرأ في الكتاب/ }).click();
+    await inView(page);
+  });
+  test('الهبوط على بند الأداة على الهاتف: العلامة في الشاشة', async ({ page }) => {
+    await open(page, server({ tools: true }));
+    await page.getByRole('button', { name: /الفصول/ }).first().click();
+    await openToolLink(page);
+    await expect(page.locator('[data-tool-reader="M-T-risks"]')).toBeVisible();
+    await inView(page);
   });
   // تقرير المالك 2026-12-06: الشارة تحت حالة الفصل في اللوحة الضيقة، فلا تعصر العنوان كلمةً في كل سطر
   test('شارة الملاحظة تحت حالة الفصل في لوحة الفصول، والعنوان بعرض السطر', async ({ page }) => {

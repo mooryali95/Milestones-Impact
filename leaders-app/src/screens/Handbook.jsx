@@ -22,6 +22,7 @@ import { useConsultSpot } from '../consult.js';
 import { COVER_CSS, coverHtml, readingBlocks as parse, writeBook } from '../../../src/lib/brand/book.js';
 
 import logoDark from '../milestone-impact.svg';
+import ToolReader from './ToolReader.jsx';
 
 // خط القراءة نسخي كتب، والعناوين أميري، واللاتيني Cormorant
 const FONT = '"Noto Naskh Arabic", "Amiri", "Noto Kufi Arabic", serif';
@@ -30,11 +31,11 @@ const KUFI = '"Noto Kufi Arabic", system-ui, sans-serif';
 const LATIN = '"Cormorant Garamond", Georgia, serif';
 const COLORS = { text: BRAND['ink-text'], muted: BRAND['muted-mid'], accent: BRAND.gold, gold: BRAND['gold-warm'], quote: BRAND.slate, rule: 'rgba(169,122,46,.35)', paper: BRAND.paper };
 const WORDS = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
-const PART_EN = { milestone: 'Part I · Milestone', impact: 'Part II · Impact', leadership: 'Part III · Leadership' };
+export const PART_EN = { milestone: 'Part I · Milestone', impact: 'Part II · Impact', leadership: 'Part III · Leadership' };
 
 // الشعار يُرسم على الصفحة، فيُحمَّل مرة واحدة
 let logoImg = null;
-const loadLogo = () => {
+export const loadLogo = () => {
   if (logoImg) return logoImg;
   logoImg = new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = logoDark; });
   return logoImg;
@@ -111,7 +112,8 @@ function ornament(ctx, cx, y, half) {
   ctx.restore();
 }
 
-function render(canvas, chapter, watermark, cssWidth, meta, logo) {
+// meta.kicker: سطر الإطار فوق العنوان لغير الأبواب (صفحة الأداة، ToolReader.jsx)، وإلا «الجزء · Chapter»
+export function render(canvas, chapter, watermark, cssWidth, meta, logo) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const narrow = cssWidth < 520;
   const pad = narrow ? 22 : 56;
@@ -162,7 +164,7 @@ function render(canvas, chapter, watermark, cssWidth, meta, logo) {
       ctx.font = `italic 500 ${narrow ? 15 : 17}px ${LATIN}`;
       ctx.fillStyle = COLORS.gold;
       ctx.direction = 'ltr';
-      ctx.fillText(`${meta.partEn}  ·  Chapter ${meta.word}`, right, y);
+      ctx.fillText(meta.kicker || `${meta.partEn}  ·  Chapter ${meta.word}`, right, y);
       ctx.direction = 'rtl';
     }
     y += 12;
@@ -284,7 +286,7 @@ export function sectionTop(heads, key) {
 }
 
 const COVER = 'cover';   // الغلاف أول صفحة في القارئ، ويُفتح أولًا لمن لم يقرأ بعد
-const PART = { milestone: 'الجزء الأول', impact: 'الجزء الثاني', leadership: 'الجزء الثالث' };
+export const PART = { milestone: 'الجزء الأول', impact: 'الجزء الثاني', leadership: 'الجزء الثالث' };
 const ROMAN = { milestone: 'I', impact: 'II', leadership: 'III' };
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -463,7 +465,13 @@ export function TermsBlock({ card, dimension }) {
   );
 }
 
-export default function Handbook({ me, lab, onLab, onBack, target = null, onReturn = null, onCapstone = null }) {
+// صفحة أداة من الحقل (target.tool_id، تصور استقبال الأدوات v2، T3): تُرسم على اللوحة نفسها بعلامتها المائية في ToolReader،
+// والكتاب بفهرسه وقراءته المحتسبة لا يُحمَّل لها
+export default function Handbook(props) {
+  return props.target?.tool_id ? <ToolReader me={props.me} target={props.target} onReturn={props.onReturn} onBack={props.onBack} /> : <HandbookBook {...props} />;
+}
+
+function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, onCapstone = null }) {
   const [toc, setToc] = useState(null);
   // إحالة إلى نموذج بعينه (زر «افتح النموذج» في رحلتي): تبويب النماذج مفتوحًا عليه
   const modelKey = target?.model_key || null;
