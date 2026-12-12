@@ -17,10 +17,13 @@ export function reviewTally(d, { finals = true } = {}, now = Date.now()) {
   if (!d?.success) return null;
   if (!showReviews(d)) return { decisions: 0, late: 0, oldest: null, reading: 0 };
   const fin = finals ? d.team_finals || [] : [];
+  // تحديثات الوثائق المعتمدة المرسلة للقرار (core_update) من إجمالي الخادم: البند نفسه في «ينتظرني»، فلا يختلف العدّادان
+  const cuN = Number.isFinite(d.core_updates_counted) ? d.core_updates_counted : 0;
+  const cuLate = Number.isFinite(d.core_updates_late_counted) ? d.core_updates_late_counted : 0;
   if (!d.advisor) {
     const mine = (d.team_items || []).filter((c) => c.can_decide).length;
     const q = decisionQueue({ finals: fin }, now);
-    return { decisions: q.length + mine, late: 0, oldest: null, reading: 0 };
+    return { decisions: q.length + mine + cuN, late: cuLate, oldest: null, reading: 0 };
   }
   const { groups, gates } = readingList(d.items || [], undefined, 'oldest');
   const q = decisionQueue({ gates, caps: d.capstones || [], finals: fin }, now);
@@ -30,8 +33,8 @@ export function reviewTally(d, { finals = true } = {}, now = Date.now()) {
   // القسم وسطر القطع ولو قُطعت القائمة. وبلا إجماليات (حمولة أقدم) يُعدّ المحمّل كما كان
   const has = (k) => Number.isFinite(d[k]);
   const finN = decisionQueue({ finals: fin }, now);
-  const decisions = has('gates_counted') && has('capstones_counted') ? d.gates_counted + d.capstones_counted + finN.length : q.length;
-  const lateN = has('gates_late_counted') && has('capstones_late_counted') ? d.gates_late_counted + d.capstones_late_counted + finN.filter((r) => r.age.late > 0).length : late.length;
+  const decisions = (has('gates_counted') && has('capstones_counted') ? d.gates_counted + d.capstones_counted + finN.length : q.length) + cuN;
+  const lateN = (has('gates_late_counted') && has('capstones_late_counted') ? d.gates_late_counted + d.capstones_late_counted + finN.filter((r) => r.age.late > 0).length : late.length) + cuLate;
   // عمر أقدم المتأخر من المحمّل: صادق ما دام كل المتأخر محمّلًا (الترتيب الافتراضي يحمّله أولًا)، وإلا يُسكت عنه
   const loadedLate = late.filter((r) => !r.test).length;
   return {

@@ -39,7 +39,7 @@ export function teamCounts(d) {
 }
 
 /** يُعرض قسم «راجع» لعضو الفريق ولو لم يكن مستشارًا لأحد، حين يكون له ما يطّلع عليه أو يقرّره نائبًا */
-export const showReviews = (d) => !!d?.success && (!!d.advisor || !!teamCounts(d) || !!d.team_error || (d.team_finals || []).length > 0);
+export const showReviews = (d) => !!d?.success && (!!d.advisor || !!teamCounts(d) || !!d.team_error || (d.team_finals || []).length > 0 || Number(d.core_updates_counted) > 0);
 
 /** سطر «يُعرض أول N من M» حين تقصر القائمة عن العدد (سقف الخادم) */
 export function teamCapNote(d) {
