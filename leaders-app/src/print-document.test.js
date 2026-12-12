@@ -100,13 +100,14 @@ describe('مصدر واحد للنسختين', () => {
 });
 
 describe('الهوية والطباعة', () => {
+  // الذهبي المعتمد #94702E (كان #A97A2E)
   it('لون البنية بعد فحص التباين، وإلا الذهبي', () => {
     expect(contrastRatio('#FFFFFF')).toBeCloseTo(1);
     expect(structuralAccent('#1F6F5C').color).toBe('#1F6F5C');
-    expect(structuralAccent('#FFE680').color).toBe('#A97A2E');
+    expect(structuralAccent('#FFE680').color).toBe('#94702E');
     expect(structuralAccent('#FFE680', '#123456').color).toBe('#123456');
     const pale = institutionalReport(docWith('M2I2L2', { org: { name: 'جهة', logo: null, color: '#FFF3B0' } }));
-    expect(pale.body).toContain('--acc: #A97A2E');
+    expect(pale.body).toContain('--acc: #94702E');
   });
   it('الغلاف صفحة كاملة، وصفحة القرار بعده، والتذييل علامة صغيرة، ولا وزن خفيف في الطباعة', () => {
     const r = institutionalReport(docWith('M2I2L2'));

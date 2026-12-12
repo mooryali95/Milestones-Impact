@@ -12,14 +12,15 @@ const styles = (h) => [...h.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => 
 const pageRule = (h) => h.match(/@page \{([\s\S]*?)\} \}/)[1];
 
 describe('ثابت الصفحة المشترك', () => {
-  it('الهوامش 22/20/24 مم، وPAGE في pdf.js مشتق منها', () => {
-    expect(PAGE_MM).toMatchObject({ top: 22, side: 20, bottom: 24 });
-    expect(PAGE).toEqual({ w: 794, h: 1123, top: mmPx(22), side: mmPx(20), bottom: mmPx(24) });
+  // مقاس التسليم 25 × 20.05 سم أفقيًا، بهوامش 18/30/18 مم
+  it('المقاس 250×200.5 مم والهوامش 18/30/18 مم، وPAGE في pdf.js مشتق منها', () => {
+    expect(PAGE_MM).toEqual({ w: 250, h: 200.5, top: 18, side: 30, bottom: 18 });
+    expect(PAGE).toEqual({ w: 945, h: 758, top: mmPx(18), side: mmPx(30), bottom: mmPx(18) });
   });
   it('قاعدة @page في الوثيقة تطابق PAGE_MM', () => {
-    expect(pageRule(html)).toMatch(new RegExp(`margin: ${PAGE_MM.top}mm ${PAGE_MM.side}mm ${PAGE_MM.bottom}mm;`));
+    expect(pageRule(html)).toMatch(new RegExp(`size: ${PAGE_MM.w}mm ${PAGE_MM.h}mm; margin: ${PAGE_MM.top}mm ${PAGE_MM.side}mm ${PAGE_MM.bottom}mm;`));
     // الغلاف في ملف PDF يملأ الورقة كلها
-    expect(html).toContain(`html.pdf .mast.co { min-height: ${PAGE.h}px;`); // المرحلة 5: الغلاف بلا تذييل إلى حافة الورقة
+    expect(html).toContain(`html.pdf .mast.co { height: ${PAGE.h}px; overflow: hidden; min-height: ${PAGE.h}px;`); // المرحلة 5: الغلاف بلا تذييل إلى حافة الورقة
   });
 });
 
@@ -50,9 +51,12 @@ describe('السلم والترويسة والتذييل', () => {
     expect(page).toMatch(/@bottom-right \{ content: "MI-CP-0042-V2"; font: 400 7\.5pt[^}]*color: #5F7176/);
     expect(page).not.toContain('"Milestone Impact"');
   });
-  it('الترويسة: اسم الجهة في جهة واسم الباب (string set) في الأخرى، والعنوان احتياط لمن لا يدعمها', () => {
-    expect(page).toMatch(/@top-right \{ content: "عنوان"; content: string\(chapter\);/);
-    expect(page).toContain('@top-left { content: "جهة تجريبية"');
+  // تصور مقاس التسليم 2026-12-12: رمز القادة يمينًا، واسم الباب وسطًا (والعنوان احتياط)، وMilestone يسارًا، ولا اسم جهة
+  it('الترويسة: رمز القادة يمينًا واسم الباب (string set) وسطًا وMilestone يسارًا، والعنوان احتياط لمن لا يدعمها', () => {
+    expect(page).toMatch(/@top-right \{ content: url\("data:image\/svg\+xml;utf8,/);
+    expect(page).toMatch(/@top-center \{ content: "عنوان"; content: string\(chapter\);/);
+    expect(page).toMatch(/@top-left \{ content: url\("data:image\/svg\+xml;utf8,/);
+    expect(page).not.toContain('جهة تجريبية');
     expect(styles(html)).toContain('.sec > header h2, .in-open h2 { string-set: chapter content(text); }');
   });
   it('أرقام الفهرس في الطباعة من target-counter، وملف المتصفح يكتبها بنفسه', () => {
@@ -76,7 +80,10 @@ describe('اسم الباب لكل صفحة في ملف المتصفح (chapterA
 describe('تباين تسميات .in-lean', () => {
   it('لون البنية نصًا صغيرًا يجتاز 4.5:1 وإلا الذهبي النصي', () => {
     expect(accentText('#0B272F')).toBe('#0B272F');
-    expect(accentText(C.gold)).toBe(C.goldText);
+    // الذهبي المعتمد #94702E يجتاز 4.5:1 على الأبيض بنفسه، فيبقى كما هو
+    expect(C.gold).toBe('#94702E');
+    expect(contrastRatio(C.gold)).toBeGreaterThanOrEqual(TEXT_MIN_CONTRAST);
+    expect(accentText(C.gold)).toBe(C.gold);
     expect(accentText('#1F8B6F')).toBe(C.goldText);
     for (const c of ['#A97A2E', '#1F6F5C', '#123456', '#3A7D44']) expect(contrastRatio(accentText(c))).toBeGreaterThanOrEqual(TEXT_MIN_CONTRAST);
   });
