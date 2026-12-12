@@ -29,3 +29,5 @@ create trigger tool_pages_frozen before update or delete on leaders.tool_pages f
 
 alter table leaders.tool_pages enable row level security;
 revoke all on leaders.tool_pages from anon, authenticated;
+
+insert into leaders.schema_migrations (name) values ('20261212120000_leaders_tool_pages') on conflict do nothing;
