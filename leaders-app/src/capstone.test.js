@@ -295,7 +295,9 @@ describe('قبول المستشار لا يُحفظ جزئيًا', () => {
   });
   it('تعذر الدعوة بعد الحفظ يعيد الوثيقة بحالتها مع تنبيه، والشاشة تعرف غياب الراعي سلفًا', () => {
     expect(review).toMatch(/try \{ await inviteSponsor\(p, c, charter, by\); \}\s+catch \(e\) \{/);
-    expect(review).toContain('warning: `قُبلت الوثيقة ولم يُرسل طلب التأييد: ${why}`');
+    expect(review).toContain('const warning = `قُبلت الوثيقة ولم يُرسل طلب التأييد: ${why}`;');
+    // ردّ الإدارة الكامل وردّ البوابة الخفيف (N1) يحملان التحذير نفسه
+    expect(review).toContain('return opts.lean ? leanOut(p.id, warning) : { ...(await adminGet({ participant_id: p.id })), warning };');
     expect(src).toContain('sponsor_email: sponsorEmailFrom(state.charter, state.own),');
   });
 });

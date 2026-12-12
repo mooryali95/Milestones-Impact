@@ -103,7 +103,7 @@ export default function PanelWork({ rev = 0, onChanged, initialCalls, initialIte
             <div key={x.id} className="xpp-torate" data-testid="panel-item">
               <div className="row between wrap">
                 <span><b>{x.name || 'مشارك'}</b>{(x.cohort || x.org) && <small className="muted"> · {[x.cohort, x.org].filter(Boolean).join(' · ')}</small>}
-                  <small className={x.overdue ? ' bad' : ' muted'}> · {PANEL_AR.states[x.state]}{x.due_date && x.state === 'open' ? ` · ${dateAr(String(x.due_date).slice(0, 10))}` : ''}</small></span>
+                  <small className={x.overdue ? ' bad' : ' muted'}> · {PANEL_AR.states[x.state]}{x.due_date && x.state === 'open' ? ` · ${dateAr(x.due_date)}` : ''}</small></span>
                 {open !== x.id && (x.state === 'open' || x.state === 'submitted') && (
                   <button type="button" className={`btn sm${x.state === 'submitted' ? ' ghost' : ''}`} onClick={() => { setOpen(x.id); setMsg(null); }}>{x.state === 'submitted' ? PANEL_AR.view : PANEL_AR.open}</button>
                 )}

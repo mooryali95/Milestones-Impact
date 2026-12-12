@@ -10,7 +10,7 @@ import DocFrame from '../DocFrame.jsx';
 import { capstoneEmbedHtml } from '../capstone-render.js';
 import { CapstoneReviewForm, DocJourney, openInitiative, VersionChanges } from './CapstoneReview.jsx';
 import { arrowStep, nextInQueue } from '../../../supabase/functions/leaders-api/decision-form.js';
-import { dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
+import { dateAr, dateTimeAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { cardApprovedAr } from '../../../supabase/functions/leaders-api/labels.js';
 import { downloadDoneAr, downloadErrorAr, isIOS } from '../../../src/lib/brand/download-errors.js';
 
@@ -121,7 +121,7 @@ export default function ExpertDecision({ pid, onBack, onOpen, onFile }) {
           <h1 className="as-h3">{DECIDE_AR.title}{name ? <>: <bdi>{name}</bdi></> : null}</h1>
           <small className="muted">
             {at >= 0 ? DECIDE_AR.at(at + 1, ids.length) : null}
-            {r?.doc?.meta?.submitted_at ? `${at >= 0 ? ' · ' : ''}قُدّمت ${dateAr(r.doc.meta.submitted_at)}` : null}
+            {r?.doc?.meta?.submitted_at ? `${at >= 0 ? ' · ' : ''}قُدّمت ${dateTimeAr(r.doc.meta.submitted_at)}` : null}
           </small>
           {/* البطاقة معتمدة ومتى ومن بصفته (تصور البطاقة والوثيقة، المرحلة 4): من خطوة البطاقة في capstonePath عبر file.ts */}
           {r?.card_approval && <small className="muted" data-testid="xd-card-approved">{cardApprovedAr({ date: r.card_approval.at ? dateAr(r.card_approval.at) : '', role: r.card_approval.by_role })}</small>}

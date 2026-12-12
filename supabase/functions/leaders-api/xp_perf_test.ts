@@ -1,5 +1,5 @@
 // R8/H15: أداء لوحة الخبير. عدد الاستعلامات في «مشاركوك» و«تكليفاتي» لا يكبر بعدد المشاركين أو الدفعات إلا بقراءة
-// الرحلة نفسها (mePayload، مصدرها الواحد)، وزمن أفعال xp.* في ترويسة Server-Timing
+// الرحلة نفسها (rosterPayload من journeyFor، المصدر نفسه لـmePayload، N2)، وزمن أفعال xp.* في ترويسة Server-Timing
 import './_test_env.ts';
 import { assert, assertEquals, assertMatch } from 'jsr:@std/assert@1.0.19';
 const { installFake } = await import('./_fake_db.ts');
@@ -43,16 +43,78 @@ Deno.test('R8: «مشاركوك» تقرأ التسليمات والتقييم �
     return c.n;
   };
   const small = await run(2), big = await run(12);
-  // كلفة قراءة الرحلة لمشارك واحد (mePayload) تُقاس وحدها: هي وحدها ما يُسمح أن يتكرر لكل مشارك
-  const { mePayload } = await import('./participant.ts');
+  // كلفة قراءة الرحلة لمشارك واحد (rosterPayload) تُقاس وحدها: هي وحدها ما يُسمح أن يتكرر لكل مشارك
+  const { rosterPayload } = await import('./participant.ts');
   const w = world(1);
   installFake(w);
   const c = countReads();
-  try { await mePayload(w.participants[0], 'admin'); } finally { c.restore(); }
+  try { await rosterPayload(w.participants[0]); } finally { c.restore(); }
   for (const t of PER_PERSON) {
     const perPerson = ((big[t] || 0) - (small[t] || 0)) / 10;
     assertEquals(perPerson, c.n[t] || 0, `${t}: ${small[t]} → ${big[t]}، وقراءة الرحلة وحدها ${c.n[t] || 0}`);
   }
+});
+
+// N2 (ملاحظة الخبير 2026-12-12): «مشاركوك» فشلت ثلاث جلسات بـ«الخادم مشغول» و«تعذّر الاتصال». كانت تبني لكل مشارك حمولة
+// رئيسيته كاملة (mePayload). الآن موجز الرحلة وحده: ما يخص الرئيسية لا يُقرأ أبدًا، وكلفة المشارك الواحد أقل من حمولته
+const HOME_ONLY = ['grid_cells', 'passkeys', 'payment_settings', 'entitlements', 'sponsor_requests', 'track_history', 'feature_flags'];
+Deno.test('N2: «مشاركوك» لا تقرأ ما يخص رئيسية المشارك، وكلفة المشارك فيها أقل من حمولة رئيسيته', async () => {
+  const FL: any = await import('./file.ts');
+  const run = async (k: number) => {
+    installFake(world(k));
+    FL.invalidateQueue();
+    const c = countReads();
+    try { assert((await FL.participants({ id: 'e1', email: 'e1@example.com', status: 'active', roles: ['mentor'] })).success); } finally { c.restore(); }
+    return c.n;
+  };
+  const small = await run(2), big = await run(12);
+  for (const t of HOME_ONLY) assertEquals(big[t] || 0, 0, `${t} يُقرأ ${big[t]} مرة`);
+  const total = (n: Record<string, number>) => Object.values(n).reduce((a, b) => a + b, 0);
+  const perRoster = (total(big) - total(small)) / 10;
+  const { mePayload } = await import('./participant.ts');
+  const w = world(1);
+  installFake(w);
+  const c = countReads();
+  try { await mePayload(w.participants[0], 'admin', { checklist: false }); } finally { c.restore(); }
+  console.log(`N2 reads per participant: roster ${perRoster}, home payload ${total(c.n)}`);
+  assert(perRoster <= total(c.n) - 10, `كلفة المشارك في القائمة ${perRoster} وحمولة رئيسيته ${total(c.n)}`);
+});
+
+Deno.test('N2: موجز القائمة وحمولة الرئيسية من مصدر واحد: المرحلة والتقدم والمعالم والمستويات والدفعة متطابقة', async () => {
+  const { mePayload, rosterPayload } = await import('./participant.ts');
+  const w = world(1);
+  installFake(w);
+  const me: any = await mePayload(w.participants[0], 'admin', { checklist: false });
+  installFake(world(1));
+  const ro: any = await rosterPayload(w.participants[0]);
+  assertEquals(ro.journey, me.journey);
+  assertEquals(ro.progress, me.progress);
+  assertEquals(ro.milestones, me.milestones);
+  assertEquals(ro.milestone_summary, me.milestone_summary);
+  assertEquals(ro.continuous, me.continuous);
+  assertEquals(ro.program, me.program && { id: me.program.id, cohort: me.program.cohort });
+  assertEquals(ro.profile?.approved ?? null, me.profile?.approved ?? null);
+});
+
+Deno.test('N2: تعذّر رحلة مشارك واحد صف منقوص له، لا سقوط «مشاركوك» كلها', async () => {
+  const FL: any = await import('./file.ts');
+  const w = world(3);
+  installFake(w);
+  FL.invalidateQueue();
+  // قراءة الرحلة لمشارك واحد ترمي (عطل لحظي في استعلام من استعلاماتها)
+  const orig = (db as any).from;
+  let left = 1;
+  (db as any).from = (t: string) => { if (t === 'participant_requirements' && left-- > 0) throw new Error('boom'); return orig(t); };
+  let r: any;
+  try { r = await FL.participants({ id: 'e1', email: 'e1@example.com', status: 'active', roles: ['mentor'] }); } finally { (db as any).from = orig; }
+  assert(r.success);
+  assertEquals(r.items.length, 3);
+  const degraded = r.items.filter((x: any) => x.degraded);
+  assertEquals(degraded.length, 1);
+  assertEquals(degraded[0].stage, null);
+  assert(r.items.every((x: any) => x && x.id), 'كل صف له هوية');
+  // ما ينتظر الخبير منه باقٍ في صندوقه من القراءات المجمّعة
+  assert(r.queue.per[degraded[0].id] > 0);
 });
 
 Deno.test('R8: «تكليفاتي» تقرأ الخبراء المعتمدين مرة لكل الدفعات لا مرة لكل دفعة', async () => {

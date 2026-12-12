@@ -74,6 +74,23 @@ export function requestStatusFor(answers = [], current = 'open') {
   return live.length ? 'answered' : 'open';
 }
 
+// ما ينتظر الخبير في طلب واحد (ملاحظة الخبير N11): مصدر واحد للعدّاد والقائمة وصندوق «مشاركوك» وشارة الملف.
+// الطلب غير المغلق فيه إجابة حية بانتظار تأكيده، ولو صار الطلب «مؤكَّدًا» بإجابة أخرى: تأكيدها يُحسب لصاحبها
+/** @param {any} request @param {any[]} [answers] */
+export function pendingFor(request, answers = []) {
+  if (!request || request.status === 'closed') return 0;
+  return answers.filter((a) => a.status === 'pending').length;
+}
+/** @param {any} request @param {any[]} [answers] */
+export const awaitingExpert = (request, answers = []) => pendingFor(request, answers) > 0;
+// ما تعرضه قائمة طلبات الأقران للخبير وعدّادها معًا: المفتوح والمجاب، والمؤكَّد الذي بقيت فيه إجابة تنتظره.
+// العدّاد مجموع ما ينتظر في المعروض نفسه، فلا يقول «2 بانتظارك» والقائمة فارغة
+/** @template {{ status: string, pending?: number }} T @param {T[]} [items] @returns {{ shown: T[], pending: number }} */
+export function peerQueueView(items = []) {
+  const shown = items.filter((x) => x.status !== 'closed' && (x.status !== 'confirmed' || (x.pending || 0) > 0));
+  return { shown, pending: shown.reduce((n, x) => n + (x.pending || 0), 0) };
+}
+
 /** اسم المجيب كما يراه الآخرون بحسب سياسة الأسماء */
 export function authorNameFor(answer, name) {
   if (PEER_NAMES === 'always' || answer?.status === 'confirmed' || answer?.status === 'corrected') return name || 'زميل';

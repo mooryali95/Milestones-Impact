@@ -18,13 +18,14 @@ import GoogleButton from '../GoogleButton.jsx';
 import Captcha from '../Captcha.jsx';
 import { captchaGate } from '../captcha.js';
 import { Notice, POPUP_BLOCKED, Skel, useNotice } from '../ui.jsx';
-import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, ORPHAN_REASON, PORTAL_ROLE_AR, REFERRED_AR, referredBadgeAr, RETURN_COUNT_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT, XP_ACCOUNT_AR, XP_QUEUE_AR, XP_REF_AR, XP_THEME_AR, XP_TODAY_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { CONTACT_EMAIL, countAr, EXPERT_ROLE_AR, peerPendingAr, XP_STALE_AR, ORPHAN_REASON, PORTAL_ROLE_AR, REFERRED_AR, referredBadgeAr, RETURN_COUNT_AR, rubricLevelAr, RUBRIC_SCALE, STAFF_MESSAGES_TEXT, XP_ACCOUNT_AR, XP_QUEUE_AR, XP_REF_AR, XP_THEME_AR, XP_TODAY_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import MessageCenter from './MessageCenter.jsx';
 import PanelWork from './PanelWork.jsx';
 import { assignmentScopeAr, codeDigits, MIN_RATINGS, cohortPeriodAr, readExpertInvite } from '../../../supabase/functions/leaders-api/logic.js';
 import { chapterNoteOnly, isGateModel, readAllConfirm, readCapAr, readingByModel, readingList } from '../../../supabase/functions/leaders-api/model-review.js';
 import { AnswerVal } from './ModelAnswers.jsx';
-import { queueCutAr, ROSTER_MAX, rosterLineAr } from '../../../supabase/functions/leaders-api/peer.js';
+import { peerQueueView, queueCutAr, ROSTER_MAX, rosterLineAr } from '../../../supabase/functions/leaders-api/peer.js';
+import { forgetRoster, rosterState } from '../roster-memory.js';
 import { readFullThenLite, readWithRetry, transientFail, triageBoard, waitAgeAr, waitingAction } from '../xp-triage.js';
 import ExpertApply from './ExpertApply.jsx';
 import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
@@ -107,7 +108,8 @@ function Onboarding({ expert, onOut, reload, reviewer = false }) {
   );
 }
 
-const fmt = (d) => (d ? new Date(d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }) : '·');
+// التاريخ وحده يُقرأ بيومه (UTC)، والطابع الزمني بيومه في توقيت الرياض لا توقيت الجهاز (N12)
+const fmt = (d) => (d ? new Date(String(d).length === 10 ? `${d}T00:00:00Z` : d).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'long', year: 'numeric', timeZone: String(d).length === 10 ? 'UTC' : 'Asia/Riyadh' }) : '·');
 const when = (d) => new Date(d).toLocaleString('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const left = (iso) => { const h = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 36e5)); return h >= 1 ? `${h} ساعة` : 'أقل من ساعة'; };
 
@@ -747,9 +749,11 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
 const MINE_PAGE = 12;
 // show360: مفتاح 360 من لوحة الخبير (features)؛ مطفأ فلا بطاقة 360 ولا طلب لها
 // onQueue: صندوق الخبير (expertQueue) يعود مع كل قراءة للقائمة، فيُحدَّث به عداد رأس اللوحة بعد الإجراء بلا طلب ثانٍ
+// آخر قائمة ناجحة تبقى معروضة بسطر وزر حين يتعذّر التحديث (rosterState، N2)
 function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQueue }) {
-  const [d, setD] = useState(initial ?? null);
-  const load = () => readWithRetry(() => xpCall('xp.participants')).then((r) => { setD(r); if (r?.success && r.queue) onQueue?.(r.queue); });
+  const [view, setView] = useState(() => (initial ? rosterState(null, initial) : { d: null, stale: null }));
+  const d = view.d;
+  const load = () => readWithRetry(() => xpCall('xp.participants')).then((r) => { setView((v) => rosterState(v.d, r)); if (r?.success && r.queue) onQueue?.(r.queue); });
   useEffect(() => { if (!initial || rev) load(); }, [rev]);
   const decide = async (b) => { const r = await xpCall('xp.rater-confirm', b); if (r.success) load(); return r; };
   // خمسون مشاركًا في القائمة: من ينتظرك أولًا ثم المتأخر ثم بالاسم، وبحث وتصفية، وعرض مختصر يُوسَّع
@@ -783,6 +787,7 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQue
       <h2 className="as-h3" id="xp-mine">مشاركوك{d?.items?.length ? <small className="muted"> · {d.total ?? d.items.length}{d.tests ? ` (و${countAr(d.tests, 'حساب اختبار واحد', 'حسابا اختبار', 'حسابات اختبار', 'حساب اختبار')})` : ''}</small> : null}</h2>
       {/* القائمة تُقطع عند حدها بعد ترتيبها بالعمل المعلق (pickRoster): السطر يقول كم ظهر ومن أولًا */}
       {d?.truncated && <p className="small muted" role="note">{rosterLineAr(d)}</p>}
+      {view.stale && <RetryLine res={{ ...view.stale, message: XP_STALE_AR.line, code: 'busy' }} onRetry={load} />}
       {/* رد ناجح بلا items (خادم أقدم أو رد ناقص) يُعامل قائمة فارغة: لا يُسقط القسم كله ومعه ما فوقه (نتيجة الإجراء الجماعي بعد onChanged) */}
       {!d ? <p className="muted small">جارٍ التحميل…</p> : !d.success ? <RetryLine res={d} onRetry={load} /> : !d.items?.length ? <p className="muted small">لا مشاركين مسندين إليك الآن. حين تصير مستشارًا أساسيًا لدفعة أو يُقبل طلب خدمة لك يظهرون هنا.</p>
         : (
@@ -800,7 +805,8 @@ function MyParticipants({ onOpen, initial, f360, show360 = false, rev = 0, onQue
             <div className="row between"><b>{x.name}{x.is_test && <span className="chip"> حساب اختبار</span>}</b>
               <span className="row">{x.needs > 0 && <span className="chip warn">{countAr(x.needs, 'إجراء واحد', 'إجراءان', 'إجراءات', 'إجراءً')} بانتظارك</span>}{x.stuck_days > 0 && <span className="chip bad" title={x.stuck_title ? `عالق في «${x.stuck_title}»` : undefined}>عالق {daysObjAr(x.stuck_days)}</span>}
                 <button className="btn ghost sm" onClick={() => onOpen(x.id)}>افتح الملف</button></span></div>
-            <small className="muted">{[x.cohort ? cohortAr(x.cohort) : null, x.advisor ? 'مستشارها' : x.role_ar, x.level_ar ? `${x.level_ar}${x.approved ? '' : ' (مبدئي)'}` : 'بلا قياس بعد', x.stage ? `المرحلة: ${x.stage}` : null, `${x.progress}٪`, x.continuous != null ? `المستمر ${x.continuous}٪` : null].filter(Boolean).join(' · ')}</small>
+            <small className="muted">{x.degraded ? [x.advisor ? 'مستشارها' : x.role_ar, XP_STALE_AR.row].filter(Boolean).join(' · ')
+              : [x.cohort ? cohortAr(x.cohort) : null, x.advisor ? 'مستشارها' : x.role_ar, x.level_ar ? `${x.level_ar}${x.approved ? '' : ' (مبدئي)'}` : 'بلا قياس بعد', x.stage ? `المرحلة: ${x.stage}` : null, x.progress != null ? `${x.progress}٪` : null, x.continuous != null ? `المستمر ${x.continuous}٪` : null].filter(Boolean).join(' · ')}</small>
           </div>
             ))}
             {shown.length < rows.length && <button className="btn ghost sm" onClick={() => setAll(true)}>اعرض الكل ({rows.length})</button>}
@@ -830,7 +836,7 @@ function RosterFacets({ facets, value, onChange }) {
 // onCount: ما ينتظر تأكيده لمربع «ردود» في رأس «يومك»
 function PeerQueue({ initial, rev = 0, onChanged, onCount = null }) {
   const [d, setD] = useState(initial ?? null);
-  useEffect(() => { onCount?.(d?.success && d.advisor ? Number(d.pending) || 0 : 0); }, [d]);
+  useEffect(() => { onCount?.(d?.success && d.advisor ? peerQueueView(d.items).pending : 0); }, [d]);
   const [note, setNote] = useState({});
   const [reply, setReply] = useState({});
   const [busy, setBusy] = useState(false);
@@ -846,10 +852,11 @@ function PeerQueue({ initial, rev = 0, onChanged, onCount = null }) {
     if (!r.success) return say(r.message, true);
     say(ok); setD(r); onChanged?.();
   };
-  const open = d.items.filter((x) => x.status !== 'confirmed');
+  // القائمة والعدّاد من مصدر واحد (peerQueueView، N11): المؤكَّد الذي بقيت فيه إجابة تنتظرك يبقى معروضًا
+  const { shown: open, pending } = peerQueueView(d.items);
   return (
     <section className="card stack" aria-labelledby="xp-peer">
-      <h2 className="as-h3" id="xp-peer">طلبات الأقران <small className="muted">· {d.pending} إجابة بانتظار تأكيدك</small></h2>
+      <h2 className="as-h3" id="xp-peer">طلبات الأقران {pending > 0 && <small className="muted" data-testid="xp-peer-pending">· {peerPendingAr(pending)}</small>}</h2>
       <p className="small muted">{d.cohorts.map((c) => `${c.name}: ${c.supervision_ar}`).join(' · ')}. ما تؤكّده يُحسب لصاحبه في التقييم المستمر، وما تصحّحه يُحسب جزئيًا بملاحظتك.</p>
       <Notice note={result} onClose={() => say(null)} reveal />
       {!open.length && <p className="muted small">لا طلبات مفتوحة الآن.</p>}
@@ -1589,5 +1596,5 @@ export default function ExpertPortal() {
   }, []);
   if (pending && !inside && !err) return <DashboardSkeleton />;
   // إن تعذّرت الدعوة يبقى بريدها معبّأً في نموذج الدخول، فيطلب الخبير رمزًا بضغطة
-  return inside ? <Dashboard onOut={() => setInside(false)} theme={theme} onTheme={setTheme} /> : <>{err && <div className="page narrow"><div className="alert err" role="alert">{err}</div></div>}<SignIn onIn={() => setInside(true)} initialEmail={invite?.email} /></>;
+  return inside ? <Dashboard onOut={() => { forgetRoster(); setInside(false); }} theme={theme} onTheme={setTheme} /> : <>{err && <div className="page narrow"><div className="alert err" role="alert">{err}</div></div>}<SignIn onIn={() => { forgetRoster(); setInside(true); }} initialEmail={invite?.email} /></>;
 }

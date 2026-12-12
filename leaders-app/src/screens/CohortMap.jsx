@@ -7,7 +7,7 @@ import { csv } from '../coord.js';
 import { daysObjAr, participantsAr } from '../../../supabase/functions/leaders-api/labels.js';
 
 const TONE = { ok: 'ok', late: 'warn', stuck: 'bad' };
-const dayAr = (iso) => (iso ? new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'short' }) : 'لا نشاط مسجل');
+const dayAr = (iso) => (iso ? new Date(iso).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'short', timeZone: 'Asia/Riyadh' }) : 'لا نشاط مسجل');
 
 export function downloadRosterCsv(items, name = 'مشاركوك') {
   const url = URL.createObjectURL(new Blob([csv(CSV_HEAD_AR, rosterCsvRows(items))], { type: 'text/csv;charset=utf-8' }));
