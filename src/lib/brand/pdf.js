@@ -62,7 +62,8 @@ function planWith({ total, cands, forced = [], pageH = CONTENT_H, firstH = FIRST
     const room = (pages.length ? pageH : firstH) - (head ? head.bottom - head.top : 0);
     const limit = s + room;
     if (limit >= total) { pages.push({ start: s, end: total, head }); break; }
-    const f = fs.find((y) => y > s + 2 && y <= limit);
+    // كسران إجباريان متقاربان (نهاية صفحة القرار وبداية الباب التالي) لا يصنعان صفحة فارغة بينهما
+    const f = fs.find((y) => y > s + 40 && y <= limit);
     let end, next = null;
     if (f != null) end = f;
     else {
@@ -475,7 +476,7 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
         const page = doc.createElement('canvas');
         page.width = PAGE.w * scale; page.height = PAGE.h * scale;
         const ctx = page.getContext('2d');
-        const isBack = p.start >= backTop - 2;
+        const isBack = p.start >= backTop - 40;
         ctx.fillStyle = isBack ? C.graphite : '#ffffff';
         ctx.fillRect(0, 0, page.width, page.height);
         if (k > 0 && runHead && !isBack) ctx.drawImage(runHead, 0, 0, page.width, PAGE.top * scale);

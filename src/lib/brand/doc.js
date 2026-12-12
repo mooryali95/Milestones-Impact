@@ -397,7 +397,7 @@ html.pdf .rights { margin-top: 4mm; }
 /* الغلاف الختامي */
 @page back { margin: 0; @top-right { content: none; } @top-left { content: none; } @top-center { content: none; } @bottom-right { content: none; } @bottom-left { content: none; } @bottom-center { content: none; } }
 .back { page: back; break-before: page; break-inside: avoid; position: relative; overflow: hidden; background: ${C.graphite}; background-color: ${C.graphite}; color: ${C.mist}; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 18mm 30mm 14mm; min-height: ${PAGE_MM.h - 0.5}mm; height: ${PAGE_MM.h - 0.5}mm; }
-html.pdf .back { min-height: ${mmPx(PAGE_MM.h - PAGE_MM.top - PAGE_MM.bottom)}px; height: ${mmPx(PAGE_MM.h - PAGE_MM.top - PAGE_MM.bottom)}px; padding: 6mm 30mm 4mm; }
+html.pdf .back { min-height: ${mmPx(PAGE_MM.h - PAGE_MM.top - PAGE_MM.bottom) - 4}px; height: ${mmPx(PAGE_MM.h - PAGE_MM.top - PAGE_MM.bottom) - 4}px; padding: 6mm 30mm 4mm; }
 @media screen { html:not(.pdf) .back { height: auto; min-height: 150mm; margin-top: 12mm; } }
 .back .bk-bg { position: absolute; right: -55mm; top: 50%; transform: translateY(-50%); width: 140mm; opacity: .07; pointer-events: none; }
 .back .bk-bg svg { width: 100%; height: auto; display: block; }

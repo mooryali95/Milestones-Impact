@@ -166,11 +166,12 @@ for (const form of ['card', 'charter', 'case']) {
       // تصور الفخامة: البديل المصور معلَّم «نسخة مصورة» بعد الترقيم (المرحلة 1، SCANNED_NOTE_AR)، والغلاف بلا تذييل يمتد إلى حافة الورقة
       // (المرحلة 5)، فالتذييل من الصفحة الثانية إلى الأخيرة
       const foot = rec.filter((x) => /^صفحة \d+ من \d+/.test(x.text));
-      expect(foot.map((x) => x.text)).toEqual(Array.from({ length: r.pages - 1 }, (_, i) => `صفحة ${i + 2} من ${r.pages} · ${SCANNED_NOTE_AR}`));
+      // الغلاف والغلاف الختامي (مقاس التسليم 2026-12-12) بلا تذييل، فالتذييل من الصفحة الثانية إلى ما قبل الأخيرة
+      expect(foot.map((x) => x.text)).toEqual(Array.from({ length: r.pages - 2 }, (_, i) => `صفحة ${i + 2} من ${r.pages} · ${SCANNED_NOTE_AR}`));
       const kufi = rec.filter((x) => x.kufi);
-      expect(kufi.length).toBeGreaterThanOrEqual((r.pages - 1) * 2 + (state === 'live' ? 1 : 0));
+      expect(kufi.length).toBeGreaterThanOrEqual((r.pages - 2) * 2);
       expect(kufi.filter((x) => !x.loaded).map((x) => x.text)).toEqual([]);
-      if (state === 'live') expect(rec.filter((x) => x.text === DOC_LIVE_HEAD_AR && x.kufi && x.loaded).length === r.pages - 1).toBe(true);
+      if (state === 'live') expect(rec.filter((x) => x.text === DOC_LIVE_HEAD_AR && x.kufi && x.loaded).length === r.pages - 2).toBe(true);
       await shot(browser, `${form}-${state}`, r.firstJpeg, r.mark);
     });
   }

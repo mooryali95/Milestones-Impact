@@ -137,7 +137,8 @@ for (const [name, make] of CASES) {
         }
       }
       // الصفحة الأخيرة ليست إشعار الحقوق وحده: الخاتمة (.close) تبدأ قبل آخر حد صفحة أو في الصفحة الأخيرة نفسها
-      const closeTop = d.querySelector('.close')?.getBoundingClientRect().top - top0;
+      // الغلاف الختامي (.back) في الوثيقة ذات الجهة، والخاتمة (.close) في غيرها
+      const closeTop = d.querySelector('.close, .back')?.getBoundingClientRect().top - top0;
       const lastStart = plan.at(-1).start;
       if (!(closeTop >= lastStart - 0.5)) bad.push({ kind: 'orphan-rights', e: lastStart });
       const verify = { qr: Boolean(d.querySelector('[data-verify="qr"] svg.qr')), cover: Boolean(d.querySelector('.mast [data-verify="cover"] svg.qr')) };

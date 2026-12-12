@@ -168,7 +168,7 @@ export const LEAN_STYLE = `<style>
 .in-lean-doc .in-sec:first-child { margin-top: 0; }
 .in-lean-doc .in-open { margin-bottom: 4mm; padding-top: 3.5mm; padding-bottom: 3mm; }
 .in-lean-doc .in-lean { grid-template-columns: repeat(4, 1fr); grid-auto-flow: row dense; gap: 3mm; margin-bottom: 4mm; align-items: stretch; }
-/* بطاقة المبادرة على الصفحة العرضية (مراجعة التصميم 2026-12-12): شبكة بثلاثة أعمدة متساوية الارتفاع، والمشكلة والهدف بعرض الصف */
+/* بطاقة المبادرة على الصفحة العرضية (مراجعة التصميم 2026-12-12): شبكة بأربعة أعمدة متساوية الارتفاع، والمشكلة والهدف بعرض الصف */
 .in-lean-doc .in-lean > div { min-height: 0; padding: 3mm 3.5mm; align-self: stretch; }
 .in-lean-doc .in-lean > div.w2 { grid-column: span 2; border-inline-start: 2pt solid var(--acc); background: #F7F8F6; }
 .in-lean-doc .cp-f { break-inside: avoid; }
@@ -297,8 +297,8 @@ export function benefitsChart(doc) {
     const wa = Math.max(2, (Math.abs(b.a) / max) * span), wz = Math.max(2, (Math.abs(b.z) / max) * span);
     const t = b.title.length > 30 ? `${b.title.slice(0, 29)}…` : b.title;
     g += `<g class="bn-row" data-row="${i}"><text class="bn-name" x="${W}" y="${y + 29}" text-anchor="end" font-size="20" fill="#0B272F">${esc(t)}</text>
-<rect class="bn-bar" x="${(right - wa).toFixed(1)}" y="${y + 6}" width="${wa.toFixed(1)}" height="18" fill="#DCE2E1"/><text class="bn-val" x="${(right - wa - 10).toFixed(1)}" y="${y + 21}" text-anchor="end" direction="ltr" unicode-bidi="isolate" font-size="16" fill="#5F7176">${esc(b.baseline)}</text>
-<rect class="bn-bar" x="${(right - wz).toFixed(1)}" y="${y + 30}" width="${wz.toFixed(1)}" height="18" fill="var(--acc)"/><text class="bn-val" x="${(right - wz - 10).toFixed(1)}" y="${y + 45}" text-anchor="end" direction="ltr" unicode-bidi="isolate" font-size="16" fill="#0B272F">${esc(b.target)}</text></g>`;
+<rect class="bn-bar" x="${(right - wa).toFixed(1)}" y="${y + 6}" width="${wa.toFixed(1)}" height="18" fill="#DCE2E1"/><text class="bn-val" x="${(right - Math.max(wa, wz) - 34).toFixed(1)}" y="${y + 21}" text-anchor="middle" direction="ltr" unicode-bidi="isolate" font-size="16" fill="#5F7176">${esc(b.baseline)}</text>
+<rect class="bn-bar" x="${(right - wz).toFixed(1)}" y="${y + 30}" width="${wz.toFixed(1)}" height="18" fill="var(--acc)"/><text class="bn-val" x="${(right - Math.max(wa, wz) - 34).toFixed(1)}" y="${y + 45}" text-anchor="middle" direction="ltr" unicode-bidi="isolate" font-size="16" fill="#0B272F">${esc(b.target)}</text></g>`;
   });
   return `<figure class="cp-fig in-chart in-benefits"><svg viewBox="0 0 ${W} ${H}" width="100%" direction="ltr" style="display:block;width:100%;height:auto;direction:ltr" role="img" aria-label="المنافع: خط الأساس مقابل المستهدف">${g}</svg>
 <div class="mi-legend"><span class="mi-lg"><i style="background:#DCE2E1"></i>${esc(DOC_TEXT.send.legendBase)}</span><span class="mi-lg"><i style="background:var(--acc)"></i>${esc(DOC_TEXT.send.legendTarget)}</span></div></figure>`;

@@ -50,7 +50,9 @@ describe('الختم بثلاث طبقات', () => {
     expect(h).toMatch(/@top-center \{ content: "[^"]*مسودة للمراجعة/);
   });
   it('نص النافذة يطابق ما يُطبع', () => {
-    expect(exportSummary(EXPORT_PRESETS.send)).toContain(`على الغلاف وفي تذييل كل صفحة، وعلامة «${DOC_SEND_WATERMARK_AR}»`);
+    // بلا علامة مائية منذ مقاس التسليم (قرار المالك 2026-12-12): الختم على الغلاف وفي التذييل وحدهما
+    expect(exportSummary(EXPORT_PRESETS.send)).toContain('على الغلاف وفي تذييل كل صفحة');
+    expect(exportSummary(EXPORT_PRESETS.send)).not.toContain('علامة');
   });
 });
 
