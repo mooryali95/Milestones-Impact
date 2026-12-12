@@ -29,6 +29,7 @@ import '../../shared/css/decision-form.css';
 import '../../shared/css/field-diff.css';
 import '../../shared/css/update-bar.css';
 import '../../shared/css/motion-tokens.css';
+import '../../shared/css/master-glint.css';
 import './styles.css';
 import '../../shared/css/app-motion.css';
 

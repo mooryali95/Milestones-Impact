@@ -358,6 +358,13 @@ export async function split(a: Actor, b: Body) {
 export async function assign(a: Actor, b: Body) {
   const s = await adminSession(b);
   if (!isUuid(b.participant_id)) throw new Fail('اختر المشارك');
+  // العضوية بالقاعدة التي يعدّ بها split أعضاء الدفعة (hallMembers)، قبل أي كتابة.
+  // إلغاء الشخصية وحده (persona:false بلا فريق ولا قيادة) يمر لغير العضو: يرفع تعيينًا عمّن خرج من الدفعة بعده
+  const unsetOnly = b.persona === false && !b.team && b.leader !== true;
+  if (!unsetOnly) {
+    const cohort = must(await db.from('cohorts').select('*').eq('id', s.cohort_id).single());
+    if (!(await hallMembers(cohort)).some((m: any) => m.id === b.participant_id)) throw new Fail('المشارك ليس من أعضاء هذه الدفعة', 409);
+  }
   if (b.team) {
     if (!HALL_TEAMS.includes(b.team)) throw new Fail('فريق غير معروف');
     await seatOne(s.cohort_id, String(b.participant_id), b.team);

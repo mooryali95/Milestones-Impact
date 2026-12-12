@@ -16,15 +16,43 @@ import { loadChapters, ROOT, VERSION } from './content.mjs';
 export const REG = join(ROOT, 'supabase/content/handbook/sections.json');
 export const LOCK = join(ROOT, 'supabase/content/handbook/sections.lock');
 export const OUT = join(ROOT, 'supabase/functions/leaders-api/handbook-section-ids.js');
+export const MODULE_LEVELS = join(ROOT, 'supabase/content/handbook/module-levels.json');
 const DIM = { milestone: 'M', impact: 'I', leadership: 'L' };
 const idPrefix = (dim, ch) => `${DIM[dim]}-${String(ch).toUpperCase()}-`;
 
 const readJson = (p, d) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : d);
 export const readLock = () => (existsSync(LOCK) ? readFileSync(LOCK, 'utf8').split('\n').map((x) => x.trim()).filter(Boolean) : []);
 
-// أقسام الإصدار الحالي: { dim, chapter, level, key }
+// أقسام الإصدار الحالي: { dim, chapter, level, key, tier }. tier كتلة المستوى أو النطاق التي يقع فيها العنوان (min=… only=… scope=…)
 export function currentHeadings(ver = VERSION) {
-  return loadChapters(ver).flatMap((c) => headingsOf(c.body_md).map((h) => ({ dim: c.dimension, chapter: c.chapter_key, level: h.level, key: h.key })));
+  return loadChapters(ver).flatMap((c) => headingsOf(c.body_md).map((h) => ({ dim: c.dimension, chapter: c.chapter_key, level: h.level, key: h.key, tier: h.tier || null })));
+}
+
+// ── من يرى القسم (تصور تنضيج الكتاب v3، المرحلة 1أ) ──
+// الإحالة إلى قسم لا يظهر في نسخة المشارك من الكتاب تفتح بابًا يُطلب فيه قسم غائب. فالوحدة المولّدة تحمل لكل قسم المستويات
+// التي تراه (seen) وأدنى نطاق يراه (scope)، من مستوى الباب (module-levels.json) وكتلة القسم، بقواعد filterHandbookMd نفسها.
+const LEVELS = ['beginner', 'intermediate', 'advanced'];
+const SCOPES = ['project', 'program', 'portfolio'];
+export const readModuleLevels = () => readJson(MODULE_LEVELS, { levels: {} }).levels || {};
+/** @returns {{ seen?: string[], scope?: string }} يُحذف ما يساوي الكل (كل المستويات، ونطاق المشروع) */
+export function gateOf(h, moduleLevels = {}) {
+  const floor = LEVELS.indexOf(moduleLevels[`${h.dim}/${h.chapter}`] || 'beginner');
+  let seen = LEVELS.filter((_, i) => i >= floor);
+  let scope = 'project';
+  for (const tok of String(h.tier || '').split(/\s+/).filter(Boolean)) {
+    const [k, v] = tok.split('=');
+    if (k === 'min') seen = seen.filter((l) => LEVELS.indexOf(l) >= LEVELS.indexOf(v));
+    else if (k === 'only') seen = seen.filter((l) => l === v);
+    else if (k === 'scope' && SCOPES.includes(v)) scope = v;
+  }
+  return { ...(seen.length === LEVELS.length ? {} : { seen }), ...(scope === 'project' ? {} : { scope }) };
+}
+/** السجل مع بيان الحجب لكل قسم فاعل (يُطابَق بالباب والمفتاح أو الاسم القديم) */
+export function withGates(reg, heads, moduleLevels = readModuleLevels()) {
+  return { ...reg, sections: (reg.sections || []).map((s) => {
+    const h = s.retired ? null : heads.find((x) => same(s, x));
+    return h ? { ...s, ...gateOf(h, moduleLevels) } : s;
+  }) };
 }
 const same = (s, h) => s.dim === h.dim && s.chapter === h.chapter && (s.key === h.key || (s.aliases || []).includes(h.key));
 
@@ -69,15 +97,19 @@ export function check(reg, heads, lock, refs = []) {
 }
 
 // الإحالات المعروفة إلى الأقسام: وثيقة المبادرة (وتعليقات الكتاب الأم في القاعدة، والقارئ يعرض ما أُلغي قسمه)
+// الإحالة إما هوية واحدة { section_id }، أو هوية لكل مستوى { levels: { beginner, intermediate, advanced } } (null: لا قسم يكفي، فيُعرض المثال المحلول).
+// كل هوية في أي صيغة تُعدّ هنا، فلا تسقط إحالة من فحص الأقسام الملغاة بتغيير الصيغة
+export const refIds = (h) => (h?.section_id ? [h.section_id] : Object.values(h?.levels || {}).filter(Boolean));
 export function anatomyRefs() {
   const A = JSON.parse(readFileSync(join(ROOT, 'supabase/content/initiative-guide/v1/anatomy.json'), 'utf8'));
   const refs = [];
-  if (A.meaning?.handbook?.section_id) refs.push({ id: A.meaning.handbook.section_id, from: 'anatomy.json · meaning' });
-  for (const [k, c] of Object.entries(A.chapters || {})) if (c.handbook?.section_id) refs.push({ id: c.handbook.section_id, from: `anatomy.json · ${k}` });
+  for (const id of refIds(A.meaning?.handbook)) refs.push({ id, from: 'anatomy.json · meaning' });
+  for (const [k, c] of Object.entries(A.chapters || {})) for (const id of refIds(c.handbook)) refs.push({ id, from: `anatomy.json · ${k}` });
   return refs;
 }
 
-export const moduleJs = (reg) => `// مولَّد من supabase/content/handbook/sections.json بـ scripts/handbook/sections.mjs. لا تحرّره يدويًا.\n// هوية كل قسم في الكتاب (${reg.version}): المفتاح الحالي ومستواه، والقديم في aliases، والملغى retired.\nexport const SECTION_IDS = ${JSON.stringify(reg.sections.map((s) => ({ id: s.id, dim: s.dim, chapter: s.chapter, level: s.level, key: s.key, ...(s.aliases?.length ? { aliases: s.aliases } : {}), ...(s.retired ? { retired: true } : {}) })), null, 2)};\n`;
+// gated: السجل بعد withGates. الحقلان seen وscope مولّدان من المتن ومستوى الباب، ولا يُكتبان في sections.json
+export const moduleJs = (gated) => `// مولَّد من supabase/content/handbook/sections.json بـ scripts/handbook/sections.mjs. لا تحرّره يدويًا.\n// هوية كل قسم في الكتاب (${gated.version}): المفتاح الحالي ومستواه، والقديم في aliases، والملغى retired.\n// seen: المستويات التي ترى القسم إن لم تكن كلها، وscope: أدنى نطاق يراه إن لم يكن المشروع (من module-levels.json وكتل المتن).\nexport const SECTION_IDS = ${JSON.stringify(gated.sections.map((s) => ({ id: s.id, dim: s.dim, chapter: s.chapter, level: s.level, key: s.key, ...(s.aliases?.length ? { aliases: s.aliases } : {}), ...(s.retired ? { retired: true } : {}), ...(s.seen ? { seen: s.seen } : {}), ...(s.scope ? { scope: s.scope } : {}) })), null, 2)};\n`;
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const reg = readJson(REG, { version: VERSION, about: 'هوية ثابتة لكل قسم في الكتاب. القواعد في scripts/handbook/sections.mjs', sections: [] });
@@ -87,12 +119,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const r = sync(reg, heads, lock);
     writeFileSync(REG, `${JSON.stringify(r.reg, null, 2)}\n`);
     writeFileSync(LOCK, `${r.lock.join('\n')}\n`);
-    writeFileSync(OUT, moduleJs(r.reg));
+    writeFileSync(OUT, moduleJs(withGates(r.reg, heads)));
     console.log(`السجل: ${r.reg.sections.length} قسمًا، أُضيف ${r.added.length}`);
   } else if (process.argv.includes('--check')) {
     const errs = check(reg, heads, lock, anatomyRefs());
     const gen = existsSync(OUT) ? readFileSync(OUT, 'utf8') : '';
-    if (gen !== moduleJs(reg)) errs.push('handbook-section-ids.js لا يطابق sections.json: شغّل --sync');
+    if (gen !== moduleJs(withGates(reg, heads))) errs.push('handbook-section-ids.js لا يطابق sections.json: شغّل --sync');
     if (errs.length) { console.error(errs.map((e) => `✗ ${e}`).join('\n')); process.exit(1); }
     console.log(`✓ هويات الأقسام: ${reg.sections.filter((s) => !s.retired).length} قسمًا فاعلًا في ${VERSION}، وكل إحالة قائمة`);
   } else { console.error('--sync أو --check'); process.exit(2); }

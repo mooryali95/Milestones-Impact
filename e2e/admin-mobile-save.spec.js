@@ -20,7 +20,7 @@ async function signIn(page, flag) {
   if (flag) await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-mobile-ui'))).toBe('on');
 }
 const SHOTS = process.env.MOBILE_SHOTS_DIR;
-const org = { id: 'o1', name: 'وزارة التجربة', short_name: 'وت', color: '#12414E', invite_code: 'wt01', seats: 10, status: 'active', domains: [], stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } };
+const org = { id: 'o1', name: 'وزارة التجربة', short_name: 'وت', color: '#2C4148', invite_code: 'wt01', seats: 10, status: 'active', domains: [], stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } };
 
 async function openOrg(page, { flag = false } = {}) {
   const calls = [];

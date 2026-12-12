@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
-const org = { id: 'o1', name: 'هيئة المثال', short_name: 'هم', color: '#12414E', invite_code: 'mithal', status: 'active', domains: [], stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } };
+const org = { id: 'o1', name: 'هيئة المثال', short_name: 'هم', color: '#2C4148', invite_code: 'mithal', status: 'active', domains: [], stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } };
 const cohort = { id: 'c1', name: 'دفعة هيئة المثال 2026', status: 'running', starts_on: '2026-03-01', ends_on: '2026-06-30', organization_id: 'o1', advisor_expert_id: 'adv', org_name: 'هيئة المثال', is_default: false };
 const ex = (id, full_name, roles, load, status = 'active', extra = {}) => ({ id, full_name, title: null, status, roles, dimensions: [], levels: [], load, ...extra });
 const adv = ex('adv', 'د. سارة العلي', ['advisor'], { hours: 40, used: 30, full: false, cohorts: 2 }, 'active', { title: 'مستشارة قيادة' });

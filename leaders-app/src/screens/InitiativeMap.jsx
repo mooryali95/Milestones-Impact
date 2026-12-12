@@ -5,7 +5,7 @@
 // التصور: docs/content/2026-11-15-تصور-فهم-المبادرة-وإخراج-وثيقتها-v1.md
 import React, { useState } from 'react';
 import '../spine.css';
-import { MEANING, chapterInfo } from '../../../supabase/content/initiative-guide/v1/anatomy.js';
+import { MEANING, chapterBook, meaningBook } from '../../../supabase/content/initiative-guide/v1/anatomy.js';
 import { CHAPTER_STATUS_AR, SUBMISSION_STATUS } from '../../../supabase/functions/leaders-api/labels.js';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
 import { CHANGE_REQUEST_AR, SUMMARY_CHAPTER } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
@@ -31,14 +31,19 @@ export const nextChapter = (all) => { const sections = (all || []).filter((s) =>
 /** الفصل التالي في الخط والإجراء الرئيس على الهاتف (المصدر الواحد spineSummary). في طلب تعديل بفصول محددة من المفتوحة وحدها */
 export const continueOf = (all) => { const sections = all || []; return spineSummary(sections.some((x) => x.outside) ? sections.filter((x) => !x.outside) : sections).next; };
 
-/** إحالة الفصل في الكتاب بصيغة يفهمها الكتاب، أو null */
-export function bookRef(section) {
-  const h = chapterInfo(section?.key)?.handbook;
+/**
+ * إحالة الفصل في الكتاب بصيغة يفهمها الكتاب، أو null. بمستوى المشارك في إطار الفصل (section.level) ومستوياته في كل إطار ونطاقه:
+ * لا تُعرض إحالة إلى قسم غائب عن نسخته من الكتاب، ولا إلى قسم لا يكفي الفصل (تصور تنضيج الكتاب v3، المرحلة 1أ)
+ * @param {any} section @param {Record<string, string> | null} [levels] @param {string | null} [scope]
+ */
+export function bookRef(section, levels = null, scope = null) {
+  const h = chapterBook(section?.key, section?.level || levels?.[section?.dimension] || null, levels, scope);
   return h ? { ...h, from: section.title, chapter_id: section.id } : null;
 }
 
 // ── ما المبادرة؟ مفتوحة لمن لم يسمّ مبادرته بعد، ومطوية بعد ذلك ──
-export function Meaning({ scope, open, onHandbook }) {
+export function Meaning({ scope, open, onHandbook, levels = null }) {
+  const book = meaningBook(levels, scope);
   return (
     <details className="card im-meaning" open={open} data-meaning>
       <summary><span className="mg-cap">قبل أن تبدأ</span><b>{MEANING.title}</b><small className="muted">المبادرة والمشروع والبرنامج والمحفظة، ومكونات وثيقتك</small></summary>
@@ -59,7 +64,7 @@ export function Meaning({ scope, open, onHandbook }) {
       </div>
       <p className="im-test"><b>اختبار سريع:</b> {MEANING.test}</p>
       <p className="small">{MEANING.components}</p>
-      {onHandbook && <button type="button" className="btn ghost sm" onClick={() => onHandbook({ ...MEANING.handbook, from: MEANING.title })}>اقرأ الطبقات الثلاث في الكتاب</button>}
+      {onHandbook && book && <button type="button" className="btn ghost sm" onClick={() => onHandbook({ ...book, from: MEANING.title })}>اقرأ الطبقات الثلاث في الكتاب</button>}
     </details>
   );
 }
@@ -183,9 +188,7 @@ export function Spine({ sections, checks = [], card = null, status = 'draft', sp
       </div>
       <ol className="sp-list">{rows}</ol>
       <div className="im-legend small muted">{STATE_ORDER.map((k) => <span key={k}><i className={`sp-dot ${k}`} />{STATE_AR[k]}</span>)}</div>
-      {onHandbook && current && bookRef(sections.find((x) => x.id === current)) && (
-        <button type="button" className="btn ghost sm" onClick={() => onHandbook(bookRef(sections.find((x) => x.id === current)))}>اقرأ في الكتاب: {bookRef(sections.find((x) => x.id === current)).look_for}</button>
-      )}
+      {/* إحالة الفصل إلى الكتاب انتقلت إلى رأس الفصل نفسه (Capstone.jsx chapterBookNode، المرحلة 1ب)، فتُرى على الهاتف دون فتح لوحة الفصول */}
     </>
   );
   // سطر واحد على الهاتف: موضع الفصل وزر الفصول، والسطر الطويل في اللوحة نفسها. الموضع والعدّ من نموذج التقدم الواحد (doc-summary.js)

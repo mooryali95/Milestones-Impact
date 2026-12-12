@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { headingsOf } from '../../supabase/functions/leaders-api/master-book.js';
 import { applyProposals, nextVersion, releaseSql, renderProposals } from '../../supabase/functions/leaders-api/book-release.js';
 import { dirOf, loadChapters, REPORTS, ROOT, VERSION } from './content.mjs';
-import { LOCK, moduleJs, OUT, readLock, REG, sync } from './sections.mjs';
+import { LOCK, moduleJs, OUT, readLock, REG, sync, withGates } from './sections.mjs';
 
 export { applyProposals, nextVersion, releaseSql, renderProposals };
 
@@ -87,12 +87,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     writeFileSync(p, text);
   }
   // 2. سجل الهويات: التغييرات أعلاه، ثم هوية لكل عنوان جديد
-  const heads = loadChapters(to).flatMap((c) => headingsOf(c.body_md).map((h) => ({ dim: c.dimension, chapter: c.chapter_key, level: h.level, key: h.key })));
+  const heads = loadChapters(to).flatMap((c) => headingsOf(c.body_md).map((h) => ({ dim: c.dimension, chapter: c.chapter_key, level: h.level, key: h.key, tier: h.tier || null })));
   const s = sync(r.registry, heads, readLock());
   s.reg.version = to;
   writeFileSync(REG, `${JSON.stringify(s.reg, null, 2)}\n`);
   writeFileSync(LOCK, `${s.lock.join('\n')}\n`);
-  writeFileSync(OUT, moduleJs(s.reg));
+  writeFileSync(OUT, moduleJs(withGates(s.reg, heads)));
   // 3. الترحيل وتقرير الأثر (يرفض ما يكسر إحالة)
   // الطابع بعد آخر ترحيل في المستودع وإن سبقته الساعة، فيبقى ترتيب الترحيلات ترتيب تطبيقها
   const last = readdirSync(join(ROOT, 'supabase/migrations')).filter((f) => /^\d{14}_/.test(f)).sort().at(-1)?.slice(0, 14) || '0';

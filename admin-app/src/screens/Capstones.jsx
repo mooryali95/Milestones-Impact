@@ -564,7 +564,8 @@ export function DocJourney({ id, canWrite }) {
     setBusy('');
     if (!r.success) return toast(r.message);
     toast(ok);
-    if (r.compare !== undefined) take({ ...d, ...r }); else setD({ ...d, journey: r.journey });
+    // المسيرة الكاملة (أحداث البطاقة وعدد التعديلات) من admin.capstone-journey وحده، فتُعاد قراءتها بعد كل إجراء
+    if (r.compare !== undefined) take({ ...d, ...r }); else load();
     setScores({}); setReset({ from: LIVE, reason: '' });
   };
   return (
@@ -575,13 +576,19 @@ export function DocJourney({ id, canWrite }) {
       {journeyEmptyAr(j, JOURNEY_AR) ? <p className="la-muted" data-testid="journey-empty">{journeyEmptyAr(j, JOURNEY_AR)}</p> : <p className="la-muted">{JOURNEY_AR.staffNote}</p>}
       {j && (!j.items.length ? (j.baseline ? <p className="la-muted">{JOURNEY_AR.empty}</p> : null) : (
         <ol data-testid="journey-items">{j.items.map((x, i) => (
-          <li key={x.id || i}><b>{date(x.at)}</b> {x.label}{x.version ? <span className="la-muted"> · النسخة {x.version}</span> : null}
+          <li key={x.id || `${x.key}-${i}`} data-card-item={x.card_item ? x.key : undefined}><b>{x.pending ? 'الآن' : date(x.at)}</b> {x.label}{x.version ? <span className="la-muted"> · النسخة {x.version}</span> : null}
+            {/* أحداث البطاقة (رؤية المبادرة، المرحلة 1): من قرر وبأي صفة، وكم انتظر بعد التسليم، وسبب الاعتماد نيابةً أو الإسناد */}
+            {x.card_item && (x.role || x.by) ? <span className="la-muted"> · {[x.role, x.by].filter(Boolean).join(': ')}</span> : null}
+            {x.card_item && x.waited_days != null ? <span className="la-muted" data-testid="journey-card-waited"> · {x.pending ? 'ينتظر منذ' : 'بعد'} {daysAr(x.waited_days)}</span> : null}
+            {x.card_item && x.reason ? <span className="la-muted"> · {x.reason}</span> : null}
             {x.tags?.map((t) => <span key={t} className="la-chip"> {t}</span>)}
             {x.decision_item ? <span className="la-muted">{x.score != null ? ` · ${x.score} من 100` : ''}{x.by ? ` · ${x.by}` : ''}</span> : null}
             {x.version_item && x.reason ? <span className="la-muted"> · {x.reason}</span> : null}
             {x.version_item && <button type="button" className="btn-sm ghost" disabled={!!busy} onClick={() => versionDoc(x.id)} data-testid="journey-version-doc">{busy === `doc:${x.id}` ? 'لحظة…' : 'ملف النسخة'}</button>}</li>
         ))}</ol>
       ))}
+      {/* كم مرة عُدّلت منذ خط الأساس (revisionsSinceBaseline): التقديمات والتحديثات المعتمدة بعده، غير إعادات المراجع */}
+      {j?.revisions?.has_baseline && <p className="la-muted" data-testid="journey-revisions">عُدّلت الوثيقة منذ خط الأساس: {j.revisions.count === 0 ? 'لم تُعدَّل بعد' : countAr(j.revisions.count, 'مرة واحدة', 'مرتين', 'مرات', 'مرة')}</p>}
       {j && !j.baseline && j.items.length > 0 && <p className="la-muted">{JOURNEY_AR.baselineMissing}</p>}
       {j?.baseline && <p className="la-muted" data-testid="journey-baseline">خط الأساس الحالي: {ORIGIN_AR[j.baseline.origin] || ''} · {date(j.baseline.at)}{j.baseline.assessed_at ? ` · ${JOURNEY_AR.baselineAssessed} ${date(j.baseline.assessed_at)}` : ''}</p>}
       {j?.growth && (<>

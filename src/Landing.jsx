@@ -1,6 +1,7 @@
 import React from "react";
-import { ImpactMatrixLogo } from "../shared/brand/ImpactMatrixMark.jsx";
-import MILogo from "./MILogo";
+import { ImpactMatrixLogo, ImpactMatrixSymbol } from "../shared/brand/ImpactMatrixMark.jsx";
+import { MasterLink } from "../shared/brand/MasterLink.jsx";
+import masterLogo from "./assets/brand/milestone-impact-inverted.svg";
 import { SITES } from '../supabase/functions/_shared/sites.js';
 import { LEGAL } from './config/constants';
 
@@ -13,8 +14,18 @@ export default function Landing({ onRegister, onResume, onAdmin, OPERATIONS }) {
 /* ══ TOP NAV — رابط العودة للبراند الأم ══ */
 .lp-topnav{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;align-items:center;justify-content:space-between;padding:0.9rem 1.6rem;background:rgba(13,13,15,.85);}
 .lp-topnav-brand{white-space:nowrap;display:flex;align-items:center;gap:.55rem;text-decoration:none;color:rgba(232,226,217,.85);font-family:var(--font-ar);font-size:.95rem;transition:color .3s;}
-.lp-topnav-brand:hover{color:#C8A45C;}
+.lp-topnav-brand .mx-symbol{display:block;width:24px;height:24px;flex:none;}
+.lp-topnav-brand .mx-symbol svg{display:block;width:100%;height:100%;}
 .lp-topnav-links{display:flex;align-items:center;gap:.6rem;}
+/* العلامة المؤيَّدة: فاصل رفيع ثم شعار المنظومة الأم صغيرًا في آخر الشريط (shared/brand/MasterLink.jsx)، ولا يظهر دون الحاسوب */
+.lp-topnav-master{display:inline-flex;align-items:center;gap:.6rem;flex:none;}
+.lp-topnav-sep{width:1px;height:22px;background:rgba(232,226,217,.2);}
+.lp-topnav-master .topbar-mi{display:inline-flex;}
+.lp-topnav-master .topbar-mi img{display:block;height:22px;width:auto;}
+@media(max-width:1023px){.lp-topnav-master{display:none;}}
+/* الهاتف الضيق: الرمز والاسم والزران في سطر واحد بلا تلاصق ولا خروج عن الحافة */
+.lp-topnav{gap:.75rem;}
+@media(max-width:420px){.lp-topnav{padding-inline:1rem;gap:.5rem;}.lp-topnav-links{gap:.4rem;}.lp-topnav-home{padding:.45rem .6rem;}}
 .lp-topnav-home{display:flex;align-items:center;gap:.45rem;text-decoration:none;padding:.45rem 1rem;border:1px solid rgba(107,157,173,.4);border-radius: 2px;color:#6B9DAD;font-family:var(--font-ar);font-size:.78rem;font-weight:500;letter-spacing:.5px;white-space:nowrap;transition:all .3s;}
 .lp-topnav-home:hover{border-color:#2A6478;background:rgba(20,73,94,.1);color:#8BBCC8;}
 .lp-hero{padding-top:5rem;}
@@ -28,9 +39,9 @@ export default function Landing({ onRegister, onResume, onAdmin, OPERATIONS }) {
 .lp-hero-logo .mx-logo svg{display:block;width:100%;height:auto;}
 .lp-hero-title{font-family:var(--font-ar);font-size:clamp(2.8rem,7vw,5rem);font-weight:700;line-height:1.1;margin-bottom:.6rem;background:#E8E2D9;-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
 .lp-hero-sub{font-size:clamp(.9rem,2vw,1.1rem);color:rgba(232,226,217,.55);line-height:1.8;max-width:520px;margin:0 auto 2.8rem;font-weight:300;}
-.lp-hero-line{width:1px;height:50px;background:#C79A4B;margin:0 auto 2.8rem;}
+.lp-hero-line{width:1px;height:50px;background:#D9A85A;margin:0 auto 2.8rem;}
 .lp-hero-actions{display:flex;gap:1rem;justify-content:center;flex-wrap:wrap;}
-.lp-btn-primary{padding:.85rem 2.2rem;border-radius: 2px;border:1px solid #C79A4B;background:#C79A4B;color:#0D0D0F;font-family:var(--font-ar);font-size:.9rem;font-weight:700;cursor:pointer;letter-spacing:1px;transition:all .3s;position:relative;overflow:hidden;}
+.lp-btn-primary{padding:.85rem 2.2rem;border-radius: 2px;border:1px solid #D9A85A;background:#D9A85A;color:#0D0D0F;font-family:var(--font-ar);font-size:.9rem;font-weight:700;cursor:pointer;letter-spacing:1px;transition:all .3s;position:relative;overflow:hidden;}
 .lp-btn-primary::after{content:'';position:absolute;inset:0;background:transparent;transform:translateX(-100%);transition:transform .5s;}
 .lp-btn-primary:hover::after{transform:translateX(100%);}
 .lp-btn-primary:hover{transform:translateY(-2px);}
@@ -40,26 +51,26 @@ export default function Landing({ onRegister, onResume, onAdmin, OPERATIONS }) {
 .lp-btn-admin:hover{color:rgba(232,226,217,.85);}
 .lp-scroll-hint{pointer-events:none;position:absolute;bottom:2rem;left:50%;transform:translateX(-50%);z-index:2;display:flex;flex-direction:column;align-items:center;gap:.5rem;color:rgba(232,226,217,.55);font-size:.65rem;letter-spacing:2px;animation:lp-bounce 2s ease-in-out infinite;}
 @keyframes lp-bounce{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(6px)}}
-.lp-scroll-line{width:1px;height:30px;background:rgba(199,154,75,.5);}
+.lp-scroll-line{width:1px;height:30px;background:rgba(217,168,90,.5);}
 .lp-divider{display:flex;align-items:center;gap:1.5rem;padding:0 2rem;max-width:900px;margin:0 auto;}
 .lp-divider-line{flex:1;height:1px;background:transparent;}
-.lp-divider-gem{color:#C79A4B;font-size:.8rem;}
+.lp-divider-gem{color:#D9A85A;font-size:.8rem;}
 .lp-section{padding:6rem 2rem;max-width:1100px;margin:0 auto;}
-.lp-section-label{font-size:.62rem;letter-spacing:4px;text-transform:uppercase;color:#C79A4B;margin-bottom:.8rem;font-weight:600;}
+.lp-section-label{font-size:.62rem;letter-spacing:4px;text-transform:uppercase;color:#D9A85A;margin-bottom:.8rem;font-weight:600;}
 .lp-section-title{font-family:var(--font-ar);font-size:clamp(1.8rem,4vw,2.8rem);font-weight:700;line-height:1.2;margin-bottom:1rem;color:#E8E2D9;}
 .lp-section-body{font-size:1rem;color:rgba(232,226,217,.6);line-height:1.9;max-width:620px;font-weight:300;}
 .lp-manifesto{background:#0A0A0C;padding:6rem 2rem;}
 .lp-manifesto-inner{max-width:760px;margin:0 auto;text-align:center;}
 .lp-manifesto-quote{font-family:var(--font-ar);font-size:clamp(1.2rem,3vw,1.9rem);color:#E8E2D9;line-height:1.9;margin-bottom:2rem;position:relative;padding:0 1rem;}
-.lp-manifesto-quote::before{content:'"';position:absolute;right:-10px;top:-20px;font-size:5rem;color:#C79A4B20;font-family:var(--font-ar);line-height:1;}
-.lp-manifesto-attr{font-size:.72rem;letter-spacing:3px;color:#C79A4B;text-transform:uppercase;}
-.lp-tracks{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:rgba(199,154,75,.1);border:1px solid rgba(199,154,75,.1);border-radius: 2px;overflow:hidden;}
+.lp-manifesto-quote::before{content:'"';position:absolute;right:-10px;top:-20px;font-size:5rem;color:#D9A85A20;font-family:var(--font-ar);line-height:1;}
+.lp-manifesto-attr{font-size:.72rem;letter-spacing:3px;color:#D9A85A;text-transform:uppercase;}
+.lp-tracks{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:rgba(217,168,90,.1);border:1px solid rgba(217,168,90,.1);border-radius: 2px;overflow:hidden;}
 @media(max-width:700px){.lp-tracks{grid-template-columns:1fr 1fr;}}
 .lp-track{padding:2rem 1.5rem;background:#0D0D0F;position:relative;overflow:hidden;transition:background .3s;}
 .lp-track::before{content:'';position:absolute;top:0;right:0;width:3px;height:100%;}
 /* درجات المسارات على الداكن — مشروحة عند مصفوفة المسارات في JSX أدناه.
    ثلاثة مواضع تحملها: هذه، ونقاط العمليات، والمصفوفة. تبقى متطابقة يدوياً. */
-.lp-track-creation::before{background:#EFE7D8;}
+.lp-track-creation::before{background:#F4F1EC;}
 .lp-track-innovation::before{background:#D9A85A;}
 .lp-track-establishment::before{background:#8AA3A8;}
 .lp-track-making::before{background:#A97A2E;}
@@ -71,15 +82,15 @@ export default function Landing({ onRegister, onResume, onAdmin, OPERATIONS }) {
 .lp-track-ops{display:flex;flex-direction:column;gap:.3rem;margin-top:.8rem;padding-top:.8rem;border-top:1px solid rgba(255,255,255,.05);}
 .lp-track-op{font-size:.68rem;color:rgba(232,226,217,.6);padding:.2rem 0;display:flex;align-items:center;gap:.4rem;}
 .lp-track-op::before{content:'';width:4px;height:4px;border-radius:50%;flex-shrink:0;}
-.lp-track-creation .lp-track-op::before{background:#EFE7D8;}
+.lp-track-creation .lp-track-op::before{background:#F4F1EC;}
 .lp-track-innovation .lp-track-op::before{background:#D9A85A;}
 .lp-track-establishment .lp-track-op::before{background:#8AA3A8;}
 .lp-track-making .lp-track-op::before{background:#A97A2E;}
 .lp-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:2rem;}
 @media(max-width:700px){.lp-steps{grid-template-columns:1fr;}}
 .lp-step{text-align:center;padding:2rem;}
-.lp-step-num{width:56px;height:56px;border-radius:50%;border:1px solid rgba(199,154,75,.4);display:flex;align-items:center;justify-content:center;margin:0 auto 1.2rem;font-family:var(--font-ar);font-size:1.4rem;color:#C79A4B;position:relative;}
-.lp-step-num::before{content:'';position:absolute;inset:-4px;border-radius:50%;border:1px solid rgba(199,154,75,.15);}
+.lp-step-num{width:56px;height:56px;border-radius:50%;border:1px solid rgba(217,168,90,.4);display:flex;align-items:center;justify-content:center;margin:0 auto 1.2rem;font-family:var(--font-ar);font-size:1.4rem;color:#D9A85A;position:relative;}
+.lp-step-num::before{content:'';position:absolute;inset:-4px;border-radius:50%;border:1px solid rgba(217,168,90,.15);}
 .lp-step-title{font-family:var(--font-ar);font-size:1.1rem;margin-bottom:.5rem;color:#E8E2D9;}
 .lp-step-desc{font-size:.78rem;color:rgba(232,226,217,.6);line-height:1.7;}
 .lp-cta-final{padding:8rem 2rem;text-align:center;background:#0D0D0F;position:relative;overflow:hidden;}
@@ -87,7 +98,7 @@ export default function Landing({ onRegister, onResume, onAdmin, OPERATIONS }) {
 .lp-cta-final-inner{position:relative;z-index:1;}
 .lp-cta-final-title{font-family:var(--font-ar);font-size:clamp(2rem,5vw,3.5rem);margin-bottom:.8rem;background:#E8E2D9;-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
 .lp-cta-final-sub{color:rgba(232,226,217,.6);font-size:.9rem;margin-bottom:2.5rem;letter-spacing:1px;}
-.lp-footer{padding:2rem;border-top:1px solid rgba(199,154,75,.1);text-align:center;background:#0D0D0F;}
+.lp-footer{padding:2rem;border-top:1px solid rgba(217,168,90,.1);text-align:center;background:#0D0D0F;}
 .lp-footer-text{font-size:.68rem;color:rgba(232,226,217,.55);letter-spacing:2px;line-height:2;}
 .lp-footer-links{margin-top:.5rem;font-size:.75rem;color:rgba(232,226,217,.55);}
 .lp-footer-links a{color:rgba(232,226,217,.8);}
@@ -102,13 +113,15 @@ export default function Landing({ onRegister, onResume, onAdmin, OPERATIONS }) {
 
       {/* ══ TOP NAV — العودة للبراند الأم ══ */}
       <nav className="lp-topnav">
-        <a className="lp-topnav-brand" href={SITES.mi}>
-          <MILogo size={24} color="#C4A24E"/>
-          <span>Milestone Impact</span>
-        </a>
+        {/* العلامة الفرعية أولًا: رمز «مصفوفة التأثير» واسمها، والصفحة نفسها بيتها فلا رابط */}
+        <span className="lp-topnav-brand">
+          <ImpactMatrixSymbol onDark />
+          <span>مصفوفة التأثير</span>
+        </span>
         <div className="lp-topnav-links">
           <a className="lp-topnav-home" href={SITES.leaders}>للقادة ←</a>
           <a className="lp-topnav-home" href={SITES.mi}>المنظومة الأم ←</a>
+          <span className="lp-topnav-master"><span className="lp-topnav-sep" aria-hidden="true" /><MasterLink src={masterLogo} href={SITES.mi} /></span>
         </div>
       </nav>
 
@@ -157,14 +170,14 @@ export default function Landing({ onRegister, onResume, onAdmin, OPERATIONS }) {
           <div className="lp-tracks">
             {/* ألوان مسارات صفحة الهبوط — رسمية، ومختلفة عن ألوان التطبيق
                 عن قصد. أرضية هذه الصفحة #0D0D0F شبه سوداء، ودرجات الجرافيت
-                التي يستعملها التطبيق (#0B272F ← #061318) تختفي عليها.
+                التي يستعملها التطبيق (#0B272F ← #07131A) تختفي عليها.
                 والأربعة القديمة كانت تسقط في التباين هنا: 3.82 · 4.01 ·
                 3.32 · 2.57، كلها دون 4.5. البديل أربع درجات رسمية تنازلية
                 في الإضاءة: أدنى تباين 5.09، وأدنى ΔE بين زوجين 17.4 —
                 تمييز أوسع مما في التطبيق (10.6)، وهو ما تتيحه هذه الأرضية.
                 ويجب أن تبقى مطابقة لقواعد .lp-track-*::before أعلاه. */}
             {[
-              {id:"creation",name:"التكوين",icon:"◈",color:"#EFE7D8",weight:19,desc:"استدعاء الإرث وتفكيك البنية البشرية",ops:OPERATIONS.creation.map(o=>o.nameAr)},
+              {id:"creation",name:"التكوين",icon:"◈",color:"#F4F1EC",weight:19,desc:"استدعاء الإرث وتفكيك البنية البشرية",ops:OPERATIONS.creation.map(o=>o.nameAr)},
               {id:"innovation",name:"الإبداع",icon:"◉",color:"#D9A85A",weight:21,desc:"إعادة تعريف القيمة وإطار الإدراك",ops:OPERATIONS.innovation.map(o=>o.nameAr)},
               {id:"establishment",name:"الإنشاء",icon:"◆",color:"#8AA3A8",weight:47,desc:"تكوين الكيان ومنظومة الإنتاج",ops:OPERATIONS.establishment.map(o=>o.nameAr)},
               {id:"making",name:"التشكيل",icon:"◇",color:"#A97A2E",weight:13,desc:"الاندماج وإغلاق حلقة الأثر",ops:OPERATIONS.making.map(o=>o.nameAr)},

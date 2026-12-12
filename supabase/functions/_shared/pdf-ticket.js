@@ -68,5 +68,15 @@ export function fingerprintsIn(html) {
 /** هل يدّعي HTML صفة الوثيقة المعتمدة؟ سطر FINGERPRINT أو رابط /v/doc أو بصمة */
 export const claimsFingerprint = (html) => { const t = `${plain(html)} ${plain(html, true)}`; return /FINGERPRINT|\/v\/doc/i.test(t) || fingerprintsIn(html).length > 0; };
 
+// ── الوسم في الخادم (وثيقة المبادرة، المرحلة 4، 2026-12-09) ──
+// وثيقة مبادرة (رقمها MI-CP-) لا يطبعها العامل بلا وسم إلا بتذكرة صدرت لنسخة نظيفة مأذونة أو لوثيقة معتمدة: لاحقة CLEAN_OK
+// في صاحب التذكرة (يحفظها منظّف الصاحب، فتبقى التذاكر القديمة صالحة). وما سواها لا يُطبع إلا وفيه أحد أختام الحالة،
+// فلا يُنزع الوسم من المتصفح ثم يُطبع ملف متجهي نظيف. المصدر: labels.js وجدول capstone-stage.js (اختبار يطابقهما)
+export const CLEAN_OK = '--C';
+export const STAMP_MARKS = Object.freeze(['نسخة أولية للاطلاع، غير معتمدة', 'مسودة للمراجعة', 'مسودة', 'مقدَّمة للمراجعة', 'معادة للتحسين', 'مسودة إعادة تقديم', 'مقيَّمة']);
+export const isInitiativeHtml = (html) => /MI-CP-/.test(plain(html));
+/** هل يُطبع هذا HTML بصاحب التذكرة هذا من جهة الوسم؟ */
+export const stampAllowed = (html, sub) => String(sub || '').endsWith(CLEAN_OK) || !isInitiativeHtml(html) || STAMP_MARKS.some((m) => plain(html).includes(m));
+
 /** هل يُطبع هذا HTML بهذه التذكرة؟ التذكرة غير المربوطة لا تطبع وثيقة تدّعي بصمة أصلًا، والمربوطة لا تطبع إلا بصمتها */
 export const fingerprintAllowed = (html, fp) => (fp ? fingerprintsIn(html).every((x) => x === fp) : !claimsFingerprint(html));

@@ -334,6 +334,52 @@ export function stampWatermark(pdf, png, W = WATERMARK) {
  * يبني ملف PDF ويعيده Blob. meta وbody كما يبنيهما قالب الوثيقة (capstoneReport)
  * @param {{ onProgress?: (t: string) => void, scale?: number }} [opts]
  */
+// ── خطوط الرسم من مستند الإطار (إصلاح التداخل 2026-12-09) ──
+export const BODY_FONTS = Object.freeze(['400 14px "MI Naskh"', '700 14px "MI Naskh"']);
+export async function loadBodyFonts(doc, sample = 'المبادرة ١٢٣ والمستفيدون') {
+  try { await Promise.all(BODY_FONTS.map((f) => doc.fonts?.load?.(f, sample))); await doc.fonts?.ready; } catch { /* البديل أهون من فشل الملف */ }
+}
+const famOf = (s) => String(s || '').split(',').map((f) => f.trim().replace(/["']/g, '')).filter(Boolean);
+/** العائلات المستعملة في مستند الإطار بنافذته هو */
+export function usedFamilies(doc) {
+  const win = doc.defaultView, out = new Set();
+  for (const el of doc.querySelectorAll('*')) for (const f of famOf(win.getComputedStyle(el).fontFamily)) out.add(f);
+  return [...out];
+}
+/** العائلات المعرَّفة بـ @font-face في مستند الإطار */
+export function faceFamilies(doc) {
+  const out = new Set();
+  const walk = (list) => { for (const r of list) { if (r.type === 5) out.add(famOf(r.style.getPropertyValue('font-family'))[0]); else if (r.cssRules) walk(r.cssRules); } };
+  for (const sh of doc.styleSheets) { try { walk(sh.cssRules); } catch { /* أصل آخر */ } }
+  return [...out];
+}
+/** كل @font-face في مستند الإطار لعائلة مستعملة فيه، وروابط /fonts/ فيها data URI */
+export async function frameFontCSS(doc, get = fetchAsset) {
+  const used = new Set(usedFamilies(doc));
+  const rules = [];
+  const walk = (list) => { for (const r of list) { if (r.type === 5) { if (used.has(famOf(r.style.getPropertyValue('font-family'))[0])) rules.push(r.cssText); } else if (r.cssRules) walk(r.cssRules); } };
+  for (const sh of doc.styleSheets) { try { walk(sh.cssRules); } catch { /* ورقة من أصل آخر */ } }
+  if (!rules.length) return null;
+  const memo = new Map();
+  const data = (path) => { if (!memo.has(path)) memo.set(path, get(path, 'data').catch(() => null)); return memo.get(path); };
+  const outs = await Promise.all(rules.map(async (css) => {
+    const parts = await Promise.all([...css.matchAll(LOCAL_URL)].map((m) => data(m[2])));
+    let i = 0;
+    return css.replace(LOCAL_URL, (u) => { const d = parts[i++]; return d ? `url(${d})` : u; });
+  }));
+  return outs.join('\n');
+}
+/** هل منطقة الزخرفة بيضاء في الصفحة المرسومة (لا حبر تحتها) */
+export function zoneIsBlank(ctx, zone, scale) {
+  try {
+    const x = Math.round(PAGE.side * scale), w = Math.round((PAGE.w - 2 * PAGE.side) * scale);
+    const y = Math.round(zone.y0 * scale) - Math.round(4 * scale), h = Math.round((zone.y1 - zone.y0) * scale);
+    const px = ctx.getImageData(x, Math.max(0, y), w, h).data;
+    for (let i = 0; i < px.length; i += 16) if (px[i] < 200 || px[i + 1] < 200 || px[i + 2] < 200) return false;
+    return true;
+  } catch { return true; }
+}
+
 export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RASTER_SCALE } = {}) {
   // الرقم المرجعي يُولَّد مرة واحدة فيطابق الغلافُ التذييلَ
   const meta = withDocId(meta0);
@@ -349,6 +395,8 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
     await new Promise((ok) => { frame.onload = ok; });
     const doc = frame.contentDocument;
     await doc.fonts.ready;
+    // خط المتن يُحمَّل صراحة بوزنيه قبل القياس، فلا تُقاس الصفحات بخط والرسم بآخر
+    await loadBodyFonts(doc);
     await Promise.all([...doc.images].map((im) => (im.complete ? null : new Promise((ok) => { im.onload = ok; im.onerror = ok; }))));
     const root = doc.querySelector('.sheet');
     // الغلاف المؤسسي (بجهة) صفحة كاملة إلى الحافة؛ والوثيقة بلا جهة تبقي هامشها السفلي في الصفحة الأولى
@@ -368,7 +416,12 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
       links.push({ top: r.top - base, h: r.height, left: r.left, w: r.width, to: tp });
     }
 
-    const fontEmbedCSS = await getFontEmbedCSS(root);
+    // html-to-image يجمع الخطوط المستعملة بـ instanceof HTMLElement من نافذة التطبيق، وعناصر الإطار من نافذة أخرى فلا يتجاوز الجذر:
+    // فيسقط خط المتن النسخي (MI Naskh) من الرسم، فيُرسم المتن بخط بديل أعرض داخل صناديق قيست بالنسخي فيركب النص ما بعده
+    // (تداخل الملخص التنفيذي والمسرد، 2026-12-09). الخطوط هنا من مستند الإطار نفسه: كل @font-face لعائلة مستعملة فيه، مضمَّنة
+    const fontEmbedCSS = await frameFontCSS(doc).catch(() => null) || await getFontEmbedCSS(root);
+    // للاختبار: العائلات المستعملة التي لها @font-face في الإطار، وما ضُمِّن منها في الرسم
+    if (typeof window !== 'undefined') { const faces = faceFamilies(doc).filter((f) => usedFamilies(doc).includes(f)); window.__pdfFonts = { faces, missing: faces.filter((f) => !fontEmbedCSS.includes(f)) }; }
     // ترويسة الصفحات بعد الغلاف (doc.js runningHead): تُرسم مرة وتتكرر
     const headEl = doc.getElementById('pdf-head');
     const miBox = headEl?.querySelector('.ph-mi')?.getBoundingClientRect();
@@ -421,7 +474,9 @@ export async function buildPdf(meta0, body, { onProgress = () => {}, scale = RAS
         if (hc) { ctx.drawImage(hc, 0, y); y += hc.height; }
         const h = (p.end - p.start) * scale;
         ctx.drawImage(canvas, 0, (p.start - ch.start) * scale, page.width, h, 0, y, page.width, h);
-        const gap = pageGap(p, k, { headH: hc ? hc.height / scale : 0 });
+        const gap0 = pageGap(p, k, { headH: hc ? hc.height / scale : 0 });
+        // شبكة أمان: لا تُرسم الزخرفة وخطها الذهبي فوق حبر، ولو انزاح المرسوم عن المقيس
+        const gap = gap0.zone && !zoneIsBlank(ctx, gap0.zone, scale) ? { ...gap0, zone: null } : gap0;
         if (gap.zone) drawOrnament(ctx, gap.zone, scale);
         fills.push({ page: k + 1, gap: Number(gap.ratio.toFixed(3)), ornament: Boolean(gap.zone) });
         // الغلاف بلا رقم صفحة ولا مرجع تذييل

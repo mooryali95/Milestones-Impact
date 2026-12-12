@@ -34,3 +34,37 @@ describe('stampByStage', () => {
     expect(stampByStage(o, null)).toBe(o);
   });
 });
+
+// قرار المالك 2026-12-09: الختم الذهبي للمعتمدة وحدها، والنظيفة «نسخة عمل داخلية · رقمها» بلا «غير معتمدة»
+import { hasSeal, documentHtml } from './doc.js';
+import { DOC_CLEAN_LINE_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { metaFor } from './unified-export.js';
+
+describe('مصفوفة الوسم: الحالة × النسخة', () => {
+  const base = () => ({ meta: { id: 'MI-CP-1A71863A', pdfName: 'و', title: 'و', live: false }, body: '<p/>' });
+  for (const status of ['draft', 'submitted', 'returned', 'accepted']) {
+    it(`${status}: موسومة بلا ختم ذهبي، ونظيفة بلا ختم ذهبي وبسطر العمل الداخلي`, () => {
+      const st = capstoneStage({ status });
+      expect(hasSeal(stampByStage(base(), st).meta)).toBe(false);
+      const c = stampByStage(base(), st, { clean: true }).meta;
+      expect(hasSeal(c)).toBe(false);
+      expect(c.statusLine).toBe(`${DOC_CLEAN_LINE_AR} · MI-CP-1A71863A`);
+      expect(c.statusLine).not.toMatch(/غير معتمدة/);
+      expect(watermarkOf(c)).toBeNull();
+    });
+  }
+  it('المعتمدة بالختم الذهبي، ونظيفتها بلا ختم', () => {
+    const st = capstoneStage({ status: 'approved' });
+    expect(hasSeal(stampByStage(base(), st).meta)).toBe(true);
+    expect(hasSeal(stampByStage(base(), st, { clean: true }).meta)).toBe(false);
+  });
+  it('الختم الذهبي لا يُرسم في إغلاق نسخة seal:false', () => {
+    expect(documentHtml({ title: 'و', seal: false }, '<p/>')).not.toContain('class="seal"');
+    expect(documentHtml({ title: 'و' }, '<p/>')).toContain('class="seal"');
+  });
+  it('صيغ التصدير الموحد: النظيفة والمعاينة بلا ختم ذهبي، والنظيفة بسطر العمل الداخلي', () => {
+    expect(hasSeal(metaFor({ id: 'X' }, 'owner'))).toBe(false);
+    expect(hasSeal(metaFor({ id: 'X' }, 'preview'))).toBe(false);
+    expect(metaFor({ id: 'X' }, 'owner').statusLine).toBe(`${DOC_CLEAN_LINE_AR} · X`);
+  });
+});

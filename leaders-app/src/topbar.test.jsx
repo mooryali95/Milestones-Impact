@@ -58,7 +58,10 @@ describe('ترويسة واحدة لكل الأدوار', () => {
     expect(app.match(/<TopBar\b/g) || []).toHaveLength(2);
   });
   it('شعار المنظومة الأم في الترويستين رابط الموقع الأم في تبويب جديد، بلمعة لا تعمل مع تقليل الحركة', () => {
-    const app = code('App.jsx'), brand = code('BrandMark.jsx'), css = code('styles.css');
+    const app = code('App.jsx'), brand = code('../../shared/brand/MasterLink.jsx'), css = code('../../shared/css/master-glint.css');
+    // المكوّن ولمعته مشتركان مع تطبيق المصفوفة، والقادة يستوردهما ولا ينسخهما
+    expect(code('BrandMark.jsx')).toContain("from '../../shared/brand/MasterLink.jsx'");
+    expect(code('main.jsx')).toContain("import '../../shared/css/master-glint.css';");
     expect(app).toContain('<MasterLink src={logo} href={SITE_URL} />');
     // صفحات الرمز (لا بيت لها ولا رجوع) تُبقي الشعار صورة بلا رابط
     expect(app).toContain('<MasterLink src={logo} href={home || back ? SITE_URL : null} />');
@@ -70,7 +73,7 @@ describe('ترويسة واحدة لكل الأدوار', () => {
   it('خروج الخبير والجهة في الترويسة لا في بطاقة الترحيب', () => {
     for (const f of ['screens/ExpertPortal.jsx', 'screens/OrgPortal.jsx']) {
       const s = code(f);
-      expect(s, f).toContain("import { HeaderActions } from '../TopBar.jsx'");
+      expect(s, f).toMatch(/import \{ HeaderActions(, HeaderIdentity)? \} from '..\/TopBar.jsx'/);
       const blocks = [...s.matchAll(/<HeaderActions>([\s\S]*?)<\/HeaderActions>/g)].map((m) => m[1]);
       expect(blocks.some((b) => b.includes('>خروج<')), f).toBe(true);
       expect(blocks.some((b) => b.includes('<AccountSwitch')), f).toBe(true);

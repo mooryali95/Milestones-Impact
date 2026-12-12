@@ -121,8 +121,8 @@ Deno.test('initiativeStatsOf: أعداد مجمّعة وحدها بالمراح�
 Deno.test('orgInitiativeStats: مشاركو الجهة المعدودون وحدهم، والمرحلة من initiativeStageKey (البطاقة بلا صف)', async () => {
   installFake({
     participants: [
-      { id: 'o1', organization_id: ORG, is_demo: false }, { id: 'o2', organization_id: ORG, is_demo: false }, { id: 'o3', organization_id: ORG, is_demo: false },
-      { id: 'demo', organization_id: ORG, is_demo: true }, { id: 'other', organization_id: U(990009), is_demo: false },
+      { id: 'o1', organization_id: ORG, is_demo: false, is_test: false }, { id: 'o2', organization_id: ORG, is_demo: false, is_test: false }, { id: 'o3', organization_id: ORG, is_demo: false, is_test: false },
+      { id: 'demo', organization_id: ORG, is_demo: true }, { id: 'other', organization_id: U(990009), is_demo: false, is_test: false },
     ],
     capstones: [{ participant_id: 'o1', status: 'approved', readiness: 90, doc_options: {} }, { participant_id: 'demo', status: 'approved', doc_options: {} }],
     model_submissions: [charter('o1', 'reviewed'), charter('o2', 'submitted')],
@@ -139,7 +139,7 @@ Deno.test('orgInitiativeStats: مشاركو الجهة المعدودون وحد
 
 Deno.test('orgList: مرحلة سجل الجهة من initiativeStageKey كقائمة الإدارة، وشارة «مكتملة»', async () => {
   installFake({
-    participants: [{ id: 'g1', full_name: 'أ', organization_id: ORG, is_demo: false }, { id: 'g2', full_name: 'ب', organization_id: ORG, is_demo: false }],
+    participants: [{ id: 'g1', full_name: 'أ', organization_id: ORG, is_demo: false, is_test: false }, { id: 'g2', full_name: 'ب', organization_id: ORG, is_demo: false, is_test: false }],
     capstones: [{ participant_id: 'g2', status: 'approved', readiness: 90, doc_options: {} }],
     model_submissions: [charter('g1', 'submitted', 'بطاقة فقط'), charter('g2', 'reviewed', 'معتمدة')],
     tracking: [], capstone_updates: [],
@@ -168,7 +168,7 @@ Deno.test('إذن initiative_stats: مطفأ افتراضيًا، ومفعّل �
 });
 
 Deno.test('initiativeStatsFor: بلا الإذن أو بحجب رؤية المبادرات لا شيء، ومعهما الإحصاء المجمّع', async () => {
-  installFake({ participants: [{ id: 'z1', organization_id: ORG, is_demo: false }], capstones: [], model_submissions: [], cohorts: [] }, embed);
+  installFake({ participants: [{ id: 'z1', organization_id: ORG, is_demo: false, is_test: false }], capstones: [], model_submissions: [], cohorts: [] }, embed);
   assertEquals(await C.initiativeStatsFor({ organization_id: ORG, permissions: { list: true } }, { coord_initiatives: true }), null);
   assertEquals(await C.initiativeStatsFor({ organization_id: ORG, permissions: { initiative_stats: true } }, { coord_initiatives: false }), null);
   const s: any = await C.initiativeStatsFor({ organization_id: ORG, permissions: { initiative_stats: true, list: false } }, { coord_initiatives: true });

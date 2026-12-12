@@ -1134,7 +1134,7 @@ export async function changeStatus(a: Admin, b: Body, { notify = true, seatRetur
   if (statusNeedsReason(b.status) && !reason) throw new Fail('اكتب سبب الإيقاف أو الانسحاب: يُحفظ في ملف المشارك ويُبلَّغ به', 400, 'reason');
   // من هو على الحالة المطلوبة أصلًا يُتخطى: لا سجل ولا بريد مكرر
   // counting-exempt: حالة معرّفات اختارها المدير من قائمته (listFilter) قبل تغييرها، لا عدّ
-  const current = (must(await db.from('participants').select('id, status, phone').in('id', ids)) ?? []) as any[];
+  const current = (must(await db.from('participants').select('id, status, phone, merged_into').in('id', ids)) ?? []) as any[];
   let todo = current.filter((p) => p.status !== b.status).map((p) => p.id as string);
   // إعادة موقوف أو منسحب (ومنه المكرر المؤرشف) إلى حالة قائمة تحجز هاتفه: إن كان الهاتف لحساب قائم آخر لا يُعاد، ويُسمّى القائم.
   // الفردي يُرد بـ409، والجماعي يتخطاه ويعدّه في phone_conflicts
@@ -1149,6 +1149,7 @@ export async function changeStatus(a: Admin, b: Body, { notify = true, seatRetur
   todo = todo.filter((id) => !phoneConflicts.some((c) => c.participant_id === id));
   const phoneOf = new Map(current.map((p) => [p.id as string, p.phone]));
   const was = new Map(current.map((p) => [p.id as string, p.status as string]));
+  const mergedInto = new Map(current.map((p) => [p.id as string, p.merged_into as string | null]));
   for (const pid of todo) {
     const res = await db.from('participants').update({ status: b.status }).eq('id', pid);
     if (isPhoneConflict(res.error)) {
@@ -1158,6 +1159,11 @@ export async function changeStatus(a: Admin, b: Body, { notify = true, seatRetur
     }
     must(res);
     await audit('admin', a.email, 'participant.status', 'participants', pid, null, { status: b.status, ...(reason ? { reason } : {}), ...(bulk ? { bulk: ids.length } : {}) });
+    // إحياء حساب مدموج (دمج خاطئ): يُرفع وسم merged_into فيعود إلى أرقام الجهة، ويُسجَّل الرفع
+    if (mergedInto.get(pid) && ['suspended', 'withdrawn'].includes(was.get(pid)!) && !['suspended', 'withdrawn'].includes(b.status)) {
+      must(await db.from('participants').update({ merged_into: null }).eq('id', pid));
+      await audit('admin', a.email, 'participant.unmerge', 'participants', pid, { merged_into: mergedInto.get(pid) }, { merged_into: null, status: b.status });
+    }
     if (reason && notify) await OB.record(pid, { code: 'account_status', ref: `${b.status}:${new Date().toISOString().slice(0, 10)}`, ...RULES.account_status({ status: b.status, reason }) });
     // D20: من ينسحب قبل فتح أول باب يُرد مقعده إلى عقد جهته
     // seatReturn=false: الدمج قرّر ذلك قبل نقل صفوف الكتيب (duplicates.ts)، فلا يُعاد الفحص على حساب نُقلت صفوفه

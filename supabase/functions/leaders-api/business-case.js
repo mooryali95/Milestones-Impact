@@ -269,10 +269,26 @@ export function launchPlan(doc) {
   return { windows, measure, watch, operator, missing, empty: false };
 }
 
+// ── تنقية نص المشارك قبل صفحة صاحب القرار (إصلاح الوثيقة 2026-12-09): مسافة بعد علامات الوقف وبين الحرف العربي والرقم،
+// وفراغ واحد، وبلا مسافة قبل علامة الوقف. لا يمس الأرقام العشرية ولا الأرقام بفواصل الآلاف. منطق خالص
+const AR = '\\u0600-\\u06FF';
+export function tidyText(t) {
+  return String(t ?? '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([.،؛:!؟,])/g, '$1')
+    .replace(new RegExp(`([.،؛:!؟])(?=[${AR}A-Za-z])`, 'gu'), '$1 ')
+    .replace(new RegExp(`([${AR}])\\.(?=\\d)`, 'gu'), '$1. ')
+    .replace(new RegExp(`([،؛:!؟])(?=\\d)`, 'gu'), '$1 ')
+    .replace(new RegExp(`(\\d)(?=[${AR}])`, 'gu'), '$1 ')
+    .replace(new RegExp(`([${AR}])(?=\\d)`, 'gu'), '$1 ')
+    .replace(/ {2,}/g, ' ')
+    .trim();
+}
+
 // ── الملخص التنفيذي (إصلاح الوثيقة 2026-11-27): مصدر واحد لما يقرؤه صاحب القرار في صفحته ──
 // يقطع النص عند آخر نهاية جملة ضمن الحد، وإلا عند حد كلمة، فلا تنكسر كلمة ولا رقم ولا قوس. منطق خالص
 export function firstSentences(t, max = 240) {
-  const s = String(t ?? '').replace(/\s+/g, ' ').trim();
+  const s = tidyText(t);
   if (s.length <= max) return s;
   const cut = s.slice(0, max);
   const end = Math.max(...['.', '؟', '!', '؛'].map((c) => cut.lastIndexOf(c)));
@@ -290,7 +306,7 @@ export function execSummary(doc) {
   const m = doc?.meta || {};
   const c = (f) => text(doc, 'initiative-charter', f);
   const card = { title: c('title') || m.initiative, host: c('host'), problem: c('problem'), beneficiaries: c('beneficiaries'), objective: c('objective'), first_step: c('first_step') };
-  const summary = String(doc?.summary || '').trim() || summaryFromCard(card) || null;
+  const summary = tidyText(doc?.summary) || tidyText(summaryFromCard(card)) || null;
   const cost = doc?.cost || {};
   const costOf = cost.withContingency > 0 ? { value: cost.withContingency, kind: 'withContingency' }
     : cost.total > 0 ? { value: cost.total, kind: 'total' }

@@ -4,6 +4,7 @@ import ReactDOM from 'react-dom/client';
 // مُولَّد من shared/css عبر: python3 shared/build-css.py
 import './styles/tokens.css';
 import './styles/global.css';
+import '../shared/css/master-glint.css';
 import App from './App';
 
 const root = ReactDOM.createRoot(document.getElementById('root'));

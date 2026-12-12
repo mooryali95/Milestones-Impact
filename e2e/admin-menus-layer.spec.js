@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 
 const BASE = 'http://localhost:4303/';
-const mk = (i) => ({ id: `o${i}`, name: `جهة المثال ${i}`, short_name: `ج${i}`, color: '#12414E', invite_code: `c${i}`, status: 'active', domains: [], stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } });
+const mk = (i) => ({ id: `o${i}`, name: `جهة المثال ${i}`, short_name: `ج${i}`, color: '#2C4148', invite_code: `c${i}`, status: 'active', domains: [], stats: { total: 0, registered: 0, pending_approval: 0, active_week: 0 } });
 const orgs = Array.from({ length: 9 }, (_, i) => mk(i + 1));
 
 async function setup(page) {

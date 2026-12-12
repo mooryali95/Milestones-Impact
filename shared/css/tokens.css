@@ -18,29 +18,29 @@
      ────────────────────────────────────────────── */
 
   /* Petrol — مشتق من رمادي/أردوازي الهوية الرسمي */
-  --petrol-deepest: var(--mi-ink);       /* رسمي #061318 */
+  --petrol-deepest: var(--mi-ink);       /* رسمي #07131A */
   --petrol-deep:    var(--mi-graphite);  /* رسمي #0B272F — الأرضية الأساسية */
-  --petrol-mid:     var(--mi-slate);     /* رسمي #12414E — السطح الثانوي */
+  --petrol-mid:     var(--mi-slate);     /* رسمي #2C4148 — السطح الثانوي */
   --petrol-soft:    #2A6478;             /* لا مقابل رسمي — أبقيَ كما هو */
 
   /* Gold — الذهبي
      ملاحظة معايرة: الذهبي المستعمل سابقاً (#C8A45C) كان يقارب
-     copper الرسمي (#C79A4B) لا gold (#A97A2E). الهوية تعرّف copper
+     copper الرسمي (#D9A85A) لا gold (#A97A2E). الهوية تعرّف copper
      بأنه «لمسة على الداكن» — وهو استعماله الفعلي في التطبيق.
      لذلك --gold يشير إلى copper، و--gold-deep إلى الذهب الرسمي. */
   --gold-deep:      var(--mi-gold);      /* رسمي #A97A2E */
-  --gold:           var(--mi-copper);    /* رسمي #C79A4B */
+  --gold:           var(--mi-copper);    /* رسمي #D9A85A */
   --gold-text:      #8A6424;             /* ذهبي للنصوص الصغيرة على الخلفيات الفاتحة: تباين 5:1 */
-  --gold-text-sand: color-mix(in oklab, var(--gold-text) 90%, var(--mi-graphite)); /* مشتق للنصوص الصغيرة على الرملي #EFE7D8: تباين 4.9:1 */
+  --gold-text-sand: color-mix(in oklab, var(--gold-text) 90%, var(--mi-graphite)); /* مشتق للنصوص الصغيرة على الرملي #F4F1EC: تباين 4.9:1 */
   --gold-light:     #D9A85A;             /* رسمي goldLight من brand-tokens.json */
   --gold-pale:      #EBD9B4;             /* لا مقابل رسمي — أبقيَ كما هو */
 
   /* Sand — الرملي (الخلفيات الفاتحة) */
-  --sand-cream:     var(--mi-sand);      /* رسمي #EFE7D8 */
+  --sand-cream:     var(--mi-sand);      /* رسمي #F4F1EC */
   --sand-light:     #F7F2E5;             /* تدرّج مشتق — لا مقابل رسمي */
   --sand-paper:     #FBF8EF;             /* تدرّج مشتق — لا مقابل رسمي */
   --off-white:      #FDFCF8;             /* لا مقابل رسمي — أبقيَ كما هو */
-  --mist:           var(--mi-mist);      /* رسمي #EAF0F0 — الأرضية الفاتحة */
+  --mist:           var(--mi-mist);      /* رسمي #F7F8F6 — الأرضية الفاتحة */
 
   /* Ink — الحبر (سلّم النصوص)
      الهوية لا تعرّف سلّم نصوص؛ هذه الدرجات تبقى كما هي.
@@ -53,7 +53,7 @@
 
   /* Lines — الخطوط والحدود */
   --line:           rgba(11, 39, 47, 0.08);    /* graphite بشفافية */
-  --line-gold:      rgba(199, 154, 75, 0.25);  /* copper بشفافية */
+  --line-gold:      rgba(217, 168, 90, 0.25);  /* copper بشفافية */
 
   /* ──────────────────────────────────────────────
      TYPOGRAPHY — الخطوط

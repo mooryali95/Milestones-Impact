@@ -7,9 +7,9 @@
    (يفحصه leaders-app/src/single-source.test.js). */
 :root {
   --st-ok: #2E7D5B;      --st-ok-bg: #E7F3ED;   --st-ok-dark: #5FB08A;
-  --st-warn: #A97A2E;    --st-warn-bg: #EFE7D8; --st-warn-dark: #C79A4B;
+  --st-warn: #A97A2E;    --st-warn-bg: #F4F1EC; --st-warn-dark: #D9A85A;
   --st-bad: #A8322D;     --st-bad-bg: #FBECEA;  --st-bad-dark: #E07A6E;
-  --st-info: #12414E;    --st-info-bg: #EAF0F0; --st-info-dark: #8AA3A8;
+  --st-info: #2C4148;    --st-info-bg: #F7F8F6; --st-info-dark: #8AA3A8;
   /* نص صغير على الخلفية الفاتحة للحالة (شارة بخط 13): درجة أغمق تبلغ تباين 4.5 إلى 1 (WCAG 1.4.3).
      --st-ok على خلفيته 4.4 و--st-warn 3.1، فلا يصلحان لنص الشارة. أما --st-info (9.6) و--st-bad (5.8، و6.6 على الأبيض)
      فيصلحان نصًا كما هما. ومتغيرات -dark للأرضية الداكنة وحدها: على الخلفية الفاتحة تباينها بين 2.1 و2.9 */

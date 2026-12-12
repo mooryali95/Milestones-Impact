@@ -2,9 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { anatomyRefs, check, currentHeadings, LOCK, moduleJs, OUT, readLock, REG, sync } from '../../scripts/handbook/sections.mjs';
+import { anatomyRefs, check, currentHeadings, LOCK, moduleJs, OUT, readLock, readModuleLevels, REG, sync, withGates } from '../../scripts/handbook/sections.mjs';
+import { loadChapters } from '../../scripts/handbook/content.mjs';
 import { headingsOf } from '../../supabase/functions/leaders-api/master-book.js';
-import { handbookRef, sectionById, sectionIdOf } from '../../supabase/functions/leaders-api/section-refs.js';
+import { handbookRef, handbookRefFor, sectionById, sectionIdOf, sectionVisible } from '../../supabase/functions/leaders-api/section-refs.js';
 
 const reg = JSON.parse(readFileSync(REG, 'utf8'));
 
@@ -13,13 +14,13 @@ describe('سجل هويات الأقسام في المستودع', () => {
     expect(check(reg, currentHeadings(), readLock(), anatomyRefs())).toEqual([]);
   });
   it('الوحدة المولّدة للخادم والتطبيقات تطابق السجل', () => {
-    expect(readFileSync(OUT, 'utf8')).toBe(moduleJs(reg));
+    expect(readFileSync(OUT, 'utf8')).toBe(moduleJs(withGates(reg, currentHeadings())));
     expect(readFileSync(LOCK, 'utf8').trim().split('\n').length).toBe(reg.sections.length);
   });
   it('وثيقة المبادرة تحيل بالهوية وحدها، ويُقرأ منها الباب والعنوان الحاليان', () => {
     const A = JSON.parse(readFileSync(join(process.cwd(), 'supabase/content/initiative-guide/v1/anatomy.json'), 'utf8'));
-    const h = A.meaning.handbook;
-    expect(Object.keys(h)).toEqual(['section_id']);
+    const h = { section_id: A.meaning.handbook.levels.intermediate };
+    expect(h.section_id).toBeTruthy();
     const r = handbookRef(h);
     expect(r).toMatchObject({ section_id: h.section_id, dimension: sectionById(h.section_id).dim, look_for: sectionById(h.section_id).key });
     expect(sectionIdOf(r.dimension, r.chapter_key, r.look_for)).toBe(h.section_id);
@@ -61,5 +62,41 @@ describe('تعليقات الكتاب الأم بهوية القسم', () => {
     expect(ts).toContain('sectionIdOf(mod.dimension, mod.chapter_key, val.section)');
     expect(ts).toContain('section: sec && !sec.retired ? sec.key : r.section');
     expect(sql).toMatch(/^-- deploy-gate: tolerant/m);
+  });
+});
+
+describe('من يرى القسم: بيان الحجب المولّد', () => {
+  const lv = (m, i = m, l = m) => ({ milestone: m, impact: i, leadership: l });
+  it('كتلة المستوى ومستوى الباب والنطاق تُقرأ من الوحدة المولّدة', () => {
+    expect(sectionById('M-CH4-06').seen).toEqual(['advanced']);
+    expect(sectionById('M-CH5-01').seen).toEqual(['intermediate', 'advanced']);
+    expect(sectionById('M-CH4-05').seen).toBeUndefined();
+    expect(sectionVisible('M-CH4-06', lv('intermediate'))).toBe(false);
+    expect(sectionVisible('M-CH4-06', lv('advanced'))).toBe(true);
+    expect(sectionVisible('M-LABS-04', lv('advanced'), 'project')).toBe(false);
+    expect(sectionVisible('M-LABS-04', lv('advanced'), 'portfolio')).toBe(true);
+    // الحجب بمستوى المشارك في إطار القسم، لا في إطار آخر
+    expect(sectionVisible('M-CH4-06', lv('advanced', 'beginner', 'beginner'))).toBe(true);
+    expect(sectionVisible('NOPE', lv('advanced'))).toBe(false);
+  });
+  it('الإحالة بحسب المستوى تعيد null لقسم غائب أو مستوى بلا قسم', () => {
+    const h = { levels: { beginner: null, intermediate: 'M-CH5-01', advanced: 'M-CH5-01' } };
+    expect(handbookRefFor(h, 'beginner', lv('beginner'))).toBeNull();
+    expect(handbookRefFor(h, 'intermediate', lv('intermediate'))).toMatchObject({ section_id: 'M-CH5-01', dimension: 'milestone', chapter_key: 'ch5' });
+    expect(handbookRefFor({ section_id: 'M-CH4-06' }, 'beginner', lv('beginner'))).toBeNull();
+  });
+});
+
+describe('حراس بيان الحجب: لا ينحرف بصمت', () => {
+  it('كتلة when= (جسر بين الأطر) لا يعالجها gateOf بعد: يفشل هذا الاختبار إن وقع عنوان قسم داخلها، فيُوسَّع gateOf قبل الدمج', () => {
+    const inWhen = currentHeadings().filter((h) => /(^|\s)when=/.test(h.tier || ''));
+    expect(inWhen.map((h) => `${h.dim}/${h.chapter} «${h.key}»`)).toEqual([]);
+  });
+  it('مستوى الباب في module-levels.json يطابق ترويسة الباب إن حملتها، فإصدار كتاب يغيّر المستوى لا يمر دون تحديث الملف', () => {
+    const levels = readModuleLevels();
+    for (const c of loadChapters()) {
+      if (c.min_level) expect(levels[`${c.dimension}/${c.chapter_key}`] || 'beginner', `${c.dimension}/${c.chapter_key}`).toBe(c.min_level);
+    }
+    for (const k of Object.keys(levels)) expect(loadChapters().some((c) => `${c.dimension}/${c.chapter_key}` === k), k).toBe(true);
   });
 });

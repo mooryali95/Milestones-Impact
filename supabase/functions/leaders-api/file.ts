@@ -13,7 +13,9 @@ import type { Actor } from './admin.ts';
 import { advisorCohorts, myParticipantIds, teamScope } from './advisor.ts';
 import * as F from './final.ts';
 import { annexesFor, assessBaseline, cardNoteFor, cardStatusFor, changeRequestPanel, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRoundFor, reviewRubricFor, selfAssessmentFor, sponsorEndorseFor, versionDocFor } from './capstone.ts';
-import { docTicket } from './pdf-ticket.ts';
+import { docTicket, pdfTicket } from './pdf-ticket.ts';
+import { docFingerprint } from './doc-quality.js';
+import { capstoneStage } from './capstone-stage.js';
 import * as H from './hall.ts';
 import { capstoneSettingsOf, participantMilestone } from './programs.ts';
 import { finalScoreView } from './capstone-path.js';
@@ -476,6 +478,24 @@ async function teamRoleForDoc(e: any, pid: string) {
 // لمستشار الدفعة ولمن أُسند إليه المشارك بطلب خدمة، وللمسند بمفتاح الرؤية asg_models نفسه الذي يكشف له نماذجه.
 // وفريق الدفعة المفعّل (المرحلة 1): عضو الاطلاع يرى الوثيقة والفرق والملاحق والمعيار، بمفتاح asg_models (قرار المالك 1.2).
 // لوحات القرار (طلب التحديث، سطر البطاقة، طلب التعديل، الرأي الآلي، تأييد الراعي) للمقرِّر وحده. كل اطلاع يُسجَّل بدوره
+// تحميل الخبير لوثيقة مبادرة (وثيقة المبادرة، المرحلة 4، 2026-12-09): بالبوابة نفسها التي تعرضها له، موسومة بحالتها دائمًا،
+// وبلا وسم بإذن «تحميل بلا وسم» (experts.clean_download) يمنحه المدير وحده. كل طلب سطر expert.docExport، والتذكرة مربوطة بنوع النسخة
+export async function capstoneDocExport(e: any, b: Body) {
+  const pid = String(b.participant_id || '');
+  if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
+  const scope = await expertScope(e);
+  const t = await teamRoleForDoc(e, pid);
+  if (!t.sees && !scope.advisor.has(pid) && !scope.assigned.has(pid)) throw new Fail('هذا المشارك ليس من مشاركيك', 403);
+  if (!t.decides && !scope.advisor.has(pid)) requireVisible(await visibilityOfParticipant(pid), 'asg_models');
+  const clean = b.clean === true;
+  if (clean && e?.clean_download !== true) throw new Fail('التحميل بلا وسم بإذن من فريق البرنامج', 403, 'clean_download');
+  const doc = await expertDoc(pid);
+  const status = doc?.meta?.status || 'draft';
+  const fp = docFingerprint(doc);
+  await audit('system', e.email, 'expert.docExport', 'participants', pid, null, { status, fingerprint: fp, copy: clean ? 'clean' : 'stamped', ...(t.role ? { team_role: t.role } : {}) });
+  return { success: true, doc, clean, stage: capstoneStage({ status }), pdf: await pdfTicket(`expert-${e.id}`, fp, clean || status === 'approved').catch(() => null) };
+}
+
 export async function capstoneDoc(e: any, b: Body) {
   const pid = String(b.participant_id || '');
   if (!isUuid(pid)) throw new Fail('بيانات ناقصة');
@@ -513,7 +533,7 @@ export async function capstoneDoc(e: any, b: Body) {
   const self = decides && doc?.meta?.status === 'submitted' ? await selfAssessmentFor(pid).catch(() => null) : null;
   // دوره وهل يقرّر: الواجهة تخفي أزرار القرار لمن لا يقرّر، والخادم هو المرجع (decisionGate)
   const team = t.role ? { my_role: t.role, can_decide: decides, ...(decides ? {} : { reason: (await import('./advisor.ts')).notDeciderAr((t as any).x) }) } : {};
-  return { success: true, doc, ...team, ...(endorse ? { sponsor_endorsement: true } : {}), ...(round ? { round } : {}), ...(self ? { self_scores: self } : {}), pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(ai ? { ai } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}), ...(cardApproval ? { card_approval: cardApproval } : {}) };
+  return { success: true, doc, ...team, clean_download: e?.clean_download === true, ...(endorse ? { sponsor_endorsement: true } : {}), ...(round ? { round } : {}), ...(self ? { self_scores: self } : {}), pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(ai ? { ai } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}), ...(cardApproval ? { card_approval: cardApproval } : {}) };
 }
 
 // ── مسيرة الوثيقة من البوابة (الوثيقة الحية، المرحلة الأولى) ──

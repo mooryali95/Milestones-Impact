@@ -9,7 +9,7 @@
 // وخلاصته بعدد الأبعاد في كل اتجاه، بلا نسب (تقرير النمو، المرحلة الرابعة).
 // المستشار المسند والإدارة يرون الأرقام والوسوم ويقارنون أي نسختين.
 import { chapterDiff } from './capstone-versions.js';
-import { RUBRIC_SCALE, TERMS } from './labels.js';
+import { CARD_STATE_AR, RUBRIC_SCALE, TERMS } from './labels.js';
 import { dateAr } from './capstone.js';
 
 export const BASELINE_ORIGINS = Object.freeze(['auto', 'reset', 'rebuilt']);
@@ -136,6 +136,67 @@ export function journeyItems({ versions = [], assessments = [], requests = [] },
     items.push({ ...item, id: a.id, kind: a.kind, version_id: a.version_id || null, score: a.score ?? null, by: a.author || null, role: a.author_role || null, decision_item: true });
   }
   return items.sort(byTime).map(({ order: _o, ...x }) => x);
+}
+
+// ── أحداث البطاقة في مسيرة المبادرة للفريق (رؤية المبادرة، المرحلة 1، قرار المالك 2026-12-12) ──
+// تُقرأ ولا تُخزَّن: التسليم الأخير من صف البطاقة (model_submissions)، والقرارات من سجل التدقيق (submission.review)،
+// والاعتماد نيابةً والإسناد إلى الفريق من قيودهما (card.approve-on-behalf، card.reassign). لكل قرار كم انتظر بعد التسليم.
+export const CARD_ITEM_AR = Object.freeze({
+  card_submit: 'تسليم بطاقة المبادرة',
+  card_approved: 'اعتماد بطاقة المبادرة',
+  card_returned: 'إعادة بطاقة المبادرة',
+  card_reassign: 'إسناد بطاقة المبادرة إلى فريق البرنامج',
+  // بمفردات حالة البطاقة الواحدة (CARD_STATE_AR.waiting في labels.js، تصور البطاقة والوثيقة)
+  card_waiting: `بطاقة المبادرة ${CARD_STATE_AR.waiting}`,
+  on_behalf: 'نيابةً عن المستشار',
+});
+export const CARD_AUDIT_ACTIONS = Object.freeze(['submission.review', 'card.approve-on-behalf', 'card.reassign']);
+const ACTOR_AR = Object.freeze({ admin: 'الإدارة', expert: 'المستشار', system: 'النظام', coordinator: 'المنسق' });
+const daysBetween = (a, b) => {
+  const x = Date.parse(a || ''), y = Date.parse(b || '');
+  return Number.isFinite(x) && Number.isFinite(y) && y >= x ? Math.floor((y - x) / 864e5) : null;
+};
+/**
+ * @param {{ status?: string|null, submitted_at?: string|null, reviewed_at?: string|null } | null} card
+ * @param {{ action: string, actor_type?: string|null, actor?: string|null, after?: any, created_at?: string|null }[]} audits
+ * @param {number} [now]
+ */
+export function cardItems(card, audits = [], now = Date.now()) {
+  if (!card) return [];
+  const items = [];
+  const sub = card.status && card.status !== 'draft' ? card.submitted_at || null : null;
+  if (sub) items.push({ at: sub, key: 'card_submit', label: CARD_ITEM_AR.card_submit, card_item: true });
+  const rows = [...(audits || [])].sort((a, b) => time(a.created_at) - time(b.created_at));
+  const behalf = rows.filter((r) => r.action === 'card.approve-on-behalf');
+  for (const r of rows) {
+    if (r.action === 'card.reassign') {
+      items.push({ at: r.created_at || null, key: 'card_reassign', label: CARD_ITEM_AR.card_reassign, by: r.actor || null, role: ACTOR_AR[r.actor_type] || null, reason: r.after?.reason || null, card_item: true });
+      continue;
+    }
+    if (r.action !== 'submission.review') continue;
+    const st = r.after?.status;
+    if (st !== 'reviewed' && st !== 'returned') continue;
+    const key = st === 'reviewed' ? 'card_approved' : 'card_returned';
+    // الاعتماد نيابةً قيد مستقل يُكتب بعد القرار مباشرة: يُلحق بأقرب اعتماد من الإدارة خلال دقيقة
+    const b = key === 'card_approved' ? behalf.find((x) => Math.abs(time(x.created_at) - time(r.created_at)) <= 60e3) : null;
+    // كم انتظر: من التسليم الأخير حين يسبق القرار، والتسليمات الأقدم لا يحفظها صف البطاقة
+    const waited = sub && time(sub) <= time(r.created_at) ? daysBetween(sub, r.created_at) : null;
+    items.push({ at: r.created_at || null, key, label: CARD_ITEM_AR[key], by: r.actor || null, role: ACTOR_AR[r.actor_type] || null,
+      reason: b?.after?.reason || null, tags: b ? [CARD_ITEM_AR.on_behalf] : [], waited_days: waited, card_item: true });
+  }
+  if (card.status === 'submitted' && sub) items.push({ at: null, key: 'card_waiting', label: CARD_ITEM_AR.card_waiting, waited_days: daysBetween(sub, new Date(now).toISOString()), pending: true, card_item: true });
+  return items;
+}
+/** المسيرة كاملة: أحداث البطاقة قبل محطات الوثيقة بترتيب زمني، والمعلّق آخرًا @param {any[]} docItems @param {any[]} cards */
+export function mergeJourney(docItems = [], cards = []) {
+  const dated = [...cards.filter((x) => !x.pending), ...docItems].sort((a, b) => time(a.at) - time(b.at));
+  return [...dated, ...cards.filter((x) => x.pending)];
+}
+/** كم مرة عُدّلت الوثيقة منذ خط الأساس الحالي: نسخ التقديم والتحديث المعتمد بعده (المقترح المرفوض لا يُعدّ) (إعادات المراجع في capstones.revisions شيء آخر) @param {any[]} versions */
+export function revisionsSinceBaseline(versions = []) {
+  const base = currentBaseline(versions || []);
+  const after = (versions || []).filter((v) => (v.kind === 'submit' || (v.kind === 'update' && v.outcome !== 'kept')) && (!base || v.version > base.version));
+  return { count: after.length, since: base?.created_at || null, has_baseline: !!base };
 }
 
 /** آخر قرار بشري رسمي يحمل درجات (الحكم الحالي في السجل) @param {any[]} assessments */

@@ -15,8 +15,8 @@ export { slackAlertDelivered } from './slack.ts';
 // ألوان البريد من ألوان الهوية (shared/js/brand.js) بالقيم نفسها؛ دوال الحافة لا تستورد من خارج
 // supabase/functions، فتُنسخ هنا ويطابقها single-source.test.js. القيم مكتوبة لأن برامج البريد لا تقرأ متغيرات CSS.
 export const MAIL = {
-  graphite: '#0B272F', ink: '#061318', slate: '#12414E', gold: '#A97A2E', copper: '#C79A4B',
-  paper: '#FBF8EF', ground: '#F1EEE7', ivory: '#FFFDF8', line: '#E5E1D6', text: '#33464B', muted: '#6B7C80', mist: '#EAF0F0',
+  graphite: '#0B272F', ink: '#07131A', slate: '#2C4148', gold: '#A97A2E', copper: '#D9A85A',
+  paper: '#FBF8EF', ground: '#F1EEE7', ivory: '#FFFDF8', line: '#E5E1D6', text: '#33464B', muted: '#6B7C80', mist: '#F7F8F6',
 };
 const FONT = `'Noto Kufi Arabic','Segoe UI',Tahoma,Arial,sans-serif`;
 const LATIN = `'Helvetica Neue',Arial,sans-serif`;

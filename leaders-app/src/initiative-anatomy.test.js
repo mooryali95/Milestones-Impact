@@ -3,7 +3,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import A from '../../supabase/content/initiative-guide/v1/anatomy.json';
-import { annotate, chapterInfo, define, GLOSSARY, groupByPhase, MEANING, PHASES, termsIn } from '../../supabase/content/initiative-guide/v1/anatomy.js';
+import { annotate, chapterBook, chapterInfo, define, GLOSSARY, groupByPhase, meaningBook, PHASES, termsIn } from '../../supabase/content/initiative-guide/v1/anatomy.js';
+import { sectionById } from '../../supabase/functions/leaders-api/section-refs.js';
 import { EXAMPLES } from '../../supabase/content/initiative-guide/v1/examples.js';
 import { RISK_HIGH } from '../../supabase/functions/leaders-api/capstone.js';
 import { launchPlan, LAUNCH_WINDOWS } from '../../supabase/functions/leaders-api/business-case.js';
@@ -23,15 +24,17 @@ describe('خريطة الوثيقة: كل فصل في مرحلة واحدة، و
     for (const p of PHASES) for (const k of p.chapters) expect(chapterInfo(k)?.why, k).toBeTruthy();
     expect(Object.keys(A.chapters).sort()).toEqual(PHASES.flatMap((p) => p.chapters).sort());
   });
-  it('كل إحالة إلى الكتاب بهوية قسم (section_id)، تُقرأ منها الباب والعنوان، والعنوان موجود في بابه', () => {
+  it('كل إحالة إلى الكتاب بهوية قسم لكل مستوى (levels)، وكل هوية قسم قائم بعنوانه في بابه', () => {
     const raw = [A.meaning.handbook, ...Object.values(A.chapters).map((c) => c.handbook)];
-    for (const h of raw) expect(Object.keys(h), JSON.stringify(h)).toEqual(['section_id']);
-    const refs = [MEANING.handbook, ...Object.keys(A.chapters).map((k) => chapterInfo(k).handbook)];
-    for (const h of refs) expect(h, 'إحالة لا تُقرأ').toBeTruthy();
-    for (const h of refs) {
-      const f = bookFile(h.dimension, h.chapter_key);
-      expect(f, `${h.dimension} ${h.chapter_key}`).toBeTruthy();
-      expect(readFileSync(f, 'utf8'), h.look_for).toMatch(new RegExp(`^#{2,3} ${h.look_for.replace(/[()]/g, '\\$&')}$`, 'm'));
+    for (const h of raw) expect(Object.keys(h.levels || {}).sort(), JSON.stringify(h)).toEqual(['advanced', 'beginner', 'intermediate']);
+    const ids = [...new Set(raw.flatMap((h) => Object.values(h.levels)).filter(Boolean))];
+    expect(ids.length).toBeGreaterThan(5);
+    for (const id of ids) {
+      const s = sectionById(id);
+      expect(s && !s.retired, id).toBeTruthy();
+      const f = bookFile(s.dim, s.chapter);
+      expect(f, `${s.dim} ${s.chapter}`).toBeTruthy();
+      expect(readFileSync(f, 'utf8'), s.key).toMatch(new RegExp(`^#{2,3} ${s.key.replace(/[()]/g, '\\$&')}$`, 'm'));
     }
   });
   it('التجميع بالمراحل يحفظ ترتيب الخادم ورقم الفصل، وما لم يُصنَّف في «فصول أخرى»', () => {
@@ -49,7 +52,10 @@ describe('خريطة الوثيقة: كل فصل في مرحلة واحدة، و
     // طلب تعديل بفصول محددة: ما خارجه لا يُقترح ويُوسم مقفلًا
     expect(nextChapter([s[0], { ...s[1], outside: true }, { id: 'd', complete: false }]).id).toBe('d');
     expect(chapterTone({ ...s[2], outside: true })).toBe('locked');
-    expect(bookRef({ id: 'x', key: 'raid', title: 'سجل المخاطر' })).toMatchObject({ dimension: 'milestone', chapter_id: 'x', from: 'سجل المخاطر' });
+    const all = { milestone: 'beginner', impact: 'beginner', leadership: 'beginner' };
+    expect(bookRef({ id: 'x', key: 'raid', title: 'سجل المخاطر', dimension: 'milestone', level: 'beginner' }, all)).toMatchObject({ dimension: 'milestone', chapter_id: 'x', from: 'سجل المخاطر' });
+    // بلا مستويات لا إحالة: لا يُفتح باب لا يُعرف أن قسمه في كتاب المشارك
+    expect(bookRef({ id: 'x', key: 'raid', title: 'سجل المخاطر' })).toBeNull();
   });
 });
 
@@ -139,5 +145,43 @@ describe('إخراج الوثيقة الاحترافية', () => {
 describe('مرجع الخبير: مولَّد من المصدر الواحد ومطابق له', () => {
   it('الملف المودع هو ناتج التوليد نفسه (node scripts/content/anatomy-doc.mjs)', () => {
     expect(readFileSync(OUT, 'utf8')).toBe(render());
+  });
+});
+
+// حارس التركيبات الـ27 (تصور تنضيج الكتاب v3، المرحلة 1أ، اعتمده المالك 2026-12-11): مستوى المشارك يُحدَّد لكل إطار وحده،
+// والكتاب يُرشَّح بمستواه في إطار الباب ونطاقه. فلا إحالة تُعرض إلى قسم غائب عن نسخته، في أي تركيبة وأي نطاق
+describe('الإحالة إلى الكتاب في التركيبات الـ27 والنطاقات الثلاثة', () => {
+  const LV = ['beginner', 'intermediate', 'advanced'];
+  const DIMS = Object.fromEntries(EXAMPLES[0].sections.map((s) => [s.key, s.dimension]));
+  DIMS['portfolio-review'] ??= 'milestone';
+  const combos = LV.flatMap((m) => LV.flatMap((i) => LV.map((l) => ({ milestone: m, impact: i, leadership: l }))));
+  it('كل فصل في الخريطة يُعرف إطاره', () => {
+    for (const k of Object.keys(A.chapters)) expect(DIMS[k], k).toBeTruthy();
+  });
+  it('كل هوية مسماة لمستوى تظهر لذلك المستوى في كل تركيبة ونطاق، فلا تسقط إحالة إلى البديل خطأً ولا تُعرض إلى غائب', () => {
+    const lost = [];
+    for (const levels of combos) for (const scope of ['project', 'program', 'portfolio']) {
+      for (const [k, c] of Object.entries(A.chapters)) {
+        const lv = levels[DIMS[k]];
+        const id = c.handbook.levels[lv];
+        const r = chapterBook(k, lv, levels, scope);
+        if (id && !r) lost.push(`${k} · ${JSON.stringify(levels)} · ${scope} ← ${id}`);
+        if (!id) expect(r, k).toBeNull();
+        if (r) expect(r.section_id).toBe(id);
+      }
+      const mid = A.meaning.handbook.levels[levels.milestone];
+      if (mid) expect(meaningBook(levels, scope)?.section_id, 'meaning').toBe(mid);
+      else expect(meaningBook(levels, scope)).toBeNull();
+    }
+    expect(lost).toEqual([]);
+  });
+  it('لا تركيبة فيها إحالة إلى قسم غائب: كانت 25 من 27 قبل المرحلة 1أ', () => {
+    let broken = 0;
+    for (const levels of combos) for (const [k, c] of Object.entries(A.chapters)) {
+      const r = chapterBook(k, levels[DIMS[k]], levels, 'project');
+      const s = r && sectionById(r.section_id);
+      if (s && s.seen && !s.seen.includes(levels[s.dim])) broken += 1;
+    }
+    expect(broken).toBe(0);
   });
 });
