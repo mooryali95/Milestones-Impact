@@ -48,6 +48,13 @@ export function toolView(row, levels, scope) {
   };
 }
 
+/** فهرس الأدوات التي يراها المشارك، بلا متن: الهوية والعنوان والفصول التي تخدمها (زر الحقل في وثيقة المبادرة) */
+export function toolsIndexOf(rows, levels, scope) {
+  return [...latestPublished(rows).values()].filter((r) => toolVisibleTo(r, levels, scope))
+    .map((r) => ({ id: r.tool_id, title: String(r.meta?.title || ''), chapters: Array.isArray(r.meta?.chapters) ? r.meta.chapters : [] }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
 /** عدد الأدوات المنشورة: تفعيل العلم يُرفض ما دام صفرًا */
 export const publishedCount = (rows) => latestPublished(rows).size;
 export const TOOLS_NONE_PUBLISHED_AR = 'لا تُظهَر صفحات الأدوات قبل نشر أداة واحدة على الأقل بشروط النشر الثلاثة: مراجعة خبير غير الكاتب، ومطابقة المصادر، والمراجعة القانونية.';

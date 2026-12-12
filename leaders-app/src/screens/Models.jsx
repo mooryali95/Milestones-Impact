@@ -373,7 +373,8 @@ function ContextNote({ c }) {
 
 // دليل الحقل بمستوى المشارك (guide.js): المعنى سطر الإرشاد الوحيد تحت السؤال (guideLine)، والباقي طيّة واحدة «مثال وأخطاء شائعة»
 // مطوية حتى تُطلب: المثال المحلول أولًا، ثم «تجنّب»، ثم سؤال التحدي والسياق. والمتقدم يجد المثال فيها عند الطلب
-function FieldGuide({ g, f = null }) {
+// tool: صفحة الأداة التي تخدم الفصل (T3، Capstone.jsx chapterTool): سطر في آخر الدليل يفتحها على «كيف تبنيها»
+function FieldGuide({ g, f = null, tool = null }) {
   if (!g) return null;
   const hasEx = !!(g.volunteer || g.example);
   const title = hasEx ? 'مثال وأخطاء شائعة' : 'أخطاء شائعة';
@@ -385,6 +386,7 @@ function FieldGuide({ g, f = null }) {
       {g.mistake && <p className="mf-avoid"><b>تجنّب:</b> {g.mistake}</p>}
       {g.mode !== 'open' && g.challenge && <p className="mf-q"><b>{g.mode === 'expert' ? 'اختبر جوابك:' : 'ارفع جودته:'}</b> {g.challenge}</p>}
       <ContextNote c={g.context} />
+      {tool && <p className="mf-tool"><button type="button" className="link small" data-tool-open={tool.id} onClick={() => tool.open('how')}>التفصيل في الكتاب: {tool.title}</button></p>}
     </details>
   );
 }
@@ -753,7 +755,7 @@ export function ModelView({ id, name, onBack, onPoints, backLabel = 'مكتبة 
                 {!locked && m.key === DEV_PLAN_FIELD.chapter && f.key === DEV_PLAN_FIELD.field && d.dev_hint?.line_ar && <p className="alert info small" data-testid="dev-hint">{d.dev_hint.line_ar}</p>}
                 {/* موضوع مقترح يحمله العضو من منصة أخرى (eco-topic.js): فوق عنوان الميثاق وحده، والكتابة بضغطته */}
                 {!locked && m.key === 'initiative-charter' && f.key === 'title' && <EcoTopic current={answers[f.key]} onTake={(v) => set(f.key, v)} />}
-                {!locked && <FieldGuide f={f} g={g} />}
+                {!locked && <FieldGuide f={f} g={g} tool={chapter?.tool || null} />}
                 {/* داخل المبادرة وحدها (AssistantContext): المساعد نفسه بسياق اسم الحقل، والمسودة لا تُرسل */}
                 {!locked && <FieldAsk chapter={m.title_ar} field={f.label} compact={gv.askIcon} />}
                 <Field f={f} modelKey={m.key} level={m.level} id={single ? fid : undefined} labelId={`${fid}-l`} describedBy={desc}
