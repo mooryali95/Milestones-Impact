@@ -159,6 +159,8 @@ test('صفحة الأداة من دليل الحقل: تهبط على بندها
   await expect(page.locator('[data-seek="tool"]')).toContainText('أداة: سجل المخاطر');
   await expect(page.locator('[data-seek-mark]')).toBeAttached();
   expect(srv.calls.some((c) => c.action === 'tools.get' && c.tool_id === 'M-T-risks' && c.via === 'field')).toBe(true);
+  // حماية الكتاب نفسها: التحديد والطباعة ممنوعان على الصفحة (useBookProtection)
+  await expect(page.locator('body')).toHaveClass(/protected/);
   // لا نص للأداة في الصفحة: اللوحة وحدها
   await expect(page.getByText('خطوة تجريبية')).toHaveCount(0);
   await page.locator('[data-seek="tool"]').getByRole('button', { name: /عد إلى «سجل المخاطر/ }).click();

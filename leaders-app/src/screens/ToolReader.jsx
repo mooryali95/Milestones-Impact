@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { call } from '../api.js';
 import { BookSkeleton, ErrorBox } from '../ui.jsx';
 import { dimOf } from '../labels.js';
-import { loadLogo, PART, PART_EN, render, sectionTop } from './Handbook.jsx';
+import { loadLogo, PART, PART_EN, render, sectionTop, useBookProtection } from './Handbook.jsx';
 import { prepareToolMd } from '../tool-reader.js';
 
 export default function ToolReader({ me, target, onReturn = null, onBack = null }) {
@@ -26,7 +26,7 @@ export default function ToolReader({ me, target, onReturn = null, onBack = null 
       if (!live) return;
       if (!r.success) return setError(r.message || 'تعذّر فتح الأداة');
       setData({ tool: r.tool, watermark: r.watermark, ...prepareToolMd(r.tool.md) });
-    });
+    }).catch(() => { if (live) setError('تعذّر فتح الأداة. تحقق من الاتصال وحاول مرة أخرى.'); });
     return () => { live = false; };
   }, [target.tool_id]);
 
@@ -57,23 +57,8 @@ export default function ToolReader({ me, target, onReturn = null, onBack = null 
     return () => window.removeEventListener('resize', onResize);
   }, [paint]);
 
-  // الحجب كالكتاب: فقدان التركيز يغطي الصفحة، والقائمة السياقية لا تُفتح عليها
-  useEffect(() => {
-    const hide = () => setShield(true);
-    const show = () => setShield(false);
-    const onVis = () => (document.hidden ? hide() : show());
-    const block = (e) => { if (!e.target.closest?.('textarea, input')) e.preventDefault(); };
-    window.addEventListener('blur', hide);
-    window.addEventListener('focus', show);
-    document.addEventListener('visibilitychange', onVis);
-    document.addEventListener('contextmenu', block);
-    return () => {
-      window.removeEventListener('blur', hide);
-      window.removeEventListener('focus', show);
-      document.removeEventListener('visibilitychange', onVis);
-      document.removeEventListener('contextmenu', block);
-    };
-  }, []);
+  // حماية الكتاب نفسها (Handbook.jsx useBookProtection): الحجب، ومفاتيح التصوير والطباعة، والنسخ، وbody.protected
+  useBookProtection(setShield);
 
   return (
     <div className="book" data-tool-reader={target.tool_id}>
