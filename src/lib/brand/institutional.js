@@ -167,13 +167,12 @@ export const LEAN_STYLE = `<style>
 .in-lean-doc .in-sec { margin-top: 8mm; }
 .in-lean-doc .in-sec:first-child { margin-top: 0; }
 .in-lean-doc .in-open { margin-bottom: 4mm; padding-top: 3.5mm; padding-bottom: 3mm; }
-.in-lean-doc .in-lean { grid-template-columns: repeat(3, 1fr); grid-auto-flow: row dense; gap: 3mm; margin-bottom: 4mm; align-items: stretch; }
+.in-lean-doc .in-lean { grid-template-columns: repeat(4, 1fr); grid-auto-flow: row dense; gap: 3mm; margin-bottom: 4mm; align-items: stretch; }
 /* بطاقة المبادرة على الصفحة العرضية (مراجعة التصميم 2026-12-12): شبكة بثلاثة أعمدة متساوية الارتفاع، والمشكلة والهدف بعرض الصف */
 .in-lean-doc .in-lean > div { min-height: 0; padding: 3mm 3.5mm; align-self: stretch; }
-.in-lean-doc .in-lean > div.w2 { grid-column: 1 / -1; border-inline-start: 2pt solid var(--acc); background: #F7F8F6; }
-.in-lean-doc .in-lean > div:last-child:nth-child(3n+2) { grid-column: span 2; }
+.in-lean-doc .in-lean > div.w2 { grid-column: span 2; border-inline-start: 2pt solid var(--acc); background: #F7F8F6; }
 .in-lean-doc .cp-f { break-inside: avoid; }
-.in-lean-doc .in-lean p { line-height: 1.6; }
+.in-lean-doc .in-lean p { line-height: 1.5; font-size: ${TS.small}pt; }
 .in-lean-doc .in-lead { margin-bottom: 4mm; }
 .in-lean-doc .in-90 { margin-bottom: 4mm; }
 .in-lean-doc .in-dec .q { padding: 3mm 4mm; margin-bottom: 4mm; }
@@ -418,7 +417,8 @@ function institutionalBody(input, options, opt, send) {
       cell('المخاطر', risksOf(doc, 3).map((x) => x.title).join('\n'), true),
       cell('الراعي ومن يشغّل بعدها', [m.sponsor, val(doc, 'initiative-charter', 'operator')].filter(Boolean).join('\n')),
     ].join('');
-    add('Initiative card', form.name, `${doc.summary ? `<p class="in-lead">${esc(doc.summary)}</p>` : ''}<div class="in-lean">${card}</div>`);
+    // الخلاصة تكرر المشكلة غالبًا؛ تُعرض حين لا مشكلة مكتوبة فقط، فتبقى البطاقة صفحة واحدة
+    add('Initiative card', form.name, `${doc.summary && !has(val(doc, 'initiative-charter', 'problem')) ? `<p class="in-lead">${esc(doc.summary)}</p>` : ''}<div class="in-lean">${card}</div>`);
     const l = launchPlan(doc);
     const ms = val(doc, 'milestone-register', 'milestones') || [];
     add('First 90 days', 'خطة أول 90 يومًا', [
