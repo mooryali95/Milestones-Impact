@@ -608,7 +608,9 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
   'xp.f360-release': (e, b) => FB.advisorRelease(e, b),
   'xp.profile-save': (e, b) => E.portalProfileSave(e, b),
   'xp.switch': (e, b, sid, ctx) => switchTo(e.email, 'expert', b.to, { ip: ctx?.ip ?? null, ua: ctx?.ua ?? null }, sid),
-  'xp.reviews': (e) => V2.reviews(e),
+  'xp.reviews': (e, b) => V2.reviews(e, b),
+  // التسليم الواحد عند فتحه (تصور لوحة الخبير، المرحلة 3، البند 7): بوابات xp.reviews نفسها (الرحلة والموافقة)، وتفويض التقييم
+  'xp.review-item': (e, b) => V2.reviewItem(e, b),
   'xp.review': (e, b) => V2.review(e, b),
   // «قرأتها كلها» لمشارك واحد من مشاركي المستشار (advisor.ts reviewBulk)
   'xp.review-bulk': (e, b) => V2.reviewBulk(e, b),
@@ -688,7 +690,7 @@ const expert: Record<string, (e: any, b: Body, sessionId: string, ctx: any) => P
 // أفعال اللوحة التي لا تمس الرحلة: لعضو اللجنة بلا دور، ولكل خبير
 // أفعال تقرأ ولا تكتب ما يحسبه صندوق الخبير: لا تفرغ ذاكرته. ما عداها (وكل فعل جديد) يفرغها احتياطًا
 const QUEUE_READS = new Set(['xp.dashboard', 'xp.queue', 'xp.participants', 'xp.participant', 'xp.reviews', 'xp.peer-list', 'xp.sus-state', 'xp.f360', 'xp.workshops',
-  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.capstone-journey', 'xp.assessment-answers', 'xp.overview', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.panel-calls', 'xp.panel-items', 'xp.model-read']);
+  'xp.messages', 'xp.messages-unread', 'xp.book', 'xp.capstone-doc', 'xp.capstone-journey', 'xp.assessment-answers', 'xp.overview', 'xp.capstones', 'xp.capstones-export', 'xp.overview-reassign-options', 'xp.panel-calls', 'xp.panel-items', 'xp.model-read', 'xp.review-item']);
 export const isQueueRead = (action: string) => QUEUE_READS.has(action);
 const XP_NO_JOURNEY = new Set(['xp.dashboard', 'xp.consent', 'xp.messages', 'xp.messages-read', 'xp.messages-done', 'xp.messages-unread', 'xp.mail-prefs', 'xp.pledge', 'xp.book', 'xp.book-comment', 'xp.book-comment-delete', 'xp.profile-save', 'xp.logout', 'xp.switch', 'xp.sus-state', 'xp.sus-submit']);
 // صندوق الخبير من XP_NO_JOURNEY: لخبير الرحلة بعد موافقة D18 (requireConsent)، لأن رسائل عمله عن مشاركين بأسمائهم
@@ -720,6 +722,7 @@ const coordinator: Record<string, (c: any, b: Body, sessionId: string, ctx: any)
   'coord.cohort-export': (c, b) => CX.coordExport(c, b),
   // تنزيل بيانات المشاركين (تصور 2026-12-01): جهته وحدها، والمجموعات والحجب بصلاحياته وموافقة المشارك، وسطر participants_export
   'coord.participants-export': (c, b) => PX.coordParticipantsExport(c, b),
+  'coord.participant': (c, b) => C.participantDetail(c, b),
   // تصور الوثائق 2026-11-29: وثيقة مشارك من جهة المنسق بأي حالة للتصدير الجماعي (نسخة الإرسال المختومة)، ومفتاح الرؤية يحجبها
   'coord.doc-export': async (c, b) => { VS.requireVisible(await VS.visibilityOfOrg(c.organization_id), 'coord_initiatives'); return X.coordDocExport(c, b); },
   'coord.capstone': async (c, b) => { VS.requireVisible(await VS.visibilityOfOrg(c.organization_id), 'coord_initiatives'); return X.orgDoc(c.organization_id, b, c.permissions, c); },

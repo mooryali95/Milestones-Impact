@@ -1,5 +1,5 @@
 // قواعد العامل الخالصة (تُختبر بلا Chromium): ما يُسمح بطلبه أثناء الطباعة، وخيارات الطباعة، والأصول، ومفتاح السقف
-export const PDF_OPTIONS = Object.freeze({ format: 'A4', printBackground: true, preferCSSPageSize: true, displayHeaderFooter: false, tagged: true, outline: true });
+export const PDF_OPTIONS = Object.freeze({ width: '250mm', height: '200.5mm', printBackground: true, preferCSSPageSize: true, displayHeaderFooter: false, tagged: true, outline: true });
 
 /** أصول التطبيقات التي تطلب العامل (المرحلة 3ب): ALLOWED_ORIGINS بفواصل، ومعها APP_ORIGIN، بلا تكرار */
 export function appOrigins(env = {}) {

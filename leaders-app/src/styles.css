@@ -2909,3 +2909,7 @@ a.xpp-tile:focus-visible { outline: var(--xq-hair) solid var(--copper); outline-
   .topbar-end > .msgs-btn .msgs-label { display: inline; }
   .topbar-end > .xp-msgs-btn, .topbar-end .acct-btn { width: 100%; justify-content: flex-start; }
 }
+/* صفحة المشارك التفصيلية للمشرف (المرحلة 3 من صفحة الجهة) */
+.op-person { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: start; text-decoration: underline; text-underline-offset: 3px; }
+.op-person-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.op-person-stages summary { cursor: pointer; }

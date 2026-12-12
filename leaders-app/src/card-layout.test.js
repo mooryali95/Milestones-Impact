@@ -3,6 +3,7 @@
 // ولا فاصل صفحة لكل باب (لحالة العمل وحدها)، والاعتماد في صفحة مستقلة. عدد الصفحات الفعلي يفرضه e2e/initiative-pdf-reference.spec.js
 import { describe, expect, it } from 'vitest';
 import { institutionalReport, LEAN_STYLE } from '../../src/lib/brand/institutional.js';
+import { TYPE_SCALE } from '../../src/lib/brand/doc.js';
 import { EXAMPLES } from '../../supabase/content/initiative-guide/v1/examples.js';
 import { exampleDoc } from './guide.js';
 
@@ -35,13 +36,17 @@ describe('بطاقة المبادرة: تخطيط ضمن مداها', () => {
     for (const k of ['المشكلة أو الفرصة', 'الهدف', 'المخرجات', 'مؤشرات النجاح', 'المخاطر', 'المعالم']) expect(card.body).toContain(k);
   });
   it('التكثيف لا ينزل عن السلم الطباعي ولا يغير قواعد الكسر', () => {
-    // أرضية 10.5pt لما يلمسه التكثيف وحده (بيان القرار)؛ خلايا البطاقة تبقى على أحجامها الأساسية 9.5pt و8.5pt
-    expect(Math.min(...sizes(LEAN_STYLE))).toBeGreaterThanOrEqual(10.5);
-    expect(LEAN_STYLE).not.toMatch(/\.in-lean (p|span)\s*\{[^}]*font-size/);
+    // خلايا البطاقة على درجة «small» من السلم (9pt) في الشبكة العرضية، ولا شيء تحتها
+    expect(Math.min(...sizes(LEAN_STYLE))).toBeGreaterThanOrEqual(TYPE_SCALE.small);
+    for (const n of sizes(LEAN_STYLE)) expect(Object.values(TYPE_SCALE)).toContain(n);
     expect(LEAN_STYLE).not.toMatch(/(table|td|th)[^{]*\{[^}]*font-size/);
-    expect(LEAN_STYLE).not.toMatch(/dense/);
+    // لا فئة «dense» للتكثيف؛ الكلمة الوحيدة المقبولة قيمة الشبكة الأفقية بأربعة أعمدة (تصور مقاس التسليم)
+    expect(LEAN_STYLE).toContain('.in-lean-doc .in-lean { grid-template-columns: repeat(4, 1fr); grid-auto-flow: row dense;');
+    expect(LEAN_STYLE.replace('grid-auto-flow: row dense', '')).not.toMatch(/dense/);
     expect(LEAN_STYLE).toContain('.in-lean-doc .in-sec:first-child { margin-top: 0; }');
-    expect(LEAN_STYLE).not.toMatch(/break-(before|after|inside)/);
+    // الاستثناء الوحيد: كتلة الحقل (.cp-f، ومنها المعالم) لا تنقسم على صفحتين في المقاس الأفقي؛ ولا قاعدة كسر غيرها
+    expect(LEAN_STYLE).toContain('.in-lean-doc .cp-f { break-inside: avoid; }');
+    expect(LEAN_STYLE.replace('.in-lean-doc .cp-f { break-inside: avoid; }', '')).not.toMatch(/break-(before|after|inside)/);
     expect(LEAN_STYLE).not.toMatch(/font-weight:\s*[23]00/);
   });
 });

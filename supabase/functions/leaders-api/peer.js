@@ -10,6 +10,7 @@
 import { HALL_TEAMS, HALL_TEAM_AR } from './hall.js';
 import { finalEditors } from './final.js';
 import { delayOf } from './milestones.js';
+import { isGateModel } from './model-review.js';
 
 export const SUPERVISION_AR = {
   peers_expert: 'الأقران يجيبون ويؤكّد الخبير',
@@ -101,8 +102,9 @@ export function needsFor(src = {}) {
 // ── صندوق الخبير الموحد (المرحلة 2، expertQueue) ──
 // أنواع ما ينتظر الخبير، بترتيب عرضها: gate إجراء على تقدم المشارك (معلم منجز بلا معيار، جلسة بلا تقدير)، model تسليم
 // نموذج، capstone وثيقة المبادرة، final_vote التقييم الختامي، peer إجابة زميل، offer عرض خدمة بانتظار رده (ليس لمشارك بعينه)
-export const QUEUE_TYPES = ['capstone', 'gate', 'model', 'final_vote', 'peer', 'offer'];
-export const QUEUE_TYPE_AR = { gate: 'اعتماد وتقييم', model: 'تسليمات', capstone: 'وثيقة المبادرة', final_vote: 'التقييم الختامي', peer: 'إجابات الزملاء', offer: 'عروض خدمة' };
+// card بطاقة المبادرة: قرار يحبس المشارك حتى يُعتمد (تصور لوحة الخبير، المرحلة 3، البند 8)، لا «تسليم بانتظار تقييمك» كبقية النماذج
+export const QUEUE_TYPES = ['capstone', 'card', 'gate', 'model', 'final_vote', 'peer', 'offer'];
+export const QUEUE_TYPE_AR = { card: 'بطاقة المبادرة', gate: 'اعتماد وتقييم', model: 'تسليمات', capstone: 'وثيقة المبادرة', final_vote: 'التقييم الختامي', peer: 'إجابات الزملاء', offer: 'عروض خدمة' };
 
 /** بنود ما ينتظر الخبير في مشارك واحد، مطبوعة بنوعها. needsFor غلاف رقيق عليها، فالسطر والعدد من مصدر واحد
  * @param {{ submissions?: any[], milestones?: any[], final?: any, peerAnswers?: any[], sessions?: any[], capstone?: { status?: string | null } | null, viewer?: string | null }} [src] */
@@ -111,7 +113,12 @@ export function queueItemsFor({ submissions = [], milestones = [], final = null,
   // since: أقدم ما ينتظر في البند (ساعة تسليمه أو إنجازه)، منه عمر الانتظار في لوحة الفرز «ينتظرني»؛ null إن لم يُعرف
   const add = (x, dates) => out.push({ ...x, since: oldestAt(dates) });
   if (capstone?.status === 'submitted') add({ type: 'capstone', key: 'capstone', n: 1, gate: true, text: 'وثيقة المبادرة بانتظار مراجعتك: اعتمدها بالمعيار أو أعدها بملاحظة' }, [capstone.submitted_at]);
-  const subs = submissions.filter((s) => s.status === 'submitted');
+  // البطاقة (gate من isGateModel عند القراءة، أو مفتاح نموذجها) بند قرار مستقل، وما عداها تسليمات للقراءة
+  const pending = submissions.filter((s) => s.status === 'submitted');
+  const isCard = (s) => (s.gate != null ? !!s.gate : isGateModel(s.learning_models?.key));
+  const cards = pending.filter(isCard);
+  if (cards.length) add({ type: 'card', key: 'card', n: cards.length, gate: true, text: 'بطاقة المبادرة بانتظار اعتمادك' }, cards.map((s) => s.submitted_at));
+  const subs = pending.filter((s) => !isCard(s));
   if (subs.length) add({ type: 'model', key: 'submissions', n: subs.length, text: `${subs.length} تسليم بانتظار تقييمك` }, subs.map((s) => s.submitted_at));
   const unrated = milestones.filter((m) => m.done && !Object.keys(m.scores || {}).length);
   if (unrated.length) add({ type: 'gate', key: 'rubric', n: unrated.length, text: `${unrated.length} معلم منجز بلا تقييم بالمعيار` }, unrated.map((m) => m.done_at));

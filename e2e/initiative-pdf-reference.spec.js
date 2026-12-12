@@ -90,8 +90,8 @@ function inspect(buf) {
 // لقطة الصفحة الأولى كما في الملف: صورة الصفحة، وفوقها العلامة بقناعها وشفافيتها
 async function shot(browser, name, jpeg, mark) {
   mkdirSync(SHOTS, { recursive: true });
-  const p = await browser.newPage({ viewport: { width: 794, height: 1123 } });
-  await p.setContent('<body style="margin:0"><canvas id="c" width="794" height="1123"></canvas></body>');
+  const p = await browser.newPage({ viewport: { width: 945, height: 758 } });
+  await p.setContent('<body style="margin:0"><canvas id="c" width="945" height="758"></canvas></body>');
   await p.evaluate(async ({ jpeg, mark }) => {
     const load = (src) => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; });
     const c = document.getElementById('c'); const ctx = c.getContext('2d');
@@ -154,7 +154,8 @@ for (const form of ['card', 'charter', 'case']) {
       expect(r.pages, `صفحات ${form}/${state}`).toBeLessThanOrEqual(max);
       // صورة صفحة في كل صفحة، والعلامة في كل صفحة من الحية ولا في صفحة من المعتمدة
       expect(r.draws.every((n) => n.length >= 1)).toBe(true);
-      expect(r.marks).toEqual(Array(r.pages).fill(state === 'live'));
+      // قرار المالك 2026-12-12: لا علامة مائية في أي نسخة
+      expect(r.marks).toEqual(Array(r.pages).fill(false));
       // الترويسة والتذييل: «صفحة N من M» لكل صفحة، واسم الباب (أو ترويسة الحية) لكل صفحة بعد الغلاف، وكلها والخط العربي محمّل في مستند لوحتها
       const rec = await page.evaluate(() => window.__p30 || []);
       // إصلاح التداخل 2026-12-09: كل خط مستعمل في الوثيقة (ومنه النسخي MI Naskh) مضمَّن في الرسم، فلا يُرسم المتن بخط بديل أعرض مما قيس به
@@ -165,11 +166,12 @@ for (const form of ['card', 'charter', 'case']) {
       // تصور الفخامة: البديل المصور معلَّم «نسخة مصورة» بعد الترقيم (المرحلة 1، SCANNED_NOTE_AR)، والغلاف بلا تذييل يمتد إلى حافة الورقة
       // (المرحلة 5)، فالتذييل من الصفحة الثانية إلى الأخيرة
       const foot = rec.filter((x) => /^صفحة \d+ من \d+/.test(x.text));
-      expect(foot.map((x) => x.text)).toEqual(Array.from({ length: r.pages - 1 }, (_, i) => `صفحة ${i + 2} من ${r.pages} · ${SCANNED_NOTE_AR}`));
+      // الغلاف والغلاف الختامي (مقاس التسليم 2026-12-12) بلا تذييل، فالتذييل من الصفحة الثانية إلى ما قبل الأخيرة
+      expect(foot.map((x) => x.text)).toEqual(Array.from({ length: r.pages - 2 }, (_, i) => `صفحة ${i + 2} من ${r.pages} · ${SCANNED_NOTE_AR}`));
       const kufi = rec.filter((x) => x.kufi);
-      expect(kufi.length).toBeGreaterThanOrEqual((r.pages - 1) * 2 + (state === 'live' ? 1 : 0));
+      expect(kufi.length).toBeGreaterThanOrEqual((r.pages - 2) * 2);
       expect(kufi.filter((x) => !x.loaded).map((x) => x.text)).toEqual([]);
-      if (state === 'live') expect(rec.filter((x) => x.text === DOC_LIVE_HEAD_AR && x.kufi && x.loaded).length === r.pages - 1).toBe(true);
+      if (state === 'live') expect(rec.filter((x) => x.text === DOC_LIVE_HEAD_AR && x.kufi && x.loaded).length === r.pages - 2).toBe(true);
       await shot(browser, `${form}-${state}`, r.firstJpeg, r.mark);
     });
   }
@@ -206,14 +208,14 @@ for (const state of ['live', 'approved']) {
     await page.route('https://pdf.sunkvalue.com/pdf', async (r) => {
       const b = JSON.parse(r.request().postData() || '{}');
       sent.push(b);
-      const wp = await ctx.newPage({ viewport: { width: 794, height: 1123 } });
+      const wp = await ctx.newPage({ viewport: { width: 945, height: 758 } });
       await wp.route('**/*', (x) => (/^(data|about|blob):/.test(x.request().url()) ? x.continue() : (blocked.push(x.request().url()), x.abort())));
       await wp.setContent(b.html, { waitUntil: 'load' });
       await wp.evaluate(() => document.fonts.ready).catch(() => {});
       await wp.emulateMedia({ media: 'print' });
       mkdirSync(SHOTS, { recursive: true });
       await wp.screenshot({ path: `${SHOTS}/p30-server-case-${state}.png` });
-      const pdf = await wp.pdf({ format: 'A4', printBackground: true, preferCSSPageSize: true, tagged: true, outline: true });
+      const pdf = await wp.pdf({ width: '250mm', height: '200.5mm', printBackground: true, preferCSSPageSize: true, tagged: true, outline: true });
       await wp.close();
       await r.fulfill({ status: 200, contentType: 'application/pdf', body: pdf });
     });

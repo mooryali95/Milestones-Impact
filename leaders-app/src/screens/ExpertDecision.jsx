@@ -92,7 +92,7 @@ export default function ExpertDecision({ pid, onBack, onOpen, onFile }) {
   };
   useEffect(() => { load(); setTab('doc'); try { window.scrollTo(0, 0); } catch { /* بيئة بلا تمرير */ } }, [pid]);
   // القائمة نفسها التي في اللوحة (xp.reviews): ترتيبها وموضع هذه الوثيقة منها، وما يليها
-  useEffect(() => { let on = true; xpCall('xp.reviews').then((d) => { if (on && d?.success) setQueue((d.capstones || []).map((c) => ({ id: c.participant_id, name: c.participants?.full_name || '' }))); }, () => null); return () => { on = false; }; }, [pid]);
+  useEffect(() => { let on = true; xpCall('xp.reviews', { part: 'queue' }).then((d) => { if (on && d?.success) setQueue((d.capstones || []).map((c) => ({ id: c.participant_id, name: c.participants?.full_name || '' }))); }, () => null); return () => { on = false; }; }, [pid]);
   useEffect(() => {
     if (!r?.success || !r.doc) return undefined;
     let on = true;

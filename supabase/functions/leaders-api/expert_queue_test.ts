@@ -17,7 +17,7 @@ Deno.test('needsFor = queueItemsFor بلا النوع، والصندوق يجم�
   });
   assertEquals(q.total, 4);
   assertEquals(q.per.a, 3);
-  assertEquals(q.by_type, { capstone: 1, gate: 1, model: 1, final_vote: 0, peer: 0, offer: 1 });
+  assertEquals(q.by_type, { capstone: 1, card: 0, gate: 1, model: 1, final_vote: 0, peer: 0, offer: 1 });
   assertEquals(q.participants_waiting, 1);
   assertEquals(q.stuck.map((x: any) => [x.participant_id, x.days]), [['a', 9]]);
   assertEquals(q.items[0].type, 'capstone');
