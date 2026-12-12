@@ -25,8 +25,9 @@ describe('المصدّرات القديمة لا يغطيها التنزيل ا�
   it('خريطة الدفعة للخبير (CSV): أيام التأخر والدولة وجهة العمل', () => {
     expect(missing(CSV_HEAD_AR)).toEqual(expect.arrayContaining(['أيام التأخر', 'الدولة', 'جهة العمل']));
   });
-  it('تصدير لوحة الجهة: المسار وتاريخ التسجيل', () => {
-    const src = read('../../leaders-app/src/screens/OrgPortal.jsx');
-    for (const l of ['المسار', 'التسجيل']) { expect(src).toContain(`['${l}'`); expect(unified.has(l), l).toBe(false); }
+  // اكتملت التغطية فأُزيل (قرار المالك 2026-12-12): الموحد يحمل المسار وتاريخ التسجيل وتصفية الشاشة (only_ids)
+  it('تصدير لوحة الجهة أُحلّ: الموحد يحمل عمودَيه ولا مصدّر محلي', () => {
+    for (const l of ['المسار', 'تاريخ التسجيل']) expect(unified.has(l), l).toBe(true);
+    expect(read('../../leaders-app/src/screens/OrgPortal.jsx')).not.toContain('exportWorkbook');
   });
 });

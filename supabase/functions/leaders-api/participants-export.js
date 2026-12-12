@@ -11,7 +11,7 @@
 import { CARD_FILTER_AR, CARD_STATE_AR, DIMENSIONS, LEVEL_AR, PARTICIPANT_STATUS } from './labels.js';
 import { FINAL_DECISION_AR } from './final.js';
 import { orgShared } from './org-share.js';
-import { coordSeesAllStates } from './logic.js';
+import { coordSeesAllStates, trackKey } from './logic.js';
 
 export const WITHHELD = 'غير متاح';
 export const PEXPORT_MAX_IDS = 5000;
@@ -19,14 +19,14 @@ export const PEXPORT_FORMATS = ['xlsx', 'csv'];
 // الحضور والحالة تقرأ رحلة كل مشارك، والمبادرة تبني جاهزية ما قيد البناء (نحو عشرة استعلامات لكل واحد): سقف للنطاق وعدد القراءات المتوازية
 export const PEXPORT_STATUS_MAX = 400;
 export const PEXPORT_STATUS_CONCURRENCY = 16;
-export const statusOverMessage = () => `الحضور والحالة والمبادرة حدها ${PEXPORT_STATUS_MAX} مشارك في التنزيل الواحد، ضيّق النطاق أو أزل هذه المجموعة`;
+export const statusOverMessage = () => `الحضور والحالة والمبادرة حدها ${PEXPORT_STATUS_MAX} مشارك في الطلب الواحد، فيُنزَّل النطاق الأكبر على أجزاء`;
 
 // المجموعات بترتيب عرضها. sensitive: لا تُختار افتراضيًا وتنبيه عند اختيارها. optIn: لا تُختار افتراضيًا (قراءة أثقل) بلا تنبيه
 export const pickedByDefault = (g) => !g.sensitive && !g.optIn;
 export const PEXPORT_GROUPS = Object.freeze([
-  { key: 'identity', label: 'الهوية', hint: 'الاسم والمسمى والجهة والدفعة' },
+  { key: 'identity', label: 'الهوية', hint: 'الاسم والمسمى والجهة والدفعة وتاريخ التسجيل' },
   { key: 'contact', label: 'التواصل', hint: 'البريد والجوال', sensitive: true },
-  { key: 'levels', label: 'القياس لكل بُعد', hint: 'المستوى والدرجة ومعتمد أو مبدئي' },
+  { key: 'levels', label: 'القياس لكل بُعد', hint: 'المسار والمستوى والدرجة ومعتمد أو مبدئي' },
   { key: 'results', label: 'النتائج الكاملة', hint: 'القبلي والبعدي والنمو لكل بُعد' },
   { key: 'final', label: 'النتيجة النهائية', hint: 'الدرجة والقرار ودرجة الوثيقة' },
   { key: 'status', label: 'الحضور والحالة', hint: 'الحالة والمرحلة والإنجاز والحضور وآخر نشاط' },
@@ -110,8 +110,10 @@ export function exportColumns(groups, { levelOnly = false, activity = true } = {
   const has = (k) => groups.includes(k);
   const cols = [];
   const add = (group, key, label, width = 16) => cols.push({ key, label, group, width });
-  if (has('identity')) { add('identity', 'name', 'الاسم', 26); add('identity', 'title', 'المسمى', 22); add('identity', 'org', 'الجهة', 24); add('identity', 'cohort', 'الدفعة', 22); }
+  if (has('identity')) { add('identity', 'name', 'الاسم', 26); add('identity', 'title', 'المسمى', 22); add('identity', 'org', 'الجهة', 24); add('identity', 'cohort', 'الدفعة', 22); add('identity', 'joined', 'تاريخ التسجيل', 14); }
   if (has('contact')) { add('contact', 'email', 'البريد', 30); add('contact', 'phone', 'الجوال', 16); }
+  // المسار مشتق من المستويات (trackKey) فهو ببوابتها نفسها، باسم ملف التعريف الذي تراه الجهة (displayTitles)
+  if (has('levels')) add('levels', 'track', 'المسار', 28);
   if (has('levels')) for (const d of DIMENSIONS) {
     add('levels', `${d.key}_level`, `${d.title}: المستوى`, 18);
     // الدرجة مع النتائج الكاملة هي قبلي المقارنة نفسه، ووحدها آخر قياس قبلي (تُسمى كذلك لئلا يلتبس)
@@ -150,7 +152,8 @@ export function exportRows(data, columns, policy) {
     const att = data.attendance?.[p.id];
     const v = {
       name: p.full_name, title: p.job_title, org: p.organization_name, cohort: data.cohortOf?.[p.id] || null,
-      email: p.email, phone: p.phone,
+      email: p.email, phone: p.phone, joined: day(p.created_at),
+      track: hidden ? WITHHELD : trackTitleOf(lv, data.trackTitles),
       final_score: num(fin?.score), final_decision: fin?.decision ? FINAL_DECISION_AR[fin.decision] || fin.decision : null,
       final_status: fin?.status ? FINAL_STATUS_AR[fin.status] || fin.status : null, doc_score: num(data.capstones?.[p.id]?.score),
       status: PARTICIPANT_STATUS[p.status] || p.status || null, stage: j?.stage || null, progress: j?.progress ?? null,
@@ -177,6 +180,19 @@ export function exportRows(data, columns, policy) {
   });
 }
 
+/** عنوان المسار من مستويات المشارك: لا مسار بلا مستويات كاملة (trackKey) @param {any} lv @param {any} titles */
+function trackTitleOf(lv, titles) {
+  const key = trackKey(Object.fromEntries(Object.entries(lv || {}).map(([k, x]) => [k, x?.level])));
+  return key ? titles?.[key] || null : null;
+}
+
+/** «المعروضون على الشاشة»: معرّفات uuid وحدها بسقف، تضيّق النطاق المحصور ولا توسّعه، أو null @param {any} b */
+export const PEXPORT_ONLY_MAX = 5000;
+export function onlyIdsOf(b) {
+  if (!Array.isArray(b?.only_ids)) return null;
+  return new Set(b.only_ids.map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, PEXPORT_ONLY_MAX));
+}
+
 /** خلية نصية تبدأ بـ= + - @ أو مسافة جدولة أو رجوع سطر تُسبق بفاصلة عليا لئلا تُنفَّذ صيغةً في Excel (الأرقام كما هي) */
 export const cellSafe = (v) => (typeof v === 'string' && /^[=+\-@\t\r\n]/.test(v) ? `'${v}` : v);
 
@@ -200,6 +216,53 @@ export function readScope(b) {
   }
   if (s === 'all' || !s) return { scope: 'all' };
   return { scope: s, error: 'نطاق غير معروف' };
+}
+
+// ── التنزيل على أجزاء (تصور صفحة مشرف الجهة، المرحلة 1، قرار المالك 2026-12-12) ──
+// الحالة والمبادرة تقرأ رحلة كل مشارك فحدها PEXPORT_STATUS_MAX للطلب الواحد. النطاق الأكبر يُطلب أجزاءً بالنطاق نفسه (الجهة أو الدفعة)
+// ومعه chunk_ids من معرّفات المعاينة: الجزء يضيّق ما حصره الخادم بالصلاحية ولا يوسّعه، فتبقى منح المبادرة وهدف التدقيق كما في الطلب
+// الواحد، ويُسجَّل كل جزء برقمه، ثم يُجمع ملفًا واحدًا
+export const PEXPORT_CHUNK = PEXPORT_STATUS_MAX;
+/** @param {any[]} ids @param {number} [size] */
+export const exportChunks = (ids, size = PEXPORT_CHUNK) => {
+  const out = [];
+  for (let i = 0; i < (ids || []).length; i += size) out.push(ids.slice(i, i + size));
+  return out;
+};
+/** معرّفات الجزء من الجسم: نص uuid وحده، بحد الجزء، أو null بلا تضييق @param {any} b */
+export function chunkIdsOf(b) {
+  if (!Array.isArray(b?.chunk_ids)) return null;
+  return new Set(b.chunk_ids.map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, PEXPORT_CHUNK));
+}
+/** أجزاء ← نتيجة واحدة: الأعمدة والمجموعات وما حُجب من الجزء الأول، والصفوف بترتيبها. فشل أي جزء: فشل التنزيل كله
+ * @param {any[]} parts */
+export function mergeExportParts(parts) {
+  const bad = parts.find((r) => !r?.success);
+  if (bad) return bad || { success: false };
+  const [first] = parts;
+  return { ...first, rows: parts.flatMap((r) => r.rows || []) };
+}
+/** يطلب التنزيل كاملًا: طلب واحد حين يتسع، وأجزاء متتالية حين تقول المعاينة إنه فوق الحد. بلا معاينة بعد (لم تصل أو فشلت)
+ * يطلبها أولًا، فلا يُرسل طلب واحد يرفضه الخادم لحجمه
+ * @param {(b: any) => Promise<any>} call @param {any} body @param {{ ids?: string[]|null, over?: boolean } | null} preview @param {(i: number, n: number) => void} [onPart] */
+export async function fetchExport(call, body, preview, onPart = () => {}) {
+  let pre = preview;
+  if (!pre) {
+    const { format: _f, scope_name: _n, ...ask } = body;
+    pre = await call({ ...ask, preview: true });
+    if (!pre?.success) return pre || { success: false };
+  }
+  const ids = pre?.over && Array.isArray(pre.ids) ? pre.ids : null;
+  if (!ids) return call(body);
+  const chunks = exportChunks(ids);
+  const parts = [];
+  for (let i = 0; i < chunks.length; i++) {
+    onPart(i + 1, chunks.length);
+    const r = await call({ ...body, chunk_ids: chunks[i], part: `${i + 1}/${chunks.length}` });
+    parts.push(r);
+    if (!r?.success) break;
+  }
+  return mergeExportParts(parts);
 }
 
 export const exportFormatOf = (f) => (PEXPORT_FORMATS.includes(String(f)) ? String(f) : 'xlsx');
