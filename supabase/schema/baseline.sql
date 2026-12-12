@@ -5,7 +5,7 @@
 -- يبني قاعدة جديدة كاملة، ولا يغيّر القاعدة الحية (كل أمر مشروط). الترحيلات في
 -- supabase/migrations هي سجل التغييرات، وهذا الملف حالتها المجمّعة الآن.
 -- server/*.sql أرشيف تاريخي لا مصدر.
--- as-of migration: 20261212100000_leaders_fix_taklifa_typo
+-- as-of migration: 20261212150000_page_views_close_anon_insert
 
 -- كما في pg_dump: دوال SQL يشير بعضها إلى بعض، فلا يُتحقق من أجسامها لحظة الإنشاء
 set check_function_bodies = off;
@@ -8490,10 +8490,6 @@ do $$ begin
 exception when duplicate_object then null; end $$;
 
 do $$ begin
-  create policy "anon can insert page views" on public.page_views as PERMISSIVE for INSERT to anon with check (((char_length(site) <= 40) AND (char_length(path) <= 512) AND (COALESCE(char_length(title), 0) <= 300) AND (COALESCE(char_length(referrer), 0) <= 512) AND (char_length(visit_id) <= 64)));
-exception when duplicate_object then null; end $$;
-
-do $$ begin
   create policy planner_heartbeat_read on public.planner_heartbeat as PERMISSIVE for SELECT to anon, authenticated using (true);
 exception when duplicate_object then null; end $$;
 
@@ -9658,7 +9654,6 @@ grant select, insert, update, delete, truncate, references, trigger on table pub
 
 revoke all on table public.page_views from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table public.page_views to service_role;
-grant insert (site, path, title, referrer, visit_id, device, lang) on table public.page_views to anon;
 
 revoke all on table public.page_views_edge_budget from public, anon, authenticated, service_role;
 grant select, insert, update, delete, truncate, references, trigger on table public.page_views_edge_budget to service_role;
