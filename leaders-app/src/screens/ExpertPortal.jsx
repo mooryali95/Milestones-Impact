@@ -347,12 +347,13 @@ function ItemAnswers({ x, fields = undefined, cache }) {
     if (hit) { setR(hit); return undefined; }
     let on = true;
     setR(null);
-    readWithRetry(() => xpCall('xp.review-item', { id: x.id })).then((res) => { if (res?.success) cache?.current?.set(x.id, res); if (on) setR(res); });
+    readWithRetry(() => xpCall('xp.review-item', { id: x.id })).then((res) => { if (res?.success && res.item) cache?.current?.set(x.id, res); if (on) setR(res || {}); });
     return () => { on = false; };
   }, [x.id, n]);
   if (inline) return <Answers fields={fields ?? x.learning_models?.fields} answers={x.answers} />;
   if (!r) return <div aria-busy="true" data-testid="xp-item-loading"><span className="sr-only">{XP_QUEUE_AR.loading}</span><Skel h={12} /><Skel h={12} w="75%" style={{ marginTop: 6 }} /></div>;
-  if (!r.success) return <p className="small alert warn" role="alert">{r.message} <button type="button" className="link small" onClick={() => setN((k) => k + 1)}>{XP_QUEUE_AR.retry}</button></p>;
+  // رد بلا بند (أو مشوّه) خطأ قابل لإعادة المحاولة، لا انهيار للقسم كله
+  if (!r.success || !r.item) return <p className="small alert warn" role="alert">{r.message || XP_QUEUE_AR.itemFailed} <button type="button" className="link small" onClick={() => setN((k) => k + 1)}>{XP_QUEUE_AR.retry}</button></p>;
   return <Answers fields={r.item.fields} answers={r.item.answers} />;
 }
 

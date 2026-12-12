@@ -145,6 +145,8 @@ describe('العدّاد الصادق الواحد (البند 8)', () => {
 describe('قائمة خفيفة، و«قرأتها كلها» بمعرّفات المعروض', () => {
   it('الإجابات تُجلب عند الفتح (xp.review-item) وتُحفظ في ذاكرة القسم، والحمولة الأقدم تُعرض كما هي', () => {
     expect(src).toContain("xpCall('xp.review-item', { id: x.id })");
+    // رد بلا بند لا يُسقط القسم كله: يظهر خطأ قابل لإعادة المحاولة
+    expect(src).toContain('if (!r.success || !r.item) return');
     expect(src).toContain('const inline = x.answers !== undefined;');
     expect(src).toContain('<ItemAnswers x={x} cache={cache} />');
     expect(src).toContain('<ItemAnswers x={m.items[at]} fields={m.model?.fields} cache={answers} />');
