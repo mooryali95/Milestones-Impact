@@ -21,7 +21,7 @@ import PortalConsent, { RatersAwaiting } from '../PortalConsent.jsx';
 
 import { countAr, CONTACT_EMAIL, fmtNum, fmtPct, FULLY_COMPLETE_AR, FUNNEL, DIM_AR, expertRoleAr, INITIATIVE_STATS_AR, STAFF_MESSAGES_TEXT } from '../../../supabase/functions/leaders-api/labels.js';
 import { stageCountRows } from '../../../supabase/functions/leaders-api/capstone-stage.js';
-import { READY_AR } from '../../../supabase/functions/leaders-api/capstone-views.js';
+import { READY_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import { readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import MessageCenter from './MessageCenter.jsx';
 import ParticipantsDownload from '../ParticipantsDownload.jsx';
@@ -167,7 +167,11 @@ function Initiatives({ list, outcomes, perms = {} }) {
   const [msg, setMsg] = useState('');
   const [done, setDone] = useState('');
   const [busy, setBusy] = useState('');
+  const [late, setLate] = useState(false);
   if (!list.length) return null;
+  // عند من تقف المبادرة ومنذ متى (المرحلة 2 من صفحة الجهة): الطرف والأيام والمهلة من الخادم، بحساب قائمة الإدارة نفسه
+  const lateN = list.filter((x) => x.waiting?.over).length;
+  const rows = late && lateN ? list.filter((x) => x.waiting?.over) : list;
   const approved = list.filter((x) => x.status === 'approved');
   const cost = approved.reduce((a, x) => a + (x.cost || 0), 0);
   const open = async (x) => {
@@ -223,17 +227,20 @@ function Initiatives({ list, outcomes, perms = {} }) {
         </details>
       )}
       {(!perms.initiatives || !perms.export) && <p className="small muted op-grant">{!perms.export ? 'تحميل وثائق المبادرات يتيحه فريق البرنامج عند الحاجة.' : 'وثائق المبادرات قبل اعتمادها يتيحها فريق البرنامج عند الحاجة.'}</p>}
+      {lateN > 0 && <p className="small" data-testid="org-late"><span className="chip warn">{countAr(lateN, 'مبادرة متأخرة', 'مبادرتان متأخرتان', 'مبادرات متأخرة', 'مبادرة متأخرة')} عن مهلتها</span>{' '}
+        <label><input type="checkbox" checked={late} onChange={(e) => setLate(e.target.checked)} data-testid="org-late-only" /> المتأخرة وحدها</label></p>}
       {msg && <div className="alert err" role="alert" ref={(n) => n?.scrollIntoView?.({ block: 'nearest' })}>{msg}</div>}
       {done && <div className="alert ok">{done}</div>}
       {/* على الجوال بطاقة لكل مبادرة بنمط قائمة المشاركين نفسه (org-8): كان الجدول يُمرَّر أفقيًا وزر الوثيقة خارج الشاشة */}
       <div className="op-scroll"><table className="op-people">
         <caption className="sr-only">سجل مبادرات الجهة</caption>
-        <thead><tr><th scope="col">المبادرة</th><th scope="col">القائد</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col">التنفيذ</th><th scope="col">تحقق المنافع</th><th scope="col">التكلفة</th><th scope="col">الوثيقة</th></tr></thead>
-        <tbody>{list.map((x) => (
+        <thead><tr><th scope="col">المبادرة</th><th scope="col">القائد</th><th scope="col">النوع</th><th scope="col">الحالة</th><th scope="col">عند من</th><th scope="col">التنفيذ</th><th scope="col">تحقق المنافع</th><th scope="col">التكلفة</th><th scope="col">الوثيقة</th></tr></thead>
+        <tbody>{rows.map((x) => (
           <tr key={x.participant_id || x.initiative}>
             <td className="op-name"><b>{x.initiative}</b>{x.objective && <small className="muted" style={{ display: "block" }}>{x.objective}</small>}</td>
             <td data-label="القائد">{x.full_name || <span className="muted">·</span>}</td><td data-label="النوع">{SCOPE_AR[x.scope] || '·'}</td>
             <td data-label="الحالة">{x.stage ? <span className={`chip ${x.stage.tone}`} data-testid="org-stage">{x.stage.label}</span> : x.status_title}{x.stage?.appeal_label ? <> <span className="chip warn">{x.stage.appeal_label}</span></> : null}{x.fully_complete ? <> <span className="chip ok" data-testid="org-complete">{FULLY_COMPLETE_AR}</span></> : null}{readinessShown(x.status) && x.readiness != null ? ` · ${fmtPct(x.readiness)}` : ''}</td>
+            <td data-label="عند من" data-testid="org-waiting">{x.waiting ? <span className={x.waiting.over ? 'chip warn' : 'small'}>{waitingAr(x.waiting)}{x.waiting.over ? ' · متأخرة' : ''}</span> : <span className="muted">·</span>}</td>
             <td data-label="التنفيذ">{x.tracking ? <span className={`chip ${HEALTH_CHIP[x.tracking.health] || ''}`}>{x.tracking.health_title}</span> : '·'}</td>
             <td data-label="تحقق المنافع">{x.tracking ? pctOf(x.tracking.benefits.realization) : '·'}</td>
             <td data-label="التكلفة">{x.cost != null ? fmtNum(Math.round(x.cost)) : '·'}</td>

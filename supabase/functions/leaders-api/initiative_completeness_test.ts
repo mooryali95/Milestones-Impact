@@ -154,6 +154,25 @@ Deno.test('orgList: مرحلة سجل الجهة من initiativeStageKey كقا�
   } finally { X._completenessBuilder(null); }
 });
 
+Deno.test('orgList: عند من تقف المبادرة ومنذ متى، بحساب قائمة الإدارة نفسه (waitingFor وcardWaitingFor)', async () => {
+  const ago = (d: number) => new Date(Date.now() - d * 86400000).toISOString();
+  installFake({
+    participants: [{ id: 'w1', full_name: 'أ', organization_id: ORG, is_demo: false, is_test: false }, { id: 'w2', full_name: 'ب', organization_id: ORG, is_demo: false, is_test: false }, { id: 'w3', full_name: 'ج', organization_id: ORG, is_demo: false, is_test: false }],
+    capstones: [{ participant_id: 'w2', status: 'submitted', submitted_at: ago(30), readiness: 80, doc_options: {} }, { participant_id: 'w3', status: 'approved', readiness: 90, doc_options: {} }],
+    model_submissions: [{ ...charter('w1', 'submitted', 'بطاقة'), submitted_at: ago(20) }, charter('w2', 'reviewed', 'مقدّمة'), charter('w3', 'reviewed', 'معتمدة')],
+    tracking: [], capstone_updates: [], cohorts: [], cohort_members: [],
+  }, embed);
+  X._completenessBuilder(async () => ({ done: 6, total: 6, pct: 100, closing_left: 0 }));
+  try {
+    const list: any[] = await X.orgList(ORG);
+    const by = Object.fromEntries(list.map((x) => [x.participant_id, x]));
+    assertEquals([by.w1.waiting.party, by.w1.waiting.over], ['reviewer', true]);
+    assertEquals([by.w2.waiting.party, by.w2.waited_days, by.w2.waiting.over], ['reviewer', 30, true]);
+    assertEquals(by.w3.waiting, null);
+    assert(!('name' in by.w2.waiting), 'الطرف دون اسم المراجع');
+  } finally { X._completenessBuilder(null); }
+});
+
 Deno.test('إذن initiative_stats: مطفأ افتراضيًا، ومفعّل في قالب البرنامج، وغير المحفوظ لا يجعل الحساب مخصّصًا', () => {
   assertEquals(coordPermissions(null).initiative_stats, false);
   assertEquals(coordPermissions({ initiative_stats: 'yes' }).initiative_stats, false);
