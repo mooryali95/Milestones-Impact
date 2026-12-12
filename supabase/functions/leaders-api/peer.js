@@ -112,6 +112,8 @@ export function queueItemsFor({ submissions = [], milestones = [], final = null,
   const out = [];
   // since: أقدم ما ينتظر في البند (ساعة تسليمه أو إنجازه)، منه عمر الانتظار في لوحة الفرز «ينتظرني»؛ null إن لم يُعرف
   const add = (x, dates) => out.push({ ...x, since: oldestAt(dates) });
+  // تحديث وثيقة معتمدة أُرسل للقرار («اقترح تحديثًا»): القرار بالإبقاء أو القبول في شاشة الوثيقة
+  if (capstone?.status === 'approved' && capstone.pending_update?.sent_at) add({ type: 'capstone', key: 'core_update', n: 1, gate: true, text: 'تحديث وثيقة معتمدة بانتظار قرارك في ملفه' }, [capstone.pending_update.sent_at]);
   if (capstone?.status === 'submitted') add({ type: 'capstone', key: 'capstone', n: 1, gate: true, text: 'وثيقة المبادرة بانتظار مراجعتك: اعتمدها بالمعيار أو أعدها بملاحظة' }, [capstone.submitted_at]);
   // البطاقة (gate من isGateModel عند القراءة، أو مفتاح نموذجها) بند قرار مستقل، وما عداها تسليمات للقراءة
   const pending = submissions.filter((s) => s.status === 'submitted');

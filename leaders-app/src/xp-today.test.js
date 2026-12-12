@@ -188,3 +188,20 @@ describe('sessionsActionable وhallActive: يُفتح المقطع المطوي 
     expect(css).toMatch(/\.xpp-ref-body \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
   });
 });
+
+describe('تحديثات الوثائق المعتمدة في عدّاد «يومك» (المرحلة أ من إعادة الفتح)', () => {
+  const base = { success: true, advisor: true, items: [], capstones: [], gates_counted: 0, capstones_counted: 0, gates_late_counted: 0, capstones_late_counted: 0, read_counted: 0 };
+  it('تحديث مرسل وحده لا يُقال معه «أنجزت كل شيء»', () => {
+    const t = reviewTally({ ...base, core_updates_counted: 1, core_updates_late_counted: 0 }, { finals: false });
+    expect(t.decisions).toBe(1);
+    expect(todayLine(t).done).toBe(false);
+  });
+  it('المتأخر منها يدخل المتأخر، ولمن لا مشاركين له أيضًا', () => {
+    expect(reviewTally({ ...base, core_updates_counted: 2, core_updates_late_counted: 1 }, { finals: false }).late).toBe(1);
+    const t = reviewTally({ success: true, advisor: false, items: [], team_items: [], core_updates_counted: 1, core_updates_late_counted: 1 }, { finals: false });
+    expect(t.decisions).toBe(1);
+  });
+  it('حمولة أقدم بلا الحقل: كما كانت', () => {
+    expect(reviewTally(base, { finals: false }).decisions).toBe(0);
+  });
+});

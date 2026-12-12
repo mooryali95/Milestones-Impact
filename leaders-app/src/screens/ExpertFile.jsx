@@ -436,8 +436,10 @@ export default function ExpertFile({ id, onBack, onChanged }) {
         <p className="muted small">{[p.job_title, p.organization_name, d.cohort?.name ? cohortAr(d.cohort.name) : null].filter(Boolean).join(' · ')}</p>
         <span className="chip gold">نائب قائد فريق دفعته</span>
       </section>
+      {/* تحديث الوثيقة المعتمدة لمن يقرّرها بفريق الدفعة (المرحلة أ من إعادة الفتح): الخادم لا يرسل الحالة إلا له */}
+      {d.capstone?.status === 'approved' && <section className="card stack"><CoreUpdateReview pid={p.id} /></section>}
       {/* المحرَّر بحق الخادم can.final_edit وحده: بلا مفتاح adv_final_edit يصل الملخص فيُعرض للقراءة */}
-      <FinalEval pid={p.id} f={d.final} advisor={!!d.final_decider && !!d.can?.final_edit} reload={changed} />
+      {d.final_decider && <FinalEval pid={p.id} f={d.final} advisor={!!d.can?.final_edit} reload={changed} />}
     </div>
   );
   // المرحلة الحالية والرحلة كتلًا من الدالتين نفسيهما اللتين تقرأ منهما رحلة المشارك (currentStages وwithGroups)

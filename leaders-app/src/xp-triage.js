@@ -46,6 +46,8 @@ export function waitAgeAr(days) {
  *  فلا يُقال «قيّم» لما هو ملاحظة (تصور لوحة الخبير، المرحلة 1، العلة 9) */
 export function waitingAction(item) {
   if (item.type === 'offer') return { kind: 'anchor', anchor: 'xp-offers', label: 'ردّ' };
+  // تحديث وثيقة معتمدة (core_update): قراره في ملف المشارك (CoreUpdateReview)، لا في قسم «راجع» الذي لا يحمل إلا الوثائق المسلّمة
+  if (item.type === 'capstone' && item.key === 'core_update') return { kind: 'file', label: XP_QUEUE_AR.review };
   // card بطاقة المبادرة (المرحلة 3، البند 8): قرار في الطابور على صفها نفسه، كالوثيقة
   if (item.type === 'model' || item.type === 'capstone' || item.type === 'card') return { kind: 'anchor', anchor: 'xp-reviews', label: XP_QUEUE_AR.review, row: item.participant_id ? { pid: item.participant_id, type: item.type } : null };
   if (item.type === 'peer') return { kind: 'anchor', anchor: 'xp-peer', label: 'أكّد' };

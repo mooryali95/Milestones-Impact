@@ -47,3 +47,13 @@ describe('R5: التكليف الفردي في «تكليفاتي»', () => {
     expect(assignmentScopeAr(list.find((x) => x.cohort_id === 'c1'))).toBe('عضو فريق الدفعة');
   });
 });
+
+describe('تحديث الوثيقة المعتمدة في صندوق الخبير (المرحلة أ من طلبات إعادة الفتح)', () => {
+  it('المرسل للقرار بند قرار، وما لم يُرسل لا ينتظر الخبير', () => {
+    const sent = queueItemsFor({ capstone: { status: 'approved', pending_update: { sent_at: '2026-12-01T00:00:00Z' } } });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ type: 'capstone', key: 'core_update', gate: true, since: '2026-12-01T00:00:00Z' });
+    expect(queueItemsFor({ capstone: { status: 'approved', pending_update: { at: '2026-12-01T00:00:00Z' } } })).toEqual([]);
+    expect(queueItemsFor({ capstone: { status: 'approved', pending_update: null } })).toEqual([]);
+  });
+});
