@@ -22,6 +22,7 @@ import { useConsultSpot } from '../consult.js';
 import { COVER_CSS, coverHtml, readingBlocks as parse, writeBook } from '../../../src/lib/brand/book.js';
 
 import logoDark from '../milestone-impact.svg';
+import ToolReader from './ToolReader.jsx';
 
 // خط القراءة نسخي كتب، والعناوين أميري، واللاتيني Cormorant
 const FONT = '"Noto Naskh Arabic", "Amiri", "Noto Kufi Arabic", serif';
@@ -30,11 +31,11 @@ const KUFI = '"Noto Kufi Arabic", system-ui, sans-serif';
 const LATIN = '"Cormorant Garamond", Georgia, serif';
 const COLORS = { text: BRAND['ink-text'], muted: BRAND['muted-mid'], accent: BRAND.gold, gold: BRAND['gold-warm'], quote: BRAND.slate, rule: 'rgba(169,122,46,.35)', paper: BRAND.paper };
 const WORDS = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
-const PART_EN = { milestone: 'Part I · Milestone', impact: 'Part II · Impact', leadership: 'Part III · Leadership' };
+export const PART_EN = { milestone: 'Part I · Milestone', impact: 'Part II · Impact', leadership: 'Part III · Leadership' };
 
 // الشعار يُرسم على الصفحة، فيُحمَّل مرة واحدة
 let logoImg = null;
-const loadLogo = () => {
+export const loadLogo = () => {
   if (logoImg) return logoImg;
   logoImg = new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = logoDark; });
   return logoImg;
@@ -111,7 +112,8 @@ function ornament(ctx, cx, y, half) {
   ctx.restore();
 }
 
-function render(canvas, chapter, watermark, cssWidth, meta, logo) {
+// meta.kicker: سطر الإطار فوق العنوان لغير الأبواب (صفحة الأداة، ToolReader.jsx)، وإلا «الجزء · Chapter»
+export function render(canvas, chapter, watermark, cssWidth, meta, logo) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const narrow = cssWidth < 520;
   const pad = narrow ? 22 : 56;
@@ -162,7 +164,7 @@ function render(canvas, chapter, watermark, cssWidth, meta, logo) {
       ctx.font = `italic 500 ${narrow ? 15 : 17}px ${LATIN}`;
       ctx.fillStyle = COLORS.gold;
       ctx.direction = 'ltr';
-      ctx.fillText(`${meta.partEn}  ·  Chapter ${meta.word}`, right, y);
+      ctx.fillText(meta.kicker || `${meta.partEn}  ·  Chapter ${meta.word}`, right, y);
       ctx.direction = 'rtl';
     }
     y += 12;
@@ -284,7 +286,7 @@ export function sectionTop(heads, key) {
 }
 
 const COVER = 'cover';   // الغلاف أول صفحة في القارئ، ويُفتح أولًا لمن لم يقرأ بعد
-const PART = { milestone: 'الجزء الأول', impact: 'الجزء الثاني', leadership: 'الجزء الثالث' };
+export const PART = { milestone: 'الجزء الأول', impact: 'الجزء الثاني', leadership: 'الجزء الثالث' };
 const ROMAN = { milestone: 'I', impact: 'II', leadership: 'III' };
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -463,7 +465,55 @@ export function TermsBlock({ card, dimension }) {
   );
 }
 
-export default function Handbook({ me, lab, onLab, onBack, target = null, onReturn = null, onCapstone = null }) {
+// حماية الصفحة المرسومة، للكتاب ولصفحة الأداة (ToolReader.jsx) معًا: حجب عند فقدان التركيز ومفاتيح التصوير والطباعة والحفظ،
+// ومنع النسخ والسحب والقائمة السياقية، وbody.protected يمنع التحديد والطباعة (styles.css @media print)
+export function useBookProtection(setShield) {
+  useEffect(() => {
+    const hide = () => setShield(true);
+    const show = () => setShield(false);
+    const onVis = () => (document.hidden ? hide() : show());
+    const onKey = (e) => {
+      const k = e.key?.toLowerCase();
+      const combo = (e.ctrlKey || e.metaKey) && ['p', 's', 'c', 'a'].includes(k) && !e.target.closest?.('textarea, input');
+      const mac = e.metaKey && e.shiftKey && ['3', '4', '5', 's'].includes(k);
+      if (k === 'printscreen' || combo || mac) {
+        e.preventDefault();
+        hide();
+        try { navigator.clipboard?.writeText(''); } catch { /* */ }
+        setTimeout(show, 1500);
+      }
+    };
+    window.addEventListener('blur', hide);
+    window.addEventListener('focus', show);
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', onKey, true);
+    const block = (e) => { if (!e.target.closest?.('textarea, input')) e.preventDefault(); };
+    document.addEventListener('contextmenu', block);
+    document.addEventListener('dragstart', block);
+    document.addEventListener('copy', block);
+    document.body.classList.add('protected');
+    return () => {
+      window.removeEventListener('blur', hide);
+      window.removeEventListener('focus', show);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onKey, true);
+      document.removeEventListener('contextmenu', block);
+      document.removeEventListener('dragstart', block);
+      document.removeEventListener('copy', block);
+      document.body.classList.remove('protected');
+    };
+  }, [setShield]);
+}
+
+// صفحة أداة من الحقل (target.tool_id، تصور استقبال الأدوات v2، T3): تُرسم على اللوحة نفسها بعلامتها المائية في ToolReader،
+// والكتاب بفهرسه وقراءته المحتسبة لا يُحمَّل لها
+export default function Handbook(props) {
+  return props.target?.tool_id ? <ToolReader me={props.me} target={props.target} onReturn={props.onReturn} onBack={props.onBack} /> : <HandbookBook {...props} />;
+}
+
+function HandbookBook({ me, lab, onLab, onBack, target = null, onReturn = null, onCapstone = null }) {
   const [toc, setToc] = useState(null);
   // إحالة إلى نموذج بعينه (زر «افتح النموذج» في رحلتي): تبويب النماذج مفتوحًا عليه
   const modelKey = target?.model_key || null;
@@ -575,44 +625,7 @@ export default function Handbook({ me, lab, onLab, onBack, target = null, onRetu
     return () => window.removeEventListener('resize', onResize);
   }, [paint]);
 
-  // حجب عند فقدان التركيز ومفاتيح التصوير والطباعة والحفظ
-  useEffect(() => {
-    const hide = () => setShield(true);
-    const show = () => setShield(false);
-    const onVis = () => (document.hidden ? hide() : show());
-    const onKey = (e) => {
-      const k = e.key?.toLowerCase();
-      const combo = (e.ctrlKey || e.metaKey) && ['p', 's', 'c', 'a'].includes(k) && !e.target.closest?.('textarea, input');
-      const mac = e.metaKey && e.shiftKey && ['3', '4', '5', 's'].includes(k);
-      if (k === 'printscreen' || combo || mac) {
-        e.preventDefault();
-        hide();
-        try { navigator.clipboard?.writeText(''); } catch { /* */ }
-        setTimeout(show, 1500);
-      }
-    };
-    window.addEventListener('blur', hide);
-    window.addEventListener('focus', show);
-    document.addEventListener('visibilitychange', onVis);
-    window.addEventListener('keydown', onKey, true);
-    window.addEventListener('keyup', onKey, true);
-    const block = (e) => { if (!e.target.closest?.('textarea, input')) e.preventDefault(); };
-    document.addEventListener('contextmenu', block);
-    document.addEventListener('dragstart', block);
-    document.addEventListener('copy', block);
-    document.body.classList.add('protected');
-    return () => {
-      window.removeEventListener('blur', hide);
-      window.removeEventListener('focus', show);
-      document.removeEventListener('visibilitychange', onVis);
-      window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('keyup', onKey, true);
-      document.removeEventListener('contextmenu', block);
-      document.removeEventListener('dragstart', block);
-      document.removeEventListener('copy', block);
-      document.body.classList.remove('protected');
-    };
-  }, []);
+  useBookProtection(setShield);
 
   // «استشارة» (ConsultLauncher): الباب المفتوح سياق شريحة «عن:»، يراه المشارك في نص طلبه ويعدّله، ولا يُرسل منه شيء
   const spotCh = tab === 'read' ? data?.chapter : null;

@@ -45,6 +45,8 @@ const REFUSED = {
 const SOFT = {
   'f360.mine': { feature: 'f360', reply: () => ({ success: true, enabled: false, ready: true }) },
   'xp.f360': { feature: 'f360', reply: () => ({ success: true, approvals: [], reports: [] }) },
+  // فهرس صفحات الأدوات (T3): العلم المطفأ قائمة فارغة، فلا زر في الحقل
+  'tools.index': { feature: 'tools', reply: () => ({ success: true, tools: [] }) },
   'xp.hall': { feature: 'hall', reply: () => ({ success: true, session: null, topics: [], workshops: [], off: true }) },
 };
 export const FEATURE_ACTIONS = Object.fromEntries(Object.entries(REFUSED).flatMap(([f, list]) => list.map((a) => [a, f])));
