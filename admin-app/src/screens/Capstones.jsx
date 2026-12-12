@@ -10,12 +10,12 @@ import { copiedFromExamples } from '../../../supabase/functions/leaders-api/exam
 import { createPortal } from 'react-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DIM, L, date, dateOnly } from '../leaders.js';
-import { CHAPTER_STANDING_AR, docScaleAr, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
-import { CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, decidedByAr, DOC_QR_AR, DOC_TERMS_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN, SUBMISSION_STATUS_STAFF_AR } from '../../../supabase/functions/leaders-api/labels.js';
+import { CHAPTER_STANDING_AR, CHARTER_KEY, docScaleAr, PRIORITY_WEIGHT, SPONSOR_STATE_AR, STATUS_TITLES_ADMIN } from '../../../supabase/functions/leaders-api/capstone.js';
+import { CARD_FILTER_AR, CARD_STATE_AR, CAPSTONE_STATUS_TONE, CHAPTER_STANDING_TONE, DECIDER_AR, TERMS, decidedByAr, DOC_QR_AR, DOC_TERMS_AR, DOC_QR_EXPORT_AR, LEVEL_AR, NO_REVIEWER_VIEW, NO_TITLE, REVIEWER_STATE_AR, SPONSOR_STATE_TONE, SUBMISSION_STATUS, SUBMISSION_STATUS_ADMIN, SUBMISSION_STATUS_STAFF_AR } from '../../../supabase/functions/leaders-api/labels.js';
 import { ADMIN_QR_CHOICES, REASON_MAX } from '../../../supabase/functions/leaders-api/doc-options.js';
 import { CAP_PRESETS, CAP_VIEWS, DECIDED_AR, EXPIRED_PRESET, GROUP_AR, GROUP_KEYS, NO_REVIEWER_PRESET, OVER_SLA_AR, READY_AR, viewCounts, viewQuery, WAITED_AR, waitingAr } from '../../../supabase/functions/leaders-api/capstone-views.js';
 import StageBoard from './StageBoard.jsx';
-import { INITIATIVE_STAGE_LABEL, initiativeStageLabel } from '../../../supabase/functions/leaders-api/capstone-stage.js';
+import { CARD_STATE_KEYS, INITIATIVE_STAGE_LABEL, initiativeStageLabel, initiativeTracks } from '../../../supabase/functions/leaders-api/capstone-stage.js';
 import { docCompleteness, fullyComplete, readinessShown } from '../../../supabase/functions/leaders-api/doc-summary.js';
 // حالة الفصل في صفحة الوثيقة بصيغة الفريق المحايدة (المرحلة 4 من تقرير خبراء الوثيقة): لا «رحلتك» بلسان المشارك في شاشة
 // الإدارة. التقديم محتسب للقائد، والإعادة بفعل الفصل المذكر نفسه (يحتاج تعديلًا) لا اسم حالة الوثيقة المؤنث
@@ -837,7 +837,7 @@ function Detail({ id, canWrite, onBack, onPerson, ctxKey = null, onGo, onAnnounc
       {Array.isArray(d.path) && d.path.length > 0 && (
         <section className="la-card cps-path" aria-labelledby="cps-path-h">
           <h3 id="cps-path-h">مسار المبادرة</h3>
-          <InitiativeStepper path={d.path} />
+          <InitiativeStepper path={d.path} tracks={(() => { const cs = (d.sections || []).find((x) => x.key === CHARTER_KEY); return initiativeTracks({ card: cs ? { status: cs.status } : null, doc: c }); })()} />
           {d.approval && <p className="cps-approval" data-testid="cap-approval">{approvalLineAr(d.approval, d.approval.at ? date(d.approval.at) : '')}</p>}
         </section>
       )}
@@ -947,13 +947,17 @@ const CAP_COLS = [
   { key: 'ready', label: `${READINESS_AR} %`, width: 14, get: (x) => x.readiness }, { key: 'completeness', label: `${COMPLETENESS_AR} %`, width: 10, get: (x) => x.completeness?.pct ?? null },
   { key: 'score', label: 'المعيار', width: 10, get: (x) => x.score },
   { key: 'health', label: 'صحة التنفيذ', width: 16, get: (x) => x.tracking?.health_title }, { key: 'at', label: 'قُدّمت', width: 16, get: (x) => date(x.submitted_at) },
-  { key: 'stage', label: 'المرحلة', width: 22, get: (x) => initiativeStageLabel(x.initiative_stage, x.card_state) }, { key: 'waited', label: 'ينتظر (يوم)', width: 10, get: (x) => x.waited_days },
+  { key: 'stage', label: 'المرحلة', width: 22, get: (x) => initiativeStageLabel(x.initiative_stage, x.card_state) },
+  // حالة البطاقة لكل من له بطاقة في أي مرحلة (تصور البطاقة والوثيقة، المرحلة 3)
+  { key: 'card', label: CARD_FILTER_AR.column, width: 16, get: (x) => CARD_STATE_AR[x.card_state] || '' }, { key: 'waited', label: 'ينتظر (يوم)', width: 10, get: (x) => x.waited_days },
   { key: 'waiting', label: 'ينتظر', width: 22, get: (x) => (x.waiting ? `${waitingAr(x.waiting)}${x.waiting.over ? ` (${OVER_SLA_AR})` : ''}` : '') },
   { key: 'decider', label: 'قرره', width: 24, get: (x) => deciderAr(x) },
   // البريد من تنزيل الخادم للإدارة الكاتبة وحدها (contactFor)، ولا يُختار افتراضيًا
   { key: 'email', label: 'البريد', width: 26, get: (x) => x.email, contact: true, sensitive: true },
 ];
 // أعمدة الجدول المعروض (المرحلة 17): fold للأعمدة التي تُطوى إن خلت، وget لفحص الخلو
+// حالة البطاقة تبقى ظاهرة بعد بدء الوثيقة (المرحلة 3): في «الفصول» حيث تُلتبس «مسودة» الوثيقة بالبطاقة، وفيما بعدها ما لم تُعتمد
+export const cardLineShown = (x) => !!CARD_STATE_AR[x?.card_state] && !['not_started', 'card'].includes(x.initiative_stage) && (x.initiative_stage === 'chapters' || x.card_state !== 'approved');
 const CAP_TABLE = [
   { key: 'name', label: 'المبادرة', sort: true, cell: (x) => <span className="la-link">{x.initiative || <Untitled name={x.full_name} />}</span> },
   { key: 'lead', label: 'القائد', sort: true, ssort: 'name', cell: (x) => x.full_name },
@@ -961,6 +965,7 @@ const CAP_TABLE = [
   { key: 'scope', label: 'النوع', sort: true, fold: true, get: (x) => SCOPE[x.scope], cell: (x) => SCOPE[x.scope] || <Missing reason={CAP_MISSING.scope} /> },
   { key: 'status', label: 'الحالة', sort: true, cell: (x) => (<>
     {['not_started', 'card'].includes(x.initiative_stage) ? <span className="la-muted" data-stage={x.initiative_stage} data-card={x.card_state || undefined}>{initiativeStageLabel(x.initiative_stage, x.card_state)}</span> : <CapChip status={x.status} />}
+    {cardLineShown(x) && <small className="la-muted" data-testid="cap-row-card" data-card={x.card_state}> {TERMS.card}: {CARD_STATE_AR[x.card_state]}</small>}
     {x.status === 'approved' && x.fully_complete && <> <span className="la-chip ok" data-testid="cap-row-complete">{FULLY_COMPLETE_AR}</span></>}
     {x.sponsor_state && x.status === 'accepted' ? (x.sponsor_state === 'expired' ? <> <SponsorChip state={x.sponsor_state} /></> : <small className="la-muted"> {SPONSOR[x.sponsor_state]}</small>) : null}
     {x.tracking && <> <HealthChip t={x.tracking} /></>}
@@ -1115,7 +1120,7 @@ export function CapTruncated({ cap, total }) {
 // (viewQuery)، فتبقى الروابط والعروض المحفوظة القديمة صالحة. الجاهزية فلترًا وترتيبًا (المرحلة 1ب) تظهر حين يقول الخادم
 // ready_enabled (بعد التعبئة الأولى)، وقبلها يتجاهلها الخادم ولو وصلت في الرابط
 export const CAP_PER = 50;
-const CAP_KEYS = ['q', 'view', 'org', 'scope', 'cohort', 'reviewer', 'ready', 'waited', 'decided', 'sort', 'group', 'page'];
+const CAP_KEYS = ['q', 'view', 'card', 'org', 'scope', 'cohort', 'reviewer', 'ready', 'waited', 'decided', 'sort', 'group', 'page'];
 /** حالة الشاشة ← جسم admin.capstones. q بعد التأخير (debounced) */
 // مفاتيح الترتيب التي يعرفها الخادم؛ الروابط القديمة تحمل مفاتيح المتصفح (lead) فتُترجم، وما لا يعرفه الخادم يُسقط
 const SERVER_SORTS = new Set(['name', 'at', 'score', 'waited', 'ready']);
@@ -1127,7 +1132,7 @@ export function serverSort(v) {
 }
 export function capQuery(f, q = f.q) {
   const body = { ...viewQuery(f.view), page: Math.max(1, Number(f.page) || 1), per: CAP_PER };
-  for (const k of ['org', 'scope', 'cohort', 'reviewer', 'ready', 'waited', 'decided']) if (f[k]) body[k] = f[k];
+  for (const k of ['card', 'org', 'scope', 'cohort', 'reviewer', 'ready', 'waited', 'decided']) if (f[k]) body[k] = f[k];
   if (GROUP_KEYS.includes(f.group)) body.group = f.group;
   const sort = serverSort(f.sort);
   if (sort) body.sort = sort;
@@ -1218,6 +1223,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   }, [body]);
   const facets = list?.facets || {};
   const fields = useMemo(() => (server ? [
+    { key: 'card', label: CARD_FILTER_AR.field, aria: CARD_FILTER_AR.aria, options: CARD_STATE_KEYS.map((k) => [k, CARD_STATE_AR[k]]) },
     { key: 'org', label: 'الجهات', options: (facets.orgs || []).map((o) => [o.id, o.name || o.id]) },
     { key: 'scope', label: 'الأنواع', options: Object.entries(SCOPE) },
     { key: 'cohort', label: 'الدفعات', aria: 'الدفعة', options: (facets.cohorts || []).map((o) => [o.id, o.name || o.id]) },
@@ -1269,7 +1275,7 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
   return (
     <CapWriteCtx.Provider value={!!canWrite}><section className="la-card">
       <h3>وثائق المبادرات</h3>
-      <p className="la-muted">فصول كل وثيقة نماذج تعليمية يقرؤها المستشار ويكتب ملاحظاته عليها في «كتاب القائد». هنا قرار الوثيقة كاملة: إعادة للتحسين مرة، أو قبول بالمعيار فتُعتمد.</p>
+      <p className="la-muted">{TERMS.card} لاختيار المبادرة ويعتمدها {TERMS.advisor}، و{TERMS.capstone} لبنائها: فصول يقرؤها {TERMS.advisor} ويكتب ملاحظاته عليها. هنا قرار الوثيقة كاملة: إعادة للتحسين مرة، أو قبول بالمعيار فتُعتمد.</p>
       {canWrite && list?.success && <ApprovePending onDone={load} />}
       {list?.success && list.truncated && <CapTruncated cap={list.cap} total={list.total} />}
       {list?.success && <FilterBar scope="capstones" state={f} set={setF} clear={clearF} replace={replaceF} fields={fields} presets={presets} counts={counts} collapseZero auto={picked}
@@ -1277,7 +1283,8 @@ export default function Capstones({ canWrite, capId, onOpen, onPerson }) {
         actions={<><ExportButton scope="capstones" meta={{ kind: 'CAP', title: 'وثائق المبادرات', sheet: 'المبادرات', file: 'Capstones' }} columns={CAP_COLS} contact={canWrite} all={server ? rows : all} filtered={rows} noun="وثيقة" allLabel={server ? 'هذه الصفحة' : undefined}
           label={server ? 'تصدير هذه الصفحة' : 'تصدير Excel'} fetchAll={server ? fetchAll : null} fetchAllN={server ? total : 0} selected={selectedRows} selectedAll={server && sel.all} />
           {server && <DocsBundleButton filters={bulkFilters} selectedIds={sel.all ? [] : sel.ids} selectedAll={sel.all} total={total} canWrite={canWrite} />}</>} />}
-      {server && <StageBoard stages={list.counts.stages} cards={list.counts.cards} current={viewQuery(f.view).stage} onPick={(k) => setF({ view: k })} />}
+      {server && <StageBoard stages={list.counts.stages} cards={list.counts.cards} current={viewQuery(f.view).stage} card={f.card || ''}
+        onPick={(k) => setF(k === 'card' || viewQuery(f.view).stage === 'card' ? { view: k, card: '' } : { view: k })} onPickCard={(c) => setF({ view: 'card', card: c })} />}
       {server && (
         <label className="la-row cps-group-pick">تجميع حسب{' '}
           <select value={GROUP_KEYS.includes(f.group) ? f.group : ''} onChange={(e) => setF({ group: e.target.value })} data-testid="cap-group">

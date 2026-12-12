@@ -12,7 +12,7 @@ import { participant as adminParticipant, answersReview } from './admin.ts';
 import type { Actor } from './admin.ts';
 import { advisorCohorts, myParticipantIds, teamScope } from './advisor.ts';
 import * as F from './final.ts';
-import { annexesFor, assessBaseline, cardNoteFor, changeRequestPanel, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRoundFor, reviewRubricFor, selfAssessmentFor, sponsorEndorseFor, versionDocFor } from './capstone.ts';
+import { annexesFor, assessBaseline, cardNoteFor, cardStatusFor, changeRequestPanel, changesFor, compareFor, coreUpdateFor, docJourneyFor, expertDoc, reviewRoundFor, reviewRubricFor, selfAssessmentFor, sponsorEndorseFor, versionDocFor } from './capstone.ts';
 import { docTicket } from './pdf-ticket.ts';
 import * as H from './hall.ts';
 import { capstoneSettingsOf, participantMilestone } from './programs.ts';
@@ -450,7 +450,9 @@ export async function participant(e: any, b: Body) {
   const commitments = f?.success && scope.advisor.has(id) ? await CM.forCoach(id) : null;
   // وفقرات تقدير المدير بنصها للمستشار وحده (القرار 4): المشارك يرى المتوسط، والجهة المؤشر المجمع
   const manager_rating = f?.success && scope.advisor.has(id) ? await managerItemsFor(id).catch(() => null) : null;
-  return f?.success ? { ...f, mentor: scope.assigned.get(id) === 'mentor', commitments, manager_rating } : f;
+  // حالة بطاقة المبادرة في «أين هو» للمستشار وحده، مراجعها (تصور البطاقة والوثيقة، المرحلة 4). تعذّرها لا يحجب الملف
+  const card = f?.success && scope.advisor.has(id) ? await cardStatusFor(id).catch(() => null) : null;
+  return f?.success ? { ...f, mentor: scope.assigned.get(id) === 'mentor', commitments, manager_rating, ...(card ? { card } : {}) } : f;
 }
 
 // دور الخبير مع المشارك (فرق الخبراء، المرحلة 1): يُحسب مرة لكل طلب بالمحلّل الواحد (initiativeRoleOf)، ومنه sees وdecides.
@@ -495,6 +497,8 @@ export async function capstoneDoc(e: any, b: Body) {
   // البطاقة مسلَّمة لم تُراجَع والوثيقة عنده (دفعة with_document): السطر نفسه الذي تقرؤه الإدارة (cardPendingNote)، للمقرِّر
   // وحده لأنه من يقرر. بلاه كان المستشار يقبل وثيقة لم يراجع أحد اختيار مبادرتها ولا يُقال له
   const cardNote = decides ? await cardNoteFor(pid, doc?.meta?.status).catch(() => null) : null;
+  // «بطاقة المبادرة معتمدة في (التاريخ) من (الصفة)» (تصور البطاقة والوثيقة، المرحلة 4) لمن يقرأ الوثيقة، من خطوة البطاقة في capstonePath
+  const cardApproval = await cardStatusFor(pid).then((x) => (x?.state === 'approved' ? x : null), () => null);
   // معيار البرنامج أو الدفعة (المرحلة هـ) حين تنتظر الوثيقة القرار، فيقيّم المقرِّر ويطّلع الفريق بما أُعلن للمشارك
   const rubric = sees && doc?.meta?.status === 'submitted' ? await reviewRubricFor(pid).catch(() => null) : null;
   // طلب التعديل (الوثيقة الحية، المرحلة الثانية) للمقرِّر: القرار الثالث إن فعّله البرنامج، والطلب المفتوح على المعادة
@@ -509,7 +513,7 @@ export async function capstoneDoc(e: any, b: Body) {
   const self = decides && doc?.meta?.status === 'submitted' ? await selfAssessmentFor(pid).catch(() => null) : null;
   // دوره وهل يقرّر: الواجهة تخفي أزرار القرار لمن لا يقرّر، والخادم هو المرجع (decisionGate)
   const team = t.role ? { my_role: t.role, can_decide: decides, ...(decides ? {} : { reason: (await import('./advisor.ts')).notDeciderAr((t as any).x) }) } : {};
-  return { success: true, doc, ...team, ...(endorse ? { sponsor_endorsement: true } : {}), ...(round ? { round } : {}), ...(self ? { self_scores: self } : {}), pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(ai ? { ai } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}) };
+  return { success: true, doc, ...team, ...(endorse ? { sponsor_endorsement: true } : {}), ...(round ? { round } : {}), ...(self ? { self_scores: self } : {}), pdf: await docTicket(`expert-${e.id}`, doc), ...(rubric ? { rubric } : {}), ...(ai ? { ai } : {}), ...(changeRequest ? { change_request: changeRequest } : {}), ...(changes ? { changes } : {}), ...(annexes ? { annexes } : {}), ...(coreUpdate ? { core_update: coreUpdate } : {}), ...(cardNote ? { card_note: cardNote } : {}), ...(cardApproval ? { card_approval: cardApproval } : {}) };
 }
 
 // ── مسيرة الوثيقة من البوابة (الوثيقة الحية، المرحلة الأولى) ──

@@ -561,7 +561,7 @@ function AdvisorReviews({ initial, rev = 0, onChanged, onDecide = null, onFile =
         <span className="sh-avatar" aria-hidden="true">{initialsOf(r.name)}</span>
         <span className="xpp-qmain"><b className="xpp-qname"><bdi>{r.name}</bdi></b>
           <span className="xpp-qsub">{[r.org, `${XP_QUEUE_AR.submitted} ${fmt(r.at)}`, r.revisions ? XP_QUEUE_AR.revised(r.revisions) : null].filter(Boolean).join(' · ')}</span></span>
-        <span className="xpp-qmeta"><span className="chip xpp-kind">{XP_QUEUE_AR.kind[r.kind]}</span><span className={`chip xpp-age ${r.age.tone}`}>{r.age.text}</span><RefBadge x={r} /></span>
+        <span className="xpp-qmeta"><span className={`chip xpp-kind k-${r.kind}`} data-kind={r.kind} title={`${XP_QUEUE_AR.kindLong[r.kind]}: ${XP_QUEUE_AR.kindHint[r.kind]}`}>{XP_QUEUE_AR.kind[r.kind]}</span><span className={`chip xpp-age ${r.age.tone}`}>{r.age.text}</span><RefBadge x={r} /></span>
         <span className="xpp-qact">
           {!capOpen && <button type="button" className="btn gold sm" data-testid={r.kind === 'doc' && onDecide ? 'xp-open-decide' : 'xp-q-review'} onClick={act}>{XP_QUEUE_AR.review}</button>}
           {/* الوثيقة: صفحة القرار (المرحلة 3) هي الفعل الأساسي، والنافذة والقرار السريع في «⋯» */}

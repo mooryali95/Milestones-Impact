@@ -9,7 +9,7 @@ import { MEANING, chapterInfo } from '../../../supabase/content/initiative-guide
 import { CHAPTER_STATUS_AR, SUBMISSION_STATUS } from '../../../supabase/functions/leaders-api/labels.js';
 import { CHECK_CHAPTERS } from '../../../supabase/functions/leaders-api/stuck.js';
 import { CHANGE_REQUEST_AR, SUMMARY_CHAPTER } from '../../../supabase/functions/leaders-api/capstone-change-request.js';
-import { cardPasses, dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
+import { CHARTER_KEY, cardPasses, dateAr } from '../../../supabase/functions/leaders-api/capstone.js';
 import { isClosingSection, isRequiredChapter } from '../../../supabase/functions/leaders-api/chapter-state.js';
 import { chapterPosition, chapterStateAr, continueAr, docProgress, positionAr, progressAr } from '../../../supabase/functions/leaders-api/doc-summary.js';
 import { DOC_TERMS_AR } from '../../../supabase/functions/leaders-api/labels.js';
@@ -141,7 +141,8 @@ export function Spine({ sections, checks = [], card = null, status = 'draft', sp
                   data-chapter={x.key} data-state={cs}>
                   <i className="sp-dot" aria-hidden="true" />
                   <span className="sp-t">{x.n}. {x.title}</span>
-                  <small className="sp-st">{x.outside ? CHANGE_REQUEST_AR.locked : x.deferred ? `مقفل: ${x.deferred_ar}${x.opens_at ? ` (${dateAr(x.opens_at)})` : ''}` : x.optional && cs !== 'done' ? 'اختياري' : chapterStateAr(x, STATE_AR)}{!expert && readByExpert(x) ? ` · ${DOC_TERMS_AR.readByAdvisor}` : ''}</small>
+                  {/* فصل البطاقة يُعتمد ولا «يُقرأ»: اعتماده في محطة «اعتماد البطاقة» تحته، فلا «قرأه مستشارك» عليه */}
+                  <small className="sp-st">{x.outside ? CHANGE_REQUEST_AR.locked : x.deferred ? `مقفل: ${x.deferred_ar}${x.opens_at ? ` (${dateAr(x.opens_at)})` : ''}` : x.optional && cs !== 'done' ? 'اختياري' : chapterStateAr(x, STATE_AR)}{!expert && x.key !== CHARTER_KEY && readByExpert(x) ? ` · ${DOC_TERMS_AR.readByAdvisor}` : ''}</small>
                   {isNew && <span className="chip gold sp-new">{expert ? 'جديد' : 'جديد في مستواك'}</span>}
                   {/* ملاحظة للتحسين لا خطأ: نص ظاهر بلون التنبيه، وعناوينها في اسم الزر نفسه لا في title وحده */}
                   {warn.length > 0 && <span className="chip warn sp-check">{warn.length === 1 ? 'ملاحظة للتحسين' : `${warn.length} ملاحظات`}<span className="sr-only">: {warn.map((w) => w.title).join('، ')}</span></span>}
@@ -152,7 +153,7 @@ export function Spine({ sections, checks = [], card = null, status = 'draft', sp
         </ol>
       </li>,
     );
-    if (u.items.some((x) => x.key === 'initiative-charter') && gates.card) rows.push(<Gate key="g-card" k="card" st={gates.card} />);
+    if (u.items.some((x) => x.key === CHARTER_KEY) && gates.card) rows.push(<Gate key="g-card" k="card" st={gates.card} />);
   });
   // الملخص التنفيذي فصلًا أخيرًا قبل بوابة التقديم (المرحلة 2): بالحفظ التلقائي نفسه، ولا يدخل عدّ الفصول الأساسية
   if (summary) {

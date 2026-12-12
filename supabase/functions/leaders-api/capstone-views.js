@@ -4,22 +4,27 @@
 // بعدان للتصفية (تصور صفحة المبادرات، المرحلة 1أ): stage مفتاح واحد من مراحل المبادرة (capstone-stage.js)، وflag أعلام
 // متداخلة ليست مراحل. قيم status وview القديمة تُترجم إليهما، فيبقى كل رابط محفوظ صالحًا
 import { CARD_STATE_KEYS, INITIATIVE_STAGE_KEYS, INITIATIVE_STAGE_LABEL } from './capstone-stage.js';
-import { countAr, NO_REVIEWER_VIEW, REVIEWER_STATE_AR } from './labels.js';
+import { CARD_FILTER_AR, countAr, NO_REVIEWER_VIEW, REVIEWER_STATE_AR } from './labels.js';
 import { capstoneConfig, STATUS_TITLES_ADMIN } from './capstone.js';
 import { PANEL_ITEM_STATES } from './panel-admin.js';
 
 export const SPONSOR_EXPIRED_AR = 'انتهت مهلة الراعي';
 export const OVER_SLA_AR = 'تجاوز المهلة';
 /** الأعلام: كل علم شرط على الصف المحسوب، وقد يجتمع علمان في صف، فلا تُجمع عداداتها */
+/** «بطاقة معتمدة ولم تُقدَّم الوثيقة» (تصور البطاقة والوثيقة، المرحلة 3): card_state محسوبة لكل صف له بطاقة، والمرحلة قبل التقديم */
+export const CARD_READY_VIEW = 'card_ready';
+// «الفصول» تضم إعادة التقديم بطلب المشارك (resubmitting، صف الوثيقة returned) وقد قُدّمت قبلها، فالشرط حالة الصف مسودة لا المرحلة وحدها
+export const cardReady = (x) => x.card_state === 'approved' && (x.initiative_stage === 'card' || (x.initiative_stage === 'chapters' && (x.status ?? 'draft') === 'draft'));
 export const CAP_FLAGS = Object.freeze([
   { key: NO_REVIEWER_VIEW, label: REVIEWER_STATE_AR.none, test: (x) => x.initiative_stage === 'submitted' && x.reviewer?.state === 'none' },
   { key: 'sponsor_expired', label: SPONSOR_EXPIRED_AR, test: (x) => x.sponsor_state === 'expired' },
   { key: 'over_sla', label: OVER_SLA_AR, test: (x) => !!x.waiting?.over },
+  { key: CARD_READY_VIEW, label: CARD_FILTER_AR.ready, test: cardReady },
 ]);
 const FLAG_KEYS = CAP_FLAGS.map((f) => f.key);
 
 // العروض السريعة في شريط الفلترة: المراحل بترتيب الطابور أولًا، والأعلام بعد ما تخصه، ثم «الكل»
-const BAR = ['submitted', NO_REVIEWER_VIEW, 'accepted', 'sponsor', 'sponsor_expired', 'returned', 'approved', 'chapters', 'card', 'not_started', 'over_sla'];
+const BAR = ['submitted', NO_REVIEWER_VIEW, 'accepted', 'sponsor', 'sponsor_expired', 'returned', 'approved', 'chapters', 'card', CARD_READY_VIEW, 'not_started', 'over_sla'];
 export const CAP_VIEWS = Object.freeze([
   ...BAR.map((k) => (INITIATIVE_STAGE_KEYS.includes(k) ? { key: k, label: INITIATIVE_STAGE_LABEL[k], kind: 'stage' } : { ...CAP_FLAGS.find((f) => f.key === k), kind: 'flag' })),
   { key: 'all', label: 'الكل', kind: 'all' },
@@ -167,6 +172,8 @@ export function predicates(q, { match = null } = {}) {
   if (q.scope) out.scope = (x) => (x.scope || '') === q.scope;
   if (q.cohort) out.cohort = (x) => (x.cohort_id || '') === q.cohort;
   if (q.reviewer) out.reviewer = (x) => (q.reviewer === 'none' ? x.reviewer?.state === 'none' : q.reviewer === 'fallback' ? x.reviewer?.state === 'fallback' : x.reviewer_id === q.reviewer);
+  // حالة البطاقة (المرحلة 3): لكل صف له بطاقة في أي مرحلة، ومع «البطاقة» هي تفصيلها في «مراحل المبادرات»
+  if (q.card && CARD_STATE_KEYS.includes(q.card)) out.card = (x) => x.card_state === q.card;
   if (q.ready && READY_BANDS[q.ready]) out.ready = (x) => inReadyBand(x.readiness, q.ready);
   if (q.waited && WAITED_DAYS[q.waited]) out.waited = (x) => x.waited_days != null && x.waited_days > WAITED_DAYS[q.waited];
   if (q.decided === 'none') out.decided = (x) => !x.decided;
@@ -175,19 +182,23 @@ export function predicates(q, { match = null } = {}) {
   if (q.q && match) out.q = match;
   return out;
 }
-export const passes = (preds, x, skip = '') => Object.entries(preds).every(([k, f]) => k === skip || f(x));
+/** skip: شرط أو قائمة شروط تُستثنى من العد @param {Record<string, (x: any) => boolean>} preds @param {any} x @param {string | string[]} [skip] */
+export const passes = (preds, x, skip = '') => Object.entries(preds).every(([k, f]) => (Array.isArray(skip) ? skip.includes(k) : k === skip) || f(x));
 
 /** العدادات الوجهية: المراحل بكل شرط إلا المرحلة، والأعلام بكل شرط إلا العلم */
-// cards: تفصيل «البطاقة» بحالة البطاقة (card_state من cardStateKey، قرار المالك 2026-12-09) بشرط المرحلة نفسه، ومجموعه عدد «البطاقة»
-export function facetCounts(rows, preds) {
+// cards: تفصيل «البطاقة» بحالة البطاقة (card_state من cardStateKey، قرار المالك 2026-12-09) بغير شرطي المرحلة وحالة البطاقة،
+// فيبقى مجموعه عدد «البطاقة» ولو صُفّيت القائمة بحالة واحدة منها.
+// q: الاستعلام النظيف (listQuery). حالة البطاقة المختارة تحت «البطاقة» (نقر التفصيل في «مراحل المبادرات») تفصيلٌ داخل المرحلة،
+// فلا تُنقص أعداد المراحل («البطاقة» نفسها تبقى مجموع تفصيلها، قرار التصور: إبقاء العدّ كما هو)؛ ومع مرحلة أخرى تبقى شرطًا وجهيًا
+/** @param {any[]} rows @param {Record<string, (x: any) => boolean>} preds @param {{ stage?: string, card?: string }} [q] */
+export function facetCounts(rows, preds, q = {}) {
   const stages = Object.fromEntries(INITIATIVE_STAGE_KEYS.map((k) => [k, 0]));
   const flags = Object.fromEntries(CAP_FLAGS.map((f) => [f.key, 0]));
   const cards = Object.fromEntries(CARD_STATE_KEYS.map((k) => [k, 0]));
+  const stageSkip = q?.stage === 'card' && preds.card ? ['stage', 'card'] : 'stage';
   for (const x of rows) {
-    if (passes(preds, x, 'stage') && x.initiative_stage in stages) {
-      stages[x.initiative_stage] += 1;
-      if (x.initiative_stage === 'card' && x.card_state in cards) cards[x.card_state] += 1;
-    }
+    if (passes(preds, x, stageSkip) && x.initiative_stage in stages) stages[x.initiative_stage] += 1;
+    if (x.initiative_stage === 'card' && x.card_state in cards && passes(preds, x, ['stage', 'card'])) cards[x.card_state] += 1;
     if (passes(preds, x, 'flag')) for (const f of CAP_FLAGS) if (f.test(x)) flags[f.key] += 1;
   }
   return { stages, flags, cards };
@@ -200,7 +211,7 @@ export function viewCounts(counts) {
 }
 
 /** مفاتيح جسم الطلب المقبولة، تُقرأ من الرابط ومن الجسم */
-export const LIST_KEYS = Object.freeze(['q', 'stage', 'flag', 'org', 'scope', 'cohort', 'reviewer', 'ready', 'waited', 'decided', 'sort', 'group']);
+export const LIST_KEYS = Object.freeze(['q', 'stage', 'flag', 'card', 'org', 'scope', 'cohort', 'reviewer', 'ready', 'waited', 'decided', 'sort', 'group']);
 
 // ── العروض القديمة بحالة صف الوثيقة (status) ──
 // تقرؤها الشاشة حين يأتي الرد بلا عدادات الخادم (رد قديم أو محاكاة)، فتُصفّى في المتصفح كما كانت قبل المرحلة 1أ.

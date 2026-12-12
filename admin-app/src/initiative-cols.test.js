@@ -23,9 +23,9 @@ describe('أعمدة المبادرة', () => {
     expect(exportPolicy({ kind: 'coordinator', perms: { list: true, export: true, initiatives: true } }).groups).toContain('initiative');
     expect(pickGroups(null, exportPolicy({ kind: 'admin', role: 'admin' }).groups)).not.toContain('initiative');
     const cols = exportColumns(['initiative']);
-    expect(cols.map((c) => c.label)).toEqual(['اسم المبادرة', 'حالة الوثيقة', 'أتمّ', 'نسبة الإكمال']);
-    const rows = exportRows({ people: [{ id: 'a' }, { id: 'b' }], initiatives: { a: { initiative: 'م', doc_stage: 'قيد المراجعة', doc_done: true, completion: 70 } } }, cols, exportPolicy({ kind: 'admin' }));
-    expect(rows).toEqual([['م', 'قيد المراجعة', 'نعم', 70], [null, null, null, null]]);
+    expect(cols.map((c) => c.label)).toEqual(['اسم المبادرة', 'حالة الوثيقة', 'بطاقة المبادرة', 'أتمّ', 'نسبة الإكمال']);
+    const rows = exportRows({ people: [{ id: 'a' }, { id: 'b' }], initiatives: { a: { initiative: 'م', doc_stage: 'قيد المراجعة', card_state: 'approved', doc_done: true, completion: 70 } } }, cols, exportPolicy({ kind: 'admin' }));
+    expect(rows).toEqual([['م', 'قيد المراجعة', 'معتمدة', 'نعم', 70], [null, null, null, null, null]]);
   });
 });
 

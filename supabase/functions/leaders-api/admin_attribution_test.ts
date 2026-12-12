@@ -9,7 +9,7 @@ const A = await import('./admin.ts');
 const V = await import('./advisor.ts');
 const FB = await import('./feedback360.ts');
 const X = await import('./capstone.ts');
-const { decidedByAr, doerAr, DECIDER_AR } = await import('./labels.js');
+const { CARD_ON_BEHALF_AR, decidedByAr, doerAr, DECIDER_AR } = await import('./labels.js');
 
 type Row = Record<string, any>;
 const val = (r: Row, c: string) => c.split('.').reduce((o: any, k) => (o == null ? undefined : o[k]), r);
@@ -64,6 +64,8 @@ const saved = { alertEmail: CONFIG.alertEmail, resendKey: CONFIG.resendKey };
 const setEnv = () => Object.assign(CONFIG, { alertEmail: 'team@program.sa', resendKey: 're_test' });
 const resetEnv = () => Object.assign(CONFIG, saved);
 
+// المستشار بمعرّف UUID كما في القاعدة: صندوق الخبير يرفض غيره (notifyStaff)
+const XA = '7a000000-0000-4000-8000-0000000000a1';
 const P1 = { id: 'p1', full_name: 'سارة', email: 'sara@x.sa', organization_id: null, is_demo: false };
 const MREG = { id: 'm-reg', key: 'milestone-register', title_ar: 'سجل المعالم' };
 const CARD = { id: 'm-card', key: 'initiative-charter', title_ar: 'بطاقة المبادرة' };
@@ -71,9 +73,9 @@ function world(): Record<string, Row[]> {
   const now = new Date().toISOString();
   return {
     audit_log: [], mail_events: [], mail_queue: [], participant_notifications: [], cohort_group_members: [], cohort_groups: [], participants: [P1],
-    cohorts: [{ id: 'cA', advisor_expert_id: 'xA', status: 'running' }],
+    cohorts: [{ id: 'cA', advisor_expert_id: XA, status: 'running' }],
     enrollments: [{ participant_id: 'p1', cohort_id: 'cA', status: 'active', created_at: now }],
-    experts: [{ id: 'xA', full_name: 'د. منى', email: 'advisor@x.sa', status: 'active', roles: ['advisor'] }],
+    experts: [{ id: XA, full_name: 'د. منى', email: 'advisor@x.sa', status: 'active', roles: ['advisor'] }],
     model_submissions: [
       { id: 's1', participant_id: 'p1', model_id: 'm-reg', status: 'submitted', submitted_at: now, participants: P1, learning_models: MREG },
       // البطاقة سُلّمت للتو: الإدارة تعتمدها نيابةً بلا مهلة يومين
@@ -108,7 +110,7 @@ Deno.test('الحلقة: المشارك يسلّم ← المستشار يقتر
   try {
     await withMail(async (mails) => {
       // 1) المستشار من بوابته: «مستشارك» في البريد، و«من قرر» المستشار
-      await V.review({ id: 'xA', email: 'advisor@x.sa' }, { id: 's1', status: 'returned', feedback: 'أضف معلمًا' }); await settle();
+      await V.review({ id: XA, email: 'advisor@x.sa' }, { id: 's1', status: 'returned', feedback: 'أضف معلمًا' }); await settle();
       assert(mailTo(mails, 'sara@x.sa').at(-1).html.includes('مستشارك'));
       assertEquals((await decidersOf(['submission.review'], ['s1'])).s1, 'advisor');
       // 2) المشرف العام من «نظرة المشرف»: بصفته لا باسمه
@@ -126,6 +128,14 @@ Deno.test('الحلقة: المشارك يسلّم ← المستشار يقتر
       const note: any = tables.participant_notifications.at(-1) ?? {};
       const card = String(note.title) + ' ' + String(note.excerpt);
       assert(note.emailed === false && card.includes('فريق البرنامج') && !card.includes('المستشار') && !card.includes('admin@x.sa'), card);
+      // والمستشار يصله سطر في صندوقه بلا بريد أن الإدارة اعتمدتها نيابةً عنه (تصور البطاقة والوثيقة، المرحلة 4)، مرة واحدة
+      const xp = tables.participant_notifications.filter((x) => x.expert_id === XA && x.ref === 'card-on-behalf:s2');
+      assertEquals(xp.length, 1);
+      assertEquals([xp[0].category, xp[0].emailed, xp[0].about_participant_id], ['expert_work', false, 'p1']);
+      assertEquals(xp[0].title, CARD_ON_BEHALF_AR.subject('سارة'));
+      assert(!mailTo(mails, 'advisor@x.sa').some((m: any) => m.subject === CARD_ON_BEHALF_AR.subject('سارة')));
+      // قرار المشرف العام على غير البطاقة لا يكتب هذا السطر
+      assertEquals(tables.participant_notifications.filter((x) => String(x.ref || '').startsWith('card-on-behalf:')).length, 1);
       // «من قرر» في شاشة الإدارة من السجل نفسه
       assertEquals((await A.submission({ id: 's2' })).submission.decided_by, 'admin');
       assertEquals((await A.submission({ id: 's1' })).submission.decided_by, 'supervisor');

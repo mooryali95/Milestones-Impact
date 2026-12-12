@@ -4,8 +4,8 @@
 // دالة واحدة يقرؤها الخادم (capstone.ts) والواجهة (Capstone.jsx ولوحة الجهة ولوحة الإدارة) وملف PDF (ختم الحالة واسم الملف):
 // الشارة ولونها، والمرحلة في الشريط، والسطر الشارح بمهلة واحدة، وختم الملف. لا يُكتب نص حالة في مكان آخر.
 // المراحل ثلاث بعد قرار المالك 2026-12-02: بناء الفصول، ثم مراجعة المستشار، ثم الاعتماد. الراعي لا يؤيد.
-import { cardGate, dateAr, sponsorState } from './capstone.js';
-import { CARD_STATE_AR, DOC_STATE_AR } from './labels.js';
+import { CHARTER_KEY, cardGate, dateAr, sponsorState } from './capstone.js';
+import { CARD_STATE_AR, DOC_STATE_AR, TERMS } from './labels.js';
 
 /** مراحل الشريط: البناء ثم المراجعة ثم الاعتماد */
 export const STAGE_STEPS = Object.freeze([['build', 'بناء الفصول'], ['review', 'مراجعة المستشار'], ['approved', 'الاعتماد']]);
@@ -115,23 +115,53 @@ export function initiativeStageKey(row, cfg = null) {
   return key;
 }
 
-// ── حالة البطاقة داخل مرحلة «البطاقة» (قرار المالك 2026-12-09): مسودة، أو بانتظار الخبير، أو اعتمدها الخبير ──
-// من cardGate نفسها (حالة تسليم نموذج البطاقة)، فلا قاعدة ثانية. المعادة بملاحظات مسودة يعدّلها المشارك. عدد «البطاقة» الكلي لا يتغير
-export const CARD_STATE_KEYS = Object.freeze(['draft', 'waiting', 'approved']);
+// ── حالة البطاقة (قرار المالك 2026-12-09، وتسمياتها الأربع بتصور البطاقة والوثيقة 2026-12-12): مسودة، بانتظار الاعتماد، معادة، معتمدة ──
+// من cardGate نفسها (حالة تسليم نموذج البطاقة)، فلا قاعدة ثانية. عدد «البطاقة» الكلي لا يتغير، والمعادة صارت حالة باسمها
+export const CARD_STATE_KEYS = Object.freeze(['draft', 'waiting', 'returned', 'approved']);
 export const CARD_STATE_LABEL = CARD_STATE_AR;
-/** @param {string | null | undefined} status حالة تسليم نموذج البطاقة (model_submissions.status) @returns {'draft'|'waiting'|'approved'} */
+/** @param {string | null | undefined} status حالة تسليم نموذج البطاقة (model_submissions.status) @returns {'draft'|'waiting'|'returned'|'approved'} */
 export function cardStateKey(status) {
   const s = cardGate(status).state;
-  return s === 'approved' ? 'approved' : s === 'waiting' ? 'waiting' : 'draft';
+  return s === 'approved' || s === 'waiting' || s === 'returned' ? s : 'draft';
 }
-/** وسم المرحلة مع حالة البطاقة: «البطاقة: بانتظار الخبير»، وما سوى «البطاقة» بوسمه وحده
+// حالة البوابة كما يرسلها الخادم للمشارك (card.state من cardGate: none | waiting | returned | approved) بمفاتيح CARD_STATE_KEYS
+const GATE_TO_CARD = Object.freeze({ none: 'draft', waiting: 'waiting', returned: 'returned', approved: 'approved' });
+
+// ── المساران: البطاقة ← الوثيقة (تصور البطاقة والوثيقة، المرحلة 2) ──
+// شريط واحد يقرؤه المشارك (Capstone.jsx) والإدارة (InitiativeStepper): البطاقة لاختيار المبادرة واعتمادها، والوثيقة لبنائها وتقييمها.
+// لا قاعدة جديدة: حالة البطاقة من cardGate، وحالة الوثيقة من capstoneStage
+/**
+ * @param {{ card?: { status?: string|null, state?: string|null }|null, doc?: { status?: string|null }|null, stage?: ReturnType<typeof capstoneStage>|null }} input
+ *   card: حالة تسليم البطاقة (status من model_submissions) أو حالة البوابة (state من حمولة capstone.get)؛ غيابها: وثيقة بلا فصل بطاقة.
+ *   doc: صف الوثيقة (أو capstone في الرد)، وstage إن حسبها الخادم (c.stage)
+ * @returns {{ key: 'card'|'doc', title: string, state: string, label: string, done: boolean, current: boolean }[]}
+ */
+export function initiativeTracks({ card = null, doc = null, stage = null } = {}) {
+  const st = stage || capstoneStage(doc);
+  const docTrack = { key: 'doc', title: TERMS.capstone, state: st.key, label: st.label, done: !!st.done, current: false };
+  if (!card) return [{ ...docTrack, current: !docTrack.done }];
+  const ck = card.state && GATE_TO_CARD[card.state] ? GATE_TO_CARD[card.state] : cardStateKey(card.status ?? null);
+  const cardTrack = { key: 'card', title: TERMS.card, state: ck, label: CARD_STATE_AR[ck], done: ck === 'approved', current: false };
+  // الحالي: البطاقة ما لم تُعتمد والوثيقة لم تُقدَّم بعد، وإلا الوثيقة ما لم تكتمل (with_document: تُقدَّم الوثيقة والبطاقة بانتظار)
+  const docMoved = st.key !== 'draft';
+  if (!cardTrack.done && !docMoved) cardTrack.current = true;
+  else if (!docTrack.done) docTrack.current = true;
+  return [cardTrack, docTrack];
+}
+/** لافتة «بطاقتك معتمدة، ابدأ وثيقتك»: البطاقة معتمدة والوثيقة مسودة لم يُحفظ فيها بعد أي فصل غير البطاقة
+ * @param {{ state?: string|null }|null|undefined} card حمولة البطاقة (cardGate) @param {string|null|undefined} docStatus
+ * @param {{ key?: string, updated_at?: string|null, status?: string|null }[]} [sections] فصول الوثيقة @param {string} [charterKey] مفتاح فصل البطاقة */
+export const cardNextVisible = (card, docStatus, sections = [], charterKey = CHARTER_KEY) => card?.state === 'approved'
+  && String(docStatus || 'draft') === 'draft'
+  && !(sections || []).some((x) => x?.key !== charterKey && (!!x?.updated_at || ['draft', 'submitted', 'reviewed', 'returned'].includes(String(x?.status || ''))));
+/** وسم المرحلة مع حالة البطاقة: «البطاقة: بانتظار الاعتماد»، وما سوى «البطاقة» بوسمه وحده
  * @param {string} key مفتاح المرحلة @param {string | null} [cardState] حالة البطاقة (CARD_STATE_KEYS) */
 export const initiativeStageLabel = (key, cardState = null) => {
   const base = INITIATIVE_STAGE_LABEL[key] || '';
   return key === 'card' && cardState && CARD_STATE_AR[cardState] ? `${base}: ${CARD_STATE_AR[cardState]}` : base;
 };
 /** صفوف شريط المراحل بالأعداد لإحصاء الجهة ومعاينة الإدارة (orgInitiativeStats): { key, label, n, sub } بترتيب الرحلة،
- *  وsub تفصيل «البطاقة» بحالتها («مسودة 3 · بانتظار الخبير 2»). الأعداد من الخادم وحده */
+ *  وsub تفصيل «البطاقة» بحالتها («مسودة 3 · بانتظار الاعتماد 2»). الأعداد من الخادم وحده */
 /** @param {Record<string, number>} [byStage] @param {Record<string, number>} [cardStates] */
 export function stageCountRows(byStage = {}, cardStates = {}) {
   return INITIATIVE_STAGE_KEYS.map((k) => ({

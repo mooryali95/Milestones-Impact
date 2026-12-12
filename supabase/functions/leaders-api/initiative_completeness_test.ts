@@ -39,12 +39,12 @@ Deno.test('fullyComplete: المعتمدة المكتملة وحدها، لا ا
   assertEquals(fullyComplete('approved', { done: 0, total: 0 }), false);
 });
 
-Deno.test('حالة البطاقة من cardGate: مسودة (ومعها المعادة)، وبانتظار الخبير، واعتمدها الخبير، والوسم والصفوف', () => {
-  assertEquals([null, 'draft', 'returned', 'submitted', 'reviewed'].map(cardStateKey), ['draft', 'draft', 'draft', 'waiting', 'approved']);
-  assertEquals(initiativeStageLabel('card', 'waiting'), 'البطاقة: بانتظار الخبير');
+Deno.test('حالة البطاقة من cardGate: مسودة، وبانتظار الاعتماد، ومعادة، ومعتمدة، والوسم والصفوف', () => {
+  assertEquals([null, 'draft', 'returned', 'submitted', 'reviewed'].map(cardStateKey), ['draft', 'draft', 'returned', 'waiting', 'approved']);
+  assertEquals(initiativeStageLabel('card', 'waiting'), 'البطاقة: بانتظار الاعتماد');
   assertEquals(initiativeStageLabel('submitted', 'waiting'), 'قيد المراجعة');
   const rows = stageCountRows({ card: 5, approved: 2 }, { draft: 3, approved: 2 });
-  assertEquals(rows.find((r: any) => r.key === 'card'), { key: 'card', label: 'البطاقة', n: 5, sub: 'مسودة 3 · اعتمدها الخبير 2' });
+  assertEquals(rows.find((r: any) => r.key === 'card'), { key: 'card', label: 'البطاقة', n: 5, sub: 'مسودة 3 · معتمدة 2' });
   assertEquals(rows.find((r: any) => r.key === 'approved')?.sub, '');
 });
 
@@ -69,8 +69,10 @@ Deno.test('initiativeStatusFor: «أتمّ» المعتمدة المكتملة،
     assertEquals([x.b.doc_done, x.b.completion, x.b.readiness], [false, 80, 95]);
     // مقدَّمة: «قُدّمت» نعم و«أتمّ» لا (كانت «أتمّ» تعني قُدّمت)
     assertEquals([x.s.doc_submitted, x.s.doc_done], [true, false]);
-    // صاحب البطاقة بلا صف: مرحلة «البطاقة» بحالة بطاقته
-    assertEquals([x.c.stage, x.c.card_state, x.d.card_state, x.a.card_state], ['card', 'waiting', 'approved', null]);
+    // صاحب البطاقة بلا صف: مرحلة «البطاقة» بحالة بطاقته. وحالة البطاقة لكل من له بطاقة ولو بدأت وثيقته (المرحلة 3)،
+    // و«حالة الوثيقة» لمن بدأت وثيقته حالة الوثيقة لا البطاقة؛ ومن لا بطاقة له بلا حالة بطاقة
+    assertEquals([x.c.stage, x.c.card_state, x.d.card_state, x.a.card_state, x.b.card_state], ['card', 'waiting', 'approved', 'approved', null]);
+    assertEquals([x.c.doc_stage, x.a.stage], ['البطاقة: بانتظار الاعتماد', 'approved']);
     assertEquals(x.n, { initiative: null, doc_stage: 'لم يبدأ', doc_done: false, completion: 0, stage: 'not_started', readiness: null, doc_submitted: false, completeness: null, fully_complete: false, card_state: null });
     assertEquals(built.sort(), ['a', 'b', 'c', 'd', 's']);
     // بلا بناء حي: الاكتمال للمعتمدة وحدها، وما سواها null
@@ -96,7 +98,7 @@ Deno.test('initiativeStatsOf: أعداد مجمّعة وحدها بالمراح�
   const s: any = X.initiativeStatsOf(st, 6);
   assertEquals(s.total, 6);
   assertEquals(s.by_stage, { not_started: 1, card: 2, chapters: 1, submitted: 0, returned: 0, accepted: 0, sponsor: 0, approved: 2 });
-  assertEquals(s.card_states, { draft: 1, waiting: 0, approved: 1 });
+  assertEquals(s.card_states, { draft: 1, waiting: 0, returned: 0, approved: 1 });
   assertEquals([s.approved, s.complete], [2, 1]);
   // قيد البناء ثلاثة دون الحد: النطاقات والمتوسط مكتومان معًا (نطاق بعدد صغير يكشف جاهزية فرد)
   assertEquals(s.ready_bands, null);
@@ -147,7 +149,7 @@ Deno.test('orgList: مرحلة سجل الجهة من initiativeStageKey كقا�
     const list: any[] = await X.orgList(ORG);
     const g1 = list.find((x) => x.participant_id === 'g1'), g2 = list.find((x) => x.participant_id === 'g2');
     // كان «مسودة» من capstoneStage، والإدارة تعدّها «البطاقة»
-    assertEquals([g1.stage.key, g1.stage.label], ['card', 'البطاقة: بانتظار الخبير']);
+    assertEquals([g1.stage.key, g1.stage.label], ['card', 'البطاقة: بانتظار الاعتماد']);
     assertEquals([g2.stage.key, g2.stage.label, g2.stage.tone, g2.fully_complete], ['approved', 'معتمدة', 'ok', true]);
   } finally { X._completenessBuilder(null); }
 });

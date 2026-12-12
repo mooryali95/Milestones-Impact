@@ -131,7 +131,7 @@ test('المبادرة حية، والسجل الكامل بمرشح النوع 
   });
   await tab(page, 'المبادرة').click();
   const cap = page.getByRole('region', { name: 'رقمنة الطلبات' });
-  await expect(cap).toContainText('البطاقة: مقدَّم');
+  await expect(cap).toContainText('البطاقة: بانتظار الاعتماد');
   await expect(cap.locator('[data-chapter="risks"]')).toContainText('لم يبدأ');
   // موقع الفصل من مستوى الوثيقة (المرحلة 4)
   await expect(cap).toContainText('مستوى الوثيقة: متوسط');

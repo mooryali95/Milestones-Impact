@@ -1258,6 +1258,23 @@ export async function cardNoteFor(participantId: string, docStatus: string | nul
   return cardPendingNote(docStatus, ((data || []) as any[]).some((r) => r.learning_models?.key === CHARTER_KEY) ? 'submitted' : null);
 }
 
+// حالة البطاقة لبوابة الخبير (تصور البطاقة والوثيقة، المرحلة 4؛ file.ts): الحالة من cardStateKey، ولما اعتُمد متى ومن بصفته من
+// خطوة البطاقة في capstonePath نفسها (submission.review على تسليمها). لا بريد ولا اسم في الرد، الصفة وحدها. بلا بطاقة: null
+export async function cardStatusFor(participantId: string) {
+  const { data, error } = await db.from('model_submissions').select('id, status, reviewed_at, submitted_at, learning_models!inner(key)')
+    .eq('participant_id', participantId).eq('learning_models.key', CHARTER_KEY).limit(1);
+  if (error) throw new Error(`card status: ${error.message || error}`);
+  const card = ((data || []) as any[]).find((r) => r.learning_models?.key === CHARTER_KEY);
+  if (!card) return null;
+  const state = cardStateKey(card.status ?? null);
+  if (state !== 'approved') return { state, at: null as string | null, by_role: null as string | null };
+  // تعذّر قراءة السجل: التاريخ من التسليم وحده بلا صفة، كما يبني pathFor المسار من الطوابع
+  const { data: ev } = await db.from('audit_log').select('action, created_at, actor_type, actor, after, entity_id').eq('entity_id', String(card.id)).eq('action', 'submission.review').order('created_at').limit(50)
+    .then((r: any) => r, () => ({ data: null }));
+  const step = capstonePath({ card, events: (ev || []) as any[] }).find((x: any) => x.key === 'card');
+  return { state, at: step?.at || null, by_role: step?.by_role || null };
+}
+
 // لمن يفتح رابط المشاركة (share.ts): الوثيقة كما يقرؤها الراعي، وshare.js publicDoc يحذف منها ما ليس للقارئ
 export async function shareDocFor(p: any) {
   return withTracking(await recordFor(p, 'sponsor'), p.id);
@@ -1436,7 +1453,7 @@ export async function docFactsFor(capRows: any[], startedIds: string[], people: 
 
 export type Completeness = { done: number; total: number; pct: number; closing_left: number };
 // completion: نسبة الاكتمال (docCompleteness) لا الجاهزية، وdoc_done: «أتمّ» = معتمدة مكتملة (fullyComplete)، قرار المالك 2026-12-09.
-// readiness: جاهزية التقديم بقاعدة capstoneState، وdoc_submitted: «قُدّمت» (capstoneSubmitted). card_state لمرحلة «البطاقة» وحدها
+// readiness: جاهزية التقديم بقاعدة capstoneState، وdoc_submitted: «قُدّمت» (capstoneSubmitted). card_state لكل من له بطاقة
 export type InitiativeCols = { initiative: string | null; doc_stage: string; doc_done: boolean; completion: number | null; stage: string;
   readiness?: number | null; doc_submitted?: boolean; completeness?: Completeness | null; fully_complete?: boolean; card_state?: string | null };
 
@@ -1501,9 +1518,12 @@ export async function initiativeStatusFor(participantIds: string[], opts: { admi
     const stage = initiativeStageKey(c ? c : { status: null, has_card: true }, sponsorCfg.get(id) || null);
     const comp = (facts.complete[id] ?? null) as Completeness | null;
     const full = fullyComplete(c?.status, comp);
-    out[id] = { initiative: title.get(id) ?? null, doc_stage: adminStage[id] ?? capstoneStage({ status: s.status }, stageCtxOf(c)).label, doc_done: full, completion: comp ? comp.pct : null,
+    // من له بطاقة ولم تبدأ وثيقته: «حالة الوثيقة» تقول حالة بطاقته («البطاقة: معتمدة») لا «مسودة» (تصور البطاقة والوثيقة، المرحلة 1)
+    // card_state لكل من له بطاقة (المرحلة 3، عمود «بطاقة المبادرة» في التنزيلات)، وإحصاء «البطاقة» يعدّها في مرحلتها وحدها
+    const cardState = cardStatus.has(id) ? cardStateKey(cardStatus.get(id) ?? null) : null;
+    out[id] = { initiative: title.get(id) ?? null, doc_stage: stage === 'card' ? initiativeStageLabel('card', cardState) : adminStage[id] ?? capstoneStage({ status: s.status }, stageCtxOf(c)).label, doc_done: full, completion: comp ? comp.pct : null,
       stage, readiness: s.readiness, doc_submitted: capstoneSubmitted(c?.status), completeness: comp, fully_complete: full,
-      card_state: stage === 'card' ? cardStateKey(cardStatus.get(id) ?? null) : null };
+      card_state: cardState };
   }
   return out;
 }
