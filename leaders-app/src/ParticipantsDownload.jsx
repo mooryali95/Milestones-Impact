@@ -22,7 +22,7 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
   const [preview, setPreview] = useState(null);
   const toggle = (k) => setPicked(() => (picked.includes(k) ? picked.filter((x) => x !== k) : [...picked, k]));
   // تصفية الشاشة (shown: { ids, total }): خيار «المعروضون على الشاشة فقط» حين تُظهر الشاشة بعض النطاق، مختار ابتداءً
-  const filtered = !!(shown && shown.ids?.length > 0 && shown.ids.length < shown.total);
+  const filtered = !!(shown && Array.isArray(shown.ids) && shown.ids.length < shown.total);
   const [onlyShown, setOnlyShown] = useState(true);
   const useShown = filtered && onlyShown && !cohort;
   const shownKey = useShown ? shown.ids.join(',') : '';
@@ -44,6 +44,8 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
   const close = () => { setOpen(false); setMsg(''); };
   const run = async (e) => {
     e.preventDefault();
+    // تصفية لا تُظهر أحدًا: لا ملف فارغ ولا رجوع صامت إلى النطاق كله
+    if (useShown && !shown.ids.length) return setMsg('لا مشارك معروض على الشاشة بهذه التصفية');
     setBusy(true); setMsg('');
     try {
       // فوق حد الطلب الواحد: أجزاء متتالية بمعرّفات المعاينة ثم ملف واحد (fetchExport)، وكل جزء يُسجَّل برقمه

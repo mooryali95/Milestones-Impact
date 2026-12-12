@@ -69,6 +69,9 @@ describe('الشاشة', () => {
     const dl = read('leaders-app/src/ParticipantsDownload.jsx');
     expect(dl).toContain('only_ids: shown.ids');
     expect(dl).toContain('المعروضون على الشاشة فقط');
+    // تصفية بلا نتائج تبقى تصفية: لا رجوع صامت إلى الجهة كلها
+    expect(dl).toContain('shown.ids.length < shown.total');
+    expect(dl).toContain('لا مشارك معروض على الشاشة بهذه التصفية');
   });
 });
 
