@@ -166,6 +166,8 @@ export async function adminSave(a: Admin, b: Body) {
   const before = rows.find((r: any) => r.key === group)?.value || null;
   const c = cleanGroup(group, b.values, before);
   if (!c.ok) throw new Fail(Object.values(c.errors || {})[0] || 'قيمة غير صالحة', 400, 'invalid', { errors: c.errors });
+  // صفحات الأدوات لا تُظهَر قبل نشر أداة (tools.ts): الحارس عند الإظهار وحده، فإطفاؤها يمر دائمًا
+  if (group === 'features' && (c.value as any)?.tools === true && (before as any)?.tools !== true) await import('./tools.ts').then((m) => m.requireToolsPublished());
   const fbNote = group === 'fallback_advisor' ? await checkFallback(String((c.value as any)?.expert_id || ''), String((before as any)?.expert_id || ''), b.confirm === true) : '';
   const { error } = await db.from('app_settings').upsert({ key: group, value: c.value, updated_by: a.email, updated_at: new Date().toISOString() });
   if (error) throw new Fail('تعذّر حفظ الإعدادات', 500, 'save_failed');
