@@ -8,12 +8,13 @@ const read = (p) => readFileSync(join(__dirname, '../..', p), 'utf8');
 
 describe('التحكم في الرؤية', () => {
   it('كل مفتاح له جمهور وتسمية وشرح، وافتراضه «مرئي» فلا يتغير شيء عند النشر', () => {
-    expect(VISIBILITY_KEYS.length).toBe(30);
+    expect(VISIBILITY_KEYS.length).toBe(32);
     for (const k of VISIBILITY_KEYS) {
       expect(['advisor', 'assigned', 'coordinator', 'participant']).toContain(VISIBILITY[k].audience);
       expect(VISIBILITY[k].label_ar && VISIBILITY[k].hint_ar).toBeTruthy();
       // adv_initiatives إذن جديد مغلق افتراضيًا (قرار المالك 2026-12-02)، وسلوك ما قبله بلا مبادرة للمستشار فلا يتغير شيء
-      expect(VISIBILITY_DEFAULTS[k]).toBe(k !== 'adv_initiatives');
+      // وpar_tools_book مطفأ عامًا ويُفعَّل لكل دفعة جديدة (تصور استقبال الأدوات v2، الحل الوسط)، وصفحات الأدوات كلها خلف علم مطفأ
+      expect(VISIBILITY_DEFAULTS[k]).toBe(k !== 'adv_initiatives' && k !== 'par_tools_book');
     }
     expect(visibilityLabel('adv_contact')).toBe('مستشار الدفعة وخبير المجموعة: وسائل التواصل');
   });
@@ -42,7 +43,7 @@ describe('التحكم في الرؤية', () => {
     expect(f).toContain('const vis = await visibilityOfCohort(cohort?.id || null);');
     for (const k of ['adv_answers', 'adv_observations_write', 'adv_final_edit', 'adv_hall_control']) expect(f, k).toContain(`'${k}')`);
     // كل مفتاح مستعمل في الخادم، فلا مفتاح يُعرض للمالك ولا أثر له
-    const server = ['file.ts', 'feedback360.ts', 'coordinator.ts', 'participant.ts', 'share.ts', 'participants-export.js', 'agreement-confirm.ts'].map((x) => read(`supabase/functions/leaders-api/${x}`)).join('\n');
+    const server = ['file.ts', 'feedback360.ts', 'coordinator.ts', 'participant.ts', 'share.ts', 'participants-export.js', 'agreement-confirm.ts', 'tools.js'].map((x) => read(`supabase/functions/leaders-api/${x}`)).join('\n');
     for (const k of VISIBILITY_KEYS) expect(server, k).toContain(k);
     // مفاتيح المنسق والمشارك وتقرير 360: كل واحد عند موضعه
     expect(read('supabase/functions/leaders-api/feedback360.ts')).toContain("requireVisible(await visibilityOfParticipant(c.participant_id), 'adv_f360')");
