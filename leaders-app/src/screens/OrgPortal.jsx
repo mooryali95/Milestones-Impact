@@ -439,6 +439,8 @@ function Dashboard({ me, onLogout }) {
   const tracks = perms.scores ? Object.entries(d.by_track || {}).sort((a, b) => b[1] - a[1]) : [];
   const titleOf = (k) => d.track_titles?.[k] || d.participants.find((p) => p.track === k)?.track_title || 'مسار';
   const trackBars = tracks.reduce((o, [k, n]) => { const t = titleOf(k); o[t] = (o[t] || 0) + n; return o; }, {});
+  // مجموعات التنزيل لصلاحيات الحساب، كما يحصرها الخادم (exportPolicy): والمبادرة لمن يرى كل حالاتها (coordSeesAllStates)
+  const exportGroups = ['identity', ...(perms.contact ? ['contact'] : []), ...(perms.scores ? ['levels'] : []), 'status', ...(coordSeesAllStates(perms) ? ['initiative'] : [])];
   // محرك الوثائق وExcel يُحمَّلان عند الطلب فقط
   const exportXlsx = async () => {
     const { exportWorkbook } = await import('../../../src/lib/brand/xlsx.js');
@@ -531,7 +533,7 @@ function Dashboard({ me, onLogout }) {
             <div className="op-dl-btns">
             {/* التنزيل الموحد (تصور 2026-12-01، المرحلة 3): جهته وحدها، والتواصل والمستوى بصلاحيتيهما، بلا درجات ولا نهائية. الخادم يحصر ويسجل */}
               <ParticipantsDownload call={(b) => coordCall('coord.participants-export', b)} title={`مشاركو ${org.name}`} file="Organization"
-              groups={['identity', ...(perms.contact ? ['contact'] : []), ...(perms.scores ? ['levels'] : []), 'status']}
+              groups={exportGroups}
               cohorts={(d.export_cohorts || []).map((c) => ({ id: c.cohort_id, name: c.name }))} who={{ kind: 'coordinator', perms }} scopeAll={`${org.name} كاملة`} label="تنزيل البيانات (Excel أو CSV)" className="btn sm" />
               <button type="button" className="btn ghost sm" onClick={exportXlsx}>تصدير Excel</button>
               <button type="button" className="btn ghost sm" onClick={printReport}>تقرير الجهة</button>

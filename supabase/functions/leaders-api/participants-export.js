@@ -19,7 +19,7 @@ export const PEXPORT_FORMATS = ['xlsx', 'csv'];
 // الحضور والحالة تقرأ رحلة كل مشارك، والمبادرة تبني جاهزية ما قيد البناء (نحو عشرة استعلامات لكل واحد): سقف للنطاق وعدد القراءات المتوازية
 export const PEXPORT_STATUS_MAX = 400;
 export const PEXPORT_STATUS_CONCURRENCY = 16;
-export const statusOverMessage = () => `الحضور والحالة والمبادرة حدها ${PEXPORT_STATUS_MAX} مشارك في التنزيل الواحد، ضيّق النطاق أو أزل هذه المجموعة`;
+export const statusOverMessage = () => `الحضور والحالة والمبادرة حدها ${PEXPORT_STATUS_MAX} مشارك في الطلب الواحد، فيُنزَّل النطاق الأكبر على أجزاء`;
 
 // المجموعات بترتيب عرضها. sensitive: لا تُختار افتراضيًا وتنبيه عند اختيارها. optIn: لا تُختار افتراضيًا (قراءة أثقل) بلا تنبيه
 export const pickedByDefault = (g) => !g.sensitive && !g.optIn;
@@ -198,6 +198,41 @@ export function readScope(b) {
   }
   if (s === 'all' || !s) return { scope: 'all' };
   return { scope: s, error: 'نطاق غير معروف' };
+}
+
+// ── التنزيل على أجزاء (تصور صفحة مشرف الجهة، المرحلة 1، قرار المالك 2026-12-12) ──
+// الحالة والمبادرة تقرأ رحلة كل مشارك فحدها PEXPORT_STATUS_MAX للطلب الواحد. النطاق الأكبر يُطلب أجزاءً بالمعرّفات التي أعادتها
+// المعاينة (scope: filtered)، والخادم يحصر كل جزء بالصلاحية والجهة كما يحصر الطلب الواحد ويسجّله برقم جزئه، ثم يُجمع ملفًا واحدًا
+export const PEXPORT_CHUNK = PEXPORT_STATUS_MAX;
+/** @param {any[]} ids @param {number} [size] */
+export const exportChunks = (ids, size = PEXPORT_CHUNK) => {
+  const out = [];
+  for (let i = 0; i < (ids || []).length; i += size) out.push(ids.slice(i, i + size));
+  return out;
+};
+/** أجزاء ← نتيجة واحدة: الأعمدة والمجموعات وما حُجب من الجزء الأول، والصفوف بترتيبها. فشل أي جزء: فشل التنزيل كله
+ * @param {any[]} parts */
+export function mergeExportParts(parts) {
+  const bad = parts.find((r) => !r?.success);
+  if (bad) return bad || { success: false };
+  const [first] = parts;
+  return { ...first, rows: parts.flatMap((r) => r.rows || []) };
+}
+/** يطلب التنزيل كاملًا: طلب واحد حين يتسع، وأجزاء متتالية حين تقول المعاينة إنه فوق الحد
+ * @param {(b: any) => Promise<any>} call @param {any} body @param {{ ids?: string[]|null, over?: boolean }} preview @param {(i: number, n: number) => void} [onPart] */
+export async function fetchExport(call, body, preview, onPart = () => {}) {
+  const ids = preview?.over && Array.isArray(preview.ids) ? preview.ids : null;
+  if (!ids) return call(body);
+  const chunks = exportChunks(ids);
+  const parts = [];
+  for (let i = 0; i < chunks.length; i++) {
+    onPart(i + 1, chunks.length);
+    const { cohort_id: _c, ...rest } = body;
+    const r = await call({ ...rest, scope: 'filtered', ids: chunks[i], part: `${i + 1}/${chunks.length}` });
+    parts.push(r);
+    if (!r?.success) break;
+  }
+  return mergeExportParts(parts);
 }
 
 export const exportFormatOf = (f) => (PEXPORT_FORMATS.includes(String(f)) ? String(f) : 'xlsx');

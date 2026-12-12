@@ -180,7 +180,8 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   // الحالة تقرأ رحلة كل مشارك: سقف للنطاق كما في رحلة الدفعة (adminCohortJourney)
   const over = (groups.includes('status') || groups.includes('initiative')) && ps.length > PEXPORT_STATUS_MAX;
   // المعاينة: عدد الصفوف وحده بلا قراءة مصادر ولا تسجيل
-  if (b.preview === true) return { success: true, preview: true, count: ps.length, groups, over, limit: PEXPORT_STATUS_MAX };
+  // وفوق الحد تعيد المعرّفات بترتيب الملف ليُطلب النطاق على أجزاء (fetchExport): هم من يحق له تنزيلهم أصلًا، بلا بيانات سواهم
+  if (b.preview === true) return { success: true, preview: true, count: ps.length, groups, over, limit: PEXPORT_STATUS_MAX, ...(over ? { ids: ps.map((p: any) => p.id) } : {}) };
   if (over) throw new Fail(statusOverMessage(), 413, 'too_many');
   const columns = exportColumns(groups, policy);
   const data = await deps.load(ps, groups, who.kind === 'admin');
@@ -194,6 +195,8 @@ export async function participantsExport(who: Who, b: Body, deps: any = DEPS) {
   // actor_type مقيد في القاعدة بـadmin|participant|system|coordinator: المستشار يُسجَّل system ببريده ودوره في التفاصيل (كما experts.ts)
   await deps.audit(auditActor(who.kind), who.actor, 'participants_export', r.target[0], r.target[1], null, {
     as: who.kind, scope: readScope(b).scope, organization_id: r.orgId, groups, rows: rows.length, contact, format, ...(withTest ? { with_test: true } : {}),
+    // جزء من تنزيل على أجزاء («2/3»)، نص للعرض في السجل وحده
+    ...(typeof b.part === 'string' && /^\d{1,3}\/\d{1,3}$/.test(b.part) ? { part: b.part } : {}),
     // اسم النطاق كما رآه صاحب التنزيل (الجهة أو الدفعة أو المحدد)، نص للعرض في السجل وحده لا يُبنى عليه حصر
     ...(typeof b.scope_name === 'string' && b.scope_name.trim() ? { scope_name: b.scope_name.trim().slice(0, 120) } : {}),
   });

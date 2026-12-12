@@ -2,7 +2,8 @@
 // وأي صيغة، ثم تطلب المصدّر الموحد (coord.participants-export أو xp.participants-export). الخادم يحصر النطاق والمجموعات
 // بالصلاحيات وموافقة المشارك ويسجل التنزيل؛ groups هنا تلميح العرض وحده. التعريف والملف من participants-export.js.
 import React, { useEffect, useId, useState } from 'react';
-import { CSV_HINT, downloadExport, groupLabel, PEXPORT_GROUPS, pickedByDefault, withheldLine } from '../../supabase/functions/leaders-api/participants-export.js';
+import { CSV_HINT, downloadExport, fetchExport, groupLabel, PEXPORT_GROUPS, pickedByDefault, withheldLine } from '../../supabase/functions/leaders-api/participants-export.js';
+import { ORG_SHARE_CONSENT_REQUIRED } from '../../supabase/functions/leaders-api/org-share.js';
 
 // who: { kind, perms } لسطر ما لا يشمله الدور. scopeAll: اسم النطاق كاملًا («هيئة أ كاملة» أو «دفعاتك»)
 export default function ParticipantsDownload({ call, groups: allowed, cohorts = [], who = null, scopeAll = '', title, file = 'Participants', label = 'تنزيل البيانات', className = 'btn ghost sm', style }) {
@@ -23,7 +24,8 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
   // دفعة واحدة: لا قائمة اختيار، بل سطر يسمّي النطاق
   const only = cohorts.length === 1 ? cohorts[0] : null;
   const scopeName = cohort ? cohorts.find((c) => c.id === cohort)?.name || '' : only ? only.name : scopeAll;
-  const statusOn = picked.includes('status');
+  // المعاينة تتبع المجموعات الثقيلة (الحالة والمبادرة): هما ما يجعل النطاق فوق حد الطلب الواحد
+  const heavyKey = ['status', 'initiative'].filter((k) => picked.includes(k)).join(',');
   // معاينة العدد من الخادم (preview: بلا قراءة مصادر ولا تسجيل) للنطاق المختار
   useEffect(() => {
     if (!open) return undefined;
@@ -32,13 +34,15 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
     Promise.resolve(call({ ...scopeBody, groups: picked.length ? picked : undefined, preview: true }))
       .then((r) => { if (live && r?.success && r.preview) setPreview(r); }).catch(() => {});
     return () => { live = false; };
-  }, [open, cohort, statusOn]); // eslint-disable-line
+  }, [open, cohort, heavyKey]); // eslint-disable-line
   const close = () => { setOpen(false); setMsg(''); };
   const run = async (e) => {
     e.preventDefault();
     setBusy(true); setMsg('');
     try {
-      const r = await call({ ...scopeBody, groups: picked, format, ...(scopeName ? { scope_name: scopeName } : {}) }).catch((x) => ({ success: false, message: x?.message }));
+      // فوق حد الطلب الواحد: أجزاء متتالية بمعرّفات المعاينة ثم ملف واحد (fetchExport)، وكل جزء يُسجَّل برقمه
+      const body = { ...scopeBody, groups: picked, format, ...(scopeName ? { scope_name: scopeName } : {}) };
+      const r = await fetchExport((x) => Promise.resolve(call(x)), body, preview, (i, n) => setMsg(`جارٍ التنزيل: الجزء ${i} من ${n}`)).catch((x) => ({ success: false, message: x?.message }));
       if (!r?.success) return setMsg(r?.message || 'تعذّر التنزيل');
       const { exportWorkbook } = format === 'xlsx' ? await import('../../src/lib/brand/xlsx.js') : { exportWorkbook: null };
       await downloadExport(r, { title, file, scope: scopeName, format, exportWorkbook });
@@ -78,9 +82,10 @@ export default function ParticipantsDownload({ call, groups: allowed, cohorts = 
             <p className="small muted">{CSV_HINT}</p>
           </fieldset>
           {sensitive.length > 0 && <p className="small alert" role="status">تنبيه: اخترت بيانات شخصية ({sensitive.map((g) => g.hint).join('، ')}). احفظ الملف في مكان آمن ولا تشاركه إلا لحاجة.</p>}
-          <p className="small muted">ما لم يوافق صاحبه على اطلاع جهته يظهر «غير متاح». كل تنزيل يُسجَّل.</p>
+          {/* سطر الموافقة حين تُشترط وحدها (ORG_SHARE_CONSENT_REQUIRED، قرار المالك 2026-12-02 ألا تُشترط): الملف يطابق الشاشة */}
+          <p className="small muted">{ORG_SHARE_CONSENT_REQUIRED ? 'ما لم يوافق صاحبه على اطلاع جهته يظهر «غير متاح». ' : ''}كل تنزيل يُسجَّل.</p>
           {!picked.length && <p className="small muted" role="status">اختر مجموعة واحدة على الأقل</p>}
-          <p className="small pdl-preview" aria-live="polite" data-testid="pdl-preview">{preview ? preview.over ? `النطاق ${preview.count} مشارك، والحضور والحالة حدها ${preview.limit}: اختر دفعة أو أزل هذه المجموعة` : `سيُنزَّل ${preview.count} مشارك` : ''}</p>
+          <p className="small pdl-preview" aria-live="polite" data-testid="pdl-preview">{preview ? preview.over ? `سيُنزَّل ${preview.count} مشارك على ${Math.ceil(preview.count / preview.limit)} أجزاء في ملف واحد` : `سيُنزَّل ${preview.count} مشارك` : ''}</p>
           {msg && <p className="small" role="status">{msg}</p>}
           <div className="row">
             <button className="btn sm" type="submit" disabled={busy || !picked.length}>{busy ? 'جارٍ التنزيل…' : 'نزّل'}</button>
