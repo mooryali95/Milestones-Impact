@@ -1661,6 +1661,11 @@ export async function reviewSubmissionBy(reviewer: string, actor: 'admin' | 'sys
     const { data: doc } = await db.from('capstones').select('status').eq('participant_id', (cur as any).participant_id).maybeSingle();
     if (CAPSTONE_LOCKED.includes((doc as any)?.status)) throw new Fail(cardReturnLockedAr((doc as any).status), 409, 'capstone_locked');
   }
+  // إذن الفتح لبطاقة معتمدة فعلًا: قرار ثانٍ متزامن يجدها معادة فلا يعيدها مرة أخرى ولا يرسل بريدًا ثانيًا
+  if (opts.reopen && (!cur || (cur as any).status !== 'reviewed')) {
+    const { CARD_REOPEN_AR } = await import('./card-reopen.js');
+    throw new Fail(CARD_REOPEN_AR.not_approved, 409, 'not_approved');
+  }
   const status = b.status === 'returned' && !chapterNote ? 'returned' : 'reviewed';
   // D08: السلّم الرباعي الواحد (labels.js)
   const rating = b.rating ? Math.max(1, Math.min(RUBRIC_SCALE.levels.length, Math.round(Number(b.rating)))) : null;

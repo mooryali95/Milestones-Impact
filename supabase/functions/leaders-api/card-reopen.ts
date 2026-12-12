@@ -53,7 +53,7 @@ export async function reopenRequest(p: any, b: Body) {
 
 export async function reopenCancel(p: any) {
   const now = new Date().toISOString();
-  const r: any = await db.from(T).update({ status: 'cancelled', decided_at: now, decided_by: p.email, decided_as: 'participant' }).eq('participant_id', p.id).eq('status', 'pending').select('id');
+  const r: any = await db.from(T).update({ status: 'cancelled', decided_at: now, decided_by: p.email, decided_as: 'participant' }).eq('participant_id', p.id).eq('status', 'pending').is('snapshot', null).select('id');
   if (r.error) throw missingTable(r.error) ? new Fail(CARD_REOPEN_AR.unavailable, 503, 'unavailable') : new Fail(CARD_REOPEN_AR.busy, 503, 'busy');
   if (!(r.data || []).length) throw new Fail(CARD_REOPEN_AR.none, 409, 'none');
   await audit('participant', p.email, 'card.reopen-cancel', 'participants', p.id, null, { request: r.data[0].id });
@@ -99,16 +99,25 @@ export async function reopenDecide(a: { email: string | null }, b: Body, as: 'ad
   const now = new Date().toISOString();
   const { data: who } = await db.from('participants').select('id, full_name, email').eq('id', pid).maybeSingle();
   if (b.decision === 'approve') {
-    // الإعادة أولًا بالمراجعة الواحدة (البريد للمشارك منها، بسبب القرار)، ثم يُغلق الطلب بنسخة البطاقة المعتمدة.
-    // تعذّر إغلاق الطلب بعد الإعادة يُسجَّل: البطاقة فُتحت فعلًا، وصار القبول التالي يُرد not_approved
+    // يُحجز الطلب أولًا بنسخة البطاقة المعتمدة (المحفز يسمح بها ما دام معلّقًا): سحب المشارك أو قرار متزامن بعد القراءة
+    // يجد الطلب محجوزًا فلا تُفتح البطاقة بلا نسختها. ثم الإعادة بالمراجعة الواحدة (البريد منها)، ثم يُغلق الطلب «مقبولًا»
+    const snap = { answers: card.answers ?? null, reviewed_at: card.reviewed_at ?? null, submission_id: card.id, by: a.email, at: now };
+    const claim: any = await db.from(T).update({ snapshot: snap }).eq('id', pending.id).eq('status', 'pending').is('snapshot', null).select('id');
+    if (claim.error) throw new Fail(CARD_REOPEN_AR.busy, 503, 'busy');
+    if (!(claim.data || []).length) throw new Fail(CARD_REOPEN_AR.none, 409, 'none');
     const { reviewSubmissionBy } = await import('./admin.ts');
-    await reviewSubmissionBy(a.email || '', actor, { id: card.id, status: 'returned', feedback: note || CARD_REOPEN_AR.approved }, as, { reopen: true });
-    const snap = { answers: card.answers ?? null, reviewed_at: card.reviewed_at ?? null, submission_id: card.id };
-    const up: any = await db.from(T).update({ status: 'approved', decided_at: now, decided_by: a.email, decided_as: as, decision_note: note, snapshot: snap }).eq('id', pending.id).eq('status', 'pending');
-    if (up.error) console.error('card reopen close:', up.error.message || up.error);
+    try {
+      await reviewSubmissionBy(a.email || '', actor, { id: card.id, status: 'returned', feedback: note || CARD_REOPEN_AR.approved }, as, { reopen: true });
+    } catch (err) {
+      // تعذّرت الإعادة: يُفك الحجز فيبقى الطلب معلّقًا كما كان ويُعاد القرار
+      await db.from(T).update({ snapshot: null }).eq('id', pending.id).eq('status', 'pending').then(() => null, () => null);
+      throw err;
+    }
+    const up: any = await db.from(T).update({ status: 'approved', decided_at: now, decided_by: a.email, decided_as: as, decision_note: note }).eq('id', pending.id).eq('status', 'pending').select('id');
+    if (up.error || !(up.data || []).length) console.error('card reopen close:', up.error?.message || 'no pending row');
     await audit(actor, a.email, 'card.reopen-approve', 'participants', pid, null, { request: pending.id, as, note, ...(why ? { reason: why } : {}) });
   } else {
-    const up: any = await db.from(T).update({ status: 'rejected', decided_at: now, decided_by: a.email, decided_as: as, decision_note: note }).eq('id', pending.id).eq('status', 'pending').select('id');
+    const up: any = await db.from(T).update({ status: 'rejected', decided_at: now, decided_by: a.email, decided_as: as, decision_note: note }).eq('id', pending.id).eq('status', 'pending').is('snapshot', null).select('id');
     if (up.error) throw new Fail(CARD_REOPEN_AR.busy, 503, 'busy');
     if (!(up.data || []).length) throw new Fail(CARD_REOPEN_AR.none, 409, 'none');
     await audit(actor, a.email, 'card.reopen-reject', 'participants', pid, null, { request: pending.id, as, note, ...(why ? { reason: why } : {}) });
